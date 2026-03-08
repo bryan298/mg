@@ -10,6 +10,7 @@ const WOLF_SCRIPT = preload("res://scripts/enemies/Wolf3D.gd")
 var dens: Array[Dictionary] = []  # {position, wolves, max_wolves, base_max}
 var _world: Node3D = null
 var _gm: Node = null
+var _wolf_pool: Array[CharacterBody3D] = []  # Pool de lobos reciclables
 
 var _spawn_timer: float = 30.0   # Primer check a los 30s
 
@@ -158,12 +159,27 @@ func _create_den_visual(pos: Vector3) -> void:
 func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 	if den["wolves"].size() >= den["max_wolves"]: return
 
-	var wolf := CharacterBody3D.new()
-	wolf.set_script(WOLF_SCRIPT)
-	wolf.set("wolf_type", wolf_type)
-	wolf.den_pos = den["position"]
+	var wolf: CharacterBody3D = null
+	
+	# Intentar reciclar del pool
+	if not _wolf_pool.is_empty():
+		wolf = _wolf_pool.pop_back()
+		wolf.visible = true
+		wolf.set_physics_process(true)
+		wolf.set_process(true)
+		wolf.set("is_alive", true)
+		wolf.set("wolf_type", wolf_type)
+		wolf.set("state", 0)  # IDLE
+		wolf.den_pos = den["position"]
+		wolf.collision_layer = 4
+	else:
+		# Crear nuevo solo si el pool está vacío
+		wolf = CharacterBody3D.new()
+		wolf.set_script(WOLF_SCRIPT)
+		wolf.set("wolf_type", wolf_type)
+		wolf.den_pos = den["position"]
+		add_child(wolf)
 
-	add_child(wolf)
 	wolf.global_position = den["position"] + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
 	if _world:
 		wolf.global_position.y = _world.get_height(wolf.global_position.x, wolf.global_position.z)
@@ -208,12 +224,21 @@ func _process(delta: float) -> void:
 		_spawn_timer = spawn_interval
 		_respawn_wolves_seasonal(season)
 
-	# ── Limpiar lobos muertos/eliminados ──
+	# ── Reciclar lobos muertos al pool ──
 	for den in dens:
 		var alive: Array[CharacterBody3D] = []
 		for w in den["wolves"]:
 			if is_instance_valid(w) and w.is_alive:
 				alive.append(w)
+			elif is_instance_valid(w) and not w.is_alive:
+				# Reciclar al pool en vez de destruir
+				w.visible = false
+				w.set_physics_process(false)
+				w.set_process(false)
+				w.collision_layer = 0
+				w.velocity = Vector3.ZERO
+				if w not in _wolf_pool:
+					_wolf_pool.append(w)
 		den["wolves"] = alive
 
 

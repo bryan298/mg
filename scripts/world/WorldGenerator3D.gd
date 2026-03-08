@@ -5,12 +5,12 @@ extends Node3D
 ##  Sin decoración genérica — solo lo que tiene sentido
 ## ═══════════════════════════════════════════════════════════
 
-@export var world_size: int = 100
-@export var tree_count: int = 600
-@export var rock_count: int = 80
-@export var hill_height: float = 3.5
+@export var world_size: int = 250
+@export var tree_count: int = 2500
+@export var rock_count: int = 300
+@export var hill_height: float = 8.0
 @export var river_enabled: bool = true
-@export var render_distance: float = 130.0  # Distancia máxima de visibilidad
+@export var render_distance: float = 180.0  # Distancia máxima de visibilidad
 
 # ── Assets (usados por WorldAssets/WorldVegetation helpers) ──
 @warning_ignore("unused_private_class_variable")
@@ -37,6 +37,14 @@ var _campfire_scene:   PackedScene = null
 var _canoe_scene:      PackedScene = null
 @warning_ignore("unused_private_class_variable")
 var _tent_scene:       PackedScene = null
+@warning_ignore("unused_private_class_variable")
+var _grass_scenes:     Array[PackedScene] = []
+@warning_ignore("unused_private_class_variable")
+var _flower_scenes:    Array[PackedScene] = []
+@warning_ignore("unused_private_class_variable")
+var _mushroom_scenes:  Array[PackedScene] = []
+@warning_ignore("unused_private_class_variable")
+var _plant_scenes:     Array[PackedScene] = []
 
 # ── Fog of War (usados por WorldMapFog helper) ───────────
 @warning_ignore("unused_private_class_variable")
@@ -44,14 +52,17 @@ var _fog_mesh: MeshInstance3D
 @warning_ignore("unused_private_class_variable")
 var _fog_image: Image
 var _fog_texture: ImageTexture
-const FOG_RES: int = 200  # Pixeles de resolución del fog
-const FOG_REVEAL_RADIUS: int = 12  # Radio de revelación en pixeles
+var _fog_dirty: bool = false  # Marca si hay cambios pendientes de enviar a GPU
+var _fog_update_timer: float = 0.0
+const FOG_RES: int = 200
+const FOG_REVEAL_RADIUS: int = 12
 
 # ── Contenedores ──────────────────────────────────────────
 var _terrain_node:    Node3D
 var _water_node:      Node3D
 var _forest_node:     Node3D
 var _rocks_node:      Node3D
+var _flora_node:      Node3D
 var _camp_node:       Node3D
 
 # ── Noise layers ──────────────────────────────────────────
@@ -63,6 +74,11 @@ var _biome_noise:     FastNoiseLite   # Qué bioma hay donde
 var _forest_noise:    FastNoiseLite   # Densidad del bosque
 var _river_noise:     FastNoiseLite   # Meandro del río
 var _moisture_noise:  FastNoiseLite   # Humedad → color del suelo
+@warning_ignore("unused_private_class_variable")
+var _lake_noise:      FastNoiseLite   # Deformación orgánica de lagos
+@warning_ignore("unused_private_class_variable")
+var _tributary_noise: FastNoiseLite   # Meandro de tributarios
+var _tributaries: Array[Dictionary] = []  # [{start_z, end_z, side, seed}]
 
 var _center: Vector3
 var _lakes: Array[Dictionary] = []
@@ -80,7 +96,14 @@ var berry_patches: Array[Dictionary] = []  # [{center: Vector3, bushes: [Node3D]
 @warning_ignore("unused_private_class_variable")
 var _minimap_image: Image
 var _minimap_texture: ImageTexture
-const MINIMAP_RES: int = 200
+const MINIMAP_RES: int = 300
+
+# ── Caché de agua espacial (O(1) lookups) ───────────────────
+const WATER_GRID_RES: float = 2.0  # 1 celda = 2×2 unidades
+var _water_grid: PackedByteArray  # 0 = tierra, 1 = agua
+var _water_grid_w: int = 0
+var _water_grid_h: int = 0
+var _water_grid_ready: bool = false
 
 
 func _ready() -> void:
@@ -107,6 +130,7 @@ func _ready() -> void:
 	_water_node   = _make_container("Water")
 	_forest_node  = _make_container("Forest")
 	_rocks_node   = _make_container("Rocks")
+	_flora_node   = _make_container("Flora")
 	_camp_node    = _make_container("Camp")
 
 	_load_assets()
@@ -117,15 +141,18 @@ func _ready() -> void:
 	_build_lakes()
 	_plant_forests()
 	_scatter_rocks()
+	_scatter_flora()
 	_place_river_details()
 	_build_camp()
 	_place_berry_bushes()
-	#_setup_fog_of_war()  # DESACTIVADO TEMPORALMENTE
+	_setup_fog_of_war()  # Fog reactiva — flush en _process()
 	_generate_minimap_image()
+	_build_water_grid()  # Caché O(1) para is_water_at()
 	
 	# ── OPTIMIZACIÓN: Visibility Range (LOD) ──
 	_apply_lod_to_container(_forest_node, render_distance)
 	_apply_lod_to_container(_rocks_node, render_distance * 0.7)
+	_apply_lod_to_container(_flora_node, render_distance * 0.5)
 	_apply_lod_to_container(_water_node, render_distance * 0.85)
 	
 	var total: int = _forest_node.get_child_count() + _rocks_node.get_child_count()
@@ -138,23 +165,46 @@ func _ready() -> void:
 # ════════════════════════════════════════════════════════════
 
 func _find_valid_camp_position() -> void:
-	"""Buscar posición para el campamento que NO esté en agua."""
+	"""Buscar posición para el campamento lejos del agua y bordes."""
 	var ws: float = world_size * 2.0
-	for _attempt in range(60):
-		var cx: float = randf_range(ws * 0.3, ws * 0.7)
-		var cz: float = randf_range(ws * 0.3, ws * 0.7)
-		if not _is_water(cx, cz) and get_height(cx, cz) < hill_height * 0.6:
-			_center = Vector3(cx, 0, cz)
-			print("[World] 🏕️ Campamento en (%.0f, %.0f)" % [cx, cz])
-			return
-	# Fallback: usar centro pero mover si hay agua
-	var fx: float = world_size
-	var fz: float = world_size
-	for offset in [5, -5, 10, -10, 15, -15, 20, -20]:
-		if not _is_water(fx + offset, fz + offset):
-			_center = Vector3(fx + offset, 0, fz + offset)
-			return
-	print("[World] ⚠️ No se encontró posición ideal para el campamento")
+	var min_water_dist: float = 35.0  # Mínimo 35 unidades del agua
+	var best_pos: Vector3 = Vector3(world_size, 0, world_size)
+	var best_score: float = -1.0
+	
+	for _attempt in range(120):
+		var cx: float = randf_range(ws * 0.25, ws * 0.75)
+		var cz: float = randf_range(ws * 0.25, ws * 0.75)
+		if get_height(cx, cz) > hill_height * 0.5: continue
+		
+		# Verificar distancia mínima a cualquier agua
+		var too_close: bool = false
+		for check_r in range(3, int(min_water_dist), 3):
+			for ang_step in range(8):
+				var ang: float = ang_step * TAU / 8.0
+				var px: float = cx + cos(ang) * check_r
+				var pz: float = cz + sin(ang) * check_r
+				if _is_water(px, pz):
+					if check_r < min_water_dist:
+						too_close = true
+						break
+			if too_close: break
+		
+		if too_close: continue
+		
+		# Puntuar: preferir terreno plano y centrado
+		var h: float = get_height(cx, cz)
+		var dist_center: float = Vector2(cx, cz).distance_to(Vector2(ws * 0.5, ws * 0.5))
+		var score: float = (1.0 - h / hill_height) - dist_center / ws * 0.3
+		
+		if score > best_score:
+			best_score = score
+			best_pos = Vector3(cx, 0, cz)
+	
+	_center = best_pos
+	if best_score > -1.0:
+		print("[World] 🏕️ Campamento en (%.0f, %.0f) score=%.2f" % [_center.x, _center.z, best_score])
+	else:
+		print("[World] ⚠️ Campamento en posición por defecto")
 
 
 # ════════════════════════════════════════════════════════════
@@ -167,21 +217,24 @@ func _setup_noise() -> void: _noise_helper.setup_noise()
 # ════════════════════════════════════════════════════════════
 
 func get_height(x: float, z: float) -> float:
-	# Capa 1: terreno suave base
-	var h: float = _height_noise.get_noise_2d(x, z) * 0.6
+	# Capa 1: terreno suave base — amplitud mayor
+	var h: float = _height_noise.get_noise_2d(x, z) * 0.8
 
 	# Capa 2: crestas — "ridge noise" = 1 - |n|, da picos filosos
 	var ridge: float = 1.0 - abs(_ridge_noise.get_noise_2d(x, z))
-	ridge = ridge * ridge  # cuadrar para picos más pronunciados
-	h += ridge * 0.5
+	ridge = ridge * ridge * ridge  # cubo para picos más dramáticos
+	h += ridge * 0.7
 
-	# Capa 3: micro detalle
-	h += _micro_noise.get_noise_2d(x, z) * 0.08
+	# Capa 3: detalle medio — ondulaciones visibles
+	h += _micro_noise.get_noise_2d(x, z) * 0.12
 
-	# Normalizar a [0, 1] aproximadamente
-	h = clampf((h + 0.4) * 0.8, 0.0, 1.0)
+	# Normalizar a [0, 1] con más rango dinámico
+	h = clampf((h + 0.3) * 0.65, 0.0, 1.0)
 
-	# Escalar
+	# Curva de potencia: más valles bajos y picos altos
+	h = h * h * (3.0 - 2.0 * h)  # smoothstep — mantiene valles planos, picos pronunciados
+
+	# Escalar a hill_height
 	h *= hill_height
 
 	# ── Aplanar zonas de agua ──
@@ -189,19 +242,25 @@ func get_height(x: float, z: float) -> float:
 		var rx: float = _get_river_x(z)
 		var dist_r: float = abs(x - rx)
 		var rw: float = _get_river_width(z) * 0.5
-		if dist_r < rw + 14.0:
-			var t: float = clampf((dist_r - rw) / 14.0, 0.0, 1.0)
+		if dist_r < rw + 10.0:
+			var t: float = clampf((dist_r - rw) / 10.0, 0.0, 1.0)
 			h *= t * t
 
-	for lake in _lakes:
-		var lc: Vector3 = lake.center
-		var lr: float = lake.radius
-		var test_r: float = lr + 10.0
-		var d_sq: float = Vector2(x, z).distance_squared_to(Vector2(lc.x, lc.z))
-		if d_sq < test_r * test_r:
-			var d: float = sqrt(d_sq)
-			var t: float = clampf((d - lr) / 10.0, 0.0, 1.0)
-			h *= t * t
+		# Aplanar tributarios
+		for trib in _tributaries:
+			if z < trib.start_z - 5 or z > trib.end_z + 5: continue
+			var tx: float = _get_tributary_x(trib, clampf(z, trib.start_z, trib.end_z))
+			var tw: float = _get_tributary_width(trib, clampf(z, trib.start_z, trib.end_z)) * 0.5
+			var dt: float = abs(x - tx)
+			if dt < tw + 7.0:
+				var t: float = clampf((dt - tw) / 7.0, 0.0, 1.0)
+				h *= t * t
+
+	# Aplanar lagos org\u00e1nicos
+	var shore_d: float = _lake_shore_distance(x, z)
+	if shore_d < 10.0:
+		var t: float = clampf(shore_d / 10.0, 0.0, 1.0)
+		h *= t * t
 
 	# ── Aplanar campamento central ──
 	var dc_sq: float = Vector2(x, z).distance_squared_to(Vector2(_center.x, _center.z))
@@ -260,17 +319,25 @@ func _get_ground_color(x: float, z: float) -> Color:
 		var rx: float = _get_river_x(z)
 		var rw: float = _get_river_width(z) * 0.5
 		var dr: float = abs(x - rx)
-		if dr < rw + 9.0:
-			var t: float = clampf(1.0 - (dr - rw) / 9.0, 0.0, 0.8)
+		if dr < rw + 6.0:
+			var t: float = clampf(1.0 - (dr - rw) / 6.0, 0.0, 0.8)
 			c = c.lerp(Color(0.65, 0.55, 0.36), t)
 
-	for lake in _lakes:
-		var lc: Vector3 = lake.center
-		var lr: float = lake.radius
-		var dl: float = Vector2(x, z).distance_to(Vector2(lc.x, lc.z))
-		if dl < lr + 8.0:
-			var t: float = clampf(1.0 - (dl - lr) / 8.0, 0.0, 0.75)
-			c = c.lerp(Color(0.62, 0.52, 0.34), t)
+		# Ribera de tributarios
+		for trib in _tributaries:
+			if z < trib.start_z or z > trib.end_z: continue
+			var tx: float = _get_tributary_x(trib, z)
+			var tw: float = _get_tributary_width(trib, z) * 0.5
+			var dt: float = abs(x - tx)
+			if dt < tw + 4.0:
+				var t: float = clampf(1.0 - (dt - tw) / 4.0, 0.0, 0.6)
+				c = c.lerp(Color(0.62, 0.52, 0.34), t)
+
+	# Ribera de lagos orgánicos
+	var lake_sd: float = _lake_shore_distance(x, z)
+	if lake_sd < 8.0:
+		var t: float = clampf(1.0 - lake_sd / 8.0, 0.0, 0.75)
+		c = c.lerp(Color(0.62, 0.52, 0.34), t)
 
 	return c
 
@@ -287,21 +354,54 @@ func _build_terrain_mesh() -> void: _terrain_helper.build_terrain_mesh()
 
 func _get_river_x(z: float) -> float:
 	var ws: float = world_size * 2.0
-	# Posición base al 35% del ancho para que no corte el centro
+	# Posición base al 30-40% del ancho
 	var base: float = ws * 0.35
-	# Meandro suave con dos frecuencias
-	var curve: float  = _river_noise.get_noise_1d(z * 0.18) * 55.0
-	var wiggle: float = _river_noise.get_noise_1d(z * 0.70 + 900.0) * 15.0
-	return base + curve + wiggle
+	# Múltiples capas de meandro para curvas S naturales
+	# Capa 1: curvas amplias y lentas (meandros grandes)
+	var big_curve: float = _river_noise.get_noise_1d(z * 0.008) * ws * 0.22
+	# Capa 2: curvas medianas
+	var med_curve: float = _river_noise.get_noise_1d(z * 0.025 + 500.0) * ws * 0.10
+	# Capa 3: ondulaciones pequeñas
+	var small_wiggle: float = _river_noise.get_noise_1d(z * 0.06 + 1200.0) * ws * 0.04
+	# Capa 4: micro-variación
+	var micro: float = _river_noise.get_noise_1d(z * 0.15 + 2000.0) * ws * 0.015
+	var result: float = base + big_curve + med_curve + small_wiggle + micro
+	# Mantener dentro del mapa con margen
+	return clampf(result, 15.0, ws - 15.0)
 
 func _get_river_width(z: float) -> float:
-	# Anchura variable 5–9 unidades
-	return 5.5 + _river_noise.get_noise_1d(z * 1.2 + 400.0) * 2.0
+	# Anchura variable 2–4.5 unidades (río más delgado y natural)
+	return 3.0 + _river_noise.get_noise_1d(z * 1.2 + 400.0) * 1.5
 
 func _is_river(x: float, z: float) -> bool:
-	return abs(x - _get_river_x(z)) < _get_river_width(z) * 0.5 + 1.5
+	return abs(x - _get_river_x(z)) < _get_river_width(z) * 0.5 + 0.8
 
-func _build_river() -> void: _water_helper.build_river()
+func _is_tributary(x: float, z: float) -> bool:
+	for trib in _tributaries:
+		if z < trib.start_z or z > trib.end_z: continue
+		var tx: float = _get_tributary_x(trib, z)
+		var tw: float = _get_tributary_width(trib, z)
+		if abs(x - tx) < tw * 0.5 + 0.4: return true
+	return false
+
+func _get_tributary_x(trib: Dictionary, z: float) -> float:
+	var t: float = (z - trib.start_z) / (trib.end_z - trib.start_z)
+	# Interpolar desde el origen hasta el río principal con curva
+	var river_x: float = _get_river_x(trib.end_z)
+	var base_x: float = lerp(trib.origin_x, river_x, t * t)  # curva cuadrática
+	# Meandro suave — escalar con el tamaño del mapa
+	var ws: float = world_size * 2.0
+	var wiggle: float = _tributary_noise.get_noise_1d(z * 0.04 + trib.seed * 100.0) * ws * 0.04 * (1.0 - t)
+	return base_x + wiggle
+
+func _get_tributary_width(trib: Dictionary, z: float) -> float:
+	var t: float = (z - trib.start_z) / (trib.end_z - trib.start_z)
+	# Se ensancha al acercarse al río principal (0.8 → 2.5)
+	return lerp(0.8, 2.5, t) + _tributary_noise.get_noise_1d(z * 1.5 + trib.seed * 50.0) * 0.4
+
+func _build_river() -> void:
+	_plan_tributaries()
+	_water_helper.build_river()
 func _build_riverbanks(segs: int, step: float) -> void: _water_helper.build_riverbanks(segs, step)
 
 
@@ -309,13 +409,48 @@ func _build_riverbanks(segs: int, step: float) -> void: _water_helper.build_rive
 #  LAGOS
 # ════════════════════════════════════════════════════════════
 
+func _plan_tributaries() -> void:
+	if not river_enabled: return
+	var ws: float = world_size * 2.0
+	var trib_count: int = randi_range(3, 6)  # Más tributarios para mapa grande
+	for _t in range(trib_count):
+		var end_z: float = randf_range(ws * 0.1, ws * 0.9)
+		var river_x: float = _get_river_x(end_z)
+		var side: float = [-1.0, 1.0][randi() % 2]
+		var length: float = randf_range(ws * 0.08, ws * 0.20)  # Escalar con mapa
+		var start_z: float = end_z - length * randf_range(0.6, 1.0)
+		# Algunos tributarios vienen desde abajo
+		if randf() < 0.4:
+			start_z = end_z + length * randf_range(0.6, 1.0)
+			var tmp: float = start_z
+			start_z = end_z
+			end_z = tmp
+		start_z = clampf(start_z, 8, ws - 8)
+		end_z = clampf(end_z, 8, ws - 8)
+		if abs(end_z - start_z) < 15: continue  # Muy corto
+		var origin_x: float = river_x + side * randf_range(ws * 0.06, ws * 0.18)
+		origin_x = clampf(origin_x, 12, ws - 12)
+		# Evitar que se superpongan
+		var too_close: bool = false
+		for other in _tributaries:
+			if abs(end_z - other.end_z) < ws * 0.08: too_close = true; break
+		if too_close: continue
+		_tributaries.append({
+			"start_z": minf(start_z, end_z),
+			"end_z": maxf(start_z, end_z),
+			"origin_x": origin_x, "side": side,
+			"seed": randi()
+		})
+	print("[World] 🌊 Tributarios: %d" % _tributaries.size())
+
 func _plan_lakes() -> void:
 	var ws: float = world_size * 2.0
-	for _i in range(randi_range(1, 3)):
+	var lake_count: int = randi_range(2, 5)  # Más lagos para mapa grande
+	for _i in range(lake_count):
 		for _a in range(40):
 			var lx: float = randf_range(25, ws - 25)
 			var lz: float = randf_range(25, ws - 25)
-			var lr: float = randf_range(9, 16)
+			var lr: float = randf_range(7, 12)
 			if Vector2(lx, lz).distance_to(Vector2(_center.x, _center.z)) < 38.0: continue
 			if river_enabled and abs(lx - _get_river_x(lz)) < 28.0: continue
 			var ok: bool = true
@@ -323,20 +458,148 @@ func _plan_lakes() -> void:
 				if Vector2(lx, lz).distance_to(Vector2(other.center.x, other.center.z)) < 52.0:
 					ok = false; break
 			if ok:
-				_lakes.append({"center": Vector3(lx, 0, lz), "radius": lr})
+				# Generar 2-4 lóbulos (elipses) para forma orgánica
+				var lobes: Array[Dictionary] = []
+				var lobe_count: int = randi_range(2, 4)
+				# Lóbulo principal (centrado)
+				lobes.append({
+					"ox": 0.0, "oz": 0.0,
+					"rx": lr * randf_range(0.7, 1.0),
+					"rz": lr * randf_range(0.5, 0.8),
+					"rot": randf() * TAU
+				})
+				# Lóbulos adicionales — solapan con el principal
+				for _l in range(lobe_count - 1):
+					var lang: float = randf() * TAU
+					var ldist: float = lr * randf_range(0.3, 0.7)
+					lobes.append({
+						"ox": cos(lang) * ldist,
+						"oz": sin(lang) * ldist,
+						"rx": lr * randf_range(0.4, 0.8),
+						"rz": lr * randf_range(0.3, 0.6),
+						"rot": randf() * TAU
+					})
+				_lakes.append({
+					"center": Vector3(lx, 0, lz),
+					"radius": lr,
+					"lobes": lobes,
+					"seed": randi()
+				})
 				break
+
+func _get_lake_radius_at(lake: Dictionary, angle: float) -> float:
+	"""Radio para construir el mesh: lanzar rayo desde el centro en 'angle',
+	   encontrar el punto más lejano que esté dentro de algún lóbulo."""
+	var lobes: Array = lake.get("lobes", [])
+	if lobes.is_empty():
+		return lake.radius
+	# Buscar binariamente la distancia máxima en esta dirección
+	var lo: float = 0.0
+	var hi: float = lake.radius * 2.0
+	for _step in range(12):  # 12 iteraciones = buena precisión
+		var mid: float = (lo + hi) * 0.5
+		var px: float = cos(angle) * mid
+		var pz: float = sin(angle) * mid
+		if _point_in_lobes(px, pz, lobes):
+			lo = mid
+		else:
+			hi = mid
+	return lo
+
+func _point_in_lobes(px: float, pz: float, lobes: Array) -> bool:
+	"""Verifica si un punto (relativo al centro del lago) está dentro de algún lóbulo."""
+	for lobe in lobes:
+		var dx: float = px - lobe.ox
+		var dz: float = pz - lobe.oz
+		# Rotar al espacio local de la elipse
+		var ca: float = cos(-lobe.rot)
+		var sa: float = sin(-lobe.rot)
+		var lx: float = dx * ca - dz * sa
+		var lz: float = dx * sa + dz * ca
+		# Test de elipse: (lx/rx)² + (lz/rz)² < 1
+		var ex: float = lx / lobe.rx
+		var ez: float = lz / lobe.rz
+		if ex * ex + ez * ez < 1.0:
+			return true
+	return false
 
 func _is_lake(x: float, z: float) -> bool:
 	for lake in _lakes:
-		var d: float = Vector2(x, z).distance_to(Vector2(lake.center.x, lake.center.z))
-		if d < lake.radius: return true
+		var lc: Vector3 = lake.center
+		var px: float = x - lc.x
+		var pz: float = z - lc.z
+		# Fast reject: si estamos muy lejos, skip
+		if px * px + pz * pz > lake.radius * lake.radius * 4.5: continue
+		var lobes: Array = lake.get("lobes", [])
+		if lobes.is_empty():
+			if sqrt(px * px + pz * pz) < lake.radius: return true
+		elif _point_in_lobes(px, pz, lobes):
+			return true
 	return false
 
+func _lake_shore_distance(x: float, z: float) -> float:
+	"""Distancia mínima al borde del lago más cercano. Negativo = dentro."""
+	var min_dist: float = INF
+	for lake in _lakes:
+		var lc: Vector3 = lake.center
+		var px: float = x - lc.x
+		var pz: float = z - lc.z
+		var d_center: float = sqrt(px * px + pz * pz)
+		if d_center > lake.radius * 3.0: continue
+		var lobes: Array = lake.get("lobes", [])
+		if lobes.is_empty():
+			min_dist = minf(min_dist, d_center - lake.radius)
+		else:
+			# Distancia mínima a cualquier borde de lóbulo
+			for lobe in lobes:
+				var dx: float = px - lobe.ox
+				var dz: float = pz - lobe.oz
+				var ca: float = cos(-lobe.rot)
+				var sa: float = sin(-lobe.rot)
+				var lx: float = dx * ca - dz * sa
+				var lz: float = dx * sa + dz * ca
+				var ex: float = lx / lobe.rx
+				var ez: float = lz / lobe.rz
+				var ed: float = sqrt(ex * ex + ez * ez)
+				# Distancia al borde de esta elipse (aproximación)
+				var d_lobe: float = sqrt(dx * dx + dz * dz)
+				var r_at_dir: float = d_lobe / maxf(ed, 0.01)
+				var shore_d: float = d_lobe - r_at_dir
+				min_dist = minf(min_dist, shore_d)
+	return min_dist
+
 func is_water_at(x: float, z: float) -> bool:
+	# O(1) lookup en caché si está disponible
+	if _water_grid_ready:
+		var gx: int = int(x / WATER_GRID_RES)
+		var gz: int = int(z / WATER_GRID_RES)
+		if gx < 0 or gz < 0 or gx >= _water_grid_w or gz >= _water_grid_h:
+			return false
+		return _water_grid[gz * _water_grid_w + gx] == 1
 	return _is_water(x, z)
 
+func _build_water_grid() -> void:
+	"""Precalcular grilla de agua para O(1) lookups en runtime."""
+	var ws: float = world_size * 2.0
+	_water_grid_w = int(ws / WATER_GRID_RES) + 1
+	_water_grid_h = int(ws / WATER_GRID_RES) + 1
+	_water_grid.resize(_water_grid_w * _water_grid_h)
+	_water_grid.fill(0)
+	
+	for gz in range(_water_grid_h):
+		for gx in range(_water_grid_w):
+			var wx: float = gx * WATER_GRID_RES
+			var wz: float = gz * WATER_GRID_RES
+			if _is_water(wx, wz):
+				_water_grid[gz * _water_grid_w + gx] = 1
+	
+	_water_grid_ready = true
+	print("[World] 💧 Water grid: %dx%d (%d celdas)" % [_water_grid_w, _water_grid_h, _water_grid_w * _water_grid_h])
+
 func _is_water(x: float, z: float) -> bool:
-	if river_enabled and _is_river(x, z): return true
+	if river_enabled:
+		if _is_river(x, z): return true
+		if _is_tributary(x, z): return true
 	return _is_lake(x, z)
 
 func get_nearest_water(pos: Vector3) -> Vector3:
@@ -384,6 +647,12 @@ func _plant_forests() -> void: _veg_helper.plant_forests()
 func _scatter_rocks() -> void: _veg_helper.scatter_rocks()
 
 # ════════════════════════════════════════════════════════════
+#  FLORA — Grass, Flores, Hongos
+# ════════════════════════════════════════════════════════════
+
+func _scatter_flora() -> void: _veg_helper.scatter_flora()
+
+# ════════════════════════════════════════════════════════════
 #  DETALLES DEL RÍO
 # ════════════════════════════════════════════════════════════
 
@@ -429,6 +698,32 @@ func _reveal_fog_circle(wx: float, wz: float, radius: int) -> void: _map_helper.
 
 func reveal_at(world_x: float, world_z: float, radius: int = FOG_REVEAL_RADIUS) -> void:
 	_map_helper.reveal_at(world_x, world_z, radius)
+
+# ── Fog reactiva: actualizar solo cuando aldeanos se mueven ──
+var _fog_last_positions: Dictionary = {}  # villager_name -> Vector2
+
+func _process(delta: float) -> void:
+	if _fog_image == null: return  # Fog no activa
+	
+	_fog_update_timer -= delta
+	if _fog_update_timer > 0.0: return
+	_fog_update_timer = 0.3  # Actualizar fog cada 0.3 segundos
+	
+	# Revelar fog solo para aldeanos que se movieron significativamente
+	var villagers = get_tree().get_nodes_in_group("villagers")
+	for v in villagers:
+		if not is_instance_valid(v): continue
+		if not v.is_alive: continue
+		var pos2 := Vector2(v.global_position.x, v.global_position.z)
+		var vname: String = v.villager_name if v.has_method("get") else str(v.get_instance_id())
+		
+		var last_pos: Vector2 = _fog_last_positions.get(vname, Vector2(-999, -999))
+		if pos2.distance_to(last_pos) > 3.0:  # Solo si se movió >3 unidades
+			_map_helper.reveal_at(v.global_position.x, v.global_position.z, FOG_REVEAL_RADIUS)
+			_fog_last_positions[vname] = pos2
+	
+	# Un solo flush a la GPU
+	_map_helper.flush_fog()
 
 
 

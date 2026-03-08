@@ -20,9 +20,9 @@ enum State {
 	FLEEING_WOLF, HIDING,
 }
 
-const BASE_SPEED: float = 1.2
-const ARRIVAL_DIST: float = 1.5
-const WANDER_RADIUS: float = 15.0
+const BASE_SPEED: float = 2.5
+const ARRIVAL_DIST: float = 2.0
+const WANDER_RADIUS: float = 30.0
 const CHOP_DURATION: float = 3.0
 
 # ── Detección de lobos ───────────────────────────────────
@@ -120,6 +120,10 @@ func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1
 	
+	# Configurar CharacterBody3D para terreno irregular
+	floor_max_angle = deg_to_rad(75.0)  # Permitir pendientes pronunciadas
+	floor_snap_length = 0.5  # Mantener pegado al suelo
+	
 	# NavigationAgent3D para pathfinding
 	_nav_agent = NavigationAgent3D.new()
 	_nav_agent.name = "NavAgent"
@@ -176,46 +180,59 @@ func _physics_process(delta: float) -> void:
 	_anim_timer += delta
 	if _eat_cooldown > 0.0: _eat_cooldown -= delta
 	
-	# Necesidades — contexto completo
-	var is_night: bool = gm.is_night() if gm else false
-	var season: int = gm.season if gm else 0
-	var vm = _vm
-	var pop: int = vm.villagers.size() if vm else 5
+	# ══ STAGGERED AI: operaciones pesadas cada 3 frames ══
+	# Cada aldeano tiene un offset diferente para distribuir la carga
+	var frame: int = Engine.get_physics_frames()
+	var my_offset: int = hash(villager_name) % 3
+	var is_ai_frame: bool = (frame % 3) == my_offset
 	
-	# Determinar vivienda
-	var has_home: bool = not home_ref.is_empty()
-	var has_firewood: bool = false
-	var hq: int = 0  # 0=sin casa, 1=camp, 2=house, 3=stone_house
-	if has_home and home_ref.has("pantry"):
-		has_firewood = home_ref["pantry"].get("firewood", 0) > 0
-		var btype: String = home_ref.get("type", "camp")
-		if btype == "stone_house": hq = 3
-		elif btype == "house": hq = 2
-		else: hq = 1
+	if is_ai_frame:
+		# Necesidades — solo cada 3 frames (multiplicar delta ×3)
+		var ai_delta: float = delta * 3.0
+		var is_night: bool = gm.is_night() if gm else false
+		var season: int = gm.season if gm else 0
+		var vm = _vm
+		var pop: int = vm.villagers.size() if vm else 5
+		
+		var has_home: bool = not home_ref.is_empty()
+		var has_firewood: bool = false
+		var hq: int = 0
+		if has_home and home_ref.has("pantry"):
+			has_firewood = home_ref["pantry"].get("firewood", 0) > 0
+			var btype: String = home_ref.get("type", "camp")
+			if btype == "stone_house": hq = 3
+			elif btype == "house": hq = 2
+			else: hq = 1
+		
+		needs.tick(state, ai_delta, is_night, season, has_home, job != "idle", has_firewood, hq, pop)
+		
+		if not needs.is_alive:
+			is_alive = false
+			return
+		
+		# Detección de lobos (costoso)
+		_detect_wolves(ai_delta)
+		
+		# Schedule
+		_check_schedule()
 	
-	needs.tick(state, delta, is_night, season, has_home, job != "idle", has_firewood, hq, pop)
-	
-	if not needs.is_alive:
-		is_alive = false
-		return
-	
-	# Detección de lobos (prioridad máxima)
-	_detect_wolves(delta)
-	
-	# Schedule
-	_check_schedule()
-	
-	# Velocidad según needs
+	# Velocidad según needs (barato, cada frame)
 	var speed: float = BASE_SPEED * needs.get_speed_multiplier()
 	
-	# Máquina de estados
+	# Máquina de estados — movimiento cada frame para fluidez
 	_run_state(delta, speed)
 	
 	
-	# Terreno
+	# Terreno — snap suave para evitar jitter en pendientes
 	if _world:
 		var ty: float = _world.get_height(global_position.x, global_position.z)
-		global_position.y = ty
+		var diff: float = abs(global_position.y - ty)
+		if diff > 3.0:
+			# Teleport si la diferencia es enorme (spawn, respawn)
+			global_position.y = ty
+		else:
+			# Lerp suave para transiciones naturales en colinas
+			global_position.y = lerp(global_position.y, ty, 12.0 * delta)
 	
 	# Animación
 	_update_animation(delta)

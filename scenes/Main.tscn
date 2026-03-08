@@ -37,7 +37,7 @@ ssil_enabled = false
 glow_enabled = false
 fog_enabled = true
 fog_light_color = Color(0.72, 0.80, 0.90, 1)
-fog_density = 0.0012
+fog_density = 0.0006
 fog_sky_affect = 0.4
 volumetric_fog_enabled = false
 
@@ -53,7 +53,7 @@ light_color = Color(1, 0.96, 0.88, 1)
 light_energy = 1.6
 shadow_enabled = true
 shadow_opacity = 0.4
-directional_shadow_max_distance = 120.0
+directional_shadow_max_distance = 200.0
 directional_shadow_split_1 = 0.15
 directional_shadow_split_2 = 0.35
 directional_shadow_split_3 = 0.65
@@ -62,7 +62,7 @@ directional_shadow_split_3 = 0.65
 script = ExtResource("2_world")
 
 [node name="RTSCamera" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 100, 0, 100)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 250, 0, 250)
 script = ExtResource("3_camera")
 
 [node name="Gimbal" type="Node3D" parent="RTSCamera"]
@@ -72,7 +72,7 @@ transform = Transform3D(1, 0, 0, 0, 0.643, 0.766, 0, -0.766, 0.643, 0, 0, 0)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 14)
 fov = 50.0
 near = 0.5
-far = 300.0
+far = 500.0
 
 [node name="Minimap" type="CanvasLayer" parent="."]
 layer = 10

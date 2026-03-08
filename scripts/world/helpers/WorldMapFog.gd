@@ -65,73 +65,124 @@ func setup_fog_of_war() -> void:
 	
 	w._fog_texture = ImageTexture.create_from_image(w._fog_image)
 	
-	# Shader OPACO — usa discard para zonas reveladas
+	# ═══ Shader de Nubes estilo Farthest Frontier ═══
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
-render_mode unshaded, cull_disabled;
+render_mode unshaded, cull_disabled, depth_draw_opaque;
 
 uniform sampler2D fog_map : filter_linear;
 
+// ── Hash y Noise de alta calidad ──
 float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
 }
 
 float noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
+	f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);  // quintic smoothstep
 	return mix(mix(hash(i), hash(i + vec2(1,0)), f.x),
 	           mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
 }
 
+// ── FBM con 6 octavas para nubes detalladas ──
 float fbm(vec2 p) {
-	float v = 0.0; float a = 0.5;
-	for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.0; a *= 0.5; }
+	float v = 0.0;
+	float a = 0.5;
+	mat2 rot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
+	for (int i = 0; i < 6; i++) {
+		v += a * noise(p);
+		p = rot * p * 2.0 + vec2(1.7, 9.2);
+		a *= 0.5;
+	}
 	return v;
+}
+
+// ── Domain warping para nubes más orgánicas ──
+float cloud_density(vec2 uv) {
+	// Viento lento
+	vec2 wind = vec2(TIME * 0.008, TIME * 0.004);
+	
+	// Primera capa: forma base de las nubes
+	vec2 q = vec2(fbm(uv * 3.0 + wind), fbm(uv * 3.0 + vec2(5.2, 1.3) + wind * 0.7));
+	
+	// Segunda capa: deformación orgánica (domain warping)
+	vec2 r = vec2(fbm(uv * 3.0 + 4.0 * q + vec2(1.7, 9.2) + wind * 0.5),
+	              fbm(uv * 3.0 + 4.0 * q + vec2(8.3, 2.8) + wind * 0.3));
+	
+	float f = fbm(uv * 3.0 + 3.5 * r);
+	
+	// Dar forma de nube: más denso en el centro, esponjoso en bordes
+	f = smoothstep(0.25, 0.75, f);
+	return f;
 }
 
 void fragment() {
 	float revealed = texture(fog_map, UV).r;
 	
-	// Si está completamente revelado, descartar (transparente)
-	if (revealed > 0.98) {
+	// Completamente revelado → descartar
+	if (revealed > 0.95) {
 		discard;
 	}
 	
-	// Nubes animadas sobre la niebla
-	vec2 cloud_uv = UV * 6.0 + vec2(TIME * 0.015, TIME * 0.01);
-	float clouds = fbm(cloud_uv);
-	float cloud2 = fbm(cloud_uv * 1.3 + vec2(TIME * -0.008, 0.02));
-	float cloud_val = mix(clouds, cloud2, 0.5);
+	// Densidad visual de la nube (solo para color/textura)
+	float density = cloud_density(UV);
 	
-	// Color: negro denso con variación de nubes oscuras
-	ALBEDO = vec3(cloud_val * 0.08, cloud_val * 0.05, cloud_val * 0.10);
+	// ── Color de la nube ──
+	vec3 cloud_white = vec3(0.95, 0.95, 0.97);
+	vec3 cloud_shadow = vec3(0.78, 0.80, 0.88);
+	vec3 cloud_highlight = vec3(1.0, 0.98, 0.94);
 	
-	// Borde suave: semi-transparente solo en los bordes de lo revelado
-	if (revealed > 0.3) {
-		ALPHA = clamp((1.0 - revealed) / 0.7, 0.0, 1.0);
-	} else {
-		ALPHA = 1.0;  // Completamente opaco
+	// Mezclar según densidad visual
+	vec3 color = mix(cloud_shadow, cloud_white, density);
+	color = mix(color, cloud_highlight, smoothstep(0.6, 0.9, density) * 0.4);
+	
+	// Variación de brillo sutil
+	float brightness_var = noise(UV * 8.0 + vec2(TIME * 0.01)) * 0.06;
+	color += brightness_var;
+	
+	ALBEDO = color;
+	
+	// ── Alpha: OPACO en zonas no exploradas ──
+	// El jugador NO debe ver lo que hay debajo
+	float cloud_alpha = 1.0;  // Completamente opaco por defecto
+	
+	// Solo desvanecerse en los bordes de revelación
+	if (revealed > 0.05) {
+		// Transición suave de opaco a transparente
+		cloud_alpha = smoothstep(0.95, 0.05, revealed);
+		// Usar densidad de nube para bordes orgánicos
+		float edge_noise = density * 0.3 + 0.7;
+		cloud_alpha *= edge_noise;
 	}
+	
+	if (cloud_alpha < 0.01) {
+		discard;
+	}
+	
+	ALPHA = cloud_alpha;
 }
 """
 	
-	# Plano grande — cubre toda la vista incluso con ángulo de cámara
+	# Plano que cubre el mapa — alto sobre el terreno para profundidad
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(ws * 1.5, ws * 1.5)
+	plane.size = Vector2(ws * 1.3, ws * 1.3)
 	
 	w._fog_mesh = MeshInstance3D.new()
-	w._fog_mesh.name = "FogOfWar"
+	w._fog_mesh.name = "CloudFog"
 	w._fog_mesh.mesh = plane
-	w._fog_mesh.position = Vector3(ws / 2.0, 12.0, ws / 2.0)  # Alto: sobre todo
+	w._fog_mesh.position = Vector3(ws / 2.0, 15.0, ws / 2.0)
 	w._fog_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	
 	var mat := ShaderMaterial.new()
 	mat.shader = shader
 	mat.set_shader_parameter("fog_map", w._fog_texture)
-	mat.render_priority = 100  # Renderizar después de todo
+	mat.render_priority = 100
 	w._fog_mesh.material_override = mat
+	w._fog_mesh.transparency = 0.5  # Indicar que tiene transparencia
 	
 	w.add_child(w._fog_mesh)
 
@@ -142,20 +193,29 @@ func reveal_fog_circle(wx: float, wz: float, radius: int) -> void:
 	var px: int = int(wx / ws * w.FOG_RES)
 	var pz: int = int(wz / ws * w.FOG_RES)
 	
+	var changed: bool = false
 	for dx in range(-radius, radius + 1):
 		for dz in range(-radius, radius + 1):
 			if dx * dx + dz * dz > radius * radius: continue
 			var fx: int = clampi(px + dx, 0, w.FOG_RES - 1)
 			var fz: int = clampi(pz + dz, 0, w.FOG_RES - 1)
-			# Gradiente suave en los bordes
 			var dist: float = sqrt(float(dx * dx + dz * dz)) / float(radius)
 			var intensity: float = clampf(1.0 - dist * dist, 0.0, 1.0)
 			var current: float = w._fog_image.get_pixel(fx, fz).r
 			if intensity > current:
 				w._fog_image.set_pixel(fx, fz, Color(intensity, intensity, intensity))
+				changed = true
+	
+	if changed:
+		w._fog_dirty = true  # Marcar para flush
 
 func reveal_at(world_x: float, world_z: float, radius: int = w.FOG_REVEAL_RADIUS) -> void:
-	"""Llamar desde aldeanos para revelar niebla."""
-	if w._fog_image == null or w._fog_texture == null: return
+	"""Acumular revelación — NO actualiza textura GPU inmediatamente."""
+	if w._fog_image == null: return
 	reveal_fog_circle(world_x, world_z, radius)
-	w._fog_texture.update(w._fog_image)
+
+func flush_fog() -> void:
+	"""Enviar cambios acumulados a la GPU. Llamar 1 vez por frame max."""
+	if w._fog_dirty and w._fog_texture != null and w._fog_image != null:
+		w._fog_texture.update(w._fog_image)
+		w._fog_dirty = false

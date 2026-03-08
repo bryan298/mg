@@ -253,7 +253,10 @@ func build_camp() -> void:
 func place_berry_bushes() -> void:
 	if w._bush_scenes.is_empty(): return
 	var ws: float = w.world_size * 2.0
-	var group_count: int = randi_range(3, 5)
+	var group_count: int = randi_range(5, 9)
+	
+	# Recopilar todas las transformaciones para MultiMesh
+	var all_bush_xforms: Dictionary = {}  # scene_idx -> [Transform3D]
 	
 	for _g in range(group_count):
 		var gx: float = 0; var gz: float = 0
@@ -273,27 +276,350 @@ func place_berry_bushes() -> void:
 		
 		if not found: continue
 		
-		var bush_nodes: Array[Node3D] = []
+		var bush_positions: Array[Vector3] = []
 		var bush_count: int = randi_range(3, 4)
 		for _b in range(bush_count):
 			var bx: float = gx + randf_range(-3, 3)
 			var bz: float = gz + randf_range(-3, 3)
 			var by: float = w.get_height(bx, bz)
 			
-			var bush: Node3D = w._pick(w._bush_scenes).instantiate()
-			bush.position = Vector3(bx, by, bz)
-			bush.rotation.y = randf() * TAU
-			bush.scale = Vector3.ONE * randf_range(1.0, 1.5)
-			w._disable_shadows(bush)
-			w._forest_node.add_child(bush)
-			bush_nodes.append(bush)
+			var scene_idx: int = randi() % w._bush_scenes.size()
+			var s: float = randf_range(1.0, 1.5)
+			var rot_y: float = randf() * TAU
+			var basis := Basis(Vector3.UP, rot_y) * Basis().scaled(Vector3(s, s, s))
+			var xform := Transform3D(basis, Vector3(bx, by, bz))
+			
+			if not all_bush_xforms.has(scene_idx):
+				all_bush_xforms[scene_idx] = []
+			all_bush_xforms[scene_idx].append(xform)
+			bush_positions.append(Vector3(bx, by, bz))
 		
 		w.berry_patches.append({
 			"center": Vector3(gx, w.get_height(gx, gz), gz),
-			"bushes": bush_nodes,
+			"bush_positions": bush_positions,
+			"bushes": [] as Array[Node3D],  # Vacío — ya no son nodos individuales
 			"berries": randi_range(80, 120),
 			"max_berries": 120,
 			"regrow_timer": 0.0
 		})
 	
-	print("[World] \ue3e0 Parches de bayas: %d" % w.berry_patches.size())
+	# Crear MultiMeshes por tipo de arbusto
+	var total_bushes: int = 0
+	for scene_idx in all_bush_xforms:
+		var scene: PackedScene = w._bush_scenes[scene_idx]
+		var mesh: Mesh = w._extract_mesh(scene)
+		if not mesh: continue
+		
+		var transforms: Array = all_bush_xforms[scene_idx]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = transforms.size()
+		for i in range(transforms.size()):
+			mm.set_instance_transform(i, transforms[i])
+		
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = w.render_distance * 0.6
+		w._forest_node.add_child(mmi)
+		total_bushes += transforms.size()
+	
+	print("[World] 🫐 Berry MultiMesh: %d arbustos en %d parches" % [total_bushes, w.berry_patches.size()])
+
+
+# ════════════════════════════════════════════════════════════
+#  FLORA — Grass, Flores, Hongos, Plantas decorativas
+# ════════════════════════════════════════════════════════════
+
+func scatter_flora() -> void:
+	_scatter_grass()
+	_scatter_flowers()
+	_scatter_mushrooms()
+	_scatter_ground_plants()
+
+
+func _scatter_grass() -> void:
+	if w._grass_scenes.is_empty(): return
+	var ws: float = w.world_size * 2.0
+
+	var scene_transforms: Dictionary = {}
+	var placed: int = 0
+	var target_count: int = int(ws * ws * 0.012)  # Escalar con área del mapa
+	var attempts: int = 0
+
+	while placed < target_count and attempts < target_count * 6:
+		attempts += 1
+		var x: float = randf_range(4, ws - 4)
+		var z: float = randf_range(4, ws - 4)
+
+		if w._is_water(x, z): continue
+		if Vector2(x, z).distance_to(Vector2(w._center.x, w._center.z)) < 12.0: continue
+
+		var h: float = w.get_height(x, z)
+		if h > w.hill_height * 0.82: continue
+
+		var biome = w._get_biome(x, z)
+		var prob: float = 0.0
+		match biome:
+			w.Biome.MEADOW:      prob = 0.55
+			w.Biome.FOREST:      prob = 0.30
+			w.Biome.PINE_FOREST: prob = 0.20
+			w.Biome.WETLAND:     prob = 0.45
+			w.Biome.HIGHLANDS:   prob = 0.15
+
+		if randf() > prob: continue
+
+		var scene_idx: int = randi() % w._grass_scenes.size()
+		var sc: float = randf_range(0.4, 1.2)
+		if scene_idx >= 1:
+			sc *= 0.7
+		var sy: float = sc * randf_range(0.8, 1.3)
+		var rot_y: float = randf() * TAU
+		var basis := Basis(Vector3.UP, rot_y).scaled(Vector3(sc, sy, sc))
+		var xform := Transform3D(basis, Vector3(x, h - 0.02, z))
+
+		if not scene_transforms.has(scene_idx):
+			scene_transforms[scene_idx] = []
+		scene_transforms[scene_idx].append(xform)
+		placed += 1
+
+	for scene_idx in scene_transforms:
+		var scene: PackedScene = w._grass_scenes[scene_idx]
+		var mesh: Mesh = w._extract_mesh(scene)
+		if not mesh: continue
+
+		var transforms: Array = scene_transforms[scene_idx]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.instance_count = transforms.size()
+		mm.mesh = mesh
+
+		for i in transforms.size():
+			mm.set_instance_transform(i, transforms[i])
+
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = w.render_distance * 0.45
+		w._flora_node.add_child(mmi)
+
+	print("[World] 🌿 Grass: %d tipos, %d instancias" % [scene_transforms.size(), placed])
+
+
+func _scatter_flowers() -> void:
+	if w._flower_scenes.is_empty(): return
+	var ws: float = w.world_size * 2.0
+
+	var scene_transforms: Dictionary = {}
+	var placed: int = 0
+	var groups: int = int(ws * ws * 0.0004) + randi_range(10, 20)  # Escalar con mapa
+
+	for _g in range(groups):
+		var gx: float = 0; var gz: float = 0
+		var found: bool = false
+		for _a in range(30):
+			gx = randf_range(10, ws - 10)
+			gz = randf_range(10, ws - 10)
+			if w._is_water(gx, gz): continue
+			if Vector2(gx, gz).distance_to(Vector2(w._center.x, w._center.z)) < 14.0: continue
+			if w.get_height(gx, gz) > w.hill_height * 0.75: continue
+			var biome = w._get_biome(gx, gz)
+			if biome == w.Biome.MEADOW and randf() < 0.75:
+				found = true; break
+			elif biome == w.Biome.WETLAND and randf() < 0.5:
+				found = true; break
+			elif biome == w.Biome.FOREST and randf() < 0.25:
+				found = true; break
+
+		if not found: continue
+
+		var cluster_size: int = randi_range(4, 12)
+		var spread: float = randf_range(2.0, 5.0)
+
+		for _f in range(cluster_size):
+			var fx: float = gx + randf_range(-spread, spread)
+			var fz: float = gz + randf_range(-spread, spread)
+			if w._is_water(fx, fz): continue
+
+			var fh: float = w.get_height(fx, fz)
+			var scene_idx: int = randi() % w._flower_scenes.size()
+
+			var sc: float = randf_range(0.6, 1.3)
+			var rot_y: float = randf() * TAU
+			var basis := Basis(Vector3.UP, rot_y).scaled(Vector3(sc, sc, sc))
+			var xform := Transform3D(basis, Vector3(fx, fh - 0.01, fz))
+
+			if not scene_transforms.has(scene_idx):
+				scene_transforms[scene_idx] = []
+			scene_transforms[scene_idx].append(xform)
+			placed += 1
+
+	for scene_idx in scene_transforms:
+		var scene: PackedScene = w._flower_scenes[scene_idx]
+		var mesh: Mesh = w._extract_mesh(scene)
+		if not mesh: continue
+
+		var transforms: Array = scene_transforms[scene_idx]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.instance_count = transforms.size()
+		mm.mesh = mesh
+
+		for i in transforms.size():
+			mm.set_instance_transform(i, transforms[i])
+
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = w.render_distance * 0.5
+		w._flora_node.add_child(mmi)
+
+	print("[World] 🌸 Flores: %d tipos, %d instancias" % [scene_transforms.size(), placed])
+
+
+func _scatter_mushrooms() -> void:
+	if w._mushroom_scenes.is_empty(): return
+	var ws: float = w.world_size * 2.0
+
+	var scene_transforms: Dictionary = {}
+	var placed: int = 0
+	var target_count: int = int(ws * ws * 0.001) + randi_range(30, 60)  # Escalar
+	var attempts: int = 0
+
+	while placed < target_count and attempts < target_count * 8:
+		attempts += 1
+		var x: float = randf_range(8, ws - 8)
+		var z: float = randf_range(8, ws - 8)
+
+		if w._is_water(x, z): continue
+		if Vector2(x, z).distance_to(Vector2(w._center.x, w._center.z)) < 14.0: continue
+
+		var h: float = w.get_height(x, z)
+		if h > w.hill_height * 0.75: continue
+
+		var biome = w._get_biome(x, z)
+		var prob: float = 0.0
+		match biome:
+			w.Biome.FOREST:      prob = 0.35
+			w.Biome.PINE_FOREST: prob = 0.30
+			w.Biome.WETLAND:     prob = 0.40
+			w.Biome.MEADOW:      prob = 0.08
+			w.Biome.HIGHLANDS:   prob = 0.05
+
+		if randf() > prob: continue
+
+		var scene_idx: int = randi() % w._mushroom_scenes.size()
+		var sc: float = randf_range(0.5, 1.2)
+		var rot_y: float = randf() * TAU
+		var basis := Basis(Vector3.UP, rot_y).scaled(Vector3(sc, sc, sc))
+		var xform := Transform3D(basis, Vector3(x, h - 0.01, z))
+
+		if not scene_transforms.has(scene_idx):
+			scene_transforms[scene_idx] = []
+		scene_transforms[scene_idx].append(xform)
+		placed += 1
+
+		# Micro-cluster cerca
+		if randf() < 0.35:
+			for _extra in range(randi_range(1, 3)):
+				var mx: float = x + randf_range(-1.5, 1.5)
+				var mz: float = z + randf_range(-1.5, 1.5)
+				if w._is_water(mx, mz): continue
+				var mh: float = w.get_height(mx, mz)
+				var msc: float = randf_range(0.3, 0.8)
+				var mrot: float = randf() * TAU
+				var mbasis := Basis(Vector3.UP, mrot).scaled(Vector3(msc, msc, msc))
+				var mxform := Transform3D(mbasis, Vector3(mx, mh - 0.01, mz))
+				var msidx: int = randi() % w._mushroom_scenes.size()
+				if not scene_transforms.has(msidx):
+					scene_transforms[msidx] = []
+				scene_transforms[msidx].append(mxform)
+				placed += 1
+
+	for scene_idx in scene_transforms:
+		var scene: PackedScene = w._mushroom_scenes[scene_idx]
+		var mesh: Mesh = w._extract_mesh(scene)
+		if not mesh: continue
+
+		var transforms: Array = scene_transforms[scene_idx]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.instance_count = transforms.size()
+		mm.mesh = mesh
+
+		for i in transforms.size():
+			mm.set_instance_transform(i, transforms[i])
+
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = w.render_distance * 0.4
+		w._flora_node.add_child(mmi)
+
+	print("[World] 🍄 Hongos: %d tipos, %d instancias" % [scene_transforms.size(), placed])
+
+
+func _scatter_ground_plants() -> void:
+	if w._plant_scenes.is_empty(): return
+	var ws: float = w.world_size * 2.0
+
+	var scene_transforms: Dictionary = {}
+	var placed: int = 0
+	var target_count: int = int(ws * ws * 0.003) + randi_range(50, 100)  # Escalar
+	var attempts: int = 0
+
+	while placed < target_count and attempts < target_count * 6:
+		attempts += 1
+		var x: float = randf_range(6, ws - 6)
+		var z: float = randf_range(6, ws - 6)
+
+		if w._is_water(x, z): continue
+		if Vector2(x, z).distance_to(Vector2(w._center.x, w._center.z)) < 13.0: continue
+
+		var h: float = w.get_height(x, z)
+		if h > w.hill_height * 0.80: continue
+
+		var biome = w._get_biome(x, z)
+		var prob: float = 0.0
+		match biome:
+			w.Biome.MEADOW:      prob = 0.25
+			w.Biome.FOREST:      prob = 0.40
+			w.Biome.PINE_FOREST: prob = 0.30
+			w.Biome.WETLAND:     prob = 0.45
+			w.Biome.HIGHLANDS:   prob = 0.10
+
+		if randf() > prob: continue
+
+		var scene_idx: int = randi() % w._plant_scenes.size()
+		var sc: float = randf_range(0.5, 1.3)
+		var rot_y: float = randf() * TAU
+		var basis := Basis(Vector3.UP, rot_y).scaled(Vector3(sc, sc * randf_range(0.85, 1.2), sc))
+		var xform := Transform3D(basis, Vector3(x, h - 0.01, z))
+
+		if not scene_transforms.has(scene_idx):
+			scene_transforms[scene_idx] = []
+		scene_transforms[scene_idx].append(xform)
+		placed += 1
+
+	for scene_idx in scene_transforms:
+		var scene: PackedScene = w._plant_scenes[scene_idx]
+		var mesh: Mesh = w._extract_mesh(scene)
+		if not mesh: continue
+
+		var transforms: Array = scene_transforms[scene_idx]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.instance_count = transforms.size()
+		mm.mesh = mesh
+
+		for i in transforms.size():
+			mm.set_instance_transform(i, transforms[i])
+
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = w.render_distance * 0.45
+		w._flora_node.add_child(mmi)
+
+	print("[World] 🌱 Plantas: %d tipos, %d instancias" % [scene_transforms.size(), placed])

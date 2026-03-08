@@ -10,6 +10,7 @@ const DEER_SCRIPT = preload("res://scripts/entities/Deer3D.gd")
 var _world: Node3D = null
 var _gm: Node = null
 var deer: Array[CharacterBody3D] = []
+var _deer_pool: Array[CharacterBody3D] = []  # Pool de ciervos reciclables
 
 var _spawn_timer: float = 10.0  # Primer check
 var _max_deer: int = 8
@@ -82,17 +83,27 @@ func _try_spawn_deer() -> void:
 				break
 		if too_close_wolf: continue
 		
-		# Spawn con tipo aleatorio
-		var d := CharacterBody3D.new()
-		d.set_script(DEER_SCRIPT)
+		# Spawn con tipo aleatorio — intentar pool primero
+		var d: CharacterBody3D = null
+		if not _deer_pool.is_empty():
+			d = _deer_pool.pop_back()
+			d.visible = true
+			d.set_physics_process(true)
+			d.set_process(true)
+			d.set("is_alive", true)
+			d.collision_layer = 8
+		else:
+			d = CharacterBody3D.new()
+			d.set_script(DEER_SCRIPT)
+			add_child(d)
+		
 		var roll: float = randf()
 		if roll < 0.30:
-			d.set("deer_type", "fawn")   # 30% cervatillo
+			d.set("deer_type", "fawn")
 		elif roll < 0.75:
-			d.set("deer_type", "doe")    # 45% cierva
+			d.set("deer_type", "doe")
 		else:
-			d.set("deer_type", "buck")   # 25% ciervo macho
-		add_child(d)
+			d.set("deer_type", "buck")
 		d.global_position = pos
 		deer.append(d)
 		return
@@ -105,11 +116,20 @@ func _process(delta: float) -> void:
 	var season: int = _gm.season if _gm else 1
 	_max_deer = SEASON_MAX_DEER.get(season, 6)
 	
-	# Limpiar muertos
+	# Limpiar muertos — reciclar al pool
 	var alive: Array[CharacterBody3D] = []
 	for d in deer:
 		if is_instance_valid(d) and d.is_alive:
 			alive.append(d)
+		elif is_instance_valid(d) and not d.is_alive:
+			# Reciclar al pool
+			d.visible = false
+			d.set_physics_process(false)
+			d.set_process(false)
+			d.collision_layer = 0
+			d.velocity = Vector3.ZERO
+			if d not in _deer_pool:
+				_deer_pool.append(d)
 	deer = alive
 	
 	# Respawn periódico

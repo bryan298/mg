@@ -5,22 +5,36 @@ extends Node3D
 ##  Q/E: rotar   |  Solo WASD para mover (sin edge scroll)
 ## ═══════════════════════════════════════════════════════════
 
-@export var move_speed: float = 25.0
-@export var zoom_speed: float = 2.5
+@export var move_speed: float = 40.0
+@export var zoom_speed: float = 3.0
 @export var rotate_speed: float = 0.004
 @export var key_rotate_speed: float = 1.5
 @export var min_zoom: float = 8.0
-@export var max_zoom: float = 60.0
+@export var max_zoom: float = 100.0
 
 @onready var gimbal: Node3D = $Gimbal
 @onready var camera: Camera3D = $Gimbal/Camera3D
 
-var _zoom_target: float = 25.0
+var _zoom_target: float = 30.0
 var _is_rotating: bool = false
+var _world_limit: float = 510.0  # Se actualiza dinámicamente
 
 func _ready() -> void:
 	if camera:
 		_zoom_target = camera.position.z
+	
+	# Esperar un frame para que el WorldGenerator esté listo
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var world = get_tree().get_first_node_in_group("world")
+	if not world:
+		world = get_node_or_null("/root/Main/WorldGenerator")
+	if world:
+		_world_limit = world.world_size * 2.0 + 10.0
+		# Posicionar cámara sobre el campamento
+		var center: Vector3 = world.get_center()
+		position.x = center.x
+		position.z = center.z
 
 func _input(event: InputEvent) -> void:
 	# ─── Zoom con scroll ───
@@ -73,5 +87,5 @@ func _process(delta: float) -> void:
 		camera.position.z = lerp(camera.position.z, _zoom_target, 6.0 * real_delta)
 	
 	# ─── Limitar al mundo ───
-	position.x = clamp(position.x, -10.0, 210.0)
-	position.z = clamp(position.z, -10.0, 210.0)
+	position.x = clamp(position.x, -10.0, _world_limit)
+	position.z = clamp(position.z, -10.0, _world_limit)

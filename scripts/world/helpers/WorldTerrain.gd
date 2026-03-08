@@ -1,7 +1,8 @@
 class_name WorldTerrain
 extends RefCounted
 ## ═══════════════════════════════════════════════════════════
-##  WorldTerrain.gd — Malla de Terreno Base y Pathfinding
+##  WorldTerrain.gd — Malla de Terreno Chunked (sin LOD)
+##  4×4 = 16 chunks para frustum culling, resolución uniforme
 ## ═══════════════════════════════════════════════════════════
 
 var w: Variant  # Referencia a WorldGenerator3D
@@ -11,54 +12,66 @@ func _init(world) -> void:
 
 func build_terrain_mesh() -> void:
 	var ws: float = w.world_size * 2.0
-	var res: int = 100  # Balance calidad/rendimiento (100 = 40K tris)
-	var step: float = ws / float(res)
-
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
-	for gx in range(res):
-		for gz in range(res):
-			var x0: float = gx * step
-			var z0: float = gz * step
-			var x1: float = x0 + step
-			var z1: float = z0 + step
-
-			var p: Array[Vector3] = [
-				Vector3(x0, w.get_height(x0, z0), z0),
-				Vector3(x1, w.get_height(x1, z0), z0),
-				Vector3(x0, w.get_height(x0, z1), z1),
-				Vector3(x1, w.get_height(x1, z1), z1),
-			]
-			var col: Array[Color] = [
-				w._get_ground_color(x0, z0),
-				w._get_ground_color(x1, z0),
-				w._get_ground_color(x0, z1),
-				w._get_ground_color(x1, z1),
-			]
-
-			var n1: Vector3 = (p[1]-p[0]).cross(p[2]-p[0]).normalized()
-			st.set_normal(n1)
-			st.set_color(col[0]); st.add_vertex(p[0])
-			st.set_color(col[1]); st.add_vertex(p[1])
-			st.set_color(col[2]); st.add_vertex(p[2])
-
-			var n2: Vector3 = (p[3]-p[1]).cross(p[2]-p[1]).normalized()
-			st.set_normal(n2)
-			st.set_color(col[1]); st.add_vertex(p[1])
-			st.set_color(col[3]); st.add_vertex(p[3])
-			st.set_color(col[2]); st.add_vertex(p[2])
-
-	var mi := MeshInstance3D.new()
-	mi.name = "GroundMesh"
-	mi.mesh = st.commit()
+	var chunk_count: int = 4  # 4×4 = 16 chunks
+	var chunk_res: int = 30   # 30 quads por chunk = 1800 tris
+	var chunk_size: float = ws / float(chunk_count)
+	var step: float = chunk_size / float(chunk_res)
+	
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.95
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mi.material_override = mat
-	w._terrain_node.add_child(mi)
-	mi.create_trimesh_collision()
+	
+	for cx in range(chunk_count):
+		for cz in range(chunk_count):
+			var origin_x: float = cx * chunk_size
+			var origin_z: float = cz * chunk_size
+			
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			
+			for gx in range(chunk_res):
+				for gz in range(chunk_res):
+					var x0: float = origin_x + gx * step
+					var z0: float = origin_z + gz * step
+					var x1: float = x0 + step
+					var z1: float = z0 + step
+
+					var p: Array[Vector3] = [
+						Vector3(x0, w.get_height(x0, z0), z0),
+						Vector3(x1, w.get_height(x1, z0), z0),
+						Vector3(x0, w.get_height(x0, z1), z1),
+						Vector3(x1, w.get_height(x1, z1), z1),
+					]
+					var col: Array[Color] = [
+						w._get_ground_color(x0, z0),
+						w._get_ground_color(x1, z0),
+						w._get_ground_color(x0, z1),
+						w._get_ground_color(x1, z1),
+					]
+
+					var n1: Vector3 = (p[1]-p[0]).cross(p[2]-p[0]).normalized()
+					st.set_normal(n1)
+					st.set_color(col[0]); st.add_vertex(p[0])
+					st.set_color(col[1]); st.add_vertex(p[1])
+					st.set_color(col[2]); st.add_vertex(p[2])
+
+					var n2: Vector3 = (p[3]-p[1]).cross(p[2]-p[1]).normalized()
+					st.set_normal(n2)
+					st.set_color(col[1]); st.add_vertex(p[1])
+					st.set_color(col[3]); st.add_vertex(p[3])
+					st.set_color(col[2]); st.add_vertex(p[2])
+
+			var mi := MeshInstance3D.new()
+			mi.name = "Terrain_%d_%d" % [cx, cz]
+			mi.mesh = st.commit()
+			mi.material_override = mat
+			w._terrain_node.add_child(mi)
+			mi.create_trimesh_collision()
+	
+	print("[World] 🗺️ Terreno: %d chunks (%dx%d), %d tris total" % [
+		chunk_count * chunk_count, chunk_count, chunk_count,
+		chunk_count * chunk_count * chunk_res * chunk_res * 2])
 	
 	# ══ NavigationRegion3D — pathfinding para entidades ══
 	var nav_region := NavigationRegion3D.new()
@@ -66,9 +79,9 @@ func build_terrain_mesh() -> void:
 	var nav_mesh := NavigationMesh.new()
 	nav_mesh.agent_radius = 0.5
 	nav_mesh.agent_height = 2.0
-	nav_mesh.agent_max_slope = 50.0
-	nav_mesh.cell_size = 1.0
-	nav_mesh.cell_height = 0.2
+	nav_mesh.agent_max_slope = 70.0
+	nav_mesh.cell_size = 2.0
+	nav_mesh.cell_height = 0.5
 	nav_mesh.sample_partition_type = NavigationMesh.SAMPLE_PARTITION_WATERSHED
 	nav_mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_MESH_INSTANCES
 	nav_mesh.filter_walkable_low_height_spans = true

@@ -59,6 +59,22 @@ func load_assets() -> void:
 		"plant_bush.glb","plant_bushDetailed.glb","plant_bushLarge.glb",
 		"plant_bushSmall.glb",
 	])
+	_load_list(kp, w._grass_scenes, [
+		"grass.glb","grass_large.glb","grass_leafs.glb","grass_leafsLarge.glb",
+	])
+	_load_list(kp, w._flower_scenes, [
+		"flower_purpleA.glb","flower_purpleB.glb","flower_purpleC.glb",
+		"flower_redA.glb","flower_redB.glb","flower_redC.glb",
+		"flower_yellowA.glb","flower_yellowB.glb","flower_yellowC.glb",
+	])
+	_load_list(kp, w._mushroom_scenes, [
+		"mushroom_red.glb","mushroom_redGroup.glb","mushroom_redTall.glb",
+		"mushroom_tan.glb","mushroom_tanGroup.glb","mushroom_tanTall.glb",
+	])
+	_load_list(kp, w._plant_scenes, [
+		"plant_flatShort.glb","plant_flatTall.glb",
+		"plant_bushTriangle.glb","plant_bushLargeTriangle.glb",
+	])
 
 func _load_list(base: String, target: Array[PackedScene], names: Array) -> void:
 	for n in names:

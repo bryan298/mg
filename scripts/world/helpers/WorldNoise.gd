@@ -31,6 +31,12 @@ func setup_noise() -> void:
 	# Humedad
 	w._moisture_noise = make_noise(FastNoiseLite.TYPE_SIMPLEX_SMOOTH, randi(), 0.006, 3)
 
+	# Lagos — deformación orgánica de bordes
+	w._lake_noise = make_noise(FastNoiseLite.TYPE_SIMPLEX_SMOOTH, randi(), 0.15, 4)
+
+	# Tributarios — meandro
+	w._tributary_noise = make_noise(FastNoiseLite.TYPE_SIMPLEX_SMOOTH, randi(), 0.02, 3)
+
 
 func make_noise(type: int, seed_val: int, freq: float, octaves: int) -> FastNoiseLite:
 	var n := FastNoiseLite.new()

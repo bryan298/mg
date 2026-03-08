@@ -32,3 +32,6 @@ res://scripts/entities/states/IdleState.gd
 res://scripts/autoload/DebugMonitor.gd
 res://scripts/core/Main.gd
 res://scripts/food/FoodManager3D.gd
+res://scripts/core/RTSCamera.gd
+res://scripts/enemies/WolfManager3D.gd
+res://scripts/entities/DeerManager3D.gd
