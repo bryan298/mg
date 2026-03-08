@@ -50,6 +50,13 @@ var home_ref: Dictionary = {}
 
 # ── Referencias ──────────────────────────────────────────
 var _world: Node3D = null
+var _main: Node = null
+var _gm: Node = null
+var _vm: Node = null
+var _fm: Node = null
+var _tm: Node = null
+var _bm: Node = null
+var _bpm: Node = null
 var _camp_pos: Vector3 = Vector3.ZERO
 var _idle_time: float = 0.0
 
@@ -66,6 +73,18 @@ var _name_label: Label3D
 
 
 func _ready() -> void:
+
+	_main = get_node_or_null("/root/Main")
+	_gm = get_node_or_null("/root/GameManager3D")
+	if _main:
+		_vm = _main.get_node_or_null("VillagerManager")
+		_fm = _main.get_node_or_null("FoodManager")
+		_tm = _main.get_node_or_null("TreeManager")
+		_bm = _main.get_node_or_null("BuildingManager")
+		_bpm = _main.get_node_or_null("BerryPatchManager")
+		if not _world:
+			_world = _main.get_node_or_null("WorldGenerator")
+
 	add_to_group("villagers")
 	
 	# Colisiones: Layer 2 (aldeanos), solo detectar Layer 1 (terreno/mundo)
@@ -88,7 +107,7 @@ func _ready() -> void:
 		_camp_pos.y = _world.get_height(_camp_pos.x, _camp_pos.z)
 	
 	# Campamento como hogar
-	var bm = get_node_or_null("/root/Main/BuildingManager")
+	var bm = _bm
 	if bm and bm.has_method("get_camp_pos"):
 		_camp_pos = bm.get_camp_pos()
 	home_pos = _camp_pos
@@ -97,17 +116,22 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	if not needs.is_alive:
-		is_alive = false
+		if is_alive:
+			_die()
 		return
+	
+	# Velocidad del juego — Engine.time_scale escala delta globalmente
+	var gm = _gm
+	if gm and gm.game_speed <= 0.0: return  # Pausado
+	# delta ya viene escalado por Engine.time_scale
 	
 	state_timer -= delta
 	_anim_timer += delta
 	
-	# Necesidades — contexto completo como en el 2D
-	var gm = get_node_or_null("/root/GameManager3D")
+	# Necesidades — contexto completo
 	var is_night: bool = gm.is_night() if gm else false
 	var season: int = gm.season if gm else 0
-	var vm = get_node_or_null("/root/Main/VillagerManager")
+	var vm = _vm
 	var pop: int = vm.villagers.size() if vm else 5
 	
 	# Determinar vivienda
@@ -179,7 +203,7 @@ func _check_schedule() -> void:
 		return
 	
 	# Ciclo día/noche
-	var gm = get_node_or_null("/root/GameManager3D")
+	var gm = _gm
 	if not gm: return
 	var h: float = gm.hour
 	var wake: float = 7.0
@@ -218,10 +242,10 @@ func _run_state(delta: float, speed: float) -> void:
 		State.WALKING_HOME:
 			_move_toward_target(delta, speed)
 			if _arrived():
-				var gm_h = get_node_or_null("/root/GameManager3D")
+				var gm = _gm
 				var is_night: bool = false
-				if gm_h:
-					is_night = gm_h.hour >= 20.0 or gm_h.hour < 5.0
+				if gm:
+					is_night = gm.hour >= 20.0 or gm.hour < 5.0
 				
 				if is_night:
 					# Noche: dormir DENTRO (desaparecer)
@@ -249,9 +273,9 @@ func _run_state(delta: float, speed: float) -> void:
 			velocity = Vector3.ZERO
 			# Despertar si: es de día Y energía >= 70
 			var can_wake: bool = false
-			var gm_s = get_node_or_null("/root/GameManager3D")
-			if gm_s:
-				var h_s: float = gm_s.hour
+			var gm = _gm
+			if gm:
+				var h_s: float = gm.hour
 				var wake_h: float = 7.0
 				if needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD: wake_h = 5.0
 				elif needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL: wake_h = 9.0
@@ -286,9 +310,9 @@ func _run_state(delta: float, speed: float) -> void:
 			_move_toward_target(delta, speed * 0.5)
 			if _arrived():
 				_try_eat()
-				var gm_ex = get_node_or_null("/root/GameManager3D")
+				var gm = _gm
 				var night_ex: bool = false
-				if gm_ex: night_ex = gm_ex.hour >= 20.0 or gm_ex.hour < 5.0
+				if gm: night_ex = gm.hour >= 20.0 or gm.hour < 5.0
 				if night_ex:
 					# Noche: dormir dentro
 					state = State.SLEEPING
@@ -416,7 +440,7 @@ func _decide_action() -> void:
 		return
 	
 	# PRIORIDAD 4: Reabastecimiento de leña (otoño/invierno)
-	var gm = get_node_or_null("/root/GameManager3D")
+	var gm = _gm
 	if gm and (gm.season == 2 or gm.season == 3):  # AUTUMN or WINTER
 		if not home_ref.is_empty() and home_ref.has("pantry"):
 			var fw: int = home_ref["pantry"].get("firewood", 0)
@@ -441,8 +465,7 @@ func _decide_action() -> void:
 			if tree_pos != Vector3.ZERO:
 				_target_pos = tree_pos
 				state = State.LUMBERJACK_WALK
-				var gm2 = get_node_or_null("/root/GameManager3D")
-				if gm2: gm2.emit_signal("notification",
+				if gm: gm.emit_signal("notification",
 					"🪓 %s fue a recolectar madera (sin trabajo)" % villager_name, "info")
 				return
 	
@@ -463,7 +486,7 @@ func _decide_action() -> void:
 	var dist: float = randf_range(3.0, WANDER_RADIUS)
 	_target_pos = _camp_pos + Vector3(cos(angle), 0, sin(angle)) * dist
 	if _world:
-		if _world._is_water(_target_pos.x, _target_pos.z):
+		if _world.has_method("is_water_at") and _world.is_water_at(_target_pos.x, _target_pos.z):
 			_target_pos = global_position + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
 		_target_pos.y = _world.get_height(_target_pos.x, _target_pos.z)
 	state = State.WANDERING
@@ -476,7 +499,7 @@ func _decide_action() -> void:
 
 func _try_eat() -> void:
 	# Intentar comer del FoodManager
-	var fm = get_node_or_null("/root/Main/FoodManager")
+	var fm = _fm
 	if fm and fm.has_method("villager_eat"):
 		var result: Dictionary = fm.villager_eat(self)
 		if result.get("success", false):
@@ -510,14 +533,22 @@ func _consume_food() -> void:
 #  RECOLECCIÓN
 # ════════════════════════════════════════════════════════════
 
+func _die() -> void:
+	is_alive = false
+	velocity = Vector3.ZERO
+	var tween := create_tween()
+	# Caerse y hundirse suavemente
+	tween.tween_property(self, "rotation:x", -PI/2, 0.4)
+	tween.tween_property(self, "position:y", position.y - 0.5, 1.2)
+	tween.tween_property(self, "scale", Vector3.ZERO, 0.5)
+	# Nota: la eliminación final la hace VillagerManager3D, pero si tarda, esto asegura que ya no se vea
+
 func _pickup_ground_resources() -> void:
-	"""Recoger recursos de pilas del suelo (NO de arbustos)."""
-	var main_node = get_node_or_null("/root/Main")
-	if not main_node: return
-	
-	for child in main_node.get_children():
+	"""Recoger recursos de pilas del suelo usando grupos."""
+	if not is_inside_tree(): return
+	var piles = get_tree().get_nodes_in_group("resource_piles")
+	for child in piles:
 		if not is_instance_valid(child): continue
-		if not (child is Node3D and child.has_meta("resource_pile")): continue
 		if global_position.distance_to(child.global_position) > 3.0: continue
 		
 		var pile_type: String = child.get_meta("resource_type", "wood")
@@ -544,8 +575,8 @@ func _pickup_ground_resources() -> void:
 
 func _deposit_inventory() -> void:
 	"""Depositar inventario: comida al FoodManager, materiales al GameManager."""
-	var gm = get_node_or_null("/root/GameManager3D")
-	var fm = get_node_or_null("/root/Main/FoodManager")
+	var gm = _gm
+	var fm = _fm
 	
 	# Tipos de comida (van al FoodManager)
 	var food_types: Array[String] = ["berries", "apple", "cooked_meat", "vegetable", "bread", "raw_meat", "fish"]
@@ -565,8 +596,7 @@ func _deposit_inventory() -> void:
 			if inventory[res] > 0:
 				summary += " %s×%d" % [res, inventory[res]]
 		if summary != "":
-			var gm2 = get_node_or_null("/root/GameManager3D")
-			if gm2: gm2.emit_signal("notification",
+			if gm: gm.emit_signal("notification",
 				"📦 %s depositó%s" % [villager_name, summary], "success")
 	
 	inventory.clear()
@@ -577,7 +607,7 @@ func _deposit_inventory() -> void:
 # ════════════════════════════════════════════════════════════
 
 func _find_tree_to_chop() -> void:
-	var tm = get_node_or_null("/root/Main/TreeManager")
+	var tm = _tm
 	if not tm:
 		state = State.IDLE
 		state_timer = 5.0
@@ -599,7 +629,7 @@ func _find_tree_to_chop() -> void:
 func _fell_tree() -> void:
 	var tree_pos: Vector3 = _target_pos  # Posición del árbol talado
 	
-	var tm = get_node_or_null("/root/Main/TreeManager")
+	var tm = _tm
 	if tm and _target_tree_idx >= 0:
 		tm.remove_tree(_target_tree_idx)
 	
@@ -609,7 +639,7 @@ func _fell_tree() -> void:
 	# Crear pila de madera en el suelo donde estaba el árbol
 	_spawn_wood_pile(tree_pos, amount)
 	
-	var gm = get_node_or_null("/root/GameManager3D")
+	var gm = _gm
 	if gm: gm.emit_signal("notification",
 		"🪓 %s taló un árbol (+%d 🪵 en el suelo)" % [villager_name, amount], "info")
 	
@@ -623,7 +653,7 @@ func _fell_tree() -> void:
 
 func _spawn_wood_pile(pos: Vector3, amount: int) -> void:
 	"""Crear una pila de madera en el suelo."""
-	var main_node = get_node_or_null("/root/Main")
+	var main_node = _main
 	if not main_node: return
 	
 	var pile := Node3D.new()
@@ -631,6 +661,7 @@ func _spawn_wood_pile(pos: Vector3, amount: int) -> void:
 	pile.position = pos
 	
 	pile.set_meta("resource_pile", true)
+	pile.add_to_group("resource_piles")
 	pile.set_meta("resource_type", "wood")
 	pile.set_meta("resource_amount", amount)
 	pile.set_meta("pile_icon", "🪵")
@@ -671,7 +702,7 @@ func _spawn_wood_pile(pos: Vector3, amount: int) -> void:
 
 
 func _find_tree_pos() -> Vector3:
-	var tm = get_node_or_null("/root/Main/TreeManager")
+	var tm = _tm
 	if not tm: return Vector3.ZERO
 	var idx: int = tm.get_nearest_tree(global_position, 30.0)
 	if idx < 0: return Vector3.ZERO
@@ -684,46 +715,44 @@ func _find_tree_pos() -> Vector3:
 # ════════════════════════════════════════════════════════════
 
 func _has_ground_resources_nearby() -> bool:
-	"""Verificar si hay recursos en el suelo cerca (para no agacharse en vano)."""
-	var main_node = get_node_or_null("/root/Main")
-	if not main_node: return false
-	for child in main_node.get_children():
+	"""Verificar si hay recursos en el suelo cerca usando el grupo."""
+	if not is_inside_tree(): return false
+	var piles = get_tree().get_nodes_in_group("resource_piles")
+	for child in piles:
 		if not is_instance_valid(child): continue
-		if child is Node3D and child.has_meta("resource_pile"):
-			var amount: int = child.get_meta("resource_amount", 0)
-			if amount <= 0: continue
-			if global_position.distance_to(child.global_position) <= 3.0:
-				return true
+		var amount: int = child.get_meta("resource_amount", 0)
+		if amount <= 0: continue
+		if global_position.distance_to(child.global_position) <= 3.0:
+			return true
 	return false
 
 
 func _find_nearest_ground_pile() -> Vector3:
-	var main_node = get_node_or_null("/root/Main")
-	if not main_node: return Vector3.ZERO
+	if not is_inside_tree(): return Vector3.ZERO
 	var best_pos: Vector3 = Vector3.ZERO
 	var best_dist: float = 30.0
-	for child in main_node.get_children():
+	var piles = get_tree().get_nodes_in_group("resource_piles")
+	for child in piles:
 		if not is_instance_valid(child): continue
-		if child is Node3D and child.has_meta("resource_pile"):
-			# BUG FIX: verificar que la pila tenga recursos
-			var amount: int = child.get_meta("resource_amount", 0)
-			if amount <= 0: continue
-			var d: float = global_position.distance_to(child.global_position)
-			if d < best_dist:
-				best_dist = d
-				best_pos = child.global_position
+		# BUG FIX: verificar que la pila tenga recursos
+		var amount: int = child.get_meta("resource_amount", 0)
+		if amount <= 0: continue
+		var d: float = global_position.distance_to(child.global_position)
+		if d < best_dist:
+			best_dist = d
+			best_pos = child.global_position
 	return best_pos
 
 
 func _find_nearest_berry() -> Vector3:
-	var bm = get_node_or_null("/root/Main/BerryPatchManager")
-	if not bm or not bm.has_method("get_nearest_patch_pos"):
+	var bpm = _bpm
+	if not bpm or not bpm.has_method("get_nearest_patch_pos"):
 		return Vector3.ZERO
-	return bm.get_nearest_patch_pos(global_position, 25.0)
+	return bpm.get_nearest_patch_pos(global_position, 25.0)
 
 
 func _find_water_pos() -> Vector3:
-	var bm = get_node_or_null("/root/Main/BuildingManager")
+	var bm = _bm
 	if bm and bm.has_method("has_well") and bm.has_well():
 		return bm.get_well_pos()
 	# Buscar punto de agua en el mundo
@@ -733,7 +762,7 @@ func _find_water_pos() -> Vector3:
 
 
 func _find_idle_villager_pos() -> Vector3:
-	var vm = get_node_or_null("/root/Main/VillagerManager")
+	var vm = _vm
 	if not vm: return Vector3.ZERO
 	for v in vm.villagers:
 		if v == self: continue
@@ -772,7 +801,7 @@ func _move_toward_target(delta: float, spd: float) -> void:
 		if _world:
 			var next_x: float = global_position.x + velocity.x * delta * 2.0
 			var next_z: float = global_position.z + velocity.z * delta * 2.0
-			if _world._is_water(next_x, next_z):
+			if _world.has_method("is_water_at") and _world.is_water_at(next_x, next_z):
 				velocity.x = -velocity.x * 0.5 + randf_range(-0.5, 0.5)
 				velocity.z = -velocity.z * 0.5 + randf_range(-0.5, 0.5)
 	else:

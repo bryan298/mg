@@ -198,15 +198,17 @@ func get_height(x: float, z: float) -> float:
 	for lake in _lakes:
 		var lc: Vector3 = lake.center
 		var lr: float = lake.radius
-		var d: float = Vector2(x, z).distance_to(Vector2(lc.x, lc.z))
-		if d < lr + 10.0:
+		var test_r: float = lr + 10.0
+		var d_sq: float = Vector2(x, z).distance_squared_to(Vector2(lc.x, lc.z))
+		if d_sq < test_r * test_r:
+			var d: float = sqrt(d_sq)
 			var t: float = clampf((d - lr) / 10.0, 0.0, 1.0)
 			h *= t * t
 
 	# ── Aplanar campamento central ──
-	var dc: float = Vector2(x, z).distance_to(Vector2(_center.x, _center.z))
-	if dc < 22.0:
-		h *= clampf(dc / 22.0, 0.0, 1.0)
+	var dc_sq: float = Vector2(x, z).distance_squared_to(Vector2(_center.x, _center.z))
+	if dc_sq < 484.0: # 22 * 22
+		h *= clampf(sqrt(dc_sq) / 22.0, 0.0, 1.0)
 
 	return h
 
@@ -449,6 +451,10 @@ func _is_lake(x: float, z: float) -> bool:
 		var d: float = Vector2(x, z).distance_to(Vector2(lake.center.x, lake.center.z))
 		if d < lake.radius: return true
 	return false
+
+func is_water_at(x: float, z: float) -> bool:
+	"""API pública: verifica si hay agua (lago o río) en esta posición"""
+	return _is_water(x, z)
 
 func _is_water(x: float, z: float) -> bool:
 	if river_enabled and _is_river(x, z): return true

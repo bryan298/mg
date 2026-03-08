@@ -43,7 +43,6 @@ const REGROW_INTERVAL: float = 15.0   # Segundos entre regeneraciones
 
 # ── Estado ────────────────────────────────────────────────
 var current_season: Season = Season.SPRING
-var _season_timer: float = 0.0
 var _regrow_timer: float = 0.0
 var _patches: Array[Dictionary] = []
 var _berry_material: StandardMaterial3D
@@ -67,6 +66,12 @@ func _ready() -> void:
 	
 	if _world and _world.has_method("get_berry_patches"):
 		_initialize_patches()
+		
+	# Conectar al GameManager para sincronizar estaciones
+	var gm = get_node_or_null("/root/GameManager3D")
+	if gm:
+		current_season = gm.season as Season
+		gm.connect("season_changed", _on_global_season_changed)
 
 
 func _initialize_patches() -> void:
@@ -147,11 +152,7 @@ func _create_berry_visuals(patch_idx: int) -> void:
 func _process(delta: float) -> void:
 	if _patches.is_empty(): return
 	
-	# ── Timer de estación ──
-	_season_timer += delta
-	if _season_timer >= SEASON_DURATION:
-		_season_timer = 0.0
-		_advance_season()
+	# (Estaciones ahora se manejan por señal global)
 	
 	# ── Regeneración de bayas ──
 	_regrow_timer += delta
@@ -160,9 +161,9 @@ func _process(delta: float) -> void:
 		_regrow_berries()
 
 
-func _advance_season() -> void:
-	"""Cambiar a la siguiente estación."""
-	current_season = (current_season + 1) % 4 as Season
+func _on_global_season_changed(new_season_idx: int, _old_season: int) -> void:
+	"""Sincronizar cuando el GameManager cambia de estación."""
+	current_season = new_season_idx as Season
 	season_changed.emit(SEASON_NAMES[current_season])
 	print("[Bayas] 🌿 Estación: %s (producción: %d%%)" % [
 		SEASON_NAMES[current_season],

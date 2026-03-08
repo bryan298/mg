@@ -15,8 +15,7 @@ var total_food_eaten: int = 0
 
 func _ready() -> void:
 	_village_storage = _FS.new("camp", 50)
-	# Comida inicial: 10 bayas
-	_village_storage.add_food("berries", 10)
+	# Comida inicial en pilas del suelo (Main.gd) — NO agregar aquí
 	
 	await get_tree().process_frame
 	var gm = get_node_or_null("/root/GameManager3D")

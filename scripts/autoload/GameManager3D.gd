@@ -48,7 +48,8 @@ var game_speed: float = 1.0  # 0=pausa, 1=normal, 2=x2, 3=x3, 5=x5
 
 func _process(delta: float) -> void:
 	if game_speed <= 0.0: return  # Pausado
-	_time_acc += delta * game_speed
+	# delta ya viene escalado por Engine.time_scale — no multiplicar manualmente
+	_time_acc += delta
 	var sph: float = day_duration / 24.0  # Segundos por hora
 	if _time_acc >= sph:
 		_time_acc -= sph

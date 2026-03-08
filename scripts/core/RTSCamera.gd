@@ -38,6 +38,10 @@ func _input(event: InputEvent) -> void:
 		rotation.y -= event.relative.x * rotate_speed
 
 func _process(delta: float) -> void:
+	# Delta REAL (sin escalar) para que la cámara se mueva igual
+	# sin importar Engine.time_scale
+	var real_delta: float = delta / maxf(Engine.time_scale, 0.0001)
+	
 	# ─── Movimiento WASD (solo teclado, sin edge scroll) ───
 	var move_dir := Vector3.ZERO
 	
@@ -56,17 +60,17 @@ func _process(delta: float) -> void:
 	
 	# Velocidad más rápida si zoom está lejos
 	var speed_mult: float = remap(_zoom_target, min_zoom, max_zoom, 0.6, 2.0)
-	position += move_dir * move_speed * speed_mult * delta
+	position += move_dir * move_speed * speed_mult * real_delta
 	
 	# ─── Rotación con Q / E ───
 	if Input.is_key_pressed(KEY_Q):
-		rotation.y += key_rotate_speed * delta
+		rotation.y += key_rotate_speed * real_delta
 	if Input.is_key_pressed(KEY_E):
-		rotation.y -= key_rotate_speed * delta
+		rotation.y -= key_rotate_speed * real_delta
 	
 	# ─── Zoom suave ───
 	if camera:
-		camera.position.z = lerp(camera.position.z, _zoom_target, 6.0 * delta)
+		camera.position.z = lerp(camera.position.z, _zoom_target, 6.0 * real_delta)
 	
 	# ─── Limitar al mundo ───
 	position.x = clamp(position.x, -10.0, 210.0)

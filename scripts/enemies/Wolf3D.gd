@@ -34,6 +34,13 @@ var _anim_timer: float = 0.0
 var is_alive: bool = true
 
 var _world: Node3D = null
+var _main: Node = null
+var _gm: Node = null
+var _vm: Node = null
+var _fm: Node = null
+var _tm: Node = null
+var _bm: Node = null
+var _bpm: Node = null
 var _model: Node3D = null
 var _anim_player: AnimationPlayer = null
 var _current_anim: String = ""
@@ -46,9 +53,24 @@ const DEN_RETURN_DIST: float = 40.0
 const FLEE_THRESHOLD: float = 0.3
 const GROUP_SCARE_COUNT: int = 3
 const GROUP_SCARE_RANGE: float = 12.0
+const PACK_CALL_RANGE: float = 35.0  # Rango del aullido para llamar a la manada
+
+var _howl_cooldown: float = 0.0  # Evitar spam de aullidos
 
 
 func _ready() -> void:
+
+	_main = get_node_or_null("/root/Main")
+	_gm = get_node_or_null("/root/GameManager3D")
+	if _main:
+		_vm = _main.get_node_or_null("VillagerManager")
+		_fm = _main.get_node_or_null("FoodManager")
+		_tm = _main.get_node_or_null("TreeManager")
+		_bm = _main.get_node_or_null("BuildingManager")
+		_bpm = _main.get_node_or_null("BerryPatchManager")
+		if not _world:
+			_world = _main.get_node_or_null("WorldGenerator")
+
 	add_to_group("wolves")
 	
 	# Colisiones: Layer 4 (lobos), solo detectar Layer 1 (terreno)
@@ -153,9 +175,14 @@ func _play_anim(anim_name: String) -> void:
 
 func _physics_process(delta: float) -> void:
 	if not is_alive: return
+	
+	# Pausa check (Engine.time_scale maneja la aceleración)
+	if _gm and _gm.game_speed <= 0.0: return
+	
 	_anim_timer += delta
 	_state_timer -= delta
 	_attack_cooldown -= delta
+	_howl_cooldown -= delta
 	
 	if state != WolfState.FLEEING and _should_flee_from_group():
 		_flee_to_den()
@@ -189,6 +216,7 @@ func _update_wolf_animation(delta: float) -> void:
 		if dir.length_squared() > 0.01:
 			rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), delta * 5.0)
 	
+	# Animación basada en ESTADO, no solo en velocidad
 	match state:
 		WolfState.EATING:
 			_play_anim("Eat")
@@ -196,18 +224,31 @@ func _update_wolf_animation(delta: float) -> void:
 			if _state_timer > 5.0:
 				_play_anim("Sleep")
 			else:
-				_play_anim("Walk")  # Idle = walk lento
-		WolfState.CHASING, WolfState.FLEEING:
-			_play_anim("Run")
-		WolfState.STALKING:
-			_play_anim("Walk")
-		_:
-			if spd > 2.0:
-				_play_anim("Run")
-			elif spd > 0.1:
-				_play_anim("Walk")
+				# Quieto en la guarida = Idle (no Walk)
+				if _anim_player and _anim_player.has_animation("Idle"):
+					_play_anim("Idle")
+				else:
+					_play_anim("Walk")
+		WolfState.ATTACKING:
+			if _anim_player and _anim_player.has_animation("Attack"):
+				_play_anim("Attack")
 			else:
 				_play_anim("Walk")
+		WolfState.CHASING, WolfState.FLEEING:
+			# Solo correr cuando persigue o huye
+			_play_anim("Run")
+		WolfState.STALKING:
+			# Acecho = caminar muy lento
+			_play_anim("Walk")
+		WolfState.ROAMING, WolfState.RETURNING_TO_DEN:
+			# Merodear y regresar = caminar tranquilo
+			if spd > 0.1:
+				_play_anim("Walk")
+			else:
+				if _anim_player and _anim_player.has_animation("Idle"):
+					_play_anim("Idle")
+				else:
+					_play_anim("Walk")
 
 
 func _run_state(delta: float) -> void:
@@ -222,12 +263,15 @@ func _run_state(delta: float) -> void:
 					_state_timer = randf_range(3.0, 8.0)
 		
 		WolfState.ROAMING:
-			_move_toward(delta, speed)
+			# Merodear = caminar tranquilo (45% de velocidad)
+			_move_toward(delta, speed * 0.45)
 			_roam_timer -= delta
 			var prey = _detect_prey()
 			if prey != null:
 				_target = prey
 				state = WolfState.STALKING
+				# 🐺 MANADA: Avisar a los demás lobos cercanos
+				_howl_pack_attack(prey)
 				return
 			if _arrived_at_target() or _roam_timer <= 0.0:
 				if global_position.distance_to(den_pos) > DEN_RETURN_DIST:
@@ -241,7 +285,8 @@ func _run_state(delta: float) -> void:
 				_start_roaming(); return
 			var dir: Vector3 = (_target.global_position - global_position).normalized()
 			dir.y = 0
-			velocity = dir * speed * 0.5
+			# Acecho = muy lento (35% de velocidad)
+			velocity = dir * speed * 0.35
 			move_and_slide()
 			if global_position.distance_to(_target.global_position) < ATTACK_RANGE * 3:
 				state = WolfState.CHASING
@@ -249,9 +294,12 @@ func _run_state(delta: float) -> void:
 		WolfState.CHASING:
 			if not _is_target_valid():
 				_start_roaming(); return
-			var dir: Vector3 = (_target.global_position - global_position).normalized()
-			dir.y = 0
-			velocity = dir * speed * 1.3
+			# Flanqueo: acercarse desde un ángulo offset para rodear a la presa
+			var chase_dir: Vector3 = (_target.global_position - global_position).normalized()
+			chase_dir.y = 0
+			var flank_offset: float = sin(_anim_timer * 0.8 + global_position.x * 0.5) * 0.3
+			var flank: Vector3 = Vector3(-chase_dir.z, 0, chase_dir.x) * flank_offset
+			velocity = (chase_dir + flank).normalized() * speed * 1.3
 			move_and_slide()
 			var dist: float = global_position.distance_to(_target.global_position)
 			if dist < ATTACK_RANGE:
@@ -284,35 +332,60 @@ func _run_state(delta: float) -> void:
 				_state_timer = randf_range(10.0, 20.0)
 		
 		WolfState.RETURNING_TO_DEN:
-			_move_toward(delta, speed)
+			# Regresar caminando tranquilo (50% de velocidad)
+			_move_toward(delta, speed * 0.5)
 			if _arrived_at_target() or global_position.distance_to(den_pos) < 3.0:
 				state = WolfState.IDLE_AT_DEN
 				_state_timer = randf_range(5.0, 10.0)
 
 
 func _detect_prey() -> Node:
-	var vm = get_node_or_null("/root/Main/VillagerManager")
-	if vm == null: return null
-	var gm = get_node_or_null("/root/GameManager3D")
+	var vm = _vm
+	var gm = _gm
 	var detect_range: float = DETECTION_RANGE
 	if gm and (gm.is_night() or gm.season == 3):
 		detect_range = DETECTION_RANGE_NIGHT
+	# Alfas tienen mejor detección
+	if wolf_type == "alpha":
+		detect_range *= 1.5
 	var best: Node = null
-	var best_dist: float = detect_range
-	for v in vm.villagers:
-		if not is_instance_valid(v): continue
-		if not v.needs.is_alive: continue
-		var d: float = global_position.distance_to(v.global_position)
-		if d < best_dist:
+	var best_score: float = -1.0
+	
+	# Buscar aldeanos
+	if vm:
+		for v in vm.villagers:
+			if not is_instance_valid(v): continue
+			if not v.needs.is_alive: continue
+			var d: float = global_position.distance_to(v.global_position)
+			if d >= detect_range: continue
 			if _count_nearby_villagers(v.global_position) >= GROUP_SCARE_COUNT:
 				continue
-			best = v
-			best_dist = d
+			var score: float = (detect_range - d) / detect_range
+			var health_pct: float = v.needs.health / 100.0
+			score += (1.0 - health_pct) * 0.5
+			if score > best_score:
+				best = v
+				best_score = score
+	
+	# Buscar ciervos (presa más fácil — bonus de score)
+	var deer_list = get_tree().get_nodes_in_group("deer")
+	for deer in deer_list:
+		if not is_instance_valid(deer): continue
+		if not deer.is_alive: continue
+		var d: float = global_position.distance_to(deer.global_position)
+		if d >= detect_range: continue
+		var score: float = (detect_range - d) / detect_range
+		score += 0.3  # Ciervos son presa más fácil
+		if deer.health < 20.0: score += 0.4  # Herido = presa fácil
+		if score > best_score:
+			best = deer
+			best_score = score
+	
 	return best
 
 
 func _count_nearby_villagers(pos: Vector3) -> int:
-	var vm = get_node_or_null("/root/Main/VillagerManager")
+	var vm = _vm
 	if vm == null: return 0
 	var count: int = 0
 	for v in vm.villagers:
@@ -326,12 +399,81 @@ func _should_flee_from_group() -> bool:
 	return _count_nearby_villagers(global_position) >= GROUP_SCARE_COUNT
 
 
+# ════════════════════════════════════════════════════════════
+#  INTELIGENCIA DE MANADA
+# ════════════════════════════════════════════════════════════
+
+func _howl_pack_attack(prey: Node) -> void:
+	"""Aullido de caza: alertar lobos cercanos de la misma guarida."""
+	# Los cachorros no lideran ataques
+	if wolf_type == "pup": return
+	if _howl_cooldown > 0.0: return
+	_howl_cooldown = 15.0  # No aullar más de 1 vez cada 15s
+	
+	var call_range: float = PACK_CALL_RANGE
+	if wolf_type == "alpha": call_range *= 1.5  # Alpha aulla más lejos
+	
+	# Buscar lobos cercanos del mismo grupo
+	var wolves_in_group = get_tree().get_nodes_in_group("wolves")
+	var recruited: int = 0
+	for other_wolf in wolves_in_group:
+		if other_wolf == self: continue
+		if not is_instance_valid(other_wolf): continue
+		if not other_wolf.is_alive: continue
+		# Solo reclutar lobos que estén idle o merodeando (no los que ya cazan)
+		if other_wolf.state != WolfState.ROAMING and other_wolf.state != WolfState.IDLE_AT_DEN:
+			continue
+		if global_position.distance_to(other_wolf.global_position) > call_range:
+			continue
+		# ¡Únete a la caza!
+		other_wolf._join_pack_hunt(prey)
+		recruited += 1
+	
+	if recruited > 0 and _gm:
+		_gm.emit_signal("notification", "🐺🌙 Manada de lobos aullando (%d lobos cazando)" % (recruited + 1), "danger")
+
+
+func _join_pack_hunt(prey: Node) -> void:
+	"""Llamado por otro lobo: unirse a caza en manada."""
+	if not is_instance_valid(prey): return
+	if not prey.is_alive: return
+	_target = prey
+	state = WolfState.CHASING
+
+
+func _notify_alpha_fleeing() -> void:
+	"""Si un alfa huye, toda la manada huye."""
+	if wolf_type != "alpha": return
+	var wolves_in_group = get_tree().get_nodes_in_group("wolves")
+	for other_wolf in wolves_in_group:
+		if other_wolf == self: continue
+		if not is_instance_valid(other_wolf): continue
+		if not other_wolf.is_alive: continue
+		if global_position.distance_to(other_wolf.global_position) > PACK_CALL_RANGE:
+			continue
+		if other_wolf.state in [WolfState.CHASING, WolfState.ATTACKING, WolfState.STALKING]:
+			other_wolf._flee_to_den()
+
+
 func _do_attack() -> void:
 	if not _is_target_valid(): return
 	var v = _target
-	var gm = get_node_or_null("/root/GameManager3D")
+	var gm = _gm
 	var actual_damage: float = damage
 	if gm and gm.season == 3: actual_damage *= 1.3
+	
+	# Atacar ciervo (tiene .health y take_damage)
+	if v.has_method("take_damage"):
+		v.take_damage(actual_damage)
+		if _attack_cooldown <= 0.1 and gm:
+			gm.emit_signal("notification", "🐺 ¡Lobos cazando un ciervo!", "warning")
+		if not v.is_alive:
+			_target = null
+			state = WolfState.EATING
+			_state_timer = randf_range(3.0, 5.0)
+		return
+	
+	# Atacar aldeano (tiene .needs)
 	v.needs.health -= actual_damage
 	if randf() < 0.05 and not v.needs.is_sick:
 		v.needs.is_sick = true
@@ -360,14 +502,15 @@ func take_damage(amount: float) -> void:
 
 func _die() -> void:
 	is_alive = false
-	var fm = get_node_or_null("/root/Main/FoodManager")
+	var fm = _fm
 	if fm and fm.has_method("add_wolf_meat_drop"):
 		fm.add_wolf_meat_drop()
-	var gm = get_node_or_null("/root/GameManager3D")
+	var gm = _gm
 	if gm:
 		gm.emit_signal("notification", "🐺☠️ Lobo eliminado (+🥩)", "success")
 	var tween := create_tween()
-	tween.tween_property(self, "modulate:a", 0.0, 0.8)
+	# modulate no funciona en 3D (es de CanvasItem) -> escalamos a 0
+	tween.tween_property(self, "scale", Vector3.ZERO, 0.8).set_trans(Tween.TRANS_SINE)
 	tween.tween_callback(func(): queue_free())
 
 
@@ -375,11 +518,13 @@ func _flee_to_den() -> void:
 	_target = null
 	_target_pos = den_pos
 	state = WolfState.FLEEING
+	# Si es alfa, toda la manada huye
+	_notify_alpha_fleeing()
 
 
 func _get_aggression() -> float:
 	var base: float = 0.3
-	var gm = get_node_or_null("/root/GameManager3D")
+	var gm = _gm
 	if not gm: return base
 	if gm.is_night(): base += 0.25
 	if gm.season == 3: base += 0.3
@@ -389,11 +534,17 @@ func _get_aggression() -> float:
 
 
 func _start_roaming() -> void:
-	var angle: float = randf() * TAU
-	var dist: float = randf_range(5.0, ROAM_RADIUS)
-	_target_pos = den_pos + Vector3(cos(angle), 0, sin(angle)) * dist
-	if _world:
-		_target_pos.y = _world.get_height(_target_pos.x, _target_pos.z)
+	# Intentar encontrar un destino que NO esté en agua
+	for _attempt in range(8):
+		var angle: float = randf() * TAU
+		var dist: float = randf_range(5.0, ROAM_RADIUS)
+		_target_pos = den_pos + Vector3(cos(angle), 0, sin(angle)) * dist
+		if _world:
+			# Rechazar posiciones en agua
+			if _world.has_method("is_water_at") and _world.is_water_at(_target_pos.x, _target_pos.z):
+				continue
+			_target_pos.y = _world.get_height(_target_pos.x, _target_pos.z)
+		break
 	state = WolfState.ROAMING
 	_roam_timer = randf_range(5.0, 12.0)
 
@@ -403,6 +554,15 @@ func _move_toward(delta: float, spd: float) -> void:
 	dir.y = 0
 	if dir.length() > 1.5:
 		dir = dir.normalized()
+		# Evitar agua: verificar próxima posición
+		if _world and _world.has_method("is_water_at"):
+			var next_x: float = global_position.x + dir.x * spd * delta * 3.0
+			var next_z: float = global_position.z + dir.z * spd * delta * 3.0
+			if _world.is_water_at(next_x, next_z):
+				# Deflectar perpendicular al agua
+				velocity.x = -dir.z * spd * 0.6
+				velocity.z = dir.x * spd * 0.6
+				return
 		velocity.x = dir.x * spd
 		velocity.z = dir.z * spd
 	else:
@@ -417,4 +577,8 @@ func _arrived_at_target() -> bool:
 
 
 func _is_target_valid() -> bool:
-	return _target != null and is_instance_valid(_target) and _target.needs.is_alive
+	if _target == null or not is_instance_valid(_target): return false
+	# Ciervo
+	if _target.has_method("take_damage"): return _target.is_alive
+	# Aldeano
+	return _target.needs.is_alive

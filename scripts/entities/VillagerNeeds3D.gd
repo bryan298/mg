@@ -114,8 +114,11 @@ func tick(state: int, delta: float, is_night: bool, season: int = 0,
 		energy = minf(energy + delta * 0.3, MAX_ENERGY)
 
 	# ════ HAMBRE ══════════════════════════════════════════
-	# 0.08/s → 100→0 en ~1250s (~2.6 días de juego). 2-3 comidas/día
+	# Base: 0.08/s (idle). Actividades multiplican el gasto.
 	var h_decay = 0.08
+	if state in WORKING_STATES: h_decay *= 4.0      # Talar/recoger = mucha hambre
+	elif state in WALKING_STATES: h_decay *= 2.5     # Caminar = hambre moderada
+	elif state == SLEEPING_STATE: h_decay *= 0.3     # Dormir = casi no gasta
 	if villager_trait == Trait.GLUTTON: h_decay *= 1.3
 	if is_sick: h_decay *= 1.2
 	if season == 3: h_decay *= 1.15  # Invierno
@@ -158,46 +161,66 @@ func tick(state: int, delta: float, is_night: bool, season: int = 0,
 			sickness_type = ""
 
 	# ════ FELICIDAD (MULTIMODAL) ═════════════════════════
-	var target = 40.0
+	# Base: 55 — los aldeanos son relativamente felices por naturaleza
+	var target = 55.0
 
+	# ── Hambre ──
 	if hunger > 70.0: target += 5.0
 	elif hunger > 40.0: target += 2.0
-	elif hunger < 20.0: target -= 25.0
+	elif hunger < 20.0: target -= 15.0
+	elif hunger < 40.0: target -= 5.0
 
+	# ── Sed ──
 	if thirst > 70.0: target += 5.0
 	elif thirst > 40.0: target += 2.0
-	elif thirst < 20.0: target -= 20.0
+	elif thirst < 20.0: target -= 12.0
+	elif thirst < 40.0: target -= 4.0
 
+	# ── Variedad de comida ──
 	target += food_variety_bonus
 
+	# ── Vivienda ──
 	if has_home:
 		if home_quality >= 3: target += 10.0
 		elif home_quality >= 2: target += 7.0
 		else: target += 3.0
 	else:
-		target -= 8.0
+		target -= 3.0  # Sin casa: leve penalización (vivir al aire libre no es tan malo)
 
+	# ── Trabajo ──
 	if has_job: target += 3.0
-	else: target -= 3.0
+	# Sin trabajo no penaliza (son campesinos libres)
 
+	# ── Calor ──
 	if warmth > 60.0: target += 3.0
-	elif warmth < 30.0: target -= 15.0
+	elif warmth < 30.0: target -= 10.0
 
-	if is_sick: target -= 15.0
-	if age > 60.0: target -= 5.0
-	if energy < 20.0: target -= 5.0
+	# ── Salud / Enfermedad ──
+	if is_sick: target -= 10.0
+	if age > 60.0: target -= 3.0
+	if energy < 20.0: target -= 3.0
 
-	if population <= 1: target -= 10.0
-	elif population <= 3: target -= 5.0
-	elif population >= 9: target += 3.0
+	# ── Población (comunidad) ──
+	if population <= 1: target -= 5.0
+	elif population <= 3: target -= 2.0
+	elif population >= 6: target += 3.0
+	elif population >= 9: target += 5.0
 
+	# ── Buffs temporales ──
 	for buff in mood_buffs:
 		target += buff["amount"]
 
 	if is_pregnant: target += 5.0
 
+	# ── Clima bonito (no invierno, de día) ──
+	if season != 3 and not is_night: target += 2.0  # Día soleado
+
+	# ── Descansó recientemente ──
+	if energy > 80.0: target += 3.0
+
 	target = clampf(target, 0.0, 100.0)
-	happiness = move_toward(happiness, target, delta * 0.8)
+	# Transición lenta: 0.3/s → tarda ~60s en ir de 75→55
+	happiness = move_toward(happiness, target, delta * 0.3)
 
 	# ════ SALUD ═══════════════════════════════════════════
 	var health_delta: float = 0.0

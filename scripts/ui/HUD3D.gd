@@ -14,10 +14,10 @@ var _lbl_population: Label
 var _lbl_time: Label
 var _lbl_season: Label
 var _lbl_wolves: Label
+var _lbl_morale: Label
 var _speed_buttons: Array = []
 var _speed_label: Label
-var _wolf_toggle_btn: Button
-var _wolves_visible: bool = true
+var _lbl_fps: Label
 
 # ── Panel aldeano (derecha) ──────────────────────────────
 var _villager_panel: PanelContainer
@@ -53,6 +53,21 @@ func _ready() -> void:
 		_gm.connect("resources_changed", _on_resources_changed)
 		_gm.connect("notification", _on_notification)
 		_on_resources_changed(_gm.resources)
+	
+	# FPS counter (esquina inferior izquierda)
+	_lbl_fps = Label.new()
+	_lbl_fps.text = "FPS: --"
+	_lbl_fps.add_theme_font_size_override("font_size", 12)
+	_lbl_fps.add_theme_color_override("font_color", Color(0.5, 0.9, 0.4, 0.7))
+	_lbl_fps.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	_lbl_fps.add_theme_constant_override("shadow_offset_x", 1)
+	_lbl_fps.add_theme_constant_override("shadow_offset_y", 1)
+	_lbl_fps.anchor_top = 1.0
+	_lbl_fps.anchor_left = 0.0
+	_lbl_fps.offset_left = 8
+	_lbl_fps.offset_top = -28
+	_lbl_fps.offset_bottom = -8
+	add_child(_lbl_fps)
 
 ## ═══════════════════════════════════════════════════════════
 ##  BARRA SUPERIOR — Estilo Manor Lords
@@ -117,7 +132,7 @@ func _build_top_bar() -> void:
 	pop_hbox.add_theme_constant_override("separation", 14)
 	pop_panel.add_child(pop_hbox)
 	_lbl_population = _res_icon_lbl("👥", "3", "Población", pop_hbox)
-	_lbl_wolves = _res_icon_lbl("🐺", "0", "Lobos", pop_hbox)
+	_lbl_morale = _res_icon_lbl("�", "100", "Aprobación", pop_hbox)
 	
 	_gold_sep(main_hbox)
 	
@@ -168,28 +183,7 @@ func _build_top_bar() -> void:
 		speed_hbox.add_child(btn)
 		_speed_buttons.append(btn)
 	
-	_gold_sep(main_hbox)
-	
-	# ─── TOGGLE LOBOS ───
-	_wolf_toggle_btn = Button.new()
-	_wolf_toggle_btn.text = "🐺 ON"
-	_wolf_toggle_btn.tooltip_text = "Mostrar/ocultar lobos"
-	_wolf_toggle_btn.custom_minimum_size = Vector2(50, 28)
-	_wolf_toggle_btn.add_theme_font_size_override("font_size", 10)
-	var wt_style := StyleBoxFlat.new()
-	wt_style.bg_color = Color(0.12, 0.10, 0.08, 0.8)
-	wt_style.set_corner_radius_all(6)
-	wt_style.set_border_width_all(1)
-	wt_style.border_color = Color(0.4, 0.35, 0.2, 0.5)
-	wt_style.content_margin_left = 6
-	wt_style.content_margin_right = 6
-	_wolf_toggle_btn.add_theme_stylebox_override("normal", wt_style)
-	var wt_hover := wt_style.duplicate()
-	wt_hover.bg_color = Color(0.22, 0.18, 0.10, 0.9)
-	wt_hover.border_color = Color(0.7, 0.55, 0.2, 0.8)
-	_wolf_toggle_btn.add_theme_stylebox_override("hover", wt_hover)
-	_wolf_toggle_btn.pressed.connect(_on_wolf_toggle)
-	main_hbox.add_child(_wolf_toggle_btn)
+
 	
 	# Highlight velocidad ×1 por defecto
 	_highlight_speed_button(1)
@@ -198,7 +192,12 @@ func _build_top_bar() -> void:
 func _on_speed_pressed(spd: float) -> void:
 	var gm = get_node_or_null("/root/GameManager3D")
 	if gm: gm.game_speed = spd
-	Engine.time_scale = maxf(spd, 0.001) if spd > 0.0 else 0.001
+	
+	# ═══ GLOBAL: Engine.time_scale escala TODO el juego ═══
+	if spd > 0.0:
+		Engine.time_scale = spd
+	else:
+		Engine.time_scale = 0.0001  # Cuasi-pausa (delta ≈ 0)
 	
 	if spd <= 0.0:
 		_speed_label.text = "⏸ Pausa"
@@ -220,17 +219,7 @@ func _highlight_speed_button(active_speed: float) -> void:
 			btn.add_theme_color_override("font_color", Color(0.7, 0.65, 0.5))
 
 
-func _on_wolf_toggle() -> void:
-	_wolves_visible = not _wolves_visible
-	var wm = get_node_or_null("/root/Main/WolfManager")
-	if wm:
-		wm.visible = _wolves_visible
-	if _wolves_visible:
-		_wolf_toggle_btn.text = "🐺 ON"
-		_wolf_toggle_btn.add_theme_color_override("font_color", Color(0.8, 0.8, 0.8))
-	else:
-		_wolf_toggle_btn.text = "🐺 OFF"
-		_wolf_toggle_btn.add_theme_color_override("font_color", Color(0.5, 0.4, 0.4))
+
 
 
 func _styled_section(parent: Node) -> PanelContainer:
@@ -463,6 +452,17 @@ func _on_build_pressed(btype: String) -> void:
 ##  PROCESS — Actualiza cada frame
 ## ═══════════════════════════════════════════════════════════
 func _process(delta: float) -> void:
+	# FPS (usar delta real, sin escalar por time_scale)
+	var real_delta: float = delta / maxf(Engine.time_scale, 0.0001)
+	var fps: int = int(1.0 / maxf(real_delta, 0.0001))
+	_lbl_fps.text = "FPS: %d" % fps
+	if fps >= 55:
+		_lbl_fps.add_theme_color_override("font_color", Color(0.5, 0.9, 0.4, 0.7))
+	elif fps >= 30:
+		_lbl_fps.add_theme_color_override("font_color", Color(0.95, 0.85, 0.3, 0.8))
+	else:
+		_lbl_fps.add_theme_color_override("font_color", Color(0.95, 0.3, 0.3, 0.9))
+	
 	if not _gm: return
 	
 	# Tiempo
@@ -476,11 +476,26 @@ func _process(delta: float) -> void:
 		2: _lbl_season.add_theme_color_override("font_color", Color(0.9, 0.6, 0.2))
 		3: _lbl_season.add_theme_color_override("font_color", Color(0.6, 0.8, 1.0))
 	
-	# Población, lobos, comida
+	# Población y Moral
 	var vm = get_node_or_null("/root/Main/VillagerManager")
-	if vm: _lbl_population.text = str(vm.get_population())
-	var wm = get_node_or_null("/root/Main/WolfManager")
-	if wm: _lbl_wolves.text = str(wm.get_wolf_count())
+	if vm:
+		_lbl_population.text = str(vm.get_population())
+		# Calcular Moral global (promedio happiness)
+		var total_h: float = 0.0
+		var count: int = 0
+		for v in vm.villagers:
+			if is_instance_valid(v) and v.needs:
+				total_h += v.needs.happiness
+				count += 1
+		var morale: float = total_h / maxf(count, 1)
+		_lbl_morale.text = "%d" % int(morale)
+		# Color según nivel
+		if morale >= 70:
+			_lbl_morale.add_theme_color_override("font_color", Color(0.4, 0.9, 0.4))
+		elif morale >= 40:
+			_lbl_morale.add_theme_color_override("font_color", Color(0.95, 0.85, 0.3))
+		else:
+			_lbl_morale.add_theme_color_override("font_color", Color(0.9, 0.3, 0.3))
 	var fm = get_node_or_null("/root/Main/FoodManager")
 	if fm: _lbl_food.text = str(fm.get_total_food_count())
 	
@@ -498,9 +513,10 @@ func _process(delta: float) -> void:
 			elif not _selected_building.is_empty():
 				_show_building_info(_selected_building)
 	
-	# Limpiar notifs
+	# Limpiar notifs expiradas (remove_child para efecto inmediato)
 	for child in _notif_container.get_children():
 		if child.has_meta("expire_time") and Time.get_ticks_msec() > child.get_meta("expire_time"):
+			_notif_container.remove_child(child)
 			child.queue_free()
 
 
@@ -638,9 +654,17 @@ func _show_building_info(building: Dictionary) -> void:
 		status_parts.append("")
 		status_parts.append("━━━ 🏘️ Aldea ━━━")
 		var vm = get_node_or_null("/root/Main/VillagerManager")
-		if vm: status_parts.append("  👥 Población: %d" % vm.get_population())
-		var wm = get_node_or_null("/root/Main/WolfManager")
-		if wm: status_parts.append("  🐺 Lobos: %d" % wm.get_wolf_count())
+		if vm:
+			status_parts.append("  👥 Población: %d" % vm.get_population())
+			# Moral promedio
+			var m_total: float = 0.0
+			var m_count: int = 0
+			for v in vm.villagers:
+				if is_instance_valid(v) and v.needs:
+					m_total += v.needs.happiness
+					m_count += 1
+			var avg_morale: float = m_total / maxf(m_count, 1)
+			status_parts.append("  � Aprobación: %d%%" % int(avg_morale))
 		var bm_node = get_node_or_null("/root/Main/BuildingManager")
 		if bm_node: status_parts.append("  🏠 Viviendas: %d" % bm_node.get_housing_cap())
 	else:
@@ -739,35 +763,47 @@ func _refresh_villager_panel() -> void:
 	_update_bar("happiness", v.needs.happiness, 100.0)
 	_update_bar("warmth", v.needs.warmth, 100.0)
 	
-	# Mood buffs
-	for child in _buffs_container.get_children(): child.queue_free()
-	for buff in v.needs.mood_buffs:
-		var blbl := Label.new()
-		var sign_str: String = "+" if buff["amount"] > 0 else ""
-		blbl.text = "%s %s%.0f" % [buff["name"], sign_str, buff["amount"]]
-		blbl.add_theme_font_size_override("font_size", 9)
-		blbl.add_theme_color_override("font_color",
-			Color(0.4, 0.9, 0.4) if buff["amount"] > 0 else Color(0.9, 0.4, 0.4))
-		_buffs_container.add_child(blbl)
+	# Mood buffs (Reutilizar labels en vez de queue_free!)
+	var buffs: Array = v.needs.mood_buffs
+	while _buffs_container.get_child_count() < buffs.size():
+		var lbl := Label.new()
+		lbl.add_theme_font_size_override("font_size", 9)
+		_buffs_container.add_child(lbl)
+	for i in range(_buffs_container.get_child_count()):
+		var lbl = _buffs_container.get_child(i) as Label
+		if i < buffs.size():
+			lbl.visible = true
+			var buff: Dictionary = buffs[i]
+			lbl.text = "%s %s%.0f" % [buff["name"], "+" if buff["amount"] > 0 else "", buff["amount"]]
+			lbl.add_theme_color_override("font_color", Color(0.4, 0.9, 0.4) if buff["amount"] > 0 else Color(0.9, 0.4, 0.4))
+		else:
+			lbl.visible = false
 	
-	# Inventario
-	for child in _inv_container.get_children(): child.queue_free()
-	var has_items: bool = false
+	# Inventario (Reutilizar labels)
+	var valid_inv_keys = []
 	for key in v.inventory:
-		if v.inventory[key] <= 0: continue
-		has_items = true
-		var row := Label.new()
-		var res_icons: Dictionary = {"wood": "🪵", "stone": "🪨", "food": "🍖", "berries": "🫐", "gold": "💰"}
-		row.text = "  %s %s ×%d" % [res_icons.get(key, "📦"), key.capitalize(), v.inventory[key]]
-		row.add_theme_font_size_override("font_size", 9)
-		row.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7))
-		_inv_container.add_child(row)
-	if not has_items:
-		var empty := Label.new()
-		empty.text = "  (manos vacías)"
-		empty.add_theme_font_size_override("font_size", 9)
-		empty.add_theme_color_override("font_color", Color(0.5, 0.5, 0.4))
-		_inv_container.add_child(empty)
+		if v.inventory[key] > 0: valid_inv_keys.append(key)
+	
+	var needed_labels: int = max(1, valid_inv_keys.size()) # 1 para el mensaje "manos vacías"
+	while _inv_container.get_child_count() < needed_labels:
+		var lbl := Label.new()
+		lbl.add_theme_font_size_override("font_size", 9)
+		_inv_container.add_child(lbl)
+		
+	for i in range(_inv_container.get_child_count()):
+		var lbl = _inv_container.get_child(i) as Label
+		if i < valid_inv_keys.size():
+			lbl.visible = true
+			var key = valid_inv_keys[i]
+			var res_icons: Dictionary = {"wood": "🪵", "stone": "🪨", "food": "🍖", "berries": "🫐", "gold": "💰"}
+			lbl.text = "  %s %s ×%d" % [res_icons.get(key, "📦"), key.capitalize(), v.inventory[key]]
+			lbl.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7))
+		elif valid_inv_keys.is_empty() and i == 0:
+			lbl.visible = true
+			lbl.text = "  (manos vacías)"
+			lbl.add_theme_color_override("font_color", Color(0.5, 0.5, 0.4))
+		else:
+			lbl.visible = false
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -799,8 +835,11 @@ func _on_notification(message: String, type: String) -> void:
 	panel.add_child(notif_lbl)
 	panel.set_meta("expire_time", Time.get_ticks_msec() + 5000)
 	_notif_container.add_child(panel)
+	# remove_child + queue_free para que get_child_count() baje inmediatamente
 	while _notif_container.get_child_count() > 6:
-		_notif_container.get_child(0).queue_free()
+		var old = _notif_container.get_child(0)
+		_notif_container.remove_child(old)
+		old.queue_free()
 
 
 ## ═══════════════════════════════════════════════════════════

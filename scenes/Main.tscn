@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://scripts/food/FoodManager3D.gd" id="10_food"]
 [ext_resource type="Script" path="res://scripts/enemies/WolfManager3D.gd" id="11_wolves"]
 [ext_resource type="Script" path="res://scripts/buildings/BuildingManager3D.gd" id="12_buildings"]
+[ext_resource type="Script" path="res://scripts/entities/DeerManager3D.gd" id="13_deer"]
 
 [sub_resource type="Environment" id="Environment_1"]
 background_mode = 1
@@ -93,6 +94,9 @@ script = ExtResource("10_food")
 
 [node name="WolfManager" type="Node" parent="."]
 script = ExtResource("11_wolves")
+
+[node name="DeerManager" type="Node" parent="."]
+script = ExtResource("13_deer")
 
 [node name="BuildingManager" type="Node3D" parent="."]
 script = ExtResource("12_buildings")

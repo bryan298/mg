@@ -1,0 +1,117 @@
+extends Node
+## ═══════════════════════════════════════════════════════════
+##  DeerManager3D.gd — Spawner de ciervos en el mapa
+##  Los ciervos aparecen lejos del campamento, en zonas
+##  de pradera. Más en primavera/verano, menos en invierno.
+## ═══════════════════════════════════════════════════════════
+
+const DEER_SCRIPT = preload("res://scripts/entities/Deer3D.gd")
+
+var _world: Node3D = null
+var _gm: Node = null
+var deer: Array[CharacterBody3D] = []
+
+var _spawn_timer: float = 10.0  # Primer check
+var _max_deer: int = 8
+
+const SPAWN_DIST_MIN: float = 25.0
+const SPAWN_DIST_MAX: float = 70.0
+const SPAWN_INTERVAL: float = 45.0
+
+# Ciervos máximos según estación
+const SEASON_MAX_DEER: Dictionary = {
+	0: 10,  # Primavera — muchos
+	1: 8,   # Verano — moderado
+	2: 6,   # Otoño — se reducen
+	3: 3,   # Invierno — pocos (escasean)
+}
+
+
+func _ready() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	
+	_world = get_tree().get_first_node_in_group("world")
+	if not _world:
+		_world = get_node_or_null("/root/Main/WorldGenerator")
+	
+	_gm = get_node_or_null("/root/GameManager3D")
+	
+	if _world:
+		_spawn_initial_deer()
+
+
+func _spawn_initial_deer() -> void:
+	var season: int = _gm.season if _gm else 1
+	_max_deer = SEASON_MAX_DEER.get(season, 6)
+	var initial: int = mini(_max_deer, 5)
+	
+	for _i in range(initial):
+		_try_spawn_deer()
+	
+	print("[Ciervos] 🦌 %d ciervos spawneados" % deer.size())
+
+
+func _try_spawn_deer() -> void:
+	if deer.size() >= _max_deer: return
+	if not _world: return
+	
+	var camp_pos: Vector3 = _world.get_center()
+	
+	for _attempt in range(15):
+		var angle: float = randf() * TAU
+		var dist: float = randf_range(SPAWN_DIST_MIN, SPAWN_DIST_MAX)
+		var pos := Vector3(
+			camp_pos.x + cos(angle) * dist,
+			0,
+			camp_pos.z + sin(angle) * dist
+		)
+		
+		# No en agua
+		if _world.has_method("is_water_at") and _world.is_water_at(pos.x, pos.z):
+			continue
+		
+		pos.y = _world.get_height(pos.x, pos.z)
+		
+		# No muy cerca de lobos
+		var too_close_wolf: bool = false
+		var wolves = get_tree().get_nodes_in_group("wolves")
+		for w in wolves:
+			if is_instance_valid(w) and w.global_position.distance_to(pos) < 15.0:
+				too_close_wolf = true
+				break
+		if too_close_wolf: continue
+		
+		# Spawn
+		var d := CharacterBody3D.new()
+		d.set_script(DEER_SCRIPT)
+		add_child(d)
+		d.global_position = pos
+		deer.append(d)
+		return
+
+
+func _process(delta: float) -> void:
+	if _gm and _gm.game_speed <= 0.0: return
+	
+	# Actualizar max según estación
+	var season: int = _gm.season if _gm else 1
+	_max_deer = SEASON_MAX_DEER.get(season, 6)
+	
+	# Limpiar muertos
+	var alive: Array[CharacterBody3D] = []
+	for d in deer:
+		if is_instance_valid(d) and d.is_alive:
+			alive.append(d)
+	deer = alive
+	
+	# Respawn periódico
+	_spawn_timer -= delta
+	if _spawn_timer <= 0.0:
+		_spawn_timer = SPAWN_INTERVAL
+		if deer.size() < _max_deer:
+			_try_spawn_deer()
+
+
+func get_deer_count() -> int:
+	return deer.size()

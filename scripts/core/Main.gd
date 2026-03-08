@@ -66,6 +66,7 @@ func _create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> 
 	
 	# Metadata para que los aldeanos la encuentren
 	pile.set_meta("resource_pile", true)
+	pile.add_to_group("resource_piles")
 	pile.set_meta("resource_type", res_type)
 	pile.set_meta("resource_amount", amount)
 	pile.set_meta("pile_icon", icon)
