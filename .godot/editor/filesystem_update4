@@ -8,3 +8,6 @@ res://scripts/core/Main.gd
 res://scripts/food/FoodManager3D.gd
 res://scripts/world/BerryPatchManager.gd
 res://scripts/world/WorldGenerator3D.gd
+res://scripts/entities/Deer3D.gd
+res://scripts/entities/DeerManager3D.gd
+res://scripts/buildings/BuildingManager3D.gd

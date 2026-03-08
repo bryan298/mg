@@ -8,6 +8,8 @@ enum DeerState {
 	IDLE, GRAZING, WALKING, FLEEING, DEAD
 }
 
+var deer_type: String = "doe"  # Se asigna desde DeerManager: fawn, doe, buck
+
 var state: DeerState = DeerState.IDLE
 var speed: float = 2.0
 var health: float = 40.0
@@ -15,8 +17,8 @@ var is_alive: bool = true
 
 var _target_pos: Vector3 = Vector3.ZERO
 var _state_timer: float = 0.0
-var _graze_timer: float = 0.0
 var _flee_from: Node = null
+var _zigzag_timer: float = 0.0
 
 var _world: Node3D = null
 var _gm: Node = null
@@ -24,14 +26,15 @@ var _model: Node3D = null
 var _anim_player: AnimationPlayer = null
 var _current_anim: String = ""
 
-const DETECTION_RANGE: float = 18.0    # Ve lobos/aldeanos a esta distancia
-const FLEE_SPEED_MULT: float = 2.2     # Huye muy rápido
+var DETECTION_RANGE: float = 18.0
+var FLEE_SPEED_MULT: float = 2.0
+const SAFE_DISTANCE: float = 30.0
 const ROAM_RADIUS: float = 20.0
 const GRAZE_DURATION: float = 5.0
 const IDLE_DURATION_MIN: float = 2.0
 const IDLE_DURATION_MAX: float = 6.0
 
-var spawn_pos: Vector3 = Vector3.ZERO  # Posición de spawn original
+var spawn_pos: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
@@ -44,8 +47,26 @@ func _ready() -> void:
 	
 	add_to_group("deer")
 	
-	collision_layer = 8   # Capa propia
-	collision_mask = 1    # Solo terreno
+	# Stats según tipo
+	match deer_type:
+		"fawn":  # Cervatillo — lento, frágil, presa fácil
+			speed = 1.6
+			health = 20.0
+			DETECTION_RANGE = 14.0
+			FLEE_SPEED_MULT = 1.8
+		"doe":   # Cierva — moderada, cazable por manada
+			speed = 2.2
+			health = 35.0
+			DETECTION_RANGE = 18.0
+			FLEE_SPEED_MULT = 2.2
+		"buck":  # Ciervo macho — rápido, resistente
+			speed = 2.8
+			health = 55.0
+			DETECTION_RANGE = 22.0
+			FLEE_SPEED_MULT = 2.8
+	
+	collision_layer = 8
+	collision_mask = 1
 	
 	await get_tree().process_frame
 	_build_visual()
@@ -59,12 +80,14 @@ func _build_visual() -> void:
 		var packed: PackedScene = load(model_path)
 		if packed:
 			_model = packed.instantiate()
-			_model.scale = Vector3.ONE * 0.85
+			match deer_type:
+				"fawn": _model.scale = Vector3.ONE * 0.45
+				"doe":  _model.scale = Vector3.ONE * 0.70
+				"buck": _model.scale = Vector3.ONE * 0.90
 			add_child(_model)
 			_anim_player = _find_anim_player(_model)
 	
 	if not _model:
-		# Fallback visual mínimo
 		var mesh_inst := MeshInstance3D.new()
 		var mesh := BoxMesh.new()
 		mesh.size = Vector3(0.2, 0.3, 0.5)
@@ -75,11 +98,14 @@ func _build_visual() -> void:
 		mesh_inst.material_override = mat
 		add_child(mesh_inst)
 	
-	# Emoji label
 	var lbl := Label3D.new()
-	lbl.text = "🦌"
-	lbl.position.y = 0.9
-	lbl.font_size = 24
+	var lbl_y: float = 0.7
+	match deer_type:
+		"fawn": lbl.text = "🦌"; lbl_y = 0.45
+		"doe":  lbl.text = "🦌"; lbl_y = 0.65
+		"buck": lbl.text = "🦌👑"; lbl_y = 0.9
+	lbl.position.y = lbl_y
+	lbl.font_size = 20
 	lbl.pixel_size = 0.004
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.no_depth_test = true
@@ -157,22 +183,57 @@ func _run_state(delta: float) -> void:
 				_state_timer = randf_range(IDLE_DURATION_MIN, IDLE_DURATION_MAX)
 		
 		DeerState.FLEEING:
+			_zigzag_timer -= delta
+			
+			# Re-evaluar: ¿quién es la amenaza más cercana AHORA?
+			var current_threat = _detect_threat()
+			if current_threat:
+				_flee_from = current_threat
+			
 			if _flee_from and is_instance_valid(_flee_from):
-				# Huir en dirección opuesta al peligro
 				var away: Vector3 = (global_position - _flee_from.global_position).normalized()
 				away.y = 0
+				
+				# Zigzag: cambiar dirección cada ~1.5s para despistar
+				if _zigzag_timer <= 0.0:
+					_zigzag_timer = randf_range(1.0, 2.0)
+					var zigzag_angle: float = randf_range(-0.6, 0.6)
+					away = away.rotated(Vector3.UP, zigzag_angle)
+				
+				# Evitar agua
+				if _world and _world.has_method("is_water_at"):
+					var test_x: float = global_position.x + away.x * 3.0
+					var test_z: float = global_position.z + away.z * 3.0
+					if _world.is_water_at(test_x, test_z):
+						away = away.rotated(Vector3.UP, PI * 0.5)
+				
 				velocity = away * speed * FLEE_SPEED_MULT
+				
+				# ¿Ya estamos a salvo?
+				var threat_dist: float = global_position.distance_to(_flee_from.global_position)
+				if threat_dist > SAFE_DISTANCE:
+					_flee_from = null
+					state = DeerState.IDLE
+					_state_timer = randf_range(2.0, 4.0)
+					spawn_pos = global_position  # Nueva zona de merodeo
+					return
 			else:
-				_move_toward(delta, speed * FLEE_SPEED_MULT)
+				# Ya no hay amenaza
+				_flee_from = null
+				state = DeerState.IDLE
+				_state_timer = randf_range(2.0, 5.0)
+				spawn_pos = global_position
+				return
 			
+			# Timeout de seguridad (máx 10s huyendo)
 			if _state_timer <= 0.0:
 				_flee_from = null
 				state = DeerState.IDLE
 				_state_timer = randf_range(3.0, 6.0)
+				spawn_pos = global_position
 
 
 func _start_walking() -> void:
-	# Elegir destino que no sea agua
 	for _attempt in range(8):
 		var angle: float = randf() * TAU
 		var dist: float = randf_range(5.0, ROAM_RADIUS)
@@ -188,14 +249,8 @@ func _start_walking() -> void:
 
 func _start_flee() -> void:
 	state = DeerState.FLEEING
-	_state_timer = randf_range(4.0, 7.0)
-	# Punto lejos de la amenaza
-	if _flee_from and is_instance_valid(_flee_from):
-		var away: Vector3 = (global_position - _flee_from.global_position).normalized()
-		away.y = 0
-		_target_pos = global_position + away * 25.0
-		if _world:
-			_target_pos.y = _world.get_height(_target_pos.x, _target_pos.z)
+	_state_timer = randf_range(8.0, 12.0)  # Máximo de huida
+	_zigzag_timer = 0.0
 
 
 func _detect_threat() -> Node:
@@ -203,22 +258,28 @@ func _detect_threat() -> Node:
 	var best: Node = null
 	var best_dist: float = DETECTION_RANGE
 	
-	# Lobos
+	# Lobos (amenaza principal)
 	var wolves = get_tree().get_nodes_in_group("wolves")
 	for w in wolves:
 		if not is_instance_valid(w): continue
 		if not w.is_alive: continue
 		var d: float = global_position.distance_to(w.global_position)
-		if d < best_dist:
+		# Lobos que nos persiguen activamente son detectados desde más lejos
+		if w.has_method("_is_target_valid") and w._target == self:
+			if d < DETECTION_RANGE * 1.5:
+				if d < best_dist:
+					best = w
+					best_dist = d
+		elif d < best_dist:
 			best = w
 			best_dist = d
 	
-	# Aldeanos (solo si están muy cerca — 10u)
+	# Aldeanos (solo si están muy cerca)
 	var villagers = get_tree().get_nodes_in_group("villagers")
 	for v in villagers:
 		if not is_instance_valid(v): continue
 		var d: float = global_position.distance_to(v.global_position)
-		if d < best_dist * 0.5:  # Más tolerante con humanos
+		if d < 10.0 and d < best_dist:
 			best = v
 			best_dist = d
 	

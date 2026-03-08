@@ -12,7 +12,6 @@ var _world: Node3D = null
 var _gm: Node = null
 
 var _spawn_timer: float = 30.0   # Primer check a los 30s
-var _season_check_timer: float = 5.0  # Revisar estación periódicamente
 
 const DEN_MIN_DIST_FROM_CAMP: float = 40.0
 const DEN_MAX_DIST_FROM_CAMP: float = 80.0
@@ -250,7 +249,6 @@ func _respawn_wolves_seasonal(season: int) -> void:
 			spawned_total += 1
 
 	if spawned_total > 0:
-		var season_names: Array = ["Primavera", "Verano", "Otoño", "Invierno"]
 		var msg: String
 		match season:
 			3: msg = "❄️ El invierno atrae más lobos (+%d)" % spawned_total

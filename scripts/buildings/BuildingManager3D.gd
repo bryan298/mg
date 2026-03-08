@@ -227,7 +227,7 @@ func place_building(btype: String, pos: Vector3) -> bool:
 	if _world:
 		pos.y = _world.get_height(pos.x, pos.z)
 	
-	var building: Dictionary = _register_building(btype, pos)
+	var _building: Dictionary = _register_building(btype, pos)
 	
 	# Housing: casa da +4, pozo da agua, etc.
 	var provides: Dictionary = data.get("provides", {})

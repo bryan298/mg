@@ -13,7 +13,6 @@ var _lbl_food: Label
 var _lbl_population: Label
 var _lbl_time: Label
 var _lbl_season: Label
-var _lbl_wolves: Label
 var _lbl_morale: Label
 var _speed_buttons: Array = []
 var _speed_label: Label

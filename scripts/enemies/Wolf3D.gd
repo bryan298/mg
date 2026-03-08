@@ -31,6 +31,7 @@ var _state_timer: float = 0.0
 var _attack_cooldown: float = 0.0
 var _roam_timer: float = 0.0
 var _anim_timer: float = 0.0
+var _chase_timer: float = 0.0  # Tiempo persiguiendo — se cansa
 var is_alive: bool = true
 
 var _world: Node3D = null
@@ -54,6 +55,8 @@ const FLEE_THRESHOLD: float = 0.3
 const GROUP_SCARE_COUNT: int = 3
 const GROUP_SCARE_RANGE: float = 12.0
 const PACK_CALL_RANGE: float = 35.0  # Rango del aullido para llamar a la manada
+const MAX_CHASE_TIME: float = 6.0     # Segundos antes de cansarse (alfa=9)
+const MAX_CHASE_DIST_FROM_DEN: float = 40.0  # No alejarse más de esto de la guarida
 
 var _howl_cooldown: float = 0.0  # Evitar spam de aullidos
 
@@ -77,19 +80,19 @@ func _ready() -> void:
 	collision_layer = 4
 	collision_mask = 1
 	
-	# Stats según tipo
+	# Stats según tipo (velocidades reducidas — lobos dependen de acecho)
 	match wolf_type:
 		"pup":
 			health = 30.0
-			speed = 2.0
+			speed = 1.5
 			damage = 4.0
 		"normal":
 			health = 60.0
-			speed = 2.5
+			speed = 2.0
 			damage = 8.0
 		"alpha":
 			health = 100.0
-			speed = 3.0
+			speed = 2.5
 			damage = 14.0
 	
 	await get_tree().process_frame
@@ -283,29 +286,56 @@ func _run_state(delta: float) -> void:
 		WolfState.STALKING:
 			if not _is_target_valid():
 				_start_roaming(); return
-			var dir: Vector3 = (_target.global_position - global_position).normalized()
-			dir.y = 0
-			# Acecho = muy lento (35% de velocidad)
-			velocity = dir * speed * 0.35
+			var stalk_dir: Vector3 = (_target.global_position - global_position).normalized()
+			stalk_dir.y = 0
+			velocity = stalk_dir * speed * 0.35
 			move_and_slide()
-			if global_position.distance_to(_target.global_position) < ATTACK_RANGE * 3:
+			var stalk_dist: float = global_position.distance_to(_target.global_position)
+			if stalk_dist < ATTACK_RANGE * 2.5:
 				state = WolfState.CHASING
+				_chase_timer = 0.0
+			elif stalk_dist > 35.0:
+				_target = null
+				_start_roaming()
 		
 		WolfState.CHASING:
 			if not _is_target_valid():
 				_start_roaming(); return
-			# Flanqueo: acercarse desde un ángulo offset para rodear a la presa
+			
+			# Cansancio progresivo
+			_chase_timer += delta
+			var max_chase: float = MAX_CHASE_TIME
+			if wolf_type == "alpha": max_chase *= 1.5
+			if wolf_type == "pup": max_chase *= 0.5
+			
+			if _chase_timer > max_chase:
+				_target = null
+				_target_pos = den_pos
+				state = WolfState.RETURNING_TO_DEN
+				return
+			
+			if global_position.distance_to(den_pos) > MAX_CHASE_DIST_FROM_DEN:
+				_target = null
+				_target_pos = den_pos
+				state = WolfState.RETURNING_TO_DEN
+				return
+			
+			# Velocidad decae con cansancio: empieza a 1.2x, baja a 0.7x
+			var fatigue: float = clampf(_chase_timer / max_chase, 0.0, 1.0)
+			var chase_speed_mult: float = lerpf(1.2, 0.7, fatigue)
+			
+			# Flanqueo
 			var chase_dir: Vector3 = (_target.global_position - global_position).normalized()
 			chase_dir.y = 0
 			var flank_offset: float = sin(_anim_timer * 0.8 + global_position.x * 0.5) * 0.3
 			var flank: Vector3 = Vector3(-chase_dir.z, 0, chase_dir.x) * flank_offset
-			velocity = (chase_dir + flank).normalized() * speed * 1.3
+			velocity = (chase_dir + flank).normalized() * speed * chase_speed_mult
 			move_and_slide()
 			var dist: float = global_position.distance_to(_target.global_position)
 			if dist < ATTACK_RANGE:
 				state = WolfState.ATTACKING
 				_attack_cooldown = 0.0
-			elif dist > DETECTION_RANGE_NIGHT * 2:
+			elif dist > 35.0:
 				_target = null
 				_start_roaming()
 		

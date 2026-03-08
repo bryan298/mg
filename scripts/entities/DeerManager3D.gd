@@ -82,9 +82,16 @@ func _try_spawn_deer() -> void:
 				break
 		if too_close_wolf: continue
 		
-		# Spawn
+		# Spawn con tipo aleatorio
 		var d := CharacterBody3D.new()
 		d.set_script(DEER_SCRIPT)
+		var roll: float = randf()
+		if roll < 0.30:
+			d.set("deer_type", "fawn")   # 30% cervatillo
+		elif roll < 0.75:
+			d.set("deer_type", "doe")    # 45% cierva
+		else:
+			d.set("deer_type", "buck")   # 25% ciervo macho
 		add_child(d)
 		d.global_position = pos
 		deer.append(d)
