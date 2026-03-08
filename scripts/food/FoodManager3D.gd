@@ -86,7 +86,15 @@ func get_total_food_count() -> int:
 func get_village_storage():
 	return _village_storage
 
-func get_food_summary() -> String:
+func get_food_summary() -> Dictionary:
+	"""Retorna {food_id: cantidad} de todos los alimentos almacenados."""
+	var summary: Dictionary = {}
+	for item in _village_storage.items:
+		if item.quantity <= 0: continue
+		summary[item.food_id] = summary.get(item.food_id, 0) + item.quantity
+	return summary
+
+func get_food_summary_text() -> String:
 	var total: int = get_total_food_count()
 	var fresh: float = _village_storage.get_average_freshness()
 	return "🍖%d items | %.0f%% fresco" % [total, fresh]

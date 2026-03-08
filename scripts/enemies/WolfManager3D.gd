@@ -13,8 +13,9 @@ var _max_dens: int = 3
 
 const DEN_MIN_DIST_FROM_CAMP: float = 40.0
 const DEN_MAX_DIST_FROM_CAMP: float = 80.0
-const WOLVES_PER_DEN: int = 2
-const SPAWN_INTERVAL: float = 60.0  # Cada 60 seg revisa si spawnar
+const WOLVES_PER_DEN_MIN: int = 4
+const WOLVES_PER_DEN_MAX: int = 6
+const SPAWN_INTERVAL: float = 60.0
 
 
 func _ready() -> void:
@@ -59,7 +60,7 @@ func _create_dens() -> void:
 			dens.append({
 				"position": pos,
 				"wolves": [] as Array[CharacterBody3D],
-				"max_wolves": WOLVES_PER_DEN,
+				"max_wolves": randi_range(WOLVES_PER_DEN_MIN, WOLVES_PER_DEN_MAX),
 			})
 			
 			# Visual de la guarida (piedras oscuras)
@@ -68,9 +69,9 @@ func _create_dens() -> void:
 	
 	print("[Lobos] 🐺 %d guaridas creadas" % dens.size())
 	
-	# Spawn inicial
+	# Spawn inicial: crear la manada completa
 	for den in dens:
-		_spawn_wolf_at_den(den)
+		_spawn_initial_pack(den)
 
 
 func _create_den_visual(pos: Vector3) -> void:
@@ -104,19 +105,44 @@ func _create_den_visual(pos: Vector3) -> void:
 	add_child(den_node)
 
 
-func _spawn_wolf_at_den(den: Dictionary) -> void:
+func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 	if den["wolves"].size() >= den["max_wolves"]: return
 	
 	var wolf := CharacterBody3D.new()
 	wolf.set_script(WOLF_SCRIPT)
+	wolf.set("wolf_type", wolf_type)  # Asignar tipo ANTES del _ready
 	wolf.den_pos = den["position"]
 	
 	add_child(wolf)
-	wolf.global_position = den["position"] + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
+	wolf.global_position = den["position"] + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
 	if _world:
 		wolf.global_position.y = _world.get_height(wolf.global_position.x, wolf.global_position.z)
 	
 	den["wolves"].append(wolf)
+
+
+func _spawn_initial_pack(den: Dictionary) -> void:
+	"""Crear la manada inicial: 1 alfa + normales + 1-2 cachorros."""
+	var pack_size: int = den["max_wolves"]
+	var types: Array[String] = []
+	
+	# 1 alfa siempre
+	types.append("alpha")
+	
+	# 1-2 cachorros
+	var pup_count: int = randi_range(1, 2)
+	for _i in range(pup_count):
+		types.append("pup")
+	
+	# El resto son normales
+	while types.size() < pack_size:
+		types.append("normal")
+	
+	# Spawnar todos
+	for wtype in types:
+		_spawn_wolf_at_den(den, wtype)
+	
+	print("[Lobos] 🐺 Manada: %s" % str(types))
 
 
 func _process(delta: float) -> void:
@@ -137,12 +163,16 @@ func _process(delta: float) -> void:
 func _respawn_dead_wolves() -> void:
 	for den in dens:
 		if den["wolves"].size() < den["max_wolves"]:
-			# Más lobos en invierno
 			var gm = get_node_or_null("/root/GameManager3D")
 			var extra_chance: float = 0.3
 			if gm and gm.season == 3: extra_chance = 0.7  # Invierno
 			if randf() < extra_chance:
-				_spawn_wolf_at_den(den)
+				# Tipo aleatorio para respawn
+				var roll: float = randf()
+				var wtype: String = "normal"
+				if roll < 0.15: wtype = "alpha"
+				elif roll < 0.35: wtype = "pup"
+				_spawn_wolf_at_den(den, wtype)
 
 
 func get_wolf_count() -> int:

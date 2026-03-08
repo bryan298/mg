@@ -20,10 +20,13 @@ func _ready() -> void:
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
 	
-	# Registrar el campamento inicial SIN crear visual (el WorldGenerator ya lo hizo)
+	# Registrar el campamento en la posición de la TIENDA (no el centro)
 	if _world:
-		var camp_pos: Vector3 = _world.get_center()
-		camp_pos.y = _world.get_height(camp_pos.x, camp_pos.z)
+		var center: Vector3 = _world.get_center()
+		# La tienda está en center + (4, 0, -3) según WorldGenerator._build_camp
+		var tent_x: float = center.x + 4
+		var tent_z: float = center.z - 3
+		var camp_pos: Vector3 = Vector3(tent_x, _world.get_height(tent_x, tent_z), tent_z)
 		_register_camp(camp_pos)
 
 

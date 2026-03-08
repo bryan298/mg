@@ -1,2 +1,9 @@
 res://scripts/entities/Villager3D.gd
 res://scripts/enemies/Wolf3D.gd
+res://scripts/enemies/WolfManager3D.gd
+res://scripts/buildings/BuildingManager3D.gd
+res://scripts/world/WorldGenerator3D.gd
+res://scripts/food/FoodManager3D.gd
+res://scripts/ui/HUD3D.gd
+res://scripts/core/Main.gd
+res://scripts/autoload/GameManager3D.gd

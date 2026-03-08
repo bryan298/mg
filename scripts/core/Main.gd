@@ -70,78 +70,62 @@ func _create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> 
 	pile.set_meta("resource_amount", amount)
 	pile.set_meta("pile_icon", icon)
 	
-	# Visual según tipo
-	match res_type:
-		"wood":
-			for j in range(mini(amount / 5, 6)):
-				var log := MeshInstance3D.new()
-				var mesh := CylinderMesh.new()
-				mesh.top_radius = 0.08
-				mesh.bottom_radius = 0.1
-				mesh.height = 0.7
-				log.mesh = mesh
-				log.rotation.z = PI * 0.5 + randf_range(-0.1, 0.1)
-				log.position = Vector3(randf_range(-0.2, 0.2), j * 0.1, randf_range(-0.2, 0.2))
-				var mat := StandardMaterial3D.new()
-				mat.albedo_color = Color(0.45, 0.3, 0.15)
-				log.material_override = mat
-				pile.add_child(log)
-		"stone":
-			for j in range(mini(amount / 2, 5)):
-				var stone := MeshInstance3D.new()
-				var mesh := SphereMesh.new()
-				mesh.radius = randf_range(0.08, 0.14)
-				stone.mesh = mesh
-				stone.position = Vector3(randf_range(-0.2, 0.2), mesh.radius + j * 0.06, randf_range(-0.2, 0.2))
-				var mat := StandardMaterial3D.new()
-				mat.albedo_color = Color(0.5, 0.5, 0.52)
-				stone.material_override = mat
-				pile.add_child(stone)
-		_:
-			# Comida: bolitas de color
-			var food_colors: Dictionary = {
-				"berries": Color(0.4, 0.15, 0.5),
-				"apple": Color(0.8, 0.2, 0.15),
-				"cooked_meat": Color(0.6, 0.3, 0.15),
-				"vegetable": Color(0.3, 0.6, 0.2),
-				"bread": Color(0.7, 0.55, 0.3),
-			}
-			var color: Color = food_colors.get(res_type, Color(0.5, 0.4, 0.3))
-			for j in range(mini(amount / 2, 5)):
-				var item := MeshInstance3D.new()
-				var mesh := SphereMesh.new()
-				mesh.radius = 0.06
-				item.mesh = mesh
-				item.position = Vector3(
-					randf_range(-0.15, 0.15),
-					0.06 + j * 0.04,
-					randf_range(-0.15, 0.15))
-				var mat := StandardMaterial3D.new()
-				mat.albedo_color = color
-				item.material_override = mat
-				pile.add_child(item)
+	# Modelos GLB para cada tipo de recurso
+	var model_paths: Dictionary = {
+		"wood":        "res://assets/resources/wood_pile.glb",
+		"stone":       "res://assets/resources/stone_pile.glb",
+		"berries":     "res://assets/resources/berries_pile.glb",
+		"apple":       "res://assets/resources/apple_pile.glb",
+		"cooked_meat": "res://assets/resources/meat_pile.glb",
+		"raw_meat":    "res://assets/resources/meat_pile.glb",
+		"vegetable":   "res://assets/resources/vegetable_pile.glb",
+		"bread":       "res://assets/resources/bread_pile.glb",
+	}
+	
+	var model_path: String = model_paths.get(res_type, "")
+	if model_path != "" and ResourceLoader.exists(model_path):
+		var packed: PackedScene = load(model_path)
+		if packed:
+			var model: Node3D = packed.instantiate()
+			# Escala según tipo
+			var scale_val: float = 1.2
+			match res_type:
+				"wood": scale_val = 1.5
+				"stone": scale_val = 1.3
+				_: scale_val = 1.2  # Comida
+			model.scale = Vector3.ONE * scale_val
+			pile.add_child(model)
+	else:
+		# Fallback: primitiva simple
+		var item := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.1
+		item.mesh = mesh
+		item.position.y = 0.1
+		var mat := StandardMaterial3D.new()
+		var food_colors: Dictionary = {
+			"berries": Color(0.4, 0.15, 0.5),
+			"apple": Color(0.8, 0.2, 0.15),
+			"cooked_meat": Color(0.6, 0.3, 0.15),
+			"vegetable": Color(0.3, 0.6, 0.2),
+			"bread": Color(0.7, 0.55, 0.3),
+			"wood": Color(0.45, 0.3, 0.15),
+			"stone": Color(0.5, 0.5, 0.52),
+		}
+		mat.albedo_color = food_colors.get(res_type, Color(0.5, 0.4, 0.3))
+		item.material_override = mat
+		pile.add_child(item)
 	
 	# Etiqueta con icono y cantidad
 	var lbl := Label3D.new()
 	lbl.name = "Label"
 	lbl.text = "%s ×%d" % [icon, amount]
-	lbl.position.y = 0.8
+	lbl.position.y = 0.6
 	lbl.font_size = 22
 	lbl.pixel_size = 0.004
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.no_depth_test = true
 	lbl.modulate = Color(1, 1, 1, 0.85)
 	pile.add_child(lbl)
-	
-	# Hint "suelo"
-	var hint := Label3D.new()
-	hint.text = "⬇ suelo"
-	hint.position.y = 0.55
-	hint.font_size = 14
-	hint.pixel_size = 0.004
-	hint.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	hint.no_depth_test = true
-	hint.modulate = Color(1.0, 0.8, 0.3, 0.7)
-	pile.add_child(hint)
 	
 	add_child(pile)

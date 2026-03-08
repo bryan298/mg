@@ -42,9 +42,13 @@ var villagers_died: int = 0
 var base_storage_cap: Dictionary = {"wood": 40, "stone": 30, "gold": 15, "food": 50, "berries": 30}
 var bonus_storage: Dictionary = {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0}
 
+# ── Velocidad del juego ──────────────────────────────────
+var game_speed: float = 1.0  # 0=pausa, 1=normal, 2=x2, 3=x3, 5=x5
+
 
 func _process(delta: float) -> void:
-	_time_acc += delta
+	if game_speed <= 0.0: return  # Pausado
+	_time_acc += delta * game_speed
 	var sph: float = day_duration / 24.0  # Segundos por hora
 	if _time_acc >= sph:
 		_time_acc -= sph

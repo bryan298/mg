@@ -9,6 +9,15 @@ enum WolfState {
 	ATTACKING, EATING, FLEEING, RETURNING_TO_DEN
 }
 
+# Modelos GLB por tipo
+const WOLF_MODELS: Dictionary = {
+	"pup": "res://assets/characters/wolf_pup.glb",
+	"normal": "res://assets/characters/wolf_normal.glb",
+	"alpha": "res://assets/characters/wolf_alpha.glb",
+}
+
+var wolf_type: String = "normal"  # Se asigna desde WolfManager3D
+
 var state: WolfState = WolfState.IDLE_AT_DEN
 var health: float = 60.0
 const MAX_HEALTH: float = 60.0
@@ -26,6 +35,8 @@ var is_alive: bool = true
 
 var _world: Node3D = null
 var _model: Node3D = null
+var _anim_player: AnimationPlayer = null
+var _current_anim: String = ""
 
 const DETECTION_RANGE: float = 20.0
 const DETECTION_RANGE_NIGHT: float = 30.0
@@ -43,6 +54,22 @@ func _ready() -> void:
 	# Colisiones: Layer 4 (lobos), solo detectar Layer 1 (terreno)
 	collision_layer = 4
 	collision_mask = 1
+	
+	# Stats según tipo
+	match wolf_type:
+		"pup":
+			health = 30.0
+			speed = 2.0
+			damage = 4.0
+		"normal":
+			health = 60.0
+			speed = 2.5
+			damage = 8.0
+		"alpha":
+			health = 100.0
+			speed = 3.0
+			damage = 14.0
+	
 	await get_tree().process_frame
 	_world = get_tree().get_first_node_in_group("world")
 	if not _world:
@@ -54,36 +81,43 @@ func _ready() -> void:
 
 
 func _build_visual() -> void:
-	# Cuerpo del lobo (cápsula achatada)
-	_model = Node3D.new()
-	add_child(_model)
-	
-	var body := MeshInstance3D.new()
-	var mesh := CapsuleMesh.new()
-	mesh.radius = 0.15
-	mesh.height = 0.5
-	body.mesh = mesh
-	body.rotation.z = PI * 0.5  # Horizontal
-	body.position.y = 0.2
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.4, 0.4, 0.4)
-	body.material_override = mat
-	_model.add_child(body)
-	
-	# Cabeza
-	var head := MeshInstance3D.new()
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.1
-	head.mesh = head_mesh
-	head.position = Vector3(0, 0.22, 0.28)
-	var head_mat := StandardMaterial3D.new()
-	head_mat.albedo_color = Color(0.45, 0.42, 0.38)
-	head.material_override = head_mat
-	_model.add_child(head)
+	var model_path: String = WOLF_MODELS.get(wolf_type, WOLF_MODELS["normal"])
+	var packed = load(model_path)
+	if packed:
+		_model = packed.instantiate()
+		_model.scale = Vector3.ONE * 0.8
+		add_child(_model)
+		_anim_player = _find_anim_player(_model)
+		if _anim_player:
+			# Configurar animaciones como loop
+			for lib_name in _anim_player.get_animation_library_list():
+				var anim_lib: AnimationLibrary = _anim_player.get_animation_library(lib_name)
+				if anim_lib:
+					for anim_name in anim_lib.get_animation_list():
+						var anim: Animation = anim_lib.get_animation(anim_name)
+						anim.loop_mode = Animation.LOOP_LINEAR
+			print("[Wolf] 🐺 %s — anims: %s" % [wolf_type, _anim_player.get_animation_list()])
+	else:
+		# Fallback simple
+		_model = Node3D.new()
+		add_child(_model)
+		var body := MeshInstance3D.new()
+		var mesh := CapsuleMesh.new()
+		mesh.radius = 0.15
+		mesh.height = 0.5
+		body.mesh = mesh
+		body.rotation.z = PI * 0.5
+		body.position.y = 0.2
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.4, 0.4, 0.4)
+		body.material_override = mat
+		_model.add_child(body)
 	
 	# Etiqueta
+	var emoji: String = "🐺" if wolf_type != "pup" else "🐕"
+	if wolf_type == "alpha": emoji = "🐺👑"
 	var lbl := Label3D.new()
-	lbl.text = "🐺"
+	lbl.text = emoji
 	lbl.position.y = 0.5
 	lbl.font_size = 32
 	lbl.pixel_size = 0.005
@@ -94,11 +128,27 @@ func _build_visual() -> void:
 	# Colisión
 	var col := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
-	shape.radius = 0.2
-	shape.height = 0.5
+	shape.radius = 0.15 if wolf_type == "pup" else 0.2
+	shape.height = 0.4 if wolf_type == "pup" else 0.5
 	col.shape = shape
-	col.position.y = 0.25
+	col.position.y = 0.20
 	add_child(col)
+
+
+func _find_anim_player(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer: return node
+	for child in node.get_children():
+		var found: AnimationPlayer = _find_anim_player(child)
+		if found: return found
+	return null
+
+
+func _play_anim(anim_name: String) -> void:
+	if not _anim_player: return
+	if _current_anim == anim_name: return
+	if _anim_player.has_animation(anim_name):
+		_anim_player.play(anim_name)
+		_current_anim = anim_name
 
 
 func _physics_process(delta: float) -> void:
@@ -117,14 +167,47 @@ func _physics_process(delta: float) -> void:
 		var ty: float = _world.get_height(global_position.x, global_position.z)
 		global_position.y = ty
 	
-	# Animación de caminar
-	if _model and velocity.length() > 0.1:
-		_model.position.y = abs(sin(_anim_timer * 8.0)) * 0.02
+	# Animaciones y rotación
+	_update_wolf_animation(delta)
+	
+	# Anti-deslizamiento
+	var spd_check: float = Vector2(velocity.x, velocity.z).length()
+	if spd_check < 0.05:
+		velocity.x = 0
+		velocity.z = 0
+	
+	move_and_slide()
+
+
+func _update_wolf_animation(delta: float) -> void:
+	if not _model: return
+	var spd: float = Vector2(velocity.x, velocity.z).length()
+	
+	# Rotar hacia dirección de movimiento
+	if spd > 0.1:
 		var dir: Vector3 = velocity.normalized()
 		if dir.length_squared() > 0.01:
 			rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), delta * 5.0)
 	
-	move_and_slide()
+	match state:
+		WolfState.EATING:
+			_play_anim("Eat")
+		WolfState.IDLE_AT_DEN:
+			if _state_timer > 5.0:
+				_play_anim("Sleep")
+			else:
+				_play_anim("Walk")  # Idle = walk lento
+		WolfState.CHASING, WolfState.FLEEING:
+			_play_anim("Run")
+		WolfState.STALKING:
+			_play_anim("Walk")
+		_:
+			if spd > 2.0:
+				_play_anim("Run")
+			elif spd > 0.1:
+				_play_anim("Walk")
+			else:
+				_play_anim("Walk")
 
 
 func _run_state(delta: float) -> void:

@@ -5,7 +5,7 @@ extends CharacterBody3D
 
 enum State {
 	IDLE, WANDERING, WALKING_HOME, SLEEPING, EATING, DRINKING,
-	SOCIALIZING, EXHAUSTED,
+	SOCIALIZING, EXHAUSTED, RESTING_SIT,
 	# Recolección del suelo
 	GATHERING_WALK, GATHERING_PICKUP, GATHERING_RETURN,
 	# Leñador
@@ -14,6 +14,8 @@ enum State {
 	FETCHING_WATER, CARRYING_WATER,
 	# Buscar comida
 	FETCHING_FOOD,
+	# Depositar recursos
+	DEPOSITING,
 }
 
 const BASE_SPEED: float = 1.2
@@ -160,7 +162,8 @@ func _check_schedule() -> void:
 	if state in [State.GATHERING_WALK, State.GATHERING_PICKUP, State.GATHERING_RETURN,
 		State.LUMBERJACK_WALK, State.LUMBERJACK_CHOP, State.LUMBERJACK_RETURN,
 		State.FETCHING_WATER, State.CARRYING_WATER, State.FETCHING_FOOD,
-		State.SLEEPING, State.EATING, State.DRINKING]:
+		State.SLEEPING, State.EATING, State.DRINKING, State.DEPOSITING,
+		State.RESTING_SIT]:
 		return
 	
 	# Exhausto
@@ -215,18 +218,36 @@ func _run_state(delta: float, speed: float) -> void:
 		State.WALKING_HOME:
 			_move_toward_target(delta, speed)
 			if _arrived():
-				if needs.energy < 30.0:
+				var gm_h = get_node_or_null("/root/GameManager3D")
+				var is_night: bool = false
+				if gm_h:
+					is_night = gm_h.hour >= 20.0 or gm_h.hour < 5.0
+				
+				if is_night:
+					# Noche: dormir DENTRO (desaparecer)
 					state = State.SLEEPING
 					state_timer = 8.0
+					_set_visible(false)  # Desaparecer
+				elif needs.energy < 30.0:
+					# Día pero cansado: sentarse
+					state = State.RESTING_SIT
+					state_timer = 5.0
 				elif needs.hunger < 40.0:
 					_try_eat()
 				else:
 					state = State.IDLE
 					state_timer = 2.0
 		
+		State.RESTING_SIT:
+			# Sentado descansando durante el día
+			velocity = Vector3.ZERO
+			if state_timer <= 0.0 or needs.energy >= 60.0:
+				state = State.IDLE
+				state_timer = 1.0
+		
 		State.SLEEPING:
 			velocity = Vector3.ZERO
-			# Despertar si: timer acabó Y energía >= 70, O energía llena
+			# Despertar si: es de día Y energía >= 70
 			var can_wake: bool = false
 			var gm_s = get_node_or_null("/root/GameManager3D")
 			if gm_s:
@@ -238,6 +259,7 @@ func _run_state(delta: float, speed: float) -> void:
 			if (can_wake and needs.energy >= 70.0) or needs.energy >= 95.0:
 				state = State.IDLE
 				state_timer = 1.0
+				_set_visible(true)  # Reaparecer al despertar
 		
 		State.EATING:
 			velocity = Vector3.ZERO
@@ -263,17 +285,32 @@ func _run_state(delta: float, speed: float) -> void:
 		State.EXHAUSTED:
 			_move_toward_target(delta, speed * 0.5)
 			if _arrived():
-				# Exhausto: comer si puede, luego dormir
 				_try_eat()
-				state = State.SLEEPING
-				state_timer = 8.0
+				var gm_ex = get_node_or_null("/root/GameManager3D")
+				var night_ex: bool = false
+				if gm_ex: night_ex = gm_ex.hour >= 20.0 or gm_ex.hour < 5.0
+				if night_ex:
+					# Noche: dormir dentro
+					state = State.SLEEPING
+					state_timer = 8.0
+					_set_visible(false)
+				else:
+					# Día: sentarse a descansar
+					state = State.RESTING_SIT
+					state_timer = 6.0
 		
 		# ═══ RECOLECCIÓN DE PILAS DEL SUELO ═══
 		State.GATHERING_WALK:
 			_move_toward_target(delta, speed)
 			if _arrived():
-				state = State.GATHERING_PICKUP
-				state_timer = 1.5
+				# Verificar si aún hay recursos al llegar
+				if _has_ground_resources_nearby():
+					state = State.GATHERING_PICKUP
+					state_timer = 1.5
+				else:
+					# Otro aldeano ya recogió todo — volver a idle
+					state = State.IDLE
+					state_timer = 0.5
 		
 		State.GATHERING_PICKUP:
 			velocity = Vector3.ZERO
@@ -284,14 +321,14 @@ func _run_state(delta: float, speed: float) -> void:
 					state = State.GATHERING_RETURN
 				else:
 					state = State.IDLE
-					state_timer = 2.0
+					state_timer = 0.5
 		
 		State.GATHERING_RETURN:
 			_move_toward_target(delta, speed)
 			if _arrived():
-				_deposit_inventory()
-				state = State.IDLE
-				state_timer = randf_range(0.5, 1.5)
+				# Agacharse para depositar
+				state = State.DEPOSITING
+				state_timer = 1.6  # Mismo largo que animación Pickup
 		
 		# ═══ LEÑADOR ═══
 		State.LUMBERJACK_SEARCH:
@@ -312,12 +349,20 @@ func _run_state(delta: float, speed: float) -> void:
 		State.LUMBERJACK_RETURN:
 			_move_toward_target(delta, speed)
 			if _arrived():
+				# Agacharse para depositar
+				state = State.DEPOSITING
+				state_timer = 1.6  # Mismo largo que animación Pickup
+		
+		# ═══ DEPOSITAR RECURSOS (agacharse) ═══
+		State.DEPOSITING:
+			velocity = Vector3.ZERO
+			if state_timer <= 0.0:
 				_deposit_inventory()
 				if job == "lumberjack":
 					state = State.LUMBERJACK_SEARCH
 				else:
 					state = State.IDLE
-					state_timer = 1.0
+					state_timer = randf_range(0.5, 1.5)
 		
 		# ═══ AGUA ═══
 		State.FETCHING_WATER:
@@ -552,26 +597,77 @@ func _find_tree_to_chop() -> void:
 
 
 func _fell_tree() -> void:
+	var tree_pos: Vector3 = _target_pos  # Posición del árbol talado
+	
 	var tm = get_node_or_null("/root/Main/TreeManager")
 	if tm and _target_tree_idx >= 0:
 		tm.remove_tree(_target_tree_idx)
 	
-	var amount: int = randi_range(2, 4)
-	inventory["wood"] = inventory.get("wood", 0) + amount
+	var amount: int = randi_range(3, 6)
 	_target_tree_idx = -1
+	
+	# Crear pila de madera en el suelo donde estaba el árbol
+	_spawn_wood_pile(tree_pos, amount)
 	
 	var gm = get_node_or_null("/root/GameManager3D")
 	if gm: gm.emit_signal("notification",
-		"🪓 %s taló un árbol (+%d 🪵)" % [villager_name, amount], "info")
+		"🪓 %s taló un árbol (+%d 🪵 en el suelo)" % [villager_name, amount], "info")
 	
-	if _get_inventory_total() >= max_carry:
-		_target_pos = _camp_pos
-		state = State.LUMBERJACK_RETURN
-	elif job == "lumberjack":
+	# Buscar otro árbol si es leñador
+	if job == "lumberjack":
 		state = State.LUMBERJACK_SEARCH
 	else:
-		_target_pos = _camp_pos
-		state = State.LUMBERJACK_RETURN
+		state = State.IDLE
+		state_timer = 1.0
+
+
+func _spawn_wood_pile(pos: Vector3, amount: int) -> void:
+	"""Crear una pila de madera en el suelo."""
+	var main_node = get_node_or_null("/root/Main")
+	if not main_node: return
+	
+	var pile := Node3D.new()
+	pile.name = "Pile_wood_felled"
+	pile.position = pos
+	
+	pile.set_meta("resource_pile", true)
+	pile.set_meta("resource_type", "wood")
+	pile.set_meta("resource_amount", amount)
+	pile.set_meta("pile_icon", "🪵")
+	
+	# Usar modelo GLB si existe
+	var model_path: String = "res://assets/resources/wood_pile.glb"
+	if ResourceLoader.exists(model_path):
+		var packed: PackedScene = load(model_path)
+		if packed:
+			var model: Node3D = packed.instantiate()
+			model.scale = Vector3.ONE * 1.0  # Más pequeño que las pilas iniciales
+			pile.add_child(model)
+	else:
+		# Fallback
+		var mesh_inst := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.3, 0.15, 0.2)
+		mesh_inst.mesh = mesh
+		mesh_inst.position.y = 0.075
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.45, 0.3, 0.15)
+		mesh_inst.material_override = mat
+		pile.add_child(mesh_inst)
+	
+	# Etiqueta
+	var lbl := Label3D.new()
+	lbl.name = "Label"
+	lbl.text = "🪵 ×%d" % amount
+	lbl.position.y = 0.5
+	lbl.font_size = 20
+	lbl.pixel_size = 0.004
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.modulate = Color(1, 1, 1, 0.85)
+	pile.add_child(lbl)
+	
+	main_node.add_child(pile)
 
 
 func _find_tree_pos() -> Vector3:
@@ -586,6 +682,20 @@ func _find_tree_pos() -> Vector3:
 # ════════════════════════════════════════════════════════════
 #  BÚSQUEDA DE RECURSOS
 # ════════════════════════════════════════════════════════════
+
+func _has_ground_resources_nearby() -> bool:
+	"""Verificar si hay recursos en el suelo cerca (para no agacharse en vano)."""
+	var main_node = get_node_or_null("/root/Main")
+	if not main_node: return false
+	for child in main_node.get_children():
+		if not is_instance_valid(child): continue
+		if child is Node3D and child.has_meta("resource_pile"):
+			var amount: int = child.get_meta("resource_amount", 0)
+			if amount <= 0: continue
+			if global_position.distance_to(child.global_position) <= 3.0:
+				return true
+	return false
+
 
 func _find_nearest_ground_pile() -> Vector3:
 	var main_node = get_node_or_null("/root/Main")
@@ -649,13 +759,15 @@ func _get_inventory_total() -> int:
 #  MOVIMIENTO
 # ════════════════════════════════════════════════════════════
 
-func _move_toward_target(delta: float, speed: float) -> void:
+func _move_toward_target(delta: float, spd: float) -> void:
 	var dir: Vector3 = _target_pos - global_position
 	dir.y = 0
 	if dir.length() > ARRIVAL_DIST:
 		dir = dir.normalized()
-		velocity.x = dir.x * speed
-		velocity.z = dir.z * speed
+		# Correr si salud baja
+		var actual_speed: float = spd * (1.8 if needs.health < 30.0 else 1.0)
+		velocity.x = dir.x * actual_speed
+		velocity.z = dir.z * actual_speed
 		# Evitar agua
 		if _world:
 			var next_x: float = global_position.x + velocity.x * delta * 2.0
@@ -678,6 +790,14 @@ func _arrived() -> bool:
 #  VISUAL
 # ════════════════════════════════════════════════════════════
 
+func _set_visible(vis: bool) -> void:
+	"""Aparecer/desaparecer al aldeano (dormir dentro de edificio)."""
+	if _model: _model.visible = vis
+	if _name_label: _name_label.visible = vis
+	# Desactivar colisión cuando invisible
+	var col = get_node_or_null("CollisionShape3D")
+	if col: col.disabled = not vis
+
 func _build_visual() -> void:
 	var model_path: String = VILLAGER_MODEL_FEMALE if gender == "female" else VILLAGER_MODEL_MALE
 	var packed = load(model_path)
@@ -689,14 +809,18 @@ func _build_visual() -> void:
 		# Buscar AnimationPlayer en el modelo importado
 		_anim_player = _find_anim_player(_model)
 		if _anim_player:
-			# Configurar TODAS las animaciones como loop
+			# Configurar loop solo en Walk e Idle
 			var anim_lib: AnimationLibrary = null
 			for lib_name in _anim_player.get_animation_library_list():
 				anim_lib = _anim_player.get_animation_library(lib_name)
 				if anim_lib:
 					for anim_name in anim_lib.get_animation_list():
 						var anim: Animation = anim_lib.get_animation(anim_name)
-						anim.loop_mode = Animation.LOOP_LINEAR
+						# Walk, Idle, Run y Sit hacen loop
+						if anim_name in ["Walk", "Idle", "Run", "Sit"]:
+							anim.loop_mode = Animation.LOOP_LINEAR
+						else:
+							anim.loop_mode = Animation.LOOP_NONE
 			print("[Villager] 🎬 AnimationPlayer encontrado, animaciones: ", _anim_player.get_animation_list())
 	else:
 		# Fallback: cubo simple si no se encuentra el modelo
@@ -767,14 +891,19 @@ func _update_animation(delta: float) -> void:
 	
 	match state:
 		State.SLEEPING:
-			_model.rotation.z = PI * 0.5
-			_model.position.y = 0.1
+			# Invisible cuando duerme dentro — no importa la animación
+			_model.rotation.z = 0
+			_model.position.y = 0.0
 			_play_animation("Idle")
+		State.RESTING_SIT:
+			_model.rotation.z = 0
+			_model.position.y = 0.0
+			_play_animation("Sit")
 		State.EATING, State.DRINKING:
 			_model.rotation.z = 0
 			_model.position.y = 0.0
 			_play_animation("Idle")
-		State.GATHERING_PICKUP:
+		State.GATHERING_PICKUP, State.DEPOSITING:
 			_model.rotation.z = 0
 			_model.position.y = 0.0
 			_play_animation("Pickup")
@@ -786,7 +915,11 @@ func _update_animation(delta: float) -> void:
 			_model.rotation.z = 0
 			_model.position.y = 0.0
 			if spd > 0.1:
-				_play_animation("Walk")
+				# Correr si salud baja (<30%) y moviéndose
+				if needs.health < 30.0:
+					_play_animation("Run")
+				else:
+					_play_animation("Walk")
 			else:
 				_play_animation("Idle")
 	

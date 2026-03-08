@@ -14,6 +14,10 @@ var _lbl_population: Label
 var _lbl_time: Label
 var _lbl_season: Label
 var _lbl_wolves: Label
+var _speed_buttons: Array = []
+var _speed_label: Label
+var _wolf_toggle_btn: Button
+var _wolves_visible: bool = true
 
 # ── Panel aldeano (derecha) ──────────────────────────────
 var _villager_panel: PanelContainer
@@ -29,6 +33,7 @@ var _bars: Dictionary = {}
 var _buffs_container: VBoxContainer
 var _inv_container: VBoxContainer
 var _selected_villager: Node = null
+var _selected_building: Dictionary = {}
 var _panel_visible: bool = false
 var _refresh_timer: float = 0.0
 
@@ -49,40 +54,227 @@ func _ready() -> void:
 		_gm.connect("notification", _on_notification)
 		_on_resources_changed(_gm.resources)
 
-
 ## ═══════════════════════════════════════════════════════════
-##  BARRA SUPERIOR
+##  BARRA SUPERIOR — Estilo Manor Lords
 ## ═══════════════════════════════════════════════════════════
 func _build_top_bar() -> void:
+	# ═══ CONTENEDOR PRINCIPAL ═══
 	var top_bar := PanelContainer.new()
-	top_bar.anchor_right = 1.0
-	top_bar.offset_bottom = 44
+	top_bar.anchor_left = 0.5
+	top_bar.anchor_right = 0.5
+	top_bar.offset_left = -420
+	top_bar.offset_right = 420
+	top_bar.offset_bottom = 54
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.06, 0.1, 0.94)
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
-	style.corner_radius_bottom_left = 8
-	style.corner_radius_bottom_right = 8
+	style.bg_color = Color(0.04, 0.04, 0.06, 0.92)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
+	style.corner_radius_bottom_left = 12
+	style.corner_radius_bottom_right = 12
 	style.border_width_bottom = 2
-	style.border_color = Color(0.4, 0.55, 0.8, 0.5)
+	style.border_width_left = 1
+	style.border_width_right = 1
+	style.border_color = Color(0.55, 0.45, 0.2, 0.6)
+	style.shadow_color = Color(0, 0, 0, 0.5)
+	style.shadow_size = 6
+	style.shadow_offset = Vector2(0, 3)
 	top_bar.add_theme_stylebox_override("panel", style)
 	add_child(top_bar)
 	
-	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 22)
-	top_bar.add_child(hbox)
+	var main_hbox := HBoxContainer.new()
+	main_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	main_hbox.add_theme_constant_override("separation", 6)
+	top_bar.add_child(main_hbox)
 	
-	_lbl_season = _lbl(hbox, "☀️ Primavera", 15, Color(0.4, 0.9, 0.4))
-	_lbl_time = _lbl(hbox, "Día 1  09:00", 13, Color(0.7, 0.7, 0.8))
-	_sep_v(hbox)
-	_lbl_wood = _res_lbl("🪵", "0", hbox)
-	_lbl_stone = _res_lbl("🪨", "0", hbox)
-	_lbl_food = _res_lbl("🍖", "0", hbox)
-	_sep_v(hbox)
-	_lbl_population = _res_lbl("👥", "3", hbox)
-	_lbl_wolves = _res_lbl("🐺", "0", hbox)
+	# ─── SECCIÓN IZQUIERDA: Estación + Tiempo ───
+	var time_panel := _styled_section(main_hbox)
+	var time_vbox := VBoxContainer.new()
+	time_vbox.add_theme_constant_override("separation", 0)
+	time_panel.add_child(time_vbox)
+	_lbl_season = _lbl(time_vbox, "🌿 Primavera", 13, Color(0.5, 0.95, 0.5))
+	_lbl_season.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_time = _lbl(time_vbox, "☀️ Día 1  09:00", 11, Color(0.7, 0.7, 0.8))
+	_lbl_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	
+	_gold_sep(main_hbox)
+	
+	# ─── SECCIÓN CENTRAL: Recursos ───
+	var res_panel := _styled_section(main_hbox)
+	var res_hbox := HBoxContainer.new()
+	res_hbox.add_theme_constant_override("separation", 16)
+	res_panel.add_child(res_hbox)
+	_lbl_wood = _res_icon_lbl("🪵", "0", "Madera", res_hbox)
+	_lbl_stone = _res_icon_lbl("🪨", "0", "Piedra", res_hbox)
+	_lbl_food = _res_icon_lbl("🍖", "0", "Comida", res_hbox)
+	
+	_gold_sep(main_hbox)
+	
+	# ─── SECCIÓN: Población + Lobos ───
+	var pop_panel := _styled_section(main_hbox)
+	var pop_hbox := HBoxContainer.new()
+	pop_hbox.add_theme_constant_override("separation", 14)
+	pop_panel.add_child(pop_hbox)
+	_lbl_population = _res_icon_lbl("👥", "3", "Población", pop_hbox)
+	_lbl_wolves = _res_icon_lbl("🐺", "0", "Lobos", pop_hbox)
+	
+	_gold_sep(main_hbox)
+	
+	# ─── SECCIÓN DERECHA: Velocidad ───
+	var speed_panel := _styled_section(main_hbox)
+	var speed_vbox := VBoxContainer.new()
+	speed_vbox.add_theme_constant_override("separation", 1)
+	speed_panel.add_child(speed_vbox)
+	
+	_speed_label = _lbl(speed_vbox, "▶ ×1", 10, Color(0.6, 0.85, 0.4))
+	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	
+	var speed_hbox := HBoxContainer.new()
+	speed_hbox.add_theme_constant_override("separation", 2)
+	speed_vbox.add_child(speed_hbox)
+	
+	var speeds: Array = [
+		{"label": "⏸", "speed": 0.0, "tip": "Pausa"},
+		{"label": "▶", "speed": 1.0, "tip": "×1"},
+		{"label": "▶▶", "speed": 2.0, "tip": "×2"},
+		{"label": "▶▶▶", "speed": 3.0, "tip": "×3"},
+		{"label": "⏩", "speed": 5.0, "tip": "×5"},
+	]
+	
+	for sp in speeds:
+		var btn := Button.new()
+		btn.text = sp["label"]
+		btn.tooltip_text = sp["tip"]
+		btn.custom_minimum_size = Vector2(32, 22)
+		btn.add_theme_font_size_override("font_size", 9)
+		var btn_style := StyleBoxFlat.new()
+		btn_style.bg_color = Color(0.15, 0.14, 0.10, 0.8)
+		btn_style.set_corner_radius_all(4)
+		btn_style.set_border_width_all(1)
+		btn_style.border_color = Color(0.4, 0.35, 0.2, 0.5)
+		btn_style.content_margin_left = 4
+		btn_style.content_margin_right = 4
+		btn.add_theme_stylebox_override("normal", btn_style)
+		var hover_style := btn_style.duplicate()
+		hover_style.bg_color = Color(0.25, 0.22, 0.12, 0.9)
+		hover_style.border_color = Color(0.7, 0.6, 0.3, 0.8)
+		btn.add_theme_stylebox_override("hover", hover_style)
+		var pressed_style := btn_style.duplicate()
+		pressed_style.bg_color = Color(0.35, 0.30, 0.12, 1.0)
+		pressed_style.border_color = Color(0.9, 0.75, 0.3, 1.0)
+		btn.add_theme_stylebox_override("pressed", pressed_style)
+		btn.pressed.connect(_on_speed_pressed.bind(sp["speed"]))
+		speed_hbox.add_child(btn)
+		_speed_buttons.append(btn)
+	
+	_gold_sep(main_hbox)
+	
+	# ─── TOGGLE LOBOS ───
+	_wolf_toggle_btn = Button.new()
+	_wolf_toggle_btn.text = "🐺 ON"
+	_wolf_toggle_btn.tooltip_text = "Mostrar/ocultar lobos"
+	_wolf_toggle_btn.custom_minimum_size = Vector2(50, 28)
+	_wolf_toggle_btn.add_theme_font_size_override("font_size", 10)
+	var wt_style := StyleBoxFlat.new()
+	wt_style.bg_color = Color(0.12, 0.10, 0.08, 0.8)
+	wt_style.set_corner_radius_all(6)
+	wt_style.set_border_width_all(1)
+	wt_style.border_color = Color(0.4, 0.35, 0.2, 0.5)
+	wt_style.content_margin_left = 6
+	wt_style.content_margin_right = 6
+	_wolf_toggle_btn.add_theme_stylebox_override("normal", wt_style)
+	var wt_hover := wt_style.duplicate()
+	wt_hover.bg_color = Color(0.22, 0.18, 0.10, 0.9)
+	wt_hover.border_color = Color(0.7, 0.55, 0.2, 0.8)
+	_wolf_toggle_btn.add_theme_stylebox_override("hover", wt_hover)
+	_wolf_toggle_btn.pressed.connect(_on_wolf_toggle)
+	main_hbox.add_child(_wolf_toggle_btn)
+	
+	# Highlight velocidad ×1 por defecto
+	_highlight_speed_button(1)
+
+
+func _on_speed_pressed(spd: float) -> void:
+	var gm = get_node_or_null("/root/GameManager3D")
+	if gm: gm.game_speed = spd
+	Engine.time_scale = maxf(spd, 0.001) if spd > 0.0 else 0.001
+	
+	if spd <= 0.0:
+		_speed_label.text = "⏸ Pausa"
+		_speed_label.add_theme_color_override("font_color", Color(0.9, 0.4, 0.3))
+	else:
+		_speed_label.text = "▶ ×%d" % int(spd)
+		_speed_label.add_theme_color_override("font_color", Color(0.6, 0.85, 0.4))
+	
+	_highlight_speed_button(spd)
+
+
+func _highlight_speed_button(active_speed: float) -> void:
+	var speed_values: Array = [0.0, 1.0, 2.0, 3.0, 5.0]
+	for i in range(mini(_speed_buttons.size(), speed_values.size())):
+		var btn: Button = _speed_buttons[i]
+		if speed_values[i] == active_speed:
+			btn.add_theme_color_override("font_color", Color(1.0, 0.9, 0.4))
+		else:
+			btn.add_theme_color_override("font_color", Color(0.7, 0.65, 0.5))
+
+
+func _on_wolf_toggle() -> void:
+	_wolves_visible = not _wolves_visible
+	var wm = get_node_or_null("/root/Main/WolfManager")
+	if wm:
+		wm.visible = _wolves_visible
+	if _wolves_visible:
+		_wolf_toggle_btn.text = "🐺 ON"
+		_wolf_toggle_btn.add_theme_color_override("font_color", Color(0.8, 0.8, 0.8))
+	else:
+		_wolf_toggle_btn.text = "🐺 OFF"
+		_wolf_toggle_btn.add_theme_color_override("font_color", Color(0.5, 0.4, 0.4))
+
+
+func _styled_section(parent: Node) -> PanelContainer:
+	"""Crea una sub-sección con borde sutil."""
+	var panel := PanelContainer.new()
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.08, 0.07, 0.06, 0.4)
+	s.set_corner_radius_all(6)
+	s.content_margin_left = 8
+	s.content_margin_right = 8
+	s.content_margin_top = 3
+	s.content_margin_bottom = 3
+	panel.add_theme_stylebox_override("panel", s)
+	parent.add_child(panel)
+	return panel
+
+
+func _gold_sep(parent: Node) -> void:
+	"""Separador vertical dorado premium."""
+	var sep := ColorRect.new()
+	sep.custom_minimum_size = Vector2(1, 36)
+	sep.color = Color(0.55, 0.45, 0.2, 0.5)
+	parent.add_child(sep)
+
+
+func _res_icon_lbl(icon: String, value: String, tooltip: String, parent: Node) -> Label:
+	"""Recurso con icono arriba y valor abajo."""
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", -2)
+	parent.add_child(vbox)
+	var icon_lbl := Label.new()
+	icon_lbl.text = icon
+	icon_lbl.add_theme_font_size_override("font_size", 14)
+	icon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	icon_lbl.tooltip_text = tooltip
+	vbox.add_child(icon_lbl)
+	var val_lbl := Label.new()
+	val_lbl.text = value
+	val_lbl.add_theme_font_size_override("font_size", 13)
+	val_lbl.add_theme_color_override("font_color", Color(0.95, 0.92, 0.75))
+	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	val_lbl.tooltip_text = tooltip
+	vbox.add_child(val_lbl)
+	return val_lbl
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -158,7 +350,7 @@ func _build_villager_panel() -> void:
 	var close_btn := Button.new()
 	close_btn.text = "✖ Cerrar"
 	close_btn.add_theme_font_size_override("font_size", 11)
-	close_btn.pressed.connect(func(): _villager_panel.visible = false; _panel_visible = false; _selected_villager = null)
+	close_btn.pressed.connect(func(): _villager_panel.visible = false; _panel_visible = false; _selected_villager = null; _selected_building = {})
 	_vp_vbox.add_child(close_btn)
 
 
@@ -276,7 +468,8 @@ func _process(delta: float) -> void:
 	# Tiempo
 	var icon: String = "☀️" if _gm.is_daytime() else "🌙"
 	_lbl_time.text = "%s %s" % [icon, _gm.get_time_string()]
-	_lbl_season.text = _gm.get_season_name()
+	var season_icons: Dictionary = {0: "🌿", 1: "🌻", 2: "🍂", 3: "❄️"}
+	_lbl_season.text = "%s %s" % [season_icons.get(_gm.season, "🌿"), _gm.get_season_name()]
 	match _gm.season:
 		0: _lbl_season.add_theme_color_override("font_color", Color(0.4, 0.9, 0.4))
 		1: _lbl_season.add_theme_color_override("font_color", Color(0.95, 0.85, 0.3))
@@ -291,16 +484,19 @@ func _process(delta: float) -> void:
 	var fm = get_node_or_null("/root/Main/FoodManager")
 	if fm: _lbl_food.text = str(fm.get_total_food_count())
 	
-	# Refresh panel aldeano cada 0.3s
+	# Refresh panel cada 0.5s (aldeano o edificio)
 	_refresh_timer -= delta
 	if _refresh_timer <= 0.0:
-		_refresh_timer = 0.3
-		if _panel_visible and _selected_villager:
-			if not is_instance_valid(_selected_villager):
-				_villager_panel.visible = false
-				_panel_visible = false
-			else:
-				_refresh_villager_panel()
+		_refresh_timer = 0.5
+		if _panel_visible:
+			if _selected_villager:
+				if not is_instance_valid(_selected_villager):
+					_villager_panel.visible = false
+					_panel_visible = false
+				else:
+					_refresh_villager_panel()
+			elif not _selected_building.is_empty():
+				_show_building_info(_selected_building)
 	
 	# Limpiar notifs
 	for child in _notif_container.get_children():
@@ -343,6 +539,7 @@ func _try_select() -> void:
 	
 	if best:
 		_selected_villager = best
+		_selected_building = {}
 		_villager_panel.visible = true
 		_panel_visible = true
 		_refresh_villager_panel()
@@ -366,15 +563,18 @@ func _try_select() -> void:
 	_villager_panel.visible = false
 	_panel_visible = false
 	_selected_villager = null
+	_selected_building = {}
 
 
 func _show_building_info(building: Dictionary) -> void:
 	"""Mostrar info de un edificio en el panel de aldeano (reutilizado)."""
 	_selected_villager = null
+	_selected_building = building
 	_panel_visible = true
 	_villager_panel.visible = true
 	
 	var data: Dictionary = building.get("data", {})
+	var is_camp: bool = building.get("type", "") == "camp"
 	
 	_vp_name.text = "%s %s" % [data.get("icon", "🏠"), data.get("name", "Edificio")]
 	_vp_job.text = "Tipo: %s" % building.get("type", "?")
@@ -387,28 +587,86 @@ func _show_building_info(building: Dictionary) -> void:
 	else:
 		status_parts.append("❌ Inactivo")
 	
-	# Ocupantes
-	var occs: Array = building.get("occupants", [])
-	if not occs.is_empty():
-		var provides: Dictionary = data.get("provides", {})
-		var max_housing: int = provides.get("housing", 0)
-		status_parts.append("👥 %d/%d ocupantes" % [occs.size(), max_housing])
-	
-	# Pantry
-	var pantry: Dictionary = building.get("pantry", {})
-	if not pantry.is_empty():
-		if pantry.get("water", 0) > 0:
-			status_parts.append("💧 Agua: %d" % pantry["water"])
-		if pantry.get("firewood", 0) > 0:
-			status_parts.append("🪵 Leña: %d" % pantry["firewood"])
-	
-	# Almacenamiento
-	var stored: Dictionary = building.get("stored", {})
-	if not stored.is_empty():
-		for res in stored:
-			if stored[res] > 0:
-				var icons_d: Dictionary = {"wood": "🪵", "stone": "🪨"}
-				status_parts.append("%s %s: %d" % [icons_d.get(res, "📦"), res, stored[res]])
+	# ═══ RECURSOS GLOBALES (para campamento) ═══
+	if is_camp:
+		var gm = get_node_or_null("/root/GameManager3D")
+		if gm:
+			status_parts.append("")
+			status_parts.append("━━━ 📦 Materias Primas ━━━")
+			var res: Dictionary = gm.resources
+			status_parts.append("  🪵 Madera: %d" % res.get("wood", 0))
+			status_parts.append("  🪨 Piedra: %d" % res.get("stone", 0))
+		
+		# Comida del FoodManager
+		var fm = get_node_or_null("/root/Main/FoodManager")
+		if fm and fm.has_method("get_food_summary"):
+			status_parts.append("")
+			status_parts.append("━━━ 🍽️ Alimentos ━━━")
+			var food_summary: Dictionary = fm.get_food_summary()
+			if food_summary.is_empty():
+				status_parts.append("  (Sin alimentos)")
+			else:
+				var food_icons: Dictionary = {
+					"berries": "🫐", "apple": "🍎", "cooked_meat": "🥩",
+					"raw_meat": "🍖", "bread": "🍞", "vegetable": "🥕",
+					"fish": "🐟", "water": "💧",
+				}
+				for food_type in food_summary:
+					var count: int = food_summary[food_type]
+					if count > 0:
+						var ico: String = food_icons.get(food_type, "🍽️")
+						var name: String = food_type.replace("_", " ").capitalize()
+						status_parts.append("  %s %s: %d" % [ico, name, count])
+			
+			status_parts.append("")
+			status_parts.append("🍴 Total comida: %d" % fm.get_total_food_count())
+		elif fm:
+			# Fallback si no tiene get_food_summary
+			status_parts.append("")
+			status_parts.append("━━━ 🍽️ Alimentos ━━━")
+			status_parts.append("  🍴 Total: %d" % fm.get_total_food_count())
+		
+		# Pantry
+		var pantry: Dictionary = building.get("pantry", {})
+		if not pantry.is_empty():
+			if pantry.get("water", 0) > 0:
+				status_parts.append("  💧 Agua: %d" % pantry["water"])
+			if pantry.get("firewood", 0) > 0:
+				status_parts.append("  🔥 Leña: %d" % pantry["firewood"])
+		
+		# Info de la aldea
+		status_parts.append("")
+		status_parts.append("━━━ 🏘️ Aldea ━━━")
+		var vm = get_node_or_null("/root/Main/VillagerManager")
+		if vm: status_parts.append("  👥 Población: %d" % vm.get_population())
+		var wm = get_node_or_null("/root/Main/WolfManager")
+		if wm: status_parts.append("  🐺 Lobos: %d" % wm.get_wolf_count())
+		var bm_node = get_node_or_null("/root/Main/BuildingManager")
+		if bm_node: status_parts.append("  🏠 Viviendas: %d" % bm_node.get_housing_cap())
+	else:
+		# Para otros edificios
+		# Ocupantes
+		var occs: Array = building.get("occupants", [])
+		if not occs.is_empty():
+			var provides: Dictionary = data.get("provides", {})
+			var max_housing: int = provides.get("housing", 0)
+			status_parts.append("👥 %d/%d ocupantes" % [occs.size(), max_housing])
+		
+		# Pantry
+		var pantry: Dictionary = building.get("pantry", {})
+		if not pantry.is_empty():
+			if pantry.get("water", 0) > 0:
+				status_parts.append("💧 Agua: %d" % pantry["water"])
+			if pantry.get("firewood", 0) > 0:
+				status_parts.append("🪵 Leña: %d" % pantry["firewood"])
+		
+		# Almacenamiento del edificio
+		var stored: Dictionary = building.get("stored", {})
+		if not stored.is_empty():
+			for res in stored:
+				if stored[res] > 0:
+					var icons_d: Dictionary = {"wood": "🪵", "stone": "🪨"}
+					status_parts.append("%s %s: %d" % [icons_d.get(res, "📦"), res, stored[res]])
 	
 	_vp_state.text = "\n".join(status_parts)
 	_vp_sick.visible = false
@@ -448,13 +706,13 @@ func _refresh_villager_panel() -> void:
 	# Estado
 	var state_names: Dictionary = {
 		0: "💤 Inactivo", 1: "🚶 Vagando", 2: "🏠 Yendo a casa",
-		3: "😴 Durmiendo", 4: "🍽️ Comiendo", 5: "💧 Bebiendo",
-		6: "🗣️ Socializando", 7: "😵 Exhausto",
-		8: "🚶 Yendo a pila", 9: "⬇️ Recogiendo", 10: "⛺ Llevando al camp",
-		11: "🔍 Buscando árbol", 12: "🚶 Yendo al árbol",
-		13: "🪓 Talando", 14: "📦 Llevando madera",
-		15: "💧 Buscando agua", 16: "💧 Llevando agua",
-		17: "🍖 Buscando comida",
+		3: "😴 Durmiendo dentro", 4: "🍽️ Comiendo", 5: "💧 Bebiendo",
+		6: "🗣️ Socializando", 7: "😵 Exhausto", 8: "🪑 Descansando",
+		9: "🚶 Yendo a pila", 10: "⬇️ Recogiendo", 11: "⛺ Llevando al camp",
+		12: "🔍 Buscando árbol", 13: "🚶 Yendo al árbol",
+		14: "🪓 Talando", 15: "📦 Llevando madera",
+		16: "💧 Buscando agua", 17: "💧 Llevando agua",
+		18: "🍖 Buscando comida", 19: "📦 Depositando",
 	}
 	_vp_state.text = state_names.get(v.state, "❓ Estado %d" % v.state)
 	

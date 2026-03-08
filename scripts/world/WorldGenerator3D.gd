@@ -758,10 +758,10 @@ func _place_river_details() -> void:
 func _build_camp() -> void:
 	var camp_y: float = get_height(_center.x, _center.z)
 	
-	# Fogata central
+	# Fogata central (subir para que no quede enterrada)
 	if _campfire_scene:
 		var fire: Node3D = _campfire_scene.instantiate()
-		fire.position = Vector3(_center.x, camp_y, _center.z)
+		fire.position = Vector3(_center.x, camp_y + 0.3, _center.z)
 		fire.scale = Vector3.ONE * 1.8
 		_camp_node.add_child(fire)
 
