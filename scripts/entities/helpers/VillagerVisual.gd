@@ -1,0 +1,138 @@
+class_name VillagerVisual
+extends RefCounted
+## ═══════════════════════════════════════════════════════════
+##  VillagerVisual.gd — Visual, animación y UI del aldeano
+## ═══════════════════════════════════════════════════════════
+
+var v: Variant  # Referencia al villager
+
+func _init(villager) -> void:
+	v = villager
+
+
+func set_visible(vis: bool) -> void:
+	if v._model: v._model.visible = vis
+	if v._name_label: v._name_label.visible = vis
+	var col = v.get_node_or_null("CollisionShape3D")
+	if col: col.disabled = not vis
+
+
+func build_visual() -> void:
+	var model_path: String = v.VILLAGER_MODEL_FEMALE if v.gender == "female" else v.VILLAGER_MODEL_MALE
+	var packed = load(model_path)
+	if packed:
+		v._model = packed.instantiate()
+		v._model.scale = Vector3.ONE * 0.5
+		v._model.position.y = 0.0
+		v.add_child(v._model)
+		v._anim_player = _find_anim_player(v._model)
+		if v._anim_player:
+			var anim_lib: AnimationLibrary = null
+			for lib_name in v._anim_player.get_animation_library_list():
+				anim_lib = v._anim_player.get_animation_library(lib_name)
+				if anim_lib:
+					for anim_name in anim_lib.get_animation_list():
+						var anim: Animation = anim_lib.get_animation(anim_name)
+						if anim_name in ["Walk", "Idle", "Run", "Sit"]:
+							anim.loop_mode = Animation.LOOP_LINEAR
+						else:
+							anim.loop_mode = Animation.LOOP_NONE
+			print("[Villager] 🎬 AnimationPlayer encontrado, animaciones: ", v._anim_player.get_animation_list())
+	else:
+		push_warning("No se encontró el modelo del aldeano: " + model_path)
+		v._model = Node3D.new()
+		v.add_child(v._model)
+		var mesh_inst := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.3, 0.5, 0.2)
+		mesh_inst.mesh = mesh
+		mesh_inst.position.y = 0.25
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.45, 0.28, 0.15)
+		mesh_inst.material_override = mat
+		v._model.add_child(mesh_inst)
+	
+	_add_label_and_collision()
+
+
+func _find_anim_player(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node
+	for child in node.get_children():
+		var found: AnimationPlayer = _find_anim_player(child)
+		if found: return found
+	return null
+
+
+func _play_animation(anim_name: String) -> void:
+	if not v._anim_player: return
+	if v._current_anim == anim_name: return
+	if v._anim_player.has_animation(anim_name):
+		v._anim_player.play(anim_name)
+		v._current_anim = anim_name
+
+
+func _add_label_and_collision() -> void:
+	v._name_label = Label3D.new()
+	v._name_label.text = v.villager_name
+	v._name_label.position.y = 1.0
+	v._name_label.font_size = 28
+	v._name_label.pixel_size = 0.004
+	v._name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	v._name_label.no_depth_test = true
+	v._name_label.modulate = Color(1, 1, 1, 0.85)
+	v.add_child(v._name_label)
+	
+	var col := CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.2
+	shape.height = 0.6
+	col.shape = shape
+	col.position.y = 0.3
+	v.add_child(col)
+
+
+func update_animation(delta: float) -> void:
+	if not v._model: return
+	var spd: float = Vector2(v.velocity.x, v.velocity.z).length()
+	
+	# Rotar hacia dirección de movimiento
+	if spd > 0.1:
+		var dir: Vector3 = v.velocity.normalized()
+		if dir.length_squared() > 0.01:
+			v.rotation.y = lerp_angle(v.rotation.y, atan2(dir.x, dir.z), delta * 6.0)
+	
+	v._model.rotation.z = 0
+	v._model.position.y = 0.0
+	
+	match v.state:
+		v.State.SLEEPING:
+			_play_animation("Idle")
+		v.State.RESTING_SIT:
+			_play_animation("Sit")
+		v.State.EATING, v.State.DRINKING:
+			_play_animation("Idle")
+		v.State.GATHERING_PICKUP, v.State.DEPOSITING:
+			_play_animation("Pickup")
+		v.State.LUMBERJACK_CHOP:
+			_play_animation("Chop")
+		_:
+			if spd > 0.1:
+				if v.needs.health < 30.0:
+					_play_animation("Run")
+				else:
+					_play_animation("Walk")
+			else:
+				_play_animation("Idle")
+	
+	# Inventario label
+	if v._name_label:
+		if v._has_inventory():
+			var items: String = ""
+			for res in v.inventory:
+				if v.inventory[res] > 0:
+					var icons: Dictionary = {"wood": "🪵", "stone": "🪨", "berries": "🫐", "food": "🍖"}
+					items += "%s%d " % [icons.get(res, "📦"), v.inventory[res]]
+			v._name_label.text = "%s\n%s" % [v.villager_name, items]
+		else:
+			v._name_label.text = v.villager_name

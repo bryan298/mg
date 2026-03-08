@@ -10,6 +10,7 @@ var placed_buildings: Array[Dictionary] = []
 var _world: Node3D = null
 
 signal building_placed(building: Dictionary)
+@warning_ignore("unused_signal")
 signal building_destroyed(building: Dictionary)
 
 

@@ -1,0 +1,210 @@
+class_name VillagerWork
+extends RefCounted
+## ═══════════════════════════════════════════════════════════
+##  VillagerWork.gd — Lógica de trabajo: leñador, recolección, inventario
+## ═══════════════════════════════════════════════════════════
+
+var v: Variant  # Referencia al villager
+
+func _init(villager) -> void:
+	v = villager
+
+
+# ═══ LEÑADOR ═══
+
+func find_tree_to_chop() -> void:
+	var tm = v._tm
+	if not tm:
+		v.state = v.State.IDLE
+		v.state_timer = 5.0
+		return
+	
+	var tree_idx: int = tm.get_nearest_tree(v.global_position, 40.0)
+	if tree_idx < 0:
+		v.state = v.State.IDLE
+		v.state_timer = 5.0
+		return
+	
+	v._target_tree_idx = tree_idx
+	v._target_pos = tm.get_tree_position(tree_idx)
+	if v._world:
+		v._target_pos.y = v._world.get_height(v._target_pos.x, v._target_pos.z)
+	v.state = v.State.LUMBERJACK_WALK
+
+
+func fell_tree() -> void:
+	var tree_pos: Vector3 = v._target_pos
+	
+	var tm = v._tm
+	if tm and v._target_tree_idx >= 0:
+		tm.remove_tree(v._target_tree_idx)
+	
+	var amount: int = randi_range(3, 6)
+	v._target_tree_idx = -1
+	
+	spawn_wood_pile(tree_pos, amount)
+	
+	var gm = v._gm
+	if gm: gm.emit_signal("notification",
+		"🪓 %s taló un árbol (+%d 🪵 en el suelo)" % [v.villager_name, amount], "info")
+	
+	if v.job == "lumberjack":
+		v.state = v.State.LUMBERJACK_SEARCH
+	else:
+		v.state = v.State.IDLE
+		v.state_timer = 1.0
+
+
+func spawn_wood_pile(pos: Vector3, amount: int) -> void:
+	"""Crear una pila de madera en el suelo."""
+	var main_node = v._main
+	if not main_node: return
+	
+	var pile := Node3D.new()
+	pile.name = "Pile_wood_felled"
+	pile.position = pos
+	
+	pile.set_meta("resource_pile", true)
+	pile.add_to_group("resource_piles")
+	pile.set_meta("resource_type", "wood")
+	pile.set_meta("resource_amount", amount)
+	pile.set_meta("pile_icon", "🪵")
+	
+	var model_path: String = "res://assets/resources/wood_pile.glb"
+	if ResourceLoader.exists(model_path):
+		var packed: PackedScene = load(model_path)
+		if packed:
+			var model: Node3D = packed.instantiate()
+			model.scale = Vector3.ONE * 1.0
+			pile.add_child(model)
+	else:
+		var mesh_inst := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.3, 0.15, 0.2)
+		mesh_inst.mesh = mesh
+		mesh_inst.position.y = 0.075
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.45, 0.3, 0.15)
+		mesh_inst.material_override = mat
+		pile.add_child(mesh_inst)
+	
+	var lbl := Label3D.new()
+	lbl.name = "Label"
+	lbl.text = "🪵 ×%d" % amount
+	lbl.position.y = 0.5
+	lbl.font_size = 20
+	lbl.pixel_size = 0.004
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.modulate = Color(1, 1, 1, 0.85)
+	pile.add_child(lbl)
+	
+	main_node.add_child(pile)
+
+
+func find_tree_pos() -> Vector3:
+	var tm = v._tm
+	if not tm: return Vector3.ZERO
+	var idx: int = tm.get_nearest_tree(v.global_position, 30.0)
+	if idx < 0: return Vector3.ZERO
+	v._target_tree_idx = idx
+	return tm.get_tree_position(idx)
+
+
+# ═══ RECOLECCIÓN ═══
+
+func pickup_ground_resources() -> void:
+	"""Recoger recursos de pilas del suelo."""
+	if not v.is_inside_tree(): return
+	var piles = v.get_tree().get_nodes_in_group("resource_piles")
+	for child in piles:
+		if not is_instance_valid(child): continue
+		if v.global_position.distance_to(child.global_position) > 3.0: continue
+		
+		var pile_type: String = child.get_meta("resource_type", "wood")
+		var pile_amount: int = child.get_meta("resource_amount", 0)
+		if pile_amount <= 0: continue
+		
+		var take: int = mini(pile_amount, v.max_carry - get_inventory_total())
+		if take <= 0: continue
+		
+		v.inventory[pile_type] = v.inventory.get(pile_type, 0) + take
+		var remaining: int = pile_amount - take
+		child.set_meta("resource_amount", remaining)
+		
+		var lbl = child.get_node_or_null("Label")
+		if lbl and is_instance_valid(lbl):
+			var icon: String = child.get_meta("pile_icon", "📦")
+			lbl.text = "%s ×%d" % [icon, remaining]
+		
+		if remaining <= 0:
+			child.queue_free()
+		return
+
+
+func deposit_inventory() -> void:
+	"""Depositar inventario: comida al FoodManager, materiales al GameManager."""
+	var gm = v._gm
+	var fm = v._fm
+	
+	var food_types: Array[String] = ["berries", "apple", "cooked_meat", "vegetable", "bread", "raw_meat", "fish"]
+	
+	for res in v.inventory.keys():
+		var amount: int = v.inventory[res]
+		if amount <= 0: continue
+		
+		if res in food_types and fm and fm.has_method("add_food_to_village"):
+			fm.add_food_to_village(res, amount)
+		elif gm:
+			gm.add_resource(res, amount)
+	
+	if not v.inventory.is_empty():
+		var summary: String = ""
+		for res in v.inventory:
+			if v.inventory[res] > 0:
+				summary += " %s×%d" % [res, v.inventory[res]]
+		if summary != "":
+			if gm: gm.emit_signal("notification",
+				"📦 %s depositó%s" % [v.villager_name, summary], "success")
+	
+	v.inventory.clear()
+
+
+func has_ground_resources_nearby() -> bool:
+	if not v.is_inside_tree(): return false
+	var piles = v.get_tree().get_nodes_in_group("resource_piles")
+	for child in piles:
+		if not is_instance_valid(child): continue
+		var amount: int = child.get_meta("resource_amount", 0)
+		if amount <= 0: continue
+		if v.global_position.distance_to(child.global_position) <= 3.0:
+			return true
+	return false
+
+
+func find_nearest_ground_pile() -> Vector3:
+	if not v.is_inside_tree(): return Vector3.ZERO
+	var best_pos: Vector3 = Vector3.ZERO
+	var best_dist: float = 30.0
+	var piles = v.get_tree().get_nodes_in_group("resource_piles")
+	for child in piles:
+		if not is_instance_valid(child): continue
+		var amount: int = child.get_meta("resource_amount", 0)
+		if amount <= 0: continue
+		var d: float = v.global_position.distance_to(child.global_position)
+		if d < best_dist:
+			best_dist = d
+			best_pos = child.global_position
+	return best_pos
+
+
+func has_inventory() -> bool:
+	for key in v.inventory:
+		if v.inventory[key] > 0: return true
+	return false
+
+
+func get_inventory_total() -> int:
+	var total: int = 0
+	for key in v.inventory: total += v.inventory[key]
+	return total

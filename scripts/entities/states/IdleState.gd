@@ -1,0 +1,17 @@
+class_name IdleState
+extends VillagerState
+## Estado IDLE — el aldeano espera y decide qué hacer
+
+func get_state_name() -> String: return "IDLE"
+
+func enter() -> void:
+	villager.velocity = Vector3.ZERO
+	villager._idle_time = 0.0
+
+func physics_update(delta: float) -> VillagerState:
+	villager.velocity = Vector3.ZERO
+	villager._idle_time += delta
+	if villager.state_timer <= 0.0:
+		villager._decide_action()
+		# Si _decide_action cambió el estado, retornar null (el aldeano maneja el cambio)
+	return null

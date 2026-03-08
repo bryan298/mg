@@ -1,0 +1,217 @@
+class_name HUDPanelHelper
+extends RefCounted
+## ═══════════════════════════════════════════════════════════
+##  HUDPanelHelper.gd — Lógica de paneles del HUD
+##  Maneja: building info display y villager panel refresh
+## ═══════════════════════════════════════════════════════════
+
+var h: Variant  # Referencia al HUD3D
+
+func _init(hud) -> void:
+	h = hud
+
+
+func show_building_info(building: Dictionary) -> void:
+	h._selected_villager = null
+	h._selected_building = building
+	h._panel_visible = true
+	h._villager_panel.visible = true
+	
+	var data: Dictionary = building.get("data", {})
+	var is_camp: bool = building.get("type", "") == "camp"
+	
+	h._vp_name.text = "%s %s" % [data.get("icon", "🏠"), data.get("name", "Edificio")]
+	h._vp_job.text = "Tipo: %s" % building.get("type", "?")
+	h._vp_trait.text = data.get("description", "") if data.has("description") else ""
+	
+	var status_parts: Array[String] = []
+	if building.get("active", false):
+		status_parts.append("✅ Activo")
+	else:
+		status_parts.append("❌ Inactivo")
+	
+	if is_camp:
+		_build_camp_status(status_parts, building)
+	else:
+		_build_other_status(status_parts, building, data)
+	
+	h._vp_state.text = "\n".join(status_parts)
+	h._vp_sick.visible = false
+	h._vp_pregnant.visible = false
+	
+	for key in h._bars:
+		h._bars[key]["container"].visible = false
+	for child in h._buffs_container.get_children(): child.queue_free()
+	for child in h._inv_container.get_children(): child.queue_free()
+
+
+func _build_camp_status(parts: Array[String], building: Dictionary) -> void:
+	var gm = h.get_node_or_null("/root/GameManager3D")
+	if gm:
+		parts.append("")
+		parts.append("━━━ 📦 Materias Primas ━━━")
+		var res: Dictionary = gm.resources
+		parts.append("  🪵 Madera: %d" % res.get("wood", 0))
+		parts.append("  🪨 Piedra: %d" % res.get("stone", 0))
+	
+	var fm = h.get_node_or_null("/root/Main/FoodManager")
+	if fm and fm.has_method("get_food_summary"):
+		parts.append("")
+		parts.append("━━━ 🍽️ Alimentos ━━━")
+		var food_summary: Dictionary = fm.get_food_summary()
+		if food_summary.is_empty():
+			parts.append("  (Sin alimentos)")
+		else:
+			var food_icons: Dictionary = {
+				"berries": "🫐", "apple": "🍎", "cooked_meat": "🥩",
+				"raw_meat": "🍖", "bread": "🍞", "vegetable": "🥕",
+				"fish": "🐟", "water": "💧",
+			}
+			for food_type in food_summary:
+				var count: int = food_summary[food_type]
+				if count > 0:
+					var ico: String = food_icons.get(food_type, "🍽️")
+					var food_name: String = food_type.replace("_", " ").capitalize()
+					parts.append("  %s %s: %d" % [ico, food_name, count])
+		
+		parts.append("")
+		parts.append("🍴 Total comida: %d" % fm.get_total_food_count())
+	elif fm:
+		parts.append("")
+		parts.append("━━━ 🍽️ Alimentos ━━━")
+		parts.append("  🍴 Total: %d" % fm.get_total_food_count())
+	
+	var pantry: Dictionary = building.get("pantry", {})
+	if not pantry.is_empty():
+		if pantry.get("water", 0) > 0:
+			parts.append("  💧 Agua: %d" % pantry["water"])
+		if pantry.get("firewood", 0) > 0:
+			parts.append("  🔥 Leña: %d" % pantry["firewood"])
+	
+	parts.append("")
+	parts.append("━━━ 🏘️ Aldea ━━━")
+	var vm = h.get_node_or_null("/root/Main/VillagerManager")
+	if vm:
+		parts.append("  👥 Población: %d" % vm.get_population())
+		var m_total: float = 0.0
+		var m_count: int = 0
+		for v in vm.villagers:
+			if is_instance_valid(v) and v.needs:
+				m_total += v.needs.happiness
+				m_count += 1
+		var avg_morale: float = m_total / maxf(m_count, 1)
+		parts.append("  😊 Aprobación: %d%%" % int(avg_morale))
+	var bm_node = h.get_node_or_null("/root/Main/BuildingManager")
+	if bm_node: parts.append("  🏠 Viviendas: %d" % bm_node.get_housing_cap())
+
+
+func _build_other_status(parts: Array[String], building: Dictionary, data: Dictionary) -> void:
+	var occs: Array = building.get("occupants", [])
+	if not occs.is_empty():
+		var provides: Dictionary = data.get("provides", {})
+		var max_housing: int = provides.get("housing", 0)
+		parts.append("👥 %d/%d ocupantes" % [occs.size(), max_housing])
+	
+	var pantry: Dictionary = building.get("pantry", {})
+	if not pantry.is_empty():
+		if pantry.get("water", 0) > 0:
+			parts.append("💧 Agua: %d" % pantry["water"])
+		if pantry.get("firewood", 0) > 0:
+			parts.append("🪵 Leña: %d" % pantry["firewood"])
+	
+	var stored: Dictionary = building.get("stored", {})
+	if not stored.is_empty():
+		for res in stored:
+			if stored[res] > 0:
+				var icons_d: Dictionary = {"wood": "🪵", "stone": "🪨"}
+				parts.append("%s %s: %d" % [icons_d.get(res, "📦"), res, stored[res]])
+
+
+func refresh_villager_panel() -> void:
+	var v = h._selected_villager
+	if not v or not is_instance_valid(v): return
+	
+	for key in h._bars:
+		h._bars[key]["container"].visible = true
+	
+	h._vp_name.text = "%s %s" % ["♂" if v.gender == "male" else "♀", v.villager_name]
+	var job_icons: Dictionary = {"idle": "😴", "lumberjack": "🪓", "gatherer": "🧺", "builder": "🔨"}
+	h._vp_job.text = "%s %s" % [job_icons.get(v.job, "❓"), v.job.capitalize()]
+	var trait_names: Dictionary = {0: "Normal", 1: "Glotón 🍖", 2: "Trabajador 💪", 3: "Sociable 🗣️", 4: "Madrugador 🌅", 5: "Noctámbulo 🦉"}
+	h._vp_trait.text = "✨ %s | 🎂 %d años" % [trait_names.get(v.needs.villager_trait, "?"), int(v.needs.age)]
+	
+	h._update_bar("health", v.needs.health, 100.0)
+	h._update_bar("hunger", v.needs.hunger, 100.0)
+	h._update_bar("energy", v.needs.energy, 100.0)
+	h._update_bar("happiness", v.needs.happiness, 100.0)
+	h._update_bar("thirst", v.needs.thirst, 100.0)
+	h._update_bar("warmth", v.needs.warmth, 100.0)
+	
+	# State
+	var state_names: Dictionary = {
+		0: "💤 Descansando", 1: "🚶 Caminando", 2: "🏠 Volviendo a casa",
+		3: "💺 Sentado descansando", 4: "😴 Durmiendo", 5: "🍖 Comiendo",
+		6: "💧 Bebiendo", 7: "🗣️ Socializando", 8: "😵 Exhausto",
+		9: "📦 Recolectando", 10: "📦 Recogiendo", 11: "📦 Llevando",
+		12: "🔍 Buscando árbol", 13: "🚶 Yendo al árbol",
+		14: "🪓 Talando", 15: "📦 Llevando madera",
+		16: "💧 Buscando agua", 17: "💧 Llevando agua",
+		18: "🍖 Buscando comida", 19: "📦 Depositando",
+	}
+	h._vp_state.text = state_names.get(v.state, "❓ Estado %d" % v.state)
+	
+	# Enfermedad
+	if v.needs.is_sick:
+		var sick_names: Dictionary = {"cold": "Resfriado 🤧", "food_poisoning": "Intoxicación 🤢", "plague": "Peste 💀", "rabies": "Rabia 🦠"}
+		h._vp_sick.text = "🩺 %s" % sick_names.get(v.needs.sickness_type, "Enfermo")
+		h._vp_sick.visible = true
+	else:
+		h._vp_sick.visible = false
+	
+	# Embarazo
+	h._vp_pregnant.visible = v.needs.is_pregnant
+	if v.needs.is_pregnant:
+		h._vp_pregnant.text = "🤰 Embarazada (%.0f días)" % v.needs.pregnancy_timer
+	
+	# Buffs/debuffs
+	var buffs: Array = v.needs.mood_buffs
+	while h._buffs_container.get_child_count() < buffs.size():
+		var lbl := Label.new()
+		lbl.add_theme_font_size_override("font_size", 9)
+		h._buffs_container.add_child(lbl)
+	
+	for i in range(h._buffs_container.get_child_count()):
+		var lbl = h._buffs_container.get_child(i) as Label
+		if i < buffs.size():
+			lbl.visible = true
+			var buff: Dictionary = buffs[i]
+			var buff_color: Color = Color(0.4, 0.9, 0.4) if buff.get("positive", false) else Color(0.9, 0.4, 0.4)
+			lbl.add_theme_color_override("font_color", buff_color)
+			lbl.text = "  %s%.0f" % [buff.get("name", "?"), buff.get("amount", 0)]
+		else:
+			lbl.visible = false
+	
+	# Inventario
+	var valid_inv_keys: Array = []
+	for key in v.inventory:
+		if v.inventory[key] > 0: valid_inv_keys.append(key)
+	var needed_labels: int = maxi(valid_inv_keys.size(), 1)
+	while h._inv_container.get_child_count() < needed_labels:
+		var lbl := Label.new()
+		lbl.add_theme_font_size_override("font_size", 9)
+		h._inv_container.add_child(lbl)
+	
+	for i in range(h._inv_container.get_child_count()):
+		var lbl = h._inv_container.get_child(i) as Label
+		if i < valid_inv_keys.size():
+			lbl.visible = true
+			var key = valid_inv_keys[i]
+			var inv_icons: Dictionary = {"wood": "🪵", "stone": "🪨", "berries": "🫐", "food": "🍖"}
+			lbl.text = "  %s %s: %d" % [inv_icons.get(key, "📦"), key, v.inventory[key]]
+			lbl.add_theme_color_override("font_color", Color(0.8, 0.8, 0.7))
+		elif valid_inv_keys.is_empty() and i == 0:
+			lbl.visible = true
+			lbl.text = "  (manos vacías)"
+			lbl.add_theme_color_override("font_color", Color(0.5, 0.5, 0.4))
+		else:
+			lbl.visible = false

@@ -35,6 +35,8 @@ const IDLE_DURATION_MIN: float = 2.0
 const IDLE_DURATION_MAX: float = 6.0
 
 var spawn_pos: Vector3 = Vector3.ZERO
+var _detect_timer: float = 0.0
+var _cached_threat: Node = null
 
 
 func _ready() -> void:
@@ -135,7 +137,7 @@ func _physics_process(delta: float) -> void:
 	_state_timer -= delta
 	
 	# Siempre verificar amenazas
-	var threat = _detect_threat()
+	var threat = _detect_threat_throttled(delta)
 	if threat and state != DeerState.FLEEING:
 		_flee_from = threat
 		_start_flee()
@@ -186,7 +188,7 @@ func _run_state(delta: float) -> void:
 			_zigzag_timer -= delta
 			
 			# Re-evaluar: ¿quién es la amenaza más cercana AHORA?
-			var current_threat = _detect_threat()
+			var current_threat = _detect_threat_throttled(delta)
 			if current_threat:
 				_flee_from = current_threat
 			
@@ -251,6 +253,15 @@ func _start_flee() -> void:
 	state = DeerState.FLEEING
 	_state_timer = randf_range(8.0, 12.0)  # Máximo de huida
 	_zigzag_timer = 0.0
+
+
+func _detect_threat_throttled(delta: float) -> Node:
+	_detect_timer -= delta
+	if _detect_timer > 0.0 and is_instance_valid(_cached_threat):
+		return _cached_threat
+	_detect_timer = 0.3
+	_cached_threat = _detect_threat()
+	return _cached_threat
 
 
 func _detect_threat() -> Node:
