@@ -1,8 +1,8 @@
 63f7b34db8d8cdea90c76aacccf841ec
-::res://::1772983127
+::res://::1772988611
 README.md::TextFile::-1::1772942304::0::1::::<><><>0<>0<><>::
 ::res://assets/::1772984865
-::res://assets/characters/::1772986653
+::res://assets/characters/::1772988220
 deer.glb::PackedScene::4395135136519022905::1772987921::1772988220::1::::<><><>0<>0<>1b4b13651a4041f01c1ed32ee6acd02b<>res://.godot/imported/deer.glb-ef82806743d12492e8d5d75a2420fc6d.scn::
 medieval_villager.glb::PackedScene::6075105680066417444::1772979773::1772979928::1::::<><><>0<>0<>a22544fa4f4c7d4bcec85369e4c666bb<>res://.godot/imported/medieval_villager.glb-51d5007af2923ba7f3d89cfbb65a8701.scn::
 medieval_villager_female.glb::PackedScene::5972374520036702194::1772979773::1772979928::1::::<><><>0<>0<>ad26edeef3a6d5efe99a2f110feb4c0d<>res://.godot/imported/medieval_villager_female.glb-c1083018fd8ef2b5c0d53bb450aa4805.scn::
@@ -373,7 +373,7 @@ wood_pile.glb::PackedScene::5863365625391214409::1772979327::1772979472::1::::<>
 wolf_den.glb::PackedScene::6569758271708759081::1772985561::1772985624::1::::<><><>0<>0<>15622a7fc46b78ca10ec7752b2c30225<>res://.godot/imported/wolf_den.glb-3e1706bd7b5742c5298a60fbf1df0510.scn::
 ::res://assets/textures/::1772935996
 ::res://scenes/::1772936221
-Main.tscn::PackedScene::-1::1772986032::0::1::::<><><>0<>0<><>::res://scripts/core/Main.gd<>res://scripts/world/WorldGenerator3D.gd<>res://scripts/core/RTSCamera.gd<>res://scripts/ui/Minimap.gd<>res://scripts/world/BerryPatchManager.gd<>res://scripts/world/TreeManager.gd<>res://scripts/world/RockManager.gd<>res://scripts/entities/VillagerManager3D.gd<>res://scripts/ui/HUD3D.gd<>res://scripts/food/FoodManager3D.gd<>res://scripts/enemies/WolfManager3D.gd<>res://scripts/buildings/BuildingManager3D.gd
+Main.tscn::PackedScene::-1::1772988539::0::1::::<><><>0<>0<><>::res://scripts/core/Main.gd<>res://scripts/world/WorldGenerator3D.gd<>res://scripts/core/RTSCamera.gd<>res://scripts/ui/Minimap.gd<>res://scripts/world/BerryPatchManager.gd<>res://scripts/world/TreeManager.gd<>res://scripts/world/RockManager.gd<>res://scripts/entities/VillagerManager3D.gd<>res://scripts/ui/HUD3D.gd<>res://scripts/food/FoodManager3D.gd<>res://scripts/enemies/WolfManager3D.gd<>res://scripts/buildings/BuildingManager3D.gd<>res://scripts/entities/DeerManager3D.gd<>res://scripts/world/DayNightCycle3D.gd
 ::res://scripts/::1772983628
 ::res://scripts/autoload/::1772945814
 GameManager3D.gd::GDScript::1119637844272336351::1772981580::0::1::::<>Node<><>0<>0<><>::
@@ -401,8 +401,9 @@ FoodStorage3D.gd::GDScript::5253057756519215661::1772945918::0::1::::FoodStorage
 HUD3D.gd::GDScript::714300981449673337::1772987827::0::1::::<>CanvasLayer<><>0<>0<><>::
 Minimap.gd::GDScript::5118094744244004247::1772943486::0::1::::<>CanvasLayer<><>0<>0<><>::
 ::res://scripts/villagers/::1772935996
-::res://scripts/world/::1772942593
+::res://scripts/world/::1772988563
 BerryPatchManager.gd::GDScript::2908712163774020080::1772983620::0::1::::<>Node<><>0<>0<><>::
+DayNightCycle3D.gd::GDScript::741895701474907049::1772988512::0::1::::<>Node<><>0<>0<><>::
 RockManager.gd::GDScript::5926439595411365521::1772944946::0::1::::<>Node<><>0<>0<><>::
 TreeManager.gd::GDScript::276939798936048993::1772947180::0::1::::<>Node<><>0<>0<><>::
 WorldGenerator3D.gd::GDScript::1021292395557009226::1772983374::0::1::::<>Node3D<><>0<>0<><>::

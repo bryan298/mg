@@ -1,13 +1,5 @@
-res://scripts/enemies/Wolf3D.gd
-res://scripts/enemies/WolfManager3D.gd
-res://scripts/entities/Villager3D.gd
-res://scripts/autoload/GameManager3D.gd
-res://scripts/core/RTSCamera.gd
-res://scripts/ui/HUD3D.gd
-res://scripts/core/Main.gd
-res://scripts/food/FoodManager3D.gd
-res://scripts/world/BerryPatchManager.gd
+res://scripts/world/DayNightCycle3D.gd
 res://scripts/world/WorldGenerator3D.gd
-res://scripts/entities/Deer3D.gd
-res://scripts/entities/DeerManager3D.gd
+res://scripts/entities/Villager3D.gd
+res://scripts/entities/VillagerNeeds3D.gd
 res://scripts/buildings/BuildingManager3D.gd

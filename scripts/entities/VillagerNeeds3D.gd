@@ -24,6 +24,7 @@ var villager_trait: Trait = Trait.NORMAL
 var age: float = 20.0
 var age_category: String = "adult"
 var days_lived: int = 0
+var days_without_food: int = 0  # Muerte por inanición a >= 3
 
 # ─── Enfermedades ─────────────────────────────────────────
 var is_sick: bool = false
@@ -105,6 +106,8 @@ func tick(state: int, delta: float, is_night: bool, season: int = 0,
 		if hunger < 30.0: regen *= 0.7
 		if warmth < 40.0: regen *= 0.8
 		energy = minf(energy + delta * regen, MAX_ENERGY)
+	elif state == 8:  # RESTING_SIT — descanso diurno
+		energy = minf(energy + delta * 3.0, MAX_ENERGY)
 	elif state == EATING_STATE:
 		# Comer: regenera algo de energía
 		energy = minf(energy + delta * 2.0, MAX_ENERGY)
@@ -117,7 +120,7 @@ func tick(state: int, delta: float, is_night: bool, season: int = 0,
 	# Base: 0.08/s (idle). Actividades multiplican el gasto.
 	var h_decay = 0.08
 	if state in WORKING_STATES: h_decay *= 4.0      # Talar/recoger = mucha hambre
-	elif state in WALKING_STATES: h_decay *= 2.5     # Caminar = hambre moderada
+	elif state in WALKING_STATES or state == 7: h_decay *= 2.5  # Caminar/exhausto
 	elif state == SLEEPING_STATE: h_decay *= 0.3     # Dormir = casi no gasta
 	if villager_trait == Trait.GLUTTON: h_decay *= 1.3
 	if is_sick: h_decay *= 1.2
@@ -127,6 +130,7 @@ func tick(state: int, delta: float, is_night: bool, season: int = 0,
 	# ════ SED ═════════════════════════════════════════════
 	# 0.25/s → ~6.7 min reales a sed crítica
 	var t_decay = 0.25
+	if state == SLEEPING_STATE: t_decay *= 0.1  # Casi no tienen sed durmiendo
 	if villager_trait == Trait.GLUTTON: t_decay *= 1.3
 	if is_sick and sickness_type == "food_poisoning": t_decay *= 1.5
 	thirst = maxf(thirst - delta * t_decay, 0.0)
@@ -169,6 +173,9 @@ func tick(state: int, delta: float, is_night: bool, season: int = 0,
 	elif hunger > 40.0: target += 2.0
 	elif hunger < 20.0: target -= 15.0
 	elif hunger < 40.0: target -= 5.0
+	
+	# ── Días sin comida (hambruna) ──
+	if days_without_food >= 1: target -= 15.0 * days_without_food
 
 	# ── Sed ──
 	if thirst > 70.0: target += 5.0
@@ -291,6 +298,16 @@ func add_mood_debuff(buff_name: String, amount: float, duration: float) -> void:
 func age_one_day() -> String:
 	days_lived += 1
 	age += 1.0 / 30.0
+	
+	# Inanición: si hambre < 10 todo el día
+	if hunger < 10.0:
+		days_without_food += 1
+		if days_without_food >= 3:
+			is_alive = false
+			cause_of_death = "inanición"
+			return "inanición"
+	else:
+		days_without_food = 0
 
 	if age < 14.0: age_category = "child"
 	elif age < 55.0: age_category = "adult"

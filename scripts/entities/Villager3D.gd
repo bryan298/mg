@@ -42,6 +42,9 @@ var needs: VillagerNeeds3D = VillagerNeeds3D.new()
 # ── Inventario ───────────────────────────────────────────
 var inventory: Dictionary = {}
 var max_carry: int = 10
+var food_rations: int = 0       # Raciones personales (máx 2)
+var _food_ration_type: String = ""  # Tipo de ración guardada
+const MAX_RATIONS: int = 2
 var is_alive: bool = true
 
 # ── Hogar ────────────────────────────────────────────────
@@ -63,6 +66,9 @@ var _idle_time: float = 0.0
 # ── Leñador ──────────────────────────────────────────────
 var _target_tree_idx: int = -1
 var _chop_timer: float = 0.0
+var _last_food_name: String = ""
+var _last_food_icon: String = ""
+var _last_food_id: String = ""
 
 # ── Visual ───────────────────────────────────────────────
 var _model: Node3D = null
@@ -202,6 +208,13 @@ func _check_schedule() -> void:
 		state = State.FETCHING_WATER
 		return
 	
+	# Descanso preventivo (no esperar a exhausto)
+	if needs.energy < 25.0 and state != State.RESTING_SIT and state != State.EXHAUSTED:
+		velocity = Vector3.ZERO
+		state = State.RESTING_SIT
+		state_timer = randf_range(8.0, 15.0)
+		return
+	
 	# Ciclo día/noche
 	var gm = _gm
 	if not gm: return
@@ -216,6 +229,7 @@ func _check_schedule() -> void:
 			_target_pos = home_pos
 			state = State.WALKING_HOME
 	elif state == State.SLEEPING:
+		_set_visible(true)  # BUG FIX: asegurar que se vuelva visible
 		state = State.IDLE
 		state_timer = 1.0
 
@@ -243,24 +257,30 @@ func _run_state(delta: float, speed: float) -> void:
 			_move_toward_target(delta, speed)
 			if _arrived():
 				var gm = _gm
-				var is_night: bool = false
 				if gm:
-					is_night = gm.hour >= 20.0 or gm.hour < 5.0
-				
-				if is_night:
-					# Noche: dormir DENTRO (desaparecer)
+					var h_wh: float = gm.hour
+					var wake_h: float = 7.0
+					var bed_h: float = 20.0
+					if needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD: wake_h = 5.0; bed_h = 18.0
+					elif needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL: wake_h = 9.0; bed_h = 22.0
+					var its_night: bool = h_wh >= bed_h or h_wh < wake_h
+					
+					if its_night:
+						state = State.SLEEPING
+						state_timer = 8.0
+						_set_visible(false)
+					elif needs.energy < 30.0:
+						state = State.RESTING_SIT
+						state_timer = 5.0
+					elif needs.hunger < 40.0:
+						_try_eat()
+					else:
+						state = State.IDLE
+						state_timer = 2.0
+				else:
 					state = State.SLEEPING
 					state_timer = 8.0
-					_set_visible(false)  # Desaparecer
-				elif needs.energy < 30.0:
-					# Día pero cansado: sentarse
-					state = State.RESTING_SIT
-					state_timer = 5.0
-				elif needs.hunger < 40.0:
-					_try_eat()
-				else:
-					state = State.IDLE
-					state_timer = 2.0
+					_set_visible(false)
 		
 		State.RESTING_SIT:
 			# Sentado descansando durante el día
@@ -271,24 +291,38 @@ func _run_state(delta: float, speed: float) -> void:
 		
 		State.SLEEPING:
 			velocity = Vector3.ZERO
-			# Despertar si: es de día Y energía >= 70
-			var can_wake: bool = false
-			var gm = _gm
-			if gm:
-				var h_s: float = gm.hour
+			# SOLO despertar cuando es hora (respetando traits)
+			var gm_sl = _gm
+			if gm_sl:
+				var h_s: float = gm_sl.hour
 				var wake_h: float = 7.0
-				if needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD: wake_h = 5.0
-				elif needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL: wake_h = 9.0
-				can_wake = h_s >= wake_h and h_s < 20.0
-			if (can_wake and needs.energy >= 70.0) or needs.energy >= 95.0:
-				state = State.IDLE
-				state_timer = 1.0
-				_set_visible(true)  # Reaparecer al despertar
+				var bed_h: float = 20.0
+				if needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD: wake_h = 5.0; bed_h = 18.0
+				elif needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL: wake_h = 9.0; bed_h = 22.0
+				# Solo despertar si es hora de levantarse Y tiene energía suficiente
+				var is_wake_time: bool = h_s >= wake_h and h_s < bed_h
+				if is_wake_time and needs.energy >= 50.0:
+					state = State.IDLE
+					state_timer = 1.0
+					_set_visible(true)
 		
 		State.EATING:
 			velocity = Vector3.ZERO
 			if state_timer <= 0.0:
-				_consume_food()
+				# Solo aplicar _consume_food si NO vino del FoodManager (ya aplicó efectos)
+				if _last_food_name == "":
+					_consume_food()
+				else:
+					# Ya comió del FoodManager, solo notificar
+					needs.register_meal(_last_food_id)
+				# Notificación
+				var gm_eat = _gm
+				if gm_eat and _last_food_name != "":
+					gm_eat.emit_signal("notification",
+						"%s %s comió %s" % [_last_food_icon, villager_name, _last_food_name], "info")
+				_last_food_name = ""
+				_last_food_icon = ""
+				_last_food_id = ""
 				state = State.IDLE
 				state_timer = 1.0
 		
@@ -310,9 +344,15 @@ func _run_state(delta: float, speed: float) -> void:
 			_move_toward_target(delta, speed * 0.5)
 			if _arrived():
 				_try_eat()
-				var gm = _gm
+				var gm_ex = _gm
 				var night_ex: bool = false
-				if gm: night_ex = gm.hour >= 20.0 or gm.hour < 5.0
+				if gm_ex:
+					var h_ex: float = gm_ex.hour
+					var bed_ex: float = 20.0
+					var wake_ex: float = 7.0
+					if needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD: bed_ex = 18.0; wake_ex = 5.0
+					elif needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL: bed_ex = 22.0; wake_ex = 9.0
+					night_ex = h_ex >= bed_ex or h_ex < wake_ex
 				if night_ex:
 					# Noche: dormir dentro
 					state = State.SLEEPING
@@ -391,12 +431,14 @@ func _run_state(delta: float, speed: float) -> void:
 		# ═══ AGUA ═══
 		State.FETCHING_WATER:
 			_move_toward_target(delta, speed)
-			if _arrived():
+			# Timeout: si no llega en 30s, abortar
+			if state_timer <= -30.0:
+				state = State.IDLE
+				state_timer = 2.0
+			elif _arrived():
 				needs.drink(50.0)
-				# Llenar el agua de la pantry del hogar (como el 2D)
 				if not home_ref.is_empty() and home_ref.has("pantry"):
 					home_ref["pantry"]["water"] = 10
-				# Si tiene sed satisfecha, volver a idle
 				state = State.IDLE
 				state_timer = 1.0
 		
@@ -406,10 +448,13 @@ func _run_state(delta: float, speed: float) -> void:
 				state = State.IDLE
 				state_timer = 1.0
 		
-		# ═══ BUSCAR COMIDA ═══
+		# ═══ BUSCAR COMIDA (camina al camp/casa a buscar en almacén) ═══
 		State.FETCHING_FOOD:
 			_move_toward_target(delta, speed)
-			if _arrived():
+			if state_timer <= -30.0:
+				state = State.IDLE
+				state_timer = 5.0
+			elif _arrived():
 				_try_eat()
 
 
@@ -426,8 +471,8 @@ func _decide_action() -> void:
 		_idle_time = 0.0
 		return
 	
-	# PRIORIDAD 2: Comer si hambre < 50
-	if needs.hunger < 50.0:
+	# PRIORIDAD 2: Comer si hambre < 60
+	if needs.hunger < 60.0:
 		_try_eat()
 		_idle_time = 0.0
 		return
@@ -498,35 +543,91 @@ func _decide_action() -> void:
 # ════════════════════════════════════════════════════════════
 
 func _try_eat() -> void:
-	# Intentar comer del FoodManager
+	_last_food_name = ""
+	_last_food_icon = ""
+	_last_food_id = ""
+	
+	# ── 1. RACIÓN PERSONAL (inventario) ──
+	if food_rations > 0:
+		food_rations -= 1
+		needs.feed(25.0)
+		var rtype: String = _food_ration_type if _food_ration_type != "" else "ración"
+		_last_food_name = rtype
+		_last_food_icon = "🍖"
+		_last_food_id = rtype
+		needs.register_meal(rtype)
+		state = State.EATING
+		state_timer = 2.0
+		if food_rations <= 0:
+			_food_ration_type = ""
+		return
+	
+	# ── 2. PANTRY DEL HOGAR (si tiene casa con comida) ──
+	if not home_ref.is_empty() and home_ref.has("pantry"):
+		var pantry_food: int = home_ref["pantry"].get("food", 0)
+		if pantry_food > 0:
+			home_ref["pantry"]["food"] = pantry_food - 1
+			needs.feed(25.0)
+			_last_food_name = "comida de casa"
+			_last_food_icon = "🏠"
+			_last_food_id = "home_food"
+			needs.register_meal("home_food")
+			state = State.EATING
+			state_timer = 2.5
+			return
+	
+	# ── 3. ALMACÉN DE LA ALDEA (FoodManager) ──
 	var fm = _fm
 	if fm and fm.has_method("villager_eat"):
 		var result: Dictionary = fm.villager_eat(self)
 		if result.get("success", false):
+			_last_food_name = result.get("food_name", "comida")
+			_last_food_icon = result.get("food_icon", "🍖")
+			_last_food_id = result.get("food_name", "generic")
 			state = State.EATING
 			state_timer = 2.5
+			# Probabilidad de reservar ración extra
+			_try_reserve_ration(result)
 			return
-	# Comer de inventario (bayas)
-	if inventory.get("berries", 0) > 0:
-		inventory["berries"] -= 1
-		needs.feed(20.0)
-		needs.register_meal("berries")
-		state = State.EATING
-		state_timer = 2.0
-		return
-	# Sin comida, ir a buscar bayas
-	var berry_pos: Vector3 = _find_nearest_berry()
-	if berry_pos != Vector3.ZERO:
-		_target_pos = berry_pos
-		state = State.FETCHING_FOOD
-	else:
-		state = State.IDLE
-		state_timer = 3.0
+	
+	# ── 4. SIN COMIDA — hambruna ──
+	var gm_hg = _gm
+	if gm_hg and needs.hunger < 30.0:
+		gm_hg.emit_signal("notification",
+			"⚠️ %s tiene hambre — ¡no hay comida!" % villager_name, "warning")
+	needs.add_mood_debuff("hungry", 5.0, 60.0)
+	state = State.IDLE
+	state_timer = randf_range(20.0, 40.0)  # No reintentar rápido
+
+
+func _try_reserve_ration(eat_result: Dictionary) -> void:
+	"""Después de comer del almacén, chance de guardar una ración extra."""
+	if food_rations >= MAX_RATIONS: return
+	
+	# Probabilidad según trait
+	var reserve_chance: float = 0.40  # NORMAL
+	match needs.villager_trait:
+		VillagerNeeds3D.Trait.GLUTTON: reserve_chance = 0.80
+		VillagerNeeds3D.Trait.HARD_WORKER: reserve_chance = 0.30
+		VillagerNeeds3D.Trait.SOCIABLE: reserve_chance = 0.20
+		VillagerNeeds3D.Trait.EARLY_BIRD: reserve_chance = 0.25
+		VillagerNeeds3D.Trait.NIGHT_OWL: reserve_chance = 0.25
+	
+	if randf() < reserve_chance:
+		var fm = _fm
+		if fm and fm.has_method("villager_eat"):
+			var extra: Dictionary = fm.villager_eat(self)
+			if extra.get("success", false):
+				food_rations += 1
+				_food_ration_type = extra.get("food_name", "ración")
 
 
 func _consume_food() -> void:
 	needs.feed(30.0)
 	needs.register_meal("generic")
+	_last_food_name = "provisiones"
+	_last_food_icon = "🍖"
+	_last_food_id = "generic"
 
 
 # ════════════════════════════════════════════════════════════
@@ -744,11 +845,6 @@ func _find_nearest_ground_pile() -> Vector3:
 	return best_pos
 
 
-func _find_nearest_berry() -> Vector3:
-	var bpm = _bpm
-	if not bpm or not bpm.has_method("get_nearest_patch_pos"):
-		return Vector3.ZERO
-	return bpm.get_nearest_patch_pos(global_position, 25.0)
 
 
 func _find_water_pos() -> Vector3:

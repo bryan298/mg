@@ -41,12 +41,23 @@ func _register_camp(pos: Vector3) -> void:
 		"stored": {"wood": 0, "stone": 0},
 		"workers": [] as Array,
 		"occupants": [] as Array,
-		"pantry": {"water": 10, "firewood": 0},
+		"pantry": {"water": 10, "firewood": 0, "food": 2},
 		"node": null,  # Usa el del WorldGenerator
 	}
 	placed_buildings.append(building)
 	building_placed.emit(building)
 	print("[Build] ⛺ Campamento registrado (visual del WorldGenerator)")
+
+
+func _make_pantry(btype: String) -> Dictionary:
+	"""Crear pantry con capacidad de comida según el tipo de edificio."""
+	var food_cap: int = 0
+	match btype:
+		"house": food_cap = 4
+		"stone_house": food_cap = 6
+		"well": food_cap = 0
+		_: food_cap = 0
+	return {"water": 0, "firewood": 0, "food": food_cap}
 
 
 func _register_building(btype: String, pos: Vector3) -> Dictionary:
@@ -59,7 +70,7 @@ func _register_building(btype: String, pos: Vector3) -> Dictionary:
 		"stored": {"wood": 0, "stone": 0},
 		"workers": [] as Array,
 		"occupants": [] as Array,
-		"pantry": {},
+		"pantry": _make_pantry(btype),
 		"node": null,
 	}
 	

@@ -462,19 +462,24 @@ func _is_water(x: float, z: float) -> bool:
 
 
 func get_nearest_water(pos: Vector3) -> Vector3:
-	"""Encontrar el punto de agua más cercano (lago o río)."""
-	var best_pos: Vector3 = pos
+	"""Encontrar la ORILLA de agua más cercana (no el centro)."""
+	var best_water: Vector3 = pos
 	var best_dist: float = INF
-	# Buscar lagos
+	# Buscar lagos — retornar punto en la orilla, no el centro
 	for lake in _lakes:
 		var d: float = pos.distance_to(lake.center)
 		if d < best_dist:
 			best_dist = d
-			best_pos = lake.center
-			best_pos.y = 0.0
+			# Calcular punto en la orilla: dirección del centro al aldeano
+			var dir: Vector3 = (pos - lake.center).normalized()
+			dir.y = 0
+			if dir.length_squared() < 0.01:
+				dir = Vector3(1, 0, 0)
+			# Punto justo fuera del lago (radio + 2 unidades)
+			best_water = lake.center + dir * (lake.radius + 2.0)
+			best_water.y = get_height(best_water.x, best_water.z)
 	# Si no hay lagos cercanos, buscar río
 	if best_dist > 50.0 and river_enabled:
-		# Samplear puntos al punto más cercano del río
 		for dx in range(-30, 31, 5):
 			for dz in range(-30, 31, 5):
 				var tx: float = pos.x + dx
@@ -483,8 +488,14 @@ func get_nearest_water(pos: Vector3) -> Vector3:
 					var d: float = pos.distance_to(Vector3(tx, 0.0, tz))
 					if d < best_dist:
 						best_dist = d
-						best_pos = Vector3(tx, 0.0, tz)
-	return best_pos
+						# Buscar tierra firme cerca del punto de río
+						for offset in [Vector3(3,0,0), Vector3(-3,0,0), Vector3(0,0,3), Vector3(0,0,-3)]:
+							var shore: Vector3 = Vector3(tx, 0, tz) + offset
+							if not _is_river(shore.x, shore.z):
+								best_water = shore
+								best_water.y = get_height(shore.x, shore.z)
+								break
+	return best_water
 
 func _build_lakes() -> void:
 	for lake in _lakes:
