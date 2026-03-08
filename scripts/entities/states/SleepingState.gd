@@ -9,6 +9,12 @@ func enter() -> void:
 
 func physics_update(_delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO
+	
+	# Hambre crítica: despertarse de urgencia para buscar comida
+	if villager.needs.hunger < 20.0:
+		villager.state_timer = 0.5
+		return IdleState.new(villager)
+	
 	var gm = villager._gm
 	if gm:
 		var h: float = gm.hour

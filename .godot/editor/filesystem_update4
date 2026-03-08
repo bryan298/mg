@@ -20,3 +20,15 @@ res://scripts/world/helpers/WorldNoise.gd
 res://scripts/world/helpers/WorldTerrain.gd
 res://scripts/world/helpers/WorldVegetation.gd
 res://scripts/world/helpers/WorldWater.gd
+res://scripts/autoload/GameManager3D.gd
+res://scripts/entities/states/DepositingState.gd
+res://scripts/entities/states/DrinkingState.gd
+res://scripts/entities/states/EatingState.gd
+res://scripts/entities/states/RestingSitState.gd
+res://scripts/entities/states/SleepingState.gd
+res://scripts/entities/states/SocializingState.gd
+res://scripts/entities/states/VillagerState.gd
+res://scripts/entities/states/IdleState.gd
+res://scripts/autoload/DebugMonitor.gd
+res://scripts/core/Main.gd
+res://scripts/food/FoodManager3D.gd

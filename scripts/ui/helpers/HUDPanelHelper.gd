@@ -196,22 +196,44 @@ func refresh_villager_panel() -> void:
 	for key in v.inventory:
 		if v.inventory[key] > 0: valid_inv_keys.append(key)
 	var needed_labels: int = maxi(valid_inv_keys.size(), 1)
-	while h._inv_container.get_child_count() < needed_labels:
+	while h._inv_container.get_child_count() < needed_labels + 5:  # +5 para bolsillo
 		var lbl := Label.new()
 		lbl.add_theme_font_size_override("font_size", 9)
 		h._inv_container.add_child(lbl)
 	
-	for i in range(h._inv_container.get_child_count()):
-		var lbl = h._inv_container.get_child(i) as Label
-		if i < valid_inv_keys.size():
-			lbl.visible = true
-			var key = valid_inv_keys[i]
-			var inv_icons: Dictionary = {"wood": "🪵", "stone": "🪨", "berries": "🫐", "food": "🍖"}
-			lbl.text = "  %s %s: %d" % [inv_icons.get(key, "📦"), key, v.inventory[key]]
-			lbl.add_theme_color_override("font_color", Color(0.8, 0.8, 0.7))
-		elif valid_inv_keys.is_empty() and i == 0:
-			lbl.visible = true
-			lbl.text = "  (manos vacías)"
-			lbl.add_theme_color_override("font_color", Color(0.5, 0.5, 0.4))
-		else:
-			lbl.visible = false
+	var lbl_idx: int = 0
+	for i in range(valid_inv_keys.size()):
+		var lbl = h._inv_container.get_child(lbl_idx) as Label
+		var key = valid_inv_keys[i]
+		var inv_icons: Dictionary = {"wood": "🪵", "stone": "🪨", "berries": "🫐", "food": "🍖"}
+		lbl.text = "  %s %s: %d" % [inv_icons.get(key, "📦"), key, v.inventory[key]]
+		lbl.add_theme_color_override("font_color", Color(0.8, 0.8, 0.7))
+		lbl.visible = true
+		lbl_idx += 1
+	
+	if valid_inv_keys.is_empty():
+		var lbl = h._inv_container.get_child(lbl_idx) as Label
+		lbl.text = "  (manos vacías)"
+		lbl.add_theme_color_override("font_color", Color(0.5, 0.5, 0.4))
+		lbl.visible = true
+		lbl_idx += 1
+	
+	# Bolsillo (raciones personales)
+	var pocket_food: Array = v.pocket.get("food", [])
+	if pocket_food.size() > 0:
+		var pocket_lbl = h._inv_container.get_child(lbl_idx) as Label
+		pocket_lbl.text = "🎒 Bolsillo:"
+		pocket_lbl.add_theme_color_override("font_color", Color(0.9, 0.75, 0.4))
+		pocket_lbl.visible = true
+		lbl_idx += 1
+		for ration in pocket_food:
+			if lbl_idx >= h._inv_container.get_child_count(): break
+			var r_lbl = h._inv_container.get_child(lbl_idx) as Label
+			r_lbl.text = "  %s %s" % [ration.get("icon", "🍖"), ration.get("name", "ración")]
+			r_lbl.add_theme_color_override("font_color", Color(0.85, 0.85, 0.6))
+			r_lbl.visible = true
+			lbl_idx += 1
+	
+	# Ocultar labels sobrantes
+	for i in range(lbl_idx, h._inv_container.get_child_count()):
+		h._inv_container.get_child(i).visible = false

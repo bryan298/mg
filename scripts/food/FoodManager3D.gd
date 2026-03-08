@@ -39,7 +39,13 @@ func villager_eat(villager: Node) -> Dictionary:
 	if _village_storage.has_food():
 		var food = _village_storage.take_best_food(true)
 		if food:
-			return _apply_food_effects(villager, food)
+			var result: Dictionary = _apply_food_effects(villager, food)
+			# Actualizar contador global para el HUD
+			var gm = get_node_or_null("/root/GameManager3D")
+			if gm:
+				gm.resources["food"] = get_total_food_count()
+				gm.emit_signal("resources_changed", gm.resources)
+			return result
 	return {"success": false, "reason": "no_food"}
 
 

@@ -72,6 +72,10 @@ select={
 ]
 }
 
+[navigation]
+
+3d/warnings/navmesh_cell_size_mismatch=false
+
 [rendering]
 
 anti_aliasing/quality/msaa_3d=2

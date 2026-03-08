@@ -7,6 +7,28 @@ func _init(villager) -> void:
 	v = villager
 
 func decide_action() -> void:
+	# PRIORIDAD 0: NECESIDADES URGENTES (< 30%) — interrumpe TODO
+	if v._eat_cooldown <= 0.0:
+		if v.needs.hunger < 30.0:
+			v._try_eat()
+			v._idle_time = 0.0
+			return
+		if v.needs.thirst < 30.0:
+			v._target_pos = v._find_water_pos()
+			v._change_state(WaterState.new(v))
+			v.state = v.State.FETCHING_WATER
+			v._idle_time = 0.0
+			return
+	
+	# PRIORIDAD 0.5: DORMIR (Si es de noche y no hay urgencias por resolver)
+	var gm = v._gm
+	if gm and gm.is_night():
+		# Si la energía no está al máximo o si ya intentó comer y falló (cooldown activo)
+		if v.needs.energy < 95.0 or v._eat_cooldown > 0.0:
+			v._change_state(SleepingState.new(v))
+			v.state = v.State.SLEEPING
+			return
+	
 	# PRIORIDAD 1: Recoger pilas del suelo
 	var pile_pos: Vector3 = v._find_nearest_ground_pile()
 	if pile_pos != Vector3.ZERO:
@@ -16,11 +38,12 @@ func decide_action() -> void:
 		v._idle_time = 0.0
 		return
 	
-	# PRIORIDAD 2: Comer si hambre < 60
-	if v.needs.hunger < 60.0:
-		v._try_eat()
-		v._idle_time = 0.0
-		return
+	# PRIORIDAD 2: Comer si hambre < 50% (50% probabilidad de decidir comer)
+	if v.needs.hunger < 50.0 and v._eat_cooldown <= 0.0:
+		if randf() < 0.5:  # El aldeano decide si quiere comer
+			v._try_eat()
+			v._idle_time = 0.0
+			return
 	
 	# PRIORIDAD 3: Beber si sed < 40
 	if v.needs.thirst < 40.0:
@@ -31,7 +54,7 @@ func decide_action() -> void:
 		return
 	
 	# PRIORIDAD 4: Reabastecimiento de leña (otoño/invierno)
-	var gm = v._gm
+	gm = v._gm
 	if gm and (gm.season == 2 or gm.season == 3):  # AUTUMN or WINTER
 		if not v.home_ref.is_empty() and v.home_ref.has("pantry"):
 			var fw: int = v.home_ref["pantry"].get("firewood", 0)

@@ -47,14 +47,14 @@ func _spawn_starting_piles() -> void:
 	_create_pile("🪵", "wood",  30, camp_pos + Vector3(-5.0, 0, 2.5))
 	_create_pile("🪨", "stone", 10, camp_pos + Vector3(4.5, 0, 3.0))
 	
-	# ═══ COMIDA (igual que 2D: 🫐15 🍎10 🍖10 🥕8 🍞7 = 50 total) ═══
-	_create_pile("🫐", "berries",     15, camp_pos + Vector3(-3.0, 0, -3.5))
-	_create_pile("🍎", "apple",       10, camp_pos + Vector3(0.0, 0, -4.5))
-	_create_pile("🍖", "cooked_meat", 10, camp_pos + Vector3(3.0, 0, -3.5))
-	_create_pile("🥕", "vegetable",    8, camp_pos + Vector3(-2.0, 0, -5.5))
-	_create_pile("🍞", "bread",        7, camp_pos + Vector3(2.0, 0, -5.5))
+	# ═══ COMIDA (🫐12 🍎8 🍖8 🥕6 🍞6 = 40 total) ═══
+	_create_pile("🫐", "berries",     12, camp_pos + Vector3(-3.0, 0, -3.5))
+	_create_pile("🍎", "apple",        8, camp_pos + Vector3(0.0, 0, -4.5))
+	_create_pile("🍖", "cooked_meat",  8, camp_pos + Vector3(3.0, 0, -3.5))
+	_create_pile("🥕", "vegetable",    6, camp_pos + Vector3(-2.0, 0, -5.5))
+	_create_pile("🍞", "bread",        6, camp_pos + Vector3(2.0, 0, -5.5))
 	
-	print("[Main] 📦 Pilas en el suelo: 🪵30, 🪨10, 🫐15, 🍎10, 🍖10, 🥕8, 🍞7")
+	print("[Main] 📦 Pilas en el suelo: 🪵30, 🪨10, 🫐12, 🍎8, 🍖8, 🥕6, 🍞6")
 
 
 func _create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> void:

@@ -33,7 +33,7 @@ var resources: Dictionary = {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berri
 var day: int = 1
 var hour: float = 9.0
 var day_duration: float = 480.0  # segundos por día completo (8 min)
-var season: int = Season.SPRING
+var season: Season = Season.SPRING
 var _time_acc: float = 0.0
 var population: int = 0
 var max_population: int = 0
@@ -48,16 +48,23 @@ var game_speed: float = 1.0  # 0=pausa, 1=normal, 2=x2, 3=x3, 5=x5
 
 func _process(delta: float) -> void:
 	if game_speed <= 0.0: return  # Pausado
-	# delta ya viene escalado por Engine.time_scale — no multiplicar manualmente
 	_time_acc += delta
-	var sph: float = day_duration / 24.0  # Segundos por hora
+	var sph: float = day_duration / 24.0
 	if _time_acc >= sph:
 		_time_acc -= sph
 		hour += 1.0
+		# Log cada hora
+		var icon: String = "☀️" if is_daytime() else "🌙"
+		print("[%s %02d:00] Día %d | 🪵%d 🪨%d | Almacén:%d" % [
+			icon, int(hour), day,
+			resources.get("wood", 0), resources.get("stone", 0),
+			resources.get("food", 0)
+		])
 		emit_signal("hour_changed", hour)
 		if hour >= 24.0:
 			hour = 0.0
 			day += 1
+			print("\n══════ 📅 DÍA %d ══════" % day)
 			_on_new_day()
 			emit_signal("day_changed", day)
 

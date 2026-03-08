@@ -39,12 +39,14 @@ var skills: Dictionary = {}
 # ── Necesidades ──────────────────────────────────────────
 var needs: VillagerNeeds3D = VillagerNeeds3D.new()
 
-# ── Inventario ───────────────────────────────────────────
-var inventory: Dictionary = {}
+# ── Inventario (recursos para depositar) ─────────────────
+var inventory: Dictionary = {}  # {"wood": 3, "stone": 1, ...}
 var max_carry: int = 10
-var food_rations: int = 0       # Raciones personales (máx 2)
-var _food_ration_type: String = ""  # Tipo de ración guardada
-const MAX_RATIONS: int = 2
+
+# ── Bolsillo (items personales, NUNCA se depositan) ──────
+var pocket: Dictionary = {}  # {"food": [{"id": "berries", "icon": "🫐", "name": "Bayas"}], ...}
+const MAX_POCKET_FOOD: int = 2  # Máximo raciones en bolsillo
+var _eat_cooldown: float = 0.0  # Cooldown después de fallar al comer
 var is_alive: bool = true
 
 # ── Hogar ────────────────────────────────────────────────
@@ -165,6 +167,7 @@ func _physics_process(delta: float) -> void:
 	
 	state_timer -= delta
 	_anim_timer += delta
+	if _eat_cooldown > 0.0: _eat_cooldown -= delta
 	
 	# Necesidades — contexto completo
 	var is_night: bool = gm.is_night() if gm else false
@@ -197,6 +200,7 @@ func _physics_process(delta: float) -> void:
 	
 	# Máquina de estados
 	_run_state(delta, speed)
+	
 	
 	# Terreno
 	if _world:
@@ -356,7 +360,13 @@ func _find_water_pos() -> Vector3:
 	if bm and bm.has_method("has_well") and bm.has_well():
 		return bm.get_well_pos()
 	if _world and _world.has_method("get_nearest_water"):
-		return _world.get_nearest_water(global_position)
+		var water_pos: Vector3 = _world.get_nearest_water(global_position)
+		# Quedarse en la ORILLA, no en el agua — retroceder 2.5u desde el agua
+		var dir: Vector3 = (water_pos - global_position).normalized()
+		var edge_pos: Vector3 = water_pos - dir * 2.5
+		if _world.has_method("get_height"):
+			edge_pos.y = _world.get_height(edge_pos.x, edge_pos.z)
+		return edge_pos
 	return _camp_pos
 
 func _find_idle_villager_pos() -> Vector3:

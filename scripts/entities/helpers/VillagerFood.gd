@@ -2,6 +2,7 @@ class_name VillagerFood
 extends RefCounted
 ## ═══════════════════════════════════════════════════════════
 ##  VillagerFood.gd — Lógica de comida del aldeano
+##  Usa v.pocket["food"] para raciones personales (bolsillo)
 ## ═══════════════════════════════════════════════════════════
 
 var v: Variant  # Referencia al villager (CharacterBody3D)
@@ -10,25 +11,26 @@ func _init(villager) -> void:
 	v = villager
 
 
+## ═══ MÉTODO PRINCIPAL: intentar comer ═══
+
 func try_eat() -> void:
 	v._last_food_name = ""
 	v._last_food_icon = ""
 	v._last_food_id = ""
 	
-	# ── 1. RACIÓN PERSONAL (inventario) ──
-	if v.food_rations > 0:
-		v.food_rations -= 1
+	# ── 1. BOLSILLO (ración personal) ──
+	var pocket_food: Array = _get_pocket_food()
+	if pocket_food.size() > 0:
+		var ration: Dictionary = pocket_food.pop_back()
+		v.pocket["food"] = pocket_food
 		v.needs.feed(25.0)
-		var rtype: String = v._food_ration_type if v._food_ration_type != "" else "ración"
-		v._last_food_name = rtype
-		v._last_food_icon = "🍖"
-		v._last_food_id = rtype
-		v.needs.register_meal(rtype)
+		v._last_food_name = ration.get("name", "ración")
+		v._last_food_icon = ration.get("icon", "🍖")
+		v._last_food_id = ration.get("id", "generic")
+		v.needs.register_meal(v._last_food_id)
 		v._change_state(EatingState.new(v))
 		v.state = v.State.EATING
 		v.state_timer = 2.0
-		if v.food_rations <= 0:
-			v._food_ration_type = ""
 		return
 	
 	# ── 2. PANTRY DEL HOGAR ──
@@ -57,22 +59,39 @@ func try_eat() -> void:
 			v._change_state(EatingState.new(v))
 			v.state = v.State.EATING
 			v.state_timer = 2.5
-			try_reserve_ration(result)
+			# Intentar reservar ración extra al bolsillo
+			_try_reserve_to_pocket(fm)
 			return
 	
 	# ── 4. SIN COMIDA — hambruna ──
 	var gm = v._gm
+	print("[⚠️] %s busca comida pero NO HAY (H:%.0f)" % [v.villager_name, v.needs.hunger])
+	v._eat_cooldown = 60.0  # No intentar comer por 60 seg, hacer otras cosas
 	if gm and v.needs.hunger < 30.0:
 		gm.emit_signal("notification",
 			"⚠️ %s tiene hambre — ¡no hay comida!" % v.villager_name, "warning")
 	v.needs.add_mood_debuff("hungry", 5.0, 60.0)
 	v.state = v.State.IDLE
-	v.state_timer = randf_range(20.0, 40.0)
+	v.state_timer = randf_range(3.0, 6.0)  # Volver a decidir rápido para hacer otras cosas
 
 
-func try_reserve_ration(eat_result: Dictionary) -> void:
-	"""Después de comer del almacén, chance de guardar una ración extra."""
-	if v.food_rations >= v.MAX_RATIONS: return
+## ═══ BOLSILLO ═══
+
+func _get_pocket_food() -> Array:
+	"""Obtener array de raciones del bolsillo."""
+	if not v.pocket.has("food"):
+		v.pocket["food"] = []
+	return v.pocket["food"]
+
+
+func get_pocket_food_count() -> int:
+	return _get_pocket_food().size()
+
+
+func _try_reserve_to_pocket(fm) -> void:
+	"""Después de comer del almacén, chance de guardar una ración extra al bolsillo."""
+	var pocket_food: Array = _get_pocket_food()
+	if pocket_food.size() >= v.MAX_POCKET_FOOD: return
 	
 	var reserve_chance: float = 0.40
 	match v.needs.villager_trait:
@@ -83,15 +102,25 @@ func try_reserve_ration(eat_result: Dictionary) -> void:
 		VillagerNeeds3D.Trait.NIGHT_OWL: reserve_chance = 0.25
 	
 	if randf() < reserve_chance:
-		var fm = v._fm
-		if fm and fm.has_method("villager_eat"):
+		if fm.has_method("villager_eat"):
 			var extra: Dictionary = fm.villager_eat(v)
 			if extra.get("success", false):
-				v.food_rations += 1
-				v._food_ration_type = extra.get("food_name", "ración")
+				var ration: Dictionary = {
+					"id": extra.get("food_name", "generic"),
+					"name": extra.get("food_name", "ración"),
+					"icon": extra.get("food_icon", "🍖"),
+				}
+				pocket_food.append(ration)
+				v.pocket["food"] = pocket_food
+				var gm = v._gm
+				if gm:
+					var pocket_msg: String = "🎒 %s guardó %s %s en su bolsillo" % [v.villager_name, ration["icon"], ration["name"]]
+					gm.emit_signal("notification", pocket_msg, "info")
+					print("[🎒] %s (%d/%d)" % [pocket_msg, pocket_food.size(), v.MAX_POCKET_FOOD])
 
 
 func consume_food() -> void:
+	"""Fallback: comida genérica (para EatingState cuando _last_food_name está vacío)."""
 	v.needs.feed(30.0)
 	v.needs.register_meal("generic")
 	v._last_food_name = "provisiones"

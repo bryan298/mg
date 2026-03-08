@@ -132,6 +132,7 @@ func pickup_ground_resources() -> void:
 		var remaining: int = pile_amount - take
 		child.set_meta("resource_amount", remaining)
 		
+		
 		var lbl = child.get_node_or_null("Label")
 		if lbl and is_instance_valid(lbl):
 			var icon: String = child.get_meta("pile_icon", "📦")
