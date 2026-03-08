@@ -56,6 +56,8 @@ var _chop_timer: float = 0.0
 
 # ── Visual ───────────────────────────────────────────────
 var _model: Node3D = null
+var _anim_player: AnimationPlayer = null
+var _current_anim: String = ""
 var _anim_timer: float = 0.0
 var _name_label: Label3D
 
@@ -132,6 +134,12 @@ func _physics_process(delta: float) -> void:
 	
 	# Animación
 	_update_animation(delta)
+	
+	# Evitar deslizamiento residual cuando está quieto
+	var spd_check: float = Vector2(velocity.x, velocity.z).length()
+	if spd_check < 0.05:
+		velocity.x = 0
+		velocity.z = 0
 	
 	move_and_slide()
 
@@ -670,6 +678,18 @@ func _build_visual() -> void:
 		_model.scale = Vector3.ONE * 0.5
 		_model.position.y = 0.0
 		add_child(_model)
+		# Buscar AnimationPlayer en el modelo importado
+		_anim_player = _find_anim_player(_model)
+		if _anim_player:
+			# Configurar TODAS las animaciones como loop
+			var anim_lib: AnimationLibrary = null
+			for lib_name in _anim_player.get_animation_library_list():
+				anim_lib = _anim_player.get_animation_library(lib_name)
+				if anim_lib:
+					for anim_name in anim_lib.get_animation_list():
+						var anim: Animation = anim_lib.get_animation(anim_name)
+						anim.loop_mode = Animation.LOOP_LINEAR
+			print("[Villager] 🎬 AnimationPlayer encontrado, animaciones: ", _anim_player.get_animation_list())
 	else:
 		# Fallback: cubo simple si no se encuentra el modelo
 		push_warning("No se encontró el modelo del aldeano: " + VILLAGER_MODEL)
@@ -686,6 +706,25 @@ func _build_visual() -> void:
 		_model.add_child(mesh_inst)
 	
 	_add_label_and_collision()
+
+
+func _find_anim_player(node: Node) -> AnimationPlayer:
+	"""Buscar AnimationPlayer recursivamente en el modelo."""
+	if node is AnimationPlayer:
+		return node
+	for child in node.get_children():
+		var found: AnimationPlayer = _find_anim_player(child)
+		if found: return found
+	return null
+
+
+func _play_animation(anim_name: String) -> void:
+	"""Reproducir animación si existe y no es la actual."""
+	if not _anim_player: return
+	if _current_anim == anim_name: return
+	if _anim_player.has_animation(anim_name):
+		_anim_player.play(anim_name)
+		_current_anim = anim_name
 
 
 func _add_label_and_collision() -> void:
@@ -712,7 +751,7 @@ func _update_animation(delta: float) -> void:
 	if not _model: return
 	var spd: float = Vector2(velocity.x, velocity.z).length()
 	
-	# Flip/Rotate hacia dirección de movimiento
+	# Rotar hacia dirección de movimiento
 	if spd > 0.1:
 		var dir: Vector3 = velocity.normalized()
 		if dir.length_squared() > 0.01:
@@ -722,17 +761,18 @@ func _update_animation(delta: float) -> void:
 		State.SLEEPING:
 			_model.rotation.z = PI * 0.5
 			_model.position.y = 0.1
+			_play_animation("Idle")
 		State.EATING, State.DRINKING:
 			_model.rotation.z = 0
-			_model.position.y = sin(_anim_timer * 3.0) * 0.02
+			_model.position.y = 0.0
+			_play_animation("Idle")
 		_:
 			_model.rotation.z = 0
+			_model.position.y = 0.0
 			if spd > 0.1:
-				# Bobeo al caminar
-				_model.position.y = abs(sin(_anim_timer * 8.0)) * 0.04
+				_play_animation("Walk")
 			else:
-				# Respiración
-				_model.position.y = sin(_anim_timer * 1.5) * 0.01
+				_play_animation("Idle")
 	
 	# Inventario label
 	if _name_label:
