@@ -52,6 +52,7 @@ var _fog_mesh: MeshInstance3D
 @warning_ignore("unused_private_class_variable")
 var _fog_image: Image
 var _fog_texture: ImageTexture
+@warning_ignore("unused_private_class_variable")
 var _fog_dirty: bool = false  # Marca si hay cambios pendientes de enviar a GPU
 var _fog_update_timer: float = 0.0
 const FOG_RES: int = 200

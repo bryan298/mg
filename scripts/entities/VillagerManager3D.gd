@@ -98,9 +98,14 @@ func _get_unique_name() -> String:
 	_used_names.append(vname)
 	return vname
 
+var _cleanup_timer: float = 0.0
 
-func _process(_delta: float) -> void:
-	# Limpiar aldeanos muertos
+func _process(delta: float) -> void:
+	# Limpieza throttled — cada 1 segundo, no cada frame
+	_cleanup_timer -= delta
+	if _cleanup_timer > 0.0: return
+	_cleanup_timer = 1.0
+	
 	var alive: Array[CharacterBody3D] = []
 	for v in villagers:
 		if is_instance_valid(v) and v.is_alive:
@@ -108,7 +113,6 @@ func _process(_delta: float) -> void:
 		elif is_instance_valid(v) and not v.is_alive:
 			var cause: String = v.needs.cause_of_death if v.needs else "desconocida"
 			villager_died.emit(v.villager_name, cause)
-			# Registrar en GameManager3D
 			var gm = get_node_or_null("/root/GameManager3D")
 			if gm:
 				gm.register_death(v.villager_name)

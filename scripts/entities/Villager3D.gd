@@ -362,7 +362,6 @@ func _decide_action() -> void: _decision.decide_action()
 # ════════════════════════════════════════════════════════════
 
 func _detect_wolves(delta: float) -> void:
-	# No interrumpir si ya está huyendo, escondido o durmiendo
 	if state in [State.FLEEING_WOLF, State.HIDING, State.SLEEPING]:
 		return
 	
@@ -370,23 +369,31 @@ func _detect_wolves(delta: float) -> void:
 	if _wolf_detect_timer > 0.0: return
 	_wolf_detect_timer = WOLF_DETECT_INTERVAL
 	
-	# Buscar lobos peligrosos cercanos
-	var wolves = get_tree().get_nodes_in_group("wolves")
+	# Usar EntityTracker spatial hash
 	var nearest_wolf: Node = null
-	var nearest_dist: float = WOLF_DETECT_RANGE
-	
-	for wolf in wolves:
-		if not is_instance_valid(wolf): continue
-		if not wolf.is_alive: continue
-		# Solo asustarse si el lobo está cazando/acechando/persiguiendo
-		if wolf.state in [wolf.WolfState.STALKING, wolf.WolfState.CHASING, wolf.WolfState.ATTACKING]:
-			var dist: float = global_position.distance_to(wolf.global_position)
-			if dist < nearest_dist:
-				nearest_wolf = wolf
-				nearest_dist = dist
+	var tracker = get_node_or_null("/root/EntityTracker")
+	if tracker:
+		var nearby_wolves: Array = tracker.get_nearby(global_position, WOLF_DETECT_RANGE, "wolves")
+		var nearest_dist: float = WOLF_DETECT_RANGE
+		for wolf in nearby_wolves:
+			if wolf.state in [wolf.WolfState.STALKING, wolf.WolfState.CHASING, wolf.WolfState.ATTACKING]:
+				var dist: float = global_position.distance_to(wolf.global_position)
+				if dist < nearest_dist:
+					nearest_wolf = wolf
+					nearest_dist = dist
+	else:
+		# Fallback
+		var wolves = get_tree().get_nodes_in_group("wolves")
+		var nearest_dist: float = WOLF_DETECT_RANGE
+		for wolf in wolves:
+			if not is_instance_valid(wolf) or not wolf.is_alive: continue
+			if wolf.state in [wolf.WolfState.STALKING, wolf.WolfState.CHASING, wolf.WolfState.ATTACKING]:
+				var dist: float = global_position.distance_to(wolf.global_position)
+				if dist < nearest_dist:
+					nearest_wolf = wolf
+					nearest_dist = dist
 	
 	if nearest_wolf:
-		# ¡Lobo detectado! → Huir al campamento
 		_target_pos = _camp_pos
 		_change_state(FleeingWolfState.new(self, nearest_wolf))
 		state = State.FLEEING_WOLF

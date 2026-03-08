@@ -22,6 +22,7 @@ config/features=PackedStringArray("4.6")
 [autoload]
 
 GameManager3D="*res://scripts/autoload/GameManager3D.gd"
+EntityTracker="*res://scripts/core/EntityTracker.gd"
 
 [display]
 

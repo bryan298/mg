@@ -100,18 +100,20 @@ func _build_visual() -> void:
 		mesh_inst.material_override = mat
 		add_child(mesh_inst)
 	
-	var lbl := Label3D.new()
-	var lbl_y: float = 0.7
-	match deer_type:
-		"fawn": lbl.text = "🦌"; lbl_y = 0.45
-		"doe":  lbl.text = "🦌"; lbl_y = 0.65
-		"buck": lbl.text = "🦌👑"; lbl_y = 0.9
-	lbl.position.y = lbl_y
-	lbl.font_size = 20
-	lbl.pixel_size = 0.004
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.no_depth_test = true
-	add_child(lbl)
+	# Label3D solo en debug (ahorra draw calls en producción)
+	if OS.is_debug_build():
+		var lbl := Label3D.new()
+		var lbl_y: float = 0.7
+		match deer_type:
+			"fawn": lbl.text = "🦌"; lbl_y = 0.45
+			"doe":  lbl.text = "🦌"; lbl_y = 0.65
+			"buck": lbl.text = "🦌👑"; lbl_y = 0.9
+		lbl.position.y = lbl_y
+		lbl.font_size = 20
+		lbl.pixel_size = 0.004
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.no_depth_test = true
+		add_child(lbl)
 
 
 func _find_anim_player(node: Node) -> AnimationPlayer:
@@ -134,24 +136,25 @@ func _physics_process(delta: float) -> void:
 	if not is_alive: return
 	if _gm and _gm.game_speed <= 0.0: return
 	
-	_state_timer -= delta
+	# ══ STAGGERED AI: cada 2 frames ══
+	var frame: int = Engine.get_physics_frames()
+	var is_ai_frame: bool = (frame % 2) == (get_instance_id() % 2)
 	
-	# Siempre verificar amenazas
-	var threat = _detect_threat_throttled(delta)
-	if threat and state != DeerState.FLEEING:
-		_flee_from = threat
-		_start_flee()
+	if is_ai_frame:
+		_state_timer -= delta * 2.0
+		var threat = _detect_threat_throttled(delta * 2.0)
+		if threat and state != DeerState.FLEEING:
+			_flee_from = threat
+			_start_flee()
+		_run_state(delta * 2.0)
 	
-	_run_state(delta)
-	
-	# Altura del terreno
+	# Terreno — lerp suave
 	if _world:
 		var ty: float = _world.get_height(global_position.x, global_position.z)
-		global_position.y = ty
+		global_position.y = lerp(global_position.y, ty, 10.0 * delta)
 	
 	_update_animation(delta)
 	
-	# Anti-deslizamiento
 	var spd: float = Vector2(velocity.x, velocity.z).length()
 	if spd < 0.05:
 		velocity.x = 0
@@ -265,27 +268,27 @@ func _detect_threat_throttled(delta: float) -> Node:
 
 
 func _detect_threat() -> Node:
-	"""Detectar lobos o aldeanos cercanos."""
+	"""Detectar lobos o aldeanos cercanos usando spatial hash."""
+	var tracker = get_node_or_null("/root/EntityTracker")
+	if tracker:
+		# Primero buscar lobos (amenaza principal)
+		var wolf = tracker.get_nearest(global_position, DETECTION_RANGE, "wolves", self)
+		if wolf: return wolf
+		# Luego aldeanos muy cercanos
+		var villager = tracker.get_nearest(global_position, 10.0, "villagers", self)
+		if villager: return villager
+		return null
+	
+	# Fallback sin tracker
 	var best: Node = null
 	var best_dist: float = DETECTION_RANGE
-	
-	# Lobos (amenaza principal)
 	var wolves = get_tree().get_nodes_in_group("wolves")
 	for w in wolves:
-		if not is_instance_valid(w): continue
-		if not w.is_alive: continue
+		if not is_instance_valid(w) or not w.is_alive: continue
 		var d: float = global_position.distance_to(w.global_position)
-		# Lobos que nos persiguen activamente son detectados desde más lejos
-		if w.has_method("_is_target_valid") and w._target == self:
-			if d < DETECTION_RANGE * 1.5:
-				if d < best_dist:
-					best = w
-					best_dist = d
-		elif d < best_dist:
+		if d < best_dist:
 			best = w
 			best_dist = d
-	
-	# Aldeanos (solo si están muy cerca)
 	var villagers = get_tree().get_nodes_in_group("villagers")
 	for v in villagers:
 		if not is_instance_valid(v): continue
@@ -293,7 +296,6 @@ func _detect_threat() -> Node:
 		if d < 10.0 and d < best_dist:
 			best = v
 			best_dist = d
-	
 	return best
 
 

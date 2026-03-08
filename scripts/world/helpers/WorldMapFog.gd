@@ -73,7 +73,6 @@ render_mode unshaded, cull_disabled, depth_draw_opaque;
 
 uniform sampler2D fog_map : filter_linear;
 
-// ── Hash y Noise de alta calidad ──
 float hash(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
 	p3 += dot(p3, p3.yzx + 33.33);
@@ -83,17 +82,16 @@ float hash(vec2 p) {
 float noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
-	f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);  // quintic smoothstep
+	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1,0)), f.x),
 	           mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
 }
 
-// ── FBM con 6 octavas para nubes detalladas ──
+// 4 octavas (antes: 6 + domain warping = ~18 muestras → ahora ~8)
 float fbm(vec2 p) {
-	float v = 0.0;
-	float a = 0.5;
+	float v = 0.0; float a = 0.5;
 	mat2 rot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
-	for (int i = 0; i < 6; i++) {
+	for (int i = 0; i < 4; i++) {
 		v += a * noise(p);
 		p = rot * p * 2.0 + vec2(1.7, 9.2);
 		a *= 0.5;
@@ -101,62 +99,31 @@ float fbm(vec2 p) {
 	return v;
 }
 
-// ── Domain warping para nubes más orgánicas ──
-float cloud_density(vec2 uv) {
-	// Viento lento
-	vec2 wind = vec2(TIME * 0.008, TIME * 0.004);
-	
-	// Primera capa: forma base de las nubes
-	vec2 q = vec2(fbm(uv * 3.0 + wind), fbm(uv * 3.0 + vec2(5.2, 1.3) + wind * 0.7));
-	
-	// Segunda capa: deformación orgánica (domain warping)
-	vec2 r = vec2(fbm(uv * 3.0 + 4.0 * q + vec2(1.7, 9.2) + wind * 0.5),
-	              fbm(uv * 3.0 + 4.0 * q + vec2(8.3, 2.8) + wind * 0.3));
-	
-	float f = fbm(uv * 3.0 + 3.5 * r);
-	
-	// Dar forma de nube: más denso en el centro, esponjoso en bordes
-	f = smoothstep(0.25, 0.75, f);
-	return f;
-}
-
 void fragment() {
 	float revealed = texture(fog_map, UV).r;
 	
-	// Completamente revelado → descartar
 	if (revealed > 0.95) {
 		discard;
 	}
 	
-	// Densidad visual de la nube (solo para color/textura)
-	float density = cloud_density(UV);
+	// Nubes: 1 capa de FBM con viento (antes: 5 llamadas fbm → ahora 2)
+	vec2 wind = vec2(TIME * 0.008, TIME * 0.004);
+	float clouds = fbm(UV * 4.0 + wind);
+	float detail = fbm(UV * 8.0 - wind * 0.5 + vec2(5.2, 1.3));
+	float density = smoothstep(0.2, 0.7, mix(clouds, detail, 0.35));
 	
-	// ── Color de la nube ──
+	// Color de nube
 	vec3 cloud_white = vec3(0.95, 0.95, 0.97);
 	vec3 cloud_shadow = vec3(0.78, 0.80, 0.88);
-	vec3 cloud_highlight = vec3(1.0, 0.98, 0.94);
-	
-	// Mezclar según densidad visual
 	vec3 color = mix(cloud_shadow, cloud_white, density);
-	color = mix(color, cloud_highlight, smoothstep(0.6, 0.9, density) * 0.4);
-	
-	// Variación de brillo sutil
-	float brightness_var = noise(UV * 8.0 + vec2(TIME * 0.01)) * 0.06;
-	color += brightness_var;
 	
 	ALBEDO = color;
 	
-	// ── Alpha: OPACO en zonas no exploradas ──
-	// El jugador NO debe ver lo que hay debajo
-	float cloud_alpha = 1.0;  // Completamente opaco por defecto
-	
-	// Solo desvanecerse en los bordes de revelación
+	// Alpha: opaco en no explorado
+	float cloud_alpha = 1.0;
 	if (revealed > 0.05) {
-		// Transición suave de opaco a transparente
 		cloud_alpha = smoothstep(0.95, 0.05, revealed);
-		// Usar densidad de nube para bordes orgánicos
-		float edge_noise = density * 0.3 + 0.7;
-		cloud_alpha *= edge_noise;
+		cloud_alpha *= density * 0.3 + 0.7;
 	}
 	
 	if (cloud_alpha < 0.01) {

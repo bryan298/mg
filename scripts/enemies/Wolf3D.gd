@@ -143,17 +143,18 @@ func _build_visual() -> void:
 		body.material_override = mat
 		_model.add_child(body)
 	
-	# Etiqueta
-	var emoji: String = "🐺" if wolf_type != "pup" else "🐕"
-	if wolf_type == "alpha": emoji = "🐺👑"
-	var lbl := Label3D.new()
-	lbl.text = emoji
-	lbl.position.y = 0.5
-	lbl.font_size = 32
-	lbl.pixel_size = 0.005
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.no_depth_test = true
-	add_child(lbl)
+	# Label3D solo en debug
+	if OS.is_debug_build():
+		var emoji: String = "🐺" if wolf_type != "pup" else "🐕"
+		if wolf_type == "alpha": emoji = "🐺👑"
+		var lbl := Label3D.new()
+		lbl.text = emoji
+		lbl.position.y = 0.5
+		lbl.font_size = 32
+		lbl.pixel_size = 0.005
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.no_depth_test = true
+		add_child(lbl)
 	
 	# Colisión
 	var col := CollisionShape3D.new()
@@ -184,28 +185,35 @@ func _play_anim(anim_name: String) -> void:
 func _physics_process(delta: float) -> void:
 	if not is_alive: return
 	
-	# Pausa check (Engine.time_scale maneja la aceleración)
 	if _gm and _gm.game_speed <= 0.0: return
 	
 	_anim_timer += delta
-	_state_timer -= delta
 	_attack_cooldown -= delta
 	_howl_cooldown -= delta
 	
-	if state != WolfState.FLEEING and _should_flee_from_group():
-		_flee_to_den()
-		return
+	# ══ STAGGERED AI: lógica pesada cada 2 frames ══
+	var frame: int = Engine.get_physics_frames()
+	var is_ai_frame: bool = (frame % 2) == (get_instance_id() % 2)
 	
-	_run_state(delta)
+	if is_ai_frame:
+		_state_timer -= delta * 2.0  # Compensar
+		if state != WolfState.FLEEING and _should_flee_from_group():
+			_flee_to_den()
+			return
+		_run_state(delta * 2.0)
+	else:
+		# Frame ligero: solo movimiento continuo
+		match state:
+			WolfState.ROAMING, WolfState.RETURNING_TO_DEN, WolfState.FLEEING:
+				pass  # velocity ya está seteado
 	
+	# Terreno — lerp suave
 	if _world:
 		var ty: float = _world.get_height(global_position.x, global_position.z)
-		global_position.y = ty
+		global_position.y = lerp(global_position.y, ty, 10.0 * delta)
 	
-	# Animaciones y rotación
 	_update_wolf_animation(delta)
 	
-	# Anti-deslizamiento
 	var spd_check: float = Vector2(velocity.x, velocity.z).length()
 	if spd_check < 0.05:
 		velocity.x = 0
