@@ -157,6 +157,7 @@ func refresh_villager_panel() -> void:
 		14: "🪓 Talando", 15: "📦 Llevando madera",
 		16: "💧 Buscando agua", 17: "💧 Llevando agua",
 		18: "🍖 Buscando comida", 19: "📦 Depositando",
+		20: "🐺🏃 ¡Huyendo de lobo!", 21: "🏕️ Escondido en el campamento",
 	}
 	h._vp_state.text = state_names.get(v.state, "❓ Estado %d" % v.state)
 	

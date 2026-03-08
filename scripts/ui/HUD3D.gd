@@ -1,66 +1,71 @@
 extends CanvasLayer
 ## ═══════════════════════════════════════════════════════════
-##  HUD3D.gd — UI premium completa del juego 3D
-##  Portado con TODA la UI del 2D + mejoras 3D
+##  HUD3D.gd — UI premium del juego 3D (basada en .tscn)
+##  La estructura visual está definida en scenes/HUD.tscn
 ## ═══════════════════════════════════════════════════════════
 
 var _gm: Node = null
 
-# ── Barra superior (usados por HUDBuildHelper) ──────────
-var _lbl_wood: Label
-var _lbl_stone: Label
-var _lbl_food: Label
-var _lbl_population: Label
-var _lbl_time: Label
-var _lbl_season: Label
-var _lbl_morale: Label
-@warning_ignore("unused_private_class_variable")
-var _speed_buttons: Array = []
-@warning_ignore("unused_private_class_variable")
-var _speed_label: Label
-var _lbl_fps: Label
+# ── Barra superior ──────────────────────────────────────
+@onready var _lbl_wood: Label = $TopBar/MainHBox/ResourceSection/ResHBox/WoodVBox/WoodValue
+@onready var _lbl_stone: Label = $TopBar/MainHBox/ResourceSection/ResHBox/StoneVBox/StoneValue
+@onready var _lbl_food: Label = $TopBar/MainHBox/ResourceSection/ResHBox/FoodVBox/FoodValue
+@onready var _lbl_population: Label = $TopBar/MainHBox/PopSection/PopHBox/PopVBox/PopValue
+@onready var _lbl_morale: Label = $TopBar/MainHBox/PopSection/PopHBox/MoraleVBox/MoraleValue
+@onready var _lbl_time: Label = $TopBar/MainHBox/TimeSection/TimeVBox/TimeLabel
+@onready var _lbl_season: Label = $TopBar/MainHBox/TimeSection/TimeVBox/SeasonLabel
+@onready var _lbl_fps: Label = $FPSLabel
+@onready var _speed_label: Label = $TopBar/MainHBox/SpeedSection/SpeedVBox/SpeedLabel
+@onready var _speed_hbox: HBoxContainer = $TopBar/MainHBox/SpeedSection/SpeedVBox/SpeedHBox
 
-# ── Panel aldeano (usados por HUDBuildHelper/HUDPanelHelper) ──
-var _villager_panel: PanelContainer
-@warning_ignore("unused_private_class_variable")
-var _vp_scroll: ScrollContainer
-@warning_ignore("unused_private_class_variable")
-var _vp_vbox: VBoxContainer
-@warning_ignore("unused_private_class_variable")
-var _vp_name: Label
-@warning_ignore("unused_private_class_variable")
-var _vp_job: Label
-@warning_ignore("unused_private_class_variable")
-var _vp_trait: Label
-@warning_ignore("unused_private_class_variable")
-var _vp_state: Label
-@warning_ignore("unused_private_class_variable")
-var _vp_sick: Label
-@warning_ignore("unused_private_class_variable")
-var _vp_pregnant: Label
+# ── Panel aldeano ───────────────────────────────────────
+@onready var _villager_panel: PanelContainer = $VillagerPanel
+@onready var _vp_scroll: ScrollContainer = $VillagerPanel/VPScroll
+@onready var _vp_vbox: VBoxContainer = $VillagerPanel/VPScroll/VPVBox
+@onready var _vp_name: Label = $VillagerPanel/VPScroll/VPVBox/NameLabel
+@onready var _vp_job: Label = $VillagerPanel/VPScroll/VPVBox/JobLabel
+@onready var _vp_trait: Label = $VillagerPanel/VPScroll/VPVBox/TraitLabel
+@onready var _vp_state: Label = $VillagerPanel/VPScroll/VPVBox/StateLabel
+@onready var _vp_sick: Label = $VillagerPanel/VPScroll/VPVBox/SickLabel
+@onready var _vp_pregnant: Label = $VillagerPanel/VPScroll/VPVBox/PregnantLabel
+@onready var _bars_container: VBoxContainer = $VillagerPanel/VPScroll/VPVBox/BarsContainer
+@onready var _buffs_container: VBoxContainer = $VillagerPanel/VPScroll/VPVBox/BuffsContainer
+@onready var _inv_container: VBoxContainer = $VillagerPanel/VPScroll/VPVBox/InvContainer
+@onready var _close_btn: Button = $VillagerPanel/VPScroll/VPVBox/CloseButton
+
+# ── Notificaciones y construcción ───────────────────────
+@onready var _notif_container: VBoxContainer = $NotifContainer
+@onready var _build_vbox: VBoxContainer = $BuildPanel/BPVBox
+
+# ── Estado interno ──────────────────────────────────────
 var _bars: Dictionary = {}
-@warning_ignore("unused_private_class_variable")
-var _buffs_container: VBoxContainer
-@warning_ignore("unused_private_class_variable")
-var _inv_container: VBoxContainer
+var _speed_buttons: Array = []
 var _selected_villager: Node = null
 var _selected_building: Dictionary = {}
 var _panel_visible: bool = false
 var _panel_helper: HUDPanelHelper = null
-var _build_helper: HUDBuildHelper = null
 var _refresh_timer: float = 0.0
-
-# ── Notificaciones ───────────────────────────────────────
-var _notif_container: VBoxContainer
 
 
 func _ready() -> void:
-	layer = 10
 	_panel_helper = HUDPanelHelper.new(self)
-	_build_helper = HUDBuildHelper.new(self)
-	_build_helper.build_top_bar()
-	_build_helper.build_villager_panel()
-	_build_notifications()
+	
+	# Crear barras de stats dinámicamente (en el contenedor de la .tscn)
+	_build_bar("health",    "❤️ Salud",      Color(0.9, 0.2, 0.2), Color(0.3, 0.1, 0.1))
+	_build_bar("energy",    "⚡ Energía",    Color(0.2, 0.7, 0.9), Color(0.1, 0.15, 0.25))
+	_build_bar("hunger",    "🍗 Hambre",     Color(0.8, 0.5, 0.2), Color(0.2, 0.15, 0.05))
+	_build_bar("thirst",    "💧 Sed",        Color(0.1, 0.5, 0.8), Color(0.05, 0.15, 0.3))
+	_build_bar("happiness", "😊 Felicidad",  Color(0.9, 0.8, 0.2), Color(0.25, 0.2, 0.05))
+	_build_bar("warmth",    "🔥 Calor",      Color(0.9, 0.4, 0.1), Color(0.25, 0.1, 0.05))
+	
+	# Botones de velocidad
+	_build_speed_buttons()
+	
+	# Botones de construcción
+	_build_construction_buttons()
+	
+	# Botón cerrar panel
+	_close_btn.pressed.connect(func(): _villager_panel.visible = false; _panel_visible = false; _selected_villager = null; _selected_building = {})
 	
 	await get_tree().process_frame
 	_gm = get_node_or_null("/root/GameManager3D")
@@ -68,93 +73,51 @@ func _ready() -> void:
 		_gm.connect("resources_changed", _on_resources_changed)
 		_gm.connect("notification", _on_notification)
 		_on_resources_changed(_gm.resources)
-	
-	# FPS counter (esquina inferior izquierda)
-	_lbl_fps = Label.new()
-	_lbl_fps.text = "FPS: --"
-	_lbl_fps.add_theme_font_size_override("font_size", 12)
-	_lbl_fps.add_theme_color_override("font_color", Color(0.5, 0.9, 0.4, 0.7))
-	_lbl_fps.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	_lbl_fps.add_theme_constant_override("shadow_offset_x", 1)
-	_lbl_fps.add_theme_constant_override("shadow_offset_y", 1)
-	_lbl_fps.anchor_top = 1.0
-	_lbl_fps.anchor_left = 0.0
-	_lbl_fps.offset_left = 8
-	_lbl_fps.offset_top = -28
-	_lbl_fps.offset_bottom = -8
-	add_child(_lbl_fps)
-
-## ═══════════════════════════════════════════════════════════
-##  BARRA SUPERIOR — Estilo Manor Lords
-## ═══════════════════════════════════════════════════════════
-func _build_top_bar() -> void: pass # Moved to HUDBuildHelper
-
-func _on_speed_pressed(spd: float) -> void: _build_helper.on_speed_pressed(spd)
-
-func _highlight_speed_button(active_speed: float) -> void: _build_helper.highlight_speed_button(active_speed)
-
-func _styled_section(parent: Node) -> PanelContainer: return _build_helper._styled_section(parent)
-
-func _gold_sep(parent: Node) -> void: _build_helper._gold_sep(parent)
-
-func _res_icon_lbl(icon: String, value: String, tooltip: String, parent: Node) -> Label:
-	return _build_helper._res_icon_lbl(icon, value, tooltip, parent)
-
-func _build_villager_panel() -> void: pass # Moved to HUDBuildHelper
-
-func _build_bar(key: String, label_text: String, fill_color: Color, bg_color: Color) -> void:
-	_build_helper.build_bar(key, label_text, fill_color, bg_color)
-
-
-func _update_bar(key: String, value: float, max_val: float) -> void:
-	if not _bars.has(key): return
-	var data: Dictionary = _bars[key]
-	data["fill"].size.x = clampf((value / max_val) * 126.0, 0.0, 126.0)
-	data["val_lbl"].text = "%d" % int(value)
 
 
 ## ═══════════════════════════════════════════════════════════
-##  NOTIFICACIONES
+##  CONSTRUCCIÓN DINÁMICA (lo que NO puede ir en .tscn)
 ## ═══════════════════════════════════════════════════════════
-func _build_notifications() -> void:
-	_notif_container = VBoxContainer.new()
-	_notif_container.anchor_left = 0.0
-	_notif_container.anchor_top = 1.0
-	_notif_container.anchor_bottom = 1.0
-	_notif_container.offset_left = 10
-	_notif_container.offset_top = -200
-	_notif_container.offset_bottom = -10
-	_notif_container.offset_right = 400
-	_notif_container.add_theme_constant_override("separation", 4)
-	add_child(_notif_container)
+
+func _build_speed_buttons() -> void:
+	var speeds: Array = [
+		{"label": "⏸", "speed": 0.0, "tip": "Pausa"},
+		{"label": "▶", "speed": 1.0, "tip": "×1"},
+		{"label": "▶▶", "speed": 2.0, "tip": "×2"},
+		{"label": "▶▶▶", "speed": 3.0, "tip": "×3"},
+		{"label": "⏩", "speed": 5.0, "tip": "×5"},
+	]
 	
-	# ═══ PANEL DE CONSTRUCCIÓN (esquina inferior derecha) ═══
-	var build_panel := PanelContainer.new()
-	build_panel.anchor_left = 1.0
-	build_panel.anchor_right = 1.0
-	build_panel.anchor_top = 1.0
-	build_panel.anchor_bottom = 1.0
-	build_panel.offset_left = -280
-	build_panel.offset_right = -8
-	build_panel.offset_top = -220
-	build_panel.offset_bottom = -8
-	var bp_style := StyleBoxFlat.new()
-	bp_style.bg_color = Color(0.06, 0.06, 0.1, 0.94)
-	bp_style.set_border_width_all(2)
-	bp_style.border_color = Color(0.6, 0.5, 0.2, 0.6)
-	bp_style.set_corner_radius_all(8)
-	bp_style.content_margin_left = 10
-	bp_style.content_margin_right = 10
-	bp_style.content_margin_top = 8
-	bp_style.content_margin_bottom = 8
-	build_panel.add_theme_stylebox_override("panel", bp_style)
-	add_child(build_panel)
+	for sp in speeds:
+		var btn := Button.new()
+		btn.text = sp["label"]
+		btn.tooltip_text = sp["tip"]
+		btn.custom_minimum_size = Vector2(32, 22)
+		btn.add_theme_font_size_override("font_size", 9)
+		var btn_style := StyleBoxFlat.new()
+		btn_style.bg_color = Color(0.15, 0.14, 0.10, 0.8)
+		btn_style.set_corner_radius_all(4)
+		btn_style.set_border_width_all(1)
+		btn_style.border_color = Color(0.4, 0.35, 0.2, 0.5)
+		btn_style.content_margin_left = 4
+		btn_style.content_margin_right = 4
+		btn.add_theme_stylebox_override("normal", btn_style)
+		var hover_style := btn_style.duplicate()
+		hover_style.bg_color = Color(0.25, 0.22, 0.12, 0.9)
+		hover_style.border_color = Color(0.7, 0.6, 0.3, 0.8)
+		btn.add_theme_stylebox_override("hover", hover_style)
+		var pressed_style := btn_style.duplicate()
+		pressed_style.bg_color = Color(0.35, 0.30, 0.12, 1.0)
+		pressed_style.border_color = Color(0.9, 0.75, 0.3, 1.0)
+		btn.add_theme_stylebox_override("pressed", pressed_style)
+		btn.pressed.connect(_on_speed_pressed.bind(sp["speed"]))
+		_speed_hbox.add_child(btn)
+		_speed_buttons.append(btn)
 	
-	var bp_vbox := VBoxContainer.new()
-	bp_vbox.add_theme_constant_override("separation", 4)
-	build_panel.add_child(bp_vbox)
-	_lbl(bp_vbox, "🏗️ Construir", 14, Color(0.9, 0.8, 0.5))
-	
+	_highlight_speed_button(1)
+
+
+func _build_construction_buttons() -> void:
 	var BD = preload("res://scripts/buildings/BuildingData3D.gd")
 	var types: Array = BD.get_buildable()
 	for btype in types:
@@ -168,15 +131,84 @@ func _build_notifications() -> void:
 		btn.text = "%s %s — %s" % [data.get("icon", "🏠"), data.get("name", btype), cost_str]
 		btn.add_theme_font_size_override("font_size", 11)
 		btn.pressed.connect(_on_build_pressed.bind(btype))
-		bp_vbox.add_child(btn)
+		_build_vbox.add_child(btn)
 
+
+func _build_bar(key: String, label_text: String, fill_color: Color, bg_color: Color) -> void:
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 6)
+	_bars_container.add_child(hbox)
+	var lbl_node := Label.new()
+	lbl_node.text = label_text
+	lbl_node.add_theme_font_size_override("font_size", 10)
+	lbl_node.custom_minimum_size.x = 90
+	hbox.add_child(lbl_node)
+	var bar_bg := ColorRect.new()
+	bar_bg.custom_minimum_size = Vector2(130, 14)
+	bar_bg.color = bg_color
+	hbox.add_child(bar_bg)
+	var bar_fill := ColorRect.new()
+	bar_fill.size = Vector2(0, 10)
+	bar_fill.position = Vector2(2, 2)
+	bar_fill.color = fill_color
+	bar_bg.add_child(bar_fill)
+	var val_lbl := Label.new()
+	val_lbl.text = "0"
+	val_lbl.add_theme_font_size_override("font_size", 9)
+	val_lbl.position = Vector2(4, -1)
+	bar_bg.add_child(val_lbl)
+	_bars[key] = {"fill": bar_fill, "val_lbl": val_lbl, "container": hbox}
+
+
+func _update_bar(key: String, value: float, max_val: float) -> void:
+	if not _bars.has(key): return
+	var data: Dictionary = _bars[key]
+	data["fill"].size.x = clampf((value / max_val) * 126.0, 0.0, 126.0)
+	data["val_lbl"].text = "%d" % int(value)
+
+
+## ═══════════════════════════════════════════════════════════
+##  VELOCIDAD DEL JUEGO
+## ═══════════════════════════════════════════════════════════
+
+func _on_speed_pressed(spd: float) -> void:
+	var gm = get_node_or_null("/root/GameManager3D")
+	if gm: gm.game_speed = spd
+	
+	if spd > 0.0:
+		Engine.time_scale = spd
+	else:
+		Engine.time_scale = 0.0001
+	
+	if spd <= 0.0:
+		_speed_label.text = "⏸ Pausa"
+		_speed_label.add_theme_color_override("font_color", Color(0.9, 0.4, 0.3))
+	else:
+		_speed_label.text = "▶ ×%d" % int(spd)
+		_speed_label.add_theme_color_override("font_color", Color(0.6, 0.85, 0.4))
+	
+	_highlight_speed_button(spd)
+
+
+func _highlight_speed_button(active_speed: float) -> void:
+	var speed_values: Array = [0.0, 1.0, 2.0, 3.0, 5.0]
+	for i in range(mini(_speed_buttons.size(), speed_values.size())):
+		var btn: Button = _speed_buttons[i]
+		if speed_values[i] == active_speed:
+			btn.add_theme_color_override("font_color", Color(1.0, 0.9, 0.4))
+		else:
+			btn.add_theme_color_override("font_color", Color(0.7, 0.65, 0.5))
+
+
+## ═══════════════════════════════════════════════════════════
+##  CONSTRUCCIÓN
+## ═══════════════════════════════════════════════════════════
 
 func _on_build_pressed(btype: String) -> void:
 	"""Construir edificio frente a la cámara (cerca del camp)."""
 	var bm = get_node_or_null("/root/Main/BuildingManager")
 	if not bm: return
 	
-	# Posicionar cerca del camp con offset aleatorio
 	var camp_pos: Vector3 = bm.get_camp_pos()
 	var angle: float = randf() * TAU
 	var dist: float = randf_range(6.0, 14.0)
@@ -188,6 +220,7 @@ func _on_build_pressed(btype: String) -> void:
 ## ═══════════════════════════════════════════════════════════
 ##  PROCESS — Actualiza cada frame
 ## ═══════════════════════════════════════════════════════════
+
 func _process(delta: float) -> void:
 	# FPS (usar delta real, sin escalar por time_scale)
 	var real_delta: float = delta / maxf(Engine.time_scale, 0.0001)
@@ -217,7 +250,6 @@ func _process(delta: float) -> void:
 	var vm = get_node_or_null("/root/Main/VillagerManager")
 	if vm:
 		_lbl_population.text = str(vm.get_population())
-		# Calcular Moral global (promedio happiness)
 		var total_h: float = 0.0
 		var count: int = 0
 		for v in vm.villagers:
@@ -226,7 +258,6 @@ func _process(delta: float) -> void:
 				count += 1
 		var morale: float = total_h / maxf(count, 1)
 		_lbl_morale.text = "%d" % int(morale)
-		# Color según nivel
 		if morale >= 70:
 			_lbl_morale.add_theme_color_override("font_color", Color(0.4, 0.9, 0.4))
 		elif morale >= 40:
@@ -236,7 +267,7 @@ func _process(delta: float) -> void:
 	var fm = get_node_or_null("/root/Main/FoodManager")
 	if fm: _lbl_food.text = str(fm.get_total_food_count())
 	
-	# Refresh panel cada 0.5s (aldeano o edificio)
+	# Refresh panel cada 0.5s
 	_refresh_timer -= delta
 	if _refresh_timer <= 0.0:
 		_refresh_timer = 0.5
@@ -250,7 +281,7 @@ func _process(delta: float) -> void:
 			elif not _selected_building.is_empty():
 				_show_building_info(_selected_building)
 	
-	# Limpiar notifs expiradas (remove_child para efecto inmediato)
+	# Limpiar notificaciones expiradas
 	for child in _notif_container.get_children():
 		if child.has_meta("expire_time") and Time.get_ticks_msec() > child.get_meta("expire_time"):
 			_notif_container.remove_child(child)
@@ -258,11 +289,11 @@ func _process(delta: float) -> void:
 
 
 ## ═══════════════════════════════════════════════════════════
-##  CLICK  — Seleccionar aldeano
+##  CLICK — Seleccionar aldeano
 ## ═══════════════════════════════════════════════════════════
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		# No procesar si hicimos click dentro del panel
 		if _villager_panel.visible:
 			var mouse: Vector2 = get_viewport().get_mouse_position()
 			if _villager_panel.get_global_rect().has_point(mouse):
@@ -298,12 +329,11 @@ func _try_select() -> void:
 		_refresh_villager_panel()
 		return
 	
-	# 2) Intentar seleccionar edificio (raycast al mundo)
+	# 2) Intentar seleccionar edificio
 	var bm = get_node_or_null("/root/Main/BuildingManager")
 	if bm and bm.has_method("get_building_at"):
 		var from: Vector3 = camera.project_ray_origin(mouse_pos)
 		var dir: Vector3 = camera.project_ray_normal(mouse_pos)
-		# Intersectar con plano Y=0 (aproximación)
 		if dir.y < -0.01:
 			var t: float = -from.y / dir.y
 			var hit: Vector3 = from + dir * t
@@ -326,6 +356,7 @@ func _refresh_villager_panel() -> void: _panel_helper.refresh_villager_panel()
 ## ═══════════════════════════════════════════════════════════
 ##  CALLBACKS
 ## ═══════════════════════════════════════════════════════════
+
 func _on_resources_changed(res: Dictionary) -> void:
 	_lbl_wood.text = str(res.get("wood", 0))
 	_lbl_stone.text = str(res.get("stone", 0))
@@ -352,7 +383,6 @@ func _on_notification(message: String, type: String) -> void:
 	panel.add_child(notif_lbl)
 	panel.set_meta("expire_time", Time.get_ticks_msec() + 5000)
 	_notif_container.add_child(panel)
-	# remove_child + queue_free para que get_child_count() baje inmediatamente
 	while _notif_container.get_child_count() > 6:
 		var old = _notif_container.get_child(0)
 		_notif_container.remove_child(old)
@@ -362,6 +392,7 @@ func _on_notification(message: String, type: String) -> void:
 ## ═══════════════════════════════════════════════════════════
 ##  HELPERS
 ## ═══════════════════════════════════════════════════════════
+
 func _lbl(parent: Node, text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text

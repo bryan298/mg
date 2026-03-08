@@ -1,0 +1,393 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/HUD3D.gd" id="1_hud"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_topbar"]
+bg_color = Color(0.04, 0.04, 0.06, 0.92)
+content_margin_left = 12.0
+content_margin_right = 12.0
+content_margin_top = 4.0
+content_margin_bottom = 4.0
+corner_radius_bottom_left = 12
+corner_radius_bottom_right = 12
+border_width_left = 1
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(0.55, 0.45, 0.2, 0.6)
+shadow_color = Color(0, 0, 0, 0.5)
+shadow_size = 6
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_section"]
+bg_color = Color(0.08, 0.07, 0.06, 0.4)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+content_margin_left = 8.0
+content_margin_right = 8.0
+content_margin_top = 3.0
+content_margin_bottom = 3.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_villager_panel"]
+bg_color = Color(0.05, 0.05, 0.08, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.5, 0.4, 0.2, 0.7)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+content_margin_left = 12.0
+content_margin_right = 12.0
+content_margin_top = 10.0
+content_margin_bottom = 10.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_build_panel"]
+bg_color = Color(0.06, 0.06, 0.1, 0.94)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.6, 0.5, 0.2, 0.6)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+content_margin_left = 10.0
+content_margin_right = 10.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+
+[node name="HUD" type="CanvasLayer"]
+layer = 10
+script = ExtResource("1_hud")
+
+[node name="TopBar" type="PanelContainer" parent="."]
+anchors_preset = 0
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -420.0
+offset_right = 420.0
+offset_bottom = 54.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_topbar")
+
+[node name="MainHBox" type="HBoxContainer" parent="TopBar"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 6
+
+[node name="TimeSection" type="PanelContainer" parent="TopBar/MainHBox"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_section")
+
+[node name="TimeVBox" type="VBoxContainer" parent="TopBar/MainHBox/TimeSection"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="SeasonLabel" type="Label" parent="TopBar/MainHBox/TimeSection/TimeVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.5, 0.95, 0.5, 1)
+theme_override_font_sizes/font_size = 13
+text = "🌿 Primavera"
+horizontal_alignment = 1
+
+[node name="TimeLabel" type="Label" parent="TopBar/MainHBox/TimeSection/TimeVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.7, 0.8, 1)
+theme_override_font_sizes/font_size = 11
+text = "☀️ Día 1  09:00"
+horizontal_alignment = 1
+
+[node name="Sep1" type="ColorRect" parent="TopBar/MainHBox"]
+custom_minimum_size = Vector2(1, 36)
+layout_mode = 2
+color = Color(0.55, 0.45, 0.2, 0.5)
+
+[node name="ResourceSection" type="PanelContainer" parent="TopBar/MainHBox"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_section")
+
+[node name="ResHBox" type="HBoxContainer" parent="TopBar/MainHBox/ResourceSection"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="WoodVBox" type="VBoxContainer" parent="TopBar/MainHBox/ResourceSection/ResHBox"]
+layout_mode = 2
+theme_override_constants/separation = -2
+
+[node name="WoodIcon" type="Label" parent="TopBar/MainHBox/ResourceSection/ResHBox/WoodVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "🪵"
+horizontal_alignment = 1
+tooltip_text = "Madera"
+
+[node name="WoodValue" type="Label" parent="TopBar/MainHBox/ResourceSection/ResHBox/WoodVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.92, 0.75, 1)
+theme_override_font_sizes/font_size = 13
+text = "0"
+horizontal_alignment = 1
+tooltip_text = "Madera"
+
+[node name="StoneVBox" type="VBoxContainer" parent="TopBar/MainHBox/ResourceSection/ResHBox"]
+layout_mode = 2
+theme_override_constants/separation = -2
+
+[node name="StoneIcon" type="Label" parent="TopBar/MainHBox/ResourceSection/ResHBox/StoneVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "🪨"
+horizontal_alignment = 1
+tooltip_text = "Piedra"
+
+[node name="StoneValue" type="Label" parent="TopBar/MainHBox/ResourceSection/ResHBox/StoneVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.92, 0.75, 1)
+theme_override_font_sizes/font_size = 13
+text = "0"
+horizontal_alignment = 1
+tooltip_text = "Piedra"
+
+[node name="FoodVBox" type="VBoxContainer" parent="TopBar/MainHBox/ResourceSection/ResHBox"]
+layout_mode = 2
+theme_override_constants/separation = -2
+
+[node name="FoodIcon" type="Label" parent="TopBar/MainHBox/ResourceSection/ResHBox/FoodVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "🍖"
+horizontal_alignment = 1
+tooltip_text = "Comida"
+
+[node name="FoodValue" type="Label" parent="TopBar/MainHBox/ResourceSection/ResHBox/FoodVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.92, 0.75, 1)
+theme_override_font_sizes/font_size = 13
+text = "0"
+horizontal_alignment = 1
+tooltip_text = "Comida"
+
+[node name="Sep2" type="ColorRect" parent="TopBar/MainHBox"]
+custom_minimum_size = Vector2(1, 36)
+layout_mode = 2
+color = Color(0.55, 0.45, 0.2, 0.5)
+
+[node name="PopSection" type="PanelContainer" parent="TopBar/MainHBox"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_section")
+
+[node name="PopHBox" type="HBoxContainer" parent="TopBar/MainHBox/PopSection"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="PopVBox" type="VBoxContainer" parent="TopBar/MainHBox/PopSection/PopHBox"]
+layout_mode = 2
+theme_override_constants/separation = -2
+
+[node name="PopIcon" type="Label" parent="TopBar/MainHBox/PopSection/PopHBox/PopVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "👥"
+horizontal_alignment = 1
+tooltip_text = "Población"
+
+[node name="PopValue" type="Label" parent="TopBar/MainHBox/PopSection/PopHBox/PopVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.92, 0.75, 1)
+theme_override_font_sizes/font_size = 13
+text = "3"
+horizontal_alignment = 1
+tooltip_text = "Población"
+
+[node name="MoraleVBox" type="VBoxContainer" parent="TopBar/MainHBox/PopSection/PopHBox"]
+layout_mode = 2
+theme_override_constants/separation = -2
+
+[node name="MoraleIcon" type="Label" parent="TopBar/MainHBox/PopSection/PopHBox/MoraleVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "💖"
+horizontal_alignment = 1
+tooltip_text = "Aprobación"
+
+[node name="MoraleValue" type="Label" parent="TopBar/MainHBox/PopSection/PopHBox/MoraleVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.92, 0.75, 1)
+theme_override_font_sizes/font_size = 13
+text = "100"
+horizontal_alignment = 1
+tooltip_text = "Aprobación"
+
+[node name="Sep3" type="ColorRect" parent="TopBar/MainHBox"]
+custom_minimum_size = Vector2(1, 36)
+layout_mode = 2
+color = Color(0.55, 0.45, 0.2, 0.5)
+
+[node name="SpeedSection" type="PanelContainer" parent="TopBar/MainHBox"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_section")
+
+[node name="SpeedVBox" type="VBoxContainer" parent="TopBar/MainHBox/SpeedSection"]
+layout_mode = 2
+theme_override_constants/separation = 1
+
+[node name="SpeedLabel" type="Label" parent="TopBar/MainHBox/SpeedSection/SpeedVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.6, 0.85, 0.4, 1)
+theme_override_font_sizes/font_size = 10
+text = "▶ ×1"
+horizontal_alignment = 1
+
+[node name="SpeedHBox" type="HBoxContainer" parent="TopBar/MainHBox/SpeedSection/SpeedVBox"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="VillagerPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 0
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_top = 0.08
+offset_left = -310.0
+offset_right = -8.0
+offset_bottom = 530.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_villager_panel")
+
+[node name="VPScroll" type="ScrollContainer" parent="VillagerPanel"]
+layout_mode = 2
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_scroll_mode = 0
+
+[node name="VPVBox" type="VBoxContainer" parent="VillagerPanel/VPScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 5
+
+[node name="NameLabel" type="Label" parent="VillagerPanel/VPScroll/VPVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.85, 0.5, 1)
+theme_override_font_sizes/font_size = 17
+text = "🧑 Aldeano"
+
+[node name="JobLabel" type="Label" parent="VillagerPanel/VPScroll/VPVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 11
+text = "Sin trabajo"
+
+[node name="TraitLabel" type="Label" parent="VillagerPanel/VPScroll/VPVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.5, 0.8, 1.0, 1)
+theme_override_font_sizes/font_size = 10
+
+[node name="Sep1" type="HSeparator" parent="VillagerPanel/VPScroll/VPVBox"]
+layout_mode = 2
+theme_override_colors/separator = Color(0.3, 0.25, 0.15, 1)
+
+[node name="StateLabel" type="Label" parent="VillagerPanel/VPScroll/VPVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.9, 0.6, 1)
+theme_override_font_sizes/font_size = 11
+text = "💤 Esperando"
+
+[node name="SickLabel" type="Label" parent="VillagerPanel/VPScroll/VPVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.4, 0.3, 1)
+theme_override_font_sizes/font_size = 10
+
+[node name="PregnantLabel" type="Label" parent="VillagerPanel/VPScroll/VPVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.7, 0.9, 1)
+theme_override_font_sizes/font_size = 10
+
+[node name="Sep2" type="HSeparator" parent="VillagerPanel/VPScroll/VPVBox"]
+layout_mode = 2
+theme_override_colors/separator = Color(0.3, 0.25, 0.15, 1)
+
+[node name="BarsContainer" type="VBoxContainer" parent="VillagerPanel/VPScroll/VPVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Sep3" type="HSeparator" parent="VillagerPanel/VPScroll/VPVBox"]
+layout_mode = 2
+theme_override_colors/separator = Color(0.3, 0.25, 0.15, 1)
+
+[node name="BuffsContainer" type="VBoxContainer" parent="VillagerPanel/VPScroll/VPVBox"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="Sep4" type="HSeparator" parent="VillagerPanel/VPScroll/VPVBox"]
+layout_mode = 2
+theme_override_colors/separator = Color(0.3, 0.25, 0.15, 1)
+
+[node name="InvTitle" type="Label" parent="VillagerPanel/VPScroll/VPVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.8, 0.5, 1)
+theme_override_font_sizes/font_size = 11
+text = "📦 Inventario"
+
+[node name="InvContainer" type="VBoxContainer" parent="VillagerPanel/VPScroll/VPVBox"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="Sep5" type="HSeparator" parent="VillagerPanel/VPScroll/VPVBox"]
+layout_mode = 2
+theme_override_colors/separator = Color(0.3, 0.25, 0.15, 1)
+
+[node name="CloseButton" type="Button" parent="VillagerPanel/VPScroll/VPVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "✖ Cerrar"
+
+[node name="NotifContainer" type="VBoxContainer" parent="."]
+anchors_preset = 0
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = -200.0
+offset_right = 400.0
+offset_bottom = -10.0
+theme_override_constants/separation = 4
+
+[node name="BuildPanel" type="PanelContainer" parent="."]
+anchors_preset = 0
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -280.0
+offset_right = -8.0
+offset_top = -220.0
+offset_bottom = -8.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_build_panel")
+
+[node name="BPVBox" type="VBoxContainer" parent="BuildPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BuildTitle" type="Label" parent="BuildPanel/BPVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.8, 0.5, 1)
+theme_override_font_sizes/font_size = 14
+text = "🏗️ Construir"
+
+[node name="FPSLabel" type="Label" parent="."]
+anchors_preset = 0
+anchor_top = 1.0
+offset_left = 8.0
+offset_top = -28.0
+offset_bottom = -8.0
+theme_override_colors/font_color = Color(0.5, 0.9, 0.4, 0.7)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.8)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 12
+text = "FPS: --"

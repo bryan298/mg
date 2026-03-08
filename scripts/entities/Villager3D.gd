@@ -16,12 +16,19 @@ enum State {
 	FETCHING_FOOD,
 	# Depositar recursos
 	DEPOSITING,
+	# Huir de lobos
+	FLEEING_WOLF, HIDING,
 }
 
 const BASE_SPEED: float = 1.2
 const ARRIVAL_DIST: float = 1.5
 const WANDER_RADIUS: float = 15.0
 const CHOP_DURATION: float = 3.0
+
+# ── Detección de lobos ───────────────────────────────────
+const WOLF_DETECT_RANGE: float = 18.0   # Distancia a la que detectan lobos
+const WOLF_DETECT_INTERVAL: float = 0.5 # Cada cuánto escanear (performance)
+var _wolf_detect_timer: float = 0.0
 
 # Modelos 3D del aldeano medieval
 const VILLAGER_MODEL_MALE: String = "res://assets/characters/medieval_villager.glb"
@@ -192,6 +199,9 @@ func _physics_process(delta: float) -> void:
 		is_alive = false
 		return
 	
+	# Detección de lobos (prioridad máxima)
+	_detect_wolves(delta)
+	
 	# Schedule
 	_check_schedule()
 	
@@ -229,7 +239,7 @@ func _check_schedule() -> void:
 		State.LUMBERJACK_WALK, State.LUMBERJACK_CHOP, State.LUMBERJACK_RETURN,
 		State.FETCHING_WATER, State.CARRYING_WATER, State.FETCHING_FOOD,
 		State.SLEEPING, State.EATING, State.DRINKING, State.DEPOSITING,
-		State.RESTING_SIT]:
+		State.RESTING_SIT, State.FLEEING_WOLF, State.HIDING]:
 		return
 	
 	# Exhausto
@@ -319,6 +329,8 @@ func _sync_state_enum() -> void:
 		"CARRYING_WATER": state = State.CARRYING_WATER
 		"FETCHING_FOOD": state = State.FETCHING_FOOD
 		"DEPOSITING": state = State.DEPOSITING
+		"FLEEING_WOLF": state = State.FLEEING_WOLF
+		"HIDING": state = State.HIDING
 
 
 # ════════════════════════════════════════════════════════════
@@ -326,6 +338,41 @@ func _sync_state_enum() -> void:
 # ════════════════════════════════════════════════════════════
 
 func _decide_action() -> void: _decision.decide_action()
+
+
+# ════════════════════════════════════════════════════════════
+#  DETECCIÓN DE LOBOS — huir al campamento
+# ════════════════════════════════════════════════════════════
+
+func _detect_wolves(delta: float) -> void:
+	# No interrumpir si ya está huyendo, escondido o durmiendo
+	if state in [State.FLEEING_WOLF, State.HIDING, State.SLEEPING]:
+		return
+	
+	_wolf_detect_timer -= delta
+	if _wolf_detect_timer > 0.0: return
+	_wolf_detect_timer = WOLF_DETECT_INTERVAL
+	
+	# Buscar lobos peligrosos cercanos
+	var wolves = get_tree().get_nodes_in_group("wolves")
+	var nearest_wolf: Node = null
+	var nearest_dist: float = WOLF_DETECT_RANGE
+	
+	for wolf in wolves:
+		if not is_instance_valid(wolf): continue
+		if not wolf.is_alive: continue
+		# Solo asustarse si el lobo está cazando/acechando/persiguiendo
+		if wolf.state in [wolf.WolfState.STALKING, wolf.WolfState.CHASING, wolf.WolfState.ATTACKING]:
+			var dist: float = global_position.distance_to(wolf.global_position)
+			if dist < nearest_dist:
+				nearest_wolf = wolf
+				nearest_dist = dist
+	
+	if nearest_wolf:
+		# ¡Lobo detectado! → Huir al campamento
+		_target_pos = _camp_pos
+		_change_state(FleeingWolfState.new(self, nearest_wolf))
+		state = State.FLEEING_WOLF
 
 
 # ════════════════════════════════════════════════════════════

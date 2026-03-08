@@ -26,6 +26,11 @@ func detect_prey() -> Node:
 		for v in vm.villagers:
 			if not is_instance_valid(v): continue
 			if not v.needs.is_alive: continue
+			# Ignorar aldeanos escondidos o huyendo al campamento
+			if v.state == v.State.HIDING: continue
+			if v.state == v.State.FLEEING_WOLF:
+				# Los que huyen son más difíciles de cazar (50% chance de ignorar)
+				if randf() < 0.5: continue
 			var d: float = w.global_position.distance_to(v.global_position)
 			if d >= detect_range: continue
 			if count_nearby_villagers(v.global_position) >= w.GROUP_SCARE_COUNT:

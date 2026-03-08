@@ -65,8 +65,8 @@ const WORKING_STATES: Array[int] = [9, 13]
 # ─── Estados que cuentan como "caminando" ────────────────
 # WANDERING=1, WALKING_HOME=2, GATHERING_WALK=8, GATHERING_RETURN=10,
 # LUMBERJACK_WALK=12, LUMBERJACK_RETURN=14,
-# FETCHING_WATER=15, CARRYING_WATER=16, FETCHING_FOOD=17
-const WALKING_STATES: Array[int] = [1, 2, 8, 10, 12, 14, 15, 16, 17]
+# FETCHING_WATER=15, CARRYING_WATER=16, FETCHING_FOOD=17, FLEEING_WOLF=21
+const WALKING_STATES: Array[int] = [1, 2, 8, 10, 12, 14, 15, 16, 17, 21]
 
 # ─── Estado de dormir ────────────────────────────────────
 const SLEEPING_STATE: int = 3
@@ -117,11 +117,12 @@ func tick(state: int, delta: float, is_night: bool, season: int = 0,
 		energy = minf(energy + delta * 1.0, MAX_ENERGY)
 
 	# ════ HAMBRE ══════════════════════════════════════════
-	# Base: 0.06/s idle → 100→0 en ~28min real = ~3.3 días game
-	var h_decay = 0.06
-	if state in WORKING_STATES: h_decay *= 3.0      # Talar/recoger = mucha hambre
-	elif state in WALKING_STATES or state == 7: h_decay *= 2.0  # Caminar/exhausto
-	elif state == SLEEPING_STATE: h_decay *= 0.5      # Dormir = gasta algo de hambre
+	# Idle: 0.13/s → 100→0 en ~13min real = ~1.6 días game
+	# Otros estados mantienen tasas absolutas (no escalan con idle)
+	var h_decay = 0.13  # IDLE — presión real de supervivencia
+	if state in WORKING_STATES: h_decay = 0.18       # Talar/recoger = mucha hambre
+	elif state in WALKING_STATES or state == 7: h_decay = 0.12  # Caminar/exhausto
+	elif state == SLEEPING_STATE: h_decay = 0.03      # Dormir = gasta poco hambre
 	if villager_trait == Trait.GLUTTON: h_decay *= 1.3
 	if is_sick: h_decay *= 1.2
 	if season == 3: h_decay *= 1.15  # Invierno

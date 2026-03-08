@@ -8,7 +8,7 @@
 [ext_resource type="Script" path="res://scripts/world/TreeManager.gd" id="6_trees"]
 [ext_resource type="Script" path="res://scripts/world/RockManager.gd" id="7_rocks"]
 [ext_resource type="Script" path="res://scripts/entities/VillagerManager3D.gd" id="8_villagers"]
-[ext_resource type="Script" path="res://scripts/ui/HUD3D.gd" id="9_hud"]
+[ext_resource type="PackedScene" path="res://scenes/HUD.tscn" id="9_hud_scene"]
 [ext_resource type="Script" path="res://scripts/food/FoodManager3D.gd" id="10_food"]
 [ext_resource type="Script" path="res://scripts/enemies/WolfManager3D.gd" id="11_wolves"]
 [ext_resource type="Script" path="res://scripts/buildings/BuildingManager3D.gd" id="12_buildings"]
@@ -102,9 +102,7 @@ script = ExtResource("13_deer")
 [node name="BuildingManager" type="Node3D" parent="."]
 script = ExtResource("12_buildings")
 
-[node name="HUD" type="CanvasLayer" parent="."]
-layer = 10
-script = ExtResource("9_hud")
+[node name="HUD" parent="." instance=ExtResource("9_hud_scene")]
 
 [node name="DayNightCycle" type="Node" parent="."]
 script = ExtResource("14_daynight")
