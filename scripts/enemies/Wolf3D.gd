@@ -40,6 +40,9 @@ const GROUP_SCARE_RANGE: float = 12.0
 func _ready() -> void:
 	add_to_group("wolves")
 	
+	# Colisiones: Layer 4 (lobos), solo detectar Layer 1 (terreno)
+	collision_layer = 4
+	collision_mask = 1
 	await get_tree().process_frame
 	_world = get_tree().get_first_node_in_group("world")
 	if not _world:

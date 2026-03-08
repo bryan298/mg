@@ -21,8 +21,9 @@ const ARRIVAL_DIST: float = 1.5
 const WANDER_RADIUS: float = 15.0
 const CHOP_DURATION: float = 3.0
 
-# Modelo 3D del aldeano medieval
-const VILLAGER_MODEL: String = "res://assets/characters/medieval_villager.glb"
+# Modelos 3D del aldeano medieval
+const VILLAGER_MODEL_MALE: String = "res://assets/characters/medieval_villager.glb"
+const VILLAGER_MODEL_FEMALE: String = "res://assets/characters/medieval_villager_female.glb"
 
 # ── Identidad ────────────────────────────────────────────
 var villager_name: String = ""
@@ -64,6 +65,12 @@ var _name_label: Label3D
 
 func _ready() -> void:
 	add_to_group("villagers")
+	
+	# Colisiones: Layer 2 (aldeanos), solo detectar Layer 1 (terreno/mundo)
+	# Esto evita que los aldeanos choquen ENTRE SÍ
+	collision_layer = 2   # Estoy en capa 2
+	collision_mask = 1    # Solo colisiono con capa 1 (terreno)
+	
 	var traits = VillagerNeeds3D.Trait.values()
 	needs.villager_trait = traits[randi() % traits.size()]
 	needs.age = randf_range(18.0, 35.0)
@@ -672,7 +679,8 @@ func _arrived() -> bool:
 # ════════════════════════════════════════════════════════════
 
 func _build_visual() -> void:
-	var packed = load(VILLAGER_MODEL)
+	var model_path: String = VILLAGER_MODEL_FEMALE if gender == "female" else VILLAGER_MODEL_MALE
+	var packed = load(model_path)
 	if packed:
 		_model = packed.instantiate()
 		_model.scale = Vector3.ONE * 0.5
@@ -692,7 +700,7 @@ func _build_visual() -> void:
 			print("[Villager] 🎬 AnimationPlayer encontrado, animaciones: ", _anim_player.get_animation_list())
 	else:
 		# Fallback: cubo simple si no se encuentra el modelo
-		push_warning("No se encontró el modelo del aldeano: " + VILLAGER_MODEL)
+		push_warning("No se encontró el modelo del aldeano: " + model_path)
 		_model = Node3D.new()
 		add_child(_model)
 		var mesh_inst := MeshInstance3D.new()
@@ -766,6 +774,14 @@ func _update_animation(delta: float) -> void:
 			_model.rotation.z = 0
 			_model.position.y = 0.0
 			_play_animation("Idle")
+		State.GATHERING_PICKUP:
+			_model.rotation.z = 0
+			_model.position.y = 0.0
+			_play_animation("Pickup")
+		State.LUMBERJACK_CHOP:
+			_model.rotation.z = 0
+			_model.position.y = 0.0
+			_play_animation("Chop")
 		_:
 			_model.rotation.z = 0
 			_model.position.y = 0.0
