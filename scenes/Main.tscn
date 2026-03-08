@@ -1,0 +1,102 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/core/Main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/world/WorldGenerator3D.gd" id="2_world"]
+[ext_resource type="Script" path="res://scripts/core/RTSCamera.gd" id="3_camera"]
+[ext_resource type="Script" path="res://scripts/ui/Minimap.gd" id="4_minimap"]
+[ext_resource type="Script" path="res://scripts/world/BerryPatchManager.gd" id="5_berry"]
+[ext_resource type="Script" path="res://scripts/world/TreeManager.gd" id="6_trees"]
+[ext_resource type="Script" path="res://scripts/world/RockManager.gd" id="7_rocks"]
+[ext_resource type="Script" path="res://scripts/entities/VillagerManager3D.gd" id="8_villagers"]
+[ext_resource type="Script" path="res://scripts/ui/HUD3D.gd" id="9_hud"]
+[ext_resource type="Script" path="res://scripts/food/FoodManager3D.gd" id="10_food"]
+[ext_resource type="Script" path="res://scripts/enemies/WolfManager3D.gd" id="11_wolves"]
+[ext_resource type="Script" path="res://scripts/buildings/BuildingManager3D.gd" id="12_buildings"]
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 1
+background_color = Color(0.52, 0.72, 0.92, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.68, 0.68, 0.72, 1)
+ambient_light_energy = 0.85
+tonemap_mode = 2
+tonemap_white = 1.5
+ssao_enabled = false
+ssil_enabled = false
+glow_enabled = false
+fog_enabled = true
+fog_light_color = Color(0.72, 0.80, 0.90, 1)
+fog_density = 0.0012
+fog_sky_affect = 0.4
+volumetric_fog_enabled = false
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_1"]
+sky_top_color = Color(0.35, 0.55, 0.85, 1)
+sky_horizon_color = Color(0.68, 0.78, 0.90, 1)
+ground_bottom_color = Color(0.25, 0.30, 0.25, 1)
+ground_horizon_color = Color(0.55, 0.6, 0.55, 1)
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("SkyMaterial_1")
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 30, 0)
+light_color = Color(1, 0.96, 0.88, 1)
+light_energy = 1.6
+shadow_enabled = true
+shadow_opacity = 0.4
+directional_shadow_max_distance = 120.0
+directional_shadow_split_1 = 0.15
+directional_shadow_split_2 = 0.35
+directional_shadow_split_3 = 0.65
+
+[node name="WorldGenerator" type="Node3D" parent="."]
+script = ExtResource("2_world")
+
+[node name="RTSCamera" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 100, 0, 100)
+script = ExtResource("3_camera")
+
+[node name="Gimbal" type="Node3D" parent="RTSCamera"]
+transform = Transform3D(1, 0, 0, 0, 0.643, 0.766, 0, -0.766, 0.643, 0, 0, 0)
+
+[node name="Camera3D" type="Camera3D" parent="RTSCamera/Gimbal"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 14)
+fov = 50.0
+near = 0.5
+far = 300.0
+
+[node name="Minimap" type="CanvasLayer" parent="."]
+layer = 10
+script = ExtResource("4_minimap")
+
+[node name="BerryPatchManager" type="Node" parent="."]
+script = ExtResource("5_berry")
+
+[node name="TreeManager" type="Node" parent="."]
+script = ExtResource("6_trees")
+
+[node name="RockManager" type="Node" parent="."]
+script = ExtResource("7_rocks")
+
+[node name="VillagerManager" type="Node" parent="."]
+script = ExtResource("8_villagers")
+
+[node name="FoodManager" type="Node" parent="."]
+script = ExtResource("10_food")
+
+[node name="WolfManager" type="Node" parent="."]
+script = ExtResource("11_wolves")
+
+[node name="BuildingManager" type="Node3D" parent="."]
+script = ExtResource("12_buildings")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 10
+script = ExtResource("9_hud")

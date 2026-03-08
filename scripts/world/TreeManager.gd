@@ -1,0 +1,314 @@
+extends Node
+## ═══════════════════════════════════════════════════════════
+##  TreeManager.gd — Sistema de árboles / Forestería
+##  - Tipos de madera con diferentes valores
+##  - Tala con animación de caída + tocón
+##  - Regeneración natural del bosque
+##  - Integrado con MultiMesh del WorldGenerator
+## ═══════════════════════════════════════════════════════════
+
+signal tree_harvested(tree_index: int, wood_type: String, logs: int, hardwood: int)
+signal tree_regrown(tree_index: int)
+
+# ── Tipos de madera ──────────────────────────────────────
+enum WoodType { OAK, PINE, BIRCH }
+
+const WOOD_NAMES: Dictionary = {
+	WoodType.OAK:   "Roble",
+	WoodType.PINE:  "Pino",
+	WoodType.BIRCH: "Abedul"
+}
+
+const WOOD_YIELD: Dictionary = {
+	WoodType.OAK:   { "logs": 6, "hardwood": 3 },
+	WoodType.PINE:  { "logs": 5, "hardwood": 1 },
+	WoodType.BIRCH: { "logs": 4, "hardwood": 2 }
+}
+
+const REGROW_TIME: Dictionary = {
+	WoodType.OAK:   180.0,   # 3 min
+	WoodType.PINE:  120.0,   # 2 min
+	WoodType.BIRCH: 150.0    # 2.5 min
+}
+
+const FALL_DURATION: float = 1.2  # Segundos de animación de caída
+
+# ── Estado ────────────────────────────────────────────────
+var trees: Array[Dictionary] = []
+# Cada tree: {
+#   position: Vector3,        — Posición en el mundo
+#   wood_type: WoodType,      — Tipo de madera
+#   size: float,              — Escala (afecta yield)
+#   status: String,           — "alive" | "falling" | "stump" | "regrowing"
+#   original_xform: Transform3D,  — Transform original en MultiMesh
+#   mm_node: MultiMeshInstance3D,  — Referencia al MultiMesh
+#   mm_instance: int,         — Índice de instancia en el MultiMesh
+#   fall_timer: float,        — Timer de animación de caída
+#   fall_direction: float,    — Dirección de caída (radianes)
+#   regrow_timer: float,      — Timer de regeneración
+#   stump_node: Node3D,       — Referencia al tocón visual
+# }
+
+var _world: Node3D = null
+var _stump_scenes: Array[PackedScene] = []
+var _falling_trees: Array[int] = []  # Índices de árboles cayendo
+
+
+func _ready() -> void:
+	await get_tree().process_frame
+	_world = get_tree().get_first_node_in_group("world")
+	if not _world:
+		_world = get_node_or_null("/root/Main/WorldGenerator")
+	
+	if _world:
+		_load_stump_assets()
+		_initialize_tree_data()
+
+
+func _load_stump_assets() -> void:
+	var kp: String = "res://assets/kenney/"
+	for name in ["tree_stump.glb", "tree_stumpOld.glb"]:
+		var path: String = kp + name
+		if ResourceLoader.exists(path):
+			_stump_scenes.append(load(path))
+
+
+func _initialize_tree_data() -> void:
+	"""Escanear los MultiMesh del Forest node y registrar cada árbol."""
+	var forest_node: Node3D = _world.get_node_or_null("Forest")
+	if not forest_node:
+		print("[Árboles] ⚠️ No se encontró el nodo Forest")
+		return
+	
+	for child in forest_node.get_children():
+		if not (child is MultiMeshInstance3D) or not child.multimesh:
+			continue
+		
+		var mm: MultiMesh = child.multimesh
+		for i in mm.instance_count:
+			var xform: Transform3D = mm.get_instance_transform(i)
+			var pos: Vector3 = xform.origin
+			var scale: float = xform.basis.get_scale().x
+			
+			# Determinar tipo según posición (bioma)
+			var wood_type: WoodType
+			if _world.has_method("_get_biome"):
+				var biome = _world._get_biome(pos.x, pos.z)
+				# Bioma PINE_FOREST o HIGHLANDS → pino
+				if biome == 2 or biome == 3:  # PINE_FOREST, HIGHLANDS
+					wood_type = WoodType.PINE
+				else:
+					wood_type = WoodType.OAK if randf() > 0.25 else WoodType.BIRCH
+			else:
+				wood_type = [WoodType.OAK, WoodType.PINE, WoodType.BIRCH][randi() % 3]
+			
+			trees.append({
+				"position": pos,
+				"wood_type": wood_type,
+				"size": clampf(scale, 0.5, 2.5),
+				"status": "alive",
+				"original_xform": xform,
+				"mm_node": child,
+				"mm_instance": i,
+				"fall_timer": 0.0,
+				"fall_direction": 0.0,
+				"regrow_timer": 0.0,
+				"stump_node": null,
+			})
+	
+	var oaks: int = trees.filter(func(t): return t.wood_type == WoodType.OAK).size()
+	var pines: int = trees.filter(func(t): return t.wood_type == WoodType.PINE).size()
+	var birch: int = trees.filter(func(t): return t.wood_type == WoodType.BIRCH).size()
+	print("[Árboles] 🌳 Total: %d (Roble:%d Pino:%d Abedul:%d)" % [
+		trees.size(), oaks, pines, birch])
+
+
+func _process(delta: float) -> void:
+	# ── Animar árboles cayendo ──
+	var finished_falling: Array[int] = []
+	for idx in _falling_trees:
+		var tree: Dictionary = trees[idx]
+		tree.fall_timer += delta
+		
+		var progress: float = clampf(tree.fall_timer / FALL_DURATION, 0.0, 1.0)
+		# Easing: empieza lento, acelera (como gravedad)
+		var eased: float = progress * progress
+		
+		# Rotar el árbol alrededor de su base
+		var angle: float = eased * (PI * 0.5)  # 0 a 90 grados
+		var base_xform: Transform3D = tree.original_xform
+		var fall_rot := Basis(Vector3(
+			cos(tree.fall_direction), 0, sin(tree.fall_direction)
+		).normalized(), angle)
+		
+		var new_basis: Basis = fall_rot * base_xform.basis
+		var new_xform := Transform3D(new_basis, base_xform.origin)
+		
+		tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, new_xform)
+		
+		if progress >= 1.0:
+			finished_falling.append(idx)
+	
+	# ── Finalizar caída ──
+	for idx in finished_falling:
+		_falling_trees.erase(idx)
+		_finish_harvest(idx)
+	
+	# ── Regeneración (cada 5 segundos) ──
+	for tree in trees:
+		if tree.status != "stump": continue
+		tree.regrow_timer -= delta
+		if tree.regrow_timer <= 0.0:
+			_regrow_tree(trees.find(tree))
+
+
+## ═══════════════════════════════════════════════════════════
+##  TALA — Animación + resultado
+## ═══════════════════════════════════════════════════════════
+
+func harvest_tree(tree_index: int) -> Dictionary:
+	"""Iniciar la tala de un árbol. Retorna estimado de recursos."""
+	if tree_index < 0 or tree_index >= trees.size():
+		return {"logs": 0, "hardwood": 0}
+	
+	var tree: Dictionary = trees[tree_index]
+	if tree.status != "alive":
+		return {"logs": 0, "hardwood": 0}
+	
+	# Iniciar caída
+	tree.status = "falling"
+	tree.fall_timer = 0.0
+	tree.fall_direction = randf() * TAU  # Dirección aleatoria
+	_falling_trees.append(tree_index)
+	
+	# Calcular yield (se entrega al finalizar caída)
+	var base: Dictionary = WOOD_YIELD[tree.wood_type]
+	var sm: float = clampf(tree.size, 0.5, 2.0)
+	return {
+		"logs": int(base.logs * sm),
+		"hardwood": int(base.hardwood * sm)
+	}
+
+
+func _finish_harvest(tree_index: int) -> void:
+	"""Árbol terminó de caer — ocultar, crear tocón, emitir recursos."""
+	var tree: Dictionary = trees[tree_index]
+	
+	# Ocultar árbol en el MultiMesh (escala a 0)
+	var hidden_xform := Transform3D(Basis().scaled(Vector3.ZERO), tree.position)
+	tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, hidden_xform)
+	
+	# Crear tocón visual
+	if not _stump_scenes.is_empty():
+		var stump: Node3D = _stump_scenes[randi() % _stump_scenes.size()].instantiate()
+		stump.position = tree.position
+		stump.rotation.y = randf() * TAU
+		stump.scale = Vector3.ONE * clampf(tree.size * 0.5, 0.4, 1.2)
+		_world.get_node("Forest").add_child(stump)
+		tree.stump_node = stump
+	
+	# Cambiar estado y programar regeneración
+	tree.status = "stump"
+	tree.regrow_timer = REGROW_TIME[tree.wood_type]
+	
+	# Calcular y emitir recursos
+	var base: Dictionary = WOOD_YIELD[tree.wood_type]
+	var sm: float = clampf(tree.size, 0.5, 2.0)
+	var logs: int = int(base.logs * sm)
+	var hardwood: int = int(base.hardwood * sm)
+	
+	tree_harvested.emit(tree_index, WOOD_NAMES[tree.wood_type], logs, hardwood)
+
+
+func _regrow_tree(tree_index: int) -> void:
+	"""Regenerar un árbol — quitar tocón, restaurar MultiMesh."""
+	if tree_index < 0: return
+	var tree: Dictionary = trees[tree_index]
+	
+	# Quitar tocón
+	if tree.stump_node and is_instance_valid(tree.stump_node):
+		tree.stump_node.queue_free()
+		tree.stump_node = null
+	
+	# Restaurar en MultiMesh (con escala ligeramente menor = árbol joven)
+	var young_xform: Transform3D = tree.original_xform
+	var young_scale: float = 0.6  # Empieza pequeño
+	young_xform.basis = young_xform.basis.scaled(Vector3.ONE * young_scale / tree.size)
+	tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, young_xform)
+	
+	# Restaurar a tamaño completo después
+	# (TODO: animación gradual de crecimiento)
+	tree.status = "alive"
+	
+	# Restaurar transform original después de un momento
+	await get_tree().create_timer(2.0).timeout
+	if tree_index < trees.size() and trees[tree_index].status == "alive":
+		tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, tree.original_xform)
+	
+	tree_regrown.emit(tree_index)
+
+
+## ═══════════════════════════════════════════════════════════
+##  API PÚBLICA
+## ═══════════════════════════════════════════════════════════
+
+func get_nearest_tree(world_pos: Vector3, max_distance: float = 50.0) -> int:
+	"""Encontrar el árbol vivo más cercano."""
+	var best_idx: int = -1
+	var best_dist: float = max_distance
+	for i in trees.size():
+		if trees[i].status != "alive": continue
+		var d: float = trees[i].position.distance_to(world_pos)
+		if d < best_dist:
+			best_dist = d
+			best_idx = i
+	return best_idx
+
+
+func get_trees_in_area(center: Vector3, radius: float) -> Array[int]:
+	"""Árboles vivos en un área circular."""
+	var result: Array[int] = []
+	for i in trees.size():
+		if trees[i].status != "alive": continue
+		if trees[i].position.distance_to(center) <= radius:
+			result.append(i)
+	return result
+
+
+func get_tree_info(tree_index: int) -> Dictionary:
+	if tree_index < 0 or tree_index >= trees.size(): return {}
+	var t: Dictionary = trees[tree_index]
+	var base: Dictionary = WOOD_YIELD[t.wood_type]
+	var sm: float = clampf(t.size, 0.5, 2.0)
+	return {
+		"wood_type": WOOD_NAMES[t.wood_type],
+		"status": t.status,
+		"estimated_logs": int(base.logs * sm),
+		"estimated_hardwood": int(base.hardwood * sm),
+		"regrow_time_left": t.regrow_timer if t.status == "stump" else 0.0,
+		"position": t.position
+	}
+
+
+func get_total_alive() -> int:
+	return trees.filter(func(t): return t.status == "alive").size()
+
+func get_total_stumps() -> int:
+	return trees.filter(func(t): return t.status == "stump").size()
+
+func is_harvestable(tree_index: int) -> bool:
+	if tree_index < 0 or tree_index >= trees.size(): return false
+	return trees[tree_index].status == "alive"
+
+
+func get_tree_position(tree_index: int) -> Vector3:
+	"""Obtener la posición de un árbol por su índice."""
+	if tree_index < 0 or tree_index >= trees.size(): return Vector3.ZERO
+	return trees[tree_index].position
+
+
+func remove_tree(tree_index: int) -> void:
+	"""Talar un árbol (usado por Villager3D)."""
+	if tree_index < 0 or tree_index >= trees.size(): return
+	if trees[tree_index].status != "alive": return
+	harvest_tree(tree_index)

@@ -1,0 +1,48 @@
+class_name BuildingData3D
+## ═══════════════════════════════════════════════════════════
+##  BuildingData3D.gd — Catálogo de edificios
+## ═══════════════════════════════════════════════════════════
+
+const CATALOG: Dictionary = {
+	"camp": {
+		"name": "Campamento", "icon": "⛺", "cost": {},
+		"provides": {"housing": 5}, "storage": {"wood": 30, "stone": 10},
+		"color": Color(0.6, 0.4, 0.2), "workers": 0,
+	},
+	"house": {
+		"name": "Casa", "icon": "🏠", "cost": {"wood": 10, "stone": 5},
+		"provides": {"housing": 4}, "storage": {},
+		"color": Color(0.9, 0.7, 0.4), "workers": 0,
+	},
+	"lumberjack": {
+		"name": "Leñador", "icon": "🪓", "cost": {"wood": 8},
+		"provides": {}, "storage": {"wood": 20},
+		"color": Color(0.5, 0.3, 0.1), "workers": 1,
+	},
+	"well": {
+		"name": "Pozo", "icon": "🪣", "cost": {"wood": 5, "stone": 10},
+		"provides": {"water": 100}, "storage": {},
+		"color": Color(0.3, 0.6, 0.9), "workers": 0,
+	},
+	"storehouse": {
+		"name": "Almacén", "icon": "🏪", "cost": {"wood": 18, "stone": 8},
+		"provides": {"storage": 100}, "storage": {"wood": 50, "stone": 50},
+		"color": Color(0.7, 0.5, 0.3), "workers": 1,
+	},
+	"granary": {
+		"name": "Granero", "icon": "🌾", "cost": {"wood": 15, "stone": 5},
+		"provides": {"food_storage": 40}, "storage": {},
+		"color": Color(0.8, 0.7, 0.3), "workers": 0,
+	},
+}
+
+static func get_building(btype: String) -> Dictionary:
+	return CATALOG.get(btype, {})
+
+static func get_buildable() -> Array:
+	"""Edificios que el jugador puede construir (excluye camp)."""
+	var result: Array = []
+	for key in CATALOG:
+		if key == "camp": continue
+		result.append(key)
+	return result

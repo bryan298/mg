@@ -1,0 +1,122 @@
+extends Node
+## ═══════════════════════════════════════════════════════════
+##  GameManager3D.gd — Singleton autoload
+##  Ciclo día/noche, estaciones, recursos globales
+##  Portado del proyecto 2D
+## ═══════════════════════════════════════════════════════════
+
+signal resources_changed(resources: Dictionary)
+signal population_changed(count: int)
+signal day_changed(day: int)
+signal hour_changed(hour: float)
+signal villager_died(villager_name: String)
+signal notification(message: String, type: String)
+signal season_changed(new_season: int, old_season: int)
+
+# ── Constantes ───────────────────────────────────────────
+enum Season { SPRING, SUMMER, AUTUMN, WINTER }
+const SEASON_NAMES: Dictionary = {
+	Season.SPRING: "Primavera", Season.SUMMER: "Verano",
+	Season.AUTUMN: "Otoño", Season.WINTER: "Invierno",
+}
+
+const RESOURCE_ICONS: Dictionary = {
+	"wood": "🪵", "stone": "🪨", "gold": "💰",
+	"food": "🍖", "berries": "🫐", "meat": "🍖",
+}
+
+const DAWN_HOUR: float = 6.0
+const DUSK_HOUR: float = 20.0
+
+# ── Estado global ────────────────────────────────────────
+var resources: Dictionary = {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0}
+var day: int = 1
+var hour: float = 9.0
+var day_duration: float = 480.0  # segundos por día completo (8 min)
+var season: int = Season.SPRING
+var _time_acc: float = 0.0
+var population: int = 0
+var max_population: int = 0
+var villagers_died: int = 0
+
+var base_storage_cap: Dictionary = {"wood": 40, "stone": 30, "gold": 15, "food": 50, "berries": 30}
+var bonus_storage: Dictionary = {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0}
+
+
+func _process(delta: float) -> void:
+	_time_acc += delta
+	var sph: float = day_duration / 24.0  # Segundos por hora
+	if _time_acc >= sph:
+		_time_acc -= sph
+		hour += 1.0
+		emit_signal("hour_changed", hour)
+		if hour >= 24.0:
+			hour = 0.0
+			day += 1
+			_on_new_day()
+			emit_signal("day_changed", day)
+
+
+func _on_new_day() -> void:
+	_update_season()
+
+
+func _update_season() -> void:
+	var old: int = season
+	var sd: int = (day - 1) % 120  # 120 días = 1 año (30 días por estación)
+	if sd < 30: season = Season.SPRING
+	elif sd < 60: season = Season.SUMMER
+	elif sd < 90: season = Season.AUTUMN
+	else: season = Season.WINTER
+	if season != old:
+		emit_signal("season_changed", season, old)
+		emit_signal("notification", "Ha llegado %s." % SEASON_NAMES.get(season, ""), "info")
+		print("[Game] 🌿 Estación: %s (Día %d)" % [SEASON_NAMES[season], day])
+
+
+# ── Tiempo ───────────────────────────────────────────────
+func is_daytime() -> bool: return hour >= DAWN_HOUR and hour < DUSK_HOUR
+func is_night() -> bool: return not is_daytime()
+
+func get_time_string() -> String:
+	return "Día %d  %02d:00" % [day, int(hour)]
+
+func get_season_name() -> String:
+	return SEASON_NAMES.get(season, "???")
+
+
+# ── Recursos ─────────────────────────────────────────────
+func add_resource(type: String, amount: int) -> void:
+	if not resources.has(type): 
+		resources[type] = 0
+	resources[type] = mini(resources[type] + amount, get_storage_cap(type))
+	emit_signal("resources_changed", resources)
+
+func spend_resource(type: String, amount: int) -> bool:
+	if resources.get(type, 0) >= amount:
+		resources[type] -= amount
+		emit_signal("resources_changed", resources)
+		return true
+	return false
+
+func has_resources(cost: Dictionary) -> bool:
+	for r in cost:
+		if resources.get(r, 0) < cost[r]: return false
+	return true
+
+func get_storage_cap(type: String) -> int:
+	return base_storage_cap.get(type, 100) + bonus_storage.get(type, 0)
+
+func add_storage_bonus(type: String, amount: int) -> void:
+	bonus_storage[type] = bonus_storage.get(type, 0) + amount
+
+
+# ── Población ────────────────────────────────────────────
+func update_population(count: int, max_cap: int) -> void:
+	population = count
+	max_population = max_cap
+	emit_signal("population_changed", population)
+
+func register_death(vname: String) -> void:
+	villagers_died += 1
+	emit_signal("villager_died", vname)

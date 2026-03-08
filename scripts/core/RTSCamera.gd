@@ -1,0 +1,73 @@
+extends Node3D
+## ═══════════════════════════════════════════════════════════
+##  RTSCamera.gd — Cámara estilo Manor Lords
+##  WASD: mover  |  Scroll: zoom  |  Click medio + arrastrar: rotar
+##  Q/E: rotar   |  Solo WASD para mover (sin edge scroll)
+## ═══════════════════════════════════════════════════════════
+
+@export var move_speed: float = 25.0
+@export var zoom_speed: float = 2.5
+@export var rotate_speed: float = 0.004
+@export var key_rotate_speed: float = 1.5
+@export var min_zoom: float = 8.0
+@export var max_zoom: float = 60.0
+
+@onready var gimbal: Node3D = $Gimbal
+@onready var camera: Camera3D = $Gimbal/Camera3D
+
+var _zoom_target: float = 25.0
+var _is_rotating: bool = false
+
+func _ready() -> void:
+	if camera:
+		_zoom_target = camera.position.z
+
+func _input(event: InputEvent) -> void:
+	# ─── Zoom con scroll ───
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom_target = max(min_zoom, _zoom_target - zoom_speed)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom_target = min(max_zoom, _zoom_target + zoom_speed)
+		# Activar/desactivar rotación con click medio
+		elif event.button_index == MOUSE_BUTTON_MIDDLE:
+			_is_rotating = event.pressed
+	
+	# ─── Rotación con click medio + arrastrar ───
+	if event is InputEventMouseMotion and _is_rotating:
+		rotation.y -= event.relative.x * rotate_speed
+
+func _process(delta: float) -> void:
+	# ─── Movimiento WASD (solo teclado, sin edge scroll) ───
+	var move_dir := Vector3.ZERO
+	
+	if Input.is_action_pressed("camera_forward"):
+		move_dir -= transform.basis.z
+	if Input.is_action_pressed("camera_back"):
+		move_dir += transform.basis.z
+	if Input.is_action_pressed("camera_left"):
+		move_dir -= transform.basis.x
+	if Input.is_action_pressed("camera_right"):
+		move_dir += transform.basis.x
+	
+	move_dir.y = 0
+	if move_dir.length() > 0:
+		move_dir = move_dir.normalized()
+	
+	# Velocidad más rápida si zoom está lejos
+	var speed_mult: float = remap(_zoom_target, min_zoom, max_zoom, 0.6, 2.0)
+	position += move_dir * move_speed * speed_mult * delta
+	
+	# ─── Rotación con Q / E ───
+	if Input.is_key_pressed(KEY_Q):
+		rotation.y += key_rotate_speed * delta
+	if Input.is_key_pressed(KEY_E):
+		rotation.y -= key_rotate_speed * delta
+	
+	# ─── Zoom suave ───
+	if camera:
+		camera.position.z = lerp(camera.position.z, _zoom_target, 6.0 * delta)
+	
+	# ─── Limitar al mundo ───
+	position.x = clamp(position.x, -10.0, 210.0)
+	position.z = clamp(position.z, -10.0, 210.0)

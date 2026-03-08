@@ -1,0 +1,747 @@
+extends CharacterBody3D
+## ═══════════════════════  Villager3D.gd ═══════════════════
+##  IA COMPLETA del aldeano — todos los estados del 2D
+## ══════════════════════════════════════════════════════════
+
+enum State {
+	IDLE, WANDERING, WALKING_HOME, SLEEPING, EATING, DRINKING,
+	SOCIALIZING, EXHAUSTED,
+	# Recolección del suelo
+	GATHERING_WALK, GATHERING_PICKUP, GATHERING_RETURN,
+	# Leñador
+	LUMBERJACK_SEARCH, LUMBERJACK_WALK, LUMBERJACK_CHOP, LUMBERJACK_RETURN,
+	# Agua
+	FETCHING_WATER, CARRYING_WATER,
+	# Buscar comida
+	FETCHING_FOOD,
+}
+
+const BASE_SPEED: float = 1.2
+const ARRIVAL_DIST: float = 1.5
+const WANDER_RADIUS: float = 15.0
+const CHOP_DURATION: float = 3.0
+
+# Modelo 3D del aldeano medieval
+const VILLAGER_MODEL: String = "res://assets/characters/medieval_villager.glb"
+
+# ── Identidad ────────────────────────────────────────────
+var villager_name: String = ""
+var gender: String = "male"
+var state: State = State.IDLE
+var state_timer: float = 0.0
+var _target_pos: Vector3 = Vector3.ZERO
+var job: String = "idle"
+var skills: Dictionary = {}
+
+# ── Necesidades ──────────────────────────────────────────
+var needs: VillagerNeeds3D = VillagerNeeds3D.new()
+
+# ── Inventario ───────────────────────────────────────────
+var inventory: Dictionary = {}
+var max_carry: int = 10
+var is_alive: bool = true
+
+# ── Hogar ────────────────────────────────────────────────
+var home_pos: Vector3 = Vector3.ZERO
+var home_ref: Dictionary = {}
+
+# ── Referencias ──────────────────────────────────────────
+var _world: Node3D = null
+var _camp_pos: Vector3 = Vector3.ZERO
+var _idle_time: float = 0.0
+
+# ── Leñador ──────────────────────────────────────────────
+var _target_tree_idx: int = -1
+var _chop_timer: float = 0.0
+
+# ── Visual ───────────────────────────────────────────────
+var _model: Node3D = null
+var _anim_timer: float = 0.0
+var _name_label: Label3D
+
+
+func _ready() -> void:
+	add_to_group("villagers")
+	var traits = VillagerNeeds3D.Trait.values()
+	needs.villager_trait = traits[randi() % traits.size()]
+	needs.age = randf_range(18.0, 35.0)
+	gender = "male" if randf() > 0.5 else "female"
+	_build_visual()
+	
+	await get_tree().process_frame
+	_world = get_tree().get_first_node_in_group("world")
+	if not _world:
+		_world = get_node_or_null("/root/Main/WorldGenerator")
+	if _world:
+		_camp_pos = _world.get_center()
+		_camp_pos.y = _world.get_height(_camp_pos.x, _camp_pos.z)
+	
+	# Campamento como hogar
+	var bm = get_node_or_null("/root/Main/BuildingManager")
+	if bm and bm.has_method("get_camp_pos"):
+		_camp_pos = bm.get_camp_pos()
+	home_pos = _camp_pos
+	state_timer = randf_range(0.5, 2.0)
+
+
+func _physics_process(delta: float) -> void:
+	if not needs.is_alive:
+		is_alive = false
+		return
+	
+	state_timer -= delta
+	_anim_timer += delta
+	
+	# Necesidades — contexto completo como en el 2D
+	var gm = get_node_or_null("/root/GameManager3D")
+	var is_night: bool = gm.is_night() if gm else false
+	var season: int = gm.season if gm else 0
+	var vm = get_node_or_null("/root/Main/VillagerManager")
+	var pop: int = vm.villagers.size() if vm else 5
+	
+	# Determinar vivienda
+	var has_home: bool = not home_ref.is_empty()
+	var has_firewood: bool = false
+	var hq: int = 0  # 0=sin casa, 1=camp, 2=house, 3=stone_house
+	if has_home and home_ref.has("pantry"):
+		has_firewood = home_ref["pantry"].get("firewood", 0) > 0
+		var btype: String = home_ref.get("type", "camp")
+		if btype == "stone_house": hq = 3
+		elif btype == "house": hq = 2
+		else: hq = 1
+	
+	needs.tick(state, delta, is_night, season, has_home, job != "idle", has_firewood, hq, pop)
+	
+	if not needs.is_alive:
+		is_alive = false
+		return
+	
+	# Schedule
+	_check_schedule()
+	
+	# Velocidad según needs
+	var speed: float = BASE_SPEED * needs.get_speed_multiplier()
+	
+	# Máquina de estados
+	_run_state(delta, speed)
+	
+	# Terreno
+	if _world:
+		var ty: float = _world.get_height(global_position.x, global_position.z)
+		global_position.y = ty
+	
+	# Animación
+	_update_animation(delta)
+	
+	move_and_slide()
+
+
+# ════════════════════════════════════════════════════════════
+#  SCHEDULE — prioridades de supervivencia
+# ════════════════════════════════════════════════════════════
+
+func _check_schedule() -> void:
+	# No interrumpir recolección ni trabajo activo
+	if state in [State.GATHERING_WALK, State.GATHERING_PICKUP, State.GATHERING_RETURN,
+		State.LUMBERJACK_WALK, State.LUMBERJACK_CHOP, State.LUMBERJACK_RETURN,
+		State.FETCHING_WATER, State.CARRYING_WATER, State.FETCHING_FOOD,
+		State.SLEEPING, State.EATING, State.DRINKING]:
+		return
+	
+	# Exhausto
+	if needs.energy <= 5.0 and state != State.EXHAUSTED:
+		_target_pos = _camp_pos
+		state = State.EXHAUSTED
+		return
+	
+	# Sed crítica
+	if needs.thirst < 25.0 and state != State.FETCHING_WATER:
+		_target_pos = _find_water_pos()
+		state = State.FETCHING_WATER
+		return
+	
+	# Ciclo día/noche
+	var gm = get_node_or_null("/root/GameManager3D")
+	if not gm: return
+	var h: float = gm.hour
+	var wake: float = 7.0
+	var bed: float = 20.0
+	if needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD: wake = 5.0; bed = 18.0
+	elif needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL: wake = 9.0; bed = 22.0
+	
+	if h >= bed or h < wake:
+		if state != State.WALKING_HOME and state != State.SLEEPING:
+			_target_pos = home_pos
+			state = State.WALKING_HOME
+	elif state == State.SLEEPING:
+		state = State.IDLE
+		state_timer = 1.0
+
+
+# ════════════════════════════════════════════════════════════
+#  MÁQUINA DE ESTADOS
+# ════════════════════════════════════════════════════════════
+
+func _run_state(delta: float, speed: float) -> void:
+	match state:
+		State.IDLE:
+			velocity = Vector3.ZERO
+			_idle_time += delta
+			if state_timer <= 0.0:
+				_decide_action()
+		
+		State.WANDERING:
+			_move_toward_target(delta, speed)
+			if _arrived() or state_timer <= 0.0:
+				state = State.IDLE
+				state_timer = randf_range(2.0, 5.0)
+				_idle_time = 0.0
+		
+		State.WALKING_HOME:
+			_move_toward_target(delta, speed)
+			if _arrived():
+				if needs.energy < 30.0:
+					state = State.SLEEPING
+					state_timer = 8.0
+				elif needs.hunger < 40.0:
+					_try_eat()
+				else:
+					state = State.IDLE
+					state_timer = 2.0
+		
+		State.SLEEPING:
+			velocity = Vector3.ZERO
+			# Despertar si: timer acabó Y energía >= 70, O energía llena
+			var can_wake: bool = false
+			var gm_s = get_node_or_null("/root/GameManager3D")
+			if gm_s:
+				var h_s: float = gm_s.hour
+				var wake_h: float = 7.0
+				if needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD: wake_h = 5.0
+				elif needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL: wake_h = 9.0
+				can_wake = h_s >= wake_h and h_s < 20.0
+			if (can_wake and needs.energy >= 70.0) or needs.energy >= 95.0:
+				state = State.IDLE
+				state_timer = 1.0
+		
+		State.EATING:
+			velocity = Vector3.ZERO
+			if state_timer <= 0.0:
+				_consume_food()
+				state = State.IDLE
+				state_timer = 1.0
+		
+		State.DRINKING:
+			velocity = Vector3.ZERO
+			if state_timer <= 0.0:
+				needs.drink(50.0)
+				state = State.IDLE
+				state_timer = 1.0
+		
+		State.SOCIALIZING:
+			velocity = Vector3.ZERO
+			if state_timer <= 0.0:
+				needs.happiness = minf(needs.happiness + 8.0, 100.0)
+				state = State.IDLE
+				state_timer = 1.0
+		
+		State.EXHAUSTED:
+			_move_toward_target(delta, speed * 0.5)
+			if _arrived():
+				# Exhausto: comer si puede, luego dormir
+				_try_eat()
+				state = State.SLEEPING
+				state_timer = 8.0
+		
+		# ═══ RECOLECCIÓN DE PILAS DEL SUELO ═══
+		State.GATHERING_WALK:
+			_move_toward_target(delta, speed)
+			if _arrived():
+				state = State.GATHERING_PICKUP
+				state_timer = 1.5
+		
+		State.GATHERING_PICKUP:
+			velocity = Vector3.ZERO
+			if state_timer <= 0.0:
+				_pickup_ground_resources()
+				if _has_inventory():
+					_target_pos = _camp_pos
+					state = State.GATHERING_RETURN
+				else:
+					state = State.IDLE
+					state_timer = 2.0
+		
+		State.GATHERING_RETURN:
+			_move_toward_target(delta, speed)
+			if _arrived():
+				_deposit_inventory()
+				state = State.IDLE
+				state_timer = randf_range(0.5, 1.5)
+		
+		# ═══ LEÑADOR ═══
+		State.LUMBERJACK_SEARCH:
+			_find_tree_to_chop()
+		
+		State.LUMBERJACK_WALK:
+			_move_toward_target(delta, speed)
+			if _arrived():
+				_chop_timer = 0.0
+				state = State.LUMBERJACK_CHOP
+		
+		State.LUMBERJACK_CHOP:
+			velocity = Vector3.ZERO
+			_chop_timer += delta
+			if _chop_timer >= CHOP_DURATION:
+				_fell_tree()
+		
+		State.LUMBERJACK_RETURN:
+			_move_toward_target(delta, speed)
+			if _arrived():
+				_deposit_inventory()
+				if job == "lumberjack":
+					state = State.LUMBERJACK_SEARCH
+				else:
+					state = State.IDLE
+					state_timer = 1.0
+		
+		# ═══ AGUA ═══
+		State.FETCHING_WATER:
+			_move_toward_target(delta, speed)
+			if _arrived():
+				needs.drink(50.0)
+				# Llenar el agua de la pantry del hogar (como el 2D)
+				if not home_ref.is_empty() and home_ref.has("pantry"):
+					home_ref["pantry"]["water"] = 10
+				# Si tiene sed satisfecha, volver a idle
+				state = State.IDLE
+				state_timer = 1.0
+		
+		State.CARRYING_WATER:
+			_move_toward_target(delta, speed)
+			if _arrived():
+				state = State.IDLE
+				state_timer = 1.0
+		
+		# ═══ BUSCAR COMIDA ═══
+		State.FETCHING_FOOD:
+			_move_toward_target(delta, speed)
+			if _arrived():
+				_try_eat()
+
+
+# ════════════════════════════════════════════════════════════
+#  DECISIONES CUANDO ESTÁ IDLE
+# ════════════════════════════════════════════════════════════
+
+func _decide_action() -> void:
+	# PRIORIDAD 1: Recoger pilas del suelo
+	var pile_pos: Vector3 = _find_nearest_ground_pile()
+	if pile_pos != Vector3.ZERO:
+		_target_pos = pile_pos
+		state = State.GATHERING_WALK
+		_idle_time = 0.0
+		return
+	
+	# PRIORIDAD 2: Comer si hambre < 50
+	if needs.hunger < 50.0:
+		_try_eat()
+		_idle_time = 0.0
+		return
+	
+	# PRIORIDAD 3: Beber si sed < 40
+	if needs.thirst < 40.0:
+		_target_pos = _find_water_pos()
+		state = State.FETCHING_WATER
+		_idle_time = 0.0
+		return
+	
+	# PRIORIDAD 4: Reabastecimiento de leña (otoño/invierno)
+	var gm = get_node_or_null("/root/GameManager3D")
+	if gm and (gm.season == 2 or gm.season == 3):  # AUTUMN or WINTER
+		if not home_ref.is_empty() and home_ref.has("pantry"):
+			var fw: int = home_ref["pantry"].get("firewood", 0)
+			if fw < 3 and gm.resources.get("wood", 0) > 0:
+				if gm.spend_resource("wood", 1):
+					home_ref["pantry"]["firewood"] = fw + 1
+					gm.emit_signal("notification",
+						"🪵 %s preparó leña para su hogar" % villager_name, "info")
+	
+	# PRIORIDAD 5: Trabajo asignado
+	if job == "lumberjack" and needs.energy > 25.0:
+		state = State.LUMBERJACK_SEARCH
+		_idle_time = 0.0
+		return
+	
+	# PRIORIDAD 6: Recolección pasiva (idle mucho tiempo → talar árbol)
+	if _idle_time > 10.0 and needs.energy > 30.0:
+		_idle_time = 0.0
+		# Solo adultos
+		if needs.age_category == "adult":
+			var tree_pos: Vector3 = _find_tree_pos()
+			if tree_pos != Vector3.ZERO:
+				_target_pos = tree_pos
+				state = State.LUMBERJACK_WALK
+				var gm2 = get_node_or_null("/root/GameManager3D")
+				if gm2: gm2.emit_signal("notification",
+					"🪓 %s fue a recolectar madera (sin trabajo)" % villager_name, "info")
+				return
+	
+	# PRIORIDAD 7: Socializar
+	var social_chance: float = 0.05
+	if needs.villager_trait == VillagerNeeds3D.Trait.SOCIABLE: social_chance = 0.3
+	elif needs.villager_trait == VillagerNeeds3D.Trait.NORMAL: social_chance = 0.10
+	if randf() < social_chance:
+		var partner_pos: Vector3 = _find_idle_villager_pos()
+		if partner_pos != Vector3.ZERO:
+			_target_pos = partner_pos
+			state = State.SOCIALIZING
+			state_timer = randf_range(3.0, 6.0)
+			return
+	
+	# Vagar
+	var angle: float = randf() * TAU
+	var dist: float = randf_range(3.0, WANDER_RADIUS)
+	_target_pos = _camp_pos + Vector3(cos(angle), 0, sin(angle)) * dist
+	if _world:
+		if _world._is_water(_target_pos.x, _target_pos.z):
+			_target_pos = global_position + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
+		_target_pos.y = _world.get_height(_target_pos.x, _target_pos.z)
+	state = State.WANDERING
+	state_timer = randf_range(4.0, 10.0)
+
+
+# ════════════════════════════════════════════════════════════
+#  COMIDA
+# ════════════════════════════════════════════════════════════
+
+func _try_eat() -> void:
+	# Intentar comer del FoodManager
+	var fm = get_node_or_null("/root/Main/FoodManager")
+	if fm and fm.has_method("villager_eat"):
+		var result: Dictionary = fm.villager_eat(self)
+		if result.get("success", false):
+			state = State.EATING
+			state_timer = 2.5
+			return
+	# Comer de inventario (bayas)
+	if inventory.get("berries", 0) > 0:
+		inventory["berries"] -= 1
+		needs.feed(20.0)
+		needs.register_meal("berries")
+		state = State.EATING
+		state_timer = 2.0
+		return
+	# Sin comida, ir a buscar bayas
+	var berry_pos: Vector3 = _find_nearest_berry()
+	if berry_pos != Vector3.ZERO:
+		_target_pos = berry_pos
+		state = State.FETCHING_FOOD
+	else:
+		state = State.IDLE
+		state_timer = 3.0
+
+
+func _consume_food() -> void:
+	needs.feed(30.0)
+	needs.register_meal("generic")
+
+
+# ════════════════════════════════════════════════════════════
+#  RECOLECCIÓN
+# ════════════════════════════════════════════════════════════
+
+func _pickup_ground_resources() -> void:
+	"""Recoger recursos de pilas del suelo (NO de arbustos)."""
+	var main_node = get_node_or_null("/root/Main")
+	if not main_node: return
+	
+	for child in main_node.get_children():
+		if not is_instance_valid(child): continue
+		if not (child is Node3D and child.has_meta("resource_pile")): continue
+		if global_position.distance_to(child.global_position) > 3.0: continue
+		
+		var pile_type: String = child.get_meta("resource_type", "wood")
+		var pile_amount: int = child.get_meta("resource_amount", 0)
+		if pile_amount <= 0: continue
+		
+		var take: int = mini(pile_amount, max_carry - _get_inventory_total())
+		if take <= 0: continue
+		
+		inventory[pile_type] = inventory.get(pile_type, 0) + take
+		var remaining: int = pile_amount - take
+		child.set_meta("resource_amount", remaining)
+		
+		# Actualizar label visual
+		var lbl = child.get_node_or_null("Label")
+		if lbl and is_instance_valid(lbl):
+			var icon: String = child.get_meta("pile_icon", "📦")
+			lbl.text = "%s ×%d" % [icon, remaining]
+		
+		if remaining <= 0:
+			child.queue_free()
+		return
+
+
+func _deposit_inventory() -> void:
+	"""Depositar inventario: comida al FoodManager, materiales al GameManager."""
+	var gm = get_node_or_null("/root/GameManager3D")
+	var fm = get_node_or_null("/root/Main/FoodManager")
+	
+	# Tipos de comida (van al FoodManager)
+	var food_types: Array[String] = ["berries", "apple", "cooked_meat", "vegetable", "bread", "raw_meat", "fish"]
+	
+	for res in inventory.keys():
+		var amount: int = inventory[res]
+		if amount <= 0: continue
+		
+		if res in food_types and fm and fm.has_method("add_food_to_village"):
+			fm.add_food_to_village(res, amount)
+		elif gm:
+			gm.add_resource(res, amount)
+	
+	if not inventory.is_empty():
+		var summary: String = ""
+		for res in inventory:
+			if inventory[res] > 0:
+				summary += " %s×%d" % [res, inventory[res]]
+		if summary != "":
+			var gm2 = get_node_or_null("/root/GameManager3D")
+			if gm2: gm2.emit_signal("notification",
+				"📦 %s depositó%s" % [villager_name, summary], "success")
+	
+	inventory.clear()
+
+
+# ════════════════════════════════════════════════════════════
+#  LEÑADOR
+# ════════════════════════════════════════════════════════════
+
+func _find_tree_to_chop() -> void:
+	var tm = get_node_or_null("/root/Main/TreeManager")
+	if not tm:
+		state = State.IDLE
+		state_timer = 5.0
+		return
+	
+	var tree_idx: int = tm.get_nearest_tree(global_position, 40.0)
+	if tree_idx < 0:
+		state = State.IDLE
+		state_timer = 5.0
+		return
+	
+	_target_tree_idx = tree_idx
+	_target_pos = tm.get_tree_position(tree_idx)
+	if _world:
+		_target_pos.y = _world.get_height(_target_pos.x, _target_pos.z)
+	state = State.LUMBERJACK_WALK
+
+
+func _fell_tree() -> void:
+	var tm = get_node_or_null("/root/Main/TreeManager")
+	if tm and _target_tree_idx >= 0:
+		tm.remove_tree(_target_tree_idx)
+	
+	var amount: int = randi_range(2, 4)
+	inventory["wood"] = inventory.get("wood", 0) + amount
+	_target_tree_idx = -1
+	
+	var gm = get_node_or_null("/root/GameManager3D")
+	if gm: gm.emit_signal("notification",
+		"🪓 %s taló un árbol (+%d 🪵)" % [villager_name, amount], "info")
+	
+	if _get_inventory_total() >= max_carry:
+		_target_pos = _camp_pos
+		state = State.LUMBERJACK_RETURN
+	elif job == "lumberjack":
+		state = State.LUMBERJACK_SEARCH
+	else:
+		_target_pos = _camp_pos
+		state = State.LUMBERJACK_RETURN
+
+
+func _find_tree_pos() -> Vector3:
+	var tm = get_node_or_null("/root/Main/TreeManager")
+	if not tm: return Vector3.ZERO
+	var idx: int = tm.get_nearest_tree(global_position, 30.0)
+	if idx < 0: return Vector3.ZERO
+	_target_tree_idx = idx
+	return tm.get_tree_position(idx)
+
+
+# ════════════════════════════════════════════════════════════
+#  BÚSQUEDA DE RECURSOS
+# ════════════════════════════════════════════════════════════
+
+func _find_nearest_ground_pile() -> Vector3:
+	var main_node = get_node_or_null("/root/Main")
+	if not main_node: return Vector3.ZERO
+	var best_pos: Vector3 = Vector3.ZERO
+	var best_dist: float = 30.0
+	for child in main_node.get_children():
+		if not is_instance_valid(child): continue
+		if child is Node3D and child.has_meta("resource_pile"):
+			# BUG FIX: verificar que la pila tenga recursos
+			var amount: int = child.get_meta("resource_amount", 0)
+			if amount <= 0: continue
+			var d: float = global_position.distance_to(child.global_position)
+			if d < best_dist:
+				best_dist = d
+				best_pos = child.global_position
+	return best_pos
+
+
+func _find_nearest_berry() -> Vector3:
+	var bm = get_node_or_null("/root/Main/BerryPatchManager")
+	if not bm or not bm.has_method("get_nearest_patch_pos"):
+		return Vector3.ZERO
+	return bm.get_nearest_patch_pos(global_position, 25.0)
+
+
+func _find_water_pos() -> Vector3:
+	var bm = get_node_or_null("/root/Main/BuildingManager")
+	if bm and bm.has_method("has_well") and bm.has_well():
+		return bm.get_well_pos()
+	# Buscar punto de agua en el mundo
+	if _world and _world.has_method("get_nearest_water"):
+		return _world.get_nearest_water(global_position)
+	return _camp_pos
+
+
+func _find_idle_villager_pos() -> Vector3:
+	var vm = get_node_or_null("/root/Main/VillagerManager")
+	if not vm: return Vector3.ZERO
+	for v in vm.villagers:
+		if v == self: continue
+		if not is_instance_valid(v): continue
+		if v.state == State.IDLE or v.state == State.WANDERING:
+			if global_position.distance_to(v.global_position) < 20.0:
+				return v.global_position
+	return Vector3.ZERO
+
+
+func _has_inventory() -> bool:
+	for key in inventory:
+		if inventory[key] > 0: return true
+	return false
+
+func _get_inventory_total() -> int:
+	var total: int = 0
+	for key in inventory: total += inventory[key]
+	return total
+
+
+# ════════════════════════════════════════════════════════════
+#  MOVIMIENTO
+# ════════════════════════════════════════════════════════════
+
+func _move_toward_target(delta: float, speed: float) -> void:
+	var dir: Vector3 = _target_pos - global_position
+	dir.y = 0
+	if dir.length() > ARRIVAL_DIST:
+		dir = dir.normalized()
+		velocity.x = dir.x * speed
+		velocity.z = dir.z * speed
+		# Evitar agua
+		if _world:
+			var next_x: float = global_position.x + velocity.x * delta * 2.0
+			var next_z: float = global_position.z + velocity.z * delta * 2.0
+			if _world._is_water(next_x, next_z):
+				velocity.x = -velocity.x * 0.5 + randf_range(-0.5, 0.5)
+				velocity.z = -velocity.z * 0.5 + randf_range(-0.5, 0.5)
+	else:
+		velocity.x = 0
+		velocity.z = 0
+
+
+func _arrived() -> bool:
+	var flat := Vector2(global_position.x, global_position.z)
+	var flat_t := Vector2(_target_pos.x, _target_pos.z)
+	return flat.distance_to(flat_t) < ARRIVAL_DIST
+
+
+# ════════════════════════════════════════════════════════════
+#  VISUAL
+# ════════════════════════════════════════════════════════════
+
+func _build_visual() -> void:
+	var packed = load(VILLAGER_MODEL)
+	if packed:
+		_model = packed.instantiate()
+		_model.scale = Vector3.ONE * 0.5
+		_model.position.y = 0.0
+		add_child(_model)
+	else:
+		# Fallback: cubo simple si no se encuentra el modelo
+		push_warning("No se encontró el modelo del aldeano: " + VILLAGER_MODEL)
+		_model = Node3D.new()
+		add_child(_model)
+		var mesh_inst := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.3, 0.5, 0.2)
+		mesh_inst.mesh = mesh
+		mesh_inst.position.y = 0.25
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.45, 0.28, 0.15)
+		mesh_inst.material_override = mat
+		_model.add_child(mesh_inst)
+	
+	_add_label_and_collision()
+
+
+func _add_label_and_collision() -> void:
+	_name_label = Label3D.new()
+	_name_label.text = villager_name
+	_name_label.position.y = 1.0
+	_name_label.font_size = 28
+	_name_label.pixel_size = 0.004
+	_name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_name_label.no_depth_test = true
+	_name_label.modulate = Color(1, 1, 1, 0.85)
+	add_child(_name_label)
+	
+	var col := CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.2
+	shape.height = 0.6
+	col.shape = shape
+	col.position.y = 0.3
+	add_child(col)
+
+
+func _update_animation(delta: float) -> void:
+	if not _model: return
+	var spd: float = Vector2(velocity.x, velocity.z).length()
+	
+	# Flip/Rotate hacia dirección de movimiento
+	if spd > 0.1:
+		var dir: Vector3 = velocity.normalized()
+		if dir.length_squared() > 0.01:
+			rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), delta * 6.0)
+	
+	match state:
+		State.SLEEPING:
+			_model.rotation.z = PI * 0.5
+			_model.position.y = 0.1
+		State.EATING, State.DRINKING:
+			_model.rotation.z = 0
+			_model.position.y = sin(_anim_timer * 3.0) * 0.02
+		_:
+			_model.rotation.z = 0
+			if spd > 0.1:
+				# Bobeo al caminar
+				_model.position.y = abs(sin(_anim_timer * 8.0)) * 0.04
+			else:
+				# Respiración
+				_model.position.y = sin(_anim_timer * 1.5) * 0.01
+	
+	# Inventario label
+	if _name_label:
+		if _has_inventory():
+			var items: String = ""
+			for res in inventory:
+				if inventory[res] > 0:
+					var icons: Dictionary = {"wood": "🪵", "stone": "🪨", "berries": "🫐", "food": "🍖"}
+					items += "%s%d " % [icons.get(res, "📦"), inventory[res]]
+			_name_label.text = "%s\n%s" % [villager_name, items]
+		else:
+			_name_label.text = villager_name
