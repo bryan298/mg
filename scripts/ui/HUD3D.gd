@@ -35,7 +35,20 @@ var _gm: Node = null
 
 # ── Notificaciones y construcción ───────────────────────
 @onready var _notif_container: VBoxContainer = $NotifContainer
-@onready var _build_vbox: VBoxContainer = $BuildPanel/BPVBox
+@onready var _build_icons_hbox: HBoxContainer = $BuildPanel/BPVBox/BuildIconsHBox
+@onready var _build_tooltip: PanelContainer = $BuildTooltip
+@onready var _tooltip_title: Label = $BuildTooltip/TooltipVBox/BuildTitle
+@onready var _tooltip_desc: Label = $BuildTooltip/TooltipVBox/BuildDesc
+@onready var _tooltip_cost_hbox: HBoxContainer = $BuildTooltip/TooltipVBox/CostHBox
+@onready var _tooltip_build_btn: Button = $BuildTooltip/TooltipVBox/BuildButton
+var _hovered_building: String = ""
+var _build_descriptions: Dictionary = {
+	"house": "Vivienda para 4 aldeanos. Protege del frío y lluvia.",
+	"lumberjack": "Taller de leñador. Asigna un trabajador para talar árboles.",
+	"well": "Pozo de agua. Los aldeanos beben aquí para saciar su sed.",
+	"storehouse": "Almacén central. Guarda madera y piedra extra.",
+	"granary": "Granero. Almacena comida para los aldeanos.",
+}
 
 # ── Estado interno ──────────────────────────────────────
 var _bars: Dictionary = {}
@@ -122,16 +135,126 @@ func _build_construction_buttons() -> void:
 	var types: Array = BD.get_buildable()
 	for btype in types:
 		var data: Dictionary = BD.get_building(btype)
-		var cost_str: String = ""
-		for res in data.get("cost", {}):
-			var icons: Dictionary = {"wood": "🪵", "stone": "🪨"}
-			cost_str += "%s%d " % [icons.get(res, res), data["cost"][res]]
 		
-		var btn := Button.new()
-		btn.text = "%s %s — %s" % [data.get("icon", "🏠"), data.get("name", btype), cost_str]
-		btn.add_theme_font_size_override("font_size", 11)
-		btn.pressed.connect(_on_build_pressed.bind(btype))
-		_build_vbox.add_child(btn)
+		# ── Tarjeta de ícono estilo Manor Lords ──
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(60, 60)
+		var card_style := StyleBoxFlat.new()
+		card_style.bg_color = Color(0.10, 0.09, 0.07, 0.85)
+		card_style.set_corner_radius_all(8)
+		card_style.set_border_width_all(2)
+		card_style.border_color = Color(0.45, 0.38, 0.18, 0.6)
+		card_style.shadow_color = Color(0, 0, 0, 0.4)
+		card_style.shadow_size = 4
+		card_style.shadow_offset = Vector2(0, 2)
+		card.add_theme_stylebox_override("panel", card_style)
+		
+		# Contenido: ícono grande centrado
+		var vbox := VBoxContainer.new()
+		vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+		card.add_child(vbox)
+		
+		var icon_lbl := Label.new()
+		icon_lbl.text = data.get("icon", "🏠")
+		icon_lbl.add_theme_font_size_override("font_size", 24)
+		icon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vbox.add_child(icon_lbl)
+		
+		var name_lbl := Label.new()
+		name_lbl.text = data.get("name", btype)
+		name_lbl.add_theme_font_size_override("font_size", 8)
+		name_lbl.add_theme_color_override("font_color", Color(0.75, 0.70, 0.50))
+		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vbox.add_child(name_lbl)
+		
+		# Hacer clickeable con un Button invisible encima
+		var click_btn := Button.new()
+		click_btn.flat = true
+		click_btn.anchors_preset = Control.PRESET_FULL_RECT
+		click_btn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		click_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		click_btn.pressed.connect(_on_build_pressed.bind(btype))
+		click_btn.mouse_entered.connect(_on_build_hover.bind(btype, card))
+		click_btn.mouse_exited.connect(_on_build_unhover.bind(card))
+		card.add_child(click_btn)
+		
+		_build_icons_hbox.add_child(card)
+	
+	# Botón de construir del tooltip
+	_tooltip_build_btn.pressed.connect(func(): if _hovered_building != "": _on_build_pressed(_hovered_building))
+
+
+func _on_build_hover(btype: String, card: PanelContainer) -> void:
+	_hovered_building = btype
+	var BD = preload("res://scripts/buildings/BuildingData3D.gd")
+	var data: Dictionary = BD.get_building(btype)
+	
+	# Resaltar tarjeta
+	var highlight_style := StyleBoxFlat.new()
+	highlight_style.bg_color = Color(0.18, 0.15, 0.08, 0.95)
+	highlight_style.set_corner_radius_all(8)
+	highlight_style.set_border_width_all(2)
+	highlight_style.border_color = Color(0.85, 0.70, 0.25, 0.9)
+	highlight_style.shadow_color = Color(0.6, 0.45, 0.1, 0.3)
+	highlight_style.shadow_size = 8
+	highlight_style.shadow_offset = Vector2(0, 0)
+	card.add_theme_stylebox_override("panel", highlight_style)
+	
+	# Actualizar tooltip
+	_tooltip_title.text = data.get("name", btype)
+	_tooltip_desc.text = _build_descriptions.get(btype, "")
+	
+	# Limpiar costos previos
+	for child in _tooltip_cost_hbox.get_children():
+		child.queue_free()
+	
+	# Agregar costos con íconos
+	var cost: Dictionary = data.get("cost", {})
+	var res_icons: Dictionary = {"wood": "🪵", "stone": "🪨"}
+	var res_colors: Dictionary = {"wood": Color(0.75, 0.55, 0.25), "stone": Color(0.65, 0.65, 0.7)}
+	for res_name in cost:
+		var cost_item := HBoxContainer.new()
+		cost_item.add_theme_constant_override("separation", 4)
+		var icon := Label.new()
+		icon.text = res_icons.get(res_name, res_name)
+		icon.add_theme_font_size_override("font_size", 16)
+		cost_item.add_child(icon)
+		var val := Label.new()
+		val.text = str(cost[res_name])
+		val.add_theme_font_size_override("font_size", 14)
+		val.add_theme_color_override("font_color", res_colors.get(res_name, Color(0.9, 0.9, 0.8)))
+		cost_item.add_child(val)
+		_tooltip_cost_hbox.add_child(cost_item)
+	
+	# Estilo del botón construir
+	var btn_style := StyleBoxFlat.new()
+	btn_style.bg_color = Color(0.15, 0.25, 0.10, 0.9)
+	btn_style.set_corner_radius_all(6)
+	btn_style.set_border_width_all(1)
+	btn_style.border_color = Color(0.4, 0.6, 0.2, 0.7)
+	_tooltip_build_btn.add_theme_stylebox_override("normal", btn_style)
+	var btn_hover := btn_style.duplicate()
+	btn_hover.bg_color = Color(0.2, 0.35, 0.12, 1.0)
+	btn_hover.border_color = Color(0.5, 0.8, 0.3, 1.0)
+	_tooltip_build_btn.add_theme_stylebox_override("hover", btn_hover)
+	_tooltip_build_btn.add_theme_color_override("font_color", Color(0.85, 0.95, 0.6))
+	
+	_build_tooltip.visible = true
+
+
+func _on_build_unhover(card: PanelContainer) -> void:
+	_hovered_building = ""
+	# Restaurar estilo normal
+	var normal_style := StyleBoxFlat.new()
+	normal_style.bg_color = Color(0.10, 0.09, 0.07, 0.85)
+	normal_style.set_corner_radius_all(8)
+	normal_style.set_border_width_all(2)
+	normal_style.border_color = Color(0.45, 0.38, 0.18, 0.6)
+	normal_style.shadow_color = Color(0, 0, 0, 0.4)
+	normal_style.shadow_size = 4
+	normal_style.shadow_offset = Vector2(0, 2)
+	card.add_theme_stylebox_override("panel", normal_style)
+	_build_tooltip.visible = false
 
 
 func _build_bar(key: String, label_text: String, fill_color: Color, bg_color: Color) -> void:
@@ -294,8 +417,14 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var mouse: Vector2 = get_viewport().get_mouse_position()
+		# No seleccionar si click es en el panel de construcción o tooltip
+		var build_panel: PanelContainer = $BuildPanel
+		if build_panel and build_panel.get_global_rect().has_point(mouse):
+			return
+		if _build_tooltip.visible and _build_tooltip.get_global_rect().has_point(mouse):
+			return
 		if _villager_panel.visible:
-			var mouse: Vector2 = get_viewport().get_mouse_position()
 			if _villager_panel.get_global_rect().has_point(mouse):
 				return
 		_try_select()

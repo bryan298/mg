@@ -46,20 +46,23 @@ content_margin_top = 10.0
 content_margin_bottom = 10.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_build_panel"]
-bg_color = Color(0.06, 0.06, 0.1, 0.94)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.6, 0.5, 0.2, 0.6)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-content_margin_left = 10.0
-content_margin_right = 10.0
-content_margin_top = 8.0
-content_margin_bottom = 8.0
+bg_color = Color(0.05, 0.05, 0.07, 0.75)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.5, 0.42, 0.2, 0.45)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+content_margin_left = 8.0
+content_margin_right = 8.0
+content_margin_top = 6.0
+content_margin_bottom = 6.0
+shadow_color = Color(0, 0, 0, 0.35)
+shadow_size = 8
+shadow_offset = Vector2(0, 2)
 
 [node name="HUD" type="CanvasLayer"]
 layer = 10
@@ -359,25 +362,71 @@ theme_override_constants/separation = 4
 
 [node name="BuildPanel" type="PanelContainer" parent="."]
 anchors_preset = 0
-anchor_left = 1.0
-anchor_right = 1.0
+anchor_left = 0.5
+anchor_right = 0.5
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = -280.0
-offset_right = -8.0
-offset_top = -220.0
-offset_bottom = -8.0
+offset_left = -200.0
+offset_right = 200.0
+offset_top = -80.0
+offset_bottom = -10.0
 theme_override_styles/panel = SubResource("StyleBoxFlat_build_panel")
 
 [node name="BPVBox" type="VBoxContainer" parent="BuildPanel"]
 layout_mode = 2
 theme_override_constants/separation = 4
+alignment = 2
 
-[node name="BuildTitle" type="Label" parent="BuildPanel/BPVBox"]
+[node name="BuildIconsHBox" type="HBoxContainer" parent="BuildPanel/BPVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.9, 0.8, 0.5, 1)
-theme_override_font_sizes/font_size = 14
-text = "🏗️ Construir"
+alignment = 1
+theme_override_constants/separation = 8
+
+[node name="BuildTooltip" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 0
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -160.0
+offset_right = 160.0
+offset_top = -240.0
+offset_bottom = -90.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_build_panel")
+
+[node name="TooltipVBox" type="VBoxContainer" parent="BuildTooltip"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BuildTitle" type="Label" parent="BuildTooltip/TooltipVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.85, 0.45, 1)
+theme_override_font_sizes/font_size = 16
+text = "Casa"
+horizontal_alignment = 1
+
+[node name="BuildDesc" type="Label" parent="BuildTooltip/TooltipVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.68, 0.55, 1)
+theme_override_font_sizes/font_size = 10
+text = "Vivienda para 4 aldeanos"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="CostSep" type="HSeparator" parent="BuildTooltip/TooltipVBox"]
+layout_mode = 2
+theme_override_colors/separator = Color(0.5, 0.42, 0.2, 0.4)
+
+[node name="CostHBox" type="HBoxContainer" parent="BuildTooltip/TooltipVBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 16
+
+[node name="BuildButton" type="Button" parent="BuildTooltip/TooltipVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "⚒ Construir"
 
 [node name="FPSLabel" type="Label" parent="."]
 anchors_preset = 0
