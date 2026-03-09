@@ -16,6 +16,9 @@ const LOD_SIMPLIFIED_DIST: float = 100.0 # LOD 1: movimiento directo
 var _lod_timer: float = 0.0
 const LOD_UPDATE_INTERVAL: float = 1.0 # Actualizar LOD cada 1 segundo
 
+# ── MultiMesh para LOD 1 (batched rendering) ──────
+var _villager_mm: Node = null # VillagerMultiMesh instance
+
 const INITIAL_VILLAGERS: int = 5
 const NAMES: Array[String] = [
 	"Aldric", "Brunhild", "Conrad", "Dagmar", "Erika",
@@ -52,6 +55,13 @@ func _ready() -> void:
 		_camp_pos = _world.get_center()
 		_camp_pos.y = _world.get_height(_camp_pos.x, _camp_pos.z)
 		_spawn_initial_villagers()
+	
+	# Crear MultiMesh para LOD 1 (batched rendering)
+	var mm_script = load("res://scripts/entities/VillagerMultiMesh.gd")
+	_villager_mm = Node3D.new()
+	_villager_mm.set_script(mm_script)
+	_villager_mm.name = "VillagerMultiMesh"
+	add_child(_villager_mm)
 
 
 func _process(delta: float) -> void:
@@ -59,6 +69,9 @@ func _process(delta: float) -> void:
 	if _lod_timer <= 0.0:
 		_lod_timer = LOD_UPDATE_INTERVAL
 		_update_lod_levels()
+		# Actualizar MultiMesh con posiciones de aldeanos LOD 1
+		if _villager_mm and _villager_mm.has_method("update_instances"):
+			_villager_mm.update_instances(villagers)
 	_process_contagion()
 
 
@@ -86,22 +99,25 @@ func _update_lod_levels() -> void:
 
 func _apply_lod(v: CharacterBody3D, new_lod: int) -> void:
 	"""Aplicar cambios visuales y de físicas al cambiar LOD."""
-	var _old_lod: int = v._lod_level
 	v._lod_level = new_lod
+	
+	# NavigationAgent3D: desactivar para LOD 1+ (ahorra queries)
+	if v._nav_agent:
+		v._nav_agent.set_physics_process(new_lod == 0)
 	
 	# Visual toggle
 	if new_lod == 0:
-		# Full: modelo visible, animaciones activas, label visible (debug)
+		# Full: modelo individual visible, animaciones activas
 		if v._model: v._model.visible = true
 		if v._anim_player: v._anim_player.active = true
 		if v._name_label: v._name_label.visible = OS.is_debug_build()
-		v.collision_layer = 2 # Restaurar colisión
+		v.collision_layer = 2
 	elif new_lod == 1:
-		# Simplified: modelo visible pero sin animaciones
-		if v._model: v._model.visible = true
+		# Simplified: modelo OCULTO (se renderiza via MultiMesh)
+		if v._model: v._model.visible = false
 		if v._anim_player: v._anim_player.active = false
 		if v._name_label: v._name_label.visible = false
-		v.collision_layer = 0 # Sin colisión (no necesita)
+		v.collision_layer = 0
 	else:
 		# Logic-only: invisible, sin físicas
 		if v._model: v._model.visible = false

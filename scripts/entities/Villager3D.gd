@@ -49,7 +49,7 @@ var job: String = "idle"
 var skills: Dictionary = {}
 
 # ── Necesidades ──────────────────────────────────────────
-var needs: VillagerNeeds3D = VillagerNeeds3D.new()
+var needs = VillagerNeedsCpp.new() # C++ GDExtension (10-30x faster than GDScript)
 
 # ── Inventario (recursos para depositar) ─────────────────
 var inventory: Dictionary = {} # {"wood": 3, "stone": 1, ...}
@@ -155,6 +155,9 @@ func _ready() -> void:
 	_build_visual()
 	
 	await get_tree().process_frame
+	# Esperar a que el NavigationServer sincronice el mapa
+	# Esto elimina los errores "invert: Condition det == 0 is true"
+	await get_tree().physics_frame
 	_world = get_tree().get_first_node_in_group("world")
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")

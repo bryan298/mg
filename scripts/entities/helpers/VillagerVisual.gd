@@ -4,7 +4,7 @@ extends RefCounted
 ##  VillagerVisual.gd — Visual, animación y UI del aldeano
 ## ═══════════════════════════════════════════════════════════
 
-var v: Variant  # Referencia al villager
+var v: Variant # Referencia al villager
 
 func _init(villager) -> void:
 	v = villager
@@ -109,9 +109,9 @@ func update_animation(delta: float) -> void:
 	var anim_speed: float = 1.0
 	
 	# Penalización si lleva carga o está herido
-	if v.state in v.needs.HAULING_STATES:
-		anim_speed = 0.7  # Animación más pesada
-	elif v.state in v.needs.WORKING_STATES:
+	if v.state == Villager3D.State.HAULING_TO_SITE:
+		anim_speed = 0.7 # Animación más pesada
+	elif v.state in [Villager3D.State.GATHERING_PICKUP, Villager3D.State.LUMBERJACK_CHOP, Villager3D.State.CONSTRUCTING]:
 		anim_speed = 0.9
 		
 	# Afectar por cansancio/salud general
@@ -127,12 +127,12 @@ func update_animation(delta: float) -> void:
 		v.State.GATHERING_PICKUP, v.State.DEPOSITING:
 			_play_animation("Pickup")
 		v.State.LUMBERJACK_CHOP, v.State.CONSTRUCTING:
-			_play_animation("Chop")  # Reutilizar animación de talar como martillar
+			_play_animation("Chop") # Reutilizar animación de talar como martillar
 		_:
 			if spd > 0.1:
 				if v.state == v.State.FLEEING_WOLF:
 					_play_animation("Run")
-					anim_speed = maxf(anim_speed, 1.2)  # Adrenalina
+					anim_speed = maxf(anim_speed, 1.2) # Adrenalina
 				else:
 					_play_animation("Walk")
 			else:
