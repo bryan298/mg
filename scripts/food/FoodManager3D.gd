@@ -68,22 +68,14 @@ func _apply_food_effects(villager: Node, food) -> Dictionary:
 		villager.needs.sickness_timer = randf_range(3.0, 6.0)
 	
 	total_food_eaten += 1
-	return {"success": true, "food_name": data.get("name", "?"), "food_icon": data.get("icon", "?")}
-
-
-func take_food_for_pocket() -> Dictionary:
-	"""Tomar comida del almacén SIN aplicar efectos nutricionales (para bolsillo)."""
-	if _village_storage.has_food():
-		var food = _village_storage.take_best_food(true)
-		if food:
-			var data: Dictionary = _FDB.get_food(food.food_id)
-			# Actualizar contador global
-			var gm = get_node_or_null("/root/GameManager3D")
-			if gm:
-				gm.resources["food"] = get_total_food_count()
-				gm.emit_signal("resources_changed", gm.resources)
-			return {"success": true, "food_name": data.get("name", "?"), "food_icon": data.get("icon", "?")}
-	return {"success": false}
+	var leftover: int = maxi(food.quantity, 0)
+	return {
+		"success": true, 
+		"food_name": data.get("name", "?"), 
+		"food_icon": data.get("icon", "?"),
+		"food_id": food.food_id,
+		"leftover_servings": leftover
+	}
 
 
 func add_food_to_village(food_id: String, qty: int = 1) -> int:

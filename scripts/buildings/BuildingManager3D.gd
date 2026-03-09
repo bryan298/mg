@@ -76,8 +76,8 @@ func _register_camp(pos: Vector3) -> void:
 ##  API — CONSTRUCCIÓN POR FASES
 ## ═══════════════════════════════════════════════════════════
 
-func place_blueprint(btype: String, pos: Vector3) -> Dictionary:
-	return _construction.place_blueprint(btype, pos)
+func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> Dictionary:
+	return _construction.place_blueprint(btype, pos, rot_y)
 
 func place_house_plot(plot_data: Dictionary) -> Dictionary:
 	"""Colocar parcela de casa estilo Manor Lords con valla."""

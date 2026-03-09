@@ -178,7 +178,7 @@ func reset(new_type: String) -> void:
 	_state_timer = randf_range(1.0, 3.0)
 	_cached_threat = null
 	_detect_timer = 0.0
-	_flee_from = Vector3.ZERO
+	_flee_from = null
 	_zigzag_timer = 0.0
 	spawn_pos = global_position
 
@@ -411,7 +411,7 @@ func _die() -> void:
 	velocity = Vector3.ZERO
 	collision_layer = 0
 	
-	# Drop meat al FoodManager
+	# Drop meat al FoodManager (con protección contra pérdida de datos)
 	var main = get_node_or_null("/root/Main")
 	var fm = main.get_node_or_null("FoodManager") if main else null
 	var meat_amount: int = 1
@@ -419,8 +419,18 @@ func _die() -> void:
 		"fawn": meat_amount = 1
 		"doe": meat_amount = 2
 		"buck": meat_amount = 3
+	
+	var added: int = 0
 	if fm and fm.has_method("add_food_to_village"):
-		fm.add_food_to_village("raw_meat", meat_amount)
+		added = fm.add_food_to_village("raw_meat", meat_amount)
+	
+	var leftover: int = meat_amount - added
+	if leftover > 0 and main:
+		# Almacén lleno — spawnear carne en el suelo para que la recojan después
+		_spawn_meat_pile(main, global_position, leftover)
+		if _gm:
+			_gm.emit_signal("notification",
+				"⚠️ Almacén lleno: %d 🥩 quedaron en el suelo" % leftover, "warning")
 	
 	if _gm:
 		_gm.emit_signal("notification", "🦌💀 Un ciervo fue cazado (+%d 🥩)" % meat_amount, "info")
@@ -434,3 +444,39 @@ func _die() -> void:
 		set_physics_process(false)
 		set_process(false)
 	)
+
+
+func _spawn_meat_pile(main_node: Node, pos: Vector3, amount: int) -> void:
+	"""Crear una pila de carne en el suelo cuando el almacén está lleno."""
+	var pile := Node3D.new()
+	pile.name = "Pile_food_raw_meat"
+	pile.position = pos + Vector3(randf_range(-0.5, 0.5), 0, randf_range(-0.5, 0.5))
+	
+	pile.set_meta("resource_pile", true)
+	pile.add_to_group("resource_piles")
+	pile.set_meta("resource_type", "raw_meat")
+	pile.set_meta("resource_amount", amount)
+	pile.set_meta("pile_icon", "🥩")
+	
+	var mesh_inst := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.25, 0.12, 0.2)
+	mesh_inst.mesh = mesh
+	mesh_inst.position.y = 0.06
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.65, 0.2, 0.2)
+	mesh_inst.material_override = mat
+	pile.add_child(mesh_inst)
+	
+	var lbl := Label3D.new()
+	lbl.name = "Label"
+	lbl.text = "🥩 ×%d" % amount
+	lbl.position.y = 0.4
+	lbl.font_size = 20
+	lbl.pixel_size = 0.004
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.modulate = Color(1, 1, 1, 0.85)
+	pile.add_child(lbl)
+	
+	main_node.add_child(pile)

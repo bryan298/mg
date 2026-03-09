@@ -4,6 +4,8 @@ extends RefCounted
 ##  VillagerWork.gd — Lógica de trabajo: leñador, recolección, inventario
 ## ═══════════════════════════════════════════════════════════
 
+const _FoodDB = preload("res://scripts/food/FoodDatabase3D.gd")
+
 var v: Variant  # Referencia al villager
 
 func _init(villager) -> void:
@@ -138,31 +140,45 @@ func pickup_ground_resources() -> void:
 
 
 func deposit_inventory() -> void:
-	"""Depositar inventario: comida al FoodManager, materiales al GameManager."""
+	"""Depositar inventario: comida al FoodManager, materiales al GameManager.
+	Si el almacén de comida está lleno, las sobras se spawnean en el suelo."""
 	var gm = v._gm
 	var fm = v._fm
 	
-	var food_types: Array[String] = ["berries", "apple", "cooked_meat", "vegetable", "bread", "raw_meat", "fish"]
+	var food_types: Array[String] = ["berries", "apple", "cooked_meat", "vegetable", "bread", "raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"]
+	var overflow: Dictionary = {}  # food_id -> cantidad que no cupo
 	
 	for res in v.inventory.keys():
 		var amount: int = v.inventory[res]
 		if amount <= 0: continue
 		
 		if res in food_types and fm and fm.has_method("add_food_to_village"):
-			fm.add_food_to_village(res, amount)
+			var added: int = fm.add_food_to_village(res, amount)
+			var leftover: int = amount - added
+			if leftover > 0:
+				overflow[res] = leftover
 		elif gm:
 			gm.add_resource(res, amount)
 	
 	if not v.inventory.is_empty():
 		var summary: String = ""
 		for res in v.inventory:
-			if v.inventory[res] > 0:
-				summary += " %s×%d" % [res, v.inventory[res]]
+			var deposited: int = v.inventory[res] - overflow.get(res, 0)
+			if deposited > 0:
+				summary += " %s×%d" % [res, deposited]
 		if summary != "":
 			if gm: gm.emit_signal("notification",
 				"📦 %s depositó%s" % [v.villager_name, summary], "success")
 	
 	v.inventory.clear()
+	
+	# Spawnear sobras de comida en el suelo (no se pierden)
+	for food_id in overflow:
+		var leftover_amount: int = overflow[food_id]
+		if leftover_amount > 0:
+			spawn_food_pile(v.global_position, food_id, leftover_amount)
+			if gm: gm.emit_signal("notification",
+				"⚠️ Almacén lleno: %d %s quedaron en el suelo" % [leftover_amount, food_id], "warning")
 
 
 func has_ground_resources_nearby() -> bool:
@@ -191,6 +207,49 @@ func find_nearest_ground_pile() -> Vector3:
 			best_dist = d
 			best_pos = child.global_position
 	return best_pos
+
+
+func spawn_food_pile(pos: Vector3, food_id: String, amount: int) -> void:
+	"""Crear una pila de comida en el suelo (cuando el almacén está lleno)."""
+	var main_node = v._main
+	if not main_node: return
+	
+	var data: Dictionary = _FoodDB.get_food(food_id)
+	var icon: String = data.get("icon", "🍖")
+	
+	var pile := Node3D.new()
+	pile.name = "Pile_food_%s" % food_id
+	pile.position = pos + Vector3(randf_range(-1.0, 1.0), 0, randf_range(-1.0, 1.0))
+	
+	pile.set_meta("resource_pile", true)
+	pile.add_to_group("resource_piles")
+	pile.set_meta("resource_type", food_id)
+	pile.set_meta("resource_amount", amount)
+	pile.set_meta("pile_icon", icon)
+	
+	# Visual: mesh simple para la pila de comida
+	var mesh_inst := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.25, 0.12, 0.2)
+	mesh_inst.mesh = mesh
+	mesh_inst.position.y = 0.06
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.6, 0.35, 0.2)
+	mesh_inst.material_override = mat
+	pile.add_child(mesh_inst)
+	
+	var lbl := Label3D.new()
+	lbl.name = "Label"
+	lbl.text = "%s ×%d" % [icon, amount]
+	lbl.position.y = 0.4
+	lbl.font_size = 20
+	lbl.pixel_size = 0.004
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.modulate = Color(1, 1, 1, 0.85)
+	pile.add_child(lbl)
+	
+	main_node.add_child(pile)
 
 
 func has_inventory() -> bool:

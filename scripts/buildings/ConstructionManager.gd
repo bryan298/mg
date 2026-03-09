@@ -34,7 +34,7 @@ func _recursive_alpha(node: Node, alpha: float) -> void:
 ##  COLOCAR BLUEPRINT
 ## ═══════════════════════════════════════════════════════════
 
-func place_blueprint(btype: String, pos: Vector3) -> Dictionary:
+func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> Dictionary:
 	"""Colocar plano transparente — NO consume recursos todavía."""
 	var data: Dictionary = BuildingData3D.get_building(btype)
 	if data.is_empty(): return {}
@@ -44,6 +44,7 @@ func place_blueprint(btype: String, pos: Vector3) -> Dictionary:
 	
 	# Crear visual TRANSPARENTE (blueprint)
 	var node := BuildingVisuals.create_building_visual(btype, pos, data)
+	node.rotation.y = rot_y
 	bm.add_child(node)
 	BuildingVisuals.set_transparency(node, 0.25)
 	
@@ -59,6 +60,7 @@ func place_blueprint(btype: String, pos: Vector3) -> Dictionary:
 		"builders": [] as Array,
 		"haulers": [] as Array,  # Aldeanos transportando materiales
 		"node": node,
+		"rotation_y": rot_y,
 	}
 	
 	# Inicializar delivered en 0
@@ -178,6 +180,7 @@ func _complete_construction(site: Dictionary) -> void:
 		"occupants": [] as Array,
 		"pantry": bm._make_pantry(site["type"]),
 		"node": node,
+		"rotation_y": site.get("rotation_y", 0.0),
 	}
 	bm.placed_buildings.append(building)
 	bm.building_placed.emit(building)
@@ -219,8 +222,19 @@ func cancel_construction(site: Dictionary) -> void:
 			gm.resources[res] = gm.resources.get(res, 0) + amount
 			gm.emit_signal("resources_changed", gm.resources)
 	
-	# Desregistrar constructores
+	# Desregistrar constructores (Zombies Fix)
+	var idle_state_class = load("res://scripts/entities/states/IdleState.gd")
+	for worker_list in [site.get("builders", []), site.get("haulers", [])]:
+		for v in worker_list:
+			if is_instance_valid(v) and v.is_alive and v.has_method("_change_state"):
+				if v.current_state and v.current_state.has_method("exit"):
+					v.current_state.exit()
+				v.state = v.State.IDLE
+				v.current_state = idle_state_class.new(v)
+				v._state_timer = 2.0
+				
 	site["builders"] = []
+	site["haulers"] = []
 	site["construction_state"] = "cancelled"
 	
 	# Quitar visual

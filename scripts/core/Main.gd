@@ -47,6 +47,7 @@ func _spawn_starting_piles() -> void:
 	_create_pile("🪵", "wood",  30, camp_pos + Vector3(-5.0, 0, 2.5))
 	_create_pile("🪨", "stone", 10, camp_pos + Vector3(4.5, 0, 3.0))
 	
+
 	# ═══ COMIDA (🫐12 🍎8 🍖8 🥕6 🍞6 = 40 total) ═══
 	_create_pile("🫐", "berries",     12, camp_pos + Vector3(-3.0, 0, -3.5))
 	_create_pile("🍎", "apple",        8, camp_pos + Vector3(0.0, 0, -4.5))

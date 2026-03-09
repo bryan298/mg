@@ -87,5 +87,5 @@ func _process(delta: float) -> void:
 		camera.position.z = lerp(camera.position.z, _zoom_target, 6.0 * real_delta)
 	
 	# ─── Limitar al mundo ───
-	position.x = clamp(position.x, -10.0, _world_limit)
-	position.z = clamp(position.z, -10.0, _world_limit)
+	position.x = clamp(position.x, -5.0, _world_limit - 5.0)
+	position.z = clamp(position.z, -5.0, _world_limit - 5.0)

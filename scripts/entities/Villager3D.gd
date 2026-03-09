@@ -185,7 +185,7 @@ func _physics_process(delta: float) -> void:
 	# ══ STAGGERED AI: operaciones pesadas cada 3 frames ══
 	# Cada aldeano tiene un offset diferente para distribuir la carga
 	var frame: int = Engine.get_physics_frames()
-	var my_offset: int = hash(villager_name) % 3
+	var my_offset: int = get_instance_id() % 3
 	var is_ai_frame: bool = (frame % 3) == my_offset
 	
 	if is_ai_frame:
@@ -207,10 +207,6 @@ func _physics_process(delta: float) -> void:
 			else: hq = 1
 		
 		needs.tick(state, ai_delta, is_night, season, has_home, job != "idle", has_firewood, hq, pop)
-		
-		if not needs.is_alive:
-			is_alive = false
-			return
 		
 		# Detección de lobos (costoso)
 		_detect_wolves(ai_delta)
@@ -419,6 +415,29 @@ func _die() -> void:
 	if current_state:
 		current_state.exit()
 		current_state = null
+		
+	var gm = _gm
+	var cod = needs.cause_of_death if needs.cause_of_death else "desconocida"
+	print("\n☠️  [Muerte] %s HA FALLECIDO." % villager_name)
+	print("   Motivo crítico: %s" % cod)
+	if gm:
+		print("   Día de la muerte: Día %d (%02d:00)" % [gm.day, int(gm.hour)])
+		gm.register_death(villager_name)
+		gm.emit_signal("notification", "☠️ %s ha fallecido (%s)." % [villager_name, cod], "danger")
+	print("──────────────────────────────────────────────────\n")
+		
+	if not home_ref.is_empty() and home_ref.has("occupants"):
+		var occ: Array = home_ref["occupants"]
+		if self in occ:
+			occ.erase(self)
+			
+	if _bm and "placed_buildings" in _bm:
+		for b in _bm.placed_buildings:
+			if b.has("workers"):
+				var workers: Array = b["workers"]
+				if self in workers:
+					workers.erase(self)
+					
 	_set_visible(true)  # Asegurar visible (puede estar durmiendo/escondido)
 	var tween := create_tween()
 	tween.tween_property(self, "rotation:x", -PI/2, 0.4)

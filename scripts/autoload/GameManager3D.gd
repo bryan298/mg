@@ -12,6 +12,7 @@ signal hour_changed(hour: float)
 signal villager_died(villager_name: String)
 signal notification(message: String, type: String)
 signal season_changed(new_season: int, old_season: int)
+signal game_over
 
 # ── Constantes ───────────────────────────────────────────
 enum Season { SPRING, SUMMER, AUTUMN, WINTER }
@@ -44,6 +45,7 @@ var bonus_storage: Dictionary = {"wood": 0, "stone": 0, "gold": 0, "food": 0, "b
 
 # ── Velocidad del juego ──────────────────────────────────
 var game_speed: float = 1.0  # 0=pausa, 1=normal, 2=x2, 3=x3, 5=x5
+var is_game_over: bool = false
 
 
 func _process(delta: float) -> void:
@@ -128,6 +130,16 @@ func update_population(count: int, max_cap: int) -> void:
 	population = count
 	max_population = max_cap
 	emit_signal("population_changed", population)
+	
+	if population <= 0 and villagers_died > 0 and not is_game_over:
+		is_game_over = true
+		game_speed = 0.0
+		emit_signal("game_over")
+		emit_signal("notification", "☠️ GAME OVER: Todos los aldeanos han muerto. La aldea ha caído.", "danger")
+		print("☠️ SIMULATION_ENDED_ALL_DEAD ☠️")
+		if DisplayServer.get_name() == "headless":
+			print("Saliendo de la simulación automática...")
+			get_tree().quit()
 
 func register_death(vname: String) -> void:
 	villagers_died += 1

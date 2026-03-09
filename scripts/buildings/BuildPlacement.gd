@@ -222,13 +222,10 @@ func _confirm_placement(pos: Vector3) -> void:
 	var btype: String = current_type
 	
 	if _bm:
-		var site: Dictionary = _bm.place_blueprint(btype, pos)
+		var site: Dictionary = _bm.place_blueprint(btype, pos, _ghost_rotation)
 		if site.is_empty():
 			return
-		# Aplicar rotación al edificio colocado
-		var node: Node3D = site.get("node")
-		if node:
-			node.rotation.y = _ghost_rotation
+		# La rotación ya se aplica dentro de place_blueprint
 	
 	placement_confirmed.emit(btype, pos)
 	cancel_placement()

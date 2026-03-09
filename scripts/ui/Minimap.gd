@@ -164,31 +164,32 @@ func _draw_entities() -> void:
 	if not _world or not _entity_canvas: return
 	var ws: float = _world.world_size * 2.0
 	
-	# Dibujar aldeanos (puntos cyan)
+	# Dibujar aldeanos (puntos cyan con borde oscuro)
 	var villagers = get_tree().get_nodes_in_group("villagers")
 	for v in villagers:
 		if not is_instance_valid(v): continue
 		if not v.is_alive: continue
 		var px: float = (v.global_position.x / ws) * MINIMAP_SIZE
 		var pz: float = (v.global_position.z / ws) * MINIMAP_SIZE
-		_entity_canvas.draw_rect(Rect2(px - 1.5, pz - 1.5, 3, 3), Color(0.2, 0.9, 0.95, 0.9))
+		_entity_canvas.draw_circle(Vector2(px, pz), 2.5, Color(0, 0, 0, 0.8)) # Borde
+		_entity_canvas.draw_circle(Vector2(px, pz), 1.5, Color(0.2, 0.9, 0.95, 1.0)) # Centro
 	
 	# Dibujar lobos (puntos rojos) — solo en zonas reveladas
 	var wolves = get_tree().get_nodes_in_group("wolves")
 	for wolf in wolves:
 		if not is_instance_valid(wolf): continue
 		if not wolf.is_alive: continue
-		# Solo mostrar si la zona está revelada
 		if _world._fog_image != null:
 			var fog_x: int = int(wolf.global_position.x / ws * _world.FOG_RES)
 			var fog_z: int = int(wolf.global_position.z / ws * _world.FOG_RES)
 			fog_x = clampi(fog_x, 0, _world.FOG_RES - 1)
 			fog_z = clampi(fog_z, 0, _world.FOG_RES - 1)
 			if _world._fog_image.get_pixel(fog_x, fog_z).r < 0.5:
-				continue  # No revelado, no mostrar
+				continue
 		var px: float = (wolf.global_position.x / ws) * MINIMAP_SIZE
 		var pz: float = (wolf.global_position.z / ws) * MINIMAP_SIZE
-		_entity_canvas.draw_circle(Vector2(px, pz), 2.5, Color(1.0, 0.25, 0.2, 0.85))
+		_entity_canvas.draw_circle(Vector2(px, pz), 3.0, Color(0, 0, 0, 0.8)) # Borde
+		_entity_canvas.draw_circle(Vector2(px, pz), 2.0, Color(1.0, 0.2, 0.2, 1.0)) # Centro
 	
 	# Dibujar ciervos (puntos verdes) — solo en zonas reveladas
 	var deer_nodes = get_tree().get_nodes_in_group("deer")
@@ -204,5 +205,6 @@ func _draw_entities() -> void:
 				continue
 		var px: float = (d.global_position.x / ws) * MINIMAP_SIZE
 		var pz: float = (d.global_position.z / ws) * MINIMAP_SIZE
-		_entity_canvas.draw_circle(Vector2(px, pz), 2.0, Color(0.3, 0.85, 0.3, 0.7))
+		_entity_canvas.draw_circle(Vector2(px, pz), 2.5, Color(0, 0, 0, 0.6)) # Borde
+		_entity_canvas.draw_circle(Vector2(px, pz), 1.5, Color(0.3, 0.85, 0.3, 1.0)) # Centro
 

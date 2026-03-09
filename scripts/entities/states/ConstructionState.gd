@@ -102,6 +102,7 @@ func physics_update(delta: float) -> VillagerState:
 				if gm.resources.get(_carrying_res, 0) > 0:
 					gm.spend_resource(_carrying_res, 1)
 					phase = Phase.WALK_TO_SITE
+					_walk_timer = 0.0
 					villager._target_pos = _site["position"]
 				else:
 					# No hay recurso, liberar reserva y volver a idle

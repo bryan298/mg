@@ -437,11 +437,7 @@ func _process(delta: float) -> void:
 			elif not _selected_building.is_empty():
 				_show_building_info(_selected_building)
 	
-	# Limpiar notificaciones expiradas
-	for child in _notif_container.get_children():
-		if child.has_meta("expire_time") and Time.get_ticks_msec() > child.get_meta("expire_time"):
-			_notif_container.remove_child(child)
-			child.queue_free()
+	_process_notifications()
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -563,24 +559,60 @@ func _on_notification(message: String, type: String) -> void:
 	notif_style.content_margin_right = 10
 	notif_style.content_margin_top = 4
 	notif_style.content_margin_bottom = 4
+	
 	match type:
 		"success": notif_style.bg_color = Color(0.08, 0.22, 0.08, 0.92)
 		"danger":  notif_style.bg_color = Color(0.28, 0.06, 0.06, 0.92)
 		"warning": notif_style.bg_color = Color(0.28, 0.22, 0.04, 0.92)
 		_:         notif_style.bg_color = Color(0.08, 0.08, 0.14, 0.92)
+		
+	notif_style.shadow_color = Color(0, 0, 0, 0.3)
+	notif_style.shadow_size = 4
+	notif_style.border_width_left = 4
+	match type:
+		"success": notif_style.border_color = Color(0.2, 0.8, 0.2)
+		"danger":  notif_style.border_color = Color(0.9, 0.2, 0.2)
+		"warning": notif_style.border_color = Color(0.9, 0.6, 0.1)
+		_:         notif_style.border_color = Color(0.4, 0.5, 0.8)
+		
 	panel.add_theme_stylebox_override("panel", notif_style)
+	
 	var notif_lbl := Label.new()
 	notif_lbl.text = message
 	notif_lbl.add_theme_font_size_override("font_size", 12)
 	notif_lbl.add_theme_color_override("font_color", Color(0.92, 0.92, 0.85))
 	panel.add_child(notif_lbl)
-	panel.set_meta("expire_time", Time.get_ticks_msec() + 5000)
+	
+	var expire_time: float = 6.0
+	if type == "danger": expire_time = 12.0
+	panel.set_meta("expire_time", Time.get_ticks_msec() + int(expire_time * 1000))
 	_notif_container.add_child(panel)
-	while _notif_container.get_child_count() > 6:
+	
+	# Animación de entrada
+	panel.modulate.a = 0.0
+	panel.position.x = 20.0
+	var tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_SPRING)
+	tween.tween_property(panel, "modulate:a", 1.0, 0.3)
+	tween.tween_property(panel, "position:x", 0.0, 0.4)
+	
+	# Controlar exceso
+	while _notif_container.get_child_count() > 8:
 		var old = _notif_container.get_child(0)
 		_notif_container.remove_child(old)
 		old.queue_free()
 
+func _process_notifications() -> void:
+	var msec = Time.get_ticks_msec()
+	for child in _notif_container.get_children():
+		if child.has_meta("expire_time") and msec > child.get_meta("expire_time"):
+			if not child.has_meta("fading"):
+				child.set_meta("fading", true)
+				var tween = create_tween()
+				tween.tween_property(child, "modulate:a", 0.0, 0.5)
+				tween.tween_callback(func():
+					if is_instance_valid(child):
+						child.queue_free()
+				)
 
 ## ═══════════════════════════════════════════════════════════
 ##  HELPERS
