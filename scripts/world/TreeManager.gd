@@ -144,7 +144,9 @@ func _process(delta: float) -> void:
 		var new_basis: Basis = fall_rot * base_xform.basis
 		var new_xform := Transform3D(new_basis, base_xform.origin)
 		
-		tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, new_xform)
+		# Safety: verificar que el transform sea finito
+		if new_xform.origin.is_finite() and new_xform.basis.x.is_finite():
+			tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, new_xform)
 		
 		if progress >= 1.0:
 			finished_falling.append(idx)
@@ -194,8 +196,8 @@ func _finish_harvest(tree_index: int) -> void:
 	"""Árbol terminó de caer — ocultar, crear tocón, emitir recursos."""
 	var tree: Dictionary = trees[tree_index]
 	
-	# Ocultar árbol en el MultiMesh (escala a 0)
-	var hidden_xform := Transform3D(Basis().scaled(Vector3.ZERO), tree.position)
+	# Ocultar árbol en el MultiMesh (escala mínima, no zero para evitar NaN)
+	var hidden_xform := Transform3D(Basis().scaled(Vector3.ONE * 0.001), tree.position)
 	tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, hidden_xform)
 	
 	# Crear tocón visual
@@ -233,8 +235,10 @@ func _regrow_tree(tree_index: int) -> void:
 	# Restaurar en MultiMesh (con escala ligeramente menor = árbol joven)
 	var young_xform: Transform3D = tree.original_xform
 	var young_scale: float = 0.6  # Empieza pequeño
-	young_xform.basis = young_xform.basis.scaled(Vector3.ONE * young_scale / tree.size)
-	tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, young_xform)
+	var safe_size: float = maxf(tree.size, 0.01)  # Evitar división por cero
+	young_xform.basis = young_xform.basis.scaled(Vector3.ONE * young_scale / safe_size)
+	if young_xform.origin.is_finite() and young_xform.basis.x.is_finite():
+		tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, young_xform)
 	
 	# Restaurar a tamaño completo después
 	# (TODO: animación gradual de crecimiento)

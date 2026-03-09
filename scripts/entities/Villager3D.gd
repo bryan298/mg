@@ -224,13 +224,16 @@ func _physics_process(delta: float) -> void:
 	# Terreno — snap suave para evitar jitter en pendientes
 	if _world:
 		var ty: float = _world.get_height(global_position.x, global_position.z)
-		var diff: float = abs(global_position.y - ty)
-		if diff > 3.0:
-			# Teleport si la diferencia es enorme (spawn, respawn)
-			global_position.y = ty
-		else:
-			# Lerp suave para transiciones naturales en colinas
-			global_position.y = lerp(global_position.y, ty, 12.0 * delta)
+		if is_finite(ty):
+			var diff: float = abs(global_position.y - ty)
+			if diff > 3.0:
+				global_position.y = ty
+			else:
+				global_position.y = lerp(global_position.y, ty, 12.0 * delta)
+		# Safety: resetear si posición es NaN o cayó demasiado
+		if not global_position.is_finite() or global_position.y < -50.0:
+			global_position = Vector3(_camp_pos.x, 0.0, _camp_pos.z)
+			velocity = Vector3.ZERO
 	
 	# Animación
 	_update_animation(delta)

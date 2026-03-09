@@ -207,10 +207,15 @@ func _physics_process(delta: float) -> void:
 			WolfState.ROAMING, WolfState.RETURNING_TO_DEN, WolfState.FLEEING:
 				pass  # velocity ya está seteado
 	
-	# Terreno — lerp suave
+	# Terreno — lerp suave + safety
 	if _world:
 		var ty: float = _world.get_height(global_position.x, global_position.z)
-		global_position.y = lerp(global_position.y, ty, 10.0 * delta)
+		if is_finite(ty):
+			global_position.y = lerp(global_position.y, ty, 10.0 * delta)
+		# Safety: si la posición no es finita o cayó muy bajo, resetear
+		if not global_position.is_finite() or global_position.y < -50.0:
+			global_position = Vector3(den_pos.x, 0.0, den_pos.z)
+			velocity = Vector3.ZERO
 	
 	_update_wolf_animation(delta)
 	

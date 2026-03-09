@@ -314,7 +314,7 @@ func get_height(x: float, z: float) -> float:
 	if island_shape:
 		var imask: float = _island_mask(x, z)
 		if imask <= 0.0:
-			return imask * hill_height * 0.3  # Terreno bajo el agua (negativo suave)
+			return maxf(imask * 2.0, -3.0)  # Máximo -3 bajo el agua, evita NaN
 		h *= imask
 
 	# ── Aplanar zonas de agua ──

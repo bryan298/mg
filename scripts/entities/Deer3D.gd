@@ -200,10 +200,15 @@ func _physics_process(delta: float) -> void:
 			_start_flee()
 		_run_state(delta * 2.0)
 	
-	# Terreno — lerp suave
+	# Terreno — lerp suave + safety
 	if _world:
 		var ty: float = _world.get_height(global_position.x, global_position.z)
-		global_position.y = lerp(global_position.y, ty, 10.0 * delta)
+		if is_finite(ty):
+			global_position.y = lerp(global_position.y, ty, 10.0 * delta)
+		# Safety: si la posición no es finita o cayó muy bajo, resetear
+		if not global_position.is_finite() or global_position.y < -50.0:
+			global_position = Vector3(spawn_pos.x, 0.0, spawn_pos.z)
+			velocity = Vector3.ZERO
 	
 	_update_animation(delta)
 	
