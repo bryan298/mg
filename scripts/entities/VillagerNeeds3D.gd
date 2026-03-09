@@ -58,15 +58,22 @@ const FOOD_PREFERENCES: Dictionary = {
 }
 
 # ─── Estados que cuentan como "trabajo pesado" ───────────
-# Corresponden al enum State de Villager3D:
-#  LUMBERJACK_CHOP=13, GATHERING_PICKUP=9
-const WORKING_STATES: Array[int] = [9, 13]
+# GATHERING_PICKUP=10, LUMBERJACK_CHOP=14, CONSTRUCTING=23
+const WORKING_STATES: Array[int] = [10, 14, 23]
+
+# ─── Estados que cuentan como "corriendo" ────────────────
+# FLEEING_WOLF=20 — correr cansa mucho
+const RUNNING_STATES: Array[int] = [20]
+
+# ─── Estados que cuentan como "carga pesada" ─────────────
+# HAULING_TO_SITE=22 — llevar materiales cansa más que caminar
+const HAULING_STATES: Array[int] = [22]
 
 # ─── Estados que cuentan como "caminando" ────────────────
-# WANDERING=1, WALKING_HOME=2, GATHERING_WALK=8, GATHERING_RETURN=10,
-# LUMBERJACK_WALK=12, LUMBERJACK_RETURN=14,
-# FETCHING_WATER=15, CARRYING_WATER=16, FETCHING_FOOD=17, FLEEING_WOLF=21
-const WALKING_STATES: Array[int] = [1, 2, 8, 10, 12, 14, 15, 16, 17, 21]
+# WANDERING=1, WALKING_HOME=2, GATHERING_WALK=9, GATHERING_RETURN=11,
+# LUMBERJACK_WALK=13, LUMBERJACK_RETURN=15,
+# FETCHING_WATER=16, CARRYING_WATER=17, FETCHING_FOOD=18
+const WALKING_STATES: Array[int] = [1, 2, 9, 11, 13, 15, 16, 17, 18]
 
 # ─── Estado de dormir ────────────────────────────────────
 const SLEEPING_STATE: int = 3
@@ -83,13 +90,23 @@ func tick(state: int, delta: float, is_night: bool, season: int = 0,
 
 	# ════ ENERGÍA ═════════════════════════════════════════
 	if state in WORKING_STATES:
-		# Trabajo pesado: ~5h game hasta agotarse (100→0)
+		# Trabajo pesado: talar, construir
 		var decay = 1.0
 		if villager_trait == Trait.HARD_WORKER: decay *= 0.75
 		if age > 55.0: decay *= 1.3
 		energy = maxf(energy - delta * decay, 0.0)
+	elif state in RUNNING_STATES:
+		# Correr: cansa mucho más que caminar
+		var run_cost = 1.5
+		if age > 55.0: run_cost *= 1.3
+		energy = maxf(energy - delta * run_cost, 0.0)
+	elif state in HAULING_STATES:
+		# Llevar materiales: más pesado que caminar normal
+		var haul_cost = 0.8
+		if age > 55.0: haul_cost *= 1.3
+		energy = maxf(energy - delta * haul_cost, 0.0)
 	elif state in WALKING_STATES:
-		# Caminar: gasto ligero (~10h game)
+		# Caminar normal
 		var walk_cost = 0.5
 		if age > 55.0: walk_cost = 0.7
 		energy = maxf(energy - delta * walk_cost, 0.0)
@@ -113,8 +130,8 @@ func tick(state: int, delta: float, is_night: bool, season: int = 0,
 		energy = minf(energy + delta * 3.0, MAX_ENERGY)
 	else:
 		# IDLE, SOCIALIZING, EXHAUSTED, DRINKING, etc.
-		# Regeneración pasiva moderada
-		energy = minf(energy + delta * 1.0, MAX_ENERGY)
+		# No recupera energía — solo descansando o durmiendo
+		pass
 
 	# ════ HAMBRE ══════════════════════════════════════════
 	# Idle: 0.13/s → 100→0 en ~13min real = ~1.6 días game

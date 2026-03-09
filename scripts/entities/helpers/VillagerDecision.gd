@@ -64,6 +64,28 @@ func decide_action() -> void:
 					gm.emit_signal("notification",
 						"🪵 %s preparó leña para su hogar" % v.villager_name, "info")
 	
+	# PRIORIDAD 4.5: CONSTRUCCIÓN — llevar recursos o construir
+	if v.needs.energy > 30.0 and v.needs.age_category == "adult":
+		var bm = v.get_node_or_null("/root/Main/BuildingManager")
+		if bm:
+			# Primero: ¿hay sitios que necesiten recursos?
+			var site_res: Dictionary = bm.get_site_needing_resources()
+			if not site_res.is_empty():
+				var cs := ConstructionState.new(v, site_res)
+				v._change_state(cs)
+				v.state = v.State.HAULING_TO_SITE
+				v._idle_time = 0.0
+				return
+			
+			# Segundo: ¿hay sitios listos para construir?
+			var site_build: Dictionary = bm.get_site_needing_builders()
+			if not site_build.is_empty():
+				var cs := ConstructionState.new(v, site_build)
+				v._change_state(cs)
+				v.state = v.State.CONSTRUCTING
+				v._idle_time = 0.0
+				return
+	
 	# PRIORIDAD 5: Trabajo asignado
 	if v.job == "lumberjack" and v.needs.energy > 25.0:
 		v._change_state(LumberjackState.new(v))

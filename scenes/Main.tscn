@@ -15,6 +15,8 @@
 [ext_resource type="Script" path="res://scripts/entities/DeerManager3D.gd" id="13_deer"]
 [ext_resource type="Script" path="res://scripts/world/DayNightCycle3D.gd" id="14_daynight"]
 
+[ext_resource type="Script" path="res://scripts/buildings/BuildPlacement.gd" id="15_placement"]
+
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_1"]
 sky_top_color = Color(0.35, 0.55, 0.85, 1)
 sky_horizon_color = Color(0.68, 0.78, 0.90, 1)
@@ -101,6 +103,9 @@ script = ExtResource("13_deer")
 
 [node name="BuildingManager" type="Node3D" parent="."]
 script = ExtResource("12_buildings")
+
+[node name="BuildPlacement" type="Node3D" parent="."]
+script = ExtResource("15_placement")
 
 [node name="HUD" parent="." instance=ExtResource("9_hud_scene")]
 

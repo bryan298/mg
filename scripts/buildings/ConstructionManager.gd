@@ -1,0 +1,285 @@
+extends RefCounted
+## ═══════════════════════════════════════════════════════════
+##  ConstructionManager.gd — Lógica de construcción por fases
+##  blueprint → delivering → building → complete
+## ═══════════════════════════════════════════════════════════
+
+var bm: Node3D  # Referencia al BuildingManager
+
+
+func _init(building_manager: Node3D) -> void:
+	bm = building_manager
+
+
+## ═══════════════════════════════════════════════════════════
+##  COLOCAR BLUEPRINT
+## ═══════════════════════════════════════════════════════════
+
+func place_blueprint(btype: String, pos: Vector3) -> Dictionary:
+	"""Colocar plano transparente — NO consume recursos todavía."""
+	var data: Dictionary = BuildingData3D.get_building(btype)
+	if data.is_empty(): return {}
+	
+	if bm._world:
+		pos.y = bm._world.get_height(pos.x, pos.z)
+	
+	# Crear visual TRANSPARENTE (blueprint)
+	var node := BuildingVisuals.create_building_visual(btype, pos, data)
+	bm.add_child(node)
+	BuildingVisuals.set_transparency(node, 0.25)
+	
+	var site: Dictionary = {
+		"type": btype,
+		"position": pos,
+		"data": data,
+		"construction_state": "delivering",
+		"resources_needed": data.get("cost", {}).duplicate(),
+		"resources_delivered": {},
+		"resources_reserved": {},  # Recursos "en tránsito" por haulers
+		"build_progress": 0.0,
+		"builders": [] as Array,
+		"haulers": [] as Array,  # Aldeanos transportando materiales
+		"node": node,
+	}
+	
+	# Inicializar delivered en 0
+	for res in site["resources_needed"]:
+		site["resources_delivered"][res] = 0
+		site["resources_reserved"][res] = 0
+	
+	bm.construction_sites.append(site)
+	bm.construction_started.emit(site)
+	
+	var gm = bm.get_node_or_null("/root/GameManager3D")
+	if gm:
+		var cost_str: String = ""
+		var icons: Dictionary = {"wood": "🪵", "stone": "🪨"}
+		for res in site["resources_needed"]:
+			cost_str += "%s%d " % [icons.get(res, res), site["resources_needed"][res]]
+		gm.emit_signal("notification",
+			"📐 Plano de %s colocado — necesita %s" % [data.get("name", btype), cost_str], "info")
+	
+	print("[Build] 📐 Blueprint: %s en (%.0f, %.0f)" % [data.get("name", btype), pos.x, pos.z])
+	return site
+
+
+## ═══════════════════════════════════════════════════════════
+##  ENTREGAR RECURSOS
+## ═══════════════════════════════════════════════════════════
+
+func deliver_resource(site: Dictionary, res_type: String, amount: int = 1) -> void:
+	"""Un aldeano entrega un recurso al sitio de construcción."""
+	if site.is_empty(): return
+	if site.get("construction_state", "") == "complete": return
+	
+	var delivered: Dictionary = site.get("resources_delivered", {})
+	var needed: Dictionary = site.get("resources_needed", {})
+	
+	delivered[res_type] = delivered.get(res_type, 0) + amount
+	site["resources_delivered"] = delivered
+	
+	# Actualizar transparencia visual: más recursos = más opaco
+	var total_needed: int = 0
+	var total_delivered: int = 0
+	for res in needed:
+		total_needed += needed[res]
+		total_delivered += mini(delivered.get(res, 0), needed[res])
+	
+	if total_needed > 0:
+		var ratio: float = float(total_delivered) / float(total_needed)
+		var alpha: float = lerpf(0.25, 0.5, ratio)
+		BuildingVisuals.set_transparency(site.get("node"), alpha)
+	
+	# Verificar si todos los recursos fueron entregados
+	var all_delivered: bool = true
+	for res in needed:
+		if delivered.get(res, 0) < needed[res]:
+			all_delivered = false
+			break
+	
+	if all_delivered:
+		site["construction_state"] = "building"
+		# Agregar andamios
+		var node: Node3D = site.get("node")
+		if node:
+			BuildingVisuals.add_scaffolding(node)
+		
+		var gm = bm.get_node_or_null("/root/GameManager3D")
+		if gm:
+			gm.emit_signal("notification",
+				"🔨 %s — recursos completos, iniciando construcción" % site["data"].get("name", site["type"]), "success")
+
+
+## ═══════════════════════════════════════════════════════════
+##  PROGRESO DE CONSTRUCCIÓN
+## ═══════════════════════════════════════════════════════════
+
+func add_build_progress(site: Dictionary, amount: float) -> void:
+	"""Agregar progreso de construcción (0.0 a 1.0)."""
+	if site.is_empty(): return
+	if site.get("construction_state", "") != "building": return
+	
+	site["build_progress"] = clampf(site.get("build_progress", 0.0) + amount, 0.0, 1.0)
+	
+	var alpha: float = lerpf(0.5, 1.0, site["build_progress"])
+	BuildingVisuals.set_transparency(site.get("node"), alpha)
+	
+	if site["build_progress"] >= 0.99:
+		_complete_construction(site)
+
+
+func _complete_construction(site: Dictionary) -> void:
+	"""Convertir sitio de construcción en edificio funcional."""
+	site["construction_state"] = "complete"
+	
+	# Quitar andamios, barra de progreso, y hacer opaco
+	var node: Node3D = site.get("node")
+	if node:
+		BuildingVisuals.remove_scaffolding(node)
+		# Quitar barra de progreso
+		var progress_ui = node.get_node_or_null("ProgressUI")
+		if progress_ui:
+			progress_ui.queue_free()
+	BuildingVisuals.set_transparency(node, 1.0)
+	
+	# Registrar como edificio funcional
+	var building: Dictionary = {
+		"type": site["type"],
+		"position": site["position"],
+		"data": site["data"],
+		"active": true,
+		"stored": {"wood": 0, "stone": 0},
+		"workers": [] as Array,
+		"occupants": [] as Array,
+		"pantry": bm._make_pantry(site["type"]),
+		"node": node,
+	}
+	bm.placed_buildings.append(building)
+	bm.building_placed.emit(building)
+	
+	site["builders"] = []
+	bm.construction_sites.erase(site)
+	bm.construction_completed.emit(site)
+	
+	var gm = bm.get_node_or_null("/root/GameManager3D")
+	var data: Dictionary = site["data"]
+	var provides: Dictionary = data.get("provides", {})
+	if provides.has("housing") and gm:
+		gm.emit_signal("notification",
+			"🏠 +%d viviendas disponibles" % provides["housing"], "success")
+	if provides.has("water") and gm:
+		gm.emit_signal("notification",
+			"🪣 Pozo construido — agua fresca disponible", "success")
+	
+	if gm:
+		gm.emit_signal("notification",
+			"✅ %s terminado" % data.get("name", site["type"]), "success")
+
+
+## ═══════════════════════════════════════════════════════════
+##  CANCELAR CONSTRUCCIÓN
+## ═══════════════════════════════════════════════════════════
+
+func cancel_construction(site: Dictionary) -> void:
+	"""Cancelar construcción y devolver recursos entregados."""
+	if site.is_empty(): return
+	
+	var gm = bm.get_node_or_null("/root/GameManager3D")
+	
+	# Devolver recursos ya entregados
+	var delivered: Dictionary = site.get("resources_delivered", {})
+	for res in delivered:
+		var amount: int = delivered.get(res, 0)
+		if amount > 0 and gm:
+			gm.resources[res] = gm.resources.get(res, 0) + amount
+			gm.emit_signal("resources_changed", gm.resources)
+	
+	# Desregistrar constructores
+	site["builders"] = []
+	site["construction_state"] = "cancelled"
+	
+	# Quitar visual
+	var node: Node3D = site.get("node")
+	if node:
+		node.queue_free()
+	
+	bm.construction_sites.erase(site)
+	
+	if gm:
+		var data: Dictionary = site.get("data", {})
+		gm.emit_signal("notification",
+			"🚫 %s cancelado — recursos devueltos" % data.get("name", site.get("type", "")), "warning")
+
+
+## ═══════════════════════════════════════════════════════════
+##  QUERIES
+## ═══════════════════════════════════════════════════════════
+
+func get_site_needing_resources() -> Dictionary:
+	for site in bm.construction_sites:
+		if site.get("construction_state", "") == "delivering":
+			# Limpiar haulers inválidos
+			var haulers: Array = site.get("haulers", [])
+			var valid_haulers: Array = []
+			for h in haulers:
+				if is_instance_valid(h) and h.is_alive:
+					valid_haulers.append(h)
+			site["haulers"] = valid_haulers
+			
+			# Max 3 trabajadores total
+			if valid_haulers.size() >= 3:
+				continue
+			
+			var needed: Dictionary = site.get("resources_needed", {})
+			var delivered: Dictionary = site.get("resources_delivered", {})
+			var reserved: Dictionary = site.get("resources_reserved", {})
+			for res in needed:
+				var still_needed: int = needed[res] - delivered.get(res, 0) - reserved.get(res, 0)
+				if still_needed > 0:
+					var gm = bm.get_node_or_null("/root/GameManager3D")
+					if gm and gm.resources.get(res, 0) > 0:
+						return site
+	return {}
+
+
+func get_site_needing_builders() -> Dictionary:
+	for site in bm.construction_sites:
+		if site.get("construction_state", "") == "building":
+			var builders: Array = site.get("builders", [])
+			var valid: Array = []
+			for b in builders:
+				if is_instance_valid(b) and b.is_alive:
+					valid.append(b)
+			site["builders"] = valid
+			if valid.size() < 3:
+				return site
+	return {}
+
+
+func register_hauler(site: Dictionary, villager) -> void:
+	"""Registrar un aldeano como hauler de este sitio."""
+	var haulers: Array = site.get("haulers", [])
+	if villager not in haulers:
+		haulers.append(villager)
+		site["haulers"] = haulers
+
+
+func unregister_hauler(site: Dictionary, villager) -> void:
+	"""Desregistrar un hauler al terminar o cancelar."""
+	var haulers: Array = site.get("haulers", [])
+	if villager in haulers:
+		haulers.erase(villager)
+
+
+func reserve_resource(site: Dictionary, res_type: String) -> void:
+	"""Reservar 1 unidad de recurso (en tránsito, no entregado aún)."""
+	var reserved: Dictionary = site.get("resources_reserved", {})
+	reserved[res_type] = reserved.get(res_type, 0) + 1
+	site["resources_reserved"] = reserved
+
+
+func unreserve_resource(site: Dictionary, res_type: String) -> void:
+	"""Cancelar reserva (si el hauler canceló o murió)."""
+	var reserved: Dictionary = site.get("resources_reserved", {})
+	reserved[res_type] = maxi(reserved.get(res_type, 0) - 1, 0)
+	site["resources_reserved"] = reserved

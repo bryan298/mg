@@ -114,8 +114,8 @@ func update_animation(delta: float) -> void:
 			_play_animation("Idle")
 		v.State.GATHERING_PICKUP, v.State.DEPOSITING:
 			_play_animation("Pickup")
-		v.State.LUMBERJACK_CHOP:
-			_play_animation("Chop")
+		v.State.LUMBERJACK_CHOP, v.State.CONSTRUCTING:
+			_play_animation("Chop")  # Reutilizar animación de talar como martillar
 		_:
 			if spd > 0.1:
 				if v.needs.health < 30.0:

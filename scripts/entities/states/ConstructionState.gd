@@ -1,0 +1,212 @@
+class_name ConstructionState
+extends VillagerState
+## ═══════════════════════════════════════════════════════════
+##  ConstructionState.gd — Llevar recursos y construir edificios
+##  Fase 1: Ir al stockpile/camp → recoger recurso
+##  Fase 2: Llevar recurso al sitio de construcción
+##  Fase 3: Martillar (si todos los recursos fueron entregados)
+##  Máximo 3 trabajadores totales por sitio (haulers + builders)
+## ═══════════════════════════════════════════════════════════
+
+enum Phase { WALK_TO_PICKUP, PICKUP_RESOURCE, WALK_TO_SITE, DELIVER, WALK_TO_BUILD, BUILDING }
+var phase: Phase = Phase.WALK_TO_PICKUP
+var _site: Dictionary = {}
+var _carrying_res: String = ""
+var _build_timer: float = 0.0
+var _bm: Node = null
+var _registered: bool = false  # Si ya se registró como hauler
+
+const BUILD_TIME_PER_TICK: float = 2.0
+const BUILD_PROGRESS_PER_TICK: float = 0.05
+
+
+func _init(v: CharacterBody3D, site: Dictionary = {}) -> void:
+	super._init(v)
+	_site = site
+	_bm = v.get_node_or_null("/root/Main/BuildingManager")
+
+
+func enter() -> void:
+	if _site.is_empty() or not _bm:
+		return
+	
+	if _site_needs_resources():
+		_start_resource_delivery()
+	elif _site_needs_builders():
+		phase = Phase.WALK_TO_BUILD
+		villager._target_pos = _site["position"]
+	else:
+		return
+
+
+func get_state_name() -> String:
+	match phase:
+		Phase.WALK_TO_PICKUP: return "HAULING_TO_SITE"
+		Phase.PICKUP_RESOURCE: return "HAULING_TO_SITE"
+		Phase.WALK_TO_SITE: return "HAULING_TO_SITE"
+		Phase.DELIVER: return "HAULING_TO_SITE"
+		Phase.WALK_TO_BUILD: return "CONSTRUCTING"
+		Phase.BUILDING: return "CONSTRUCTING"
+	return "HAULING_TO_SITE"
+
+
+func exit() -> void:
+	# Desregistrar como constructor
+	if not _site.is_empty() and _site.has("builders"):
+		var builders: Array = _site["builders"]
+		if villager in builders:
+			builders.erase(villager)
+	
+	# Desregistrar como hauler y liberar reserva si llevaba algo
+	if _bm and not _site.is_empty():
+		if _bm.has_method("unregister_hauler"):
+			_bm.unregister_hauler(_site, villager)
+		# Si estaba cargando un recurso que no entregó, liberar reserva
+		if _carrying_res != "" and phase in [Phase.WALK_TO_PICKUP, Phase.PICKUP_RESOURCE, Phase.WALK_TO_SITE]:
+			if _bm.has_method("unreserve_resource"):
+				_bm.unreserve_resource(_site, _carrying_res)
+
+
+func physics_update(delta: float) -> VillagerState:
+	if _site.is_empty() or not _bm:
+		return IdleState.new(villager)
+	
+	if _site.get("construction_state", "") in ["complete", "cancelled"]:
+		return IdleState.new(villager)
+	
+	match phase:
+		Phase.WALK_TO_PICKUP:
+			villager._move_toward_target(delta, villager.BASE_SPEED)
+			if villager._arrived():
+				phase = Phase.PICKUP_RESOURCE
+		
+		Phase.PICKUP_RESOURCE:
+			villager.velocity = Vector3.ZERO
+			var gm = villager._gm
+			if gm and _carrying_res != "":
+				if gm.resources.get(_carrying_res, 0) > 0:
+					gm.spend_resource(_carrying_res, 1)
+					phase = Phase.WALK_TO_SITE
+					villager._target_pos = _site["position"]
+				else:
+					# No hay recurso, liberar reserva y volver a idle
+					if _bm.has_method("unreserve_resource"):
+						_bm.unreserve_resource(_site, _carrying_res)
+					_carrying_res = ""
+					return IdleState.new(villager)
+			else:
+				return IdleState.new(villager)
+		
+		Phase.WALK_TO_SITE:
+			villager._move_toward_target(delta, villager.BASE_SPEED * 0.85)
+			if villager._arrived():
+				phase = Phase.DELIVER
+		
+		Phase.DELIVER:
+			villager.velocity = Vector3.ZERO
+			if _carrying_res != "" and _bm.has_method("deliver_resource"):
+				_bm.deliver_resource(_site, _carrying_res, 1)
+				# Liberar reserva porque ya se "entregó"
+				if _bm.has_method("unreserve_resource"):
+					_bm.unreserve_resource(_site, _carrying_res)
+			_carrying_res = ""
+			
+			# ¿Necesita más recursos?
+			if _site_needs_resources():
+				_start_resource_delivery()
+			elif _site_needs_builders():
+				phase = Phase.WALK_TO_BUILD
+				villager._target_pos = _site["position"]
+			else:
+				return IdleState.new(villager)
+		
+		Phase.WALK_TO_BUILD:
+			villager._move_toward_target(delta, villager.BASE_SPEED)
+			if villager._arrived():
+				if not _site.has("builders"):
+					_site["builders"] = []
+				var builders: Array = _site["builders"]
+				if builders.size() < 3 and villager not in builders:
+					builders.append(villager)
+					phase = Phase.BUILDING
+					_build_timer = 0.0
+				else:
+					return IdleState.new(villager)
+		
+		Phase.BUILDING:
+			villager.velocity = Vector3.ZERO
+			
+			if _site.get("construction_state", "") != "building":
+				if _site.get("construction_state", "") == "complete":
+					return IdleState.new(villager)
+				return null
+			
+			_build_timer += delta
+			if _build_timer >= BUILD_TIME_PER_TICK:
+				_build_timer = 0.0
+				if _bm.has_method("add_build_progress"):
+					_bm.add_build_progress(_site, BUILD_PROGRESS_PER_TICK)
+				
+				if _site.get("build_progress", 0.0) >= 0.99:
+					return IdleState.new(villager)
+	
+	return null
+
+
+## ═══════════════════════════════════════════════════════════
+##  HELPERS
+## ═══════════════════════════════════════════════════════════
+
+func _site_needs_resources() -> bool:
+	var needed: Dictionary = _site.get("resources_needed", {})
+	var delivered: Dictionary = _site.get("resources_delivered", {})
+	var reserved: Dictionary = _site.get("resources_reserved", {})
+	for res in needed:
+		var still_needed: int = needed[res] - delivered.get(res, 0) - reserved.get(res, 0)
+		if still_needed > 0:
+			return true
+	return false
+
+
+func _site_needs_builders() -> bool:
+	if _site.get("construction_state", "") != "building":
+		return false
+	var builders: Array = _site.get("builders", [])
+	var valid_builders: Array = []
+	for b in builders:
+		if is_instance_valid(b) and b.is_alive:
+			valid_builders.append(b)
+	_site["builders"] = valid_builders
+	return valid_builders.size() < 3
+
+
+func _start_resource_delivery() -> void:
+	# Registrarse como hauler
+	if _bm and _bm.has_method("register_hauler"):
+		_bm.register_hauler(_site, villager)
+		_registered = true
+	
+	# Encontrar qué recurso falta (considerando reservas)
+	var needed: Dictionary = _site.get("resources_needed", {})
+	var delivered: Dictionary = _site.get("resources_delivered", {})
+	var reserved: Dictionary = _site.get("resources_reserved", {})
+	_carrying_res = ""
+	
+	for res in needed:
+		var still_needed: int = needed[res] - delivered.get(res, 0) - reserved.get(res, 0)
+		if still_needed > 0:
+			# Verificar que hay disponible en el stockpile
+			var gm = villager._gm
+			if gm and gm.resources.get(res, 0) > 0:
+				_carrying_res = res
+				break
+	
+	if _carrying_res == "":
+		return
+	
+	# Reservar este recurso para que otro hauler no lo tome
+	if _bm and _bm.has_method("reserve_resource"):
+		_bm.reserve_resource(_site, _carrying_res)
+	
+	phase = Phase.WALK_TO_PICKUP
+	villager._target_pos = villager._camp_pos

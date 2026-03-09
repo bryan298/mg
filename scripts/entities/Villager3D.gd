@@ -18,6 +18,8 @@ enum State {
 	DEPOSITING,
 	# Huir de lobos
 	FLEEING_WOLF, HIDING,
+	# Construcción
+	HAULING_TO_SITE, CONSTRUCTING,
 }
 
 const BASE_SPEED: float = 1.8
@@ -348,6 +350,8 @@ func _sync_state_enum() -> void:
 		"DEPOSITING": state = State.DEPOSITING
 		"FLEEING_WOLF": state = State.FLEEING_WOLF
 		"HIDING": state = State.HIDING
+		"HAULING_TO_SITE": state = State.HAULING_TO_SITE
+		"CONSTRUCTING": state = State.CONSTRUCTING
 
 
 # ════════════════════════════════════════════════════════════

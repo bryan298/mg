@@ -328,16 +328,28 @@ func _highlight_speed_button(active_speed: float) -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func _on_build_pressed(btype: String) -> void:
-	"""Construir edificio frente a la cámara (cerca del camp)."""
-	var bm = get_node_or_null("/root/Main/BuildingManager")
-	if not bm: return
+	"""Iniciar modo de colocación estilo Manor Lords."""
+	var placer = get_node_or_null("/root/Main/BuildPlacement")
+	if not placer: return
 	
-	var camp_pos: Vector3 = bm.get_camp_pos()
-	var angle: float = randf() * TAU
-	var dist: float = randf_range(6.0, 14.0)
-	var pos := camp_pos + Vector3(cos(angle) * dist, 0, sin(angle) * dist)
+	# Ocultar tooltip
+	_build_tooltip.visible = false
 	
-	bm.place_building(btype, pos)
+	placer.start_placement(btype)
+	
+	# Conectar señales (solo una vez)
+	if not placer.placement_confirmed.is_connected(_on_placement_done):
+		placer.placement_confirmed.connect(_on_placement_done)
+	if not placer.placement_cancelled.is_connected(_on_placement_cancelled):
+		placer.placement_cancelled.connect(_on_placement_cancelled)
+
+
+func _on_placement_done(_btype: String, _pos: Vector3) -> void:
+	pass  # BuildPlacement ya llama a BuildingManager.place_building
+
+
+func _on_placement_cancelled() -> void:
+	pass  # Ghost ya se limpió
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -416,18 +428,27 @@ func _process(delta: float) -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var mouse: Vector2 = get_viewport().get_mouse_position()
-		# No seleccionar si click es en el panel de construcción o tooltip
-		var build_panel: PanelContainer = $BuildPanel
-		if build_panel and build_panel.get_global_rect().has_point(mouse):
+	if event is InputEventMouseButton and event.pressed:
+		# No interferir con modo placement
+		var placer = get_node_or_null("/root/Main/BuildPlacement")
+		if placer and placer.is_placing:
 			return
-		if _build_tooltip.visible and _build_tooltip.get_global_rect().has_point(mouse):
-			return
-		if _villager_panel.visible:
-			if _villager_panel.get_global_rect().has_point(mouse):
+		
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			var mouse: Vector2 = get_viewport().get_mouse_position()
+			var build_panel: PanelContainer = $BuildPanel
+			if build_panel and build_panel.get_global_rect().has_point(mouse):
 				return
-		_try_select()
+			if _build_tooltip.visible and _build_tooltip.get_global_rect().has_point(mouse):
+				return
+			if _villager_panel.visible:
+				if _villager_panel.get_global_rect().has_point(mouse):
+					return
+			_try_select()
+		
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			# Click derecho en sitio de construcción = cancelar
+			_try_cancel_construction()
 
 
 func _try_select() -> void:
@@ -480,6 +501,25 @@ func _try_select() -> void:
 
 func _show_building_info(building: Dictionary) -> void: _panel_helper.show_building_info(building)
 func _refresh_villager_panel() -> void: _panel_helper.refresh_villager_panel()
+
+
+func _try_cancel_construction() -> void:
+	"""Click derecho en un sitio de construcción → cancelar y devolver recursos."""
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if not camera: return
+	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
+	var from: Vector3 = camera.project_ray_origin(mouse_pos)
+	var dir: Vector3 = camera.project_ray_normal(mouse_pos)
+	if dir.y >= -0.01: return
+	var t: float = -from.y / dir.y
+	var hit: Vector3 = from + dir * t
+	
+	var bm = get_node_or_null("/root/Main/BuildingManager")
+	if not bm or not bm.has_method("get_construction_at"): return
+	
+	var site: Dictionary = bm.get_construction_at(hit, 5.0)
+	if not site.is_empty():
+		bm.cancel_construction(site)
 
 
 ## ═══════════════════════════════════════════════════════════
