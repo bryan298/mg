@@ -258,7 +258,8 @@ func _check_schedule() -> void:
 		State.LUMBERJACK_WALK, State.LUMBERJACK_CHOP, State.LUMBERJACK_RETURN,
 		State.FETCHING_WATER, State.CARRYING_WATER, State.FETCHING_FOOD,
 		State.SLEEPING, State.EATING, State.DRINKING, State.DEPOSITING,
-		State.RESTING_SIT, State.FLEEING_WOLF, State.HIDING]:
+		State.RESTING_SIT, State.FLEEING_WOLF, State.HIDING,
+		State.HAULING_TO_SITE, State.CONSTRUCTING]:
 		return
 	
 	# Exhausto
@@ -380,6 +381,7 @@ func _detect_wolves(delta: float) -> void:
 		var nearby_wolves: Array = tracker.get_nearby(global_position, WOLF_DETECT_RANGE, "wolves")
 		var nearest_dist: float = WOLF_DETECT_RANGE
 		for wolf in nearby_wolves:
+			if not is_instance_valid(wolf) or not wolf.is_alive: continue
 			if wolf.state in [wolf.WolfState.STALKING, wolf.WolfState.CHASING, wolf.WolfState.ATTACKING]:
 				var dist: float = global_position.distance_to(wolf.global_position)
 				if dist < nearest_dist:
@@ -414,6 +416,10 @@ func _consume_food() -> void: _food.consume_food()
 func _die() -> void:
 	is_alive = false
 	velocity = Vector3.ZERO
+	if current_state:
+		current_state.exit()
+		current_state = null
+	_set_visible(true)  # Asegurar visible (puede estar durmiendo/escondido)
 	var tween := create_tween()
 	tween.tween_property(self, "rotation:x", -PI/2, 0.4)
 	tween.tween_property(self, "position:y", position.y - 0.5, 1.2)
@@ -461,7 +467,7 @@ func _find_idle_villager_pos() -> Vector3:
 # ════════════════════════════════════════════════════════════
 
 func _move_toward_target(delta: float, spd: float) -> void:
-	var actual_speed: float = spd * (1.8 if needs.health < 30.0 else 1.0)
+	var actual_speed: float = spd * (0.6 if needs.health < 30.0 else 1.0)
 	var used_nav: bool = false
 	
 	# Intentar NavigationAgent3D (solo si tiene ruta válida)

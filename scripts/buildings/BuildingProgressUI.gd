@@ -34,7 +34,14 @@ func _update_site_ui(site: Dictionary) -> void:
 func _create_progress_ui(parent: Node3D, site: Dictionary) -> Node3D:
 	var ui := Node3D.new()
 	ui.name = "ProgressUI"
-	ui.position.y = 3.2
+	
+	# Si es parcela, posicionar sobre la casa (no sobre el Plot_House root)
+	var site_pos: Vector3 = site.get("position", Vector3.ZERO)
+	if parent.position.length() < 0.1 and site_pos.length() > 0.1:
+		# Parent está en origen (parcela) — usar posición del sitio
+		ui.position = site_pos + Vector3(0, 3.2, 0) - parent.global_position
+	else:
+		ui.position.y = 3.2
 	
 	# Fondo de la barra
 	var bg := MeshInstance3D.new()

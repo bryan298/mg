@@ -13,11 +13,13 @@ var phase: Phase = Phase.WALK_TO_PICKUP
 var _site: Dictionary = {}
 var _carrying_res: String = ""
 var _build_timer: float = 0.0
+var _walk_timer: float = 0.0
 var _bm: Node = null
 var _registered: bool = false  # Si ya se registró como hauler
 
 const BUILD_TIME_PER_TICK: float = 2.0
 const BUILD_PROGRESS_PER_TICK: float = 0.05
+const WALK_TIMEOUT: float = 30.0  # Máx 30s caminando antes de cancelar
 
 
 func _init(v: CharacterBody3D, site: Dictionary = {}) -> void:
@@ -62,9 +64,19 @@ func exit() -> void:
 		if _bm.has_method("unregister_hauler"):
 			_bm.unregister_hauler(_site, villager)
 		# Si estaba cargando un recurso que no entregó, liberar reserva
-		if _carrying_res != "" and phase in [Phase.WALK_TO_PICKUP, Phase.PICKUP_RESOURCE, Phase.WALK_TO_SITE]:
-			if _bm.has_method("unreserve_resource"):
-				_bm.unreserve_resource(_site, _carrying_res)
+		if _carrying_res != "":
+			if phase in [Phase.WALK_TO_PICKUP, Phase.PICKUP_RESOURCE]:
+				# Aún no recogió del stockpile — solo liberar reserva
+				if _bm.has_method("unreserve_resource"):
+					_bm.unreserve_resource(_site, _carrying_res)
+			elif phase in [Phase.WALK_TO_SITE, Phase.DELIVER]:
+				# Ya recogió del stockpile pero no entregó — devolver recurso
+				if _bm.has_method("unreserve_resource"):
+					_bm.unreserve_resource(_site, _carrying_res)
+				var gm = villager._gm
+				if gm:
+					gm.resources[_carrying_res] = gm.resources.get(_carrying_res, 0) + 1
+					gm.emit_signal("resources_changed", gm.resources)
 
 
 func physics_update(delta: float) -> VillagerState:
@@ -77,6 +89,9 @@ func physics_update(delta: float) -> VillagerState:
 	match phase:
 		Phase.WALK_TO_PICKUP:
 			villager._move_toward_target(delta, villager.BASE_SPEED)
+			_walk_timer += delta
+			if _walk_timer > WALK_TIMEOUT:
+				return IdleState.new(villager)
 			if villager._arrived():
 				phase = Phase.PICKUP_RESOURCE
 		
@@ -99,6 +114,9 @@ func physics_update(delta: float) -> VillagerState:
 		
 		Phase.WALK_TO_SITE:
 			villager._move_toward_target(delta, villager.BASE_SPEED * 0.85)
+			_walk_timer += delta
+			if _walk_timer > WALK_TIMEOUT:
+				return IdleState.new(villager)
 			if villager._arrived():
 				phase = Phase.DELIVER
 		
@@ -181,6 +199,7 @@ func _site_needs_builders() -> bool:
 
 
 func _start_resource_delivery() -> void:
+	_walk_timer = 0.0  # Reset timeout
 	# Registrarse como hauler
 	if _bm and _bm.has_method("register_hauler"):
 		_bm.register_hauler(_site, villager)

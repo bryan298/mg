@@ -329,15 +329,32 @@ func _highlight_speed_button(active_speed: float) -> void:
 
 func _on_build_pressed(btype: String) -> void:
 	"""Iniciar modo de colocación estilo Manor Lords."""
-	var placer = get_node_or_null("/root/Main/BuildPlacement")
-	if not placer: return
-	
 	# Ocultar tooltip
 	_build_tooltip.visible = false
 	
+	# Casas usan PlotPlacement (parcelas con 3 clicks)
+	if btype == "house":
+		var plot_placer = get_node_or_null("/root/Main/PlotPlacement")
+		if not plot_placer: return
+		
+		# Cancelar placement normal si estaba activo
+		var placer = get_node_or_null("/root/Main/BuildPlacement")
+		if placer and placer.is_placing:
+			placer.cancel_placement()
+		
+		plot_placer.start_plot_placement()
+		if not plot_placer.plot_confirmed.is_connected(_on_plot_done):
+			plot_placer.plot_confirmed.connect(_on_plot_done)
+		if not plot_placer.plot_cancelled.is_connected(_on_placement_cancelled):
+			plot_placer.plot_cancelled.connect(_on_placement_cancelled)
+		return
+	
+	# Otros edificios usan BuildPlacement normal
+	var placer = get_node_or_null("/root/Main/BuildPlacement")
+	if not placer: return
+	
 	placer.start_placement(btype)
 	
-	# Conectar señales (solo una vez)
 	if not placer.placement_confirmed.is_connected(_on_placement_done):
 		placer.placement_confirmed.connect(_on_placement_done)
 	if not placer.placement_cancelled.is_connected(_on_placement_cancelled):
@@ -345,7 +362,11 @@ func _on_build_pressed(btype: String) -> void:
 
 
 func _on_placement_done(_btype: String, _pos: Vector3) -> void:
-	pass  # BuildPlacement ya llama a BuildingManager.place_building
+	pass  # BuildPlacement ya llama a BuildingManager.place_blueprint
+
+
+func _on_plot_done(_plot_data: Dictionary) -> void:
+	pass  # PlotPlacement ya llama a BuildingManager.place_house_plot
 
 
 func _on_placement_cancelled() -> void:
@@ -432,6 +453,9 @@ func _input(event: InputEvent) -> void:
 		# No interferir con modo placement
 		var placer = get_node_or_null("/root/Main/BuildPlacement")
 		if placer and placer.is_placing:
+			return
+		var plot_placer = get_node_or_null("/root/Main/PlotPlacement")
+		if plot_placer and plot_placer.is_active():
 			return
 		
 		if event.button_index == MOUSE_BUTTON_LEFT:

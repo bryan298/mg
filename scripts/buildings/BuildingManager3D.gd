@@ -79,6 +79,49 @@ func _register_camp(pos: Vector3) -> void:
 func place_blueprint(btype: String, pos: Vector3) -> Dictionary:
 	return _construction.place_blueprint(btype, pos)
 
+func place_house_plot(plot_data: Dictionary) -> Dictionary:
+	"""Colocar parcela de casa estilo Manor Lords con valla."""
+	var cost: Dictionary = plot_data.get("cost", {"wood": 10, "stone": 5})
+	var house_pos: Vector3 = plot_data.get("house_pos", Vector3.ZERO)
+	
+	# Crear visual de parcela completa (casa + valla)
+	var PV = load("res://scripts/buildings/PlotVisuals.gd")
+	var node: Node3D = PV.create_plot(plot_data, _world)
+	add_child(node)
+	_construction._set_alpha(node, 0.25)
+	
+	var data: Dictionary = BD.get_building("house")
+	var housing_bonus: int = cost.get("housing_bonus", 0)
+	var total_housing: int = data.get("provides", {}).get("housing", 4) + housing_bonus
+	
+	var site: Dictionary = {
+		"type": "house",
+		"position": house_pos,
+		"data": data.duplicate(),
+		"construction_state": "delivering",
+		"resources_needed": {"wood": cost.get("wood", 10), "stone": cost.get("stone", 5)},
+		"resources_delivered": {"wood": 0, "stone": 0},
+		"resources_reserved": {"wood": 0, "stone": 0},
+		"build_progress": 0.0,
+		"builders": [] as Array,
+		"haulers": [] as Array,
+		"node": node,
+		"is_plot": true,
+		"plot_data": plot_data,
+		"housing_total": total_housing,
+	}
+	
+	construction_sites.append(site)
+	construction_started.emit(site)
+	
+	var gm = get_node_or_null("/root/GameManager3D")
+	if gm:
+		gm.emit_signal("notification",
+			"📐 Parcela de casa (🪵%d 🪨%d) — %d viviendas" % [
+				cost.get("wood", 10), cost.get("stone", 5), total_housing], "info")
+	
+	return site
+
 func deliver_resource(site: Dictionary, res_type: String, amount: int = 1) -> void:
 	_construction.deliver_resource(site, res_type, amount)
 

@@ -4,6 +4,8 @@ extends VillagerState
 
 enum Phase { SEARCH, WALK, CHOP, RETURN }
 var phase: Phase = Phase.SEARCH
+var _walk_timer: float = 0.0
+const WALK_TIMEOUT: float = 30.0  # Máx 30s caminando antes de cancelar
 
 func get_state_name() -> String:
 	match phase:
@@ -21,12 +23,26 @@ func physics_update(delta: float) -> VillagerState:
 			# Necesitamos transicionar a WALK si encontró árbol
 			if villager._target_tree_idx >= 0:
 				phase = Phase.WALK
+				_walk_timer = 0.0
 			else:
 				villager.state_timer = 1.0
 				return IdleState.new(villager)
 		
 		Phase.WALK:
 			villager._move_toward_target(delta, villager.BASE_SPEED)
+			_walk_timer += delta
+			# Timeout: si camina demasiado tiempo, cancelar
+			if _walk_timer > WALK_TIMEOUT:
+				villager._target_tree_idx = -1
+				villager.state_timer = 1.0
+				return IdleState.new(villager)
+			# Validar que el árbol sigue vivo
+			var tm = villager._tm
+			if tm and villager._target_tree_idx >= 0:
+				if not tm.is_harvestable(villager._target_tree_idx):
+					villager._target_tree_idx = -1
+					phase = Phase.SEARCH
+					return null
 			if villager._arrived():
 				villager._chop_timer = 0.0
 				phase = Phase.CHOP

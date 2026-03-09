@@ -6,7 +6,18 @@ func get_state_name() -> String: return "EXHAUSTED"
 func physics_update(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED * 0.5)
 	if villager._arrived():
+		# Intentar comer — _try_eat puede cambiar internamente a EatingState
+		var hunger_before: float = villager.needs.hunger
 		villager._try_eat()
+		var ate: bool = villager.needs.hunger > hunger_before
+		
+		if ate:
+			# _try_eat ya llamó _change_state(EatingState) internamente.
+			# Retornar null para no sobreescribirlo — EatingState tomará control.
+			# Al terminar de comer, EatingState → IdleState → decide_action → dormirá.
+			return null
+		
+		# No comió (sin comida), ir directo a descansar/dormir
 		var gm = villager._gm
 		var night_ex: bool = false
 		if gm:
@@ -23,3 +34,4 @@ func physics_update(delta: float) -> VillagerState:
 			villager.state_timer = 6.0
 			return RestingSitState.new(villager)
 	return null
+

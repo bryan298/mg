@@ -102,8 +102,8 @@ func _try_reserve_to_pocket(fm) -> void:
 		VillagerNeeds3D.Trait.NIGHT_OWL: reserve_chance = 0.25
 	
 	if randf() < reserve_chance:
-		if fm.has_method("villager_eat"):
-			var extra: Dictionary = fm.villager_eat(v)
+		if fm.has_method("take_food_for_pocket"):
+			var extra: Dictionary = fm.take_food_for_pocket()
 			if extra.get("success", false):
 				var ration: Dictionary = {
 					"id": extra.get("food_name", "generic"),

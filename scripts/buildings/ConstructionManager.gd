@@ -11,6 +11,25 @@ func _init(building_manager: Node3D) -> void:
 	bm = building_manager
 
 
+## Función genérica de transparencia que funciona para todo (casa, parcela, valla)
+func _set_alpha(node: Node3D, alpha: float) -> void:
+	if not node: return
+	_recursive_alpha(node, alpha)
+
+func _recursive_alpha(node: Node, alpha: float) -> void:
+	if node is MeshInstance3D:
+		var mat: StandardMaterial3D = node.material_override
+		if mat:
+			if alpha >= 0.99:
+				mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+				mat.albedo_color.a = 1.0
+			else:
+				mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				mat.albedo_color.a = alpha
+	for child in node.get_children():
+		_recursive_alpha(child, alpha)
+
+
 ## ═══════════════════════════════════════════════════════════
 ##  COLOCAR BLUEPRINT
 ## ═══════════════════════════════════════════════════════════
@@ -88,7 +107,7 @@ func deliver_resource(site: Dictionary, res_type: String, amount: int = 1) -> vo
 	if total_needed > 0:
 		var ratio: float = float(total_delivered) / float(total_needed)
 		var alpha: float = lerpf(0.25, 0.5, ratio)
-		BuildingVisuals.set_transparency(site.get("node"), alpha)
+		_set_alpha(site.get("node"), alpha)
 	
 	# Verificar si todos los recursos fueron entregados
 	var all_delivered: bool = true
@@ -122,7 +141,7 @@ func add_build_progress(site: Dictionary, amount: float) -> void:
 	site["build_progress"] = clampf(site.get("build_progress", 0.0) + amount, 0.0, 1.0)
 	
 	var alpha: float = lerpf(0.5, 1.0, site["build_progress"])
-	BuildingVisuals.set_transparency(site.get("node"), alpha)
+	_set_alpha(site.get("node"), alpha)
 	
 	if site["build_progress"] >= 0.99:
 		_complete_construction(site)
@@ -136,17 +155,23 @@ func _complete_construction(site: Dictionary) -> void:
 	var node: Node3D = site.get("node")
 	if node:
 		BuildingVisuals.remove_scaffolding(node)
-		# Quitar barra de progreso
 		var progress_ui = node.get_node_or_null("ProgressUI")
 		if progress_ui:
 			progress_ui.queue_free()
-	BuildingVisuals.set_transparency(node, 1.0)
+	_set_alpha(node, 1.0)
 	
 	# Registrar como edificio funcional
+	# Transferir housing_total de parcela si existe (Bug #16 fix)
+	var final_data: Dictionary = site["data"].duplicate(true)
+	if site.has("housing_total") and site["housing_total"] > 0:
+		if not final_data.has("provides"):
+			final_data["provides"] = {}
+		final_data["provides"]["housing"] = site["housing_total"]
+	
 	var building: Dictionary = {
 		"type": site["type"],
 		"position": site["position"],
-		"data": site["data"],
+		"data": final_data,
 		"active": true,
 		"stored": {"wood": 0, "stone": 0},
 		"workers": [] as Array,
@@ -163,7 +188,7 @@ func _complete_construction(site: Dictionary) -> void:
 	
 	var gm = bm.get_node_or_null("/root/GameManager3D")
 	var data: Dictionary = site["data"]
-	var provides: Dictionary = data.get("provides", {})
+	var provides: Dictionary = final_data.get("provides", {})
 	if provides.has("housing") and gm:
 		gm.emit_signal("notification",
 			"🏠 +%d viviendas disponibles" % provides["housing"], "success")

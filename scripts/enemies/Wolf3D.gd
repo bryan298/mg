@@ -302,7 +302,6 @@ func _run_state(delta: float) -> void:
 			var stalk_dir: Vector3 = (_target.global_position - global_position).normalized()
 			stalk_dir.y = 0
 			velocity = stalk_dir * speed * 0.35
-			move_and_slide()
 			var stalk_dist: float = global_position.distance_to(_target.global_position)
 			if stalk_dist < ATTACK_RANGE * 2.5:
 				state = WolfState.CHASING
@@ -343,7 +342,6 @@ func _run_state(delta: float) -> void:
 			var flank_offset: float = sin(_anim_timer * 0.8 + global_position.x * 0.5) * 0.3
 			var flank: Vector3 = Vector3(-chase_dir.z, 0, chase_dir.x) * flank_offset
 			velocity = (chase_dir + flank).normalized() * speed * chase_speed_mult
-			move_and_slide()
 			var dist: float = global_position.distance_to(_target.global_position)
 			if dist < ATTACK_RANGE:
 				state = WolfState.ATTACKING

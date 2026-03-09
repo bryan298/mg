@@ -83,27 +83,25 @@ func _try_spawn_deer() -> void:
 				break
 		if too_close_wolf: continue
 		
+		var roll: float = randf()
+		var new_type: String = "buck"
+		if roll < 0.30:
+			new_type = "fawn"
+		elif roll < 0.75:
+			new_type = "doe"
+			
 		# Spawn con tipo aleatorio — intentar pool primero
 		var d: CharacterBody3D = null
 		if not _deer_pool.is_empty():
 			d = _deer_pool.pop_back()
-			d.visible = true
-			d.set_physics_process(true)
-			d.set_process(true)
-			d.set("is_alive", true)
-			d.collision_layer = 8
+			if d.has_method("reset"):
+				d.reset(new_type)
 		else:
 			d = CharacterBody3D.new()
 			d.set_script(DEER_SCRIPT)
+			d.set("deer_type", new_type)
 			add_child(d)
 		
-		var roll: float = randf()
-		if roll < 0.30:
-			d.set("deer_type", "fawn")
-		elif roll < 0.75:
-			d.set("deer_type", "doe")
-		else:
-			d.set("deer_type", "buck")
 		d.global_position = pos
 		deer.append(d)
 		return

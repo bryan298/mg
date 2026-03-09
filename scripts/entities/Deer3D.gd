@@ -132,8 +132,60 @@ func _play_anim(anim_name: String) -> void:
 		_current_anim = anim_name
 
 
+func reset(new_type: String) -> void:
+	deer_type = new_type
+	# Stats según tipo
+	match deer_type:
+		"fawn":
+			speed = 1.6
+			health = 20.0
+			DETECTION_RANGE = 14.0
+			FLEE_SPEED_MULT = 1.8
+		"doe":
+			speed = 2.2
+			health = 35.0
+			DETECTION_RANGE = 18.0
+			FLEE_SPEED_MULT = 1.636
+		"buck":
+			speed = 2.8
+			health = 55.0
+			DETECTION_RANGE = 22.0
+			FLEE_SPEED_MULT = 1.786
+	
+	if _model:
+		match deer_type:
+			"fawn": _model.scale = Vector3.ONE * 0.45
+			"doe":  _model.scale = Vector3.ONE * 0.70
+			"buck": _model.scale = Vector3.ONE * 0.90
+	
+	# Restablecer Label (si existe)
+	for child in get_children():
+		if child is Label3D:
+			match deer_type:
+				"fawn": child.text = "🦌"; child.position.y = 0.45
+				"doe":  child.text = "🦌"; child.position.y = 0.65
+				"buck": child.text = "🦌👑"; child.position.y = 0.9
+	
+	is_alive = true
+	state = DeerState.IDLE
+	visible = true
+	scale = Vector3.ONE
+	collision_layer = 8
+	set_physics_process(true)
+	set_process(true)
+	# Reiniciar estado interno de AI
+	velocity = Vector3.ZERO
+	_state_timer = randf_range(1.0, 3.0)
+	_cached_threat = null
+	_detect_timer = 0.0
+	_flee_from = Vector3.ZERO
+	_zigzag_timer = 0.0
+	spawn_pos = global_position
+
+
 func _physics_process(delta: float) -> void:
 	if not is_alive: return
+	if state == DeerState.DEAD: return
 	if _gm and _gm.game_speed <= 0.0: return
 	
 	# ══ STAGGERED AI: cada 2 frames ══
@@ -354,15 +406,31 @@ func take_damage(amount: float) -> void:
 
 func _die() -> void:
 	if not is_alive: return
-	is_alive = false
+	# is_alive sigue siendo true durante el tween para evitar race condition
 	state = DeerState.DEAD
 	velocity = Vector3.ZERO
+	collision_layer = 0
 	
-	# Drop meat
+	# Drop meat al FoodManager
+	var main = get_node_or_null("/root/Main")
+	var fm = main.get_node_or_null("FoodManager") if main else null
+	var meat_amount: int = 1
+	match deer_type:
+		"fawn": meat_amount = 1
+		"doe": meat_amount = 2
+		"buck": meat_amount = 3
+	if fm and fm.has_method("add_food_to_village"):
+		fm.add_food_to_village("raw_meat", meat_amount)
+	
 	if _gm:
-		_gm.emit_signal("notification", "🦌💀 Un ciervo fue cazado (+🥩)", "info")
+		_gm.emit_signal("notification", "🦌💀 Un ciervo fue cazado (+%d 🥩)" % meat_amount, "info")
 	
-	# Animación de muerte
+	# Animación de muerte y desactivación
 	var tween := create_tween()
 	tween.tween_property(self, "scale", Vector3.ZERO, 0.8).set_trans(Tween.TRANS_SINE)
-	tween.tween_callback(func(): queue_free())
+	tween.tween_callback(func():
+		is_alive = false
+		visible = false
+		set_physics_process(false)
+		set_process(false)
+	)

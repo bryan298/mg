@@ -246,8 +246,8 @@ func tick(state: int, delta: float, is_night: bool, season: int = 0,
 	# ── Población (comunidad) ──
 	if population <= 1: target -= 5.0
 	elif population <= 3: target -= 2.0
-	elif population >= 6: target += 3.0
 	elif population >= 9: target += 5.0
+	elif population >= 6: target += 3.0
 
 	# ── Buffs temporales ──
 	for buff in mood_buffs:
@@ -268,8 +268,10 @@ func tick(state: int, delta: float, is_night: bool, season: int = 0,
 	# ════ SALUD ═══════════════════════════════════════════
 	var health_delta: float = 0.0
 
-	if hunger <= 0.0: health_delta -= 2.0
-	if thirst <= 0.0: health_delta -= 2.0
+	# Nota: el daño directo por inanición/deshidratación ya se aplica arriba (líneas 186-199)
+	# Aquí solo aplicamos penalización por warmth y enfermedad
+	#if hunger <= 0.0: health_delta -= 2.0  # REMOVIDO — ya se aplica arriba
+	#if thirst <= 0.0: health_delta -= 2.0  # REMOVIDO — ya se aplica arriba
 
 	if warmth <= 0.0: health_delta -= 1.5
 	elif warmth < 20.0: health_delta -= 0.5

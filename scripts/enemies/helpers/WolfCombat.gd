@@ -153,6 +153,7 @@ func do_attack() -> void:
 
 func die() -> void:
 	w.is_alive = false
+	w.velocity = Vector3.ZERO
 	var fm = w._fm
 	if fm and fm.has_method("add_wolf_meat_drop"):
 		fm.add_wolf_meat_drop()
@@ -161,4 +162,10 @@ func die() -> void:
 		gm.emit_signal("notification", "🐺☠️ Lobo eliminado (+🥩)", "success")
 	var tween: Tween = w.create_tween()
 	tween.tween_property(w, "scale", Vector3.ZERO, 0.8).set_trans(Tween.TRANS_SINE)
-	tween.tween_callback(func(): w.queue_free())
+	tween.tween_callback(func():
+		# No queue_free — dejar que WolfManager lo recicle al pool
+		w.visible = false
+		w.set_physics_process(false)
+		w.set_process(false)
+		w.collision_layer = 0
+	)

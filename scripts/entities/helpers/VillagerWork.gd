@@ -13,23 +13,22 @@ func _init(villager) -> void:
 # ═══ LEÑADOR ═══
 
 func find_tree_to_chop() -> void:
+	"""Busca el árbol más cercano y setea _target_tree_idx / _target_pos.
+	LumberjackState lee _target_tree_idx para decidir la fase (no setear v.state aquí)."""
 	var tm = v._tm
 	if not tm:
-		v.state = v.State.IDLE
-		v.state_timer = 5.0
+		v._target_tree_idx = -1
 		return
 	
 	var tree_idx: int = tm.get_nearest_tree(v.global_position, 40.0)
 	if tree_idx < 0:
-		v.state = v.State.IDLE
-		v.state_timer = 5.0
+		v._target_tree_idx = -1
 		return
 	
 	v._target_tree_idx = tree_idx
 	v._target_pos = tm.get_tree_position(tree_idx)
 	if v._world:
 		v._target_pos.y = v._world.get_height(v._target_pos.x, v._target_pos.z)
-	v.state = v.State.LUMBERJACK_WALK
 
 
 func fell_tree() -> void:
@@ -47,12 +46,7 @@ func fell_tree() -> void:
 	var gm = v._gm
 	if gm: gm.emit_signal("notification",
 		"🪓 %s taló un árbol (+%d 🪵 en el suelo)" % [v.villager_name, amount], "info")
-	
-	if v.job == "lumberjack":
-		v.state = v.State.LUMBERJACK_SEARCH
-	else:
-		v.state = v.State.IDLE
-		v.state_timer = 1.0
+	# LumberjackState maneja la transición de fase — no setear v.state aquí
 
 
 func spawn_wood_pile(pos: Vector3, amount: int) -> void:

@@ -118,7 +118,7 @@ func update_animation(delta: float) -> void:
 			_play_animation("Chop")  # Reutilizar animación de talar como martillar
 		_:
 			if spd > 0.1:
-				if v.needs.health < 30.0:
+				if v.state == v.State.FLEEING_WOLF:
 					_play_animation("Run")
 				else:
 					_play_animation("Walk")

@@ -172,6 +172,21 @@ func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 		wolf.set("state", 0)  # IDLE
 		wolf.den_pos = den["position"]
 		wolf.collision_layer = 4
+		wolf.scale = Vector3.ONE  # Reiniciar escala (se hizo 0 al morir)
+		# Reiniciar stats según tipo
+		match wolf_type:
+			"pup": wolf.health = 30.0; wolf.speed = 1.5; wolf.damage = 4.0
+			"normal": wolf.health = 60.0; wolf.speed = 2.0; wolf.damage = 8.0
+			"alpha": wolf.health = 100.0; wolf.speed = 2.5; wolf.damage = 14.0
+		# Reiniciar timers y cache
+		wolf._chase_timer = 0.0
+		wolf._detect_timer = 0.0
+		wolf._cached_prey = null
+		wolf._target = null
+		wolf._howl_cooldown = 0.0
+		wolf._attack_cooldown = 0.0
+		wolf._state_timer = randf_range(2.0, 5.0)
+		wolf._roam_timer = randf_range(3.0, 8.0)
 	else:
 		# Crear nuevo solo si el pool está vacío
 		wolf = CharacterBody3D.new()
