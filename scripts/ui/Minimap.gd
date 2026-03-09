@@ -11,7 +11,7 @@ var _terrain_rect: TextureRect
 var _fog_rect: TextureRect
 var _cam_indicator: ColorRect
 var _border: Panel
-var _entity_canvas: Control  # Canvas para dibujar entidades
+var _entity_canvas: Control # Canvas para dibujar entidades
 var _update_timer: float = 0.0
 
 
@@ -21,11 +21,12 @@ func _ready() -> void:
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
 	if not _world:
-		print("[Minimap] ⚠️ WorldGenerator no encontrado")
+		if OS.is_debug_build():
+			print("[Minimap] WorldGenerator no encontrado")
 		return
 	
 	await get_tree().process_frame
-	await get_tree().process_frame  # Esperar a que fog se inicialice
+	await get_tree().process_frame # Esperar a que fog se inicialice
 	
 	_build_ui()
 
@@ -207,4 +208,3 @@ func _draw_entities() -> void:
 		var pz: float = (d.global_position.z / ws) * MINIMAP_SIZE
 		_entity_canvas.draw_circle(Vector2(px, pz), 2.5, Color(0, 0, 0, 0.6)) # Borde
 		_entity_canvas.draw_circle(Vector2(px, pz), 1.5, Color(0.3, 0.85, 0.3, 1.0)) # Centro
-

@@ -292,7 +292,8 @@ func spawn_villager(pos: Vector3) -> CharacterBody3D:
 	villagers.append(villager)
 	
 	if DEBUG_LOGS:
-		print("[Aldeanos] 🧑 Nació: %s" % villager.villager_name)
+		if OS.is_debug_build():
+			print("[Aldeanos] 🧑 Nació: %s" % villager.villager_name)
 	
 	population_changed.emit(villagers.size())
 	

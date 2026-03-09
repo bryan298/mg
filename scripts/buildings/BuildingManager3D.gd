@@ -18,6 +18,7 @@ signal building_placed(building: Dictionary)
 @warning_ignore("unused_signal")
 signal building_destroyed(building: Dictionary)
 signal construction_started(site: Dictionary)
+@warning_ignore("unused_signal")
 signal construction_completed(site: Dictionary)
 
 
@@ -69,7 +70,8 @@ func _register_camp(pos: Vector3) -> void:
 	}
 	placed_buildings.append(building)
 	building_placed.emit(building)
-	print("[Build] ⛺ Campamento registrado")
+	if OS.is_debug_build():
+		print("[Build] Campamento registrado")
 
 
 ## ═══════════════════════════════════════════════════════════

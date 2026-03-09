@@ -11,61 +11,61 @@ var _gm: Node = null
 var _sky_mat: ProceduralSkyMaterial = null
 
 # ── Configuración de horas ──
-const DAWN: float = 6.0        # Amanecer
-const SUNRISE: float = 7.5     # Sol sale
-const NOON: float = 12.0       # Mediodía
-const SUNSET: float = 19.0     # Atardecer
-const DUSK: float = 20.5       # Anochecer
+const DAWN: float = 6.0 # Amanecer
+const SUNRISE: float = 7.5 # Sol sale
+const NOON: float = 12.0 # Mediodía
+const SUNSET: float = 19.0 # Atardecer
+const DUSK: float = 20.5 # Anochecer
 const MIDNIGHT: float = 0.0
 
 # ── Colores del sol por fase ──
 const SUN_COLORS: Dictionary = {
-	"dawn":     Color(1.0, 0.6, 0.3),     # Naranja cálido
-	"morning":  Color(1.0, 0.92, 0.82),    # Blanco cálido
-	"noon":     Color(1.0, 0.98, 0.92),    # Blanco brillante
-	"sunset":   Color(1.0, 0.5, 0.2),      # Naranja intenso
-	"dusk":     Color(0.4, 0.3, 0.5),      # Morado tenue
-	"night":    Color(0.15, 0.18, 0.35),   # Azul oscuro
+	"dawn": Color(1.0, 0.6, 0.3), # Naranja cálido
+	"morning": Color(1.0, 0.92, 0.82), # Blanco cálido
+	"noon": Color(1.0, 0.98, 0.92), # Blanco brillante
+	"sunset": Color(1.0, 0.5, 0.2), # Naranja intenso
+	"dusk": Color(0.4, 0.3, 0.5), # Morado tenue
+	"night": Color(0.15, 0.18, 0.35), # Azul oscuro
 }
 
 # ── Intensidades ──
 const SUN_ENERGY: Dictionary = {
-	"dawn":    0.5,
+	"dawn": 0.5,
 	"morning": 1.2,
-	"noon":    1.8,
-	"sunset":  0.7,
-	"dusk":    0.35,
-	"night":   0.15,
+	"noon": 1.8,
+	"sunset": 0.7,
+	"dusk": 0.35,
+	"night": 0.15,
 }
 
 # ── Ambient light ──
 const AMBIENT_COLORS: Dictionary = {
-	"day":   Color(0.68, 0.68, 0.72),
-	"dawn":  Color(0.5, 0.4, 0.35),
+	"day": Color(0.68, 0.68, 0.72),
+	"dawn": Color(0.5, 0.4, 0.35),
 	"night": Color(0.20, 0.22, 0.38),
 }
 const AMBIENT_ENERGY: Dictionary = {
-	"day":   0.85,
-	"dawn":  0.55,
+	"day": 0.85,
+	"dawn": 0.55,
 	"night": 0.55,
 }
 
 # ── Cielo ──
 const SKY_TOP: Dictionary = {
-	"day":   Color(0.35, 0.55, 0.85),
-	"dawn":  Color(0.45, 0.30, 0.50),
+	"day": Color(0.35, 0.55, 0.85),
+	"dawn": Color(0.45, 0.30, 0.50),
 	"night": Color(0.08, 0.10, 0.22),
 }
 const SKY_HORIZON: Dictionary = {
-	"day":   Color(0.68, 0.78, 0.90),
-	"dawn":  Color(0.90, 0.55, 0.30),
+	"day": Color(0.68, 0.78, 0.90),
+	"dawn": Color(0.90, 0.55, 0.30),
 	"night": Color(0.12, 0.14, 0.25),
 }
 
 # ── Niebla ──
 const FOG_COLORS: Dictionary = {
-	"day":   Color(0.72, 0.80, 0.90),
-	"dawn":  Color(0.80, 0.55, 0.35),
+	"day": Color(0.72, 0.80, 0.90),
+	"dawn": Color(0.80, 0.55, 0.35),
 	"night": Color(0.10, 0.12, 0.22),
 }
 
@@ -91,10 +91,11 @@ func _ready() -> void:
 		# Aplicar estado inicial
 		_update_cycle(_gm.hour)
 	
-	print("[DayNight] 🌅 Ciclo día/noche activado")
+	if OS.is_debug_build():
+		print("[DayNight] Ciclo dia/noche activado")
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	if not _gm: return
 	if _gm.game_speed <= 0.0: return
 	# Actualización continua suave (no solo cada hora)
@@ -111,7 +112,7 @@ func _update_cycle(h: float) -> void:
 	if h >= 24.0: h -= 24.0
 	
 	var phase: String
-	var t: float  # Progreso dentro de la fase [0, 1]
+	var t: float # Progreso dentro de la fase [0, 1]
 	
 	if h >= DAWN and h < SUNRISE:
 		phase = "dawn_to_morning"
@@ -144,7 +145,7 @@ func _update_cycle(h: float) -> void:
 	var sky_top: Color
 	var sky_horizon: Color
 	var fog_color: Color
-	var sun_angle: float  # Rotación X del sol
+	var sun_angle: float # Rotación X del sol
 	
 	match phase:
 		"dawn_to_morning":
@@ -203,7 +204,7 @@ func _update_cycle(h: float) -> void:
 		_sun.light_energy = sun_energy
 		# Rotar el sol (eje X para altura, Y para dirección)
 		var sun_rot: Vector3 = _sun.rotation_degrees
-		sun_rot.x = -sun_angle  # Negativo porque mira "hacia abajo"
+		sun_rot.x = - sun_angle # Negativo porque mira "hacia abajo"
 		_sun.rotation_degrees = sun_rot
 		# Sombras más suaves de noche
 		_sun.shadow_opacity = lerpf(0.1, 0.5, clampf(sun_energy / 1.8, 0.0, 1.0))

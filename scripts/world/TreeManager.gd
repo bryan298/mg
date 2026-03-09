@@ -121,7 +121,8 @@ func _initialize_tree_data() -> void:
 		var oaks: int = trees.filter(func(t): return t.wood_type == WoodType.OAK).size()
 		var pines: int = trees.filter(func(t): return t.wood_type == WoodType.PINE).size()
 		var birch: int = trees.filter(func(t): return t.wood_type == WoodType.BIRCH).size()
-		print("[Árboles] 🌳 Total: %d (Roble:%d Pino:%d Abedul:%d)" % [
+		if OS.is_debug_build():
+			print("[Árboles] 🌳 Total: %d (Roble:%d Pino:%d Abedul:%d)" % [
 			trees.size(), oaks, pines, birch])
 
 

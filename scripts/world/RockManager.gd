@@ -162,7 +162,8 @@ func _print_summary() -> void:
 	var stone: int = deposits.filter(func(d): return d.mineral_type == MineralType.STONE).size()
 	var iron: int = deposits.filter(func(d): return d.mineral_type == MineralType.IRON).size()
 	var gold: int = deposits.filter(func(d): return d.mineral_type == MineralType.GOLD).size()
-	print("[Minerales] ⛏️ Depósitos: %d (Piedra:%d Hierro:%d Oro:%d)" % [
+	if OS.is_debug_build():
+		print("[Minerales] ⛏️ Depósitos: %d (Piedra:%d Hierro:%d Oro:%d)" % [
 		deposits.size(), stone, iron, gold])
 
 
@@ -189,7 +190,8 @@ func mine_deposit(deposit_index: int, cycles: int = 1) -> Dictionary:
 		dep.depleted = true
 		dep.remaining = 0
 		deposit_depleted.emit(deposit_index)
-		print("[Minerales] ⛏️ Depósito #%d agotado (%s)" % [
+		if OS.is_debug_build():
+			print("[Minerales] ⛏️ Depósito #%d agotado (%s)" % [
 			deposit_index, MINERAL_NAMES[dep.mineral_type]])
 	
 	rock_mined.emit(deposit_index, MINERAL_NAMES[dep.mineral_type], extracted)

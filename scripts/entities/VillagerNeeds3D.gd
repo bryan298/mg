@@ -341,11 +341,13 @@ func age_one_day() -> String:
 	# Inanición: si hambre < 10 todo el día
 	if hunger < 10.0:
 		days_without_food += 1
-		print("[⚠️ HAMBRE] Días sin comer: %d/3 (hunger=%.0f)" % [days_without_food, hunger])
+		if OS.is_debug_build():
+			print("[⚠️ HAMBRE] Días sin comer: %d/3 (hunger=%.0f)" % [days_without_food, hunger])
 		if days_without_food >= 3:
 			is_alive = false
 			cause_of_death = "inanición"
-			print("[💀] ¡Muerte por inanición!")
+			if OS.is_debug_build():
+				print("[💀] ¡Muerte por inanición!")
 			return "inanición"
 	else:
 		days_without_food = 0

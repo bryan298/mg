@@ -108,7 +108,8 @@ func _initialize_patches() -> void:
 	var q1: int = _patches.filter(func(p): return p.quality == 1).size()
 	var q2: int = _patches.filter(func(p): return p.quality == 2).size()
 	var q3: int = _patches.filter(func(p): return p.quality == 3).size()
-	print("[Bayas] 🫐 Parches: ⭐×%d  ⭐⭐×%d  ⭐⭐⭐×%d  | Estación: %s" % [
+	if OS.is_debug_build():
+		print("[Bayas] 🫐 Parches: ⭐×%d  ⭐⭐×%d  ⭐⭐⭐×%d  | Estación: %s" % [
 		q1, q2, q3, SEASON_NAMES[current_season]])
 
 
@@ -165,7 +166,8 @@ func _on_global_season_changed(new_season_idx: int, _old_season: int) -> void:
 	"""Sincronizar cuando el GameManager cambia de estación."""
 	current_season = new_season_idx as Season
 	season_changed.emit(SEASON_NAMES[current_season])
-	print("[Bayas] 🌿 Estación: %s (producción: %d%%)" % [
+	if OS.is_debug_build():
+		print("[Bayas] 🌿 Estación: %s (producción: %d%%)" % [
 		SEASON_NAMES[current_season],
 		int(SEASON_YIELD[current_season] * 100)])
 	

@@ -4,7 +4,7 @@ extends RefCounted
 ##  blueprint → delivering → building → complete
 ## ═══════════════════════════════════════════════════════════
 
-var bm: Node3D  # Referencia al BuildingManager
+var bm: Node3D # Referencia al BuildingManager
 
 
 func _init(building_manager: Node3D) -> void:
@@ -55,10 +55,10 @@ func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> Diction
 		"construction_state": "delivering",
 		"resources_needed": data.get("cost", {}).duplicate(),
 		"resources_delivered": {},
-		"resources_reserved": {},  # Recursos "en tránsito" por haulers
+		"resources_reserved": {}, # Recursos "en tránsito" por haulers
 		"build_progress": 0.0,
 		"builders": [] as Array,
-		"haulers": [] as Array,  # Aldeanos transportando materiales
+		"haulers": [] as Array, # Aldeanos transportando materiales
 		"node": node,
 		"rotation_y": rot_y,
 	}
@@ -80,7 +80,8 @@ func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> Diction
 		gm.emit_signal("notification",
 			"📐 Plano de %s colocado — necesita %s" % [data.get("name", btype), cost_str], "info")
 	
-	print("[Build] 📐 Blueprint: %s en (%.0f, %.0f)" % [data.get("name", btype), pos.x, pos.z])
+	if OS.is_debug_build():
+		print("[Build] Blueprint: %s en (%.0f, %.0f)" % [data.get("name", btype), pos.x, pos.z])
 	return site
 
 

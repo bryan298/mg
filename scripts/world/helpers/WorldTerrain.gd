@@ -69,7 +69,8 @@ func build_terrain_mesh() -> void:
 			w._terrain_node.add_child(mi)
 			mi.create_trimesh_collision()
 	
-	print("[World] 🗺️ Terreno: %d chunks (%dx%d), %d tris total" % [
+	if OS.is_debug_build():
+		print("[World] 🗺️ Terreno: %d chunks (%dx%d), %d tris total" % [
 		chunk_count * chunk_count, chunk_count, chunk_count,
 		chunk_count * chunk_count * chunk_res * chunk_res * 2])
 	
@@ -88,4 +89,5 @@ func build_terrain_mesh() -> void:
 	nav_region.navigation_mesh = nav_mesh
 	w._terrain_node.add_child(nav_region)
 	nav_region.bake_navigation_mesh(false)
-	print("[World] 🗺️ NavigationMesh bakeado para pathfinding")
+	if OS.is_debug_build():
+		print("[World] 🗺️ NavigationMesh bakeado para pathfinding")

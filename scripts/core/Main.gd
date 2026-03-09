@@ -8,9 +8,12 @@ extends Node3D
 @onready var camera_rig: Node3D = $RTSCamera
 
 func _ready() -> void:
-	print("═══════════════════════════════════════")
-	print("  Medieval Village 3D — Iniciando...")
-	print("═══════════════════════════════════════")
+	if OS.is_debug_build():
+		print("═══════════════════════════════════════")
+	if OS.is_debug_build():
+		print("  Medieval Village 3D — Iniciando...")
+	if OS.is_debug_build():
+		print("═══════════════════════════════════════")
 	
 	# Posicionar cámara en el campamento real
 	if camera_rig and world_generator:
@@ -34,7 +37,8 @@ func _reset_global_resources() -> void:
 	gm.resources["gold"] = 0
 	gm.resources["berries"] = 0
 	gm.emit_signal("resources_changed", gm.resources)
-	print("[Main] 💰 Recursos globales = 0 (todo en pilas del suelo)")
+	if OS.is_debug_build():
+		print("[Main] 💰 Recursos globales = 0 (todo en pilas del suelo)")
 
 
 func _spawn_starting_piles() -> void:
@@ -55,7 +59,8 @@ func _spawn_starting_piles() -> void:
 	_create_pile("🥕", "vegetable",    6, camp_pos + Vector3(-2.0, 0, -5.5))
 	_create_pile("🍞", "bread",        6, camp_pos + Vector3(2.0, 0, -5.5))
 	
-	print("[Main] 📦 Pilas en el suelo: 🪵30, 🪨10, 🫐12, 🍎8, 🍖8, 🥕6, 🍞6")
+	if OS.is_debug_build():
+		print("[Main] 📦 Pilas en el suelo: 🪵30, 🪨10, 🫐12, 🍎8, 🍖8, 🥕6, 🍞6")
 
 
 func _create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> void:

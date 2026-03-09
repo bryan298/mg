@@ -108,7 +108,8 @@ func _create_dens() -> void:
 			_create_den_visual(pos)
 			break
 
-	print("[Lobos] 🐺 %d guaridas creadas (Estación %d)" % [dens.size(), season])
+	if OS.is_debug_build():
+		print("[Lobos] 🐺 %d guaridas creadas (Estación %d)" % [dens.size(), season])
 
 	# Spawn inicial según estación actual
 	for den in dens:
@@ -224,7 +225,8 @@ func _spawn_initial_pack(den: Dictionary, season: int) -> void:
 	for wtype in types:
 		_spawn_wolf_at_den(den, wtype)
 
-	print("[Lobos] 🐺 Manada spawneada (%d lobos): %s" % [types.size(), str(types)])
+	if OS.is_debug_build():
+		print("[Lobos] 🐺 Manada spawneada (%d lobos): %s" % [types.size(), str(types)])
 
 
 func _process(delta: float) -> void:
@@ -297,13 +299,15 @@ func _respawn_wolves_seasonal(season: int) -> void:
 		if _gm:
 			_gm.emit_signal("notification", msg, "warning" if season == 3 else "info")
 
-	print("[Lobos] 🔄 Estación %s — %d lobos respawneados" % [["Primavera","Verano","Otoño","Invierno"][season], spawned_total])
+	if OS.is_debug_build():
+		print("[Lobos] 🔄 Estación %s — %d lobos respawneados" % [["Primavera","Verano","Otoño","Invierno"][season], spawned_total])
 
 
 func _on_season_changed(new_season: int, _old_season: int) -> void:
 	"""Cuando cambia la estación: ajustar manadas y notificar."""
 	var season_names: Array = ["🌿 Primavera", "🌻 Verano", "🍂 Otoño", "❄️ Invierno"]
-	print("[Lobos] 🌍 Nueva estación: %s" % season_names[new_season])
+	if OS.is_debug_build():
+		print("[Lobos] 🌍 Nueva estación: %s" % season_names[new_season])
 
 	# En invierno: spawn inmediato de refuerzos
 	if new_season == 3:

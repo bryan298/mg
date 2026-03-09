@@ -140,6 +140,7 @@ func notify_alpha_fleeing() -> void:
 func do_attack() -> void:
 	if not w._is_target_valid(): return
 	var v = w._target
+	if not is_instance_valid(v): return
 	var gm = w._gm
 	var actual_damage: float = w.damage
 	if gm and gm.season == 3: actual_damage *= 1.3
@@ -182,8 +183,10 @@ func die() -> void:
 	if gm:
 		gm.emit_signal("notification", "🐺☠️ Lobo eliminado (+🥩)", "success")
 	var tween: Tween = w.create_tween()
+	if not tween: return
 	tween.tween_property(w, "scale", Vector3.ZERO, 0.8).set_trans(Tween.TRANS_SINE)
 	tween.tween_callback(func():
+		if not is_instance_valid(w): return
 		# No queue_free — dejar que WolfManager lo recicle al pool
 		w.visible = false
 		w.set_physics_process(false)

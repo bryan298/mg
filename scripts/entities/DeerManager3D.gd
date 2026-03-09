@@ -50,7 +50,8 @@ func _spawn_initial_deer() -> void:
 	for _i in range(initial):
 		_try_spawn_deer()
 	
-	print("[Ciervos] 🦌 %d ciervos spawneados" % deer.size())
+	if OS.is_debug_build():
+		print("[Ciervos] 🦌 %d ciervos spawneados" % deer.size())
 
 
 func _try_spawn_deer() -> void:

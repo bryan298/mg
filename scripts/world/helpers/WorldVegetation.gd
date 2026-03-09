@@ -130,7 +130,8 @@ func plant_forests() -> void:
 		mmi.visibility_range_end = w.render_distance
 		w._forest_node.add_child(mmi)
 
-	print("[World] 🌲 MultiMesh: %d tipos de árbol, %d instancias totales" % [
+	if OS.is_debug_build():
+		print("[World] 🌲 MultiMesh: %d tipos de árbol, %d instancias totales" % [
 		scene_transforms.size(), placed])
 
 
@@ -207,7 +208,8 @@ func scatter_rocks() -> void:
 		mmi.visibility_range_end = w.render_distance * 0.7
 		w._rocks_node.add_child(mmi)
 
-	print("[World] 🪨 MultiMesh: %d tipos de roca, %d instancias" % [
+	if OS.is_debug_build():
+		print("[World] 🪨 MultiMesh: %d tipos de roca, %d instancias" % [
 		scene_transforms.size(), total_rocks])
 
 
@@ -350,7 +352,8 @@ func place_berry_bushes() -> void:
 		w._forest_node.add_child(mmi)
 		total_bushes += transforms.size()
 	
-	print("[World] 🫐 Berry MultiMesh: %d arbustos en %d parches" % [total_bushes, w.berry_patches.size()])
+	if OS.is_debug_build():
+		print("[World] 🫐 Berry MultiMesh: %d arbustos en %d parches" % [total_bushes, w.berry_patches.size()])
 
 
 # ════════════════════════════════════════════════════════════
@@ -411,7 +414,8 @@ func _scatter_forest_debris() -> void:
 		w._forest_node.add_child(obj)
 		placed += 1
 	
-	print("[World] 🪵 Debris forestal: %d tocones/troncos" % placed)
+	if OS.is_debug_build():
+		print("[World] 🪵 Debris forestal: %d tocones/troncos" % placed)
 
 func _scatter_ground_bushes() -> void:
 	"""Dispersar arbustos de relleno masivos — el secreto del look denso low-poly."""
@@ -504,7 +508,8 @@ func _scatter_ground_bushes() -> void:
 		mmi.material_override = wind_shader
 		w._flora_node.add_child(mmi)
 	
-	print("[World] 🌳 Arbustos de relleno: %d instancias (6 tipos)" % placed)
+	if OS.is_debug_build():
+		print("[World] 🌳 Arbustos de relleno: %d instancias (6 tipos)" % placed)
 
 
 func _scatter_grass() -> void:
@@ -598,7 +603,8 @@ func _scatter_procedural_grass(ws: float) -> void:
 	mmi.material_override = wind_mat
 	w._flora_node.add_child(mmi)
 	
-	print("[World] 🌿 Césped procedural: %d briznas con viento" % placed)
+	if OS.is_debug_build():
+		print("[World] 🌿 Césped procedural: %d briznas con viento" % placed)
 
 
 func _scatter_kenney_grass(ws: float) -> void:
@@ -654,7 +660,8 @@ func _scatter_kenney_grass(ws: float) -> void:
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		mmi.material_override = wind_shader
 		w._flora_node.add_child(mmi)
-	print("[World] 🌿 Kenney grass: %d acentos decorativos" % placed)
+	if OS.is_debug_build():
+		print("[World] 🌿 Kenney grass: %d acentos decorativos" % placed)
 
 
 func _create_grass_blade_mesh() -> Mesh:
@@ -756,7 +763,8 @@ func _scatter_flowers() -> void:
 		mmi.material_override = wind_shader
 		w._flora_node.add_child(mmi)
 
-	print("[World] 🌸 Flores+Wind: %d tipos, %d instancias (animadas)" % [scene_transforms.size(), placed])
+	if OS.is_debug_build():
+		print("[World] 🌸 Flores+Wind: %d tipos, %d instancias (animadas)" % [scene_transforms.size(), placed])
 
 
 func _scatter_mushrooms() -> void:
@@ -838,7 +846,8 @@ func _scatter_mushrooms() -> void:
 		mmi.visibility_range_end = w.render_distance * 0.4
 		w._flora_node.add_child(mmi)
 
-	print("[World] 🍄 Hongos: %d tipos, %d instancias" % [scene_transforms.size(), placed])
+	if OS.is_debug_build():
+		print("[World] 🍄 Hongos: %d tipos, %d instancias" % [scene_transforms.size(), placed])
 
 
 func _scatter_ground_plants() -> void:
@@ -903,7 +912,8 @@ func _scatter_ground_plants() -> void:
 		mmi.visibility_range_end = w.render_distance * 0.45
 		w._flora_node.add_child(mmi)
 
-	print("[World] 🌱 Plantas: %d tipos, %d instancias" % [scene_transforms.size(), placed])
+	if OS.is_debug_build():
+		print("[World] 🌱 Plantas: %d tipos, %d instancias" % [scene_transforms.size(), placed])
 
 
 # ════════════════════════════════════════════════════════════

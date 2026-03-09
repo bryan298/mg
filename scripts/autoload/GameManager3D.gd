@@ -58,7 +58,8 @@ func _process(delta: float) -> void:
 		# Log cada hora (solo en debug)
 		if OS.is_debug_build():
 			var icon: String = "☀️" if is_daytime() else "🌙"
-			print("[%s %02d:00] Día %d | 🪵%d 🪨%d | Almacén:%d" % [
+			if OS.is_debug_build():
+				print("[%s %02d:00] Día %d | 🪵%d 🪨%d | Almacén:%d" % [
 				icon, int(hour), day,
 				resources.get("wood", 0), resources.get("stone", 0),
 				resources.get("food", 0)
@@ -139,9 +140,11 @@ func update_population(count: int, max_cap: int) -> void:
 		game_speed = 0.0
 		emit_signal("game_over")
 		emit_signal("notification", "☠️ GAME OVER: Todos los aldeanos han muerto. La aldea ha caído.", "danger")
-		print("☠️ SIMULATION_ENDED_ALL_DEAD ☠️")
+		if OS.is_debug_build():
+			print("☠️ SIMULATION_ENDED_ALL_DEAD ☠️")
 		if DisplayServer.get_name() == "headless":
-			print("Saliendo de la simulación automática...")
+			if OS.is_debug_build():
+				print("Saliendo de la simulación automática...")
 			get_tree().quit()
 
 func register_death(vname: String) -> void:

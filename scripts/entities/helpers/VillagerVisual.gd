@@ -37,7 +37,8 @@ func build_visual() -> void:
 							anim.loop_mode = Animation.LOOP_LINEAR
 						else:
 							anim.loop_mode = Animation.LOOP_NONE
-			print("[Villager] 🎬 AnimationPlayer encontrado, animaciones: ", v._anim_player.get_animation_list())
+			if OS.is_debug_build():
+				print("[Villager] AnimationPlayer encontrado, animaciones: ", v._anim_player.get_animation_list())
 	else:
 		push_warning("No se encontró el modelo del aldeano: " + model_path)
 		v._model = Node3D.new()

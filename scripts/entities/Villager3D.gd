@@ -75,10 +75,13 @@ var _tm: Node = null
 var _bm: Node = null
 var _bpm: Node = null
 var _camp_pos: Vector3 = Vector3.ZERO
+@warning_ignore("unused_private_class_variable")
 var _idle_time: float = 0.0
 
 # ── Leñador ──────────────────────────────────────────────
+@warning_ignore("unused_private_class_variable")
 var _target_tree_idx: int = -1
+@warning_ignore("unused_private_class_variable")
 var _chop_timer: float = 0.0
 @warning_ignore("unused_private_class_variable")
 var _last_food_name: String = ""
@@ -95,6 +98,7 @@ var _anim_player: AnimationPlayer = null
 @warning_ignore("unused_private_class_variable")
 var _current_anim: String = ""
 var _anim_timer: float = 0.0
+var _state_time: float = 0.0 # Anti-stuck: tiempo acumulado en estado actual
 @warning_ignore("unused_private_class_variable")
 var _name_label: Label3D
 var _nav_agent: NavigationAgent3D = null
@@ -190,6 +194,7 @@ func _physics_process(delta: float) -> void:
 	
 	state_timer -= delta
 	_anim_timer += delta
+	_state_time += delta # Acumulador anti-stuck
 	if _eat_cooldown > 0.0: _eat_cooldown -= delta
 	
 	# ══ STAGGERED AI: operaciones pesadas cada 3 frames ══
@@ -373,11 +378,21 @@ func _change_state(new_state: VillagerState) -> void:
 	if current_state:
 		current_state.exit()
 	current_state = new_state
+	_state_time = 0.0 # Reset anti-stuck timer
 	if current_state:
 		current_state.enter()
 
 func _run_state(delta: float, _speed: float) -> void:
 	if not current_state: return
+	# Anti-stuck: si un estado lleva > 60s sin transicionar, forzar Idle
+	if _state_time > 60.0:
+		if OS.is_debug_build():
+			print("[Stuck] %s atascado en %s por %.0fs, forzando Idle" % [
+				villager_name, current_state.get_state_name(), _state_time])
+		state_timer = 1.0
+		_change_state(IdleState.new(self ))
+		_sync_state_enum()
+		return
 	var new_st: VillagerState = current_state.physics_update(delta)
 	if new_st:
 		_change_state(new_st)
@@ -484,11 +499,15 @@ func _die() -> void:
 	var cod = needs.cause_of_death if needs.cause_of_death else "desconocida"
 	var _show_logs: bool = _vm.DEBUG_LOGS if _vm else false
 	if _show_logs:
-		print("\n☠️  [Muerte] %s HA FALLECIDO." % villager_name)
-		print("   Motivo crítico: %s" % cod)
+		if OS.is_debug_build():
+			print("\n☠️  [Muerte] %s HA FALLECIDO." % villager_name)
+		if OS.is_debug_build():
+			print("   Motivo crítico: %s" % cod)
 		if gm:
-			print("   Día de la muerte: Día %d (%02d:00)" % [gm.day, int(gm.hour)])
-		print("──────────────────────────────────────────────────\n")
+			if OS.is_debug_build():
+				print("   Día de la muerte: Día %d (%02d:00)" % [gm.day, int(gm.hour)])
+		if OS.is_debug_build():
+			print("──────────────────────────────────────────────────\n")
 	if gm:
 		gm.register_death(villager_name)
 		gm.emit_signal("notification", "☠️ %s ha fallecido (%s)." % [villager_name, cod], "danger")

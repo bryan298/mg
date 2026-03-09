@@ -118,7 +118,8 @@ func _ready() -> void:
 	# Seed basado en tiempo real — garantiza mapa diferente cada vez
 	var master_seed: int = int(Time.get_unix_time_from_system() * 1000) % 2147483647
 	seed(master_seed)
-	print("[World] 🎲 Seed: %d" % master_seed)
+	if OS.is_debug_build():
+		print("[World] 🎲 Seed: %d" % master_seed)
 	_water_helper = WorldWater.new(self)
 	_veg_helper = WorldVegetation.new(self)
 	_map_helper = WorldMapFog.new(self)
@@ -169,7 +170,8 @@ func _ready() -> void:
 	_apply_lod_to_container(_water_node, render_distance * 0.85)
 	
 	var total: int = _forest_node.get_child_count() + _rocks_node.get_child_count()
-	print("[World] ✅ objetos:%d árboles:%d rocas:%d bayas:%d" % [
+	if OS.is_debug_build():
+		print("[World] ✅ objetos:%d árboles:%d rocas:%d bayas:%d" % [
 		total, _forest_node.get_child_count(), _rocks_node.get_child_count(),
 		berry_patches.size()])
 
@@ -215,9 +217,11 @@ func _find_valid_camp_position() -> void:
 	
 	_center = best_pos
 	if best_score > -1.0:
-		print("[World] 🏕️ Campamento en (%.0f, %.0f) score=%.2f" % [_center.x, _center.z, best_score])
+		if OS.is_debug_build():
+			print("[World] 🏕️ Campamento en (%.0f, %.0f) score=%.2f" % [_center.x, _center.z, best_score])
 	else:
-		print("[World] ⚠️ Campamento en posición por defecto")
+		if OS.is_debug_build():
+			print("[World] ⚠️ Campamento en posición por defecto")
 
 
 # ════════════════════════════════════════════════════════════
@@ -282,7 +286,8 @@ func _build_ocean() -> void:
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_water_node.add_child(mi)
-	print("[World] 🏝️ Isla construida — radio=%.0f océano=%.0f" % [ws * 0.42, ocean_size])
+	if OS.is_debug_build():
+		print("[World] 🏝️ Isla construida — radio=%.0f océano=%.0f" % [ws * 0.42, ocean_size])
 
 
 # ════════════════════════════════════════════════════════════
@@ -560,7 +565,8 @@ func _plan_river() -> void:
 		_river_length += _river_points[i].distance_to(_river_points[i - 1])
 		_river_seg_lengths.append(_river_length)
 	
-	print("[World] 🏞️ Río planeado: ángulo=%.1f° longitud=%.0f puntos=%d" % [
+	if OS.is_debug_build():
+		print("[World] 🏞️ Río planeado: ángulo=%.1f° longitud=%.0f puntos=%d" % [
 		rad_to_deg(angle), _river_length, _river_points.size()])
 
 
@@ -788,7 +794,8 @@ func _plan_tributaries() -> void:
 			"origin_x": trib_pts[0].x,
 			"side": side,
 		})
-	print("[World] 🌊 Tributarios: %d" % _tributaries.size())
+	if OS.is_debug_build():
+		print("[World] 🌊 Tributarios: %d" % _tributaries.size())
 
 func _plan_lakes() -> void:
 	var ws: float = world_size * 2.0
@@ -944,7 +951,8 @@ func _build_water_grid() -> void:
 				_water_grid[gz * _water_grid_w + gx] = 1
 	
 	_water_grid_ready = true
-	print("[World] 💧 Water grid: %dx%d (%d celdas)" % [_water_grid_w, _water_grid_h, _water_grid_w * _water_grid_h])
+	if OS.is_debug_build():
+		print("[World] 💧 Water grid: %dx%d (%d celdas)" % [_water_grid_w, _water_grid_h, _water_grid_w * _water_grid_h])
 
 func _is_water(x: float, z: float) -> bool:
 	if river_enabled:

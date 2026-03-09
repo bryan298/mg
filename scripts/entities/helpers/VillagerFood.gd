@@ -85,12 +85,14 @@ func try_eat() -> void:
 					if tmp_gm:
 						var msg = "🎒 %s guardó sobras de %s en su bolsillo" % [v.villager_name, ration["name"]]
 						tmp_gm.emit_signal("notification", msg, "info")
-						print("[🎒] " + msg)
+						if OS.is_debug_build():
+							print("[🎒] " + msg)
 			return
 	
 	# ── 4. SIN COMIDA — hambruna ──
 	var gm_ref = v._gm
-	print("[⚠️] %s busca comida pero NO HAY (H:%.0f)" % [v.villager_name, v.needs.hunger])
+	if OS.is_debug_build():
+		print("[⚠️] %s busca comida pero NO HAY (H:%.0f)" % [v.villager_name, v.needs.hunger])
 	v._eat_cooldown = 60.0  # No intentar comer por 60 seg, hacer otras cosas
 	if gm_ref and v.needs.hunger < 30.0:
 		gm_ref.emit_signal("notification",
