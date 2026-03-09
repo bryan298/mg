@@ -150,3 +150,39 @@ func update_population(count: int, max_cap: int) -> void:
 func register_death(vname: String) -> void:
 	villagers_died += 1
 	emit_signal("villager_died", vname)
+
+
+# ═══ Serialización (Save/Load) ═══
+
+func serialize() -> Dictionary:
+	return {
+		"day": day,
+		"hour": hour,
+		"season": season,
+		"resources": resources.duplicate(),
+		"population": population,
+		"max_population": max_population,
+		"villagers_died": villagers_died,
+		"game_speed": game_speed,
+		"day_duration": day_duration,
+		"base_storage_cap": base_storage_cap.duplicate(),
+		"bonus_storage": bonus_storage.duplicate(),
+	}
+
+
+func deserialize(data: Dictionary) -> void:
+	day = data.get("day", 1)
+	hour = data.get("hour", 9.0)
+	season = data.get("season", Season.SPRING)
+	resources = data.get("resources", {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0})
+	population = data.get("population", 0)
+	max_population = data.get("max_population", 0)
+	villagers_died = data.get("villagers_died", 0)
+	game_speed = data.get("game_speed", 1.0)
+	day_duration = data.get("day_duration", 480.0)
+	base_storage_cap = data.get("base_storage_cap", base_storage_cap)
+	bonus_storage = data.get("bonus_storage", bonus_storage)
+	_time_acc = 0.0
+	is_game_over = false
+	emit_signal("resources_changed", resources)
+	emit_signal("population_changed", population)

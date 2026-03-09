@@ -280,3 +280,65 @@ func get_construction_at(pos: Vector3, max_dist: float = 5.0) -> Dictionary:
 			best = site
 			best_dist = d
 	return best
+
+
+# ═══ Serialización (Save/Load) ═══
+
+func serialize() -> Dictionary:
+	var buildings_data: Array = []
+	for b in placed_buildings:
+		buildings_data.append({
+			"type": b["type"],
+			"position": {"x": b["position"].x, "y": b["position"].y, "z": b["position"].z},
+			"active": b["active"],
+			"stored": b.get("stored", {}).duplicate(),
+			"pantry": b.get("pantry", {}).duplicate(),
+		})
+	
+	var sites_data: Array = []
+	for s in construction_sites:
+		sites_data.append({
+			"type": s["type"],
+			"position": {"x": s["position"].x, "y": s["position"].y, "z": s["position"].z},
+			"build_progress": s.get("build_progress", 0.0),
+			"resources_delivered": s.get("resources_delivered", {}).duplicate(),
+			"resources_needed": s.get("resources_needed", {}).duplicate(),
+			"construction_state": s.get("construction_state", "delivering"),
+		})
+	
+	return {
+		"placed_buildings": buildings_data,
+		"construction_sites": sites_data,
+	}
+
+
+func deserialize(data: Dictionary) -> void:
+	# Nota: la restauración completa de edificios (con nodos visuales) 
+	# requiere que el mundo ya esté generado. Por ahora restauramos el estado lógico.
+	var buildings_data: Array = data.get("placed_buildings", [])
+	placed_buildings.clear()
+	
+	for bd in buildings_data:
+		var pos_d: Dictionary = bd.get("position", {})
+		var pos: Vector3 = Vector3(pos_d.get("x", 0), pos_d.get("y", 0), pos_d.get("z", 0))
+		var bdata: Dictionary = BD.get_building(bd.get("type", "camp"))
+		var building: Dictionary = {
+			"type": bd.get("type", "camp"),
+			"position": pos,
+			"data": bdata,
+			"active": bd.get("active", true),
+			"stored": bd.get("stored", {"wood": 0, "stone": 0}),
+			"workers": [] as Array,
+			"occupants": [] as Array,
+			"pantry": bd.get("pantry", _make_pantry(bd.get("type", "camp"))),
+			"node": null,
+		}
+		
+		# Crear visual si no es el campamento (ya se crea en _ready)
+		if bd.get("type", "camp") != "camp":
+			var node := BuildingVisuals.create_building_visual(bd["type"], pos, bdata)
+			add_child(node)
+			building["node"] = node
+		
+		placed_buildings.append(building)
+		building_placed.emit(building)

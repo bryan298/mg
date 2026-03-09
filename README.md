@@ -245,3 +245,35 @@ medieval_village3d/
 - Los lobos y ciervos muertos se **reciclan** del object pool, no se destruyen
 - Label3D (emojis 🐺🦌) solo aparecen en modo **debug**
 - **120 FPS** estable con mapa 500×500, 5 aldeanos, 9 lobos, 8 ciervos
+
+FASE 1 — Cimientos (lo que ya tienes ~80%) ✅ ~completado
+├── Generación de isla
+├── Aldeanos con IA
+├── Construcción básica
+├── Recursos y comida
+└── Save/Load
+FASE 2 — Combate y Defensa ⏳ ~2-3 meses
+├── Sistema de combate terrestre
+├── Bandidos y raids
+├── Defensas (murallas, torres)
+└── Ejército y reclutamiento
+FASE 3 — Mar y Navegación ⏳ ~2-3 meses
+├── Océano dinámico
+├── Construcción de barcos
+├── Navegación entre islas
+└── Combate naval
+FASE 4 — Multi-isla y Conquista ⏳ ~2-3 meses
+├── Mapa mundial con múltiples islas
+├── Colonización
+├── Comercio marítimo
+├── Diplomacia/Guerra
+FASE 5 — Fantasía y Magia ⏳ ~2-3 meses
+├── Sistema de magia
+├── Criaturas fantásticas
+├── Bosses
+└── Árbol de investigación mágico
+FASE 6 — Pulido y Contenido ⏳ ~1-2 meses
+├── Balanceo
+├── Efectos visuales premium
+├── Sonido y música
+└── Tutorial y UX

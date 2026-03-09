@@ -10,42 +10,42 @@ extends Node3D
 @export var rock_count: int = 500
 @export var hill_height: float = 8.0
 @export var river_enabled: bool = true
-@export var render_distance: float = 180.0  # Distancia máxima de visibilidad
-@export var island_shape: bool = true  # Forma de isla en vez de cuadrado
+@export var render_distance: float = 180.0 # Distancia máxima de visibilidad
+@export var island_shape: bool = true # Forma de isla en vez de cuadrado
 
 # ── Assets (usados por WorldAssets/WorldVegetation helpers) ──
 @warning_ignore("unused_private_class_variable")
-var _tree_scenes:      Array[PackedScene] = []
+var _tree_scenes: Array[PackedScene] = []
 @warning_ignore("unused_private_class_variable")
-var _pine_scenes:      Array[PackedScene] = []
+var _pine_scenes: Array[PackedScene] = []
 @warning_ignore("unused_private_class_variable")
-var _rock_scenes:      Array[PackedScene] = []
+var _rock_scenes: Array[PackedScene] = []
 @warning_ignore("unused_private_class_variable")
-var _stone_scenes:     Array[PackedScene] = []
+var _stone_scenes: Array[PackedScene] = []
 @warning_ignore("unused_private_class_variable")
-var _bush_scenes:      Array[PackedScene] = []
+var _bush_scenes: Array[PackedScene] = []
 @warning_ignore("unused_private_class_variable")
-var _stump_scenes:     Array[PackedScene] = []
+var _stump_scenes: Array[PackedScene] = []
 @warning_ignore("unused_private_class_variable")
-var _log_scenes:       Array[PackedScene] = []
+var _log_scenes: Array[PackedScene] = []
 @warning_ignore("unused_private_class_variable")
-var _lily_scenes:      Array[PackedScene] = []
+var _lily_scenes: Array[PackedScene] = []
 @warning_ignore("unused_private_class_variable")
-var _bridge_scenes:    Array[PackedScene] = []
+var _bridge_scenes: Array[PackedScene] = []
 @warning_ignore("unused_private_class_variable")
-var _campfire_scene:   PackedScene = null
+var _campfire_scene: PackedScene = null
 @warning_ignore("unused_private_class_variable")
-var _canoe_scene:      PackedScene = null
+var _canoe_scene: PackedScene = null
 @warning_ignore("unused_private_class_variable")
-var _tent_scene:       PackedScene = null
+var _tent_scene: PackedScene = null
 @warning_ignore("unused_private_class_variable")
-var _grass_scenes:     Array[PackedScene] = []
+var _grass_scenes: Array[PackedScene] = []
 @warning_ignore("unused_private_class_variable")
-var _flower_scenes:    Array[PackedScene] = []
+var _flower_scenes: Array[PackedScene] = []
 @warning_ignore("unused_private_class_variable")
-var _mushroom_scenes:  Array[PackedScene] = []
+var _mushroom_scenes: Array[PackedScene] = []
 @warning_ignore("unused_private_class_variable")
-var _plant_scenes:     Array[PackedScene] = []
+var _plant_scenes: Array[PackedScene] = []
 
 # ── Fog of War (usados por WorldMapFog helper) ───────────
 @warning_ignore("unused_private_class_variable")
@@ -54,43 +54,43 @@ var _fog_mesh: MeshInstance3D
 var _fog_image: Image
 var _fog_texture: ImageTexture
 @warning_ignore("unused_private_class_variable")
-var _fog_dirty: bool = false  # Marca si hay cambios pendientes de enviar a GPU
+var _fog_dirty: bool = false # Marca si hay cambios pendientes de enviar a GPU
 var _fog_update_timer: float = 0.0
 const FOG_RES: int = 200
 const FOG_REVEAL_RADIUS: int = 12
 
 # ── Contenedores ──────────────────────────────────────────
-var _terrain_node:    Node3D
-var _water_node:      Node3D
-var _forest_node:     Node3D
-var _rocks_node:      Node3D
-var _flora_node:      Node3D
-var _camp_node:       Node3D
+var _terrain_node: Node3D
+var _water_node: Node3D
+var _forest_node: Node3D
+var _rocks_node: Node3D
+var _flora_node: Node3D
+var _camp_node: Node3D
 
 # ── Noise layers ──────────────────────────────────────────
-var _height_noise:    FastNoiseLite   # Forma general del terreno
-var _ridge_noise:     FastNoiseLite   # Crestas y valles pronunciados
-var _micro_noise:     FastNoiseLite   # Detalle fino de superficie
-var _biome_noise:     FastNoiseLite   # Qué bioma hay donde
+var _height_noise: FastNoiseLite # Forma general del terreno
+var _ridge_noise: FastNoiseLite # Crestas y valles pronunciados
+var _micro_noise: FastNoiseLite # Detalle fino de superficie
+var _biome_noise: FastNoiseLite # Qué bioma hay donde
 @warning_ignore("unused_private_class_variable")
-var _forest_noise:    FastNoiseLite   # Densidad del bosque
-var _river_noise:     FastNoiseLite   # Meandro del río
-var _moisture_noise:  FastNoiseLite   # Humedad → color del suelo
+var _forest_noise: FastNoiseLite # Densidad del bosque
+var _river_noise: FastNoiseLite # Meandro del río
+var _moisture_noise: FastNoiseLite # Humedad → color del suelo
 @warning_ignore("unused_private_class_variable")
-var _lake_noise:      FastNoiseLite   # Deformación orgánica de lagos
+var _lake_noise: FastNoiseLite # Deformación orgánica de lagos
 @warning_ignore("unused_private_class_variable")
-var _tributary_noise: FastNoiseLite   # Meandro de tributarios
-var _tributaries: Array[Dictionary] = []  # [{points, seed, width_start, width_end}]
+var _tributary_noise: FastNoiseLite # Meandro de tributarios
+var _tributaries: Array[Dictionary] = [] # [{points, seed, width_start, width_end}]
 
 var _center: Vector3
 var _lakes: Array[Dictionary] = []
 var _river_seed: int = 0
 
 # ── Río como spline paramétrico ──────────────────────────
-var _river_points: PackedVector2Array = []  # Puntos de control del río
-var _river_length: float = 0.0               # Longitud total de la spline
-var _river_seg_lengths: PackedFloat32Array = []  # Longitud acumulada por segmento
-const RIVER_SEGMENTS: int = 80                # Cantidad de puntos de control
+var _river_points: PackedVector2Array = [] # Puntos de control del río
+var _river_length: float = 0.0 # Longitud total de la spline
+var _river_seg_lengths: PackedFloat32Array = [] # Longitud acumulada por segmento
+const RIVER_SEGMENTS: int = 80 # Cantidad de puntos de control
 var _water_helper: WorldWater = null
 var _veg_helper: WorldVegetation = null
 var _map_helper: WorldMapFog = null
@@ -100,80 +100,127 @@ var _noise_helper: WorldNoise = null
 
 
 # ── Gameplay data ────────────────────────────────────────
-var berry_patches: Array[Dictionary] = []  # [{center: Vector3, bushes: [Node3D], berries: int}]
+var master_seed: int = 0 # Seed del mundo (para Save/Load)
+var berry_patches: Array[Dictionary] = [] # [{center: Vector3, bushes: [Node3D], berries: int}]
 @warning_ignore("unused_private_class_variable")
 var _minimap_image: Image
 var _minimap_texture: ImageTexture
 const MINIMAP_RES: int = 300
 
 # ── Caché de agua espacial (O(1) lookups) ───────────────────
-const WATER_GRID_RES: float = 2.0  # 1 celda = 2×2 unidades
-var _water_grid: PackedByteArray  # 0 = tierra, 1 = agua
+const WATER_GRID_RES: float = 2.0 # 1 celda = 2×2 unidades
+var _water_grid: PackedByteArray # 0 = tierra, 1 = agua
 var _water_grid_w: int = 0
 var _water_grid_h: int = 0
 var _water_grid_ready: bool = false
 
 
 func _ready() -> void:
-	# Seed basado en tiempo real — garantiza mapa diferente cada vez
-	var master_seed: int = int(Time.get_unix_time_from_system() * 1000) % 2147483647
+	# ══ SOLO SETUP RÁPIDO — nada pesado aquí ══
+	master_seed = int(Time.get_unix_time_from_system() * 1000) % 2147483647
 	seed(master_seed)
 	if OS.is_debug_build():
 		print("[World] 🎲 Seed: %d" % master_seed)
-	_water_helper = WorldWater.new(self)
-	_veg_helper = WorldVegetation.new(self)
-	_map_helper = WorldMapFog.new(self)
-	_terrain_helper = WorldTerrain.new(self)
-	_assets_helper = WorldAssets.new(self)
-	_noise_helper = WorldNoise.new(self)
+	_water_helper = WorldWater.new(self )
+	_veg_helper = WorldVegetation.new(self )
+	_map_helper = WorldMapFog.new(self )
+	_terrain_helper = WorldTerrain.new(self )
+	_assets_helper = WorldAssets.new(self )
+	_noise_helper = WorldNoise.new(self )
 	_river_seed = randi()
 	_center = Vector3(world_size, 0, world_size)
 	add_to_group("world")
 
+
+func generate_world() -> void:
+	"""Generación asíncrona del mundo. Llamar desde Main.gd con await.
+	Cada fase cede un frame para que el LoadingOverlay se actualice."""
+	
+	await _emit_progress("Configurando ruido...", 0.02)
 	_setup_noise()
 	
 	if river_enabled:
+		await _emit_progress("Planeando río...", 0.05)
 		_plan_river()
 
-	# Buscar posición de campamento NO en agua
+	await _emit_progress("Buscando campamento...", 0.08)
 	_find_valid_camp_position()
 
 	_terrain_node = _make_container("Terrain")
-	_water_node   = _make_container("Water")
-	_forest_node  = _make_container("Forest")
-	_rocks_node   = _make_container("Rocks")
-	_flora_node   = _make_container("Flora")
-	_camp_node    = _make_container("Camp")
+	_water_node = _make_container("Water")
+	_forest_node = _make_container("Forest")
+	_rocks_node = _make_container("Rocks")
+	_flora_node = _make_container("Flora")
+	_camp_node = _make_container("Camp")
 
+	await _emit_progress("Cargando assets...", 0.10)
 	_load_assets()
+	
+	await _emit_progress("Generando lagos...", 0.12)
 	_plan_lakes()
+	
+	await _emit_progress("Construyendo terreno...", 0.18)
 	_build_terrain_mesh()
+	
 	if river_enabled:
+		await _emit_progress("Construyendo río...", 0.28)
 		_build_river()
+	
+	await _emit_progress("Llenando lagos...", 0.33)
 	_build_lakes()
+	
+	await _emit_progress("Plantando bosques...", 0.38)
 	_plant_forests()
+	
+	await _emit_progress("Colocando rocas...", 0.50)
 	_scatter_rocks()
+	
+	await _emit_progress("Esparciendo flora...", 0.55)
 	_scatter_flora()
+	
+	await _emit_progress("Detalles del río...", 0.65)
 	_place_river_details()
+	
+	await _emit_progress("Construyendo campamento...", 0.70)
 	_build_camp()
+	
+	await _emit_progress("Plantando bayas...", 0.75)
 	_place_berry_bushes()
-	#_setup_fog_of_war()  # Fog reactiva — flush en _process()  # DESACTIVADO TEMPORALMENTE
+	
+	#_setup_fog_of_war()  # DESACTIVADO TEMPORALMENTE
+	
+	await _emit_progress("Generando minimapa...", 0.80)
 	_generate_minimap_image()
-	_build_water_grid()  # Caché O(1) para is_water_at()
+	
+	await _emit_progress("Construyendo grid de agua...", 0.85)
+	_build_water_grid()
+	
 	if island_shape:
+		await _emit_progress("Construyendo océano...", 0.90)
 		_build_ocean()
 	
-	# ── OPTIMIZACIÓN: Visibility Range (LOD) ──
+	await _emit_progress("Aplicando LOD...", 0.95)
 	_apply_lod_to_container(_forest_node, render_distance)
 	_apply_lod_to_container(_rocks_node, render_distance * 0.7)
 	_apply_lod_to_container(_flora_node, render_distance * 0.5)
 	_apply_lod_to_container(_water_node, render_distance * 0.85)
+	
+	await _emit_progress("¡Mundo listo!", 1.0)
 	
 	var total: int = _forest_node.get_child_count() + _rocks_node.get_child_count()
 	if OS.is_debug_build():
 		print("[World] ✅ objetos:%d árboles:%d rocas:%d bayas:%d" % [
 		total, _forest_node.get_child_count(), _rocks_node.get_child_count(),
 		berry_patches.size()])
+
+
+func _emit_progress(phase: String, percent: float) -> void:
+	"""Notificar al LoadingOverlay y ceder un frame para que la UI se renderice."""
+	var lo = get_node_or_null("/root/LoadingOverlay")
+	if lo and lo.has_method("update_phase"):
+		lo.update_phase(phase, percent)
+	# Ceder un frame al motor para que renderice la barra actualizada
+	await get_tree().process_frame
 
 # ════════════════════════════════════════════════════════════
 #  POSICIÓN DEL CAMPAMENTO
@@ -182,7 +229,7 @@ func _ready() -> void:
 func _find_valid_camp_position() -> void:
 	"""Buscar posición para el campamento lejos del agua y bordes."""
 	var ws: float = world_size * 2.0
-	var min_water_dist: float = 35.0  # Mínimo 35 unidades del agua
+	var min_water_dist: float = 35.0 # Mínimo 35 unidades del agua
 	var best_pos: Vector3 = Vector3(world_size, 0, world_size)
 	var best_score: float = -1.0
 	
@@ -237,7 +284,7 @@ func _island_mask(x: float, z: float) -> float:
 	var ws: float = world_size * 2.0
 	var cx: float = ws * 0.5
 	var cz: float = ws * 0.5
-	var island_radius: float = ws * 0.42  # ~85% del half-size
+	var island_radius: float = ws * 0.42 # ~85% del half-size
 	
 	# Distancia normalizada al centro [0, 1+]
 	var dist: float = Vector2(x, z).distance_to(Vector2(cx, cz))
@@ -248,12 +295,12 @@ func _island_mask(x: float, z: float) -> float:
 	var effective_radius: float = island_radius + coast_noise + coast_detail
 	
 	# Transición suave: 1.0 dentro → 0.0 en la orilla → negativo en el océano
-	var edge_width: float = 25.0  # Zona de transición (playa)
+	var edge_width: float = 25.0 # Zona de transición (playa)
 	if dist < effective_radius - edge_width:
 		return 1.0
 	elif dist < effective_radius:
 		var t: float = (effective_radius - dist) / edge_width
-		return t * t  # smoothstep suave
+		return t * t # smoothstep suave
 	else:
 		# Océano: hundimiento progresivo
 		var ocean_depth: float = (dist - effective_radius) / (ws * 0.15)
@@ -263,7 +310,7 @@ func _island_mask(x: float, z: float) -> float:
 func _build_ocean() -> void:
 	"""Crear un plano de agua grande debajo de la isla."""
 	var ws: float = world_size * 2.0
-	var ocean_size: float = ws * 1.5  # Océano más grande que el mapa
+	var ocean_size: float = ws * 1.5 # Océano más grande que el mapa
 	
 	var mi := MeshInstance3D.new()
 	mi.name = "OceanPlane"
@@ -272,7 +319,7 @@ func _build_ocean() -> void:
 	mesh.subdivide_width = 4
 	mesh.subdivide_depth = 4
 	mi.mesh = mesh
-	mi.position = Vector3(ws * 0.5, -0.15, ws * 0.5)  # Ligeramente bajo el nivel de agua
+	mi.position = Vector3(ws * 0.5, -0.15, ws * 0.5) # Ligeramente bajo el nivel de agua
 	
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.10, 0.32, 0.55, 0.94)
@@ -300,7 +347,7 @@ func get_height(x: float, z: float) -> float:
 
 	# Capa 2: crestas — "ridge noise" = 1 - |n|, da picos filosos
 	var ridge: float = 1.0 - abs(_ridge_noise.get_noise_2d(x, z))
-	ridge = ridge * ridge * ridge  # cubo para picos más dramáticos
+	ridge = ridge * ridge * ridge # cubo para picos más dramáticos
 	h += ridge * 0.7
 
 	# Capa 3: detalle medio — ondulaciones visibles
@@ -310,7 +357,7 @@ func get_height(x: float, z: float) -> float:
 	h = clampf((h + 0.3) * 0.65, 0.0, 1.0)
 
 	# Curva de potencia: más valles bajos y picos altos
-	h = h * h * (3.0 - 2.0 * h)  # smoothstep — mantiene valles planos, picos pronunciados
+	h = h * h * (3.0 - 2.0 * h) # smoothstep — mantiene valles planos, picos pronunciados
 
 	# Escalar a hill_height
 	h *= hill_height
@@ -319,7 +366,7 @@ func get_height(x: float, z: float) -> float:
 	if island_shape:
 		var imask: float = _island_mask(x, z)
 		if imask <= 0.0:
-			return maxf(imask * 2.0, -3.0)  # Máximo -3 bajo el agua, evita NaN
+			return maxf(imask * 2.0, -3.0) # Máximo -3 bajo el agua, evita NaN
 		h *= imask
 
 	# ── Aplanar zonas de agua ──
@@ -375,7 +422,7 @@ func get_height(x: float, z: float) -> float:
 #  BIOMA — decide color y tipo de vegetación
 # ════════════════════════════════════════════════════════════
 
-enum Biome { MEADOW, FOREST, HIGHLANDS, WETLAND, PINE_FOREST }
+enum Biome {MEADOW, FOREST, HIGHLANDS, WETLAND, PINE_FOREST}
 
 func _get_biome(x: float, z: float) -> Biome:
 	var b: float = _biome_noise.get_noise_2d(x, z)
@@ -383,16 +430,16 @@ func _get_biome(x: float, z: float) -> Biome:
 	var h: float = get_height(x, z)
 
 	if h > hill_height * 0.72: return Biome.HIGHLANDS
-	if m > 0.20 and b < 0.0:   return Biome.WETLAND
-	if b > 0.25:                return Biome.PINE_FOREST
-	if b > 0.0:                 return Biome.FOREST
+	if m > 0.20 and b < 0.0: return Biome.WETLAND
+	if b > 0.25: return Biome.PINE_FOREST
+	if b > 0.0: return Biome.FOREST
 	return Biome.MEADOW
 
 
 func _get_ground_color(x: float, z: float) -> Color:
 	var biome: Biome = _get_biome(x, z)
 	var h: float = get_height(x, z)
-	var m: float = _micro_noise.get_noise_2d(x * 3, z * 3) * 0.15  # ↑ Más variación (antes 0.05)
+	var m: float = _micro_noise.get_noise_2d(x * 3, z * 3) * 0.15 # ↑ Más variación (antes 0.05)
 	
 	# Noise para manchas de tierra/suelo desnudo
 	var dirt_noise: float = _forest_noise.get_noise_2d(x * 1.5, z * 1.5)
@@ -524,7 +571,7 @@ func _plan_river() -> void:
 	# Ángulo aleatorio: 0 = vertical (N→S), hasta ±60° diagonal
 	var angle: float = randf_range(-PI / 3.0, PI / 3.0)
 	var flow_dir := Vector2(sin(angle), cos(angle)).normalized()
-	var perp_dir := Vector2(-flow_dir.y, flow_dir.x)  # Perpendicular al flujo
+	var perp_dir := Vector2(-flow_dir.y, flow_dir.x) # Perpendicular al flujo
 	
 	# Punto de entrada y salida en bordes del mapa
 	var center_2d := Vector2(ws * 0.5, ws * 0.5)
@@ -544,7 +591,7 @@ func _plan_river() -> void:
 		var base_pt: Vector2 = start_pt.lerp(end_pt, t)
 		
 		# Meandros perpendiculares al flujo (múltiples capas de noise)
-		var param: float = t * ws  # Parámetro para el noise
+		var param: float = t * ws # Parámetro para el noise
 		var big_curve: float = _river_noise.get_noise_1d(param * 0.008) * ws * 0.18
 		var med_curve: float = _river_noise.get_noise_1d(param * 0.025 + 500.0) * ws * 0.08
 		var small_wiggle: float = _river_noise.get_noise_1d(param * 0.06 + 1200.0) * ws * 0.03
@@ -774,7 +821,7 @@ func _plan_tributaries() -> void:
 		var trib_seed: int = randi()
 		for i in range(trib_segs + 1):
 			var lt: float = float(i) / float(trib_segs)
-			var base: Vector2 = origin_pt.lerp(join_pt, lt * lt)  # Curva cuadrática
+			var base: Vector2 = origin_pt.lerp(join_pt, lt * lt) # Curva cuadrática
 			# Meandro perpendicular a la dirección del tributario
 			var trib_perp := Vector2(-branch_dir.y, branch_dir.x)
 			var wiggle: float = _tributary_noise.get_noise_1d(lt * 50.0 + trib_seed * 100.0) * ws * 0.03 * (1.0 - lt)
@@ -799,7 +846,7 @@ func _plan_tributaries() -> void:
 
 func _plan_lakes() -> void:
 	var ws: float = world_size * 2.0
-	var lake_count: int = randi_range(2, 5)  # Más lagos para mapa grande
+	var lake_count: int = randi_range(2, 5) # Más lagos para mapa grande
 	for _i in range(lake_count):
 		for _a in range(40):
 			var lx: float = randf_range(25, ws - 25)
@@ -850,7 +897,7 @@ func _get_lake_radius_at(lake: Dictionary, angle: float) -> float:
 	# Buscar binariamente la distancia máxima en esta dirección
 	var lo: float = 0.0
 	var hi: float = lake.radius * 2.0
-	for _step in range(12):  # 12 iteraciones = buena precisión
+	for _step in range(12): # 12 iteraciones = buena precisión
 		var mid: float = (lo + hi) * 0.5
 		var px: float = cos(angle) * mid
 		var pz: float = sin(angle) * mid
@@ -931,7 +978,7 @@ func is_water_at(x: float, z: float) -> bool:
 		var gx: int = int(x / WATER_GRID_RES)
 		var gz: int = int(z / WATER_GRID_RES)
 		if gx < 0 or gz < 0 or gx >= _water_grid_w or gz >= _water_grid_h:
-			return true  # Fuera de límites = agua
+			return true # Fuera de límites = agua
 		return _water_grid[gz * _water_grid_w + gx] == 1
 	return _is_water(x, z)
 
@@ -981,7 +1028,7 @@ func get_nearest_water(pos: Vector3) -> Vector3:
 					var d: float = pos.distance_to(Vector3(tx, 0.0, tz))
 					if d < best_dist:
 						best_dist = d
-						for offset in [Vector3(3,0,0), Vector3(-3,0,0), Vector3(0,0,3), Vector3(0,0,-3)]:
+						for offset in [Vector3(3, 0, 0), Vector3(-3, 0, 0), Vector3(0, 0, 3), Vector3(0, 0, -3)]:
 							var shore: Vector3 = Vector3(tx, 0, tz) + offset
 							if not _is_river(shore.x, shore.z):
 								best_water = shore
@@ -1044,7 +1091,7 @@ func get_minimap_texture() -> ImageTexture:
 	return _minimap_texture
 
 func get_fog_texture() -> ImageTexture:
-	return _fog_texture  # Puede ser null si fog está desactivado
+	return _fog_texture # Puede ser null si fog está desactivado
 
 
 #  FOG OF WAR
@@ -1058,7 +1105,7 @@ func reveal_at(world_x: float, world_z: float, radius: int = FOG_REVEAL_RADIUS) 
 	_map_helper.reveal_at(world_x, world_z, radius)
 
 # ── Fog reactiva: actualizar solo cuando aldeanos se mueven ──
-var _fog_last_positions: Dictionary = {}  # villager_name -> Vector2
+var _fog_last_positions: Dictionary = {} # villager_name -> Vector2
 
 # DESACTIVADO TEMPORALMENTE — Fog of War
 #func _process(delta: float) -> void:
@@ -1085,7 +1132,6 @@ var _fog_last_positions: Dictionary = {}  # villager_name -> Vector2
 #	_map_helper.flush_fog()
 
 
-
 # ════════════════════════════════════════════════════════════
 #  UTILIDADES PÚBLICAS
 # ════════════════════════════════════════════════════════════
@@ -1104,11 +1150,11 @@ func is_buildable(world_pos: Vector3) -> bool:
 
 func get_biome_at(world_pos: Vector3) -> String:
 	match _get_biome(world_pos.x, world_pos.z):
-		Biome.MEADOW:      return "meadow"
-		Biome.FOREST:      return "forest"
+		Biome.MEADOW: return "meadow"
+		Biome.FOREST: return "forest"
 		Biome.PINE_FOREST: return "pine_forest"
-		Biome.HIGHLANDS:   return "highlands"
-		Biome.WETLAND:     return "wetland"
+		Biome.HIGHLANDS: return "highlands"
+		Biome.WETLAND: return "wetland"
 	return "meadow"
 
 

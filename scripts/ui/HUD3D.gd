@@ -59,17 +59,24 @@ var _panel_visible: bool = false
 var _panel_helper: HUDPanelHelper = null
 var _refresh_timer: float = 0.0
 
+# ── Event Log UI ────────────────────────────────────────
+var _log_panel: PanelContainer = null
+var _log_vbox: VBoxContainer = null
+var _log_scroll: ScrollContainer = null
+var _log_visible: bool = false
+var _log_entry_count: int = 0
+
 
 func _ready() -> void:
-	_panel_helper = HUDPanelHelper.new(self)
+	_panel_helper = HUDPanelHelper.new(self )
 	
 	# Crear barras de stats dinámicamente (en el contenedor de la .tscn)
-	_build_bar("health",    "❤️ Salud",      Color(0.9, 0.2, 0.2), Color(0.3, 0.1, 0.1))
-	_build_bar("energy",    "⚡ Energía",    Color(0.2, 0.7, 0.9), Color(0.1, 0.15, 0.25))
-	_build_bar("hunger",    "🍗 Hambre",     Color(0.8, 0.5, 0.2), Color(0.2, 0.15, 0.05))
-	_build_bar("thirst",    "💧 Sed",        Color(0.1, 0.5, 0.8), Color(0.05, 0.15, 0.3))
-	_build_bar("happiness", "😊 Felicidad",  Color(0.9, 0.8, 0.2), Color(0.25, 0.2, 0.05))
-	_build_bar("warmth",    "🔥 Calor",      Color(0.9, 0.4, 0.1), Color(0.25, 0.1, 0.05))
+	_build_bar("health", "❤️ Salud", Color(0.9, 0.2, 0.2), Color(0.3, 0.1, 0.1))
+	_build_bar("energy", "⚡ Energía", Color(0.2, 0.7, 0.9), Color(0.1, 0.15, 0.25))
+	_build_bar("hunger", "🍗 Hambre", Color(0.8, 0.5, 0.2), Color(0.2, 0.15, 0.05))
+	_build_bar("thirst", "💧 Sed", Color(0.1, 0.5, 0.8), Color(0.05, 0.15, 0.3))
+	_build_bar("happiness", "😊 Felicidad", Color(0.9, 0.8, 0.2), Color(0.25, 0.2, 0.05))
+	_build_bar("warmth", "🔥 Calor", Color(0.9, 0.4, 0.1), Color(0.25, 0.1, 0.05))
 	
 	# Botones de velocidad
 	_build_speed_buttons()
@@ -86,6 +93,14 @@ func _ready() -> void:
 		_gm.connect("resources_changed", _on_resources_changed)
 		_gm.connect("notification", _on_notification)
 		_on_resources_changed(_gm.resources)
+	
+	# Event Log panel
+	_build_log_panel()
+	
+	# Conectar EventLog para auto-refresh del panel
+	var el = get_node_or_null("/root/EventLog")
+	if el:
+		el.event_logged.connect(_on_event_logged)
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -362,15 +377,15 @@ func _on_build_pressed(btype: String) -> void:
 
 
 func _on_placement_done(_btype: String, _pos: Vector3) -> void:
-	pass  # BuildPlacement ya llama a BuildingManager.place_blueprint
+	pass # BuildPlacement ya llama a BuildingManager.place_blueprint
 
 
 func _on_plot_done(_plot_data: Dictionary) -> void:
-	pass  # PlotPlacement ya llama a BuildingManager.place_house_plot
+	pass # PlotPlacement ya llama a BuildingManager.place_house_plot
 
 
 func _on_placement_cancelled() -> void:
-	pass  # Ghost ya se limpió
+	pass # Ghost ya se limpió
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -464,11 +479,25 @@ func _input(event: InputEvent) -> void:
 			if _villager_panel.visible:
 				if _villager_panel.get_global_rect().has_point(mouse):
 					return
+			if _log_panel and _log_panel.visible and _log_panel.get_global_rect().has_point(mouse):
+				return
 			_try_select()
 		
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			# Click derecho en sitio de construcción = cancelar
 			_try_cancel_construction()
+	
+	# ── Hotkeys ──
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_L:
+				_toggle_log_panel()
+			KEY_F5:
+				var sm = get_node_or_null("/root/SaveManager")
+				if sm: sm.save_game(0)
+			KEY_F9:
+				var sm = get_node_or_null("/root/SaveManager")
+				if sm: sm.load_game(0)
 
 
 func _try_select() -> void:
@@ -505,7 +534,7 @@ func _try_select() -> void:
 		var from: Vector3 = camera.project_ray_origin(mouse_pos)
 		var dir: Vector3 = camera.project_ray_normal(mouse_pos)
 		if dir.y < -0.01:
-			var t: float = -from.y / dir.y
+			var t: float = - from.y / dir.y
 			var hit: Vector3 = from + dir * t
 			var building: Dictionary = bm.get_building_at(hit, 5.0)
 			if not building.is_empty():
@@ -531,7 +560,7 @@ func _try_cancel_construction() -> void:
 	var from: Vector3 = camera.project_ray_origin(mouse_pos)
 	var dir: Vector3 = camera.project_ray_normal(mouse_pos)
 	if dir.y >= -0.01: return
-	var t: float = -from.y / dir.y
+	var t: float = - from.y / dir.y
 	var hit: Vector3 = from + dir * t
 	
 	var bm = get_node_or_null("/root/Main/BuildingManager")
@@ -562,18 +591,18 @@ func _on_notification(message: String, type: String) -> void:
 	
 	match type:
 		"success": notif_style.bg_color = Color(0.08, 0.22, 0.08, 0.92)
-		"danger":  notif_style.bg_color = Color(0.28, 0.06, 0.06, 0.92)
+		"danger": notif_style.bg_color = Color(0.28, 0.06, 0.06, 0.92)
 		"warning": notif_style.bg_color = Color(0.28, 0.22, 0.04, 0.92)
-		_:         notif_style.bg_color = Color(0.08, 0.08, 0.14, 0.92)
+		_: notif_style.bg_color = Color(0.08, 0.08, 0.14, 0.92)
 		
 	notif_style.shadow_color = Color(0, 0, 0, 0.3)
 	notif_style.shadow_size = 4
 	notif_style.border_width_left = 4
 	match type:
 		"success": notif_style.border_color = Color(0.2, 0.8, 0.2)
-		"danger":  notif_style.border_color = Color(0.9, 0.2, 0.2)
+		"danger": notif_style.border_color = Color(0.9, 0.2, 0.2)
 		"warning": notif_style.border_color = Color(0.9, 0.6, 0.1)
-		_:         notif_style.border_color = Color(0.4, 0.5, 0.8)
+		_: notif_style.border_color = Color(0.4, 0.5, 0.8)
 		
 	panel.add_theme_stylebox_override("panel", notif_style)
 	
@@ -613,6 +642,111 @@ func _process_notifications() -> void:
 					if is_instance_valid(child):
 						child.queue_free()
 				)
+
+
+## ═══════════════════════════════════════════════════════════
+##  EVENT LOG PANEL
+## ═══════════════════════════════════════════════════════════
+
+func _build_log_panel() -> void:
+	"""Construir panel lateral de historial de eventos."""
+	_log_panel = PanelContainer.new()
+	_log_panel.name = "LogPanel"
+	_log_panel.visible = false
+	_log_panel.anchor_right = 1.0
+	_log_panel.anchor_bottom = 1.0
+	_log_panel.offset_left = -360
+	_log_panel.offset_top = 60
+	_log_panel.offset_right = -10
+	_log_panel.offset_bottom = -10
+	
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.05, 0.05, 0.08, 0.92)
+	panel_style.set_corner_radius_all(8)
+	panel_style.set_border_width_all(1)
+	panel_style.border_color = Color(0.3, 0.25, 0.15, 0.6)
+	panel_style.content_margin_left = 8
+	panel_style.content_margin_right = 8
+	panel_style.content_margin_top = 8
+	panel_style.content_margin_bottom = 8
+	_log_panel.add_theme_stylebox_override("panel", panel_style)
+	
+	var main_vbox := VBoxContainer.new()
+	_log_panel.add_child(main_vbox)
+	
+	# Header
+	var header_hbox := HBoxContainer.new()
+	main_vbox.add_child(header_hbox)
+	var title := Label.new()
+	title.text = "📜 Registro de Eventos"
+	title.add_theme_font_size_override("font_size", 13)
+	title.add_theme_color_override("font_color", Color(0.85, 0.80, 0.55))
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header_hbox.add_child(title)
+	
+	var hint := Label.new()
+	hint.text = "[L] cerrar  |  [F5] guardar  [F9] cargar"
+	hint.add_theme_font_size_override("font_size", 8)
+	hint.add_theme_color_override("font_color", Color(0.5, 0.5, 0.45))
+	header_hbox.add_child(hint)
+	
+	var sep := HSeparator.new()
+	sep.add_theme_color_override("separator", Color(0.3, 0.25, 0.15))
+	main_vbox.add_child(sep)
+	
+	# Scroll
+	_log_scroll = ScrollContainer.new()
+	_log_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main_vbox.add_child(_log_scroll)
+	
+	_log_vbox = VBoxContainer.new()
+	_log_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_log_scroll.add_child(_log_vbox)
+	
+	add_child(_log_panel)
+
+
+func _toggle_log_panel() -> void:
+	if not _log_panel: return
+	_log_visible = not _log_visible
+	_log_panel.visible = _log_visible
+	if _log_visible:
+		_refresh_log_panel()
+
+
+func _refresh_log_panel() -> void:
+	"""Rellenar el panel con los eventos recientes."""
+	if not _log_vbox: return
+	
+	# Limpiar
+	for child in _log_vbox.get_children():
+		child.queue_free()
+	
+	var el = get_node_or_null("/root/EventLog")
+	if not el: return
+	
+	var events: Array = el.get_recent(50)
+	for e in events:
+		var lbl := Label.new()
+		lbl.text = el.format_entry(e)
+		lbl.add_theme_font_size_override("font_size", 10)
+		lbl.add_theme_color_override("font_color", el.category_color(e.get("category", "info")))
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_log_vbox.add_child(lbl)
+	
+	_log_entry_count = events.size()
+	
+	# Auto-scroll al fondo
+	await get_tree().process_frame
+	if _log_scroll:
+		_log_scroll.scroll_vertical = int(_log_scroll.get_v_scroll_bar().max_value)
+
+
+func _on_event_logged(_entry: Dictionary) -> void:
+	"""Callback cuando EventLog registra un nuevo evento."""
+	if _log_visible:
+		_refresh_log_panel()
+
 
 ## ═══════════════════════════════════════════════════════════
 ##  HELPERS

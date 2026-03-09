@@ -10,21 +10,27 @@ extends Node3D
 func _ready() -> void:
 	if OS.is_debug_build():
 		print("═══════════════════════════════════════")
-	if OS.is_debug_build():
 		print("  Medieval Village 3D — Iniciando...")
-	if OS.is_debug_build():
 		print("═══════════════════════════════════════")
 	
-	# Posicionar cámara en el campamento real
+	# 1. Generar mundo PRIMERO (async con loading bar real)
+	if world_generator and world_generator.has_method("generate_world"):
+		await world_generator.generate_world()
+	
+	# 2. Posicionar cámara en el campamento (mundo ya existe)
 	if camera_rig and world_generator:
 		var center: Vector3 = world_generator.get_center()
 		camera_rig.position = Vector3(center.x, 0, center.z)
 	
-	# Recursos iniciales
-	await get_tree().process_frame
+	# 3. Recursos iniciales
 	await get_tree().process_frame
 	_spawn_starting_piles()
 	_reset_global_resources()
+	
+	# 4. Ocultar pantalla de carga
+	var lo = get_node_or_null("/root/LoadingOverlay")
+	if lo:
+		lo.hide_loading()
 
 
 func _reset_global_resources() -> void:
@@ -48,16 +54,16 @@ func _spawn_starting_piles() -> void:
 	camp_pos.y = world_generator.get_height(camp_pos.x, camp_pos.z)
 	
 	# ═══ MATERIALES (igual que 2D: 🪵30 🪨10) ═══
-	_create_pile("🪵", "wood",  30, camp_pos + Vector3(-5.0, 0, 2.5))
+	_create_pile("🪵", "wood", 30, camp_pos + Vector3(-5.0, 0, 2.5))
 	_create_pile("🪨", "stone", 10, camp_pos + Vector3(4.5, 0, 3.0))
 	
 
 	# ═══ COMIDA (🫐12 🍎8 🍖8 🥕6 🍞6 = 40 total) ═══
-	_create_pile("🫐", "berries",     12, camp_pos + Vector3(-3.0, 0, -3.5))
-	_create_pile("🍎", "apple",        8, camp_pos + Vector3(0.0, 0, -4.5))
-	_create_pile("🍖", "cooked_meat",  8, camp_pos + Vector3(3.0, 0, -3.5))
-	_create_pile("🥕", "vegetable",    6, camp_pos + Vector3(-2.0, 0, -5.5))
-	_create_pile("🍞", "bread",        6, camp_pos + Vector3(2.0, 0, -5.5))
+	_create_pile("🫐", "berries", 12, camp_pos + Vector3(-3.0, 0, -3.5))
+	_create_pile("🍎", "apple", 8, camp_pos + Vector3(0.0, 0, -4.5))
+	_create_pile("🍖", "cooked_meat", 8, camp_pos + Vector3(3.0, 0, -3.5))
+	_create_pile("🥕", "vegetable", 6, camp_pos + Vector3(-2.0, 0, -5.5))
+	_create_pile("🍞", "bread", 6, camp_pos + Vector3(2.0, 0, -5.5))
 	
 	if OS.is_debug_build():
 		print("[Main] 📦 Pilas en el suelo: 🪵30, 🪨10, 🫐12, 🍎8, 🍖8, 🥕6, 🍞6")
@@ -79,14 +85,14 @@ func _create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> 
 	
 	# Modelos GLB para cada tipo de recurso
 	var model_paths: Dictionary = {
-		"wood":        "res://assets/resources/wood_pile.glb",
-		"stone":       "res://assets/resources/stone_pile.glb",
-		"berries":     "res://assets/resources/berries_pile.glb",
-		"apple":       "res://assets/resources/apple_pile.glb",
+		"wood": "res://assets/resources/wood_pile.glb",
+		"stone": "res://assets/resources/stone_pile.glb",
+		"berries": "res://assets/resources/berries_pile.glb",
+		"apple": "res://assets/resources/apple_pile.glb",
 		"cooked_meat": "res://assets/resources/meat_pile.glb",
-		"raw_meat":    "res://assets/resources/meat_pile.glb",
-		"vegetable":   "res://assets/resources/vegetable_pile.glb",
-		"bread":       "res://assets/resources/bread_pile.glb",
+		"raw_meat": "res://assets/resources/meat_pile.glb",
+		"vegetable": "res://assets/resources/vegetable_pile.glb",
+		"bread": "res://assets/resources/bread_pile.glb",
 	}
 	
 	var model_path: String = model_paths.get(res_type, "")
@@ -99,7 +105,7 @@ func _create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> 
 			match res_type:
 				"wood": scale_val = 1.5
 				"stone": scale_val = 1.3
-				_: scale_val = 1.2  # Comida
+				_: scale_val = 1.2 # Comida
 			model.scale = Vector3.ONE * scale_val
 			pile.add_child(model)
 	else:

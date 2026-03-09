@@ -635,3 +635,66 @@ func _arrived() -> bool:
 func _set_visible(vis: bool) -> void: _visual.set_visible(vis)
 func _build_visual() -> void: _visual.build_visual()
 func _update_animation(delta: float) -> void: _visual.update_animation(delta)
+
+
+# ═══ Serialización (Save/Load) ═══
+
+func serialize() -> Dictionary:
+	return {
+		"name": villager_name,
+		"gender": gender,
+		"position": {"x": global_position.x, "y": global_position.y, "z": global_position.z},
+		"job": job,
+		"skills": skills.duplicate(),
+		"inventory": inventory.duplicate(),
+		"state": State.keys()[state],
+		"needs": {
+			"hunger": needs.hunger,
+			"thirst": needs.thirst,
+			"energy": needs.energy,
+			"health": needs.health,
+			"happiness": needs.happiness,
+			"warmth": needs.warmth,
+			"age": needs.age,
+			"is_alive": needs.is_alive,
+			"is_sick": needs.is_sick,
+			"sickness_type": needs.sickness_type,
+			"sickness_timer": needs.sickness_timer,
+			"villager_trait": needs.villager_trait,
+			"cause_of_death": needs.cause_of_death,
+			"days_without_food": needs.days_without_food,
+			"food_variety_score": needs.food_variety_score,
+		},
+	}
+
+
+func deserialize(data: Dictionary) -> void:
+	villager_name = data.get("name", "Aldeano")
+	gender = data.get("gender", "male")
+	job = data.get("job", "idle")
+	skills = data.get("skills", {})
+	inventory = data.get("inventory", {})
+	
+	# Posición
+	var pos: Dictionary = data.get("position", {})
+	global_position = Vector3(pos.get("x", 0), pos.get("y", 0), pos.get("z", 0))
+	
+	# Needs
+	var n: Dictionary = data.get("needs", {})
+	needs.hunger = n.get("hunger", 80.0)
+	needs.thirst = n.get("thirst", 80.0)
+	needs.energy = n.get("energy", 80.0)
+	needs.health = n.get("health", 100.0)
+	needs.happiness = n.get("happiness", 70.0)
+	needs.warmth = n.get("warmth", 80.0)
+	needs.age = n.get("age", 20.0)
+	needs.is_alive = n.get("is_alive", true)
+	needs.is_sick = n.get("is_sick", false)
+	needs.sickness_type = n.get("sickness_type", "")
+	needs.sickness_timer = n.get("sickness_timer", 0.0)
+	needs.villager_trait = n.get("villager_trait", 0)
+	needs.cause_of_death = n.get("cause_of_death", "")
+	needs.days_without_food = n.get("days_without_food", 0)
+	needs.food_variety_score = n.get("food_variety_score", 0.0)
+	
+	is_alive = needs.is_alive

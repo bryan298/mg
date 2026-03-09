@@ -380,3 +380,73 @@ func get_villager_list() -> Array[Dictionary]:
 			"position": v.global_position,
 		})
 	return list
+
+
+# ═══ Serialización (Save/Load) ═══
+
+func serialize_all() -> Array:
+	"""Exportar todos los aldeanos vivos para guardar partida."""
+	var result: Array = []
+	for v in villagers:
+		if not is_instance_valid(v): continue
+		if v.has_method("serialize"):
+			result.append(v.serialize())
+	return result
+
+
+func load_villagers(data: Array) -> void:
+	"""Restaurar aldeanos desde partida cargada. Limpia los existentes."""
+	# Limpiar aldeanos actuales
+	for v in villagers:
+		if is_instance_valid(v):
+			v.queue_free()
+	villagers.clear()
+	_used_names.clear()
+	
+	# Esperar a que se eliminen
+	await get_tree().process_frame
+	
+	# Buscar campamento para asignarlos
+	var bm = get_node_or_null("/root/Main/BuildingManager")
+	var camp_building: Dictionary = {}
+	if bm:
+		for b in bm.placed_buildings:
+			if b["type"] == "camp" and b["active"]:
+				camp_building = b
+				break
+	
+	# Crear aldeanos desde datos serializados
+	for vdata in data:
+		var pos_d: Dictionary = vdata.get("position", {})
+		var pos: Vector3 = Vector3(pos_d.get("x", _camp_pos.x), pos_d.get("y", 0), pos_d.get("z", _camp_pos.z))
+		
+		# Usar el mismo patrón de spawn que spawn_villager()
+		var villager := CharacterBody3D.new()
+		villager.set_script(_villager_script)
+		villager.villager_name = vdata.get("name", _get_unique_name())
+		villager.connect("before_death", _on_villager_before_death)
+		
+		add_child(villager)
+		villager.global_position = pos
+		villagers.append(villager)
+		
+		_used_names.append(villager.villager_name)
+		
+		# Esperar para que _ready() se ejecute
+		await get_tree().process_frame
+		
+		# Deserializar estado
+		if villager.has_method("deserialize"):
+			villager.deserialize(vdata)
+		
+		# Asignar al campamento
+		if not camp_building.is_empty():
+			villager.home_pos = _camp_pos + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
+			villager.home_ref = camp_building
+			camp_building["occupants"].append(villager)
+	
+	# Actualizar display de población
+	var gm = get_node_or_null("/root/GameManager3D")
+	if gm:
+		var housing_cap: int = bm.get_housing_cap() if bm else 10
+		gm.update_population(villagers.size(), housing_cap)

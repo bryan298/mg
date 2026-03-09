@@ -16,13 +16,16 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="Medieval Village 3D"
 config/description="Medieval village simulation in 3D — Manor Lords inspired"
-run/main_scene="res://scenes/Main.tscn"
+run/main_scene="res://scenes/MainMenu.tscn"
 config/features=PackedStringArray("4.6")
 
 [autoload]
 
 GameManager3D="*res://scripts/autoload/GameManager3D.gd"
 EntityTracker="*res://scripts/core/EntityTracker.gd"
+EventLog="*res://scripts/autoload/EventLog.gd"
+SaveManager="*res://scripts/autoload/SaveManager.gd"
+LoadingOverlay="*res://scripts/autoload/LoadingOverlay.gd"
 
 [display]
 
