@@ -1,0 +1,67 @@
+# ═══════════════════════════════════════════════════════════
+#  Godot 4.x — .gitignore
+# ═══════════════════════════════════════════════════════════
+
+# Godot cache & editor data
+.godot/
+
+# Archivos importados (se regeneran automáticamente)
+*.import
+*.translation
+
+# Exportaciones
+export/
+exports/
+*.pck
+*.zip
+
+# Binarios de Godot
+*.exe
+*.x86_64
+*.x86
+*.apk
+*.aab
+
+# Mono (C#)
+.mono/
+data_*/
+mono_crash.*.txt
+
+# ═══════════════════════════════════════════════════════════
+#  OS & Editor
+# ═══════════════════════════════════════════════════════════
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Linux
+*~
+
+# VSCode
+.vscode/
+
+# JetBrains
+.idea/
+
+# ═══════════════════════════════════════════════════════════
+#  Blender & Assets temporales
+# ═══════════════════════════════════════════════════════════
+
+# Blender backups
+*.blend1
+*.blend2
+
+# Archivos temporales de assets
+*.tmp
+*.bak
+*.swp
