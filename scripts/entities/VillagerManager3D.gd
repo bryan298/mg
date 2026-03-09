@@ -7,6 +7,15 @@ extends Node
 signal population_changed(count: int)
 signal villager_died(villager_name: String, cause: String)
 
+var DEBUG_LOGS: bool = false
+
+# ── LOD System para 500+ aldeanos ─────────────────
+const LOD_FULL_DIST: float = 40.0 # LOD 0: físicas completas + visual
+const LOD_SIMPLIFIED_DIST: float = 100.0 # LOD 1: movimiento directo
+# > LOD_SIMPLIFIED_DIST = LOD 2: lógica mínima, invisible
+var _lod_timer: float = 0.0
+const LOD_UPDATE_INTERVAL: float = 1.0 # Actualizar LOD cada 1 segundo
+
 const INITIAL_VILLAGERS: int = 5
 const NAMES: Array[String] = [
 	"Aldric", "Brunhild", "Conrad", "Dagmar", "Erika",
@@ -18,7 +27,7 @@ const NAMES: Array[String] = [
 ]
 
 var villagers: Array[CharacterBody3D] = []
-var resources: Dictionary = { "wood": 0, "stone": 0, "berries": 0 }
+var resources: Dictionary = {"wood": 0, "stone": 0, "berries": 0}
 
 var _world: Node3D = null
 var _camp_pos: Vector3 = Vector3.ZERO
@@ -26,11 +35,9 @@ var _used_names: Array[String] = []
 var _villager_script: Script = preload("res://scripts/entities/Villager3D.gd")
 
 
-var _contagion_timer: float = 0.0
-
 func _ready() -> void:
 	await get_tree().process_frame
-	await get_tree().process_frame  # Esperar a que todo se inicialice
+	await get_tree().process_frame # Esperar a que todo se inicialice
 	
 	_world = get_tree().get_first_node_in_group("world")
 	if not _world:
@@ -45,6 +52,62 @@ func _ready() -> void:
 		_camp_pos = _world.get_center()
 		_camp_pos.y = _world.get_height(_camp_pos.x, _camp_pos.z)
 		_spawn_initial_villagers()
+
+
+func _process(delta: float) -> void:
+	_lod_timer -= delta
+	if _lod_timer <= 0.0:
+		_lod_timer = LOD_UPDATE_INTERVAL
+		_update_lod_levels()
+	_process_contagion()
+
+
+func _update_lod_levels() -> void:
+	"""Asignar nivel de LOD a cada aldeano según distancia a la cámara."""
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if not cam: return
+	var cam_pos: Vector3 = cam.global_position
+	
+	for v in villagers:
+		if not is_instance_valid(v) or not v.is_alive: continue
+		var dist: float = cam_pos.distance_to(v.global_position)
+		var new_lod: int
+		
+		if dist < LOD_FULL_DIST:
+			new_lod = 0 # Full: físicas + visual
+		elif dist < LOD_SIMPLIFIED_DIST:
+			new_lod = 1 # Simplified: posición directa
+		else:
+			new_lod = 2 # Logic-only: invisible
+		
+		if v._lod_level != new_lod:
+			_apply_lod(v, new_lod)
+
+
+func _apply_lod(v: CharacterBody3D, new_lod: int) -> void:
+	"""Aplicar cambios visuales y de físicas al cambiar LOD."""
+	var _old_lod: int = v._lod_level
+	v._lod_level = new_lod
+	
+	# Visual toggle
+	if new_lod == 0:
+		# Full: modelo visible, animaciones activas, label visible (debug)
+		if v._model: v._model.visible = true
+		if v._anim_player: v._anim_player.active = true
+		if v._name_label: v._name_label.visible = OS.is_debug_build()
+		v.collision_layer = 2 # Restaurar colisión
+	elif new_lod == 1:
+		# Simplified: modelo visible pero sin animaciones
+		if v._model: v._model.visible = true
+		if v._anim_player: v._anim_player.active = false
+		if v._name_label: v._name_label.visible = false
+		v.collision_layer = 0 # Sin colisión (no necesita)
+	else:
+		# Logic-only: invisible, sin físicas
+		if v._model: v._model.visible = false
+		if v._anim_player: v._anim_player.active = false
+		if v._name_label: v._name_label.visible = false
+		v.collision_layer = 0
 
 
 func _on_day_changed(_day: int) -> void:
@@ -83,7 +146,7 @@ func _on_day_changed(_day: int) -> void:
 			baby_pos.y = _world.get_height(baby_pos.x, baby_pos.z)
 		var baby = spawn_villager(baby_pos)
 		if baby:
-			baby.needs.age = 0.5  # Recién nacido
+			baby.needs.age = 0.5 # Recién nacido
 			baby.home_pos = mother.home_pos
 			baby.home_ref = mother.home_ref
 			if not mother.home_ref.is_empty() and mother.home_ref.has("occupants"):
@@ -162,12 +225,36 @@ func _spawn_initial_villagers() -> void:
 				break
 	
 	for i in range(INITIAL_VILLAGERS):
-		var offset := Vector3(
-			randf_range(-4, 4), 0, randf_range(-4, 4)
-		)
-		var spawn_pos := _camp_pos + offset
-		if _world:
-			spawn_pos.y = _world.get_height(spawn_pos.x, spawn_pos.z)
+		var safe_offset := Vector3.ZERO
+		var spawn_pos := _camp_pos
+		var valid_spawn := false
+		
+		# Intentar buscar una posición segura (hasta 10 veces)
+		for attempt in range(10):
+			safe_offset = Vector3(
+				randf_range(-6, 6), 0, randf_range(-6, 6)
+			)
+			spawn_pos = _camp_pos + safe_offset
+			if _world:
+				if _world.has_method("is_water_at") and _world.is_water_at(spawn_pos.x, spawn_pos.z):
+					continue # Caímos en agua, reintentar
+					
+				var h: float = _world.has_method("get_height") and _world.get_height(spawn_pos.x, spawn_pos.z)
+				if is_finite(h):
+					spawn_pos.y = h
+					# Verificar que no está bajo tierra artificial (\<-5.0) o volando
+					if spawn_pos.y > -5.0:
+						valid_spawn = true
+						break
+			else:
+				valid_spawn = true
+				break
+				
+		if not valid_spawn:
+			# Fallback absoluto de emergencia si el camp_pos está glitcheado
+			spawn_pos = _camp_pos
+			spawn_pos.y = 1.0
+			
 		var v = spawn_villager(spawn_pos)
 		
 		# Asignar al camp como hogar
@@ -182,12 +269,15 @@ func spawn_villager(pos: Vector3) -> CharacterBody3D:
 	var villager := CharacterBody3D.new()
 	villager.set_script(_villager_script)
 	villager.villager_name = _get_unique_name()
+	villager.connect("before_death", _on_villager_before_death)
 	
 	add_child(villager)
-	villager.global_position = pos  # Después de add_child
+	villager.global_position = pos # Después de add_child
 	villagers.append(villager)
 	
-	print("[Aldeanos] 🧑 Nació: %s" % villager.villager_name)
+	if DEBUG_LOGS:
+		print("[Aldeanos] 🧑 Nació: %s" % villager.villager_name)
+	
 	population_changed.emit(villagers.size())
 	
 	return villager
@@ -208,41 +298,25 @@ func _get_unique_name() -> String:
 	_used_names.append(vname)
 	return vname
 
-var _cleanup_timer: float = 0.0
-
-func _process(delta: float) -> void:
-	# Limpieza throttled — cada 1 segundo, no cada frame
-	_cleanup_timer -= delta
-	if _cleanup_timer <= 0.0:
-		_cleanup_timer = 1.0
-		
-		var alive: Array[CharacterBody3D] = []
-		for v in villagers:
-			if is_instance_valid(v) and v.is_alive:
-				alive.append(v)
-			elif is_instance_valid(v) and not v.is_alive:
-				var cause: String = v.needs.cause_of_death if v.needs else "desconocida"
-				villager_died.emit(v.villager_name, cause)
-				var gm = get_node_or_null("/root/GameManager3D")
-				if gm:
-					gm.register_death(v.villager_name)
-					gm.emit_signal("notification",
-						"💀 %s murió de %s" % [v.villager_name, cause], "danger")
-				v.queue_free()
-		
-		if alive.size() != villagers.size():
-			villagers = alive
-			population_changed.emit(villagers.size())
+func _on_villager_before_death(v: CharacterBody3D) -> void:
+	"""Limpieza segura de memoria antes de morir y ser borrado de la escena."""
+	if not is_instance_valid(v): return
 	
-	# Contagio de enfermedades — cada 5 segundos
-	_contagion_timer -= delta
-	if _contagion_timer <= 0.0:
-		_contagion_timer = 5.0
-		_process_contagion()
+	if v in villagers:
+		villagers.erase(v)
+		population_changed.emit(villagers.size())
+		
+	var cause: String = v.needs.cause_of_death if v.needs else "desconocida"
+	villager_died.emit(v.villager_name, cause)
+		
+	# Ahora sí, podemos liberar el nodo de forma segura. Todas las referencias están rotas.
+	v.queue_free()
 
 
 func _process_contagion() -> void:
-	"""Propagar enfermedades entre aldeanos cercanos."""
+	# Contagio de enfermedades — distribuido uniformemente (Staggered AI)
+	# 300 frames = ~5 segundos a 60 FPS
+	var frame: int = Engine.get_frames_drawn()
 	var tracker = get_node_or_null("/root/EntityTracker")
 	if not tracker: return
 	
@@ -250,13 +324,16 @@ func _process_contagion() -> void:
 		if not is_instance_valid(v) or not v.is_alive: continue
 		if not v.needs.is_sick or not v.needs.is_contagious: continue
 		
-		# Buscar aldeanos cercanos al enfermo (radio 5u)
-		var nearby: Array = tracker.get_nearby(v.global_position, 5.0, "villagers")
-		for other in nearby:
-			if other == v: continue
-			if not is_instance_valid(other) or not other.is_alive: continue
-			if other.needs.is_sick: continue  # Ya enfermo
-			other.needs.try_contagion()
+		# Solo este aldeano buscará a quién contagiar EN ESTE frame, los demás esperan su turno
+		var my_offset: int = v.get_instance_id() % 300
+		if (frame % 300) == my_offset:
+			# Buscar aldeanos cercanos al enfermo (radio 5u)
+			var nearby: Array = tracker.get_nearby(v.global_position, 5.0, "villagers")
+			for other in nearby:
+				if other == v: continue
+				if not is_instance_valid(other) or not other.is_alive: continue
+				if other.needs.is_sick: continue # Ya enfermo
+				other.needs.try_contagion(other.global_position, tracker)
 
 
 ## ═══════════════════════════════════════════════════════════

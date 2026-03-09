@@ -33,11 +33,21 @@ func try_eat() -> void:
 		v.state_timer = 2.0
 		return
 	
-	# ── 2. PANTRY DEL HOGAR ──
+	# ── 2. PANTRY DEL HOGAR (CÓDIGO VIEJO) ──
+	# La comida del hogar ahora requiere una reserva previa antes de caminar.
+	# Si estamos aquí sin haber reservado ('home_food' en pocket, lo manejamos arriba)
+	# Si estamos aquí es porque llegamos a casa. Consumiremos la reserva.
 	if not v.home_ref.is_empty() and v.home_ref.has("pantry"):
-		var pantry_food: int = v.home_ref["pantry"].get("food", 0)
-		if pantry_food > 0:
-			v.home_ref["pantry"]["food"] = pantry_food - 1
+		var pantry = v.home_ref["pantry"]
+		var pantry_food: int = pantry.get("food", 0)
+		var pantry_reserved: int = pantry.get("reserved_food", 0)
+		
+		# Solo comemos si hay comida *y* tenemos una reserva (o hay de sobra)
+		if pantry_food > 0 and (pantry_reserved > 0 or pantry_food > pantry_reserved):
+			pantry["food"] = pantry_food - 1
+			if pantry_reserved > 0:
+				pantry["reserved_food"] = max(0, pantry_reserved - 1)
+				
 			v.needs.feed(25.0)
 			v._last_food_name = "comida de casa"
 			v._last_food_icon = "🏠"
@@ -112,3 +122,27 @@ func consume_food() -> void:
 	v._last_food_name = "provisiones"
 	v._last_food_icon = "🍖"
 	v._last_food_id = "generic"
+
+## ═══ RESERVAS DE COMIDA ═══
+
+func try_reserve_home_ration() -> bool:
+	if v.home_ref.is_empty() or not v.home_ref.has("pantry"): return false
+	
+	var pantry = v.home_ref["pantry"]
+	var food: int = pantry.get("food", 0)
+	var reserved: int = pantry.get("reserved_food", 0)
+	
+	# Solo reservar si hay comida física real que no esté ya reservada por otro
+	if food > reserved:
+		pantry["reserved_food"] = reserved + 1
+		return true
+		
+	return false
+
+func unreserve_home_ration() -> void:
+	if v.home_ref.is_empty() or not v.home_ref.has("pantry"): return
+	
+	var pantry = v.home_ref["pantry"]
+	var reserved: int = pantry.get("reserved_food", 0)
+	if reserved > 0:
+		pantry["reserved_food"] = reserved - 1

@@ -2,8 +2,13 @@ class_name FetchingFoodState
 extends VillagerState
 
 var _timeout: float = 30.0
+var _ate: bool = false
 
 func get_state_name() -> String: return "FETCHING_FOOD"
+
+func exit() -> void:
+	if not _ate:
+		villager._food.unreserve_home_ration()
 
 func physics_update(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
@@ -12,5 +17,6 @@ func physics_update(delta: float) -> VillagerState:
 		villager.state_timer = 5.0
 		return IdleState.new(villager)
 	elif villager._arrived():
+		_ate = true
 		villager._try_eat()
 	return null

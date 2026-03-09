@@ -4,14 +4,13 @@ extends RefCounted
 ##  WolfCombat.gd — Combate, detección, manada del lobo
 ## ═══════════════════════════════════════════════════════════
 
-var w: Variant  # Referencia al Wolf3D
+var w: Variant # Referencia al Wolf3D
 
 func _init(wolf) -> void:
 	w = wolf
 
 
 func detect_prey() -> Node:
-	var vm = w._vm
 	var gm = w._gm
 	var detect_range: float = w.DETECTION_RANGE
 	if gm and (gm.is_night() or gm.season == 3):
@@ -21,29 +20,41 @@ func detect_prey() -> Node:
 	var best: Node = null
 	var best_score: float = -1.0
 	
-	# Buscar aldeanos
-	if vm:
-		for v in vm.villagers:
-			if not is_instance_valid(v): continue
-			if not v.needs.is_alive: continue
-			# Ignorar aldeanos escondidos o huyendo al campamento
-			if v.state == v.State.HIDING: continue
-			if v.state == v.State.FLEEING_WOLF:
-				# Los que huyen son más difíciles de cazar (50% chance de ignorar)
-				if randf() < 0.5: continue
-			var d: float = w.global_position.distance_to(v.global_position)
-			if d >= detect_range: continue
-			if count_nearby_villagers(v.global_position) >= w.GROUP_SCARE_COUNT:
-				continue
-			var score: float = (detect_range - d) / detect_range
-			var health_pct: float = v.needs.health / 100.0
-			score += (1.0 - health_pct) * 0.5
-			if score > best_score:
-				best = v
-				best_score = score
+	var tracker = w.get_node_or_null("/root/EntityTracker")
 	
-	# Buscar ciervos
-	var deer_list = w.get_tree().get_nodes_in_group("deer")
+	# Buscar aldeanos (usar tracker si disponible)
+	var villager_list: Array = []
+	if tracker:
+		villager_list = tracker.get_nearby(w.global_position, detect_range, "villagers")
+	else:
+		var vm = w._vm
+		if vm:
+			villager_list = vm.villagers
+	
+	for v in villager_list:
+		if not is_instance_valid(v): continue
+		if not v.needs.is_alive: continue
+		if v.state == v.State.HIDING: continue
+		if v.state == v.State.FLEEING_WOLF:
+			if randf() < 0.5: continue
+		var d: float = w.global_position.distance_to(v.global_position)
+		if d >= detect_range: continue
+		if count_nearby_villagers(v.global_position) >= w.GROUP_SCARE_COUNT:
+			continue
+		var score: float = (detect_range - d) / detect_range
+		var health_pct: float = v.needs.health / 100.0
+		score += (1.0 - health_pct) * 0.5
+		if score > best_score:
+			best = v
+			best_score = score
+	
+	# Buscar ciervos (usar tracker si disponible)
+	var deer_list: Array = []
+	if tracker:
+		deer_list = tracker.get_nearby(w.global_position, detect_range, "deer")
+	else:
+		deer_list = w.get_tree().get_nodes_in_group("deer")
+	
 	for deer in deer_list:
 		if not is_instance_valid(deer): continue
 		if not deer.is_alive: continue
@@ -60,14 +71,24 @@ func detect_prey() -> Node:
 
 
 func count_nearby_villagers(pos: Vector3) -> int:
+	var tracker = w.get_node_or_null("/root/EntityTracker")
+	if tracker:
+		var nearby: Array = tracker.get_nearby(pos, w.GROUP_SCARE_RANGE, "villagers")
+		var count: int = 0
+		for v in nearby:
+			if is_instance_valid(v) and v.needs.is_alive:
+				count += 1
+		return count
+	
+	# Fallback sin tracker
 	var vm = w._vm
 	if vm == null: return 0
-	var count: int = 0
+	var fallback_count: int = 0
 	for v in vm.villagers:
 		if is_instance_valid(v) and v.needs.is_alive:
 			if pos.distance_to(v.global_position) < w.GROUP_SCARE_RANGE:
-				count += 1
-	return count
+				fallback_count += 1
+	return fallback_count
 
 
 func should_flee_from_group() -> bool:

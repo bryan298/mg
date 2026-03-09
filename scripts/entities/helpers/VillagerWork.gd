@@ -6,7 +6,7 @@ extends RefCounted
 
 const _FoodDB = preload("res://scripts/food/FoodDatabase3D.gd")
 
-var v: Variant  # Referencia al villager
+var v: Variant # Referencia al villager
 
 func _init(villager) -> void:
 	v = villager
@@ -142,11 +142,13 @@ func pickup_ground_resources() -> void:
 func deposit_inventory() -> void:
 	"""Depositar inventario: comida al FoodManager, materiales al GameManager.
 	Si el almacén de comida está lleno, las sobras se spawnean en el suelo."""
+	if v.inventory.is_empty(): return # Nada que depositar
+	
 	var gm = v._gm
 	var fm = v._fm
 	
 	var food_types: Array[String] = ["berries", "apple", "cooked_meat", "vegetable", "bread", "raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"]
-	var overflow: Dictionary = {}  # food_id -> cantidad que no cupo
+	var overflow: Dictionary = {} # food_id -> cantidad que no cupo
 	
 	for res in v.inventory.keys():
 		var amount: int = v.inventory[res]

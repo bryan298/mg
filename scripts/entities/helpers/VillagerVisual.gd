@@ -105,6 +105,18 @@ func update_animation(delta: float) -> void:
 	v._model.rotation.z = 0
 	v._model.position.y = 0.0
 	
+	# ── Carga de Inventario "Física" Dinámica ──
+	var anim_speed: float = 1.0
+	
+	# Penalización si lleva carga o está herido
+	if v.state in v.needs.HAULING_STATES:
+		anim_speed = 0.7  # Animación más pesada
+	elif v.state in v.needs.WORKING_STATES:
+		anim_speed = 0.9
+		
+	# Afectar por cansancio/salud general
+	anim_speed *= clampf(v.needs.get_speed_multiplier(), 0.5, 1.2)
+	
 	match v.state:
 		v.State.SLEEPING:
 			_play_animation("Idle")
@@ -120,10 +132,15 @@ func update_animation(delta: float) -> void:
 			if spd > 0.1:
 				if v.state == v.State.FLEEING_WOLF:
 					_play_animation("Run")
+					anim_speed = maxf(anim_speed, 1.2)  # Adrenalina
 				else:
 					_play_animation("Walk")
 			else:
 				_play_animation("Idle")
+				anim_speed = 1.0
+				
+	if v._anim_player:
+		v._anim_player.speed_scale = anim_speed
 	
 	# Inventario label
 	if v._name_label:

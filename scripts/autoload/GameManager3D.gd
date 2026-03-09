@@ -15,7 +15,7 @@ signal season_changed(new_season: int, old_season: int)
 signal game_over
 
 # ── Constantes ───────────────────────────────────────────
-enum Season { SPRING, SUMMER, AUTUMN, WINTER }
+enum Season {SPRING, SUMMER, AUTUMN, WINTER}
 const SEASON_NAMES: Dictionary = {
 	Season.SPRING: "Primavera", Season.SUMMER: "Verano",
 	Season.AUTUMN: "Otoño", Season.WINTER: "Invierno",
@@ -33,7 +33,7 @@ const DUSK_HOUR: float = 20.0
 var resources: Dictionary = {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0}
 var day: int = 1
 var hour: float = 9.0
-var day_duration: float = 480.0  # segundos por día completo (8 min)
+var day_duration: float = 480.0 # segundos por día completo (8 min)
 var season: Season = Season.SPRING
 var _time_acc: float = 0.0
 var population: int = 0
@@ -44,29 +44,31 @@ var base_storage_cap: Dictionary = {"wood": 40, "stone": 30, "gold": 15, "food":
 var bonus_storage: Dictionary = {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0}
 
 # ── Velocidad del juego ──────────────────────────────────
-var game_speed: float = 1.0  # 0=pausa, 1=normal, 2=x2, 3=x3, 5=x5
+var game_speed: float = 1.0 # 0=pausa, 1=normal, 2=x2, 3=x3, 5=x5
 var is_game_over: bool = false
 
 
 func _process(delta: float) -> void:
-	if game_speed <= 0.0: return  # Pausado
+	if game_speed <= 0.0: return # Pausado
 	_time_acc += delta
 	var sph: float = day_duration / 24.0
 	if _time_acc >= sph:
 		_time_acc -= sph
 		hour += 1.0
-		# Log cada hora
-		var icon: String = "☀️" if is_daytime() else "🌙"
-		print("[%s %02d:00] Día %d | 🪵%d 🪨%d | Almacén:%d" % [
-			icon, int(hour), day,
-			resources.get("wood", 0), resources.get("stone", 0),
-			resources.get("food", 0)
-		])
+		# Log cada hora (solo en debug)
+		if OS.is_debug_build():
+			var icon: String = "☀️" if is_daytime() else "🌙"
+			print("[%s %02d:00] Día %d | 🪵%d 🪨%d | Almacén:%d" % [
+				icon, int(hour), day,
+				resources.get("wood", 0), resources.get("stone", 0),
+				resources.get("food", 0)
+			])
 		emit_signal("hour_changed", hour)
 		if hour >= 24.0:
 			hour = 0.0
 			day += 1
-			print("\n══════ 📅 DÍA %d ══════" % day)
+			if OS.is_debug_build():
+				print("\n══════ 📅 DÍA %d ══════" % day)
 			_on_new_day()
 			emit_signal("day_changed", day)
 
@@ -77,7 +79,7 @@ func _on_new_day() -> void:
 
 func _update_season() -> void:
 	var old: int = season
-	var sd: int = (day - 1) % 120  # 120 días = 1 año (30 días por estación)
+	var sd: int = (day - 1) % 120 # 120 días = 1 año (30 días por estación)
 	if sd < 30: season = Season.SPRING
 	elif sd < 60: season = Season.SUMMER
 	elif sd < 90: season = Season.AUTUMN
@@ -85,7 +87,8 @@ func _update_season() -> void:
 	if season != old:
 		emit_signal("season_changed", season, old)
 		emit_signal("notification", "Ha llegado %s." % SEASON_NAMES.get(season, ""), "info")
-		print("[Game] 🌿 Estación: %s (Día %d)" % [SEASON_NAMES[season], day])
+		if OS.is_debug_build():
+			print("[Game] 🌿 Estación: %s (Día %d)" % [SEASON_NAMES[season], day])
 
 
 # ── Tiempo ───────────────────────────────────────────────
@@ -101,7 +104,7 @@ func get_season_name() -> String:
 
 # ── Recursos ─────────────────────────────────────────────
 func add_resource(type: String, amount: int) -> void:
-	if not resources.has(type): 
+	if not resources.has(type):
 		resources[type] = 0
 	resources[type] = mini(resources[type] + amount, get_storage_cap(type))
 	emit_signal("resources_changed", resources)

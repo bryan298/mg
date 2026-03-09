@@ -10,7 +10,12 @@ func decide_action() -> void:
 	# PRIORIDAD 0: NECESIDADES URGENTES (< 30%) — interrumpe TODO
 	if v._eat_cooldown <= 0.0:
 		if v.needs.hunger < 30.0:
-			v._try_eat()
+			if v._food.try_reserve_home_ration():
+				v._target_pos = v.home_pos
+				v._change_state(FetchingFoodState.new(v))
+				v.state = v.State.FETCHING_FOOD
+			else:
+				v._try_eat() # Intenta comer del bolsillo o falla
 			v._idle_time = 0.0
 			return
 		if v.needs.thirst < 30.0:
@@ -41,7 +46,12 @@ func decide_action() -> void:
 	# PRIORIDAD 2: Comer si hambre < 50% (50% probabilidad de decidir comer)
 	if v.needs.hunger < 50.0 and v._eat_cooldown <= 0.0:
 		if randf() < 0.5:  # El aldeano decide si quiere comer
-			v._try_eat()
+			if v._food.try_reserve_home_ration():
+				v._target_pos = v.home_pos
+				v._change_state(FetchingFoodState.new(v))
+				v.state = v.State.FETCHING_FOOD
+			else:
+				v._try_eat()
 			v._idle_time = 0.0
 			return
 	

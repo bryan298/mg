@@ -11,27 +11,27 @@ signal tree_harvested(tree_index: int, wood_type: String, logs: int, hardwood: i
 signal tree_regrown(tree_index: int)
 
 # ── Tipos de madera ──────────────────────────────────────
-enum WoodType { OAK, PINE, BIRCH }
+enum WoodType {OAK, PINE, BIRCH}
 
 const WOOD_NAMES: Dictionary = {
-	WoodType.OAK:   "Roble",
-	WoodType.PINE:  "Pino",
+	WoodType.OAK: "Roble",
+	WoodType.PINE: "Pino",
 	WoodType.BIRCH: "Abedul"
 }
 
 const WOOD_YIELD: Dictionary = {
-	WoodType.OAK:   { "logs": 6, "hardwood": 3 },
-	WoodType.PINE:  { "logs": 5, "hardwood": 1 },
-	WoodType.BIRCH: { "logs": 4, "hardwood": 2 }
+	WoodType.OAK: {"logs": 6, "hardwood": 3},
+	WoodType.PINE: {"logs": 5, "hardwood": 1},
+	WoodType.BIRCH: {"logs": 4, "hardwood": 2}
 }
 
 const REGROW_TIME: Dictionary = {
-	WoodType.OAK:   180.0,   # 3 min
-	WoodType.PINE:  120.0,   # 2 min
-	WoodType.BIRCH: 150.0    # 2.5 min
+	WoodType.OAK: 180.0, # 3 min
+	WoodType.PINE: 120.0, # 2 min
+	WoodType.BIRCH: 150.0 # 2.5 min
 }
 
-const FALL_DURATION: float = 1.2  # Segundos de animación de caída
+const FALL_DURATION: float = 1.2 # Segundos de animación de caída
 
 # ── Estado ────────────────────────────────────────────────
 var trees: Array[Dictionary] = []
@@ -51,7 +51,7 @@ var trees: Array[Dictionary] = []
 
 var _world: Node3D = null
 var _stump_scenes: Array[PackedScene] = []
-var _falling_trees: Array[int] = []  # Índices de árboles cayendo
+var _falling_trees: Array[int] = [] # Índices de árboles cayendo
 
 
 func _ready() -> void:
@@ -67,8 +67,8 @@ func _ready() -> void:
 
 func _load_stump_assets() -> void:
 	var kp: String = "res://assets/kenney/"
-	for name in ["tree_stump.glb", "tree_stumpOld.glb"]:
-		var path: String = kp + name
+	for asset_name in ["tree_stump.glb", "tree_stumpOld.glb"]:
+		var path: String = kp + asset_name
 		if ResourceLoader.exists(path):
 			_stump_scenes.append(load(path))
 
@@ -77,7 +77,8 @@ func _initialize_tree_data() -> void:
 	"""Escanear los MultiMesh del Forest node y registrar cada árbol."""
 	var forest_node: Node3D = _world.get_node_or_null("Forest")
 	if not forest_node:
-		print("[Árboles] ⚠️ No se encontró el nodo Forest")
+		if OS.is_debug_build():
+			print("[Árboles] ⚠️ No se encontró el nodo Forest")
 		return
 	
 	for child in forest_node.get_children():
@@ -95,7 +96,7 @@ func _initialize_tree_data() -> void:
 			if _world.has_method("_get_biome"):
 				var biome = _world._get_biome(pos.x, pos.z)
 				# Bioma PINE_FOREST o HIGHLANDS → pino
-				if biome == 2 or biome == 3:  # PINE_FOREST, HIGHLANDS
+				if biome == 2 or biome == 3: # PINE_FOREST, HIGHLANDS
 					wood_type = WoodType.PINE
 				else:
 					wood_type = WoodType.OAK if randf() > 0.25 else WoodType.BIRCH
@@ -116,11 +117,12 @@ func _initialize_tree_data() -> void:
 				"stump_node": null,
 			})
 	
-	var oaks: int = trees.filter(func(t): return t.wood_type == WoodType.OAK).size()
-	var pines: int = trees.filter(func(t): return t.wood_type == WoodType.PINE).size()
-	var birch: int = trees.filter(func(t): return t.wood_type == WoodType.BIRCH).size()
-	print("[Árboles] 🌳 Total: %d (Roble:%d Pino:%d Abedul:%d)" % [
-		trees.size(), oaks, pines, birch])
+	if OS.is_debug_build():
+		var oaks: int = trees.filter(func(t): return t.wood_type == WoodType.OAK).size()
+		var pines: int = trees.filter(func(t): return t.wood_type == WoodType.PINE).size()
+		var birch: int = trees.filter(func(t): return t.wood_type == WoodType.BIRCH).size()
+		print("[Árboles] 🌳 Total: %d (Roble:%d Pino:%d Abedul:%d)" % [
+			trees.size(), oaks, pines, birch])
 
 
 func _process(delta: float) -> void:
@@ -135,7 +137,7 @@ func _process(delta: float) -> void:
 		var eased: float = progress * progress
 		
 		# Rotar el árbol alrededor de su base
-		var angle: float = eased * (PI * 0.5)  # 0 a 90 grados
+		var angle: float = eased * (PI * 0.5) # 0 a 90 grados
 		var base_xform: Transform3D = tree.original_xform
 		var fall_rot := Basis(Vector3(
 			cos(tree.fall_direction), 0, sin(tree.fall_direction)
@@ -180,15 +182,19 @@ func harvest_tree(tree_index: int) -> Dictionary:
 	# Iniciar caída
 	tree.status = "falling"
 	tree.fall_timer = 0.0
-	tree.fall_direction = randf() * TAU  # Dirección aleatoria
+	tree.fall_direction = randf() * TAU # Dirección aleatoria
 	_falling_trees.append(tree_index)
 	
-	# Calcular yield (se entrega al finalizar caída)
+	# Calcular yield y almacenarlo para _finish_harvest
 	var base: Dictionary = WOOD_YIELD[tree.wood_type]
 	var sm: float = clampf(tree.size, 0.5, 2.0)
+	var yield_logs: int = int(base.logs * sm)
+	var yield_hardwood: int = int(base.hardwood * sm)
+	tree["yield_logs"] = yield_logs
+	tree["yield_hardwood"] = yield_hardwood
 	return {
-		"logs": int(base.logs * sm),
-		"hardwood": int(base.hardwood * sm)
+		"logs": yield_logs,
+		"hardwood": yield_hardwood
 	}
 
 
@@ -213,11 +219,9 @@ func _finish_harvest(tree_index: int) -> void:
 	tree.status = "stump"
 	tree.regrow_timer = REGROW_TIME[tree.wood_type]
 	
-	# Calcular y emitir recursos
-	var base: Dictionary = WOOD_YIELD[tree.wood_type]
-	var sm: float = clampf(tree.size, 0.5, 2.0)
-	var logs: int = int(base.logs * sm)
-	var hardwood: int = int(base.hardwood * sm)
+	# Leer yield pre-calculado por harvest_tree (sin duplicar fórmula)
+	var logs: int = tree.get("yield_logs", 0)
+	var hardwood: int = tree.get("yield_hardwood", 0)
 	
 	tree_harvested.emit(tree_index, WOOD_NAMES[tree.wood_type], logs, hardwood)
 
@@ -234,8 +238,8 @@ func _regrow_tree(tree_index: int) -> void:
 	
 	# Restaurar en MultiMesh (con escala ligeramente menor = árbol joven)
 	var young_xform: Transform3D = tree.original_xform
-	var young_scale: float = 0.6  # Empieza pequeño
-	var safe_size: float = maxf(tree.size, 0.01)  # Evitar división por cero
+	var young_scale: float = 0.6 # Empieza pequeño
+	var safe_size: float = maxf(tree.size, 0.01) # Evitar división por cero
 	young_xform.basis = young_xform.basis.scaled(Vector3.ONE * young_scale / safe_size)
 	if young_xform.origin.is_finite() and young_xform.basis.x.is_finite():
 		tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, young_xform)

@@ -1,3 +1,4 @@
+class_name Villager3D
 extends CharacterBody3D
 ## ═══════════════════════  Villager3D.gd ═══════════════════
 ##  IA COMPLETA del aldeano — todos los estados del 2D
@@ -22,13 +23,15 @@ enum State {
 	HAULING_TO_SITE, CONSTRUCTING,
 }
 
+signal before_death(node: CharacterBody3D)
+
 const BASE_SPEED: float = 1.8
 const ARRIVAL_DIST: float = 2.0
 const WANDER_RADIUS: float = 30.0
 const CHOP_DURATION: float = 3.0
 
 # ── Detección de lobos ───────────────────────────────────
-const WOLF_DETECT_RANGE: float = 9.0    # Distancia a la que detectan lobos
+const WOLF_DETECT_RANGE: float = 9.0 # Distancia a la que detectan lobos
 const WOLF_DETECT_INTERVAL: float = 0.5 # Cada cuánto escanear (performance)
 var _wolf_detect_timer: float = 0.0
 
@@ -49,13 +52,13 @@ var skills: Dictionary = {}
 var needs: VillagerNeeds3D = VillagerNeeds3D.new()
 
 # ── Inventario (recursos para depositar) ─────────────────
-var inventory: Dictionary = {}  # {"wood": 3, "stone": 1, ...}
+var inventory: Dictionary = {} # {"wood": 3, "stone": 1, ...}
 var max_carry: int = 10
 
 # ── Bolsillo (items personales, NUNCA se depositan) ──────
-var pocket: Dictionary = {}  # {"food": [{"id": "berries", "icon": "🫐", "name": "Bayas"}], ...}
-const MAX_POCKET_FOOD: int = 2  # Máximo raciones en bolsillo
-var _eat_cooldown: float = 0.0  # Cooldown después de fallar al comer
+var pocket: Dictionary = {} # {"food": [{"id": "berries", "icon": "🫐", "name": "Bayas"}], ...}
+const MAX_POCKET_FOOD: int = 2 # Máximo raciones en bolsillo
+var _eat_cooldown: float = 0.0 # Cooldown después de fallar al comer
 var is_alive: bool = true
 
 # ── Hogar ────────────────────────────────────────────────
@@ -95,16 +98,20 @@ var _anim_timer: float = 0.0
 @warning_ignore("unused_private_class_variable")
 var _name_label: Label3D
 var _nav_agent: NavigationAgent3D = null
-var current_state: VillagerState = null  # State Machine
-var _food: VillagerFood = null  # Helper: comida
-var _work: VillagerWork = null  # Helper: trabajo/inventario
-var _visual: VillagerVisual = null  # Helper: visual/animación
-var _decision: VillagerDecision = null  # Helper: decisiones
+var current_state: VillagerState = null # State Machine
+var _food: VillagerFood = null # Helper: comida
+var _work: VillagerWork = null # Helper: trabajo/inventario
+var _visual: VillagerVisual = null # Helper: visual/animación
+var _decision: VillagerDecision = null # Helper: decisiones
 
+# ── LOD (Level of Detail) para escalabilidad 500+ ─────
+# 0 = Full: físicas completas + modelo + animaciones
+# 1 = Simplified: posición directa, sin move_and_slide, sin AnimationPlayer
+# 2 = Logic-only: invisible, solo IA cada 6 frames
+var _lod_level: int = 0
 
 
 func _ready() -> void:
-
 	_main = get_node_or_null("/root/Main")
 	_gm = get_node_or_null("/root/GameManager3D")
 	if _main:
@@ -123,8 +130,8 @@ func _ready() -> void:
 	collision_mask = 1
 	
 	# Configurar CharacterBody3D para terreno irregular
-	floor_max_angle = deg_to_rad(75.0)  # Permitir pendientes pronunciadas
-	floor_snap_length = 0.5  # Mantener pegado al suelo
+	floor_max_angle = deg_to_rad(75.0) # Permitir pendientes pronunciadas
+	floor_snap_length = 0.5 # Mantener pegado al suelo
 	
 	# NavigationAgent3D para pathfinding
 	_nav_agent = NavigationAgent3D.new()
@@ -136,10 +143,10 @@ func _ready() -> void:
 	add_child(_nav_agent)
 	
 	# Inicializar helpers (ANTES de _build_visual)
-	_food = VillagerFood.new(self)
-	_work = VillagerWork.new(self)
-	_visual = VillagerVisual.new(self)
-	_decision = VillagerDecision.new(self)
+	_food = VillagerFood.new(self )
+	_work = VillagerWork.new(self )
+	_visual = VillagerVisual.new(self )
+	_decision = VillagerDecision.new(self )
 	
 	var traits = VillagerNeeds3D.Trait.values()
 	needs.villager_trait = traits[randi() % traits.size()]
@@ -163,7 +170,7 @@ func _ready() -> void:
 	state_timer = randf_range(0.5, 2.0)
 	
 	# Inicializar State Machine
-	current_state = IdleState.new(self)
+	current_state = IdleState.new(self )
 	current_state.enter()
 
 
@@ -175,7 +182,7 @@ func _physics_process(delta: float) -> void:
 	
 	# Velocidad del juego — Engine.time_scale escala delta globalmente
 	var gm = _gm
-	if gm and gm.game_speed <= 0.0: return  # Pausado
+	if gm and gm.game_speed <= 0.0: return # Pausado
 	# delta ya viene escalado por Engine.time_scale
 	
 	state_timer -= delta
@@ -188,6 +195,37 @@ func _physics_process(delta: float) -> void:
 	var my_offset: int = get_instance_id() % 3
 	var is_ai_frame: bool = (frame % 3) == my_offset
 	
+	# ══ LOD 2: solo IA cada 6 frames, invisible ══
+	if _lod_level == 2:
+		if (frame % 6) == (get_instance_id() % 6):
+			var ai_delta: float = delta * 6.0
+			var is_night: bool = gm.is_night() if gm else false
+			var season: int = gm.season if gm else 0
+			var vm = _vm
+			var pop: int = vm.villagers.size() if vm else 5
+			var has_home: bool = not home_ref.is_empty()
+			var has_firewood: bool = has_home_firewood()
+			var hq: int = 0
+			if has_home:
+				var btype: String = home_ref.get("type", "camp")
+				if btype == "stone_house": hq = 3
+				elif btype == "house": hq = 2
+				else: hq = 1
+			needs.tick(state, ai_delta, is_night, season, has_home, job != "idle", has_firewood, hq, pop)
+			_check_schedule()
+			# Ejecutar state machine con delta compensado
+			if current_state:
+				var result: VillagerState = current_state.physics_update(ai_delta)
+				if result:
+					_change_state(result)
+			# Mover con posición directa si tiene velocidad
+			var spd: float = Vector2(velocity.x, velocity.z).length()
+			if spd > 0.1:
+				global_position += Vector3(velocity.x, 0, velocity.z) * ai_delta
+				velocity.x = 0
+				velocity.z = 0
+		return
+	
 	if is_ai_frame:
 		# Necesidades — solo cada 3 frames (multiplicar delta ×3)
 		var ai_delta: float = delta * 3.0
@@ -197,10 +235,9 @@ func _physics_process(delta: float) -> void:
 		var pop: int = vm.villagers.size() if vm else 5
 		
 		var has_home: bool = not home_ref.is_empty()
-		var has_firewood: bool = false
+		var has_firewood: bool = has_home_firewood()
 		var hq: int = 0
-		if has_home and home_ref.has("pantry"):
-			has_firewood = home_ref["pantry"].get("firewood", 0) > 0
+		if has_home:
 			var btype: String = home_ref.get("type", "camp")
 			if btype == "stone_house": hq = 3
 			elif btype == "house": hq = 2
@@ -220,7 +257,23 @@ func _physics_process(delta: float) -> void:
 	# Máquina de estados — movimiento cada frame para fluidez
 	_run_state(delta, speed)
 	
+	# ══ LOD 1: movimiento directo sin físicas ══
+	if _lod_level == 1:
+		var spd_flat: float = Vector2(velocity.x, velocity.z).length()
+		if spd_flat > 0.1:
+			global_position += Vector3(velocity.x, 0, velocity.z) * delta
+		velocity.x = 0
+		velocity.z = 0
+		# Terreno simplificado: solo cada 3 frames
+		if is_ai_frame and _world:
+			var ty: float = _world.get_height(global_position.x, global_position.z)
+			if is_finite(ty):
+				global_position.y = ty
+			if not global_position.is_finite() or global_position.y < -50.0:
+				global_position = Vector3(_camp_pos.x, 0.0, _camp_pos.z)
+		return
 	
+	# ══ LOD 0: físicas completas (código original) ══
 	# Terreno — snap suave para evitar jitter en pendientes
 	if _world:
 		var ty: float = _world.get_height(global_position.x, global_position.z)
@@ -238,6 +291,10 @@ func _physics_process(delta: float) -> void:
 	# Animación
 	_update_animation(delta)
 	
+	# Safety check final antes del motor físico
+	if not velocity.is_finite():
+		velocity = Vector3.ZERO
+		
 	# Evitar deslizamiento residual cuando está quieto
 	var spd_check: float = Vector2(velocity.x, velocity.z).length()
 	if spd_check < 0.05:
@@ -264,14 +321,14 @@ func _check_schedule() -> void:
 	# Exhausto
 	if needs.energy <= 5.0 and state != State.EXHAUSTED:
 		_target_pos = _camp_pos
-		_change_state(ExhaustedState.new(self))
+		_change_state(ExhaustedState.new(self ))
 		state = State.EXHAUSTED
 		return
 	
 	# Sed crítica
 	if needs.thirst < 25.0 and state != State.FETCHING_WATER:
 		_target_pos = _find_water_pos()
-		_change_state(WaterState.new(self))
+		_change_state(WaterState.new(self ))
 		state = State.FETCHING_WATER
 		return
 	
@@ -279,7 +336,7 @@ func _check_schedule() -> void:
 	if needs.energy < 25.0 and state != State.RESTING_SIT and state != State.EXHAUSTED:
 		velocity = Vector3.ZERO
 		state_timer = randf_range(8.0, 15.0)
-		_change_state(RestingSitState.new(self))
+		_change_state(RestingSitState.new(self ))
 		state = State.RESTING_SIT
 		return
 	
@@ -295,11 +352,11 @@ func _check_schedule() -> void:
 	if h >= bed or h < wake:
 		if state != State.WALKING_HOME and state != State.SLEEPING:
 			_target_pos = home_pos
-			_change_state(WalkingHomeState.new(self))
+			_change_state(WalkingHomeState.new(self ))
 			state = State.WALKING_HOME
 	elif state == State.SLEEPING:
 		_set_visible(true)
-		_change_state(IdleState.new(self))
+		_change_state(IdleState.new(self ))
 		state = State.IDLE
 		state_timer = 1.0
 
@@ -400,7 +457,7 @@ func _detect_wolves(delta: float) -> void:
 	
 	if nearest_wolf:
 		_target_pos = _camp_pos
-		_change_state(FleeingWolfState.new(self, nearest_wolf))
+		_change_state(FleeingWolfState.new(self , nearest_wolf))
 		state = State.FLEEING_WOLF
 
 
@@ -414,6 +471,7 @@ func _consume_food() -> void: _food.consume_food()
 
 func _die() -> void:
 	is_alive = false
+	before_death.emit(self )
 	velocity = Vector3.ZERO
 	if current_state:
 		current_state.exit()
@@ -421,31 +479,34 @@ func _die() -> void:
 		
 	var gm = _gm
 	var cod = needs.cause_of_death if needs.cause_of_death else "desconocida"
-	print("\n☠️  [Muerte] %s HA FALLECIDO." % villager_name)
-	print("   Motivo crítico: %s" % cod)
+	var _show_logs: bool = _vm.DEBUG_LOGS if _vm else false
+	if _show_logs:
+		print("\n☠️  [Muerte] %s HA FALLECIDO." % villager_name)
+		print("   Motivo crítico: %s" % cod)
+		if gm:
+			print("   Día de la muerte: Día %d (%02d:00)" % [gm.day, int(gm.hour)])
+		print("──────────────────────────────────────────────────\n")
 	if gm:
-		print("   Día de la muerte: Día %d (%02d:00)" % [gm.day, int(gm.hour)])
 		gm.register_death(villager_name)
 		gm.emit_signal("notification", "☠️ %s ha fallecido (%s)." % [villager_name, cod], "danger")
-	print("──────────────────────────────────────────────────\n")
 		
 	if not home_ref.is_empty() and home_ref.has("occupants"):
 		var occ: Array = home_ref["occupants"]
 		if self in occ:
-			occ.erase(self)
+			occ.erase(self )
 			
 	if _bm and "placed_buildings" in _bm:
 		for b in _bm.placed_buildings:
 			if b.has("workers"):
 				var workers: Array = b["workers"]
 				if self in workers:
-					workers.erase(self)
+					workers.erase(self )
 					
-	_set_visible(true)  # Asegurar visible (puede estar durmiendo/escondido)
+	_set_visible(true) # Asegurar visible (puede estar durmiendo/escondido)
 	var tween := create_tween()
-	tween.tween_property(self, "rotation:x", -PI/2, 0.4)
-	tween.tween_property(self, "position:y", position.y - 0.5, 1.2)
-	tween.tween_property(self, "scale", Vector3.ZERO, 0.5)
+	tween.tween_property(self , "rotation:x", -PI / 2, 0.4)
+	tween.tween_property(self , "position:y", position.y - 0.5, 1.2)
+	tween.tween_property(self , "scale", Vector3.ZERO, 0.5)
 
 func _find_tree_to_chop() -> void: _work.find_tree_to_chop()
 func _fell_tree() -> void: _work.fell_tree()
@@ -483,6 +544,13 @@ func _find_idle_villager_pos() -> Vector3:
 				return v.global_position
 	return Vector3.ZERO
 
+func has_home_firewood() -> bool:
+	if home_ref.is_empty(): return false
+	if not home_ref.has("pantry"): return false
+	var pantry = home_ref["pantry"]
+	if typeof(pantry) != TYPE_DICTIONARY: return false
+	return pantry.get("firewood", 0) > 0
+
 
 # ════════════════════════════════════════════════════════════
 #  MOVIMIENTO
@@ -511,7 +579,11 @@ func _move_toward_target(delta: float, spd: float) -> void:
 	if not used_nav:
 		var dir: Vector3 = _target_pos - global_position
 		dir.y = 0
-		if dir.length() > ARRIVAL_DIST:
+		var current_arr_dist = ARRIVAL_DIST
+		if _target_pos.distance_squared_to(_camp_pos) < 1.0:
+			current_arr_dist = 4.0
+			
+		if dir.length() > current_arr_dist:
 			dir = dir.normalized()
 			velocity.x = dir.x * actual_speed
 			velocity.z = dir.z * actual_speed
@@ -520,8 +592,8 @@ func _move_toward_target(delta: float, spd: float) -> void:
 				var next_x: float = global_position.x + velocity.x * delta * 2.0
 				var next_z: float = global_position.z + velocity.z * delta * 2.0
 				if _world.has_method("is_water_at") and _world.is_water_at(next_x, next_z):
-					velocity.x = -velocity.x * 0.5 + randf_range(-0.5, 0.5)
-					velocity.z = -velocity.z * 0.5 + randf_range(-0.5, 0.5)
+					velocity.x = - velocity.x * 0.5 + randf_range(-0.5, 0.5)
+					velocity.z = - velocity.z * 0.5 + randf_range(-0.5, 0.5)
 		else:
 			velocity.x = 0
 			velocity.z = 0
@@ -530,7 +602,12 @@ func _move_toward_target(delta: float, spd: float) -> void:
 func _arrived() -> bool:
 	var flat := Vector2(global_position.x, global_position.z)
 	var flat_t := Vector2(_target_pos.x, _target_pos.z)
-	return flat.distance_to(flat_t) < ARRIVAL_DIST
+	
+	var current_arr_dist = ARRIVAL_DIST
+	if _target_pos.distance_squared_to(_camp_pos) < 1.0:
+		current_arr_dist = 4.0
+		
+	return flat.distance_to(flat_t) < current_arr_dist
 
 
 func _set_visible(vis: bool) -> void: _visual.set_visible(vis)

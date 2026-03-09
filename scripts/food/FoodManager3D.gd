@@ -50,6 +50,8 @@ func villager_eat(villager: Node) -> Dictionary:
 
 
 func _apply_food_effects(villager: Node, food) -> Dictionary:
+	if not is_instance_valid(villager) or not villager.needs:
+		return {"success": false, "reason": "invalid_villager"}
 	var effects: Dictionary = food.consume_one_serving()
 	var data: Dictionary = _FDB.get_food(food.food_id)
 	villager.needs.hunger += effects.get("nutrition", 0)
@@ -70,8 +72,8 @@ func _apply_food_effects(villager: Node, food) -> Dictionary:
 	total_food_eaten += 1
 	var leftover: int = maxi(food.quantity, 0)
 	return {
-		"success": true, 
-		"food_name": data.get("name", "?"), 
+		"success": true,
+		"food_name": data.get("name", "?"),
 		"food_icon": data.get("icon", "?"),
 		"food_id": food.food_id,
 		"leftover_servings": leftover

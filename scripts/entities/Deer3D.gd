@@ -8,7 +8,7 @@ enum DeerState {
 	IDLE, GRAZING, WALKING, FLEEING, DEAD
 }
 
-var deer_type: String = "doe"  # Se asigna desde DeerManager: fawn, doe, buck
+var deer_type: String = "doe" # Se asigna desde DeerManager: fawn, doe, buck
 
 var state: DeerState = DeerState.IDLE
 var speed: float = 2.0
@@ -49,23 +49,7 @@ func _ready() -> void:
 	
 	add_to_group("deer")
 	
-	# Stats según tipo
-	match deer_type:
-		"fawn":  # Cervatillo — lento, frágil, presa fácil
-			speed = 1.6
-			health = 20.0
-			DETECTION_RANGE = 14.0
-			FLEE_SPEED_MULT = 1.8
-		"doe":   # Cierva — moderada, cazable por manada
-			speed = 2.2
-			health = 35.0
-			DETECTION_RANGE = 18.0
-			FLEE_SPEED_MULT = 1.636
-		"buck":  # Ciervo macho — rápido, resistente
-			speed = 2.8
-			health = 55.0
-			DETECTION_RANGE = 22.0
-			FLEE_SPEED_MULT = 1.786
+	_apply_type_stats()
 	
 	collision_layer = 8
 	collision_mask = 1
@@ -76,6 +60,25 @@ func _ready() -> void:
 	spawn_pos = global_position
 
 
+func _apply_type_stats() -> void:
+	match deer_type:
+		"fawn":
+			speed = 1.6
+			health = 20.0
+			DETECTION_RANGE = 14.0
+			FLEE_SPEED_MULT = 1.8
+		"doe":
+			speed = 2.2
+			health = 35.0
+			DETECTION_RANGE = 18.0
+			FLEE_SPEED_MULT = 1.636
+		"buck":
+			speed = 2.8
+			health = 55.0
+			DETECTION_RANGE = 22.0
+			FLEE_SPEED_MULT = 1.786
+
+
 func _build_visual() -> void:
 	var model_path: String = "res://assets/characters/deer.glb"
 	if ResourceLoader.exists(model_path):
@@ -84,7 +87,7 @@ func _build_visual() -> void:
 			_model = packed.instantiate()
 			match deer_type:
 				"fawn": _model.scale = Vector3.ONE * 0.45
-				"doe":  _model.scale = Vector3.ONE * 0.70
+				"doe": _model.scale = Vector3.ONE * 0.70
 				"buck": _model.scale = Vector3.ONE * 0.90
 			add_child(_model)
 			_anim_player = _find_anim_player(_model)
@@ -106,7 +109,7 @@ func _build_visual() -> void:
 		var lbl_y: float = 0.7
 		match deer_type:
 			"fawn": lbl.text = "🦌"; lbl_y = 0.45
-			"doe":  lbl.text = "🦌"; lbl_y = 0.65
+			"doe": lbl.text = "🦌"; lbl_y = 0.65
 			"buck": lbl.text = "🦌👑"; lbl_y = 0.9
 		lbl.position.y = lbl_y
 		lbl.font_size = 20
@@ -134,28 +137,12 @@ func _play_anim(anim_name: String) -> void:
 
 func reset(new_type: String) -> void:
 	deer_type = new_type
-	# Stats según tipo
-	match deer_type:
-		"fawn":
-			speed = 1.6
-			health = 20.0
-			DETECTION_RANGE = 14.0
-			FLEE_SPEED_MULT = 1.8
-		"doe":
-			speed = 2.2
-			health = 35.0
-			DETECTION_RANGE = 18.0
-			FLEE_SPEED_MULT = 1.636
-		"buck":
-			speed = 2.8
-			health = 55.0
-			DETECTION_RANGE = 22.0
-			FLEE_SPEED_MULT = 1.786
+	_apply_type_stats()
 	
 	if _model:
 		match deer_type:
 			"fawn": _model.scale = Vector3.ONE * 0.45
-			"doe":  _model.scale = Vector3.ONE * 0.70
+			"doe": _model.scale = Vector3.ONE * 0.70
 			"buck": _model.scale = Vector3.ONE * 0.90
 	
 	# Restablecer Label (si existe)
@@ -163,7 +150,7 @@ func reset(new_type: String) -> void:
 		if child is Label3D:
 			match deer_type:
 				"fawn": child.text = "🦌"; child.position.y = 0.45
-				"doe":  child.text = "🦌"; child.position.y = 0.65
+				"doe": child.text = "🦌"; child.position.y = 0.65
 				"buck": child.text = "🦌👑"; child.position.y = 0.9
 	
 	is_alive = true
@@ -224,18 +211,22 @@ func _physics_process(delta: float) -> void:
 		var next_z: float = global_position.z + velocity.z / spd * look_ahead
 		if _world.is_water_at(next_x, next_z):
 			var old_vx: float = velocity.x
-			velocity.x = -velocity.z
+			velocity.x = - velocity.z
 			velocity.z = old_vx
 			var alt_x: float = global_position.x + velocity.x / spd * look_ahead
 			var alt_z: float = global_position.z + velocity.z / spd * look_ahead
 			if _world.is_water_at(alt_x, alt_z):
 				velocity.x = velocity.z
-				velocity.z = -old_vx
+				velocity.z = - old_vx
 				var fin_x: float = global_position.x + velocity.x / spd * look_ahead
 				var fin_z: float = global_position.z + velocity.z / spd * look_ahead
 				if _world.is_water_at(fin_x, fin_z):
 					velocity.x = 0
 					velocity.z = 0
+	
+	# Safety final antes de físicas
+	if not velocity.is_finite():
+		velocity = Vector3.ZERO
 	
 	move_and_slide()
 
@@ -259,7 +250,7 @@ func _run_state(delta: float) -> void:
 				_state_timer = randf_range(IDLE_DURATION_MIN, IDLE_DURATION_MAX)
 		
 		DeerState.WALKING:
-			_move_toward(delta, speed * 0.4)  # Caminar lento
+			_move_toward(delta, speed * 0.4) # Caminar lento
 			if _arrived_at_target() or _state_timer <= 0.0:
 				state = DeerState.IDLE
 				_state_timer = randf_range(IDLE_DURATION_MIN, IDLE_DURATION_MAX)
@@ -297,7 +288,7 @@ func _run_state(delta: float) -> void:
 					_flee_from = null
 					state = DeerState.IDLE
 					_state_timer = randf_range(2.0, 4.0)
-					spawn_pos = global_position  # Nueva zona de merodeo
+					spawn_pos = global_position # Nueva zona de merodeo
 					return
 			else:
 				# Ya no hay amenaza
@@ -316,6 +307,7 @@ func _run_state(delta: float) -> void:
 
 
 func _start_walking() -> void:
+	var found_valid: bool = false
 	for _attempt in range(8):
 		var angle: float = randf() * TAU
 		var dist: float = randf_range(5.0, ROAM_RADIUS)
@@ -324,14 +316,19 @@ func _start_walking() -> void:
 			if _world.has_method("is_water_at") and _world.is_water_at(_target_pos.x, _target_pos.z):
 				continue
 			_target_pos.y = _world.get_height(_target_pos.x, _target_pos.z)
+		found_valid = true
 		break
+	
+	if not found_valid:
+		_target_pos = spawn_pos # Fallback seguro
+	
 	state = DeerState.WALKING
 	_state_timer = randf_range(6.0, 15.0)
 
 
 func _start_flee() -> void:
 	state = DeerState.FLEEING
-	_state_timer = randf_range(8.0, 12.0)  # Máximo de huida
+	_state_timer = randf_range(8.0, 12.0) # Máximo de huida
 	_zigzag_timer = 0.0
 
 
@@ -349,10 +346,10 @@ func _detect_threat() -> Node:
 	var tracker = get_node_or_null("/root/EntityTracker")
 	if tracker:
 		# Primero buscar lobos (amenaza principal)
-		var wolf = tracker.get_nearest(global_position, DETECTION_RANGE, "wolves", self)
+		var wolf = tracker.get_nearest(global_position, DETECTION_RANGE, "wolves", self )
 		if wolf: return wolf
 		# Luego aldeanos muy cercanos
-		var villager = tracker.get_nearest(global_position, 10.0, "villagers", self)
+		var villager = tracker.get_nearest(global_position, 10.0, "villagers", self )
 		if villager: return villager
 		return null
 	
@@ -386,7 +383,7 @@ func _move_toward(delta: float, spd: float) -> void:
 			var next_x: float = global_position.x + dir.x * spd * delta * 3.0
 			var next_z: float = global_position.z + dir.z * spd * delta * 3.0
 			if _world.is_water_at(next_x, next_z):
-				velocity.x = -dir.z * spd * 0.6
+				velocity.x = - dir.z * spd * 0.6
 				velocity.z = dir.x * spd * 0.6
 				return
 		velocity.x = dir.x * spd
@@ -462,7 +459,7 @@ func _die() -> void:
 	
 	# Animación de muerte y desactivación
 	var tween := create_tween()
-	tween.tween_property(self, "scale", Vector3.ZERO, 0.8).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(self , "scale", Vector3.ZERO, 0.8).set_trans(Tween.TRANS_SINE)
 	tween.tween_callback(func():
 		is_alive = false
 		visible = false

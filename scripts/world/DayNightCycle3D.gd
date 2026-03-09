@@ -128,6 +128,13 @@ func _update_cycle(h: float) -> void:
 	else:
 		phase = "night"
 		t = 0.0
+		
+	# ── Control de Luces Dinámicas (Fogatas/Antorchas) ──
+	# Encender fuegos al atardecer, apagarlos al amanecer
+	if phase == "sunset_to_dusk" or phase == "night":
+		get_tree().call_group("group_fires", "ignite")
+	elif phase == "dawn_to_morning" or phase == "morning_to_noon" or phase == "noon_to_sunset":
+		get_tree().call_group("group_fires", "extinguish")
 	
 	# ── Calcular valores interpolados ──
 	var sun_color: Color
@@ -200,6 +207,12 @@ func _update_cycle(h: float) -> void:
 		_sun.rotation_degrees = sun_rot
 		# Sombras más suaves de noche
 		_sun.shadow_opacity = lerpf(0.1, 0.5, clampf(sun_energy / 1.8, 0.0, 1.0))
+		
+		# Optimización GPU: Apagar proyección de sombras cuando es totalmente de noche
+		if phase == "night" or (phase == "sunset_to_dusk" and t > 0.9):
+			if _sun.shadow_enabled: _sun.shadow_enabled = false
+		else:
+			if not _sun.shadow_enabled: _sun.shadow_enabled = true
 	
 	# ── Aplicar al ambiente ──
 	if _env and _env.environment:

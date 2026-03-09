@@ -16,7 +16,7 @@ const WOLF_MODELS: Dictionary = {
 	"alpha": "res://assets/characters/wolf_alpha.glb",
 }
 
-var wolf_type: String = "normal"  # Se asigna desde WolfManager3D
+var wolf_type: String = "normal" # Se asigna desde WolfManager3D
 
 var state: WolfState = WolfState.IDLE_AT_DEN
 var health: float = 60.0
@@ -31,7 +31,7 @@ var _state_timer: float = 0.0
 var _attack_cooldown: float = 0.0
 var _roam_timer: float = 0.0
 var _anim_timer: float = 0.0
-var _chase_timer: float = 0.0  # Tiempo persiguiendo — se cansa
+var _chase_timer: float = 0.0 # Tiempo persiguiendo — se cansa
 var is_alive: bool = true
 
 var _world: Node3D = null
@@ -54,9 +54,9 @@ const DEN_RETURN_DIST: float = 40.0
 const FLEE_THRESHOLD: float = 0.3
 const GROUP_SCARE_COUNT: int = 3
 const GROUP_SCARE_RANGE: float = 12.0
-const PACK_CALL_RANGE: float = 35.0  # Rango del aullido para llamar a la manada
-const MAX_CHASE_TIME: float = 6.0     # Segundos antes de cansarse (alfa=9)
-const MAX_CHASE_DIST_FROM_DEN: float = 40.0  # No alejarse más de esto de la guarida
+const PACK_CALL_RANGE: float = 35.0 # Rango del aullido para llamar a la manada
+const MAX_CHASE_TIME: float = 6.0 # Segundos antes de cansarse (alfa=9)
+const MAX_CHASE_DIST_FROM_DEN: float = 40.0 # No alejarse más de esto de la guarida
 
 var _howl_cooldown: float = 0.0
 var _detect_timer: float = 0.0
@@ -65,7 +65,6 @@ var _combat: WolfCombat = null
 
 
 func _ready() -> void:
-
 	_main = get_node_or_null("/root/Main")
 	_gm = get_node_or_null("/root/GameManager3D")
 	if _main:
@@ -98,7 +97,7 @@ func _ready() -> void:
 			speed = 2.5
 			damage = 14.0
 	
-	_combat = WolfCombat.new(self)
+	_combat = WolfCombat.new(self )
 	
 	await get_tree().process_frame
 	_world = get_tree().get_first_node_in_group("world")
@@ -126,7 +125,8 @@ func _build_visual() -> void:
 					for anim_name in anim_lib.get_animation_list():
 						var anim: Animation = anim_lib.get_animation(anim_name)
 						anim.loop_mode = Animation.LOOP_LINEAR
-			print("[Wolf] 🐺 %s — anims: %s" % [wolf_type, _anim_player.get_animation_list()])
+			if OS.is_debug_build():
+				print("[Wolf] 🐺 %s — anims: %s" % [wolf_type, _anim_player.get_animation_list()])
 	else:
 		# Fallback simple
 		_model = Node3D.new()
@@ -196,7 +196,7 @@ func _physics_process(delta: float) -> void:
 	var is_ai_frame: bool = (frame % 2) == (get_instance_id() % 2)
 	
 	if is_ai_frame:
-		_state_timer -= delta * 2.0  # Compensar
+		_state_timer -= delta * 2.0 # Compensar
 		if state != WolfState.FLEEING and _should_flee_from_group():
 			_flee_to_den()
 			return
@@ -205,7 +205,7 @@ func _physics_process(delta: float) -> void:
 		# Frame ligero: solo movimiento continuo
 		match state:
 			WolfState.ROAMING, WolfState.RETURNING_TO_DEN, WolfState.FLEEING:
-				pass  # velocity ya está seteado
+				pass # velocity ya está seteado
 	
 	# Terreno — lerp suave + safety
 	if _world:
@@ -226,26 +226,30 @@ func _physics_process(delta: float) -> void:
 	
 	# ── Water avoidance centralizado (aplica a TODOS los estados) ──
 	if _world and spd_check > 0.1 and _world.has_method("is_water_at"):
-		var look_ahead: float = 2.5  # Mirar 2.5 unidades adelante
+		var look_ahead: float = 2.5 # Mirar 2.5 unidades adelante
 		var next_x: float = global_position.x + velocity.x / spd_check * look_ahead
 		var next_z: float = global_position.z + velocity.z / spd_check * look_ahead
 		if _world.is_water_at(next_x, next_z):
 			# Desviar 90 grados
 			var old_vx: float = velocity.x
-			velocity.x = -velocity.z
+			velocity.x = - velocity.z
 			velocity.z = old_vx
 			# Si el desvío también cae en agua, probar el otro lado
 			var alt_x: float = global_position.x + velocity.x / spd_check * look_ahead
 			var alt_z: float = global_position.z + velocity.z / spd_check * look_ahead
 			if _world.is_water_at(alt_x, alt_z):
 				velocity.x = velocity.z
-				velocity.z = -old_vx
+				velocity.z = - old_vx
 				# Si ambos lados son agua, frenar
 				var fin_x: float = global_position.x + velocity.x / spd_check * look_ahead
 				var fin_z: float = global_position.z + velocity.z / spd_check * look_ahead
 				if _world.is_water_at(fin_x, fin_z):
 					velocity.x = 0
 					velocity.z = 0
+	
+	# Safety final antes de físicas
+	if not velocity.is_finite():
+		velocity = Vector3.ZERO
 	
 	move_and_slide()
 
@@ -413,7 +417,7 @@ func _detect_prey_throttled(delta: float) -> Node:
 	_detect_timer -= delta
 	if _detect_timer > 0.0 and is_instance_valid(_cached_prey):
 		return _cached_prey
-	_detect_timer = 0.5  # Re-escanear cada 0.5s
+	_detect_timer = 0.5 # Re-escanear cada 0.5s
 	_cached_prey = _detect_prey()
 	return _cached_prey
 
@@ -456,6 +460,7 @@ func _get_aggression() -> float:
 	return clampf(base, 0.1, 0.9)
 
 func _start_roaming() -> void:
+	var found_valid: bool = false
 	for _attempt in range(8):
 		var angle: float = randf() * TAU
 		var dist: float = randf_range(5.0, ROAM_RADIUS)
@@ -464,7 +469,12 @@ func _start_roaming() -> void:
 			if _world.has_method("is_water_at") and _world.is_water_at(_target_pos.x, _target_pos.z):
 				continue
 			_target_pos.y = _world.get_height(_target_pos.x, _target_pos.z)
+		found_valid = true
 		break
+	
+	if not found_valid:
+		_target_pos = den_pos # Fallback seguro
+	
 	state = WolfState.ROAMING
 	_roam_timer = randf_range(5.0, 12.0)
 
@@ -477,7 +487,7 @@ func _move_toward(delta: float, spd: float) -> void:
 			var next_x: float = global_position.x + dir.x * spd * delta * 3.0
 			var next_z: float = global_position.z + dir.z * spd * delta * 3.0
 			if _world.is_water_at(next_x, next_z):
-				velocity.x = -dir.z * spd * 0.6
+				velocity.x = - dir.z * spd * 0.6
 				velocity.z = dir.x * spd * 0.6
 				return
 		velocity.x = dir.x * spd
@@ -493,5 +503,4 @@ func _arrived_at_target() -> bool:
 
 func _is_target_valid() -> bool:
 	if _target == null or not is_instance_valid(_target): return false
-	if _target.has_method("take_damage"): return _target.is_alive
-	return _target.needs.is_alive
+	return _target.is_alive

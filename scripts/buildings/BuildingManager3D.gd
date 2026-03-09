@@ -24,8 +24,8 @@ signal construction_completed(site: Dictionary)
 func _ready() -> void:
 	var CMClass = load("res://scripts/buildings/ConstructionManager.gd")
 	var PUIClass = load("res://scripts/buildings/BuildingProgressUI.gd")
-	_construction = CMClass.new(self)
-	_progress_ui = PUIClass.new(self)
+	_construction = CMClass.new(self )
+	_progress_ui = PUIClass.new(self )
 	
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -194,7 +194,8 @@ func _register_building(btype: String, pos: Vector3) -> Dictionary:
 	
 	placed_buildings.append(building)
 	building_placed.emit(building)
-	print("[Build] 🏗️ %s construido en (%.0f, %.0f)" % [data.get("name", btype), pos.x, pos.z])
+	if OS.is_debug_build():
+		print("[Build] 🏗️ %s construido en (%.0f, %.0f)" % [data.get("name", btype), pos.x, pos.z])
 	return building
 
 
@@ -205,7 +206,7 @@ func _make_pantry(btype: String) -> Dictionary:
 		"stone_house": food_cap = 6
 		"well": food_cap = 0
 		_: food_cap = 0
-	return {"water": 0, "firewood": 0, "food": food_cap}
+	return {"water": 0, "firewood": 0, "food": food_cap, "reserved_food": 0}
 
 
 ## ═══════════════════════════════════════════════════════════

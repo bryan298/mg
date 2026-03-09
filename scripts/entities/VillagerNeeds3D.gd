@@ -58,28 +58,26 @@ const FOOD_PREFERENCES: Dictionary = {
 }
 
 # ─── Estados que cuentan como "trabajo pesado" ───────────
-# GATHERING_PICKUP=10, LUMBERJACK_CHOP=14, CONSTRUCTING=23
-const WORKING_STATES: Array[int] = [10, 14, 23]
+const WORKING_STATES: Array[int] = [Villager3D.State.GATHERING_PICKUP, Villager3D.State.LUMBERJACK_CHOP, Villager3D.State.CONSTRUCTING]
 
 # ─── Estados que cuentan como "corriendo" ────────────────
-# FLEEING_WOLF=20 — correr cansa mucho
-const RUNNING_STATES: Array[int] = [20]
+const RUNNING_STATES: Array[int] = [Villager3D.State.FLEEING_WOLF]
 
 # ─── Estados que cuentan como "carga pesada" ─────────────
-# HAULING_TO_SITE=22 — llevar materiales cansa más que caminar
-const HAULING_STATES: Array[int] = [22]
+const HAULING_STATES: Array[int] = [Villager3D.State.HAULING_TO_SITE]
 
 # ─── Estados que cuentan como "caminando" ────────────────
-# WANDERING=1, WALKING_HOME=2, GATHERING_WALK=9, GATHERING_RETURN=11,
-# LUMBERJACK_WALK=13, LUMBERJACK_RETURN=15,
-# FETCHING_WATER=16, CARRYING_WATER=17, FETCHING_FOOD=18
-const WALKING_STATES: Array[int] = [1, 2, 9, 11, 13, 15, 16, 17, 18]
+const WALKING_STATES: Array[int] = [
+	Villager3D.State.WANDERING, Villager3D.State.WALKING_HOME, Villager3D.State.GATHERING_WALK, 
+	Villager3D.State.GATHERING_RETURN, Villager3D.State.LUMBERJACK_WALK, Villager3D.State.LUMBERJACK_RETURN,
+	Villager3D.State.FETCHING_WATER, Villager3D.State.CARRYING_WATER, Villager3D.State.FETCHING_FOOD
+]
 
 # ─── Estado de dormir ────────────────────────────────────
-const SLEEPING_STATE: int = 3
+const SLEEPING_STATE: int = Villager3D.State.SLEEPING
 
 # ─── Estado de comer ─────────────────────────────────────
-const EATING_STATE: int = 4
+const EATING_STATE: int = Villager3D.State.EATING
 
 
 func tick(state: int, delta: float, is_night: bool, season: int = 0,
@@ -88,27 +86,30 @@ func tick(state: int, delta: float, is_night: bool, season: int = 0,
 		  population: int = 3) -> void:
 	if not is_alive: return
 
+	# ── Curva de envejecimiento (1.0 = normal, sube hasta 1.3 a los 65 años) ──
+	var age_multiplier: float = 1.0 + clampf(inverse_lerp(45.0, 65.0, age), 0.0, 1.0) * 0.3
+
 	# ════ ENERGÍA ═════════════════════════════════════════
 	if state in WORKING_STATES:
 		# Trabajo pesado: talar, construir
 		var decay = 1.0
 		if villager_trait == Trait.HARD_WORKER: decay *= 0.75
-		if age > 55.0: decay *= 1.3
+		decay *= age_multiplier
 		energy = maxf(energy - delta * decay, 0.0)
 	elif state in RUNNING_STATES:
 		# Correr: cansa mucho más que caminar
 		var run_cost = 1.5
-		if age > 55.0: run_cost *= 1.3
+		run_cost *= age_multiplier
 		energy = maxf(energy - delta * run_cost, 0.0)
 	elif state in HAULING_STATES:
 		# Llevar materiales: más pesado que caminar normal
 		var haul_cost = 0.8
-		if age > 55.0: haul_cost *= 1.3
+		haul_cost *= age_multiplier
 		energy = maxf(energy - delta * haul_cost, 0.0)
 	elif state in WALKING_STATES:
 		# Caminar normal
 		var walk_cost = 0.5
-		if age > 55.0: walk_cost = 0.7
+		walk_cost *= age_multiplier
 		energy = maxf(energy - delta * walk_cost, 0.0)
 	elif state == SLEEPING_STATE:
 		# Dormir: regenerar energía
@@ -396,16 +397,27 @@ func _get_sick() -> void:
 		sickness_timer = randf_range(2.0, 5.0)
 		is_contagious = true
 
-func try_contagion() -> void:
-	if is_sick or age < 5.0: return
-	var chance: float = 0.01
-	if age > 55.0: chance += 0.02
-	if hunger < 40.0: chance += 0.01
-	if randf() < chance:
-		sickness_type = "cold"
-		sickness_timer = randf_range(2.0, 4.0)
-		is_sick = true
-		is_contagious = true
+func try_contagion(global_pos: Vector3, tracker: Node) -> void:
+	if not is_sick or not is_contagious: return
+	
+	# Usar O(1) tracker para buscar víctimas cercanas (radio 5.0)
+	if tracker:
+		var nearby: Array = tracker.get_nearby(global_pos, 5.0, "villagers")
+		for v in nearby:
+			if not is_instance_valid(v): continue
+			if v.needs.is_sick or v.needs.age < 5.0: continue
+			
+			var chance: float = 0.05
+			if v.needs.age > 55.0: chance += 0.05
+			if v.needs.hunger < 40.0: chance += 0.03
+			
+			if randf() < chance:
+				v.needs.sickness_type = "cold"
+				v.needs.sickness_timer = randf_range(2.0, 4.0)
+				v.needs.is_sick = true
+				v.needs.is_contagious = true
+				# Contagiar a uno solo por tick (para no esparcir demasiado rápido)
+				break
 
 
 # ─── Embarazo ───────────────────────────────────────
@@ -429,7 +441,12 @@ func get_speed_multiplier() -> float:
 	if energy < 15.0: m *= 0.6
 	if health < 30.0: m *= 0.7
 	if is_sick: m *= 0.75
-	if age > 55.0: m *= 0.85
-	if age < 14.0: m *= 0.8
 	if warmth < 20.0: m *= 0.7
+	
+	# Curva de vida: Penalización gradual en adultos mayores (de 45 a 65)
+	# Pierde hasta 20% de velocidad linealmente a los 65
+	var age_penalty: float = clampf(inverse_lerp(45.0, 65.0, age), 0.0, 1.0) * 0.2
+	m *= (1.0 - age_penalty)
+	
+	if age < 14.0: m *= 0.8
 	return m

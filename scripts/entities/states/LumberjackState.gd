@@ -15,6 +15,14 @@ func get_state_name() -> String:
 		Phase.RETURN: return "LUMBERJACK_RETURN"
 	return "LUMBERJACK"
 
+func exit() -> void:
+	# Si somos interrumpidos (ej: lobo, hambre) y teníamos un árbol reservado, lo liberamos
+	if villager._target_tree_idx >= 0:
+		var tm = villager._tm
+		if tm and tm.has_method("unreserve_tree"):
+			tm.unreserve_tree(villager._target_tree_idx)
+		villager._target_tree_idx = -1
+
 func physics_update(delta: float) -> VillagerState:
 	match phase:
 		Phase.SEARCH:
