@@ -6,7 +6,7 @@ extends VillagerState
 ##  que el lobo se aleje o pase un tiempo de gracia.
 ## ═══════════════════════════════════════════════════════════
 
-const FLEE_SPEED_MULT: float = 1.6  # Corren más rápido con adrenalina
+const FLEE_SPEED_MULT: float = 1.39  # 1.8 * 1.39 ≈ 2.5 — corren con adrenalina
 const SAFE_DISTANCE: float = 25.0   # Distancia para considerar lobo lejano
 const MAX_HIDE_TIME: float = 30.0   # Máximo tiempo escondido (segundos game)
 const WOLF_CHECK_INTERVAL: float = 2.0  # Cada cuánto revisar si el lobo se fue

@@ -6,8 +6,8 @@ extends Node3D
 ## ═══════════════════════════════════════════════════════════
 
 @export var world_size: int = 250
-@export var tree_count: int = 2500
-@export var rock_count: int = 300
+@export var tree_count: int = 8000
+@export var rock_count: int = 500
 @export var hill_height: float = 8.0
 @export var river_enabled: bool = true
 @export var render_distance: float = 180.0  # Distancia máxima de visibilidad
@@ -146,7 +146,7 @@ func _ready() -> void:
 	_place_river_details()
 	_build_camp()
 	_place_berry_bushes()
-	_setup_fog_of_war()  # Fog reactiva — flush en _process()
+	#_setup_fog_of_war()  # Fog reactiva — flush en _process()  # DESACTIVADO TEMPORALMENTE
 	_generate_minimap_image()
 	_build_water_grid()  # Caché O(1) para is_water_at()
 	
@@ -292,28 +292,64 @@ func _get_biome(x: float, z: float) -> Biome:
 func _get_ground_color(x: float, z: float) -> Color:
 	var biome: Biome = _get_biome(x, z)
 	var h: float = get_height(x, z)
-	var m: float = _micro_noise.get_noise_2d(x * 3, z * 3) * 0.05
+	var m: float = _micro_noise.get_noise_2d(x * 3, z * 3) * 0.15  # ↑ Más variación (antes 0.05)
+	
+	# Noise para manchas de tierra/suelo desnudo
+	var dirt_noise: float = _forest_noise.get_noise_2d(x * 1.5, z * 1.5)
+	var detail_noise: float = _micro_noise.get_noise_2d(x * 8, z * 8) * 0.08
 
-	# Paleta de base por bioma
+	# Paleta de base por bioma — colores más vivos y contrastados
 	var c: Color
 	match biome:
 		Biome.MEADOW:
-			c = Color(0.42, 0.62, 0.23).lerp(Color(0.52, 0.70, 0.28), clampf(m + 0.5, 0, 1))
+			var spring_green := Color(0.45, 0.68, 0.22)
+			var warm_green := Color(0.55, 0.72, 0.25)
+			var yellow_green := Color(0.60, 0.65, 0.30)
+			c = spring_green.lerp(warm_green, clampf(m + 0.5, 0, 1))
+			# Manchas de pasto más seco/amarillento
+			if dirt_noise > 0.2:
+				c = c.lerp(yellow_green, (dirt_noise - 0.2) * 0.8)
 		Biome.FOREST:
-			c = Color(0.25, 0.45, 0.16).lerp(Color(0.32, 0.52, 0.20), clampf(m + 0.5, 0, 1))
+			var dark_green := Color(0.18, 0.38, 0.10)
+			var forest_green := Color(0.28, 0.48, 0.16)
+			var earthy := Color(0.35, 0.30, 0.18)
+			c = dark_green.lerp(forest_green, clampf(m + 0.5, 0, 1))
+			# Suelo de bosque: hojarasca/tierra
+			if dirt_noise > 0.15:
+				c = c.lerp(earthy, (dirt_noise - 0.15) * 0.6)
 		Biome.PINE_FOREST:
-			c = Color(0.22, 0.40, 0.18).lerp(Color(0.28, 0.46, 0.22), clampf(m + 0.5, 0, 1))
+			var pine_dark := Color(0.15, 0.32, 0.12)
+			var pine_green := Color(0.22, 0.42, 0.18)
+			var pine_earth := Color(0.32, 0.28, 0.16)
+			c = pine_dark.lerp(pine_green, clampf(m + 0.5, 0, 1))
+			if dirt_noise > 0.1:
+				c = c.lerp(pine_earth, (dirt_noise - 0.1) * 0.5)
 		Biome.WETLAND:
-			c = Color(0.30, 0.50, 0.22).lerp(Color(0.35, 0.55, 0.25), clampf(m + 0.5, 0, 1))
+			var wet_dark := Color(0.25, 0.42, 0.18)
+			var wet_green := Color(0.35, 0.55, 0.22)
+			var muddy := Color(0.38, 0.35, 0.22)
+			c = wet_dark.lerp(wet_green, clampf(m + 0.5, 0, 1))
+			if dirt_noise < -0.1:
+				c = c.lerp(muddy, abs(dirt_noise + 0.1) * 0.7)
 		Biome.HIGHLANDS:
-			c = Color(0.48, 0.50, 0.32).lerp(Color(0.58, 0.55, 0.38), clampf(m + 0.5, 0, 1))
+			var highland_dry := Color(0.50, 0.48, 0.30)
+			var highland_rock := Color(0.55, 0.50, 0.38)
+			var rocky := Color(0.48, 0.44, 0.36)
+			c = highland_dry.lerp(highland_rock, clampf(m + 0.5, 0, 1))
+			c = c.lerp(rocky, clampf(dirt_noise * 0.5 + 0.3, 0.0, 0.5))
 		_:
 			c = Color(0.42, 0.62, 0.23)
+	
+	# Micro-detalle adicional para romper monotonía
+	c.r += detail_noise
+	c.g += detail_noise
+	c.b += detail_noise * 0.5
 
 	# Cimas rocosas — gris/marrón si muy alto
-	if h > hill_height * 0.80:
-		var t: float = clampf((h - hill_height * 0.80) / (hill_height * 0.20), 0.0, 1.0)
-		c = c.lerp(Color(0.52, 0.48, 0.40), t * 0.7)
+	if h > hill_height * 0.75:
+		var t: float = clampf((h - hill_height * 0.75) / (hill_height * 0.25), 0.0, 1.0)
+		var rock_col := Color(0.48, 0.44, 0.36).lerp(Color(0.55, 0.52, 0.42), m + 0.5)
+		c = c.lerp(rock_col, t * 0.8)
 
 	# Ribera arenosa
 	if river_enabled:
@@ -322,7 +358,7 @@ func _get_ground_color(x: float, z: float) -> Color:
 		var dr: float = abs(x - rx)
 		if dr < rw + 6.0:
 			var t: float = clampf(1.0 - (dr - rw) / 6.0, 0.0, 0.8)
-			c = c.lerp(Color(0.65, 0.55, 0.36), t)
+			c = c.lerp(Color(0.62, 0.52, 0.34), t)
 
 		# Ribera de tributarios
 		for trib in _tributaries:
@@ -332,13 +368,13 @@ func _get_ground_color(x: float, z: float) -> Color:
 			var dt: float = abs(x - tx)
 			if dt < tw + 4.0:
 				var t: float = clampf(1.0 - (dt - tw) / 4.0, 0.0, 0.6)
-				c = c.lerp(Color(0.62, 0.52, 0.34), t)
+				c = c.lerp(Color(0.58, 0.48, 0.32), t)
 
 	# Ribera de lagos orgánicos
 	var lake_sd: float = _lake_shore_distance(x, z)
 	if lake_sd < 8.0:
 		var t: float = clampf(1.0 - lake_sd / 8.0, 0.0, 0.75)
-		c = c.lerp(Color(0.62, 0.52, 0.34), t)
+		c = c.lerp(Color(0.58, 0.48, 0.32), t)
 
 	return c
 
@@ -703,28 +739,29 @@ func reveal_at(world_x: float, world_z: float, radius: int = FOG_REVEAL_RADIUS) 
 # ── Fog reactiva: actualizar solo cuando aldeanos se mueven ──
 var _fog_last_positions: Dictionary = {}  # villager_name -> Vector2
 
-func _process(delta: float) -> void:
-	if _fog_image == null: return  # Fog no activa
-	
-	_fog_update_timer -= delta
-	if _fog_update_timer > 0.0: return
-	_fog_update_timer = 0.3  # Actualizar fog cada 0.3 segundos
-	
-	# Revelar fog solo para aldeanos que se movieron significativamente
-	var villagers = get_tree().get_nodes_in_group("villagers")
-	for v in villagers:
-		if not is_instance_valid(v): continue
-		if not v.is_alive: continue
-		var pos2 := Vector2(v.global_position.x, v.global_position.z)
-		var vname: String = v.villager_name if v.has_method("get") else str(v.get_instance_id())
-		
-		var last_pos: Vector2 = _fog_last_positions.get(vname, Vector2(-999, -999))
-		if pos2.distance_to(last_pos) > 3.0:  # Solo si se movió >3 unidades
-			_map_helper.reveal_at(v.global_position.x, v.global_position.z, FOG_REVEAL_RADIUS)
-			_fog_last_positions[vname] = pos2
-	
-	# Un solo flush a la GPU
-	_map_helper.flush_fog()
+# DESACTIVADO TEMPORALMENTE — Fog of War
+#func _process(delta: float) -> void:
+#	if _fog_image == null: return  # Fog no activa
+#	
+#	_fog_update_timer -= delta
+#	if _fog_update_timer > 0.0: return
+#	_fog_update_timer = 0.3  # Actualizar fog cada 0.3 segundos
+#	
+#	# Revelar fog solo para aldeanos que se movieron significativamente
+#	var villagers = get_tree().get_nodes_in_group("villagers")
+#	for v in villagers:
+#		if not is_instance_valid(v): continue
+#		if not v.is_alive: continue
+#		var pos2 := Vector2(v.global_position.x, v.global_position.z)
+#		var vname: String = v.villager_name if v.has_method("get") else str(v.get_instance_id())
+#		
+#		var last_pos: Vector2 = _fog_last_positions.get(vname, Vector2(-999, -999))
+#		if pos2.distance_to(last_pos) > 3.0:  # Solo si se movió >3 unidades
+#			_map_helper.reveal_at(v.global_position.x, v.global_position.z, FOG_REVEAL_RADIUS)
+#			_fog_last_positions[vname] = pos2
+#	
+#	# Un solo flush a la GPU
+#	_map_helper.flush_fog()
 
 
 

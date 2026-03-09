@@ -333,9 +333,9 @@ func _run_state(delta: float) -> void:
 				state = WolfState.RETURNING_TO_DEN
 				return
 			
-			# Velocidad decae con cansancio: empieza a 1.2x, baja a 0.7x
+			# Velocidad decae con cansancio: empieza a 1.4x, baja a 0.7x
 			var fatigue: float = clampf(_chase_timer / max_chase, 0.0, 1.0)
-			var chase_speed_mult: float = lerpf(1.2, 0.7, fatigue)
+			var chase_speed_mult: float = lerpf(1.4, 0.7, fatigue)
 			
 			# Flanqueo
 			var chase_dir: Vector3 = (_target.global_position - global_position).normalized()

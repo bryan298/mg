@@ -20,13 +20,13 @@ enum State {
 	FLEEING_WOLF, HIDING,
 }
 
-const BASE_SPEED: float = 2.5
+const BASE_SPEED: float = 1.8
 const ARRIVAL_DIST: float = 2.0
 const WANDER_RADIUS: float = 30.0
 const CHOP_DURATION: float = 3.0
 
 # ── Detección de lobos ───────────────────────────────────
-const WOLF_DETECT_RANGE: float = 18.0   # Distancia a la que detectan lobos
+const WOLF_DETECT_RANGE: float = 9.0    # Distancia a la que detectan lobos
 const WOLF_DETECT_INTERVAL: float = 0.5 # Cada cuánto escanear (performance)
 var _wolf_detect_timer: float = 0.0
 

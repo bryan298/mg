@@ -60,12 +60,12 @@ func _ready() -> void:
 			speed = 2.2
 			health = 35.0
 			DETECTION_RANGE = 18.0
-			FLEE_SPEED_MULT = 2.2
+			FLEE_SPEED_MULT = 1.636
 		"buck":  # Ciervo macho — rápido, resistente
 			speed = 2.8
 			health = 55.0
 			DETECTION_RANGE = 22.0
-			FLEE_SPEED_MULT = 2.8
+			FLEE_SPEED_MULT = 1.786
 	
 	collision_layer = 8
 	collision_mask = 1

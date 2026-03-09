@@ -134,9 +134,9 @@ void fragment() {
 }
 """
 	
-	# Plano que cubre el mapa — alto sobre el terreno para profundidad
+	# Plano que cubre el mapa — tamaño EXACTO del mundo para alinear UVs 1:1
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(ws * 1.3, ws * 1.3)
+	plane.size = Vector2(ws, ws)
 	
 	w._fog_mesh = MeshInstance3D.new()
 	w._fog_mesh.name = "CloudFog"

@@ -13,7 +13,7 @@ func _init(world) -> void:
 func build_terrain_mesh() -> void:
 	var ws: float = w.world_size * 2.0
 	var chunk_count: int = 4  # 4×4 = 16 chunks
-	var chunk_res: int = 30   # 30 quads por chunk = 1800 tris
+	var chunk_res: int = 50   # 50 quads por chunk = más detalle de color
 	var chunk_size: float = ws / float(chunk_count)
 	var step: float = chunk_size / float(chunk_res)
 	
