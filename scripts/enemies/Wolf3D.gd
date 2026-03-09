@@ -219,6 +219,29 @@ func _physics_process(delta: float) -> void:
 		velocity.x = 0
 		velocity.z = 0
 	
+	# ── Water avoidance centralizado (aplica a TODOS los estados) ──
+	if _world and spd_check > 0.1 and _world.has_method("is_water_at"):
+		var look_ahead: float = 2.5  # Mirar 2.5 unidades adelante
+		var next_x: float = global_position.x + velocity.x / spd_check * look_ahead
+		var next_z: float = global_position.z + velocity.z / spd_check * look_ahead
+		if _world.is_water_at(next_x, next_z):
+			# Desviar 90 grados
+			var old_vx: float = velocity.x
+			velocity.x = -velocity.z
+			velocity.z = old_vx
+			# Si el desvío también cae en agua, probar el otro lado
+			var alt_x: float = global_position.x + velocity.x / spd_check * look_ahead
+			var alt_z: float = global_position.z + velocity.z / spd_check * look_ahead
+			if _world.is_water_at(alt_x, alt_z):
+				velocity.x = velocity.z
+				velocity.z = -old_vx
+				# Si ambos lados son agua, frenar
+				var fin_x: float = global_position.x + velocity.x / spd_check * look_ahead
+				var fin_z: float = global_position.z + velocity.z / spd_check * look_ahead
+				if _world.is_water_at(fin_x, fin_z):
+					velocity.x = 0
+					velocity.z = 0
+	
 	move_and_slide()
 
 

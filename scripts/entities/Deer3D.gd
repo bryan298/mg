@@ -212,6 +212,26 @@ func _physics_process(delta: float) -> void:
 		velocity.x = 0
 		velocity.z = 0
 	
+	# ── Water avoidance centralizado (aplica a TODOS los estados) ──
+	if _world and spd > 0.1 and _world.has_method("is_water_at"):
+		var look_ahead: float = 2.5
+		var next_x: float = global_position.x + velocity.x / spd * look_ahead
+		var next_z: float = global_position.z + velocity.z / spd * look_ahead
+		if _world.is_water_at(next_x, next_z):
+			var old_vx: float = velocity.x
+			velocity.x = -velocity.z
+			velocity.z = old_vx
+			var alt_x: float = global_position.x + velocity.x / spd * look_ahead
+			var alt_z: float = global_position.z + velocity.z / spd * look_ahead
+			if _world.is_water_at(alt_x, alt_z):
+				velocity.x = velocity.z
+				velocity.z = -old_vx
+				var fin_x: float = global_position.x + velocity.x / spd * look_ahead
+				var fin_z: float = global_position.z + velocity.z / spd * look_ahead
+				if _world.is_water_at(fin_x, fin_z):
+					velocity.x = 0
+					velocity.z = 0
+	
 	move_and_slide()
 
 

@@ -11,6 +11,7 @@ extends Node3D
 @export var hill_height: float = 8.0
 @export var river_enabled: bool = true
 @export var render_distance: float = 180.0  # Distancia máxima de visibilidad
+@export var island_shape: bool = true  # Forma de isla en vez de cuadrado
 
 # ── Assets (usados por WorldAssets/WorldVegetation helpers) ──
 @warning_ignore("unused_private_class_variable")
@@ -79,11 +80,17 @@ var _moisture_noise:  FastNoiseLite   # Humedad → color del suelo
 var _lake_noise:      FastNoiseLite   # Deformación orgánica de lagos
 @warning_ignore("unused_private_class_variable")
 var _tributary_noise: FastNoiseLite   # Meandro de tributarios
-var _tributaries: Array[Dictionary] = []  # [{start_z, end_z, side, seed}]
+var _tributaries: Array[Dictionary] = []  # [{points, seed, width_start, width_end}]
 
 var _center: Vector3
 var _lakes: Array[Dictionary] = []
 var _river_seed: int = 0
+
+# ── Río como spline paramétrico ──────────────────────────
+var _river_points: PackedVector2Array = []  # Puntos de control del río
+var _river_length: float = 0.0               # Longitud total de la spline
+var _river_seg_lengths: PackedFloat32Array = []  # Longitud acumulada por segmento
+const RIVER_SEGMENTS: int = 80                # Cantidad de puntos de control
 var _water_helper: WorldWater = null
 var _veg_helper: WorldVegetation = null
 var _map_helper: WorldMapFog = null
@@ -123,6 +130,9 @@ func _ready() -> void:
 	add_to_group("world")
 
 	_setup_noise()
+	
+	if river_enabled:
+		_plan_river()
 
 	# Buscar posición de campamento NO en agua
 	_find_valid_camp_position()
@@ -149,6 +159,8 @@ func _ready() -> void:
 	#_setup_fog_of_war()  # Fog reactiva — flush en _process()  # DESACTIVADO TEMPORALMENTE
 	_generate_minimap_image()
 	_build_water_grid()  # Caché O(1) para is_water_at()
+	if island_shape:
+		_build_ocean()
 	
 	# ── OPTIMIZACIÓN: Visibility Range (LOD) ──
 	_apply_lod_to_container(_forest_node, render_distance)
@@ -212,6 +224,66 @@ func _find_valid_camp_position() -> void:
 func _setup_noise() -> void: _noise_helper.setup_noise()
 
 
+# ════════════════════════════════════════════════════════════
+#  ISLA — máscara orgánica que hunde los bordes
+# ════════════════════════════════════════════════════════════
+
+func _island_mask(x: float, z: float) -> float:
+	"""Retorna 1.0 en el centro de la isla, 0.0 en la orilla, negativo en el océano."""
+	var ws: float = world_size * 2.0
+	var cx: float = ws * 0.5
+	var cz: float = ws * 0.5
+	var island_radius: float = ws * 0.42  # ~85% del half-size
+	
+	# Distancia normalizada al centro [0, 1+]
+	var dist: float = Vector2(x, z).distance_to(Vector2(cx, cz))
+	
+	# Borde orgánico con noise para costa irregular
+	var coast_noise: float = _biome_noise.get_noise_2d(x * 0.8, z * 0.8) * island_radius * 0.18
+	var coast_detail: float = _micro_noise.get_noise_2d(x * 2.5, z * 2.5) * island_radius * 0.06
+	var effective_radius: float = island_radius + coast_noise + coast_detail
+	
+	# Transición suave: 1.0 dentro → 0.0 en la orilla → negativo en el océano
+	var edge_width: float = 25.0  # Zona de transición (playa)
+	if dist < effective_radius - edge_width:
+		return 1.0
+	elif dist < effective_radius:
+		var t: float = (effective_radius - dist) / edge_width
+		return t * t  # smoothstep suave
+	else:
+		# Océano: hundimiento progresivo
+		var ocean_depth: float = (dist - effective_radius) / (ws * 0.15)
+		return -ocean_depth
+
+
+func _build_ocean() -> void:
+	"""Crear un plano de agua grande debajo de la isla."""
+	var ws: float = world_size * 2.0
+	var ocean_size: float = ws * 1.5  # Océano más grande que el mapa
+	
+	var mi := MeshInstance3D.new()
+	mi.name = "OceanPlane"
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2(ocean_size, ocean_size)
+	mesh.subdivide_width = 4
+	mesh.subdivide_depth = 4
+	mi.mesh = mesh
+	mi.position = Vector3(ws * 0.5, -0.15, ws * 0.5)  # Ligeramente bajo el nivel de agua
+	
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.10, 0.32, 0.55, 0.94)
+	mat.roughness = 0.04
+	mat.metallic = 0.35
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.emission_enabled = true
+	mat.emission = Color(0.03, 0.12, 0.28)
+	mat.emission_energy_multiplier = 0.25
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_water_node.add_child(mi)
+	print("[World] 🏝️ Isla construida — radio=%.0f océano=%.0f" % [ws * 0.42, ocean_size])
+
 
 # ════════════════════════════════════════════════════════════
 #  ALTURA — corazón del generador
@@ -238,23 +310,46 @@ func get_height(x: float, z: float) -> float:
 	# Escalar a hill_height
 	h *= hill_height
 
+	# ── Máscara de Isla: hundir bordes bajo el agua ──
+	if island_shape:
+		var imask: float = _island_mask(x, z)
+		if imask <= 0.0:
+			return imask * hill_height * 0.3  # Terreno bajo el agua (negativo suave)
+		h *= imask
+
 	# ── Aplanar zonas de agua ──
-	if river_enabled:
-		var rx: float = _get_river_x(z)
-		var dist_r: float = abs(x - rx)
-		var rw: float = _get_river_width(z) * 0.5
+	if river_enabled and not _river_points.is_empty():
+		var dist_r: float = _get_river_dist(x, z)
+		var rt: float = _get_nearest_river_t(x, z)
+		var rw: float = _get_river_width_at_t(rt) * 0.5
 		if dist_r < rw + 10.0:
 			var t: float = clampf((dist_r - rw) / 10.0, 0.0, 1.0)
 			h *= t * t
 
 		# Aplanar tributarios
 		for trib in _tributaries:
-			if z < trib.start_z - 5 or z > trib.end_z + 5: continue
-			var tx: float = _get_tributary_x(trib, clampf(z, trib.start_z, trib.end_z))
-			var tw: float = _get_tributary_width(trib, clampf(z, trib.start_z, trib.end_z)) * 0.5
-			var dt: float = abs(x - tx)
-			if dt < tw + 7.0:
-				var t: float = clampf((dt - tw) / 7.0, 0.0, 1.0)
+			var pts: PackedVector2Array = trib.get("points", PackedVector2Array())
+			if pts.is_empty(): continue
+			# Buscar distancia rápida al tributario
+			var pos := Vector2(x, z)
+			var best_d: float = INF
+			var best_lt: float = 0.0
+			var total: int = pts.size()
+			for i in range(total - 1):
+				var a: Vector2 = pts[i]
+				var b: Vector2 = pts[i + 1]
+				var ab: Vector2 = b - a
+				var ab_sq: float = ab.length_squared()
+				if ab_sq < 0.001: continue
+				var proj: float = clampf((pos - a).dot(ab) / ab_sq, 0.0, 1.0)
+				var closest: Vector2 = a + ab * proj
+				var d: float = pos.distance_to(closest)
+				if d < best_d:
+					best_d = d
+					best_lt = (float(i) + proj) / float(total - 1)
+			var tw: float = _get_trib_width(trib, best_lt) * 0.5
+			if best_d < tw + 7.0:
+				var t: float = clampf((best_d - tw) / 7.0, 0.0, 1.0)
 				h *= t * t
 
 	# Aplanar lagos org\u00e1nicos
@@ -352,22 +447,37 @@ func _get_ground_color(x: float, z: float) -> Color:
 		c = c.lerp(rock_col, t * 0.8)
 
 	# Ribera arenosa
-	if river_enabled:
-		var rx: float = _get_river_x(z)
-		var rw: float = _get_river_width(z) * 0.5
-		var dr: float = abs(x - rx)
-		if dr < rw + 6.0:
-			var t: float = clampf(1.0 - (dr - rw) / 6.0, 0.0, 0.8)
+	if river_enabled and not _river_points.is_empty():
+		var dist_r: float = _get_river_dist(x, z)
+		var rt: float = _get_nearest_river_t(x, z)
+		var rw: float = _get_river_width_at_t(rt) * 0.5
+		if dist_r < rw + 6.0:
+			var t: float = clampf(1.0 - (dist_r - rw) / 6.0, 0.0, 0.8)
 			c = c.lerp(Color(0.62, 0.52, 0.34), t)
 
 		# Ribera de tributarios
 		for trib in _tributaries:
-			if z < trib.start_z or z > trib.end_z: continue
-			var tx: float = _get_tributary_x(trib, z)
-			var tw: float = _get_tributary_width(trib, z) * 0.5
-			var dt: float = abs(x - tx)
-			if dt < tw + 4.0:
-				var t: float = clampf(1.0 - (dt - tw) / 4.0, 0.0, 0.6)
+			var pts: PackedVector2Array = trib.get("points", PackedVector2Array())
+			if pts.is_empty(): continue
+			var pos := Vector2(x, z)
+			var best_d: float = INF
+			var best_lt: float = 0.0
+			var total: int = pts.size()
+			for i in range(total - 1):
+				var a: Vector2 = pts[i]
+				var b: Vector2 = pts[i + 1]
+				var ab: Vector2 = b - a
+				var ab_sq: float = ab.length_squared()
+				if ab_sq < 0.001: continue
+				var proj: float = clampf((pos - a).dot(ab) / ab_sq, 0.0, 1.0)
+				var closest: Vector2 = a + ab * proj
+				var d: float = pos.distance_to(closest)
+				if d < best_d:
+					best_d = d
+					best_lt = (float(i) + proj) / float(total - 1)
+			var tw: float = _get_trib_width(trib, best_lt) * 0.5
+			if best_d < tw + 4.0:
+				var t: float = clampf(1.0 - (best_d - tw) / 4.0, 0.0, 0.6)
 				c = c.lerp(Color(0.58, 0.48, 0.32), t)
 
 	# Ribera de lagos orgánicos
@@ -375,6 +485,16 @@ func _get_ground_color(x: float, z: float) -> Color:
 	if lake_sd < 8.0:
 		var t: float = clampf(1.0 - lake_sd / 8.0, 0.0, 0.75)
 		c = c.lerp(Color(0.58, 0.48, 0.32), t)
+
+	# Playa costera de la isla
+	if island_shape:
+		var imask: float = _island_mask(x, z)
+		if imask < 0.6 and imask > -0.1:
+			var beach_t: float = clampf(1.0 - imask / 0.6, 0.0, 0.9)
+			var sand := Color(0.76, 0.68, 0.50)
+			var wet_sand := Color(0.58, 0.50, 0.38)
+			var beach_col: Color = sand.lerp(wet_sand, clampf(1.0 - imask * 3.0, 0.0, 1.0))
+			c = c.lerp(beach_col, beach_t)
 
 	return c
 
@@ -389,52 +509,209 @@ func _build_terrain_mesh() -> void: _terrain_helper.build_terrain_mesh()
 #  RÍO
 # ════════════════════════════════════════════════════════════
 
-func _get_river_x(z: float) -> float:
+# ════════════════════════════════════════════════════════════
+#  RÍO — Sistema de Spline Paramétrico
+# ════════════════════════════════════════════════════════════
+
+func _plan_river() -> void:
+	"""Genera la spline del río: entra por un borde, sale por otro con ángulo aleatorio."""
 	var ws: float = world_size * 2.0
-	# Posición base al 30-40% del ancho
-	var base: float = ws * 0.35
-	# Múltiples capas de meandro para curvas S naturales
-	# Capa 1: curvas amplias y lentas (meandros grandes)
-	var big_curve: float = _river_noise.get_noise_1d(z * 0.008) * ws * 0.22
-	# Capa 2: curvas medianas
-	var med_curve: float = _river_noise.get_noise_1d(z * 0.025 + 500.0) * ws * 0.10
-	# Capa 3: ondulaciones pequeñas
-	var small_wiggle: float = _river_noise.get_noise_1d(z * 0.06 + 1200.0) * ws * 0.04
-	# Capa 4: micro-variación
-	var micro: float = _river_noise.get_noise_1d(z * 0.15 + 2000.0) * ws * 0.015
-	var result: float = base + big_curve + med_curve + small_wiggle + micro
-	# Mantener dentro del mapa con margen
-	return clampf(result, 15.0, ws - 15.0)
+	# Ángulo aleatorio: 0 = vertical (N→S), hasta ±60° diagonal
+	var angle: float = randf_range(-PI / 3.0, PI / 3.0)
+	var flow_dir := Vector2(sin(angle), cos(angle)).normalized()
+	var perp_dir := Vector2(-flow_dir.y, flow_dir.x)  # Perpendicular al flujo
+	
+	# Punto de entrada y salida en bordes del mapa
+	var center_2d := Vector2(ws * 0.5, ws * 0.5)
+	# Desplazar el centro del río ligeramente para que no siempre cruce el medio exacto
+	var lateral_offset: float = randf_range(-ws * 0.12, ws * 0.12)
+	var river_center := center_2d + perp_dir * lateral_offset
+	
+	# Calcular longitud: diagonal del mapa
+	var half_diag: float = ws * 0.75
+	var start_pt := river_center - flow_dir * half_diag
+	var end_pt := river_center + flow_dir * half_diag
+	
+	# Generar puntos de control con meandros
+	_river_points.clear()
+	for i in range(RIVER_SEGMENTS + 1):
+		var t: float = float(i) / float(RIVER_SEGMENTS)
+		var base_pt: Vector2 = start_pt.lerp(end_pt, t)
+		
+		# Meandros perpendiculares al flujo (múltiples capas de noise)
+		var param: float = t * ws  # Parámetro para el noise
+		var big_curve: float = _river_noise.get_noise_1d(param * 0.008) * ws * 0.18
+		var med_curve: float = _river_noise.get_noise_1d(param * 0.025 + 500.0) * ws * 0.08
+		var small_wiggle: float = _river_noise.get_noise_1d(param * 0.06 + 1200.0) * ws * 0.03
+		var micro: float = _river_noise.get_noise_1d(param * 0.15 + 2000.0) * ws * 0.012
+		var offset: float = big_curve + med_curve + small_wiggle + micro
+		
+		var pt: Vector2 = base_pt + perp_dir * offset
+		# Clamp dentro del mapa
+		pt.x = clampf(pt.x, 8.0, ws - 8.0)
+		pt.y = clampf(pt.y, 8.0, ws - 8.0)
+		_river_points.append(pt)
+	
+	# Precalcular longitudes acumuladas para lookup rápido
+	_river_seg_lengths.clear()
+	_river_length = 0.0
+	_river_seg_lengths.append(0.0)
+	for i in range(1, _river_points.size()):
+		_river_length += _river_points[i].distance_to(_river_points[i - 1])
+		_river_seg_lengths.append(_river_length)
+	
+	print("[World] 🏞️ Río planeado: ángulo=%.1f° longitud=%.0f puntos=%d" % [
+		rad_to_deg(angle), _river_length, _river_points.size()])
+
+
+func _get_river_center_at(t_global: float) -> Vector2:
+	"""Obtener posición (x,z) del centro del río en t ∈ [0, river_length]."""
+	t_global = clampf(t_global, 0.0, _river_length)
+	# Búsqueda del segmento correcto
+	for i in range(1, _river_seg_lengths.size()):
+		if _river_seg_lengths[i] >= t_global:
+			var seg_start: float = _river_seg_lengths[i - 1]
+			var seg_len: float = _river_seg_lengths[i] - seg_start
+			if seg_len < 0.001: return _river_points[i]
+			var local_t: float = (t_global - seg_start) / seg_len
+			return _river_points[i - 1].lerp(_river_points[i], local_t)
+	return _river_points[_river_points.size() - 1]
+
+
+func _get_nearest_river_t(x: float, z: float) -> float:
+	"""Encontrar el t (distancia a lo largo) más cercano al punto (x,z)."""
+	var pos := Vector2(x, z)
+	var best_dist: float = INF
+	var best_t: float = 0.0
+	# Búsqueda gruesa por segmentos
+	var best_seg: int = 0
+	for i in range(_river_points.size()):
+		var d: float = pos.distance_squared_to(_river_points[i])
+		if d < best_dist:
+			best_dist = d
+			best_seg = i
+	# Refinar: proyectar sobre los 2 segmentos adyacentes
+	var start_i: int = maxi(best_seg - 1, 0)
+	var end_i: int = mini(best_seg + 1, _river_points.size() - 2)
+	best_dist = INF
+	for i in range(start_i, end_i + 1):
+		var a: Vector2 = _river_points[i]
+		var b: Vector2 = _river_points[i + 1]
+		var ab: Vector2 = b - a
+		var ab_len_sq: float = ab.length_squared()
+		if ab_len_sq < 0.001: continue
+		var proj_t: float = clampf((pos - a).dot(ab) / ab_len_sq, 0.0, 1.0)
+		var closest: Vector2 = a + ab * proj_t
+		var d: float = pos.distance_squared_to(closest)
+		if d < best_dist:
+			best_dist = d
+			var seg_start: float = _river_seg_lengths[i]
+			var seg_len: float = _river_seg_lengths[i + 1] - seg_start
+			best_t = seg_start + seg_len * proj_t
+	return best_t
+
+
+func _get_river_dist(x: float, z: float) -> float:
+	"""Distancia perpendicular del punto (x,z) al centro del río."""
+	if _river_points.is_empty(): return INF
+	var t: float = _get_nearest_river_t(x, z)
+	var center: Vector2 = _get_river_center_at(t)
+	return Vector2(x, z).distance_to(center)
+
+
+func _get_river_width_at_t(t: float) -> float:
+	"""Anchura variable del río en función de t."""
+	return 3.0 + _river_noise.get_noise_1d(t * 0.08 + 400.0) * 1.5
+
+
+# ── Funciones legacy compatibles (usadas por helpers para detalles) ──
+func _get_river_x(z: float) -> float:
+	"""Compatibilidad: devuelve X del río para un Z dado buscando el punto más cercano en Z."""
+	if _river_points.is_empty(): return world_size * 2.0 * 0.35
+	var best_x: float = _river_points[0].x
+	var best_dz: float = INF
+	for pt in _river_points:
+		var dz: float = abs(pt.y - z)
+		if dz < best_dz:
+			best_dz = dz
+			best_x = pt.x
+	return best_x
 
 func _get_river_width(z: float) -> float:
-	# Anchura variable 2–4.5 unidades (río más delgado y natural)
-	return 3.0 + _river_noise.get_noise_1d(z * 1.2 + 400.0) * 1.5
+	if _river_points.is_empty(): return 3.0
+	# Encontrar t correspondiente al Z más cercano
+	var best_idx: int = 0
+	var best_dz: float = INF
+	for i in range(_river_points.size()):
+		var dz: float = abs(_river_points[i].y - z)
+		if dz < best_dz:
+			best_dz = dz
+			best_idx = i
+	return _get_river_width_at_t(_river_seg_lengths[best_idx])
 
 func _is_river(x: float, z: float) -> bool:
-	return abs(x - _get_river_x(z)) < _get_river_width(z) * 0.5 + 0.8
+	if _river_points.is_empty(): return false
+	var dist: float = _get_river_dist(x, z)
+	var t: float = _get_nearest_river_t(x, z)
+	var hw: float = _get_river_width_at_t(t) * 0.5 + 0.8
+	return dist < hw
 
 func _is_tributary(x: float, z: float) -> bool:
 	for trib in _tributaries:
-		if z < trib.start_z or z > trib.end_z: continue
-		var tx: float = _get_tributary_x(trib, z)
-		var tw: float = _get_tributary_width(trib, z)
-		if abs(x - tx) < tw * 0.5 + 0.4: return true
+		var pts: PackedVector2Array = trib.get("points", PackedVector2Array())
+		if pts.is_empty(): continue
+		var pos := Vector2(x, z)
+		var best_dist: float = INF
+		var best_local_t: float = 0.0
+		var total_pts: int = pts.size()
+		# Búsqueda rápida
+		for i in range(total_pts - 1):
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			var ab: Vector2 = b - a
+			var ab_len_sq: float = ab.length_squared()
+			if ab_len_sq < 0.001: continue
+			var proj: float = clampf((pos - a).dot(ab) / ab_len_sq, 0.0, 1.0)
+			var closest: Vector2 = a + ab * proj
+			var d: float = pos.distance_squared_to(closest)
+			if d < best_dist:
+				best_dist = d
+				best_local_t = (float(i) + proj) / float(total_pts - 1)
+		best_dist = sqrt(best_dist)
+		var tw: float = _get_trib_width(trib, best_local_t)
+		if best_dist < tw * 0.5 + 0.4: return true
 	return false
 
+func _get_trib_width(trib: Dictionary, t: float) -> float:
+	"""Anchura del tributario: angosto al inicio, ancho donde llega al río."""
+	var w_start: float = trib.get("width_start", 0.6)
+	var w_end: float = trib.get("width_end", 2.5)
+	return lerp(w_start, w_end, t * t) + _tributary_noise.get_noise_1d(t * 50.0 + trib.seed * 50.0) * 0.3
+
+# ── Legacy compatibility para get_height flatten ──
 func _get_tributary_x(trib: Dictionary, z: float) -> float:
-	var t: float = (z - trib.start_z) / (trib.end_z - trib.start_z)
-	# Interpolar desde el origen hasta el río principal con curva
-	var river_x: float = _get_river_x(trib.end_z)
-	var base_x: float = lerp(trib.origin_x, river_x, t * t)  # curva cuadrática
-	# Meandro suave — escalar con el tamaño del mapa
-	var ws: float = world_size * 2.0
-	var wiggle: float = _tributary_noise.get_noise_1d(z * 0.04 + trib.seed * 100.0) * ws * 0.04 * (1.0 - t)
-	return base_x + wiggle
+	var pts: PackedVector2Array = trib.get("points", PackedVector2Array())
+	if pts.is_empty(): return 0.0
+	var pos := Vector2(0.0, z)
+	var best_x: float = pts[0].x
+	var best_dist: float = INF
+	for pt in pts:
+		var dz: float = abs(pt.y - z)
+		if dz < best_dist:
+			best_dist = dz
+			best_x = pt.x
+	return best_x
 
 func _get_tributary_width(trib: Dictionary, z: float) -> float:
-	var t: float = (z - trib.start_z) / (trib.end_z - trib.start_z)
-	# Se ensancha al acercarse al río principal (0.8 → 2.5)
-	return lerp(0.8, 2.5, t) + _tributary_noise.get_noise_1d(z * 1.5 + trib.seed * 50.0) * 0.4
+	var pts: PackedVector2Array = trib.get("points", PackedVector2Array())
+	if pts.is_empty(): return 1.0
+	# Estimar t desde z
+	var first_z: float = pts[0].y
+	var last_z: float = pts[pts.size() - 1].y
+	var range_z: float = abs(last_z - first_z)
+	if range_z < 0.1: return 1.0
+	var t: float = clampf(abs(z - first_z) / range_z, 0.0, 1.0)
+	return _get_trib_width(trib, t)
 
 func _build_river() -> void:
 	_plan_tributaries()
@@ -443,40 +720,73 @@ func _build_riverbanks(segs: int, step: float) -> void: _water_helper.build_rive
 
 
 # ════════════════════════════════════════════════════════════
-#  LAGOS
+#  TRIBUTARIOS — ramificaciones del río
 # ════════════════════════════════════════════════════════════
 
 func _plan_tributaries() -> void:
 	if not river_enabled: return
+	if _river_points.is_empty(): return
 	var ws: float = world_size * 2.0
-	var trib_count: int = randi_range(3, 6)  # Más tributarios para mapa grande
+	var trib_count: int = randi_range(3, 7)
+	
 	for _t in range(trib_count):
-		var end_z: float = randf_range(ws * 0.1, ws * 0.9)
-		var river_x: float = _get_river_x(end_z)
+		# Elegir un punto aleatorio en el río para conectar
+		var join_t: float = randf_range(0.15, 0.85) * _river_length
+		var join_pt: Vector2 = _get_river_center_at(join_t)
+		
+		# Dirección del río en ese punto (tangente)
+		var tangent_pt: Vector2 = _get_river_center_at(join_t + 2.0) - _get_river_center_at(join_t - 2.0)
+		if tangent_pt.length_squared() < 0.01: continue
+		tangent_pt = tangent_pt.normalized()
+		
+		# Perpendicular: el tributario sale hacia un lado
+		var perp := Vector2(-tangent_pt.y, tangent_pt.x)
 		var side: float = [-1.0, 1.0][randi() % 2]
-		var length: float = randf_range(ws * 0.08, ws * 0.20)  # Escalar con mapa
-		var start_z: float = end_z - length * randf_range(0.6, 1.0)
-		# Algunos tributarios vienen desde abajo
-		if randf() < 0.4:
-			start_z = end_z + length * randf_range(0.6, 1.0)
-			var tmp: float = start_z
-			start_z = end_z
-			end_z = tmp
-		start_z = clampf(start_z, 8, ws - 8)
-		end_z = clampf(end_z, 8, ws - 8)
-		if abs(end_z - start_z) < 15: continue  # Muy corto
-		var origin_x: float = river_x + side * randf_range(ws * 0.06, ws * 0.18)
-		origin_x = clampf(origin_x, 12, ws - 12)
-		# Evitar que se superpongan
+		perp *= side
+		
+		# Ángulo de salida: el tributario se ramifica con curva
+		var branch_dir: Vector2 = perp.rotated(randf_range(-0.4, 0.4))
+		
+		# Longitud del tributario
+		var trib_length: float = randf_range(ws * 0.06, ws * 0.18)
+		var origin_pt: Vector2 = join_pt + branch_dir * trib_length
+		origin_pt.x = clampf(origin_pt.x, 10.0, ws - 10.0)
+		origin_pt.y = clampf(origin_pt.y, 10.0, ws - 10.0)
+		
+		# Verificar que no se superponga con otros tributarios
 		var too_close: bool = false
 		for other in _tributaries:
-			if abs(end_z - other.end_z) < ws * 0.08: too_close = true; break
+			var other_pts: PackedVector2Array = other.get("points", PackedVector2Array())
+			if not other_pts.is_empty():
+				if join_pt.distance_to(other_pts[other_pts.size() - 1]) < ws * 0.06:
+					too_close = true; break
 		if too_close: continue
+		
+		# Generar puntos del tributario (desde el origen hasta el río)
+		var trib_pts: PackedVector2Array = []
+		var trib_segs: int = 25
+		var trib_seed: int = randi()
+		for i in range(trib_segs + 1):
+			var lt: float = float(i) / float(trib_segs)
+			var base: Vector2 = origin_pt.lerp(join_pt, lt * lt)  # Curva cuadrática
+			# Meandro perpendicular a la dirección del tributario
+			var trib_perp := Vector2(-branch_dir.y, branch_dir.x)
+			var wiggle: float = _tributary_noise.get_noise_1d(lt * 50.0 + trib_seed * 100.0) * ws * 0.03 * (1.0 - lt)
+			var pt: Vector2 = base + trib_perp * wiggle
+			pt.x = clampf(pt.x, 5.0, ws - 5.0)
+			pt.y = clampf(pt.y, 5.0, ws - 5.0)
+			trib_pts.append(pt)
+		
 		_tributaries.append({
-			"start_z": minf(start_z, end_z),
-			"end_z": maxf(start_z, end_z),
-			"origin_x": origin_x, "side": side,
-			"seed": randi()
+			"points": trib_pts,
+			"seed": trib_seed,
+			"width_start": randf_range(0.5, 0.9),
+			"width_end": randf_range(2.0, 3.0),
+			# Legacy compatibility fields
+			"start_z": trib_pts[0].y,
+			"end_z": trib_pts[trib_pts.size() - 1].y,
+			"origin_x": trib_pts[0].x,
+			"side": side,
 		})
 	print("[World] 🌊 Tributarios: %d" % _tributaries.size())
 
@@ -606,12 +916,15 @@ func _lake_shore_distance(x: float, z: float) -> float:
 	return min_dist
 
 func is_water_at(x: float, z: float) -> bool:
+	# Fuera de la isla = agua
+	if island_shape and _island_mask(x, z) <= 0.0:
+		return true
 	# O(1) lookup en caché si está disponible
 	if _water_grid_ready:
 		var gx: int = int(x / WATER_GRID_RES)
 		var gz: int = int(z / WATER_GRID_RES)
 		if gx < 0 or gz < 0 or gx >= _water_grid_w or gz >= _water_grid_h:
-			return false
+			return true  # Fuera de límites = agua
 		return _water_grid[gz * _water_grid_w + gx] == 1
 	return _is_water(x, z)
 

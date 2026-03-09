@@ -11,56 +11,66 @@ func _init(world) -> void:
 
 
 func build_river() -> void:
-	var ws: float = w.world_size * 2.0
-	var segs: int = int(ws / 2.0)  # 1 segmento cada 2 unidades para curvas suaves
-	var step: float = ws / float(segs)
-
+	var pts: PackedVector2Array = w._river_points
+	if pts.is_empty(): return
+	
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
-	for i in range(segs):
-		var z0: float = i * step
-		var z1: float = (i + 1) * step
-		var x0: float = w._get_river_x(z0)
-		var x1: float = w._get_river_x(z1)
-		var hw0: float = w._get_river_width(z0) * 0.5
-		var hw1: float = w._get_river_width(z1) * 0.5
-		var y: float = 0.05
-
-		var a := Vector3(x0 - hw0, y, z0)
-		var b := Vector3(x0 + hw0, y, z0)
-		var c := Vector3(x1 - hw1, y, z1)
-		var d := Vector3(x1 + hw1, y, z1)
+	var y: float = 0.05
+	
+	for i in range(pts.size() - 1):
+		var p0: Vector2 = pts[i]
+		var p1: Vector2 = pts[i + 1]
+		var t0: float = w._river_seg_lengths[i]
+		var t1: float = w._river_seg_lengths[i + 1]
+		var hw0: float = w._get_river_width_at_t(t0) * 0.5
+		var hw1: float = w._get_river_width_at_t(t1) * 0.5
+		
+		# Dirección del segmento y perpendicular
+		var dir: Vector2 = (p1 - p0).normalized()
+		var perp := Vector2(-dir.y, dir.x)
+		
+		var a := Vector3(p0.x - perp.x * hw0, y, p0.y - perp.y * hw0)
+		var b := Vector3(p0.x + perp.x * hw0, y, p0.y + perp.y * hw0)
+		var c := Vector3(p1.x - perp.x * hw1, y, p1.y - perp.y * hw1)
+		var d := Vector3(p1.x + perp.x * hw1, y, p1.y + perp.y * hw1)
 		st.set_normal(Vector3.UP)
 		st.add_vertex(a); st.add_vertex(b); st.add_vertex(c)
 		st.add_vertex(b); st.add_vertex(d); st.add_vertex(c)
-
+	
 	var mi := MeshInstance3D.new()
 	mi.name = "RiverMesh"
 	mi.mesh = st.commit()
 	mi.material_override = _make_water_material(Color(0.18, 0.48, 0.72, 0.92))
 	w._water_node.add_child(mi)
-
-	build_riverbanks(segs, step)
+	
+	_build_riverbanks()
 	_build_tributaries()
 
 
-func build_riverbanks(segs: int, step: float) -> void:
+func _build_riverbanks() -> void:
+	var pts: PackedVector2Array = w._river_points
+	if pts.is_empty(): return
+	
 	for side in [-1.0, 1.0]:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in range(segs):
-			var z0: float = i * step
-			var z1: float = (i + 1) * step
-			var x0: float = w._get_river_x(z0)
-			var x1: float = w._get_river_x(z1)
-			var hw0: float = w._get_river_width(z0) * 0.5
-			var hw1: float = w._get_river_width(z1) * 0.5
+		for i in range(pts.size() - 1):
+			var p0: Vector2 = pts[i]
+			var p1: Vector2 = pts[i + 1]
+			var t0: float = w._river_seg_lengths[i]
+			var t1: float = w._river_seg_lengths[i + 1]
+			var hw0: float = w._get_river_width_at_t(t0) * 0.5
+			var hw1: float = w._get_river_width_at_t(t1) * 0.5
 			var bw: float = randf_range(1.5, 3.0)
-			var inner0 := Vector3(x0 + hw0 * side, 0.025, z0)
-			var outer0 := Vector3(x0 + (hw0 + bw) * side, 0.025, z0)
-			var inner1 := Vector3(x1 + hw1 * side, 0.025, z1)
-			var outer1 := Vector3(x1 + (hw1 + bw) * side, 0.025, z1)
+			
+			var dir: Vector2 = (p1 - p0).normalized()
+			var perp: Vector2 = Vector2(-dir.y, dir.x) * side
+			
+			var inner0 := Vector3(p0.x + perp.x * hw0, 0.025, p0.y + perp.y * hw0)
+			var outer0 := Vector3(p0.x + perp.x * (hw0 + bw), 0.025, p0.y + perp.y * (hw0 + bw))
+			var inner1 := Vector3(p1.x + perp.x * hw1, 0.025, p1.y + perp.y * hw1)
+			var outer1 := Vector3(p1.x + perp.x * (hw1 + bw), 0.025, p1.y + perp.y * (hw1 + bw))
 			st.set_normal(Vector3.UP)
 			st.add_vertex(inner0); st.add_vertex(outer0); st.add_vertex(inner1)
 			st.add_vertex(outer0); st.add_vertex(outer1); st.add_vertex(inner1)
@@ -74,58 +84,74 @@ func build_riverbanks(segs: int, step: float) -> void:
 		w._water_node.add_child(mi)
 
 
+func build_riverbanks(segs: int, step: float) -> void:
+	# Legacy — ya no se usa, delegado a _build_riverbanks()
+	_build_riverbanks()
+
+
 func _build_tributaries() -> void:
 	for trib in w._tributaries:
-		var segs: int = 40
-		var total_z: float = trib.end_z - trib.start_z
-		var step: float = total_z / float(segs)
-
+		var pts: PackedVector2Array = trib.get("points", PackedVector2Array())
+		if pts.size() < 2: continue
+		
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
-		for i in range(segs):
-			var z0: float = trib.start_z + i * step
-			var z1: float = trib.start_z + (i + 1) * step
-			var x0: float = w._get_tributary_x(trib, z0)
-			var x1: float = w._get_tributary_x(trib, z1)
-			var hw0: float = w._get_tributary_width(trib, z0) * 0.5
-			var hw1: float = w._get_tributary_width(trib, z1) * 0.5
+		var total: int = pts.size()
+		
+		for i in range(total - 1):
+			var p0: Vector2 = pts[i]
+			var p1: Vector2 = pts[i + 1]
+			var lt0: float = float(i) / float(total - 1)
+			var lt1: float = float(i + 1) / float(total - 1)
+			var hw0: float = w._get_trib_width(trib, lt0) * 0.5
+			var hw1: float = w._get_trib_width(trib, lt1) * 0.5
 			var y: float = 0.05
-
-			var a := Vector3(x0 - hw0, y, z0)
-			var b := Vector3(x0 + hw0, y, z0)
-			var c := Vector3(x1 - hw1, y, z1)
-			var d := Vector3(x1 + hw1, y, z1)
+			
+			var dir: Vector2 = (p1 - p0).normalized()
+			var perp := Vector2(-dir.y, dir.x)
+			
+			var a := Vector3(p0.x - perp.x * hw0, y, p0.y - perp.y * hw0)
+			var b := Vector3(p0.x + perp.x * hw0, y, p0.y + perp.y * hw0)
+			var c := Vector3(p1.x - perp.x * hw1, y, p1.y - perp.y * hw1)
+			var d := Vector3(p1.x + perp.x * hw1, y, p1.y + perp.y * hw1)
 			st.set_normal(Vector3.UP)
 			st.add_vertex(a); st.add_vertex(b); st.add_vertex(c)
 			st.add_vertex(b); st.add_vertex(d); st.add_vertex(c)
-
+		
 		var mi := MeshInstance3D.new()
 		mi.name = "Tributary"
 		mi.mesh = st.commit()
 		mi.material_override = _make_water_material(Color(0.20, 0.50, 0.70, 0.88))
 		w._water_node.add_child(mi)
+		
+		# Orillas del tributario
+		_build_tributary_banks(trib)
 
-		# Pequeñas orillas para tributarios
-		_build_tributary_banks(trib, segs, step)
 
-
-func _build_tributary_banks(trib: Dictionary, segs: int, step: float) -> void:
+func _build_tributary_banks(trib: Dictionary) -> void:
+	var pts: PackedVector2Array = trib.get("points", PackedVector2Array())
+	if pts.size() < 2: return
+	var total: int = pts.size()
+	
 	for side in [-1.0, 1.0]:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in range(segs):
-			var z0: float = trib.start_z + i * step
-			var z1: float = trib.start_z + (i + 1) * step
-			var x0: float = w._get_tributary_x(trib, z0)
-			var x1: float = w._get_tributary_x(trib, z1)
-			var hw0: float = w._get_tributary_width(trib, z0) * 0.5
-			var hw1: float = w._get_tributary_width(trib, z1) * 0.5
-			var bw: float = randf_range(0.8, 1.5)  # Orillas más estrechas
-			var inner0 := Vector3(x0 + hw0 * side, 0.025, z0)
-			var outer0 := Vector3(x0 + (hw0 + bw) * side, 0.025, z0)
-			var inner1 := Vector3(x1 + hw1 * side, 0.025, z1)
-			var outer1 := Vector3(x1 + (hw1 + bw) * side, 0.025, z1)
+		for i in range(total - 1):
+			var p0: Vector2 = pts[i]
+			var p1: Vector2 = pts[i + 1]
+			var lt0: float = float(i) / float(total - 1)
+			var lt1: float = float(i + 1) / float(total - 1)
+			var hw0: float = w._get_trib_width(trib, lt0) * 0.5
+			var hw1: float = w._get_trib_width(trib, lt1) * 0.5
+			var bw: float = randf_range(0.8, 1.5)
+			
+			var dir: Vector2 = (p1 - p0).normalized()
+			var perp: Vector2 = Vector2(-dir.y, dir.x) * side
+			
+			var inner0 := Vector3(p0.x + perp.x * hw0, 0.025, p0.y + perp.y * hw0)
+			var outer0 := Vector3(p0.x + perp.x * (hw0 + bw), 0.025, p0.y + perp.y * (hw0 + bw))
+			var inner1 := Vector3(p1.x + perp.x * hw1, 0.025, p1.y + perp.y * hw1)
+			var outer1 := Vector3(p1.x + perp.x * (hw1 + bw), 0.025, p1.y + perp.y * (hw1 + bw))
 			st.set_normal(Vector3.UP)
 			st.add_vertex(inner0); st.add_vertex(outer0); st.add_vertex(inner1)
 			st.add_vertex(outer0); st.add_vertex(outer1); st.add_vertex(inner1)
