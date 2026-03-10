@@ -79,7 +79,8 @@ func _cleanup_dead_entities() -> void:
 	var to_remove: Array[int] = []
 	for eid in _entity_cells:
 		# Verificar si la entidad sigue existiendo
-		if not instance_from_id(eid) or not is_instance_valid(instance_from_id(eid)):
+		var inst = instance_from_id(eid)
+		if not inst or not is_instance_valid(inst):
 			to_remove.append(eid)
 	for eid in to_remove:
 		if _entity_cells.has(eid):

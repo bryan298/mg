@@ -3,6 +3,7 @@ extends VillagerState
 ## Estado IDLE — el aldeano espera y decide qué hacer
 
 func get_state_name() -> String: return "IDLE"
+func get_state_enum() -> int: return 0 # State.IDLE
 
 func enter() -> void:
 	villager.velocity = Vector3.ZERO

@@ -11,6 +11,12 @@ const MAX_EVENTS: int = 200
 const CATEGORIES: Array[String] = ["info", "warning", "danger", "success", "death", "build", "season"]
 
 var _events: Array[Dictionary] = []
+var _gm: Node = null
+
+
+func _ready() -> void:
+	await get_tree().process_frame
+	_gm = get_node_or_null("/root/GameManager3D")
 
 
 func log_event(message: String, category: String = "info") -> void:
@@ -32,7 +38,7 @@ func log_event(message: String, category: String = "info") -> void:
 	event_logged.emit(entry)
 	
 	# También emitir la señal legacy del GameManager para compatibilidad
-	var gm = get_node_or_null("/root/GameManager3D")
+	var gm = _gm
 	if gm:
 		gm.notification.emit(message, category)
 
@@ -95,12 +101,10 @@ func deserialize(data: Array) -> void:
 # ═══ Helpers ═══
 
 func _get_day() -> int:
-	var gm = get_node_or_null("/root/GameManager3D")
-	return gm.day if gm else 1
+	return _gm.day if _gm else 1
 
 func _get_hour() -> int:
-	var gm = get_node_or_null("/root/GameManager3D")
-	return int(gm.hour) if gm else 9
+	return int(_gm.hour) if _gm else 9
 
 
 # ═══ Formato para mostrar en UI ═══

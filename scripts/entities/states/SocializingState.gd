@@ -2,6 +2,7 @@ class_name SocializingState
 extends VillagerState
 
 func get_state_name() -> String: return "SOCIALIZING"
+func get_state_enum() -> int: return 6 # State.SOCIALIZING
 
 func enter() -> void:
 	villager.velocity = Vector3.ZERO

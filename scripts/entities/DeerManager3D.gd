@@ -10,9 +10,10 @@ const DEER_SCRIPT = preload("res://scripts/entities/Deer3D.gd")
 var _world: Node3D = null
 var _gm: Node = null
 var deer: Array[CharacterBody3D] = []
-var _deer_pool: Array[CharacterBody3D] = []  # Pool de ciervos reciclables
+var _deer_pool: Array[CharacterBody3D] = [] # Pool de ciervos reciclables
 
-var _spawn_timer: float = 10.0  # Primer check
+var _spawn_timer: float = 10.0 # Primer check
+var _cleanup_timer: float = 2.0 # Timer para limpieza de muertos
 var _max_deer: int = 8
 
 const SPAWN_DIST_MIN: float = 25.0
@@ -21,10 +22,10 @@ const SPAWN_INTERVAL: float = 45.0
 
 # Ciervos máximos según estación
 const SEASON_MAX_DEER: Dictionary = {
-	0: 10,  # Primavera — muchos
-	1: 8,   # Verano — moderado
-	2: 6,   # Otoño — se reducen
-	3: 3,   # Invierno — pocos (escasean)
+	0: 10, # Primavera — muchos
+	1: 8, # Verano — moderado
+	2: 6, # Otoño — se reducen
+	3: 3, # Invierno — pocos (escasean)
 }
 
 
@@ -75,13 +76,18 @@ func _try_spawn_deer() -> void:
 		
 		pos.y = _world.get_height(pos.x, pos.z)
 		
-		# No muy cerca de lobos
+		# No muy cerca de lobos — usar EntityTracker O(1)
 		var too_close_wolf: bool = false
-		var wolves = get_tree().get_nodes_in_group("wolves")
-		for w in wolves:
-			if is_instance_valid(w) and w.global_position.distance_to(pos) < 15.0:
-				too_close_wolf = true
-				break
+		var tracker = get_node_or_null("/root/EntityTracker")
+		if tracker:
+			var wolf = tracker.get_nearest(pos, 15.0, "wolves")
+			too_close_wolf = wolf != null
+		else:
+			var wolves = get_tree().get_nodes_in_group("wolves")
+			for w in wolves:
+				if is_instance_valid(w) and w.global_position.distance_to(pos) < 15.0:
+					too_close_wolf = true
+					break
 		if too_close_wolf: continue
 		
 		var roll: float = randf()
@@ -115,21 +121,24 @@ func _process(delta: float) -> void:
 	var season: int = _gm.season if _gm else 1
 	_max_deer = SEASON_MAX_DEER.get(season, 6)
 	
-	# Limpiar muertos — reciclar al pool
-	var alive: Array[CharacterBody3D] = []
-	for d in deer:
-		if is_instance_valid(d) and d.is_alive:
-			alive.append(d)
-		elif is_instance_valid(d) and not d.is_alive:
-			# Reciclar al pool
-			d.visible = false
-			d.set_physics_process(false)
-			d.set_process(false)
-			d.collision_layer = 0
-			d.velocity = Vector3.ZERO
-			if d not in _deer_pool:
-				_deer_pool.append(d)
-	deer = alive
+	# Limpiar muertos cada 2s (antes: cada frame)
+	_cleanup_timer -= delta
+	if _cleanup_timer <= 0.0:
+		_cleanup_timer = 2.0
+		var alive: Array[CharacterBody3D] = []
+		for d in deer:
+			if is_instance_valid(d) and d.is_alive:
+				alive.append(d)
+			elif is_instance_valid(d) and not d.is_alive:
+				# Reciclar al pool
+				d.visible = false
+				d.set_physics_process(false)
+				d.set_process(false)
+				d.collision_layer = 0
+				d.velocity = Vector3.ZERO
+				if d not in _deer_pool:
+					_deer_pool.append(d)
+		deer = alive
 	
 	# Respawn periódico
 	_spawn_timer -= delta

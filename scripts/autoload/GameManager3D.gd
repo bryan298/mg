@@ -58,8 +58,7 @@ func _process(delta: float) -> void:
 		# Log cada hora (solo en debug)
 		if OS.is_debug_build():
 			var icon: String = "☀️" if is_daytime() else "🌙"
-			if OS.is_debug_build():
-				print("[%s %02d:00] Día %d | 🪵%d 🪨%d | Almacén:%d" % [
+			print("[%s %02d:00] Día %d | 🪵%d 🪨%d | Almacén:%d" % [
 				icon, int(hour), day,
 				resources.get("wood", 0), resources.get("stone", 0),
 				resources.get("food", 0)

@@ -189,7 +189,7 @@ func _physics_process(delta: float) -> void:
 	
 	# Terreno — lerp suave + safety
 	if _world:
-		var ty: float = _world.get_height(global_position.x, global_position.z)
+		var ty: float = _world.get_height_cached(global_position.x, global_position.z)
 		if is_finite(ty):
 			global_position.y = lerp(global_position.y, ty, 10.0 * delta)
 		# Safety: si la posición no es finita o cayó muy bajo, resetear
@@ -351,26 +351,7 @@ func _detect_threat() -> Node:
 		# Luego aldeanos muy cercanos
 		var villager = tracker.get_nearest(global_position, 10.0, "villagers", self )
 		if villager: return villager
-		return null
-	
-	# Fallback sin tracker
-	var best: Node = null
-	var best_dist: float = DETECTION_RANGE
-	var wolves = get_tree().get_nodes_in_group("wolves")
-	for w in wolves:
-		if not is_instance_valid(w) or not w.is_alive: continue
-		var d: float = global_position.distance_to(w.global_position)
-		if d < best_dist:
-			best = w
-			best_dist = d
-	var villagers = get_tree().get_nodes_in_group("villagers")
-	for v in villagers:
-		if not is_instance_valid(v): continue
-		var d: float = global_position.distance_to(v.global_position)
-		if d < 10.0 and d < best_dist:
-			best = v
-			best_dist = d
-	return best
+	return null
 
 
 func _move_toward(delta: float, spd: float) -> void:

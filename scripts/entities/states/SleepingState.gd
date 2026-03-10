@@ -2,6 +2,7 @@ class_name SleepingState
 extends VillagerState
 
 func get_state_name() -> String: return "SLEEPING"
+func get_state_enum() -> int: return 3 # State.SLEEPING
 
 func enter() -> void:
 	villager.velocity = Vector3.ZERO

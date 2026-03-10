@@ -6,6 +6,8 @@ extends RefCounted
 
 var v: Variant # Referencia al villager
 
+const _RESOURCE_ICONS: Dictionary = {"wood": "🪵", "stone": "🪨", "berries": "🫐", "food": "🍖"}
+
 func _init(villager) -> void:
 	v = villager
 
@@ -185,8 +187,7 @@ func update_animation(delta: float) -> void:
 			var items: String = ""
 			for res in v.inventory:
 				if v.inventory[res] > 0:
-					var icons: Dictionary = {"wood": "🪵", "stone": "🪨", "berries": "🫐", "food": "🍖"}
-					items += "%s%d " % [icons.get(res, "📦"), v.inventory[res]]
+					items += "%s%d " % [_RESOURCE_ICONS.get(res, "📦"), v.inventory[res]]
 			v._name_label.text = "%s\n%s" % [v.villager_name, items]
 		else:
 			v._name_label.text = v.villager_name

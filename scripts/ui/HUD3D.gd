@@ -63,6 +63,10 @@ var _relocate_building: Dictionary = {}
 var _relocate_circle: MeshInstance3D = null
 var _selection_circle: MeshInstance3D = null
 
+# ── Pre-created StyleBox (evita GC allocations en hover) ──
+var _card_style_normal: StyleBoxFlat = null
+var _card_style_hover: StyleBoxFlat = null
+
 # ── Menú Pausa (ESC) ────────────────────────────────
 var _pause_menu: Control = null
 var _pause_visible: bool = false
@@ -108,6 +112,25 @@ func _ready() -> void:
 	
 	# Menú pausa (ESC)
 	_build_pause_menu()
+	
+	# Pre-crear estilos de cards (evita allocaciones en hover)
+	_card_style_normal = StyleBoxFlat.new()
+	_card_style_normal.bg_color = Color(0.10, 0.09, 0.07, 0.85)
+	_card_style_normal.set_corner_radius_all(8)
+	_card_style_normal.set_border_width_all(2)
+	_card_style_normal.border_color = Color(0.45, 0.38, 0.18, 0.6)
+	_card_style_normal.shadow_color = Color(0, 0, 0, 0.4)
+	_card_style_normal.shadow_size = 4
+	_card_style_normal.shadow_offset = Vector2(0, 2)
+	
+	_card_style_hover = StyleBoxFlat.new()
+	_card_style_hover.bg_color = Color(0.18, 0.15, 0.08, 0.95)
+	_card_style_hover.set_corner_radius_all(8)
+	_card_style_hover.set_border_width_all(2)
+	_card_style_hover.border_color = Color(0.85, 0.70, 0.25, 0.9)
+	_card_style_hover.shadow_color = Color(0.6, 0.45, 0.1, 0.3)
+	_card_style_hover.shadow_size = 8
+	_card_style_hover.shadow_offset = Vector2(0, 0)
 	
 	# Conectar EventLog para auto-refresh del panel
 	var el = get_node_or_null("/root/EventLog")
@@ -216,16 +239,8 @@ func _on_build_hover(btype: String, card: PanelContainer) -> void:
 	var BD = preload("res://scripts/buildings/BuildingData3D.gd")
 	var data: Dictionary = BD.get_building(btype)
 	
-	# Resaltar tarjeta
-	var highlight_style := StyleBoxFlat.new()
-	highlight_style.bg_color = Color(0.18, 0.15, 0.08, 0.95)
-	highlight_style.set_corner_radius_all(8)
-	highlight_style.set_border_width_all(2)
-	highlight_style.border_color = Color(0.85, 0.70, 0.25, 0.9)
-	highlight_style.shadow_color = Color(0.6, 0.45, 0.1, 0.3)
-	highlight_style.shadow_size = 8
-	highlight_style.shadow_offset = Vector2(0, 0)
-	card.add_theme_stylebox_override("panel", highlight_style)
+	# Resaltar tarjeta (reutilizar StyleBox pre-creado)
+	card.add_theme_stylebox_override("panel", _card_style_hover)
 	
 	# Actualizar tooltip
 	_tooltip_title.text = data.get("name", btype)
@@ -271,16 +286,8 @@ func _on_build_hover(btype: String, card: PanelContainer) -> void:
 
 func _on_build_unhover(card: PanelContainer) -> void:
 	_hovered_building = ""
-	# Restaurar estilo normal
-	var normal_style := StyleBoxFlat.new()
-	normal_style.bg_color = Color(0.10, 0.09, 0.07, 0.85)
-	normal_style.set_corner_radius_all(8)
-	normal_style.set_border_width_all(2)
-	normal_style.border_color = Color(0.45, 0.38, 0.18, 0.6)
-	normal_style.shadow_color = Color(0, 0, 0, 0.4)
-	normal_style.shadow_size = 4
-	normal_style.shadow_offset = Vector2(0, 2)
-	card.add_theme_stylebox_override("panel", normal_style)
+	# Restaurar estilo normal (reutilizar StyleBox pre-creado)
+	card.add_theme_stylebox_override("panel", _card_style_normal)
 	_build_tooltip.visible = false
 
 
@@ -418,7 +425,7 @@ func _process(delta: float) -> void:
 	
 	if not _gm: return
 	
-	# Tiempo
+	# Tiempo (barato: solo strings, OK cada frame)
 	var icon: String = "☀️" if _gm.is_daytime() else "🌙"
 	_lbl_time.text = "%s %s" % [icon, _gm.get_time_string()]
 	var season_icons: Dictionary = {0: "🌿", 1: "🌻", 2: "🍂", 3: "❄️"}
@@ -429,31 +436,32 @@ func _process(delta: float) -> void:
 		2: _lbl_season.add_theme_color_override("font_color", Color(0.9, 0.6, 0.2))
 		3: _lbl_season.add_theme_color_override("font_color", Color(0.6, 0.8, 1.0))
 	
-	# Población y Moral
-	var vm = get_node_or_null("/root/Main/VillagerManager")
-	if vm:
-		_lbl_population.text = str(vm.get_population())
-		var total_h: float = 0.0
-		var count: int = 0
-		for v in vm.villagers:
-			if is_instance_valid(v) and v.needs:
-				total_h += v.needs.happiness
-				count += 1
-		var morale: float = total_h / maxf(count, 1)
-		_lbl_morale.text = "%d" % int(morale)
-		if morale >= 70:
-			_lbl_morale.add_theme_color_override("font_color", Color(0.4, 0.9, 0.4))
-		elif morale >= 40:
-			_lbl_morale.add_theme_color_override("font_color", Color(0.95, 0.85, 0.3))
-		else:
-			_lbl_morale.add_theme_color_override("font_color", Color(0.9, 0.3, 0.3))
-	var fm = get_node_or_null("/root/Main/FoodManager")
-	if fm: _lbl_food.text = str(fm.get_total_food_count())
-	
-	# Refresh panel cada 0.5s
+	# Refresh throttled cada 0.5s (población, moral, comida, panel)
 	_refresh_timer -= delta
 	if _refresh_timer <= 0.0:
 		_refresh_timer = 0.5
+		
+		# Población y Moral (movido aquí — antes era cada frame)
+		var vm = get_node_or_null("/root/Main/VillagerManager")
+		if vm:
+			_lbl_population.text = str(vm.get_population())
+			var total_h: float = 0.0
+			var count: int = 0
+			for v in vm.villagers:
+				if is_instance_valid(v) and v.needs:
+					total_h += v.needs.happiness
+					count += 1
+			var morale: float = total_h / maxf(count, 1)
+			_lbl_morale.text = "%d" % int(morale)
+			if morale >= 70:
+				_lbl_morale.add_theme_color_override("font_color", Color(0.4, 0.9, 0.4))
+			elif morale >= 40:
+				_lbl_morale.add_theme_color_override("font_color", Color(0.95, 0.85, 0.3))
+			else:
+				_lbl_morale.add_theme_color_override("font_color", Color(0.9, 0.3, 0.3))
+		var fm = get_node_or_null("/root/Main/FoodManager")
+		if fm: _lbl_food.text = str(fm.get_total_food_count())
+		
 		if _panel_visible:
 			if _selected_villager:
 				if not is_instance_valid(_selected_villager):

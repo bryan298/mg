@@ -9,7 +9,7 @@ extends Node3D
 signal plot_confirmed(plot_data: Dictionary)
 signal plot_cancelled
 
-enum Phase { IDLE, P1, P2, P3, P4 }
+enum Phase {IDLE, P1, P2, P3, P4}
 
 var phase: Phase = Phase.IDLE
 var _world: Node3D = null
@@ -17,16 +17,21 @@ var _camera: Camera3D = null
 var _bm: Node = null
 var _gm: Node = null
 
-var _points: Array[Vector3] = []  # Puntos fijos colocados
+var _points: Array[Vector3] = [] # Puntos fijos colocados
 
 # ── Visuales ────────────────────────────────────────────
-var _preview: Node3D = null       # Se limpia cada frame
-var _fixed: Node3D = null         # Estacas y líneas fijas
+var _preview: Node3D = null # Se limpia cada frame
+var _fixed: Node3D = null # Estacas y líneas fijas
 var _label: Label3D = null
 
 const DOT_SPACING: float = 0.6
 const DOT_SIZE: float = 0.06
 const FENCE_COST_PER_M: float = 0.33
+
+# Pre-created materials and mesh (reusable, avoid per-frame allocation)
+var _dot_mat_solid: StandardMaterial3D = null
+var _dot_mat_faint: StandardMaterial3D = null
+var _dot_mesh: BoxMesh = null
 
 
 func _ready() -> void:
@@ -34,6 +39,19 @@ func _ready() -> void:
 	_world = get_tree().get_first_node_in_group("world")
 	_bm = get_node_or_null("/root/Main/BuildingManager")
 	_gm = get_node_or_null("/root/GameManager3D")
+	
+	# Pre-crear materiales y mesh reutilizables para los dots
+	_dot_mat_solid = StandardMaterial3D.new()
+	_dot_mat_solid.albedo_color = Color(0.95, 0.85, 0.4)
+	_dot_mat_solid.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	
+	_dot_mat_faint = StandardMaterial3D.new()
+	_dot_mat_faint.albedo_color = Color(0.7, 0.6, 0.3, 0.4)
+	_dot_mat_faint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_dot_mat_faint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	
+	_dot_mesh = BoxMesh.new()
+	_dot_mesh.size = Vector3(DOT_SIZE, DOT_SIZE, DOT_SIZE)
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -245,7 +263,7 @@ func _mouse_pos() -> Vector3:
 	var from: Vector3 = _camera.project_ray_origin(m)
 	var dir: Vector3 = _camera.project_ray_normal(m)
 	if dir.y >= -0.01: return Vector3.ZERO
-	var t: float = -from.y / dir.y
+	var t: float = - from.y / dir.y
 	var hit: Vector3 = from + dir * t
 	if _world: hit.y = _world.get_height(hit.x, hit.z)
 	return hit
@@ -264,20 +282,21 @@ func _draw_dots(parent: Node3D, from: Vector3, to: Vector3, color: Color) -> voi
 	var length: float = from.distance_to(to)
 	if length < 0.1: return
 	var count: int = maxi(2, int(length / DOT_SPACING))
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if color.a < 0.99 else BaseMaterial3D.TRANSPARENCY_DISABLED
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	
+	# Reutilizar material pre-creado según transparencia
+	var mat: StandardMaterial3D
+	if color.a < 0.99:
+		mat = _dot_mat_faint
+	else:
+		mat = _dot_mat_solid
 	
 	for i in range(count + 1):
 		var pos: Vector3 = from.lerp(to, float(i) / float(count))
 		if _world: pos.y = _world.get_height(pos.x, pos.z) + 0.08
 		var dot := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(DOT_SIZE, DOT_SIZE, DOT_SIZE)
-		dot.mesh = mesh
+		dot.mesh = _dot_mesh # Reutilizar mesh compartido
 		dot.position = pos
-		dot.material_override = mat
+		dot.material_override = mat # Reutilizar material
 		parent.add_child(dot)
 
 

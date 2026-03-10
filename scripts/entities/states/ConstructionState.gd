@@ -8,18 +8,18 @@ extends VillagerState
 ##  Máximo 3 trabajadores totales por sitio (haulers + builders)
 ## ═══════════════════════════════════════════════════════════
 
-enum Phase { WALK_TO_PICKUP, PICKUP_RESOURCE, WALK_TO_SITE, DELIVER, WALK_TO_BUILD, BUILDING }
+enum Phase {WALK_TO_PICKUP, PICKUP_RESOURCE, WALK_TO_SITE, DELIVER, WALK_TO_BUILD, BUILDING}
 var phase: Phase = Phase.WALK_TO_PICKUP
 var _site: Dictionary = {}
 var _carrying_res: String = ""
 var _build_timer: float = 0.0
 var _walk_timer: float = 0.0
 var _bm: Node = null
-var _registered: bool = false  # Si ya se registró como hauler
+var _registered: bool = false # Si ya se registró como hauler
 
 const BUILD_TIME_PER_TICK: float = 2.0
 const BUILD_PROGRESS_PER_TICK: float = 0.05
-const WALK_TIMEOUT: float = 30.0  # Máx 30s caminando antes de cancelar
+const WALK_TIMEOUT: float = 30.0 # Máx 30s caminando antes de cancelar
 
 
 func _init(v: CharacterBody3D, site: Dictionary = {}) -> void:
@@ -50,6 +50,16 @@ func get_state_name() -> String:
 		Phase.WALK_TO_BUILD: return "CONSTRUCTING"
 		Phase.BUILDING: return "CONSTRUCTING"
 	return "HAULING_TO_SITE"
+
+func get_state_enum() -> int:
+	match phase:
+		Phase.WALK_TO_PICKUP: return 21 # State.HAULING_TO_SITE
+		Phase.PICKUP_RESOURCE: return 21
+		Phase.WALK_TO_SITE: return 21
+		Phase.DELIVER: return 21
+		Phase.WALK_TO_BUILD: return 22 # State.CONSTRUCTING
+		Phase.BUILDING: return 22
+	return 21
 
 
 func exit() -> void:
@@ -200,7 +210,7 @@ func _site_needs_builders() -> bool:
 
 
 func _start_resource_delivery() -> void:
-	_walk_timer = 0.0  # Reset timeout
+	_walk_timer = 0.0 # Reset timeout
 	# Registrarse como hauler
 	if _bm and _bm.has_method("register_hauler"):
 		_bm.register_hauler(_site, villager)

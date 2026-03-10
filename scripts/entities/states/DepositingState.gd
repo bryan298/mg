@@ -2,6 +2,7 @@ class_name DepositingState
 extends VillagerState
 
 func get_state_name() -> String: return "DEPOSITING"
+func get_state_enum() -> int: return 18 # State.DEPOSITING
 
 func enter() -> void:
 	villager.velocity = Vector3.ZERO

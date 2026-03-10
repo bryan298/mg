@@ -2,6 +2,7 @@ class_name ExhaustedState
 extends VillagerState
 
 func get_state_name() -> String: return "EXHAUSTED"
+func get_state_enum() -> int: return 7 # State.EXHAUSTED
 
 func physics_update(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED * 0.5)
@@ -34,4 +35,3 @@ func physics_update(delta: float) -> VillagerState:
 			villager.state_timer = 6.0
 			return RestingSitState.new(villager)
 	return null
-

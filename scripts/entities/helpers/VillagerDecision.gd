@@ -2,9 +2,11 @@ class_name VillagerDecision
 extends RefCounted
 
 var v: Variant # Referencia a Villager3D
+var _bm: Node = null # Cache BuildingManager
 
 func _init(villager) -> void:
 	v = villager
+	_bm = villager.get_node_or_null("/root/Main/BuildingManager")
 
 func decide_action() -> void:
 	# PRIORIDAD 0: NECESIDADES URGENTES (< 30%) — interrumpe TODO
@@ -76,10 +78,9 @@ func decide_action() -> void:
 	
 	# PRIORIDAD 4.5: CONSTRUCCIÓN — llevar recursos o construir
 	if v.needs.energy > 30.0 and v.needs.age_category == "adult":
-		var bm = v.get_node_or_null("/root/Main/BuildingManager")
-		if bm:
+		if _bm:
 			# Primero: ¿hay sitios que necesiten recursos?
-			var site_res: Dictionary = bm.get_site_needing_resources()
+			var site_res: Dictionary = _bm.get_site_needing_resources()
 			if not site_res.is_empty():
 				var cs := ConstructionState.new(v, site_res)
 				v._change_state(cs)
@@ -88,7 +89,7 @@ func decide_action() -> void:
 				return
 			
 			# Segundo: ¿hay sitios listos para construir?
-			var site_build: Dictionary = bm.get_site_needing_builders()
+			var site_build: Dictionary = _bm.get_site_needing_builders()
 			if not site_build.is_empty():
 				var cs := ConstructionState.new(v, site_build)
 				v._change_state(cs)

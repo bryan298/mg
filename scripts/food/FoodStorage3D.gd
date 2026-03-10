@@ -38,7 +38,8 @@ func add_food(food_id: String, qty: int = 1) -> int:
 
 func take_best_food(prefer_cooked: bool = true):
 	if items.is_empty(): return null
-	var scored: Array = []
+	var best_item = null
+	var best_score: float = - INF
 	for item in items:
 		if item.quantity <= 0: continue
 		var data: Dictionary = _FDB.get_food(item.food_id)
@@ -48,21 +49,21 @@ func take_best_food(prefer_cooked: bool = true):
 		score += data.get("quality", 0) * 10.0
 		score += data.get("nutrition", 0) * 0.2
 		if data.get("requires_cooking", false): score -= 20.0
-		scored.append({"item": item, "score": score})
-	if scored.is_empty(): return null
-	scored.sort_custom(func(a, b): return a["score"] > b["score"])
-	var best = scored[0]["item"]
-	if best.quantity > 1:
-		best.quantity -= 1
-		var taken := _FI.new(best.food_id, 1, false)
-		taken.freshness = best.freshness
-		taken._spoil_days_left = best._spoil_days_left
+		if score > best_score:
+			best_score = score
+			best_item = item
+	if best_item == null: return null
+	if best_item.quantity > 1:
+		best_item.quantity -= 1
+		var taken := _FI.new(best_item.food_id, 1, false)
+		taken.freshness = best_item.freshness
+		taken._spoil_days_left = best_item._spoil_days_left
 		taken.unstore()
 		return taken
 	else:
-		items.erase(best)
-		best.unstore()
-		return best
+		items.erase(best_item)
+		best_item.unstore()
+		return best_item
 
 
 func process_daily_decay(season: int) -> Dictionary:

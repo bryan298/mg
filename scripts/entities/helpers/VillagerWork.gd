@@ -6,10 +6,28 @@ extends RefCounted
 
 const _FoodDB = preload("res://scripts/food/FoodDatabase3D.gd")
 
+const FOOD_TYPES: Array[String] = ["berries", "apple", "cooked_meat", "vegetable", "bread", "raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"]
+
 var v: Variant # Referencia al villager
+
+# Cache de pilas de recursos (evita get_nodes_in_group cada llamada)
+var _cached_piles: Array = []
+var _pile_cache_timer: float = 0.0
+const PILE_CACHE_TTL: float = 1.5 # Segundos de vida del cache
 
 func _init(villager) -> void:
 	v = villager
+
+func _get_piles() -> Array:
+	"""Obtener pilas cacheadas. Refresca cada 1.5s."""
+	var now: float = Time.get_ticks_msec() / 1000.0
+	if now - _pile_cache_timer > PILE_CACHE_TTL:
+		_pile_cache_timer = now
+		if v.is_inside_tree():
+			_cached_piles = v.get_tree().get_nodes_in_group("resource_piles")
+		else:
+			_cached_piles = []
+	return _cached_piles
 
 
 # ═══ LEÑADOR ═══
@@ -112,7 +130,7 @@ func find_tree_pos() -> Vector3:
 func pickup_ground_resources() -> void:
 	"""Recoger recursos de pilas del suelo."""
 	if not v.is_inside_tree(): return
-	var piles = v.get_tree().get_nodes_in_group("resource_piles")
+	var piles = _get_piles()
 	for child in piles:
 		if not is_instance_valid(child): continue
 		if v.global_position.distance_to(child.global_position) > 3.0: continue
@@ -147,14 +165,13 @@ func deposit_inventory() -> void:
 	var gm = v._gm
 	var fm = v._fm
 	
-	var food_types: Array[String] = ["berries", "apple", "cooked_meat", "vegetable", "bread", "raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"]
 	var overflow: Dictionary = {} # food_id -> cantidad que no cupo
 	
 	for res in v.inventory.keys():
 		var amount: int = v.inventory[res]
 		if amount <= 0: continue
 		
-		if res in food_types and fm and fm.has_method("add_food_to_village"):
+		if res in FOOD_TYPES and fm and fm.has_method("add_food_to_village"):
 			var added: int = fm.add_food_to_village(res, amount)
 			var leftover: int = amount - added
 			if leftover > 0:
@@ -185,7 +202,7 @@ func deposit_inventory() -> void:
 
 func has_ground_resources_nearby() -> bool:
 	if not v.is_inside_tree(): return false
-	var piles = v.get_tree().get_nodes_in_group("resource_piles")
+	var piles = _get_piles()
 	for child in piles:
 		if not is_instance_valid(child): continue
 		var amount: int = child.get_meta("resource_amount", 0)
@@ -199,7 +216,7 @@ func find_nearest_ground_pile() -> Vector3:
 	if not v.is_inside_tree(): return Vector3.ZERO
 	var best_pos: Vector3 = Vector3.ZERO
 	var best_dist: float = 30.0
-	var piles = v.get_tree().get_nodes_in_group("resource_piles")
+	var piles = _get_piles()
 	for child in piles:
 		if not is_instance_valid(child): continue
 		var amount: int = child.get_meta("resource_amount", 0)

@@ -79,24 +79,16 @@ var _camp_pos: Vector3 = Vector3.ZERO
 @warning_ignore("unused_private_class_variable")
 var _idle_time: float = 0.0
 
-# ── Leñador ──────────────────────────────────────────────
-@warning_ignore("unused_private_class_variable")
+# ── Leñador (accedidos por VillagerWork/LumberjackState) ──
 var _target_tree_idx: int = -1
-@warning_ignore("unused_private_class_variable")
 var _chop_timer: float = 0.0
-@warning_ignore("unused_private_class_variable")
 var _last_food_name: String = ""
-@warning_ignore("unused_private_class_variable")
 var _last_food_icon: String = ""
-@warning_ignore("unused_private_class_variable")
 var _last_food_id: String = ""
 
-# ── Visual (usados por VillagerVisual helper) ────────────
-@warning_ignore("unused_private_class_variable")
+# ── Visual (accedidos por VillagerVisual helper) ────────────
 var _model: Node3D = null
-@warning_ignore("unused_private_class_variable")
 var _anim_player: AnimationPlayer = null
-@warning_ignore("unused_private_class_variable")
 var _current_anim: String = ""
 var _anim_timer: float = 0.0
 var _state_time: float = 0.0 # Anti-stuck: tiempo acumulado en estado actual
@@ -283,7 +275,7 @@ func _physics_process(delta: float) -> void:
 		velocity.z = 0
 		# Terreno simplificado: solo cada 3 frames
 		if is_ai_frame and _world:
-			var ty: float = _world.get_height(global_position.x, global_position.z)
+			var ty: float = _world.get_height_cached(global_position.x, global_position.z)
 			if is_finite(ty):
 				global_position.y = ty
 			if not global_position.is_finite() or global_position.y < -50.0:
@@ -293,7 +285,7 @@ func _physics_process(delta: float) -> void:
 	# ══ LOD 0: físicas completas (código original) ══
 	# Terreno — snap suave para evitar jitter en pendientes
 	if _world:
-		var ty: float = _world.get_height(global_position.x, global_position.z)
+		var ty: float = _world.get_height_cached(global_position.x, global_position.z)
 		if is_finite(ty):
 			var diff: float = abs(global_position.y - ty)
 			if diff > 3.0:
@@ -410,34 +402,9 @@ func _run_state(delta: float, _speed: float) -> void:
 		_sync_state_enum()
 
 func _sync_state_enum() -> void:
-	"""Sincronizar el enum State con el nombre del estado actual."""
+	"""Sincronizar el enum State con el estado actual — O(1) via get_state_enum()."""
 	if not current_state: return
-	var sn: String = current_state.get_state_name()
-	match sn:
-		"IDLE": state = State.IDLE
-		"WANDERING": state = State.WANDERING
-		"WALKING_HOME": state = State.WALKING_HOME
-		"SLEEPING": state = State.SLEEPING
-		"EATING": state = State.EATING
-		"DRINKING": state = State.DRINKING
-		"SOCIALIZING": state = State.SOCIALIZING
-		"EXHAUSTED": state = State.EXHAUSTED
-		"RESTING_SIT": state = State.RESTING_SIT
-		"GATHERING_WALK": state = State.GATHERING_WALK
-		"GATHERING_PICKUP": state = State.GATHERING_PICKUP
-		"GATHERING_RETURN": state = State.GATHERING_RETURN
-		"LUMBERJACK_SEARCH": state = State.LUMBERJACK_SEARCH
-		"LUMBERJACK_WALK": state = State.LUMBERJACK_WALK
-		"LUMBERJACK_CHOP": state = State.LUMBERJACK_CHOP
-		"LUMBERJACK_RETURN": state = State.LUMBERJACK_RETURN
-		"FETCHING_WATER": state = State.FETCHING_WATER
-		"CARRYING_WATER": state = State.CARRYING_WATER
-		"FETCHING_FOOD": state = State.FETCHING_FOOD
-		"DEPOSITING": state = State.DEPOSITING
-		"FLEEING_WOLF": state = State.FLEEING_WOLF
-		"HIDING": state = State.HIDING
-		"HAULING_TO_SITE": state = State.HAULING_TO_SITE
-		"CONSTRUCTING": state = State.CONSTRUCTING
+	state = current_state.get_state_enum() as State
 
 
 # ════════════════════════════════════════════════════════════

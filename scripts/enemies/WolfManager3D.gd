@@ -7,12 +7,12 @@ extends Node
 
 const WOLF_SCRIPT = preload("res://scripts/enemies/Wolf3D.gd")
 
-var dens: Array[Dictionary] = []  # {position, wolves, max_wolves, base_max}
+var dens: Array[Dictionary] = [] # {position, wolves, max_wolves, base_max}
 var _world: Node3D = null
 var _gm: Node = null
-var _wolf_pool: Array[CharacterBody3D] = []  # Pool de lobos reciclables
+var _wolf_pool: Array[CharacterBody3D] = [] # Pool de lobos reciclables
 
-var _spawn_timer: float = 30.0   # Primer check a los 30s
+var _spawn_timer: float = 30.0 # Primer check a los 30s
 
 const DEN_MIN_DIST_FROM_CAMP: float = 40.0
 const DEN_MAX_DIST_FROM_CAMP: float = 80.0
@@ -21,18 +21,18 @@ const MAX_DENS: int = 3
 # ── Lobos base por guarida según estación ────────────────────
 # season 0=Primavera, 1=Verano, 2=Otoño, 3=Invierno
 const SEASON_PACK_SIZE: Dictionary = {
-	0: {"min": 2, "max": 3},   # Primavera — manadas pequeñas, lobos activos pero pocos
-	1: {"min": 2, "max": 4},   # Verano — moderado
-	2: {"min": 4, "max": 6},   # Otoño — crecen las manadas
-	3: {"min": 6, "max": 9},   # Invierno — máxima amenaza, hambre extrema
+	0: {"min": 2, "max": 3}, # Primavera — manadas pequeñas, lobos activos pero pocos
+	1: {"min": 2, "max": 4}, # Verano — moderado
+	2: {"min": 4, "max": 6}, # Otoño — crecen las manadas
+	3: {"min": 6, "max": 9}, # Invierno — máxima amenaza, hambre extrema
 }
 
 # Intervalo de respawn según estación (segundos)
 const SEASON_SPAWN_INTERVAL: Dictionary = {
-	0: 120.0,  # Primavera — lento
-	1: 90.0,   # Verano — moderado
-	2: 60.0,   # Otoño — más frecuente
-	3: 35.0,   # Invierno — muy frecuente
+	0: 120.0, # Primavera — lento
+	1: 90.0, # Verano — moderado
+	2: 60.0, # Otoño — más frecuente
+	3: 35.0, # Invierno — muy frecuente
 }
 
 # Probabilidad de respawn (0.0-1.0) por estación
@@ -46,10 +46,10 @@ const SEASON_RESPAWN_CHANCE: Dictionary = {
 # Proporción de alfas y cachorros por estación
 # [alfa_chance, pup_chance, resto=normal]
 const SEASON_WOLF_COMPOSITION: Dictionary = {
-	0: {"alpha": 0.10, "pup": 0.40},  # Primavera: muchos cachorros nacen
-	1: {"alpha": 0.12, "pup": 0.25},  # Verano: equilibrado
-	2: {"alpha": 0.18, "pup": 0.15},  # Otoño: más alfas
-	3: {"alpha": 0.25, "pup": 0.08},  # Invierno: principalmente adultos y alfas
+	0: {"alpha": 0.10, "pup": 0.40}, # Primavera: muchos cachorros nacen
+	1: {"alpha": 0.12, "pup": 0.25}, # Verano: equilibrado
+	2: {"alpha": 0.18, "pup": 0.15}, # Otoño: más alfas
+	3: {"alpha": 0.25, "pup": 0.08}, # Invierno: principalmente adultos y alfas
 }
 
 
@@ -102,7 +102,7 @@ func _create_dens() -> void:
 				"position": pos,
 				"wolves": [] as Array[CharacterBody3D],
 				"max_wolves": base_max,
-				"base_max": base_max,  # Guardar base para ajustar por estación
+				"base_max": base_max, # Guardar base para ajustar por estación
 			})
 
 			_create_den_visual(pos)
@@ -170,10 +170,10 @@ func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 		wolf.set_process(true)
 		wolf.set("is_alive", true)
 		wolf.set("wolf_type", wolf_type)
-		wolf.set("state", 0)  # IDLE
+		wolf.set("state", 0) # IDLE
 		wolf.den_pos = den["position"]
 		wolf.collision_layer = 4
-		wolf.scale = Vector3.ONE  # Reiniciar escala (se hizo 0 al morir)
+		wolf.scale = Vector3.ONE # Reiniciar escala (se hizo 0 al morir)
 		# Reiniciar stats según tipo
 		match wolf_type:
 			"pup": wolf.health = 30.0; wolf.speed = 1.5; wolf.damage = 4.0
@@ -240,8 +240,11 @@ func _process(delta: float) -> void:
 	if _spawn_timer <= 0.0:
 		_spawn_timer = spawn_interval
 		_respawn_wolves_seasonal(season)
+		# Reciclar lobos muertos al pool (antes: cada frame, ahora: cada spawn interval)
+		_recycle_dead_wolves()
 
-	# ── Reciclar lobos muertos al pool ──
+
+func _recycle_dead_wolves() -> void:
 	for den in dens:
 		var alive: Array[CharacterBody3D] = []
 		for w in den["wolves"]:
@@ -300,7 +303,7 @@ func _respawn_wolves_seasonal(season: int) -> void:
 			_gm.emit_signal("notification", msg, "warning" if season == 3 else "info")
 
 	if OS.is_debug_build():
-		print("[Lobos] 🔄 Estación %s — %d lobos respawneados" % [["Primavera","Verano","Otoño","Invierno"][season], spawned_total])
+		print("[Lobos] 🔄 Estación %s — %d lobos respawneados" % [["Primavera", "Verano", "Otoño", "Invierno"][season], spawned_total])
 
 
 func _on_season_changed(new_season: int, _old_season: int) -> void:

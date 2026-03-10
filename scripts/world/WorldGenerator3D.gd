@@ -116,6 +116,13 @@ var _water_grid_w: int = 0
 var _water_grid_h: int = 0
 var _water_grid_ready: bool = false
 
+# ── Caché de alturas (O(1) lookups con interpolación bilineal) ──
+const HEIGHT_GRID_RES: float = 1.0 # 1 celda = 1×1 unidad (alta precisión)
+var _height_grid: PackedFloat32Array
+var _height_grid_w: int = 0
+var _height_grid_h: int = 0
+var _height_grid_ready: bool = false
+
 
 func _ready() -> void:
 	# ══ SOLO SETUP RÁPIDO — nada pesado aquí ══
@@ -194,8 +201,11 @@ func generate_world() -> void:
 	await _emit_progress("Generando minimapa...", 0.80)
 	_generate_minimap_image()
 	
-	await _emit_progress("Construyendo grid de agua...", 0.85)
+	await _emit_progress("Construyendo grid de agua...", 0.82)
 	_build_water_grid()
+	
+	await _emit_progress("Cacheando alturas...", 0.87)
+	_build_height_grid()
 	
 	if island_shape:
 		await _emit_progress("Construyendo océano...", 0.90)
@@ -383,28 +393,11 @@ func get_height(x: float, z: float) -> float:
 
 		# Aplanar tributarios
 		for trib in _tributaries:
-			var pts: PackedVector2Array = trib.get("points", PackedVector2Array())
-			if pts.is_empty(): continue
-			# Buscar distancia rápida al tributario
-			var pos := Vector2(x, z)
-			var best_d: float = INF
-			var best_lt: float = 0.0
-			var total: int = pts.size()
-			for i in range(total - 1):
-				var a: Vector2 = pts[i]
-				var b: Vector2 = pts[i + 1]
-				var ab: Vector2 = b - a
-				var ab_sq: float = ab.length_squared()
-				if ab_sq < 0.001: continue
-				var proj: float = clampf((pos - a).dot(ab) / ab_sq, 0.0, 1.0)
-				var closest: Vector2 = a + ab * proj
-				var d: float = pos.distance_to(closest)
-				if d < best_d:
-					best_d = d
-					best_lt = (float(i) + proj) / float(total - 1)
-			var tw: float = _get_trib_width(trib, best_lt) * 0.5
-			if best_d < tw + 7.0:
-				var t: float = clampf((best_d - tw) / 7.0, 0.0, 1.0)
+			var info: Dictionary = _get_nearest_trib_info(trib, x, z)
+			if info.dist >= INF: continue
+			var tw: float = _get_trib_width(trib, info.t) * 0.5
+			if info.dist < tw + 7.0:
+				var t: float = clampf((info.dist - tw) / 7.0, 0.0, 1.0)
 				h *= t * t
 
 	# Aplanar lagos orgánicos (SOLO fuera del océano)
@@ -522,27 +515,11 @@ func _get_ground_color(x: float, z: float) -> Color:
 
 		# Ribera de tributarios
 		for trib in _tributaries:
-			var pts: PackedVector2Array = trib.get("points", PackedVector2Array())
-			if pts.is_empty(): continue
-			var pos := Vector2(x, z)
-			var best_d: float = INF
-			var best_lt: float = 0.0
-			var total: int = pts.size()
-			for i in range(total - 1):
-				var a: Vector2 = pts[i]
-				var b: Vector2 = pts[i + 1]
-				var ab: Vector2 = b - a
-				var ab_sq: float = ab.length_squared()
-				if ab_sq < 0.001: continue
-				var proj: float = clampf((pos - a).dot(ab) / ab_sq, 0.0, 1.0)
-				var closest: Vector2 = a + ab * proj
-				var d: float = pos.distance_to(closest)
-				if d < best_d:
-					best_d = d
-					best_lt = (float(i) + proj) / float(total - 1)
-			var tw: float = _get_trib_width(trib, best_lt) * 0.5
-			if best_d < tw + 4.0:
-				var t: float = clampf(1.0 - (best_d - tw) / 4.0, 0.0, 0.6)
+			var info: Dictionary = _get_nearest_trib_info(trib, x, z)
+			if info.dist >= INF: continue
+			var tw: float = _get_trib_width(trib, info.t) * 0.5
+			if info.dist < tw + 4.0:
+				var t: float = clampf(1.0 - (info.dist - tw) / 4.0, 0.0, 0.6)
 				c = c.lerp(Color(0.58, 0.48, 0.32), t)
 
 	# Ribera de lagos orgánicos
@@ -722,30 +699,34 @@ func _is_river(x: float, z: float) -> bool:
 	var hw: float = _get_river_width_at_t(t) * 0.5 + 0.8
 	return dist < hw
 
+func _get_nearest_trib_info(trib: Dictionary, x: float, z: float) -> Dictionary:
+	"""Buscar distancia y t al punto más cercano de un tributario. Reutilizable."""
+	var pts: PackedVector2Array = trib.get("points", PackedVector2Array())
+	if pts.is_empty(): return {"dist": INF, "t": 0.0}
+	var pos := Vector2(x, z)
+	var best_dist_sq: float = INF
+	var best_local_t: float = 0.0
+	var total_pts: int = pts.size()
+	for i in range(total_pts - 1):
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var ab: Vector2 = b - a
+		var ab_len_sq: float = ab.length_squared()
+		if ab_len_sq < 0.001: continue
+		var proj: float = clampf((pos - a).dot(ab) / ab_len_sq, 0.0, 1.0)
+		var closest: Vector2 = a + ab * proj
+		var d: float = pos.distance_squared_to(closest)
+		if d < best_dist_sq:
+			best_dist_sq = d
+			best_local_t = (float(i) + proj) / float(total_pts - 1)
+	return {"dist": sqrt(best_dist_sq), "t": best_local_t}
+
 func _is_tributary(x: float, z: float) -> bool:
 	for trib in _tributaries:
-		var pts: PackedVector2Array = trib.get("points", PackedVector2Array())
-		if pts.is_empty(): continue
-		var pos := Vector2(x, z)
-		var best_dist: float = INF
-		var best_local_t: float = 0.0
-		var total_pts: int = pts.size()
-		# Búsqueda rápida
-		for i in range(total_pts - 1):
-			var a: Vector2 = pts[i]
-			var b: Vector2 = pts[i + 1]
-			var ab: Vector2 = b - a
-			var ab_len_sq: float = ab.length_squared()
-			if ab_len_sq < 0.001: continue
-			var proj: float = clampf((pos - a).dot(ab) / ab_len_sq, 0.0, 1.0)
-			var closest: Vector2 = a + ab * proj
-			var d: float = pos.distance_squared_to(closest)
-			if d < best_dist:
-				best_dist = d
-				best_local_t = (float(i) + proj) / float(total_pts - 1)
-		best_dist = sqrt(best_dist)
-		var tw: float = _get_trib_width(trib, best_local_t)
-		if best_dist < tw * 0.5 + 0.4: return true
+		var info: Dictionary = _get_nearest_trib_info(trib, x, z)
+		if info.dist >= INF: continue
+		var tw: float = _get_trib_width(trib, info.t)
+		if info.dist < tw * 0.5 + 0.4: return true
 	return false
 
 func _get_trib_width(trib: Dictionary, t: float) -> float:
@@ -1017,6 +998,55 @@ func _build_water_grid() -> void:
 	_water_grid_ready = true
 	if OS.is_debug_build():
 		print("[World] 💧 Water grid: %dx%d (%d celdas)" % [_water_grid_w, _water_grid_h, _water_grid_w * _water_grid_h])
+
+
+func _build_height_grid() -> void:
+	"""Precalcular grilla de alturas para O(1) lookups con interpolación bilineal."""
+	var ws: float = world_size * 2.0
+	_height_grid_w = int(ws / HEIGHT_GRID_RES) + 2 # +2 para margen de interpolación
+	_height_grid_h = int(ws / HEIGHT_GRID_RES) + 2
+	_height_grid.resize(_height_grid_w * _height_grid_h)
+	
+	for gz in range(_height_grid_h):
+		for gx in range(_height_grid_w):
+			var wx: float = gx * HEIGHT_GRID_RES
+			var wz: float = gz * HEIGHT_GRID_RES
+			_height_grid[gz * _height_grid_w + gx] = get_height(wx, wz)
+	
+	_height_grid_ready = true
+	var mem_kb: float = (_height_grid_w * _height_grid_h * 4) / 1024.0
+	if OS.is_debug_build():
+		print("[World] ⛰️ Height grid: %dx%d (%.1f KB) — O(1) lookups habilitados" % [_height_grid_w, _height_grid_h, mem_kb])
+
+
+func get_height_cached(x: float, z: float) -> float:
+	"""Altura con interpolación bilineal desde la caché. O(1) en vez de O(n)."""
+	if not _height_grid_ready:
+		return get_height(x, z)
+	
+	var fx: float = x / HEIGHT_GRID_RES
+	var fz: float = z / HEIGHT_GRID_RES
+	var gx: int = int(fx)
+	var gz: int = int(fz)
+	
+	# Clamp a los bordes
+	if gx < 0 or gz < 0 or gx >= _height_grid_w - 1 or gz >= _height_grid_h - 1:
+		return get_height(x, z) # Fallback para bordes
+	
+	# Fracciones para interpolación
+	var tx: float = fx - float(gx)
+	var tz: float = fz - float(gz)
+	
+	# 4 puntos de la celda
+	var h00: float = _height_grid[gz * _height_grid_w + gx]
+	var h10: float = _height_grid[gz * _height_grid_w + gx + 1]
+	var h01: float = _height_grid[(gz + 1) * _height_grid_w + gx]
+	var h11: float = _height_grid[(gz + 1) * _height_grid_w + gx + 1]
+	
+	# Interpolación bilineal
+	var h0: float = h00 + (h10 - h00) * tx
+	var h1: float = h01 + (h11 - h01) * tx
+	return h0 + (h1 - h0) * tz
 
 func _is_water(x: float, z: float) -> bool:
 	if river_enabled:

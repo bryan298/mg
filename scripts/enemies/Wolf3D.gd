@@ -224,7 +224,7 @@ func _physics_process(delta: float) -> void:
 	
 	# Terreno — lerp suave + safety
 	if _world:
-		var ty: float = _world.get_height(global_position.x, global_position.z)
+		var ty: float = _world.get_height_cached(global_position.x, global_position.z)
 		if is_finite(ty):
 			global_position.y = lerp(global_position.y, ty, 10.0 * delta)
 		if not global_position.is_finite() or global_position.y < -50.0:

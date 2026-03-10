@@ -5,7 +5,7 @@ extends RefCounted
 ##  Cada estado hereda de esta clase y sobreescribe los métodos
 ## ═══════════════════════════════════════════════════════════
 
-var villager: CharacterBody3D  # Referencia al aldeano
+var villager: CharacterBody3D # Referencia al aldeano
 
 func _init(v: CharacterBody3D) -> void:
 	villager = v
@@ -25,3 +25,7 @@ func exit() -> void:
 ## Helper: nombre del estado para debug
 func get_state_name() -> String:
 	return "BaseState"
+
+## Retorna el enum State directamente — O(1) en vez del match de 24 strings
+func get_state_enum() -> int:
+	return 0 # State.IDLE por defecto — override en subclases

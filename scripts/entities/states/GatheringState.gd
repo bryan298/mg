@@ -14,6 +14,13 @@ func get_state_name() -> String:
 		Phase.RETURN: return "GATHERING_RETURN"
 	return "GATHERING"
 
+func get_state_enum() -> int:
+	match phase:
+		Phase.WALK: return 9 # State.GATHERING_WALK
+		Phase.PICKUP: return 10 # State.GATHERING_PICKUP
+		Phase.RETURN: return 11 # State.GATHERING_RETURN
+	return 9
+
 func physics_update(delta: float) -> VillagerState:
 	match phase:
 		Phase.WALK:
