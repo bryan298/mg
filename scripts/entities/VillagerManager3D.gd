@@ -19,7 +19,7 @@ const LOD_UPDATE_INTERVAL: float = 1.0 # Actualizar LOD cada 1 segundo
 # ── MultiMesh para LOD 1 (batched rendering) ──────
 var _villager_mm: Node = null # VillagerMultiMesh instance
 
-const INITIAL_VILLAGERS: int = 5
+const INITIAL_VILLAGERS: int = 100
 const NAMES: Array[String] = [
 	"Aldric", "Brunhild", "Conrad", "Dagmar", "Erika",
 	"Falk", "Greta", "Hans", "Ingrid", "Klaus",
