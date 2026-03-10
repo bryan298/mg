@@ -10,8 +10,8 @@ signal villager_died(villager_name: String, cause: String)
 var DEBUG_LOGS: bool = false
 
 # ── LOD System para 500+ aldeanos ─────────────────
-const LOD_FULL_DIST: float = 40.0 # LOD 0: físicas completas + visual
-const LOD_SIMPLIFIED_DIST: float = 100.0 # LOD 1: movimiento directo
+const LOD_FULL_DIST: float = 25.0 # LOD 0: físicas completas + visual
+const LOD_SIMPLIFIED_DIST: float = 60.0 # LOD 1: movimiento directo
 # > LOD_SIMPLIFIED_DIST = LOD 2: lógica mínima, invisible
 var _lod_timer: float = 0.0
 const LOD_UPDATE_INTERVAL: float = 1.0 # Actualizar LOD cada 1 segundo

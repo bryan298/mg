@@ -65,17 +65,17 @@ func _apply_type_stats() -> void:
 		"fawn":
 			speed = 1.6
 			health = 20.0
-			DETECTION_RANGE = 14.0
+			DETECTION_RANGE = 5.0
 			FLEE_SPEED_MULT = 1.8
 		"doe":
 			speed = 2.2
 			health = 35.0
-			DETECTION_RANGE = 18.0
+			DETECTION_RANGE = 7.0
 			FLEE_SPEED_MULT = 1.636
 		"buck":
 			speed = 2.8
 			health = 55.0
-			DETECTION_RANGE = 22.0
+			DETECTION_RANGE = 8.0
 			FLEE_SPEED_MULT = 1.786
 
 

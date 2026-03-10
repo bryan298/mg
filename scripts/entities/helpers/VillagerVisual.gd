@@ -74,15 +74,17 @@ func _play_animation(anim_name: String) -> void:
 
 
 func _add_label_and_collision() -> void:
-	v._name_label = Label3D.new()
-	v._name_label.text = v.villager_name
-	v._name_label.position.y = 1.0
-	v._name_label.font_size = 28
-	v._name_label.pixel_size = 0.004
-	v._name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	v._name_label.no_depth_test = true
-	v._name_label.modulate = Color(1, 1, 1, 0.85)
-	v.add_child(v._name_label)
+	# Label3D solo en debug (ahorra draw calls en producción)
+	if OS.is_debug_build():
+		v._name_label = Label3D.new()
+		v._name_label.text = v.villager_name
+		v._name_label.position.y = 1.0
+		v._name_label.font_size = 28
+		v._name_label.pixel_size = 0.004
+		v._name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		v._name_label.no_depth_test = true
+		v._name_label.modulate = Color(1, 1, 1, 0.85)
+		v.add_child(v._name_label)
 	
 	var col := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()

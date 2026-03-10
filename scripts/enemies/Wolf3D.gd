@@ -46,8 +46,8 @@ var _model: Node3D = null
 var _anim_player: AnimationPlayer = null
 var _current_anim: String = ""
 
-const DETECTION_RANGE: float = 20.0
-const DETECTION_RANGE_NIGHT: float = 30.0
+const DETECTION_RANGE: float = 10.0
+const DETECTION_RANGE_NIGHT: float = 20.0
 const ATTACK_RANGE: float = 2.0
 const ROAM_RADIUS: float = 25.0
 const DEN_RETURN_DIST: float = 40.0

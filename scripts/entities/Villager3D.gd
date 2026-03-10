@@ -31,7 +31,7 @@ const WANDER_RADIUS: float = 30.0
 const CHOP_DURATION: float = 3.0
 
 # ── Detección de lobos ───────────────────────────────────
-const WOLF_DETECT_RANGE: float = 9.0 # Distancia a la que detectan lobos
+const WOLF_DETECT_RANGE: float = 2.0 # Distancia a la que detectan lobos
 const WOLF_DETECT_INTERVAL: float = 0.5 # Cada cuánto escanear (performance)
 var _wolf_detect_timer: float = 0.0
 
@@ -205,16 +205,16 @@ func _physics_process(delta: float) -> void:
 	_state_time += delta # Acumulador anti-stuck
 	if _eat_cooldown > 0.0: _eat_cooldown -= delta
 	
-	# ══ STAGGERED AI: operaciones pesadas cada 3 frames ══
+	# ══ STAGGERED AI: operaciones pesadas cada 4 frames ══
 	# Cada aldeano tiene un offset diferente para distribuir la carga
 	var frame: int = Engine.get_physics_frames()
-	var my_offset: int = get_instance_id() % 3
-	var is_ai_frame: bool = (frame % 3) == my_offset
+	var my_offset: int = get_instance_id() % 4
+	var is_ai_frame: bool = (frame % 4) == my_offset
 	
 	# ══ LOD 2: solo IA cada 6 frames, invisible ══
 	if _lod_level == 2:
-		if (frame % 6) == (get_instance_id() % 6):
-			var ai_delta: float = delta * 6.0
+		if (frame % 8) == (get_instance_id() % 8):
+			var ai_delta: float = delta * 8.0
 			var is_night: bool = gm.is_night() if gm else false
 			var season: int = gm.season if gm else 0
 			var vm = _vm
@@ -243,8 +243,8 @@ func _physics_process(delta: float) -> void:
 		return
 	
 	if is_ai_frame:
-		# Necesidades — solo cada 3 frames (multiplicar delta ×3)
-		var ai_delta: float = delta * 3.0
+		# Necesidades — solo cada 4 frames (multiplicar delta ×4)
+		var ai_delta: float = delta * 4.0
 		var is_night: bool = gm.is_night() if gm else false
 		var season: int = gm.season if gm else 0
 		var vm = _vm
