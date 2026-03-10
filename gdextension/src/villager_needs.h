@@ -131,6 +131,7 @@ public:
     bool get_gave_birth() const; void set_gave_birth(bool val);
     String get_cause_of_death() const; void set_cause_of_death(const String &val);
     int get_villager_trait() const; void set_villager_trait(int val);
+    Array get_mood_buffs() const; void set_mood_buffs(const Array &val);
 
 protected:
     static void _bind_methods();

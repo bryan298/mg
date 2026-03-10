@@ -4,7 +4,7 @@ extends RefCounted
 ##  de construcción. Muestra recursos y progreso de build.
 ## ═══════════════════════════════════════════════════════════
 
-var bm: Node3D  # BuildingManager
+var bm: Node3D # BuildingManager
 
 
 func _init(building_manager: Node3D) -> void:
@@ -13,13 +13,14 @@ func _init(building_manager: Node3D) -> void:
 
 func update_all() -> void:
 	"""Actualizar barras de progreso de todos los sitios activos."""
+	var camera: Camera3D = bm.get_viewport().get_camera_3d() if bm.get_viewport() else null
 	for site in bm.construction_sites:
 		var state: String = site.get("construction_state", "")
 		if state in ["delivering", "building"]:
-			_update_site_ui(site)
+			_update_site_ui(site, camera)
 
 
-func _update_site_ui(site: Dictionary) -> void:
+func _update_site_ui(site: Dictionary, camera: Camera3D) -> void:
 	var node: Node3D = site.get("node")
 	if not node or not is_instance_valid(node): return
 	
@@ -27,6 +28,15 @@ func _update_site_ui(site: Dictionary) -> void:
 	var ui: Node3D = node.get_node_or_null("ProgressUI")
 	if not ui:
 		ui = _create_progress_ui(node, site)
+	
+	# Orientar el contenedor hacia la cámara (billboard manual)
+	if camera and is_instance_valid(camera):
+		var cam_pos: Vector3 = camera.global_position
+		var ui_pos: Vector3 = ui.global_position
+		var dir: Vector3 = cam_pos - ui_pos
+		dir.y = 0 # Solo rotar en Y para que no se incline
+		if dir.length_squared() > 0.01:
+			ui.look_at(ui_pos - dir, Vector3.UP)
 	
 	_refresh_progress_ui(ui, site)
 
@@ -53,7 +63,6 @@ func _create_progress_ui(parent: Node3D, site: Dictionary) -> Node3D:
 	bg_mat.albedo_color = Color(0.1, 0.1, 0.1, 0.75)
 	bg_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bg_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	bg_mat.no_depth_test = true
 	bg.material_override = bg_mat
 	ui.add_child(bg)
@@ -69,7 +78,6 @@ func _create_progress_ui(parent: Node3D, site: Dictionary) -> Node3D:
 	fill_mat.albedo_color = Color(0.9, 0.65, 0.15, 0.9)
 	fill_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fill_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	fill_mat.no_depth_test = true
 	fill.material_override = fill_mat
 	ui.add_child(fill)

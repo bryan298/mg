@@ -26,7 +26,7 @@ enum State {
 signal before_death(node: CharacterBody3D)
 
 const BASE_SPEED: float = 1.8
-const ARRIVAL_DIST: float = 2.0
+const ARRIVAL_DIST: float = 0.8
 const WANDER_RADIUS: float = 30.0
 const CHOP_DURATION: float = 3.0
 
@@ -162,10 +162,14 @@ func _ready() -> void:
 	# Esperar a que el NavigationServer sincronice el mapa
 	# Esto elimina los errores "invert: Condition det == 0 is true"
 	await get_tree().physics_frame
-	_world = get_tree().get_first_node_in_group("world")
+	# Solo buscar _world si no fue inyectado por VillagerManager
 	if not _world:
-		_world = get_node_or_null("/root/Main/WorldGenerator")
-	if _world:
+		_world = get_tree().get_first_node_in_group("world")
+		if not _world:
+			_world = get_node_or_null("/root/Main/WorldGenerator")
+	
+	# Solo actualizar _camp_pos si no fue pre-inyectado (sigue en ZERO)
+	if _camp_pos == Vector3.ZERO and _world:
 		_camp_pos = _world.get_center()
 		_camp_pos.y = _world.get_height(_camp_pos.x, _camp_pos.z)
 	
@@ -173,7 +177,8 @@ func _ready() -> void:
 	var bm = _bm
 	if bm and bm.has_method("get_camp_pos"):
 		_camp_pos = bm.get_camp_pos()
-	home_pos = _camp_pos
+	if home_pos == Vector3.ZERO:
+		home_pos = _camp_pos
 	state_timer = randf_range(0.5, 2.0)
 	
 	# Inicializar State Machine
@@ -182,6 +187,9 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# No procesar hasta que _ready() complete sus awaits e inicialice la state machine
+	if not current_state: return
+	
 	if not needs.is_alive:
 		if is_alive:
 			_die()
@@ -603,7 +611,7 @@ func _move_toward_target(delta: float, spd: float) -> void:
 		dir.y = 0
 		var current_arr_dist = ARRIVAL_DIST
 		if _target_pos.distance_squared_to(_camp_pos) < 1.0:
-			current_arr_dist = 4.0
+			current_arr_dist = 1.5
 			
 		if dir.length() > current_arr_dist:
 			dir = dir.normalized()
@@ -627,12 +635,15 @@ func _arrived() -> bool:
 	
 	var current_arr_dist = ARRIVAL_DIST
 	if _target_pos.distance_squared_to(_camp_pos) < 1.0:
-		current_arr_dist = 4.0
+		current_arr_dist = 1.5
 		
 	return flat.distance_to(flat_t) < current_arr_dist
 
 
-func _set_visible(vis: bool) -> void: _visual.set_visible(vis)
+func _set_visible(vis: bool) -> void:
+	_visual.set_visible(vis)
+	if _name_label:
+		_name_label.visible = vis
 func _build_visual() -> void: _visual.build_visual()
 func _update_animation(delta: float) -> void: _visual.update_animation(delta)
 

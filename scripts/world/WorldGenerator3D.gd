@@ -5,8 +5,8 @@ extends Node3D
 ##  Sin decoración genérica — solo lo que tiene sentido
 ## ═══════════════════════════════════════════════════════════
 
-@export var world_size: int = 250
-@export var tree_count: int = 8000
+@export var world_size: int = 175
+@export var tree_count: int = 5000
 @export var rock_count: int = 500
 @export var hill_height: float = 8.0
 @export var river_enabled: bool = true
@@ -18,6 +18,8 @@ extends Node3D
 var _tree_scenes: Array[PackedScene] = []
 @warning_ignore("unused_private_class_variable")
 var _pine_scenes: Array[PackedScene] = []
+@warning_ignore("unused_private_class_variable")
+var _palm_scenes: Array[PackedScene] = []
 @warning_ignore("unused_private_class_variable")
 var _rock_scenes: Array[PackedScene] = []
 @warning_ignore("unused_private_class_variable")
@@ -284,7 +286,7 @@ func _island_mask(x: float, z: float) -> float:
 	var ws: float = world_size * 2.0
 	var cx: float = ws * 0.5
 	var cz: float = ws * 0.5
-	var island_radius: float = ws * 0.42 # ~85% del half-size
+	var island_radius: float = ws * 0.36 # ~36% del map size, evita que la isla choque y se corte con el borde del mapa
 	
 	# Distancia normalizada al centro [0, 1+]
 	var dist: float = Vector2(x, z).distance_to(Vector2(cx, cz))
@@ -310,7 +312,7 @@ func _island_mask(x: float, z: float) -> float:
 func _build_ocean() -> void:
 	"""Crear un plano de agua grande debajo de la isla."""
 	var ws: float = world_size * 2.0
-	var ocean_size: float = ws * 1.5 # Océano más grande que el mapa
+	var ocean_size: float = ws * 10.0 # Océano MASIVO para ocultar bordes del mundo
 	
 	var mi := MeshInstance3D.new()
 	mi.name = "OceanPlane"
@@ -320,12 +322,13 @@ func _build_ocean() -> void:
 	mesh.subdivide_depth = 4
 	mi.mesh = mesh
 	mi.position = Vector3(ws * 0.5, -0.15, ws * 0.5) # Ligeramente bajo el nivel de agua
+	mi.extra_cull_margin = 10000.0 # Previene que el océano desaparezca al mover la cámara (Frustum Culling)
 	
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.10, 0.32, 0.55, 0.94)
+	mat.albedo_color = Color(0.08, 0.28, 0.52) # Azul océano profundo, OPACO
 	mat.roughness = 0.04
 	mat.metallic = 0.35
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	# SIN transparencia — el océano tapa todo lo que hay debajo
 	mat.emission_enabled = true
 	mat.emission = Color(0.03, 0.12, 0.28)
 	mat.emission_energy_multiplier = 0.25
@@ -369,8 +372,8 @@ func get_height(x: float, z: float) -> float:
 			return maxf(imask * 2.0, -3.0) # Máximo -3 bajo el agua, evita NaN
 		h *= imask
 
-	# ── Aplanar zonas de agua ──
-	if river_enabled and not _river_points.is_empty():
+	# ── Aplanar zonas de agua (SOLO fuera del océano) ──
+	if h > 0.0 and river_enabled and not _river_points.is_empty():
 		var dist_r: float = _get_river_dist(x, z)
 		var rt: float = _get_nearest_river_t(x, z)
 		var rw: float = _get_river_width_at_t(rt) * 0.5
@@ -404,11 +407,12 @@ func get_height(x: float, z: float) -> float:
 				var t: float = clampf((best_d - tw) / 7.0, 0.0, 1.0)
 				h *= t * t
 
-	# Aplanar lagos org\u00e1nicos
-	var shore_d: float = _lake_shore_distance(x, z)
-	if shore_d < 10.0:
-		var t: float = clampf(shore_d / 10.0, 0.0, 1.0)
-		h *= t * t
+	# Aplanar lagos orgánicos (SOLO fuera del océano)
+	if h > 0.0:
+		var shore_d: float = _lake_shore_distance(x, z)
+		if shore_d < 10.0:
+			var t: float = clampf(shore_d / 10.0, 0.0, 1.0)
+			h *= t * t
 
 	# ── Aplanar campamento central ──
 	var dc_sq: float = Vector2(x, z).distance_squared_to(Vector2(_center.x, _center.z))
@@ -498,8 +502,17 @@ func _get_ground_color(x: float, z: float) -> Color:
 		var rock_col := Color(0.48, 0.44, 0.36).lerp(Color(0.55, 0.52, 0.42), m + 0.5)
 		c = c.lerp(rock_col, t * 0.8)
 
-	# Ribera arenosa
-	if river_enabled and not _river_points.is_empty():
+	# Costa arenosa (amarillo playa) en alturas bajas y en el agua poco profunda
+	if h > -1.0 and h < 0.7:
+		var sand_t: float = 1.0
+		if h > 0.2:
+			sand_t = clampf(1.0 - ((h - 0.2) / 0.5), 0.0, 1.0)
+		# Variación en la arena
+		var sand_col := Color(0.82, 0.76, 0.48).lerp(Color(0.85, 0.80, 0.55), m + 0.5)
+		c = c.lerp(sand_col, sand_t * 0.95)
+
+	# Ribera arenosa (ríos) SOLO si no estamos ya en la playa
+	if h > 0.3 and river_enabled and not _river_points.is_empty():
 		var dist_r: float = _get_river_dist(x, z)
 		var rt: float = _get_nearest_river_t(x, z)
 		var rw: float = _get_river_width_at_t(rt) * 0.5
@@ -846,13 +859,17 @@ func _plan_tributaries() -> void:
 
 func _plan_lakes() -> void:
 	var ws: float = world_size * 2.0
-	var lake_count: int = randi_range(2, 5) # Más lagos para mapa grande
+	var lake_count: int = 1 # El usuario pidió exactamente 1 lago
 	for _i in range(lake_count):
 		for _a in range(40):
-			var lx: float = randf_range(25, ws - 25)
-			var lz: float = randf_range(25, ws - 25)
-			var lr: float = randf_range(7, 12)
-			if Vector2(lx, lz).distance_to(Vector2(_center.x, _center.z)) < 38.0: continue
+			var lx: float = randf_range(50, ws - 50)
+			var lz: float = randf_range(50, ws - 50)
+			var lr: float = randf_range(9, 14)
+			
+			var dist_center: float = Vector2(lx, lz).distance_to(Vector2(_center.x, _center.z))
+			if dist_center < 38.0: continue # No dentro del campamento
+			if dist_center > ws * 0.16: continue # Forzado MUY al centro de la isla
+			
 			if river_enabled and abs(lx - _get_river_x(lz)) < 28.0: continue
 			var ok: bool = true
 			for other in _lakes:
@@ -1005,7 +1022,12 @@ func _is_water(x: float, z: float) -> bool:
 	if river_enabled:
 		if _is_river(x, z): return true
 		if _is_tributary(x, z): return true
-	return _is_lake(x, z)
+	if _is_lake(x, z): return true
+	
+	# Si la altura es menor a 0 (costas/océano de la isla), es agua
+	if get_height(x, z) < 0.0: return true
+	
+	return false
 
 func get_nearest_water(pos: Vector3) -> Vector3:
 	var best_water: Vector3 = pos

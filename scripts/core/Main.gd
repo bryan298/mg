@@ -22,12 +22,22 @@ func _ready() -> void:
 		var center: Vector3 = world_generator.get_center()
 		camera_rig.position = Vector3(center.x, 0, center.z)
 	
-	# 3. Recursos iniciales
+	# 3. Inicializar BuildingManager PRIMERO (registrar campamento con posición real)
+	var bm = get_node_or_null("BuildingManager")
+	if bm and bm.has_method("initialize"):
+		bm.initialize()
+	
+	# 4. Inicializar aldeanos DESPUÉS (necesitan el campamento registrado)
+	var vm = get_node_or_null("VillagerManager")
+	if vm and vm.has_method("initialize"):
+		vm.initialize()
+	
+	# 4. Recursos iniciales
 	await get_tree().process_frame
 	_spawn_starting_piles()
 	_reset_global_resources()
 	
-	# 4. Ocultar pantalla de carga
+	# 5. Ocultar pantalla de carga
 	var lo = get_node_or_null("/root/LoadingOverlay")
 	if lo:
 		lo.hide_loading()

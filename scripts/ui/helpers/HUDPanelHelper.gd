@@ -5,7 +5,7 @@ extends RefCounted
 ##  Maneja: building info display y villager panel refresh
 ## ═══════════════════════════════════════════════════════════
 
-var h: Variant  # Referencia al HUD3D
+var h: Variant # Referencia al HUD3D
 
 func _init(hud) -> void:
 	h = hud
@@ -187,9 +187,12 @@ func refresh_villager_panel() -> void:
 		if i < buffs.size():
 			lbl.visible = true
 			var buff: Dictionary = buffs[i]
-			var buff_color: Color = Color(0.4, 0.9, 0.4) if buff.get("positive", false) else Color(0.9, 0.4, 0.4)
+			var amt: float = buff.get("amount", 0)
+			var is_positive: bool = amt >= 0.0
+			var buff_color: Color = Color(0.4, 0.9, 0.4) if is_positive else Color(0.9, 0.4, 0.4)
 			lbl.add_theme_color_override("font_color", buff_color)
-			lbl.text = "  %s%.0f" % [buff.get("name", "?"), buff.get("amount", 0)]
+			var arrow: String = "▲" if is_positive else "▼"
+			lbl.text = "  %s %s%+.0f" % [arrow, buff.get("name", "?"), amt]
 		else:
 			lbl.visible = false
 	
@@ -198,7 +201,7 @@ func refresh_villager_panel() -> void:
 	for key in v.inventory:
 		if v.inventory[key] > 0: valid_inv_keys.append(key)
 	var needed_labels: int = maxi(valid_inv_keys.size(), 1)
-	while h._inv_container.get_child_count() < needed_labels + 5:  # +5 para bolsillo
+	while h._inv_container.get_child_count() < needed_labels + 5: # +5 para bolsillo
 		var lbl := Label.new()
 		lbl.add_theme_font_size_override("font_size", 9)
 		h._inv_container.add_child(lbl)

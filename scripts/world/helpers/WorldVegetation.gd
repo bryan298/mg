@@ -4,7 +4,7 @@ extends RefCounted
 ##  WorldVegetation.gd — Árboles, Rocas, Campamento y Bayas
 ## ═══════════════════════════════════════════════════════════
 
-var w: Variant  # Referencia a WorldGenerator3D
+var w: Variant # Referencia a WorldGenerator3D
 
 func _init(world) -> void:
 	w = world
@@ -35,14 +35,14 @@ func plant_forests() -> void:
 		# Probabilidades MÁS ALTAS para bosques densos
 		var prob: float = 0.0
 		match biome:
-			w.Biome.FOREST:      prob = 0.92
+			w.Biome.FOREST: prob = 0.92
 			w.Biome.PINE_FOREST: prob = 0.95
-			w.Biome.HIGHLANDS:   prob = 0.40
-			w.Biome.MEADOW:      prob = 0.22
-			w.Biome.WETLAND:     prob = 0.35
+			w.Biome.HIGHLANDS: prob = 0.40
+			w.Biome.MEADOW: prob = 0.22
+			w.Biome.WETLAND: prob = 0.35
 
 		# Forest noise boost más agresivo
-		if fv > 0.1:   prob *= 2.0
+		if fv > 0.1: prob *= 2.0
 		elif fv > 0.0: prob *= 1.3
 		elif fv < -0.2: prob *= 0.15
 		if randf() > prob: continue
@@ -57,9 +57,9 @@ func plant_forests() -> void:
 
 		# Escala más variada y GRANDE
 		var sc: float = randf_range(1.0, 2.5)
-		if biome == w.Biome.FOREST: sc *= randf_range(1.0, 1.3)  # Bosque: árboles más grandes
-		if biome == w.Biome.PINE_FOREST: sc *= randf_range(0.9, 1.4)  # Pinos: muy variados
-		if fv > 0.15: sc *= 1.15  # Zona densa: un poco más grandes
+		if biome == w.Biome.FOREST: sc *= randf_range(1.0, 1.3) # Bosque: árboles más grandes
+		if biome == w.Biome.PINE_FOREST: sc *= randf_range(0.9, 1.4) # Pinos: muy variados
+		if fv > 0.15: sc *= 1.15 # Zona densa: un poco más grandes
 		var sy: float = sc * randf_range(0.85, 1.2)
 		var rot_y: float = randf() * TAU
 		var basis := Basis(Vector3.UP, rot_y).scaled(Vector3(sc, sy, sc))
@@ -79,7 +79,7 @@ func plant_forests() -> void:
 				var cz: float = z + randf_range(-4.0, 4.0)
 				if w._is_water(cx, cz): continue
 				var ch: float = w.get_height(cx, cz)
-				var csc: float = sc * randf_range(0.5, 0.9)  # Más pequeños en el grupo
+				var csc: float = sc * randf_range(0.5, 0.9) # Más pequeños en el grupo
 				var csy: float = csc * randf_range(0.85, 1.15)
 				var cbasis := Basis(Vector3.UP, randf() * TAU).scaled(Vector3(csc, csy, csc))
 				var cxform := Transform3D(cbasis, Vector3(cx, ch, cz))
@@ -90,7 +90,7 @@ func plant_forests() -> void:
 				placed += 1
 
 		if not w._stump_scenes.is_empty() and randf() < 0.18:
-			var spos := Vector3(x + randf_range(-3,3), 0, z + randf_range(-3,3))
+			var spos := Vector3(x + randf_range(-3, 3), 0, z + randf_range(-3, 3))
 			spos.y = w.get_height(spos.x, spos.z)
 			if not w._is_water(spos.x, spos.z):
 				var stump: Node3D = w._pick(w._stump_scenes).instantiate()
@@ -100,7 +100,7 @@ func plant_forests() -> void:
 				w._forest_node.add_child(stump)
 
 		if not w._log_scenes.is_empty() and randf() < 0.15 and fv > -0.1:
-			var lpos := Vector3(x + randf_range(-4,4), 0, z + randf_range(-4,4))
+			var lpos := Vector3(x + randf_range(-4, 4), 0, z + randf_range(-4, 4))
 			lpos.y = w.get_height(lpos.x, lpos.z)
 			if not w._is_water(lpos.x, lpos.z):
 				var lg: Node3D = w._pick(w._log_scenes).instantiate()
@@ -238,7 +238,6 @@ func place_river_details() -> void:
 		w._water_node.add_child(bridge)
 
 
-
 func build_camp() -> void:
 	var camp_y: float = w.get_height(w._center.x, w._center.z)
 	
@@ -283,7 +282,7 @@ func place_berry_bushes() -> void:
 	var group_count: int = randi_range(5, 9)
 	
 	# Recopilar todas las transformaciones para MultiMesh
-	var all_bush_xforms: Dictionary = {}  # scene_idx -> [Transform3D]
+	var all_bush_xforms: Dictionary = {} # scene_idx -> [Transform3D]
 	
 	for _g in range(group_count):
 		var gx: float = 0; var gz: float = 0
@@ -324,7 +323,7 @@ func place_berry_bushes() -> void:
 		w.berry_patches.append({
 			"center": Vector3(gx, w.get_height(gx, gz), gz),
 			"bush_positions": bush_positions,
-			"bushes": [] as Array[Node3D],  # Vacío — ya no son nodos individuales
+			"bushes": [] as Array[Node3D], # Vacío — ya no son nodos individuales
 			"berries": randi_range(80, 120),
 			"max_berries": 120,
 			"regrow_timer": 0.0
@@ -361,22 +360,105 @@ func place_berry_bushes() -> void:
 # ════════════════════════════════════════════════════════════
 
 func scatter_flora() -> void:
-	_scatter_ground_bushes()  # ← NUEVO: arbustos de relleno (lo más impactante)
-	_scatter_forest_debris()  # ← NUEVO: ramas, tocones, troncos en el suelo
+	_scatter_palms() # Palmeras en la arena
+	_scatter_ground_bushes() # arbustos de relleno
+	_scatter_forest_debris() # ramas, tocones, troncos en el suelo
 	_scatter_grass()
 	_scatter_flowers()
 	_scatter_mushrooms()
 	_scatter_ground_plants()
 
 
+func _scatter_palms() -> void:
+	"""Plantar palmeras usando el array _palm_scenes en las zonas de arena (alturas bajas)."""
+	if not w.get("_palm_scenes") or w._palm_scenes.is_empty(): return
+	var ws: float = w.world_size * 2.0
+	var scene_transforms: Dictionary = {}
+	var target_count: int = int(ws * ws * 0.001) # Densidad modesta para la orilla
+	var placed: int = 0
+	var attempts: int = 0
+	
+	while placed < target_count and attempts < target_count * 6:
+		attempts += 1
+		var x: float = randf_range(5, ws - 5)
+		var z: float = randf_range(5, ws - 5)
+		
+		var h: float = w.get_height(x, z)
+		# Solo plantar palmeras cerca del agua (0.0 a 0.6)
+		if h <= 0.0 or h > 0.6: continue
+		if w._is_water(x, z): continue
+		
+		# Evitar plantar exactamente en ríos (las palmeras van en la costa del océano)
+		if w.river_enabled and not w._river_points.is_empty():
+			if w._get_river_dist(x, z) < 15.0: continue
+			
+		var scene_idx: int = randi() % w._palm_scenes.size()
+		# Palmeras inclinadas o rectas
+		var sc: float = randf_range(0.8, 1.8)
+		var sy: float = sc * randf_range(0.8, 1.2)
+		var rot := Vector3(randf_range(-0.1, 0.1), randf() * TAU, randf_range(-0.1, 0.1))
+		var basis := Basis.from_euler(rot).scaled(Vector3(sc, sy, sc))
+		var xform := Transform3D(basis, Vector3(x, h, z))
+		
+		if not scene_transforms.has(scene_idx):
+			scene_transforms[scene_idx] = []
+		scene_transforms[scene_idx].append(xform)
+		placed += 1
+		
+		# Agrupación ocasional (clumps)
+		if randf() < 0.25 and placed < target_count:
+			for _ci in range(randi_range(1, 3)):
+				if placed >= target_count: break
+				var cx: float = x + randf_range(-2.5, 2.5)
+				var cz: float = z + randf_range(-2.5, 2.5)
+				var ch: float = w.get_height(cx, cz)
+				if ch <= 0.0 or ch > 0.6 or w._is_water(cx, cz): continue
+				
+				var csc: float = sc * randf_range(0.6, 0.9)
+				var csy: float = csc * randf_range(0.8, 1.2)
+				var crot := Vector3(randf_range(-0.1, 0.1), randf() * TAU, randf_range(-0.1, 0.1))
+				var cbasis := Basis.from_euler(crot).scaled(Vector3(csc, csy, csc))
+				var cxform := Transform3D(cbasis, Vector3(cx, ch, cz))
+				
+				var c_idx: int = randi() % w._palm_scenes.size()
+				if not scene_transforms.has(c_idx):
+					scene_transforms[c_idx] = []
+				scene_transforms[c_idx].append(cxform)
+				placed += 1
+	
+	# Instanciar multimesh
+	for scene_idx in scene_transforms:
+		var scene: PackedScene = w._palm_scenes[scene_idx]
+		var mesh: Mesh = w._extract_mesh(scene)
+		if not mesh: continue
+		
+		var transforms: Array = scene_transforms[scene_idx]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.instance_count = transforms.size()
+		mm.mesh = mesh
+		
+		for i in transforms.size():
+			mm.set_instance_transform(i, transforms[i])
+			
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mmi.visibility_range_end = w.render_distance * 0.9
+		w._forest_node.add_child(mmi)
+	
+	if OS.is_debug_build():
+		print("[World] 🌴 Palmeras: %d instancias en arena" % placed)
+
+
 func _scatter_forest_debris() -> void:
 	"""Dispersar tocones y troncos por zonas boscosas para llenar el suelo."""
 	var ws: float = w.world_size * 2.0
 	var placed: int = 0
-	var target: int = int(ws * ws * 0.004)  # ~1000
+	var target: int = int(ws * ws * 0.003) # Reducción (~360 en mapa 350x350)
 	var attempts: int = 0
 	
-	while placed < target and attempts < target * 6:
+	while placed < target and attempts < target * 4:
 		attempts += 1
 		var x: float = randf_range(8, ws - 8)
 		var z: float = randf_range(8, ws - 8)
@@ -391,11 +473,11 @@ func _scatter_forest_debris() -> void:
 		
 		var prob: float = 0.0
 		match biome:
-			w.Biome.FOREST:      prob = 0.70
+			w.Biome.FOREST: prob = 0.70
 			w.Biome.PINE_FOREST: prob = 0.60
-			w.Biome.MEADOW:      prob = 0.10
-			w.Biome.WETLAND:     prob = 0.25
-			w.Biome.HIGHLANDS:   prob = 0.15
+			w.Biome.MEADOW: prob = 0.10
+			w.Biome.WETLAND: prob = 0.25
+			w.Biome.HIGHLANDS: prob = 0.15
 		
 		if fv > 0.1: prob *= 1.5
 		if randf() > prob: continue
@@ -424,10 +506,10 @@ func _scatter_ground_bushes() -> void:
 	
 	var scene_transforms: Dictionary = {}
 	var placed: int = 0
-	var target_count: int = int(ws * ws * 0.04)  # ~10,000 para mapa 500×500
+	var target_count: int = int(ws * ws * 0.035) # Reducción (~4300 en mapa 350x350)
 	var attempts: int = 0
 	
-	while placed < target_count and attempts < target_count * 4:
+	while placed < target_count and attempts < target_count * 3:
 		attempts += 1
 		var x: float = randf_range(5, ws - 5)
 		var z: float = randf_range(5, ws - 5)
@@ -443,11 +525,11 @@ func _scatter_ground_bushes() -> void:
 		
 		var prob: float = 0.0
 		match biome:
-			w.Biome.FOREST:      prob = 0.95
+			w.Biome.FOREST: prob = 0.95
 			w.Biome.PINE_FOREST: prob = 0.85
-			w.Biome.MEADOW:      prob = 0.50
-			w.Biome.WETLAND:     prob = 0.65
-			w.Biome.HIGHLANDS:   prob = 0.30
+			w.Biome.MEADOW: prob = 0.50
+			w.Biome.WETLAND: prob = 0.65
+			w.Biome.HIGHLANDS: prob = 0.30
 		
 		if fv > 0.1: prob *= 1.8
 		elif fv > 0.0: prob *= 1.3
@@ -484,7 +566,7 @@ func _scatter_ground_bushes() -> void:
 				placed += 1
 	
 	
-	var wind_shader := _create_wind_shader(0.15, 1.0)  # Viento muy sutil en arbustos
+	var wind_shader := _create_wind_shader(0.15, 1.0) # Viento muy sutil en arbustos
 	
 	for scene_idx in scene_transforms:
 		var scene: PackedScene = w._bush_scenes[scene_idx]
@@ -530,11 +612,11 @@ func _scatter_procedural_grass(ws: float) -> void:
 	
 	var transforms: Array = []
 	var colors: Array[Color] = []
-	var target_count: int = int(ws * ws * 0.06)  # MUY denso
+	var target_count: int = int(ws * ws * 0.065) # ~8000 en mapa 350x350
 	var placed: int = 0
 	var attempts: int = 0
 	
-	while placed < target_count and attempts < target_count * 4:
+	while placed < target_count and attempts < target_count * 3:
 		attempts += 1
 		var x: float = randf_range(3, ws - 3)
 		var z: float = randf_range(3, ws - 3)
@@ -548,11 +630,11 @@ func _scatter_procedural_grass(ws: float) -> void:
 		var biome = w._get_biome(x, z)
 		var prob: float = 0.0
 		match biome:
-			w.Biome.MEADOW:      prob = 0.80
-			w.Biome.FOREST:      prob = 0.40
+			w.Biome.MEADOW: prob = 0.80
+			w.Biome.FOREST: prob = 0.40
 			w.Biome.PINE_FOREST: prob = 0.25
-			w.Biome.WETLAND:     prob = 0.60
-			w.Biome.HIGHLANDS:   prob = 0.20
+			w.Biome.WETLAND: prob = 0.60
+			w.Biome.HIGHLANDS: prob = 0.20
 		
 		if randf() > prob: continue
 		
@@ -567,12 +649,12 @@ func _scatter_procedural_grass(ws: float) -> void:
 		# Color varía por bioma
 		var base_green: Color
 		match biome:
-			w.Biome.MEADOW:      base_green = Color(0.35, 0.55, 0.18)
-			w.Biome.FOREST:      base_green = Color(0.25, 0.45, 0.15)
+			w.Biome.MEADOW: base_green = Color(0.35, 0.55, 0.18)
+			w.Biome.FOREST: base_green = Color(0.25, 0.45, 0.15)
 			w.Biome.PINE_FOREST: base_green = Color(0.20, 0.38, 0.12)
-			w.Biome.WETLAND:     base_green = Color(0.30, 0.50, 0.22)
-			w.Biome.HIGHLANDS:   base_green = Color(0.38, 0.48, 0.20)
-			_:                   base_green = Color(0.32, 0.50, 0.18)
+			w.Biome.WETLAND: base_green = Color(0.30, 0.50, 0.22)
+			w.Biome.HIGHLANDS: base_green = Color(0.38, 0.48, 0.20)
+			_: base_green = Color(0.32, 0.50, 0.18)
 		# Variación individual
 		base_green.r += randf_range(-0.05, 0.05)
 		base_green.g += randf_range(-0.08, 0.08)
@@ -625,11 +707,11 @@ func _scatter_kenney_grass(ws: float) -> void:
 		var biome = w._get_biome(x, z)
 		var prob: float = 0.0
 		match biome:
-			w.Biome.MEADOW:      prob = 0.45
-			w.Biome.FOREST:      prob = 0.25
+			w.Biome.MEADOW: prob = 0.45
+			w.Biome.FOREST: prob = 0.25
 			w.Biome.PINE_FOREST: prob = 0.15
-			w.Biome.WETLAND:     prob = 0.35
-			w.Biome.HIGHLANDS:   prob = 0.10
+			w.Biome.WETLAND: prob = 0.35
+			w.Biome.HIGHLANDS: prob = 0.10
 		if randf() > prob: continue
 		var scene_idx: int = randi() % w._grass_scenes.size()
 		var sc: float = randf_range(0.5, 1.3)
@@ -669,8 +751,8 @@ func _create_grass_blade_mesh() -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	
-	var blade_w: float = 0.06  # Ancho de la brizna
-	var blade_h: float = 0.35  # Alto de la brizna
+	var blade_w: float = 0.06 # Ancho de la brizna
+	var blade_h: float = 0.35 # Alto de la brizna
 	
 	# Quad 1: frente-atrás
 	st.set_color(Color(0.3, 0.5, 0.15))
@@ -689,14 +771,13 @@ func _create_grass_blade_mesh() -> Mesh:
 	return st.commit()
 
 
-
 func _scatter_flowers() -> void:
 	if w._flower_scenes.is_empty(): return
 	var ws: float = w.world_size * 2.0
 
 	var scene_transforms: Dictionary = {}
 	var placed: int = 0
-	var groups: int = int(ws * ws * 0.0004) + randi_range(10, 20)  # Escalar con mapa
+	var groups: int = int(ws * ws * 0.0004) + randi_range(10, 20) # Escalar con mapa
 
 	for _g in range(groups):
 		var gx: float = 0; var gz: float = 0
@@ -739,7 +820,7 @@ func _scatter_flowers() -> void:
 			placed += 1
 
 	# ── Shader de viento para flores (más sutil) ──
-	var wind_shader := _create_wind_shader(0.25, 1.2)  # Menos intenso que césped
+	var wind_shader := _create_wind_shader(0.25, 1.2) # Menos intenso que césped
 
 	for scene_idx in scene_transforms:
 		var scene: PackedScene = w._flower_scenes[scene_idx]
@@ -773,7 +854,7 @@ func _scatter_mushrooms() -> void:
 
 	var scene_transforms: Dictionary = {}
 	var placed: int = 0
-	var target_count: int = int(ws * ws * 0.001) + randi_range(30, 60)  # Escalar
+	var target_count: int = int(ws * ws * 0.001) + randi_range(30, 60) # Escalar
 	var attempts: int = 0
 
 	while placed < target_count and attempts < target_count * 8:
@@ -790,11 +871,11 @@ func _scatter_mushrooms() -> void:
 		var biome = w._get_biome(x, z)
 		var prob: float = 0.0
 		match biome:
-			w.Biome.FOREST:      prob = 0.35
+			w.Biome.FOREST: prob = 0.35
 			w.Biome.PINE_FOREST: prob = 0.30
-			w.Biome.WETLAND:     prob = 0.40
-			w.Biome.MEADOW:      prob = 0.08
-			w.Biome.HIGHLANDS:   prob = 0.05
+			w.Biome.WETLAND: prob = 0.40
+			w.Biome.MEADOW: prob = 0.08
+			w.Biome.HIGHLANDS: prob = 0.05
 
 		if randf() > prob: continue
 
@@ -856,7 +937,7 @@ func _scatter_ground_plants() -> void:
 
 	var scene_transforms: Dictionary = {}
 	var placed: int = 0
-	var target_count: int = int(ws * ws * 0.003) + randi_range(50, 100)  # Escalar
+	var target_count: int = int(ws * ws * 0.003) + randi_range(50, 100) # Escalar
 	var attempts: int = 0
 
 	while placed < target_count and attempts < target_count * 6:
@@ -873,11 +954,11 @@ func _scatter_ground_plants() -> void:
 		var biome = w._get_biome(x, z)
 		var prob: float = 0.0
 		match biome:
-			w.Biome.MEADOW:      prob = 0.25
-			w.Biome.FOREST:      prob = 0.40
+			w.Biome.MEADOW: prob = 0.25
+			w.Biome.FOREST: prob = 0.40
 			w.Biome.PINE_FOREST: prob = 0.30
-			w.Biome.WETLAND:     prob = 0.45
-			w.Biome.HIGHLANDS:   prob = 0.10
+			w.Biome.WETLAND: prob = 0.45
+			w.Biome.HIGHLANDS: prob = 0.10
 
 		if randf() > prob: continue
 

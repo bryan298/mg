@@ -27,14 +27,15 @@ func _ready() -> void:
 	var PUIClass = load("res://scripts/buildings/BuildingProgressUI.gd")
 	_construction = CMClass.new(self )
 	_progress_ui = PUIClass.new(self )
-	
-	await get_tree().process_frame
-	await get_tree().process_frame
+
+
+func initialize() -> void:
+	"""Llamar DESPUÉS de que el mundo esté completamente generado."""
 	_world = get_tree().get_first_node_in_group("world")
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
 	
-	# Registrar el campamento
+	# Registrar el campamento en la posición correcta
 	if _world:
 		var center: Vector3 = _world.get_center()
 		var tent_x: float = center.x + 4

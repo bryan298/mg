@@ -17,7 +17,9 @@ extends Node3D
 
 var _zoom_target: float = 30.0
 var _is_rotating: bool = false
-var _world_limit: float = 510.0  # Se actualiza dinámicamente
+var _world_limit: float = 510.0 # Se actualiza dinámicamente
+var _world_center: Vector2 = Vector2(175, 175)
+var _island_cam_radius: float = 140.0 # Radio máximo de movimiento de cámara
 
 func _ready() -> void:
 	if camera:
@@ -31,6 +33,8 @@ func _ready() -> void:
 		world = get_node_or_null("/root/Main/WorldGenerator")
 	if world:
 		_world_limit = world.world_size * 2.0 + 10.0
+		_world_center = Vector2(world.world_size, world.world_size) # Centro del mapa
+		_island_cam_radius = world.world_size * 2.0 * 0.34 # Limitar al radio de la isla
 		# Posicionar cámara sobre el campamento
 		var center: Vector3 = world.get_center()
 		position.x = center.x
@@ -86,6 +90,10 @@ func _process(delta: float) -> void:
 	if camera:
 		camera.position.z = lerp(camera.position.z, _zoom_target, 6.0 * real_delta)
 	
-	# ─── Limitar al mundo ───
-	position.x = clamp(position.x, -5.0, _world_limit - 5.0)
-	position.z = clamp(position.z, -5.0, _world_limit - 5.0)
+	# ─── Limitar cámara al radio de la isla (circular, no cuadrado) ───
+	var cam_pos_2d := Vector2(position.x, position.z)
+	var dist_from_center: float = cam_pos_2d.distance_to(_world_center)
+	if dist_from_center > _island_cam_radius:
+		var clamped: Vector2 = _world_center + (cam_pos_2d - _world_center).normalized() * _island_cam_radius
+		position.x = clamped.x
+		position.z = clamped.y

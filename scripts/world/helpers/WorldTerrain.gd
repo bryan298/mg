@@ -5,15 +5,15 @@ extends RefCounted
 ##  4×4 = 16 chunks para frustum culling, resolución uniforme
 ## ═══════════════════════════════════════════════════════════
 
-var w: Variant  # Referencia a WorldGenerator3D
+var w: Variant # Referencia a WorldGenerator3D
 
 func _init(world) -> void:
 	w = world
 
 func build_terrain_mesh() -> void:
 	var ws: float = w.world_size * 2.0
-	var chunk_count: int = 4  # 4×4 = 16 chunks
-	var chunk_res: int = 50   # 50 quads por chunk = más detalle de color
+	var chunk_count: int = 4 # 4×4 = 16 chunks
+	var chunk_res: int = 50 # 50 quads por chunk
 	var chunk_size: float = ws / float(chunk_count)
 	var step: float = chunk_size / float(chunk_res)
 	
@@ -29,6 +29,7 @@ func build_terrain_mesh() -> void:
 			
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var has_land: bool = false
 			
 			for gx in range(chunk_res):
 				for gz in range(chunk_res):
@@ -37,11 +38,22 @@ func build_terrain_mesh() -> void:
 					var x1: float = x0 + step
 					var z1: float = z0 + step
 
+					var h0: float = w.get_height(x0, z0)
+					var h1: float = w.get_height(x1, z0)
+					var h2: float = w.get_height(x0, z1)
+					var h3: float = w.get_height(x1, z1)
+					
+					# Si los 4 vértices están bajo el nivel del mar, NO dibujar
+					if h0 < 0.0 and h1 < 0.0 and h2 < 0.0 and h3 < 0.0:
+						continue
+					
+					has_land = true
+
 					var p: Array[Vector3] = [
-						Vector3(x0, w.get_height(x0, z0), z0),
-						Vector3(x1, w.get_height(x1, z0), z0),
-						Vector3(x0, w.get_height(x0, z1), z1),
-						Vector3(x1, w.get_height(x1, z1), z1),
+						Vector3(x0, h0, z0),
+						Vector3(x1, h1, z0),
+						Vector3(x0, h2, z1),
+						Vector3(x1, h3, z1),
 					]
 					var col: Array[Color] = [
 						w._get_ground_color(x0, z0),
@@ -50,18 +62,21 @@ func build_terrain_mesh() -> void:
 						w._get_ground_color(x1, z1),
 					]
 
-					var n1: Vector3 = (p[1]-p[0]).cross(p[2]-p[0]).normalized()
+					var n1: Vector3 = (p[1] - p[0]).cross(p[2] - p[0]).normalized()
 					st.set_normal(n1)
 					st.set_color(col[0]); st.add_vertex(p[0])
 					st.set_color(col[1]); st.add_vertex(p[1])
 					st.set_color(col[2]); st.add_vertex(p[2])
 
-					var n2: Vector3 = (p[3]-p[1]).cross(p[2]-p[1]).normalized()
+					var n2: Vector3 = (p[3] - p[1]).cross(p[2] - p[1]).normalized()
 					st.set_normal(n2)
 					st.set_color(col[1]); st.add_vertex(p[1])
 					st.set_color(col[3]); st.add_vertex(p[3])
 					st.set_color(col[2]); st.add_vertex(p[2])
 
+			if not has_land:
+				continue # No agregar chunks vacíos (100% océano)
+				
 			var mi := MeshInstance3D.new()
 			mi.name = "Terrain_%d_%d" % [cx, cz]
 			mi.mesh = st.commit()
@@ -70,9 +85,8 @@ func build_terrain_mesh() -> void:
 			mi.create_trimesh_collision()
 	
 	if OS.is_debug_build():
-		print("[World] 🗺️ Terreno: %d chunks (%dx%d), %d tris total" % [
-		chunk_count * chunk_count, chunk_count, chunk_count,
-		chunk_count * chunk_count * chunk_res * chunk_res * 2])
+		print("[World] 🗺️ Terreno: %d chunks (%dx%d), quads bajo agua eliminados" % [
+		chunk_count * chunk_count, chunk_count, chunk_count])
 	
 	# ══ NavigationRegion3D — pathfinding para entidades ══
 	var nav_region := NavigationRegion3D.new()

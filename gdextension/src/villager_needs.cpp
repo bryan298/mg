@@ -516,6 +516,10 @@ void VillagerNeedsCpp::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_villager_trait", "val"), &VillagerNeedsCpp::set_villager_trait);
     ADD_PROPERTY(PropertyInfo(Variant::INT, "villager_trait"), "set_villager_trait", "get_villager_trait");
 
+    ClassDB::bind_method(D_METHOD("get_mood_buffs"), &VillagerNeedsCpp::get_mood_buffs);
+    ClassDB::bind_method(D_METHOD("set_mood_buffs", "val"), &VillagerNeedsCpp::set_mood_buffs);
+    ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "mood_buffs"), "set_mood_buffs", "get_mood_buffs");
+
     // ── Methods ──
     ClassDB::bind_method(D_METHOD("tick", "state", "delta", "is_night", "season",
                                   "has_home", "has_job", "home_has_firewood",
@@ -606,3 +610,5 @@ String VillagerNeedsCpp::get_cause_of_death() const { return cause_of_death; }
 void VillagerNeedsCpp::set_cause_of_death(const String &val) { cause_of_death = val; }
 int VillagerNeedsCpp::get_villager_trait() const { return (int)villager_trait; }
 void VillagerNeedsCpp::set_villager_trait(int val) { villager_trait = (Trait)val; }
+Array VillagerNeedsCpp::get_mood_buffs() const { return mood_buffs; }
+void VillagerNeedsCpp::set_mood_buffs(const Array &val) { mood_buffs = val; }

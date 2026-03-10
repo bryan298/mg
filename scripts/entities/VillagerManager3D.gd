@@ -39,22 +39,10 @@ var _villager_script: Script = preload("res://scripts/entities/Villager3D.gd")
 
 
 func _ready() -> void:
-	await get_tree().process_frame
-	await get_tree().process_frame # Esperar a que todo se inicialice
-	
-	_world = get_tree().get_first_node_in_group("world")
-	if not _world:
-		_world = get_node_or_null("/root/Main/WorldGenerator")
-	
 	# Conectar al ciclo de días para envejecimiento y embarazos
 	var gm = get_node_or_null("/root/GameManager3D")
 	if gm:
 		gm.connect("day_changed", _on_day_changed)
-	
-	if _world:
-		_camp_pos = _world.get_center()
-		_camp_pos.y = _world.get_height(_camp_pos.x, _camp_pos.z)
-		_spawn_initial_villagers()
 	
 	# Crear MultiMesh para LOD 1 (batched rendering)
 	var mm_script = load("res://scripts/entities/VillagerMultiMesh.gd")
@@ -62,6 +50,20 @@ func _ready() -> void:
 	_villager_mm.set_script(mm_script)
 	_villager_mm.name = "VillagerMultiMesh"
 	add_child(_villager_mm)
+
+
+func initialize() -> void:
+	"""Llamar DESPUÉS de que el mundo esté completamente generado."""
+	_world = get_tree().get_first_node_in_group("world")
+	if not _world:
+		_world = get_node_or_null("/root/Main/WorldGenerator")
+	
+	if _world:
+		_camp_pos = _world.get_center()
+		_camp_pos.y = _world.get_height(_camp_pos.x, _camp_pos.z)
+		if OS.is_debug_build():
+			print("[VillagerMgr] 🏕️ camp_pos = %s" % _camp_pos)
+		_spawn_initial_villagers()
 
 
 func _process(delta: float) -> void:
@@ -287,13 +289,18 @@ func spawn_villager(pos: Vector3) -> CharacterBody3D:
 	villager.villager_name = _get_unique_name()
 	villager.connect("before_death", _on_villager_before_death)
 	
+	# Inyectar valores ANTES de add_child (para que estén disponibles desde el primer frame)
+	villager._camp_pos = _camp_pos
+	villager._world = _world
+	villager.home_pos = _camp_pos
+	
 	add_child(villager)
 	villager.global_position = pos # Después de add_child
 	villagers.append(villager)
 	
 	if DEBUG_LOGS:
 		if OS.is_debug_build():
-			print("[Aldeanos] 🧑 Nació: %s" % villager.villager_name)
+			print("[Aldeanos] 🧑 Nació: %s en %s" % [villager.villager_name, pos])
 	
 	population_changed.emit(villagers.size())
 	
