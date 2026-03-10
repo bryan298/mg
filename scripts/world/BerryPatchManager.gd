@@ -8,7 +8,7 @@ signal berries_harvested(patch_index: int, amount: int)
 signal season_changed(season: String)
 
 # ── Estaciones ────────────────────────────────────────────
-enum Season { SPRING, SUMMER, FALL, WINTER }
+enum Season {SPRING, SUMMER, FALL, WINTER}
 
 const SEASON_NAMES: Dictionary = {
 	Season.SPRING: "Primavera",
@@ -19,27 +19,27 @@ const SEASON_NAMES: Dictionary = {
 
 # Multiplicador de producción por estación
 const SEASON_YIELD: Dictionary = {
-	Season.SPRING: 0.25,   # Empezando a brotar
-	Season.SUMMER: 1.0,    # Producción máxima
-	Season.FALL:   0.60,   # Cosecha tardía
-	Season.WINTER: 0.0     # Sin producción
+	Season.SPRING: 0.25, # Empezando a brotar
+	Season.SUMMER: 1.0, # Producción máxima
+	Season.FALL: 0.60, # Cosecha tardía
+	Season.WINTER: 0.0 # Sin producción
 }
 
 # Producción base por calidad (por ciclo de recolección)
 const QUALITY_YIELD: Dictionary = {
-	1: 8,    # ⭐ Pobre
-	2: 14,   # ⭐⭐ Bueno
-	3: 22    # ⭐⭐⭐ Excelente
+	1: 8, # ⭐ Pobre
+	2: 14, # ⭐⭐ Bueno
+	3: 22 # ⭐⭐⭐ Excelente
 }
 
 const QUALITY_MAX_BERRIES: Dictionary = {
-	1: 40,    # ⭐
-	2: 75,    # ⭐⭐
-	3: 120    # ⭐⭐⭐
+	1: 40, # ⭐
+	2: 75, # ⭐⭐
+	3: 120 # ⭐⭐⭐
 }
 
-const SEASON_DURATION: float = 120.0  # Segundos por estación (2 min)
-const REGROW_INTERVAL: float = 15.0   # Segundos entre regeneraciones
+const SEASON_DURATION: float = 120.0 # Segundos por estación (2 min)
+const REGROW_INTERVAL: float = 15.0 # Segundos entre regeneraciones
 
 # ── Estado ────────────────────────────────────────────────
 var current_season: Season = Season.SPRING
@@ -47,26 +47,31 @@ var _regrow_timer: float = 0.0
 var _patches: Array[Dictionary] = []
 var _berry_material: StandardMaterial3D
 var _world: Node3D = null
+var _initialized: bool = false
 
 
 func _ready() -> void:
-	# Material para las bolitas de bayas (morado)
+	# Solo crear material — NO buscar mundo aún
 	_berry_material = StandardMaterial3D.new()
-	_berry_material.albedo_color = Color(0.55, 0.15, 0.60)  # Morado intenso
+	_berry_material.albedo_color = Color(0.55, 0.15, 0.60)
 	_berry_material.roughness = 0.7
 	_berry_material.emission_enabled = true
 	_berry_material.emission = Color(0.4, 0.1, 0.45)
 	_berry_material.emission_energy_multiplier = 0.3
+
+
+func initialize() -> void:
+	"""Llamar DESPUÉS de que el mundo esté completamente generado."""
+	if _initialized: return
+	_initialized = true
 	
-	# Buscar mundo
-	await get_tree().process_frame
 	_world = get_tree().get_first_node_in_group("world")
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
 	
 	if _world and _world.has_method("get_berry_patches"):
 		_initialize_patches()
-		
+	
 	# Conectar al GameManager para sincronizar estaciones
 	var gm = get_node_or_null("/root/GameManager3D")
 	if gm:
@@ -85,17 +90,17 @@ func _initialize_patches() -> void:
 		var roll: float = randf()
 		var quality: int
 		if roll < 0.45:
-			quality = 1  # 45% chance ⭐
+			quality = 1 # 45% chance ⭐
 		elif roll < 0.85:
-			quality = 2  # 40% chance ⭐⭐
+			quality = 2 # 40% chance ⭐⭐
 		else:
-			quality = 3  # 15% chance ⭐⭐⭐
+			quality = 3 # 15% chance ⭐⭐⭐
 		
 		# Actualizar datos del parche
 		patch["quality"] = quality
 		patch["max_berries"] = QUALITY_MAX_BERRIES[quality]
-		patch["berries"] = int(patch["max_berries"] * 0.7)  # Empieza con 70%
-		patch["berry_spheres"] = []  # Nodos visuales
+		patch["berries"] = int(patch["max_berries"] * 0.7) # Empieza con 70%
+		patch["berry_spheres"] = [] # Nodos visuales
 		
 		_patches.append(patch)
 		
@@ -105,9 +110,12 @@ func _initialize_patches() -> void:
 	# Actualizar visibilidad de bayas
 	_update_all_berry_visuals()
 	
-	var q1: int = _patches.filter(func(p): return p.quality == 1).size()
-	var q2: int = _patches.filter(func(p): return p.quality == 2).size()
-	var q3: int = _patches.filter(func(p): return p.quality == 3).size()
+	var q1: int = 0; var q2: int = 0; var q3: int = 0
+	for p in _patches:
+		match p["quality"]:
+			1: q1 += 1
+			2: q2 += 1
+			3: q3 += 1
 	if OS.is_debug_build():
 		print("[Bayas] 🫐 Parches: ⭐×%d  ⭐⭐×%d  ⭐⭐⭐×%d  | Estación: %s" % [
 		q1, q2, q3, SEASON_NAMES[current_season]])
@@ -120,7 +128,7 @@ func _create_berry_visuals(patch_idx: int) -> void:
 	var quality: int = patch["quality"]
 	
 	# Más bayas visuales según calidad
-	var berries_per_bush: int = 4 + quality * 2  # 6, 8, 10 bayas por arbusto
+	var berries_per_bush: int = 4 + quality * 2 # 6, 8, 10 bayas por arbusto
 	
 	var sphere_mesh := SphereMesh.new()
 	sphere_mesh.radius = 0.035
@@ -141,7 +149,7 @@ func _create_berry_visuals(patch_idx: int) -> void:
 			var dist: float = randf_range(0.05, 0.2)
 			berry.position = Vector3(
 				cos(angle) * dist,
-				randf_range(0.02, 0.12),  # Pegadas al arbusto
+				randf_range(0.02, 0.12), # Pegadas al arbusto
 				sin(angle) * dist
 			)
 			berry.scale = Vector3.ONE * randf_range(0.7, 1.2)
@@ -182,7 +190,7 @@ func _on_global_season_changed(new_season_idx: int, _old_season: int) -> void:
 func _regrow_berries() -> void:
 	"""Regenerar bayas según estación y calidad."""
 	var yield_mult: float = SEASON_YIELD[current_season]
-	if yield_mult <= 0.0: return  # Invierno = nada crece
+	if yield_mult <= 0.0: return # Invierno = nada crece
 	
 	for patch in _patches:
 		if patch["berries"] >= patch["max_berries"]: continue
@@ -196,17 +204,22 @@ func _regrow_berries() -> void:
 
 func _update_all_berry_visuals() -> void:
 	"""Mostrar/ocultar bolitas según cantidad de bayas."""
-	for patch in _patches:
-		var total_spheres: int = patch["berry_spheres"].size()
-		if total_spheres == 0: continue
-		
-		var fill_ratio: float = float(patch["berries"]) / float(patch["max_berries"])
-		var visible_count: int = int(fill_ratio * total_spheres)
-		
-		for i in total_spheres:
-			var sphere: MeshInstance3D = patch["berry_spheres"][i]
-			if is_instance_valid(sphere):
-				sphere.visible = i < visible_count
+	for i in _patches.size():
+		_update_patch_visuals(i)
+
+
+func _update_patch_visuals(patch_idx: int) -> void:
+	"""Actualizar visuals de un solo parche."""
+	if patch_idx < 0 or patch_idx >= _patches.size(): return
+	var patch: Dictionary = _patches[patch_idx]
+	var total_spheres: int = patch["berry_spheres"].size()
+	if total_spheres == 0: return
+	var fill_ratio: float = float(patch["berries"]) / float(patch["max_berries"])
+	var visible_count: int = int(fill_ratio * total_spheres)
+	for i in total_spheres:
+		var sphere: MeshInstance3D = patch["berry_spheres"][i]
+		if is_instance_valid(sphere):
+			sphere.visible = i < visible_count
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -222,7 +235,7 @@ func harvest_berries(patch_index: int, amount: int = 5) -> int:
 	var harvested: int = mini(amount, available)
 	
 	patch["berries"] -= harvested
-	_update_all_berry_visuals()
+	_update_patch_visuals(patch_index)
 	berries_harvested.emit(patch_index, harvested)
 	
 	return harvested

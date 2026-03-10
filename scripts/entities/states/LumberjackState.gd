@@ -43,8 +43,15 @@ func enter() -> void:
 		villager._target_pos = _get_hut_pos()
 		phase = Phase.CARRY_TO_HUT
 		villager.state = villager.State.LUMBERJACK_RETURN
+		if OS.is_debug_build():
+			print("[🪵 %s] Enter: tiene madera, llevando a choza" % villager.villager_name)
 	else:
 		phase = Phase.SEARCH
+		if OS.is_debug_build():
+			print("[🪵 %s] Enter: buscando árbol (workplace=%s active=%s)" % [
+				villager.villager_name,
+				"Sí" if not villager.workplace_ref.is_empty() else "NO",
+				str(villager.workplace_ref.get("active", "?"))])
 
 
 func exit() -> void:
@@ -103,6 +110,11 @@ func physics_update(delta: float) -> VillagerState:
 	# Validar que la choza sigue existiendo
 	if villager.workplace_ref.is_empty() or not villager.workplace_ref.get("active", false):
 		# Choza destruida o inválida → volver a idle
+		if OS.is_debug_build():
+			print("[🪵 %s] Choza inválida! empty=%s active=%s → Idle" % [
+				villager.villager_name,
+				str(villager.workplace_ref.is_empty()),
+				str(villager.workplace_ref.get("active", "?"))])
 		villager.job = "idle"
 		villager.workplace_ref = {}
 		if villager._visual:
@@ -145,9 +157,21 @@ func _phase_search() -> VillagerState:
 	"""Buscar árbol dentro del radio de trabajo (reubicable)."""
 	var work_pos: Vector3 = _get_work_center()
 	
-	# Primero: ¿la choza necesita transporte al almacén?
+	# Primero: ¿la choza necesita transporte al almacén Y hay almacén?
 	if _should_transport_to_storehouse():
-		return _start_storehouse_transport()
+		var bm_check = villager.get_node_or_null("/root/Main/BuildingManager")
+		if bm_check and bm_check._construction:
+			var storehouse: Dictionary = bm_check._construction.find_nearest_storehouse(_get_hut_pos())
+			if not storehouse.is_empty():
+				return _start_storehouse_transport()
+			else:
+				# No hay almacén — seguir talando si hay espacio en la choza
+				if not _alert_sent:
+					_send_alert("⚠️ Construye un Almacén para guardar la madera")
+					_alert_sent = true
+				if OS.is_debug_build():
+					print("[🪵 %s] Choza tiene %d/%d madera, sin almacén — seguirá talando" % [
+						villager.villager_name, _get_hut_stored_wood(), _get_hut_max_wood()])
 	
 	# ¿La choza está llena? → idle
 	if _get_hut_stored_wood() >= _get_hut_max_wood():
@@ -168,6 +192,9 @@ func _phase_search() -> VillagerState:
 	var tree_idx: int = tm.get_nearest_tree(work_pos, WORK_RADIUS)
 	if tree_idx < 0:
 		# No hay árboles en el radio → idle con alerta
+		if OS.is_debug_build():
+			print("[🪵 %s] Sin árboles en radio %.0f alrededor de %s" % [
+				villager.villager_name, WORK_RADIUS, work_pos])
 		if not _alert_sent:
 			_send_alert("🌲 Sin árboles en la zona — reubica el área de trabajo (🎯)")
 			_alert_sent = true
@@ -183,6 +210,10 @@ func _phase_search() -> VillagerState:
 	if villager._world:
 		villager._target_pos.y = villager._world.get_height(
 			villager._target_pos.x, villager._target_pos.z)
+	if OS.is_debug_build():
+		print("[🪵 %s] Árbol #%d encontrado en %s (dist=%.1f)" % [
+			villager.villager_name, tree_idx, villager._target_pos,
+			work_pos.distance_to(villager._target_pos)])
 	phase = Phase.WALK
 	_walk_timer = 0.0
 	villager.state = villager.State.LUMBERJACK_WALK
@@ -222,15 +253,22 @@ func _phase_chop(delta: float) -> VillagerState:
 	villager._chop_timer += delta
 	
 	if villager._chop_timer >= villager.CHOP_DURATION:
-		# Talar y obtener madera
-		var amount: int = randi_range(2, 4)
+		# Talar y obtener madera (yield según tipo y tamaño del árbol)
+		var chopped_idx: int = villager._target_tree_idx
+		var amount: int = 1 # fallback
 		var tm = villager._tm
 		if tm and villager._target_tree_idx >= 0:
-			tm.remove_tree(villager._target_tree_idx)
+			var yield_data: Dictionary = tm.harvest_tree(villager._target_tree_idx)
+			amount = yield_data.get("logs", 1)
+			amount = maxi(amount, 1) # Mínimo 1 tronco
 		villager._target_tree_idx = -1
 		
 		# Guardar en inventario del aldeano
 		villager.inventory["wood"] = villager.inventory.get("wood", 0) + amount
+		
+		if OS.is_debug_build():
+			print("[🪵 %s] Taló árbol #%d (+%d madera) → llevando a choza" % [
+				villager.villager_name, chopped_idx, amount])
 		
 		var gm = villager._gm
 		if gm: gm.emit_signal("notification",
@@ -256,6 +294,9 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 			if deposit > 0:
 				_deposit_wood_in_hut(deposit)
 				villager.inventory["wood"] = wood - deposit
+				if OS.is_debug_build():
+					print("[🪵 %s] Depositó %d madera en choza (total:%d/%d)" % [
+						villager.villager_name, deposit, _get_hut_stored_wood(), _get_hut_max_wood()])
 			
 			# Si sobró madera (choza llena), dejar en el suelo
 			var leftover: int = villager.inventory.get("wood", 0)

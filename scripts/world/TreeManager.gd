@@ -20,9 +20,9 @@ const WOOD_NAMES: Dictionary = {
 }
 
 const WOOD_YIELD: Dictionary = {
-	WoodType.OAK: {"logs": 6, "hardwood": 3},
-	WoodType.PINE: {"logs": 5, "hardwood": 1},
-	WoodType.BIRCH: {"logs": 4, "hardwood": 2}
+	WoodType.OAK: {"logs": 3, "hardwood": 1},
+	WoodType.PINE: {"logs": 2, "hardwood": 0},
+	WoodType.BIRCH: {"logs": 2, "hardwood": 1}
 }
 
 const REGROW_TIME: Dictionary = {
@@ -52,16 +52,26 @@ var trees: Array[Dictionary] = []
 var _world: Node3D = null
 var _stump_scenes: Array[PackedScene] = []
 var _falling_trees: Array[int] = [] # Índices de árboles cayendo
+var _regrowing_stumps: Array[int] = [] # Índices de tocones regenerándose
+
+var _initialized: bool = false
 
 
 func _ready() -> void:
-	await get_tree().process_frame
+	# Solo cargar assets — NO inicializar datos del mundo aún
+	_load_stump_assets()
+
+
+func initialize() -> void:
+	"""Llamar DESPUÉS de que el mundo esté completamente generado."""
+	if _initialized: return
+	_initialized = true
+	
 	_world = get_tree().get_first_node_in_group("world")
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
 	
 	if _world:
-		_load_stump_assets()
 		_initialize_tree_data()
 
 
@@ -118,11 +128,13 @@ func _initialize_tree_data() -> void:
 			})
 	
 	if OS.is_debug_build():
-		var oaks: int = trees.filter(func(t): return t.wood_type == WoodType.OAK).size()
-		var pines: int = trees.filter(func(t): return t.wood_type == WoodType.PINE).size()
-		var birch: int = trees.filter(func(t): return t.wood_type == WoodType.BIRCH).size()
-		if OS.is_debug_build():
-			print("[Árboles] 🌳 Total: %d (Roble:%d Pino:%d Abedul:%d)" % [
+		var oaks: int = 0; var pines: int = 0; var birch: int = 0
+		for t in trees:
+			match t.wood_type:
+				WoodType.OAK: oaks += 1
+				WoodType.PINE: pines += 1
+				WoodType.BIRCH: birch += 1
+		print("[Árboles] 🌳 Total: %d (Roble:%d Pino:%d Abedul:%d)" % [
 			trees.size(), oaks, pines, birch])
 
 
@@ -159,12 +171,16 @@ func _process(delta: float) -> void:
 		_falling_trees.erase(idx)
 		_finish_harvest(idx)
 	
-	# ── Regeneración (cada 5 segundos) ──
-	for tree in trees:
-		if tree.status != "stump": continue
+	# ── Regeneración (solo tocones registrados, no itera TODOS los árboles) ──
+	var regrown: Array[int] = []
+	for idx in _regrowing_stumps:
+		var tree: Dictionary = trees[idx]
 		tree.regrow_timer -= delta
 		if tree.regrow_timer <= 0.0:
-			_regrow_tree(trees.find(tree))
+			regrown.append(idx)
+	for idx in regrown:
+		_regrowing_stumps.erase(idx)
+		_regrow_tree(idx)
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -219,6 +235,8 @@ func _finish_harvest(tree_index: int) -> void:
 	# Cambiar estado y programar regeneración
 	tree.status = "stump"
 	tree.regrow_timer = REGROW_TIME[tree.wood_type]
+	if tree_index not in _regrowing_stumps:
+		_regrowing_stumps.append(tree_index)
 	
 	# Leer yield pre-calculado por harvest_tree (sin duplicar fórmula)
 	var logs: int = tree.get("yield_logs", 0)
@@ -300,10 +318,16 @@ func get_tree_info(tree_index: int) -> Dictionary:
 
 
 func get_total_alive() -> int:
-	return trees.filter(func(t): return t.status == "alive").size()
+	var count: int = 0
+	for t in trees:
+		if t.status == "alive": count += 1
+	return count
 
 func get_total_stumps() -> int:
-	return trees.filter(func(t): return t.status == "stump").size()
+	var count: int = 0
+	for t in trees:
+		if t.status == "stump": count += 1
+	return count
 
 func is_harvestable(tree_index: int) -> bool:
 	if tree_index < 0 or tree_index >= trees.size(): return false

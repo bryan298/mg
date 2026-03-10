@@ -132,6 +132,8 @@ func deliver_resource(site: Dictionary, res_type: String, amount: int = 1) -> vo
 	
 	if all_delivered:
 		site["construction_state"] = "building"
+		if OS.is_debug_build():
+			print("[Build] 🔨 %s — todos recursos entregados, fase: BUILDING" % site["data"].get("name", site["type"]))
 		# Agregar andamios
 		var node: Node3D = site.get("node")
 		if node:
@@ -216,9 +218,16 @@ func _complete_construction(site: Dictionary) -> void:
 		gm.emit_signal("notification",
 			"✅ %s terminado" % data.get("name", site["type"]), "success")
 	
+	if OS.is_debug_build():
+		print("[Build] ✅ %s COMPLETO en (%.0f, %.0f) active=%s" % [
+			data.get("name", site["type"]), site["position"].x, site["position"].z, str(building["active"])])
+	
 	# Auto-asignar trabajador si el edificio requiere workers
 	var workers_needed: int = final_data.get("workers", 0)
 	if workers_needed > 0 and final_data.has("job_type"):
+		if OS.is_debug_build():
+			print("[Build] 👷 %s requiere %d %s — buscando aldeano..." % [
+				data.get("name", site["type"]), workers_needed, final_data["job_type"]])
 		auto_assign_worker(building)
 
 
@@ -383,6 +392,10 @@ func auto_assign_worker(building: Dictionary) -> void:
 		v.job = job_type
 		v.workplace_ref = building
 		current_workers.append(v)
+		
+		if OS.is_debug_build():
+			print("[Build] 👷 %s asignado como %s (workplace active=%s pos=%s)" % [
+				v.villager_name, job_type, str(building.get("active", "?")), str(building["position"])])
 		
 		# Adjuntar herramienta visual según el trabajo
 		if v._visual:

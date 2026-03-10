@@ -5,9 +5,11 @@ extends RefCounted
 ## ═══════════════════════════════════════════════════════════
 
 var w: Variant # Referencia al Wolf3D
+var _tracker: Node = null
 
 func _init(wolf) -> void:
 	w = wolf
+	_tracker = w.get_node_or_null("/root/EntityTracker") if w.is_inside_tree() else null
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -24,12 +26,13 @@ func detect_prey() -> Node:
 	var best: Node = null
 	var best_score: float = -1.0
 	
-	var tracker = w.get_node_or_null("/root/EntityTracker")
+	if not _tracker and w.is_inside_tree():
+		_tracker = w.get_node_or_null("/root/EntityTracker")
 	
 	# ── Buscar aldeanos ──
 	var villager_list: Array = []
-	if tracker:
-		villager_list = tracker.get_nearby(w.global_position, detect_range, "villagers")
+	if _tracker:
+		villager_list = _tracker.get_nearby(w.global_position, detect_range, "villagers")
 	else:
 		var vm = w._vm
 		if vm:
@@ -71,8 +74,8 @@ func detect_prey() -> Node:
 	
 	# ── Buscar ciervos (generalmente más fáciles) ──
 	var deer_list: Array = []
-	if tracker:
-		deer_list = tracker.get_nearby(w.global_position, detect_range, "deer")
+	if _tracker:
+		deer_list = _tracker.get_nearby(w.global_position, detect_range, "deer")
 	else:
 		deer_list = w.get_tree().get_nodes_in_group("deer")
 	
@@ -96,9 +99,10 @@ func detect_prey() -> Node:
 ## ═══════════════════════════════════════════════════════════
 
 func count_nearby_villagers(pos: Vector3) -> int:
-	var tracker = w.get_node_or_null("/root/EntityTracker")
-	if tracker:
-		var nearby: Array = tracker.get_nearby(pos, w.GROUP_SCARE_RANGE, "villagers")
+	if not _tracker and w.is_inside_tree():
+		_tracker = w.get_node_or_null("/root/EntityTracker")
+	if _tracker:
+		var nearby: Array = _tracker.get_nearby(pos, w.GROUP_SCARE_RANGE, "villagers")
 		var count: int = 0
 		for v in nearby:
 			if is_instance_valid(v) and v.needs.is_alive:
@@ -138,17 +142,20 @@ func howl_pack_attack(prey: Node) -> void:
 	var call_range: float = w.PACK_CALL_RANGE
 	if w.wolf_type == "alpha": call_range *= 1.5
 	
-	var wolves_in_group = w.get_tree().get_nodes_in_group("wolves")
+	var wolves_nearby: Array = []
+	if _tracker:
+		wolves_nearby = _tracker.get_nearby(w.global_position, call_range, "wolves")
+	else:
+		wolves_nearby = w.get_tree().get_nodes_in_group("wolves")
 	var recruited: int = 0
-	for other_wolf in wolves_in_group:
+	for other_wolf in wolves_nearby:
 		if other_wolf == w: continue
 		if not is_instance_valid(other_wolf): continue
 		if not other_wolf.is_alive: continue
-		# Solo reclutar lobos que no están ya cazando o huyendo
 		if other_wolf.state in [w.WolfState.CHASING, w.WolfState.ATTACKING,
 				w.WolfState.STALKING, w.WolfState.CIRCLING, w.WolfState.FLEEING]:
 			continue
-		if w.global_position.distance_to(other_wolf.global_position) > call_range:
+		if not _tracker and w.global_position.distance_to(other_wolf.global_position) > call_range:
 			continue
 		other_wolf._join_pack_hunt(prey)
 		recruited += 1
@@ -159,12 +166,16 @@ func howl_pack_attack(prey: Node) -> void:
 
 func notify_alpha_fleeing() -> void:
 	if w.wolf_type != "alpha": return
-	var wolves_in_group = w.get_tree().get_nodes_in_group("wolves")
-	for other_wolf in wolves_in_group:
+	var wolves_nearby: Array = []
+	if _tracker:
+		wolves_nearby = _tracker.get_nearby(w.global_position, w.PACK_CALL_RANGE, "wolves")
+	else:
+		wolves_nearby = w.get_tree().get_nodes_in_group("wolves")
+	for other_wolf in wolves_nearby:
 		if other_wolf == w: continue
 		if not is_instance_valid(other_wolf): continue
 		if not other_wolf.is_alive: continue
-		if w.global_position.distance_to(other_wolf.global_position) > w.PACK_CALL_RANGE:
+		if not _tracker and w.global_position.distance_to(other_wolf.global_position) > w.PACK_CALL_RANGE:
 			continue
 		if other_wolf.state in [w.WolfState.CHASING, w.WolfState.ATTACKING,
 				w.WolfState.STALKING, w.WolfState.CIRCLING]:

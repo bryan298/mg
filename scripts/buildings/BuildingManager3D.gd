@@ -314,10 +314,20 @@ func serialize() -> Dictionary:
 
 
 func deserialize(data: Dictionary) -> void:
-	# Nota: la restauración completa de edificios (con nodos visuales) 
-	# requiere que el mundo ya esté generado. Por ahora restauramos el estado lógico.
-	var buildings_data: Array = data.get("placed_buildings", [])
+	# ── Limpiar nodos visuales existentes ANTES de restaurar ──
+	for b in placed_buildings:
+		var node = b.get("node")
+		if node and is_instance_valid(node):
+			node.queue_free()
+	for s in construction_sites:
+		var node = s.get("node")
+		if node and is_instance_valid(node):
+			node.queue_free()
+	
 	placed_buildings.clear()
+	construction_sites.clear()
+	
+	var buildings_data: Array = data.get("placed_buildings", [])
 	
 	for bd in buildings_data:
 		var pos_d: Dictionary = bd.get("position", {})
@@ -335,11 +345,10 @@ func deserialize(data: Dictionary) -> void:
 			"node": null,
 		}
 		
-		# Crear visual si no es el campamento (ya se crea en _ready)
-		if bd.get("type", "camp") != "camp":
-			var node := BuildingVisuals.create_building_visual(bd["type"], pos, bdata)
-			add_child(node)
-			building["node"] = node
+		# Crear visual para TODOS los edificios (incluido camp)
+		var node := BuildingVisuals.create_building_visual(bd.get("type", "camp"), pos, bdata)
+		add_child(node)
+		building["node"] = node
 		
 		placed_buildings.append(building)
 		building_placed.emit(building)

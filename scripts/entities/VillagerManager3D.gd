@@ -43,6 +43,7 @@ var villagers: Array[CharacterBody3D] = []
 var resources: Dictionary = {"wood": 0, "stone": 0, "berries": 0}
 
 var _world: Node3D = null
+var _gm: Node = null
 var _camp_pos: Vector3 = Vector3.ZERO
 var _used_names: Array[String] = []
 var _villager_script: Script = preload("res://scripts/entities/Villager3D.gd")
@@ -50,9 +51,9 @@ var _villager_script: Script = preload("res://scripts/entities/Villager3D.gd")
 
 func _ready() -> void:
 	# Conectar al ciclo de días para envejecimiento y embarazos
-	var gm = get_node_or_null("/root/GameManager3D")
-	if gm:
-		gm.connect("day_changed", _on_day_changed)
+	_gm = get_node_or_null("/root/GameManager3D")
+	if _gm:
+		_gm.connect("day_changed", _on_day_changed)
 	
 	# Crear MultiMesh para LOD 1 (batched rendering)
 	var mm_script = load("res://scripts/entities/VillagerMultiMesh.gd")
@@ -162,9 +163,9 @@ func _update_performance_mode() -> void:
 				_apply_lod(v, v._lod_level) # Recalcular con nuevos umbrales
 		_update_lod_levels()
 		
-		var gm = get_node_or_null("/root/GameManager3D")
-		if gm:
-			gm.emit_signal("notification", "⚡ Modo rendimiento: animaciones reducidas (FPS: %d)" % int(_fps_average), "warning")
+		var gm_ref = _gm
+		if gm_ref:
+			gm_ref.emit_signal("notification", "⚡ Modo rendimiento: animaciones reducidas (FPS: %d)" % int(_fps_average), "warning")
 		print("[Performance] ⚡ Modo emergencia ON — FPS: %.0f | LOD Full: %.0f → 5 | LOD Simplified: %.0f → 20" % [_fps_average, LOD_FULL_DIST_DEFAULT, LOD_SIMPLIFIED_DIST_DEFAULT])
 	
 	elif _fps_average > FPS_RECOVER_THRESHOLD and _performance_mode:
@@ -176,14 +177,13 @@ func _update_performance_mode() -> void:
 		# Restaurar LOD con valores normales
 		_update_lod_levels()
 		
-		var gm = get_node_or_null("/root/GameManager3D")
-		if gm:
-			gm.emit_signal("notification", "✅ Rendimiento restaurado (FPS: %d)" % int(_fps_average), "success")
+		var gm_ref = _gm
+		if gm_ref:
+			gm_ref.emit_signal("notification", "✅ Rendimiento restaurado (FPS: %d)" % int(_fps_average), "success")
 		print("[Performance] ✅ Modo emergencia OFF — FPS: %.0f | LOD restaurado a valores normales" % _fps_average)
 
 func _on_day_changed(_day: int) -> void:
 	"""Procesar envejecimiento, embarazos y nacimientos diarios."""
-	var gm = get_node_or_null("/root/GameManager3D")
 	var births_pending: Array = []
 	
 	for v in villagers:
@@ -192,8 +192,8 @@ func _on_day_changed(_day: int) -> void:
 		# Envejecer un día
 		var death_cause: String = v.needs.age_one_day()
 		if death_cause != "" and not v.needs.is_alive:
-			if gm:
-				gm.emit_signal("notification",
+			if _gm:
+				_gm.emit_signal("notification",
 					"💀 %s falleció por %s" % [v.villager_name, death_cause], "danger")
 			continue
 		
@@ -205,8 +205,8 @@ func _on_day_changed(_day: int) -> void:
 		# Intentar embarazo (solo mujeres adultas)
 		if v.gender == "female" and not v.needs.is_pregnant:
 			if v.needs.try_pregnancy():
-				if gm:
-					gm.emit_signal("notification",
+				if _gm:
+					_gm.emit_signal("notification",
 						"🤰 %s está embarazada" % v.villager_name, "info")
 	
 	# Procesar nacimientos
@@ -223,10 +223,10 @@ func _on_day_changed(_day: int) -> void:
 			if not mother.home_ref.is_empty() and mother.home_ref.has("occupants"):
 				mother.home_ref["occupants"].append(baby)
 	# Reubicar aldeanos a mejores casas si hay espacio
-	_rehouse_villagers(gm)
+	_rehouse_villagers()
 
 
-func _rehouse_villagers(gm: Node) -> void:
+func _rehouse_villagers() -> void:
 	"""Muda a los aldeanos de hogares llenos o del campamento a casas vacías."""
 	var bm = get_node_or_null("/root/Main/BuildingManager")
 	if not bm: return
@@ -280,8 +280,8 @@ func _rehouse_villagers(gm: Node) -> void:
 			if target["space"] <= 0:
 				available_houses.pop_front()
 				
-			if gm:
-				gm.emit_signal("notification", "🏘️ %s se mudó a una nueva casa (%s)" % [v.villager_name, move_reason], "info")
+			if _gm:
+				_gm.emit_signal("notification", "🏘️ %s se mudó a una nueva casa (%s)" % [v.villager_name, move_reason], "info")
 
 
 func _spawn_initial_villagers() -> void:
@@ -506,7 +506,6 @@ func load_villagers(data: Array) -> void:
 			camp_building["occupants"].append(villager)
 	
 	# Actualizar display de población
-	var gm = get_node_or_null("/root/GameManager3D")
-	if gm:
+	if _gm:
 		var housing_cap: int = bm.get_housing_cap() if bm else 10
-		gm.update_population(villagers.size(), housing_cap)
+		_gm.update_population(villagers.size(), housing_cap)

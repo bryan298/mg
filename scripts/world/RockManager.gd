@@ -12,40 +12,40 @@ signal rock_mined(deposit_index: int, resource_type: String, amount: int)
 signal deposit_depleted(deposit_index: int)
 
 # ── Tipos de recurso mineral ─────────────────────────────
-enum MineralType { STONE, IRON, GOLD }
+enum MineralType {STONE, IRON, GOLD}
 
 const MINERAL_NAMES: Dictionary = {
 	MineralType.STONE: "Piedra",
-	MineralType.IRON:  "Hierro",
-	MineralType.GOLD:  "Oro"
+	MineralType.IRON: "Hierro",
+	MineralType.GOLD: "Oro"
 }
 
 const MINERAL_COLORS: Dictionary = {
 	MineralType.STONE: Color(0.6, 0.6, 0.6),
-	MineralType.IRON:  Color(0.55, 0.35, 0.25),
-	MineralType.GOLD:  Color(0.85, 0.75, 0.25)
+	MineralType.IRON: Color(0.55, 0.35, 0.25),
+	MineralType.GOLD: Color(0.85, 0.75, 0.25)
 }
 
 # ── Depósitos ─────────────────────────────────────────────
 # Capacidad base por tipo de depósito
 const DEPOSIT_CAPACITY: Dictionary = {
-	MineralType.STONE: { "min": 200, "max": 500 },
-	MineralType.IRON:  { "min": 80,  "max": 200 },
-	MineralType.GOLD:  { "min": 30,  "max": 80  }
+	MineralType.STONE: {"min": 200, "max": 500},
+	MineralType.IRON: {"min": 80, "max": 200},
+	MineralType.GOLD: {"min": 30, "max": 80}
 }
 
 # Cuánto se extrae por ciclo de minería
 const MINE_YIELD: Dictionary = {
-	MineralType.STONE: 5,   # Piedra: fácil de extraer
-	MineralType.IRON:  2,   # Hierro: más lento
-	MineralType.GOLD:  1    # Oro: muy lento
+	MineralType.STONE: 5, # Piedra: fácil de extraer
+	MineralType.IRON: 2, # Hierro: más lento
+	MineralType.GOLD: 1 # Oro: muy lento
 }
 
 # Probabilidad de aparición por tipo
 const SPAWN_CHANCE: Dictionary = {
-	MineralType.STONE: 0.70,  # 70% de depósitos son piedra
-	MineralType.IRON:  0.25,  # 25% hierro
-	MineralType.GOLD:  0.05   # 5% oro (muy raro)
+	MineralType.STONE: 0.70, # 70% de depósitos son piedra
+	MineralType.IRON: 0.25, # 25% hierro
+	MineralType.GOLD: 0.05 # 5% oro (muy raro)
 }
 
 # ── Estado ────────────────────────────────────────────────
@@ -61,10 +61,18 @@ var deposits: Array[Dictionary] = []
 # }
 
 var _world: Node3D = null
+var _initialized: bool = false
 
 
 func _ready() -> void:
-	await get_tree().process_frame
+	pass # No hacer nada — esperar a que Main llame initialize()
+
+
+func initialize() -> void:
+	"""Llamar DESPUÉS de que el mundo esté completamente generado."""
+	if _initialized: return
+	_initialized = true
+	
 	_world = get_tree().get_first_node_in_group("world")
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
@@ -123,11 +131,11 @@ func _initialize_deposits() -> void:
 		# Calidad basada en cantidad de rocas
 		var quality: int
 		if cluster_positions.size() >= 6:
-			quality = 3  # ⭐⭐⭐
+			quality = 3 # ⭐⭐⭐
 		elif cluster_positions.size() >= 4:
-			quality = 2  # ⭐⭐
+			quality = 2 # ⭐⭐
 		else:
-			quality = 1  # ⭐
+			quality = 1 # ⭐
 		
 		# Capacidad según tipo y calidad
 		var cap_range: Dictionary = DEPOSIT_CAPACITY[mineral_type]
@@ -159,9 +167,12 @@ func _roll_mineral_type() -> MineralType:
 
 
 func _print_summary() -> void:
-	var stone: int = deposits.filter(func(d): return d.mineral_type == MineralType.STONE).size()
-	var iron: int = deposits.filter(func(d): return d.mineral_type == MineralType.IRON).size()
-	var gold: int = deposits.filter(func(d): return d.mineral_type == MineralType.GOLD).size()
+	var stone: int = 0; var iron: int = 0; var gold: int = 0
+	for d in deposits:
+		match d.mineral_type:
+			MineralType.STONE: stone += 1
+			MineralType.IRON: iron += 1
+			MineralType.GOLD: gold += 1
 	if OS.is_debug_build():
 		print("[Minerales] ⛏️ Depósitos: %d (Piedra:%d Hierro:%d Oro:%d)" % [
 		deposits.size(), stone, iron, gold])
@@ -253,7 +264,10 @@ func get_total_deposits() -> int:
 	return deposits.size()
 
 func get_active_deposits() -> int:
-	return deposits.filter(func(d): return not d.depleted).size()
+	var count: int = 0
+	for d in deposits:
+		if not d.depleted: count += 1
+	return count
 
 func get_total_resource(mineral_type: MineralType) -> int:
 	"""Total de recurso disponible en todo el mapa."""

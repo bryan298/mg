@@ -28,7 +28,7 @@ signal before_death(node: CharacterBody3D)
 const BASE_SPEED: float = 1.8
 const ARRIVAL_DIST: float = 0.8
 const WANDER_RADIUS: float = 30.0
-const CHOP_DURATION: float = 3.0
+const CHOP_DURATION: float = 6.0
 
 # ── Detección de lobos ───────────────────────────────────
 const WOLF_DETECT_RANGE: float = 2.0 # Distancia a la que detectan lobos
@@ -389,8 +389,9 @@ func _run_state(delta: float, _speed: float) -> void:
 	# EXCEPCIÓN: SLEEPING, RESTING_SIT y HIDING son estados lícitamente largos
 	if _state_time > 60.0 and state not in [State.SLEEPING, State.RESTING_SIT, State.HIDING]:
 		if OS.is_debug_build():
-			print("[Stuck] %s atascado en %s por %.0fs, forzando Idle" % [
-				villager_name, current_state.get_state_name(), _state_time])
+			print("[Stuck] %s atascado en %s por %.0fs, forzando Idle (job=%s workplace=%s pos=%s)" % [
+				villager_name, current_state.get_state_name(), _state_time,
+				job, "Sí" if not workplace_ref.is_empty() else "NO", global_position])
 		state_timer = 1.0
 		_set_visible(true) # Asegurar visible al forzar Idle
 		_change_state(IdleState.new(self ))
