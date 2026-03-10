@@ -10,8 +10,8 @@ signal villager_died(villager_name: String, cause: String)
 var DEBUG_LOGS: bool = false
 
 # ── LOD System para 500+ aldeanos ─────────────────
-const LOD_FULL_DIST: float = 25.0 # LOD 0: físicas completas + visual
-const LOD_SIMPLIFIED_DIST: float = 60.0 # LOD 1: movimiento directo
+const LOD_FULL_DIST: float = 15.0 # LOD 0: físicas + animaciones (pocos)
+const LOD_SIMPLIFIED_DIST: float = 60.0 # LOD 1: visible pero congelado
 # > LOD_SIMPLIFIED_DIST = LOD 2: lógica mínima, invisible
 var _lod_timer: float = 0.0
 const LOD_UPDATE_INTERVAL: float = 1.0 # Actualizar LOD cada 1 segundo
@@ -107,19 +107,18 @@ func _apply_lod(v: CharacterBody3D, new_lod: int) -> void:
 	if v._nav_agent:
 		v._nav_agent.set_physics_process(new_lod == 0)
 	
-	# Visual toggle
+	var is_hidden_state: bool = v.state in [v.State.SLEEPING, v.State.HIDING]
+	
 	if new_lod == 0:
-		# Full: modelo individual visible, animaciones activas
-		# PERO respetar si está durmiendo/escondido (no hacer visible)
-		var is_hidden_state: bool = v.state in [v.State.SLEEPING, v.State.HIDING]
+		# Full: modelo visible, animaciones activas, físicas completas
 		if v._model: v._model.visible = not is_hidden_state
 		if v._anim_player: v._anim_player.active = not is_hidden_state
-		if v._name_label: v._name_label.visible = OS.is_debug_build() and not is_hidden_state
+		if v._name_label: v._name_label.visible = not is_hidden_state
 		v.collision_layer = 0 if is_hidden_state else 2
 	elif new_lod == 1:
-		# Simplified: modelo OCULTO (se renderiza via MultiMesh)
-		if v._model: v._model.visible = false
-		if v._anim_player: v._anim_player.active = false
+		# Simplified: modelo VISIBLE pero animación congelada, sin físicas
+		if v._model: v._model.visible = not is_hidden_state
+		if v._anim_player: v._anim_player.active = false # Sin animación = gran ahorro
 		if v._name_label: v._name_label.visible = false
 		v.collision_layer = 0
 	else:
