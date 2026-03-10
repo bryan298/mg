@@ -393,11 +393,13 @@ func _change_state(new_state: VillagerState) -> void:
 func _run_state(delta: float, _speed: float) -> void:
 	if not current_state: return
 	# Anti-stuck: si un estado lleva > 60s sin transicionar, forzar Idle
-	if _state_time > 60.0:
+	# EXCEPCIÓN: SLEEPING, RESTING_SIT y HIDING son estados lícitamente largos
+	if _state_time > 60.0 and state not in [State.SLEEPING, State.RESTING_SIT, State.HIDING]:
 		if OS.is_debug_build():
 			print("[Stuck] %s atascado en %s por %.0fs, forzando Idle" % [
 				villager_name, current_state.get_state_name(), _state_time])
 		state_timer = 1.0
+		_set_visible(true) # Asegurar visible al forzar Idle
 		_change_state(IdleState.new(self ))
 		_sync_state_enum()
 		return

@@ -110,10 +110,12 @@ func _apply_lod(v: CharacterBody3D, new_lod: int) -> void:
 	# Visual toggle
 	if new_lod == 0:
 		# Full: modelo individual visible, animaciones activas
-		if v._model: v._model.visible = true
-		if v._anim_player: v._anim_player.active = true
-		if v._name_label: v._name_label.visible = OS.is_debug_build()
-		v.collision_layer = 2
+		# PERO respetar si está durmiendo/escondido (no hacer visible)
+		var is_hidden_state: bool = v.state in [v.State.SLEEPING, v.State.HIDING]
+		if v._model: v._model.visible = not is_hidden_state
+		if v._anim_player: v._anim_player.active = not is_hidden_state
+		if v._name_label: v._name_label.visible = OS.is_debug_build() and not is_hidden_state
+		v.collision_layer = 0 if is_hidden_state else 2
 	elif new_lod == 1:
 		# Simplified: modelo OCULTO (se renderiza via MultiMesh)
 		if v._model: v._model.visible = false

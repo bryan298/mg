@@ -149,10 +149,10 @@ func refresh_villager_panel() -> void:
 	
 	# State
 	var state_names: Dictionary = {
-		0: "💤 Descansando", 1: "🚶 Caminando", 2: "🏠 Volviendo a casa",
-		3: "💺 Sentado descansando", 4: "😴 Durmiendo", 5: "🍖 Comiendo",
-		6: "💧 Bebiendo", 7: "🗣️ Socializando", 8: "😵 Exhausto",
-		9: "📦 Recolectando", 10: "📦 Recogiendo", 11: "📦 Llevando",
+		0: "⏳ Inactivo", 1: "🚶 Caminando", 2: "🏠 Volviendo a casa",
+		3: "😴 Durmiendo", 4: "🍖 Comiendo", 5: "💧 Bebiendo",
+		6: "🗣️ Socializando", 7: "😵 Exhausto", 8: "💺 Descansando",
+		9: "🔍 Buscando recurso", 10: "📦 Recogiendo", 11: "📦 Llevando al almacén",
 		12: "🔍 Buscando árbol", 13: "🚶 Yendo al árbol",
 		14: "🪓 Talando", 15: "📦 Llevando madera",
 		16: "💧 Buscando agua", 17: "💧 Llevando agua",
