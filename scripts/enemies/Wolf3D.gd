@@ -1,12 +1,12 @@
 extends CharacterBody3D
 ## ═══════════════════════════════════════════════════════════
-##  Wolf3D.gd — IA del lobo adaptada a 3D
+##  Wolf3D.gd — IA del lobo mejorada
 ##  Merodea, detecta, acecha, persigue, ataca, huye
 ## ═══════════════════════════════════════════════════════════
 
 enum WolfState {
-	IDLE_AT_DEN, ROAMING, STALKING, CHASING,
-	ATTACKING, EATING, FLEEING, RETURNING_TO_DEN
+	IDLE_AT_DEN, ROAMING, STALKING, CIRCLING,
+	CHASING, ATTACKING, EATING, FLEEING, RETURNING_TO_DEN
 }
 
 # Modelos GLB por tipo
@@ -16,7 +16,7 @@ const WOLF_MODELS: Dictionary = {
 	"alpha": "res://assets/characters/wolf_alpha.glb",
 }
 
-var wolf_type: String = "normal" # Se asigna desde WolfManager3D
+var wolf_type: String = "normal"
 
 var state: WolfState = WolfState.IDLE_AT_DEN
 var health: float = 60.0
@@ -31,7 +31,7 @@ var _state_timer: float = 0.0
 var _attack_cooldown: float = 0.0
 var _roam_timer: float = 0.0
 var _anim_timer: float = 0.0
-var _chase_timer: float = 0.0 # Tiempo persiguiendo — se cansa
+var _chase_timer: float = 0.0
 var is_alive: bool = true
 
 var _world: Node3D = null
@@ -54,14 +54,25 @@ const DEN_RETURN_DIST: float = 40.0
 const FLEE_THRESHOLD: float = 0.3
 const GROUP_SCARE_COUNT: int = 3
 const GROUP_SCARE_RANGE: float = 12.0
-const PACK_CALL_RANGE: float = 35.0 # Rango del aullido para llamar a la manada
-const MAX_CHASE_TIME: float = 6.0 # Segundos antes de cansarse (alfa=9)
-const MAX_CHASE_DIST_FROM_DEN: float = 40.0 # No alejarse más de esto de la guarida
+const PACK_CALL_RANGE: float = 35.0
+const MAX_CHASE_TIME: float = 6.0
+const MAX_CHASE_DIST_FROM_DEN: float = 40.0
+const VILLAGE_DETECT_RANGE: float = 30.0 # Rango para detectar aldea
 
 var _howl_cooldown: float = 0.0
 var _detect_timer: float = 0.0
 var _cached_prey: Node = null
 var _combat: WolfCombat = null
+
+# ── Nuevas variables para IA mejorada ──
+var _stalk_pause_timer: float = 0.0 # Pausas al acechar
+var _circle_angle: float = 0.0 # Ángulo al rodear presa
+var _circle_direction: float = 1.0 # Sentido de giro (1 o -1)
+var _attack_lunge: bool = false # Si está en medio de un salto
+var _lunge_timer: float = 0.0 # Timer del salto
+var _bite_retreat_timer: float = 0.0 # Retroceder después de morder
+var _village_center: Vector3 = Vector3.ZERO # Centro aproximado de la aldea
+var _has_village_center: bool = false
 
 
 func _ready() -> void:
@@ -72,32 +83,28 @@ func _ready() -> void:
 		_fm = _main.get_node_or_null("FoodManager")
 		_tm = _main.get_node_or_null("TreeManager")
 		_bm = _main.get_node_or_null("BuildingManager")
-		_bpm = _main.get_node_or_null("BerryPatchManager")
-		if not _world:
-			_world = _main.get_node_or_null("WorldGenerator")
-
-	add_to_group("wolves")
-	
-	# Colisiones: Layer 4 (lobos), solo detectar Layer 1 (terreno)
-	collision_layer = 4
-	collision_mask = 1
-	
-	# Stats según tipo (velocidades reducidas — lobos dependen de acecho)
-	match wolf_type:
-		"pup":
-			health = 30.0
-			speed = 1.5
-			damage = 4.0
-		"normal":
-			health = 60.0
-			speed = 2.0
-			damage = 8.0
-		"alpha":
-			health = 100.0
-			speed = 2.5
-			damage = 14.0
+		_bpm = _main.get_node_or_null("BuildPlacement")
 	
 	_combat = WolfCombat.new(self )
+	
+	# Stats por tipo de lobo
+	match wolf_type:
+		"alpha":
+			health = 100.0
+			speed = 3.0
+			damage = 12.0
+		"pup":
+			health = 30.0
+			speed = 2.0
+			damage = 4.0
+		_:
+			health = 60.0
+			speed = 2.5
+			damage = 8.0
+	
+	collision_layer = 4
+	collision_mask = 1
+	add_to_group("wolves")
 	
 	await get_tree().process_frame
 	_world = get_tree().get_first_node_in_group("world")
@@ -107,6 +114,10 @@ func _ready() -> void:
 	_build_visual()
 	_state_timer = randf_range(2.0, 5.0)
 	_roam_timer = randf_range(3.0, 8.0)
+	_circle_direction = [-1.0, 1.0][randi() % 2]
+	
+	# Detectar centro de la aldea (donde están los edificios)
+	_update_village_center()
 
 
 func _build_visual() -> void:
@@ -118,22 +129,23 @@ func _build_visual() -> void:
 		add_child(_model)
 		_anim_player = _find_anim_player(_model)
 		if _anim_player:
-			# Configurar animaciones como loop
 			for lib_name in _anim_player.get_animation_library_list():
 				var anim_lib: AnimationLibrary = _anim_player.get_animation_library(lib_name)
 				if anim_lib:
 					for anim_name in anim_lib.get_animation_list():
 						var anim: Animation = anim_lib.get_animation(anim_name)
-						anim.loop_mode = Animation.LOOP_LINEAR
-			if OS.is_debug_build():
-				print("[Wolf] 🐺 %s — anims: %s" % [wolf_type, _anim_player.get_animation_list()])
+						if anim_name in ["Walk", "Idle", "Run"]:
+							anim.loop_mode = Animation.LOOP_LINEAR
+						else:
+							anim.loop_mode = Animation.LOOP_NONE
 	else:
-		# Fallback simple
+		push_warning("[Wolf3D] No se encontró modelo: %s — fallback" % model_path)
 		_model = Node3D.new()
 		add_child(_model)
 		var body := MeshInstance3D.new()
-		var mesh := CapsuleMesh.new()
-		mesh.radius = 0.15
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.12
+		mesh.bottom_radius = 0.15
 		mesh.height = 0.5
 		body.mesh = mesh
 		body.rotation.z = PI * 0.5
@@ -182,6 +194,10 @@ func _play_anim(anim_name: String) -> void:
 		_current_anim = anim_name
 
 
+## ═══════════════════════════════════════════════════════════
+##  PHYSICS PROCESS
+## ═══════════════════════════════════════════════════════════
+
 func _physics_process(delta: float) -> void:
 	if not is_alive: return
 	
@@ -196,23 +212,21 @@ func _physics_process(delta: float) -> void:
 	var is_ai_frame: bool = (frame % 2) == (get_instance_id() % 2)
 	
 	if is_ai_frame:
-		_state_timer -= delta * 2.0 # Compensar
+		_state_timer -= delta * 2.0
+		_stalk_pause_timer -= delta * 2.0
+		_lunge_timer -= delta * 2.0
+		_bite_retreat_timer -= delta * 2.0
+		
 		if state != WolfState.FLEEING and _should_flee_from_group():
 			_flee_to_den()
 			return
 		_run_state(delta * 2.0)
-	else:
-		# Frame ligero: solo movimiento continuo
-		match state:
-			WolfState.ROAMING, WolfState.RETURNING_TO_DEN, WolfState.FLEEING:
-				pass # velocity ya está seteado
 	
 	# Terreno — lerp suave + safety
 	if _world:
 		var ty: float = _world.get_height(global_position.x, global_position.z)
 		if is_finite(ty):
 			global_position.y = lerp(global_position.y, ty, 10.0 * delta)
-		# Safety: si la posición no es finita o cayó muy bajo, resetear
 		if not global_position.is_finite() or global_position.y < -50.0:
 			global_position = Vector3(den_pos.x, 0.0, den_pos.z)
 			velocity = Vector3.ZERO
@@ -224,35 +238,36 @@ func _physics_process(delta: float) -> void:
 		velocity.x = 0
 		velocity.z = 0
 	
-	# ── Water avoidance centralizado (aplica a TODOS los estados) ──
+	# ── Water avoidance centralizado ──
 	if _world and spd_check > 0.1 and _world.has_method("is_water_at"):
-		var look_ahead: float = 2.5 # Mirar 2.5 unidades adelante
+		var look_ahead: float = 2.5
 		var next_x: float = global_position.x + velocity.x / spd_check * look_ahead
 		var next_z: float = global_position.z + velocity.z / spd_check * look_ahead
 		if _world.is_water_at(next_x, next_z):
-			# Desviar 90 grados
 			var old_vx: float = velocity.x
 			velocity.x = - velocity.z
 			velocity.z = old_vx
-			# Si el desvío también cae en agua, probar el otro lado
 			var alt_x: float = global_position.x + velocity.x / spd_check * look_ahead
 			var alt_z: float = global_position.z + velocity.z / spd_check * look_ahead
 			if _world.is_water_at(alt_x, alt_z):
 				velocity.x = velocity.z
 				velocity.z = - old_vx
-				# Si ambos lados son agua, frenar
 				var fin_x: float = global_position.x + velocity.x / spd_check * look_ahead
 				var fin_z: float = global_position.z + velocity.z / spd_check * look_ahead
 				if _world.is_water_at(fin_x, fin_z):
 					velocity.x = 0
 					velocity.z = 0
 	
-	# Safety final antes de físicas
+	# Safety final
 	if not velocity.is_finite():
 		velocity = Vector3.ZERO
 	
 	move_and_slide()
 
+
+## ═══════════════════════════════════════════════════════════
+##  ANIMACIÓN MEJORADA
+## ═══════════════════════════════════════════════════════════
 
 func _update_wolf_animation(delta: float) -> void:
 	if not _model: return
@@ -262,42 +277,53 @@ func _update_wolf_animation(delta: float) -> void:
 	if spd > 0.1:
 		var dir: Vector3 = velocity.normalized()
 		if dir.length_squared() > 0.01:
-			rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), delta * 5.0)
+			var target_rot: float = atan2(dir.x, dir.z)
+			rotation.y = lerp_angle(rotation.y, target_rot, delta * 8.0)
 	
-	# Animación basada en ESTADO, no solo en velocidad
-	match state:
-		WolfState.EATING:
-			_play_anim("Eat")
-		WolfState.IDLE_AT_DEN:
-			if _state_timer > 5.0:
-				_play_anim("Sleep")
-			else:
-				# Quieto en la guarida = Idle (no Walk)
-				if _anim_player and _anim_player.has_animation("Idle"):
+	# Ajustar escala Y para "agacharse" al acechar
+	var target_scale_y: float = 1.0
+	if state == WolfState.STALKING or state == WolfState.CIRCLING:
+		target_scale_y = 0.75 # Se agacha
+	_model.scale.y = lerp(_model.scale.y, target_scale_y, delta * 4.0)
+	
+	# Animación según velocidad y estado
+	if _anim_player:
+		match state:
+			WolfState.CHASING, WolfState.FLEEING:
+				_play_anim("Run")
+				_anim_player.speed_scale = clampf(spd / speed, 0.8, 1.5)
+			WolfState.ATTACKING:
+				if _attack_lunge:
+					_play_anim("Run")
+					_anim_player.speed_scale = 2.0
+				else:
 					_play_anim("Idle")
+					_anim_player.speed_scale = 1.0
+			WolfState.STALKING, WolfState.CIRCLING:
+				if _stalk_pause_timer > 0.0:
+					_play_anim("Idle")
+					_anim_player.speed_scale = 0.5
 				else:
 					_play_anim("Walk")
-		WolfState.ATTACKING:
-			if _anim_player and _anim_player.has_animation("Attack"):
-				_play_anim("Attack")
-			else:
-				_play_anim("Walk")
-		WolfState.CHASING, WolfState.FLEEING:
-			# Solo correr cuando persigue o huye
-			_play_anim("Run")
-		WolfState.STALKING:
-			# Acecho = caminar muy lento
-			_play_anim("Walk")
-		WolfState.ROAMING, WolfState.RETURNING_TO_DEN:
-			# Merodear y regresar = caminar tranquilo
-			if spd > 0.1:
-				_play_anim("Walk")
-			else:
-				if _anim_player and _anim_player.has_animation("Idle"):
-					_play_anim("Idle")
-				else:
+					_anim_player.speed_scale = 0.6 # Caminar lento y sigiloso
+			WolfState.EATING:
+				_play_anim("Idle")
+				_anim_player.speed_scale = 0.7
+			_:
+				if spd > 0.1:
 					_play_anim("Walk")
+					_anim_player.speed_scale = clampf(spd / (speed * 0.6), 0.6, 1.2)
+				else:
+					if _anim_player.has_animation("Idle"):
+						_play_anim("Idle")
+					else:
+						_play_anim("Walk")
+					_anim_player.speed_scale = 1.0
 
+
+## ═══════════════════════════════════════════════════════════
+##  MÁQUINA DE ESTADOS MEJORADA
+## ═══════════════════════════════════════════════════════════
 
 func _run_state(delta: float) -> void:
 	match state:
@@ -311,16 +337,18 @@ func _run_state(delta: float) -> void:
 					_state_timer = randf_range(3.0, 8.0)
 		
 		WolfState.ROAMING:
-			# Merodear = caminar tranquilo (45% de velocidad)
-			_move_toward(delta, speed * 0.45)
+			_move_toward(delta, speed * 0.6)
 			_roam_timer -= delta
+			
+			# Detectar presas
 			var prey = _detect_prey_throttled(delta)
 			if prey != null:
 				_target = prey
 				state = WolfState.STALKING
-				# 🐺 MANADA: Avisar a los demás lobos cercanos
+				_stalk_pause_timer = randf_range(0.5, 1.5) # Pausa inicial al detectar
 				_howl_pack_attack(prey)
 				return
+			
 			if _arrived_at_target() or _roam_timer <= 0.0:
 				if global_position.distance_to(den_pos) > DEN_RETURN_DIST:
 					_target_pos = den_pos
@@ -330,21 +358,90 @@ func _run_state(delta: float) -> void:
 		
 		WolfState.STALKING:
 			if not _is_target_valid():
-				_start_roaming(); return
+				_start_roaming()
+				return
+			
+			var stalk_dist: float = global_position.distance_to(_target.global_position)
+			
+			# ── Pausa periódica: se detiene, observa, luego avanza ──
+			if _stalk_pause_timer > 0.0:
+				velocity = Vector3.ZERO
+				# Mirar fijamente a la presa
+				var look_dir: Vector3 = (_target.global_position - global_position).normalized()
+				if look_dir.length_squared() > 0.01:
+					rotation.y = lerp_angle(rotation.y, atan2(look_dir.x, look_dir.z), delta * 3.0)
+				return
+			
+			# ── Movimiento sigiloso con micro-pausas ──
 			var stalk_dir: Vector3 = (_target.global_position - global_position).normalized()
 			stalk_dir.y = 0
-			velocity = stalk_dir * speed * 0.35
-			var stalk_dist: float = global_position.distance_to(_target.global_position)
-			if stalk_dist < ATTACK_RANGE * 2.5:
-				state = WolfState.CHASING
-				_chase_timer = 0.0
+			
+			# Acercarse lentamente en zig-zag sutil
+			var zigzag: float = sin(_anim_timer * 1.2) * 0.15
+			var perp: Vector3 = Vector3(-stalk_dir.z, 0, stalk_dir.x)
+			velocity = (stalk_dir + perp * zigzag).normalized() * speed * 0.3
+			
+			# Programar pausas periódicas
+			if randf() < delta * 0.4: # ~40% chance por segundo
+				_stalk_pause_timer = randf_range(0.8, 2.0)
+			
+			# Transiciones según distancia
+			if stalk_dist < ATTACK_RANGE * 4.0:
+				# Cerca: empezar a rodear antes de atacar
+				state = WolfState.CIRCLING
+				_circle_angle = atan2(
+					global_position.z - _target.global_position.z,
+					global_position.x - _target.global_position.x
+				)
+				_state_timer = randf_range(2.0, 4.0) # Rodear 2-4 segundos
 			elif stalk_dist > 35.0:
 				_target = null
 				_start_roaming()
 		
+		WolfState.CIRCLING:
+			# ── NUEVO: Rodear a la presa antes de lanzarse ──
+			if not _is_target_valid():
+				_start_roaming()
+				return
+			
+			var circle_radius: float = ATTACK_RANGE * 2.5
+			_circle_angle += _circle_direction * delta * 1.2 # Girar alrededor
+			
+			# Posición objetivo: punto en el círculo alrededor de la presa
+			var circle_pos: Vector3 = _target.global_position + Vector3(
+				cos(_circle_angle) * circle_radius,
+				0,
+				sin(_circle_angle) * circle_radius
+			)
+			
+			var dir_to_circle: Vector3 = (circle_pos - global_position)
+			dir_to_circle.y = 0
+			if dir_to_circle.length() > 0.5:
+				velocity = dir_to_circle.normalized() * speed * 0.5
+			else:
+				velocity = Vector3.ZERO
+			
+			# Siempre mirar a la presa mientras rodea
+			var look_at_prey: Vector3 = (_target.global_position - global_position).normalized()
+			if look_at_prey.length_squared() > 0.01:
+				rotation.y = lerp_angle(rotation.y, atan2(look_at_prey.x, look_at_prey.z), delta * 5.0)
+			
+			_state_timer -= delta
+			if _state_timer <= 0.0:
+				# ¡Lanzarse al ataque!
+				state = WolfState.CHASING
+				_chase_timer = 0.0
+			
+			# Si la presa se aleja mucho, volver a acechar
+			var circ_dist: float = global_position.distance_to(_target.global_position)
+			if circ_dist > 15.0:
+				state = WolfState.STALKING
+				_stalk_pause_timer = randf_range(0.3, 1.0)
+		
 		WolfState.CHASING:
 			if not _is_target_valid():
-				_start_roaming(); return
+				_start_roaming()
+				return
 			
 			# Cansancio progresivo
 			_chase_timer += delta
@@ -364,33 +461,95 @@ func _run_state(delta: float) -> void:
 				state = WolfState.RETURNING_TO_DEN
 				return
 			
-			# Velocidad decae con cansancio: empieza a 1.4x, baja a 0.7x
+			# Velocidad: empieza rápido, decae con cansancio
 			var fatigue: float = clampf(_chase_timer / max_chase, 0.0, 1.0)
-			var chase_speed_mult: float = lerpf(1.4, 0.7, fatigue)
+			var chase_speed_mult: float = lerpf(1.4, 0.8, fatigue)
 			
-			# Flanqueo
-			var chase_dir: Vector3 = (_target.global_position - global_position).normalized()
-			chase_dir.y = 0
-			var flank_offset: float = sin(_anim_timer * 0.8 + global_position.x * 0.5) * 0.3
-			var flank: Vector3 = Vector3(-chase_dir.z, 0, chase_dir.x) * flank_offset
-			velocity = (chase_dir + flank).normalized() * speed * chase_speed_mult
+			# Flanqueo mejorado: curva suave + adaptación
+			var to_prey: Vector3 = (_target.global_position - global_position).normalized()
+			to_prey.y = 0
+			
+			# Offset de flanqueo varía con el tiempo y posición (no predecible)
+			var flank_phase: float = _anim_timer * 0.6 + float(get_instance_id()) * 0.3
+			var flank_amount: float = sin(flank_phase) * 0.35 * (1.0 - fatigue)
+			var flank_perp: Vector3 = Vector3(-to_prey.z, 0, to_prey.x) * flank_amount
+			
+			velocity = (to_prey + flank_perp).normalized() * speed * chase_speed_mult
+			
 			var dist: float = global_position.distance_to(_target.global_position)
 			if dist < ATTACK_RANGE:
 				state = WolfState.ATTACKING
 				_attack_cooldown = 0.0
-			elif dist > 35.0:
+				_attack_lunge = false
+			elif dist > 40.0:
 				_target = null
 				_start_roaming()
 		
 		WolfState.ATTACKING:
-			velocity = Vector3.ZERO
 			if not _is_target_valid():
-				_start_roaming(); return
-			if global_position.distance_to(_target.global_position) > ATTACK_RANGE * 2:
-				state = WolfState.CHASING; return
+				_start_roaming()
+				return
+			
+			var atk_dist: float = global_position.distance_to(_target.global_position)
+			
+			# ── Bite & Retreat: morder, retroceder, volver ──
+			if _bite_retreat_timer > 0.0:
+				# Fase de retroceso: alejarse de la presa
+				var retreat_dir: Vector3 = (global_position - _target.global_position).normalized()
+				retreat_dir.y = 0
+				velocity = retreat_dir * speed * 0.8
+				if _bite_retreat_timer <= 0.0 or atk_dist > ATTACK_RANGE * 3.0:
+					_bite_retreat_timer = 0.0
+					# Decidir: seguir atacando o rodear de nuevo
+					if health / MAX_HEALTH < 0.5:
+						_flee_to_den()
+					elif randf() < 0.3:
+						# 30% chance de rodear de nuevo antes de re-atacar
+						state = WolfState.CIRCLING
+						_circle_angle = atan2(
+							global_position.z - _target.global_position.z,
+							global_position.x - _target.global_position.x
+						)
+						_state_timer = randf_range(1.0, 2.0)
+					else:
+						state = WolfState.CHASING
+						_chase_timer = 0.0
+				return
+			
+			# ── Lunge (salto corto hacia la presa) ──
+			if _attack_lunge and _lunge_timer > 0.0:
+				var lunge_dir: Vector3 = (_target.global_position - global_position).normalized()
+				lunge_dir.y = 0
+				velocity = lunge_dir * speed * 2.0
+				if atk_dist < ATTACK_RANGE * 0.8:
+					_attack_lunge = false
+					_lunge_timer = 0.0
+				return
+			
+			# ── Ataque normal ──
+			if atk_dist > ATTACK_RANGE * 2.5:
+				state = WolfState.CHASING
+				_chase_timer *= 0.5 # Reducir cansancio al volver a perseguir
+				return
+			
+			# Acercarse lentamente al target si está fuera de rango
+			if atk_dist > ATTACK_RANGE:
+				var approach_dir: Vector3 = (_target.global_position - global_position).normalized()
+				approach_dir.y = 0
+				velocity = approach_dir * speed * 0.6
+			else:
+				velocity = Vector3.ZERO
+			
 			if _attack_cooldown <= 0.0:
-				_do_attack()
-				_attack_cooldown = 1.5
+				if atk_dist > ATTACK_RANGE * 1.5:
+					# Demasiado lejos para morder, hacer lunge
+					_attack_lunge = true
+					_lunge_timer = 0.4
+				else:
+					_do_attack()
+					_attack_cooldown = randf_range(1.2, 2.0) # Variación
+					# Después de morder, retroceder brevemente
+					_bite_retreat_timer = randf_range(0.4, 0.8)
 		
 		WolfState.EATING:
 			velocity = Vector3.ZERO
@@ -399,40 +558,50 @@ func _run_state(delta: float) -> void:
 				state = WolfState.RETURNING_TO_DEN
 		
 		WolfState.FLEEING:
-			_move_toward(delta, speed * 1.5)
+			_move_toward(delta, speed * 1.6)
 			if _arrived_at_target() or global_position.distance_to(den_pos) < 3.0:
 				state = WolfState.IDLE_AT_DEN
 				_state_timer = randf_range(10.0, 20.0)
 		
 		WolfState.RETURNING_TO_DEN:
-			# Regresar caminando tranquilo (50% de velocidad)
-			_move_toward(delta, speed * 0.5)
+			_move_toward(delta, speed * 0.65)
 			if _arrived_at_target() or global_position.distance_to(den_pos) < 3.0:
 				state = WolfState.IDLE_AT_DEN
 				_state_timer = randf_range(5.0, 10.0)
 
 
+## ═══════════════════════════════════════════════════════════
+##  DETECCIÓN Y PRESAS
+## ═══════════════════════════════════════════════════════════
+
 func _detect_prey_throttled(delta: float) -> Node:
-	"""Detectar presas con throttle — no buscar cada frame."""
 	_detect_timer -= delta
 	if _detect_timer > 0.0 and is_instance_valid(_cached_prey):
-		return _cached_prey
-	_detect_timer = 0.5 # Re-escanear cada 0.5s
+		if _cached_prey.is_alive:
+			return _cached_prey
+	_detect_timer = 0.5
 	_cached_prey = _detect_prey()
 	return _cached_prey
-
 
 func _detect_prey() -> Node: return _combat.detect_prey()
 func _count_nearby_villagers(pos: Vector3) -> int: return _combat.count_nearby_villagers(pos)
 func _should_flee_from_group() -> bool: return _combat.should_flee_from_group()
 func _howl_pack_attack(prey: Node) -> void: _combat.howl_pack_attack(prey)
+
 func _join_pack_hunt(prey: Node) -> void:
 	if not is_instance_valid(prey): return
 	if not prey.is_alive: return
 	_target = prey
-	state = WolfState.CHASING
+	state = WolfState.STALKING
+	_stalk_pause_timer = randf_range(0.2, 0.8)
+
 func _notify_alpha_fleeing() -> void: _combat.notify_alpha_fleeing()
 func _do_attack() -> void: _combat.do_attack()
+
+
+## ═══════════════════════════════════════════════════════════
+##  COMBATE Y VIDA
+## ═══════════════════════════════════════════════════════════
 
 func take_damage(amount: float) -> void:
 	health -= amount
@@ -447,7 +616,14 @@ func _flee_to_den() -> void:
 	_target = null
 	_target_pos = den_pos
 	state = WolfState.FLEEING
+	_bite_retreat_timer = 0.0
+	_attack_lunge = false
 	_notify_alpha_fleeing()
+
+
+## ═══════════════════════════════════════════════════════════
+##  AGRESIVIDAD Y ROAMING INTELIGENTE
+## ═══════════════════════════════════════════════════════════
 
 func _get_aggression() -> float:
 	var base: float = 0.3
@@ -459,24 +635,85 @@ func _get_aggression() -> float:
 	if gm.season == 1: base -= 0.15
 	return clampf(base, 0.1, 0.9)
 
+
+func _update_village_center() -> void:
+	"""Calcular centro aproximado de la aldea (promedio de edificios)."""
+	if not _bm: return
+	if not _bm.has_method("get") and not ("placed_buildings" in _bm): return
+	var buildings: Array = _bm.placed_buildings if "placed_buildings" in _bm else []
+	if buildings.is_empty(): return
+	
+	var sum := Vector3.ZERO
+	var count: int = 0
+	for b in buildings:
+		if not b is Dictionary: continue
+		if b.get("active", false):
+			var pos = b.get("position", Vector3.ZERO)
+			if pos is Vector3:
+				sum += pos
+				count += 1
+	
+	if count > 0:
+		_village_center = sum / float(count)
+		_has_village_center = true
+
+
 func _start_roaming() -> void:
+	# Cada 5 roams, actualizar centro de aldea
+	if randi() % 5 == 0:
+		_update_village_center()
+	
 	var found_valid: bool = false
-	for _attempt in range(8):
+	
+	for _attempt in range(10):
 		var angle: float = randf() * TAU
-		var dist: float = randf_range(5.0, ROAM_RADIUS)
-		_target_pos = den_pos + Vector3(cos(angle), 0, sin(angle)) * dist
+		var dist: float
+		
+		if _has_village_center and randf() < 0.6:
+			# 60% chance: patrullar el BORDE de la aldea (zona de caza realista)
+			var to_village: Vector3 = _village_center - den_pos
+			var village_dist: float = to_village.length()
+			
+			if village_dist > 5.0:
+				# Punto entre la guarida y la aldea, en el perímetro exterior
+				var patrol_dist: float = minf(village_dist * 0.7, ROAM_RADIUS)
+				var patrol_dir: Vector3 = to_village.normalized()
+				# Agregar variación angular para no ir siempre en línea recta
+				var angle_offset: float = randf_range(-0.8, 0.8)
+				patrol_dir = Vector3(
+					patrol_dir.x * cos(angle_offset) - patrol_dir.z * sin(angle_offset),
+					0,
+					patrol_dir.x * sin(angle_offset) + patrol_dir.z * cos(angle_offset)
+				)
+				_target_pos = den_pos + patrol_dir * patrol_dist
+			else:
+				dist = randf_range(5.0, ROAM_RADIUS)
+				_target_pos = den_pos + Vector3(cos(angle), 0, sin(angle)) * dist
+		else:
+			# 40% chance: exploración aleatoria tradicional
+			dist = randf_range(5.0, ROAM_RADIUS)
+			_target_pos = den_pos + Vector3(cos(angle), 0, sin(angle)) * dist
+		
+		# Validar que no sea agua
 		if _world:
 			if _world.has_method("is_water_at") and _world.is_water_at(_target_pos.x, _target_pos.z):
 				continue
 			_target_pos.y = _world.get_height(_target_pos.x, _target_pos.z)
+			if not is_finite(_target_pos.y):
+				continue
 		found_valid = true
 		break
 	
 	if not found_valid:
-		_target_pos = den_pos # Fallback seguro
+		_target_pos = den_pos
 	
 	state = WolfState.ROAMING
 	_roam_timer = randf_range(5.0, 12.0)
+
+
+## ═══════════════════════════════════════════════════════════
+##  MOVIMIENTO
+## ═══════════════════════════════════════════════════════════
 
 func _move_toward(delta: float, spd: float) -> void:
 	var dir: Vector3 = _target_pos - global_position

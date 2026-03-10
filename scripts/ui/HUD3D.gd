@@ -58,6 +58,15 @@ var _selected_building: Dictionary = {}
 var _panel_visible: bool = false
 var _panel_helper: HUDPanelHelper = null
 var _refresh_timer: float = 0.0
+var _relocating_work_zone: bool = false
+var _relocate_building: Dictionary = {}
+var _relocate_circle: MeshInstance3D = null
+var _selection_circle: MeshInstance3D = null
+
+# ── Menú Pausa (ESC) ────────────────────────────────
+var _pause_menu: Control = null
+var _pause_visible: bool = false
+var _saved_time_scale: float = 1.0
 
 # ── Event Log UI ────────────────────────────────────────
 var _log_panel: PanelContainer = null
@@ -96,6 +105,9 @@ func _ready() -> void:
 	
 	# Event Log panel
 	_build_log_panel()
+	
+	# Menú pausa (ESC)
+	_build_pause_menu()
 	
 	# Conectar EventLog para auto-refresh del panel
 	var el = get_node_or_null("/root/EventLog")
@@ -453,6 +465,7 @@ func _process(delta: float) -> void:
 				_show_building_info(_selected_building)
 	
 	_process_notifications()
+	_process_relocate_mode()
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -461,6 +474,31 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
+		# Modo de reubicación activo: interceptar click
+		if _relocating_work_zone:
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				var camera: Camera3D = get_viewport().get_camera_3d()
+				if camera:
+					var mouse_pos: Vector2 = get_viewport().get_mouse_position()
+					var from: Vector3 = camera.project_ray_origin(mouse_pos)
+					var dir_vec: Vector3 = camera.project_ray_normal(mouse_pos)
+					if dir_vec.y < -0.01:
+						var t: float = - from.y / dir_vec.y
+						var hit: Vector3 = from + dir_vec * t
+						_confirm_relocate(hit)
+				get_viewport().set_input_as_handled()
+				return
+			elif event.button_index == MOUSE_BUTTON_RIGHT:
+				# Cancelar reubicación
+				_relocating_work_zone = false
+				_relocate_building = {}
+				if _relocate_circle and is_instance_valid(_relocate_circle):
+					_relocate_circle.queue_free()
+					_relocate_circle = null
+				_hide_selection_circle()
+				get_viewport().set_input_as_handled()
+				return
+		
 		# No interferir con modo placement
 		var placer = get_node_or_null("/root/Main/BuildPlacement")
 		if placer and placer.is_placing:
@@ -490,11 +528,17 @@ func _input(event: InputEvent) -> void:
 	# ── Hotkeys ──
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
+			KEY_ESCAPE:
+				_toggle_pause_menu()
 			KEY_L:
-				_toggle_log_panel()
+				if not _pause_visible:
+					_toggle_log_panel()
 			KEY_F5:
 				var sm = get_node_or_null("/root/SaveManager")
-				if sm: sm.save_game(0)
+				if sm:
+					if _gm: _gm.emit_signal("notification", "💾 Guardando partida...", "info")
+					sm.save_game(0)
+					if _gm: _gm.emit_signal("notification", "✅ Partida guardada (Slot 0)", "success")
 			KEY_F9:
 				var sm = get_node_or_null("/root/SaveManager")
 				if sm: sm.load_game(0)
@@ -546,9 +590,26 @@ func _try_select() -> void:
 	_panel_visible = false
 	_selected_villager = null
 	_selected_building = {}
+	_hide_selection_circle()
 
 
-func _show_building_info(building: Dictionary) -> void: _panel_helper.show_building_info(building)
+func _show_building_info(building: Dictionary) -> void:
+	_panel_helper.show_building_info(building)
+	_selected_building = building
+	
+	# Mostrar círculo de radio de trabajo si aplica
+	var data: Dictionary = building.get("data", {})
+	if data.has("work_radius") and building.get("active", false):
+		var work_center: Vector3 = building.get("work_center", building.get("position", Vector3.ZERO))
+		var radius: float = data.get("work_radius", 25.0)
+		_show_selection_circle(work_center, radius)
+		
+		# Agregar botón de reubicación al panel
+		_add_relocate_button(building)
+	else:
+		_hide_selection_circle()
+
+
 func _refresh_villager_panel() -> void: _panel_helper.refresh_villager_panel()
 
 
@@ -749,6 +810,170 @@ func _on_event_logged(_entry: Dictionary) -> void:
 
 
 ## ═══════════════════════════════════════════════════════════
+##  MENÚ PAUSA (ESC)
+## ═══════════════════════════════════════════════════════════
+
+func _build_pause_menu() -> void:
+	"""Construir menú de pausa estilo medieval."""
+	_pause_menu = Control.new()
+	_pause_menu.name = "PauseMenu"
+	_pause_menu.visible = false
+	_pause_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_menu.mouse_filter = Control.MOUSE_FILTER_STOP
+	
+	# Fondo oscuro semitransparente
+	var bg := ColorRect.new()
+	bg.color = Color(0, 0, 0, 0.6)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_menu.add_child(bg)
+	
+	# Panel central
+	var center := PanelContainer.new()
+	center.custom_minimum_size = Vector2(340, 0)
+	center.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	center.anchor_left = 0.5
+	center.anchor_right = 0.5
+	center.anchor_top = 0.5
+	center.anchor_bottom = 0.5
+	center.offset_left = -170
+	center.offset_right = 170
+	center.offset_top = -220
+	center.offset_bottom = 220
+	
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.06, 0.06, 0.08, 0.95)
+	panel_style.set_corner_radius_all(12)
+	panel_style.set_border_width_all(2)
+	panel_style.border_color = Color(0.55, 0.45, 0.2, 0.7)
+	panel_style.shadow_color = Color(0, 0, 0, 0.5)
+	panel_style.shadow_size = 12
+	panel_style.content_margin_left = 20
+	panel_style.content_margin_right = 20
+	panel_style.content_margin_top = 16
+	panel_style.content_margin_bottom = 16
+	center.add_theme_stylebox_override("panel", panel_style)
+	_pause_menu.add_child(center)
+	
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	center.add_child(vbox)
+	
+	# Título
+	var title := Label.new()
+	title.text = "⚔️ PAUSA"
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(0.9, 0.8, 0.5))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+	
+	var sep1 := HSeparator.new()
+	sep1.add_theme_color_override("separator", Color(0.4, 0.35, 0.2, 0.5))
+	vbox.add_child(sep1)
+	
+	# Botones
+	_pause_btn(vbox, "▶  Continuar", Color(0.15, 0.25, 0.1), Color(0.4, 0.7, 0.3), func(): _toggle_pause_menu())
+	
+	var sep2 := HSeparator.new()
+	sep2.add_theme_color_override("separator", Color(0.3, 0.25, 0.15, 0.3))
+	vbox.add_child(sep2)
+	
+	# Guardado rápido
+	_pause_btn(vbox, "💾  Guardado Rápido (F5)", Color(0.12, 0.15, 0.2), Color(0.3, 0.5, 0.8), func():
+		var sm = get_node_or_null("/root/SaveManager")
+		if sm:
+			if _gm: _gm.emit_signal("notification", "💾 Guardando partida...", "info")
+			sm.save_game(0)
+			if _gm: _gm.emit_signal("notification", "✅ Partida guardada (Slot 0)", "success")
+	)
+	
+	# Guardar en slots
+	for i in range(1, 5):
+		_pause_btn(vbox, "📁  Guardar en Slot %d" % i, Color(0.1, 0.12, 0.15), Color(0.35, 0.45, 0.6), func():
+			var slot_idx: int = i
+			var sm_s = get_node_or_null("/root/SaveManager")
+			if sm_s:
+				if _gm: _gm.emit_signal("notification", "💾 Guardando en Slot %d..." % slot_idx, "info")
+				sm_s.save_game(slot_idx)
+				if _gm: _gm.emit_signal("notification", "✅ Partida guardada (Slot %d)" % slot_idx, "success")
+		)
+	
+	var sep3 := HSeparator.new()
+	sep3.add_theme_color_override("separator", Color(0.3, 0.25, 0.15, 0.3))
+	vbox.add_child(sep3)
+	
+	# Cargar partida
+	_pause_btn(vbox, "📂  Cargar Partida (F9)", Color(0.15, 0.12, 0.08), Color(0.6, 0.5, 0.3), func():
+		var sm = get_node_or_null("/root/SaveManager")
+		if sm:
+			sm.load_game(0)
+			_toggle_pause_menu()
+	)
+	
+	var sep4 := HSeparator.new()
+	sep4.add_theme_color_override("separator", Color(0.3, 0.25, 0.15, 0.3))
+	vbox.add_child(sep4)
+	
+	# Salir al menú
+	_pause_btn(vbox, "🚪  Salir al Menú Principal", Color(0.2, 0.08, 0.08), Color(0.8, 0.3, 0.3), func():
+		_toggle_pause_menu()
+		get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+	)
+	
+	add_child(_pause_menu)
+
+
+func _pause_btn(parent: VBoxContainer, text: String, bg_col: Color, border_col: Color, callback: Callable) -> void:
+	"""Crear botón estilizado para el menú de pausa."""
+	var btn := Button.new()
+	btn.text = text
+	btn.add_theme_font_size_override("font_size", 13)
+	btn.custom_minimum_size.y = 36
+	
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg_col
+	style.bg_color.a = 0.9
+	style.set_corner_radius_all(6)
+	style.set_border_width_all(1)
+	style.border_color = border_col
+	style.border_color.a = 0.5
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	btn.add_theme_stylebox_override("normal", style)
+	
+	var hover := style.duplicate()
+	hover.bg_color = bg_col * 1.4
+	hover.bg_color.a = 1.0
+	hover.border_color = border_col
+	hover.border_color.a = 1.0
+	btn.add_theme_stylebox_override("hover", hover)
+	
+	var pressed_s := style.duplicate()
+	pressed_s.bg_color = border_col * 0.5
+	btn.add_theme_stylebox_override("pressed", pressed_s)
+	
+	btn.add_theme_color_override("font_color", Color(0.9, 0.88, 0.75))
+	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.8))
+	btn.pressed.connect(callback)
+	parent.add_child(btn)
+
+
+func _toggle_pause_menu() -> void:
+	"""Abrir/cerrar menú de pausa."""
+	_pause_visible = not _pause_visible
+	_pause_menu.visible = _pause_visible
+	
+	if _pause_visible:
+		# Pausar
+		_saved_time_scale = Engine.time_scale
+		Engine.time_scale = 0.0001
+		if _gm: _gm.game_speed = 0.0
+	else:
+		# Despausar
+		Engine.time_scale = maxf(_saved_time_scale, 1.0)
+		if _gm: _gm.game_speed = maxf(_saved_time_scale, 1.0)
+
+
+## ═══════════════════════════════════════════════════════════
 ##  HELPERS
 ## ═══════════════════════════════════════════════════════════
 
@@ -765,3 +990,139 @@ func _sep_h(parent: Node) -> void:
 	var sep := HSeparator.new()
 	sep.add_theme_color_override("separator", Color(0.3, 0.25, 0.15))
 	parent.add_child(sep)
+
+
+## ═══════════════════════════════════════════════════════════
+##  RADIO DE TRABAJO — Círculo visual y reubicación
+## ═══════════════════════════════════════════════════════════
+
+func _create_circle_mesh(radius: float, color: Color) -> MeshInstance3D:
+	"""Crear un anillo 3D para mostrar el radio de trabajo."""
+	var mi := MeshInstance3D.new()
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = radius - 0.15
+	mesh.outer_radius = radius + 0.15
+	mesh.rings = 48
+	mesh.ring_segments = 6
+	mi.mesh = mesh
+	mi.rotation.x = 0 # TorusMesh ya está horizontal
+	
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.no_depth_test = true
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mi.material_override = mat
+	return mi
+
+
+func _show_selection_circle(center: Vector3, radius: float) -> void:
+	"""Mostrar círculo verde alrededor del work_center seleccionado."""
+	_hide_selection_circle()
+	
+	_selection_circle = _create_circle_mesh(radius, Color(0.2, 0.9, 0.3, 0.25))
+	_selection_circle.position = center + Vector3(0, 0.3, 0)
+	_selection_circle.name = "WorkRadiusCircle"
+	
+	var main = get_node_or_null("/root/Main")
+	if main:
+		main.add_child(_selection_circle)
+
+
+func _hide_selection_circle() -> void:
+	if _selection_circle and is_instance_valid(_selection_circle):
+		_selection_circle.queue_free()
+		_selection_circle = null
+
+
+func _add_relocate_button(building: Dictionary) -> void:
+	"""Agregar botón de reubicación al panel de inventario."""
+	# Crear botón en el inv_container del panel
+	var btn := Button.new()
+	btn.text = "🎯 Reubicar zona de trabajo"
+	btn.name = "RelocateBtn"
+	btn.add_theme_font_size_override("font_size", 11)
+	
+	var btn_style := StyleBoxFlat.new()
+	btn_style.bg_color = Color(0.12, 0.18, 0.08, 0.9)
+	btn_style.set_corner_radius_all(6)
+	btn_style.set_border_width_all(1)
+	btn_style.border_color = Color(0.3, 0.7, 0.2, 0.7)
+	btn_style.content_margin_left = 8
+	btn_style.content_margin_right = 8
+	btn_style.content_margin_top = 4
+	btn_style.content_margin_bottom = 4
+	btn.add_theme_stylebox_override("normal", btn_style)
+	
+	var hover_style := btn_style.duplicate()
+	hover_style.bg_color = Color(0.18, 0.28, 0.10, 1.0)
+	hover_style.border_color = Color(0.4, 0.9, 0.3, 1.0)
+	btn.add_theme_stylebox_override("hover", hover_style)
+	btn.add_theme_color_override("font_color", Color(0.7, 0.95, 0.5))
+	
+	btn.pressed.connect(_start_relocate_mode.bind(building))
+	_inv_container.add_child(btn)
+
+
+func _start_relocate_mode(building: Dictionary) -> void:
+	"""Entrar en modo de reubicación del radio de trabajo."""
+	_relocating_work_zone = true
+	_relocate_building = building
+	
+	# Cerrar panel
+	_villager_panel.visible = false
+	_panel_visible = false
+	
+	# Crear círculo que sigue al cursor
+	var data: Dictionary = building.get("data", {})
+	var radius: float = data.get("work_radius", 25.0)
+	_hide_selection_circle()
+	_relocate_circle = _create_circle_mesh(radius, Color(0.3, 1.0, 0.4, 0.35))
+	_relocate_circle.name = "RelocateCircle"
+	var main = get_node_or_null("/root/Main")
+	if main:
+		main.add_child(_relocate_circle)
+	
+	var gm_node = get_node_or_null("/root/GameManager3D")
+	if gm_node:
+		gm_node.emit_signal("notification", "🎯 Click para ubicar la nueva zona de trabajo", "info")
+
+
+func _process_relocate_mode() -> void:
+	"""Actualizar el círculo de reubicación para seguir el cursor."""
+	if not _relocating_work_zone or not _relocate_circle: return
+	
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if not camera: return
+	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
+	var from: Vector3 = camera.project_ray_origin(mouse_pos)
+	var dir: Vector3 = camera.project_ray_normal(mouse_pos)
+	if dir.y >= -0.01: return
+	var t: float = - from.y / dir.y
+	var hit: Vector3 = from + dir * t
+	
+	_relocate_circle.position = hit + Vector3(0, 0.3, 0)
+
+
+func _confirm_relocate(pos: Vector3) -> void:
+	"""Confirmar reubicación del radio de trabajo."""
+	if _relocate_building.is_empty(): return
+	
+	_relocate_building["work_center"] = pos
+	_relocating_work_zone = false
+	
+	# Limpiar círculo
+	if _relocate_circle and is_instance_valid(_relocate_circle):
+		_relocate_circle.queue_free()
+		_relocate_circle = null
+	
+	# Mostrar círculo fijo en la nueva posición
+	var data: Dictionary = _relocate_building.get("data", {})
+	var radius: float = data.get("work_radius", 25.0)
+	_show_selection_circle(pos, radius)
+	
+	var gm_node = get_node_or_null("/root/GameManager3D")
+	if gm_node:
+		gm_node.emit_signal("notification", "✅ Zona de trabajo reubicada", "success")
+	
+	_relocate_building = {}

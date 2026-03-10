@@ -17,7 +17,8 @@ const CATALOG: Dictionary = {
 	"lumberjack": {
 		"name": "Leñador", "icon": "🪓", "cost": {"wood": 8},
 		"provides": {}, "storage": {"wood": 20},
-		"color": Color(0.5, 0.3, 0.1), "workers": 1,
+		"color": Color(0.5, 0.3, 0.1), "workers": 1, "max_count": 2,
+		"work_radius": 25.0, "job_type": "lumberjack",
 	},
 	"well": {
 		"name": "Pozo", "icon": "🪣", "cost": {"wood": 5, "stone": 10},
@@ -27,7 +28,7 @@ const CATALOG: Dictionary = {
 	"storehouse": {
 		"name": "Almacén", "icon": "🏪", "cost": {"wood": 18, "stone": 8},
 		"provides": {"storage": 100}, "storage": {"wood": 50, "stone": 50},
-		"color": Color(0.7, 0.5, 0.3), "workers": 1,
+		"color": Color(0.7, 0.5, 0.3), "workers": 1, "max_count": 2,
 	},
 	"granary": {
 		"name": "Granero", "icon": "🌾", "cost": {"wood": 15, "stone": 5},

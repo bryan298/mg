@@ -10,16 +10,26 @@ signal villager_died(villager_name: String, cause: String)
 var DEBUG_LOGS: bool = false
 
 # ── LOD System para 500+ aldeanos ─────────────────
-const LOD_FULL_DIST: float = 15.0 # LOD 0: físicas + animaciones (pocos)
-const LOD_SIMPLIFIED_DIST: float = 60.0 # LOD 1: visible pero congelado
-# > LOD_SIMPLIFIED_DIST = LOD 2: lógica mínima, invisible
+const LOD_FULL_DIST_DEFAULT: float = 15.0
+const LOD_SIMPLIFIED_DIST_DEFAULT: float = 60.0
+var _lod_full_dist: float = LOD_FULL_DIST_DEFAULT
+var _lod_simplified_dist: float = LOD_SIMPLIFIED_DIST_DEFAULT
 var _lod_timer: float = 0.0
-const LOD_UPDATE_INTERVAL: float = 1.0 # Actualizar LOD cada 1 segundo
+const LOD_UPDATE_INTERVAL: float = 1.0
+
+# ── FPS Adaptativo ─────────────────────────────────
+const FPS_LOW_THRESHOLD: float = 30.0 # Activar modo emergencia
+const FPS_RECOVER_THRESHOLD: float = 45.0 # Desactivar modo emergencia
+const FPS_SAMPLE_WINDOW: float = 2.0 # Ventana de muestreo en segundos
+var _fps_accumulator: float = 0.0
+var _fps_frame_count: int = 0
+var _fps_average: float = 60.0
+var _performance_mode: bool = false # true = modo emergencia activo
 
 # ── MultiMesh para LOD 1 (batched rendering) ──────
 var _villager_mm: Node = null # VillagerMultiMesh instance
 
-const INITIAL_VILLAGERS: int = 100
+const INITIAL_VILLAGERS: int = 3
 const NAMES: Array[String] = [
 	"Aldric", "Brunhild", "Conrad", "Dagmar", "Erika",
 	"Falk", "Greta", "Hans", "Ingrid", "Klaus",
@@ -67,11 +77,20 @@ func initialize() -> void:
 
 
 func _process(delta: float) -> void:
+	# ── FPS Adaptativo ──
+	var real_delta: float = delta / maxf(Engine.time_scale, 0.0001)
+	_fps_accumulator += real_delta
+	_fps_frame_count += 1
+	if _fps_accumulator >= FPS_SAMPLE_WINDOW:
+		_fps_average = _fps_frame_count / _fps_accumulator
+		_fps_accumulator = 0.0
+		_fps_frame_count = 0
+		_update_performance_mode()
+	
 	_lod_timer -= delta
 	if _lod_timer <= 0.0:
 		_lod_timer = LOD_UPDATE_INTERVAL
 		_update_lod_levels()
-		# Actualizar MultiMesh con posiciones de aldeanos LOD 1
 		if _villager_mm and _villager_mm.has_method("update_instances"):
 			_villager_mm.update_instances(villagers)
 	_process_contagion()
@@ -88,9 +107,9 @@ func _update_lod_levels() -> void:
 		var dist: float = cam_pos.distance_to(v.global_position)
 		var new_lod: int
 		
-		if dist < LOD_FULL_DIST:
+		if dist < _lod_full_dist:
 			new_lod = 0 # Full: físicas + visual
-		elif dist < LOD_SIMPLIFIED_DIST:
+		elif dist < _lod_simplified_dist:
 			new_lod = 1 # Simplified: posición directa
 		else:
 			new_lod = 2 # Logic-only: invisible
@@ -128,6 +147,39 @@ func _apply_lod(v: CharacterBody3D, new_lod: int) -> void:
 		if v._name_label: v._name_label.visible = false
 		v.collision_layer = 0
 
+
+func _update_performance_mode() -> void:
+	"""Ajuste dinámico de LOD basado en FPS promedio."""
+	if _fps_average < FPS_LOW_THRESHOLD and not _performance_mode:
+		# ── ACTIVAR modo emergencia ──
+		_performance_mode = true
+		_lod_full_dist = 5.0 # Solo animar aldeanos MUY cerca
+		_lod_simplified_dist = 20.0 # Congelar la mayoría
+		
+		# Forzar re-evaluación inmediata de todos los aldeanos
+		for v in villagers:
+			if is_instance_valid(v) and v.is_alive:
+				_apply_lod(v, v._lod_level) # Recalcular con nuevos umbrales
+		_update_lod_levels()
+		
+		var gm = get_node_or_null("/root/GameManager3D")
+		if gm:
+			gm.emit_signal("notification", "⚡ Modo rendimiento: animaciones reducidas (FPS: %d)" % int(_fps_average), "warning")
+		print("[Performance] ⚡ Modo emergencia ON — FPS: %.0f | LOD Full: %.0f → 5 | LOD Simplified: %.0f → 20" % [_fps_average, LOD_FULL_DIST_DEFAULT, LOD_SIMPLIFIED_DIST_DEFAULT])
+	
+	elif _fps_average > FPS_RECOVER_THRESHOLD and _performance_mode:
+		# ── DESACTIVAR modo emergencia (gradual) ──
+		_performance_mode = false
+		_lod_full_dist = LOD_FULL_DIST_DEFAULT
+		_lod_simplified_dist = LOD_SIMPLIFIED_DIST_DEFAULT
+		
+		# Restaurar LOD con valores normales
+		_update_lod_levels()
+		
+		var gm = get_node_or_null("/root/GameManager3D")
+		if gm:
+			gm.emit_signal("notification", "✅ Rendimiento restaurado (FPS: %d)" % int(_fps_average), "success")
+		print("[Performance] ✅ Modo emergencia OFF — FPS: %.0f | LOD restaurado a valores normales" % _fps_average)
 
 func _on_day_changed(_day: int) -> void:
 	"""Procesar envejecimiento, embarazos y nacimientos diarios."""

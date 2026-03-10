@@ -46,6 +46,7 @@ var state: State = State.IDLE
 var state_timer: float = 0.0
 var _target_pos: Vector3 = Vector3.ZERO
 var job: String = "idle"
+var workplace_ref: Dictionary = {} # Referencia al edificio de trabajo (ej: choza de leñador)
 var skills: Dictionary = {}
 
 # ── Necesidades ──────────────────────────────────────────
@@ -466,7 +467,7 @@ func _detect_wolves(delta: float) -> void:
 		var nearest_dist: float = WOLF_DETECT_RANGE
 		for wolf in nearby_wolves:
 			if not is_instance_valid(wolf) or not wolf.is_alive: continue
-			if wolf.state in [wolf.WolfState.STALKING, wolf.WolfState.CHASING, wolf.WolfState.ATTACKING]:
+			if wolf.state in [wolf.WolfState.STALKING, wolf.WolfState.CIRCLING, wolf.WolfState.CHASING, wolf.WolfState.ATTACKING]:
 				var dist: float = global_position.distance_to(wolf.global_position)
 				if dist < nearest_dist:
 					nearest_wolf = wolf
@@ -477,7 +478,7 @@ func _detect_wolves(delta: float) -> void:
 		var nearest_dist: float = WOLF_DETECT_RANGE
 		for wolf in wolves:
 			if not is_instance_valid(wolf) or not wolf.is_alive: continue
-			if wolf.state in [wolf.WolfState.STALKING, wolf.WolfState.CHASING, wolf.WolfState.ATTACKING]:
+			if wolf.state in [wolf.WolfState.STALKING, wolf.WolfState.CIRCLING, wolf.WolfState.CHASING, wolf.WolfState.ATTACKING]:
 				var dist: float = global_position.distance_to(wolf.global_position)
 				if dist < nearest_dist:
 					nearest_wolf = wolf
@@ -533,6 +534,17 @@ func _die() -> void:
 				var workers: Array = b["workers"]
 				if self in workers:
 					workers.erase(self )
+					# Si el edificio necesita trabajadores, buscar reemplazo
+					var b_data: Dictionary = b.get("data", {})
+					if b_data.get("job_type", "") != "" and _bm._construction:
+						_bm._construction.auto_assign_worker(b)
+	
+	# Limpiar referencia al workplace
+	workplace_ref = {}
+	
+	# Quitar herramienta visual
+	if _visual:
+		_visual.detach_axe()
 					
 	_set_visible(true) # Asegurar visible (puede estar durmiendo/escondido)
 	var tween := create_tween()
@@ -649,6 +661,38 @@ func _set_visible(vis: bool) -> void:
 func _build_visual() -> void: _visual.build_visual()
 func _update_animation(delta: float) -> void: _visual.update_animation(delta)
 
+# ═══ Reconexión de workplace (Save/Load) ═══
+
+func _reconnect_workplace() -> void:
+	"""Reconectar trabajador a su edificio después de cargar partida."""
+	if job == "idle": return
+	if not _bm: return
+	
+	var best: Dictionary = {}
+	var best_dist: float = 999.0
+	for b in _bm.placed_buildings:
+		if not b.get("active", false): continue
+		var b_data: Dictionary = b.get("data", {})
+		if b_data.get("job_type", "") != job: continue
+		var workers: Array = b.get("workers", [])
+		var max_workers: int = b_data.get("workers", 1)
+		if workers.size() >= max_workers: continue
+		var d: float = global_position.distance_to(b["position"])
+		if d < best_dist:
+			best = b
+			best_dist = d
+	
+	if not best.is_empty():
+		workplace_ref = best
+		if self not in best.get("workers", []):
+			best["workers"].append(self )
+		if _visual:
+			match job:
+				"lumberjack": _visual.attach_axe()
+	else:
+		job = "idle"
+		workplace_ref = {}
+
 
 # ═══ Serialización (Save/Load) ═══
 
@@ -676,7 +720,7 @@ func serialize() -> Dictionary:
 			"villager_trait": needs.villager_trait,
 			"cause_of_death": needs.cause_of_death,
 			"days_without_food": needs.days_without_food,
-			"food_variety_score": needs.food_variety_score,
+			"food_variety_bonus": needs.food_variety_bonus if "food_variety_bonus" in needs else 0.0,
 		},
 	}
 
@@ -708,6 +752,12 @@ func deserialize(data: Dictionary) -> void:
 	needs.villager_trait = n.get("villager_trait", 0)
 	needs.cause_of_death = n.get("cause_of_death", "")
 	needs.days_without_food = n.get("days_without_food", 0)
-	needs.food_variety_score = n.get("food_variety_score", 0.0)
+	if "food_variety_bonus" in needs:
+		needs.food_variety_bonus = n.get("food_variety_bonus", 0.0)
 	
 	is_alive = needs.is_alive
+	
+	# Reconectar trabajador a su edificio después de cargar
+	if job != "idle":
+		await get_tree().process_frame
+		_reconnect_workplace()

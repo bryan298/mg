@@ -1,7 +1,7 @@
 class_name VillagerDecision
 extends RefCounted
 
-var v: Variant  # Referencia a Villager3D
+var v: Variant # Referencia a Villager3D
 
 func _init(villager) -> void:
 	v = villager
@@ -45,7 +45,7 @@ func decide_action() -> void:
 	
 	# PRIORIDAD 2: Comer si hambre < 50% (50% probabilidad de decidir comer)
 	if v.needs.hunger < 50.0 and v._eat_cooldown <= 0.0:
-		if randf() < 0.5:  # El aldeano decide si quiere comer
+		if randf() < 0.5: # El aldeano decide si quiere comer
 			if v._food.try_reserve_home_ration():
 				v._target_pos = v.home_pos
 				v._change_state(FetchingFoodState.new(v))
@@ -65,7 +65,7 @@ func decide_action() -> void:
 	
 	# PRIORIDAD 4: Reabastecimiento de leña (otoño/invierno)
 	gm = v._gm
-	if gm and (gm.season == 2 or gm.season == 3):  # AUTUMN or WINTER
+	if gm and (gm.season == 2 or gm.season == 3): # AUTUMN or WINTER
 		if not v.home_ref.is_empty() and v.home_ref.has("pantry"):
 			var fw: int = v.home_ref["pantry"].get("firewood", 0)
 			if fw < 3 and gm.resources.get("wood", 0) > 0:
@@ -96,8 +96,8 @@ func decide_action() -> void:
 				v._idle_time = 0.0
 				return
 	
-	# PRIORIDAD 5: Trabajo asignado
-	if v.job == "lumberjack" and v.needs.energy > 25.0:
+	# PRIORIDAD 5: Trabajo asignado como leñador (requiere choza)
+	if v.job == "lumberjack" and not v.workplace_ref.is_empty() and v.needs.energy > 25.0:
 		v._change_state(LumberjackState.new(v))
 		v.state = v.State.LUMBERJACK_SEARCH
 		v._idle_time = 0.0

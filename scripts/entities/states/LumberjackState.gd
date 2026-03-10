@@ -1,80 +1,371 @@
 class_name LumberjackState
 extends VillagerState
-## Encapsula LUMBERJACK_SEARCH, LUMBERJACK_WALK, LUMBERJACK_CHOP, LUMBERJACK_RETURN
+## ═══════════════════════════════════════════════════════════
+##  LumberjackState — Ciclo completo de leñador vinculado a choza
+##  SEARCH → WALK → CHOP → CARRY_TO_HUT → (CARRY_TO_STOREHOUSE)
+## ═══════════════════════════════════════════════════════════
 
-enum Phase { SEARCH, WALK, CHOP, RETURN }
+enum Phase {SEARCH, WALK, CHOP, CARRY_TO_HUT, CARRY_TO_STOREHOUSE, IDLE_AT_HUT}
 var phase: Phase = Phase.SEARCH
 var _walk_timer: float = 0.0
-const WALK_TIMEOUT: float = 30.0  # Máx 30s caminando antes de cancelar
+var _idle_timer: float = 0.0
+var _alert_sent: bool = false # Evitar spam de alertas
+const WALK_TIMEOUT: float = 30.0
+const WORK_RADIUS: float = 25.0 # Radio de búsqueda alrededor de la choza
 
 func get_state_name() -> String:
 	match phase:
 		Phase.SEARCH: return "LUMBERJACK_SEARCH"
 		Phase.WALK: return "LUMBERJACK_WALK"
 		Phase.CHOP: return "LUMBERJACK_CHOP"
-		Phase.RETURN: return "LUMBERJACK_RETURN"
+		Phase.CARRY_TO_HUT: return "LUMBERJACK_RETURN"
+		Phase.CARRY_TO_STOREHOUSE: return "LUMBERJACK_RETURN"
+		Phase.IDLE_AT_HUT: return "LUMBERJACK_SEARCH"
 	return "LUMBERJACK"
 
+
+func enter() -> void:
+	_walk_timer = 0.0
+	_alert_sent = false
+	
+	# Si tiene madera de un ciclo interrumpido, llevarla a la choza primero
+	if villager.inventory.get("wood", 0) > 0:
+		villager._target_pos = _get_hut_pos()
+		phase = Phase.CARRY_TO_HUT
+		villager.state = villager.State.LUMBERJACK_RETURN
+	else:
+		phase = Phase.SEARCH
+
+
 func exit() -> void:
-	# Si somos interrumpidos (ej: lobo, hambre) y teníamos un árbol reservado, lo liberamos
+	# Liberar árbol reservado si nos interrumpen
 	if villager._target_tree_idx >= 0:
 		var tm = villager._tm
 		if tm and tm.has_method("unreserve_tree"):
 			tm.unreserve_tree(villager._target_tree_idx)
 		villager._target_tree_idx = -1
+	
+	# Si fue interrumpido con madera (lobo, hambre, etc.)
+	# la madera se queda en el inventario del aldeano y se depositará
+	# cuando retome el trabajo (VillagerDecision lo re-iniciará)
+
+
+func _get_hut_pos() -> Vector3:
+	"""Posición de la choza de leñador asignada."""
+	if not villager.workplace_ref.is_empty():
+		return villager.workplace_ref.get("position", villager._camp_pos)
+	return villager._camp_pos
+
+
+func _get_work_center() -> Vector3:
+	"""Centro de trabajo (reubicable). Por defecto = posición de la choza."""
+	if not villager.workplace_ref.is_empty():
+		return villager.workplace_ref.get("work_center", _get_hut_pos())
+	return _get_hut_pos()
+
+
+func _get_hut_stored_wood() -> int:
+	"""Madera almacenada en la choza."""
+	if villager.workplace_ref.is_empty(): return 0
+	return villager.workplace_ref.get("stored", {}).get("wood", 0)
+
+
+func _get_hut_max_wood() -> int:
+	"""Capacidad máxima de madera de la choza."""
+	if villager.workplace_ref.is_empty(): return 20
+	return villager.workplace_ref.get("data", {}).get("storage", {}).get("wood", 20)
+
+
+func _deposit_wood_in_hut(amount: int) -> void:
+	"""Depositar madera en la choza."""
+	if villager.workplace_ref.is_empty(): return
+	var stored: Dictionary = villager.workplace_ref.get("stored", {})
+	stored["wood"] = stored.get("wood", 0) + amount
+	villager.workplace_ref["stored"] = stored
+
+
+func _should_transport_to_storehouse() -> bool:
+	"""¿La choza tiene suficiente madera para transportar al almacén?"""
+	return _get_hut_stored_wood() >= 10
+
 
 func physics_update(delta: float) -> VillagerState:
+	# Validar que la choza sigue existiendo
+	if villager.workplace_ref.is_empty() or not villager.workplace_ref.get("active", false):
+		# Choza destruida o inválida → volver a idle
+		villager.job = "idle"
+		villager.workplace_ref = {}
+		if villager._visual:
+			villager._visual.detach_axe()
+		return IdleState.new(villager)
+	
 	match phase:
+		# ── SEARCH: buscar árbol dentro del radio de la choza ──
 		Phase.SEARCH:
-			villager._find_tree_to_chop()
-			# _find_tree_to_chop cambia el state del enum antiguo
-			# Necesitamos transicionar a WALK si encontró árbol
-			if villager._target_tree_idx >= 0:
-				phase = Phase.WALK
-				_walk_timer = 0.0
-			else:
-				villager.state_timer = 1.0
-				return IdleState.new(villager)
+			return _phase_search()
 		
+		# ── WALK: caminar al árbol ──
 		Phase.WALK:
-			villager._move_toward_target(delta, villager.BASE_SPEED)
-			_walk_timer += delta
-			# Timeout: si camina demasiado tiempo, cancelar
-			if _walk_timer > WALK_TIMEOUT:
-				villager._target_tree_idx = -1
-				villager.state_timer = 1.0
-				return IdleState.new(villager)
-			# Validar que el árbol sigue vivo
-			var tm = villager._tm
-			if tm and villager._target_tree_idx >= 0:
-				if not tm.is_harvestable(villager._target_tree_idx):
-					villager._target_tree_idx = -1
-					phase = Phase.SEARCH
-					return null
-			if villager._arrived():
-				villager._chop_timer = 0.0
-				phase = Phase.CHOP
+			return _phase_walk(delta)
 		
+		# ── CHOP: talar el árbol ──
 		Phase.CHOP:
-			villager.velocity = Vector3.ZERO
-			villager._chop_timer += delta
-			if villager._chop_timer >= villager.CHOP_DURATION:
-				villager._fell_tree()
-				# _fell_tree puede cambiar a LUMBERJACK_RETURN o LUMBERJACK_SEARCH
-				# Revisamos si hay inventario para retornar
-				if villager._has_inventory():
-					villager._target_pos = villager._camp_pos
-					phase = Phase.RETURN
-				elif villager.job == "lumberjack":
-					phase = Phase.SEARCH
-				else:
-					villager.state_timer = 1.0
-					return IdleState.new(villager)
+			return _phase_chop(delta)
 		
-		Phase.RETURN:
-			villager._move_toward_target(delta, villager.BASE_SPEED)
-			if villager._arrived():
-				villager.state_timer = 1.6
-				return DepositingState.new(villager)
+		# ── CARRY_TO_HUT: llevar madera a la choza ──
+		Phase.CARRY_TO_HUT:
+			return _phase_carry_to_hut(delta)
+		
+		# ── CARRY_TO_STOREHOUSE: llevar madera al almacén ──
+		Phase.CARRY_TO_STOREHOUSE:
+			return _phase_carry_to_storehouse(delta)
+		
+		# ── IDLE_AT_HUT: esperar (sin árboles o choza llena) ──
+		Phase.IDLE_AT_HUT:
+			return _phase_idle_at_hut(delta)
 	
 	return null
+
+
+# ═══════════════════════════════════════════════════════════
+#  FASES
+# ═══════════════════════════════════════════════════════════
+
+func _phase_search() -> VillagerState:
+	"""Buscar árbol dentro del radio de trabajo (reubicable)."""
+	var work_pos: Vector3 = _get_work_center()
+	
+	# Primero: ¿la choza necesita transporte al almacén?
+	if _should_transport_to_storehouse():
+		return _start_storehouse_transport()
+	
+	# ¿La choza está llena? → idle
+	if _get_hut_stored_wood() >= _get_hut_max_wood():
+		if not _alert_sent:
+			_send_alert("⚠️ Choza de leñador llena — construye un Almacén")
+			_alert_sent = true
+		phase = Phase.IDLE_AT_HUT
+		villager._target_pos = _get_hut_pos()
+		villager.state = villager.State.IDLE # Mostrar "Inactivo" no "Buscando"
+		return null
+	
+	# Buscar árbol cercano al work_center (no al aldeano ni a la choza)
+	var tm = villager._tm
+	if not tm:
+		phase = Phase.IDLE_AT_HUT
+		return null
+	
+	var tree_idx: int = tm.get_nearest_tree(work_pos, WORK_RADIUS)
+	if tree_idx < 0:
+		# No hay árboles en el radio → idle con alerta
+		if not _alert_sent:
+			_send_alert("🌲 Sin árboles en la zona — reubica el área de trabajo (🎯)")
+			_alert_sent = true
+		phase = Phase.IDLE_AT_HUT
+		_idle_timer = 0.0
+		villager._target_pos = _get_hut_pos()
+		villager.state = villager.State.IDLE # Mostrar "Inactivo"
+		return null
+	
+	# ¡Árbol encontrado!
+	villager._target_tree_idx = tree_idx
+	villager._target_pos = tm.get_tree_position(tree_idx)
+	if villager._world:
+		villager._target_pos.y = villager._world.get_height(
+			villager._target_pos.x, villager._target_pos.z)
+	phase = Phase.WALK
+	_walk_timer = 0.0
+	villager.state = villager.State.LUMBERJACK_WALK
+	return null
+
+
+func _phase_walk(delta: float) -> VillagerState:
+	"""Caminar hacia el árbol."""
+	villager._move_toward_target(delta, villager.BASE_SPEED)
+	_walk_timer += delta
+	
+	# Timeout
+	if _walk_timer > WALK_TIMEOUT:
+		villager._target_tree_idx = -1
+		villager.state_timer = 1.0
+		return IdleState.new(villager)
+	
+	# Validar que el árbol sigue vivo
+	var tm = villager._tm
+	if tm and villager._target_tree_idx >= 0:
+		if not tm.is_harvestable(villager._target_tree_idx):
+			villager._target_tree_idx = -1
+			phase = Phase.SEARCH
+			return null
+	
+	# ¿Llegamos?
+	if villager._arrived():
+		villager._chop_timer = 0.0
+		phase = Phase.CHOP
+		villager.state = villager.State.LUMBERJACK_CHOP
+	return null
+
+
+func _phase_chop(delta: float) -> VillagerState:
+	"""Talar el árbol."""
+	villager.velocity = Vector3.ZERO
+	villager._chop_timer += delta
+	
+	if villager._chop_timer >= villager.CHOP_DURATION:
+		# Talar y obtener madera
+		var amount: int = randi_range(2, 4)
+		var tm = villager._tm
+		if tm and villager._target_tree_idx >= 0:
+			tm.remove_tree(villager._target_tree_idx)
+		villager._target_tree_idx = -1
+		
+		# Guardar en inventario del aldeano
+		villager.inventory["wood"] = villager.inventory.get("wood", 0) + amount
+		
+		var gm = villager._gm
+		if gm: gm.emit_signal("notification",
+			"🪓 %s taló un árbol (+%d 🪵)" % [villager.villager_name, amount], "info")
+		
+		# Llevar a la choza
+		villager._target_pos = _get_hut_pos()
+		phase = Phase.CARRY_TO_HUT
+		villager.state = villager.State.LUMBERJACK_RETURN
+	return null
+
+
+func _phase_carry_to_hut(delta: float) -> VillagerState:
+	"""Llevar madera a la choza de leñador."""
+	villager._move_toward_target(delta, villager.BASE_SPEED)
+	
+	if villager._arrived():
+		# Depositar madera en la choza
+		var wood: int = villager.inventory.get("wood", 0)
+		if wood > 0:
+			var space: int = _get_hut_max_wood() - _get_hut_stored_wood()
+			var deposit: int = mini(wood, space)
+			if deposit > 0:
+				_deposit_wood_in_hut(deposit)
+				villager.inventory["wood"] = wood - deposit
+			
+			# Si sobró madera (choza llena), dejar en el suelo
+			var leftover: int = villager.inventory.get("wood", 0)
+			if leftover > 0:
+				villager._work.spawn_wood_pile(villager.global_position, leftover)
+				villager.inventory.erase("wood")
+		
+		# Limpiar inventario
+		villager.inventory.clear()
+		
+		# ¿Transportar al almacén?
+		if _should_transport_to_storehouse():
+			return _start_storehouse_transport()
+		
+		# Siguiente ciclo: buscar otro árbol
+		phase = Phase.SEARCH
+		villager.state = villager.State.LUMBERJACK_SEARCH
+	return null
+
+
+func _phase_carry_to_storehouse(delta: float) -> VillagerState:
+	"""Llevar madera de la choza al almacén."""
+	villager._move_toward_target(delta, villager.BASE_SPEED)
+	
+	if villager._arrived():
+		var wood: int = villager.inventory.get("wood", 0)
+		if wood > 0:
+			# Depositar en el edificio almacén (tracked) Y en recursos globales
+			var bm = villager.get_node_or_null("/root/Main/BuildingManager")
+			if bm and bm._construction:
+				var storehouse: Dictionary = bm._construction.find_nearest_storehouse(villager.global_position)
+				if not storehouse.is_empty():
+					var s_stored: Dictionary = storehouse.get("stored", {})
+					var s_max: int = storehouse.get("data", {}).get("storage", {}).get("wood", 50)
+					var can_fit: int = s_max - s_stored.get("wood", 0)
+					var deposit: int = mini(wood, can_fit)
+					if deposit > 0:
+						s_stored["wood"] = s_stored.get("wood", 0) + deposit
+						storehouse["stored"] = s_stored
+						wood -= deposit
+			
+			# Lo que cupo va a recursos globales
+			var deposited: int = villager.inventory.get("wood", 0) - wood
+			var gm = villager._gm
+			if gm and deposited > 0:
+				gm.add_resource("wood", deposited)
+				gm.emit_signal("notification",
+					"📦 %s depositó 🪵×%d en el almacén" % [villager.villager_name, deposited], "success")
+			
+			# Si sobró (almacén lleno), devolver a la choza
+			if wood > 0:
+				_deposit_wood_in_hut(wood)
+				_send_alert("⚠️ Almacén lleno — construye otro Almacén")
+		
+		villager.inventory.clear()
+		
+		# Volver a buscar árboles
+		phase = Phase.SEARCH
+		villager.state = villager.State.LUMBERJACK_SEARCH
+	return null
+
+
+func _phase_idle_at_hut(delta: float) -> VillagerState:
+	"""Esperar en la choza (sin árboles o choza llena sin almacén)."""
+	villager._move_toward_target(delta, villager.BASE_SPEED * 0.5)
+	villager.velocity = Vector3.ZERO if villager._arrived() else villager.velocity
+	
+	_idle_timer += delta
+	# Reintentar cada 15 segundos
+	if _idle_timer > 15.0:
+		_idle_timer = 0.0
+		_alert_sent = false
+		phase = Phase.SEARCH
+	return null
+
+
+# ═══════════════════════════════════════════════════════════
+#  HELPERS
+# ═══════════════════════════════════════════════════════════
+
+func _start_storehouse_transport() -> VillagerState:
+	"""Iniciar transporte de madera al almacén."""
+	var bm = villager.get_node_or_null("/root/Main/BuildingManager")
+	if not bm or not bm._construction:
+		phase = Phase.IDLE_AT_HUT
+		return null
+	
+	var storehouse: Dictionary = bm._construction.find_nearest_storehouse(_get_hut_pos())
+	
+	if storehouse.is_empty():
+		# No hay almacén disponible
+		if not _alert_sent:
+			_send_alert("⚠️ Construye un Almacén para guardar la madera")
+			_alert_sent = true
+		phase = Phase.IDLE_AT_HUT
+		_idle_timer = 0.0
+		return null
+	
+	# Sacar madera de la choza
+	var hut_wood: int = _get_hut_stored_wood()
+	var take: int = mini(hut_wood, villager.max_carry)
+	if take <= 0:
+		phase = Phase.SEARCH
+		return null
+	
+	# Restar de la choza
+	var stored: Dictionary = villager.workplace_ref.get("stored", {})
+	stored["wood"] = stored.get("wood", 0) - take
+	villager.workplace_ref["stored"] = stored
+	
+	# Dar al aldeano
+	villager.inventory["wood"] = take
+	villager._target_pos = storehouse["position"]
+	phase = Phase.CARRY_TO_STOREHOUSE
+	villager.state = villager.State.LUMBERJACK_RETURN
+	_alert_sent = false
+	return null
+
+
+func _send_alert(msg: String) -> void:
+	var gm = villager._gm
+	if gm:
+		gm.emit_signal("notification", msg, "warning")

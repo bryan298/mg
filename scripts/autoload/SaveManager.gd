@@ -10,11 +10,15 @@ const SAVE_VERSION: int = 1
 
 var _pending_load_slot: int = -1
 var _pending_load_timer: float = -1.0
-const PENDING_LOAD_DELAY: float = 3.0 # Esperar a que la escena se inicialice
+const PENDING_LOAD_DELAY: float = 3.0
+
+# ── Auto-save ──
+const AUTOSAVE_INTERVAL: float = 300.0 # 5 minutos
+const AUTOSAVE_SLOT: int = 0
+var _autosave_timer: float = AUTOSAVE_INTERVAL
 
 
 func _ready() -> void:
-	# Crear directorio de saves si no existe
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 
 
@@ -28,6 +32,25 @@ func _process(delta: float) -> void:
 				var slot: int = _pending_load_slot
 				_pending_load_slot = -1
 				load_game(slot)
+	
+	# Auto-save
+	_autosave_timer -= delta
+	if _autosave_timer <= 0.0:
+		_autosave_timer = AUTOSAVE_INTERVAL
+		_do_autosave()
+
+
+func _do_autosave() -> void:
+	var gm = get_node_or_null("/root/GameManager3D")
+	if gm:
+		gm.emit_signal("notification", "💾 Guardando partida...", "info")
+	
+	# Dar 1 frame para que se muestre la notificación
+	await get_tree().process_frame
+	
+	var ok: bool = save_game(AUTOSAVE_SLOT)
+	if ok and gm:
+		gm.emit_signal("notification", "✅ Partida auto-guardada", "success")
 
 
 func queue_load_after_scene(slot: int) -> void:

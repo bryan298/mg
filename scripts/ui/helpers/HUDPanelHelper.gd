@@ -112,6 +112,20 @@ func _build_other_status(parts: Array[String], building: Dictionary, data: Dicti
 		var max_housing: int = provides.get("housing", 0)
 		parts.append("👥 %d/%d ocupantes" % [occs.size(), max_housing])
 	
+	# Trabajadores asignados
+	var workers: Array = building.get("workers", [])
+	var max_w: int = data.get("workers", 0)
+	if max_w > 0:
+		var valid_w: int = 0
+		for w in workers:
+			if is_instance_valid(w) and w.is_alive:
+				valid_w += 1
+		var job_name: String = data.get("name", "Trabajador")
+		parts.append("🛠️ %d/%d %s" % [valid_w, max_w, job_name])
+		for w in workers:
+			if is_instance_valid(w) and w.is_alive:
+				parts.append("   🪓 %s" % w.villager_name)
+	
 	var pantry: Dictionary = building.get("pantry", {})
 	if not pantry.is_empty():
 		if pantry.get("water", 0) > 0:
@@ -121,15 +135,31 @@ func _build_other_status(parts: Array[String], building: Dictionary, data: Dicti
 	
 	var stored: Dictionary = building.get("stored", {})
 	if not stored.is_empty():
+		var storage_data: Dictionary = data.get("storage", {})
 		for res in stored:
-			if stored[res] > 0:
+			if stored[res] > 0 or storage_data.has(res):
 				var icons_d: Dictionary = {"wood": "🪵", "stone": "🪨"}
-				parts.append("%s %s: %d" % [icons_d.get(res, "📦"), res, stored[res]])
+				var max_cap: int = storage_data.get(res, 99)
+				parts.append("%s %s: %d/%d" % [icons_d.get(res, "📦"), res, stored[res], max_cap])
+	
+	# Radio de trabajo (si tiene work_radius)
+	if data.has("work_radius"):
+		var radius: float = data.get("work_radius", 25.0)
+		parts.append("")
+		parts.append("🎯 Radio de trabajo: %.0f u" % radius)
+		# Crear botón de reubicación (se hace aparte en el HUD)
+		h._selected_building = building
 
 
 func refresh_villager_panel() -> void:
 	var v = h._selected_villager
 	if not v or not is_instance_valid(v): return
+	
+	# Limpiar cualquier cosa que no sea Label (ej. el botón de reubicar de la choza)
+	for child in h._inv_container.get_children():
+		if not child is Label:
+			h._inv_container.remove_child(child)
+			child.queue_free()
 	
 	for key in h._bars:
 		h._bars[key]["container"].visible = true

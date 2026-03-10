@@ -82,6 +82,53 @@ func _add_label_and_collision() -> void:
 	v.add_child(col)
 
 
+func attach_axe() -> void:
+	"""Crear hacha procedural y adjuntarla al modelo del leñador."""
+	if not v._model: return
+	# Evitar duplicar
+	if v._model.get_node_or_null("LumberjackAxe"): return
+	
+	var axe := Node3D.new()
+	axe.name = "LumberjackAxe"
+	
+	# Mango (cilindro delgado de madera)
+	var handle := MeshInstance3D.new()
+	var h_mesh := CylinderMesh.new()
+	h_mesh.top_radius = 0.008
+	h_mesh.bottom_radius = 0.01
+	h_mesh.height = 0.35
+	handle.mesh = h_mesh
+	var h_mat := StandardMaterial3D.new()
+	h_mat.albedo_color = Color(0.5, 0.35, 0.2)
+	handle.material_override = h_mat
+	axe.add_child(handle)
+	
+	# Hoja del hacha (box plano metálico)
+	var blade := MeshInstance3D.new()
+	var b_mesh := BoxMesh.new()
+	b_mesh.size = Vector3(0.1, 0.08, 0.02)
+	blade.mesh = b_mesh
+	blade.position.y = 0.15
+	var b_mat := StandardMaterial3D.new()
+	b_mat.albedo_color = Color(0.65, 0.65, 0.7)
+	b_mat.metallic = 0.6
+	blade.material_override = b_mat
+	axe.add_child(blade)
+	
+	# Posicionar en la mano derecha (offset aproximado del modelo)
+	axe.position = Vector3(0.15, 0.35, 0.0)
+	axe.rotation.z = -0.3 # Inclinada en la mano
+	v._model.add_child(axe)
+
+
+func detach_axe() -> void:
+	"""Quitar el hacha si cambió de trabajo."""
+	if not v._model: return
+	var axe = v._model.get_node_or_null("LumberjackAxe")
+	if axe:
+		axe.queue_free()
+
+
 func update_animation(delta: float) -> void:
 	if not v._model: return
 	var spd: float = Vector2(v.velocity.x, v.velocity.z).length()

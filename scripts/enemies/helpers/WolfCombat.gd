@@ -10,6 +10,10 @@ func _init(wolf) -> void:
 	w = wolf
 
 
+## ═══════════════════════════════════════════════════════════
+##  DETECCIÓN DE PRESAS (mejorada)
+## ═══════════════════════════════════════════════════════════
+
 func detect_prey() -> Node:
 	var gm = w._gm
 	var detect_range: float = w.DETECTION_RANGE
@@ -22,7 +26,7 @@ func detect_prey() -> Node:
 	
 	var tracker = w.get_node_or_null("/root/EntityTracker")
 	
-	# Buscar aldeanos (usar tracker si disponible)
+	# ── Buscar aldeanos ──
 	var villager_list: Array = []
 	if tracker:
 		villager_list = tracker.get_nearby(w.global_position, detect_range, "villagers")
@@ -34,21 +38,38 @@ func detect_prey() -> Node:
 	for v in villager_list:
 		if not is_instance_valid(v): continue
 		if not v.needs.is_alive: continue
+		# Ignorar aldeanos escondidos
 		if v.state == v.State.HIDING: continue
-		if v.state == v.State.FLEEING_WOLF:
-			if randf() < 0.5: continue
+		# Ignorar aldeanos dentro de edificios (están en casa)
+		if v.state == v.State.SLEEPING: continue
+		
 		var d: float = w.global_position.distance_to(v.global_position)
 		if d >= detect_range: continue
-		if count_nearby_villagers(v.global_position) >= w.GROUP_SCARE_COUNT:
+		
+		# Evitar atacar grupos — más inteligente
+		var nearby_count: int = count_nearby_villagers(v.global_position)
+		if nearby_count >= w.GROUP_SCARE_COUNT:
 			continue
+		
 		var score: float = (detect_range - d) / detect_range
+		
+		# Prioridad: aldeanos heridos (presa fácil)
 		var health_pct: float = v.needs.health / 100.0
-		score += (1.0 - health_pct) * 0.5
+		score += (1.0 - health_pct) * 0.6
+		
+		# Prioridad: aldeanos solos (más fácil de cazar)
+		if nearby_count <= 1:
+			score += 0.3
+		
+		# Prioridad: aldeanos ya huyendo (depredador instinto)
+		if v.state == v.State.FLEEING_WOLF:
+			score += 0.2 # Perseguir al que ya corre
+		
 		if score > best_score:
 			best = v
 			best_score = score
 	
-	# Buscar ciervos (usar tracker si disponible)
+	# ── Buscar ciervos (generalmente más fáciles) ──
 	var deer_list: Array = []
 	if tracker:
 		deer_list = tracker.get_nearby(w.global_position, detect_range, "deer")
@@ -61,14 +82,18 @@ func detect_prey() -> Node:
 		var d: float = w.global_position.distance_to(deer.global_position)
 		if d >= detect_range: continue
 		var score: float = (detect_range - d) / detect_range
-		score += 0.3
-		if deer.health < 20.0: score += 0.4
+		score += 0.35 # Los ciervos son presa preferida (más seguro)
+		if deer.health < 20.0: score += 0.5 # Herido = presa muy fácil
 		if score > best_score:
 			best = deer
 			best_score = score
 	
 	return best
 
+
+## ═══════════════════════════════════════════════════════════
+##  CONTEO DE ALDEANOS Y HUIDA
+## ═══════════════════════════════════════════════════════════
 
 func count_nearby_villagers(pos: Vector3) -> int:
 	var tracker = w.get_node_or_null("/root/EntityTracker")
@@ -85,17 +110,25 @@ func count_nearby_villagers(pos: Vector3) -> int:
 	if vm == null: return 0
 	var fallback_count: int = 0
 	for v in vm.villagers:
-		if is_instance_valid(v) and v.needs.is_alive:
+		if not is_instance_valid(v): continue
+		if v.needs.is_alive:
 			if pos.distance_to(v.global_position) < w.GROUP_SCARE_RANGE:
 				fallback_count += 1
 	return fallback_count
 
 
 func should_flee_from_group() -> bool:
-	return count_nearby_villagers(w.global_position) >= w.GROUP_SCARE_COUNT
+	var count: int = count_nearby_villagers(w.global_position)
+	# Los alfa son más valientes: necesitan más aldeanos para huir
+	var scare_threshold: int = w.GROUP_SCARE_COUNT
+	if w.wolf_type == "alpha": scare_threshold += 1
+	if w.wolf_type == "pup": scare_threshold -= 1
+	return count >= maxi(scare_threshold, 1)
 
 
-# ═══ MANADA ═══
+## ═══════════════════════════════════════════════════════════
+##  MANADA
+## ═══════════════════════════════════════════════════════════
 
 func howl_pack_attack(prey: Node) -> void:
 	if w.wolf_type == "pup": return
@@ -111,7 +144,9 @@ func howl_pack_attack(prey: Node) -> void:
 		if other_wolf == w: continue
 		if not is_instance_valid(other_wolf): continue
 		if not other_wolf.is_alive: continue
-		if other_wolf.state != w.WolfState.ROAMING and other_wolf.state != w.WolfState.IDLE_AT_DEN:
+		# Solo reclutar lobos que no están ya cazando o huyendo
+		if other_wolf.state in [w.WolfState.CHASING, w.WolfState.ATTACKING,
+				w.WolfState.STALKING, w.WolfState.CIRCLING, w.WolfState.FLEEING]:
 			continue
 		if w.global_position.distance_to(other_wolf.global_position) > call_range:
 			continue
@@ -131,47 +166,66 @@ func notify_alpha_fleeing() -> void:
 		if not other_wolf.is_alive: continue
 		if w.global_position.distance_to(other_wolf.global_position) > w.PACK_CALL_RANGE:
 			continue
-		if other_wolf.state in [w.WolfState.CHASING, w.WolfState.ATTACKING, w.WolfState.STALKING]:
+		if other_wolf.state in [w.WolfState.CHASING, w.WolfState.ATTACKING,
+				w.WolfState.STALKING, w.WolfState.CIRCLING]:
 			other_wolf._flee_to_den()
 
 
-# ═══ COMBATE ═══
+## ═══════════════════════════════════════════════════════════
+##  COMBATE (mejorado)
+## ═══════════════════════════════════════════════════════════
 
 func do_attack() -> void:
 	if not w._is_target_valid(): return
 	var v = w._target
 	if not is_instance_valid(v): return
 	var gm = w._gm
-	var actual_damage: float = w.damage
-	if gm and gm.season == 3: actual_damage *= 1.3
 	
+	# Daño base con variación
+	var actual_damage: float = w.damage * randf_range(0.8, 1.2)
+	if gm and gm.season == 3: actual_damage *= 1.3 # Invierno: lobos desesperados
+	if w.wolf_type == "alpha": actual_damage *= 1.2
+	
+	# ── Atacar ciervo ──
 	if v.has_method("take_damage"):
 		v.take_damage(actual_damage)
 		if w._attack_cooldown <= 0.1 and gm:
-			gm.emit_signal("notification", "🐺 ¡Lobos cazando un ciervo!", "warning")
+			gm.emit_signal("notification", "🐺 ¡Lobo cazando un ciervo!", "warning")
 		if not v.is_alive:
 			w._target = null
 			w.state = w.WolfState.EATING
 			w._state_timer = randf_range(3.0, 5.0)
+			# Curar al comer
+			w.health = minf(w.health + 15.0, w.MAX_HEALTH)
 		return
 	
+	# ── Atacar aldeano ──
 	v.needs.health -= actual_damage
-	if randf() < 0.05 and not v.needs.is_sick:
+	
+	# Chance de rabia (más baja que antes, pero acumulativa)
+	if randf() < 0.03 and not v.needs.is_sick:
 		v.needs.is_sick = true
 		v.needs.sickness_type = "rabies"
 		v.needs.sickness_timer = randf_range(5.0, 10.0)
 		if gm: gm.emit_signal("notification",
 			"🦠 ¡%s fue infectado con rabia!" % v.villager_name, "danger")
+	
 	if w._attack_cooldown <= 0.1 and gm:
 		gm.emit_signal("notification",
-			"🐺 ¡Un lobo está atacando a %s!" % v.villager_name, "danger")
+			"🐺 ¡Un lobo ataca a %s! (❤️ %.0f)" % [v.villager_name, v.needs.health], "danger")
+	
 	if v.needs.health <= 0.0:
 		v.needs.is_alive = false
 		v.needs.cause_of_death = "lobo"
 		w._target = null
 		w.state = w.WolfState.EATING
 		w._state_timer = randf_range(3.0, 5.0)
+		w.health = minf(w.health + 20.0, w.MAX_HEALTH)
 
+
+## ═══════════════════════════════════════════════════════════
+##  MUERTE
+## ═══════════════════════════════════════════════════════════
 
 func die() -> void:
 	w.is_alive = false
@@ -187,7 +241,6 @@ func die() -> void:
 	tween.tween_property(w, "scale", Vector3.ZERO, 0.8).set_trans(Tween.TRANS_SINE)
 	tween.tween_callback(func():
 		if not is_instance_valid(w): return
-		# No queue_free — dejar que WolfManager lo recicle al pool
 		w.visible = false
 		w.set_physics_process(false)
 		w.set_process(false)

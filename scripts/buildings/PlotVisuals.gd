@@ -5,7 +5,7 @@ extends RefCounted
 ##  y posiciona la casa dentro del terreno
 ## ═══════════════════════════════════════════════════════════
 
-const FENCE_POST_SPACING: float = 2.5  # Separación entre postes
+const FENCE_POST_SPACING: float = 2.5 # Separación entre postes
 const FENCE_HEIGHT: float = 0.6
 const POST_RADIUS: float = 0.05
 const BEAM_THICKNESS: float = 0.04
@@ -22,14 +22,16 @@ static func create_plot(plot_data: Dictionary, world: Node3D = null) -> Node3D:
 	var house_pos: Vector3 = plot_data.get("house_pos", Vector3.ZERO)
 	var front_dir: Vector3 = plot_data.get("front_dir", Vector3.FORWARD)
 	
-	root.position = Vector3.ZERO  # Usamos coordenadas globales
+	root.position = Vector3.ZERO # Usamos coordenadas globales
 	
 	# 1. Casa
 	var house := Node3D.new()
 	house.name = "House"
 	house.position = house_pos
 	house.rotation.y = atan2(front_dir.x, front_dir.z)
-	BuildingVisuals.make_house(house, Color(0.85, 0.7, 0.4))
+	BuildingVisuals._try_load_model(house, BuildingVisuals.MODEL_HOUSE, 0.5)
+	if house.get_child_count() == 0:
+		BuildingVisuals.make_house(house, Color(0.85, 0.7, 0.4))
 	root.add_child(house)
 	
 	# 2. Valla perimetral
@@ -146,7 +148,7 @@ static func _add_beam(parent: Node3D, from: Vector3, to: Vector3,
 	beam.position = mid
 	
 	var dir2d: Vector2 = Vector2(to.x - from.x, to.z - from.z)
-	beam.rotation.y = -dir2d.angle()
+	beam.rotation.y = - dir2d.angle()
 	
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color

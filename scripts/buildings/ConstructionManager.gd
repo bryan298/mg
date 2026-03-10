@@ -39,6 +39,17 @@ func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> Diction
 	var data: Dictionary = BuildingData3D.get_building(btype)
 	if data.is_empty(): return {}
 	
+	# Validar límite máximo de edificios
+	var max_count: int = data.get("max_count", 0)
+	if max_count > 0:
+		var current_count: int = _count_buildings(btype)
+		if current_count >= max_count:
+			var gm_limit = bm.get_node_or_null("/root/GameManager3D")
+			if gm_limit:
+				gm_limit.emit_signal("notification",
+					"⛔ Máximo %d %s permitidos" % [max_count, data.get("name", btype)], "warning")
+			return {}
+	
 	if bm._world:
 		pos.y = bm._world.get_height(pos.x, pos.z)
 	
@@ -182,6 +193,7 @@ func _complete_construction(site: Dictionary) -> void:
 		"pantry": bm._make_pantry(site["type"]),
 		"node": node,
 		"rotation_y": site.get("rotation_y", 0.0),
+		"work_center": site["position"], # Centro de trabajo (reubicable)
 	}
 	bm.placed_buildings.append(building)
 	bm.building_placed.emit(building)
@@ -203,6 +215,11 @@ func _complete_construction(site: Dictionary) -> void:
 	if gm:
 		gm.emit_signal("notification",
 			"✅ %s terminado" % data.get("name", site["type"]), "success")
+	
+	# Auto-asignar trabajador si el edificio requiere workers
+	var workers_needed: int = final_data.get("workers", 0)
+	if workers_needed > 0 and final_data.has("job_type"):
+		auto_assign_worker(building)
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -323,3 +340,81 @@ func unreserve_resource(site: Dictionary, res_type: String) -> void:
 	var reserved: Dictionary = site.get("resources_reserved", {})
 	reserved[res_type] = maxi(reserved.get(res_type, 0) - 1, 0)
 	site["resources_reserved"] = reserved
+
+
+## ═══════════════════════════════════════════════════════════
+##  HELPERS
+## ═══════════════════════════════════════════════════════════
+
+func _count_buildings(btype: String) -> int:
+	"""Contar edificios activos + en construcción de un tipo."""
+	var count: int = 0
+	for b in bm.placed_buildings:
+		if b.get("type", "") == btype and b.get("active", false):
+			count += 1
+	for s in bm.construction_sites:
+		if s.get("type", "") == btype:
+			count += 1
+	return count
+
+
+func auto_assign_worker(building: Dictionary) -> void:
+	"""Asignar automáticamente un aldeano idle como trabajador del edificio."""
+	var vm = bm.get_node_or_null("/root/Main/VillagerManager")
+	if not vm: return
+	
+	var data: Dictionary = building.get("data", {})
+	var job_type: String = data.get("job_type", "")
+	var max_workers: int = data.get("workers", 1)
+	var building_name: String = data.get("name", building.get("type", "edificio"))
+	var building_icon: String = data.get("icon", "🏠")
+	
+	if job_type.is_empty(): return
+	
+	# ¿Ya tiene suficientes trabajadores?
+	var current_workers: Array = building.get("workers", [])
+	if current_workers.size() >= max_workers: return
+	
+	for v in vm.villagers:
+		if not is_instance_valid(v) or not v.is_alive: continue
+		if v.job != "idle": continue
+		if v.needs.age_category != "adult": continue
+		
+		v.job = job_type
+		v.workplace_ref = building
+		current_workers.append(v)
+		
+		# Adjuntar herramienta visual según el trabajo
+		if v._visual:
+			match job_type:
+				"lumberjack":
+					v._visual.attach_axe()
+				# Futuros: "miner" -> attach_pickaxe(), etc.
+		
+		var gm_node = bm.get_node_or_null("/root/GameManager3D")
+		if gm_node:
+			gm_node.emit_signal("notification",
+				"%s %s asignado como %s" % [building_icon, v.villager_name, building_name], "success")
+		return
+	
+	# No hay aldeanos disponibles
+	var gm_warn = bm.get_node_or_null("/root/GameManager3D")
+	if gm_warn:
+		gm_warn.emit_signal("notification",
+			"⚠️ No hay aldeanos disponibles para %s" % building_name, "warning")
+
+
+func find_nearest_storehouse(pos: Vector3) -> Dictionary:
+	"""Encontrar el almacén más cercano con espacio para madera."""
+	var best: Dictionary = {}
+	var best_dist: float = 999.0
+	for b in bm.placed_buildings:
+		if b.get("type", "") != "storehouse" or not b.get("active", false): continue
+		var stored_wood: int = b.get("stored", {}).get("wood", 0)
+		var max_wood: int = b.get("data", {}).get("storage", {}).get("wood", 50)
+		if stored_wood >= max_wood: continue # Lleno
+		var d: float = pos.distance_to(b["position"])
+		if d < best_dist:
+			best = b
+			best_dist = d
+	return best
