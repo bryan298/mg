@@ -44,8 +44,13 @@ func physics_update(delta: float) -> VillagerState:
 				if not drank_from_home and gm:
 					if gm.resources.get("water", 0) > 0:
 						gm.spend_resource("water", 1)
+						drank_from_home = true
 				
-				villager.needs.drink(50.0)
+				# Bug #87 fix: hidratación depende de si realmente consiguió agua
+				if drank_from_home:
+					villager.needs.drink(50.0) # Agua real: hidratación completa
+				else:
+					villager.needs.drink(15.0) # Sin fuente: beber de arroyo natural (poco)
 				villager.state_timer = 1.0
 				return IdleState.new(villager)
 	

@@ -419,7 +419,7 @@ func take_damage(amount: float) -> void:
 
 func _die() -> void:
 	if not is_alive: return
-	# is_alive sigue siendo true durante el tween para evitar race condition
+	is_alive = false # Bug #88 fix: marcar inmediatamente para evitar doble muerte
 	state = DeerState.DEAD
 	velocity = Vector3.ZERO
 	collision_layer = 0
@@ -446,7 +446,7 @@ func _die() -> void:
 
 
 func _on_death_tween_done() -> void:
-	is_alive = false
+	# is_alive ya fue marcado false en _die()
 	visible = false
 	set_physics_process(false)
 	set_process(false)
