@@ -90,6 +90,9 @@ func exit() -> void:
 				if gm:
 					gm.resources[_carrying_res] = gm.resources.get(_carrying_res, 0) + 1
 					gm.emit_signal("resources_changed", gm.resources)
+	# Bug #77 fix: limpiar estado interno para evitar datos residuales
+	_carrying_res = ""
+	_registered = false
 
 
 func physics_update(delta: float) -> VillagerState:
@@ -228,6 +231,15 @@ func _site_needs_builders() -> bool:
 
 func _start_resource_delivery() -> void:
 	_walk_timer = 0.0 # Reset timeout
+	
+	# Bug #78 fix: verificar que no haya demasiados workers ya en este sitio
+	var haulers: Array = _site.get("haulers", [])
+	var builders: Array = _site.get("builders", [])
+	var max_workers: int = _site.get("max_builders", 3)
+	var total_workers: int = haulers.size() + builders.size()
+	if total_workers >= max_workers and villager not in haulers:
+		return # Ya hay suficientes trabajadores
+	
 	# Registrarse como hauler
 	if _bm and _bm.has_method("register_hauler"):
 		_bm.register_hauler(_site, villager)

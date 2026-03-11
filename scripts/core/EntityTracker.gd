@@ -103,7 +103,8 @@ func _insert(entity: Node) -> void:
 
 
 func _pos_to_cell(pos: Vector3) -> Vector2i:
-	return Vector2i(int(pos.x / CELL_SIZE), int(pos.z / CELL_SIZE))
+	# Bug #80 fix: usar floori para coordenadas negativas correctas
+	return Vector2i(floori(pos.x / CELL_SIZE), floori(pos.z / CELL_SIZE))
 
 
 func get_nearby(pos: Vector3, radius: float, group_filter: String = "") -> Array:

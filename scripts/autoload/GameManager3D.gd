@@ -173,6 +173,8 @@ func serialize() -> Dictionary:
 		"day_duration": day_duration,
 		"base_storage_cap": base_storage_cap.duplicate(),
 		"bonus_storage": bonus_storage.duplicate(),
+		"time_acc": _time_acc, # Bug #79 fix
+		"is_game_over": is_game_over, # Bug #79 fix
 	}
 
 
@@ -191,7 +193,7 @@ func deserialize(data: Dictionary) -> void:
 	day_duration = data.get("day_duration", 480.0)
 	base_storage_cap = data.get("base_storage_cap", base_storage_cap)
 	bonus_storage = data.get("bonus_storage", bonus_storage)
-	_time_acc = 0.0
-	is_game_over = false
+	_time_acc = data.get("time_acc", 0.0) # Bug #79 fix
+	is_game_over = data.get("is_game_over", false) # Bug #79 fix
 	emit_signal("resources_changed", resources)
 	emit_signal("population_changed", population)
