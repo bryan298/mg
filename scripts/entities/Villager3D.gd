@@ -526,6 +526,51 @@ func _die() -> void:
 				if self in builders:
 					builders.erase(self)
 	
+	# Bug #97 fix: soltar inventario al suelo al morir (no perder recursos)
+	if _work:
+		for res_key in inventory:
+			var amount: int = inventory.get(res_key, 0)
+			if amount > 0:
+				_work.spawn_wood_pile(global_position, amount) if res_key == "wood" else null
+				if res_key != "wood":
+					# Crear pila genérica para otros recursos
+					var icon: String = "📦"
+					match res_key:
+						"stone": icon = "🪨"
+						"berries": icon = "🫐"
+						"food", "cooked_meat", "raw_meat": icon = "🍖"
+					var main_node = _main
+					if main_node:
+						var pile := Node3D.new()
+						pile.name = "Pile_%s_death" % res_key
+						pile.position = global_position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+						pile.set_meta("resource_pile", true)
+						pile.add_to_group("resource_piles")
+						pile.set_meta("resource_type", res_key)
+						pile.set_meta("resource_amount", amount)
+						pile.set_meta("pile_icon", icon)
+						var mesh_inst := MeshInstance3D.new()
+						var mesh := BoxMesh.new()
+						mesh.size = Vector3(0.2, 0.1, 0.15)
+						mesh_inst.mesh = mesh
+						mesh_inst.position.y = 0.05
+						var mat := StandardMaterial3D.new()
+						mat.albedo_color = Color(0.5, 0.4, 0.3)
+						mesh_inst.material_override = mat
+						pile.add_child(mesh_inst)
+						var lbl := Label3D.new()
+						lbl.name = "Label"
+						lbl.text = "%s ×%d" % [icon, amount]
+						lbl.position.y = 0.4
+						lbl.font_size = 20
+						lbl.pixel_size = 0.004
+						lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+						lbl.no_depth_test = true
+						lbl.modulate = Color(1, 1, 1, 0.85)
+						pile.add_child(lbl)
+						main_node.add_child(pile)
+		inventory.clear()
+
 	# Limpiar referencia al workplace
 	workplace_ref = {}
 	
