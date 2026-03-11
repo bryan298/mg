@@ -473,6 +473,7 @@ func _consume_food() -> void: _food.consume_food()
 
 func _die() -> void:
 	is_alive = false
+	needs.is_alive = false # Bug #83 fix: sincronizar con needs para EntityTracker/WolfCombat
 	before_death.emit(self )
 	velocity = Vector3.ZERO
 	if current_state:
