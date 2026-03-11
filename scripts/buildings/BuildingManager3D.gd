@@ -188,9 +188,9 @@ func _unassign_single_worker(worker) -> void:
 	worker.job = "idle"
 	worker.workplace_ref = {}
 	worker.state_timer = 2.0
-	# Quitar herramienta visual
-	if worker._visual and worker._visual.has_method("detach_tool"):
-		worker._visual.detach_tool()
+	# Bug #111 fix: detach_tool() no existe — el método correcto es detach_axe()
+	if worker._visual:
+		worker._visual.detach_axe()
 	var IdleStateClass = load("res://scripts/entities/states/IdleState.gd")
 	if IdleStateClass:
 		if worker.current_state and worker.current_state.has_method("exit"):
