@@ -95,8 +95,8 @@ func _update_mm(mmi: MultiMeshInstance3D, vlist: Array) -> void:
 		var t := Transform3D()
 		t = t.scaled(Vector3.ONE * VILLAGER_SCALE)
 		# Rotar el modelo para que mire en la dirección correcta
-		if v.velocity.length_squared() > 0.01:
-			var dir: Vector3 = v.velocity.normalized()
-			t.basis = Basis.looking_at(dir, Vector3.UP).scaled(Vector3.ONE * VILLAGER_SCALE)
+		var dir_flat := Vector3(v.velocity.x, 0, v.velocity.z)
+		if dir_flat.length_squared() > 0.01:
+			t.basis = Basis.looking_at(dir_flat.normalized(), Vector3.UP).scaled(Vector3.ONE * VILLAGER_SCALE)
 		t.origin = v.global_position
 		mm.set_instance_transform(i, t)

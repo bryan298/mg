@@ -414,33 +414,24 @@ func _die() -> void:
 	velocity = Vector3.ZERO
 	collision_layer = 0
 	
-	# Drop meat al FoodManager (con protección contra pérdida de datos)
-	var main = get_node_or_null("/root/Main")
-	var fm = main.get_node_or_null("FoodManager") if main else null
+	# Cantidad de carne según tipo
 	var meat_amount: int = 1
 	match deer_type:
 		"fawn": meat_amount = 1
 		"doe": meat_amount = 2
 		"buck": meat_amount = 3
 	
-	var added: int = 0
-	if fm and fm.has_method("add_food_to_village"):
-		added = fm.add_food_to_village("raw_meat", meat_amount)
-	
-	var leftover: int = meat_amount - added
-	if leftover > 0 and main:
-		# Almacén lleno — spawnear carne en el suelo para que la recojan después
-		_spawn_meat_pile(main, global_position, leftover)
-		if _gm:
-			_gm.emit_signal("notification",
-				"⚠️ Almacén lleno: %d 🥩 quedaron en el suelo" % leftover, "warning")
+	# Spawnear pila de carne en el suelo (NO teletransportar al almacén)
+	var main = get_node_or_null("/root/Main")
+	if main:
+		_spawn_meat_pile(main, global_position, meat_amount)
 	
 	if _gm:
-		_gm.emit_signal("notification", "🦌💀 Un ciervo fue cazado (+%d 🥩)" % meat_amount, "info")
+		_gm.emit_signal("notification", "🦌💀 Un ciervo fue cazado (+%d 🍖 en el suelo)" % meat_amount, "info")
 	
 	# Animación de muerte y desactivación
 	var tween := create_tween()
-	tween.tween_property(self , "scale", Vector3.ZERO, 0.8).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(self, "scale", Vector3.ONE * 0.01, 0.8).set_trans(Tween.TRANS_SINE)
 	tween.tween_callback(_on_death_tween_done)
 
 

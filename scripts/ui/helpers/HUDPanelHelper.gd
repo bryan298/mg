@@ -53,6 +53,42 @@ func show_building_info(building: Dictionary) -> void:
 		_build_worker_controls(building)
 
 
+func refresh_building_info(building: Dictionary) -> void:
+	"""Actualizar solo textos del panel, SIN recrear botones (evita parpadeo)."""
+	if building.is_empty(): return
+	
+	var data: Dictionary = building.get("data", {})
+	var is_camp: bool = building.get("type", "") == "camp"
+	
+	var status_parts: Array[String] = []
+	if building.get("active", false):
+		status_parts.append("✅ Activo")
+	else:
+		status_parts.append("❌ Inactivo")
+	
+	if is_camp:
+		_build_camp_status(status_parts, building)
+	else:
+		_build_other_status(status_parts, building, data)
+	
+	h._vp_state.text = "\n".join(status_parts)
+	
+	# Actualizar controles de trabajadores existentes sin recrearlos
+	if not is_camp:
+		var max_w: int = data.get("max_workers", data.get("workers", 0))
+		if max_w > 0:
+			var bm_node = h.get_node_or_null("/root/Main/BuildingManager")
+			var current_max: int = max_w
+			if bm_node and bm_node.has_method("get_max_workers"):
+				current_max = bm_node.get_max_workers(building)
+			var btn_m: Button = h._inv_container.get_node_or_null("WorkerControls/BtnWorkerMinus")
+			var btn_p: Button = h._inv_container.get_node_or_null("WorkerControls/BtnWorkerPlus")
+			var lbl_c: Label = h._inv_container.get_node_or_null("WorkerControls/LblWorkerCount")
+			if btn_m: btn_m.disabled = current_max <= 0
+			if btn_p: btn_p.disabled = current_max >= max_w
+			if lbl_c: lbl_c.text = "🛠️ %d" % current_max
+
+
 func _build_camp_status(parts: Array[String], building: Dictionary) -> void:
 	var gm = h.get_node_or_null("/root/GameManager3D")
 	if gm:
@@ -72,8 +108,9 @@ func _build_camp_status(parts: Array[String], building: Dictionary) -> void:
 		else:
 			var food_icons: Dictionary = {
 				"berries": "🫐", "apple": "🍎", "cooked_meat": "🥩",
-				"raw_meat": "🍖", "bread": "🍞", "vegetable": "🥕",
-				"fish": "🐟", "water": "💧",
+				"raw_meat": "🍖", "raw_wolf_meat": "🍖", "bread": "🍞",
+				"vegetable": "🥕", "fish": "🐟", "water": "💧",
+				"smoked_meat": "🥓", "stew": "🍲",
 			}
 			for food_type in food_summary:
 				var count: int = food_summary[food_type]
@@ -82,8 +119,10 @@ func _build_camp_status(parts: Array[String], building: Dictionary) -> void:
 					var food_name: String = food_type.replace("_", " ").capitalize()
 					parts.append("  %s %s: %d" % [ico, food_name, count])
 		
+		var storage = fm.get_village_storage()
+		var cap: int = storage.capacity if storage else 50
 		parts.append("")
-		parts.append("🍴 Total comida: %d" % fm.get_total_food_count())
+		parts.append("🍴 Total comida: %d / %d" % [fm.get_total_food_count(), cap])
 	elif fm:
 		parts.append("")
 		parts.append("━━━ 🍽️ Alimentos ━━━")
@@ -135,14 +174,21 @@ func _build_other_status(parts: Array[String], building: Dictionary, data: Dicti
 				parts.append("   🪓 %s" % w.villager_name)
 	
 	var pantry: Dictionary = building.get("pantry", {})
-	if not pantry.is_empty():
-		if pantry.get("water", 0) > 0:
-			parts.append("💧 Agua: %d" % pantry["water"])
-		if pantry.get("firewood", 0) > 0:
-			parts.append("🪵 Leña: %d" % pantry["firewood"])
+	var btype: String = building.get("type", "")
+	if btype in ["house", "stone_house"] and not pantry.is_empty():
+		var cap: Dictionary = data.get("storage", {})
+		parts.append("--- Alacena ---")
+		parts.append("💧 Agua: %d/%d" % [pantry.get("water", 0), cap.get("water", 20)])
+		parts.append("🍖 Comida: %d/%d" % [pantry.get("food", 0), cap.get("food", 20)])
+		parts.append("🪵 Leña: %d/%d" % [pantry.get("wood", 0), cap.get("wood", 10)])
+	elif not pantry.is_empty():
+		# fallback para otros (ej. pozo)
+		if pantry.get("water", 0) > 0: parts.append("💧 Agua: %d" % pantry["water"])
+		if pantry.get("wood", 0) > 0: parts.append("🪵 Leña: %d" % pantry["wood"])
+		if pantry.get("food", 0) > 0: parts.append("🍖 Comida: %d" % pantry["food"])
 	
 	var stored: Dictionary = building.get("stored", {})
-	if not stored.is_empty():
+	if not stored.is_empty() and btype not in ["house", "stone_house"]:
 		var storage_data: Dictionary = data.get("storage", {})
 		for res in stored:
 			if stored[res] > 0 or storage_data.has(res):
@@ -270,8 +316,8 @@ func _on_worker_change(building: Dictionary, delta: int) -> void:
 	var current: int = bm_node.get_max_workers(building)
 	bm_node.set_max_workers(building, current + delta)
 	
-	# Refrescar panel completo
-	show_building_info(building)
+	# Refrescar textos sin recrear botones
+	refresh_building_info(building)
 
 
 func refresh_villager_panel() -> void:
@@ -311,6 +357,7 @@ func refresh_villager_panel() -> void:
 		18: "🍖 Buscando comida", 19: "📦 Depositando",
 		20: "🐺🏃 ¡Huyendo de lobo!", 21: "🏕️ Escondido en el campamento",
 		22: "📦 Llevando materiales", 23: "🔨 Construyendo",
+		24: "🏠 Abasteciendo hogar",
 	}
 	h._vp_state.text = state_names.get(v.state, "❓ Estado %d" % v.state)
 	

@@ -28,8 +28,8 @@ func get_state_name() -> String:
 
 func get_state_enum() -> int:
 	if _hiding:
-		return 20 # State.HIDING
-	return 19 # State.FLEEING_WOLF
+		return 21 # State.HIDING
+	return 20 # State.FLEEING_WOLF
 
 
 func enter() -> void:

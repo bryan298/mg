@@ -53,13 +53,13 @@ func get_state_name() -> String:
 
 func get_state_enum() -> int:
 	match phase:
-		Phase.WALK_TO_PICKUP: return 21 # State.HAULING_TO_SITE
-		Phase.PICKUP_RESOURCE: return 21
-		Phase.WALK_TO_SITE: return 21
-		Phase.DELIVER: return 21
-		Phase.WALK_TO_BUILD: return 22 # State.CONSTRUCTING
-		Phase.BUILDING: return 22
-	return 21
+		Phase.WALK_TO_PICKUP: return 22 # State.HAULING_TO_SITE
+		Phase.PICKUP_RESOURCE: return 22
+		Phase.WALK_TO_SITE: return 22
+		Phase.DELIVER: return 22
+		Phase.WALK_TO_BUILD: return 23 # State.CONSTRUCTING
+		Phase.BUILDING: return 23
+	return 22
 
 
 func exit() -> void:
@@ -108,6 +108,7 @@ func physics_update(delta: float) -> VillagerState:
 				return IdleState.new(villager)
 			if villager._arrived():
 				phase = Phase.PICKUP_RESOURCE
+				villager._state_time = 0.0
 		
 		Phase.PICKUP_RESOURCE:
 			villager.velocity = Vector3.ZERO
@@ -117,6 +118,7 @@ func physics_update(delta: float) -> VillagerState:
 					gm.spend_resource(_carrying_res, 1)
 					phase = Phase.WALK_TO_SITE
 					_walk_timer = 0.0
+					villager._state_time = 0.0
 					villager._target_pos = _site["position"]
 				else:
 					# No hay recurso, liberar reserva y volver a idle
@@ -134,6 +136,7 @@ func physics_update(delta: float) -> VillagerState:
 				return IdleState.new(villager)
 			if villager._arrived():
 				phase = Phase.DELIVER
+				villager._state_time = 0.0
 		
 		Phase.DELIVER:
 			villager.velocity = Vector3.ZERO
@@ -147,9 +150,11 @@ func physics_update(delta: float) -> VillagerState:
 			# ¿Necesita más recursos?
 			if _site_needs_resources():
 				_start_resource_delivery()
+				villager._state_time = 0.0
 			elif _site_needs_builders():
 				phase = Phase.WALK_TO_BUILD
 				villager._target_pos = _site["position"]
+				villager._state_time = 0.0
 			else:
 				return IdleState.new(villager)
 		
@@ -163,6 +168,7 @@ func physics_update(delta: float) -> VillagerState:
 				if builders.size() < max_b and villager not in builders:
 					builders.append(villager)
 					phase = Phase.BUILDING
+					villager._state_time = 0.0
 					_build_timer = 0.0
 				else:
 					return IdleState.new(villager)
@@ -178,6 +184,7 @@ func physics_update(delta: float) -> VillagerState:
 			_build_timer += delta
 			if _build_timer >= BUILD_TIME_PER_TICK:
 				_build_timer = 0.0
+				villager._state_time = 0.0 # Reset anti-stuck cada tick de progreso
 				if _bm.has_method("add_build_progress"):
 					_bm.add_build_progress(_site, BUILD_PROGRESS_PER_TICK)
 				

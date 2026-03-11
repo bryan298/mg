@@ -6,6 +6,9 @@ func get_state_enum() -> int: return 3 # State.SLEEPING
 
 func enter() -> void:
 	villager.velocity = Vector3.ZERO
+	# Depositar inventario ANTES de dormir (no perder recursos)
+	if villager._has_inventory():
+		villager._deposit_inventory()
 	villager._set_visible(false)
 
 func physics_update(_delta: float) -> VillagerState:
@@ -31,3 +34,6 @@ func physics_update(_delta: float) -> VillagerState:
 
 func exit() -> void:
 	villager._set_visible(true)
+	# Safety: depositar cualquier cosa que aún tenga al despertar
+	if villager._has_inventory():
+		villager._deposit_inventory()

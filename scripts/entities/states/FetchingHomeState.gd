@@ -1,0 +1,83 @@
+class_name FetchingHomeState
+extends VillagerState
+
+var _timeout: float = 60.0
+var _phase: int = 0 # 0: Hacia fuente, 1: Hacia casa
+var _resource_type: String = ""
+var _amount_carrying: int = 0
+var _target_pos: Vector3 = Vector3.ZERO
+var _home_pos: Vector3 = Vector3.ZERO
+
+func _init(v: Node3D, res_type: String, source_pos: Vector3):
+	super._init(v)
+	_resource_type = res_type
+	_target_pos = source_pos
+	if not v.home_ref.is_empty():
+		_home_pos = v.home_ref.get("position", v.global_position)
+	else:
+		_home_pos = v.global_position
+
+func get_state_name() -> String:
+	return "FETCH_%s" % _resource_type.to_upper()
+	
+func get_state_enum() -> int:
+	return 24 # State.FETCHING_HOME
+
+func enter() -> void:
+	villager._target_pos = _target_pos
+
+func physics_update(delta: float) -> VillagerState:
+	_timeout -= delta
+	if _timeout <= 0.0:
+		if _amount_carrying > 0:
+			var gm = villager._gm
+			if gm: gm.add_resource(_resource_type, _amount_carrying)
+		villager.state_timer = 2.0
+		return IdleState.new(villager)
+	
+	if _phase == 0:
+		villager._move_toward_target(delta, villager.BASE_SPEED * 1.5) # Un poco más rápido al abastecer
+		if villager._arrived():
+			# Recoger recurso global
+			var gm = villager._gm
+			var fetch_amount = 5 if _resource_type != "water" else 10
+			
+			# HACK temporal: en lugar de buscar granero/pozo específico por ahora,
+			# si llegó al punto, asumimos que intenta extraer del global
+			if gm and gm.resources.get(_resource_type, 0) > 0:
+				var available = gm.resources.get(_resource_type, 0)
+				var to_take = mini(fetch_amount, available)
+				if gm.spend_resource(_resource_type, to_take):
+					_amount_carrying = to_take
+					_phase = 1
+					villager._target_pos = _home_pos
+				else:
+					villager.state_timer = 2.0
+					return IdleState.new(villager)
+			else:
+				# No hay recursos globales
+				villager.state_timer = 2.0
+				return IdleState.new(villager)
+				
+	elif _phase == 1:
+		villager._move_toward_target(delta, villager.BASE_SPEED)
+		if villager._arrived():
+			# Depositar en casa
+			var bm = villager.get_node_or_null("/root/Main/BuildingManager")
+			if bm and not villager.home_ref.is_empty():
+				var left = bm.add_pantry_resource(villager.home_ref, _resource_type, _amount_carrying)
+				var gm_ref = villager._gm
+				if left < _amount_carrying:
+					# Logró meter al menos algo
+					if gm_ref:
+						var icon = "🪵"
+						if _resource_type == "food": icon = "🍖"
+						elif _resource_type == "water": icon = "💧"
+						gm_ref.emit_signal("notification", "%s %s abasteció %s en su hogar" % [icon, villager.villager_name, _resource_type], "info")
+				# Devolvemos lo sobrante al global (ej. techo lleno)
+				if left > 0:
+					if gm_ref: gm_ref.add_resource(_resource_type, left)
+			villager.state_timer = 2.0
+			return IdleState.new(villager)
+			
+	return null

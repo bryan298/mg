@@ -5,7 +5,7 @@ var _timeout: float = 30.0
 var _ate: bool = false
 
 func get_state_name() -> String: return "FETCHING_FOOD"
-func get_state_enum() -> int: return 17 # State.FETCHING_FOOD
+func get_state_enum() -> int: return 18 # State.FETCHING_FOOD
 
 func exit() -> void:
 	if not _ate:

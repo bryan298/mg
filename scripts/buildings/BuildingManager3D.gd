@@ -268,14 +268,37 @@ func _register_building(btype: String, pos: Vector3) -> Dictionary:
 	return building
 
 
-func _make_pantry(btype: String) -> Dictionary:
-	var food_cap: int = 0
-	match btype:
-		"house": food_cap = 4
-		"stone_house": food_cap = 6
-		"well": food_cap = 0
-		_: food_cap = 0
-	return {"water": 0, "firewood": 0, "food": food_cap, "reserved_food": 0}
+func _make_pantry(_btype: String) -> Dictionary:
+	return {"water": 0, "wood": 0, "food": 0, "reserved_food": 0}
+
+func add_pantry_resource(building: Dictionary, res_type: String, amount: int) -> int:
+	"""Añade recursos al inventario local (hasta el límite). Retorna cuánto sobró."""
+	if not building.has("pantry"): return amount
+	var pantry: Dictionary = building["pantry"]
+	var storage_cap: Dictionary = building.get("data", {}).get("storage", {})
+	var max_cap: int = storage_cap.get(res_type, 0)
+	
+	if max_cap <= 0: return amount
+	
+	var current: int = pantry.get(res_type, 0)
+	var space: int = max_cap - current
+	
+	if space <= 0: return amount
+	
+	var to_add: int = mini(amount, space)
+	pantry[res_type] = current + to_add
+	return amount - to_add
+
+func take_pantry_resource(building: Dictionary, res_type: String, amount: int) -> int:
+	"""Toma recursos del inventario local. Retorna cuánto logró sacar."""
+	if not building.has("pantry"): return 0
+	var pantry: Dictionary = building["pantry"]
+	var current: int = pantry.get(res_type, 0)
+	
+	if current <= 0: return 0
+	var to_take: int = mini(amount, current)
+	pantry[res_type] = current - to_take
+	return to_take
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -394,28 +417,82 @@ func deserialize(data: Dictionary) -> void:
 	placed_buildings.clear()
 	construction_sites.clear()
 	
+	# Obtener referencia al mundo para recalcular alturas
+	if not _world:
+		_world = get_tree().get_first_node_in_group("world")
+	if not _world:
+		_world = get_node_or_null("/root/Main/WorldGenerator")
+	
 	var buildings_data: Array = data.get("placed_buildings", [])
 	
 	for bd in buildings_data:
 		var pos_d: Dictionary = bd.get("position", {})
 		var pos: Vector3 = Vector3(pos_d.get("x", 0), pos_d.get("y", 0), pos_d.get("z", 0))
-		var bdata: Dictionary = BD.get_building(bd.get("type", "camp"))
+		
+		# Recalcular Y del terreno (el terreno regenerado puede variar)
+		if _world and _world.has_method("get_height"):
+			var terrain_y: float = _world.get_height(pos.x, pos.z)
+			if is_finite(terrain_y):
+				pos.y = terrain_y
+		
+		var btype: String = bd.get("type", "camp")
+		var bdata: Dictionary = BD.get_building(btype)
 		var building: Dictionary = {
-			"type": bd.get("type", "camp"),
+			"type": btype,
 			"position": pos,
 			"data": bdata,
 			"active": bd.get("active", true),
 			"stored": bd.get("stored", {"wood": 0, "stone": 0}),
 			"workers": [] as Array,
 			"occupants": [] as Array,
-			"pantry": bd.get("pantry", _make_pantry(bd.get("type", "camp"))),
+			"pantry": bd.get("pantry", _make_pantry(btype)),
 			"node": null,
 		}
 		
-		# Crear visual para TODOS los edificios (incluido camp)
-		var node := BuildingVisuals.create_building_visual(bd.get("type", "camp"), pos, bdata)
-		add_child(node)
-		building["node"] = node
+		# Crear visual para edificios NO-camp (camp no tiene visual)
+		if btype != "camp":
+			var node := BuildingVisuals.create_building_visual(btype, pos, bdata)
+			add_child(node)
+			building["node"] = node
 		
 		placed_buildings.append(building)
 		building_placed.emit(building)
+	
+	# ── Restaurar sitios de construcción ──
+	var sites_data: Array = data.get("construction_sites", [])
+	for sd in sites_data:
+		var pos_d: Dictionary = sd.get("position", {})
+		var pos: Vector3 = Vector3(pos_d.get("x", 0), pos_d.get("y", 0), pos_d.get("z", 0))
+		
+		if _world and _world.has_method("get_height"):
+			var terrain_y: float = _world.get_height(pos.x, pos.z)
+			if is_finite(terrain_y):
+				pos.y = terrain_y
+		
+		var btype: String = sd.get("type", "house")
+		var bdata: Dictionary = BD.get_building(btype)
+		var site: Dictionary = {
+			"type": btype,
+			"position": pos,
+			"data": bdata,
+			"build_progress": sd.get("build_progress", 0.0),
+			"resources_delivered": sd.get("resources_delivered", {}),
+			"resources_needed": sd.get("resources_needed", bdata.get("cost", {}).duplicate()),
+			"construction_state": sd.get("construction_state", "delivering"),
+			"max_builders": sd.get("max_builders", 3),
+			"builders": [] as Array,
+			"node": null,
+		}
+		
+		# Crear visual de construcción (scaffold)
+		if _construction and _construction.has_method("_create_construction_visual"):
+			var node = _construction._create_construction_visual(btype, pos, bdata)
+			if node:
+				add_child(node)
+				site["node"] = node
+		
+		construction_sites.append(site)
+		construction_started.emit(site)
+	
+	if OS.is_debug_build():
+		print("[Build] Deserializado: %d edificios, %d sitios" % [placed_buildings.size(), construction_sites.size()])

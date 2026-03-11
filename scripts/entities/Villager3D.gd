@@ -21,6 +21,8 @@ enum State {
 	FLEEING_WOLF, HIDING,
 	# Construcción
 	HAULING_TO_SITE, CONSTRUCTING,
+	# Abastecimiento de Casa
+	FETCHING_HOME,
 }
 
 signal before_death(node: CharacterBody3D)
@@ -213,7 +215,7 @@ func _physics_process(delta: float) -> void:
 			var vm = _vm
 			var pop: int = vm.villagers.size() if vm else 5
 			var has_home: bool = not home_ref.is_empty()
-			var has_firewood: bool = has_home_firewood()
+			var has_firewood: bool = has_home_wood()
 			var hq: int = 0
 			if has_home:
 				var btype: String = home_ref.get("type", "camp")
@@ -244,7 +246,7 @@ func _physics_process(delta: float) -> void:
 		var pop: int = vm.villagers.size() if vm else 5
 		
 		var has_home: bool = not home_ref.is_empty()
-		var has_firewood: bool = has_home_firewood()
+		var has_firewood: bool = has_home_wood()
 		var hq: int = 0
 		if has_home:
 			var btype: String = home_ref.get("type", "camp")
@@ -324,7 +326,7 @@ func _check_schedule() -> void:
 		State.FETCHING_WATER, State.CARRYING_WATER, State.FETCHING_FOOD,
 		State.SLEEPING, State.EATING, State.DRINKING, State.DEPOSITING,
 		State.RESTING_SIT, State.FLEEING_WOLF, State.HIDING,
-		State.HAULING_TO_SITE, State.CONSTRUCTING]:
+		State.HAULING_TO_SITE, State.CONSTRUCTING, State.FETCHING_HOME]:
 		return
 	
 	# Exhausto
@@ -518,7 +520,7 @@ func _die() -> void:
 	var tween := create_tween()
 	tween.tween_property(self , "rotation:x", -PI / 2, 0.4)
 	tween.tween_property(self , "position:y", position.y - 0.5, 1.2)
-	tween.tween_property(self , "scale", Vector3.ZERO, 0.5)
+	tween.tween_property(self, "scale", Vector3.ONE * 0.01, 0.5)
 
 func _find_tree_to_chop() -> void: _work.find_tree_to_chop()
 func _fell_tree() -> void: _work.fell_tree()
@@ -556,12 +558,12 @@ func _find_idle_villager_pos() -> Vector3:
 				return v.global_position
 	return Vector3.ZERO
 
-func has_home_firewood() -> bool:
+func has_home_wood() -> bool:
 	if home_ref.is_empty(): return false
 	if not home_ref.has("pantry"): return false
 	var pantry = home_ref["pantry"]
 	if typeof(pantry) != TYPE_DICTIONARY: return false
-	return pantry.get("firewood", 0) > 0
+	return pantry.get("wood", 0) > 0
 
 
 # ════════════════════════════════════════════════════════════

@@ -21,17 +21,27 @@ func decide_action() -> void:
 			v._idle_time = 0.0
 			return
 		if v.needs.thirst < 30.0:
-			v._target_pos = v._find_water_pos()
+			var target = v._find_water_pos()
+			if not v.home_ref.is_empty() and v.home_ref.has("pantry") and v.home_ref["pantry"].get("water", 0) > 0:
+				target = v.home_ref.get("position", v.global_position)
+			v._target_pos = target
 			v._change_state(WaterState.new(v))
 			v.state = v.State.FETCHING_WATER
 			v._idle_time = 0.0
 			return
 	
-	# PRIORIDAD 0.5: DORMIR (Si es de noche y no hay urgencias por resolver)
+	# PRIORIDAD 0.5: DORMIR (respetar hora de dormir por trait)
 	var gm = v._gm
-	if gm and gm.is_night():
-		# Si la energía no está al máximo o si ya intentó comer y falló (cooldown activo)
-		if v.needs.energy < 95.0 or v._eat_cooldown > 0.0:
+	if gm:
+		var h: float = gm.hour
+		var bed_h: float = 20.0
+		var wake_h: float = 7.0
+		match v.needs.villager_trait:
+			VillagerNeeds3D.Trait.EARLY_BIRD: bed_h = 18.0; wake_h = 5.0
+			VillagerNeeds3D.Trait.NIGHT_OWL: bed_h = 22.0; wake_h = 9.0
+		# Es hora de dormir si: hora >= bed_h O hora < wake_h (madrugada)
+		var should_sleep: bool = h >= bed_h or h < wake_h
+		if should_sleep and (v.needs.energy < 95.0 or v._eat_cooldown > 0.0):
 			v._change_state(SleepingState.new(v))
 			v.state = v.State.SLEEPING
 			return
@@ -65,16 +75,45 @@ func decide_action() -> void:
 		v._idle_time = 0.0
 		return
 	
-	# PRIORIDAD 4: Reabastecimiento de leña (otoño/invierno)
+	# PRIORIDAD 4: Abastecer Casa (Manor Lords style) — SOLO casas, NO campamento
 	gm = v._gm
-	if gm and (gm.season == 2 or gm.season == 3): # AUTUMN or WINTER
-		if not v.home_ref.is_empty() and v.home_ref.has("pantry"):
-			var fw: int = v.home_ref["pantry"].get("firewood", 0)
-			if fw < 3 and gm.resources.get("wood", 0) > 0:
-				if gm.spend_resource("wood", 1):
-					v.home_ref["pantry"]["firewood"] = fw + 1
-					gm.emit_signal("notification",
-						"🪵 %s preparó leña para su hogar" % v.villager_name, "info")
+	var _home_type: String = v.home_ref.get("type", "")
+	if gm and _home_type in ["house", "stone_house"] and v.home_ref.has("pantry"):
+		var pantry: Dictionary = v.home_ref["pantry"]
+		var storage_cap: Dictionary = v.home_ref.get("data", {}).get("storage", {})
+		
+		# Revisar qué falta (en orden de prioridad: agua, comida, leña)
+		var FetchHomeScript = load("res://scripts/entities/states/FetchingHomeState.gd")
+		if FetchHomeScript:
+			# 1. Agua
+			if pantry.get("water", 0) < storage_cap.get("water", 20) * 0.5 and gm.resources.get("water", 0) > 0:
+				v._change_state(FetchHomeScript.new(v, "water", v._find_water_pos()))
+				v.state = v.State.FETCHING_HOME
+				v._idle_time = 0.0
+				return
+			
+			# 2. Comida
+			if pantry.get("food", 0) < storage_cap.get("food", 20) * 0.5 and gm.resources.get("food", 0) > 0:
+				var target_pos = v.global_position # Default
+				if _bm:
+					var granary = _bm.get_nearest_building(v.global_position, "granary")
+					if not granary.is_empty(): target_pos = granary.get("position", target_pos)
+				v._change_state(FetchHomeScript.new(v, "food", target_pos))
+				v.state = v.State.FETCHING_HOME
+				v._idle_time = 0.0
+				return
+				
+			# 3. Leña
+			if pantry.get("wood", 0) < storage_cap.get("wood", 10) * 0.5 and gm.resources.get("wood", 0) > 0:
+				var target_pos = v.global_position # Default
+				if _bm:
+					var store = _bm.get_nearest_building(v.global_position, "storehouse")
+					if not store.is_empty(): target_pos = store.get("position", target_pos)
+				v._change_state(FetchHomeScript.new(v, "wood", target_pos))
+				v.state = v.State.FETCHING_HOME
+				v._idle_time = 0.0
+				return
+
 	
 	# PRIORIDAD 4.5: CONSTRUCCIÓN — llevar recursos o construir
 	if v.needs.energy > 30.0 and v.needs.age_category == "adult":

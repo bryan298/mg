@@ -156,6 +156,19 @@ func delete_slot(slot: int) -> void:
 		DirAccess.remove_absolute(path)
 
 
+func get_save_seed(slot: int) -> int:
+	"""Leer solo el seed del mundo de un save (rápido, sin cargar todo)."""
+	var path: String = SAVE_DIR + "slot_%d.json" % slot
+	if not FileAccess.file_exists(path): return 0
+	var file = FileAccess.open(path, FileAccess.READ)
+	if not file: return 0
+	var json = JSON.new()
+	if json.parse(file.get_as_text()) != OK: return 0
+	file.close()
+	var data: Dictionary = json.data
+	return int(data.get("world_seed", 0))
+
+
 # ═══ SERIALIZACIÓN ═══
 
 func _collect_game_state() -> Dictionary:
@@ -192,6 +205,14 @@ func _collect_game_state() -> Dictionary:
 
 
 func _restore_game_state(data: Dictionary) -> void:
+	# 0. Limpiar pilas de recursos que Main._ready() ya spawneó
+	var main = get_node_or_null("/root/Main")
+	if main:
+		var piles = main.get_tree().get_nodes_in_group("resource_piles")
+		for pile in piles:
+			if is_instance_valid(pile):
+				pile.queue_free()
+	
 	# 1. GameManager (restaurar tiempo/recursos ANTES de spawnar entidades)
 	var gm = get_node_or_null("/root/GameManager3D")
 	if gm and gm.has_method("deserialize") and data.has("game_manager"):
@@ -211,6 +232,9 @@ func _restore_game_state(data: Dictionary) -> void:
 	var el = get_node_or_null("/root/EventLog")
 	if el and data.has("event_log"):
 		el.deserialize(data["event_log"])
+	
+	if OS.is_debug_build():
+		print("[Save] ✅ Estado restaurado — pilas limpiadas, edificios restaurados")
 
 
 # ═══ HELPERS ═══

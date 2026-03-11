@@ -126,7 +126,9 @@ var _height_grid_ready: bool = false
 
 func _ready() -> void:
 	# ══ SOLO SETUP RÁPIDO — nada pesado aquí ══
-	master_seed = int(Time.get_unix_time_from_system() * 1000) % 2147483647
+	# Si master_seed ya fue seteado (carga de partida), usarlo
+	if master_seed == 0:
+		master_seed = int(Time.get_unix_time_from_system() * 1000) % 2147483647
 	seed(master_seed)
 	if OS.is_debug_build():
 		print("[World] 🎲 Seed: %d" % master_seed)

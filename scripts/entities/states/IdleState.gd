@@ -8,6 +8,9 @@ func get_state_enum() -> int: return 0 # State.IDLE
 func enter() -> void:
 	villager.velocity = Vector3.ZERO
 	villager._idle_time = 0.0
+	# Safety: depositar cualquier inventario pendiente al entrar en idle
+	if villager._has_inventory():
+		villager._deposit_inventory()
 
 func physics_update(delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO

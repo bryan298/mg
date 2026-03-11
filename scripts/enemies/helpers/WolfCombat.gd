@@ -247,13 +247,41 @@ func do_attack() -> void:
 func die() -> void:
 	w.is_alive = false
 	w.velocity = Vector3.ZERO
-	var fm = w._fm
-	if fm and fm.has_method("add_wolf_meat_drop"):
-		fm.add_wolf_meat_drop()
+	# Spawnear carne en el suelo (NO teletransportar al almacén)
+	var main = w.get_node_or_null("/root/Main")
+	if main:
+		var pile := Node3D.new()
+		pile.name = "Pile_food_raw_wolf_meat"
+		pile.position = w.global_position + Vector3(randf_range(-0.5, 0.5), 0, randf_range(-0.5, 0.5))
+		pile.set_meta("resource_pile", true)
+		pile.add_to_group("resource_piles")
+		pile.set_meta("resource_type", "raw_wolf_meat")
+		pile.set_meta("resource_amount", 2)
+		pile.set_meta("pile_icon", "🍖")
+		var mesh_inst := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.25, 0.12, 0.2)
+		mesh_inst.mesh = mesh
+		mesh_inst.position.y = 0.06
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.55, 0.2, 0.2)
+		mesh_inst.material_override = mat
+		pile.add_child(mesh_inst)
+		var lbl := Label3D.new()
+		lbl.name = "Label"
+		lbl.text = "🍖 ×2"
+		lbl.position.y = 0.4
+		lbl.font_size = 20
+		lbl.pixel_size = 0.004
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.no_depth_test = true
+		lbl.modulate = Color(1, 1, 1, 0.85)
+		pile.add_child(lbl)
+		main.add_child(pile)
 	var gm = w._gm
 	if gm:
-		gm.emit_signal("notification", "🐺☠️ Lobo eliminado (+🥩)", "success")
+		gm.emit_signal("notification", "🐺☠️ Lobo eliminado (+🍖 en el suelo)", "success")
 	var tween: Tween = w.create_tween()
 	if not tween: return
-	tween.tween_property(w, "scale", Vector3.ZERO, 0.8).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(w, "scale", Vector3.ONE * 0.01, 0.8).set_trans(Tween.TRANS_SINE)
 	tween.tween_callback(Callable(w, "_on_death_tween_done"))

@@ -5,7 +5,7 @@ extends RefCounted
 ##  Usa v.pocket["food"] para raciones personales (bolsillo)
 ## ═══════════════════════════════════════════════════════════
 
-var v: Variant  # Referencia al villager (CharacterBody3D)
+var v: Variant # Referencia al villager (CharacterBody3D)
 
 func _init(villager) -> void:
 	v = villager
@@ -58,47 +58,49 @@ func try_eat() -> void:
 			v.state_timer = 2.5
 			return
 	
-	# ── 3. ALMACÉN DE LA ALDEA (FoodManager) ──
-	var fm = v._fm
-	if fm and fm.has_method("villager_eat"):
-		var result: Dictionary = fm.villager_eat(v)
-		if result.get("success", false):
-			v._last_food_name = result.get("food_name", "comida")
-			v._last_food_icon = result.get("food_icon", "🍖")
-			v._last_food_id = result.get("food_id", "generic")
-			v._change_state(EatingState.new(v))
-			v.state = v.State.EATING
-			v.state_timer = 2.5
-			# Guardar sobras reales en el bolsillo
-			var leftovers: int = result.get("leftover_servings", 0)
-			for i in range(leftovers):
-				var pf: Array = _get_pocket_food()
-				if pf.size() < v.MAX_POCKET_FOOD:
-					var ration: Dictionary = {
-						"id": result.get("food_id", "generic"),
-						"name": result.get("food_name", "comida"),
-						"icon": result.get("food_icon", "🍖")
-					}
-					pf.append(ration)
-					v.pocket["food"] = pf
-					var tmp_gm = v._gm
-					if tmp_gm:
-						var msg = "🎒 %s guardó sobras de %s en su bolsillo" % [v.villager_name, ration["name"]]
-						tmp_gm.emit_signal("notification", msg, "info")
-						if OS.is_debug_build():
-							print("[🎒] " + msg)
-			return
+	# ── 3. ALMACÉN DE LA ALDEA (FoodManager) - Solo si no tiene casa ──
+	# Housed villagers can only eat from home pantry or pocket!
+	if v.home_ref.is_empty():
+		var fm = v._fm
+		if fm and fm.has_method("villager_eat"):
+			var result: Dictionary = fm.villager_eat(v)
+			if result.get("success", false):
+				v._last_food_name = result.get("food_name", "comida")
+				v._last_food_icon = result.get("food_icon", "🍖")
+				v._last_food_id = result.get("food_id", "generic")
+				v._change_state(EatingState.new(v))
+				v.state = v.State.EATING
+				v.state_timer = 2.5
+				# Guardar sobras reales en el bolsillo
+				var leftovers: int = result.get("leftover_servings", 0)
+				for i in range(leftovers):
+					var pf: Array = _get_pocket_food()
+					if pf.size() < v.MAX_POCKET_FOOD:
+						var ration: Dictionary = {
+							"id": result.get("food_id", "generic"),
+							"name": result.get("food_name", "comida"),
+							"icon": result.get("food_icon", "🍖")
+						}
+						pf.append(ration)
+						v.pocket["food"] = pf
+						var tmp_gm = v._gm
+						if tmp_gm:
+							var msg = "🎒 %s guardó sobras de %s en su bolsillo" % [v.villager_name, ration["name"]]
+							tmp_gm.emit_signal("notification", msg, "info")
+							if OS.is_debug_build():
+								print("[🎒] " + msg)
+				return
 	
 	# ── 4. SIN COMIDA — hambruna ──
 	var gm_ref = v._gm
 	if OS.is_debug_build():
 		print("[⚠️] %s busca comida pero NO HAY (H:%.0f)" % [v.villager_name, v.needs.hunger])
-	v._eat_cooldown = 60.0  # No intentar comer por 60 seg, hacer otras cosas
+	v._eat_cooldown = 60.0 # No intentar comer por 60 seg, hacer otras cosas
 	if gm_ref and v.needs.hunger < 30.0:
 		gm_ref.emit_signal("notification",
 			"⚠️ %s tiene hambre — ¡no hay comida!" % v.villager_name, "warning")
 	v.needs.add_mood_debuff("hungry", 5.0, 60.0)
-	v.state_timer = randf_range(3.0, 6.0)  # Volver a decidir rápido para hacer otras cosas
+	v.state_timer = randf_range(3.0, 6.0) # Volver a decidir rápido para hacer otras cosas
 
 
 ## ═══ BOLSILLO ═══
@@ -112,9 +114,6 @@ func _get_pocket_food() -> Array:
 
 func get_pocket_food_count() -> int:
 	return _get_pocket_food().size()
-
-
-
 
 
 func consume_food() -> void:

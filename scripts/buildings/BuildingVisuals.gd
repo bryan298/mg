@@ -9,6 +9,7 @@ extends RefCounted
 const MODEL_LUMBERJACK: String = "res://assets/buildings/lumberjack_hut.glb"
 const MODEL_HOUSE: String = "res://assets/buildings/medieval_house.glb"
 const MODEL_WELL: String = "res://assets/buildings/well.glb"
+const MODEL_STOREHOUSE: String = "res://assets/buildings/storehouse.glb"
 
 
 static func create_building_visual(btype: String, pos: Vector3, data: Dictionary) -> Node3D:
@@ -30,7 +31,9 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 			if root.get_child_count() == 0:
 				make_well(root)
 		"storehouse":
-			make_barn(root, Color(0.6, 0.45, 0.25), true)
+			_try_load_model(root, MODEL_STOREHOUSE, 0.5)
+			if root.get_child_count() == 0:
+				make_barn(root, Color(0.6, 0.45, 0.25), true)
 		"granary":
 			make_barn(root, Color(0.75, 0.65, 0.25), false)
 		_:
@@ -266,7 +269,9 @@ static func create_ghost(btype: String, data: Dictionary) -> Node3D:
 		"well":
 			make_well(ghost)
 		"storehouse":
-			make_barn(ghost, Color(0.6, 0.45, 0.25), true)
+			_try_load_model(ghost, MODEL_STOREHOUSE, 0.5)
+			if ghost.get_child_count() == 0:
+				make_barn(ghost, Color(0.6, 0.45, 0.25), true)
 		"granary":
 			make_barn(ghost, Color(0.75, 0.65, 0.25), false)
 		_:

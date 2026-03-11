@@ -1,7 +1,7 @@
 extends Node3D
 ## ═══════════════════════════════════════════════════════════
 ##  Main.gd — Escena principal del juego 3D
-##  Recursos iniciales EXACTOS del proyecto 2D
+##  Soporta: juego nuevo Y carga de partida
 ## ═══════════════════════════════════════════════════════════
 
 @onready var world_generator: Node3D = $WorldGenerator
@@ -12,6 +12,19 @@ func _ready() -> void:
 		print("═══════════════════════════════════════")
 		print("  Medieval Village 3D — Iniciando...")
 		print("═══════════════════════════════════════")
+	
+	# ── Detectar si hay una partida pendiente de cargar ──
+	var sm = get_node_or_null("/root/SaveManager")
+	var is_loading_save: bool = sm != null and sm._pending_load_slot >= 0
+	
+	# Si estamos cargando, usar el seed del save ANTES de generar mundo
+	if is_loading_save and world_generator:
+		var save_seed: int = sm.get_save_seed(sm._pending_load_slot)
+		if save_seed > 0:
+			world_generator.master_seed = save_seed
+			seed(save_seed)
+			if OS.is_debug_build():
+				print("[Main] 🔄 Cargando partida — Seed restaurado: %d" % save_seed)
 	
 	# 1. Generar mundo PRIMERO (async con loading bar real)
 	if world_generator and world_generator.has_method("generate_world"):
@@ -38,15 +51,23 @@ func _ready() -> void:
 	if bm and bm.has_method("initialize"):
 		bm.initialize()
 	
-	# 5. Inicializar aldeanos DESPUÉS (necesitan el campamento registrado)
-	var vm = get_node_or_null("VillagerManager")
-	if vm and vm.has_method("initialize"):
-		vm.initialize()
-	
-	# 6. Recursos iniciales
-	await get_tree().process_frame
-	_spawn_starting_piles()
-	_reset_global_resources()
+	if is_loading_save:
+		# ── CARGA DE PARTIDA: restaurar estado AHORA (no esperar 3s) ──
+		var slot: int = sm._pending_load_slot
+		sm._pending_load_slot = -1
+		sm._pending_load_timer = -1.0
+		await get_tree().process_frame
+		sm.load_game(slot)
+		if OS.is_debug_build():
+			print("[Main] ✅ Partida cargada inmediatamente (sin delay)")
+	else:
+		# ── JUEGO NUEVO: spawnar aldeanos y recursos por defecto ──
+		var vm = get_node_or_null("VillagerManager")
+		if vm and vm.has_method("initialize"):
+			vm.initialize()
+		await get_tree().process_frame
+		_spawn_starting_piles()
+		_reset_global_resources()
 	
 	# 7. Ocultar pantalla de carga
 	var lo = get_node_or_null("/root/LoadingOverlay")
@@ -74,20 +95,20 @@ func _spawn_starting_piles() -> void:
 	var camp_pos: Vector3 = world_generator.get_center()
 	camp_pos.y = world_generator.get_height(camp_pos.x, camp_pos.z)
 	
-	# ═══ MATERIALES (igual que 2D: 🪵30 🪨10) ═══
-	_create_pile("🪵", "wood", 30, camp_pos + Vector3(-5.0, 0, 2.5))
-	_create_pile("🪨", "stone", 10, camp_pos + Vector3(4.5, 0, 3.0))
+	# ═══ MATERIALES (🪵40 🪨40) ═══
+	_create_pile("🪵", "wood", 40, camp_pos + Vector3(-5.0, 0, 2.5))
+	_create_pile("🪨", "stone", 40, camp_pos + Vector3(4.5, 0, 3.0))
 	
 
-	# ═══ COMIDA (🫐12 🍎8 🍖8 🥕6 🍞6 = 40 total) ═══
-	_create_pile("🫐", "berries", 12, camp_pos + Vector3(-3.0, 0, -3.5))
-	_create_pile("🍎", "apple", 8, camp_pos + Vector3(0.0, 0, -4.5))
-	_create_pile("🍖", "cooked_meat", 8, camp_pos + Vector3(3.0, 0, -3.5))
-	_create_pile("🥕", "vegetable", 6, camp_pos + Vector3(-2.0, 0, -5.5))
-	_create_pile("🍞", "bread", 6, camp_pos + Vector3(2.0, 0, -5.5))
+	# ═══ COMIDA (🫐6 🍎4 🍖4 🥕3 🍞3 = 20 total) ═══
+	_create_pile("🫐", "berries", 6, camp_pos + Vector3(-3.0, 0, -3.5))
+	_create_pile("🍎", "apple", 4, camp_pos + Vector3(0.0, 0, -4.5))
+	_create_pile("🍖", "cooked_meat", 4, camp_pos + Vector3(3.0, 0, -3.5))
+	_create_pile("🥕", "vegetable", 3, camp_pos + Vector3(-2.0, 0, -5.5))
+	_create_pile("🍞", "bread", 3, camp_pos + Vector3(2.0, 0, -5.5))
 	
 	if OS.is_debug_build():
-		print("[Main] 📦 Pilas en el suelo: 🪵30, 🪨10, 🫐12, 🍎8, 🍖8, 🥕6, 🍞6")
+		print("[Main] 📦 Pilas en el suelo: 🪵40, 🪨40, 🫐6, 🍎4, 🍖4, 🥕3, 🍞3")
 
 
 func _create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> void:

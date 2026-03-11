@@ -473,7 +473,7 @@ func _process(delta: float) -> void:
 			elif not _selected_site.is_empty():
 				_panel_helper.refresh_construction_info(_selected_site)
 			elif not _selected_building.is_empty():
-				_show_building_info(_selected_building)
+				_panel_helper.refresh_building_info(_selected_building)
 	
 	_process_notifications()
 	_process_relocate_mode()

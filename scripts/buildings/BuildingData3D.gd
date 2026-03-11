@@ -11,7 +11,7 @@ const CATALOG: Dictionary = {
 	},
 	"house": {
 		"name": "Casa", "icon": "🏠", "cost": {"wood": 10, "stone": 5},
-		"provides": {"housing": 4}, "storage": {},
+		"provides": {"housing": 4}, "storage": {"food": 20, "water": 20, "wood": 10},
 		"color": Color(0.9, 0.7, 0.4), "workers": 0,
 	},
 	"lumberjack": {

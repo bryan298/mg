@@ -40,7 +40,7 @@ var population: int = 0
 var max_population: int = 0
 var villagers_died: int = 0
 
-var base_storage_cap: Dictionary = {"wood": 40, "stone": 30, "gold": 15, "food": 50, "berries": 30}
+var base_storage_cap: Dictionary = {"wood": 100, "stone": 100, "gold": 50, "food": 50, "berries": 50}
 var bonus_storage: Dictionary = {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0}
 
 # ── Velocidad del juego ──────────────────────────────────

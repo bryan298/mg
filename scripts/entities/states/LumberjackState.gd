@@ -28,8 +28,8 @@ func get_state_enum() -> int:
 		Phase.SEARCH: return 12 # State.LUMBERJACK_SEARCH
 		Phase.WALK: return 13 # State.LUMBERJACK_WALK
 		Phase.CHOP: return 14 # State.LUMBERJACK_CHOP
-		Phase.CARRY_TO_HUT: return 14 # State.LUMBERJACK_RETURN (reusamos CHOP+1=RETURN no existe, usamos closest)
-		Phase.CARRY_TO_STOREHOUSE: return 14
+		Phase.CARRY_TO_HUT: return 15 # State.LUMBERJACK_RETURN
+		Phase.CARRY_TO_STOREHOUSE: return 15
 		Phase.IDLE_AT_HUT: return 12
 	return 12
 
