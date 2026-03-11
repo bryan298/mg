@@ -232,8 +232,9 @@ func do_attack() -> void:
 			"🐺 ¡Un lobo ataca a %s! (❤️ %.0f)" % [v.villager_name, v.needs.health], "danger")
 	
 	if v.needs.health <= 0.0:
-		v.needs.is_alive = false
 		v.needs.cause_of_death = "lobo"
+		# Bug #76 fix: llamar _die() para limpieza completa (home, buildings, visual, signals)
+		v._die()
 		w._target = null
 		w.state = w.WolfState.EATING
 		w._state_timer = randf_range(3.0, 5.0)
