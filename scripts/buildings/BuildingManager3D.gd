@@ -404,7 +404,7 @@ func serialize() -> Dictionary:
 	
 	var sites_data: Array = []
 	for s in construction_sites:
-		sites_data.append({
+		var site_entry: Dictionary = {
 			"type": s["type"],
 			"position": {"x": s["position"].x, "y": s["position"].y, "z": s["position"].z},
 			"rotation_y": s.get("rotation_y", 0.0),
@@ -413,7 +413,11 @@ func serialize() -> Dictionary:
 			"resources_needed": s.get("resources_needed", {}).duplicate(),
 			"construction_state": s.get("construction_state", "delivering"),
 			"max_builders": s.get("max_builders", 3),
-		})
+		}
+		# Bug #98 fix: guardar housing_total de parcela en sitios de construcción
+		if s.has("housing_total") and s["housing_total"] > 0:
+			site_entry["housing_total"] = s["housing_total"]
+		sites_data.append(site_entry)
 	
 	return {
 		"placed_buildings": buildings_data,
@@ -519,6 +523,7 @@ func deserialize(data: Dictionary) -> void:
 			"builders": [] as Array,
 			"haulers": [] as Array, # Bug #52 fix: inicializar haulers
 			"node": null,
+			"housing_total": sd.get("housing_total", 0), # Bug #98 fix: restaurar housing de parcela
 		}
 		# Inicializar reservas en 0 para cada recurso necesario
 		for res in site["resources_needed"]:
