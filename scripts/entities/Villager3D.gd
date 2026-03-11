@@ -512,6 +512,18 @@ func _die() -> void:
 					if b_data.get("job_type", "") != "" and _bm._construction:
 						_bm._construction.auto_assign_worker(b)
 	
+	# Bug #67 fix: limpiar de construction sites (haulers/builders)
+	if _bm and "construction_sites" in _bm:
+		for site in _bm.construction_sites:
+			if site.has("haulers"):
+				var haulers: Array = site["haulers"]
+				if self in haulers:
+					haulers.erase(self)
+			if site.has("builders"):
+				var builders: Array = site["builders"]
+				if self in builders:
+					builders.erase(self)
+	
 	# Limpiar referencia al workplace
 	workplace_ref = {}
 	
@@ -648,7 +660,13 @@ func _reconnect_workplace() -> void:
 		var b_data: Dictionary = b.get("data", {})
 		if b_data.get("job_type", "") != job: continue
 		var workers: Array = b.get("workers", [])
-		var max_workers: int = b_data.get("workers", 1)
+		# Bug #64 fix: respetar max_workers_override si existe
+		var max_workers: int
+		if b.has("max_workers_override"):
+			max_workers = b["max_workers_override"]
+		else:
+			max_workers = b_data.get("workers", 1)
+		if max_workers <= 0: continue # Edificio pausado
 		if workers.size() >= max_workers: continue
 		var d: float = global_position.distance_to(b["position"])
 		if d < best_dist:
@@ -677,6 +695,7 @@ func serialize() -> Dictionary:
 		"job": job,
 		"skills": skills.duplicate(),
 		"inventory": inventory.duplicate(),
+		"pocket": pocket.duplicate(true), # Bug #66 fix: guardar bolsillo
 		"state": State.keys()[state],
 		"needs": {
 			"hunger": needs.hunger,
@@ -704,6 +723,7 @@ func deserialize(data: Dictionary) -> void:
 	job = data.get("job", "idle")
 	skills = data.get("skills", {})
 	inventory = data.get("inventory", {})
+	pocket = data.get("pocket", {}) # Bug #66 fix: restaurar bolsillo
 	
 	# Posición
 	var pos: Dictionary = data.get("position", {})

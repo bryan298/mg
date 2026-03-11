@@ -235,7 +235,10 @@ func _rehouse_villagers() -> void:
 	var available_houses: Array = []
 	for b in bm.placed_buildings:
 		if b.get("type", "") in ["house", "stone_house"] and b.get("active", false):
-			var max_cap: int = b.get("data", {}).get("provides", {}).get("housing", 4)
+			# Bug #65 fix: usar housing_total si existe (parcelas con bonus)
+			var max_cap: int = b.get("housing_total", 0)
+			if max_cap <= 0:
+				max_cap = b.get("data", {}).get("provides", {}).get("housing", 4)
 			var current_occ: int = b.get("occupants", []).size()
 			if current_occ < max_cap:
 				available_houses.append({"building": b, "space": max_cap - current_occ})
@@ -488,6 +491,11 @@ func load_villagers(data: Array) -> void:
 		villager.set_script(_villager_script)
 		villager.villager_name = vdata.get("name", _get_unique_name())
 		villager.connect("before_death", _on_villager_before_death)
+		
+		# Bug #69 fix: inyectar valores ANTES de add_child (igual que spawn_villager)
+		villager._camp_pos = _camp_pos
+		villager._world = _world
+		villager.home_pos = _camp_pos
 		
 		add_child(villager)
 		villager.global_position = pos
