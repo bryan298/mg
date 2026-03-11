@@ -395,8 +395,12 @@ func _on_villager_before_death(v: CharacterBody3D) -> void:
 	var cause: String = v.needs.cause_of_death if v.needs else "desconocida"
 	villager_died.emit(v.villager_name, cause)
 		
-	# Ahora sí, podemos liberar el nodo de forma segura. Todas las referencias están rotas.
-	v.queue_free()
+	# Bug #101 fix: NO queue_free inmediatamente — dejar que la animación de muerte termine
+	# La animación en _die() toma ~2.1s (rotate 0.4 + drop 1.2 + shrink 0.5)
+	# Esperamos el tween completo antes de eliminar el nodo
+	var tween := create_tween()
+	tween.tween_interval(2.5)
+	tween.tween_callback(v.queue_free)
 
 
 func _process_contagion() -> void:

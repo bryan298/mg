@@ -324,7 +324,7 @@ func _physics_process(delta: float) -> void:
 func _check_schedule() -> void:
 	# No interrumpir recolección ni trabajo activo
 	if state in [State.GATHERING_WALK, State.GATHERING_PICKUP, State.GATHERING_RETURN,
-		State.LUMBERJACK_WALK, State.LUMBERJACK_CHOP, State.LUMBERJACK_RETURN,
+		State.LUMBERJACK_SEARCH, State.LUMBERJACK_WALK, State.LUMBERJACK_CHOP, State.LUMBERJACK_RETURN,
 		State.FORAGER_SEARCH, State.FORAGER_WALK, State.FORAGER_GATHER, State.FORAGER_RETURN,
 		State.FETCHING_WATER, State.CARRYING_WATER, State.FETCHING_FOOD,
 		State.SLEEPING, State.EATING, State.DRINKING, State.DEPOSITING,

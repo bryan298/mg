@@ -241,7 +241,9 @@ func _restore_game_state(data: Dictionary) -> void:
 	# 3. Villagers (necesitan placed_buildings ya cargados para home_ref)
 	var vm = _get_villager_manager()
 	if vm and vm.has_method("load_villagers") and data.has("villagers"):
-		vm.load_villagers(data["villagers"])
+		# Bug #103 fix: load_villagers() es async — DEBE esperarse para que
+		# los aldeanos estén completamente cargados antes de restaurar FoodManager/pilas
+		await vm.load_villagers(data["villagers"])
 	
 	# 4. EventLog
 	var el = get_node_or_null("/root/EventLog")
