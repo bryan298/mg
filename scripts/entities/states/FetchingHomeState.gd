@@ -42,9 +42,34 @@ func physics_update(delta: float) -> VillagerState:
 			var gm = villager._gm
 			var fetch_amount = 5 if _resource_type != "water" else 10
 			
-			# HACK temporal: en lugar de buscar granero/pozo específico por ahora,
-			# si llegó al punto, asumimos que intenta extraer del global
-			if gm and gm.resources.get(_resource_type, 0) > 0:
+			# Bug #95 fix: para food, usar FoodManager en vez de gm.resources
+			if _resource_type == "food":
+				var fm = villager._fm
+				if fm and fm.has_method("get_total_food_count") and fm.get_total_food_count() > 0:
+					var taken: int = 0
+					for _i in range(fetch_amount):
+						var storage = fm.get_village_storage()
+						if storage and storage.has_food():
+							var item = storage.take_best_food(true)
+							if item:
+								taken += 1
+						else:
+							break
+					if taken > 0:
+						# Sincronizar HUD
+						if gm:
+							gm.resources["food"] = fm.get_total_food_count()
+							gm.emit_signal("resources_changed", gm.resources)
+						_amount_carrying = taken
+						_phase = 1
+						villager._target_pos = _home_pos
+					else:
+						villager.state_timer = 2.0
+						return IdleState.new(villager)
+				else:
+					villager.state_timer = 2.0
+					return IdleState.new(villager)
+			elif gm and gm.resources.get(_resource_type, 0) > 0:
 				var available = gm.resources.get(_resource_type, 0)
 				var to_take = mini(fetch_amount, available)
 				if gm.spend_resource(_resource_type, to_take):
