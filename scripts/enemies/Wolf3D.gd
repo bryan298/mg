@@ -618,6 +618,7 @@ func _on_death_tween_done() -> void:
 	set_physics_process(false)
 	set_process(false)
 	collision_layer = 0
+	queue_free()
 
 func _flee_to_den() -> void:
 	_target = null

@@ -234,7 +234,7 @@ func _rehouse_villagers() -> void:
 	# Obtener lista de casas disponibles (excluyendo camp si es posible)
 	var available_houses: Array = []
 	for b in bm.placed_buildings:
-		if b.get("type", "") == "house" and b.get("active", false):
+		if b.get("type", "") in ["house", "stone_house"] and b.get("active", false):
 			var max_cap: int = b.get("data", {}).get("provides", {}).get("housing", 4)
 			var current_occ: int = b.get("occupants", []).size()
 			if current_occ < max_cap:

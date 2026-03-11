@@ -18,10 +18,12 @@ func physics_update(delta: float) -> VillagerState:
 		villager.state_timer = 5.0
 		return IdleState.new(villager)
 	if villager._arrived():
-		_ate = true
 		villager._try_eat()
-		# Bug #13 fix: si try_eat() no pudo comer, no quedarse congelado
-		if villager.state != villager.State.EATING:
+		# Bug #46 fix: solo marcar _ate si realmente comió (así exit() liberará la reserva si falló)
+		if villager.state == villager.State.EATING:
+			_ate = true
+		else:
+			# Bug #13 fix: si try_eat() no pudo comer, no quedarse congelado
 			villager.state_timer = 3.0
 			return IdleState.new(villager)
 	return null

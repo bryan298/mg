@@ -6,6 +6,9 @@ func get_state_enum() -> int: return 19 # State.DEPOSITING
 
 func enter() -> void:
 	villager.velocity = Vector3.ZERO
+	# Bug #51 fix: forzar un timer máximo razonable para depositar
+	if villager.state_timer > 2.0 or villager.state_timer <= 0.0:
+		villager.state_timer = 1.5
 
 func physics_update(_delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO

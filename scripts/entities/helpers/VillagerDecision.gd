@@ -48,14 +48,16 @@ func decide_action() -> void:
 			v.state = v.State.WALKING_HOME
 			return
 	
-	# PRIORIDAD 1: Recoger pilas del suelo
-	var pile_pos: Vector3 = v._find_nearest_ground_pile()
-	if pile_pos != Vector3.ZERO:
-		v._target_pos = pile_pos
-		v._change_state(GatheringState.new(v))
-		v.state = v.State.GATHERING_WALK
-		v._idle_time = 0.0
-		return
+	# PRIORIDAD 1: Recoger pilas del suelo (solo aldeanos idle sin trabajo asignado)
+	# Bug #49 fix: los trabajadores deben priorizar su trabajo, no detenerse por pilas
+	if v.job == "idle":
+		var pile_pos: Vector3 = v._find_nearest_ground_pile()
+		if pile_pos != Vector3.ZERO:
+			v._target_pos = pile_pos
+			v._change_state(GatheringState.new(v))
+			v.state = v.State.GATHERING_WALK
+			v._idle_time = 0.0
+			return
 	
 	# PRIORIDAD 2: Comer si hambre < 50% (50% probabilidad de decidir comer)
 	if v.needs.hunger < 50.0 and v._eat_cooldown <= 0.0:
