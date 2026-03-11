@@ -23,6 +23,8 @@ enum State {
 	HAULING_TO_SITE, CONSTRUCTING,
 	# Abastecimiento de Casa
 	FETCHING_HOME,
+	# Recolector (bayas, hongos)
+	FORAGER_SEARCH, FORAGER_WALK, FORAGER_GATHER, FORAGER_RETURN,
 }
 
 signal before_death(node: CharacterBody3D)
@@ -38,8 +40,10 @@ const WOLF_DETECT_INTERVAL: float = 0.5 # Cada cuánto escanear (performance)
 var _wolf_detect_timer: float = 0.0
 
 # Modelos 3D del aldeano medieval
-const VILLAGER_MODEL_MALE: String = "res://assets/characters/medieval_villager.glb"
+const VILLAGER_MODEL_MALE: String = "res://assets/characters/medieval_villager_male.glb"
 const VILLAGER_MODEL_FEMALE: String = "res://assets/characters/medieval_villager_female.glb"
+const VILLAGER_MODEL_CHILD: String = "res://assets/characters/medieval_villager_child.glb"
+const VILLAGER_MODEL_ELDER: String = "res://assets/characters/medieval_villager_elder.glb"
 
 # ── Identidad ────────────────────────────────────────────
 var villager_name: String = ""
@@ -230,9 +234,14 @@ func _physics_process(delta: float) -> void:
 				if result:
 					_change_state(result)
 			# Mover con posición directa si tiene velocidad
+			# Bug #2 fix: clamp desplazamiento máximo para evitar overshoot en LOD 2
 			var spd: float = Vector2(velocity.x, velocity.z).length()
 			if spd > 0.1:
-				global_position += Vector3(velocity.x, 0, velocity.z) * ai_delta
+				var displacement: Vector3 = Vector3(velocity.x, 0, velocity.z) * ai_delta
+				var max_move: float = 3.0 # Máximo 3 unidades por tick LOD 2
+				if displacement.length() > max_move:
+					displacement = displacement.normalized() * max_move
+				global_position += displacement
 				velocity.x = 0
 				velocity.z = 0
 		return
@@ -320,13 +329,29 @@ func _physics_process(delta: float) -> void:
 # ════════════════════════════════════════════════════════════
 
 func _check_schedule() -> void:
+	# Bug #5 fix: Necesidades CRÍTICAS pueden interrumpir construcción/acarreo
+	# Verificar emergencias ANTES de la lista de 'no interrumpir'
+	if state in [State.HAULING_TO_SITE, State.CONSTRUCTING, State.FETCHING_HOME]:
+		# Solo interrumpir por emergencias reales de supervivencia
+		if needs.energy <= 5.0 and state != State.EXHAUSTED:
+			_target_pos = _camp_pos
+			_change_state(ExhaustedState.new(self))
+			state = State.EXHAUSTED
+			return
+		if needs.thirst < 25.0:
+			_target_pos = _find_water_pos()
+			_change_state(WaterState.new(self))
+			state = State.FETCHING_WATER
+			return
+		# Si no hay emergencia, no interrumpir
+		return
+	
 	# No interrumpir recolección ni trabajo activo
 	if state in [State.GATHERING_WALK, State.GATHERING_PICKUP, State.GATHERING_RETURN,
 		State.LUMBERJACK_WALK, State.LUMBERJACK_CHOP, State.LUMBERJACK_RETURN,
 		State.FETCHING_WATER, State.CARRYING_WATER, State.FETCHING_FOOD,
 		State.SLEEPING, State.EATING, State.DRINKING, State.DEPOSITING,
-		State.RESTING_SIT, State.FLEEING_WOLF, State.HIDING,
-		State.HAULING_TO_SITE, State.CONSTRUCTING, State.FETCHING_HOME]:
+		State.RESTING_SIT, State.FLEEING_WOLF, State.HIDING]:
 		return
 	
 	# Exhausto
@@ -512,6 +537,12 @@ func _die() -> void:
 	# Limpiar referencia al workplace
 	workplace_ref = {}
 	
+	# Bug #1 fix: Limpiar referencia del arreglo global de aldeanos
+	if _vm and "villagers" in _vm:
+		var vlist: Array = _vm.villagers
+		if self in vlist:
+			vlist.erase(self)
+	
 	# Quitar herramienta visual
 	if _visual:
 		_visual.detach_axe()
@@ -521,6 +552,8 @@ func _die() -> void:
 	tween.tween_property(self , "rotation:x", -PI / 2, 0.4)
 	tween.tween_property(self , "position:y", position.y - 0.5, 1.2)
 	tween.tween_property(self, "scale", Vector3.ONE * 0.01, 0.5)
+	# Bug #35 fix: liberar nodo después de la animación de muerte
+	tween.tween_callback(queue_free)
 
 func _find_tree_to_chop() -> void: _work.find_tree_to_chop()
 func _fell_tree() -> void: _work.fell_tree()
