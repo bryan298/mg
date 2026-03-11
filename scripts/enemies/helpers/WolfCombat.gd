@@ -207,7 +207,7 @@ func do_attack() -> void:
 			w.state = w.WolfState.EATING
 			w._state_timer = randf_range(3.0, 5.0)
 			# Curar al comer
-			w.health = minf(w.health + 15.0, w.MAX_HEALTH)
+			w.health = minf(w.health + 15.0, w.max_health)
 		return
 	
 	# ── Atacar aldeano ──
@@ -238,7 +238,7 @@ func do_attack() -> void:
 		w._target = null
 		w.state = w.WolfState.EATING
 		w._state_timer = randf_range(3.0, 5.0)
-		w.health = minf(w.health + 20.0, w.MAX_HEALTH)
+		w.health = minf(w.health + 20.0, w.max_health)
 
 
 ## ═══════════════════════════════════════════════════════════

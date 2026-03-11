@@ -393,8 +393,8 @@ func serialize() -> Dictionary:
 			"stored": b.get("stored", {}).duplicate(),
 			"pantry": b.get("pantry", {}).duplicate(),
 		}
-		# Bug #16 fix: guardar housing real (incluye bonus de parcela)
-		var housing: int = b.get("data", {}).get("provides", {}).get("housing", 0)
+		# Bug #84 fix: guardar housing_total con bonus de parcela incluido
+		var housing: int = b.get("housing_total", b.get("data", {}).get("provides", {}).get("housing", 0))
 		if housing > 0:
 			bd_entry["housing_total"] = housing
 		# Bug #54 fix: guardar override de trabajadores
@@ -546,6 +546,7 @@ func deserialize(data: Dictionary) -> void:
 			var alpha: float = lerpf(0.25, 0.5, ratio)
 			if _construction:
 				_construction._set_alpha(node, alpha)
+		# Bug #85 fix: elif estaba indentado dentro del if delivering
 		elif c_state == "building":
 			var alpha: float = lerpf(0.5, 1.0, site["build_progress"])
 			if _construction:

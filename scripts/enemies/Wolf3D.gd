@@ -20,7 +20,7 @@ var wolf_type: String = "normal"
 
 var state: WolfState = WolfState.IDLE_AT_DEN
 var health: float = 60.0
-const MAX_HEALTH: float = 60.0
+var max_health: float = 60.0 # Bug #86 fix: era const, ahora var para variar por tipo
 var speed: float = 2.5
 var damage: float = 8.0
 
@@ -91,14 +91,17 @@ func _ready() -> void:
 	match wolf_type:
 		"alpha":
 			health = 100.0
+			max_health = 100.0
 			speed = 3.0
 			damage = 12.0
 		"pup":
 			health = 30.0
+			max_health = 30.0
 			speed = 2.0
 			damage = 4.0
 		_:
 			health = 60.0
+			max_health = 60.0
 			speed = 2.5
 			damage = 8.0
 	
@@ -329,7 +332,7 @@ func _run_state(delta: float) -> void:
 	match state:
 		WolfState.IDLE_AT_DEN:
 			velocity = Vector3.ZERO
-			health = minf(health + delta * 2.0, MAX_HEALTH)
+			health = minf(health + delta * 2.0, max_health)
 			if _state_timer <= 0.0:
 				if randf() < _get_aggression():
 					_start_roaming()
@@ -502,7 +505,7 @@ func _run_state(delta: float) -> void:
 				if _bite_retreat_timer <= 0.0 or atk_dist > ATTACK_RANGE * 3.0:
 					_bite_retreat_timer = 0.0
 					# Decidir: seguir atacando o rodear de nuevo
-					if health / MAX_HEALTH < 0.5:
+					if health / max_health < 0.5:
 						_flee_to_den()
 					elif randf() < 0.3:
 						# 30% chance de rodear de nuevo antes de re-atacar
@@ -608,7 +611,7 @@ func take_damage(amount: float) -> void:
 	health -= amount
 	if health <= 0.0:
 		_combat.die()
-	elif health / MAX_HEALTH < FLEE_THRESHOLD:
+	elif health / max_health < FLEE_THRESHOLD:
 		_flee_to_den()
 
 func _die() -> void: _combat.die()
