@@ -369,6 +369,7 @@ func _phase_idle_at_hut(delta: float) -> VillagerState:
 	if _idle_timer > 15.0:
 		_idle_timer = 0.0
 		_alert_sent = false
+		villager._state_time = 0.0 # Bug #90 fix: resetear anti-stuck timer
 		phase = Phase.SEARCH
 	return null
 

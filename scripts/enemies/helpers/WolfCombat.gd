@@ -246,6 +246,7 @@ func do_attack() -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func die() -> void:
+	if not w.is_alive: return # Bug #91 fix: guard contra doble muerte
 	w.is_alive = false
 	w.velocity = Vector3.ZERO
 	# Spawnear carne en el suelo (NO teletransportar al almacén)

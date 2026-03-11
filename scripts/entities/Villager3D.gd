@@ -472,6 +472,7 @@ func _try_reserve_ration(r: Dictionary) -> void: _food.try_reserve_ration(r)
 func _consume_food() -> void: _food.consume_food()
 
 func _die() -> void:
+	if not is_alive: return # Bug #92 fix: guard contra doble muerte
 	is_alive = false
 	needs.is_alive = false # Bug #83 fix: sincronizar con needs para EntityTracker/WolfCombat
 	before_death.emit(self )
