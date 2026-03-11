@@ -33,8 +33,11 @@ func get_state_enum() -> int:
 
 
 func enter() -> void:
-	# Correr hacia el campamento
-	villager._target_pos = villager._camp_pos
+	# Correr hacia la casa asignada (si tiene) o al campamento
+	if not villager.home_ref.is_empty() and villager.home_pos != Vector3.ZERO:
+		villager._target_pos = villager.home_pos
+	else:
+		villager._target_pos = villager._camp_pos
 	villager.velocity = Vector3.ZERO
 	_hiding = false
 	_hide_timer = 0.0
@@ -90,13 +93,16 @@ func _start_hiding() -> void:
 	_wolf_check_timer = 3.0 # Esperar al menos 3s antes de chequear
 	villager._set_visible(false)
 	villager.velocity = Vector3.ZERO
+	# ── Sincronizar el enum de estado para que lobos lo detecten ──
+	villager.state = villager.State.HIDING
 
 
 func _is_safe() -> bool:
-	# Verificar si hay lobos peligrosos cerca (usando EntityTracker O(1))
+	# Verificar si hay lobos peligrosos cerca del refugio (usando EntityTracker O(1))
+	var hide_pos: Vector3 = villager._target_pos # Donde se escondió (casa o campamento)
 	var tracker = villager.get_node_or_null("/root/EntityTracker")
 	if tracker:
-		var wolf = tracker.get_nearest(villager._camp_pos, SAFE_DISTANCE, "wolves", villager)
+		var wolf = tracker.get_nearest(hide_pos, SAFE_DISTANCE, "wolves", villager)
 		if wolf and is_instance_valid(wolf) and wolf.is_alive:
 			return false
 		return true
@@ -105,7 +111,7 @@ func _is_safe() -> bool:
 	for wolf in wolves:
 		if not is_instance_valid(wolf): continue
 		if not wolf.is_alive: continue
-		var dist: float = villager._camp_pos.distance_to(wolf.global_position)
+		var dist: float = hide_pos.distance_to(wolf.global_position)
 		if dist < SAFE_DISTANCE:
 			return false
 	return true

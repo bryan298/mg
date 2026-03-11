@@ -441,12 +441,14 @@ func _die() -> void:
 	# Animación de muerte y desactivación
 	var tween := create_tween()
 	tween.tween_property(self , "scale", Vector3.ZERO, 0.8).set_trans(Tween.TRANS_SINE)
-	tween.tween_callback(func():
-		is_alive = false
-		visible = false
-		set_physics_process(false)
-		set_process(false)
-	)
+	tween.tween_callback(_on_death_tween_done)
+
+
+func _on_death_tween_done() -> void:
+	is_alive = false
+	visible = false
+	set_physics_process(false)
+	set_process(false)
 
 
 func _spawn_meat_pile(main_node: Node, pos: Vector3, amount: int) -> void:

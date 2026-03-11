@@ -612,6 +612,12 @@ func take_damage(amount: float) -> void:
 
 func _die() -> void: _combat.die()
 
+func _on_death_tween_done() -> void:
+	visible = false
+	set_physics_process(false)
+	set_process(false)
+	collision_layer = 0
+
 func _flee_to_den() -> void:
 	_target = null
 	_target_pos = den_pos
@@ -740,4 +746,9 @@ func _arrived_at_target() -> bool:
 
 func _is_target_valid() -> bool:
 	if _target == null or not is_instance_valid(_target): return false
-	return _target.is_alive
+	if not _target.is_alive: return false
+	# ── No atacar aldeanos refugiados en edificios ──
+	if _target is Villager3D:
+		if _target.state in [_target.State.HIDING, _target.State.SLEEPING]:
+			return false
+	return true

@@ -138,8 +138,13 @@ func _refresh_progress_ui(ui: Node3D, site: Dictionary) -> void:
 		
 		progress = float(total_d) / float(maxi(total_n, 1))
 		status_text = " ".join(res_parts)
-		phase_text = "📦 Entregando recursos"
-		bar_color = Color(0.9, 0.65, 0.15)
+		var max_b: int = site.get("max_builders", 3)
+		if max_b == 0:
+			phase_text = "⏸️ Pausado"
+			bar_color = Color(0.6, 0.5, 0.2)
+		else:
+			phase_text = "📦 Entregando recursos"
+			bar_color = Color(0.9, 0.65, 0.15)
 	
 	elif state == "building":
 		progress = site.get("build_progress", 0.0)
@@ -148,9 +153,14 @@ func _refresh_progress_ui(ui: Node3D, site: Dictionary) -> void:
 		for b in builders:
 			if is_instance_valid(b):
 				valid_count += 1
+		var max_b: int = site.get("max_builders", 3)
 		status_text = "%d%%" % int(progress * 100)
-		phase_text = "🔨 Construyendo (%d/3 obreros)" % valid_count
-		bar_color = Color(0.3, 0.8, 0.3)
+		if max_b == 0:
+			phase_text = "⏸️ Pausado"
+			bar_color = Color(0.6, 0.5, 0.2)
+		else:
+			phase_text = "🔨 Construyendo (%d/%d obreros)" % [valid_count, max_b]
+			bar_color = Color(0.3, 0.8, 0.3)
 	
 	# Actualizar barra
 	if fill:

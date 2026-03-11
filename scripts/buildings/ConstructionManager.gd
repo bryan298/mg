@@ -70,6 +70,7 @@ func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> Diction
 		"build_progress": 0.0,
 		"builders": [] as Array,
 		"haulers": [] as Array, # Aldeanos transportando materiales
+		"max_builders": 3, # Máx constructores/haulers (ajustable por el jugador)
 		"node": node,
 		"rotation_y": rot_y,
 	}
@@ -258,7 +259,8 @@ func cancel_construction(site: Dictionary) -> void:
 					v.current_state.exit()
 				v.state = v.State.IDLE
 				v.current_state = idle_state_class.new(v)
-				v._state_timer = 2.0
+				v.current_state.enter()
+				v.state_timer = 2.0
 				
 	site["builders"] = []
 	site["haulers"] = []
@@ -284,6 +286,9 @@ func cancel_construction(site: Dictionary) -> void:
 func get_site_needing_resources() -> Dictionary:
 	for site in bm.construction_sites:
 		if site.get("construction_state", "") == "delivering":
+			var max_w: int = site.get("max_builders", 3)
+			if max_w <= 0: continue # Pausado por el jugador
+			
 			# Limpiar haulers inválidos
 			var haulers: Array = site.get("haulers", [])
 			var valid_haulers: Array = []
@@ -292,8 +297,8 @@ func get_site_needing_resources() -> Dictionary:
 					valid_haulers.append(h)
 			site["haulers"] = valid_haulers
 			
-			# Max 3 trabajadores total
-			if valid_haulers.size() >= 3:
+			# Respetar max_builders del sitio
+			if valid_haulers.size() >= max_w:
 				continue
 			
 			var needed: Dictionary = site.get("resources_needed", {})
@@ -311,15 +316,97 @@ func get_site_needing_resources() -> Dictionary:
 func get_site_needing_builders() -> Dictionary:
 	for site in bm.construction_sites:
 		if site.get("construction_state", "") == "building":
+			var max_w: int = site.get("max_builders", 3)
+			if max_w <= 0: continue # Pausado por el jugador
+			
 			var builders: Array = site.get("builders", [])
 			var valid: Array = []
 			for b in builders:
 				if is_instance_valid(b) and b.is_alive:
 					valid.append(b)
 			site["builders"] = valid
-			if valid.size() < 3:
+			if valid.size() < max_w:
 				return site
 	return {}
+
+
+## ═══════════════════════════════════════════════════════════
+##  AJUSTAR CONSTRUCTORES (UI del jugador)
+## ═══════════════════════════════════════════════════════════
+
+func set_max_builders(site: Dictionary, new_max: int) -> void:
+	"""Cambiar el límite de constructores/haulers de un sitio (0-3)."""
+	new_max = clampi(new_max, 0, 3)
+	var old_max: int = site.get("max_builders", 3)
+	site["max_builders"] = new_max
+	
+	var gm = bm.get_node_or_null("/root/GameManager3D")
+	
+	if new_max < old_max:
+		# Quitar trabajadores excedentes
+		_remove_excess_workers(site, new_max)
+	
+	if gm:
+		var data: Dictionary = site.get("data", {})
+		var name: String = data.get("name", site.get("type", "?"))
+		if new_max == 0:
+			gm.emit_signal("notification",
+				"⏸️ %s — construcción pausada" % name, "warning")
+		else:
+			gm.emit_signal("notification",
+				"👷 %s — %d constructor(es) asignados" % [name, new_max], "info")
+
+
+func _remove_excess_workers(site: Dictionary, max_allowed: int) -> void:
+	"""Quitar trabajadores que excedan el nuevo máximo. Devolver materiales."""
+	var idle_state_class = load("res://scripts/entities/states/IdleState.gd")
+	
+	# ── Quitar haulers excedentes ──
+	var haulers: Array = site.get("haulers", [])
+	var valid_haulers: Array = []
+	for h_v in haulers:
+		if is_instance_valid(h_v) and h_v.is_alive:
+			valid_haulers.append(h_v)
+	site["haulers"] = valid_haulers
+	
+	while valid_haulers.size() > max_allowed:
+		var worker = valid_haulers.pop_back()
+		_kick_worker(worker, site, idle_state_class)
+	site["haulers"] = valid_haulers
+	
+	# ── Quitar builders excedentes ──
+	var builders: Array = site.get("builders", [])
+	var valid_builders: Array = []
+	for b_v in builders:
+		if is_instance_valid(b_v) and b_v.is_alive:
+			valid_builders.append(b_v)
+	
+	while valid_builders.size() > max_allowed:
+		var worker = valid_builders.pop_back()
+		_kick_worker(worker, site, idle_state_class)
+	site["builders"] = valid_builders
+
+
+func _kick_worker(worker, _site: Dictionary, idle_cls) -> void:
+	"""Sacar un trabajador de la construcción. Devolver material si cargaba."""
+	if not is_instance_valid(worker): return
+	if not worker.is_alive: return
+	
+	# Si tiene un ConstructionState activo, forzar exit para devolver recursos
+	if worker.current_state and worker.current_state is ConstructionState:
+		worker.current_state.exit()
+	
+	# Cambiar a Idle
+	worker.state = worker.State.IDLE
+	worker.current_state = idle_cls.new(worker)
+	worker.current_state.enter()
+	worker._state_time = 0.0
+	worker.state_timer = randf_range(3.0, 8.0) # No volver inmediatamente a construir
+	
+	var gm = bm.get_node_or_null("/root/GameManager3D")
+	if gm:
+		gm.emit_signal("notification",
+			"👷 %s deja la construcción" % worker.villager_name, "info")
 
 
 func register_hauler(site: Dictionary, villager) -> void:
@@ -374,7 +461,12 @@ func auto_assign_worker(building: Dictionary) -> void:
 	
 	var data: Dictionary = building.get("data", {})
 	var job_type: String = data.get("job_type", "")
-	var max_workers: int = data.get("workers", 1)
+	# Respetar override del jugador (puede ser 0 = pausado)
+	var max_workers: int
+	if building.has("max_workers_override"):
+		max_workers = building["max_workers_override"]
+	else:
+		max_workers = data.get("workers", 1)
 	var building_name: String = data.get("name", building.get("type", "edificio"))
 	var building_icon: String = data.get("icon", "🏠")
 	

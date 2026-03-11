@@ -8,6 +8,7 @@ extends RefCounted
 # Rutas a modelos .glb de Blender
 const MODEL_LUMBERJACK: String = "res://assets/buildings/lumberjack_hut.glb"
 const MODEL_HOUSE: String = "res://assets/buildings/medieval_house.glb"
+const MODEL_WELL: String = "res://assets/buildings/well.glb"
 
 
 static func create_building_visual(btype: String, pos: Vector3, data: Dictionary) -> Node3D:
@@ -25,7 +26,9 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 			if root.get_child_count() == 0:
 				make_lumberjack_hut(root)
 		"well":
-			make_well(root)
+			_try_load_model(root, MODEL_WELL, 0.5)
+			if root.get_child_count() == 0:
+				make_well(root)
 		"storehouse":
 			make_barn(root, Color(0.6, 0.45, 0.25), true)
 		"granary":

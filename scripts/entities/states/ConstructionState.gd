@@ -96,6 +96,10 @@ func physics_update(delta: float) -> VillagerState:
 	if _site.get("construction_state", "") in ["complete", "cancelled"]:
 		return IdleState.new(villager)
 	
+	# Si el jugador pausó la construcción (max_builders = 0), salir
+	if _site.get("max_builders", 3) <= 0:
+		return IdleState.new(villager)
+	
 	match phase:
 		Phase.WALK_TO_PICKUP:
 			villager._move_toward_target(delta, villager.BASE_SPEED)
@@ -155,7 +159,8 @@ func physics_update(delta: float) -> VillagerState:
 				if not _site.has("builders"):
 					_site["builders"] = []
 				var builders: Array = _site["builders"]
-				if builders.size() < 3 and villager not in builders:
+				var max_b: int = _site.get("max_builders", 3)
+				if builders.size() < max_b and villager not in builders:
 					builders.append(villager)
 					phase = Phase.BUILDING
 					_build_timer = 0.0
@@ -200,13 +205,15 @@ func _site_needs_resources() -> bool:
 func _site_needs_builders() -> bool:
 	if _site.get("construction_state", "") != "building":
 		return false
+	var max_b: int = _site.get("max_builders", 3)
+	if max_b <= 0: return false # Pausado por el jugador
 	var builders: Array = _site.get("builders", [])
 	var valid_builders: Array = []
 	for b in builders:
 		if is_instance_valid(b) and b.is_alive:
 			valid_builders.append(b)
 	_site["builders"] = valid_builders
-	return valid_builders.size() < 3
+	return valid_builders.size() < max_b
 
 
 func _start_resource_delivery() -> void:

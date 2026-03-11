@@ -41,8 +41,16 @@ func show_building_info(building: Dictionary) -> void:
 	
 	for key in h._bars:
 		h._bars[key]["container"].visible = false
-	for child in h._buffs_container.get_children(): child.queue_free()
-	for child in h._inv_container.get_children(): child.queue_free()
+	for child in h._buffs_container.get_children():
+		h._buffs_container.remove_child(child)
+		child.queue_free()
+	for child in h._inv_container.get_children():
+		h._inv_container.remove_child(child)
+		child.queue_free()
+	
+	# Agregar controles de trabajadores si el edificio los tiene
+	if not is_camp:
+		_build_worker_controls(building)
 
 
 func _build_camp_status(parts: Array[String], building: Dictionary) -> void:
@@ -151,15 +159,129 @@ func _build_other_status(parts: Array[String], building: Dictionary, data: Dicti
 		h._selected_building = building
 
 
+func _build_worker_controls(building: Dictionary) -> void:
+	"""Crear botones +/- trabajadores para edificios productivos."""
+	var data: Dictionary = building.get("data", {})
+	var absolute_max: int = data.get("max_workers", data.get("workers", 0))
+	if absolute_max <= 0: return # No tiene trabajadores
+	
+	var bm_node = h.get_node_or_null("/root/Main/BuildingManager")
+	var current_max: int = absolute_max
+	if bm_node and bm_node.has_method("get_max_workers"):
+		current_max = bm_node.get_max_workers(building)
+	
+	var current_workers: Array = building.get("workers", [])
+	var valid_count: int = 0
+	for w in current_workers:
+		if is_instance_valid(w) and w.is_alive:
+			valid_count += 1
+	
+	# Separador
+	var sep := HSeparator.new()
+	sep.add_theme_color_override("separator", Color(0.3, 0.25, 0.15))
+	h._inv_container.add_child(sep)
+	
+	# Label de sección
+	var section_lbl := Label.new()
+	section_lbl.text = "🛠️ Trabajadores (%d/%d)" % [valid_count, current_max]
+	section_lbl.add_theme_font_size_override("font_size", 11)
+	section_lbl.add_theme_color_override("font_color", Color(0.85, 0.75, 0.45))
+	section_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	h._inv_container.add_child(section_lbl)
+	
+	# ── Controles +/- ──
+	var controls_hbox := HBoxContainer.new()
+	controls_hbox.name = "WorkerControls"
+	controls_hbox.add_theme_constant_override("separation", 6)
+	controls_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	
+	# Botón -
+	var btn_minus := Button.new()
+	btn_minus.name = "BtnWorkerMinus"
+	btn_minus.text = "−"
+	btn_minus.custom_minimum_size = Vector2(32, 32)
+	btn_minus.add_theme_font_size_override("font_size", 16)
+	btn_minus.disabled = current_max <= 0
+	var minus_style := StyleBoxFlat.new()
+	minus_style.bg_color = Color(0.25, 0.08, 0.08, 0.9)
+	minus_style.set_corner_radius_all(8)
+	minus_style.set_border_width_all(1)
+	minus_style.border_color = Color(0.8, 0.3, 0.3, 0.7)
+	btn_minus.add_theme_stylebox_override("normal", minus_style)
+	var minus_hover := minus_style.duplicate()
+	minus_hover.bg_color = Color(0.35, 0.1, 0.1, 1.0)
+	minus_hover.border_color = Color(1.0, 0.4, 0.4, 1.0)
+	btn_minus.add_theme_stylebox_override("hover", minus_hover)
+	btn_minus.add_theme_color_override("font_color", Color(1.0, 0.6, 0.6))
+	btn_minus.pressed.connect(_on_worker_change.bind(building, -1))
+	controls_hbox.add_child(btn_minus)
+	
+	# Número actual
+	var lbl_count := Label.new()
+	lbl_count.name = "LblWorkerCount"
+	lbl_count.text = "🛠️ %d" % current_max
+	lbl_count.add_theme_font_size_override("font_size", 16)
+	lbl_count.add_theme_color_override("font_color", Color(0.95, 0.85, 0.5))
+	lbl_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_count.custom_minimum_size.x = 50
+	controls_hbox.add_child(lbl_count)
+	
+	# Botón +
+	var btn_plus := Button.new()
+	btn_plus.name = "BtnWorkerPlus"
+	btn_plus.text = "+"
+	btn_plus.custom_minimum_size = Vector2(32, 32)
+	btn_plus.add_theme_font_size_override("font_size", 16)
+	btn_plus.disabled = current_max >= absolute_max
+	var plus_style := StyleBoxFlat.new()
+	plus_style.bg_color = Color(0.08, 0.2, 0.08, 0.9)
+	plus_style.set_corner_radius_all(8)
+	plus_style.set_border_width_all(1)
+	plus_style.border_color = Color(0.3, 0.7, 0.3, 0.7)
+	btn_plus.add_theme_stylebox_override("normal", plus_style)
+	var plus_hover := plus_style.duplicate()
+	plus_hover.bg_color = Color(0.1, 0.3, 0.1, 1.0)
+	plus_hover.border_color = Color(0.4, 0.9, 0.4, 1.0)
+	btn_plus.add_theme_stylebox_override("hover", plus_hover)
+	btn_plus.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6))
+	btn_plus.pressed.connect(_on_worker_change.bind(building, 1))
+	controls_hbox.add_child(btn_plus)
+	
+	h._inv_container.add_child(controls_hbox)
+	
+	# Hint
+	var hint_lbl := Label.new()
+	hint_lbl.add_theme_font_size_override("font_size", 8)
+	hint_lbl.add_theme_color_override("font_color", Color(0.5, 0.5, 0.4))
+	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if current_max == 0:
+		hint_lbl.text = "Ponlo en 1+ para reanudar"
+	else:
+		hint_lbl.text = "Máximo %d trabajadores  |  0 = pausar" % absolute_max
+	h._inv_container.add_child(hint_lbl)
+
+
+func _on_worker_change(building: Dictionary, delta: int) -> void:
+	"""Callback de botones +/- trabajadores."""
+	var bm_node = h.get_node_or_null("/root/Main/BuildingManager")
+	if not bm_node or not bm_node.has_method("set_max_workers"): return
+	if building.is_empty(): return
+	
+	var current: int = bm_node.get_max_workers(building)
+	bm_node.set_max_workers(building, current + delta)
+	
+	# Refrescar panel completo
+	show_building_info(building)
+
+
 func refresh_villager_panel() -> void:
 	var v = h._selected_villager
 	if not v or not is_instance_valid(v): return
 	
-	# Limpiar cualquier cosa que no sea Label (ej. el botón de reubicar de la choza)
+	# Limpiar inv_container completamente (puede tener controles de construcción previos)
 	for child in h._inv_container.get_children():
-		if not child is Label:
-			h._inv_container.remove_child(child)
-			child.queue_free()
+		h._inv_container.remove_child(child)
+		child.queue_free()
 	
 	for key in h._bars:
 		h._bars[key]["container"].visible = true
@@ -272,3 +394,232 @@ func refresh_villager_panel() -> void:
 	# Ocultar labels sobrantes
 	for i in range(lbl_idx, h._inv_container.get_child_count()):
 		h._inv_container.get_child(i).visible = false
+
+
+func show_construction_info(site: Dictionary) -> void:
+	"""Mostrar panel de información de un sitio de construcción con controles de constructores."""
+	h._selected_villager = null
+	h._selected_building = {}
+	h._panel_visible = true
+	h._villager_panel.visible = true
+	
+	# Ocultar barras de stats
+	for key in h._bars:
+		h._bars[key]["container"].visible = false
+	for child in h._buffs_container.get_children():
+		h._buffs_container.remove_child(child)
+		child.queue_free()
+	
+	# Limpiar inv_container y crear controles de constructores (solo una vez)
+	for child in h._inv_container.get_children():
+		h._inv_container.remove_child(child)
+		child.queue_free()
+	
+	_build_construction_controls(site)
+	_update_construction_texts(site)
+
+
+func refresh_construction_info(site: Dictionary) -> void:
+	"""Actualizar solo los textos del panel de construcción (NO recrea botones)."""
+	if site.is_empty(): return
+	
+	# Si la construcción se completó, cerrar panel
+	if site.get("construction_state", "") in ["complete", "cancelled"]:
+		h._villager_panel.visible = false
+		h._panel_visible = false
+		h._selected_site = {}
+		return
+	
+	_update_construction_texts(site)
+	
+	# Actualizar estado de botones +/- sin recrearlos
+	var max_builders: int = site.get("max_builders", 3)
+	var btn_m: Button = h._inv_container.get_node_or_null("BuilderControls/BtnMinus")
+	var btn_p: Button = h._inv_container.get_node_or_null("BuilderControls/BtnPlus")
+	var lbl_c: Label = h._inv_container.get_node_or_null("BuilderControls/LblCount")
+	
+	if btn_m: btn_m.disabled = max_builders <= 0
+	if btn_p: btn_p.disabled = max_builders >= 3
+	if lbl_c: lbl_c.text = "👷 %d" % max_builders
+	
+	var hint: Label = h._inv_container.get_node_or_null("HintLabel")
+	if hint:
+		if max_builders == 0:
+			hint.text = "Ponlo en 1+ para reanudar"
+		else:
+			hint.text = "Máximo 3 constructores  |  0 = pausar"
+
+
+func _update_construction_texts(site: Dictionary) -> void:
+	"""Actualizar textos de nombre, fase, recursos, trabajadores."""
+	var data: Dictionary = site.get("data", {})
+	var state: String = site.get("construction_state", "delivering")
+	var max_builders: int = site.get("max_builders", 3)
+	
+	# Nombre del edificio
+	h._vp_name.text = "🏗️ %s (En construcción)" % data.get("name", site.get("type", "?"))
+	
+	# Fase
+	var phase_text: String = ""
+	match state:
+		"delivering": phase_text = "📦 Entregando recursos"
+		"building": phase_text = "🔨 Construyendo"
+		_: phase_text = state
+	if max_builders == 0:
+		phase_text = "⏸️ Pausado"
+	h._vp_job.text = phase_text
+	h._vp_trait.text = ""
+	
+	# Estado detallado
+	var status_parts: Array[String] = []
+	
+	# Recursos
+	var needed: Dictionary = site.get("resources_needed", {})
+	var delivered: Dictionary = site.get("resources_delivered", {})
+	var icons: Dictionary = {"wood": "🪵", "stone": "🪨"}
+	
+	if state == "delivering":
+		status_parts.append("")
+		status_parts.append("━━━ 📦 Recursos ━━━")
+		for res in needed:
+			var n: int = needed[res]
+			var d: int = mini(delivered.get(res, 0), n)
+			var ico: String = icons.get(res, res)
+			var check: String = "✅" if d >= n else "⬜"
+			status_parts.append("  %s %s %d/%d" % [check, ico, d, n])
+	elif state == "building":
+		var progress: float = site.get("build_progress", 0.0)
+		status_parts.append("")
+		status_parts.append("━━━ 🔨 Progreso ━━━")
+		status_parts.append("  📊 %d%% completado" % int(progress * 100))
+	
+	# Trabajadores activos
+	status_parts.append("")
+	status_parts.append("━━━ 👷 Constructores ━━━")
+	
+	# Contar válidos
+	var haulers: Array = site.get("haulers", [])
+	var builders: Array = site.get("builders", [])
+	var active_workers: Array = []
+	for w in haulers:
+		if is_instance_valid(w) and w.is_alive:
+			active_workers.append(w)
+	for w in builders:
+		if is_instance_valid(w) and w.is_alive and w not in active_workers:
+			active_workers.append(w)
+	
+	if max_builders == 0:
+		status_parts.append("  ⏸️ Construcción pausada")
+	else:
+		status_parts.append("  👷 %d/%d trabajadores activos" % [active_workers.size(), max_builders])
+	
+	for w in active_workers:
+		var w_state: String = "📦" if w in haulers else "🔨"
+		status_parts.append("   %s %s" % [w_state, w.villager_name])
+	
+	h._vp_state.text = "\n".join(status_parts)
+	h._vp_sick.visible = false
+	h._vp_pregnant.visible = false
+
+
+func _build_construction_controls(site: Dictionary) -> void:
+	"""Crear botones +/- constructores (solo se llama una vez al seleccionar)."""
+	var max_builders: int = site.get("max_builders", 3)
+	
+	# ── Controles +/- constructores ──
+	var controls_hbox := HBoxContainer.new()
+	controls_hbox.name = "BuilderControls"
+	controls_hbox.add_theme_constant_override("separation", 6)
+	controls_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	
+	# Botón -
+	var btn_minus := Button.new()
+	btn_minus.name = "BtnMinus"
+	btn_minus.text = "−"
+	btn_minus.custom_minimum_size = Vector2(32, 32)
+	btn_minus.add_theme_font_size_override("font_size", 16)
+	btn_minus.disabled = max_builders <= 0
+	var minus_style := StyleBoxFlat.new()
+	minus_style.bg_color = Color(0.25, 0.08, 0.08, 0.9)
+	minus_style.set_corner_radius_all(8)
+	minus_style.set_border_width_all(1)
+	minus_style.border_color = Color(0.8, 0.3, 0.3, 0.7)
+	btn_minus.add_theme_stylebox_override("normal", minus_style)
+	var minus_hover := minus_style.duplicate()
+	minus_hover.bg_color = Color(0.35, 0.1, 0.1, 1.0)
+	minus_hover.border_color = Color(1.0, 0.4, 0.4, 1.0)
+	btn_minus.add_theme_stylebox_override("hover", minus_hover)
+	btn_minus.add_theme_color_override("font_color", Color(1.0, 0.6, 0.6))
+	btn_minus.pressed.connect(_on_builder_change.bind(site, -1))
+	controls_hbox.add_child(btn_minus)
+	
+	# Número actual
+	var lbl_count := Label.new()
+	lbl_count.name = "LblCount"
+	lbl_count.text = "👷 %d" % max_builders
+	lbl_count.add_theme_font_size_override("font_size", 16)
+	lbl_count.add_theme_color_override("font_color", Color(0.95, 0.85, 0.5))
+	lbl_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_count.custom_minimum_size.x = 50
+	controls_hbox.add_child(lbl_count)
+	
+	# Botón +
+	var btn_plus := Button.new()
+	btn_plus.name = "BtnPlus"
+	btn_plus.text = "+"
+	btn_plus.custom_minimum_size = Vector2(32, 32)
+	btn_plus.add_theme_font_size_override("font_size", 16)
+	btn_plus.disabled = max_builders >= 3
+	var plus_style := StyleBoxFlat.new()
+	plus_style.bg_color = Color(0.08, 0.2, 0.08, 0.9)
+	plus_style.set_corner_radius_all(8)
+	plus_style.set_border_width_all(1)
+	plus_style.border_color = Color(0.3, 0.7, 0.3, 0.7)
+	btn_plus.add_theme_stylebox_override("normal", plus_style)
+	var plus_hover := plus_style.duplicate()
+	plus_hover.bg_color = Color(0.1, 0.3, 0.1, 1.0)
+	plus_hover.border_color = Color(0.4, 0.9, 0.4, 1.0)
+	btn_plus.add_theme_stylebox_override("hover", plus_hover)
+	btn_plus.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6))
+	btn_plus.pressed.connect(_on_builder_change.bind(site, 1))
+	controls_hbox.add_child(btn_plus)
+	
+	h._inv_container.add_child(controls_hbox)
+	
+	# Label explicativo
+	var hint_lbl := Label.new()
+	hint_lbl.name = "HintLabel"
+	hint_lbl.add_theme_font_size_override("font_size", 8)
+	hint_lbl.add_theme_color_override("font_color", Color(0.5, 0.5, 0.4))
+	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if max_builders == 0:
+		hint_lbl.text = "Ponlo en 1+ para reanudar"
+	else:
+		hint_lbl.text = "Máximo 3 constructores  |  0 = pausar"
+	h._inv_container.add_child(hint_lbl)
+	
+	# Separador
+	var sep := HSeparator.new()
+	sep.add_theme_color_override("separator", Color(0.3, 0.25, 0.15))
+	h._inv_container.add_child(sep)
+	
+	# Hint cancelar
+	var hint2 := Label.new()
+	hint2.text = "Click derecho para cancelar construcción"
+	hint2.add_theme_font_size_override("font_size", 8)
+	hint2.add_theme_color_override("font_color", Color(0.7, 0.4, 0.3))
+	hint2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	h._inv_container.add_child(hint2)
+
+
+func _on_builder_change(site: Dictionary, delta: int) -> void:
+	"""Callback de botones +/- constructores."""
+	var bm_node = h.get_node_or_null("/root/Main/BuildingManager")
+	if not bm_node: return
+	if site.is_empty(): return
+	
+	var current: int = site.get("max_builders", 3)
+	bm_node.set_max_builders(site, current + delta)
+	
+	# Actualizar textos y estado de botones inmediatamente
+	refresh_construction_info(site)

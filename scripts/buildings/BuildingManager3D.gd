@@ -108,6 +108,7 @@ func place_house_plot(plot_data: Dictionary) -> Dictionary:
 		"build_progress": 0.0,
 		"builders": [] as Array,
 		"haulers": [] as Array,
+		"max_builders": 3,
 		"node": node,
 		"is_plot": true,
 		"plot_data": plot_data,
@@ -145,6 +146,71 @@ func reserve_resource(site: Dictionary, res_type: String) -> void:
 
 func unreserve_resource(site: Dictionary, res_type: String) -> void:
 	_construction.unreserve_resource(site, res_type)
+
+func set_max_builders(site: Dictionary, new_max: int) -> void:
+	_construction.set_max_builders(site, new_max)
+
+
+## ═══════════════════════════════════════════════════════════
+##  API — GESTIÓN DE TRABAJADORES DE EDIFICIOS
+## ═══════════════════════════════════════════════════════════
+
+func set_max_workers(building: Dictionary, new_max: int) -> void:
+	"""Ajustar el número máximo de trabajadores de un edificio productivo."""
+	var data: Dictionary = building.get("data", {})
+	var absolute_max: int = data.get("max_workers", data.get("workers", 1))
+	new_max = clampi(new_max, 0, absolute_max)
+	building["max_workers_override"] = new_max
+	
+	# Si hay exceso, desasignar
+	var current_workers: Array = building.get("workers", [])
+	while current_workers.size() > new_max:
+		var worker = current_workers.pop_back()
+		if is_instance_valid(worker) and worker.is_alive:
+			_unassign_single_worker(worker)
+	
+	# Si hay espacio y se aumentó, intentar asignar uno nuevo
+	if current_workers.size() < new_max:
+		_try_assign_worker_to_building(building)
+	
+	var gm_node = get_node_or_null("/root/GameManager3D")
+	if gm_node:
+		var icon: String = data.get("icon", "🏠")
+		var name_str: String = data.get("name", "Edificio")
+		if new_max == 0:
+			gm_node.emit_signal("notification", "%s %s: trabajadores pausados" % [icon, name_str], "warning")
+		else:
+			gm_node.emit_signal("notification", "%s %s: %d/%d trabajadores" % [icon, name_str, current_workers.size(), new_max], "info")
+
+
+func _unassign_single_worker(worker) -> void:
+	"""Desasignar un único trabajador y mandarlo a idle."""
+	worker.job = "idle"
+	worker.workplace_ref = {}
+	worker.state_timer = 2.0
+	# Quitar herramienta visual
+	if worker._visual and worker._visual.has_method("detach_tool"):
+		worker._visual.detach_tool()
+	var IdleStateClass = load("res://scripts/entities/states/IdleState.gd")
+	if IdleStateClass:
+		if worker.current_state and worker.current_state.has_method("exit"):
+			worker.current_state.exit()
+		worker.state = worker.State.IDLE
+		worker.current_state = IdleStateClass.new(worker)
+		worker.current_state.enter()
+
+
+func _try_assign_worker_to_building(building: Dictionary) -> void:
+	"""Intentar asignar un aldeano idle al edificio."""
+	_construction.auto_assign_worker(building)
+
+
+func get_max_workers(building: Dictionary) -> int:
+	"""Obtener el máximo de trabajadores actual (override o default)."""
+	if building.has("max_workers_override"):
+		return building["max_workers_override"]
+	var data: Dictionary = building.get("data", {})
+	return data.get("workers", 0)
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -305,6 +371,7 @@ func serialize() -> Dictionary:
 			"resources_delivered": s.get("resources_delivered", {}).duplicate(),
 			"resources_needed": s.get("resources_needed", {}).duplicate(),
 			"construction_state": s.get("construction_state", "delivering"),
+			"max_builders": s.get("max_builders", 3),
 		})
 	
 	return {

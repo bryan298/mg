@@ -211,6 +211,12 @@ func do_attack() -> void:
 		return
 	
 	# ── Atacar aldeano ──
+	# Safety: no atacar aldeanos refugiados
+	if v is Villager3D and v.state in [v.State.HIDING, v.State.SLEEPING]:
+		w._target = null
+		w._start_roaming()
+		return
+	
 	v.needs.health -= actual_damage
 	
 	# Chance de rabia (más baja que antes, pero acumulativa)
@@ -250,10 +256,4 @@ func die() -> void:
 	var tween: Tween = w.create_tween()
 	if not tween: return
 	tween.tween_property(w, "scale", Vector3.ZERO, 0.8).set_trans(Tween.TRANS_SINE)
-	tween.tween_callback(func():
-		if not is_instance_valid(w): return
-		w.visible = false
-		w.set_physics_process(false)
-		w.set_process(false)
-		w.collision_layer = 0
-	)
+	tween.tween_callback(Callable(w, "_on_death_tween_done"))

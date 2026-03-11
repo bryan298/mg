@@ -99,7 +99,8 @@ func _initialize_tree_data() -> void:
 		for i in mm.instance_count:
 			var xform: Transform3D = mm.get_instance_transform(i)
 			var pos: Vector3 = xform.origin
-			var scale: float = xform.basis.get_scale().x
+			# Extraer escala de forma segura (sin invert/get_scale que causa det==0)
+			var scale: float = xform.basis.x.length()
 			
 			# Determinar tipo según posición (bioma)
 			var wood_type: WoodType
@@ -219,8 +220,8 @@ func _finish_harvest(tree_index: int) -> void:
 	"""Árbol terminó de caer — ocultar, crear tocón, emitir recursos."""
 	var tree: Dictionary = trees[tree_index]
 	
-	# Ocultar árbol en el MultiMesh (escala mínima, no zero para evitar NaN)
-	var hidden_xform := Transform3D(Basis().scaled(Vector3.ONE * 0.001), tree.position)
+	# Ocultar árbol en el MultiMesh (escala pequeña pero no tan baja para evitar det==0)
+	var hidden_xform := Transform3D(Basis().scaled(Vector3.ONE * 0.01), tree.position)
 	tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, hidden_xform)
 	
 	# Crear tocón visual

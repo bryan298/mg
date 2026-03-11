@@ -55,6 +55,7 @@ var _bars: Dictionary = {}
 var _speed_buttons: Array = []
 var _selected_villager: Node = null
 var _selected_building: Dictionary = {}
+var _selected_site: Dictionary = {} # Sitio de construcción seleccionado
 var _panel_visible: bool = false
 var _panel_helper: HUDPanelHelper = null
 var _refresh_timer: float = 0.0
@@ -98,7 +99,7 @@ func _ready() -> void:
 	_build_construction_buttons()
 	
 	# Botón cerrar panel
-	_close_btn.pressed.connect(func(): _villager_panel.visible = false; _panel_visible = false; _selected_villager = null; _selected_building = {})
+	_close_btn.pressed.connect(func(): _villager_panel.visible = false; _panel_visible = false; _selected_villager = null; _selected_building = {}; _selected_site = {})
 	
 	await get_tree().process_frame
 	_gm = get_node_or_null("/root/GameManager3D")
@@ -469,6 +470,8 @@ func _process(delta: float) -> void:
 					_panel_visible = false
 				else:
 					_refresh_villager_panel()
+			elif not _selected_site.is_empty():
+				_panel_helper.refresh_construction_info(_selected_site)
 			elif not _selected_building.is_empty():
 				_show_building_info(_selected_building)
 	
@@ -575,21 +578,41 @@ func _try_select() -> void:
 	if best:
 		_selected_villager = best
 		_selected_building = {}
+		_selected_site = {}
 		_villager_panel.visible = true
 		_panel_visible = true
 		_refresh_villager_panel()
 		return
 	
-	# 2) Intentar seleccionar edificio
+	# 2) Intentar seleccionar sitio de construcción
 	var bm = get_node_or_null("/root/Main/BuildingManager")
-	if bm and bm.has_method("get_building_at"):
+	if bm and bm.has_method("get_construction_at"):
 		var from: Vector3 = camera.project_ray_origin(mouse_pos)
 		var dir: Vector3 = camera.project_ray_normal(mouse_pos)
 		if dir.y < -0.01:
 			var t: float = - from.y / dir.y
 			var hit: Vector3 = from + dir * t
+			var site: Dictionary = bm.get_construction_at(hit, 5.0)
+			if not site.is_empty():
+				_selected_villager = null
+				_selected_building = {}
+				_selected_site = site
+				_panel_visible = true
+				_villager_panel.visible = true
+				_panel_helper.show_construction_info(site)
+				_hide_selection_circle()
+				return
+	
+	# 3) Intentar seleccionar edificio
+	if bm and bm.has_method("get_building_at"):
+		var from2: Vector3 = camera.project_ray_origin(mouse_pos)
+		var dir2: Vector3 = camera.project_ray_normal(mouse_pos)
+		if dir2.y < -0.01:
+			var t: float = - from2.y / dir2.y
+			var hit: Vector3 = from2 + dir2 * t
 			var building: Dictionary = bm.get_building_at(hit, 5.0)
 			if not building.is_empty():
+				_selected_site = {}
 				_show_building_info(building)
 				return
 	
@@ -598,6 +621,7 @@ func _try_select() -> void:
 	_panel_visible = false
 	_selected_villager = null
 	_selected_building = {}
+	_selected_site = {}
 	_hide_selection_circle()
 
 
@@ -638,6 +662,11 @@ func _try_cancel_construction() -> void:
 	var site: Dictionary = bm.get_construction_at(hit, 5.0)
 	if not site.is_empty():
 		bm.cancel_construction(site)
+		# Cerrar panel si mostraba este sitio
+		if not _selected_site.is_empty():
+			_selected_site = {}
+			_villager_panel.visible = false
+			_panel_visible = false
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -707,10 +736,7 @@ func _process_notifications() -> void:
 				child.set_meta("fading", true)
 				var tween = create_tween()
 				tween.tween_property(child, "modulate:a", 0.0, 0.5)
-				tween.tween_callback(func():
-					if is_instance_valid(child):
-						child.queue_free()
-				)
+				tween.tween_callback(child.queue_free)
 
 
 ## ═══════════════════════════════════════════════════════════
