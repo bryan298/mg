@@ -486,11 +486,12 @@ func _run_state(delta: float) -> void:
 				_start_roaming()
 		
 		WolfState.ATTACKING:
+			var atk_dist: float = 999.0
+			# Bug #9 fix: re-validar target en sub-fases asíncronas
 			if not _is_target_valid():
 				_start_roaming()
 				return
-			
-			var atk_dist: float = global_position.distance_to(_target.global_position)
+			atk_dist = global_position.distance_to(_target.global_position)
 			
 			# ── Bite & Retreat: morder, retroceder, volver ──
 			if _bite_retreat_timer > 0.0:

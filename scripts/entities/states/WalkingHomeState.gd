@@ -24,11 +24,16 @@ func physics_update(delta: float) -> VillagerState:
 				return RestingSitState.new(villager)
 			elif villager.needs.hunger < 40.0:
 				villager._try_eat()
+				# Bug #15 fix: si no pudo comer, ir a idle
+				if villager.state != villager.State.EATING:
+					villager.state_timer = 2.0
+					return IdleState.new(villager)
 				return null
 			else:
 				villager.state_timer = 2.0
 				return IdleState.new(villager)
 		else:
-			villager.state_timer = 8.0
-			return SleepingState.new(villager)
+			# gm no disponible → ir a idle temporalmente
+			villager.state_timer = 2.0
+			return IdleState.new(villager)
 	return null

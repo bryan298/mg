@@ -245,12 +245,16 @@ func place_building(btype: String, pos: Vector3) -> bool:
 
 func _register_building(btype: String, pos: Vector3) -> Dictionary:
 	var data: Dictionary = BD.get_building(btype)
+	var initial_stored: Dictionary = {"wood": 0, "stone": 0}
+	var data_storage: Dictionary = data.get("storage", {})
+	for key in data_storage:
+		initial_stored[key] = 0
 	var building: Dictionary = {
 		"type": btype,
 		"position": pos,
 		"data": data,
 		"active": true,
-		"stored": {"wood": 0, "stone": 0},
+		"stored": initial_stored,
 		"workers": [] as Array,
 		"occupants": [] as Array,
 		"pantry": _make_pantry(btype),
@@ -377,13 +381,18 @@ func get_construction_at(pos: Vector3, max_dist: float = 5.0) -> Dictionary:
 func serialize() -> Dictionary:
 	var buildings_data: Array = []
 	for b in placed_buildings:
-		buildings_data.append({
+		var bd_entry: Dictionary = {
 			"type": b["type"],
 			"position": {"x": b["position"].x, "y": b["position"].y, "z": b["position"].z},
 			"active": b["active"],
 			"stored": b.get("stored", {}).duplicate(),
 			"pantry": b.get("pantry", {}).duplicate(),
-		})
+		}
+		# Bug #16 fix: guardar housing real (incluye bonus de parcela)
+		var housing: int = b.get("data", {}).get("provides", {}).get("housing", 0)
+		if housing > 0:
+			bd_entry["housing_total"] = housing
+		buildings_data.append(bd_entry)
 	
 	var sites_data: Array = []
 	for s in construction_sites:
@@ -437,10 +446,17 @@ func deserialize(data: Dictionary) -> void:
 		
 		var btype: String = bd.get("type", "camp")
 		var bdata: Dictionary = BD.get_building(btype)
+		# Bug #16 fix: restaurar housing_total si fue guardado
+		var final_bdata: Dictionary = bdata.duplicate(true)
+		if bd.has("housing_total") and bd["housing_total"] > 0:
+			if not final_bdata.has("provides"):
+				final_bdata["provides"] = {}
+			final_bdata["provides"]["housing"] = bd["housing_total"]
+		
 		var building: Dictionary = {
 			"type": btype,
 			"position": pos,
-			"data": bdata,
+			"data": final_bdata,
 			"active": bd.get("active", true),
 			"stored": bd.get("stored", {"wood": 0, "stone": 0}),
 			"workers": [] as Array,

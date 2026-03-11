@@ -11,10 +11,15 @@ func physics_update(_delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO
 	if villager.state_timer <= 0.0:
 		villager._deposit_inventory()
-		if villager.job == "lumberjack":
+		# Bug #22 fix: verificar que la choza sigue activa antes de enviar a trabajar
+		if villager.job == "lumberjack" and not villager.workplace_ref.is_empty() and villager.workplace_ref.get("active", false):
 			var ls := LumberjackState.new(villager)
 			ls.phase = LumberjackState.Phase.SEARCH
 			return ls
+		elif villager.job == "forager" and not villager.workplace_ref.is_empty() and villager.workplace_ref.get("active", false):
+			var fs := ForagerState.new(villager)
+			fs.phase = ForagerState.Phase.SEARCH
+			return fs
 		else:
 			villager.state_timer = randf_range(0.5, 1.5)
 			return IdleState.new(villager)

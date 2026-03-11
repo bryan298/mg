@@ -60,6 +60,14 @@ func physics_update(delta: float) -> VillagerState:
 				return IdleState.new(villager)
 				
 	elif _phase == 1:
+		# Validar que la casa sigue activa
+		if villager.home_ref.is_empty() or not villager.home_ref.get("active", false):
+			# Casa destruida — devolver recurso al global
+			if _amount_carrying > 0:
+				var gm_ret = villager._gm
+				if gm_ret: gm_ret.add_resource(_resource_type, _amount_carrying)
+			villager.state_timer = 2.0
+			return IdleState.new(villager)
 		villager._move_toward_target(delta, villager.BASE_SPEED)
 		if villager._arrived():
 			# Depositar en casa

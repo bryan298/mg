@@ -269,9 +269,13 @@ func _regrow_tree(tree_index: int) -> void:
 	tree.status = "alive"
 	
 	# Restaurar transform original después de un momento
+	# Bug #31 fix: guard contra scene changes durante el await
+	if not is_inside_tree(): return
 	await get_tree().create_timer(2.0).timeout
+	if not is_inside_tree(): return
 	if tree_index < trees.size() and trees[tree_index].status == "alive":
-		tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, tree.original_xform)
+		if is_instance_valid(tree.get("mm_node")):
+			tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, tree.original_xform)
 	
 	tree_regrown.emit(tree_index)
 

@@ -251,8 +251,9 @@ func cancel_construction(site: Dictionary) -> void:
 			gm.emit_signal("resources_changed", gm.resources)
 	
 	# Desregistrar constructores (Zombies Fix)
+	# Bug #7 fix: iterar sobre copia para evitar crash si exit() modifica el array original
 	var idle_state_class = load("res://scripts/entities/states/IdleState.gd")
-	for worker_list in [site.get("builders", []), site.get("haulers", [])]:
+	for worker_list in [site.get("builders", []).duplicate(), site.get("haulers", []).duplicate()]:
 		for v in worker_list:
 			if is_instance_valid(v) and v.is_alive and v.has_method("_change_state"):
 				if v.current_state and v.current_state.has_method("exit"):
@@ -518,6 +519,19 @@ func find_nearest_storehouse(pos: Vector3) -> Dictionary:
 		var stored_wood: int = b.get("stored", {}).get("wood", 0)
 		var max_wood: int = b.get("data", {}).get("storage", {}).get("wood", 50)
 		if stored_wood >= max_wood: continue # Lleno
+		var d: float = pos.distance_to(b["position"])
+		if d < best_dist:
+			best = b
+			best_dist = d
+	return best
+
+
+func find_nearest_granary(pos: Vector3) -> Dictionary:
+	"""Encontrar el granero más cercano activo."""
+	var best: Dictionary = {}
+	var best_dist: float = 999.0
+	for b in bm.placed_buildings:
+		if b.get("type", "") != "granary" or not b.get("active", false): continue
 		var d: float = pos.distance_to(b["position"])
 		if d < best_dist:
 			best = b

@@ -264,7 +264,15 @@ func _run_state(delta: float) -> void:
 				_flee_from = current_threat
 			
 			if _flee_from and is_instance_valid(_flee_from):
+				# Bug #11 fix: verificar posición finita del agresor
+				if not _flee_from.global_position.is_finite():
+					_flee_from = null
+					state = DeerState.IDLE
+					_state_timer = randf_range(2.0, 4.0)
+					return
 				var away: Vector3 = (global_position - _flee_from.global_position).normalized()
+				if not away.is_finite():
+					away = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
 				away.y = 0
 				
 				# Zigzag: cambiar dirección cada ~1.5s para despistar

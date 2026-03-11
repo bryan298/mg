@@ -30,6 +30,8 @@ func _init(v: CharacterBody3D, site: Dictionary = {}) -> void:
 
 func enter() -> void:
 	if _site.is_empty() or not _bm:
+		# Bug #33 fix: vaciar para que physics_update transicione a Idle
+		_site = {}
 		return
 	
 	if _site_needs_resources():
@@ -38,7 +40,8 @@ func enter() -> void:
 		phase = Phase.WALK_TO_BUILD
 		villager._target_pos = _site["position"]
 	else:
-		return
+		# Bug #33 fix: no hay nada que hacer, marcar para salir
+		_site = {}
 
 
 func get_state_name() -> String:

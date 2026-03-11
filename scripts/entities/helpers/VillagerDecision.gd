@@ -42,8 +42,10 @@ func decide_action() -> void:
 		# Es hora de dormir si: hora >= bed_h O hora < wake_h (madrugada)
 		var should_sleep: bool = h >= bed_h or h < wake_h
 		if should_sleep and (v.needs.energy < 95.0 or v._eat_cooldown > 0.0):
-			v._change_state(SleepingState.new(v))
-			v.state = v.State.SLEEPING
+			# Bug #28 fix: caminar a casa primero, no dormir donde esté parado
+			v._target_pos = v.home_pos
+			v._change_state(WalkingHomeState.new(v))
+			v.state = v.State.WALKING_HOME
 			return
 	
 	# PRIORIDAD 1: Recoger pilas del suelo
@@ -85,15 +87,16 @@ func decide_action() -> void:
 		# Revisar qué falta (en orden de prioridad: agua, comida, leña)
 		var FetchHomeScript = load("res://scripts/entities/states/FetchingHomeState.gd")
 		if FetchHomeScript:
+			# Bug #4 fix: verificar umbral mínimo para evitar loops cuando los recursos están casi 0
 			# 1. Agua
-			if pantry.get("water", 0) < storage_cap.get("water", 20) * 0.5 and gm.resources.get("water", 0) > 0:
+			if pantry.get("water", 0) < storage_cap.get("water", 20) * 0.5 and gm.resources.get("water", 0) >= 2:
 				v._change_state(FetchHomeScript.new(v, "water", v._find_water_pos()))
 				v.state = v.State.FETCHING_HOME
 				v._idle_time = 0.0
 				return
 			
 			# 2. Comida
-			if pantry.get("food", 0) < storage_cap.get("food", 20) * 0.5 and gm.resources.get("food", 0) > 0:
+			if pantry.get("food", 0) < storage_cap.get("food", 20) * 0.5 and gm.resources.get("food", 0) >= 2:
 				var target_pos = v.global_position # Default
 				if _bm:
 					var granary = _bm.get_nearest_building(v.global_position, "granary")
@@ -104,7 +107,7 @@ func decide_action() -> void:
 				return
 				
 			# 3. Leña
-			if pantry.get("wood", 0) < storage_cap.get("wood", 10) * 0.5 and gm.resources.get("wood", 0) > 0:
+			if pantry.get("wood", 0) < storage_cap.get("wood", 10) * 0.5 and gm.resources.get("wood", 0) >= 2:
 				var target_pos = v.global_position # Default
 				if _bm:
 					var store = _bm.get_nearest_building(v.global_position, "storehouse")
@@ -143,21 +146,35 @@ func decide_action() -> void:
 		v._idle_time = 0.0
 		return
 	
-	# PRIORIDAD 6: Recolección pasiva (idle mucho tiempo → talar árbol)
-	if v._idle_time > 10.0 and v.needs.energy > 30.0:
+	# PRIORIDAD 5.5: Trabajo asignado como recolector (requiere choza de recolección)
+	if v.job == "forager" and not v.workplace_ref.is_empty() and v.needs.energy > 25.0:
+		v._change_state(ForagerState.new(v))
+		v.state = v.State.FORAGER_SEARCH
 		v._idle_time = 0.0
-		# Solo adultos
+		return
+	
+	# PRIORIDAD 6: Recolección pasiva (idle mucho tiempo → recolectar recursos del suelo)
+	# Bug #3 fix: Solo si el aldeano NO tiene un trabajo asignado
+	# Bug #27 fix: NO usar LumberjackState sin workplace — buscar pilas o vagar
+	if v._idle_time > 10.0 and v.needs.energy > 30.0 and v.job == "idle":
+		v._idle_time = 0.0
 		if v.needs.age_category == "adult":
-			var tree_pos: Vector3 = v._find_tree_pos()
-			if tree_pos != Vector3.ZERO:
-				v._target_pos = tree_pos
-				var ls := LumberjackState.new(v)
-				ls.phase = LumberjackState.Phase.WALK
-				v._change_state(ls)
-				v.state = v.State.LUMBERJACK_WALK
-				if gm: gm.emit_signal("notification",
-					"🪓 %s fue a recolectar madera (sin trabajo)" % v.villager_name, "info")
+			# Buscar pilas de recursos en el suelo más lejanas
+			var nearby_pile: Vector3 = v._find_nearest_ground_pile()
+			if nearby_pile != Vector3.ZERO:
+				v._target_pos = nearby_pile
+				v._change_state(GatheringState.new(v))
+				v.state = v.State.GATHERING_WALK
 				return
+			# Si no hay pilas, vagar cerca del campamento
+			var angle_r: float = randf() * TAU
+			v._target_pos = v._camp_pos + Vector3(cos(angle_r), 0, sin(angle_r)) * randf_range(5, 15)
+			if v._world:
+				v._target_pos.y = v._world.get_height(v._target_pos.x, v._target_pos.z)
+			v._change_state(WanderingState.new(v))
+			v.state = v.State.WANDERING
+			v.state_timer = randf_range(4.0, 8.0)
+			return
 	
 	# PRIORIDAD 7: Socializar
 	var social_chance: float = 0.05

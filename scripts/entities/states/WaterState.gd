@@ -26,7 +26,7 @@ func physics_update(delta: float) -> VillagerState:
 			if _timeout <= 0.0:
 				villager.state_timer = 2.0
 				return IdleState.new(villager)
-			elif villager._arrived():
+			if villager._arrived():
 				villager.needs.drink(50.0)
 				# Si el objetivo era la casa, restar agua
 				if not villager.home_ref.is_empty() and villager.home_ref.has("pantry"):
@@ -35,10 +35,6 @@ func physics_update(delta: float) -> VillagerState:
 						var pantry = villager.home_ref["pantry"]
 						if pantry.get("water", 0) > 0:
 							pantry["water"] -= 1
-				villager.state_timer = 1.0
-				return IdleState.new(villager)
-			villager._move_toward_target(delta, villager.BASE_SPEED)
-			if villager._arrived():
 				villager.state_timer = 1.0
 				return IdleState.new(villager)
 	

@@ -162,9 +162,16 @@ func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 
 	var wolf: CharacterBody3D = null
 	
-	# Intentar reciclar del pool
-	if not _wolf_pool.is_empty():
-		wolf = _wolf_pool.pop_back()
+	# Bug #32 fix: solo reciclar lobos del MISMO tipo para preservar modelo visual
+	var pool_match_idx: int = -1
+	for i in range(_wolf_pool.size()):
+		if is_instance_valid(_wolf_pool[i]) and _wolf_pool[i].wolf_type == wolf_type:
+			pool_match_idx = i
+			break
+	
+	if pool_match_idx >= 0:
+		wolf = _wolf_pool[pool_match_idx]
+		_wolf_pool.remove_at(pool_match_idx)
 		wolf.visible = true
 		wolf.set_physics_process(true)
 		wolf.set_process(true)
@@ -188,6 +195,13 @@ func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 		wolf._attack_cooldown = 0.0
 		wolf._state_timer = randf_range(2.0, 5.0)
 		wolf._roam_timer = randf_range(3.0, 8.0)
+		# Bug #10 fix: reiniciar variables de IA avanzada
+		wolf._stalk_pause_timer = 0.0
+		wolf._circle_angle = 0.0
+		wolf._circle_direction = [-1.0, 1.0][randi() % 2]
+		wolf._attack_lunge = false
+		wolf._lunge_timer = 0.0
+		wolf._bite_retreat_timer = 0.0
 	else:
 		# Crear nuevo solo si el pool está vacío
 		wolf = CharacterBody3D.new()

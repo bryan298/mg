@@ -192,7 +192,7 @@ func _build_other_status(parts: Array[String], building: Dictionary, data: Dicti
 		var storage_data: Dictionary = data.get("storage", {})
 		for res in stored:
 			if stored[res] > 0 or storage_data.has(res):
-				var icons_d: Dictionary = {"wood": "🪵", "stone": "🪨"}
+				var icons_d: Dictionary = {"wood": "🪵", "stone": "🪨", "food": "🍇"}
 				var max_cap: int = storage_data.get(res, 99)
 				parts.append("%s %s: %d/%d" % [icons_d.get(res, "📦"), res, stored[res], max_cap])
 	
@@ -333,7 +333,7 @@ func refresh_villager_panel() -> void:
 		h._bars[key]["container"].visible = true
 	
 	h._vp_name.text = "%s %s" % ["♂" if v.gender == "male" else "♀", v.villager_name]
-	var job_icons: Dictionary = {"idle": "😴", "lumberjack": "🪓", "gatherer": "🧺", "builder": "🔨"}
+	var job_icons: Dictionary = {"idle": "😴", "lumberjack": "🪓", "forager": "🫐", "gatherer": "🧺", "builder": "🔨"}
 	h._vp_job.text = "%s %s" % [job_icons.get(v.job, "❓"), v.job.capitalize()]
 	var trait_names: Dictionary = {0: "Normal", 1: "Glotón 🍖", 2: "Trabajador 💪", 3: "Sociable 🗣️", 4: "Madrugador 🌅", 5: "Noctámbulo 🦉"}
 	h._vp_trait.text = "✨ %s | 🎂 %d años" % [trait_names.get(v.needs.villager_trait, "?"), int(v.needs.age)]
@@ -358,6 +358,8 @@ func refresh_villager_panel() -> void:
 		20: "🐺🏃 ¡Huyendo de lobo!", 21: "🏕️ Escondido en el campamento",
 		22: "📦 Llevando materiales", 23: "🔨 Construyendo",
 		24: "🏠 Abasteciendo hogar",
+		25: "🔍 Buscando bayas", 26: "🚶 Yendo al parche",
+		27: "🫐 Recolectando", 28: "📦 Llevando comida",
 	}
 	h._vp_state.text = state_names.get(v.state, "❓ Estado %d" % v.state)
 	

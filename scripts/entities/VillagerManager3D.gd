@@ -310,7 +310,10 @@ func _spawn_initial_villagers() -> void:
 				if _world.has_method("is_water_at") and _world.is_water_at(spawn_pos.x, spawn_pos.z):
 					continue # Caímos en agua, reintentar
 					
-				var h: float = _world.has_method("get_height") and _world.get_height(spawn_pos.x, spawn_pos.z)
+				# Bug #20 fix: verificar get_height de forma explícita (no usar and como expresión de valor)
+				var h: float = 0.0
+				if _world.has_method("get_height"):
+					h = _world.get_height(spawn_pos.x, spawn_pos.z)
 				if is_finite(h):
 					spawn_pos.y = h
 					# Verificar que no está bajo tierra artificial (\<-5.0) o volando
@@ -499,8 +502,8 @@ func load_villagers(data: Array) -> void:
 		if villager.has_method("deserialize"):
 			villager.deserialize(vdata)
 		
-		# Asignar al campamento
-		if not camp_building.is_empty():
+		# Bug #17 fix: Solo asignar al campamento si el aldeano NO tiene casa después del deserialize
+		if villager.home_ref.is_empty() and not camp_building.is_empty():
 			villager.home_pos = _camp_pos + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
 			villager.home_ref = camp_building
 			camp_building["occupants"].append(villager)

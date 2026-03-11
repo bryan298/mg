@@ -36,6 +36,9 @@ func _on_day_changed(_day: int) -> void:
 
 func villager_eat(villager: Node) -> Dictionary:
 	"""Un aldeano intenta comer."""
+	# Bug #23 fix: verificar que el aldeano esté vivo
+	if not is_instance_valid(villager) or not villager.is_alive:
+		return {"success": false, "reason": "dead_villager"}
 	if _village_storage.has_food():
 		var food = _village_storage.take_best_food(true)
 		if food:

@@ -70,7 +70,9 @@ func _update_entity(entity: Node) -> void:
 	# Insertar en celda nueva
 	if not _grid.has(new_cell):
 		_grid[new_cell] = []
-	_grid[new_cell].append(entity)
+	# Bug #19 fix: evitar duplicados en la celda
+	if entity not in _grid[new_cell]:
+		_grid[new_cell].append(entity)
 	_entity_cells[eid] = new_cell
 
 

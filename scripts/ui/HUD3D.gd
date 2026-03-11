@@ -333,8 +333,10 @@ func _on_speed_pressed(spd: float) -> void:
 	var gm = get_node_or_null("/root/GameManager3D")
 	if gm: gm.game_speed = spd
 	
+	# Bug #25 fix: NO escalar Engine.time_scale — game_speed controla el ciclo día/noche
+	# Engine.time_scale = 1.0 siempre (excepto pausa)
 	if spd > 0.0:
-		Engine.time_scale = spd
+		Engine.time_scale = 1.0
 	else:
 		Engine.time_scale = 0.0001
 	
@@ -997,14 +999,15 @@ func _toggle_pause_menu() -> void:
 	_pause_menu.visible = _pause_visible
 	
 	if _pause_visible:
-		# Pausar
-		_saved_time_scale = Engine.time_scale
+		# Pausar — guardar game_speed actual
+		_saved_time_scale = _gm.game_speed if _gm else 1.0
 		Engine.time_scale = 0.0001
 		if _gm: _gm.game_speed = 0.0
 	else:
-		# Despausar
-		Engine.time_scale = maxf(_saved_time_scale, 1.0)
+		# Bug #26 fix: despausar — restaurar game_speed guardado
+		Engine.time_scale = 1.0
 		if _gm: _gm.game_speed = maxf(_saved_time_scale, 1.0)
+		_highlight_speed_button(maxf(_saved_time_scale, 1.0))
 
 
 ## ═══════════════════════════════════════════════════════════

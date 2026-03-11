@@ -98,8 +98,8 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if not _gm: return
 	if _gm.game_speed <= 0.0: return
-	# Actualización continua suave (no solo cada hora)
-	_update_cycle(_gm.hour + _gm._time_acc / (_gm.day_duration / 24.0))
+	# Bug #36 fix: usar API pública en vez de variable privada _time_acc
+	_update_cycle(_gm.get_precise_hour())
 
 
 func _on_hour_changed(h: float) -> void:

@@ -132,7 +132,10 @@ func get_slots() -> Array[Dictionary]:
 			var file = FileAccess.open(path, FileAccess.READ)
 			if file:
 				var json = JSON.new()
-				if json.parse(file.get_as_text()) == OK:
+				var text: String = file.get_as_text()
+				# Bug #24 fix: cerrar archivo SIEMPRE, no solo si json.parse() fue OK
+				file.close()
+				if json.parse(text) == OK:
 					var data: Dictionary = json.data
 					var gm_data: Dictionary = data["game_manager"] if data.has("game_manager") else {}
 					var save_date: String = data["save_date"] if data.has("save_date") else "???"
@@ -144,7 +147,6 @@ func get_slots() -> Array[Dictionary]:
 						"day": day_val,
 						"population": pop_val,
 					})
-				file.close()
 		else:
 			slots.append({"slot": i, "empty": true})
 	return slots
@@ -162,9 +164,11 @@ func get_save_seed(slot: int) -> int:
 	if not FileAccess.file_exists(path): return 0
 	var file = FileAccess.open(path, FileAccess.READ)
 	if not file: return 0
-	var json = JSON.new()
-	if json.parse(file.get_as_text()) != OK: return 0
+	var text: String = file.get_as_text()
+	# Bug #37 fix: cerrar archivo ANTES de parsear (evita leak si parse falla)
 	file.close()
+	var json = JSON.new()
+	if json.parse(text) != OK: return 0
 	var data: Dictionary = json.data
 	return int(data.get("world_seed", 0))
 

@@ -50,7 +50,8 @@ var is_game_over: bool = false
 
 func _process(delta: float) -> void:
 	if game_speed <= 0.0: return # Pausado
-	_time_acc += delta
+	# Bug #18 fix: multiplicar por game_speed para que x2/x3/x5 aceleren el tiempo
+	_time_acc += delta * game_speed
 	var sph: float = day_duration / 24.0
 	if _time_acc >= sph:
 		_time_acc -= sph
@@ -100,6 +101,12 @@ func get_time_string() -> String:
 
 func get_season_name() -> String:
 	return SEASON_NAMES.get(season, "???")
+
+# Bug #36 fix: método público para obtener hora precisa (incluye fracción)
+func get_precise_hour() -> float:
+	var sph: float = day_duration / 24.0
+	if sph <= 0.0: return hour
+	return hour + _time_acc / sph
 
 
 # ── Recursos ─────────────────────────────────────────────

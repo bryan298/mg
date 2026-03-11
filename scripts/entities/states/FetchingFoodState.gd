@@ -17,7 +17,11 @@ func physics_update(delta: float) -> VillagerState:
 	if _timeout <= 0.0:
 		villager.state_timer = 5.0
 		return IdleState.new(villager)
-	elif villager._arrived():
+	if villager._arrived():
 		_ate = true
 		villager._try_eat()
+		# Bug #13 fix: si try_eat() no pudo comer, no quedarse congelado
+		if villager.state != villager.State.EATING:
+			villager.state_timer = 3.0
+			return IdleState.new(villager)
 	return null

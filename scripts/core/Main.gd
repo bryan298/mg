@@ -84,6 +84,8 @@ func _reset_global_resources() -> void:
 	gm.resources["food"] = 0
 	gm.resources["gold"] = 0
 	gm.resources["berries"] = 0
+	# Bug #29 fix: incluir "water" como recurso global (FetchingHomeState lo necesita)
+	gm.resources["water"] = 10  # Empezar con algo de agua
 	gm.emit_signal("resources_changed", gm.resources)
 	if OS.is_debug_build():
 		print("[Main] 💰 Recursos globales = 0 (todo en pilas del suelo)")
