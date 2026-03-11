@@ -281,9 +281,13 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 			# Si sobró comida (choza llena), agregarla a recursos globales
 			var leftover: int = villager.inventory.get("food", 0)
 			if leftover > 0:
-				var gm = villager._gm
-				if gm:
-					gm.add_resource("food", leftover)
+				# Bug #89 fix: usar FoodManager, no gm.add_resource
+				var fm = villager._fm
+				if fm and fm.has_method("add_food_to_village"):
+					fm.add_food_to_village("berries", leftover)
+				else:
+					var gm = villager._gm
+					if gm: gm.add_resource("food", leftover)
 		
 		villager.inventory.clear()
 		
@@ -304,11 +308,16 @@ func _phase_carry_to_granary(delta: float) -> VillagerState:
 	if villager._arrived():
 		var food: int = villager.inventory.get("food", 0)
 		if food > 0:
-			# Depositar en recurso global "food"
-			var gm = villager._gm
-			if gm:
-				gm.add_resource("food", food)
-				gm.emit_signal("notification",
+			# Bug #89 fix: usar FoodManager para crear items reales
+			var fm = villager._fm
+			if fm and fm.has_method("add_food_to_village"):
+				fm.add_food_to_village("berries", food)
+			else:
+				var gm = villager._gm
+				if gm: gm.add_resource("food", food)
+			var gm_n = villager._gm
+			if gm_n:
+				gm_n.emit_signal("notification",
 					"📦 %s depositó 🍇×%d en el granero" % [villager.villager_name, food], "success")
 		
 		villager.inventory.clear()
