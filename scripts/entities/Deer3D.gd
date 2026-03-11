@@ -355,10 +355,12 @@ func _detect_threat() -> Node:
 	if tracker:
 		# Primero buscar lobos (amenaza principal)
 		var wolf = tracker.get_nearest(global_position, DETECTION_RANGE, "wolves", self )
-		if wolf: return wolf
+		# Bug #63 fix: verificar is_alive
+		if wolf and is_instance_valid(wolf) and wolf.is_alive: return wolf
 		# Luego aldeanos muy cercanos
 		var villager = tracker.get_nearest(global_position, 10.0, "villagers", self )
-		if villager: return villager
+		# Bug #63 fix: verificar is_alive
+		if villager and is_instance_valid(villager) and villager.is_alive: return villager
 	return null
 
 

@@ -35,7 +35,7 @@ const WANDER_RADIUS: float = 30.0
 const CHOP_DURATION: float = 6.0
 
 # ── Detección de lobos ───────────────────────────────────
-const WOLF_DETECT_RANGE: float = 2.0 # Distancia a la que detectan lobos
+const WOLF_DETECT_RANGE: float = 15.0 # Bug #75 fix: era 2.0, imposible huir a tiempo
 const WOLF_DETECT_INTERVAL: float = 0.5 # Cada cuánto escanear (performance)
 var _wolf_detect_timer: float = 0.0
 
