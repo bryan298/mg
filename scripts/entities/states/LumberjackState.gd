@@ -350,9 +350,10 @@ func _phase_carry_to_storehouse(delta: float) -> VillagerState:
 				gm.emit_signal("notification",
 					"📦 %s depositó 🪵×%d en el almacén" % [villager.villager_name, deposited], "success")
 			
-			# Si sobró (almacén lleno), devolver a la choza
-			if wood > 0:
-				_deposit_wood_in_hut(wood)
+			# Bug #109 fix: devolver solo lo que NO cupo en el almacén
+			var leftover: int = wood - deposited
+			if leftover > 0:
+				_deposit_wood_in_hut(leftover)
 				_send_alert("⚠️ Almacén lleno — construye otro Almacén")
 		
 		villager.inventory.clear()
