@@ -27,14 +27,25 @@ func physics_update(delta: float) -> VillagerState:
 				villager.state_timer = 2.0
 				return IdleState.new(villager)
 			if villager._arrived():
-				villager.needs.drink(50.0)
-				# Si el objetivo era la casa, restar agua
+				# Bug #47 fix: consumir recurso global water si disponible
+				var gm = villager._gm
+				var drank_from_home: bool = false
+				
+				# Primero: intentar beber de la pantry de casa
 				if not villager.home_ref.is_empty() and villager.home_ref.has("pantry"):
 					var dist = villager.global_position.distance_to(villager.home_ref.get("position", Vector3.ZERO))
 					if dist < 5.0: # Está en casa
 						var pantry = villager.home_ref["pantry"]
 						if pantry.get("water", 0) > 0:
 							pantry["water"] -= 1
+							drank_from_home = true
+				
+				# Si no bebió de casa, intentar consumir del recurso global (pozo)
+				if not drank_from_home and gm:
+					if gm.resources.get("water", 0) > 0:
+						gm.spend_resource("water", 1)
+				
+				villager.needs.drink(50.0)
 				villager.state_timer = 1.0
 				return IdleState.new(villager)
 	

@@ -33,8 +33,10 @@ func _process(delta: float) -> void:
 				_pending_load_slot = -1
 				load_game(slot)
 	
-	# Auto-save
-	_autosave_timer -= delta
+	# Auto-save — Bug #50 fix: usar game_speed para que autoguarde por tiempo de juego
+	var gm_speed = get_node_or_null("/root/GameManager3D")
+	var speed_mult: float = gm_speed.game_speed if gm_speed else 1.0
+	_autosave_timer -= delta * maxf(speed_mult, 1.0)
 	if _autosave_timer <= 0.0:
 		_autosave_timer = AUTOSAVE_INTERVAL
 		_do_autosave()

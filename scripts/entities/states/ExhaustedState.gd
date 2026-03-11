@@ -9,13 +9,17 @@ func physics_update(delta: float) -> VillagerState:
 	if villager._arrived():
 		# Intentar comer — _try_eat puede cambiar internamente a EatingState
 		var hunger_before: float = villager.needs.hunger
+		var state_before: VillagerState = villager.current_state
 		villager._try_eat()
-		var ate: bool = villager.needs.hunger > hunger_before
 		
+		# Bug #55 fix: si _try_eat() cambió el estado internamente,
+		# retornar el nuevo estado para que _run_state haga el exit() correcto
+		if villager.current_state != state_before:
+			# _try_eat ya llamó _change_state, devolver null porque ya se transicionó
+			return null
+		
+		var ate: bool = villager.needs.hunger > hunger_before
 		if ate:
-			# _try_eat ya llamó _change_state(EatingState) internamente.
-			# Retornar null para no sobreescribirlo — EatingState tomará control.
-			# Al terminar de comer, EatingState → IdleState → decide_action → dormirá.
 			return null
 		
 		# No comió (sin comida), ir directo a descansar/dormir

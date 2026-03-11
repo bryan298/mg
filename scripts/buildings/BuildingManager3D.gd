@@ -388,6 +388,7 @@ func serialize() -> Dictionary:
 		var bd_entry: Dictionary = {
 			"type": b["type"],
 			"position": {"x": b["position"].x, "y": b["position"].y, "z": b["position"].z},
+			"rotation_y": b.get("rotation_y", 0.0),
 			"active": b["active"],
 			"stored": b.get("stored", {}).duplicate(),
 			"pantry": b.get("pantry", {}).duplicate(),
@@ -406,6 +407,7 @@ func serialize() -> Dictionary:
 		sites_data.append({
 			"type": s["type"],
 			"position": {"x": s["position"].x, "y": s["position"].y, "z": s["position"].z},
+			"rotation_y": s.get("rotation_y", 0.0),
 			"build_progress": s.get("build_progress", 0.0),
 			"resources_delivered": s.get("resources_delivered", {}).duplicate(),
 			"resources_needed": s.get("resources_needed", {}).duplicate(),
@@ -516,12 +518,33 @@ func deserialize(data: Dictionary) -> void:
 		for res in site["resources_needed"]:
 			site["resources_reserved"][res] = 0
 		
-		# Crear visual de construcción (scaffold)
-		if _construction and _construction.has_method("_create_construction_visual"):
-			var node = _construction._create_construction_visual(btype, pos, bdata)
-			if node:
-				add_child(node)
-				site["node"] = node
+		# Bug #56 fix: crear visual de construcción directamente con BuildingVisuals
+		var node := BuildingVisuals.create_building_visual(btype, pos, bdata)
+		if sd.has("rotation_y"):
+			node.rotation.y = sd["rotation_y"]
+		add_child(node)
+		site["node"] = node
+		
+		# Aplicar transparencia según progreso
+		var c_state: String = site["construction_state"]
+		if c_state == "delivering":
+			# Calcular alpha basado en recursos entregados
+			var total_needed: int = 0
+			var total_delivered: int = 0
+			var needed: Dictionary = site["resources_needed"]
+			var delivered: Dictionary = site["resources_delivered"]
+			for res in needed:
+				total_needed += needed[res]
+				total_delivered += mini(delivered.get(res, 0), needed[res])
+			var ratio: float = float(total_delivered) / float(maxi(total_needed, 1))
+			var alpha: float = lerpf(0.25, 0.5, ratio)
+			if _construction:
+				_construction._set_alpha(node, alpha)
+		elif c_state == "building":
+			var alpha: float = lerpf(0.5, 1.0, site["build_progress"])
+			if _construction:
+				_construction._set_alpha(node, alpha)
+				BuildingVisuals.add_scaffolding(node)
 		
 		construction_sites.append(site)
 		construction_started.emit(site)
