@@ -234,26 +234,38 @@ static func create_ghost(btype: String, data: Dictionary) -> Node3D:
 ## ═══════════════════════════════════════════════════════════
 
 static func set_transparency(node: Node3D, alpha: float) -> void:
-	"""Ajustar transparencia de todos los meshes de un edificio."""
+	"""Ajustar transparencia de todos los meshes de un edificio (recursivo)."""
 	if not node: return
+	# Bug #112 fix: recorrer recursivamente para encontrar MeshInstance3D dentro de modelos .glb
+	_set_transparency_recursive(node, alpha)
+
+
+static func _set_transparency_recursive(node: Node, alpha: float) -> void:
+	if node is MeshInstance3D:
+		var mat: StandardMaterial3D = node.material_override
+		if mat:
+			if alpha >= 0.99:
+				mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+				mat.albedo_color.a = 1.0
+			else:
+				mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				mat.albedo_color.a = alpha
 	for child in node.get_children():
-		if child is MeshInstance3D:
-			var mat: StandardMaterial3D = child.material_override
-			if mat:
-				if alpha >= 0.99:
-					mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-					mat.albedo_color.a = 1.0
-				else:
-					mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-					mat.albedo_color.a = alpha
+		_set_transparency_recursive(child, alpha)
 
 
 static func apply_material_to_meshes(node: Node3D, mat: StandardMaterial3D) -> void:
-	"""Aplicar un material a todos los meshes de un nodo."""
+	"""Aplicar un material a todos los meshes de un nodo (recursivo)."""
 	if not node: return
+	# Bug #112 fix: recursivo para modelos .glb
+	_apply_material_recursive(node, mat)
+
+
+static func _apply_material_recursive(node: Node, mat: StandardMaterial3D) -> void:
+	if node is MeshInstance3D:
+		node.material_override = mat
 	for child in node.get_children():
-		if child is MeshInstance3D:
-			child.material_override = mat
+		_apply_material_recursive(child, mat)
 
 
 ## ═══════════════════════════════════════════════════════════
