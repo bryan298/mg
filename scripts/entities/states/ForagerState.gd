@@ -282,9 +282,13 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 			var leftover: int = villager.inventory.get("food", 0)
 			if leftover > 0:
 				# Bug #89 fix: usar FoodManager, no gm.add_resource
+				# Bug #110 fix: verificar retorno y spawnear sobrante en el suelo
 				var fm = villager._fm
 				if fm and fm.has_method("add_food_to_village"):
-					fm.add_food_to_village("berries", leftover)
+					var added: int = fm.add_food_to_village("berries", leftover)
+					var overflow: int = leftover - added
+					if overflow > 0 and villager._work:
+						villager._work.spawn_food_pile(villager.global_position, "berries", overflow)
 				else:
 					var gm = villager._gm
 					if gm: gm.add_resource("food", leftover)
