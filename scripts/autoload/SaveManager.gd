@@ -210,6 +210,11 @@ func _collect_game_state() -> Dictionary:
 	# 6. Bug #45 fix: Pilas de recursos del suelo
 	data["resource_piles"] = _serialize_resource_piles()
 	
+	# 7. Bug #71 fix: FoodManager (comida global con frescura)
+	var fm = get_node_or_null("/root/Main/FoodManager")
+	if fm and fm.has_method("serialize"):
+		data["food_manager"] = fm.serialize()
+	
 	return data
 
 
@@ -248,8 +253,13 @@ func _restore_game_state(data: Dictionary) -> void:
 		await get_tree().process_frame
 		_restore_resource_piles(data["resource_piles"])
 	
+	# 6. Bug #71 fix: FoodManager (comida global con frescura)
+	var fm = get_node_or_null("/root/Main/FoodManager")
+	if fm and fm.has_method("deserialize") and data.has("food_manager"):
+		fm.deserialize(data["food_manager"])
+	
 	if OS.is_debug_build():
-		print("[Save] ✅ Estado restaurado — pilas limpiadas, edificios restaurados")
+		print("[Save] ✅ Estado restaurado — pilas limpiadas, edificios restaurados, comida restaurada")
 
 
 # ═══ RESOURCE PILES (Bug #45 fix) ═══

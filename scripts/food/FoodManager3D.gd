@@ -115,3 +115,54 @@ func get_food_summary_text() -> String:
 	var total: int = get_total_food_count()
 	var fresh: float = _village_storage.get_average_freshness()
 	return "🍖%d items | %.0f%% fresco" % [total, fresh]
+
+
+# ═══ Bug #71 fix: Serialización (Save/Load) ═══
+
+func serialize() -> Dictionary:
+	var items_data: Array = []
+	for item in _village_storage.items:
+		if item.quantity <= 0: continue
+		items_data.append({
+			"food_id": item.food_id,
+			"quantity": item.quantity,
+			"freshness": item.freshness,
+			"is_stored": item.is_stored,
+			"spoil_days_left": item._spoil_days_left,
+		})
+	return {
+		"storage_type": _village_storage.storage_type,
+		"capacity": _village_storage.capacity,
+		"items": items_data,
+		"total_spoiled_today": total_spoiled_today,
+		"total_food_eaten": total_food_eaten,
+	}
+
+
+func deserialize(data: Dictionary) -> void:
+	# Recrear storage
+	var s_type: String = data.get("storage_type", "camp")
+	var s_cap: int = data.get("capacity", 50)
+	_village_storage = _FS.new(s_type, s_cap)
+	
+	# Restaurar items con frescura real
+	var items_data: Array = data.get("items", [])
+	for id in items_data:
+		var food_id: String = id.get("food_id", "")
+		if food_id.is_empty(): continue
+		var item = _FI.new(food_id, id.get("quantity", 1), id.get("is_stored", false))
+		item.freshness = id.get("freshness", 100.0)
+		item._spoil_days_left = id.get("spoil_days_left", 5.0)
+		_village_storage.items.append(item)
+	
+	total_spoiled_today = data.get("total_spoiled_today", 0)
+	total_food_eaten = data.get("total_food_eaten", 0)
+	
+	# Sincronizar con GameManager
+	var gm = get_node_or_null("/root/GameManager3D")
+	if gm:
+		gm.resources["food"] = get_total_food_count()
+		gm.emit_signal("resources_changed", gm.resources)
+	
+	if OS.is_debug_build():
+		print("[FoodMgr] ✅ Restaurados %d items de comida (total: %d)" % [items_data.size(), get_total_food_count()])

@@ -511,10 +511,12 @@ func load_villagers(data: Array) -> void:
 			villager.deserialize(vdata)
 		
 		# Bug #17 fix: Solo asignar al campamento si el aldeano NO tiene casa después del deserialize
+		# Bug #73: deserialize ya reconecta home_ref via home_building_idx
 		if villager.home_ref.is_empty() and not camp_building.is_empty():
 			villager.home_pos = _camp_pos + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
 			villager.home_ref = camp_building
-			camp_building["occupants"].append(villager)
+			if self not in camp_building.get("occupants", []):
+				camp_building["occupants"].append(villager)
 	
 	# Actualizar display de población
 	if _gm:

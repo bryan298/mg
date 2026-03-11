@@ -688,10 +688,19 @@ func _reconnect_workplace() -> void:
 # ═══ Serialización (Save/Load) ═══
 
 func serialize() -> Dictionary:
+	# Bug #73 fix: determinar índice del hogar para reconectar
+	var home_building_idx: int = -1
+	if not home_ref.is_empty() and _bm and "placed_buildings" in _bm:
+		for i in range(_bm.placed_buildings.size()):
+			if _bm.placed_buildings[i] == home_ref:
+				home_building_idx = i
+				break
 	return {
 		"name": villager_name,
 		"gender": gender,
 		"position": {"x": global_position.x, "y": global_position.y, "z": global_position.z},
+		"home_pos": {"x": home_pos.x, "y": home_pos.y, "z": home_pos.z},
+		"home_building_idx": home_building_idx, # Bug #73
 		"job": job,
 		"skills": skills.duplicate(),
 		"inventory": inventory.duplicate(),
@@ -714,6 +723,7 @@ func serialize() -> Dictionary:
 			"days_without_food": needs.days_without_food,
 			"food_variety_bonus": needs.food_variety_bonus if "food_variety_bonus" in needs else 0.0,
 		},
+		"eat_cooldown": _eat_cooldown, # Bug #72 fix
 	}
 
 
@@ -724,6 +734,7 @@ func deserialize(data: Dictionary) -> void:
 	skills = data.get("skills", {})
 	inventory = data.get("inventory", {})
 	pocket = data.get("pocket", {}) # Bug #66 fix: restaurar bolsillo
+	_eat_cooldown = data.get("eat_cooldown", 0.0) # Bug #72 fix
 	
 	# Posición
 	var pos: Dictionary = data.get("position", {})
@@ -749,6 +760,20 @@ func deserialize(data: Dictionary) -> void:
 		needs.food_variety_bonus = n.get("food_variety_bonus", 0.0)
 	
 	is_alive = needs.is_alive
+	
+	# Bug #73 fix: restaurar home_pos
+	var hp: Dictionary = data.get("home_pos", {})
+	if not hp.is_empty():
+		home_pos = Vector3(hp.get("x", _camp_pos.x), hp.get("y", 0), hp.get("z", _camp_pos.z))
+	
+	# Bug #73 fix: reconectar aldeano a su casa al cargar
+	var home_idx: int = data.get("home_building_idx", -1)
+	if home_idx >= 0 and _bm and "placed_buildings" in _bm:
+		if home_idx < _bm.placed_buildings.size():
+			var building: Dictionary = _bm.placed_buildings[home_idx]
+			home_ref = building
+			if self not in building.get("occupants", []):
+				building["occupants"].append(self)
 	
 	# Reconectar trabajador a su edificio después de cargar
 	if job != "idle":
