@@ -198,6 +198,9 @@ func _complete_construction(site: Dictionary) -> void:
 		"rotation_y": site.get("rotation_y", 0.0),
 		"work_center": site["position"], # Centro de trabajo (reubicable)
 	}
+	# Bug #96 fix: copiar housing_total de la parcela para que get_housing_cap() funcione sin save/load
+	if site.has("housing_total") and site["housing_total"] > 0:
+		building["housing_total"] = site["housing_total"]
 	bm.placed_buildings.append(building)
 	bm.building_placed.emit(building)
 	
