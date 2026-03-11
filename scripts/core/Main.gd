@@ -57,7 +57,7 @@ func _ready() -> void:
 		sm._pending_load_slot = -1
 		sm._pending_load_timer = -1.0
 		await get_tree().process_frame
-		sm.load_game(slot)
+		await sm.load_game(slot)
 		if OS.is_debug_build():
 			print("[Main] ✅ Partida cargada inmediatamente (sin delay)")
 	else:

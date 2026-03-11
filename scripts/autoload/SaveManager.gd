@@ -31,7 +31,9 @@ func _process(delta: float) -> void:
 			if _pending_load_slot >= 0:
 				var slot: int = _pending_load_slot
 				_pending_load_slot = -1
-				load_game(slot)
+				# Bug #105 fix: load_game es async, _process no soporta await
+				# Iniciar la coroutine correctamente
+				_deferred_load(slot)
 	
 	# Auto-save — Bug #50 fix: usar game_speed para que autoguarde por tiempo de juego
 	var gm_speed = get_node_or_null("/root/GameManager3D")
@@ -59,6 +61,12 @@ func queue_load_after_scene(slot: int) -> void:
 	"""Programar carga de partida después de que la escena se inicialice."""
 	_pending_load_slot = slot
 	_pending_load_timer = PENDING_LOAD_DELAY
+
+
+
+func _deferred_load(slot: int) -> void:
+	"""Helper async para llamar load_game desde _process (que no soporta await)."""
+	await load_game(slot)
 
 
 # ═══ API PÚBLICA ═══
@@ -114,7 +122,8 @@ func load_game(slot: int = 0) -> bool:
 	if sv != SAVE_VERSION:
 		push_warning("[SaveManager] Versión de save diferente: %d vs %d" % [sv, SAVE_VERSION])
 	
-	_restore_game_state(data)
+	# Bug #104 fix: _restore_game_state es async (tiene await), debemos esperarla
+	await _restore_game_state(data)
 	
 	var el = get_node_or_null("/root/EventLog")
 	if el:
