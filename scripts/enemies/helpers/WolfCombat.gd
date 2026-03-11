@@ -217,7 +217,7 @@ func do_attack() -> void:
 		w._start_roaming()
 		return
 	
-	v.needs.health -= actual_damage
+	v.needs.health = maxf(v.needs.health - actual_damage, 0.0) # Bug #113 fix: clamp a 0
 	
 	# Chance de rabia (más baja que antes, pero acumulativa)
 	if randf() < 0.03 and not v.needs.is_sick:

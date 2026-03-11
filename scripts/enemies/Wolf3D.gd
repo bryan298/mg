@@ -608,7 +608,7 @@ func _do_attack() -> void: _combat.do_attack()
 ## ═══════════════════════════════════════════════════════════
 
 func take_damage(amount: float) -> void:
-	health -= amount
+	health = maxf(health - amount, 0.0) # Bug #114 fix: clamp a 0
 	if health <= 0.0:
 		_combat.die()
 	elif health / max_health < FLEE_THRESHOLD:
