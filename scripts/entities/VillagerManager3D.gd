@@ -258,7 +258,10 @@ func _rehouse_villagers() -> void:
 		elif current_home.get("type", "") == "camp":
 			move_reason = "dejó el campamento"
 		elif current_home.has("occupants") and current_home.has("data"):
-			var max_c: int = current_home["data"].get("provides", {}).get("housing", 4)
+			# Bug #94 fix: usar housing_total (incluye bonus de parcela)
+			var max_c: int = current_home.get("housing_total", 0)
+			if max_c <= 0:
+				max_c = current_home["data"].get("provides", {}).get("housing", 4)
 			if current_home["occupants"].size() > max_c:
 				move_reason = "su casa estaba saturada"
 				
@@ -515,7 +518,7 @@ func load_villagers(data: Array) -> void:
 		if villager.home_ref.is_empty() and not camp_building.is_empty():
 			villager.home_pos = _camp_pos + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
 			villager.home_ref = camp_building
-			if self not in camp_building.get("occupants", []):
+			if villager not in camp_building.get("occupants", []): # Bug #93 fix: era 'self'
 				camp_building["occupants"].append(villager)
 	
 	# Actualizar display de población
