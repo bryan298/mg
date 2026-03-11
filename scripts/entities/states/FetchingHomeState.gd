@@ -30,8 +30,15 @@ func physics_update(delta: float) -> VillagerState:
 	_timeout -= delta
 	if _timeout <= 0.0:
 		if _amount_carrying > 0:
-			var gm = villager._gm
-			if gm: gm.add_resource(_resource_type, _amount_carrying)
+			# Bug #100 fix: devolver comida al FoodManager, no solo al HUD
+			if _resource_type == "food":
+				var fm_ret = villager._fm
+				if fm_ret and fm_ret.has_method("add_food_to_village"):
+					fm_ret.add_food_to_village("generic", _amount_carrying)
+				elif gm:
+					gm.add_resource(_resource_type, _amount_carrying)
+			elif gm:
+				gm.add_resource(_resource_type, _amount_carrying)
 		villager.state_timer = 2.0
 		return IdleState.new(villager)
 	
@@ -89,8 +96,17 @@ func physics_update(delta: float) -> VillagerState:
 		if villager.home_ref.is_empty() or not villager.home_ref.get("active", false):
 			# Casa destruida — devolver recurso al global
 			if _amount_carrying > 0:
-				var gm_ret = villager._gm
-				if gm_ret: gm_ret.add_resource(_resource_type, _amount_carrying)
+				# Bug #100 fix: devolver comida al FoodManager, no solo al HUD
+				if _resource_type == "food":
+					var fm_ret = villager._fm
+					if fm_ret and fm_ret.has_method("add_food_to_village"):
+						fm_ret.add_food_to_village("generic", _amount_carrying)
+					else:
+						var gm_ret2 = villager._gm
+						if gm_ret2: gm_ret2.add_resource(_resource_type, _amount_carrying)
+				else:
+					var gm_ret = villager._gm
+					if gm_ret: gm_ret.add_resource(_resource_type, _amount_carrying)
 			villager.state_timer = 2.0
 			return IdleState.new(villager)
 		villager._move_toward_target(delta, villager.BASE_SPEED)
@@ -109,7 +125,15 @@ func physics_update(delta: float) -> VillagerState:
 						gm_ref.emit_signal("notification", "%s %s abasteció %s en su hogar" % [icon, villager.villager_name, _resource_type], "info")
 				# Devolvemos lo sobrante al global (ej. techo lleno)
 				if left > 0:
-					if gm_ref: gm_ref.add_resource(_resource_type, left)
+					# Bug #100 fix: devolver comida al FoodManager
+					if _resource_type == "food":
+						var fm_ret2 = villager._fm
+						if fm_ret2 and fm_ret2.has_method("add_food_to_village"):
+							fm_ret2.add_food_to_village("generic", left)
+						elif gm_ref:
+							gm_ref.add_resource(_resource_type, left)
+					elif gm_ref:
+						gm_ref.add_resource(_resource_type, left)
 			villager.state_timer = 2.0
 			return IdleState.new(villager)
 			

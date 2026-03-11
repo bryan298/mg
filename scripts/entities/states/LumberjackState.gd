@@ -323,8 +323,12 @@ func _phase_carry_to_storehouse(delta: float) -> VillagerState:
 	
 	if villager._arrived():
 		var wood: int = villager.inventory.get("wood", 0)
-		if wood > 0:
-			# Depositar en el edificio almacén (tracked) Y en recursos globales
+		# Bug #99 fix: la madera solo se suma al recurso global (gm.resources).
+		# storehouse["stored"] trackea la capacidad usada del edificio solamente,
+		# NO es un segundo sistema de recursos independiente.
+		# Antes: se sumaba en storehouse["stored"] Y en gm.resources → conteo doble.
+		var deposited: int = villager.inventory.get("wood", 0)
+		if deposited > 0:
 			var bm = villager.get_node_or_null("/root/Main/BuildingManager")
 			if bm and bm._construction:
 				var storehouse: Dictionary = bm._construction.find_nearest_storehouse(villager.global_position)
@@ -332,14 +336,14 @@ func _phase_carry_to_storehouse(delta: float) -> VillagerState:
 					var s_stored: Dictionary = storehouse.get("stored", {})
 					var s_max: int = storehouse.get("data", {}).get("storage", {}).get("wood", 50)
 					var can_fit: int = s_max - s_stored.get("wood", 0)
-					var deposit: int = mini(wood, can_fit)
+					var deposit: int = mini(deposited, can_fit)
 					if deposit > 0:
 						s_stored["wood"] = s_stored.get("wood", 0) + deposit
 						storehouse["stored"] = s_stored
-						wood -= deposit
+						deposited = deposit # Solo lo que cupo se contabiliza
+					else:
+						deposited = 0 # Almacén lleno
 			
-			# Lo que cupo va a recursos globales
-			var deposited: int = villager.inventory.get("wood", 0) - wood
 			var gm = villager._gm
 			if gm and deposited > 0:
 				gm.add_resource("wood", deposited)
