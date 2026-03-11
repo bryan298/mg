@@ -43,7 +43,7 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 		"forager":
 			_try_load_model(root, MODEL_FORAGER, 0.6)
 			if root.get_child_count() == 0:
-				make_forager_hut(root)
+				make_cabin(root, Color(0.35, 0.30, 0.15))
 		_:
 			make_house(root, data.get("color", Color(0.5, 0.5, 0.5)))
 	
@@ -210,7 +210,7 @@ static func create_ghost(btype: String, data: Dictionary) -> Node3D:
 		"forager":
 			_try_load_model(ghost, MODEL_FORAGER, 0.6)
 			if ghost.get_child_count() == 0:
-				make_forager_hut(ghost)
+				make_cabin(ghost, Color(0.35, 0.30, 0.15))
 		_:
 			make_house(ghost, data.get("color", Color(0.5, 0.5, 0.5)))
 	
