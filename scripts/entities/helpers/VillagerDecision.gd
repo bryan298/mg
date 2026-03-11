@@ -141,15 +141,16 @@ func decide_action() -> void:
 				v._idle_time = 0.0
 				return
 	
-	# PRIORIDAD 5: Trabajo asignado como leñador (requiere choza)
-	if v.job == "lumberjack" and not v.workplace_ref.is_empty() and v.needs.energy > 25.0:
+	# PRIORIDAD 5: Trabajo asignado como leñador (requiere choza activa)
+	# Bug #70 fix: verificar active para evitar enter/exit innecesario
+	if v.job == "lumberjack" and not v.workplace_ref.is_empty() and v.workplace_ref.get("active", false) and v.needs.energy > 25.0:
 		v._change_state(LumberjackState.new(v))
 		v.state = v.State.LUMBERJACK_SEARCH
 		v._idle_time = 0.0
 		return
 	
-	# PRIORIDAD 5.5: Trabajo asignado como recolector (requiere choza de recolección)
-	if v.job == "forager" and not v.workplace_ref.is_empty() and v.needs.energy > 25.0:
+	# PRIORIDAD 5.5: Trabajo asignado como recolector (requiere choza activa)
+	if v.job == "forager" and not v.workplace_ref.is_empty() and v.workplace_ref.get("active", false) and v.needs.energy > 25.0:
 		v._change_state(ForagerState.new(v))
 		v.state = v.State.FORAGER_SEARCH
 		v._idle_time = 0.0

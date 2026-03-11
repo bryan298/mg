@@ -472,17 +472,23 @@ func deserialize(data: Dictionary) -> void:
 			"occupants": [] as Array,
 			"pantry": bd.get("pantry", _make_pantry(btype)),
 			"node": null,
+			"rotation_y": bd.get("rotation_y", 0.0), # Bug #74 fix
 		}
 		
 		# Crear visual para edificios NO-camp (camp no tiene visual)
 		if btype != "camp":
 			var node := BuildingVisuals.create_building_visual(btype, pos, bdata)
+			node.rotation.y = bd.get("rotation_y", 0.0) # Bug #74 fix: restaurar rotación
 			add_child(node)
 			building["node"] = node
 		
 		# Bug #54 fix: restaurar override de trabajadores
 		if bd.has("max_workers_override"):
 			building["max_workers_override"] = bd["max_workers_override"]
+		
+		# Bug #59: preservar housing_total para parcelas con bonus
+		if bd.has("housing_total"):
+			building["housing_total"] = bd["housing_total"]
 		
 		placed_buildings.append(building)
 		building_placed.emit(building)
