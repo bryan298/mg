@@ -205,6 +205,9 @@ func _collect_game_state() -> Dictionary:
 	if el:
 		data["event_log"] = el.serialize()
 	
+	# 6. Bug #45 fix: Pilas de recursos del suelo
+	data["resource_piles"] = _serialize_resource_piles()
+	
 	return data
 
 
@@ -237,8 +240,96 @@ func _restore_game_state(data: Dictionary) -> void:
 	if el and data.has("event_log"):
 		el.deserialize(data["event_log"])
 	
+	# 5. Bug #45 fix: Restaurar pilas de recursos del suelo
+	if data.has("resource_piles"):
+		# Esperar 1 frame para que las pilas viejas se borren con queue_free()
+		await get_tree().process_frame
+		_restore_resource_piles(data["resource_piles"])
+	
 	if OS.is_debug_build():
 		print("[Save] ✅ Estado restaurado — pilas limpiadas, edificios restaurados")
+
+
+# ═══ RESOURCE PILES (Bug #45 fix) ═══
+
+func _serialize_resource_piles() -> Array:
+	"""Serializar pilas de recursos en el suelo."""
+	var result: Array = []
+	var piles = get_tree().get_nodes_in_group("resource_piles")
+	for pile in piles:
+		if not is_instance_valid(pile): continue
+		var amount: int = pile.get_meta("resource_amount", 0)
+		if amount <= 0: continue
+		result.append({
+			"type": pile.get_meta("resource_type", "wood"),
+			"amount": amount,
+			"icon": pile.get_meta("pile_icon", "📦"),
+			"position": {"x": pile.position.x, "y": pile.position.y, "z": pile.position.z},
+		})
+	return result
+
+
+func _restore_resource_piles(piles_data: Array) -> void:
+	"""Restaurar pilas de recursos desde datos serializados."""
+	var main = get_node_or_null("/root/Main")
+	if not main: return
+	
+	for pd in piles_data:
+		var pos := Vector3(
+			pd.get("position", {}).get("x", 0),
+			pd.get("position", {}).get("y", 0),
+			pd.get("position", {}).get("z", 0)
+		)
+		var res_type: String = pd.get("type", "wood")
+		var amount: int = pd.get("amount", 1)
+		var icon: String = pd.get("icon", "📦")
+		
+		var pile := Node3D.new()
+		pile.name = "Pile_%s_loaded" % res_type
+		pile.position = pos
+		pile.set_meta("resource_pile", true)
+		pile.add_to_group("resource_piles")
+		pile.set_meta("resource_type", res_type)
+		pile.set_meta("resource_amount", amount)
+		pile.set_meta("pile_icon", icon)
+		
+		# Visual simple
+		var mesh_inst := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.3, 0.15, 0.2)
+		mesh_inst.mesh = mesh
+		mesh_inst.position.y = 0.075
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.45, 0.3, 0.15) if res_type == "wood" else Color(0.6, 0.35, 0.2)
+		mesh_inst.material_override = mat
+		pile.add_child(mesh_inst)
+		
+		# Intentar cargar modelo GLB si es madera
+		if res_type == "wood":
+			var model_path: String = "res://assets/resources/wood_pile.glb"
+			if ResourceLoader.exists(model_path):
+				var packed: PackedScene = load(model_path)
+				if packed:
+					mesh_inst.queue_free() # Quitar fallback
+					var model: Node3D = packed.instantiate()
+					model.scale = Vector3.ONE
+					pile.add_child(model)
+		
+		var lbl := Label3D.new()
+		lbl.name = "Label"
+		lbl.text = "%s ×%d" % [icon, amount]
+		lbl.position.y = 0.5
+		lbl.font_size = 20
+		lbl.pixel_size = 0.004
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.no_depth_test = true
+		lbl.modulate = Color(1, 1, 1, 0.85)
+		pile.add_child(lbl)
+		
+		main.add_child(pile)
+	
+	if OS.is_debug_build():
+		print("[Save] 📦 %d pilas de recursos restauradas" % piles_data.size())
 
 
 # ═══ HELPERS ═══
@@ -253,3 +344,4 @@ func _get_villager_manager() -> Node:
 
 func _get_building_manager() -> Node:
 	return get_node_or_null("/root/Main/BuildingManager")
+

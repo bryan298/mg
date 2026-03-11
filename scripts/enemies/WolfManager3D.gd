@@ -259,6 +259,7 @@ func _process(delta: float) -> void:
 
 
 func _recycle_dead_wolves() -> void:
+	const MAX_POOL_SIZE: int = 10 # Bug #48 fix: limitar pool para evitar memory leak
 	for den in dens:
 		var alive: Array[CharacterBody3D] = []
 		for w in den["wolves"]:
@@ -272,7 +273,10 @@ func _recycle_dead_wolves() -> void:
 				w.collision_layer = 0
 				w.velocity = Vector3.ZERO
 				if w not in _wolf_pool:
-					_wolf_pool.append(w)
+					if _wolf_pool.size() < MAX_POOL_SIZE:
+						_wolf_pool.append(w)
+					else:
+						w.queue_free() # Pool lleno → destruir definitivamente
 		den["wolves"] = alive
 
 

@@ -392,6 +392,9 @@ func serialize() -> Dictionary:
 		var housing: int = b.get("data", {}).get("provides", {}).get("housing", 0)
 		if housing > 0:
 			bd_entry["housing_total"] = housing
+		# Bug #54 fix: guardar override de trabajadores
+		if b.has("max_workers_override"):
+			bd_entry["max_workers_override"] = b["max_workers_override"]
 		buildings_data.append(bd_entry)
 	
 	var sites_data: Array = []
@@ -471,6 +474,10 @@ func deserialize(data: Dictionary) -> void:
 			add_child(node)
 			building["node"] = node
 		
+		# Bug #54 fix: restaurar override de trabajadores
+		if bd.has("max_workers_override"):
+			building["max_workers_override"] = bd["max_workers_override"]
+		
 		placed_buildings.append(building)
 		building_placed.emit(building)
 	
@@ -494,11 +501,16 @@ func deserialize(data: Dictionary) -> void:
 			"build_progress": sd.get("build_progress", 0.0),
 			"resources_delivered": sd.get("resources_delivered", {}),
 			"resources_needed": sd.get("resources_needed", bdata.get("cost", {}).duplicate()),
+			"resources_reserved": {}, # Bug #52 fix: inicializar reservas
 			"construction_state": sd.get("construction_state", "delivering"),
 			"max_builders": sd.get("max_builders", 3),
 			"builders": [] as Array,
+			"haulers": [] as Array, # Bug #52 fix: inicializar haulers
 			"node": null,
 		}
+		# Inicializar reservas en 0 para cada recurso necesario
+		for res in site["resources_needed"]:
+			site["resources_reserved"][res] = 0
 		
 		# Crear visual de construcción (scaffold)
 		if _construction and _construction.has_method("_create_construction_visual"):
