@@ -20,16 +20,7 @@ func set_visible(vis: bool) -> void:
 
 
 func build_visual() -> void:
-	var model_path: String = ""
-	if v.needs and v.needs.age >= 50.0:
-		model_path = v.VILLAGER_MODEL_ELDER
-	elif v.needs and v.needs.age < 12.0:
-		model_path = v.VILLAGER_MODEL_CHILD
-	elif v.gender == "female":
-		model_path = v.VILLAGER_MODEL_FEMALE
-	else:
-		model_path = v.VILLAGER_MODEL_MALE
-		
+	var model_path: String = v.VILLAGER_MODEL_FEMALE if v.gender == "female" else v.VILLAGER_MODEL_MALE
 	var packed = load(model_path)
 	if packed:
 		v._model = packed.instantiate()
