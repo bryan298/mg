@@ -350,7 +350,11 @@ func get_housing_cap() -> int:
 	var cap: int = 0
 	for b in placed_buildings:
 		if not b["active"]: continue
-		cap += b["data"].get("provides", {}).get("housing", 0)
+		# Bug #59 fix: usar housing_total del building si existe (parcelas con bonus)
+		var building_housing: int = b.get("housing_total", 0)
+		if building_housing <= 0:
+			building_housing = b["data"].get("provides", {}).get("housing", 0)
+		cap += building_housing
 	return cap
 
 func get_building_at(pos: Vector3, max_dist: float = 4.0) -> Dictionary:

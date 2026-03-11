@@ -99,8 +99,14 @@ func _try_spawn_deer() -> void:
 			
 		# Spawn con tipo aleatorio — intentar pool primero
 		var d: CharacterBody3D = null
-		if not _deer_pool.is_empty():
-			d = _deer_pool.pop_back()
+		# Bug #58 fix: buscar un ciervo válido en el pool
+		while not _deer_pool.is_empty():
+			var candidate = _deer_pool.pop_back()
+			if is_instance_valid(candidate):
+				d = candidate
+				break
+		
+		if d != null:
 			if d.has_method("reset"):
 				d.reset(new_type)
 		else:
@@ -125,6 +131,7 @@ func _process(delta: float) -> void:
 	_cleanup_timer -= delta
 	if _cleanup_timer <= 0.0:
 		_cleanup_timer = 2.0
+		const MAX_DEER_POOL: int = 8 # Bug #57 fix
 		var alive: Array[CharacterBody3D] = []
 		for d in deer:
 			if is_instance_valid(d) and d.is_alive:
@@ -137,7 +144,10 @@ func _process(delta: float) -> void:
 				d.collision_layer = 0
 				d.velocity = Vector3.ZERO
 				if d not in _deer_pool:
-					_deer_pool.append(d)
+					if _deer_pool.size() < MAX_DEER_POOL:
+						_deer_pool.append(d)
+					else:
+						d.queue_free() # Bug #57: pool lleno → destruir
 		deer = alive
 	
 	# Respawn periódico

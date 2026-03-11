@@ -30,7 +30,7 @@ const DAWN_HOUR: float = 6.0
 const DUSK_HOUR: float = 20.0
 
 # ── Estado global ────────────────────────────────────────
-var resources: Dictionary = {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0}
+var resources: Dictionary = {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0, "water": 0}
 var day: int = 1
 var hour: float = 9.0
 var day_duration: float = 480.0 # segundos por día completo (8 min)
@@ -180,7 +180,10 @@ func deserialize(data: Dictionary) -> void:
 	day = data.get("day", 1)
 	hour = data.get("hour", 9.0)
 	season = data.get("season", Season.SPRING)
-	resources = data.get("resources", {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0})
+	resources = data.get("resources", {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0, "water": 0})
+	# Bug #62 fix: garantizar que water exista (saves viejos pueden no tenerlo)
+	if not resources.has("water"):
+		resources["water"] = 0
 	population = data.get("population", 0)
 	max_population = data.get("max_population", 0)
 	villagers_died = data.get("villagers_died", 0)
