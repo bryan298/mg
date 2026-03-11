@@ -25,9 +25,9 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 			if root.get_child_count() == 0:
 				make_house(root, Color(0.85, 0.7, 0.4))
 		"lumberjack":
-			_try_load_model(root, MODEL_LUMBERJACK, 0.5)
+			_try_load_model(root, MODEL_LUMBERJACK, 0.6)
 			if root.get_child_count() == 0:
-				make_lumberjack_hut(root)
+				make_cabin(root, Color(0.4, 0.25, 0.12))
 		"well":
 			_try_load_model(root, MODEL_WELL, 0.5)
 			if root.get_child_count() == 0:
@@ -130,86 +130,6 @@ static func make_cabin(parent: Node3D, color: Color) -> void:
 	parent.add_child(roof)
 
 
-static func make_lumberjack_hut(parent: Node3D) -> void:
-	"""Choza de leñador: cabaña + tocón con hacha + pila de troncos."""
-	# ── Cabaña base ──
-	make_cabin(parent, Color(0.4, 0.25, 0.12))
-	
-	# ── Tocón con hacha clavada ──
-	var stump := MeshInstance3D.new()
-	var s_mesh := CylinderMesh.new()
-	s_mesh.top_radius = 0.2
-	s_mesh.bottom_radius = 0.25
-	s_mesh.height = 0.35
-	stump.mesh = s_mesh
-	stump.position = Vector3(1.2, 0.175, 0.5)
-	var s_mat := StandardMaterial3D.new()
-	s_mat.albedo_color = Color(0.45, 0.32, 0.18)
-	stump.material_override = s_mat
-	parent.add_child(stump)
-	
-	# Mango del hacha (cilindro delgado)
-	var axe_handle := MeshInstance3D.new()
-	var ah_mesh := CylinderMesh.new()
-	ah_mesh.top_radius = 0.02
-	ah_mesh.bottom_radius = 0.02
-	ah_mesh.height = 0.5
-	axe_handle.mesh = ah_mesh
-	axe_handle.position = Vector3(1.2, 0.6, 0.5)
-	axe_handle.rotation.z = 0.3 # Inclinada
-	var ah_mat := StandardMaterial3D.new()
-	ah_mat.albedo_color = Color(0.5, 0.35, 0.2)
-	axe_handle.material_override = ah_mat
-	parent.add_child(axe_handle)
-	
-	# Hoja del hacha (box plano)
-	var axe_blade := MeshInstance3D.new()
-	var ab_mesh := BoxMesh.new()
-	ab_mesh.size = Vector3(0.15, 0.12, 0.04)
-	axe_blade.mesh = ab_mesh
-	axe_blade.position = Vector3(1.15, 0.82, 0.5)
-	axe_blade.rotation.z = 0.3
-	var ab_mat := StandardMaterial3D.new()
-	ab_mat.albedo_color = Color(0.6, 0.6, 0.65) # Metal
-	axe_blade.material_override = ab_mat
-	parent.add_child(axe_blade)
-	
-	# ── Pila de troncos apilados ──
-	var log_colors: Array[Color] = [
-		Color(0.42, 0.28, 0.14),
-		Color(0.48, 0.32, 0.16),
-		Color(0.38, 0.25, 0.12),
-	]
-	# Capa inferior (3 troncos)
-	for i in range(3):
-		var log_inst := MeshInstance3D.new()
-		var l_mesh := CylinderMesh.new()
-		l_mesh.top_radius = 0.08
-		l_mesh.bottom_radius = 0.08
-		l_mesh.height = 0.6
-		log_inst.mesh = l_mesh
-		log_inst.rotation.x = PI * 0.5 # Acostado
-		log_inst.position = Vector3(-1.0 + i * 0.2, 0.08, 0.8)
-		var l_mat := StandardMaterial3D.new()
-		l_mat.albedo_color = log_colors[i]
-		log_inst.material_override = l_mat
-		parent.add_child(log_inst)
-	# Capa superior (2 troncos)
-	for i in range(2):
-		var log_inst := MeshInstance3D.new()
-		var l_mesh := CylinderMesh.new()
-		l_mesh.top_radius = 0.07
-		l_mesh.bottom_radius = 0.07
-		l_mesh.height = 0.55
-		log_inst.mesh = l_mesh
-		log_inst.rotation.x = PI * 0.5
-		log_inst.position = Vector3(-0.9 + i * 0.2, 0.22, 0.8)
-		var l_mat := StandardMaterial3D.new()
-		l_mat.albedo_color = log_colors[i]
-		log_inst.material_override = l_mat
-		parent.add_child(log_inst)
-
-
 
 static func make_well(parent: Node3D) -> void:
 	var base := MeshInstance3D.new()
@@ -274,7 +194,9 @@ static func create_ghost(btype: String, data: Dictionary) -> Node3D:
 		"house":
 			make_house(ghost, Color(0.85, 0.7, 0.4))
 		"lumberjack":
-			make_lumberjack_hut(ghost)
+			_try_load_model(ghost, MODEL_LUMBERJACK, 0.6)
+			if ghost.get_child_count() == 0:
+				make_cabin(ghost, Color(0.4, 0.25, 0.12))
 		"well":
 			make_well(ghost)
 		"storehouse":
