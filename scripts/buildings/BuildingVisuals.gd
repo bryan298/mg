@@ -11,6 +11,7 @@ const MODEL_HOUSE: String = "res://assets/buildings/medieval_house.glb"
 const MODEL_WELL: String = "res://assets/buildings/well.glb"
 const MODEL_STOREHOUSE: String = "res://assets/buildings/storehouse.glb"
 const MODEL_GRANARY: String = "res://assets/buildings/granary.glb"
+const MODEL_FORAGER: String = "res://assets/buildings/forager_hut.glb"
 
 
 static func create_building_visual(btype: String, pos: Vector3, data: Dictionary) -> Node3D:
@@ -39,6 +40,10 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 			_try_load_model(root, MODEL_GRANARY, 0.5)
 			if root.get_child_count() == 0:
 				make_barn(root, Color(0.75, 0.65, 0.25), false)
+		"forager":
+			_try_load_model(root, MODEL_FORAGER, 0.6)
+			if root.get_child_count() == 0:
+				make_forager_hut(root)
 		_:
 			make_house(root, data.get("color", Color(0.5, 0.5, 0.5)))
 	
@@ -205,6 +210,7 @@ static func make_lumberjack_hut(parent: Node3D) -> void:
 		parent.add_child(log_inst)
 
 
+
 static func make_well(parent: Node3D) -> void:
 	var base := MeshInstance3D.new()
 	var mesh := CylinderMesh.new()
@@ -279,6 +285,10 @@ static func create_ghost(btype: String, data: Dictionary) -> Node3D:
 			_try_load_model(ghost, MODEL_GRANARY, 0.5)
 			if ghost.get_child_count() == 0:
 				make_barn(ghost, Color(0.75, 0.65, 0.25), false)
+		"forager":
+			_try_load_model(ghost, MODEL_FORAGER, 0.6)
+			if ghost.get_child_count() == 0:
+				make_forager_hut(ghost)
 		_:
 			make_house(ghost, data.get("color", Color(0.5, 0.5, 0.5)))
 	
