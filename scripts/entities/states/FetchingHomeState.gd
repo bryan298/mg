@@ -30,15 +30,16 @@ func physics_update(delta: float) -> VillagerState:
 	_timeout -= delta
 	if _timeout <= 0.0:
 		if _amount_carrying > 0:
+			var gm_timeout = villager._gm
 			# Bug #100 fix: devolver comida al FoodManager, no solo al HUD
 			if _resource_type == "food":
 				var fm_ret = villager._fm
 				if fm_ret and fm_ret.has_method("add_food_to_village"):
 					fm_ret.add_food_to_village("generic", _amount_carrying)
-				elif gm:
-					gm.add_resource(_resource_type, _amount_carrying)
-			elif gm:
-				gm.add_resource(_resource_type, _amount_carrying)
+				elif gm_timeout:
+					gm_timeout.add_resource(_resource_type, _amount_carrying)
+			elif gm_timeout:
+				gm_timeout.add_resource(_resource_type, _amount_carrying)
 		villager.state_timer = 2.0
 		return IdleState.new(villager)
 	
