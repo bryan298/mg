@@ -232,15 +232,16 @@ func _restore_game_state(data: Dictionary) -> void:
 	if gm and gm.has_method("deserialize") and data.has("game_manager"):
 		gm.deserialize(data["game_manager"])
 	
-	# 2. Villagers
-	var vm = _get_villager_manager()
-	if vm and vm.has_method("load_villagers") and data.has("villagers"):
-		vm.load_villagers(data["villagers"])
-	
-	# 3. Buildings
+	# 2. Buildings (antes que villagers para que home_building_idx conecte correctamente)
+	# Bug #82 fix: buildings DEBEN restaurarse antes que villagers
 	var bm = _get_building_manager()
 	if bm and bm.has_method("deserialize") and data.has("buildings"):
 		bm.deserialize(data["buildings"])
+	
+	# 3. Villagers (necesitan placed_buildings ya cargados para home_ref)
+	var vm = _get_villager_manager()
+	if vm and vm.has_method("load_villagers") and data.has("villagers"):
+		vm.load_villagers(data["villagers"])
 	
 	# 4. EventLog
 	var el = get_node_or_null("/root/EventLog")

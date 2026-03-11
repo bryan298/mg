@@ -181,11 +181,11 @@ func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 		wolf.den_pos = den["position"]
 		wolf.collision_layer = 4
 		wolf.scale = Vector3.ONE # Reiniciar escala (se hizo 0 al morir)
-		# Reiniciar stats según tipo
+		# Reiniciar stats según tipo (Bug #81 fix: alineados con Wolf3D._ready())
 		match wolf_type:
-			"pup": wolf.health = 30.0; wolf.speed = 1.5; wolf.damage = 4.0
-			"normal": wolf.health = 60.0; wolf.speed = 2.0; wolf.damage = 8.0
-			"alpha": wolf.health = 100.0; wolf.speed = 2.5; wolf.damage = 14.0
+			"pup": wolf.health = 30.0; wolf.speed = 2.0; wolf.damage = 4.0
+			"normal": wolf.health = 60.0; wolf.speed = 2.5; wolf.damage = 8.0
+			"alpha": wolf.health = 100.0; wolf.speed = 3.0; wolf.damage = 12.0
 		# Reiniciar timers y cache
 		wolf._chase_timer = 0.0
 		wolf._detect_timer = 0.0
