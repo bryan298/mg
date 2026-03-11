@@ -412,7 +412,7 @@ func _update_animation(delta: float) -> void:
 
 
 func take_damage(amount: float) -> void:
-	health -= amount
+	health = maxf(health - amount, 0.0) # Bug #115 fix: clamp a 0
 	if health <= 0:
 		_die()
 
