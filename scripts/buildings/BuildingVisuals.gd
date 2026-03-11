@@ -10,6 +10,7 @@ const MODEL_LUMBERJACK: String = "res://assets/buildings/lumberjack_hut.glb"
 const MODEL_HOUSE: String = "res://assets/buildings/medieval_house.glb"
 const MODEL_WELL: String = "res://assets/buildings/well.glb"
 const MODEL_STOREHOUSE: String = "res://assets/buildings/storehouse.glb"
+const MODEL_GRANARY: String = "res://assets/buildings/granary.glb"
 
 
 static func create_building_visual(btype: String, pos: Vector3, data: Dictionary) -> Node3D:
@@ -35,7 +36,9 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 			if root.get_child_count() == 0:
 				make_barn(root, Color(0.6, 0.45, 0.25), true)
 		"granary":
-			make_barn(root, Color(0.75, 0.65, 0.25), false)
+			_try_load_model(root, MODEL_GRANARY, 0.5)
+			if root.get_child_count() == 0:
+				make_barn(root, Color(0.75, 0.65, 0.25), false)
 		_:
 			make_house(root, data.get("color", Color(0.5, 0.5, 0.5)))
 	
@@ -273,7 +276,9 @@ static func create_ghost(btype: String, data: Dictionary) -> Node3D:
 			if ghost.get_child_count() == 0:
 				make_barn(ghost, Color(0.6, 0.45, 0.25), true)
 		"granary":
-			make_barn(ghost, Color(0.75, 0.65, 0.25), false)
+			_try_load_model(ghost, MODEL_GRANARY, 0.5)
+			if ghost.get_child_count() == 0:
+				make_barn(ghost, Color(0.75, 0.65, 0.25), false)
 		_:
 			make_house(ghost, data.get("color", Color(0.5, 0.5, 0.5)))
 	
