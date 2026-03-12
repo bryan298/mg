@@ -224,6 +224,11 @@ func _collect_game_state() -> Dictionary:
 	if fm and fm.has_method("serialize"):
 		data["food_manager"] = fm.serialize()
 	
+	# 8. FarmManager (granjas y semillas)
+	var farm_mgr = get_node_or_null("/root/Main/FarmManager")
+	if farm_mgr and farm_mgr.has_method("serialize"):
+		data["farm_manager"] = farm_mgr.serialize()
+	
 	return data
 
 
@@ -270,8 +275,13 @@ func _restore_game_state(data: Dictionary) -> void:
 	if fm and fm.has_method("deserialize") and data.has("food_manager"):
 		fm.deserialize(data["food_manager"])
 	
+	# 7. FarmManager (granjas y semillas)
+	var farm_mgr = get_node_or_null("/root/Main/FarmManager")
+	if farm_mgr and farm_mgr.has_method("deserialize") and data.has("farm_manager"):
+		farm_mgr.deserialize(data["farm_manager"])
+	
 	if OS.is_debug_build():
-		print("[Save] ✅ Estado restaurado — pilas limpiadas, edificios restaurados, comida restaurada")
+		print("[Save] ✅ Estado restaurado — pilas, edificios, comida, granjas restauradas")
 
 
 # ═══ RESOURCE PILES (Bug #45 fix) ═══

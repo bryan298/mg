@@ -73,6 +73,19 @@ const FOODS: Dictionary = {
 		"happiness_bonus": 6, "spoil_days": 20, "spoil_days_stored": 60,
 		"servings": 2, "requires_cooking": false, "cooked_version": "", "quality": 3,
 	},
+	# ═══ CULTIVOS (Farming System) ═══
+	"wheat_grain": {
+		"name": "Grano de Trigo", "icon": "🌾", "category": CATEGORY_GRAIN,
+		"nutrition": 35, "energy_bonus": 20, "health_bonus": 2,
+		"happiness_bonus": 3, "spoil_days": 15, "spoil_days_stored": 60,
+		"servings": 1, "requires_cooking": true, "cooked_version": "bread", "quality": 2,
+	},
+	"pumpkin_food": {
+		"name": "Calabaza", "icon": "🎃", "category": CATEGORY_FORAGED,
+		"nutrition": 40, "energy_bonus": 25, "health_bonus": 5,
+		"happiness_bonus": 6, "spoil_days": 12, "spoil_days_stored": 30,
+		"servings": 2, "requires_cooking": false, "cooked_version": "stew", "quality": 3,
+	},
 }
 
 

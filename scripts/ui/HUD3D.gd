@@ -49,6 +49,7 @@ var _build_descriptions: Dictionary = {
 	"storehouse": "Almacén central. Guarda madera y piedra extra.",
 	"granary": "Granero. Almacena comida para los aldeanos.",
 	"forager": "Choza de recolector. Recolecta bayas del bosque.",
+	"farm": "Granja agrícola. Selecciona cultivos y asigna granjeros.",
 	"road": "Camino de madera. Marca inicio y fin. Costo según distancia.",
 }
 

@@ -45,6 +45,9 @@ func _ready() -> void:
 	var rm = get_node_or_null("RockManager")
 	if rm and rm.has_method("initialize"):
 		rm.initialize()
+	var farm_mgr = get_node_or_null("FarmManager")
+	if farm_mgr and farm_mgr.has_method("initialize"):
+		farm_mgr.initialize()
 	
 	# 4. Inicializar BuildingManager (registrar campamento con posición real)
 	var bm = get_node_or_null("BuildingManager")

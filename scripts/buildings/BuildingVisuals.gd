@@ -44,6 +44,8 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 			_try_load_model(root, MODEL_FORAGER, 0.5)
 			if root.get_child_count() == 0:
 				make_cabin(root, Color(0.35, 0.30, 0.15))
+		"farm":
+			make_farmhouse(root)
 		_:
 			make_house(root, data.get("color", Color(0.5, 0.5, 0.5)))
 	
@@ -182,6 +184,49 @@ static func make_barn(parent: Node3D, color: Color, large: bool = true) -> void:
 	parent.add_child(roof)
 
 
+static func make_farmhouse(parent: Node3D) -> void:
+	"""Granja: cabaña de madera con techo de paja inclinado."""
+	# Cuerpo principal (madera rústica)
+	var body := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(2.0, 1.2, 1.6)
+	body.mesh = mesh
+	body.position.y = 0.6
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.55, 0.4, 0.15)
+	mat.roughness = 0.85
+	body.material_override = mat
+	parent.add_child(body)
+	# Techo de paja (triángulo aplanado)
+	var roof := MeshInstance3D.new()
+	var r_mesh := CylinderMesh.new()
+	r_mesh.top_radius = 0.0
+	r_mesh.bottom_radius = 1.5
+	r_mesh.height = 0.7
+	r_mesh.radial_segments = 4
+	roof.mesh = r_mesh
+	roof.position.y = 1.55
+	roof.rotation.y = PI * 0.25
+	var r_mat := StandardMaterial3D.new()
+	r_mat.albedo_color = Color(0.6, 0.5, 0.2)
+	r_mat.roughness = 0.95
+	roof.material_override = r_mat
+	parent.add_child(roof)
+	# Cartel de trigo (indicador visual)
+	var sign_post := MeshInstance3D.new()
+	var sp_mesh := CylinderMesh.new()
+	sp_mesh.top_radius = 0.03
+	sp_mesh.bottom_radius = 0.04
+	sp_mesh.height = 1.2
+	sp_mesh.radial_segments = 5
+	sign_post.mesh = sp_mesh
+	sign_post.position = Vector3(1.2, 0.6, 0)
+	var sp_mat := StandardMaterial3D.new()
+	sp_mat.albedo_color = Color(0.45, 0.3, 0.12)
+	sign_post.material_override = sp_mat
+	parent.add_child(sign_post)
+
+
 ## ═══════════════════════════════════════════════════════════
 ##  GHOST MESHES (para BuildPlacement)
 ## ═══════════════════════════════════════════════════════════
@@ -211,6 +256,8 @@ static func create_ghost(btype: String, data: Dictionary) -> Node3D:
 			_try_load_model(ghost, MODEL_FORAGER, 0.5)
 			if ghost.get_child_count() == 0:
 				make_cabin(ghost, Color(0.35, 0.30, 0.15))
+		"farm":
+			make_farmhouse(ghost)
 		_:
 			make_house(ghost, data.get("color", Color(0.5, 0.5, 0.5)))
 	

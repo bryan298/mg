@@ -156,6 +156,13 @@ func decide_action() -> void:
 		v._idle_time = 0.0
 		return
 	
+	# PRIORIDAD 5.7: Trabajo asignado como granjero (requiere granja activa)
+	if v.job == "farmer" and not v.workplace_ref.is_empty() and v.workplace_ref.get("active", false) and v.needs.energy > 25.0:
+		v._change_state(FarmerState.new(v))
+		v.state = v.State.FARMER_SEARCH
+		v._idle_time = 0.0
+		return
+	
 	# PRIORIDAD 6: Recolección pasiva (idle mucho tiempo → recolectar recursos del suelo)
 	# Bug #3 fix: Solo si el aldeano NO tiene un trabajo asignado
 	# Bug #27 fix: NO usar LumberjackState sin workplace — buscar pilas o vagar

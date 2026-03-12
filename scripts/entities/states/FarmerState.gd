@@ -1,0 +1,547 @@
+class_name FarmerState
+extends VillagerState
+## ═══════════════════════════════════════════════════════════
+##  FarmerState — Ciclo completo de granjero vinculado a edificio
+##  Prioridad: HARVEST > CLEAR > WATER > TILL > PLANT > IDLE
+##  Mismo patrón que LumberjackState/ForagerState
+## ═══════════════════════════════════════════════════════════
+
+enum Phase {
+	SEARCH,             # Buscar tarea
+	WALK_TO_PLOT,       # Caminar a la parcela
+	TILLING,            # Arar (3s)
+	PLANTING,           # Sembrar (2s)
+	WALK_TO_WATER,      # Ir a fuente de agua
+	WALK_TO_PLOT_WATER, # Volver con agua a la parcela
+	WATERING,           # Regar (2s)
+	HARVESTING,         # Cosechar (3s)
+	CARRY_TO_HUT,       # Llevar cosecha al edificio
+	CARRY_TO_GRANARY,   # Llevar al granero
+	CLEARING,           # Limpiar parcela podrida (2s)
+	IDLE_AT_HUT,        # Sin tareas, esperar
+}
+
+var phase: Phase = Phase.SEARCH
+var _walk_timer: float = 0.0
+var _action_timer: float = 0.0
+var _idle_timer: float = 0.0
+var _alert_sent: bool = false
+var _current_farm_idx: int = -1
+var _current_plot_idx: int = -1
+var _has_water: bool = false  # ¿Cargando agua?
+var _carrying_food_type: String = "vegetable"  # Tipo real de comida que carga
+
+const WALK_TIMEOUT: float = 35.0
+const TILL_DURATION: float = 3.0
+const PLANT_DURATION: float = 2.0
+const WATER_DURATION: float = 2.0
+const HARVEST_DURATION: float = 3.0
+const CLEAR_DURATION: float = 2.0
+const TRANSPORT_THRESHOLD: int = 10
+
+
+func get_state_name() -> String:
+	match phase:
+		Phase.SEARCH: return "FARMER_SEARCH"
+		Phase.WALK_TO_PLOT: return "FARMER_WALK"
+		Phase.TILLING: return "FARMER_TILL"
+		Phase.PLANTING: return "FARMER_PLANT"
+		Phase.WALK_TO_WATER: return "FARMER_FETCH_WATER"
+		Phase.WALK_TO_PLOT_WATER: return "FARMER_CARRY_WATER"
+		Phase.WATERING: return "FARMER_WATER"
+		Phase.HARVESTING: return "FARMER_HARVEST"
+		Phase.CARRY_TO_HUT: return "FARMER_RETURN"
+		Phase.CARRY_TO_GRANARY: return "FARMER_RETURN"
+		Phase.CLEARING: return "FARMER_CLEAR"
+		Phase.IDLE_AT_HUT: return "FARMER_SEARCH"
+	return "FARMER"
+
+
+func get_state_enum() -> int:
+	# Reutilizamos enum slots del Forager ya que el farmer es similar
+	# Si quisieras enums separados, agregar FARMER_* al enum State de Villager3D
+	match phase:
+		Phase.SEARCH: return 29  # Nuevo: FARMER_SEARCH
+		Phase.WALK_TO_PLOT: return 30  # FARMER_WALK
+		Phase.TILLING: return 31  # FARMER_WORK
+		Phase.PLANTING: return 31
+		Phase.WALK_TO_WATER: return 30
+		Phase.WALK_TO_PLOT_WATER: return 30
+		Phase.WATERING: return 31
+		Phase.HARVESTING: return 31
+		Phase.CARRY_TO_HUT: return 32  # FARMER_RETURN
+		Phase.CARRY_TO_GRANARY: return 32
+		Phase.CLEARING: return 31
+		Phase.IDLE_AT_HUT: return 29
+	return 29
+
+
+func enter() -> void:
+	_walk_timer = 0.0
+	_alert_sent = false
+	_has_water = false
+	
+	# Determinar farm_idx del workplace
+	var farm_mgr = villager.get_node_or_null("/root/Main/FarmManager")
+	if farm_mgr and not villager.workplace_ref.is_empty():
+		_current_farm_idx = farm_mgr.get_farm_for_building(villager.workplace_ref)
+	
+	# Si tiene cosecha de un ciclo interrumpido, llevarla primero
+	if villager.inventory.get("food", 0) > 0:
+		villager._target_pos = _get_hut_pos()
+		phase = Phase.CARRY_TO_HUT
+		if OS.is_debug_build():
+			print("[🌾 %s] Enter: tiene cosecha, llevando a granja" % villager.villager_name)
+	else:
+		phase = Phase.SEARCH
+		if OS.is_debug_build():
+			print("[🌾 %s] Enter: buscando tarea (workplace=%s farm=%d)" % [
+				villager.villager_name,
+				"Sí" if not villager.workplace_ref.is_empty() else "NO",
+				_current_farm_idx])
+
+
+func exit() -> void:
+	# Liberar reservas al salir del estado
+	var farm_mgr = villager.get_node_or_null("/root/Main/FarmManager")
+	if farm_mgr:
+		farm_mgr.unreserve_all_for_villager(villager)
+
+
+func _get_hut_pos() -> Vector3:
+	if not villager.workplace_ref.is_empty():
+		return villager.workplace_ref.get("position", villager._camp_pos)
+	return villager._camp_pos
+
+
+func _get_hut_stored_food() -> int:
+	if villager.workplace_ref.is_empty(): return 0
+	return villager.workplace_ref.get("stored", {}).get("food", 0)
+
+func _get_hut_max_food() -> int:
+	if villager.workplace_ref.is_empty(): return 40
+	return villager.workplace_ref.get("data", {}).get("storage", {}).get("food", 40)
+
+func _deposit_food_in_hut(amount: int) -> void:
+	if villager.workplace_ref.is_empty(): return
+	var stored: Dictionary = villager.workplace_ref.get("stored", {})
+	stored["food"] = stored.get("food", 0) + amount
+	villager.workplace_ref["stored"] = stored
+
+func _should_transport_to_granary() -> bool:
+	return _get_hut_stored_food() >= TRANSPORT_THRESHOLD
+
+
+func physics_update(delta: float) -> VillagerState:
+	# Validar workplace
+	if villager.workplace_ref.is_empty() or not villager.workplace_ref.get("active", false):
+		if OS.is_debug_build():
+			print("[🌾 %s] Granja inválida → Idle" % villager.villager_name)
+		villager.job = "idle"
+		villager.workplace_ref = {}
+		return IdleState.new(villager)
+	
+	var prev_phase: Phase = phase
+	var result: VillagerState = _run_phase(delta)
+	
+	# Resetear anti-stuck timer cuando cambiamos de fase interna
+	if phase != prev_phase:
+		villager._state_time = 0.0
+	
+	return result
+
+
+func _run_phase(delta: float) -> VillagerState:
+	match phase:
+		Phase.SEARCH: return _phase_search()
+		Phase.WALK_TO_PLOT: return _phase_walk_to_plot(delta)
+		Phase.TILLING: return _phase_tilling(delta)
+		Phase.PLANTING: return _phase_planting(delta)
+		Phase.WALK_TO_WATER: return _phase_walk_to_water(delta)
+		Phase.WALK_TO_PLOT_WATER: return _phase_walk_to_plot_water(delta)
+		Phase.WATERING: return _phase_watering(delta)
+		Phase.HARVESTING: return _phase_harvesting(delta)
+		Phase.CARRY_TO_HUT: return _phase_carry_to_hut(delta)
+		Phase.CARRY_TO_GRANARY: return _phase_carry_to_granary(delta)
+		Phase.CLEARING: return _phase_clearing(delta)
+		Phase.IDLE_AT_HUT: return _phase_idle_at_hut(delta)
+	
+	return null
+
+
+## ═══════════════════════════════════════════════════════════
+##  FASES — Prioridad: harvest > clear > water > till > plant
+## ═══════════════════════════════════════════════════════════
+
+func _phase_search() -> VillagerState:
+	"""Buscar la tarea más prioritaria."""
+	var farm_mgr = villager.get_node_or_null("/root/Main/FarmManager")
+	if not farm_mgr or _current_farm_idx < 0:
+		phase = Phase.IDLE_AT_HUT
+		return null
+	
+	# Primero: ¿hay cosecha que transportar al granero?
+	if _should_transport_to_granary():
+		return _start_granary_transport()
+	
+	# PRIORIDAD 1: Cosechar
+	var harvest_idx: int = farm_mgr.get_plot_needing_harvest(_current_farm_idx)
+	if harvest_idx >= 0:
+		_current_plot_idx = harvest_idx
+		farm_mgr.reserve_plot(_current_farm_idx, harvest_idx, villager)
+		villager._target_pos = farm_mgr.get_plot_world_pos(_current_farm_idx, harvest_idx)
+		phase = Phase.WALK_TO_PLOT
+		_walk_timer = 0.0
+		return null
+	
+	# PRIORIDAD 2: Limpiar podrido
+	var clear_idx: int = farm_mgr.get_plot_needing_clear(_current_farm_idx)
+	if clear_idx >= 0:
+		_current_plot_idx = clear_idx
+		farm_mgr.reserve_plot(_current_farm_idx, clear_idx, villager)
+		villager._target_pos = farm_mgr.get_plot_world_pos(_current_farm_idx, clear_idx)
+		phase = Phase.WALK_TO_PLOT
+		_walk_timer = 0.0
+		return null
+	
+	# PRIORIDAD 3: Regar
+	var water_idx: int = farm_mgr.get_plot_needing_water(_current_farm_idx)
+	if water_idx >= 0:
+		_current_plot_idx = water_idx
+		farm_mgr.reserve_plot(_current_farm_idx, water_idx, villager)
+		# Ir a buscar agua primero
+		var water_pos: Vector3 = villager._find_water_pos()
+		villager._target_pos = water_pos
+		phase = Phase.WALK_TO_WATER
+		_walk_timer = 0.0
+		return null
+	
+	# PRIORIDAD 4: Arar
+	var till_idx: int = farm_mgr.get_plot_needing_till(_current_farm_idx)
+	if till_idx >= 0:
+		_current_plot_idx = till_idx
+		farm_mgr.reserve_plot(_current_farm_idx, till_idx, villager)
+		villager._target_pos = farm_mgr.get_plot_world_pos(_current_farm_idx, till_idx)
+		phase = Phase.WALK_TO_PLOT
+		_walk_timer = 0.0
+		return null
+	
+	# PRIORIDAD 5: Sembrar
+	var plant_idx: int = farm_mgr.get_plot_needing_plant(_current_farm_idx)
+	if plant_idx >= 0:
+		_current_plot_idx = plant_idx
+		farm_mgr.reserve_plot(_current_farm_idx, plant_idx, villager)
+		villager._target_pos = farm_mgr.get_plot_world_pos(_current_farm_idx, plant_idx)
+		phase = Phase.WALK_TO_PLOT
+		_walk_timer = 0.0
+		return null
+	
+	# Sin tareas → idle
+	if not _alert_sent and farm_mgr.farms[_current_farm_idx].get("selected_crop", "") == "":
+		_send_alert("🌾 Selecciona un cultivo para la granja")
+		_alert_sent = true
+	
+	phase = Phase.IDLE_AT_HUT
+	_idle_timer = 0.0
+	villager._target_pos = _get_hut_pos()
+	return null
+
+
+func _phase_walk_to_plot(delta: float) -> VillagerState:
+	"""Caminar a la parcela."""
+	villager._move_toward_target(delta, villager.BASE_SPEED)
+	_walk_timer += delta
+	
+	if _walk_timer > WALK_TIMEOUT:
+		villager.state_timer = 1.0
+		return IdleState.new(villager)
+	
+	if villager._arrived():
+		# Determinar qué hacer según estado de la parcela
+		var farm_mgr = villager.get_node_or_null("/root/Main/FarmManager")
+		if not farm_mgr: return IdleState.new(villager)
+		
+		var plot: Dictionary = farm_mgr._get_plot(_current_farm_idx, _current_plot_idx)
+		if plot.is_empty():
+			phase = Phase.SEARCH
+			return null
+		
+		_action_timer = 0.0
+		match plot["state"]:
+			farm_mgr.PlotState.READY:
+				phase = Phase.HARVESTING
+			farm_mgr.PlotState.ROTTEN:
+				phase = Phase.CLEARING
+			farm_mgr.PlotState.FALLOW:
+				phase = Phase.TILLING
+			farm_mgr.PlotState.TILLED:
+				phase = Phase.PLANTING
+			_:
+				phase = Phase.SEARCH
+	
+	return null
+
+
+func _phase_tilling(delta: float) -> VillagerState:
+	"""Arar parcela."""
+	villager.velocity = Vector3.ZERO
+	_action_timer += delta
+	
+	if _action_timer >= TILL_DURATION:
+		var farm_mgr = villager.get_node_or_null("/root/Main/FarmManager")
+		if farm_mgr:
+			var ok: bool = farm_mgr.till_plot(_current_farm_idx, _current_plot_idx)
+			farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
+			if ok and OS.is_debug_build():
+				print("[🌾 %s] Aró parcela %d" % [villager.villager_name, _current_plot_idx])
+		phase = Phase.SEARCH
+	return null
+
+
+func _phase_planting(delta: float) -> VillagerState:
+	"""Sembrar cultivo."""
+	villager.velocity = Vector3.ZERO
+	_action_timer += delta
+	
+	if _action_timer >= PLANT_DURATION:
+		var farm_mgr = villager.get_node_or_null("/root/Main/FarmManager")
+		if farm_mgr:
+			var selected: String = farm_mgr.farms[_current_farm_idx].get("selected_crop", "")
+			if selected != "":
+				var ok: bool = farm_mgr.plant_crop(_current_farm_idx, _current_plot_idx, selected)
+				farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
+				if ok:
+					var gm = villager._gm
+					if gm:
+						var crop_name: String = CropDatabase.get_crop_name(selected)
+						var crop_icon: String = CropDatabase.get_crop_icon(selected)
+						gm.emit_signal("notification",
+							"%s %s sembró %s" % [crop_icon, villager.villager_name, crop_name], "info")
+					if OS.is_debug_build():
+						print("[🌾 %s] Sembró %s en parcela %d" % [
+							villager.villager_name, selected, _current_plot_idx])
+		phase = Phase.SEARCH
+	return null
+
+
+func _phase_walk_to_water(delta: float) -> VillagerState:
+	"""Ir a buscar agua."""
+	villager._move_toward_target(delta, villager.BASE_SPEED)
+	_walk_timer += delta
+	
+	if _walk_timer > WALK_TIMEOUT:
+		phase = Phase.SEARCH
+		return null
+	
+	if villager._arrived():
+		_has_water = true
+		var farm_mgr = villager.get_node_or_null("/root/Main/FarmManager")
+		if farm_mgr:
+			villager._target_pos = farm_mgr.get_plot_world_pos(_current_farm_idx, _current_plot_idx)
+		phase = Phase.WALK_TO_PLOT_WATER
+		_walk_timer = 0.0
+	return null
+
+
+func _phase_walk_to_plot_water(delta: float) -> VillagerState:
+	"""Volver a la parcela con agua."""
+	villager._move_toward_target(delta, villager.BASE_SPEED)
+	_walk_timer += delta
+	
+	if _walk_timer > WALK_TIMEOUT:
+		phase = Phase.SEARCH
+		return null
+	
+	if villager._arrived():
+		_action_timer = 0.0
+		phase = Phase.WATERING
+	return null
+
+
+func _phase_watering(delta: float) -> VillagerState:
+	"""Regar parcela."""
+	villager.velocity = Vector3.ZERO
+	_action_timer += delta
+	
+	if _action_timer >= WATER_DURATION:
+		var farm_mgr = villager.get_node_or_null("/root/Main/FarmManager")
+		if farm_mgr:
+			if _has_water:
+				farm_mgr.water_plot(_current_farm_idx, _current_plot_idx)
+				if OS.is_debug_build():
+					print("[🌾 %s] Regó parcela %d" % [villager.villager_name, _current_plot_idx])
+			farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
+		_has_water = false
+		phase = Phase.SEARCH
+	return null
+
+
+func _phase_harvesting(delta: float) -> VillagerState:
+	"""Cosechar parcela."""
+	villager.velocity = Vector3.ZERO
+	_action_timer += delta
+	
+	if _action_timer >= HARVEST_DURATION:
+		var farm_mgr = villager.get_node_or_null("/root/Main/FarmManager")
+		if farm_mgr:
+			# Verificar espacio ANTES de cosechar (prevenir overflow)
+			var gm = villager._gm
+			var can_carry: int = villager.max_carry - villager.inventory.get("food", 0)
+			if can_carry <= 0:
+				# Inventario lleno, depositar primero
+				villager._target_pos = _get_hut_pos()
+				phase = Phase.CARRY_TO_HUT
+				return null
+			
+			var result: Dictionary = farm_mgr.harvest_plot(_current_farm_idx, _current_plot_idx)
+			farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
+			if not result.is_empty():
+				var amount: int = mini(result["amount"], can_carry)
+				villager.inventory["food"] = villager.inventory.get("food", 0) + amount
+				_carrying_food_type = result.get("food_type", "vegetable")
+				
+				if gm:
+					var bonus_text: String = " (🔄 rotación!)" if result.get("rotation_bonus", false) else ""
+					gm.emit_signal("notification",
+						"%s %s cosechó %s ×%d%s" % [
+							result["crop_icon"], villager.villager_name,
+							result["crop_name"], amount, bonus_text], "success")
+				
+				# Llevar a la granja
+				villager._target_pos = _get_hut_pos()
+				phase = Phase.CARRY_TO_HUT
+				return null
+		
+		phase = Phase.SEARCH
+	return null
+
+
+func _phase_carry_to_hut(delta: float) -> VillagerState:
+	"""Llevar cosecha al edificio de granja."""
+	villager._move_toward_target(delta, villager.BASE_SPEED)
+	
+	if villager._arrived():
+		var food: int = villager.inventory.get("food", 0)
+		if food > 0:
+			var space: int = _get_hut_max_food() - _get_hut_stored_food()
+			var deposit: int = mini(food, space)
+			if deposit > 0:
+				_deposit_food_in_hut(deposit)
+				villager.inventory["food"] = food - deposit
+				if OS.is_debug_build():
+					print("[🌾 %s] Depositó %d comida en granja (total:%d/%d)" % [
+						villager.villager_name, deposit, _get_hut_stored_food(), _get_hut_max_food()])
+			
+			# Si sobró
+			var leftover: int = villager.inventory.get("food", 0)
+			if leftover > 0:
+				var fm = villager._fm
+				if fm and fm.has_method("add_food_to_village"):
+					fm.add_food_to_village(_carrying_food_type, leftover)
+				else:
+					var gm = villager._gm
+					if gm: gm.add_resource("food", leftover)
+		
+		villager.inventory.clear()
+		
+		if _should_transport_to_granary():
+			return _start_granary_transport()
+		
+		phase = Phase.SEARCH
+	return null
+
+
+func _phase_carry_to_granary(delta: float) -> VillagerState:
+	"""Transportar comida al granero."""
+	villager._move_toward_target(delta, villager.BASE_SPEED)
+	
+	if villager._arrived():
+		var food: int = villager.inventory.get("food", 0)
+		if food > 0:
+			var fm = villager._fm
+			if fm and fm.has_method("add_food_to_village"):
+				fm.add_food_to_village(_carrying_food_type, food)
+			else:
+				var gm = villager._gm
+				if gm: gm.add_resource("food", food)
+			
+			var gm_n = villager._gm
+			if gm_n:
+				gm_n.emit_signal("notification",
+					"📦 %s depositó 🌾×%d en el granero" % [villager.villager_name, food], "success")
+		
+		villager.inventory.clear()
+		phase = Phase.SEARCH
+	return null
+
+
+func _phase_clearing(delta: float) -> VillagerState:
+	"""Limpiar parcela podrida."""
+	villager.velocity = Vector3.ZERO
+	_action_timer += delta
+	
+	if _action_timer >= CLEAR_DURATION:
+		var farm_mgr = villager.get_node_or_null("/root/Main/FarmManager")
+		if farm_mgr:
+			farm_mgr.clear_rotten(_current_farm_idx, _current_plot_idx)
+			farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
+			if OS.is_debug_build():
+				print("[🌾 %s] Limpió parcela podrida %d" % [villager.villager_name, _current_plot_idx])
+		phase = Phase.SEARCH
+	return null
+
+
+func _phase_idle_at_hut(delta: float) -> VillagerState:
+	"""Esperar sin tareas."""
+	villager._move_toward_target(delta, villager.BASE_SPEED * 0.5)
+	villager.velocity = Vector3.ZERO if villager._arrived() else villager.velocity
+	
+	_idle_timer += delta
+	if _idle_timer > 15.0:
+		_idle_timer = 0.0
+		_alert_sent = false
+		villager._state_time = 0.0
+		phase = Phase.SEARCH
+	return null
+
+
+## ═══════════════════════════════════════════════════════════
+##  HELPERS
+## ═══════════════════════════════════════════════════════════
+
+func _start_granary_transport() -> VillagerState:
+	var bm = villager.get_node_or_null("/root/Main/BuildingManager")
+	if not bm:
+		phase = Phase.IDLE_AT_HUT
+		return null
+	
+	var granary: Dictionary = bm.get_nearest_building(_get_hut_pos(), "granary")
+	if granary.is_empty():
+		if not _alert_sent:
+			_send_alert("⚠️ Construye un Granero para guardar la cosecha")
+			_alert_sent = true
+		phase = Phase.IDLE_AT_HUT
+		_idle_timer = 0.0
+		return null
+	
+	var hut_food: int = _get_hut_stored_food()
+	var take: int = mini(hut_food, villager.max_carry)
+	if take <= 0:
+		phase = Phase.SEARCH
+		return null
+	
+	var stored: Dictionary = villager.workplace_ref.get("stored", {})
+	stored["food"] = stored.get("food", 0) - take
+	villager.workplace_ref["stored"] = stored
+	
+	villager.inventory["food"] = take
+	villager._target_pos = granary["position"]
+	phase = Phase.CARRY_TO_GRANARY
+	_alert_sent = false
+	return null
+
+
+func _send_alert(msg: String) -> void:
+	var gm = villager._gm
+	if gm:
+		gm.emit_signal("notification", msg, "warning")

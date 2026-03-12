@@ -41,6 +41,13 @@ const CATALOG: Dictionary = {
 		"color": Color(0.35, 0.55, 0.25), "workers": 1, "max_workers": 2, "max_count": 2,
 		"work_radius": 20.0, "job_type": "forager",
 	},
+	"farm": {
+		"name": "Granja", "icon": "🌾", "cost": {"wood": 12, "stone": 4},
+		"provides": {}, "storage": {"food": 40},
+		"color": Color(0.55, 0.4, 0.15), "workers": 1, "max_workers": 3, "max_count": 3,
+		"work_radius": 10.0, "job_type": "farmer",
+		"farm_size_x": 4, "farm_size_z": 4,
+	},
 	"road": {
 		"name": "Camino", "icon": "🛤️", "cost": {},
 		"provides": {}, "storage": {},

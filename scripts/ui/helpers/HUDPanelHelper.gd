@@ -51,6 +51,9 @@ func show_building_info(building: Dictionary) -> void:
 	# Agregar controles de trabajadores si el edificio los tiene
 	if not is_camp:
 		_build_worker_controls(building)
+		# Panel de granja: selector de cultivo
+		if building.get("type", "") == "farm":
+			_build_farm_crop_selector(building)
 
 
 func refresh_building_info(building: Dictionary) -> void:
@@ -173,8 +176,13 @@ func _build_other_status(parts: Array[String], building: Dictionary, data: Dicti
 			if is_instance_valid(w) and w.is_alive:
 				parts.append("   🪓 %s" % w.villager_name)
 	
-	var pantry: Dictionary = building.get("pantry", {})
+	# ═══ PANEL ESPECIAL DE GRANJA ═══
 	var btype: String = building.get("type", "")
+	if btype == "farm":
+		_build_farm_status(parts, building, data)
+		return
+	
+	var pantry: Dictionary = building.get("pantry", {})
 	if btype in ["house", "stone_house"] and not pantry.is_empty():
 		var cap: Dictionary = data.get("storage", {})
 		parts.append("--- Alacena ---")
@@ -203,6 +211,166 @@ func _build_other_status(parts: Array[String], building: Dictionary, data: Dicti
 		parts.append("🎯 Radio de trabajo: %.0f u" % radius)
 		# Crear botón de reubicación (se hace aparte en el HUD)
 		h._selected_building = building
+
+
+func _build_farm_status(parts: Array[String], building: Dictionary, data: Dictionary) -> void:
+	"""Mostrar info detallada de la granja estilo Farthest Frontier."""
+	var farm_mgr = h.get_node_or_null("/root/Main/FarmManager")
+	if not farm_mgr:
+		parts.append("❌ FarmManager no encontrado")
+		return
+	
+	var farm_idx: int = farm_mgr.get_farm_for_building(building)
+	if farm_idx < 0:
+		parts.append("🌾 Granja sin campo asignado")
+		parts.append("(Completa la construcción)")
+		return
+	
+	var info: Dictionary = farm_mgr.get_farm_info(farm_idx)
+	if info.is_empty(): return
+	
+	# Almacén local
+	var stored: Dictionary = building.get("stored", {})
+	var food_stored: int = stored.get("food", 0)
+	var food_cap: int = data.get("storage", {}).get("food", 40)
+	parts.append("🍖 Comida: %d/%d" % [food_stored, food_cap])
+	
+	parts.append("")
+	parts.append("━━━ 🌾 Estado del Campo ━━━")
+	parts.append("📐 %d parcelas totales" % info["total_plots"])
+	
+	# Conteo por estado con colores emoji
+	var counts: Array[String] = []
+	if info["fallow"] > 0: counts.append("🟤 Barbecho: %d" % info["fallow"])
+	if info["tilled"] > 0: counts.append("🟫 Aradas: %d" % info["tilled"])
+	if info["planted"] > 0: counts.append("🌱 Sembradas: %d" % info["planted"])
+	if info["growing"] > 0: counts.append("🌿 Creciendo: %d" % info["growing"])
+	if info["ready"] > 0: counts.append("✨ LISTAS: %d" % info["ready"])
+	if info["rotten"] > 0: counts.append("💀 Podridas: %d" % info["rotten"])
+	for c in counts: parts.append("  %s" % c)
+	
+	parts.append("")
+	parts.append("💧 Humedad promedio: %d%%" % info["avg_moisture"])
+	parts.append("🌿 Fertilidad promedio: %d%%" % info["avg_fertility"])
+	if info["is_raining"]:
+		parts.append("🌧️ ¡Está lloviendo!")
+	
+	parts.append("")
+	parts.append("━━━ 🌱 Cultivo Seleccionado ━━━")
+	parts.append("  %s %s" % [info["selected_crop_icon"], info["selected_crop_name"]])
+	
+	# Semillas disponibles
+	parts.append("")
+	parts.append("━━━ 🌰 Semillas ━━━")
+	for ct in farm_mgr.seeds:
+		var count: int = farm_mgr.seeds[ct]
+		var crop: Dictionary = CropDatabase.get_crop(ct)
+		if not crop.is_empty():
+			parts.append("  %s %s: %d" % [crop.get("icon", "🌱"), crop.get("name", ct), count])
+
+
+func _build_farm_crop_selector(building: Dictionary) -> void:
+	"""Crear botones para seleccionar cultivo (se agrega al inv_container)."""
+	var farm_mgr = h.get_node_or_null("/root/Main/FarmManager")
+	if not farm_mgr: return
+	
+	var farm_idx: int = farm_mgr.get_farm_for_building(building)
+	if farm_idx < 0: return
+	
+	# Separador
+	var sep := HSeparator.new()
+	sep.add_theme_color_override("separator", Color(0.3, 0.25, 0.15))
+	h._inv_container.add_child(sep)
+	
+	# Label sección
+	var section_lbl := Label.new()
+	section_lbl.text = "🌱 Elegir Cultivo"
+	section_lbl.add_theme_font_size_override("font_size", 11)
+	section_lbl.add_theme_color_override("font_color", Color(0.85, 0.75, 0.45))
+	section_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	h._inv_container.add_child(section_lbl)
+	
+	# Obtener temporada actual para marcar cuáles son válidos
+	var gm = h.get_node_or_null("/root/GameManager3D")
+	var current_season: int = gm.season if gm else 0
+	
+	# Botones de cultivo
+	for crop_type in CropDatabase.CROPS:
+		var crop: Dictionary = CropDatabase.CROPS[crop_type]
+		var valid: bool = CropDatabase.is_valid_season(crop_type, current_season)
+		var seeds_count: int = farm_mgr.seeds.get(crop_type, 0)
+		var selected: bool = farm_mgr.farms[farm_idx].get("selected_crop", "") == crop_type
+		
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(0, 28)
+		var icon: String = crop.get("icon", "🌱")
+		var name: String = crop.get("name", crop_type)
+		var season_mark: String = "✅" if valid else "❌"
+		btn.text = "%s %s %s — 🌰%d" % [icon, name, season_mark, seeds_count]
+		btn.add_theme_font_size_override("font_size", 10)
+		
+		# Estilo
+		var btn_style := StyleBoxFlat.new()
+		btn_style.set_corner_radius_all(6)
+		btn_style.set_border_width_all(1)
+		if selected:
+			btn_style.bg_color = Color(0.15, 0.3, 0.10, 0.95)
+			btn_style.border_color = Color(0.5, 0.9, 0.3, 0.9)
+			btn.add_theme_color_override("font_color", Color(0.7, 1.0, 0.5))
+		elif valid and seeds_count > 0:
+			btn_style.bg_color = Color(0.12, 0.15, 0.08, 0.85)
+			btn_style.border_color = Color(0.4, 0.5, 0.2, 0.6)
+			btn.add_theme_color_override("font_color", Color(0.85, 0.85, 0.7))
+		else:
+			btn_style.bg_color = Color(0.1, 0.08, 0.06, 0.7)
+			btn_style.border_color = Color(0.3, 0.25, 0.15, 0.4)
+			btn.add_theme_color_override("font_color", Color(0.5, 0.45, 0.35))
+		
+		btn.add_theme_stylebox_override("normal", btn_style)
+		var hover := btn_style.duplicate()
+		hover.bg_color = btn_style.bg_color.lightened(0.1)
+		hover.border_color = btn_style.border_color.lightened(0.2)
+		btn.add_theme_stylebox_override("hover", hover)
+		
+		btn.disabled = not valid or seeds_count <= 0
+		btn.pressed.connect(_on_crop_selected.bind(farm_idx, crop_type))
+		h._inv_container.add_child(btn)
+	
+	# Botón "Sin cultivo" (desactivar siembra)
+	var btn_none := Button.new()
+	btn_none.text = "🚫 Sin cultivo (barbecho)"
+	btn_none.custom_minimum_size = Vector2(0, 26)
+	btn_none.add_theme_font_size_override("font_size", 9)
+	var none_style := StyleBoxFlat.new()
+	none_style.bg_color = Color(0.15, 0.10, 0.08, 0.7)
+	none_style.set_corner_radius_all(6)
+	none_style.set_border_width_all(1)
+	none_style.border_color = Color(0.4, 0.3, 0.2, 0.5)
+	btn_none.add_theme_stylebox_override("normal", none_style)
+	btn_none.add_theme_color_override("font_color", Color(0.7, 0.5, 0.4))
+	btn_none.pressed.connect(_on_crop_selected.bind(farm_idx, ""))
+	h._inv_container.add_child(btn_none)
+
+
+func _on_crop_selected(farm_idx: int, crop_type: String) -> void:
+	"""Callback: jugador eligió un cultivo."""
+	var farm_mgr = h.get_node_or_null("/root/Main/FarmManager")
+	if not farm_mgr: return
+	farm_mgr.set_farm_crop(farm_idx, crop_type)
+	
+	# Notificación
+	var gm = h.get_node_or_null("/root/GameManager3D")
+	if gm:
+		if crop_type == "":
+			gm.emit_signal("notification", "🌾 Granja en barbecho (sin cultivo)", "info")
+		else:
+			var crop: Dictionary = CropDatabase.get_crop(crop_type)
+			gm.emit_signal("notification",
+				"%s Cultivo seleccionado: %s" % [crop.get("icon", "🌱"), crop.get("name", "")], "success")
+	
+	# Refrescar panel
+	if not h._selected_building.is_empty():
+		show_building_info(h._selected_building)
 
 
 func _build_worker_controls(building: Dictionary) -> void:
@@ -333,7 +501,7 @@ func refresh_villager_panel() -> void:
 		h._bars[key]["container"].visible = true
 	
 	h._vp_name.text = "%s %s" % ["♂" if v.gender == "male" else "♀", v.villager_name]
-	var job_icons: Dictionary = {"idle": "😴", "lumberjack": "🪓", "forager": "🫐", "gatherer": "🧺", "builder": "🔨"}
+	var job_icons: Dictionary = {"idle": "😴", "lumberjack": "🪓", "forager": "🫐", "farmer": "🌾", "gatherer": "🧺", "builder": "🔨"}
 	h._vp_job.text = "%s %s" % [job_icons.get(v.job, "❓"), v.job.capitalize()]
 	var trait_names: Dictionary = {0: "Normal", 1: "Glotón 🍖", 2: "Trabajador 💪", 3: "Sociable 🗣️", 4: "Madrugador 🌅", 5: "Noctámbulo 🦉"}
 	h._vp_trait.text = "✨ %s | 🎂 %d años" % [trait_names.get(v.needs.villager_trait, "?"), int(v.needs.age)]
@@ -360,6 +528,8 @@ func refresh_villager_panel() -> void:
 		24: "🏠 Abasteciendo hogar",
 		25: "🔍 Buscando bayas", 26: "🚶 Yendo al parche",
 		27: "🫐 Recolectando", 28: "📦 Llevando comida",
+		29: "🌾 Buscando tarea", 30: "🚶 Yendo a parcela",
+		31: "🌾 Trabajando parcela", 32: "📦 Llevando cosecha",
 	}
 	h._vp_state.text = state_names.get(v.state, "❓ Estado %d" % v.state)
 	
