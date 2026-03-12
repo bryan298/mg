@@ -41,6 +41,11 @@ const CATALOG: Dictionary = {
 		"color": Color(0.35, 0.55, 0.25), "workers": 1, "max_workers": 2, "max_count": 2,
 		"work_radius": 20.0, "job_type": "forager",
 	},
+	"road": {
+		"name": "Camino", "icon": "🛤️", "cost": {},
+		"provides": {}, "storage": {},
+		"color": Color(0.55, 0.38, 0.18), "workers": 0,
+	},
 }
 
 static func get_building(btype: String) -> Dictionary:

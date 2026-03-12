@@ -17,6 +17,7 @@
 
 [ext_resource type="Script" path="res://scripts/buildings/BuildPlacement.gd" id="15_placement"]
 [ext_resource type="Script" path="res://scripts/buildings/PlotPlacement.gd" id="16_plot"]
+[ext_resource type="Script" path="res://scripts/buildings/RoadPlacement.gd" id="17_road"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_1"]
 sky_top_color = Color(0.35, 0.55, 0.85, 1)
@@ -110,6 +111,9 @@ script = ExtResource("15_placement")
 
 [node name="PlotPlacement" type="Node3D" parent="."]
 script = ExtResource("16_plot")
+
+[node name="RoadPlacement" type="Node3D" parent="."]
+script = ExtResource("17_road")
 
 [node name="HUD" parent="." instance=ExtResource("9_hud_scene")]
 

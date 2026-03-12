@@ -50,8 +50,8 @@ var is_game_over: bool = false
 
 func _process(delta: float) -> void:
 	if game_speed <= 0.0: return # Pausado
-	# Bug #18 fix: multiplicar por game_speed para que x2/x3/x5 aceleren el tiempo
-	_time_acc += delta * game_speed
+	# Engine.time_scale ya escala delta globalmente (x1, x2, x3, x5)
+	_time_acc += delta
 	var sph: float = day_duration / 24.0
 	if _time_acc >= sph:
 		_time_acc -= sph

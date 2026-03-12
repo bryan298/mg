@@ -30,6 +30,8 @@ enum State {
 signal before_death(node: CharacterBody3D)
 
 const BASE_SPEED: float = 1.8
+const ROAD_SPEED_MULT: float = 1.3   # 30% más rápido en caminos
+const ROAD_CHECK_DIST: float = 1.2    # Distancia para considerarse "en camino"
 const ARRIVAL_DIST: float = 0.8
 const WANDER_RADIUS: float = 30.0
 const CHOP_DURATION: float = 6.0
@@ -38,6 +40,9 @@ const CHOP_DURATION: float = 6.0
 const WOLF_DETECT_RANGE: float = 15.0 # Bug #75 fix: era 2.0, imposible huir a tiempo
 const WOLF_DETECT_INTERVAL: float = 0.5 # Cada cuánto escanear (performance)
 var _wolf_detect_timer: float = 0.0
+
+# ── Bonus de camino ────────────────────────────────
+var _on_road: bool = false
 
 # Modelos 3D del aldeano medieval
 const VILLAGER_MODEL_MALE: String = "res://assets/characters/medieval_villager.glb"
@@ -261,11 +266,17 @@ func _physics_process(delta: float) -> void:
 		# Detección de lobos (costoso)
 		_detect_wolves(ai_delta)
 		
+		# Check de camino (para bonus de velocidad)
+		_check_road_proximity()
 		# Schedule
 		_check_schedule()
 	
 	# Velocidad según needs (barato, cada frame)
 	var speed: float = BASE_SPEED * needs.get_speed_multiplier()
+	
+	# Bonus de velocidad en caminos
+	if _on_road:
+		speed *= ROAD_SPEED_MULT
 	
 	# Máquina de estados — movimiento cada frame para fluidez
 	_run_state(delta, speed)
@@ -418,6 +429,34 @@ func _sync_state_enum() -> void:
 # ════════════════════════════════════════════════════════════
 
 func _decide_action() -> void: _decision.decide_action()
+
+
+# ════════════════════════════════════════════════════════════
+#  DETECCIÓN DE CAMINO — bonus de velocidad
+# ════════════════════════════════════════════════════════════
+
+func _check_road_proximity() -> void:
+	"""Verificar si estamos sobre un camino para aplicar bonus de velocidad."""
+	_on_road = false
+	var road_placer = _main.get_node_or_null("RoadPlacement") if _main else null
+	if not road_placer: return
+	if road_placer.placed_roads.size() == 0: return
+	
+	var my_pos: Vector2 = Vector2(global_position.x, global_position.z)
+	var check_dist_sq: float = ROAD_CHECK_DIST * ROAD_CHECK_DIST
+	
+	for road_idx in range(road_placer.placed_roads.size()):
+		var road: Dictionary = road_placer.placed_roads[road_idx]
+		var pts: Array = road.get("smooth_points", [])
+		# Muestrear cada 5 puntos para rendimiento
+		var step: int = maxi(1, int(pts.size() / 15.0))
+		for i in range(0, pts.size(), step):
+			var p: Vector3 = pts[i]
+			var dx: float = my_pos.x - p.x
+			var dz: float = my_pos.y - p.z
+			if dx * dx + dz * dz < check_dist_sq:
+				_on_road = true
+				return
 
 
 # ════════════════════════════════════════════════════════════

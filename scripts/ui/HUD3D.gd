@@ -48,6 +48,8 @@ var _build_descriptions: Dictionary = {
 	"well": "Pozo de agua. Los aldeanos beben aquí para saciar su sed.",
 	"storehouse": "Almacén central. Guarda madera y piedra extra.",
 	"granary": "Granero. Almacena comida para los aldeanos.",
+	"forager": "Choza de recolector. Recolecta bayas del bosque.",
+	"road": "Camino de madera. Marca inicio y fin. Costo según distancia.",
 }
 
 # ── Estado interno ──────────────────────────────────────
@@ -253,21 +255,29 @@ func _on_build_hover(btype: String, card: PanelContainer) -> void:
 	
 	# Agregar costos con íconos
 	var cost: Dictionary = data.get("cost", {})
-	var res_icons: Dictionary = {"wood": "🪵", "stone": "🪨"}
-	var res_colors: Dictionary = {"wood": Color(0.75, 0.55, 0.25), "stone": Color(0.65, 0.65, 0.7)}
-	for res_name in cost:
-		var cost_item := HBoxContainer.new()
-		cost_item.add_theme_constant_override("separation", 4)
-		var icon := Label.new()
-		icon.text = res_icons.get(res_name, res_name)
-		icon.add_theme_font_size_override("font_size", 16)
-		cost_item.add_child(icon)
-		var val := Label.new()
-		val.text = str(cost[res_name])
-		val.add_theme_font_size_override("font_size", 14)
-		val.add_theme_color_override("font_color", res_colors.get(res_name, Color(0.9, 0.9, 0.8)))
-		cost_item.add_child(val)
-		_tooltip_cost_hbox.add_child(cost_item)
+	if cost.is_empty() and btype == "road":
+		# Costo dinámico para caminos
+		var dyn_lbl := Label.new()
+		dyn_lbl.text = "🪵 Costo según distancia (0.5/m)"
+		dyn_lbl.add_theme_font_size_override("font_size", 11)
+		dyn_lbl.add_theme_color_override("font_color", Color(0.75, 0.55, 0.25))
+		_tooltip_cost_hbox.add_child(dyn_lbl)
+	else:
+		var res_icons: Dictionary = {"wood": "🪵", "stone": "🪨"}
+		var res_colors: Dictionary = {"wood": Color(0.75, 0.55, 0.25), "stone": Color(0.65, 0.65, 0.7)}
+		for res_name in cost:
+			var cost_item := HBoxContainer.new()
+			cost_item.add_theme_constant_override("separation", 4)
+			var icon := Label.new()
+			icon.text = res_icons.get(res_name, res_name)
+			icon.add_theme_font_size_override("font_size", 16)
+			cost_item.add_child(icon)
+			var val := Label.new()
+			val.text = str(cost[res_name])
+			val.add_theme_font_size_override("font_size", 14)
+			val.add_theme_color_override("font_color", res_colors.get(res_name, Color(0.9, 0.9, 0.8)))
+			cost_item.add_child(val)
+			_tooltip_cost_hbox.add_child(cost_item)
 	
 	# Estilo del botón construir
 	var btn_style := StyleBoxFlat.new()
@@ -333,12 +343,11 @@ func _on_speed_pressed(spd: float) -> void:
 	var gm = get_node_or_null("/root/GameManager3D")
 	if gm: gm.game_speed = spd
 	
-	# Bug #25 fix: NO escalar Engine.time_scale — game_speed controla el ciclo día/noche
-	# Engine.time_scale = 1.0 siempre (excepto pausa)
+	# Escalar Engine.time_scale para que TODO el juego acelere
 	if spd > 0.0:
-		Engine.time_scale = 1.0
+		Engine.time_scale = spd
 	else:
-		Engine.time_scale = 0.0001
+		Engine.time_scale = 0.0001 # Pausa (near-zero, no 0 para evitar div/0)
 	
 	if spd <= 0.0:
 		_speed_label.text = "⏸ Pausa"
@@ -386,6 +395,22 @@ func _on_build_pressed(btype: String) -> void:
 			plot_placer.plot_cancelled.connect(_on_placement_cancelled)
 		return
 	
+	# Caminos usan RoadPlacement (2 clicks: inicio → fin)
+	if btype == "road":
+		var road_placer = get_node_or_null("/root/Main/RoadPlacement")
+		if not road_placer: return
+		
+		var placer = get_node_or_null("/root/Main/BuildPlacement")
+		if placer and placer.is_placing:
+			placer.cancel_placement()
+		
+		road_placer.start_road_placement()
+		if not road_placer.road_confirmed.is_connected(_on_road_done):
+			road_placer.road_confirmed.connect(_on_road_done)
+		if not road_placer.road_cancelled.is_connected(_on_placement_cancelled):
+			road_placer.road_cancelled.connect(_on_placement_cancelled)
+		return
+	
 	# Otros edificios usan BuildPlacement normal
 	var placer = get_node_or_null("/root/Main/BuildPlacement")
 	if not placer: return
@@ -404,6 +429,10 @@ func _on_placement_done(_btype: String, _pos: Vector3) -> void:
 
 func _on_plot_done(_plot_data: Dictionary) -> void:
 	pass # PlotPlacement ya llama a BuildingManager.place_house_plot
+
+
+func _on_road_done(_points) -> void:
+	pass # RoadPlacement ya maneja todo internamente
 
 
 func _on_placement_cancelled() -> void:
@@ -518,6 +547,9 @@ func _input(event: InputEvent) -> void:
 			return
 		var plot_placer = get_node_or_null("/root/Main/PlotPlacement")
 		if plot_placer and plot_placer.is_active():
+			return
+		var road_placer = get_node_or_null("/root/Main/RoadPlacement")
+		if road_placer and road_placer.is_active():
 			return
 		
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -1004,10 +1036,11 @@ func _toggle_pause_menu() -> void:
 		Engine.time_scale = 0.0001
 		if _gm: _gm.game_speed = 0.0
 	else:
-		# Bug #26 fix: despausar — restaurar game_speed guardado
-		Engine.time_scale = 1.0
-		if _gm: _gm.game_speed = maxf(_saved_time_scale, 1.0)
-		_highlight_speed_button(maxf(_saved_time_scale, 1.0))
+		# Despausar — restaurar game_speed y Engine.time_scale
+		var restored_speed: float = maxf(_saved_time_scale, 1.0)
+		Engine.time_scale = restored_speed
+		if _gm: _gm.game_speed = restored_speed
+		_highlight_speed_button(restored_speed)
 
 
 ## ═══════════════════════════════════════════════════════════

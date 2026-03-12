@@ -1,0 +1,735 @@
+class_name RoadPlacement
+extends Node3D
+## ═══════════════════════════════════════════════════════════
+##  RoadPlacement.gd — Caminos estilo Manor Lords
+##  Click: añadir punto → Click: añadir más puntos → Doble-Click o Enter: confirma
+##  Click derecho: deshacer último punto
+##  Gratis, instantáneos, se ensanchan con el tráfico.
+##  Curva suavizable con Ctrl+Scroll.
+## ═══════════════════════════════════════════════════════════
+
+signal road_confirmed(points: Array)
+signal road_cancelled
+
+# ── Config ──────────────────────────────────────────────
+const MIN_POINT_DIST: float = 1.0       # Distancia mínima entre puntos
+const ROAD_WIDTH: float = 1.0           # Ancho base del camino
+const MESH_STEP: float = 0.4            # Resolución de la malla final
+const PREVIEW_STEP: float = 1.0          # Resolución reducida para preview (mejor FPS)
+const SMOOTH_SUBDIVISIONS: int = 8      # Subdivisiones para curva suave entre puntos
+
+# ── Estado ──────────────────────────────────────────────
+enum RoadState { IDLE, PLACING }
+var state: RoadState = RoadState.IDLE
+
+## Puntos confirmados del camino (Array[Vector3])
+var _points: Array[Vector3] = []
+## Posición actual del mouse (punto tentativo)
+var _mouse_pos: Vector3 = Vector3.ZERO
+## Curvatura (0.0 = recto, 1.0 = máximo arco) — Ctrl+Scroll
+var _curve_amount: float = 0.0
+
+# ── Nodos ───────────────────────────────────────────────
+var _world: Node3D = null
+var _camera: Camera3D = null
+var _gm: Node = null
+var _bm: Node = null
+
+# ── Preview Visual ──────────────────────────────────────
+var _preview_container: Node3D = null
+var _cost_label: Label3D = null
+var _preview_segments: Array = []
+var _point_markers: Array[MeshInstance3D] = []
+var _last_preview_mouse: Vector3 = Vector3.INF  # Cache para no regenerar cada frame
+
+# ── Caminos colocados (para ensanchamiento) ─────────────
+## Cada entrada: { "points": Array[Vector3], "smooth_points": Array[Vector3], "node": Node3D }
+var placed_roads: Array[Dictionary] = []
+
+# ── Materiales ──────────────────────────────────────────
+var _mat_preview: StandardMaterial3D
+var _mat_marker: StandardMaterial3D
+
+
+func _ready() -> void:
+	# Material preview verde
+	_mat_preview = StandardMaterial3D.new()
+	_mat_preview.albedo_color = Color(0.25, 0.8, 0.35, 0.45)
+	_mat_preview.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_mat_preview.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_mat_preview.cull_mode = BaseMaterial3D.CULL_DISABLED
+	
+	# Material marcadores de punto
+	_mat_marker = StandardMaterial3D.new()
+	_mat_marker.albedo_color = Color(1.0, 0.9, 0.3, 0.8)
+	_mat_marker.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_mat_marker.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	
+	await get_tree().process_frame
+	_world = get_tree().get_first_node_in_group("world")
+	_gm = get_node_or_null("/root/GameManager3D")
+	_bm = get_node_or_null("/root/Main/BuildingManager")
+
+
+func is_active() -> bool:
+	return state != RoadState.IDLE
+
+
+## ═══════════════════════════════════════════════════════════
+##  API PÚBLICA
+## ═══════════════════════════════════════════════════════════
+
+func start_road_placement() -> void:
+	if state != RoadState.IDLE:
+		cancel_road()
+	
+	state = RoadState.PLACING
+	_points.clear()
+	_curve_amount = 0.0
+	_create_preview_container()
+	
+	if _gm:
+		_gm.emit_signal("notification",
+			"🛤️ Click: añadir puntos — Derecho: deshacer — Enter/Doble-Click: confirmar — ESC: cancelar", "info")
+
+
+func cancel_road() -> void:
+	state = RoadState.IDLE
+	_points.clear()
+	_curve_amount = 0.0
+	_cleanup_preview()
+	road_cancelled.emit()
+
+
+## ═══════════════════════════════════════════════════════════
+##  PROCESS — Actualizar preview cada frame
+## ═══════════════════════════════════════════════════════════
+
+func _process(_delta: float) -> void:
+	if state == RoadState.IDLE: return
+	
+	_camera = get_viewport().get_camera_3d()
+	if not _camera: return
+	
+	var hit: Vector3 = _get_mouse_terrain_pos()
+	if hit == Vector3.INF: return
+	
+	_mouse_pos = hit
+	
+	# Solo regenerar preview si el mouse se movió significativamente
+	if _last_preview_mouse == Vector3.INF or _mouse_pos.distance_to(_last_preview_mouse) > 0.8:
+		_last_preview_mouse = _mouse_pos
+		_update_road_preview()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if state == RoadState.IDLE: return
+	
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			# Doble click = confirmar camino (verificar ANTES de añadir punto)
+			if event.double_click:
+				if _points.size() >= 2:
+					_confirm_road()
+			else:
+				_add_point()
+			get_viewport().set_input_as_handled()
+		
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_undo_last_point()
+			get_viewport().set_input_as_handled()
+		
+		# Ctrl + Scroll = ajustar curvatura
+		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.ctrl_pressed:
+			_curve_amount = minf(_curve_amount + 0.1, 1.0)
+			get_viewport().set_input_as_handled()
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.ctrl_pressed:
+			_curve_amount = maxf(_curve_amount - 0.1, 0.0)
+			get_viewport().set_input_as_handled()
+	
+	if event is InputEventKey and event.pressed:
+		if event.keycode == KEY_ESCAPE:
+			cancel_road()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
+			if _points.size() >= 2:
+				_confirm_road()
+				get_viewport().set_input_as_handled()
+
+
+## ═══════════════════════════════════════════════════════════
+##  LÓGICA DE PUNTOS
+## ═══════════════════════════════════════════════════════════
+
+func _add_point() -> void:
+	var hit: Vector3 = _get_mouse_terrain_pos()
+	if hit == Vector3.INF: return
+	
+	# No añadir si está muy cerca del último punto
+	if _points.size() > 0:
+		var last: Vector3 = _points[_points.size() - 1]
+		if hit.distance_to(last) < MIN_POINT_DIST:
+			return
+	
+	# No permitir punto sobre edificios existentes
+	if _is_point_on_building(hit):
+		if _gm:
+			_gm.emit_signal("notification", "❌ No se puede trazar camino sobre un edificio", "danger")
+		return
+	
+	_points.append(hit)
+	_add_point_marker(hit)
+	
+	if _gm and _points.size() == 1:
+		_gm.emit_signal("notification",
+			"🛤️ Sigue añadiendo puntos — Enter o Doble-Click: confirmar", "info")
+
+
+func _is_point_on_building(pos: Vector3) -> bool:
+	"""Verificar si un punto cae sobre un edificio o sitio de construcción."""
+	if not _bm: return false
+	
+	const MIN_DIST_ROAD_BUILDING: float = 2.0  # Distancia mínima camino-edificio
+	
+	for b in _bm.placed_buildings:
+		if not b.get("active", true): continue
+		if b.get("type", "") == "road": continue  # Otros caminos sí se pueden cruzar
+		var d: float = Vector2(pos.x, pos.z).distance_to(
+			Vector2(b["position"].x, b["position"].z))
+		if d < MIN_DIST_ROAD_BUILDING:
+			return true
+	
+	for site in _bm.construction_sites:
+		var d: float = Vector2(pos.x, pos.z).distance_to(
+			Vector2(site["position"].x, site["position"].z))
+		if d < MIN_DIST_ROAD_BUILDING:
+			return true
+	
+	return false
+
+func _undo_last_point() -> void:
+	if _points.size() > 0:
+		_points.pop_back()
+		# Quitar último marker visual
+		if _point_markers.size() > 0:
+			var marker = _point_markers.pop_back()
+			if is_instance_valid(marker):
+				marker.queue_free()
+	elif _points.size() == 0:
+		cancel_road()
+
+
+func _add_point_marker(pos: Vector3) -> void:
+	if not _preview_container: return
+	var marker := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.3
+	mesh.bottom_radius = 0.3
+	mesh.height = 0.08
+	mesh.radial_segments = 12
+	marker.mesh = mesh
+	marker.material_override = _mat_marker
+	marker.position = pos + Vector3(0, 0.1, 0)
+	_preview_container.add_child(marker)
+	_point_markers.append(marker)
+
+
+## ═══════════════════════════════════════════════════════════
+##  CONFIRMAR Y COLOCAR CAMINO (instantáneo y gratis)
+## ═══════════════════════════════════════════════════════════
+
+func _confirm_road() -> void:
+	if _points.size() < 2:
+		if _gm:
+			_gm.emit_signal("notification", "❌ Necesitas al menos 2 puntos", "danger")
+		return
+	
+	# Generar la curva suavizada de los puntos
+	var smooth_pts: Array[Vector3] = _generate_smooth_path(_points)
+	
+	# Crear la malla final del camino
+	var road_node: Node3D = _create_road_mesh_from_path(smooth_pts, ROAD_WIDTH, false)
+	
+	if _bm:
+		_bm.add_child(road_node)
+	else:
+		add_child(road_node)
+	
+	# Guardar referencia para ensanchamiento con tráfico
+	var road_entry: Dictionary = {
+		"points": _points.duplicate(),
+		"smooth_points": smooth_pts.duplicate(),
+		"node": road_node,
+	}
+	placed_roads.append(road_entry)
+	
+	# Registrar como un edificio tipo "road" para que el BuildingManager lo conozca
+	if _bm:
+		var mid_idx: int = int(smooth_pts.size() / 2.0)
+		var mid_pos: Vector3 = smooth_pts[mid_idx] if mid_idx < smooth_pts.size() else smooth_pts[0]
+		var road_data: Dictionary = {
+			"name": "Camino", "icon": "🛤️", "cost": {},
+			"provides": {}, "storage": {},
+			"color": Color(0.55, 0.38, 0.18), "workers": 0,
+		}
+		var building: Dictionary = {
+			"type": "road",
+			"position": mid_pos,
+			"data": road_data,
+			"node": road_node,
+			"active": true,
+			"road_points": _points.duplicate(),
+		}
+		_bm.placed_buildings.append(building)
+	
+	if _gm:
+		_gm.emit_signal("notification", "🛤️ ¡Camino trazado!", "info")
+	
+	road_confirmed.emit(_points.duplicate())
+	
+	# Limpiar y volver a idle
+	_cleanup_preview()
+	_points.clear()
+	_curve_amount = 0.0
+	state = RoadState.IDLE
+
+
+## ═══════════════════════════════════════════════════════════
+##  GENERACIÓN DE CURVA SUAVIZADA (Catmull-Rom spline)
+## ═══════════════════════════════════════════════════════════
+
+func _generate_smooth_path(pts: Array[Vector3], step_size: float = MESH_STEP) -> Array[Vector3]:
+	"""Generar puntos suavizados usando Catmull-Rom spline."""
+	if pts.size() < 2: return pts.duplicate()
+	if pts.size() == 2:
+		# Solo 2 puntos = línea recta subdividida
+		var line_pts: Array[Vector3] = []
+		var dist: float = pts[0].distance_to(pts[1])
+		var steps: int = maxi(3, int(dist / step_size))
+		for i in range(steps + 1):
+			var t: float = float(i) / float(steps)
+			var p: Vector3 = pts[0].lerp(pts[1], t)
+			if _world: p.y = _world.get_height(p.x, p.z)
+			line_pts.append(p)
+		return line_pts
+	
+	# 3+ puntos: SIEMPRE usar Catmull-Rom para curvas suaves
+	# _curve_amount controla cuánto suaviza (mínimo 0.5 para que se vea bien)
+	var smoothing: float = maxf(_curve_amount, 0.5)
+	
+	# Añadir puntos fantasma al inicio y fin para Catmull-Rom
+	var extended: Array[Vector3] = []
+	extended.append(pts[0] + (pts[0] - pts[1])) # Fantasma inicio
+	for p in pts:
+		extended.append(p)
+	extended.append(pts[pts.size() - 1] + (pts[pts.size() - 1] - pts[pts.size() - 2])) # Fantasma fin
+	
+	var result: Array[Vector3] = []
+	
+	for seg_idx in range(1, extended.size() - 2):
+		var p0: Vector3 = extended[seg_idx - 1]
+		var p1: Vector3 = extended[seg_idx]
+		var p2: Vector3 = extended[seg_idx + 1]
+		var p3: Vector3 = extended[seg_idx + 2]
+		
+		var seg_len: float = p1.distance_to(p2)
+		var sub_steps: int = maxi(2, int(seg_len / step_size))
+		
+		var end_t: int = sub_steps if seg_idx < extended.size() - 3 else sub_steps + 1
+		for i in range(end_t):
+			var t: float = float(i) / float(sub_steps)
+			
+			# Catmull-Rom interpolation
+			var t2: float = t * t
+			var t3: float = t2 * t
+			var raw: Vector3 = 0.5 * (
+				(2.0 * p1) +
+				(-p0 + p2) * t +
+				(2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 +
+				(-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+			)
+			var linear: Vector3 = p1.lerp(p2, t)
+			var pos: Vector3 = linear.lerp(raw, smoothing)
+			
+			if _world: pos.y = _world.get_height(pos.x, pos.z)
+			result.append(pos)
+	
+	return result
+
+
+## ═══════════════════════════════════════════════════════════
+##  GENERACIÓN DE MALLA (Ribbon adaptado al terreno)
+## ═══════════════════════════════════════════════════════════
+
+func _create_road_mesh_from_path(path_pts: Array[Vector3], width: float, is_preview: bool) -> Node3D:
+	"""Crear malla ribbon continua a partir de puntos de camino."""
+	var road_parent := Node3D.new()
+	road_parent.name = "Road_%d" % (randi() % 99999)
+	
+	if path_pts.size() < 2: return road_parent
+	
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.95
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	
+	if is_preview:
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	
+	var hw: float = width / 2.0
+	
+	# Pre-calcular distancias acumuladas (O(n) una sola vez)
+	var cum_dist: Array[float] = [0.0]
+	for i in range(1, path_pts.size()):
+		cum_dist.append(cum_dist[i - 1] + path_pts[i].distance_to(path_pts[i - 1]))
+	var path_total_len: float = cum_dist[cum_dist.size() - 1]
+	var fade_dist: float = 0.8
+	
+	for i in range(path_pts.size()):
+		var pos: Vector3 = path_pts[i]
+		
+		# Calcular dirección del camino en este punto
+		var dir: Vector2
+		if i == 0:
+			dir = Vector2(path_pts[1].x - pos.x, path_pts[1].z - pos.z).normalized()
+		elif i == path_pts.size() - 1:
+			dir = Vector2(pos.x - path_pts[i - 1].x, pos.z - path_pts[i - 1].z).normalized()
+		else:
+			var d1 = Vector2(pos.x - path_pts[i - 1].x, pos.z - path_pts[i - 1].z).normalized()
+			var d2 = Vector2(path_pts[i + 1].x - pos.x, path_pts[i + 1].z - pos.z).normalized()
+			dir = ((d1 + d2) / 2.0).normalized()
+		
+		var perp: Vector2 = Vector2(-dir.y, dir.x)
+		var total_len: float = cum_dist[i]
+		var v_coord: float = total_len / 2.0
+		
+		# Fade en los extremos — O(1) gracias a pre-cálculo
+		var fade: float = 1.0
+		if total_len < fade_dist:
+			fade = smoothstep(0.0, fade_dist, total_len)
+		elif (path_total_len - total_len) < fade_dist:
+			fade = smoothstep(0.0, fade_dist, path_total_len - total_len)
+		
+		# Muestrear terreno UNA sola vez (centro) — los bordes interpolan
+		var center_y: float = pos.y + 0.04
+		if _world:
+			center_y = _world.get_height(pos.x, pos.z) + 0.04
+		
+		# 5 vértices a lo ancho
+		for j in range(5):
+			var u: float = float(j) / 4.0
+			var offset: float = lerpf(-hw, hw, u)
+			var vx: float = pos.x + perp.x * offset
+			var vz: float = pos.z + perp.y * offset
+			var vy: float = center_y # Misma altura para todos (rápido)
+			
+			var color: Color
+			if is_preview:
+				color = Color(0.25, 0.8, 0.35, 0.5 * fade)
+				if j == 0 or j == 4: color.a = 0.0
+			else:
+				color = Color(0.42, 0.35, 0.24, 0.92 * fade)
+				if j == 0 or j == 4:
+					color.a = 0.0
+				elif j == 1 or j == 3:
+					color = Color(0.44, 0.37, 0.26, 0.7 * fade)
+			
+			st.set_uv(Vector2(u, v_coord))
+			st.set_color(color)
+			st.add_vertex(Vector3(vx, vy, vz))
+		
+		# Conectar triángulos con la fila anterior
+		if i > 0:
+			for j in range(4):
+				var curr: int = i * 5 + j
+				var prev: int = (i - 1) * 5 + j
+				
+				st.add_index(prev)
+				st.add_index(prev + 1)
+				st.add_index(curr)
+				
+				st.add_index(curr)
+				st.add_index(prev + 1)
+				st.add_index(curr + 1)
+	
+	st.generate_normals()
+	
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	road_parent.add_child(mi)
+	
+	# Decoraciones (solo en construcción final)
+	if not is_preview:
+		_add_road_decorations(road_parent, path_pts, hw)
+	
+	return road_parent
+
+
+func _get_path_pos_and_dir(path_pts: Array[Vector3], target_dist: float, _total_len: float) -> Array:
+	"""Obtener posición y dirección perpendicular en un punto del camino."""
+	var acc: float = 0.0
+	var pos: Vector3 = path_pts[0]
+	var dir: Vector2 = Vector2(1, 0)
+	
+	for k in range(1, path_pts.size()):
+		var seg_len: float = path_pts[k].distance_to(path_pts[k - 1])
+		if acc + seg_len >= target_dist:
+			var local_t: float = (target_dist - acc) / maxf(seg_len, 0.001)
+			pos = path_pts[k - 1].lerp(path_pts[k], local_t)
+			dir = Vector2(path_pts[k].x - path_pts[k - 1].x, path_pts[k].z - path_pts[k - 1].z).normalized()
+			break
+		acc += seg_len
+	
+	return [pos, dir]
+
+
+func _add_road_decorations(parent: Node3D, path_pts: Array[Vector3], hw: float) -> void:
+	"""Añadir piedras planas, guijarros y mechones de césped en los bordes."""
+	# Calcular longitud total
+	var total_len: float = 0.0
+	for i in range(1, path_pts.size()):
+		total_len += path_pts[i].distance_to(path_pts[i - 1])
+	if total_len < 1.0: return
+	
+	# Material piedras
+	var mat_stone := StandardMaterial3D.new()
+	mat_stone.albedo_color = Color(0.52, 0.48, 0.42)
+	mat_stone.roughness = 0.9
+	
+	# Material piedras oscuras (incrustadas en el camino)
+	var mat_dark_stone := StandardMaterial3D.new()
+	mat_dark_stone.albedo_color = Color(0.38, 0.34, 0.28)
+	mat_dark_stone.roughness = 0.95
+	
+	# Material césped
+	var mat_grass := StandardMaterial3D.new()
+	mat_grass.albedo_color = Color(0.35, 0.50, 0.22)
+	mat_grass.roughness = 0.85
+	mat_grass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	
+	# ── Piedras planas incrustadas en el camino ──
+	var num_flat_stones: int = int(total_len / 1.5) + 2
+	for i in range(num_flat_stones):
+		var data: Array = _get_path_pos_and_dir(path_pts, randf() * total_len, total_len)
+		var pos: Vector3 = data[0]
+		var _dir: Vector2 = data[1]
+		# Offset dentro del camino
+		pos.x += randf_range(-hw * 0.5, hw * 0.5)
+		pos.z += randf_range(-hw * 0.5, hw * 0.5)
+		if _world: pos.y = _world.get_height(pos.x, pos.z)
+		
+		var stone := MeshInstance3D.new()
+		var s_mesh := CylinderMesh.new()
+		var s_rad: float = randf_range(0.04, 0.1)
+		s_mesh.top_radius = s_rad
+		s_mesh.bottom_radius = s_rad * 1.1
+		s_mesh.height = 0.02
+		s_mesh.radial_segments = 5
+		stone.mesh = s_mesh
+		stone.position = pos + Vector3(0, 0.01, 0)
+		stone.rotation.y = randf() * TAU
+		stone.material_override = mat_dark_stone if randf() > 0.5 else mat_stone
+		parent.add_child(stone)
+	
+	# ── Guijarros redondos en los bordes ──
+	var num_pebbles: int = int(total_len / 1.0) + 2
+	for i in range(num_pebbles):
+		var data: Array = _get_path_pos_and_dir(path_pts, randf() * total_len, total_len)
+		var pos: Vector3 = data[0]
+		var dir: Vector2 = data[1]
+		var perp: Vector2 = Vector2(-dir.y, dir.x)
+		# Poner en los bordes (lado aleatorio)
+		var side: float = hw * randf_range(0.6, 1.1) * (1 if randf() > 0.5 else -1)
+		pos.x += perp.x * side
+		pos.z += perp.y * side
+		if _world: pos.y = _world.get_height(pos.x, pos.z)
+		
+		var pebble := MeshInstance3D.new()
+		var p_mesh := SphereMesh.new()
+		var p_size: float = randf_range(0.02, 0.06)
+		p_mesh.radius = p_size
+		p_mesh.height = p_size * 0.6
+		p_mesh.radial_segments = 4
+		p_mesh.rings = 2
+		pebble.mesh = p_mesh
+		pebble.position = pos + Vector3(0, p_size * 0.2, 0)
+		pebble.material_override = mat_stone
+		parent.add_child(pebble)
+	
+	# ── Mechones de césped en los bordes del camino ──
+	var num_grass: int = int(total_len / 0.8) + 3
+	for i in range(num_grass):
+		var data: Array = _get_path_pos_and_dir(path_pts, randf() * total_len, total_len)
+		var pos: Vector3 = data[0]
+		var dir: Vector2 = data[1]
+		var perp: Vector2 = Vector2(-dir.y, dir.x)
+		# Césped justo en la orilla
+		var side: float = hw * randf_range(0.85, 1.3) * (1 if randf() > 0.5 else -1)
+		pos.x += perp.x * side
+		pos.z += perp.y * side
+		if _world: pos.y = _world.get_height(pos.x, pos.z)
+		
+		# Mechón de césped = 2-3 conos planos pequeños
+		for _blade in range(randi_range(2, 4)):
+			var grass := MeshInstance3D.new()
+			var g_mesh := PrismMesh.new()
+			var g_h: float = randf_range(0.06, 0.14)
+			g_mesh.size = Vector3(0.02, g_h, 0.005)
+			grass.mesh = g_mesh
+			grass.position = pos + Vector3(randf_range(-0.04, 0.04), g_h * 0.5, randf_range(-0.04, 0.04))
+			grass.rotation.y = randf() * TAU
+			grass.rotation.x = randf_range(-0.2, 0.2)
+			grass.material_override = mat_grass
+			parent.add_child(grass)
+
+
+## ═══════════════════════════════════════════════════════════
+##  API para compatibilidad con BuildingManager (construcción antigua)
+## ═══════════════════════════════════════════════════════════
+
+func _create_road_visual(start: Vector3, end: Vector3) -> Node3D:
+	"""Compatibilidad: crear camino entre 2 puntos."""
+	var pts: Array[Vector3] = [start, end]
+	var smooth: Array[Vector3] = _generate_smooth_path(pts)
+	return _create_road_mesh_from_path(smooth, ROAD_WIDTH, false)
+
+
+
+## ═══════════════════════════════════════════════════════════
+##  Encontrar camino cercano (para tráfico o borrado)
+## ═══════════════════════════════════════════════════════════
+
+func get_nearest_road(pos: Vector3, max_dist: float = 3.0) -> int:
+	"""Retorna el índice del camino más cercano, o -1."""
+	var best_idx: int = -1
+	var best_dist: float = max_dist
+	
+	for idx in range(placed_roads.size()):
+		var road: Dictionary = placed_roads[idx]
+		var pts = road.get("smooth_points", [])
+		for p in pts:
+			var d: float = pos.distance_to(p)
+			if d < best_dist:
+				best_dist = d
+				best_idx = idx
+	
+	return best_idx
+
+
+func delete_road(road_idx: int) -> void:
+	"""Eliminar un camino."""
+	if road_idx < 0 or road_idx >= placed_roads.size(): return
+	var road: Dictionary = placed_roads[road_idx]
+	if road["node"] and is_instance_valid(road["node"]):
+		road["node"].queue_free()
+	placed_roads.remove_at(road_idx)
+	
+	if _gm:
+		_gm.emit_signal("notification", "🗑️ Camino eliminado", "info")
+
+
+## ═══════════════════════════════════════════════════════════
+##  PREVIEW VISUAL
+## ═══════════════════════════════════════════════════════════
+
+func _create_preview_container() -> void:
+	_cleanup_preview()
+	_preview_container = Node3D.new()
+	_preview_container.name = "RoadPreview"
+	add_child(_preview_container)
+	
+	_cost_label = Label3D.new()
+	_cost_label.text = ""
+	_cost_label.font_size = 24
+	_cost_label.pixel_size = 0.005
+	_cost_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_cost_label.no_depth_test = true
+	_cost_label.modulate = Color(1, 1, 0.8, 0.9)
+	_cost_label.visible = false
+	_preview_container.add_child(_cost_label)
+
+
+func _update_road_preview() -> void:
+	"""Regenerar preview del camino con todos los puntos + mouse."""
+	_clear_road_segments()
+	
+	# Construir lista de puntos: confirmados + mouse actual
+	var preview_pts: Array[Vector3] = _points.duplicate()
+	
+	if preview_pts.size() > 0:
+		# Añadir posición del mouse como punto tentativo
+		var last: Vector3 = preview_pts[preview_pts.size() - 1]
+		if _mouse_pos.distance_to(last) > MIN_POINT_DIST * 0.5:
+			preview_pts.append(_mouse_pos)
+	else:
+		preview_pts.append(_mouse_pos)
+	
+	if preview_pts.size() < 2: return
+	
+	# Generar curva suave con resolución baja para rendimiento
+	var smooth: Array[Vector3] = _generate_smooth_path(preview_pts, PREVIEW_STEP)
+	
+	# Crear mesh de preview
+	var preview_node: Node3D = _create_road_mesh_from_path(smooth, ROAD_WIDTH, true)
+	_preview_container.add_child(preview_node)
+	_preview_segments.append(preview_node)
+	
+	# Calcular longitud total y mostrar label
+	var total_len: float = 0.0
+	for i in range(1, smooth.size()):
+		total_len += smooth[i].distance_to(smooth[i - 1])
+	
+	if _cost_label and total_len > 1.0:
+		var mid_idx: int = int(smooth.size() / 2.0)
+		var mid: Vector3 = smooth[mid_idx] if mid_idx < smooth.size() else smooth[0]
+		_cost_label.position = mid + Vector3(0, 2.5, 0)
+		_cost_label.text = "📏 %.0fm  |  %d puntos" % [total_len, _points.size()]
+		_cost_label.visible = true
+		_cost_label.modulate = Color(0.4, 1.0, 0.4, 0.9)
+
+
+func _clear_road_segments() -> void:
+	for seg in _preview_segments:
+		if is_instance_valid(seg):
+			seg.queue_free()
+	_preview_segments.clear()
+
+
+func _cleanup_preview() -> void:
+	_clear_road_segments()
+	for marker in _point_markers:
+		if is_instance_valid(marker):
+			marker.queue_free()
+	_point_markers.clear()
+	if _preview_container and is_instance_valid(_preview_container):
+		_preview_container.queue_free()
+	_preview_container = null
+	_cost_label = null
+
+
+## ═══════════════════════════════════════════════════════════
+##  HELPERS
+## ═══════════════════════════════════════════════════════════
+
+func _get_mouse_terrain_pos() -> Vector3:
+	"""Raycast del mouse al terreno."""
+	if not _camera: return Vector3.INF
+	
+	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
+	var from: Vector3 = _camera.project_ray_origin(mouse_pos)
+	var dir: Vector3 = _camera.project_ray_normal(mouse_pos)
+	
+	if dir.y >= -0.01: return Vector3.INF
+	
+	var t: float = -from.y / dir.y
+	var hit: Vector3 = from + dir * t
+	
+	if _world:
+		hit.y = _world.get_height(hit.x, hit.z)
+	
+	return hit

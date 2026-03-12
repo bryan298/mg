@@ -16,6 +16,7 @@ var _world: Node3D = null
 var _camera: Camera3D = null
 var _bm: Node = null
 var _gm: Node = null
+var _road_placer: Node = null
 
 var _points: Array[Vector3] = [] # Puntos fijos colocados
 
@@ -39,6 +40,7 @@ func _ready() -> void:
 	_world = get_tree().get_first_node_in_group("world")
 	_bm = get_node_or_null("/root/Main/BuildingManager")
 	_gm = get_node_or_null("/root/GameManager3D")
+	_road_placer = get_node_or_null("/root/Main/RoadPlacement")
 	
 	# Pre-crear materiales y mesh reutilizables para los dots
 	_dot_mat_solid = StandardMaterial3D.new()
@@ -153,12 +155,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			
 			match phase:
 				Phase.P1:
+					# Snap punto 1 al borde del camino
+					hit = _snap_to_road_edge(hit)
 					_points.append(hit)
 					_add_stake(_fixed, hit, Color(0.95, 0.85, 0.4))
 					phase = Phase.P2
 					_notify("🏠 Punto 2: Esquina frontal derecha")
 				
 				Phase.P2:
+					# Snap punto 2 al borde del camino
+					hit = _snap_to_road_edge(hit)
 					_points.append(hit)
 					_add_stake(_fixed, hit, Color(0.95, 0.85, 0.4))
 					_draw_dots(_fixed, _points[0], _points[1], Color(0.95, 0.85, 0.4))
@@ -166,6 +172,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					_notify("🏠 Punto 3: Esquina trasera derecha")
 				
 				Phase.P3:
+					# No permitir sobre el camino
+					if _is_on_road(hit):
+						_notify("❌ No se puede poner sobre el camino")
+						return
 					_points.append(hit)
 					_add_stake(_fixed, hit, Color(0.95, 0.85, 0.4))
 					_draw_dots(_fixed, _points[1], _points[2], Color(0.95, 0.85, 0.4))
@@ -173,6 +183,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					_notify("🏠 Punto 4: Esquina trasera izquierda (cierra)")
 				
 				Phase.P4:
+					# No permitir sobre el camino
+					if _is_on_road(hit):
+						_notify("❌ No se puede poner sobre el camino")
+						return
 					_points.append(hit)
 					_confirm_plot()
 			
@@ -267,6 +281,90 @@ func _mouse_pos() -> Vector3:
 	var hit: Vector3 = from + dir * t
 	if _world: hit.y = _world.get_height(hit.x, hit.z)
 	return hit
+
+
+const PLOT_ROAD_SNAP_DIST: float = 5.0  # Distancia máxima para snap al camino
+
+func _snap_to_road_edge(pos: Vector3) -> Vector3:
+	"""Si hay un camino cercano, mover el punto al borde del camino."""
+	if not _road_placer: return pos
+	if _road_placer.placed_roads.size() == 0: return pos
+	
+	var best_dist: float = PLOT_ROAD_SNAP_DIST
+	var best_road_pos: Vector3 = Vector3.ZERO
+	var best_tangent: Vector2 = Vector2.ZERO
+	var found: bool = false
+	
+	for road in _road_placer.placed_roads:
+		var pts: Array = road.get("smooth_points", [])
+		if pts.size() < 2: continue
+		
+		for i in range(pts.size() - 1):
+			var a: Vector3 = pts[i]
+			var b: Vector3 = pts[i + 1]
+			
+			var seg: Vector2 = Vector2(b.x - a.x, b.z - a.z)
+			var seg_len: float = seg.length()
+			if seg_len < 0.01: continue
+			
+			var seg_to_pos: Vector2 = Vector2(pos.x - a.x, pos.z - a.z)
+			var t: float = clampf(seg_to_pos.dot(seg) / (seg_len * seg_len), 0.0, 1.0)
+			
+			var closest: Vector3 = a.lerp(b, t)
+			var dist: float = Vector2(pos.x - closest.x, pos.z - closest.z).length()
+			
+			if dist < best_dist:
+				best_dist = dist
+				best_road_pos = closest
+				best_tangent = seg / seg_len
+				found = true
+	
+	if not found: return pos
+	
+	# Calcular perpendicular y detectar lado del mouse
+	var perp: Vector2 = Vector2(-best_tangent.y, best_tangent.x)
+	var to_pos: Vector2 = Vector2(pos.x - best_road_pos.x, pos.z - best_road_pos.z)
+	var side: float = signf(to_pos.dot(perp))
+	if side == 0: side = 1.0
+	
+	# Colocar en el borde del camino (ancho/2 + pequeño offset)
+	var road_half_width: float = _road_placer.ROAD_WIDTH * 0.5 + 0.15
+	var snap_pos: Vector3 = Vector3(
+		best_road_pos.x + perp.x * road_half_width * side,
+		best_road_pos.y,
+		best_road_pos.z + perp.y * road_half_width * side
+	)
+	if _world: snap_pos.y = _world.get_height(snap_pos.x, snap_pos.z)
+	return snap_pos
+
+
+func _is_on_road(pos: Vector3) -> bool:
+	"""Verificar si una posición cae dentro de un camino existente."""
+	if not _road_placer: return false
+	if _road_placer.placed_roads.size() == 0: return false
+	
+	for road in _road_placer.placed_roads:
+		var pts: Array = road.get("smooth_points", [])
+		if pts.size() < 2: continue
+		
+		var road_half_w: float = _road_placer.ROAD_WIDTH * 0.5 + 0.2
+		
+		for i in range(pts.size() - 1):
+			var a: Vector3 = pts[i]
+			var b: Vector3 = pts[i + 1]
+			var seg: Vector2 = Vector2(b.x - a.x, b.z - a.z)
+			var seg_len: float = seg.length()
+			if seg_len < 0.01: continue
+			
+			var tp: Vector2 = Vector2(pos.x - a.x, pos.z - a.z)
+			var t: float = clampf(tp.dot(seg) / (seg_len * seg_len), 0.0, 1.0)
+			var closest: Vector3 = a.lerp(b, t)
+			var dist: float = Vector2(pos.x - closest.x, pos.z - closest.z).length()
+			
+			if dist < road_half_w:
+				return true
+	
+	return false
 
 func _center(pts: Array) -> Vector3:
 	var c: Vector3 = Vector3.ZERO
@@ -397,7 +495,7 @@ func _show_label(pos: Vector3, text: String) -> void:
 	_label.text = text
 	_label.visible = true
 
-func _show_area_label(pts: Array, mouse: Vector3) -> void:
+func _show_area_label(pts: Array, _mouse: Vector3) -> void:
 	var c: Vector3 = _center(pts)
 	_label.position = c + Vector3(0, 1.5, 0)
 	_label.text = "Área: %.0f m²" % _area(pts)

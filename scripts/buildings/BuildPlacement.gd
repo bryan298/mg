@@ -20,6 +20,13 @@ var _world: Node3D = null
 var _camera: Camera3D = null
 var _gm: Node = null
 var _bm: Node = null
+var _road_placer: Node = null
+
+# ── Snap to road ──────────────────────────────────
+var _snap_to_road: bool = true
+var _is_snapped: bool = false
+const ROAD_SNAP_DIST: float = 5.0    # Distancia máxima para snap al camino
+const ROAD_OFFSET: float = 2.5       # Offset del edificio desde el centro del camino
 
 # ── Materiales ──────────────────────────────────────────
 var _mat_valid: StandardMaterial3D
@@ -53,6 +60,7 @@ func _ready() -> void:
 	_world = get_tree().get_first_node_in_group("world")
 	_gm = get_node_or_null("/root/GameManager3D")
 	_bm = get_node_or_null("/root/Main/BuildingManager")
+	_road_placer = get_node_or_null("/root/Main/RoadPlacement")
 
 
 func _process(_delta: float) -> void:
@@ -78,6 +86,18 @@ func _process(_delta: float) -> void:
 	_ghost.global_position = hit
 	_ghost.rotation.y = _ghost_rotation
 	_ghost.visible = true
+	
+	# ── Snap to Road (Manor Lords style) ──
+	_is_snapped = false
+	if _snap_to_road and _road_placer and _road_placer.placed_roads.size() > 0:
+		var snap_result: Dictionary = _find_nearest_road_point(hit)
+		if snap_result.size() > 0:
+			_is_snapped = true
+			# Posicionar el edificio offset desde el camino
+			_ghost.global_position = snap_result["building_pos"]
+			# Orientar el frente hacia el camino
+			_ghost.rotation.y = snap_result["rotation"]
+			hit = _ghost.global_position  # Actualizar para validación
 	
 	_ghost_valid = _validate_position(hit)
 	BuildingVisuals.apply_material_to_meshes(_ghost, _mat_valid if _ghost_valid else _mat_invalid)
@@ -120,6 +140,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_E:
 				_ghost_rotation += ROTATION_STEP
 				get_viewport().set_input_as_handled()
+			KEY_TAB:
+				_snap_to_road = not _snap_to_road
+				if _gm:
+					var snap_text: String = "activado ✅" if _snap_to_road else "desactivado ❌"
+					_gm.emit_signal("notification", "🛤️ Snap al camino: %s" % snap_text, "info")
+				get_viewport().set_input_as_handled()
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -146,7 +172,7 @@ func start_placement(btype: String) -> void:
 	
 	if _gm:
 		_gm.emit_signal("notification",
-			"🏗️ Click: colocar — Q/E: rotar — Derecho/ESC: cancelar", "info")
+			"🏗️ Click: colocar — Q/E: rotar — Tab: snap camino — ESC: cancelar", "info")
 
 
 func cancel_placement() -> void:
@@ -200,6 +226,7 @@ func _validate_position(pos: Vector3) -> bool:
 	if _bm:
 		for b in _bm.placed_buildings:
 			if not b["active"]: continue
+			if b["type"] == "road": continue  # Los caminos NO bloquean por distancia
 			var d: float = Vector2(pos.x, pos.z).distance_to(
 				Vector2(b["position"].x, b["position"].z))
 			if d < MIN_DIST_BUILDINGS:
@@ -211,7 +238,115 @@ func _validate_position(pos: Vector3) -> bool:
 			if d < MIN_DIST_BUILDINGS:
 				return false
 	
+	# ── No permitir construir SOBRE un camino ──
+	if _road_placer and _is_position_on_road(pos):
+		return false
+	
 	return true
+
+
+func _is_position_on_road(pos: Vector3) -> bool:
+	"""Verificar si una posición cae dentro del ancho de un camino existente."""
+	if not _road_placer: return false
+	if _road_placer.placed_roads.size() == 0: return false
+	
+	for road in _road_placer.placed_roads:
+		var pts: Array = road.get("smooth_points", [])
+		if pts.size() < 2: continue
+		
+		var road_half_w: float = _road_placer.ROAD_WIDTH * 0.5 + 0.3
+		
+		# Muestrear cada pocos segmentos para rendimiento
+		var step: int = maxi(1, int(pts.size() / 20.0))
+		for i in range(0, pts.size() - 1, step):
+			var a: Vector3 = pts[i]
+			var b: Vector3 = pts[mini(i + step, pts.size() - 1)]
+			var seg: Vector2 = Vector2(b.x - a.x, b.z - a.z)
+			var seg_len: float = seg.length()
+			if seg_len < 0.01: continue
+			
+			var to_pos: Vector2 = Vector2(pos.x - a.x, pos.z - a.z)
+			var t: float = clampf(to_pos.dot(seg) / (seg_len * seg_len), 0.0, 1.0)
+			var closest: Vector3 = a.lerp(b, t)
+			var dist: float = Vector2(pos.x - closest.x, pos.z - closest.z).length()
+			
+			if dist < road_half_w:
+				return true
+	
+	return false
+
+
+## ═══════════════════════════════════════════════════════════
+##  SNAP TO ROAD — Busca el punto más cercano de cualquier camino  
+## ═══════════════════════════════════════════════════════════
+
+func _find_nearest_road_point(mouse_hit: Vector3) -> Dictionary:
+	"""Encontrar el punto de camino más cercano y calcular posición/rotación del edificio."""
+	if not _road_placer: return {}
+	
+	var best_dist: float = ROAD_SNAP_DIST
+	var best_road_pos: Vector3 = Vector3.ZERO
+	var best_tangent: Vector2 = Vector2.ZERO
+	var found: bool = false
+	
+	for road in _road_placer.placed_roads:
+		var pts: Array = road.get("smooth_points", [])
+		if pts.size() < 2: continue
+		
+		# Buscar segmento más cercano
+		for i in range(pts.size() - 1):
+			var a: Vector3 = pts[i]
+			var b: Vector3 = pts[i + 1]
+			
+			# Proyectar mouse_hit sobre el segmento AB (en 2D horizontal)
+			var seg: Vector2 = Vector2(b.x - a.x, b.z - a.z)
+			var seg_len: float = seg.length()
+			if seg_len < 0.01: continue
+			
+			var seg_to_mouse: Vector2 = Vector2(mouse_hit.x - a.x, mouse_hit.z - a.z)
+			var t: float = clampf(seg_to_mouse.dot(seg) / (seg_len * seg_len), 0.0, 1.0)
+			
+			var closest: Vector3 = a.lerp(b, t)
+			var dist: float = Vector2(mouse_hit.x - closest.x, mouse_hit.z - closest.z).length()
+			
+			if dist < best_dist:
+				best_dist = dist
+				best_road_pos = closest
+				best_tangent = (seg / seg_len) # Dirección normalizada del camino
+				found = true
+	
+	if not found: return {}
+	
+	# Calcular perpendicular del camino (hacia dónde está el mouse)
+	var perp: Vector2 = Vector2(-best_tangent.y, best_tangent.x)
+	
+	# Determinar de qué lado del camino está el mouse
+	var to_mouse: Vector2 = Vector2(mouse_hit.x - best_road_pos.x, mouse_hit.z - best_road_pos.z)
+	var side: float = signf(to_mouse.dot(perp))
+	if side == 0: side = 1.0
+	
+	# Posicionar el edificio con offset perpendicular al camino
+	var building_pos: Vector3 = Vector3(
+		best_road_pos.x + perp.x * ROAD_OFFSET * side,
+		best_road_pos.y,
+		best_road_pos.z + perp.y * ROAD_OFFSET * side
+	)
+	
+	# Ajustar altura del terreno
+	if _world:
+		building_pos.y = _world.get_height(building_pos.x, building_pos.z)
+	
+	# Calcular rotación: el frente del edificio mira HACIA el camino
+	# En Godot, el frente del modelo es -Z, así que sumamos PI
+	var face_dir: Vector2 = Vector2(best_road_pos.x - building_pos.x, best_road_pos.z - building_pos.z).normalized()
+	var rotation_y: float = atan2(face_dir.x, face_dir.y) + PI
+	
+	return {
+		"building_pos": building_pos,
+		"rotation": rotation_y,
+		"road_pos": best_road_pos,
+		"side": side,
+	}
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -221,11 +356,13 @@ func _validate_position(pos: Vector3) -> bool:
 func _confirm_placement(pos: Vector3) -> void:
 	var btype: String = current_type
 	
+	# Usar la rotación real del ghost (puede venir del snap al camino)
+	var final_rotation: float = _ghost.rotation.y if _ghost else _ghost_rotation
+	
 	if _bm:
-		var site: Dictionary = _bm.place_blueprint(btype, pos, _ghost_rotation)
+		var site: Dictionary = _bm.place_blueprint(btype, pos, final_rotation)
 		if site.is_empty():
 			return
-		# La rotación ya se aplica dentro de place_blueprint
 	
 	placement_confirmed.emit(btype, pos)
 	cancel_placement()
