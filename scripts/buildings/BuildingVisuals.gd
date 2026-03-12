@@ -33,15 +33,15 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 			if root.get_child_count() == 0:
 				make_well(root)
 		"storehouse":
-			_try_load_model(root, MODEL_STOREHOUSE, 0.5)
+			_try_load_model(root, MODEL_STOREHOUSE, 0.45)
 			if root.get_child_count() == 0:
 				make_barn(root, Color(0.6, 0.45, 0.25), true)
 		"granary":
-			_try_load_model(root, MODEL_GRANARY, 0.5)
+			_try_load_model(root, MODEL_GRANARY, 0.25)
 			if root.get_child_count() == 0:
 				make_barn(root, Color(0.75, 0.65, 0.25), false)
 		"forager":
-			_try_load_model(root, MODEL_FORAGER, 0.6)
+			_try_load_model(root, MODEL_FORAGER, 0.5)
 			if root.get_child_count() == 0:
 				make_cabin(root, Color(0.35, 0.30, 0.15))
 		_:
@@ -200,15 +200,15 @@ static func create_ghost(btype: String, data: Dictionary) -> Node3D:
 		"well":
 			make_well(ghost)
 		"storehouse":
-			_try_load_model(ghost, MODEL_STOREHOUSE, 0.5)
+			_try_load_model(ghost, MODEL_STOREHOUSE, 0.45)
 			if ghost.get_child_count() == 0:
 				make_barn(ghost, Color(0.6, 0.45, 0.25), true)
 		"granary":
-			_try_load_model(ghost, MODEL_GRANARY, 0.5)
+			_try_load_model(ghost, MODEL_GRANARY, 0.25)
 			if ghost.get_child_count() == 0:
 				make_barn(ghost, Color(0.75, 0.65, 0.25), false)
 		"forager":
-			_try_load_model(ghost, MODEL_FORAGER, 0.6)
+			_try_load_model(ghost, MODEL_FORAGER, 0.5)
 			if ghost.get_child_count() == 0:
 				make_cabin(ghost, Color(0.35, 0.30, 0.15))
 		_:

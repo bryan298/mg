@@ -82,6 +82,21 @@ func _add_label_and_collision() -> void:
 	col.shape = shape
 	col.position.y = 0.3
 	v.add_child(col)
+	
+	# Bug #122 fix: crear Label3D para el nombre del aldeano (faltaba)
+	var lbl := Label3D.new()
+	lbl.name = "NameLabel"
+	lbl.text = v.villager_name
+	lbl.position.y = 0.75
+	lbl.font_size = 18
+	lbl.pixel_size = 0.004
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.modulate = Color(1, 1, 1, 0.85)
+	lbl.outline_size = 4
+	lbl.outline_modulate = Color(0, 0, 0, 0.6)
+	v.add_child(lbl)
+	v._name_label = lbl
 
 
 func attach_axe() -> void:

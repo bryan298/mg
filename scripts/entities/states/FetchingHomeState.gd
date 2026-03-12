@@ -54,15 +54,19 @@ func physics_update(delta: float) -> VillagerState:
 			if _resource_type == "food":
 				var fm = villager._fm
 				if fm and fm.has_method("get_total_food_count") and fm.get_total_food_count() > 0:
+					# Bug #123 fix: en vez de take_best_food() en bucle (que descarta FoodItem3D),
+					# contar lo disponible y retirarlo de una vez
+					var available: int = fm.get_total_food_count()
+					var to_take: int = mini(fetch_amount, available)
 					var taken: int = 0
-					for _i in range(fetch_amount):
-						var storage = fm.get_village_storage()
-						if storage and storage.has_food():
+					var storage = fm.get_village_storage()
+					if storage:
+						for _i in range(to_take):
 							var item = storage.take_best_food(true)
 							if item:
 								taken += 1
-						else:
-							break
+							else:
+								break
 					if taken > 0:
 						# Sincronizar HUD
 						if gm:

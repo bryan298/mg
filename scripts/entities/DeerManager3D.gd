@@ -107,6 +107,12 @@ func _try_spawn_deer() -> void:
 				break
 		
 		if d != null:
+			# Bug #121 fix: re-habilitar procesamiento (fue deshabilitado al morir)
+			d.visible = true
+			d.set_physics_process(true)
+			d.set_process(true)
+			d.collision_layer = 2
+			d.scale = Vector3.ONE
 			if d.has_method("reset"):
 				d.reset(new_type)
 		else:

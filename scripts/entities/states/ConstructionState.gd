@@ -233,11 +233,24 @@ func _start_resource_delivery() -> void:
 	_walk_timer = 0.0 # Reset timeout
 	
 	# Bug #78 fix: verificar que no haya demasiados workers ya en este sitio
+	# Bug #117 fix: limpiar workers muertos/inválidos antes de contar
 	var haulers: Array = _site.get("haulers", [])
+	var valid_haulers: Array = []
+	for h in haulers:
+		if is_instance_valid(h) and h.is_alive:
+			valid_haulers.append(h)
+	_site["haulers"] = valid_haulers
+	
 	var builders: Array = _site.get("builders", [])
+	var valid_builders: Array = []
+	for b in builders:
+		if is_instance_valid(b) and b.is_alive:
+			valid_builders.append(b)
+	_site["builders"] = valid_builders
+	
 	var max_workers: int = _site.get("max_builders", 3)
-	var total_workers: int = haulers.size() + builders.size()
-	if total_workers >= max_workers and villager not in haulers:
+	var total_workers: int = valid_haulers.size() + valid_builders.size()
+	if total_workers >= max_workers and villager not in valid_haulers:
 		return # Ya hay suficientes trabajadores
 	
 	# Registrarse como hauler
