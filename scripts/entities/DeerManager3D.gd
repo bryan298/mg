@@ -166,3 +166,48 @@ func _process(delta: float) -> void:
 
 func get_deer_count() -> int:
 	return deer.size()
+
+
+## ═══════════════════════════════════════════════════════════
+##  SAVE / LOAD
+## ═══════════════════════════════════════════════════════════
+
+func serialize() -> Array:
+	"""Guardar ciervos vivos (posición, tipo, health)."""
+	var result: Array = []
+	for d in deer:
+		if not is_instance_valid(d) or not d.is_alive: continue
+		result.append({
+			"type": d.deer_type,
+			"health": d.health,
+			"px": d.global_position.x,
+			"py": d.global_position.y,
+			"pz": d.global_position.z,
+		})
+	return result
+
+
+func deserialize(data: Array) -> void:
+	"""Restaurar ciervos desde save."""
+	# Limpiar ciervos existentes (spawneados por _ready)
+	for d in deer:
+		if is_instance_valid(d):
+			d.queue_free()
+	deer.clear()
+	for p in _deer_pool:
+		if is_instance_valid(p):
+			p.queue_free()
+	_deer_pool.clear()
+	
+	for entry in data:
+		var dtype: String = entry.get("type", "doe")
+		var d: CharacterBody3D = CharacterBody3D.new()
+		d.set_script(DEER_SCRIPT)
+		d.set("deer_type", dtype)
+		add_child(d)
+		d.global_position = Vector3(entry.get("px", 0), entry.get("py", 0), entry.get("pz", 0))
+		d.health = entry.get("health", d.health)
+		deer.append(d)
+	
+	if OS.is_debug_build():
+		print("[Ciervos] 🔄 Restaurados %d ciervos" % deer.size())

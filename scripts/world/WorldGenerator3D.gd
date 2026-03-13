@@ -125,20 +125,15 @@ var _height_grid_ready: bool = false
 
 
 func _ready() -> void:
-	# ══ SOLO SETUP RÁPIDO — nada pesado aquí ══
-	# Si master_seed ya fue seteado (carga de partida), usarlo
-	if master_seed == 0:
-		master_seed = int(Time.get_unix_time_from_system() * 1000) % 2147483647
-	seed(master_seed)
-	if OS.is_debug_build():
-		print("[World] 🎲 Seed: %d" % master_seed)
+	# ══ SOLO SETUP RÁPIDO — nada que dependa del seed aquí ══
+	# El seed se configura en generate_world() porque Main._ready()
+	# setea master_seed DESPUÉS de que este _ready() se ejecute.
 	_water_helper = WorldWater.new(self )
 	_veg_helper = WorldVegetation.new(self )
 	_map_helper = WorldMapFog.new(self )
 	_terrain_helper = WorldTerrain.new(self )
 	_assets_helper = WorldAssets.new(self )
 	_noise_helper = WorldNoise.new(self )
-	_river_seed = randi()
 	_center = Vector3(world_size, 0, world_size)
 	add_to_group("world")
 
@@ -146,6 +141,17 @@ func _ready() -> void:
 func generate_world() -> void:
 	"""Generación asíncrona del mundo. Llamar desde Main.gd con await.
 	Cada fase cede un frame para que el LoadingOverlay se actualice."""
+	
+	# Bug #113 fix: inicializar seed AQUÍ (no en _ready).
+	# Main._ready() setea master_seed ANTES de llamar generate_world().
+	# En _ready() del WorldGenerator, master_seed todavía es 0 porque
+	# los hijos se inicializan antes que el padre en Godot.
+	if master_seed == 0:
+		master_seed = int(Time.get_unix_time_from_system() * 1000) % 2147483647
+	seed(master_seed)
+	_river_seed = randi()
+	if OS.is_debug_build():
+		print("[World] 🎲 Seed: %d (river_seed: %d)" % [master_seed, _river_seed])
 	
 	await _emit_progress("Configurando ruido...", 0.02)
 	_setup_noise()
@@ -242,6 +248,13 @@ func _emit_progress(phase: String, percent: float) -> void:
 
 func _find_valid_camp_position() -> void:
 	"""Buscar posición para el campamento lejos del agua y bordes."""
+	# Bug #113 fix: si _center ya fue seteado (desde save), no recalcular
+	var default_center := Vector3(world_size, 0, world_size)
+	if _center.distance_to(default_center) > 1.0:
+		if OS.is_debug_build():
+			print("[World] 🏕️ Usando centro del save: (%.0f, %.0f)" % [_center.x, _center.z])
+		return
+	
 	var ws: float = world_size * 2.0
 	var min_water_dist: float = 35.0 # Mínimo 35 unidades del agua
 	var best_pos: Vector3 = Vector3(world_size, 0, world_size)
@@ -583,12 +596,23 @@ func _plan_river() -> void:
 		var base_pt: Vector2 = start_pt.lerp(end_pt, t)
 		
 		# Meandros perpendiculares al flujo (múltiples capas de noise)
-		var param: float = t * ws # Parámetro para el noise
-		var big_curve: float = _river_noise.get_noise_1d(param * 0.008) * ws * 0.18
-		var med_curve: float = _river_noise.get_noise_1d(param * 0.025 + 500.0) * ws * 0.08
-		var small_wiggle: float = _river_noise.get_noise_1d(param * 0.06 + 1200.0) * ws * 0.03
-		var micro: float = _river_noise.get_noise_1d(param * 0.15 + 2000.0) * ws * 0.012
+		# Con river_noise.frequency = 1.0, los inputs directos ya varian bien
+		var param: float = t * 100.0  # Rango 0-100
+		# Big S-curves: 2-3 grandes meandros a lo largo del río
+		var big_curve: float = _river_noise.get_noise_1d(param * 0.03) * ws * 0.20
+		# Curvas medianas: 5-7 ondulaciones
+		var med_curve: float = _river_noise.get_noise_1d(param * 0.07 + 500.0) * ws * 0.09
+		# Ondulaciones pequeñas
+		var small_wiggle: float = _river_noise.get_noise_1d(param * 0.15 + 1200.0) * ws * 0.035
+		# Micro-irregularidades
+		var micro: float = _river_noise.get_noise_1d(param * 0.35 + 2000.0) * ws * 0.012
 		var offset: float = big_curve + med_curve + small_wiggle + micro
+		
+		# Suavizar bordes (reducir meandros cerca de los bordes del mapa)
+		var edge_fade: float = 1.0
+		if t < 0.15: edge_fade = t / 0.15
+		elif t > 0.85: edge_fade = (1.0 - t) / 0.15
+		offset *= edge_fade
 		
 		var pt: Vector2 = base_pt + perp_dir * offset
 		# Clamp dentro del mapa

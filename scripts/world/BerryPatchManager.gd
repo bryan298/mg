@@ -300,3 +300,30 @@ func get_nearest_patch_pos(world_pos: Vector3, max_dist: float = 30.0) -> Vector
 			best_dist = d
 			best_pos = patch["center"]
 	return best_pos
+
+
+## ═══════════════════════════════════════════════════════════
+##  SAVE / LOAD
+## ═══════════════════════════════════════════════════════════
+
+func serialize() -> Array:
+	"""Guardar bayas actuales de cada parche."""
+	var result: Array = []
+	for p in _patches:
+		result.append({"berries": p["berries"]})
+	return result
+
+
+func deserialize(data: Array) -> void:
+	"""Restaurar bayas desde save y actualizar visuales."""
+	if not _initialized: return
+	var count: int = mini(data.size(), _patches.size())
+	for i in count:
+		var entry: Dictionary = data[i]
+		_patches[i]["berries"] = entry.get("berries", _patches[i]["berries"])
+	_update_all_berry_visuals()
+	if OS.is_debug_build():
+		var total_berries: int = 0
+		for p in _patches:
+			total_berries += p["berries"]
+		print("[Bayas] 🔄 Restaurados %d parches (total bayas: %d)" % [count, total_berries])

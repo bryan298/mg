@@ -276,3 +276,33 @@ func get_total_resource(mineral_type: MineralType) -> int:
 		if d.mineral_type == mineral_type and not d.depleted:
 			total += d.remaining
 	return total
+
+
+## ═══════════════════════════════════════════════════════════
+##  SAVE / LOAD
+## ═══════════════════════════════════════════════════════════
+
+func serialize() -> Array:
+	"""Guardar estado de cada depósito (remaining, depleted)."""
+	var result: Array = []
+	for d in deposits:
+		result.append({
+			"remaining": d.remaining,
+			"depleted": d.depleted,
+		})
+	return result
+
+
+func deserialize(data: Array) -> void:
+	"""Restaurar estado de depósitos."""
+	if not _initialized: return
+	var count: int = mini(data.size(), deposits.size())
+	for i in count:
+		var entry: Dictionary = data[i]
+		deposits[i].remaining = entry.get("remaining", deposits[i].remaining)
+		deposits[i].depleted = entry.get("depleted", false)
+	if OS.is_debug_build():
+		var depleted_count: int = 0
+		for d in deposits:
+			if d.depleted: depleted_count += 1
+		print("[Minerales] 🔄 Restaurados %d depósitos (%d agotados)" % [count, depleted_count])

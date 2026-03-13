@@ -9,13 +9,17 @@ signal villager_died(villager_name: String, cause: String)
 
 var DEBUG_LOGS: bool = false
 
-# ── LOD System para 500+ aldeanos ─────────────────
-const LOD_FULL_DIST_DEFAULT: float = 15.0
-const LOD_SIMPLIFIED_DIST_DEFAULT: float = 60.0
-var _lod_full_dist: float = LOD_FULL_DIST_DEFAULT
-var _lod_simplified_dist: float = LOD_SIMPLIFIED_DIST_DEFAULT
+# ── LOD System (3 niveles optimizados) ────────────────────
+# LOD 0: Full — Skeleton + AnimationPlayer + move_and_slide
+# LOD 1: Simplified — Fake sway/walk bob, sin physics ni AnimationPlayer
+# LOD 2: Logic-only — Invisible, IA cada 8 frames
+const LOD0_DIST_DEFAULT: float = 25.0   # < 25m: full
+const LOD1_DIST_DEFAULT: float = 60.0   # 25-60m: simplified + fake sway
+# > 60m: LOD 2 invisible
+var _lod0_dist: float = LOD0_DIST_DEFAULT
+var _lod1_dist: float = LOD1_DIST_DEFAULT
 var _lod_timer: float = 0.0
-const LOD_UPDATE_INTERVAL: float = 1.0
+const LOD_UPDATE_INTERVAL: float = 0.5
 
 # ── FPS Adaptativo ─────────────────────────────────
 const FPS_LOW_THRESHOLD: float = 30.0 # Activar modo emergencia
@@ -27,7 +31,7 @@ var _fps_average: float = 60.0
 var _performance_mode: bool = false # true = modo emergencia activo
 
 # ── MultiMesh para LOD 1 (batched rendering) ──────
-var _villager_mm: Node = null # VillagerMultiMesh instance
+var _villager_mm: Node = null
 
 const INITIAL_VILLAGERS: int = 3
 const NAMES: Array[String] = [
@@ -94,11 +98,13 @@ func _process(delta: float) -> void:
 		_update_lod_levels()
 		if _villager_mm and _villager_mm.has_method("update_instances"):
 			_villager_mm.update_instances(villagers)
-	_process_contagion()
+	# Contagio — NO cada frame, cada 60 frames (~1 segundo)
+	if Engine.get_frames_drawn() % 60 == 0:
+		_process_contagion()
 
 
 func _update_lod_levels() -> void:
-	"""Asignar nivel de LOD a cada aldeano según distancia a la cámara."""
+	"""Asignar LOD (0-2) a cada aldeano según distancia a cámara."""
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if not cam: return
 	var cam_pos: Vector3 = cam.global_position
@@ -108,41 +114,52 @@ func _update_lod_levels() -> void:
 		var dist: float = cam_pos.distance_to(v.global_position)
 		var new_lod: int
 		
-		if dist < _lod_full_dist:
-			new_lod = 0 # Full: físicas + visual
-		elif dist < _lod_simplified_dist:
-			new_lod = 1 # Simplified: posición directa
+		if dist < _lod0_dist:
+			new_lod = 0  # Full
+		elif dist < _lod1_dist:
+			new_lod = 1  # Simplified + fake sway
 		else:
-			new_lod = 2 # Logic-only: invisible
+			new_lod = 2  # Invisible, IA cada 8 frames
 		
 		if v._lod_level != new_lod:
 			_apply_lod(v, new_lod)
 
 
 func _apply_lod(v: CharacterBody3D, new_lod: int) -> void:
-	"""Aplicar cambios visuales y de físicas al cambiar LOD."""
+	"""Aplicar cambios por LOD (0-2)."""
+	var old_lod: int = v._lod_level
 	v._lod_level = new_lod
 	
-	# NavigationAgent3D: desactivar para LOD 1+ (ahorra queries)
+	# NavigationAgent3D: solo activo en LOD 0
 	if v._nav_agent:
 		v._nav_agent.set_physics_process(new_lod == 0)
 	
 	var is_hidden_state: bool = v.state in [v.State.SLEEPING, v.State.HIDING]
 	
+	# Pre-positioning: snap terreno al transicionar a visible
+	if old_lod == 2 and new_lod <= 1:
+		if v._world:
+			var ty: float = v._world.get_height_cached(v.global_position.x, v.global_position.z)
+			if is_finite(ty):
+				v.global_position.y = ty
+	
+	# Reset fake transforms al volver a LOD 0
+	if old_lod >= 1 and new_lod == 0 and v._model:
+		v._model.scale = Vector3.ONE * 0.5
+		v._model.rotation.z = 0.0
+		v._model.position.y = 0.0
+	
 	if new_lod == 0:
-		# Full: modelo visible, animaciones activas, físicas completas
 		if v._model: v._model.visible = not is_hidden_state
 		if v._anim_player: v._anim_player.active = not is_hidden_state
 		if v._name_label: v._name_label.visible = not is_hidden_state
 		v.collision_layer = 0 if is_hidden_state else 2
 	elif new_lod == 1:
-		# Simplified: modelo VISIBLE pero animación congelada, sin físicas
 		if v._model: v._model.visible = not is_hidden_state
-		if v._anim_player: v._anim_player.active = false # Sin animación = gran ahorro
+		if v._anim_player: v._anim_player.active = false
 		if v._name_label: v._name_label.visible = false
 		v.collision_layer = 0
 	else:
-		# Logic-only: invisible, sin físicas
 		if v._model: v._model.visible = false
 		if v._anim_player: v._anim_player.active = false
 		if v._name_label: v._name_label.visible = false
@@ -152,35 +169,26 @@ func _apply_lod(v: CharacterBody3D, new_lod: int) -> void:
 func _update_performance_mode() -> void:
 	"""Ajuste dinámico de LOD basado en FPS promedio."""
 	if _fps_average < FPS_LOW_THRESHOLD and not _performance_mode:
-		# ── ACTIVAR modo emergencia ──
 		_performance_mode = true
-		_lod_full_dist = 5.0 # Solo animar aldeanos MUY cerca
-		_lod_simplified_dist = 20.0 # Congelar la mayoría
-		
-		# Forzar re-evaluación inmediata de todos los aldeanos
-		for v in villagers:
-			if is_instance_valid(v) and v.is_alive:
-				_apply_lod(v, v._lod_level) # Recalcular con nuevos umbrales
+		_lod0_dist = 8.0
+		_lod1_dist = 25.0
 		_update_lod_levels()
-		
 		var gm_ref = _gm
 		if gm_ref:
-			gm_ref.emit_signal("notification", "⚡ Modo rendimiento: animaciones reducidas (FPS: %d)" % int(_fps_average), "warning")
-		print("[Performance] ⚡ Modo emergencia ON — FPS: %.0f | LOD Full: %.0f → 5 | LOD Simplified: %.0f → 20" % [_fps_average, LOD_FULL_DIST_DEFAULT, LOD_SIMPLIFIED_DIST_DEFAULT])
+			gm_ref.emit_signal("notification", "⚡ Modo rendimiento (FPS: %d)" % int(_fps_average), "warning")
+		if OS.is_debug_build():
+			print("[Performance] ⚡ Emergencia ON — FPS: %.0f" % _fps_average)
 	
 	elif _fps_average > FPS_RECOVER_THRESHOLD and _performance_mode:
-		# ── DESACTIVAR modo emergencia (gradual) ──
 		_performance_mode = false
-		_lod_full_dist = LOD_FULL_DIST_DEFAULT
-		_lod_simplified_dist = LOD_SIMPLIFIED_DIST_DEFAULT
-		
-		# Restaurar LOD con valores normales
+		_lod0_dist = LOD0_DIST_DEFAULT
+		_lod1_dist = LOD1_DIST_DEFAULT
 		_update_lod_levels()
-		
 		var gm_ref = _gm
 		if gm_ref:
 			gm_ref.emit_signal("notification", "✅ Rendimiento restaurado (FPS: %d)" % int(_fps_average), "success")
-		print("[Performance] ✅ Modo emergencia OFF — FPS: %.0f | LOD restaurado a valores normales" % _fps_average)
+		if OS.is_debug_build():
+			print("[Performance] ✅ Emergencia OFF — FPS: %.0f" % _fps_average)
 
 func _on_day_changed(_day: int) -> void:
 	"""Procesar envejecimiento, embarazos y nacimientos diarios."""
@@ -369,6 +377,34 @@ func spawn_villager(pos: Vector3) -> CharacterBody3D:
 	return villager
 
 
+func debug_spawn_many(count: int = 100) -> void:
+	"""🐛 DEBUG: Spawnear N aldeanos en círculo alrededor del campamento."""
+	print("[DEBUG] 🧪 Spawneando %d aldeanos de prueba..." % count)
+	for i in count:
+		var angle: float = (float(i) / count) * TAU
+		var radius: float = randf_range(5.0, 30.0)
+		var pos := Vector3(
+			_camp_pos.x + cos(angle) * radius,
+			_camp_pos.y,
+			_camp_pos.z + sin(angle) * radius
+		)
+		if _world:
+			pos.y = _world.get_height(pos.x, pos.z)
+		spawn_villager(pos)
+	print("[DEBUG] ✅ %d aldeanos spawneados (total: %d)" % [count, villagers.size()])
+
+
+func debug_lod_stats() -> void:
+	"""🐛 DEBUG: Imprimir estadísticas de LOD."""
+	var counts: Array[int] = [0, 0, 0]
+	for v in villagers:
+		if not is_instance_valid(v) or not v.is_alive: continue
+		var lod: int = clampi(v._lod_level, 0, 2)
+		counts[lod] += 1
+	print("[LOD Stats] 📊 LOD0(full): %d | LOD1(sway): %d | LOD2(invis): %d | Total: %d | FPS: %.0f" % [
+		counts[0], counts[1], counts[2], villagers.size(), _fps_average])
+
+
 func _get_unique_name() -> String:
 	"""Obtener un nombre no repetido."""
 	var available: Array[String] = []
@@ -469,6 +505,16 @@ func serialize_all() -> Array:
 
 func load_villagers(data: Array) -> void:
 	"""Restaurar aldeanos desde partida cargada. Limpia los existentes."""
+	# Bug #113 fix: al cargar partida, initialize() NO se llama.
+	# Debemos inicializar _world y _camp_pos aquí.
+	if not _world:
+		_world = get_tree().get_first_node_in_group("world")
+		if not _world:
+			_world = get_node_or_null("/root/Main/WorldGenerator")
+	if _world and _camp_pos == Vector3.ZERO:
+		_camp_pos = _world.get_center()
+		_camp_pos.y = _world.get_height(_camp_pos.x, _camp_pos.z)
+	
 	# Limpiar aldeanos actuales
 	for v in villagers:
 		if is_instance_valid(v):

@@ -9,16 +9,32 @@ const CATALOG: Dictionary = {
 		"provides": {"housing": 5}, "storage": {"wood": 30, "stone": 10},
 		"color": Color(0.6, 0.4, 0.2), "workers": 0,
 	},
+	"hut": {
+		"name": "Choza", "icon": "🛖", "cost": {"wood": 5},
+		"provides": {"housing": 2}, "storage": {"food": 8, "water": 8, "wood": 5},
+		"color": Color(0.65, 0.5, 0.3), "workers": 0,
+	},
 	"house": {
 		"name": "Casa", "icon": "🏠", "cost": {"wood": 10, "stone": 5},
 		"provides": {"housing": 4}, "storage": {"food": 20, "water": 20, "wood": 10},
 		"color": Color(0.9, 0.7, 0.4), "workers": 0,
+	},
+	"stone_house": {
+		"name": "Casa de Piedra", "icon": "🏡", "cost": {"wood": 15, "stone": 20},
+		"provides": {"housing": 6}, "storage": {"food": 35, "water": 35, "wood": 20},
+		"color": Color(0.75, 0.72, 0.68), "workers": 0,
 	},
 	"lumberjack": {
 		"name": "Leñador", "icon": "🪓", "cost": {"wood": 8},
 		"provides": {}, "storage": {"wood": 20},
 		"color": Color(0.5, 0.3, 0.1), "workers": 1, "max_workers": 2, "max_count": 2,
 		"work_radius": 16.0, "job_type": "lumberjack",
+	},
+	"miner_hut": {
+		"name": "Minero", "icon": "⛏️", "cost": {"wood": 10, "stone": 5},
+		"provides": {}, "storage": {"stone": 30},
+		"color": Color(0.45, 0.42, 0.48), "workers": 1, "max_workers": 2, "max_count": 2,
+		"work_radius": 18.0, "job_type": "miner",
 	},
 	"well": {
 		"name": "Pozo", "icon": "🪣", "cost": {"wood": 5, "stone": 10},

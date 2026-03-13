@@ -12,6 +12,8 @@ const MODEL_WELL: String = "res://assets/buildings/well.glb"
 const MODEL_STOREHOUSE: String = "res://assets/buildings/storehouse.glb"
 const MODEL_GRANARY: String = "res://assets/buildings/granary.glb"
 const MODEL_FORAGER: String = "res://assets/buildings/forager_hut.glb"
+const MODEL_HUT: String = "res://assets/buildings/hut.glb"
+const MODEL_MINER_HUT: String = "res://assets/buildings/miner_hut.glb"
 
 
 static func create_building_visual(btype: String, pos: Vector3, data: Dictionary) -> Node3D:
@@ -20,14 +22,26 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 	root.name = "Building_%s" % btype
 	
 	match btype:
+		"hut":
+			_try_load_model(root, MODEL_HUT, 0.5)
+			if root.get_child_count() == 0:
+				make_cabin(root, Color(0.65, 0.5, 0.3))
 		"house":
 			_try_load_model(root, MODEL_HOUSE, 0.5)
 			if root.get_child_count() == 0:
 				make_house(root, Color(0.85, 0.7, 0.4))
+		"stone_house":
+			_try_load_model(root, MODEL_HOUSE, 0.65)
+			if root.get_child_count() == 0:
+				make_house(root, Color(0.75, 0.72, 0.68))
 		"lumberjack":
 			_try_load_model(root, MODEL_LUMBERJACK, 0.6)
 			if root.get_child_count() == 0:
 				make_cabin(root, Color(0.4, 0.25, 0.12))
+		"miner_hut":
+			_try_load_model(root, MODEL_MINER_HUT, 0.55)
+			if root.get_child_count() == 0:
+				make_cabin(root, Color(0.45, 0.42, 0.48))
 		"well":
 			_try_load_model(root, MODEL_WELL, 0.5)
 			if root.get_child_count() == 0:
@@ -236,12 +250,24 @@ static func create_ghost(btype: String, data: Dictionary) -> Node3D:
 	ghost.name = "BuildGhost"
 	
 	match btype:
+		"hut":
+			_try_load_model(ghost, MODEL_HUT, 0.5)
+			if ghost.get_child_count() == 0:
+				make_cabin(ghost, Color(0.65, 0.5, 0.3))
 		"house":
 			make_house(ghost, Color(0.85, 0.7, 0.4))
+		"stone_house":
+			_try_load_model(ghost, MODEL_HOUSE, 0.65)
+			if ghost.get_child_count() == 0:
+				make_house(ghost, Color(0.75, 0.72, 0.68))
 		"lumberjack":
 			_try_load_model(ghost, MODEL_LUMBERJACK, 0.6)
 			if ghost.get_child_count() == 0:
 				make_cabin(ghost, Color(0.4, 0.25, 0.12))
+		"miner_hut":
+			_try_load_model(ghost, MODEL_MINER_HUT, 0.55)
+			if ghost.get_child_count() == 0:
+				make_cabin(ghost, Color(0.45, 0.42, 0.48))
 		"well":
 			make_well(ghost)
 		"storehouse":

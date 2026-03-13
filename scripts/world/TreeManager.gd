@@ -350,3 +350,68 @@ func remove_tree(tree_index: int) -> void:
 	if tree_index < 0 or tree_index >= trees.size(): return
 	if trees[tree_index].status != "alive": return
 	harvest_tree(tree_index)
+
+
+## ═══════════════════════════════════════════════════════════
+##  SAVE / LOAD
+## ═══════════════════════════════════════════════════════════
+
+func serialize() -> Dictionary:
+	"""Guardar árboles no-alive (talados/tocones). Los alive se regeneran del seed."""
+	var modified: Array = []
+	for i in trees.size():
+		var t: Dictionary = trees[i]
+		if t.status != "alive":
+			modified.append({
+				"idx": i,
+				"status": t.status,
+				"regrow_timer": t.regrow_timer,
+			})
+	return {"modified_trees": modified}
+
+
+func deserialize(data: Dictionary) -> void:
+	"""Restaurar árboles talados/tocones desde save."""
+	if not _initialized: return
+	var modified: Array = data.get("modified_trees", [])
+	for entry in modified:
+		var idx: int = entry.get("idx", -1)
+		if idx < 0 or idx >= trees.size(): continue
+		var tree: Dictionary = trees[idx]
+		var saved_status: String = entry.get("status", "alive")
+		
+		if saved_status == "stump" or saved_status == "regrowing":
+			# Ocultar el árbol en el MultiMesh
+			var hidden_xform := Transform3D(Basis().scaled(Vector3.ONE * 0.01), tree.position)
+			if is_instance_valid(tree.get("mm_node")):
+				tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, hidden_xform)
+			
+			tree.status = "stump"
+			tree.regrow_timer = entry.get("regrow_timer", 60.0)
+			
+			# Crear tocón visual
+			if not _stump_scenes.is_empty() and _world:
+				var forest_node: Node3D = _world.get_node_or_null("Forest")
+				if forest_node:
+					var stump: Node3D = _stump_scenes[randi() % _stump_scenes.size()].instantiate()
+					stump.position = tree.position
+					stump.rotation.y = randf() * TAU
+					stump.scale = Vector3.ONE * clampf(tree.size * 0.5, 0.4, 1.2)
+					forest_node.add_child(stump)
+					tree.stump_node = stump
+			
+			if idx not in _regrowing_stumps:
+				_regrowing_stumps.append(idx)
+		
+		elif saved_status == "falling":
+			# Simplificar: un árbol "falling" al cargar → ya cayó → stump
+			var hidden_xform := Transform3D(Basis().scaled(Vector3.ONE * 0.01), tree.position)
+			if is_instance_valid(tree.get("mm_node")):
+				tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, hidden_xform)
+			tree.status = "stump"
+			tree.regrow_timer = REGROW_TIME[tree.wood_type]
+			if idx not in _regrowing_stumps:
+				_regrowing_stumps.append(idx)
+	
+	if OS.is_debug_build():
+		print("[Árboles] 🔄 Restaurados %d árboles talados/tocones" % modified.size())

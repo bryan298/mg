@@ -144,6 +144,9 @@ void fragment() {
 func _process(delta: float) -> void:
 	if not _world or not _cam_indicator: return
 	
+	# Throttle: no necesita actualizar cada frame
+	if Engine.get_frames_drawn() % 3 != 0: return
+	
 	# Actualizar posición de cámara
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam:
@@ -154,7 +157,7 @@ func _process(delta: float) -> void:
 		_cam_indicator.position = Vector2(px, pz)
 	
 	# Redibujar entidades cada 0.5 segundos (no cada frame)
-	_update_timer -= delta
+	_update_timer -= delta * 3.0  # Compensar por throttle
 	if _update_timer <= 0.0:
 		_update_timer = 0.5
 		if _entity_canvas:

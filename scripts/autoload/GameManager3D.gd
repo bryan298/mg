@@ -190,6 +190,10 @@ func deserialize(data: Dictionary) -> void:
 	max_population = data.get("max_population", 0)
 	villagers_died = data.get("villagers_died", 0)
 	game_speed = data.get("game_speed", 1.0)
+	# Bug #113 fix: nunca cargar partida pausada
+	if game_speed <= 0.0 and not is_game_over:
+		game_speed = 1.0
+	Engine.time_scale = game_speed if game_speed > 0.0 else 1.0
 	day_duration = data.get("day_duration", 480.0)
 	base_storage_cap = data.get("base_storage_cap", base_storage_cap)
 	bonus_storage = data.get("bonus_storage", bonus_storage)

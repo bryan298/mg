@@ -33,11 +33,11 @@ func try_eat() -> void:
 		v.state_timer = 2.0
 		return
 	
-	# ── 2. PANTRY DEL HOGAR (CÓDIGO VIEJO) ──
+	# ── 2. PANTRY DEL HOGAR (solo casas reales, NO camp) ──
 	# La comida del hogar ahora requiere una reserva previa antes de caminar.
-	# Si estamos aquí sin haber reservado ('home_food' en pocket, lo manejamos arriba)
-	# Si estamos aquí es porque llegamos a casa. Consumiremos la reserva.
-	if not v.home_ref.is_empty() and v.home_ref.has("pantry"):
+	# El campamento usa el almacén global (FoodManager) directamente.
+	var _home_type: String = v.home_ref.get("type", "")
+	if _home_type in ["hut", "house", "stone_house"] and v.home_ref.has("pantry"):
 		var pantry = v.home_ref["pantry"]
 		var pantry_food: int = pantry.get("food", 0)
 		var pantry_reserved: int = pantry.get("reserved_food", 0)
@@ -58,9 +58,10 @@ func try_eat() -> void:
 			v.state_timer = 2.5
 			return
 	
-	# ── 3. ALMACÉN DE LA ALDEA (FoodManager) - Solo si no tiene casa ──
-	# Housed villagers can only eat from home pantry or pocket!
-	if v.home_ref.is_empty():
+	# ── 3. ALMACÉN DE LA ALDEA (FoodManager) - Camp o sin casa ──
+	# Aldeanos en casas reales comen de su pantry (paso 2).
+	# Aldeanos en camp o sin hogar comen del almacén global.
+	if v.home_ref.is_empty() or _home_type == "camp":
 		var fm = v._fm
 		if fm and fm.has_method("villager_eat"):
 			var result: Dictionary = fm.villager_eat(v)
@@ -128,6 +129,9 @@ func consume_food() -> void:
 
 func try_reserve_home_ration() -> bool:
 	if v.home_ref.is_empty() or not v.home_ref.has("pantry"): return false
+	# Solo casas reales reservan pantry; camp come del almacén global
+	var ht: String = v.home_ref.get("type", "")
+	if ht not in ["house", "stone_house"]: return false
 	
 	var pantry = v.home_ref["pantry"]
 	var food: int = pantry.get("food", 0)

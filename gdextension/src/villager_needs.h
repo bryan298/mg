@@ -97,7 +97,7 @@ public:
 
     void tick(int state, double delta, bool is_night, int season,
              bool has_home, bool has_job, bool home_has_firewood,
-             int home_quality, int population);
+             int home_quality, int population, bool is_raining);
 
     void feed(double amount);
     void drink(double amount);

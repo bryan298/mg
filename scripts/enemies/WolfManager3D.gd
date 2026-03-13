@@ -14,8 +14,8 @@ var _wolf_pool: Array[CharacterBody3D] = [] # Pool de lobos reciclables
 
 var _spawn_timer: float = 30.0 # Primer check a los 30s
 
-const DEN_MIN_DIST_FROM_CAMP: float = 40.0
-const DEN_MAX_DIST_FROM_CAMP: float = 80.0
+const DEN_MIN_DIST_FROM_CAMP: float = 70.0
+const DEN_MAX_DIST_FROM_CAMP: float = 120.0
 const MAX_DENS: int = 3
 
 # ── Lobos base por guarida según estación ────────────────────
@@ -70,7 +70,17 @@ func _ready() -> void:
 
 
 func _create_dens() -> void:
-	var camp_pos: Vector3 = _world.get_center()
+	# Bug fix: usar posición REAL del campamento, NO el centro del mapa
+	var bm = get_node_or_null("/root/Main/BuildingManager")
+	if not bm:
+		bm = get_tree().get_first_node_in_group("building_manager")
+	
+	var camp_pos: Vector3 = Vector3.ZERO
+	if bm and bm.has_method("get_camp_pos"):
+		camp_pos = bm.get_camp_pos()
+	elif _world:
+		camp_pos = _world.get_center()
+	
 	var season: int = _gm.season if _gm else 1
 
 	for _i in range(MAX_DENS):
@@ -88,6 +98,17 @@ func _create_dens() -> void:
 
 			pos.y = _world.get_height(pos.x, pos.z)
 
+			# Verificar distancia mínima contra TODOS los edificios del jugador
+			var too_close_to_buildings: bool = false
+			if bm:
+				for building in bm.placed_buildings:
+					var bpos: Vector3 = building.get("position", Vector3.ZERO)
+					if bpos.distance_to(pos) < DEN_MIN_DIST_FROM_CAMP * 0.7:
+						too_close_to_buildings = true
+						break
+			if too_close_to_buildings: continue
+
+			# Verificar distancia mínima entre guaridas
 			var too_close: bool = false
 			for den in dens:
 				if den["position"].distance_to(pos) < 25.0:
@@ -126,7 +147,7 @@ func _create_den_visual(pos: Vector3) -> void:
 		var packed: PackedScene = load(model_path)
 		if packed:
 			var model: Node3D = packed.instantiate()
-			model.scale = Vector3.ONE * 2.0
+			model.scale = Vector3.ONE * 0.6
 			den_node.add_child(model)
 	else:
 		# Fallback: piedras procedurales
@@ -361,3 +382,75 @@ func get_wolf_count() -> int:
 	for den in dens:
 		total += den["wolves"].size()
 	return total
+
+
+## ═══════════════════════════════════════════════════════════
+##  SAVE / LOAD
+## ═══════════════════════════════════════════════════════════
+
+func serialize() -> Dictionary:
+	"""Guardar guaridas y lobos vivos."""
+	var dens_data: Array = []
+	for den in dens:
+		var wolves_data: Array = []
+		for w in den["wolves"]:
+			if is_instance_valid(w) and w.is_alive:
+				wolves_data.append({
+					"type": w.wolf_type,
+					"health": w.health,
+					"px": w.global_position.x,
+					"py": w.global_position.y,
+					"pz": w.global_position.z,
+				})
+		dens_data.append({
+			"px": den["position"].x,
+			"py": den["position"].y,
+			"pz": den["position"].z,
+			"max_wolves": den["max_wolves"],
+			"base_max": den["base_max"],
+			"wolves": wolves_data,
+		})
+	return {"dens": dens_data}
+
+
+func deserialize(data: Dictionary) -> void:
+	"""Restaurar guaridas y lobos desde save."""
+	# Limpiar lobos existentes (spawneados por _ready)
+	for den in dens:
+		for w in den["wolves"]:
+			if is_instance_valid(w):
+				w.queue_free()
+		den["wolves"].clear()
+	dens.clear()
+	# Limpiar guaridas visuales (hijas directas tipo Node3D)
+	for child in get_children():
+		if child is CharacterBody3D or child is Node3D:
+			child.queue_free()
+	_wolf_pool.clear()
+	
+	var dens_data: Array = data.get("dens", [])
+	for den_d in dens_data:
+		var pos := Vector3(den_d.get("px", 0), den_d.get("py", 0), den_d.get("pz", 0))
+		var den: Dictionary = {
+			"position": pos,
+			"wolves": [] as Array[CharacterBody3D],
+			"max_wolves": den_d.get("max_wolves", 3),
+			"base_max": den_d.get("base_max", 3),
+		}
+		dens.append(den)
+		_create_den_visual(pos)
+		
+		# Restaurar lobos
+		var wolves_data: Array = den_d.get("wolves", [])
+		for wd in wolves_data:
+			var wtype: String = wd.get("type", "normal")
+			_spawn_wolf_at_den(den, wtype)
+			# Aplicar posición y health
+			if not den["wolves"].is_empty():
+				var wolf = den["wolves"][den["wolves"].size() - 1]
+				if is_instance_valid(wolf):
+					wolf.global_position = Vector3(wd.get("px", pos.x), wd.get("py", pos.y), wd.get("pz", pos.z))
+					wolf.health = wd.get("health", wolf.health)
+	
+	if OS.is_debug_build():
+		print("[Lobos] 🔄 Restauradas %d guaridas con lobos" % dens.size())

@@ -82,7 +82,7 @@ func decide_action() -> void:
 	# PRIORIDAD 4: Abastecer Casa (Manor Lords style) — SOLO casas, NO campamento
 	gm = v._gm
 	var _home_type: String = v.home_ref.get("type", "")
-	if gm and _home_type in ["house", "stone_house"] and v.home_ref.has("pantry"):
+	if gm and _home_type in ["hut", "house", "stone_house"] and v.home_ref.has("pantry"):
 		var pantry: Dictionary = v.home_ref["pantry"]
 		var storage_cap: Dictionary = v.home_ref.get("data", {}).get("storage", {})
 		
@@ -121,7 +121,9 @@ func decide_action() -> void:
 
 	
 	# PRIORIDAD 4.5: CONSTRUCCIÓN — llevar recursos o construir
-	if v.needs.energy > 30.0 and v.needs.age_category == "adult":
+	# No construir de noche — los aldeanos deben dormir
+	var _is_night_now: bool = gm.is_night() if gm else false
+	if v.needs.energy > 30.0 and v.needs.age_category == "adult" and not _is_night_now:
 		if _bm:
 			# Primero: ¿hay sitios que necesiten recursos?
 			var site_res: Dictionary = _bm.get_site_needing_resources()
@@ -160,6 +162,13 @@ func decide_action() -> void:
 	if v.job == "farmer" and not v.workplace_ref.is_empty() and v.workplace_ref.get("active", false) and v.needs.energy > 25.0:
 		v._change_state(FarmerState.new(v))
 		v.state = v.State.FARMER_SEARCH
+		v._idle_time = 0.0
+		return
+	
+	# PRIORIDAD 5.8: Trabajo asignado como minero (requiere miner_hut activa)
+	if v.job == "miner" and not v.workplace_ref.is_empty() and v.workplace_ref.get("active", false) and v.needs.energy > 25.0:
+		v._change_state(MinerState.new(v))
+		v.state = v.State.MINER_SEARCH
 		v._idle_time = 0.0
 		return
 	

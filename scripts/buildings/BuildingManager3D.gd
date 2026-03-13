@@ -29,11 +29,18 @@ func _ready() -> void:
 	_progress_ui = PUIClass.new(self )
 
 
-func initialize() -> void:
-	"""Llamar DESPUÉS de que el mundo esté completamente generado."""
+func initialize_world_ref() -> void:
+	"""Solo obtener referencia al mundo (para cargar partida sin crear campamento)."""
 	_world = get_tree().get_first_node_in_group("world")
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
+	if OS.is_debug_build():
+		print("[Build] 🌍 World ref inicializado (sin campamento) — _world=%s" % str(_world != null))
+
+
+func initialize() -> void:
+	"""Llamar DESPUÉS de que el mundo esté completamente generado (solo juego nuevo)."""
+	initialize_world_ref()
 	
 	# Registrar el campamento en la posición correcta
 	if _world:
@@ -380,11 +387,87 @@ func get_construction_at(pos: Vector3, max_dist: float = 5.0) -> Dictionary:
 	return best
 
 
+# ═══ DEMOLICIÓN ═══
+
+func demolish_building(building: Dictionary) -> bool:
+	"""Demoler un edificio. Devuelve 50% de recursos. No permite demoler camp."""
+	if building.is_empty(): return false
+	if building.get("type", "") == "camp": return false
+	if not building.get("active", false): return false
+	
+	var btype: String = building.get("type", "")
+	var data: Dictionary = building.get("data", {})
+	var gm = get_node_or_null("/root/GameManager3D")
+	
+	# 1. Desasignar workers
+	var workers: Array = building.get("workers", [])
+	for w in workers:
+		if is_instance_valid(w):
+			_unassign_single_worker(w)
+	building["workers"] = []
+	
+	# 2. Reubicar aldeanos que viven aquí
+	var vm = get_node_or_null("/root/Main/VillagerManager")
+	if vm:
+		for v in vm.villagers:
+			if not is_instance_valid(v) or not v.is_alive: continue
+			if v.home_ref == building:
+				v.home_ref = {}
+				v.home_pos = vm._camp_pos
+				# Buscar alternative housing
+				for b in placed_buildings:
+					if not b["active"]: continue
+					if b["type"] in ["camp", "hut", "house", "stone_house"]:
+						var cap: int = b["data"].get("provides", {}).get("housing", 0)
+						var occupants: Array = b.get("occupants", [])
+						if occupants.size() < cap:
+							v.home_ref = b
+							v.home_pos = b["position"]
+							occupants.append(v)
+							b["occupants"] = occupants
+							break
+	
+	# 3. Devolver 50% de recursos
+	var cost: Dictionary = data.get("cost", {})
+	for res in cost:
+		var refund: int = int(cost[res] * 0.5)
+		if refund > 0 and gm:
+			gm.add_resource(res, refund)
+	
+	# 4. Destruir nodo visual
+	var visual: Node3D = building.get("node", null)
+	if is_instance_valid(visual):
+		visual.queue_free()
+	
+	# 5. Marcar como inactivo y remover de la lista
+	building["active"] = false
+	placed_buildings.erase(building)
+	
+	# 6. Notificar
+	var icon: String = data.get("icon", "🏠")
+	var name_str: String = data.get("name", "Edificio")
+	var refund_str: String = ""
+	for res in cost:
+		var refund: int = int(cost[res] * 0.5)
+		if refund > 0:
+			refund_str += " %s×%d" % [res, refund]
+	if gm:
+		gm.emit_signal("notification",
+			"🗑️ %s %s demolido%s" % [icon, name_str, " → recuperaste" + refund_str if refund_str != "" else ""], "warning")
+	
+	if OS.is_debug_build():
+		print("[Edificios] 🗑️ Demolido: %s en %s" % [btype, building.get("position", Vector3.ZERO)])
+	
+	return true
+
+
 # ═══ Serialización (Save/Load) ═══
 
 func serialize() -> Dictionary:
 	var buildings_data: Array = []
 	for b in placed_buildings:
+		# Bug #113 fix: los caminos se serializan en RoadPlacement, no aquí
+		if b.get("type", "") == "road": continue
 		var bd_entry: Dictionary = {
 			"type": b["type"],
 			"position": {"x": b["position"].x, "y": b["position"].y, "z": b["position"].z},
@@ -458,6 +541,8 @@ func deserialize(data: Dictionary) -> void:
 				pos.y = terrain_y
 		
 		var btype: String = bd.get("type", "camp")
+		# Bug #113 fix: roads se restauran via RoadPlacement.deserialize()
+		if btype == "road": continue
 		var bdata: Dictionary = BD.get_building(btype)
 		# Bug #16 fix: restaurar housing_total si fue guardado
 		var final_bdata: Dictionary = bdata.duplicate(true)

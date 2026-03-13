@@ -25,8 +25,8 @@ func setup_noise() -> void:
 	# Bosque — parches irregulares
 	w._forest_noise = make_noise(FastNoiseLite.TYPE_SIMPLEX_SMOOTH, randi(), 0.007, 4)
 
-	# Río — meandro lento
-	w._river_noise  = make_noise(FastNoiseLite.TYPE_SIMPLEX_SMOOTH, w._river_seed, 0.01, 3)
+	# Río — meandros naturales (frecuencia alta para curvas visibles)
+	w._river_noise  = make_noise(FastNoiseLite.TYPE_SIMPLEX_SMOOTH, w._river_seed, 1.0, 3)
 
 	# Humedad
 	w._moisture_noise = make_noise(FastNoiseLite.TYPE_SIMPLEX_SMOOTH, randi(), 0.006, 3)

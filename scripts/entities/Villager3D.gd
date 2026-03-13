@@ -27,6 +27,8 @@ enum State {
 	FORAGER_SEARCH, FORAGER_WALK, FORAGER_GATHER, FORAGER_RETURN,
 	# Granjero (Farmer)
 	FARMER_SEARCH, FARMER_WALK, FARMER_WORK, FARMER_RETURN,
+	# Minero (Miner)
+	MINER_SEARCH, MINER_WALK, MINER_MINE, MINER_RETURN,
 }
 
 signal before_death(node: CharacterBody3D)
@@ -84,6 +86,7 @@ var _gm: Node = null
 var _vm: Node = null
 var _fm: Node = null
 var _tm: Node = null
+var _rm: Node = null
 var _bm: Node = null
 var _bpm: Node = null
 var _camp_pos: Vector3 = Vector3.ZERO
@@ -93,6 +96,9 @@ var _idle_time: float = 0.0
 # ── Leñador (accedidos por VillagerWork/LumberjackState) ──
 var _target_tree_idx: int = -1
 var _chop_timer: float = 0.0
+# ── Minero (accedidos por MinerState) ──
+var _target_deposit_idx: int = -1
+var _mine_timer: float = 0.0
 var _last_food_name: String = ""
 var _last_food_icon: String = ""
 var _last_food_id: String = ""
@@ -114,20 +120,26 @@ var _decision: VillagerDecision = null # Helper: decisiones
 
 # ── LOD (Level of Detail) para escalabilidad 500+ ─────
 # 0 = Full: físicas completas + modelo + animaciones
-# 1 = Simplified: posición directa, sin move_and_slide, sin AnimationPlayer
-# 2 = Logic-only: invisible, solo IA cada 6 frames
+# 1 = Simplified: posición directa, fake sway/walk, sin AnimationPlayer
+# 2 = Logic-only: invisible, solo IA cada 8 frames
 var _lod_level: int = 0
+var _lod_time_offset: float = 0.0 # Offset único para fake animations (anti-sync)
+var _ws: Node = null  # WeatherSystem — cacheado
+var _tracker: Node = null  # EntityTracker — cacheado
 
 
 func _ready() -> void:
 	_main = get_node_or_null("/root/Main")
 	_gm = get_node_or_null("/root/GameManager3D")
+	_tracker = get_node_or_null("/root/EntityTracker")
 	if _main:
 		_vm = _main.get_node_or_null("VillagerManager")
 		_fm = _main.get_node_or_null("FoodManager")
 		_tm = _main.get_node_or_null("TreeManager")
+		_rm = _main.get_node_or_null("RockManager")
 		_bm = _main.get_node_or_null("BuildingManager")
 		_bpm = _main.get_node_or_null("BerryPatchManager")
+		_ws = _main.get_node_or_null("WeatherSystem")
 		if not _world:
 			_world = _main.get_node_or_null("WorldGenerator")
 
@@ -185,6 +197,9 @@ func _ready() -> void:
 		home_pos = _camp_pos
 	state_timer = randf_range(0.5, 2.0)
 	
+	# LOD: offset único con golden ratio → distribución cuasi-perfecta entre NPCs
+	_lod_time_offset = fmod(float(get_instance_id()) * 0.618033988, 1.0) * TAU
+	
 	# Inicializar State Machine
 	current_state = IdleState.new(self )
 	current_state.enter()
@@ -205,7 +220,7 @@ func _physics_process(delta: float) -> void:
 	# delta ya viene escalado por Engine.time_scale
 	
 	state_timer -= delta
-	_anim_timer += delta
+	_anim_timer = fmod(_anim_timer + delta, TAU * 100.0) # Wrap para evitar overflow float
 	_state_time += delta # Acumulador anti-stuck
 	if _eat_cooldown > 0.0: _eat_cooldown -= delta
 	
@@ -215,7 +230,7 @@ func _physics_process(delta: float) -> void:
 	var my_offset: int = get_instance_id() % 4
 	var is_ai_frame: bool = (frame % 4) == my_offset
 	
-	# ══ LOD 2: solo IA cada 6 frames, invisible ══
+	# ══ LOD 2: invisible, IA cada 8 frames ══
 	if _lod_level == 2:
 		if (frame % 8) == (get_instance_id() % 8):
 			var ai_delta: float = delta * 8.0
@@ -231,14 +246,13 @@ func _physics_process(delta: float) -> void:
 				if btype == "stone_house": hq = 3
 				elif btype == "house": hq = 2
 				else: hq = 1
-			needs.tick(state, ai_delta, is_night, season, has_home, job != "idle", has_firewood, hq, pop)
+			var rain: bool = _ws.is_raining if _ws else false
+			needs.tick(state, ai_delta, is_night, season, has_home, job != "idle", has_firewood, hq, pop, rain)
 			_check_schedule()
-			# Ejecutar state machine con delta compensado
 			if current_state:
 				var result: VillagerState = current_state.physics_update(ai_delta)
 				if result:
 					_change_state(result)
-			# Mover con posición directa si tiene velocidad
 			var spd: float = Vector2(velocity.x, velocity.z).length()
 			if spd > 0.1:
 				global_position += Vector3(velocity.x, 0, velocity.z) * ai_delta
@@ -261,9 +275,11 @@ func _physics_process(delta: float) -> void:
 			var btype: String = home_ref.get("type", "camp")
 			if btype == "stone_house": hq = 3
 			elif btype == "house": hq = 2
-			else: hq = 1
+			elif btype == "hut": hq = 1
+			else: hq = 0 # camp
 		
-		needs.tick(state, ai_delta, is_night, season, has_home, job != "idle", has_firewood, hq, pop)
+		var rain: bool = _ws.is_raining if _ws else false
+		needs.tick(state, ai_delta, is_night, season, has_home, job != "idle", has_firewood, hq, pop, rain)
 		
 		# Detección de lobos (costoso)
 		_detect_wolves(ai_delta)
@@ -283,18 +299,39 @@ func _physics_process(delta: float) -> void:
 	# Máquina de estados — movimiento cada frame para fluidez
 	_run_state(delta, speed)
 	
-	# ══ LOD 1: movimiento directo sin físicas ══
+	# ══ LOD 1: movimiento directo + fake life (sin AnimationPlayer) ══
 	if _lod_level == 1:
 		var spd_flat: float = Vector2(velocity.x, velocity.z).length()
 		if spd_flat > 0.1:
+			# Movimiento directo 1:1 (misma velocidad que LOD 0)
 			global_position += Vector3(velocity.x, 0, velocity.z) * delta
+			# Rotación suave hacia dirección de movimiento
+			var dir := Vector3(velocity.x, 0, velocity.z).normalized()
+			if dir.length_squared() > 0.01:
+				rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 8.0 * delta)
+			# Fake walk bob: bounce vertical que simula Walk animation
+			if _model:
+				var walk_t: float = _anim_timer * 6.0 + _lod_time_offset
+				_model.position.y = abs(sin(walk_t)) * 0.015
+				# Sway lateral al caminar
+				_model.rotation.z = sin(walk_t * 0.5) * 0.03
+		else:
+			# Fake idle: breathing + sway (se ve VIVO, no estatua)
+			if _model:
+				var t: float = _anim_timer + _lod_time_offset
+				# Respiración: escala Y sutil (±1.5%)
+				_model.scale.y = 0.5 + sin(t * 2.0) * 0.008
+				# Sway lateral (±1.5°)
+				_model.rotation.z = sin(t * 0.7 + 1.3) * 0.026
+				# Micro head bob
+				_model.position.y = sin(t * 1.5 + 2.7) * 0.004
 		velocity.x = 0
 		velocity.z = 0
-		# Terreno simplificado: solo cada 3 frames
+		# Terreno simplificado: solo cada 4 frames, con lerp suave
 		if is_ai_frame and _world:
 			var ty: float = _world.get_height_cached(global_position.x, global_position.z)
 			if is_finite(ty):
-				global_position.y = ty
+				global_position.y = lerp(global_position.y, ty, 6.0 * delta * 4.0)
 			if not global_position.is_finite() or global_position.y < -50.0:
 				global_position = Vector3(_camp_pos.x, 0.0, _camp_pos.z)
 		return
@@ -340,6 +377,7 @@ func _check_schedule() -> void:
 		State.LUMBERJACK_SEARCH, State.LUMBERJACK_WALK, State.LUMBERJACK_CHOP, State.LUMBERJACK_RETURN,
 		State.FORAGER_SEARCH, State.FORAGER_WALK, State.FORAGER_GATHER, State.FORAGER_RETURN,
 		State.FARMER_SEARCH, State.FARMER_WALK, State.FARMER_WORK, State.FARMER_RETURN,
+		State.MINER_SEARCH, State.MINER_WALK, State.MINER_MINE, State.MINER_RETURN,
 		State.FETCHING_WATER, State.CARRYING_WATER, State.FETCHING_FOOD,
 		State.SLEEPING, State.EATING, State.DRINKING, State.DEPOSITING,
 		State.RESTING_SIT, State.FLEEING_WOLF, State.HIDING,

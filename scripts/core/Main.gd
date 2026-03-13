@@ -17,7 +17,7 @@ func _ready() -> void:
 	var sm = get_node_or_null("/root/SaveManager")
 	var is_loading_save: bool = sm != null and sm._pending_load_slot >= 0
 	
-	# Si estamos cargando, usar el seed del save ANTES de generar mundo
+	# Si estamos cargando, usar el seed y center del save ANTES de generar mundo
 	if is_loading_save and world_generator:
 		var save_seed: int = sm.get_save_seed(sm._pending_load_slot)
 		if save_seed > 0:
@@ -25,6 +25,12 @@ func _ready() -> void:
 			seed(save_seed)
 			if OS.is_debug_build():
 				print("[Main] 🔄 Cargando partida — Seed restaurado: %d" % save_seed)
+		# Bug #113 fix: restaurar posición del centro del campamento
+		var save_center: Vector3 = sm.get_save_center(sm._pending_load_slot)
+		if save_center != Vector3.ZERO:
+			world_generator._center = save_center
+			if OS.is_debug_build():
+				print("[Main] 🏕️ Centro restaurado: (%.0f, %.0f)" % [save_center.x, save_center.z])
 	
 	# 1. Generar mundo PRIMERO (async con loading bar real)
 	if world_generator and world_generator.has_method("generate_world"):
@@ -49,13 +55,28 @@ func _ready() -> void:
 	if farm_mgr and farm_mgr.has_method("initialize"):
 		farm_mgr.initialize()
 	
-	# 4. Inicializar BuildingManager (registrar campamento con posición real)
+	# 3.5. Inicializar sistema de clima (lluvia real)
+	var weather = get_node_or_null("WeatherSystem")
+	if not weather:
+		var WeatherScript = load("res://scripts/world/WeatherSystem.gd")
+		if WeatherScript:
+			weather = Node3D.new()
+			weather.set_script(WeatherScript)
+			weather.name = "WeatherSystem"
+			add_child(weather)
+	
+	# 4. Inicializar BuildingManager
 	var bm = get_node_or_null("BuildingManager")
-	if bm and bm.has_method("initialize"):
-		bm.initialize()
 	
 	if is_loading_save:
-		# ── CARGA DE PARTIDA: restaurar estado AHORA (no esperar 3s) ──
+		# ── CARGA DE PARTIDA ──
+		# Bug #113 fix: NO llamar bm.initialize() al cargar partida.
+		# initialize() registra un campamento nuevo, causando duplicados y
+		# desplazando todos los home_building_idx de los aldeanos.
+		# Solo inicializar la referencia al mundo (necesaria para get_height).
+		if bm and bm.has_method("initialize_world_ref"):
+			bm.initialize_world_ref()
+		
 		var slot: int = sm._pending_load_slot
 		sm._pending_load_slot = -1
 		sm._pending_load_timer = -1.0
@@ -64,7 +85,9 @@ func _ready() -> void:
 		if OS.is_debug_build():
 			print("[Main] ✅ Partida cargada inmediatamente (sin delay)")
 	else:
-		# ── JUEGO NUEVO: spawnar aldeanos y recursos por defecto ──
+		# ── JUEGO NUEVO: registrar campamento + spawnar aldeanos ──
+		if bm and bm.has_method("initialize"):
+			bm.initialize()
 		var vm = get_node_or_null("VillagerManager")
 		if vm and vm.has_method("initialize"):
 			vm.initialize()

@@ -105,11 +105,15 @@ func _on_day_changed(_day: int) -> void:
 	if not gm: return
 	var current_day: int = gm.day
 	var current_season: int = gm.season
-	var is_raining: bool = _check_rain(current_day)
 	
-	# Notificar lluvia
-	if is_raining and not farms.is_empty():
-		gm.emit_signal("notification", "🌧️ Está lloviendo — los cultivos se riegan solos", "info")
+	# Usar WeatherSystem real para saber si llueve (ya no es ficticio)
+	var ws = get_node_or_null("/root/Main/WeatherSystem")
+	var is_raining: bool = false
+	if ws and ws.has_method("will_rain_today"):
+		is_raining = ws.will_rain_today()
+	else:
+		# Fallback si WeatherSystem no existe todavía
+		is_raining = _check_rain(current_day)
 	
 	var season_decay_mult: float = SEASON_MOISTURE_DECAY.get(current_season, 1.0)
 	
@@ -228,37 +232,44 @@ func _tick_plot(plot: Dictionary, current_day: int, current_season: int,
 
 
 ## ═══════════════════════════════════════════════════════════
-##  LLUVIA DETERMINÍSTICA
+##  LLUVIA — Delegada al WeatherSystem real
 ## ═══════════════════════════════════════════════════════════
 
 func _check_rain(day: int) -> bool:
-	"""Lluvia basada en seed del mundo + día.
-	NUNCA usa randf() — resultado es reproducible entre sesiones."""
+	"""Fallback: lluvia determinística si WeatherSystem no existe.
+	En condiciones normales, se usa WeatherSystem.will_rain_today()."""
 	var world_seed: int = 0
 	if _world and "master_seed" in _world:
 		world_seed = _world.master_seed
-	
-	# Hash determinístico: seed + día → siempre mismo resultado
 	var hash_val: int = hash(world_seed * 31 + day * 7)
 	var rain_chance: float = 0.3
-	
 	var gm = get_node_or_null("/root/GameManager3D")
 	if gm:
 		match gm.season:
-			0: rain_chance = 0.4   # Primavera: más lluvia
-			1: rain_chance = 0.2   # Verano: menos lluvia
-			2: rain_chance = 0.35  # Otoño: moderada
-			3: rain_chance = 0.15  # Invierno: poca
-	
+			0: rain_chance = 0.4
+			1: rain_chance = 0.15
+			2: rain_chance = 0.35
+			3: rain_chance = 0.10
 	return (abs(hash_val) % 100) < int(rain_chance * 100)
 
 
 func is_raining_today() -> bool:
-	"""API pública para que otros sistemas sepan si llueve."""
+	"""¿Está lloviendo ahora mismo? (pregunta al WeatherSystem real)."""
+	var ws = get_node_or_null("/root/Main/WeatherSystem")
+	if ws and ws.has_method("is_raining_now"):
+		return ws.is_raining_now()
+	# Fallback
 	var gm = get_node_or_null("/root/GameManager3D")
 	if not gm: return false
 	return _check_rain(gm.day)
 
+
+func _get_rain_hours_info() -> Dictionary:
+	"""Horas de lluvia programadas para hoy (del WeatherSystem)."""
+	var ws = get_node_or_null("/root/Main/WeatherSystem")
+	if ws and ws.has_method("get_rain_hours"):
+		return ws.get_rain_hours()
+	return {}
 
 ## ═══════════════════════════════════════════════════════════
 ##  CREAR GRANJA (cuando BuildingManager coloca una)
@@ -639,6 +650,7 @@ func get_farm_info(farm_idx: int) -> Dictionary:
 		"selected_crop_name": CropDatabase.get_crop_name(selected) if selected != "" else "Sin seleccionar",
 		"selected_crop_icon": CropDatabase.get_crop_icon(selected) if selected != "" else "❓",
 		"is_raining": is_raining_today(),
+		"rain_hours": _get_rain_hours_info(),
 	}
 
 

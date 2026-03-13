@@ -54,6 +54,8 @@ func show_building_info(building: Dictionary) -> void:
 		# Panel de granja: selector de cultivo
 		if building.get("type", "") == "farm":
 			_build_farm_crop_selector(building)
+		# Botón de demolición
+		_build_demolish_button(building)
 
 
 func refresh_building_info(building: Dictionary) -> void:
@@ -183,7 +185,7 @@ func _build_other_status(parts: Array[String], building: Dictionary, data: Dicti
 		return
 	
 	var pantry: Dictionary = building.get("pantry", {})
-	if btype in ["house", "stone_house"] and not pantry.is_empty():
+	if btype in ["hut", "house", "stone_house"] and not pantry.is_empty():
 		var cap: Dictionary = data.get("storage", {})
 		parts.append("--- Alacena ---")
 		parts.append("💧 Agua: %d/%d" % [pantry.get("water", 0), cap.get("water", 20)])
@@ -254,6 +256,13 @@ func _build_farm_status(parts: Array[String], building: Dictionary, data: Dictio
 	parts.append("🌿 Fertilidad promedio: %d%%" % info["avg_fertility"])
 	if info["is_raining"]:
 		parts.append("🌧️ ¡Está lloviendo!")
+	else:
+		var rain_hours: Dictionary = info.get("rain_hours", {})
+		if not rain_hours.is_empty():
+			parts.append("🌧️ Lluvia: %02d:00 — %02d:00" % [
+				int(rain_hours.get("start", 0)), int(rain_hours.get("end", 0))])
+		else:
+			parts.append("☀️ Sin lluvia hoy")
 	
 	parts.append("")
 	parts.append("━━━ 🌱 Cultivo Seleccionado ━━━")
@@ -488,6 +497,75 @@ func _on_worker_change(building: Dictionary, delta: int) -> void:
 	refresh_building_info(building)
 
 
+func _build_demolish_button(building: Dictionary) -> void:
+	"""Agregar botón de demolición al panel del edificio."""
+	if building.get("type", "") == "camp": return
+	if not building.get("active", false): return
+	
+	# Separador
+	var sep := HSeparator.new()
+	sep.add_theme_color_override("separator", Color(0.4, 0.15, 0.1, 0.4))
+	h._inv_container.add_child(sep)
+	
+	# Info de refund
+	var data: Dictionary = building.get("data", {})
+	var cost: Dictionary = data.get("cost", {})
+	var refund_parts: Array[String] = []
+	for res in cost:
+		var refund: int = int(cost[res] * 0.5)
+		if refund > 0:
+			var icons_d: Dictionary = {"wood": "🪵", "stone": "🪨"}
+			refund_parts.append("%s×%d" % [icons_d.get(res, res), refund])
+	
+	var hint_text: String = "Recuperarás 50%: " + ", ".join(refund_parts) if refund_parts.size() > 0 else ""
+	if hint_text != "":
+		var hint_lbl := Label.new()
+		hint_lbl.text = hint_text
+		hint_lbl.add_theme_font_size_override("font_size", 8)
+		hint_lbl.add_theme_color_override("font_color", Color(0.6, 0.5, 0.4))
+		hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		h._inv_container.add_child(hint_lbl)
+	
+	# Botón
+	var btn := Button.new()
+	btn.text = "🗑️ Demoler"
+	btn.custom_minimum_size = Vector2(0, 32)
+	btn.add_theme_font_size_override("font_size", 12)
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	
+	var btn_style := StyleBoxFlat.new()
+	btn_style.bg_color = Color(0.25, 0.06, 0.06, 0.9)
+	btn_style.set_corner_radius_all(8)
+	btn_style.set_border_width_all(1)
+	btn_style.border_color = Color(0.7, 0.2, 0.15, 0.7)
+	btn.add_theme_stylebox_override("normal", btn_style)
+	
+	var hover_style := btn_style.duplicate()
+	hover_style.bg_color = Color(0.4, 0.08, 0.08, 1.0)
+	hover_style.border_color = Color(1.0, 0.3, 0.2, 1.0)
+	btn.add_theme_stylebox_override("hover", hover_style)
+	
+	btn.add_theme_color_override("font_color", Color(1.0, 0.5, 0.4))
+	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.7, 0.6))
+	
+	btn.pressed.connect(_on_demolish_building.bind(building))
+	h._inv_container.add_child(btn)
+
+
+func _on_demolish_building(building: Dictionary) -> void:
+	"""Callback del botón de demoler."""
+	var bm_node = h.get_node_or_null("/root/Main/BuildingManager")
+	if not bm_node or not bm_node.has_method("demolish_building"): return
+	
+	bm_node.demolish_building(building)
+	
+	# Cerrar panel
+	h._villager_panel.visible = false
+	h._panel_visible = false
+	h._selected_building = {}
+	h._hide_selection_circle()
+
+
 func refresh_villager_panel() -> void:
 	var v = h._selected_villager
 	if not v or not is_instance_valid(v): return
@@ -501,7 +579,7 @@ func refresh_villager_panel() -> void:
 		h._bars[key]["container"].visible = true
 	
 	h._vp_name.text = "%s %s" % ["♂" if v.gender == "male" else "♀", v.villager_name]
-	var job_icons: Dictionary = {"idle": "😴", "lumberjack": "🪓", "forager": "🫐", "farmer": "🌾", "gatherer": "🧺", "builder": "🔨"}
+	var job_icons: Dictionary = {"idle": "😴", "lumberjack": "🪓", "forager": "🫐", "farmer": "🌾", "miner": "⛏️", "gatherer": "🧺", "builder": "🔨"}
 	h._vp_job.text = "%s %s" % [job_icons.get(v.job, "❓"), v.job.capitalize()]
 	var trait_names: Dictionary = {0: "Normal", 1: "Glotón 🍖", 2: "Trabajador 💪", 3: "Sociable 🗣️", 4: "Madrugador 🌅", 5: "Noctámbulo 🦉"}
 	h._vp_trait.text = "✨ %s | 🎂 %d años" % [trait_names.get(v.needs.villager_trait, "?"), int(v.needs.age)]
@@ -530,6 +608,8 @@ func refresh_villager_panel() -> void:
 		27: "🫐 Recolectando", 28: "📦 Llevando comida",
 		29: "🌾 Buscando tarea", 30: "🚶 Yendo a parcela",
 		31: "🌾 Trabajando parcela", 32: "📦 Llevando cosecha",
+		33: "🔍 Buscando depósito", 34: "🚶 Yendo a mina",
+		35: "⛏️ Minando", 36: "📦 Llevando piedra",
 	}
 	h._vp_state.text = state_names.get(v.state, "❓ Estado %d" % v.state)
 	

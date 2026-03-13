@@ -278,25 +278,30 @@ func _refresh_load_slots() -> void:
 	for slot_info in slots:
 		var is_empty: bool = slot_info.has("empty") and slot_info["empty"]
 		var slot_idx: int = slot_info["slot"]
+		var slot_label: String = "Auto" if slot_idx == 0 else str(slot_idx)
 		
 		var hbox := HBoxContainer.new()
-		hbox.add_theme_constant_override("separation", 8)
+		hbox.add_theme_constant_override("separation", 6)
 		_load_slots_container.add_child(hbox)
 		
 		var slot_btn := Button.new()
 		if is_empty:
-			slot_btn.text = "Slot %d — Vacío" % slot_idx
+			slot_btn.text = "  Slot %s — Vacío" % slot_label
 			slot_btn.disabled = true
 		else:
-			slot_btn.text = "Slot %d — Día %d | %d aldeanos | %s" % [
-				slot_idx,
+			var season_str: String = slot_info.get("season", "")
+			var hour_str: String = "%02d:00" % slot_info.get("hour", 0)
+			slot_btn.text = " [%s] Día %d  %s %s | 👤×%d | %s" % [
+				slot_label,
 				slot_info["day"],
+				season_str,
+				hour_str,
 				slot_info["population"],
-				slot_info["date"],
+				slot_info["date"].substr(0, 10), # Solo la fecha, sin hora
 			]
 		
-		slot_btn.custom_minimum_size = Vector2(400, 36)
-		slot_btn.add_theme_font_size_override("font_size", 12)
+		slot_btn.custom_minimum_size = Vector2(380, 36)
+		slot_btn.add_theme_font_size_override("font_size", 11)
 		
 		var slot_style := StyleBoxFlat.new()
 		slot_style.bg_color = Color(0.12, 0.11, 0.08, 0.85) if not is_empty else Color(0.08, 0.08, 0.07, 0.5)
@@ -307,12 +312,36 @@ func _refresh_load_slots() -> void:
 		
 		if not is_empty:
 			slot_btn.add_theme_color_override("font_color", Color(0.85, 0.80, 0.55))
-			# Al hacer click: cargar la escena con save data
 			slot_btn.pressed.connect(_on_slot_selected.bind(slot_idx))
+			
+			var hover_s := slot_style.duplicate()
+			hover_s.bg_color = Color(0.18, 0.16, 0.10, 0.95)
+			hover_s.border_color = Color(0.7, 0.6, 0.25, 0.8)
+			slot_btn.add_theme_stylebox_override("hover", hover_s)
 		else:
 			slot_btn.add_theme_color_override("font_color", Color(0.45, 0.42, 0.35))
 		
 		hbox.add_child(slot_btn)
+		
+		# Botón de borrar (solo si NO está vacío)
+		if not is_empty:
+			var del_btn := Button.new()
+			del_btn.text = "🗑️"
+			del_btn.custom_minimum_size = Vector2(36, 36)
+			del_btn.add_theme_font_size_override("font_size", 14)
+			del_btn.tooltip_text = "Borrar slot %s" % slot_label
+			del_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			
+			var del_style := StyleBoxFlat.new()
+			del_style.bg_color = Color(0.15, 0.05, 0.05, 0.8)
+			del_style.set_corner_radius_all(6)
+			del_style.set_border_width_all(1)
+			del_style.border_color = Color(0.5, 0.2, 0.15, 0.6)
+			del_btn.add_theme_stylebox_override("normal", del_style)
+			del_btn.add_theme_color_override("font_color", Color(0.9, 0.4, 0.3))
+			
+			del_btn.pressed.connect(_on_delete_slot.bind(slot_idx))
+			hbox.add_child(del_btn)
 
 
 func _on_slot_selected(slot_idx: int) -> void:
@@ -321,6 +350,13 @@ func _on_slot_selected(slot_idx: int) -> void:
 	if sm:
 		sm.queue_load_after_scene(slot_idx)
 	_start_loading(GAME_SCENE)
+
+
+func _on_delete_slot(slot_idx: int) -> void:
+	var sm = get_node_or_null("/root/SaveManager")
+	if sm:
+		sm.delete_slot(slot_idx)
+	_refresh_load_slots()
 
 
 # ═══ LOADING SCREEN ═══

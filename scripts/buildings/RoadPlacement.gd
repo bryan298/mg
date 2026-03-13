@@ -733,3 +733,103 @@ func _get_mouse_terrain_pos() -> Vector3:
 		hit.y = _world.get_height(hit.x, hit.z)
 	
 	return hit
+
+
+## ═══════════════════════════════════════════════════════════
+##  SERIALIZACIÓN (Save/Load) — Bug #113 fix
+## ═══════════════════════════════════════════════════════════
+
+func serialize() -> Array:
+	"""Serializar todos los caminos colocados."""
+	var result: Array = []
+	for road in placed_roads:
+		var pts: Array = road.get("points", [])
+		var serialized_pts: Array = []
+		for p in pts:
+			serialized_pts.append({"x": p.x, "y": p.y, "z": p.z})
+		result.append({
+			"points": serialized_pts,
+		})
+	return result
+
+
+func deserialize(data: Array) -> void:
+	"""Restaurar caminos desde datos serializados."""
+	# Limpiar caminos existentes
+	for road in placed_roads:
+		var node = road.get("node")
+		if node and is_instance_valid(node):
+			node.queue_free()
+	placed_roads.clear()
+	
+	# También limpiar edificios tipo "road" del BuildingManager
+	if _bm:
+		var to_remove: Array = []
+		for b in _bm.placed_buildings:
+			if b.get("type", "") == "road":
+				var node = b.get("node")
+				if node and is_instance_valid(node):
+					node.queue_free()
+				to_remove.append(b)
+		for b in to_remove:
+			_bm.placed_buildings.erase(b)
+	
+	# Obtener referencia al mundo si no la tenemos
+	if not _world:
+		_world = get_tree().get_first_node_in_group("world")
+		if not _world:
+			_world = get_node_or_null("/root/Main/WorldGenerator")
+	if not _bm:
+		_bm = get_node_or_null("/root/Main/BuildingManager")
+	
+	# Reconstruir cada camino
+	for road_data in data:
+		var serialized_pts: Array = road_data.get("points", [])
+		if serialized_pts.size() < 2: continue
+		
+		var pts: Array[Vector3] = []
+		for sp in serialized_pts:
+			var p := Vector3(sp.get("x", 0), sp.get("y", 0), sp.get("z", 0))
+			if _world:
+				p.y = _world.get_height(p.x, p.z)
+			pts.append(p)
+		
+		# Generar curva suavizada y malla
+		var smooth_pts: Array[Vector3] = _generate_smooth_path(pts)
+		var road_node: Node3D = _create_road_mesh_from_path(smooth_pts, ROAD_WIDTH, false)
+		
+		if _bm:
+			_bm.add_child(road_node)
+		else:
+			add_child(road_node)
+		
+		# Registrar en placed_roads
+		var road_entry: Dictionary = {
+			"points": pts,
+			"smooth_points": smooth_pts,
+			"node": road_node,
+		}
+		placed_roads.append(road_entry)
+		
+		# Registrar como edificio tipo "road" en BuildingManager
+		if _bm:
+			var mid_idx: int = int(smooth_pts.size() / 2.0)
+			var mid_pos: Vector3 = smooth_pts[mid_idx] if mid_idx < smooth_pts.size() else smooth_pts[0]
+			var road_building_data: Dictionary = {
+				"name": "Camino", "icon": "🛤️", "cost": {},
+				"provides": {}, "storage": {},
+				"color": Color(0.55, 0.38, 0.18), "workers": 0,
+			}
+			var building: Dictionary = {
+				"type": "road",
+				"position": mid_pos,
+				"data": road_building_data,
+				"node": road_node,
+				"active": true,
+				"road_points": pts,
+			}
+			_bm.placed_buildings.append(building)
+	
+	if OS.is_debug_build():
+		print("[Roads] 🛤️ %d caminos restaurados" % placed_roads.size())
+

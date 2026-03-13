@@ -98,7 +98,9 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if not _gm: return
 	if _gm.game_speed <= 0.0: return
-	# Bug #36 fix: usar API pública en vez de variable privada _time_acc
+	# Throttle: actualizar iluminación cada 6 frames (~10 veces/segundo)
+	# Las transiciones de luz son lo suficientemente lentas para esto
+	if Engine.get_frames_drawn() % 6 != 0: return
 	_update_cycle(_gm.get_precise_hour())
 
 

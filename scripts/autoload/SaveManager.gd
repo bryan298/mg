@@ -63,6 +63,31 @@ func queue_load_after_scene(slot: int) -> void:
 	_pending_load_timer = PENDING_LOAD_DELAY
 
 
+func reload_and_load_game(slot: int) -> void:
+	"""Bug #113 fix: Recargar escena completa + cargar partida.
+	Necesario para que el mundo se regenere con el seed correcto del save.
+	Usar esto desde F9, menú pausa, etc. (NO usar load_game directamente).
+	"""
+	# Verificar que el slot exista
+	var path: String = SAVE_DIR + "slot_%d.json" % slot
+	if not FileAccess.file_exists(path):
+		var gm = get_node_or_null("/root/GameManager3D")
+		if gm:
+			gm.emit_signal("notification", "❌ No hay partida guardada en Slot %d" % slot, "danger")
+		return
+	
+	# Mostrar loading overlay
+	var lo = get_node_or_null("/root/LoadingOverlay")
+	if lo and lo.has_method("show_loading"):
+		lo.show_loading()
+	
+	# Programar carga del slot después de que Main.tscn termine de inicializarse
+	queue_load_after_scene(slot)
+	
+	# Recargar la escena completa (regenera mundo con seed del save)
+	await get_tree().process_frame
+	get_tree().change_scene_to_file("res://scenes/Main.tscn")
+
 
 func _deferred_load(slot: int) -> void:
 	"""Helper async para llamar load_game desde _process (que no soporta await)."""
@@ -152,11 +177,16 @@ func get_slots() -> Array[Dictionary]:
 					var save_date: String = data["save_date"] if data.has("save_date") else "???"
 					var day_val: int = gm_data["day"] if gm_data.has("day") else 0
 					var pop_val: int = gm_data["population"] if gm_data.has("population") else 0
+					var season_val: int = gm_data["season"] if gm_data.has("season") else 0
+					var hour_val: float = gm_data["hour"] if gm_data.has("hour") else 0.0
+					var season_names: Array = ["🌸 Primavera", "☀️ Verano", "🍂 Otoño", "❄️ Invierno"]
 					slots.append({
 						"slot": i,
 						"date": save_date,
 						"day": day_val,
 						"population": pop_val,
+						"season": season_names[clampi(season_val, 0, 3)],
+						"hour": int(hour_val),
 					})
 		else:
 			slots.append({"slot": i, "empty": true})
@@ -184,15 +214,34 @@ func get_save_seed(slot: int) -> int:
 	return int(data.get("world_seed", 0))
 
 
+func get_save_center(slot: int) -> Vector3:
+	"""Leer la posición del centro del mundo de un save."""
+	var path: String = SAVE_DIR + "slot_%d.json" % slot
+	if not FileAccess.file_exists(path): return Vector3.ZERO
+	var file = FileAccess.open(path, FileAccess.READ)
+	if not file: return Vector3.ZERO
+	var text: String = file.get_as_text()
+	file.close()
+	var json = JSON.new()
+	if json.parse(text) != OK: return Vector3.ZERO
+	var data: Dictionary = json.data
+	var center_d: Dictionary = data.get("world_center", {})
+	if center_d.is_empty(): return Vector3.ZERO
+	return Vector3(center_d.get("x", 0), center_d.get("y", 0), center_d.get("z", 0))
+
+
 # ═══ SERIALIZACIÓN ═══
 
 func _collect_game_state() -> Dictionary:
 	var data: Dictionary = {}
 	
-	# 1. World seed
+	# 1. World seed + center position
 	var world = _get_world()
 	if world and "master_seed" in world:
 		data["world_seed"] = world.master_seed
+		# Bug #113 fix: guardar posición del centro para que el campamento
+		# visual se reconstruya en la misma posición exacta
+		data["world_center"] = {"x": world._center.x, "y": world._center.y, "z": world._center.z}
 	else:
 		data["world_seed"] = 0
 	
@@ -228,6 +277,41 @@ func _collect_game_state() -> Dictionary:
 	var farm_mgr = get_node_or_null("/root/Main/FarmManager")
 	if farm_mgr and farm_mgr.has_method("serialize"):
 		data["farm_manager"] = farm_mgr.serialize()
+	
+	# 9. WeatherSystem (estado de lluvia)
+	var ws = get_node_or_null("/root/Main/WeatherSystem")
+	if ws and ws.has_method("serialize"):
+		data["weather"] = ws.serialize()
+	
+	# 10. Bug #113 fix: Roads (caminos)
+	var rp = get_node_or_null("/root/Main/RoadPlacement")
+	if rp and rp.has_method("serialize"):
+		data["roads"] = rp.serialize()
+	
+	# 11. TreeManager (árboles talados/tocones)
+	var tm = get_node_or_null("/root/Main/TreeManager")
+	if tm and tm.has_method("serialize"):
+		data["trees"] = tm.serialize()
+	
+	# 12. RockManager (depósitos minados)
+	var rm = get_node_or_null("/root/Main/RockManager")
+	if rm and rm.has_method("serialize"):
+		data["rocks"] = rm.serialize()
+	
+	# 13. BerryPatchManager (bayas recolectadas)
+	var bpm = get_node_or_null("/root/Main/BerryPatchManager")
+	if bpm and bpm.has_method("serialize"):
+		data["berries"] = bpm.serialize()
+	
+	# 14. WolfManager (guaridas y lobos)
+	var wm = get_node_or_null("/root/Main/WolfManager")
+	if wm and wm.has_method("serialize"):
+		data["wolves"] = wm.serialize()
+	
+	# 15. DeerManager (ciervos)
+	var dm = get_node_or_null("/root/Main/DeerManager")
+	if dm and dm.has_method("serialize"):
+		data["deer"] = dm.serialize()
 	
 	return data
 
@@ -280,8 +364,51 @@ func _restore_game_state(data: Dictionary) -> void:
 	if farm_mgr and farm_mgr.has_method("deserialize") and data.has("farm_manager"):
 		farm_mgr.deserialize(data["farm_manager"])
 	
+	# 8. WeatherSystem (estado de lluvia)
+	var ws = get_node_or_null("/root/Main/WeatherSystem")
+	if ws and ws.has_method("deserialize") and data.has("weather"):
+		ws.deserialize(data["weather"])
+	
+	# 9. Bug #113 fix: Roads (caminos)
+	var rp = get_node_or_null("/root/Main/RoadPlacement")
+	if rp and rp.has_method("deserialize") and data.has("roads"):
+		rp.deserialize(data["roads"])
+	
+	# 10. TreeManager (árboles talados/tocones)
+	var tm = get_node_or_null("/root/Main/TreeManager")
+	if tm and tm.has_method("deserialize") and data.has("trees"):
+		tm.deserialize(data["trees"])
+	
+	# 11. RockManager (depósitos minados)
+	var rm = get_node_or_null("/root/Main/RockManager")
+	if rm and rm.has_method("deserialize") and data.has("rocks"):
+		rm.deserialize(data["rocks"])
+	
+	# 12. BerryPatchManager (bayas recolectadas)
+	var bpm = get_node_or_null("/root/Main/BerryPatchManager")
+	if bpm and bpm.has_method("deserialize") and data.has("berries"):
+		bpm.deserialize(data["berries"])
+	
+	# 13. WolfManager (guaridas y lobos)
+	var wm = get_node_or_null("/root/Main/WolfManager")
+	if wm and wm.has_method("deserialize") and data.has("wolves"):
+		wm.deserialize(data["wolves"])
+	
+	# 14. DeerManager (ciervos)
+	var dm = get_node_or_null("/root/Main/DeerManager")
+	if dm and dm.has_method("deserialize") and data.has("deer"):
+		dm.deserialize(data["deer"])
+	
+	# 15. Bug #113 fix: Forzar game_speed >= 1.0 al cargar (nunca arrancar pausado)
+	var gm2 = get_node_or_null("/root/GameManager3D")
+	if gm2 and gm2.game_speed <= 0.0:
+		gm2.game_speed = 1.0
+		Engine.time_scale = 1.0
+		if OS.is_debug_build():
+			print("[Save] ⏯️ game_speed forzado a 1.0 (estaba pausado)")
+	
 	if OS.is_debug_build():
-		print("[Save] ✅ Estado restaurado — pilas, edificios, comida, granjas restauradas")
+		print("[Save] ✅ Estado completo restaurado")
 
 
 # ═══ RESOURCE PILES (Bug #45 fix) ═══

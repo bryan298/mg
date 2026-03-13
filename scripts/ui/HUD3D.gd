@@ -587,7 +587,7 @@ func _input(event: InputEvent) -> void:
 					if _gm: _gm.emit_signal("notification", "✅ Partida guardada (Slot 0)", "success")
 			KEY_F9:
 				var sm = get_node_or_null("/root/SaveManager")
-				if sm: sm.load_game(0)
+				if sm: sm.reload_and_load_game(0)
 
 
 func _try_select() -> void:
@@ -974,7 +974,7 @@ func _build_pause_menu() -> void:
 	_pause_btn(vbox, "📂  Cargar Partida (F9)", Color(0.15, 0.12, 0.08), Color(0.6, 0.5, 0.3), func():
 		var sm = get_node_or_null("/root/SaveManager")
 		if sm:
-			sm.load_game(0)
+			sm.reload_and_load_game(0)
 			_toggle_pause_menu()
 	)
 	
@@ -985,6 +985,7 @@ func _build_pause_menu() -> void:
 	# Salir al menú
 	_pause_btn(vbox, "🚪  Salir al Menú Principal", Color(0.2, 0.08, 0.08), Color(0.8, 0.3, 0.3), func():
 		_toggle_pause_menu()
+		Engine.time_scale = 1.0 # Restaurar velocidad normal para el menú
 		get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
 	)
 	

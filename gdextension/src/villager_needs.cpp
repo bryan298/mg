@@ -62,7 +62,7 @@ VillagerNeedsCpp::~VillagerNeedsCpp() {}
 
 void VillagerNeedsCpp::tick(int state, double delta, bool is_night, int season,
                             bool has_home, bool has_job, bool home_has_firewood,
-                            int home_quality, int population) {
+                            int home_quality, int population, bool is_raining) {
     if (!is_alive) return;
 
     // ── Age multiplier (1.0 normal, up to 1.3 at 65) ──
@@ -109,6 +109,64 @@ void VillagerNeedsCpp::tick(int state, double delta, bool is_night, int season,
     if (season == 3) h_decay *= 1.15; // Winter
     hunger = std::max(hunger - delta * h_decay, 0.0);
 
+    // ════ WARMTH (season + night + rain + shelter aware) ═════
+    // Base decay rate per season (per second, outdoors, daytime)
+    //   Spring: mild, slight chill at night
+    //   Summer: warm, almost no decay
+    //   Autumn: cool, noticeable at night
+    //   Winter: cold always, brutal at night
+    double warmth_decay = 0.0;
+    double warmth_regen = 0.0;
+    bool is_indoors = (state == STATE_SLEEPING && has_home) ||
+                      (state == STATE_EATING && has_home) ||
+                      (state == STATE_RESTING_SIT && has_home);
+
+    if (season == 0) { // SPRING
+        if (is_night) warmth_decay = 0.3;
+        else warmth_regen = 1.2;
+    } else if (season == 1) { // SUMMER
+        if (is_night) warmth_decay = 0.1;
+        else warmth_regen = 2.0; // Warm sun
+    } else if (season == 2) { // AUTUMN
+        if (is_night) warmth_decay = 0.8;
+        else warmth_decay = 0.15; // Cool days
+    } else { // WINTER
+        if (is_night) warmth_decay = 2.0;
+        else warmth_decay = 0.8;
+    }
+
+    // Rain penalty: getting wet makes you cold
+    if (is_raining && !is_indoors) {
+        warmth_decay += 0.5;
+        warmth_regen = 0.0; // Can't warm up in rain
+    }
+
+    // Shelter reduces decay massively
+    if (is_indoors) {
+        warmth_decay *= 0.15; // Walls block 85% of cold
+        warmth_regen += 1.5;  // Base indoor warmth
+        // Firewood bonus: fireplace keeps you toasty
+        if (home_has_firewood) {
+            warmth_regen += 3.0;
+        }
+        // Better house = better insulation
+        if (home_quality >= 3) warmth_regen += 1.0;      // Stone house
+        else if (home_quality >= 2) warmth_regen += 0.5;  // Wooden house
+    }
+
+    // Working generates body heat (slight warmth recovery)
+    if (_is_working_state(state) || _is_hauling_state(state)) {
+        warmth_regen += 0.3;
+    }
+    // Running generates heat too
+    if (_is_running_state(state)) {
+        warmth_regen += 0.5;
+    }
+
+    // Apply warmth change
+    double warmth_change = warmth_regen - warmth_decay;
+    warmth = clampd(warmth + warmth_change * delta, 0.0, 100.0);
+
     // ════ THIRST ═════════════════════════════════════════
     double t_decay = 0.18;
     if (state == STATE_SLEEPING) t_decay *= 0.2;
@@ -116,23 +174,7 @@ void VillagerNeedsCpp::tick(int state, double delta, bool is_night, int season,
     if (is_sick && sickness_type == "food_poisoning") t_decay *= 1.5;
     thirst = std::max(thirst - delta * t_decay, 0.0);
 
-    // ════ WARMTH ═════════════════════════════════════════
-    if (season == 3) { // WINTER
-        if (state == STATE_SLEEPING && home_has_firewood) {
-            warmth = std::min(warmth + delta * 3.0, 100.0);
-        } else if (state == STATE_SLEEPING && !home_has_firewood) {
-            warmth = std::max(warmth - delta * 1.5, 0.0);
-        } else if (is_night) {
-            warmth = std::max(warmth - delta * 2.0, 0.0);
-        } else {
-            warmth = std::max(warmth - delta * 0.8, 0.0);
-        }
-    } else {
-        double warmth_regen = 2.0;
-        if (season == 2) warmth_regen = 1.0; // Autumn
-        if (state == STATE_SLEEPING && home_quality >= 3) warmth_regen += 1.0;
-        warmth = std::min(warmth + delta * warmth_regen, 100.0);
-    }
+
 
     // ════ MOOD BUFFS DECAY ══════════════════════════════
     for (int i = mood_buffs.size() - 1; i >= 0; i--) {
@@ -523,7 +565,7 @@ void VillagerNeedsCpp::_bind_methods() {
     // ── Methods ──
     ClassDB::bind_method(D_METHOD("tick", "state", "delta", "is_night", "season",
                                   "has_home", "has_job", "home_has_firewood",
-                                  "home_quality", "population"),
+                                  "home_quality", "population", "is_raining"),
                          &VillagerNeedsCpp::tick);
     ClassDB::bind_method(D_METHOD("feed", "amount"), &VillagerNeedsCpp::feed);
     ClassDB::bind_method(D_METHOD("drink", "amount"), &VillagerNeedsCpp::drink);
