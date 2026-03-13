@@ -498,7 +498,8 @@ func auto_assign_worker(building: Dictionary) -> void:
 			match job_type:
 				"lumberjack":
 					v._visual.attach_axe()
-				# Futuros: "miner" -> attach_pickaxe(), etc.
+				"watchman":
+					pass  # El WatchmanState equipa el arco al subir a la torre
 		
 		var gm_node = bm.get_node_or_null("/root/GameManager3D")
 		if gm_node:

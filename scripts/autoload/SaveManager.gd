@@ -313,6 +313,11 @@ func _collect_game_state() -> Dictionary:
 	if dm and dm.has_method("serialize"):
 		data["deer"] = dm.serialize()
 	
+	# 16. BanditManager (bandidos / oleadas)
+	var bdm = get_node_or_null("/root/Main/BanditManager")
+	if bdm and bdm.has_method("serialize"):
+		data["bandits"] = bdm.serialize()
+	
 	return data
 
 
@@ -398,6 +403,11 @@ func _restore_game_state(data: Dictionary) -> void:
 	var dm = get_node_or_null("/root/Main/DeerManager")
 	if dm and dm.has_method("deserialize") and data.has("deer"):
 		dm.deserialize(data["deer"])
+	
+	# 15. BanditManager (bandidos / oleadas)
+	var bdm = get_node_or_null("/root/Main/BanditManager")
+	if bdm and bdm.has_method("deserialize") and data.has("bandits"):
+		bdm.deserialize(data["bandits"])
 	
 	# 15. Bug #113 fix: Forzar game_speed >= 1.0 al cargar (nunca arrancar pausado)
 	var gm2 = get_node_or_null("/root/GameManager3D")

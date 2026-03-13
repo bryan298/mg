@@ -42,16 +42,35 @@ var _gm: Node = null
 @onready var _tooltip_cost_hbox: HBoxContainer = $BuildTooltip/TooltipVBox/CostHBox
 @onready var _tooltip_build_btn: Button = $BuildTooltip/TooltipVBox/BuildButton
 var _hovered_building: String = ""
+var _active_category: String = ""  # Categoría activa del menú
+var _category_tray: PanelContainer = null  # Bandeja de edificios
+var _category_tray_hbox: HBoxContainer = null
+var _category_buttons: Dictionary = {}  # cat_name -> Button
 var _build_descriptions: Dictionary = {
+	"hut": "Choza básica para 2 aldeanos. Construcción rápida y económica.",
 	"house": "Vivienda para 4 aldeanos. Protege del frío y lluvia.",
+	"stone_house": "Casa de piedra para 4 aldeanos. Mejor aislamiento térmico.",
+	"miner_hut": "Cabaña de minero. Asigna un trabajador para extraer piedra.",
 	"lumberjack": "Taller de leñador. Asigna un trabajador para talar árboles.",
 	"well": "Pozo de agua. Los aldeanos beben aquí para saciar su sed.",
 	"storehouse": "Almacén central. Guarda madera y piedra extra.",
 	"granary": "Granero. Almacena comida para los aldeanos.",
 	"forager": "Choza de recolector. Recolecta bayas del bosque.",
 	"farm": "Granja agrícola. Selecciona cultivos y asigna granjeros.",
+	"barracks": "Cuartel militar. Permite reclutar hasta 6 milicianos.",
+	"watchtower": "Torre de vigilancia. Amplía detección de enemigos a 50u.",
+	"palisade": "Empalizada defensiva (80 HP). Los bandidos deben destruirla.",
 	"road": "Camino de madera. Marca inicio y fin. Costo según distancia.",
 }
+
+# ── Panel de Combate ────────────────────────────────────
+var _combat_panel: PanelContainer = null
+var _combat_alarm_lbl: Label = null
+var _combat_militia_lbl: Label = null
+var _combat_bandits_lbl: Label = null
+var _combat_wave_lbl: Label = null
+var _combat_alarm_btn: Button = null
+var _alarm_flash_timer: float = 0.0
 
 # ── Estado interno ──────────────────────────────────────
 var _bars: Dictionary = {}
@@ -92,6 +111,9 @@ func _ready() -> void:
 	
 	# Botones de construcción
 	_build_construction_buttons()
+	
+	# Panel de combate (esquina superior izquierda)
+	_build_combat_panel()
 	
 	# Botón cerrar panel
 	_close_btn.pressed.connect(func(): _villager_panel.visible = false; _panel_visible = false; _selected_villager = null; _selected_building = {}; _selected_site = {})
@@ -175,43 +197,176 @@ func _build_speed_buttons() -> void:
 
 
 func _build_construction_buttons() -> void:
+	"""Menú de construcción estilo Manor Lords con categorías."""
 	var BD = preload("res://scripts/buildings/BuildingData3D.gd")
-	var types: Array = BD.get_buildable()
+	
+	# Definir categorías
+	var categories: Array = [
+		{"id": "housing", "icon": "🏠", "name": "Vivienda", "types": ["hut", "house", "stone_house"]},
+		{"id": "resources", "icon": "⛏️", "name": "Recursos", "types": ["lumberjack", "miner_hut", "forager", "well"]},
+		{"id": "storage", "icon": "📦", "name": "Almacén", "types": ["storehouse", "granary"]},
+		{"id": "production", "icon": "🌾", "name": "Producción", "types": ["farm"]},
+		{"id": "defense", "icon": "⚔️", "name": "Defensa", "types": ["barracks", "watchtower", "palisade"]},
+		{"id": "infra", "icon": "🛤️", "name": "Vías", "types": ["road"]},
+	]
+	
+	# Crear botón de categoría para cada una
+	for cat in categories:
+		var btn := Button.new()
+		btn.text = cat["icon"]
+		btn.tooltip_text = cat["name"]
+		btn.custom_minimum_size = Vector2(50, 50)
+		btn.add_theme_font_size_override("font_size", 22)
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		
+		# Estilo normal
+		var btn_style := StyleBoxFlat.new()
+		btn_style.bg_color = Color(0.10, 0.09, 0.07, 0.85)
+		btn_style.set_corner_radius_all(10)
+		btn_style.set_border_width_all(2)
+		btn_style.border_color = Color(0.45, 0.38, 0.18, 0.6)
+		btn_style.shadow_color = Color(0, 0, 0, 0.4)
+		btn_style.shadow_size = 4
+		btn_style.content_margin_left = 4
+		btn_style.content_margin_right = 4
+		btn_style.content_margin_top = 4
+		btn_style.content_margin_bottom = 4
+		btn.add_theme_stylebox_override("normal", btn_style)
+		
+		var btn_hover := btn_style.duplicate()
+		btn_hover.bg_color = Color(0.18, 0.15, 0.08, 0.95)
+		btn_hover.border_color = Color(0.85, 0.70, 0.25, 0.9)
+		btn.add_theme_stylebox_override("hover", btn_hover)
+		
+		var btn_pressed_style := btn_style.duplicate()
+		btn_pressed_style.bg_color = Color(0.22, 0.18, 0.06, 1.0)
+		btn_pressed_style.border_color = Color(0.95, 0.80, 0.25, 1.0)
+		btn_pressed_style.shadow_color = Color(0.6, 0.45, 0.1, 0.35)
+		btn_pressed_style.shadow_size = 8
+		btn.add_theme_stylebox_override("pressed", btn_pressed_style)
+		
+		btn.add_theme_color_override("font_color", Color(0.85, 0.78, 0.55))
+		btn.add_theme_color_override("font_hover_color", Color(1.0, 0.9, 0.5))
+		
+		# Nombre pequeño debajo
+		var cat_vbox := VBoxContainer.new()
+		cat_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+		cat_vbox.add_theme_constant_override("separation", 0)
+		
+		var spacer := Control.new()
+		spacer.custom_minimum_size.y = 2
+		
+		var cat_label := Label.new()
+		cat_label.text = cat["name"]
+		cat_label.add_theme_font_size_override("font_size", 7)
+		cat_label.add_theme_color_override("font_color", Color(0.6, 0.55, 0.38))
+		cat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		
+		_build_icons_hbox.add_child(cat_vbox)
+		cat_vbox.add_child(btn)
+		cat_vbox.add_child(spacer)
+		cat_vbox.add_child(cat_label)
+		
+		btn.pressed.connect(_on_category_pressed.bind(cat["id"], cat["types"]))
+		_category_buttons[cat["id"]] = btn
+	
+	# Crear la bandeja (tray) flotante para los edificios
+	_category_tray = PanelContainer.new()
+	_category_tray.name = "CategoryTray"
+	_category_tray.visible = false
+	_category_tray.anchors_preset = Control.PRESET_CENTER_BOTTOM
+	_category_tray.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_category_tray.offset_top = -180
+	_category_tray.offset_bottom = -90
+	_category_tray.offset_left = -250
+	_category_tray.offset_right = 250
+	
+	var tray_style := StyleBoxFlat.new()
+	tray_style.bg_color = Color(0.06, 0.05, 0.04, 0.92)
+	tray_style.set_corner_radius_all(12)
+	tray_style.set_border_width_all(2)
+	tray_style.border_color = Color(0.55, 0.45, 0.20, 0.7)
+	tray_style.shadow_color = Color(0, 0, 0, 0.5)
+	tray_style.shadow_size = 10
+	tray_style.shadow_offset = Vector2(0, -4)
+	tray_style.content_margin_left = 12
+	tray_style.content_margin_right = 12
+	tray_style.content_margin_top = 10
+	tray_style.content_margin_bottom = 10
+	_category_tray.add_theme_stylebox_override("panel", tray_style)
+	
+	_category_tray_hbox = HBoxContainer.new()
+	_category_tray_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	_category_tray_hbox.add_theme_constant_override("separation", 10)
+	_category_tray.add_child(_category_tray_hbox)
+	
+	add_child(_category_tray)
+	_category_tray.z_index = 5  # Encima de todo
+	
+	# Botón de construir del tooltip
+	_tooltip_build_btn.pressed.connect(func(): if _hovered_building != "": _on_build_pressed(_hovered_building))
+
+
+func _on_category_pressed(cat_id: String, types: Array) -> void:
+	"""Abrir/cerrar bandeja de edificios de una categoría."""
+	if _active_category == cat_id:
+		# Toggle: cerrar si ya está abierta
+		_category_tray.visible = false
+		_active_category = ""
+		_build_tooltip.visible = false
+		return
+	
+	_active_category = cat_id
+	_build_tooltip.visible = false
+	
+	# Limpiar tray anterior
+	for child in _category_tray_hbox.get_children():
+		child.queue_free()
+	
+	# Poblar con los edificios de esta categoría
+	var BD = preload("res://scripts/buildings/BuildingData3D.gd")
 	for btype in types:
 		var data: Dictionary = BD.get_building(btype)
+		if data.is_empty(): continue
 		
-		# ── Tarjeta de ícono estilo Manor Lords ──
+		# Tarjeta de edificio
 		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(60, 60)
-		var card_style := StyleBoxFlat.new()
-		card_style.bg_color = Color(0.10, 0.09, 0.07, 0.85)
-		card_style.set_corner_radius_all(8)
-		card_style.set_border_width_all(2)
-		card_style.border_color = Color(0.45, 0.38, 0.18, 0.6)
-		card_style.shadow_color = Color(0, 0, 0, 0.4)
-		card_style.shadow_size = 4
-		card_style.shadow_offset = Vector2(0, 2)
-		card.add_theme_stylebox_override("panel", card_style)
+		card.custom_minimum_size = Vector2(72, 72)
+		card.add_theme_stylebox_override("panel", _card_style_normal.duplicate())
 		
-		# Contenido: ícono grande centrado
 		var vbox := VBoxContainer.new()
 		vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+		vbox.add_theme_constant_override("separation", 2)
 		card.add_child(vbox)
 		
 		var icon_lbl := Label.new()
 		icon_lbl.text = data.get("icon", "🏠")
-		icon_lbl.add_theme_font_size_override("font_size", 24)
+		icon_lbl.add_theme_font_size_override("font_size", 28)
 		icon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vbox.add_child(icon_lbl)
 		
 		var name_lbl := Label.new()
 		name_lbl.text = data.get("name", btype)
-		name_lbl.add_theme_font_size_override("font_size", 8)
-		name_lbl.add_theme_color_override("font_color", Color(0.75, 0.70, 0.50))
+		name_lbl.add_theme_font_size_override("font_size", 9)
+		name_lbl.add_theme_color_override("font_color", Color(0.80, 0.75, 0.55))
 		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vbox.add_child(name_lbl)
 		
-		# Hacer clickeable con un Button invisible encima
+		# Costo pequeño debajo
+		var cost: Dictionary = data.get("cost", {})
+		if not cost.is_empty():
+			var cost_lbl := Label.new()
+			var cost_parts: Array = []
+			var icons_map: Dictionary = {"wood": "🪵", "stone": "🪨"}
+			for r in cost:
+				cost_parts.append("%s%d" % [icons_map.get(r, r), cost[r]])
+			cost_lbl.text = " ".join(cost_parts)
+			cost_lbl.add_theme_font_size_override("font_size", 8)
+			cost_lbl.add_theme_color_override("font_color", Color(0.6, 0.5, 0.3))
+			cost_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			vbox.add_child(cost_lbl)
+		
+		# Botón invisible para click y hover
 		var click_btn := Button.new()
 		click_btn.flat = true
 		click_btn.anchors_preset = Control.PRESET_FULL_RECT
@@ -222,10 +377,169 @@ func _build_construction_buttons() -> void:
 		click_btn.mouse_exited.connect(_on_build_unhover.bind(card))
 		card.add_child(click_btn)
 		
-		_build_icons_hbox.add_child(card)
+		_category_tray_hbox.add_child(card)
 	
-	# Botón de construir del tooltip
-	_tooltip_build_btn.pressed.connect(func(): if _hovered_building != "": _on_build_pressed(_hovered_building))
+	# Ajustar tamaño del tray según cantidad de items
+	var tray_width: float = types.size() * 82.0 + 24.0
+	_category_tray.offset_left = -tray_width * 0.5
+	_category_tray.offset_right = tray_width * 0.5
+	
+	_category_tray.visible = true
+
+
+func _build_combat_panel() -> void:
+	"""Panel de combate — esquina superior izquierda."""
+	_combat_panel = PanelContainer.new()
+	_combat_panel.name = "CombatPanel"
+	# Posición: esquina superior izquierda
+	_combat_panel.anchors_preset = Control.PRESET_TOP_LEFT
+	_combat_panel.offset_left = 10
+	_combat_panel.offset_top = 64
+	_combat_panel.offset_right = 220
+	_combat_panel.offset_bottom = 260
+	
+	# Estilo: glassmorphism oscuro
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.06, 0.04, 0.02, 0.88)
+	style.set_corner_radius_all(10)
+	style.set_border_width_all(2)
+	style.border_color = Color(0.65, 0.45, 0.15, 0.7)
+	style.shadow_color = Color(0, 0, 0, 0.5)
+	style.shadow_size = 6
+	style.shadow_offset = Vector2(0, 3)
+	style.content_margin_left = 10
+	style.content_margin_right = 10
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
+	_combat_panel.add_theme_stylebox_override("panel", style)
+	
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 4)
+	_combat_panel.add_child(vbox)
+	
+	# Título
+	var title := Label.new()
+	title.text = "⚔️ DEFENSA"
+	title.add_theme_font_size_override("font_size", 14)
+	title.add_theme_color_override("font_color", Color(0.95, 0.80, 0.35))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+	
+	var sep := HSeparator.new()
+	sep.add_theme_color_override("separator", Color(0.5, 0.4, 0.2, 0.5))
+	vbox.add_child(sep)
+	
+	# Alarma
+	_combat_alarm_lbl = Label.new()
+	_combat_alarm_lbl.text = "🔕 Sin alarma"
+	_combat_alarm_lbl.add_theme_font_size_override("font_size", 12)
+	_combat_alarm_lbl.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
+	vbox.add_child(_combat_alarm_lbl)
+	
+	# Milicia
+	_combat_militia_lbl = Label.new()
+	_combat_militia_lbl.text = "🛡️ Milicia: 0/0"
+	_combat_militia_lbl.add_theme_font_size_override("font_size", 11)
+	_combat_militia_lbl.add_theme_color_override("font_color", Color(0.5, 0.8, 0.5))
+	vbox.add_child(_combat_militia_lbl)
+	
+	# Bandidos
+	_combat_bandits_lbl = Label.new()
+	_combat_bandits_lbl.text = "🏴 Bandidos: 0"
+	_combat_bandits_lbl.add_theme_font_size_override("font_size", 11)
+	_combat_bandits_lbl.add_theme_color_override("font_color", Color(0.8, 0.5, 0.4))
+	vbox.add_child(_combat_bandits_lbl)
+	
+	# Oleada
+	_combat_wave_lbl = Label.new()
+	_combat_wave_lbl.text = "📊 Oleada: 0"
+	_combat_wave_lbl.add_theme_font_size_override("font_size", 11)
+	_combat_wave_lbl.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
+	vbox.add_child(_combat_wave_lbl)
+	
+	var sep2 := HSeparator.new()
+	sep2.add_theme_color_override("separator", Color(0.5, 0.4, 0.2, 0.3))
+	vbox.add_child(sep2)
+	
+	# Botón alarma manual
+	_combat_alarm_btn = Button.new()
+	_combat_alarm_btn.text = "🔔 Alarma Manual [B]"
+	_combat_alarm_btn.add_theme_font_size_override("font_size", 10)
+	var btn_style := StyleBoxFlat.new()
+	btn_style.bg_color = Color(0.15, 0.12, 0.05, 0.9)
+	btn_style.set_corner_radius_all(6)
+	btn_style.set_border_width_all(1)
+	btn_style.border_color = Color(0.6, 0.5, 0.2, 0.5)
+	btn_style.content_margin_left = 6
+	btn_style.content_margin_right = 6
+	btn_style.content_margin_top = 4
+	btn_style.content_margin_bottom = 4
+	_combat_alarm_btn.add_theme_stylebox_override("normal", btn_style)
+	_combat_alarm_btn.pressed.connect(_on_alarm_btn_pressed)
+	vbox.add_child(_combat_alarm_btn)
+	
+	add_child(_combat_panel)
+	_combat_panel.visible = false  # Empieza oculto
+
+
+func _refresh_combat_panel(_delta: float) -> void:
+	"""Actualizar panel de combate cada 0.5s."""
+	var alarm = get_node_or_null("/root/Main/AlarmSystem")
+	var bm = get_node_or_null("/root/Main/BuildingManager")
+	var bdm = get_node_or_null("/root/Main/BanditManager")
+	
+	# Mostrar panel solo si hay cuartel o bandidos activos
+	var has_barracks: bool = false
+	if bm and bm.has_method("get_built_types"):
+		has_barracks = "barracks" in bm.get_built_types()
+	var has_bandits: bool = bdm != null and bdm.get_bandit_count() > 0
+	
+	_combat_panel.visible = has_barracks or has_bandits
+	if not _combat_panel.visible: return
+	
+	# Alarma
+	var is_alarm: bool = alarm != null and alarm.is_alarm_active
+	if is_alarm:
+		_alarm_flash_timer += _delta
+		var alpha: float = 0.7 + sin(_alarm_flash_timer * 6.0) * 0.3
+		_combat_alarm_lbl.text = "🔔 ¡¡ALARMA ACTIVA!!"
+		_combat_alarm_lbl.add_theme_color_override("font_color", Color(1, 0.3, 0.2, alpha))
+		_combat_alarm_btn.text = "🔕 Desactivar Alarma [B]"
+	else:
+		_alarm_flash_timer = 0.0
+		_combat_alarm_lbl.text = "🔕 Sin alarma"
+		_combat_alarm_lbl.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
+		_combat_alarm_btn.text = "🔔 Alarma Manual [B]"
+	
+	# Milicia
+	var militia_count: int = 0
+	var militia_slots: int = 0
+	if alarm:
+		militia_count = alarm.get_militia_count()
+		militia_slots = alarm.get_militia_slots()
+	_combat_militia_lbl.text = "🛡️ Milicia: %d/%d" % [militia_count, militia_slots]
+	if militia_count > 0:
+		_combat_militia_lbl.add_theme_color_override("font_color", Color(0.4, 0.9, 0.4))
+	else:
+		_combat_militia_lbl.add_theme_color_override("font_color", Color(0.5, 0.7, 0.5))
+	
+	# Bandidos
+	var bandit_count: int = bdm.get_bandit_count() if bdm else 0
+	_combat_bandits_lbl.text = "🏴 Bandidos: %d" % bandit_count
+	if bandit_count > 0:
+		_combat_bandits_lbl.add_theme_color_override("font_color", Color(1.0, 0.4, 0.3))
+	else:
+		_combat_bandits_lbl.add_theme_color_override("font_color", Color(0.5, 0.5, 0.5))
+	
+	# Oleada
+	var wave: int = bdm.wave_count if bdm else 0
+	_combat_wave_lbl.text = "📊 Oleada: %d" % wave
+
+
+func _on_alarm_btn_pressed() -> void:
+	var alarm = get_node_or_null("/root/Main/AlarmSystem")
+	if alarm and alarm.has_method("toggle_alarm"):
+		alarm.toggle_alarm()
 
 
 func _on_build_hover(btype: String, card: PanelContainer) -> void:
@@ -366,8 +680,11 @@ func _highlight_speed_button(active_speed: float) -> void:
 
 func _on_build_pressed(btype: String) -> void:
 	"""Iniciar modo de colocación estilo Manor Lords."""
-	# Ocultar tooltip
+	# Ocultar tooltip y bandeja de categoría
 	_build_tooltip.visible = false
+	if _category_tray:
+		_category_tray.visible = false
+	_active_category = ""
 	
 	# Casas usan PlotPlacement (parcelas con 3 clicks)
 	if btype == "house":
@@ -496,6 +813,9 @@ func _process(delta: float) -> void:
 				_panel_helper.refresh_construction_info(_selected_site)
 			elif not _selected_building.is_empty():
 				_panel_helper.refresh_building_info(_selected_building)
+		
+		# Actualizar panel de combate
+		_refresh_combat_panel(delta)
 	
 	_process_notifications()
 	_process_relocate_mode()
@@ -548,8 +868,15 @@ func _input(event: InputEvent) -> void:
 			var build_panel: PanelContainer = $BuildPanel
 			if build_panel and build_panel.get_global_rect().has_point(mouse):
 				return
+			if _category_tray and _category_tray.visible and _category_tray.get_global_rect().has_point(mouse):
+				return
 			if _build_tooltip.visible and _build_tooltip.get_global_rect().has_point(mouse):
 				return
+			# Cerrar bandeja si se clickea fuera
+			if _category_tray and _category_tray.visible:
+				_category_tray.visible = false
+				_active_category = ""
+				_build_tooltip.visible = false
 			if _villager_panel.visible:
 				if _villager_panel.get_global_rect().has_point(mouse):
 					return

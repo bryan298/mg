@@ -17,6 +17,7 @@ const ROAD_WIDTH: float = 1.0           # Ancho base del camino
 const MESH_STEP: float = 0.4            # Resolución de la malla final
 const PREVIEW_STEP: float = 1.0          # Resolución reducida para preview (mejor FPS)
 const SMOOTH_SUBDIVISIONS: int = 8      # Subdivisiones para curva suave entre puntos
+const ROAD_SNAP_DIST: float = 3.0        # Distancia para snap a camino existente
 
 # ── Estado ──────────────────────────────────────────────
 enum RoadState { IDLE, PLACING }
@@ -41,6 +42,7 @@ var _cost_label: Label3D = null
 var _preview_segments: Array = []
 var _point_markers: Array[MeshInstance3D] = []
 var _last_preview_mouse: Vector3 = Vector3.INF  # Cache para no regenerar cada frame
+var _snap_indicator: MeshInstance3D = null  # Indicador visual de snap
 
 # ── Caminos colocados (para ensanchamiento) ─────────────
 ## Cada entrada: { "points": Array[Vector3], "smooth_points": Array[Vector3], "node": Node3D }
@@ -107,6 +109,7 @@ func cancel_road() -> void:
 	_points.clear()
 	_curve_amount = 0.0
 	_cleanup_preview()
+	_hide_snap_indicator()
 	road_cancelled.emit()
 
 
@@ -124,6 +127,14 @@ func _process(_delta: float) -> void:
 	if hit == Vector3.INF: return
 	
 	_mouse_pos = hit
+	
+	# Snap a camino existente
+	var snapped: Vector3 = _snap_to_existing_road(_mouse_pos)
+	if snapped != Vector3.INF:
+		_mouse_pos = snapped
+		_show_snap_indicator(snapped)
+	else:
+		_hide_snap_indicator()
 	
 	# Solo regenerar preview si el mouse se movió significativamente
 	if _last_preview_mouse == Vector3.INF or _mouse_pos.distance_to(_last_preview_mouse) > 0.8:
@@ -174,10 +185,20 @@ func _add_point() -> void:
 	var hit: Vector3 = _get_mouse_terrain_pos()
 	if hit == Vector3.INF: return
 	
+	# Snap a camino existente
+	var snapped: Vector3 = _snap_to_existing_road(hit)
+	if snapped != Vector3.INF:
+		hit = snapped
+	
 	# No añadir si está muy cerca del último punto
 	if _points.size() > 0:
 		var last: Vector3 = _points[_points.size() - 1]
 		if hit.distance_to(last) < MIN_POINT_DIST:
+			# Si snapped a un camino existente con >1 punto, auto-confirmar
+			if snapped != Vector3.INF and _points.size() >= 2:
+				_points.append(hit)
+				_add_point_marker(hit)
+				_confirm_road()
 			return
 	
 	# No permitir punto sobre edificios existentes
@@ -188,6 +209,13 @@ func _add_point() -> void:
 	
 	_points.append(hit)
 	_add_point_marker(hit)
+	
+	# Si snapó a camino existente y ya tiene 2+ puntos → auto-confirmar
+	if snapped != Vector3.INF and _points.size() >= 2:
+		if _gm:
+			_gm.emit_signal("notification", "🔗 Camino conectado a intersección", "success")
+		_confirm_road()
+		return
 	
 	if _gm and _points.size() == 1:
 		_gm.emit_signal("notification",
@@ -241,6 +269,71 @@ func _add_point_marker(pos: Vector3) -> void:
 	marker.position = pos + Vector3(0, 0.1, 0)
 	_preview_container.add_child(marker)
 	_point_markers.append(marker)
+
+
+## ═══════════════════════════════════════════════════════════
+##  SNAP A CAMINOS EXISTENTES
+## ═══════════════════════════════════════════════════════════
+
+func _snap_to_existing_road(pos: Vector3) -> Vector3:
+	"""Buscar punto más cercano de un camino existente para crear intersección."""
+	var best_pos: Vector3 = Vector3.INF
+	var best_dist: float = ROAD_SNAP_DIST
+	
+	for road in placed_roads:
+		var smooth: Array = road.get("smooth_points", [])
+		if smooth.size() < 2: continue
+		
+		# Muestrear cada pocos puntos para rendimiento
+		var step_size: int = maxi(1, smooth.size() / 30)
+		for i in range(0, smooth.size(), step_size):
+			var rp: Vector3 = smooth[i]
+			var d: float = Vector2(pos.x, pos.z).distance_to(Vector2(rp.x, rp.z))
+			if d < best_dist:
+				best_dist = d
+				best_pos = rp
+		
+		# También verificar extremos exactos (inicio y fin del camino)
+		var start_d: float = Vector2(pos.x, pos.z).distance_to(
+			Vector2(smooth[0].x, smooth[0].z))
+		if start_d < best_dist:
+			best_dist = start_d
+			best_pos = smooth[0]
+		
+		var end_pt: Vector3 = smooth[smooth.size() - 1]
+		var end_d: float = Vector2(pos.x, pos.z).distance_to(
+			Vector2(end_pt.x, end_pt.z))
+		if end_d < best_dist:
+			best_dist = end_d
+			best_pos = end_pt
+	
+	return best_pos
+
+
+func _show_snap_indicator(pos: Vector3) -> void:
+	"""Mostrar indicador visual de snap (esfera azul brillante)."""
+	if not _snap_indicator:
+		_snap_indicator = MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.35
+		mesh.height = 0.7
+		mesh.radial_segments = 8
+		mesh.rings = 4
+		_snap_indicator.mesh = mesh
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.3, 0.7, 1.0, 0.8)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_snap_indicator.material_override = mat
+		add_child(_snap_indicator)
+	
+	_snap_indicator.visible = true
+	_snap_indicator.global_position = pos + Vector3(0, 0.3, 0)
+
+
+func _hide_snap_indicator() -> void:
+	if _snap_indicator:
+		_snap_indicator.visible = false
 
 
 ## ═══════════════════════════════════════════════════════════

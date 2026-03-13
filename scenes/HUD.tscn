@@ -391,8 +391,8 @@ anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = -160.0
 offset_right = 160.0
-offset_top = -240.0
-offset_bottom = -90.0
+offset_top = -310.0
+offset_bottom = -195.0
 theme_override_styles/panel = SubResource("StyleBoxFlat_build_panel")
 
 [node name="TooltipVBox" type="VBoxContainer" parent="BuildTooltip"]

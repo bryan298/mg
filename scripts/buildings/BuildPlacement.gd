@@ -2,7 +2,7 @@ class_name BuildPlacement
 extends Node3D
 ## ═══════════════════════════════════════════════════════════
 ##  BuildPlacement.gd — Colocación estilo Manor Lords
-##  Ghost preview + validación + rotación Q/E + click
+##  Ghost preview + validación + rotación R + click
 ## ═══════════════════════════════════════════════════════════
 
 const BD = preload("res://scripts/buildings/BuildingData3D.gd")
@@ -134,10 +134,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				cancel_placement()
 				get_viewport().set_input_as_handled()
-			KEY_Q:
-				_ghost_rotation -= ROTATION_STEP
-				get_viewport().set_input_as_handled()
-			KEY_E:
+			KEY_R:
 				_ghost_rotation += ROTATION_STEP
 				get_viewport().set_input_as_handled()
 			KEY_TAB:
@@ -172,7 +169,7 @@ func start_placement(btype: String) -> void:
 	
 	if _gm:
 		_gm.emit_signal("notification",
-			"🏗️ Click: colocar — Q/E: rotar — Tab: snap camino — ESC: cancelar", "info")
+			"🏗️ Click: colocar — R: rotar — Tab: snap camino — ESC: cancelar", "info")
 
 
 func cancel_placement() -> void:

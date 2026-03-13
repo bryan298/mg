@@ -136,6 +136,9 @@ func decide_action() -> void:
 			"miner":
 				v._change_state(MinerState.new(v))
 				v.state = v.State.MINER_SEARCH
+			"watchman":
+				v._change_state(WatchmanState.new(v))
+				v.state = v.State.WATCHMAN_CLIMBING
 			_:
 				pass # Profesión desconocida, caer al siguiente bloque
 		if v.state != v.State.IDLE: # Si un match cambió el estado, retornar

@@ -146,6 +146,56 @@ func detach_axe() -> void:
 		axe.queue_free()
 
 
+func attach_bow() -> void:
+	"""Crear arco procedural y adjuntarlo al modelo del vigía."""
+	if not v._model: return
+	if v._model.get_node_or_null("WatchmanBow"): return
+	
+	var bow := Node3D.new()
+	bow.name = "WatchmanBow"
+	
+	# Cuerpo del arco (cilindro curvado)
+	var bow_body := MeshInstance3D.new()
+	var b_mesh := CylinderMesh.new()
+	b_mesh.top_radius = 0.008
+	b_mesh.bottom_radius = 0.008
+	b_mesh.height = 0.4
+	b_mesh.radial_segments = 6
+	bow_body.mesh = b_mesh
+	var b_mat := StandardMaterial3D.new()
+	b_mat.albedo_color = Color(0.5, 0.35, 0.18)
+	bow_body.material_override = b_mat
+	bow_body.rotation.z = 0.15  # Ligeramente curvado
+	bow.add_child(bow_body)
+	
+	# Cuerda (cilindro muy fino)
+	var string := MeshInstance3D.new()
+	var s_mesh := CylinderMesh.new()
+	s_mesh.top_radius = 0.002
+	s_mesh.bottom_radius = 0.002
+	s_mesh.height = 0.38
+	s_mesh.radial_segments = 3
+	string.mesh = s_mesh
+	var s_mat := StandardMaterial3D.new()
+	s_mat.albedo_color = Color(0.85, 0.8, 0.7)
+	string.material_override = s_mat
+	string.position.z = -0.02  # Ligeramente detrás del arco
+	bow.add_child(string)
+	
+	# Posicionar en la mano izquierda
+	bow.position = Vector3(-0.15, 0.4, 0.05)
+	bow.rotation.z = 0.3
+	v._model.add_child(bow)
+
+
+func detach_bow() -> void:
+	"""Quitar el arco."""
+	if not v._model: return
+	var bow = v._model.get_node_or_null("WatchmanBow")
+	if bow:
+		bow.queue_free()
+
+
 func update_animation(delta: float) -> void:
 	if not v._model: return
 	var spd: float = Vector2(v.velocity.x, v.velocity.z).length()

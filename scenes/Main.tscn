@@ -19,6 +19,8 @@
 [ext_resource type="Script" path="res://scripts/buildings/BuildPlacement.gd" id="15_placement"]
 [ext_resource type="Script" path="res://scripts/buildings/PlotPlacement.gd" id="16_plot"]
 [ext_resource type="Script" path="res://scripts/buildings/RoadPlacement.gd" id="17_road"]
+[ext_resource type="Script" path="res://scripts/combat/AlarmSystem.gd" id="19_alarm"]
+[ext_resource type="Script" path="res://scripts/enemies/BanditManager3D.gd" id="20_bandits"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_1"]
 sky_top_color = Color(0.35, 0.55, 0.85, 1)
@@ -123,3 +125,9 @@ script = ExtResource("14_daynight")
 
 [node name="FarmManager" type="Node" parent="."]
 script = ExtResource("18_farm")
+
+[node name="AlarmSystem" type="Node" parent="."]
+script = ExtResource("19_alarm")
+
+[node name="BanditManager" type="Node" parent="."]
+script = ExtResource("20_bandits")

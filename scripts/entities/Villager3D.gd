@@ -29,6 +29,11 @@ enum State {
 	FARMER_SEARCH, FARMER_WALK, FARMER_WORK, FARMER_RETURN,
 	# Minero (Miner)
 	MINER_SEARCH, MINER_WALK, MINER_MINE, MINER_RETURN,
+	# ═══ MILICIA (Fase 2) ═══
+	MILITIA_RALLYING, MILITIA_PATROLLING, MILITIA_ENGAGING,
+	MILITIA_FIGHTING, MILITIA_RETREATING,
+	# ═══ VIGÍA (Fase 2) ═══
+	WATCHMAN_CLIMBING, WATCHMAN_GUARDING,
 }
 
 signal before_death(node: CharacterBody3D)
@@ -74,6 +79,11 @@ var pocket: Dictionary = {} # {"food": [{"id": "berries", "icon": "🫐", "name"
 const MAX_POCKET_FOOD: int = 2 # Máximo raciones en bolsillo
 var _eat_cooldown: float = 0.0 # Cooldown después de fallar al comer
 var is_alive: bool = true
+
+# ── Milicia / Combate (Fase 2) ───────────────────────────
+var is_militia: bool = false
+var weapon: String = "fists"    # ID del arma equipada (ver CombatData)
+var armor: String = "none"     # ID de la armadura (ver CombatData)
 
 # ── Hogar ────────────────────────────────────────────────
 var home_pos: Vector3 = Vector3.ZERO
@@ -444,7 +454,9 @@ func _run_state(delta: float, _speed: float) -> void:
 	if not current_state: return
 	# Anti-stuck: si un estado lleva > 60s sin transicionar, forzar Idle
 	# EXCEPCIÓN: SLEEPING, RESTING_SIT y HIDING son estados lícitamente largos
-	if _state_time > 60.0 and state not in [State.SLEEPING, State.RESTING_SIT, State.HIDING]:
+	if _state_time > 60.0 and state not in [State.SLEEPING, State.RESTING_SIT, State.HIDING,
+		State.MILITIA_RALLYING, State.MILITIA_PATROLLING, State.MILITIA_ENGAGING,
+		State.MILITIA_FIGHTING, State.MILITIA_RETREATING]:
 		if OS.is_debug_build():
 			print("[Stuck] %s atascado en %s por %.0fs, forzando Idle (job=%s workplace=%s pos=%s)" % [
 				villager_name, current_state.get_state_name(), _state_time,
@@ -523,9 +535,95 @@ func _detect_wolves(delta: float) -> void:
 					nearest_dist = dist
 	
 	if nearest_wolf:
-		_target_pos = _camp_pos
-		_change_state(FleeingWolfState.new(self , nearest_wolf))
-		state = State.FLEEING_WOLF
+		# ═══ MILICIA: pelear en vez de huir ═══
+		if is_militia:
+			# Ya está en MilitiaState → no interrumpir
+			if state in [State.MILITIA_RALLYING, State.MILITIA_PATROLLING,
+				State.MILITIA_ENGAGING, State.MILITIA_FIGHTING, State.MILITIA_RETREATING]:
+				return
+			# Activar combate de milicia
+			var rally: Vector3 = _camp_pos
+			_change_state(MilitiaState.new(self, rally, weapon, armor))
+			state = State.MILITIA_ENGAGING
+		else:
+			_target_pos = _camp_pos
+			_change_state(FleeingWolfState.new(self, nearest_wolf))
+			state = State.FLEEING_WOLF
+
+# ════════════════════════════════════════════════════════════
+#  MILICIA — Reclutar / Despedir (Fase 2)
+# ════════════════════════════════════════════════════════════
+
+func recruit_militia(rally_point: Vector3 = Vector3.ZERO) -> bool:
+	"""Reclutar a este aldeano como miliciano. Requiere cuartel con slots."""
+	if is_militia: return false
+	if not needs.is_alive: return false
+	if state == State.SLEEPING: return false
+	
+	# ── Verificar cuartel ──
+	if not _bm: return false
+	var barracks: Dictionary = {}
+	var total_slots: int = 0
+	var current_militia: int = 0
+	
+	for b in _bm.placed_buildings:
+		if b.get("type") == "barracks" and b.get("active", false):
+			total_slots += b.get("data", {}).get("provides", {}).get("militia_slots", 6)
+			if barracks.is_empty():
+				barracks = b  # Usar el primer cuartel como rally point
+	
+	if barracks.is_empty():
+		if _gm:
+			_gm.emit_signal("notification",
+				"🏰 Se necesita un Cuartel para reclutar milicia", "warning")
+		return false
+	
+	# Contar milicianos actuales
+	if _vm:
+		for v in _vm.villagers:
+			if is_instance_valid(v) and v.is_militia:
+				current_militia += 1
+	
+	if current_militia >= total_slots:
+		if _gm:
+			_gm.emit_signal("notification",
+				"🏰 Cuartel lleno (%d/%d milicianos)" % [current_militia, total_slots], "warning")
+		return false
+	
+	is_militia = true
+	
+	# Auto-equipar la mejor arma disponible
+	var built: Array[String] = []
+	if _bm.has_method("get_built_types"):
+		built = _bm.get_built_types()
+	weapon = CombatData.get_best_weapon(built)
+	armor = CombatData.get_best_armor(built)
+	
+	# Rally point = posición del cuartel
+	var rally: Vector3 = rally_point if rally_point != Vector3.ZERO else barracks["position"]
+	_change_state(MilitiaState.new(self, rally, weapon, armor))
+	state = State.MILITIA_RALLYING
+	_sync_state_enum()
+	
+	return true
+
+
+func dismiss_militia() -> void:
+	"""Despedir a este aldeano de la milicia. Vuelve a su trabajo."""
+	if not is_militia: return
+	is_militia = false
+	# El MilitiaState detectará is_militia=false y hará exit() automáticamente
+
+
+func take_damage(amount: float) -> void:
+	"""Recibir daño de enemigos. Centraliza lógica de damage."""
+	if not is_alive: return
+	var armor_def: float = CombatData.ARMORS.get(armor, {}).get("defense", 0)
+	var final_dmg: float = maxf(amount - armor_def, 1.0)
+	needs.health -= final_dmg
+	if needs.health <= 0:
+		needs.health = 0
+		needs.is_alive = false  # _physics_process llamará _die()
 
 
 # ════════════════════════════════════════════════════════════
@@ -836,6 +934,10 @@ func serialize() -> Dictionary:
 			"food_variety_bonus": needs.food_variety_bonus if "food_variety_bonus" in needs else 0.0,
 		},
 		"eat_cooldown": _eat_cooldown, # Bug #72 fix
+		# Milicia (Fase 2)
+		"is_militia": is_militia,
+		"weapon": weapon,
+		"armor": armor,
 	}
 
 
@@ -872,6 +974,11 @@ func deserialize(data: Dictionary) -> void:
 		needs.food_variety_bonus = n.get("food_variety_bonus", 0.0)
 	
 	is_alive = needs.is_alive
+	
+	# Milicia (Fase 2)
+	is_militia = data.get("is_militia", false)
+	weapon = data.get("weapon", "fists")
+	armor = data.get("armor", "none")
 	
 	# Bug #73 fix: restaurar home_pos
 	var hp: Dictionary = data.get("home_pos", {})

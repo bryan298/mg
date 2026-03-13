@@ -272,6 +272,11 @@ func _register_building(btype: String, pos: Vector3) -> Dictionary:
 	add_child(node)
 	building["node"] = node
 	
+	# Fase 2: inicializar wall_hp para empalizadas
+	var wall_hp: int = data.get("provides", {}).get("wall_hp", 0)
+	if wall_hp > 0:
+		building["wall_hp"] = wall_hp
+	
 	placed_buildings.append(building)
 	building_placed.emit(building)
 	if OS.is_debug_build():
@@ -363,6 +368,17 @@ func get_housing_cap() -> int:
 			building_housing = b["data"].get("provides", {}).get("housing", 0)
 		cap += building_housing
 	return cap
+
+
+func get_built_types() -> Array[String]:
+	"""Lista de tipos de edificio activos (para desbloqueo de armas)."""
+	var types: Array[String] = []
+	for b in placed_buildings:
+		if not b["active"]: continue
+		var t: String = b.get("type", "")
+		if t not in types:
+			types.append(t)
+	return types
 
 func get_building_at(pos: Vector3, max_dist: float = 4.0) -> Dictionary:
 	var best: Dictionary = {}
@@ -483,6 +499,9 @@ func serialize() -> Dictionary:
 		# Bug #54 fix: guardar override de trabajadores
 		if b.has("max_workers_override"):
 			bd_entry["max_workers_override"] = b["max_workers_override"]
+		# Fase 2: guardar wall_hp de empalizadas
+		if b.has("wall_hp"):
+			bd_entry["wall_hp"] = b["wall_hp"]
 		buildings_data.append(bd_entry)
 	
 	var sites_data: Array = []
@@ -578,6 +597,10 @@ func deserialize(data: Dictionary) -> void:
 		# Bug #59: preservar housing_total para parcelas con bonus
 		if bd.has("housing_total"):
 			building["housing_total"] = bd["housing_total"]
+		
+		# Fase 2: restaurar wall_hp de empalizadas
+		if bd.has("wall_hp"):
+			building["wall_hp"] = bd["wall_hp"]
 		
 		placed_buildings.append(building)
 		building_placed.emit(building)

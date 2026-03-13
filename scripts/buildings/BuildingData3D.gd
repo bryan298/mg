@@ -64,6 +64,23 @@ const CATALOG: Dictionary = {
 		"work_radius": 10.0, "job_type": "farmer",
 		"farm_size_x": 4, "farm_size_z": 4,
 	},
+	"barracks": {
+		"name": "Cuartel", "icon": "🏰", "cost": {"wood": 25, "stone": 15},
+		"provides": {"militia_slots": 6}, "storage": {},
+		"color": Color(0.50, 0.35, 0.22), "workers": 0, "max_count": 2,
+	},
+	"watchtower": {
+		"name": "Torre Vigía", "icon": "🗼", "cost": {"wood": 20, "stone": 15},
+		"provides": {"detection_range": 50}, "storage": {},
+		"color": Color(0.55, 0.48, 0.38), "workers": 1, "max_workers": 1, "max_count": 3,
+		"work_radius": 50.0, "job_type": "watchman",
+	},
+	"palisade": {
+		"name": "Empalizada", "icon": "🪵", "cost": {"wood": 8},
+		"provides": {"wall_hp": 80}, "storage": {},
+		"color": Color(0.45, 0.32, 0.18), "workers": 0, "max_count": 20,
+		"is_wall": true,
+	},
 	"road": {
 		"name": "Camino", "icon": "🛤️", "cost": {},
 		"provides": {}, "storage": {},

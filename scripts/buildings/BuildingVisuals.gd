@@ -60,6 +60,12 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 				make_cabin(root, Color(0.35, 0.30, 0.15))
 		"farm":
 			make_farmhouse(root)
+		"barracks":
+			make_barracks(root)
+		"watchtower":
+			make_watchtower(root)
+		"palisade":
+			make_palisade(root)
 		_:
 			make_house(root, data.get("color", Color(0.5, 0.5, 0.5)))
 	
@@ -258,6 +264,228 @@ static func make_farmhouse(parent: Node3D) -> void:
 		beam.material_override = b_mat
 		parent.add_child(beam)
 
+static func make_barracks(parent: Node3D) -> void:
+	"""Cuartel: edificio militar grande con rack de armas."""
+	# Cuerpo principal (más grande que una casa normal)
+	var body := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(3.0, 1.8, 2.2)
+	body.mesh = mesh
+	body.position.y = 0.9
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.40, 0.28, 0.15)  # Madera oscura militar
+	body.material_override = mat
+	parent.add_child(body)
+	
+	# Techo a dos aguas (pirámide 4 lados)
+	var roof := MeshInstance3D.new()
+	var r_mesh := CylinderMesh.new()
+	r_mesh.top_radius = 0.0
+	r_mesh.bottom_radius = 2.2
+	r_mesh.height = 1.2
+	r_mesh.radial_segments = 4
+	roof.mesh = r_mesh
+	roof.position.y = 2.4
+	roof.rotation.y = PI * 0.25
+	var r_mat := StandardMaterial3D.new()
+	r_mat.albedo_color = Color(0.30, 0.18, 0.08)  # Techo oscuro
+	roof.material_override = r_mat
+	parent.add_child(roof)
+	
+	# Puerta (rectángulo oscuro al frente)
+	var door := MeshInstance3D.new()
+	var d_mesh := BoxMesh.new()
+	d_mesh.size = Vector3(0.6, 1.2, 0.05)
+	door.mesh = d_mesh
+	door.position = Vector3(0, 0.6, 1.11)
+	var d_mat := StandardMaterial3D.new()
+	d_mat.albedo_color = Color(0.18, 0.12, 0.06)
+	door.material_override = d_mat
+	parent.add_child(door)
+	
+	# Rack de armas decorativo (al lado del edificio)
+	# Poste vertical izquierdo
+	var post_l := MeshInstance3D.new()
+	var pl_mesh := CylinderMesh.new()
+	pl_mesh.top_radius = 0.03
+	pl_mesh.bottom_radius = 0.04
+	pl_mesh.height = 1.2
+	pl_mesh.radial_segments = 5
+	post_l.mesh = pl_mesh
+	post_l.position = Vector3(1.8, 0.6, 0.5)
+	var post_mat := StandardMaterial3D.new()
+	post_mat.albedo_color = Color(0.35, 0.22, 0.10)
+	post_l.material_override = post_mat
+	parent.add_child(post_l)
+	
+	# Poste vertical derecho
+	var post_r := MeshInstance3D.new()
+	post_r.mesh = pl_mesh
+	post_r.position = Vector3(1.8, 0.6, -0.5)
+	post_r.material_override = post_mat
+	parent.add_child(post_r)
+	
+	# Travesaño horizontal del rack
+	var bar := MeshInstance3D.new()
+	var bar_mesh := BoxMesh.new()
+	bar_mesh.size = Vector3(0.05, 0.05, 1.2)
+	bar.mesh = bar_mesh
+	bar.position = Vector3(1.8, 1.1, 0)
+	bar.material_override = post_mat
+	parent.add_child(bar)
+	
+	# 3 "armas" colgando del rack (cilindros finos como lanzas)
+	for i in range(3):
+		var spear := MeshInstance3D.new()
+		var s_mesh := CylinderMesh.new()
+		s_mesh.top_radius = 0.01
+		s_mesh.bottom_radius = 0.015
+		s_mesh.height = 0.9
+		s_mesh.radial_segments = 4
+		spear.mesh = s_mesh
+		spear.position = Vector3(1.8, 0.55, -0.35 + i * 0.35)
+		spear.rotation.x = 0.1
+		var s_mat := StandardMaterial3D.new()
+		s_mat.albedo_color = Color(0.5, 0.35, 0.15)
+		spear.material_override = s_mat
+		parent.add_child(spear)
+	
+	# Bandera/estandarte (triángulo pequeño arriba)
+	var flag := MeshInstance3D.new()
+	var f_mesh := BoxMesh.new()
+	f_mesh.size = Vector3(0.4, 0.3, 0.02)
+	flag.mesh = f_mesh
+	flag.position = Vector3(0, 3.0, 0)
+	var f_mat := StandardMaterial3D.new()
+	f_mat.albedo_color = Color(0.7, 0.15, 0.1)  # Bandera roja
+	flag.material_override = f_mat
+	parent.add_child(flag)
+
+
+static func make_watchtower(parent: Node3D) -> void:
+	"""Torre de Vigilancia: estructura alta con plataforma y techo."""
+	var wood_color := Color(0.45, 0.32, 0.18)
+	var dark_wood := Color(0.30, 0.20, 0.10)
+	
+	# 4 pilares verticales
+	for i in range(4):
+		var post := MeshInstance3D.new()
+		var pm := CylinderMesh.new()
+		pm.top_radius = 0.06
+		pm.bottom_radius = 0.08
+		pm.height = 3.5
+		pm.radial_segments = 5
+		post.mesh = pm
+		var angle: float = i * TAU / 4.0 + PI * 0.25
+		post.position = Vector3(cos(angle) * 0.6, 1.75, sin(angle) * 0.6)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = wood_color
+		post.material_override = mat
+		parent.add_child(post)
+	
+	# Plataforma (caja plana elevada)
+	var platform := MeshInstance3D.new()
+	var pl_mesh := BoxMesh.new()
+	pl_mesh.size = Vector3(1.6, 0.1, 1.6)
+	platform.mesh = pl_mesh
+	platform.position.y = 3.0
+	var pl_mat := StandardMaterial3D.new()
+	pl_mat.albedo_color = dark_wood
+	platform.material_override = pl_mat
+	parent.add_child(platform)
+	
+	# Barandal (4 lados)
+	for i in range(4):
+		var rail := MeshInstance3D.new()
+		var rm := BoxMesh.new()
+		rm.size = Vector3(1.5, 0.4, 0.05) if i % 2 == 0 else Vector3(0.05, 0.4, 1.5)
+		rail.mesh = rm
+		var angle: float = i * TAU / 4.0
+		rail.position = Vector3(
+			cos(angle) * 0.75 if i % 2 != 0 else 0,
+			3.25,
+			sin(angle) * 0.75 if i % 2 == 0 else 0
+		)
+		match i:
+			0: rail.position.z = 0.75
+			1: rail.position.x = 0.75
+			2: rail.position.z = -0.75
+			3: rail.position.x = -0.75
+		var r_mat := StandardMaterial3D.new()
+		r_mat.albedo_color = wood_color.lightened(0.1)
+		rail.material_override = r_mat
+		parent.add_child(rail)
+	
+	# Techo cónico
+	var roof := MeshInstance3D.new()
+	var r_mesh := CylinderMesh.new()
+	r_mesh.top_radius = 0.0
+	r_mesh.bottom_radius = 1.2
+	r_mesh.height = 0.8
+	r_mesh.radial_segments = 4
+	roof.mesh = r_mesh
+	roof.position.y = 3.85
+	roof.rotation.y = PI * 0.25
+	var roof_mat := StandardMaterial3D.new()
+	roof_mat.albedo_color = Color(0.35, 0.22, 0.10)
+	roof.material_override = roof_mat
+	parent.add_child(roof)
+	
+	# Bandera amarilla en la punta
+	var flag := MeshInstance3D.new()
+	var f_mesh := BoxMesh.new()
+	f_mesh.size = Vector3(0.3, 0.2, 0.02)
+	flag.mesh = f_mesh
+	flag.position = Vector3(0.15, 4.3, 0)
+	var f_mat := StandardMaterial3D.new()
+	f_mat.albedo_color = Color(0.85, 0.75, 0.20)  # Bandera amarilla
+	flag.material_override = f_mat
+	parent.add_child(flag)
+	
+	# Asta de la bandera
+	var pole := MeshInstance3D.new()
+	var pole_mesh := CylinderMesh.new()
+	pole_mesh.top_radius = 0.015
+	pole_mesh.bottom_radius = 0.015
+	pole_mesh.height = 0.6
+	pole_mesh.radial_segments = 4
+	pole.mesh = pole_mesh
+	pole.position = Vector3(0, 4.2, 0)
+	pole.material_override = roof_mat
+	parent.add_child(pole)
+
+
+static func make_palisade(parent: Node3D) -> void:
+	"""Empalizada: segmento de valla militar con troncos afilados."""
+	var wood_color := Color(0.42, 0.30, 0.16)
+	
+	# 5 troncos verticales afilados
+	for i in range(5):
+		var log := MeshInstance3D.new()
+		var lm := CylinderMesh.new()
+		lm.top_radius = 0.0   # Punta afilada
+		lm.bottom_radius = 0.08
+		lm.height = 1.4
+		lm.radial_segments = 5
+		log.mesh = lm
+		log.position = Vector3(-0.7 + i * 0.35, 0.7, 0)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = wood_color.darkened(randf_range(0, 0.15))
+		log.material_override = mat
+		parent.add_child(log)
+	
+	# Travesaño horizontal (refuerzo)
+	for y_pos in [0.4, 0.9]:
+		var beam := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1.8, 0.06, 0.06)
+		beam.mesh = bm
+		beam.position = Vector3(0, y_pos, -0.05)
+		var b_mat := StandardMaterial3D.new()
+		b_mat.albedo_color = wood_color.lightened(0.05)
+		beam.material_override = b_mat
+		parent.add_child(beam)
+
 
 ## ═══════════════════════════════════════════════════════════
 ##  GHOST MESHES (para BuildPlacement)
@@ -302,6 +530,12 @@ static func create_ghost(btype: String, data: Dictionary) -> Node3D:
 				make_cabin(ghost, Color(0.35, 0.30, 0.15))
 		"farm":
 			make_farmhouse(ghost)
+		"barracks":
+			make_cabin(ghost, Color(0.35, 0.22, 0.12))  # Cuartel oscuro
+		"watchtower":
+			make_watchtower(ghost)
+		"palisade":
+			make_palisade(ghost)
 		_:
 			make_house(ghost, data.get("color", Color(0.5, 0.5, 0.5)))
 	

@@ -95,7 +95,12 @@ func _ready() -> void:
 		_spawn_starting_piles()
 		_reset_global_resources()
 	
-	# 7. Ocultar pantalla de carga
+	# 7. Inicializar AlarmSystem (después de que todo esté listo)
+	var alarm = get_node_or_null("AlarmSystem")
+	if alarm and alarm.has_method("initialize"):
+		alarm.initialize()
+	
+	# 8. Ocultar pantalla de carga
 	var lo = get_node_or_null("/root/LoadingOverlay")
 	if lo:
 		lo.hide_loading()
