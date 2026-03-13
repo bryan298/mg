@@ -12,7 +12,23 @@ func _init(world) -> void:
 
 func build_river() -> void:
 	var pts: PackedVector2Array = w._river_points
-	if pts.is_empty(): return
+	if pts.size() < 2: return
+	
+	# Precalcular perpendiculares PROMEDIADAS en cada punto
+	# Esto evita los "dientes de sierra" donde los segmentos se unen
+	var perps: Array[Vector2] = []
+	for i in range(pts.size()):
+		var dir: Vector2
+		if i == 0:
+			dir = (pts[1] - pts[0]).normalized()
+		elif i == pts.size() - 1:
+			dir = (pts[i] - pts[i - 1]).normalized()
+		else:
+			# Promediar dirección del segmento anterior y posterior
+			var d0: Vector2 = (pts[i] - pts[i - 1]).normalized()
+			var d1: Vector2 = (pts[i + 1] - pts[i]).normalized()
+			dir = (d0 + d1).normalized()
+		perps.append(Vector2(-dir.y, dir.x))
 	
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -22,7 +38,6 @@ func build_river() -> void:
 		var p0: Vector2 = pts[i]
 		var p1: Vector2 = pts[i + 1]
 		
-		# Si ambas partes están bajo el mar, no generar malla de río aquí
 		if w.get_height(p0.x, p0.y) < -0.1 and w.get_height(p1.x, p1.y) < -0.1:
 			continue
 			
@@ -31,14 +46,13 @@ func build_river() -> void:
 		var hw0: float = w._get_river_width_at_t(t0) * 0.5
 		var hw1: float = w._get_river_width_at_t(t1) * 0.5
 		
-		# Dirección del segmento y perpendicular
-		var dir: Vector2 = (p1 - p0).normalized()
-		var perp := Vector2(-dir.y, dir.x)
+		var prp0: Vector2 = perps[i]
+		var prp1: Vector2 = perps[i + 1]
 		
-		var a := Vector3(p0.x - perp.x * hw0, y, p0.y - perp.y * hw0)
-		var b := Vector3(p0.x + perp.x * hw0, y, p0.y + perp.y * hw0)
-		var c := Vector3(p1.x - perp.x * hw1, y, p1.y - perp.y * hw1)
-		var d := Vector3(p1.x + perp.x * hw1, y, p1.y + perp.y * hw1)
+		var a := Vector3(p0.x - prp0.x * hw0, y, p0.y - prp0.y * hw0)
+		var b := Vector3(p0.x + prp0.x * hw0, y, p0.y + prp0.y * hw0)
+		var c := Vector3(p1.x - prp1.x * hw1, y, p1.y - prp1.y * hw1)
+		var d := Vector3(p1.x + prp1.x * hw1, y, p1.y + prp1.y * hw1)
 		st.set_normal(Vector3.UP)
 		st.add_vertex(a); st.add_vertex(b); st.add_vertex(c)
 		st.add_vertex(b); st.add_vertex(d); st.add_vertex(c)
@@ -55,7 +69,21 @@ func build_river() -> void:
 
 func _build_riverbanks() -> void:
 	var pts: PackedVector2Array = w._river_points
-	if pts.is_empty(): return
+	if pts.size() < 2: return
+	
+	# Precalcular perpendiculares promediadas (misma técnica que build_river)
+	var perps: Array[Vector2] = []
+	for i in range(pts.size()):
+		var dir: Vector2
+		if i == 0:
+			dir = (pts[1] - pts[0]).normalized()
+		elif i == pts.size() - 1:
+			dir = (pts[i] - pts[i - 1]).normalized()
+		else:
+			var d0: Vector2 = (pts[i] - pts[i - 1]).normalized()
+			var d1: Vector2 = (pts[i + 1] - pts[i]).normalized()
+			dir = (d0 + d1).normalized()
+		perps.append(Vector2(-dir.y, dir.x))
 	
 	for side in [-1.0, 1.0]:
 		var st := SurfaceTool.new()
@@ -73,13 +101,13 @@ func _build_riverbanks() -> void:
 			var hw1: float = w._get_river_width_at_t(t1) * 0.5
 			var bw: float = randf_range(1.5, 3.0)
 			
-			var dir: Vector2 = (p1 - p0).normalized()
-			var perp: Vector2 = Vector2(-dir.y, dir.x) * side
+			var prp0: Vector2 = perps[i] * side
+			var prp1: Vector2 = perps[i + 1] * side
 			
-			var inner0 := Vector3(p0.x + perp.x * hw0, 0.025, p0.y + perp.y * hw0)
-			var outer0 := Vector3(p0.x + perp.x * (hw0 + bw), 0.025, p0.y + perp.y * (hw0 + bw))
-			var inner1 := Vector3(p1.x + perp.x * hw1, 0.025, p1.y + perp.y * hw1)
-			var outer1 := Vector3(p1.x + perp.x * (hw1 + bw), 0.025, p1.y + perp.y * (hw1 + bw))
+			var inner0 := Vector3(p0.x + prp0.x * hw0, 0.025, p0.y + prp0.y * hw0)
+			var outer0 := Vector3(p0.x + prp0.x * (hw0 + bw), 0.025, p0.y + prp0.y * (hw0 + bw))
+			var inner1 := Vector3(p1.x + prp1.x * hw1, 0.025, p1.y + prp1.y * hw1)
+			var outer1 := Vector3(p1.x + prp1.x * (hw1 + bw), 0.025, p1.y + prp1.y * (hw1 + bw))
 			st.set_normal(Vector3.UP)
 			st.add_vertex(inner0); st.add_vertex(outer0); st.add_vertex(inner1)
 			st.add_vertex(outer0); st.add_vertex(outer1); st.add_vertex(inner1)

@@ -571,56 +571,55 @@ func _build_terrain_mesh() -> void: _terrain_helper.build_terrain_mesh()
 # ════════════════════════════════════════════════════════════
 
 func _plan_river() -> void:
-	"""Genera la spline del río: entra por un borde, sale por otro con ángulo aleatorio."""
+	"""Genera la spline del río con curvas naturales Catmull-Rom."""
 	var ws: float = world_size * 2.0
-	# Ángulo aleatorio: 0 = vertical (N→S), hasta ±60° diagonal
 	var angle: float = randf_range(-PI / 3.0, PI / 3.0)
 	var flow_dir := Vector2(sin(angle), cos(angle)).normalized()
-	var perp_dir := Vector2(-flow_dir.y, flow_dir.x) # Perpendicular al flujo
-	
-	# Punto de entrada y salida en bordes del mapa
+	var perp_dir := Vector2(-flow_dir.y, flow_dir.x)
 	var center_2d := Vector2(ws * 0.5, ws * 0.5)
-	# Desplazar el centro del río ligeramente para que no siempre cruce el medio exacto
 	var lateral_offset: float = randf_range(-ws * 0.12, ws * 0.12)
 	var river_center := center_2d + perp_dir * lateral_offset
-	
-	# Calcular longitud: diagonal del mapa
 	var half_diag: float = ws * 0.75
 	var start_pt := river_center - flow_dir * half_diag
 	var end_pt := river_center + flow_dir * half_diag
 	
-	# Generar puntos de control con meandros
-	_river_points.clear()
-	for i in range(RIVER_SEGMENTS + 1):
-		var t: float = float(i) / float(RIVER_SEGMENTS)
+	# ── Paso 1: Pocos puntos de CONTROL con noise (curvas gruesas) ──
+	var ctrl: PackedVector2Array = []
+	for i in range(21):
+		var t: float = float(i) / 20.0
 		var base_pt: Vector2 = start_pt.lerp(end_pt, t)
-		
-		# Meandros perpendiculares al flujo (múltiples capas de noise)
-		# Con river_noise.frequency = 1.0, los inputs directos ya varian bien
-		var param: float = t * 100.0  # Rango 0-100
-		# Big S-curves: 2-3 grandes meandros a lo largo del río
-		var big_curve: float = _river_noise.get_noise_1d(param * 0.03) * ws * 0.20
-		# Curvas medianas: 5-7 ondulaciones
-		var med_curve: float = _river_noise.get_noise_1d(param * 0.07 + 500.0) * ws * 0.09
-		# Ondulaciones pequeñas
-		var small_wiggle: float = _river_noise.get_noise_1d(param * 0.15 + 1200.0) * ws * 0.035
-		# Micro-irregularidades
-		var micro: float = _river_noise.get_noise_1d(param * 0.35 + 2000.0) * ws * 0.012
-		var offset: float = big_curve + med_curve + small_wiggle + micro
-		
-		# Suavizar bordes (reducir meandros cerca de los bordes del mapa)
-		var edge_fade: float = 1.0
-		if t < 0.15: edge_fade = t / 0.15
-		elif t > 0.85: edge_fade = (1.0 - t) / 0.15
-		offset *= edge_fade
-		
-		var pt: Vector2 = base_pt + perp_dir * offset
-		# Clamp dentro del mapa
+		var param: float = t * 100.0
+		var big: float = _river_noise.get_noise_1d(param * 0.03) * ws * 0.20
+		var med: float = _river_noise.get_noise_1d(param * 0.07 + 500.0) * ws * 0.09
+		var sml: float = _river_noise.get_noise_1d(param * 0.15 + 1200.0) * ws * 0.035
+		var off: float = big + med + sml
+		var ef: float = 1.0
+		if t < 0.12: ef = t / 0.12
+		elif t > 0.88: ef = (1.0 - t) / 0.12
+		off *= ef
+		var pt: Vector2 = base_pt + perp_dir * off
 		pt.x = clampf(pt.x, 8.0, ws - 8.0)
 		pt.y = clampf(pt.y, 8.0, ws - 8.0)
-		_river_points.append(pt)
+		ctrl.append(pt)
 	
-	# Precalcular longitudes acumuladas para lookup rápido
+	# ── Paso 2: Catmull-Rom → curva suave (200+ puntos) ──
+	_river_points.clear()
+	for i in range(ctrl.size() - 1):
+		var cp0: Vector2 = ctrl[maxi(i - 1, 0)]
+		var cp1: Vector2 = ctrl[i]
+		var cp2: Vector2 = ctrl[mini(i + 1, ctrl.size() - 1)]
+		var cp3: Vector2 = ctrl[mini(i + 2, ctrl.size() - 1)]
+		var steps: int = 10 if i < ctrl.size() - 2 else 11
+		for j in range(steps):
+			var st: float = float(j) / 10.0
+			var t2: float = st * st
+			var t3: float = t2 * st
+			var smooth: Vector2 = 0.5 * ((2.0 * cp1) + (-cp0 + cp2) * st + (2.0 * cp0 - 5.0 * cp1 + 4.0 * cp2 - cp3) * t2 + (-cp0 + 3.0 * cp1 - 3.0 * cp2 + cp3) * t3)
+			smooth.x = clampf(smooth.x, 8.0, ws - 8.0)
+			smooth.y = clampf(smooth.y, 8.0, ws - 8.0)
+			_river_points.append(smooth)
+	
+	# ── Paso 3: Longitudes acumuladas ──
 	_river_seg_lengths.clear()
 	_river_length = 0.0
 	_river_seg_lengths.append(0.0)
@@ -629,7 +628,7 @@ func _plan_river() -> void:
 		_river_seg_lengths.append(_river_length)
 	
 	if OS.is_debug_build():
-		print("[World] 🏞️ Río planeado: ángulo=%.1f° longitud=%.0f puntos=%d" % [
+		print("[World] 🏞️ Río: ángulo=%.1f° longitud=%.0f pts=%d" % [
 		rad_to_deg(angle), _river_length, _river_points.size()])
 
 
