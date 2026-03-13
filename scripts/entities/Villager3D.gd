@@ -477,27 +477,12 @@ func _decide_action() -> void: _decision.decide_action()
 # ════════════════════════════════════════════════════════════
 
 func _check_road_proximity() -> void:
-	"""Verificar si estamos sobre un camino para aplicar bonus de velocidad."""
+	"""Verificar si estamos sobre un camino para aplicar bonus de velocidad — O(1) grid lookup."""
 	_on_road = false
 	var road_placer = _main.get_node_or_null("RoadPlacement") if _main else null
 	if not road_placer: return
-	if road_placer.placed_roads.size() == 0: return
-	
-	var my_pos: Vector2 = Vector2(global_position.x, global_position.z)
-	var check_dist_sq: float = ROAD_CHECK_DIST * ROAD_CHECK_DIST
-	
-	for road_idx in range(road_placer.placed_roads.size()):
-		var road: Dictionary = road_placer.placed_roads[road_idx]
-		var pts: Array = road.get("smooth_points", [])
-		# Muestrear cada 5 puntos para rendimiento
-		var step: int = maxi(1, int(pts.size() / 15.0))
-		for i in range(0, pts.size(), step):
-			var p: Vector3 = pts[i]
-			var dx: float = my_pos.x - p.x
-			var dz: float = my_pos.y - p.z
-			if dx * dx + dz * dz < check_dist_sq:
-				_on_road = true
-				return
+	if road_placer.has_method("is_on_road"):
+		_on_road = road_placer.is_on_road(global_position.x, global_position.z)
 
 
 # ════════════════════════════════════════════════════════════

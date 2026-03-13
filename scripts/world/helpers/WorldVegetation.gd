@@ -374,7 +374,7 @@ func _scatter_palms() -> void:
 	if not w.get("_palm_scenes") or w._palm_scenes.is_empty(): return
 	var ws: float = w.world_size * 2.0
 	var scene_transforms: Dictionary = {}
-	var target_count: int = int(ws * ws * 0.001) # Densidad modesta para la orilla
+	var target_count: int = int(ws * ws * 0.0004) # Dev mode: pocas palmeras
 	var placed: int = 0
 	var attempts: int = 0
 	
@@ -455,7 +455,7 @@ func _scatter_forest_debris() -> void:
 	"""Dispersar tocones y troncos por zonas boscosas para llenar el suelo."""
 	var ws: float = w.world_size * 2.0
 	var placed: int = 0
-	var target: int = int(ws * ws * 0.003) # Reducción (~360 en mapa 350x350)
+	var target: int = int(ws * ws * 0.001) # Dev mode: ~120 tocones/troncos
 	var attempts: int = 0
 	
 	while placed < target and attempts < target * 4:
@@ -506,7 +506,7 @@ func _scatter_ground_bushes() -> void:
 	
 	var scene_transforms: Dictionary = {}
 	var placed: int = 0
-	var target_count: int = int(ws * ws * 0.035) # Reducción (~4300 en mapa 350x350)
+	var target_count: int = int(ws * ws * 0.012) # Dev mode: ~1500 arbustos (era 4300)
 	var attempts: int = 0
 	
 	while placed < target_count and attempts < target_count * 3:
@@ -606,94 +606,332 @@ func _scatter_grass() -> void:
 
 
 func _scatter_procedural_grass(ws: float) -> void:
-	"""Generar miles de briznas de césped procedural con MultiMesh."""
-	# Crear mesh de brizna: un quad estrecho (triángulo)
-	var blade_mesh := _create_grass_blade_mesh()
+	"""Generar césped ultra-denso estilo Manor Lords con 3 capas y chunking."""
 	
-	var transforms: Array = []
-	var colors: Array[Color] = []
-	var target_count: int = int(ws * ws * 0.065) # ~8000 en mapa 350x350
-	var placed: int = 0
-	var attempts: int = 0
+	# ── 3 CAPAS DE CÉSPED ──
+	# Capa 1: Corto y denso (la alfombra base)
+	# Capa 2: Medio (variedad visual)
+	# Capa 3: Alto y disperso (acentos dramáticos)
+	# ══ MODO DE DENSIDAD ══
+	# false = desarrollo (rápido, ~15K briznas)
+	# true  = release (ultra-denso, ~200K+ briznas estilo Manor Lords)
+	var ULTRA_GRASS: bool = false  # ⭐ Cambiar a true para build final
 	
-	while placed < target_count and attempts < target_count * 3:
-		attempts += 1
-		var x: float = randf_range(3, ws - 3)
-		var z: float = randf_range(3, ws - 3)
+	var density_mult: float = 0.55 if ULTRA_GRASS else 0.12  # 0.55 = 200K, 0.12 = ~15K
+	var vis_short: float = 80.0 if ULTRA_GRASS else 45.0
+	var vis_med: float = 120.0 if ULTRA_GRASS else 65.0
+	var vis_tall: float = 160.0 if ULTRA_GRASS else 90.0
+	
+	var layers: Array[Dictionary] = [
+		{
+			"name": "short", "blade_w": 0.05, "blade_h": 0.20,
+			"segments": 2, "density": 0.35,
+			"scale_min": 0.25, "scale_max": 0.6,
+			"sy_min": 0.6, "sy_max": 1.1,
+			"wind_intensity": 0.15, "wind_speed": 2.0,
+			"vis_range": vis_short,
+		},
+		{
+			"name": "medium", "blade_w": 0.06, "blade_h": 0.35,
+			"segments": 3, "density": 0.42,
+			"scale_min": 0.35, "scale_max": 0.85,
+			"sy_min": 0.8, "sy_max": 1.5,
+			"wind_intensity": 0.30, "wind_speed": 1.5,
+			"vis_range": vis_med,
+		},
+		{
+			"name": "tall", "blade_w": 0.07, "blade_h": 0.50,
+			"segments": 3, "density": 0.23,
+			"scale_min": 0.5, "scale_max": 1.1,
+			"sy_min": 1.0, "sy_max": 2.0,
+			"wind_intensity": 0.45, "wind_speed": 1.2,
+			"vis_range": vis_tall,
+		},
+	]
+	
+	var total_target: int = int(ws * ws * density_mult)
+	if total_target > 500000: total_target = 500000
+	
+	var grand_total: int = 0
+	
+	for layer in layers:
+		var layer_target: int = int(total_target * layer["density"])
+		var blade_mesh: Mesh = _create_segmented_blade(
+			layer["blade_w"], layer["blade_h"], layer["segments"]
+		)
+		var wind_mat: ShaderMaterial = _create_wind_shader_v2(
+			layer["wind_intensity"], layer["wind_speed"]
+		)
 		
-		if w._is_water(x, z): continue
-		if Vector2(x, z).distance_to(Vector2(w._center.x, w._center.z)) < 10.0: continue
+		# ── CHUNKING: dividir en tiles para culling eficiente ──
+		var chunk_size: float = 50.0
+		var chunks_x: int = int(ceil(ws / chunk_size))
+		var chunks_z: int = int(ceil(ws / chunk_size))
+		var chunk_data: Dictionary = {}  # "cx_cz" -> {transforms: [], colors: []}
 		
-		var h: float = w.get_height(x, z)
-		if h > w.hill_height * 0.85: continue
+		var placed: int = 0
+		var attempts: int = 0
+		var max_attempts: int = layer_target * 5
 		
-		var biome = w._get_biome(x, z)
-		var prob: float = 0.0
-		match biome:
-			w.Biome.MEADOW: prob = 0.80
-			w.Biome.FOREST: prob = 0.40
-			w.Biome.PINE_FOREST: prob = 0.25
-			w.Biome.WETLAND: prob = 0.60
-			w.Biome.HIGHLANDS: prob = 0.20
+		while placed < layer_target and attempts < max_attempts:
+			attempts += 1
+			var x: float = randf_range(3, ws - 3)
+			var z: float = randf_range(3, ws - 3)
+			
+			if w._is_water(x, z): continue
+			if Vector2(x, z).distance_to(Vector2(w._center.x, w._center.z)) < 8.0: continue
+			
+			var h: float = w.get_height(x, z)
+			if h > w.hill_height * 0.85: continue  # No en cimas
+			if h < 0.05: continue  # Solo evitar bajo el agua
+			
+			var biome = w._get_biome(x, z)
+			var prob: float = 0.0
+			match biome:
+				w.Biome.MEADOW: prob = 0.98    # Casi siempre — praderas LLENAS
+				w.Biome.FOREST: prob = 0.65    # Bastante césped bajo los árboles
+				w.Biome.PINE_FOREST: prob = 0.50
+				w.Biome.WETLAND: prob = 0.85   # Humedales llenos de hierba
+				w.Biome.HIGHLANDS: prob = 0.45
+			
+			# Ligeramente menos en bosque muy denso
+			var fv: float = w._forest_noise.get_noise_2d(x, z)
+			if fv > 0.2 and biome != w.Biome.MEADOW:
+				prob *= 0.75
+			
+			if randf() > prob: continue
+			
+			# Variación de tamaño
+			var sc: float = randf_range(layer["scale_min"], layer["scale_max"])
+			var sy: float = sc * randf_range(layer["sy_min"], layer["sy_max"])
+			var rot_y: float = randf() * TAU
+			var basis := Basis(Vector3.UP, rot_y).scaled(Vector3(sc, sy, sc))
+			var xform := Transform3D(basis, Vector3(x, h - 0.01, z))
+			
+			# Color por bioma con variación
+			var base_green: Color
+			match biome:
+				w.Biome.MEADOW: base_green = Color(0.35, 0.58, 0.18)
+				w.Biome.FOREST: base_green = Color(0.22, 0.42, 0.13)
+				w.Biome.PINE_FOREST: base_green = Color(0.18, 0.35, 0.11)
+				w.Biome.WETLAND: base_green = Color(0.28, 0.50, 0.20)
+				w.Biome.HIGHLANDS: base_green = Color(0.40, 0.50, 0.22)
+				_: base_green = Color(0.32, 0.50, 0.18)
+			# Variación individual más agresiva
+			base_green.r += randf_range(-0.06, 0.06)
+			base_green.g += randf_range(-0.10, 0.10)
+			base_green.b += randf_range(-0.04, 0.04)
+			# Puntas más amarillentas (realismo)
+			if layer["name"] == "tall":
+				base_green.r += 0.06
+				base_green.g += 0.02
+			
+			# Asignar a chunk
+			var cx: int = int(x / chunk_size)
+			var cz: int = int(z / chunk_size)
+			var key: String = "%d_%d" % [cx, cz]
+			if not chunk_data.has(key):
+				chunk_data[key] = {"transforms": [], "colors": [], "cx": cx, "cz": cz}
+			chunk_data[key]["transforms"].append(xform)
+			chunk_data[key]["colors"].append(base_green)
+			placed += 1
 		
-		if randf() > prob: continue
+		# ── Crear MultiMesh por chunk ──
+		for key in chunk_data:
+			var cd: Dictionary = chunk_data[key]
+			var transforms: Array = cd["transforms"]
+			var colors: Array = cd["colors"]
+			if transforms.is_empty(): continue
+			
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.instance_count = transforms.size()
+			mm.mesh = blade_mesh
+			
+			for i in transforms.size():
+				mm.set_instance_transform(i, transforms[i])
+				mm.set_instance_color(i, colors[i])
+			
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.visibility_range_end = layer["vis_range"]
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			mmi.material_override = wind_mat
+			# Posicionar en el centro del chunk para mejor culling
+			w._flora_node.add_child(mmi)
 		
-		# Variación de tamaño y rotación
-		var sc: float = randf_range(0.3, 0.9)
-		var sy: float = sc * randf_range(0.8, 1.6)
-		var rot_y: float = randf() * TAU
-		var basis := Basis(Vector3.UP, rot_y).scaled(Vector3(sc, sy, sc))
-		var xform := Transform3D(basis, Vector3(x, h - 0.01, z))
-		transforms.append(xform)
-		
-		# Color varía por bioma
-		var base_green: Color
-		match biome:
-			w.Biome.MEADOW: base_green = Color(0.35, 0.55, 0.18)
-			w.Biome.FOREST: base_green = Color(0.25, 0.45, 0.15)
-			w.Biome.PINE_FOREST: base_green = Color(0.20, 0.38, 0.12)
-			w.Biome.WETLAND: base_green = Color(0.30, 0.50, 0.22)
-			w.Biome.HIGHLANDS: base_green = Color(0.38, 0.48, 0.20)
-			_: base_green = Color(0.32, 0.50, 0.18)
-		# Variación individual
-		base_green.r += randf_range(-0.05, 0.05)
-		base_green.g += randf_range(-0.08, 0.08)
-		base_green.b += randf_range(-0.03, 0.03)
-		colors.append(base_green)
-		placed += 1
-	
-	if transforms.is_empty(): return
-	
-	# Crear MultiMesh con colores por instancia
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.instance_count = transforms.size()
-	mm.mesh = blade_mesh
-	
-	for i in transforms.size():
-		mm.set_instance_transform(i, transforms[i])
-		mm.set_instance_color(i, colors[i])
-	
-	var wind_mat := _create_wind_shader(0.35, 1.5)
-	
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = w.render_distance * 0.3
-	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-	mmi.material_override = wind_mat
-	w._flora_node.add_child(mmi)
+		grand_total += placed
+		if OS.is_debug_build():
+			print("[World] 🌿 Césped [%s]: %d briznas en %d chunks" % [
+				layer["name"], placed, chunk_data.size()])
 	
 	if OS.is_debug_build():
-		print("[World] 🌿 Césped procedural: %d briznas con viento" % placed)
+		print("[World] 🌿 TOTAL CÉSPED: %d briznas (Manor Lords style)" % grand_total)
+
+
+func _create_segmented_blade(blade_w: float, blade_h: float, segments: int) -> Mesh:
+	"""Crear mesh de brizna con múltiples segmentos para mejor deformación del viento."""
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	
+	var seg_h: float = blade_h / float(segments)
+	
+	# Generar 2 quads perpendiculares (forma de X) con N segmentos cada uno
+	for axis in [0, 1]:  # 0 = X-axis quad, 1 = Z-axis quad
+		for seg in range(segments):
+			var y_bottom: float = seg_h * float(seg)
+			var y_top: float = seg_h * float(seg + 1)
+			
+			# El ancho se reduce hacia la punta
+			var t_bottom: float = float(seg) / float(segments)
+			var t_top: float = float(seg + 1) / float(segments)
+			var w_bottom: float = blade_w * (1.0 - t_bottom * 0.7)
+			var w_top: float = blade_w * (1.0 - t_top * 0.7)
+			
+			# Color gradiente: base oscuro → punta claro
+			var col_bottom := Color(0.25, 0.42, 0.12).lerp(Color(0.40, 0.60, 0.20), t_bottom)
+			var col_top := Color(0.25, 0.42, 0.12).lerp(Color(0.45, 0.65, 0.25), t_top)
+			
+			if axis == 0:
+				# Quad en plano XY
+				st.set_color(col_bottom)
+				st.set_normal(Vector3(0, 0, 1))
+				st.add_vertex(Vector3(-w_bottom, y_bottom, 0.0))
+				st.set_color(col_bottom)
+				st.add_vertex(Vector3(w_bottom, y_bottom, 0.0))
+				st.set_color(col_top)
+				st.add_vertex(Vector3(w_top, y_top, 0.0))
+				
+				st.set_color(col_bottom)
+				st.add_vertex(Vector3(-w_bottom, y_bottom, 0.0))
+				st.set_color(col_top)
+				st.add_vertex(Vector3(w_top, y_top, 0.0))
+				st.set_color(col_top)
+				st.add_vertex(Vector3(-w_top, y_top, 0.0))
+			else:
+				# Quad en plano ZY (perpendicular)
+				st.set_color(col_bottom)
+				st.set_normal(Vector3(1, 0, 0))
+				st.add_vertex(Vector3(0.0, y_bottom, -w_bottom))
+				st.set_color(col_bottom)
+				st.add_vertex(Vector3(0.0, y_bottom, w_bottom))
+				st.set_color(col_top)
+				st.add_vertex(Vector3(0.0, y_top, w_top))
+				
+				st.set_color(col_bottom)
+				st.add_vertex(Vector3(0.0, y_bottom, -w_bottom))
+				st.set_color(col_top)
+				st.add_vertex(Vector3(0.0, y_top, w_top))
+				st.set_color(col_top)
+				st.add_vertex(Vector3(0.0, y_top, -w_top))
+	
+	return st.commit()
+
+
+func _create_wind_shader_v2(intensity: float = 0.3, speed: float = 1.5) -> ShaderMaterial:
+	"""Shader de viento estilo Manor Lords con oleadas coherentes."""
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode cull_disabled, shadows_disabled;
+
+uniform float wind_intensity : hint_range(0.0, 2.0) = 0.3;
+uniform float wind_speed : hint_range(0.0, 5.0) = 1.5;
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+// Noise suave para oleadas coherentes
+float value_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f); // smoothstep
+	float a = hash(i);
+	float b = hash(i + vec2(1.0, 0.0));
+	float c = hash(i + vec2(0.0, 1.0));
+	float d = hash(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+void vertex() {
+	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 instance_origin = MODEL_MATRIX[3].xyz;
+	float instance_hash = hash(instance_origin.xz);
+	
+	// Factor de altura: solo la parte superior se mueve
+	float height_factor = smoothstep(0.02, 0.25, VERTEX.y);
+	
+	if (height_factor > 0.01) {
+		float t = TIME * wind_speed;
+		
+		// ── OLEADA COHERENTE (el secreto de Manor Lords) ──
+		// Una ola grande que recorre el mundo entero
+		float wave_global = sin(t * 0.4 + world_pos.x * 0.05 + world_pos.z * 0.03) * 0.5 + 0.5;
+		
+		// Ondas medias que crean variación local
+		float wave_medium = value_noise(world_pos.xz * 0.08 + vec2(t * 0.3, t * 0.2));
+		
+		// Micro-variación por instancia (cada brizna ligeramente diferente)
+		float wave_micro = sin(t * 2.5 + instance_hash * 6.28) * 0.15;
+		
+		// Ráfagas ocasionales (gust)
+		float gust = max(0.0, sin(t * 0.15 + world_pos.x * 0.02) * 
+		              sin(t * 0.23 + world_pos.z * 0.03)) * 1.5;
+		
+		// Combinar todo
+		float wind_x = (wave_global * 0.6 + wave_medium * 0.3 + wave_micro) * wind_intensity;
+		float wind_z = (wave_global * 0.4 + wave_medium * 0.2 + wave_micro * 0.7) * wind_intensity;
+		
+		// Aplicar ráfaga
+		wind_x += gust * wind_intensity * 0.5;
+		
+		// Aplicar con height factor (puntas se mueven más)
+		float hf2 = height_factor * height_factor; // Cuadrático = más dramático en puntas
+		VERTEX.x += wind_x * hf2;
+		VERTEX.z += wind_z * hf2;
+		// Bajar un poco cuando se dobla (conservar longitud)
+		VERTEX.y -= (abs(wind_x) + abs(wind_z)) * hf2 * 0.12;
+	}
+}
+
+void fragment() {
+	vec3 col = COLOR.rgb;
+	
+	// Si no tiene color asignado, usar verde por defecto
+	if (dot(col, vec3(1.0)) < 0.1) {
+		col = vec3(0.3, 0.52, 0.17);
+	}
+	
+	// Variación sutil con posición para romper uniformidad
+	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	col += (hash(world_pos.xz * 8.0) - 0.5) * 0.06;
+	
+	// Puntas ligeramente más claras (translucencia fake)
+	float tip_factor = smoothstep(0.15, 0.4, VERTEX.y);
+	col += tip_factor * vec3(0.05, 0.08, 0.02);
+	
+	ALBEDO = col;
+	ROUGHNESS = 0.85;
+	SPECULAR = 0.15;
+	// Sutil brillo en las puntas cuando el sol las ilumina de lado
+	METALLIC = tip_factor * 0.05;
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("wind_intensity", intensity)
+	mat.set_shader_parameter("wind_speed", speed)
+	return mat
 
 
 func _scatter_kenney_grass(ws: float) -> void:
 	"""Modelos Kenney de grass como acentos decorativos (más grandes, menos densos)."""
 	var scene_transforms: Dictionary = {}
 	var placed: int = 0
-	var target_count: int = int(ws * ws * 0.008)
+	var target_count: int = int(ws * ws * 0.003) # Dev mode: menos Kenney grass
 	var attempts: int = 0
 
 	while placed < target_count and attempts < target_count * 6:
@@ -746,29 +984,6 @@ func _scatter_kenney_grass(ws: float) -> void:
 		print("[World] 🌿 Kenney grass: %d acentos decorativos" % placed)
 
 
-func _create_grass_blade_mesh() -> Mesh:
-	"""Crear mesh de una brizna de césped (2 tris cruzados)."""
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	
-	var blade_w: float = 0.06 # Ancho de la brizna
-	var blade_h: float = 0.35 # Alto de la brizna
-	
-	# Quad 1: frente-atrás
-	st.set_color(Color(0.3, 0.5, 0.15))
-	st.set_normal(Vector3(1, 0, 0))
-	st.add_vertex(Vector3(-blade_w, 0.0, 0.0))
-	st.add_vertex(Vector3(blade_w, 0.0, 0.0))
-	st.add_vertex(Vector3(0.0, blade_h, 0.0))
-	
-	# Quad 2: perpendicular (forma de X)
-	st.set_color(Color(0.28, 0.48, 0.14))
-	st.set_normal(Vector3(0, 0, 1))
-	st.add_vertex(Vector3(0.0, 0.0, -blade_w))
-	st.add_vertex(Vector3(0.0, 0.0, blade_w))
-	st.add_vertex(Vector3(0.0, blade_h, 0.0))
-	
-	return st.commit()
 
 
 func _scatter_flowers() -> void:
@@ -777,7 +992,7 @@ func _scatter_flowers() -> void:
 
 	var scene_transforms: Dictionary = {}
 	var placed: int = 0
-	var groups: int = int(ws * ws * 0.0004) + randi_range(10, 20) # Escalar con mapa
+	var groups: int = int(ws * ws * 0.0002) + randi_range(5, 10) # Dev mode: menos flores
 
 	for _g in range(groups):
 		var gx: float = 0; var gz: float = 0
@@ -854,7 +1069,7 @@ func _scatter_mushrooms() -> void:
 
 	var scene_transforms: Dictionary = {}
 	var placed: int = 0
-	var target_count: int = int(ws * ws * 0.001) + randi_range(30, 60) # Escalar
+	var target_count: int = int(ws * ws * 0.0004) + randi_range(15, 30) # Dev mode: menos hongos
 	var attempts: int = 0
 
 	while placed < target_count and attempts < target_count * 8:
@@ -937,7 +1152,7 @@ func _scatter_ground_plants() -> void:
 
 	var scene_transforms: Dictionary = {}
 	var placed: int = 0
-	var target_count: int = int(ws * ws * 0.003) + randi_range(50, 100) # Escalar
+	var target_count: int = int(ws * ws * 0.001) + randi_range(25, 50) # Dev mode: menos plantas
 	var attempts: int = 0
 
 	while placed < target_count and attempts < target_count * 6:

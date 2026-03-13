@@ -71,21 +71,13 @@ var _selection_circle: MeshInstance3D = null
 var _card_style_normal: StyleBoxFlat = null
 var _card_style_hover: StyleBoxFlat = null
 
-# ── Menú Pausa (ESC) ────────────────────────────────
-var _pause_menu: Control = null
-var _pause_visible: bool = false
-var _saved_time_scale: float = 1.0
-
-# ── Event Log UI ────────────────────────────────────────
-var _log_panel: PanelContainer = null
-var _log_vbox: VBoxContainer = null
-var _log_scroll: ScrollContainer = null
-var _log_visible: bool = false
-var _log_entry_count: int = 0
+# ── Menú Pausa / Log (delegado a helper) ───────────────
+var _pause_helper: HUDPauseMenu = null
 
 
 func _ready() -> void:
 	_panel_helper = HUDPanelHelper.new(self )
+	_pause_helper = HUDPauseMenu.new(self )
 	
 	# Crear barras de stats dinámicamente (en el contenedor de la .tscn)
 	_build_bar("health", "❤️ Salud", Color(0.9, 0.2, 0.2), Color(0.3, 0.1, 0.1))
@@ -111,11 +103,9 @@ func _ready() -> void:
 		_gm.connect("notification", _on_notification)
 		_on_resources_changed(_gm.resources)
 	
-	# Event Log panel
-	_build_log_panel()
-	
-	# Menú pausa (ESC)
-	_build_pause_menu()
+	# Event Log panel + Menú pausa (delegado a helper)
+	_pause_helper.build_log_panel()
+	_pause_helper.build_pause_menu()
 	
 	# Pre-crear estilos de cards (evita allocaciones en hover)
 	_card_style_normal = StyleBoxFlat.new()
@@ -139,7 +129,7 @@ func _ready() -> void:
 	# Conectar EventLog para auto-refresh del panel
 	var el = get_node_or_null("/root/EventLog")
 	if el:
-		el.event_logged.connect(_on_event_logged)
+		el.event_logged.connect(_pause_helper.on_event_logged)
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -563,7 +553,7 @@ func _input(event: InputEvent) -> void:
 			if _villager_panel.visible:
 				if _villager_panel.get_global_rect().has_point(mouse):
 					return
-			if _log_panel and _log_panel.visible and _log_panel.get_global_rect().has_point(mouse):
+			if _pause_helper.log_panel and _pause_helper.log_panel.visible and _pause_helper.log_panel.get_global_rect().has_point(mouse):
 				return
 			_try_select()
 		
@@ -575,10 +565,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_ESCAPE:
-				_toggle_pause_menu()
+				_pause_helper.toggle_pause_menu()
 			KEY_L:
-				if not _pause_visible:
-					_toggle_log_panel()
+				if not _pause_helper.pause_visible:
+					_pause_helper.toggle_log_panel()
 			KEY_F5:
 				var sm = get_node_or_null("/root/SaveManager")
 				if sm:
@@ -775,277 +765,6 @@ func _process_notifications() -> void:
 
 
 ## ═══════════════════════════════════════════════════════════
-##  EVENT LOG PANEL
-## ═══════════════════════════════════════════════════════════
-
-func _build_log_panel() -> void:
-	"""Construir panel lateral de historial de eventos."""
-	_log_panel = PanelContainer.new()
-	_log_panel.name = "LogPanel"
-	_log_panel.visible = false
-	_log_panel.anchor_right = 1.0
-	_log_panel.anchor_bottom = 1.0
-	_log_panel.offset_left = -360
-	_log_panel.offset_top = 60
-	_log_panel.offset_right = -10
-	_log_panel.offset_bottom = -10
-	
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.05, 0.05, 0.08, 0.92)
-	panel_style.set_corner_radius_all(8)
-	panel_style.set_border_width_all(1)
-	panel_style.border_color = Color(0.3, 0.25, 0.15, 0.6)
-	panel_style.content_margin_left = 8
-	panel_style.content_margin_right = 8
-	panel_style.content_margin_top = 8
-	panel_style.content_margin_bottom = 8
-	_log_panel.add_theme_stylebox_override("panel", panel_style)
-	
-	var main_vbox := VBoxContainer.new()
-	_log_panel.add_child(main_vbox)
-	
-	# Header
-	var header_hbox := HBoxContainer.new()
-	main_vbox.add_child(header_hbox)
-	var title := Label.new()
-	title.text = "📜 Registro de Eventos"
-	title.add_theme_font_size_override("font_size", 13)
-	title.add_theme_color_override("font_color", Color(0.85, 0.80, 0.55))
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header_hbox.add_child(title)
-	
-	var hint := Label.new()
-	hint.text = "[L] cerrar  |  [F5] guardar  [F9] cargar"
-	hint.add_theme_font_size_override("font_size", 8)
-	hint.add_theme_color_override("font_color", Color(0.5, 0.5, 0.45))
-	header_hbox.add_child(hint)
-	
-	var sep := HSeparator.new()
-	sep.add_theme_color_override("separator", Color(0.3, 0.25, 0.15))
-	main_vbox.add_child(sep)
-	
-	# Scroll
-	_log_scroll = ScrollContainer.new()
-	_log_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	main_vbox.add_child(_log_scroll)
-	
-	_log_vbox = VBoxContainer.new()
-	_log_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_log_scroll.add_child(_log_vbox)
-	
-	add_child(_log_panel)
-
-
-func _toggle_log_panel() -> void:
-	if not _log_panel: return
-	_log_visible = not _log_visible
-	_log_panel.visible = _log_visible
-	if _log_visible:
-		_refresh_log_panel()
-
-
-func _refresh_log_panel() -> void:
-	"""Rellenar el panel con los eventos recientes."""
-	if not _log_vbox: return
-	
-	# Limpiar
-	for child in _log_vbox.get_children():
-		child.queue_free()
-	
-	var el = get_node_or_null("/root/EventLog")
-	if not el: return
-	
-	var events: Array = el.get_recent(50)
-	for e in events:
-		var lbl := Label.new()
-		lbl.text = el.format_entry(e)
-		lbl.add_theme_font_size_override("font_size", 10)
-		lbl.add_theme_color_override("font_color", el.category_color(e.get("category", "info")))
-		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_log_vbox.add_child(lbl)
-	
-	_log_entry_count = events.size()
-	
-	# Auto-scroll al fondo
-	await get_tree().process_frame
-	if _log_scroll:
-		_log_scroll.scroll_vertical = int(_log_scroll.get_v_scroll_bar().max_value)
-
-
-func _on_event_logged(_entry: Dictionary) -> void:
-	"""Callback cuando EventLog registra un nuevo evento."""
-	if _log_visible:
-		_refresh_log_panel()
-
-
-## ═══════════════════════════════════════════════════════════
-##  MENÚ PAUSA (ESC)
-## ═══════════════════════════════════════════════════════════
-
-func _build_pause_menu() -> void:
-	"""Construir menú de pausa estilo medieval."""
-	_pause_menu = Control.new()
-	_pause_menu.name = "PauseMenu"
-	_pause_menu.visible = false
-	_pause_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_pause_menu.mouse_filter = Control.MOUSE_FILTER_STOP
-	
-	# Fondo oscuro semitransparente
-	var bg := ColorRect.new()
-	bg.color = Color(0, 0, 0, 0.6)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_pause_menu.add_child(bg)
-	
-	# Panel central
-	var center := PanelContainer.new()
-	center.custom_minimum_size = Vector2(340, 0)
-	center.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	center.anchor_left = 0.5
-	center.anchor_right = 0.5
-	center.anchor_top = 0.5
-	center.anchor_bottom = 0.5
-	center.offset_left = -170
-	center.offset_right = 170
-	center.offset_top = -220
-	center.offset_bottom = 220
-	
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.06, 0.06, 0.08, 0.95)
-	panel_style.set_corner_radius_all(12)
-	panel_style.set_border_width_all(2)
-	panel_style.border_color = Color(0.55, 0.45, 0.2, 0.7)
-	panel_style.shadow_color = Color(0, 0, 0, 0.5)
-	panel_style.shadow_size = 12
-	panel_style.content_margin_left = 20
-	panel_style.content_margin_right = 20
-	panel_style.content_margin_top = 16
-	panel_style.content_margin_bottom = 16
-	center.add_theme_stylebox_override("panel", panel_style)
-	_pause_menu.add_child(center)
-	
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
-	center.add_child(vbox)
-	
-	# Título
-	var title := Label.new()
-	title.text = "⚔️ PAUSA"
-	title.add_theme_font_size_override("font_size", 22)
-	title.add_theme_color_override("font_color", Color(0.9, 0.8, 0.5))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(title)
-	
-	var sep1 := HSeparator.new()
-	sep1.add_theme_color_override("separator", Color(0.4, 0.35, 0.2, 0.5))
-	vbox.add_child(sep1)
-	
-	# Botones
-	_pause_btn(vbox, "▶  Continuar", Color(0.15, 0.25, 0.1), Color(0.4, 0.7, 0.3), func(): _toggle_pause_menu())
-	
-	var sep2 := HSeparator.new()
-	sep2.add_theme_color_override("separator", Color(0.3, 0.25, 0.15, 0.3))
-	vbox.add_child(sep2)
-	
-	# Guardado rápido
-	_pause_btn(vbox, "💾  Guardado Rápido (F5)", Color(0.12, 0.15, 0.2), Color(0.3, 0.5, 0.8), func():
-		var sm = get_node_or_null("/root/SaveManager")
-		if sm:
-			if _gm: _gm.emit_signal("notification", "💾 Guardando partida...", "info")
-			sm.save_game(0)
-			if _gm: _gm.emit_signal("notification", "✅ Partida guardada (Slot 0)", "success")
-	)
-	
-	# Guardar en slots
-	for i in range(1, 5):
-		_pause_btn(vbox, "📁  Guardar en Slot %d" % i, Color(0.1, 0.12, 0.15), Color(0.35, 0.45, 0.6), func():
-			var slot_idx: int = i
-			var sm_s = get_node_or_null("/root/SaveManager")
-			if sm_s:
-				if _gm: _gm.emit_signal("notification", "💾 Guardando en Slot %d..." % slot_idx, "info")
-				sm_s.save_game(slot_idx)
-				if _gm: _gm.emit_signal("notification", "✅ Partida guardada (Slot %d)" % slot_idx, "success")
-		)
-	
-	var sep3 := HSeparator.new()
-	sep3.add_theme_color_override("separator", Color(0.3, 0.25, 0.15, 0.3))
-	vbox.add_child(sep3)
-	
-	# Cargar partida
-	_pause_btn(vbox, "📂  Cargar Partida (F9)", Color(0.15, 0.12, 0.08), Color(0.6, 0.5, 0.3), func():
-		var sm = get_node_or_null("/root/SaveManager")
-		if sm:
-			sm.reload_and_load_game(0)
-			_toggle_pause_menu()
-	)
-	
-	var sep4 := HSeparator.new()
-	sep4.add_theme_color_override("separator", Color(0.3, 0.25, 0.15, 0.3))
-	vbox.add_child(sep4)
-	
-	# Salir al menú
-	_pause_btn(vbox, "🚪  Salir al Menú Principal", Color(0.2, 0.08, 0.08), Color(0.8, 0.3, 0.3), func():
-		_toggle_pause_menu()
-		Engine.time_scale = 1.0 # Restaurar velocidad normal para el menú
-		get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
-	)
-	
-	add_child(_pause_menu)
-
-
-func _pause_btn(parent: VBoxContainer, text: String, bg_col: Color, border_col: Color, callback: Callable) -> void:
-	"""Crear botón estilizado para el menú de pausa."""
-	var btn := Button.new()
-	btn.text = text
-	btn.add_theme_font_size_override("font_size", 13)
-	btn.custom_minimum_size.y = 36
-	
-	var style := StyleBoxFlat.new()
-	style.bg_color = bg_col
-	style.bg_color.a = 0.9
-	style.set_corner_radius_all(6)
-	style.set_border_width_all(1)
-	style.border_color = border_col
-	style.border_color.a = 0.5
-	style.content_margin_left = 12
-	style.content_margin_right = 12
-	btn.add_theme_stylebox_override("normal", style)
-	
-	var hover := style.duplicate()
-	hover.bg_color = bg_col * 1.4
-	hover.bg_color.a = 1.0
-	hover.border_color = border_col
-	hover.border_color.a = 1.0
-	btn.add_theme_stylebox_override("hover", hover)
-	
-	var pressed_s := style.duplicate()
-	pressed_s.bg_color = border_col * 0.5
-	btn.add_theme_stylebox_override("pressed", pressed_s)
-	
-	btn.add_theme_color_override("font_color", Color(0.9, 0.88, 0.75))
-	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.8))
-	btn.pressed.connect(callback)
-	parent.add_child(btn)
-
-
-func _toggle_pause_menu() -> void:
-	"""Abrir/cerrar menú de pausa."""
-	_pause_visible = not _pause_visible
-	_pause_menu.visible = _pause_visible
-	
-	if _pause_visible:
-		# Pausar — guardar game_speed actual
-		_saved_time_scale = _gm.game_speed if _gm else 1.0
-		Engine.time_scale = 0.0001
-		if _gm: _gm.game_speed = 0.0
-	else:
-		# Despausar — restaurar game_speed y Engine.time_scale
-		var restored_speed: float = maxf(_saved_time_scale, 1.0)
-		Engine.time_scale = restored_speed
-		if _gm: _gm.game_speed = restored_speed
-		_highlight_speed_button(restored_speed)
-
-
-## ═══════════════════════════════════════════════════════════
 ##  HELPERS
 ## ═══════════════════════════════════════════════════════════
 
@@ -1109,7 +828,6 @@ func _hide_selection_circle() -> void:
 
 func _add_relocate_button(building: Dictionary) -> void:
 	"""Agregar botón de reubicación al panel de inventario."""
-	# Crear botón en el inv_container del panel
 	var btn := Button.new()
 	btn.text = "🎯 Reubicar zona de trabajo"
 	btn.name = "RelocateBtn"

@@ -26,7 +26,8 @@ MainMenu.tscn (MainMenu.gd)
     └─→ Main.tscn (Main.gd)
          ├── WorldGenerator3D       ← Genera terreno, agua, vegetación
          ├── DayNightCycle3D        ← Ciclo día/noche, estaciones
-         ├── BuildingManager3D      ← Gestión de edificios
+         ├── WeatherSystem          ← Lluvia visual (GPUParticles3D) + clima
+         ├── BuildingManager3D      ← Gestión de edificios + RoadPlacement
          ├── ConstructionManager    ← Fases de construcción
          ├── VillagerManager3D      ← Spawn y gestión de aldeanos
          ├── WolfManager3D          ← Spawn y pool de lobos
@@ -34,6 +35,7 @@ MainMenu.tscn (MainMenu.gd)
          ├── TreeManager            ← Gestión de bosques
          ├── RockManager            ← Gestión de rocas/minerales
          ├── BerryPatchManager      ← Gestión de arbustos de bayas
+         ├── FarmManager            ← Sistema agrícola (cultivos, parcelas)
          ├── FoodManager3D          ← Sistema de comida global
          ├── RTSCamera              ← Cámara estilo RTS
          └── HUD3D                  ← Toda la interfaz de usuario

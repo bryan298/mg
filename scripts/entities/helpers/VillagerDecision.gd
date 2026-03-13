@@ -120,7 +120,30 @@ func decide_action() -> void:
 				return
 
 	
-	# PRIORIDAD 4.5: CONSTRUCCIÓN — llevar recursos o construir
+	# PRIORIDAD 4.5: Trabajo asignado (requiere choza activa)
+	# Los trabajadores PRIORIZAN su profesión ANTES que la construcción
+	if v.job != "idle" and not v.workplace_ref.is_empty() and v.workplace_ref.get("active", false) and v.needs.energy > 25.0:
+		match v.job:
+			"lumberjack":
+				v._change_state(LumberjackState.new(v))
+				v.state = v.State.LUMBERJACK_SEARCH
+			"forager":
+				v._change_state(ForagerState.new(v))
+				v.state = v.State.FORAGER_SEARCH
+			"farmer":
+				v._change_state(FarmerState.new(v))
+				v.state = v.State.FARMER_SEARCH
+			"miner":
+				v._change_state(MinerState.new(v))
+				v.state = v.State.MINER_SEARCH
+			_:
+				pass # Profesión desconocida, caer al siguiente bloque
+		if v.state != v.State.IDLE: # Si un match cambió el estado, retornar
+			v._idle_time = 0.0
+			return
+	
+	# PRIORIDAD 5: CONSTRUCCIÓN — llevar recursos o construir
+	# Solo para aldeanos SIN profesión activa o sin workplace
 	# No construir de noche — los aldeanos deben dormir
 	var _is_night_now: bool = gm.is_night() if gm else false
 	if v.needs.energy > 30.0 and v.needs.age_category == "adult" and not _is_night_now:
@@ -142,35 +165,6 @@ func decide_action() -> void:
 				v.state = v.State.CONSTRUCTING
 				v._idle_time = 0.0
 				return
-	
-	# PRIORIDAD 5: Trabajo asignado como leñador (requiere choza activa)
-	# Bug #70 fix: verificar active para evitar enter/exit innecesario
-	if v.job == "lumberjack" and not v.workplace_ref.is_empty() and v.workplace_ref.get("active", false) and v.needs.energy > 25.0:
-		v._change_state(LumberjackState.new(v))
-		v.state = v.State.LUMBERJACK_SEARCH
-		v._idle_time = 0.0
-		return
-	
-	# PRIORIDAD 5.5: Trabajo asignado como recolector (requiere choza activa)
-	if v.job == "forager" and not v.workplace_ref.is_empty() and v.workplace_ref.get("active", false) and v.needs.energy > 25.0:
-		v._change_state(ForagerState.new(v))
-		v.state = v.State.FORAGER_SEARCH
-		v._idle_time = 0.0
-		return
-	
-	# PRIORIDAD 5.7: Trabajo asignado como granjero (requiere granja activa)
-	if v.job == "farmer" and not v.workplace_ref.is_empty() and v.workplace_ref.get("active", false) and v.needs.energy > 25.0:
-		v._change_state(FarmerState.new(v))
-		v.state = v.State.FARMER_SEARCH
-		v._idle_time = 0.0
-		return
-	
-	# PRIORIDAD 5.8: Trabajo asignado como minero (requiere miner_hut activa)
-	if v.job == "miner" and not v.workplace_ref.is_empty() and v.workplace_ref.get("active", false) and v.needs.energy > 25.0:
-		v._change_state(MinerState.new(v))
-		v.state = v.State.MINER_SEARCH
-		v._idle_time = 0.0
-		return
 	
 	# PRIORIDAD 6: Recolección pasiva (idle mucho tiempo → recolectar recursos del suelo)
 	# Bug #3 fix: Solo si el aldeano NO tiene un trabajo asignado

@@ -12,6 +12,7 @@
 | `buildings/BuildingVisuals.gd` | Visuales y scaffolding (~14KB) |
 | `buildings/BuildingProgressUI.gd` | Barras de progreso flotantes (~6KB) |
 | `buildings/PlotVisuals.gd` | Cercas procedurales (~9KB) |
+| `buildings/RoadPlacement.gd` | Caminos con curvas Catmull-Rom (~30KB) |
 
 ## Fases de Construcción
 
@@ -76,3 +77,35 @@ Las casas tienen almacenamiento local:
 - **Leña**: Capacidad máxima configurable
 - Los aldeanos llevan recursos del almacén global a sus casas (FETCHING_HOME state)
 - Consumen directamente del inventario de la casa
+
+## 🛤️ Sistema de Caminos (`RoadPlacement.gd`, ~30KB)
+
+Caminos estilo Manor Lords — gratis, instantáneos, con curvas suaves.
+
+### Controles
+- **Click**: Añadir punto al camino
+- **Doble-Click / Enter**: Confirmar camino
+- **Click derecho**: Deshacer último punto
+- **Ctrl + Scroll**: Ajustar curvatura (0.0 = recto, 1.0 = máximo arco)
+- **ESC**: Cancelar
+
+### Implementación
+- **Catmull-Rom spline**: Los puntos se suavizan con interpolación cúbica
+- **Ribbon mesh**: SurfaceTool genera triángulos adaptados al terreno
+- **5 vértices a lo ancho**: Fade suave en bordes (alpha 0 en extremos)
+- **Decoraciones procedurales**: Piedras planas, guijarros, mechones de césped
+- **Preview en tiempo real**: Resolución baja (`PREVIEW_STEP = 1.0`) durante colocación
+
+### Validaciones
+- Distancia mínima entre puntos: 1.0u
+- No se puede trazar sobre edificios (2.0u de distancia mínima)
+- Mínimo 2 puntos para confirmar
+
+### Serialización
+Cada camino guarda sus puntos originales. Al cargar, se reconstruye la curva suave y la malla.
+
+### En el código
+- Señales: `road_confirmed(points)`, `road_cancelled`
+- Acceso: `RoadPlacement.placed_roads` — Array de diccionarios
+- Query: `get_nearest_road(pos, max_dist)` — índice del camino más cercano
+- Se registra como building tipo `"road"` en `BuildingManager3D.placed_buildings`

@@ -199,7 +199,7 @@ static func make_barn(parent: Node3D, color: Color, large: bool = true) -> void:
 
 
 static func make_farmhouse(parent: Node3D) -> void:
-	"""Granja: cabaña de madera con techo de paja inclinado."""
+	"""Granja: cabaña de madera con techo de paja y cercas decorativas."""
 	# Cuerpo principal (madera rústica)
 	var body := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
@@ -226,19 +226,37 @@ static func make_farmhouse(parent: Node3D) -> void:
 	r_mat.roughness = 0.95
 	roof.material_override = r_mat
 	parent.add_child(roof)
-	# Cartel de trigo (indicador visual)
-	var sign_post := MeshInstance3D.new()
-	var sp_mesh := CylinderMesh.new()
-	sp_mesh.top_radius = 0.03
-	sp_mesh.bottom_radius = 0.04
-	sp_mesh.height = 1.2
-	sp_mesh.radial_segments = 5
-	sign_post.mesh = sp_mesh
-	sign_post.position = Vector3(1.2, 0.6, 0)
-	var sp_mat := StandardMaterial3D.new()
-	sp_mat.albedo_color = Color(0.45, 0.3, 0.12)
-	sign_post.material_override = sp_mat
-	parent.add_child(sign_post)
+	# Cerca decorativa (4 postes con travesaños)
+	var fence_color := Color(0.42, 0.3, 0.14)
+	var fence_positions: Array = [
+		Vector3(-1.8, 0, -1.5), Vector3(1.8, 0, -1.5),
+		Vector3(-1.8, 0, 1.5), Vector3(1.8, 0, 1.5),
+		Vector3(0.0, 0, -1.5), Vector3(0.0, 0, 1.5),
+	]
+	for fp in fence_positions:
+		var post := MeshInstance3D.new()
+		var pm := CylinderMesh.new()
+		pm.top_radius = 0.03
+		pm.bottom_radius = 0.04
+		pm.height = 0.7
+		pm.radial_segments = 4
+		post.mesh = pm
+		post.position = fp + Vector3(0, 0.35, 0)
+		var f_mat := StandardMaterial3D.new()
+		f_mat.albedo_color = fence_color
+		post.material_override = f_mat
+		parent.add_child(post)
+	# Travesaño horizontal (2 lados)
+	for z_pos in [-1.5, 1.5]:
+		var beam := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(3.6, 0.05, 0.05)
+		beam.mesh = bm
+		beam.position = Vector3(0, 0.45, z_pos)
+		var b_mat := StandardMaterial3D.new()
+		b_mat.albedo_color = fence_color.lightened(0.1)
+		beam.material_override = b_mat
+		parent.add_child(beam)
 
 
 ## ═══════════════════════════════════════════════════════════

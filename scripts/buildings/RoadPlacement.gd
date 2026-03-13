@@ -46,6 +46,15 @@ var _last_preview_mouse: Vector3 = Vector3.INF  # Cache para no regenerar cada f
 ## Cada entrada: { "points": Array[Vector3], "smooth_points": Array[Vector3], "node": Node3D }
 var placed_roads: Array[Dictionary] = []
 
+# ── Grid espacial para O(1) proximity checks ────────────
+const ROAD_GRID_RES: float = 2.0  # 1 celda = 2×2 unidades
+var _road_grid: PackedByteArray = PackedByteArray()  # 0 = no road, 1 = road
+var _road_grid_w: int = 0
+var _road_grid_h: int = 0
+var _road_grid_min_x: float = 0.0  # Offset del grid
+var _road_grid_min_z: float = 0.0
+var _road_grid_ready: bool = false
+
 # ── Materiales ──────────────────────────────────────────
 var _mat_preview: StandardMaterial3D
 var _mat_marker: StandardMaterial3D
@@ -262,6 +271,7 @@ func _confirm_road() -> void:
 		"node": road_node,
 	}
 	placed_roads.append(road_entry)
+	_rebuild_road_grid()
 	
 	# Registrar como un edificio tipo "road" para que el BuildingManager lo conozca
 	if _bm:
@@ -830,6 +840,73 @@ func deserialize(data: Array) -> void:
 			}
 			_bm.placed_buildings.append(building)
 	
+	_rebuild_road_grid()
 	if OS.is_debug_build():
 		print("[Roads] 🛤️ %d caminos restaurados" % placed_roads.size())
 
+
+## ═══════════════════════════════════════════════════════════
+##  GRID ESPACIAL — O(1) proximity checks para aldeanos
+## ═══════════════════════════════════════════════════════════
+
+func _rebuild_road_grid() -> void:
+	"""Reconstruir grid espacial de caminos. Llamar cuando se añade/quita un camino."""
+	if placed_roads.is_empty():
+		_road_grid_ready = false
+		return
+	
+	# Calcular bounds de todos los caminos
+	var min_x: float = INF
+	var min_z: float = INF
+	var max_x: float = -INF
+	var max_z: float = -INF
+	for road in placed_roads:
+		var pts: Array = road.get("smooth_points", [])
+		for p in pts:
+			if p.x < min_x: min_x = p.x
+			if p.z < min_z: min_z = p.z
+			if p.x > max_x: max_x = p.x
+			if p.z > max_z: max_z = p.z
+	
+	# Margen de 3 unidades extra (ancho del camino)
+	min_x -= 3.0
+	min_z -= 3.0
+	max_x += 3.0
+	max_z += 3.0
+	
+	_road_grid_min_x = min_x
+	_road_grid_min_z = min_z
+	_road_grid_w = int(ceil((max_x - min_x) / ROAD_GRID_RES)) + 1
+	_road_grid_h = int(ceil((max_z - min_z) / ROAD_GRID_RES)) + 1
+	
+	_road_grid.resize(_road_grid_w * _road_grid_h)
+	_road_grid.fill(0)
+	
+	# Marcar celdas que contienen puntos de camino (con radio = ROAD_WIDTH + margen)
+	var mark_radius: float = ROAD_WIDTH * 0.5 + 0.5  # Medio ancho + margen
+	var mark_cells: int = int(ceil(mark_radius / ROAD_GRID_RES)) + 1
+	
+	for road in placed_roads:
+		var pts: Array = road.get("smooth_points", [])
+		for p in pts:
+			var cx: int = int((p.x - min_x) / ROAD_GRID_RES)
+			var cz: int = int((p.z - min_z) / ROAD_GRID_RES)
+			# Marcar vecinos cercanos para cubrir el ancho del camino
+			for dx in range(-mark_cells, mark_cells + 1):
+				for dz in range(-mark_cells, mark_cells + 1):
+					var gx: int = cx + dx
+					var gz: int = cz + dz
+					if gx >= 0 and gx < _road_grid_w and gz >= 0 and gz < _road_grid_h:
+						_road_grid[gz * _road_grid_w + gx] = 1
+	
+	_road_grid_ready = true
+
+
+func is_on_road(x: float, z: float) -> bool:
+	"""O(1) check: ¿hay un camino en la posición (x, z)?"""
+	if not _road_grid_ready: return false
+	var gx: int = int((x - _road_grid_min_x) / ROAD_GRID_RES)
+	var gz: int = int((z - _road_grid_min_z) / ROAD_GRID_RES)
+	if gx < 0 or gx >= _road_grid_w or gz < 0 or gz >= _road_grid_h:
+		return false
+	return _road_grid[gz * _road_grid_w + gx] == 1

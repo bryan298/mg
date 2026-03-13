@@ -6,6 +6,7 @@
 |---------|-----------|
 | `world/WorldGenerator3D.gd` | Generador principal (~51KB, el archivo más grande) |
 | `world/DayNightCycle3D.gd` | Ciclo día/noche y estaciones |
+| `world/WeatherSystem.gd` | Sistema de clima real (lluvia GPUParticles3D, ~17KB) |
 | `world/helpers/WorldNoise.gd` | Configuración de capas de ruido |
 | `world/helpers/WorldTerrain.gd` | Generación de mesh del terreno |
 | `world/helpers/WorldWater.gd` | Ríos meandrosos y lagos orgánicos |
@@ -123,3 +124,35 @@ El `WorldGenerator3D` busca posición válida para el campamento:
 - Prefiere terreno plano cerca del centro del mapa
 - Distancia mínima de **35.0u** de cualquier agua
 - Verifica 8 direcciones × 10 anillos de distancia
+
+## Sistema de Clima (WeatherSystem)
+
+### Arquitectura
+- **Nodo**: `Node3D` hijo de Main
+- **Señal**: `weather_changed(is_raining: bool)`
+- **Lluvia determinística**: Mismo seed + día = mismo resultado (sin `randf()`)
+- **GPUParticles3D**: 4000 gotas con `ALPHA_SCISSOR` (60% más rápido que transparencia real)
+- **Sigue a la cámara**: El emisor se reposiciona sobre la cámara cada frame
+
+### Probabilidad de Lluvia por Estación
+| Estación | Probabilidad |
+|----------|-------------|
+| Spring | 40% |
+| Summer | 15% |
+| Autumn | 35% |
+| Winter | 10% |
+
+### Mecánica de Lluvia
+1. Al cambiar de día, `_plan_rain_for_day()` decide si llueve con hash determinístico
+2. Si llueve, elige hora de inicio (4h, 8h, 13h, 18h) y duración según estación
+3. La lluvia tiene fade in/out suave (`RAIN_FADE_SPEED = 2.0`)
+4. Efectos en ambiente: aumenta niebla, reduce luz ambiental al 65%
+5. Salpicaduras en el suelo (150 partículas extra)
+
+### Integración con Agricultura
+- `will_rain_today()` → `FarmManager._on_day_changed()` usa esto para humedad
+- `is_raining_now()` → Para UI y lógica en tiempo real
+- La lluvia da +35 humedad a todas las parcelas
+
+### Serialización
+Guarda: `is_raining`, `rain_intensity`, `today_can_rain`, `rain_start_hour`, `rain_end_hour`

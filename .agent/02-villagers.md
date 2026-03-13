@@ -174,3 +174,63 @@ Esto corre separado cada 4 frames y puede interrumpir el estado actual:
 4. 🌙 Es de noche (según trait) → WALKING_HOME → SLEEPING
 5. ☀️ Es de día y durmiendo → despertar → IDLE
 ```
+
+## Nuevos Estados de Profesión (3 extras)
+
+### 🫐 ForagerState (`states/ForagerState.gd`, ~14KB)
+
+Recolector vinculado a una choza de recolección (`forager` building).
+Ciclo: `SEARCH → WALK → GATHER → CARRY_TO_HUT → (CARRY_TO_GRANARY)`
+
+| Fase | Descripción |
+|------|-------------|
+| SEARCH | Buscar bayas/pilas dentro del `WORK_RADIUS` (20u) |
+| WALK | Caminar al parche de bayas encontrado |
+| GATHER | Recolectar (4 segundos) — usa `BerryPatchManager.harvest_nearest()` |
+| CARRY_TO_HUT | Llevar comida a la choza de recolección |
+| CARRY_TO_GRANARY | Si la choza tiene ≥10 comida, transportar al granero |
+| IDLE_AT_HUT | Sin bayas — esperar 15s y reintentar |
+
+- **Alertas**: Avisa si no hay bayas en zona, si la choza está llena, o si falta granero
+- **Overflow**: Si la choza está llena y no hay granero, agrega a recursos globales
+
+### 🌾 FarmerState (`states/FarmerState.gd`, ~18KB)
+
+Granjero vinculado a un edificio `farm`. El más complejo de los 3.
+Prioridad: `HARVEST > CLEAR > WATER > TILL > PLANT > IDLE`
+
+| Fase | Duración | Descripción |
+|------|----------|-------------|
+| SEARCH | — | Buscar tarea en la granja (6 prioridades) |
+| WALK_TO_PLOT | máx 35s | Caminar a la parcela destino |
+| TILLING | 3s | Arar parcela (FALLOW → TILLED) |
+| PLANTING | 2s | Sembrar cultivo (TILLED → PLANTED), consume semillas |
+| WALK_TO_WATER | máx 35s | Ir a fuente de agua (pozo/río) |
+| WALK_TO_PLOT_WATER | máx 35s | Volver a la parcela con agua |
+| WATERING | 2s | Regar parcela (+30 humedad) |
+| HARVESTING | 3s | Cosechar (READY → FALLOW), genera comida |
+| CARRY_TO_HUT | — | Llevar cosecha al edificio de granja |
+| CARRY_TO_GRANARY | — | Transportar excedente al granero |
+| CLEARING | 2s | Limpiar parcela podrida |
+| IDLE_AT_HUT | 15s | Sin tareas — esperar y reintentar |
+
+- **Reservas**: Usa `FarmManager.reserve_plot()` para evitar que 2 granjeros trabajen la misma parcela
+- **Rotación**: El rendimiento varía por rotación de categoría de cultivo (grain/root/leafy/fruit)
+
+### ⛏️ MinerState (`states/MinerState.gd`, ~13KB)
+
+Minero vinculado a una `miner_hut`. Extrae piedra de depósitos minerales.
+Ciclo: `SEARCH → WALK → MINE → CARRY_TO_HUT → (CARRY_TO_STOREHOUSE)`
+
+| Fase | Duración | Descripción |
+|------|----------|-------------|
+| SEARCH | — | Buscar depósito mineral dentro de `WORK_RADIUS` (30u) |
+| WALK | máx 40s | Caminar al depósito |
+| MINE | 5s | Minar — usa `RockManager.mine_deposit()` |
+| CARRY_TO_HUT | — | Llevar piedra a la choza de minero |
+| CARRY_TO_STOREHOUSE | — | Si la choza tiene ≥15 piedra, transportar al almacén |
+| IDLE_AT_HUT | 15s | Sin depósitos — esperar y reintentar |
+
+- **Validación**: Verifica que el depósito no se agotó durante el camino
+- **Alertas**: Avisa si no hay depósitos en zona o si la choza/almacén están llenos
+

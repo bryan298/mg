@@ -211,9 +211,17 @@ medieval_village3d/
 
 ## 🔮 Roadmap
 
+### Completado recientemente
+
+- [x] Agricultura y granjas (4 cultivos, rotación, parcelas 4×4)
+- [x] Sistema de clima (lluvia con GPUParticles3D)
+- [x] Caminos estilo Manor Lords (curvas Catmull-Rom)
+- [x] Minería (choza de minero + MinerState)
+- [x] Recolección (choza de recolector + ForagerState)
+- [x] Nuevos edificios (Choza, Casa de Piedra, Granja, Recolector, Minero)
+
 ### En Progreso
 
-- [ ] Agricultura y granjas
 - [ ] Mejores modelos 3D (Blender → GLB)
 - [ ] Césped procedural con animación de viento
 - [ ] Sistema de comercio
@@ -246,34 +254,46 @@ medieval_village3d/
 - Label3D (emojis 🐺🦌) solo aparecen en modo **debug**
 - **120 FPS** estable con mapa 500×500, 5 aldeanos, 9 lobos, 8 ciervos
 
-FASE 1 — Cimientos (lo que ya tienes ~80%) ✅ ~completado
-├── Generación de isla
-├── Aldeanos con IA
-├── Construcción básica
-├── Recursos y comida
+---
+
+## 📋 Fases del Proyecto
+
+```
+FASE 1 — Cimientos ✅ COMPLETA
+├── Generación de isla procedural
+├── Aldeanos con IA (20 estados)
+├── Construcción básica (12 edificios + caminos)
+├── Recursos y comida (bayas, árboles, rocas, agricultura)
+├── Sistema de clima (lluvia determinística)
 └── Save/Load
+
 FASE 2 — Combate y Defensa ⏳ ~2-3 meses
 ├── Sistema de combate terrestre
 ├── Bandidos y raids
 ├── Defensas (murallas, torres)
 └── Ejército y reclutamiento
+
 FASE 3 — Mar y Navegación ⏳ ~2-3 meses
 ├── Océano dinámico
 ├── Construcción de barcos
 ├── Navegación entre islas
 └── Combate naval
+
 FASE 4 — Multi-isla y Conquista ⏳ ~2-3 meses
 ├── Mapa mundial con múltiples islas
 ├── Colonización
 ├── Comercio marítimo
 ├── Diplomacia/Guerra
+
 FASE 5 — Fantasía y Magia ⏳ ~2-3 meses
 ├── Sistema de magia
 ├── Criaturas fantásticas
 ├── Bosses
 └── Árbol de investigación mágico
+
 FASE 6 — Pulido y Contenido ⏳ ~1-2 meses
 ├── Balanceo
 ├── Efectos visuales premium
 ├── Sonido y música
 └── Tutorial y UX
+```

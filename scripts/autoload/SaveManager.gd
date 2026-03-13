@@ -435,6 +435,30 @@ func _restore_resource_piles(piles_data: Array) -> void:
 	var main = get_node_or_null("/root/Main")
 	if not main: return
 	
+	# Diccionario de modelos GLB (mismo que Main._create_pile)
+	var model_paths: Dictionary = {
+		"wood": "res://assets/resources/wood_pile.glb",
+		"stone": "res://assets/resources/stone_pile.glb",
+		"berries": "res://assets/resources/berries_pile.glb",
+		"apple": "res://assets/resources/apple_pile.glb",
+		"cooked_meat": "res://assets/resources/meat_pile.glb",
+		"raw_meat": "res://assets/resources/meat_pile.glb",
+		"vegetable": "res://assets/resources/vegetable_pile.glb",
+		"bread": "res://assets/resources/bread_pile.glb",
+	}
+	var scale_map: Dictionary = {
+		"wood": 1.5, "stone": 1.3,
+	}
+	var fallback_colors: Dictionary = {
+		"wood": Color(0.45, 0.3, 0.15),
+		"stone": Color(0.5, 0.5, 0.52),
+		"berries": Color(0.4, 0.15, 0.5),
+		"apple": Color(0.8, 0.2, 0.15),
+		"cooked_meat": Color(0.6, 0.3, 0.15),
+		"vegetable": Color(0.3, 0.6, 0.2),
+		"bread": Color(0.7, 0.55, 0.3),
+	}
+	
 	for pd in piles_data:
 		var pos := Vector3(
 			pd.get("position", {}).get("x", 0),
@@ -454,33 +478,34 @@ func _restore_resource_piles(piles_data: Array) -> void:
 		pile.set_meta("resource_amount", amount)
 		pile.set_meta("pile_icon", icon)
 		
-		# Visual simple
-		var mesh_inst := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.3, 0.15, 0.2)
-		mesh_inst.mesh = mesh
-		mesh_inst.position.y = 0.075
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.45, 0.3, 0.15) if res_type == "wood" else Color(0.6, 0.35, 0.2)
-		mesh_inst.material_override = mat
-		pile.add_child(mesh_inst)
+		# Intentar cargar modelo GLB para TODOS los tipos
+		var glb_path: String = model_paths.get(res_type, "")
+		var loaded_model: bool = false
+		if glb_path != "" and ResourceLoader.exists(glb_path):
+			var packed: PackedScene = load(glb_path)
+			if packed:
+				var model: Node3D = packed.instantiate()
+				model.scale = Vector3.ONE * scale_map.get(res_type, 1.2)
+				pile.add_child(model)
+				loaded_model = true
 		
-		# Intentar cargar modelo GLB si es madera
-		if res_type == "wood":
-			var model_path: String = "res://assets/resources/wood_pile.glb"
-			if ResourceLoader.exists(model_path):
-				var packed: PackedScene = load(model_path)
-				if packed:
-					mesh_inst.queue_free() # Quitar fallback
-					var model: Node3D = packed.instantiate()
-					model.scale = Vector3.ONE
-					pile.add_child(model)
+		# Fallback: primitiva con color si no hay GLB
+		if not loaded_model:
+			var mesh_inst := MeshInstance3D.new()
+			var mesh := SphereMesh.new()
+			mesh.radius = 0.1
+			mesh_inst.mesh = mesh
+			mesh_inst.position.y = 0.1
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = fallback_colors.get(res_type, Color(0.5, 0.4, 0.3))
+			mesh_inst.material_override = mat
+			pile.add_child(mesh_inst)
 		
 		var lbl := Label3D.new()
 		lbl.name = "Label"
 		lbl.text = "%s ×%d" % [icon, amount]
-		lbl.position.y = 0.5
-		lbl.font_size = 20
+		lbl.position.y = 0.6
+		lbl.font_size = 22
 		lbl.pixel_size = 0.004
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		lbl.no_depth_test = true

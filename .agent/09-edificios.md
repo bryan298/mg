@@ -176,11 +176,125 @@ Todos los edificios están definidos en `BuildingData3D.gd` como un diccionario 
 | Edificio | Costo 🪵 | Costo 🪨 | Vivienda | Almacenamiento | Workers | Límite |
 |----------|:--------:|:--------:|:--------:|:--------------:|:-------:|:------:|
 | ⛺ Campamento | - | - | 5 | 🪵30 🪨10 | 0 | 1 |
+| 🛖 Choza | 5 | 0 | 2 | 🍖8 💧8 🪵5 | 0 | ∞ |
 | 🏠 Casa | 10 | 5 | 4+ | 🍖20 💧20 🪵10 | 0 | ∞ |
+| 🏡 Casa de Piedra | 15 | 20 | 6 | 🍖35 💧35 🪵20 | 0 | ∞ |
 | 🪓 Leñador | 8 | 0 | 0 | 🪵20 | 1-2 | 2 |
+| ⛏️ Minero | 10 | 5 | 0 | 🪨30 | 1-2 | 2 |
+| 🫐 Recolector | 6 | 2 | 0 | 🍖30 | 1-2 | 2 |
+| 🌾 Granja | 12 | 4 | 0 | 🍖40 | 1-3 | 3 |
 | 🪣 Pozo | 5 | 10 | 0 | 💧100 | 0 | ∞ |
-| 🏪 Almacén | 18 | 8 | 0 | 🪵50 🪨50 | 1-2 | 2 |
+| 🏪 Almacén | 18 | 8 | 0 | 🪵1500 🪨1500 | 1-2 | 2 |
 | 🌾 Granero | 15 | 5 | 0 | 🍖40 | 0 | ∞ |
+| 🛤️ Camino | 0 | 0 | 0 | — | 0 | ∞ |
+
+---
+
+## 🛖 Choza (`hut`)
+
+> Vivienda básica y barata para el inicio.
+
+| Propiedad | Valor |
+|-----------|-------|
+| **Costo** | 🪵 5 madera |
+| **Vivienda** | 2 aldeanos |
+| **Almacenamiento local** | 🍖 8 comida, 💧 8 agua, 🪵 5 leña |
+| **Construible** | ✅ Sí |
+
+---
+
+## 🏡 Casa de Piedra (`stone_house`)
+
+> Vivienda premium con mayor capacidad y calidad.
+
+| Propiedad | Valor |
+|-----------|-------|
+| **Costo** | 🪵 15 madera, 🪨 20 piedra |
+| **Vivienda** | 6 aldeanos |
+| **Almacenamiento local** | 🍖 35 comida, 💧 35 agua, 🪵 20 leña |
+| **Calidad de vivienda** | 3 (bonus de felicidad superior a Casa) |
+| **Construible** | ✅ Sí |
+
+---
+
+## ⛏️ Mina (`miner_hut`)
+
+> Edificio productivo que asigna aldeanos como mineros.
+
+| Propiedad | Valor |
+|-----------|-------|
+| **Costo** | 🪵 10 madera, 🪨 5 piedra |
+| **Almacenamiento** | 🪨 30 piedra (almacén local) |
+| **Trabajadores** | 1 por defecto, máx 2 |
+| **Máx construibles** | 2 |
+| **Radio de trabajo** | 18.0 unidades |
+| **Job type** | `"miner"` → `MinerState` |
+| **Construible** | ✅ Sí |
+
+### Qué hace
+- Asigna aldeano como minero que busca depósitos de roca dentro del radio
+- Ciclo: `SEARCH → WALK → MINE(5s) → CARRY_TO_HUT → CARRY_TO_STOREHOUSE`
+- Transporta piedra excedente al almacén cuando la choza tiene ≥15
+
+---
+
+## 🫐 Recolector (`forager`)
+
+> Choza de recolección que asigna aldeanos para recoger bayas.
+
+| Propiedad | Valor |
+|-----------|-------|
+| **Costo** | 🪵 6 madera, 🪨 2 piedra |
+| **Almacenamiento** | 🍖 30 comida (almacén local) |
+| **Trabajadores** | 1 por defecto, máx 2 |
+| **Máx construibles** | 2 |
+| **Radio de trabajo** | 20.0 unidades |
+| **Job type** | `"forager"` → `ForagerState` |
+| **Construible** | ✅ Sí |
+
+### Qué hace
+- Busca parches de bayas y pilas de comida en el suelo
+- Ciclo: `SEARCH → WALK → GATHER(4s) → CARRY_TO_HUT → CARRY_TO_GRANARY`
+- Transporta comida excedente al granero cuando la choza tiene ≥10
+
+---
+
+## 🌾 Granja (`farm`)
+
+> Edificio agrícola que crea un campo de cultivos.
+
+| Propiedad | Valor |
+|-----------|-------|
+| **Costo** | 🪵 12 madera, 🪨 4 piedra |
+| **Almacenamiento** | 🍖 40 comida (almacén local) |
+| **Trabajadores** | 1 por defecto, máx 3 |
+| **Máx construibles** | 3 |
+| **Radio de trabajo** | 10.0 unidades |
+| **Job type** | `"farmer"` → `FarmerState` |
+| **Campo** | 4×4 parcelas (16 plots) |
+| **Construible** | ✅ Sí |
+
+### Qué hace
+- Al completarse, crea un campo de 4×4 parcelas detrás del edificio
+- El jugador elige qué cultivo sembrar (trigo, zanahoria, repollo, calabaza)
+- El granjero ejecuta ciclo: arar → sembrar → regar → cosechar
+- Integrado con `FarmManager` y `CropDatabase` (ver `10-agricultura.md`)
+
+---
+
+## 🛤️ Camino (`road`)
+
+> Caminos decorativos instantáneos y gratuitos.
+
+| Propiedad | Valor |
+|-----------|-------|
+| **Costo** | Gratis |
+| **Construible** | ✅ Sí (via RoadPlacement) |
+
+### Qué hace
+- Traza curvas suaves con Catmull-Rom spline
+- Tiene decoraciones procedurales (piedras, césped)
+- Se registra en `BuildingManager3D.placed_buildings` como tipo `"road"`
 
 ---
 
@@ -215,12 +329,7 @@ Estos edificios NO están implementados aún pero son el roadmap natural:
 
 | Edificio | Propósito esperado |
 |----------|-------------------|
-| 🏠 Casa de Piedra (`stone_house`) | Vivienda premium (calidad 3, más cálida) |
-| ⛏️ Cantera (`quarry`) | Producción de piedra |
 | 🎣 Muelle de Pesca (`fishing_dock`) | Producción de pescado |
-| 🌾 Granja (`farm`) | Agricultura estacional |
 | ⛪ Iglesia (`church`) | Felicidad de la aldea |
 | 🍞 Panadería (`bakery`) | Procesamiento de comida |
 | 🏥 Sanador (`healer`) | Curación de enfermedades |
-
-> **Nota**: `stone_house` ya tiene lógica parcial en el código (calidad 3 en `VillagerDecision.gd` y needs), pero no tiene entrada en `CATALOG` ni modelo 3D.

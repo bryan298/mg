@@ -22,12 +22,13 @@ medieval_village3d/
 │   ├── core/                # Sistemas centrales (cámara, Main)
 │   ├── entities/            # Aldeanos, ciervos (IA + estados)
 │   │   ├── helpers/         # Componentes helper del villager
-│   │   └── states/          # Máquina de estados del villager
-│   ├── buildings/           # Sistema de construcción (plots, blueprints)
+│   │   └── states/          # Máquina de estados del villager (20 estados)
+│   ├── buildings/           # Sistema de construcción (plots, blueprints, roads)
 │   ├── enemies/             # Lobos (IA depredadora)
 │   │   └── helpers/         # Componentes del lobo
+│   ├── farming/             # Sistema agrícola (cultivos, parcelas, visuales)
 │   ├── food/                # Sistema de comida y almacenamiento
-│   ├── world/               # Generación procedural del mundo
+│   ├── world/               # Generación procedural del mundo + clima
 │   │   └── helpers/         # Helpers de terreno, agua, niebla, vegetación
 │   └── ui/                  # HUD, minimapa, paneles
 │       └── helpers/         # Helpers de UI
@@ -43,13 +44,14 @@ Lee estos archivos en orden de prioridad según lo que necesites:
 |---------|-----------|
 | `01-arquitectura.md` | Autoloads, flujo de datos, escena principal |
 | `02-villagers.md` | IA de aldeanos, máquina de estados, necesidades |
-| `03-mundo-procedural.md` | Terreno, agua, biomas, niebla de guerra |
-| `04-construccion.md` | Sistema de construcción estilo Manor Lords |
+| `03-mundo-procedural.md` | Terreno, agua, biomas, niebla de guerra, clima |
+| `04-construccion.md` | Sistema de construcción estilo Manor Lords + caminos |
 | `05-recursos.md` | Árboles, rocas, berries, sistema de comida |
 | `06-fauna.md` | Lobos (depredadores) y ciervos (presas) |
 | `07-rendimiento.md` | MultiMesh, staggered AI, spatial hash, pooling |
 | `08-convenciones.md` | Reglas de código, nombres, patrones obligatorios |
 | `09-edificios.md` | Catálogo de edificios: qué hace cada uno, costos, workers |
+| `10-agricultura.md` | Sistema agrícola completo: cultivos, parcelas, granjero |
 
 ## ⚠️ Reglas Críticas
 
