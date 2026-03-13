@@ -151,7 +151,7 @@ func _scan_for_threats() -> void:
 	var bandits = villager.get_tree().get_nodes_in_group("bandits")
 	for bandit in bandits:
 		if not is_instance_valid(bandit): continue
-		if not bandit.get("is_alive", true): continue
+		if "is_alive" in bandit and not bandit.is_alive: continue
 		
 		var dist: float = Vector2(tower_pos.x, tower_pos.z).distance_to(
 			Vector2(bandit.global_position.x, bandit.global_position.z))
@@ -187,7 +187,7 @@ func _find_nearest_enemy():
 	var bandits = villager.get_tree().get_nodes_in_group("bandits")
 	for bandit in bandits:
 		if not is_instance_valid(bandit): continue
-		if not bandit.get("is_alive", true): continue
+		if "is_alive" in bandit and not bandit.is_alive: continue
 		
 		var dist: float = Vector2(tower_pos.x, tower_pos.z).distance_to(
 			Vector2(bandit.global_position.x, bandit.global_position.z))
@@ -199,7 +199,7 @@ func _find_nearest_enemy():
 	var wolves = villager.get_tree().get_nodes_in_group("wolves")
 	for wolf in wolves:
 		if not is_instance_valid(wolf): continue
-		if not wolf.get("is_alive", true): continue
+		if "is_alive" in wolf and not wolf.is_alive: continue
 		
 		var dist: float = Vector2(tower_pos.x, tower_pos.z).distance_to(
 			Vector2(wolf.global_position.x, wolf.global_position.z))
