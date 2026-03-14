@@ -108,17 +108,27 @@ func _on_impact() -> void:
 			_target_node.take_damage(_damage)
 	
 	# Efecto visual de impacto
-	_spawn_impact_effect()
+	if is_inside_tree():
+		_spawn_impact_effect()
 	
 	# La flecha se queda clavada un momento y luego desaparece
 	var fade_tween = create_tween()
-	fade_tween.tween_interval(1.5)  # Quedarse clavada 1.5s
-	fade_tween.tween_property(self, "scale", Vector3.ONE * 0.01, 0.3)
-	fade_tween.tween_callback(queue_free)
+	if fade_tween:
+		fade_tween.tween_interval(1.5)  # Quedarse clavada 1.5s
+		fade_tween.tween_property(self, "scale", Vector3.ONE * 0.01, 0.3)
+		fade_tween.tween_callback(queue_free)
+	else:
+		queue_free()
 
 
 func _spawn_impact_effect() -> void:
 	"""Crear efecto visual de impacto (partículas simples)."""
+	if not is_inside_tree(): return
+	var parent_node = get_parent()
+	if not parent_node: return
+	
+	var impact_pos: Vector3 = global_position
+	
 	# Pequeñas astillas
 	for i in range(3):
 		var chip := MeshInstance3D.new()
@@ -128,8 +138,8 @@ func _spawn_impact_effect() -> void:
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(0.5, 0.35, 0.18)
 		chip.material_override = mat
-		chip.global_position = global_position
-		get_parent().add_child(chip)
+		parent_node.add_child(chip)
+		chip.global_position = impact_pos
 		
 		# Animación de dispersión
 		var dir := Vector3(

@@ -338,7 +338,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = 0
 		velocity.z = 0
 		# Terreno simplificado: solo cada 4 frames, con lerp suave
-		if is_ai_frame and _world:
+		if is_ai_frame and _world and state != State.WATCHMAN_GUARDING:
 			var ty: float = _world.get_height_cached(global_position.x, global_position.z)
 			if is_finite(ty):
 				global_position.y = lerp(global_position.y, ty, 6.0 * delta * 4.0)
@@ -348,7 +348,8 @@ func _physics_process(delta: float) -> void:
 	
 	# ══ LOD 0: físicas completas (código original) ══
 	# Terreno — snap suave para evitar jitter en pendientes
-	if _world:
+	# No snapear si está en la torre (WATCHMAN_GUARDING permanece elevado)
+	if _world and state != State.WATCHMAN_GUARDING:
 		var ty: float = _world.get_height_cached(global_position.x, global_position.z)
 		if is_finite(ty):
 			var diff: float = abs(global_position.y - ty)
@@ -382,6 +383,31 @@ func _physics_process(delta: float) -> void:
 # ════════════════════════════════════════════════════════════
 
 func _check_schedule() -> void:
+	# ── Vigía: solo bajar de la torre por necesidades urgentes ──
+	if state in [State.WATCHMAN_CLIMBING, State.WATCHMAN_GUARDING]:
+		# Bajar si tiene hambre o sed crítica (siempre, independiente del modo)
+		if needs.hunger < 25.0 or needs.thirst < 25.0:
+			_target_pos = home_pos
+			_change_state(WalkingHomeState.new(self))
+			state = State.WALKING_HOME
+			return
+		# Si NO tiene guardia nocturna, bajar a dormir de noche
+		if not workplace_ref.get("night_guard", false):
+			var gm = _gm
+			if gm:
+				var h: float = gm.hour
+				var bed_h: float = 20.0
+				var wake_h: float = 7.0
+				if needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD:
+					bed_h = 18.0; wake_h = 5.0
+				elif needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL:
+					bed_h = 22.0; wake_h = 9.0
+				if h >= bed_h or h < wake_h:
+					_target_pos = home_pos
+					_change_state(WalkingHomeState.new(self))
+					state = State.WALKING_HOME
+		return  # No procesar otros checks del schedule
+	
 	# No interrumpir recolección ni trabajo activo
 	if state in [State.GATHERING_WALK, State.GATHERING_PICKUP, State.GATHERING_RETURN,
 		State.LUMBERJACK_SEARCH, State.LUMBERJACK_WALK, State.LUMBERJACK_CHOP, State.LUMBERJACK_RETURN,
@@ -456,7 +482,8 @@ func _run_state(delta: float, _speed: float) -> void:
 	# EXCEPCIÓN: SLEEPING, RESTING_SIT y HIDING son estados lícitamente largos
 	if _state_time > 60.0 and state not in [State.SLEEPING, State.RESTING_SIT, State.HIDING,
 		State.MILITIA_RALLYING, State.MILITIA_PATROLLING, State.MILITIA_ENGAGING,
-		State.MILITIA_FIGHTING, State.MILITIA_RETREATING]:
+		State.MILITIA_FIGHTING, State.MILITIA_RETREATING,
+		State.WATCHMAN_CLIMBING, State.WATCHMAN_GUARDING]:
 		if OS.is_debug_build():
 			print("[Stuck] %s atascado en %s por %.0fs, forzando Idle (job=%s workplace=%s pos=%s)" % [
 				villager_name, current_state.get_state_name(), _state_time,
@@ -502,7 +529,8 @@ func _check_road_proximity() -> void:
 # ════════════════════════════════════════════════════════════
 
 func _detect_wolves(delta: float) -> void:
-	if state in [State.FLEEING_WOLF, State.HIDING, State.SLEEPING]:
+	if state in [State.FLEEING_WOLF, State.HIDING, State.SLEEPING,
+		State.WATCHMAN_CLIMBING, State.WATCHMAN_GUARDING]:
 		return
 	
 	_wolf_detect_timer -= delta
@@ -764,12 +792,21 @@ func _find_water_pos() -> Vector3:
 		return bm.get_well_pos()
 	if _world and _world.has_method("get_nearest_water"):
 		var water_pos: Vector3 = _world.get_nearest_water(global_position)
-		# Quedarse en la ORILLA, no en el agua — retroceder 2.5u desde el agua
+		# Quedarse en la ORILLA, no en el agua — retroceder desde el agua
 		var dir: Vector3 = (water_pos - global_position).normalized()
-		var edge_pos: Vector3 = water_pos - dir * 2.5
+		# Buscar punto seco retrocediendo desde el agua hacia el aldeano
+		for step in range(3, 8):  # Probar 3u, 4u, 5u, 6u, 7u de distancia
+			var edge_pos: Vector3 = water_pos - dir * float(step)
+			if _world.has_method("is_water_at") and _world.is_water_at(edge_pos.x, edge_pos.z):
+				continue  # Todavía en agua, retroceder más
+			if _world.has_method("get_height"):
+				edge_pos.y = _world.get_height(edge_pos.x, edge_pos.z)
+			return edge_pos
+		# Fallback: si todo está en agua, usar punto medio entre aldeano y agua
+		var fallback: Vector3 = global_position.lerp(water_pos, 0.3)
 		if _world.has_method("get_height"):
-			edge_pos.y = _world.get_height(edge_pos.x, edge_pos.z)
-		return edge_pos
+			fallback.y = _world.get_height(fallback.x, fallback.z)
+		return fallback
 	return _camp_pos
 
 func _find_idle_villager_pos() -> Vector3:
@@ -998,3 +1035,8 @@ func deserialize(data: Dictionary) -> void:
 	if job != "idle":
 		await get_tree().process_frame
 		_reconnect_workplace()
+	
+	# Bug fix: _ready() randomizó gender y construyó el modelo ANTES de deserialize.
+	# Si el género guardado difiere del random, reconstruir el modelo visual.
+	if _visual:
+		_build_visual()

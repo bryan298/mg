@@ -16,10 +16,15 @@ func decide_action() -> void:
 				v._target_pos = v.home_pos
 				v._change_state(FetchingFoodState.new(v))
 				v.state = v.State.FETCHING_FOOD
+				v._idle_time = 0.0
+				return
 			else:
-				v._try_eat() # Intenta comer del bolsillo o falla
-			v._idle_time = 0.0
-			return
+				var old_state = v.state
+				v._try_eat() # Intenta comer del bolsillo o almacén
+				if v.state != old_state:
+					v._idle_time = 0.0
+					return  # Comió exitosamente (cambió de estado)
+				# No pudo comer — NO retornar, dejar que caiga a otras prioridades
 		if v.needs.thirst < 30.0:
 			var target = v._find_water_pos()
 			if not v.home_ref.is_empty() and v.home_ref.has("pantry") and v.home_ref["pantry"].get("water", 0) > 0:
@@ -27,6 +32,14 @@ func decide_action() -> void:
 			v._target_pos = target
 			v._change_state(WaterState.new(v))
 			v.state = v.State.FETCHING_WATER
+			v._idle_time = 0.0
+			return
+	
+	# PRIORIDAD 0.3: VIGÍA CON GUARDIA NOCTURNA — volver a la torre antes de dormir
+	if v.job == "watchman" and not v.workplace_ref.is_empty() and v.workplace_ref.get("active", false):
+		if v.workplace_ref.get("night_guard", false) and v.needs.hunger >= 25.0 and v.needs.thirst >= 25.0:
+			v._change_state(WatchmanState.new(v))
+			v.state = v.State.WATCHMAN_CLIMBING
 			v._idle_time = 0.0
 			return
 	
@@ -41,6 +54,7 @@ func decide_action() -> void:
 			VillagerNeeds3D.Trait.NIGHT_OWL: bed_h = 22.0; wake_h = 9.0
 		# Es hora de dormir si: hora >= bed_h O hora < wake_h (madrugada)
 		var should_sleep: bool = h >= bed_h or h < wake_h
+		# Vigías sin guardia nocturna duermen normalmente
 		if should_sleep and (v.needs.energy < 95.0 or v._eat_cooldown > 0.0):
 			# Bug #28 fix: caminar a casa primero, no dormir donde esté parado
 			v._target_pos = v.home_pos
@@ -66,10 +80,14 @@ func decide_action() -> void:
 				v._target_pos = v.home_pos
 				v._change_state(FetchingFoodState.new(v))
 				v.state = v.State.FETCHING_FOOD
+				v._idle_time = 0.0
+				return
 			else:
+				var old_state = v.state
 				v._try_eat()
-			v._idle_time = 0.0
-			return
+				if v.state != old_state:
+					v._idle_time = 0.0
+					return  # Comió exitosamente
 	
 	# PRIORIDAD 3: Beber si sed < 40
 	if v.needs.thirst < 40.0:

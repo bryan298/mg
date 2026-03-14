@@ -54,6 +54,9 @@ func show_building_info(building: Dictionary) -> void:
 		# Panel de granja: selector de cultivo
 		if building.get("type", "") == "farm":
 			_build_farm_crop_selector(building)
+		# Botón de guardia nocturna (solo torre vigía)
+		if building.get("type", "") == "watchtower" and building.get("active", false):
+			_build_night_guard_button(building)
 		# Botón de demolición
 		_build_demolish_button(building)
 
@@ -497,6 +500,70 @@ func _on_worker_change(building: Dictionary, delta: int) -> void:
 	refresh_building_info(building)
 
 
+func _build_night_guard_button(building: Dictionary) -> void:
+	"""Agregar botón de guardia nocturna para torres de vigía."""
+	var sep := HSeparator.new()
+	sep.add_theme_color_override("separator", Color(0.2, 0.3, 0.5, 0.4))
+	h._inv_container.add_child(sep)
+	
+	var is_night_guard: bool = building.get("night_guard", false)
+	
+	var btn := Button.new()
+	btn.name = "NightGuardBtn"
+	btn.text = "🌙 Guardia Nocturna: %s" % ("ON ✅" if is_night_guard else "OFF")
+	btn.custom_minimum_size = Vector2(0, 32)
+	btn.add_theme_font_size_override("font_size", 11)
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	
+	var btn_style := StyleBoxFlat.new()
+	if is_night_guard:
+		btn_style.bg_color = Color(0.1, 0.15, 0.3, 0.9)
+		btn_style.border_color = Color(0.3, 0.5, 0.9, 0.8)
+	else:
+		btn_style.bg_color = Color(0.1, 0.1, 0.15, 0.9)
+		btn_style.border_color = Color(0.3, 0.3, 0.4, 0.5)
+	btn_style.set_corner_radius_all(8)
+	btn_style.set_border_width_all(1)
+	btn_style.content_margin_left = 8
+	btn_style.content_margin_right = 8
+	btn.add_theme_stylebox_override("normal", btn_style)
+	
+	var hover_style := btn_style.duplicate()
+	hover_style.bg_color = Color(0.15, 0.2, 0.4, 1.0)
+	hover_style.border_color = Color(0.4, 0.6, 1.0, 1.0)
+	btn.add_theme_stylebox_override("hover", hover_style)
+	
+	btn.add_theme_color_override("font_color", Color(0.7, 0.8, 1.0) if is_night_guard else Color(0.5, 0.5, 0.6))
+	
+	btn.pressed.connect(_on_toggle_night_guard.bind(building))
+	h._inv_container.add_child(btn)
+	
+	# Info text
+	var info := Label.new()
+	info.text = "El vigía permanece en la torre durante la noche" if is_night_guard else "El vigía descansa de noche"
+	info.add_theme_font_size_override("font_size", 8)
+	info.add_theme_color_override("font_color", Color(0.5, 0.6, 0.8) if is_night_guard else Color(0.4, 0.4, 0.4))
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	h._inv_container.add_child(info)
+
+
+func _on_toggle_night_guard(building: Dictionary) -> void:
+	"""Toggle guardia nocturna en la torre."""
+	building["night_guard"] = not building.get("night_guard", false)
+	var is_on: bool = building["night_guard"]
+	
+	var gm = h.get_node_or_null("/root/GameManager3D")
+	if gm:
+		if is_on:
+			gm.emit_signal("notification", "🌙 Guardia nocturna activada", "info")
+		else:
+			gm.emit_signal("notification", "😴 Guardia nocturna desactivada", "info")
+	
+	# Refrescar panel completo para actualizar el botón
+	show_building_info(building)
+	h._show_building_info(building)
+
+
 func _build_demolish_button(building: Dictionary) -> void:
 	"""Agregar botón de demolición al panel del edificio."""
 	if building.get("type", "") == "camp": return
@@ -579,8 +646,9 @@ func refresh_villager_panel() -> void:
 		h._bars[key]["container"].visible = true
 	
 	h._vp_name.text = "%s %s" % ["♂" if v.gender == "male" else "♀", v.villager_name]
-	var job_icons: Dictionary = {"idle": "😴", "lumberjack": "🪓", "forager": "🫐", "farmer": "🌾", "miner": "⛏️", "gatherer": "🧺", "builder": "🔨"}
-	h._vp_job.text = "%s %s" % [job_icons.get(v.job, "❓"), v.job.capitalize()]
+	var job_icons: Dictionary = {"idle": "😴", "lumberjack": "🪓", "forager": "🫐", "farmer": "🌾", "miner": "⛏️", "gatherer": "🧺", "builder": "🔨", "watchman": "🏹"}
+	var job_names: Dictionary = {"idle": "Inactivo", "lumberjack": "Leñador", "forager": "Recolector", "farmer": "Granjero", "miner": "Minero", "gatherer": "Recolector", "builder": "Constructor", "watchman": "Vigía"}
+	h._vp_job.text = "%s %s" % [job_icons.get(v.job, "❓"), job_names.get(v.job, v.job.capitalize())]
 	var trait_names: Dictionary = {0: "Normal", 1: "Glotón 🍖", 2: "Trabajador 💪", 3: "Sociable 🗣️", 4: "Madrugador 🌅", 5: "Noctámbulo 🦉"}
 	h._vp_trait.text = "✨ %s | 🎂 %d años" % [trait_names.get(v.needs.villager_trait, "?"), int(v.needs.age)]
 	
@@ -610,6 +678,9 @@ func refresh_villager_panel() -> void:
 		31: "🌾 Trabajando parcela", 32: "📦 Llevando cosecha",
 		33: "🔍 Buscando depósito", 34: "🚶 Yendo a mina",
 		35: "⛏️ Minando", 36: "📦 Llevando piedra",
+		37: "🏰 Yendo al punto de reunión", 38: "🛡️ Patrullando", 39: "⚔️ Atacando enemigo",
+		40: "⚔️ ¡En combate!", 41: "🏃 Retirándose",
+		42: "🪜 Subiendo a la torre", 43: "🏹 Vigilando desde la torre",
 	}
 	h._vp_state.text = state_names.get(v.state, "❓ Estado %d" % v.state)
 	

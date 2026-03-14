@@ -31,6 +31,7 @@ const WEAPONS: Dictionary = {
 		"unlock": "",          # Siempre disponible (madera básica)
 		"cost": {"wood": 2},
 	},
+
 	"spear": {
 		"name": "Lanza",
 		"icon": "🔱",
@@ -54,7 +55,7 @@ const WEAPONS: Dictionary = {
 	"bow": {
 		"name": "Arco",
 		"icon": "🏹",
-		"damage": 8.0,
+		"damage": 12.0,
 		"attack_speed": 0.5,
 		"range": 18.0,         # Rango largo — proyectil
 		"knockback": 0.3,

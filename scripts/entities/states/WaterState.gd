@@ -4,7 +4,7 @@ extends VillagerState
 
 enum Phase {FETCHING, CARRYING}
 var phase: Phase = Phase.FETCHING
-var _timeout: float = 30.0
+var _timeout: float = 15.0
 
 func get_state_name() -> String:
 	match phase:

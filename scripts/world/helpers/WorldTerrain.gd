@@ -19,7 +19,9 @@ func build_terrain_mesh() -> void:
 	
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.95
+	mat.roughness = 0.78
+	mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	mat.metallic_specular = 0.12
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	
 	for cx in range(chunk_count):

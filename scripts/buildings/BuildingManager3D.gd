@@ -502,6 +502,9 @@ func serialize() -> Dictionary:
 		# Fase 2: guardar wall_hp de empalizadas
 		if b.has("wall_hp"):
 			bd_entry["wall_hp"] = b["wall_hp"]
+		# Guardia nocturna (torre vigía)
+		if b.get("night_guard", false):
+			bd_entry["night_guard"] = true
 		buildings_data.append(bd_entry)
 	
 	var sites_data: Array = []
@@ -601,6 +604,10 @@ func deserialize(data: Dictionary) -> void:
 		# Fase 2: restaurar wall_hp de empalizadas
 		if bd.has("wall_hp"):
 			building["wall_hp"] = bd["wall_hp"]
+		
+		# Guardia nocturna (torre vigía)
+		if bd.get("night_guard", false):
+			building["night_guard"] = true
 		
 		placed_buildings.append(building)
 		building_placed.emit(building)

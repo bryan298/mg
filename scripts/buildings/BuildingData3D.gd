@@ -71,9 +71,9 @@ const CATALOG: Dictionary = {
 	},
 	"watchtower": {
 		"name": "Torre Vigía", "icon": "🗼", "cost": {"wood": 20, "stone": 15},
-		"provides": {"detection_range": 50}, "storage": {},
+		"provides": {"detection_range": 25}, "storage": {},
 		"color": Color(0.55, 0.48, 0.38), "workers": 1, "max_workers": 1, "max_count": 3,
-		"work_radius": 50.0, "job_type": "watchman",
+		"work_radius": 25.0, "job_type": "watchman",
 	},
 	"palisade": {
 		"name": "Empalizada", "icon": "🪵", "cost": {"wood": 8},

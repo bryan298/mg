@@ -18,8 +18,8 @@ var _original_y: float = 0.0
 const ARROW_SCRIPT = preload("res://scripts/combat/ArrowProjectile.gd")
 
 const SCAN_INTERVAL: float = 2.0     # Cada 2s escanea amenazas
-const DETECTION_RANGE: float = 50.0   # Radio de detección de la torre
-const ATTACK_RANGE: float = 35.0      # Radio de ataque (arco)
+const DETECTION_RANGE: float = 25.0   # Radio de detección de la torre
+const ATTACK_RANGE: float = 20.0      # Radio de ataque (arco)
 const ATTACK_COOLDOWN: float = 3.0    # Cooldown entre disparos
 const ARROW_DAMAGE: float = 15.0      # Daño base de flecha
 const CLIMB_DURATION: float = 2.0     # Tiempo para subir

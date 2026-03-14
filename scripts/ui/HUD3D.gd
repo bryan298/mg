@@ -58,7 +58,7 @@ var _build_descriptions: Dictionary = {
 	"forager": "Choza de recolector. Recolecta bayas del bosque.",
 	"farm": "Granja agrícola. Selecciona cultivos y asigna granjeros.",
 	"barracks": "Cuartel militar. Permite reclutar hasta 6 milicianos.",
-	"watchtower": "Torre de vigilancia. Amplía detección de enemigos a 50u.",
+	"watchtower": "Torre de vigilancia. Detección 25u. Activa guardia nocturna.",
 	"palisade": "Empalizada defensiva (80 HP). Los bandidos deben destruirla.",
 	"road": "Camino de madera. Marca inicio y fin. Costo según distancia.",
 }
@@ -85,6 +85,9 @@ var _relocating_work_zone: bool = false
 var _relocate_building: Dictionary = {}
 var _relocate_circle: MeshInstance3D = null
 var _selection_circle: MeshInstance3D = null
+
+# ── Hilos de seguimiento (estilo Manor Lords) ──────────
+var _tracking_threads: Array = []  # [{"mesh": MeshInstance3D, "villager": Node, "building_pos": Vector3}]
 
 # ── Pre-created StyleBox (evita GC allocations en hover) ──
 var _card_style_normal: StyleBoxFlat = null
@@ -819,6 +822,7 @@ func _process(delta: float) -> void:
 	
 	_process_notifications()
 	_process_relocate_mode()
+	_update_tracking_threads()
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -933,6 +937,7 @@ func _try_select() -> void:
 		_selected_site = {}
 		_villager_panel.visible = true
 		_panel_visible = true
+		_clear_tracking_threads()
 		_refresh_villager_panel()
 		return
 	
@@ -975,6 +980,7 @@ func _try_select() -> void:
 	_selected_building = {}
 	_selected_site = {}
 	_hide_selection_circle()
+	_clear_tracking_threads()
 
 
 func _show_building_info(building: Dictionary) -> void:
@@ -988,10 +994,15 @@ func _show_building_info(building: Dictionary) -> void:
 		var radius: float = data.get("work_radius", 25.0)
 		_show_selection_circle(work_center, radius)
 		
-		# Agregar botón de reubicación al panel
-		_add_relocate_button(building)
+		# No mostrar botón de reubicación para torres de vigía (zona fija alrededor de la torre)
+		var btype: String = building.get("type", "")
+		if btype != "watchtower":
+			_add_relocate_button(building)
 	else:
 		_hide_selection_circle()
+	
+	# ── Hilos de seguimiento estilo Manor Lords ──
+	_create_tracking_threads(building)
 
 
 func _refresh_villager_panel() -> void: _panel_helper.refresh_villager_panel()
@@ -1243,3 +1254,139 @@ func _confirm_relocate(pos: Vector3) -> void:
 		gm_node.emit_signal("notification", "✅ Zona de trabajo reubicada", "success")
 	
 	_relocate_building = {}
+
+
+## ═══════════════════════════════════════════════════════════
+##  HILOS DE SEGUIMIENTO — Estilo Manor Lords
+##  Líneas que conectan un edificio con sus workers/occupants
+## ═══════════════════════════════════════════════════════════
+
+func _create_tracking_threads(building: Dictionary) -> void:
+	"""Crear hilos visuales desde el edificio a cada aldeano asignado."""
+	_clear_tracking_threads()
+	
+	var building_pos: Vector3 = building.get("position", Vector3.ZERO)
+	# Punto de anclaje en el techo del edificio
+	var btype: String = building.get("type", "")
+	match btype:
+		"watchtower": building_pos.y += 4.5  # Torre alta
+		"barracks": building_pos.y += 3.0
+		_: building_pos.y += 2.5  # Edificios normales
+	
+	var main = get_node_or_null("/root/Main")
+	if not main: return
+	
+	# Workers (color dorado)
+	var workers: Array = building.get("workers", [])
+	for w in workers:
+		if not is_instance_valid(w) or not w.is_alive: continue
+		var thread := _make_thread_mesh(Color(0.95, 0.75, 0.2, 0.6))
+		main.add_child(thread)
+		_tracking_threads.append({
+			"mesh": thread,
+			"villager": w,
+			"building_pos": building_pos,
+			"color": Color(0.95, 0.75, 0.2, 0.6),
+		})
+	
+	# Occupants / residents (color cyan)
+	var occupants: Array = building.get("occupants", [])
+	for occ in occupants:
+		if not is_instance_valid(occ) or not occ.is_alive: continue
+		# Evitar duplicar si ya es worker
+		var already: bool = false
+		for t in _tracking_threads:
+			if t["villager"] == occ:
+				already = true
+				break
+		if already: continue
+		var thread := _make_thread_mesh(Color(0.3, 0.85, 0.95, 0.5))
+		main.add_child(thread)
+		_tracking_threads.append({
+			"mesh": thread,
+			"villager": occ,
+			"building_pos": building_pos,
+			"color": Color(0.3, 0.85, 0.95, 0.5),
+		})
+
+
+func _make_thread_mesh(color: Color) -> MeshInstance3D:
+	"""Crear un cilindro delgado reutilizable como hilo."""
+	var mi := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.04
+	cyl.bottom_radius = 0.04
+	cyl.height = 1.0  # Se escala dinámicamente
+	cyl.radial_segments = 4
+	cyl.rings = 1
+	mi.mesh = cyl
+	
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.no_depth_test = true
+	mat.emission_enabled = true
+	mat.emission = Color(color.r, color.g, color.b)
+	mat.emission_energy_multiplier = 0.8
+	mi.material_override = mat
+	mi.name = "TrackingThread"
+	return mi
+
+
+func _update_tracking_threads() -> void:
+	"""Actualizar posición y orientación de los hilos cada frame."""
+	if _tracking_threads.is_empty(): return
+	
+	var time_pulse: float = sin(Time.get_ticks_msec() * 0.004) * 0.15 + 0.85  # Pulso suave
+	
+	for t in _tracking_threads:
+		var mesh: MeshInstance3D = t["mesh"]
+		var villager = t["villager"]
+		var b_pos: Vector3 = t["building_pos"]
+		
+		if not is_instance_valid(mesh) or not is_instance_valid(villager):
+			continue
+		if not villager.is_alive:
+			mesh.visible = false
+			continue
+		
+		# Punto destino: cabeza del aldeano (Y + 0.75)
+		var v_pos: Vector3 = villager.global_position + Vector3(0, 0.75, 0)
+		var mid: Vector3 = (b_pos + v_pos) * 0.5
+		var diff: Vector3 = v_pos - b_pos
+		var dist: float = diff.length()
+		
+		if dist < 0.5:
+			mesh.visible = false
+			continue
+		
+		mesh.visible = true
+		mesh.global_position = mid
+		
+		# Orientar cilindro para conectar los dos puntos
+		var dir: Vector3 = diff.normalized()
+		mesh.scale = Vector3(1, dist, 1)  # Escalar cilindro a la distancia
+		
+		# Rotar para apuntar desde edificio a aldeano
+		mesh.global_transform.basis = Basis()
+		var up: Vector3 = Vector3.UP
+		if abs(dir.dot(up)) > 0.99:
+			up = Vector3.RIGHT
+		mesh.look_at(mesh.global_position + dir, up)
+		mesh.rotate_object_local(Vector3.RIGHT, PI * 0.5)  # Cilindro apunta por defecto en Y
+		
+		# Pulso de brillo
+		var base_color: Color = t["color"]
+		var mat = mesh.material_override
+		if mat:
+			mat.albedo_color.a = base_color.a * time_pulse
+
+
+func _clear_tracking_threads() -> void:
+	"""Limpiar todos los hilos de seguimiento."""
+	for t in _tracking_threads:
+		var mesh = t.get("mesh")
+		if mesh and is_instance_valid(mesh):
+			mesh.queue_free()
+	_tracking_threads.clear()

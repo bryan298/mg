@@ -91,6 +91,8 @@ func exit() -> void:
 					gm.resources[_carrying_res] = gm.resources.get(_carrying_res, 0) + 1
 					gm.emit_signal("resources_changed", gm.resources)
 	# Bug #77 fix: limpiar estado interno para evitar datos residuales
+	if _carrying_res != "" and villager.inventory.has(_carrying_res):
+		villager.inventory.erase(_carrying_res)
 	_carrying_res = ""
 	_registered = false
 
@@ -105,6 +107,20 @@ func physics_update(delta: float) -> VillagerState:
 	# Si el jugador pausó la construcción (max_builders = 0), salir
 	if _site.get("max_builders", 3) <= 0:
 		return IdleState.new(villager)
+	
+	# ── Abandonar construcción si es hora de dormir ──
+	if villager._gm:
+		var h: float = villager._gm.hour
+		var bed_h: float = 20.0
+		var wake_h: float = 7.0
+		if villager.needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD:
+			bed_h = 18.0
+			wake_h = 5.0
+		elif villager.needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL:
+			bed_h = 22.0
+			wake_h = 9.0
+		if h >= bed_h or h < wake_h:
+			return IdleState.new(villager)
 	
 	match phase:
 		Phase.WALK_TO_PICKUP:
@@ -122,6 +138,7 @@ func physics_update(delta: float) -> VillagerState:
 			if gm and _carrying_res != "":
 				if gm.resources.get(_carrying_res, 0) > 0:
 					gm.spend_resource(_carrying_res, 1)
+					villager.inventory[_carrying_res] = villager.inventory.get(_carrying_res, 0) + 1
 					phase = Phase.WALK_TO_SITE
 					_walk_timer = 0.0
 					villager._state_time = 0.0
@@ -151,6 +168,11 @@ func physics_update(delta: float) -> VillagerState:
 				# Liberar reserva porque ya se "entregó"
 				if _bm.has_method("unreserve_resource"):
 					_bm.unreserve_resource(_site, _carrying_res)
+				# Limpiar inventario visual
+				if villager.inventory.get(_carrying_res, 0) > 0:
+					villager.inventory[_carrying_res] -= 1
+					if villager.inventory[_carrying_res] <= 0:
+						villager.inventory.erase(_carrying_res)
 			_carrying_res = ""
 			
 			# ¿Necesita más recursos?

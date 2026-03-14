@@ -20,6 +20,18 @@ func set_visible(vis: bool) -> void:
 
 
 func build_visual() -> void:
+	# Limpiar modelo anterior si existe (para rebuilds en save/load)
+	if v._model and is_instance_valid(v._model):
+		v._model.queue_free()
+		v._model = null
+		v._anim_player = null
+	if v._name_label and is_instance_valid(v._name_label):
+		v._name_label.queue_free()
+		v._name_label = null
+	var old_col = v.get_node_or_null("CollisionShape3D")
+	if old_col:
+		old_col.queue_free()
+	
 	var model_path: String = v.VILLAGER_MODEL_FEMALE if v.gender == "female" else v.VILLAGER_MODEL_MALE
 	var packed = load(model_path)
 	if packed:

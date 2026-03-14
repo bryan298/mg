@@ -30,11 +30,11 @@ const SUN_COLORS: Dictionary = {
 
 # ── Intensidades ──
 const SUN_ENERGY: Dictionary = {
-	"dawn": 0.5,
-	"morning": 1.2,
-	"noon": 1.8,
-	"sunset": 0.7,
-	"dusk": 0.35,
+	"dawn": 0.7,
+	"morning": 1.5,
+	"noon": 2.0,
+	"sunset": 0.9,
+	"dusk": 0.4,
 	"night": 0.15,
 }
 
@@ -45,8 +45,8 @@ const AMBIENT_COLORS: Dictionary = {
 	"night": Color(0.20, 0.22, 0.38),
 }
 const AMBIENT_ENERGY: Dictionary = {
-	"day": 0.85,
-	"dawn": 0.55,
+	"day": 1.0,
+	"dawn": 0.65,
 	"night": 0.55,
 }
 
@@ -209,7 +209,7 @@ func _update_cycle(h: float) -> void:
 		sun_rot.x = - sun_angle # Negativo porque mira "hacia abajo"
 		_sun.rotation_degrees = sun_rot
 		# Sombras más suaves de noche
-		_sun.shadow_opacity = lerpf(0.1, 0.5, clampf(sun_energy / 1.8, 0.0, 1.0))
+		_sun.shadow_opacity = lerpf(0.15, 0.65, clampf(sun_energy / 2.0, 0.0, 1.0))
 		
 		# Optimización GPU: Apagar proyección de sombras cuando es totalmente de noche
 		if phase == "night" or (phase == "sunset_to_dusk" and t > 0.9):
