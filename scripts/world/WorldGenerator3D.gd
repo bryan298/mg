@@ -100,6 +100,7 @@ var _terrain_helper: WorldTerrain = null
 var _assets_helper: WorldAssets = null
 var _noise_helper: WorldNoise = null
 var _river_helper: WorldRiver = null
+var _world_gen_cpp: RefCounted = null # WorldGenCpp (C++ loops pesados)
 
 
 # ── Gameplay data ────────────────────────────────────────
@@ -136,6 +137,9 @@ func _ready() -> void:
 	_assets_helper = WorldAssets.new(self )
 	_noise_helper = WorldNoise.new(self )
 	_river_helper = WorldRiver.new(self )
+	# C++ acelerado (si la DLL está disponible)
+	if ClassDB.class_exists("WorldGenCpp"):
+		_world_gen_cpp = ClassDB.instantiate("WorldGenCpp")
 	_center = Vector3(world_size, 0, world_size)
 	add_to_group("world")
 
@@ -558,6 +562,10 @@ func _get_ground_color(x: float, z: float) -> Color:
 	return c
 
 
+func _get_forest_noise_value(x: float, z: float) -> float:
+	"""Helper para WorldGenCpp — retorna el valor del forest noise."""
+	return _forest_noise.get_noise_2d(x, z)
+
 # ════════════════════════════════════════════════════════════
 #  TERRENO MESH
 # ════════════════════════════════════════════════════════════
@@ -891,22 +899,29 @@ func _build_water_grid() -> void:
 	var ws: float = world_size * 2.0
 	_water_grid_w = int(ws / WATER_GRID_RES) + 1
 	_water_grid_h = int(ws / WATER_GRID_RES) + 1
-	_water_grid.resize(_water_grid_w * _water_grid_h)
-	_water_grid.fill(0)
 	
-	for gz in range(_water_grid_h):
-		for gx in range(_water_grid_w):
-			var wx: float = gx * WATER_GRID_RES
-			var wz: float = gz * WATER_GRID_RES
-			if _is_water(wx, wz):
-				_water_grid[gz * _water_grid_w + gx] = 1
-		
-		# Ceder frame para evitar freeze (cada 50 filas)
-		if gz % 50 == 0: await get_tree().process_frame
+	if _world_gen_cpp:
+		# ── C++ path: loop entero en nativo, sin yields necesarios ──
+		var int_grid: PackedInt32Array = _world_gen_cpp.build_water_grid(self, ws, WATER_GRID_RES)
+		_water_grid.resize(int_grid.size())
+		for i in int_grid.size():
+			_water_grid[i] = int_grid[i]
+	else:
+		# ── GDScript fallback con yields ──
+		_water_grid.resize(_water_grid_w * _water_grid_h)
+		_water_grid.fill(0)
+		for gz in range(_water_grid_h):
+			for gx in range(_water_grid_w):
+				var wx: float = gx * WATER_GRID_RES
+				var wz: float = gz * WATER_GRID_RES
+				if _is_water(wx, wz):
+					_water_grid[gz * _water_grid_w + gx] = 1
+			if gz % 50 == 0: await get_tree().process_frame
 	
 	_water_grid_ready = true
 	if OS.is_debug_build():
-		print("[World] 💧 Water grid: %dx%d (%d celdas)" % [_water_grid_w, _water_grid_h, _water_grid_w * _water_grid_h])
+		var src: String = "C++" if _world_gen_cpp else "GDScript"
+		print("[World] 💧 Water grid: %dx%d (%d celdas) [%s]" % [_water_grid_w, _water_grid_h, _water_grid_w * _water_grid_h, src])
 
 
 func _build_height_grid() -> void:
@@ -914,21 +929,25 @@ func _build_height_grid() -> void:
 	var ws: float = world_size * 2.0
 	_height_grid_w = int(ws / HEIGHT_GRID_RES) + 2 # +2 para margen de interpolación
 	_height_grid_h = int(ws / HEIGHT_GRID_RES) + 2
-	_height_grid.resize(_height_grid_w * _height_grid_h)
 	
-	for gz in range(_height_grid_h):
-		for gx in range(_height_grid_w):
-			var wx: float = gx * HEIGHT_GRID_RES
-			var wz: float = gz * HEIGHT_GRID_RES
-			_height_grid[gz * _height_grid_w + gx] = get_height(wx, wz)
-		
-		# Ceder frame para evitar freeze
-		if gz % 50 == 0: await get_tree().process_frame
+	if _world_gen_cpp:
+		# ── C++ path: loop entero en nativo ──
+		_height_grid = _world_gen_cpp.build_height_grid(self, ws, HEIGHT_GRID_RES)
+	else:
+		# ── GDScript fallback con yields ──
+		_height_grid.resize(_height_grid_w * _height_grid_h)
+		for gz in range(_height_grid_h):
+			for gx in range(_height_grid_w):
+				var wx: float = gx * HEIGHT_GRID_RES
+				var wz: float = gz * HEIGHT_GRID_RES
+				_height_grid[gz * _height_grid_w + gx] = get_height(wx, wz)
+			if gz % 50 == 0: await get_tree().process_frame
 	
 	_height_grid_ready = true
 	var mem_kb: float = (_height_grid_w * _height_grid_h * 4) / 1024.0
+	var src: String = "C++" if _world_gen_cpp else "GDScript"
 	if OS.is_debug_build():
-		print("[World] ⛰️ Height grid: %dx%d (%.1f KB) — O(1) lookups habilitados" % [_height_grid_w, _height_grid_h, mem_kb])
+		print("[World] ⛰️ Height grid: %dx%d (%.1f KB) [%s]" % [_height_grid_w, _height_grid_h, mem_kb, src])
 
 
 func get_height_cached(x: float, z: float) -> float:

@@ -1,5 +1,6 @@
 #include "register_types.h"
 #include "villager_needs.h"
+#include "world_gen.h"
 
 #include <gdextension_interface.h>
 #include <godot_cpp/core/defs.hpp>
@@ -12,6 +13,7 @@ void initialize_medieval_village_module(ModuleInitializationLevel p_level) {
         return;
     }
     ClassDB::register_class<VillagerNeedsCpp>();
+    ClassDB::register_class<WorldGenCpp>();
 }
 
 void uninitialize_medieval_village_module(ModuleInitializationLevel p_level) {

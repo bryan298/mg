@@ -14,26 +14,29 @@ func generate_minimap_image() -> void:
 	var ws: float = w.world_size * 2.0
 	w._minimap_image = Image.create(w.MINIMAP_RES, w.MINIMAP_RES, false, Image.FORMAT_RGB8)
 	
-	for px in range(w.MINIMAP_RES):
-		for pz in range(w.MINIMAP_RES):
-			var wx: float = (float(px) / float(w.MINIMAP_RES)) * ws
-			var wz: float = (float(pz) / float(w.MINIMAP_RES)) * ws
-			
-			# Color según terreno
-			var color: Color
-			if w._is_water(wx, wz):
-				color = Color(0.15, 0.40, 0.65)  # Agua azul
-			else:
-				color = w._get_ground_color(wx, wz)
-				# Oscurecer bosques
-				var fv: float = w._forest_noise.get_noise_2d(wx, wz)
-				if fv > 0.1:
-					color = color.darkened(clampf((fv - 0.1) * 0.4, 0.0, 0.15))
-			w._minimap_image.set_pixel(px, pz, color)
-		
-		# Yield occasionally
-		if px % 25 == 0:
-			await w.get_tree().process_frame
+	if w._world_gen_cpp:
+		# ── C++ path: genera todos los colores de una vez ──
+		var pixel_data: PackedColorArray = w._world_gen_cpp.generate_minimap_data(w, ws, w.MINIMAP_RES)
+		for px in range(w.MINIMAP_RES):
+			for pz in range(w.MINIMAP_RES):
+				w._minimap_image.set_pixel(px, pz, pixel_data[px * w.MINIMAP_RES + pz])
+	else:
+		# ── GDScript fallback con yields ──
+		for px in range(w.MINIMAP_RES):
+			for pz in range(w.MINIMAP_RES):
+				var wx: float = (float(px) / float(w.MINIMAP_RES)) * ws
+				var wz: float = (float(pz) / float(w.MINIMAP_RES)) * ws
+				var color: Color
+				if w._is_water(wx, wz):
+					color = Color(0.15, 0.40, 0.65)
+				else:
+					color = w._get_ground_color(wx, wz)
+					var fv: float = w._forest_noise.get_noise_2d(wx, wz)
+					if fv > 0.1:
+						color = color.darkened(clampf((fv - 0.1) * 0.4, 0.0, 0.15))
+				w._minimap_image.set_pixel(px, pz, color)
+			if px % 25 == 0:
+				await w.get_tree().process_frame
 	
 	# Marcar campamento
 	var cx: int = int(w._center.x / ws * w.MINIMAP_RES)
