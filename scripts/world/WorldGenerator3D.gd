@@ -179,7 +179,7 @@ func generate_world() -> void:
 	_plan_lakes()
 	
 	await _emit_progress("Construyendo terreno...", 0.18)
-	_build_terrain_mesh()
+	await _build_terrain_mesh()
 	
 	if river_enabled:
 		await _emit_progress("Construyendo río...", 0.28)
@@ -189,13 +189,13 @@ func generate_world() -> void:
 	_build_lakes()
 	
 	await _emit_progress("Plantando bosques...", 0.38)
-	_plant_forests()
+	await _plant_forests()
 	
 	await _emit_progress("Colocando rocas...", 0.50)
-	_scatter_rocks()
+	await _scatter_rocks()
 	
 	await _emit_progress("Esparciendo flora...", 0.55)
-	_scatter_flora()
+	await _scatter_flora()
 	
 	await _emit_progress("Detalles del río...", 0.65)
 	_place_river_details()
@@ -209,13 +209,13 @@ func generate_world() -> void:
 	#_setup_fog_of_war()  # DESACTIVADO TEMPORALMENTE
 	
 	await _emit_progress("Generando minimapa...", 0.80)
-	_generate_minimap_image()
+	await _generate_minimap_image()
 	
 	await _emit_progress("Construyendo grid de agua...", 0.82)
-	_build_water_grid()
+	await _build_water_grid()
 	
 	await _emit_progress("Cacheando alturas...", 0.87)
-	_build_height_grid()
+	await _build_height_grid()
 	
 	if island_shape:
 		await _emit_progress("Construyendo océano...", 0.90)
@@ -225,7 +225,7 @@ func generate_world() -> void:
 	_apply_lod_to_container(_forest_node, render_distance)
 	_apply_lod_to_container(_rocks_node, render_distance * 0.7)
 	_apply_lod_to_container(_flora_node, render_distance * 0.95)  # Césped necesita rango alto
-	_apply_lod_to_container(_water_node, render_distance * 0.85)
+	# El agua (río, lagos) NO tiene LOD — siempre visible como parte del terreno
 	
 	await _emit_progress("¡Mundo listo!", 1.0)
 	
@@ -562,7 +562,7 @@ func _get_ground_color(x: float, z: float) -> Color:
 #  TERRENO MESH
 # ════════════════════════════════════════════════════════════
 
-func _build_terrain_mesh() -> void: _terrain_helper.build_terrain_mesh()
+func _build_terrain_mesh() -> void: await _terrain_helper.build_terrain_mesh()
 
 # ════════════════════════════════════════════════════════════
 #  RÍO
@@ -900,6 +900,9 @@ func _build_water_grid() -> void:
 			var wz: float = gz * WATER_GRID_RES
 			if _is_water(wx, wz):
 				_water_grid[gz * _water_grid_w + gx] = 1
+		
+		# Ceder frame para evitar freeze (cada 50 filas)
+		if gz % 50 == 0: await get_tree().process_frame
 	
 	_water_grid_ready = true
 	if OS.is_debug_build():
@@ -918,6 +921,9 @@ func _build_height_grid() -> void:
 			var wx: float = gx * HEIGHT_GRID_RES
 			var wz: float = gz * HEIGHT_GRID_RES
 			_height_grid[gz * _height_grid_w + gx] = get_height(wx, wz)
+		
+		# Ceder frame para evitar freeze
+		if gz % 50 == 0: await get_tree().process_frame
 	
 	_height_grid_ready = true
 	var mem_kb: float = (_height_grid_w * _height_grid_h * 4) / 1024.0
@@ -1001,19 +1007,19 @@ func _build_lakes() -> void: _water_helper.build_lakes()
 #  BOSQUES — basados en bioma
 # ════════════════════════════════════════════════════════════
 
-func _plant_forests() -> void: _veg_helper.plant_forests()
+func _plant_forests() -> void: await _veg_helper.plant_forests()
 
 # ════════════════════════════════════════════════════════════
 #  ROCAS — formaciones naturales
 # ════════════════════════════════════════════════════════════
 
-func _scatter_rocks() -> void: _veg_helper.scatter_rocks()
+func _scatter_rocks() -> void: await _veg_helper.scatter_rocks()
 
 # ════════════════════════════════════════════════════════════
 #  FLORA — Grass, Flores, Hongos
 # ════════════════════════════════════════════════════════════
 
-func _scatter_flora() -> void: _veg_helper.scatter_flora()
+func _scatter_flora() -> void: await _veg_helper.scatter_flora()
 
 # ════════════════════════════════════════════════════════════
 #  DETALLES DEL RÍO
@@ -1043,7 +1049,7 @@ func get_berry_patches() -> Array[Dictionary]:
 #  MINIMAPA — Imagen del terreno
 # ════════════════════════════════════════════════════════════
 
-func _generate_minimap_image() -> void: _map_helper.generate_minimap_image()
+func _generate_minimap_image() -> void: await _map_helper.generate_minimap_image()
 
 func get_minimap_texture() -> ImageTexture:
 	return _minimap_texture

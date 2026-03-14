@@ -15,12 +15,20 @@ var _cached_piles: Array = []
 var _pile_cache_timer: float = 0.0
 const PILE_CACHE_TTL: float = 1.5 # Segundos de vida del cache
 
+# BUG-M3 fix: versión global para invalidar cache cuando se crean pilas nuevas
+static var pile_version: int = 0
+var _pile_version_local: int = -1
+
 func _init(villager) -> void:
 	v = villager
 
 func _get_piles() -> Array:
-	"""Obtener pilas cacheadas. Refresca cada 1.5s."""
+	"""Obtener pilas cacheadas. Refresca cada 1.5s o si se crearon pilas nuevas."""
 	var now: float = Time.get_ticks_msec() / 1000.0
+	# BUG-M3 fix: invalidar cache si la versión global cambió
+	if _pile_version_local != VillagerWork.pile_version:
+		_pile_version_local = VillagerWork.pile_version
+		_pile_cache_timer = 0.0 # Forzar refresh
 	if now - _pile_cache_timer > PILE_CACHE_TTL:
 		_pile_cache_timer = now
 		if v.is_inside_tree():
@@ -61,7 +69,7 @@ func fell_tree() -> void:
 	var amount: int = randi_range(3, 6)
 	v._target_tree_idx = -1
 	
-	spawn_wood_pile(tree_pos, amount)
+	spawn_resource_pile(tree_pos, "wood", amount)
 	
 	var gm = v._gm
 	if gm: gm.emit_signal("notification",
@@ -69,27 +77,48 @@ func fell_tree() -> void:
 	# LumberjackState maneja la transición de fase — no setear v.state aquí
 
 
-func spawn_wood_pile(pos: Vector3, amount: int) -> void:
-	"""Crear una pila de madera en el suelo."""
+func spawn_resource_pile(pos: Vector3, res_type: String, amount: int) -> void:
+	if amount <= 0: return
+	
+	if res_type in FOOD_TYPES:
+		spawn_food_pile(pos, res_type, amount)
+		return
+		
 	var main_node = v._main
 	if not main_node: return
 	
+	var icon = "📦"
+	var model_path = ""
+	var fallback_color = Color(0.5, 0.4, 0.3)
+	match res_type:
+		"wood":
+			icon = "🪵"
+			model_path = "res://assets/resources/wood_pile.glb"
+			fallback_color = Color(0.45, 0.3, 0.15)
+		"stone":
+			icon = "🪨"
+			model_path = "res://assets/resources/stone_pile.glb"
+			fallback_color = Color(0.5, 0.5, 0.52)
+		"gold":
+			icon = "💰"
+			fallback_color = Color(0.8, 0.7, 0.2)
+			
 	var pile := Node3D.new()
-	pile.name = "Pile_wood_felled"
-	pile.position = pos
+	pile.name = "Pile_" + res_type + "_dropped"
+	pile.position = pos + Vector3(randf_range(-1.0, 1.0), 0, randf_range(-1.0, 1.0))
 	
 	pile.set_meta("resource_pile", true)
 	pile.add_to_group("resource_piles")
-	pile.set_meta("resource_type", "wood")
+	pile.set_meta("resource_type", res_type)
 	pile.set_meta("resource_amount", amount)
-	pile.set_meta("pile_icon", "🪵")
+	pile.set_meta("pile_icon", icon)
 	
-	var model_path: String = "res://assets/resources/wood_pile.glb"
-	if ResourceLoader.exists(model_path):
+	if model_path != "" and ResourceLoader.exists(model_path):
 		var packed: PackedScene = load(model_path)
 		if packed:
 			var model: Node3D = packed.instantiate()
 			model.scale = Vector3.ONE * 1.0
+			if res_type == "stone": model.scale = Vector3.ONE * 0.8
 			pile.add_child(model)
 	else:
 		var mesh_inst := MeshInstance3D.new()
@@ -98,13 +127,13 @@ func spawn_wood_pile(pos: Vector3, amount: int) -> void:
 		mesh_inst.mesh = mesh
 		mesh_inst.position.y = 0.075
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.45, 0.3, 0.15)
+		mat.albedo_color = fallback_color
 		mesh_inst.material_override = mat
 		pile.add_child(mesh_inst)
 	
 	var lbl := Label3D.new()
 	lbl.name = "Label"
-	lbl.text = "🪵 ×%d" % amount
+	lbl.text = "%s ×%d" % [icon, amount]
 	lbl.position.y = 0.5
 	lbl.font_size = 20
 	lbl.pixel_size = 0.004
@@ -114,6 +143,8 @@ func spawn_wood_pile(pos: Vector3, amount: int) -> void:
 	pile.add_child(lbl)
 	
 	main_node.add_child(pile)
+	pile.set_meta("spawn_time", Time.get_ticks_msec() / 1000.0)
+	VillagerWork.pile_version += 1
 
 
 func find_tree_pos() -> Vector3:
@@ -165,7 +196,7 @@ func deposit_inventory() -> void:
 	var gm = v._gm
 	var fm = v._fm
 	
-	var overflow: Dictionary = {} # food_id -> cantidad que no cupo
+	var overflow: Dictionary = {} # res_id -> cantidad que no cupo
 	
 	for res in v.inventory.keys():
 		var amount: int = v.inventory[res]
@@ -177,7 +208,9 @@ func deposit_inventory() -> void:
 			if leftover > 0:
 				overflow[res] = leftover
 		elif gm:
-			gm.add_resource(res, amount)
+			var leftover: int = gm.add_resource(res, amount)
+			if leftover > 0:
+				overflow[res] = leftover
 	
 	if not v.inventory.is_empty():
 		var summary: String = ""
@@ -191,13 +224,13 @@ func deposit_inventory() -> void:
 	
 	v.inventory.clear()
 	
-	# Spawnear sobras de comida en el suelo (no se pierden)
-	for food_id in overflow:
-		var leftover_amount: int = overflow[food_id]
+	# Spawnear sobras en el suelo (no se pierden)
+	for res_id in overflow:
+		var leftover_amount: int = overflow[res_id]
 		if leftover_amount > 0:
-			spawn_food_pile(v.global_position, food_id, leftover_amount)
+			spawn_resource_pile(v.global_position, res_id, leftover_amount)
 			if gm: gm.emit_signal("notification",
-				"⚠️ Almacén lleno: %d %s quedaron en el suelo" % [leftover_amount, food_id], "warning")
+				"⚠️ Almacén lleno: %d %s quedaron en el suelo" % [leftover_amount, res_id], "warning")
 
 
 func has_ground_resources_nearby() -> bool:
@@ -216,16 +249,42 @@ func find_nearest_ground_pile() -> Vector3:
 	if not v.is_inside_tree(): return Vector3.ZERO
 	var best_pos: Vector3 = Vector3.ZERO
 	var best_dist: float = 30.0
+	var best_pile: Node3D = null
 	var piles = _get_piles()
+	var now: float = Time.get_ticks_msec() / 1000.0
 	for child in piles:
 		if not is_instance_valid(child): continue
 		var amount: int = child.get_meta("resource_amount", 0)
 		if amount <= 0: continue
+		# Skip pilas reservadas por otro aldeano (con timeout de 30s)
+		var reserved_by = child.get_meta("reserved_by", 0)
+		if reserved_by != 0 and reserved_by != v.get_instance_id():
+			var reserved_time: float = child.get_meta("reserved_time", 0.0)
+			if now - reserved_time < 30.0:
+				continue  # Otro aldeano ya va por esta pila
 		var d: float = v.global_position.distance_to(child.global_position)
 		if d < best_dist:
 			best_dist = d
 			best_pos = child.global_position
+			best_pile = child
+	# Reservar la pila elegida
+	if best_pile:
+		best_pile.set_meta("reserved_by", v.get_instance_id())
+		best_pile.set_meta("reserved_time", now)
+		v.set_meta("_reserved_pile", best_pile)
 	return best_pos
+
+
+func unreserve_pile() -> void:
+	"""Liberar reserva de pila (llamar al cambiar de estado o al recoger)."""
+	if not v.has_meta("_reserved_pile"): return
+	var pile = v.get_meta("_reserved_pile", null)
+	if pile and is_instance_valid(pile):
+		if pile.has_meta("reserved_by"):
+			var reserved_by = pile.get_meta("reserved_by", 0)
+			if reserved_by == v.get_instance_id():
+				pile.set_meta("reserved_by", 0)
+	v.remove_meta("_reserved_pile")
 
 
 func spawn_food_pile(pos: Vector3, food_id: String, amount: int) -> void:
@@ -269,6 +328,10 @@ func spawn_food_pile(pos: Vector3, food_id: String, amount: int) -> void:
 	pile.add_child(lbl)
 	
 	main_node.add_child(pile)
+	# BUG-C2 fix: agregar tiempo de spawn para limpieza TTL
+	pile.set_meta("spawn_time", Time.get_ticks_msec() / 1000.0)
+	# BUG-M3 fix: incrementar versión global para invalidar caches
+	VillagerWork.pile_version += 1
 
 
 func has_inventory() -> bool:

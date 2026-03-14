@@ -99,21 +99,27 @@ func physics_update(delta: float) -> VillagerState:
 		villager.workplace_ref = {}
 		return IdleState.new(villager)
 	
+	var prev_phase: Phase = phase
+	var result: VillagerState = null
 	match phase:
 		Phase.SEARCH:
-			return _phase_search()
+			result = _phase_search()
 		Phase.WALK:
-			return _phase_walk(delta)
+			result = _phase_walk(delta)
 		Phase.MINE:
-			return _phase_mine(delta)
+			result = _phase_mine(delta)
 		Phase.CARRY_TO_HUT:
-			return _phase_carry_to_hut(delta)
+			result = _phase_carry_to_hut(delta)
 		Phase.CARRY_TO_STOREHOUSE:
-			return _phase_carry_to_storehouse(delta)
+			result = _phase_carry_to_storehouse(delta)
 		Phase.IDLE_AT_HUT:
-			return _phase_idle_at_hut(delta)
+			result = _phase_idle_at_hut(delta)
 	
-	return null
+	# BUG-N6 fix: resetear anti-stuck timer cuando cambiamos de fase interna
+	if phase != prev_phase:
+		villager._state_time = 0.0
+	
+	return result
 
 
 # ═══════════════════════════════════════════════════════════
@@ -193,7 +199,12 @@ func _phase_walk(delta: float) -> VillagerState:
 	# Validar que el depósito sigue activo
 	var rm = villager._rm
 	if rm and villager._target_deposit_idx >= 0:
-		if villager._target_deposit_idx >= rm.deposits.size() or rm.deposits[villager._target_deposit_idx].depleted:
+		# BUG-B2 fix: separar bounds check del depleted check
+		if villager._target_deposit_idx >= rm.deposits.size():
+			villager._target_deposit_idx = -1
+			phase = Phase.SEARCH
+			return null
+		elif rm.deposits[villager._target_deposit_idx].depleted:
 			villager._target_deposit_idx = -1
 			phase = Phase.SEARCH
 			return null
@@ -284,8 +295,8 @@ func _phase_carry_to_storehouse(delta: float) -> VillagerState:
 	
 	if villager._arrived():
 		var stone: int = villager.inventory.get("stone", 0)
-		var deposited: int = stone
-		if deposited > 0:
+		var deposited: int = 0
+		if stone > 0:
 			var bm = villager.get_node_or_null("/root/Main/BuildingManager")
 			if bm and bm._construction:
 				var storehouse: Dictionary = bm._construction.find_nearest_storehouse(villager.global_position)
@@ -293,7 +304,7 @@ func _phase_carry_to_storehouse(delta: float) -> VillagerState:
 					var s_stored: Dictionary = storehouse.get("stored", {})
 					var s_max: int = storehouse.get("data", {}).get("storage", {}).get("stone", 50)
 					var can_fit: int = s_max - s_stored.get("stone", 0)
-					var deposit: int = mini(deposited, can_fit)
+					var deposit: int = mini(stone, can_fit)
 					if deposit > 0:
 						s_stored["stone"] = s_stored.get("stone", 0) + deposit
 						storehouse["stored"] = s_stored

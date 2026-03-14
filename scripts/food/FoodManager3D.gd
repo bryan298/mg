@@ -61,6 +61,10 @@ func _apply_food_effects(villager: Node, food) -> Dictionary:
 	villager.needs.energy += effects.get("energy", 0)
 	villager.needs.health += effects.get("health", 0)
 	villager.needs.happiness += effects.get("happiness", 0)
+	# GAME-4: Efecto de calor de alimentos cocinados (sopa, estofado, etc.)
+	var warmth_bonus: float = data.get("warmth", 0.0)
+	if warmth_bonus > 0.0 and "warmth" in villager.needs:
+		villager.needs.warmth = clampf(villager.needs.warmth + warmth_bonus, 0.0, 100.0)
 	villager.needs.hunger = clampf(villager.needs.hunger, 0.0, 100.0)
 	villager.needs.energy = clampf(villager.needs.energy, 0.0, 100.0)
 	villager.needs.health = clampf(villager.needs.health, 0.0, 100.0)

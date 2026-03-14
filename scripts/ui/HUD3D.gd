@@ -1258,8 +1258,11 @@ func _confirm_relocate(pos: Vector3) -> void:
 
 ## ═══════════════════════════════════════════════════════════
 ##  HILOS DE SEGUIMIENTO — Estilo Manor Lords
-##  Líneas que conectan un edificio con sus workers/occupants
+##  Arcos curvos blancos desde el edificio hasta cada aldeano
 ## ═══════════════════════════════════════════════════════════
+
+const THREAD_SEGMENTS: int = 20  # Segmentos de la curva (suavidad)
+const THREAD_ARC_HEIGHT: float = 3.0  # Altura del arco
 
 func _create_tracking_threads(building: Dictionary) -> void:
 	"""Crear hilos visuales desde el edificio a cada aldeano asignado."""
@@ -1269,118 +1272,127 @@ func _create_tracking_threads(building: Dictionary) -> void:
 	# Punto de anclaje en el techo del edificio
 	var btype: String = building.get("type", "")
 	match btype:
-		"watchtower": building_pos.y += 4.5  # Torre alta
+		"watchtower": building_pos.y += 4.5
 		"barracks": building_pos.y += 3.0
-		_: building_pos.y += 2.5  # Edificios normales
+		_: building_pos.y += 2.5
 	
 	var main = get_node_or_null("/root/Main")
 	if not main: return
 	
-	# Workers (color dorado)
+	# Workers (línea blanca brillante)
 	var workers: Array = building.get("workers", [])
 	for w in workers:
 		if not is_instance_valid(w) or not w.is_alive: continue
-		var thread := _make_thread_mesh(Color(0.95, 0.75, 0.2, 0.6))
-		main.add_child(thread)
+		var thread_node := _make_arc_mesh()
+		main.add_child(thread_node)
 		_tracking_threads.append({
-			"mesh": thread,
+			"mesh": thread_node,
 			"villager": w,
 			"building_pos": building_pos,
-			"color": Color(0.95, 0.75, 0.2, 0.6),
+			"is_worker": true,
 		})
 	
-	# Occupants / residents (color cyan)
+	# Occupants / residents (línea blanca más tenue)
 	var occupants: Array = building.get("occupants", [])
 	for occ in occupants:
 		if not is_instance_valid(occ) or not occ.is_alive: continue
-		# Evitar duplicar si ya es worker
 		var already: bool = false
 		for t in _tracking_threads:
 			if t["villager"] == occ:
 				already = true
 				break
 		if already: continue
-		var thread := _make_thread_mesh(Color(0.3, 0.85, 0.95, 0.5))
-		main.add_child(thread)
+		var thread_node := _make_arc_mesh()
+		main.add_child(thread_node)
 		_tracking_threads.append({
-			"mesh": thread,
+			"mesh": thread_node,
 			"villager": occ,
 			"building_pos": building_pos,
-			"color": Color(0.3, 0.85, 0.95, 0.5),
+			"is_worker": false,
 		})
 
 
-func _make_thread_mesh(color: Color) -> MeshInstance3D:
-	"""Crear un cilindro delgado reutilizable como hilo."""
+func _make_arc_mesh() -> MeshInstance3D:
+	"""Crear MeshInstance con ImmediateMesh para arcos curvos."""
 	var mi := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.04
-	cyl.bottom_radius = 0.04
-	cyl.height = 1.0  # Se escala dinámicamente
-	cyl.radial_segments = 4
-	cyl.rings = 1
-	mi.mesh = cyl
+	mi.mesh = ImmediateMesh.new()
 	
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
+	mat.albedo_color = Color(1.0, 1.0, 1.0, 0.7)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.no_depth_test = true
-	mat.emission_enabled = true
-	mat.emission = Color(color.r, color.g, color.b)
-	mat.emission_energy_multiplier = 0.8
+	mat.vertex_color_use_as_albedo = true
 	mi.material_override = mat
-	mi.name = "TrackingThread"
+	mi.name = "TrackingArc"
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
 
 func _update_tracking_threads() -> void:
-	"""Actualizar posición y orientación de los hilos cada frame."""
+	"""Redibujar los arcos curvos cada frame para seguir a los aldeanos."""
 	if _tracking_threads.is_empty(): return
 	
-	var time_pulse: float = sin(Time.get_ticks_msec() * 0.004) * 0.15 + 0.85  # Pulso suave
+	var time_pulse: float = sin(Time.get_ticks_msec() * 0.003) * 0.1 + 0.9
 	
 	for t in _tracking_threads:
-		var mesh: MeshInstance3D = t["mesh"]
+		var mi: MeshInstance3D = t["mesh"]
 		var villager = t["villager"]
 		var b_pos: Vector3 = t["building_pos"]
+		var is_worker: bool = t["is_worker"]
 		
-		if not is_instance_valid(mesh) or not is_instance_valid(villager):
+		if not is_instance_valid(mi) or not is_instance_valid(villager):
 			continue
 		if not villager.is_alive:
-			mesh.visible = false
+			mi.visible = false
 			continue
 		
-		# Punto destino: cabeza del aldeano (Y + 0.75)
 		var v_pos: Vector3 = villager.global_position + Vector3(0, 0.75, 0)
-		var mid: Vector3 = (b_pos + v_pos) * 0.5
-		var diff: Vector3 = v_pos - b_pos
-		var dist: float = diff.length()
+		var dist: float = b_pos.distance_to(v_pos)
 		
-		if dist < 0.5:
-			mesh.visible = false
+		if dist < 1.0:
+			mi.visible = false
 			continue
 		
-		mesh.visible = true
-		mesh.global_position = mid
+		mi.visible = true
 		
-		# Orientar cilindro para conectar los dos puntos
-		var dir: Vector3 = diff.normalized()
-		mesh.scale = Vector3(1, dist, 1)  # Escalar cilindro a la distancia
+		# Color: blanco para workers, blanco-azulado para occupants
+		var line_color: Color
+		if is_worker:
+			line_color = Color(1.0, 1.0, 1.0, 0.65 * time_pulse)
+		else:
+			line_color = Color(0.7, 0.85, 1.0, 0.45 * time_pulse)
 		
-		# Rotar para apuntar desde edificio a aldeano
-		mesh.global_transform.basis = Basis()
-		var up: Vector3 = Vector3.UP
-		if abs(dir.dot(up)) > 0.99:
-			up = Vector3.RIGHT
-		mesh.look_at(mesh.global_position + dir, up)
-		mesh.rotate_object_local(Vector3.RIGHT, PI * 0.5)  # Cilindro apunta por defecto en Y
+		# Redibujar el arco
+		var im: ImmediateMesh = mi.mesh
+		im.clear_surfaces()
+		im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
 		
-		# Pulso de brillo
-		var base_color: Color = t["color"]
-		var mat = mesh.material_override
-		if mat:
-			mat.albedo_color.a = base_color.a * time_pulse
+		# Altura del arco proporcional a la distancia
+		var arc_h: float = minf(dist * 0.15, THREAD_ARC_HEIGHT)
+		
+		for i in range(THREAD_SEGMENTS + 1):
+			var frac: float = float(i) / float(THREAD_SEGMENTS)
+			
+			# Posición interpolada linealmente
+			var point: Vector3 = b_pos.lerp(v_pos, frac)
+			
+			# Agregar curvatura: parábola que sube al centro
+			var arc_factor: float = 4.0 * frac * (1.0 - frac)  # 0 en extremos, 1 en centro
+			point.y += arc_h * arc_factor
+			
+			# Alpha fade en los extremos para suavizar
+			var edge_alpha: float = 1.0
+			if frac < 0.05:
+				edge_alpha = frac / 0.05
+			elif frac > 0.95:
+				edge_alpha = (1.0 - frac) / 0.05
+			
+			var seg_color := Color(line_color.r, line_color.g, line_color.b, line_color.a * edge_alpha)
+			im.surface_set_color(seg_color)
+			im.surface_add_vertex(point)
+		
+		im.surface_end()
 
 
 func _clear_tracking_threads() -> void:
@@ -1390,3 +1402,4 @@ func _clear_tracking_threads() -> void:
 		if mesh and is_instance_valid(mesh):
 			mesh.queue_free()
 	_tracking_threads.clear()
+

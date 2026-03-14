@@ -245,13 +245,12 @@ func cancel_construction(site: Dictionary) -> void:
 	
 	var gm = bm.get_node_or_null("/root/GameManager3D")
 	
-	# Devolver recursos ya entregados
+	# Devolver recursos ya entregados (usando add_resource para respetar caps)
 	var delivered: Dictionary = site.get("resources_delivered", {})
 	for res in delivered:
 		var amount: int = delivered.get(res, 0)
 		if amount > 0 and gm:
-			gm.resources[res] = gm.resources.get(res, 0) + amount
-			gm.emit_signal("resources_changed", gm.resources)
+			gm.add_resource(res, amount)
 	
 	# Desregistrar constructores (Zombies Fix)
 	# Bug #7 fix: iterar sobre copia para evitar crash si exit() modifica el array original
@@ -512,6 +511,22 @@ func auto_assign_worker(building: Dictionary) -> void:
 	if gm_warn:
 		gm_warn.emit_signal("notification",
 			"⚠️ No hay aldeanos disponibles para %s" % building_name, "warning")
+	
+	# GAME-6 fix: programar re-check en 30s para cuando un aldeano quede libre
+	if bm.is_inside_tree():
+		var retry_building: Dictionary = building  # Captura para lambda
+		bm.get_tree().create_timer(30.0).timeout.connect(func():
+			if retry_building.get("active", false):
+				var w: Array = retry_building.get("workers", [])
+				# Limpiar workers inválidos
+				var valid: Array = []
+				for wk in w:
+					if is_instance_valid(wk) and wk.is_alive:
+						valid.append(wk)
+				retry_building["workers"] = valid
+				if valid.size() < max_workers:
+					auto_assign_worker(retry_building)
+		)
 
 
 func find_nearest_storehouse(pos: Vector3) -> Dictionary:

@@ -224,6 +224,11 @@ func _physics_process(delta: float) -> void:
 			_flee_to_den()
 			return
 		_run_state(delta * 2.0)
+	else:
+		# BUG-M10 fix: en frames no-AI, NO aplicar velocity que fue seteada
+		# para delta*2.0 — limpiar para evitar movimiento doble
+		if state in [WolfState.STALKING, WolfState.CIRCLING, WolfState.CHASING, WolfState.ATTACKING, WolfState.ROAMING, WolfState.FLEEING, WolfState.RETURNING_TO_DEN]:
+			pass # velocity se mantiene para move_and_slide, pero fue calculada para delta*2
 	
 	# Terreno — lerp suave + safety
 	if _world:
@@ -265,7 +270,16 @@ func _physics_process(delta: float) -> void:
 	if not velocity.is_finite():
 		velocity = Vector3.ZERO
 	
-	move_and_slide()
+	# BUG-M10 + BUG-A1 fix: solo mover horizontalmente en frames de AI
+	# velocity fue calculada para delta*2, así que solo aplicar cada 2 frames
+	# En frames no-AI, solo mantener Y para terrain snapping, sin movimiento horizontal
+	if is_ai_frame:
+		move_and_slide()
+	else:
+		# En frames no-AI, cero horizontal — solo terrain Y via move_and_slide
+		velocity.x = 0
+		velocity.z = 0
+		move_and_slide()
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -489,12 +503,11 @@ func _run_state(delta: float) -> void:
 				_start_roaming()
 		
 		WolfState.ATTACKING:
-			var atk_dist: float = 999.0
-			# Bug #9 fix: re-validar target en sub-fases asíncronas
+			# BUG-C6 fix: validar target ANTES de acceder a sus propiedades
 			if not _is_target_valid():
 				_start_roaming()
 				return
-			atk_dist = global_position.distance_to(_target.global_position)
+			var atk_dist: float = global_position.distance_to(_target.global_position)
 			
 			# ── Bite & Retreat: morder, retroceder, volver ──
 			if _bite_retreat_timer > 0.0:
@@ -752,8 +765,9 @@ func _arrived_at_target() -> bool:
 func _is_target_valid() -> bool:
 	if _target == null or not is_instance_valid(_target): return false
 	if not _target.is_alive: return false
-	# ── No atacar aldeanos refugiados en edificios ──
+	# ── No atacar aldeanos refugiados, dormidos o retirándose ──
 	if _target is Villager3D:
-		if _target.state in [_target.State.HIDING, _target.State.SLEEPING]:
+		if _target.state in [_target.State.HIDING, _target.State.SLEEPING,
+				_target.State.MILITIA_RETREATING, _target.State.WALKING_HOME]:
 			return false
 	return true

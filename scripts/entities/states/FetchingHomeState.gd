@@ -21,7 +21,7 @@ func get_state_name() -> String:
 	return "FETCH_%s" % _resource_type.to_upper()
 	
 func get_state_enum() -> int:
-	return 24 # State.FETCHING_HOME
+	return villager.State.FETCHING_HOME
 
 func enter() -> void:
 	villager._target_pos = _target_pos
@@ -40,6 +40,23 @@ func physics_update(delta: float) -> VillagerState:
 					gm_timeout.add_resource(_resource_type, _amount_carrying)
 			elif gm_timeout:
 				gm_timeout.add_resource(_resource_type, _amount_carrying)
+		villager.state_timer = 2.0
+		return IdleState.new(villager)
+	
+	# BUG-M2 fix: validar que la casa siga activa ANTES de ambas fases
+	if villager.home_ref.is_empty() or not villager.home_ref.get("active", false):
+		if _amount_carrying > 0:
+			# Casa destruida — devolver recursos recogidos al pool global
+			if _resource_type == "food":
+				var fm_ret = villager._fm
+				if fm_ret and fm_ret.has_method("add_food_to_village"):
+					fm_ret.add_food_to_village("generic", _amount_carrying)
+				else:
+					var gm_ret = villager._gm
+					if gm_ret: gm_ret.add_resource(_resource_type, _amount_carrying)
+			else:
+				var gm_ret = villager._gm
+				if gm_ret: gm_ret.add_resource(_resource_type, _amount_carrying)
 		villager.state_timer = 2.0
 		return IdleState.new(villager)
 	

@@ -25,13 +25,13 @@ func get_state_name() -> String:
 
 func get_state_enum() -> int:
 	match phase:
-		Phase.SEARCH: return 12 # State.LUMBERJACK_SEARCH
-		Phase.WALK: return 13 # State.LUMBERJACK_WALK
-		Phase.CHOP: return 14 # State.LUMBERJACK_CHOP
-		Phase.CARRY_TO_HUT: return 15 # State.LUMBERJACK_RETURN
-		Phase.CARRY_TO_STOREHOUSE: return 15
-		Phase.IDLE_AT_HUT: return 12
-	return 12
+		Phase.SEARCH: return villager.State.LUMBERJACK_SEARCH
+		Phase.WALK: return villager.State.LUMBERJACK_WALK
+		Phase.CHOP: return villager.State.LUMBERJACK_CHOP
+		Phase.CARRY_TO_HUT: return villager.State.LUMBERJACK_RETURN
+		Phase.CARRY_TO_STOREHOUSE: return villager.State.LUMBERJACK_RETURN
+		Phase.IDLE_AT_HUT: return villager.State.LUMBERJACK_SEARCH
+	return villager.State.LUMBERJACK_SEARCH
 
 
 func enter() -> void:
@@ -55,11 +55,15 @@ func enter() -> void:
 
 
 func exit() -> void:
-	# Liberar árbol reservado si nos interrumpen
+	# BUG-M5 fix: liberar árbol reservado con fallback de nombres de método
 	if villager._target_tree_idx >= 0:
 		var tm = villager._tm
-		if tm and tm.has_method("unreserve_tree"):
-			tm.unreserve_tree(villager._target_tree_idx)
+		if tm:
+			if tm.has_method("unreserve_tree"):
+				tm.unreserve_tree(villager._target_tree_idx)
+			elif tm.has_method("release_tree"):
+				tm.release_tree(villager._target_tree_idx)
+		# Siempre resetear el índice, incluso si tm falló
 		villager._target_tree_idx = -1
 	
 	# Si fue interrumpido con madera (lobo, hambre, etc.)
@@ -234,6 +238,7 @@ func _phase_walk(delta: float) -> VillagerState:
 	# Validar que el árbol sigue vivo
 	var tm = villager._tm
 	if tm and villager._target_tree_idx >= 0:
+		# BUG-B1 fix: is_harvestable() already includes bounds check internally
 		if not tm.is_harvestable(villager._target_tree_idx):
 			villager._target_tree_idx = -1
 			phase = Phase.SEARCH
@@ -323,12 +328,8 @@ func _phase_carry_to_storehouse(delta: float) -> VillagerState:
 	
 	if villager._arrived():
 		var wood: int = villager.inventory.get("wood", 0)
-		# Bug #99 fix: la madera solo se suma al recurso global (gm.resources).
-		# storehouse["stored"] trackea la capacidad usada del edificio solamente,
-		# NO es un segundo sistema de recursos independiente.
-		# Antes: se sumaba en storehouse["stored"] Y en gm.resources → conteo doble.
-		var deposited: int = villager.inventory.get("wood", 0)
-		if deposited > 0:
+		var deposited: int = 0
+		if wood > 0:
 			var bm = villager.get_node_or_null("/root/Main/BuildingManager")
 			if bm and bm._construction:
 				var storehouse: Dictionary = bm._construction.find_nearest_storehouse(villager.global_position)
@@ -336,7 +337,7 @@ func _phase_carry_to_storehouse(delta: float) -> VillagerState:
 					var s_stored: Dictionary = storehouse.get("stored", {})
 					var s_max: int = storehouse.get("data", {}).get("storage", {}).get("wood", 50)
 					var can_fit: int = s_max - s_stored.get("wood", 0)
-					var deposit: int = mini(deposited, can_fit)
+					var deposit: int = mini(wood, can_fit)
 					if deposit > 0:
 						s_stored["wood"] = s_stored.get("wood", 0) + deposit
 						storehouse["stored"] = s_stored

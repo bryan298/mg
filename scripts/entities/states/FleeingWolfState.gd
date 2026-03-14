@@ -28,8 +28,8 @@ func get_state_name() -> String:
 
 func get_state_enum() -> int:
 	if _hiding:
-		return 21 # State.HIDING
-	return 20 # State.FLEEING_WOLF
+		return villager.State.HIDING
+	return villager.State.FLEEING_WOLF
 
 
 func enter() -> void:
@@ -51,6 +51,8 @@ func enter() -> void:
 
 
 func physics_update(delta: float) -> VillagerState:
+	# ROB-3 fix: verificar que el aldeano sigue vivo
+	if not is_villager_valid(): return null
 	if _hiding:
 		return _update_hiding(delta)
 	else:
@@ -100,7 +102,7 @@ func _start_hiding() -> void:
 func _is_safe() -> bool:
 	# Verificar si hay lobos peligrosos cerca del refugio (usando EntityTracker O(1))
 	var hide_pos: Vector3 = villager._target_pos # Donde se escondió (casa o campamento)
-	var tracker = villager.get_node_or_null("/root/EntityTracker")
+	var tracker = villager._tracker
 	if tracker:
 		var wolf = tracker.get_nearest(hide_pos, SAFE_DISTANCE, "wolves", villager)
 		if wolf and is_instance_valid(wolf) and wolf.is_alive:

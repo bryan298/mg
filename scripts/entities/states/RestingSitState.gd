@@ -2,7 +2,7 @@ class_name RestingSitState
 extends VillagerState
 
 func get_state_name() -> String: return "RESTING_SIT"
-func get_state_enum() -> int: return 8 # State.RESTING_SIT
+func get_state_enum() -> int: return villager.State.RESTING_SIT
 
 func enter() -> void:
 	villager.velocity = Vector3.ZERO

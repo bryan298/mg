@@ -242,12 +242,16 @@ func _civilians_flee() -> void:
 		if v.is_militia: continue  # Los milicianos pelean
 		if v.job == "watchman": continue  # Los vigías defienden desde la torre
 		# Solo alterar a los que están al aire libre
-		if v.state in [v.State.SLEEPING, v.State.HIDING, v.State.FLEEING_WOLF]:
+		if v.state in [v.State.SLEEPING, v.State.HIDING, v.State.FLEEING_WOLF, v.State.WALKING_HOME]:
 			continue
+		# BUG-B4 fix: salir del estado actual limpiamente (libera reservas de árboles, etc.)
+		if v.current_state and v.current_state.has_method("exit"):
+			v.current_state.exit()
 		# Enviar a casa
 		v._target_pos = v.home_pos if v.home_pos != Vector3.ZERO else _camp_pos
-		v._change_state(WALKING_HOME_STATE.new(v))
+		v.current_state = WALKING_HOME_STATE.new(v)
 		v.state = v.State.WALKING_HOME
+		v.current_state.enter()
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -298,7 +302,7 @@ func serialize() -> Dictionary:
 	}
 
 
-func deserialize(data: Dictionary) -> void:
+func deserialize(_data: Dictionary) -> void:
 	# Al cargar, la alarma se resetea — se re-evalúa con el scan
 	is_alarm_active = false
 	_alarm_timer = 0.0

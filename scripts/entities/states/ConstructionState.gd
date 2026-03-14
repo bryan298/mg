@@ -35,7 +35,9 @@ func enter() -> void:
 		return
 	
 	if _site_needs_resources():
-		_start_resource_delivery()
+		if not _start_resource_delivery():
+			# BUG-A4 fix: no pudo iniciar entrega, vaciar para salir a Idle
+			_site = {}
 	elif _site_needs_builders():
 		phase = Phase.WALK_TO_BUILD
 		villager._target_pos = _site["position"]
@@ -56,13 +58,13 @@ func get_state_name() -> String:
 
 func get_state_enum() -> int:
 	match phase:
-		Phase.WALK_TO_PICKUP: return 22 # State.HAULING_TO_SITE
-		Phase.PICKUP_RESOURCE: return 22
-		Phase.WALK_TO_SITE: return 22
-		Phase.DELIVER: return 22
-		Phase.WALK_TO_BUILD: return 23 # State.CONSTRUCTING
-		Phase.BUILDING: return 23
-	return 22
+		Phase.WALK_TO_PICKUP: return villager.State.HAULING_TO_SITE
+		Phase.PICKUP_RESOURCE: return villager.State.HAULING_TO_SITE
+		Phase.WALK_TO_SITE: return villager.State.HAULING_TO_SITE
+		Phase.DELIVER: return villager.State.HAULING_TO_SITE
+		Phase.WALK_TO_BUILD: return villager.State.CONSTRUCTING
+		Phase.BUILDING: return villager.State.CONSTRUCTING
+	return villager.State.HAULING_TO_SITE
 
 
 func exit() -> void:
@@ -88,8 +90,7 @@ func exit() -> void:
 					_bm.unreserve_resource(_site, _carrying_res)
 				var gm = villager._gm
 				if gm:
-					gm.resources[_carrying_res] = gm.resources.get(_carrying_res, 0) + 1
-					gm.emit_signal("resources_changed", gm.resources)
+					gm.add_resource(_carrying_res, 1)
 	# Bug #77 fix: limpiar estado interno para evitar datos residuales
 	if _carrying_res != "" and villager.inventory.has(_carrying_res):
 		villager.inventory.erase(_carrying_res)
@@ -163,6 +164,21 @@ func physics_update(delta: float) -> VillagerState:
 		
 		Phase.DELIVER:
 			villager.velocity = Vector3.ZERO
+			# BUG-M9 fix: verificar que la construcción aún necesita entregas
+			var current_cs: String = _site.get("construction_state", "")
+			if current_cs in ["complete", "cancelled", "building"]:
+				# Ya no necesita más recursos — limpiar y salir
+				if _carrying_res != "" and _bm.has_method("unreserve_resource"):
+					_bm.unreserve_resource(_site, _carrying_res)
+				# Devolver recurso al pool global
+				if _carrying_res != "" and villager.inventory.get(_carrying_res, 0) > 0:
+					var gm_ref = villager._gm
+					if gm_ref:
+						gm_ref.resources[_carrying_res] = gm_ref.resources.get(_carrying_res, 0) + 1
+						gm_ref.emit_signal("resources_changed", gm_ref.resources)
+					villager.inventory.erase(_carrying_res)
+				_carrying_res = ""
+				return IdleState.new(villager)
 			if _carrying_res != "" and _bm.has_method("deliver_resource"):
 				_bm.deliver_resource(_site, _carrying_res, 1)
 				# Liberar reserva porque ya se "entregó"
@@ -177,7 +193,9 @@ func physics_update(delta: float) -> VillagerState:
 			
 			# ¿Necesita más recursos?
 			if _site_needs_resources():
-				_start_resource_delivery()
+				if not _start_resource_delivery():
+					# BUG-A4 fix: no pudo iniciar nueva entrega → Idle
+					return IdleState.new(villager)
 				villager._state_time = 0.0
 			elif _site_needs_builders():
 				phase = Phase.WALK_TO_BUILD
@@ -251,7 +269,7 @@ func _site_needs_builders() -> bool:
 	return valid_builders.size() < max_b
 
 
-func _start_resource_delivery() -> void:
+func _start_resource_delivery() -> bool:
 	_walk_timer = 0.0 # Reset timeout
 	
 	# Bug #78 fix: verificar que no haya demasiados workers ya en este sitio
@@ -273,7 +291,7 @@ func _start_resource_delivery() -> void:
 	var max_workers: int = _site.get("max_builders", 3)
 	var total_workers: int = valid_haulers.size() + valid_builders.size()
 	if total_workers >= max_workers and villager not in valid_haulers:
-		return # Ya hay suficientes trabajadores
+		return false # BUG-A4 fix: Ya hay suficientes trabajadores
 	
 	# Registrarse como hauler
 	if _bm and _bm.has_method("register_hauler"):
@@ -296,7 +314,7 @@ func _start_resource_delivery() -> void:
 				break
 	
 	if _carrying_res == "":
-		return
+		return false # BUG-A4 fix: No hay recursos disponibles
 	
 	# Reservar este recurso para que otro hauler no lo tome
 	if _bm and _bm.has_method("reserve_resource"):
@@ -304,3 +322,4 @@ func _start_resource_delivery() -> void:
 	
 	phase = Phase.WALK_TO_PICKUP
 	villager._target_pos = villager._camp_pos
+	return true

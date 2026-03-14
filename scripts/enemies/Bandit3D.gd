@@ -164,7 +164,8 @@ func _physics_process(delta: float) -> void:
 	
 	# Staggered AI: cada 2 frames
 	var frame: int = Engine.get_physics_frames()
-	if (frame % 2) == (get_instance_id() % 2):
+	var is_ai_frame: bool = (frame % 2) == (get_instance_id() % 2)
+	if is_ai_frame:
 		_run_state(delta * 2.0)
 	
 	# Terreno
@@ -182,7 +183,13 @@ func _physics_process(delta: float) -> void:
 	if not velocity.is_finite():
 		velocity = Vector3.ZERO
 	
-	move_and_slide()
+	# BUG-D3 fix: solo mover horizontalmente en frames de AI (mismo patrón que Wolf BUG-A1)
+	if is_ai_frame:
+		move_and_slide()
+	else:
+		velocity.x = 0
+		velocity.z = 0
+		move_and_slide()
 
 
 func _run_state(delta: float) -> void:
@@ -312,10 +319,11 @@ func _do_attack() -> void:
 	if _target.has_method("take_damage"):
 		_target.take_damage(dmg)
 	elif _target is Villager3D:
-		_target.needs.health -= dmg
+		# BUG-D1 fix: usar la misma ruta que lobos para matar aldeanos
+		_target.needs.health = maxf(_target.needs.health - dmg, 0.0)
 		if _target.needs.health <= 0:
-			_target.needs.health = 0
-			_target.needs.is_alive = false
+			if _target.has_method("_die"):
+				_target._die()
 	
 	# Efecto visual
 	if _weapon_node:
@@ -426,6 +434,8 @@ func _steal_from_building() -> void:
 	
 	for res in pantry:
 		if stolen >= max_steal: break
+		# BUG-D4 fix: no robar claves de reserva internas
+		if str(res).begins_with("reserved"): continue
 		var available: int = pantry.get(res, 0)
 		if available > 0:
 			var take: int = mini(available, max_steal - stolen)
@@ -508,7 +518,7 @@ func _is_target_valid() -> bool:
 ##  MOVIMIENTO
 ## ═══════════════════════════════════════════════════════════
 
-func _move_toward(target: Vector3, delta: float, spd: float) -> void:
+func _move_toward(target: Vector3, _delta: float, spd: float) -> void:
 	var dir: Vector3 = target - global_position
 	dir.y = 0
 	if dir.length() > 1.0:

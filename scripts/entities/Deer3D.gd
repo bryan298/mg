@@ -228,7 +228,13 @@ func _physics_process(delta: float) -> void:
 	if not velocity.is_finite():
 		velocity = Vector3.ZERO
 	
-	move_and_slide()
+	# BUG-D3 pattern fix: solo mover horizontalmente en frames de AI
+	if is_ai_frame:
+		move_and_slide()
+	else:
+		velocity.x = 0
+		velocity.z = 0
+		move_and_slide()
 
 
 func _run_state(delta: float) -> void:

@@ -96,7 +96,10 @@ func enter() -> void:
 func exit() -> void:
 	_unequip_weapon()
 	combat_target = null
-	villager.is_militia = false
+	# BUG-M6 fix: NO setear is_militia = false aquí incondicionalmente.
+	# Solo se pone false si el aldeano fue despedido (dismiss_militia)
+	# o si el aldeano sale del estado por necesidades urgentes (hambre/sueño).
+	# El dismiss se maneja desde Villager3D.dismiss_militia() directamente.
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -104,8 +107,18 @@ func exit() -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func physics_update(delta: float) -> VillagerState:
+	# ROB-3 fix: verificar que el aldeano sigue vivo
+	if not is_villager_valid(): return null
 	# Verificar si ya no es milicia (fue despedido)
 	if not villager.is_militia:
+		return IdleState.new(villager)
+	
+	# GAME-3 fix: necesidades críticas — miliciano sale a comer/descansar
+	if villager.needs.hunger < 10.0 or villager.needs.energy < 10.0:
+		villager.is_militia = false
+		if OS.is_debug_build():
+			print("[⚔️ %s] Miliciano sale por necesidades críticas (H:%.0f E:%.0f)" % [
+				villager.villager_name, villager.needs.hunger, villager.needs.energy])
 		return IdleState.new(villager)
 	
 	# Verificar salud para retreat
@@ -310,10 +323,10 @@ func _update_retreating(delta: float) -> VillagerState:
 func _do_attack() -> void:
 	if not _is_target_valid(): return
 	
-	# Determinar armadura del objetivo
+	# Determinar armadura del objetivo (bandidos tienen armor, lobos no)
 	var target_armor: String = "none"
-	if combat_target is Villager3D:
-		target_armor = combat_target.get("armor") if "armor" in combat_target else "none"
+	if "armor" in combat_target:
+		target_armor = combat_target.armor
 	
 	# Calcular daño
 	var is_crit: bool = randf() < 0.10  # 10% de crítico
@@ -437,6 +450,9 @@ func _equip_weapon() -> void:
 	
 	_weapon_node = WeaponMeshes.create_weapon(_weapon_id)
 	if _weapon_node == null: return
+	
+	# BUG-A5 fix: nombre canónico para que _die() lo limpie como fallback
+	_weapon_node.name = "MilitiaWeapon"
 	
 	# Posicionar en la mano derecha (offset relativo al modelo)
 	_weapon_node.position = Vector3(0.2, 0.7, 0.0)

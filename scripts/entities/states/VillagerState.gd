@@ -10,6 +10,11 @@ var villager: CharacterBody3D # Referencia al aldeano
 func _init(v: CharacterBody3D) -> void:
 	villager = v
 
+## ROB-3 fix: helper para verificar que el aldeano sigue vivo y válido
+## Usar al inicio de physics_update() en estados que hacen lógica pesada
+func is_villager_valid() -> bool:
+	return is_instance_valid(villager) and villager.is_alive
+
 ## Llamado al entrar al estado
 func enter() -> void:
 	pass

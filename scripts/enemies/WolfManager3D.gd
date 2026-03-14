@@ -234,7 +234,10 @@ func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 	wolf.global_position = den["position"] + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
 	if _world:
 		wolf.global_position.y = _world.get_height(wolf.global_position.x, wolf.global_position.z)
-
+	# BUG-N4 fix: asegurar que el lobo esté en el grupo "wolves" al spawnearlo
+	if not wolf.is_in_group("wolves"):
+		wolf.add_to_group("wolves")
+	
 	den["wolves"].append(wolf)
 
 
@@ -293,6 +296,9 @@ func _recycle_dead_wolves() -> void:
 				w.set_process(false)
 				w.collision_layer = 0
 				w.velocity = Vector3.ZERO
+				# BUG-N4 fix: remover del grupo para que EntityTracker no lo procese
+				if w.is_in_group("wolves"):
+					w.remove_from_group("wolves")
 				if w not in _wolf_pool:
 					if _wolf_pool.size() < MAX_POOL_SIZE:
 						_wolf_pool.append(w)

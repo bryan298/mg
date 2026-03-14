@@ -13,7 +13,7 @@ func _init(villager) -> void:
 
 ## ═══ MÉTODO PRINCIPAL: intentar comer ═══
 
-func try_eat() -> void:
+func try_eat() -> VillagerState:
 	v._last_food_name = ""
 	v._last_food_icon = ""
 	v._last_food_id = ""
@@ -28,10 +28,8 @@ func try_eat() -> void:
 		v._last_food_icon = ration.get("icon", "🍖")
 		v._last_food_id = ration.get("id", "generic")
 		v.needs.register_meal(v._last_food_id)
-		v._change_state(EatingState.new(v))
-		v.state = v.State.EATING
 		v.state_timer = 2.0
-		return
+		return EatingState.new(v)
 	
 	# ── 2. PANTRY DEL HOGAR (solo casas reales, NO camp) ──
 	# La comida del hogar ahora requiere una reserva previa antes de caminar.
@@ -53,10 +51,8 @@ func try_eat() -> void:
 			v._last_food_icon = "🏠"
 			v._last_food_id = "home_food"
 			v.needs.register_meal("home_food")
-			v._change_state(EatingState.new(v))
-			v.state = v.State.EATING
 			v.state_timer = 2.5
-			return
+			return EatingState.new(v)
 	
 	# ── 3. ALMACÉN DE LA ALDEA (FoodManager) - Camp o sin casa ──
 	# Aldeanos en casas reales comen de su pantry (paso 2).
@@ -69,8 +65,6 @@ func try_eat() -> void:
 				v._last_food_name = result.get("food_name", "comida")
 				v._last_food_icon = result.get("food_icon", "🍖")
 				v._last_food_id = result.get("food_id", "generic")
-				v._change_state(EatingState.new(v))
-				v.state = v.State.EATING
 				v.state_timer = 2.5
 				# Guardar sobras reales en el bolsillo
 				var leftovers: int = result.get("leftover_servings", 0)
@@ -90,7 +84,7 @@ func try_eat() -> void:
 							tmp_gm.emit_signal("notification", msg, "info")
 							if OS.is_debug_build():
 								print("[🎒] " + msg)
-				return
+				return EatingState.new(v)
 	
 	# ── 4. SIN COMIDA — hambruna ──
 	var gm_ref = v._gm
@@ -102,6 +96,7 @@ func try_eat() -> void:
 			"⚠️ %s tiene hambre — ¡no hay comida!" % v.villager_name, "warning")
 	v.needs.add_mood_debuff("hungry", 5.0, 60.0)
 	v.state_timer = randf_range(3.0, 6.0) # Volver a decidir rápido para hacer otras cosas
+	return null
 
 
 ## ═══ BOLSILLO ═══

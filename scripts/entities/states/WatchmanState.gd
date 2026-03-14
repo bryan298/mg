@@ -91,9 +91,24 @@ func _phase_climbing(delta: float) -> VillagerState:
 	"""Camina a la torre y 'sube'."""
 	villager._move_toward_target(delta, villager.BASE_SPEED)
 	
-	if villager._arrived():
+	# Usar distancia más generosa para llegar a la torre
+	# (la base de la torre puede tener colisión que bloquea)
+	var flat_dist: float = Vector2(
+		villager.global_position.x - villager._target_pos.x,
+		villager.global_position.z - villager._target_pos.z
+	).length()
+	
+	# Timeout: si lleva >15s caminando y está relativamente cerca, forzar subida
+	_scan_timer += delta  # Reutilizar como timer de climbing
+	var close_enough: bool = flat_dist < 3.0  # Más generoso que ARRIVAL_DIST
+	var timed_out: bool = _scan_timer > 15.0 and flat_dist < 8.0
+	
+	if villager._arrived() or close_enough or timed_out:
 		# "Subir" a la torre — elevar la posición Y
 		_original_y = villager.global_position.y
+		# Posicionar en el centro de la torre
+		villager.global_position.x = villager._target_pos.x
+		villager.global_position.z = villager._target_pos.z
 		villager.global_position.y += _tower_top_y
 		villager.velocity = Vector3.ZERO
 		
@@ -108,8 +123,9 @@ func _phase_climbing(delta: float) -> VillagerState:
 			villager._visual.attach_bow()
 		
 		if OS.is_debug_build():
-			print("[🗼 %s] En la torre — vigilando (rango: %.0f)" % [
-				villager.villager_name, DETECTION_RANGE])
+			print("[🗼 %s] En la torre — vigilando (rango: %.0f)%s" % [
+				villager.villager_name, DETECTION_RANGE,
+				" (forzado por timeout)" if timed_out else ""])
 		
 		var gm = villager._gm
 		if gm:
@@ -122,6 +138,22 @@ func _phase_climbing(delta: float) -> VillagerState:
 func _phase_guarding(delta: float) -> VillagerState:
 	"""Escanea amenazas y ataca enemigos en rango."""
 	villager.velocity = Vector3.ZERO
+	
+	# GL-N1 fix: interrumpir guardia si hambre o sed son críticos (<20%)
+	# El vigía baja a comer/beber y VillagerDecision lo re-enviará a la torre
+	if villager.needs.hunger < 20.0 or villager.needs.thirst < 20.0:
+		if OS.is_debug_build():
+			print("[🗼 %s] Hambre/sed crítica (H:%.0f T:%.0f) → baja a comer" % [
+				villager.villager_name, villager.needs.hunger, villager.needs.thirst])
+		villager.state_timer = 1.0
+		return IdleState.new(villager)
+	
+	# Si desactivaron guardia nocturna durante la noche → bajar a dormir
+	if villager.is_bed_time() and not villager.workplace_ref.get("night_guard", false):
+		if OS.is_debug_build():
+			print("[🗼 %s] Guardia nocturna desactivada → baja a dormir" % villager.villager_name)
+		villager.state_timer = 1.0
+		return IdleState.new(villager)
 	
 	# Rotar lentamente para simular vigía mirando alrededor
 	villager.rotation.y += delta * 0.15
@@ -147,8 +179,14 @@ func _scan_for_threats() -> void:
 	"""Escanear amenazas y notificar al AlarmSystem si encuentra algo."""
 	var tower_pos: Vector3 = villager.workplace_ref.get("position", villager.global_position)
 	
-	# Buscar bandidos en rango
-	var bandits = villager.get_tree().get_nodes_in_group("bandits")
+	# BUG-M4 fix: usar EntityTracker en vez de get_nodes_in_group
+	var tracker = villager._tracker
+	var bandits: Array = []
+	if tracker:
+		bandits = tracker.get_nearby(tower_pos, DETECTION_RANGE, "bandits")
+	else:
+		bandits = villager.get_tree().get_nodes_in_group("bandits")
+	
 	for bandit in bandits:
 		if not is_instance_valid(bandit): continue
 		if "is_alive" in bandit and not bandit.is_alive: continue
@@ -183,8 +221,16 @@ func _find_nearest_enemy():
 	var best_target = null
 	var best_dist: float = ATTACK_RANGE
 	
+	# BUG-M4 fix: usar EntityTracker para búsquedas O(1)
+	var tracker = villager._tracker
+	
 	# Bandidos
-	var bandits = villager.get_tree().get_nodes_in_group("bandits")
+	var bandits: Array = []
+	if tracker:
+		bandits = tracker.get_nearby(tower_pos, ATTACK_RANGE, "bandits")
+	else:
+		bandits = villager.get_tree().get_nodes_in_group("bandits")
+	
 	for bandit in bandits:
 		if not is_instance_valid(bandit): continue
 		if "is_alive" in bandit and not bandit.is_alive: continue
@@ -195,8 +241,13 @@ func _find_nearest_enemy():
 			best_dist = dist
 			best_target = bandit
 	
-	# Lobos (opcional)
-	var wolves = villager.get_tree().get_nodes_in_group("wolves")
+	# Lobos
+	var wolves: Array = []
+	if tracker:
+		wolves = tracker.get_nearby(tower_pos, ATTACK_RANGE, "wolves")
+	else:
+		wolves = villager.get_tree().get_nodes_in_group("wolves")
+	
 	for wolf in wolves:
 		if not is_instance_valid(wolf): continue
 		if "is_alive" in wolf and not wolf.is_alive: continue
@@ -229,8 +280,15 @@ func _attack_target(target) -> void:
 	# Crear flecha real
 	var arrow := Node3D.new()
 	arrow.set_script(ARROW_SCRIPT)
-	villager.get_tree().current_scene.add_child(arrow)
-	arrow.launch(villager.global_position, target, damage)
+	# BUG-B3 fix: usar /root/Main con null check en vez de current_scene
+	var main_node = villager.get_node_or_null("/root/Main")
+	if not main_node:
+		main_node = villager.get_tree().current_scene
+	if main_node:
+		main_node.add_child(arrow)
+		arrow.launch(villager.global_position, target, damage)
+	else:
+		arrow.queue_free()
 	
 	if OS.is_debug_build():
 		print("[🗼 %s] 🏹 Dispara flecha → %s (%.1f dmg)" % [

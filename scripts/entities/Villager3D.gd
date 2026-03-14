@@ -347,20 +347,10 @@ func _physics_process(delta: float) -> void:
 		return
 	
 	# ══ LOD 0: físicas completas (código original) ══
-	# Terreno — snap suave para evitar jitter en pendientes
-	# No snapear si está en la torre (WATCHMAN_GUARDING permanece elevado)
-	if _world and state != State.WATCHMAN_GUARDING:
-		var ty: float = _world.get_height_cached(global_position.x, global_position.z)
-		if is_finite(ty):
-			var diff: float = abs(global_position.y - ty)
-			if diff > 3.0:
-				global_position.y = ty
-			else:
-				global_position.y = lerp(global_position.y, ty, 12.0 * delta)
-		# Safety: resetear si posición es NaN o cayó demasiado
-		if not global_position.is_finite() or global_position.y < -50.0:
-			global_position = Vector3(_camp_pos.x, 0.0, _camp_pos.z)
-			velocity = Vector3.ZERO
+	# Safety check: resetear si posición es NaN o cayó demasiado
+	if not global_position.is_finite() or global_position.y < -50.0:
+		global_position = Vector3(_camp_pos.x, 0.0, _camp_pos.z)
+		velocity = Vector3.ZERO
 	
 	# Animación
 	_update_animation(delta)
@@ -389,23 +379,12 @@ func _check_schedule() -> void:
 		if needs.hunger < 25.0 or needs.thirst < 25.0:
 			_target_pos = home_pos
 			_change_state(WalkingHomeState.new(self))
-			state = State.WALKING_HOME
 			return
 		# Si NO tiene guardia nocturna, bajar a dormir de noche
 		if not workplace_ref.get("night_guard", false):
-			var gm = _gm
-			if gm:
-				var h: float = gm.hour
-				var bed_h: float = 20.0
-				var wake_h: float = 7.0
-				if needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD:
-					bed_h = 18.0; wake_h = 5.0
-				elif needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL:
-					bed_h = 22.0; wake_h = 9.0
-				if h >= bed_h or h < wake_h:
-					_target_pos = home_pos
-					_change_state(WalkingHomeState.new(self))
-					state = State.WALKING_HOME
+			if is_bed_time():
+				_target_pos = home_pos
+				_change_state(WalkingHomeState.new(self))
 		return  # No procesar otros checks del schedule
 	
 	# No interrumpir recolección ni trabajo activo
@@ -424,14 +403,12 @@ func _check_schedule() -> void:
 	if needs.energy <= 5.0 and state != State.EXHAUSTED:
 		_target_pos = _camp_pos
 		_change_state(ExhaustedState.new(self ))
-		state = State.EXHAUSTED
 		return
 	
 	# Sed crítica
 	if needs.thirst < 25.0 and state != State.FETCHING_WATER:
 		_target_pos = _find_water_pos()
 		_change_state(WaterState.new(self ))
-		state = State.FETCHING_WATER
 		return
 	
 	# Descanso preventivo
@@ -439,28 +416,34 @@ func _check_schedule() -> void:
 		velocity = Vector3.ZERO
 		state_timer = randf_range(8.0, 15.0)
 		_change_state(RestingSitState.new(self ))
-		state = State.RESTING_SIT
 		return
 	
-	# Ciclo día/noche
-	var gm = _gm
-	if not gm: return
-	var h: float = gm.hour
-	var wake: float = 7.0
-	var bed: float = 20.0
-	if needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD: wake = 5.0; bed = 18.0
-	elif needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL: wake = 9.0; bed = 22.0
-	
-	if h >= bed or h < wake:
+	if is_bed_time():
+		# Vigías con guardia nocturna NO deben ser mandados a dormir aquí
+		# Su lógica se maneja arriba (L377-388) o en VillagerDecision (PRIORIDAD 0.3)
+		var _is_night_guard: bool = job == "watchman" and not workplace_ref.is_empty() and workplace_ref.get("night_guard", false)
+		if _is_night_guard:
+			return  # No interrumpir — VillagerDecision lo enviará a la torre
 		if state != State.WALKING_HOME and state != State.SLEEPING:
 			_target_pos = home_pos
-			_change_state(WalkingHomeState.new(self ))
-			state = State.WALKING_HOME
-	elif state == State.SLEEPING:
-		_set_visible(true)
-		_change_state(IdleState.new(self ))
-		state = State.IDLE
-		state_timer = 1.0
+			_change_state(WalkingHomeState.new(self))
+		elif state == State.SLEEPING:
+			_set_visible(true)
+			_change_state(IdleState.new(self))
+			state_timer = 1.0
+
+
+func is_bed_time() -> bool:
+	var gm_ref = _gm
+	if not gm_ref: return false
+	var h: float = gm_ref.hour
+	var bed_h: float = 20.0
+	var wake_h: float = 7.0
+	if needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD:
+		bed_h = 18.0; wake_h = 5.0
+	elif needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL:
+		bed_h = 22.0; wake_h = 9.0
+	return h >= bed_h or h < wake_h
 
 
 # ════════════════════════════════════════════════════════════
@@ -468,13 +451,16 @@ func _check_schedule() -> void:
 # ════════════════════════════════════════════════════════════
 
 func _change_state(new_state: VillagerState) -> void:
-	"""Transicionar a un nuevo estado con lifecycle enter/exit."""
+	"""Transicionar a un nuevo estado con lifecycle enter/exit.
+	Fuente ÚNICA de verdad: sincroniza current_state + enum state."""
 	if current_state:
 		current_state.exit()
 	current_state = new_state
 	_state_time = 0.0 # Reset anti-stuck timer
 	if current_state:
 		current_state.enter()
+		# BUG-C1 fix: auto-sincronizar el enum state desde el objeto
+		state = current_state.get_state_enum() as State
 
 func _run_state(delta: float, _speed: float) -> void:
 	if not current_state: return
@@ -537,9 +523,9 @@ func _detect_wolves(delta: float) -> void:
 	if _wolf_detect_timer > 0.0: return
 	_wolf_detect_timer = WOLF_DETECT_INTERVAL
 	
-	# Usar EntityTracker spatial hash
+	# Usar EntityTracker spatial hash (cacheado)
 	var nearest_wolf: Node = null
-	var tracker = get_node_or_null("/root/EntityTracker")
+	var tracker = _tracker
 	if tracker:
 		var nearby_wolves: Array = tracker.get_nearby(global_position, WOLF_DETECT_RANGE, "wolves")
 		var nearest_dist: float = WOLF_DETECT_RANGE
@@ -572,11 +558,9 @@ func _detect_wolves(delta: float) -> void:
 			# Activar combate de milicia
 			var rally: Vector3 = _camp_pos
 			_change_state(MilitiaState.new(self, rally, weapon, armor))
-			state = State.MILITIA_ENGAGING
 		else:
 			_target_pos = _camp_pos
 			_change_state(FleeingWolfState.new(self, nearest_wolf))
-			state = State.FLEEING_WOLF
 
 # ════════════════════════════════════════════════════════════
 #  MILICIA — Reclutar / Despedir (Fase 2)
@@ -630,8 +614,6 @@ func recruit_militia(rally_point: Vector3 = Vector3.ZERO) -> bool:
 	# Rally point = posición del cuartel
 	var rally: Vector3 = rally_point if rally_point != Vector3.ZERO else barracks["position"]
 	_change_state(MilitiaState.new(self, rally, weapon, armor))
-	state = State.MILITIA_RALLYING
-	_sync_state_enum()
 	
 	return true
 
@@ -651,14 +633,17 @@ func take_damage(amount: float) -> void:
 	needs.health -= final_dmg
 	if needs.health <= 0:
 		needs.health = 0
-		needs.is_alive = false  # _physics_process llamará _die()
+		needs.is_alive = false
+		# BUG-N2 fix: llamar _die() directamente en vez de delegar a _physics_process
+		# porque set_physics_process(false) en _die() podría evitar que se llame
+		_die()
 
 
 # ════════════════════════════════════════════════════════════
 #  DELEGADOS A HELPERS (VillagerFood, VillagerWork)
 # ════════════════════════════════════════════════════════════
 
-func _try_eat() -> void: _food.try_eat()
+func _try_eat() -> VillagerState: return _food.try_eat()
 func _try_reserve_ration(r: Dictionary) -> void: _food.try_reserve_ration(r)
 func _consume_food() -> void: _food.consume_food()
 
@@ -666,6 +651,10 @@ func _die() -> void:
 	if not is_alive: return # Bug #92 fix: guard contra doble muerte
 	is_alive = false
 	needs.is_alive = false # Bug #83 fix: sincronizar con needs para EntityTracker/WolfCombat
+	# BUG-C3 fix: detener procesamiento de física INMEDIATAMENTE
+	set_physics_process(false)
+	# BUG-N3 fix: NO llamar set_process(false) aquí — el Tween de muerte lo necesita
+	# Se desactivará process después de la animación de muerte
 	before_death.emit(self )
 	velocity = Vector3.ZERO
 	if current_state:
@@ -722,44 +711,7 @@ func _die() -> void:
 		for res_key in inventory:
 			var amount: int = inventory.get(res_key, 0)
 			if amount > 0:
-				_work.spawn_wood_pile(global_position, amount) if res_key == "wood" else null
-				if res_key != "wood":
-					# Crear pila genérica para otros recursos
-					var icon: String = "📦"
-					match res_key:
-						"stone": icon = "🪨"
-						"berries": icon = "🫐"
-						"food", "cooked_meat", "raw_meat": icon = "🍖"
-					var main_node = _main
-					if main_node:
-						var pile := Node3D.new()
-						pile.name = "Pile_%s_death" % res_key
-						pile.position = global_position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
-						pile.set_meta("resource_pile", true)
-						pile.add_to_group("resource_piles")
-						pile.set_meta("resource_type", res_key)
-						pile.set_meta("resource_amount", amount)
-						pile.set_meta("pile_icon", icon)
-						var mesh_inst := MeshInstance3D.new()
-						var mesh := BoxMesh.new()
-						mesh.size = Vector3(0.2, 0.1, 0.15)
-						mesh_inst.mesh = mesh
-						mesh_inst.position.y = 0.05
-						var mat := StandardMaterial3D.new()
-						mat.albedo_color = Color(0.5, 0.4, 0.3)
-						mesh_inst.material_override = mat
-						pile.add_child(mesh_inst)
-						var lbl := Label3D.new()
-						lbl.name = "Label"
-						lbl.text = "%s ×%d" % [icon, amount]
-						lbl.position.y = 0.4
-						lbl.font_size = 20
-						lbl.pixel_size = 0.004
-						lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-						lbl.no_depth_test = true
-						lbl.modulate = Color(1, 1, 1, 0.85)
-						pile.add_child(lbl)
-						main_node.add_child(pile)
+				_work.spawn_resource_pile(global_position, res_key, amount)
 		inventory.clear()
 
 	# Limpiar referencia al workplace
@@ -768,16 +720,27 @@ func _die() -> void:
 	# Quitar herramienta visual
 	if _visual:
 		_visual.detach_axe()
+	
+	# BUG-A5 fix: limpiar arma de milicia como fallback si exit() no se llamó
+	var militia_weapon = get_node_or_null("MilitiaWeapon")
+	if militia_weapon:
+		militia_weapon.queue_free()
 					
 	_set_visible(true) # Asegurar visible (puede estar durmiendo/escondido)
-	var tween := create_tween()
-	tween.tween_property(self , "rotation:x", -PI / 2, 0.4)
-	tween.tween_property(self , "position:y", position.y - 0.5, 1.2)
-	tween.tween_property(self, "scale", Vector3.ONE * 0.01, 0.5)
+	# EDGE-N1 fix: verificar que seguimos en el árbol antes de crear tween
+	if is_inside_tree():
+		var tween := create_tween()
+		tween.tween_property(self, "rotation:x", -PI / 2, 0.4)
+		tween.tween_property(self, "position:y", position.y - 0.5, 1.2)
+		tween.tween_property(self, "scale", Vector3.ONE * 0.01, 0.5)
+		# BUG-N3 fix: desactivar process DESPUÉS de la animación de muerte
+		tween.finished.connect(func(): set_process(false))
+	else:
+		set_process(false)
 
 func _find_tree_to_chop() -> void: _work.find_tree_to_chop()
 func _fell_tree() -> void: _work.fell_tree()
-func _spawn_wood_pile(pos: Vector3, amount: int) -> void: _work.spawn_wood_pile(pos, amount)
+func _spawn_wood_pile(pos: Vector3, amount: int) -> void: _work.spawn_resource_pile(pos, "wood", amount)
 func _find_tree_pos() -> Vector3: return _work.find_tree_pos()
 func _pickup_ground_resources() -> void: _work.pickup_ground_resources()
 func _deposit_inventory() -> void: _work.deposit_inventory()
@@ -815,6 +778,8 @@ func _find_idle_villager_pos() -> Vector3:
 	for v in vm.villagers:
 		if v == self: continue
 		if not is_instance_valid(v): continue
+		# BUG-M11 fix: no socializar con aldeanos muertos
+		if not v.is_alive: continue
 		if v.state == State.IDLE or v.state == State.WANDERING:
 			if global_position.distance_to(v.global_position) < 20.0:
 				return v.global_position
@@ -855,11 +820,8 @@ func _move_toward_target(delta: float, spd: float) -> void:
 	if not used_nav:
 		var dir: Vector3 = _target_pos - global_position
 		dir.y = 0
-		var current_arr_dist = ARRIVAL_DIST
-		if _target_pos.distance_squared_to(_camp_pos) < 1.0:
-			current_arr_dist = 1.5
-			
-		if dir.length() > current_arr_dist:
+		# BUG-N1 fix: usar ARRIVAL_DIST uniforme (consistente con _arrived())
+		if dir.length() > ARRIVAL_DIST:
 			dir = dir.normalized()
 			velocity.x = dir.x * actual_speed
 			velocity.z = dir.z * actual_speed
@@ -878,12 +840,7 @@ func _move_toward_target(delta: float, spd: float) -> void:
 func _arrived() -> bool:
 	var flat := Vector2(global_position.x, global_position.z)
 	var flat_t := Vector2(_target_pos.x, _target_pos.z)
-	
-	var current_arr_dist = ARRIVAL_DIST
-	if _target_pos.distance_squared_to(_camp_pos) < 1.0:
-		current_arr_dist = 1.5
-		
-	return flat.distance_to(flat_t) < current_arr_dist
+	return flat.distance_to(flat_t) < ARRIVAL_DIST
 
 
 func _set_visible(vis: bool) -> void:
@@ -1031,10 +988,24 @@ func deserialize(data: Dictionary) -> void:
 			if self not in building.get("occupants", []):
 				building["occupants"].append(self)
 	
-	# Reconectar trabajador a su edificio después de cargar
+	# BUG-C5 fix: reconectar workplace SINCRÓNICAMENTE (sin await)
+	# La reconexión ahora es segura porque _bm ya existe al cargar
 	if job != "idle":
-		await get_tree().process_frame
 		_reconnect_workplace()
+	
+	# BUG-M7 fix: restaurar estado guardado
+	var saved_state_name: String = data.get("state", "IDLE")
+	# Solo restaurar estados estables (no transitorios)
+	# Los estados de trabajo se restauran en _reconnect_workplace
+	if saved_state_name == "SLEEPING":
+		_change_state(SleepingState.new(self))
+	elif saved_state_name == "RESTING_SIT":
+		_change_state(RestingSitState.new(self))
+	elif saved_state_name in ["MILITIA_RALLYING", "MILITIA_PATROLLING", "MILITIA_ENGAGING",
+			"MILITIA_FIGHTING", "MILITIA_RETREATING"] and is_militia:
+		var rally: Vector3 = _camp_pos
+		_change_state(MilitiaState.new(self, rally, weapon, armor))
+	# Para estados de trabajo y otros, IdleState (default) re-decide automáticamente
 	
 	# Bug fix: _ready() randomizó gender y construyó el modelo ANTES de deserialize.
 	# Si el género guardado difiere del random, reconstruir el modelo visual.

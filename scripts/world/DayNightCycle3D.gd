@@ -30,12 +30,12 @@ const SUN_COLORS: Dictionary = {
 
 # ── Intensidades ──
 const SUN_ENERGY: Dictionary = {
-	"dawn": 0.7,
-	"morning": 1.5,
-	"noon": 2.0,
-	"sunset": 0.9,
-	"dusk": 0.4,
-	"night": 0.15,
+	"dawn": 0.5,
+	"morning": 1.0,
+	"noon": 1.2,
+	"sunset": 0.6,
+	"dusk": 0.25,
+	"night": 0.08,
 }
 
 # ── Ambient light ──
@@ -45,9 +45,9 @@ const AMBIENT_COLORS: Dictionary = {
 	"night": Color(0.20, 0.22, 0.38),
 }
 const AMBIENT_ENERGY: Dictionary = {
-	"day": 1.0,
-	"dawn": 0.65,
-	"night": 0.55,
+	"day": 0.6,
+	"dawn": 0.4,
+	"night": 0.35,
 }
 
 # ── Cielo ──

@@ -70,6 +70,10 @@ func plant_forests() -> void:
 		scene_transforms[scene_idx].append(xform)
 		placed += 1
 		
+		# Yield occasionally
+		if placed % 250 == 0:
+			await w.get_tree().process_frame
+		
 		# ═══ CLUMPING: 20% de chance de plantar grupo de árboles cercanos ═══
 		if randf() < 0.20 and placed < w.tree_count:
 			var clump_count: int = randi_range(2, 5)
@@ -168,6 +172,10 @@ func scatter_rocks() -> void:
 			if not scene_transforms.has(scene_idx):
 				scene_transforms[scene_idx] = []
 			scene_transforms[scene_idx].append(xform)
+			
+		# Yield occasionally per group
+		if _g % 3 == 0:
+			await w.get_tree().process_frame
 
 	if w.river_enabled:
 		for _i in range(35):
@@ -361,11 +369,17 @@ func place_berry_bushes() -> void:
 
 func scatter_flora() -> void:
 	_scatter_palms() # Palmeras en la arena
+	await w.get_tree().process_frame # Ceder frame para evitar freeze
 	_scatter_ground_bushes() # arbustos de relleno
+	await w.get_tree().process_frame
 	_scatter_forest_debris() # ramas, tocones, troncos en el suelo
+	await w.get_tree().process_frame
 	_scatter_grass()
+	await w.get_tree().process_frame
 	_scatter_flowers()
+	await w.get_tree().process_frame
 	_scatter_mushrooms()
+	await w.get_tree().process_frame
 	_scatter_ground_plants()
 
 
@@ -665,8 +679,8 @@ func _scatter_procedural_grass(ws: float) -> void:
 		
 		# ── CHUNKING: dividir en tiles para culling eficiente ──
 		var chunk_size: float = 50.0
-		var chunks_x: int = int(ceil(ws / chunk_size))
-		var chunks_z: int = int(ceil(ws / chunk_size))
+		var _chunks_x: int = int(ceil(ws / chunk_size))
+		var _chunks_z: int = int(ceil(ws / chunk_size))
 		var chunk_data: Dictionary = {}  # "cx_cz" -> {transforms: [], colors: []}
 		
 		var placed: int = 0
@@ -735,6 +749,10 @@ func _scatter_procedural_grass(ws: float) -> void:
 			chunk_data[key]["transforms"].append(xform)
 			chunk_data[key]["colors"].append(base_green)
 			placed += 1
+			
+			# Ceder frame cada 2000 briznas para evitar freeze
+			if placed % 2000 == 0:
+				await w.get_tree().process_frame
 		
 		# ── Crear MultiMesh por chunk ──
 		for key in chunk_data:

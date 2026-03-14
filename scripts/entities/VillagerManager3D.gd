@@ -81,6 +81,11 @@ func initialize() -> void:
 		_spawn_initial_villagers()
 
 
+var _pile_cleanup_timer: float = 0.0
+const PILE_CLEANUP_INTERVAL: float = 30.0 # Cada 30 segundos de juego
+const PILE_MAX_AGE: float = 300.0 # 5 minutos máximo de vida
+
+
 func _process(delta: float) -> void:
 	# ── FPS Adaptativo ──
 	var real_delta: float = delta / maxf(Engine.time_scale, 0.0001)
@@ -98,9 +103,34 @@ func _process(delta: float) -> void:
 		_update_lod_levels()
 		if _villager_mm and _villager_mm.has_method("update_instances"):
 			_villager_mm.update_instances(villagers)
+	
+	# BUG-C2 fix: limpieza periódica de pilas de recursos huérfanas
+	_pile_cleanup_timer -= delta
+	if _pile_cleanup_timer <= 0.0:
+		_pile_cleanup_timer = PILE_CLEANUP_INTERVAL
+		_cleanup_old_piles()
 	# Contagio — NO cada frame, cada 60 frames (~1 segundo)
 	if Engine.get_frames_drawn() % 60 == 0:
 		_process_contagion()
+
+func _cleanup_old_piles() -> void:
+	"""BUG-C2 fix: eliminar pilas de recursos huérfanas después de PILE_MAX_AGE segundos."""
+	var now: float = Time.get_ticks_msec() / 1000.0
+	var piles = get_tree().get_nodes_in_group("resource_piles")
+	var cleaned: int = 0
+	for pile in piles:
+		if not is_instance_valid(pile): continue
+		var age: float = now - pile.get_meta("spawn_time", now)
+		if age > PILE_MAX_AGE:
+			# Devolver recurso al pool global
+			var res_type: String = pile.get_meta("resource_type", "wood")
+			var amount: int = pile.get_meta("resource_amount", 0)
+			if amount > 0 and _gm:
+				_gm.add_resource(res_type, amount)
+			pile.queue_free()
+			cleaned += 1
+	if cleaned > 0 and OS.is_debug_build():
+		print("[PileCleanup] 🧹 %d pilas antiguas eliminadas y recursos devueltos" % cleaned)
 
 
 func _update_lod_levels() -> void:
@@ -556,8 +586,7 @@ func load_villagers(data: Array) -> void:
 		
 		_used_names.append(villager.villager_name)
 		
-		# Esperar para que _ready() se ejecute
-		await get_tree().process_frame
+		# add_child() calls _ready() synchronously inside Godot 4 when parent is in tree.
 		
 		# Deserializar estado
 		if villager.has_method("deserialize"):

@@ -110,11 +110,22 @@ func get_precise_hour() -> float:
 
 
 # ── Recursos ─────────────────────────────────────────────
-func add_resource(type: String, amount: int) -> void:
+func add_resource(type: String, amount: int) -> int:
 	if not resources.has(type):
 		resources[type] = 0
-	resources[type] = mini(resources[type] + amount, get_storage_cap(type))
+		
+	var current: int = resources[type]
+	var max_cap: int = get_storage_cap(type)
+	var space: int = max_cap - current
+	
+	if space <= 0:
+		return amount
+		
+	var to_add: int = mini(amount, space)
+	resources[type] = current + to_add
 	emit_signal("resources_changed", resources)
+	
+	return amount - to_add
 
 func spend_resource(type: String, amount: int) -> bool:
 	if resources.get(type, 0) >= amount:

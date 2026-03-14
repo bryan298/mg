@@ -4,7 +4,7 @@ extends VillagerState
 var _hunger_before: float = 0.0
 
 func get_state_name() -> String: return "EATING"
-func get_state_enum() -> int: return 4 # State.EATING
+func get_state_enum() -> int: return villager.State.EATING
 
 func enter() -> void:
 	villager.velocity = Vector3.ZERO

@@ -26,10 +26,12 @@ var _walk_timer: float = 0.0
 var _action_timer: float = 0.0
 var _idle_timer: float = 0.0
 var _alert_sent: bool = false
+var _search_fail_count: int = 0 # BUG-B5 fix: contador de reintentos fallidos
 var _current_farm_idx: int = -1
 var _current_plot_idx: int = -1
 var _has_water: bool = false  # ¿Cargando agua?
 var _carrying_food_type: String = "vegetable"  # Tipo real de comida que carga
+var _farm_mgr: Node = null  # PERF-6 fix: caché de FarmManager
 
 const WALK_TIMEOUT: float = 35.0
 const TILL_DURATION: float = 3.0
@@ -58,22 +60,20 @@ func get_state_name() -> String:
 
 
 func get_state_enum() -> int:
-	# Reutilizamos enum slots del Forager ya que el farmer es similar
-	# Si quisieras enums separados, agregar FARMER_* al enum State de Villager3D
 	match phase:
-		Phase.SEARCH: return 29  # Nuevo: FARMER_SEARCH
-		Phase.WALK_TO_PLOT: return 30  # FARMER_WALK
-		Phase.TILLING: return 31  # FARMER_WORK
-		Phase.PLANTING: return 31
-		Phase.WALK_TO_WATER: return 30
-		Phase.WALK_TO_PLOT_WATER: return 30
-		Phase.WATERING: return 31
-		Phase.HARVESTING: return 31
-		Phase.CARRY_TO_HUT: return 32  # FARMER_RETURN
-		Phase.CARRY_TO_GRANARY: return 32
-		Phase.CLEARING: return 31
-		Phase.IDLE_AT_HUT: return 29
-	return 29
+		Phase.SEARCH: return villager.State.FARMER_SEARCH
+		Phase.WALK_TO_PLOT: return villager.State.FARMER_WALK
+		Phase.TILLING: return villager.State.FARMER_WORK
+		Phase.PLANTING: return villager.State.FARMER_WORK
+		Phase.WALK_TO_WATER: return villager.State.FARMER_WALK
+		Phase.WALK_TO_PLOT_WATER: return villager.State.FARMER_WALK
+		Phase.WATERING: return villager.State.FARMER_WORK
+		Phase.HARVESTING: return villager.State.FARMER_WORK
+		Phase.CARRY_TO_HUT: return villager.State.FARMER_RETURN
+		Phase.CARRY_TO_GRANARY: return villager.State.FARMER_RETURN
+		Phase.CLEARING: return villager.State.FARMER_WORK
+		Phase.IDLE_AT_HUT: return villager.State.FARMER_SEARCH
+	return villager.State.FARMER_SEARCH
 
 
 func enter() -> void:
@@ -81,10 +81,12 @@ func enter() -> void:
 	_alert_sent = false
 	_has_water = false
 	
+	# PERF-6 fix: cachear FarmManager
+	_farm_mgr = villager.get_node_or_null("/root/Main/FarmManager")
+	
 	# Determinar farm_idx del workplace
-	var farm_mgr = villager.get_node_or_null("/root/Main/FarmManager")
-	if farm_mgr and not villager.workplace_ref.is_empty():
-		_current_farm_idx = farm_mgr.get_farm_for_building(villager.workplace_ref)
+	if _farm_mgr and not villager.workplace_ref.is_empty():
+		_current_farm_idx = _farm_mgr.get_farm_for_building(villager.workplace_ref)
 	
 	# Si tiene cosecha de un ciclo interrumpido, llevarla primero
 	if villager.inventory.get("food", 0) > 0:
@@ -103,9 +105,8 @@ func enter() -> void:
 
 func exit() -> void:
 	# Liberar reservas al salir del estado
-	var farm_mgr = villager.get_node_or_null("/root/Main/FarmManager")
-	if farm_mgr:
-		farm_mgr.unreserve_all_for_villager(villager)
+	if _farm_mgr:
+		_farm_mgr.unreserve_all_for_villager(villager)
 
 
 func _get_hut_pos() -> Vector3:
@@ -501,6 +502,14 @@ func _phase_idle_at_hut(delta: float) -> VillagerState:
 		_idle_timer = 0.0
 		_alert_sent = false
 		villager._state_time = 0.0
+		_search_fail_count += 1
+		# BUG-B5 fix: después de 3 reintentos fallidos (~45s), abandonar granja
+		if _search_fail_count >= 3:
+			if OS.is_debug_build():
+				print("[🌾 %s] Sin tareas tras %d intentos → Idle" % [
+					villager.villager_name, _search_fail_count])
+			villager.state_timer = 2.0
+			return IdleState.new(villager)
 		phase = Phase.SEARCH
 	return null
 

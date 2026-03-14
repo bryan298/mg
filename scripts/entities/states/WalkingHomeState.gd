@@ -2,7 +2,7 @@ class_name WalkingHomeState
 extends VillagerState
 
 func get_state_name() -> String: return "WALKING_HOME"
-func get_state_enum() -> int: return 2 # State.WALKING_HOME
+func get_state_enum() -> int: return villager.State.WALKING_HOME
 
 func physics_update(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
@@ -23,12 +23,11 @@ func physics_update(delta: float) -> VillagerState:
 				villager.state_timer = 5.0
 				return RestingSitState.new(villager)
 			elif villager.needs.hunger < 40.0:
-				villager._try_eat()
-				# Bug #15 fix: si no pudo comer, ir a idle
-				if villager.state != villager.State.EATING:
-					villager.state_timer = 2.0
-					return IdleState.new(villager)
-				return null
+				var eat_st = villager._try_eat()
+				if eat_st != null:
+					return eat_st
+				villager.state_timer = 2.0
+				return IdleState.new(villager)
 			else:
 				villager.state_timer = 2.0
 				return IdleState.new(villager)

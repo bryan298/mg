@@ -2,25 +2,14 @@ class_name ExhaustedState
 extends VillagerState
 
 func get_state_name() -> String: return "EXHAUSTED"
-func get_state_enum() -> int: return 7 # State.EXHAUSTED
+func get_state_enum() -> int: return villager.State.EXHAUSTED
 
 func physics_update(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED * 0.5)
 	if villager._arrived():
-		# Intentar comer — _try_eat puede cambiar internamente a EatingState
-		var hunger_before: float = villager.needs.hunger
-		var state_before: VillagerState = villager.current_state
-		villager._try_eat()
-		
-		# Bug #55 fix: si _try_eat() cambió el estado internamente,
-		# retornar el nuevo estado para que _run_state haga el exit() correcto
-		if villager.current_state != state_before:
-			# _try_eat ya llamó _change_state, devolver null porque ya se transicionó
-			return null
-		
-		var ate: bool = villager.needs.hunger > hunger_before
-		if ate:
-			return null
+		var eat_st = villager._try_eat()
+		if eat_st != null:
+			return eat_st
 		
 		# No comió (sin comida), ir directo a descansar/dormir
 		var gm = villager._gm

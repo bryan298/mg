@@ -29,8 +29,11 @@ func generate_minimap_image() -> void:
 				var fv: float = w._forest_noise.get_noise_2d(wx, wz)
 				if fv > 0.1:
 					color = color.darkened(clampf((fv - 0.1) * 0.4, 0.0, 0.15))
-			
 			w._minimap_image.set_pixel(px, pz, color)
+		
+		# Yield occasionally
+		if px % 25 == 0:
+			await w.get_tree().process_frame
 	
 	# Marcar campamento
 	var cx: int = int(w._center.x / ws * w.MINIMAP_RES)

@@ -31,13 +31,13 @@ func get_state_name() -> String:
 
 func get_state_enum() -> int:
 	match phase:
-		Phase.SEARCH: return 25 # State.FORAGER_SEARCH
-		Phase.WALK: return 26 # State.FORAGER_WALK
-		Phase.GATHER: return 27 # State.FORAGER_GATHER
-		Phase.CARRY_TO_HUT: return 28 # State.FORAGER_RETURN
-		Phase.CARRY_TO_GRANARY: return 28
-		Phase.IDLE_AT_HUT: return 25
-	return 25
+		Phase.SEARCH: return villager.State.FORAGER_SEARCH
+		Phase.WALK: return villager.State.FORAGER_WALK
+		Phase.GATHER: return villager.State.FORAGER_GATHER
+		Phase.CARRY_TO_HUT: return villager.State.FORAGER_RETURN
+		Phase.CARRY_TO_GRANARY: return villager.State.FORAGER_RETURN
+		Phase.IDLE_AT_HUT: return villager.State.FORAGER_SEARCH
+	return villager.State.FORAGER_SEARCH
 
 
 func enter() -> void:
@@ -109,26 +109,32 @@ func physics_update(delta: float) -> VillagerState:
 	# Validar que la choza sigue existiendo
 	if villager.workplace_ref.is_empty() or not villager.workplace_ref.get("active", false):
 		if OS.is_debug_build():
-			print("[🫐 %s] Choza inválida → Idle" % villager.villager_name)
+			print("[🪶 %s] Choza inválida → Idle" % villager.villager_name)
 		villager.job = "idle"
 		villager.workplace_ref = {}
 		return IdleState.new(villager)
 	
+	var prev_phase: Phase = phase
+	var result: VillagerState = null
 	match phase:
 		Phase.SEARCH:
-			return _phase_search()
+			result = _phase_search()
 		Phase.WALK:
-			return _phase_walk(delta)
+			result = _phase_walk(delta)
 		Phase.GATHER:
-			return _phase_gather(delta)
+			result = _phase_gather(delta)
 		Phase.CARRY_TO_HUT:
-			return _phase_carry_to_hut(delta)
+			result = _phase_carry_to_hut(delta)
 		Phase.CARRY_TO_GRANARY:
-			return _phase_carry_to_granary(delta)
+			result = _phase_carry_to_granary(delta)
 		Phase.IDLE_AT_HUT:
-			return _phase_idle_at_hut(delta)
+			result = _phase_idle_at_hut(delta)
 	
-	return null
+	# BUG-N6 fix: resetear anti-stuck timer cuando cambiamos de fase interna
+	if phase != prev_phase:
+		villager._state_time = 0.0
+	
+	return result
 
 
 # ═══════════════════════════════════════════════════════════

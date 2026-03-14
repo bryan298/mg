@@ -285,24 +285,36 @@ func _regrow_tree(tree_index: int) -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func get_nearest_tree(world_pos: Vector3, max_distance: float = 50.0) -> int:
-	"""Encontrar el árbol vivo más cercano."""
+	"""Encontrar el árbol vivo más cercano (optimizado con distance_squared)."""
 	var best_idx: int = -1
-	var best_dist: float = max_distance
+	var best_dist_sq: float = max_distance * max_distance
+	# PERF-7 fix: usar flat XZ + squared para evitar sqrt por cada árbol
+	var wx: float = world_pos.x
+	var wz: float = world_pos.z
 	for i in trees.size():
 		if trees[i].status != "alive": continue
-		var d: float = trees[i].position.distance_to(world_pos)
-		if d < best_dist:
-			best_dist = d
+		var tx: float = trees[i].position.x
+		var tz: float = trees[i].position.z
+		var dx: float = tx - wx
+		var dz: float = tz - wz
+		var d_sq: float = dx * dx + dz * dz
+		if d_sq < best_dist_sq:
+			best_dist_sq = d_sq
 			best_idx = i
 	return best_idx
 
 
 func get_trees_in_area(center: Vector3, radius: float) -> Array[int]:
-	"""Árboles vivos en un área circular."""
+	"""Árboles vivos en un área circular (optimizado)."""
 	var result: Array[int] = []
+	var r_sq: float = radius * radius
+	var cx: float = center.x
+	var cz: float = center.z
 	for i in trees.size():
 		if trees[i].status != "alive": continue
-		if trees[i].position.distance_to(center) <= radius:
+		var dx: float = trees[i].position.x - cx
+		var dz: float = trees[i].position.z - cz
+		if dx * dx + dz * dz <= r_sq:
 			result.append(i)
 	return result
 

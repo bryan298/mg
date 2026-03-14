@@ -329,14 +329,19 @@ func get_site_needing_builders() -> Dictionary:
 
 func get_nearest_building(pos: Vector3, btype: String = "") -> Dictionary:
 	var best: Dictionary = {}
-	var best_dist: float = INF
+	var best_dist_sq: float = INF
+	var px: float = pos.x
+	var pz: float = pos.z
 	for b in placed_buildings:
 		if not b["active"]: continue
 		if btype != "" and b["type"] != btype: continue
-		var d: float = pos.distance_to(b["position"])
-		if d < best_dist:
+		var bpos: Vector3 = b["position"]
+		var dx: float = bpos.x - px
+		var dz: float = bpos.z - pz
+		var d_sq: float = dx * dx + dz * dz
+		if d_sq < best_dist_sq:
 			best = b
-			best_dist = d
+			best_dist_sq = d_sq
 	return best
 
 func get_camp_pos() -> Vector3:
@@ -428,11 +433,23 @@ func demolish_building(building: Dictionary) -> bool:
 		for v in vm.villagers:
 			if not is_instance_valid(v) or not v.is_alive: continue
 			if v.home_ref == building:
+				# BUG-E1 fix: si estaban durmiendo, hacerlos visibles
+				v._set_visible(true)
+				# Forzar salida de estado actual (puede ser SleepingState)
+				if v.current_state and v.current_state.has_method("exit"):
+					v.current_state.exit()
 				v.home_ref = {}
 				v.home_pos = vm._camp_pos
+				v.state_timer = 1.0
+				var IdleStateClass = load("res://scripts/entities/states/IdleState.gd")
+				if IdleStateClass:
+					v.state = v.State.IDLE
+					v.current_state = IdleStateClass.new(v)
+					v.current_state.enter()
 				# Buscar alternative housing
 				for b in placed_buildings:
 					if not b["active"]: continue
+					if b == building: continue  # No re-asignar al edificio demolido
 					if b["type"] in ["camp", "hut", "house", "stone_house"]:
 						var cap: int = b["data"].get("provides", {}).get("housing", 0)
 						var occupants: Array = b.get("occupants", [])

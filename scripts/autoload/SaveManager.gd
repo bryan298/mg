@@ -35,7 +35,7 @@ func _process(delta: float) -> void:
 				# Iniciar la coroutine correctamente
 				_deferred_load(slot)
 	
-	# Auto-save — Bug #50 fix: usar game_speed para que autoguarde por tiempo de juego
+	# Auto-save
 	var gm_speed = get_node_or_null("/root/GameManager3D")
 	var speed_mult: float = gm_speed.game_speed if gm_speed else 1.0
 	_autosave_timer -= delta * maxf(speed_mult, 1.0)
@@ -142,7 +142,11 @@ func load_game(slot: int = 0) -> bool:
 		push_error("[SaveManager] JSON inválido: %s" % json.get_error_message())
 		return false
 	
-	var data: Dictionary = json.data
+	var data = json.data
+	# EDGE-N2 fix: validar que el JSON root sea un Dictionary
+	if not data is Dictionary:
+		push_error("[SaveManager] JSON root no es un Dictionary")
+		return false
 	var sv: int = data["save_version"] if data.has("save_version") else 0
 	if sv != SAVE_VERSION:
 		push_warning("[SaveManager] Versión de save diferente: %d vs %d" % [sv, SAVE_VERSION])

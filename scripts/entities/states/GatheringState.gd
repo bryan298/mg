@@ -16,10 +16,17 @@ func get_state_name() -> String:
 
 func get_state_enum() -> int:
 	match phase:
-		Phase.WALK: return 9 # State.GATHERING_WALK
-		Phase.PICKUP: return 10 # State.GATHERING_PICKUP
-		Phase.RETURN: return 11 # State.GATHERING_RETURN
-	return 9
+		Phase.WALK: return villager.State.GATHERING_WALK
+		Phase.PICKUP: return villager.State.GATHERING_PICKUP
+		Phase.RETURN: return villager.State.GATHERING_RETURN
+	return villager.State.GATHERING_WALK
+
+
+func exit() -> void:
+	# Liberar reserva de pila al salir del estado
+	if villager._work:
+		villager._work.unreserve_pile()
+
 
 func physics_update(delta: float) -> VillagerState:
 	match phase:
@@ -42,6 +49,9 @@ func physics_update(delta: float) -> VillagerState:
 		Phase.PICKUP:
 			villager.velocity = Vector3.ZERO
 			if villager.state_timer <= 0.0:
+				# Liberar reserva antes de recoger (la pila dejará de existir)
+				if villager._work:
+					villager._work.unreserve_pile()
 				villager._pickup_ground_resources()
 				if villager._has_inventory():
 					villager._target_pos = villager._camp_pos

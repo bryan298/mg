@@ -2,7 +2,7 @@ class_name WanderingState
 extends VillagerState
 
 func get_state_name() -> String: return "WANDERING"
-func get_state_enum() -> int: return 1 # State.WANDERING
+func get_state_enum() -> int: return villager.State.WANDERING
 
 func physics_update(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)

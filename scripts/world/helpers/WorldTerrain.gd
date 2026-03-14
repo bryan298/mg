@@ -3,6 +3,7 @@ extends RefCounted
 ## ═══════════════════════════════════════════════════════════
 ##  WorldTerrain.gd — Malla de Terreno Chunked (sin LOD)
 ##  4×4 = 16 chunks para frustum culling, resolución uniforme
+##  PERF-11: Async con yields para evitar congelar la ventana
 ## ═══════════════════════════════════════════════════════════
 
 var w: Variant # Referencia a WorldGenerator3D
@@ -13,7 +14,7 @@ func _init(world) -> void:
 func build_terrain_mesh() -> void:
 	var ws: float = w.world_size * 2.0
 	var chunk_count: int = 4 # 4×4 = 16 chunks
-	var chunk_res: int = 50 # 50 quads por chunk
+	var chunk_res: int = 32 # 32 quads por chunk (optimizado de 50)
 	var chunk_size: float = ws / float(chunk_count)
 	var step: float = chunk_size / float(chunk_res)
 	
@@ -85,10 +86,13 @@ func build_terrain_mesh() -> void:
 			mi.material_override = mat
 			w._terrain_node.add_child(mi)
 			mi.create_trimesh_collision()
+			
+			# ── Ceder frame DESPUÉS de CADA chunk para evitar freeze ──
+			await w.get_tree().process_frame
 	
 	if OS.is_debug_build():
-		print("[World] 🗺️ Terreno: %d chunks (%dx%d), quads bajo agua eliminados" % [
-		chunk_count * chunk_count, chunk_count, chunk_count])
+		print("[World] 🗺️ Terreno: %d chunks (%dx%d), res=%d quads/chunk" % [
+		chunk_count * chunk_count, chunk_count, chunk_count, chunk_res])
 	
 	# ══ NavigationRegion3D — pathfinding para entidades ══
 	var nav_region := NavigationRegion3D.new()
@@ -104,6 +108,8 @@ func build_terrain_mesh() -> void:
 	nav_mesh.filter_walkable_low_height_spans = true
 	nav_region.navigation_mesh = nav_mesh
 	w._terrain_node.add_child(nav_region)
-	nav_region.bake_navigation_mesh(false)
+	# Fire-and-forget: hornear en hilo secundario SIN await
+	# El NavMesh estará listo antes de que los aldeanos lo necesiten
+	nav_region.bake_navigation_mesh(true)
 	if OS.is_debug_build():
-		print("[World] 🗺️ NavigationMesh bakeado para pathfinding")
+		print("[World] 🗺️ NavigationMesh baking en hilo secundario...")
