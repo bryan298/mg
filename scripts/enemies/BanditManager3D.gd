@@ -270,6 +270,8 @@ func deserialize(data: Dictionary) -> void:
 		))
 		bandit.set("health", bd.get("health", 50.0))
 		bandit.set("max_health", bd.get("max_health", bd.get("health", 50.0)))
+		# BUG-NEW2 fix: restaurar estado del bandido (APPROACHING, FIGHTING, FLEEING, etc.)
+		bandit.set("state", bd.get("state", 0))
 		
 		add_child(bandit)
 		bandit.global_position = Vector3(

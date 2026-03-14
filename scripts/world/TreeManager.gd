@@ -54,6 +54,10 @@ var _stump_scenes: Array[PackedScene] = []
 var _falling_trees: Array[int] = [] # Índices de árboles cayendo
 var _regrowing_stumps: Array[int] = [] # Índices de tocones regenerándose
 
+# OPT-1: Spatial hash grid para búsquedas O(1) de árboles
+const TREE_GRID_CELL: float = 20.0  # Tamaño de celda del grid
+var _tree_grid: Dictionary = {}  # Vector2i -> Array[int] (índices de árboles vivos)
+
 var _initialized: bool = false
 
 
@@ -128,6 +132,9 @@ func _initialize_tree_data() -> void:
 				"stump_node": null,
 			})
 	
+	# OPT-1: construir grid spatial una vez
+	_rebuild_tree_grid()
+	
 	if OS.is_debug_build():
 		var oaks: int = 0; var pines: int = 0; var birch: int = 0
 		for t in trees:
@@ -135,8 +142,37 @@ func _initialize_tree_data() -> void:
 				WoodType.OAK: oaks += 1
 				WoodType.PINE: pines += 1
 				WoodType.BIRCH: birch += 1
-		print("[Árboles] 🌳 Total: %d (Roble:%d Pino:%d Abedul:%d)" % [
-			trees.size(), oaks, pines, birch])
+		print("[Árboles] 🌳 Total: %d (Roble:%d Pino:%d Abedul:%d) Grid: %d celdas" % [
+			trees.size(), oaks, pines, birch, _tree_grid.size()])
+
+
+func _rebuild_tree_grid() -> void:
+	"""OPT-1: Construir spatial hash grid completo para búsquedas O(1)."""
+	_tree_grid.clear()
+	for i in trees.size():
+		if trees[i].status == "alive":
+			var key: Vector2i = _grid_key(trees[i].position)
+			if not _tree_grid.has(key):
+				_tree_grid[key] = []
+			_tree_grid[key].append(i)
+
+
+func _grid_key(pos: Vector3) -> Vector2i:
+	return Vector2i(int(floorf(pos.x / TREE_GRID_CELL)), int(floorf(pos.z / TREE_GRID_CELL)))
+
+
+func _update_grid_for_tree(tree_index: int, add: bool) -> void:
+	"""Actualizar grid al talar (add=false) o regenerar (add=true) un árbol."""
+	var pos: Vector3 = trees[tree_index].position
+	var key: Vector2i = _grid_key(pos)
+	if add:
+		if not _tree_grid.has(key):
+			_tree_grid[key] = []
+		if tree_index not in _tree_grid[key]:
+			_tree_grid[key].append(tree_index)
+	else:
+		if _tree_grid.has(key):
+			_tree_grid[key].erase(tree_index)
 
 
 func _process(delta: float) -> void:
@@ -202,6 +238,8 @@ func harvest_tree(tree_index: int) -> Dictionary:
 	tree.fall_timer = 0.0
 	tree.fall_direction = randf() * TAU # Dirección aleatoria
 	_falling_trees.append(tree_index)
+	# OPT-1: remover del grid al talar
+	_update_grid_for_tree(tree_index, false)
 	
 	# Calcular yield y almacenarlo para _finish_harvest
 	var base: Dictionary = WOOD_YIELD[tree.wood_type]
@@ -267,6 +305,8 @@ func _regrow_tree(tree_index: int) -> void:
 	# Restaurar a tamaño completo después
 	# (TODO: animación gradual de crecimiento)
 	tree.status = "alive"
+	# OPT-1: re-agregar al grid al regenerar
+	_update_grid_for_tree(tree_index, true)
 	
 	# Restaurar transform original después de un momento
 	# Bug #31 fix: guard contra scene changes durante el await
@@ -285,22 +325,29 @@ func _regrow_tree(tree_index: int) -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func get_nearest_tree(world_pos: Vector3, max_distance: float = 50.0) -> int:
-	"""Encontrar el árbol vivo más cercano (optimizado con distance_squared)."""
+	"""Encontrar el árbol vivo más cercano usando spatial hash O(1)."""
 	var best_idx: int = -1
 	var best_dist_sq: float = max_distance * max_distance
-	# PERF-7 fix: usar flat XZ + squared para evitar sqrt por cada árbol
 	var wx: float = world_pos.x
 	var wz: float = world_pos.z
-	for i in trees.size():
-		if trees[i].status != "alive": continue
-		var tx: float = trees[i].position.x
-		var tz: float = trees[i].position.z
-		var dx: float = tx - wx
-		var dz: float = tz - wz
-		var d_sq: float = dx * dx + dz * dz
-		if d_sq < best_dist_sq:
-			best_dist_sq = d_sq
-			best_idx = i
+	# OPT-1: solo buscar en celdas cercanas del grid
+	var cell_radius: int = ceili(max_distance / TREE_GRID_CELL)
+	var center_cx: int = int(floorf(wx / TREE_GRID_CELL))
+	var center_cz: int = int(floorf(wz / TREE_GRID_CELL))
+	for cx_off in range(-cell_radius, cell_radius + 1):
+		for cz_off in range(-cell_radius, cell_radius + 1):
+			var key := Vector2i(center_cx + cx_off, center_cz + cz_off)
+			if not _tree_grid.has(key): continue
+			for i in _tree_grid[key]:
+				if trees[i].status != "alive": continue
+				var tx: float = trees[i].position.x
+				var tz: float = trees[i].position.z
+				var dx: float = tx - wx
+				var dz: float = tz - wz
+				var d_sq: float = dx * dx + dz * dz
+				if d_sq < best_dist_sq:
+					best_dist_sq = d_sq
+					best_idx = i
 	return best_idx
 
 

@@ -29,34 +29,13 @@ func enter() -> void:
 func physics_update(delta: float) -> VillagerState:
 	_timeout -= delta
 	if _timeout <= 0.0:
-		if _amount_carrying > 0:
-			var gm_timeout = villager._gm
-			# Bug #100 fix: devolver comida al FoodManager, no solo al HUD
-			if _resource_type == "food":
-				var fm_ret = villager._fm
-				if fm_ret and fm_ret.has_method("add_food_to_village"):
-					fm_ret.add_food_to_village("generic", _amount_carrying)
-				elif gm_timeout:
-					gm_timeout.add_resource(_resource_type, _amount_carrying)
-			elif gm_timeout:
-				gm_timeout.add_resource(_resource_type, _amount_carrying)
+		_return_to_global_pool()
 		villager.state_timer = 2.0
 		return IdleState.new(villager)
 	
 	# BUG-M2 fix: validar que la casa siga activa ANTES de ambas fases
 	if villager.home_ref.is_empty() or not villager.home_ref.get("active", false):
-		if _amount_carrying > 0:
-			# Casa destruida — devolver recursos recogidos al pool global
-			if _resource_type == "food":
-				var fm_ret = villager._fm
-				if fm_ret and fm_ret.has_method("add_food_to_village"):
-					fm_ret.add_food_to_village("generic", _amount_carrying)
-				else:
-					var gm_ret = villager._gm
-					if gm_ret: gm_ret.add_resource(_resource_type, _amount_carrying)
-			else:
-				var gm_ret = villager._gm
-				if gm_ret: gm_ret.add_resource(_resource_type, _amount_carrying)
+		_return_to_global_pool()
 		villager.state_timer = 2.0
 		return IdleState.new(villager)
 	
@@ -116,19 +95,7 @@ func physics_update(delta: float) -> VillagerState:
 	elif _phase == 1:
 		# Validar que la casa sigue activa
 		if villager.home_ref.is_empty() or not villager.home_ref.get("active", false):
-			# Casa destruida — devolver recurso al global
-			if _amount_carrying > 0:
-				# Bug #100 fix: devolver comida al FoodManager, no solo al HUD
-				if _resource_type == "food":
-					var fm_ret = villager._fm
-					if fm_ret and fm_ret.has_method("add_food_to_village"):
-						fm_ret.add_food_to_village("generic", _amount_carrying)
-					else:
-						var gm_ret2 = villager._gm
-						if gm_ret2: gm_ret2.add_resource(_resource_type, _amount_carrying)
-				else:
-					var gm_ret = villager._gm
-					if gm_ret: gm_ret.add_resource(_resource_type, _amount_carrying)
+			_return_to_global_pool()
 			villager.state_timer = 2.0
 			return IdleState.new(villager)
 		villager._move_toward_target(delta, villager.BASE_SPEED)
@@ -147,16 +114,32 @@ func physics_update(delta: float) -> VillagerState:
 						gm_ref.emit_signal("notification", "%s %s abasteció %s en su hogar" % [icon, villager.villager_name, _resource_type], "info")
 				# Devolvemos lo sobrante al global (ej. techo lleno)
 				if left > 0:
-					# Bug #100 fix: devolver comida al FoodManager
-					if _resource_type == "food":
-						var fm_ret2 = villager._fm
-						if fm_ret2 and fm_ret2.has_method("add_food_to_village"):
-							fm_ret2.add_food_to_village("generic", left)
-						elif gm_ref:
-							gm_ref.add_resource(_resource_type, left)
-					elif gm_ref:
-						gm_ref.add_resource(_resource_type, left)
+					_return_amount_to_pool(left)
+			_amount_carrying = 0
 			villager.state_timer = 2.0
 			return IdleState.new(villager)
 			
 	return null
+
+
+## ═══════════════════════════════════════════════════════════
+##  DRY: helpers para devolver recursos al pool global
+## ═══════════════════════════════════════════════════════════
+
+func _return_to_global_pool() -> void:
+	"""Devolver todos los recursos que carga al pool global (timeout/casa destruida)."""
+	if _amount_carrying <= 0: return
+	_return_amount_to_pool(_amount_carrying)
+	_amount_carrying = 0
+
+
+func _return_amount_to_pool(amount: int) -> void:
+	"""Devolver una cantidad específica al pool global."""
+	if amount <= 0: return
+	if _resource_type == "food":
+		var fm = villager._fm
+		if fm and fm.has_method("add_food_to_village"):
+			fm.add_food_to_village("generic", amount)
+			return
+	var gm = villager._gm
+	if gm: gm.add_resource(_resource_type, amount)

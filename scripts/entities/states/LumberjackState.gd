@@ -306,7 +306,7 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 			# Si sobró madera (choza llena), dejar en el suelo
 			var leftover: int = villager.inventory.get("wood", 0)
 			if leftover > 0:
-				villager._work.spawn_wood_pile(villager.global_position, leftover)
+				villager._spawn_wood_pile(villager.global_position, leftover)
 				villager.inventory.erase("wood")
 		
 		# Limpiar inventario

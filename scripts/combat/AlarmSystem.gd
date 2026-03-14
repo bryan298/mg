@@ -209,15 +209,27 @@ func toggle_alarm() -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func _auto_recruit_militia() -> void:
-	"""Reclutar aldeanos disponibles hasta llenar los slots del cuartel."""
+	"""Reclutar aldeanos disponibles hasta llenar los slots del cuartel.
+	GAMEPLAY fix: priorizar aldeanos mejor equipados para mayor efectividad."""
 	if not _vm: return
 	
+	# Recolectar candidatos elegibles
+	var candidates: Array = []
 	for v in _vm.villagers:
 		if not is_instance_valid(v) or not v.is_alive: continue
 		if v.is_militia: continue
 		if v.state == v.State.SLEEPING: continue
-		
-		# recruit_militia() ya verifica slots disponibles
+		if v.job == "watchman": continue  # Los vigías defienden desde la torre
+		candidates.append(v)
+	
+	# Ordenar por daño de arma descendente (los mejor equipados primero)
+	candidates.sort_custom(func(a, b):
+		var dmg_a: float = CombatData.WEAPONS.get(a.weapon, {}).get("damage", 0)
+		var dmg_b: float = CombatData.WEAPONS.get(b.weapon, {}).get("damage", 0)
+		return dmg_a > dmg_b
+	)
+	
+	for v in candidates:
 		var recruited: bool = v.recruit_militia()
 		if not recruited:
 			break  # Slots llenos
@@ -244,14 +256,9 @@ func _civilians_flee() -> void:
 		# Solo alterar a los que están al aire libre
 		if v.state in [v.State.SLEEPING, v.State.HIDING, v.State.FLEEING_WOLF, v.State.WALKING_HOME]:
 			continue
-		# BUG-B4 fix: salir del estado actual limpiamente (libera reservas de árboles, etc.)
-		if v.current_state and v.current_state.has_method("exit"):
-			v.current_state.exit()
-		# Enviar a casa
+		# BUG-C1 fix: usar _change_state() para transición atómica (libera reservas, pilas, árboles)
 		v._target_pos = v.home_pos if v.home_pos != Vector3.ZERO else _camp_pos
-		v.current_state = WALKING_HOME_STATE.new(v)
-		v.state = v.State.WALKING_HOME
-		v.current_state.enter()
+		v._change_state(WALKING_HOME_STATE.new(v))
 
 
 ## ═══════════════════════════════════════════════════════════

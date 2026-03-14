@@ -35,6 +35,9 @@ func _get_piles() -> Array:
 			_cached_piles = v.get_tree().get_nodes_in_group("resource_piles")
 		else:
 			_cached_piles = []
+	else:
+		# OPT-2 fix: filtrar pilas destruidas sin esperar TTL completo
+		_cached_piles = _cached_piles.filter(func(p): return is_instance_valid(p))
 	return _cached_piles
 
 

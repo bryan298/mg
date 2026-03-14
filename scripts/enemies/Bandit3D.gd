@@ -424,7 +424,7 @@ func _find_raid_target() -> void:
 
 
 func _steal_from_building() -> void:
-	"""Robar recursos del edificio."""
+	"""Robar recursos del edificio y del pool global si es almacén."""
 	if _target_building.is_empty(): return
 	if not _bm: return
 	
@@ -442,6 +442,18 @@ func _steal_from_building() -> void:
 			pantry[res] -= take
 			loot[res] = loot.get(res, 0) + take
 			stolen += take
+	
+	# GAMEPLAY: si es un almacén, también robar del pool global
+	var btype: String = _target_building.get("type", "")
+	if btype in ["storehouse", "granary"] and _gm and stolen < max_steal:
+		for res_key in ["wood", "stone", "food"]:
+			if stolen >= max_steal: break
+			var global_avail: int = _gm.resources.get(res_key, 0)
+			if global_avail > 0:
+				var take: int = mini(global_avail, max_steal - stolen)
+				_gm.spend_resource(res_key, take)
+				loot[res_key] = loot.get(res_key, 0) + take
+				stolen += take
 	
 	if stolen > 0 and _gm:
 		var icon: String = _target_building.get("data", {}).get("icon", "🏠")
@@ -536,13 +548,19 @@ func _arrived() -> bool:
 ## ═══════════════════════════════════════════════════════════
 
 func _find_palisade_blocking() -> Dictionary:
-	"""Buscar empalizada cercana en la dirección de movimiento."""
+	"""Buscar empalizada cercana en la dirección de movimiento.
+	OPT-3: usa distancia cuadrática para evitar sqrt por cada edificio."""
 	if not _bm: return {}
+	var px: float = global_position.x
+	var pz: float = global_position.z
+	var detect_sq: float = 36.0  # 6.0^2
 	for b in _bm.placed_buildings:
-		if not b.get("active", false): continue
 		if b.get("type") != "palisade": continue
-		var d: float = global_position.distance_to(b["position"])
-		if d < 6.0:  # Detectar a 6 unidades
+		if not b.get("active", false): continue
+		var bpos: Vector3 = b["position"]
+		var dx: float = bpos.x - px
+		var dz: float = bpos.z - pz
+		if dx * dx + dz * dz < detect_sq:
 			return b
 	return {}
 

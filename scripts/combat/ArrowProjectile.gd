@@ -26,6 +26,8 @@ const MAX_ARC: float = 8.0           # Arco máximo
 func _ready() -> void:
 	# Crear la mesh de la flecha
 	_build_arrow_mesh()
+	# VISUAL: Agregar trail de partículas para mayor visibilidad
+	_build_trail_particles()
 
 
 func launch(from: Vector3, target, damage: float) -> void:
@@ -101,6 +103,11 @@ func _process(delta: float) -> void:
 func _on_impact() -> void:
 	"""Impactar al objetivo."""
 	_active = false
+	
+	# Desactivar trail al impactar
+	var trail = get_node_or_null("TrailParticles")
+	if trail:
+		trail.emitting = false
 	
 	# Aplicar daño
 	if _target_node and is_instance_valid(_target_node):
@@ -202,3 +209,54 @@ func _build_arrow_mesh() -> void:
 		f_mat.albedo_color = Color(0.85, 0.25, 0.15)  # Rojo
 		feather.material_override = f_mat
 		add_child(feather)
+
+
+func _build_trail_particles() -> void:
+	"""VISUAL: Crear trail de partículas para mayor visibilidad de las flechas."""
+	var particles := GPUParticles3D.new()
+	particles.name = "TrailParticles"
+	particles.amount = 12
+	particles.lifetime = 0.4
+	particles.explosiveness = 0.0
+	particles.fixed_fps = 30
+	particles.visibility_aabb = AABB(Vector3(-2, -2, -2), Vector3(4, 4, 4))
+	
+	# Material de proceso
+	var process_mat := ParticleProcessMaterial.new()
+	process_mat.direction = Vector3(0, -1, 0)  # Hacia abajo (trail trasero)
+	process_mat.spread = 15.0
+	process_mat.initial_velocity_min = 0.2
+	process_mat.initial_velocity_max = 0.5
+	process_mat.gravity = Vector3(0, -1, 0)
+	process_mat.scale_min = 0.03
+	process_mat.scale_max = 0.06
+	process_mat.damping_min = 2.0
+	process_mat.damping_max = 4.0
+	# Fade de color: naranja brillante → transparente
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color(1.0, 0.7, 0.2, 0.8))  # Naranja brillante
+	gradient.add_point(0.5, Color(0.9, 0.4, 0.1, 0.4))  # Naranja oscuro
+	gradient.set_color(gradient.get_point_count() - 1, Color(0.5, 0.2, 0.0, 0.0))  # Fade out
+	var color_ramp := GradientTexture1D.new()
+	color_ramp.gradient = gradient
+	process_mat.color_ramp = color_ramp
+	particles.process_material = process_mat
+	
+	# Mesh de las partículas (esferas pequeñas)
+	var draw_mesh := SphereMesh.new()
+	draw_mesh.radius = 0.015
+	draw_mesh.height = 0.03
+	draw_mesh.radial_segments = 4
+	draw_mesh.rings = 2
+	particles.draw_pass_1 = draw_mesh
+	
+	# Material de renderizado con emisión
+	var draw_mat := StandardMaterial3D.new()
+	draw_mat.albedo_color = Color(1.0, 0.8, 0.3)
+	draw_mat.emission_enabled = true
+	draw_mat.emission = Color(1.0, 0.6, 0.1)
+	draw_mat.emission_energy_multiplier = 2.0
+	draw_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	draw_mesh.material = draw_mat
+	
+	add_child(particles)

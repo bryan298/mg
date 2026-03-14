@@ -660,6 +660,14 @@ func _die() -> void:
 	if current_state:
 		current_state.exit()
 		current_state = null
+	
+	# BUG-NEW1 fix: limpiar reservas de comida de la pantry del hogar
+	# Si el aldeano muere camino a comer, la reserva nunca se decrementaba
+	if _food:
+		_food.unreserve_home_ration()
+	# BUG-NEW1b fix: liberar pilas de recursos reservadas
+	if _work:
+		_work.unreserve_pile()
 		
 	var gm = _gm
 	var cod = needs.cause_of_death if needs.cause_of_death else "desconocida"
@@ -1005,6 +1013,10 @@ func deserialize(data: Dictionary) -> void:
 			"MILITIA_FIGHTING", "MILITIA_RETREATING"] and is_militia:
 		var rally: Vector3 = _camp_pos
 		_change_state(MilitiaState.new(self, rally, weapon, armor))
+	# VIGÍA fix: reconectar al estado WatchmanState si tenía torre asignada
+	elif saved_state_name in ["WATCHMAN_CLIMBING", "WATCHMAN_GUARDING"] and job == "watchman":
+		if not workplace_ref.is_empty() and workplace_ref.get("active", false):
+			_change_state(WatchmanState.new(self))
 	# Para estados de trabajo y otros, IdleState (default) re-decide automáticamente
 	
 	# Bug fix: _ready() randomizó gender y construyó el modelo ANTES de deserialize.

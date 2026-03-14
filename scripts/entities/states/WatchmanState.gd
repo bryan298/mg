@@ -200,18 +200,21 @@ func _scan_for_threats() -> void:
 			if alarm and alarm.has_method("report_threat"):
 				alarm.report_threat(bandit.global_position)
 			
-			# Primera detección = alerta
+			# BUG-NEW4 fix: usar cooldown interno en vez de lambda suelta con create_timer
+			# Evita timers huérfanos si la torre o el aldeano se destruyen
 			if not villager.get_meta("threat_reported", false):
 				villager.set_meta("threat_reported", true)
+				villager.set_meta("threat_report_time", Time.get_ticks_msec() / 1000.0)
 				var gm = villager._gm
 				if gm:
 					gm.emit_signal("notification",
 						"⚠️ %s avista enemigos desde la torre!" % villager.villager_name, "danger")
-				# Reset después de 30s
-				villager.get_tree().create_timer(30.0).timeout.connect(func():
-					if is_instance_valid(villager):
-						villager.set_meta("threat_reported", false)
-				)
+			else:
+				# Auto-reset después de 30s sin crear timer
+				var report_time: float = villager.get_meta("threat_report_time", 0.0)
+				var now: float = Time.get_ticks_msec() / 1000.0
+				if now - report_time > 30.0:
+					villager.set_meta("threat_reported", false)
 			return  # Una alerta por ciclo
 
 

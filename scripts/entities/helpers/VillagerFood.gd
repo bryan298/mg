@@ -126,7 +126,7 @@ func try_reserve_home_ration() -> bool:
 	if v.home_ref.is_empty() or not v.home_ref.has("pantry"): return false
 	# Solo casas reales reservan pantry; camp come del almacén global
 	var ht: String = v.home_ref.get("type", "")
-	if ht not in ["house", "stone_house"]: return false
+	if ht not in ["hut", "house", "stone_house"]: return false
 	
 	var pantry = v.home_ref["pantry"]
 	var food: int = pantry.get("food", 0)
