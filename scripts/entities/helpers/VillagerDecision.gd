@@ -79,50 +79,76 @@ func decide_action() -> void:
 		v._idle_time = 0.0
 		return
 	
-	# PRIORIDAD 1.5: VIGÍA CON GUARDIA NOCTURNA
+	# PRIORIDAD 1.5: VIGÍA — volver a la torre solo si necesidades OK
 	if v.job == "watchman" and not v.workplace_ref.is_empty() and v.workplace_ref.get("active", false):
-		if v.workplace_ref.get("night_guard", false) and v.needs.hunger >= 25.0 and v.needs.thirst >= 25.0:
+		if v.needs.hunger >= 30.0 and v.needs.thirst >= 25.0:
 			v._change_state(WatchmanState.new(v))
 			v._idle_time = 0.0
 			return
 	
-	# PRIORIDAD 1: Recoger pilas del suelo (solo aldeanos idle sin trabajo asignado)
-	# Bug #49 fix: los trabajadores deben priorizar su trabajo, no detenerse por pilas
-	if v.job == "idle":
-		var pile_pos: Vector3 = v._find_nearest_ground_pile()
-		if pile_pos != Vector3.ZERO:
-			v._target_pos = pile_pos
-			v._change_state(GatheringState.new(v))
-			v._idle_time = 0.0
-			return
+	
+	# (Recoger pilas se hace DESPUÉS de construcción — ver PRIORIDAD 5.5)
 	
 	# PRIORIDAD 2: Comer si hambre < 50% (50% probabilidad de decidir comer)
+	# PERO si no hay comida almacenada y hay pilas en el suelo, ir a recogerlas primero
 	if v.needs.hunger < 50.0 and v._eat_cooldown <= 0.0:
-		if randf() < 0.5: # El aldeano decide si quiere comer
+		# ¿Hay comida DISPONIBLE para comer? (Usar gm.resources, no FM interno que puede desincronizarse)
+		var has_food_stored: bool = false
+		var _gm_food = v._gm
+		if _gm_food:
+			has_food_stored = _gm_food.resources.get("food", 0) > 0
+		
+		# Si no hay comida almacenada Y hay pilas de comida en el suelo, ir a recogerlas
+		# (Cualquier nivel de hambre — la comida en el suelo se pudre si no se recoge)
+		if not has_food_stored and v.job == "idle":
+			# Buscar solo pilas de COMIDA, no cualquier pila
+			if v._work and v._work.has_ground_food_nearby():
+				var pile_pos: Vector3 = v._find_nearest_ground_pile()
+				if pile_pos != Vector3.ZERO:
+					v._target_pos = pile_pos
+					v._change_state(GatheringState.new(v))
+					v._idle_time = 0.0
+					return
+		
+		if randf() < 0.5 or v.needs.hunger < 25.0: # Urgente si hambre < 25
 			if v._food.try_reserve_home_ration():
 				v._target_pos = v.home_pos
 				v._change_state(FetchingFoodState.new(v))
 				v._idle_time = 0.0
 				return
+			elif has_food_stored:
+				# Casa sin comida pero hay en granero/camp → caminar al edificio con comida
+				var food_building_pos: Vector3 = _find_building_with_food(v)
+				if food_building_pos != Vector3.ZERO:
+					v._target_pos = food_building_pos
+					v._change_state(FetchingFoodState.new(v))
+					v._idle_time = 0.0
+					return
 			else:
+				# No hay comida en ningún edificio — comer lo que pueda (fallback)
 				var eat_st = v._try_eat()
 				if eat_st != null:
 					v._change_state(eat_st)
 					v._idle_time = 0.0
-					return  # Comió exitosamente
+					return
 	
-	# PRIORIDAD 3: Beber si sed < 40
-	if v.needs.thirst < 40.0:
+	# PRIORIDAD 3: Beber si sed < 20 (umbral bajo para no interrumpir trabajo)
+	if v.needs.thirst < 20.0:
 		v._target_pos = v._find_water_pos()
 		v._change_state(WaterState.new(v))
 		v._idle_time = 0.0
 		return
 	
-	# PRIORIDAD 4: Abastecer Casa (Manor Lords style) — ANTES del trabajo
-	# Sin esto, un trabajador NUNCA rellena su pantry → muere de hambre de noche
+	# PRIORIDAD 4: Abastecer Casa — SOLO si no hay construcción pendiente
+	var _has_construction: bool = false
+	if _bm:
+		for site in _bm.construction_sites:
+			if site.get("construction_state", "") in ["delivering", "building"]:
+				_has_construction = true
+				break
 	var gm_home = v._gm
 	var _home_type: String = v.home_ref.get("type", "")
-	if gm_home and _home_type in ["hut", "house", "stone_house"] and v.home_ref.has("pantry"):
+	if not _has_construction and gm_home and _home_type in ["hut", "house", "stone_house"] and v.home_ref.has("pantry"):
 		var pantry: Dictionary = v.home_ref["pantry"]
 		var storage_cap: Dictionary = v.home_ref.get("data", {}).get("storage", {})
 		
@@ -135,12 +161,15 @@ func decide_action() -> void:
 				v._idle_time = 0.0
 				return
 			
-			# 2. Comida
-			if pantry.get("food", 0) < storage_cap.get("food", 20) * 0.5 and gm_home.resources.get("food", 0) >= 2:
+			# 2. Comida — solo si hay SUFICIENTE en almacén (no agotar todo)
+			if pantry.get("food", 0) < storage_cap.get("food", 20) * 0.5 and gm_home.resources.get("food", 0) >= 10:
 				var target_pos = v.global_position # Default
 				if _bm:
-					var granary = _bm.get_nearest_building(v.global_position, "granary")
-					if not granary.is_empty(): target_pos = granary.get("position", target_pos)
+					# Buscar granero primero, si no hay usar camp
+					var food_bld = _bm.get_nearest_building(v.global_position, "granary")
+					if food_bld.is_empty():
+						food_bld = _bm.get_nearest_building(v.global_position, "camp")
+					if not food_bld.is_empty(): target_pos = food_bld.get("position", target_pos)
 				v._change_state(_FetchHomeScript.new(v, "food", target_pos))
 				v._idle_time = 0.0
 				return
@@ -149,8 +178,11 @@ func decide_action() -> void:
 			if pantry.get("wood", 0) < storage_cap.get("wood", 10) * 0.5 and gm_home.resources.get("wood", 0) >= 2:
 				var target_pos = v.global_position # Default
 				if _bm:
-					var store = _bm.get_nearest_building(v.global_position, "storehouse")
-					if not store.is_empty(): target_pos = store.get("position", target_pos)
+					# Buscar almacén primero, si no hay usar camp
+					var wood_bld = _bm.get_nearest_building(v.global_position, "storehouse")
+					if wood_bld.is_empty():
+						wood_bld = _bm.get_nearest_building(v.global_position, "camp")
+					if not wood_bld.is_empty(): target_pos = wood_bld.get("position", target_pos)
 				v._change_state(_FetchHomeScript.new(v, "wood", target_pos))
 				v._idle_time = 0.0
 				return
@@ -169,7 +201,9 @@ func decide_action() -> void:
 			"miner":
 				v._change_state(MinerState.new(v))
 			"watchman":
-				v._change_state(WatchmanState.new(v))
+				# No volver a la torre si tiene hambre/sed — primero satisfacer necesidades
+				if v.needs.hunger >= 30.0 and v.needs.thirst >= 25.0:
+					v._change_state(WatchmanState.new(v))
 			_:
 				pass # Profesión desconocida, caer al siguiente bloque
 		if v.state != v.State.IDLE: # Si un match cambió el estado, retornar
@@ -198,19 +232,21 @@ func decide_action() -> void:
 				v._idle_time = 0.0
 				return
 	
-	# PRIORIDAD 6: Recolección pasiva (idle mucho tiempo → recolectar recursos del suelo)
-	# Bug #3 fix: Solo si el aldeano NO tiene un trabajo asignado
-	# Bug #27 fix: NO usar LumberjackState sin workplace — buscar pilas o vagar
-	if v._idle_time > 10.0 and v.needs.energy > 30.0 and v.job == "idle":
+	# PRIORIDAD 5.5: Recoger pilas del suelo (DESPUÉS de construcción)
+	# Cualquier aldeano sin trabajo profesional activo puede recoger pilas
+	var _can_gather: bool = v.job == "idle" or v.workplace_ref.is_empty() or not v.workplace_ref.get("active", false)
+	if _can_gather:
+		var pile_pos: Vector3 = v._find_nearest_ground_pile()
+		if pile_pos != Vector3.ZERO:
+			v._target_pos = pile_pos
+			v._change_state(GatheringState.new(v))
+			v._idle_time = 0.0
+			return
+	
+	# PRIORIDAD 6: Si lleva mucho idle, vagar cerca del campamento
+	if v._idle_time > 10.0 and v.job == "idle":
 		v._idle_time = 0.0
 		if v.needs.age_category == "adult":
-			# Buscar pilas de recursos en el suelo más lejanas
-			var nearby_pile: Vector3 = v._find_nearest_ground_pile()
-			if nearby_pile != Vector3.ZERO:
-				v._target_pos = nearby_pile
-				v._change_state(GatheringState.new(v))
-				return
-			# Si no hay pilas, vagar cerca del campamento
 			var angle_r: float = randf() * TAU
 			v._target_pos = v._camp_pos + Vector3(cos(angle_r), 0, sin(angle_r)) * randf_range(5, 15)
 			if v._world:
@@ -242,3 +278,37 @@ func decide_action() -> void:
 		v._target_pos.y = v._world.get_height(v._target_pos.x, v._target_pos.z)
 	v._change_state(WanderingState.new(v))
 	v.state_timer = randf_range(4.0, 10.0)
+
+
+func _find_building_with_food(villager: CharacterBody3D) -> Vector3:
+	"""Buscar el edificio más cercano que tenga comida almacenada (granero > camp)."""
+	if not _bm: return Vector3.ZERO
+	var gm = villager._gm
+	if not gm: return Vector3.ZERO
+	
+	var best_pos: Vector3 = Vector3.ZERO
+	var best_dist: float = INF
+	
+	for b in _bm.placed_buildings:
+		var btype: String = b.get("type", "")
+		if btype not in ["granary", "camp"]: continue
+		if not b.get("active", false): continue
+		
+		# Verificar que tiene comida
+		var stored: Dictionary = b.get("stored", {})
+		var has_any_food: bool = false
+		for res_key in stored:
+			if res_key in gm.FOOD_TYPES and stored[res_key] > 0:
+				has_any_food = true
+				break
+		if not has_any_food: continue
+		
+		var d: float = villager.global_position.distance_to(b.get("position", Vector3.ZERO))
+		# Priorizar graneros (reducir distancia efectiva en 50%)
+		if btype == "granary":
+			d *= 0.5
+		if d < best_dist:
+			best_dist = d
+			best_pos = b.get("position", Vector3.ZERO)
+	
+	return best_pos

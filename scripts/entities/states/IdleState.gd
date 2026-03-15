@@ -8,6 +8,9 @@ func get_state_enum() -> int: return villager.State.IDLE
 func enter() -> void:
 	villager.velocity = Vector3.ZERO
 	villager._idle_time = 0.0
+	# Cooldown antes de decidir: evita micro-decisiones cada frame
+	if villager.state_timer <= 0.0:
+		villager.state_timer = 0.5
 	# Safety: depositar cualquier inventario pendiente al entrar en idle
 	if villager._has_inventory():
 		villager._deposit_inventory()

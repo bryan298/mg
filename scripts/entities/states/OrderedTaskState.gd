@@ -167,11 +167,22 @@ func _collect_resource() -> void:
 func _deposit_resource() -> void:
 	if _resource_amount <= 0: return
 	var v = villager
-	var gm = v.get_node_or_null("/root/GameManager3D")
-	if gm and "resources" in gm:
-		var res: Dictionary = gm.resources
-		res[_resource_carried] = res.get(_resource_carried, 0) + _resource_amount
-		gm.resources = res
+	
+	# Comida → FoodManager; materiales → GameManager.add_resource()
+	var food_types: Array[String] = ["berries", "apple", "cooked_meat", "vegetable", "bread",
+		"raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"]
+	
+	if _resource_carried in food_types:
+		var svc = v.get_node_or_null("/root/Services")
+		var fm = svc.food_manager if svc else null
+		if fm and fm.has_method("add_food_to_village"):
+			fm.add_food_to_village(_resource_carried, _resource_amount)
+		else:
+			var gm = v._gm
+			if gm: gm.add_resource("food", _resource_amount)
+	else:
+		var gm = v._gm
+		if gm: gm.add_resource(_resource_carried, _resource_amount)
 	
 	if OS.is_debug_build():
 		print("[Orden] %s depositó %d %s en el campamento" % [

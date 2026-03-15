@@ -438,26 +438,59 @@ func get_total_resource(mineral_type: MineralType) -> int:
 ## ═══════════════════════════════════════════════════════════
 
 func serialize() -> Array:
-	"""Guardar estado de cada depósito (remaining, depleted)."""
+	"""Guardar estado COMPLETO de cada depósito."""
 	var result: Array = []
 	for d in deposits:
 		result.append({
+			"px": d.position.x,
+			"py": d.position.y,
+			"pz": d.position.z,
+			"mineral_type": d.mineral_type,
 			"remaining": d.remaining,
+			"max_capacity": d.max_capacity,
+			"quality": d.quality,
 			"depleted": d.depleted,
+			"rock_count": d.get("rock_count", 3),
 		})
 	return result
 
 
 func deserialize(data: Array) -> void:
-	"""Restaurar estado de depósitos."""
-	if not _initialized: return
-	var count: int = mini(data.size(), deposits.size())
-	for i in count:
-		var entry: Dictionary = data[i]
-		deposits[i].remaining = entry.get("remaining", deposits[i].remaining)
-		deposits[i].depleted = entry.get("depleted", false)
+	"""Restaurar depósitos COMPLETOS desde datos guardados."""
+	# Inicializar mundo si no está listo
+	if not _world:
+		var svc = get_node_or_null("/root/Services")
+		if svc and svc.world_generator:
+			_world = svc.world_generator
+		if not _world:
+			_world = get_tree().get_first_node_in_group("world")
+		if not _world:
+			_world = get_node_or_null("/root/Main/WorldGenerator")
+	
+	# Reemplazar depósitos generados con los guardados
+	deposits.clear()
+	for entry in data:
+		var pos := Vector3(
+			entry.get("px", 0.0),
+			entry.get("py", 0.0),
+			entry.get("pz", 0.0)
+		)
+		deposits.append({
+			"position": pos,
+			"mineral_type": entry.get("mineral_type", MineralType.STONE),
+			"remaining": entry.get("remaining", 100),
+			"max_capacity": entry.get("max_capacity", 100),
+			"quality": entry.get("quality", 1),
+			"depleted": entry.get("depleted", false),
+			"rock_count": entry.get("rock_count", 3),
+		})
+	
+	_initialized = true
+	# Recrear marcadores visuales con los datos correctos
+	_create_markers()
+	
 	if OS.is_debug_build():
 		var depleted_count: int = 0
 		for d in deposits:
 			if d.depleted: depleted_count += 1
-		print("[Minerales] 🔄 Restaurados %d depósitos (%d agotados)" % [count, depleted_count])
+		print("[Minerales] 🔄 Restaurados %d depósitos (%d agotados)" % [deposits.size(), depleted_count])

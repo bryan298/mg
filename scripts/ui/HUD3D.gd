@@ -890,8 +890,15 @@ func _process(delta: float) -> void:
 			else:
 				_lbl_defense.add_theme_color_override("font_color", Color(0.72, 0.68, 0.58))
 		
-		var fm = get_node_or_null("/root/Main/FoodManager")
-		if fm: _lbl_food.text = str(fm.get_total_food_count())
+		# Comida: usar total de gm.resources que ya suma camp + granary
+		if _gm: _lbl_food.text = str(_gm.resources.get("food", 0))
+		
+		# ── Recursos (campamento + almacenes) ──
+		# recalc_resources() ya suma camp + storehouse + granary, solo usar el total
+		if _gm:
+			_gm.recalc_resources()
+			_lbl_wood.text = str(_gm.resources.get("wood", 0))
+			_lbl_stone.text = str(_gm.resources.get("stone", 0))
 		
 		if _panel_visible:
 			if _selected_villager:
@@ -1213,20 +1220,9 @@ func _try_cancel_construction() -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func _on_resources_changed(res: Dictionary) -> void:
-	var total_wood: int = res.get("wood", 0)
-	var total_stone: int = res.get("stone", 0)
-	# Solo sumar de almacenes y graneros
-	var svc = get_node_or_null("/root/Services")
-	var bm = svc.building_manager if svc else get_node_or_null("/root/Main/BuildingManager")
-	if bm:
-		for b in bm.placed_buildings:
-			var btype: String = b.get("type", "")
-			if btype in ["storehouse", "granary"]:
-				var stored: Dictionary = b.get("stored", {})
-				total_wood += stored.get("wood", 0)
-				total_stone += stored.get("stone", 0)
-	_lbl_wood.text = str(total_wood)
-	_lbl_stone.text = str(total_stone)
+	# recalc_resources() ya suma camp + storehouse + granary, usar directamente
+	_lbl_wood.text = str(res.get("wood", 0))
+	_lbl_stone.text = str(res.get("stone", 0))
 
 
 func _on_notification(message: String, type: String) -> void:

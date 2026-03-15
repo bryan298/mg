@@ -32,20 +32,20 @@ func _init(v: CharacterBody3D, site: Dictionary = {}) -> void:
 
 func enter() -> void:
 	if _site.is_empty() or not _bm:
-		# Bug #33 fix: vaciar para que physics_update transicione a Idle
 		_site = {}
 		return
 	
 	if _site_needs_resources():
 		if not _start_resource_delivery():
-			# BUG-A4 fix: no pudo iniciar entrega, vaciar para salir a Idle
-			_site = {}
+			# No hay recurso — cooldown y salir
+			villager.state_timer = 5.0
+			# NO blanquear _site aquí — exit() necesita la referencia para limpiar hauler
 	elif _site_needs_builders():
 		phase = Phase.WALK_TO_BUILD
 		villager._target_pos = _site["position"]
 	else:
-		# Bug #33 fix: no hay nada que hacer, marcar para salir
-		_site = {}
+		# No hay nada que hacer
+		villager.state_timer = 2.0
 
 
 func get_state_name() -> String:
@@ -105,6 +105,10 @@ func physics_update(delta: float) -> VillagerState:
 		return IdleState.new(villager)
 	
 	if _site.get("construction_state", "") in ["complete", "cancelled"]:
+		return IdleState.new(villager)
+	
+	# Si no tenemos site o _start_resource_delivery falló, salir limpiamente
+	if _site.is_empty() or (_carrying_res == "" and phase == Phase.WALK_TO_PICKUP):
 		return IdleState.new(villager)
 	
 	# Si el jugador pausó la construcción (max_builders = 0), salir
@@ -186,8 +190,7 @@ func physics_update(delta: float) -> VillagerState:
 				if _carrying_res != "" and villager.inventory.get(_carrying_res, 0) > 0:
 					var gm_ref = villager._gm
 					if gm_ref:
-						gm_ref.resources[_carrying_res] = gm_ref.resources.get(_carrying_res, 0) + 1
-						gm_ref.resources_changed.emit(gm_ref.resources)
+						gm_ref.add_resource(_carrying_res, 1)
 					villager.inventory.erase(_carrying_res)
 				_carrying_res = ""
 				return IdleState.new(villager)
@@ -206,7 +209,8 @@ func physics_update(delta: float) -> VillagerState:
 			# ¿Necesita más recursos?
 			if _site_needs_resources():
 				if not _start_resource_delivery():
-					# BUG-A4 fix: no pudo iniciar nueva entrega → Idle
+					# No hay recurso disponible — cooldown largo para no reintentar inmediato
+					villager.state_timer = 5.0
 					return IdleState.new(villager)
 				villager._state_time = 0.0
 			elif _site_needs_builders():
@@ -327,7 +331,12 @@ func _start_resource_delivery() -> bool:
 				break
 	
 	if _carrying_res == "":
-		return false # BUG-A4 fix: No hay recursos disponibles
+		# CRITICAL FIX: desregistrar hauler que no pudo encontrar recurso
+		# Sin esto, el hauler queda "fantasma" bloqueando plazas de construcción
+		if _bm and _bm.has_method("unregister_hauler"):
+			_bm.unregister_hauler(_site, villager)
+		_registered = false
+		return false
 	
 	# Reservar este recurso para que otro hauler no lo tome
 	if _bm and _bm.has_method("reserve_resource"):
@@ -344,11 +353,11 @@ func _find_nearest_storage(res_type: String) -> Vector3:
 	var best_pos: Vector3 = villager._camp_pos
 	var best_dist: float = villager.global_position.distance_to(villager._camp_pos)
 	
-	# Revisar almacenes y graneros
+	# Revisar almacenes, graneros y camp
 	if _bm:
 		for b in _bm.placed_buildings:
 			var btype: String = b.get("type", "")
-			if btype in ["storehouse", "granary"]:
+			if btype in ["camp", "storehouse", "granary"]:
 				var stored: Dictionary = b.get("stored", {})
 				if stored.get(res_type, 0) > 0:
 					var pos: Vector3 = b.get("position", Vector3.ZERO)

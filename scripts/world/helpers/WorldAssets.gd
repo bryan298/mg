@@ -63,6 +63,13 @@ func load_assets() -> void:
 		"plant_bush.glb", "plant_bushDetailed.glb", "plant_bushLarge.glb",
 		"plant_bushSmall.glb",
 	])
+	# ── Arbustos procedurales (generados con Blender) ──
+	var bp: String = "res://assets/bushes/"
+	_load_list(bp, w._bush_scenes, [
+		"bush_01_small_round.glb", "bush_02_medium_round.glb",
+		"bush_03_large_round.glb", "bush_04_small_cluster.glb",
+		"bush_05_berry_bush.glb", "bush_06_flat_shrub.glb",
+	])
 	_load_list(kp, w._grass_scenes, [
 		"grass.glb", "grass_large.glb", "grass_leafs.glb", "grass_leafsLarge.glb",
 	])

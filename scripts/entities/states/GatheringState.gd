@@ -54,7 +54,7 @@ func physics_update(delta: float) -> VillagerState:
 					villager._work.unreserve_pile()
 				villager._pickup_ground_resources()
 				if villager._has_inventory():
-					villager._target_pos = villager._camp_pos
+					villager._target_pos = _find_deposit_target()
 					_walk_timer = 0.0 # Resetear timer para RETURN
 					phase = Phase.RETURN
 					villager.state = villager.State.GATHERING_RETURN
@@ -74,3 +74,43 @@ func physics_update(delta: float) -> VillagerState:
 				return DepositingState.new(villager)
 	
 	return null
+
+
+func _find_deposit_target() -> Vector3:
+	"""Encontrar el edificio más cercano con espacio para el recurso que lleva."""
+	var gm = villager._gm
+	if not gm: return villager._camp_pos
+	
+	var bm = gm._get_bm()
+	if not bm: return villager._camp_pos
+	
+	# Determinar qué tipo de recurso lleva
+	var carry_type: String = ""
+	for key in villager.inventory:
+		if villager.inventory[key] > 0:
+			carry_type = key
+			break
+	if carry_type == "": return villager._camp_pos
+	
+	var best_pos: Vector3 = villager._camp_pos
+	var best_dist: float = INF
+	
+	for b in bm.placed_buildings:
+		if not gm._building_accepts(b, carry_type): continue
+		
+		# Verificar que tiene espacio
+		var cap: int = gm._get_building_cap(b, carry_type)
+		var current: int
+		if carry_type in gm.FOOD_TYPES:
+			current = gm._get_building_food_total(b)
+		else:
+			current = b.get("stored", {}).get(carry_type, 0)
+		if current >= cap: continue  # Lleno, skip
+		
+		var b_pos: Vector3 = b.get("position", villager._camp_pos)
+		var dist: float = villager.global_position.distance_to(b_pos)
+		if dist < best_dist:
+			best_dist = dist
+			best_pos = b_pos
+	
+	return best_pos

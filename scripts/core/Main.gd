@@ -137,7 +137,7 @@ func _ready() -> void:
 
 
 func _reset_global_resources() -> void:
-	"""Recursos globales empiezan en 0 — todo está en pilas del suelo."""
+	"""Todo en cero — los recursos están en pilas en el suelo."""
 	var gm = get_node_or_null("/root/GameManager3D")
 	if not gm: return
 	gm.resources["wood"] = 0
@@ -145,33 +145,37 @@ func _reset_global_resources() -> void:
 	gm.resources["food"] = 0
 	gm.resources["gold"] = 0
 	gm.resources["berries"] = 0
-	# Bug #29 fix: incluir "water" como recurso global (FetchingHomeState lo necesita)
-	gm.resources["water"] = 10  # Empezar con algo de agua
+	gm.resources["water"] = 0
 	gm.resources_changed.emit(gm.resources)
 	if OS.is_debug_build():
-		print("[Main] 💰 Recursos globales = 0 (todo en pilas del suelo)")
+		print("[Main] 💰 Camp vacío — todo en pilas en el suelo")
 
 
 func _spawn_starting_piles() -> void:
-	"""Pilas iniciales EXACTAS del proyecto 2D en el suelo cerca del camp."""
+	"""Pilas iniciales: materiales y comida en el suelo cerca del camp."""
 	if not world_generator: return
 	var camp_pos: Vector3 = world_generator.get_center()
 	camp_pos.y = world_generator.get_height(camp_pos.x, camp_pos.z)
 	
-	# ═══ MATERIALES (🪵40 🪨40) ═══
-	_create_pile("🪵", "wood", 40, camp_pos + Vector3(-5.0, 0, 2.5))
-	_create_pile("🪨", "stone", 40, camp_pos + Vector3(4.5, 0, 3.0))
+	# ═══ MATERIALES — lo que excede el cap del camp (460 de 500) ═══
+	_create_pile("🪵", "wood", 120, camp_pos + Vector3(-5.0, 0, 2.0))
+	_create_pile("🪵", "wood", 120, camp_pos + Vector3(-4.0, 0, 4.0))
+	_create_pile("🪵", "wood", 120, camp_pos + Vector3(-6.0, 0, 4.5))
+	_create_pile("🪵", "wood", 100, camp_pos + Vector3(-3.5, 0, 6.0))
+	_create_pile("🪨", "stone", 120, camp_pos + Vector3(5.0, 0, 2.0))
+	_create_pile("🪨", "stone", 120, camp_pos + Vector3(4.0, 0, 4.0))
+	_create_pile("🪨", "stone", 120, camp_pos + Vector3(6.0, 0, 4.5))
+	_create_pile("🪨", "stone", 100, camp_pos + Vector3(3.5, 0, 6.0))
 	
-
-	# ═══ COMIDA (🫐6 🍎4 🍖4 🥕3 🍞3 = 20 total) ═══
-	_create_pile("🫐", "berries", 6, camp_pos + Vector3(-3.0, 0, -3.5))
-	_create_pile("🍎", "apple", 4, camp_pos + Vector3(0.0, 0, -4.5))
-	_create_pile("🍖", "cooked_meat", 4, camp_pos + Vector3(3.0, 0, -3.5))
-	_create_pile("🥕", "vegetable", 3, camp_pos + Vector3(-2.0, 0, -5.5))
-	_create_pile("🍞", "bread", 3, camp_pos + Vector3(2.0, 0, -5.5))
+	# ═══ COMIDA (~300 total) ═══
+	_create_pile("🫐", "berries", 50, camp_pos + Vector3(-3.0, 0, -3.5))
+	_create_pile("🍎", "apple", 50, camp_pos + Vector3(0.0, 0, -4.5))
+	_create_pile("🍖", "cooked_meat", 60, camp_pos + Vector3(3.0, 0, -3.5))
+	_create_pile("🥕", "vegetable", 70, camp_pos + Vector3(-2.0, 0, -5.5))
+	_create_pile("🍞", "bread", 70, camp_pos + Vector3(2.0, 0, -5.5))
 	
 	if OS.is_debug_build():
-		print("[Main] 📦 Pilas en el suelo: 🪵40, 🪨40, 🫐6, 🍎4, 🍖4, 🥕3, 🍞3")
+		print("[Main] 📦 Pilas en suelo: 🪵460 🪨460 + comida ~300")
 
 
 func _create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> void:

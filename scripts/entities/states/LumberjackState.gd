@@ -349,6 +349,7 @@ func _phase_carry_to_storehouse(delta: float) -> VillagerState:
 			if gm and deposited > 0:
 				# BUG-16 fix: NO llamar gm.add_resource() — la madera ya está en
 				# storehouse["stored"]. Antes se duplicaba (mismo patrón que BUG-15).
+				gm.recalc_resources()
 				gm.game_notification.emit(
 					"📦 %s depositó 🪵×%d en el almacén" % [villager.villager_name, deposited], "success")
 			

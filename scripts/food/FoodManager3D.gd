@@ -40,17 +40,59 @@ func villager_eat(villager: Node) -> Dictionary:
 	# Bug #23 fix: verificar que el aldeano esté vivo
 	if not is_instance_valid(villager) or not villager.is_alive:
 		return {"success": false, "reason": "dead_villager"}
+	
+	# Si el storage interno está vacío, intentar re-sincronizar desde edificios
+	if not _village_storage.has_food():
+		_resync_from_buildings()
+	
 	if _village_storage.has_food():
 		var food = _village_storage.take_best_food(true)
 		if food:
 			var result: Dictionary = _apply_food_effects(villager, food)
-			# Actualizar contador global para el HUD
+			# Descontar del edificio también (sync dual storage)
 			var gm = get_node_or_null("/root/GameManager3D")
 			if gm:
-				gm.resources["food"] = get_total_food_count()
-				gm.resources_changed.emit(gm.resources)
+				# Intentar gastar el tipo específico del building.stored
+				var food_id: String = food.food_id
+				if not gm.spend_resource(food_id, 1):
+					# Fallback: intentar "food" genérico
+					gm.spend_resource("food", 1)
+				gm.recalc_resources()
 			return result
 	return {"success": false, "reason": "no_food"}
+
+
+var _resync_cooldown: float = 0.0
+
+func _resync_from_buildings() -> void:
+	"""Re-llenar _village_storage desde building.stored cuando está desincronizado.
+	Limpieza + rebuild completo para evitar duplicados."""
+	# Cooldown para no recalcular cada frame
+	var now: float = Time.get_ticks_msec() / 1000.0
+	if now - _resync_cooldown < 5.0: return
+	_resync_cooldown = now
+	
+	var gm = get_node_or_null("/root/GameManager3D")
+	if not gm: return
+	if gm.resources.get("food", 0) <= 0: return
+	
+	_sync_capacity()
+	
+	var bm = gm._get_bm()
+	if not bm: return
+	
+	# Limpiar storage interno ANTES de rellenar (evitar duplicados)
+	_village_storage.items.clear()
+	
+	# Recorrer edificios que almacenan comida (camp, granary)
+	for b in bm.placed_buildings:
+		var btype: String = b.get("type", "")
+		if btype not in ["camp", "granary"]: continue
+		if not b.get("active", false): continue
+		var stored: Dictionary = b.get("stored", {})
+		for res_key in stored:
+			if res_key in gm.FOOD_TYPES and stored[res_key] > 0:
+				_village_storage.add_food(res_key, stored[res_key])
 
 
 func _apply_food_effects(villager: Node, food) -> Dictionary:
@@ -89,12 +131,17 @@ func _apply_food_effects(villager: Node, food) -> Dictionary:
 
 
 func add_food_to_village(food_id: String, qty: int = 1) -> int:
-	var added: int = _village_storage.add_food(food_id, qty)
-	# Actualizar recursos globales
+	# Depositar comida en edificios via gm.add_resource()
 	var gm = get_node_or_null("/root/GameManager3D")
+	var added: int = 0
 	if gm:
-		gm.resources["food"] = get_total_food_count()
-		gm.resources_changed.emit(gm.resources)
+		var leftover: int = gm.add_resource(food_id, qty)
+		added = qty - leftover
+	else:
+		added = qty
+	# Mantener _village_storage en sync para tracking de tipos de comida
+	if added > 0:
+		_village_storage.add_food(food_id, added)
 	return added
 
 
@@ -103,7 +150,17 @@ func add_wolf_meat_drop() -> void:
 
 
 func get_total_food_count() -> int:
+	_sync_capacity()
 	return _village_storage.get_total_items()
+
+
+func _sync_capacity() -> void:
+	"""Sincronizar capacidad interna con la capacidad real de edificios."""
+	var gm = get_node_or_null("/root/GameManager3D")
+	if gm:
+		var real_cap: int = gm.get_storage_cap("food")
+		if real_cap > 0 and _village_storage.capacity != real_cap:
+			_village_storage.capacity = real_cap
 
 func get_village_storage():
 	return _village_storage
@@ -163,11 +220,10 @@ func deserialize(data: Dictionary) -> void:
 	total_spoiled_today = data.get("total_spoiled_today", 0)
 	total_food_eaten = data.get("total_food_eaten", 0)
 	
-	# Sincronizar con GameManager
+	# Recalcular totales del HUD desde edificios
 	var gm = get_node_or_null("/root/GameManager3D")
 	if gm:
-		gm.resources["food"] = get_total_food_count()
-		gm.resources_changed.emit(gm.resources)
+		gm.recalc_resources()
 	
 	if OS.is_debug_build():
 		print("[FoodMgr] ✅ Restaurados %d items de comida (total: %d)" % [items_data.size(), get_total_food_count()])

@@ -740,24 +740,100 @@ func get_nearest_road_point(pos: Vector3, max_dist: float = 8.0) -> Vector3:
 	return best_pos
 
 
-func get_nearest_road_point_to_target(from: Vector3, target: Vector3, max_dist: float = 10.0) -> Array:
-	"""Busca puntos de camino cercanos al origen y al destino.
-	Retorna [road_entry_point, road_exit_point] o [] si no conviene usar camino."""
-	var entry: Vector3 = get_nearest_road_point(from, max_dist)
-	if entry == Vector3.ZERO: return []
-	var exit: Vector3 = get_nearest_road_point(target, max_dist)
-	if exit == Vector3.ZERO: return []
-	# Solo usar camino si ahorra distancia (no es un desvío enorme)
+func get_nearest_road_point_to_target(from: Vector3, target: Vector3, max_dist: float = 20.0) -> Array:
+	"""Busca la RUTA COMPLETA por un camino entre origen y destino.
+	Retorna array de waypoints a lo largo del camino, o [] si no conviene usar camino."""
+	if placed_roads.is_empty(): return []
+	
+	# 1. Encontrar el mejor camino y los índices de entrada/salida
+	var best_road: Dictionary = {}
+	var best_entry_idx: int = -1
+	var best_exit_idx: int = -1
+	var best_total_cost: float = INF
+	
 	var direct_dist: float = Vector2(from.x, from.z).distance_to(Vector2(target.x, target.z))
-	var road_dist: float = (
-		Vector2(from.x, from.z).distance_to(Vector2(entry.x, entry.z)) +
-		Vector2(entry.x, entry.z).distance_to(Vector2(exit.x, exit.z)) +
-		Vector2(exit.x, exit.z).distance_to(Vector2(target.x, target.z))
-	)
-	# Solo usar camino si no es más de 40% más largo que directo
-	# (considerando el bonus de velocidad de 30%, el umbral es generoso)
-	if road_dist > direct_dist * 1.4: return []
-	return [entry, exit]
+	if direct_dist < 5.0: return [] # Muy cerca, no vale la pena usar camino
+	
+	for road in placed_roads:
+		var pts: Array = road.get("smooth_points", [])
+		if pts.size() < 4: continue
+		
+		# Encontrar punto más cercano al origen
+		var entry_idx: int = -1
+		var entry_dist: float = max_dist
+		var step: int = maxi(1, pts.size() / 40)
+		for i in range(0, pts.size(), step):
+			var d: float = Vector2(from.x, from.z).distance_to(Vector2(pts[i].x, pts[i].z))
+			if d < entry_dist:
+				entry_dist = d
+				entry_idx = i
+		if entry_idx < 0: continue
+		
+		# Encontrar punto más cercano al destino
+		var exit_idx: int = -1
+		var exit_dist: float = max_dist
+		for i in range(0, pts.size(), step):
+			var d: float = Vector2(target.x, target.z).distance_to(Vector2(pts[i].x, pts[i].z))
+			if d < exit_dist:
+				exit_dist = d
+				exit_idx = i
+		if exit_idx < 0: continue
+		
+		# No usar si entrada y salida están en el mismo punto
+		if abs(entry_idx - exit_idx) < 3: continue
+		
+		# Calcular costo total: caminar al camino + recorrer camino + caminar al destino
+		var road_segment_dist: float = 0.0
+		var lo: int = mini(entry_idx, exit_idx)
+		var hi: int = maxi(entry_idx, exit_idx)
+		var prev_p: Vector3 = pts[lo]
+		for k in range(lo + 1, hi + 1):
+			road_segment_dist += prev_p.distance_to(pts[k])
+			prev_p = pts[k]
+		
+		var total_cost: float = entry_dist + road_segment_dist + exit_dist
+		
+		# Solo usar si no es más de 50% más largo que directo
+		# (el bonus de velocidad 30% compensa bastante)
+		if total_cost > direct_dist * 1.5: continue
+		
+		if total_cost < best_total_cost:
+			best_total_cost = total_cost
+			best_road = road
+			best_entry_idx = entry_idx
+			best_exit_idx = exit_idx
+	
+	if best_road.is_empty(): return []
+	
+	# 2. Generar lista de waypoints a lo largo del camino
+	var road_pts: Array = best_road.get("smooth_points", [])
+	var waypoints: Array = []
+	
+	# Determinar dirección de recorrido
+	var start_idx: int = best_entry_idx
+	var end_idx: int = best_exit_idx
+	var direction: int = 1 if end_idx > start_idx else -1
+	
+	# Muestrear cada ~3 metros para no tener demasiados waypoints
+	const SAMPLE_DIST: float = 3.0
+	var accumulated: float = 0.0
+	var prev_pt: Vector3 = road_pts[start_idx]
+	waypoints.append(road_pts[start_idx]) # Punto de entrada
+	
+	var i: int = start_idx + direction
+	while (direction > 0 and i <= end_idx) or (direction < 0 and i >= end_idx):
+		accumulated += prev_pt.distance_to(road_pts[i])
+		if accumulated >= SAMPLE_DIST:
+			waypoints.append(road_pts[i])
+			accumulated = 0.0
+		prev_pt = road_pts[i]
+		i += direction
+	
+	# Siempre incluir el punto de salida
+	if waypoints.size() < 2 or waypoints[waypoints.size() - 1].distance_to(road_pts[end_idx]) > 1.0:
+		waypoints.append(road_pts[end_idx])
+	
+	return waypoints
 
 
 func delete_road(road_idx: int) -> void:

@@ -54,7 +54,7 @@ var _wolf_detect_timer: float = 0.0
 var _on_road: bool = false
 var _road_waypoints: Array = []  # Waypoints intermedios por camino
 var _final_target: Vector3 = Vector3.ZERO  # Destino real (después de waypoints)
-const MIN_ROAD_DIST: float = 12.0  # Distancia mínima para considerar usar camino
+const MIN_ROAD_DIST: float = 5.0   # Distancia mínima para considerar usar camino
 
 # Modelos 3D del aldeano medieval
 const VILLAGER_MODEL_MALE: String = "res://assets/characters/medieval_villager.glb"
@@ -480,11 +480,13 @@ func _change_state(new_state: VillagerState) -> void:
 		current_state.enter()
 		# BUG-C1 fix: auto-sincronizar el enum state desde el objeto
 		state = current_state.get_state_enum() as State
-		# Planificar ruta por camino para estados de movimiento
+		# Planificar ruta por camino para TODOS los estados de movimiento
 		if state in [State.WALKING_HOME, State.FETCHING_FOOD, State.FETCHING_WATER,
 			State.HAULING_TO_SITE, State.WANDERING, State.FETCHING_HOME,
 			State.FLEEING_WOLF, State.FARMER_WALK, State.MINER_WALK,
-			State.LUMBERJACK_WALK, State.FORAGER_WALK, State.GATHERING_WALK]:
+			State.LUMBERJACK_WALK, State.FORAGER_WALK, State.GATHERING_WALK,
+			State.GATHERING_RETURN, State.LUMBERJACK_RETURN, State.FORAGER_RETURN,
+			State.FARMER_RETURN, State.MINER_RETURN]:
 			_plan_road_route(_target_pos)
 
 func _run_state(delta: float, _speed: float) -> void:
@@ -855,6 +857,7 @@ func _move_toward_target(delta: float, spd: float) -> void:
 				# Waypoints terminados, ahora ir al destino final
 				_target_pos = _final_target
 				current_target = _final_target
+				_final_target = Vector3.ZERO  # Reset para que _arrived() use _target_pos
 			else:
 				current_target = _road_waypoints[0]
 	
@@ -879,8 +882,14 @@ func _move_toward_target(delta: float, spd: float) -> void:
 
 
 func _arrived() -> bool:
+	# Si estamos siguiendo waypoints de camino, NO hemos llegado al destino final
+	# (solo verificar contra el destino REAL, no contra el waypoint intermedio)
+	var dest: Vector3 = _target_pos
+	if not _road_waypoints.is_empty() or _final_target != Vector3.ZERO:
+		if _final_target != Vector3.ZERO:
+			dest = _final_target
 	var flat := Vector2(global_position.x, global_position.z)
-	var flat_t := Vector2(_target_pos.x, _target_pos.z)
+	var flat_t := Vector2(dest.x, dest.z)
 	return flat.distance_to(flat_t) < ARRIVAL_DIST
 
 
@@ -892,17 +901,34 @@ func _plan_road_route(dest: Vector3) -> void:
 	# Solo planificar para distancias largas
 	var direct_dist: float = Vector2(global_position.x, global_position.z).distance_to(
 		Vector2(dest.x, dest.z))
-	if direct_dist < MIN_ROAD_DIST: return
+	if direct_dist < MIN_ROAD_DIST:
+		if OS.is_debug_build() and villager_name == "Nora":
+			print("[Road] %s: dist %.1f < MIN_ROAD_DIST %.1f — skip" % [villager_name, direct_dist, MIN_ROAD_DIST])
+		return
 	
 	var road_placer = _main.get_node_or_null("RoadPlacement") if _main else null
-	if not road_placer: return
-	if not road_placer.has_method("get_nearest_road_point_to_target"): return
+	if not road_placer:
+		if OS.is_debug_build() and villager_name == "Nora":
+			print("[Road] %s: NO road_placer encontrado! _main=%s" % [villager_name, str(_main)])
+		return
+	if not road_placer.has_method("get_nearest_road_point_to_target"):
+		if OS.is_debug_build() and villager_name == "Nora":
+			print("[Road] %s: road_placer sin método get_nearest_road_point_to_target" % villager_name)
+		return
+	
+	if OS.is_debug_build() and villager_name == "Nora":
+		print("[Road] %s: buscando ruta, placed_roads=%d, dist=%.1f" % [villager_name, road_placer.placed_roads.size(), direct_dist])
 	
 	var route: Array = road_placer.get_nearest_road_point_to_target(global_position, dest)
-	if route.size() == 2:
-		_road_waypoints = [route[0], route[1]]
+	if route.size() >= 2:
+		_road_waypoints = route.duplicate()
 		# _target_pos apunta al primer waypoint, el destino real se guarda
 		_target_pos = route[0]
+		if OS.is_debug_build() and villager_name == "Nora":
+			print("[Road] %s: ✅ RUTA ENCONTRADA con %d waypoints" % [villager_name, route.size()])
+	else:
+		if OS.is_debug_build() and villager_name == "Nora":
+			print("[Road] %s: ❌ No se encontró ruta viable (route.size=%d)" % [villager_name, route.size()])
 
 
 func _set_visible(vis: bool) -> void:

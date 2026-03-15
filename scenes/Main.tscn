@@ -57,7 +57,7 @@ glow_hdr_threshold = 1.2
 glow_hdr_scale = 1.5
 fog_enabled = true
 fog_light_color = Color(0.78, 0.82, 0.88, 1)
-fog_density = 0.0002
+fog_density = 0.00003
 fog_sky_affect = 0.3
 volumetric_fog_enabled = false
 

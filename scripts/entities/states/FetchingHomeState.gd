@@ -46,12 +46,10 @@ func physics_update(delta: float) -> VillagerState:
 			var gm = villager._gm
 			var fetch_amount = 5 if _resource_type != "water" else 10
 			
-			# Bug #95 fix: para food, usar FoodManager en vez de gm.resources
 			if _resource_type == "food":
+				# Tomar comida del FoodManager Y descontarla de los edificios
 				var fm = villager._fm
 				if fm and fm.has_method("get_total_food_count") and fm.get_total_food_count() > 0:
-					# Bug #123 fix: en vez de take_best_food() en bucle (que descarta FoodItem3D),
-					# contar lo disponible y retirarlo de una vez
 					var available: int = fm.get_total_food_count()
 					var to_take: int = mini(fetch_amount, available)
 					var taken: int = 0
@@ -61,16 +59,21 @@ func physics_update(delta: float) -> VillagerState:
 							var item = storage.take_best_food(true)
 							if item:
 								taken += 1
+								# Bug #3 fix: descontar la comida del edificio también
+								if gm:
+									# Intentar gastar del tipo específico del item
+									var food_id: String = item.food_id if item.food_id != "" else "food"
+									if not gm.spend_resource(food_id, 1):
+										# Si no hay ese tipo en building.stored, intentar "food" genérico
+										gm.spend_resource("food", 1)
 							else:
 								break
-					if taken > 0:
-						# Sincronizar HUD
-						if gm:
-							gm.resources["food"] = fm.get_total_food_count()
-							gm.resources_changed.emit(gm.resources)
-						_amount_carrying = taken
-						_phase = 1
-						villager._target_pos = _home_pos
+						if taken > 0:
+							if gm:
+								gm.recalc_resources()
+							_amount_carrying = taken
+							_phase = 1
+							villager._target_pos = _home_pos
 					else:
 						villager.state_timer = 2.0
 						return IdleState.new(villager)
@@ -139,7 +142,8 @@ func _return_amount_to_pool(amount: int) -> void:
 	if _resource_type == "food":
 		var fm = villager._fm
 		if fm and fm.has_method("add_food_to_village"):
-			fm.add_food_to_village("generic", amount)
+			fm.add_food_to_village("food", amount)
 			return
 	var gm = villager._gm
 	if gm: gm.add_resource(_resource_type, amount)
+

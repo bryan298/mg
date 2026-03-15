@@ -182,12 +182,20 @@ func _complete_construction(site: Dictionary) -> void:
 			final_data["provides"] = {}
 		final_data["provides"]["housing"] = site["housing_total"]
 	
+	# Inicializar stored desde las keys de storage del BuildingData
+	var init_stored: Dictionary = {}
+	var storage_def: Dictionary = final_data.get("storage", {})
+	for key in storage_def:
+		init_stored[key] = 0
+	if init_stored.is_empty():
+		init_stored = {"wood": 0, "stone": 0}  # fallback
+	
 	var building: Dictionary = {
 		"type": site["type"],
 		"position": site["position"],
 		"data": final_data,
 		"active": true,
-		"stored": {"wood": 0, "stone": 0},
+		"stored": init_stored,
 		"workers": [] as Array,
 		"occupants": [] as Array,
 		"pantry": bm._make_pantry(site["type"]),
@@ -212,6 +220,16 @@ func _complete_construction(site: Dictionary) -> void:
 		gm.game_notification.emit("🏠 +%d viviendas disponibles" % provides["housing"], "success")
 	if provides.has("water") and gm:
 		gm.game_notification.emit("🪣 Pozo construido — agua fresca disponible", "success")
+	
+	# Granero: notificación (storage ya viene de BuildingData)
+	if provides.has("food_storage") and gm:
+		var bonus_cap: int = provides["food_storage"]
+		gm.game_notification.emit("🌾 Granero: +%d almacenamiento de comida" % bonus_cap, "success")
+	
+	# Almacén: notificación (storage ya viene de BuildingData)
+	if provides.has("storage") and gm:
+		var storage_bonus: int = provides["storage"]
+		gm.game_notification.emit("📦 Almacén: +%d capacidad de materiales" % storage_bonus, "success")
 	
 	if gm:
 		gm.game_notification.emit("✅ %s terminado" % data.get("name", site["type"]), "success")
@@ -280,33 +298,89 @@ func cancel_construction(site: Dictionary) -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func get_site_needing_resources() -> Dictionary:
+	"""Encuentra el MEJOR sitio para entregar recursos.
+	Prioriza: (1) sitios más cerca de completarse, (2) que tengan recursos disponibles."""
+	var gm = (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else bm.get_node_or_null("/root/GameManager3D")))
+	if not gm: return {}
+	
+	var best_site: Dictionary = {}
+	var best_score: float = -1.0
+	
 	for site in bm.construction_sites:
-		if site.get("construction_state", "") == "delivering":
-			var max_w: int = site.get("max_builders", 3)
-			if max_w <= 0: continue # Pausado por el jugador
-			
-			# Limpiar haulers inválidos
-			var haulers: Array = site.get("haulers", [])
-			var valid_haulers: Array = []
-			for h in haulers:
-				if is_instance_valid(h) and h.is_alive:
-					valid_haulers.append(h)
-			site["haulers"] = valid_haulers
-			
-			# Respetar max_builders del sitio
-			if valid_haulers.size() >= max_w:
+		if site.get("construction_state", "") != "delivering": continue
+		var max_w: int = site.get("max_builders", 3)
+		if max_w <= 0: continue # Pausado por el jugador
+		
+		# Limpiar haulers inválidos Y verificar que realmente están construyendo
+		var haulers: Array = site.get("haulers", [])
+		var valid_haulers: Array = []
+		for h in haulers:
+			if not is_instance_valid(h) or not h.is_alive:
 				continue
-			
-			var needed: Dictionary = site.get("resources_needed", {})
-			var delivered: Dictionary = site.get("resources_delivered", {})
-			var reserved: Dictionary = site.get("resources_reserved", {})
-			for res in needed:
-				var still_needed: int = needed[res] - delivered.get(res, 0) - reserved.get(res, 0)
-				if still_needed > 0:
-					var gm = (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else bm.get_node_or_null("/root/GameManager3D")))
-					if gm and gm.resources.get(res, 0) > 0:
-						return site
-	return {}
+			# CRITICAL: verificar que el hauler REALMENTE está en ConstructionState
+			# Si no, es un hauler fantasma — quitarlo
+			if h.current_state and h.current_state is ConstructionState:
+				valid_haulers.append(h)
+			# Si no está en ConstructionState, es un zombie — no lo añadimos
+		site["haulers"] = valid_haulers
+		
+		# Respetar max_builders del sitio
+		if valid_haulers.size() >= max_w:
+			continue
+		
+		# SAFETY: limpiar reservas fantasma si no hay haulers reales
+		# Las reservas solo existen mientras un hauler carga un recurso
+		if valid_haulers.is_empty():
+			var phantom_reserved: Dictionary = site.get("resources_reserved", {})
+			var has_phantom_reserve: bool = false
+			for res in phantom_reserved:
+				if phantom_reserved[res] > 0:
+					has_phantom_reserve = true
+					break
+			if has_phantom_reserve:
+				for res in phantom_reserved:
+					phantom_reserved[res] = 0
+				site["resources_reserved"] = phantom_reserved
+		
+		var needed: Dictionary = site.get("resources_needed", {})
+		var delivered: Dictionary = site.get("resources_delivered", {})
+		var reserved: Dictionary = site.get("resources_reserved", {})
+		
+		# ── Verificar que hay AL MENOS un recurso disponible para entregar ──
+		var has_deliverable: bool = false
+		var total_needed: int = 0
+		var total_fulfilled: int = 0
+		
+		for res in needed:
+			var still_needed: int = needed[res] - delivered.get(res, 0) - reserved.get(res, 0)
+			total_needed += needed[res]
+			total_fulfilled += mini(delivered.get(res, 0), needed[res])
+			if still_needed > 0 and gm.resources.get(res, 0) > 0:
+				has_deliverable = true
+		
+		# Si NO hay recursos disponibles para este sitio, SALTARLO
+		if not has_deliverable:
+			continue
+		
+		# ── Calcular puntuación: más cerca de completarse = mayor prioridad ──
+		# ratio = % de recursos ya entregados (0.0 a 1.0)
+		var completion_ratio: float = float(total_fulfilled) / float(maxi(total_needed, 1))
+		# Bonus: si solo le falta un tipo de recurso, priorizar aún más
+		var types_still_needed: int = 0
+		for res in needed:
+			if needed[res] - delivered.get(res, 0) > 0:
+				types_still_needed += 1
+		var focus_bonus: float = 0.0
+		if types_still_needed == 1:
+			focus_bonus = 0.3 # Solo le falta un tipo → casi listo
+		
+		var score: float = completion_ratio + focus_bonus
+		
+		if score > best_score:
+			best_score = score
+			best_site = site
+	
+	return best_site
 
 
 func get_site_needing_builders() -> Dictionary:
@@ -319,7 +393,9 @@ func get_site_needing_builders() -> Dictionary:
 			var valid: Array = []
 			for b in builders:
 				if is_instance_valid(b) and b.is_alive:
-					valid.append(b)
+					# Verificar que realmente está construyendo
+					if b.current_state and b.current_state is ConstructionState:
+						valid.append(b)
 			site["builders"] = valid
 			if valid.size() < max_w:
 				return site

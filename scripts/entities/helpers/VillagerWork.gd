@@ -6,7 +6,7 @@ extends RefCounted
 
 const _FoodDB = preload("res://scripts/food/FoodDatabase3D.gd")
 
-const FOOD_TYPES: Array[String] = ["berries", "apple", "cooked_meat", "vegetable", "bread", "raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"]
+const FOOD_TYPES: Array[String] = ["food", "berries", "apple", "cooked_meat", "vegetable", "bread", "raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"]
 
 var v: Variant # Referencia al villager
 
@@ -164,76 +164,111 @@ func find_tree_pos() -> Vector3:
 func pickup_ground_resources() -> void:
 	"""Recoger recursos de pilas del suelo."""
 	if not v.is_inside_tree(): return
-	var piles = _get_piles()
-	for child in piles:
-		if not is_instance_valid(child): continue
-		if v.global_position.distance_to(child.global_position) > 3.0: continue
-		
-		var pile_type: String = child.get_meta("resource_type", "wood")
-		var pile_amount: int = child.get_meta("resource_amount", 0)
-		if pile_amount <= 0: continue
-		
-		var take: int = mini(pile_amount, v.max_carry - get_inventory_total())
-		if take <= 0: continue
-		
-		v.inventory[pile_type] = v.inventory.get(pile_type, 0) + take
-		var remaining: int = pile_amount - take
-		child.set_meta("resource_amount", remaining)
-		
-		
-		var lbl = child.get_node_or_null("Label")
-		if lbl and is_instance_valid(lbl):
-			var icon: String = child.get_meta("pile_icon", "📦")
-			lbl.text = "%s ×%d" % [icon, remaining]
-		
-		if remaining <= 0:
-			child.queue_free()
+	
+	# Priorizar la pila reservada (la que el aldeano caminó a buscar)
+	var target_pile: Node3D = null
+	if v.has_meta("_reserved_pile"):
+		var reserved = v.get_meta("_reserved_pile", null)
+		if reserved and is_instance_valid(reserved):
+			var d: float = v.global_position.distance_to(reserved.global_position)
+			if d <= 5.0 and reserved.get_meta("resource_amount", 0) > 0:
+				target_pile = reserved
+	
+	# Si no tiene reservada o está muy lejos, buscar la más cercana
+	if not target_pile:
+		var piles = _get_piles()
+		var best_dist: float = 5.0
+		for child in piles:
+			if not is_instance_valid(child): continue
+			var d: float = v.global_position.distance_to(child.global_position)
+			if d > best_dist: continue
+			if child.get_meta("resource_amount", 0) <= 0: continue
+			best_dist = d
+			target_pile = child
+	
+	if not target_pile: return
+	
+	var pile_type: String = target_pile.get_meta("resource_type", "wood")
+	var pile_amount: int = target_pile.get_meta("resource_amount", 0)
+	if pile_amount <= 0:
+		target_pile.queue_free()
+		VillagerWork.pile_version += 1
 		return
+	
+	var take: int = mini(pile_amount, v.max_carry - get_inventory_total())
+	if take <= 0: return
+	
+	v.inventory[pile_type] = v.inventory.get(pile_type, 0) + take
+	var remaining: int = pile_amount - take
+	target_pile.set_meta("resource_amount", remaining)
+	
+	# Siempre actualizar el label visual
+	var lbl = target_pile.get_node_or_null("Label")
+	if lbl and is_instance_valid(lbl):
+		var icon: String = target_pile.get_meta("pile_icon", "📦")
+		lbl.text = "%s ×%d" % [icon, remaining]
+	
+	if remaining <= 0:
+		target_pile.queue_free()
+		# Invalidar cache para que nadie más intente esta pila
+		VillagerWork.pile_version += 1
 
 
 func deposit_inventory() -> void:
-	"""Depositar inventario: comida al FoodManager, materiales al GameManager.
-	Si el almacén de comida está lleno, las sobras se spawnean en el suelo."""
-	if v.inventory.is_empty(): return # Nada que depositar
+	"""Depositar inventario en edificios via gm.add_resource().
+	Lo que no quepa se spawnea en el suelo."""
+	if v.inventory.is_empty(): return
 	
 	var gm = v._gm
-	var fm = v._fm
-	
-	var overflow: Dictionary = {} # res_id -> cantidad que no cupo
+	var overflow: Dictionary = {}
 	
 	for res in v.inventory.keys():
 		var amount: int = v.inventory[res]
 		if amount <= 0: continue
-		
-		if res in FOOD_TYPES and fm and fm.has_method("add_food_to_village"):
-			var added: int = fm.add_food_to_village(res, amount)
-			var leftover: int = amount - added
-			if leftover > 0:
-				overflow[res] = leftover
-		elif gm:
+		if gm:
 			var leftover: int = gm.add_resource(res, amount)
+			var deposited: int = amount - leftover
 			if leftover > 0:
 				overflow[res] = leftover
+			# Sync comida con FoodManager para que sea comestible
+			if deposited > 0 and res in FOOD_TYPES:
+				var fm = v._fm
+				if fm and fm.has_method("get_village_storage"):
+					var storage = fm.get_village_storage()
+					if storage:
+						storage.add_food(res, deposited)
+		else:
+			overflow[res] = amount
 	
-	if not v.inventory.is_empty():
-		var summary: String = ""
-		for res in v.inventory:
-			var deposited: int = v.inventory[res] - overflow.get(res, 0)
-			if deposited > 0:
-				summary += " %s×%d" % [res, deposited]
-		if summary != "":
-			if gm: gm.game_notification.emit(
-				"📦 %s depositó%s" % [v.villager_name, summary], "success")
+	# Notificación de lo depositado
+	var summary: String = ""
+	for res in v.inventory:
+		var deposited: int = v.inventory[res] - overflow.get(res, 0)
+		if deposited > 0:
+			summary += " %s×%d" % [res, deposited]
+	if summary != "" and gm:
+		gm.game_notification.emit(
+			"📦 %s depositó%s" % [v.villager_name, summary], "success")
 	
 	v.inventory.clear()
 	
-	# Spawnear sobras en el suelo (no se pierden)
+	# Spawnear en suelo lo que no cupo en NINGÚN edificio
 	for res_id in overflow:
 		var leftover_amount: int = overflow[res_id]
 		if leftover_amount > 0:
 			spawn_resource_pile(v.global_position, res_id, leftover_amount)
 			if gm: gm.game_notification.emit(
-				"⚠️ Almacén lleno: %d %s quedaron en el suelo" % [leftover_amount, res_id], "warning")
+				"⚠️ Todo lleno: %d %s quedaron en el suelo" % [leftover_amount, res_id], "warning")
+
+func _has_storage_space(res_type: String) -> bool:
+	"""¿Hay espacio en ALGÚN edificio para este recurso?"""
+	var gm = v._gm
+	if not gm: return false
+	var current: int = gm.resources.get(res_type, 0)
+	if res_type in FOOD_TYPES:
+		current = gm.resources.get("food", 0)
+	var cap: int = gm.get_storage_cap(res_type)
+	return current < cap
 
 
 func has_ground_resources_nearby() -> bool:
@@ -243,7 +278,26 @@ func has_ground_resources_nearby() -> bool:
 		if not is_instance_valid(child): continue
 		var amount: int = child.get_meta("resource_amount", 0)
 		if amount <= 0: continue
-		if v.global_position.distance_to(child.global_position) <= 3.0:
+		# SIEMPRE verificar si hay espacio para este tipo de recurso
+		var pile_type: String = child.get_meta("resource_type", "")
+		if not _has_storage_space(pile_type): continue
+		if v.global_position.distance_to(child.global_position) <= 5.0:
+			return true
+	return false
+
+
+func has_ground_food_nearby() -> bool:
+	"""¿Hay pilas de COMIDA en el suelo dentro de 30m?"""
+	if not v.is_inside_tree(): return false
+	var piles = _get_piles()
+	for child in piles:
+		if not is_instance_valid(child): continue
+		var amount: int = child.get_meta("resource_amount", 0)
+		if amount <= 0: continue
+		var pile_type: String = child.get_meta("resource_type", "")
+		if pile_type not in FOOD_TYPES: continue
+		if not _has_storage_space(pile_type): continue
+		if v.global_position.distance_to(child.global_position) <= 30.0:
 			return true
 	return false
 
@@ -255,21 +309,44 @@ func find_nearest_ground_pile() -> Vector3:
 	var best_pile: Node3D = null
 	var piles = _get_piles()
 	var now: float = Time.get_ticks_msec() / 1000.0
+	
+	# Debug counters
+	var _d_empty: int = 0
+	var _d_no_space: int = 0
+	var _d_reserved: int = 0
+	var _d_far: int = 0
+	var _d_ok: int = 0
+	
 	for child in piles:
 		if not is_instance_valid(child): continue
 		var amount: int = child.get_meta("resource_amount", 0)
-		if amount <= 0: continue
+		if amount <= 0:
+			_d_empty += 1
+			continue
+		
+		# SIEMPRE verificar espacio real para este recurso
+		var pile_type: String = child.get_meta("resource_type", "")
+		if not _has_storage_space(pile_type):
+			_d_no_space += 1
+			continue
+		
 		# Skip pilas reservadas por otro aldeano (con timeout de 30s)
 		var reserved_by = child.get_meta("reserved_by", 0)
 		if reserved_by != 0 and reserved_by != v.get_instance_id():
 			var reserved_time: float = child.get_meta("reserved_time", 0.0)
 			if now - reserved_time < 30.0:
-				continue  # Otro aldeano ya va por esta pila
+				_d_reserved += 1
+				continue
+		
 		var d: float = v.global_position.distance_to(child.global_position)
 		if d < best_dist:
 			best_dist = d
 			best_pos = child.global_position
 			best_pile = child
+			_d_ok += 1
+		else:
+			_d_far += 1
+	
 	# Reservar la pila elegida
 	if best_pile:
 		best_pile.set_meta("reserved_by", v.get_instance_id())

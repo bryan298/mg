@@ -100,9 +100,10 @@ func _build_camp_status(parts: Array[String], building: Dictionary) -> void:
 	if gm:
 		parts.append("")
 		parts.append("━━━ 📦 Materias Primas ━━━")
-		var res: Dictionary = gm.resources
-		parts.append("  🪵 Madera: %d" % res.get("wood", 0))
-		parts.append("  🪨 Piedra: %d" % res.get("stone", 0))
+		var stored: Dictionary = building.get("stored", {})
+		var caps: Dictionary = building.get("data", {}).get("storage", {})
+		parts.append("  🪵 Madera: %d/%d" % [stored.get("wood", 0), caps.get("wood", 40)])
+		parts.append("  🪨 Piedra: %d/%d" % [stored.get("stone", 0), caps.get("stone", 40)])
 	
 	var fm = (h.get_node_or_null("/root/Services").food_manager if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/Main/FoodManager"))
 	if fm and fm.has_method("get_food_summary"):
@@ -125,14 +126,16 @@ func _build_camp_status(parts: Array[String], building: Dictionary) -> void:
 					var food_name: String = food_type.replace("_", " ").capitalize()
 					parts.append("  %s %s: %d" % [ico, food_name, count])
 		
-		var storage = fm.get_village_storage()
-		var cap: int = storage.capacity if storage else 50
+		# Usar gm.resources para totales reales (suma camp + granary + todo)
+		var total_food: int = gm.resources.get("food", 0) if gm else fm.get_total_food_count()
+		var total_cap: int = gm.get_storage_cap("food") if gm else 50
 		parts.append("")
-		parts.append("🍴 Total comida: %d / %d" % [fm.get_total_food_count(), cap])
+		parts.append("🍴 Total comida: %d / %d" % [total_food, total_cap])
 	elif fm:
 		parts.append("")
 		parts.append("━━━ 🍽️ Alimentos ━━━")
-		parts.append("  🍴 Total: %d" % fm.get_total_food_count())
+		var total_food: int = gm.resources.get("food", 0) if gm else fm.get_total_food_count()
+		parts.append("  🍴 Total: %d" % total_food)
 	
 	var pantry: Dictionary = building.get("pantry", {})
 	if not pantry.is_empty():
@@ -201,11 +204,44 @@ func _build_other_status(parts: Array[String], building: Dictionary, data: Dicti
 	var stored: Dictionary = building.get("stored", {})
 	if not stored.is_empty() and btype not in ["house", "stone_house"]:
 		var storage_data: Dictionary = data.get("storage", {})
+		var FOOD_TYPES: Array[String] = [
+			"food", "berries", "apple", "cooked_meat", "vegetable", "bread",
+			"raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"
+		]
+		var food_icons: Dictionary = {
+			"wood": "🪵", "stone": "🪨", "food": "🍖",
+			"berries": "🫐", "apple": "🍎", "cooked_meat": "🥩",
+			"raw_meat": "🍖", "raw_wolf_meat": "🍖", "bread": "🍞",
+			"vegetable": "🥕", "fish": "🐟", "smoked_meat": "🥓", "stew": "🍲",
+		}
+		
+		# Separar recursos normales de comida
+		var food_total: int = 0
+		var food_items: Array[Dictionary] = []
+		var food_cap: int = storage_data.get("food", 0)
+		
 		for res in stored:
-			if stored[res] > 0 or storage_data.has(res):
-				var icons_d: Dictionary = {"wood": "🪵", "stone": "🪨", "food": "🍇"}
-				var max_cap: int = storage_data.get(res, 99)
-				parts.append("%s %s: %d/%d" % [icons_d.get(res, "📦"), res, stored[res], max_cap])
+			if res in FOOD_TYPES:
+				if stored[res] > 0:
+					food_total += stored[res]
+					food_items.append({"type": res, "amount": stored[res]})
+			else:
+				# Recursos normales (wood, stone, etc.)
+				if stored[res] > 0 or storage_data.has(res):
+					var ico: String = food_icons.get(res, "📦")
+					var max_cap: int = storage_data.get(res, 99)
+					parts.append("%s %s: %d/%d" % [ico, res, stored[res], max_cap])
+		
+		# Mostrar comida agrupada con total y desglose
+		if food_cap > 0 or food_total > 0:
+			if btype in ["granary", "camp", "forager", "farm"]:
+				# Mostrar total de comida con capacidad
+				parts.append("🍽️ Comida: %d/%d" % [food_total, food_cap])
+			# Desglose por tipo de comida
+			for fi in food_items:
+				var ico: String = food_icons.get(fi["type"], "🍽️")
+				var fname: String = fi["type"].replace("_", " ").capitalize()
+				parts.append("  %s %s: %d" % [ico, fname, fi["amount"]])
 	
 	# Radio de trabajo (si tiene work_radius)
 	if data.has("work_radius"):

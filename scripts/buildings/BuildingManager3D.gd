@@ -74,7 +74,7 @@ func _register_camp(pos: Vector3) -> void:
 		"position": pos,
 		"data": data,
 		"active": true,
-		"stored": {"wood": 0, "stone": 0},
+		"stored": {"wood": 0, "stone": 0, "food": 0},
 		"workers": [] as Array,
 		"occupants": [] as Array,
 		"pantry": {"water": 10, "firewood": 0, "food": 2},
@@ -323,9 +323,11 @@ func take_pantry_resource(building: Dictionary, res_type: String, amount: int) -
 ## ═══════════════════════════════════════════════════════════
 
 func get_site_needing_resources() -> Dictionary:
+	if not _construction: return {}
 	return _construction.get_site_needing_resources()
 
 func get_site_needing_builders() -> Dictionary:
+	if not _construction: return {}
 	return _construction.get_site_needing_builders()
 
 func get_nearest_building(pos: Vector3, btype: String = "") -> Dictionary:
@@ -475,37 +477,135 @@ func demolish_building(building: Dictionary) -> bool:
 							b["occupants"] = occupants
 							break
 	
-	# 3. Devolver 50% de recursos
+	# 3. Soltar recursos ALMACENADOS como pilas en el suelo
+	var pos: Vector3 = building.get("position", Vector3.ZERO)
+	var stored: Dictionary = building.get("stored", {})
+	var dropped_str: String = ""
+	for res_key in stored:
+		var amount: int = stored[res_key]
+		if amount <= 0: continue
+		_spawn_dropped_pile(pos, res_key, amount)
+		dropped_str += " %s×%d" % [res_key, amount]
+	
+	# 4. Devolver 50% de recursos de CONSTRUCCIÓN
 	var cost: Dictionary = data.get("cost", {})
-	for res in cost:
-		var refund: int = int(cost[res] * 0.5)
-		if refund > 0 and gm:
-			gm.add_resource(res, refund)
-	
-	# 4. Destruir nodo visual
-	var visual: Node3D = building.get("node", null)
-	if is_instance_valid(visual):
-		visual.queue_free()
-	
-	# 5. Marcar como inactivo y remover de la lista
-	building["active"] = false
-	placed_buildings.erase(building)
-	
-	# 6. Notificar
-	var icon: String = data.get("icon", "🏠")
-	var name_str: String = data.get("name", "Edificio")
 	var refund_str: String = ""
 	for res in cost:
 		var refund: int = int(cost[res] * 0.5)
 		if refund > 0:
+			_spawn_dropped_pile(pos, res, refund)
 			refund_str += " %s×%d" % [res, refund]
+	
+	# 5. Destruir nodo visual
+	var visual: Node3D = building.get("node", null)
+	if is_instance_valid(visual):
+		visual.queue_free()
+	
+	# 6. Marcar como inactivo y remover de la lista
+	building["active"] = false
+	placed_buildings.erase(building)
+	
+	# 7. Recalcular recursos globales
 	if gm:
-		gm.game_notification.emit("🗑️ %s %s demolido%s" % [icon, name_str, " → recuperaste" + refund_str if refund_str != "" else ""], "warning")
+		gm.recalc_resources()
+	
+	# 8. Notificar
+	var icon: String = data.get("icon", "🏠")
+	var name_str: String = data.get("name", "Edificio")
+	var notify_parts: Array[String] = []
+	if dropped_str != "":
+		notify_parts.append("📦 Recursos al suelo:%s" % dropped_str)
+	if refund_str != "":
+		notify_parts.append("♻️ Materiales:%s" % refund_str)
+	if gm:
+		gm.game_notification.emit("🗑️ %s %s demolido" % [icon, name_str], "warning")
+		for part in notify_parts:
+			gm.game_notification.emit(part, "info")
 	
 	if OS.is_debug_build():
-		print("[Edificios] 🗑️ Demolido: %s en %s" % [btype, building.get("position", Vector3.ZERO)])
+		print("[Edificios] 🗑️ Demolido: %s en %s | almacenado:%s | refund:%s" % [
+			btype, building.get("position", Vector3.ZERO), dropped_str, refund_str])
 	
 	return true
+
+
+func _spawn_dropped_pile(pos: Vector3, res_type: String, amount: int) -> void:
+	"""Crear pila de recursos en el suelo (al demoler edificio)."""
+	if amount <= 0: return
+	var main_node = get_node_or_null("/root/Main")
+	if not main_node: return
+	
+	var FOOD_TYPES: Array[String] = [
+		"food", "berries", "apple", "cooked_meat", "vegetable", "bread",
+		"raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"
+	]
+	
+	var icon: String = "📦"
+	var fallback_color: Color = Color(0.5, 0.4, 0.3)
+	var model_path: String = ""
+	match res_type:
+		"wood":
+			icon = "🪵"
+			model_path = "res://assets/resources/wood_pile.glb"
+			fallback_color = Color(0.45, 0.3, 0.15)
+		"stone":
+			icon = "🪨"
+			model_path = "res://assets/resources/stone_pile.glb"
+			fallback_color = Color(0.5, 0.5, 0.52)
+		"gold":
+			icon = "💰"
+			fallback_color = Color(0.8, 0.7, 0.2)
+		_:
+			if res_type in FOOD_TYPES:
+				var _FoodDB = load("res://scripts/food/FoodDatabase3D.gd")
+				if _FoodDB:
+					var fdata: Dictionary = _FoodDB.get_food(res_type)
+					icon = fdata.get("icon", "🍖")
+				fallback_color = Color(0.6, 0.35, 0.2)
+	
+	var pile := Node3D.new()
+	pile.name = "Pile_%s_dropped" % res_type
+	pile.position = pos + Vector3(randf_range(-2.0, 2.0), 0, randf_range(-2.0, 2.0))
+	
+	pile.set_meta("resource_pile", true)
+	pile.add_to_group("resource_piles")
+	pile.set_meta("resource_type", res_type)
+	pile.set_meta("resource_amount", amount)
+	pile.set_meta("pile_icon", icon)
+	
+	if model_path != "" and ResourceLoader.exists(model_path):
+		var packed: PackedScene = load(model_path)
+		if packed:
+			var model: Node3D = packed.instantiate()
+			model.scale = Vector3.ONE * 1.0
+			if res_type == "stone": model.scale = Vector3.ONE * 0.8
+			pile.add_child(model)
+	else:
+		var mesh_inst := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.3, 0.15, 0.2)
+		mesh_inst.mesh = mesh
+		mesh_inst.position.y = 0.075
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = fallback_color
+		mesh_inst.material_override = mat
+		pile.add_child(mesh_inst)
+	
+	var lbl := Label3D.new()
+	lbl.name = "Label"
+	lbl.text = "%s ×%d" % [icon, amount]
+	lbl.position.y = 0.5
+	lbl.font_size = 20
+	lbl.pixel_size = 0.004
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.modulate = Color(1, 1, 1, 0.85)
+	pile.add_child(lbl)
+	
+	main_node.add_child(pile)
+	pile.set_meta("spawn_time", Time.get_ticks_msec() / 1000.0)
+	# Invalidar cache de pilas para que los villagers las detecten
+	VillagerWork.pile_version += 1
 
 
 # ═══ Serialización (Save/Load) ═══
