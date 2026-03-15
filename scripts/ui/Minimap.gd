@@ -13,6 +13,7 @@ var _cam_indicator: ColorRect
 var _border: Panel
 var _entity_canvas: Control # Canvas para dibujar entidades
 var _update_timer: float = 0.0
+var _tracker: Node = null  # EntityTracker cache
 
 
 func _ready() -> void:
@@ -24,6 +25,10 @@ func _ready() -> void:
 		if OS.is_debug_build():
 			print("[Minimap] WorldGenerator no encontrado")
 		return
+	
+	# Cache entity tracker
+	var svc = get_node_or_null("/root/Services")
+	_tracker = svc.entity_tracker if svc and "entity_tracker" in svc else get_node_or_null("/root/EntityTracker")
 	
 	await get_tree().process_frame
 	await get_tree().process_frame # Esperar a que fog se inicialice
@@ -168,7 +173,7 @@ func _draw_entities() -> void:
 	if not _world or not _entity_canvas: return
 	var ws: float = _world.world_size * 2.0
 	
-	var tracker = (get_node_or_null("/root/Services").entity_tracker if get_node_or_null("/root/Services") else get_node_or_null("/root/EntityTracker"))
+	var tracker = _tracker
 	var villagers = tracker.villagers if tracker else get_tree().get_nodes_in_group("villagers")
 	var wolves = tracker.wolves if tracker else get_tree().get_nodes_in_group("wolves")
 	var deer_nodes = tracker.deer if tracker else get_tree().get_nodes_in_group("deer")

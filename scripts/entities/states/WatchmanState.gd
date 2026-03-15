@@ -38,6 +38,7 @@ func get_state_enum() -> int:
 		Phase.CLIMBING: return villager.State.WATCHMAN_CLIMBING
 		Phase.GUARDING: return villager.State.WATCHMAN_GUARDING
 	return villager.State.WATCHMAN_CLIMBING
+func is_long_duration() -> bool: return true
 
 
 func enter() -> void:

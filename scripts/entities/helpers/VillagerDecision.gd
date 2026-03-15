@@ -4,10 +4,10 @@ extends RefCounted
 # BUG-9 fix: preload en vez de load() por frame — evita micro-overhead
 const _FetchHomeScript = preload("res://scripts/entities/states/FetchingHomeState.gd")
 
-var v: Variant # Referencia a Villager3D
+var v: Villager3D # Referencia a Villager3D (tipado para autocompletado)
 var _bm: Node = null # Cache BuildingManager
 
-func _init(villager) -> void:
+func _init(villager: Villager3D) -> void:
 	v = villager
 	var svc = villager.get_node_or_null("/root/Services")
 	_bm = svc.building_manager if svc else villager.get_node_or_null("/root/Main/BuildingManager")
@@ -26,8 +26,12 @@ func decide_action() -> void:
 		var should_sleep: bool = h >= bed_h or h < wake_h
 		var is_night_guard: bool = v.job == "watchman" and not v.workplace_ref.is_empty() and v.workplace_ref.get("night_guard", false)
 		if should_sleep and not is_night_guard:
-			v._target_pos = v.home_pos
-			v._change_state(WalkingHomeState.new(v))
+			if v.home_ref.is_empty():
+				# Sin hogar → sentarse junto a la fogata
+				v._change_state(HomelessRestingState.new(v))
+			else:
+				v._target_pos = v.home_pos
+				v._change_state(WalkingHomeState.new(v))
 			return
 	
 	# PRIORIDAD 0.5: NECESIDADES URGENTES (< 30%) — solo de día
@@ -191,21 +195,15 @@ func decide_action() -> void:
 	# PRIORIDAD 4.5: Trabajo asignado (requiere choza activa)
 	# Los trabajadores PRIORIZAN su profesión ANTES que la construcción
 	if v.job != "idle" and not v.workplace_ref.is_empty() and v.workplace_ref.get("active", false) and v.needs.energy > 25.0:
-		match v.job:
-			"lumberjack":
-				v._change_state(LumberjackState.new(v))
-			"forager":
-				v._change_state(ForagerState.new(v))
-			"farmer":
-				v._change_state(FarmerState.new(v))
-			"miner":
-				v._change_state(MinerState.new(v))
-			"watchman":
-				# No volver a la torre si tiene hambre/sed — primero satisfacer necesidades
-				if v.needs.hunger >= 30.0 and v.needs.thirst >= 25.0:
-					v._change_state(WatchmanState.new(v))
-			_:
-				pass # Profesión desconocida, caer al siguiente bloque
+		# ESC-3: watchman tiene lógica especial (check de necesidades antes de subir)
+		if v.job == "watchman":
+			if v.needs.hunger >= 30.0 and v.needs.thirst >= 25.0:
+				v._change_state(WatchmanState.new(v))
+		else:
+			# ESC-3: usar JobRegistry para crear el estado de trabajo
+			var work_state: VillagerState = JobRegistry.create_work_state(v.job, v)
+			if work_state:
+				v._change_state(work_state)
 		if v.state != v.State.IDLE: # Si un match cambió el estado, retornar
 			v._idle_time = 0.0
 			return

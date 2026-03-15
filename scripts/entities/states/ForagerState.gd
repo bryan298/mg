@@ -38,6 +38,8 @@ func get_state_enum() -> int:
 		Phase.CARRY_TO_GRANARY: return villager.State.FORAGER_RETURN
 		Phase.IDLE_AT_HUT: return villager.State.FORAGER_SEARCH
 	return villager.State.FORAGER_SEARCH
+func is_schedule_protected() -> bool: return false
+func needs_road_routing() -> bool: return phase in [Phase.WALK, Phase.CARRY_TO_HUT, Phase.CARRY_TO_GRANARY]
 
 
 func enter() -> void:
@@ -171,7 +173,8 @@ func _phase_search() -> VillagerState:
 		return null
 	
 	# Buscar parche de bayas cercano al work_center
-	var bpm = villager.get_node_or_null("/root/Main/BerryPatchManager")
+	# PERF-3 fix: usar villager._bpm cacheado en vez de get_node_or_null
+	var bpm = villager._bpm
 	if bpm:
 		var patch_pos: Vector3 = bpm.get_nearest_patch_pos(work_pos, WORK_RADIUS)
 		if patch_pos != Vector3.ZERO:
@@ -232,7 +235,8 @@ func _phase_gather(delta: float) -> VillagerState:
 		var harvested: int = 0
 		
 		# Intentar recolectar bayas del parche más cercano
-		var bpm = villager.get_node_or_null("/root/Main/BerryPatchManager")
+		# PERF-3 fix: usar villager._bpm cacheado en vez de get_node_or_null
+		var bpm = villager._bpm
 		if bpm:
 			harvested = bpm.harvest_nearest(villager.global_position, 6.0)
 			if harvested > 0:

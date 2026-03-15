@@ -24,7 +24,7 @@ const STUCK_CHECK_INTERVAL: float = 10.0 # Cada 10s verificar si se mueve
 const STUCK_MIN_DISTANCE: float = 1.0 # Debe moverse al menos 1u en ese tiempo
 
 
-func _init(v: CharacterBody3D, site: Dictionary = {}) -> void:
+func _init(v: Villager3D, site: Dictionary = {}) -> void:
 	super._init(v)
 	_site = site
 	_bm = (v.get_node_or_null("/root/Services").building_manager if v.get_node_or_null("/root/Services") else v.get_node_or_null("/root/Main/BuildingManager"))
@@ -32,7 +32,9 @@ func _init(v: CharacterBody3D, site: Dictionary = {}) -> void:
 
 func enter() -> void:
 	if _site.is_empty() or not _bm:
+		# VAL-5 fix: no dejar en limbo — forzar salida rápida via state_timer
 		_site = {}
+		villager.state_timer = 0.1  # physics_update retornará IdleState en el próximo frame
 		return
 	
 	if _site_needs_resources():

@@ -9,7 +9,10 @@ var _tracker: Node = null
 
 func _init(wolf) -> void:
 	w = wolf
-	_tracker = (w.get_node_or_null("/root/Services").entity_tracker if w.get_node_or_null("/root/Services") else w.get_node_or_null("/root/EntityTracker")) if w.is_inside_tree() else null
+	# PERF-E1 fix: was triple get_node_or_null in one line
+	if w.is_inside_tree():
+		var svc = w.get_node_or_null("/root/Services")
+		_tracker = svc.entity_tracker if svc and "entity_tracker" in svc else w.get_node_or_null("/root/EntityTracker")
 
 
 ## ═══════════════════════════════════════════════════════════

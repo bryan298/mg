@@ -9,29 +9,28 @@ const _FI = preload("res://scripts/food/FoodItem3D.gd")
 const _FS = preload("res://scripts/food/FoodStorage3D.gd")
 
 var _village_storage = null
+var _gm: Node = null  # PERF-FD1: cached GameManager
 var total_spoiled_today: int = 0
 var total_food_eaten: int = 0
 
 
 func _ready() -> void:
 	_village_storage = _FS.new("camp", 50)
-	# Comida inicial en pilas del suelo (Main.gd) — NO agregar aquí
 	
 	await get_tree().process_frame
 	var svc = get_node_or_null("/root/Services")
-	var gm = svc.game_manager if svc else get_node_or_null("/root/GameManager3D")
-	if gm:
-		gm.connect("day_changed", _on_day_changed)
+	_gm = svc.game_manager if svc else get_node_or_null("/root/GameManager3D")
+	if _gm:
+		_gm.connect("day_changed", _on_day_changed)
 
 
 func _on_day_changed(_day: int) -> void:
-	var gm = get_node_or_null("/root/GameManager3D")
-	var season: int = gm.season if gm else 0
+	var season: int = _gm.season if _gm else 0
 	total_spoiled_today = 0
 	var result: Dictionary = _village_storage.process_daily_decay(season)
 	total_spoiled_today += result["spoiled_count"]
-	if total_spoiled_today > 0 and gm:
-		gm.game_notification.emit(
+	if total_spoiled_today > 0 and _gm:
+		_gm.game_notification.emit(
 			"🗑️ %d alimentos se estropearon" % total_spoiled_today, "warning")
 
 
@@ -50,14 +49,11 @@ func villager_eat(villager: Node) -> Dictionary:
 		if food:
 			var result: Dictionary = _apply_food_effects(villager, food)
 			# Descontar del edificio también (sync dual storage)
-			var gm = get_node_or_null("/root/GameManager3D")
-			if gm:
-				# Intentar gastar el tipo específico del building.stored
+			if _gm:
 				var food_id: String = food.food_id
-				if not gm.spend_resource(food_id, 1):
-					# Fallback: intentar "food" genérico
-					gm.spend_resource("food", 1)
-				gm.recalc_resources()
+				if not _gm.spend_resource(food_id, 1):
+					_gm.spend_resource("food", 1)
+				_gm.recalc_resources()
 			return result
 	return {"success": false, "reason": "no_food"}
 
@@ -72,13 +68,12 @@ func _resync_from_buildings() -> void:
 	if now - _resync_cooldown < 5.0: return
 	_resync_cooldown = now
 	
-	var gm = get_node_or_null("/root/GameManager3D")
-	if not gm: return
-	if gm.resources.get("food", 0) <= 0: return
+	if not _gm: return
+	if _gm.resources.get("food", 0) <= 0: return
 	
 	_sync_capacity()
 	
-	var bm = gm._get_bm()
+	var bm = _gm._get_bm()
 	if not bm: return
 	
 	# Limpiar storage interno ANTES de rellenar (evitar duplicados)
@@ -91,7 +86,7 @@ func _resync_from_buildings() -> void:
 		if not b.get("active", false): continue
 		var stored: Dictionary = b.get("stored", {})
 		for res_key in stored:
-			if res_key in gm.FOOD_TYPES and stored[res_key] > 0:
+			if res_key in _gm.FOOD_TYPES and stored[res_key] > 0:
 				_village_storage.add_food(res_key, stored[res_key])
 
 
@@ -131,11 +126,9 @@ func _apply_food_effects(villager: Node, food) -> Dictionary:
 
 
 func add_food_to_village(food_id: String, qty: int = 1) -> int:
-	# Depositar comida en edificios via gm.add_resource()
-	var gm = get_node_or_null("/root/GameManager3D")
 	var added: int = 0
-	if gm:
-		var leftover: int = gm.add_resource(food_id, qty)
+	if _gm:
+		var leftover: int = _gm.add_resource(food_id, qty)
 		added = qty - leftover
 	else:
 		added = qty
@@ -156,9 +149,8 @@ func get_total_food_count() -> int:
 
 func _sync_capacity() -> void:
 	"""Sincronizar capacidad interna con la capacidad real de edificios."""
-	var gm = get_node_or_null("/root/GameManager3D")
-	if gm:
-		var real_cap: int = gm.get_storage_cap("food")
+	if _gm:
+		var real_cap: int = _gm.get_storage_cap("food")
 		if real_cap > 0 and _village_storage.capacity != real_cap:
 			_village_storage.capacity = real_cap
 
@@ -221,9 +213,8 @@ func deserialize(data: Dictionary) -> void:
 	total_food_eaten = data.get("total_food_eaten", 0)
 	
 	# Recalcular totales del HUD desde edificios
-	var gm = get_node_or_null("/root/GameManager3D")
-	if gm:
-		gm.recalc_resources()
+	if _gm:
+		_gm.recalc_resources()
 	
 	if OS.is_debug_build():
 		print("[FoodMgr] ✅ Restaurados %d items de comida (total: %d)" % [items_data.size(), get_total_food_count()])

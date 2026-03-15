@@ -6,10 +6,18 @@ extends Node3D
 ## ═══════════════════════════════════════════════════════════
 
 const BD = preload("res://scripts/buildings/BuildingData3D.gd")
+# DEAD-B3 fix: preload en vez de load() (siempre se necesitan)
+const _CMClass = preload("res://scripts/buildings/ConstructionManager.gd")
+const _PUIClass = preload("res://scripts/buildings/BuildingProgressUI.gd")
+const _IdleStateClass = preload("res://scripts/entities/states/IdleState.gd")
+const _PlotVisuals = preload("res://scripts/buildings/PlotVisuals.gd")
+const _FoodDB = preload("res://scripts/food/FoodDatabase3D.gd")
 
 var placed_buildings: Array[Dictionary] = []
 var construction_sites: Array[Dictionary] = []
+var _buildings_by_type: Dictionary = {}  # SCALE-1: {"camp": [b1], "house": [b2,b3], ...}
 var _world: Node3D = null
+var _gm: Node = null  # Cache GameManager
 var _construction: RefCounted = null
 var _progress_ui: RefCounted = null
 var _ui_timer: float = 0.0
@@ -23,10 +31,13 @@ signal construction_completed(site: Dictionary)
 
 
 func _ready() -> void:
-	var CMClass = load("res://scripts/buildings/ConstructionManager.gd")
-	var PUIClass = load("res://scripts/buildings/BuildingProgressUI.gd")
-	_construction = CMClass.new(self )
-	_progress_ui = PUIClass.new(self )
+	var svc = get_node_or_null("/root/Services")
+	if svc:
+		svc.ensure_ready()
+		_gm = svc.game_manager
+	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
+	_construction = _CMClass.new(self)
+	_progress_ui = _PUIClass.new(self)
 
 
 func initialize_world_ref() -> void:
@@ -81,6 +92,7 @@ func _register_camp(pos: Vector3) -> void:
 		"node": null,
 	}
 	placed_buildings.append(building)
+	_index_add(building)
 	building_placed.emit(building)
 	if OS.is_debug_build():
 		print("[Build] Campamento registrado")
@@ -99,8 +111,7 @@ func place_house_plot(plot_data: Dictionary) -> Dictionary:
 	var house_pos: Vector3 = plot_data.get("house_pos", Vector3.ZERO)
 	
 	# Crear visual de parcela completa (casa + valla)
-	var PV = load("res://scripts/buildings/PlotVisuals.gd")
-	var node: Node3D = PV.create_plot(plot_data, _world)
+	var node: Node3D = _PlotVisuals.create_plot(plot_data, _world)
 	add_child(node)
 	_construction._set_alpha(node, 0.25)
 	
@@ -129,9 +140,8 @@ func place_house_plot(plot_data: Dictionary) -> Dictionary:
 	construction_sites.append(site)
 	construction_started.emit(site)
 	
-	var gm = get_node_or_null("/root/GameManager3D")
-	if gm:
-		gm.game_notification.emit("📐 Parcela de casa (🪵%d 🪨%d) — %d viviendas" % [
+	if _gm:
+		_gm.game_notification.emit("📐 Parcela de casa (🪵%d 🪨%d) — %d viviendas" % [
 				cost.get("wood", 10), cost.get("stone", 5), total_housing], "info")
 	
 	return site
@@ -183,7 +193,7 @@ func set_max_workers(building: Dictionary, new_max: int) -> void:
 	if current_workers.size() < new_max:
 		_try_assign_worker_to_building(building)
 	
-	var gm_node = get_node_or_null("/root/GameManager3D")
+	var gm_node = _gm
 	if gm_node:
 		var icon: String = data.get("icon", "🏠")
 		var name_str: String = data.get("name", "Edificio")
@@ -201,12 +211,12 @@ func _unassign_single_worker(worker) -> void:
 	# Bug #111 fix: detach_tool() no existe — el método correcto es detach_axe()
 	if worker._visual:
 		worker._visual.detach_axe()
-	var IdleStateClass = load("res://scripts/entities/states/IdleState.gd")
-	if IdleStateClass:
+	var _IdleStateCls = _IdleStateClass
+	if _IdleStateCls:
 		if worker.current_state and worker.current_state.has_method("exit"):
 			worker.current_state.exit()
 		worker.state = worker.State.IDLE
-		worker.current_state = IdleStateClass.new(worker)
+		worker.current_state = _IdleStateCls.new(worker)
 		worker.current_state.enter()
 
 
@@ -231,7 +241,7 @@ func place_building(btype: String, pos: Vector3) -> bool:
 	var data: Dictionary = BD.get_building(btype)
 	if data.is_empty(): return false
 	
-	var gm = get_node_or_null("/root/GameManager3D")
+	var gm = _gm
 	if not gm: return false
 	
 	var cost: Dictionary = data.get("cost", {})
@@ -279,6 +289,7 @@ func _register_building(btype: String, pos: Vector3) -> Dictionary:
 		building["wall_hp"] = wall_hp
 	
 	placed_buildings.append(building)
+	_index_add(building)
 	building_placed.emit(building)
 	if OS.is_debug_build():
 		print("[Build] 🏗️ %s construido en (%.0f, %.0f)" % [data.get("name", btype), pos.x, pos.z])
@@ -287,6 +298,31 @@ func _register_building(btype: String, pos: Vector3) -> Dictionary:
 
 func _make_pantry(_btype: String) -> Dictionary:
 	return {"water": 0, "wood": 0, "food": 0, "reserved_food": 0}
+
+
+## SCALE-1: Índice por tipo para O(1) lookups
+func _index_add(building: Dictionary) -> void:
+	var btype: String = building.get("type", "")
+	if not _buildings_by_type.has(btype):
+		_buildings_by_type[btype] = []
+	_buildings_by_type[btype].append(building)
+
+func _index_remove(building: Dictionary) -> void:
+	var btype: String = building.get("type", "")
+	if _buildings_by_type.has(btype):
+		_buildings_by_type[btype].erase(building)
+		if _buildings_by_type[btype].is_empty():
+			_buildings_by_type.erase(btype)
+
+func _index_rebuild() -> void:
+	"""Rebuild completo del índice (para deserialize)."""
+	_buildings_by_type.clear()
+	for b in placed_buildings:
+		_index_add(b)
+
+func get_buildings_of_type(btype: String) -> Array:
+	"""O(1) lookup de edificios por tipo."""
+	return _buildings_by_type.get(btype, [])
 
 func add_pantry_resource(building: Dictionary, res_type: String, amount: int) -> int:
 	"""Añade recursos al inventario local (hasta el límite). Retorna cuánto sobró."""
@@ -335,9 +371,10 @@ func get_nearest_building(pos: Vector3, btype: String = "") -> Dictionary:
 	var best_dist_sq: float = INF
 	var px: float = pos.x
 	var pz: float = pos.z
-	for b in placed_buildings:
+	# SCALE-2: use index when type is specified
+	var search_list: Array = _buildings_by_type.get(btype, []) if btype != "" else placed_buildings
+	for b in search_list:
 		if not b["active"]: continue
-		if btype != "" and b["type"] != btype: continue
 		var bpos: Vector3 = b["position"]
 		var dx: float = bpos.x - px
 		var dz: float = bpos.z - pz
@@ -348,21 +385,27 @@ func get_nearest_building(pos: Vector3, btype: String = "") -> Dictionary:
 	return best
 
 func get_camp_pos() -> Vector3:
-	for b in placed_buildings:
-		if b["type"] == "camp" and b["active"]:
+	# SCALE-1: O(1) via index
+	var camps: Array = _buildings_by_type.get("camp", [])
+	for b in camps:
+		if b["active"]:
 			return b["position"]
 	if _world:
 		return _world.get_center()
 	return Vector3(100, 0, 100)
 
 func has_well() -> bool:
-	for b in placed_buildings:
-		if b["type"] == "well" and b["active"]: return true
+	# SCALE-1: O(1) via index
+	var wells: Array = _buildings_by_type.get("well", [])
+	for b in wells:
+		if b["active"]: return true
 	return false
 
 func get_well_pos() -> Vector3:
-	for b in placed_buildings:
-		if b["type"] == "well" and b["active"]:
+	# SCALE-1: O(1) via index
+	var wells: Array = _buildings_by_type.get("well", [])
+	for b in wells:
+		if b["active"]:
 			return b["position"]
 	return Vector3.ZERO
 
@@ -380,12 +423,14 @@ func get_housing_cap() -> int:
 
 func get_built_types() -> Array[String]:
 	"""Lista de tipos de edificio activos (para desbloqueo de armas)."""
+	# SCALE-1: O(1) — keys del índice son los tipos
 	var types: Array[String] = []
-	for b in placed_buildings:
-		if not b["active"]: continue
-		var t: String = b.get("type", "")
-		if t not in types:
-			types.append(t)
+	for t in _buildings_by_type:
+		var arr: Array = _buildings_by_type[t]
+		for b in arr:
+			if b.get("active", false):
+				types.append(t)
+				break  # Solo necesitamos saber si hay al menos 1 activo
 	return types
 
 func get_building_at(pos: Vector3, max_dist: float = 4.0) -> Dictionary:
@@ -435,7 +480,7 @@ func demolish_building(building: Dictionary) -> bool:
 	
 	var btype: String = building.get("type", "")
 	var data: Dictionary = building.get("data", {})
-	var gm = get_node_or_null("/root/GameManager3D")
+	var gm = _gm
 	
 	# 1. Desasignar workers
 	var workers: Array = building.get("workers", [])
@@ -445,9 +490,9 @@ func demolish_building(building: Dictionary) -> bool:
 	building["workers"] = []
 	
 	# 2. Reubicar aldeanos que viven aquí
-	var vm = get_node_or_null("/root/Main/VillagerManager")
-	if vm:
-		for v in vm.villagers:
+	var vm_ref = _construction._vm if _construction else get_node_or_null("/root/Main/VillagerManager")
+	if vm_ref:
+		for v in vm_ref.villagers:
 			if not is_instance_valid(v) or not v.is_alive: continue
 			if v.home_ref == building:
 				# BUG-E1 fix: si estaban durmiendo, hacerlos visibles
@@ -456,13 +501,11 @@ func demolish_building(building: Dictionary) -> bool:
 				if v.current_state and v.current_state.has_method("exit"):
 					v.current_state.exit()
 				v.home_ref = {}
-				v.home_pos = vm._camp_pos
+				v.home_pos = vm_ref._camp_pos
 				v.state_timer = 1.0
-				var IdleStateClass = load("res://scripts/entities/states/IdleState.gd")
-				if IdleStateClass:
-					v.state = v.State.IDLE
-					v.current_state = IdleStateClass.new(v)
-					v.current_state.enter()
+				v.state = v.State.IDLE
+				v.current_state = _IdleStateClass.new(v)
+				v.current_state.enter()
 				# Buscar alternative housing
 				for b in placed_buildings:
 					if not b["active"]: continue
@@ -501,8 +544,9 @@ func demolish_building(building: Dictionary) -> bool:
 	if is_instance_valid(visual):
 		visual.queue_free()
 	
-	# 6. Marcar como inactivo y remover de la lista
+	# 6. Marcar como inactivo y remover de la lista + índice
 	building["active"] = false
+	_index_remove(building)
 	placed_buildings.erase(building)
 	
 	# 7. Recalcular recursos globales
@@ -557,7 +601,6 @@ func _spawn_dropped_pile(pos: Vector3, res_type: String, amount: int) -> void:
 			fallback_color = Color(0.8, 0.7, 0.2)
 		_:
 			if res_type in FOOD_TYPES:
-				var _FoodDB = load("res://scripts/food/FoodDatabase3D.gd")
 				if _FoodDB:
 					var fdata: Dictionary = _FoodDB.get_food(res_type)
 					icon = fdata.get("icon", "🍖")
@@ -742,6 +785,9 @@ func deserialize(data: Dictionary) -> void:
 		
 		placed_buildings.append(building)
 		building_placed.emit(building)
+	
+	# SCALE-1: rebuild index after loading all buildings
+	_index_rebuild()
 	
 	# ── Restaurar sitios de construcción ──
 	var sites_data: Array = data.get("construction_sites", [])

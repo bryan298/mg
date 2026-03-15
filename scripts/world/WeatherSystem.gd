@@ -541,7 +541,7 @@ func _start_snow() -> void:
 	if OS.is_debug_build():
 		print("[❄️ Clima] Nevada iniciada")
 	if _gm and _gm.has_signal("game_notification"):
-		_gm.game_notification.emit("❄️ Ha empezado a nevar")
+		_gm.game_notification.emit("❄️ Ha empezado a nevar", "info")
 
 
 func _stop_snow() -> void:

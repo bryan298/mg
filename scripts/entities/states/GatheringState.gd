@@ -20,6 +20,8 @@ func get_state_enum() -> int:
 		Phase.PICKUP: return villager.State.GATHERING_PICKUP
 		Phase.RETURN: return villager.State.GATHERING_RETURN
 	return villager.State.GATHERING_WALK
+func is_schedule_protected() -> bool: return false
+func needs_road_routing() -> bool: return phase in [Phase.WALK, Phase.RETURN]
 
 
 func exit() -> void:

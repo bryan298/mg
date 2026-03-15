@@ -9,6 +9,7 @@ const DEER_SCRIPT = preload("res://scripts/entities/Deer3D.gd")
 
 var _world: Node3D = null
 var _gm: Node = null
+var _tracker: Node = null  # Cache EntityTracker
 var deer: Array[CharacterBody3D] = []
 var _deer_pool: Array[CharacterBody3D] = [] # Pool de ciervos reciclables
 
@@ -43,6 +44,7 @@ func _ready() -> void:
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
 	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
+	_tracker = get_node_or_null("/root/EntityTracker")
 	
 	if _world:
 		_spawn_initial_deer()
@@ -83,7 +85,10 @@ func _try_spawn_deer() -> void:
 		
 		# No muy cerca de lobos — usar EntityTracker O(1)
 		var too_close_wolf: bool = false
-		var tracker = get_node_or_null("/root/EntityTracker")
+		var tracker = _tracker
+		if not tracker:
+			_tracker = get_node_or_null("/root/EntityTracker")
+			tracker = _tracker
 		if tracker:
 			var wolf = tracker.get_nearest(pos, 15.0, "wolves")
 			too_close_wolf = wolf != null

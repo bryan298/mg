@@ -100,23 +100,8 @@ func _ready() -> void:
 	
 	_combat = WolfCombat.new(self )
 	
-	# Stats por tipo de lobo
-	match wolf_type:
-		"alpha":
-			health = 100.0
-			max_health = 100.0
-			speed = 3.0
-			damage = 12.0
-		"pup":
-			health = 30.0
-			max_health = 30.0
-			speed = 2.0
-			damage = 4.0
-		_:
-			health = 60.0
-			max_health = 60.0
-			speed = 2.5
-			damage = 8.0
+	# ESC-E1 fix: stats centralizados en una función reutilizable
+	apply_type_stats()
 	
 	collision_layer = 4
 	collision_mask = 1
@@ -639,6 +624,22 @@ func _do_attack() -> void: _combat.do_attack()
 
 
 ## ═══════════════════════════════════════════════════════════
+##  STATS CENTRALIZADOS
+## ═══════════════════════════════════════════════════════════
+
+## ESC-E1: fuente única de stats por tipo de lobo.
+## Usado por Wolf3D._ready() y WolfManager3D._spawn_wolf_at_den().
+func apply_type_stats() -> void:
+	match wolf_type:
+		"alpha":
+			health = 100.0; max_health = 100.0; speed = 3.0; damage = 12.0
+		"pup":
+			health = 30.0; max_health = 30.0; speed = 2.0; damage = 4.0
+		_:
+			health = 60.0; max_health = 60.0; speed = 2.5; damage = 8.0
+
+
+## ═══════════════════════════════════════════════════════════
 ##  COMBATE Y VIDA
 ## ═══════════════════════════════════════════════════════════
 
@@ -764,7 +765,7 @@ func _start_roaming() -> void:
 ##  MOVIMIENTO
 ## ═══════════════════════════════════════════════════════════
 
-func _move_toward(delta: float, spd: float) -> void:
+func _move_toward(_delta: float, spd: float) -> void:
 	var dir: Vector3 = _target_pos - global_position
 	dir.y = 0
 	if dir.length() > 1.5:

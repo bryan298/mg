@@ -3,6 +3,7 @@ extends VillagerState
 
 func get_state_name() -> String: return "SLEEPING"
 func get_state_enum() -> int: return villager.State.SLEEPING
+func is_long_duration() -> bool: return true
 
 func enter() -> void:
 	villager.velocity = Vector3.ZERO

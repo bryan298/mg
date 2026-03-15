@@ -74,6 +74,9 @@ func get_state_enum() -> int:
 		Phase.CLEARING: return villager.State.FARMER_WORK
 		Phase.IDLE_AT_HUT: return villager.State.FARMER_SEARCH
 	return villager.State.FARMER_SEARCH
+func is_schedule_protected() -> bool: return false
+func is_long_duration() -> bool: return true
+func needs_road_routing() -> bool: return phase in [Phase.WALK_TO_PLOT, Phase.WALK_TO_WATER, Phase.WALK_TO_PLOT_WATER, Phase.CARRY_TO_HUT, Phase.CARRY_TO_GRANARY]
 
 
 func enter() -> void:
@@ -523,7 +526,8 @@ func _phase_idle_at_hut(delta: float) -> VillagerState:
 ## ═══════════════════════════════════════════════════════════
 
 func _start_granary_transport() -> VillagerState:
-	var bm = villager.get_node_or_null("/root/Main/BuildingManager")
+	# BUG-11 fix: usar Services con fallback, no path hardcodeado
+	var bm = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
 	if not bm:
 		phase = Phase.IDLE_AT_HUT
 		return null

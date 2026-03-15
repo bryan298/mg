@@ -25,6 +25,23 @@ var services: Node:
 func is_villager_valid() -> bool:
 	return is_instance_valid(villager) and villager.is_alive
 
+## ═══ ESC-2: Categorías de estado (escalabilidad) ═══
+## Override en subclases en vez de mantener listas exhaustivas en Villager3D.gd
+
+## ¿Debe protegerse de interrupciones por hora de dormir?
+## Default: true (la mayoría de estados no deben interrumpirse).
+## Override a false en estados de TRABAJO y sociales (Leñador, Granjero, etc.).
+func is_schedule_protected() -> bool: return true
+
+## ¿Puede este estado durar legítimamente más de 120s?
+## Si true, está exento del anti-stuck timer.
+## Override a true en: Sleeping, Militia, Watchman, Farmer, Miner, etc.
+func is_long_duration() -> bool: return false
+
+## ¿Debe planificarse ruta por caminos al entrar al estado?
+## Override a true en estados que caminan a un destino conocido.
+func needs_road_routing() -> bool: return false
+
 ## Llamado al entrar al estado
 func enter() -> void:
 	pass

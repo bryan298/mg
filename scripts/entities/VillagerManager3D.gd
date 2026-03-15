@@ -48,6 +48,7 @@ var resources: Dictionary = {"wood": 0, "stone": 0, "berries": 0}
 
 var _world: Node3D = null
 var _gm: Node = null
+var _bm: Node = null  # Cache BuildingManager
 var _camp_pos: Vector3 = Vector3.ZERO
 var _used_names: Array[String] = []
 var _villager_script: Script = preload("res://scripts/entities/Villager3D.gd")
@@ -59,7 +60,9 @@ func _ready() -> void:
 	if svc:
 		svc.ensure_ready()
 		_gm = svc.game_manager
+		_bm = svc.building_manager
 	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
+	if not _bm: _bm = get_node_or_null("/root/Main/BuildingManager")
 	if _gm:
 		_gm.connect("day_changed", _on_day_changed)
 	
@@ -274,13 +277,13 @@ func _on_day_changed(_day: int) -> void:
 
 func _rehouse_villagers() -> void:
 	"""Muda a los aldeanos de hogares llenos o del campamento a casas vacías."""
-	var bm = get_node_or_null("/root/Main/BuildingManager")
+	var bm = _bm
 	if not bm: return
 	
 	# Obtener lista de casas disponibles (excluyendo camp si es posible)
 	var available_houses: Array = []
 	for b in bm.placed_buildings:
-		if b.get("type", "") in ["house", "stone_house"] and b.get("active", false):
+		if b.get("type", "") in ["hut", "house", "stone_house"] and b.get("active", false):
 			# Bug #65 fix: usar housing_total si existe (parcelas con bonus)
 			var max_cap: int = b.get("housing_total", 0)
 			if max_cap <= 0:
@@ -333,18 +336,22 @@ func _rehouse_villagers() -> void:
 				available_houses.pop_front()
 				
 			if _gm:
-				_gm.game_notification.emit( "🏘️ %s se mudó a una nueva casa (%s)" % [v.villager_name, move_reason], "info")
+				_gm.game_notification.emit("🏘️ %s se mudó a una nueva casa (%s)" % [v.villager_name, move_reason], "info")
 
 
 func _spawn_initial_villagers() -> void:
-	"""Crear la familia inicial (5 aldeanos) y asignarlos al campamento."""
+	"""Crear la familia inicial y asignarlos al campamento (respetando límite de housing)."""
 	# Buscar el camp building
-	var bm = get_node_or_null("/root/Main/BuildingManager")
+	var bm = _bm
 	var camp_building: Dictionary = {}
+	var camp_housing: int = 3  # Default
 	if bm:
 		for b in bm.placed_buildings:
 			if b["type"] == "camp" and b["active"]:
 				camp_building = b
+				# Obtener housing del catálogo
+				var cat_data: Dictionary = b.get("data", {})
+				camp_housing = cat_data.get("provides", {}).get("housing", 3)
 				break
 	
 	for i in range(INITIAL_VILLAGERS):
@@ -362,13 +369,11 @@ func _spawn_initial_villagers() -> void:
 				if _world.has_method("is_water_at") and _world.is_water_at(spawn_pos.x, spawn_pos.z):
 					continue # Caímos en agua, reintentar
 					
-				# Bug #20 fix: verificar get_height de forma explícita (no usar and como expresión de valor)
 				var h: float = 0.0
 				if _world.has_method("get_height"):
 					h = _world.get_height(spawn_pos.x, spawn_pos.z)
 				if is_finite(h):
 					spawn_pos.y = h
-					# Verificar que no está bajo tierra artificial (\<-5.0) o volando
 					if spawn_pos.y > -5.0:
 						valid_spawn = true
 						break
@@ -377,17 +382,21 @@ func _spawn_initial_villagers() -> void:
 				break
 				
 		if not valid_spawn:
-			# Fallback absoluto de emergencia si el camp_pos está glitcheado
 			spawn_pos = _camp_pos
 			spawn_pos.y = 1.0
 			
 		var v = spawn_villager(spawn_pos)
 		
-		# Asignar al camp como hogar
+		# Asignar al camp como hogar SOLO si hay espacio
 		if not camp_building.is_empty() and v:
-			v.home_pos = _camp_pos + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
-			v.home_ref = camp_building
-			camp_building["occupants"].append(v)
+			var current_occ: int = camp_building.get("occupants", []).size()
+			if current_occ < camp_housing:
+				v.home_pos = _camp_pos + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
+				v.home_ref = camp_building
+				camp_building["occupants"].append(v)
+			else:
+				# Sin hogar — home_ref queda vacío
+				v.home_pos = _camp_pos
 
 
 func spawn_villager(pos: Vector3) -> CharacterBody3D:
@@ -418,7 +427,8 @@ func spawn_villager(pos: Vector3) -> CharacterBody3D:
 
 func debug_spawn_many(count: int = 100) -> void:
 	"""🐛 DEBUG: Spawnear N aldeanos en círculo alrededor del campamento."""
-	print("[DEBUG] 🧪 Spawneando %d aldeanos de prueba..." % count)
+	if OS.is_debug_build():
+		print("[DEBUG] 🧪 Spawneando %d aldeanos de prueba..." % count)
 	for i in count:
 		var angle: float = (float(i) / count) * TAU
 		var radius: float = randf_range(5.0, 30.0)
@@ -430,7 +440,8 @@ func debug_spawn_many(count: int = 100) -> void:
 		if _world:
 			pos.y = _world.get_height(pos.x, pos.z)
 		spawn_villager(pos)
-	print("[DEBUG] ✅ %d aldeanos spawneados (total: %d)" % [count, villagers.size()])
+	if OS.is_debug_build():
+		print("[DEBUG] ✅ %d aldeanos spawneados (total: %d)" % [count, villagers.size()])
 
 
 func debug_lod_stats() -> void:
@@ -440,8 +451,9 @@ func debug_lod_stats() -> void:
 		if not is_instance_valid(v) or not v.is_alive: continue
 		var lod: int = clampi(v._lod_level, 0, 2)
 		counts[lod] += 1
-	print("[LOD Stats] 📊 LOD0(full): %d | LOD1(sway): %d | LOD2(invis): %d | Total: %d | FPS: %.0f" % [
-		counts[0], counts[1], counts[2], villagers.size(), _fps_average])
+	if OS.is_debug_build():
+		print("[LOD Stats] 📊 LOD0(full): %d | LOD1(sway): %d | LOD2(invis): %d | Total: %d | FPS: %.0f" % [
+			counts[0], counts[1], counts[2], villagers.size(), _fps_average])
 
 
 func _get_unique_name() -> String:
@@ -518,8 +530,7 @@ func get_population() -> int:
 func _sync_population() -> void:
 	"""Sincronizar gm.population con el conteo real de aldeanos (para saves)."""
 	if _gm:
-		var bm = get_node_or_null("/root/Main/BuildingManager")
-		var housing_cap: int = bm.get_housing_cap() if bm else 10
+		var housing_cap: int = _bm.get_housing_cap() if _bm else 10
 		_gm.update_population(villagers.size(), housing_cap)
 
 func get_villager_list() -> Array[Dictionary]:
@@ -573,13 +584,22 @@ func load_villagers(data: Array) -> void:
 	await get_tree().process_frame
 	
 	# Buscar campamento para asignarlos
-	var bm = get_node_or_null("/root/Main/BuildingManager")
+	if not _bm: _bm = get_node_or_null("/root/Main/BuildingManager")
+	var bm = _bm
 	var camp_building: Dictionary = {}
 	if bm:
-		for b in bm.placed_buildings:
-			if b["type"] == "camp" and b["active"]:
+		# SCALE-4: use index for O(1) camp lookup
+		var camps: Array = bm.get_buildings_of_type("camp") if bm.has_method("get_buildings_of_type") else []
+		for b in camps:
+			if b["active"]:
 				camp_building = b
 				break
+		if camp_building.is_empty():
+			# Fallback for backwards compat
+			for b in bm.placed_buildings:
+				if b["type"] == "camp" and b["active"]:
+					camp_building = b
+					break
 	
 	# Crear aldeanos desde datos serializados
 	for vdata in data:

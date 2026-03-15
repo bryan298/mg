@@ -47,6 +47,8 @@ enum PlotState {
 var farms: Array[Dictionary] = []
 var seeds: Dictionary = {}     # Inventario de semillas: {"wheat": 8, "carrot": 6, ...}
 var _world: Node3D = null
+var _gm: Node = null   # PERF-F1: cached GameManager
+var _ws: Node = null   # PERF-F1: cached WeatherSystem
 var _initialized: bool = false
 var _deserializing: bool = false
 var _visual_timer: float = 0.0
@@ -69,16 +71,19 @@ func initialize() -> void:
 	if svc:
 		svc.ensure_ready()
 		_world = svc.world_generator
+		_gm = svc.game_manager
+		_ws = svc.weather_system
 	if not _world:
 		_world = get_tree().get_first_node_in_group("world")
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
+	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
+	if not _ws: _ws = get_node_or_null("/root/Main/WeatherSystem")
 	
 	# Conectar al GameManager
-	var gm = svc.game_manager if svc else get_node_or_null("/root/GameManager3D")
-	if gm:
-		gm.connect("day_changed", _on_day_changed)
-		gm.connect("season_changed", _on_season_changed)
+	if _gm:
+		_gm.connect("day_changed", _on_day_changed)
+		_gm.connect("season_changed", _on_season_changed)
 	
 	# Conectar al BuildingManager
 	var bm = svc.building_manager if svc else get_node_or_null("/root/Main/BuildingManager")
@@ -106,19 +111,15 @@ func _process(delta: float) -> void:
 func _on_day_changed(_day: int) -> void:
 	"""TICK DIARIO batch — procesa TODAS las parcelas.
 	ORDEN: 1) humedad  2) lluvia  3) crecimiento  4) pudrición  5) fertilidad  6) auto-clear"""
-	var _svc = get_node_or_null("/root/Services")
-	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
-	if not gm: return
-	var current_day: int = gm.day
-	var current_season: int = gm.season
+	if not _gm: return
+	var current_day: int = _gm.day
+	var current_season: int = _gm.season
 	
-	# Usar WeatherSystem real para saber si llueve (ya no es ficticio)
-	var ws = get_node_or_null("/root/Main/WeatherSystem")
+	# Usar WeatherSystem real para saber si llueve
 	var is_raining: bool = false
-	if ws and ws.has_method("will_rain_today"):
-		is_raining = ws.will_rain_today()
+	if _ws and _ws.has_method("will_rain_today"):
+		is_raining = _ws.will_rain_today()
 	else:
-		# Fallback si WeatherSystem no existe todavía
 		is_raining = _check_rain(current_day)
 	
 	var season_decay_mult: float = SEASON_MOISTURE_DECAY.get(current_season, 1.0)
@@ -129,19 +130,18 @@ func _on_day_changed(_day: int) -> void:
 	
 	if OS.is_debug_build() and not farms.is_empty():
 		var total_plots: int = 0
-		var growing: int = 0
-		var ready: int = 0
+		var growing: int = 0; var ready_count: int = 0
 		for f in farms:
 			for p in f["plots"]:
 				total_plots += 1
 				if p["state"] == PlotState.GROWING: growing += 1
-				elif p["state"] == PlotState.READY: ready += 1
-		if growing > 0 or ready > 0:
+				elif p["state"] == PlotState.READY: ready_count += 1
+		if growing > 0 or ready_count > 0:
 			print("[Farm] 📊 Día %d: %d parcelas | %d creciendo | %d listas" % [
-				current_day, total_plots, growing, ready])
+				current_day, total_plots, growing, ready_count])
 
 
-func _tick_plot(plot: Dictionary, current_day: int, current_season: int, 
+func _tick_plot(plot: Dictionary, _current_day: int, current_season: int, 
 		is_raining: bool, season_decay_mult: float, farm: Dictionary) -> void:
 	"""Procesar una parcela individual en el tick diario."""
 	
@@ -182,11 +182,8 @@ func _tick_plot(plot: Dictionary, current_day: int, current_season: int,
 				var farm_idx: int = farm.get("farm_idx", 0)
 				var plot_idx: int = farm["plots"].find(plot)
 				crop_ready.emit(farm_idx, plot_idx, plot["crop_type"])
-				
-				var _svc = get_node_or_null("/root/Services")
-				var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
-				if gm:
-					gm.game_notification.emit("%s %s listo para cosechar" % [
+				if _gm:
+					_gm.game_notification.emit("%s %s listo para cosechar" % [
 							crop.get("icon", "🌱"), crop.get("name", "Cultivo")], "success")
 		
 		plot["dirty"] = true
@@ -198,23 +195,17 @@ func _tick_plot(plot: Dictionary, current_day: int, current_season: int,
 		if not crop.is_empty():
 			# Advertencia antes de pudrirse
 			var days_left: int = crop["rot_days"] - plot["days_ready"]
-			if days_left == 1:
-				var _svc = get_node_or_null("/root/Services")
-				var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
-				if gm:
-					gm.game_notification.emit("⚠️ %s %s se pudrirá mañana!" % [
-							crop.get("icon", "🌱"), crop.get("name", "Cultivo")], "warning")
+			if days_left == 1 and _gm:
+				_gm.game_notification.emit("⚠️ %s %s se pudrirá mañana!" % [
+						crop.get("icon", "🌱"), crop.get("name", "Cultivo")], "warning")
 			
 			if plot["days_ready"] >= crop["rot_days"]:
 				plot["state"] = PlotState.ROTTEN
 				var farm_idx: int = farm.get("farm_idx", 0)
 				var plot_idx: int = farm["plots"].find(plot)
 				crop_rotted.emit(farm_idx, plot_idx, plot["crop_type"])
-				
-				var _svc = get_node_or_null("/root/Services")
-				var gm2 = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
-				if gm2:
-					gm2.game_notification.emit("💀 %s %s se ha podrido" % [
+				if _gm:
+					_gm.game_notification.emit("💀 %s %s se ha podrido" % [
 							crop.get("icon", "🌱"), crop.get("name", "Cultivo")], "danger")
 		
 		plot["dirty"] = true
@@ -249,10 +240,8 @@ func _check_rain(day: int) -> bool:
 		world_seed = _world.master_seed
 	var hash_val: int = hash(world_seed * 31 + day * 7)
 	var rain_chance: float = 0.3
-	var _svc = get_node_or_null("/root/Services")
-	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
-	if gm:
-		match gm.season:
+	if _gm:
+		match _gm.season:
 			0: rain_chance = 0.4
 			1: rain_chance = 0.15
 			2: rain_chance = 0.35
@@ -262,21 +251,17 @@ func _check_rain(day: int) -> bool:
 
 func is_raining_today() -> bool:
 	"""¿Está lloviendo ahora mismo? (pregunta al WeatherSystem real)."""
-	var ws = get_node_or_null("/root/Main/WeatherSystem")
-	if ws and ws.has_method("is_raining_now"):
-		return ws.is_raining_now()
+	if _ws and _ws.has_method("is_raining_now"):
+		return _ws.is_raining_now()
 	# Fallback
-	var _svc = get_node_or_null("/root/Services")
-	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
-	if not gm: return false
-	return _check_rain(gm.day)
+	if not _gm: return false
+	return _check_rain(_gm.day)
 
 
 func _get_rain_hours_info() -> Dictionary:
 	"""Horas de lluvia programadas para hoy (del WeatherSystem)."""
-	var ws = get_node_or_null("/root/Main/WeatherSystem")
-	if ws and ws.has_method("get_rain_hours"):
-		return ws.get_rain_hours()
+	if _ws and _ws.has_method("get_rain_hours"):
+		return _ws.get_rain_hours()
 	return {}
 
 ## ═══════════════════════════════════════════════════════════
@@ -400,24 +385,22 @@ func plant_crop(farm_idx: int, plot_idx: int, crop_type: String) -> bool:
 	if crop.is_empty(): return false
 	
 	# Validar temporada
-	var _svc = get_node_or_null("/root/Services")
-	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
-	if gm and not CropDatabase.is_valid_season(crop_type, gm.season):
-		if gm:
-			gm.game_notification.emit("❌ %s no crece en %s" % [crop.get("name", ""), gm.get_season_name()], "danger")
+	if _gm and not CropDatabase.is_valid_season(crop_type, _gm.season):
+		if _gm:
+			_gm.game_notification.emit("❌ %s no crece en %s" % [crop.get("name", ""), _gm.get_season_name()], "danger")
 		return false
 	
 	# Validar fertilidad
 	if plot["fertility"] < MIN_FERTILITY_TO_PLANT:
-		if gm:
-			gm.game_notification.emit("❌ Suelo agotado — deja en barbecho para regenerar", "danger")
+		if _gm:
+			_gm.game_notification.emit("❌ Suelo agotado — deja en barbecho para regenerar", "danger")
 		return false
 	
 	# Validar y consumir semillas
 	var seed_cost: int = crop.get("seed_cost", 1)
 	if seeds.get(crop_type, 0) < seed_cost:
-		if gm:
-			gm.game_notification.emit("❌ No hay semillas de %s" % crop.get("name", ""), "danger")
+		if _gm:
+			_gm.game_notification.emit("❌ No hay semillas de %s" % crop.get("name", ""), "danger")
 		return false
 	
 	seeds[crop_type] -= seed_cost
@@ -431,8 +414,8 @@ func plant_crop(farm_idx: int, plot_idx: int, crop_type: String) -> bool:
 	plot["growth_day"] = 0
 	plot["days_ready"] = 0
 	plot["moisture"] = maxi(plot["moisture"], 30)  # Humedad mínima al plantar
-	plot["planted_season"] = gm.season if gm else 0
-	plot["planted_day"] = gm.day if gm else 1
+	plot["planted_season"] = _gm.season if _gm else 0
+	plot["planted_day"] = _gm.day if _gm else 1
 	plot["dirty"] = true
 	
 	return true
@@ -445,9 +428,7 @@ func water_plot(farm_idx: int, plot_idx: int) -> bool:
 	if plot["state"] == PlotState.FALLOW: return false
 	
 	# Prevenir doble riego en el mismo día
-	var _svc = get_node_or_null("/root/Services")
-	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
-	var today: int = gm.day if gm else 0
+	var today: int = _gm.day if _gm else 0
 	if plot["last_watered_day"] == today: return false
 	
 	plot["moisture"] = mini(plot["moisture"] + WATERING_AMOUNT, 100)
@@ -533,8 +514,8 @@ func set_farm_crop(farm_idx: int, crop_type: String) -> void:
 	farms[farm_idx]["selected_crop"] = crop_type
 	
 	if OS.is_debug_build():
-		var name: String = CropDatabase.get_crop_name(crop_type) if crop_type != "" else "Ninguno"
-		print("[Farm] 🌾 Granja #%d: cultivo seleccionado = %s" % [farm_idx, name])
+		var crop_name_str: String = CropDatabase.get_crop_name(crop_type) if crop_type != "" else "Ninguno"
+		print("[Farm] 🌾 Granja #%d: cultivo seleccionado = %s" % [farm_idx, crop_name_str])
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -554,9 +535,7 @@ func get_plot_needing_harvest(farm_idx: int) -> int:
 func get_plot_needing_water(farm_idx: int) -> int:
 	"""Encontrar parcela que necesita agua. Retorna plot_idx o -1."""
 	if farm_idx < 0 or farm_idx >= farms.size(): return -1
-	var _svc = get_node_or_null("/root/Services")
-	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
-	var today: int = gm.day if gm else 0
+	var today: int = _gm.day if _gm else 0
 	var plots: Array = farms[farm_idx]["plots"]
 	for i in plots.size():
 		var p: Dictionary = plots[i]
@@ -586,9 +565,7 @@ func get_plot_needing_plant(farm_idx: int) -> int:
 	if seeds.get(selected_crop, 0) <= 0: return -1
 	
 	# Validar temporada
-	var _svc = get_node_or_null("/root/Services")
-	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
-	if gm and not CropDatabase.is_valid_season(selected_crop, gm.season):
+	if _gm and not CropDatabase.is_valid_season(selected_crop, _gm.season):
 		return -1
 	
 	var plots: Array = farms[farm_idx]["plots"]
@@ -630,7 +607,7 @@ func get_farm_info(farm_idx: int) -> Dictionary:
 	var farm: Dictionary = farms[farm_idx]
 	var total: int = farm["plots"].size()
 	var fallow: int = 0; var tilled: int = 0; var planted: int = 0
-	var growing: int = 0; var ready: int = 0; var rotten: int = 0
+	var growing: int = 0; var ready_count: int = 0; var rotten: int = 0
 	var avg_moisture: float = 0.0; var avg_fertility: float = 0.0
 	
 	for p in farm["plots"]:
@@ -639,7 +616,7 @@ func get_farm_info(farm_idx: int) -> Dictionary:
 			PlotState.TILLED: tilled += 1
 			PlotState.PLANTED: planted += 1
 			PlotState.GROWING: growing += 1
-			PlotState.READY: ready += 1
+			PlotState.READY: ready_count += 1
 			PlotState.ROTTEN: rotten += 1
 		avg_moisture += p["moisture"]
 		avg_fertility += p["fertility"]
@@ -652,7 +629,7 @@ func get_farm_info(farm_idx: int) -> Dictionary:
 		"farm_idx": farm_idx,
 		"total_plots": total,
 		"fallow": fallow, "tilled": tilled, "planted": planted,
-		"growing": growing, "ready": ready, "rotten": rotten,
+		"growing": growing, "ready": ready_count, "rotten": rotten,
 		"avg_moisture": int(avg_moisture),
 		"avg_fertility": int(avg_fertility),
 		"selected_crop": selected,
@@ -669,9 +646,7 @@ func get_farm_info(farm_idx: int) -> Dictionary:
 
 func _on_season_changed(new_season: int, _old_season: int) -> void:
 	"""Alertas al cambio de estación."""
-	var _svc = get_node_or_null("/root/Services")
-	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
-	if not gm or farms.is_empty(): return
+	if not _gm or farms.is_empty(): return
 	
 	var plantable: Array = CropDatabase.get_plantable_crops(new_season)
 	if plantable.size() > 0:
@@ -679,9 +654,9 @@ func _on_season_changed(new_season: int, _old_season: int) -> void:
 		for ct in plantable:
 			var crop: Dictionary = CropDatabase.get_crop(ct)
 			names += crop.get("icon", "") + crop.get("name", "") + " "
-		gm.game_notification.emit("🌱 Se pueden sembrar: %s" % names.strip_edges(), "info")
+		_gm.game_notification.emit("🌱 Se pueden sembrar: %s" % names.strip_edges(), "info")
 	else:
-		gm.game_notification.emit("❄️ Invierno — los cultivos no crecen", "warning")
+		_gm.game_notification.emit("❄️ Invierno — los cultivos no crecen", "warning")
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -689,27 +664,53 @@ func _on_season_changed(new_season: int, _old_season: int) -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func _update_dirty_visuals() -> void:
-	"""Solo actualizar parcelas que cambiaron de estado."""
+	"""Solo actualizar parcelas que cambiaron de estado + LOD por distancia."""
+	# SCALE-3: LOD para granjas por distancia a cámara
+	var cam: Camera3D = get_viewport().get_camera_3d() if get_viewport() else null
+	var cam_pos: Vector3 = cam.global_position if cam else Vector3.ZERO
+	const FARM_LOD_HIDE_CROPS: float = 80.0  # > 80m: ocultar crops, solo suelo
+	const FARM_LOD_INVISIBLE: float = 120.0  # > 120m: ocultar granja completa
+	
 	for farm in farms:
 		var farm_node: Node3D = farm.get("node")
 		if not is_instance_valid(farm_node): continue
 		
-		var plots: Array = farm["plots"]
-		for i in plots.size():
-			if not plots[i].get("dirty", false): continue
-			plots[i]["dirty"] = false
-			
-			var plot_node: Node3D = farm_node.get_node_or_null("Plot_%d" % i)
-			if plot_node:
-				FarmVisuals.update_plot_visual(plot_node, plots[i])
+		# Distancia al farm
+		var farm_dist: float = cam_pos.distance_to(farm_node.global_position) if cam else 0.0
 		
-		# Actualizar label de granja
-		var lbl: Label3D = farm_node.get_node_or_null("FarmLabel")
-		if lbl:
-			var info: Dictionary = get_farm_info(farm.get("farm_idx", 0))
-			var crop_name: String = info.get("selected_crop_name", "Sin seleccionar")
-			lbl.text = "🌾 Granja — %s\n💧%d%% 🌿%d%%" % [
-				crop_name, info.get("avg_moisture", 0), info.get("avg_fertility", 0)]
+		# LOD: invisible si muy lejos
+		if farm_dist > FARM_LOD_INVISIBLE:
+			if farm_node.visible:
+				farm_node.visible = false
+			continue
+		elif not farm_node.visible:
+			farm_node.visible = true
+		
+		var plots: Array = farm["plots"]
+		var hide_crops: bool = farm_dist > FARM_LOD_HIDE_CROPS
+		
+		for i in plots.size():
+			var plot_node: Node3D = farm_node.get_node_or_null("Plot_%d" % i)
+			if not plot_node: continue
+			
+			# LOD: ocultar crops en distancia media
+			var crop_vis: Node3D = plot_node.get_node_or_null("CropVisual")
+			if crop_vis:
+				crop_vis.visible = not hide_crops
+			
+			if not plots[i].get("dirty", false): continue
+			if hide_crops: continue  # No gastar CPU en visuals ocultos
+			plots[i]["dirty"] = false
+			FarmVisuals.update_plot_visual(plot_node, plots[i])
+		
+		# Actualizar label de granja (solo si visible y cerca)
+		if farm_dist < FARM_LOD_HIDE_CROPS:
+			var lbl: Label3D = farm_node.get_node_or_null("FarmLabel")
+			if lbl:
+				var info: Dictionary = get_farm_info(farm.get("farm_idx", 0))
+				var crop_name: String = info.get("selected_crop_name", "Sin seleccionar")
+				lbl.text = "🌾 Granja — %s\n💧%d%% 🌿%d%%" % [
+					crop_name, info.get("avg_moisture", 0), info.get("avg_fertility", 0)]
 
 
 ## ═══════════════════════════════════════════════════════════

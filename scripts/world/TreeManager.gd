@@ -356,17 +356,25 @@ func get_nearest_tree(world_pos: Vector3, max_distance: float = 50.0) -> int:
 
 
 func get_trees_in_area(center: Vector3, radius: float) -> Array[int]:
-	"""Árboles vivos en un área circular (optimizado)."""
+	"""Árboles vivos en un área circular (PERF-W1: usa spatial grid O(k))."""
 	var result: Array[int] = []
 	var r_sq: float = radius * radius
 	var cx: float = center.x
 	var cz: float = center.z
-	for i in trees.size():
-		if trees[i].status != "alive": continue
-		var dx: float = trees[i].position.x - cx
-		var dz: float = trees[i].position.z - cz
-		if dx * dx + dz * dz <= r_sq:
-			result.append(i)
+	# OPT: solo buscar en celdas cercanas del grid
+	var cell_radius: int = ceili(radius / TREE_GRID_CELL)
+	var center_cx: int = int(floorf(cx / TREE_GRID_CELL))
+	var center_cz: int = int(floorf(cz / TREE_GRID_CELL))
+	for cx_off in range(-cell_radius, cell_radius + 1):
+		for cz_off in range(-cell_radius, cell_radius + 1):
+			var key := Vector2i(center_cx + cx_off, center_cz + cz_off)
+			if not _tree_grid.has(key): continue
+			for i in _tree_grid[key]:
+				if trees[i].status != "alive": continue
+				var dx: float = trees[i].position.x - cx
+				var dz: float = trees[i].position.z - cz
+				if dx * dx + dz * dz <= r_sq:
+					result.append(i)
 	return result
 
 

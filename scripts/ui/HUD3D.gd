@@ -4,6 +4,10 @@ extends CanvasLayer
 ##  La estructura visual está definida en scenes/HUD.tscn
 ## ═══════════════════════════════════════════════════════════
 
+# DEAD-U1/U2 fix: preload assets en vez de load() en runtime
+const _SelectionMgrClass = preload("res://scripts/ui/SelectionManager.gd")
+var _cinzel_font = preload("res://assets/fonts/Cinzel.ttf")
+
 var _gm: Node = null
 var _svc: Node = null  # Cache de Services autoload
 
@@ -74,6 +78,9 @@ var _combat_bandits_lbl: Label = null
 var _combat_wave_lbl: Label = null
 var _combat_alarm_btn: Button = null
 var _alarm_flash_timer: float = 0.0
+# PERF-U3 fix: cache combat panel node refs (no cambian)
+var _alarm_system: Node = null
+var _bandit_manager: Node = null
 
 # ── Estado interno ──────────────────────────────────────
 var _bars: Dictionary = {}
@@ -132,7 +139,7 @@ func _ready() -> void:
 	_close_btn.pressed.connect(func(): _villager_panel.visible = false; _panel_visible = false; _selected_villager = null; _selected_building = {}; _selected_site = {})
 	
 	await get_tree().process_frame
-	var _svc = get_node_or_null("/root/Services")
+	_svc = get_node_or_null("/root/Services")
 	if _svc:
 		_svc.ensure_ready()
 		_gm = _svc.game_manager
@@ -147,9 +154,16 @@ func _ready() -> void:
 	_pause_helper.build_pause_menu()
 	
 	# SelectionManager (box select RTS)
-	_selection_mgr = load("res://scripts/ui/SelectionManager.gd").new()
+	_selection_mgr = _SelectionMgrClass.new()
 	_selection_mgr.name = "SelectionManager"
 	add_child(_selection_mgr)
+	
+	# PERF-U1: cachear servicios en panel helper (ya existen los nodos)
+	_panel_helper.cache_services()
+	
+	# PERF-U3: cachear nodos de combate
+	_alarm_system = get_node_or_null("/root/Main/AlarmSystem")
+	_bandit_manager = get_node_or_null("/root/Main/BanditManager")
 	
 	# Pre-crear estilos de cards — usar UITheme si disponible
 	var _ui = get_node_or_null("/root/UITheme")
@@ -186,7 +200,7 @@ func _ready() -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func _build_speed_buttons() -> void:
-	var _font = load("res://assets/fonts/Cinzel.ttf")
+	var _font = _cinzel_font
 	var speeds: Array = [
 		{"label": "❚❚", "speed": 0.0, "tip": "Pausa"},
 		{"label": "▶", "speed": 1.0, "tip": "Normal ×1"},
@@ -529,10 +543,10 @@ func _build_combat_panel() -> void:
 
 func _refresh_combat_panel(_delta: float) -> void:
 	"""Actualizar panel de combate cada 0.5s."""
-	var alarm = get_node_or_null("/root/Main/AlarmSystem")
-	var _svc2 = get_node_or_null("/root/Services")
-	var bm = _svc2.building_manager if _svc2 else get_node_or_null("/root/Main/BuildingManager")
-	var bdm = get_node_or_null("/root/Main/BanditManager")
+	# PERF-U3 fix: usar nodos cacheados
+	var alarm = _alarm_system
+	var bm = _panel_helper._bm
+	var bdm = _bandit_manager
 	
 	# Mostrar panel solo si hay cuartel o bandidos activos
 	var has_barracks: bool = false
@@ -691,8 +705,8 @@ func _update_bar(key: String, value: float, max_val: float) -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func _on_speed_pressed(spd: float) -> void:
-	var _svc = get_node_or_null("/root/Services")
-	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
+	# Usar _gm cacheado en vez de re-buscar Services
+	var gm = _gm
 	if gm: gm.game_speed = spd
 	
 	# Escalar Engine.time_scale para que TODO el juego acelere
@@ -851,10 +865,20 @@ func _process(delta: float) -> void:
 		_refresh_timer = 0.5
 		
 		# Población, Moral, Casas, Defensa
-		var _svc2 = get_node_or_null("/root/Services")
-		var vm = _svc2.villager_manager if _svc2 else get_node_or_null("/root/Main/VillagerManager")
+		var vm = _panel_helper._vm
 		if vm:
-			_lbl_population.text = str(vm.get_population())
+			var pop: int = vm.get_population()
+			# Contar aldeanos sin hogar
+			var homeless: int = 0
+			for v in vm.villagers:
+				if is_instance_valid(v) and v.home_ref.is_empty():
+					homeless += 1
+			if homeless > 0:
+				_lbl_population.text = "%d  🏚️%d" % [pop, homeless]
+				_lbl_population.add_theme_color_override("font_color", Color(1.0, 0.6, 0.3))
+			else:
+				_lbl_population.text = str(pop)
+				_lbl_population.add_theme_color_override("font_color", Color(0.95, 0.92, 0.85))
 			var total_h: float = 0.0
 			var count: int = 0
 			for v in vm.villagers:
@@ -871,7 +895,7 @@ func _process(delta: float) -> void:
 				_lbl_morale.add_theme_color_override("font_color", Color(0.9, 0.3, 0.3))
 		
 		# Casas
-		var bm = _svc2.building_manager if _svc2 else get_node_or_null("/root/Main/BuildingManager")
+		var bm = _panel_helper._bm
 		if bm and bm.has_method("get_built_types"):
 			var housing_count: int = 0
 			var all_buildings = bm.get_buildings() if bm.has_method("get_buildings") else []
@@ -881,7 +905,7 @@ func _process(delta: float) -> void:
 			_lbl_houses.text = str(housing_count)
 		
 		# Defensa / Milicia
-		var alarm = get_node_or_null("/root/Main/AlarmSystem")
+		var alarm = _alarm_system
 		if alarm:
 			var militia_count: int = alarm.get_militia_count() if alarm.has_method("get_militia_count") else 0
 			_lbl_defense.text = str(militia_count)
@@ -1035,8 +1059,7 @@ func _try_select() -> void:
 	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
 	
 	# 1) Intentar seleccionar aldeano
-	var _svc2 = get_node_or_null("/root/Services")
-	var vm = _svc2.villager_manager if _svc2 else get_node_or_null("/root/Main/VillagerManager")
+	var vm = _panel_helper._vm
 	var best: Node = null
 	var best_screen_dist: float = 60.0
 	
@@ -1061,8 +1084,7 @@ func _try_select() -> void:
 		return
 	
 	# 2) Intentar seleccionar sitio de construcción
-	_svc2 = get_node_or_null("/root/Services")
-	var bm = _svc2.building_manager if _svc2 else get_node_or_null("/root/Main/BuildingManager")
+	var bm = _panel_helper._bm
 	if bm and bm.has_method("get_construction_sites"):
 		var sites: Array = bm.get_construction_sites()
 		var best_site: Dictionary = {}
@@ -1201,8 +1223,7 @@ func _try_cancel_construction() -> void:
 	var t: float = - from.y / dir.y
 	var hit: Vector3 = from + dir * t
 	
-	var _svc2 = get_node_or_null("/root/Services")
-	var bm = _svc2.building_manager if _svc2 else get_node_or_null("/root/Main/BuildingManager")
+	var bm = _panel_helper._bm
 	if not bm or not bm.has_method("get_construction_at"): return
 	
 	var site: Dictionary = bm.get_construction_at(hit, 5.0)
@@ -1343,9 +1364,8 @@ func _start_relocate_mode(building: Dictionary) -> void:
 	if main:
 		main.add_child(_relocate_circle)
 	
-	var gm_node = get_node_or_null("/root/GameManager3D")
-	if gm_node:
-		gm_node.game_notification.emit("🎯 Click para ubicar la nueva zona de trabajo", "info")
+	if _gm:
+		_gm.game_notification.emit("🎯 Click para ubicar la nueva zona de trabajo", "info")
 
 
 func _process_relocate_mode() -> void:
@@ -1381,9 +1401,8 @@ func _confirm_relocate(pos: Vector3) -> void:
 	var radius: float = data.get("work_radius", 25.0)
 	_show_selection_circle(pos, radius)
 	
-	var gm_node = get_node_or_null("/root/GameManager3D")
-	if gm_node:
-		gm_node.game_notification.emit("✅ Zona de trabajo reubicada", "success")
+	if _gm:
+		_gm.game_notification.emit("✅ Zona de trabajo reubicada", "success")
 	
 	_relocate_building = {}
 
@@ -1542,7 +1561,7 @@ func _clear_tracking_threads() -> void:
 			mesh.queue_free()
 	_tracking_threads.clear()
 
-func _show_deposit_info(info: Dictionary, world_pos: Vector3) -> void:
+func _show_deposit_info(info: Dictionary, _world_pos: Vector3) -> void:
 	_panel_visible = true
 	_villager_panel.visible = true
 	var type_name: String = info.get("type_name", "Desconocido")
@@ -1562,7 +1581,7 @@ func _show_deposit_info(info: Dictionary, world_pos: Vector3) -> void:
 		_panel_helper.show_generic_info(text)
 
 
-func _show_berry_info(info: Dictionary, world_pos: Vector3) -> void:
+func _show_berry_info(info: Dictionary, _world_pos: Vector3) -> void:
 	_panel_visible = true
 	_villager_panel.visible = true
 	var quality: int = info.get("quality", 1)

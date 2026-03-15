@@ -21,8 +21,8 @@ const MINE_TIME: float = 5.0
 const GATHER_TIME: float = 3.0
 
 
-func _init(v: Variant, order_type: String = "move", order_data: Dictionary = {}) -> void:
-	villager = v
+func _init(v: Villager3D, order_type: String = "move", order_data: Dictionary = {}) -> void:
+	super._init(v)
 	_order_type = order_type
 	_order_data = order_data
 
@@ -144,12 +144,7 @@ func _collect_resource() -> void:
 				if result.get("amount", 0) > 0:
 					_resource_carried = result.get("type", "stone")
 					_resource_amount = 1
-				else:
-					_resource_carried = "stone"
-					_resource_amount = 1
-			else:
-				_resource_carried = "stone"
-				_resource_amount = 1
+			# BUG-13 fix: sin fallback — si no pudo minar, amount queda en 0
 		
 		"gather":
 			var patch_idx: int = _order_data.get("patch_index", -1)
@@ -159,9 +154,7 @@ func _collect_resource() -> void:
 				if harvested > 0:
 					_resource_carried = "berries"
 					_resource_amount = 1
-			else:
-				_resource_carried = "berries"
-				_resource_amount = 1
+			# BUG-13 fix: sin fallback — si no pudo recolectar, amount queda en 0
 
 
 func _deposit_resource() -> void:

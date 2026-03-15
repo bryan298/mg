@@ -3,6 +3,8 @@ extends VillagerState
 
 func get_state_name() -> String: return "WANDERING"
 func get_state_enum() -> int: return villager.State.WANDERING
+func is_schedule_protected() -> bool: return false
+func needs_road_routing() -> bool: return true
 
 func physics_update(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)

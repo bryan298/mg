@@ -18,6 +18,7 @@ func get_state_enum() -> int:
 		Phase.FETCHING: return villager.State.FETCHING_WATER
 		Phase.CARRYING: return villager.State.CARRYING_WATER
 	return villager.State.FETCHING_WATER
+func needs_road_routing() -> bool: return phase == Phase.FETCHING
 
 func physics_update(delta: float) -> VillagerState:
 	match phase:

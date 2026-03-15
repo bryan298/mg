@@ -32,6 +32,8 @@ func get_state_enum() -> int:
 		Phase.CARRY_TO_STOREHOUSE: return villager.State.LUMBERJACK_RETURN
 		Phase.IDLE_AT_HUT: return villager.State.LUMBERJACK_SEARCH
 	return villager.State.LUMBERJACK_SEARCH
+func is_schedule_protected() -> bool: return false
+func needs_road_routing() -> bool: return phase in [Phase.CARRY_TO_HUT, Phase.CARRY_TO_STOREHOUSE, Phase.WALK]
 
 
 func enter() -> void:

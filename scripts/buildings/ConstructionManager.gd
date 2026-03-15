@@ -5,29 +5,27 @@ extends RefCounted
 ## ═══════════════════════════════════════════════════════════
 
 var bm: Node3D # Referencia al BuildingManager
+var _gm: Node = null  # Cache GameManager (P0 fix)
+var _vm: Node = null   # Cache VillagerManager
+
+# Preload en vez de load() cada vez (BUG-B4 fix)
+const _IdleStateClass = preload("res://scripts/entities/states/IdleState.gd")
 
 
 func _init(building_manager: Node3D) -> void:
 	bm = building_manager
+	# P0 fix: cachear GM una sola vez en vez de 14× get_node_or_null
+	var svc = bm.get_node_or_null("/root/Services")
+	if svc:
+		_gm = svc.game_manager
+		_vm = svc.villager_manager
+	if not _gm: _gm = bm.get_node_or_null("/root/GameManager3D")
+	if not _vm: _vm = bm.get_node_or_null("/root/Main/VillagerManager")
 
 
-## Función genérica de transparencia que funciona para todo (casa, parcela, valla)
+## ESC-B2 fix: delegar transparencia a BuildingVisuals (evitar duplicación)
 func _set_alpha(node: Node3D, alpha: float) -> void:
-	if not node: return
-	_recursive_alpha(node, alpha)
-
-func _recursive_alpha(node: Node, alpha: float) -> void:
-	if node is MeshInstance3D:
-		var mat: StandardMaterial3D = node.material_override
-		if mat:
-			if alpha >= 0.99:
-				mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-				mat.albedo_color.a = 1.0
-			else:
-				mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				mat.albedo_color.a = alpha
-	for child in node.get_children():
-		_recursive_alpha(child, alpha)
+	BuildingVisuals.set_transparency(node, alpha)
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -44,7 +42,7 @@ func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> Diction
 	if max_count > 0:
 		var current_count: int = _count_buildings(btype)
 		if current_count >= max_count:
-			var gm_limit = (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else bm.get_node_or_null("/root/GameManager3D")))
+			var gm_limit = _gm
 			if gm_limit:
 				gm_limit.game_notification.emit("⛔ Máximo %d %s permitidos" % [max_count, data.get("name", btype)], "warning")
 			return {}
@@ -82,7 +80,7 @@ func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> Diction
 	bm.construction_sites.append(site)
 	bm.construction_started.emit(site)
 	
-	var gm = (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else bm.get_node_or_null("/root/GameManager3D")))
+	var gm = _gm
 	if gm:
 		var cost_str: String = ""
 		var icons: Dictionary = {"wood": "🪵", "stone": "🪨"}
@@ -138,7 +136,7 @@ func deliver_resource(site: Dictionary, res_type: String, amount: int = 1) -> vo
 		if node:
 			BuildingVisuals.add_scaffolding(node)
 		
-		var gm = (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else bm.get_node_or_null("/root/GameManager3D")))
+		var gm = _gm
 		if gm:
 			gm.game_notification.emit("🔨 %s — recursos completos, iniciando construcción" % site["data"].get("name", site["type"]), "success")
 
@@ -213,7 +211,7 @@ func _complete_construction(site: Dictionary) -> void:
 	bm.construction_sites.erase(site)
 	bm.construction_completed.emit(site)
 	
-	var gm = (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else bm.get_node_or_null("/root/GameManager3D")))
+	var gm = _gm
 	var data: Dictionary = site["data"]
 	var provides: Dictionary = final_data.get("provides", {})
 	if provides.has("housing") and gm:
@@ -255,7 +253,7 @@ func cancel_construction(site: Dictionary) -> void:
 	"""Cancelar construcción y devolver recursos entregados."""
 	if site.is_empty(): return
 	
-	var gm = (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else bm.get_node_or_null("/root/GameManager3D")))
+	var gm = _gm
 	
 	# Devolver recursos ya entregados (usando add_resource para respetar caps)
 	var delivered: Dictionary = site.get("resources_delivered", {})
@@ -266,7 +264,7 @@ func cancel_construction(site: Dictionary) -> void:
 	
 	# Desregistrar constructores (Zombies Fix)
 	# Bug #7 fix: iterar sobre copia para evitar crash si exit() modifica el array original
-	var idle_state_class = load("res://scripts/entities/states/IdleState.gd")
+	var idle_state_class = _IdleStateClass
 	for worker_list in [site.get("builders", []).duplicate(), site.get("haulers", []).duplicate()]:
 		for v in worker_list:
 			if is_instance_valid(v) and v.is_alive and v.has_method("_change_state"):
@@ -300,7 +298,7 @@ func cancel_construction(site: Dictionary) -> void:
 func get_site_needing_resources() -> Dictionary:
 	"""Encuentra el MEJOR sitio para entregar recursos.
 	Prioriza: (1) sitios más cerca de completarse, (2) que tengan recursos disponibles."""
-	var gm = (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else bm.get_node_or_null("/root/GameManager3D")))
+	var gm = _gm
 	if not gm: return {}
 	
 	var best_site: Dictionary = {}
@@ -412,7 +410,7 @@ func set_max_builders(site: Dictionary, new_max: int) -> void:
 	var old_max: int = site.get("max_builders", 3)
 	site["max_builders"] = new_max
 	
-	var gm = (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else bm.get_node_or_null("/root/GameManager3D")))
+	var gm = _gm
 	
 	if new_max < old_max:
 		# Quitar trabajadores excedentes
@@ -429,7 +427,7 @@ func set_max_builders(site: Dictionary, new_max: int) -> void:
 
 func _remove_excess_workers(site: Dictionary, max_allowed: int) -> void:
 	"""Quitar trabajadores que excedan el nuevo máximo. Devolver materiales."""
-	var idle_state_class = load("res://scripts/entities/states/IdleState.gd")
+	var idle_state_class = _IdleStateClass
 	
 	# ── Quitar haulers excedentes ──
 	var haulers: Array = site.get("haulers", [])
@@ -473,7 +471,7 @@ func _kick_worker(worker, _site: Dictionary, idle_cls) -> void:
 	worker._state_time = 0.0
 	worker.state_timer = randf_range(3.0, 8.0) # No volver inmediatamente a construir
 	
-	var gm = (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else bm.get_node_or_null("/root/GameManager3D")))
+	var gm = _gm
 	if gm:
 		gm.game_notification.emit("👷 %s deja la construcción" % worker.villager_name, "info")
 
@@ -525,7 +523,7 @@ func _count_buildings(btype: String) -> int:
 
 func auto_assign_worker(building: Dictionary) -> void:
 	"""Asignar automáticamente un aldeano idle como trabajador del edificio."""
-	var vm = (bm.get_node_or_null("/root/Services").villager_manager if bm.get_node_or_null("/root/Services") else bm.get_node_or_null("/root/Main/VillagerManager"))
+	var vm = _vm
 	if not vm: return
 	
 	var data: Dictionary = building.get("data", {})
@@ -566,13 +564,13 @@ func auto_assign_worker(building: Dictionary) -> void:
 				"watchman":
 					pass  # El WatchmanState equipa el arco al subir a la torre
 		
-		var gm_node = (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else bm.get_node_or_null("/root/GameManager3D")))
+		var gm_node = _gm
 		if gm_node:
 			gm_node.game_notification.emit("%s %s asignado como %s" % [building_icon, v.villager_name, building_name], "success")
 		return
 	
 	# No hay aldeanos disponibles
-	var gm_warn = (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else (bm.get_node_or_null("/root/Services").game_manager if bm.get_node_or_null("/root/Services") else bm.get_node_or_null("/root/GameManager3D")))
+	var gm_warn = _gm
 	if gm_warn:
 		gm_warn.game_notification.emit("⚠️ No hay aldeanos disponibles para %s" % building_name, "warning")
 	

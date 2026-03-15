@@ -22,6 +22,7 @@ func get_state_name() -> String:
 	
 func get_state_enum() -> int:
 	return villager.State.FETCHING_HOME
+func needs_road_routing() -> bool: return true
 
 func enter() -> void:
 	villager._target_pos = _target_pos

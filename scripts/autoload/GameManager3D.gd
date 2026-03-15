@@ -114,10 +114,17 @@ const FOOD_TYPES: Array[String] = [
 	"raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"
 ]
 
+var _bm_cached: Node = null
+
 func _get_bm():
+	# PERF-A4: cache building manager reference
+	if is_instance_valid(_bm_cached): return _bm_cached
 	var svc = get_node_or_null("/root/Services")
-	if svc and svc.building_manager: return svc.building_manager
-	return get_node_or_null("/root/Main/BuildingManager")
+	if svc and svc.building_manager:
+		_bm_cached = svc.building_manager
+		return _bm_cached
+	_bm_cached = get_node_or_null("/root/Main/BuildingManager")
+	return _bm_cached
 
 
 func _building_accepts(b: Dictionary, res_type: String) -> bool:
@@ -176,11 +183,18 @@ func recalc_resources() -> void:
 	var totals: Dictionary = {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0, "water": 0}
 	var bm = _get_bm()
 	if bm:
-		for b in bm.placed_buildings:
+		# SCALE-7: solo iterar storage building types via index
+		var storage_types: Array = ["camp", "storehouse", "granary"]
+		var storage_buildings: Array = []
+		if bm.has_method("get_buildings_of_type"):
+			for st in storage_types:
+				storage_buildings.append_array(bm.get_buildings_of_type(st))
+		else:
+			for b in bm.placed_buildings:
+				if b.get("type", "") in storage_types:
+					storage_buildings.append(b)
+		for b in storage_buildings:
 			if not b.get("active", false): continue
-			# Solo contar edificios de almacenamiento PERMANENTE
-			var btype: String = b.get("type", "")
-			if btype not in ["camp", "storehouse", "granary"]: continue
 			var stored: Dictionary = b.get("stored", {})
 			for key in stored:
 				if key in FOOD_TYPES:
@@ -274,11 +288,6 @@ func get_storage_cap(type: String) -> int:
 		if _building_accepts(b, type):
 			total += _get_building_cap(b, type)
 	return total
-
-
-func add_storage_bonus(_type: String, _amount: int) -> void:
-	# Ya no se usa — los caps vienen de BuildingData
-	pass
 
 
 # ── Población ────────────────────────────────────────────

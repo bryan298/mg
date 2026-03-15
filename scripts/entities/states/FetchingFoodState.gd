@@ -6,6 +6,7 @@ var _ate: bool = false
 
 func get_state_name() -> String: return "FETCHING_FOOD"
 func get_state_enum() -> int: return villager.State.FETCHING_FOOD
+func needs_road_routing() -> bool: return true
 
 func exit() -> void:
 	if not _ate:

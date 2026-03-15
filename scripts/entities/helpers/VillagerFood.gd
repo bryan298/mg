@@ -5,9 +5,9 @@ extends RefCounted
 ##  Usa v.pocket["food"] para raciones personales (bolsillo)
 ## ═══════════════════════════════════════════════════════════
 
-var v: Variant # Referencia al villager (CharacterBody3D)
+var v: Villager3D # Referencia al villager (tipado para autocompletado)
 
-func _init(villager) -> void:
+func _init(villager: Villager3D) -> void:
 	v = villager
 
 

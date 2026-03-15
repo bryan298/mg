@@ -37,6 +37,7 @@ const IDLE_DURATION_MAX: float = 6.0
 var spawn_pos: Vector3 = Vector3.ZERO
 var _detect_timer: float = 0.0
 var _cached_threat: Node = null
+var _tracker: Node = null  # Cache EntityTracker
 
 
 func _ready() -> void:
@@ -53,6 +54,9 @@ func _ready() -> void:
 		_world = get_tree().get_first_node_in_group("world")
 	
 	add_to_group("deer")
+	
+	# Cache EntityTracker
+	_tracker = get_node_or_null("/root/EntityTracker")
 	
 	_apply_type_stats()
 	
@@ -84,18 +88,22 @@ func _apply_type_stats() -> void:
 			FLEE_SPEED_MULT = 1.786
 
 
+# Preload en vez de load() dinámico en build_visual
+static var _deer_model_cache: PackedScene = null
+
 func _build_visual() -> void:
-	var model_path: String = "res://assets/characters/deer.glb"
-	if ResourceLoader.exists(model_path):
-		var packed: PackedScene = load(model_path)
-		if packed:
-			_model = packed.instantiate()
-			match deer_type:
-				"fawn": _model.scale = Vector3.ONE * 0.45
-				"doe": _model.scale = Vector3.ONE * 0.70
-				"buck": _model.scale = Vector3.ONE * 0.90
-			add_child(_model)
-			_anim_player = _find_anim_player(_model)
+	if _deer_model_cache == null:
+		var model_path: String = "res://assets/characters/deer.glb"
+		if ResourceLoader.exists(model_path):
+			_deer_model_cache = load(model_path)
+	if _deer_model_cache:
+		_model = _deer_model_cache.instantiate()
+		match deer_type:
+			"fawn": _model.scale = Vector3.ONE * 0.45
+			"doe": _model.scale = Vector3.ONE * 0.70
+			"buck": _model.scale = Vector3.ONE * 0.90
+		add_child(_model)
+		_anim_player = _find_anim_player(_model)
 	
 	if not _model:
 		var mesh_inst := MeshInstance3D.new()
@@ -346,7 +354,10 @@ func _detect_threat_throttled(delta: float) -> Node:
 
 func _detect_threat() -> Node:
 	"""Detectar lobos o aldeanos cercanos usando spatial hash."""
-	var tracker = get_node_or_null("/root/EntityTracker")
+	var tracker = _tracker
+	if not tracker:
+		_tracker = get_node_or_null("/root/EntityTracker")
+		tracker = _tracker
 	if tracker:
 		# Primero buscar lobos (amenaza principal)
 		var wolf = tracker.get_nearest(global_position, DETECTION_RANGE, "wolves", self )

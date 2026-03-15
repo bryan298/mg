@@ -1,0 +1,154 @@
+class_name VillagerMovement
+extends RefCounted
+## ═══════════════════════════════════════════════════════════
+##  VillagerMovement.gd — Movimiento, pathfinding, rutas por camino
+##  Extraído de Villager3D.gd para reducir god object
+## ═══════════════════════════════════════════════════════════
+
+var v: Villager3D  # Referencia al villager
+
+
+func _init(villager: Villager3D) -> void:
+	v = villager
+
+
+func move_toward_target(delta: float, spd: float) -> void:
+	var actual_speed: float = spd * (0.6 if v.needs.health < 30.0 else 1.0)
+	
+	# Si hay waypoints de camino, moverse hacia el waypoint actual
+	var current_target: Vector3 = v._target_pos
+	if not v._road_waypoints.is_empty():
+		current_target = v._road_waypoints[0]
+		# Verificar si llegamos al waypoint
+		var wp_dist: float = Vector2(v.global_position.x, v.global_position.z).distance_to(
+			Vector2(current_target.x, current_target.z))
+		if wp_dist < v.ARRIVAL_DIST + 1.0:
+			v._road_waypoints.remove_at(0)
+			if v._road_waypoints.is_empty():
+				# Waypoints terminados, ahora ir al destino final
+				v._target_pos = v._final_target
+				current_target = v._final_target
+				v._final_target = Vector3.ZERO  # Reset para que arrived() use _target_pos
+			else:
+				current_target = v._road_waypoints[0]
+	
+	# Movimiento directo hacia el objetivo actual
+	var dir: Vector3 = current_target - v.global_position
+	dir.y = 0
+	if dir.length() > v.ARRIVAL_DIST:
+		dir = dir.normalized()
+		v.velocity.x = dir.x * actual_speed
+		v.velocity.z = dir.z * actual_speed
+		# Evitar agua (cada 10 frames para suavidad)
+		if v._world and Engine.get_physics_frames() % 10 == 0:
+			var next_x: float = v.global_position.x + dir.x * 3.0
+			var next_z: float = v.global_position.z + dir.z * 3.0
+			if v._world.has_method("is_water_at") and v._world.is_water_at(next_x, next_z):
+				var old_vx: float = v.velocity.x
+				v.velocity.x = v.velocity.z * 0.8
+				v.velocity.z = -old_vx * 0.8
+	else:
+		v.velocity.x = 0
+		v.velocity.z = 0
+
+
+func arrived() -> bool:
+	# Si todavía hay waypoints de camino por seguir, NO hemos llegado
+	if not v._road_waypoints.is_empty():
+		return false
+	# Sin waypoints: verificar distancia al destino real (_target_pos)
+	var flat := Vector2(v.global_position.x, v.global_position.z)
+	var flat_t := Vector2(v._target_pos.x, v._target_pos.z)
+	return flat.distance_to(flat_t) < v.ARRIVAL_DIST
+
+
+func plan_road_route(dest: Vector3) -> void:
+	"""Planifica waypoints por camino si conviene. Llamar al asignar _target_pos."""
+	v._road_waypoints.clear()
+	v._final_target = Vector3.ZERO
+	
+	# Solo planificar para distancias largas
+	var direct_dist: float = Vector2(v.global_position.x, v.global_position.z).distance_to(
+		Vector2(dest.x, dest.z))
+	if direct_dist < v.MIN_ROAD_DIST:
+		if OS.is_debug_build() and v.villager_name == "Nora":
+			print("[Road] %s: dist %.1f < MIN_ROAD_DIST %.1f — skip" % [v.villager_name, direct_dist, v.MIN_ROAD_DIST])
+		return
+	
+	# PERF-1 fix: usar _road_placer cacheado
+	var road_placer = v._road_placer
+	if not road_placer:
+		if OS.is_debug_build() and v.villager_name == "Nora":
+			print("[Road] %s: NO road_placer encontrado! _main=%s" % [v.villager_name, str(v._main)])
+		return
+	if not road_placer.has_method("get_nearest_road_point_to_target"):
+		if OS.is_debug_build() and v.villager_name == "Nora":
+			print("[Road] %s: road_placer sin método get_nearest_road_point_to_target" % v.villager_name)
+		return
+	
+	if OS.is_debug_build() and v.villager_name == "Nora":
+		# VAL-4 fix: validar que placed_roads exista antes de acceder
+		var roads_count: int = road_placer.placed_roads.size() if "placed_roads" in road_placer else -1
+		print("[Road] %s: buscando ruta, placed_roads=%d, dist=%.1f" % [v.villager_name, roads_count, direct_dist])
+	
+	var route: Array = road_placer.get_nearest_road_point_to_target(v.global_position, dest)
+	if route.size() >= 2:
+		v._road_waypoints = route.duplicate()
+		v._final_target = dest  # Solo setear cuando HAY ruta
+		# _target_pos apunta al primer waypoint, el destino real se guarda
+		v._target_pos = route[0]
+		if OS.is_debug_build() and v.villager_name == "Nora":
+			print("[Road] %s: ✅ RUTA ENCONTRADA con %d waypoints" % [v.villager_name, route.size()])
+	else:
+		if OS.is_debug_build() and v.villager_name == "Nora":
+			print("[Road] %s: ❌ No se encontró ruta viable (route.size=%d)" % [v.villager_name, route.size()])
+
+
+func check_road_proximity() -> void:
+	"""Verificar si estamos sobre un camino para aplicar bonus de velocidad — O(1) grid lookup."""
+	v._on_road = false
+	# PERF-1 fix: usar _road_placer cacheado en vez de buscar por nombre cada 4 frames
+	if not v._road_placer: return
+	if v._road_placer.has_method("is_on_road"):
+		v._on_road = v._road_placer.is_on_road(v.global_position.x, v.global_position.z)
+
+
+func find_water_pos() -> Vector3:
+	var bm = v._bm
+	if bm and bm.has_method("has_well") and bm.has_well():
+		return bm.get_well_pos()
+	if v._world and v._world.has_method("get_nearest_water"):
+		var water_pos: Vector3 = v._world.get_nearest_water(v.global_position)
+		# VAL-1 fix: si no encontró agua, no caminar al origen (0,0,0)
+		if water_pos == Vector3.ZERO:
+			return v._camp_pos
+		# Quedarse en la ORILLA, no en el agua — retroceder desde el agua
+		var dir: Vector3 = (water_pos - v.global_position).normalized()
+		# Buscar punto seco retrocediendo desde el agua hacia el aldeano
+		for step in range(3, 8):  # Probar 3u, 4u, 5u, 6u, 7u de distancia
+			var edge_pos: Vector3 = water_pos - dir * float(step)
+			if v._world.has_method("is_water_at") and v._world.is_water_at(edge_pos.x, edge_pos.z):
+				continue  # Todavía en agua, retroceder más
+			if v._world.has_method("get_height"):
+				edge_pos.y = v._world.get_height(edge_pos.x, edge_pos.z)
+			return edge_pos
+		# Fallback: si todo está en agua, usar punto medio entre aldeano y agua
+		var fallback: Vector3 = v.global_position.lerp(water_pos, 0.3)
+		if v._world.has_method("get_height"):
+			fallback.y = v._world.get_height(fallback.x, fallback.z)
+		return fallback
+	return v._camp_pos
+
+
+func find_idle_villager_pos() -> Vector3:
+	var vm = v._vm
+	if not vm: return Vector3.ZERO
+	for vil in vm.villagers:
+		if vil == v: continue
+		if not is_instance_valid(vil): continue
+		# BUG-M11 fix: no socializar con aldeanos muertos
+		if not vil.is_alive: continue
+		if vil.state == v.State.IDLE or vil.state == v.State.WANDERING:
+			if v.global_position.distance_to(vil.global_position) < 20.0:
+				return vil.global_position
+	return Vector3.ZERO

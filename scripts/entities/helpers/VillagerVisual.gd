@@ -4,11 +4,11 @@ extends RefCounted
 ##  VillagerVisual.gd — Visual, animación y UI del aldeano
 ## ═══════════════════════════════════════════════════════════
 
-var v: Variant # Referencia al villager
+var v: Villager3D # Referencia al villager (tipado para autocompletado)
 
 const _RESOURCE_ICONS: Dictionary = {"wood": "🪵", "stone": "🪨", "berries": "🫐", "food": "🍖"}
 
-func _init(villager) -> void:
+func _init(villager: Villager3D) -> void:
 	v = villager
 
 

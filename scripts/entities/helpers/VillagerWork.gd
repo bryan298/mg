@@ -8,7 +8,7 @@ const _FoodDB = preload("res://scripts/food/FoodDatabase3D.gd")
 
 const FOOD_TYPES: Array[String] = ["food", "berries", "apple", "cooked_meat", "vegetable", "bread", "raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"]
 
-var v: Variant # Referencia al villager
+var v: Villager3D # Referencia al villager (tipado para autocompletado)
 
 # Cache de pilas de recursos (evita get_nodes_in_group cada llamada)
 var _cached_piles: Array = []
@@ -19,8 +19,19 @@ const PILE_CACHE_TTL: float = 1.5 # Segundos de vida del cache
 static var pile_version: int = 0
 var _pile_version_local: int = -1
 
-func _init(villager) -> void:
+# PERF-4 fix: cache estático de modelos de pilas (evita load() síncrono cada vez)
+static var _model_cache: Dictionary = {}
+
+func _init(villager: Villager3D) -> void:
 	v = villager
+	# Cargar modelos de pilas una sola vez
+	if _model_cache.is_empty():
+		var wood_path: String = "res://assets/resources/wood_pile.glb"
+		var stone_path: String = "res://assets/resources/stone_pile.glb"
+		if ResourceLoader.exists(wood_path):
+			_model_cache["wood"] = load(wood_path)
+		if ResourceLoader.exists(stone_path):
+			_model_cache["stone"] = load(stone_path)
 
 func _get_piles() -> Array:
 	"""Obtener pilas cacheadas. Refresca cada 1.5s o si se crearon pilas nuevas."""
@@ -91,16 +102,13 @@ func spawn_resource_pile(pos: Vector3, res_type: String, amount: int) -> void:
 	if not main_node: return
 	
 	var icon = "📦"
-	var model_path = ""
 	var fallback_color = Color(0.5, 0.4, 0.3)
 	match res_type:
 		"wood":
 			icon = "🪵"
-			model_path = "res://assets/resources/wood_pile.glb"
 			fallback_color = Color(0.45, 0.3, 0.15)
 		"stone":
 			icon = "🪨"
-			model_path = "res://assets/resources/stone_pile.glb"
 			fallback_color = Color(0.5, 0.5, 0.52)
 		"gold":
 			icon = "💰"
@@ -116,13 +124,13 @@ func spawn_resource_pile(pos: Vector3, res_type: String, amount: int) -> void:
 	pile.set_meta("resource_amount", amount)
 	pile.set_meta("pile_icon", icon)
 	
-	if model_path != "" and ResourceLoader.exists(model_path):
-		var packed: PackedScene = load(model_path)
-		if packed:
-			var model: Node3D = packed.instantiate()
-			model.scale = Vector3.ONE * 1.0
-			if res_type == "stone": model.scale = Vector3.ONE * 0.8
-			pile.add_child(model)
+	# PERF-4 fix: usar _model_cache estático en vez de load() cada vez
+	var packed: PackedScene = _model_cache.get(res_type, null)
+	if packed:
+		var model: Node3D = packed.instantiate()
+		model.scale = Vector3.ONE * 1.0
+		if res_type == "stone": model.scale = Vector3.ONE * 0.8
+		pile.add_child(model)
 	else:
 		var mesh_inst := MeshInstance3D.new()
 		var mesh := BoxMesh.new()

@@ -37,7 +37,7 @@ var _weapon_id: String = "fists"
 var _armor_id: String = "none"
 
 
-func _init(v: CharacterBody3D, p_rally: Vector3 = Vector3.ZERO,
+func _init(v: Villager3D, p_rally: Vector3 = Vector3.ZERO,
 		p_weapon: String = "fists", p_armor: String = "none") -> void:
 	super._init(v)
 	rally_point = p_rally if p_rally != Vector3.ZERO else v._camp_pos
@@ -63,6 +63,7 @@ func get_state_enum() -> int:
 		MilitiaPhase.FIGHTING: return villager.State.MILITIA_FIGHTING
 		MilitiaPhase.RETREATING: return villager.State.MILITIA_RETREATING
 	return villager.State.MILITIA_RALLYING
+func is_long_duration() -> bool: return true
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -369,7 +370,8 @@ func _do_attack() -> void:
 
 func _find_nearest_enemy() -> Node:
 	"""Buscar el enemigo más cercano usando EntityTracker."""
-	var tracker = villager.get_node_or_null("/root/EntityTracker")
+	# BUG-12 fix: usar villager._tracker cacheado en vez de get_node_or_null
+	var tracker = villager._tracker
 	var best: Node = null
 	var best_dist: float = DETECT_RANGE
 	

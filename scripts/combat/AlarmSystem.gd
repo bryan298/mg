@@ -96,8 +96,14 @@ func _scan_threats() -> void:
 	var scan_center: Vector3 = _camp_pos
 	var scan_range: float = AUTO_DETECT_RANGE
 	
-	# Si hay torre de vigilancia, ampliar rango
-	if _bm:
+	# Si hay torre de vigilancia, ampliar rango (SCALE-5: via index)
+	if _bm and _bm.has_method("get_buildings_of_type"):
+		var towers: Array = _bm.get_buildings_of_type("watchtower")
+		for b in towers:
+			if b.get("active", false):
+				scan_range = maxf(scan_range, 50.0)
+				break
+	elif _bm:
 		for b in _bm.placed_buildings:
 			if b.get("type") == "watchtower" and b.get("active", false):
 				scan_range = maxf(scan_range, 50.0)
@@ -279,9 +285,10 @@ func _civilians_flee() -> void:
 func _has_barracks() -> bool:
 	"""¿Hay al menos un cuartel construido?"""
 	if not _bm: return false
-	for b in _bm.placed_buildings:
-		if b.get("type") == "barracks" and b.get("active", false):
-			return true
+	# SCALE-5: O(1) via index
+	var barracks: Array = _bm.get_buildings_of_type("barracks") if _bm.has_method("get_buildings_of_type") else []
+	for b in barracks:
+		if b.get("active", false): return true
 	return false
 
 
@@ -299,8 +306,10 @@ func get_militia_slots() -> int:
 	"""Total de slots de milicia disponibles."""
 	if not _bm: return 0
 	var total: int = 0
-	for b in _bm.placed_buildings:
-		if b.get("type") == "barracks" and b.get("active", false):
+	# SCALE-6: via index
+	var barracks: Array = _bm.get_buildings_of_type("barracks") if _bm.has_method("get_buildings_of_type") else []
+	for b in barracks:
+		if b.get("active", false):
 			total += b.get("data", {}).get("provides", {}).get("militia_slots", 6)
 	return total
 

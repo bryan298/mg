@@ -6,7 +6,7 @@ extends CharacterBody3D
 
 enum State {
 	IDLE, WANDERING, WALKING_HOME, SLEEPING, EATING, DRINKING,
-	SOCIALIZING, EXHAUSTED, RESTING_SIT,
+	SOCIALIZING, EXHAUSTED, RESTING_SIT, HOMELESS_RESTING,
 	# Recolección del suelo
 	GATHERING_WALK, GATHERING_PICKUP, GATHERING_RETURN,
 	# Leñador
@@ -102,6 +102,7 @@ var _tm: Node = null
 var _rm: Node = null
 var _bm: Node = null
 var _bpm: Node = null
+var _road_placer: Node = null  # PERF: cached road placer
 var _camp_pos: Vector3 = Vector3.ZERO
 @warning_ignore("unused_private_class_variable")
 var _idle_time: float = 0.0
@@ -130,6 +131,8 @@ var _food: VillagerFood = null # Helper: comida
 var _work: VillagerWork = null # Helper: trabajo/inventario
 var _visual: VillagerVisual = null # Helper: visual/animación
 var _decision: VillagerDecision = null # Helper: decisiones
+var _combat: VillagerCombat = null # Helper: combate/milicia/muerte
+var _movement: VillagerMovement = null # Helper: movimiento/pathfinding
 
 # ── LOD (Level of Detail) para escalabilidad 500+ ─────
 # 0 = Full: físicas completas + modelo + animaciones
@@ -156,6 +159,7 @@ func _ready() -> void:
 		_bpm = svc.berry_patch_manager
 		_ws = svc.weather_system
 		_world = svc.world_generator
+		_road_placer = svc.road_placement
 	
 	# Fallback: get_node_or_null para nodos no cacheados
 	_main = get_node_or_null("/root/Main")
@@ -170,6 +174,7 @@ func _ready() -> void:
 		if not _bpm: _bpm = _main.get_node_or_null("BerryPatchManager")
 		if not _ws: _ws = _main.get_node_or_null("WeatherSystem")
 		if not _world: _world = _main.get_node_or_null("WorldGenerator")
+		if not _road_placer: _road_placer = _main.get_node_or_null("RoadPlacement")
 
 	add_to_group("villagers")
 	
@@ -191,10 +196,12 @@ func _ready() -> void:
 	add_child(_nav_agent)
 	
 	# Inicializar helpers (ANTES de _build_visual)
-	_food = VillagerFood.new(self )
-	_work = VillagerWork.new(self )
-	_visual = VillagerVisual.new(self )
-	_decision = VillagerDecision.new(self )
+	_food = VillagerFood.new(self)
+	_work = VillagerWork.new(self)
+	_visual = VillagerVisual.new(self)
+	_decision = VillagerDecision.new(self)
+	_combat = VillagerCombat.new(self)
+	_movement = VillagerMovement.new(self)
 	
 	var traits = VillagerNeeds3D.Trait.values()
 	needs.villager_trait = traits[randi() % traits.size()]
@@ -534,10 +541,9 @@ func _decide_action() -> void: _decision.decide_action()
 func _check_road_proximity() -> void:
 	"""Verificar si estamos sobre un camino para aplicar bonus de velocidad — O(1) grid lookup."""
 	_on_road = false
-	var road_placer = _main.get_node_or_null("RoadPlacement") if _main else null
-	if not road_placer: return
-	if road_placer.has_method("is_on_road"):
-		_on_road = road_placer.is_on_road(global_position.x, global_position.z)
+	if not _road_placer: return
+	if _road_placer.has_method("is_on_road"):
+		_on_road = _road_placer.is_on_road(global_position.x, global_position.z)
 
 
 # ════════════════════════════════════════════════════════════
@@ -603,76 +609,15 @@ func _detect_wolves(delta: float) -> void:
 # ════════════════════════════════════════════════════════════
 
 func recruit_militia(rally_point: Vector3 = Vector3.ZERO) -> bool:
-	"""Reclutar a este aldeano como miliciano. Requiere cuartel con slots."""
-	if is_militia: return false
-	if not needs.is_alive: return false
-	if state == State.SLEEPING: return false
-	
-	# ── Verificar cuartel ──
-	if not _bm: return false
-	var barracks: Dictionary = {}
-	var total_slots: int = 0
-	var current_militia: int = 0
-	
-	for b in _bm.placed_buildings:
-		if b.get("type") == "barracks" and b.get("active", false):
-			total_slots += b.get("data", {}).get("provides", {}).get("militia_slots", 6)
-			if barracks.is_empty():
-				barracks = b  # Usar el primer cuartel como rally point
-	
-	if barracks.is_empty():
-		if _gm:
-			_gm.game_notification.emit(
-				"🏰 Se necesita un Cuartel para reclutar milicia", "warning")
-		return false
-	
-	# Contar milicianos actuales
-	if _vm:
-		for v in _vm.villagers:
-			if is_instance_valid(v) and v.is_militia:
-				current_militia += 1
-	
-	if current_militia >= total_slots:
-		if _gm:
-			_gm.game_notification.emit(
-				"🏰 Cuartel lleno (%d/%d milicianos)" % [current_militia, total_slots], "warning")
-		return false
-	
-	is_militia = true
-	
-	# Auto-equipar la mejor arma disponible
-	var built: Array[String] = []
-	if _bm.has_method("get_built_types"):
-		built = _bm.get_built_types()
-	weapon = CombatData.get_best_weapon(built)
-	armor = CombatData.get_best_armor(built)
-	
-	# Rally point = posición del cuartel
-	var rally: Vector3 = rally_point if rally_point != Vector3.ZERO else barracks["position"]
-	_change_state(MilitiaState.new(self, rally, weapon, armor))
-	
-	return true
+	return _combat.recruit_militia(rally_point)
 
 
 func dismiss_militia() -> void:
-	"""Despedir a este aldeano de la milicia. Vuelve a su trabajo."""
-	if not is_militia: return
-	is_militia = false
-	# El MilitiaState detectará is_militia=false y hará exit() automáticamente
+	_combat.dismiss_militia()
 
 
 func take_damage(amount: float) -> void:
-	"""Recibir daño de enemigos. Centraliza lógica de damage."""
-	if not is_alive: return
-	var armor_def: float = CombatData.ARMORS.get(armor, {}).get("defense", 0)
-	var final_dmg: float = maxf(amount - armor_def, 1.0)
-	needs.health -= final_dmg
-	if needs.health <= 0:
-		needs.health = 0
-		needs.is_alive = false
-		# BUG-N2 fix: llamar _die() directamente en vez de delegar a _physics_process
-		# porque set_physics_process(false) en _die() podría evitar que se llame
-		_die()
+	_combat.take_damage(amount)
 
 
 # ════════════════════════════════════════════════════════════
@@ -906,7 +851,7 @@ func _plan_road_route(dest: Vector3) -> void:
 			print("[Road] %s: dist %.1f < MIN_ROAD_DIST %.1f — skip" % [villager_name, direct_dist, MIN_ROAD_DIST])
 		return
 	
-	var road_placer = _main.get_node_or_null("RoadPlacement") if _main else null
+	var road_placer = _road_placer
 	if not road_placer:
 		if OS.is_debug_build() and villager_name == "Nora":
 			print("[Road] %s: NO road_placer encontrado! _main=%s" % [villager_name, str(_main)])

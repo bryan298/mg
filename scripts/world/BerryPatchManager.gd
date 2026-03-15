@@ -7,6 +7,9 @@ extends Node
 signal berries_harvested(patch_index: int, amount: int)
 signal season_changed(season: String)
 
+# DEAD-W3 fix: preload textura de icono
+const _BERRY_ICON = preload("res://assets/ui/icons/deposit_berry.png")
+
 # ── Estaciones ────────────────────────────────────────────
 enum Season {SPRING, SUMMER, FALL, WINTER}
 
@@ -43,7 +46,7 @@ const REGROW_INTERVAL: float = 15.0 # Segundos entre regeneraciones
 
 # ── Estado ────────────────────────────────────────────────
 var current_season: Season = Season.SPRING
-var _regrow_timer: float = 0.0
+# _regrow_timer removido — bayas se resetean por estación, no se regeneran
 var _patches: Array[Dictionary] = []
 var _berry_material: StandardMaterial3D
 var _world: Node3D = null
@@ -165,10 +168,7 @@ func _create_berry_visuals(patch_idx: int) -> void:
 			patch["berry_spheres"].append(berry)
 
 
-func _process(_delta: float) -> void:
-	# Bayas son FIJAS por temporada — no hay regeneración continua
-	# Se resetean solo al cambiar de estación
-	pass
+# BUG-W2 fix: eliminado _process vacío (Godot lo llama cada frame aún con pass)
 
 
 func _on_global_season_changed(new_season_idx: int, _old_season: int) -> void:
@@ -315,7 +315,7 @@ func _create_berry_markers() -> void:
 			marker.queue_free()
 	_berry_markers.clear()
 	
-	var berry_tex = load("res://assets/ui/icons/deposit_berry.png")
+	var berry_tex = _BERRY_ICON
 	if not berry_tex: return
 	
 	for i in _patches.size():

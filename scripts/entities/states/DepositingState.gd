@@ -17,15 +17,10 @@ func physics_update(_delta: float) -> VillagerState:
 		# BUG-N7 fix: reconectar TODOS los tipos de trabajador, no solo leñador/recolector
 		var wp_valid: bool = not villager.workplace_ref.is_empty() and villager.workplace_ref.get("active", false)
 		if wp_valid:
-			match villager.job:
-				"lumberjack":
-					return LumberjackState.new(villager)
-				"forager":
-					return ForagerState.new(villager)
-				"miner":
-					return MinerState.new(villager)
-				"farmer":
-					return FarmerState.new(villager)
+			# ESC-3: usar JobRegistry para reconectar al trabajo automáticamente
+			var work_state: VillagerState = JobRegistry.create_work_state(villager.job, villager)
+			if work_state:
+				return work_state
 		villager.state_timer = randf_range(0.5, 1.5)
 		return IdleState.new(villager)
 	return null

@@ -88,15 +88,19 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 ##  CARGA DE MODELOS .glb
 ## ═══════════════════════════════════════════════════════════
 
+# PERF-B2 fix: cache estático de modelos para evitar load() síncrono cada vez
+static var _model_cache: Dictionary = {}
+
 static func _try_load_model(parent: Node3D, model_path: String, model_scale: float = 1.0) -> void:
-	"""Intentar cargar modelo 3D desde .glb"""
-	if not ResourceLoader.exists(model_path):
-		push_warning("[BuildingVisuals] Modelo no encontrado: %s" % model_path)
-		return
-	var packed: PackedScene = load(model_path)
-	if not packed:
-		push_warning("[BuildingVisuals] No se pudo cargar: %s" % model_path)
-		return
+	"""Intentar cargar modelo 3D desde .glb (con caché)."""
+	if not _model_cache.has(model_path):
+		if not ResourceLoader.exists(model_path):
+			_model_cache[model_path] = null
+			push_warning("[BuildingVisuals] Modelo no encontrado: %s" % model_path)
+			return
+		_model_cache[model_path] = load(model_path)
+	var packed: PackedScene = _model_cache[model_path]
+	if not packed: return
 	var instance := packed.instantiate()
 	instance.scale = Vector3.ONE * model_scale
 	parent.add_child(instance)
@@ -401,11 +405,9 @@ static func make_watchtower(parent: Node3D) -> void:
 		rm.size = Vector3(1.5, 0.4, 0.05) if i % 2 == 0 else Vector3(0.05, 0.4, 1.5)
 		rail.mesh = rm
 		var angle: float = i * TAU / 4.0
-		rail.position = Vector3(
-			cos(angle) * 0.75 if i % 2 != 0 else 0,
-			3.25,
-			sin(angle) * 0.75 if i % 2 == 0 else 0
-		)
+		var px: float = cos(angle) * 0.75 if i % 2 != 0 else 0.0
+		var pz: float = sin(angle) * 0.75 if i % 2 == 0 else 0.0
+		rail.position = Vector3(px, 3.25, pz)
 		match i:
 			0: rail.position.z = 0.75
 			1: rail.position.x = 0.75
@@ -461,18 +463,18 @@ static func make_palisade(parent: Node3D) -> void:
 	
 	# 5 troncos verticales afilados
 	for i in range(5):
-		var log := MeshInstance3D.new()
+		var trunk := MeshInstance3D.new()
 		var lm := CylinderMesh.new()
 		lm.top_radius = 0.0   # Punta afilada
 		lm.bottom_radius = 0.08
 		lm.height = 1.4
 		lm.radial_segments = 5
-		log.mesh = lm
-		log.position = Vector3(-0.7 + i * 0.35, 0.7, 0)
+		trunk.mesh = lm
+		trunk.position = Vector3(-0.7 + i * 0.35, 0.7, 0)
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = wood_color.darkened(randf_range(0, 0.15))
-		log.material_override = mat
-		parent.add_child(log)
+		trunk.material_override = mat
+		parent.add_child(trunk)
 	
 	# Travesaño horizontal (refuerzo)
 	for y_pos in [0.4, 0.9]:
@@ -492,65 +494,15 @@ static func make_palisade(parent: Node3D) -> void:
 ## ═══════════════════════════════════════════════════════════
 
 static func create_ghost(btype: String, data: Dictionary) -> Node3D:
-	var ghost := Node3D.new()
+	"""ESC-B1 fix: reutiliza create_building_visual en vez de duplicar el match."""
+	var ghost := create_building_visual(btype, Vector3.ZERO, data)
 	ghost.name = "BuildGhost"
-	
-	match btype:
-		"hut":
-			_try_load_model(ghost, MODEL_HUT, 0.5)
-			if ghost.get_child_count() == 0:
-				make_cabin(ghost, Color(0.65, 0.5, 0.3))
-		"house":
-			make_house(ghost, Color(0.85, 0.7, 0.4))
-		"stone_house":
-			_try_load_model(ghost, MODEL_HOUSE, 0.65)
-			if ghost.get_child_count() == 0:
-				make_house(ghost, Color(0.75, 0.72, 0.68))
-		"lumberjack":
-			_try_load_model(ghost, MODEL_LUMBERJACK, 0.6)
-			if ghost.get_child_count() == 0:
-				make_cabin(ghost, Color(0.4, 0.25, 0.12))
-		"miner_hut":
-			_try_load_model(ghost, MODEL_MINER_HUT, 0.55)
-			if ghost.get_child_count() == 0:
-				make_cabin(ghost, Color(0.45, 0.42, 0.48))
-		"well":
-			make_well(ghost)
-		"storehouse":
-			_try_load_model(ghost, MODEL_STOREHOUSE, 0.45)
-			if ghost.get_child_count() == 0:
-				make_barn(ghost, Color(0.6, 0.45, 0.25), true)
-		"granary":
-			_try_load_model(ghost, MODEL_GRANARY, 0.25)
-			if ghost.get_child_count() == 0:
-				make_barn(ghost, Color(0.75, 0.65, 0.25), false)
-		"forager":
-			_try_load_model(ghost, MODEL_FORAGER, 0.5)
-			if ghost.get_child_count() == 0:
-				make_cabin(ghost, Color(0.35, 0.30, 0.15))
-		"farm":
-			make_farmhouse(ghost)
-		"barracks":
-			make_cabin(ghost, Color(0.35, 0.22, 0.12))  # Cuartel oscuro
-		"watchtower":
-			make_watchtower(ghost)
-		"palisade":
-			make_palisade(ghost)
-		_:
-			make_house(ghost, data.get("color", Color(0.5, 0.5, 0.5)))
-	
-	# Etiqueta flotante
-	var lbl := Label3D.new()
-	lbl.text = "%s %s" % [data.get("icon", "🏠"), data.get("name", btype)]
-	lbl.position.y = 3.0
-	lbl.font_size = 24
-	lbl.pixel_size = 0.004
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.no_depth_test = true
-	lbl.modulate = Color(1, 1, 1, 0.7)
-	lbl.name = "Label"
-	ghost.add_child(lbl)
-	
+	# Sobreescribir label para ghost (más grande y transparente)
+	var lbl: Label3D = ghost.get_node_or_null("Label")
+	if lbl:
+		lbl.position.y = 3.0
+		lbl.font_size = 24
+		lbl.modulate = Color(1, 1, 1, 0.7)
 	return ghost
 
 

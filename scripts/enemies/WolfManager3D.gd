@@ -10,6 +10,7 @@ const WOLF_SCRIPT = preload("res://scripts/enemies/Wolf3D.gd")
 var dens: Array[Dictionary] = [] # {position, wolves, max_wolves, base_max}
 var _world: Node3D = null
 var _gm: Node = null
+var _bm: Node = null  # PERF-E2: cached building manager
 var _wolf_pool: Array[CharacterBody3D] = [] # Pool de lobos reciclables
 
 var _spawn_timer: float = 30.0 # Primer check a los 30s
@@ -62,11 +63,13 @@ func _ready() -> void:
 		svc.ensure_ready()
 		_world = svc.world_generator
 		_gm = svc.game_manager
+		_bm = svc.building_manager
 	if not _world:
 		_world = get_tree().get_first_node_in_group("world")
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
 	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
+	if not _bm: _bm = get_node_or_null("/root/Main/BuildingManager")
 
 	if _gm:
 		_gm.connect("season_changed", _on_season_changed)
@@ -76,13 +79,8 @@ func _ready() -> void:
 
 
 func _create_dens() -> void:
-	# Bug fix: usar posición REAL del campamento, NO el centro del mapa
-	var svc = get_node_or_null("/root/Services")
-	var bm = svc.building_manager if svc else null
-	if not bm:
-		bm = get_node_or_null("/root/Main/BuildingManager")
-	if not bm:
-		bm = get_tree().get_first_node_in_group("building_manager")
+	# PERF-E2 fix: usar _bm cacheado en vez de re-buscar Services
+	var bm = _bm
 	
 	var camp_pos: Vector3 = Vector3.ZERO
 	if bm and bm.has_method("get_camp_pos"):
@@ -211,11 +209,8 @@ func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 		wolf.den_pos = den["position"]
 		wolf.collision_layer = 4
 		wolf.scale = Vector3.ONE # Reiniciar escala (se hizo 0 al morir)
-		# Reiniciar stats según tipo (Bug #81 fix: alineados con Wolf3D._ready())
-		match wolf_type:
-			"pup": wolf.health = 30.0; wolf.max_health = 30.0; wolf.speed = 2.0; wolf.damage = 4.0
-			"normal": wolf.health = 60.0; wolf.max_health = 60.0; wolf.speed = 2.5; wolf.damage = 8.0
-			"alpha": wolf.health = 100.0; wolf.max_health = 100.0; wolf.speed = 3.0; wolf.damage = 12.0
+		# ESC-E1 fix: usar función centralizada en vez de stats duplicados
+		wolf.apply_type_stats()
 		# Reiniciar timers y cache
 		wolf._chase_timer = 0.0
 		wolf._detect_timer = 0.0

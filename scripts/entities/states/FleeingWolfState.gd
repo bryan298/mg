@@ -16,7 +16,7 @@ var _hide_timer: float = 0.0
 var _wolf_check_timer: float = 0.0
 var _threat_wolf: Node = null # Referencia al lobo que provocó la huida
 
-func _init(v: CharacterBody3D, wolf: Node = null) -> void:
+func _init(v: Villager3D, wolf: Node = null) -> void:
 	super._init(v)
 	_threat_wolf = wolf
 
@@ -30,6 +30,8 @@ func get_state_enum() -> int:
 	if _hiding:
 		return villager.State.HIDING
 	return villager.State.FLEEING_WOLF
+func is_long_duration() -> bool: return _hiding  # Solo HIDING puede durar >120s
+func needs_road_routing() -> bool: return not _hiding  # Solo FLEEING camina a destino
 
 
 func enter() -> void:

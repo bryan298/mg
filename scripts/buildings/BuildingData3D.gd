@@ -6,7 +6,7 @@ class_name BuildingData3D
 const CATALOG: Dictionary = {
 	"camp": {
 		"name": "Campamento", "icon": "⛺", "cost": {},
-		"provides": {"housing": 5}, "storage": {"wood": 40, "stone": 40, "food": 40},
+		"provides": {"housing": 3}, "storage": {"wood": 40, "stone": 40, "food": 40},
 		"color": Color(0.6, 0.4, 0.2), "workers": 0,
 	},
 	"hut": {

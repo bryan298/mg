@@ -11,6 +11,11 @@ extends Node
 signal rock_mined(deposit_index: int, resource_type: String, amount: int)
 signal deposit_depleted(deposit_index: int)
 
+# DEAD-W4 fix: preload textures de iconos
+const _ICON_STONE = preload("res://assets/ui/icons/deposit_stone.png")
+const _ICON_IRON = preload("res://assets/ui/icons/deposit_iron.png")
+const _ICON_GOLD = preload("res://assets/ui/icons/deposit_gold.png")
+
 # ── Tipos de recurso mineral ─────────────────────────────
 enum MineralType {STONE, IRON, GOLD}
 
@@ -182,14 +187,12 @@ func _create_markers() -> void:
 			marker.queue_free()
 	_markers.clear()
 	
-	# Precargar texturas de iconos
-	var icon_textures: Dictionary = {}
-	var stone_tex = load("res://assets/ui/icons/deposit_stone.png")
-	var iron_tex = load("res://assets/ui/icons/deposit_iron.png")
-	var gold_tex = load("res://assets/ui/icons/deposit_gold.png")
-	if stone_tex: icon_textures[MineralType.STONE] = stone_tex
-	if iron_tex: icon_textures[MineralType.IRON] = iron_tex
-	if gold_tex: icon_textures[MineralType.GOLD] = gold_tex
+	# DEAD-W4 fix: usar preloaded textures
+	var icon_textures: Dictionary = {
+		MineralType.STONE: _ICON_STONE,
+		MineralType.IRON: _ICON_IRON,
+		MineralType.GOLD: _ICON_GOLD,
+	}
 	
 	for i in deposits.size():
 		var dep: Dictionary = deposits[i]
@@ -262,16 +265,8 @@ func update_marker(deposit_index: int) -> void:
 			break
 
 
-func _roll_mineral_type() -> MineralType:
-	"""Determinar tipo de mineral aleatorio basado en probabilidades."""
-	var roll: float = randf()
-	if roll < SPAWN_CHANCE[MineralType.GOLD]:
-		return MineralType.GOLD
-	elif roll < SPAWN_CHANCE[MineralType.GOLD] + SPAWN_CHANCE[MineralType.IRON]:
-		return MineralType.IRON
-	else:
-		return MineralType.STONE
 
+# DEAD-W1: _roll_mineral_type() eliminada — reemplazada por _roll_mineral_type_by_distance()
 
 func _roll_mineral_type_by_distance(dist: float) -> MineralType:
 	"""Tipo de mineral según distancia al campamento.
