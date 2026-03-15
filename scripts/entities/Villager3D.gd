@@ -535,74 +535,11 @@ func _decide_action() -> void: _decision.decide_action()
 
 
 # ════════════════════════════════════════════════════════════
-#  DETECCIÓN DE CAMINO — bonus de velocidad
+#  DELEGACIONES — Detección de caminos y lobos (lógica en helpers)
 # ════════════════════════════════════════════════════════════
 
-func _check_road_proximity() -> void:
-	"""Verificar si estamos sobre un camino para aplicar bonus de velocidad — O(1) grid lookup."""
-	_on_road = false
-	if not _road_placer: return
-	if _road_placer.has_method("is_on_road"):
-		_on_road = _road_placer.is_on_road(global_position.x, global_position.z)
-
-
-# ════════════════════════════════════════════════════════════
-#  DETECCIÓN DE LOBOS — huir al campamento
-# ════════════════════════════════════════════════════════════
-
-func _detect_wolves(delta: float) -> void:
-	if state in [State.FLEEING_WOLF, State.HIDING,
-		State.WATCHMAN_CLIMBING, State.WATCHMAN_GUARDING]:
-		return
-	# Aldeanos durmiendo DENTRO de casa → seguros (no detectar lobos)
-	# Aldeanos durmiendo en camp (al aire libre) → vulnerables
-	if state == State.SLEEPING:
-		var ht: String = home_ref.get("type", "")
-		if ht in ["hut", "house", "stone_house"]:
-			return  # Dentro de casa, lobo no puede entrar
-	
-	_wolf_detect_timer -= delta
-	if _wolf_detect_timer > 0.0: return
-	_wolf_detect_timer = WOLF_DETECT_INTERVAL
-	
-	# Usar EntityTracker spatial hash (cacheado)
-	var nearest_wolf: Node = null
-	var tracker = _tracker
-	if tracker:
-		var nearby_wolves: Array = tracker.get_nearby(global_position, WOLF_DETECT_RANGE, "wolves")
-		var nearest_dist: float = WOLF_DETECT_RANGE
-		for wolf in nearby_wolves:
-			if not is_instance_valid(wolf) or not wolf.is_alive: continue
-			if wolf.state in [wolf.WolfState.STALKING, wolf.WolfState.CIRCLING, wolf.WolfState.CHASING, wolf.WolfState.ATTACKING]:
-				var dist: float = global_position.distance_to(wolf.global_position)
-				if dist < nearest_dist:
-					nearest_wolf = wolf
-					nearest_dist = dist
-	else:
-		# Fallback
-		var wolves = get_tree().get_nodes_in_group("wolves")
-		var nearest_dist: float = WOLF_DETECT_RANGE
-		for wolf in wolves:
-			if not is_instance_valid(wolf) or not wolf.is_alive: continue
-			if wolf.state in [wolf.WolfState.STALKING, wolf.WolfState.CIRCLING, wolf.WolfState.CHASING, wolf.WolfState.ATTACKING]:
-				var dist: float = global_position.distance_to(wolf.global_position)
-				if dist < nearest_dist:
-					nearest_wolf = wolf
-					nearest_dist = dist
-	
-	if nearest_wolf:
-		# ═══ MILICIA: pelear en vez de huir ═══
-		if is_militia:
-			# Ya está en MilitiaState → no interrumpir
-			if state in [State.MILITIA_RALLYING, State.MILITIA_PATROLLING,
-				State.MILITIA_ENGAGING, State.MILITIA_FIGHTING, State.MILITIA_RETREATING]:
-				return
-			# Activar combate de milicia
-			var rally: Vector3 = _camp_pos
-			_change_state(MilitiaState.new(self, rally, weapon, armor))
-		else:
-			_target_pos = _camp_pos
-			_change_state(FleeingWolfState.new(self, nearest_wolf))
+func _check_road_proximity() -> void: _movement.check_road_proximity()
+func _detect_wolves(delta: float) -> void: _combat.detect_wolves(delta)
 
 # ════════════════════════════════════════════════════════════
 #  MILICIA — Reclutar / Despedir (Fase 2)
@@ -628,104 +565,7 @@ func _try_eat() -> VillagerState: return _food.try_eat()
 func _try_reserve_ration(r: Dictionary) -> void: _food.try_reserve_ration(r)
 func _consume_food() -> void: _food.consume_food()
 
-func _die() -> void:
-	if not is_alive: return # Bug #92 fix: guard contra doble muerte
-	is_alive = false
-	needs.is_alive = false # Bug #83 fix: sincronizar con needs para EntityTracker/WolfCombat
-	# BUG-C3 fix: detener procesamiento de física INMEDIATAMENTE
-	set_physics_process(false)
-	# BUG-N3 fix: NO llamar set_process(false) aquí — el Tween de muerte lo necesita
-	# Se desactivará process después de la animación de muerte
-	before_death.emit(self )
-	velocity = Vector3.ZERO
-	if current_state:
-		current_state.exit()
-		current_state = null
-	
-	# BUG-NEW1 fix: limpiar reservas de comida de la pantry del hogar
-	# Si el aldeano muere camino a comer, la reserva nunca se decrementaba
-	if _food:
-		_food.unreserve_home_ration()
-	# BUG-NEW1b fix: liberar pilas de recursos reservadas
-	if _work:
-		_work.unreserve_pile()
-		
-	var gm = _gm
-	var cod = needs.cause_of_death if needs.cause_of_death else "desconocida"
-	var _show_logs: bool = _vm.DEBUG_LOGS if _vm else false
-	if _show_logs:
-		if OS.is_debug_build():
-			print("\n☠️  [Muerte] %s HA FALLECIDO." % villager_name)
-		if OS.is_debug_build():
-			print("   Motivo crítico: %s" % cod)
-		if gm:
-			if OS.is_debug_build():
-				print("   Día de la muerte: Día %d (%02d:00)" % [gm.day, int(gm.hour)])
-		if OS.is_debug_build():
-			print("──────────────────────────────────────────────────\n")
-	if gm:
-		gm.register_death(villager_name)
-		gm.game_notification.emit("☠️ %s ha fallecido (%s)." % [villager_name, cod], "danger")
-		
-	if not home_ref.is_empty() and home_ref.has("occupants"):
-		var occ: Array = home_ref["occupants"]
-		if self in occ:
-			occ.erase(self )
-			
-	if _bm and "placed_buildings" in _bm:
-		for b in _bm.placed_buildings:
-			if b.has("workers"):
-				var workers: Array = b["workers"]
-				if self in workers:
-					workers.erase(self )
-					# Si el edificio necesita trabajadores, buscar reemplazo
-					var b_data: Dictionary = b.get("data", {})
-					if b_data.get("job_type", "") != "" and _bm._construction:
-						_bm._construction.auto_assign_worker(b)
-	
-	# Bug #67 fix: limpiar de construction sites (haulers/builders)
-	if _bm and "construction_sites" in _bm:
-		for site in _bm.construction_sites:
-			if site.has("haulers"):
-				var haulers: Array = site["haulers"]
-				if self in haulers:
-					haulers.erase(self)
-			if site.has("builders"):
-				var builders: Array = site["builders"]
-				if self in builders:
-					builders.erase(self)
-	
-	# Bug #97 fix: soltar inventario al suelo al morir (no perder recursos)
-	if _work:
-		for res_key in inventory:
-			var amount: int = inventory.get(res_key, 0)
-			if amount > 0:
-				_work.spawn_resource_pile(global_position, res_key, amount)
-		inventory.clear()
-
-	# Limpiar referencia al workplace
-	workplace_ref = {}
-	
-	# Quitar herramienta visual
-	if _visual:
-		_visual.detach_axe()
-	
-	# BUG-A5 fix: limpiar arma de milicia como fallback si exit() no se llamó
-	var militia_weapon = get_node_or_null("MilitiaWeapon")
-	if militia_weapon:
-		militia_weapon.queue_free()
-					
-	_set_visible(true) # Asegurar visible (puede estar durmiendo/escondido)
-	# EDGE-N1 fix: verificar que seguimos en el árbol antes de crear tween
-	if is_inside_tree():
-		var tween := create_tween()
-		tween.tween_property(self, "rotation:x", -PI / 2, 0.4)
-		tween.tween_property(self, "position:y", position.y - 0.5, 1.2)
-		tween.tween_property(self, "scale", Vector3.ONE * 0.01, 0.5)
-		# BUG-N3 fix: desactivar process DESPUÉS de la animación de muerte
-		tween.finished.connect(func(): set_process(false))
-	else:
-		set_process(false)
+func _die() -> void: _combat.die()
 
 func _find_tree_to_chop() -> void: _work.find_tree_to_chop()
 func _fell_tree() -> void: _work.fell_tree()
@@ -738,41 +578,8 @@ func _find_nearest_ground_pile() -> Vector3: return _work.find_nearest_ground_pi
 func _has_inventory() -> bool: return _work.has_inventory()
 func _get_inventory_total() -> int: return _work.get_inventory_total()
 
-func _find_water_pos() -> Vector3:
-	var bm = _bm
-	if bm and bm.has_method("has_well") and bm.has_well():
-		return bm.get_well_pos()
-	if _world and _world.has_method("get_nearest_water"):
-		var water_pos: Vector3 = _world.get_nearest_water(global_position)
-		# Quedarse en la ORILLA, no en el agua — retroceder desde el agua
-		var dir: Vector3 = (water_pos - global_position).normalized()
-		# Buscar punto seco retrocediendo desde el agua hacia el aldeano
-		for step in range(3, 8):  # Probar 3u, 4u, 5u, 6u, 7u de distancia
-			var edge_pos: Vector3 = water_pos - dir * float(step)
-			if _world.has_method("is_water_at") and _world.is_water_at(edge_pos.x, edge_pos.z):
-				continue  # Todavía en agua, retroceder más
-			if _world.has_method("get_height"):
-				edge_pos.y = _world.get_height(edge_pos.x, edge_pos.z)
-			return edge_pos
-		# Fallback: si todo está en agua, usar punto medio entre aldeano y agua
-		var fallback: Vector3 = global_position.lerp(water_pos, 0.3)
-		if _world.has_method("get_height"):
-			fallback.y = _world.get_height(fallback.x, fallback.z)
-		return fallback
-	return _camp_pos
-
-func _find_idle_villager_pos() -> Vector3:
-	var vm = _vm
-	if not vm: return Vector3.ZERO
-	for v in vm.villagers:
-		if v == self: continue
-		if not is_instance_valid(v): continue
-		# BUG-M11 fix: no socializar con aldeanos muertos
-		if not v.is_alive: continue
-		if v.state == State.IDLE or v.state == State.WANDERING:
-			if global_position.distance_to(v.global_position) < 20.0:
-				return v.global_position
-	return Vector3.ZERO
+func _find_water_pos() -> Vector3: return _movement.find_water_pos()
+func _find_idle_villager_pos() -> Vector3: return _movement.find_idle_villager_pos()
 
 func has_home_wood() -> bool:
 	if home_ref.is_empty(): return false
@@ -783,97 +590,12 @@ func has_home_wood() -> bool:
 
 
 # ════════════════════════════════════════════════════════════
-#  MOVIMIENTO
+#  MOVIMIENTO (delegado a VillagerMovement helper)
 # ════════════════════════════════════════════════════════════
 
-func _move_toward_target(delta: float, spd: float) -> void:
-	var actual_speed: float = spd * (0.6 if needs.health < 30.0 else 1.0)
-	
-	# Si hay waypoints de camino, moverse hacia el waypoint actual
-	var current_target: Vector3 = _target_pos
-	if not _road_waypoints.is_empty():
-		current_target = _road_waypoints[0]
-		# Verificar si llegamos al waypoint
-		var wp_dist: float = Vector2(global_position.x, global_position.z).distance_to(
-			Vector2(current_target.x, current_target.z))
-		if wp_dist < ARRIVAL_DIST + 1.0:
-			_road_waypoints.remove_at(0)
-			if _road_waypoints.is_empty():
-				# Waypoints terminados, ahora ir al destino final
-				_target_pos = _final_target
-				current_target = _final_target
-				_final_target = Vector3.ZERO  # Reset para que _arrived() use _target_pos
-			else:
-				current_target = _road_waypoints[0]
-	
-	# Movimiento directo hacia el objetivo actual
-	var dir: Vector3 = current_target - global_position
-	dir.y = 0
-	if dir.length() > ARRIVAL_DIST:
-		dir = dir.normalized()
-		velocity.x = dir.x * actual_speed
-		velocity.z = dir.z * actual_speed
-		# Evitar agua (cada 10 frames para suavidad)
-		if _world and Engine.get_physics_frames() % 10 == 0:
-			var next_x: float = global_position.x + dir.x * 3.0
-			var next_z: float = global_position.z + dir.z * 3.0
-			if _world.has_method("is_water_at") and _world.is_water_at(next_x, next_z):
-				var old_vx: float = velocity.x
-				velocity.x = velocity.z * 0.8
-				velocity.z = -old_vx * 0.8
-	else:
-		velocity.x = 0
-		velocity.z = 0
-
-
-func _arrived() -> bool:
-	# Si estamos siguiendo waypoints de camino, NO hemos llegado al destino final
-	# (solo verificar contra el destino REAL, no contra el waypoint intermedio)
-	var dest: Vector3 = _target_pos
-	if not _road_waypoints.is_empty() or _final_target != Vector3.ZERO:
-		if _final_target != Vector3.ZERO:
-			dest = _final_target
-	var flat := Vector2(global_position.x, global_position.z)
-	var flat_t := Vector2(dest.x, dest.z)
-	return flat.distance_to(flat_t) < ARRIVAL_DIST
-
-
-func _plan_road_route(dest: Vector3) -> void:
-	"""Planifica waypoints por camino si conviene. Llamar al asignar _target_pos."""
-	_road_waypoints.clear()
-	_final_target = dest
-	
-	# Solo planificar para distancias largas
-	var direct_dist: float = Vector2(global_position.x, global_position.z).distance_to(
-		Vector2(dest.x, dest.z))
-	if direct_dist < MIN_ROAD_DIST:
-		if OS.is_debug_build() and villager_name == "Nora":
-			print("[Road] %s: dist %.1f < MIN_ROAD_DIST %.1f — skip" % [villager_name, direct_dist, MIN_ROAD_DIST])
-		return
-	
-	var road_placer = _road_placer
-	if not road_placer:
-		if OS.is_debug_build() and villager_name == "Nora":
-			print("[Road] %s: NO road_placer encontrado! _main=%s" % [villager_name, str(_main)])
-		return
-	if not road_placer.has_method("get_nearest_road_point_to_target"):
-		if OS.is_debug_build() and villager_name == "Nora":
-			print("[Road] %s: road_placer sin método get_nearest_road_point_to_target" % villager_name)
-		return
-	
-	if OS.is_debug_build() and villager_name == "Nora":
-		print("[Road] %s: buscando ruta, placed_roads=%d, dist=%.1f" % [villager_name, road_placer.placed_roads.size(), direct_dist])
-	
-	var route: Array = road_placer.get_nearest_road_point_to_target(global_position, dest)
-	if route.size() >= 2:
-		_road_waypoints = route.duplicate()
-		# _target_pos apunta al primer waypoint, el destino real se guarda
-		_target_pos = route[0]
-		if OS.is_debug_build() and villager_name == "Nora":
-			print("[Road] %s: ✅ RUTA ENCONTRADA con %d waypoints" % [villager_name, route.size()])
-	else:
-		if OS.is_debug_build() and villager_name == "Nora":
-			print("[Road] %s: ❌ No se encontró ruta viable (route.size=%d)" % [villager_name, route.size()])
+func _move_toward_target(delta: float, spd: float) -> void: _movement.move_toward_target(delta, spd)
+func _arrived() -> bool: return _movement.arrived()
+func _plan_road_route(dest: Vector3) -> void: _movement.plan_road_route(dest)
 
 
 func _set_visible(vis: bool) -> void:
