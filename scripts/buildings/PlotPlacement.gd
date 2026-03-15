@@ -39,7 +39,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_world = get_tree().get_first_node_in_group("world")
 	_bm = get_node_or_null("/root/Main/BuildingManager")
-	_gm = get_node_or_null("/root/GameManager3D")
+	_gm = (get_node_or_null("/root/Services").game_manager if get_node_or_null("/root/Services") else get_node_or_null("/root/GameManager3D"))
 	_road_placer = get_node_or_null("/root/Main/RoadPlacement")
 	
 	# Pre-crear materiales y mesh reutilizables para los dots
@@ -512,4 +512,4 @@ func _show_cost_label(pts: Array) -> void:
 	_label.visible = true
 
 func _notify(msg: String) -> void:
-	if _gm: _gm.emit_signal("notification", msg, "info")
+	if _gm: _gm.game_notification.emit(msg, "info")

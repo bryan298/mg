@@ -40,10 +40,15 @@ var _cached_threat: Node = null
 
 
 func _ready() -> void:
-	_gm = get_node_or_null("/root/GameManager3D")
-	var main = get_node_or_null("/root/Main")
-	if main:
-		_world = main.get_node_or_null("WorldGenerator")
+	var svc = get_node_or_null("/root/Services")
+	if svc:
+		svc.ensure_ready()
+		_gm = svc.game_manager
+		_world = svc.world_generator
+	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
+	if not _world:
+		var main = get_node_or_null("/root/Main")
+		if main: _world = main.get_node_or_null("WorldGenerator")
 	if not _world:
 		_world = get_tree().get_first_node_in_group("world")
 	
@@ -204,25 +209,9 @@ func _physics_process(delta: float) -> void:
 		velocity.x = 0
 		velocity.z = 0
 	
-	# ── Water avoidance centralizado (aplica a TODOS los estados) ──
-	if _world and spd > 0.1 and _world.has_method("is_water_at"):
-		var look_ahead: float = 2.5
-		var next_x: float = global_position.x + velocity.x / spd * look_ahead
-		var next_z: float = global_position.z + velocity.z / spd * look_ahead
-		if _world.is_water_at(next_x, next_z):
-			var old_vx: float = velocity.x
-			velocity.x = - velocity.z
-			velocity.z = old_vx
-			var alt_x: float = global_position.x + velocity.x / spd * look_ahead
-			var alt_z: float = global_position.z + velocity.z / spd * look_ahead
-			if _world.is_water_at(alt_x, alt_z):
-				velocity.x = velocity.z
-				velocity.z = - old_vx
-				var fin_x: float = global_position.x + velocity.x / spd * look_ahead
-				var fin_z: float = global_position.z + velocity.z / spd * look_ahead
-				if _world.is_water_at(fin_x, fin_z):
-					velocity.x = 0
-					velocity.z = 0
+	# ── Water avoidance centralizado (OPT-4 fix: usar MovementUtils) ──
+	if _world and spd > 0.1:
+		velocity = MovementUtils.avoid_water(_world, global_position, velocity, 2.5)
 	
 	# Safety final antes de físicas
 	if not velocity.is_finite():
@@ -443,7 +432,7 @@ func _die() -> void:
 		_spawn_meat_pile(main, global_position, meat_amount)
 	
 	if _gm:
-		_gm.emit_signal("notification", "🦌💀 Un ciervo fue cazado (+%d 🍖 en el suelo)" % meat_amount, "info")
+		_gm.game_notification.emit("🦌💀 Un ciervo fue cazado (+%d 🍖 en el suelo)" % meat_amount, "info")
 	
 	# Animación de muerte y desactivación
 	var tween := create_tween()
@@ -492,3 +481,6 @@ func _spawn_meat_pile(main_node: Node, pos: Vector3, amount: int) -> void:
 	pile.add_child(lbl)
 	
 	main_node.add_child(pile)
+	# BUG-3/BUG-11 fix: agregar spawn_time para cleanup TTL e invalidar cache de pilas
+	pile.set_meta("spawn_time", Time.get_ticks_msec() / 1000.0)
+	VillagerWork.pile_version += 1

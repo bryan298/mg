@@ -12,16 +12,8 @@ func physics_update(delta: float) -> VillagerState:
 			return eat_st
 		
 		# No comió (sin comida), ir directo a descansar/dormir
-		var gm = villager._gm
-		var night_ex: bool = false
-		if gm:
-			var h: float = gm.hour
-			var bed_h: float = 20.0
-			var wake_h: float = 7.0
-			if villager.needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD: bed_h = 18.0; wake_h = 5.0
-			elif villager.needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL: bed_h = 22.0; wake_h = 9.0
-			night_ex = h >= bed_h or h < wake_h
-		if night_ex:
+		# BUG-12 fix: usar is_bed_time() centralizado en vez de duplicar lógica
+		if villager.is_bed_time():
 			villager.state_timer = 8.0
 			return SleepingState.new(villager)
 		else:

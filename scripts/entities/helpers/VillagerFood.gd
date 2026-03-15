@@ -46,7 +46,11 @@ func try_eat() -> VillagerState:
 			if pantry_reserved > 0:
 				pantry["reserved_food"] = max(0, pantry_reserved - 1)
 				
-			v.needs.feed(25.0)
+			# GLUTTON: come 50% más por ración
+			var feed_amount: float = 25.0
+			if v.needs.villager_trait == VillagerNeeds3D.Trait.GLUTTON:
+				feed_amount = 37.0
+			v.needs.feed(feed_amount)
 			v._last_food_name = "comida de casa"
 			v._last_food_icon = "🏠"
 			v._last_food_id = "home_food"
@@ -81,7 +85,7 @@ func try_eat() -> VillagerState:
 						var tmp_gm = v._gm
 						if tmp_gm:
 							var msg = "🎒 %s guardó sobras de %s en su bolsillo" % [v.villager_name, ration["name"]]
-							tmp_gm.emit_signal("notification", msg, "info")
+							tmp_gm.game_notification.emit(msg, "info")
 							if OS.is_debug_build():
 								print("[🎒] " + msg)
 				return EatingState.new(v)
@@ -90,12 +94,16 @@ func try_eat() -> VillagerState:
 	var gm_ref = v._gm
 	if OS.is_debug_build():
 		print("[⚠️] %s busca comida pero NO HAY (H:%.0f)" % [v.villager_name, v.needs.hunger])
-	v._eat_cooldown = 60.0 # No intentar comer por 60 seg, hacer otras cosas
+	v._eat_cooldown = 25.0
 	if gm_ref and v.needs.hunger < 30.0:
-		gm_ref.emit_signal("notification",
-			"⚠️ %s tiene hambre — ¡no hay comida!" % v.villager_name, "warning")
+		# Throttle: solo 1 notificación cada 30s para evitar spam con muchos aldeanos
+		var now: float = gm_ref.day * 1440.0 + gm_ref.hour * 60.0  # tiempo en "minutos de juego"
+		if not gm_ref.has_meta("last_food_warn") or now - gm_ref.get_meta("last_food_warn") > 5.0:
+			gm_ref.set_meta("last_food_warn", now)
+			gm_ref.game_notification.emit(
+				"⚠️ %s tiene hambre — ¡no hay comida!" % v.villager_name, "warning")
 	v.needs.add_mood_debuff("hungry", 5.0, 60.0)
-	v.state_timer = randf_range(3.0, 6.0) # Volver a decidir rápido para hacer otras cosas
+	v.state_timer = randf_range(3.0, 6.0)
 	return null
 
 
@@ -114,7 +122,11 @@ func get_pocket_food_count() -> int:
 
 func consume_food() -> void:
 	"""Fallback: comida genérica (para EatingState cuando _last_food_name está vacío)."""
-	v.needs.feed(30.0)
+	# GLUTTON: come 50% más
+	var feed_amount: float = 30.0
+	if v.needs.villager_trait == VillagerNeeds3D.Trait.GLUTTON:
+		feed_amount = 45.0
+	v.needs.feed(feed_amount)
 	v.needs.register_meal("generic")
 	v._last_food_name = "provisiones"
 	v._last_food_icon = "🍖"

@@ -31,7 +31,11 @@ func _ready() -> void:
 
 func initialize_world_ref() -> void:
 	"""Solo obtener referencia al mundo (para cargar partida sin crear campamento)."""
-	_world = get_tree().get_first_node_in_group("world")
+	var svc = get_node_or_null("/root/Services")
+	if svc and svc.world_generator:
+		_world = svc.world_generator
+	if not _world:
+		_world = get_tree().get_first_node_in_group("world")
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
 	if OS.is_debug_build():
@@ -127,8 +131,7 @@ func place_house_plot(plot_data: Dictionary) -> Dictionary:
 	
 	var gm = get_node_or_null("/root/GameManager3D")
 	if gm:
-		gm.emit_signal("notification",
-			"📐 Parcela de casa (🪵%d 🪨%d) — %d viviendas" % [
+		gm.game_notification.emit("📐 Parcela de casa (🪵%d 🪨%d) — %d viviendas" % [
 				cost.get("wood", 10), cost.get("stone", 5), total_housing], "info")
 	
 	return site
@@ -185,9 +188,9 @@ func set_max_workers(building: Dictionary, new_max: int) -> void:
 		var icon: String = data.get("icon", "🏠")
 		var name_str: String = data.get("name", "Edificio")
 		if new_max == 0:
-			gm_node.emit_signal("notification", "%s %s: trabajadores pausados" % [icon, name_str], "warning")
+			gm_node.game_notification.emit("%s %s: trabajadores pausados" % [icon, name_str], "warning")
 		else:
-			gm_node.emit_signal("notification", "%s %s: %d/%d trabajadores" % [icon, name_str, current_workers.size(), new_max], "info")
+			gm_node.game_notification.emit("%s %s: %d/%d trabajadores" % [icon, name_str, current_workers.size(), new_max], "info")
 
 
 func _unassign_single_worker(worker) -> void:
@@ -234,8 +237,7 @@ func place_building(btype: String, pos: Vector3) -> bool:
 	var cost: Dictionary = data.get("cost", {})
 	for res in cost:
 		if gm.resources.get(res, 0) < cost[res]:
-			gm.emit_signal("notification",
-				"❌ No hay suficiente %s (necesitas %d)" % [res, cost[res]], "danger")
+			gm.game_notification.emit("❌ No hay suficiente %s (necesitas %d)" % [res, cost[res]], "danger")
 			return false
 	
 	for res in cost:
@@ -245,8 +247,7 @@ func place_building(btype: String, pos: Vector3) -> bool:
 		pos.y = _world.get_height(pos.x, pos.z)
 	
 	var _building: Dictionary = _register_building(btype, pos)
-	gm.emit_signal("notification",
-		"🏗️ %s construido" % data.get("name", btype), "success")
+	gm.game_notification.emit("🏗️ %s construido" % data.get("name", btype), "success")
 	return true
 
 
@@ -408,6 +409,20 @@ func get_construction_at(pos: Vector3, max_dist: float = 5.0) -> Dictionary:
 	return best
 
 
+func get_all_buildings() -> Array:
+	"""Retorna todos los edificios activos para detección de click."""
+	var result: Array = []
+	for b in placed_buildings:
+		if b.get("active", false):
+			result.append(b)
+	return result
+
+
+func get_construction_sites() -> Array:
+	"""Retorna todos los sitios de construcción activos."""
+	return construction_sites
+
+
 # ═══ DEMOLICIÓN ═══
 
 func demolish_building(building: Dictionary) -> bool:
@@ -485,8 +500,7 @@ func demolish_building(building: Dictionary) -> bool:
 		if refund > 0:
 			refund_str += " %s×%d" % [res, refund]
 	if gm:
-		gm.emit_signal("notification",
-			"🗑️ %s %s demolido%s" % [icon, name_str, " → recuperaste" + refund_str if refund_str != "" else ""], "warning")
+		gm.game_notification.emit("🗑️ %s %s demolido%s" % [icon, name_str, " → recuperaste" + refund_str if refund_str != "" else ""], "warning")
 	
 	if OS.is_debug_build():
 		print("[Edificios] 🗑️ Demolido: %s en %s" % [btype, building.get("position", Vector3.ZERO)])

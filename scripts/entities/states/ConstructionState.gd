@@ -14,18 +14,20 @@ var _site: Dictionary = {}
 var _carrying_res: String = ""
 var _build_timer: float = 0.0
 var _walk_timer: float = 0.0
+var _last_check_pos: Vector3 = Vector3.ZERO
 var _bm: Node = null
 var _registered: bool = false # Si ya se registró como hauler
 
 const BUILD_TIME_PER_TICK: float = 2.0
 const BUILD_PROGRESS_PER_TICK: float = 0.05
-const WALK_TIMEOUT: float = 30.0 # Máx 30s caminando antes de cancelar
+const STUCK_CHECK_INTERVAL: float = 10.0 # Cada 10s verificar si se mueve
+const STUCK_MIN_DISTANCE: float = 1.0 # Debe moverse al menos 1u en ese tiempo
 
 
 func _init(v: CharacterBody3D, site: Dictionary = {}) -> void:
 	super._init(v)
 	_site = site
-	_bm = v.get_node_or_null("/root/Main/BuildingManager")
+	_bm = (v.get_node_or_null("/root/Services").building_manager if v.get_node_or_null("/root/Services") else v.get_node_or_null("/root/Main/BuildingManager"))
 
 
 func enter() -> void:
@@ -110,25 +112,32 @@ func physics_update(delta: float) -> VillagerState:
 		return IdleState.new(villager)
 	
 	# ── Abandonar construcción si es hora de dormir ──
-	if villager._gm:
-		var h: float = villager._gm.hour
-		var bed_h: float = 20.0
-		var wake_h: float = 7.0
-		if villager.needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD:
-			bed_h = 18.0
-			wake_h = 5.0
-		elif villager.needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL:
-			bed_h = 22.0
-			wake_h = 9.0
-		if h >= bed_h or h < wake_h:
+	# Solo abandonar si NO está cargando material (si carga, que entregue primero)
+	# PERO si ya es muy tarde (>= 22h), abandonar SIN IMPORTAR qué
+	if villager.is_bed_time():
+		var gm_ref = villager._gm
+		var current_hour: float = gm_ref.hour if gm_ref else 20.0
+		# Después de las 22:00 → abandono forzado (soltar material si tiene)
+		if current_hour >= 22.0 or current_hour < 5.0:
+			if _carrying_res != "":
+				# Devolver recurso reservado al pool
+				if gm_ref:
+					gm_ref.add_resource(_carrying_res, 1)
+				_carrying_res = ""
+			return IdleState.new(villager)
+		# Antes de las 22:00 → solo abandonar si no está entregando
+		elif _carrying_res == "" and phase not in [Phase.WALK_TO_SITE, Phase.DELIVER]:
 			return IdleState.new(villager)
 	
 	match phase:
 		Phase.WALK_TO_PICKUP:
 			villager._move_toward_target(delta, villager.BASE_SPEED)
 			_walk_timer += delta
-			if _walk_timer > WALK_TIMEOUT:
-				return IdleState.new(villager)
+			if _walk_timer >= STUCK_CHECK_INTERVAL:
+				_walk_timer = 0.0
+				if villager.global_position.distance_to(_last_check_pos) < STUCK_MIN_DISTANCE:
+					return IdleState.new(villager) # Atascado
+				_last_check_pos = villager.global_position
 			if villager._arrived():
 				phase = Phase.PICKUP_RESOURCE
 				villager._state_time = 0.0
@@ -156,8 +165,11 @@ func physics_update(delta: float) -> VillagerState:
 		Phase.WALK_TO_SITE:
 			villager._move_toward_target(delta, villager.BASE_SPEED * 0.85)
 			_walk_timer += delta
-			if _walk_timer > WALK_TIMEOUT:
-				return IdleState.new(villager)
+			if _walk_timer >= STUCK_CHECK_INTERVAL:
+				_walk_timer = 0.0
+				if villager.global_position.distance_to(_last_check_pos) < STUCK_MIN_DISTANCE:
+					return IdleState.new(villager) # Atascado
+				_last_check_pos = villager.global_position
 			if villager._arrived():
 				phase = Phase.DELIVER
 				villager._state_time = 0.0
@@ -175,7 +187,7 @@ func physics_update(delta: float) -> VillagerState:
 					var gm_ref = villager._gm
 					if gm_ref:
 						gm_ref.resources[_carrying_res] = gm_ref.resources.get(_carrying_res, 0) + 1
-						gm_ref.emit_signal("resources_changed", gm_ref.resources)
+						gm_ref.resources_changed.emit(gm_ref.resources)
 					villager.inventory.erase(_carrying_res)
 				_carrying_res = ""
 				return IdleState.new(villager)
@@ -271,6 +283,7 @@ func _site_needs_builders() -> bool:
 
 func _start_resource_delivery() -> bool:
 	_walk_timer = 0.0 # Reset timeout
+	_last_check_pos = villager.global_position # Punto de referencia para stuck detection
 	
 	# Bug #78 fix: verificar que no haya demasiados workers ya en este sitio
 	# Bug #117 fix: limpiar workers muertos/inválidos antes de contar
@@ -320,6 +333,27 @@ func _start_resource_delivery() -> bool:
 	if _bm and _bm.has_method("reserve_resource"):
 		_bm.reserve_resource(_site, _carrying_res)
 	
+	# Buscar el almacén MÁS CERCANO que tenga el recurso (estilo Manor Lords)
 	phase = Phase.WALK_TO_PICKUP
-	villager._target_pos = villager._camp_pos
+	villager._target_pos = _find_nearest_storage(_carrying_res)
 	return true
+
+
+func _find_nearest_storage(res_type: String) -> Vector3:
+	"""Encontrar el punto de recogida más cercano al aldeano que tenga el recurso."""
+	var best_pos: Vector3 = villager._camp_pos
+	var best_dist: float = villager.global_position.distance_to(villager._camp_pos)
+	
+	# Revisar almacenes y graneros
+	if _bm:
+		for b in _bm.placed_buildings:
+			var btype: String = b.get("type", "")
+			if btype in ["storehouse", "granary"]:
+				var stored: Dictionary = b.get("stored", {})
+				if stored.get(res_type, 0) > 0:
+					var pos: Vector3 = b.get("position", Vector3.ZERO)
+					var d: float = villager.global_position.distance_to(pos)
+					if d < best_dist:
+						best_dist = d
+						best_pos = pos
+	return best_pos

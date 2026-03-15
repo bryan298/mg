@@ -62,6 +62,19 @@ var deposits: Array[Dictionary] = []
 
 var _world: Node3D = null
 var _initialized: bool = false
+var _markers: Array[Node3D] = [] # Marcadores visuales 3D sobre cada depósito
+
+const MINERAL_ICONS: Dictionary = {
+	MineralType.STONE: "🪨",
+	MineralType.IRON: "⚙️",
+	MineralType.GOLD: "✨"
+}
+
+const QUALITY_LABELS: Dictionary = {
+	1: "Pobre",
+	2: "Normal",
+	3: "Rico"
+}
 
 
 func _ready() -> void:
@@ -73,7 +86,11 @@ func initialize() -> void:
 	if _initialized: return
 	_initialized = true
 	
-	_world = get_tree().get_first_node_in_group("world")
+	var svc = get_node_or_null("/root/Services")
+	if svc and svc.world_generator:
+		_world = svc.world_generator
+	if not _world:
+		_world = get_tree().get_first_node_in_group("world")
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
 	
@@ -125,17 +142,19 @@ func _initialize_deposits() -> void:
 			center += pos
 		center /= float(cluster_positions.size())
 		
-		# Determinar tipo de mineral
-		var mineral_type: MineralType = _roll_mineral_type()
+		# ── Distancia al campamento (centro del mapa) ──
+		var camp_center: Vector3 = Vector3.ZERO
+		if _world and "world_size" in _world:
+			var ws: float = _world.world_size
+			camp_center = Vector3(ws, 0, ws)  # _center del WorldGenerator
+		var dist_to_camp: float = Vector2(center.x, center.z).distance_to(
+			Vector2(camp_center.x, camp_center.z))
 		
-		# Calidad basada en cantidad de rocas
-		var quality: int
-		if cluster_positions.size() >= 6:
-			quality = 3 # ⭐⭐⭐
-		elif cluster_positions.size() >= 4:
-			quality = 2 # ⭐⭐
-		else:
-			quality = 1 # ⭐
+		# Determinar tipo de mineral basado en DISTANCIA
+		var mineral_type: MineralType = _roll_mineral_type_by_distance(dist_to_camp)
+		
+		# Calidad basada en DISTANCIA (lejos = mejor)
+		var quality: int = _roll_quality_by_distance(dist_to_camp)
 		
 		# Capacidad según tipo y calidad
 		var cap_range: Dictionary = DEPOSIT_CAPACITY[mineral_type]
@@ -153,6 +172,94 @@ func _initialize_deposits() -> void:
 		})
 	
 	_print_summary()
+	_create_markers()
+
+
+func _create_markers() -> void:
+	"""Crear marcadores visuales 3D con iconos Sprite3D sobre cada depósito."""
+	for marker in _markers:
+		if is_instance_valid(marker):
+			marker.queue_free()
+	_markers.clear()
+	
+	# Precargar texturas de iconos
+	var icon_textures: Dictionary = {}
+	var stone_tex = load("res://assets/ui/icons/deposit_stone.png")
+	var iron_tex = load("res://assets/ui/icons/deposit_iron.png")
+	var gold_tex = load("res://assets/ui/icons/deposit_gold.png")
+	if stone_tex: icon_textures[MineralType.STONE] = stone_tex
+	if iron_tex: icon_textures[MineralType.IRON] = iron_tex
+	if gold_tex: icon_textures[MineralType.GOLD] = gold_tex
+	
+	for i in deposits.size():
+		var dep: Dictionary = deposits[i]
+		if dep.depleted: continue
+		
+		var marker := Node3D.new()
+		marker.name = "DepositMarker_%d" % i
+		marker.set_meta("deposit_index", i)
+		marker.set_meta("deposit_pos", dep.position + Vector3(0, 4.0, 0))
+		marker.add_to_group("deposit_markers")
+		
+		# Sprite3D con icono PNG — mucho más visible que emojis
+		var sprite := Sprite3D.new()
+		sprite.name = "Icon"
+		if icon_textures.has(dep.mineral_type):
+			sprite.texture = icon_textures[dep.mineral_type]
+		sprite.pixel_size = 0.001
+		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sprite.no_depth_test = true
+		sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		sprite.position = Vector3.ZERO
+		
+		# Escala y tint según calidad (1024px * 0.001 = ~1 unidad)
+		match dep.quality:
+			3:
+				sprite.pixel_size = 0.0012
+				sprite.modulate = Color(1.0, 0.95, 0.7, 1.0)
+			2:
+				sprite.pixel_size = 0.001
+				sprite.modulate = Color(1.0, 1.0, 1.0, 0.95)
+			1:
+				sprite.pixel_size = 0.0008
+				sprite.modulate = Color(0.85, 0.85, 0.85, 0.85)
+		marker.add_child(sprite)
+		
+		# Sub-etiqueta: calidad estrellas
+		var quality_label := Label3D.new()
+		quality_label.name = "Quality"
+		var stars: String = ""
+		for _s in dep.quality: stars += "⭐"
+		quality_label.text = stars
+		quality_label.font_size = 32
+		quality_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		quality_label.no_depth_test = true
+		quality_label.pixel_size = 0.008
+		quality_label.position = Vector3(0, -0.55, 0)
+		quality_label.modulate = Color(1, 1, 1, 0.9)
+		marker.add_child(quality_label)
+		
+		# Agregar al árbol PRIMERO, luego posicionar
+		add_child(marker)
+		marker.global_position = dep.position + Vector3(0, 4.0, 0)
+		_markers.append(marker)
+
+
+func update_marker(deposit_index: int) -> void:
+	"""Actualizar marcador tras minar un depósito."""
+	if deposit_index < 0 or deposit_index >= deposits.size(): return
+	var dep: Dictionary = deposits[deposit_index]
+	
+	# Buscar el marcador correspondiente
+	for marker in _markers:
+		if not is_instance_valid(marker): continue
+		if marker.get_meta("deposit_index", -1) == deposit_index:
+			if dep.depleted:
+				marker.queue_free()
+				_markers.erase(marker)
+			break
 
 
 func _roll_mineral_type() -> MineralType:
@@ -164,6 +271,51 @@ func _roll_mineral_type() -> MineralType:
 		return MineralType.IRON
 	else:
 		return MineralType.STONE
+
+
+func _roll_mineral_type_by_distance(dist: float) -> MineralType:
+	"""Tipo de mineral según distancia al campamento.
+	Cerca = piedra, Lejos = hierro/oro."""
+	var roll: float = randf()
+	if dist < 40.0:
+		# Zona cercana: 90% piedra, 10% hierro, 0% oro
+		if roll < 0.10: return MineralType.IRON
+		return MineralType.STONE
+	elif dist < 80.0:
+		# Zona media: 55% piedra, 35% hierro, 10% oro
+		if roll < 0.10: return MineralType.GOLD
+		elif roll < 0.45: return MineralType.IRON
+		return MineralType.STONE
+	else:
+		# Zona lejana: 30% piedra, 45% hierro, 25% oro
+		if roll < 0.25: return MineralType.GOLD
+		elif roll < 0.70: return MineralType.IRON
+		return MineralType.STONE
+
+
+func _roll_quality_by_distance(dist: float) -> int:
+	"""Calidad del depósito según distancia al campamento.
+	Cerca = pobre, Lejos = rico."""
+	var roll: float = randf()
+	if dist < 30.0:
+		# Zona muy cercana: 80% pobre, 20% normal
+		if roll < 0.80: return 1
+		return 2
+	elif dist < 60.0:
+		# Zona cercana: 50% pobre, 40% normal, 10% rico
+		if roll < 0.50: return 1
+		elif roll < 0.90: return 2
+		return 3
+	elif dist < 100.0:
+		# Zona media: 10% pobre, 50% normal, 40% rico
+		if roll < 0.10: return 1
+		elif roll < 0.60: return 2
+		return 3
+	else:
+		# Zona lejana: 5% pobre, 30% normal, 65% rico
+		if roll < 0.05: return 1
+		elif roll < 0.35: return 2
+		return 3
 
 
 func _print_summary() -> void:
@@ -246,8 +398,11 @@ func get_deposit_info(deposit_index: int) -> Dictionary:
 	var d: Dictionary = deposits[deposit_index]
 	return {
 		"mineral": MINERAL_NAMES[d.mineral_type],
+		"type_name": MINERAL_NAMES[d.mineral_type],
+		"icon": MINERAL_ICONS[d.mineral_type],
 		"mineral_type": d.mineral_type,
 		"quality": d.quality,
+		"quality_name": QUALITY_LABELS.get(d.quality, ""),
 		"quality_stars": "⭐".repeat(d.quality),
 		"remaining": d.remaining,
 		"max_capacity": d.max_capacity,

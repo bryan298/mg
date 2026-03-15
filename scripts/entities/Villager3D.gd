@@ -46,12 +46,15 @@ const WANDER_RADIUS: float = 30.0
 const CHOP_DURATION: float = 6.0
 
 # ── Detección de lobos ───────────────────────────────────
-const WOLF_DETECT_RANGE: float = 15.0 # Bug #75 fix: era 2.0, imposible huir a tiempo
+const WOLF_DETECT_RANGE: float = 4.0 # Rango corto: lobo debe estar muy cerca para ser detectado
 const WOLF_DETECT_INTERVAL: float = 0.5 # Cada cuánto escanear (performance)
 var _wolf_detect_timer: float = 0.0
 
-# ── Bonus de camino ────────────────────────────────
+# ── Bonus de camino + waypoints ────────────────────
 var _on_road: bool = false
+var _road_waypoints: Array = []  # Waypoints intermedios por camino
+var _final_target: Vector3 = Vector3.ZERO  # Destino real (después de waypoints)
+const MIN_ROAD_DIST: float = 12.0  # Distancia mínima para considerar usar camino
 
 # Modelos 3D del aldeano medieval
 const VILLAGER_MODEL_MALE: String = "res://assets/characters/medieval_villager.glb"
@@ -139,19 +142,34 @@ var _tracker: Node = null  # EntityTracker — cacheado
 
 
 func _ready() -> void:
+	# Usar Services autoload si está disponible (centralizado, sin paths hardcodeados)
+	var svc = get_node_or_null("/root/Services")
+	if svc:
+		svc.ensure_ready()
+		_gm = svc.game_manager
+		_tracker = svc.entity_tracker
+		_vm = svc.villager_manager
+		_fm = svc.food_manager
+		_tm = svc.tree_manager
+		_rm = svc.rock_manager
+		_bm = svc.building_manager
+		_bpm = svc.berry_patch_manager
+		_ws = svc.weather_system
+		_world = svc.world_generator
+	
+	# Fallback: get_node_or_null para nodos no cacheados
 	_main = get_node_or_null("/root/Main")
-	_gm = get_node_or_null("/root/GameManager3D")
-	_tracker = get_node_or_null("/root/EntityTracker")
+	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
+	if not _tracker: _tracker = get_node_or_null("/root/EntityTracker")
 	if _main:
-		_vm = _main.get_node_or_null("VillagerManager")
-		_fm = _main.get_node_or_null("FoodManager")
-		_tm = _main.get_node_or_null("TreeManager")
-		_rm = _main.get_node_or_null("RockManager")
-		_bm = _main.get_node_or_null("BuildingManager")
-		_bpm = _main.get_node_or_null("BerryPatchManager")
-		_ws = _main.get_node_or_null("WeatherSystem")
-		if not _world:
-			_world = _main.get_node_or_null("WorldGenerator")
+		if not _vm: _vm = _main.get_node_or_null("VillagerManager")
+		if not _fm: _fm = _main.get_node_or_null("FoodManager")
+		if not _tm: _tm = _main.get_node_or_null("TreeManager")
+		if not _rm: _rm = _main.get_node_or_null("RockManager")
+		if not _bm: _bm = _main.get_node_or_null("BuildingManager")
+		if not _bpm: _bpm = _main.get_node_or_null("BerryPatchManager")
+		if not _ws: _ws = _main.get_node_or_null("WeatherSystem")
+		if not _world: _world = _main.get_node_or_null("WorldGenerator")
 
 	add_to_group("villagers")
 	
@@ -369,68 +387,67 @@ func _physics_process(delta: float) -> void:
 
 
 # ════════════════════════════════════════════════════════════
-#  SCHEDULE — prioridades de supervivencia
+#  SCHEDULE — SOLO interrupciones críticas que no pueden esperar a IDLE
+#  ⚠️ NO duplicar lógica de VillagerDecision aquí
+#  VillagerDecision es la ÚNICA fuente de decisiones cuando está IDLE
 # ════════════════════════════════════════════════════════════
 
 func _check_schedule() -> void:
-	# ── Vigía: solo bajar de la torre por necesidades urgentes ──
+	# ── 1. Vigía: bajar de torre por necesidades urgentes ──
 	if state in [State.WATCHMAN_CLIMBING, State.WATCHMAN_GUARDING]:
-		# Bajar si tiene hambre o sed crítica (siempre, independiente del modo)
 		if needs.hunger < 25.0 or needs.thirst < 25.0:
 			_target_pos = home_pos
 			_change_state(WalkingHomeState.new(self))
 			return
-		# Si NO tiene guardia nocturna, bajar a dormir de noche
-		if not workplace_ref.get("night_guard", false):
-			if is_bed_time():
-				_target_pos = home_pos
-				_change_state(WalkingHomeState.new(self))
-		return  # No procesar otros checks del schedule
-	
-	# No interrumpir recolección ni trabajo activo
-	if state in [State.GATHERING_WALK, State.GATHERING_PICKUP, State.GATHERING_RETURN,
-		State.LUMBERJACK_SEARCH, State.LUMBERJACK_WALK, State.LUMBERJACK_CHOP, State.LUMBERJACK_RETURN,
-		State.FORAGER_SEARCH, State.FORAGER_WALK, State.FORAGER_GATHER, State.FORAGER_RETURN,
-		State.FARMER_SEARCH, State.FARMER_WALK, State.FARMER_WORK, State.FARMER_RETURN,
-		State.MINER_SEARCH, State.MINER_WALK, State.MINER_MINE, State.MINER_RETURN,
-		State.FETCHING_WATER, State.CARRYING_WATER, State.FETCHING_FOOD,
-		State.SLEEPING, State.EATING, State.DRINKING, State.DEPOSITING,
-		State.RESTING_SIT, State.FLEEING_WOLF, State.HIDING,
-		State.HAULING_TO_SITE, State.CONSTRUCTING, State.FETCHING_HOME]:
-		return
-	
-	# Exhausto
-	if needs.energy <= 5.0 and state != State.EXHAUSTED:
-		_target_pos = _camp_pos
-		_change_state(ExhaustedState.new(self ))
-		return
-	
-	# Sed crítica
-	if needs.thirst < 25.0 and state != State.FETCHING_WATER:
-		_target_pos = _find_water_pos()
-		_change_state(WaterState.new(self ))
-		return
-	
-	# Descanso preventivo
-	if needs.energy < 25.0 and state != State.RESTING_SIT and state != State.EXHAUSTED:
-		velocity = Vector3.ZERO
-		state_timer = randf_range(8.0, 15.0)
-		_change_state(RestingSitState.new(self ))
-		return
-	
-	if is_bed_time():
-		# Vigías con guardia nocturna NO deben ser mandados a dormir aquí
-		# Su lógica se maneja arriba (L377-388) o en VillagerDecision (PRIORIDAD 0.3)
-		var _is_night_guard: bool = job == "watchman" and not workplace_ref.is_empty() and workplace_ref.get("night_guard", false)
-		if _is_night_guard:
-			return  # No interrumpir — VillagerDecision lo enviará a la torre
-		if state != State.WALKING_HOME and state != State.SLEEPING:
+		if not workplace_ref.get("night_guard", false) and is_bed_time():
 			_target_pos = home_pos
 			_change_state(WalkingHomeState.new(self))
-		elif state == State.SLEEPING:
-			_set_visible(true)
-			_change_state(IdleState.new(self))
-			state_timer = 1.0
+		return  # Vigía tiene su propia lógica, no procesar más
+	
+	# ── 2. Colapso por agotamiento (energy ≤ 5) — no puede ni caminar ──
+	if needs.energy <= 5.0 and state != State.RESTING_SIT and state != State.SLEEPING:
+		velocity = Vector3.ZERO
+		state_timer = randf_range(10.0, 20.0)
+		_change_state(RestingSitState.new(self))
+		return
+	
+	# ── 2.5 Hambre/sed CRÍTICA (< 15) — emergencia que interrumpe trabajo ──
+	# Sin esto, un leñador puede morir de hambre/sed sin intentar comer/beber
+	if needs.hunger < 15.0 and state != State.EATING and state != State.FETCHING_FOOD and _eat_cooldown <= 0.0:
+		var eat_st = _try_eat()
+		if eat_st != null:
+			_change_state(eat_st)
+			return
+		_eat_cooldown = 20.0  # No reintentar cada frame
+		# Si no pudo comer, ir a casa a ver si hay algo
+		_target_pos = home_pos
+		_change_state(WalkingHomeState.new(self))
+		return
+	if needs.thirst < 5.0 and state != State.FETCHING_WATER and state != State.DRINKING:
+		_target_pos = _find_water_pos()
+		_change_state(WaterState.new(self))
+		return
+	
+	# ── 3. No interrumpir estados protegidos ──
+	# Estos estados manejan su propia lógica de salida internamente.
+	# HAULING/CONSTRUCTING: manejan bed_time interno (dejan terminar entrega)
+	# WATCHMAN: maneja bed_time arriba (paso 1)
+	if state in [State.SLEEPING, State.EATING, State.DRINKING,
+		State.RESTING_SIT, State.EXHAUSTED, State.FLEEING_WOLF, State.HIDING,
+		State.IDLE, State.WALKING_HOME, State.DEPOSITING, State.FETCHING_HOME,
+		State.FETCHING_WATER, State.CARRYING_WATER, State.FETCHING_FOOD,
+		State.HAULING_TO_SITE, State.CONSTRUCTING,
+		State.WATCHMAN_CLIMBING, State.WATCHMAN_GUARDING,
+		State.MILITIA_RALLYING, State.MILITIA_PATROLLING, State.MILITIA_ENGAGING,
+		State.MILITIA_FIGHTING, State.MILITIA_RETREATING]:
+		return
+	
+	# ── 4. Hora de dormir — interrumpir estados activos (trabajo, vagar, etc.) ──
+	if is_bed_time():
+		var is_night_guard: bool = job == "watchman" and not workplace_ref.is_empty() and workplace_ref.get("night_guard", false)
+		if not is_night_guard:
+			_target_pos = home_pos
+			_change_state(WalkingHomeState.new(self))
 
 
 func is_bed_time() -> bool:
@@ -457,19 +474,30 @@ func _change_state(new_state: VillagerState) -> void:
 		current_state.exit()
 	current_state = new_state
 	_state_time = 0.0 # Reset anti-stuck timer
+	# Limpiar waypoints de ruta anterior
+	_road_waypoints.clear()
 	if current_state:
 		current_state.enter()
 		# BUG-C1 fix: auto-sincronizar el enum state desde el objeto
 		state = current_state.get_state_enum() as State
+		# Planificar ruta por camino para estados de movimiento
+		if state in [State.WALKING_HOME, State.FETCHING_FOOD, State.FETCHING_WATER,
+			State.HAULING_TO_SITE, State.WANDERING, State.FETCHING_HOME,
+			State.FLEEING_WOLF, State.FARMER_WALK, State.MINER_WALK,
+			State.LUMBERJACK_WALK, State.FORAGER_WALK, State.GATHERING_WALK]:
+			_plan_road_route(_target_pos)
 
 func _run_state(delta: float, _speed: float) -> void:
 	if not current_state: return
-	# Anti-stuck: si un estado lleva > 60s sin transicionar, forzar Idle
-	# EXCEPCIÓN: SLEEPING, RESTING_SIT y HIDING son estados lícitamente largos
-	if _state_time > 60.0 and state not in [State.SLEEPING, State.RESTING_SIT, State.HIDING,
+	# Anti-stuck: si un estado lleva > 120s sin transicionar, forzar Idle
+	# EXCEPCIÓN: estados que legítimamente duran mucho (dormir, trabajo, milicia, vigía)
+	if _state_time > 120.0 and state not in [State.SLEEPING, State.RESTING_SIT, State.HIDING,
 		State.MILITIA_RALLYING, State.MILITIA_PATROLLING, State.MILITIA_ENGAGING,
 		State.MILITIA_FIGHTING, State.MILITIA_RETREATING,
-		State.WATCHMAN_CLIMBING, State.WATCHMAN_GUARDING]:
+		State.WATCHMAN_CLIMBING, State.WATCHMAN_GUARDING,
+		State.EATING, State.WALKING_HOME,
+		State.FARMER_SEARCH, State.FARMER_WALK, State.FARMER_WORK, State.FARMER_RETURN,
+		State.MINER_SEARCH, State.MINER_WALK, State.MINER_MINE, State.MINER_RETURN]:
 		if OS.is_debug_build():
 			print("[Stuck] %s atascado en %s por %.0fs, forzando Idle (job=%s workplace=%s pos=%s)" % [
 				villager_name, current_state.get_state_name(), _state_time,
@@ -515,9 +543,15 @@ func _check_road_proximity() -> void:
 # ════════════════════════════════════════════════════════════
 
 func _detect_wolves(delta: float) -> void:
-	if state in [State.FLEEING_WOLF, State.HIDING, State.SLEEPING,
+	if state in [State.FLEEING_WOLF, State.HIDING,
 		State.WATCHMAN_CLIMBING, State.WATCHMAN_GUARDING]:
 		return
+	# Aldeanos durmiendo DENTRO de casa → seguros (no detectar lobos)
+	# Aldeanos durmiendo en camp (al aire libre) → vulnerables
+	if state == State.SLEEPING:
+		var ht: String = home_ref.get("type", "")
+		if ht in ["hut", "house", "stone_house"]:
+			return  # Dentro de casa, lobo no puede entrar
 	
 	_wolf_detect_timer -= delta
 	if _wolf_detect_timer > 0.0: return
@@ -586,7 +620,7 @@ func recruit_militia(rally_point: Vector3 = Vector3.ZERO) -> bool:
 	
 	if barracks.is_empty():
 		if _gm:
-			_gm.emit_signal("notification",
+			_gm.game_notification.emit(
 				"🏰 Se necesita un Cuartel para reclutar milicia", "warning")
 		return false
 	
@@ -598,7 +632,7 @@ func recruit_militia(rally_point: Vector3 = Vector3.ZERO) -> bool:
 	
 	if current_militia >= total_slots:
 		if _gm:
-			_gm.emit_signal("notification",
+			_gm.game_notification.emit(
 				"🏰 Cuartel lleno (%d/%d milicianos)" % [current_militia, total_slots], "warning")
 		return false
 	
@@ -684,7 +718,7 @@ func _die() -> void:
 			print("──────────────────────────────────────────────────\n")
 	if gm:
 		gm.register_death(villager_name)
-		gm.emit_signal("notification", "☠️ %s ha fallecido (%s)." % [villager_name, cod], "danger")
+		gm.game_notification.emit("☠️ %s ha fallecido (%s)." % [villager_name, cod], "danger")
 		
 	if not home_ref.is_empty() and home_ref.has("occupants"):
 		var occ: Array = home_ref["occupants"]
@@ -807,48 +841,68 @@ func has_home_wood() -> bool:
 
 func _move_toward_target(delta: float, spd: float) -> void:
 	var actual_speed: float = spd * (0.6 if needs.health < 30.0 else 1.0)
-	var used_nav: bool = false
 	
-	# Intentar NavigationAgent3D (solo si tiene ruta válida)
-	if _nav_agent:
-		if _nav_agent.target_position.distance_to(_target_pos) > 1.0:
-			_nav_agent.target_position = _target_pos
-		if not _nav_agent.is_navigation_finished():
-			var next_pos: Vector3 = _nav_agent.get_next_path_position()
-			var nav_dir: Vector3 = next_pos - global_position
-			nav_dir.y = 0
-			# Solo usar nav si el punto siguiente es diferente de donde estamos
-			if nav_dir.length() > 0.5:
-				nav_dir = nav_dir.normalized()
-				velocity.x = nav_dir.x * actual_speed
-				velocity.z = nav_dir.z * actual_speed
-				used_nav = true
+	# Si hay waypoints de camino, moverse hacia el waypoint actual
+	var current_target: Vector3 = _target_pos
+	if not _road_waypoints.is_empty():
+		current_target = _road_waypoints[0]
+		# Verificar si llegamos al waypoint
+		var wp_dist: float = Vector2(global_position.x, global_position.z).distance_to(
+			Vector2(current_target.x, current_target.z))
+		if wp_dist < ARRIVAL_DIST + 1.0:
+			_road_waypoints.remove_at(0)
+			if _road_waypoints.is_empty():
+				# Waypoints terminados, ahora ir al destino final
+				_target_pos = _final_target
+				current_target = _final_target
+			else:
+				current_target = _road_waypoints[0]
 	
-	# Fallback: movimiento directo (si nav no funcionó)
-	if not used_nav:
-		var dir: Vector3 = _target_pos - global_position
-		dir.y = 0
-		# BUG-N1 fix: usar ARRIVAL_DIST uniforme (consistente con _arrived())
-		if dir.length() > ARRIVAL_DIST:
-			dir = dir.normalized()
-			velocity.x = dir.x * actual_speed
-			velocity.z = dir.z * actual_speed
-			# Evitar agua
-			if _world:
-				var next_x: float = global_position.x + velocity.x * delta * 2.0
-				var next_z: float = global_position.z + velocity.z * delta * 2.0
-				if _world.has_method("is_water_at") and _world.is_water_at(next_x, next_z):
-					velocity.x = - velocity.x * 0.5 + randf_range(-0.5, 0.5)
-					velocity.z = - velocity.z * 0.5 + randf_range(-0.5, 0.5)
-		else:
-			velocity.x = 0
-			velocity.z = 0
+	# Movimiento directo hacia el objetivo actual
+	var dir: Vector3 = current_target - global_position
+	dir.y = 0
+	if dir.length() > ARRIVAL_DIST:
+		dir = dir.normalized()
+		velocity.x = dir.x * actual_speed
+		velocity.z = dir.z * actual_speed
+		# Evitar agua (cada 10 frames para suavidad)
+		if _world and Engine.get_physics_frames() % 10 == 0:
+			var next_x: float = global_position.x + dir.x * 3.0
+			var next_z: float = global_position.z + dir.z * 3.0
+			if _world.has_method("is_water_at") and _world.is_water_at(next_x, next_z):
+				var old_vx: float = velocity.x
+				velocity.x = velocity.z * 0.8
+				velocity.z = -old_vx * 0.8
+	else:
+		velocity.x = 0
+		velocity.z = 0
 
 
 func _arrived() -> bool:
 	var flat := Vector2(global_position.x, global_position.z)
 	var flat_t := Vector2(_target_pos.x, _target_pos.z)
 	return flat.distance_to(flat_t) < ARRIVAL_DIST
+
+
+func _plan_road_route(dest: Vector3) -> void:
+	"""Planifica waypoints por camino si conviene. Llamar al asignar _target_pos."""
+	_road_waypoints.clear()
+	_final_target = dest
+	
+	# Solo planificar para distancias largas
+	var direct_dist: float = Vector2(global_position.x, global_position.z).distance_to(
+		Vector2(dest.x, dest.z))
+	if direct_dist < MIN_ROAD_DIST: return
+	
+	var road_placer = _main.get_node_or_null("RoadPlacement") if _main else null
+	if not road_placer: return
+	if not road_placer.has_method("get_nearest_road_point_to_target"): return
+	
+	var route: Array = road_placer.get_nearest_road_point_to_target(global_position, dest)
+	if route.size() == 2:
+		_road_waypoints = [route[0], route[1]]
+		# _target_pos apunta al primer waypoint, el destino real se guarda
+		_target_pos = route[0]
 
 
 func _set_visible(vis: bool) -> void:

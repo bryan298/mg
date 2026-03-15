@@ -132,7 +132,7 @@ func _phase_search() -> VillagerState:
 	
 	# ¿La choza necesita transporte al almacén?
 	if _should_transport_to_storehouse():
-		var bm_check = villager.get_node_or_null("/root/Main/BuildingManager")
+		var bm_check = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
 		if bm_check and bm_check._construction:
 			var storehouse: Dictionary = bm_check._construction.find_nearest_storehouse(_get_hut_pos())
 			if not storehouse.is_empty():
@@ -244,7 +244,7 @@ func _phase_mine(delta: float) -> VillagerState:
 				villager.villager_name, amount, res_type])
 		
 		var gm = villager._gm
-		if gm: gm.emit_signal("notification",
+		if gm: gm.game_notification.emit(
 			"⛏️ %s minó +%d 🪨" % [villager.villager_name, amount], "info")
 		
 		# Llevar a la choza
@@ -297,7 +297,7 @@ func _phase_carry_to_storehouse(delta: float) -> VillagerState:
 		var stone: int = villager.inventory.get("stone", 0)
 		var deposited: int = 0
 		if stone > 0:
-			var bm = villager.get_node_or_null("/root/Main/BuildingManager")
+			var bm = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
 			if bm and bm._construction:
 				var storehouse: Dictionary = bm._construction.find_nearest_storehouse(villager.global_position)
 				if not storehouse.is_empty():
@@ -309,13 +309,12 @@ func _phase_carry_to_storehouse(delta: float) -> VillagerState:
 						s_stored["stone"] = s_stored.get("stone", 0) + deposit
 						storehouse["stored"] = s_stored
 						deposited = deposit
-					else:
-						deposited = 0
 			
 			var gm = villager._gm
+			# BUG-15 fix: NO llamar gm.add_resource() aquí — la piedra ya se depositó
+			# en storehouse["stored"]. Antes se duplicaba: almacén + pool global.
 			if gm and deposited > 0:
-				gm.add_resource("stone", deposited)
-				gm.emit_signal("notification",
+				gm.game_notification.emit(
 					"📦 %s depositó 🪨×%d en el almacén" % [villager.villager_name, deposited], "success")
 			
 			var leftover: int = stone - deposited
@@ -348,7 +347,7 @@ func _phase_idle_at_hut(delta: float) -> VillagerState:
 # ═══════════════════════════════════════════════════════════
 
 func _start_storehouse_transport() -> VillagerState:
-	var bm = villager.get_node_or_null("/root/Main/BuildingManager")
+	var bm = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
 	if not bm or not bm._construction:
 		phase = Phase.IDLE_AT_HUT
 		return null
@@ -384,4 +383,4 @@ func _start_storehouse_transport() -> VillagerState:
 func _send_alert(msg: String) -> void:
 	var gm = villager._gm
 	if gm:
-		gm.emit_signal("notification", msg, "warning")
+		gm.game_notification.emit( msg, "warning")

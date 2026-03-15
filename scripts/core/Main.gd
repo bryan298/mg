@@ -42,6 +42,9 @@ func _ready() -> void:
 		camera_rig.position = Vector3(center.x, 0, center.z)
 	
 	# 3. Inicializar managers que dependen del mundo YA GENERADO
+	# Primero: refrescar ServiceLocator para que todos los managers lo usen
+	if has_node("/root/Services"):
+		Services.refresh()
 	var tm = get_node_or_null("TreeManager")
 	if tm and tm.has_method("initialize"):
 		tm.initialize()
@@ -80,10 +83,14 @@ func _ready() -> void:
 		var slot: int = sm._pending_load_slot
 		sm._pending_load_slot = -1
 		sm._pending_load_timer = -1.0
-		await get_tree().process_frame
-		await sm.load_game(slot)
-		if OS.is_debug_build():
-			print("[Main] ✅ Partida cargada inmediatamente (sin delay)")
+		if slot >= 0:
+			await get_tree().process_frame
+			await sm.load_game(slot)
+			if OS.is_debug_build():
+				print("[Main] ✅ Partida cargada inmediatamente (sin delay)")
+		else:
+			if OS.is_debug_build():
+				print("[Main] ⚠️ No hay slot de carga pendiente, ignorando")
 	else:
 		# ── JUEGO NUEVO: registrar campamento + spawnar aldeanos ──
 		if bm and bm.has_method("initialize"):
@@ -94,6 +101,29 @@ func _ready() -> void:
 		await get_tree().process_frame
 		_spawn_starting_piles()
 		_reset_global_resources()
+	
+	# 6. Generar NavigationMesh para pathfinding real
+	var nav_gen = get_node_or_null("NavMeshGenerator")
+	if not nav_gen:
+		var NavScript = load("res://scripts/world/NavMeshGenerator.gd")
+		if NavScript:
+			nav_gen = Node3D.new()
+			nav_gen.set_script(NavScript)
+			nav_gen.name = "NavMeshGenerator"
+			add_child(nav_gen)
+	if nav_gen and nav_gen.has_method("initialize"):
+		await nav_gen.initialize()
+	
+	# 6.5. Aplicar UITheme global al HUD
+	var ui_theme = get_node_or_null("/root/UITheme")
+	if ui_theme and ui_theme.theme:
+		var hud = get_node_or_null("HUD")
+		if hud:
+			# CanvasLayer no tiene .theme — aplicar al primer Control hijo
+			for child in hud.get_children():
+				if child is Control:
+					child.theme = ui_theme.theme
+					break
 	
 	# 7. Inicializar AlarmSystem (después de que todo esté listo)
 	var alarm = get_node_or_null("AlarmSystem")
@@ -117,7 +147,7 @@ func _reset_global_resources() -> void:
 	gm.resources["berries"] = 0
 	# Bug #29 fix: incluir "water" como recurso global (FetchingHomeState lo necesita)
 	gm.resources["water"] = 10  # Empezar con algo de agua
-	gm.emit_signal("resources_changed", gm.resources)
+	gm.resources_changed.emit(gm.resources)
 	if OS.is_debug_build():
 		print("[Main] 💰 Recursos globales = 0 (todo en pilas del suelo)")
 

@@ -39,16 +39,29 @@ const RAIN_FADE_SPEED: float = 2.0       # Velocidad del fade in/out
 
 ## ═══ ESTADO ═══
 var is_raining: bool = false
+var is_snowing: bool = false
 var _rain_intensity: float = 0.0    # 0.0 = sin lluvia, 1.0 = lluvia completa
-var _target_intensity: float = 0.0  # Hacia dónde animar
+var _snow_intensity: float = 0.0    # 0.0 = sin nieve, 1.0 = nevada completa
+var _target_intensity: float = 0.0  # Hacia dónde animar (lluvia)
+var _target_snow_intensity: float = 0.0  # Hacia dónde animar (nieve)
 var _rain_start_hour: float = -1.0  # Hora de inicio de lluvia hoy
 var _rain_end_hour: float = -1.0    # Hora de fin de lluvia hoy
 var _today_can_rain: bool = false   # Si hoy toca lluvia
+var _today_can_snow: bool = false   # Si hoy toca nieve (invierno)
 var _current_day: int = -1
+
+## ═══ NIEVE CONFIG ═══
+const SNOW_CHANCE_WINTER: float = 0.65    # 65% de probabilidad de nieve en invierno
+const SNOW_PARTICLE_COUNT: int = 3000     # Copos de nieve
+const SNOW_SPEED: float = 4.0             # Caída lenta y suave
+const SNOW_FADE_SPEED: float = 1.5        # Fade más lento que la lluvia
+const SNOW_AREA_SIZE: float = 55.0        # Radio de cobertura
+const SNOW_HEIGHT: float = 25.0           # Altura de generación
 
 ## Nodos internos
 var _particles: GPUParticles3D = null
 var _splash_particles: GPUParticles3D = null
+var _snow_particles: GPUParticles3D = null
 var _gm: Node = null
 var _env: WorldEnvironment = null
 var _camera_ref: Camera3D = null
@@ -60,16 +73,21 @@ var _saved_env: bool = false
 
 
 func _ready() -> void:
-	_gm = get_node_or_null("/root/GameManager3D")
+	var svc = get_node_or_null("/root/Services")
+	if svc:
+		svc.ensure_ready()
+		_gm = svc.game_manager
+	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
 	
 	# Buscar WorldEnvironment
 	var main = get_node_or_null("/root/Main")
 	if main:
 		_env = main.get_node_or_null("WorldEnvironment")
 	
-	# Crear sistema de partículas de lluvia
+	# Crear sistemas de partículas
 	_create_rain_particles()
 	_create_splash_particles()
+	_create_snow_particles()
 	
 	# Conectar señales
 	if _gm:
@@ -82,34 +100,47 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _gm or _gm.game_speed <= 0.0: return
 	
-	# ── Fast path: si NO llueve y NO hay fade, solo verificar hora (barato) ──
-	var is_fading: bool = abs(_rain_intensity - _target_intensity) > 0.01
-	if not is_raining and not is_fading:
-		# Solo verificar si debe empezar a llover — cada 30 frames (~0.5s)
+	# ── RAIN processing ──
+	var rain_fading: bool = abs(_rain_intensity - _target_intensity) > 0.01
+	if not is_raining and not rain_fading:
 		if _today_can_rain and Engine.get_frames_drawn() % 30 == 0:
 			var h: float = _gm.get_precise_hour()
 			if h >= _rain_start_hour and h < _rain_end_hour:
 				_start_rain()
-		return
+	else:
+		_follow_camera()
+		if rain_fading:
+			_rain_intensity = move_toward(_rain_intensity, _target_intensity, delta * RAIN_FADE_SPEED)
+			_apply_rain_intensity(_rain_intensity)
+		elif _rain_intensity != _target_intensity:
+			_rain_intensity = _target_intensity
+			_apply_rain_intensity(_rain_intensity)
+		if _today_can_rain and Engine.get_frames_drawn() % 30 == 0:
+			var h: float = _gm.get_precise_hour()
+			var should_rain: bool = h >= _rain_start_hour and h < _rain_end_hour
+			if not should_rain and is_raining:
+				_stop_rain()
 	
-	# ── Lluvia activa o fade en curso ──
-	# Seguir a la cámara (solo cuando llueve)
-	_follow_camera()
-	
-	# Animar intensidad de lluvia (fade in/out suave)
-	if is_fading:
-		_rain_intensity = move_toward(_rain_intensity, _target_intensity, delta * RAIN_FADE_SPEED)
-		_apply_rain_intensity(_rain_intensity)
-	elif _rain_intensity != _target_intensity:
-		_rain_intensity = _target_intensity
-		_apply_rain_intensity(_rain_intensity)
-	
-	# Verificar si la lluvia debe parar según la hora — cada 30 frames
-	if _today_can_rain and Engine.get_frames_drawn() % 30 == 0:
-		var h: float = _gm.get_precise_hour()
-		var should_rain: bool = h >= _rain_start_hour and h < _rain_end_hour
-		if not should_rain and is_raining:
-			_stop_rain()
+	# ── SNOW processing ──
+	var snow_fading: bool = abs(_snow_intensity - _target_snow_intensity) > 0.01
+	if not is_snowing and not snow_fading:
+		if _today_can_snow and Engine.get_frames_drawn() % 30 == 0:
+			var h: float = _gm.get_precise_hour()
+			if h >= _rain_start_hour and h < _rain_end_hour:
+				_start_snow()
+	else:
+		_follow_camera()
+		if snow_fading:
+			_snow_intensity = move_toward(_snow_intensity, _target_snow_intensity, delta * SNOW_FADE_SPEED)
+			_apply_snow_intensity(_snow_intensity)
+		elif _snow_intensity != _target_snow_intensity:
+			_snow_intensity = _target_snow_intensity
+			_apply_snow_intensity(_snow_intensity)
+		if _today_can_snow and Engine.get_frames_drawn() % 30 == 0:
+			var h: float = _gm.get_precise_hour()
+			var should_snow: bool = h >= _rain_start_hour and h < _rain_end_hour
+			if not should_snow and is_snowing:
+				_stop_snow()
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -124,7 +155,7 @@ func _on_hour_changed(_h: float) -> void:
 
 
 func _plan_rain_for_day(day: int) -> void:
-	"""Planificar si llueve hoy y cuándo, usando hash determinístico."""
+	"""Planificar si llueve/nieva hoy y cuándo, usando hash determinístico."""
 	if day == _current_day: return
 	_current_day = day
 	
@@ -135,35 +166,57 @@ func _plan_rain_for_day(day: int) -> void:
 		world_seed = world.master_seed
 	
 	var season: int = _gm.season if _gm else 0
-	var rain_chance: float = RAIN_CHANCE_PER_SEASON.get(season, 0.3)
 	
-	# Hash determinístico: misma seed + día = mismo resultado
-	var hash_val: int = hash(world_seed * 31 + day * 7)
-	_today_can_rain = (abs(hash_val) % 100) < int(rain_chance * 100)
+	# ── Invierno: nieve en vez de lluvia ──
+	_today_can_snow = false
+	_today_can_rain = false
 	
-	if _today_can_rain:
-		# Determinar hora de inicio (hash diferente)
-		var start_hash: int = hash(world_seed * 17 + day * 13)
-		var start_idx: int = abs(start_hash) % RAIN_START_HOURS.size()
-		_rain_start_hour = RAIN_START_HOURS[start_idx]
+	if season == 3: # WINTER
+		var snow_hash: int = hash(world_seed * 31 + day * 7)
+		_today_can_snow = (abs(snow_hash) % 100) < int(SNOW_CHANCE_WINTER * 100)
 		
-		# Duración basada en estación
-		var dur: Dictionary = RAIN_DURATION_HOURS.get(season, {"min": 2.0, "max": 5.0})
-		var dur_hash: int = hash(world_seed * 43 + day * 11)
-		var dur_frac: float = float(abs(dur_hash) % 100) / 100.0
-		var duration: float = dur["min"] + dur_frac * (dur["max"] - dur["min"])
-		_rain_end_hour = minf(_rain_start_hour + duration, 23.5)
-		
-		if OS.is_debug_build():
-			var season_names: Array = ["Primavera", "Verano", "Otoño", "Invierno"]
-			print("[🌧️ Clima] Día %d (%s): lluvia de %02d:00 a %02d:00" % [
-				day, season_names[season], int(_rain_start_hour), int(_rain_end_hour)])
+		if _today_can_snow:
+			var start_hash: int = hash(world_seed * 17 + day * 13)
+			var start_idx: int = abs(start_hash) % RAIN_START_HOURS.size()
+			_rain_start_hour = RAIN_START_HOURS[start_idx]
+			var dur_hash: int = hash(world_seed * 43 + day * 11)
+			var dur_frac: float = float(abs(dur_hash) % 100) / 100.0
+			var duration: float = 3.0 + dur_frac * 6.0 # Nevadas largas (3-9 horas)
+			_rain_end_hour = minf(_rain_start_hour + duration, 23.5)
+			
+			if OS.is_debug_build():
+				print("[❄️ Clima] Día %d (Invierno): NIEVE de %02d:00 a %02d:00" % [
+					day, int(_rain_start_hour), int(_rain_end_hour)])
+		else:
+			_rain_start_hour = -1.0
+			_rain_end_hour = -1.0
+			if is_snowing: _stop_snow()
 	else:
-		_rain_start_hour = -1.0
-		_rain_end_hour = -1.0
-		# Si estaba lloviendo, parar
-		if is_raining:
-			_stop_rain()
+		# Temporadas no-invierno: lluvia normal
+		var rain_chance: float = RAIN_CHANCE_PER_SEASON.get(season, 0.3)
+		var hash_val: int = hash(world_seed * 31 + day * 7)
+		_today_can_rain = (abs(hash_val) % 100) < int(rain_chance * 100)
+		
+		if _today_can_rain:
+			var start_hash: int = hash(world_seed * 17 + day * 13)
+			var start_idx: int = abs(start_hash) % RAIN_START_HOURS.size()
+			_rain_start_hour = RAIN_START_HOURS[start_idx]
+			var dur: Dictionary = RAIN_DURATION_HOURS.get(season, {"min": 2.0, "max": 5.0})
+			var dur_hash: int = hash(world_seed * 43 + day * 11)
+			var dur_frac: float = float(abs(dur_hash) % 100) / 100.0
+			var duration: float = dur["min"] + dur_frac * (dur["max"] - dur["min"])
+			_rain_end_hour = minf(_rain_start_hour + duration, 23.5)
+			
+			if OS.is_debug_build():
+				var season_names: Array = ["Primavera", "Verano", "Otoño", "Invierno"]
+				print("[🌧️ Clima] Día %d (%s): lluvia de %02d:00 a %02d:00" % [
+					day, season_names[season], int(_rain_start_hour), int(_rain_end_hour)])
+		else:
+			_rain_start_hour = -1.0
+			_rain_end_hour = -1.0
+			if is_raining: _stop_rain()
+		# Parar nieve si cambió de estación
+		if is_snowing: _stop_snow()
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -190,7 +243,7 @@ func _start_rain() -> void:
 	weather_changed.emit(true)
 	
 	if _gm:
-		_gm.emit_signal("notification", "🌧️ Ha empezado a llover", "info")
+		_gm.game_notification.emit( "🌧️ Ha empezado a llover", "info")
 	if OS.is_debug_build():
 		print("[🌧️ Clima] Lluvia iniciada")
 
@@ -203,7 +256,7 @@ func _stop_rain() -> void:
 	weather_changed.emit(false)
 	
 	if _gm:
-		_gm.emit_signal("notification", "☀️ Ha dejado de llover", "info")
+		_gm.game_notification.emit( "☀️ Ha dejado de llover", "info")
 	if OS.is_debug_build():
 		print("[🌧️ Clima] Lluvia detenida")
 
@@ -217,24 +270,27 @@ func _apply_rain_intensity(intensity: float) -> void:
 	
 	# ── Partículas ──
 	if _particles:
-		if _particles.process_material:
-			var mat: ParticleProcessMaterial = _particles.process_material
-			# Cantidad de gotas proporcional a la intensidad
-			_particles.amount = int(RAIN_PARTICLE_COUNT * maxf(intensity, 0.1))
-			# Transparencia
-			mat.color = Color(0.7, 0.75, 0.85, intensity * 0.5)
-		
-		# Apagar por completo si la intensidad es 0
-		if intensity <= 0.0 and _particles.emitting:
+		# Apagar por completo si la intensidad es casi 0
+		if intensity < 0.01:
 			_particles.emitting = false
+		else:
+			if not _particles.emitting:
+				_particles.emitting = true
+			if _particles.process_material:
+				var mat: ParticleProcessMaterial = _particles.process_material
+				_particles.amount = int(RAIN_PARTICLE_COUNT * intensity)
+				mat.color = Color(0.7, 0.75, 0.85, intensity * 0.5)
 	
 	if _splash_particles:
-		if _splash_particles.process_material:
-			var smat: ParticleProcessMaterial = _splash_particles.process_material
-			_splash_particles.amount = int(150 * maxf(intensity, 0.1))
-			smat.color = Color(0.8, 0.85, 0.9, intensity * 0.3)
-		if intensity <= 0.0 and _splash_particles.emitting:
+		if intensity < 0.01:
 			_splash_particles.emitting = false
+		else:
+			if not _splash_particles.emitting:
+				_splash_particles.emitting = true
+			if _splash_particles.process_material:
+				var smat: ParticleProcessMaterial = _splash_particles.process_material
+				_splash_particles.amount = int(150 * intensity)
+				smat.color = Color(0.8, 0.85, 0.9, intensity * 0.3)
 	
 	# ── Ambiente: oscurecer cielo y aumentar niebla ──
 	if _env and _env.environment:
@@ -389,14 +445,156 @@ func get_rain_hours() -> Dictionary:
 	if not _today_can_rain: return {}
 	return {"start": _rain_start_hour, "end": _rain_end_hour}
 
+func get_snow_intensity() -> float:
+	"""Intensidad actual de nieve 0.0 - 1.0."""
+	return _snow_intensity
+
+func will_snow_today() -> bool:
+	"""Si está planificado que nieve hoy."""
+	return _today_can_snow
+
+func get_precipitation_type() -> String:
+	"""Tipo de precipitación actual."""
+	if is_snowing: return "snow"
+	if is_raining: return "rain"
+	return "none"
+
+
+## ═══════════════════════════════════════════════════════════
+##  NIEVE — Partículas y control
+## ═══════════════════════════════════════════════════════════
+
+func _create_snow_particles() -> void:
+	"""Crear GPUParticles3D para copos de nieve."""
+	_snow_particles = GPUParticles3D.new()
+	_snow_particles.name = "SnowParticles"
+	_snow_particles.amount = SNOW_PARTICLE_COUNT
+	_snow_particles.lifetime = SNOW_HEIGHT / SNOW_SPEED * 1.5
+	_snow_particles.emitting = false
+	_snow_particles.visibility_aabb = AABB(
+		Vector3(-SNOW_AREA_SIZE, -2, -SNOW_AREA_SIZE),
+		Vector3(SNOW_AREA_SIZE * 2, SNOW_HEIGHT + 5, SNOW_AREA_SIZE * 2))
+	
+	# Material de partículas de nieve
+	var mat := ParticleProcessMaterial.new()
+	mat.direction = Vector3(0, -1, 0)
+	mat.spread = 10.0  # Más concentrado que lluvia, pero con drift
+	mat.gravity = Vector3(0, -SNOW_SPEED, 0)  # Caída lenta
+	mat.initial_velocity_min = 0.5
+	mat.initial_velocity_max = 1.5
+	mat.angular_velocity_min = -30.0  # Rotación de copos
+	mat.angular_velocity_max = 30.0
+	mat.damping_min = 1.0  # Resistencia del aire — flotante
+	mat.damping_max = 3.0
+	# Turbulencia — movimiento errático lateral (drift)
+	mat.turbulence_enabled = true
+	mat.turbulence_noise_strength = 2.0
+	mat.turbulence_noise_speed_random = 0.5
+	mat.turbulence_noise_scale = 6.0
+	mat.turbulence_influence_min = 0.3
+	mat.turbulence_influence_max = 0.6
+	# Emisión desde un box grande
+	mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	mat.emission_box_extents = Vector3(SNOW_AREA_SIZE, 1.0, SNOW_AREA_SIZE)
+	# Scale: copos de nieve más grandes
+	mat.scale_min = 0.04
+	mat.scale_max = 0.12
+	# Fade out al final
+	mat.color = Color(1.0, 1.0, 1.0, 0.9)
+	
+	_snow_particles.process_material = mat
+	
+	# Mesh de los copos (esfera aplastada = copo)
+	var draw_pass := SphereMesh.new()
+	draw_pass.radius = 0.12
+	draw_pass.height = 0.06  # Aplastado = forma de copo
+	draw_pass.radial_segments = 4
+	draw_pass.rings = 2
+	
+	var flake_mat := StandardMaterial3D.new()
+	flake_mat.albedo_color = Color(0.95, 0.97, 1.0, 0.85)
+	flake_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flake_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flake_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	flake_mat.no_depth_test = true
+	draw_pass.material = flake_mat
+	
+	_snow_particles.draw_pass_1 = draw_pass
+	_snow_particles.position.y = SNOW_HEIGHT
+	add_child(_snow_particles)
+
+
+func _start_snow() -> void:
+	"""Iniciar nevada."""
+	if is_snowing: return
+	is_snowing = true
+	_target_snow_intensity = 1.0
+	if _snow_particles:
+		_snow_particles.emitting = true
+	
+	# Guardar valores originales del ambiente
+	if _env and _env.environment and not _saved_env:
+		_original_fog_density = _env.environment.fog_density
+		_original_ambient_energy = _env.environment.ambient_light_energy
+		_saved_env = true
+	
+	if OS.is_debug_build():
+		print("[❄️ Clima] Nevada iniciada")
+	if _gm and _gm.has_signal("game_notification"):
+		_gm.game_notification.emit("❄️ Ha empezado a nevar")
+
+
+func _stop_snow() -> void:
+	"""Detener nevada con fade."""
+	if not is_snowing: return
+	is_snowing = false
+	_target_snow_intensity = 0.0
+	
+	if OS.is_debug_build():
+		print("[❄️ Clima] Nevada terminando...")
+
+
+func _apply_snow_intensity(intensity: float) -> void:
+	"""Aplicar intensidad de nieve al ambiente."""
+	if _snow_particles:
+		if intensity <= 0.01:
+			_snow_particles.emitting = false
+		else:
+			_snow_particles.emitting = true
+			# Escalar cantidad de partículas con intensidad
+			_snow_particles.amount = int(SNOW_PARTICLE_COUNT * intensity)
+	
+	if _env and _env.environment and _saved_env:
+		var env: Environment = _env.environment
+		# Niebla blanca/grisácea durante nevar (más leve que lluvia)
+		var snow_fog := Color(0.75, 0.78, 0.82)
+		env.fog_light_color = env.fog_light_color.lerp(snow_fog, intensity * 0.5)
+		env.fog_density = lerpf(_original_fog_density, _original_fog_density + 0.008, intensity)
+		
+		# Ambient ligeramente más brillante (reflejo de nieve)
+		env.ambient_light_energy = lerpf(_original_ambient_energy, _original_ambient_energy + 0.15, intensity)
+		# Tinte blanco en el ambient
+		var snow_ambient := Color(0.7, 0.72, 0.78)
+		env.ambient_light_color = env.ambient_light_color.lerp(snow_ambient, intensity * 0.3)
+	
+	# Restaurar si intensidad = 0
+	if intensity <= 0.01 and _saved_env and _env and _env.environment:
+		_env.environment.fog_density = _original_fog_density
+		_env.environment.ambient_light_energy = _original_ambient_energy
+		if not is_raining:
+			_saved_env = false
+
 
 ## ═══ Serialización ═══
 
 func serialize() -> Dictionary:
 	return {
 		"is_raining": is_raining,
+		"is_snowing": is_snowing,
 		"rain_intensity": _rain_intensity,
+		"snow_intensity": _snow_intensity,
 		"today_can_rain": _today_can_rain,
+		"today_can_snow": _today_can_snow,
 		"rain_start_hour": _rain_start_hour,
 		"rain_end_hour": _rain_end_hour,
 		"current_day": _current_day,
@@ -404,6 +602,7 @@ func serialize() -> Dictionary:
 
 func deserialize(data: Dictionary) -> void:
 	_today_can_rain = data.get("today_can_rain", false)
+	_today_can_snow = data.get("today_can_snow", false)
 	_rain_start_hour = data.get("rain_start_hour", -1.0)
 	_rain_end_hour = data.get("rain_end_hour", -1.0)
 	_current_day = data.get("current_day", -1)
@@ -414,3 +613,11 @@ func deserialize(data: Dictionary) -> void:
 		_rain_intensity = data.get("rain_intensity", 1.0)
 		_target_intensity = _rain_intensity
 		_apply_rain_intensity(_rain_intensity)
+	
+	var was_snowing: bool = data.get("is_snowing", false)
+	if was_snowing:
+		_start_snow()
+		_snow_intensity = data.get("snow_intensity", 1.0)
+		_target_snow_intensity = _snow_intensity
+		_apply_snow_intensity(_snow_intensity)
+

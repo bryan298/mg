@@ -12,6 +12,7 @@ enum Phase { CLIMBING, GUARDING }
 var phase: Phase = Phase.CLIMBING
 var _scan_timer: float = 0.0
 var _attack_timer: float = 0.0
+var _climb_timer: float = 0.0  # BUG-10 fix: timer separado para climbing
 var _tower_top_y: float = 4.0  # Altura de la torre
 var _original_y: float = 0.0
 
@@ -99,9 +100,9 @@ func _phase_climbing(delta: float) -> VillagerState:
 	).length()
 	
 	# Timeout: si lleva >15s caminando y está relativamente cerca, forzar subida
-	_scan_timer += delta  # Reutilizar como timer de climbing
+	_climb_timer += delta  # BUG-10 fix: timer separado de _scan_timer
 	var close_enough: bool = flat_dist < 3.0  # Más generoso que ARRIVAL_DIST
-	var timed_out: bool = _scan_timer > 15.0 and flat_dist < 8.0
+	var timed_out: bool = _climb_timer > 15.0 and flat_dist < 8.0
 	
 	if villager._arrived() or close_enough or timed_out:
 		# "Subir" a la torre — elevar la posición Y
@@ -129,7 +130,7 @@ func _phase_climbing(delta: float) -> VillagerState:
 		
 		var gm = villager._gm
 		if gm:
-			gm.emit_signal("notification",
+			gm.game_notification.emit(
 				"🗼 %s está vigilando desde la torre" % villager.villager_name, "info")
 	
 	return null
@@ -196,7 +197,7 @@ func _scan_for_threats() -> void:
 		
 		if dist <= DETECTION_RANGE:
 			# Notificar al AlarmSystem
-			var alarm = villager.get_node_or_null("/root/Main/AlarmSystem")
+			var alarm = (villager.get_node_or_null("/root/Services").alarm_system if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/AlarmSystem"))
 			if alarm and alarm.has_method("report_threat"):
 				alarm.report_threat(bandit.global_position)
 			
@@ -207,7 +208,7 @@ func _scan_for_threats() -> void:
 				villager.set_meta("threat_report_time", Time.get_ticks_msec() / 1000.0)
 				var gm = villager._gm
 				if gm:
-					gm.emit_signal("notification",
+					gm.game_notification.emit(
 						"⚠️ %s avista enemigos desde la torre!" % villager.villager_name, "danger")
 			else:
 				# Auto-reset después de 30s sin crear timer

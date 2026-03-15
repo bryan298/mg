@@ -1,86 +1,243 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/HUD3D.gd" id="1_hud"]
+[ext_resource type="FontFile" path="res://assets/fonts/Cinzel.ttf" id="2_cinzel"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud/icon_wood.png" id="3_wood"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud/icon_stone.png" id="4_stone"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud/icon_food.png" id="5_food"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud/icon_population.png" id="6_pop"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud/icon_morale.png" id="7_morale"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud/icon_houses.png" id="8_houses"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud/icon_clock.png" id="9_clock"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud/icon_season.png" id="10_season"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud/icon_sword.png" id="11_sword"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud/village_seal.png" id="12_seal"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_topbar"]
-bg_color = Color(0.04, 0.04, 0.06, 0.92)
+bg_color = Color(0.02, 0.02, 0.03, 0.92)
 content_margin_left = 12.0
 content_margin_right = 12.0
-content_margin_top = 4.0
-content_margin_bottom = 4.0
-corner_radius_bottom_left = 12
-corner_radius_bottom_right = 12
-border_width_left = 1
-border_width_right = 1
-border_width_bottom = 2
-border_color = Color(0.55, 0.45, 0.2, 0.6)
-shadow_color = Color(0, 0, 0, 0.5)
-shadow_size = 6
-shadow_offset = Vector2(0, 3)
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_section"]
-bg_color = Color(0.08, 0.07, 0.06, 0.4)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-content_margin_left = 8.0
-content_margin_right = 8.0
 content_margin_top = 3.0
 content_margin_bottom = 3.0
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_villager_panel"]
-bg_color = Color(0.05, 0.05, 0.08, 0.96)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.5, 0.4, 0.2, 0.7)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
-content_margin_left = 12.0
-content_margin_right = 12.0
-content_margin_top = 10.0
-content_margin_bottom = 10.0
+border_color = Color(0.42, 0.35, 0.16, 0.55)
+shadow_color = Color(0, 0, 0, 0.65)
+shadow_size = 10
+shadow_offset = Vector2(0, 4)
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_build_panel"]
-bg_color = Color(0.05, 0.05, 0.07, 0.75)
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_section"]
+bg_color = Color(0.07, 0.06, 0.04, 0.45)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.5, 0.42, 0.2, 0.45)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
+border_color = Color(0.35, 0.30, 0.15, 0.25)
+content_margin_left = 10.0
+content_margin_right = 10.0
+content_margin_top = 4.0
+content_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_center_section"]
+bg_color = Color(0.05, 0.04, 0.03, 0.55)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.50, 0.42, 0.20, 0.45)
+content_margin_left = 18.0
+content_margin_right = 18.0
+content_margin_top = 4.0
+content_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_villager_panel"]
+bg_color = Color(0.03, 0.03, 0.05, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.45, 0.38, 0.18, 0.6)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+content_margin_left = 12.0
+content_margin_right = 12.0
+content_margin_top = 10.0
+content_margin_bottom = 10.0
+shadow_color = Color(0, 0, 0, 0.5)
+shadow_size = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_build_panel"]
+bg_color = Color(0.03, 0.03, 0.05, 0.85)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.45, 0.38, 0.18, 0.45)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
 content_margin_left = 8.0
 content_margin_right = 8.0
 content_margin_top = 6.0
 content_margin_bottom = 6.0
-shadow_color = Color(0, 0, 0, 0.35)
-shadow_size = 8
+shadow_color = Color(0, 0, 0, 0.4)
+shadow_size = 6
 shadow_offset = Vector2(0, 2)
 
 [node name="HUD" type="CanvasLayer"]
 layer = 10
 script = ExtResource("1_hud")
 
+; ═══════════════════════════════════════════
+; TOP BAR — Full width, estilo Manor Lords
+; ═══════════════════════════════════════════
+
 [node name="TopBar" type="PanelContainer" parent="."]
-anchors_preset = 0
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -420.0
-offset_right = 420.0
-offset_bottom = 54.0
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 56.0
 theme_override_styles/panel = SubResource("StyleBoxFlat_topbar")
 
 [node name="MainHBox" type="HBoxContainer" parent="TopBar"]
 layout_mode = 2
-alignment = 1
 theme_override_constants/separation = 6
+
+; ── LEFT GROUP: Población + Casas + Moral ──
+
+[node name="PopSection" type="PanelContainer" parent="TopBar/MainHBox"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_section")
+
+[node name="PopHBox" type="HBoxContainer" parent="TopBar/MainHBox/PopSection"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+; — Población —
+[node name="PopVBox" type="VBoxContainer" parent="TopBar/MainHBox/PopSection/PopHBox"]
+layout_mode = 2
+theme_override_constants/separation = -2
+alignment = 1
+
+[node name="PopIconRow" type="HBoxContainer" parent="TopBar/MainHBox/PopSection/PopHBox/PopVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="PopIcon" type="TextureRect" parent="TopBar/MainHBox/PopSection/PopHBox/PopVBox/PopIconRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(20, 20)
+texture = ExtResource("6_pop")
+expand_mode = 3
+stretch_mode = 5
+tooltip_text = "Población"
+
+[node name="PopValue" type="Label" parent="TopBar/MainHBox/PopSection/PopHBox/PopVBox/PopIconRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.88, 0.72, 1)
+theme_override_fonts/font = ExtResource("2_cinzel")
+theme_override_font_sizes/font_size = 15
+text = "5"
+tooltip_text = "Población"
+
+; — Casas —
+[node name="HousesVBox" type="VBoxContainer" parent="TopBar/MainHBox/PopSection/PopHBox"]
+layout_mode = 2
+theme_override_constants/separation = -2
+alignment = 1
+
+[node name="HousesIconRow" type="HBoxContainer" parent="TopBar/MainHBox/PopSection/PopHBox/HousesVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="HousesIcon" type="TextureRect" parent="TopBar/MainHBox/PopSection/PopHBox/HousesVBox/HousesIconRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(20, 20)
+texture = ExtResource("8_houses")
+expand_mode = 3
+stretch_mode = 5
+tooltip_text = "Casas"
+
+[node name="HousesValue" type="Label" parent="TopBar/MainHBox/PopSection/PopHBox/HousesVBox/HousesIconRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.88, 0.72, 1)
+theme_override_fonts/font = ExtResource("2_cinzel")
+theme_override_font_sizes/font_size = 15
+text = "0"
+tooltip_text = "Casas"
+
+; — Moral —
+[node name="MoraleVBox" type="VBoxContainer" parent="TopBar/MainHBox/PopSection/PopHBox"]
+layout_mode = 2
+theme_override_constants/separation = -2
+alignment = 1
+
+[node name="MoraleIconRow" type="HBoxContainer" parent="TopBar/MainHBox/PopSection/PopHBox/MoraleVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="MoraleIcon" type="TextureRect" parent="TopBar/MainHBox/PopSection/PopHBox/MoraleVBox/MoraleIconRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(20, 20)
+texture = ExtResource("7_morale")
+expand_mode = 3
+stretch_mode = 5
+tooltip_text = "Aprobación"
+
+[node name="MoraleValue" type="Label" parent="TopBar/MainHBox/PopSection/PopHBox/MoraleVBox/MoraleIconRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.88, 0.72, 1)
+theme_override_fonts/font = ExtResource("2_cinzel")
+theme_override_font_sizes/font_size = 15
+text = "100%"
+tooltip_text = "Aprobación"
+
+; — Defensa —
+[node name="DefenseVBox" type="VBoxContainer" parent="TopBar/MainHBox/PopSection/PopHBox"]
+layout_mode = 2
+theme_override_constants/separation = -2
+alignment = 1
+
+[node name="DefenseIconRow" type="HBoxContainer" parent="TopBar/MainHBox/PopSection/PopHBox/DefenseVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="DefenseIcon" type="TextureRect" parent="TopBar/MainHBox/PopSection/PopHBox/DefenseVBox/DefenseIconRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(20, 20)
+texture = ExtResource("11_sword")
+expand_mode = 3
+stretch_mode = 5
+tooltip_text = "Milicia"
+
+[node name="DefenseValue" type="Label" parent="TopBar/MainHBox/PopSection/PopHBox/DefenseVBox/DefenseIconRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.68, 0.58, 1)
+theme_override_fonts/font = ExtResource("2_cinzel")
+theme_override_font_sizes/font_size = 15
+text = "0"
+tooltip_text = "Milicia"
+
+; ── Sep izq ──
+
+[node name="Sep1" type="ColorRect" parent="TopBar/MainHBox"]
+custom_minimum_size = Vector2(1, 40)
+layout_mode = 2
+color = Color(0.42, 0.35, 0.16, 0.35)
+
+; ── TIEMPO con iconos ──
 
 [node name="TimeSection" type="PanelContainer" parent="TopBar/MainHBox"]
 layout_mode = 2
@@ -90,24 +247,106 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_section")
 layout_mode = 2
 theme_override_constants/separation = 0
 
-[node name="SeasonLabel" type="Label" parent="TopBar/MainHBox/TimeSection/TimeVBox"]
+[node name="SeasonRow" type="HBoxContainer" parent="TopBar/MainHBox/TimeSection/TimeVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.5, 0.95, 0.5, 1)
-theme_override_font_sizes/font_size = 13
-text = "🌿 Primavera"
-horizontal_alignment = 1
+theme_override_constants/separation = 5
+alignment = 1
 
-[node name="TimeLabel" type="Label" parent="TopBar/MainHBox/TimeSection/TimeVBox"]
+[node name="SeasonIcon" type="TextureRect" parent="TopBar/MainHBox/TimeSection/TimeVBox/SeasonRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.7, 0.7, 0.8, 1)
-theme_override_font_sizes/font_size = 11
-text = "☀️ Día 1  09:00"
-horizontal_alignment = 1
+custom_minimum_size = Vector2(16, 16)
+texture = ExtResource("10_season")
+expand_mode = 3
+stretch_mode = 5
 
-[node name="Sep1" type="ColorRect" parent="TopBar/MainHBox"]
-custom_minimum_size = Vector2(1, 36)
+[node name="SeasonLabel" type="Label" parent="TopBar/MainHBox/TimeSection/TimeVBox/SeasonRow"]
 layout_mode = 2
-color = Color(0.55, 0.45, 0.2, 0.5)
+theme_override_colors/font_color = Color(0.5, 0.88, 0.45, 1)
+theme_override_fonts/font = ExtResource("2_cinzel")
+theme_override_font_sizes/font_size = 12
+text = "Primavera"
+
+[node name="TimeRow" type="HBoxContainer" parent="TopBar/MainHBox/TimeSection/TimeVBox"]
+layout_mode = 2
+theme_override_constants/separation = 5
+alignment = 1
+
+[node name="ClockIcon" type="TextureRect" parent="TopBar/MainHBox/TimeSection/TimeVBox/TimeRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(14, 14)
+texture = ExtResource("9_clock")
+expand_mode = 3
+stretch_mode = 5
+
+[node name="TimeLabel" type="Label" parent="TopBar/MainHBox/TimeSection/TimeVBox/TimeRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.72, 0.62, 1)
+theme_override_fonts/font = ExtResource("2_cinzel")
+theme_override_font_sizes/font_size = 10
+text = "Día 1  09:00"
+
+; ── SPACER LEFT ──
+
+[node name="SpacerLeft" type="Control" parent="TopBar/MainHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+; ── CENTER: Escudo + Nombre de aldea ──
+
+[node name="CenterSection" type="PanelContainer" parent="TopBar/MainHBox"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_center_section")
+
+[node name="CenterHBox" type="HBoxContainer" parent="TopBar/MainHBox/CenterSection"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="LeftOrn" type="Label" parent="TopBar/MainHBox/CenterSection/CenterHBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.60, 0.50, 0.25, 0.6)
+theme_override_fonts/font = ExtResource("2_cinzel")
+theme_override_font_sizes/font_size = 10
+text = "✦"
+vertical_alignment = 1
+
+[node name="Seal" type="TextureRect" parent="TopBar/MainHBox/CenterSection/CenterHBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(32, 32)
+texture = ExtResource("12_seal")
+expand_mode = 3
+stretch_mode = 5
+
+[node name="VillageName" type="Label" parent="TopBar/MainHBox/CenterSection/CenterHBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.88, 0.72, 1)
+theme_override_fonts/font = ExtResource("2_cinzel")
+theme_override_font_sizes/font_size = 16
+text = "Medieval Village"
+vertical_alignment = 1
+
+[node name="RightOrn" type="Label" parent="TopBar/MainHBox/CenterSection/CenterHBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.60, 0.50, 0.25, 0.6)
+theme_override_fonts/font = ExtResource("2_cinzel")
+theme_override_font_sizes/font_size = 10
+text = "✦"
+vertical_alignment = 1
+
+; ── SPACER RIGHT ──
+
+[node name="SpacerRight" type="Control" parent="TopBar/MainHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+; ── Sep der ──
+
+[node name="Sep2" type="ColorRect" parent="TopBar/MainHBox"]
+custom_minimum_size = Vector2(1, 40)
+layout_mode = 2
+color = Color(0.42, 0.35, 0.16, 0.35)
+
+; ── RIGHT: Recursos ──
 
 [node name="ResourceSection" type="PanelContainer" parent="TopBar/MainHBox"]
 layout_mode = 2
@@ -115,120 +354,97 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_section")
 
 [node name="ResHBox" type="HBoxContainer" parent="TopBar/MainHBox/ResourceSection"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 14
 
+; — Madera —
 [node name="WoodVBox" type="VBoxContainer" parent="TopBar/MainHBox/ResourceSection/ResHBox"]
 layout_mode = 2
 theme_override_constants/separation = -2
+alignment = 1
 
-[node name="WoodIcon" type="Label" parent="TopBar/MainHBox/ResourceSection/ResHBox/WoodVBox"]
+[node name="WoodIconRow" type="HBoxContainer" parent="TopBar/MainHBox/ResourceSection/ResHBox/WoodVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "🪵"
-horizontal_alignment = 1
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="WoodIcon" type="TextureRect" parent="TopBar/MainHBox/ResourceSection/ResHBox/WoodVBox/WoodIconRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(20, 20)
+texture = ExtResource("3_wood")
+expand_mode = 3
+stretch_mode = 5
 tooltip_text = "Madera"
 
-[node name="WoodValue" type="Label" parent="TopBar/MainHBox/ResourceSection/ResHBox/WoodVBox"]
+[node name="WoodValue" type="Label" parent="TopBar/MainHBox/ResourceSection/ResHBox/WoodVBox/WoodIconRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.92, 0.75, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.92, 0.88, 0.72, 1)
+theme_override_fonts/font = ExtResource("2_cinzel")
+theme_override_font_sizes/font_size = 15
 text = "0"
-horizontal_alignment = 1
 tooltip_text = "Madera"
 
+; — Piedra —
 [node name="StoneVBox" type="VBoxContainer" parent="TopBar/MainHBox/ResourceSection/ResHBox"]
 layout_mode = 2
 theme_override_constants/separation = -2
+alignment = 1
 
-[node name="StoneIcon" type="Label" parent="TopBar/MainHBox/ResourceSection/ResHBox/StoneVBox"]
+[node name="StoneIconRow" type="HBoxContainer" parent="TopBar/MainHBox/ResourceSection/ResHBox/StoneVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "🪨"
-horizontal_alignment = 1
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="StoneIcon" type="TextureRect" parent="TopBar/MainHBox/ResourceSection/ResHBox/StoneVBox/StoneIconRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(20, 20)
+texture = ExtResource("4_stone")
+expand_mode = 3
+stretch_mode = 5
 tooltip_text = "Piedra"
 
-[node name="StoneValue" type="Label" parent="TopBar/MainHBox/ResourceSection/ResHBox/StoneVBox"]
+[node name="StoneValue" type="Label" parent="TopBar/MainHBox/ResourceSection/ResHBox/StoneVBox/StoneIconRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.92, 0.75, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.92, 0.88, 0.72, 1)
+theme_override_fonts/font = ExtResource("2_cinzel")
+theme_override_font_sizes/font_size = 15
 text = "0"
-horizontal_alignment = 1
 tooltip_text = "Piedra"
 
+; — Comida —
 [node name="FoodVBox" type="VBoxContainer" parent="TopBar/MainHBox/ResourceSection/ResHBox"]
 layout_mode = 2
 theme_override_constants/separation = -2
+alignment = 1
 
-[node name="FoodIcon" type="Label" parent="TopBar/MainHBox/ResourceSection/ResHBox/FoodVBox"]
+[node name="FoodIconRow" type="HBoxContainer" parent="TopBar/MainHBox/ResourceSection/ResHBox/FoodVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "🍖"
-horizontal_alignment = 1
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="FoodIcon" type="TextureRect" parent="TopBar/MainHBox/ResourceSection/ResHBox/FoodVBox/FoodIconRow"]
+layout_mode = 2
+custom_minimum_size = Vector2(20, 20)
+texture = ExtResource("5_food")
+expand_mode = 3
+stretch_mode = 5
 tooltip_text = "Comida"
 
-[node name="FoodValue" type="Label" parent="TopBar/MainHBox/ResourceSection/ResHBox/FoodVBox"]
+[node name="FoodValue" type="Label" parent="TopBar/MainHBox/ResourceSection/ResHBox/FoodVBox/FoodIconRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.92, 0.75, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.92, 0.88, 0.72, 1)
+theme_override_fonts/font = ExtResource("2_cinzel")
+theme_override_font_sizes/font_size = 15
 text = "0"
-horizontal_alignment = 1
 tooltip_text = "Comida"
 
-[node name="Sep2" type="ColorRect" parent="TopBar/MainHBox"]
-custom_minimum_size = Vector2(1, 36)
-layout_mode = 2
-color = Color(0.55, 0.45, 0.2, 0.5)
-
-[node name="PopSection" type="PanelContainer" parent="TopBar/MainHBox"]
-layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_section")
-
-[node name="PopHBox" type="HBoxContainer" parent="TopBar/MainHBox/PopSection"]
-layout_mode = 2
-theme_override_constants/separation = 14
-
-[node name="PopVBox" type="VBoxContainer" parent="TopBar/MainHBox/PopSection/PopHBox"]
-layout_mode = 2
-theme_override_constants/separation = -2
-
-[node name="PopIcon" type="Label" parent="TopBar/MainHBox/PopSection/PopHBox/PopVBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "👥"
-horizontal_alignment = 1
-tooltip_text = "Población"
-
-[node name="PopValue" type="Label" parent="TopBar/MainHBox/PopSection/PopHBox/PopVBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.92, 0.75, 1)
-theme_override_font_sizes/font_size = 13
-text = "3"
-horizontal_alignment = 1
-tooltip_text = "Población"
-
-[node name="MoraleVBox" type="VBoxContainer" parent="TopBar/MainHBox/PopSection/PopHBox"]
-layout_mode = 2
-theme_override_constants/separation = -2
-
-[node name="MoraleIcon" type="Label" parent="TopBar/MainHBox/PopSection/PopHBox/MoraleVBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "💖"
-horizontal_alignment = 1
-tooltip_text = "Aprobación"
-
-[node name="MoraleValue" type="Label" parent="TopBar/MainHBox/PopSection/PopHBox/MoraleVBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.92, 0.75, 1)
-theme_override_font_sizes/font_size = 13
-text = "100"
-horizontal_alignment = 1
-tooltip_text = "Aprobación"
+; ── Sep ──
 
 [node name="Sep3" type="ColorRect" parent="TopBar/MainHBox"]
-custom_minimum_size = Vector2(1, 36)
+custom_minimum_size = Vector2(1, 40)
 layout_mode = 2
-color = Color(0.55, 0.45, 0.2, 0.5)
+color = Color(0.42, 0.35, 0.16, 0.35)
+
+; ── VELOCIDAD ──
 
 [node name="SpeedSection" type="PanelContainer" parent="TopBar/MainHBox"]
 layout_mode = 2
@@ -236,18 +452,23 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_section")
 
 [node name="SpeedVBox" type="VBoxContainer" parent="TopBar/MainHBox/SpeedSection"]
 layout_mode = 2
-theme_override_constants/separation = 1
+theme_override_constants/separation = 2
 
 [node name="SpeedLabel" type="Label" parent="TopBar/MainHBox/SpeedSection/SpeedVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.6, 0.85, 0.4, 1)
+theme_override_fonts/font = ExtResource("2_cinzel")
 theme_override_font_sizes/font_size = 10
-text = "▶ ×1"
+text = "×1"
 horizontal_alignment = 1
 
 [node name="SpeedHBox" type="HBoxContainer" parent="TopBar/MainHBox/SpeedSection/SpeedVBox"]
 layout_mode = 2
-theme_override_constants/separation = 2
+theme_override_constants/separation = 3
+
+; ═══════════════════════════════════════════
+; VILLAGER PANEL
+; ═══════════════════════════════════════════
 
 [node name="VillagerPanel" type="PanelContainer" parent="."]
 visible = false
@@ -276,13 +497,15 @@ theme_override_constants/separation = 5
 
 [node name="NameLabel" type="Label" parent="VillagerPanel/VPScroll/VPVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1.0, 0.85, 0.5, 1)
+theme_override_colors/font_color = Color(0.95, 0.85, 0.5, 1)
+theme_override_fonts/font = ExtResource("2_cinzel")
 theme_override_font_sizes/font_size = 17
-text = "🧑 Aldeano"
+text = "Aldeano"
 
 [node name="JobLabel" type="Label" parent="VillagerPanel/VPScroll/VPVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_fonts/font = ExtResource("2_cinzel")
 theme_override_font_sizes/font_size = 11
 text = "Sin trabajo"
 
@@ -293,13 +516,13 @@ theme_override_font_sizes/font_size = 10
 
 [node name="Sep1" type="HSeparator" parent="VillagerPanel/VPScroll/VPVBox"]
 layout_mode = 2
-theme_override_colors/separator = Color(0.3, 0.25, 0.15, 1)
+theme_override_colors/separator = Color(0.35, 0.30, 0.18, 1)
 
 [node name="StateLabel" type="Label" parent="VillagerPanel/VPScroll/VPVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.9, 0.9, 0.6, 1)
 theme_override_font_sizes/font_size = 11
-text = "💤 Esperando"
+text = "Esperando"
 
 [node name="SickLabel" type="Label" parent="VillagerPanel/VPScroll/VPVBox"]
 layout_mode = 2
@@ -313,7 +536,7 @@ theme_override_font_sizes/font_size = 10
 
 [node name="Sep2" type="HSeparator" parent="VillagerPanel/VPScroll/VPVBox"]
 layout_mode = 2
-theme_override_colors/separator = Color(0.3, 0.25, 0.15, 1)
+theme_override_colors/separator = Color(0.35, 0.30, 0.18, 1)
 
 [node name="BarsContainer" type="VBoxContainer" parent="VillagerPanel/VPScroll/VPVBox"]
 layout_mode = 2
@@ -321,7 +544,7 @@ theme_override_constants/separation = 4
 
 [node name="Sep3" type="HSeparator" parent="VillagerPanel/VPScroll/VPVBox"]
 layout_mode = 2
-theme_override_colors/separator = Color(0.3, 0.25, 0.15, 1)
+theme_override_colors/separator = Color(0.35, 0.30, 0.18, 1)
 
 [node name="BuffsContainer" type="VBoxContainer" parent="VillagerPanel/VPScroll/VPVBox"]
 layout_mode = 2
@@ -329,13 +552,14 @@ theme_override_constants/separation = 2
 
 [node name="Sep4" type="HSeparator" parent="VillagerPanel/VPScroll/VPVBox"]
 layout_mode = 2
-theme_override_colors/separator = Color(0.3, 0.25, 0.15, 1)
+theme_override_colors/separator = Color(0.35, 0.30, 0.18, 1)
 
 [node name="InvTitle" type="Label" parent="VillagerPanel/VPScroll/VPVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.7, 0.8, 0.5, 1)
+theme_override_fonts/font = ExtResource("2_cinzel")
 theme_override_font_sizes/font_size = 11
-text = "📦 Inventario"
+text = "Inventario"
 
 [node name="InvContainer" type="VBoxContainer" parent="VillagerPanel/VPScroll/VPVBox"]
 layout_mode = 2
@@ -343,12 +567,16 @@ theme_override_constants/separation = 2
 
 [node name="Sep5" type="HSeparator" parent="VillagerPanel/VPScroll/VPVBox"]
 layout_mode = 2
-theme_override_colors/separator = Color(0.3, 0.25, 0.15, 1)
+theme_override_colors/separator = Color(0.35, 0.30, 0.18, 1)
 
 [node name="CloseButton" type="Button" parent="VillagerPanel/VPScroll/VPVBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
-text = "✖ Cerrar"
+text = "Cerrar"
+
+; ═══════════════════════════════════════════
+; NOTIFICATIONS
+; ═══════════════════════════════════════════
 
 [node name="NotifContainer" type="VBoxContainer" parent="."]
 anchors_preset = 0
@@ -359,6 +587,10 @@ offset_top = -200.0
 offset_right = 400.0
 offset_bottom = -10.0
 theme_override_constants/separation = 4
+
+; ═══════════════════════════════════════════
+; BUILD PANEL
+; ═══════════════════════════════════════════
 
 [node name="BuildPanel" type="PanelContainer" parent="."]
 anchors_preset = 0
@@ -382,6 +614,10 @@ layout_mode = 2
 alignment = 1
 theme_override_constants/separation = 8
 
+; ═══════════════════════════════════════════
+; BUILD TOOLTIP
+; ═══════════════════════════════════════════
+
 [node name="BuildTooltip" type="PanelContainer" parent="."]
 visible = false
 anchors_preset = 0
@@ -402,6 +638,7 @@ theme_override_constants/separation = 6
 [node name="BuildTitle" type="Label" parent="BuildTooltip/TooltipVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.95, 0.85, 0.45, 1)
+theme_override_fonts/font = ExtResource("2_cinzel")
 theme_override_font_sizes/font_size = 16
 text = "Casa"
 horizontal_alignment = 1
@@ -426,7 +663,11 @@ theme_override_constants/separation = 16
 [node name="BuildButton" type="Button" parent="BuildTooltip/TooltipVBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
-text = "⚒ Construir"
+text = "Construir"
+
+; ═══════════════════════════════════════════
+; FPS LABEL
+; ═══════════════════════════════════════════
 
 [node name="FPSLabel" type="Label" parent="."]
 anchors_preset = 0

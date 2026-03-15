@@ -57,11 +57,17 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
-	_world = get_tree().get_first_node_in_group("world")
+	var svc = get_node_or_null("/root/Services")
+	if svc:
+		svc.ensure_ready()
+		_world = svc.world_generator
+		_gm = svc.game_manager
+	if not _world:
+		_world = get_tree().get_first_node_in_group("world")
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
+	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
 
-	_gm = get_node_or_null("/root/GameManager3D")
 	if _gm:
 		_gm.connect("season_changed", _on_season_changed)
 
@@ -71,7 +77,10 @@ func _ready() -> void:
 
 func _create_dens() -> void:
 	# Bug fix: usar posición REAL del campamento, NO el centro del mapa
-	var bm = get_node_or_null("/root/Main/BuildingManager")
+	var svc = get_node_or_null("/root/Services")
+	var bm = svc.building_manager if svc else null
+	if not bm:
+		bm = get_node_or_null("/root/Main/BuildingManager")
 	if not bm:
 		bm = get_tree().get_first_node_in_group("building_manager")
 	
@@ -345,7 +354,7 @@ func _respawn_wolves_seasonal(season: int) -> void:
 			2: msg = "🍂 Los lobos se preparan para el invierno (+%d)" % spawned_total
 			_: msg = "🐺 Nuevos lobos en las guaridas (+%d)" % spawned_total
 		if _gm:
-			_gm.emit_signal("notification", msg, "warning" if season == 3 else "info")
+			_gm.game_notification.emit( msg, "warning" if season == 3 else "info")
 
 	if OS.is_debug_build():
 		print("[Lobos] 🔄 Estación %s — %d lobos respawneados" % [["Primavera", "Verano", "Otoño", "Invierno"][season], spawned_total])
@@ -361,7 +370,7 @@ func _on_season_changed(new_season: int, _old_season: int) -> void:
 	if new_season == 3:
 		_respawn_wolves_seasonal(3)
 		if _gm:
-			_gm.emit_signal("notification",
+			_gm.game_notification.emit(
 				"❄️🐺 El invierno despierta a los lobos... ¡Ten cuidado!", "danger")
 
 	# En primavera: los cachorros nacen (spawn de pups)
@@ -371,7 +380,7 @@ func _on_season_changed(new_season: int, _old_season: int) -> void:
 				_spawn_wolf_at_den(den, "pup")
 				_spawn_wolf_at_den(den, "pup")
 		if _gm:
-			_gm.emit_signal("notification",
+			_gm.game_notification.emit(
 				"🌿🐺 Los cachorros han nacido en las guaridas", "info")
 
 

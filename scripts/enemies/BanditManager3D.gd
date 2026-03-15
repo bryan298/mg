@@ -41,12 +41,18 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	
-	_world = get_tree().get_first_node_in_group("world")
+	var svc = get_node_or_null("/root/Services")
+	if svc:
+		svc.ensure_ready()
+		_world = svc.world_generator
+		_gm = svc.game_manager
+		_bm = svc.building_manager
+	if not _world:
+		_world = get_tree().get_first_node_in_group("world")
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
-	
-	_gm = get_node_or_null("/root/GameManager3D")
-	_bm = get_node_or_null("/root/Main/BuildingManager")
+	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
+	if not _bm: _bm = get_node_or_null("/root/Main/BuildingManager")
 	
 	# Conectar al ciclo día/noche
 	if _gm and _gm.has_signal("day_changed"):
@@ -65,8 +71,7 @@ func _process(delta: float) -> void:
 	if _wave_timer <= WARNING_TIME and not _warning_sent and _wave_timer > 0.0:
 		_warning_sent = true
 		if _gm and _day_count >= GRACE_PERIOD_DAYS:
-			_gm.emit_signal("notification",
-				"🏴 ¡Exploradores reportan bandidos acercándose!", "danger")
+			_gm.game_notification.emit("🏴 ¡Exploradores reportan bandidos acercándose!", "danger")
 			if OS.is_debug_build():
 				print("[Bandidos] ⚠️ Oleada en %.0fs" % _wave_timer)
 	
@@ -146,8 +151,7 @@ func _spawn_wave() -> void:
 		var danger_level: String = "info"
 		if count >= 4: danger_level = "danger"
 		elif count >= 2: danger_level = "warning"
-		_gm.emit_signal("notification",
-			"⚔️🏴 ¡OLEADA %d! %d bandido(s) atacando la aldea" % [wave_count, count],
+		_gm.game_notification.emit("⚔️🏴 ¡OLEADA %d! %d bandido(s) atacando la aldea" % [wave_count, count],
 			danger_level)
 	
 	if OS.is_debug_build():

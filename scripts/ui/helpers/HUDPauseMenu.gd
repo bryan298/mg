@@ -102,7 +102,7 @@ func refresh_log_panel() -> void:
 	for child in log_vbox.get_children():
 		child.queue_free()
 	
-	var el = h.get_node_or_null("/root/EventLog")
+	var el = (h.get_node_or_null("/root/Services").event_log if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/EventLog"))
 	if not el: return
 	
 	var events: Array = el.get_recent(50)
@@ -201,9 +201,9 @@ func build_pause_menu() -> void:
 	_make_btn(vbox, "💾  Guardado Rápido (F5)", Color(0.12, 0.15, 0.2), Color(0.3, 0.5, 0.8), func():
 		var sm = h.get_node_or_null("/root/SaveManager")
 		if sm:
-			if gm: gm.emit_signal("notification", "💾 Guardando partida...", "info")
+			if gm: gm.game_notification.emit("💾 Guardando partida...", "info")
 			sm.save_game(0)
-			if gm: gm.emit_signal("notification", "✅ Partida guardada (Slot 0)", "success")
+			if gm: gm.game_notification.emit("✅ Partida guardada (Slot 0)", "success")
 	)
 	
 	# Guardar en slots
@@ -212,9 +212,9 @@ func build_pause_menu() -> void:
 			var slot_idx: int = i
 			var sm_s = h.get_node_or_null("/root/SaveManager")
 			if sm_s:
-				if gm: gm.emit_signal("notification", "💾 Guardando en Slot %d..." % slot_idx, "info")
+				if gm: gm.game_notification.emit("💾 Guardando en Slot %d..." % slot_idx, "info")
 				sm_s.save_game(slot_idx)
-				if gm: gm.emit_signal("notification", "✅ Partida guardada (Slot %d)" % slot_idx, "success")
+				if gm: gm.game_notification.emit("✅ Partida guardada (Slot %d)" % slot_idx, "success")
 		)
 	
 	var sep3 := HSeparator.new()

@@ -55,7 +55,11 @@ var _villager_script: Script = preload("res://scripts/entities/Villager3D.gd")
 
 func _ready() -> void:
 	# Conectar al ciclo de días para envejecimiento y embarazos
-	_gm = get_node_or_null("/root/GameManager3D")
+	var svc = get_node_or_null("/root/Services")
+	if svc:
+		svc.ensure_ready()
+		_gm = svc.game_manager
+	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
 	if _gm:
 		_gm.connect("day_changed", _on_day_changed)
 	
@@ -69,7 +73,11 @@ func _ready() -> void:
 
 func initialize() -> void:
 	"""Llamar DESPUÉS de que el mundo esté completamente generado."""
-	_world = get_tree().get_first_node_in_group("world")
+	var svc = get_node_or_null("/root/Services")
+	if svc and svc.world_generator:
+		_world = svc.world_generator
+	if not _world:
+		_world = get_tree().get_first_node_in_group("world")
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
 	
@@ -205,7 +213,7 @@ func _update_performance_mode() -> void:
 		_update_lod_levels()
 		var gm_ref = _gm
 		if gm_ref:
-			gm_ref.emit_signal("notification", "⚡ Modo rendimiento (FPS: %d)" % int(_fps_average), "warning")
+			gm_ref.game_notification.emit( "⚡ Modo rendimiento (FPS: %d)" % int(_fps_average), "warning")
 		if OS.is_debug_build():
 			print("[Performance] ⚡ Emergencia ON — FPS: %.0f" % _fps_average)
 	
@@ -216,7 +224,7 @@ func _update_performance_mode() -> void:
 		_update_lod_levels()
 		var gm_ref = _gm
 		if gm_ref:
-			gm_ref.emit_signal("notification", "✅ Rendimiento restaurado (FPS: %d)" % int(_fps_average), "success")
+			gm_ref.game_notification.emit( "✅ Rendimiento restaurado (FPS: %d)" % int(_fps_average), "success")
 		if OS.is_debug_build():
 			print("[Performance] ✅ Emergencia OFF — FPS: %.0f" % _fps_average)
 
@@ -231,7 +239,7 @@ func _on_day_changed(_day: int) -> void:
 		var death_cause: String = v.needs.age_one_day()
 		if death_cause != "" and not v.needs.is_alive:
 			if _gm:
-				_gm.emit_signal("notification",
+				_gm.game_notification.emit(
 					"💀 %s falleció por %s" % [v.villager_name, death_cause], "danger")
 			continue
 		
@@ -244,7 +252,7 @@ func _on_day_changed(_day: int) -> void:
 		if v.gender == "female" and not v.needs.is_pregnant:
 			if v.needs.try_pregnancy():
 				if _gm:
-					_gm.emit_signal("notification",
+					_gm.game_notification.emit(
 						"🤰 %s está embarazada" % v.villager_name, "info")
 	
 	# Procesar nacimientos
@@ -325,7 +333,7 @@ func _rehouse_villagers() -> void:
 				available_houses.pop_front()
 				
 			if _gm:
-				_gm.emit_signal("notification", "🏘️ %s se mudó a una nueva casa (%s)" % [v.villager_name, move_reason], "info")
+				_gm.game_notification.emit( "🏘️ %s se mudó a una nueva casa (%s)" % [v.villager_name, move_reason], "info")
 
 
 func _spawn_initial_villagers() -> void:
@@ -403,6 +411,7 @@ func spawn_villager(pos: Vector3) -> CharacterBody3D:
 			print("[Aldeanos] 🧑 Nació: %s en %s" % [villager.villager_name, pos])
 	
 	population_changed.emit(villagers.size())
+	_sync_population()
 	
 	return villager
 
@@ -453,10 +462,10 @@ func _get_unique_name() -> String:
 func _on_villager_before_death(v: CharacterBody3D) -> void:
 	"""Limpieza segura de memoria antes de morir y ser borrado de la escena."""
 	if not is_instance_valid(v): return
-	
 	if v in villagers:
 		villagers.erase(v)
 		population_changed.emit(villagers.size())
+		_sync_population()
 		
 	var cause: String = v.needs.cause_of_death if v.needs else "desconocida"
 	villager_died.emit(v.villager_name, cause)
@@ -504,6 +513,14 @@ func get_resource(type: String) -> int:
 
 func get_population() -> int:
 	return villagers.size()
+
+
+func _sync_population() -> void:
+	"""Sincronizar gm.population con el conteo real de aldeanos (para saves)."""
+	if _gm:
+		var bm = get_node_or_null("/root/Main/BuildingManager")
+		var housing_cap: int = bm.get_housing_cap() if bm else 10
+		_gm.update_population(villagers.size(), housing_cap)
 
 func get_villager_list() -> Array[Dictionary]:
 	"""Lista de aldeanos para la UI."""

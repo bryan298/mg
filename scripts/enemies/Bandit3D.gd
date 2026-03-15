@@ -45,12 +45,20 @@ var spawn_edge: Vector3 = Vector3.ZERO  # De dónde vino (para huir)
 
 
 func _ready() -> void:
+	var svc = get_node_or_null("/root/Services")
+	if svc:
+		svc.ensure_ready()
+		_gm = svc.game_manager
+		_tracker = svc.entity_tracker
+		_bm = svc.building_manager
+		_world = svc.world_generator
+	# Fallback
+	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
+	if not _tracker: _tracker = get_node_or_null("/root/EntityTracker")
 	var main = get_node_or_null("/root/Main")
-	_gm = get_node_or_null("/root/GameManager3D")
-	_tracker = get_node_or_null("/root/EntityTracker")
 	if main:
-		_bm = main.get_node_or_null("BuildingManager")
-		_world = main.get_node_or_null("WorldGenerator")
+		if not _bm: _bm = main.get_node_or_null("BuildingManager")
+		if not _world: _world = main.get_node_or_null("WorldGenerator")
 	
 	collision_layer = 8  # Layer 4 (bandidos)
 	collision_mask = 1   # Solo terreno
@@ -370,7 +378,7 @@ func _die() -> void:
 		tween.tween_callback(func(): visible = false)
 	
 	if _gm:
-		_gm.emit_signal("notification",
+		_gm.game_notification.emit(
 			"💀 Bandido eliminado", "success")
 
 
@@ -386,7 +394,7 @@ func _escape() -> void:
 		var stolen_str: String = ""
 		for res in loot:
 			stolen_str += "%s×%d " % [res, loot[res]]
-		_gm.emit_signal("notification",
+		_gm.game_notification.emit(
 			"🏴 ¡Bandido escapó con: %s!" % stolen_str.strip_edges(), "danger")
 
 
@@ -457,7 +465,7 @@ func _steal_from_building() -> void:
 	
 	if stolen > 0 and _gm:
 		var icon: String = _target_building.get("data", {}).get("icon", "🏠")
-		_gm.emit_signal("notification",
+		_gm.game_notification.emit(
 			"🏴 ¡Bandido robando del %s!" % icon, "danger")
 
 
@@ -508,7 +516,9 @@ func _find_nearest_villager() -> Node:
 	
 	for v in villagers:
 		if not is_instance_valid(v) or not v.is_alive: continue
-		if v.state in [v.State.HIDING, v.State.SLEEPING]: continue
+		# BUG-14 fix: sincronizar exclusiones con WolfCombat.detect_prey()
+		if v.state in [v.State.HIDING, v.State.SLEEPING,
+				v.State.MILITIA_RETREATING, v.State.WALKING_HOME]: continue
 		var d: float = global_position.distance_to(v.global_position)
 		if d < best_dist:
 			best = v
@@ -596,5 +606,5 @@ func _attack_palisade(wall: Dictionary) -> void:
 			_bm.placed_buildings.erase(wall)
 		
 		if _gm:
-			_gm.emit_signal("notification",
+			_gm.game_notification.emit(
 				"🪵💥 ¡Empalizada destruida por bandidos!", "danger")

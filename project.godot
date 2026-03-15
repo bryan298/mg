@@ -26,6 +26,8 @@ EntityTracker="*res://scripts/core/EntityTracker.gd"
 EventLog="*res://scripts/autoload/EventLog.gd"
 SaveManager="*res://scripts/autoload/SaveManager.gd"
 LoadingOverlay="*res://scripts/autoload/LoadingOverlay.gd"
+Services="*res://scripts/autoload/Services.gd"
+UITheme="*res://scripts/autoload/UITheme.gd"
 
 [display]
 

@@ -6,14 +6,17 @@ extends Node
 ## ═══════════════════════════════════════════════════════════
 
 const SAVE_DIR: String = "user://saves/"
-const SAVE_VERSION: int = 1
+const SAVE_VERSION: int = 2  # v2: auditoría completa (emit_signal migrado, resource sync)
 
 var _pending_load_slot: int = -1
 var _pending_load_timer: float = -1.0
 const PENDING_LOAD_DELAY: float = 3.0
 
+# Versiones anteriores que podemos migrar automáticamente
+const COMPATIBLE_VERSIONS: Array[int] = [1, 2]
+
 # ── Auto-save ──
-const AUTOSAVE_INTERVAL: float = 300.0 # 5 minutos
+const AUTOSAVE_INTERVAL: float = 600.0 # 10 minutos reales
 const AUTOSAVE_SLOT: int = 0
 var _autosave_timer: float = AUTOSAVE_INTERVAL
 
@@ -38,7 +41,7 @@ func _process(delta: float) -> void:
 	# Auto-save
 	var gm_speed = get_node_or_null("/root/GameManager3D")
 	var speed_mult: float = gm_speed.game_speed if gm_speed else 1.0
-	_autosave_timer -= delta * maxf(speed_mult, 1.0)
+	_autosave_timer -= delta  # Tiempo real, no acelerado por game speed
 	if _autosave_timer <= 0.0:
 		_autosave_timer = AUTOSAVE_INTERVAL
 		_do_autosave()
@@ -47,14 +50,14 @@ func _process(delta: float) -> void:
 func _do_autosave() -> void:
 	var gm = get_node_or_null("/root/GameManager3D")
 	if gm:
-		gm.emit_signal("notification", "💾 Guardando partida...", "info")
+		gm.game_notification.emit("💾 Guardando partida...", "info")
 	
 	# Dar 1 frame para que se muestre la notificación
 	await get_tree().process_frame
 	
 	var ok: bool = save_game(AUTOSAVE_SLOT)
 	if ok and gm:
-		gm.emit_signal("notification", "✅ Partida auto-guardada", "success")
+		gm.game_notification.emit("✅ Partida auto-guardada", "success")
 
 
 func queue_load_after_scene(slot: int) -> void:
@@ -73,7 +76,7 @@ func reload_and_load_game(slot: int) -> void:
 	if not FileAccess.file_exists(path):
 		var gm = get_node_or_null("/root/GameManager3D")
 		if gm:
-			gm.emit_signal("notification", "❌ No hay partida guardada en Slot %d" % slot, "danger")
+			gm.game_notification.emit("❌ No hay partida guardada en Slot %d" % slot, "danger")
 		return
 	
 	# Mostrar loading overlay
@@ -148,8 +151,22 @@ func load_game(slot: int = 0) -> bool:
 		push_error("[SaveManager] JSON root no es un Dictionary")
 		return false
 	var sv: int = data["save_version"] if data.has("save_version") else 0
-	if sv != SAVE_VERSION:
-		push_warning("[SaveManager] Versión de save diferente: %d vs %d" % [sv, SAVE_VERSION])
+	
+	# Validar compatibilidad de versión
+	if sv not in COMPATIBLE_VERSIONS:
+		var gm = get_node_or_null("/root/GameManager3D")
+		if gm:
+			gm.game_notification.emit(
+				"⚠️ Save incompatible (v%d, se espera v%d). Podría causar errores." % [sv, SAVE_VERSION],
+				"danger")
+		push_warning("[SaveManager] Versión de save incompatible: %d vs %d" % [sv, SAVE_VERSION])
+	elif sv < SAVE_VERSION:
+		# Migración automática de saves viejos
+		_migrate_save_data(data, sv)
+		var gm = get_node_or_null("/root/GameManager3D")
+		if gm:
+			gm.game_notification.emit(
+				"📦 Save migrado de v%d → v%d automáticamente" % [sv, SAVE_VERSION], "info")
 	
 	# Bug #104 fix: _restore_game_state es async (tiene await), debemos esperarla
 	await _restore_game_state(data)
@@ -532,16 +549,39 @@ func _restore_resource_piles(piles_data: Array) -> void:
 		print("[Save] 📦 %d pilas de recursos restauradas" % piles_data.size())
 
 
+# ═══ MIGRACIÓN DE SAVES ═══
+
+func _migrate_save_data(data: Dictionary, from_version: int) -> void:
+	"""Migrar datos de save de versiones anteriores."""
+	if from_version < 2:
+		# v1 → v2: agregar "water" a recursos si falta
+		var gm_data: Dictionary = data.get("game_manager", {})
+		var res: Dictionary = gm_data.get("resources", {})
+		if not res.has("water"):
+			res["water"] = 0
+			gm_data["resources"] = res
+			data["game_manager"] = gm_data
+		if OS.is_debug_build():
+			print("[SaveManager] 📦 Migrado v1 → v2: water resource añadido")
+	
+	data["save_version"] = SAVE_VERSION
+
+
 # ═══ HELPERS ═══
 
 func _get_world() -> Node:
+	var svc = get_node_or_null("/root/Services")
+	if svc and svc.world_generator: return svc.world_generator
 	var w = get_tree().get_first_node_in_group("world")
 	if not w: w = get_node_or_null("/root/Main/WorldGenerator")
 	return w
 
 func _get_villager_manager() -> Node:
+	var svc = get_node_or_null("/root/Services")
+	if svc and svc.villager_manager: return svc.villager_manager
 	return get_node_or_null("/root/Main/VillagerManager")
 
 func _get_building_manager() -> Node:
+	var svc = get_node_or_null("/root/Services")
+	if svc and svc.building_manager: return svc.building_manager
 	return get_node_or_null("/root/Main/BuildingManager")
-

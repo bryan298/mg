@@ -16,7 +16,7 @@ var _gm: Node = null
 
 func _ready() -> void:
 	await get_tree().process_frame
-	_gm = get_node_or_null("/root/GameManager3D")
+	_gm = (get_node_or_null("/root/Services").game_manager if get_node_or_null("/root/Services") else get_node_or_null("/root/GameManager3D"))
 
 
 func log_event(message: String, category: String = "info") -> void:
@@ -40,7 +40,7 @@ func log_event(message: String, category: String = "info") -> void:
 	# También emitir la señal legacy del GameManager para compatibilidad
 	var gm = _gm
 	if gm:
-		gm.notification.emit(message, category)
+		gm.game_notification.emit(message, category)
 
 
 func get_recent(count: int = 50) -> Array[Dictionary]:

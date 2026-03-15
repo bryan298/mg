@@ -10,7 +10,7 @@ signal population_changed(count: int)
 signal day_changed(day: int)
 signal hour_changed(hour: float)
 signal villager_died(villager_name: String)
-signal notification(message: String, type: String)
+signal game_notification(message: String, type: String)
 signal season_changed(new_season: int, old_season: int)
 signal game_over
 
@@ -64,14 +64,14 @@ func _process(delta: float) -> void:
 				resources.get("wood", 0), resources.get("stone", 0),
 				resources.get("food", 0)
 			])
-		emit_signal("hour_changed", hour)
+		hour_changed.emit(hour)
 		if hour >= 24.0:
 			hour = 0.0
 			day += 1
 			if OS.is_debug_build():
 				print("\n══════ 📅 DÍA %d ══════" % day)
 			_on_new_day()
-			emit_signal("day_changed", day)
+			day_changed.emit(day)
 
 
 func _on_new_day() -> void:
@@ -86,8 +86,8 @@ func _update_season() -> void:
 	elif sd < 90: season = Season.AUTUMN
 	else: season = Season.WINTER
 	if season != old:
-		emit_signal("season_changed", season, old)
-		emit_signal("notification", "Ha llegado %s." % SEASON_NAMES.get(season, ""), "info")
+		season_changed.emit(season, old)
+		game_notification.emit("Ha llegado %s." % SEASON_NAMES.get(season, ""), "info")
 		if OS.is_debug_build():
 			print("[Game] 🌿 Estación: %s (Día %d)" % [SEASON_NAMES[season], day])
 
@@ -123,20 +123,49 @@ func add_resource(type: String, amount: int) -> int:
 		
 	var to_add: int = mini(amount, space)
 	resources[type] = current + to_add
-	emit_signal("resources_changed", resources)
+	resources_changed.emit(resources)
 	
 	return amount - to_add
 
 func spend_resource(type: String, amount: int) -> bool:
-	if resources.get(type, 0) >= amount:
+	var camp_has: int = resources.get(type, 0)
+	if camp_has >= amount:
 		resources[type] -= amount
-		emit_signal("resources_changed", resources)
+		resources_changed.emit(resources)
 		return true
-	return false
+	# Campamento no tiene suficiente — buscar en almacenes/graneros
+	var remaining: int = amount - camp_has
+	var svc = get_node_or_null("/root/Services")
+	var bm = svc.building_manager if svc else get_node_or_null("/root/Main/BuildingManager")
+	if bm:
+		for b in bm.placed_buildings:
+			if remaining <= 0: break
+			var btype: String = b.get("type", "")
+			if btype in ["storehouse", "granary"]:
+				var stored: Dictionary = b.get("stored", {})
+				var has: int = stored.get(type, 0)
+				if has > 0:
+					var take: int = mini(has, remaining)
+					stored[type] = has - take
+					remaining -= take
+	if remaining <= 0:
+		resources[type] = 0
+		resources_changed.emit(resources)
+		return true
+	return false  # No hay suficiente en ningún lado
 
 func has_resources(cost: Dictionary) -> bool:
 	for r in cost:
-		if resources.get(r, 0) < cost[r]: return false
+		var total: int = resources.get(r, 0)
+		# Sumar de almacenes/graneros
+		var svc = get_node_or_null("/root/Services")
+		var bm = svc.building_manager if svc else get_node_or_null("/root/Main/BuildingManager")
+		if bm:
+			for b in bm.placed_buildings:
+				var btype: String = b.get("type", "")
+				if btype in ["storehouse", "granary"]:
+					total += b.get("stored", {}).get(r, 0)
+		if total < cost[r]: return false
 	return true
 
 func get_storage_cap(type: String) -> int:
@@ -150,13 +179,13 @@ func add_storage_bonus(type: String, amount: int) -> void:
 func update_population(count: int, max_cap: int) -> void:
 	population = count
 	max_population = max_cap
-	emit_signal("population_changed", population)
+	population_changed.emit(population)
 	
 	if population <= 0 and villagers_died > 0 and not is_game_over:
 		is_game_over = true
 		game_speed = 0.0
-		emit_signal("game_over")
-		emit_signal("notification", "☠️ GAME OVER: Todos los aldeanos han muerto. La aldea ha caído.", "danger")
+		game_over.emit()
+		game_notification.emit("☠️ GAME OVER: Todos los aldeanos han muerto. La aldea ha caído.", "danger")
 		if OS.is_debug_build():
 			print("☠️ SIMULATION_ENDED_ALL_DEAD ☠️")
 		if DisplayServer.get_name() == "headless":
@@ -166,7 +195,7 @@ func update_population(count: int, max_cap: int) -> void:
 
 func register_death(vname: String) -> void:
 	villagers_died += 1
-	emit_signal("villager_died", vname)
+	villager_died.emit(vname)
 
 
 # ═══ Serialización (Save/Load) ═══
@@ -210,5 +239,5 @@ func deserialize(data: Dictionary) -> void:
 	bonus_storage = data.get("bonus_storage", bonus_storage)
 	_time_acc = data.get("time_acc", 0.0) # Bug #79 fix
 	is_game_over = data.get("is_game_over", false) # Bug #79 fix
-	emit_signal("resources_changed", resources)
-	emit_signal("population_changed", population)
+	resources_changed.emit(resources)
+	population_changed.emit(population)

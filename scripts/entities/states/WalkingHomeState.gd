@@ -9,12 +9,8 @@ func physics_update(delta: float) -> VillagerState:
 	if villager._arrived():
 		var gm = villager._gm
 		if gm:
-			var h: float = gm.hour
-			var wake_h: float = 7.0
-			var bed_h: float = 20.0
-			if villager.needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD: wake_h = 5.0; bed_h = 18.0
-			elif villager.needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL: wake_h = 9.0; bed_h = 22.0
-			var its_night: bool = h >= bed_h or h < wake_h
+			# BUG-6 fix: usar is_bed_time() centralizado en vez de duplicar lógica de horarios
+			var its_night: bool = villager.is_bed_time()
 			
 			if its_night:
 				villager.state_timer = 8.0

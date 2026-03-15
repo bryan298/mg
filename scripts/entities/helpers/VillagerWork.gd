@@ -75,7 +75,7 @@ func fell_tree() -> void:
 	spawn_resource_pile(tree_pos, "wood", amount)
 	
 	var gm = v._gm
-	if gm: gm.emit_signal("notification",
+	if gm: gm.game_notification.emit(
 		"🪓 %s taló un árbol (+%d 🪵 en el suelo)" % [v.villager_name, amount], "info")
 	# LumberjackState maneja la transición de fase — no setear v.state aquí
 
@@ -222,7 +222,7 @@ func deposit_inventory() -> void:
 			if deposited > 0:
 				summary += " %s×%d" % [res, deposited]
 		if summary != "":
-			if gm: gm.emit_signal("notification",
+			if gm: gm.game_notification.emit(
 				"📦 %s depositó%s" % [v.villager_name, summary], "success")
 	
 	v.inventory.clear()
@@ -232,7 +232,7 @@ func deposit_inventory() -> void:
 		var leftover_amount: int = overflow[res_id]
 		if leftover_amount > 0:
 			spawn_resource_pile(v.global_position, res_id, leftover_amount)
-			if gm: gm.emit_signal("notification",
+			if gm: gm.game_notification.emit(
 				"⚠️ Almacén lleno: %d %s quedaron en el suelo" % [leftover_amount, res_id], "warning")
 
 

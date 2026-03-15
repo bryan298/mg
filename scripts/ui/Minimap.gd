@@ -168,7 +168,7 @@ func _draw_entities() -> void:
 	if not _world or not _entity_canvas: return
 	var ws: float = _world.world_size * 2.0
 	
-	var tracker = get_node_or_null("/root/EntityTracker")
+	var tracker = (get_node_or_null("/root/Services").entity_tracker if get_node_or_null("/root/Services") else get_node_or_null("/root/EntityTracker"))
 	var villagers = tracker.villagers if tracker else get_tree().get_nodes_in_group("villagers")
 	var wolves = tracker.wolves if tracker else get_tree().get_nodes_in_group("wolves")
 	var deer_nodes = tracker.deer if tracker else get_tree().get_nodes_in_group("deer")

@@ -147,7 +147,7 @@ func _phase_search() -> VillagerState:
 	
 	# Primero: ¿la choza necesita transporte al granero?
 	if _should_transport_to_granary():
-		var bm_check = villager.get_node_or_null("/root/Main/BuildingManager")
+		var bm_check = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
 		if bm_check and bm_check._construction:
 			var granary: Dictionary = bm_check._construction.find_nearest_granary(_get_hut_pos())
 			if not granary.is_empty():
@@ -251,7 +251,7 @@ func _phase_gather(delta: float) -> VillagerState:
 					villager.villager_name, harvested])
 			
 			var gm = villager._gm
-			if gm: gm.emit_signal("notification",
+			if gm: gm.game_notification.emit(
 				"🫐 %s recolectó +%d 🍇" % [villager.villager_name, harvested], "info")
 			
 			# Llevar a la choza
@@ -327,7 +327,7 @@ func _phase_carry_to_granary(delta: float) -> VillagerState:
 				if gm: gm.add_resource("food", food)
 			var gm_n = villager._gm
 			if gm_n:
-				gm_n.emit_signal("notification",
+				gm_n.game_notification.emit(
 					"📦 %s depositó 🍇×%d en el granero" % [villager.villager_name, food], "success")
 		
 		villager.inventory.clear()
@@ -358,7 +358,7 @@ func _phase_idle_at_hut(delta: float) -> VillagerState:
 
 func _start_granary_transport() -> VillagerState:
 	"""Iniciar transporte de comida al granero."""
-	var bm = villager.get_node_or_null("/root/Main/BuildingManager")
+	var bm = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
 	if not bm or not bm._construction:
 		phase = Phase.IDLE_AT_HUT
 		return null
@@ -397,4 +397,4 @@ func _start_granary_transport() -> VillagerState:
 func _send_alert(msg: String) -> void:
 	var gm = villager._gm
 	if gm:
-		gm.emit_signal("notification", msg, "warning")
+		gm.game_notification.emit( msg, "warning")

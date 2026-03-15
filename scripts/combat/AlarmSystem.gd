@@ -31,16 +31,27 @@ const WALKING_HOME_STATE = preload("res://scripts/entities/states/WalkingHomeSta
 
 
 func _ready() -> void:
-	_gm = get_node_or_null("/root/GameManager3D")
-	_tracker = get_node_or_null("/root/EntityTracker")
+	var svc = get_node_or_null("/root/Services")
+	if svc:
+		svc.ensure_ready()
+		_gm = svc.game_manager
+		_tracker = svc.entity_tracker
+	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
+	if not _tracker: _tracker = get_node_or_null("/root/EntityTracker")
 
 
 func initialize() -> void:
 	"""Llamar después de que Main esté listo."""
-	var main = get_parent()
-	if main:
-		_vm = main.get_node_or_null("VillagerManager")
-		_bm = main.get_node_or_null("BuildingManager")
+	var svc = get_node_or_null("/root/Services")
+	if svc:
+		svc.ensure_ready()
+		_vm = svc.villager_manager
+		_bm = svc.building_manager
+	if not _vm or not _bm:
+		var main = get_parent()
+		if main:
+			if not _vm: _vm = main.get_node_or_null("VillagerManager")
+			if not _bm: _bm = main.get_node_or_null("BuildingManager")
 	if _bm:
 		_camp_pos = _bm.get_camp_pos()
 
@@ -156,7 +167,7 @@ func _activate_alarm(threat_pos: Vector3) -> void:
 		var type_str: String = "enemigos"
 		if threat_count == 1:
 			type_str = "enemigo"
-		_gm.emit_signal("notification",
+		_gm.game_notification.emit(
 			"🔔⚔️ ¡ALARMA! %d %s detectado(s) — ¡milicia desplegada!" % [threat_count, type_str],
 			"danger")
 	
@@ -174,7 +185,7 @@ func _deactivate_alarm() -> void:
 	_dismiss_all_militia()
 	
 	if _gm:
-		_gm.emit_signal("notification",
+		_gm.game_notification.emit(
 			"✅ Alarma desactivada — milicianos vuelven al trabajo", "success")
 	
 	if OS.is_debug_build():
@@ -185,7 +196,7 @@ func _manual_raise() -> void:
 	"""Alarma manual (tecla B)."""
 	if not _has_barracks():
 		if _gm:
-			_gm.emit_signal("notification",
+			_gm.game_notification.emit(
 				"🏰 Construye un Cuartel para usar la alarma", "warning")
 		return
 	_activate_alarm(_camp_pos)

@@ -18,7 +18,8 @@ func _ready() -> void:
 	# Comida inicial en pilas del suelo (Main.gd) — NO agregar aquí
 	
 	await get_tree().process_frame
-	var gm = get_node_or_null("/root/GameManager3D")
+	var svc = get_node_or_null("/root/Services")
+	var gm = svc.game_manager if svc else get_node_or_null("/root/GameManager3D")
 	if gm:
 		gm.connect("day_changed", _on_day_changed)
 
@@ -30,7 +31,7 @@ func _on_day_changed(_day: int) -> void:
 	var result: Dictionary = _village_storage.process_daily_decay(season)
 	total_spoiled_today += result["spoiled_count"]
 	if total_spoiled_today > 0 and gm:
-		gm.emit_signal("notification",
+		gm.game_notification.emit(
 			"🗑️ %d alimentos se estropearon" % total_spoiled_today, "warning")
 
 
@@ -47,7 +48,7 @@ func villager_eat(villager: Node) -> Dictionary:
 			var gm = get_node_or_null("/root/GameManager3D")
 			if gm:
 				gm.resources["food"] = get_total_food_count()
-				gm.emit_signal("resources_changed", gm.resources)
+				gm.resources_changed.emit(gm.resources)
 			return result
 	return {"success": false, "reason": "no_food"}
 
@@ -93,7 +94,7 @@ func add_food_to_village(food_id: String, qty: int = 1) -> int:
 	var gm = get_node_or_null("/root/GameManager3D")
 	if gm:
 		gm.resources["food"] = get_total_food_count()
-		gm.emit_signal("resources_changed", gm.resources)
+		gm.resources_changed.emit(gm.resources)
 	return added
 
 
@@ -166,7 +167,7 @@ func deserialize(data: Dictionary) -> void:
 	var gm = get_node_or_null("/root/GameManager3D")
 	if gm:
 		gm.resources["food"] = get_total_food_count()
-		gm.emit_signal("resources_changed", gm.resources)
+		gm.resources_changed.emit(gm.resources)
 	
 	if OS.is_debug_build():
 		print("[FoodMgr] ✅ Restaurados %d items de comida (total: %d)" % [items_data.size(), get_total_food_count()])

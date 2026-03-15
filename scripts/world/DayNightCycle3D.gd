@@ -20,51 +20,51 @@ const MIDNIGHT: float = 0.0
 
 # ── Colores del sol por fase ──
 const SUN_COLORS: Dictionary = {
-	"dawn": Color(1.0, 0.6, 0.3), # Naranja cálido
-	"morning": Color(1.0, 0.92, 0.82), # Blanco cálido
-	"noon": Color(1.0, 0.98, 0.92), # Blanco brillante
-	"sunset": Color(1.0, 0.5, 0.2), # Naranja intenso
-	"dusk": Color(0.4, 0.3, 0.5), # Morado tenue
-	"night": Color(0.15, 0.18, 0.35), # Azul oscuro
+	"dawn": Color(1.0, 0.65, 0.35),    # Naranja cálido
+	"morning": Color(1.0, 0.95, 0.82), # Blanco dorado
+	"noon": Color(1.0, 0.96, 0.88),    # Blanco brillante cálido
+	"sunset": Color(1.0, 0.55, 0.25),  # Naranja intenso
+	"dusk": Color(0.45, 0.35, 0.55),   # Morado tenue
+	"night": Color(0.15, 0.18, 0.35),  # Azul oscuro
 }
 
 # ── Intensidades ──
 const SUN_ENERGY: Dictionary = {
-	"dawn": 0.5,
-	"morning": 1.0,
-	"noon": 1.2,
-	"sunset": 0.6,
-	"dusk": 0.25,
+	"dawn": 1.0,
+	"morning": 2.0,
+	"noon": 2.5,
+	"sunset": 1.2,
+	"dusk": 0.4,
 	"night": 0.08,
 }
 
 # ── Ambient light ──
 const AMBIENT_COLORS: Dictionary = {
-	"day": Color(0.68, 0.68, 0.72),
-	"dawn": Color(0.5, 0.4, 0.35),
-	"night": Color(0.20, 0.22, 0.38),
+	"day": Color(0.82, 0.78, 0.68),    # Cálido, NO azulado
+	"dawn": Color(0.60, 0.50, 0.40),
+	"night": Color(0.18, 0.20, 0.35),
 }
 const AMBIENT_ENERGY: Dictionary = {
-	"day": 0.6,
-	"dawn": 0.4,
-	"night": 0.35,
+	"day": 1.2,
+	"dawn": 0.7,
+	"night": 0.30,
 }
 
 # ── Cielo ──
 const SKY_TOP: Dictionary = {
-	"day": Color(0.35, 0.55, 0.85),
+	"day": Color(0.40, 0.60, 0.88),
 	"dawn": Color(0.45, 0.30, 0.50),
 	"night": Color(0.08, 0.10, 0.22),
 }
 const SKY_HORIZON: Dictionary = {
-	"day": Color(0.68, 0.78, 0.90),
+	"day": Color(0.75, 0.82, 0.92),
 	"dawn": Color(0.90, 0.55, 0.30),
 	"night": Color(0.12, 0.14, 0.25),
 }
 
 # ── Niebla ──
 const FOG_COLORS: Dictionary = {
-	"day": Color(0.72, 0.80, 0.90),
+	"day": Color(0.78, 0.84, 0.92),
 	"dawn": Color(0.80, 0.55, 0.35),
 	"night": Color(0.10, 0.12, 0.22),
 }
@@ -73,7 +73,11 @@ const FOG_COLORS: Dictionary = {
 func _ready() -> void:
 	await get_tree().process_frame
 	
-	_gm = get_node_or_null("/root/GameManager3D")
+	var svc = get_node_or_null("/root/Services")
+	if svc:
+		svc.ensure_ready()
+		_gm = svc.game_manager
+	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
 	
 	# Buscar nodos en el árbol
 	var main = get_node_or_null("/root/Main")

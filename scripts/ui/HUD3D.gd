@@ -5,15 +5,18 @@ extends CanvasLayer
 ## ═══════════════════════════════════════════════════════════
 
 var _gm: Node = null
+var _svc: Node = null  # Cache de Services autoload
 
 # ── Barra superior ──────────────────────────────────────
-@onready var _lbl_wood: Label = $TopBar/MainHBox/ResourceSection/ResHBox/WoodVBox/WoodValue
-@onready var _lbl_stone: Label = $TopBar/MainHBox/ResourceSection/ResHBox/StoneVBox/StoneValue
-@onready var _lbl_food: Label = $TopBar/MainHBox/ResourceSection/ResHBox/FoodVBox/FoodValue
-@onready var _lbl_population: Label = $TopBar/MainHBox/PopSection/PopHBox/PopVBox/PopValue
-@onready var _lbl_morale: Label = $TopBar/MainHBox/PopSection/PopHBox/MoraleVBox/MoraleValue
-@onready var _lbl_time: Label = $TopBar/MainHBox/TimeSection/TimeVBox/TimeLabel
-@onready var _lbl_season: Label = $TopBar/MainHBox/TimeSection/TimeVBox/SeasonLabel
+@onready var _lbl_wood: Label = $TopBar/MainHBox/ResourceSection/ResHBox/WoodVBox/WoodIconRow/WoodValue
+@onready var _lbl_stone: Label = $TopBar/MainHBox/ResourceSection/ResHBox/StoneVBox/StoneIconRow/StoneValue
+@onready var _lbl_food: Label = $TopBar/MainHBox/ResourceSection/ResHBox/FoodVBox/FoodIconRow/FoodValue
+@onready var _lbl_population: Label = $TopBar/MainHBox/PopSection/PopHBox/PopVBox/PopIconRow/PopValue
+@onready var _lbl_morale: Label = $TopBar/MainHBox/PopSection/PopHBox/MoraleVBox/MoraleIconRow/MoraleValue
+@onready var _lbl_houses: Label = $TopBar/MainHBox/PopSection/PopHBox/HousesVBox/HousesIconRow/HousesValue
+@onready var _lbl_defense: Label = $TopBar/MainHBox/PopSection/PopHBox/DefenseVBox/DefenseIconRow/DefenseValue
+@onready var _lbl_time: Label = $TopBar/MainHBox/TimeSection/TimeVBox/TimeRow/TimeLabel
+@onready var _lbl_season: Label = $TopBar/MainHBox/TimeSection/TimeVBox/SeasonRow/SeasonLabel
 @onready var _lbl_fps: Label = $FPSLabel
 @onready var _speed_label: Label = $TopBar/MainHBox/SpeedSection/SpeedVBox/SpeedLabel
 @onready var _speed_hbox: HBoxContainer = $TopBar/MainHBox/SpeedSection/SpeedVBox/SpeedHBox
@@ -97,6 +100,11 @@ var _card_style_hover: StyleBoxFlat = null
 var _pause_helper: HUDPauseMenu = null
 var _notif_helper: HUDNotifications = null
 
+# ── Selección múltiple RTS ──────────────────────────
+var _selection_mgr: Control = null
+var _left_pressed: bool = false
+var _left_press_pos: Vector2 = Vector2.ZERO
+
 
 func _ready() -> void:
 	_panel_helper = HUDPanelHelper.new(self )
@@ -124,37 +132,51 @@ func _ready() -> void:
 	_close_btn.pressed.connect(func(): _villager_panel.visible = false; _panel_visible = false; _selected_villager = null; _selected_building = {}; _selected_site = {})
 	
 	await get_tree().process_frame
-	_gm = get_node_or_null("/root/GameManager3D")
+	var _svc = get_node_or_null("/root/Services")
+	if _svc:
+		_svc.ensure_ready()
+		_gm = _svc.game_manager
+	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
 	if _gm:
 		_gm.connect("resources_changed", _on_resources_changed)
-		_gm.connect("notification", _on_notification)
+		_gm.connect("game_notification", _on_notification)
 		_on_resources_changed(_gm.resources)
 	
 	# Event Log panel + Menú pausa (delegado a helper)
 	_pause_helper.build_log_panel()
 	_pause_helper.build_pause_menu()
 	
-	# Pre-crear estilos de cards (evita allocaciones en hover)
-	_card_style_normal = StyleBoxFlat.new()
-	_card_style_normal.bg_color = Color(0.10, 0.09, 0.07, 0.85)
-	_card_style_normal.set_corner_radius_all(8)
-	_card_style_normal.set_border_width_all(2)
-	_card_style_normal.border_color = Color(0.45, 0.38, 0.18, 0.6)
-	_card_style_normal.shadow_color = Color(0, 0, 0, 0.4)
-	_card_style_normal.shadow_size = 4
-	_card_style_normal.shadow_offset = Vector2(0, 2)
+	# SelectionManager (box select RTS)
+	_selection_mgr = load("res://scripts/ui/SelectionManager.gd").new()
+	_selection_mgr.name = "SelectionManager"
+	add_child(_selection_mgr)
 	
-	_card_style_hover = StyleBoxFlat.new()
-	_card_style_hover.bg_color = Color(0.18, 0.15, 0.08, 0.95)
-	_card_style_hover.set_corner_radius_all(8)
-	_card_style_hover.set_border_width_all(2)
-	_card_style_hover.border_color = Color(0.85, 0.70, 0.25, 0.9)
-	_card_style_hover.shadow_color = Color(0.6, 0.45, 0.1, 0.3)
-	_card_style_hover.shadow_size = 8
-	_card_style_hover.shadow_offset = Vector2(0, 0)
+	# Pre-crear estilos de cards — usar UITheme si disponible
+	var _ui = get_node_or_null("/root/UITheme")
+	if _ui:
+		_card_style_normal = _ui.panel_normal
+		_card_style_hover = _ui.panel_hover
+	else:
+		_card_style_normal = StyleBoxFlat.new()
+		_card_style_normal.bg_color = Color(0.10, 0.09, 0.07, 0.85)
+		_card_style_normal.set_corner_radius_all(8)
+		_card_style_normal.set_border_width_all(2)
+		_card_style_normal.border_color = Color(0.45, 0.38, 0.18, 0.6)
+		_card_style_normal.shadow_color = Color(0, 0, 0, 0.4)
+		_card_style_normal.shadow_size = 4
+		_card_style_normal.shadow_offset = Vector2(0, 2)
+		
+		_card_style_hover = StyleBoxFlat.new()
+		_card_style_hover.bg_color = Color(0.18, 0.15, 0.08, 0.95)
+		_card_style_hover.set_corner_radius_all(8)
+		_card_style_hover.set_border_width_all(2)
+		_card_style_hover.border_color = Color(0.85, 0.70, 0.25, 0.9)
+		_card_style_hover.shadow_color = Color(0.6, 0.45, 0.1, 0.3)
+		_card_style_hover.shadow_size = 8
+		_card_style_hover.shadow_offset = Vector2(0, 0)
 	
 	# Conectar EventLog para auto-refresh del panel
-	var el = get_node_or_null("/root/EventLog")
+	var el = _svc.event_log if _svc else get_node_or_null("/root/EventLog")
 	if el:
 		el.event_logged.connect(_pause_helper.on_event_logged)
 
@@ -164,36 +186,54 @@ func _ready() -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func _build_speed_buttons() -> void:
+	var _font = load("res://assets/fonts/Cinzel.ttf")
 	var speeds: Array = [
-		{"label": "⏸", "speed": 0.0, "tip": "Pausa"},
-		{"label": "▶", "speed": 1.0, "tip": "×1"},
-		{"label": "▶▶", "speed": 2.0, "tip": "×2"},
-		{"label": "▶▶▶", "speed": 3.0, "tip": "×3"},
-		{"label": "⏩", "speed": 5.0, "tip": "×5"},
+		{"label": "❚❚", "speed": 0.0, "tip": "Pausa"},
+		{"label": "▶", "speed": 1.0, "tip": "Normal ×1"},
+		{"label": "▶▶", "speed": 2.0, "tip": "Rápido ×2"},
+		{"label": "▶▶▶", "speed": 3.0, "tip": "Muy rápido ×3"},
+		{"label": "⏩", "speed": 5.0, "tip": "Ultra ×5"},
 	]
 	
 	for sp in speeds:
 		var btn := Button.new()
 		btn.text = sp["label"]
 		btn.tooltip_text = sp["tip"]
-		btn.custom_minimum_size = Vector2(32, 22)
-		btn.add_theme_font_size_override("font_size", 9)
+		btn.custom_minimum_size = Vector2(36, 28)
+		btn.add_theme_font_size_override("font_size", 10)
+		if _font:
+			btn.add_theme_font_override("font", _font)
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		
+		# Estilo normal — oscuro elegante
 		var btn_style := StyleBoxFlat.new()
-		btn_style.bg_color = Color(0.15, 0.14, 0.10, 0.8)
+		btn_style.bg_color = Color(0.08, 0.07, 0.05, 0.85)
 		btn_style.set_corner_radius_all(4)
 		btn_style.set_border_width_all(1)
-		btn_style.border_color = Color(0.4, 0.35, 0.2, 0.5)
-		btn_style.content_margin_left = 4
-		btn_style.content_margin_right = 4
+		btn_style.border_color = Color(0.38, 0.32, 0.16, 0.5)
+		btn_style.content_margin_left = 5
+		btn_style.content_margin_right = 5
+		btn_style.content_margin_top = 2
+		btn_style.content_margin_bottom = 2
 		btn.add_theme_stylebox_override("normal", btn_style)
+		btn.add_theme_color_override("font_color", Color(0.65, 0.58, 0.40))
+		
+		# Hover — borde dorado sutil
 		var hover_style := btn_style.duplicate()
-		hover_style.bg_color = Color(0.25, 0.22, 0.12, 0.9)
-		hover_style.border_color = Color(0.7, 0.6, 0.3, 0.8)
+		hover_style.bg_color = Color(0.14, 0.12, 0.06, 0.92)
+		hover_style.border_color = Color(0.70, 0.58, 0.25, 0.75)
 		btn.add_theme_stylebox_override("hover", hover_style)
+		btn.add_theme_color_override("font_hover_color", Color(0.95, 0.85, 0.50))
+		
+		# Pressed — gold activo brillante
 		var pressed_style := btn_style.duplicate()
-		pressed_style.bg_color = Color(0.35, 0.30, 0.12, 1.0)
-		pressed_style.border_color = Color(0.9, 0.75, 0.3, 1.0)
+		pressed_style.bg_color = Color(0.20, 0.16, 0.06, 1.0)
+		pressed_style.border_color = Color(0.90, 0.75, 0.30, 0.95)
+		pressed_style.shadow_color = Color(0.6, 0.45, 0.1, 0.3)
+		pressed_style.shadow_size = 4
 		btn.add_theme_stylebox_override("pressed", pressed_style)
+		btn.add_theme_color_override("font_pressed_color", Color(1.0, 0.92, 0.50))
+		
 		btn.pressed.connect(_on_speed_pressed.bind(sp["speed"]))
 		_speed_hbox.add_child(btn)
 		_speed_buttons.append(btn)
@@ -490,7 +530,8 @@ func _build_combat_panel() -> void:
 func _refresh_combat_panel(_delta: float) -> void:
 	"""Actualizar panel de combate cada 0.5s."""
 	var alarm = get_node_or_null("/root/Main/AlarmSystem")
-	var bm = get_node_or_null("/root/Main/BuildingManager")
+	var _svc2 = get_node_or_null("/root/Services")
+	var bm = _svc2.building_manager if _svc2 else get_node_or_null("/root/Main/BuildingManager")
 	var bdm = get_node_or_null("/root/Main/BanditManager")
 	
 	# Mostrar panel solo si hay cuartel o bandidos activos
@@ -650,7 +691,8 @@ func _update_bar(key: String, value: float, max_val: float) -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func _on_speed_pressed(spd: float) -> void:
-	var gm = get_node_or_null("/root/GameManager3D")
+	var _svc = get_node_or_null("/root/Services")
+	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
 	if gm: gm.game_speed = spd
 	
 	# Escalar Engine.time_scale para que TODO el juego acelere
@@ -660,10 +702,10 @@ func _on_speed_pressed(spd: float) -> void:
 		Engine.time_scale = 0.0001 # Pausa (near-zero, no 0 para evitar div/0)
 	
 	if spd <= 0.0:
-		_speed_label.text = "⏸ Pausa"
+		_speed_label.text = "Pausa"
 		_speed_label.add_theme_color_override("font_color", Color(0.9, 0.4, 0.3))
 	else:
-		_speed_label.text = "▶ ×%d" % int(spd)
+		_speed_label.text = "×%d" % int(spd)
 		_speed_label.add_theme_color_override("font_color", Color(0.6, 0.85, 0.4))
 	
 	_highlight_speed_button(spd)
@@ -674,9 +716,33 @@ func _highlight_speed_button(active_speed: float) -> void:
 	for i in range(mini(_speed_buttons.size(), speed_values.size())):
 		var btn: Button = _speed_buttons[i]
 		if speed_values[i] == active_speed:
-			btn.add_theme_color_override("font_color", Color(1.0, 0.9, 0.4))
+			# Botón activo — dorado brillante
+			var active_style := StyleBoxFlat.new()
+			active_style.bg_color = Color(0.22, 0.18, 0.06, 1.0)
+			active_style.set_corner_radius_all(4)
+			active_style.set_border_width_all(2)
+			active_style.border_color = Color(0.90, 0.75, 0.30, 0.95)
+			active_style.shadow_color = Color(0.6, 0.45, 0.1, 0.25)
+			active_style.shadow_size = 4
+			active_style.content_margin_left = 5
+			active_style.content_margin_right = 5
+			active_style.content_margin_top = 2
+			active_style.content_margin_bottom = 2
+			btn.add_theme_stylebox_override("normal", active_style)
+			btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.50))
 		else:
-			btn.add_theme_color_override("font_color", Color(0.7, 0.65, 0.5))
+			# Botón inactivo — oscuro sutil
+			var normal_style := StyleBoxFlat.new()
+			normal_style.bg_color = Color(0.08, 0.07, 0.05, 0.85)
+			normal_style.set_corner_radius_all(4)
+			normal_style.set_border_width_all(1)
+			normal_style.border_color = Color(0.38, 0.32, 0.16, 0.5)
+			normal_style.content_margin_left = 5
+			normal_style.content_margin_right = 5
+			normal_style.content_margin_top = 2
+			normal_style.content_margin_bottom = 2
+			btn.add_theme_stylebox_override("normal", normal_style)
+			btn.add_theme_color_override("font_color", Color(0.65, 0.58, 0.40))
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -770,11 +836,9 @@ func _process(delta: float) -> void:
 	
 	if not _gm: return
 	
-	# Tiempo (barato: solo strings, OK cada frame)
-	var icon: String = "☀️" if _gm.is_daytime() else "🌙"
-	_lbl_time.text = "%s %s" % [icon, _gm.get_time_string()]
-	var season_icons: Dictionary = {0: "🌿", 1: "🌻", 2: "🍂", 3: "❄️"}
-	_lbl_season.text = "%s %s" % [season_icons.get(_gm.season, "🌿"), _gm.get_season_name()]
+	# Tiempo — sin emojis (los iconos ahora son TextureRect)
+	_lbl_time.text = _gm.get_time_string()
+	_lbl_season.text = _gm.get_season_name()
 	match _gm.season:
 		0: _lbl_season.add_theme_color_override("font_color", Color(0.4, 0.9, 0.4))
 		1: _lbl_season.add_theme_color_override("font_color", Color(0.95, 0.85, 0.3))
@@ -786,8 +850,9 @@ func _process(delta: float) -> void:
 	if _refresh_timer <= 0.0:
 		_refresh_timer = 0.5
 		
-		# Población y Moral (movido aquí — antes era cada frame)
-		var vm = get_node_or_null("/root/Main/VillagerManager")
+		# Población, Moral, Casas, Defensa
+		var _svc2 = get_node_or_null("/root/Services")
+		var vm = _svc2.villager_manager if _svc2 else get_node_or_null("/root/Main/VillagerManager")
 		if vm:
 			_lbl_population.text = str(vm.get_population())
 			var total_h: float = 0.0
@@ -797,13 +862,34 @@ func _process(delta: float) -> void:
 					total_h += v.needs.happiness
 					count += 1
 			var morale: float = total_h / maxf(count, 1)
-			_lbl_morale.text = "%d" % int(morale)
+			_lbl_morale.text = "%d%%" % int(morale)
 			if morale >= 70:
 				_lbl_morale.add_theme_color_override("font_color", Color(0.4, 0.9, 0.4))
 			elif morale >= 40:
 				_lbl_morale.add_theme_color_override("font_color", Color(0.95, 0.85, 0.3))
 			else:
 				_lbl_morale.add_theme_color_override("font_color", Color(0.9, 0.3, 0.3))
+		
+		# Casas
+		var bm = _svc2.building_manager if _svc2 else get_node_or_null("/root/Main/BuildingManager")
+		if bm and bm.has_method("get_built_types"):
+			var housing_count: int = 0
+			var all_buildings = bm.get_buildings() if bm.has_method("get_buildings") else []
+			for b in all_buildings:
+				if is_instance_valid(b) and b.get("building_type", "") in ["hut", "house", "stone_house"]:
+					housing_count += 1
+			_lbl_houses.text = str(housing_count)
+		
+		# Defensa / Milicia
+		var alarm = get_node_or_null("/root/Main/AlarmSystem")
+		if alarm:
+			var militia_count: int = alarm.get_militia_count() if alarm.has_method("get_militia_count") else 0
+			_lbl_defense.text = str(militia_count)
+			if militia_count > 0:
+				_lbl_defense.add_theme_color_override("font_color", Color(0.4, 0.9, 0.4))
+			else:
+				_lbl_defense.add_theme_color_override("font_color", Color(0.72, 0.68, 0.58))
+		
 		var fm = get_node_or_null("/root/Main/FoodManager")
 		if fm: _lbl_food.text = str(fm.get_total_food_count())
 		
@@ -832,9 +918,9 @@ func _process(delta: float) -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
-		# Modo de reubicación activo: interceptar click
-		if _relocating_work_zone:
+	if event is InputEventMouseButton:
+		# Modo de reubicación activo: interceptar click (solo pressed)
+		if event.pressed and _relocating_work_zone:
 			if event.button_index == MOUSE_BUTTON_LEFT:
 				var camera: Camera3D = get_viewport().get_camera_3d()
 				if camera:
@@ -858,56 +944,79 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 		
-		# No interferir con modo placement
-		var placer = get_node_or_null("/root/Main/BuildPlacement")
-		if placer and placer.is_placing:
-			return
-		var plot_placer = get_node_or_null("/root/Main/PlotPlacement")
-		if plot_placer and plot_placer.is_active():
-			return
-		var road_placer = get_node_or_null("/root/Main/RoadPlacement")
-		if road_placer and road_placer.is_active():
-			return
+		# No interferir con modo placement (solo bloquear press, no release)
+		if event.pressed:
+			var placer = get_node_or_null("/root/Main/BuildPlacement")
+			if placer and placer.is_placing:
+				return
+			var plot_placer = get_node_or_null("/root/Main/PlotPlacement")
+			if plot_placer and plot_placer.is_active():
+				return
+			var road_placer = get_node_or_null("/root/Main/RoadPlacement")
+			if road_placer and road_placer.is_active():
+				return
 		
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			var mouse: Vector2 = get_viewport().get_mouse_position()
-			var build_panel: PanelContainer = $BuildPanel
-			if build_panel and build_panel.get_global_rect().has_point(mouse):
-				return
-			if _category_tray and _category_tray.visible and _category_tray.get_global_rect().has_point(mouse):
-				return
-			if _build_tooltip.visible and _build_tooltip.get_global_rect().has_point(mouse):
-				return
-			# Cerrar bandeja si se clickea fuera
-			if _category_tray and _category_tray.visible:
-				_category_tray.visible = false
-				_active_category = ""
-				_build_tooltip.visible = false
-			if _villager_panel.visible:
-				if _villager_panel.get_global_rect().has_point(mouse):
+			if event.pressed:
+				var mouse: Vector2 = get_viewport().get_mouse_position()
+				var build_panel: PanelContainer = $BuildPanel
+				if build_panel and build_panel.get_global_rect().has_point(mouse):
 					return
-			if _pause_helper.log_panel and _pause_helper.log_panel.visible and _pause_helper.log_panel.get_global_rect().has_point(mouse):
-				return
-			_try_select()
+				if _category_tray and _category_tray.visible and _category_tray.get_global_rect().has_point(mouse):
+					return
+				if _build_tooltip.visible and _build_tooltip.get_global_rect().has_point(mouse):
+					return
+				# Cerrar bandeja si se clickea fuera
+				if _category_tray and _category_tray.visible:
+					_category_tray.visible = false
+					_active_category = ""
+					_build_tooltip.visible = false
+				if _villager_panel.visible:
+					if _villager_panel.get_global_rect().has_point(mouse):
+						return
+				if _pause_helper.log_panel and _pause_helper.log_panel.visible and _pause_helper.log_panel.get_global_rect().has_point(mouse):
+					return
+				# Iniciar posible box select
+				_left_pressed = true
+				_left_press_pos = mouse
+				if _selection_mgr:
+					_selection_mgr.handle_left_pressed(mouse)
+			else:
+				# Soltó click izquierdo
+				if _left_pressed:
+					_left_pressed = false
+					var mouse: Vector2 = get_viewport().get_mouse_position()
+					var was_box: bool = false
+					if _selection_mgr:
+						was_box = _selection_mgr.handle_left_released(mouse)
+					if not was_box:
+						_try_select()
 		
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			# Click derecho en sitio de construcción = cancelar
+		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			# Primero verificar si hay aldeanos seleccionados (RTS)
+			var mouse: Vector2 = get_viewport().get_mouse_position()
+			if _selection_mgr and _selection_mgr.handle_right_click(mouse):
+				return  # SelectionManager manejó la orden
+			# Si no, comportamiento original
 			_try_cancel_construction()
 	
 	# ── Hotkeys ──
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_ESCAPE:
-				_pause_helper.toggle_pause_menu()
+				if _selection_mgr and not _selection_mgr.selected_villagers.is_empty():
+					_selection_mgr.deselect_all()
+				else:
+					_pause_helper.toggle_pause_menu()
 			KEY_L:
 				if not _pause_helper.pause_visible:
 					_pause_helper.toggle_log_panel()
 			KEY_F5:
 				var sm = get_node_or_null("/root/SaveManager")
 				if sm:
-					if _gm: _gm.emit_signal("notification", "💾 Guardando partida...", "info")
+					if _gm: _gm.game_notification.emit("💾 Guardando partida...", "info")
 					sm.save_game(0)
-					if _gm: _gm.emit_signal("notification", "✅ Partida guardada (Slot 0)", "success")
+					if _gm: _gm.game_notification.emit("✅ Partida guardada (Slot 0)", "success")
 			KEY_F9:
 				var sm = get_node_or_null("/root/SaveManager")
 				if sm: sm.reload_and_load_game(0)
@@ -919,7 +1028,8 @@ func _try_select() -> void:
 	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
 	
 	# 1) Intentar seleccionar aldeano
-	var vm = get_node_or_null("/root/Main/VillagerManager")
+	var _svc2 = get_node_or_null("/root/Services")
+	var vm = _svc2.villager_manager if _svc2 else get_node_or_null("/root/Main/VillagerManager")
 	var best: Node = null
 	var best_screen_dist: float = 60.0
 	
@@ -944,36 +1054,99 @@ func _try_select() -> void:
 		return
 	
 	# 2) Intentar seleccionar sitio de construcción
-	var bm = get_node_or_null("/root/Main/BuildingManager")
-	if bm and bm.has_method("get_construction_at"):
-		var from: Vector3 = camera.project_ray_origin(mouse_pos)
-		var dir: Vector3 = camera.project_ray_normal(mouse_pos)
-		if dir.y < -0.01:
-			var t: float = - from.y / dir.y
-			var hit: Vector3 = from + dir * t
-			var site: Dictionary = bm.get_construction_at(hit, 5.0)
-			if not site.is_empty():
-				_selected_villager = null
-				_selected_building = {}
-				_selected_site = site
-				_panel_visible = true
-				_villager_panel.visible = true
-				_panel_helper.show_construction_info(site)
-				_hide_selection_circle()
-				return
+	_svc2 = get_node_or_null("/root/Services")
+	var bm = _svc2.building_manager if _svc2 else get_node_or_null("/root/Main/BuildingManager")
+	if bm and bm.has_method("get_construction_sites"):
+		var sites: Array = bm.get_construction_sites()
+		var best_site: Dictionary = {}
+		var best_site_dist: float = 60.0
+		for site in sites:
+			var site_pos: Vector3 = site.get("position", Vector3.ZERO)
+			if camera.is_position_behind(site_pos): continue
+			var screen: Vector2 = camera.unproject_position(site_pos)
+			var d: float = screen.distance_to(mouse_pos)
+			if d < best_site_dist:
+				best_site = site
+				best_site_dist = d
+		if not best_site.is_empty():
+			_selected_villager = null
+			_selected_building = {}
+			_selected_site = best_site
+			_panel_visible = true
+			_villager_panel.visible = true
+			_panel_helper.show_construction_info(best_site)
+			_hide_selection_circle()
+			return
 	
 	# 3) Intentar seleccionar edificio
-	if bm and bm.has_method("get_building_at"):
-		var from2: Vector3 = camera.project_ray_origin(mouse_pos)
-		var dir2: Vector3 = camera.project_ray_normal(mouse_pos)
-		if dir2.y < -0.01:
-			var t: float = - from2.y / dir2.y
-			var hit: Vector3 = from2 + dir2 * t
-			var building: Dictionary = bm.get_building_at(hit, 5.0)
-			if not building.is_empty():
+	if bm and bm.has_method("get_all_buildings"):
+		var buildings: Array = bm.get_all_buildings()
+		var best_bld: Dictionary = {}
+		var best_bld_dist: float = 60.0
+		for building in buildings:
+			var bld_pos: Vector3 = building.get("position", Vector3.ZERO)
+			if camera.is_position_behind(bld_pos): continue
+			var screen: Vector2 = camera.unproject_position(bld_pos + Vector3(0, 1.5, 0))
+			var d: float = screen.distance_to(mouse_pos)
+			if d < best_bld_dist:
+				best_bld = building
+				best_bld_dist = d
+		if not best_bld.is_empty():
+			_selected_site = {}
+			_show_building_info(best_bld)
+			return
+	
+	# 4) Intentar seleccionar depósito mineral
+	var deposit_markers = get_tree().get_nodes_in_group("deposit_markers")
+	var best_deposit: Node = null
+	var best_dep_dist: float = 80.0
+	for dm in deposit_markers:
+		if not is_instance_valid(dm): continue
+		if not camera.is_position_behind(dm.global_position):
+			var screen: Vector2 = camera.unproject_position(dm.global_position)
+			var d: float = screen.distance_to(mouse_pos)
+			if d < best_dep_dist:
+				best_deposit = dm
+				best_dep_dist = d
+	
+	if best_deposit:
+		var dep_idx: int = best_deposit.get_meta("deposit_index", -1)
+		var rm = get_node_or_null("/root/Main/RockManager")
+		if rm and dep_idx >= 0:
+			var info: Dictionary = rm.get_deposit_info(dep_idx)
+			if not info.is_empty():
+				_selected_villager = null
+				_selected_building = {}
 				_selected_site = {}
-				_show_building_info(building)
+				_show_deposit_info(info, best_deposit.global_position)
 				return
+	
+	# 5) Intentar seleccionar parche de bayas
+	var berry_markers_list = get_tree().get_nodes_in_group("berry_markers")
+	var best_berry: Node = null
+	var best_berry_dist: float = 80.0
+	for bmarker in berry_markers_list:
+		if not is_instance_valid(bmarker): continue
+		if not camera.is_position_behind(bmarker.global_position):
+			var screen: Vector2 = camera.unproject_position(bmarker.global_position)
+			var d: float = screen.distance_to(mouse_pos)
+			if d < best_berry_dist:
+				best_berry = bmarker
+				best_berry_dist = d
+	
+	if best_berry:
+		var bpm = get_node_or_null("/root/Main/BerryPatchManager")
+		if bpm:
+			# Buscar el parche más cercano a la posición del marcador
+			var patch_idx: int = bpm.get_nearest_patch(best_berry.global_position - Vector3(0, 3.0, 0))
+			if patch_idx >= 0:
+				var info: Dictionary = bpm.get_patch_info(patch_idx)
+				if not info.is_empty():
+					_selected_villager = null
+					_selected_building = {}
+					_selected_site = {}
+					_show_berry_info(info, best_berry.global_position)
+					return
 	
 	# Nada seleccionado
 	_villager_panel.visible = false
@@ -1021,7 +1194,8 @@ func _try_cancel_construction() -> void:
 	var t: float = - from.y / dir.y
 	var hit: Vector3 = from + dir * t
 	
-	var bm = get_node_or_null("/root/Main/BuildingManager")
+	var _svc2 = get_node_or_null("/root/Services")
+	var bm = _svc2.building_manager if _svc2 else get_node_or_null("/root/Main/BuildingManager")
 	if not bm or not bm.has_method("get_construction_at"): return
 	
 	var site: Dictionary = bm.get_construction_at(hit, 5.0)
@@ -1039,8 +1213,20 @@ func _try_cancel_construction() -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func _on_resources_changed(res: Dictionary) -> void:
-	_lbl_wood.text = str(res.get("wood", 0))
-	_lbl_stone.text = str(res.get("stone", 0))
+	var total_wood: int = res.get("wood", 0)
+	var total_stone: int = res.get("stone", 0)
+	# Solo sumar de almacenes y graneros
+	var svc = get_node_or_null("/root/Services")
+	var bm = svc.building_manager if svc else get_node_or_null("/root/Main/BuildingManager")
+	if bm:
+		for b in bm.placed_buildings:
+			var btype: String = b.get("type", "")
+			if btype in ["storehouse", "granary"]:
+				var stored: Dictionary = b.get("stored", {})
+				total_wood += stored.get("wood", 0)
+				total_stone += stored.get("stone", 0)
+	_lbl_wood.text = str(total_wood)
+	_lbl_stone.text = str(total_stone)
 
 
 func _on_notification(message: String, type: String) -> void:
@@ -1163,7 +1349,7 @@ func _start_relocate_mode(building: Dictionary) -> void:
 	
 	var gm_node = get_node_or_null("/root/GameManager3D")
 	if gm_node:
-		gm_node.emit_signal("notification", "🎯 Click para ubicar la nueva zona de trabajo", "info")
+		gm_node.game_notification.emit("🎯 Click para ubicar la nueva zona de trabajo", "info")
 
 
 func _process_relocate_mode() -> void:
@@ -1201,7 +1387,7 @@ func _confirm_relocate(pos: Vector3) -> void:
 	
 	var gm_node = get_node_or_null("/root/GameManager3D")
 	if gm_node:
-		gm_node.emit_signal("notification", "✅ Zona de trabajo reubicada", "success")
+		gm_node.game_notification.emit("✅ Zona de trabajo reubicada", "success")
 	
 	_relocate_building = {}
 
@@ -1359,3 +1545,42 @@ func _clear_tracking_threads() -> void:
 		if mesh and is_instance_valid(mesh):
 			mesh.queue_free()
 	_tracking_threads.clear()
+
+func _show_deposit_info(info: Dictionary, world_pos: Vector3) -> void:
+	_panel_visible = true
+	_villager_panel.visible = true
+	var type_name: String = info.get("type_name", "Desconocido")
+	var icon: String = info.get("icon", "")
+	var quality: int = info.get("quality", 1)
+	var remaining: int = info.get("remaining", 0)
+	var max_cap: int = info.get("max_capacity", 1)
+	var quality_name: String = info.get("quality_name", "")
+	var pct: int = int(float(remaining) / float(maxi(max_cap, 1)) * 100.0)
+	var stars: String = ""
+	for _s in quality: stars += "*"
+	var text: String = icon + " Yacimiento de " + type_name + "\n"
+	text += stars + " " + quality_name + "\n\n"
+	text += "Recursos: " + str(remaining) + " / " + str(max_cap) + " (" + str(pct) + "%%)\n"
+	text += "\nConstruye una Mina cerca\npara extraer recursos"
+	if _panel_helper and _panel_helper.has_method("show_generic_info"):
+		_panel_helper.show_generic_info(text)
+
+
+func _show_berry_info(info: Dictionary, world_pos: Vector3) -> void:
+	_panel_visible = true
+	_villager_panel.visible = true
+	var quality: int = info.get("quality", 1)
+	var berries: int = info.get("berries", 0)
+	var max_b: int = info.get("max_berries", 1)
+	var fill: int = info.get("fill_percent", 0)
+	var season: String = info.get("season", "")
+	var season_yield: int = info.get("season_yield", 0)
+	var stars: String = info.get("quality_stars", "⭐")
+	
+	var text: String = "🫐 Parche de Bayas\n"
+	text += stars + "\n\n"
+	text += "Bayas: " + str(berries) + " / " + str(max_b) + " (" + str(fill) + "%%)\n"
+	text += "Estación: " + season + " (" + str(season_yield) + "%% producción)\n"
+	text += "\nConstruye una Choza de Recolector\ncerca para recolectar"
+	if _panel_helper and _panel_helper.has_method("show_generic_info"):
+		_panel_helper.show_generic_info(text)

@@ -78,7 +78,7 @@ func _ready() -> void:
 	
 	await get_tree().process_frame
 	_world = get_tree().get_first_node_in_group("world")
-	_gm = get_node_or_null("/root/GameManager3D")
+	_gm = (get_node_or_null("/root/Services").game_manager if get_node_or_null("/root/Services") else get_node_or_null("/root/GameManager3D"))
 	_bm = get_node_or_null("/root/Main/BuildingManager")
 
 
@@ -100,7 +100,7 @@ func start_road_placement() -> void:
 	_create_preview_container()
 	
 	if _gm:
-		_gm.emit_signal("notification",
+		_gm.game_notification.emit(
 			"🛤️ Click: añadir puntos — Derecho: deshacer — Enter/Doble-Click: confirmar — ESC: cancelar", "info")
 
 
@@ -204,7 +204,7 @@ func _add_point() -> void:
 	# No permitir punto sobre edificios existentes
 	if _is_point_on_building(hit):
 		if _gm:
-			_gm.emit_signal("notification", "❌ No se puede trazar camino sobre un edificio", "danger")
+			_gm.game_notification.emit( "❌ No se puede trazar camino sobre un edificio", "danger")
 		return
 	
 	_points.append(hit)
@@ -213,12 +213,12 @@ func _add_point() -> void:
 	# Si snapó a camino existente y ya tiene 2+ puntos → auto-confirmar
 	if snapped != Vector3.INF and _points.size() >= 2:
 		if _gm:
-			_gm.emit_signal("notification", "🔗 Camino conectado a intersección", "success")
+			_gm.game_notification.emit( "🔗 Camino conectado a intersección", "success")
 		_confirm_road()
 		return
 	
 	if _gm and _points.size() == 1:
-		_gm.emit_signal("notification",
+		_gm.game_notification.emit(
 			"🛤️ Sigue añadiendo puntos — Enter o Doble-Click: confirmar", "info")
 
 
@@ -343,7 +343,7 @@ func _hide_snap_indicator() -> void:
 func _confirm_road() -> void:
 	if _points.size() < 2:
 		if _gm:
-			_gm.emit_signal("notification", "❌ Necesitas al menos 2 puntos", "danger")
+			_gm.game_notification.emit( "❌ Necesitas al menos 2 puntos", "danger")
 		return
 	
 	# Generar la curva suavizada de los puntos
@@ -386,7 +386,7 @@ func _confirm_road() -> void:
 		_bm.placed_buildings.append(building)
 	
 	if _gm:
-		_gm.emit_signal("notification", "🛤️ ¡Camino trazado!", "info")
+		_gm.game_notification.emit( "🛤️ ¡Camino trazado!", "info")
 	
 	road_confirmed.emit(_points.duplicate())
 	
@@ -724,6 +724,42 @@ func get_nearest_road(pos: Vector3, max_dist: float = 3.0) -> int:
 	return best_idx
 
 
+func get_nearest_road_point(pos: Vector3, max_dist: float = 8.0) -> Vector3:
+	"""Retorna el punto de camino más cercano a una posición, o Vector3.ZERO."""
+	var best_pos: Vector3 = Vector3.ZERO
+	var best_dist: float = max_dist
+	for road in placed_roads:
+		var pts: Array = road.get("smooth_points", [])
+		# Muestrear cada 5 puntos para performance
+		var step: int = maxi(1, pts.size() / 20)
+		for i in range(0, pts.size(), step):
+			var d: float = Vector2(pos.x, pos.z).distance_to(Vector2(pts[i].x, pts[i].z))
+			if d < best_dist:
+				best_dist = d
+				best_pos = pts[i]
+	return best_pos
+
+
+func get_nearest_road_point_to_target(from: Vector3, target: Vector3, max_dist: float = 10.0) -> Array:
+	"""Busca puntos de camino cercanos al origen y al destino.
+	Retorna [road_entry_point, road_exit_point] o [] si no conviene usar camino."""
+	var entry: Vector3 = get_nearest_road_point(from, max_dist)
+	if entry == Vector3.ZERO: return []
+	var exit: Vector3 = get_nearest_road_point(target, max_dist)
+	if exit == Vector3.ZERO: return []
+	# Solo usar camino si ahorra distancia (no es un desvío enorme)
+	var direct_dist: float = Vector2(from.x, from.z).distance_to(Vector2(target.x, target.z))
+	var road_dist: float = (
+		Vector2(from.x, from.z).distance_to(Vector2(entry.x, entry.z)) +
+		Vector2(entry.x, entry.z).distance_to(Vector2(exit.x, exit.z)) +
+		Vector2(exit.x, exit.z).distance_to(Vector2(target.x, target.z))
+	)
+	# Solo usar camino si no es más de 40% más largo que directo
+	# (considerando el bonus de velocidad de 30%, el umbral es generoso)
+	if road_dist > direct_dist * 1.4: return []
+	return [entry, exit]
+
+
 func delete_road(road_idx: int) -> void:
 	"""Eliminar un camino."""
 	if road_idx < 0 or road_idx >= placed_roads.size(): return
@@ -733,7 +769,7 @@ func delete_road(road_idx: int) -> void:
 	placed_roads.remove_at(road_idx)
 	
 	if _gm:
-		_gm.emit_signal("notification", "🗑️ Camino eliminado", "info")
+		_gm.game_notification.emit( "🗑️ Camino eliminado", "info")
 
 
 ## ═══════════════════════════════════════════════════════════

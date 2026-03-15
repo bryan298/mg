@@ -67,7 +67,7 @@ func physics_update(delta: float) -> VillagerState:
 						# Sincronizar HUD
 						if gm:
 							gm.resources["food"] = fm.get_total_food_count()
-							gm.emit_signal("resources_changed", gm.resources)
+							gm.resources_changed.emit(gm.resources)
 						_amount_carrying = taken
 						_phase = 1
 						villager._target_pos = _home_pos
@@ -101,7 +101,7 @@ func physics_update(delta: float) -> VillagerState:
 		villager._move_toward_target(delta, villager.BASE_SPEED)
 		if villager._arrived():
 			# Depositar en casa
-			var bm = villager.get_node_or_null("/root/Main/BuildingManager")
+			var bm = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
 			if bm and not villager.home_ref.is_empty():
 				var left = bm.add_pantry_resource(villager.home_ref, _resource_type, _amount_carrying)
 				var gm_ref = villager._gm
@@ -111,7 +111,7 @@ func physics_update(delta: float) -> VillagerState:
 						var icon = "🪵"
 						if _resource_type == "food": icon = "🍖"
 						elif _resource_type == "water": icon = "💧"
-						gm_ref.emit_signal("notification", "%s %s abasteció %s en su hogar" % [icon, villager.villager_name, _resource_type], "info")
+						gm_ref.game_notification.emit("%s %s abasteció %s en su hogar" % [icon, villager.villager_name, _resource_type], "info")
 				# Devolvemos lo sobrante al global (ej. techo lleno)
 				if left > 0:
 					_return_amount_to_pool(left)

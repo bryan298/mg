@@ -65,18 +65,23 @@ func initialize() -> void:
 	if _initialized: return
 	_initialized = true
 	
-	_world = get_tree().get_first_node_in_group("world")
+	var svc = get_node_or_null("/root/Services")
+	if svc:
+		svc.ensure_ready()
+		_world = svc.world_generator
+	if not _world:
+		_world = get_tree().get_first_node_in_group("world")
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
 	
 	# Conectar al GameManager
-	var gm = get_node_or_null("/root/GameManager3D")
+	var gm = svc.game_manager if svc else get_node_or_null("/root/GameManager3D")
 	if gm:
 		gm.connect("day_changed", _on_day_changed)
 		gm.connect("season_changed", _on_season_changed)
 	
-	# Conectar al BuildingManager para detectar nuevas granjas
-	var bm = get_node_or_null("/root/Main/BuildingManager")
+	# Conectar al BuildingManager
+	var bm = svc.building_manager if svc else get_node_or_null("/root/Main/BuildingManager")
 	if bm:
 		bm.connect("building_placed", _on_building_placed)
 	
@@ -101,7 +106,8 @@ func _process(delta: float) -> void:
 func _on_day_changed(_day: int) -> void:
 	"""TICK DIARIO batch — procesa TODAS las parcelas.
 	ORDEN: 1) humedad  2) lluvia  3) crecimiento  4) pudrición  5) fertilidad  6) auto-clear"""
-	var gm = get_node_or_null("/root/GameManager3D")
+	var _svc = get_node_or_null("/root/Services")
+	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
 	if not gm: return
 	var current_day: int = gm.day
 	var current_season: int = gm.season
@@ -177,10 +183,10 @@ func _tick_plot(plot: Dictionary, current_day: int, current_season: int,
 				var plot_idx: int = farm["plots"].find(plot)
 				crop_ready.emit(farm_idx, plot_idx, plot["crop_type"])
 				
-				var gm = get_node_or_null("/root/GameManager3D")
+				var _svc = get_node_or_null("/root/Services")
+				var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
 				if gm:
-					gm.emit_signal("notification",
-						"%s %s listo para cosechar" % [
+					gm.game_notification.emit("%s %s listo para cosechar" % [
 							crop.get("icon", "🌱"), crop.get("name", "Cultivo")], "success")
 		
 		plot["dirty"] = true
@@ -193,10 +199,10 @@ func _tick_plot(plot: Dictionary, current_day: int, current_season: int,
 			# Advertencia antes de pudrirse
 			var days_left: int = crop["rot_days"] - plot["days_ready"]
 			if days_left == 1:
-				var gm = get_node_or_null("/root/GameManager3D")
+				var _svc = get_node_or_null("/root/Services")
+				var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
 				if gm:
-					gm.emit_signal("notification",
-						"⚠️ %s %s se pudrirá mañana!" % [
+					gm.game_notification.emit("⚠️ %s %s se pudrirá mañana!" % [
 							crop.get("icon", "🌱"), crop.get("name", "Cultivo")], "warning")
 			
 			if plot["days_ready"] >= crop["rot_days"]:
@@ -205,10 +211,10 @@ func _tick_plot(plot: Dictionary, current_day: int, current_season: int,
 				var plot_idx: int = farm["plots"].find(plot)
 				crop_rotted.emit(farm_idx, plot_idx, plot["crop_type"])
 				
-				var gm2 = get_node_or_null("/root/GameManager3D")
+				var _svc = get_node_or_null("/root/Services")
+				var gm2 = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
 				if gm2:
-					gm2.emit_signal("notification",
-						"💀 %s %s se ha podrido" % [
+					gm2.game_notification.emit("💀 %s %s se ha podrido" % [
 							crop.get("icon", "🌱"), crop.get("name", "Cultivo")], "danger")
 		
 		plot["dirty"] = true
@@ -243,7 +249,8 @@ func _check_rain(day: int) -> bool:
 		world_seed = _world.master_seed
 	var hash_val: int = hash(world_seed * 31 + day * 7)
 	var rain_chance: float = 0.3
-	var gm = get_node_or_null("/root/GameManager3D")
+	var _svc = get_node_or_null("/root/Services")
+	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
 	if gm:
 		match gm.season:
 			0: rain_chance = 0.4
@@ -259,7 +266,8 @@ func is_raining_today() -> bool:
 	if ws and ws.has_method("is_raining_now"):
 		return ws.is_raining_now()
 	# Fallback
-	var gm = get_node_or_null("/root/GameManager3D")
+	var _svc = get_node_or_null("/root/Services")
+	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
 	if not gm: return false
 	return _check_rain(gm.day)
 
@@ -392,26 +400,24 @@ func plant_crop(farm_idx: int, plot_idx: int, crop_type: String) -> bool:
 	if crop.is_empty(): return false
 	
 	# Validar temporada
-	var gm = get_node_or_null("/root/GameManager3D")
+	var _svc = get_node_or_null("/root/Services")
+	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
 	if gm and not CropDatabase.is_valid_season(crop_type, gm.season):
 		if gm:
-			gm.emit_signal("notification",
-				"❌ %s no crece en %s" % [crop.get("name", ""), gm.get_season_name()], "danger")
+			gm.game_notification.emit("❌ %s no crece en %s" % [crop.get("name", ""), gm.get_season_name()], "danger")
 		return false
 	
 	# Validar fertilidad
 	if plot["fertility"] < MIN_FERTILITY_TO_PLANT:
 		if gm:
-			gm.emit_signal("notification",
-				"❌ Suelo agotado — deja en barbecho para regenerar", "danger")
+			gm.game_notification.emit("❌ Suelo agotado — deja en barbecho para regenerar", "danger")
 		return false
 	
 	# Validar y consumir semillas
 	var seed_cost: int = crop.get("seed_cost", 1)
 	if seeds.get(crop_type, 0) < seed_cost:
 		if gm:
-			gm.emit_signal("notification",
-				"❌ No hay semillas de %s" % crop.get("name", ""), "danger")
+			gm.game_notification.emit("❌ No hay semillas de %s" % crop.get("name", ""), "danger")
 		return false
 	
 	seeds[crop_type] -= seed_cost
@@ -439,7 +445,8 @@ func water_plot(farm_idx: int, plot_idx: int) -> bool:
 	if plot["state"] == PlotState.FALLOW: return false
 	
 	# Prevenir doble riego en el mismo día
-	var gm = get_node_or_null("/root/GameManager3D")
+	var _svc = get_node_or_null("/root/Services")
+	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
 	var today: int = gm.day if gm else 0
 	if plot["last_watered_day"] == today: return false
 	
@@ -547,7 +554,8 @@ func get_plot_needing_harvest(farm_idx: int) -> int:
 func get_plot_needing_water(farm_idx: int) -> int:
 	"""Encontrar parcela que necesita agua. Retorna plot_idx o -1."""
 	if farm_idx < 0 or farm_idx >= farms.size(): return -1
-	var gm = get_node_or_null("/root/GameManager3D")
+	var _svc = get_node_or_null("/root/Services")
+	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
 	var today: int = gm.day if gm else 0
 	var plots: Array = farms[farm_idx]["plots"]
 	for i in plots.size():
@@ -578,7 +586,8 @@ func get_plot_needing_plant(farm_idx: int) -> int:
 	if seeds.get(selected_crop, 0) <= 0: return -1
 	
 	# Validar temporada
-	var gm = get_node_or_null("/root/GameManager3D")
+	var _svc = get_node_or_null("/root/Services")
+	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
 	if gm and not CropDatabase.is_valid_season(selected_crop, gm.season):
 		return -1
 	
@@ -660,7 +669,8 @@ func get_farm_info(farm_idx: int) -> Dictionary:
 
 func _on_season_changed(new_season: int, _old_season: int) -> void:
 	"""Alertas al cambio de estación."""
-	var gm = get_node_or_null("/root/GameManager3D")
+	var _svc = get_node_or_null("/root/Services")
+	var gm = _svc.game_manager if _svc else get_node_or_null("/root/GameManager3D")
 	if not gm or farms.is_empty(): return
 	
 	var plantable: Array = CropDatabase.get_plantable_crops(new_season)
@@ -669,11 +679,9 @@ func _on_season_changed(new_season: int, _old_season: int) -> void:
 		for ct in plantable:
 			var crop: Dictionary = CropDatabase.get_crop(ct)
 			names += crop.get("icon", "") + crop.get("name", "") + " "
-		gm.emit_signal("notification",
-			"🌱 Se pueden sembrar: %s" % names.strip_edges(), "info")
+		gm.game_notification.emit("🌱 Se pueden sembrar: %s" % names.strip_edges(), "info")
 	else:
-		gm.emit_signal("notification",
-			"❄️ Invierno — los cultivos no crecen", "warning")
+		gm.game_notification.emit("❄️ Invierno — los cultivos no crecen", "warning")
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -807,7 +815,8 @@ func deserialize(data: Dictionary) -> void:
 	
 	# Restaurar granjas
 	var farms_data: Array = data.get("farms", [])
-	var bm = get_node_or_null("/root/Main/BuildingManager")
+	var _svc2 = get_node_or_null("/root/Services")
+	var bm = _svc2.building_manager if _svc2 else get_node_or_null("/root/Main/BuildingManager")
 	
 	for fd in farms_data:
 		var pos_d: Dictionary = fd.get("position", {})

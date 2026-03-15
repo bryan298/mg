@@ -457,73 +457,70 @@ func _get_biome(x: float, z: float) -> Biome:
 func _get_ground_color(x: float, z: float) -> Color:
 	var biome: Biome = _get_biome(x, z)
 	var h: float = get_height(x, z)
-	var m: float = _micro_noise.get_noise_2d(x * 3, z * 3) * 0.15 # ↑ Más variación (antes 0.05)
+	var m: float = _micro_noise.get_noise_2d(x * 3, z * 3) * 0.10 # Menos variación = menos oscuro
 	
 	# Noise para manchas de tierra/suelo desnudo
 	var dirt_noise: float = _forest_noise.get_noise_2d(x * 1.5, z * 1.5)
-	var detail_noise: float = _micro_noise.get_noise_2d(x * 8, z * 8) * 0.08
+	var detail_noise: float = _micro_noise.get_noise_2d(x * 8, z * 8) * 0.04  # Reducido para no oscurecer
 
 	# Paleta de base por bioma — colores vibrantes y naturales
 	var c: Color
 	match biome:
 		Biome.MEADOW:
-			var spring_green := Color(0.38, 0.62, 0.18)
-			var warm_green := Color(0.48, 0.68, 0.20)
-			var yellow_green := Color(0.58, 0.62, 0.24)
+			var spring_green := Color(0.55, 0.78, 0.28)    # Verde brillante vibrante
+			var warm_green := Color(0.62, 0.80, 0.30)      # Verde-lima cálido
+			var yellow_green := Color(0.70, 0.72, 0.32)    # Pasto seco amarillo
 			c = spring_green.lerp(warm_green, clampf(m + 0.5, 0, 1))
-			# Manchas de pasto más seco/amarillento
 			if dirt_noise > 0.2:
-				c = c.lerp(yellow_green, (dirt_noise - 0.2) * 0.7)
+				c = c.lerp(yellow_green, (dirt_noise - 0.2) * 0.6)
 		Biome.FOREST:
-			var dark_green := Color(0.14, 0.35, 0.08)
-			var forest_green := Color(0.22, 0.45, 0.12)
-			var earthy := Color(0.30, 0.26, 0.14)
+			var dark_green := Color(0.32, 0.55, 0.18)      # Verde bosque luminoso
+			var forest_green := Color(0.42, 0.65, 0.22)    # Verde vivo
+			var earthy := Color(0.55, 0.48, 0.28)           # Marrón tierra cálido
 			c = dark_green.lerp(forest_green, clampf(m + 0.5, 0, 1))
-			# Suelo de bosque: hojarasca/tierra
 			if dirt_noise > 0.15:
-				c = c.lerp(earthy, (dirt_noise - 0.15) * 0.55)
+				c = c.lerp(earthy, (dirt_noise - 0.15) * 0.50)
 		Biome.PINE_FOREST:
-			var pine_dark := Color(0.10, 0.28, 0.08)
-			var pine_green := Color(0.18, 0.38, 0.14)
-			var pine_earth := Color(0.28, 0.24, 0.12)
+			var pine_dark := Color(0.28, 0.48, 0.16)       # Verde pino luminoso
+			var pine_green := Color(0.36, 0.58, 0.22)      # Verde pino vivo
+			var pine_earth := Color(0.50, 0.42, 0.24)      # Tierra cálida
 			c = pine_dark.lerp(pine_green, clampf(m + 0.5, 0, 1))
 			if dirt_noise > 0.1:
-				c = c.lerp(pine_earth, (dirt_noise - 0.1) * 0.45)
+				c = c.lerp(pine_earth, (dirt_noise - 0.1) * 0.40)
 		Biome.WETLAND:
-			var wet_dark := Color(0.20, 0.40, 0.14)
-			var wet_green := Color(0.30, 0.52, 0.18)
-			var muddy := Color(0.34, 0.30, 0.18)
+			var wet_dark := Color(0.38, 0.58, 0.22)
+			var wet_green := Color(0.48, 0.68, 0.28)
+			var muddy := Color(0.52, 0.45, 0.26)
 			c = wet_dark.lerp(wet_green, clampf(m + 0.5, 0, 1))
 			if dirt_noise < -0.1:
-				c = c.lerp(muddy, abs(dirt_noise + 0.1) * 0.65)
+				c = c.lerp(muddy, abs(dirt_noise + 0.1) * 0.55)
 		Biome.HIGHLANDS:
-			var highland_dry := Color(0.48, 0.45, 0.26)
-			var highland_rock := Color(0.52, 0.48, 0.34)
-			var rocky := Color(0.44, 0.40, 0.32)
+			var highland_dry := Color(0.62, 0.58, 0.36)    # Ocre brillante
+			var highland_rock := Color(0.66, 0.60, 0.44)   # Arena luminosa
+			var rocky := Color(0.58, 0.54, 0.42)            # Piedra clara
 			c = highland_dry.lerp(highland_rock, clampf(m + 0.5, 0, 1))
-			c = c.lerp(rocky, clampf(dirt_noise * 0.5 + 0.3, 0.0, 0.5))
+			c = c.lerp(rocky, clampf(dirt_noise * 0.5 + 0.3, 0.0, 0.4))
 		_:
-			c = Color(0.38, 0.58, 0.18)
+			c = Color(0.55, 0.75, 0.28)
 	
-	# Micro-detalle adicional para romper monotonía
+	# Micro-detalle — muy sutil para no oscurecer
 	c.r += detail_noise
 	c.g += detail_noise
-	c.b += detail_noise * 0.5
+	c.b += detail_noise * 0.3
 
 	# Cimas rocosas — gris/marrón si muy alto
 	if h > hill_height * 0.75:
 		var t: float = clampf((h - hill_height * 0.75) / (hill_height * 0.25), 0.0, 1.0)
-		var rock_col := Color(0.45, 0.42, 0.34).lerp(Color(0.52, 0.50, 0.40), m + 0.5)
-		c = c.lerp(rock_col, t * 0.85)
+		var rock_col := Color(0.62, 0.58, 0.46).lerp(Color(0.68, 0.62, 0.50), m + 0.5)
+		c = c.lerp(rock_col, t * 0.75)
 
-	# Costa arenosa (amarillo playa) en alturas bajas y en el agua poco profunda
-	if h > -1.0 and h < 0.7:
+	# Costa arenosa — solo muy cerca del nivel del agua
+	if h > -1.0 and h < 0.35:
 		var sand_t: float = 1.0
-		if h > 0.2:
-			sand_t = clampf(1.0 - ((h - 0.2) / 0.5), 0.0, 1.0)
-		# Variación en la arena
-		var sand_col := Color(0.80, 0.74, 0.45).lerp(Color(0.83, 0.78, 0.52), m + 0.5)
-		c = c.lerp(sand_col, sand_t * 0.95)
+		if h > 0.1:
+			sand_t = clampf(1.0 - ((h - 0.1) / 0.25), 0.0, 1.0)
+		var sand_col := Color(0.85, 0.78, 0.55).lerp(Color(0.88, 0.82, 0.58), m + 0.5)
+		c = c.lerp(sand_col, sand_t * 0.85)
 
 	# Ribera arenosa (ríos) SOLO si no estamos ya en la playa
 	if h > 0.3 and river_enabled and not _river_points.is_empty():
@@ -532,7 +529,7 @@ func _get_ground_color(x: float, z: float) -> Color:
 		var rw: float = _get_river_width_at_t(rt) * 0.5
 		if dist_r < rw + 6.0:
 			var t: float = clampf(1.0 - (dist_r - rw) / 6.0, 0.0, 0.8)
-			c = c.lerp(Color(0.62, 0.52, 0.34), t)
+			c = c.lerp(Color(0.72, 0.62, 0.42), t)
 
 		# Ribera de tributarios
 		for trib in _tributaries:
@@ -541,22 +538,22 @@ func _get_ground_color(x: float, z: float) -> Color:
 			var tw: float = _get_trib_width(trib, info.t) * 0.5
 			if info.dist < tw + 4.0:
 				var t: float = clampf(1.0 - (info.dist - tw) / 4.0, 0.0, 0.6)
-				c = c.lerp(Color(0.58, 0.48, 0.32), t)
+				c = c.lerp(Color(0.70, 0.60, 0.40), t)
 
 	# Ribera de lagos orgánicos
 	var lake_sd: float = _lake_shore_distance(x, z)
 	if lake_sd < 8.0:
 		var t: float = clampf(1.0 - lake_sd / 8.0, 0.0, 0.75)
-		c = c.lerp(Color(0.58, 0.48, 0.32), t)
+		c = c.lerp(Color(0.70, 0.60, 0.40), t)
 
-	# Playa costera de la isla
+	# Playa costera de la isla — solo en el borde
 	if island_shape:
 		var imask: float = _island_mask(x, z)
-		if imask < 0.6 and imask > -0.1:
-			var beach_t: float = clampf(1.0 - imask / 0.6, 0.0, 0.9)
-			var sand := Color(0.76, 0.68, 0.50)
-			var wet_sand := Color(0.58, 0.50, 0.38)
-			var beach_col: Color = sand.lerp(wet_sand, clampf(1.0 - imask * 3.0, 0.0, 1.0))
+		if imask < 0.35 and imask > -0.1:
+			var beach_t: float = clampf(1.0 - imask / 0.35, 0.0, 0.85)
+			var sand := Color(0.80, 0.72, 0.52)
+			var wet_sand := Color(0.62, 0.54, 0.40)
+			var beach_col: Color = sand.lerp(wet_sand, clampf(1.0 - imask * 4.0, 0.0, 1.0))
 			c = c.lerp(beach_col, beach_t)
 
 	return c

@@ -1,17 +1,43 @@
 class_name VillagerDecision
 extends RefCounted
 
+# BUG-9 fix: preload en vez de load() por frame — evita micro-overhead
+const _FetchHomeScript = preload("res://scripts/entities/states/FetchingHomeState.gd")
+
 var v: Variant # Referencia a Villager3D
 var _bm: Node = null # Cache BuildingManager
 
 func _init(villager) -> void:
 	v = villager
-	_bm = villager.get_node_or_null("/root/Main/BuildingManager")
+	var svc = villager.get_node_or_null("/root/Services")
+	_bm = svc.building_manager if svc else villager.get_node_or_null("/root/Main/BuildingManager")
 
 func decide_action() -> void:
-	# PRIORIDAD 0: NECESIDADES URGENTES (< 30%) — interrumpe TODO
-	if v._eat_cooldown <= 0.0:
-		if v.needs.hunger < 30.0:
+	# PRIORIDAD 0: DORMIR — si es hora de dormir, SIEMPRE ir a casa
+	# El SleepingState se encarga de comer internamente si tiene hambre
+	var gm = v._gm
+	if gm:
+		var h: float = gm.hour
+		var bed_h: float = 20.0
+		var wake_h: float = 7.0
+		match v.needs.villager_trait:
+			VillagerNeeds3D.Trait.EARLY_BIRD: bed_h = 18.0; wake_h = 5.0
+			VillagerNeeds3D.Trait.NIGHT_OWL: bed_h = 22.0; wake_h = 9.0
+		var should_sleep: bool = h >= bed_h or h < wake_h
+		var is_night_guard: bool = v.job == "watchman" and not v.workplace_ref.is_empty() and v.workplace_ref.get("night_guard", false)
+		if should_sleep and not is_night_guard:
+			v._target_pos = v.home_pos
+			v._change_state(WalkingHomeState.new(v))
+			return
+	
+	# PRIORIDAD 0.5: NECESIDADES URGENTES (< 30%) — solo de día
+	# PERO si energía < 5%, NO comer — primero descansar (P1 abajo)
+	if v._eat_cooldown <= 0.0 and v.needs.energy >= 5.0:
+		# GLUTTON: siente hambre más rápido (umbral 40 vs 30)
+		var hunger_threshold: float = 30.0
+		if v.needs.villager_trait == VillagerNeeds3D.Trait.GLUTTON:
+			hunger_threshold = 40.0
+		if v.needs.hunger < hunger_threshold:
 			if v._food.try_reserve_home_ration():
 				v._target_pos = v.home_pos
 				v._change_state(FetchingFoodState.new(v))
@@ -23,8 +49,9 @@ func decide_action() -> void:
 					v._change_state(eat_st)
 					v._idle_time = 0.0
 					return  # Comió exitosamente
-				# No pudo comer — NO retornar, dejar que caiga a otras prioridades
-		if v.needs.thirst < 30.0:
+				# No pudo comer — cooldown para no reintentar cada frame
+				v._eat_cooldown = 15.0
+		if v.needs.thirst < 10.0:
 			var target = v._find_water_pos()
 			if not v.home_ref.is_empty() and v.home_ref.has("pantry") and v.home_ref["pantry"].get("water", 0) > 0:
 				target = v.home_ref.get("position", v.global_position)
@@ -33,30 +60,30 @@ func decide_action() -> void:
 			v._idle_time = 0.0
 			return
 	
-	# PRIORIDAD 0.3: VIGÍA CON GUARDIA NOCTURNA — volver a la torre antes de dormir
+	# PRIORIDAD 1: DESCANSAR POR AGOTAMIENTO — energía muy baja
+	# Si energía < 5%, sentarse DONDE ESTÉ (no puede ni caminar)
+	if v.needs.energy < 5.0:
+		v.velocity = Vector3.ZERO
+		v.state_timer = 8.0
+		v._change_state(RestingSitState.new(v))
+		v._idle_time = 0.0
+		return
+	# Si energía < 20%, caminar a casa a descansar
+	# HARD_WORKER: aguanta hasta 15% (empuja más fuerte)
+	var energy_rest_threshold: float = 20.0
+	if v.needs.villager_trait == VillagerNeeds3D.Trait.HARD_WORKER:
+		energy_rest_threshold = 12.0
+	if v.needs.energy < energy_rest_threshold:
+		v._target_pos = v.home_pos
+		v._change_state(ExhaustedState.new(v))
+		v._idle_time = 0.0
+		return
+	
+	# PRIORIDAD 1.5: VIGÍA CON GUARDIA NOCTURNA
 	if v.job == "watchman" and not v.workplace_ref.is_empty() and v.workplace_ref.get("active", false):
 		if v.workplace_ref.get("night_guard", false) and v.needs.hunger >= 25.0 and v.needs.thirst >= 25.0:
 			v._change_state(WatchmanState.new(v))
 			v._idle_time = 0.0
-			return
-	
-	# PRIORIDAD 0.5: DORMIR (respetar hora de dormir por trait)
-	var gm = v._gm
-	if gm:
-		var h: float = gm.hour
-		var bed_h: float = 20.0
-		var wake_h: float = 7.0
-		match v.needs.villager_trait:
-			VillagerNeeds3D.Trait.EARLY_BIRD: bed_h = 18.0; wake_h = 5.0
-			VillagerNeeds3D.Trait.NIGHT_OWL: bed_h = 22.0; wake_h = 9.0
-		# Es hora de dormir si: hora >= bed_h O hora < wake_h (madrugada)
-		var should_sleep: bool = h >= bed_h or h < wake_h
-		# Vigías sin guardia nocturna duermen normalmente
-		var is_night_guard: bool = v.job == "watchman" and not v.workplace_ref.is_empty() and v.workplace_ref.get("night_guard", false)
-		if should_sleep and not is_night_guard and (v.needs.energy < 95.0 or v._eat_cooldown > 0.0):
-			# Bug #28 fix: caminar a casa primero, no dormir donde esté parado
-			v._target_pos = v.home_pos
-			v._change_state(WalkingHomeState.new(v))
 			return
 	
 	# PRIORIDAD 1: Recoger pilas del suelo (solo aldeanos idle sin trabajo asignado)
@@ -91,40 +118,40 @@ func decide_action() -> void:
 		v._idle_time = 0.0
 		return
 	
-	# PRIORIDAD 4: Abastecer Casa (Manor Lords style) — SOLO casas, NO campamento
-	gm = v._gm
+	# PRIORIDAD 4: Abastecer Casa (Manor Lords style) — ANTES del trabajo
+	# Sin esto, un trabajador NUNCA rellena su pantry → muere de hambre de noche
+	var gm_home = v._gm
 	var _home_type: String = v.home_ref.get("type", "")
-	if gm and _home_type in ["hut", "house", "stone_house"] and v.home_ref.has("pantry"):
+	if gm_home and _home_type in ["hut", "house", "stone_house"] and v.home_ref.has("pantry"):
 		var pantry: Dictionary = v.home_ref["pantry"]
 		var storage_cap: Dictionary = v.home_ref.get("data", {}).get("storage", {})
 		
 		# Revisar qué falta (en orden de prioridad: agua, comida, leña)
-		var FetchHomeScript = load("res://scripts/entities/states/FetchingHomeState.gd")
-		if FetchHomeScript:
+		if _FetchHomeScript:
 			# Bug #4 fix: verificar umbral mínimo para evitar loops cuando los recursos están casi 0
 			# 1. Agua
-			if pantry.get("water", 0) < storage_cap.get("water", 20) * 0.5 and gm.resources.get("water", 0) >= 2:
-				v._change_state(FetchHomeScript.new(v, "water", v._find_water_pos()))
+			if pantry.get("water", 0) < storage_cap.get("water", 20) * 0.5 and gm_home.resources.get("water", 0) >= 2:
+				v._change_state(_FetchHomeScript.new(v, "water", v._find_water_pos()))
 				v._idle_time = 0.0
 				return
 			
 			# 2. Comida
-			if pantry.get("food", 0) < storage_cap.get("food", 20) * 0.5 and gm.resources.get("food", 0) >= 2:
+			if pantry.get("food", 0) < storage_cap.get("food", 20) * 0.5 and gm_home.resources.get("food", 0) >= 2:
 				var target_pos = v.global_position # Default
 				if _bm:
 					var granary = _bm.get_nearest_building(v.global_position, "granary")
 					if not granary.is_empty(): target_pos = granary.get("position", target_pos)
-				v._change_state(FetchHomeScript.new(v, "food", target_pos))
+				v._change_state(_FetchHomeScript.new(v, "food", target_pos))
 				v._idle_time = 0.0
 				return
 				
 			# 3. Leña
-			if pantry.get("wood", 0) < storage_cap.get("wood", 10) * 0.5 and gm.resources.get("wood", 0) >= 2:
+			if pantry.get("wood", 0) < storage_cap.get("wood", 10) * 0.5 and gm_home.resources.get("wood", 0) >= 2:
 				var target_pos = v.global_position # Default
 				if _bm:
 					var store = _bm.get_nearest_building(v.global_position, "storehouse")
 					if not store.is_empty(): target_pos = store.get("position", target_pos)
-				v._change_state(FetchHomeScript.new(v, "wood", target_pos))
+				v._change_state(_FetchHomeScript.new(v, "wood", target_pos))
 				v._idle_time = 0.0
 				return
 
@@ -196,6 +223,7 @@ func decide_action() -> void:
 	var social_chance: float = 0.05
 	if v.needs.villager_trait == VillagerNeeds3D.Trait.SOCIABLE: social_chance = 0.3
 	elif v.needs.villager_trait == VillagerNeeds3D.Trait.NORMAL: social_chance = 0.10
+	elif v.needs.villager_trait == VillagerNeeds3D.Trait.HARD_WORKER: social_chance = 0.0  # Nunca socializa
 	if randf() < social_chance:
 		var partner_pos: Vector3 = v._find_idle_villager_pos()
 		if partner_pos != Vector3.ZERO:

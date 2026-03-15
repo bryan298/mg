@@ -30,6 +30,8 @@ var _target_pos: Vector3 = Vector3.ZERO
 var _state_timer: float = 0.0
 var _attack_cooldown: float = 0.0
 var _roam_timer: float = 0.0
+var _stuck_timer: float = 0.0
+var _stuck_check_pos: Vector3 = Vector3.ZERO
 var _anim_timer: float = 0.0
 var _chase_timer: float = 0.0
 var is_alive: bool = true
@@ -46,13 +48,13 @@ var _model: Node3D = null
 var _anim_player: AnimationPlayer = null
 var _current_anim: String = ""
 
-const DETECTION_RANGE: float = 10.0
-const DETECTION_RANGE_NIGHT: float = 20.0
+const DETECTION_RANGE: float = 18.0
+const DETECTION_RANGE_NIGHT: float = 30.0
 const ATTACK_RANGE: float = 2.0
-const ROAM_RADIUS: float = 25.0
-const DEN_RETURN_DIST: float = 40.0
+const ROAM_RADIUS: float = 30.0
+const DEN_RETURN_DIST: float = 50.0
 const FLEE_THRESHOLD: float = 0.3
-const GROUP_SCARE_COUNT: int = 3
+const GROUP_SCARE_COUNT: int = 4  # Solo huyen si 4+ aldeanos juntos
 const GROUP_SCARE_RANGE: float = 12.0
 const PACK_CALL_RANGE: float = 35.0
 const MAX_CHASE_TIME: float = 6.0
@@ -76,14 +78,25 @@ var _has_village_center: bool = false
 
 
 func _ready() -> void:
+	# Usar Services autoload
+	var svc = get_node_or_null("/root/Services")
+	if svc:
+		svc.ensure_ready()
+		_gm = svc.game_manager
+		_vm = svc.villager_manager
+		_fm = svc.food_manager
+		_tm = svc.tree_manager
+		_bm = svc.building_manager
+		_bpm = svc.build_placement
+	# Fallback
 	_main = get_node_or_null("/root/Main")
-	_gm = get_node_or_null("/root/GameManager3D")
+	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
 	if _main:
-		_vm = _main.get_node_or_null("VillagerManager")
-		_fm = _main.get_node_or_null("FoodManager")
-		_tm = _main.get_node_or_null("TreeManager")
-		_bm = _main.get_node_or_null("BuildingManager")
-		_bpm = _main.get_node_or_null("BuildPlacement")
+		if not _vm: _vm = _main.get_node_or_null("VillagerManager")
+		if not _fm: _fm = _main.get_node_or_null("FoodManager")
+		if not _tm: _tm = _main.get_node_or_null("TreeManager")
+		if not _bm: _bm = _main.get_node_or_null("BuildingManager")
+		if not _bpm: _bpm = _main.get_node_or_null("BuildPlacement")
 	
 	_combat = WolfCombat.new(self )
 	
@@ -209,77 +222,70 @@ func _physics_process(delta: float) -> void:
 	_anim_timer += delta
 	_attack_cooldown -= delta
 	_howl_cooldown -= delta
+	_state_timer -= delta
+	_stalk_pause_timer -= delta
+	_lunge_timer -= delta
+	_bite_retreat_timer -= delta
 	
-	# ══ STAGGERED AI: lógica pesada cada 2 frames ══
-	var frame: int = Engine.get_physics_frames()
-	var is_ai_frame: bool = (frame % 2) == (get_instance_id() % 2)
+	# Flee check
+	if state != WolfState.FLEEING and _should_flee_from_group():
+		_flee_to_den()
+		return
 	
-	if is_ai_frame:
-		_state_timer -= delta * 2.0
-		_stalk_pause_timer -= delta * 2.0
-		_lunge_timer -= delta * 2.0
-		_bite_retreat_timer -= delta * 2.0
-		
-		if state != WolfState.FLEEING and _should_flee_from_group():
-			_flee_to_den()
-			return
-		_run_state(delta * 2.0)
-	else:
-		# BUG-M10 fix: en frames no-AI, NO aplicar velocity que fue seteada
-		# para delta*2.0 — limpiar para evitar movimiento doble
-		if state in [WolfState.STALKING, WolfState.CIRCLING, WolfState.CHASING, WolfState.ATTACKING, WolfState.ROAMING, WolfState.FLEEING, WolfState.RETURNING_TO_DEN]:
-			pass # velocity se mantiene para move_and_slide, pero fue calculada para delta*2
+	# AI establece velocity (solo X/Z)
+	_run_state(delta)
 	
-	# Terreno — lerp suave + safety
-	if _world:
-		var ty: float = _world.get_height_cached(global_position.x, global_position.z)
-		if is_finite(ty):
-			global_position.y = lerp(global_position.y, ty, 10.0 * delta)
-		if not global_position.is_finite() or global_position.y < -50.0:
-			global_position = Vector3(den_pos.x, 0.0, den_pos.z)
-			velocity = Vector3.ZERO
+	# ── Forzar velocity.y = 0 siempre (movimiento horizontal puro) ──
+	velocity.y = 0.0
 	
-	_update_wolf_animation(delta)
-	
-	var spd_check: float = Vector2(velocity.x, velocity.z).length()
-	if spd_check < 0.05:
-		velocity.x = 0
-		velocity.z = 0
-	
-	# ── Water avoidance centralizado ──
-	if _world and spd_check > 0.1 and _world.has_method("is_water_at"):
-		var look_ahead: float = 2.5
-		var next_x: float = global_position.x + velocity.x / spd_check * look_ahead
-		var next_z: float = global_position.z + velocity.z / spd_check * look_ahead
-		if _world.is_water_at(next_x, next_z):
-			var old_vx: float = velocity.x
-			velocity.x = - velocity.z
-			velocity.z = old_vx
-			var alt_x: float = global_position.x + velocity.x / spd_check * look_ahead
-			var alt_z: float = global_position.z + velocity.z / spd_check * look_ahead
-			if _world.is_water_at(alt_x, alt_z):
-				velocity.x = velocity.z
-				velocity.z = - old_vx
-				var fin_x: float = global_position.x + velocity.x / spd_check * look_ahead
-				var fin_z: float = global_position.z + velocity.z / spd_check * look_ahead
-				if _world.is_water_at(fin_x, fin_z):
-					velocity.x = 0
-					velocity.z = 0
-	
-	# Safety final
+	# Safety
 	if not velocity.is_finite():
 		velocity = Vector3.ZERO
 	
-	# BUG-M10 + BUG-A1 fix: solo mover horizontalmente en frames de AI
-	# velocity fue calculada para delta*2, así que solo aplicar cada 2 frames
-	# En frames no-AI, solo mantener Y para terrain snapping, sin movimiento horizontal
-	if is_ai_frame:
-		move_and_slide()
-	else:
-		# En frames no-AI, cero horizontal — solo terrain Y via move_and_slide
-		velocity.x = 0
-		velocity.z = 0
-		move_and_slide()
+	# Limpiar micro-velocidades
+	var spd_h: float = Vector2(velocity.x, velocity.z).length()
+	if spd_h < 0.05:
+		velocity = Vector3.ZERO
+	
+	# ── Water avoidance ──
+	if _world and spd_h > 0.1 and _world.has_method("is_water_at"):
+		var look_dist: float = spd_h * 1.5
+		var dir_x: float = velocity.x / spd_h
+		var dir_z: float = velocity.z / spd_h
+		var check_x: float = global_position.x + dir_x * look_dist
+		var check_z: float = global_position.z + dir_z * look_dist
+		if _world.is_water_at(check_x, check_z):
+			# Girar 90° en vez de cambio brusco
+			velocity.x = -dir_z * spd_h
+			velocity.z = dir_x * spd_h
+	
+	# ── Movimiento directo (sin move_and_slide = sin pelea con Y) ──
+	global_position.x += velocity.x * delta
+	global_position.z += velocity.z * delta
+	
+	# ── Snap suave al terreno ──
+	if _world:
+		var ty: float = _world.get_height_cached(global_position.x, global_position.z)
+		if is_finite(ty):
+			global_position.y = lerpf(global_position.y, ty, 6.0 * delta)
+		if not global_position.is_finite() or global_position.y < -50.0:
+			global_position = den_pos
+			velocity = Vector3.ZERO
+	
+	# ── Stuck detection ──
+	_stuck_timer += delta
+	if _stuck_timer >= 30.0:
+		_stuck_timer = 0.0
+		if global_position.distance_to(_stuck_check_pos) < 3.0:
+			if OS.is_debug_build():
+				print("[Lobo] 🐺 %s stuck — regresando al den" % name)
+			global_position = den_pos
+			velocity = Vector3.ZERO
+			state = WolfState.IDLE_AT_DEN
+			_state_timer = randf_range(3.0, 8.0)
+		_stuck_check_pos = global_position
+	
+	_update_wolf_animation(delta)
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -348,13 +354,21 @@ func _run_state(delta: float) -> void:
 			velocity = Vector3.ZERO
 			health = minf(health + delta * 2.0, max_health)
 			if _state_timer <= 0.0:
+				# Detectar presas incluso en la guarida
+				var den_prey = _detect_prey_throttled(delta)
+				if den_prey != null:
+					_target = den_prey
+					state = WolfState.STALKING
+					_stalk_pause_timer = randf_range(0.3, 1.0)
+					_howl_pack_attack(den_prey)
+					return
 				if randf() < _get_aggression():
 					_start_roaming()
 				else:
 					_state_timer = randf_range(3.0, 8.0)
 		
 		WolfState.ROAMING:
-			_move_toward(delta, speed * 0.6)
+			_move_toward(delta, speed * 0.8)
 			_roam_timer -= delta
 			
 			# Detectar presas
@@ -443,7 +457,7 @@ func _run_state(delta: float) -> void:
 			if look_at_prey.length_squared() > 0.01:
 				rotation.y = lerp_angle(rotation.y, atan2(look_at_prey.x, look_at_prey.z), delta * 5.0)
 			
-			_state_timer -= delta
+		
 			if _state_timer <= 0.0:
 				# ¡Lanzarse al ataque!
 				state = WolfState.CHASING
@@ -582,6 +596,14 @@ func _run_state(delta: float) -> void:
 		
 		WolfState.RETURNING_TO_DEN:
 			_move_toward(delta, speed * 0.65)
+			# Detectar presas de camino a casa
+			var return_prey = _detect_prey_throttled(delta)
+			if return_prey != null:
+				_target = return_prey
+				state = WolfState.STALKING
+				_stalk_pause_timer = randf_range(0.3, 1.0)
+				_howl_pack_attack(return_prey)
+				return
 			if _arrived_at_target() or global_position.distance_to(den_pos) < 3.0:
 				state = WolfState.IDLE_AT_DEN
 				_state_timer = randf_range(5.0, 10.0)
@@ -650,14 +672,14 @@ func _flee_to_den() -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func _get_aggression() -> float:
-	var base: float = 0.3
+	var base: float = 0.45
 	var gm = _gm
 	if not gm: return base
 	if gm.is_night(): base += 0.25
 	if gm.season == 3: base += 0.3
 	elif gm.season == 2: base += 0.1
-	if gm.season == 1: base -= 0.15
-	return clampf(base, 0.1, 0.9)
+	if gm.season == 1: base -= 0.1
+	return clampf(base, 0.2, 0.95)
 
 
 func _update_village_center() -> void:
@@ -718,12 +740,15 @@ func _start_roaming() -> void:
 			dist = randf_range(5.0, ROAM_RADIUS)
 			_target_pos = den_pos + Vector3(cos(angle), 0, sin(angle)) * dist
 		
-		# Validar que no sea agua
+		# Validar que no sea agua NI montaña
 		if _world:
 			if _world.has_method("is_water_at") and _world.is_water_at(_target_pos.x, _target_pos.z):
 				continue
 			_target_pos.y = _world.get_height(_target_pos.x, _target_pos.z)
 			if not is_finite(_target_pos.y):
+				continue
+			# Evitar montañas/colinas altas
+			if "hill_height" in _world and _target_pos.y > _world.hill_height * 0.65:
 				continue
 		found_valid = true
 		break
@@ -744,13 +769,6 @@ func _move_toward(delta: float, spd: float) -> void:
 	dir.y = 0
 	if dir.length() > 1.5:
 		dir = dir.normalized()
-		if _world and _world.has_method("is_water_at"):
-			var next_x: float = global_position.x + dir.x * spd * delta * 3.0
-			var next_z: float = global_position.z + dir.z * spd * delta * 3.0
-			if _world.is_water_at(next_x, next_z):
-				velocity.x = - dir.z * spd * 0.6
-				velocity.z = dir.x * spd * 0.6
-				return
 		velocity.x = dir.x * spd
 		velocity.z = dir.z * spd
 	else:
@@ -765,9 +783,13 @@ func _arrived_at_target() -> bool:
 func _is_target_valid() -> bool:
 	if _target == null or not is_instance_valid(_target): return false
 	if not _target.is_alive: return false
-	# ── No atacar aldeanos refugiados, dormidos o retirándose ──
 	if _target is Villager3D:
-		if _target.state in [_target.State.HIDING, _target.State.SLEEPING,
-				_target.State.MILITIA_RETREATING, _target.State.WALKING_HOME]:
+		# Escondido o retirándose → no atacar
+		if _target.state in [_target.State.HIDING, _target.State.MILITIA_RETREATING]:
 			return false
+		# Durmiendo EN CASA → seguro. Durmiendo en camp (al aire libre) → presa válida
+		if _target.state == _target.State.SLEEPING:
+			var ht: String = _target.home_ref.get("type", "")
+			if ht in ["hut", "house", "stone_house"]:
+				return false  # Dentro de casa, no atacar
 	return true

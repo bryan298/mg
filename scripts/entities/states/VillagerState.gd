@@ -5,10 +5,20 @@ extends RefCounted
 ##  Cada estado hereda de esta clase y sobreescribe los métodos
 ## ═══════════════════════════════════════════════════════════
 
-var villager: CharacterBody3D # Referencia al aldeano
+var villager: Villager3D # Referencia al aldeano (tipado para autocomplete + type safety)
+var _services: Node = null  # Cache del ServiceLocator
 
-func _init(v: CharacterBody3D) -> void:
+func _init(v: Villager3D) -> void:
 	villager = v
+
+## Acceso lazy al ServiceLocator — evita get_node_or_null en cada estado
+var services: Node:
+	get:
+		if _services == null:
+			_services = Engine.get_singleton("Services") if Engine.has_singleton("Services") else null
+			if _services == null and is_instance_valid(villager):
+				_services = villager.get_node_or_null("/root/Services")
+		return _services
 
 ## ROB-3 fix: helper para verificar que el aldeano sigue vivo y válido
 ## Usar al inicio de physics_update() en estados que hacen lógica pesada

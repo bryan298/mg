@@ -85,7 +85,7 @@ func enter() -> void:
 	if gm:
 		var weapon_data: Dictionary = CombatData.WEAPONS.get(_weapon_id, {})
 		var icon: String = weapon_data.get("icon", "👊")
-		gm.emit_signal("notification",
+		gm.game_notification.emit(
 			"%s %s se une a la milicia" % [icon, villager.villager_name], "info")
 
 
@@ -128,7 +128,7 @@ func physics_update(delta: float) -> VillagerState:
 		villager._target_pos = villager._camp_pos
 		var gm = villager._gm
 		if gm:
-			gm.emit_signal("notification",
+			gm.game_notification.emit(
 				"🏃 %s se retira herido (❤️ %.0f)" % [villager.villager_name, villager.needs.health],
 				"warning")
 	
@@ -263,7 +263,7 @@ func _update_fighting(delta: float) -> VillagerState:
 			_pick_patrol_point()
 			var gm = villager._gm
 			if gm:
-				gm.emit_signal("notification",
+				gm.game_notification.emit(
 					"⚔️ %s: enemigo eliminado" % villager.villager_name, "success")
 		return null
 	
@@ -358,7 +358,7 @@ func _do_attack() -> void:
 	if is_crit:
 		var gm = villager._gm
 		if gm:
-			gm.emit_signal("notification",
+			gm.game_notification.emit(
 				"💥 ¡%s golpe crítico! (%.0f daño)" % [villager.villager_name, damage],
 				"success")
 
@@ -408,8 +408,7 @@ func _find_nearest_enemy() -> Node:
 func _is_target_valid() -> bool:
 	if combat_target == null: return false
 	if not is_instance_valid(combat_target): return false
-	if combat_target.has_method("is_alive") and not combat_target.is_alive:
-		return false
+	# BUG-8 fix: un solo check limpio en vez de dos formas distintas
 	if "is_alive" in combat_target and not combat_target.is_alive:
 		return false
 	return true
@@ -417,7 +416,7 @@ func _is_target_valid() -> bool:
 
 func _is_alarm_active() -> bool:
 	"""Consultar AlarmSystem real."""
-	var alarm = villager.get_node_or_null("/root/Main/AlarmSystem")
+	var alarm = (villager.get_node_or_null("/root/Services").alarm_system if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/AlarmSystem"))
 	if alarm and "is_alarm_active" in alarm:
 		return alarm.is_alarm_active
 	# Fallback: si hay enemigos cerca, la alarma sigue activa

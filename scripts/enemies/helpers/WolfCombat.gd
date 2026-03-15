@@ -9,7 +9,7 @@ var _tracker: Node = null
 
 func _init(wolf) -> void:
 	w = wolf
-	_tracker = w.get_node_or_null("/root/EntityTracker") if w.is_inside_tree() else null
+	_tracker = (w.get_node_or_null("/root/Services").entity_tracker if w.get_node_or_null("/root/Services") else w.get_node_or_null("/root/EntityTracker")) if w.is_inside_tree() else null
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -41,10 +41,12 @@ func detect_prey() -> Node:
 	for v in villager_list:
 		if not is_instance_valid(v): continue
 		if not v.needs.is_alive: continue
-		# Ignorar aldeanos escondidos
-		if v.state == v.State.HIDING: continue
-		# Ignorar aldeanos dentro de edificios (están en casa)
-		if v.state == v.State.SLEEPING: continue
+		# BUG-2 fix: sincronizar exclusiones con Wolf3D._is_target_valid()
+		if v.state in [v.State.HIDING, v.State.MILITIA_RETREATING]: continue
+		# Durmiendo en casa → seguro. Durmiendo en camp → presa válida
+		if v.state == v.State.SLEEPING:
+			var ht: String = v.home_ref.get("type", "")
+			if ht in ["hut", "house", "stone_house"]: continue
 		
 		var d: float = w.global_position.distance_to(v.global_position)
 		if d >= detect_range: continue
@@ -161,7 +163,7 @@ func howl_pack_attack(prey: Node) -> void:
 		recruited += 1
 	
 	if recruited > 0 and w._gm:
-		w._gm.emit_signal("notification", "🐺🌙 Manada de lobos aullando (%d lobos cazando)" % (recruited + 1), "danger")
+		w._gm.game_notification.emit("🐺🌙 Manada de lobos aullando (%d lobos cazando)" % (recruited + 1), "danger")
 
 
 func notify_alpha_fleeing() -> void:
@@ -201,7 +203,7 @@ func do_attack() -> void:
 	if v.has_method("take_damage"):
 		v.take_damage(actual_damage)
 		if w._attack_cooldown <= 0.1 and gm:
-			gm.emit_signal("notification", "🐺 ¡Lobo cazando un ciervo!", "warning")
+			gm.game_notification.emit("🐺 ¡Lobo cazando un ciervo!", "warning")
 		if not v.is_alive:
 			w._target = null
 			w.state = w.WolfState.EATING
@@ -224,12 +226,10 @@ func do_attack() -> void:
 		v.needs.is_sick = true
 		v.needs.sickness_type = "rabies"
 		v.needs.sickness_timer = randf_range(5.0, 10.0)
-		if gm: gm.emit_signal("notification",
-			"🦠 ¡%s fue infectado con rabia!" % v.villager_name, "danger")
+		if gm: gm.game_notification.emit("🦠 ¡%s fue infectado con rabia!" % v.villager_name, "danger")
 	
 	if w._attack_cooldown <= 0.1 and gm:
-		gm.emit_signal("notification",
-			"🐺 ¡Un lobo ataca a %s! (❤️ %.0f)" % [v.villager_name, v.needs.health], "danger")
+		gm.game_notification.emit("🐺 ¡Un lobo ataca a %s! (❤️ %.0f)" % [v.villager_name, v.needs.health], "danger")
 	
 	if v.needs.health <= 0.0:
 		v.needs.cause_of_death = "lobo"
@@ -280,10 +280,20 @@ func die() -> void:
 		lbl.modulate = Color(1, 1, 1, 0.85)
 		pile.add_child(lbl)
 		main.add_child(pile)
+		# BUG-4 fix: agregar spawn_time y pile_version para cleanup e invalidar cache
+		pile.set_meta("spawn_time", Time.get_ticks_msec() / 1000.0)
+		VillagerWork.pile_version += 1
 	var gm = w._gm
 	if gm:
-		gm.emit_signal("notification", "🐺☠️ Lobo eliminado (+🍖 en el suelo)", "success")
+		gm.game_notification.emit("🐺☠️ Lobo eliminado (+🍖 en el suelo)", "success")
 	var tween: Tween = w.create_tween()
 	if not tween: return
 	tween.tween_property(w, "scale", Vector3.ONE * 0.01, 0.8).set_trans(Tween.TRANS_SINE)
 	tween.tween_callback(Callable(w, "_on_death_tween_done"))
+
+
+## ═══════════════════════════════════════════════════════════
+##  COOPERACIÓN DE MANADA
+## ═══════════════════════════════════════════════════════════
+
+

@@ -58,7 +58,7 @@ func _ready() -> void:
 	
 	await get_tree().process_frame
 	_world = get_tree().get_first_node_in_group("world")
-	_gm = get_node_or_null("/root/GameManager3D")
+	_gm = (get_node_or_null("/root/Services").game_manager if get_node_or_null("/root/Services") else get_node_or_null("/root/GameManager3D"))
 	_bm = get_node_or_null("/root/Main/BuildingManager")
 	_road_placer = get_node_or_null("/root/Main/RoadPlacement")
 
@@ -113,7 +113,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_confirm_placement(_ghost.global_position)
 			else:
 				if _gm:
-					_gm.emit_signal("notification", "❌ No se puede construir aquí", "danger")
+					_gm.game_notification.emit( "❌ No se puede construir aquí", "danger")
 			get_viewport().set_input_as_handled()
 		
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
@@ -141,7 +141,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_snap_to_road = not _snap_to_road
 				if _gm:
 					var snap_text: String = "activado ✅" if _snap_to_road else "desactivado ❌"
-					_gm.emit_signal("notification", "🛤️ Snap al camino: %s" % snap_text, "info")
+					_gm.game_notification.emit( "🛤️ Snap al camino: %s" % snap_text, "info")
 				get_viewport().set_input_as_handled()
 
 
@@ -168,7 +168,7 @@ func start_placement(btype: String) -> void:
 	_show_range_circle()
 	
 	if _gm:
-		_gm.emit_signal("notification",
+		_gm.game_notification.emit(
 			"🏗️ Click: colocar — R: rotar — Tab: snap camino — ESC: cancelar", "info")
 
 

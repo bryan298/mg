@@ -39,11 +39,9 @@ func show_building_info(building: Dictionary) -> void:
 	h._vp_sick.visible = false
 	h._vp_pregnant.visible = false
 	
-	for key in h._bars:
-		h._bars[key]["container"].visible = false
-	for child in h._buffs_container.get_children():
-		h._buffs_container.remove_child(child)
-		child.queue_free()
+	# Ocultar stats de aldeano (no aplica a edificios)
+	h._bars_container.visible = false
+	h._buffs_container.visible = false
 	for child in h._inv_container.get_children():
 		h._inv_container.remove_child(child)
 		child.queue_free()
@@ -85,7 +83,7 @@ func refresh_building_info(building: Dictionary) -> void:
 	if not is_camp:
 		var max_w: int = data.get("max_workers", data.get("workers", 0))
 		if max_w > 0:
-			var bm_node = h.get_node_or_null("/root/Main/BuildingManager")
+			var bm_node = (h.get_node_or_null("/root/Services").building_manager if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/Main/BuildingManager"))
 			var current_max: int = max_w
 			if bm_node and bm_node.has_method("get_max_workers"):
 				current_max = bm_node.get_max_workers(building)
@@ -98,7 +96,7 @@ func refresh_building_info(building: Dictionary) -> void:
 
 
 func _build_camp_status(parts: Array[String], building: Dictionary) -> void:
-	var gm = h.get_node_or_null("/root/GameManager3D")
+	var gm = (h.get_node_or_null("/root/Services").game_manager if h.get_node_or_null("/root/Services") else (h.get_node_or_null("/root/Services").game_manager if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/GameManager3D")))
 	if gm:
 		parts.append("")
 		parts.append("━━━ 📦 Materias Primas ━━━")
@@ -106,7 +104,7 @@ func _build_camp_status(parts: Array[String], building: Dictionary) -> void:
 		parts.append("  🪵 Madera: %d" % res.get("wood", 0))
 		parts.append("  🪨 Piedra: %d" % res.get("stone", 0))
 	
-	var fm = h.get_node_or_null("/root/Main/FoodManager")
+	var fm = (h.get_node_or_null("/root/Services").food_manager if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/Main/FoodManager"))
 	if fm and fm.has_method("get_food_summary"):
 		parts.append("")
 		parts.append("━━━ 🍽️ Alimentos ━━━")
@@ -145,7 +143,7 @@ func _build_camp_status(parts: Array[String], building: Dictionary) -> void:
 	
 	parts.append("")
 	parts.append("━━━ 🏘️ Aldea ━━━")
-	var vm = h.get_node_or_null("/root/Main/VillagerManager")
+	var vm = (h.get_node_or_null("/root/Services").villager_manager if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/Main/VillagerManager"))
 	if vm:
 		parts.append("  👥 Población: %d" % vm.get_population())
 		var m_total: float = 0.0
@@ -156,7 +154,7 @@ func _build_camp_status(parts: Array[String], building: Dictionary) -> void:
 				m_count += 1
 		var avg_morale: float = m_total / maxf(m_count, 1)
 		parts.append("  😊 Aprobación: %d%%" % int(avg_morale))
-	var bm_node = h.get_node_or_null("/root/Main/BuildingManager")
+	var bm_node = (h.get_node_or_null("/root/Services").building_manager if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/Main/BuildingManager"))
 	if bm_node: parts.append("  🏠 Viviendas: %d" % bm_node.get_housing_cap())
 
 
@@ -220,7 +218,7 @@ func _build_other_status(parts: Array[String], building: Dictionary, data: Dicti
 
 func _build_farm_status(parts: Array[String], building: Dictionary, data: Dictionary) -> void:
 	"""Mostrar info detallada de la granja estilo Farthest Frontier."""
-	var farm_mgr = h.get_node_or_null("/root/Main/FarmManager")
+	var farm_mgr = (h.get_node_or_null("/root/Services").farm_manager if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/Main/FarmManager"))
 	if not farm_mgr:
 		parts.append("❌ FarmManager no encontrado")
 		return
@@ -283,7 +281,7 @@ func _build_farm_status(parts: Array[String], building: Dictionary, data: Dictio
 
 func _build_farm_crop_selector(building: Dictionary) -> void:
 	"""Crear botones para seleccionar cultivo (se agrega al inv_container)."""
-	var farm_mgr = h.get_node_or_null("/root/Main/FarmManager")
+	var farm_mgr = (h.get_node_or_null("/root/Services").farm_manager if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/Main/FarmManager"))
 	if not farm_mgr: return
 	
 	var farm_idx: int = farm_mgr.get_farm_for_building(building)
@@ -303,7 +301,7 @@ func _build_farm_crop_selector(building: Dictionary) -> void:
 	h._inv_container.add_child(section_lbl)
 	
 	# Obtener temporada actual para marcar cuáles son válidos
-	var gm = h.get_node_or_null("/root/GameManager3D")
+	var gm = (h.get_node_or_null("/root/Services").game_manager if h.get_node_or_null("/root/Services") else (h.get_node_or_null("/root/Services").game_manager if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/GameManager3D")))
 	var current_season: int = gm.season if gm else 0
 	
 	# Botones de cultivo
@@ -366,18 +364,18 @@ func _build_farm_crop_selector(building: Dictionary) -> void:
 
 func _on_crop_selected(farm_idx: int, crop_type: String) -> void:
 	"""Callback: jugador eligió un cultivo."""
-	var farm_mgr = h.get_node_or_null("/root/Main/FarmManager")
+	var farm_mgr = (h.get_node_or_null("/root/Services").farm_manager if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/Main/FarmManager"))
 	if not farm_mgr: return
 	farm_mgr.set_farm_crop(farm_idx, crop_type)
 	
 	# Notificación
-	var gm = h.get_node_or_null("/root/GameManager3D")
+	var gm = (h.get_node_or_null("/root/Services").game_manager if h.get_node_or_null("/root/Services") else (h.get_node_or_null("/root/Services").game_manager if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/GameManager3D")))
 	if gm:
 		if crop_type == "":
-			gm.emit_signal("notification", "🌾 Granja en barbecho (sin cultivo)", "info")
+			gm.game_notification.emit("🌾 Granja en barbecho (sin cultivo)", "info")
 		else:
 			var crop: Dictionary = CropDatabase.get_crop(crop_type)
-			gm.emit_signal("notification",
+			gm.game_notification.emit(
 				"%s Cultivo seleccionado: %s" % [crop.get("icon", "🌱"), crop.get("name", "")], "success")
 	
 	# Refrescar panel
@@ -391,7 +389,7 @@ func _build_worker_controls(building: Dictionary) -> void:
 	var absolute_max: int = data.get("max_workers", data.get("workers", 0))
 	if absolute_max <= 0: return # No tiene trabajadores
 	
-	var bm_node = h.get_node_or_null("/root/Main/BuildingManager")
+	var bm_node = (h.get_node_or_null("/root/Services").building_manager if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/Main/BuildingManager"))
 	var current_max: int = absolute_max
 	if bm_node and bm_node.has_method("get_max_workers"):
 		current_max = bm_node.get_max_workers(building)
@@ -489,7 +487,7 @@ func _build_worker_controls(building: Dictionary) -> void:
 
 func _on_worker_change(building: Dictionary, delta: int) -> void:
 	"""Callback de botones +/- trabajadores."""
-	var bm_node = h.get_node_or_null("/root/Main/BuildingManager")
+	var bm_node = (h.get_node_or_null("/root/Services").building_manager if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/Main/BuildingManager"))
 	if not bm_node or not bm_node.has_method("set_max_workers"): return
 	if building.is_empty(): return
 	
@@ -552,12 +550,12 @@ func _on_toggle_night_guard(building: Dictionary) -> void:
 	building["night_guard"] = not building.get("night_guard", false)
 	var is_on: bool = building["night_guard"]
 	
-	var gm = h.get_node_or_null("/root/GameManager3D")
+	var gm = (h.get_node_or_null("/root/Services").game_manager if h.get_node_or_null("/root/Services") else (h.get_node_or_null("/root/Services").game_manager if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/GameManager3D")))
 	if gm:
 		if is_on:
-			gm.emit_signal("notification", "🌙 Guardia nocturna activada", "info")
+			gm.game_notification.emit("🌙 Guardia nocturna activada", "info")
 		else:
-			gm.emit_signal("notification", "😴 Guardia nocturna desactivada", "info")
+			gm.game_notification.emit("😴 Guardia nocturna desactivada", "info")
 	
 	# Refrescar panel completo para actualizar el botón
 	show_building_info(building)
@@ -621,7 +619,7 @@ func _build_demolish_button(building: Dictionary) -> void:
 
 func _on_demolish_building(building: Dictionary) -> void:
 	"""Callback del botón de demoler."""
-	var bm_node = h.get_node_or_null("/root/Main/BuildingManager")
+	var bm_node = (h.get_node_or_null("/root/Services").building_manager if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/Main/BuildingManager"))
 	if not bm_node or not bm_node.has_method("demolish_building"): return
 	
 	bm_node.demolish_building(building)
@@ -638,18 +636,20 @@ func refresh_villager_panel() -> void:
 	if not v or not is_instance_valid(v): return
 	
 	# Limpiar inv_container completamente (puede tener controles de construcción previos)
-	for child in h._inv_container.get_children():
-		h._inv_container.remove_child(child)
-		child.queue_free()
+	if is_instance_valid(h._inv_container):
+		for child in h._inv_container.get_children():
+			h._inv_container.remove_child(child)
+			child.queue_free()
 	
-	for key in h._bars:
-		h._bars[key]["container"].visible = true
+	# Restaurar visibilidad de stats (ocultas por building/construction/deposit)
+	h._bars_container.visible = true
+	h._buffs_container.visible = true
 	
 	h._vp_name.text = "%s %s" % ["♂" if v.gender == "male" else "♀", v.villager_name]
 	var job_icons: Dictionary = {"idle": "😴", "lumberjack": "🪓", "forager": "🫐", "farmer": "🌾", "miner": "⛏️", "gatherer": "🧺", "builder": "🔨", "watchman": "🏹"}
 	var job_names: Dictionary = {"idle": "Inactivo", "lumberjack": "Leñador", "forager": "Recolector", "farmer": "Granjero", "miner": "Minero", "gatherer": "Recolector", "builder": "Constructor", "watchman": "Vigía"}
 	h._vp_job.text = "%s %s" % [job_icons.get(v.job, "❓"), job_names.get(v.job, v.job.capitalize())]
-	var trait_names: Dictionary = {0: "Normal", 1: "Glotón 🍖", 2: "Trabajador 💪", 3: "Sociable 🗣️", 4: "Madrugador 🌅", 5: "Noctámbulo 🦉"}
+	var trait_names: Dictionary = {0: "Normal", 1: "Madrugador 🌅", 2: "Noctámbulo 🦉", 3: "Glotón 🍖", 4: "Sociable 🗣️", 5: "Trabajador 💪"}
 	h._vp_trait.text = "✨ %s | 🎂 %d años" % [trait_names.get(v.needs.villager_trait, "?"), int(v.needs.age)]
 	
 	h._update_bar("health", v.needs.health, 100.0)
@@ -773,14 +773,9 @@ func show_construction_info(site: Dictionary) -> void:
 	h._panel_visible = true
 	h._villager_panel.visible = true
 	
-	# Ocultar barras de stats
-	for key in h._bars:
-		h._bars[key]["container"].visible = false
-	for child in h._buffs_container.get_children():
-		h._buffs_container.remove_child(child)
-		child.queue_free()
-	
-	# Limpiar inv_container y crear controles de constructores (solo una vez)
+	# Ocultar stats de aldeano
+	h._bars_container.visible = false
+	h._buffs_container.visible = false
 	for child in h._inv_container.get_children():
 		h._inv_container.remove_child(child)
 		child.queue_free()
@@ -984,7 +979,7 @@ func _build_construction_controls(site: Dictionary) -> void:
 
 func _on_builder_change(site: Dictionary, delta: int) -> void:
 	"""Callback de botones +/- constructores."""
-	var bm_node = h.get_node_or_null("/root/Main/BuildingManager")
+	var bm_node = (h.get_node_or_null("/root/Services").building_manager if h.get_node_or_null("/root/Services") else h.get_node_or_null("/root/Main/BuildingManager"))
 	if not bm_node: return
 	if site.is_empty(): return
 	
@@ -993,3 +988,33 @@ func _on_builder_change(site: Dictionary, delta: int) -> void:
 	
 	# Actualizar textos y estado de botones inmediatamente
 	refresh_construction_info(site)
+
+
+func show_generic_info(text: String) -> void:
+	h._selected_villager = null
+	h._selected_building = {}
+	h._panel_visible = true
+	h._villager_panel.visible = true
+	# Ocultar stats de aldeano
+	h._bars_container.visible = false
+	h._buffs_container.visible = false
+	h._vp_name.text = ""
+	h._vp_job.text = ""
+	h._vp_state.text = ""
+	h._vp_trait.text = ""
+	h._vp_sick.visible = false
+	h._vp_pregnant.visible = false
+	# Usar inv_container para mostrar la info
+	if is_instance_valid(h._inv_container):
+		for child in h._inv_container.get_children():
+			h._inv_container.remove_child(child)
+			child.queue_free()
+		var lbl := Label.new()
+		lbl.text = text
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.custom_minimum_size = Vector2(250, 0)
+		h._inv_container.add_child(lbl)
+		var close_btn := Button.new()
+		close_btn.text = "✕ Cerrar"
+		close_btn.pressed.connect(func(): h._villager_panel.visible = false; h._panel_visible = false)
+		h._inv_container.add_child(close_btn)

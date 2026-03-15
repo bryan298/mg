@@ -46,7 +46,7 @@ func enter() -> void:
 	# Notificación (solo la primera vez, no spamear)
 	var gm = villager._gm
 	if gm:
-		gm.emit_signal("notification",
+		gm.game_notification.emit(
 			"🐺🏃 ¡%s huye de un lobo!" % villager.villager_name, "danger")
 
 
@@ -125,7 +125,7 @@ func _emerge() -> VillagerState:
 	
 	var gm = villager._gm
 	if gm:
-		gm.emit_signal("notification",
+		gm.game_notification.emit(
 			"😮‍💨 %s sale del refugio" % villager.villager_name, "info")
 	
 	return IdleState.new(villager)
