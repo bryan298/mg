@@ -88,9 +88,24 @@ func load_assets() -> void:
 	])
 
 func _load_list(base: String, target: Array[PackedScene], names: Array) -> void:
+	# Fase 1: Solicitar todas las cargas en paralelo
+	var valid_paths: Array[String] = []
 	for n in names:
-		var s: PackedScene = _try_load(base + n)
-		if s: target.append(s)
+		var path: String = base + n
+		if ResourceLoader.exists(path):
+			ResourceLoader.load_threaded_request(path, "PackedScene", false)
+			valid_paths.append(path)
+	
+	# Fase 2: Recoger resultados (ya deberían estar en cache)
+	for path in valid_paths:
+		# Esperar a que termine (usualmente instantáneo porque ya empezó)
+		var status: int = ResourceLoader.load_threaded_get_status(path)
+		while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			status = ResourceLoader.load_threaded_get_status(path)
+		
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			var s: PackedScene = ResourceLoader.load_threaded_get(path)
+			if s: target.append(s)
 
 func _try_load(path: String) -> PackedScene:
 	if ResourceLoader.exists(path): return load(path)

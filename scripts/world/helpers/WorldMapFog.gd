@@ -27,7 +27,7 @@ func generate_minimap_image() -> void:
 				var wx: float = (float(px) / float(w.MINIMAP_RES)) * ws
 				var wz: float = (float(pz) / float(w.MINIMAP_RES)) * ws
 				var color: Color
-				if w._is_water(wx, wz):
+				if w.is_water_at(wx, wz):
 					color = Color(0.15, 0.40, 0.65)
 				else:
 					color = w._get_ground_color(wx, wz)
@@ -35,7 +35,7 @@ func generate_minimap_image() -> void:
 					if fv > 0.1:
 						color = color.darkened(clampf((fv - 0.1) * 0.4, 0.0, 0.15))
 				w._minimap_image.set_pixel(px, pz, color)
-			if px % 25 == 0:
+			if px % 50 == 0:
 				await w.get_tree().process_frame
 	
 	# Marcar campamento

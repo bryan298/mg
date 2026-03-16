@@ -5,6 +5,8 @@ extends Node3D
 ##  Sin decoración genérica — solo lo que tiene sentido
 ## ═══════════════════════════════════════════════════════════
 
+const WorldCache = preload("res://scripts/world/helpers/WorldCache.gd")
+
 @export var world_size: int = 175
 @export var tree_count: int = 2000  # Dev mode (5000 para release)
 @export var rock_count: int = 500
@@ -110,7 +112,7 @@ var berry_patches: Array[Dictionary] = [] # [{center: Vector3, bushes: [Node3D],
 @warning_ignore("unused_private_class_variable")
 var _minimap_image: Image
 var _minimap_texture: ImageTexture
-const MINIMAP_RES: int = 300
+const MINIMAP_RES: int = 200  # 200px es suficiente para el sprite de UI
 
 # ── Caché de agua espacial (O(1) lookups) ───────────────────
 const WATER_GRID_RES: float = 2.0 # 1 celda = 2×2 unidades
@@ -125,6 +127,10 @@ var _height_grid: PackedFloat32Array
 var _height_grid_w: int = 0
 var _height_grid_h: int = 0
 var _height_grid_ready: bool = false
+
+# ── Threading para construcción paralela de grids ──
+var _grid_thread: Thread = null
+var _grids_from_cache: bool = false
 
 
 func _ready() -> void:
@@ -145,9 +151,18 @@ func _ready() -> void:
 	add_to_group("world")
 
 
+func _exit_tree() -> void:
+	# Cleanup: esperar Thread pendiente para evitar crash
+	if _grid_thread != null:
+		_grid_thread.wait_to_finish()
+		_grid_thread = null
+
+
 func generate_world() -> void:
 	"""Generación asíncrona del mundo. Llamar desde Main.gd con await.
 	Cada fase cede un frame para que el LoadingOverlay se actualice."""
+	var _gen_start: int = Time.get_ticks_msec()
+	var _phase_times: Dictionary = {}  # {fase_nombre: ms}
 	
 	# Inicializar seed aquí (no en _ready) porque Main setea master_seed
 	# ANTES de llamar generate_world(), y los hijos se inicializan antes
@@ -159,12 +174,33 @@ func generate_world() -> void:
 	if OS.is_debug_build():
 		print("[World] 🎲 Seed: %d (river_seed: %d)" % [master_seed, _river_seed])
 	
+	# ══ FASE 0: Intentar cargar grids desde cache ══
+	var t0: int = Time.get_ticks_msec()
+	var cached_grids: Dictionary = WorldCache.load_grids(master_seed)
+	_grids_from_cache = not cached_grids.is_empty()
+	if _grids_from_cache:
+		_water_grid = cached_grids["water_grid"]
+		_water_grid_w = cached_grids["water_w"]
+		_water_grid_h = cached_grids["water_h"]
+		_water_grid_ready = true
+		_height_grid = cached_grids["height_grid"]
+		_height_grid_w = cached_grids["height_w"]
+		_height_grid_h = cached_grids["height_h"]
+		_height_grid_ready = true
+		_phase_times["cache_load"] = Time.get_ticks_msec() - t0
+		if OS.is_debug_build():
+			print("[World] ⚡ Grids cargados desde cache (%dms)" % _phase_times["cache_load"])
+	
 	await _emit_progress("Configurando ruido...", 0.02)
+	t0 = Time.get_ticks_msec()
 	_setup_noise()
+	_phase_times["noise"] = Time.get_ticks_msec() - t0
 	
 	if river_enabled:
 		await _emit_progress("Planeando río...", 0.05)
+		t0 = Time.get_ticks_msec()
 		_plan_river()
+		_phase_times["river_plan"] = Time.get_ticks_msec() - t0
 
 	await _emit_progress("Buscando campamento...", 0.08)
 	_find_valid_camp_position()
@@ -177,49 +213,74 @@ func generate_world() -> void:
 	_camp_node = _make_container("Camp")
 
 	await _emit_progress("Cargando assets...", 0.10)
+	t0 = Time.get_ticks_msec()
 	_load_assets()
+	_phase_times["assets"] = Time.get_ticks_msec() - t0
 	
 	await _emit_progress("Generando lagos...", 0.12)
 	_plan_lakes()
 	
-	await _emit_progress("Construyendo terreno...", 0.18)
+	# ══ CONSTRUIR GRIDS ANTES DEL TERRENO ══
+	# Los grids de agua y altura son la CLAVE de la optimización:
+	# terrain llama get_height() ~330K veces (3+ noise lookups cada vez).
+	# Con get_height_cached(), cada lookup es O(1) interpolación bilineal.
+	# minimap llama _is_water() ~90K veces. Con is_water_at(), es O(1).
+	# Inversión: ~2s aquí → ahorro: ~15s en terrain+minimap.
+	if not _grids_from_cache:
+		await _emit_progress("Construyendo grids...", 0.15)
+		t0 = Time.get_ticks_msec()
+		_build_water_grid_sync()
+		_build_height_grid_sync()
+		_phase_times["grids"] = Time.get_ticks_msec() - t0
+		# Guardar en cache para la próxima vez
+		WorldCache.save_grids(master_seed, _water_grid, _water_grid_w, _water_grid_h,
+			_height_grid, _height_grid_w, _height_grid_h)
+		WorldCache.cleanup_old_caches(5)
+	
+	await _emit_progress("Construyendo terreno...", 0.25)
+	t0 = Time.get_ticks_msec()
 	await _build_terrain_mesh()
+	_phase_times["terrain"] = Time.get_ticks_msec() - t0
 	
 	if river_enabled:
-		await _emit_progress("Construyendo río...", 0.28)
+		await _emit_progress("Construyendo río...", 0.35)
+		t0 = Time.get_ticks_msec()
 		_build_river()
+		_phase_times["river_build"] = Time.get_ticks_msec() - t0
 	
-	await _emit_progress("Llenando lagos...", 0.33)
+	await _emit_progress("Llenando lagos...", 0.40)
 	_build_lakes()
 	
-	await _emit_progress("Plantando bosques...", 0.38)
+	await _emit_progress("Plantando bosques...", 0.50)
+	t0 = Time.get_ticks_msec()
 	await _plant_forests()
+	_phase_times["forests"] = Time.get_ticks_msec() - t0
 	
-	await _emit_progress("Colocando rocas...", 0.50)
+	await _emit_progress("Colocando rocas...", 0.58)
+	t0 = Time.get_ticks_msec()
 	await _scatter_rocks()
+	_phase_times["rocks"] = Time.get_ticks_msec() - t0
 	
-	await _emit_progress("Esparciendo flora...", 0.55)
-	await _scatter_flora()
+	await _emit_progress("Esparciendo flora...", 0.64)
+	t0 = Time.get_ticks_msec()
+	await _scatter_flora_essential()
+	_phase_times["flora_essential"] = Time.get_ticks_msec() - t0
 	
-	await _emit_progress("Detalles del río...", 0.65)
+	await _emit_progress("Detalles del río...", 0.70)
 	_place_river_details()
 	
-	await _emit_progress("Construyendo campamento...", 0.70)
+	await _emit_progress("Construyendo campamento...", 0.74)
 	_build_camp()
 	
-	await _emit_progress("Plantando bayas...", 0.75)
+	await _emit_progress("Plantando bayas...", 0.78)
 	_place_berry_bushes()
 	
 	#_setup_fog_of_war()  # DESACTIVADO TEMPORALMENTE
 	
-	await _emit_progress("Generando minimapa...", 0.80)
+	await _emit_progress("Generando minimapa...", 0.82)
+	t0 = Time.get_ticks_msec()
 	await _generate_minimap_image()
-	
-	await _emit_progress("Construyendo grid de agua...", 0.82)
-	await _build_water_grid()
-	
-	await _emit_progress("Cacheando alturas...", 0.87)
-	await _build_height_grid()
+	_phase_times["minimap"] = Time.get_ticks_msec() - t0
 	
 	if island_shape:
 		await _emit_progress("Construyendo océano...", 0.90)
@@ -228,16 +289,36 @@ func generate_world() -> void:
 	await _emit_progress("Aplicando LOD...", 0.95)
 	_apply_lod_to_container(_forest_node, render_distance)
 	_apply_lod_to_container(_rocks_node, render_distance * 0.7)
-	_apply_lod_to_container(_flora_node, render_distance * 0.95)  # Césped necesita rango alto
-	# El agua (río, lagos) NO tiene LOD — siempre visible como parte del terreno
+	_apply_lod_to_container(_flora_node, render_distance * 0.95)
 	
 	await _emit_progress("¡Mundo listo!", 1.0)
 	
 	var total: int = _forest_node.get_child_count() + _rocks_node.get_child_count()
+	var total_ms: int = Time.get_ticks_msec() - _gen_start
 	if OS.is_debug_build():
 		print("[World] ✅ objetos:%d árboles:%d rocas:%d bayas:%d" % [
 		total, _forest_node.get_child_count(), _rocks_node.get_child_count(),
 		berry_patches.size()])
+		# ── Reporte de tiempos ──
+		print("┌─── ⏱️ TIEMPOS DE GENERACIÓN ───┐")
+		for phase_name in _phase_times:
+			print("│ %-18s %5dms │" % [phase_name, _phase_times[phase_name]])
+		print("│ %-18s %5dms │" % ["TOTAL", total_ms])
+		print("│ cache: %-24s │" % ("SÍ ⚡" if _grids_from_cache else "NO (generado)"))
+		print("└────────────────────────────────┘")
+
+
+func generate_deferred_flora() -> void:
+	"""Generar césped, flores, hongos DESPUÉS del loading.
+	Llamar desde Main.gd después de inicializar managers.
+	El jugador puede interactuar mientras esto corre (~2s)."""
+	var t_start: int = Time.get_ticks_msec()
+	await _scatter_flora_deferred()
+	# Re-aplicar LOD a los nuevos nodos de flora
+	_apply_lod_to_container(_flora_node, render_distance * 0.95)
+	if OS.is_debug_build():
+		var elapsed: int = Time.get_ticks_msec() - t_start
+		print("[World] 🌿 Flora visual deferred completada (%dms)" % elapsed)
 
 
 func _emit_progress(phase: String, percent: float) -> void:
@@ -445,7 +526,7 @@ enum Biome {MEADOW, FOREST, HIGHLANDS, WETLAND, PINE_FOREST}
 func _get_biome(x: float, z: float) -> Biome:
 	var b: float = _biome_noise.get_noise_2d(x, z)
 	var m: float = _moisture_noise.get_noise_2d(x, z)
-	var h: float = get_height(x, z)
+	var h: float = get_height_cached(x, z)
 
 	if h > hill_height * 0.72: return Biome.HIGHLANDS
 	if m > 0.20 and b < 0.0: return Biome.WETLAND
@@ -456,7 +537,7 @@ func _get_biome(x: float, z: float) -> Biome:
 
 func _get_ground_color(x: float, z: float) -> Color:
 	var biome: Biome = _get_biome(x, z)
-	var h: float = get_height(x, z)
+	var h: float = get_height_cached(x, z)
 	var m: float = _micro_noise.get_noise_2d(x * 3, z * 3) * 0.10 # Menos variación = menos oscuro
 	
 	# Noise para manchas de tierra/suelo desnudo
@@ -947,6 +1028,91 @@ func _build_height_grid() -> void:
 		print("[World] ⛰️ Height grid: %dx%d (%.1f KB) [%s]" % [_height_grid_w, _height_grid_h, mem_kb, src])
 
 
+# ════════════════════════════════════════════════════════════
+#  THREADING — Construir grids en paralelo al terreno visual
+# ════════════════════════════════════════════════════════════
+
+func _start_grid_thread() -> void:
+	"""Lanzar Thread para construir water + height grids en paralelo."""
+	if _grid_thread != null:
+		return  # Ya corriendo
+	_grid_thread = Thread.new()
+	_grid_thread.start(_build_grids_in_thread)
+	if OS.is_debug_build():
+		print("[World] 🧵 Grid thread iniciado")
+
+
+func _finish_grid_thread() -> void:
+	"""Esperar a que el Thread termine y recoger los resultados."""
+	if _grid_thread == null:
+		return
+	_grid_thread.wait_to_finish()
+	_grid_thread = null
+	if OS.is_debug_build():
+		print("[World] 🧵 Grid thread completado — water:%s height:%s" % [
+			"✅" if _water_grid_ready else "❌",
+			"✅" if _height_grid_ready else "❌"])
+
+
+func _build_grids_in_thread() -> void:
+	"""Versión sincrónica de water + height grid (sin await, para Thread).
+	NOTA: No usar get_tree(), call_deferred, ni nodos — solo datos puros."""
+	_build_water_grid_sync()
+	_build_height_grid_sync()
+
+
+func _build_water_grid_sync() -> void:
+	"""Water grid sin awaits — para uso en Thread."""
+	var ws: float = world_size * 2.0
+	_water_grid_w = int(ws / WATER_GRID_RES) + 1
+	_water_grid_h = int(ws / WATER_GRID_RES) + 1
+	
+	if _world_gen_cpp:
+		var int_grid: PackedInt32Array = _world_gen_cpp.build_water_grid(self, ws, WATER_GRID_RES)
+		_water_grid.resize(int_grid.size())
+		for i in int_grid.size():
+			_water_grid[i] = int_grid[i]
+	else:
+		_water_grid.resize(_water_grid_w * _water_grid_h)
+		_water_grid.fill(0)
+		for gz in range(_water_grid_h):
+			for gx in range(_water_grid_w):
+				var wx: float = gx * WATER_GRID_RES
+				var wz: float = gz * WATER_GRID_RES
+				if _is_water(wx, wz):
+					_water_grid[gz * _water_grid_w + gx] = 1
+	
+	_water_grid_ready = true
+	if OS.is_debug_build():
+		var src: String = "C++" if _world_gen_cpp else "Thread"
+		print("[World] 💧 Water grid: %dx%d (%d celdas) [%s]" % [
+			_water_grid_w, _water_grid_h, _water_grid_w * _water_grid_h, src])
+
+
+func _build_height_grid_sync() -> void:
+	"""Height grid sin awaits — para uso en Thread."""
+	var ws: float = world_size * 2.0
+	_height_grid_w = int(ws / HEIGHT_GRID_RES) + 2
+	_height_grid_h = int(ws / HEIGHT_GRID_RES) + 2
+	
+	if _world_gen_cpp:
+		_height_grid = _world_gen_cpp.build_height_grid(self, ws, HEIGHT_GRID_RES)
+	else:
+		_height_grid.resize(_height_grid_w * _height_grid_h)
+		for gz in range(_height_grid_h):
+			for gx in range(_height_grid_w):
+				var wx: float = gx * HEIGHT_GRID_RES
+				var wz: float = gz * HEIGHT_GRID_RES
+				_height_grid[gz * _height_grid_w + gx] = get_height(wx, wz)
+	
+	_height_grid_ready = true
+	var mem_kb: float = (_height_grid_w * _height_grid_h * 4) / 1024.0
+	if OS.is_debug_build():
+		var src: String = "C++" if _world_gen_cpp else "Thread"
+		print("[World] ⛰️ Height grid: %dx%d (%.1f KB) [%s]" % [
+			_height_grid_w, _height_grid_h, mem_kb, src])
+
+
 func get_height_cached(x: float, z: float) -> float:
 	"""Altura con interpolación bilineal desde la caché. O(1) en vez de O(n)."""
 	if not _height_grid_ready:
@@ -1036,6 +1202,8 @@ func _scatter_rocks() -> void: await _veg_helper.scatter_rocks()
 # ════════════════════════════════════════════════════════════
 
 func _scatter_flora() -> void: await _veg_helper.scatter_flora()
+func _scatter_flora_essential() -> void: await _veg_helper.scatter_flora_essential()
+func _scatter_flora_deferred() -> void: await _veg_helper.scatter_flora_deferred()
 
 # ════════════════════════════════════════════════════════════
 #  DETALLES DEL RÍO

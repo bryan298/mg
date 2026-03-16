@@ -62,10 +62,10 @@ func build_terrain_mesh() -> void:
 						var x1: float = x0 + step
 						var z1: float = z0 + step
 
-						var h0: float = w.get_height(x0, z0)
-						var h1: float = w.get_height(x1, z0)
-						var h2: float = w.get_height(x0, z1)
-						var h3: float = w.get_height(x1, z1)
+						var h0: float = w.get_height_cached(x0, z0)
+						var h1: float = w.get_height_cached(x1, z0)
+						var h2: float = w.get_height_cached(x0, z1)
+						var h3: float = w.get_height_cached(x1, z1)
 
 						if h0 < -0.5 and h1 < -0.5 and h2 < -0.5 and h3 < -0.5:
 							continue
@@ -79,24 +79,19 @@ func build_terrain_mesh() -> void:
 							Vector3(x1, maxf(h3, -0.3), z1),
 						]
 
-						var col: Array[Color] = [
-							_boost_color(w._get_ground_color(x0, z0)),
-							_boost_color(w._get_ground_color(x1, z0)),
-							_boost_color(w._get_ground_color(x0, z1)),
-							_boost_color(w._get_ground_color(x1, z1)),
-						]
+						# UN color por quad (centro) — 75% menos noise que 4 colores
+						var flat_col: Color = _boost_color(
+							w._get_ground_color(x0 + step * 0.5, z0 + step * 0.5))
 
 						var n1: Vector3 = (p[1] - p[0]).cross(p[2] - p[0]).normalized()
-						var flat_col1: Color = _mix3(col[0], col[1], col[2])
-						st.set_normal(n1); st.set_color(flat_col1); st.add_vertex(p[0])
-						st.set_normal(n1); st.set_color(flat_col1); st.add_vertex(p[1])
-						st.set_normal(n1); st.set_color(flat_col1); st.add_vertex(p[2])
+						st.set_normal(n1); st.set_color(flat_col); st.add_vertex(p[0])
+						st.set_normal(n1); st.set_color(flat_col); st.add_vertex(p[1])
+						st.set_normal(n1); st.set_color(flat_col); st.add_vertex(p[2])
 
 						var n2: Vector3 = (p[3] - p[1]).cross(p[2] - p[1]).normalized()
-						var flat_col2: Color = _mix3(col[1], col[3], col[2])
-						st.set_normal(n2); st.set_color(flat_col2); st.add_vertex(p[1])
-						st.set_normal(n2); st.set_color(flat_col2); st.add_vertex(p[3])
-						st.set_normal(n2); st.set_color(flat_col2); st.add_vertex(p[2])
+						st.set_normal(n2); st.set_color(flat_col); st.add_vertex(p[1])
+						st.set_normal(n2); st.set_color(flat_col); st.add_vertex(p[3])
+						st.set_normal(n2); st.set_color(flat_col); st.add_vertex(p[2])
 
 				if not has_land:
 					continue
@@ -108,7 +103,8 @@ func build_terrain_mesh() -> void:
 				w._terrain_node.add_child(mi)
 				mi.create_trimesh_collision()
 
-				await w.get_tree().process_frame
+			# Yield por fila de chunks
+			await w.get_tree().process_frame
 
 		if OS.is_debug_build():
 			print("[World] 🗺️ Terreno: %d chunks (%dx%d), res=%d [GDScript]" % [

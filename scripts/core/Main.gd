@@ -134,6 +134,11 @@ func _ready() -> void:
 	var lo = get_node_or_null("/root/LoadingOverlay")
 	if lo:
 		lo.hide_loading()
+	
+	# 9. Flora visual deferred — césped, flores, hongos aparecen post-loading
+	# Se genera async sin bloquear gameplay (el mundo ya está jugable)
+	if world_generator and world_generator.has_method("generate_deferred_flora"):
+		world_generator.generate_deferred_flora()
 
 
 func _reset_global_resources() -> void:

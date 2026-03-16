@@ -26,7 +26,7 @@ func plant_forests() -> void:
 		var x: float = randf_range(5, ws - 5)
 		var z: float = randf_range(5, ws - 5)
 
-		if w._is_water(x, z): continue
+		if w.is_water_at(x, z): continue
 		if Vector2(x, z).distance_to(Vector2(w._center.x, w._center.z)) < 14.0: continue
 
 		var fv: float = w._forest_noise.get_noise_2d(x, z)
@@ -45,7 +45,7 @@ func plant_forests() -> void:
 		elif fv < -0.2: prob *= 0.15
 		if randf() > prob: continue
 
-		var h: float = w.get_height(x, z)
+		var h: float = w.get_height_cached(x, z)
 		if h > w.hill_height * 0.88: continue
 
 		var use_pine: bool = (biome == w.Biome.PINE_FOREST or biome == w.Biome.HIGHLANDS) and not w._pine_scenes.is_empty()
@@ -67,7 +67,7 @@ func plant_forests() -> void:
 		scene_transforms[scene_idx].append(xform)
 		placed += 1
 
-		if placed % 250 == 0:
+		if placed % 500 == 0:
 			await w.get_tree().process_frame
 
 		# Clumping: 20% de chance de plantar grupo de árboles cercanos
@@ -77,8 +77,8 @@ func plant_forests() -> void:
 				if placed >= w.tree_count: break
 				var cx: float = x + randf_range(-4.0, 4.0)
 				var cz: float = z + randf_range(-4.0, 4.0)
-				if w._is_water(cx, cz): continue
-				var ch: float = w.get_height(cx, cz)
+				if w.is_water_at(cx, cz): continue
+				var ch: float = w.get_height_cached(cx, cz)
 				var csc: float = sc * randf_range(0.5, 0.9)
 				var csy: float = csc * randf_range(0.85, 1.15)
 				var cbasis := Basis(Vector3.UP, randf() * TAU).scaled(Vector3(csc, csy, csc))
@@ -91,8 +91,8 @@ func plant_forests() -> void:
 
 		if not w._stump_scenes.is_empty() and randf() < 0.18:
 			var spos := Vector3(x + randf_range(-3, 3), 0, z + randf_range(-3, 3))
-			spos.y = w.get_height(spos.x, spos.z)
-			if not w._is_water(spos.x, spos.z):
+			spos.y = w.get_height_cached(spos.x, spos.z)
+			if not w.is_water_at(spos.x, spos.z):
 				var stump: Node3D = w._pick(w._stump_scenes).instantiate()
 				stump.position = spos
 				stump.rotation.y = randf() * TAU
@@ -101,8 +101,8 @@ func plant_forests() -> void:
 
 		if not w._log_scenes.is_empty() and randf() < 0.15 and fv > -0.1:
 			var lpos := Vector3(x + randf_range(-4, 4), 0, z + randf_range(-4, 4))
-			lpos.y = w.get_height(lpos.x, lpos.z)
-			if not w._is_water(lpos.x, lpos.z):
+			lpos.y = w.get_height_cached(lpos.x, lpos.z)
+			if not w.is_water_at(lpos.x, lpos.z):
 				var lg: Node3D = w._pick(w._log_scenes).instantiate()
 				lg.position = lpos
 				lg.rotation.y = randf() * TAU
@@ -149,7 +149,7 @@ func scatter_rocks() -> void:
 	for _g in range(groups):
 		var gx: float = randf_range(12, ws - 12)
 		var gz: float = randf_range(12, ws - 12)
-		if w._is_water(gx, gz): continue
+		if w.is_water_at(gx, gz): continue
 		if Vector2(gx, gz).distance_to(Vector2(w._center.x, w._center.z)) < 18.0: continue
 
 		var biome = w._get_biome(gx, gz)
@@ -158,14 +158,14 @@ func scatter_rocks() -> void:
 		for _r in range(randi_range(3, 8)):
 			var rx: float = gx + randf_range(-7, 7) if _r > 0 else gx
 			var rz: float = gz + randf_range(-7, 7) if _r > 0 else gz
-			if w._is_water(rx, rz): continue
+			if w.is_water_at(rx, rz): continue
 
 			var scene_idx: int = randi() % all_rocks.size()
 			var rs: float = randf_range(0.3, 1.0) * base_scale if _r > 0 else randf_range(1.2, 2.4) * base_scale
 			var rsy: float = rs * randf_range(0.7, 1.0)
 			var rot := Vector3(randf_range(-0.15, 0.15), randf() * TAU, randf_range(-0.15, 0.15))
 			var basis := Basis.from_euler(rot).scaled(Vector3(rs, rsy, rs))
-			var xform := Transform3D(basis, Vector3(rx, w.get_height(rx, rz), rz))
+			var xform := Transform3D(basis, Vector3(rx, w.get_height_cached(rx, rz), rz))
 
 			if not scene_transforms.has(scene_idx):
 				scene_transforms[scene_idx] = []
@@ -180,7 +180,7 @@ func scatter_rocks() -> void:
 	for _lr in range(loose_count):
 		var lx: float = randf_range(10, ws - 10)
 		var lz: float = randf_range(10, ws - 10)
-		if w._is_water(lx, lz): continue
+		if w.is_water_at(lx, lz): continue
 		if Vector2(lx, lz).distance_to(Vector2(w._center.x, w._center.z)) < 12.0: continue
 
 		var biome = w._get_biome(lx, lz)
@@ -198,7 +198,7 @@ func scatter_rocks() -> void:
 		var rs: float = randf_range(0.15, 0.55)
 		var rot := Vector3(randf_range(-0.2, 0.2), randf() * TAU, randf_range(-0.2, 0.2))
 		var basis := Basis.from_euler(rot).scaled(Vector3(rs, rs * randf_range(0.6, 1.0), rs))
-		var xform := Transform3D(basis, Vector3(lx, w.get_height(lx, lz), lz))
+		var xform := Transform3D(basis, Vector3(lx, w.get_height_cached(lx, lz), lz))
 
 		if not scene_transforms.has(scene_idx):
 			scene_transforms[scene_idx] = []
@@ -211,12 +211,12 @@ func scatter_rocks() -> void:
 			var rw: float = w._get_river_width(z) * 0.5
 			var side: float = [-1.0, 1.0][randi() % 2]
 			var rx: float = w._get_river_x(z) + (rw + randf_range(0.5, 5.0)) * side
-			if w._is_water(rx, z): continue
+			if w.is_water_at(rx, z): continue
 
 			var scene_idx: int = randi() % all_rocks.size()
 			var rs: float = randf_range(0.25, 0.75)
 			var basis := Basis(Vector3.UP, randf() * TAU).scaled(Vector3.ONE * rs)
-			var xform := Transform3D(basis, Vector3(rx, w.get_height(rx, z), z))
+			var xform := Transform3D(basis, Vector3(rx, w.get_height_cached(rx, z), z))
 
 			if not scene_transforms.has(scene_idx):
 				scene_transforms[scene_idx] = []
@@ -244,7 +244,7 @@ func scatter_rocks() -> void:
 				dist = 1.0 + (dist - 1.0) * sqrt(randf())
 				var drx: float = dep_pos.x + cos(angle) * dist
 				var drz: float = dep_pos.z + sin(angle) * dist
-				if w._is_water(drx, drz): continue
+				if w.is_water_at(drx, drz): continue
 				
 				var scene_idx: int = randi() % all_rocks.size()
 				# Rocas más grandes cerca del centro
@@ -252,7 +252,7 @@ func scatter_rocks() -> void:
 				var rs: float = randf_range(0.4, 1.2) * (0.6 + center_factor * 0.8)
 				var rot := Vector3(randf_range(-0.25, 0.25), randf() * TAU, randf_range(-0.25, 0.25))
 				var basis := Basis.from_euler(rot).scaled(Vector3(rs, rs * randf_range(0.5, 1.0), rs))
-				var drh: float = w.get_height(drx, drz)
+				var drh: float = w.get_height_cached(drx, drz)
 				var xform := Transform3D(basis, Vector3(drx, drh, drz))
 				
 				if not scene_transforms.has(scene_idx):
@@ -317,7 +317,7 @@ func place_river_details() -> void:
 
 
 func build_camp() -> void:
-	var camp_y: float = w.get_height(w._center.x, w._center.z)
+	var camp_y: float = w.get_height_cached(w._center.x, w._center.z)
 
 	if w._campfire_scene:
 		var fire: Node3D = w._campfire_scene.instantiate()
@@ -337,7 +337,7 @@ func build_camp() -> void:
 		var tx: float = w._center.x + 4
 		var tz: float = w._center.z - 3
 		var tent: Node3D = w._tent_scene.instantiate()
-		tent.position = Vector3(tx, w.get_height(tx, tz), tz)
+		tent.position = Vector3(tx, w.get_height_cached(tx, tz), tz)
 		tent.rotation.y = atan2(w._center.x - tx, w._center.z - tz)
 		tent.scale = Vector3.ONE * 1.6
 		w._camp_node.add_child(tent)
@@ -347,7 +347,7 @@ func build_camp() -> void:
 			var lx: float = w._center.x + cos(angle) * 3.5
 			var lz: float = w._center.z + sin(angle) * 3.5
 			var l: Node3D = w._log_scenes[0].instantiate()
-			l.position = Vector3(lx, w.get_height(lx, lz), lz)
+			l.position = Vector3(lx, w.get_height_cached(lx, lz), lz)
 			l.rotation.y = angle + PI * 0.5
 			l.scale = Vector3.ONE * 0.7
 			w._disable_shadows(l)
@@ -365,9 +365,9 @@ func place_berry_bushes() -> void:
 		for _a in range(40):
 			gx = randf_range(25, ws - 25)
 			gz = randf_range(25, ws - 25)
-			if w._is_water(gx, gz): continue
+			if w.is_water_at(gx, gz): continue
 			if Vector2(gx, gz).distance_to(Vector2(w._center.x, w._center.z)) < 20.0: continue
-			if w.get_height(gx, gz) > w.hill_height * 0.75: continue
+			if w.get_height_cached(gx, gz) > w.hill_height * 0.75: continue
 			var ok: bool = true
 			for other in w.berry_patches:
 				if Vector2(gx, gz).distance_to(Vector2(other.center.x, other.center.z)) < 30.0:
@@ -383,7 +383,7 @@ func place_berry_bushes() -> void:
 		for _b in range(bush_count):
 			var bx: float = gx + randf_range(-4, 4)
 			var bz: float = gz + randf_range(-4, 4)
-			var by: float = w.get_height(bx, bz)
+			var by: float = w.get_height_cached(bx, bz)
 
 			var scene: PackedScene = w._bush_scenes[randi() % w._bush_scenes.size()]
 			var bush: Node3D = scene.instantiate()
@@ -398,7 +398,7 @@ func place_berry_bushes() -> void:
 			bush_nodes.append(bush)
 
 		w.berry_patches.append({
-			"center": Vector3(gx, w.get_height(gx, gz), gz),
+			"center": Vector3(gx, w.get_height_cached(gx, gz), gz),
 			"bush_positions": bush_positions,
 			"bushes": bush_nodes,
 			"berries": randi_range(80, 120),
@@ -417,12 +417,24 @@ func place_berry_bushes() -> void:
 # ════════════════════════════════════════════════════════════
 
 func scatter_flora() -> void:
+	# Fase 1: Flora esencial (necesaria para gameplay — arbustos, palms, debris)
+	await scatter_flora_essential()
+	# Fase 2: Flora visual (puramente decorativa — césped, flores, hongos)
+	await scatter_flora_deferred()
+
+
+func scatter_flora_essential() -> void:
+	"""Flora que afecta gameplay: palms (madera), bushes (cobertura), debris (pickup)."""
 	_scatter_palms()
 	await w.get_tree().process_frame
 	_scatter_ground_bushes()
 	await w.get_tree().process_frame
 	_scatter_forest_debris()
 	await w.get_tree().process_frame
+
+
+func scatter_flora_deferred() -> void:
+	"""Flora puramente visual — se puede generar después de 'Mundo listo'."""
 	_scatter_grass()
 	await w.get_tree().process_frame
 	_scatter_flowers()
@@ -444,9 +456,9 @@ func _scatter_palms() -> void:
 		attempts += 1
 		var x: float = randf_range(5, ws - 5)
 		var z: float = randf_range(5, ws - 5)
-		var h: float = w.get_height(x, z)
+		var h: float = w.get_height_cached(x, z)
 		if h <= 0.0 or h > 0.6: continue
-		if w._is_water(x, z): continue
+		if w.is_water_at(x, z): continue
 		if w.river_enabled and not w._river_points.is_empty():
 			if w._get_river_dist(x, z) < 15.0: continue
 
@@ -467,8 +479,8 @@ func _scatter_palms() -> void:
 				if placed >= target_count: break
 				var cx: float = x + randf_range(-2.5, 2.5)
 				var cz: float = z + randf_range(-2.5, 2.5)
-				var ch: float = w.get_height(cx, cz)
-				if ch <= 0.0 or ch > 0.6 or w._is_water(cx, cz): continue
+				var ch: float = w.get_height_cached(cx, cz)
+				if ch <= 0.0 or ch > 0.6 or w.is_water_at(cx, cz): continue
 				var csc: float = sc * randf_range(0.6, 0.9)
 				var csy: float = csc * randf_range(0.8, 1.2)
 				var crot := Vector3(randf_range(-0.1, 0.1), randf() * TAU, randf_range(-0.1, 0.1))
@@ -511,9 +523,9 @@ func _scatter_forest_debris() -> void:
 		attempts += 1
 		var x: float = randf_range(8, ws - 8)
 		var z: float = randf_range(8, ws - 8)
-		if w._is_water(x, z): continue
+		if w.is_water_at(x, z): continue
 		if Vector2(x, z).distance_to(Vector2(w._center.x, w._center.z)) < 14.0: continue
-		var h: float = w.get_height(x, z)
+		var h: float = w.get_height_cached(x, z)
 		if h > w.hill_height * 0.82: continue
 
 		var biome = w._get_biome(x, z)
@@ -558,9 +570,9 @@ func _scatter_ground_bushes() -> void:
 		attempts += 1
 		var x: float = randf_range(5, ws - 5)
 		var z: float = randf_range(5, ws - 5)
-		if w._is_water(x, z): continue
+		if w.is_water_at(x, z): continue
 		if Vector2(x, z).distance_to(Vector2(w._center.x, w._center.z)) < 10.0: continue
-		var h: float = w.get_height(x, z)
+		var h: float = w.get_height_cached(x, z)
 		if h > w.hill_height * 0.85: continue
 
 		var biome = w._get_biome(x, z)
@@ -595,8 +607,8 @@ func _scatter_ground_bushes() -> void:
 				if placed >= target_count: break
 				var bx: float = x + randf_range(-3.0, 3.0)
 				var bz: float = z + randf_range(-3.0, 3.0)
-				if w._is_water(bx, bz): continue
-				var bh: float = w.get_height(bx, bz)
+				if w.is_water_at(bx, bz): continue
+				var bh: float = w.get_height_cached(bx, bz)
 				var bsc: float = sc * randf_range(0.4, 0.8)
 				var bbasis := Basis(Vector3.UP, randf() * TAU).scaled(Vector3(bsc, bsc * randf_range(0.7, 1.1), bsc))
 				var bxform := Transform3D(bbasis, Vector3(bx, bh - 0.03, bz))
@@ -641,12 +653,11 @@ func _scatter_grass() -> void:
 	var ws: float = w.world_size * 2.0
 
 	# ── 3 variantes de mechones: compacto, medio, alto ──
-	# Los parámetros están calibrados para ser VISIBLES desde cámara RTS isométrica
-	# blade_count, radius, blade_width, blade_height
+	# Más blades por clump = menos instancias necesarias para misma cobertura visual
 	var clump_meshes: Array[Mesh] = [
-		_build_grass_clump(8,  0.20, 0.10, 0.30),  # Variante corta y ancha
-		_build_grass_clump(10, 0.22, 0.09, 0.50),  # Variante media
-		_build_grass_clump(12, 0.24, 0.08, 0.70),  # Variante alta (como en la imagen)
+		_build_grass_clump(10, 0.24, 0.11, 0.32),  # Variante corta y ancha
+		_build_grass_clump(14, 0.26, 0.10, 0.52),  # Variante media
+		_build_grass_clump(16, 0.28, 0.09, 0.72),  # Variante alta
 	]
 
 	var mesh_transforms: Dictionary = {}
@@ -654,16 +665,17 @@ func _scatter_grass() -> void:
 		mesh_transforms[i] = []
 
 	var placed: int = 0
-	var target_count: int = 28000
+	# Menos instancias con clumps más grandes = misma cobertura, carga más rápida
+	var target_count: int = 18000
 	var attempts: int = 0
 
 	while placed < target_count and attempts < target_count * 3:
 		attempts += 1
 		var x: float = randf_range(3, ws - 3)
 		var z: float = randf_range(3, ws - 3)
-		if w._is_water(x, z): continue
+		if w.is_water_at(x, z): continue
 		if Vector2(x, z).distance_to(Vector2(w._center.x, w._center.z)) < 5.0: continue
-		var h: float = w.get_height(x, z)
+		var h: float = w.get_height_cached(x, z)
 		if h > w.hill_height * 0.92: continue
 		if h < 0.03: continue
 
@@ -746,8 +758,8 @@ func _scatter_grass() -> void:
 				if placed >= target_count: break
 				var cx: float = x + randf_range(-1.5, 1.5)
 				var cz: float = z + randf_range(-1.5, 1.5)
-				if w._is_water(cx, cz): continue
-				var ch: float = w.get_height(cx, cz)
+				if w.is_water_at(cx, cz): continue
+				var ch: float = w.get_height_cached(cx, cz)
 				if ch < 0.03: continue
 				var csc: float = sc * randf_range(0.6, 1.1)
 				var csy: float = csc * randf_range(0.8, 1.2)
@@ -761,7 +773,7 @@ func _scatter_grass() -> void:
 				mesh_transforms[c_idx].append({"xform": cxform, "color": ccol})
 				placed += 1
 
-		if placed % 4000 == 0:
+		if placed % 2500 == 0:
 			await w.get_tree().process_frame
 
 	var wind_shader := _create_grass_wind_shader()
@@ -979,9 +991,9 @@ func _scatter_flowers() -> void:
 		for _a in range(30):
 			gx = randf_range(10, ws - 10)
 			gz = randf_range(10, ws - 10)
-			if w._is_water(gx, gz): continue
+			if w.is_water_at(gx, gz): continue
 			if Vector2(gx, gz).distance_to(Vector2(w._center.x, w._center.z)) < 14.0: continue
-			if w.get_height(gx, gz) > w.hill_height * 0.75: continue
+			if w.get_height_cached(gx, gz) > w.hill_height * 0.75: continue
 			var biome = w._get_biome(gx, gz)
 			if biome == w.Biome.MEADOW and randf() < 0.75:
 				found = true; break
@@ -998,9 +1010,9 @@ func _scatter_flowers() -> void:
 		for _f in range(cluster_size):
 			var fx: float = gx + randf_range(-spread, spread)
 			var fz: float = gz + randf_range(-spread, spread)
-			if w._is_water(fx, fz): continue
+			if w.is_water_at(fx, fz): continue
 
-			var fh: float = w.get_height(fx, fz)
+			var fh: float = w.get_height_cached(fx, fz)
 			var scene_idx: int = randi() % w._flower_scenes.size()
 			var sc: float = randf_range(0.6, 1.3)
 			var rot_y: float = randf() * TAU
@@ -1051,9 +1063,9 @@ func _scatter_mushrooms() -> void:
 		attempts += 1
 		var x: float = randf_range(8, ws - 8)
 		var z: float = randf_range(8, ws - 8)
-		if w._is_water(x, z): continue
+		if w.is_water_at(x, z): continue
 		if Vector2(x, z).distance_to(Vector2(w._center.x, w._center.z)) < 14.0: continue
-		var h: float = w.get_height(x, z)
+		var h: float = w.get_height_cached(x, z)
 		if h > w.hill_height * 0.75: continue
 
 		var biome = w._get_biome(x, z)
@@ -1080,8 +1092,8 @@ func _scatter_mushrooms() -> void:
 			for _extra in range(randi_range(1, 3)):
 				var mx: float = x + randf_range(-1.5, 1.5)
 				var mz: float = z + randf_range(-1.5, 1.5)
-				if w._is_water(mx, mz): continue
-				var mh: float = w.get_height(mx, mz)
+				if w.is_water_at(mx, mz): continue
+				var mh: float = w.get_height_cached(mx, mz)
 				var msc: float = randf_range(0.3, 0.8)
 				var mbasis := Basis(Vector3.UP, randf() * TAU).scaled(Vector3(msc, msc, msc))
 				var mxform := Transform3D(mbasis, Vector3(mx, mh - 0.01, mz))
@@ -1125,9 +1137,9 @@ func _scatter_ground_plants() -> void:
 		attempts += 1
 		var x: float = randf_range(6, ws - 6)
 		var z: float = randf_range(6, ws - 6)
-		if w._is_water(x, z): continue
+		if w.is_water_at(x, z): continue
 		if Vector2(x, z).distance_to(Vector2(w._center.x, w._center.z)) < 13.0: continue
-		var h: float = w.get_height(x, z)
+		var h: float = w.get_height_cached(x, z)
 		if h > w.hill_height * 0.80: continue
 
 		var biome = w._get_biome(x, z)
