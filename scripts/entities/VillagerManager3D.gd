@@ -58,11 +58,10 @@ func _ready() -> void:
 	# Conectar al ciclo de días para envejecimiento y embarazos
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.ensure_ready()
-		_gm = svc.game_manager
-		_bm = svc.building_manager
-	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
-	if not _bm: _bm = get_node_or_null("/root/Main/BuildingManager")
+		svc.inject(self, {"_gm": "game_manager", "_bm": "building_manager"})
+	else:
+		_gm = get_node_or_null("/root/GameManager3D")
+		_bm = get_node_or_null("/root/Main/BuildingManager")
 	if _gm:
 		_gm.connect("day_changed", _on_day_changed)
 	
@@ -269,8 +268,8 @@ func _on_day_changed(_day: int) -> void:
 			baby.needs.age = 0.5 # Recién nacido
 			baby.home_pos = mother.home_pos
 			baby.home_ref = mother.home_ref
-			if not mother.home_ref.is_empty() and mother.home_ref.has("occupants"):
-				mother.home_ref["occupants"].append(baby)
+			if mother.home_ref != null:
+				mother.home_ref.occupants.append(baby)
 	# Reubicar aldeanos a mejores casas si hay espacio
 	_rehouse_villagers()
 
@@ -283,12 +282,12 @@ func _rehouse_villagers() -> void:
 	# Obtener lista de casas disponibles (excluyendo camp si es posible)
 	var available_houses: Array = []
 	for b in bm.placed_buildings:
-		if b.get("type", "") in ["hut", "house", "stone_house"] and b.get("active", false):
+		if b.type in ["hut", "house", "stone_house"] and b.active:
 			# Bug #65 fix: usar housing_total si existe (parcelas con bonus)
-			var max_cap: int = b.get("housing_total", 0)
+			var max_cap: int = b.housing_total
 			if max_cap <= 0:
-				max_cap = b.get("data", {}).get("provides", {}).get("housing", 4)
-			var current_occ: int = b.get("occupants", []).size()
+				max_cap = b.data.get("provides", {}).get("housing", 4)
+			var current_occ: int = b.occupants.size()
 			if current_occ < max_cap:
 				available_houses.append({"building": b, "space": max_cap - current_occ})
 	
@@ -298,26 +297,26 @@ func _rehouse_villagers() -> void:
 		if not is_instance_valid(v) or not v.is_alive: continue
 		if available_houses.is_empty(): break
 		
-		var current_home: Dictionary = v.home_ref
+		var current_home = v.home_ref
 		var move_reason: String = ""
 		
 		# Decidir si debe mudarse
 		if current_home.is_empty():
 			move_reason = "no tenía hogar"
-		elif current_home.get("type", "") == "camp":
+		elif current_home.type == "camp":
 			move_reason = "dejó el campamento"
 		elif current_home.has("occupants") and current_home.has("data"):
 			# Bug #94 fix: usar housing_total (incluye bonus de parcela)
-			var max_c: int = current_home.get("housing_total", 0)
+			var max_c: int = current_home.housing_total
 			if max_c <= 0:
-				max_c = current_home["data"].get("provides", {}).get("housing", 4)
-			if current_home["occupants"].size() > max_c:
+				max_c = current_home.data.get("provides", {}).get("housing", 4)
+			if current_home.occupants.size() > max_c:
 				move_reason = "su casa estaba saturada"
 				
 		if move_reason != "":
 			# Tomar la primera casa disponible
 			var target = available_houses[0]
-			var house: Dictionary = target["building"]
+			var house = target["building"]
 			
 			# Quitar de la casa vieja
 			if not current_home.is_empty() and current_home.has("occupants"):
@@ -343,14 +342,14 @@ func _spawn_initial_villagers() -> void:
 	"""Crear la familia inicial y asignarlos al campamento (respetando límite de housing)."""
 	# Buscar el camp building
 	var bm = _bm
-	var camp_building: Dictionary = {}
+	var camp_building = null
 	var camp_housing: int = 3  # Default
 	if bm:
 		for b in bm.placed_buildings:
-			if b["type"] == "camp" and b["active"]:
+			if b.type == "camp" and b.active:
 				camp_building = b
 				# Obtener housing del catálogo
-				var cat_data: Dictionary = b.get("data", {})
+				var cat_data: Dictionary = b.data
 				camp_housing = cat_data.get("provides", {}).get("housing", 3)
 				break
 	
@@ -388,12 +387,12 @@ func _spawn_initial_villagers() -> void:
 		var v = spawn_villager(spawn_pos)
 		
 		# Asignar al camp como hogar SOLO si hay espacio
-		if not camp_building.is_empty() and v:
-			var current_occ: int = camp_building.get("occupants", []).size()
+		if camp_building != null and v:
+			var current_occ: int = camp_building.occupants.size()
 			if current_occ < camp_housing:
 				v.home_pos = _camp_pos + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
 				v.home_ref = camp_building
-				camp_building["occupants"].append(v)
+				camp_building.occupants.append(v)
 			else:
 				# Sin hogar — home_ref queda vacío
 				v.home_pos = _camp_pos
@@ -586,18 +585,18 @@ func load_villagers(data: Array) -> void:
 	# Buscar campamento para asignarlos
 	if not _bm: _bm = get_node_or_null("/root/Main/BuildingManager")
 	var bm = _bm
-	var camp_building: Dictionary = {}
+	var camp_building = null
 	if bm:
 		# SCALE-4: use index for O(1) camp lookup
 		var camps: Array = bm.get_buildings_of_type("camp") if bm.has_method("get_buildings_of_type") else []
 		for b in camps:
-			if b["active"]:
+			if b.active:
 				camp_building = b
 				break
-		if camp_building.is_empty():
+		if (camp_building == null):
 			# Fallback for backwards compat
 			for b in bm.placed_buildings:
-				if b["type"] == "camp" and b["active"]:
+				if b.type == "camp" and b.active:
 					camp_building = b
 					break
 	
@@ -631,11 +630,11 @@ func load_villagers(data: Array) -> void:
 		
 		# Bug #17 fix: Solo asignar al campamento si el aldeano NO tiene casa después del deserialize
 		# Bug #73: deserialize ya reconecta home_ref via home_building_idx
-		if villager.home_ref.is_empty() and not camp_building.is_empty():
+		if (villager.home_ref == null) and camp_building != null:
 			villager.home_pos = _camp_pos + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
 			villager.home_ref = camp_building
-			if villager not in camp_building.get("occupants", []): # Bug #93 fix: era 'self'
-				camp_building["occupants"].append(villager)
+			if villager not in camp_building.occupants: # Bug #93 fix: era 'self'
+				camp_building.occupants.append(villager)
 	
 	# Actualizar display de población
 	if _gm:

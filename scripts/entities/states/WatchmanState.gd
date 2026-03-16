@@ -47,13 +47,13 @@ func enter() -> void:
 	_original_y = villager.global_position.y
 	
 	# Verificar que tiene workplace válido (torre)
-	if villager.workplace_ref.is_empty() or not villager.workplace_ref.get("active", false):
+	if (villager.workplace_ref == null) or not villager.workplace_ref.active:
 		villager.job = "idle"
-		villager.workplace_ref = {}
+		villager.workplace_ref = null
 		return
 	
 	# Caminar hacia la torre primero
-	villager._target_pos = villager.workplace_ref["position"]
+	villager._target_pos = villager.workplace_ref.position
 	phase = Phase.CLIMBING
 	villager.state = villager.State.WATCHMAN_CLIMBING
 	
@@ -73,9 +73,9 @@ func exit() -> void:
 
 func physics_update(delta: float) -> VillagerState:
 	# Validar torre
-	if villager.workplace_ref.is_empty() or not villager.workplace_ref.get("active", false):
+	if (villager.workplace_ref == null) or not villager.workplace_ref.active:
 		villager.job = "idle"
-		villager.workplace_ref = {}
+		villager.workplace_ref = null
 		if OS.is_debug_build():
 			print("[🗼 %s] Torre destruida → Idle" % villager.villager_name)
 		return IdleState.new(villager)
@@ -151,7 +151,7 @@ func _phase_guarding(delta: float) -> VillagerState:
 		return IdleState.new(villager)
 	
 	# Si desactivaron guardia nocturna durante la noche → bajar a dormir
-	if villager.is_bed_time() and not villager.workplace_ref.get("night_guard", false):
+	if villager.is_bed_time() and not villager.workplace_ref.night_guard:
 		if OS.is_debug_build():
 			print("[🗼 %s] Guardia nocturna desactivada → baja a dormir" % villager.villager_name)
 		villager.state_timer = 1.0
@@ -179,7 +179,7 @@ func _phase_guarding(delta: float) -> VillagerState:
 
 func _scan_for_threats() -> void:
 	"""Escanear amenazas y notificar al AlarmSystem si encuentra algo."""
-	var tower_pos: Vector3 = villager.workplace_ref.get("position", villager.global_position)
+	var tower_pos: Vector3 = villager.workplace_ref.position
 	
 	# BUG-M4 fix: usar EntityTracker en vez de get_nodes_in_group
 	var tracker = villager._tracker
@@ -222,7 +222,7 @@ func _scan_for_threats() -> void:
 
 func _find_nearest_enemy():
 	"""Encontrar el enemigo más cercano dentro del rango de ataque."""
-	var tower_pos: Vector3 = villager.workplace_ref.get("position", villager.global_position)
+	var tower_pos: Vector3 = villager.workplace_ref.position
 	var best_target = null
 	var best_dist: float = ATTACK_RANGE
 	
@@ -271,7 +271,7 @@ func _attack_target(target) -> void:
 	if not is_instance_valid(target): return
 	
 	# Rotar hacia el objetivo
-	var tower_pos: Vector3 = villager.workplace_ref.get("position", villager.global_position)
+	var tower_pos: Vector3 = villager.workplace_ref.position
 	var dir: Vector2 = Vector2(
 		target.global_position.x - tower_pos.x,
 		target.global_position.z - tower_pos.z

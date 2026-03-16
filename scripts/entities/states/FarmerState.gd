@@ -92,7 +92,7 @@ func enter() -> void:
 		_farm_mgr = villager.get_node_or_null("/root/Main/FarmManager")
 	
 	# Determinar farm_idx del workplace
-	if _farm_mgr and not villager.workplace_ref.is_empty():
+	if _farm_mgr and villager.workplace_ref != null:
 		_current_farm_idx = _farm_mgr.get_farm_for_building(villager.workplace_ref)
 	
 	# Si tiene cosecha de un ciclo interrumpido, llevarla primero
@@ -106,7 +106,7 @@ func enter() -> void:
 		if OS.is_debug_build():
 			print("[🌾 %s] Enter: buscando tarea (workplace=%s farm=%d)" % [
 				villager.villager_name,
-				"Sí" if not villager.workplace_ref.is_empty() else "NO",
+				"Sí" if villager.workplace_ref != null else "NO",
 				_current_farm_idx])
 
 
@@ -117,24 +117,24 @@ func exit() -> void:
 
 
 func _get_hut_pos() -> Vector3:
-	if not villager.workplace_ref.is_empty():
-		return villager.workplace_ref.get("position", villager._camp_pos)
+	if villager.workplace_ref != null:
+		return villager.workplace_ref.position
 	return villager._camp_pos
 
 
 func _get_hut_stored_food() -> int:
-	if villager.workplace_ref.is_empty(): return 0
-	return villager.workplace_ref.get("stored", {}).get("food", 0)
+	if (villager.workplace_ref == null): return 0
+	return villager.workplace_ref.stored.get("food", 0)
 
 func _get_hut_max_food() -> int:
-	if villager.workplace_ref.is_empty(): return 40
-	return villager.workplace_ref.get("data", {}).get("storage", {}).get("food", 40)
+	if (villager.workplace_ref == null): return 40
+	return villager.workplace_ref.data.get("storage", {}).get("food", 40)
 
 func _deposit_food_in_hut(amount: int) -> void:
-	if villager.workplace_ref.is_empty(): return
-	var stored: Dictionary = villager.workplace_ref.get("stored", {})
+	if (villager.workplace_ref == null): return
+	var stored: Dictionary = villager.workplace_ref.stored
 	stored["food"] = stored.get("food", 0) + amount
-	villager.workplace_ref["stored"] = stored
+	villager.workplace_ref.stored = stored
 
 func _should_transport_to_granary() -> bool:
 	return _get_hut_stored_food() >= TRANSPORT_THRESHOLD
@@ -142,11 +142,11 @@ func _should_transport_to_granary() -> bool:
 
 func physics_update(delta: float) -> VillagerState:
 	# Validar workplace
-	if villager.workplace_ref.is_empty() or not villager.workplace_ref.get("active", false):
+	if (villager.workplace_ref == null) or not villager.workplace_ref.active:
 		if OS.is_debug_build():
 			print("[🌾 %s] Granja inválida → Idle" % villager.villager_name)
 		villager.job = "idle"
-		villager.workplace_ref = {}
+		villager.workplace_ref = null
 		return IdleState.new(villager)
 	
 	var prev_phase: Phase = phase
@@ -269,13 +269,13 @@ func _phase_walk_to_plot(delta: float) -> VillagerState:
 		var farm_mgr = _farm_mgr  # BUG-13 fix: usar cache en vez de get_node_or_null
 		if not farm_mgr: return IdleState.new(villager)
 		
-		var plot: Dictionary = farm_mgr._get_plot(_current_farm_idx, _current_plot_idx)
+		var plot = farm_mgr._get_plot(_current_farm_idx, _current_plot_idx)
 		if plot.is_empty():
 			phase = Phase.SEARCH
 			return null
 		
 		_action_timer = 0.0
-		match plot["state"]:
+		match plot.state:
 			farm_mgr.PlotState.READY:
 				phase = Phase.HARVESTING
 			farm_mgr.PlotState.ROTTEN:
@@ -532,7 +532,7 @@ func _start_granary_transport() -> VillagerState:
 		phase = Phase.IDLE_AT_HUT
 		return null
 	
-	var granary: Dictionary = bm.get_nearest_building(_get_hut_pos(), "granary")
+	var granary = bm.get_nearest_building(_get_hut_pos(), "granary")
 	if granary.is_empty():
 		if not _alert_sent:
 			_send_alert("⚠️ Construye un Granero para guardar la cosecha")
@@ -547,9 +547,9 @@ func _start_granary_transport() -> VillagerState:
 		phase = Phase.SEARCH
 		return null
 	
-	var stored: Dictionary = villager.workplace_ref.get("stored", {})
+	var stored: Dictionary = villager.workplace_ref.stored
 	stored["food"] = stored.get("food", 0) - take
-	villager.workplace_ref["stored"] = stored
+	villager.workplace_ref.stored = stored
 	
 	villager.inventory["food"] = take
 	villager._target_pos = granary["position"]

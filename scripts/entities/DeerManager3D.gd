@@ -36,15 +36,12 @@ func _ready() -> void:
 	
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.ensure_ready()
-		_world = svc.world_generator
-		_gm = svc.game_manager
-	if not _world:
+		svc.inject(self, {"_world": "world_generator", "_gm": "game_manager", "_tracker": "entity_tracker"})
+	else:
 		_world = get_tree().get_first_node_in_group("world")
-	if not _world:
-		_world = get_node_or_null("/root/Main/WorldGenerator")
-	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
-	_tracker = get_node_or_null("/root/EntityTracker")
+		if not _world: _world = get_node_or_null("/root/Main/WorldGenerator")
+		_gm = get_node_or_null("/root/GameManager3D")
+		_tracker = get_node_or_null("/root/EntityTracker")
 	
 	if _world:
 		_spawn_initial_deer()

@@ -37,17 +37,15 @@ func _ready() -> void:
 	# Obtener referencias vía Services
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.ensure_ready()
-		_vm = svc.villager_manager
-		_gm = svc.game_manager
-		_world = svc.world_generator
+		svc.inject(self, {"_vm": "villager_manager", "_gm": "game_manager", "_world": "world_generator"})
+	else:
+		_gm = get_node_or_null("/root/GameManager3D")
 	var main = get_node_or_null("/root/Main")
 	if main:
 		if not _vm: _vm = main.get_node_or_null("VillagerManager")
-		_tm = main.get_node_or_null("TreeManager")
-		_bpm = main.get_node_or_null("BerryPatchManager")
-		_rm = main.get_node_or_null("RockManager")
-	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
+		if not _tm: _tm = main.get_node_or_null("TreeManager")
+		if not _bpm: _bpm = main.get_node_or_null("BerryPatchManager")
+		if not _rm: _rm = main.get_node_or_null("RockManager")
 
 
 func _process(_delta: float) -> void:
@@ -239,7 +237,7 @@ func _detect_target_at(world_pos: Vector3) -> Dictionary:
 
 func _execute_order(order: Dictionary) -> void:
 	var order_type: String = order.get("type", "move")
-	var target_pos: Vector3 = order.get("position", Vector3.ZERO)
+	var target_pos: Vector3 = order.position
 	var count: int = 0
 	
 	for i in selected_villagers.size():

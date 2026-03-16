@@ -44,7 +44,7 @@ enum PlotState {
 }
 
 ## ═══ ESTADO ═══
-var farms: Array[Dictionary] = []
+var farms: Array = []  # Array[FarmInstance]
 var seeds: Dictionary = {}     # Inventario de semillas: {"wheat": 8, "carrot": 6, ...}
 var _world: Node3D = null
 var _gm: Node = null   # PERF-F1: cached GameManager
@@ -69,16 +69,12 @@ func initialize() -> void:
 	
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.ensure_ready()
-		_world = svc.world_generator
-		_gm = svc.game_manager
-		_ws = svc.weather_system
-	if not _world:
+		svc.inject(self, {"_world": "world_generator", "_gm": "game_manager", "_ws": "weather_system"})
+	else:
 		_world = get_tree().get_first_node_in_group("world")
-	if not _world:
-		_world = get_node_or_null("/root/Main/WorldGenerator")
-	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
-	if not _ws: _ws = get_node_or_null("/root/Main/WeatherSystem")
+		if not _world: _world = get_node_or_null("/root/Main/WorldGenerator")
+		_gm = get_node_or_null("/root/GameManager3D")
+		_ws = get_node_or_null("/root/Main/WeatherSystem")
 	
 	# Conectar al GameManager
 	if _gm:
@@ -125,107 +121,107 @@ func _on_day_changed(_day: int) -> void:
 	var season_decay_mult: float = SEASON_MOISTURE_DECAY.get(current_season, 1.0)
 	
 	for farm in farms:
-		for plot in farm["plots"]:
+		for plot in farm.plots:
 			_tick_plot(plot, current_day, current_season, is_raining, season_decay_mult, farm)
 	
 	if OS.is_debug_build() and not farms.is_empty():
 		var total_plots: int = 0
 		var growing: int = 0; var ready_count: int = 0
 		for f in farms:
-			for p in f["plots"]:
+			for p in f.plots:
 				total_plots += 1
-				if p["state"] == PlotState.GROWING: growing += 1
-				elif p["state"] == PlotState.READY: ready_count += 1
+				if p.state == PlotState.GROWING: growing += 1
+				elif p.state == PlotState.READY: ready_count += 1
 		if growing > 0 or ready_count > 0:
 			print("[Farm] 📊 Día %d: %d parcelas | %d creciendo | %d listas" % [
 				current_day, total_plots, growing, ready_count])
 
 
-func _tick_plot(plot: Dictionary, _current_day: int, current_season: int, 
-		is_raining: bool, season_decay_mult: float, farm: Dictionary) -> void:
+func _tick_plot(plot, _current_day: int, current_season: int, 
+		is_raining: bool, season_decay_mult: float, farm) -> void:
 	"""Procesar una parcela individual en el tick diario."""
 	
 	# ── 1. Decaimiento de humedad ──
 	var decay: int = int(MOISTURE_DECAY_PER_DAY * season_decay_mult)
-	plot["moisture"] = maxi(plot["moisture"] - decay, 0)
+	plot.moisture = maxi(plot.moisture - decay, 0)
 	
 	# ── 2. Lluvia (determinística, NO aleatoria) ──
 	if is_raining:
-		plot["moisture"] = mini(plot["moisture"] + RAIN_MOISTURE_BONUS, 100)
+		plot.moisture = mini(plot.moisture + RAIN_MOISTURE_BONUS, 100)
 	
 	# Variable de crop compartida entre ramas (evita re-declaración en if/elif)
 	var crop: Dictionary = {}
-	if plot["crop_type"] != "":
-		crop = CropDatabase.get_crop(plot["crop_type"])
+	if plot.crop_type != "":
+		crop = CropDatabase.get_crop(plot.crop_type)
 	
 	# ── 3. Crecimiento ──
-	if plot["state"] == PlotState.PLANTED or plot["state"] == PlotState.GROWING:
+	if plot.state == PlotState.PLANTED or plot.state == PlotState.GROWING:
 		if crop.is_empty():
-			plot["state"] = PlotState.FALLOW
-			plot["dirty"] = true
+			plot.state = PlotState.FALLOW
+			plot.dirty = true
 			return
 		
 		# Validar temporada — si NO es válida, crecimiento se PAUSA (no muere)
 		var valid_season: bool = current_season in crop["seasons"]
 		# Validar humedad
-		var enough_water: bool = plot["moisture"] >= crop["water_need"]
+		var enough_water: bool = plot.moisture >= crop["water_need"]
 		
 		if valid_season and enough_water:
-			plot["growth_day"] += 1  # Exactamente +1 (int, jamás float)
-			if plot["state"] == PlotState.PLANTED:
-				plot["state"] = PlotState.GROWING
+			plot.growth_day += 1  # Exactamente +1 (int, jamás float)
+			if plot.state == PlotState.PLANTED:
+				plot.state = PlotState.GROWING
 			
 			# ¿Listo para cosechar?
-			if plot["growth_day"] >= crop["grow_days"]:
-				plot["state"] = PlotState.READY
-				plot["days_ready"] = 0
-				var farm_idx: int = farm.get("farm_idx", 0)
-				var plot_idx: int = farm["plots"].find(plot)
-				crop_ready.emit(farm_idx, plot_idx, plot["crop_type"])
+			if plot.growth_day >= crop["grow_days"]:
+				plot.state = PlotState.READY
+				plot.days_ready = 0
+				var farm_idx: int = farm.farm_idx
+				var plot_idx: int = farm.plots.find(plot)
+				crop_ready.emit(farm_idx, plot_idx, plot.crop_type)
 				if _gm:
 					_gm.game_notification.emit("%s %s listo para cosechar" % [
 							crop.get("icon", "🌱"), crop.get("name", "Cultivo")], "success")
 		
-		plot["dirty"] = true
+		plot.dirty = true
 		# Si no crece: NO muere — solo se pausa (diseño anti-frustración)
 	
 	# ── 4. Pudrición ──
-	elif plot["state"] == PlotState.READY:
-		plot["days_ready"] += 1
+	elif plot.state == PlotState.READY:
+		plot.days_ready += 1
 		if not crop.is_empty():
 			# Advertencia antes de pudrirse
-			var days_left: int = crop["rot_days"] - plot["days_ready"]
+			var days_left: int = crop["rot_days"] - plot.days_ready
 			if days_left == 1 and _gm:
 				_gm.game_notification.emit("⚠️ %s %s se pudrirá mañana!" % [
 						crop.get("icon", "🌱"), crop.get("name", "Cultivo")], "warning")
 			
-			if plot["days_ready"] >= crop["rot_days"]:
-				plot["state"] = PlotState.ROTTEN
-				var farm_idx: int = farm.get("farm_idx", 0)
-				var plot_idx: int = farm["plots"].find(plot)
-				crop_rotted.emit(farm_idx, plot_idx, plot["crop_type"])
+			if plot.days_ready >= crop["rot_days"]:
+				plot.state = PlotState.ROTTEN
+				var farm_idx: int = farm.farm_idx
+				var plot_idx: int = farm.plots.find(plot)
+				crop_rotted.emit(farm_idx, plot_idx, plot.crop_type)
 				if _gm:
 					_gm.game_notification.emit("💀 %s %s se ha podrido" % [
 							crop.get("icon", "🌱"), crop.get("name", "Cultivo")], "danger")
 		
-		plot["dirty"] = true
+		plot.dirty = true
 	
 	# ── 5. Regeneración de fertilidad (barbecho) ──
-	elif plot["state"] == PlotState.FALLOW:
-		if plot["fertility"] < 100:
-			plot["fertility"] = mini(plot["fertility"] + FERTILITY_REGEN_FALLOW, 100)
-			plot["dirty"] = true
+	elif plot.state == PlotState.FALLOW:
+		if plot.fertility < 100:
+			plot.fertility = mini(plot.fertility + FERTILITY_REGEN_FALLOW, 100)
+			plot.dirty = true
 	
 	# ── 6. Auto-clear de cultivos podridos ──
-	elif plot["state"] == PlotState.ROTTEN:
-		plot["days_ready"] += 1
+	elif plot.state == PlotState.ROTTEN:
+		plot.days_ready += 1
 		var rot_days: int = crop.get("rot_days", 3) if not crop.is_empty() else 3
-		if plot["days_ready"] >= rot_days + ROTTEN_AUTO_CLEAR_DAYS:
-			plot["state"] = PlotState.FALLOW
-			plot["crop_type"] = ""
-			plot["growth_day"] = 0
-			plot["days_ready"] = 0
-			plot["dirty"] = true
+		if plot.days_ready >= rot_days + ROTTEN_AUTO_CLEAR_DAYS:
+			plot.state = PlotState.FALLOW
+			plot.crop_type = ""
+			plot.growth_day = 0
+			plot.days_ready = 0
+			plot.dirty = true
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -268,10 +264,10 @@ func _get_rain_hours_info() -> Dictionary:
 ##  CREAR GRANJA (cuando BuildingManager coloca una)
 ## ═══════════════════════════════════════════════════════════
 
-func _on_building_placed(building: Dictionary) -> void:
+func _on_building_placed(building) -> void:
 	"""Detectar cuando se construye un edificio tipo 'farm'."""
-	if building.get("type", "") != "farm": return
-	if not building.get("active", false): return
+	if building.type != "farm": return
+	if not building.active: return
 	if _deserializing: return  # No crear granjas duplicadas durante load
 	
 	# Evitar duplicados: si ya existe una granja para este building, no crear otra
@@ -280,12 +276,12 @@ func _on_building_placed(building: Dictionary) -> void:
 	create_farm(building)
 
 
-func create_farm(building: Dictionary) -> int:
+func create_farm(building) -> int:
 	"""Crear una granja nueva asociada a un edificio.
 	Retorna el farm_idx."""
-	var size_x: int = building.get("data", {}).get("farm_size_x", 4)
-	var size_z: int = building.get("data", {}).get("farm_size_z", 4)
-	var pos: Vector3 = building.get("position", Vector3.ZERO)
+	var size_x: int = building.data.get("farm_size_x", 4)
+	var size_z: int = building.data.get("farm_size_z", 4)
+	var pos: Vector3 = building.position
 	
 	# Offset del campo: detrás del edificio
 	var field_center: Vector3 = pos + Vector3(0, 0, size_z * PLOT_SPACING * 0.5 + 2.0)
@@ -293,19 +289,13 @@ func create_farm(building: Dictionary) -> int:
 		field_center.y = _world.get_height(field_center.x, field_center.z)
 	
 	var farm_idx: int = farms.size()
-	var farm: Dictionary = {
-		"building_ref": building,
-		"position": field_center,
-		"size_x": size_x,
-		"size_z": size_z,
-		"spacing": PLOT_SPACING,
-		"plots": [],
-		"node": null,
-		"selected_crop": "",          # Cultivo elegido por el jugador
-		"auto_plant": false,          # Si el granjero siembra automáticamente
-		"last_rotation_category": "", # Última categoría cosechada (para rotación)
-		"farm_idx": farm_idx,
-	}
+	var farm := FarmInstance.new()
+	farm.building_ref = building
+	farm.position = field_center
+	farm.size_x = size_x
+	farm.size_z = size_z
+	farm.spacing = PLOT_SPACING
+	farm.farm_idx = farm_idx
 	
 	# Crear parcelas en grid
 	var half_x: float = (size_x - 1) * PLOT_SPACING * 0.5
@@ -322,31 +312,23 @@ func create_farm(building: Dictionary) -> int:
 				world_pos.y = _world.get_height(world_pos.x, world_pos.z)
 				local_pos.y = world_pos.y - field_center.y
 			
-			var plot: Dictionary = {
-				"grid_x": gx,
-				"grid_z": gz,
-				"world_pos": world_pos,
-				"local_pos": local_pos,
-				"state": PlotState.FALLOW,
-				"crop_type": "",
-				"growth_day": 0,
-				"moisture": 50,
-				"fertility": 100,
-				"days_ready": 0,
-				"planted_season": -1,
-				"planted_day": -1,
-				"last_watered_day": -1,
-				"last_crop_category": "",  # Para rotación
-				"dirty": true,
-			}
-			farm["plots"].append(plot)
+			var plot := FarmPlot.new()
+			plot.grid_x = gx
+			plot.grid_z = gz
+			plot.world_pos = world_pos
+			plot.local_pos = local_pos
+			plot.state = PlotState.FALLOW
+			plot.moisture = 50
+			plot.fertility = 100
+			plot.dirty = true
+			farm.plots.append(plot)
 	
 	farms.append(farm)
 	
 	# Crear visual
 	var farm_node: Node3D = FarmVisuals.create_farm_node(farm, _world)
 	add_child(farm_node)
-	farm["node"] = farm_node
+	farm.node = farm_node
 	
 	farm_created.emit(farm_idx)
 	
@@ -363,23 +345,23 @@ func create_farm(building: Dictionary) -> int:
 
 func till_plot(farm_idx: int, plot_idx: int) -> bool:
 	"""Arar una parcela (FALLOW → TILLED)."""
-	var plot: Dictionary = _get_plot(farm_idx, plot_idx)
+	var plot = _get_plot(farm_idx, plot_idx)
 	if plot.is_empty(): return false
-	if plot["state"] != PlotState.FALLOW and plot["state"] != PlotState.ROTTEN: return false
+	if plot.state != PlotState.FALLOW and plot.state != PlotState.ROTTEN: return false
 	
-	plot["state"] = PlotState.TILLED
-	plot["crop_type"] = ""
-	plot["growth_day"] = 0
-	plot["days_ready"] = 0
-	plot["dirty"] = true
+	plot.state = PlotState.TILLED
+	plot.crop_type = ""
+	plot.growth_day = 0
+	plot.days_ready = 0
+	plot.dirty = true
 	return true
 
 
 func plant_crop(farm_idx: int, plot_idx: int, crop_type: String) -> bool:
 	"""Sembrar un cultivo (TILLED → PLANTED). Consume semillas."""
-	var plot: Dictionary = _get_plot(farm_idx, plot_idx)
+	var plot = _get_plot(farm_idx, plot_idx)
 	if plot.is_empty(): return false
-	if plot["state"] != PlotState.TILLED: return false
+	if plot.state != PlotState.TILLED: return false
 	
 	var crop: Dictionary = CropDatabase.get_crop(crop_type)
 	if crop.is_empty(): return false
@@ -391,7 +373,7 @@ func plant_crop(farm_idx: int, plot_idx: int, crop_type: String) -> bool:
 		return false
 	
 	# Validar fertilidad
-	if plot["fertility"] < MIN_FERTILITY_TO_PLANT:
+	if plot.fertility < MIN_FERTILITY_TO_PLANT:
 		if _gm:
 			_gm.game_notification.emit("❌ Suelo agotado — deja en barbecho para regenerar", "danger")
 		return false
@@ -406,76 +388,76 @@ func plant_crop(farm_idx: int, plot_idx: int, crop_type: String) -> bool:
 	seeds[crop_type] -= seed_cost
 	
 	# Consumir fertilidad
-	plot["fertility"] = maxi(plot["fertility"] - crop.get("fertility_cost", 5), 0)
+	plot.fertility = maxi(plot.fertility - crop.get("fertility_cost", 5), 0)
 	
 	# Plantar
-	plot["state"] = PlotState.PLANTED
-	plot["crop_type"] = crop_type
-	plot["growth_day"] = 0
-	plot["days_ready"] = 0
-	plot["moisture"] = maxi(plot["moisture"], 30)  # Humedad mínima al plantar
-	plot["planted_season"] = _gm.season if _gm else 0
-	plot["planted_day"] = _gm.day if _gm else 1
-	plot["dirty"] = true
+	plot.state = PlotState.PLANTED
+	plot.crop_type = crop_type
+	plot.growth_day = 0
+	plot.days_ready = 0
+	plot.moisture = maxi(plot.moisture, 30)  # Humedad mínima al plantar
+	plot.planted_season = _gm.season if _gm else 0
+	plot.planted_day = _gm.day if _gm else 1
+	plot.dirty = true
 	
 	return true
 
 
 func water_plot(farm_idx: int, plot_idx: int) -> bool:
 	"""Regar una parcela manualmente."""
-	var plot: Dictionary = _get_plot(farm_idx, plot_idx)
+	var plot = _get_plot(farm_idx, plot_idx)
 	if plot.is_empty(): return false
-	if plot["state"] == PlotState.FALLOW: return false
+	if plot.state == PlotState.FALLOW: return false
 	
 	# Prevenir doble riego en el mismo día
 	var today: int = _gm.day if _gm else 0
-	if plot["last_watered_day"] == today: return false
+	if plot.last_watered_day == today: return false
 	
-	plot["moisture"] = mini(plot["moisture"] + WATERING_AMOUNT, 100)
-	plot["last_watered_day"] = today
-	plot["dirty"] = true
+	plot.moisture = mini(plot.moisture + WATERING_AMOUNT, 100)
+	plot.last_watered_day = today
+	plot.dirty = true
 	return true
 
 
 func harvest_plot(farm_idx: int, plot_idx: int) -> Dictionary:
 	"""Cosechar una parcela (READY → FALLOW). Retorna info de cosecha."""
-	var plot: Dictionary = _get_plot(farm_idx, plot_idx)
+	var plot = _get_plot(farm_idx, plot_idx)
 	if plot.is_empty(): return {}
-	if plot["state"] != PlotState.READY: return {}
+	if plot.state != PlotState.READY: return {}
 	
-	var crop: Dictionary = CropDatabase.get_crop(plot["crop_type"])
+	var crop: Dictionary = CropDatabase.get_crop(plot.crop_type)
 	if crop.is_empty(): return {}
 	
 	# Calcular rendimiento
 	var base_yield: int = randi_range(crop["yield_min"], crop["yield_max"])
 	
 	# Bonus de fertilidad (0-100% escala linealmente)
-	var fertility_mult: float = clampf(float(plot["fertility"]) / 100.0, 0.5, 1.5)
+	var fertility_mult: float = clampf(float(plot.fertility) / 100.0, 0.5, 1.5)
 	
 	# Bonus de rotación
 	var rotation_mult: float = CropDatabase.calculate_rotation_bonus(
 		crop.get("rotation_category", ""),
-		plot.get("last_crop_category", ""))
+		plot.last_crop_category)
 	
 	# Bonus de humedad promedio (0-100 → 0.7-1.3)
-	var moisture_mult: float = clampf(float(plot["moisture"]) / 100.0 * 0.6 + 0.7, 0.7, 1.3)
+	var moisture_mult: float = clampf(float(plot.moisture) / 100.0 * 0.6 + 0.7, 0.7, 1.3)
 	
 	var final_yield: int = maxi(1, int(base_yield * fertility_mult * rotation_mult * moisture_mult))
 	
 	# Semillas de vuelta (30% de la cosecha se convierte en semillas)
 	var seed_return: int = maxi(1, int(final_yield * 0.3))
-	seeds[plot["crop_type"]] = seeds.get(plot["crop_type"], 0) + seed_return
+	seeds[plot.crop_type] = seeds.get(plot.crop_type, 0) + seed_return
 	
 	# Guardar categoría de rotación
-	plot["last_crop_category"] = crop.get("rotation_category", "")
+	plot.last_crop_category = crop.get("rotation_category", "")
 	
 	# Resetear parcela
-	plot["state"] = PlotState.FALLOW
-	var harvested_type: String = plot["crop_type"]
-	plot["crop_type"] = ""
-	plot["growth_day"] = 0
-	plot["days_ready"] = 0
-	plot["dirty"] = true
+	plot.state = PlotState.FALLOW
+	var harvested_type: String = plot.crop_type
+	plot.crop_type = ""
+	plot.growth_day = 0
+	plot.days_ready = 0
+	plot.dirty = true
 	
 	var result: Dictionary = {
 		"crop_type": harvested_type,
@@ -496,22 +478,22 @@ func harvest_plot(farm_idx: int, plot_idx: int) -> Dictionary:
 
 func clear_rotten(farm_idx: int, plot_idx: int) -> bool:
 	"""Limpiar parcela podrida manualmente (ROTTEN → FALLOW)."""
-	var plot: Dictionary = _get_plot(farm_idx, plot_idx)
+	var plot = _get_plot(farm_idx, plot_idx)
 	if plot.is_empty(): return false
-	if plot["state"] != PlotState.ROTTEN: return false
+	if plot.state != PlotState.ROTTEN: return false
 	
-	plot["state"] = PlotState.FALLOW
-	plot["crop_type"] = ""
-	plot["growth_day"] = 0
-	plot["days_ready"] = 0
-	plot["dirty"] = true
+	plot.state = PlotState.FALLOW
+	plot.crop_type = ""
+	plot.growth_day = 0
+	plot.days_ready = 0
+	plot.dirty = true
 	return true
 
 
 func set_farm_crop(farm_idx: int, crop_type: String) -> void:
 	"""Elegir qué cultivo se siembra en esta granja (decisión del jugador)."""
 	if farm_idx < 0 or farm_idx >= farms.size(): return
-	farms[farm_idx]["selected_crop"] = crop_type
+	farms[farm_idx].selected_crop = crop_type
 	
 	if OS.is_debug_build():
 		var crop_name_str: String = CropDatabase.get_crop_name(crop_type) if crop_type != "" else "Ninguno"
@@ -525,9 +507,9 @@ func set_farm_crop(farm_idx: int, crop_type: String) -> void:
 func get_plot_needing_harvest(farm_idx: int) -> int:
 	"""Encontrar parcela lista para cosechar. Retorna plot_idx o -1."""
 	if farm_idx < 0 or farm_idx >= farms.size(): return -1
-	var plots: Array = farms[farm_idx]["plots"]
+	var plots: Array = farms[farm_idx].plots
 	for i in plots.size():
-		if plots[i]["state"] == PlotState.READY and not _is_reserved(farm_idx, i):
+		if plots[i].state == PlotState.READY and not _is_reserved(farm_idx, i):
 			return i
 	return -1
 
@@ -536,13 +518,13 @@ func get_plot_needing_water(farm_idx: int) -> int:
 	"""Encontrar parcela que necesita agua. Retorna plot_idx o -1."""
 	if farm_idx < 0 or farm_idx >= farms.size(): return -1
 	var today: int = _gm.day if _gm else 0
-	var plots: Array = farms[farm_idx]["plots"]
+	var plots: Array = farms[farm_idx].plots
 	for i in plots.size():
-		var p: Dictionary = plots[i]
-		if p["state"] in [PlotState.PLANTED, PlotState.GROWING]:
-			var crop: Dictionary = CropDatabase.get_crop(p["crop_type"])
-			if not crop.is_empty() and p["moisture"] < crop["water_need"]:
-				if p["last_watered_day"] != today and not _is_reserved(farm_idx, i):
+		var p = plots[i]
+		if p.state in [PlotState.PLANTED, PlotState.GROWING]:
+			var crop: Dictionary = CropDatabase.get_crop(p.crop_type)
+			if not crop.is_empty() and p.moisture < crop["water_need"]:
+				if p.last_watered_day != today and not _is_reserved(farm_idx, i):
 					return i
 	return -1
 
@@ -550,9 +532,9 @@ func get_plot_needing_water(farm_idx: int) -> int:
 func get_plot_needing_till(farm_idx: int) -> int:
 	"""Encontrar parcela en barbecho. Retorna plot_idx o -1."""
 	if farm_idx < 0 or farm_idx >= farms.size(): return -1
-	var plots: Array = farms[farm_idx]["plots"]
+	var plots: Array = farms[farm_idx].plots
 	for i in plots.size():
-		if plots[i]["state"] == PlotState.FALLOW and not _is_reserved(farm_idx, i):
+		if plots[i].state == PlotState.FALLOW and not _is_reserved(farm_idx, i):
 			return i
 	return -1
 
@@ -560,7 +542,7 @@ func get_plot_needing_till(farm_idx: int) -> int:
 func get_plot_needing_plant(farm_idx: int) -> int:
 	"""Encontrar parcela arada sin sembrar. Retorna plot_idx o -1."""
 	if farm_idx < 0 or farm_idx >= farms.size(): return -1
-	var selected_crop: String = farms[farm_idx].get("selected_crop", "")
+	var selected_crop: String = farms[farm_idx].selected_crop
 	if selected_crop.is_empty(): return -1
 	if seeds.get(selected_crop, 0) <= 0: return -1
 	
@@ -568,10 +550,10 @@ func get_plot_needing_plant(farm_idx: int) -> int:
 	if _gm and not CropDatabase.is_valid_season(selected_crop, _gm.season):
 		return -1
 	
-	var plots: Array = farms[farm_idx]["plots"]
+	var plots: Array = farms[farm_idx].plots
 	for i in plots.size():
-		if plots[i]["state"] == PlotState.TILLED:
-			if plots[i]["fertility"] >= MIN_FERTILITY_TO_PLANT and not _is_reserved(farm_idx, i):
+		if plots[i].state == PlotState.TILLED:
+			if plots[i].fertility >= MIN_FERTILITY_TO_PLANT and not _is_reserved(farm_idx, i):
 				return i
 	return -1
 
@@ -579,24 +561,24 @@ func get_plot_needing_plant(farm_idx: int) -> int:
 func get_plot_needing_clear(farm_idx: int) -> int:
 	"""Encontrar parcela podrida que necesita limpieza."""
 	if farm_idx < 0 or farm_idx >= farms.size(): return -1
-	var plots: Array = farms[farm_idx]["plots"]
+	var plots: Array = farms[farm_idx].plots
 	for i in plots.size():
-		if plots[i]["state"] == PlotState.ROTTEN and not _is_reserved(farm_idx, i):
+		if plots[i].state == PlotState.ROTTEN and not _is_reserved(farm_idx, i):
 			return i
 	return -1
 
 
 func get_plot_world_pos(farm_idx: int, plot_idx: int) -> Vector3:
 	"""Posición mundo de una parcela."""
-	var plot: Dictionary = _get_plot(farm_idx, plot_idx)
+	var plot = _get_plot(farm_idx, plot_idx)
 	if plot.is_empty(): return Vector3.ZERO
-	return plot.get("world_pos", Vector3.ZERO)
+	return plot.world_pos
 
 
-func get_farm_for_building(building: Dictionary) -> int:
+func get_farm_for_building(building) -> int:
 	"""Encontrar farm_idx asociado a un building."""
 	for i in farms.size():
-		if farms[i].get("building_ref", {}) == building:
+		if farms[i].building_ref == building:
 			return i
 	return -1
 
@@ -604,27 +586,27 @@ func get_farm_for_building(building: Dictionary) -> int:
 func get_farm_info(farm_idx: int) -> Dictionary:
 	"""Info de la granja para UI."""
 	if farm_idx < 0 or farm_idx >= farms.size(): return {}
-	var farm: Dictionary = farms[farm_idx]
-	var total: int = farm["plots"].size()
+	var farm = farms[farm_idx]
+	var total: int = farm.plots.size()
 	var fallow: int = 0; var tilled: int = 0; var planted: int = 0
 	var growing: int = 0; var ready_count: int = 0; var rotten: int = 0
 	var avg_moisture: float = 0.0; var avg_fertility: float = 0.0
 	
-	for p in farm["plots"]:
-		match p["state"]:
+	for p in farm.plots:
+		match p.state:
 			PlotState.FALLOW: fallow += 1
 			PlotState.TILLED: tilled += 1
 			PlotState.PLANTED: planted += 1
 			PlotState.GROWING: growing += 1
 			PlotState.READY: ready_count += 1
 			PlotState.ROTTEN: rotten += 1
-		avg_moisture += p["moisture"]
-		avg_fertility += p["fertility"]
+		avg_moisture += p.moisture
+		avg_fertility += p.fertility
 	
 	avg_moisture /= maxf(total, 1)
 	avg_fertility /= maxf(total, 1)
 	
-	var selected: String = farm.get("selected_crop", "")
+	var selected: String = farm.selected_crop
 	return {
 		"farm_idx": farm_idx,
 		"total_plots": total,
@@ -672,7 +654,7 @@ func _update_dirty_visuals() -> void:
 	const FARM_LOD_INVISIBLE: float = 120.0  # > 120m: ocultar granja completa
 	
 	for farm in farms:
-		var farm_node: Node3D = farm.get("node")
+		var farm_node: Node3D = farm.node
 		if not is_instance_valid(farm_node): continue
 		
 		# Distancia al farm
@@ -686,7 +668,7 @@ func _update_dirty_visuals() -> void:
 		elif not farm_node.visible:
 			farm_node.visible = true
 		
-		var plots: Array = farm["plots"]
+		var plots: Array = farm.plots
 		var hide_crops: bool = farm_dist > FARM_LOD_HIDE_CROPS
 		
 		for i in plots.size():
@@ -698,16 +680,16 @@ func _update_dirty_visuals() -> void:
 			if crop_vis:
 				crop_vis.visible = not hide_crops
 			
-			if not plots[i].get("dirty", false): continue
+			if not plots[i].dirty: continue
 			if hide_crops: continue  # No gastar CPU en visuals ocultos
-			plots[i]["dirty"] = false
+			plots[i].dirty = false
 			FarmVisuals.update_plot_visual(plot_node, plots[i])
 		
 		# Actualizar label de granja (solo si visible y cerca)
 		if farm_dist < FARM_LOD_HIDE_CROPS:
 			var lbl: Label3D = farm_node.get_node_or_null("FarmLabel")
 			if lbl:
-				var info: Dictionary = get_farm_info(farm.get("farm_idx", 0))
+				var info: Dictionary = get_farm_info(farm.farm_idx)
 				var crop_name: String = info.get("selected_crop_name", "Sin seleccionar")
 				lbl.text = "🌾 Granja — %s\n💧%d%% 🌿%d%%" % [
 					crop_name, info.get("avg_moisture", 0), info.get("avg_fertility", 0)]
@@ -758,9 +740,9 @@ func _is_reserved(farm_idx: int, plot_idx: int) -> bool:
 ##  HELPERS
 ## ═══════════════════════════════════════════════════════════
 
-func _get_plot(farm_idx: int, plot_idx: int) -> Dictionary:
+func _get_plot(farm_idx: int, plot_idx: int):
 	if farm_idx < 0 or farm_idx >= farms.size(): return {}
-	var plots: Array = farms[farm_idx]["plots"]
+	var plots: Array = farms[farm_idx].plots
 	if plot_idx < 0 or plot_idx >= plots.size(): return {}
 	return plots[plot_idx]
 
@@ -773,27 +755,27 @@ func serialize() -> Dictionary:
 	var farms_data: Array = []
 	for farm in farms:
 		var plots_data: Array = []
-		for p in farm["plots"]:
+		for p in farm.plots:
 			plots_data.append({
-				"grid_x": p["grid_x"],
-				"grid_z": p["grid_z"],
-				"state": p["state"],
-				"crop_type": p["crop_type"],
-				"growth_day": p["growth_day"],
-				"moisture": p["moisture"],
-				"fertility": p["fertility"],
-				"days_ready": p["days_ready"],
-				"planted_season": p["planted_season"],
-				"planted_day": p["planted_day"],
-				"last_watered_day": p["last_watered_day"],
-				"last_crop_category": p.get("last_crop_category", ""),
+				"grid_x": p.grid_x,
+				"grid_z": p.grid_z,
+				"state": p.state,
+				"crop_type": p.crop_type,
+				"growth_day": p.growth_day,
+				"moisture": p.moisture,
+				"fertility": p.fertility,
+				"days_ready": p.days_ready,
+				"planted_season": p.planted_season,
+				"planted_day": p.planted_day,
+				"last_watered_day": p.last_watered_day,
+				"last_crop_category": p.last_crop_category,
 			})
 		farms_data.append({
-			"position": {"x": farm["position"].x, "y": farm["position"].y, "z": farm["position"].z},
-			"size_x": farm["size_x"],
-			"size_z": farm["size_z"],
-			"selected_crop": farm.get("selected_crop", ""),
-			"last_rotation_category": farm.get("last_rotation_category", ""),
+			"position": {"x": farm.position.x, "y": farm.position.y, "z": farm.position.z},
+			"size_x": farm.size_x,
+			"size_z": farm.size_z,
+			"selected_crop": farm.selected_crop,
+			"last_rotation_category": farm.last_rotation_category,
 			"plots": plots_data,
 		})
 	return {
@@ -806,7 +788,7 @@ func deserialize(data: Dictionary) -> void:
 	_deserializing = true
 	# Limpiar granjas existentes
 	for farm in farms:
-		var node = farm.get("node")
+		var node = farm.node
 		if is_instance_valid(node):
 			node.queue_free()
 	farms.clear()
@@ -826,26 +808,21 @@ func deserialize(data: Dictionary) -> void:
 		var size_z: int = fd.get("size_z", 4)
 		
 		var farm_idx: int = farms.size()
-		var farm: Dictionary = {
-			"building_ref": {},
-			"position": pos,
-			"size_x": size_x,
-			"size_z": size_z,
-			"spacing": PLOT_SPACING,
-			"plots": [],
-			"node": null,
-			"selected_crop": fd.get("selected_crop", ""),
-			"last_rotation_category": fd.get("last_rotation_category", ""),
-			"farm_idx": farm_idx,
-		}
+		var farm := FarmInstance.new()
+		farm.position = pos
+		farm.size_x = size_x
+		farm.size_z = size_z
+		farm.spacing = PLOT_SPACING
+		farm.selected_crop = fd.get("selected_crop", "")
+		farm.last_rotation_category = fd.get("last_rotation_category", "")
+		farm.farm_idx = farm_idx
 		
 		# Reconectar building_ref
 		if bm:
 			for b in bm.placed_buildings:
-				if b.get("type", "") == "farm" and b.get("active", false):
-					var b_pos: Vector3 = b.get("position", Vector3.ZERO)
-					if b_pos.distance_to(pos) < 15.0:
-						farm["building_ref"] = b
+				if b.type == "farm" and b.active:
+					if b.position.distance_to(pos) < 15.0:
+						farm.building_ref = b
 						break
 		
 		# Restaurar parcelas
@@ -866,42 +843,41 @@ func deserialize(data: Dictionary) -> void:
 				world_pos.y = _world.get_height(world_pos.x, world_pos.z)
 				local_pos.y = world_pos.y - pos.y
 			
-			# Validar estado al deserializar — prevenir estado inválido
+			# Validar estado al deserializar
 			var saved_state: int = pd.get("state", PlotState.FALLOW)
 			if saved_state < 0 or saved_state > PlotState.ROTTEN:
 				saved_state = PlotState.FALLOW
 			
-			var plot: Dictionary = {
-				"grid_x": gx,
-				"grid_z": gz,
-				"world_pos": world_pos,
-				"local_pos": local_pos,
-				"state": saved_state,
-				"crop_type": pd.get("crop_type", ""),
-				"growth_day": pd.get("growth_day", 0),
-				"moisture": clampi(pd.get("moisture", 50), 0, 100),
-				"fertility": clampi(pd.get("fertility", 100), 0, 100),
-				"days_ready": pd.get("days_ready", 0),
-				"planted_season": pd.get("planted_season", -1),
-				"planted_day": pd.get("planted_day", -1),
-				"last_watered_day": pd.get("last_watered_day", -1),
-				"last_crop_category": pd.get("last_crop_category", ""),
-				"dirty": true,  # Forzar re-render visual
-			}
+			var plot := FarmPlot.new()
+			plot.grid_x = gx
+			plot.grid_z = gz
+			plot.world_pos = world_pos
+			plot.local_pos = local_pos
+			plot.state = saved_state
+			plot.crop_type = pd.get("crop_type", "")
+			plot.growth_day = pd.get("growth_day", 0)
+			plot.moisture = clampi(pd.get("moisture", 50), 0, 100)
+			plot.fertility = clampi(pd.get("fertility", 100), 0, 100)
+			plot.days_ready = pd.get("days_ready", 0)
+			plot.planted_season = pd.get("planted_season", -1)
+			plot.planted_day = pd.get("planted_day", -1)
+			plot.last_watered_day = pd.get("last_watered_day", -1)
+			plot.last_crop_category = pd.get("last_crop_category", "")
+			plot.dirty = true
 			
 			# Validar: si tiene cultivo pero estado es FALLOW, resetear
-			if plot["crop_type"] != "" and plot["state"] == PlotState.FALLOW:
-				plot["crop_type"] = ""
-				plot["growth_day"] = 0
+			if plot.crop_type != "" and plot.state == PlotState.FALLOW:
+				plot.crop_type = ""
+				plot.growth_day = 0
 			
-			farm["plots"].append(plot)
+			farm.plots.append(plot)
 		
 		farms.append(farm)
 		
 		# Crear visual
 		var farm_node: Node3D = FarmVisuals.create_farm_node(farm, _world)
 		add_child(farm_node)
-		farm["node"] = farm_node
+		farm.node = farm_node
 	
 	if OS.is_debug_build():
 		print("[Farm] 🔄 Deserializado: %d granjas, semillas=%s" % [farms.size(), str(seeds)])

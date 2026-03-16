@@ -222,16 +222,16 @@ func _validate_position(pos: Vector3) -> bool:
 	
 	if _bm:
 		for b in _bm.placed_buildings:
-			if not b["active"]: continue
-			if b["type"] == "road": continue  # Los caminos NO bloquean por distancia
+			if not b.active: continue
+			if b.type == "road": continue  # Los caminos NO bloquean por distancia
 			var d: float = Vector2(pos.x, pos.z).distance_to(
-				Vector2(b["position"].x, b["position"].z))
+				Vector2(b.position.x, b.position.z))
 			if d < MIN_DIST_BUILDINGS:
 				return false
 		# También verificar contra sitios en construcción
 		for site in _bm.construction_sites:
 			var d: float = Vector2(pos.x, pos.z).distance_to(
-				Vector2(site["position"].x, site["position"].z))
+				Vector2(site.position.x, site.position.z))
 			if d < MIN_DIST_BUILDINGS:
 				return false
 	
@@ -357,7 +357,7 @@ func _confirm_placement(pos: Vector3) -> void:
 	var final_rotation: float = _ghost.rotation.y if _ghost else _ghost_rotation
 	
 	if _bm:
-		var site: Dictionary = _bm.place_blueprint(btype, pos, final_rotation)
+		var site = _bm.place_blueprint(btype, pos, final_rotation)
 		if site.is_empty():
 			return
 	

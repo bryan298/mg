@@ -30,21 +30,21 @@ func cache_services() -> void:
 	if not _fm: _fm = h.get_node_or_null("/root/Main/FoodManager")
 
 
-func show_building_info(building: Dictionary) -> void:
+func show_building_info(building) -> void:
 	h._selected_villager = null
 	h._selected_building = building
 	h._panel_visible = true
 	h._villager_panel.visible = true
 	
-	var data: Dictionary = building.get("data", {})
-	var is_camp: bool = building.get("type", "") == "camp"
+	var data: Dictionary = building.data
+	var is_camp: bool = building.type == "camp"
 	
 	h._vp_name.text = "%s %s" % [data.get("icon", "🏠"), data.get("name", "Edificio")]
-	h._vp_job.text = "Tipo: %s" % building.get("type", "?")
+	h._vp_job.text = "Tipo: %s" % building.type
 	h._vp_trait.text = data.get("description", "") if data.has("description") else ""
 	
 	var status_parts: Array[String] = []
-	if building.get("active", false):
+	if building.active:
 		status_parts.append("✅ Activo")
 	else:
 		status_parts.append("❌ Inactivo")
@@ -69,24 +69,24 @@ func show_building_info(building: Dictionary) -> void:
 	if not is_camp:
 		_build_worker_controls(building)
 		# Panel de granja: selector de cultivo
-		if building.get("type", "") == "farm":
+		if building.type == "farm":
 			_build_farm_crop_selector(building)
 		# Botón de guardia nocturna (solo torre vigía)
-		if building.get("type", "") == "watchtower" and building.get("active", false):
+		if building.type == "watchtower" and building.active:
 			_build_night_guard_button(building)
 		# Botón de demolición
 		_build_demolish_button(building)
 
 
-func refresh_building_info(building: Dictionary) -> void:
+func refresh_building_info(building) -> void:
 	"""Actualizar solo textos del panel, SIN recrear botones (evita parpadeo)."""
 	if building.is_empty(): return
 	
-	var data: Dictionary = building.get("data", {})
-	var is_camp: bool = building.get("type", "") == "camp"
+	var data: Dictionary = building.data
+	var is_camp: bool = building.type == "camp"
 	
 	var status_parts: Array[String] = []
-	if building.get("active", false):
+	if building.active:
 		status_parts.append("✅ Activo")
 	else:
 		status_parts.append("❌ Inactivo")
@@ -100,7 +100,7 @@ func refresh_building_info(building: Dictionary) -> void:
 	
 	# Actualizar controles de trabajadores existentes sin recrearlos
 	if not is_camp:
-		var max_w: int = data.get("max_workers", data.get("workers", 0))
+		var max_w: int = data.get("max_workers", data.workers)
 		if max_w > 0:
 			var bm_node = _bm
 			var current_max: int = max_w
@@ -114,13 +114,13 @@ func refresh_building_info(building: Dictionary) -> void:
 			if lbl_c: lbl_c.text = "🛠️ %d" % current_max
 
 
-func _build_camp_status(parts: Array[String], building: Dictionary) -> void:
+func _build_camp_status(parts: Array[String], building) -> void:
 	var gm = _gm  # PERF-U1 + BUG-U2 fix: was 4x get_node_or_null with copy-paste bug
 	if gm:
 		parts.append("")
 		parts.append("━━━ 📦 Materias Primas ━━━")
-		var stored: Dictionary = building.get("stored", {})
-		var caps: Dictionary = building.get("data", {}).get("storage", {})
+		var stored: Dictionary = building.stored
+		var caps: Dictionary = building.data.get("storage", {})
 		parts.append("  🪵 Madera: %d/%d" % [stored.get("wood", 0), caps.get("wood", 40)])
 		parts.append("  🪨 Piedra: %d/%d" % [stored.get("stone", 0), caps.get("stone", 40)])
 	
@@ -156,7 +156,7 @@ func _build_camp_status(parts: Array[String], building: Dictionary) -> void:
 		var total_food: int = gm.resources.get("food", 0) if gm else fm.get_total_food_count()
 		parts.append("  🍴 Total: %d" % total_food)
 	
-	var pantry: Dictionary = building.get("pantry", {})
+	var pantry: Dictionary = building.pantry
 	if not pantry.is_empty():
 		if pantry.get("water", 0) > 0:
 			parts.append("  💧 Agua: %d" % pantry["water"])
@@ -180,16 +180,16 @@ func _build_camp_status(parts: Array[String], building: Dictionary) -> void:
 	if bm_node: parts.append("  🏠 Viviendas: %d" % bm_node.get_housing_cap())
 
 
-func _build_other_status(parts: Array[String], building: Dictionary, data: Dictionary) -> void:
-	var occs: Array = building.get("occupants", [])
+func _build_other_status(parts: Array[String], building, data: Dictionary) -> void:
+	var occs: Array = building.occupants
 	if not occs.is_empty():
 		var provides: Dictionary = data.get("provides", {})
 		var max_housing: int = provides.get("housing", 0)
 		parts.append("👥 %d/%d ocupantes" % [occs.size(), max_housing])
 	
 	# Trabajadores asignados
-	var workers: Array = building.get("workers", [])
-	var max_w: int = data.get("workers", 0)
+	var workers: Array = building.workers
+	var max_w: int = data.workers
 	if max_w > 0:
 		var valid_w: int = 0
 		for w in workers:
@@ -202,12 +202,12 @@ func _build_other_status(parts: Array[String], building: Dictionary, data: Dicti
 				parts.append("   🪓 %s" % w.villager_name)
 	
 	# ═══ PANEL ESPECIAL DE GRANJA ═══
-	var btype: String = building.get("type", "")
+	var btype: String = building.type
 	if btype == "farm":
 		_build_farm_status(parts, building, data)
 		return
 	
-	var pantry: Dictionary = building.get("pantry", {})
+	var pantry: Dictionary = building.pantry
 	if btype in ["hut", "house", "stone_house"] and not pantry.is_empty():
 		var cap: Dictionary = data.get("storage", {})
 		parts.append("--- Alacena ---")
@@ -220,7 +220,7 @@ func _build_other_status(parts: Array[String], building: Dictionary, data: Dicti
 		if pantry.get("wood", 0) > 0: parts.append("🪵 Leña: %d" % pantry["wood"])
 		if pantry.get("food", 0) > 0: parts.append("🍖 Comida: %d" % pantry["food"])
 	
-	var stored: Dictionary = building.get("stored", {})
+	var stored: Dictionary = building.stored
 	if not stored.is_empty() and btype not in ["house", "stone_house"]:
 		var storage_data: Dictionary = data.get("storage", {})
 		var FOOD_TYPES: Array[String] = [
@@ -271,7 +271,7 @@ func _build_other_status(parts: Array[String], building: Dictionary, data: Dicti
 		h._selected_building = building
 
 
-func _build_farm_status(parts: Array[String], building: Dictionary, data: Dictionary) -> void:
+func _build_farm_status(parts: Array[String], building, data: Dictionary) -> void:
 	"""Mostrar info detallada de la granja estilo Farthest Frontier."""
 	var farm_mgr = _fm
 	if not farm_mgr:
@@ -288,7 +288,7 @@ func _build_farm_status(parts: Array[String], building: Dictionary, data: Dictio
 	if info.is_empty(): return
 	
 	# Almacén local
-	var stored: Dictionary = building.get("stored", {})
+	var stored: Dictionary = building.stored
 	var food_stored: int = stored.get("food", 0)
 	var food_cap: int = data.get("storage", {}).get("food", 40)
 	parts.append("🍖 Comida: %d/%d" % [food_stored, food_cap])
@@ -334,7 +334,7 @@ func _build_farm_status(parts: Array[String], building: Dictionary, data: Dictio
 			parts.append("  %s %s: %d" % [crop.get("icon", "🌱"), crop.get("name", ct), count])
 
 
-func _build_farm_crop_selector(building: Dictionary) -> void:
+func _build_farm_crop_selector(building) -> void:
 	"""Crear botones para seleccionar cultivo (se agrega al inv_container)."""
 	var farm_mgr = _fm
 	if not farm_mgr: return
@@ -434,14 +434,14 @@ func _on_crop_selected(farm_idx: int, crop_type: String) -> void:
 				"%s Cultivo seleccionado: %s" % [crop.get("icon", "🌱"), crop.get("name", "")], "success")
 	
 	# Refrescar panel
-	if not h._selected_building.is_empty():
+	if h._selected_building != null:
 		show_building_info(h._selected_building)
 
 
-func _build_worker_controls(building: Dictionary) -> void:
+func _build_worker_controls(building) -> void:
 	"""Crear botones +/- trabajadores para edificios productivos."""
-	var data: Dictionary = building.get("data", {})
-	var absolute_max: int = data.get("max_workers", data.get("workers", 0))
+	var data: Dictionary = building.data
+	var absolute_max: int = data.get("max_workers", data.workers)
 	if absolute_max <= 0: return # No tiene trabajadores
 	
 	var bm_node = _bm
@@ -449,7 +449,7 @@ func _build_worker_controls(building: Dictionary) -> void:
 	if bm_node and bm_node.has_method("get_max_workers"):
 		current_max = bm_node.get_max_workers(building)
 	
-	var current_workers: Array = building.get("workers", [])
+	var current_workers: Array = building.workers
 	var valid_count: int = 0
 	for w in current_workers:
 		if is_instance_valid(w) and w.is_alive:
@@ -540,7 +540,7 @@ func _build_worker_controls(building: Dictionary) -> void:
 	h._inv_container.add_child(hint_lbl)
 
 
-func _on_worker_change(building: Dictionary, delta: int) -> void:
+func _on_worker_change(building, delta: int) -> void:
 	"""Callback de botones +/- trabajadores."""
 	var bm_node = _bm
 	if not bm_node or not bm_node.has_method("set_max_workers"): return
@@ -553,13 +553,13 @@ func _on_worker_change(building: Dictionary, delta: int) -> void:
 	refresh_building_info(building)
 
 
-func _build_night_guard_button(building: Dictionary) -> void:
+func _build_night_guard_button(building) -> void:
 	"""Agregar botón de guardia nocturna para torres de vigía."""
 	var sep := HSeparator.new()
 	sep.add_theme_color_override("separator", Color(0.2, 0.3, 0.5, 0.4))
 	h._inv_container.add_child(sep)
 	
-	var is_night_guard: bool = building.get("night_guard", false)
+	var is_night_guard: bool = building.night_guard
 	
 	var btn := Button.new()
 	btn.name = "NightGuardBtn"
@@ -600,10 +600,10 @@ func _build_night_guard_button(building: Dictionary) -> void:
 	h._inv_container.add_child(info)
 
 
-func _on_toggle_night_guard(building: Dictionary) -> void:
+func _on_toggle_night_guard(building) -> void:
 	"""Toggle guardia nocturna en la torre."""
-	building["night_guard"] = not building.get("night_guard", false)
-	var is_on: bool = building["night_guard"]
+	building.night_guard = not building.night_guard
+	var is_on: bool = building.night_guard
 	
 	var gm = _gm
 	if gm:
@@ -616,10 +616,10 @@ func _on_toggle_night_guard(building: Dictionary) -> void:
 	h._show_building_info(building)
 
 
-func _build_demolish_button(building: Dictionary) -> void:
+func _build_demolish_button(building) -> void:
 	"""Agregar botón de demolición al panel del edificio."""
-	if building.get("type", "") == "camp": return
-	if not building.get("active", false): return
+	if building.type == "camp": return
+	if not building.active: return
 	
 	# Separador
 	var sep := HSeparator.new()
@@ -627,7 +627,7 @@ func _build_demolish_button(building: Dictionary) -> void:
 	h._inv_container.add_child(sep)
 	
 	# Info de refund
-	var data: Dictionary = building.get("data", {})
+	var data: Dictionary = building.data
 	var cost: Dictionary = data.get("cost", {})
 	var refund_parts: Array[String] = []
 	for res in cost:
@@ -671,7 +671,7 @@ func _build_demolish_button(building: Dictionary) -> void:
 	h._inv_container.add_child(btn)
 
 
-func _on_demolish_building(building: Dictionary) -> void:
+func _on_demolish_building(building) -> void:
 	"""Callback del botón de demoler."""
 	var bm_node = _bm
 	if not bm_node or not bm_node.has_method("demolish_building"): return
@@ -821,7 +821,7 @@ func refresh_villager_panel() -> void:
 		h._inv_container.get_child(i).visible = false
 
 
-func show_construction_info(site: Dictionary) -> void:
+func show_construction_info(site) -> void:
 	"""Mostrar panel de información de un sitio de construcción con controles de constructores."""
 	h._selected_villager = null
 	h._selected_building = {}
@@ -839,12 +839,12 @@ func show_construction_info(site: Dictionary) -> void:
 	_update_construction_texts(site)
 
 
-func refresh_construction_info(site: Dictionary) -> void:
+func refresh_construction_info(site) -> void:
 	"""Actualizar solo los textos del panel de construcción (NO recrea botones)."""
 	if site.is_empty(): return
 	
 	# Si la construcción se completó, cerrar panel
-	if site.get("construction_state", "") in ["complete", "cancelled"]:
+	if site.construction_state in ["complete", "cancelled"]:
 		h._villager_panel.visible = false
 		h._panel_visible = false
 		h._selected_site = {}
@@ -853,7 +853,7 @@ func refresh_construction_info(site: Dictionary) -> void:
 	_update_construction_texts(site)
 	
 	# Actualizar estado de botones +/- sin recrearlos
-	var max_builders: int = site.get("max_builders", 3)
+	var max_builders: int = site.max_builders
 	var btn_m: Button = h._inv_container.get_node_or_null("BuilderControls/BtnMinus")
 	var btn_p: Button = h._inv_container.get_node_or_null("BuilderControls/BtnPlus")
 	var lbl_c: Label = h._inv_container.get_node_or_null("BuilderControls/LblCount")
@@ -870,14 +870,14 @@ func refresh_construction_info(site: Dictionary) -> void:
 			hint.text = "Máximo 3 constructores  |  0 = pausar"
 
 
-func _update_construction_texts(site: Dictionary) -> void:
+func _update_construction_texts(site) -> void:
 	"""Actualizar textos de nombre, fase, recursos, trabajadores."""
-	var data: Dictionary = site.get("data", {})
-	var state: String = site.get("construction_state", "delivering")
-	var max_builders: int = site.get("max_builders", 3)
+	var data: Dictionary = site.data
+	var state: String = site.construction_state
+	var max_builders: int = site.max_builders
 	
 	# Nombre del edificio
-	h._vp_name.text = "🏗️ %s (En construcción)" % data.get("name", site.get("type", "?"))
+	h._vp_name.text = "🏗️ %s (En construcción)" % data.get("name", site.type)
 	
 	# Fase
 	var phase_text: String = ""
@@ -894,8 +894,8 @@ func _update_construction_texts(site: Dictionary) -> void:
 	var status_parts: Array[String] = []
 	
 	# Recursos
-	var needed: Dictionary = site.get("resources_needed", {})
-	var delivered: Dictionary = site.get("resources_delivered", {})
+	var needed: Dictionary = site.resources_needed
+	var delivered: Dictionary = site.resources_delivered
 	var icons: Dictionary = {"wood": "🪵", "stone": "🪨"}
 	
 	if state == "delivering":
@@ -908,7 +908,7 @@ func _update_construction_texts(site: Dictionary) -> void:
 			var check: String = "✅" if d >= n else "⬜"
 			status_parts.append("  %s %s %d/%d" % [check, ico, d, n])
 	elif state == "building":
-		var progress: float = site.get("build_progress", 0.0)
+		var progress: float = site.build_progress
 		status_parts.append("")
 		status_parts.append("━━━ 🔨 Progreso ━━━")
 		status_parts.append("  📊 %d%% completado" % int(progress * 100))
@@ -918,8 +918,8 @@ func _update_construction_texts(site: Dictionary) -> void:
 	status_parts.append("━━━ 👷 Constructores ━━━")
 	
 	# Contar válidos
-	var haulers: Array = site.get("haulers", [])
-	var builders: Array = site.get("builders", [])
+	var haulers: Array = site.haulers
+	var builders: Array = site.builders
 	var active_workers: Array = []
 	for w in haulers:
 		if is_instance_valid(w) and w.is_alive:
@@ -942,9 +942,9 @@ func _update_construction_texts(site: Dictionary) -> void:
 	h._vp_pregnant.visible = false
 
 
-func _build_construction_controls(site: Dictionary) -> void:
+func _build_construction_controls(site) -> void:
 	"""Crear botones +/- constructores (solo se llama una vez al seleccionar)."""
-	var max_builders: int = site.get("max_builders", 3)
+	var max_builders: int = site.max_builders
 	
 	# ── Controles +/- constructores ──
 	var controls_hbox := HBoxContainer.new()
@@ -1032,13 +1032,13 @@ func _build_construction_controls(site: Dictionary) -> void:
 	h._inv_container.add_child(hint2)
 
 
-func _on_builder_change(site: Dictionary, delta: int) -> void:
+func _on_builder_change(site, delta: int) -> void:
 	"""Callback de botones +/- constructores."""
 	var bm_node = _bm
 	if not bm_node: return
 	if site.is_empty(): return
 	
-	var current: int = site.get("max_builders", 3)
+	var current: int = site.max_builders
 	bm_node.set_max_builders(site, current + delta)
 	
 	# Actualizar textos y estado de botones inmediatamente

@@ -15,13 +15,13 @@ func update_all() -> void:
 	"""Actualizar barras de progreso de todos los sitios activos."""
 	var camera: Camera3D = bm.get_viewport().get_camera_3d() if bm.get_viewport() else null
 	for site in bm.construction_sites:
-		var state: String = site.get("construction_state", "")
+		var state: String = site.construction_state
 		if state in ["delivering", "building"]:
 			_update_site_ui(site, camera)
 
 
-func _update_site_ui(site: Dictionary, camera: Camera3D) -> void:
-	var node: Node3D = site.get("node")
+func _update_site_ui(site, camera: Camera3D) -> void:
+	var node: Node3D = site.node
 	if not node or not is_instance_valid(node): return
 	
 	# Buscar o crear el UI container
@@ -41,12 +41,12 @@ func _update_site_ui(site: Dictionary, camera: Camera3D) -> void:
 	_refresh_progress_ui(ui, site)
 
 
-func _create_progress_ui(parent: Node3D, site: Dictionary) -> Node3D:
+func _create_progress_ui(parent: Node3D, site) -> Node3D:
 	var ui := Node3D.new()
 	ui.name = "ProgressUI"
 	
 	# Si es parcela, posicionar sobre la casa (no sobre el Plot_House root)
-	var site_pos: Vector3 = site.get("position", Vector3.ZERO)
+	var site_pos: Vector3 = site.position
 	if parent.position.length() < 0.1 and site_pos.length() > 0.1:
 		# Parent está en origen (parcela) — usar posición del sitio
 		ui.position = site_pos + Vector3(0, 3.2, 0) - parent.global_position
@@ -110,11 +110,11 @@ func _create_progress_ui(parent: Node3D, site: Dictionary) -> Node3D:
 	return ui
 
 
-func _refresh_progress_ui(ui: Node3D, site: Dictionary) -> void:
+func _refresh_progress_ui(ui: Node3D, site) -> void:
 	var fill: MeshInstance3D = ui.get_node_or_null("BarFill")
 	var status_lbl: Label3D = ui.get_node_or_null("StatusLabel")
 	var phase_lbl: Label3D = ui.get_node_or_null("PhaseLabel")
-	var state: String = site.get("construction_state", "")
+	var state: String = site.construction_state
 	
 	var progress: float = 0.0
 	var status_text: String = ""
@@ -123,8 +123,8 @@ func _refresh_progress_ui(ui: Node3D, site: Dictionary) -> void:
 	
 	if state == "delivering":
 		# Calcular progreso de recursos
-		var needed: Dictionary = site.get("resources_needed", {})
-		var delivered: Dictionary = site.get("resources_delivered", {})
+		var needed: Dictionary = site.resources_needed
+		var delivered: Dictionary = site.resources_delivered
 		var total_n: int = 0
 		var total_d: int = 0
 		var res_parts: Array = []
@@ -138,7 +138,7 @@ func _refresh_progress_ui(ui: Node3D, site: Dictionary) -> void:
 		
 		progress = float(total_d) / float(maxi(total_n, 1))
 		status_text = " ".join(res_parts)
-		var max_b: int = site.get("max_builders", 3)
+		var max_b: int = site.max_builders
 		if max_b == 0:
 			phase_text = "⏸️ Pausado"
 			bar_color = Color(0.6, 0.5, 0.2)
@@ -147,13 +147,13 @@ func _refresh_progress_ui(ui: Node3D, site: Dictionary) -> void:
 			bar_color = Color(0.9, 0.65, 0.15)
 	
 	elif state == "building":
-		progress = site.get("build_progress", 0.0)
-		var builders: Array = site.get("builders", [])
+		progress = site.build_progress
+		var builders: Array = site.builders
 		var valid_count: int = 0
 		for b in builders:
 			if is_instance_valid(b):
 				valid_count += 1
-		var max_b: int = site.get("max_builders", 3)
+		var max_b: int = site.max_builders
 		status_text = "%d%%" % int(progress * 100)
 		if max_b == 0:
 			phase_text = "⏸️ Pausado"
@@ -179,9 +179,9 @@ func _refresh_progress_ui(ui: Node3D, site: Dictionary) -> void:
 		phase_lbl.text = phase_text
 
 
-func remove_ui(site: Dictionary) -> void:
+func remove_ui(site) -> void:
 	"""Quitar barra de progreso cuando se completa."""
-	var node: Node3D = site.get("node")
+	var node: Node3D = site.node
 	if not node or not is_instance_valid(node): return
 	var ui = node.get_node_or_null("ProgressUI")
 	if ui:

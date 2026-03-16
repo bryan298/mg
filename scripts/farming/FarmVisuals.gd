@@ -68,18 +68,18 @@ static func _ensure_meshes() -> void:
 
 ## ═══ API PRINCIPAL ═══
 
-static func create_farm_node(farm: Dictionary, world: Node3D) -> Node3D:
+static func create_farm_node(farm, world: Node3D) -> Node3D:
 	"""Crear nodo visual completo de una granja (parcelas + cerca)."""
 	_ensure_meshes()
 	
 	var root := Node3D.new()
-	root.name = "Farm_%d" % farm.get("farm_idx", 0)
-	root.position = farm.get("position", Vector3.ZERO)
+	root.name = "Farm_%d" % farm.farm_idx
+	root.position = farm.position
 	
 	# Crear cada parcela
-	var plots: Array = farm.get("plots", [])
+	var plots: Array = farm.plots
 	for i in plots.size():
-		var plot: Dictionary = plots[i]
+		var plot = plots[i]
 		var plot_node: Node3D = _create_plot_node(plot, i)
 		root.add_child(plot_node)
 	
@@ -101,13 +101,13 @@ static func create_farm_node(farm: Dictionary, world: Node3D) -> Node3D:
 	return root
 
 
-static func _create_plot_node(plot: Dictionary, plot_idx: int) -> Node3D:
+static func _create_plot_node(plot, plot_idx: int) -> Node3D:
 	"""Crear nodo visual de una parcela individual."""
 	var node := Node3D.new()
 	node.name = "Plot_%d" % plot_idx
 	
 	# Posición local dentro del campo
-	var local_pos: Vector3 = plot.get("local_pos", Vector3.ZERO)
+	var local_pos: Vector3 = plot.local_pos
 	node.position = local_pos
 	
 	# Base de tierra (siempre visible)
@@ -127,7 +127,7 @@ static func _create_plot_node(plot: Dictionary, plot_idx: int) -> Node3D:
 	return node
 
 
-static func update_plot_visual(plot_node: Node3D, plot: Dictionary) -> void:
+static func update_plot_visual(plot_node: Node3D, plot) -> void:
 	"""Actualizar visual de una parcela según su estado actual.
 	Diseño: dirty flag — solo se llama cuando plot['dirty'] == true."""
 	if not is_instance_valid(plot_node): return
@@ -142,16 +142,16 @@ static func update_plot_visual(plot_node: Node3D, plot: Dictionary) -> void:
 	for child in crop_visual.get_children():
 		child.queue_free()
 	
-	var state: int = plot.get("state", 0)  # PlotState enum
-	var moisture: int = plot.get("moisture", 50)
+	var state: int = plot.state
+	var moisture: int = plot.moisture
 	
 	# Pre-declarar variables reutilizadas en múltiples ramas del match
 	# (GDScript no permite re-declarar var dentro de match branches)
 	var crop_data: Dictionary = {}
 	var crop_color: Color = Color.WHITE
 	var crop_height: float = 0.4
-	if plot.get("crop_type", "") != "":
-		crop_data = CropDatabase.get_crop(plot.get("crop_type", ""))
+	if plot.crop_type != "":
+		crop_data = CropDatabase.get_crop(plot.crop_type)
 	
 	match state:
 		0:  # FALLOW
@@ -176,7 +176,7 @@ static func update_plot_visual(plot_node: Node3D, plot: Dictionary) -> void:
 		3:  # GROWING
 			soil.material_override = _mat_soil_wet if moisture >= 40 else _mat_tilled
 			var grow_days: int = crop_data.get("grow_days", 5)
-			var growth_day: int = plot.get("growth_day", 0)
+			var growth_day: int = plot.growth_day
 			var progress: float = clampf(float(growth_day) / float(maxi(grow_days, 1)), 0.0, 1.0)
 			crop_color = crop_data.get("color_growing", Color(0.2, 0.5, 0.15))
 			crop_height = crop_data.get("visual_height", 0.4)
@@ -186,7 +186,7 @@ static func update_plot_visual(plot_node: Node3D, plot: Dictionary) -> void:
 			soil.material_override = _mat_tilled
 			crop_color = crop_data.get("color_ready", Color(0.8, 0.7, 0.2))
 			crop_height = crop_data.get("visual_height", 0.4)
-			_add_ready_plants(crop_visual, crop_color, crop_height, plot.get("crop_type", ""))
+			_add_ready_plants(crop_visual, crop_color, crop_height, plot.crop_type)
 		
 		5:  # ROTTEN
 			soil.material_override = _mat_fallow
@@ -299,7 +299,7 @@ static func _add_rotten_plants(container: Node3D, col: Color) -> void:
 		container.add_child(stalk)
 
 
-static func _create_fence(root: Node3D, farm: Dictionary, world: Node3D) -> void:
+static func _create_fence(root: Node3D, farm, _world: Node3D) -> void:
 	"""Crear cerca simple alrededor del campo con primitivas."""
 	var size_x: int = farm.get("size_x", 4)
 	var size_z: int = farm.get("size_z", 4)

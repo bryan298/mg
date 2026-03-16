@@ -12,8 +12,8 @@ func _init(v: Node3D, res_type: String, source_pos: Vector3):
 	super._init(v)
 	_resource_type = res_type
 	_target_pos = source_pos
-	if not v.home_ref.is_empty():
-		_home_pos = v.home_ref.get("position", v.global_position)
+	if v.home_ref != null:
+		_home_pos = v.home_ref.position
 	else:
 		_home_pos = v.global_position
 
@@ -35,7 +35,7 @@ func physics_update(delta: float) -> VillagerState:
 		return IdleState.new(villager)
 	
 	# BUG-M2 fix: validar que la casa siga activa ANTES de ambas fases
-	if villager.home_ref.is_empty() or not villager.home_ref.get("active", false):
+	if (villager.home_ref == null) or not villager.home_ref.active:
 		_return_to_global_pool()
 		villager.state_timer = 2.0
 		return IdleState.new(villager)
@@ -98,7 +98,7 @@ func physics_update(delta: float) -> VillagerState:
 				
 	elif _phase == 1:
 		# Validar que la casa sigue activa
-		if villager.home_ref.is_empty() or not villager.home_ref.get("active", false):
+		if (villager.home_ref == null) or not villager.home_ref.active:
 			_return_to_global_pool()
 			villager.state_timer = 2.0
 			return IdleState.new(villager)
@@ -106,7 +106,7 @@ func physics_update(delta: float) -> VillagerState:
 		if villager._arrived():
 			# Depositar en casa
 			var bm = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
-			if bm and not villager.home_ref.is_empty():
+			if bm and villager.home_ref != null:
 				var left = bm.add_pantry_resource(villager.home_ref, _resource_type, _amount_carrying)
 				var gm_ref = villager._gm
 				if left < _amount_carrying:

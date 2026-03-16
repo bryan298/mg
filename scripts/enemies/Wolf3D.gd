@@ -39,10 +39,14 @@ var is_alive: bool = true
 var _world: Node3D = null
 var _main: Node = null
 var _gm: Node = null
+@warning_ignore("unused_private_class_variable")  # WolfCombat
 var _vm: Node = null
+@warning_ignore("unused_private_class_variable")  # WolfCombat
 var _fm: Node = null
+@warning_ignore("unused_private_class_variable")  # WolfCombat
 var _tm: Node = null
 var _bm: Node = null
+@warning_ignore("unused_private_class_variable")  # WolfCombat
 var _bpm: Node = null
 var _model: Node3D = null
 var _anim_player: AnimationPlayer = null
@@ -78,25 +82,15 @@ var _has_village_center: bool = false
 
 
 func _ready() -> void:
-	# Usar Services autoload
+	# Inyectar servicios (centralizado)
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.ensure_ready()
-		_gm = svc.game_manager
-		_vm = svc.villager_manager
-		_fm = svc.food_manager
-		_tm = svc.tree_manager
-		_bm = svc.building_manager
-		_bpm = svc.build_placement
-	# Fallback
+		svc.inject(self, {"_gm": "game_manager", "_vm": "villager_manager",
+			"_fm": "food_manager", "_tm": "tree_manager", "_bm": "building_manager",
+			"_bpm": "build_placement"})
+	else:
+		_gm = get_node_or_null("/root/GameManager3D")
 	_main = get_node_or_null("/root/Main")
-	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
-	if _main:
-		if not _vm: _vm = _main.get_node_or_null("VillagerManager")
-		if not _fm: _fm = _main.get_node_or_null("FoodManager")
-		if not _tm: _tm = _main.get_node_or_null("TreeManager")
-		if not _bm: _bm = _main.get_node_or_null("BuildingManager")
-		if not _bpm: _bpm = _main.get_node_or_null("BuildPlacement")
 	
 	_combat = WolfCombat.new(self )
 	
@@ -694,8 +688,8 @@ func _update_village_center() -> void:
 	var count: int = 0
 	for b in buildings:
 		if not b is Dictionary: continue
-		if b.get("active", false):
-			var pos = b.get("position", Vector3.ZERO)
+		if b.active:
+			var pos = b.position
 			if pos is Vector3:
 				sum += pos
 				count += 1
@@ -790,7 +784,8 @@ func _is_target_valid() -> bool:
 			return false
 		# Durmiendo EN CASA → seguro. Durmiendo en camp (al aire libre) → presa válida
 		if _target.state == _target.State.SLEEPING:
-			var ht: String = _target.home_ref.get("type", "")
-			if ht in ["hut", "house", "stone_house"]:
-				return false  # Dentro de casa, no atacar
+			if _target.home_ref != null:
+				var ht: String = _target.home_ref.type
+				if ht in ["hut", "house", "stone_house"]:
+					return false  # Dentro de casa, no atacar
 	return true

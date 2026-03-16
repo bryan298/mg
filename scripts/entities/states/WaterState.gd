@@ -35,11 +35,11 @@ func physics_update(delta: float) -> VillagerState:
 				var at_home: bool = false
 				
 				# Primero: intentar beber de la pantry de casa
-				if not villager.home_ref.is_empty() and villager.home_ref.has("pantry"):
-					var dist = villager.global_position.distance_to(villager.home_ref.get("position", Vector3.ZERO))
+				if villager.home_ref != null:
+					var dist = villager.global_position.distance_to(villager.home_ref.position)
 					if dist < 5.0: # Está en casa
 						at_home = true
-						var pantry = villager.home_ref["pantry"]
+						var pantry = villager.home_ref.pantry
 						if pantry.get("water", 0) > 0:
 							pantry["water"] -= 1
 							drank_from_home = true
@@ -60,11 +60,11 @@ func physics_update(delta: float) -> VillagerState:
 				# 1. NO está en casa (fue a río o pozo)
 				# 2. Tiene casa con pantry
 				# 3. Hay espacio para agua
-				if not at_home and not villager.home_ref.is_empty() and villager.home_ref.has("pantry"):
-					var home_type: String = villager.home_ref.get("type", "")
+				if not at_home and villager.home_ref != null:
+					var home_type: String = villager.home_ref.type
 					if home_type in ["hut", "house", "stone_house"]:
-						var pantry = villager.home_ref["pantry"]
-						var storage_cap: Dictionary = villager.home_ref.get("data", {}).get("storage", {})
+						var pantry = villager.home_ref.pantry
+						var storage_cap: Dictionary = villager.home_ref.data.get("storage", {})
 						var max_water: int = storage_cap.get("water", 10)
 						if pantry.get("water", 0) < max_water:
 							phase = Phase.CARRYING
@@ -84,12 +84,12 @@ func physics_update(delta: float) -> VillagerState:
 				return IdleState.new(villager)
 			if villager._arrived():
 				# Depositar 1 agua en la pantry de casa (no 2 — la trajo del río/pozo)
-				if not villager.home_ref.is_empty() and villager.home_ref.has("pantry"):
+				if villager.home_ref != null:
 					var bm = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
 					if bm and bm.has_method("add_pantry_resource"):
 						bm.add_pantry_resource(villager.home_ref, "water", 1)
 					else:
-						var pantry = villager.home_ref["pantry"]
+						var pantry = villager.home_ref.pantry
 						pantry["water"] = pantry.get("water", 0) + 1
 				villager.state_timer = 1.0
 				return IdleState.new(villager)

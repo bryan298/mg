@@ -58,8 +58,8 @@ func enter() -> void:
 		if OS.is_debug_build():
 			print("[🫐 %s] Enter: buscando bayas (workplace=%s active=%s)" % [
 				villager.villager_name,
-				"Sí" if not villager.workplace_ref.is_empty() else "NO",
-				str(villager.workplace_ref.get("active", "?"))])
+				"Sí" if villager.workplace_ref != null else "NO",
+				str(villager.workplace_ref.active)])
 
 
 func exit() -> void:
@@ -70,36 +70,36 @@ func exit() -> void:
 
 func _get_hut_pos() -> Vector3:
 	"""Posición de la choza de recolección asignada."""
-	if not villager.workplace_ref.is_empty():
-		return villager.workplace_ref.get("position", villager._camp_pos)
+	if villager.workplace_ref != null:
+		return villager.workplace_ref.position
 	return villager._camp_pos
 
 
 func _get_work_center() -> Vector3:
 	"""Centro de trabajo (reubicable). Por defecto = posición de la choza."""
-	if not villager.workplace_ref.is_empty():
-		return villager.workplace_ref.get("work_center", _get_hut_pos())
+	if villager.workplace_ref != null:
+		return villager.workplace_ref.work_center
 	return _get_hut_pos()
 
 
 func _get_hut_stored_food() -> int:
 	"""Comida almacenada en la choza."""
-	if villager.workplace_ref.is_empty(): return 0
-	return villager.workplace_ref.get("stored", {}).get("food", 0)
+	if (villager.workplace_ref == null): return 0
+	return villager.workplace_ref.stored.get("food", 0)
 
 
 func _get_hut_max_food() -> int:
 	"""Capacidad máxima de comida de la choza."""
-	if villager.workplace_ref.is_empty(): return 30
-	return villager.workplace_ref.get("data", {}).get("storage", {}).get("food", 30)
+	if (villager.workplace_ref == null): return 30
+	return villager.workplace_ref.data.get("storage", {}).get("food", 30)
 
 
 func _deposit_food_in_hut(amount: int) -> void:
 	"""Depositar comida en la choza."""
-	if villager.workplace_ref.is_empty(): return
-	var stored: Dictionary = villager.workplace_ref.get("stored", {})
+	if (villager.workplace_ref == null): return
+	var stored: Dictionary = villager.workplace_ref.stored
 	stored["food"] = stored.get("food", 0) + amount
-	villager.workplace_ref["stored"] = stored
+	villager.workplace_ref.stored = stored
 
 
 func _should_transport_to_granary() -> bool:
@@ -109,11 +109,11 @@ func _should_transport_to_granary() -> bool:
 
 func physics_update(delta: float) -> VillagerState:
 	# Validar que la choza sigue existiendo
-	if villager.workplace_ref.is_empty() or not villager.workplace_ref.get("active", false):
+	if (villager.workplace_ref == null) or not villager.workplace_ref.active:
 		if OS.is_debug_build():
 			print("[🪶 %s] Choza inválida → Idle" % villager.villager_name)
 		villager.job = "idle"
-		villager.workplace_ref = {}
+		villager.workplace_ref = null
 		return IdleState.new(villager)
 	
 	var prev_phase: Phase = phase
@@ -151,7 +151,7 @@ func _phase_search() -> VillagerState:
 	if _should_transport_to_granary():
 		var bm_check = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
 		if bm_check and bm_check._construction:
-			var granary: Dictionary = bm_check._construction.find_nearest_granary(_get_hut_pos())
+			var granary = bm_check._construction.find_nearest_granary(_get_hut_pos())
 			if not granary.is_empty():
 				return _start_granary_transport()
 			else:
@@ -367,7 +367,7 @@ func _start_granary_transport() -> VillagerState:
 		phase = Phase.IDLE_AT_HUT
 		return null
 	
-	var granary: Dictionary = bm._construction.find_nearest_granary(_get_hut_pos())
+	var granary = bm._construction.find_nearest_granary(_get_hut_pos())
 	
 	if granary.is_empty():
 		if not _alert_sent:
@@ -385,9 +385,9 @@ func _start_granary_transport() -> VillagerState:
 		return null
 	
 	# Restar de la choza
-	var stored: Dictionary = villager.workplace_ref.get("stored", {})
+	var stored: Dictionary = villager.workplace_ref.stored
 	stored["food"] = stored.get("food", 0) - take
-	villager.workplace_ref["stored"] = stored
+	villager.workplace_ref.stored = stored
 	
 	# Dar al aldeano
 	villager.inventory["food"] = take

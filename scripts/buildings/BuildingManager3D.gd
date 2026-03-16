@@ -13,8 +13,8 @@ const _IdleStateClass = preload("res://scripts/entities/states/IdleState.gd")
 const _PlotVisuals = preload("res://scripts/buildings/PlotVisuals.gd")
 const _FoodDB = preload("res://scripts/food/FoodDatabase3D.gd")
 
-var placed_buildings: Array[Dictionary] = []
-var construction_sites: Array[Dictionary] = []
+var placed_buildings: Array = []  # Array[BuildingInstance]
+var construction_sites: Array = []  # Array[ConstructionSite]
 var _buildings_by_type: Dictionary = {}  # SCALE-1: {"camp": [b1], "house": [b2,b3], ...}
 var _world: Node3D = null
 var _gm: Node = null  # Cache GameManager
@@ -24,20 +24,20 @@ var _queries: BuildingQueries = null
 var _serializer: BuildingSerializer = null
 var _ui_timer: float = 0.0
 
-signal building_placed(building: Dictionary)
+signal building_placed(building)
 @warning_ignore("unused_signal")
-signal building_destroyed(building: Dictionary)
-signal construction_started(site: Dictionary)
+signal building_destroyed(building)
+signal construction_started(site)
 @warning_ignore("unused_signal")
-signal construction_completed(site: Dictionary)
+signal construction_completed(site)
 
 
 func _ready() -> void:
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.ensure_ready()
-		_gm = svc.game_manager
-	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
+		svc.inject(self, {"_gm": "game_manager"})
+	else:
+		_gm = get_node_or_null("/root/GameManager3D")
 	_construction = _CMClass.new(self)
 	_progress_ui = _PUIClass.new(self)
 	_queries = BuildingQueries.new(self)
@@ -83,18 +83,14 @@ func _process(delta: float) -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func _register_camp(pos: Vector3) -> void:
-	var data: Dictionary = BD.get_building("camp")
-	var building: Dictionary = {
-		"type": "camp",
-		"position": pos,
-		"data": data,
-		"active": true,
-		"stored": {"wood": 0, "stone": 0, "food": 0},
-		"workers": [] as Array,
-		"occupants": [] as Array,
-		"pantry": {"water": 10, "firewood": 0, "food": 2},
-		"node": null,
-	}
+	var bdata: Dictionary = BD.get_building("camp")
+	var building := BuildingInstance.new()
+	building.type = "camp"
+	building.position = pos
+	building.data = bdata
+	building.active = true
+	building.stored = {"wood": 0, "stone": 0, "food": 0}
+	building.pantry = {"water": 10, "firewood": 0, "food": 2}
 	placed_buildings.append(building)
 	_index_add(building)
 	building_placed.emit(building)
@@ -106,40 +102,36 @@ func _register_camp(pos: Vector3) -> void:
 ##  API — CONSTRUCCIÓN POR FASES
 ## ═══════════════════════════════════════════════════════════
 
-func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> Dictionary:
+func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> ConstructionSite:
 	return _construction.place_blueprint(btype, pos, rot_y)
 
-func place_house_plot(plot_data: Dictionary) -> Dictionary:
+func place_house_plot(plot_data: Dictionary) -> ConstructionSite:
 	"""Colocar parcela de casa estilo Manor Lords con valla."""
 	var cost: Dictionary = plot_data.get("cost", {"wood": 10, "stone": 5})
 	var house_pos: Vector3 = plot_data.get("house_pos", Vector3.ZERO)
 	
 	# Crear visual de parcela completa (casa + valla)
-	var node: Node3D = _PlotVisuals.create_plot(plot_data, _world)
-	add_child(node)
-	_construction._set_alpha(node, 0.25)
+	var vis_node: Node3D = _PlotVisuals.create_plot(plot_data, _world)
+	add_child(vis_node)
+	_construction._set_alpha(vis_node, 0.25)
 	
-	var data: Dictionary = BD.get_building("house")
+	var bdata: Dictionary = BD.get_building("house")
 	var housing_bonus: int = cost.get("housing_bonus", 0)
-	var total_housing: int = data.get("provides", {}).get("housing", 4) + housing_bonus
+	var total_housing: int = bdata.get("provides", {}).get("housing", 4) + housing_bonus
 	
-	var site: Dictionary = {
-		"type": "house",
-		"position": house_pos,
-		"data": data.duplicate(),
-		"construction_state": "delivering",
-		"resources_needed": {"wood": cost.get("wood", 10), "stone": cost.get("stone", 5)},
-		"resources_delivered": {"wood": 0, "stone": 0},
-		"resources_reserved": {"wood": 0, "stone": 0},
-		"build_progress": 0.0,
-		"builders": [] as Array,
-		"haulers": [] as Array,
-		"max_builders": 3,
-		"node": node,
-		"is_plot": true,
-		"plot_data": plot_data,
-		"housing_total": total_housing,
-	}
+	var site := ConstructionSite.new()
+	site.type = "house"
+	site.position = house_pos
+	site.data = bdata.duplicate()
+	site.construction_state = "delivering"
+	site.resources_needed = {"wood": cost.get("wood", 10), "stone": cost.get("stone", 5)}
+	site.resources_delivered = {"wood": 0, "stone": 0}
+	site.resources_reserved = {"wood": 0, "stone": 0}
+	site.max_builders = 3
+	site.node = vis_node
+	site.is_plot = true
+	site.plot_data = plot_data
+	site.housing_total = total_housing
 	
 	construction_sites.append(site)
 	construction_started.emit(site)
@@ -150,28 +142,28 @@ func place_house_plot(plot_data: Dictionary) -> Dictionary:
 	
 	return site
 
-func deliver_resource(site: Dictionary, res_type: String, amount: int = 1) -> void:
+func deliver_resource(site, res_type: String, amount: int = 1) -> void:
 	_construction.deliver_resource(site, res_type, amount)
 
-func add_build_progress(site: Dictionary, amount: float) -> void:
+func add_build_progress(site, amount: float) -> void:
 	_construction.add_build_progress(site, amount)
 
-func cancel_construction(site: Dictionary) -> void:
+func cancel_construction(site) -> void:
 	_construction.cancel_construction(site)
 
-func register_hauler(site: Dictionary, villager) -> void:
+func register_hauler(site, villager) -> void:
 	_construction.register_hauler(site, villager)
 
-func unregister_hauler(site: Dictionary, villager) -> void:
+func unregister_hauler(site, villager) -> void:
 	_construction.unregister_hauler(site, villager)
 
-func reserve_resource(site: Dictionary, res_type: String) -> void:
+func reserve_resource(site, res_type: String) -> void:
 	_construction.reserve_resource(site, res_type)
 
-func unreserve_resource(site: Dictionary, res_type: String) -> void:
+func unreserve_resource(site, res_type: String) -> void:
 	_construction.unreserve_resource(site, res_type)
 
-func set_max_builders(site: Dictionary, new_max: int) -> void:
+func set_max_builders(site, new_max: int) -> void:
 	_construction.set_max_builders(site, new_max)
 
 
@@ -179,15 +171,15 @@ func set_max_builders(site: Dictionary, new_max: int) -> void:
 ##  API — GESTIÓN DE TRABAJADORES DE EDIFICIOS
 ## ═══════════════════════════════════════════════════════════
 
-func set_max_workers(building: Dictionary, new_max: int) -> void:
+func set_max_workers(building, new_max: int) -> void:
 	"""Ajustar el número máximo de trabajadores de un edificio productivo."""
-	var data: Dictionary = building.get("data", {})
-	var absolute_max: int = data.get("max_workers", data.get("workers", 1))
+	var data: Dictionary = building.data
+	var absolute_max: int = data.get("max_workers", data.workers)
 	new_max = clampi(new_max, 0, absolute_max)
 	building["max_workers_override"] = new_max
 	
 	# Si hay exceso, desasignar
-	var current_workers: Array = building.get("workers", [])
+	var current_workers: Array = building.workers
 	while current_workers.size() > new_max:
 		var worker = current_workers.pop_back()
 		if is_instance_valid(worker) and worker.is_alive:
@@ -210,7 +202,7 @@ func set_max_workers(building: Dictionary, new_max: int) -> void:
 func _unassign_single_worker(worker) -> void:
 	"""Desasignar un único trabajador y mandarlo a idle."""
 	worker.job = "idle"
-	worker.workplace_ref = {}
+	worker.workplace_ref = null
 	worker.state_timer = 2.0
 	# Bug #111 fix: detach_tool() no existe — el método correcto es detach_axe()
 	if worker._visual:
@@ -224,17 +216,17 @@ func _unassign_single_worker(worker) -> void:
 		worker.current_state.enter()
 
 
-func _try_assign_worker_to_building(building: Dictionary) -> void:
+func _try_assign_worker_to_building(building) -> void:
 	"""Intentar asignar un aldeano idle al edificio."""
 	_construction.auto_assign_worker(building)
 
 
-func get_max_workers(building: Dictionary) -> int:
+func get_max_workers(building) -> int:
 	"""Obtener el máximo de trabajadores actual (override o default)."""
 	if building.has("max_workers_override"):
 		return building["max_workers_override"]
-	var data: Dictionary = building.get("data", {})
-	return data.get("workers", 0)
+	var data: Dictionary = building.data
+	return data.workers
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -260,43 +252,40 @@ func place_building(btype: String, pos: Vector3) -> bool:
 	if _world:
 		pos.y = _world.get_height(pos.x, pos.z)
 	
-	var _building: Dictionary = _register_building(btype, pos)
+	var _building = _register_building(btype, pos)
 	gm.game_notification.emit("🏗️ %s construido" % data.get("name", btype), "success")
 	return true
 
 
-func _register_building(btype: String, pos: Vector3) -> Dictionary:
-	var data: Dictionary = BD.get_building(btype)
+func _register_building(btype: String, pos: Vector3) -> BuildingInstance:
+	var bdata: Dictionary = BD.get_building(btype)
 	var initial_stored: Dictionary = {"wood": 0, "stone": 0}
-	var data_storage: Dictionary = data.get("storage", {})
+	var data_storage: Dictionary = bdata.get("storage", {})
 	for key in data_storage:
 		initial_stored[key] = 0
-	var building: Dictionary = {
-		"type": btype,
-		"position": pos,
-		"data": data,
-		"active": true,
-		"stored": initial_stored,
-		"workers": [] as Array,
-		"occupants": [] as Array,
-		"pantry": _make_pantry(btype),
-		"node": null,
-	}
 	
-	var node := BuildingVisuals.create_building_visual(btype, pos, data)
-	add_child(node)
-	building["node"] = node
+	var building := BuildingInstance.new()
+	building.type = btype
+	building.position = pos
+	building.data = bdata
+	building.active = true
+	building.stored = initial_stored
+	building.pantry = _make_pantry(btype)
+	
+	var vis_node := BuildingVisuals.create_building_visual(btype, pos, bdata)
+	add_child(vis_node)
+	building.node = vis_node
 	
 	# Fase 2: inicializar wall_hp para empalizadas
-	var wall_hp: int = data.get("provides", {}).get("wall_hp", 0)
-	if wall_hp > 0:
-		building["wall_hp"] = wall_hp
+	var whp: int = bdata.get("provides", {}).wall_hp
+	if whp > 0:
+		building.wall_hp = whp
 	
 	placed_buildings.append(building)
 	_index_add(building)
 	building_placed.emit(building)
 	if OS.is_debug_build():
-		print("[Build] 🏗️ %s construido en (%.0f, %.0f)" % [data.get("name", btype), pos.x, pos.z])
+		print("[Build] 🏗️ %s construido en (%.0f, %.0f)" % [bdata.get("name", btype), pos.x, pos.z])
 	return building
 
 
@@ -305,14 +294,14 @@ func _make_pantry(_btype: String) -> Dictionary:
 
 
 ## SCALE-1: Índice por tipo para O(1) lookups
-func _index_add(building: Dictionary) -> void:
-	var btype: String = building.get("type", "")
+func _index_add(building) -> void:
+	var btype: String = building.type
 	if not _buildings_by_type.has(btype):
 		_buildings_by_type[btype] = []
 	_buildings_by_type[btype].append(building)
 
-func _index_remove(building: Dictionary) -> void:
-	var btype: String = building.get("type", "")
+func _index_remove(building) -> void:
+	var btype: String = building.type
 	if _buildings_by_type.has(btype):
 		_buildings_by_type[btype].erase(building)
 		if _buildings_by_type[btype].is_empty():
@@ -328,11 +317,11 @@ func get_buildings_of_type(btype: String) -> Array:
 	"""O(1) lookup de edificios por tipo."""
 	return _buildings_by_type.get(btype, [])
 
-func add_pantry_resource(building: Dictionary, res_type: String, amount: int) -> int:
+func add_pantry_resource(building, res_type: String, amount: int) -> int:
 	"""Añade recursos al inventario local (hasta el límite). Retorna cuánto sobró."""
 	if not building.has("pantry"): return amount
-	var pantry: Dictionary = building["pantry"]
-	var storage_cap: Dictionary = building.get("data", {}).get("storage", {})
+	var pantry: Dictionary = building.pantry
+	var storage_cap: Dictionary = building.data.get("storage", {})
 	var max_cap: int = storage_cap.get(res_type, 0)
 	
 	if max_cap <= 0: return amount
@@ -346,10 +335,10 @@ func add_pantry_resource(building: Dictionary, res_type: String, amount: int) ->
 	pantry[res_type] = current + to_add
 	return amount - to_add
 
-func take_pantry_resource(building: Dictionary, res_type: String, amount: int) -> int:
+func take_pantry_resource(building, res_type: String, amount: int) -> int:
 	"""Toma recursos del inventario local. Retorna cuánto logró sacar."""
 	if not building.has("pantry"): return 0
-	var pantry: Dictionary = building["pantry"]
+	var pantry: Dictionary = building.pantry
 	var current: int = pantry.get(res_type, 0)
 	
 	if current <= 0: return 0
@@ -362,44 +351,44 @@ func take_pantry_resource(building: Dictionary, res_type: String, amount: int) -
 ##  QUERIES (delegado a BuildingQueries helper)
 ## ═══════════════════════════════════════════════════════════
 
-func get_site_needing_resources() -> Dictionary:
+func get_site_needing_resources():
 	if not _construction: return {}
 	return _construction.get_site_needing_resources()
 
-func get_site_needing_builders() -> Dictionary:
+func get_site_needing_builders():
 	if not _construction: return {}
 	return _construction.get_site_needing_builders()
 
-func get_nearest_building(pos: Vector3, btype: String = "") -> Dictionary: return _queries.get_nearest_building(pos, btype)
+func get_nearest_building(pos: Vector3, btype: String = ""): return _queries.get_nearest_building(pos, btype)
 func get_camp_pos() -> Vector3: return _queries.get_camp_pos()
 func has_well() -> bool: return _queries.has_well()
 func get_well_pos() -> Vector3: return _queries.get_well_pos()
 func get_housing_cap() -> int: return _queries.get_housing_cap()
 func get_built_types() -> Array[String]: return _queries.get_built_types()
-func get_building_at(pos: Vector3, max_dist: float = 4.0) -> Dictionary: return _queries.get_building_at(pos, max_dist)
-func get_construction_at(pos: Vector3, max_dist: float = 5.0) -> Dictionary: return _queries.get_construction_at(pos, max_dist)
+func get_building_at(pos: Vector3, max_dist: float = 4.0): return _queries.get_building_at(pos, max_dist)
+func get_construction_at(pos: Vector3, max_dist: float = 5.0): return _queries.get_construction_at(pos, max_dist)
 func get_all_buildings() -> Array: return _queries.get_all_buildings()
 func get_construction_sites() -> Array: return _queries.get_construction_sites()
 
 
 # ═══ DEMOLICIÓN ═══
 
-func demolish_building(building: Dictionary) -> bool:
+func demolish_building(building) -> bool:
 	"""Demoler un edificio. Devuelve 50% de recursos. No permite demoler camp."""
 	if building.is_empty(): return false
-	if building.get("type", "") == "camp": return false
-	if not building.get("active", false): return false
+	if building.type == "camp": return false
+	if not building.active: return false
 	
-	var btype: String = building.get("type", "")
-	var data: Dictionary = building.get("data", {})
+	var btype: String = building.type
+	var data: Dictionary = building.data
 	var gm = _gm
 	
 	# 1. Desasignar workers
-	var workers: Array = building.get("workers", [])
+	var workers: Array = building.workers
 	for w in workers:
 		if is_instance_valid(w):
 			_unassign_single_worker(w)
-	building["workers"] = []
+	building.workers = []
 	
 	# 2. Reubicar aldeanos que viven aquí
 	var vm_ref = _construction._vm if _construction else get_node_or_null("/root/Main/VillagerManager")
@@ -412,7 +401,7 @@ func demolish_building(building: Dictionary) -> bool:
 				# Forzar salida de estado actual (puede ser SleepingState)
 				if v.current_state and v.current_state.has_method("exit"):
 					v.current_state.exit()
-				v.home_ref = {}
+				v.home_ref = null
 				v.home_pos = vm_ref._camp_pos
 				v.state_timer = 1.0
 				v.state = v.State.IDLE
@@ -420,21 +409,21 @@ func demolish_building(building: Dictionary) -> bool:
 				v.current_state.enter()
 				# Buscar alternative housing
 				for b in placed_buildings:
-					if not b["active"]: continue
+					if not b.active: continue
 					if b == building: continue  # No re-asignar al edificio demolido
-					if b["type"] in ["camp", "hut", "house", "stone_house"]:
-						var cap: int = b["data"].get("provides", {}).get("housing", 0)
-						var occupants: Array = b.get("occupants", [])
+					if b.type in ["camp", "hut", "house", "stone_house"]:
+						var cap: int = b.data.get("provides", {}).get("housing", 0)
+						var occupants: Array = b.occupants
 						if occupants.size() < cap:
 							v.home_ref = b
-							v.home_pos = b["position"]
+							v.home_pos = b.position
 							occupants.append(v)
-							b["occupants"] = occupants
+							b.occupants = occupants
 							break
 	
 	# 3. Soltar recursos ALMACENADOS como pilas en el suelo
-	var pos: Vector3 = building.get("position", Vector3.ZERO)
-	var stored: Dictionary = building.get("stored", {})
+	var pos: Vector3 = building.position
+	var stored: Dictionary = building.stored
 	var dropped_str: String = ""
 	for res_key in stored:
 		var amount: int = stored[res_key]
@@ -452,12 +441,12 @@ func demolish_building(building: Dictionary) -> bool:
 			refund_str += " %s×%d" % [res, refund]
 	
 	# 5. Destruir nodo visual
-	var visual: Node3D = building.get("node", null)
+	var visual: Node3D = building.node
 	if is_instance_valid(visual):
 		visual.queue_free()
 	
 	# 6. Marcar como inactivo y remover de la lista + índice
-	building["active"] = false
+	building.active = false
 	_index_remove(building)
 	placed_buildings.erase(building)
 	
@@ -480,7 +469,7 @@ func demolish_building(building: Dictionary) -> bool:
 	
 	if OS.is_debug_build():
 		print("[Edificios] 🗑️ Demolido: %s en %s | almacenado:%s | refund:%s" % [
-			btype, building.get("position", Vector3.ZERO), dropped_str, refund_str])
+			btype, building.position, dropped_str, refund_str])
 	
 	return true
 

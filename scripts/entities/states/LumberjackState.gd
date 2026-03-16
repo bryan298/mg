@@ -52,8 +52,8 @@ func enter() -> void:
 		if OS.is_debug_build():
 			print("[🪵 %s] Enter: buscando árbol (workplace=%s active=%s)" % [
 				villager.villager_name,
-				"Sí" if not villager.workplace_ref.is_empty() else "NO",
-				str(villager.workplace_ref.get("active", "?"))])
+				"Sí" if villager.workplace_ref != null else "NO",
+				str(villager.workplace_ref.active)])
 
 
 func exit() -> void:
@@ -75,36 +75,36 @@ func exit() -> void:
 
 func _get_hut_pos() -> Vector3:
 	"""Posición de la choza de leñador asignada."""
-	if not villager.workplace_ref.is_empty():
-		return villager.workplace_ref.get("position", villager._camp_pos)
+	if villager.workplace_ref != null:
+		return villager.workplace_ref.position
 	return villager._camp_pos
 
 
 func _get_work_center() -> Vector3:
 	"""Centro de trabajo (reubicable). Por defecto = posición de la choza."""
-	if not villager.workplace_ref.is_empty():
-		return villager.workplace_ref.get("work_center", _get_hut_pos())
+	if villager.workplace_ref != null:
+		return villager.workplace_ref.work_center
 	return _get_hut_pos()
 
 
 func _get_hut_stored_wood() -> int:
 	"""Madera almacenada en la choza."""
-	if villager.workplace_ref.is_empty(): return 0
-	return villager.workplace_ref.get("stored", {}).get("wood", 0)
+	if (villager.workplace_ref == null): return 0
+	return villager.workplace_ref.stored.get("wood", 0)
 
 
 func _get_hut_max_wood() -> int:
 	"""Capacidad máxima de madera de la choza."""
-	if villager.workplace_ref.is_empty(): return 20
-	return villager.workplace_ref.get("data", {}).get("storage", {}).get("wood", 20)
+	if (villager.workplace_ref == null): return 20
+	return villager.workplace_ref.data.get("storage", {}).get("wood", 20)
 
 
 func _deposit_wood_in_hut(amount: int) -> void:
 	"""Depositar madera en la choza."""
-	if villager.workplace_ref.is_empty(): return
-	var stored: Dictionary = villager.workplace_ref.get("stored", {})
+	if (villager.workplace_ref == null): return
+	var stored: Dictionary = villager.workplace_ref.stored
 	stored["wood"] = stored.get("wood", 0) + amount
-	villager.workplace_ref["stored"] = stored
+	villager.workplace_ref.stored = stored
 
 
 func _should_transport_to_storehouse() -> bool:
@@ -114,15 +114,15 @@ func _should_transport_to_storehouse() -> bool:
 
 func physics_update(delta: float) -> VillagerState:
 	# Validar que la choza sigue existiendo
-	if villager.workplace_ref.is_empty() or not villager.workplace_ref.get("active", false):
+	if (villager.workplace_ref == null) or not villager.workplace_ref.active:
 		# Choza destruida o inválida → volver a idle
 		if OS.is_debug_build():
 			print("[🪵 %s] Choza inválida! empty=%s active=%s → Idle" % [
 				villager.villager_name,
-				str(villager.workplace_ref.is_empty()),
-				str(villager.workplace_ref.get("active", "?"))])
+				str((villager.workplace_ref == null)),
+				str(villager.workplace_ref.active)])
 		villager.job = "idle"
-		villager.workplace_ref = {}
+		villager.workplace_ref = null
 		if villager._visual:
 			villager._visual.detach_axe()
 		return IdleState.new(villager)
@@ -167,7 +167,7 @@ func _phase_search() -> VillagerState:
 	if _should_transport_to_storehouse():
 		var bm_check = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
 		if bm_check and bm_check._construction:
-			var storehouse: Dictionary = bm_check._construction.find_nearest_storehouse(_get_hut_pos())
+			var storehouse = bm_check._construction.find_nearest_storehouse(_get_hut_pos())
 			if not storehouse.is_empty():
 				return _start_storehouse_transport()
 			else:
@@ -334,15 +334,15 @@ func _phase_carry_to_storehouse(delta: float) -> VillagerState:
 		if wood > 0:
 			var bm = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
 			if bm and bm._construction:
-				var storehouse: Dictionary = bm._construction.find_nearest_storehouse(villager.global_position)
+				var storehouse = bm._construction.find_nearest_storehouse(villager.global_position)
 				if not storehouse.is_empty():
-					var s_stored: Dictionary = storehouse.get("stored", {})
-					var s_max: int = storehouse.get("data", {}).get("storage", {}).get("wood", 50)
+					var s_stored: Dictionary = storehouse.stored
+					var s_max: int = storehouse.data.get("storage", {}).get("wood", 50)
 					var can_fit: int = s_max - s_stored.get("wood", 0)
 					var deposit: int = mini(wood, can_fit)
 					if deposit > 0:
 						s_stored["wood"] = s_stored.get("wood", 0) + deposit
-						storehouse["stored"] = s_stored
+						storehouse.stored = s_stored
 						deposited = deposit # Solo lo que cupo se contabiliza
 					else:
 						deposited = 0 # Almacén lleno
@@ -350,7 +350,7 @@ func _phase_carry_to_storehouse(delta: float) -> VillagerState:
 			var gm = villager._gm
 			if gm and deposited > 0:
 				# BUG-16 fix: NO llamar gm.add_resource() — la madera ya está en
-				# storehouse["stored"]. Antes se duplicaba (mismo patrón que BUG-15).
+				# storehouse.stored. Antes se duplicaba (mismo patrón que BUG-15).
 				gm.recalc_resources()
 				gm.game_notification.emit(
 					"📦 %s depositó 🪵×%d en el almacén" % [villager.villager_name, deposited], "success")
@@ -395,7 +395,7 @@ func _start_storehouse_transport() -> VillagerState:
 		phase = Phase.IDLE_AT_HUT
 		return null
 	
-	var storehouse: Dictionary = bm._construction.find_nearest_storehouse(_get_hut_pos())
+	var storehouse = bm._construction.find_nearest_storehouse(_get_hut_pos())
 	
 	if storehouse.is_empty():
 		# No hay almacén disponible
@@ -414,13 +414,13 @@ func _start_storehouse_transport() -> VillagerState:
 		return null
 	
 	# Restar de la choza
-	var stored: Dictionary = villager.workplace_ref.get("stored", {})
+	var stored: Dictionary = villager.workplace_ref.stored
 	stored["wood"] = stored.get("wood", 0) - take
-	villager.workplace_ref["stored"] = stored
+	villager.workplace_ref.stored = stored
 	
 	# Dar al aldeano
 	villager.inventory["wood"] = take
-	villager._target_pos = storehouse["position"]
+	villager._target_pos = storehouse.position
 	phase = Phase.CARRY_TO_STOREHOUSE
 	villager.state = villager.State.LUMBERJACK_RETURN
 	_alert_sent = false

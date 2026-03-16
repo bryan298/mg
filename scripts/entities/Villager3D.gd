@@ -36,6 +36,7 @@ enum State {
 	WATCHMAN_CLIMBING, WATCHMAN_GUARDING,
 }
 
+@warning_ignore("unused_signal")  # Emitted by VillagerCombat.die()
 signal before_death(node: CharacterBody3D)
 
 const BASE_SPEED: float = 1.8
@@ -48,11 +49,13 @@ const CHOP_DURATION: float = 6.0
 # ── Detección de lobos ───────────────────────────────────
 const WOLF_DETECT_RANGE: float = 4.0 # Rango corto: lobo debe estar muy cerca para ser detectado
 const WOLF_DETECT_INTERVAL: float = 0.5 # Cada cuánto escanear (performance)
+@warning_ignore("unused_private_class_variable")  # Used by VillagerCombat
 var _wolf_detect_timer: float = 0.0
 
 # ── Bonus de camino + waypoints ────────────────────
 var _on_road: bool = false
 var _road_waypoints: Array = []  # Waypoints intermedios por camino
+@warning_ignore("unused_private_class_variable")  # Used by VillagerMovement
 var _final_target: Vector3 = Vector3.ZERO  # Destino real (después de waypoints)
 const MIN_ROAD_DIST: float = 5.0   # Distancia mínima para considerar usar camino
 
@@ -67,7 +70,7 @@ var state: State = State.IDLE
 var state_timer: float = 0.0
 var _target_pos: Vector3 = Vector3.ZERO
 var job: String = "idle"
-var workplace_ref: Dictionary = {} # Referencia al edificio de trabajo (ej: choza de leñador)
+var workplace_ref = null # BuildingInstance o {} vacío — referencia al edificio de trabajo
 var skills: Dictionary = {}
 
 # ── Necesidades ──────────────────────────────────────────
@@ -90,36 +93,50 @@ var armor: String = "none"     # ID de la armadura (ver CombatData)
 
 # ── Hogar ────────────────────────────────────────────────
 var home_pos: Vector3 = Vector3.ZERO
-var home_ref: Dictionary = {}
+var home_ref = null # BuildingInstance o {} vacío — referencia al hogar
 
-# ── Referencias ──────────────────────────────────────────
+# ── Referencias (accedidas por helpers y states) ─────────
 var _world: Node3D = null
 var _main: Node = null
 var _gm: Node = null
 var _vm: Node = null
+@warning_ignore("unused_private_class_variable")  # VillagerFood, FetchingHomeState
 var _fm: Node = null
+@warning_ignore("unused_private_class_variable")  # LumberjackState, VillagerWork
 var _tm: Node = null
+@warning_ignore("unused_private_class_variable")  # MinerState, GatheringState
 var _rm: Node = null
 var _bm: Node = null
+@warning_ignore("unused_private_class_variable")  # ForagerState
 var _bpm: Node = null
-var _road_placer: Node = null  # PERF: cached road placer
+@warning_ignore("unused_private_class_variable")  # VillagerMovement
+var _road_placer: Node = null
 var _camp_pos: Vector3 = Vector3.ZERO
 @warning_ignore("unused_private_class_variable")
 var _idle_time: float = 0.0
 
 # ── Leñador (accedidos por VillagerWork/LumberjackState) ──
+@warning_ignore("unused_private_class_variable")
 var _target_tree_idx: int = -1
+@warning_ignore("unused_private_class_variable")
 var _chop_timer: float = 0.0
 # ── Minero (accedidos por MinerState) ──
+@warning_ignore("unused_private_class_variable")
 var _target_deposit_idx: int = -1
+@warning_ignore("unused_private_class_variable")
 var _mine_timer: float = 0.0
+@warning_ignore("unused_private_class_variable")  # Used by VillagerFood + EatingState
 var _last_food_name: String = ""
+@warning_ignore("unused_private_class_variable")
 var _last_food_icon: String = ""
+@warning_ignore("unused_private_class_variable")
 var _last_food_id: String = ""
 
 # ── Visual (accedidos por VillagerVisual helper) ────────────
 var _model: Node3D = null
+@warning_ignore("unused_private_class_variable")  # Used by VillagerVisual + VillagerManager3D
 var _anim_player: AnimationPlayer = null
+@warning_ignore("unused_private_class_variable")  # Used by VillagerVisual
 var _current_anim: String = ""
 var _anim_timer: float = 0.0
 var _state_time: float = 0.0 # Anti-stuck: tiempo acumulado en estado actual
@@ -145,36 +162,15 @@ var _tracker: Node = null  # EntityTracker — cacheado
 
 
 func _ready() -> void:
-	# Usar Services autoload si está disponible (centralizado, sin paths hardcodeados)
+	# Inyectar todas las referencias de servicios (centralizado)
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.ensure_ready()
-		_gm = svc.game_manager
-		_tracker = svc.entity_tracker
-		_vm = svc.villager_manager
-		_fm = svc.food_manager
-		_tm = svc.tree_manager
-		_rm = svc.rock_manager
-		_bm = svc.building_manager
-		_bpm = svc.berry_patch_manager
-		_ws = svc.weather_system
-		_world = svc.world_generator
-		_road_placer = svc.road_placement
-	
-	# Fallback: get_node_or_null para nodos no cacheados
+		svc.inject(self)
+	else:
+		# Fallback mínimo si Services no existe
+		_gm = get_node_or_null("/root/GameManager3D")
+		_tracker = get_node_or_null("/root/EntityTracker")
 	_main = get_node_or_null("/root/Main")
-	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
-	if not _tracker: _tracker = get_node_or_null("/root/EntityTracker")
-	if _main:
-		if not _vm: _vm = _main.get_node_or_null("VillagerManager")
-		if not _fm: _fm = _main.get_node_or_null("FoodManager")
-		if not _tm: _tm = _main.get_node_or_null("TreeManager")
-		if not _rm: _rm = _main.get_node_or_null("RockManager")
-		if not _bm: _bm = _main.get_node_or_null("BuildingManager")
-		if not _bpm: _bpm = _main.get_node_or_null("BerryPatchManager")
-		if not _ws: _ws = _main.get_node_or_null("WeatherSystem")
-		if not _world: _world = _main.get_node_or_null("WorldGenerator")
-		if not _road_placer: _road_placer = _main.get_node_or_null("RoadPlacement")
 
 	add_to_group("villagers")
 	
@@ -273,11 +269,11 @@ func _physics_process(delta: float) -> void:
 			var season: int = gm.season if gm else 0
 			var vm = _vm
 			var pop: int = vm.villagers.size() if vm else 5
-			var has_home: bool = not home_ref.is_empty()
+			var has_home: bool = home_ref != null
 			var has_firewood: bool = has_home_wood()
 			var hq: int = 0
 			if has_home:
-				var btype: String = home_ref.get("type", "camp")
+				var btype: String = home_ref.type
 				if btype == "stone_house": hq = 3
 				elif btype == "house": hq = 2
 				else: hq = 1
@@ -303,11 +299,11 @@ func _physics_process(delta: float) -> void:
 		var vm = _vm
 		var pop: int = vm.villagers.size() if vm else 5
 		
-		var has_home: bool = not home_ref.is_empty()
+		var has_home: bool = home_ref != null
 		var has_firewood: bool = has_home_wood()
 		var hq: int = 0
 		if has_home:
-			var btype: String = home_ref.get("type", "camp")
+			var btype: String = home_ref.type
 			if btype == "stone_house": hq = 3
 			elif btype == "house": hq = 2
 			elif btype == "hut": hq = 1
@@ -406,7 +402,7 @@ func _check_schedule() -> void:
 			_target_pos = home_pos
 			_change_state(WalkingHomeState.new(self))
 			return
-		if not workplace_ref.get("night_guard", false) and is_bed_time():
+		if not workplace_ref.night_guard and is_bed_time():
 			_target_pos = home_pos
 			_change_state(WalkingHomeState.new(self))
 		return  # Vigía tiene su propia lógica, no procesar más
@@ -451,7 +447,7 @@ func _check_schedule() -> void:
 	
 	# ── 4. Hora de dormir — interrumpir estados activos (trabajo, vagar, etc.) ──
 	if is_bed_time():
-		var is_night_guard: bool = job == "watchman" and not workplace_ref.is_empty() and workplace_ref.get("night_guard", false)
+		var is_night_guard: bool = job == "watchman" and workplace_ref != null and workplace_ref.night_guard
 		if not is_night_guard:
 			_target_pos = home_pos
 			_change_state(WalkingHomeState.new(self))
@@ -510,7 +506,7 @@ func _run_state(delta: float, _speed: float) -> void:
 		if OS.is_debug_build():
 			print("[Stuck] %s atascado en %s por %.0fs, forzando Idle (job=%s workplace=%s pos=%s)" % [
 				villager_name, current_state.get_state_name(), _state_time,
-				job, "Sí" if not workplace_ref.is_empty() else "NO", global_position])
+				job, "Sí" if workplace_ref != null else "NO", global_position])
 		state_timer = 1.0
 		_set_visible(true) # Asegurar visible al forzar Idle
 		_change_state(IdleState.new(self ))
@@ -582,9 +578,9 @@ func _find_water_pos() -> Vector3: return _movement.find_water_pos()
 func _find_idle_villager_pos() -> Vector3: return _movement.find_idle_villager_pos()
 
 func has_home_wood() -> bool:
-	if home_ref.is_empty(): return false
-	if not home_ref.has("pantry"): return false
-	var pantry = home_ref["pantry"]
+	if (home_ref == null): return false
+	if home_ref == null: return false
+	var pantry = home_ref.pantry
 	if typeof(pantry) != TYPE_DICTIONARY: return false
 	return pantry.get("wood", 0) > 0
 
@@ -612,36 +608,36 @@ func _reconnect_workplace() -> void:
 	if job == "idle": return
 	if not _bm: return
 	
-	var best: Dictionary = {}
+	var best = {}
 	var best_dist: float = 999.0
 	for b in _bm.placed_buildings:
-		if not b.get("active", false): continue
-		var b_data: Dictionary = b.get("data", {})
+		if not b.active: continue
+		var b_data: Dictionary = b.data
 		if b_data.get("job_type", "") != job: continue
-		var workers: Array = b.get("workers", [])
+		var workers: Array = b.workers
 		# Bug #64 fix: respetar max_workers_override si existe
 		var max_workers: int
 		if b.has("max_workers_override"):
 			max_workers = b["max_workers_override"]
 		else:
-			max_workers = b_data.get("workers", 1)
+			max_workers = b_data.workers
 		if max_workers <= 0: continue # Edificio pausado
 		if workers.size() >= max_workers: continue
-		var d: float = global_position.distance_to(b["position"])
+		var d: float = global_position.distance_to(b.position)
 		if d < best_dist:
 			best = b
 			best_dist = d
 	
 	if not best.is_empty():
 		workplace_ref = best
-		if self not in best.get("workers", []):
+		if self not in best.workers:
 			best["workers"].append(self )
 		if _visual:
 			match job:
 				"lumberjack": _visual.attach_axe()
 	else:
 		job = "idle"
-		workplace_ref = {}
+		workplace_ref = null
 
 
 # ═══ Serialización (Save/Load) ═══
@@ -649,7 +645,7 @@ func _reconnect_workplace() -> void:
 func serialize() -> Dictionary:
 	# Bug #73 fix: determinar índice del hogar para reconectar
 	var home_building_idx: int = -1
-	if not home_ref.is_empty() and _bm and "placed_buildings" in _bm:
+	if home_ref != null and _bm and "placed_buildings" in _bm:
 		for i in range(_bm.placed_buildings.size()):
 			if _bm.placed_buildings[i] == home_ref:
 				home_building_idx = i
@@ -738,10 +734,10 @@ func deserialize(data: Dictionary) -> void:
 	var home_idx: int = data.get("home_building_idx", -1)
 	if home_idx >= 0 and _bm and "placed_buildings" in _bm:
 		if home_idx < _bm.placed_buildings.size():
-			var building: Dictionary = _bm.placed_buildings[home_idx]
+			var building = _bm.placed_buildings[home_idx]
 			home_ref = building
-			if self not in building.get("occupants", []):
-				building["occupants"].append(self)
+			if self not in building.occupants:
+				building.occupants.append(self)
 	
 	# BUG-C5 fix: reconectar workplace SINCRÓNICAMENTE (sin await)
 	# La reconexión ahora es segura porque _bm ya existe al cargar
@@ -762,7 +758,7 @@ func deserialize(data: Dictionary) -> void:
 		_change_state(MilitiaState.new(self, rally, weapon, armor))
 	# VIGÍA fix: reconectar al estado WatchmanState si tenía torre asignada
 	elif saved_state_name in ["WATCHMAN_CLIMBING", "WATCHMAN_GUARDING"] and job == "watchman":
-		if not workplace_ref.is_empty() and workplace_ref.get("active", false):
+		if workplace_ref != null and workplace_ref.active:
 			_change_state(WatchmanState.new(self))
 	# Para estados de trabajo y otros, IdleState (default) re-decide automáticamente
 	

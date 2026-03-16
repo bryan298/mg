@@ -43,16 +43,12 @@ func _ready() -> void:
 	
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.ensure_ready()
-		_world = svc.world_generator
-		_gm = svc.game_manager
-		_bm = svc.building_manager
-	if not _world:
+		svc.inject(self, {"_world": "world_generator", "_gm": "game_manager", "_bm": "building_manager"})
+	else:
 		_world = get_tree().get_first_node_in_group("world")
-	if not _world:
-		_world = get_node_or_null("/root/Main/WorldGenerator")
-	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
-	if not _bm: _bm = get_node_or_null("/root/Main/BuildingManager")
+		if not _world: _world = get_node_or_null("/root/Main/WorldGenerator")
+		_gm = get_node_or_null("/root/GameManager3D")
+		_bm = get_node_or_null("/root/Main/BuildingManager")
 	
 	# Conectar al ciclo día/noche
 	if _gm and _gm.has_signal("day_changed"):

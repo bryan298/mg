@@ -48,8 +48,9 @@ func detect_prey() -> Node:
 		if v.state in [v.State.HIDING, v.State.MILITIA_RETREATING]: continue
 		# Durmiendo en casa → seguro. Durmiendo en camp → presa válida
 		if v.state == v.State.SLEEPING:
-			var ht: String = v.home_ref.get("type", "")
-			if ht in ["hut", "house", "stone_house"]: continue
+			if v.home_ref != null:
+				var ht: String = v.home_ref.type
+				if ht in ["hut", "house", "stone_house"]: continue
 		
 		var d: float = w.global_position.distance_to(v.global_position)
 		if d >= detect_range: continue

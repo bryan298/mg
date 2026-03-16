@@ -75,9 +75,9 @@ func _ready() -> void:
 	
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.ensure_ready()
-		_gm = svc.game_manager
-	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
+		svc.inject(self, {"_gm": "game_manager"})
+	else:
+		_gm = get_node_or_null("/root/GameManager3D")
 	
 	# Buscar nodos en el árbol
 	var main = get_node_or_null("/root/Main")

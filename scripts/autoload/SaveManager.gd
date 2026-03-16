@@ -436,7 +436,7 @@ func _restore_resource_piles(piles_data: Array) -> void:
 			pd.get("position", {}).get("y", 0),
 			pd.get("position", {}).get("z", 0)
 		)
-		var res_type: String = pd.get("type", "wood")
+		var res_type: String = pd.type
 		var amount: int = pd.get("amount", 1)
 		var icon: String = pd.get("icon", "📦")
 		

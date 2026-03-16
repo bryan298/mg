@@ -24,9 +24,9 @@ func decide_action() -> void:
 			VillagerNeeds3D.Trait.EARLY_BIRD: bed_h = 18.0; wake_h = 5.0
 			VillagerNeeds3D.Trait.NIGHT_OWL: bed_h = 22.0; wake_h = 9.0
 		var should_sleep: bool = h >= bed_h or h < wake_h
-		var is_night_guard: bool = v.job == "watchman" and not v.workplace_ref.is_empty() and v.workplace_ref.get("night_guard", false)
+		var is_night_guard: bool = v.job == "watchman" and v.workplace_ref != null and v.workplace_ref.night_guard
 		if should_sleep and not is_night_guard:
-			if v.home_ref.is_empty():
+			if (v.home_ref == null):
 				# Sin hogar → sentarse junto a la fogata
 				v._change_state(HomelessRestingState.new(v))
 			else:
@@ -57,8 +57,8 @@ func decide_action() -> void:
 				v._eat_cooldown = 15.0
 		if v.needs.thirst < 10.0:
 			var target = v._find_water_pos()
-			if not v.home_ref.is_empty() and v.home_ref.has("pantry") and v.home_ref["pantry"].get("water", 0) > 0:
-				target = v.home_ref.get("position", v.global_position)
+			if v.home_ref != null and v.home_ref.pantry.get("water", 0) > 0:
+				target = v.home_ref.position
 			v._target_pos = target
 			v._change_state(WaterState.new(v))
 			v._idle_time = 0.0
@@ -84,7 +84,7 @@ func decide_action() -> void:
 		return
 	
 	# PRIORIDAD 1.5: VIGÍA — volver a la torre solo si necesidades OK
-	if v.job == "watchman" and not v.workplace_ref.is_empty() and v.workplace_ref.get("active", false):
+	if v.job == "watchman" and v.workplace_ref != null and v.workplace_ref.active:
 		if v.needs.hunger >= 30.0 and v.needs.thirst >= 25.0:
 			v._change_state(WatchmanState.new(v))
 			v._idle_time = 0.0
@@ -147,14 +147,14 @@ func decide_action() -> void:
 	var _has_construction: bool = false
 	if _bm:
 		for site in _bm.construction_sites:
-			if site.get("construction_state", "") in ["delivering", "building"]:
+			if site.construction_state in ["delivering", "building"]:
 				_has_construction = true
 				break
 	var gm_home = v._gm
-	var _home_type: String = v.home_ref.get("type", "")
-	if not _has_construction and gm_home and _home_type in ["hut", "house", "stone_house"] and v.home_ref.has("pantry"):
-		var pantry: Dictionary = v.home_ref["pantry"]
-		var storage_cap: Dictionary = v.home_ref.get("data", {}).get("storage", {})
+	var _home_type: String = v.home_ref.type if v.home_ref != null else ""
+	if not _has_construction and gm_home and _home_type in ["hut", "house", "stone_house"]:
+		var pantry: Dictionary = v.home_ref.pantry
+		var storage_cap: Dictionary = v.home_ref.data.get("storage", {})
 		
 		# Revisar qué falta (en orden de prioridad: agua, comida, leña)
 		if _FetchHomeScript:
@@ -173,7 +173,7 @@ func decide_action() -> void:
 					var food_bld = _bm.get_nearest_building(v.global_position, "granary")
 					if food_bld.is_empty():
 						food_bld = _bm.get_nearest_building(v.global_position, "camp")
-					if not food_bld.is_empty(): target_pos = food_bld.get("position", target_pos)
+					if not food_bld.is_empty(): target_pos = food_bld.position
 				v._change_state(_FetchHomeScript.new(v, "food", target_pos))
 				v._idle_time = 0.0
 				return
@@ -186,7 +186,7 @@ func decide_action() -> void:
 					var wood_bld = _bm.get_nearest_building(v.global_position, "storehouse")
 					if wood_bld.is_empty():
 						wood_bld = _bm.get_nearest_building(v.global_position, "camp")
-					if not wood_bld.is_empty(): target_pos = wood_bld.get("position", target_pos)
+					if not wood_bld.is_empty(): target_pos = wood_bld.position
 				v._change_state(_FetchHomeScript.new(v, "wood", target_pos))
 				v._idle_time = 0.0
 				return
@@ -194,7 +194,7 @@ func decide_action() -> void:
 	
 	# PRIORIDAD 4.5: Trabajo asignado (requiere choza activa)
 	# Los trabajadores PRIORIZAN su profesión ANTES que la construcción
-	if v.job != "idle" and not v.workplace_ref.is_empty() and v.workplace_ref.get("active", false) and v.needs.energy > 25.0:
+	if v.job != "idle" and v.workplace_ref != null and v.workplace_ref.active and v.needs.energy > 25.0:
 		# ESC-3: watchman tiene lógica especial (check de necesidades antes de subir)
 		if v.job == "watchman":
 			if v.needs.hunger >= 30.0 and v.needs.thirst >= 25.0:
@@ -215,16 +215,16 @@ func decide_action() -> void:
 	if v.needs.energy > 30.0 and v.needs.age_category == "adult" and not _is_night_now:
 		if _bm:
 			# Primero: ¿hay sitios que necesiten recursos?
-			var site_res: Dictionary = _bm.get_site_needing_resources()
-			if not site_res.is_empty():
+			var site_res = _bm.get_site_needing_resources()
+			if site_res != null and not site_res.is_empty():
 				var cs := ConstructionState.new(v, site_res)
 				v._change_state(cs)
 				v._idle_time = 0.0
 				return
 			
 			# Segundo: ¿hay sitios listos para construir?
-			var site_build: Dictionary = _bm.get_site_needing_builders()
-			if not site_build.is_empty():
+			var site_build = _bm.get_site_needing_builders()
+			if site_build != null and not site_build.is_empty():
 				var cs := ConstructionState.new(v, site_build)
 				v._change_state(cs)
 				v._idle_time = 0.0
@@ -232,7 +232,7 @@ func decide_action() -> void:
 	
 	# PRIORIDAD 5.5: Recoger pilas del suelo (DESPUÉS de construcción)
 	# Cualquier aldeano sin trabajo profesional activo puede recoger pilas
-	var _can_gather: bool = v.job == "idle" or v.workplace_ref.is_empty() or not v.workplace_ref.get("active", false)
+	var _can_gather: bool = v.job == "idle" or (v.workplace_ref == null) or not v.workplace_ref.active
 	if _can_gather:
 		var pile_pos: Vector3 = v._find_nearest_ground_pile()
 		if pile_pos != Vector3.ZERO:
@@ -288,12 +288,12 @@ func _find_building_with_food(villager: CharacterBody3D) -> Vector3:
 	var best_dist: float = INF
 	
 	for b in _bm.placed_buildings:
-		var btype: String = b.get("type", "")
+		var btype: String = b.type
 		if btype not in ["granary", "camp"]: continue
-		if not b.get("active", false): continue
+		if not b.active: continue
 		
 		# Verificar que tiene comida
-		var stored: Dictionary = b.get("stored", {})
+		var stored: Dictionary = b.stored
 		var has_any_food: bool = false
 		for res_key in stored:
 			if res_key in gm.FOOD_TYPES and stored[res_key] > 0:
@@ -301,12 +301,12 @@ func _find_building_with_food(villager: CharacterBody3D) -> Vector3:
 				break
 		if not has_any_food: continue
 		
-		var d: float = villager.global_position.distance_to(b.get("position", Vector3.ZERO))
+		var d: float = villager.global_position.distance_to(b.position)
 		# Priorizar graneros (reducir distancia efectiva en 50%)
 		if btype == "granary":
 			d *= 0.5
 		if d < best_dist:
 			best_dist = d
-			best_pos = b.get("position", Vector3.ZERO)
+			best_pos = b.position
 	
 	return best_pos

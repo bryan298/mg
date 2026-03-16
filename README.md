@@ -310,35 +310,9 @@ Estoy desarrollando "Medieval Village 3D", un juego de gestión de aldeas mediev
 ## TU TAREA
 Necesito que realices una **auditoría técnica completa** del código que te proporcionaré. Analiza cada archivo en profundidad y genera un reporte estructurado que cubra TODAS las siguientes áreas:
 ### 1. 🐛 BUGS Y ERRORES
-- Errores lógicos que causan comportamiento inesperado
-- Race conditions o timing issues
-- Null reference potenciales sin guards
-- Memory leaks (nodos no liberados, señales no desconectadas)
-- Division by zero, index out of bounds
-- Estado inconsistente entre sistemas
 ### 2. ⚡ OPTIMIZACIÓN Y RENDIMIENTO
-- Operaciones costosas en `_process()` o `_physics_process()` que deberían ser throttled
-- Allocaciones de memoria innecesarias por frame (crear objetos en loops calientes)
-- Uso ineficiente de búsquedas (O(n²) que podrían ser O(n) o O(1))
-- Llamadas a `get_node()` repetidas que deberían cachearse
-- Oportunidades de usar Object Pooling
-- Señales vs polling: cuál es más apropiado en cada caso
-- Análisis de complejidad algorítmica de funciones críticas
 ### 3. 🏗️ ARQUITECTURA Y DISEÑO
-- Violaciones de Single Responsibility Principle
-- Acoplamiento excesivo entre módulos
-- Código duplicado que debería abstraerse
-- Patrones de diseño que no se están usando pero deberían (Observer, Command, State Machine, etc.)
-- Separación de responsabilidades (lógica vs presentación vs datos)
-- ¿Los sistemas son suficientemente modulares para expandirse?
 ### 4. 📐 MEJORES PRÁCTICAS DE GDSCRIPT
-- Tipado estático faltante (`: int`, `: String`, `-> void`, etc.)
-- Naming conventions incorrectas (snake_case para funciones, PascalCase para clases)
-- Funciones demasiado largas que deberían dividirse
-- Magic numbers sin constantes con nombre
-- Comentarios faltantes en lógica compleja
-- Uso correcto de `class_name`, `extends`, `@export`, `@onready`
-- Manejo correcto de `await`, señales async
 ### 5. 🎮 LÓGICA DE JUEGO
 - ¿La IA de los aldeanos tiene sentido lógico? ¿Hay estados muertos o loops infinitos?
 - ¿El sistema de necesidades está balanceado?
@@ -353,11 +327,6 @@ Necesito que realices una **auditoría técnica completa** del código que te pr
 - ¿El UI puede manejar listas largas de aldeanos/edificios?
 - ¿La generación de mundo es determinística con el seed?
 ### 7. 🛡️ ROBUSTEZ Y EDGE CASES
-- ¿Qué pasa si no hay comida por mucho tiempo?
-- ¿Qué pasa si todos los aldeanos mueren?
-- ¿Qué pasa si se destruyen todos los edificios?
-- ¿Qué pasa si se carga una partida corrupta o de versión diferente?
-- ¿Qué pasa si el jugador hace cosas inesperadas? (spam clicks, demoler edificios con trabajadores adentro, etc.)
 ### 8. 🔮 SUGERENCIAS DE FEATURES
 - ¿Qué mecánicas complementarían las existentes?
 - ¿Qué sistemas de feedback visual mejorarían la UX?

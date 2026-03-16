@@ -129,10 +129,10 @@ func _process(_delta: float) -> void:
 	_mouse_pos = hit
 	
 	# Snap a camino existente
-	var snapped: Vector3 = _snap_to_existing_road(_mouse_pos)
-	if snapped != Vector3.INF:
-		_mouse_pos = snapped
-		_show_snap_indicator(snapped)
+	var snap_pos: Vector3 = _snap_to_existing_road(_mouse_pos)
+	if snap_pos != Vector3.INF:
+		_mouse_pos = snap_pos
+		_show_snap_indicator(snap_pos)
 	else:
 		_hide_snap_indicator()
 	
@@ -186,16 +186,16 @@ func _add_point() -> void:
 	if hit == Vector3.INF: return
 	
 	# Snap a camino existente
-	var snapped: Vector3 = _snap_to_existing_road(hit)
-	if snapped != Vector3.INF:
-		hit = snapped
+	var snap_pos: Vector3 = _snap_to_existing_road(hit)
+	if snap_pos != Vector3.INF:
+		hit = snap_pos
 	
 	# No añadir si está muy cerca del último punto
 	if _points.size() > 0:
 		var last: Vector3 = _points[_points.size() - 1]
 		if hit.distance_to(last) < MIN_POINT_DIST:
 			# Si snapped a un camino existente con >1 punto, auto-confirmar
-			if snapped != Vector3.INF and _points.size() >= 2:
+			if snap_pos != Vector3.INF and _points.size() >= 2:
 				_points.append(hit)
 				_add_point_marker(hit)
 				_confirm_road()
@@ -211,7 +211,7 @@ func _add_point() -> void:
 	_add_point_marker(hit)
 	
 	# Si snapó a camino existente y ya tiene 2+ puntos → auto-confirmar
-	if snapped != Vector3.INF and _points.size() >= 2:
+	if snap_pos != Vector3.INF and _points.size() >= 2:
 		if _gm:
 			_gm.game_notification.emit( "🔗 Camino conectado a intersección", "success")
 		_confirm_road()
@@ -229,16 +229,16 @@ func _is_point_on_building(pos: Vector3) -> bool:
 	const MIN_DIST_ROAD_BUILDING: float = 2.0  # Distancia mínima camino-edificio
 	
 	for b in _bm.placed_buildings:
-		if not b.get("active", true): continue
-		if b.get("type", "") == "road": continue  # Otros caminos sí se pueden cruzar
+		if not b.active: continue
+		if b.type == "road": continue  # Otros caminos sí se pueden cruzar
 		var d: float = Vector2(pos.x, pos.z).distance_to(
-			Vector2(b["position"].x, b["position"].z))
+			Vector2(b.position.x, b.position.z))
 		if d < MIN_DIST_ROAD_BUILDING:
 			return true
 	
 	for site in _bm.construction_sites:
 		var d: float = Vector2(pos.x, pos.z).distance_to(
-			Vector2(site["position"].x, site["position"].z))
+			Vector2(site.position.x, site.position.z))
 		if d < MIN_DIST_ROAD_BUILDING:
 			return true
 	
@@ -285,6 +285,7 @@ func _snap_to_existing_road(pos: Vector3) -> Vector3:
 		if smooth.size() < 2: continue
 		
 		# Muestrear cada pocos puntos para rendimiento
+		@warning_ignore("integer_division")
 		var step_size: int = maxi(1, smooth.size() / 30)
 		for i in range(0, smooth.size(), step_size):
 			var rp: Vector3 = smooth[i]
@@ -731,6 +732,7 @@ func get_nearest_road_point(pos: Vector3, max_dist: float = 8.0) -> Vector3:
 	for road in placed_roads:
 		var pts: Array = road.get("smooth_points", [])
 		# Muestrear cada 5 puntos para performance
+		@warning_ignore("integer_division")
 		var step: int = maxi(1, pts.size() / 20)
 		for i in range(0, pts.size(), step):
 			var d: float = Vector2(pos.x, pos.z).distance_to(Vector2(pts[i].x, pts[i].z))
@@ -761,6 +763,7 @@ func get_nearest_road_point_to_target(from: Vector3, target: Vector3, max_dist: 
 		# Encontrar punto más cercano al origen
 		var entry_idx: int = -1
 		var entry_dist: float = max_dist
+		@warning_ignore("integer_division")
 		var step: int = maxi(1, pts.size() / 40)
 		for i in range(0, pts.size(), step):
 			var d: float = Vector2(from.x, from.z).distance_to(Vector2(pts[i].x, pts[i].z))
@@ -981,8 +984,8 @@ func deserialize(data: Array) -> void:
 	if _bm:
 		var to_remove: Array = []
 		for b in _bm.placed_buildings:
-			if b.get("type", "") == "road":
-				var node = b.get("node")
+			if b.type == "road":
+				var node = b.node
 				if node and is_instance_valid(node):
 					node.queue_free()
 				to_remove.append(b)

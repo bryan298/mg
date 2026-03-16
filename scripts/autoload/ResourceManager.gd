@@ -30,10 +30,10 @@ func _get_bm():
 	return _bm_cached
 
 
-func _building_accepts(b: Dictionary, res_type: String) -> bool:
+func _building_accepts(b, res_type: String) -> bool:
 	"""¿Este edificio puede guardar este tipo de recurso?"""
-	var btype: String = b.get("type", "")
-	if not b.get("active", false): return false
+	var btype: String = b.type
+	if not b.active: return false
 	# Camp SIEMPRE acepta wood, stone, y comida (hardcoded, no depende de save)
 	if btype == "camp":
 		return res_type in ["wood", "stone"] or res_type in FOOD_TYPES
@@ -46,11 +46,11 @@ func _building_accepts(b: Dictionary, res_type: String) -> bool:
 	return false
 
 
-func _get_building_cap(b: Dictionary, res_type: String) -> int:
+func _get_building_cap(b, res_type: String) -> int:
 	"""Capacidad máxima de este edificio para este recurso."""
-	var storage_caps: Dictionary = b.get("data", {}).get("storage", {})
+	var storage_caps: Dictionary = b.data.get("storage", {})
 	# Camp: fallback a 40 para compatibilidad con saves viejos
-	if b.get("type", "") == "camp":
+	if b.type == "camp":
 		if res_type in FOOD_TYPES and res_type != "food":
 			return storage_caps.get("food", 40)
 		return storage_caps.get(res_type, 40)
@@ -60,9 +60,9 @@ func _get_building_cap(b: Dictionary, res_type: String) -> int:
 	return storage_caps.get(res_type, 0)
 
 
-func _get_building_stored(b: Dictionary, res_type: String) -> int:
+func _get_building_stored(b, res_type: String) -> int:
 	"""Cuánto tiene este edificio de este recurso."""
-	var stored: Dictionary = b.get("stored", {})
+	var stored: Dictionary = b.stored
 	# Para comida, sumar TODOS los food types guardados si buscamos el total "food"
 	if res_type == "food":
 		var total: int = 0
@@ -72,9 +72,9 @@ func _get_building_stored(b: Dictionary, res_type: String) -> int:
 	return stored.get(res_type, 0)
 
 
-func _get_building_food_total(b: Dictionary) -> int:
+func _get_building_food_total(b) -> int:
 	"""Total de comida en un edificio (todas las variantes)."""
-	var stored: Dictionary = b.get("stored", {})
+	var stored: Dictionary = b.stored
 	var total: int = 0
 	for ft in FOOD_TYPES:
 		total += stored.get(ft, 0)
@@ -82,23 +82,15 @@ func _get_building_food_total(b: Dictionary) -> int:
 
 
 func recalc_resources() -> void:
-	"""Recalcular gm.resources como SUMA de edificios de almacenamiento permanente."""
+	"""Recalcular gm.resources como SUMA de TODOS los edificios con recursos almacenados."""
 	var totals: Dictionary = {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0, "water": 0}
 	var bm = _get_bm()
 	if bm:
-		# SCALE-7: solo iterar storage building types via index
-		var storage_types: Array = ["camp", "storehouse", "granary"]
-		var storage_buildings: Array = []
-		if bm.has_method("get_buildings_of_type"):
-			for st in storage_types:
-				storage_buildings.append_array(bm.get_buildings_of_type(st))
-		else:
-			for b in bm.placed_buildings:
-				if b.get("type", "") in storage_types:
-					storage_buildings.append(b)
-		for b in storage_buildings:
-			if not b.get("active", false): continue
-			var stored: Dictionary = b.get("stored", {})
+		# Sumar recursos de TODOS los edificios activos (camp, storehouse, granary,
+		# lumberjack huts, miner huts, forager huts, farms, etc.)
+		for b in bm.placed_buildings:
+			if not b.active: continue
+			var stored: Dictionary = b.stored
 			for key in stored:
 				if key in FOOD_TYPES:
 					totals["food"] = totals.get("food", 0) + stored[key]
@@ -119,7 +111,7 @@ func add_resource(type: String, amount: int) -> int:
 		if remaining <= 0: break
 		if not _building_accepts(b, type): continue
 		
-		var stored: Dictionary = b.get("stored", {})
+		var stored: Dictionary = b.stored
 		var cap: int = _get_building_cap(b, type)
 		# Para comida: el espacio es cap - total_de_toda_comida
 		var current: int
@@ -132,7 +124,7 @@ func add_resource(type: String, amount: int) -> int:
 		
 		var deposit: int = mini(remaining, space)
 		stored[type] = stored.get(type, 0) + deposit
-		b["stored"] = stored
+		b.stored = stored
 		remaining -= deposit
 	
 	recalc_resources()
@@ -151,13 +143,13 @@ func spend_resource(type: String, amount: int) -> bool:
 	var remaining: int = amount
 	for b in bm.placed_buildings:
 		if remaining <= 0: break
-		if not b.get("active", false): continue
-		var stored: Dictionary = b.get("stored", {})
-		var has: int = stored.get(type, 0)
-		if has <= 0: continue
-		var take: int = mini(has, remaining)
-		stored[type] = has - take
-		b["stored"] = stored
+		if not b.active: continue
+		var stored: Dictionary = b.stored
+		var has_amount: int = stored.get(type, 0)
+		if has_amount <= 0: continue
+		var take: int = mini(has_amount, remaining)
+		stored[type] = has_amount - take
+		b.stored = stored
 		remaining -= take
 	
 	recalc_resources()
@@ -176,8 +168,8 @@ func _get_total_stored(type: String) -> int:
 	if not bm: return 0
 	var total: int = 0
 	for b in bm.placed_buildings:
-		if not b.get("active", false): continue
-		total += b.get("stored", {}).get(type, 0)
+		if not b.active: continue
+		total += b.stored.get(type, 0)
 	return total
 
 
@@ -187,7 +179,7 @@ func get_storage_cap(type: String) -> int:
 	if not bm: return 0
 	var total: int = 0
 	for b in bm.placed_buildings:
-		if not b.get("active", false): continue
+		if not b.active: continue
 		if _building_accepts(b, type):
 			total += _get_building_cap(b, type)
 	return total

@@ -60,16 +60,12 @@ func _ready() -> void:
 
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.ensure_ready()
-		_world = svc.world_generator
-		_gm = svc.game_manager
-		_bm = svc.building_manager
-	if not _world:
+		svc.inject(self, {"_world": "world_generator", "_gm": "game_manager", "_bm": "building_manager"})
+	else:
 		_world = get_tree().get_first_node_in_group("world")
-	if not _world:
-		_world = get_node_or_null("/root/Main/WorldGenerator")
-	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
-	if not _bm: _bm = get_node_or_null("/root/Main/BuildingManager")
+		if not _world: _world = get_node_or_null("/root/Main/WorldGenerator")
+		_gm = get_node_or_null("/root/GameManager3D")
+		_bm = get_node_or_null("/root/Main/BuildingManager")
 
 	if _gm:
 		_gm.connect("season_changed", _on_season_changed)
@@ -109,7 +105,7 @@ func _create_dens() -> void:
 			var too_close_to_buildings: bool = false
 			if bm:
 				for building in bm.placed_buildings:
-					var bpos: Vector3 = building.get("position", Vector3.ZERO)
+					var bpos: Vector3 = building.position
 					if bpos.distance_to(pos) < DEN_MIN_DIST_FROM_CAMP * 0.7:
 						too_close_to_buildings = true
 						break

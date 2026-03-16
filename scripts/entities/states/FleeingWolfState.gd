@@ -36,7 +36,7 @@ func needs_road_routing() -> bool: return not _hiding  # Solo FLEEING camina a d
 
 func enter() -> void:
 	# Correr hacia la casa asignada (si tiene) o al campamento
-	if not villager.home_ref.is_empty() and villager.home_pos != Vector3.ZERO:
+	if villager.home_ref != null and villager.home_pos != Vector3.ZERO:
 		villager._target_pos = villager.home_pos
 	else:
 		villager._target_pos = villager._camp_pos

@@ -31,8 +31,8 @@ func physics_update(_delta: float) -> VillagerState:
 	
 	# Si es vigía y activaron guardia nocturna → despertarse para ir a la torre
 	# BUG-A3 fix: requiere energía mínima para evitar bucle despertar→torre→dormir→despertar
-	if villager.job == "watchman" and not villager.workplace_ref.is_empty():
-		if villager.workplace_ref.get("night_guard", false) and villager.is_bed_time():
+	if villager.job == "watchman" and villager.workplace_ref != null:
+		if villager.workplace_ref.night_guard and villager.is_bed_time():
 			if villager.needs.energy >= 30.0:
 				if OS.is_debug_build():
 					print("[🗼 %s] ¡Guardia nocturna activada! Despertando... (E:%.0f)" % [villager.villager_name, villager.needs.energy])
@@ -67,9 +67,9 @@ func _try_eat_in_bed() -> bool:
 			return true
 	
 	# 2. Pantry de casa (casas reales)
-	var home_type: String = villager.home_ref.get("type", "")
-	if home_type in ["hut", "house", "stone_house"] and villager.home_ref.has("pantry"):
-		var pantry: Dictionary = villager.home_ref["pantry"]
+	var home_type: String = villager.home_ref.type if villager.home_ref != null else ""
+	if home_type in ["hut", "house", "stone_house"]:
+		var pantry: Dictionary = villager.home_ref.pantry
 		if pantry.get("food", 0) > 0:
 			pantry["food"] = pantry["food"] - 1
 			villager.needs.feed(25.0)

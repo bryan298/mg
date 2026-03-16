@@ -235,7 +235,7 @@ func _confirm_plot() -> void:
 	}
 	
 	if _bm and _bm.has_method("place_house_plot"):
-		var site: Dictionary = _bm.place_house_plot(plot_data)
+		var site = _bm.place_house_plot(plot_data)
 		if not site.is_empty():
 			plot_confirmed.emit(plot_data)
 	cancel()

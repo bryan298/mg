@@ -33,25 +33,22 @@ const WALKING_HOME_STATE = preload("res://scripts/entities/states/WalkingHomeSta
 func _ready() -> void:
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.ensure_ready()
-		_gm = svc.game_manager
-		_tracker = svc.entity_tracker
-	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
-	if not _tracker: _tracker = get_node_or_null("/root/EntityTracker")
+		svc.inject(self, {"_gm": "game_manager", "_tracker": "entity_tracker"})
+	else:
+		_gm = get_node_or_null("/root/GameManager3D")
+		_tracker = get_node_or_null("/root/EntityTracker")
 
 
 func initialize() -> void:
 	"""Llamar después de que Main esté listo."""
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.ensure_ready()
-		_vm = svc.villager_manager
-		_bm = svc.building_manager
-	if not _vm or not _bm:
+		svc.inject(self, {"_vm": "villager_manager", "_bm": "building_manager"})
+	else:
 		var main = get_parent()
 		if main:
-			if not _vm: _vm = main.get_node_or_null("VillagerManager")
-			if not _bm: _bm = main.get_node_or_null("BuildingManager")
+			_vm = main.get_node_or_null("VillagerManager")
+			_bm = main.get_node_or_null("BuildingManager")
 	if _bm:
 		_camp_pos = _bm.get_camp_pos()
 
@@ -100,12 +97,12 @@ func _scan_threats() -> void:
 	if _bm and _bm.has_method("get_buildings_of_type"):
 		var towers: Array = _bm.get_buildings_of_type("watchtower")
 		for b in towers:
-			if b.get("active", false):
+			if b.active:
 				scan_range = maxf(scan_range, 50.0)
 				break
 	elif _bm:
 		for b in _bm.placed_buildings:
-			if b.get("type") == "watchtower" and b.get("active", false):
+			if b.type == "watchtower" and b.active:
 				scan_range = maxf(scan_range, 50.0)
 				break
 	
@@ -288,7 +285,7 @@ func _has_barracks() -> bool:
 	# SCALE-5: O(1) via index
 	var barracks: Array = _bm.get_buildings_of_type("barracks") if _bm.has_method("get_buildings_of_type") else []
 	for b in barracks:
-		if b.get("active", false): return true
+		if b.active: return true
 	return false
 
 
@@ -309,8 +306,8 @@ func get_militia_slots() -> int:
 	# SCALE-6: via index
 	var barracks: Array = _bm.get_buildings_of_type("barracks") if _bm.has_method("get_buildings_of_type") else []
 	for b in barracks:
-		if b.get("active", false):
-			total += b.get("data", {}).get("provides", {}).get("militia_slots", 6)
+		if b.active:
+			total += b.data.get("provides", {}).get("militia_slots", 6)
 	return total
 
 

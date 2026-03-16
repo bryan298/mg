@@ -118,3 +118,54 @@ func ensure_ready() -> void:
 	"""Garantizar que los servicios estén cacheados."""
 	if not _initialized:
 		refresh()
+
+
+func inject(target: Node, mapping: Dictionary = {}) -> void:
+	"""Inyectar referencias de servicios en un nodo objetivo.
+	mapping: { '_gm': 'game_manager', '_bm': 'building_manager', ... }
+	Si mapping está vacío, usa el mapeo estándar completo.
+	Elimina el boilerplate repetido de init en cada entidad."""
+	ensure_ready()
+	
+	var default_mapping: Dictionary = {
+		"_gm": "game_manager",
+		"_vm": "villager_manager",
+		"_fm": "food_manager",
+		"_tm": "tree_manager",
+		"_rm": "rock_manager",
+		"_bm": "building_manager",
+		"_bpm": "berry_patch_manager",
+		"_ws": "weather_system",
+		"_world": "world_generator",
+		"_tracker": "entity_tracker",
+		"_road_placer": "road_placement",
+	}
+	
+	var m: Dictionary = mapping if not mapping.is_empty() else default_mapping
+	
+	for prop in m:
+		# Solo inyectar si el target tiene la propiedad
+		if prop in target:
+			var svc_name: String = m[prop]
+			var svc_val = get(svc_name)
+			if svc_val != null:
+				target.set(prop, svc_val)
+	
+	# Fallbacks para autoloads críticos (si Services no los encontró)
+	if "_gm" in target and target.get("_gm") == null:
+		target.set("_gm", target.get_node_or_null("/root/GameManager3D"))
+	if "_tracker" in target and target.get("_tracker") == null:
+		target.set("_tracker", target.get_node_or_null("/root/EntityTracker"))
+	
+	# Fallback: Main children
+	var main = target.get_node_or_null("/root/Main")
+	if main:
+		var main_fallbacks: Dictionary = {
+			"_vm": "VillagerManager", "_fm": "FoodManager",
+			"_tm": "TreeManager", "_rm": "RockManager",
+			"_bm": "BuildingManager", "_bpm": "BerryPatchManager",
+		}
+		for prop in main_fallbacks:
+			if prop in target and target.get(prop) == null:
+				var node_name: String = main_fallbacks[prop]
+				target.set(prop, main.get_node_or_null(node_name))

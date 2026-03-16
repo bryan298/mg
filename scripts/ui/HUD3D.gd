@@ -25,17 +25,26 @@ var _svc: Node = null  # Cache de Services autoload
 @onready var _speed_label: Label = $TopBar/MainHBox/SpeedSection/SpeedVBox/SpeedLabel
 @onready var _speed_hbox: HBoxContainer = $TopBar/MainHBox/SpeedSection/SpeedVBox/SpeedHBox
 
-# ── Panel aldeano ───────────────────────────────────────
+# ── Panel aldeano (accedidos por HUDPanelHelper) ──────────
 @onready var _villager_panel: PanelContainer = $VillagerPanel
+@warning_ignore("unused_private_class_variable")
 @onready var _vp_scroll: ScrollContainer = $VillagerPanel/VPScroll
+@warning_ignore("unused_private_class_variable")
 @onready var _vp_vbox: VBoxContainer = $VillagerPanel/VPScroll/VPVBox
+@warning_ignore("unused_private_class_variable")
 @onready var _vp_name: Label = $VillagerPanel/VPScroll/VPVBox/NameLabel
+@warning_ignore("unused_private_class_variable")
 @onready var _vp_job: Label = $VillagerPanel/VPScroll/VPVBox/JobLabel
+@warning_ignore("unused_private_class_variable")
 @onready var _vp_trait: Label = $VillagerPanel/VPScroll/VPVBox/TraitLabel
+@warning_ignore("unused_private_class_variable")
 @onready var _vp_state: Label = $VillagerPanel/VPScroll/VPVBox/StateLabel
+@warning_ignore("unused_private_class_variable")
 @onready var _vp_sick: Label = $VillagerPanel/VPScroll/VPVBox/SickLabel
+@warning_ignore("unused_private_class_variable")
 @onready var _vp_pregnant: Label = $VillagerPanel/VPScroll/VPVBox/PregnantLabel
 @onready var _bars_container: VBoxContainer = $VillagerPanel/VPScroll/VPVBox/BarsContainer
+@warning_ignore("unused_private_class_variable")
 @onready var _buffs_container: VBoxContainer = $VillagerPanel/VPScroll/VPVBox/BuffsContainer
 @onready var _inv_container: VBoxContainer = $VillagerPanel/VPScroll/VPVBox/InvContainer
 @onready var _close_btn: Button = $VillagerPanel/VPScroll/VPVBox/CloseButton
@@ -86,13 +95,13 @@ var _bandit_manager: Node = null
 var _bars: Dictionary = {}
 var _speed_buttons: Array = []
 var _selected_villager: Node = null
-var _selected_building: Dictionary = {}
-var _selected_site: Dictionary = {} # Sitio de construcción seleccionado
+var _selected_building = null
+var _selected_site = null # Sitio de construcción seleccionado
 var _panel_visible: bool = false
 var _panel_helper: HUDPanelHelper = null
 var _refresh_timer: float = 0.0
 var _relocating_work_zone: bool = false
-var _relocate_building: Dictionary = {}
+var _relocate_building = {}
 var _relocate_circle: MeshInstance3D = null
 var _selection_circle: MeshInstance3D = null
 
@@ -136,7 +145,7 @@ func _ready() -> void:
 	_build_combat_panel()
 	
 	# Botón cerrar panel
-	_close_btn.pressed.connect(func(): _villager_panel.visible = false; _panel_visible = false; _selected_villager = null; _selected_building = {}; _selected_site = {})
+	_close_btn.pressed.connect(func(): _villager_panel.visible = false; _panel_visible = false; _selected_villager = null; _selected_building = null; _selected_site = null)
 	
 	await get_tree().process_frame
 	_svc = get_node_or_null("/root/Services")
@@ -257,6 +266,7 @@ func _build_speed_buttons() -> void:
 
 func _build_construction_buttons() -> void:
 	"""Menú de construcción estilo Manor Lords con categorías."""
+	@warning_ignore("unused_variable")
 	var BD = preload("res://scripts/buildings/BuildingData3D.gd")
 	
 	# Definir categorías
@@ -777,6 +787,7 @@ func _on_build_pressed(btype: String) -> void:
 		if not plot_placer: return
 		
 		# Cancelar placement normal si estaba activo
+		@warning_ignore("confusable_local_declaration")
 		var placer = get_node_or_null("/root/Main/BuildPlacement")
 		if placer and placer.is_placing:
 			placer.cancel_placement()
@@ -793,6 +804,7 @@ func _on_build_pressed(btype: String) -> void:
 		var road_placer = get_node_or_null("/root/Main/RoadPlacement")
 		if not road_placer: return
 		
+		@warning_ignore("confusable_local_declaration")
 		var placer = get_node_or_null("/root/Main/BuildPlacement")
 		if placer and placer.is_placing:
 			placer.cancel_placement()
@@ -871,7 +883,7 @@ func _process(delta: float) -> void:
 			# Contar aldeanos sin hogar
 			var homeless: int = 0
 			for v in vm.villagers:
-				if is_instance_valid(v) and v.home_ref.is_empty():
+				if is_instance_valid(v) and (v.home_ref == null):
 					homeless += 1
 			if homeless > 0:
 				_lbl_population.text = "%d  🏚️%d" % [pop, homeless]
@@ -900,7 +912,7 @@ func _process(delta: float) -> void:
 			var housing_count: int = 0
 			var all_buildings = bm.get_buildings() if bm.has_method("get_buildings") else []
 			for b in all_buildings:
-				if is_instance_valid(b) and b.get("building_type", "") in ["hut", "house", "stone_house"]:
+				if is_instance_valid(b) and b.type in ["hut", "house", "stone_house"]:
 					housing_count += 1
 			_lbl_houses.text = str(housing_count)
 		
@@ -931,9 +943,9 @@ func _process(delta: float) -> void:
 					_panel_visible = false
 				else:
 					_refresh_villager_panel()
-			elif not _selected_site.is_empty():
+			elif _selected_site != null:
 				_panel_helper.refresh_construction_info(_selected_site)
-			elif not _selected_building.is_empty():
+			elif _selected_building != null:
 				_panel_helper.refresh_building_info(_selected_building)
 		
 		# Actualizar panel de combate
@@ -1075,8 +1087,8 @@ func _try_select() -> void:
 	
 	if best:
 		_selected_villager = best
-		_selected_building = {}
-		_selected_site = {}
+		_selected_building = null
+		_selected_site = null
 		_villager_panel.visible = true
 		_panel_visible = true
 		_clear_tracking_threads()
@@ -1087,19 +1099,19 @@ func _try_select() -> void:
 	var bm = _panel_helper._bm
 	if bm and bm.has_method("get_construction_sites"):
 		var sites: Array = bm.get_construction_sites()
-		var best_site: Dictionary = {}
+		var best_site = null
 		var best_site_dist: float = 60.0
 		for site in sites:
-			var site_pos: Vector3 = site.get("position", Vector3.ZERO)
+			var site_pos: Vector3 = site.position
 			if camera.is_position_behind(site_pos): continue
 			var screen: Vector2 = camera.unproject_position(site_pos)
 			var d: float = screen.distance_to(mouse_pos)
 			if d < best_site_dist:
 				best_site = site
 				best_site_dist = d
-		if not best_site.is_empty():
+		if best_site != null:
 			_selected_villager = null
-			_selected_building = {}
+			_selected_building = null
 			_selected_site = best_site
 			_panel_visible = true
 			_villager_panel.visible = true
@@ -1110,18 +1122,18 @@ func _try_select() -> void:
 	# 3) Intentar seleccionar edificio
 	if bm and bm.has_method("get_all_buildings"):
 		var buildings: Array = bm.get_all_buildings()
-		var best_bld: Dictionary = {}
+		var best_bld = null
 		var best_bld_dist: float = 60.0
 		for building in buildings:
-			var bld_pos: Vector3 = building.get("position", Vector3.ZERO)
+			var bld_pos: Vector3 = building.position
 			if camera.is_position_behind(bld_pos): continue
 			var screen: Vector2 = camera.unproject_position(bld_pos + Vector3(0, 1.5, 0))
 			var d: float = screen.distance_to(mouse_pos)
 			if d < best_bld_dist:
 				best_bld = building
 				best_bld_dist = d
-		if not best_bld.is_empty():
-			_selected_site = {}
+		if best_bld != null:
+			_selected_site = null
 			_show_building_info(best_bld)
 			return
 	
@@ -1145,8 +1157,8 @@ func _try_select() -> void:
 			var info: Dictionary = rm.get_deposit_info(dep_idx)
 			if not info.is_empty():
 				_selected_villager = null
-				_selected_building = {}
-				_selected_site = {}
+				_selected_building = null
+				_selected_site = null
 				_show_deposit_info(info, best_deposit.global_position)
 				return
 	
@@ -1172,8 +1184,8 @@ func _try_select() -> void:
 				var info: Dictionary = bpm.get_patch_info(patch_idx)
 				if not info.is_empty():
 					_selected_villager = null
-					_selected_building = {}
-					_selected_site = {}
+					_selected_building = null
+					_selected_site = null
 					_show_berry_info(info, best_berry.global_position)
 					return
 	
@@ -1181,25 +1193,25 @@ func _try_select() -> void:
 	_villager_panel.visible = false
 	_panel_visible = false
 	_selected_villager = null
-	_selected_building = {}
-	_selected_site = {}
+	_selected_building = null
+	_selected_site = null
 	_hide_selection_circle()
 	_clear_tracking_threads()
 
 
-func _show_building_info(building: Dictionary) -> void:
+func _show_building_info(building) -> void:
 	_panel_helper.show_building_info(building)
 	_selected_building = building
 	
 	# Mostrar círculo de radio de trabajo si aplica
-	var data: Dictionary = building.get("data", {})
-	if data.has("work_radius") and building.get("active", false):
-		var work_center: Vector3 = building.get("work_center", building.get("position", Vector3.ZERO))
+	var data: Dictionary = building.data
+	if data.has("work_radius") and building.active:
+		var work_center: Vector3 = building.work_center
 		var radius: float = data.get("work_radius", 25.0)
 		_show_selection_circle(work_center, radius)
 		
 		# No mostrar botón de reubicación para torres de vigía (zona fija alrededor de la torre)
-		var btype: String = building.get("type", "")
+		var btype: String = building.type
 		if btype != "watchtower":
 			_add_relocate_button(building)
 	else:
@@ -1226,12 +1238,12 @@ func _try_cancel_construction() -> void:
 	var bm = _panel_helper._bm
 	if not bm or not bm.has_method("get_construction_at"): return
 	
-	var site: Dictionary = bm.get_construction_at(hit, 5.0)
+	var site = bm.get_construction_at(hit, 5.0)
 	if not site.is_empty():
 		bm.cancel_construction(site)
 		# Cerrar panel si mostraba este sitio
-		if not _selected_site.is_empty():
-			_selected_site = {}
+		if _selected_site != null:
+			_selected_site = null
 			_villager_panel.visible = false
 			_panel_visible = false
 
@@ -1317,7 +1329,7 @@ func _hide_selection_circle() -> void:
 		_selection_circle = null
 
 
-func _add_relocate_button(building: Dictionary) -> void:
+func _add_relocate_button(building) -> void:
 	"""Agregar botón de reubicación al panel de inventario."""
 	var btn := Button.new()
 	btn.text = "🎯 Reubicar zona de trabajo"
@@ -1345,7 +1357,7 @@ func _add_relocate_button(building: Dictionary) -> void:
 	_inv_container.add_child(btn)
 
 
-func _start_relocate_mode(building: Dictionary) -> void:
+func _start_relocate_mode(building) -> void:
 	"""Entrar en modo de reubicación del radio de trabajo."""
 	_relocating_work_zone = true
 	_relocate_building = building
@@ -1355,7 +1367,7 @@ func _start_relocate_mode(building: Dictionary) -> void:
 	_panel_visible = false
 	
 	# Crear círculo que sigue al cursor
-	var data: Dictionary = building.get("data", {})
+	var data: Dictionary = building.data
 	var radius: float = data.get("work_radius", 25.0)
 	_hide_selection_circle()
 	_relocate_circle = _create_circle_mesh(radius, Color(0.3, 1.0, 0.4, 0.35))
@@ -1388,7 +1400,7 @@ func _confirm_relocate(pos: Vector3) -> void:
 	"""Confirmar reubicación del radio de trabajo."""
 	if _relocate_building.is_empty(): return
 	
-	_relocate_building["work_center"] = pos
+	_relocate_building.work_center = pos
 	_relocating_work_zone = false
 	
 	# Limpiar círculo
@@ -1397,7 +1409,7 @@ func _confirm_relocate(pos: Vector3) -> void:
 		_relocate_circle = null
 	
 	# Mostrar círculo fijo en la nueva posición
-	var data: Dictionary = _relocate_building.get("data", {})
+	var data: Dictionary = _relocate_building.data
 	var radius: float = data.get("work_radius", 25.0)
 	_show_selection_circle(pos, radius)
 	
@@ -1415,13 +1427,13 @@ func _confirm_relocate(pos: Vector3) -> void:
 const THREAD_SEGMENTS: int = 20  # Segmentos de la curva (suavidad)
 const THREAD_ARC_HEIGHT: float = 3.0  # Altura del arco
 
-func _create_tracking_threads(building: Dictionary) -> void:
+func _create_tracking_threads(building) -> void:
 	"""Crear hilos visuales desde el edificio a cada aldeano asignado."""
 	_clear_tracking_threads()
 	
-	var building_pos: Vector3 = building.get("position", Vector3.ZERO)
+	var building_pos: Vector3 = building.position
 	# Punto de anclaje en el techo del edificio
-	var btype: String = building.get("type", "")
+	var btype: String = building.type
 	match btype:
 		"watchtower": building_pos.y += 4.5
 		"barracks": building_pos.y += 3.0
@@ -1431,7 +1443,7 @@ func _create_tracking_threads(building: Dictionary) -> void:
 	if not main: return
 	
 	# Workers (línea blanca brillante)
-	var workers: Array = building.get("workers", [])
+	var workers: Array = building.workers
 	for w in workers:
 		if not is_instance_valid(w) or not w.is_alive: continue
 		var thread_node := _make_arc_mesh()
@@ -1444,7 +1456,7 @@ func _create_tracking_threads(building: Dictionary) -> void:
 		})
 	
 	# Occupants / residents (línea blanca más tenue)
-	var occupants: Array = building.get("occupants", [])
+	var occupants: Array = building.occupants
 	for occ in occupants:
 		if not is_instance_valid(occ) or not occ.is_alive: continue
 		var already: bool = false
@@ -1584,7 +1596,7 @@ func _show_deposit_info(info: Dictionary, _world_pos: Vector3) -> void:
 func _show_berry_info(info: Dictionary, _world_pos: Vector3) -> void:
 	_panel_visible = true
 	_villager_panel.visible = true
-	var quality: int = info.get("quality", 1)
+	var _quality: int = info.get("quality", 1)
 	var berries: int = info.get("berries", 0)
 	var max_b: int = info.get("max_berries", 1)
 	var fill: int = info.get("fill_percent", 0)

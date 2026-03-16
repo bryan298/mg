@@ -43,14 +43,11 @@ var _tracker: Node = null  # Cache EntityTracker
 func _ready() -> void:
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.ensure_ready()
-		_gm = svc.game_manager
-		_world = svc.world_generator
-	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
-	if not _world:
-		var main = get_node_or_null("/root/Main")
-		if main: _world = main.get_node_or_null("WorldGenerator")
-	if not _world:
+		svc.inject(self, {"_gm": "game_manager", "_world": "world_generator",
+			"_tracker": "entity_tracker"})
+	else:
+		_gm = get_node_or_null("/root/GameManager3D")
+		_tracker = get_node_or_null("/root/EntityTracker")
 		_world = get_tree().get_first_node_in_group("world")
 	
 	add_to_group("deer")

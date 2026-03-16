@@ -28,7 +28,7 @@ var loot: Dictionary = {}  # Lo que ha robado
 # IA
 var _target: Node = null
 var _target_pos: Vector3 = Vector3.ZERO
-var _target_building: Dictionary = {}
+var _target_building = {}
 var _attack_cooldown: float = 0.0
 var _state_timer: float = 0.0
 var _flee_target: Vector3 = Vector3.ZERO
@@ -47,18 +47,11 @@ var spawn_edge: Vector3 = Vector3.ZERO  # De dónde vino (para huir)
 func _ready() -> void:
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.ensure_ready()
-		_gm = svc.game_manager
-		_tracker = svc.entity_tracker
-		_bm = svc.building_manager
-		_world = svc.world_generator
-	# Fallback
-	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
-	if not _tracker: _tracker = get_node_or_null("/root/EntityTracker")
-	var main = get_node_or_null("/root/Main")
-	if main:
-		if not _bm: _bm = main.get_node_or_null("BuildingManager")
-		if not _world: _world = main.get_node_or_null("WorldGenerator")
+		svc.inject(self, {"_gm": "game_manager", "_tracker": "entity_tracker",
+			"_bm": "building_manager", "_world": "world_generator"})
+	else:
+		_gm = get_node_or_null("/root/GameManager3D")
+		_tracker = get_node_or_null("/root/EntityTracker")
 	
 	collision_layer = 8  # Layer 4 (bandidos)
 	collision_mask = 1   # Solo terreno
@@ -204,9 +197,9 @@ func _run_state(delta: float) -> void:
 	match state:
 		BanditState.APPROACHING:
 			# Verificar empalizada en el camino
-			var wall: Dictionary = _find_palisade_blocking()
+			var wall = _find_palisade_blocking()
 			if not wall.is_empty():
-				_target_pos = wall.get("position", _target_pos)
+				_target_pos = wall.position
 				_move_toward(_target_pos, delta, speed)
 				if global_position.distance_to(_target_pos) < attack_range:
 					# Atacar empalizada
@@ -231,7 +224,7 @@ func _run_state(delta: float) -> void:
 		
 		BanditState.RAIDING:
 			if not _target_building.is_empty():
-				_target_pos = _target_building.get("position", _target_pos)
+				_target_pos = _target_building.position
 				_move_toward(_target_pos, delta, speed * 0.8)
 				if _arrived():
 					# Robar recursos del edificio
@@ -407,12 +400,12 @@ func _find_raid_target() -> void:
 	_target_building = {}
 	if not _bm: return
 	
-	var best: Dictionary = {}
+	var best = {}
 	var best_dist: float = INF
 	
 	for b in _bm.placed_buildings:
-		if not b.get("active", false): continue
-		var btype: String = b.get("type", "")
+		if not b.active: continue
+		var btype: String = b.type
 		if btype in ["camp", "road"]: continue
 		
 		# Priorizar almacenes y graneros
@@ -423,7 +416,7 @@ func _find_raid_target() -> void:
 			"house", "stone_house": priority = 1.0
 			_: priority = 0.5
 		
-		var d: float = global_position.distance_to(b["position"]) / maxf(priority, 0.1)
+		var d: float = global_position.distance_to(b.position) / maxf(priority, 0.1)
 		if d < best_dist:
 			best = b
 			best_dist = d
@@ -436,7 +429,7 @@ func _steal_from_building() -> void:
 	if _target_building.is_empty(): return
 	if not _bm: return
 	
-	var pantry: Dictionary = _target_building.get("pantry", {})
+	var pantry: Dictionary = _target_building.pantry
 	var stolen: int = 0
 	var max_steal: int = 5  # Máximo items a robar
 	
@@ -452,7 +445,7 @@ func _steal_from_building() -> void:
 			stolen += take
 	
 	# GAMEPLAY: si es un almacén, también robar del pool global
-	var btype: String = _target_building.get("type", "")
+	var btype: String = _target_building.type
 	if btype in ["storehouse", "granary"] and _gm and stolen < max_steal:
 		for res_key in ["wood", "stone", "food"]:
 			if stolen >= max_steal: break
@@ -464,7 +457,7 @@ func _steal_from_building() -> void:
 				stolen += take
 	
 	if stolen > 0 and _gm:
-		var icon: String = _target_building.get("data", {}).get("icon", "🏠")
+		var icon: String = _target_building.data.get("icon", "🏠")
 		_gm.game_notification.emit(
 			"🏴 ¡Bandido robando del %s!" % icon, "danger")
 
@@ -565,9 +558,9 @@ func _find_palisade_blocking() -> Dictionary:
 	var pz: float = global_position.z
 	var detect_sq: float = 36.0  # 6.0^2
 	for b in _bm.placed_buildings:
-		if b.get("type") != "palisade": continue
-		if not b.get("active", false): continue
-		var bpos: Vector3 = b["position"]
+		if b.type != "palisade": continue
+		if not b.active: continue
+		var bpos: Vector3 = b.position
 		var dx: float = bpos.x - px
 		var dz: float = bpos.z - pz
 		if dx * dx + dz * dz < detect_sq:

@@ -10,7 +10,7 @@ extends VillagerState
 
 enum Phase {WALK_TO_PICKUP, PICKUP_RESOURCE, WALK_TO_SITE, DELIVER, WALK_TO_BUILD, BUILDING}
 var phase: Phase = Phase.WALK_TO_PICKUP
-var _site: Dictionary = {}
+var _site = {}
 var _carrying_res: String = ""
 var _build_timer: float = 0.0
 var _walk_timer: float = 0.0
@@ -24,7 +24,7 @@ const STUCK_CHECK_INTERVAL: float = 10.0 # Cada 10s verificar si se mueve
 const STUCK_MIN_DISTANCE: float = 1.0 # Debe moverse al menos 1u en ese tiempo
 
 
-func _init(v: Villager3D, site: Dictionary = {}) -> void:
+func _init(v: Villager3D, site = {}) -> void:
 	super._init(v)
 	_site = site
 	_bm = (v.get_node_or_null("/root/Services").building_manager if v.get_node_or_null("/root/Services") else v.get_node_or_null("/root/Main/BuildingManager"))
@@ -44,7 +44,7 @@ func enter() -> void:
 			# NO blanquear _site aquí — exit() necesita la referencia para limpiar hauler
 	elif _site_needs_builders():
 		phase = Phase.WALK_TO_BUILD
-		villager._target_pos = _site["position"]
+		villager._target_pos = _site.position
 	else:
 		# No hay nada que hacer
 		villager.state_timer = 2.0
@@ -74,7 +74,7 @@ func get_state_enum() -> int:
 func exit() -> void:
 	# Desregistrar como constructor
 	if not _site.is_empty() and _site.has("builders"):
-		var builders: Array = _site["builders"]
+		var builders: Array = _site.builders
 		if villager in builders:
 			builders.erase(villager)
 	
@@ -106,7 +106,7 @@ func physics_update(delta: float) -> VillagerState:
 	if _site.is_empty() or not _bm:
 		return IdleState.new(villager)
 	
-	if _site.get("construction_state", "") in ["complete", "cancelled"]:
+	if _site.construction_state in ["complete", "cancelled"]:
 		return IdleState.new(villager)
 	
 	# Si no tenemos site o _start_resource_delivery falló, salir limpiamente
@@ -114,7 +114,7 @@ func physics_update(delta: float) -> VillagerState:
 		return IdleState.new(villager)
 	
 	# Si el jugador pausó la construcción (max_builders = 0), salir
-	if _site.get("max_builders", 3) <= 0:
+	if _site.max_builders <= 0:
 		return IdleState.new(villager)
 	
 	# ── Abandonar construcción si es hora de dormir ──
@@ -158,7 +158,7 @@ func physics_update(delta: float) -> VillagerState:
 					phase = Phase.WALK_TO_SITE
 					_walk_timer = 0.0
 					villager._state_time = 0.0
-					villager._target_pos = _site["position"]
+					villager._target_pos = _site.position
 				else:
 					# No hay recurso, liberar reserva y volver a idle
 					if _bm.has_method("unreserve_resource"):
@@ -183,7 +183,7 @@ func physics_update(delta: float) -> VillagerState:
 		Phase.DELIVER:
 			villager.velocity = Vector3.ZERO
 			# BUG-M9 fix: verificar que la construcción aún necesita entregas
-			var current_cs: String = _site.get("construction_state", "")
+			var current_cs: String = _site.construction_state
 			if current_cs in ["complete", "cancelled", "building"]:
 				# Ya no necesita más recursos — limpiar y salir
 				if _carrying_res != "" and _bm.has_method("unreserve_resource"):
@@ -217,7 +217,7 @@ func physics_update(delta: float) -> VillagerState:
 				villager._state_time = 0.0
 			elif _site_needs_builders():
 				phase = Phase.WALK_TO_BUILD
-				villager._target_pos = _site["position"]
+				villager._target_pos = _site.position
 				villager._state_time = 0.0
 			else:
 				return IdleState.new(villager)
@@ -226,9 +226,9 @@ func physics_update(delta: float) -> VillagerState:
 			villager._move_toward_target(delta, villager.BASE_SPEED)
 			if villager._arrived():
 				if not _site.has("builders"):
-					_site["builders"] = []
-				var builders: Array = _site["builders"]
-				var max_b: int = _site.get("max_builders", 3)
+					_site.builders = []
+				var builders: Array = _site.builders
+				var max_b: int = _site.max_builders
 				if builders.size() < max_b and villager not in builders:
 					builders.append(villager)
 					phase = Phase.BUILDING
@@ -240,8 +240,8 @@ func physics_update(delta: float) -> VillagerState:
 		Phase.BUILDING:
 			villager.velocity = Vector3.ZERO
 			
-			if _site.get("construction_state", "") != "building":
-				if _site.get("construction_state", "") == "complete":
+			if _site.construction_state != "building":
+				if _site.construction_state == "complete":
 					return IdleState.new(villager)
 				return null
 			
@@ -252,7 +252,7 @@ func physics_update(delta: float) -> VillagerState:
 				if _bm.has_method("add_build_progress"):
 					_bm.add_build_progress(_site, BUILD_PROGRESS_PER_TICK)
 				
-				if _site.get("build_progress", 0.0) >= 0.99:
+				if _site.build_progress >= 0.99:
 					return IdleState.new(villager)
 	
 	return null
@@ -263,9 +263,9 @@ func physics_update(delta: float) -> VillagerState:
 ## ═══════════════════════════════════════════════════════════
 
 func _site_needs_resources() -> bool:
-	var needed: Dictionary = _site.get("resources_needed", {})
-	var delivered: Dictionary = _site.get("resources_delivered", {})
-	var reserved: Dictionary = _site.get("resources_reserved", {})
+	var needed: Dictionary = _site.resources_needed
+	var delivered: Dictionary = _site.resources_delivered
+	var reserved: Dictionary = _site.resources_reserved
 	for res in needed:
 		var still_needed: int = needed[res] - delivered.get(res, 0) - reserved.get(res, 0)
 		if still_needed > 0:
@@ -274,16 +274,16 @@ func _site_needs_resources() -> bool:
 
 
 func _site_needs_builders() -> bool:
-	if _site.get("construction_state", "") != "building":
+	if _site.construction_state != "building":
 		return false
-	var max_b: int = _site.get("max_builders", 3)
+	var max_b: int = _site.max_builders
 	if max_b <= 0: return false # Pausado por el jugador
-	var builders: Array = _site.get("builders", [])
+	var builders: Array = _site.builders
 	var valid_builders: Array = []
 	for b in builders:
 		if is_instance_valid(b) and b.is_alive:
 			valid_builders.append(b)
-	_site["builders"] = valid_builders
+	_site.builders = valid_builders
 	return valid_builders.size() < max_b
 
 
@@ -293,21 +293,21 @@ func _start_resource_delivery() -> bool:
 	
 	# Bug #78 fix: verificar que no haya demasiados workers ya en este sitio
 	# Bug #117 fix: limpiar workers muertos/inválidos antes de contar
-	var haulers: Array = _site.get("haulers", [])
+	var haulers: Array = _site.haulers
 	var valid_haulers: Array = []
 	for h in haulers:
 		if is_instance_valid(h) and h.is_alive:
 			valid_haulers.append(h)
-	_site["haulers"] = valid_haulers
+	_site.haulers = valid_haulers
 	
-	var builders: Array = _site.get("builders", [])
+	var builders: Array = _site.builders
 	var valid_builders: Array = []
 	for b in builders:
 		if is_instance_valid(b) and b.is_alive:
 			valid_builders.append(b)
-	_site["builders"] = valid_builders
+	_site.builders = valid_builders
 	
-	var max_workers: int = _site.get("max_builders", 3)
+	var max_workers: int = _site.max_builders
 	var total_workers: int = valid_haulers.size() + valid_builders.size()
 	if total_workers >= max_workers and villager not in valid_haulers:
 		return false # BUG-A4 fix: Ya hay suficientes trabajadores
@@ -318,9 +318,9 @@ func _start_resource_delivery() -> bool:
 		_registered = true
 	
 	# Encontrar qué recurso falta (considerando reservas)
-	var needed: Dictionary = _site.get("resources_needed", {})
-	var delivered: Dictionary = _site.get("resources_delivered", {})
-	var reserved: Dictionary = _site.get("resources_reserved", {})
+	var needed: Dictionary = _site.resources_needed
+	var delivered: Dictionary = _site.resources_delivered
+	var reserved: Dictionary = _site.resources_reserved
 	_carrying_res = ""
 	
 	for res in needed:
@@ -358,11 +358,11 @@ func _find_nearest_storage(res_type: String) -> Vector3:
 	# Revisar almacenes, graneros y camp
 	if _bm:
 		for b in _bm.placed_buildings:
-			var btype: String = b.get("type", "")
+			var btype: String = b.type
 			if btype in ["camp", "storehouse", "granary"]:
-				var stored: Dictionary = b.get("stored", {})
+				var stored: Dictionary = b.stored
 				if stored.get(res_type, 0) > 0:
-					var pos: Vector3 = b.get("position", Vector3.ZERO)
+					var pos: Vector3 = b.position
 					var d: float = villager.global_position.distance_to(pos)
 					if d < best_dist:
 						best_dist = d

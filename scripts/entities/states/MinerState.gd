@@ -61,32 +61,32 @@ func exit() -> void:
 
 
 func _get_hut_pos() -> Vector3:
-	if not villager.workplace_ref.is_empty():
-		return villager.workplace_ref.get("position", villager._camp_pos)
+	if villager.workplace_ref != null:
+		return villager.workplace_ref.position
 	return villager._camp_pos
 
 
 func _get_work_center() -> Vector3:
-	if not villager.workplace_ref.is_empty():
-		return villager.workplace_ref.get("work_center", _get_hut_pos())
+	if villager.workplace_ref != null:
+		return villager.workplace_ref.work_center
 	return _get_hut_pos()
 
 
 func _get_hut_stored_stone() -> int:
-	if villager.workplace_ref.is_empty(): return 0
-	return villager.workplace_ref.get("stored", {}).get("stone", 0)
+	if (villager.workplace_ref == null): return 0
+	return villager.workplace_ref.stored.get("stone", 0)
 
 
 func _get_hut_max_stone() -> int:
-	if villager.workplace_ref.is_empty(): return 30
-	return villager.workplace_ref.get("data", {}).get("storage", {}).get("stone", 30)
+	if (villager.workplace_ref == null): return 30
+	return villager.workplace_ref.data.get("storage", {}).get("stone", 30)
 
 
 func _deposit_stone_in_hut(amount: int) -> void:
-	if villager.workplace_ref.is_empty(): return
-	var stored: Dictionary = villager.workplace_ref.get("stored", {})
+	if (villager.workplace_ref == null): return
+	var stored: Dictionary = villager.workplace_ref.stored
 	stored["stone"] = stored.get("stone", 0) + amount
-	villager.workplace_ref["stored"] = stored
+	villager.workplace_ref.stored = stored
 
 
 func _should_transport_to_storehouse() -> bool:
@@ -95,11 +95,11 @@ func _should_transport_to_storehouse() -> bool:
 
 func physics_update(delta: float) -> VillagerState:
 	# Validar que la choza sigue existiendo
-	if villager.workplace_ref.is_empty() or not villager.workplace_ref.get("active", false):
+	if (villager.workplace_ref == null) or not villager.workplace_ref.active:
 		if OS.is_debug_build():
 			print("[⛏️ %s] Choza minero inválida → Idle" % villager.villager_name)
 		villager.job = "idle"
-		villager.workplace_ref = {}
+		villager.workplace_ref = null
 		return IdleState.new(villager)
 	
 	var prev_phase: Phase = phase
@@ -137,7 +137,7 @@ func _phase_search() -> VillagerState:
 	if _should_transport_to_storehouse():
 		var bm_check = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
 		if bm_check and bm_check._construction:
-			var storehouse: Dictionary = bm_check._construction.find_nearest_storehouse(_get_hut_pos())
+			var storehouse = bm_check._construction.find_nearest_storehouse(_get_hut_pos(), "stone")
 			if not storehouse.is_empty():
 				return _start_storehouse_transport()
 			else:
@@ -302,21 +302,22 @@ func _phase_carry_to_storehouse(delta: float) -> VillagerState:
 		if stone > 0:
 			var bm = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
 			if bm and bm._construction:
-				var storehouse: Dictionary = bm._construction.find_nearest_storehouse(villager.global_position)
+				var storehouse = bm._construction.find_nearest_storehouse(villager.global_position, "stone")
 				if not storehouse.is_empty():
-					var s_stored: Dictionary = storehouse.get("stored", {})
-					var s_max: int = storehouse.get("data", {}).get("storage", {}).get("stone", 50)
+					var s_stored: Dictionary = storehouse.stored
+					var s_max: int = storehouse.data.get("storage", {}).get("stone", 50)
 					var can_fit: int = s_max - s_stored.get("stone", 0)
 					var deposit: int = mini(stone, can_fit)
 					if deposit > 0:
 						s_stored["stone"] = s_stored.get("stone", 0) + deposit
-						storehouse["stored"] = s_stored
+						storehouse.stored = s_stored
 						deposited = deposit
 			
 			var gm = villager._gm
 			# BUG-15 fix: NO llamar gm.add_resource() aquí — la piedra ya se depositó
-			# en storehouse["stored"]. Antes se duplicaba: almacén + pool global.
+			# en storehouse.stored. Antes se duplicaba: almacén + pool global.
 			if gm and deposited > 0:
+				gm.recalc_resources()
 				gm.game_notification.emit(
 					"📦 %s depositó 🪨×%d en el almacén" % [villager.villager_name, deposited], "success")
 			
@@ -355,7 +356,7 @@ func _start_storehouse_transport() -> VillagerState:
 		phase = Phase.IDLE_AT_HUT
 		return null
 	
-	var storehouse: Dictionary = bm._construction.find_nearest_storehouse(_get_hut_pos())
+	var storehouse = bm._construction.find_nearest_storehouse(_get_hut_pos(), "stone")
 	if storehouse.is_empty():
 		if not _alert_sent:
 			_send_alert("⚠️ Construye un Almacén para guardar la piedra")
@@ -371,12 +372,12 @@ func _start_storehouse_transport() -> VillagerState:
 		phase = Phase.SEARCH
 		return null
 	
-	var stored: Dictionary = villager.workplace_ref.get("stored", {})
+	var stored: Dictionary = villager.workplace_ref.stored
 	stored["stone"] = stored.get("stone", 0) - take
-	villager.workplace_ref["stored"] = stored
+	villager.workplace_ref.stored = stored
 	
 	villager.inventory["stone"] = take
-	villager._target_pos = storehouse["position"]
+	villager._target_pos = storehouse.position
 	phase = Phase.CARRY_TO_STOREHOUSE
 	villager.state = villager.State.MINER_RETURN
 	_alert_sent = false

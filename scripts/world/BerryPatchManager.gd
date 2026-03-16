@@ -71,8 +71,7 @@ func initialize() -> void:
 	
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.ensure_ready()
-		_world = svc.world_generator
+		svc.inject(self, {"_world": "world_generator"})
 	if not _world:
 		_world = get_tree().get_first_node_in_group("world")
 	if not _world:

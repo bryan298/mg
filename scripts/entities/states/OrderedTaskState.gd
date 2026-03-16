@@ -54,7 +54,7 @@ func get_state_enum() -> int:
 
 func enter() -> void:
 	_phase = Phase.WALK_TO_TARGET
-	var target_pos: Vector3 = _order_data.get("position", villager.global_position)
+	var target_pos: Vector3 = _order_data.position
 	villager._target_pos = target_pos
 	
 	# Si la orden es solo "mover", ir directo

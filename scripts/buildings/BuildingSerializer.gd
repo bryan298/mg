@@ -18,45 +18,45 @@ func serialize() -> Dictionary:
 	var buildings_data: Array = []
 	for b in _bm.placed_buildings:
 		# Bug #113 fix: los caminos se serializan en RoadPlacement, no aquí
-		if b.get("type", "") == "road": continue
+		if b.type == "road": continue
 		var bd_entry: Dictionary = {
-			"type": b["type"],
-			"position": {"x": b["position"].x, "y": b["position"].y, "z": b["position"].z},
-			"rotation_y": b.get("rotation_y", 0.0),
-			"active": b["active"],
-			"stored": b.get("stored", {}).duplicate(),
-			"pantry": b.get("pantry", {}).duplicate(),
+			"type": b.type,
+			"position": {"x": b.position.x, "y": b.position.y, "z": b.position.z},
+			"rotation_y": b.rotation_y,
+			"active": b.active,
+			"stored": b.stored.duplicate(),
+			"pantry": b.pantry.duplicate(),
 		}
 		# Bug #84 fix: guardar housing_total con bonus de parcela incluido
-		var housing: int = b.get("housing_total", b.get("data", {}).get("provides", {}).get("housing", 0))
+		var housing: int = b.housing_total if b.housing_total > 0 else b.data.get("provides", {}).get("housing", 0)
 		if housing > 0:
 			bd_entry["housing_total"] = housing
 		# Bug #54 fix: guardar override de trabajadores
-		if b.has("max_workers_override"):
-			bd_entry["max_workers_override"] = b["max_workers_override"]
+		if b.max_workers_override >= 0:
+			bd_entry["max_workers_override"] = b.max_workers_override
 		# Fase 2: guardar wall_hp de empalizadas
-		if b.has("wall_hp"):
-			bd_entry["wall_hp"] = b["wall_hp"]
+		if b.wall_hp >= 0:
+			bd_entry["wall_hp"] = b.wall_hp
 		# Guardia nocturna (torre vigía)
-		if b.get("night_guard", false):
+		if b.night_guard:
 			bd_entry["night_guard"] = true
 		buildings_data.append(bd_entry)
 	
 	var sites_data: Array = []
 	for s in _bm.construction_sites:
 		var site_entry: Dictionary = {
-			"type": s["type"],
-			"position": {"x": s["position"].x, "y": s["position"].y, "z": s["position"].z},
-			"rotation_y": s.get("rotation_y", 0.0),
-			"build_progress": s.get("build_progress", 0.0),
-			"resources_delivered": s.get("resources_delivered", {}).duplicate(),
-			"resources_needed": s.get("resources_needed", {}).duplicate(),
-			"construction_state": s.get("construction_state", "delivering"),
-			"max_builders": s.get("max_builders", 3),
+			"type": s.type,
+			"position": {"x": s.position.x, "y": s.position.y, "z": s.position.z},
+			"rotation_y": s.rotation_y,
+			"build_progress": s.build_progress,
+			"resources_delivered": s.resources_delivered.duplicate(),
+			"resources_needed": s.resources_needed.duplicate(),
+			"construction_state": s.construction_state,
+			"max_builders": s.max_builders,
 		}
 		# Bug #98 fix: guardar housing_total de parcela en sitios de construcción
-		if s.has("housing_total") and s["housing_total"] > 0:
-			site_entry["housing_total"] = s["housing_total"]
+		if s.housing_total > 0:
+			site_entry["housing_total"] = s.housing_total
 		sites_data.append(site_entry)
 	
 	return {
@@ -68,7 +68,7 @@ func serialize() -> Dictionary:
 func deserialize(data: Dictionary) -> void:
 	# ── Limpiar nodos visuales existentes ANTES de restaurar ──
 	for b in _bm.placed_buildings:
-		var node = b.get("node")
+		var node = b.node
 		if node and is_instance_valid(node):
 			node.queue_free()
 	for s in _bm.construction_sites:
@@ -97,7 +97,7 @@ func deserialize(data: Dictionary) -> void:
 			if is_finite(terrain_y):
 				pos.y = terrain_y
 		
-		var btype: String = bd.get("type", "camp")
+		var btype: String = bd.type
 		# Bug #113 fix: roads se restauran via RoadPlacement.deserialize()
 		if btype == "road": continue
 		var bdata: Dictionary = BD.get_building(btype)
@@ -108,41 +108,37 @@ func deserialize(data: Dictionary) -> void:
 				final_bdata["provides"] = {}
 			final_bdata["provides"]["housing"] = bd["housing_total"]
 		
-		var building: Dictionary = {
-			"type": btype,
-			"position": pos,
-			"data": final_bdata,
-			"active": bd.get("active", true),
-			"stored": bd.get("stored", {"wood": 0, "stone": 0}),
-			"workers": [] as Array,
-			"occupants": [] as Array,
-			"pantry": bd.get("pantry", _bm._make_pantry(btype)),
-			"node": null,
-			"rotation_y": bd.get("rotation_y", 0.0), # Bug #74 fix
-		}
+		var building := BuildingInstance.new()
+		building.type = btype
+		building.position = pos
+		building.data = final_bdata
+		building.active = bd.get("active", true)
+		building.stored = bd.get("stored", {"wood": 0, "stone": 0})
+		building.pantry = bd.get("pantry", _bm._make_pantry(btype))
+		building.rotation_y = bd.rotation_y  # Bug #74 fix
 		
 		# Crear visual para edificios NO-camp (camp no tiene visual)
 		if btype != "camp":
 			var node := BuildingVisuals.create_building_visual(btype, pos, bdata)
-			node.rotation.y = bd.get("rotation_y", 0.0) # Bug #74 fix: restaurar rotación
+			node.rotation.y = bd.rotation_y  # Bug #74 fix: restaurar rotación
 			_bm.add_child(node)
-			building["node"] = node
+			building.node = node
 		
 		# Bug #54 fix: restaurar override de trabajadores
 		if bd.has("max_workers_override"):
-			building["max_workers_override"] = bd["max_workers_override"]
+			building.max_workers_override = bd["max_workers_override"]
 		
 		# Bug #59: preservar housing_total para parcelas con bonus
 		if bd.has("housing_total"):
-			building["housing_total"] = bd["housing_total"]
+			building.housing_total = bd["housing_total"]
 		
 		# Fase 2: restaurar wall_hp de empalizadas
 		if bd.has("wall_hp"):
-			building["wall_hp"] = bd["wall_hp"]
+			building.wall_hp = bd["wall_hp"]
 		
 		# Guardia nocturna (torre vigía)
-		if bd.get("night_guard", false):
-			building["night_guard"] = true
+		if bd.night_guard:
+			building.night_guard = true
 		
 		_bm.placed_buildings.append(building)
 		_bm.building_placed.emit(building)
@@ -163,50 +159,41 @@ func deserialize(data: Dictionary) -> void:
 		
 		var btype: String = sd.get("type", "house")
 		var bdata: Dictionary = BD.get_building(btype)
-		var site: Dictionary = {
-			"type": btype,
-			"position": pos,
-			"data": bdata,
-			"build_progress": sd.get("build_progress", 0.0),
-			"resources_delivered": sd.get("resources_delivered", {}),
-			"resources_needed": sd.get("resources_needed", bdata.get("cost", {}).duplicate()),
-			"resources_reserved": {}, # Bug #52 fix: inicializar reservas
-			"construction_state": sd.get("construction_state", "delivering"),
-			"max_builders": sd.get("max_builders", 3),
-			"builders": [] as Array,
-			"haulers": [] as Array, # Bug #52 fix: inicializar haulers
-			"node": null,
-			"housing_total": sd.get("housing_total", 0), # Bug #98 fix: restaurar housing de parcela
-		}
-		# Inicializar reservas en 0 para cada recurso necesario
-		for res in site["resources_needed"]:
-			site["resources_reserved"][res] = 0
+		var site := ConstructionSite.new()
+		site.type = btype
+		site.position = pos
+		site.data = bdata
+		site.build_progress = sd.build_progress
+		site.resources_delivered = sd.resources_delivered
+		site.resources_needed = sd.get("resources_needed", bdata.get("cost", {}).duplicate())
+		site.construction_state = sd.construction_state
+		site.max_builders = sd.max_builders
+		site.housing_total = sd.housing_total  # Bug #98 fix
+		# Bug #52 fix: inicializar reservas en 0
+		for res in site.resources_needed:
+			site.resources_reserved[res] = 0
 		
-		# Bug #56 fix: crear visual de construcción directamente con BuildingVisuals
+		# Bug #56 fix: crear visual de construcción
 		var node := BuildingVisuals.create_building_visual(btype, pos, bdata)
 		if sd.has("rotation_y"):
 			node.rotation.y = sd["rotation_y"]
+			site.rotation_y = sd["rotation_y"]
 		_bm.add_child(node)
-		site["node"] = node
+		site.node = node
 		
 		# Aplicar transparencia según progreso
-		var c_state: String = site["construction_state"]
-		if c_state == "delivering":
-			# Calcular alpha basado en recursos entregados
+		if site.construction_state == "delivering":
 			var total_needed: int = 0
 			var total_delivered: int = 0
-			var needed: Dictionary = site["resources_needed"]
-			var delivered: Dictionary = site["resources_delivered"]
-			for res_key in needed:
-				total_needed += needed[res_key]
-				total_delivered += mini(delivered.get(res_key, 0), needed[res_key])
+			for res_key in site.resources_needed:
+				total_needed += site.resources_needed[res_key]
+				total_delivered += mini(site.resources_delivered.get(res_key, 0), site.resources_needed[res_key])
 			var ratio: float = float(total_delivered) / float(maxi(total_needed, 1))
 			var alpha: float = lerpf(0.25, 0.5, ratio)
 			if _bm._construction:
 				_bm._construction._set_alpha(node, alpha)
-		# Bug #85 fix: elif estaba indentado dentro del if delivering
-		elif c_state == "building":
-			var alpha: float = lerpf(0.5, 1.0, site["build_progress"])
+		elif site.construction_state == "building":
+			var alpha: float = lerpf(0.5, 1.0, site.build_progress)
 			if _bm._construction:
 				_bm._construction._set_alpha(node, alpha)
 				BuildingVisuals.add_scaffolding(node)

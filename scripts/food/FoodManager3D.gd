@@ -73,7 +73,8 @@ func _resync_from_buildings() -> void:
 	
 	_sync_capacity()
 	
-	var bm = _gm._get_bm()
+	var svc = get_node_or_null("/root/Services")
+	var bm = svc.building_manager if svc else get_node_or_null("/root/Main/BuildingManager")
 	if not bm: return
 	
 	# Limpiar storage interno ANTES de rellenar (evitar duplicados)
@@ -81,10 +82,10 @@ func _resync_from_buildings() -> void:
 	
 	# Recorrer edificios que almacenan comida (camp, granary)
 	for b in bm.placed_buildings:
-		var btype: String = b.get("type", "")
+		var btype: String = b.type
 		if btype not in ["camp", "granary"]: continue
-		if not b.get("active", false): continue
-		var stored: Dictionary = b.get("stored", {})
+		if not b.active: continue
+		var stored: Dictionary = b.stored
 		for res_key in stored:
 			if res_key in _gm.FOOD_TYPES and stored[res_key] > 0:
 				_village_storage.add_food(res_key, stored[res_key])

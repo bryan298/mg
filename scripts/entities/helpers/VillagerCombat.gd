@@ -5,6 +5,7 @@ extends RefCounted
 ##  Extraído de Villager3D.gd para reducir god object
 ## ═══════════════════════════════════════════════════════════
 
+@warning_ignore("shadowed_global_identifier")
 const CombatData = preload("res://scripts/combat/CombatData.gd")
 
 var v: Villager3D  # Referencia al villager
@@ -25,9 +26,10 @@ func detect_wolves(delta: float) -> void:
 	# Aldeanos durmiendo DENTRO de casa → seguros (no detectar lobos)
 	# Aldeanos durmiendo en camp (al aire libre) → vulnerables
 	if v.state == v.State.SLEEPING:
-		var ht: String = v.home_ref.get("type", "")
-		if ht in ["hut", "house", "stone_house"]:
-			return  # Dentro de casa, lobo no puede entrar
+		if v.home_ref != null:
+			var ht: String = v.home_ref.type
+			if ht in ["hut", "house", "stone_house"]:
+				return  # Dentro de casa, lobo no puede entrar
 	
 	v._wolf_detect_timer -= delta
 	if v._wolf_detect_timer > 0.0: return
@@ -93,12 +95,12 @@ func recruit_militia(rally_point: Vector3 = Vector3.ZERO) -> bool:
 	var barracks_list: Array = v._bm.get_buildings_of_type("barracks") if v._bm.has_method("get_buildings_of_type") else []
 	if barracks_list.is_empty():
 		for b in v._bm.placed_buildings:
-			if b.get("type") == "barracks" and b.get("active", false):
+			if b.type == "barracks" and b.active:
 				barracks_list.append(b)
 	
 	for b in barracks_list:
-		if b.get("active", false):
-			total_slots += b.get("data", {}).get("provides", {}).get("militia_slots", 6)
+		if b.active:
+			total_slots += b.data.get("provides", {}).get("militia_slots", 6)
 			if barracks.is_empty():
 				barracks = b  # Usar el primer cuartel como rally point
 	
@@ -126,8 +128,8 @@ func recruit_militia(rally_point: Vector3 = Vector3.ZERO) -> bool:
 	v._prev_job = v.job
 	v._prev_workplace = v.workplace_ref
 	# Quitar de la lista de trabajadores del edificio actual
-	if not v.workplace_ref.is_empty() and v.workplace_ref.has("workers"):
-		var wlist: Array = v.workplace_ref["workers"]
+	if v.workplace_ref != null:
+		var wlist: Array = v.workplace_ref.workers
 		if v in wlist:
 			wlist.erase(v)
 	
@@ -139,7 +141,7 @@ func recruit_militia(rally_point: Vector3 = Vector3.ZERO) -> bool:
 	v.armor = CombatData.get_best_armor(built)
 	
 	# Rally point = posición del cuartel
-	var rally: Vector3 = rally_point if rally_point != Vector3.ZERO else barracks["position"]
+	var rally: Vector3 = rally_point if rally_point != Vector3.ZERO else barracks.position
 	v._change_state(MilitiaState.new(v, rally, v.weapon, v.armor))
 	
 	return true
@@ -204,19 +206,19 @@ func die() -> void:
 		gm.register_death(v.villager_name)
 		gm.game_notification.emit("☠️ %s ha fallecido (%s)." % [v.villager_name, cod], "danger")
 		
-	if not v.home_ref.is_empty() and v.home_ref.has("occupants"):
-		var occ: Array = v.home_ref["occupants"]
+	if v.home_ref != null:
+		var occ: Array = v.home_ref.occupants
 		if v in occ:
 			occ.erase(v)
 			
 	if v._bm and "placed_buildings" in v._bm:
 		for b in v._bm.placed_buildings:
 			if b.has("workers"):
-				var workers: Array = b["workers"]
+				var workers: Array = b.workers
 				if v in workers:
 					workers.erase(v)
 					# Si el edificio necesita trabajadores, buscar reemplazo
-					var b_data: Dictionary = b.get("data", {})
+					var b_data: Dictionary = b.data
 					if b_data.get("job_type", "") != "" and v._bm._construction:
 						v._bm._construction.auto_assign_worker(b)
 	
@@ -224,11 +226,11 @@ func die() -> void:
 	if v._bm and "construction_sites" in v._bm:
 		for site in v._bm.construction_sites:
 			if site.has("haulers"):
-				var haulers: Array = site["haulers"]
+				var haulers: Array = site.haulers
 				if v in haulers:
 					haulers.erase(v)
 			if site.has("builders"):
-				var builders: Array = site["builders"]
+				var builders: Array = site.builders
 				if v in builders:
 					builders.erase(v)
 	
@@ -241,7 +243,7 @@ func die() -> void:
 		v.inventory.clear()
 
 	# Limpiar referencia al workplace
-	v.workplace_ref = {}
+	v.workplace_ref = null
 	
 	# Quitar herramienta visual
 	if v._visual:
