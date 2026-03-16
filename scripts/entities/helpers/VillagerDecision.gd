@@ -171,9 +171,9 @@ func decide_action() -> void:
 				if _bm:
 					# Buscar granero primero, si no hay usar camp
 					var food_bld = _bm.get_nearest_building(v.global_position, "granary")
-					if food_bld.is_empty():
+					if food_bld == null or food_bld.is_empty():
 						food_bld = _bm.get_nearest_building(v.global_position, "camp")
-					if not food_bld.is_empty(): target_pos = food_bld.position
+					if food_bld != null and not food_bld.is_empty(): target_pos = food_bld.position
 				v._change_state(_FetchHomeScript.new(v, "food", target_pos))
 				v._idle_time = 0.0
 				return
@@ -184,9 +184,9 @@ func decide_action() -> void:
 				if _bm:
 					# Buscar almacén primero, si no hay usar camp
 					var wood_bld = _bm.get_nearest_building(v.global_position, "storehouse")
-					if wood_bld.is_empty():
+					if wood_bld == null or wood_bld.is_empty():
 						wood_bld = _bm.get_nearest_building(v.global_position, "camp")
-					if not wood_bld.is_empty(): target_pos = wood_bld.position
+					if wood_bld != null and not wood_bld.is_empty(): target_pos = wood_bld.position
 				v._change_state(_FetchHomeScript.new(v, "wood", target_pos))
 				v._idle_time = 0.0
 				return
