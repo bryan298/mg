@@ -435,7 +435,7 @@ func _check_schedule() -> void:
 	# Estos estados manejan su propia lógica de salida internamente.
 	# HAULING/CONSTRUCTING: manejan bed_time interno (dejan terminar entrega)
 	# WATCHMAN: maneja bed_time arriba (paso 1)
-	if state in [State.SLEEPING, State.EATING, State.DRINKING,
+	if state in [State.SLEEPING, State.HOMELESS_RESTING, State.EATING, State.DRINKING,
 		State.RESTING_SIT, State.EXHAUSTED, State.FLEEING_WOLF, State.HIDING,
 		State.IDLE, State.WALKING_HOME, State.DEPOSITING, State.FETCHING_HOME,
 		State.FETCHING_WATER, State.CARRYING_WATER, State.FETCHING_FOOD,
@@ -449,8 +449,12 @@ func _check_schedule() -> void:
 	if is_bed_time():
 		var is_night_guard: bool = job == "watchman" and workplace_ref != null and workplace_ref.night_guard
 		if not is_night_guard:
-			_target_pos = home_pos
-			_change_state(WalkingHomeState.new(self))
+			if home_ref == null:
+				# Sin hogar → sentarse junto a la fogata (visible)
+				_change_state(HomelessRestingState.new(self))
+			else:
+				_target_pos = home_pos
+				_change_state(WalkingHomeState.new(self))
 
 
 func is_bed_time() -> bool:

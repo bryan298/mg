@@ -137,7 +137,7 @@ func deserialize(data: Dictionary) -> void:
 			building.wall_hp = bd["wall_hp"]
 		
 		# Guardia nocturna (torre vigía)
-		if bd.night_guard:
+		if bd.get("night_guard", false):
 			building.night_guard = true
 		
 		_bm.placed_buildings.append(building)
@@ -163,12 +163,12 @@ func deserialize(data: Dictionary) -> void:
 		site.type = btype
 		site.position = pos
 		site.data = bdata
-		site.build_progress = sd.build_progress
-		site.resources_delivered = sd.resources_delivered
+		site.build_progress = sd.get("build_progress", 0.0)
+		site.resources_delivered = sd.get("resources_delivered", {})
 		site.resources_needed = sd.get("resources_needed", bdata.get("cost", {}).duplicate())
-		site.construction_state = sd.construction_state
-		site.max_builders = sd.max_builders
-		site.housing_total = sd.housing_total  # Bug #98 fix
+		site.construction_state = sd.get("construction_state", "delivering")
+		site.max_builders = sd.get("max_builders", 3)
+		site.housing_total = sd.get("housing_total", 0)  # Bug #98 fix
 		# Bug #52 fix: inicializar reservas en 0
 		for res in site.resources_needed:
 			site.resources_reserved[res] = 0

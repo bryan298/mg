@@ -80,7 +80,7 @@ func fell_tree() -> void:
 	if tm and v._target_tree_idx >= 0:
 		tm.remove_tree(v._target_tree_idx)
 	
-	var amount: int = randi_range(3, 6)
+	var amount: int = randi_range(1, 2)
 	v._target_tree_idx = -1
 	
 	spawn_resource_pile(tree_pos, "wood", amount)

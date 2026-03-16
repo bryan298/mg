@@ -114,29 +114,57 @@ func check_road_proximity() -> void:
 
 
 func find_water_pos() -> Vector3:
+	# 1. Buscar el pozo MÁS CERCANO al aldeano
 	var bm = v._bm
-	if bm and bm.has_method("has_well") and bm.has_well():
-		return bm.get_well_pos()
+	if not bm:
+		# Fallback robusto si _bm no fue inyectado a tiempo
+		var svc = v.get_node_or_null("/root/Services")
+		if svc and svc.building_manager:
+			bm = svc.building_manager
+		else:
+			bm = v.get_node_or_null("/root/Main/BuildingManager")
+	
+	var best_well_pos: Vector3 = Vector3.ZERO
+	var best_well_dist: float = INF
+	if bm and "placed_buildings" in bm:
+		for b in bm.placed_buildings:
+			if b.type != "well" or not b.active: continue
+			var d: float = v.global_position.distance_to(b.position)
+			if d < best_well_dist:
+				best_well_dist = d
+				best_well_pos = b.position
+	
+	# 2. Buscar agua natural (río/lago)
+	var water_pos: Vector3 = Vector3.ZERO
 	if v._world and v._world.has_method("get_nearest_water"):
-		var water_pos: Vector3 = v._world.get_nearest_water(v.global_position)
-		# VAL-1 fix: si no encontró agua, no caminar al origen (0,0,0)
+		water_pos = v._world.get_nearest_water(v.global_position)
+	
+	# 3. Priorizar pozo si existe (agua limpia > río)
+	# Solo usar río si no hay pozo O si el río está MUCHO más cerca (3x)
+	if best_well_pos != Vector3.ZERO:
 		if water_pos == Vector3.ZERO:
-			return v._camp_pos
-		# Quedarse en la ORILLA, no en el agua — retroceder desde el agua
+			return best_well_pos  # Solo hay pozo
+		var water_dist: float = v.global_position.distance_to(water_pos)
+		# Pozo siempre gana a menos que el río esté 3x más cerca
+		if best_well_dist <= water_dist * 3.0:
+			return best_well_pos
+	
+	# 4. Sin pozo → ir al agua natural
+	if water_pos != Vector3.ZERO:
+		# Quedarse en la ORILLA, no en el agua
 		var dir: Vector3 = (water_pos - v.global_position).normalized()
-		# Buscar punto seco retrocediendo desde el agua hacia el aldeano
-		for step in range(3, 8):  # Probar 3u, 4u, 5u, 6u, 7u de distancia
+		for step in range(3, 8):
 			var edge_pos: Vector3 = water_pos - dir * float(step)
 			if v._world.has_method("is_water_at") and v._world.is_water_at(edge_pos.x, edge_pos.z):
-				continue  # Todavía en agua, retroceder más
+				continue
 			if v._world.has_method("get_height"):
 				edge_pos.y = v._world.get_height(edge_pos.x, edge_pos.z)
 			return edge_pos
-		# Fallback: si todo está en agua, usar punto medio entre aldeano y agua
 		var fallback: Vector3 = v.global_position.lerp(water_pos, 0.3)
 		if v._world.has_method("get_height"):
 			fallback.y = v._world.get_height(fallback.x, fallback.z)
 		return fallback
+	
 	return v._camp_pos
 
 

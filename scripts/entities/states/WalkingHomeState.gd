@@ -16,6 +16,9 @@ func physics_update(delta: float) -> VillagerState:
 			
 			if its_night:
 				villager.state_timer = 8.0
+				if villager.home_ref == null:
+					# Sin hogar → sentarse junto a fogata (visible)
+					return HomelessRestingState.new(villager)
 				return SleepingState.new(villager)
 			elif villager.needs.energy < 30.0:
 				villager.state_timer = 5.0

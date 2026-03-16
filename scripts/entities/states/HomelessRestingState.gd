@@ -114,7 +114,7 @@ func physics_update(delta: float) -> VillagerState:
 
 
 func _create_homeless_icon() -> void:
-	"""Crear icono Sprite3D de 'sin hogar' sobre la cabeza."""
+	"""Crear icono de 'sin hogar' sobre la cabeza (casita low poly tachada)."""
 	if _homeless_icon and is_instance_valid(_homeless_icon): return
 	
 	var tex = load("res://assets/ui/icons/homeless.png")
@@ -123,12 +123,12 @@ func _create_homeless_icon() -> void:
 	_homeless_icon = Sprite3D.new()
 	_homeless_icon.name = "HomelessIcon"
 	_homeless_icon.texture = tex
-	_homeless_icon.pixel_size = 0.0012
+	_homeless_icon.pixel_size = 0.003
 	_homeless_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_homeless_icon.no_depth_test = true
 	_homeless_icon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_homeless_icon.position = Vector3(0, 2.8, 0)  # Sobre la cabeza
-	_homeless_icon.modulate = Color(1.0, 0.6, 0.4, 1.0)  # Tinte rojo-naranja
+	_homeless_icon.position = Vector3(0, 2.5, 0)
+	_homeless_icon.modulate = Color(1.0, 1.0, 1.0, 0.9)
 	
 	villager.add_child(_homeless_icon)
 

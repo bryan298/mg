@@ -83,7 +83,10 @@ func _get_hut_pos() -> Vector3:
 func _get_work_center() -> Vector3:
 	"""Centro de trabajo (reubicable). Por defecto = posición de la choza."""
 	if villager.workplace_ref != null:
-		return villager.workplace_ref.work_center
+		var wc: Vector3 = villager.workplace_ref.work_center
+		if wc != Vector3.ZERO:
+			return wc
+		return villager.workplace_ref.position
 	return _get_hut_pos()
 
 

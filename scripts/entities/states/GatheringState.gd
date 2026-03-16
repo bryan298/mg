@@ -86,7 +86,7 @@ func _find_deposit_target() -> Vector3:
 	# ResourceManager es _res dentro de GameManager (no está en Services)
 	var gm = villager._gm
 	if not gm: return villager._camp_pos
-	var rm = gm._res if gm.has("_res") and gm._res != null else null
+	var rm = gm._res if "_res" in gm and gm._res != null else null
 	if not rm: return villager._camp_pos
 	
 	# Determinar qué tipo de recurso lleva

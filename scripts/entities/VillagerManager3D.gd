@@ -301,10 +301,8 @@ func _rehouse_villagers() -> void:
 		var move_reason: String = ""
 		
 		# Decidir si debe mudarse
-		if current_home.is_empty():
+		if current_home == null or current_home.is_empty():
 			move_reason = "no tenía hogar"
-		elif current_home.type == "camp":
-			move_reason = "dejó el campamento"
 		elif current_home.has("occupants") and current_home.has("data"):
 			# Bug #94 fix: usar housing_total (incluye bonus de parcela)
 			var max_c: int = current_home.housing_total
@@ -319,7 +317,7 @@ func _rehouse_villagers() -> void:
 			var house = target["building"]
 			
 			# Quitar de la casa vieja
-			if not current_home.is_empty() and current_home.has("occupants"):
+			if current_home != null and not current_home.is_empty() and current_home.has("occupants"):
 				var old_occ: Array = current_home["occupants"]
 				if v in old_occ: old_occ.erase(v)
 			
@@ -339,19 +337,7 @@ func _rehouse_villagers() -> void:
 
 
 func _spawn_initial_villagers() -> void:
-	"""Crear la familia inicial y asignarlos al campamento (respetando límite de housing)."""
-	# Buscar el camp building
-	var bm = _bm
-	var camp_building = null
-	var camp_housing: int = 3  # Default
-	if bm:
-		for b in bm.placed_buildings:
-			if b.type == "camp" and b.active:
-				camp_building = b
-				# Obtener housing del catálogo
-				var cat_data: Dictionary = b.data
-				camp_housing = cat_data.get("provides", {}).get("housing", 3)
-				break
+	"""Crear la familia inicial (todos comienzan sin hogar)."""
 	
 	for i in range(INITIAL_VILLAGERS):
 		var safe_offset := Vector3.ZERO
@@ -386,16 +372,10 @@ func _spawn_initial_villagers() -> void:
 			
 		var v = spawn_villager(spawn_pos)
 		
-		# Asignar al camp como hogar SOLO si hay espacio
-		if camp_building != null and v:
-			var current_occ: int = camp_building.occupants.size()
-			if current_occ < camp_housing:
-				v.home_pos = _camp_pos + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
-				v.home_ref = camp_building
-				camp_building.occupants.append(v)
-			else:
-				# Sin hogar — home_ref queda vacío
-				v.home_pos = _camp_pos
+		# El camp NO es vivienda — todos empiezan sin hogar
+		# home_ref queda null → HomelessRestingState de noche (visibles en fogata)
+		if v:
+			v.home_pos = _camp_pos
 
 
 func spawn_villager(pos: Vector3) -> CharacterBody3D:
@@ -628,13 +608,10 @@ func load_villagers(data: Array) -> void:
 		if villager.has_method("deserialize"):
 			villager.deserialize(vdata)
 		
-		# Bug #17 fix: Solo asignar al campamento si el aldeano NO tiene casa después del deserialize
+		# El camp NO es vivienda — aldeanos sin casa quedan homeless
 		# Bug #73: deserialize ya reconecta home_ref via home_building_idx
-		if (villager.home_ref == null) and camp_building != null:
-			villager.home_pos = _camp_pos + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
-			villager.home_ref = camp_building
-			if villager not in camp_building.occupants: # Bug #93 fix: era 'self'
-				camp_building.occupants.append(villager)
+		if villager.home_ref == null:
+			villager.home_pos = _camp_pos
 	
 	# Actualizar display de población
 	if _gm:

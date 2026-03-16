@@ -1207,6 +1207,9 @@ func _show_building_info(building) -> void:
 	var data: Dictionary = building.data
 	if data.has("work_radius") and building.active:
 		var work_center: Vector3 = building.work_center
+		# Fallback: si work_center nunca fue reubicado, usar posición del edificio
+		if work_center == Vector3.ZERO:
+			work_center = building.position
 		var radius: float = data.get("work_radius", 25.0)
 		_show_selection_circle(work_center, radius)
 		
