@@ -54,6 +54,9 @@ func enter() -> void:
 
 
 func exit() -> void:
+	# revertir postura visual de sentado
+	if villager._visual and villager._visual.has_method("set_sitting"):
+		villager._visual.set_sitting(false)
 	# Quitar icono
 	_remove_homeless_icon()
 
@@ -72,6 +75,19 @@ func physics_update(delta: float) -> VillagerState:
 		Phase.SITTING:
 			villager.velocity = Vector3.ZERO
 			_sit_timer += delta
+			
+			# ── intentar comer del bolsillo mientras descansa ──
+			if villager.needs.hunger < 20.0 and villager._eat_cooldown <= 0.0:
+				if villager.pocket.has("food"):
+					var pocket_food: Array = villager.pocket["food"]
+					if pocket_food.size() > 0:
+						var ration: Dictionary = pocket_food.pop_back()
+						villager.pocket["food"] = pocket_food
+						villager.needs.feed(25.0)
+						villager.needs.register_meal(ration.get("id", "generic"))
+						villager._eat_cooldown = 30.0
+				else:
+					villager._eat_cooldown = 30.0  # Evitar chequear cada frame
 			
 			# ── Aplicar penalizaciones ──
 			var needs = villager.needs
@@ -106,7 +122,7 @@ func physics_update(delta: float) -> VillagerState:
 				var alpha: float = 0.6 + 0.4 * sin(_blink_timer * 3.0)
 				_homeless_icon.modulate.a = alpha
 	
-	# BUG-9 fix: usar is_bed_time() para respetar traits EARLY_BIRD/NIGHT_OWL
+	# usar is_bed_time() para respetar traits EARLY_BIRD/NIGHT_OWL
 	if not villager.is_bed_time():
 		return IdleState.new(villager)
 	
@@ -117,7 +133,13 @@ func _create_homeless_icon() -> void:
 	"""Crear icono de 'sin hogar' sobre la cabeza (casita low poly tachada)."""
 	if _homeless_icon and is_instance_valid(_homeless_icon): return
 	
-	var tex = load("res://assets/ui/icons/homeless.png")
+	# Cache estático para evitar load() síncrono cada vez
+	static var _homeless_tex_cache: Texture2D = null
+	if _homeless_tex_cache == null:
+		var path: String = "res://assets/ui/icons/homeless.png"
+		if ResourceLoader.exists(path):
+			_homeless_tex_cache = load(path)
+	var tex = _homeless_tex_cache
 	if not tex: return
 	
 	_homeless_icon = Sprite3D.new()

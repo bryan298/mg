@@ -12,7 +12,9 @@ enum Phase { CLIMBING, GUARDING }
 var phase: Phase = Phase.CLIMBING
 var _scan_timer: float = 0.0
 var _attack_timer: float = 0.0
-var _climb_timer: float = 0.0  # BUG-10 fix: timer separado para climbing
+var _climb_timer: float = 0.0  # timer separado para climbing
+var _alert_icon: Label3D = null  # icono de alerta visual sobre la torre
+var _cached_enemy = null  # enemigo cacheado del último scan
 var _tower_top_y: float = 4.0  # Altura de la torre
 var _original_y: float = 0.0
 
@@ -50,6 +52,7 @@ func enter() -> void:
 	if (villager.workplace_ref == null) or not villager.workplace_ref.active:
 		villager.job = "idle"
 		villager.workplace_ref = null
+		villager.state_timer = 0.1  # Forzar transición a Idle en próximo frame
 		return
 	
 	# Caminar hacia la torre primero
@@ -67,6 +70,8 @@ func exit() -> void:
 	# Quitar arco visual
 	if villager._visual:
 		villager._visual.detach_bow()
+	# Limpiar icono de alerta
+	_remove_alert_icon()
 	if OS.is_debug_build():
 		print("[🗼 %s] Exit: baja de la torre" % villager.villager_name)
 
@@ -101,7 +106,7 @@ func _phase_climbing(delta: float) -> VillagerState:
 	).length()
 	
 	# Timeout: si lleva >15s caminando y está relativamente cerca, forzar subida
-	_climb_timer += delta  # BUG-10 fix: timer separado de _scan_timer
+	_climb_timer += delta  # Timer separado de _scan_timer
 	var close_enough: bool = flat_dist < 3.0  # Más generoso que ARRIVAL_DIST
 	var timed_out: bool = _climb_timer > 15.0 and flat_dist < 8.0
 	
@@ -141,7 +146,7 @@ func _phase_guarding(delta: float) -> VillagerState:
 	"""Escanea amenazas y ataca enemigos en rango."""
 	villager.velocity = Vector3.ZERO
 	
-	# GL-N1 fix: interrumpir guardia si hambre o sed son críticos (<20%)
+	# Interrumpir guardia si hambre o sed son críticos (<20%)
 	# El vigía baja a comer/beber y VillagerDecision lo re-enviará a la torre
 	if villager.needs.hunger < 20.0 or villager.needs.thirst < 20.0:
 		if OS.is_debug_build():
@@ -178,11 +183,16 @@ func _phase_guarding(delta: float) -> VillagerState:
 
 
 func _scan_for_threats() -> void:
-	"""Escanear amenazas y notificar al AlarmSystem si encuentra algo."""
+	"""Escanear amenazas, notificar AlarmSystem Y cachear enemigo más cercano."""
 	var tower_pos: Vector3 = villager.workplace_ref.position
 	
-	# BUG-M4 fix: usar EntityTracker en vez de get_nodes_in_group
+	# un solo scan para ambas funciones (threats + nearest enemy)
 	var tracker = villager._tracker
+	var found_threat: bool = false
+	_cached_enemy = null
+	var best_dist: float = ATTACK_RANGE
+	
+	# === Bandidos ===
 	var bandits: Array = []
 	if tracker:
 		bandits = tracker.get_nearby(tower_pos, DETECTION_RANGE, "bandits")
@@ -196,60 +206,20 @@ func _scan_for_threats() -> void:
 		var dist: float = Vector2(tower_pos.x, tower_pos.z).distance_to(
 			Vector2(bandit.global_position.x, bandit.global_position.z))
 		
-		if dist <= DETECTION_RANGE:
-			# Notificar al AlarmSystem
-			var alarm = (villager.get_node_or_null("/root/Services").alarm_system if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/AlarmSystem"))
+		if dist <= DETECTION_RANGE and not found_threat:
+			found_threat = true
+			var alarm = get_alarm()
 			if alarm and alarm.has_method("report_threat"):
 				alarm.report_threat(bandit.global_position)
-			
-			# BUG-NEW4 fix: usar cooldown interno en vez de lambda suelta con create_timer
-			# Evita timers huérfanos si la torre o el aldeano se destruyen
-			if not villager.get_meta("threat_reported", false):
-				villager.set_meta("threat_reported", true)
-				villager.set_meta("threat_report_time", Time.get_ticks_msec() / 1000.0)
-				var gm = villager._gm
-				if gm:
-					gm.game_notification.emit(
-						"⚠️ %s avista enemigos desde la torre!" % villager.villager_name, "danger")
-			else:
-				# Auto-reset después de 30s sin crear timer
-				var report_time: float = villager.get_meta("threat_report_time", 0.0)
-				var now: float = Time.get_ticks_msec() / 1000.0
-				if now - report_time > 30.0:
-					villager.set_meta("threat_reported", false)
-			return  # Una alerta por ciclo
-
-
-func _find_nearest_enemy():
-	"""Encontrar el enemigo más cercano dentro del rango de ataque."""
-	var tower_pos: Vector3 = villager.workplace_ref.position
-	var best_target = null
-	var best_dist: float = ATTACK_RANGE
-	
-	# BUG-M4 fix: usar EntityTracker para búsquedas O(1)
-	var tracker = villager._tracker
-	
-	# Bandidos
-	var bandits: Array = []
-	if tracker:
-		bandits = tracker.get_nearby(tower_pos, ATTACK_RANGE, "bandits")
-	else:
-		bandits = villager.get_tree().get_nodes_in_group("bandits")
-	
-	for bandit in bandits:
-		if not is_instance_valid(bandit): continue
-		if "is_alive" in bandit and not bandit.is_alive: continue
 		
-		var dist: float = Vector2(tower_pos.x, tower_pos.z).distance_to(
-			Vector2(bandit.global_position.x, bandit.global_position.z))
 		if dist < best_dist:
 			best_dist = dist
-			best_target = bandit
+			_cached_enemy = bandit
 	
-	# Lobos
+	# === Lobos ===
 	var wolves: Array = []
 	if tracker:
-		wolves = tracker.get_nearby(tower_pos, ATTACK_RANGE, "wolves")
+		wolves = tracker.get_nearby(tower_pos, DETECTION_RANGE, "wolves")
 	else:
 		wolves = villager.get_tree().get_nodes_in_group("wolves")
 	
@@ -259,11 +229,41 @@ func _find_nearest_enemy():
 		
 		var dist: float = Vector2(tower_pos.x, tower_pos.z).distance_to(
 			Vector2(wolf.global_position.x, wolf.global_position.z))
+		
+		if dist <= DETECTION_RANGE and not found_threat:
+			found_threat = true
+			var alarm = get_alarm()
+			if alarm and alarm.has_method("report_threat"):
+				alarm.report_threat(wolf.global_position)
+		
 		if dist < best_dist:
 			best_dist = dist
-			best_target = wolf
+			_cached_enemy = wolf
 	
-	return best_target
+	# Notificación + icono (una vez por ciclo)
+	if found_threat:
+		if not villager.get_meta("threat_reported", false):
+			villager.set_meta("threat_reported", true)
+			villager.set_meta("threat_report_time", Time.get_ticks_msec() / 1000.0)
+			var gm = villager._gm
+			if gm:
+				gm.game_notification.emit(
+					"⚠️ %s avista enemigos desde la torre!" % villager.villager_name, "danger")
+			_create_alert_icon()
+		else:
+			var report_time: float = villager.get_meta("threat_report_time", 0.0)
+			var now: float = Time.get_ticks_msec() / 1000.0
+			if now - report_time > 30.0:
+				villager.set_meta("threat_reported", false)
+
+
+func _find_nearest_enemy():
+	"""Retorna el enemigo cacheado del último scan."""
+	# ya no hace scan propio — usa el resultado de _scan_for_threats
+	if _cached_enemy and is_instance_valid(_cached_enemy):
+		if "is_alive" in _cached_enemy and not _cached_enemy.is_alive:
+			_cached_enemy = null
+	return _cached_enemy
 
 
 func _attack_target(target) -> void:
@@ -285,7 +285,7 @@ func _attack_target(target) -> void:
 	# Crear flecha real
 	var arrow := Node3D.new()
 	arrow.set_script(ARROW_SCRIPT)
-	# BUG-B3 fix: usar /root/Main con null check en vez de current_scene
+	# Usar /root/Main con null check en vez de current_scene
 	var main_node = villager.get_node_or_null("/root/Main")
 	if not main_node:
 		main_node = villager.get_tree().current_scene
@@ -300,3 +300,38 @@ func _attack_target(target) -> void:
 			villager.villager_name,
 			str(target.get("villager_name")) if "villager_name" in target else "enemigo",
 			damage])
+
+
+# ═══ Alerta visual en torre ═══
+
+func _create_alert_icon() -> void:
+	"""Crear icono de alerta ⚠️ sobre la torre cuando detecta enemigos."""
+	if _alert_icon and is_instance_valid(_alert_icon): return
+	
+	_alert_icon = Label3D.new()
+	_alert_icon.name = "AlertIcon"
+	_alert_icon.text = "⚠️"
+	_alert_icon.font_size = 64
+	_alert_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_alert_icon.no_depth_test = true
+	_alert_icon.position = Vector3(0, _tower_top_y + 2.0, 0)
+	_alert_icon.modulate = Color(1.0, 0.8, 0.0, 1.0)
+	
+	# Agregar al villager (siempre válido, se mueve con él en la torre)
+	villager.add_child(_alert_icon)
+	
+	# Usar weakref para evitar use-after-free si el estado se libera
+	if villager.is_inside_tree():
+		var icon_ref := weakref(_alert_icon)
+		villager.get_tree().create_timer(15.0).timeout.connect(func():
+			var icon = icon_ref.get_ref()
+			if icon and is_instance_valid(icon):
+				icon.queue_free()
+		)
+
+
+func _remove_alert_icon() -> void:
+	"""Quitar icono de alerta."""
+	if _alert_icon and is_instance_valid(_alert_icon):
+		_alert_icon.queue_free()
+	_alert_icon = null

@@ -54,7 +54,7 @@ func get_state_enum() -> int:
 
 func enter() -> void:
 	_phase = Phase.WALK_TO_TARGET
-	var target_pos: Vector3 = _order_data.position
+	var target_pos: Vector3 = _order_data.get("position", villager._camp_pos)  # safe access
 	villager._target_pos = target_pos
 	
 	# Si la orden es solo "mover", ir directo
@@ -125,12 +125,12 @@ func _get_action_time() -> float:
 
 func _collect_resource() -> void:
 	var v = villager
-	var main = v.get_node_or_null("/root/Main")
 	
 	match _order_type:
 		"chop":
 			var tree_idx: int = _order_data.get("tree_index", -1)
-			var tm = main.get_node_or_null("TreeManager") if main else null
+			# usar cache del villager en vez de get_node_or_null
+			var tm = v._tm
 			if tm and tree_idx >= 0 and tm.is_harvestable(tree_idx):
 				tm.harvest_tree(tree_idx)
 				_resource_carried = "wood"
@@ -138,34 +138,31 @@ func _collect_resource() -> void:
 		
 		"mine":
 			var deposit_idx: int = _order_data.get("deposit_index", -1)
-			var rm = main.get_node_or_null("RockManager") if main else null
+			# usar cache del villager
+			var rm = v._rm
 			if rm and rm.has_method("mine_deposit") and deposit_idx >= 0:
 				var result: Dictionary = rm.mine_deposit(deposit_idx, 1)
 				if result.get("amount", 0) > 0:
 					_resource_carried = result.get("type", "stone")
 					_resource_amount = 1
-			# BUG-13 fix: sin fallback — si no pudo minar, amount queda en 0
 		
 		"gather":
 			var patch_idx: int = _order_data.get("patch_index", -1)
-			var bpm = main.get_node_or_null("BerryPatchManager") if main else null
+			# usar cache del villager
+			var bpm = v._bpm
 			if bpm and bpm.has_method("harvest_berries") and patch_idx >= 0:
 				var harvested: int = bpm.harvest_berries(patch_idx, 1)
 				if harvested > 0:
 					_resource_carried = "berries"
 					_resource_amount = 1
-			# BUG-13 fix: sin fallback — si no pudo recolectar, amount queda en 0
 
 
 func _deposit_resource() -> void:
 	if _resource_amount <= 0: return
 	var v = villager
 	
-	# Comida → FoodManager; materiales → GameManager.add_resource()
-	var food_types: Array[String] = ["berries", "apple", "cooked_meat", "vegetable", "bread",
-		"raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"]
-	
-	if _resource_carried in food_types:
+	# usar constante centralizada en vez de lista duplicada
+	if _resource_carried in VillagerWork.FOOD_TYPES:
 		var svc = v.get_node_or_null("/root/Services")
 		var fm = svc.food_manager if svc else null
 		if fm and fm.has_method("add_food_to_village"):

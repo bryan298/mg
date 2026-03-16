@@ -35,6 +35,7 @@ var _scan_timer: float = 0.0         # Timer de escaneo de enemigos
 var _weapon_node: Node3D = null      # Nodo visual del arma
 var _weapon_id: String = "fists"
 var _armor_id: String = "none"
+var _threat_mgr: Node = null          # cache ThreatManager
 
 
 func _init(v: Villager3D, p_rally: Vector3 = Vector3.ZERO,
@@ -43,6 +44,7 @@ func _init(v: Villager3D, p_rally: Vector3 = Vector3.ZERO,
 	rally_point = p_rally if p_rally != Vector3.ZERO else v._camp_pos
 	_weapon_id = p_weapon
 	_armor_id = p_armor
+	_threat_mgr = v.get_node_or_null("/root/Main/ThreatManager")  # M2 fix
 
 
 func get_state_name() -> String:
@@ -97,9 +99,9 @@ func enter() -> void:
 func exit() -> void:
 	_unequip_weapon()
 	combat_target = null
-	# BUG-M6 fix: NO setear is_militia = false aquí incondicionalmente.
+	# NO setear is_militia = false aquí incondicionalmente.
 	# Solo se pone false si el aldeano fue despedido (dismiss_militia)
-	# o si el aldeano sale del estado por necesidades urgentes (hambre/sueño).
+	# o si sale del estado por necesidades urgentes (hambre/sueño).
 	# El dismiss se maneja desde Villager3D.dismiss_militia() directamente.
 
 
@@ -108,13 +110,12 @@ func exit() -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func physics_update(delta: float) -> VillagerState:
-	# ROB-3 fix: verificar que el aldeano sigue vivo
 	if not is_villager_valid(): return null
 	# Verificar si ya no es milicia (fue despedido)
 	if not villager.is_militia:
 		return IdleState.new(villager)
 	
-	# GAME-3 fix: necesidades críticas — miliciano sale a comer/descansar
+	# Necesidades críticas — miliciano sale a comer/descansar
 	if villager.needs.hunger < 10.0 or villager.needs.energy < 10.0:
 		villager.is_militia = false
 		if OS.is_debug_build():
@@ -195,7 +196,8 @@ func _update_patrolling(delta: float) -> VillagerState:
 	
 	# Verificar si la alarma se desactivó → volver a trabajo
 	if not _is_alarm_active():
-		# Sin alarma y sin enemigos → volver a IDLE
+		# Desactivar milicia para evitar loop Idle→Militia→Idle
+		villager.is_militia = false
 		return IdleState.new(villager)
 	
 	# Moverse entre puntos de patrullaje
@@ -369,8 +371,12 @@ func _do_attack() -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func _find_nearest_enemy() -> Node:
-	"""Buscar el enemigo más cercano usando EntityTracker."""
-	# BUG-12 fix: usar villager._tracker cacheado en vez de get_node_or_null
+	"""Buscar el enemigo más cercano usando ThreatManager (ESC-E3) o EntityTracker."""
+	# usar cache en vez de get_node_or_null cada scan
+	if _threat_mgr and _threat_mgr.has_method("get_nearest_threat"):
+		return _threat_mgr.get_nearest_threat(villager.global_position, DETECT_RANGE)
+	
+	# Fallback: scan manual (para compatibilidad)
 	var tracker = villager._tracker
 	var best: Node = null
 	var best_dist: float = DETECT_RANGE
@@ -389,7 +395,7 @@ func _find_nearest_enemy() -> Node:
 			best = wolf
 			best_dist = d
 	
-	# Buscar bandidos (Fase 2, Paso 5)
+	# Buscar bandidos
 	var bandits: Array = []
 	if tracker:
 		bandits = tracker.get_nearby(villager.global_position, DETECT_RANGE, "bandits")
@@ -410,7 +416,7 @@ func _find_nearest_enemy() -> Node:
 func _is_target_valid() -> bool:
 	if combat_target == null: return false
 	if not is_instance_valid(combat_target): return false
-	# BUG-8 fix: un solo check limpio en vez de dos formas distintas
+	# Un solo check limpio en vez de dos formas distintas
 	if "is_alive" in combat_target and not combat_target.is_alive:
 		return false
 	return true
@@ -418,7 +424,7 @@ func _is_target_valid() -> bool:
 
 func _is_alarm_active() -> bool:
 	"""Consultar AlarmSystem real."""
-	var alarm = (villager.get_node_or_null("/root/Services").alarm_system if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/AlarmSystem"))
+	var alarm = get_alarm()  # Usar helper centralizado
 	if alarm and "is_alarm_active" in alarm:
 		return alarm.is_alarm_active
 	# Fallback: si hay enemigos cerca, la alarma sigue activa
@@ -452,7 +458,7 @@ func _equip_weapon() -> void:
 	_weapon_node = WeaponMeshes.create_weapon(_weapon_id)
 	if _weapon_node == null: return
 	
-	# BUG-A5 fix: nombre canónico para que _die() lo limpie como fallback
+	# Nombre canónico para que _die() lo limpie como fallback
 	_weapon_node.name = "MilitiaWeapon"
 	
 	# Posicionar en la mano derecha (offset relativo al modelo)

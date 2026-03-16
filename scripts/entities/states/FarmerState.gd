@@ -26,12 +26,12 @@ var _walk_timer: float = 0.0
 var _action_timer: float = 0.0
 var _idle_timer: float = 0.0
 var _alert_sent: bool = false
-var _search_fail_count: int = 0 # BUG-B5 fix: contador de reintentos fallidos
+var _search_fail_count: int = 0 # Contador de reintentos fallidos
 var _current_farm_idx: int = -1
 var _current_plot_idx: int = -1
 var _has_water: bool = false  # ¿Cargando agua?
 var _carrying_food_type: String = "vegetable"  # Tipo real de comida que carga
-var _farm_mgr: Node = null  # PERF-6 fix: caché de FarmManager
+var _farm_mgr: Node = null  # Caché de FarmManager
 
 const WALK_TIMEOUT: float = 35.0
 const TILL_DURATION: float = 3.0
@@ -84,7 +84,7 @@ func enter() -> void:
 	_alert_sent = false
 	_has_water = false
 	
-	# PERF-6 fix: cachear FarmManager via Services
+	# cachear FarmManager via Services
 	var svc = villager.get_node_or_null("/root/Services")
 	if svc and svc.farm_manager:
 		_farm_mgr = svc.farm_manager
@@ -149,6 +149,10 @@ func physics_update(delta: float) -> VillagerState:
 		villager.workplace_ref = null
 		return IdleState.new(villager)
 	
+	# Invalidar cache si FarmManager fue destruido
+	if _farm_mgr and not is_instance_valid(_farm_mgr):
+		_farm_mgr = null
+	
 	var prev_phase: Phase = phase
 	var result: VillagerState = _run_phase(delta)
 	
@@ -183,7 +187,7 @@ func _run_phase(delta: float) -> VillagerState:
 
 func _phase_search() -> VillagerState:
 	"""Buscar la tarea más prioritaria."""
-	var farm_mgr = _farm_mgr  # BUG-13 fix: usar cache en vez de get_node_or_null
+	var farm_mgr = _farm_mgr
 	if not farm_mgr or _current_farm_idx < 0:
 		phase = Phase.IDLE_AT_HUT
 		return null
@@ -261,12 +265,15 @@ func _phase_walk_to_plot(delta: float) -> VillagerState:
 	_walk_timer += delta
 	
 	if _walk_timer > WALK_TIMEOUT:
+		# liberar reserva de parcela antes de salir
+		if _farm_mgr:
+			_farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
 		villager.state_timer = 1.0
 		return IdleState.new(villager)
 	
 	if villager._arrived():
 		# Determinar qué hacer según estado de la parcela
-		var farm_mgr = _farm_mgr  # BUG-13 fix: usar cache en vez de get_node_or_null
+		var farm_mgr = _farm_mgr
 		if not farm_mgr: return IdleState.new(villager)
 		
 		var plot = farm_mgr._get_plot(_current_farm_idx, _current_plot_idx)
@@ -296,7 +303,7 @@ func _phase_tilling(delta: float) -> VillagerState:
 	_action_timer += delta
 	
 	if _action_timer >= TILL_DURATION:
-		var farm_mgr = _farm_mgr  # BUG-13 fix: usar cache en vez de get_node_or_null
+		var farm_mgr = _farm_mgr
 		if farm_mgr:
 			var ok: bool = farm_mgr.till_plot(_current_farm_idx, _current_plot_idx)
 			farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
@@ -312,7 +319,7 @@ func _phase_planting(delta: float) -> VillagerState:
 	_action_timer += delta
 	
 	if _action_timer >= PLANT_DURATION:
-		var farm_mgr = _farm_mgr  # BUG-13 fix: usar cache en vez de get_node_or_null
+		var farm_mgr = _farm_mgr
 		if farm_mgr:
 			var selected: String = farm_mgr.farms[_current_farm_idx].get("selected_crop", "")
 			if selected != "":
@@ -338,12 +345,15 @@ func _phase_walk_to_water(delta: float) -> VillagerState:
 	_walk_timer += delta
 	
 	if _walk_timer > WALK_TIMEOUT:
+		# Liberar reserva de parcela antes de salir
+		if _farm_mgr:
+			_farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
 		phase = Phase.SEARCH
 		return null
 	
 	if villager._arrived():
 		_has_water = true
-		var farm_mgr = _farm_mgr  # BUG-13 fix: usar cache en vez de get_node_or_null
+		var farm_mgr = _farm_mgr
 		if farm_mgr:
 			villager._target_pos = farm_mgr.get_plot_world_pos(_current_farm_idx, _current_plot_idx)
 		phase = Phase.WALK_TO_PLOT_WATER
@@ -357,6 +367,9 @@ func _phase_walk_to_plot_water(delta: float) -> VillagerState:
 	_walk_timer += delta
 	
 	if _walk_timer > WALK_TIMEOUT:
+		# Liberar reserva de parcela antes de salir
+		if _farm_mgr:
+			_farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
 		phase = Phase.SEARCH
 		return null
 	
@@ -372,7 +385,7 @@ func _phase_watering(delta: float) -> VillagerState:
 	_action_timer += delta
 	
 	if _action_timer >= WATER_DURATION:
-		var farm_mgr = _farm_mgr  # BUG-13 fix: usar cache en vez de get_node_or_null
+		var farm_mgr = _farm_mgr
 		if farm_mgr:
 			if _has_water:
 				farm_mgr.water_plot(_current_farm_idx, _current_plot_idx)
@@ -390,7 +403,7 @@ func _phase_harvesting(delta: float) -> VillagerState:
 	_action_timer += delta
 	
 	if _action_timer >= HARVEST_DURATION:
-		var farm_mgr = _farm_mgr  # BUG-13 fix: usar cache en vez de get_node_or_null
+		var farm_mgr = _farm_mgr
 		if farm_mgr:
 			# Verificar espacio ANTES de cosechar (prevenir overflow)
 			var gm = villager._gm
@@ -466,17 +479,25 @@ func _phase_carry_to_granary(delta: float) -> VillagerState:
 	if villager._arrived():
 		var food: int = villager.inventory.get("food", 0)
 		if food > 0:
+			# Verificar capacidad del granero
 			var fm = villager._fm
+			var deposited: int = 0
 			if fm and fm.has_method("add_food_to_village"):
-				fm.add_food_to_village(_carrying_food_type, food)
+				deposited = fm.add_food_to_village(_carrying_food_type, food)
 			else:
 				var gm = villager._gm
 				if gm: gm.add_resource("food", food)
+				deposited = food
+			
+			# Si sobró comida (granero lleno), devolver a la granja
+			var overflow: int = food - deposited
+			if overflow > 0:
+				_deposit_food_in_hut(overflow)
 			
 			var gm_n = villager._gm
-			if gm_n:
+			if gm_n and deposited > 0:
 				gm_n.game_notification.emit(
-					"📦 %s depositó 🌾×%d en el granero" % [villager.villager_name, food], "success")
+					"📦 %s depositó 🌾×%d en el granero" % [villager.villager_name, deposited], "success")
 		
 		villager.inventory.clear()
 		phase = Phase.SEARCH
@@ -489,7 +510,7 @@ func _phase_clearing(delta: float) -> VillagerState:
 	_action_timer += delta
 	
 	if _action_timer >= CLEAR_DURATION:
-		var farm_mgr = _farm_mgr  # BUG-13 fix: usar cache en vez de get_node_or_null
+		var farm_mgr = _farm_mgr
 		if farm_mgr:
 			farm_mgr.clear_rotten(_current_farm_idx, _current_plot_idx)
 			farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
@@ -510,7 +531,7 @@ func _phase_idle_at_hut(delta: float) -> VillagerState:
 		_alert_sent = false
 		villager._state_time = 0.0
 		_search_fail_count += 1
-		# BUG-B5 fix: después de 3 reintentos fallidos (~45s), abandonar granja
+		# Después de 3 reintentos fallidos (~45s), abandonar granja
 		if _search_fail_count >= 3:
 			if OS.is_debug_build():
 				print("[🌾 %s] Sin tareas tras %d intentos → Idle" % [
@@ -526,8 +547,7 @@ func _phase_idle_at_hut(delta: float) -> VillagerState:
 ## ═══════════════════════════════════════════════════════════
 
 func _start_granary_transport() -> VillagerState:
-	# BUG-11 fix: usar Services con fallback, no path hardcodeado
-	var bm = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
+	var bm = get_bm()
 	if not bm:
 		phase = Phase.IDLE_AT_HUT
 		return null

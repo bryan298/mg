@@ -10,13 +10,14 @@ extends VillagerState
 
 enum Phase {WALK_TO_PICKUP, PICKUP_RESOURCE, WALK_TO_SITE, DELIVER, WALK_TO_BUILD, BUILDING}
 var phase: Phase = Phase.WALK_TO_PICKUP
-var _site = {}
+var _site: Dictionary = {}
 var _carrying_res: String = ""
 var _build_timer: float = 0.0
 var _walk_timer: float = 0.0
 var _last_check_pos: Vector3 = Vector3.ZERO
 var _bm: Node = null
 var _registered: bool = false # Si ya se registró como hauler
+var _picked_up: bool = false  # Si realmente recogió del stockpile
 
 const BUILD_TIME_PER_TICK: float = 2.0
 const BUILD_PROGRESS_PER_TICK: float = 0.05
@@ -27,14 +28,13 @@ const STUCK_MIN_DISTANCE: float = 1.0 # Debe moverse al menos 1u en ese tiempo
 func _init(v: Villager3D, site = {}) -> void:
 	super._init(v)
 	_site = site
-	_bm = (v.get_node_or_null("/root/Services").building_manager if v.get_node_or_null("/root/Services") else v.get_node_or_null("/root/Main/BuildingManager"))
+	_bm = get_bm()  # Usar helper centralizado
 
 
 func enter() -> void:
 	if _site.is_empty() or not _bm:
-		# VAL-5 fix: no dejar en limbo — forzar salida rápida via state_timer
 		_site = {}
-		villager.state_timer = 0.1  # physics_update retornará IdleState en el próximo frame
+		villager.state_timer = 0.1  # Forzar salida rápida via state_timer
 		return
 	
 	if _site_needs_resources():
@@ -82,7 +82,7 @@ func exit() -> void:
 	if _bm and not _site.is_empty():
 		if _bm.has_method("unregister_hauler"):
 			_bm.unregister_hauler(_site, villager)
-		# Si estaba cargando un recurso que no entregó, liberar reserva
+		# Solo devolver recurso si realmente lo recogió
 		if _carrying_res != "":
 			if phase in [Phase.WALK_TO_PICKUP, Phase.PICKUP_RESOURCE]:
 				# Aún no recogió del stockpile — solo liberar reserva
@@ -92,10 +92,11 @@ func exit() -> void:
 				# Ya recogió del stockpile pero no entregó — devolver recurso
 				if _bm.has_method("unreserve_resource"):
 					_bm.unreserve_resource(_site, _carrying_res)
-				var gm = villager._gm
-				if gm:
-					gm.add_resource(_carrying_res, 1)
-	# Bug #77 fix: limpiar estado interno para evitar datos residuales
+				if _picked_up:
+					var gm = villager._gm
+					if gm:
+						gm.add_resource(_carrying_res, 1)
+	# Limpiar estado interno para evitar datos residuales
 	if _carrying_res != "" and villager.inventory.has(_carrying_res):
 		villager.inventory.erase(_carrying_res)
 	_carrying_res = ""
@@ -126,9 +127,13 @@ func physics_update(delta: float) -> VillagerState:
 		# Después de las 22:00 → abandono forzado (soltar material si tiene)
 		if current_hour >= 22.0 or current_hour < 5.0:
 			if _carrying_res != "":
+				# Liberar reserva ANTES de devolver recurso
+				if _bm and _bm.has_method("unreserve_resource"):
+					_bm.unreserve_resource(_site, _carrying_res)
 				# Devolver recurso reservado al pool
 				if gm_ref:
 					gm_ref.add_resource(_carrying_res, 1)
+				_picked_up = false  # evitar doble devolución en exit()
 				_carrying_res = ""
 			return IdleState.new(villager)
 		# Antes de las 22:00 → solo abandonar si no está entregando
@@ -156,6 +161,7 @@ func physics_update(delta: float) -> VillagerState:
 					gm.spend_resource(_carrying_res, 1)
 					villager.inventory[_carrying_res] = villager.inventory.get(_carrying_res, 0) + 1
 					phase = Phase.WALK_TO_SITE
+					_picked_up = true  # Marcar que recogió
 					_walk_timer = 0.0
 					villager._state_time = 0.0
 					villager._target_pos = _site.position
@@ -182,7 +188,7 @@ func physics_update(delta: float) -> VillagerState:
 		
 		Phase.DELIVER:
 			villager.velocity = Vector3.ZERO
-			# BUG-M9 fix: verificar que la construcción aún necesita entregas
+			# Verificar que la construcción aún necesita entregas
 			var current_cs: String = _site.construction_state
 			if current_cs in ["complete", "cancelled", "building"]:
 				# Ya no necesita más recursos — limpiar y salir
@@ -278,39 +284,34 @@ func _site_needs_builders() -> bool:
 		return false
 	var max_b: int = _site.max_builders
 	if max_b <= 0: return false # Pausado por el jugador
-	var builders: Array = _site.builders
-	var valid_builders: Array = []
-	for b in builders:
-		if is_instance_valid(b) and b.is_alive:
-			valid_builders.append(b)
-	_site.builders = valid_builders
-	return valid_builders.size() < max_b
+	# Limpieza explícita separada de la lectura
+	_cleanup_site_workers(_site, "builders")
+	return _site.builders.size() < max_b
+
+
+## Limpia workers inválidos de una lista del sitio (builders o haulers)
+func _cleanup_site_workers(site: Dictionary, key: String) -> void:
+	var workers: Array = site.get(key, [])
+	var valid: Array = []
+	for w in workers:
+		if is_instance_valid(w) and w.is_alive:
+			valid.append(w)
+	site[key] = valid
 
 
 func _start_resource_delivery() -> bool:
 	_walk_timer = 0.0 # Reset timeout
 	_last_check_pos = villager.global_position # Punto de referencia para stuck detection
 	
-	# Bug #78 fix: verificar que no haya demasiados workers ya en este sitio
-	# Bug #117 fix: limpiar workers muertos/inválidos antes de contar
-	var haulers: Array = _site.haulers
-	var valid_haulers: Array = []
-	for h in haulers:
-		if is_instance_valid(h) and h.is_alive:
-			valid_haulers.append(h)
-	_site.haulers = valid_haulers
-	
-	var builders: Array = _site.builders
-	var valid_builders: Array = []
-	for b in builders:
-		if is_instance_valid(b) and b.is_alive:
-			valid_builders.append(b)
-	_site.builders = valid_builders
+	# Verificar que no haya demasiados workers en este sitio
+	# Limpiar workers muertos/inválidos antes de contar
+	_cleanup_site_workers(_site, "haulers")
+	_cleanup_site_workers(_site, "builders")
 	
 	var max_workers: int = _site.max_builders
-	var total_workers: int = valid_haulers.size() + valid_builders.size()
-	if total_workers >= max_workers and villager not in valid_haulers:
-		return false # BUG-A4 fix: Ya hay suficientes trabajadores
+	var total_workers: int = _site.haulers.size() + _site.builders.size()
+	if total_workers >= max_workers and villager not in _site.haulers:
+		return false # Ya hay suficientes trabajadores
 	
 	# Registrarse como hauler
 	if _bm and _bm.has_method("register_hauler"):
@@ -333,8 +334,8 @@ func _start_resource_delivery() -> bool:
 				break
 	
 	if _carrying_res == "":
-		# CRITICAL FIX: desregistrar hauler que no pudo encontrar recurso
-		# Sin esto, el hauler queda "fantasma" bloqueando plazas de construcción
+		# Desregistrar hauler que no pudo encontrar recurso
+		# Sin esto, el hauler queda "fantasma" bloqueando plazas
 		if _bm and _bm.has_method("unregister_hauler"):
 			_bm.unregister_hauler(_site, villager)
 		_registered = false
@@ -353,18 +354,29 @@ func _start_resource_delivery() -> bool:
 func _find_nearest_storage(res_type: String) -> Vector3:
 	"""Encontrar el punto de recogida más cercano al aldeano que tenga el recurso."""
 	var best_pos: Vector3 = villager._camp_pos
-	var best_dist: float = villager.global_position.distance_to(villager._camp_pos)
+	var best_dist_sq: float = villager.global_position.distance_squared_to(villager._camp_pos)
 	
-	# Revisar almacenes, graneros y camp
 	if _bm:
-		for b in _bm.placed_buildings:
-			var btype: String = b.type
-			if btype in ["camp", "storehouse", "granary"]:
-				var stored: Dictionary = b.stored
-				if stored.get(res_type, 0) > 0:
-					var pos: Vector3 = b.position
-					var d: float = villager.global_position.distance_to(pos)
-					if d < best_dist:
-						best_dist = d
-						best_pos = pos
+		# Usar búsqueda optimizada si está disponible
+		var storage_buildings: Array = []
+		if _bm.has_method("get_buildings_of_type"):
+			storage_buildings.append_array(_bm.get_buildings_of_type("camp"))
+			storage_buildings.append_array(_bm.get_buildings_of_type("storehouse"))
+			storage_buildings.append_array(_bm.get_buildings_of_type("granary"))
+		else:
+			for b in _bm.placed_buildings:
+				if b.type in ["camp", "storehouse", "granary"]:
+					storage_buildings.append(b)
+		
+		for b in storage_buildings:
+			var stored: Dictionary = b.stored
+			if stored.get(res_type, 0) <= 0: continue
+			
+			var pos: Vector3 = b.position
+			var d_sq: float = villager.global_position.distance_squared_to(pos)
+			if d_sq < best_dist_sq:
+				best_dist_sq = d_sq
+				best_pos = pos
+				if d_sq < 225.0:  # ~15m, suficientemente cerca
+					break
 	return best_pos

@@ -1,7 +1,7 @@
 class_name WaterState
 extends VillagerState
 ## Encapsula FETCHING_WATER y CARRYING_WATER
-## BUG-C4 fix: fase CARRYING ahora implementada — lleva agua a casa
+## fase CARRYING ahora implementada — lleva agua a casa
 
 enum Phase {FETCHING, CARRYING}
 var phase: Phase = Phase.FETCHING
@@ -85,7 +85,7 @@ func physics_update(delta: float) -> VillagerState:
 			if villager._arrived():
 				# Depositar 1 agua en la pantry de casa (no 2 — la trajo del río/pozo)
 				if villager.home_ref != null:
-					var bm = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
+					var bm = get_bm()  # usar helper centralizado
 					if bm and bm.has_method("add_pantry_resource"):
 						bm.add_pantry_resource(villager.home_ref, "water", 1)
 					else:

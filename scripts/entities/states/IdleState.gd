@@ -11,7 +11,7 @@ func enter() -> void:
 	# Cooldown antes de decidir: evita micro-decisiones cada frame
 	if villager.state_timer <= 0.0:
 		villager.state_timer = 0.5
-	# Safety: depositar cualquier inventario pendiente al entrar en idle
+	# Depositar inventario al entrar a IDLE
 	if villager._has_inventory():
 		villager._deposit_inventory()
 
@@ -20,5 +20,5 @@ func physics_update(delta: float) -> VillagerState:
 	villager._idle_time += delta
 	if villager.state_timer <= 0.0:
 		villager._decide_action()
-		# Si _decide_action cambió el estado, retornar null (el aldeano maneja el cambio)
+		# Si _decide_action cambió el estado, retornar null
 	return null

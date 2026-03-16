@@ -11,13 +11,13 @@ func physics_update(delta: float) -> VillagerState:
 	if villager._arrived():
 		var gm = villager._gm
 		if gm:
-			# BUG-6 fix: usar is_bed_time() centralizado en vez de duplicar lógica de horarios
+			# usar is_bed_time() centralizado en vez de duplicar lógica de horarios
 			var its_night: bool = villager.is_bed_time()
 			
 			if its_night:
 				villager.state_timer = 8.0
-				if villager.home_ref == null:
-					# Sin hogar → sentarse junto a fogata (visible)
+				if villager.home_ref == null or not villager.home_ref.active:  # casa destruida
+					# Sin hogar o casa destruida → sentarse junto a fogata (visible)
 					return HomelessRestingState.new(villager)
 				return SleepingState.new(villager)
 			elif villager.needs.energy < 30.0:
@@ -33,7 +33,7 @@ func physics_update(delta: float) -> VillagerState:
 				villager.state_timer = 2.0
 				return IdleState.new(villager)
 		else:
-			# gm no disponible → ir a idle temporalmente
-			villager.state_timer = 2.0
-			return IdleState.new(villager)
+			# gm no disponible → asumir noche y dormir en vez de idle-loop
+			villager.state_timer = 8.0
+			return SleepingState.new(villager)
 	return null

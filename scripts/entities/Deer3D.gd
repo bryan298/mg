@@ -38,6 +38,10 @@ var spawn_pos: Vector3 = Vector3.ZERO
 var _detect_timer: float = 0.0
 var _cached_threat: Node = null
 var _tracker: Node = null  # Cache EntityTracker
+var _accumulated_delta: float = 0.0  # Acumulador para staggered AI (cada 2 frames)
+var _herd_leader: Node = null  # Referencia al líder de manada (buck)
+const HERD_FOLLOW_DIST: float = 8.0  # Distancia ideal al líder
+const HERD_MAX_DIST: float = 20.0    # Si más lejos, correr hacia líder
 
 
 func _ready() -> void:
@@ -52,8 +56,8 @@ func _ready() -> void:
 	
 	add_to_group("deer")
 	
-	# Cache EntityTracker
-	_tracker = get_node_or_null("/root/EntityTracker")
+	if not _tracker:
+		_tracker = get_node_or_null("/root/EntityTracker")
 	
 	_apply_type_stats()
 	
@@ -61,6 +65,7 @@ func _ready() -> void:
 	collision_mask = 1
 	
 	await get_tree().process_frame
+	if not is_inside_tree(): return  # Guard post-await
 	_build_visual()
 	_state_timer = randf_range(1.0, 3.0)
 	spawn_pos = global_position
@@ -188,14 +193,17 @@ func _physics_process(delta: float) -> void:
 	# ══ STAGGERED AI: cada 2 frames ══
 	var frame: int = Engine.get_physics_frames()
 	var is_ai_frame: bool = (frame % 2) == (get_instance_id() % 2)
+	_accumulated_delta += delta
 	
 	if is_ai_frame:
-		_state_timer -= delta * 2.0
-		var threat = _detect_threat_throttled(delta * 2.0)
+		var ai_delta: float = _accumulated_delta
+		_accumulated_delta = 0.0
+		_state_timer -= ai_delta
+		var threat = _detect_threat_throttled(ai_delta)
 		if threat and state != DeerState.FLEEING:
 			_flee_from = threat
 			_start_flee()
-		_run_state(delta * 2.0)
+		_run_state(ai_delta)
 	
 	# Terreno — lerp suave + safety
 	if _world:
@@ -214,7 +222,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = 0
 		velocity.z = 0
 	
-	# ── Water avoidance centralizado (OPT-4 fix: usar MovementUtils) ──
+	# ── Water avoidance centralizado ──
 	if _world and spd > 0.1:
 		velocity = MovementUtils.avoid_water(_world, global_position, velocity, 2.5)
 	
@@ -222,7 +230,7 @@ func _physics_process(delta: float) -> void:
 	if not velocity.is_finite():
 		velocity = Vector3.ZERO
 	
-	# BUG-D3 pattern fix: solo mover horizontalmente en frames de AI
+	# Solo mover horizontalmente en frames de AI
 	if is_ai_frame:
 		move_and_slide()
 	else:
@@ -233,85 +241,107 @@ func _physics_process(delta: float) -> void:
 
 func _run_state(delta: float) -> void:
 	match state:
-		DeerState.IDLE:
-			velocity = Vector3.ZERO
-			if _state_timer <= 0.0:
-				# Decidir: pastar o caminar
-				if randf() < 0.4:
-					state = DeerState.GRAZING
-					_state_timer = GRAZE_DURATION + randf_range(-1.0, 2.0)
-				else:
-					_start_walking()
+		DeerState.IDLE: _state_idle(delta)
+		DeerState.GRAZING: _state_grazing(delta)
+		DeerState.WALKING: _state_walking(delta)
+		DeerState.FLEEING: _state_fleeing(delta)
+
+
+func _state_idle(_delta: float) -> void:
+	velocity = Vector3.ZERO
+	if _state_timer <= 0.0:
+		if randf() < 0.4:
+			state = DeerState.GRAZING
+			_state_timer = GRAZE_DURATION + randf_range(-1.0, 2.0)
+		else:
+			_start_walking()
+
+
+func _state_grazing(_delta: float) -> void:
+	velocity = Vector3.ZERO
+	if _state_timer <= 0.0:
+		state = DeerState.IDLE
+		_state_timer = randf_range(IDLE_DURATION_MIN, IDLE_DURATION_MAX)
+
+
+func _state_walking(delta: float) -> void:
+	# Si tiene líder, seguirlo en vez de caminar aleatorio
+	if _herd_leader and is_instance_valid(_herd_leader) and _herd_leader.is_alive:
+		var dist_to_leader: float = global_position.distance_to(_herd_leader.global_position)
+		if dist_to_leader > HERD_FOLLOW_DIST:
+			var leader_dir: Vector3 = (_herd_leader.global_position - global_position).normalized()
+			var offset: Vector3 = Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
+			_target_pos = _herd_leader.global_position - leader_dir * HERD_FOLLOW_DIST * 0.5 + offset
+			if _world:
+				_target_pos.y = _world.get_height(_target_pos.x, _target_pos.z)
+			var follow_speed: float = speed * 0.5 if dist_to_leader < HERD_MAX_DIST else speed * 0.9
+			_move_toward(delta, follow_speed)
+		else:
+			_move_toward(delta, speed * 0.4)
+	else:
+		_move_toward(delta, speed * 0.4) # Caminar lento
+	if _arrived_at_target() or _state_timer <= 0.0:
+		state = DeerState.IDLE
+		_state_timer = randf_range(IDLE_DURATION_MIN, IDLE_DURATION_MAX)
+
+
+func _state_fleeing(delta: float) -> void:
+	_zigzag_timer -= delta
+	
+	# Re-evaluar: ¿quién es la amenaza más cercana AHORA?
+	var current_threat = _detect_threat_throttled(delta)
+	if current_threat:
+		_flee_from = current_threat
+	
+	if _flee_from and is_instance_valid(_flee_from):
+		# Verificar posición finita del agresor
+		if not _flee_from.global_position.is_finite():
+			_flee_from = null
+			state = DeerState.IDLE
+			_state_timer = randf_range(2.0, 4.0)
+			return
+		var away: Vector3 = (global_position - _flee_from.global_position).normalized()
+		if not away.is_finite():
+			away = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
+		away.y = 0
 		
-		DeerState.GRAZING:
-			velocity = Vector3.ZERO
-			if _state_timer <= 0.0:
-				state = DeerState.IDLE
-				_state_timer = randf_range(IDLE_DURATION_MIN, IDLE_DURATION_MAX)
+		# Zigzag: cambiar dirección cada ~1.5s para despistar
+		if _zigzag_timer <= 0.0:
+			_zigzag_timer = randf_range(1.0, 2.0)
+			var zigzag_angle: float = randf_range(-0.6, 0.6)
+			away = away.rotated(Vector3.UP, zigzag_angle)
 		
-		DeerState.WALKING:
-			_move_toward(delta, speed * 0.4) # Caminar lento
-			if _arrived_at_target() or _state_timer <= 0.0:
-				state = DeerState.IDLE
-				_state_timer = randf_range(IDLE_DURATION_MIN, IDLE_DURATION_MAX)
+		# Evitar agua
+		if _world and _world.has_method("is_water_at"):
+			var test_x: float = global_position.x + away.x * 3.0
+			var test_z: float = global_position.z + away.z * 3.0
+			if _world.is_water_at(test_x, test_z):
+				away = away.rotated(Vector3.UP, PI * 0.5)
 		
-		DeerState.FLEEING:
-			_zigzag_timer -= delta
-			
-			# Re-evaluar: ¿quién es la amenaza más cercana AHORA?
-			var current_threat = _detect_threat_throttled(delta)
-			if current_threat:
-				_flee_from = current_threat
-			
-			if _flee_from and is_instance_valid(_flee_from):
-				# Bug #11 fix: verificar posición finita del agresor
-				if not _flee_from.global_position.is_finite():
-					_flee_from = null
-					state = DeerState.IDLE
-					_state_timer = randf_range(2.0, 4.0)
-					return
-				var away: Vector3 = (global_position - _flee_from.global_position).normalized()
-				if not away.is_finite():
-					away = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
-				away.y = 0
-				
-				# Zigzag: cambiar dirección cada ~1.5s para despistar
-				if _zigzag_timer <= 0.0:
-					_zigzag_timer = randf_range(1.0, 2.0)
-					var zigzag_angle: float = randf_range(-0.6, 0.6)
-					away = away.rotated(Vector3.UP, zigzag_angle)
-				
-				# Evitar agua
-				if _world and _world.has_method("is_water_at"):
-					var test_x: float = global_position.x + away.x * 3.0
-					var test_z: float = global_position.z + away.z * 3.0
-					if _world.is_water_at(test_x, test_z):
-						away = away.rotated(Vector3.UP, PI * 0.5)
-				
-				velocity = away * speed * FLEE_SPEED_MULT
-				
-				# ¿Ya estamos a salvo?
-				var threat_dist: float = global_position.distance_to(_flee_from.global_position)
-				if threat_dist > SAFE_DISTANCE:
-					_flee_from = null
-					state = DeerState.IDLE
-					_state_timer = randf_range(2.0, 4.0)
-					spawn_pos = global_position # Nueva zona de merodeo
-					return
-			else:
-				# Ya no hay amenaza
-				_flee_from = null
-				state = DeerState.IDLE
-				_state_timer = randf_range(2.0, 5.0)
-				spawn_pos = global_position
-				return
-			
-			# Timeout de seguridad (máx 10s huyendo)
-			if _state_timer <= 0.0:
-				_flee_from = null
-				state = DeerState.IDLE
-				_state_timer = randf_range(3.0, 6.0)
-				spawn_pos = global_position
+		velocity = away * speed * FLEE_SPEED_MULT
+		
+		# ¿Ya estamos a salvo?
+		var threat_dist: float = global_position.distance_to(_flee_from.global_position)
+		if threat_dist > SAFE_DISTANCE:
+			_flee_from = null
+			state = DeerState.IDLE
+			_state_timer = randf_range(2.0, 4.0)
+			spawn_pos = global_position # Nueva zona de merodeo
+			return
+	else:
+		# Ya no hay amenaza
+		_flee_from = null
+		state = DeerState.IDLE
+		_state_timer = randf_range(2.0, 5.0)
+		spawn_pos = global_position
+		return
+	
+	# Timeout de seguridad (máx 10s huyendo)
+	if _state_timer <= 0.0:
+		_flee_from = null
+		state = DeerState.IDLE
+		_state_timer = randf_range(3.0, 6.0)
+		spawn_pos = global_position
 
 
 func _start_walking() -> void:
@@ -358,11 +388,11 @@ func _detect_threat() -> Node:
 	if tracker:
 		# Primero buscar lobos (amenaza principal)
 		var wolf = tracker.get_nearest(global_position, DETECTION_RANGE, "wolves", self )
-		# Bug #63 fix: verificar is_alive
+		# Verificar is_alive
 		if wolf and is_instance_valid(wolf) and wolf.is_alive: return wolf
 		# Luego aldeanos muy cercanos
 		var villager = tracker.get_nearest(global_position, 10.0, "villagers", self )
-		# Bug #63 fix: verificar is_alive
+		# verificar is_alive
 		if villager and is_instance_valid(villager) and villager.is_alive: return villager
 	return null
 
@@ -415,14 +445,14 @@ func _update_animation(delta: float) -> void:
 
 
 func take_damage(amount: float) -> void:
-	health = maxf(health - amount, 0.0) # Bug #115 fix: clamp a 0
+	health = maxf(health - amount, 0.0)
 	if health <= 0:
 		_die()
 
 
 func _die() -> void:
 	if not is_alive: return
-	is_alive = false # Bug #88 fix: marcar inmediatamente para evitar doble muerte
+	is_alive = false # Marcar inmediatamente para evitar doble muerte
 	state = DeerState.DEAD
 	velocity = Vector3.ZERO
 	collision_layer = 0
@@ -489,6 +519,5 @@ func _spawn_meat_pile(main_node: Node, pos: Vector3, amount: int) -> void:
 	pile.add_child(lbl)
 	
 	main_node.add_child(pile)
-	# BUG-3/BUG-11 fix: agregar spawn_time para cleanup TTL e invalidar cache de pilas
 	pile.set_meta("spawn_time", Time.get_ticks_msec() / 1000.0)
 	VillagerWork.pile_version += 1

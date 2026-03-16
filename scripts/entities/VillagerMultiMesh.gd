@@ -98,5 +98,9 @@ func _update_mm(mmi: MultiMeshInstance3D, vlist: Array) -> void:
 		var dir_flat := Vector3(v.velocity.x, 0, v.velocity.z)
 		if dir_flat.length_squared() > 0.01:
 			t.basis = Basis.looking_at(dir_flat.normalized(), Vector3.UP).scaled(Vector3.ONE * VILLAGER_SCALE)
+		else:
+			# Preservar rotación del aldeano cuando está parado
+			var rot_y: float = v.rotation.y if is_finite(v.rotation.y) else 0.0
+			t.basis = Basis(Vector3.UP, rot_y).scaled(Vector3.ONE * VILLAGER_SCALE)
 		t.origin = v.global_position
 		mm.set_instance_transform(i, t)

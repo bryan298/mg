@@ -124,7 +124,7 @@ func recruit_militia(rally_point: Vector3 = Vector3.ZERO) -> bool:
 	
 	v.is_militia = true
 	
-	# VAL-3 fix: guardar trabajo anterior y limpiar workplace
+	# Guardar trabajo anterior y limpiar workplace
 	v._prev_job = v.job
 	v._prev_workplace = v.workplace_ref
 	# Quitar de la lista de trabajadores del edificio actual
@@ -151,6 +151,20 @@ func dismiss_militia() -> void:
 	"""Despedir a este aldeano de la milicia. Vuelve a su trabajo."""
 	if not v.is_militia: return
 	v.is_militia = false
+	# Restaurar trabajo anterior al despedir
+	if v._prev_job != "" and v._prev_job != "idle":
+		v.job = v._prev_job
+		v.workplace_ref = v._prev_workplace
+		# Re-registrar como worker si el edificio sigue activo
+		if v.workplace_ref != null and "active" in v.workplace_ref and v.workplace_ref.active:
+			if "workers" in v.workplace_ref:
+				var workers: Array = v.workplace_ref.workers
+				if v not in workers:
+					workers.append(v)
+		if OS.is_debug_build():
+			print("[⚔️→🔨 %s] Milicia despedida → restaurando trabajo: %s" % [v.villager_name, v._prev_job])
+	v._prev_job = ""
+	v._prev_workplace = null
 	# El MilitiaState detectará is_militia=false y hará exit() automáticamente
 
 
@@ -171,10 +185,10 @@ func take_damage(amount: float) -> void:
 # ════════════════════════════════════════════════════════════
 
 func die() -> void:
-	if not v.is_alive: return  # Bug #92 fix: guard contra doble muerte
+	if not v.is_alive: return  # Guard contra doble muerte
 	v.is_alive = false
-	v.needs.is_alive = false  # Bug #83 fix: sincronizar con needs
-	# BUG-C3 fix: detener procesamiento de física INMEDIATAMENTE
+	v.needs.is_alive = false  # Sincronizar con needs
+	# Detener procesamiento de física inmediatamente
 	v.set_physics_process(false)
 	v.before_death.emit(v)
 	v.velocity = Vector3.ZERO
@@ -182,26 +196,23 @@ func die() -> void:
 		v.current_state.exit()
 		v.current_state = null
 	
-	# BUG-NEW1 fix: limpiar reservas de comida de la pantry del hogar
+	# Limpiar reservas de comida de la pantry del hogar
 	if v._food:
 		v._food.unreserve_home_ration()
-	# BUG-NEW1b fix: liberar pilas de recursos reservadas
+	# Liberar pilas de recursos reservadas
 	if v._work:
 		v._work.unreserve_pile()
 		
 	var gm = v._gm
 	var cod = v.needs.cause_of_death if v.needs.cause_of_death else "desconocida"
 	var _show_logs: bool = v._vm.DEBUG_LOGS if v._vm else false
-	if _show_logs:
-		if OS.is_debug_build():
-			print("\n☠️  [Muerte] %s HA FALLECIDO." % v.villager_name)
-		if OS.is_debug_build():
-			print("   Motivo crítico: %s" % cod)
+	if _show_logs and OS.is_debug_build():
+		# Consolidado en un solo bloque
+		print("\n☠️  [Muerte] %s HA FALLECIDO." % v.villager_name)
+		print("   Motivo crítico: %s" % cod)
 		if gm:
-			if OS.is_debug_build():
-				print("   Día de la muerte: Día %d (%02d:00)" % [gm.day, int(gm.hour)])
-		if OS.is_debug_build():
-			print("──────────────────────────────────────────────────\n")
+			print("   Día de la muerte: Día %d (%02d:00)" % [gm.day, int(gm.hour)])
+		print("──────────────────────────────────────────────────\n")
 	if gm:
 		gm.register_death(v.villager_name)
 		gm.game_notification.emit("☠️ %s ha fallecido (%s)." % [v.villager_name, cod], "danger")
@@ -222,7 +233,7 @@ func die() -> void:
 					if b_data.get("job_type", "") != "" and v._bm._construction:
 						v._bm._construction.auto_assign_worker(b)
 	
-	# Bug #67 fix: limpiar de construction sites (haulers/builders)
+	# Limpiar de construction sites (haulers/builders)
 	if v._bm and "construction_sites" in v._bm:
 		for site in v._bm.construction_sites:
 			if site.has("haulers"):
@@ -234,7 +245,7 @@ func die() -> void:
 				if v in builders:
 					builders.erase(v)
 	
-	# Bug #97 fix: soltar inventario al suelo al morir (no perder recursos)
+	# Soltar inventario al suelo al morir (no perder recursos)
 	if v._work:
 		for res_key in v.inventory:
 			var amount: int = v.inventory.get(res_key, 0)
@@ -249,19 +260,19 @@ func die() -> void:
 	if v._visual:
 		v._visual.detach_axe()
 	
-	# BUG-A5 fix: limpiar arma de milicia como fallback si exit() no se llamó
+	# Limpiar arma de milicia como fallback si exit() no se llamó
 	var militia_weapon = v.get_node_or_null("MilitiaWeapon")
 	if militia_weapon:
 		militia_weapon.queue_free()
 				
 	v._set_visible(true)  # Asegurar visible (puede estar durmiendo/escondido)
-	# EDGE-N1 fix: verificar que seguimos en el árbol antes de crear tween
+	# Verificar que seguimos en el árbol antes de crear tween
 	if v.is_inside_tree():
 		var tween := v.create_tween()
 		tween.tween_property(v, "rotation:x", -PI / 2, 0.4)
 		tween.tween_property(v, "position:y", v.position.y - 0.5, 1.2)
 		tween.tween_property(v, "scale", Vector3.ONE * 0.01, 0.5)
-		# BUG-N3 fix: desactivar process DESPUÉS de la animación de muerte
+		# Desactivar process DESPUÉS de la animación de muerte
 		tween.finished.connect(func(): v.set_process(false))
 	else:
 		v.set_process(false)

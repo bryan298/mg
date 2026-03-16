@@ -8,7 +8,10 @@ var _amount_carrying: int = 0
 var _target_pos: Vector3 = Vector3.ZERO
 var _home_pos: Vector3 = Vector3.ZERO
 
-func _init(v: Node3D, res_type: String, source_pos: Vector3):
+const FETCH_AMOUNT_DEFAULT: int = 5   # constantes en vez de magic numbers
+const FETCH_AMOUNT_WATER: int = 10
+
+func _init(v: Villager3D, res_type: String, source_pos: Vector3):
 	super._init(v)
 	_resource_type = res_type
 	_target_pos = source_pos
@@ -34,7 +37,7 @@ func physics_update(delta: float) -> VillagerState:
 		villager.state_timer = 2.0
 		return IdleState.new(villager)
 	
-	# BUG-M2 fix: validar que la casa siga activa ANTES de ambas fases
+	# validar que la casa siga activa ANTES de ambas fases
 	if (villager.home_ref == null) or not villager.home_ref.active:
 		_return_to_global_pool()
 		villager.state_timer = 2.0
@@ -45,10 +48,10 @@ func physics_update(delta: float) -> VillagerState:
 		if villager._arrived():
 			# Recoger recurso global
 			var gm = villager._gm
-			var fetch_amount = 5 if _resource_type != "water" else 10
+			var fetch_amount = FETCH_AMOUNT_WATER if _resource_type == "water" else FETCH_AMOUNT_DEFAULT
 			
 			if _resource_type == "food":
-				# Tomar comida del FoodManager Y descontarla de los edificios
+				# Tomar comida del FoodManager
 				var fm = villager._fm
 				if fm and fm.has_method("get_total_food_count") and fm.get_total_food_count() > 0:
 					var available: int = fm.get_total_food_count()
@@ -60,16 +63,11 @@ func physics_update(delta: float) -> VillagerState:
 							var item = storage.take_best_food(true)
 							if item:
 								taken += 1
-								# Bug #3 fix: descontar la comida del edificio también
-								if gm:
-									# Intentar gastar del tipo específico del item
-									var food_id: String = item.food_id if item.food_id != "" else "food"
-									if not gm.spend_resource(food_id, 1):
-										# Si no hay ese tipo en building.stored, intentar "food" genérico
-										gm.spend_resource("food", 1)
 							else:
 								break
 						if taken > 0:
+							# solo recalcular — take_best_food ya descontó del storage
+							# NO llamar spend_resource adicional para evitar duplicación
 							if gm:
 								gm.recalc_resources()
 							_amount_carrying = taken
@@ -105,7 +103,7 @@ func physics_update(delta: float) -> VillagerState:
 		villager._move_toward_target(delta, villager.BASE_SPEED)
 		if villager._arrived():
 			# Depositar en casa
-			var bm = (villager.get_node_or_null("/root/Services").building_manager if villager.get_node_or_null("/root/Services") else villager.get_node_or_null("/root/Main/BuildingManager"))
+			var bm = get_bm()  # usar helper centralizado
 			if bm and villager.home_ref != null:
 				var left = bm.add_pantry_resource(villager.home_ref, _resource_type, _amount_carrying)
 				var gm_ref = villager._gm

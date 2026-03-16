@@ -17,6 +17,11 @@ var _spawn_timer: float = 10.0 # Primer check
 var _cleanup_timer: float = 2.0 # Timer para limpieza de muertos
 var _max_deer: int = 8
 
+# ── ESC-E2: LOD para ciervos ──────────────────────
+const DEER_LOD_DIST: float = 80.0  # >80m: procesamiento reducido
+var _deer_lod_timer: float = 0.0
+const DEER_LOD_INTERVAL: float = 1.0  # Revisar LOD cada 1s
+
 const SPAWN_DIST_MIN: float = 25.0
 const SPAWN_DIST_MAX: float = 70.0
 const SPAWN_INTERVAL: float = 45.0
@@ -106,7 +111,7 @@ func _try_spawn_deer() -> void:
 			
 		# Spawn con tipo aleatorio — intentar pool primero
 		var d: CharacterBody3D = null
-		# Bug #58 fix: buscar un ciervo válido en el pool
+		# Buscar un ciervo válido en el pool
 		while not _deer_pool.is_empty():
 			var candidate = _deer_pool.pop_back()
 			if is_instance_valid(candidate):
@@ -114,11 +119,11 @@ func _try_spawn_deer() -> void:
 				break
 		
 		if d != null:
-			# Bug #121 fix: re-habilitar procesamiento (fue deshabilitado al morir)
+			# Re-habilitar procesamiento (fue deshabilitado al morir)
 			d.visible = true
 			d.set_physics_process(true)
 			d.set_process(true)
-			d.collision_layer = 2
+			d.collision_layer = 8  # Layer 8 (ciervos), no 2 (aldeanos)
 			d.scale = Vector3.ONE
 			if d.has_method("reset"):
 				d.reset(new_type)
@@ -130,6 +135,20 @@ func _try_spawn_deer() -> void:
 		
 		d.global_position = pos
 		deer.append(d)
+		
+		# asignar líder de manada (buck más cercano)
+		if new_type in ["doe", "fawn"]:
+			var best_leader: Node = null
+			var best_dist: float = 50.0  # Solo buscar líderes cercanos
+			for other in deer:
+				if not is_instance_valid(other) or not other.is_alive: continue
+				if other.deer_type != "buck": continue
+				var dist: float = pos.distance_to(other.global_position)
+				if dist < best_dist:
+					best_dist = dist
+					best_leader = other
+			if best_leader:
+				d._herd_leader = best_leader
 		return
 
 
@@ -144,7 +163,7 @@ func _process(delta: float) -> void:
 	_cleanup_timer -= delta
 	if _cleanup_timer <= 0.0:
 		_cleanup_timer = 2.0
-		const MAX_DEER_POOL: int = 8 # Bug #57 fix
+		const MAX_DEER_POOL: int = 8
 		var alive: Array[CharacterBody3D] = []
 		for d in deer:
 			if is_instance_valid(d) and d.is_alive:
@@ -160,7 +179,7 @@ func _process(delta: float) -> void:
 					if _deer_pool.size() < MAX_DEER_POOL:
 						_deer_pool.append(d)
 					else:
-						d.queue_free() # Bug #57: pool lleno → destruir
+						d.queue_free() # Pool lleno → destruir
 		deer = alive
 	
 	# Respawn periódico
@@ -169,10 +188,39 @@ func _process(delta: float) -> void:
 		_spawn_timer = SPAWN_INTERVAL
 		if deer.size() < _max_deer:
 			_try_spawn_deer()
+	
+	# ESC-E2: LOD para ciervos — reducir physics de ciervos lejanos
+	_deer_lod_timer -= delta
+	if _deer_lod_timer <= 0.0:
+		_deer_lod_timer = DEER_LOD_INTERVAL
+		_update_deer_lod()
 
 
 func get_deer_count() -> int:
 	return deer.size()
+
+
+func _update_deer_lod() -> void:
+	"""ESC-E2: Degradar ciervos lejanos a procesamiento reducido."""
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if not cam: return
+	var cam_pos: Vector3 = cam.global_position
+	var lod_dist_sq: float = DEER_LOD_DIST * DEER_LOD_DIST
+	var frame: int = Engine.get_frames_drawn()
+	
+	for d in deer:
+		if not is_instance_valid(d) or not d.is_alive: continue
+		var dist_sq: float = cam_pos.distance_squared_to(d.global_position)
+		
+		if dist_sq > lod_dist_sq:
+			# Lejano: invisible, physics cada 4 frames
+			if d.visible: d.visible = false
+			d.set_physics_process(frame % 4 == (d.get_instance_id() % 4))  # instance_id es estable
+		else:
+			# Cercano: visible, physics cada frame
+			if not d.visible: d.visible = true
+			if not d.is_physics_processing():
+				d.set_physics_process(true)
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -215,6 +263,21 @@ func deserialize(data: Array) -> void:
 		d.global_position = Vector3(entry.get("px", 0), entry.get("py", 0), entry.get("pz", 0))
 		d.health = entry.get("health", d.health)
 		deer.append(d)
+	
+	# reconectar herd_leader al cargar partida (pre-filtrar bucks para O(n*k))
+	var bucks: Array = deer.filter(func(d): return d.deer_type == "buck" and d.is_alive)
+	for d in deer:
+		if d.deer_type in ["doe", "fawn"]:
+			var best_leader: Node = null
+			var best_dist: float = 50.0
+			for buck in bucks:
+				if buck == d or not is_instance_valid(buck): continue
+				var dist: float = d.global_position.distance_to(buck.global_position)
+				if dist < best_dist:
+					best_dist = dist
+					best_leader = buck
+			if best_leader:
+				d._herd_leader = best_leader
 	
 	if OS.is_debug_build():
 		print("[Ciervos] 🔄 Restaurados %d ciervos" % deer.size())

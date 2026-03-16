@@ -14,11 +14,9 @@ const WOLF_CHECK_INTERVAL: float = 2.0 # Cada cuánto revisar si el lobo se fue
 var _hiding: bool = false
 var _hide_timer: float = 0.0
 var _wolf_check_timer: float = 0.0
-var _threat_wolf: Node = null # Referencia al lobo que provocó la huida
 
-func _init(v: Villager3D, wolf: Node = null) -> void:
+func _init(v: Villager3D, _wolf: Node = null) -> void:
 	super._init(v)
-	_threat_wolf = wolf
 
 
 func get_state_name() -> String:
@@ -53,7 +51,7 @@ func enter() -> void:
 
 
 func physics_update(delta: float) -> VillagerState:
-	# ROB-3 fix: verificar que el aldeano sigue vivo
+	# verificar que el aldeano sigue vivo
 	if not is_villager_valid(): return null
 	if _hiding:
 		return _update_hiding(delta)

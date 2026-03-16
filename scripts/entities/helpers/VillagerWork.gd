@@ -15,11 +15,11 @@ var _cached_piles: Array = []
 var _pile_cache_timer: float = 0.0
 const PILE_CACHE_TTL: float = 1.5 # Segundos de vida del cache
 
-# BUG-M3 fix: versión global para invalidar cache cuando se crean pilas nuevas
+# Versión global para invalidar cache cuando se crean pilas nuevas
 static var pile_version: int = 0
 var _pile_version_local: int = -1
 
-# PERF-4 fix: cache estático de modelos de pilas (evita load() síncrono cada vez)
+# Cache estático de modelos de pilas (evita load() síncrono cada vez)
 static var _model_cache: Dictionary = {}
 
 func _init(villager: Villager3D) -> void:
@@ -36,7 +36,7 @@ func _init(villager: Villager3D) -> void:
 func _get_piles() -> Array:
 	"""Obtener pilas cacheadas. Refresca cada 1.5s o si se crearon pilas nuevas."""
 	var now: float = Time.get_ticks_msec() / 1000.0
-	# BUG-M3 fix: invalidar cache si la versión global cambió
+	# Invalidar cache si la versión global cambió
 	if _pile_version_local != VillagerWork.pile_version:
 		_pile_version_local = VillagerWork.pile_version
 		_pile_cache_timer = 0.0 # Forzar refresh
@@ -44,11 +44,11 @@ func _get_piles() -> Array:
 		_pile_cache_timer = now
 		if v.is_inside_tree():
 			_cached_piles = v.get_tree().get_nodes_in_group("resource_piles")
+			# Filtrar una vez al refrescar, no en cada acceso
+			_cached_piles = _cached_piles.filter(func(p): return is_instance_valid(p))
 		else:
 			_cached_piles = []
-	else:
-		# OPT-2 fix: filtrar pilas destruidas sin esperar TTL completo
-		_cached_piles = _cached_piles.filter(func(p): return is_instance_valid(p))
+	# No filtrar en cada acceso intermedio — las pilas inválidas se limpian en el refresh
 	return _cached_piles
 
 
@@ -124,7 +124,7 @@ func spawn_resource_pile(pos: Vector3, res_type: String, amount: int) -> void:
 	pile.set_meta("resource_amount", amount)
 	pile.set_meta("pile_icon", icon)
 	
-	# PERF-4 fix: usar _model_cache estático en vez de load() cada vez
+	# Usar _model_cache estático en vez de load() cada vez
 	var packed: PackedScene = _model_cache.get(res_type, null)
 	if packed:
 		var model: Node3D = packed.instantiate()
@@ -318,24 +318,15 @@ func find_nearest_ground_pile() -> Vector3:
 	var piles = _get_piles()
 	var now: float = Time.get_ticks_msec() / 1000.0
 	
-	# Debug counters
-	var _d_empty: int = 0
-	var _d_no_space: int = 0
-	var _d_reserved: int = 0
-	var _d_far: int = 0
-	var _d_ok: int = 0
-	
 	for child in piles:
 		if not is_instance_valid(child): continue
 		var amount: int = child.get_meta("resource_amount", 0)
 		if amount <= 0:
-			_d_empty += 1
 			continue
 		
 		# SIEMPRE verificar espacio real para este recurso
 		var pile_type: String = child.get_meta("resource_type", "")
 		if not _has_storage_space(pile_type):
-			_d_no_space += 1
 			continue
 		
 		# Skip pilas reservadas por otro aldeano (con timeout de 30s)
@@ -343,7 +334,6 @@ func find_nearest_ground_pile() -> Vector3:
 		if reserved_by != 0 and reserved_by != v.get_instance_id():
 			var reserved_time: float = child.get_meta("reserved_time", 0.0)
 			if now - reserved_time < 30.0:
-				_d_reserved += 1
 				continue
 		
 		var d: float = v.global_position.distance_to(child.global_position)
@@ -351,9 +341,6 @@ func find_nearest_ground_pile() -> Vector3:
 			best_dist = d
 			best_pos = child.global_position
 			best_pile = child
-			_d_ok += 1
-		else:
-			_d_far += 1
 	
 	# Reservar la pila elegida
 	if best_pile:
@@ -416,9 +403,9 @@ func spawn_food_pile(pos: Vector3, food_id: String, amount: int) -> void:
 	pile.add_child(lbl)
 	
 	main_node.add_child(pile)
-	# BUG-C2 fix: agregar tiempo de spawn para limpieza TTL
+	# Agregar tiempo de spawn para limpieza TTL
 	pile.set_meta("spawn_time", Time.get_ticks_msec() / 1000.0)
-	# BUG-M3 fix: incrementar versión global para invalidar caches
+	# Incrementar versión global para invalidar caches
 	VillagerWork.pile_version += 1
 
 

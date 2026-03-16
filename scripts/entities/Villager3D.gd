@@ -71,7 +71,24 @@ var state_timer: float = 0.0
 var _target_pos: Vector3 = Vector3.ZERO
 var job: String = "idle"
 var workplace_ref = null # BuildingInstance o {} vacío — referencia al edificio de trabajo
-var skills: Dictionary = {}
+# Sistema de skills con XP — {oficio: xp_points}
+var skills: Dictionary = {}  # {"lumberjack": 15, "miner": 3, ...}
+
+## Otorgar XP al aldeano por completar una acción de trabajo.
+## Retorna el multiplicador de velocidad actual para ese skill.
+func gain_skill_xp(skill_name: String, amount: float = 1.0) -> float:
+	skills[skill_name] = skills.get(skill_name, 0.0) + amount
+	return get_skill_speed_bonus(skill_name)
+
+## Obtener bonus de velocidad para un skill (0% a +20%)
+func get_skill_speed_bonus(skill_name: String) -> float:
+	var xp: float = skills.get(skill_name, 0.0)
+	# Cada 10 XP = +2% velocidad, max +20%
+	return 1.0 + minf(xp / 10.0 * 0.02, 0.20)
+
+## Obtener nivel de un skill (para UI)
+func get_skill_level(skill_name: String) -> int:
+	return int(skills.get(skill_name, 0.0) / 10.0)
 
 # ── Necesidades ──────────────────────────────────────────
 var needs = VillagerNeedsCpp.new() # C++ GDExtension (10-30x faster than GDScript)
@@ -90,6 +107,8 @@ var is_alive: bool = true
 var is_militia: bool = false
 var weapon: String = "fists"    # ID del arma equipada (ver CombatData)
 var armor: String = "none"     # ID de la armadura (ver CombatData)
+var _prev_job: String = ""          # Trabajo previo a reclutamiento milicia
+var _prev_workplace = null          # Workplace previo a reclutamiento milicia
 
 # ── Hogar ────────────────────────────────────────────────
 var home_pos: Vector3 = Vector3.ZERO
@@ -276,7 +295,8 @@ func _physics_process(delta: float) -> void:
 				var btype: String = home_ref.type
 				if btype == "stone_house": hq = 3
 				elif btype == "house": hq = 2
-				else: hq = 1
+				elif btype == "hut": hq = 1
+				else: hq = 0
 			var rain: bool = _ws.is_raining if _ws else false
 			needs.tick(state, ai_delta, is_night, season, has_home, job != "idle", has_firewood, hq, pop, rain)
 			_check_schedule()
@@ -287,8 +307,15 @@ func _physics_process(delta: float) -> void:
 			var spd: float = Vector2(velocity.x, velocity.z).length()
 			if spd > 0.1:
 				global_position += Vector3(velocity.x, 0, velocity.z) * ai_delta
+				# Corregir altura del terreno para LOD 2
+				if _world and _world.has_method("get_height_cached"):
+					var ty: float = _world.get_height_cached(global_position.x, global_position.z)
+					if is_finite(ty):
+						global_position.y = ty
 				velocity.x = 0
 				velocity.z = 0
+			if not global_position.is_finite() or global_position.y < -50.0:
+				global_position = Vector3(_camp_pos.x, 0.0, _camp_pos.z)
 		return
 	
 	if is_ai_frame:
@@ -402,9 +429,10 @@ func _check_schedule() -> void:
 			_target_pos = home_pos
 			_change_state(WalkingHomeState.new(self))
 			return
-		if not workplace_ref.night_guard and is_bed_time():
-			_target_pos = home_pos
-			_change_state(WalkingHomeState.new(self))
+		if workplace_ref != null and not workplace_ref.is_empty():
+			if not workplace_ref.night_guard and is_bed_time():
+				_target_pos = home_pos
+				_change_state(WalkingHomeState.new(self))
 		return  # Vigía tiene su propia lógica, no procesar más
 	
 	# ── 2. Colapso por agotamiento (energy ≤ 5) — no puede ni caminar ──
@@ -422,9 +450,18 @@ func _check_schedule() -> void:
 			_change_state(eat_st)
 			return
 		_eat_cooldown = 20.0  # No reintentar cada frame
-		# Si no pudo comer, ir a casa a ver si hay algo
-		_target_pos = home_pos
-		_change_state(WalkingHomeState.new(self))
+		# Solo ir a casa si hay comida allí, evitar loop infinito
+		var home_has_food: bool = false
+		if home_ref != null and not home_ref.is_empty():
+			var pantry = home_ref.pantry if "pantry" in home_ref else {}
+			home_has_food = pantry.get("food", 0) > 0
+		if home_has_food:
+			_target_pos = home_pos
+			_change_state(WalkingHomeState.new(self))
+		else:
+			# Sin comida en casa → quedarse en idle, la IA buscará comida por otros medios
+			state_timer = 3.0
+			_change_state(IdleState.new(self))
 		return
 	if needs.thirst < 5.0 and state != State.FETCHING_WATER and state != State.DRINKING:
 		_target_pos = _find_water_pos()
@@ -485,7 +522,6 @@ func _change_state(new_state: VillagerState) -> void:
 	_road_waypoints.clear()
 	if current_state:
 		current_state.enter()
-		# BUG-C1 fix: auto-sincronizar el enum state desde el objeto
 		state = current_state.get_state_enum() as State
 		# Planificar ruta por camino para TODOS los estados de movimiento
 		if state in [State.WALKING_HOME, State.FETCHING_FOOD, State.FETCHING_WATER,
@@ -511,6 +547,12 @@ func _run_state(delta: float, _speed: float) -> void:
 			print("[Stuck] %s atascado en %s por %.0fs, forzando Idle (job=%s workplace=%s pos=%s)" % [
 				villager_name, current_state.get_state_name(), _state_time,
 				job, "Sí" if workplace_ref != null else "NO", global_position])
+		# Notificar al jugador que un aldeano se atascó
+		var gm_ref = _gm
+		if gm_ref and gm_ref.has_signal("game_notification"):
+			gm_ref.game_notification.emit(
+				"🆘 %s se atascó y necesita ayuda (%s)" % [villager_name, current_state.get_state_name()],
+				"warning")
 		state_timer = 1.0
 		_set_visible(true) # Asegurar visible al forzar Idle
 		_change_state(IdleState.new(self ))
@@ -582,7 +624,6 @@ func _find_water_pos() -> Vector3: return _movement.find_water_pos()
 func _find_idle_villager_pos() -> Vector3: return _movement.find_idle_villager_pos()
 
 func has_home_wood() -> bool:
-	if (home_ref == null): return false
 	if home_ref == null: return false
 	var pantry = home_ref.pantry
 	if typeof(pantry) != TYPE_DICTIONARY: return false
@@ -619,7 +660,6 @@ func _reconnect_workplace() -> void:
 		var b_data: Dictionary = b.data
 		if b_data.get("job_type", "") != job: continue
 		var workers: Array = b.workers
-		# Bug #64 fix: respetar max_workers_override si existe
 		var max_workers: int
 		if b.has("max_workers_override"):
 			max_workers = b["max_workers_override"]
@@ -647,7 +687,6 @@ func _reconnect_workplace() -> void:
 # ═══ Serialización (Save/Load) ═══
 
 func serialize() -> Dictionary:
-	# Bug #73 fix: determinar índice del hogar para reconectar
 	var home_building_idx: int = -1
 	if home_ref != null and _bm and "placed_buildings" in _bm:
 		for i in range(_bm.placed_buildings.size()):
@@ -659,11 +698,11 @@ func serialize() -> Dictionary:
 		"gender": gender,
 		"position": {"x": global_position.x, "y": global_position.y, "z": global_position.z},
 		"home_pos": {"x": home_pos.x, "y": home_pos.y, "z": home_pos.z},
-		"home_building_idx": home_building_idx, # Bug #73
+		"home_building_idx": home_building_idx,
 		"job": job,
 		"skills": skills.duplicate(),
 		"inventory": inventory.duplicate(),
-		"pocket": pocket.duplicate(true), # Bug #66 fix: guardar bolsillo
+		"pocket": pocket.duplicate(true),
 		"state": State.keys()[state],
 		"needs": {
 			"hunger": needs.hunger,
@@ -682,7 +721,7 @@ func serialize() -> Dictionary:
 			"days_without_food": needs.days_without_food,
 			"food_variety_bonus": needs.food_variety_bonus if "food_variety_bonus" in needs else 0.0,
 		},
-		"eat_cooldown": _eat_cooldown, # Bug #72 fix
+		"eat_cooldown": _eat_cooldown,
 		# Milicia (Fase 2)
 		"is_militia": is_militia,
 		"weapon": weapon,
@@ -696,8 +735,8 @@ func deserialize(data: Dictionary) -> void:
 	job = data.get("job", "idle")
 	skills = data.get("skills", {})
 	inventory = data.get("inventory", {})
-	pocket = data.get("pocket", {}) # Bug #66 fix: restaurar bolsillo
-	_eat_cooldown = data.get("eat_cooldown", 0.0) # Bug #72 fix
+	pocket = data.get("pocket", {})
+	_eat_cooldown = data.get("eat_cooldown", 0.0)
 	
 	# Posición
 	var pos: Dictionary = data.get("position", {})
@@ -729,12 +768,11 @@ func deserialize(data: Dictionary) -> void:
 	weapon = data.get("weapon", "fists")
 	armor = data.get("armor", "none")
 	
-	# Bug #73 fix: restaurar home_pos
 	var hp: Dictionary = data.get("home_pos", {})
 	if not hp.is_empty():
 		home_pos = Vector3(hp.get("x", _camp_pos.x), hp.get("y", 0), hp.get("z", _camp_pos.z))
 	
-	# Bug #73 fix: reconectar aldeano a su casa al cargar
+	# Reconectar aldeano a su casa al cargar
 	var home_idx: int = data.get("home_building_idx", -1)
 	if home_idx >= 0 and _bm and "placed_buildings" in _bm:
 		if home_idx < _bm.placed_buildings.size():
@@ -743,12 +781,10 @@ func deserialize(data: Dictionary) -> void:
 			if self not in building.occupants:
 				building.occupants.append(self)
 	
-	# BUG-C5 fix: reconectar workplace SINCRÓNICAMENTE (sin await)
-	# La reconexión ahora es segura porque _bm ya existe al cargar
+	# Reconectar workplace sincrónicamente (_bm ya existe al cargar)
 	if job != "idle":
 		_reconnect_workplace()
 	
-	# BUG-M7 fix: restaurar estado guardado
 	var saved_state_name: String = data.get("state", "IDLE")
 	# Solo restaurar estados estables (no transitorios)
 	# Los estados de trabajo se restauran en _reconnect_workplace
@@ -760,13 +796,13 @@ func deserialize(data: Dictionary) -> void:
 			"MILITIA_FIGHTING", "MILITIA_RETREATING"] and is_militia:
 		var rally: Vector3 = _camp_pos
 		_change_state(MilitiaState.new(self, rally, weapon, armor))
-	# VIGÍA fix: reconectar al estado WatchmanState si tenía torre asignada
+	# Reconectar al estado WatchmanState si tenía torre asignada
 	elif saved_state_name in ["WATCHMAN_CLIMBING", "WATCHMAN_GUARDING"] and job == "watchman":
 		if workplace_ref != null and workplace_ref.active:
 			_change_state(WatchmanState.new(self))
 	# Para estados de trabajo y otros, IdleState (default) re-decide automáticamente
 	
-	# Bug fix: _ready() randomizó gender y construyó el modelo ANTES de deserialize.
+	# _ready() randomizó gender y construyó el modelo ANTES de deserialize.
 	# Si el género guardado difiere del random, reconstruir el modelo visual.
 	if _visual:
 		_build_visual()

@@ -8,6 +8,9 @@ var v: Villager3D # Referencia al villager (tipado para autocompletado)
 
 const _RESOURCE_ICONS: Dictionary = {"wood": "🪵", "stone": "🪨", "berries": "🫐", "food": "🍖"}
 
+# Cache estático para no llamar load() por cada aldeano
+static var _model_cache: Dictionary = {}
+
 func _init(villager: Villager3D) -> void:
 	v = villager
 
@@ -33,7 +36,10 @@ func build_visual() -> void:
 		old_col.queue_free()
 	
 	var model_path: String = v.VILLAGER_MODEL_FEMALE if v.gender == "female" else v.VILLAGER_MODEL_MALE
-	var packed = load(model_path)
+	# Usar cache estático
+	if not _model_cache.has(model_path):
+		_model_cache[model_path] = load(model_path)
+	var packed = _model_cache[model_path]
 	if packed:
 		v._model = packed.instantiate()
 		v._model.scale = Vector3.ONE * 0.5
@@ -95,7 +101,7 @@ func _add_label_and_collision() -> void:
 	col.position.y = 0.3
 	v.add_child(col)
 	
-	# Bug #122 fix: crear Label3D para el nombre del aldeano (faltaba)
+	# Crear Label3D para el nombre del aldeano
 	var lbl := Label3D.new()
 	lbl.name = "NameLabel"
 	lbl.text = v.villager_name
@@ -258,13 +264,29 @@ func update_animation(delta: float) -> void:
 	if v._anim_player:
 		v._anim_player.speed_scale = anim_speed
 	
-	# Inventario label
+	# Inventario label + indicadores de necesidades
 	if v._name_label:
+		var status_icons: String = ""
+		# Mostrar iconos de necesidades urgentes
+		if v.needs:
+			if v.needs.hunger < 20.0: status_icons += "🍖"
+			if v.needs.thirst < 15.0: status_icons += "💧"
+			if v.needs.energy < 15.0: status_icons += "💤"
+			if v.needs.health < 40.0: status_icons += "❤️‍🩹"
+			if v.needs.warmth < 20.0: status_icons += "🥶"
+			if v.needs.is_sick: status_icons += "🤒"
+		
 		if v._has_inventory():
 			var items: String = ""
 			for res in v.inventory:
 				if v.inventory[res] > 0:
 					items += "%s%d " % [_RESOURCE_ICONS.get(res, "📦"), v.inventory[res]]
-			v._name_label.text = "%s\n%s" % [v.villager_name, items]
+			if status_icons != "":
+				v._name_label.text = "%s %s\n%s" % [v.villager_name, status_icons, items]
+			else:
+				v._name_label.text = "%s\n%s" % [v.villager_name, items]
 		else:
-			v._name_label.text = v.villager_name
+			if status_icons != "":
+				v._name_label.text = "%s %s" % [v.villager_name, status_icons]
+			else:
+				v._name_label.text = v.villager_name

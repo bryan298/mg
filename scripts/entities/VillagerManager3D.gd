@@ -21,6 +21,10 @@ var _lod1_dist: float = LOD1_DIST_DEFAULT
 var _lod_timer: float = 0.0
 const LOD_UPDATE_INTERVAL: float = 0.5
 
+# ── ESC-E1: Batch processing para LOD ─────────────
+const LOD_BATCH_SIZE: int = 20  # Procesar 20 aldeanos por ciclo
+var _lod_batch_index: int = 0   # Índice round-robin
+
 # ── FPS Adaptativo ─────────────────────────────────
 const FPS_LOW_THRESHOLD: float = 30.0 # Activar modo emergencia
 const FPS_RECOVER_THRESHOLD: float = 45.0 # Desactivar modo emergencia
@@ -114,7 +118,7 @@ func _process(delta: float) -> void:
 		if _villager_mm and _villager_mm.has_method("update_instances"):
 			_villager_mm.update_instances(villagers)
 	
-	# BUG-C2 fix: limpieza periódica de pilas de recursos huérfanas
+	# limpieza periódica de pilas de recursos huérfanas
 	_pile_cleanup_timer -= delta
 	if _pile_cleanup_timer <= 0.0:
 		_pile_cleanup_timer = PILE_CLEANUP_INTERVAL
@@ -124,7 +128,7 @@ func _process(delta: float) -> void:
 		_process_contagion()
 
 func _cleanup_old_piles() -> void:
-	"""BUG-C2 fix: eliminar pilas de recursos huérfanas después de PILE_MAX_AGE segundos."""
+	"""Eliminar pilas de recursos huérfanas después de PILE_MAX_AGE segundos."""
 	var now: float = Time.get_ticks_msec() / 1000.0
 	var piles = get_tree().get_nodes_in_group("resource_piles")
 	var cleaned: int = 0
@@ -144,12 +148,18 @@ func _cleanup_old_piles() -> void:
 
 
 func _update_lod_levels() -> void:
-	"""Asignar LOD (0-2) a cada aldeano según distancia a cámara."""
+	"""ESC-E1: Asignar LOD en batches (round-robin) para distribuir el costo."""
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if not cam: return
 	var cam_pos: Vector3 = cam.global_position
+	var total: int = villagers.size()
+	if total == 0: return
 	
-	for v in villagers:
+	# Procesar un batch desde _lod_batch_index
+	var batch_end: int = mini(_lod_batch_index + LOD_BATCH_SIZE, total)
+	
+	for i in range(_lod_batch_index, batch_end):
+		var v = villagers[i]
 		if not is_instance_valid(v) or not v.is_alive: continue
 		var dist: float = cam_pos.distance_to(v.global_position)
 		var new_lod: int
@@ -163,6 +173,9 @@ func _update_lod_levels() -> void:
 		
 		if v._lod_level != new_lod:
 			_apply_lod(v, new_lod)
+	
+	# Avanzar índice (wrap-around)
+	_lod_batch_index = batch_end if batch_end < total else 0
 
 
 func _apply_lod(v: CharacterBody3D, new_lod: int) -> void:
@@ -267,9 +280,15 @@ func _on_day_changed(_day: int) -> void:
 		if baby:
 			baby.needs.age = 0.5 # Recién nacido
 			baby.home_pos = mother.home_pos
-			baby.home_ref = mother.home_ref
-			if mother.home_ref != null:
-				mother.home_ref.occupants.append(baby)
+			# Verificar capacidad antes de asignar casa
+			if mother.home_ref != null and "occupants" in mother.home_ref:
+				var capacity: int = mother.home_ref.data.get("max_occupants", 4) if "data" in mother.home_ref else 4
+				if mother.home_ref.occupants.size() < capacity:
+					baby.home_ref = mother.home_ref
+					mother.home_ref.occupants.append(baby)
+				else:
+					# Casa llena — _rehouse_villagers lo colocará después
+					baby.home_ref = null
 	# Reubicar aldeanos a mejores casas si hay espacio
 	_rehouse_villagers()
 
@@ -283,7 +302,7 @@ func _rehouse_villagers() -> void:
 	var available_houses: Array = []
 	for b in bm.placed_buildings:
 		if b.type in ["hut", "house", "stone_house"] and b.active:
-			# Bug #65 fix: usar housing_total si existe (parcelas con bonus)
+			# Usar housing_total si existe (parcelas con bonus)
 			var max_cap: int = b.housing_total
 			if max_cap <= 0:
 				max_cap = b.data.get("provides", {}).get("housing", 4)
@@ -304,7 +323,7 @@ func _rehouse_villagers() -> void:
 		if current_home == null or current_home.is_empty():
 			move_reason = "no tenía hogar"
 		elif current_home.has("occupants") and current_home.has("data"):
-			# Bug #94 fix: usar housing_total (incluye bonus de parcela)
+			# Usar housing_total (incluye bonus de parcela)
 			var max_c: int = current_home.housing_total
 			if max_c <= 0:
 				max_c = current_home.data.get("provides", {}).get("housing", 4)
@@ -436,17 +455,23 @@ func debug_lod_stats() -> void:
 
 
 func _get_unique_name() -> String:
-	"""Obtener un nombre no repetido."""
+	"""Obtener un nombre no repetido, con sufijo numérico si se agotan."""
 	var available: Array[String] = []
 	for n in NAMES:
 		if n not in _used_names:
 			available.append(n)
 	
+	var vname: String = ""
 	if available.is_empty():
-		_used_names.clear()
-		available = NAMES.duplicate()
+		# Generar nombres con sufijo cuando se agotan los base
+		var suffix_num: int = (_used_names.size() / NAMES.size()) + 1
+		var suffixes: Array[String] = ["II", "III", "IV", "V", "VI", "VII", "VIII"]
+		var suffix: String = suffixes[mini(suffix_num - 1, suffixes.size() - 1)]
+		var base_name: String = NAMES[randi() % NAMES.size()]
+		vname = "%s %s" % [base_name, suffix]
+	else:
+		vname = available[randi() % available.size()]
 	
-	var vname: String = available[randi() % available.size()]
 	_used_names.append(vname)
 	return vname
 
@@ -461,16 +486,17 @@ func _on_villager_before_death(v: CharacterBody3D) -> void:
 	var cause: String = v.needs.cause_of_death if v.needs else "desconocida"
 	villager_died.emit(v.villager_name, cause)
 		
-	# Bug #101 fix: NO queue_free inmediatamente — dejar que la animación de muerte termine
-	# La animación en _die() toma ~2.1s (rotate 0.4 + drop 1.2 + shrink 0.5)
-	# Esperamos el tween completo antes de eliminar el nodo
-	var tween := create_tween()
-	tween.tween_interval(2.5)
-	tween.tween_callback(v.queue_free)
+	# Crear tween en el villager (no en el manager) para evitar memory leak
+	if v.is_inside_tree():
+		var tween := v.create_tween()
+		tween.tween_interval(2.5)
+		tween.tween_callback(v.queue_free)
+	else:
+		v.queue_free()
 
 
 func _process_contagion() -> void:
-	# Contagio de enfermedades — distribuido uniformemente (Staggered AI)
+	# Contagio de enfermedades — distribuido uniformemente
 	# 300 frames = ~5 segundos a 60 FPS
 	var frame: int = Engine.get_frames_drawn()
 	var tracker = get_node_or_null("/root/EntityTracker")
@@ -542,8 +568,7 @@ func serialize_all() -> Array:
 
 func load_villagers(data: Array) -> void:
 	"""Restaurar aldeanos desde partida cargada. Limpia los existentes."""
-	# Bug #113 fix: al cargar partida, initialize() NO se llama.
-	# Debemos inicializar _world y _camp_pos aquí.
+	# Inicializar _world y _camp_pos aquí si load() no llamó initialize()
 	if not _world:
 		_world = get_tree().get_first_node_in_group("world")
 		if not _world:
@@ -591,7 +616,7 @@ func load_villagers(data: Array) -> void:
 		villager.villager_name = vdata.get("name", _get_unique_name())
 		villager.connect("before_death", _on_villager_before_death)
 		
-		# Bug #69 fix: inyectar valores ANTES de add_child (igual que spawn_villager)
+		# Inyectar valores ANTES de add_child (igual que spawn_villager)
 		villager._camp_pos = _camp_pos
 		villager._world = _world
 		villager.home_pos = _camp_pos
@@ -609,7 +634,7 @@ func load_villagers(data: Array) -> void:
 			villager.deserialize(vdata)
 		
 		# El camp NO es vivienda — aldeanos sin casa quedan homeless
-		# Bug #73: deserialize ya reconecta home_ref via home_building_idx
+		# deserialize ya reconecta home_ref via home_building_idx
 		if villager.home_ref == null:
 			villager.home_pos = _camp_pos
 	

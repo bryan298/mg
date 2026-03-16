@@ -86,7 +86,12 @@ func _find_deposit_target() -> Vector3:
 	# ResourceManager es _res dentro de GameManager (no está en Services)
 	var gm = villager._gm
 	if not gm: return villager._camp_pos
-	var rm = gm._res if "_res" in gm and gm._res != null else null
+	# acceder a ResourceManager de forma más robusta
+	var rm = null
+	if gm.has_method("get_resource_manager"):
+		rm = gm.get_resource_manager()
+	elif "_res" in gm and gm._res != null:
+		rm = gm._res  # Fallback: acceso directo (temporal hasta agregar getter)
 	if not rm: return villager._camp_pos
 	
 	# Determinar qué tipo de recurso lleva
@@ -98,7 +103,7 @@ func _find_deposit_target() -> Vector3:
 	if carry_type == "": return villager._camp_pos
 	
 	var best_pos: Vector3 = villager._camp_pos
-	var best_dist: float = INF
+	var best_dist_sq: float = INF  # usar distancia al cuadrado (evita sqrt)
 	
 	for b in bm.placed_buildings:
 		if not rm._building_accepts(b, carry_type): continue
@@ -113,9 +118,12 @@ func _find_deposit_target() -> Vector3:
 		if current >= cap: continue  # Lleno, skip
 		
 		var b_pos: Vector3 = b.position
-		var dist: float = villager.global_position.distance_to(b_pos)
-		if dist < best_dist:
-			best_dist = dist
+		var dist_sq: float = villager.global_position.distance_squared_to(b_pos)
+		if dist_sq < best_dist_sq:
+			best_dist_sq = dist_sq
 			best_pos = b_pos
+			# si ya encontramos uno muy cerca, no buscar más
+			if dist_sq < 100.0:  # ~10m
+				break
 	
 	return best_pos

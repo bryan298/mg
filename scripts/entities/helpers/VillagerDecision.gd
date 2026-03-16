@@ -1,7 +1,7 @@
 class_name VillagerDecision
 extends RefCounted
 
-# BUG-9 fix: preload en vez de load() por frame — evita micro-overhead
+# Preload en vez de load() por frame — evita micro-overhead
 const _FetchHomeScript = preload("res://scripts/entities/states/FetchingHomeState.gd")
 
 var v: Villager3D # Referencia a Villager3D (tipado para autocompletado)
@@ -158,7 +158,7 @@ func decide_action() -> void:
 		
 		# Revisar qué falta (en orden de prioridad: agua, comida, leña)
 		if _FetchHomeScript:
-			# Bug #4 fix: verificar umbral mínimo para evitar loops cuando los recursos están casi 0
+			# Verificar umbral mínimo para evitar loops cuando los recursos están casi 0
 			# 1. Agua
 			if pantry.get("water", 0) < storage_cap.get("water", 20) * 0.5 and gm_home.resources.get("water", 0) >= 2:
 				v._change_state(_FetchHomeScript.new(v, "water", v._find_water_pos()))
@@ -195,12 +195,12 @@ func decide_action() -> void:
 	# PRIORIDAD 4.5: Trabajo asignado (requiere choza activa)
 	# Los trabajadores PRIORIZAN su profesión ANTES que la construcción
 	if v.job != "idle" and v.workplace_ref != null and v.workplace_ref.active and v.needs.energy > 25.0:
-		# ESC-3: watchman tiene lógica especial (check de necesidades antes de subir)
+		# Watchman tiene lógica especial (check de necesidades antes de subir)
 		if v.job == "watchman":
 			if v.needs.hunger >= 30.0 and v.needs.thirst >= 25.0:
 				v._change_state(WatchmanState.new(v))
 		else:
-			# ESC-3: usar JobRegistry para crear el estado de trabajo
+			# Usar JobRegistry para crear el estado de trabajo
 			var work_state: VillagerState = JobRegistry.create_work_state(v.job, v)
 			if work_state:
 				v._change_state(work_state)
@@ -257,7 +257,7 @@ func decide_action() -> void:
 	var social_chance: float = 0.05
 	if v.needs.villager_trait == VillagerNeeds3D.Trait.SOCIABLE: social_chance = 0.3
 	elif v.needs.villager_trait == VillagerNeeds3D.Trait.NORMAL: social_chance = 0.10
-	elif v.needs.villager_trait == VillagerNeeds3D.Trait.HARD_WORKER: social_chance = 0.0  # Nunca socializa
+	elif v.needs.villager_trait == VillagerNeeds3D.Trait.HARD_WORKER: social_chance = 0.02  # Mínimo 2% para no tener felicidad irrecuperable
 	if randf() < social_chance:
 		var partner_pos: Vector3 = v._find_idle_villager_pos()
 		if partner_pos != Vector3.ZERO:
@@ -271,8 +271,7 @@ func decide_action() -> void:
 	var dist: float = randf_range(3.0, v.WANDER_RADIUS)
 	v._target_pos = v._camp_pos + Vector3(cos(angle), 0, sin(angle)) * dist
 	if v._world:
-		if v._world.has_method("is_water_at") and v._world.is_water_at(v._target_pos.x, v._target_pos.z):
-			v._target_pos = v.global_position + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
+		# Removido is_water_at redundante (ya cubierto por move_toward_target)
 		v._target_pos.y = v._world.get_height(v._target_pos.x, v._target_pos.z)
 	v._change_state(WanderingState.new(v))
 	v.state_timer = randf_range(4.0, 10.0)
@@ -287,9 +286,17 @@ func _find_building_with_food(villager: CharacterBody3D) -> Vector3:
 	var best_pos: Vector3 = Vector3.ZERO
 	var best_dist: float = INF
 	
-	for b in _bm.placed_buildings:
-		var btype: String = b.type
-		if btype not in ["granary", "camp"]: continue
+	# Buscar solo graneros y camps, no ALL buildings
+	var food_buildings: Array = []
+	if _bm.has_method("get_buildings_of_type"):
+		food_buildings.append_array(_bm.get_buildings_of_type("granary"))
+		food_buildings.append_array(_bm.get_buildings_of_type("camp"))
+	elif "placed_buildings" in _bm:
+		for b in _bm.placed_buildings:
+			if b.type in ["granary", "camp"]:
+				food_buildings.append(b)
+	
+	for b in food_buildings:
 		if not b.active: continue
 		
 		# Verificar que tiene comida
@@ -303,7 +310,7 @@ func _find_building_with_food(villager: CharacterBody3D) -> Vector3:
 		
 		var d: float = villager.global_position.distance_to(b.position)
 		# Priorizar graneros (reducir distancia efectiva en 50%)
-		if btype == "granary":
+		if b.type == "granary":
 			d *= 0.5
 		if d < best_dist:
 			best_dist = d

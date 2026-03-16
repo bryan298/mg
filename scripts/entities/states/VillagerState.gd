@@ -20,12 +20,12 @@ var services: Node:
 				_services = villager.get_node_or_null("/root/Services")
 		return _services
 
-## ROB-3 fix: helper para verificar que el aldeano sigue vivo y válido
-## Usar al inicio de physics_update() en estados que hacen lógica pesada
+## Helper para verificar que el aldeano sigue vivo y válido
+## Usar al inicio de physics_update() en estados con lógica pesada
 func is_villager_valid() -> bool:
 	return is_instance_valid(villager) and villager.is_alive
 
-## ═══ ESC-2: Categorías de estado (escalabilidad) ═══
+## ═══ Categorías de estado (escalabilidad) ═══
 ## Override en subclases en vez de mantener listas exhaustivas en Villager3D.gd
 
 ## ¿Debe protegerse de interrupciones por hora de dormir?
@@ -41,6 +41,28 @@ func is_long_duration() -> bool: return false
 ## ¿Debe planificarse ruta por caminos al entrar al estado?
 ## Override a true en estados que caminan a un destino conocido.
 func needs_road_routing() -> bool: return false
+
+## ═══ Helpers centralizados para servicios ═══
+## Evita duplicar el patrón "get Services con fallback" en 15+ estados
+var _bm_cache: Node = null
+func get_bm() -> Node:
+	if _bm_cache == null:
+		var svc = services
+		if svc and svc.building_manager:
+			_bm_cache = svc.building_manager
+		elif is_instance_valid(villager):
+			_bm_cache = villager.get_node_or_null("/root/Main/BuildingManager")
+	return _bm_cache
+
+var _alarm_cache: Node = null
+func get_alarm() -> Node:
+	if _alarm_cache == null:
+		var svc = services
+		if svc and "alarm_system" in svc and svc.alarm_system:
+			_alarm_cache = svc.alarm_system
+		elif is_instance_valid(villager):
+			_alarm_cache = villager.get_node_or_null("/root/Main/AlarmSystem")
+	return _alarm_cache
 
 ## Llamado al entrar al estado
 func enter() -> void:

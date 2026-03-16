@@ -75,7 +75,7 @@ func plan_road_route(dest: Vector3) -> void:
 			print("[Road] %s: dist %.1f < MIN_ROAD_DIST %.1f — skip" % [v.villager_name, direct_dist, v.MIN_ROAD_DIST])
 		return
 	
-	# PERF-1 fix: usar _road_placer cacheado
+	# Usar _road_placer cacheado
 	var road_placer = v._road_placer
 	if not road_placer:
 		if OS.is_debug_build() and v.villager_name == "Nora":
@@ -87,7 +87,7 @@ func plan_road_route(dest: Vector3) -> void:
 		return
 	
 	if OS.is_debug_build() and v.villager_name == "Nora":
-		# VAL-4 fix: validar que placed_roads exista antes de acceder
+		# Validar que placed_roads exista antes de acceder
 		var roads_count: int = road_placer.placed_roads.size() if "placed_roads" in road_placer else -1
 		print("[Road] %s: buscando ruta, placed_roads=%d, dist=%.1f" % [v.villager_name, roads_count, direct_dist])
 	
@@ -107,7 +107,7 @@ func plan_road_route(dest: Vector3) -> void:
 func check_road_proximity() -> void:
 	"""Verificar si estamos sobre un camino para aplicar bonus de velocidad — O(1) grid lookup."""
 	v._on_road = false
-	# PERF-1 fix: usar _road_placer cacheado en vez de buscar por nombre cada 4 frames
+	# Usar _road_placer cacheado en vez de buscar por nombre cada 4 frames
 	if not v._road_placer: return
 	if v._road_placer.has_method("is_on_road"):
 		v._on_road = v._road_placer.is_on_road(v.global_position.x, v.global_position.z)
@@ -126,9 +126,18 @@ func find_water_pos() -> Vector3:
 	
 	var best_well_pos: Vector3 = Vector3.ZERO
 	var best_well_dist: float = INF
-	if bm and "placed_buildings" in bm:
-		for b in bm.placed_buildings:
-			if b.type != "well" or not b.active: continue
+	if bm:
+		# Usar get_buildings_of_type() si existe (O(1) vs O(n))
+		var wells: Array = []
+		if bm.has_method("get_buildings_of_type"):
+			wells = bm.get_buildings_of_type("well")
+		elif "placed_buildings" in bm:
+			# Fallback: filtrar del array completo
+			for b in bm.placed_buildings:
+				if b.type == "well":
+					wells.append(b)
+		for b in wells:
+			if not b.active: continue
 			var d: float = v.global_position.distance_to(b.position)
 			if d < best_well_dist:
 				best_well_dist = d
@@ -174,7 +183,7 @@ func find_idle_villager_pos() -> Vector3:
 	for vil in vm.villagers:
 		if vil == v: continue
 		if not is_instance_valid(vil): continue
-		# BUG-M11 fix: no socializar con aldeanos muertos
+		# No socializar con aldeanos muertos
 		if not vil.is_alive: continue
 		if vil.state == v.State.IDLE or vil.state == v.State.WANDERING:
 			if v.global_position.distance_to(vil.global_position) < 20.0:
