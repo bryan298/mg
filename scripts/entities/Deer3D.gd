@@ -452,6 +452,7 @@ func take_damage(amount: float) -> void:
 
 func _die() -> void:
 	if not is_alive: return
+	if not is_inside_tree(): return  # H-03: evitar crash si fue removido del tree
 	is_alive = false # Marcar inmediatamente para evitar doble muerte
 	state = DeerState.DEAD
 	velocity = Vector3.ZERO

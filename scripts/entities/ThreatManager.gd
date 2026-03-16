@@ -56,6 +56,7 @@ func _scan_all_threats() -> void:
 	for wolf in wolves:
 		if not is_instance_valid(wolf): continue
 		if not wolf.is_alive: continue
+		if wolf.global_position.y < -10.0: continue  # H-09: cayó del mapa
 		new_threats.append({
 			"node": wolf,
 			"position": wolf.global_position,
@@ -73,6 +74,7 @@ func _scan_all_threats() -> void:
 	for bandit in bandits:
 		if not is_instance_valid(bandit): continue
 		if "is_alive" in bandit and not bandit.is_alive: continue
+		if bandit.global_position.y < -10.0: continue  # H-09: cayó del mapa
 		new_threats.append({
 			"node": bandit,
 			"position": bandit.global_position,

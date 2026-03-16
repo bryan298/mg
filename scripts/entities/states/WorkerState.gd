@@ -104,6 +104,7 @@ func _validate_walk_target() -> bool: return true
 # ═══════════════════════════════════════════════════════════
 
 func is_schedule_protected() -> bool: return false
+func is_long_duration() -> bool: return true  # L-02: estados de trabajo son lógicamente largos
 func needs_road_routing() -> bool: return phase in [Phase.WALK, Phase.CARRY_TO_HUT, Phase.CARRY_TO_STORAGE]
 
 
@@ -203,6 +204,12 @@ func enter() -> void:
 
 func exit() -> void:
 	_worker_exit_cleanup()
+	# C-03 FIX: Devolver inventario no depositado al pool global
+	var key: String = _get_resource_key()
+	var carried: int = villager.inventory.get(key, 0)
+	if carried > 0:
+		_handle_overflow(carried)
+		villager.inventory.erase(key)
 
 
 ## ── PHYSICS UPDATE — Router central ──
@@ -252,7 +259,18 @@ func _phase_search() -> VillagerState:
 	if _should_transport():
 		var storage = _find_storage(_get_hut_pos())
 		if not storage.is_empty():
-			return _start_storage_transport(storage)
+			# M-05: Verificar que el almacén tenga espacio antes de iniciar transporte
+			var has_space: bool = true
+			if "stored" in storage:
+				var key: String = _get_resource_key()
+				var cap: int = storage.get("data", {}).get("storage", {}).get(key, 999)
+				if storage.stored.get(key, 0) >= cap:
+					has_space = false
+			if has_space:
+				return _start_storage_transport(storage)
+			elif not _alert_sent:
+				_send_alert("⚠️ Almacenamiento lleno — construye más")
+				_alert_sent = true
 		else:
 			if not _alert_sent:
 				_send_alert(_get_no_storage_alert())
@@ -351,18 +369,17 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 			var deposit: int = mini(carried, space)
 			if deposit > 0:
 				_deposit_in_hut(deposit)
-				villager.inventory[key] = carried - deposit
 				if OS.is_debug_build():
 					print("[%s %s] Depositó %d %s en choza (total:%d/%d)" % [
 						_get_emoji(), villager.villager_name, deposit, key,
 						_get_hut_stored(), _get_hut_max()])
 			
-			# Manejar sobrante (subclase decide qué hacer)
-			var leftover: int = villager.inventory.get(key, 0)
+			# C-03 FIX: calcular sobrante de forma simple y limpia
+			var leftover: int = carried - deposit
 			if leftover > 0:
 				_handle_overflow(leftover)
-				villager.inventory.erase(key)
 		
+		# Limpiar inventario SIEMPRE al final
 		villager.inventory.clear()
 		
 		# ¿Transportar al almacén?

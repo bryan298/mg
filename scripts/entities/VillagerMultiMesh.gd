@@ -77,6 +77,10 @@ func update_instances(villagers: Array) -> void:
 	
 	_update_mm(_mm_male, males)
 	_update_mm(_mm_female, females)
+	
+	# M-13: Ocultar si no hay instancias para evitar draw calls vacías
+	if _mm_male: _mm_male.visible = not males.is_empty()
+	if _mm_female: _mm_female.visible = not females.is_empty()
 
 
 func _update_mm(mmi: MultiMeshInstance3D, vlist: Array) -> void:

@@ -10,6 +10,30 @@ const FENCE_HEIGHT: float = 0.6
 const POST_RADIUS: float = 0.05
 const BEAM_THICKNESS: float = 0.04
 
+# Materiales cacheados (compartidos entre todas las parcelas)
+static var _mat_wood_base: StandardMaterial3D = null
+static var _mat_wood_dark: StandardMaterial3D = null
+
+static func _get_mat(color: Color) -> StandardMaterial3D:
+	"""Obtener material cacheado por color base, o crear uno nuevo si el color no es estándar."""
+	if color == Color(0.40, 0.28, 0.16):
+		if not _mat_wood_base:
+			_mat_wood_base = StandardMaterial3D.new()
+			_mat_wood_base.albedo_color = color
+			_mat_wood_base.roughness = 0.9
+		return _mat_wood_base
+	elif color == Color(0.32, 0.22, 0.12):
+		if not _mat_wood_dark:
+			_mat_wood_dark = StandardMaterial3D.new()
+			_mat_wood_dark.albedo_color = color
+			_mat_wood_dark.roughness = 0.9
+		return _mat_wood_dark
+	else:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.roughness = 0.9
+		return mat
+
 
 static func create_plot(plot_data: Dictionary, _world: Node3D = null) -> Node3D:
 	"""Crear el nodo completo de la parcela: casa + valla + patio."""
@@ -189,10 +213,7 @@ static func _add_post(parent: Node3D, pos: Vector3, color: Color, radius: float 
 	post.rotation.z = randf_range(-0.05, 0.05)
 	post.rotation.y = randf_range(0, TAU)
 	
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.9
-	post.material_override = mat
+	post.material_override = _get_mat(color)
 	parent.add_child(post)
 
 
@@ -214,10 +235,7 @@ static func _add_beam(parent: Node3D, from: Vector3, to: Vector3, color: Color) 
 	var y_diff = to.y - from.y
 	beam.rotation.z = atan2(y_diff, length)
 	
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.9
-	beam.material_override = mat
+	beam.material_override = _get_mat(color)
 	parent.add_child(beam)
 
 

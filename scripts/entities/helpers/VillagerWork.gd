@@ -48,7 +48,9 @@ func _get_piles() -> Array:
 			_cached_piles = _cached_piles.filter(func(p): return is_instance_valid(p))
 		else:
 			_cached_piles = []
-	# No filtrar en cada acceso intermedio — las pilas inválidas se limpian en el refresh
+	# Filtrar pilas inválidas en cada acceso para seguridad con cache compartido (H-08)
+	if not _cached_piles.is_empty() and not is_instance_valid(_cached_piles[0]):
+		_cached_piles = _cached_piles.filter(func(p): return is_instance_valid(p))
 	return _cached_piles
 
 

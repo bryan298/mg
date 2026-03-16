@@ -88,7 +88,7 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 ##  CARGA DE MODELOS .glb
 ## ═══════════════════════════════════════════════════════════
 
-# PERF-B2 fix: cache estático de modelos para evitar load() síncrono cada vez
+# Cache estático de modelos para evitar load() síncrono cada vez
 static var _model_cache: Dictionary = {}
 
 static func _try_load_model(parent: Node3D, model_path: String, model_scale: float = 1.0) -> void:
@@ -110,6 +110,18 @@ static func _try_load_model(parent: Node3D, model_path: String, model_scale: flo
 ##  MESHES DE EDIFICIOS (fallback procedural)
 ## ═══════════════════════════════════════════════════════════
 
+# Cache estático de materiales para colores fijos (techos, etc.)
+static var _mat_cache: Dictionary = {}
+
+static func _cached_mat(color: Color) -> StandardMaterial3D:
+	"""Obtener o crear un material cacheado por color."""
+	if _mat_cache.has(color):
+		return _mat_cache[color]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	_mat_cache[color] = mat
+	return mat
+
 static func make_house(parent: Node3D, wall_color: Color) -> void:
 	var walls := MeshInstance3D.new()
 	var w_mesh := BoxMesh.new()
@@ -129,9 +141,7 @@ static func make_house(parent: Node3D, wall_color: Color) -> void:
 	roof.mesh = r_mesh
 	roof.position.y = 1.9
 	roof.rotation.y = PI * 0.25
-	var r_mat := StandardMaterial3D.new()
-	r_mat.albedo_color = Color(0.5, 0.2, 0.1)
-	roof.material_override = r_mat
+	roof.material_override = _cached_mat(Color(0.5, 0.2, 0.1))
 	parent.add_child(roof)
 
 
@@ -150,9 +160,7 @@ static func make_cabin(parent: Node3D, color: Color) -> void:
 	r_mesh.size = Vector3(1.6, 0.15, 1.6)
 	roof.mesh = r_mesh
 	roof.position.y = 1.07
-	var r_mat := StandardMaterial3D.new()
-	r_mat.albedo_color = Color(0.3, 0.2, 0.1)
-	roof.material_override = r_mat
+	roof.material_override = _cached_mat(Color(0.3, 0.2, 0.1))
 	parent.add_child(roof)
 
 
@@ -165,9 +173,7 @@ static func make_well(parent: Node3D) -> void:
 	mesh.height = 0.6
 	base.mesh = mesh
 	base.position.y = 0.3
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.5, 0.5, 0.55)
-	base.material_override = mat
+	base.material_override = _cached_mat(Color(0.5, 0.5, 0.55))
 	parent.add_child(base)
 	var roof := MeshInstance3D.new()
 	var r_mesh := CylinderMesh.new()
@@ -177,9 +183,7 @@ static func make_well(parent: Node3D) -> void:
 	r_mesh.radial_segments = 4
 	roof.mesh = r_mesh
 	roof.position.y = 1.2
-	var r_mat := StandardMaterial3D.new()
-	r_mat.albedo_color = Color(0.45, 0.3, 0.15)
-	roof.material_override = r_mat
+	roof.material_override = _cached_mat(Color(0.45, 0.3, 0.15))
 	parent.add_child(roof)
 
 
@@ -494,7 +498,7 @@ static func make_palisade(parent: Node3D) -> void:
 ## ═══════════════════════════════════════════════════════════
 
 static func create_ghost(btype: String, data: Dictionary) -> Node3D:
-	"""ESC-B1 fix: reutiliza create_building_visual en vez de duplicar el match."""
+	"""Reutiliza create_building_visual en vez de duplicar el match."""
 	var ghost := create_building_visual(btype, Vector3.ZERO, data)
 	ghost.name = "BuildGhost"
 	# Sobreescribir label para ghost (más grande y transparente)
@@ -513,7 +517,7 @@ static func create_ghost(btype: String, data: Dictionary) -> Node3D:
 static func set_transparency(node: Node3D, alpha: float) -> void:
 	"""Ajustar transparencia de todos los meshes de un edificio (recursivo)."""
 	if not node: return
-	# Bug #112 fix: recorrer recursivamente para encontrar MeshInstance3D dentro de modelos .glb
+	# Recorrer recursivamente para encontrar MeshInstance3D dentro de modelos .glb
 	_set_transparency_recursive(node, alpha)
 
 
@@ -534,7 +538,7 @@ static func _set_transparency_recursive(node: Node, alpha: float) -> void:
 static func apply_material_to_meshes(node: Node3D, mat: StandardMaterial3D) -> void:
 	"""Aplicar un material a todos los meshes de un nodo (recursivo)."""
 	if not node: return
-	# Bug #112 fix: recursivo para modelos .glb
+	# Recursivo para modelos .glb
 	_apply_material_recursive(node, mat)
 
 

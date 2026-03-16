@@ -84,8 +84,8 @@ func enter() -> void:
 	_alert_sent = false
 	_has_water = false
 	
-	# cachear FarmManager via Services
-	var svc = villager.get_node_or_null("/root/Services")
+	# M-07: cachear FarmManager via ServiceLocator centralizado
+	var svc = services
 	if svc and svc.farm_manager:
 		_farm_mgr = svc.farm_manager
 	else:
@@ -114,6 +114,18 @@ func exit() -> void:
 	# Liberar reservas al salir del estado
 	if _farm_mgr:
 		_farm_mgr.unreserve_all_for_villager(villager)
+	
+	# C-02 FIX: Devolver inventario no depositado al pool global
+	# (evita pérdida permanente si el aldeano muere/cambia estado mientras carga)
+	var food_carried: int = villager.inventory.get("food", 0)
+	if food_carried > 0:
+		var fm = villager._fm
+		if fm and fm.has_method("add_food_to_village"):
+			fm.add_food_to_village(_carrying_food_type, food_carried)
+		else:
+			var gm = villager._gm
+			if gm: gm.add_resource("food", food_carried)
+		villager.inventory.erase("food")
 
 
 func _get_hut_pos() -> Vector3:

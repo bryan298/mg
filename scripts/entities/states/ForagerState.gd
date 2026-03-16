@@ -83,19 +83,15 @@ func _do_work_action(delta: float) -> Dictionary:
 		var bpm = villager._bpm
 		if bpm:
 			harvested = bpm.harvest_nearest(villager.global_position, 6.0)
-			if harvested > 0:
-				# harvest_nearest NO toca el inventario — lo retornamos para que
-				# WorkerState._phase_action lo agregue al inventario
-				pass
 		
 		# Si no consiguió bayas, intentar recoger pilas del suelo
+		# Calcular delta de inventario para evitar doble-suma con WorkerState
 		if harvested <= 0 and villager._has_ground_resources_nearby():
+			var food_before: int = villager.inventory.get("food", 0)
 			villager._pickup_ground_resources()
-			harvested = villager.inventory.get("food", 0)
-			# _pickup ya pone en inventory, pero WorkerState._phase_action
-			# va a sumar OTRA VEZ. Limpiar para evitar duplicación.
-			if harvested > 0:
-				villager.inventory["food"] = 0
+			harvested = villager.inventory.get("food", 0) - food_before
+			# Revertir lo que pickup metió — WorkerState._phase_action lo re-sumará
+			villager.inventory["food"] = food_before
 		
 		if harvested > 0:
 			var gm = villager._gm

@@ -19,6 +19,7 @@ var _gm: Node = null
 var _road_placer: Node = null
 
 var _points: Array[Vector3] = [] # Puntos fijos colocados
+var _last_mouse_pos: Vector3 = Vector3.INF  # O-03: Cache para evitar regenerar preview cada frame
 
 # ── Visuales ────────────────────────────────────────────
 var _preview: Node3D = null # Se limpia cada frame
@@ -39,7 +40,8 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_world = get_tree().get_first_node_in_group("world")
 	_bm = get_node_or_null("/root/Main/BuildingManager")
-	_gm = (get_node_or_null("/root/Services").game_manager if get_node_or_null("/root/Services") else get_node_or_null("/root/GameManager3D"))
+	var svc: Node = get_node_or_null("/root/Services")
+	_gm = svc.game_manager if svc else get_node_or_null("/root/GameManager3D")
 	_road_placer = get_node_or_null("/root/Main/RoadPlacement")
 	
 	# Pre-crear materiales y mesh reutilizables para los dots
@@ -89,6 +91,7 @@ func start_plot_placement() -> void:
 func cancel() -> void:
 	phase = Phase.IDLE
 	_points = []
+	_last_mouse_pos = Vector3.INF
 	if _preview: _preview.queue_free(); _preview = null
 	if _fixed: _fixed.queue_free(); _fixed = null
 	if _label: _label.queue_free(); _label = null
@@ -108,6 +111,11 @@ func _process(_delta: float) -> void:
 	if not _camera: return
 	var mouse: Vector3 = _mouse_pos()
 	if mouse == Vector3.ZERO: return
+	
+	# O-03 FIX: Solo regenerar preview si el mouse se movió significativamente
+	if _last_mouse_pos != Vector3.INF and mouse.distance_to(_last_mouse_pos) < 0.5:
+		return
+	_last_mouse_pos = mouse
 	
 	# Limpiar preview dinámico
 	if _preview:

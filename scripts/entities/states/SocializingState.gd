@@ -16,6 +16,6 @@ func physics_update(_delta: float) -> VillagerState:
 		if villager.needs.villager_trait == VillagerNeeds3D.Trait.SOCIABLE:
 			base_boost = 12.0
 		villager.needs.happiness = minf(villager.needs.happiness + base_boost, 100.0)
-		villager.state_timer = 1.0
+		villager.state_timer = randf_range(0.5, 2.0)  # L-03: aleatorio para evitar sincronización
 		return IdleState.new(villager)
 	return null

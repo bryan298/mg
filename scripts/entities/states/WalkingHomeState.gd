@@ -16,7 +16,7 @@ func physics_update(delta: float) -> VillagerState:
 			
 			if its_night:
 				villager.state_timer = 8.0
-				if villager.home_ref == null or not villager.home_ref.active:  # casa destruida
+				if villager.home_ref == null or not villager.home_ref.get("active", true):  # M-14: acceso seguro
 					# Sin hogar o casa destruida → sentarse junto a fogata (visible)
 					return HomelessRestingState.new(villager)
 				return SleepingState.new(villager)

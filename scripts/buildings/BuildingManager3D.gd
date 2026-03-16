@@ -6,7 +6,7 @@ extends Node3D
 ## ═══════════════════════════════════════════════════════════
 
 const BD = preload("res://scripts/buildings/BuildingData3D.gd")
-# DEAD-B3 fix: preload en vez de load() (siempre se necesitan)
+# Preload en vez de load() (siempre se necesitan)
 const _CMClass = preload("res://scripts/buildings/ConstructionManager.gd")
 const _PUIClass = preload("res://scripts/buildings/BuildingProgressUI.gd")
 const _IdleStateClass = preload("res://scripts/entities/states/IdleState.gd")
@@ -15,7 +15,7 @@ const _FoodDB = preload("res://scripts/food/FoodDatabase3D.gd")
 
 var placed_buildings: Array = []  # Array[BuildingInstance]
 var construction_sites: Array = []  # Array[ConstructionSite]
-var _buildings_by_type: Dictionary = {}  # SCALE-1: {"camp": [b1], "house": [b2,b3], ...}
+var _buildings_by_type: Dictionary = {}  # O(1) index: {"camp": [b1], "house": [b2,b3], ...}
 var _world: Node3D = null
 var _gm: Node = null  # Cache GameManager
 var _construction: RefCounted = null
@@ -174,7 +174,7 @@ func set_max_builders(site, new_max: int) -> void:
 func set_max_workers(building, new_max: int) -> void:
 	"""Ajustar el número máximo de trabajadores de un edificio productivo."""
 	var data: Dictionary = building.data
-	var absolute_max: int = data.get("max_workers", data.workers)
+	var absolute_max: int = data.get("max_workers", data.get("workers", 0))
 	new_max = clampi(new_max, 0, absolute_max)
 	building["max_workers_override"] = new_max
 	
@@ -204,7 +204,7 @@ func _unassign_single_worker(worker) -> void:
 	worker.job = "idle"
 	worker.workplace_ref = null
 	worker.state_timer = 2.0
-	# Bug #111 fix: detach_tool() no existe — el método correcto es detach_axe()
+	# detach_axe() para quitar herramienta visual del trabajador
 	if worker._visual:
 		worker._visual.detach_axe()
 	var _IdleStateCls = _IdleStateClass
@@ -226,7 +226,7 @@ func get_max_workers(building) -> int:
 	if building.has("max_workers_override"):
 		return building["max_workers_override"]
 	var data: Dictionary = building.data
-	return data.workers
+	return data.get("workers", 0)
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -276,8 +276,8 @@ func _register_building(btype: String, pos: Vector3) -> BuildingInstance:
 	add_child(vis_node)
 	building.node = vis_node
 	
-	# Fase 2: inicializar wall_hp para empalizadas
-	var whp: int = bdata.get("provides", {}).wall_hp
+	# Inicializar wall_hp para empalizadas
+	var whp: int = bdata.get("provides", {}).get("wall_hp", 0)
 	if whp > 0:
 		building.wall_hp = whp
 	
@@ -293,7 +293,7 @@ func _make_pantry(_btype: String) -> Dictionary:
 	return {"water": 0, "wood": 0, "food": 0, "reserved_food": 0}
 
 
-## SCALE-1: Índice por tipo para O(1) lookups
+## Índice por tipo para O(1) lookups
 func _index_add(building) -> void:
 	var btype: String = building.type
 	if not _buildings_by_type.has(btype):
@@ -396,7 +396,7 @@ func demolish_building(building) -> bool:
 		for v in vm_ref.villagers:
 			if not is_instance_valid(v) or not v.is_alive: continue
 			if v.home_ref == building:
-				# BUG-E1 fix: si estaban durmiendo, hacerlos visibles
+				# Si estaban durmiendo, hacerlos visibles
 				v._set_visible(true)
 				# Forzar salida de estado actual (puede ser SleepingState)
 				if v.current_state and v.current_state.has_method("exit"):
@@ -517,8 +517,13 @@ func _spawn_dropped_pile(pos: Vector3, res_type: String, amount: int) -> void:
 	pile.set_meta("resource_amount", amount)
 	pile.set_meta("pile_icon", icon)
 	
-	if model_path != "" and ResourceLoader.exists(model_path):
-		var packed: PackedScene = load(model_path)
+	if model_path != "":
+		if not BuildingVisuals._model_cache.has(model_path):
+			if ResourceLoader.exists(model_path):
+				BuildingVisuals._model_cache[model_path] = load(model_path)
+			else:
+				BuildingVisuals._model_cache[model_path] = null
+		var packed: PackedScene = BuildingVisuals._model_cache[model_path]
 		if packed:
 			var model: Node3D = packed.instantiate()
 			model.scale = Vector3.ONE * 1.0

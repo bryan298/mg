@@ -12,6 +12,7 @@ var _homeless_icon: Sprite3D = null
 var _blink_timer: float = 0.0
 var _notified: bool = false
 var _sit_timer: float = 0.0
+static var _homeless_tex_cache: Texture2D = null
 
 # ── Penalizaciones ──
 const WARMTH_LOSS_PER_SEC: float = 0.004  # ~-15/hora  (15/3600)
@@ -89,31 +90,41 @@ func physics_update(delta: float) -> VillagerState:
 				else:
 					villager._eat_cooldown = 30.0  # Evitar chequear cada frame
 			
-			# ── Aplicar penalizaciones ──
+			# ── Aplicar penalizaciones usando API de needs (H-06) ──
 			var needs = villager.needs
 			if needs:
 				# Calor: pierde rápido (sin techo)
-				needs.warmth -= WARMTH_LOSS_PER_SEC * delta
-				needs.warmth = maxf(needs.warmth, 0.0)
+				if needs.has_method("modify_warmth"):
+					needs.modify_warmth(-WARMTH_LOSS_PER_SEC * delta)
+				else:
+					needs.warmth = maxf(needs.warmth - WARMTH_LOSS_PER_SEC * delta, 0.0)
 				
 				# Bonus de fogata si está cerca
 				var dist_to_camp: float = villager.global_position.distance_to(villager._camp_pos)
 				if dist_to_camp < 5.0:
-					needs.warmth += CAMPFIRE_WARMTH_BONUS * delta
-					needs.warmth = minf(needs.warmth, 100.0)
+					if needs.has_method("modify_warmth"):
+						needs.modify_warmth(CAMPFIRE_WARMTH_BONUS * delta)
+					else:
+						needs.warmth = minf(needs.warmth + CAMPFIRE_WARMTH_BONUS * delta, 100.0)
 				
 				# Felicidad: baja
-				needs.happiness -= HAPPINESS_LOSS_PER_SEC * delta
-				needs.happiness = maxf(needs.happiness, 0.0)
+				if needs.has_method("modify_happiness"):
+					needs.modify_happiness(-HAPPINESS_LOSS_PER_SEC * delta)
+				else:
+					needs.happiness = maxf(needs.happiness - HAPPINESS_LOSS_PER_SEC * delta, 0.0)
 				
 				# Energía: se recupera MUY lento (30% de lo normal)
-				needs.energy += ENERGY_RECOVERY_RATE * delta
-				needs.energy = minf(needs.energy, 100.0)
+				if needs.has_method("modify_energy"):
+					needs.modify_energy(ENERGY_RECOVERY_RATE * delta)
+				else:
+					needs.energy = minf(needs.energy + ENERGY_RECOVERY_RATE * delta, 100.0)
 				
 				# Hipotermia: si calor muy bajo, pierde salud
 				if needs.warmth < 20.0:
-					needs.health -= COLD_HEALTH_LOSS * delta
-					needs.health = maxf(needs.health, 0.0)
+					if needs.has_method("modify_health"):
+						needs.modify_health(-COLD_HEALTH_LOSS * delta)
+					else:
+						needs.health = maxf(needs.health - COLD_HEALTH_LOSS * delta, 0.0)
 			
 			# Parpadeo del icono homeless
 			_blink_timer += delta
@@ -134,7 +145,6 @@ func _create_homeless_icon() -> void:
 	if _homeless_icon and is_instance_valid(_homeless_icon): return
 	
 	# Cache estático para evitar load() síncrono cada vez
-	static var _homeless_tex_cache: Texture2D = null
 	if _homeless_tex_cache == null:
 		var path: String = "res://assets/ui/icons/homeless.png"
 		if ResourceLoader.exists(path):

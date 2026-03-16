@@ -58,7 +58,8 @@ func _ready() -> void:
 	
 	await get_tree().process_frame
 	_world = get_tree().get_first_node_in_group("world")
-	_gm = (get_node_or_null("/root/Services").game_manager if get_node_or_null("/root/Services") else get_node_or_null("/root/GameManager3D"))
+	var svc: Node = get_node_or_null("/root/Services")
+	_gm = svc.game_manager if svc else get_node_or_null("/root/GameManager3D")
 	_bm = get_node_or_null("/root/Main/BuildingManager")
 	_road_placer = get_node_or_null("/root/Main/RoadPlacement")
 
@@ -358,7 +359,8 @@ func _confirm_placement(pos: Vector3) -> void:
 	
 	if _bm:
 		var site = _bm.place_blueprint(btype, pos, final_rotation)
-		if site.is_empty():
+		# B-01 FIX: place_blueprint retorna null si max_count alcanzado
+		if not site or site.is_empty():
 			return
 	
 	placement_confirmed.emit(btype, pos)

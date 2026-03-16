@@ -17,7 +17,7 @@ func get_nearest_building(pos: Vector3, btype: String = ""):
 	var best_dist_sq: float = INF
 	var px: float = pos.x
 	var pz: float = pos.z
-	# SCALE-2: use index when type is specified
+	# Use index when type is specified
 	var search_list: Array = _bm._buildings_by_type.get(btype, []) if btype != "" else _bm.placed_buildings
 	for b in search_list:
 		if not b.active: continue
@@ -32,7 +32,7 @@ func get_nearest_building(pos: Vector3, btype: String = ""):
 
 
 func get_camp_pos() -> Vector3:
-	# SCALE-1: O(1) via index
+	# O(1) via index
 	var camps: Array = _bm._buildings_by_type.get("camp", [])
 	for b in camps:
 		if b.active:
@@ -43,7 +43,7 @@ func get_camp_pos() -> Vector3:
 
 
 func has_well() -> bool:
-	# SCALE-1: O(1) via index
+	# O(1) via index
 	var wells: Array = _bm._buildings_by_type.get("well", [])
 	for b in wells:
 		if b.active: return true
@@ -51,7 +51,7 @@ func has_well() -> bool:
 
 
 func get_well_pos() -> Vector3:
-	# SCALE-1: O(1) via index
+	# O(1) via index
 	var wells: Array = _bm._buildings_by_type.get("well", [])
 	for b in wells:
 		if b.active:
@@ -63,7 +63,7 @@ func get_housing_cap() -> int:
 	var cap: int = 0
 	for b in _bm.placed_buildings:
 		if not b.active: continue
-		# Bug #59 fix: usar housing_total del building si existe (parcelas con bonus)
+		# Usar housing_total del building si existe (parcelas con bonus)
 		var building_housing: int = b.housing_total
 		if building_housing <= 0:
 			building_housing = b.data.get("provides", {}).get("housing", 0)
@@ -73,7 +73,7 @@ func get_housing_cap() -> int:
 
 func get_built_types() -> Array[String]:
 	"""Lista de tipos de edificio activos (para desbloqueo de armas)."""
-	# SCALE-1: O(1) — keys del índice son los tipos
+	# O(1) — keys del índice son los tipos
 	var types: Array[String] = []
 	for t in _bm._buildings_by_type:
 		var arr: Array = _bm._buildings_by_type[t]
@@ -86,13 +86,18 @@ func get_built_types() -> Array[String]:
 
 func get_building_at(pos: Vector3, max_dist: float = 4.0):
 	var best = null
-	var best_dist: float = max_dist
+	var best_dist_sq: float = max_dist * max_dist
+	var px: float = pos.x
+	var pz: float = pos.z
 	for b in _bm.placed_buildings:
 		if not b.active: continue
-		var d: float = pos.distance_to(b.position)
-		if d < best_dist:
+		var bpos: Vector3 = b.position
+		var dx: float = bpos.x - px
+		var dz: float = bpos.z - pz
+		var d_sq: float = dx * dx + dz * dz
+		if d_sq < best_dist_sq:
 			best = b
-			best_dist = d
+			best_dist_sq = d_sq
 	return best
 
 

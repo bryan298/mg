@@ -65,8 +65,16 @@ func enter() -> void:
 
 
 func exit() -> void:
-	# Restaurar posición Y al bajar de la torre
-	villager.global_position.y = _original_y
+	# C-04: Restaurar posición Y usando terreno real (no valor cacheado que puede ser incorrecto)
+	if villager._world and villager._world.has_method("get_height"):
+		villager.global_position.y = villager._world.get_height(
+			villager.global_position.x, villager.global_position.z)
+	else:
+		villager.global_position.y = _original_y
+	# Mover al pie de la torre para no quedar flotando ni dentro de la torre
+	if villager.workplace_ref != null and is_instance_valid(villager.workplace_ref):
+		villager.global_position.x = villager.workplace_ref.position.x + 1.5
+		villager.global_position.z = villager.workplace_ref.position.z + 1.5
 	# Quitar arco visual
 	if villager._visual:
 		villager._visual.detach_bow()
@@ -186,59 +194,37 @@ func _scan_for_threats() -> void:
 	"""Escanear amenazas, notificar AlarmSystem Y cachear enemigo más cercano."""
 	var tower_pos: Vector3 = villager.workplace_ref.position
 	
-	# un solo scan para ambas funciones (threats + nearest enemy)
+	# M-09: helper unificado para ambos tipos de amenaza
 	var tracker = villager._tracker
-	var found_threat: bool = false
 	_cached_enemy = null
 	var best_dist: float = ATTACK_RANGE
+	var found_threat: bool = false
 	
-	# === Bandidos ===
-	var bandits: Array = []
-	if tracker:
-		bandits = tracker.get_nearby(tower_pos, DETECTION_RANGE, "bandits")
-	else:
-		bandits = villager.get_tree().get_nodes_in_group("bandits")
-	
-	for bandit in bandits:
-		if not is_instance_valid(bandit): continue
-		if "is_alive" in bandit and not bandit.is_alive: continue
+	# Escanear ambos grupos con la misma lógica
+	for group_name in ["bandits", "wolves"]:
+		var entities: Array = []
+		if tracker:
+			entities = tracker.get_nearby(tower_pos, DETECTION_RANGE, group_name)
+		else:
+			entities = villager.get_tree().get_nodes_in_group(group_name)
 		
-		var dist: float = Vector2(tower_pos.x, tower_pos.z).distance_to(
-			Vector2(bandit.global_position.x, bandit.global_position.z))
-		
-		if dist <= DETECTION_RANGE and not found_threat:
-			found_threat = true
-			var alarm = get_alarm()
-			if alarm and alarm.has_method("report_threat"):
-				alarm.report_threat(bandit.global_position)
-		
-		if dist < best_dist:
-			best_dist = dist
-			_cached_enemy = bandit
-	
-	# === Lobos ===
-	var wolves: Array = []
-	if tracker:
-		wolves = tracker.get_nearby(tower_pos, DETECTION_RANGE, "wolves")
-	else:
-		wolves = villager.get_tree().get_nodes_in_group("wolves")
-	
-	for wolf in wolves:
-		if not is_instance_valid(wolf): continue
-		if "is_alive" in wolf and not wolf.is_alive: continue
-		
-		var dist: float = Vector2(tower_pos.x, tower_pos.z).distance_to(
-			Vector2(wolf.global_position.x, wolf.global_position.z))
-		
-		if dist <= DETECTION_RANGE and not found_threat:
-			found_threat = true
-			var alarm = get_alarm()
-			if alarm and alarm.has_method("report_threat"):
-				alarm.report_threat(wolf.global_position)
-		
-		if dist < best_dist:
-			best_dist = dist
-			_cached_enemy = wolf
+		for entity in entities:
+			if not is_instance_valid(entity): continue
+			if "is_alive" in entity and not entity.is_alive: continue
+			if entity.global_position.y < -10.0: continue  # H-09: cayó del mapa
+			
+			var dist: float = Vector2(tower_pos.x, tower_pos.z).distance_to(
+				Vector2(entity.global_position.x, entity.global_position.z))
+			
+			if dist <= DETECTION_RANGE and not found_threat:
+				found_threat = true
+				var alarm = get_alarm()
+				if alarm and alarm.has_method("report_threat"):
+					alarm.report_threat(entity.global_position)
+			
+			if dist < best_dist:
+				best_dist = dist
+				_cached_enemy = entity
 	
 	# Notificación + icono (una vez por ciclo)
 	if found_threat:
@@ -317,17 +303,9 @@ func _create_alert_icon() -> void:
 	_alert_icon.position = Vector3(0, _tower_top_y + 2.0, 0)
 	_alert_icon.modulate = Color(1.0, 0.8, 0.0, 1.0)
 	
-	# Agregar al villager (siempre válido, se mueve con él en la torre)
+	# C-01 FIX: Solo agregar al villager. exit() → _remove_alert_icon() se
+	# encarga de limpiar. NO crear timer huérfano (imposible de cancelar).
 	villager.add_child(_alert_icon)
-	
-	# Usar weakref para evitar use-after-free si el estado se libera
-	if villager.is_inside_tree():
-		var icon_ref := weakref(_alert_icon)
-		villager.get_tree().create_timer(15.0).timeout.connect(func():
-			var icon = icon_ref.get_ref()
-			if icon and is_instance_valid(icon):
-				icon.queue_free()
-		)
 
 
 func _remove_alert_icon() -> void:

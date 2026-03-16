@@ -78,28 +78,13 @@ func exit() -> void:
 		if villager in builders:
 			builders.erase(villager)
 	
-	# Desregistrar como hauler y liberar reserva si llevaba algo
+	# Desregistrar como hauler
 	if _bm and not _site.is_empty():
 		if _bm.has_method("unregister_hauler"):
 			_bm.unregister_hauler(_site, villager)
-		# Solo devolver recurso si realmente lo recogió
-		if _carrying_res != "":
-			if phase in [Phase.WALK_TO_PICKUP, Phase.PICKUP_RESOURCE]:
-				# Aún no recogió del stockpile — solo liberar reserva
-				if _bm.has_method("unreserve_resource"):
-					_bm.unreserve_resource(_site, _carrying_res)
-			elif phase in [Phase.WALK_TO_SITE, Phase.DELIVER]:
-				# Ya recogió del stockpile pero no entregó — devolver recurso
-				if _bm.has_method("unreserve_resource"):
-					_bm.unreserve_resource(_site, _carrying_res)
-				if _picked_up:
-					var gm = villager._gm
-					if gm:
-						gm.add_resource(_carrying_res, 1)
-	# Limpiar estado interno para evitar datos residuales
-	if _carrying_res != "" and villager.inventory.has(_carrying_res):
-		villager.inventory.erase(_carrying_res)
-	_carrying_res = ""
+	
+	# H-09 FIX: Usar método centralizado para cleanup de entrega
+	_abandon_delivery()
 	_registered = false
 
 
@@ -126,15 +111,8 @@ func physics_update(delta: float) -> VillagerState:
 		var current_hour: float = gm_ref.hour if gm_ref else 20.0
 		# Después de las 22:00 → abandono forzado (soltar material si tiene)
 		if current_hour >= 22.0 or current_hour < 5.0:
-			if _carrying_res != "":
-				# Liberar reserva ANTES de devolver recurso
-				if _bm and _bm.has_method("unreserve_resource"):
-					_bm.unreserve_resource(_site, _carrying_res)
-				# Devolver recurso reservado al pool
-				if gm_ref:
-					gm_ref.add_resource(_carrying_res, 1)
-				_picked_up = false  # evitar doble devolución en exit()
-				_carrying_res = ""
+			# H-09 FIX: usar método centralizado para limpieza
+			_abandon_delivery()
 			return IdleState.new(villager)
 		# Antes de las 22:00 → solo abandonar si no está entregando
 		elif _carrying_res == "" and phase not in [Phase.WALK_TO_SITE, Phase.DELIVER]:
@@ -267,6 +245,20 @@ func physics_update(delta: float) -> VillagerState:
 ## ═══════════════════════════════════════════════════════════
 ##  HELPERS
 ## ═══════════════════════════════════════════════════════════
+
+## H-09 FIX: Método centralizado para abandonar entrega de recurso
+## Usado por: abandono por horario y exit()
+func _abandon_delivery() -> void:
+	if _carrying_res == "": return
+	if _bm and _bm.has_method("unreserve_resource"):
+		_bm.unreserve_resource(_site, _carrying_res)
+	if _picked_up:
+		var gm = villager._gm
+		if gm: gm.add_resource(_carrying_res, 1)
+		_picked_up = false
+	if villager.inventory.has(_carrying_res):
+		villager.inventory.erase(_carrying_res)
+	_carrying_res = ""
 
 func _site_needs_resources() -> bool:
 	var needed: Dictionary = _site.resources_needed

@@ -36,6 +36,7 @@ var _weapon_node: Node3D = null      # Nodo visual del arma
 var _weapon_id: String = "fists"
 var _armor_id: String = "none"
 var _threat_mgr: Node = null          # cache ThreatManager
+var _active_tween: Tween = null       # H-08: referencia al tween de ataque
 
 
 func _init(v: Villager3D, p_rally: Vector3 = Vector3.ZERO,
@@ -97,6 +98,10 @@ func enter() -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func exit() -> void:
+	# H-08 FIX: matar tween activo directamente (create_tween() no crea children)
+	if _active_tween and _active_tween.is_valid():
+		_active_tween.kill()
+	_active_tween = null
 	_unequip_weapon()
 	combat_target = null
 	# NO setear is_militia = false aquí incondicionalmente.
@@ -348,13 +353,15 @@ func _do_attack() -> void:
 		# No debería atacar a otros aldeanos, pero por seguridad
 		pass
 	
-	# Efecto visual de golpe (escala rápida del arma)
-	if _weapon_node:
-		var tween := villager.create_tween()
-		if tween:
-			tween.tween_property(_weapon_node, "scale",
+	# H-08 FIX: Efecto visual de golpe (reusar tween en vez de crear nuevos)
+	if _weapon_node and is_instance_valid(_weapon_node):
+		if _active_tween and _active_tween.is_valid():
+			_active_tween.kill()
+		_active_tween = villager.create_tween()
+		if _active_tween:
+			_active_tween.tween_property(_weapon_node, "scale",
 				Vector3.ONE * 1.3, ATTACK_ANIM_TIME * 0.3)
-			tween.tween_property(_weapon_node, "scale",
+			_active_tween.tween_property(_weapon_node, "scale",
 				Vector3.ONE, ATTACK_ANIM_TIME * 0.7)
 	
 	# Notificación de crítico
@@ -374,41 +381,33 @@ func _find_nearest_enemy() -> Node:
 	"""Buscar el enemigo más cercano usando ThreatManager (ESC-E3) o EntityTracker."""
 	# usar cache en vez de get_node_or_null cada scan
 	if _threat_mgr and _threat_mgr.has_method("get_nearest_threat"):
-		return _threat_mgr.get_nearest_threat(villager.global_position, DETECT_RANGE)
+		var result = _threat_mgr.get_nearest_threat(villager.global_position, DETECT_RANGE)
+		# M-10: verificar is_alive del resultado
+		if result and is_instance_valid(result):
+			if "is_alive" in result and not result.is_alive:
+				return null
+		return result
 	
-	# Fallback: scan manual (para compatibilidad)
+	# M-08: Fallback consolidado (un solo loop para ambos grupos)
 	var tracker = villager._tracker
 	var best: Node = null
 	var best_dist: float = DETECT_RANGE
 	
-	# Buscar lobos
-	var wolves: Array = []
-	if tracker:
-		wolves = tracker.get_nearby(villager.global_position, DETECT_RANGE, "wolves")
-	else:
-		wolves = villager.get_tree().get_nodes_in_group("wolves")
-	
-	for wolf in wolves:
-		if not is_instance_valid(wolf) or not wolf.is_alive: continue
-		var d: float = villager.global_position.distance_to(wolf.global_position)
-		if d < best_dist:
-			best = wolf
-			best_dist = d
-	
-	# Buscar bandidos
-	var bandits: Array = []
-	if tracker:
-		bandits = tracker.get_nearby(villager.global_position, DETECT_RANGE, "bandits")
-	else:
-		bandits = villager.get_tree().get_nodes_in_group("bandits")
-	
-	for bandit in bandits:
-		if not is_instance_valid(bandit): continue
-		if "is_alive" in bandit and not bandit.is_alive: continue
-		var d: float = villager.global_position.distance_to(bandit.global_position)
-		if d < best_dist:
-			best = bandit
-			best_dist = d
+	for group_name in ["wolves", "bandits"]:
+		var entities: Array = []
+		if tracker:
+			entities = tracker.get_nearby(villager.global_position, DETECT_RANGE, group_name)
+		else:
+			entities = villager.get_tree().get_nodes_in_group(group_name)
+		
+		for entity in entities:
+			if not is_instance_valid(entity): continue
+			if "is_alive" in entity and not entity.is_alive: continue
+			if entity.global_position.y < -10.0: continue  # H-09
+			var d: float = villager.global_position.distance_to(entity.global_position)
+			if d < best_dist:
+				best = entity
+				best_dist = d
 	
 	return best
 

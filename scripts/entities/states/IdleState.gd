@@ -11,9 +11,12 @@ func enter() -> void:
 	# Cooldown antes de decidir: evita micro-decisiones cada frame
 	if villager.state_timer <= 0.0:
 		villager.state_timer = 0.5
-	# Depositar inventario al entrar a IDLE
+	# M-11: Solo depositar si está cerca de un punto de depósito (evita teletransporte)
 	if villager._has_inventory():
-		villager._deposit_inventory()
+		var near_camp: bool = villager.global_position.distance_to(villager._camp_pos) < 20.0
+		var near_home: bool = villager.home_ref != null and villager.global_position.distance_to(villager.home_pos) < 20.0
+		if near_camp or near_home:
+			villager._deposit_inventory()
 
 func physics_update(delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO

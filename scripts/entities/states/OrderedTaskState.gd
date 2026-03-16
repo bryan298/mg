@@ -63,7 +63,24 @@ func enter() -> void:
 
 
 func exit() -> void:
-	pass
+	# M-12: Liberar reservas al salir del estado para evitar bloqueos permanentes
+	var _v = villager
+	match _order_type:
+		"chop":
+			var tree_idx: int = _order_data.get("tree_index", -1)
+			if tree_idx >= 0:
+				var tm = _v._tm
+				if tm:
+					if tm.has_method("unreserve_tree"):
+						tm.unreserve_tree(tree_idx)
+					elif tm.has_method("release_tree"):
+						tm.release_tree(tree_idx)
+		"mine":
+			var deposit_idx: int = _order_data.get("deposit_index", -1)
+			if deposit_idx >= 0:
+				var rm = _v._rm
+				if rm and rm.has_method("unreserve_deposit"):
+					rm.unreserve_deposit(deposit_idx)
 
 
 func physics_update(delta: float) -> VillagerState:

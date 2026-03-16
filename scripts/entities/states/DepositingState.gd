@@ -17,7 +17,7 @@ func physics_update(_delta: float) -> VillagerState:
 		# reconectar TODOS los tipos de trabajador, no solo leñador/recolector
 		var wp_valid: bool = villager.workplace_ref != null and villager.workplace_ref.active
 		if wp_valid:
-			# usar JobRegistry para reconectar al trabajo automáticamente
+			# L-04: usar JobRegistry para reconectar al trabajo automáticamente
 			var work_state: VillagerState = JobRegistry.create_work_state(villager.job, villager)
 			if work_state:
 				return work_state

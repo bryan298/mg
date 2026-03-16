@@ -33,15 +33,19 @@ func physics_update(delta: float) -> VillagerState:
 				var drank_from_home: bool = false
 				var drank_from_well: bool = false
 				var at_home: bool = false
+				var home_pantry: Dictionary = {}
+				
+				# Cachear la pantry de casa UNA sola vez (H-02 DRY)
+				if villager.home_ref != null:
+					home_pantry = villager.home_ref.pantry
 				
 				# Primero: intentar beber de la pantry de casa
 				if villager.home_ref != null:
 					var dist = villager.global_position.distance_to(villager.home_ref.position)
 					if dist < 5.0: # Está en casa
 						at_home = true
-						var pantry = villager.home_ref.pantry
-						if pantry.get("water", 0) > 0:
-							pantry["water"] -= 1
+						if home_pantry.get("water", 0) > 0:
+							home_pantry["water"] -= 1
 							drank_from_home = true
 				
 				# Si no bebió de casa, intentar consumir del recurso global (pozo)
@@ -63,10 +67,9 @@ func physics_update(delta: float) -> VillagerState:
 				if not at_home and villager.home_ref != null:
 					var home_type: String = villager.home_ref.type
 					if home_type in ["hut", "house", "stone_house"]:
-						var pantry = villager.home_ref.pantry
 						var storage_cap: Dictionary = villager.home_ref.data.get("storage", {})
 						var max_water: int = storage_cap.get("water", 10)
-						if pantry.get("water", 0) < max_water:
+						if home_pantry.get("water", 0) < max_water:
 							phase = Phase.CARRYING
 							_timeout = 15.0
 							villager._target_pos = villager.home_pos

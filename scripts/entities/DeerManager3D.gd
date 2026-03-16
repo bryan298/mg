@@ -125,6 +125,9 @@ func _try_spawn_deer() -> void:
 			d.set_process(true)
 			d.collision_layer = 8  # Layer 8 (ciervos), no 2 (aldeanos)
 			d.scale = Vector3.ONE
+			# H-07: Resetear NavigationAgent3D para evitar path residual
+			if d.has_node("NavigationAgent3D"):
+				d.get_node("NavigationAgent3D").target_position = d.global_position
 			if d.has_method("reset"):
 				d.reset(new_type)
 		else:
@@ -143,9 +146,9 @@ func _try_spawn_deer() -> void:
 			for other in deer:
 				if not is_instance_valid(other) or not other.is_alive: continue
 				if other.deer_type != "buck": continue
-				var dist: float = pos.distance_to(other.global_position)
-				if dist < best_dist:
-					best_dist = dist
+				var d_dist: float = pos.distance_to(other.global_position)
+				if d_dist < best_dist:
+					best_dist = d_dist
 					best_leader = other
 			if best_leader:
 				d._herd_leader = best_leader

@@ -13,6 +13,8 @@ func _init(villager: Villager3D) -> void:
 	_bm = svc.building_manager if svc else villager.get_node_or_null("/root/Main/BuildingManager")
 
 func decide_action() -> void:
+	# M-01: No decidir acciones para aldeanos muertos
+	if not v.is_alive: return
 	# PRIORIDAD 0: DORMIR — si es hora de dormir, SIEMPRE ir a casa
 	# El SleepingState se encarga de comer internamente si tiene hambre
 	var gm = v._gm

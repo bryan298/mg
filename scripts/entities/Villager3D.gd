@@ -534,15 +534,11 @@ func _change_state(new_state: VillagerState) -> void:
 
 func _run_state(delta: float, _speed: float) -> void:
 	if not current_state: return
-	# Anti-stuck: si un estado lleva > 120s sin transicionar, forzar Idle
-	# EXCEPCIÓN: estados que legítimamente duran mucho (dormir, trabajo, milicia, vigía)
-	if _state_time > 120.0 and state not in [State.SLEEPING, State.RESTING_SIT, State.HIDING,
-		State.MILITIA_RALLYING, State.MILITIA_PATROLLING, State.MILITIA_ENGAGING,
-		State.MILITIA_FIGHTING, State.MILITIA_RETREATING,
-		State.WATCHMAN_CLIMBING, State.WATCHMAN_GUARDING,
-		State.EATING, State.WALKING_HOME,
-		State.FARMER_SEARCH, State.FARMER_WALK, State.FARMER_WORK, State.FARMER_RETURN,
-		State.MINER_SEARCH, State.MINER_WALK, State.MINER_MINE, State.MINER_RETURN]:
+	# Anti-stuck: si un estado lleva > threshold sin transicionar, forzar Idle
+	# H-11: Usar is_long_duration() del estado en vez de lista estática
+	# H-11: Ajustar umbral por time_scale para evitar falsos positivos
+	var stuck_threshold: float = 120.0 / maxf(Engine.time_scale, 0.1)
+	if _state_time > stuck_threshold and not current_state.is_long_duration():
 		if OS.is_debug_build():
 			print("[Stuck] %s atascado en %s por %.0fs, forzando Idle (job=%s workplace=%s pos=%s)" % [
 				villager_name, current_state.get_state_name(), _state_time,

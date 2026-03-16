@@ -80,7 +80,7 @@ func physics_update(delta: float) -> VillagerState:
 
 func _find_deposit_target() -> Vector3:
 	"""Encontrar el edificio más cercano con espacio para el recurso que lleva."""
-	var bm = villager._bm
+	var bm = get_bm()  # H-04: usar helper centralizado en vez de villager._bm
 	if not bm: return villager._camp_pos
 	
 	# ResourceManager es _res dentro de GameManager (no está en Services)

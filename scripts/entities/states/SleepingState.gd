@@ -86,6 +86,9 @@ func _try_eat_in_bed() -> bool:
 	if fm and fm.has_method("villager_eat"):
 		var result: Dictionary = fm.villager_eat(villager)
 		if result.get("success", false):
+			# Si villager_eat no hizo feed() internamente, hacerlo aquí
+			if not result.get("fed", false):
+				villager.needs.feed(result.get("nutrition", 25.0))
 			villager.needs.register_meal(result.get("food_id", "generic"))  # M6 fix
 			return true
 	

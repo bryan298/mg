@@ -5,16 +5,16 @@ extends RefCounted
 ## ═══════════════════════════════════════════════════════════
 
 var bm: Node3D # Referencia al BuildingManager
-var _gm: Node = null  # Cache GameManager (P0 fix)
+var _gm: Node = null  # Cache GameManager
 var _vm: Node = null   # Cache VillagerManager
 
-# Preload en vez de load() cada vez (BUG-B4 fix)
+# Preload en vez de load() cada vez
 const _IdleStateClass = preload("res://scripts/entities/states/IdleState.gd")
 
 
 func _init(building_manager: Node3D) -> void:
 	bm = building_manager
-	# P0 fix: cachear GM una sola vez en vez de 14× get_node_or_null
+	# Cachear GM una sola vez en vez de múltiples get_node_or_null
 	var svc = bm.get_node_or_null("/root/Services")
 	if svc:
 		_gm = svc.game_manager
@@ -23,7 +23,7 @@ func _init(building_manager: Node3D) -> void:
 	if not _vm: _vm = bm.get_node_or_null("/root/Main/VillagerManager")
 
 
-## ESC-B2 fix: delegar transparencia a BuildingVisuals (evitar duplicación)
+## Delegar transparencia a BuildingVisuals (evitar duplicación)
 func _set_alpha(node: Node3D, alpha: float) -> void:
 	BuildingVisuals.set_transparency(node, alpha)
 
@@ -166,7 +166,7 @@ func _complete_construction(site) -> void:
 	_set_alpha(vis_node, 1.0)
 	
 	# Registrar como edificio funcional
-	# Transferir housing_total de parcela si existe (Bug #16 fix)
+	# Transferir housing_total de parcela si existe
 	var final_data: Dictionary = site.data.duplicate(true)
 	if site.housing_total > 0:
 		if not final_data.has("provides"):
@@ -190,7 +190,7 @@ func _complete_construction(site) -> void:
 	building.pantry = bm._make_pantry(site.type)
 	building.node = vis_node
 	building.rotation_y = site.rotation_y
-	# Bug #96 fix: copiar housing_total de la parcela
+	# Copiar housing_total de la parcela
 	if site.housing_total > 0:
 		building.housing_total = site.housing_total
 	bm.placed_buildings.append(building)
@@ -226,7 +226,7 @@ func _complete_construction(site) -> void:
 			data.get("name", site.type), site.position.x, site.position.z, str(building.active)])
 	
 	# Auto-asignar trabajador si el edificio requiere workers
-	var workers_needed: int = final_data.workers
+	var workers_needed: int = final_data.get("workers", 0)
 	if workers_needed > 0 and final_data.has("job_type"):
 		if OS.is_debug_build():
 			print("[Build] 👷 %s requiere %d %s — buscando aldeano..." % [
@@ -252,7 +252,7 @@ func cancel_construction(site) -> void:
 			gm.add_resource(res, amount)
 	
 	# Desregistrar constructores (Zombies Fix)
-	# Bug #7 fix: iterar sobre copia para evitar crash si exit() modifica el array original
+	# Iterar sobre copia para evitar crash si exit() modifica el array original
 	var idle_state_class = _IdleStateClass
 	for worker_list in [site.builders.duplicate(), site.haulers.duplicate()]:
 		for v in worker_list:
@@ -512,7 +512,7 @@ func auto_assign_worker(building) -> void:
 	if building.has("max_workers_override"):
 		max_workers = building["max_workers_override"]
 	else:
-		max_workers = data.workers
+		max_workers = data.get("workers", 0)
 	var building_name: String = data.get("name", building.type)
 	var building_icon: String = data.get("icon", "🏠")
 	
@@ -553,11 +553,12 @@ func auto_assign_worker(building) -> void:
 	if gm_warn:
 		gm_warn.game_notification.emit("⚠️ No hay aldeanos disponibles para %s" % building_name, "warning")
 	
-	# GAME-6 fix: programar re-check en 30s para cuando un aldeano quede libre
+	# Programar re-check en 30s para cuando un aldeano quede libre
 	if bm.is_inside_tree():
 		var retry_building = building  # Captura para lambda
 		bm.get_tree().create_timer(30.0).timeout.connect(func():
-			if retry_building.active:
+			# L-05 FIX: verificar que el edificio no fue demolido
+			if retry_building.active and retry_building in bm.placed_buildings:
 				var w: Array = retry_building.workers
 				# Limpiar workers inválidos
 				var valid: Array = []
@@ -565,7 +566,8 @@ func auto_assign_worker(building) -> void:
 					if is_instance_valid(wk) and wk.is_alive:
 						valid.append(wk)
 				retry_building.workers = valid
-				if valid.size() < max_workers:
+				var current_max: int = bm.get_max_workers(retry_building)
+				if valid.size() < current_max:
 					auto_assign_worker(retry_building)
 		)
 
@@ -574,8 +576,8 @@ func find_nearest_storehouse(pos: Vector3, res_type: String = "wood"):
 	"""Encontrar el almacén más cercano con espacio para el recurso indicado."""
 	var best = null
 	var best_dist: float = 999.0
-	for b in bm.placed_buildings:
-		if b.type != "storehouse" or not b.active: continue
+	for b in bm.get_buildings_of_type("storehouse"):
+		if not b.active: continue
 		var stored_amount: int = b.stored.get(res_type, 0)
 		var max_amount: int = b.data.get("storage", {}).get(res_type, 50)
 		if stored_amount >= max_amount: continue # Lleno para este recurso
@@ -590,8 +592,8 @@ func find_nearest_granary(pos: Vector3):
 	"""Encontrar el granero más cercano activo."""
 	var best = null
 	var best_dist: float = 999.0
-	for b in bm.placed_buildings:
-		if b.type != "granary" or not b.active: continue
+	for b in bm.get_buildings_of_type("granary"):
+		if not b.active: continue
 		var d: float = pos.distance_to(b.position)
 		if d < best_dist:
 			best = b

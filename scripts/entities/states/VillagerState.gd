@@ -46,6 +46,9 @@ func needs_road_routing() -> bool: return false
 ## Evita duplicar el patrón "get Services con fallback" en 15+ estados
 var _bm_cache: Node = null
 func get_bm() -> Node:
+	# L-01: Verificar validez de cache antes de retornar
+	if _bm_cache != null and not is_instance_valid(_bm_cache):
+		_bm_cache = null
 	if _bm_cache == null:
 		var svc = services
 		if svc and svc.building_manager:
@@ -56,6 +59,8 @@ func get_bm() -> Node:
 
 var _alarm_cache: Node = null
 func get_alarm() -> Node:
+	if _alarm_cache != null and not is_instance_valid(_alarm_cache):
+		_alarm_cache = null
 	if _alarm_cache == null:
 		var svc = services
 		if svc and "alarm_system" in svc and svc.alarm_system:
@@ -82,4 +87,4 @@ func get_state_name() -> String:
 
 ## Retorna el enum State directamente — O(1) en vez del match de 24 strings
 func get_state_enum() -> int:
-	return 0 # State.IDLE por defecto — override en subclases
+	return villager.State.IDLE  # L-07: explícito en vez de magic number 0

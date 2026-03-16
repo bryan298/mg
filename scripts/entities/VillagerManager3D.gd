@@ -160,7 +160,8 @@ func _update_lod_levels() -> void:
 	
 	for i in range(_lod_batch_index, batch_end):
 		var v = villagers[i]
-		if not is_instance_valid(v) or not v.is_alive: continue
+		if not is_instance_valid(v): continue
+		if not v.is_alive: continue
 		var dist: float = cam_pos.distance_to(v.global_position)
 		var new_lod: int
 		

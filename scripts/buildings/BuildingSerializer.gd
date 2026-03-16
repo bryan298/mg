@@ -17,7 +17,7 @@ func _init(bm: Node3D) -> void:
 func serialize() -> Dictionary:
 	var buildings_data: Array = []
 	for b in _bm.placed_buildings:
-		# Bug #113 fix: los caminos se serializan en RoadPlacement, no aquí
+		# Los caminos se serializan en RoadPlacement, no aquí
 		if b.type == "road": continue
 		var bd_entry: Dictionary = {
 			"type": b.type,
@@ -27,14 +27,14 @@ func serialize() -> Dictionary:
 			"stored": b.stored.duplicate(),
 			"pantry": b.pantry.duplicate(),
 		}
-		# Bug #84 fix: guardar housing_total con bonus de parcela incluido
+		# Guardar housing_total con bonus de parcela incluido
 		var housing: int = b.housing_total if b.housing_total > 0 else b.data.get("provides", {}).get("housing", 0)
 		if housing > 0:
 			bd_entry["housing_total"] = housing
-		# Bug #54 fix: guardar override de trabajadores
+		# Guardar override de trabajadores
 		if b.max_workers_override >= 0:
 			bd_entry["max_workers_override"] = b.max_workers_override
-		# Fase 2: guardar wall_hp de empalizadas
+		# Guardar wall_hp de empalizadas
 		if b.wall_hp >= 0:
 			bd_entry["wall_hp"] = b.wall_hp
 		# Guardia nocturna (torre vigía)
@@ -54,7 +54,7 @@ func serialize() -> Dictionary:
 			"construction_state": s.construction_state,
 			"max_builders": s.max_builders,
 		}
-		# Bug #98 fix: guardar housing_total de parcela en sitios de construcción
+		# Guardar housing_total de parcela en sitios de construcción
 		if s.housing_total > 0:
 			site_entry["housing_total"] = s.housing_total
 		sites_data.append(site_entry)
@@ -72,7 +72,7 @@ func deserialize(data: Dictionary) -> void:
 		if node and is_instance_valid(node):
 			node.queue_free()
 	for s in _bm.construction_sites:
-		var node = s.get("node")
+		var node = s.node
 		if node and is_instance_valid(node):
 			node.queue_free()
 	
@@ -97,11 +97,11 @@ func deserialize(data: Dictionary) -> void:
 			if is_finite(terrain_y):
 				pos.y = terrain_y
 		
-		var btype: String = bd.type
-		# Bug #113 fix: roads se restauran via RoadPlacement.deserialize()
+		var btype: String = bd.get("type", "")
+		# Roads se restauran via RoadPlacement.deserialize()
 		if btype == "road": continue
 		var bdata: Dictionary = BD.get_building(btype)
-		# Bug #16 fix: restaurar housing_total si fue guardado
+		# Restaurar housing_total si fue guardado
 		var final_bdata: Dictionary = bdata.duplicate(true)
 		if bd.has("housing_total") and bd["housing_total"] > 0:
 			if not final_bdata.has("provides"):
@@ -115,24 +115,24 @@ func deserialize(data: Dictionary) -> void:
 		building.active = bd.get("active", true)
 		building.stored = bd.get("stored", {"wood": 0, "stone": 0})
 		building.pantry = bd.get("pantry", _bm._make_pantry(btype))
-		building.rotation_y = bd.rotation_y  # Bug #74 fix
+		building.rotation_y = bd.get("rotation_y", 0.0)
 		
 		# Crear visual para edificios NO-camp (camp no tiene visual)
 		if btype != "camp":
 			var node := BuildingVisuals.create_building_visual(btype, pos, bdata)
-			node.rotation.y = bd.rotation_y  # Bug #74 fix: restaurar rotación
+			node.rotation.y = bd.get("rotation_y", 0.0)  # Restaurar rotación
 			_bm.add_child(node)
 			building.node = node
 		
-		# Bug #54 fix: restaurar override de trabajadores
+		# Restaurar override de trabajadores
 		if bd.has("max_workers_override"):
 			building.max_workers_override = bd["max_workers_override"]
 		
-		# Bug #59: preservar housing_total para parcelas con bonus
+		# Preservar housing_total para parcelas con bonus
 		if bd.has("housing_total"):
 			building.housing_total = bd["housing_total"]
 		
-		# Fase 2: restaurar wall_hp de empalizadas
+		# Restaurar wall_hp de empalizadas
 		if bd.has("wall_hp"):
 			building.wall_hp = bd["wall_hp"]
 		
@@ -143,7 +143,7 @@ func deserialize(data: Dictionary) -> void:
 		_bm.placed_buildings.append(building)
 		_bm.building_placed.emit(building)
 	
-	# SCALE-1: rebuild index after loading all buildings
+	# Rebuild index after loading all buildings
 	_bm._index_rebuild()
 	
 	# ── Restaurar sitios de construcción ──
@@ -168,12 +168,12 @@ func deserialize(data: Dictionary) -> void:
 		site.resources_needed = sd.get("resources_needed", bdata.get("cost", {}).duplicate())
 		site.construction_state = sd.get("construction_state", "delivering")
 		site.max_builders = sd.get("max_builders", 3)
-		site.housing_total = sd.get("housing_total", 0)  # Bug #98 fix
-		# Bug #52 fix: inicializar reservas en 0
+		site.housing_total = sd.get("housing_total", 0)
+		# Inicializar reservas en 0
 		for res in site.resources_needed:
 			site.resources_reserved[res] = 0
 		
-		# Bug #56 fix: crear visual de construcción
+		# Crear visual de construcción
 		var node := BuildingVisuals.create_building_visual(btype, pos, bdata)
 		if sd.has("rotation_y"):
 			node.rotation.y = sd["rotation_y"]
@@ -181,7 +181,7 @@ func deserialize(data: Dictionary) -> void:
 		_bm.add_child(node)
 		site.node = node
 		
-		# Aplicar transparencia según progreso
+		# B-02 FIX: Aplicar transparencia según progreso
 		if site.construction_state == "delivering":
 			var total_needed: int = 0
 			var total_delivered: int = 0
@@ -193,9 +193,9 @@ func deserialize(data: Dictionary) -> void:
 			if _bm._construction:
 				_bm._construction._set_alpha(node, alpha)
 		elif site.construction_state == "building":
-			var alpha: float = lerpf(0.5, 1.0, site.build_progress)
+			var build_alpha: float = lerpf(0.5, 1.0, site.build_progress)
 			if _bm._construction:
-				_bm._construction._set_alpha(node, alpha)
+				_bm._construction._set_alpha(node, build_alpha)
 				BuildingVisuals.add_scaffolding(node)
 		
 		_bm.construction_sites.append(site)

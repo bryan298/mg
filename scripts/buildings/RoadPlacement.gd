@@ -78,7 +78,8 @@ func _ready() -> void:
 	
 	await get_tree().process_frame
 	_world = get_tree().get_first_node_in_group("world")
-	_gm = (get_node_or_null("/root/Services").game_manager if get_node_or_null("/root/Services") else get_node_or_null("/root/GameManager3D"))
+	var svc: Node = get_node_or_null("/root/Services")
+	_gm = svc.game_manager if svc else get_node_or_null("/root/GameManager3D")
 	_bm = get_node_or_null("/root/Main/BuildingManager")
 
 
@@ -376,15 +377,13 @@ func _confirm_road() -> void:
 			"provides": {}, "storage": {},
 			"color": Color(0.55, 0.38, 0.18), "workers": 0,
 		}
-		var building: Dictionary = {
-			"type": "road",
-			"position": mid_pos,
-			"data": road_data,
-			"node": road_node,
-			"active": true,
-			"road_points": _points.duplicate(),
-		}
-		_bm.placed_buildings.append(building)
+		var road_building := BuildingInstance.new()
+		road_building.type = "road"
+		road_building.position = mid_pos
+		road_building.data = road_data
+		road_building.node = road_node
+		road_building.active = true
+		_bm.placed_buildings.append(road_building)
 	
 	if _gm:
 		_gm.game_notification.emit( "🛤️ ¡Camino trazado!", "info")
@@ -843,9 +842,20 @@ func delete_road(road_idx: int) -> void:
 	"""Eliminar un camino."""
 	if road_idx < 0 or road_idx >= placed_roads.size(): return
 	var road: Dictionary = placed_roads[road_idx]
-	if road["node"] and is_instance_valid(road["node"]):
-		road["node"].queue_free()
+	var road_node = road["node"]
+	if road_node and is_instance_valid(road_node):
+		road_node.queue_free()
+	# B-03 FIX: Limpiar BuildingInstance del BM
+	if _bm:
+		var to_remove = null
+		for b in _bm.placed_buildings:
+			if b.type == "road" and b.node == road_node:
+				to_remove = b
+				break
+		if to_remove:
+			_bm.placed_buildings.erase(to_remove)
 	placed_roads.remove_at(road_idx)
+	_rebuild_road_grid()
 	
 	if _gm:
 		_gm.game_notification.emit( "🗑️ Camino eliminado", "info")
@@ -954,7 +964,7 @@ func _get_mouse_terrain_pos() -> Vector3:
 
 
 ## ═══════════════════════════════════════════════════════════
-##  SERIALIZACIÓN (Save/Load) — Bug #113 fix
+##  SERIALIZACIÓN (Save/Load)
 ## ═══════════════════════════════════════════════════════════
 
 func serialize() -> Array:
@@ -1038,15 +1048,13 @@ func deserialize(data: Array) -> void:
 				"provides": {}, "storage": {},
 				"color": Color(0.55, 0.38, 0.18), "workers": 0,
 			}
-			var building: Dictionary = {
-				"type": "road",
-				"position": mid_pos,
-				"data": road_building_data,
-				"node": road_node,
-				"active": true,
-				"road_points": pts,
-			}
-			_bm.placed_buildings.append(building)
+			var road_building := BuildingInstance.new()
+			road_building.type = "road"
+			road_building.position = mid_pos
+			road_building.data = road_building_data
+			road_building.node = road_node
+			road_building.active = true
+			_bm.placed_buildings.append(road_building)
 	
 	_rebuild_road_grid()
 	if OS.is_debug_build():

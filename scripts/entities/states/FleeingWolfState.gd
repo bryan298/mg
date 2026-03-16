@@ -115,7 +115,7 @@ func _is_safe() -> bool:
 		if not wolf.is_alive: continue
 		var dist: float = hide_pos.distance_to(wolf.global_position)
 		if dist < SAFE_DISTANCE:
-			return false
+			return false  # M-06: early return, solo necesita saber si hay alguno
 	return true
 
 

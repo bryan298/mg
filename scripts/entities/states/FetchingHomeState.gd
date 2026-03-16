@@ -110,9 +110,12 @@ func physics_update(delta: float) -> VillagerState:
 				if left < _amount_carrying:
 					# Logró meter al menos algo
 					if gm_ref:
-						var icon = "🪵"
-						if _resource_type == "food": icon = "🍖"
-						elif _resource_type == "water": icon = "💧"
+						# L-09: diccionario centralizado de iconos
+						const RESOURCE_ICONS: Dictionary = {
+							"food": "🍖", "water": "💧", "wood": "🪵",
+							"stone": "⛏️", "berries": "🫐"
+						}
+						var icon: String = RESOURCE_ICONS.get(_resource_type, "📦")
 						gm_ref.game_notification.emit("%s %s abasteció %s en su hogar" % [icon, villager.villager_name, _resource_type], "info")
 				# Devolvemos lo sobrante al global (ej. techo lleno)
 				if left > 0:
