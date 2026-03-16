@@ -104,7 +104,7 @@ func get_time_string() -> String:
 func get_season_name() -> String:
 	return SEASON_NAMES.get(season, "???")
 
-# Bug #36 fix: método público para obtener hora precisa (incluye fracción)
+
 func get_precise_hour() -> float:
 	var sph: float = day_duration / 24.0
 	if sph <= 0.0: return hour
@@ -169,8 +169,8 @@ func serialize() -> Dictionary:
 		"villagers_died": villagers_died,
 		"game_speed": game_speed,
 		"day_duration": day_duration,
-		"time_acc": _time_acc, # Bug #79 fix
-		"is_game_over": is_game_over, # Bug #79 fix
+		"time_acc": _time_acc,
+		"is_game_over": is_game_over,
 	}
 
 
@@ -179,20 +179,20 @@ func deserialize(data: Dictionary) -> void:
 	hour = data.get("hour", 9.0)
 	season = data.get("season", Season.SPRING)
 	resources = data.get("resources", {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0, "water": 0})
-	# Bug #62 fix: garantizar que water exista (saves viejos pueden no tenerlo)
+	# Garantizar que water exista (saves viejos pueden no tenerlo)
 	if not resources.has("water"):
 		resources["water"] = 0
 	population = data.get("population", 0)
 	max_population = data.get("max_population", 0)
 	villagers_died = data.get("villagers_died", 0)
 	game_speed = data.get("game_speed", 1.0)
-	# Bug #113 fix: nunca cargar partida pausada
+	# Nunca cargar partida pausada
 	if game_speed <= 0.0 and not is_game_over:
 		game_speed = 1.0
 	Engine.time_scale = game_speed if game_speed > 0.0 else 1.0
 	day_duration = data.get("day_duration", 480.0)
-	_time_acc = data.get("time_acc", 0.0) # Bug #79 fix
-	is_game_over = data.get("is_game_over", false) # Bug #79 fix
+	_time_acc = data.get("time_acc", 0.0)
+	is_game_over = data.get("is_game_over", false)
 	resources_changed.emit(resources)
 	population_changed.emit(population)
 

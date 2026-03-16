@@ -57,6 +57,7 @@ var _fog_image: Image
 var _fog_texture: ImageTexture
 @warning_ignore("unused_private_class_variable")
 var _fog_dirty: bool = false # Marca si hay cambios pendientes de enviar a GPU
+@warning_ignore("unused_private_class_variable")
 var _fog_update_timer: float = 0.0
 const FOG_RES: int = 200
 const FOG_REVEAL_RADIUS: int = 12
@@ -148,10 +149,9 @@ func generate_world() -> void:
 	"""Generación asíncrona del mundo. Llamar desde Main.gd con await.
 	Cada fase cede un frame para que el LoadingOverlay se actualice."""
 	
-	# Bug #113 fix: inicializar seed AQUÍ (no en _ready).
-	# Main._ready() setea master_seed ANTES de llamar generate_world().
-	# En _ready() del WorldGenerator, master_seed todavía es 0 porque
-	# los hijos se inicializan antes que el padre en Godot.
+	# Inicializar seed aquí (no en _ready) porque Main setea master_seed
+	# ANTES de llamar generate_world(), y los hijos se inicializan antes
+	# que el padre en Godot.
 	if master_seed == 0:
 		master_seed = int(Time.get_unix_time_from_system() * 1000) % 2147483647
 	seed(master_seed)
@@ -254,7 +254,7 @@ func _emit_progress(phase: String, percent: float) -> void:
 
 func _find_valid_camp_position() -> void:
 	"""Buscar posición para el campamento lejos del agua y bordes."""
-	# Bug #113 fix: si _center ya fue seteado (desde save), no recalcular
+	# Si _center ya fue seteado (desde save), no recalcular
 	var default_center := Vector3(world_size, 0, world_size)
 	if _center.distance_to(default_center) > 1.0:
 		if OS.is_debug_build():
@@ -714,7 +714,7 @@ func _get_trib_width(trib: Dictionary, t: float) -> float:
 func _get_tributary_x(trib: Dictionary, z: float) -> float:
 	var pts: PackedVector2Array = trib.get("points", PackedVector2Array())
 	if pts.is_empty(): return 0.0
-	var pos := Vector2(0.0, z)
+	var _pos := Vector2(0.0, z)
 	var best_x: float = pts[0].x
 	var best_dist: float = INF
 	for pt in pts:
@@ -1085,6 +1085,7 @@ func reveal_at(world_x: float, world_z: float, radius: int = FOG_REVEAL_RADIUS) 
 	_map_helper.reveal_at(world_x, world_z, radius)
 
 # ── Fog reactiva: actualizar solo cuando aldeanos se mueven ──
+@warning_ignore("unused_private_class_variable")
 var _fog_last_positions: Dictionary = {} # villager_name -> Vector2
 
 # DESACTIVADO TEMPORALMENTE — Fog of War

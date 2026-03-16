@@ -301,9 +301,9 @@ static func _add_rotten_plants(container: Node3D, col: Color) -> void:
 
 static func _create_fence(root: Node3D, farm, _world: Node3D) -> void:
 	"""Crear cerca simple alrededor del campo con primitivas."""
-	var size_x: int = farm.get("size_x", 4)
-	var size_z: int = farm.get("size_z", 4)
-	var spacing: float = farm.get("spacing", 1.2)
+	var size_x: int = farm.size_x
+	var size_z: int = farm.size_z
+	var spacing: float = farm.spacing
 	var half_x: float = size_x * spacing * 0.5 + 0.3
 	var half_z: float = size_z * spacing * 0.5 + 0.3
 	

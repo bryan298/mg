@@ -106,8 +106,7 @@ func unstore() -> void:
 
 func consume_one_serving() -> Dictionary:
 	var effects: Dictionary = get_effective_nutrition()
-	# Bug #106 fix: SIEMPRE decrementar quantity en 1 al consumir un serving.
-	# Antes: si servings==1 (berries, apple, etc.), hacía quantity=0 destruyendo el stack entero.
+
 	quantity = maxi(quantity - 1, 0)
 	return effects
 

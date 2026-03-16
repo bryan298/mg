@@ -9,7 +9,7 @@ const _FI = preload("res://scripts/food/FoodItem3D.gd")
 const _FS = preload("res://scripts/food/FoodStorage3D.gd")
 
 var _village_storage = null
-var _gm: Node = null  # PERF-FD1: cached GameManager
+var _gm: Node = null
 var total_spoiled_today: int = 0
 var total_food_eaten: int = 0
 
@@ -36,7 +36,7 @@ func _on_day_changed(_day: int) -> void:
 
 func villager_eat(villager: Node) -> Dictionary:
 	"""Un aldeano intenta comer."""
-	# Bug #23 fix: verificar que el aldeano esté vivo
+
 	if not is_instance_valid(villager) or not villager.is_alive:
 		return {"success": false, "reason": "dead_villager"}
 	
@@ -100,7 +100,7 @@ func _apply_food_effects(villager: Node, food) -> Dictionary:
 	villager.needs.energy += effects.get("energy", 0)
 	villager.needs.health += effects.get("health", 0)
 	villager.needs.happiness += effects.get("happiness", 0)
-	# GAME-4: Efecto de calor de alimentos cocinados (sopa, estofado, etc.)
+
 	var warmth_bonus: float = data.get("warmth", 0.0)
 	if warmth_bonus > 0.0 and "warmth" in villager.needs:
 		villager.needs.warmth = clampf(villager.needs.warmth + warmth_bonus, 0.0, 100.0)
@@ -172,7 +172,7 @@ func get_food_summary_text() -> String:
 	return "🍖%d items | %.0f%% fresco" % [total, fresh]
 
 
-# ═══ Bug #71 fix: Serialización (Save/Load) ═══
+
 
 func serialize() -> Dictionary:
 	var items_data: Array = []

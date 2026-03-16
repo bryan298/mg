@@ -10,7 +10,7 @@ const WOLF_SCRIPT = preload("res://scripts/enemies/Wolf3D.gd")
 var dens: Array[Dictionary] = [] # {position, wolves, max_wolves, base_max}
 var _world: Node3D = null
 var _gm: Node = null
-var _bm: Node = null  # PERF-E2: cached building manager
+var _bm: Node = null
 var _wolf_pool: Array[CharacterBody3D] = [] # Pool de lobos reciclables
 
 var _spawn_timer: float = 30.0 # Primer check a los 30s
@@ -75,7 +75,6 @@ func _ready() -> void:
 
 
 func _create_dens() -> void:
-	# PERF-E2 fix: usar _bm cacheado en vez de re-buscar Services
 	var bm = _bm
 	
 	var camp_pos: Vector3 = Vector3.ZERO
@@ -186,7 +185,7 @@ func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 
 	var wolf: CharacterBody3D = null
 	
-	# Bug #32 fix: solo reciclar lobos del MISMO tipo para preservar modelo visual
+	# Solo reciclar lobos del MISMO tipo para preservar modelo visual
 	var pool_match_idx: int = -1
 	for i in range(_wolf_pool.size()):
 		if is_instance_valid(_wolf_pool[i]) and _wolf_pool[i].wolf_type == wolf_type:
@@ -205,7 +204,6 @@ func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 		wolf.den_pos = den["position"]
 		wolf.collision_layer = 4
 		wolf.scale = Vector3.ONE # Reiniciar escala (se hizo 0 al morir)
-		# ESC-E1 fix: usar función centralizada en vez de stats duplicados
 		wolf.apply_type_stats()
 		# Reiniciar timers y cache
 		wolf._chase_timer = 0.0
@@ -216,7 +214,7 @@ func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 		wolf._attack_cooldown = 0.0
 		wolf._state_timer = randf_range(2.0, 5.0)
 		wolf._roam_timer = randf_range(3.0, 8.0)
-		# Bug #10 fix: reiniciar variables de IA avanzada
+
 		wolf._stalk_pause_timer = 0.0
 		wolf._circle_angle = 0.0
 		wolf._circle_direction = [-1.0, 1.0][randi() % 2]
@@ -234,7 +232,6 @@ func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 	wolf.global_position = den["position"] + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
 	if _world:
 		wolf.global_position.y = _world.get_height(wolf.global_position.x, wolf.global_position.z)
-	# BUG-N4 fix: asegurar que el lobo esté en el grupo "wolves" al spawnearlo
 	if not wolf.is_in_group("wolves"):
 		wolf.add_to_group("wolves")
 	
@@ -283,7 +280,7 @@ func _process(delta: float) -> void:
 
 
 func _recycle_dead_wolves() -> void:
-	const MAX_POOL_SIZE: int = 10 # Bug #48 fix: limitar pool para evitar memory leak
+	const MAX_POOL_SIZE: int = 10
 	for den in dens:
 		var alive: Array[CharacterBody3D] = []
 		for w in den["wolves"]:
@@ -296,7 +293,6 @@ func _recycle_dead_wolves() -> void:
 				w.set_process(false)
 				w.collision_layer = 0
 				w.velocity = Vector3.ZERO
-				# BUG-N4 fix: remover del grupo para que EntityTracker no lo procese
 				if w.is_in_group("wolves"):
 					w.remove_from_group("wolves")
 				if w not in _wolf_pool:

@@ -47,6 +47,7 @@ var _tip_lbl: Label = null
 var _is_active: bool = false
 var _bar_max_width: float = 460.0
 var _shimmer_offset: float = 0.0
+var _bar_tween: Tween = null
 
 # Ornamentos decorativos
 var _left_ornament: Label = null
@@ -108,11 +109,13 @@ func _update_progress(phase: String, percent: float) -> void:
 	if _percent_lbl: _percent_lbl.text = "%d%%" % int(percent * 100)
 	if _bar_fill:
 		var target_w: float = clampf(percent, 0.0, 1.0) * _bar_max_width
-		# Animar la barra suavemente
-		var tween := create_tween()
-		tween.set_ease(Tween.EASE_OUT)
-		tween.set_trans(Tween.TRANS_CUBIC)
-		tween.tween_property(_bar_fill, "size:x", target_w, 0.3)
+		# Cancelar tween anterior para evitar acumulación
+		if _bar_tween and _bar_tween.is_valid():
+			_bar_tween.kill()
+		_bar_tween = create_tween()
+		_bar_tween.set_ease(Tween.EASE_OUT)
+		_bar_tween.set_trans(Tween.TRANS_CUBIC)
+		_bar_tween.tween_property(_bar_fill, "size:x", target_w, 0.3)
 
 
 func _randomize_background() -> void:

@@ -2,7 +2,7 @@ class_name JobRegistry
 extends RefCounted
 ## ═══════════════════════════════════════════════════════════
 ##  JobRegistry.gd — Registro centralizado de profesiones
-##  ESC-3: Para agregar un nuevo job, solo hay que añadir una entrada aquí.
+##  Para agregar un nuevo job, solo hay que añadir una entrada aquí.
 ##  VillagerDecision y DepositingState consultan este registro.
 ## ═══════════════════════════════════════════════════════════
 

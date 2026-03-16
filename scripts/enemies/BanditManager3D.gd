@@ -203,15 +203,18 @@ func _get_spawn_position() -> Vector3:
 
 func _cleanup_dead() -> void:
 	"""Limpiar bandidos muertos/inválidos."""
-	var alive: Array[CharacterBody3D] = []
+	var keep: Array[CharacterBody3D] = []
 	for b in active_bandits:
-		if is_instance_valid(b) and b.is_alive:
-			alive.append(b)
-		elif is_instance_valid(b) and not b.is_alive:
-			# Esperar un poco antes de limpiar
-			if not b.visible:
-				b.queue_free()
-	active_bandits = alive
+		if not is_instance_valid(b):
+			continue  # Nodo inválido, descartar
+		if b.is_alive:
+			keep.append(b)
+		elif not b.visible:
+			b.queue_free()
+		else:
+			# Aún tiene animación visible, mantener en lista
+			keep.append(b)
+	active_bandits = keep
 
 
 func get_bandit_count() -> int:
@@ -270,7 +273,6 @@ func deserialize(data: Dictionary) -> void:
 		))
 		bandit.set("health", bd.get("health", 50.0))
 		bandit.set("max_health", bd.get("max_health", bd.get("health", 50.0)))
-		# BUG-NEW2 fix: restaurar estado del bandido (APPROACHING, FIGHTING, FLEEING, etc.)
 		bandit.set("state", bd.get("state", 0))
 		
 		add_child(bandit)

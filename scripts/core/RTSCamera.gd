@@ -17,7 +17,7 @@ extends Node3D
 
 var _zoom_target: float = 30.0
 var _is_rotating: bool = false
-var _world_limit: float = 510.0 # Se actualiza dinámicamente
+
 var _world_center: Vector2 = Vector2(175, 175)
 var _island_cam_radius: float = 140.0 # Radio máximo de movimiento de cámara
 
@@ -32,7 +32,6 @@ func _ready() -> void:
 	if not world:
 		world = get_node_or_null("/root/Main/WorldGenerator")
 	if world:
-		_world_limit = world.world_size * 2.0 + 10.0
 		_world_center = Vector2(world.world_size, world.world_size) # Centro del mapa
 		_island_cam_radius = world.world_size * 2.0 * 0.34 # Limitar al radio de la isla
 		# Posicionar cámara sobre el campamento

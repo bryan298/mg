@@ -2,8 +2,7 @@ class_name MovementUtils
 extends RefCounted
 ## ═══════════════════════════════════════════════════════════
 ##  MovementUtils.gd — Funciones estáticas reutilizables de movimiento
-##  OPT-4 fix: centralizar water avoidance que estaba duplicada en
-##  Wolf3D, Deer3D y potencialmente otros archivos.
+##  Centraliza water avoidance compartido entre Wolf3D, Deer3D, etc.
 ## ═══════════════════════════════════════════════════════════
 
 

@@ -224,7 +224,7 @@ func toggle_alarm() -> void:
 
 func _auto_recruit_militia() -> void:
 	"""Reclutar aldeanos disponibles hasta llenar los slots del cuartel.
-	GAMEPLAY fix: priorizar aldeanos mejor equipados para mayor efectividad."""
+	Priorizar aldeanos mejor equipados para mayor efectividad."""
 	if not _vm: return
 	
 	# Recolectar candidatos elegibles
@@ -270,7 +270,6 @@ func _civilians_flee() -> void:
 		# Solo alterar a los que están al aire libre
 		if v.state in [v.State.SLEEPING, v.State.HIDING, v.State.FLEEING_WOLF, v.State.WALKING_HOME]:
 			continue
-		# BUG-C1 fix: usar _change_state() para transición atómica (libera reservas, pilas, árboles)
 		v._target_pos = v.home_pos if v.home_pos != Vector3.ZERO else _camp_pos
 		v._change_state(WALKING_HOME_STATE.new(v))
 

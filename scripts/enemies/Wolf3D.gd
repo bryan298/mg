@@ -20,7 +20,7 @@ var wolf_type: String = "normal"
 
 var state: WolfState = WolfState.IDLE_AT_DEN
 var health: float = 60.0
-var max_health: float = 60.0 # Bug #86 fix: era const, ahora var para variar por tipo
+var max_health: float = 60.0
 var speed: float = 2.5
 var damage: float = 8.0
 
@@ -39,15 +39,8 @@ var is_alive: bool = true
 var _world: Node3D = null
 var _main: Node = null
 var _gm: Node = null
-@warning_ignore("unused_private_class_variable")  # WolfCombat
-var _vm: Node = null
-@warning_ignore("unused_private_class_variable")  # WolfCombat
-var _fm: Node = null
-@warning_ignore("unused_private_class_variable")  # WolfCombat
-var _tm: Node = null
+var vm: Node = null
 var _bm: Node = null
-@warning_ignore("unused_private_class_variable")  # WolfCombat
-var _bpm: Node = null
 var _model: Node3D = null
 var _anim_player: AnimationPlayer = null
 var _current_anim: String = ""
@@ -85,16 +78,13 @@ func _ready() -> void:
 	# Inyectar servicios (centralizado)
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.inject(self, {"_gm": "game_manager", "_vm": "villager_manager",
-			"_fm": "food_manager", "_tm": "tree_manager", "_bm": "building_manager",
-			"_bpm": "build_placement"})
+		svc.inject(self, {"_gm": "game_manager", "vm": "villager_manager",
+			"_bm": "building_manager"})
 	else:
 		_gm = get_node_or_null("/root/GameManager3D")
 	_main = get_node_or_null("/root/Main")
 	
-	_combat = WolfCombat.new(self )
-	
-	# ESC-E1 fix: stats centralizados en una función reutilizable
+	_combat = WolfCombat.new(self)
 	apply_type_stats()
 	
 	collision_layer = 4
@@ -217,7 +207,7 @@ func _physics_process(delta: float) -> void:
 	# ── Forzar velocity.y = 0 siempre (movimiento horizontal puro) ──
 	velocity.y = 0.0
 	
-	# Safety
+
 	if not velocity.is_finite():
 		velocity = Vector3.ZERO
 	
@@ -496,7 +486,6 @@ func _run_state(delta: float) -> void:
 				_start_roaming()
 		
 		WolfState.ATTACKING:
-			# BUG-C6 fix: validar target ANTES de acceder a sus propiedades
 			if not _is_target_valid():
 				_start_roaming()
 				return
@@ -621,8 +610,6 @@ func _do_attack() -> void: _combat.do_attack()
 ##  STATS CENTRALIZADOS
 ## ═══════════════════════════════════════════════════════════
 
-## ESC-E1: fuente única de stats por tipo de lobo.
-## Usado por Wolf3D._ready() y WolfManager3D._spawn_wolf_at_den().
 func apply_type_stats() -> void:
 	match wolf_type:
 		"alpha":
@@ -638,7 +625,7 @@ func apply_type_stats() -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func take_damage(amount: float) -> void:
-	health = maxf(health - amount, 0.0) # Bug #114 fix: clamp a 0
+	health = maxf(health - amount, 0.0)
 	if health <= 0.0:
 		_combat.die()
 	elif health / max_health < FLEE_THRESHOLD:
@@ -680,14 +667,13 @@ func _get_aggression() -> float:
 func _update_village_center() -> void:
 	"""Calcular centro aproximado de la aldea (promedio de edificios)."""
 	if not _bm: return
-	if not _bm.has_method("get") and not ("placed_buildings" in _bm): return
-	var buildings: Array = _bm.placed_buildings if "placed_buildings" in _bm else []
+	if not ("placed_buildings" in _bm): return
+	var buildings: Array = _bm.placed_buildings
 	if buildings.is_empty(): return
 	
 	var sum := Vector3.ZERO
 	var count: int = 0
 	for b in buildings:
-		if not b is Dictionary: continue
 		if b.active:
 			var pos = b.position
 			if pos is Vector3:

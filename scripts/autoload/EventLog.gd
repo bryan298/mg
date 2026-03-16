@@ -16,7 +16,7 @@ var _gm: Node = null
 
 func _ready() -> void:
 	await get_tree().process_frame
-	# PERF-A2 fix: was triple get_node_or_null in one line
+
 	var svc = get_node_or_null("/root/Services")
 	_gm = svc.game_manager if svc and svc.game_manager else get_node_or_null("/root/GameManager3D")
 

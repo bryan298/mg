@@ -70,12 +70,12 @@ func _handle_overflow(leftover: int) -> void:
 
 ## Encontrar el edificio de almacenamiento (storehouse/granary) más cercano.
 ## Retorna el building reference o un diccionario vacío si no hay.
-func _find_storage(hut_pos: Vector3):
+func _find_storage(_hut_pos: Vector3):
 	return {}
 
 ## Depositar en el almacenamiento final (storehouse/granary).
 ## Retorna la cantidad efectivamente depositada.
-func _deposit_to_storage(storage, amount: int) -> int:
+func _deposit_to_storage(_storage, _amount: int) -> int:
 	return 0
 
 ## Texto de notificación para depósito en almacenamiento
@@ -253,7 +253,7 @@ func physics_update(delta: float) -> VillagerState:
 # ═══════════════════════════════════════════════════════════
 
 func _phase_search() -> VillagerState:
-	var work_pos: Vector3 = _get_work_center()
+	var _work_pos: Vector3 = _get_work_center()
 	
 	# ¿Hay que transportar al almacén?
 	if _should_transport():

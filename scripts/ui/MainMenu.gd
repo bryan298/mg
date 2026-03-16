@@ -27,7 +27,7 @@ var _load_slots_container: VBoxContainer = null
 var _load_panel: PanelContainer = null
 var _options_panel: PanelContainer = null
 var _main_menu_container: Control = null
-var _tween_active: Dictionary = {}
+
 
 
 func _ready() -> void:

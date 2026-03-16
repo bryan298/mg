@@ -20,7 +20,7 @@ func _init(gm: Node) -> void:
 
 
 func _get_bm():
-	# PERF-A4: cache building manager reference
+	# Cachear referencia al building manager
 	if is_instance_valid(_bm_cached): return _bm_cached
 	var svc = _gm.get_node_or_null("/root/Services") if _gm else null
 	if svc and svc.building_manager:

@@ -184,7 +184,7 @@ func _physics_process(delta: float) -> void:
 	if not velocity.is_finite():
 		velocity = Vector3.ZERO
 	
-	# BUG-D3 fix: solo mover horizontalmente en frames de AI (mismo patrón que Wolf BUG-A1)
+
 	if is_ai_frame:
 		move_and_slide()
 	else:
@@ -320,7 +320,7 @@ func _do_attack() -> void:
 	if _target.has_method("take_damage"):
 		_target.take_damage(dmg)
 	elif _target is Villager3D:
-		# BUG-D1 fix: usar la misma ruta que lobos para matar aldeanos
+
 		_target.needs.health = maxf(_target.needs.health - dmg, 0.0)
 		if _target.needs.health <= 0:
 			if _target.has_method("_die"):
@@ -435,7 +435,6 @@ func _steal_from_building() -> void:
 	
 	for res in pantry:
 		if stolen >= max_steal: break
-		# BUG-D4 fix: no robar claves de reserva internas
 		if str(res).begins_with("reserved"): continue
 		var available: int = pantry.get(res, 0)
 		if available > 0:
@@ -444,7 +443,7 @@ func _steal_from_building() -> void:
 			loot[res] = loot.get(res, 0) + take
 			stolen += take
 	
-	# GAMEPLAY: si es un almacén, también robar del pool global
+	# Si es un almacén, también robar del pool global
 	var btype: String = _target_building.type
 	if btype in ["storehouse", "granary"] and _gm and stolen < max_steal:
 		for res_key in ["wood", "stone", "food"]:
@@ -509,7 +508,7 @@ func _find_nearest_villager() -> Node:
 	
 	for v in villagers:
 		if not is_instance_valid(v) or not v.is_alive: continue
-		# BUG-14 fix: sincronizar exclusiones con WolfCombat.detect_prey()
+
 		if v.state in [v.State.HIDING, v.State.SLEEPING,
 				v.State.MILITIA_RETREATING, v.State.WALKING_HOME]: continue
 		var d: float = global_position.distance_to(v.global_position)
@@ -595,7 +594,10 @@ func _attack_palisade(wall: Dictionary) -> void:
 			collapse_tween.tween_property(wall_node, "scale", Vector3.ONE * 0.01, 0.8)
 			collapse_tween.tween_callback(func(): wall_node.queue_free())
 		
+
 		if _bm:
+			if _bm.has_method("_index_remove"):
+				_bm._index_remove(wall)
 			_bm.placed_buildings.erase(wall)
 		
 		if _gm:

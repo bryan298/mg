@@ -54,7 +54,7 @@ var _stump_scenes: Array[PackedScene] = []
 var _falling_trees: Array[int] = [] # Índices de árboles cayendo
 var _regrowing_stumps: Array[int] = [] # Índices de tocones regenerándose
 
-# OPT-1: Spatial hash grid para búsquedas O(1) de árboles
+# Spatial hash grid para búsquedas O(1) de árboles
 const TREE_GRID_CELL: float = 20.0  # Tamaño de celda del grid
 var _tree_grid: Dictionary = {}  # Vector2i -> Array[int] (índices de árboles vivos)
 
@@ -136,7 +136,7 @@ func _initialize_tree_data() -> void:
 				"stump_node": null,
 			})
 	
-	# OPT-1: construir grid spatial una vez
+	# Construir grid spatial una vez
 	_rebuild_tree_grid()
 	
 	if OS.is_debug_build():
@@ -242,7 +242,7 @@ func harvest_tree(tree_index: int) -> Dictionary:
 	tree.fall_timer = 0.0
 	tree.fall_direction = randf() * TAU # Dirección aleatoria
 	_falling_trees.append(tree_index)
-	# OPT-1: remover del grid al talar
+	# Remover del grid al talar
 	_update_grid_for_tree(tree_index, false)
 	
 	# Calcular yield y almacenarlo para _finish_harvest
@@ -309,11 +309,11 @@ func _regrow_tree(tree_index: int) -> void:
 	# Restaurar a tamaño completo después
 	# (TODO: animación gradual de crecimiento)
 	tree.status = "alive"
-	# OPT-1: re-agregar al grid al regenerar
+	# Re-agregar al grid al regenerar
 	_update_grid_for_tree(tree_index, true)
 	
 	# Restaurar transform original después de un momento
-	# Bug #31 fix: guard contra scene changes durante el await
+	# Guard contra scene changes durante el await
 	if not is_inside_tree(): return
 	await get_tree().create_timer(2.0).timeout
 	if not is_inside_tree(): return

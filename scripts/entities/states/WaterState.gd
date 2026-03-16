@@ -45,7 +45,11 @@ func physics_update(delta: float) -> VillagerState:
 					if dist < 5.0: # Está en casa
 						at_home = true
 						if home_pantry.get("water", 0) > 0:
-							home_pantry["water"] -= 1
+							var bm = get_bm()
+							if bm and bm.has_method("consume_pantry_resource"):
+								bm.consume_pantry_resource(villager.home_ref, "water", 1)
+							else:
+								home_pantry["water"] -= 1
 							drank_from_home = true
 				
 				# Si no bebió de casa, intentar consumir del recurso global (pozo)

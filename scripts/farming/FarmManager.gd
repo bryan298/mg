@@ -47,8 +47,8 @@ enum PlotState {
 var farms: Array = []  # Array[FarmInstance]
 var seeds: Dictionary = {}     # Inventario de semillas: {"wheat": 8, "carrot": 6, ...}
 var _world: Node3D = null
-var _gm: Node = null   # PERF-F1: cached GameManager
-var _ws: Node = null   # PERF-F1: cached WeatherSystem
+var _gm: Node = null
+var _ws: Node = null
 var _initialized: bool = false
 var _deserializing: bool = false
 var _visual_timer: float = 0.0

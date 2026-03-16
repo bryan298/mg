@@ -5,10 +5,11 @@ extends Node
 ##  Provee detección espacial O(1) en vez de O(n).
 ## ═══════════════════════════════════════════════════════════
 
-# ── Listas cacheadas (se actualizan cada 0.3s) ──
+# ── Listas cacheadas (se actualizan cada 0.25s) ──
 var villagers: Array = []
 var wolves: Array = []
 var deer: Array = []
+var bandits: Array = []
 
 # ── Spatial hash grid ──
 const CELL_SIZE: float = 20.0 # 20×20 unidades por celda
@@ -24,10 +25,10 @@ func _process(delta: float) -> void:
 	villagers = get_tree().get_nodes_in_group("villagers")
 	wolves = get_tree().get_nodes_in_group("wolves")
 	deer = get_tree().get_nodes_in_group("deer")
+	bandits = get_tree().get_nodes_in_group("bandits")
 	
 	# Actualización incremental del spatial hash
-	# En lugar de _grid.clear(), solo movemos entidades cuya celda cambió
-	var all_current: Dictionary = {} # entity_id -> true (para detectar removidos)
+	var all_current: Dictionary = {}
 	
 	for entity in villagers:
 		if is_instance_valid(entity) and entity.is_alive:
@@ -39,6 +40,10 @@ func _process(delta: float) -> void:
 			all_current[entity.get_instance_id()] = true
 	for entity in deer:
 		if is_instance_valid(entity) and entity.is_alive:
+			_update_entity(entity)
+			all_current[entity.get_instance_id()] = true
+	for entity in bandits:
+		if is_instance_valid(entity) and "is_alive" in entity and entity.is_alive:
 			_update_entity(entity)
 			all_current[entity.get_instance_id()] = true
 	
@@ -70,7 +75,7 @@ func _update_entity(entity: Node) -> void:
 	# Insertar en celda nueva
 	if not _grid.has(new_cell):
 		_grid[new_cell] = []
-	# Bug #19 fix: evitar duplicados en la celda
+
 	if entity not in _grid[new_cell]:
 		_grid[new_cell].append(entity)
 	_entity_cells[eid] = new_cell
@@ -103,7 +108,7 @@ func _insert(entity: Node) -> void:
 
 
 func _pos_to_cell(pos: Vector3) -> Vector2i:
-	# Bug #80 fix: usar floori para coordenadas negativas correctas
+
 	return Vector2i(floori(pos.x / CELL_SIZE), floori(pos.z / CELL_SIZE))
 
 

@@ -26,7 +26,7 @@ func add_food(food_id: String, qty: int = 1) -> int:
 	if get_total_items() >= capacity: return 0
 	var space: int = capacity - get_total_items()
 	var actual_qty: int = mini(qty, space)
-	# Bug #60 fix: solo apilar con items MUY frescos (>= 80%), no con items rancios
+	# Solo apilar con items frescos (≥ 80%)
 	for item in items:
 		if item.food_id == food_id and item.freshness >= 80.0:
 			item.quantity += actual_qty

@@ -25,7 +25,7 @@ func _ready() -> void:
 			seed(save_seed)
 			if OS.is_debug_build():
 				print("[Main] 🔄 Cargando partida — Seed restaurado: %d" % save_seed)
-		# Bug #113 fix: restaurar posición del centro del campamento
+		# Restaurar posición del centro del campamento
 		var save_center: Vector3 = sm.get_save_center(sm._pending_load_slot)
 		if save_center != Vector3.ZERO:
 			world_generator._center = save_center
@@ -73,7 +73,7 @@ func _ready() -> void:
 	
 	if is_loading_save:
 		# ── CARGA DE PARTIDA ──
-		# Bug #113 fix: NO llamar bm.initialize() al cargar partida.
+		# NO llamar bm.initialize() al cargar partida.
 		# initialize() registra un campamento nuevo, causando duplicados y
 		# desplazando todos los home_building_idx de los aldeanos.
 		# Solo inicializar la referencia al mundo (necesaria para get_height).
@@ -158,42 +158,42 @@ func _spawn_starting_piles() -> void:
 	camp_pos.y = world_generator.get_height(camp_pos.x, camp_pos.z)
 	
 	# ═══ MATERIALES — lo que excede el cap del camp (460 de 500) ═══
-	_create_pile("🪵", "wood", 120, camp_pos + Vector3(-5.0, 0, 2.0))
-	_create_pile("🪵", "wood", 120, camp_pos + Vector3(-4.0, 0, 4.0))
-	_create_pile("🪵", "wood", 120, camp_pos + Vector3(-6.0, 0, 4.5))
-	_create_pile("🪵", "wood", 100, camp_pos + Vector3(-3.5, 0, 6.0))
-	_create_pile("🪨", "stone", 120, camp_pos + Vector3(5.0, 0, 2.0))
-	_create_pile("🪨", "stone", 120, camp_pos + Vector3(4.0, 0, 4.0))
-	_create_pile("🪨", "stone", 120, camp_pos + Vector3(6.0, 0, 4.5))
-	_create_pile("🪨", "stone", 100, camp_pos + Vector3(3.5, 0, 6.0))
+	create_pile("🪵", "wood", 120, camp_pos + Vector3(-5.0, 0, 2.0))
+	create_pile("🪵", "wood", 120, camp_pos + Vector3(-4.0, 0, 4.0))
+	create_pile("🪵", "wood", 120, camp_pos + Vector3(-6.0, 0, 4.5))
+	create_pile("🪵", "wood", 100, camp_pos + Vector3(-3.5, 0, 6.0))
+	create_pile("🪨", "stone", 120, camp_pos + Vector3(5.0, 0, 2.0))
+	create_pile("🪨", "stone", 120, camp_pos + Vector3(4.0, 0, 4.0))
+	create_pile("🪨", "stone", 120, camp_pos + Vector3(6.0, 0, 4.5))
+	create_pile("🪨", "stone", 100, camp_pos + Vector3(3.5, 0, 6.0))
 	
 	# ═══ COMIDA (~300 total) ═══
-	_create_pile("🫐", "berries", 50, camp_pos + Vector3(-3.0, 0, -3.5))
-	_create_pile("🍎", "apple", 50, camp_pos + Vector3(0.0, 0, -4.5))
-	_create_pile("🍖", "cooked_meat", 60, camp_pos + Vector3(3.0, 0, -3.5))
-	_create_pile("🥕", "vegetable", 70, camp_pos + Vector3(-2.0, 0, -5.5))
-	_create_pile("🍞", "bread", 70, camp_pos + Vector3(2.0, 0, -5.5))
+	create_pile("🫐", "berries", 50, camp_pos + Vector3(-3.0, 0, -3.5))
+	create_pile("🍎", "apple", 50, camp_pos + Vector3(0.0, 0, -4.5))
+	create_pile("🍖", "cooked_meat", 60, camp_pos + Vector3(3.0, 0, -3.5))
+	create_pile("🥕", "vegetable", 70, camp_pos + Vector3(-2.0, 0, -5.5))
+	create_pile("🍞", "bread", 70, camp_pos + Vector3(2.0, 0, -5.5))
 	
 	if OS.is_debug_build():
 		print("[Main] 📦 Pilas en suelo: 🪵460 🪨460 + comida ~300")
 
 
-func _create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> void:
+func create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> void:
+	"""Crear una pila de recursos visible en el mundo. Usado por Main y SaveManager."""
 	var pile := Node3D.new()
 	pile.name = "Pile_%s" % res_type
 	if world_generator:
 		pos.y = world_generator.get_height(pos.x, pos.z)
 	pile.position = pos
 	
-	# Metadata para que los aldeanos la encuentren
 	pile.set_meta("resource_pile", true)
 	pile.add_to_group("resource_piles")
 	pile.set_meta("resource_type", res_type)
 	pile.set_meta("resource_amount", amount)
 	pile.set_meta("pile_icon", icon)
+	pile.set_meta("spawn_time", Time.get_ticks_msec() / 1000.0)
 	
-	# Modelos GLB para cada tipo de recurso
-	var model_paths: Dictionary = {
+	const MODEL_PATHS: Dictionary = {
 		"wood": "res://assets/resources/wood_pile.glb",
 		"stone": "res://assets/resources/stone_pile.glb",
 		"berries": "res://assets/resources/berries_pile.glb",
@@ -203,42 +203,35 @@ func _create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> 
 		"vegetable": "res://assets/resources/vegetable_pile.glb",
 		"bread": "res://assets/resources/bread_pile.glb",
 	}
+	const SCALE_MAP: Dictionary = {"wood": 1.5, "stone": 1.3}
+	const FALLBACK_COLORS: Dictionary = {
+		"wood": Color(0.45, 0.3, 0.15),
+		"stone": Color(0.5, 0.5, 0.52),
+		"berries": Color(0.4, 0.15, 0.5),
+		"apple": Color(0.8, 0.2, 0.15),
+		"cooked_meat": Color(0.6, 0.3, 0.15),
+		"vegetable": Color(0.3, 0.6, 0.2),
+		"bread": Color(0.7, 0.55, 0.3),
+	}
 	
-	var model_path: String = model_paths.get(res_type, "")
+	var model_path: String = MODEL_PATHS.get(res_type, "")
 	if model_path != "" and ResourceLoader.exists(model_path):
 		var packed: PackedScene = load(model_path)
 		if packed:
 			var model: Node3D = packed.instantiate()
-			# Escala según tipo
-			var scale_val: float = 1.2
-			match res_type:
-				"wood": scale_val = 1.5
-				"stone": scale_val = 1.3
-				_: scale_val = 1.2 # Comida
-			model.scale = Vector3.ONE * scale_val
+			model.scale = Vector3.ONE * SCALE_MAP.get(res_type, 1.2)
 			pile.add_child(model)
 	else:
-		# Fallback: primitiva simple
 		var item := MeshInstance3D.new()
 		var mesh := SphereMesh.new()
 		mesh.radius = 0.1
 		item.mesh = mesh
 		item.position.y = 0.1
 		var mat := StandardMaterial3D.new()
-		var food_colors: Dictionary = {
-			"berries": Color(0.4, 0.15, 0.5),
-			"apple": Color(0.8, 0.2, 0.15),
-			"cooked_meat": Color(0.6, 0.3, 0.15),
-			"vegetable": Color(0.3, 0.6, 0.2),
-			"bread": Color(0.7, 0.55, 0.3),
-			"wood": Color(0.45, 0.3, 0.15),
-			"stone": Color(0.5, 0.5, 0.52),
-		}
-		mat.albedo_color = food_colors.get(res_type, Color(0.5, 0.4, 0.3))
+		mat.albedo_color = FALLBACK_COLORS.get(res_type, Color(0.5, 0.4, 0.3))
 		item.material_override = mat
 		pile.add_child(item)
 	
-	# Etiqueta con icono y cantidad
 	var lbl := Label3D.new()
 	lbl.name = "Label"
 	lbl.text = "%s ×%d" % [icon, amount]

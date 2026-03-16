@@ -6,7 +6,7 @@ extends RefCounted
 ## ═══════════════════════════════════════════════════════════
 
 var h: Variant # Referencia al HUD3D
-# PERF-U1 fix: cachear servicios una vez en vez de 40+ get_node_or_null
+# Servicios cacheados (evita get_node_or_null repetido)
 var _gm: Node = null
 var _bm: Node = null
 var _vm: Node = null
@@ -115,7 +115,7 @@ func refresh_building_info(building) -> void:
 
 
 func _build_camp_status(parts: Array[String], building) -> void:
-	var gm = _gm  # PERF-U1 + BUG-U2 fix: was 4x get_node_or_null with copy-paste bug
+	var gm = _gm
 	if gm:
 		parts.append("")
 		parts.append("━━━ 📦 Materias Primas ━━━")
@@ -612,7 +612,7 @@ func _on_toggle_night_guard(building) -> void:
 		else:
 			gm.game_notification.emit("😴 Guardia nocturna desactivada", "info")
 	
-	# BUG-U1 fix: solo llamar _show_building_info (que internamente llama show_building_info)
+	# Refrescar panel completo del edificio
 	h._show_building_info(building)
 
 

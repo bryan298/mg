@@ -11,7 +11,7 @@ extends Node
 signal rock_mined(deposit_index: int, resource_type: String, amount: int)
 signal deposit_depleted(deposit_index: int)
 
-# DEAD-W4 fix: preload textures de iconos
+# Texturas de iconos para marcadores de depósito
 const _ICON_STONE = preload("res://assets/ui/icons/deposit_stone.png")
 const _ICON_IRON = preload("res://assets/ui/icons/deposit_iron.png")
 const _ICON_GOLD = preload("res://assets/ui/icons/deposit_gold.png")
@@ -187,7 +187,7 @@ func _create_markers() -> void:
 			marker.queue_free()
 	_markers.clear()
 	
-	# DEAD-W4 fix: usar preloaded textures
+	# Iconos por tipo de mineral
 	var icon_textures: Dictionary = {
 		MineralType.STONE: _ICON_STONE,
 		MineralType.IRON: _ICON_IRON,
@@ -266,7 +266,7 @@ func update_marker(deposit_index: int) -> void:
 
 
 
-# DEAD-W1: _roll_mineral_type() eliminada — reemplazada por _roll_mineral_type_by_distance()
+
 
 func _roll_mineral_type_by_distance(dist: float) -> MineralType:
 	"""Tipo de mineral según distancia al campamento.

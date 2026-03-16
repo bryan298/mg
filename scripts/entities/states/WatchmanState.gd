@@ -65,6 +65,8 @@ func enter() -> void:
 
 
 func exit() -> void:
+	# H-12 FIX: Restaurar colisiones al bajar
+	_set_collision_enabled(true)
 	# C-04: Restaurar posición Y usando terreno real (no valor cacheado que puede ser incorrecto)
 	if villager._world and villager._world.has_method("get_height"):
 		villager.global_position.y = villager._world.get_height(
@@ -126,6 +128,8 @@ func _phase_climbing(delta: float) -> VillagerState:
 		villager.global_position.z = villager._target_pos.z
 		villager.global_position.y += _tower_top_y
 		villager.velocity = Vector3.ZERO
+		# H-12 FIX: Desactivar colisiones para que physics no empuje al vigía
+		_set_collision_enabled(false)
 		
 		phase = Phase.GUARDING
 		villager.state = villager.State.WATCHMAN_GUARDING
@@ -313,3 +317,11 @@ func _remove_alert_icon() -> void:
 	if _alert_icon and is_instance_valid(_alert_icon):
 		_alert_icon.queue_free()
 	_alert_icon = null
+
+
+func _set_collision_enabled(enabled: bool) -> void:
+	"""Activar/desactivar collision shape del CharacterBody3D."""
+	for child in villager.get_children():
+		if child is CollisionShape3D:
+			child.disabled = not enabled
+			break

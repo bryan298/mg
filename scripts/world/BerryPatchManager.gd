@@ -7,7 +7,7 @@ extends Node
 signal berries_harvested(patch_index: int, amount: int)
 signal season_changed(season: String)
 
-# DEAD-W3 fix: preload textura de icono
+# Textura de icono para marcadores de bayas
 const _BERRY_ICON = preload("res://assets/ui/icons/deposit_berry.png")
 
 # ── Estaciones ────────────────────────────────────────────
@@ -167,7 +167,7 @@ func _create_berry_visuals(patch_idx: int) -> void:
 			patch["berry_spheres"].append(berry)
 
 
-# BUG-W2 fix: eliminado _process vacío (Godot lo llama cada frame aún con pass)
+
 
 
 func _on_global_season_changed(new_season_idx: int, _old_season: int) -> void:

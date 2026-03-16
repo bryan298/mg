@@ -4,7 +4,7 @@ extends CanvasLayer
 ##  La estructura visual está definida en scenes/HUD.tscn
 ## ═══════════════════════════════════════════════════════════
 
-# DEAD-U1/U2 fix: preload assets en vez de load() en runtime
+# Preload de assets usados frecuentemente
 const _SelectionMgrClass = preload("res://scripts/ui/SelectionManager.gd")
 var _cinzel_font = preload("res://assets/fonts/Cinzel.ttf")
 
@@ -87,7 +87,7 @@ var _combat_bandits_lbl: Label = null
 var _combat_wave_lbl: Label = null
 var _combat_alarm_btn: Button = null
 var _alarm_flash_timer: float = 0.0
-# PERF-U3 fix: cache combat panel node refs (no cambian)
+# Cache de nodos de combate (no cambian)
 var _alarm_system: Node = null
 var _bandit_manager: Node = null
 
@@ -110,6 +110,8 @@ var _tracking_threads: Array = []  # [{"mesh": MeshInstance3D, "villager": Node,
 
 # ── Pre-created StyleBox (evita GC allocations en hover) ──
 var _card_style_normal: StyleBoxFlat = null
+var _build_btn_style: StyleBoxFlat = null
+var _build_btn_hover_style: StyleBoxFlat = null
 var _card_style_hover: StyleBoxFlat = null
 
 # ── Menú Pausa / Log (delegado a helper) ───────────────
@@ -167,10 +169,10 @@ func _ready() -> void:
 	_selection_mgr.name = "SelectionManager"
 	add_child(_selection_mgr)
 	
-	# PERF-U1: cachear servicios en panel helper (ya existen los nodos)
+	# Cachear servicios en panel helper
 	_panel_helper.cache_services()
 	
-	# PERF-U3: cachear nodos de combate
+	# Cachear nodos de combate
 	_alarm_system = get_node_or_null("/root/Main/AlarmSystem")
 	_bandit_manager = get_node_or_null("/root/Main/BanditManager")
 	
@@ -553,7 +555,7 @@ func _build_combat_panel() -> void:
 
 func _refresh_combat_panel(_delta: float) -> void:
 	"""Actualizar panel de combate cada 0.5s."""
-	# PERF-U3 fix: usar nodos cacheados
+	# Usar nodos cacheados para panel de combate
 	var alarm = _alarm_system
 	var bm = _panel_helper._bm
 	var bdm = _bandit_manager
@@ -654,17 +656,18 @@ func _on_build_hover(btype: String, card: PanelContainer) -> void:
 			cost_item.add_child(val)
 			_tooltip_cost_hbox.add_child(cost_item)
 	
-	# Estilo del botón construir
-	var btn_style := StyleBoxFlat.new()
-	btn_style.bg_color = Color(0.15, 0.25, 0.10, 0.9)
-	btn_style.set_corner_radius_all(6)
-	btn_style.set_border_width_all(1)
-	btn_style.border_color = Color(0.4, 0.6, 0.2, 0.7)
-	_tooltip_build_btn.add_theme_stylebox_override("normal", btn_style)
-	var btn_hover := btn_style.duplicate()
-	btn_hover.bg_color = Color(0.2, 0.35, 0.12, 1.0)
-	btn_hover.border_color = Color(0.5, 0.8, 0.3, 1.0)
-	_tooltip_build_btn.add_theme_stylebox_override("hover", btn_hover)
+	# B-02 FIX: Reutilizar estilos pre-creados para botón construir
+	if not _build_btn_style:
+		_build_btn_style = StyleBoxFlat.new()
+		_build_btn_style.bg_color = Color(0.15, 0.25, 0.10, 0.9)
+		_build_btn_style.set_corner_radius_all(6)
+		_build_btn_style.set_border_width_all(1)
+		_build_btn_style.border_color = Color(0.4, 0.6, 0.2, 0.7)
+		_build_btn_hover_style = _build_btn_style.duplicate()
+		_build_btn_hover_style.bg_color = Color(0.2, 0.35, 0.12, 1.0)
+		_build_btn_hover_style.border_color = Color(0.5, 0.8, 0.3, 1.0)
+	_tooltip_build_btn.add_theme_stylebox_override("normal", _build_btn_style)
+	_tooltip_build_btn.add_theme_stylebox_override("hover", _build_btn_hover_style)
 	_tooltip_build_btn.add_theme_color_override("font_color", Color(0.85, 0.95, 0.6))
 	
 	_build_tooltip.visible = true
@@ -735,37 +738,49 @@ func _on_speed_pressed(spd: float) -> void:
 	_highlight_speed_button(spd)
 
 
+# B-01 FIX: Pre-crear estilos para evitar GC pressure (reutilizables)
+var _speed_active_style: StyleBoxFlat = null
+var _speed_normal_style: StyleBoxFlat = null
+
+func _get_speed_active_style() -> StyleBoxFlat:
+	if _speed_active_style == null:
+		_speed_active_style = StyleBoxFlat.new()
+		_speed_active_style.bg_color = Color(0.22, 0.18, 0.06, 1.0)
+		_speed_active_style.set_corner_radius_all(4)
+		_speed_active_style.set_border_width_all(2)
+		_speed_active_style.border_color = Color(0.90, 0.75, 0.30, 0.95)
+		_speed_active_style.shadow_color = Color(0.6, 0.45, 0.1, 0.25)
+		_speed_active_style.shadow_size = 4
+		_speed_active_style.content_margin_left = 5
+		_speed_active_style.content_margin_right = 5
+		_speed_active_style.content_margin_top = 2
+		_speed_active_style.content_margin_bottom = 2
+	return _speed_active_style
+
+func _get_speed_normal_style() -> StyleBoxFlat:
+	if _speed_normal_style == null:
+		_speed_normal_style = StyleBoxFlat.new()
+		_speed_normal_style.bg_color = Color(0.08, 0.07, 0.05, 0.85)
+		_speed_normal_style.set_corner_radius_all(4)
+		_speed_normal_style.set_border_width_all(1)
+		_speed_normal_style.border_color = Color(0.38, 0.32, 0.16, 0.5)
+		_speed_normal_style.content_margin_left = 5
+		_speed_normal_style.content_margin_right = 5
+		_speed_normal_style.content_margin_top = 2
+		_speed_normal_style.content_margin_bottom = 2
+	return _speed_normal_style
+
 func _highlight_speed_button(active_speed: float) -> void:
 	var speed_values: Array = [0.0, 1.0, 2.0, 3.0, 5.0]
+	var active_st: StyleBoxFlat = _get_speed_active_style()
+	var normal_st: StyleBoxFlat = _get_speed_normal_style()
 	for i in range(mini(_speed_buttons.size(), speed_values.size())):
 		var btn: Button = _speed_buttons[i]
 		if speed_values[i] == active_speed:
-			# Botón activo — dorado brillante
-			var active_style := StyleBoxFlat.new()
-			active_style.bg_color = Color(0.22, 0.18, 0.06, 1.0)
-			active_style.set_corner_radius_all(4)
-			active_style.set_border_width_all(2)
-			active_style.border_color = Color(0.90, 0.75, 0.30, 0.95)
-			active_style.shadow_color = Color(0.6, 0.45, 0.1, 0.25)
-			active_style.shadow_size = 4
-			active_style.content_margin_left = 5
-			active_style.content_margin_right = 5
-			active_style.content_margin_top = 2
-			active_style.content_margin_bottom = 2
-			btn.add_theme_stylebox_override("normal", active_style)
+			btn.add_theme_stylebox_override("normal", active_st)
 			btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.50))
 		else:
-			# Botón inactivo — oscuro sutil
-			var normal_style := StyleBoxFlat.new()
-			normal_style.bg_color = Color(0.08, 0.07, 0.05, 0.85)
-			normal_style.set_corner_radius_all(4)
-			normal_style.set_border_width_all(1)
-			normal_style.border_color = Color(0.38, 0.32, 0.16, 0.5)
-			normal_style.content_margin_left = 5
-			normal_style.content_margin_right = 5
-			normal_style.content_margin_top = 2
-			normal_style.content_margin_bottom = 2
-			btn.add_theme_stylebox_override("normal", normal_style)
+			btn.add_theme_stylebox_override("normal", normal_st)
 			btn.add_theme_color_override("font_color", Color(0.65, 0.58, 0.40))
 
 
@@ -1501,7 +1516,7 @@ func _update_tracking_threads() -> void:
 	
 	var time_pulse: float = sin(Time.get_ticks_msec() * 0.003) * 0.1 + 0.9
 	
-	# BUG-HUD1 fix: filtrar y liberar threads huérfanos (aldeano muerto o mesh inválido)
+	# Filtrar y liberar threads huérfanos (aldeano muerto o mesh inválido)
 	var valid_threads: Array = []
 	for t in _tracking_threads:
 		var mi: MeshInstance3D = t["mesh"]

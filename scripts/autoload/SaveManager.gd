@@ -11,7 +11,7 @@ const SAVE_VERSION: int = 2  # v2: auditoría completa (emit_signal migrado, res
 var _pending_load_slot: int = -1
 var _pending_load_timer: float = -1.0
 const PENDING_LOAD_DELAY: float = 3.0
-var _gm: Node = null  # PERF-A1: cached GameManager
+var _gm: Node = null
 
 # Versiones anteriores que podemos migrar automáticamente
 const COMPATIBLE_VERSIONS: Array[int] = [1, 2]
@@ -36,12 +36,12 @@ func _process(delta: float) -> void:
 			if _pending_load_slot >= 0:
 				var slot: int = _pending_load_slot
 				_pending_load_slot = -1
-				# Bug #105 fix: load_game es async, _process no soporta await
 				# Iniciar la coroutine correctamente
 				_deferred_load(slot)
 	
-	# Auto-save
-	_autosave_timer -= delta  # Tiempo real, no acelerado por game speed
+	# Auto-save (usar delta real, no escalado por Engine.time_scale)
+	var real_delta: float = delta / maxf(Engine.time_scale, 0.001)
+	_autosave_timer -= real_delta
 	if _autosave_timer <= 0.0:
 		_autosave_timer = AUTOSAVE_INTERVAL
 		_do_autosave()
@@ -67,7 +67,7 @@ func queue_load_after_scene(slot: int) -> void:
 
 
 func reload_and_load_game(slot: int) -> void:
-	"""Bug #113 fix: Recargar escena completa + cargar partida.
+	"""Recargar escena completa + cargar partida.
 	Necesario para que el mundo se regenere con el seed correcto del save.
 	Usar esto desde F9, menú pausa, etc. (NO usar load_game directamente).
 	"""
@@ -146,7 +146,7 @@ func load_game(slot: int = 0) -> bool:
 		return false
 	
 	var data = json.data
-	# EDGE-N2 fix: validar que el JSON root sea un Dictionary
+
 	if not data is Dictionary:
 		push_error("[SaveManager] JSON root no es un Dictionary")
 		return false
@@ -168,7 +168,7 @@ func load_game(slot: int = 0) -> bool:
 			gm.game_notification.emit(
 				"📦 Save migrado de v%d → v%d automáticamente" % [sv, SAVE_VERSION], "info")
 	
-	# Bug #104 fix: _restore_game_state es async (tiene await), debemos esperarla
+
 	await _restore_game_state(data)
 	
 	var el = get_node_or_null("/root/EventLog")
@@ -190,7 +190,7 @@ func get_slots() -> Array[Dictionary]:
 			if file:
 				var json = JSON.new()
 				var text: String = file.get_as_text()
-				# Bug #24 fix: cerrar archivo SIEMPRE, no solo si json.parse() fue OK
+
 				file.close()
 				if json.parse(text) == OK:
 					var data: Dictionary = json.data
@@ -227,7 +227,7 @@ func get_save_seed(slot: int) -> int:
 	var file = FileAccess.open(path, FileAccess.READ)
 	if not file: return 0
 	var text: String = file.get_as_text()
-	# Bug #37 fix: cerrar archivo ANTES de parsear (evita leak si parse falla)
+
 	file.close()
 	var json = JSON.new()
 	if json.parse(text) != OK: return 0
@@ -255,7 +255,7 @@ func get_save_center(slot: int) -> Vector3:
 
 func _collect_game_state() -> Dictionary:
 	var data: Dictionary = {}
-	# PERF-A3: grab Services once instead of 16 individual lookups
+
 	var svc = get_node_or_null("/root/Services")
 	if svc: svc.ensure_ready()
 	var main = get_node_or_null("/root/Main")
@@ -314,7 +314,7 @@ func _collect_game_state() -> Dictionary:
 
 
 func _restore_game_state(data: Dictionary) -> void:
-	# PERF-A3: grab Services once
+
 	var svc = get_node_or_null("/root/Services")
 	if svc: svc.ensure_ready()
 	var main = get_node_or_null("/root/Main")
@@ -382,7 +382,7 @@ func _restore_game_state(data: Dictionary) -> void:
 		print("[Save] ✅ Estado completo restaurado")
 
 
-# ═══ RESOURCE PILES (Bug #45 fix) ═══
+# ═══ RESOURCE PILES ═══
 
 func _serialize_resource_piles() -> Array:
 	"""Serializar pilas de recursos en el suelo."""
@@ -402,33 +402,9 @@ func _serialize_resource_piles() -> Array:
 
 
 func _restore_resource_piles(piles_data: Array) -> void:
-	"""Restaurar pilas de recursos desde datos serializados."""
+	"""Restaurar pilas de recursos reutilizando Main.create_pile()."""
 	var main = get_node_or_null("/root/Main")
-	if not main: return
-	
-	# Diccionario de modelos GLB (mismo que Main._create_pile)
-	var model_paths: Dictionary = {
-		"wood": "res://assets/resources/wood_pile.glb",
-		"stone": "res://assets/resources/stone_pile.glb",
-		"berries": "res://assets/resources/berries_pile.glb",
-		"apple": "res://assets/resources/apple_pile.glb",
-		"cooked_meat": "res://assets/resources/meat_pile.glb",
-		"raw_meat": "res://assets/resources/meat_pile.glb",
-		"vegetable": "res://assets/resources/vegetable_pile.glb",
-		"bread": "res://assets/resources/bread_pile.glb",
-	}
-	var scale_map: Dictionary = {
-		"wood": 1.5, "stone": 1.3,
-	}
-	var fallback_colors: Dictionary = {
-		"wood": Color(0.45, 0.3, 0.15),
-		"stone": Color(0.5, 0.5, 0.52),
-		"berries": Color(0.4, 0.15, 0.5),
-		"apple": Color(0.8, 0.2, 0.15),
-		"cooked_meat": Color(0.6, 0.3, 0.15),
-		"vegetable": Color(0.3, 0.6, 0.2),
-		"bread": Color(0.7, 0.55, 0.3),
-	}
+	if not main or not main.has_method("create_pile"): return
 	
 	for pd in piles_data:
 		var pos := Vector3(
@@ -436,54 +412,10 @@ func _restore_resource_piles(piles_data: Array) -> void:
 			pd.get("position", {}).get("y", 0),
 			pd.get("position", {}).get("z", 0)
 		)
-		var res_type: String = pd.type
+		var res_type: String = pd.get("type", "wood")
 		var amount: int = pd.get("amount", 1)
 		var icon: String = pd.get("icon", "📦")
-		
-		var pile := Node3D.new()
-		pile.name = "Pile_%s_loaded" % res_type
-		pile.position = pos
-		pile.set_meta("resource_pile", true)
-		pile.add_to_group("resource_piles")
-		pile.set_meta("resource_type", res_type)
-		pile.set_meta("resource_amount", amount)
-		pile.set_meta("pile_icon", icon)
-		
-		# Intentar cargar modelo GLB para TODOS los tipos
-		var glb_path: String = model_paths.get(res_type, "")
-		var loaded_model: bool = false
-		if glb_path != "" and ResourceLoader.exists(glb_path):
-			var packed: PackedScene = load(glb_path)
-			if packed:
-				var model: Node3D = packed.instantiate()
-				model.scale = Vector3.ONE * scale_map.get(res_type, 1.2)
-				pile.add_child(model)
-				loaded_model = true
-		
-		# Fallback: primitiva con color si no hay GLB
-		if not loaded_model:
-			var mesh_inst := MeshInstance3D.new()
-			var mesh := SphereMesh.new()
-			mesh.radius = 0.1
-			mesh_inst.mesh = mesh
-			mesh_inst.position.y = 0.1
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = fallback_colors.get(res_type, Color(0.5, 0.4, 0.3))
-			mesh_inst.material_override = mat
-			pile.add_child(mesh_inst)
-		
-		var lbl := Label3D.new()
-		lbl.name = "Label"
-		lbl.text = "%s ×%d" % [icon, amount]
-		lbl.position.y = 0.6
-		lbl.font_size = 22
-		lbl.pixel_size = 0.004
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.no_depth_test = true
-		lbl.modulate = Color(1, 1, 1, 0.85)
-		pile.add_child(lbl)
-		
-		main.add_child(pile)
+		main.create_pile(icon, res_type, amount, pos)
 	
 	if OS.is_debug_build():
 		print("[Save] 📦 %d pilas de recursos restauradas" % piles_data.size())
@@ -516,12 +448,4 @@ func _get_world() -> Node:
 	if not w: w = get_node_or_null("/root/Main/WorldGenerator")
 	return w
 
-func _get_villager_manager() -> Node:
-	var svc = get_node_or_null("/root/Services")
-	if svc and svc.villager_manager: return svc.villager_manager
-	return get_node_or_null("/root/Main/VillagerManager")
 
-func _get_building_manager() -> Node:
-	var svc = get_node_or_null("/root/Services")
-	if svc and svc.building_manager: return svc.building_manager
-	return get_node_or_null("/root/Main/BuildingManager")

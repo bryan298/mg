@@ -9,7 +9,7 @@ var _tracker: Node = null
 
 func _init(wolf) -> void:
 	w = wolf
-	# PERF-E1 fix: was triple get_node_or_null in one line
+
 	if w.is_inside_tree():
 		var svc = w.get_node_or_null("/root/Services")
 		_tracker = svc.entity_tracker if svc and "entity_tracker" in svc else w.get_node_or_null("/root/EntityTracker")
@@ -37,14 +37,14 @@ func detect_prey() -> Node:
 	if _tracker:
 		villager_list = _tracker.get_nearby(w.global_position, detect_range, "villagers")
 	else:
-		var vm = w._vm
+		var vm = w.vm
 		if vm:
 			villager_list = vm.villagers
 	
 	for v in villager_list:
 		if not is_instance_valid(v): continue
 		if not v.needs.is_alive: continue
-		# BUG-2 fix: sincronizar exclusiones con Wolf3D._is_target_valid()
+
 		if v.state in [v.State.HIDING, v.State.MILITIA_RETREATING]: continue
 		# Durmiendo en casa → seguro. Durmiendo en camp → presa válida
 		if v.state == v.State.SLEEPING:
@@ -116,7 +116,7 @@ func count_nearby_villagers(pos: Vector3) -> int:
 		return count
 	
 	# Fallback sin tracker
-	var vm = w._vm
+	var vm = w.vm
 	if vm == null: return 0
 	var fallback_count: int = 0
 	for v in vm.villagers:
@@ -217,13 +217,13 @@ func do_attack() -> void:
 		return
 	
 	# ── Atacar aldeano ──
-	# Safety: no atacar aldeanos refugiados
+	# No atacar aldeanos refugiados
 	if v is Villager3D and v.state in [v.State.HIDING, v.State.SLEEPING]:
 		w._target = null
 		w._start_roaming()
 		return
 	
-	v.needs.health = maxf(v.needs.health - actual_damage, 0.0) # Bug #113 fix: clamp a 0
+	v.needs.health = maxf(v.needs.health - actual_damage, 0.0)
 	
 	# Chance de rabia (más baja que antes, pero acumulativa)
 	if randf() < 0.03 and not v.needs.is_sick:
@@ -237,7 +237,6 @@ func do_attack() -> void:
 	
 	if v.needs.health <= 0.0:
 		v.needs.cause_of_death = "lobo"
-		# Bug #76 fix: llamar _die() para limpieza completa (home, buildings, visual, signals)
 		v._die()
 		w._target = null
 		w.state = w.WolfState.EATING
@@ -250,7 +249,7 @@ func do_attack() -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func die() -> void:
-	if not w.is_alive: return # Bug #91 fix: guard contra doble muerte
+	if not w.is_alive: return
 	w.is_alive = false
 	w.velocity = Vector3.ZERO
 	# Spawnear carne en el suelo (NO teletransportar al almacén)
@@ -284,7 +283,6 @@ func die() -> void:
 		lbl.modulate = Color(1, 1, 1, 0.85)
 		pile.add_child(lbl)
 		main.add_child(pile)
-		# BUG-4 fix: agregar spawn_time y pile_version para cleanup e invalidar cache
 		pile.set_meta("spawn_time", Time.get_ticks_msec() / 1000.0)
 		VillagerWork.pile_version += 1
 	var gm = w._gm
