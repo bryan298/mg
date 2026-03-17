@@ -68,6 +68,9 @@ func _ready() -> void:
 		_bm = get_node_or_null("/root/Main/BuildingManager")
 	if _gm:
 		_gm.connect("day_changed", _on_day_changed)
+	# Reubicar aldeanos inmediatamente al completar una construcción
+	if _bm and _bm.has_signal("construction_completed"):
+		_bm.connect("construction_completed", _on_construction_completed)
 	
 	# Crear MultiMesh para LOD 1 (batched rendering)
 	var mm_script = load("res://scripts/entities/VillagerMultiMesh.gd")
@@ -99,6 +102,9 @@ var _pile_cleanup_timer: float = 0.0
 const PILE_CLEANUP_INTERVAL: float = 30.0 # Cada 30 segundos de juego
 const PILE_MAX_AGE: float = 300.0 # 5 minutos máximo de vida
 
+var _rehouse_timer: float = 5.0 # Primera revisión a los 5s (para casas ya construidas)
+const REHOUSE_INTERVAL: float = 30.0 # Luego cada 30 segundos
+
 
 func _process(delta: float) -> void:
 	# ── FPS Adaptativo ──
@@ -123,6 +129,11 @@ func _process(delta: float) -> void:
 	if _pile_cleanup_timer <= 0.0:
 		_pile_cleanup_timer = PILE_CLEANUP_INTERVAL
 		_cleanup_old_piles()
+	# Reubicar aldeanos sin hogar periódicamente
+	_rehouse_timer -= delta
+	if _rehouse_timer <= 0.0:
+		_rehouse_timer = REHOUSE_INTERVAL
+		_rehouse_villagers()
 	# Contagio — NO cada frame, cada 60 frames (~1 segundo)
 	if Engine.get_frames_drawn() % 60 == 0:
 		_process_contagion()
@@ -294,6 +305,11 @@ func _on_day_changed(_day: int) -> void:
 	_rehouse_villagers()
 
 
+func _on_construction_completed(_site) -> void:
+	"""Cuando se completa una casa, mudar aldeanos sin hogar inmediatamente."""
+	_rehouse_villagers()
+
+
 func _rehouse_villagers() -> void:
 	"""Muda a los aldeanos de hogares llenos o del campamento a casas vacías."""
 	var bm = _bm
@@ -321,9 +337,9 @@ func _rehouse_villagers() -> void:
 		var move_reason: String = ""
 		
 		# Decidir si debe mudarse
-		if current_home == null or current_home.is_empty():
+		if current_home == null:
 			move_reason = "no tenía hogar"
-		elif current_home.has("occupants") and current_home.has("data"):
+		elif current_home is BuildingInstance:
 			# Usar housing_total (incluye bonus de parcela)
 			var max_c: int = current_home.housing_total
 			if max_c <= 0:
@@ -337,15 +353,15 @@ func _rehouse_villagers() -> void:
 			var house = target["building"]
 			
 			# Quitar de la casa vieja
-			if current_home != null and not current_home.is_empty() and current_home.has("occupants"):
-				var old_occ: Array = current_home["occupants"]
-				if v in old_occ: old_occ.erase(v)
+			if current_home != null and current_home is BuildingInstance:
+				if v in current_home.occupants:
+					current_home.occupants.erase(v)
 			
 			# Asignar a la nueva
-			v.home_pos = house["position"] + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
+			v.home_pos = house.position + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
 			if _world: v.home_pos.y = _world.get_height(v.home_pos.x, v.home_pos.z)
 			v.home_ref = house
-			house["occupants"].append(v)
+			house.occupants.append(v)
 			
 			# Actualizar espacio
 			target["space"] -= 1

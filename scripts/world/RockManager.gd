@@ -207,8 +207,9 @@ func _create_markers() -> void:
 		# Sprite3D con icono PNG — mucho más visible que emojis
 		var sprite := Sprite3D.new()
 		sprite.name = "Icon"
-		if icon_textures.has(dep.mineral_type):
-			sprite.texture = icon_textures[dep.mineral_type]
+		var mt_i: int = int(dep.mineral_type)
+		if icon_textures.has(mt_i):
+			sprite.texture = icon_textures[mt_i]
 		sprite.pixel_size = 0.001
 		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		sprite.no_depth_test = true
@@ -335,10 +336,11 @@ func mine_deposit(deposit_index: int, cycles: int = 1) -> Dictionary:
 		return {"type": "", "amount": 0}
 	
 	var dep: Dictionary = deposits[deposit_index]
+	var mt: int = int(dep.mineral_type)
 	if dep.depleted:
-		return {"type": MINERAL_NAMES[dep.mineral_type], "amount": 0}
+		return {"type": MINERAL_NAMES[mt], "amount": 0}
 	
-	var yield_per_cycle: int = MINE_YIELD[dep.mineral_type]
+	var yield_per_cycle: int = MINE_YIELD[mt]
 	var total_yield: int = yield_per_cycle * cycles
 	var extracted: int = mini(total_yield, dep.remaining)
 	
@@ -350,12 +352,12 @@ func mine_deposit(deposit_index: int, cycles: int = 1) -> Dictionary:
 		deposit_depleted.emit(deposit_index)
 		if OS.is_debug_build():
 			print("[Minerales] ⛏️ Depósito #%d agotado (%s)" % [
-			deposit_index, MINERAL_NAMES[dep.mineral_type]])
+			deposit_index, MINERAL_NAMES[mt]])
 	
-	rock_mined.emit(deposit_index, MINERAL_NAMES[dep.mineral_type], extracted)
+	rock_mined.emit(deposit_index, MINERAL_NAMES[mt], extracted)
 	
 	return {
-		"type": MINERAL_NAMES[dep.mineral_type],
+		"type": MINERAL_NAMES[mt],
 		"amount": extracted
 	}
 
@@ -391,22 +393,25 @@ func get_deposit_info(deposit_index: int) -> Dictionary:
 	"""Info de un depósito para la UI."""
 	if deposit_index < 0 or deposit_index >= deposits.size(): return {}
 	var d: Dictionary = deposits[deposit_index]
+	# Castear a int — al deserializar de JSON, mineral_type puede venir como float
+	var mt: int = int(d.mineral_type)
+	var q: int = int(d.quality)
 	return {
-		"mineral": MINERAL_NAMES[d.mineral_type],
-		"type_name": MINERAL_NAMES[d.mineral_type],
-		"icon": MINERAL_ICONS[d.mineral_type],
-		"mineral_type": d.mineral_type,
-		"quality": d.quality,
-		"quality_name": QUALITY_LABELS.get(d.quality, ""),
-		"quality_stars": "⭐".repeat(d.quality),
+		"mineral": MINERAL_NAMES[mt],
+		"type_name": MINERAL_NAMES[mt],
+		"icon": MINERAL_ICONS[mt],
+		"mineral_type": mt,
+		"quality": q,
+		"quality_name": QUALITY_LABELS.get(q, ""),
+		"quality_stars": "⭐".repeat(q),
 		"remaining": d.remaining,
 		"max_capacity": d.max_capacity,
 		"fill_percent": int(float(d.remaining) / float(d.max_capacity) * 100),
 		"depleted": d.depleted,
 		"rock_count": d.rock_count,
 		"position": d.position,
-		"yield_per_cycle": MINE_YIELD[d.mineral_type],
-		"color": MINERAL_COLORS[d.mineral_type]
+		"yield_per_cycle": MINE_YIELD[mt],
+		"color": MINERAL_COLORS[mt]
 	}
 
 
@@ -472,12 +477,12 @@ func deserialize(data: Array) -> void:
 		)
 		deposits.append({
 			"position": pos,
-			"mineral_type": entry.get("mineral_type", MineralType.STONE),
-			"remaining": entry.get("remaining", 100),
-			"max_capacity": entry.get("max_capacity", 100),
-			"quality": entry.get("quality", 1),
+			"mineral_type": int(entry.get("mineral_type", MineralType.STONE)),
+			"remaining": int(entry.get("remaining", 100)),
+			"max_capacity": int(entry.get("max_capacity", 100)),
+			"quality": int(entry.get("quality", 1)),
 			"depleted": entry.get("depleted", false),
-			"rock_count": entry.get("rock_count", 3),
+			"rock_count": int(entry.get("rock_count", 3)),
 		})
 	
 	_initialized = true

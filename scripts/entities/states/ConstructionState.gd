@@ -10,7 +10,7 @@ extends VillagerState
 
 enum Phase {WALK_TO_PICKUP, PICKUP_RESOURCE, WALK_TO_SITE, DELIVER, WALK_TO_BUILD, BUILDING}
 var phase: Phase = Phase.WALK_TO_PICKUP
-var _site: Dictionary = {}
+var _site: ConstructionSite = null
 var _carrying_res: String = ""
 var _build_timer: float = 0.0
 var _walk_timer: float = 0.0
@@ -25,15 +25,15 @@ const STUCK_CHECK_INTERVAL: float = 10.0 # Cada 10s verificar si se mueve
 const STUCK_MIN_DISTANCE: float = 1.0 # Debe moverse al menos 1u en ese tiempo
 
 
-func _init(v: Villager3D, site = {}) -> void:
+func _init(v: Villager3D, site: ConstructionSite = null) -> void:
 	super._init(v)
 	_site = site
 	_bm = get_bm()  # Usar helper centralizado
 
 
 func enter() -> void:
-	if _site.is_empty() or not _bm:
-		_site = {}
+	if _site == null or _site.is_empty() or not _bm:
+		_site = null
 		villager.state_timer = 0.1  # Forzar salida rápida via state_timer
 		return
 	
@@ -73,13 +73,13 @@ func get_state_enum() -> int:
 
 func exit() -> void:
 	# Desregistrar como constructor
-	if not _site.is_empty() and _site.has("builders"):
+	if _site != null and not _site.is_empty() and _site.has("builders"):
 		var builders: Array = _site.builders
 		if villager in builders:
 			builders.erase(villager)
 	
 	# Desregistrar como hauler
-	if _bm and not _site.is_empty():
+	if _bm and _site != null and not _site.is_empty():
 		if _bm.has_method("unregister_hauler"):
 			_bm.unregister_hauler(_site, villager)
 	
@@ -89,14 +89,14 @@ func exit() -> void:
 
 
 func physics_update(delta: float) -> VillagerState:
-	if _site.is_empty() or not _bm:
+	if _site == null or _site.is_empty() or not _bm:
 		return IdleState.new(villager)
 	
 	if _site.construction_state in ["complete", "cancelled"]:
 		return IdleState.new(villager)
 	
 	# Si no tenemos site o _start_resource_delivery falló, salir limpiamente
-	if _site.is_empty() or (_carrying_res == "" and phase == Phase.WALK_TO_PICKUP):
+	if _site == null or _site.is_empty() or (_carrying_res == "" and phase == Phase.WALK_TO_PICKUP):
 		return IdleState.new(villager)
 	
 	# Si el jugador pausó la construcción (max_builders = 0), salir
@@ -282,13 +282,16 @@ func _site_needs_builders() -> bool:
 
 
 ## Limpia workers inválidos de una lista del sitio (builders o haulers)
-func _cleanup_site_workers(site: Dictionary, key: String) -> void:
-	var workers: Array = site.get(key, [])
+func _cleanup_site_workers(site: ConstructionSite, key: String) -> void:
+	var workers: Array = site.builders if key == "builders" else site.haulers
 	var valid: Array = []
 	for w in workers:
 		if is_instance_valid(w) and w.is_alive:
 			valid.append(w)
-	site[key] = valid
+	if key == "builders":
+		site.builders = valid
+	else:
+		site.haulers = valid
 
 
 func _start_resource_delivery() -> bool:

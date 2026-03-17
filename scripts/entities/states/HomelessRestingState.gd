@@ -155,7 +155,7 @@ func _create_homeless_icon() -> void:
 	_homeless_icon = Sprite3D.new()
 	_homeless_icon.name = "HomelessIcon"
 	_homeless_icon.texture = tex
-	_homeless_icon.pixel_size = 0.003
+	_homeless_icon.pixel_size = 0.0015
 	_homeless_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_homeless_icon.no_depth_test = true
 	_homeless_icon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

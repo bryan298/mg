@@ -44,7 +44,7 @@ const CATALOG: Dictionary = {
 	"storehouse": {
 		"name": "Almacén", "icon": "🏪", "cost": {"wood": 18, "stone": 8},
 		"provides": {"storage": 100}, "storage": {"wood": 1500, "stone": 1500},
-		"color": Color(0.7, 0.5, 0.3), "workers": 1, "max_workers": 2, "max_count": 2,
+		"color": Color(0.7, 0.5, 0.3), "workers": 0, "max_count": 2,
 	},
 	"granary": {
 		"name": "Granero", "icon": "🌾", "cost": {"wood": 15, "stone": 5},

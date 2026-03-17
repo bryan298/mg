@@ -447,5 +447,3 @@ func _get_world() -> Node:
 	var w = get_tree().get_first_node_in_group("world")
 	if not w: w = get_node_or_null("/root/Main/WorldGenerator")
 	return w
-
-

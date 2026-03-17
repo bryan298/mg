@@ -452,8 +452,8 @@ func _check_schedule() -> void:
 		_eat_cooldown = 20.0  # No reintentar cada frame
 		# Solo ir a casa si hay comida allí, evitar loop infinito
 		var home_has_food: bool = false
-		if home_ref != null and not home_ref.is_empty():
-			var pantry = home_ref.pantry if "pantry" in home_ref else {}
+		if home_ref != null:
+			var pantry: Dictionary = home_ref.pantry
 			home_has_food = pantry.get("food", 0) > 0
 		if home_has_food:
 			_target_pos = home_pos

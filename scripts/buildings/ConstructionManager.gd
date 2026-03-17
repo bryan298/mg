@@ -193,6 +193,9 @@ func _complete_construction(site) -> void:
 	# Copiar housing_total de la parcela
 	if site.housing_total > 0:
 		building.housing_total = site.housing_total
+	# Copiar plot_data para serializar la cerca
+	if site.is_plot and not site.plot_data.is_empty():
+		building.plot_data = site.plot_data.duplicate(true)
 	bm.placed_buildings.append(building)
 	bm.building_placed.emit(building)
 	

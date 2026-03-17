@@ -35,6 +35,8 @@ var housing_total: int = 0
 var night_guard: bool = false
 ## Centro de trabajo (para edificios con radio de trabajo)
 var work_center: Vector3 = Vector3.ZERO
+## Datos de la parcela (esquinas de la cerca, etc.) — vacío si no es parcela
+var plot_data: Dictionary = {}
 
 
 ## Crear desde un Dictionary legado (para deserialización y migración)

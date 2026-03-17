@@ -135,10 +135,14 @@ void VillagerNeedsCpp::tick(int state, double delta, bool is_night, int season,
         else warmth_decay = 0.8;
     }
 
-    // Rain penalty: getting wet makes you cold
+    // Rain penalty: getting wet makes you cold (much worse without shelter)
     if (is_raining && !is_indoors) {
-        warmth_decay += 0.5;
-        warmth_regen = 0.0; // Can't warm up in rain
+        warmth_decay += 1.0;          // Doubled rain penalty (was 0.5)
+        warmth_regen = 0.0;           // Can't warm up in rain
+        // Homeless resting outside in rain — soaked, miserable
+        if (state == STATE_HOMELESS_RESTING) {
+            warmth_decay += 0.3;      // Extra penalty: no roof at all
+        }
     }
 
     // Shelter reduces decay massively

@@ -66,20 +66,23 @@ public:
     static constexpr double MAX_ENERGY = 100.0;
 
     // ── States (must match Villager3D.State enum) ──
+    // IMPORTANT: HOMELESS_RESTING=9 shifted all values >= 9 by +1
     // Working states
     static constexpr int STATE_GATHERING_PICKUP = 11;
-    static constexpr int STATE_LUMBERJACK_CHOP = 16;
-    static constexpr int STATE_CONSTRUCTING = 23;
+    static constexpr int STATE_LUMBERJACK_CHOP = 15;
+    static constexpr int STATE_CONSTRUCTING = 24;
     // Running states
-    static constexpr int STATE_FLEEING_WOLF = 20;
+    static constexpr int STATE_FLEEING_WOLF = 21;
     // Hauling states
-    static constexpr int STATE_HAULING_TO_SITE = 22;
+    static constexpr int STATE_HAULING_TO_SITE = 23;
     // Sleeping
     static constexpr int STATE_SLEEPING = 3;
     // Eating
     static constexpr int STATE_EATING = 4;
     // Resting sit
     static constexpr int STATE_RESTING_SIT = 8;
+    // Homeless resting (near campfire, no roof)
+    static constexpr int STATE_HOMELESS_RESTING = 9;
     // Walking states
     static constexpr int STATE_WANDERING = 1;
     static constexpr int STATE_WALKING_HOME = 2;
@@ -90,6 +93,8 @@ public:
     static constexpr int STATE_FETCHING_WATER = 17;
     static constexpr int STATE_CARRYING_WATER = 18;
     static constexpr int STATE_FETCHING_FOOD = 19;
+    // Depositing
+    static constexpr int STATE_DEPOSITING = 20;
 
     // ── Methods ──
     VillagerNeedsCpp();

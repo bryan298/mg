@@ -6,6 +6,7 @@ extends RefCounted
 ## ═══════════════════════════════════════════════════════════
 
 const BD = preload("res://scripts/buildings/BuildingData3D.gd")
+const _PlotVisuals = preload("res://scripts/buildings/PlotVisuals.gd")
 
 var _bm: Node3D  # Referencia a BuildingManager3D
 
@@ -40,6 +41,9 @@ func serialize() -> Dictionary:
 		# Guardia nocturna (torre vigía)
 		if b.night_guard:
 			bd_entry["night_guard"] = true
+		# Guardar plot_data para restaurar cercas
+		if not b.plot_data.is_empty():
+			bd_entry["plot_data"] = _serialize_plot_data(b.plot_data)
 		buildings_data.append(bd_entry)
 	
 	var sites_data: Array = []
@@ -117,12 +121,21 @@ func deserialize(data: Dictionary) -> void:
 		building.pantry = bd.get("pantry", _bm._make_pantry(btype))
 		building.rotation_y = bd.get("rotation_y", 0.0)
 		
-		# Crear visual para edificios NO-camp (camp no tiene visual)
+		# Crear visual
 		if btype != "camp":
-			var node := BuildingVisuals.create_building_visual(btype, pos, bdata)
-			node.rotation.y = bd.get("rotation_y", 0.0)  # Restaurar rotación
-			_bm.add_child(node)
-			building.node = node
+			# Si tiene plot_data, recrear con PlotVisuals (casa + cerca)
+			if bd.has("plot_data"):
+				var pd: Dictionary = _deserialize_plot_data(bd["plot_data"])
+				building.plot_data = pd
+				var node: Node3D = _PlotVisuals.create_plot(pd, _bm._world)
+				node.rotation.y = bd.get("rotation_y", 0.0)
+				_bm.add_child(node)
+				building.node = node
+			else:
+				var node := BuildingVisuals.create_building_visual(btype, pos, bdata)
+				node.rotation.y = bd.get("rotation_y", 0.0)
+				_bm.add_child(node)
+				building.node = node
 		
 		# Restaurar override de trabajadores
 		if bd.has("max_workers_override"):
@@ -203,3 +216,54 @@ func deserialize(data: Dictionary) -> void:
 	
 	if OS.is_debug_build():
 		print("[Build] Deserializado: %d edificios, %d sitios" % [_bm.placed_buildings.size(), _bm.construction_sites.size()])
+
+
+## ═══ Helpers para serializar plot_data (Vector3 <-> Dict) ═══
+
+static func _serialize_plot_data(pd: Dictionary) -> Dictionary:
+	"""Convierte plot_data con Vector3 a formato JSON-safe."""
+	var result: Dictionary = {}
+	# Corners
+	if pd.has("corners"):
+		var corners_arr: Array = []
+		for c in pd["corners"]:
+			if c is Vector3:
+				corners_arr.append({"x": c.x, "y": c.y, "z": c.z})
+		result["corners"] = corners_arr
+	# house_pos
+	if pd.has("house_pos") and pd["house_pos"] is Vector3:
+		var hp: Vector3 = pd["house_pos"]
+		result["house_pos"] = {"x": hp.x, "y": hp.y, "z": hp.z}
+	# front_dir
+	if pd.has("front_dir") and pd["front_dir"] is Vector3:
+		var fd: Vector3 = pd["front_dir"]
+		result["front_dir"] = {"x": fd.x, "y": fd.y, "z": fd.z}
+	# Copiar otros campos simples
+	for key in pd:
+		if key not in ["corners", "house_pos", "front_dir"]:
+			result[key] = pd[key]
+	return result
+
+
+static func _deserialize_plot_data(sd: Dictionary) -> Dictionary:
+	"""Convierte plot_data serializado de vuelta a Vector3."""
+	var result: Dictionary = {}
+	# Corners
+	if sd.has("corners"):
+		var corners: Array = []
+		for c in sd["corners"]:
+			corners.append(Vector3(c.get("x", 0), c.get("y", 0), c.get("z", 0)))
+		result["corners"] = corners
+	# house_pos
+	if sd.has("house_pos"):
+		var hp = sd["house_pos"]
+		result["house_pos"] = Vector3(hp.get("x", 0), hp.get("y", 0), hp.get("z", 0))
+	# front_dir
+	if sd.has("front_dir"):
+		var fd = sd["front_dir"]
+		result["front_dir"] = Vector3(fd.get("x", 0), fd.get("y", 0), fd.get("z", 0))
+	# Copiar otros campos simples
+	for key in sd:
+		if key not in ["corners", "house_pos", "front_dir"]:
+			result[key] = sd[key]
+	return result

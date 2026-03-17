@@ -148,15 +148,9 @@ func find_water_pos() -> Vector3:
 	if v._world and v._world.has_method("get_nearest_water"):
 		water_pos = v._world.get_nearest_water(v.global_position)
 	
-	# 3. Priorizar pozo si existe (agua limpia > río)
-	# Solo usar río si no hay pozo O si el río está MUCHO más cerca (3x)
+	# 3. Pozo SIEMPRE gana sobre agua natural (inversión del jugador)
 	if best_well_pos != Vector3.ZERO:
-		if water_pos == Vector3.ZERO:
-			return best_well_pos  # Solo hay pozo
-		var water_dist: float = v.global_position.distance_to(water_pos)
-		# Pozo siempre gana a menos que el río esté 3x más cerca
-		if best_well_dist <= water_dist * 3.0:
-			return best_well_pos
+		return best_well_pos
 	
 	# 4. Sin pozo → ir al agua natural
 	if water_pos != Vector3.ZERO:
