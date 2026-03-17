@@ -43,7 +43,7 @@ const CATALOG: Dictionary = {
 	},
 	"storehouse": {
 		"name": "Almacén", "icon": "🏪", "cost": {"wood": 18, "stone": 8},
-		"provides": {"storage": 100}, "storage": {"wood": 1500, "stone": 1500, "charcoal": 500, "planks": 800, "iron_ore": 300},
+		"provides": {"storage": 100}, "storage": {"wood": 1500, "stone": 1500, "charcoal": 500, "planks": 800, "iron_ore": 300, "iron_ingot": 200},
 		"color": Color(0.7, 0.5, 0.3), "workers": 0, "max_count": 2,
 	},
 	"granary": {
@@ -94,6 +94,13 @@ const CATALOG: Dictionary = {
 		"color": Color(0.3, 0.28, 0.25), "workers": 1, "max_workers": 2, "max_count": 2,
 		"work_radius": 12.0, "job_type": "charcoal_burner",
 		"input": {"wood": 3}, "output": {"charcoal": 1}, "craft_time": 6.0,
+	},
+	"smelter": {
+		"name": "Fundición", "icon": "🫕", "cost": {"stone": 20, "wood": 10},
+		"provides": {}, "storage": {"iron_ingot": 20, "iron_ore": 10, "charcoal": 10},
+		"color": Color(0.5, 0.3, 0.2), "workers": 1, "max_workers": 2, "max_count": 2,
+		"work_radius": 12.0, "job_type": "smelter_worker",
+		"input": {"iron_ore": 2, "charcoal": 1}, "output": {"iron_ingot": 1}, "craft_time": 8.0,
 	},
 	"road": {
 		"name": "Camino", "icon": "🛤️", "cost": {},

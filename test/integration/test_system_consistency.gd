@@ -39,6 +39,7 @@ func test_all_jobs_create_valid_state_class() -> void:
 		"watchman": "WatchmanState",
 		"charcoal_burner": "CharcoalBurnerState",
 		"sawyer": "SawyerState",
+		"smelter_worker": "SmelterState",
 	}
 	for job in job_to_state:
 		assert_true(JobRegistry.is_valid_job(job), "Job '%s' debe ser válido" % job)
@@ -54,7 +55,7 @@ func test_building_storage_matches_building_accepts() -> void:
 	# Si un edificio tiene storage para un recurso, ResourceManager._building_accepts
 	# también debe aceptarlo. EXCEPTO edificios de trabajo que usan storage internamente.
 	var rm := ResourceManager.new(Node.new())
-	var work_buildings: Array = ["lumberjack", "miner_hut", "forager", "farm", "charcoal_kiln", "sawmill"]
+	var work_buildings: Array = ["lumberjack", "miner_hut", "forager", "farm", "charcoal_kiln", "sawmill", "smelter"]
 	
 	for btype in BuildingData3D.CATALOG:
 		if btype in work_buildings: continue  # Storage interno, no depósitos
@@ -134,7 +135,7 @@ func test_season_names_match_food_spoil_keys() -> void:
 
 func test_limited_buildings_have_max_count() -> void:
 	var limited: Array = ["storehouse", "lumberjack", "miner_hut", "forager", "farm",
-		"barracks", "watchtower", "palisade", "charcoal_kiln", "sawmill"]
+		"barracks", "watchtower", "palisade", "charcoal_kiln", "sawmill", "smelter"]
 	for btype in limited:
 		var data: Dictionary = BuildingData3D.CATALOG[btype]
 		assert_has(data, "max_count",

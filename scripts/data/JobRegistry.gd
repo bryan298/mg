@@ -21,10 +21,12 @@ const JOBS: Dictionary = {
 	"watchman":   { "tool": "bow" },
 	"charcoal_burner": { "tool": "none" },
 	"sawyer":          { "tool": "none" },
+	"smelter_worker":  { "tool": "none" },
 }
 
 const _CharcoalBurnerState = preload("res://scripts/entities/states/CharcoalBurnerState.gd")
 const _SawyerState = preload("res://scripts/entities/states/SawyerState.gd")
+const _SmelterState = preload("res://scripts/entities/states/SmelterState.gd")
 
 ## Crear el estado de trabajo correcto para un job dado.
 ## Retorna null si el job no tiene estado registrado o es "idle".
@@ -37,6 +39,7 @@ static func create_work_state(job_name: String, villager) -> VillagerState:
 		"watchman":   return WatchmanState.new(villager)
 		"charcoal_burner": return _CharcoalBurnerState.new(villager)
 		"sawyer":          return _SawyerState.new(villager)
+		"smelter_worker":  return _SmelterState.new(villager)
 	return null
 
 
