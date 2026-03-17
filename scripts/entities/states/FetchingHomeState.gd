@@ -73,12 +73,21 @@ func physics_update(delta: float) -> VillagerState:
 							_amount_carrying = taken
 							_phase = 1
 							villager._target_pos = _home_pos
+						else:
+							# Storage existe pero sin comida disponible — abortar
+							villager.state_timer = 5.0
+							return IdleState.new(villager)
 					else:
 						villager.state_timer = 2.0
 						return IdleState.new(villager)
 				else:
 					villager.state_timer = 2.0
 					return IdleState.new(villager)
+			elif _resource_type == "water":
+				# El pozo es fuente infinita — si llegamos al target, recolectar
+				_amount_carrying = fetch_amount
+				_phase = 1
+				villager._target_pos = _home_pos
 			elif gm and gm.resources.get(_resource_type, 0) > 0:
 				var available = gm.resources.get(_resource_type, 0)
 				var to_take = mini(fetch_amount, available)
@@ -148,4 +157,3 @@ func _return_amount_to_pool(amount: int) -> void:
 			return
 	var gm = villager._gm
 	if gm: gm.add_resource(_resource_type, amount)
-

@@ -197,6 +197,7 @@ func _complete_construction(site) -> void:
 	if site.is_plot and not site.plot_data.is_empty():
 		building.plot_data = site.plot_data.duplicate(true)
 	bm.placed_buildings.append(building)
+	bm._index_add(building)
 	bm.building_placed.emit(building)
 	
 	site.builders = []

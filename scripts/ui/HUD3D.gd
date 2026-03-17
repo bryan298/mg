@@ -1084,8 +1084,51 @@ func _try_select() -> void:
 	var camera: Camera3D = get_viewport().get_camera_3d()
 	if not camera: return
 	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
+	var bm = _panel_helper._bm
 	
-	# 1) Intentar seleccionar aldeano
+	# 1) Intentar seleccionar sitio de construcción (PRIORIDAD MÁXIMA)
+	if bm and bm.has_method("get_construction_sites"):
+		var sites: Array = bm.get_construction_sites()
+		var best_site = null
+		var best_site_dist: float = 60.0
+		for site in sites:
+			var site_pos: Vector3 = site.position
+			if camera.is_position_behind(site_pos): continue
+			var screen: Vector2 = camera.unproject_position(site_pos)
+			var d: float = screen.distance_to(mouse_pos)
+			if d < best_site_dist:
+				best_site = site
+				best_site_dist = d
+		if best_site != null:
+			_selected_villager = null
+			_selected_building = null
+			_selected_site = best_site
+			_panel_visible = true
+			_villager_panel.visible = true
+			_panel_helper.show_construction_info(best_site)
+			_hide_selection_circle()
+			return
+	
+	# 2) Intentar seleccionar edificio (ANTES que aldeanos)
+	if bm and bm.has_method("get_all_buildings"):
+		var buildings: Array = bm.get_all_buildings()
+		var best_bld = null
+		var best_bld_dist: float = 60.0
+		for building in buildings:
+			var bld_pos: Vector3 = building.position
+			if camera.is_position_behind(bld_pos): continue
+			var screen: Vector2 = camera.unproject_position(bld_pos + Vector3(0, 1.5, 0))
+			var d: float = screen.distance_to(mouse_pos)
+			if d < best_bld_dist:
+				best_bld = building
+				best_bld_dist = d
+		if best_bld != null:
+			_selected_villager = null
+			_selected_site = null
+			_show_building_info(best_bld)
+			return
+	
+	# 3) Intentar seleccionar aldeano (solo si no hay edificio cerca)
 	var vm = _panel_helper._vm
 	var best: Node = null
 	var best_screen_dist: float = 60.0
@@ -1109,48 +1152,6 @@ func _try_select() -> void:
 		_clear_tracking_threads()
 		_refresh_villager_panel()
 		return
-	
-	# 2) Intentar seleccionar sitio de construcción
-	var bm = _panel_helper._bm
-	if bm and bm.has_method("get_construction_sites"):
-		var sites: Array = bm.get_construction_sites()
-		var best_site = null
-		var best_site_dist: float = 60.0
-		for site in sites:
-			var site_pos: Vector3 = site.position
-			if camera.is_position_behind(site_pos): continue
-			var screen: Vector2 = camera.unproject_position(site_pos)
-			var d: float = screen.distance_to(mouse_pos)
-			if d < best_site_dist:
-				best_site = site
-				best_site_dist = d
-		if best_site != null:
-			_selected_villager = null
-			_selected_building = null
-			_selected_site = best_site
-			_panel_visible = true
-			_villager_panel.visible = true
-			_panel_helper.show_construction_info(best_site)
-			_hide_selection_circle()
-			return
-	
-	# 3) Intentar seleccionar edificio
-	if bm and bm.has_method("get_all_buildings"):
-		var buildings: Array = bm.get_all_buildings()
-		var best_bld = null
-		var best_bld_dist: float = 60.0
-		for building in buildings:
-			var bld_pos: Vector3 = building.position
-			if camera.is_position_behind(bld_pos): continue
-			var screen: Vector2 = camera.unproject_position(bld_pos + Vector3(0, 1.5, 0))
-			var d: float = screen.distance_to(mouse_pos)
-			if d < best_bld_dist:
-				best_bld = building
-				best_bld_dist = d
-		if best_bld != null:
-			_selected_site = null
-			_show_building_info(best_bld)
-			return
 	
 	# 4) Intentar seleccionar depósito mineral
 	var deposit_markers = get_tree().get_nodes_in_group("deposit_markers")

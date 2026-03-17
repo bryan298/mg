@@ -102,7 +102,7 @@ func try_eat() -> VillagerState:
 			gm_ref.set_meta("last_food_warn", now)
 			gm_ref.game_notification.emit(
 				"⚠️ %s tiene hambre — ¡no hay comida!" % v.villager_name, "warning")
-	v.needs.add_mood_debuff("hungry", 5.0, 60.0)
+	v.needs.add_mood_debuff("hambriento", 5.0, 60.0)
 	v.state_timer = randf_range(3.0, 6.0)
 	return null
 

@@ -430,7 +430,7 @@ func _check_schedule() -> void:
 			_change_state(WalkingHomeState.new(self))
 			return
 		if workplace_ref != null and not workplace_ref.is_empty():
-			if not workplace_ref.night_guard and is_bed_time():
+			if not workplace_ref.night_guard and is_work_done_time():
 				_target_pos = home_pos
 				_change_state(WalkingHomeState.new(self))
 		return  # Vigía tiene su propia lógica, no procesar más
@@ -463,8 +463,11 @@ func _check_schedule() -> void:
 			state_timer = 3.0
 			_change_state(IdleState.new(self))
 		return
-	if needs.thirst < 5.0 and state != State.FETCHING_WATER and state != State.DRINKING:
+	if needs.thirst < 15.0 and state != State.FETCHING_WATER and state != State.DRINKING:
+		# Prioridad: casa (si hay agua) > pozo > río
 		_target_pos = _find_water_pos()
+		if home_ref != null and home_ref.pantry.get("water", 0) > 0:
+			_target_pos = home_ref.position
 		_change_state(WaterState.new(self))
 		return
 	
@@ -482,8 +485,8 @@ func _check_schedule() -> void:
 		State.MILITIA_FIGHTING, State.MILITIA_RETREATING]:
 		return
 	
-	# ── 4. Hora de dormir — interrumpir estados activos (trabajo, vagar, etc.) ──
-	if is_bed_time():
+	# ── 4. Fin de jornada — ir a casa (2h antes de dormir para abastecer) ──
+	if is_work_done_time():
 		var is_night_guard: bool = job == "watchman" and workplace_ref != null and workplace_ref.night_guard
 		if not is_night_guard:
 			if home_ref == null:
@@ -503,8 +506,24 @@ func is_bed_time() -> bool:
 	if needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD:
 		bed_h = 18.0; wake_h = 5.0
 	elif needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL:
+		# Trasnochador: duerme 2h más tarde (22:00 → 9:00)
 		bed_h = 22.0; wake_h = 9.0
 	return h >= bed_h or h < wake_h
+
+
+func is_work_done_time() -> bool:
+	"""Fin de jornada laboral — 2h antes de dormir para abastecer casa."""
+	var gm_ref = _gm
+	if not gm_ref: return false
+	var h: float = gm_ref.hour
+	var work_end: float = 18.0
+	var wake_h: float = 7.0
+	if needs.villager_trait == VillagerNeeds3D.Trait.EARLY_BIRD:
+		work_end = 16.0; wake_h = 5.0
+	elif needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL:
+		# Trasnochador: fin de jornada 2h más tarde (20:00), despierta a las 9:00
+		work_end = 20.0; wake_h = 9.0
+	return h >= work_end or h < wake_h
 
 
 # ════════════════════════════════════════════════════════════

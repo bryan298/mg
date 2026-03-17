@@ -700,8 +700,8 @@ func refresh_villager_panel() -> void:
 	h._buffs_container.visible = true
 	
 	h._vp_name.text = "%s %s" % ["♂" if v.gender == "male" else "♀", v.villager_name]
-	var job_icons: Dictionary = {"idle": "😴", "lumberjack": "🪓", "forager": "🫐", "farmer": "🌾", "miner": "⛏️", "gatherer": "🧺", "builder": "🔨", "watchman": "🏹"}
-	var job_names: Dictionary = {"idle": "Inactivo", "lumberjack": "Leñador", "forager": "Recolector", "farmer": "Granjero", "miner": "Minero", "gatherer": "Recolector", "builder": "Constructor", "watchman": "Vigía"}
+	var job_icons: Dictionary = {"idle": "👤", "lumberjack": "🪓", "forager": "🫐", "farmer": "🌾", "miner": "⛏️", "gatherer": "🧺", "builder": "🔨", "watchman": "🏹"}
+	var job_names: Dictionary = {"idle": "Sin oficio", "lumberjack": "Leñador", "forager": "Recolector", "farmer": "Granjero", "miner": "Minero", "gatherer": "Recolector", "builder": "Constructor", "watchman": "Vigía"}
 	h._vp_job.text = "%s %s" % [job_icons.get(v.job, "❓"), job_names.get(v.job, v.job.capitalize())]
 	var trait_names: Dictionary = {0: "Normal", 1: "Madrugador 🌅", 2: "Noctámbulo 🦉", 3: "Glotón 🍖", 4: "Sociable 🗣️", 5: "Trabajador 💪"}
 	h._vp_trait.text = "✨ %s | 🎂 %d años" % [trait_names.get(v.needs.villager_trait, "?"), int(v.needs.age)]
@@ -715,7 +715,7 @@ func refresh_villager_panel() -> void:
 	
 	# State
 	var state_names: Dictionary = {
-		0: "⏳ Inactivo", 1: "🚶 Caminando", 2: "🏠 Volviendo a casa",
+		0: "⏳ Desocupado", 1: "🚶 Caminando", 2: "🏠 Volviendo a casa",
 		3: "😴 Durmiendo", 4: "🍖 Comiendo", 5: "💧 Bebiendo",
 		6: "🗣️ Socializando", 7: "😵 Exhausto", 8: "💺 Descansando",
 		9: "🏚️ Sin hogar — descansando junto a la fogata",

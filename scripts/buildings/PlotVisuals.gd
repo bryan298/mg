@@ -44,7 +44,7 @@ static func create_plot(plot_data: Dictionary, _world: Node3D = null) -> Node3D:
 	if corners.size() < 4: return root
 	
 	var house_pos: Vector3 = plot_data.get("house_pos", Vector3.ZERO)
-	var _front_dir: Vector3 = plot_data.get("front_dir", Vector3.FORWARD)
+	var front_dir: Vector3 = plot_data.get("front_dir", Vector3.FORWARD)
 	
 	root.position = Vector3.ZERO # Usamos coordenadas globales
 	
@@ -52,13 +52,8 @@ static func create_plot(plot_data: Dictionary, _world: Node3D = null) -> Node3D:
 	var house := Node3D.new()
 	house.name = "House"
 	house.position = house_pos
-	# La casa debe mirar hacia AFUERA de la parcela (perpendicular al frente)
-	# front_dir es paralelo al frente (P0→P1), pero la puerta debe apuntar
-	# hacia el camino, es decir OPUESTO a la dirección de profundidad (P0→P3)
-	var depth_dir: Vector3 = plot_data.get("corners", [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO])[3] - plot_data.get("corners", [])[0]
-	depth_dir.y = 0
-	var face_dir: Vector3 = -depth_dir.normalized()  # Hacia afuera
-	house.rotation.y = atan2(face_dir.x, face_dir.z)
+	# front_dir (P0→P1) — el modelo .glb tiene la puerta en -Z (forward)
+	house.rotation.y = atan2(front_dir.x, front_dir.z)
 	BuildingVisuals._try_load_model(house, BuildingVisuals.MODEL_HOUSE, 0.5)
 	if house.get_child_count() == 0:
 		BuildingVisuals.make_house(house, Color(0.85, 0.7, 0.4))

@@ -10,7 +10,6 @@ enum Phase {WALKING, SITTING}
 var _phase: Phase = Phase.WALKING
 var _homeless_icon: Sprite3D = null
 var _blink_timer: float = 0.0
-var _notified: bool = false
 var _sit_timer: float = 0.0
 static var _homeless_tex_cache: Texture2D = null
 
@@ -44,10 +43,12 @@ func enter() -> void:
 	# Crear icono de sin hogar sobre la cabeza
 	_create_homeless_icon()
 	
-	# Notificación al jugador (solo la primera vez esta noche)
-	if not _notified:
-		_notified = true
-		var gm = villager._gm
+	# Notificación al jugador (solo 1 vez por día, usando meta del villager)
+	var gm = villager._gm
+	var current_day: int = gm.day if gm else -1
+	var last_notified_day: int = villager.get_meta("homeless_notif_day", -1)
+	if current_day != last_notified_day:
+		villager.set_meta("homeless_notif_day", current_day)
 		if gm and gm.has_signal("game_notification"):
 			gm.game_notification.emit(
 				"🏚️ %s no tiene hogar — ¡necesita una vivienda!" % villager.villager_name,

@@ -1,6 +1,8 @@
 class_name WalkingHomeState
 extends VillagerState
 
+const _FetchHomeScript = preload("res://scripts/entities/states/FetchingHomeState.gd")
+
 func get_state_name() -> String: return "WALKING_HOME"
 func get_state_enum() -> int: return villager.State.WALKING_HOME
 func is_long_duration() -> bool: return true
@@ -9,31 +11,86 @@ func needs_road_routing() -> bool: return true
 func physics_update(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
 	if villager._arrived():
-		var gm = villager._gm
-		if gm:
-			# usar is_bed_time() centralizado en vez de duplicar lógica de horarios
-			var its_night: bool = villager.is_bed_time()
-			
-			if its_night:
-				villager.state_timer = 8.0
-				if villager.home_ref == null or not villager.home_ref.active:
-					# Sin hogar o casa destruida → sentarse junto a fogata (visible)
-					return HomelessRestingState.new(villager)
-				return SleepingState.new(villager)
-			elif villager.needs.energy < 30.0:
-				villager.state_timer = 5.0
-				return RestingSitState.new(villager)
-			elif villager.needs.hunger < 40.0:
-				var eat_st = villager._try_eat()
-				if eat_st != null:
-					return eat_st
-				villager.state_timer = 2.0
-				return IdleState.new(villager)
-			else:
-				villager.state_timer = 2.0
-				return IdleState.new(villager)
-		else:
-			# gm no disponible → asumir noche y dormir en vez de idle-loop
+		if villager.home_ref == null or not villager.home_ref.active:
+			# Sin hogar o casa destruida → sentarse junto a fogata
+			villager.state_timer = 8.0
+			return HomelessRestingState.new(villager)
+		
+		# ── Intentar abastecer la pantry ANTES de dormir ──
+		var stocking_state: VillagerState = _try_stock_pantry()
+		if stocking_state != null:
+			return stocking_state
+		
+		# Ya no hay nada que abastecer → decidir según horario
+		if villager.is_bed_time():
 			villager.state_timer = 8.0
 			return SleepingState.new(villager)
+		
+		# Ventana libre (entre fin de trabajo y hora de dormir)
+		if villager.needs.energy < 30.0:
+			villager.state_timer = 5.0
+			return RestingSitState.new(villager)
+		elif villager.needs.hunger < 40.0:
+			var eat_st = villager._try_eat()
+			if eat_st != null:
+				return eat_st
+		
+		villager.state_timer = 2.0
+		return IdleState.new(villager)
 	return null
+
+
+func _try_stock_pantry() -> VillagerState:
+	"""Revisar si la pantry necesita algo y enviar a abastecer.
+	Solo 1 aldeano por casa abastece a la vez.
+	Retorna el nuevo estado si hay algo que buscar, o null si todo está OK."""
+	var home = villager.home_ref
+	if home == null or not home.active:
+		return null
+	
+	# Guard: si otro ocupante ya está abasteciendo, NO ir
+	for occ in home.occupants:
+		if occ == villager: continue
+		if is_instance_valid(occ) and occ.is_alive and occ.state == villager.State.FETCHING_HOME:
+			return null
+	
+	var pantry: Dictionary = home.pantry
+	var storage_cap: Dictionary = home.data.get("storage", {})
+	var bm = get_bm()
+	
+	# 1. Agua — pozo es fuente infinita
+	var water_cap: int = storage_cap.get("water", 0)
+	if water_cap > 0 and pantry.get("water", 0) < water_cap * 0.5:
+		if bm and bm.has_method("has_well") and bm.has_well():
+			return _FetchHomeScript.new(villager, "water", villager._find_water_pos())
+	
+	# 2. Comida — usar FoodManager (comida REAL en storage, no pilas del suelo)
+	var food_cap: int = storage_cap.get("food", 0)
+	if food_cap > 0 and pantry.get("food", 0) < food_cap * 0.5:
+		var fm = villager._fm
+		var has_stored_food: bool = fm != null and fm.has_method("get_total_food_count") and fm.get_total_food_count() >= 5
+		if has_stored_food:
+			var target_pos: Vector3 = villager.global_position
+			if bm:
+				var food_bld = bm.get_nearest_building(villager.global_position, "granary")
+				if food_bld == null:
+					food_bld = bm.get_nearest_building(villager.global_position, "camp")
+				if food_bld != null:
+					target_pos = food_bld.position
+			return _FetchHomeScript.new(villager, "food", target_pos)
+	
+	# 3. Leña
+	var gm = villager._gm
+	var wood_cap: int = storage_cap.get("wood", 0)
+	if wood_cap > 0 and pantry.get("wood", 0) < wood_cap * 0.5:
+		if gm and gm.resources.get("wood", 0) >= 2:
+			var target_pos: Vector3 = villager.global_position
+			if bm:
+				var wood_bld = bm.get_nearest_building(villager.global_position, "storehouse")
+				if wood_bld == null:
+					wood_bld = bm.get_nearest_building(villager.global_position, "camp")
+				if wood_bld != null:
+					target_pos = wood_bld.position
+			return _FetchHomeScript.new(villager, "wood", target_pos)
+	
+	return null  # Todo está OK

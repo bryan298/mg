@@ -16,16 +16,9 @@ func decide_action() -> void:
 	# M-01: No decidir acciones para aldeanos muertos
 	if not v.is_alive: return
 	# PRIORIDAD 0: DORMIR — si es hora de dormir, SIEMPRE ir a casa
-	# El SleepingState se encarga de comer internamente si tiene hambre
 	var gm = v._gm
 	if gm:
-		var h: float = gm.hour
-		var bed_h: float = 20.0
-		var wake_h: float = 7.0
-		match v.needs.villager_trait:
-			VillagerNeeds3D.Trait.EARLY_BIRD: bed_h = 18.0; wake_h = 5.0
-			VillagerNeeds3D.Trait.NIGHT_OWL: bed_h = 22.0; wake_h = 9.0
-		var should_sleep: bool = h >= bed_h or h < wake_h
+		var should_sleep: bool = v.is_bed_time()
 		var is_night_guard: bool = v.job == "watchman" and v.workplace_ref != null and v.workplace_ref.night_guard
 		if should_sleep and not is_night_guard:
 			if (v.home_ref == null):
@@ -58,6 +51,7 @@ func decide_action() -> void:
 				# No pudo comer — cooldown para no reintentar cada frame
 				v._eat_cooldown = 15.0
 		if v.needs.thirst < 10.0:
+			# Prioridad: casa (si hay agua) > pozo > río
 			var target = v._find_water_pos()
 			if v.home_ref != null and v.home_ref.pantry.get("water", 0) > 0:
 				target = v.home_ref.position
@@ -140,58 +134,66 @@ func decide_action() -> void:
 	
 	# PRIORIDAD 3: Beber si sed < 20 (umbral bajo para no interrumpir trabajo)
 	if v.needs.thirst < 20.0:
-		v._target_pos = v._find_water_pos()
+		# Prioridad: casa (si hay agua) > pozo > río
+		var target = v._find_water_pos()
+		if v.home_ref != null and v.home_ref.pantry.get("water", 0) > 0:
+			target = v.home_ref.position
+		v._target_pos = target
 		v._change_state(WaterState.new(v))
 		v._idle_time = 0.0
 		return
 	
-	# PRIORIDAD 4: Abastecer Casa — SOLO si no hay construcción pendiente
-	var _has_construction: bool = false
-	if _bm:
-		for site in _bm.construction_sites:
-			if site.construction_state in ["delivering", "building"]:
-				_has_construction = true
-				break
+	# PRIORIDAD 4: Abastecer Casa
+	# Solo 1 aldeano por casa abastece a la vez (evita que todos vayan juntos)
 	var gm_home = v._gm
 	var _home_type: String = v.home_ref.type if v.home_ref != null else ""
-	if not _has_construction and gm_home and _home_type in ["hut", "house", "stone_house"]:
-		var pantry: Dictionary = v.home_ref.pantry
-		var storage_cap: Dictionary = v.home_ref.data.get("storage", {})
-		
-		# Revisar qué falta (en orden de prioridad: agua, comida, leña)
-		if _FetchHomeScript:
-			# Verificar umbral mínimo para evitar loops cuando los recursos están casi 0
-			# 1. Agua
-			if pantry.get("water", 0) < storage_cap.get("water", 20) * 0.5 and gm_home.resources.get("water", 0) >= 2:
-				v._change_state(_FetchHomeScript.new(v, "water", v._find_water_pos()))
-				v._idle_time = 0.0
-				return
+	if gm_home and _home_type in ["hut", "house", "stone_house"]:
+		# Guard: si otro ocupante ya está abasteciendo, NO ir
+		var someone_stocking: bool = false
+		for occ in v.home_ref.occupants:
+			if occ == v: continue
+			if is_instance_valid(occ) and occ.is_alive and occ.state == v.State.FETCHING_HOME:
+				someone_stocking = true
+				break
+		if not someone_stocking:
+			var pantry: Dictionary = v.home_ref.pantry
+			var storage_cap: Dictionary = v.home_ref.data.get("storage", {})
 			
-			# 2. Comida — solo si hay SUFICIENTE en almacén (no agotar todo)
-			if pantry.get("food", 0) < storage_cap.get("food", 20) * 0.5 and gm_home.resources.get("food", 0) >= 10:
-				var target_pos = v.global_position # Default
-				if _bm:
-					# Buscar granero primero, si no hay usar camp
-					var food_bld = _bm.get_nearest_building(v.global_position, "granary")
-					if food_bld == null or food_bld.is_empty():
-						food_bld = _bm.get_nearest_building(v.global_position, "camp")
-					if food_bld != null and not food_bld.is_empty(): target_pos = food_bld.position
-				v._change_state(_FetchHomeScript.new(v, "food", target_pos))
-				v._idle_time = 0.0
-				return
+			if _FetchHomeScript:
+				# 1. Agua
+				var water_cap: int = storage_cap.get("water", 20)
+				if pantry.get("water", 0) < water_cap * 0.5:
+					var has_well: bool = _bm.has_well() if _bm and _bm.has_method("has_well") else false
+					if has_well:
+						v._change_state(_FetchHomeScript.new(v, "water", v._find_water_pos()))
+						v._idle_time = 0.0
+						return
 				
-			# 3. Leña
-			if pantry.get("wood", 0) < storage_cap.get("wood", 10) * 0.5 and gm_home.resources.get("wood", 0) >= 2:
-				var target_pos = v.global_position # Default
-				if _bm:
-					# Buscar almacén primero, si no hay usar camp
-					var wood_bld = _bm.get_nearest_building(v.global_position, "storehouse")
-					if wood_bld == null or wood_bld.is_empty():
-						wood_bld = _bm.get_nearest_building(v.global_position, "camp")
-					if wood_bld != null and not wood_bld.is_empty(): target_pos = wood_bld.position
-				v._change_state(_FetchHomeScript.new(v, "wood", target_pos))
-				v._idle_time = 0.0
-				return
+				# 2. Comida — usar FoodManager (comida REAL, no pilas del suelo)
+				var fm = v._fm
+				var has_stored_food: bool = fm != null and fm.has_method("get_total_food_count") and fm.get_total_food_count() >= 10
+				if pantry.get("food", 0) < storage_cap.get("food", 20) * 0.5 and has_stored_food:
+					var target_pos = v.global_position
+					if _bm:
+						var food_bld = _bm.get_nearest_building(v.global_position, "granary")
+						if food_bld == null:
+							food_bld = _bm.get_nearest_building(v.global_position, "camp")
+						if food_bld != null: target_pos = food_bld.position
+					v._change_state(_FetchHomeScript.new(v, "food", target_pos))
+					v._idle_time = 0.0
+					return
+					
+				# 3. Leña
+				if pantry.get("wood", 0) < storage_cap.get("wood", 10) * 0.5 and gm_home.resources.get("wood", 0) >= 2:
+					var target_pos = v.global_position
+					if _bm:
+						var wood_bld = _bm.get_nearest_building(v.global_position, "storehouse")
+						if wood_bld == null:
+							wood_bld = _bm.get_nearest_building(v.global_position, "camp")
+						if wood_bld != null: target_pos = wood_bld.position
+					v._change_state(_FetchHomeScript.new(v, "wood", target_pos))
+					v._idle_time = 0.0
+					return
 
 	
 	# PRIORIDAD 4.5: Trabajo asignado (requiere choza activa)
@@ -212,9 +214,8 @@ func decide_action() -> void:
 	
 	# PRIORIDAD 5: CONSTRUCCIÓN — llevar recursos o construir
 	# Solo para aldeanos SIN profesión activa o sin workplace
-	# No construir de noche — los aldeanos deben dormir
-	var _is_night_now: bool = gm.is_night() if gm else false
-	if v.needs.energy > 30.0 and v.needs.age_category == "adult" and not _is_night_now:
+	# No construir durante su hora de dormir (P0 ya lo envía a dormir, pero por si acaso)
+	if v.needs.energy > 30.0 and v.needs.age_category == "adult" and not v.is_bed_time():
 		if _bm:
 			# Primero: ¿hay sitios que necesiten recursos?
 			var site_res = _bm.get_site_needing_resources()

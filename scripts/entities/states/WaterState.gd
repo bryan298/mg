@@ -29,7 +29,7 @@ func physics_update(delta: float) -> VillagerState:
 				villager.state_timer = 2.0
 				return IdleState.new(villager)
 			if villager._arrived():
-				var gm = villager._gm
+				var _gm = villager._gm
 				var drank_from_home: bool = false
 				var drank_from_well: bool = false
 				var at_home: bool = false
@@ -52,17 +52,19 @@ func physics_update(delta: float) -> VillagerState:
 								home_pantry["water"] -= 1
 							drank_from_home = true
 				
-				# Si no bebió de casa, intentar consumir del recurso global (pozo)
-				if not drank_from_home and not at_home and gm:
-					if gm.resources.get("water", 0) > 0:
-						gm.spend_resource("water", 1)
+				# Si no bebió de casa, verificar si EXISTE un pozo activo
+				if not drank_from_home and not at_home:
+					var bm_ref = get_bm()
+					if bm_ref and bm_ref.has_method("has_well") and bm_ref.has_well():
 						drank_from_well = true
 				
-				# Hidratación según fuente
-				if drank_from_home or drank_from_well:
-					villager.needs.drink(50.0) # Agua real: hidratación completa
+				# Hidratación según fuente: casa > pozo > río
+				if drank_from_home:
+					villager.needs.drink(60.0)  # Agua de casa: máxima hidratación
+				elif drank_from_well:
+					villager.needs.drink(45.0)  # Agua de pozo: buena hidratación
 				else:
-					villager.needs.drink(35.0) # Río/arroyo natural: buena hidratación
+					villager.needs.drink(30.0)  # Río/arroyo: hidratación básica
 				
 				# Solo llevar agua a casa si:
 				# 1. NO está en casa (fue a río o pozo)

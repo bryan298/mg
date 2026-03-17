@@ -471,10 +471,9 @@ func _add_house_ghost(pts: Array) -> void:
 	
 	var ghost := Node3D.new()
 	ghost.position = house_pos
-	# La casa mira hacia AFUERA (opuesto a profundidad P0→P3)
-	var face_dir: Vector3 = -perp
-	face_dir.y = 0
-	ghost.rotation.y = atan2(face_dir.x, face_dir.z)
+	# front_dir (P0→P1) — el modelo .glb tiene la puerta en -Z (forward)
+	var fd: Vector3 = (Vector3(pts[1]) - Vector3(pts[0])).normalized()
+	ghost.rotation.y = atan2(fd.x, fd.z)
 	
 	BuildingVisuals.make_house(ghost, Color(0.85, 0.7, 0.4))
 	for child in ghost.get_children():
