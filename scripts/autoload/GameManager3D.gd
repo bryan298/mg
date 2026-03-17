@@ -114,10 +114,8 @@ func get_precise_hour() -> float:
 # gm.resources es la SUMA de todos los building.stored (para el HUD)
 # Para depositar/gastar, se buscan edificios con espacio/stock
 
-const FOOD_TYPES: Array[String] = [
-	"food", "berries", "apple", "cooked_meat", "vegetable", "bread",
-	"raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"
-]
+var FOOD_TYPES: Array[String]:
+	get: return ResourceManager.FOOD_TYPES
 
 var _res: ResourceManager = null  # Helper: recursos
 

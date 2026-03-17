@@ -33,23 +33,19 @@ func physics_update(delta: float) -> VillagerState:
 				var drank_from_home: bool = false
 				var drank_from_well: bool = false
 				var at_home: bool = false
-				var home_pantry: Dictionary = {}
+				var home_stored: Dictionary = {}
 				
-				# Cachear la pantry de casa UNA sola vez (H-02 DRY)
+				# Cachear el stored de casa UNA sola vez (H-02 DRY)
 				if villager.home_ref != null:
-					home_pantry = villager.home_ref.pantry
+					home_stored = villager.home_ref.stored
 				
-				# Primero: intentar beber de la pantry de casa
+				# Primero: intentar beber del stored de casa
 				if villager.home_ref != null:
 					var dist = villager.global_position.distance_to(villager.home_ref.position)
 					if dist < 5.0: # Está en casa
 						at_home = true
-						if home_pantry.get("water", 0) > 0:
-							var bm = get_bm()
-							if bm and bm.has_method("consume_pantry_resource"):
-								bm.consume_pantry_resource(villager.home_ref, "water", 1)
-							else:
-								home_pantry["water"] -= 1
+						if home_stored.get("water", 0) > 0:
+							home_stored["water"] = home_stored.get("water", 0) - 1
 							drank_from_home = true
 				
 				# Si no bebió de casa, verificar si EXISTE un pozo activo
@@ -68,14 +64,14 @@ func physics_update(delta: float) -> VillagerState:
 				
 				# Solo llevar agua a casa si:
 				# 1. NO está en casa (fue a río o pozo)
-				# 2. Tiene casa con pantry
+				# 2. Tiene casa con stored
 				# 3. Hay espacio para agua
 				if not at_home and villager.home_ref != null:
 					var home_type: String = villager.home_ref.type
 					if home_type in ["hut", "house", "stone_house"]:
 						var storage_cap: Dictionary = villager.home_ref.data.get("storage", {})
 						var max_water: int = storage_cap.get("water", 10)
-						if home_pantry.get("water", 0) < max_water:
+						if home_stored.get("water", 0) < max_water:
 							phase = Phase.CARRYING
 							_timeout = 15.0
 							villager._target_pos = villager.home_pos
@@ -92,14 +88,11 @@ func physics_update(delta: float) -> VillagerState:
 				villager.state_timer = 2.0
 				return IdleState.new(villager)
 			if villager._arrived():
-				# Depositar 1 agua en la pantry de casa (no 2 — la trajo del río/pozo)
+				# Depositar 1 agua en el stored de casa
 				if villager.home_ref != null:
-					var bm = get_bm()  # usar helper centralizado
-					if bm and bm.has_method("add_pantry_resource"):
-						bm.add_pantry_resource(villager.home_ref, "water", 1)
-					else:
-						var pantry = villager.home_ref.pantry
-						pantry["water"] = pantry.get("water", 0) + 1
+					var bm = get_bm()
+					if bm:
+						bm.add_stored_resource(villager.home_ref, "water", 1)
 				villager.state_timer = 1.0
 				return IdleState.new(villager)
 	

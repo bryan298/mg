@@ -78,18 +78,12 @@ func physics_update(delta: float) -> VillagerState:
 			villager.velocity = Vector3.ZERO
 			_sit_timer += delta
 			
-			# ── intentar comer del bolsillo mientras descansa ──
+			# ── intentar comer del almacén mientras descansa ──
 			if villager.needs.hunger < 20.0 and villager._eat_cooldown <= 0.0:
-				if villager.pocket.has("food"):
-					var pocket_food: Array = villager.pocket["food"]
-					if pocket_food.size() > 0:
-						var ration: Dictionary = pocket_food.pop_back()
-						villager.pocket["food"] = pocket_food
-						villager.needs.feed(25.0)
-						villager.needs.register_meal(ration.get("id", "generic"))
-						villager._eat_cooldown = 30.0
-				else:
-					villager._eat_cooldown = 30.0  # Evitar chequear cada frame
+				var eat_st = villager._try_eat()
+				if eat_st != null:
+					return eat_st
+				villager._eat_cooldown = 30.0  # Evitar chequear cada frame
 			
 			# ── Aplicar penalizaciones usando API de needs (H-06) ──
 			var needs = villager.needs

@@ -187,7 +187,6 @@ func _complete_construction(site) -> void:
 	building.data = final_data
 	building.active = true
 	building.stored = init_stored
-	building.pantry = bm._make_pantry(site.type)
 	building.node = vis_node
 	building.rotation_y = site.rotation_y
 	# Copiar housing_total de la parcela

@@ -429,17 +429,17 @@ func _steal_from_building() -> void:
 	if _target_building.is_empty(): return
 	if not _bm: return
 	
-	var pantry: Dictionary = _target_building.pantry
+	var stored: Dictionary = _target_building.stored
 	var stolen: int = 0
 	var max_steal: int = 5  # Máximo items a robar
 	
-	for res in pantry:
+	for res in stored:
 		if stolen >= max_steal: break
 		if str(res).begins_with("reserved"): continue
-		var available: int = pantry.get(res, 0)
+		var available: int = stored.get(res, 0)
 		if available > 0:
 			var take: int = mini(available, max_steal - stolen)
-			pantry[res] -= take
+			stored[res] -= take
 			loot[res] = loot.get(res, 0) + take
 			stolen += take
 	

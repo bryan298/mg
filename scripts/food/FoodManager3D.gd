@@ -1,142 +1,151 @@
 extends Node
 ## ═══════════════════════════════════════════════════════════
 ##  FoodManager3D.gd — Gestor global de comida
-##  Decay diario, estadísticas, API para aldeanos
+##  Toda la comida vive en building.stored (fuente de verdad única)
+##  Este manager solo provee: API de comer, decay diario, estadísticas
 ## ═══════════════════════════════════════════════════════════
 
 const _FDB = preload("res://scripts/food/FoodDatabase3D.gd")
-const _FI = preload("res://scripts/food/FoodItem3D.gd")
-const _FS = preload("res://scripts/food/FoodStorage3D.gd")
 
-var _village_storage = null
+var FOOD_TYPES: Array[String]:
+	get: return ResourceManager.FOOD_TYPES
+
+## Orden de preferencia: cocidos primero, luego crudos
+const FOOD_PRIORITY: Array[String] = [
+	"stew", "bread", "cooked_meat", "smoked_meat",
+	"vegetable", "apple", "berries", "fish",
+	"raw_meat", "raw_wolf_meat"
+]
+
 var _gm: Node = null
+var _bm: Node = null
 var total_spoiled_today: int = 0
 var total_food_eaten: int = 0
 
 
 func _ready() -> void:
-	_village_storage = _FS.new("camp", 50)
-	
 	await get_tree().process_frame
 	var svc = get_node_or_null("/root/Services")
 	_gm = svc.game_manager if svc else get_node_or_null("/root/GameManager3D")
+	_bm = svc.building_manager if svc else get_node_or_null("/root/Main/BuildingManager")
 	if _gm:
 		_gm.connect("day_changed", _on_day_changed)
 
 
 func _on_day_changed(_day: int) -> void:
-	var season: int = _gm.season if _gm else 0
+	"""Decay diario: reducir comida almacenada por probabilidad."""
 	total_spoiled_today = 0
-	var result: Dictionary = _village_storage.process_daily_decay(season)
-	total_spoiled_today += result["spoiled_count"]
-	if total_spoiled_today > 0 and _gm:
-		_gm.game_notification.emit(
-			"🗑️ %d alimentos se estropearon" % total_spoiled_today, "warning")
+	if not _bm: return
+	
+	var season: int = _gm.season if _gm else 0
+	# Multiplicador de decay por estación: verano más decay, invierno menos
+	var season_spoil: Dictionary = {0: 1.0, 1: 1.5, 2: 1.2, 3: 0.6}  # spring, summer, autumn, winter
+	var season_mult: float = season_spoil.get(season, 1.0)
+	
+	for b in _bm.placed_buildings:
+		if not b.active: continue
+		var stored: Dictionary = b.stored
+		var btype: String = b.type
+		# Factor de preservación por tipo de edificio
+		var preservation: float = 1.0
+		match btype:
+			"camp": preservation = 0.85
+			"granary": preservation = 0.6
+			"hut", "house", "stone_house": preservation = 0.9
+		
+		for food_id in FOOD_TYPES:
+			var qty: int = stored.get(food_id, 0)
+			if qty <= 0: continue
+			var data: Dictionary = _FDB.get_food(food_id)
+			var spoil_days: float = float(data.get("spoil_days_stored", 10))
+			# Probabilidad de perder 1 unidad por día
+			var decay_chance: float = (1.0 / spoil_days) * season_mult * preservation
+			var spoiled: int = 0
+			for _i in range(qty):
+				if randf() < decay_chance:
+					spoiled += 1
+			if spoiled > 0:
+				stored[food_id] = qty - spoiled
+				total_spoiled_today += spoiled
+	
+	if total_spoiled_today > 0:
+		if _gm:
+			_gm.game_notification.emit(
+				"🗑️ %d alimentos se estropearon" % total_spoiled_today, "warning")
+			_gm.recalc_resources()
 
 
 func villager_eat(villager: Node) -> Dictionary:
-	"""Un aldeano intenta comer."""
-
+	"""Un aldeano intenta comer del almacén global (camp/granary)."""
 	if not is_instance_valid(villager) or not villager.is_alive:
 		return {"success": false, "reason": "dead_villager"}
 	
-	# Si el storage interno está vacío, intentar re-sincronizar desde edificios
-	if not _village_storage.has_food():
-		_resync_from_buildings()
+	# Buscar la mejor comida disponible en edificios (camp, granary)
+	var best_food_id: String = ""
+	var best_building = null
 	
-	if _village_storage.has_food():
-		var food = _village_storage.take_best_food(true)
-		if food:
-			var result: Dictionary = _apply_food_effects(villager, food)
-			# Descontar del edificio también (sync dual storage)
-			if _gm:
-				var food_id: String = food.food_id
-				if not _gm.spend_resource(food_id, 1):
-					_gm.spend_resource("food", 1)
-				_gm.recalc_resources()
-			return result
-	return {"success": false, "reason": "no_food"}
-
-
-var _resync_cooldown: float = 0.0
-
-func _resync_from_buildings() -> void:
-	"""Re-llenar _village_storage desde building.stored cuando está desincronizado.
-	Limpieza + rebuild completo para evitar duplicados."""
-	# Cooldown para no recalcular cada frame
-	var now: float = Time.get_ticks_msec() / 1000.0
-	if now - _resync_cooldown < 5.0: return
-	_resync_cooldown = now
+	if _bm:
+		for food_id in FOOD_PRIORITY:
+			for b in _bm.placed_buildings:
+				if not b.active: continue
+				if b.type not in ["camp", "granary"]: continue
+				if b.stored.get(food_id, 0) > 0:
+					best_food_id = food_id
+					best_building = b
+					break
+			if best_food_id != "":
+				break
 	
-	if not _gm: return
-	if _gm.resources.get("food", 0) <= 0: return
+	if best_food_id == "" or best_building == null:
+		return {"success": false, "reason": "no_food"}
 	
-	_sync_capacity()
+	# Consumir 1 unidad
+	best_building.stored[best_food_id] = best_building.stored.get(best_food_id, 0) - 1
 	
-	var svc = get_node_or_null("/root/Services")
-	var bm = svc.building_manager if svc else get_node_or_null("/root/Main/BuildingManager")
-	if not bm: return
+	# Aplicar efectos nutricionales
+	var data: Dictionary = _FDB.get_food(best_food_id)
+	var nutrition: float = data.get("nutrition", 25.0)
+	var energy: float = data.get("energy", 0.0)
+	var health: float = data.get("health", 0.0)
+	var happiness: float = data.get("happiness", 0.0)
 	
-	# Limpiar storage interno ANTES de rellenar (evitar duplicados)
-	_village_storage.items.clear()
+	villager.needs.hunger = clampf(villager.needs.hunger + nutrition, 0.0, 100.0)
+	villager.needs.energy = clampf(villager.needs.energy + energy, 0.0, 100.0)
+	villager.needs.health = clampf(villager.needs.health + health, 0.0, 100.0)
+	villager.needs.happiness = clampf(villager.needs.happiness + happiness, 0.0, 100.0)
 	
-	# Recorrer edificios que almacenan comida (camp, granary)
-	for b in bm.placed_buildings:
-		var btype: String = b.type
-		if btype not in ["camp", "granary"]: continue
-		if not b.active: continue
-		var stored: Dictionary = b.stored
-		for res_key in stored:
-			if res_key in _gm.FOOD_TYPES and stored[res_key] > 0:
-				_village_storage.add_food(res_key, stored[res_key])
-
-
-func _apply_food_effects(villager: Node, food) -> Dictionary:
-	if not is_instance_valid(villager) or not villager.needs:
-		return {"success": false, "reason": "invalid_villager"}
-	var effects: Dictionary = food.consume_one_serving()
-	var data: Dictionary = _FDB.get_food(food.food_id)
-	villager.needs.hunger += effects.get("nutrition", 0)
-	villager.needs.energy += effects.get("energy", 0)
-	villager.needs.health += effects.get("health", 0)
-	villager.needs.happiness += effects.get("happiness", 0)
-
 	var warmth_bonus: float = data.get("warmth", 0.0)
 	if warmth_bonus > 0.0 and "warmth" in villager.needs:
 		villager.needs.warmth = clampf(villager.needs.warmth + warmth_bonus, 0.0, 100.0)
-	villager.needs.hunger = clampf(villager.needs.hunger, 0.0, 100.0)
-	villager.needs.energy = clampf(villager.needs.energy, 0.0, 100.0)
-	villager.needs.health = clampf(villager.needs.health, 0.0, 100.0)
-	villager.needs.happiness = clampf(villager.needs.happiness, 0.0, 100.0)
 	
-	var sickness_chance: float = effects.get("sickness_chance", 0.0)
-	if randf() < sickness_chance and not villager.needs.is_sick:
+	# Intoxicación por comida cruda
+	var sickness_chance: float = data.get("sickness_chance", 0.0)
+	if sickness_chance > 0.0 and randf() < sickness_chance and not villager.needs.is_sick:
 		villager.needs.is_sick = true
 		villager.needs.sickness_type = "food_poisoning"
 		villager.needs.sickness_timer = randf_range(3.0, 6.0)
 	
 	total_food_eaten += 1
-	var leftover: int = maxi(food.quantity, 0)
+	
+	if _gm:
+		_gm.recalc_resources()
+	
 	return {
 		"success": true,
-		"food_name": data.get("name", "?"),
-		"food_icon": data.get("icon", "?"),
-		"food_id": food.food_id,
-		"leftover_servings": leftover
+		"food_name": data.get("name", "comida"),
+		"food_icon": data.get("icon", "🍖"),
+		"food_id": best_food_id,
+		"fed": true,
+		"leftover_servings": 0
 	}
 
 
 func add_food_to_village(food_id: String, qty: int = 1) -> int:
-	var added: int = 0
+	"""Agregar comida a los edificios vía ResourceManager. Retorna cuánto se agregó."""
 	if _gm:
 		var leftover: int = _gm.add_resource(food_id, qty)
-		added = qty - leftover
-	else:
-		added = qty
-	# Mantener _village_storage en sync para tracking de tipos de comida
-	if added > 0:
-		_village_storage.add_food(food_id, added)
-	return added
+		return qty - leftover
+	return 0
 
 
 func add_wolf_meat_drop() -> void:
@@ -144,78 +153,38 @@ func add_wolf_meat_drop() -> void:
 
 
 func get_total_food_count() -> int:
-	_sync_capacity()
-	return _village_storage.get_total_items()
-
-
-func _sync_capacity() -> void:
-	"""Sincronizar capacidad interna con la capacidad real de edificios."""
+	"""Total de comida en TODOS los edificios (lee de gm.resources)."""
 	if _gm:
-		var real_cap: int = _gm.get_storage_cap("food")
-		if real_cap > 0 and _village_storage.capacity != real_cap:
-			_village_storage.capacity = real_cap
+		return _gm.resources.get("food", 0)
+	return 0
 
-func get_village_storage():
-	return _village_storage
 
 func get_food_summary() -> Dictionary:
-	"""Retorna {food_id: cantidad} de todos los alimentos almacenados."""
+	"""Retorna {food_id: cantidad} de todos los alimentos en todos los edificios."""
 	var summary: Dictionary = {}
-	for item in _village_storage.items:
-		if item.quantity <= 0: continue
-		summary[item.food_id] = summary.get(item.food_id, 0) + item.quantity
+	if not _bm: return summary
+	for b in _bm.placed_buildings:
+		if not b.active: continue
+		for food_id in FOOD_TYPES:
+			var qty: int = b.stored.get(food_id, 0)
+			if qty > 0:
+				summary[food_id] = summary.get(food_id, 0) + qty
 	return summary
+
 
 func get_food_summary_text() -> String:
 	var total: int = get_total_food_count()
-	var fresh: float = _village_storage.get_average_freshness()
-	return "🍖%d items | %.0f%% fresco" % [total, fresh]
-
-
+	return "🍖%d items" % total
 
 
 func serialize() -> Dictionary:
-	var items_data: Array = []
-	for item in _village_storage.items:
-		if item.quantity <= 0: continue
-		items_data.append({
-			"food_id": item.food_id,
-			"quantity": item.quantity,
-			"freshness": item.freshness,
-			"is_stored": item.is_stored,
-			"spoil_days_left": item._spoil_days_left,
-		})
 	return {
-		"storage_type": _village_storage.storage_type,
-		"capacity": _village_storage.capacity,
-		"items": items_data,
 		"total_spoiled_today": total_spoiled_today,
 		"total_food_eaten": total_food_eaten,
 	}
 
 
 func deserialize(data: Dictionary) -> void:
-	# Recrear storage
-	var s_type: String = data.get("storage_type", "camp")
-	var s_cap: int = data.get("capacity", 50)
-	_village_storage = _FS.new(s_type, s_cap)
-	
-	# Restaurar items con frescura real
-	var items_data: Array = data.get("items", [])
-	for id in items_data:
-		var food_id: String = id.get("food_id", "")
-		if food_id.is_empty(): continue
-		var item = _FI.new(food_id, id.get("quantity", 1), id.get("is_stored", false))
-		item.freshness = id.get("freshness", 100.0)
-		item._spoil_days_left = id.get("spoil_days_left", 5.0)
-		_village_storage.items.append(item)
-	
 	total_spoiled_today = data.get("total_spoiled_today", 0)
 	total_food_eaten = data.get("total_food_eaten", 0)
-	
-	# Recalcular totales del HUD desde edificios
-	if _gm:
-		_gm.recalc_resources()
-	
-	if OS.is_debug_build():
-		print("[FoodMgr] ✅ Restaurados %d items de comida (total: %d)" % [items_data.size(), get_total_food_count()])
+

@@ -196,7 +196,7 @@ func die() -> void:
 		v.current_state.exit()
 		v.current_state = null
 	
-	# Limpiar reservas de comida de la pantry del hogar
+	# Limpiar reservas de comida del stored del hogar
 	if v._food:
 		v._food.unreserve_home_ration()
 	# Liberar pilas de recursos reservadas

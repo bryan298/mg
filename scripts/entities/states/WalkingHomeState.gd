@@ -16,8 +16,8 @@ func physics_update(delta: float) -> VillagerState:
 			villager.state_timer = 8.0
 			return HomelessRestingState.new(villager)
 		
-		# ── Intentar abastecer la pantry ANTES de dormir ──
-		var stocking_state: VillagerState = _try_stock_pantry()
+		# ── Intentar abastecer la casa ANTES de dormir ──
+		var stocking_state: VillagerState = _try_stock_home()
 		if stocking_state != null:
 			return stocking_state
 		
@@ -40,8 +40,8 @@ func physics_update(delta: float) -> VillagerState:
 	return null
 
 
-func _try_stock_pantry() -> VillagerState:
-	"""Revisar si la pantry necesita algo y enviar a abastecer.
+func _try_stock_home() -> VillagerState:
+	"""Revisar si el stored de la casa necesita algo y enviar a abastecer.
 	Solo 1 aldeano por casa abastece a la vez.
 	Retorna el nuevo estado si hay algo que buscar, o null si todo está OK."""
 	var home = villager.home_ref
@@ -54,19 +54,22 @@ func _try_stock_pantry() -> VillagerState:
 		if is_instance_valid(occ) and occ.is_alive and occ.state == villager.State.FETCHING_HOME:
 			return null
 	
-	var pantry: Dictionary = home.pantry
+	var stored: Dictionary = home.stored
 	var storage_cap: Dictionary = home.data.get("storage", {})
 	var bm = get_bm()
 	
 	# 1. Agua — pozo es fuente infinita
 	var water_cap: int = storage_cap.get("water", 0)
-	if water_cap > 0 and pantry.get("water", 0) < water_cap * 0.5:
+	if water_cap > 0 and stored.get("water", 0) < water_cap * 0.5:
 		if bm and bm.has_method("has_well") and bm.has_well():
 			return _FetchHomeScript.new(villager, "water", villager._find_water_pos())
 	
-	# 2. Comida — usar FoodManager (comida REAL en storage, no pilas del suelo)
+	# 2. Comida — sumar TODOS los tipos de comida en la casa
 	var food_cap: int = storage_cap.get("food", 0)
-	if food_cap > 0 and pantry.get("food", 0) < food_cap * 0.5:
+	var home_food_total: int = 0
+	for ft in ResourceManager.FOOD_TYPES:
+		home_food_total += stored.get(ft, 0)
+	if food_cap > 0 and home_food_total < food_cap * 0.5:
 		var fm = villager._fm
 		var has_stored_food: bool = fm != null and fm.has_method("get_total_food_count") and fm.get_total_food_count() >= 5
 		if has_stored_food:
@@ -82,7 +85,7 @@ func _try_stock_pantry() -> VillagerState:
 	# 3. Leña
 	var gm = villager._gm
 	var wood_cap: int = storage_cap.get("wood", 0)
-	if wood_cap > 0 and pantry.get("wood", 0) < wood_cap * 0.5:
+	if wood_cap > 0 and stored.get("wood", 0) < wood_cap * 0.5:
 		if gm and gm.resources.get("wood", 0) >= 2:
 			var target_pos: Vector3 = villager.global_position
 			if bm:

@@ -158,12 +158,13 @@ func _get_hut_max() -> int:
 	return villager.workplace_ref.data.get("storage", {}).get(_get_resource_key(), _get_default_max())
 
 
-func _deposit_in_hut(amount: int) -> void:
-	if villager.workplace_ref == null: return
-	var stored: Dictionary = villager.workplace_ref.stored
-	var key: String = _get_resource_key()
-	stored[key] = stored.get(key, 0) + amount
-	villager.workplace_ref.stored = stored
+func _deposit_in_hut(amount: int) -> int:
+	"""Depositar en la choza vía add_stored_resource (con cap). Retorna cuánto sobró."""
+	if villager.workplace_ref == null: return amount
+	var bm = get_bm()
+	if bm:
+		return bm.add_stored_resource(villager.workplace_ref, _get_resource_key(), amount)
+	return amount
 
 
 func _should_transport() -> bool:
@@ -365,22 +366,22 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 		var key: String = _get_resource_key()
 		var carried: int = villager.inventory.get(key, 0)
 		if carried > 0:
-			var space: int = _get_hut_max() - _get_hut_stored()
-			var deposit: int = mini(carried, space)
-			if deposit > 0:
-				_deposit_in_hut(deposit)
-				if OS.is_debug_build():
-					print("[%s %s] Depositó %d %s en choza (total:%d/%d)" % [
-						_get_emoji(), villager.villager_name, deposit, key,
-						_get_hut_stored(), _get_hut_max()])
+			var leftover: int = _deposit_in_hut(carried)
+			var deposited: int = carried - leftover
+			if deposited > 0 and OS.is_debug_build():
+				print("[%s %s] Depositó %d %s en choza" % [
+					_get_emoji(), villager.villager_name, deposited, key])
 			
-			# C-03 FIX: calcular sobrante de forma simple y limpia
-			var leftover: int = carried - deposit
 			if leftover > 0:
 				_handle_overflow(leftover)
 		
 		# Limpiar inventario SIEMPRE al final
 		villager.inventory.clear()
+		
+		# Recalcular totales
+		var gm_ref = villager._gm
+		if gm_ref:
+			gm_ref.recalc_resources()
 		
 		# ¿Transportar al almacén?
 		if _should_transport():
@@ -414,7 +415,9 @@ func _phase_carry_to_storage(delta: float) -> VillagerState:
 			# Devolver sobrante a la choza
 			var leftover: int = carried - deposited
 			if leftover > 0:
-				_deposit_in_hut(leftover)
+				var hut_left: int = _deposit_in_hut(leftover)
+				if hut_left > 0:
+					_handle_overflow(hut_left)
 				_send_alert("⚠️ Almacenamiento lleno — construye más")
 		
 		villager.inventory.clear()

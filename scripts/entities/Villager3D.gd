@@ -97,9 +97,6 @@ var needs = VillagerNeedsCpp.new() # C++ GDExtension (10-30x faster than GDScrip
 var inventory: Dictionary = {} # {"wood": 3, "stone": 1, ...}
 var max_carry: int = 10
 
-# ── Bolsillo (items personales, NUNCA se depositan) ──────
-var pocket: Dictionary = {} # {"food": [{"id": "berries", "icon": "🫐", "name": "Bayas"}], ...}
-const MAX_POCKET_FOOD: int = 2 # Máximo raciones en bolsillo
 var _eat_cooldown: float = 0.0 # Cooldown después de fallar al comer
 var is_alive: bool = true
 
@@ -453,8 +450,11 @@ func _check_schedule() -> void:
 		# Solo ir a casa si hay comida allí, evitar loop infinito
 		var home_has_food: bool = false
 		if home_ref != null:
-			var pantry: Dictionary = home_ref.pantry
-			home_has_food = pantry.get("food", 0) > 0
+			var stored: Dictionary = home_ref.stored
+			for ft in ResourceManager.FOOD_TYPES:
+				if stored.get(ft, 0) > 0:
+					home_has_food = true
+					break
 		if home_has_food:
 			_target_pos = home_pos
 			_change_state(WalkingHomeState.new(self))
@@ -466,7 +466,7 @@ func _check_schedule() -> void:
 	if needs.thirst < 15.0 and state != State.FETCHING_WATER and state != State.DRINKING:
 		# Prioridad: casa (si hay agua) > pozo > río
 		_target_pos = _find_water_pos()
-		if home_ref != null and home_ref.pantry.get("water", 0) > 0:
+		if home_ref != null and home_ref.stored.get("water", 0) > 0:
 			_target_pos = home_ref.position
 		_change_state(WaterState.new(self))
 		return
@@ -640,9 +640,9 @@ func _find_idle_villager_pos() -> Vector3: return _movement.find_idle_villager_p
 
 func has_home_wood() -> bool:
 	if home_ref == null: return false
-	var pantry = home_ref.pantry
-	if typeof(pantry) != TYPE_DICTIONARY: return false
-	return pantry.get("wood", 0) > 0
+	var stored = home_ref.stored
+	if typeof(stored) != TYPE_DICTIONARY: return false
+	return stored.get("wood", 0) > 0
 
 
 # ════════════════════════════════════════════════════════════
@@ -717,7 +717,6 @@ func serialize() -> Dictionary:
 		"job": job,
 		"skills": skills.duplicate(),
 		"inventory": inventory.duplicate(),
-		"pocket": pocket.duplicate(true),
 		"state": State.keys()[state],
 		"needs": {
 			"hunger": needs.hunger,
@@ -750,7 +749,6 @@ func deserialize(data: Dictionary) -> void:
 	job = data.get("job", "idle")
 	skills = data.get("skills", {})
 	inventory = data.get("inventory", {})
-	pocket = data.get("pocket", {})
 	_eat_cooldown = data.get("eat_cooldown", 0.0)
 	
 	# Posición

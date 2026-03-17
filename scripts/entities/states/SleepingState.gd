@@ -57,31 +57,26 @@ func exit() -> void:
 func _try_eat_in_bed() -> bool:
 	"""Intentar comer silenciosamente sin salir de casa."""
 	
-	# 1. Bolsillo (ración personal)
-	if villager.pocket.has("food"):
-		var pocket_food: Array = villager.pocket["food"]
-		if pocket_food.size() > 0:
-			var ration: Dictionary = pocket_food.pop_back()
-			villager.pocket["food"] = pocket_food
-			villager.needs.feed(25.0)
-			villager.needs.register_meal(ration.get("id", "generic"))
-			return true
-	
 	# verificar home_ref antes de acceder a sus propiedades
 	if villager.home_ref == null:
 		return false
 	
-	# 2. Pantry de casa (casas reales)
+	# 1. Stored de casa (casas reales) — buscar cualquier tipo de comida
 	var home_type: String = villager.home_ref.type
 	if home_type in ["hut", "house", "stone_house"]:
-		var pantry: Dictionary = villager.home_ref.pantry
-		if pantry.get("food", 0) > 0:
-			pantry["food"] = pantry["food"] - 1
+		var stored: Dictionary = villager.home_ref.stored
+		var best_id: String = ""
+		for fid in ["stew", "bread", "cooked_meat", "smoked_meat", "vegetable", "apple", "berries", "fish", "raw_meat", "raw_wolf_meat"]:
+			if stored.get(fid, 0) > 0:
+				best_id = fid
+				break
+		if best_id != "":
+			stored[best_id] = stored.get(best_id, 0) - 1
 			villager.needs.feed(25.0)
 			villager.needs.register_meal("home_food")
 			return true
 	
-	# 3. Almacén global (FoodManager) — fallback para TODOS si pantry vacía
+	# 2. Almacén global (FoodManager) — fallback si stored vacío
 	var fm = villager._fm
 	if fm and fm.has_method("villager_eat"):
 		var result: Dictionary = fm.villager_eat(villager)

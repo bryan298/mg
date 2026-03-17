@@ -89,8 +89,7 @@ func _register_camp(pos: Vector3) -> void:
 	building.position = pos
 	building.data = bdata
 	building.active = true
-	building.stored = {"wood": 0, "stone": 0, "food": 0}
-	building.pantry = {"water": 10, "firewood": 0, "food": 2}
+	building.stored = {"wood": 0, "stone": 0, "food": 0, "water": 10}
 	placed_buildings.append(building)
 	_index_add(building)
 	building_placed.emit(building)
@@ -262,7 +261,12 @@ func _register_building(btype: String, pos: Vector3) -> BuildingInstance:
 	var initial_stored: Dictionary = {"wood": 0, "stone": 0}
 	var data_storage: Dictionary = bdata.get("storage", {})
 	for key in data_storage:
+		if key == "food": continue  # "food" es key de cap, no tipo almacenable
 		initial_stored[key] = 0
+	# Casas: asegurar key de agua en stored
+	if btype in ["hut", "house", "stone_house"]:
+		if not initial_stored.has("water"):
+			initial_stored["water"] = 0
 	
 	var building := BuildingInstance.new()
 	building.type = btype
@@ -270,7 +274,7 @@ func _register_building(btype: String, pos: Vector3) -> BuildingInstance:
 	building.data = bdata
 	building.active = true
 	building.stored = initial_stored
-	building.pantry = _make_pantry(btype)
+
 	
 	var vis_node := BuildingVisuals.create_building_visual(btype, pos, bdata)
 	add_child(vis_node)
@@ -288,9 +292,6 @@ func _register_building(btype: String, pos: Vector3) -> BuildingInstance:
 		print("[Build] 🏗️ %s construido en (%.0f, %.0f)" % [bdata.get("name", btype), pos.x, pos.z])
 	return building
 
-
-func _make_pantry(_btype: String) -> Dictionary:
-	return {"water": 0, "wood": 0, "food": 0, "reserved_food": 0}
 
 
 ## Índice por tipo para O(1) lookups
@@ -317,33 +318,45 @@ func get_buildings_of_type(btype: String) -> Array:
 	"""O(1) lookup de edificios por tipo."""
 	return _buildings_by_type.get(btype, [])
 
-func add_pantry_resource(building, res_type: String, amount: int) -> int:
-	"""Añade recursos al inventario local (hasta el límite). Retorna cuánto sobró."""
-	if not building.has("pantry"): return amount
-	var pantry: Dictionary = building.pantry
+func add_stored_resource(building, res_type: String, amount: int) -> int:
+	"""Añade recursos al stored del edificio (hasta el límite). Retorna cuánto sobró."""
+	var stored: Dictionary = building.stored
 	var storage_cap: Dictionary = building.data.get("storage", {})
-	var max_cap: int = storage_cap.get(res_type, 0)
+	
+	# Para comida: el cap es compartido entre TODOS los tipos de comida
+	var food_types: Array[String] = ResourceManager.FOOD_TYPES
+	
+	var max_cap: int
+	var current: int
+	
+	if res_type in food_types:
+		# Cap compartido: storage["food"] aplica a TODA la comida
+		max_cap = storage_cap.get("food", 0)
+		# Sumar TODA la comida en el edificio
+		current = 0
+		for ft in food_types:
+			current += stored.get(ft, 0)
+	else:
+		max_cap = storage_cap.get(res_type, 0)
+		current = stored.get(res_type, 0)
 	
 	if max_cap <= 0: return amount
 	
-	var current: int = pantry.get(res_type, 0)
 	var space: int = max_cap - current
-	
 	if space <= 0: return amount
 	
 	var to_add: int = mini(amount, space)
-	pantry[res_type] = current + to_add
+	stored[res_type] = stored.get(res_type, 0) + to_add
 	return amount - to_add
 
-func take_pantry_resource(building, res_type: String, amount: int) -> int:
-	"""Toma recursos del inventario local. Retorna cuánto logró sacar."""
-	if not building.has("pantry"): return 0
-	var pantry: Dictionary = building.pantry
-	var current: int = pantry.get(res_type, 0)
+func take_stored_resource(building, res_type: String, amount: int) -> int:
+	"""Toma recursos del stored del edificio. Retorna cuánto logró sacar."""
+	var stored: Dictionary = building.stored
+	var current: int = stored.get(res_type, 0)
 	
 	if current <= 0: return 0
 	var to_take: int = mini(amount, current)
-	pantry[res_type] = current - to_take
+	stored[res_type] = current - to_take
 	return to_take
 
 
@@ -480,10 +493,7 @@ func _spawn_dropped_pile(pos: Vector3, res_type: String, amount: int) -> void:
 	var main_node = get_node_or_null("/root/Main")
 	if not main_node: return
 	
-	var FOOD_TYPES: Array[String] = [
-		"food", "berries", "apple", "cooked_meat", "vegetable", "bread",
-		"raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"
-	]
+	var food_types: Array[String] = ResourceManager.FOOD_TYPES
 	
 	var icon: String = "📦"
 	var fallback_color: Color = Color(0.5, 0.4, 0.3)
@@ -501,7 +511,7 @@ func _spawn_dropped_pile(pos: Vector3, res_type: String, amount: int) -> void:
 			icon = "💰"
 			fallback_color = Color(0.8, 0.7, 0.2)
 		_:
-			if res_type in FOOD_TYPES:
+			if res_type in food_types:
 				if _FoodDB:
 					var fdata: Dictionary = _FoodDB.get_food(res_type)
 					icon = fdata.get("icon", "🍖")

@@ -124,7 +124,7 @@ func exit() -> void:
 			fm.add_food_to_village(_carrying_food_type, food_carried)
 		else:
 			var gm = villager._gm
-			if gm: gm.add_resource("food", food_carried)
+			if gm: gm.add_resource(_carrying_food_type, food_carried)
 		villager.inventory.erase("food")
 
 
@@ -136,17 +136,22 @@ func _get_hut_pos() -> Vector3:
 
 func _get_hut_stored_food() -> int:
 	if (villager.workplace_ref == null): return 0
-	return villager.workplace_ref.stored.get("food", 0)
+	var total: int = 0
+	for ft in ResourceManager.FOOD_TYPES:
+		total += villager.workplace_ref.stored.get(ft, 0)
+	return total
 
 func _get_hut_max_food() -> int:
 	if (villager.workplace_ref == null): return 40
 	return villager.workplace_ref.data.get("storage", {}).get("food", 40)
 
-func _deposit_food_in_hut(amount: int) -> void:
-	if (villager.workplace_ref == null): return
-	var stored: Dictionary = villager.workplace_ref.stored
-	stored["food"] = stored.get("food", 0) + amount
-	villager.workplace_ref.stored = stored
+func _deposit_food_in_hut(amount: int) -> int:
+	"""Deposita comida en el edificio respetando capacidad. Retorna cuánto sobró."""
+	if (villager.workplace_ref == null): return amount
+	var bm = get_bm()
+	if bm:
+		return bm.add_stored_resource(villager.workplace_ref, _carrying_food_type, amount)
+	return amount
 
 func _should_transport_to_granary() -> bool:
 	return _get_hut_stored_food() >= TRANSPORT_THRESHOLD
@@ -456,26 +461,27 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 	if villager._arrived():
 		var food: int = villager.inventory.get("food", 0)
 		if food > 0:
-			var space: int = _get_hut_max_food() - _get_hut_stored_food()
-			var deposit: int = mini(food, space)
-			if deposit > 0:
-				_deposit_food_in_hut(deposit)
-				villager.inventory["food"] = food - deposit
-				if OS.is_debug_build():
-					print("[🌾 %s] Depositó %d comida en granja (total:%d/%d)" % [
-						villager.villager_name, deposit, _get_hut_stored_food(), _get_hut_max_food()])
+			var leftover: int = _deposit_food_in_hut(food)
+			var deposited: int = food - leftover
+			if deposited > 0 and OS.is_debug_build():
+				print("[🌾 %s] Depositó %d comida en granja" % [
+					villager.villager_name, deposited])
 			
-			# Si sobró
-			var leftover: int = villager.inventory.get("food", 0)
+			# Si sobró (granja llena), enviar al granero/pool global
 			if leftover > 0:
 				var fm = villager._fm
 				if fm and fm.has_method("add_food_to_village"):
 					fm.add_food_to_village(_carrying_food_type, leftover)
 				else:
 					var gm = villager._gm
-					if gm: gm.add_resource("food", leftover)
+					if gm: gm.add_resource(_carrying_food_type, leftover)
 		
 		villager.inventory.clear()
+		
+		# Recalcular totales
+		var gm_ref = villager._gm
+		if gm_ref:
+			gm_ref.recalc_resources()
 		
 		if _should_transport_to_granary():
 			return _start_granary_transport()
@@ -498,13 +504,18 @@ func _phase_carry_to_granary(delta: float) -> VillagerState:
 				deposited = fm.add_food_to_village(_carrying_food_type, food)
 			else:
 				var gm = villager._gm
-				if gm: gm.add_resource("food", food)
+				if gm: gm.add_resource(_carrying_food_type, food)
 				deposited = food
 			
 			# Si sobró comida (granero lleno), devolver a la granja
 			var overflow: int = food - deposited
 			if overflow > 0:
-				_deposit_food_in_hut(overflow)
+				var left_over: int = _deposit_food_in_hut(overflow)
+				# Si la granja tambi\u00e9n est\u00e1 llena, devolver al pool
+				if left_over > 0:
+					var fm2 = villager._fm
+					if fm2 and fm2.has_method("add_food_to_village"):
+						fm2.add_food_to_village(_carrying_food_type, left_over)
 			
 			var gm_n = villager._gm
 			if gm_n and deposited > 0:
@@ -580,10 +591,19 @@ func _start_granary_transport() -> VillagerState:
 		return null
 	
 	var stored: Dictionary = villager.workplace_ref.stored
-	stored["food"] = stored.get("food", 0) - take
-	villager.workplace_ref.stored = stored
+	# Tomar comida del tipo que se estaba cargando
+	var remaining_take: int = take
+	for ft in ResourceManager.FOOD_TYPES:
+		if remaining_take <= 0: break
+		var avail: int = stored.get(ft, 0)
+		if avail <= 0: continue
+		var grab: int = mini(avail, remaining_take)
+		stored[ft] = avail - grab
+		remaining_take -= grab
+		if _carrying_food_type == "vegetable":
+			_carrying_food_type = ft  # Usar el primer tipo real
 	
-	villager.inventory["food"] = take
+	villager.inventory["food"] = take - remaining_take
 	villager._target_pos = granary["position"]
 	phase = Phase.CARRY_TO_GRANARY
 	_alert_sent = false

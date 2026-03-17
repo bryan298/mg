@@ -6,7 +6,8 @@ extends RefCounted
 
 const _FoodDB = preload("res://scripts/food/FoodDatabase3D.gd")
 
-const FOOD_TYPES: Array[String] = ["food", "berries", "apple", "cooked_meat", "vegetable", "bread", "raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"]
+var FOOD_TYPES: Array[String]:
+	get: return ResourceManager.FOOD_TYPES
 
 var v: Villager3D # Referencia al villager (tipado para autocompletado)
 
@@ -240,13 +241,6 @@ func deposit_inventory() -> void:
 			var deposited: int = amount - leftover
 			if leftover > 0:
 				overflow[res] = leftover
-			# Sync comida con FoodManager para que sea comestible
-			if deposited > 0 and res in FOOD_TYPES:
-				var fm = v._fm
-				if fm and fm.has_method("get_village_storage"):
-					var storage = fm.get_village_storage()
-					if storage:
-						storage.add_food(res, deposited)
 		else:
 			overflow[res] = amount
 	

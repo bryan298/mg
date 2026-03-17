@@ -13,14 +13,12 @@ var position: Vector3 = Vector3.ZERO
 var data: Dictionary = {}
 ## Si el edificio está activo
 var active: bool = true
-## Recursos almacenados {"wood": 0, "stone": 0, ...}
+## Recursos almacenados {"wood": 0, "stone": 0, "food": 0, "water": 0, ...}
 var stored: Dictionary = {}
 ## Lista de trabajadores asignados
 var workers: Array = []
 ## Lista de ocupantes (habitantes)
 var occupants: Array = []
-## Inventario local del edificio {"water": 0, "wood": 0, "food": 0, "reserved_food": 0}
-var pantry: Dictionary = {}
 ## Nodo visual en la escena
 var node: Node3D = null
 ## Rotación Y del edificio
@@ -49,7 +47,6 @@ static func from_dict(d: Dictionary) -> BuildingInstance:
 	b.stored = d.get("stored", {})
 	b.workers = d.get("workers", [])
 	b.occupants = d.get("occupants", [])
-	b.pantry = d.get("pantry", {})
 	b.node = d.get("node", null)
 	b.rotation_y = d.get("rotation_y", 0.0)
 	b.wall_hp = d.get("wall_hp", -1)
@@ -70,7 +67,6 @@ func to_dict() -> Dictionary:
 		"stored": stored,
 		"workers": workers,
 		"occupants": occupants,
-		"pantry": pantry,
 		"node": node,
 		"rotation_y": rotation_y,
 		"wall_hp": wall_hp,
@@ -85,7 +81,7 @@ func to_dict() -> Dictionary:
 func has(key: String) -> bool:
 	match key:
 		"type", "position", "data", "active", "stored", "workers", \
-		"occupants", "pantry", "node", "rotation_y", "housing_total", \
+		"occupants", "node", "rotation_y", "housing_total", \
 		"night_guard", "work_center":
 			return true
 		"wall_hp":

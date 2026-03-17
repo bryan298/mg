@@ -7,7 +7,7 @@ extends RefCounted
 ## ═══════════════════════════════════════════════════════════
 
 const FOOD_TYPES: Array[String] = [
-	"food", "berries", "apple", "cooked_meat", "vegetable", "bread",
+	"berries", "apple", "cooked_meat", "vegetable", "bread",
 	"raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"
 ]
 
@@ -34,15 +34,18 @@ func _building_accepts(b, res_type: String) -> bool:
 	"""¿Este edificio puede guardar este tipo de recurso?"""
 	var btype: String = b.type
 	if not b.active: return false
-	# Camp SIEMPRE acepta wood, stone, y comida (hardcoded, no depende de save)
+	# Camp acepta wood, stone, comida, water
 	if btype == "camp":
-		return res_type in ["wood", "stone"] or res_type in FOOD_TYPES
+		return res_type in ["wood", "stone", "water"] or res_type in FOOD_TYPES
 	# Storehouse acepta madera/piedra
 	if btype == "storehouse":
 		return res_type in ["wood", "stone"]
 	# Granary acepta comida
 	if btype == "granary":
 		return res_type in FOOD_TYPES
+	# Casas aceptan comida, agua, leña (mismo sistema que todo edificio)
+	if btype in ["hut", "house", "stone_house"]:
+		return res_type in ["wood", "water"] or res_type in FOOD_TYPES
 	return false
 
 
@@ -51,11 +54,11 @@ func _get_building_cap(b, res_type: String) -> int:
 	var storage_caps: Dictionary = b.data.get("storage", {})
 	# Camp: fallback a 40 para compatibilidad con saves viejos
 	if b.type == "camp":
-		if res_type in FOOD_TYPES and res_type != "food":
+		if res_type in FOOD_TYPES:
 			return storage_caps.get("food", 40)
 		return storage_caps.get(res_type, 40)
 	# Para comida en granary, usar "food" como key de cap
-	if res_type in FOOD_TYPES and res_type != "food":
+	if res_type in FOOD_TYPES:
 		return storage_caps.get("food", 0)
 	return storage_caps.get(res_type, 0)
 
@@ -78,20 +81,32 @@ func _get_building_food_total(b) -> int:
 	var total: int = 0
 	for ft in FOOD_TYPES:
 		total += stored.get(ft, 0)
+	# Legacy: si aún existe stored["food"] (genérico que ya no existe), sumar y migrar
+	var legacy: int = stored.get("food", 0)
+	if legacy > 0:
+		stored["raw_meat"] = stored.get("raw_meat", 0) + legacy
+		stored.erase("food")
+		total += legacy
 	return total
 
 
 func recalc_resources() -> void:
-	"""Recalcular gm.resources como SUMA de TODOS los edificios con recursos almacenados."""
+	"""Recalcular gm.resources como SUMA de stored de TODOS los edificios.
+	Todo edificio usa stored: camp, granary, casas, etc."""
 	var totals: Dictionary = {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0, "water": 0}
 	var bm = _get_bm()
 	if bm:
-		# Sumar recursos de TODOS los edificios activos (camp, storehouse, granary,
-		# lumberjack huts, miner huts, forager huts, farms, etc.)
 		for b in bm.placed_buildings:
 			if not b.active: continue
 			var stored: Dictionary = b.stored
+			# Migrar legacy stored["food"] si existe
+			if stored.has("food"):
+				var legacy: int = stored.get("food", 0)
+				if legacy > 0:
+					stored["raw_meat"] = stored.get("raw_meat", 0) + legacy
+				stored.erase("food")
 			for key in stored:
+				if key == "reserved_food": continue  # Metadata, no recurso real
 				if key in FOOD_TYPES:
 					totals["food"] = totals.get("food", 0) + stored[key]
 				else:
@@ -174,10 +189,21 @@ func _get_total_stored(type: String) -> int:
 
 
 func get_storage_cap(type: String) -> int:
-	"""Capacidad total para un recurso (suma de todos los edificios)."""
+	"""Capacidad total para un recurso (suma de todos los edificios).
+	'food' = capacidad total de comida (cualquier tipo)."""
 	var bm = _get_bm()
 	if not bm: return 0
 	var total: int = 0
+	
+	if type == "food":
+		# "food" es la capacidad AGREGADA de comida en todos los edificios
+		for b in bm.placed_buildings:
+			if not b.active: continue
+			var storage_caps: Dictionary = b.data.get("storage", {})
+			if storage_caps.has("food"):
+				total += storage_caps["food"]
+		return total
+	
 	for b in bm.placed_buildings:
 		if not b.active: continue
 		if _building_accepts(b, type):

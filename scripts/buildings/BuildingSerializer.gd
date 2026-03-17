@@ -26,7 +26,6 @@ func serialize() -> Dictionary:
 			"rotation_y": b.rotation_y,
 			"active": b.active,
 			"stored": b.stored.duplicate(),
-			"pantry": b.pantry.duplicate(),
 		}
 		# Guardar housing_total con bonus de parcela incluido
 		var housing: int = b.housing_total if b.housing_total > 0 else b.data.get("provides", {}).get("housing", 0)
@@ -118,7 +117,6 @@ func deserialize(data: Dictionary) -> void:
 		building.data = final_bdata
 		building.active = bd.get("active", true)
 		building.stored = bd.get("stored", {"wood": 0, "stone": 0})
-		building.pantry = bd.get("pantry", _bm._make_pantry(btype))
 		building.rotation_y = bd.get("rotation_y", 0.0)
 		
 		# Crear visual

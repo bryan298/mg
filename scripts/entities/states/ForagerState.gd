@@ -10,7 +10,7 @@ const GATHER_DURATION: float = 4.0
 var _gather_timer: float = 0.0
 
 ## ── Configuración del worker ──
-func _get_resource_key() -> String: return "food"
+func _get_resource_key() -> String: return "berries"
 func _get_emoji() -> String: return "🫐"
 func _get_skill_id() -> String: return "forager"
 func _get_default_max() -> int: return 30
@@ -87,11 +87,11 @@ func _do_work_action(delta: float) -> Dictionary:
 		# Si no consiguió bayas, intentar recoger pilas del suelo
 		# Calcular delta de inventario para evitar doble-suma con WorkerState
 		if harvested <= 0 and villager._has_ground_resources_nearby():
-			var food_before: int = villager.inventory.get("food", 0)
+			var food_before: int = villager.inventory.get("berries", 0)
 			villager._pickup_ground_resources()
-			harvested = villager.inventory.get("food", 0) - food_before
+			harvested = villager.inventory.get("berries", 0) - food_before
 			# Revertir lo que pickup metió — WorkerState._phase_action lo re-sumará
-			villager.inventory["food"] = food_before
+			villager.inventory["berries"] = food_before
 		
 		if harvested > 0:
 			var gm = villager._gm
@@ -124,10 +124,10 @@ func _handle_overflow(leftover: int) -> void:
 			else:
 				# Safety: sin _work, agregar al pool global para no perder recurso
 				var gm = villager._gm
-				if gm: gm.add_resource("food", overflow)
+				if gm: gm.add_resource("berries", overflow)
 	else:
 		var gm = villager._gm
-		if gm: gm.add_resource("food", leftover)
+		if gm: gm.add_resource("berries", leftover)
 
 
 ## ── STORAGE: encontrar granero más cercano ──
@@ -145,5 +145,5 @@ func _deposit_to_storage(storage, amount: int) -> int:
 		return fm.add_food_to_village("berries", amount)
 	else:
 		var gm = villager._gm
-		if gm: gm.add_resource("food", amount)
+		if gm: gm.add_resource("berries", amount)
 		return amount

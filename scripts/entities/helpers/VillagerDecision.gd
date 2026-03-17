@@ -53,7 +53,7 @@ func decide_action() -> void:
 		if v.needs.thirst < 10.0:
 			# Prioridad: casa (si hay agua) > pozo > río
 			var target = v._find_water_pos()
-			if v.home_ref != null and v.home_ref.pantry.get("water", 0) > 0:
+			if v.home_ref != null and v.home_ref.stored.get("water", 0) > 0:
 				target = v.home_ref.position
 			v._target_pos = target
 			v._change_state(WaterState.new(v))
@@ -136,7 +136,7 @@ func decide_action() -> void:
 	if v.needs.thirst < 20.0:
 		# Prioridad: casa (si hay agua) > pozo > río
 		var target = v._find_water_pos()
-		if v.home_ref != null and v.home_ref.pantry.get("water", 0) > 0:
+		if v.home_ref != null and v.home_ref.stored.get("water", 0) > 0:
 			target = v.home_ref.position
 		v._target_pos = target
 		v._change_state(WaterState.new(v))
@@ -156,23 +156,26 @@ func decide_action() -> void:
 				someone_stocking = true
 				break
 		if not someone_stocking:
-			var pantry: Dictionary = v.home_ref.pantry
+			var stored: Dictionary = v.home_ref.stored
 			var storage_cap: Dictionary = v.home_ref.data.get("storage", {})
 			
 			if _FetchHomeScript:
 				# 1. Agua
 				var water_cap: int = storage_cap.get("water", 20)
-				if pantry.get("water", 0) < water_cap * 0.5:
+				if stored.get("water", 0) < water_cap * 0.5:
 					var has_well: bool = _bm.has_well() if _bm and _bm.has_method("has_well") else false
 					if has_well:
 						v._change_state(_FetchHomeScript.new(v, "water", v._find_water_pos()))
 						v._idle_time = 0.0
 						return
 				
-				# 2. Comida — usar FoodManager (comida REAL, no pilas del suelo)
+				# 2. Comida — sumar TODOS los tipos
 				var fm = v._fm
 				var has_stored_food: bool = fm != null and fm.has_method("get_total_food_count") and fm.get_total_food_count() >= 10
-				if pantry.get("food", 0) < storage_cap.get("food", 20) * 0.5 and has_stored_food:
+				var home_food_total: int = 0
+				for ft in ResourceManager.FOOD_TYPES:
+					home_food_total += stored.get(ft, 0)
+				if home_food_total < storage_cap.get("food", 20) * 0.5 and has_stored_food:
 					var target_pos = v.global_position
 					if _bm:
 						var food_bld = _bm.get_nearest_building(v.global_position, "granary")
@@ -184,7 +187,7 @@ func decide_action() -> void:
 					return
 					
 				# 3. Leña
-				if pantry.get("wood", 0) < storage_cap.get("wood", 10) * 0.5 and gm_home.resources.get("wood", 0) >= 2:
+				if stored.get("wood", 0) < storage_cap.get("wood", 10) * 0.5 and gm_home.resources.get("wood", 0) >= 2:
 					var target_pos = v.global_position
 					if _bm:
 						var wood_bld = _bm.get_nearest_building(v.global_position, "storehouse")

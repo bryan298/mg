@@ -2,7 +2,7 @@ class_name VillagerFood
 extends RefCounted
 ## ═══════════════════════════════════════════════════════════
 ##  VillagerFood.gd — Lógica de comida del aldeano
-##  Usa v.pocket["food"] para raciones personales (bolsillo)
+##  Toda comida se almacena en stored de edificios (unificado)
 ## ═══════════════════════════════════════════════════════════
 
 var v: Villager3D # Referencia al villager (tipado para autocompletado)
@@ -18,33 +18,25 @@ func try_eat() -> VillagerState:
 	v._last_food_icon = ""
 	v._last_food_id = ""
 	
-	# ── 1. BOLSILLO (ración personal) ──
-	var pocket_food: Array = _get_pocket_food()
-	if pocket_food.size() > 0:
-		var ration: Dictionary = pocket_food.pop_back()
-		v.pocket["food"] = pocket_food
-		v.needs.feed(25.0)
-		v._last_food_name = ration.get("name", "ración")
-		v._last_food_icon = ration.get("icon", "🍖")
-		v._last_food_id = ration.get("id", "generic")
-		v.needs.register_meal(v._last_food_id)
-		v.state_timer = 2.0
-		return EatingState.new(v)
-	
-	# ── 2. PANTRY DEL HOGAR (solo casas reales, NO camp) ──
-	# La comida del hogar ahora requiere una reserva previa antes de caminar.
-	# El campamento usa el almacén global (FoodManager) directamente.
+	# ── 1. STORED DEL HOGAR (casas reales, NO camp) ──
 	var _home_type: String = v.home_ref.type if v.home_ref != null else ""
 	if _home_type in ["hut", "house", "stone_house"]:
-		var pantry = v.home_ref.pantry
-		var pantry_food: int = pantry.get("food", 0)
-		var pantry_reserved: int = pantry.get("reserved_food", 0)
+		var stored = v.home_ref.stored
 		
-		# Solo comemos si hay comida *y* tenemos una reserva (o hay de sobra)
-		if pantry_food > 0 and (pantry_reserved > 0 or pantry_food > pantry_reserved):
-			pantry["food"] = pantry_food - 1
-			if pantry_reserved > 0:
-				pantry["reserved_food"] = max(0, pantry_reserved - 1)
+		# Buscar la mejor comida disponible en la casa
+		var best_food_id: String = ""
+		var food_priority: Array[String] = [
+			"stew", "bread", "cooked_meat", "smoked_meat",
+			"vegetable", "apple", "berries", "fish",
+			"raw_meat", "raw_wolf_meat"
+		]
+		for fid in food_priority:
+			if stored.get(fid, 0) > 0:
+				best_food_id = fid
+				break
+		
+		if best_food_id != "":
+			stored[best_food_id] = stored.get(best_food_id, 0) - 1
 				
 			# GLUTTON: come 50% más por ración
 			var feed_amount: float = 25.0
@@ -58,8 +50,7 @@ func try_eat() -> VillagerState:
 			v.state_timer = 2.5
 			return EatingState.new(v)
 	
-	# ── 3. ALMACÉN DE LA ALDEA (FoodManager) - Camp o sin casa ──
-	# Aldeanos en casas reales comen de su pantry (paso 2).
+	# ── 2. ALMACÉN DE LA ALDEA (FoodManager) - Camp o sin casa ──
 	# Aldeanos en camp o sin hogar comen del almacén global.
 	if (v.home_ref == null) or _home_type == "camp":
 		var fm = v._fm
@@ -70,34 +61,16 @@ func try_eat() -> VillagerState:
 				v._last_food_icon = result.get("food_icon", "🍖")
 				v._last_food_id = result.get("food_id", "generic")
 				v.state_timer = 2.5
-				# Guardar sobras reales en el bolsillo
-				var leftovers: int = result.get("leftover_servings", 0)
-				for i in range(leftovers):
-					var pf: Array = _get_pocket_food()
-					if pf.size() < v.MAX_POCKET_FOOD:
-						var ration: Dictionary = {
-							"id": result.get("food_id", "generic"),
-							"name": result.get("food_name", "comida"),
-							"icon": result.get("food_icon", "🍖")
-						}
-						pf.append(ration)
-						v.pocket["food"] = pf
-						var tmp_gm = v._gm
-						if tmp_gm:
-							var msg = "🎒 %s guardó sobras de %s en su bolsillo" % [v.villager_name, ration["name"]]
-							tmp_gm.game_notification.emit(msg, "info")
-							if OS.is_debug_build():
-								print("[🎒] " + msg)
 				return EatingState.new(v)
 	
-	# ── 4. SIN COMIDA — hambruna ──
+	# ── 3. SIN COMIDA — hambruna ──
 	var gm_ref = v._gm
 	if OS.is_debug_build():
 		print("[⚠️] %s busca comida pero NO HAY (H:%.0f)" % [v.villager_name, v.needs.hunger])
 	v._eat_cooldown = 25.0
 	if gm_ref and v.needs.hunger < 30.0:
 		# Throttle: solo 1 notificación cada 30s para evitar spam con muchos aldeanos
-		var now: float = gm_ref.day * 1440.0 + gm_ref.hour * 60.0  # tiempo en "minutos de juego"
+		var now: float = gm_ref.day * 1440.0 + gm_ref.hour * 60.0
 		if not gm_ref.has_meta("last_food_warn") or now - gm_ref.get_meta("last_food_warn") > 5.0:
 			gm_ref.set_meta("last_food_warn", now)
 			gm_ref.game_notification.emit(
@@ -105,19 +78,6 @@ func try_eat() -> VillagerState:
 	v.needs.add_mood_debuff("hambriento", 5.0, 60.0)
 	v.state_timer = randf_range(3.0, 6.0)
 	return null
-
-
-## ═══ BOLSILLO ═══
-
-func _get_pocket_food() -> Array:
-	"""Obtener array de raciones del bolsillo."""
-	if not v.pocket.has("food"):
-		v.pocket["food"] = []
-	return v.pocket["food"]
-
-
-func get_pocket_food_count() -> int:
-	return _get_pocket_food().size()
 
 
 func consume_food() -> void:
@@ -136,17 +96,19 @@ func consume_food() -> void:
 
 func try_reserve_home_ration() -> bool:
 	if (v.home_ref == null): return false
-	# Solo casas reales reservan pantry; camp come del almacén global
+	# Solo casas reales reservan; camp come del almacén global
 	var ht: String = v.home_ref.type
 	if ht not in ["hut", "house", "stone_house"]: return false
 	
-	var pantry = v.home_ref.pantry
-	var food: int = pantry.get("food", 0)
-	var reserved: int = pantry.get("reserved_food", 0)
+	var stored = v.home_ref.stored
+	var food: int = 0
+	for ft in ResourceManager.FOOD_TYPES:
+		food += stored.get(ft, 0)
+	var reserved: int = stored.get("reserved_food", 0)
 	
 	# Solo reservar si hay comida física real que no esté ya reservada por otro
 	if food > reserved:
-		pantry["reserved_food"] = reserved + 1
+		stored["reserved_food"] = reserved + 1
 		return true
 		
 	return false
@@ -154,7 +116,7 @@ func try_reserve_home_ration() -> bool:
 func unreserve_home_ration() -> void:
 	if (v.home_ref == null): return
 	
-	var pantry = v.home_ref.pantry
-	var reserved: int = pantry.get("reserved_food", 0)
+	var stored = v.home_ref.stored
+	var reserved: int = stored.get("reserved_food", 0)
 	if reserved > 0:
-		pantry["reserved_food"] = reserved - 1
+		stored["reserved_food"] = reserved - 1

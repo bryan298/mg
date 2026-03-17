@@ -124,44 +124,41 @@ func _build_camp_status(parts: Array[String], building) -> void:
 		parts.append("  🪵 Madera: %d/%d" % [stored.get("wood", 0), caps.get("wood", 40)])
 		parts.append("  🪨 Piedra: %d/%d" % [stored.get("stone", 0), caps.get("stone", 40)])
 	
-	var fm = _fm
-	if fm and fm.has_method("get_food_summary"):
-		parts.append("")
-		parts.append("━━━ 🍽️ Alimentos ━━━")
-		var food_summary: Dictionary = fm.get_food_summary()
-		if food_summary.is_empty():
-			parts.append("  (Sin alimentos)")
-		else:
-			var food_icons: Dictionary = {
-				"berries": "🫐", "apple": "🍎", "cooked_meat": "🥩",
-				"raw_meat": "🍖", "raw_wolf_meat": "🍖", "bread": "🍞",
-				"vegetable": "🥕", "fish": "🐟", "water": "💧",
-				"smoked_meat": "🥓", "stew": "🍲",
-			}
-			for food_type in food_summary:
-				var count: int = food_summary[food_type]
-				if count > 0:
-					var ico: String = food_icons.get(food_type, "🍽️")
-					var food_name: String = food_type.replace("_", " ").capitalize()
-					parts.append("  %s %s: %d" % [ico, food_name, count])
-		
-		# Usar gm.resources para totales reales (suma camp + granary + todo)
-		var total_food: int = gm.resources.get("food", 0) if gm else fm.get_total_food_count()
-		var total_cap: int = gm.get_storage_cap("food") if gm else 50
-		parts.append("")
-		parts.append("🍴 Total comida: %d / %d" % [total_food, total_cap])
-	elif fm:
-		parts.append("")
-		parts.append("━━━ 🍽️ Alimentos ━━━")
-		var total_food: int = gm.resources.get("food", 0) if gm else fm.get_total_food_count()
-		parts.append("  🍴 Total: %d" % total_food)
+	# Alimentos de ESTE edificio (no global)
+	var stored_here: Dictionary = building.stored
+	var food_icons: Dictionary = {
+		"berries": "🫐", "apple": "🍎", "cooked_meat": "🥩",
+		"raw_meat": "🍖", "raw_wolf_meat": "🍖", "bread": "🍞",
+		"vegetable": "🥕", "fish": "🐟", "smoked_meat": "🥓", "stew": "🍲",
+	}
+	var food_names: Dictionary = {
+		"berries": "Bayas", "apple": "Manzanas", "cooked_meat": "Carne cocida",
+		"raw_meat": "Carne cruda", "raw_wolf_meat": "Carne de lobo", "bread": "Pan",
+		"vegetable": "Verduras", "fish": "Pescado", "smoked_meat": "Carne ahumada",
+		"stew": "Estofado",
+	}
+	var this_food: int = 0
+	var has_any_food: bool = false
+	parts.append("")
+	parts.append("━━━ 🍽️ Alimentos ━━━")
+	for ft in ResourceManager.FOOD_TYPES:
+		var qty: int = stored_here.get(ft, 0)
+		this_food += qty
+		if qty > 0:
+			has_any_food = true
+			var ico: String = food_icons.get(ft, "🍽️")
+			var fname: String = food_names.get(ft, ft.replace("_", " ").capitalize())
+			parts.append("  %s %s: %d" % [ico, fname, qty])
+	if not has_any_food:
+		parts.append("  (Sin alimentos)")
+	var this_cap: int = building.data.get("storage", {}).get("food", 40)
+	parts.append("")
+	parts.append("🍴 Total comida: %d / %d" % [this_food, this_cap])
 	
-	var pantry: Dictionary = building.pantry
-	if not pantry.is_empty():
-		if pantry.get("water", 0) > 0:
-			parts.append("  💧 Agua: %d" % pantry["water"])
-		if pantry.get("firewood", 0) > 0:
-			parts.append("  🔥 Leña: %d" % pantry["firewood"])
+	# Agua del camp (ahora en stored)
+	var camp_water: int = building.stored.get("water", 0)
+	if camp_water > 0:
+		parts.append("  💧 Agua: %d" % camp_water)
 	
 	parts.append("")
 	parts.append("━━━ 🏘️ Aldea ━━━")
@@ -207,26 +204,10 @@ func _build_other_status(parts: Array[String], building, data: Dictionary) -> vo
 		_build_farm_status(parts, building, data)
 		return
 	
-	var pantry: Dictionary = building.pantry
-	if btype in ["hut", "house", "stone_house"] and not pantry.is_empty():
-		var cap: Dictionary = data.get("storage", {})
-		parts.append("--- Alacena ---")
-		parts.append("💧 Agua: %d/%d" % [pantry.get("water", 0), cap.get("water", 20)])
-		parts.append("🍖 Comida: %d/%d" % [pantry.get("food", 0), cap.get("food", 20)])
-		parts.append("🪵 Leña: %d/%d" % [pantry.get("wood", 0), cap.get("wood", 10)])
-	elif not pantry.is_empty():
-		# fallback para otros (ej. pozo)
-		if pantry.get("water", 0) > 0: parts.append("💧 Agua: %d" % pantry["water"])
-		if pantry.get("wood", 0) > 0: parts.append("🪵 Leña: %d" % pantry["wood"])
-		if pantry.get("food", 0) > 0: parts.append("🍖 Comida: %d" % pantry["food"])
-	
 	var stored: Dictionary = building.stored
-	if not stored.is_empty() and btype not in ["house", "stone_house"]:
+	if not stored.is_empty():
 		var storage_data: Dictionary = data.get("storage", {})
-		var FOOD_TYPES: Array[String] = [
-			"food", "berries", "apple", "cooked_meat", "vegetable", "bread",
-			"raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"
-		]
+		var food_types: Array[String] = ResourceManager.FOOD_TYPES
 		var food_icons: Dictionary = {
 			"wood": "🪵", "stone": "🪨", "food": "🍖",
 			"berries": "🫐", "apple": "🍎", "cooked_meat": "🥩",
@@ -240,7 +221,8 @@ func _build_other_status(parts: Array[String], building, data: Dictionary) -> vo
 		var food_cap: int = storage_data.get("food", 0)
 		
 		for res in stored:
-			if res in FOOD_TYPES:
+			if res == "reserved_food": continue  # Metadata interna
+			if res in food_types:
 				if stored[res] > 0:
 					food_total += stored[res]
 					food_items.append({"type": res, "amount": stored[res]})
@@ -253,13 +235,20 @@ func _build_other_status(parts: Array[String], building, data: Dictionary) -> vo
 		
 		# Mostrar comida agrupada con total y desglose
 		if food_cap > 0 or food_total > 0:
-			if btype in ["granary", "camp", "forager", "farm"]:
-				# Mostrar total de comida con capacidad
-				parts.append("🍽️ Comida: %d/%d" % [food_total, food_cap])
+			# Mostrar total de comida con capacidad
+			parts.append("🍽️ Comida: %d/%d" % [food_total, food_cap])
+			# Nombres legibles para cada tipo de comida
+			var food_names: Dictionary = {
+				"food": "Raciones", "berries": "Bayas", "apple": "Manzanas",
+				"cooked_meat": "Carne cocida", "vegetable": "Verduras",
+				"bread": "Pan", "raw_meat": "Carne cruda", "fish": "Pescado",
+				"raw_wolf_meat": "Carne de lobo", "stew": "Estofado",
+				"smoked_meat": "Carne ahumada"
+			}
 			# Desglose por tipo de comida
 			for fi in food_items:
 				var ico: String = food_icons.get(fi["type"], "🍽️")
-				var fname: String = fi["type"].replace("_", " ").capitalize()
+				var fname: String = food_names.get(fi["type"], fi["type"].replace("_", " ").capitalize())
 				parts.append("  %s %s: %d" % [ico, fname, fi["amount"]])
 	
 	# Radio de trabajo (si tiene work_radius)
@@ -289,7 +278,9 @@ func _build_farm_status(parts: Array[String], building, data: Dictionary) -> voi
 	
 	# Almacén local
 	var stored: Dictionary = building.stored
-	var food_stored: int = stored.get("food", 0)
+	var food_stored: int = 0
+	for ft in ResourceManager.FOOD_TYPES:
+		food_stored += stored.get(ft, 0)
 	var food_cap: int = data.get("storage", {}).get("food", 40)
 	parts.append("🍖 Comida: %d/%d" % [food_stored, food_cap])
 	
@@ -800,22 +791,6 @@ func refresh_villager_panel() -> void:
 		lbl.add_theme_color_override("font_color", Color(0.5, 0.5, 0.4))
 		lbl.visible = true
 		lbl_idx += 1
-	
-	# Bolsillo (raciones personales)
-	var pocket_food: Array = v.pocket.get("food", [])
-	if pocket_food.size() > 0:
-		var pocket_lbl = h._inv_container.get_child(lbl_idx) as Label
-		pocket_lbl.text = "🎒 Bolsillo:"
-		pocket_lbl.add_theme_color_override("font_color", Color(0.9, 0.75, 0.4))
-		pocket_lbl.visible = true
-		lbl_idx += 1
-		for ration in pocket_food:
-			if lbl_idx >= h._inv_container.get_child_count(): break
-			var r_lbl = h._inv_container.get_child(lbl_idx) as Label
-			r_lbl.text = "  %s %s" % [ration.get("icon", "🍖"), ration.get("name", "ración")]
-			r_lbl.add_theme_color_override("font_color", Color(0.85, 0.85, 0.6))
-			r_lbl.visible = true
-			lbl_idx += 1
 	
 	# Ocultar labels sobrantes
 	for i in range(lbl_idx, h._inv_container.get_child_count()):

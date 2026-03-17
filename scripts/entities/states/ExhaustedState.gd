@@ -16,9 +16,11 @@ func physics_update(delta: float) -> VillagerState:
 	# aplicar multiplicador de velocidad por necesidades
 	villager._move_toward_target(delta, villager.BASE_SPEED * 0.5 * villager.needs.get_speed_multiplier())
 	if villager._arrived():
-		var eat_st = villager._try_eat()
-		if eat_st != null:
-			return eat_st
+		# Solo comer si realmente tiene hambre, no desperdiciar tiempo
+		if villager.needs.hunger < 50.0:
+			var eat_st = villager._try_eat()
+			if eat_st != null:
+				return eat_st
 		
 		# No comió (sin comida), ir directo a descansar/dormir
 		# usar is_bed_time() centralizado en vez de duplicar lógica

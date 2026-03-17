@@ -179,14 +179,14 @@ func _deposit_resource() -> void:
 	var v = villager
 	
 	# usar constante centralizada en vez de lista duplicada
-	if _resource_carried in VillagerWork.FOOD_TYPES:
+	if _resource_carried in ResourceManager.FOOD_TYPES:
 		var svc = v.get_node_or_null("/root/Services")
 		var fm = svc.food_manager if svc else null
 		if fm and fm.has_method("add_food_to_village"):
 			fm.add_food_to_village(_resource_carried, _resource_amount)
 		else:
 			var gm = v._gm
-			if gm: gm.add_resource("food", _resource_amount)
+			if gm: gm.add_resource(_resource_carried, _resource_amount)
 	else:
 		var gm = v._gm
 		if gm: gm.add_resource(_resource_carried, _resource_amount)
