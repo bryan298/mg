@@ -73,6 +73,8 @@ var _build_descriptions: Dictionary = {
 	"granary": "Granero. Almacena comida para los aldeanos.",
 	"forager": "Choza de recolector. Recolecta bayas del bosque.",
 	"farm": "Granja agrícola. Selecciona cultivos y asigna granjeros.",
+	"charcoal_kiln": "Horno de carbón. Convierte leña en carbón (🪵×3 → 🛢×1). Máx 2 trabajadores.",
+	"sawmill": "Aserradero. Convierte leña en tablas (🪵×2 → 🪚×3). Máx 2 trabajadores.",
 	"barracks": "Cuartel militar. Permite reclutar hasta 6 milicianos.",
 	"watchtower": "Torre de vigilancia. Detección 25u. Activa guardia nocturna.",
 	"palisade": "Empalizada defensiva (80 HP). Los bandidos deben destruirla.",
@@ -276,7 +278,7 @@ func _build_construction_buttons() -> void:
 		{"id": "housing", "icon": "🏠", "name": "Vivienda", "types": ["hut", "house", "stone_house"]},
 		{"id": "resources", "icon": "⛏️", "name": "Recursos", "types": ["lumberjack", "miner_hut", "forager", "well"]},
 		{"id": "storage", "icon": "📦", "name": "Almacén", "types": ["storehouse", "granary"]},
-		{"id": "production", "icon": "🌾", "name": "Producción", "types": ["farm"]},
+		{"id": "production", "icon": "🌾", "name": "Producción", "types": ["farm", "sawmill", "charcoal_kiln"]},
 		{"id": "defense", "icon": "⚔️", "name": "Defensa", "types": ["barracks", "watchtower", "palisade"]},
 		{"id": "infra", "icon": "🛤️", "name": "Vías", "types": ["road"]},
 	]

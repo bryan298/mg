@@ -7,8 +7,11 @@ extends WorkerState
 
 const MINE_DURATION: float = 5.0
 
+## Recurso actual que lleva el minero (cambia según depósito minado)
+var _current_resource: String = "stone"
+
 ## ── Configuración del worker ──
-func _get_resource_key() -> String: return "stone"
+func _get_resource_key() -> String: return _current_resource
 func _get_emoji() -> String: return "⛏️"
 func _get_skill_id() -> String: return "miner"
 func _get_default_max() -> int: return 30
@@ -89,15 +92,28 @@ func _do_work_action(delta: float) -> Dictionary:
 		var amount: int = 0
 		var res_type: String = "stone"
 		if rm and villager._target_deposit_idx >= 0:
+			# Detectar tipo ANTES de minar
+			var dep: Dictionary = rm.deposits[villager._target_deposit_idx]
+			var mineral_t: int = int(dep.mineral_type)
+			match mineral_t:
+				rm.MineralType.IRON:
+					res_type = "iron_ore"
+				rm.MineralType.GOLD:
+					res_type = "stone"  # Oro por ahora se trata como piedra
+				_:
+					res_type = "stone"
+			
 			var result: Dictionary = rm.mine_deposit(villager._target_deposit_idx, 1)
 			amount = result.get("amount", 0)
-			res_type = result.get("type", "stone")
 		villager._target_deposit_idx = -1
 		
+		# Actualizar recurso actual del minero
 		if amount > 0:
+			_current_resource = res_type
+			var emoji: String = "🪨" if res_type == "stone" else "⚙️"
 			var gm = villager._gm
 			if gm: gm.game_notification.emit(
-				"⛏️ %s minó +%d 🪨" % [villager.villager_name, amount], "info")
+				"⛏️ %s minó +%d %s" % [villager.villager_name, amount, emoji], "info")
 		
 		return {"amount": amount, "type": res_type}
 	
@@ -115,20 +131,20 @@ func _phase_walk(delta: float) -> VillagerState:
 func _handle_overflow(leftover: int) -> void:
 	var bm_ovf = get_bm()
 	var deposited_to_sh: int = 0
+	var key: String = _current_resource
 	if bm_ovf and bm_ovf._construction:
-		var sh = bm_ovf._construction.find_nearest_storehouse(_get_hut_pos(), "stone")
+		var sh = bm_ovf._construction.find_nearest_storehouse(_get_hut_pos(), key)
 		if not sh.is_empty():
 			var sh_stored: Dictionary = sh.stored
-			var sh_max: int = sh.data.get("storage", {}).get("stone", 50)
-			var can_fit: int = sh_max - sh_stored.get("stone", 0)
+			var sh_max: int = sh.data.get("storage", {}).get(key, 50)
+			var can_fit: int = sh_max - sh_stored.get(key, 0)
 			var to_dep: int = mini(leftover, can_fit)
 			if to_dep > 0:
-				sh_stored["stone"] = sh_stored.get("stone", 0) + to_dep
+				sh_stored[key] = sh_stored.get(key, 0) + to_dep
 				sh.stored = sh_stored
 				deposited_to_sh = to_dep
 	var remaining: int = leftover - deposited_to_sh
 	if remaining > 0:
-		# Sin almacén o almacén lleno — exceder cap de choza (preferable a recursos fantasma)
 		_deposit_in_hut(remaining)
 	var gm_ovf = villager._gm
 	if gm_ovf: gm_ovf.recalc_resources()
@@ -139,16 +155,17 @@ func _find_storage(pos: Vector3):
 	var bm = get_bm()
 	if not bm or not bm._construction:
 		return {}
-	return bm._construction.find_nearest_storehouse(pos, "stone")
+	return bm._construction.find_nearest_storehouse(pos, _current_resource)
 
 
-## ── STORAGE: depositar piedra en almacén ──
+## ── STORAGE: depositar recurso en almacén ──
 func _deposit_to_storage(storage, amount: int) -> int:
+	var key: String = _current_resource
 	var s_stored: Dictionary = storage.stored
-	var s_max: int = storage.data.get("storage", {}).get("stone", 50)
-	var can_fit: int = s_max - s_stored.get("stone", 0)
+	var s_max: int = storage.data.get("storage", {}).get(key, 50)
+	var can_fit: int = s_max - s_stored.get(key, 0)
 	var deposit: int = mini(amount, can_fit)
 	if deposit > 0:
-		s_stored["stone"] = s_stored.get("stone", 0) + deposit
+		s_stored[key] = s_stored.get(key, 0) + deposit
 		storage.stored = s_stored
 	return deposit

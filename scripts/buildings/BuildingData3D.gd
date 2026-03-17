@@ -32,7 +32,7 @@ const CATALOG: Dictionary = {
 	},
 	"miner_hut": {
 		"name": "Minero", "icon": "⛏️", "cost": {"wood": 10, "stone": 5},
-		"provides": {}, "storage": {"stone": 30},
+		"provides": {}, "storage": {"stone": 30, "iron_ore": 15},
 		"color": Color(0.45, 0.42, 0.48), "workers": 1, "max_workers": 2, "max_count": 2,
 		"work_radius": 18.0, "job_type": "miner",
 	},
@@ -43,7 +43,7 @@ const CATALOG: Dictionary = {
 	},
 	"storehouse": {
 		"name": "Almacén", "icon": "🏪", "cost": {"wood": 18, "stone": 8},
-		"provides": {"storage": 100}, "storage": {"wood": 1500, "stone": 1500},
+		"provides": {"storage": 100}, "storage": {"wood": 1500, "stone": 1500, "charcoal": 500, "planks": 800, "iron_ore": 300},
 		"color": Color(0.7, 0.5, 0.3), "workers": 0, "max_count": 2,
 	},
 	"granary": {
@@ -80,6 +80,20 @@ const CATALOG: Dictionary = {
 		"provides": {"wall_hp": 80}, "storage": {},
 		"color": Color(0.45, 0.32, 0.18), "workers": 0, "max_count": 20,
 		"is_wall": true,
+	},
+	"sawmill": {
+		"name": "Aserradero", "icon": "🪚", "cost": {"wood": 15, "stone": 5},
+		"provides": {}, "storage": {"planks": 40, "wood": 10},
+		"color": Color(0.55, 0.42, 0.22), "workers": 1, "max_workers": 2, "max_count": 2,
+		"work_radius": 12.0, "job_type": "sawyer",
+		"input": {"wood": 2}, "output": {"planks": 3}, "craft_time": 5.0,
+	},
+	"charcoal_kiln": {
+		"name": "Horno de Carbón", "icon": "🔥", "cost": {"wood": 12, "stone": 8},
+		"provides": {}, "storage": {"charcoal": 30, "wood": 10},
+		"color": Color(0.3, 0.28, 0.25), "workers": 1, "max_workers": 2, "max_count": 2,
+		"work_radius": 12.0, "job_type": "charcoal_burner",
+		"input": {"wood": 3}, "output": {"charcoal": 1}, "craft_time": 6.0,
 	},
 	"road": {
 		"name": "Camino", "icon": "🛤️", "cost": {},

@@ -37,9 +37,9 @@ func _building_accepts(b, res_type: String) -> bool:
 	# Camp acepta wood, stone, comida, water
 	if btype == "camp":
 		return res_type in ["wood", "stone", "water"] or res_type in FOOD_TYPES
-	# Storehouse acepta madera/piedra
+	# Storehouse acepta madera/piedra/carbón/tablas/hierro crudo
 	if btype == "storehouse":
-		return res_type in ["wood", "stone"]
+		return res_type in ["wood", "stone", "charcoal", "planks", "iron_ore"]
 	# Granary acepta comida
 	if btype == "granary":
 		return res_type in FOOD_TYPES
