@@ -154,14 +154,58 @@ func test_sawyer_deposits_planks_in_sawmill() -> void:
 
 
 func test_sawyer_exit_returns_resources() -> void:
-	"""Al salir del estado, debe devolver recursos cargados."""
+	"""Al salir del estado, debe devolver recursos cargados (wood Y planks)."""
 	var script_text: String = FileAccess.get_file_as_string(
 		"res://scripts/entities/states/SawyerState.gd")
 	assert_true(script_text.contains("func exit"),
 		"SawyerState debe tener exit() para limpiar")
+	# Debe devolver AMBOS recursos
+	assert_true(script_text.contains('inventory.get("planks"'),
+		"exit() debe devolver tablas cargadas al pool global")
 
 
 func test_sawmill_walk_timeout_exists() -> void:
 	"""Debe haber timeout para evitar loops infinitos caminando."""
 	var script = load("res://scripts/entities/states/SawyerState.gd")
 	assert_gt(script.WALK_TIMEOUT, 0.0, "WALK_TIMEOUT debe ser > 0")
+
+
+# ═══ TRANSPORT — Regression for planks stuck in sawmill ═══
+
+func test_sawmill_has_transport_phases() -> void:
+	"""Bug: las tablas se acumulaban en el aserradero sin ir al almacén.
+	Fix: agregar fases PICKUP_PLANKS, WALK_TO_DEPOSIT, DEPOSIT_PLANKS."""
+	var script_text: String = FileAccess.get_file_as_string(
+		"res://scripts/entities/states/SawyerState.gd")
+	assert_true(script_text.contains("PICKUP_PLANKS"),
+		"Debe existir fase PICKUP_PLANKS")
+	assert_true(script_text.contains("WALK_TO_DEPOSIT"),
+		"Debe existir fase WALK_TO_DEPOSIT")
+	assert_true(script_text.contains("DEPOSIT_PLANKS"),
+		"Debe existir fase DEPOSIT_PLANKS")
+
+
+func test_sawmill_planks_full_triggers_transport() -> void:
+	"""Cuando las tablas alcanzan el umbral, debe activar transporte."""
+	var script_text: String = FileAccess.get_file_as_string(
+		"res://scripts/entities/states/SawyerState.gd")
+	assert_true(script_text.contains("_mill_planks_full"),
+		"Debe existir _mill_planks_full() para detectar cuándo transportar")
+
+
+func test_sawmill_deposit_picks_up_wood_on_return() -> void:
+	"""Al depositar tablas en el almacén, debe recoger leña de paso."""
+	var script_text: String = FileAccess.get_file_as_string(
+		"res://scripts/entities/states/SawyerState.gd")
+	# La fase DEPOSIT_PLANKS debe tener lógica de recoger leña
+	var deposit_idx: int = script_text.find("_phase_deposit_planks")
+	assert_true(deposit_idx > 0, "Debe existir _phase_deposit_planks")
+	var deposit_section: String = script_text.substr(deposit_idx, 800)
+	assert_true(deposit_section.contains("wood"),
+		"_phase_deposit_planks debe recoger leña del almacén de paso")
+
+
+func test_sawmill_transport_carry_amount() -> void:
+	"""Debe tener constante TRANSPORT_CARRY para viajes al almacén."""
+	var script = load("res://scripts/entities/states/SawyerState.gd")
+	assert_gt(script.TRANSPORT_CARRY, 0, "TRANSPORT_CARRY debe ser > 0")

@@ -961,6 +961,23 @@ func _on_build_pressed(btype: String) -> void:
 			road_placer.road_cancelled.connect(_on_placement_cancelled)
 		return
 	
+	# Empalizadas usan PalisadePlacement (dibujo libre)
+	if btype == "palisade":
+		var palisade_placer = get_node_or_null("/root/Main/PalisadePlacement")
+		if not palisade_placer: return
+		
+		@warning_ignore("confusable_local_declaration")
+		var placer = get_node_or_null("/root/Main/BuildPlacement")
+		if placer and placer.is_placing:
+			placer.cancel_placement()
+		
+		palisade_placer.start_palisade_placement()
+		if not palisade_placer.palisade_confirmed.is_connected(_on_palisade_done):
+			palisade_placer.palisade_confirmed.connect(_on_palisade_done)
+		if not palisade_placer.palisade_cancelled.is_connected(_on_placement_cancelled):
+			palisade_placer.palisade_cancelled.connect(_on_placement_cancelled)
+		return
+	
 	# Otros edificios usan BuildPlacement normal
 	var placer = get_node_or_null("/root/Main/BuildPlacement")
 	if not placer: return
@@ -983,6 +1000,10 @@ func _on_plot_done(_plot_data: Dictionary) -> void:
 
 func _on_road_done(_points) -> void:
 	pass # RoadPlacement ya maneja todo internamente
+
+
+func _on_palisade_done(_count: int) -> void:
+	pass # PalisadePlacement ya maneja todo internamente
 
 
 func _on_placement_cancelled() -> void:
@@ -1388,7 +1409,7 @@ func _try_cancel_construction() -> void:
 	if not bm or not bm.has_method("get_construction_at"): return
 	
 	var site = bm.get_construction_at(hit, 5.0)
-	if not site.is_empty():
+	if site:
 		bm.cancel_construction(site)
 		# Cerrar panel si mostraba este sitio
 		if _selected_site != null:

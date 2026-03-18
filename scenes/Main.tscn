@@ -21,6 +21,7 @@
 [ext_resource type="Script" path="res://scripts/buildings/RoadPlacement.gd" id="17_road"]
 [ext_resource type="Script" path="res://scripts/combat/AlarmSystem.gd" id="19_alarm"]
 [ext_resource type="Script" path="res://scripts/enemies/BanditManager3D.gd" id="20_bandits"]
+[ext_resource type="Script" path="res://scripts/buildings/PalisadePlacement.gd" id="21_palisade"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_1"]
 sky_top_color = Color(0.40, 0.60, 0.88, 1)
@@ -131,6 +132,9 @@ script = ExtResource("16_plot")
 
 [node name="RoadPlacement" type="Node3D" parent="."]
 script = ExtResource("17_road")
+
+[node name="PalisadePlacement" type="Node3D" parent="."]
+script = ExtResource("21_palisade")
 
 [node name="HUD" parent="." instance=ExtResource("9_hud_scene")]
 

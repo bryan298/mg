@@ -46,7 +46,14 @@ func is_long_duration() -> bool: return true
 func enter() -> void:
 	_scan_timer = 0.0
 	_attack_timer = 0.0
-	_original_y = villager.global_position.y
+	
+	# C-05: Calcular _original_y desde el TERRENO, no desde la posición actual
+	# (al cargar partida el vigía puede ya estar elevado)
+	if villager._world and villager._world.has_method("get_height"):
+		_original_y = villager._world.get_height(
+			villager.global_position.x, villager.global_position.z)
+	else:
+		_original_y = villager.global_position.y
 	
 	# Verificar que tiene workplace válido (torre)
 	if (villager.workplace_ref == null) or not villager.workplace_ref.active:
@@ -54,6 +61,9 @@ func enter() -> void:
 		villager.workplace_ref = null
 		villager.state_timer = 0.1  # Forzar transición a Idle en próximo frame
 		return
+	
+	# Bajar al suelo primero antes de caminar (evitar flotar al re-entrar)
+	villager.global_position.y = _original_y
 	
 	# Caminar hacia la torre primero
 	villager._target_pos = villager.workplace_ref.position
@@ -121,12 +131,17 @@ func _phase_climbing(delta: float) -> VillagerState:
 	var timed_out: bool = _climb_timer > 15.0 and flat_dist < 8.0
 	
 	if villager._arrived() or close_enough or timed_out:
-		# "Subir" a la torre — elevar la posición Y
-		_original_y = villager.global_position.y
+		# "Subir" a la torre — posición Y ABSOLUTA desde el terreno
+		# C-05 FIX: usar terreno + torre, NO sumar a Y actual (evita acumular)
+		var base_y: float = _original_y
+		if villager._world and villager._world.has_method("get_height"):
+			base_y = villager._world.get_height(
+				villager._target_pos.x, villager._target_pos.z)
+		_original_y = base_y
 		# Posicionar en el centro de la torre
 		villager.global_position.x = villager._target_pos.x
 		villager.global_position.z = villager._target_pos.z
-		villager.global_position.y += _tower_top_y
+		villager.global_position.y = base_y + _tower_top_y
 		villager.velocity = Vector3.ZERO
 		# H-12 FIX: Desactivar colisiones para que physics no empuje al vigía
 		_set_collision_enabled(false)

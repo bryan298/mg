@@ -462,35 +462,62 @@ static func make_watchtower(parent: Node3D) -> void:
 
 
 static func make_palisade(parent: Node3D) -> void:
-	"""Empalizada: segmento de valla militar con troncos afilados."""
+	"""Empalizada: muralla de troncos afilados estilo fortaleza medieval."""
 	var wood_color := Color(0.42, 0.30, 0.16)
+	var dark_wood := Color(0.32, 0.22, 0.10)
 	
-	# 5 troncos verticales afilados
-	for i in range(5):
+	# 10 troncos verticales gruesos y altos con punta afilada
+	var num_logs: int = 10
+	var section_width: float = 2.0
+	var spacing: float = section_width / float(num_logs - 1)
+	
+	for i in range(num_logs):
 		var trunk := MeshInstance3D.new()
 		var lm := CylinderMesh.new()
-		lm.top_radius = 0.0   # Punta afilada
-		lm.bottom_radius = 0.08
-		lm.height = 1.4
-		lm.radial_segments = 5
+		# Variación de altura para look orgánico (como la imagen)
+		var h_var: float = randf_range(-0.15, 0.15)
+		var log_height: float = 2.8 + h_var
+		var log_radius: float = 0.14 + randf_range(-0.02, 0.02)
+		lm.top_radius = 0.0       # Punta afilada
+		lm.bottom_radius = log_radius
+		lm.height = log_height
+		lm.radial_segments = 6
 		trunk.mesh = lm
-		trunk.position = Vector3(-0.7 + i * 0.35, 0.7, 0)
+		var x_pos: float = -section_width / 2.0 + i * spacing
+		trunk.position = Vector3(x_pos, log_height / 2.0, 0)
+		# Leve inclinación aleatoria (natural)
+		trunk.rotation.z = randf_range(-0.03, 0.03)
+		trunk.rotation.x = randf_range(-0.02, 0.02)
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = wood_color.darkened(randf_range(0, 0.15))
+		mat.albedo_color = wood_color.darkened(randf_range(0, 0.2))
+		mat.roughness = 0.85
 		trunk.material_override = mat
 		parent.add_child(trunk)
 	
-	# Travesaño horizontal (refuerzo)
-	for y_pos in [0.4, 0.9]:
+	# 2 travesaños horizontales gruesos (refuerzo interior)
+	for y_pos in [0.7, 1.8]:
 		var beam := MeshInstance3D.new()
 		var bm := BoxMesh.new()
-		bm.size = Vector3(1.8, 0.06, 0.06)
+		bm.size = Vector3(section_width + 0.2, 0.12, 0.12)
 		beam.mesh = bm
-		beam.position = Vector3(0, y_pos, -0.05)
+		beam.position = Vector3(0, y_pos, -0.08)
 		var b_mat := StandardMaterial3D.new()
-		b_mat.albedo_color = wood_color.lightened(0.05)
+		b_mat.albedo_color = dark_wood.lightened(0.05)
+		b_mat.roughness = 0.9
 		beam.material_override = b_mat
 		parent.add_child(beam)
+	
+	# Base/cimiento: tronco horizontal en el suelo
+	var base := MeshInstance3D.new()
+	var base_mesh := BoxMesh.new()
+	base_mesh.size = Vector3(section_width + 0.3, 0.1, 0.25)
+	base.mesh = base_mesh
+	base.position = Vector3(0, 0.05, 0)
+	var base_mat := StandardMaterial3D.new()
+	base_mat.albedo_color = dark_wood
+	base_mat.roughness = 0.95
+	base.material_override = base_mat
+	parent.add_child(base)
 
 
 ## ═══════════════════════════════════════════════════════════

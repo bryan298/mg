@@ -68,21 +68,12 @@ func _process(_delta: float) -> void:
 	if not is_placing: return
 	
 	_camera = get_viewport().get_camera_3d()
-	if not _camera or not _ghost: return
+	if not _camera: return
 	
-	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
-	var from: Vector3 = _camera.project_ray_origin(mouse_pos)
-	var dir: Vector3 = _camera.project_ray_normal(mouse_pos)
+	var hit: Vector3 = _get_terrain_hit()
+	if hit == Vector3.INF: return
 	
-	if dir.y >= -0.01:
-		_ghost.visible = false
-		return
-	
-	var t: float = -from.y / dir.y
-	var hit: Vector3 = from + dir * t
-	
-	if _world:
-		hit.y = _world.get_height(hit.x, hit.z)
+	if not _ghost: return
 	
 	_ghost.global_position = hit
 	_ghost.rotation.y = _ghost_rotation
@@ -94,14 +85,25 @@ func _process(_delta: float) -> void:
 		var snap_result: Dictionary = _find_nearest_road_point(hit)
 		if snap_result.size() > 0:
 			_is_snapped = true
-			# Posicionar el edificio offset desde el camino
 			_ghost.global_position = snap_result["building_pos"]
-			# Orientar el frente hacia el camino
 			_ghost.rotation.y = snap_result["rotation"]
-			hit = _ghost.global_position  # Actualizar para validación
+			hit = _ghost.global_position
 	
 	_ghost_valid = _validate_position(hit)
 	BuildingVisuals.apply_material_to_meshes(_ghost, _mat_valid if _ghost_valid else _mat_invalid)
+
+
+func _get_terrain_hit() -> Vector3:
+	"""Obtener posición del mouse en el terreno."""
+	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
+	var from: Vector3 = _camera.project_ray_origin(mouse_pos)
+	var dir: Vector3 = _camera.project_ray_normal(mouse_pos)
+	if dir.y >= -0.01: return Vector3.INF
+	var t: float = -from.y / dir.y
+	var hit: Vector3 = from + dir * t
+	if _world:
+		hit.y = _world.get_height(hit.x, hit.z)
+	return hit
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -175,7 +177,6 @@ func start_placement(btype: String) -> void:
 
 func cancel_placement() -> void:
 	is_placing = false
-	current_type = ""
 	_ghost_rotation = 0.0
 	
 	if _ghost:
@@ -186,6 +187,7 @@ func cancel_placement() -> void:
 		_range_circle.queue_free()
 		_range_circle = null
 	
+	current_type = ""
 	placement_cancelled.emit()
 
 
@@ -396,4 +398,5 @@ func _show_range_circle() -> void:
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_range_circle.material_override = mat
 	
+
 	add_child(_range_circle)
