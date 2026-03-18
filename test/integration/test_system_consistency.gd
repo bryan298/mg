@@ -53,12 +53,15 @@ func test_all_jobs_create_valid_state_class() -> void:
 
 func test_building_storage_matches_building_accepts() -> void:
 	# Si un edificio tiene storage para un recurso, ResourceManager._building_accepts
-	# también debe aceptarlo. EXCEPTO edificios de trabajo que usan storage internamente.
+	# también debe aceptarlo. EXCEPTO:
+	# - Edificios de trabajo que usan storage internamente
+	# - Casas que se abastecen via FetchingHomeState (no via sistema global)
 	var rm := ResourceManager.new(Node.new())
-	var work_buildings: Array = ["lumberjack", "miner_hut", "forager", "farm", "charcoal_kiln", "sawmill", "smelter"]
+	var excluded: Array = ["lumberjack", "miner_hut", "forager", "farm", "charcoal_kiln", "sawmill", "smelter",
+		"hut", "house", "stone_house"]  # Casas usan FetchingHomeState directo
 	
 	for btype in BuildingData3D.CATALOG:
-		if btype in work_buildings: continue  # Storage interno, no depósitos
+		if btype in excluded: continue  # Storage interno o casas
 		var b := BuildingInstance.new()
 		b.type = btype
 		b.active = true

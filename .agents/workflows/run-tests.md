@@ -7,22 +7,22 @@ description: ejecutar tests del juego con GUT
 ## Comando Rápido
 // turbo
 ```bash
-/Applications/Godot.app/Contents/MacOS/Godot --path /Users/programador/Documents/React/medieval_village3d --headless -s addons/gut/gut_cmdln.gd -gexit -glog=1 2>&1 | grep -E "(Scripts|Tests |Passing|Failing|Asserts|Time |---- )"
+cmd /c ""C:\Users\bryan\Downloads\Godot_v4.6.1-stable_win64.exe\Godot_v4.6.1-stable_win64_console.exe" --path "c:\Users\bryan\Documents\My Games\mg" --headless -s addons/gut/gut_cmdln.gd -gexit -glog=1" > "c:\Users\bryan\Documents\My Games\mg\gut_result.txt" 2>&1 && Get-Content "c:\Users\bryan\Documents\My Games\mg\gut_result.txt" -Raw
 ```
 
 ## Si falla algún test, detalles:
 // turbo
 ```bash
-/Applications/Godot.app/Contents/MacOS/Godot --path /Users/programador/Documents/React/medieval_village3d --headless -s addons/gut/gut_cmdln.gd -gexit -glog=1 2>&1 | grep -E "(Failed|failed|---- |Summary|Scripts|Tests |Passing|Failing|Asserts)"
+Get-Content "c:\Users\bryan\Documents\My Games\mg\gut_result.txt" -Raw
 ```
 
 ## Resultado Esperado
 ```
-Scripts              27
-Tests               360
-Passing Tests       360
-Asserts            1291
-Time              ~4.2s
+Scripts              33
+Tests               438
+Passing Tests       438
+Asserts            1461
+Time              ~4.3s
 ---- All tests passed! ----
 ```
 

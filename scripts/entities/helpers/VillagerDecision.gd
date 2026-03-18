@@ -143,8 +143,26 @@ func decide_action() -> void:
 		v._idle_time = 0.0
 		return
 	
-	# PRIORIDAD 4: Abastecer Casa
+	# PRIORIDAD 4: Trabajo asignado (requiere choza activa)
+	# Los trabajadores PRIORIZAN su profesión ANTES que abastecer casa
+	if v.job != "idle" and v.workplace_ref != null and v.workplace_ref.active and v.needs.energy > 25.0:
+		# Watchman tiene lógica especial (check de necesidades antes de subir)
+		if v.job == "watchman":
+			if v.needs.hunger >= 30.0 and v.needs.thirst >= 25.0:
+				v._change_state(WatchmanState.new(v))
+				v._idle_time = 0.0
+				return
+		else:
+			# Usar JobRegistry para crear el estado de trabajo
+			var work_state: VillagerState = JobRegistry.create_work_state(v.job, v)
+			if work_state:
+				v._change_state(work_state)
+				v._idle_time = 0.0
+				return
+	
+	# PRIORIDAD 4.5: Abastecer Casa
 	# Solo 1 aldeano por casa abastece a la vez (evita que todos vayan juntos)
+	# Trabajadores con profesión activa NO abastecen (priorizan su trabajo arriba)
 	var gm_home = v._gm
 	var _home_type: String = v.home_ref.type if v.home_ref != null else ""
 	if gm_home and _home_type in ["hut", "house", "stone_house"]:
@@ -197,23 +215,6 @@ func decide_action() -> void:
 					v._change_state(_FetchHomeScript.new(v, "wood", target_pos))
 					v._idle_time = 0.0
 					return
-
-	
-	# PRIORIDAD 4.5: Trabajo asignado (requiere choza activa)
-	# Los trabajadores PRIORIZAN su profesión ANTES que la construcción
-	if v.job != "idle" and v.workplace_ref != null and v.workplace_ref.active and v.needs.energy > 25.0:
-		# Watchman tiene lógica especial (check de necesidades antes de subir)
-		if v.job == "watchman":
-			if v.needs.hunger >= 30.0 and v.needs.thirst >= 25.0:
-				v._change_state(WatchmanState.new(v))
-		else:
-			# Usar JobRegistry para crear el estado de trabajo
-			var work_state: VillagerState = JobRegistry.create_work_state(v.job, v)
-			if work_state:
-				v._change_state(work_state)
-		if v.state != v.State.IDLE: # Si un match cambió el estado, retornar
-			v._idle_time = 0.0
-			return
 	
 	# PRIORIDAD 5: CONSTRUCCIÓN — llevar recursos o construir
 	# Solo para aldeanos SIN profesión activa o sin workplace

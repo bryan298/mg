@@ -5,12 +5,67 @@ extends RefCounted
 ##  Maneja: building info display y villager panel refresh
 ## ═══════════════════════════════════════════════════════════
 
+# ── Preloaded resource icon textures ──
+const ICON_DIR := "res://assets/ui/icons/resources/"
+static var _icon_cache: Dictionary = {}
+
+static var RESOURCE_NAMES: Dictionary = {
+	"wood": "Madera", "stone": "Piedra", "charcoal": "Carbón",
+	"planks": "Tablas", "iron_ore": "Mineral", "iron_ingot": "Lingote",
+	"water": "Agua",
+	"berries": "Bayas", "apple": "Manzanas", "cooked_meat": "Carne cocida",
+	"raw_meat": "Carne cruda", "raw_wolf_meat": "Carne de lobo",
+	"bread": "Pan", "vegetable": "Verduras", "fish": "Pescado",
+	"smoked_meat": "Carne ahumada", "stew": "Estofado", "food": "Raciones",
+}
+
+# Map resource key → icon file name
+static var RESOURCE_ICON_FILES: Dictionary = {
+	"wood": "icon_wood_resource.png", "stone": "icon_stone_resource.png",
+	"charcoal": "icon_charcoal_resource.png", "planks": "icon_planks_resource.png",
+	"iron_ore": "icon_iron_ore_resource.png", "iron_ingot": "icon_iron_ingot_resource.png",
+	"water": "icon_water_resource.png",
+	"berries": "icon_berries_resource.png", "apple": "icon_apple_resource.png",
+	"cooked_meat": "icon_cooked_meat_resource.png", "raw_meat": "icon_raw_meat_resource.png",
+	"raw_wolf_meat": "icon_raw_meat_resource.png", "bread": "icon_bread_resource.png",
+	"vegetable": "icon_vegetable_resource.png", "fish": "icon_fish_resource.png",
+	"smoked_meat": "icon_smoked_meat_resource.png", "stew": "icon_stew_resource.png",
+	"food": "icon_cooked_meat_resource.png",
+}
+
+# Emoji fallback (when icon texture not found)
+static var RESOURCE_EMOJI: Dictionary = {
+	"wood": "🪵", "stone": "🪨", "charcoal": "🔥", "planks": "🪚",
+	"iron_ore": "⚙️", "iron_ingot": "🔩", "water": "💧",
+	"berries": "🫐", "apple": "🍎", "cooked_meat": "🥩",
+	"raw_meat": "🍖", "raw_wolf_meat": "🍖", "bread": "🍞",
+	"vegetable": "🥕", "fish": "🐟", "smoked_meat": "🥓", "stew": "🍲",
+	"food": "🍖",
+}
+
 var h: Variant # Referencia al HUD3D
 # Servicios cacheados (evita get_node_or_null repetido)
 var _gm: Node = null
 var _bm: Node = null
 var _vm: Node = null
 var _fm: Node = null
+
+static func _get_icon(res_key: String) -> Texture2D:
+	"""Get cached icon texture for a resource key."""
+	if _icon_cache.has(res_key):
+		return _icon_cache[res_key]
+	var file_name: String = RESOURCE_ICON_FILES.get(res_key, "")
+	if file_name == "":
+		_icon_cache[res_key] = null
+		return null
+	var path: String = ICON_DIR + file_name
+	if ResourceLoader.exists(path):
+		var tex: Texture2D = load(path)
+		_icon_cache[res_key] = tex
+		return tex
+	_icon_cache[res_key] = null
+	return null
+
 
 func _init(hud) -> void:
 	h = hud
@@ -65,6 +120,13 @@ func show_building_info(building) -> void:
 		h._inv_container.remove_child(child)
 		child.queue_free()
 	
+	# ── Visual inventory for storage buildings ──
+	var btype: String = building.type
+	if btype in ["storehouse", "granary", "camp"]:
+		_add_visual_inventory(building, data)
+	elif btype in ["house", "stone_house", "hut"]:
+		_add_visual_inventory(building, data)
+	
 	# Agregar controles de trabajadores si el edificio los tiene
 	if not is_camp:
 		_build_worker_controls(building)
@@ -98,6 +160,11 @@ func refresh_building_info(building) -> void:
 	
 	h._vp_state.text = "\n".join(status_parts)
 	
+	# ── Refresh visual inventory in-place (no recreate) ──
+	var btype: String = building.type
+	if btype in ["storehouse", "granary", "camp", "house", "stone_house", "hut"]:
+		_refresh_visual_inventory(building, data)
+	
 	# Actualizar controles de trabajadores existentes sin recrearlos
 	if not is_camp:
 		var max_w: int = data.get("max_workers", data.workers)
@@ -114,52 +181,8 @@ func refresh_building_info(building) -> void:
 			if lbl_c: lbl_c.text = "🛠️ %d" % current_max
 
 
-func _build_camp_status(parts: Array[String], building) -> void:
-	var gm = _gm
-	if gm:
-		parts.append("")
-		parts.append("━━━ 📦 Materias Primas ━━━")
-		var stored: Dictionary = building.stored
-		var caps: Dictionary = building.data.get("storage", {})
-		parts.append("  🪵 Madera: %d/%d" % [stored.get("wood", 0), caps.get("wood", 40)])
-		parts.append("  🪨 Piedra: %d/%d" % [stored.get("stone", 0), caps.get("stone", 40)])
-	
-	# Alimentos de ESTE edificio (no global)
-	var stored_here: Dictionary = building.stored
-	var food_icons: Dictionary = {
-		"berries": "🫐", "apple": "🍎", "cooked_meat": "🥩",
-		"raw_meat": "🍖", "raw_wolf_meat": "🍖", "bread": "🍞",
-		"vegetable": "🥕", "fish": "🐟", "smoked_meat": "🥓", "stew": "🍲",
-	}
-	var food_names: Dictionary = {
-		"berries": "Bayas", "apple": "Manzanas", "cooked_meat": "Carne cocida",
-		"raw_meat": "Carne cruda", "raw_wolf_meat": "Carne de lobo", "bread": "Pan",
-		"vegetable": "Verduras", "fish": "Pescado", "smoked_meat": "Carne ahumada",
-		"stew": "Estofado",
-	}
-	var this_food: int = 0
-	var has_any_food: bool = false
-	parts.append("")
-	parts.append("━━━ 🍽️ Alimentos ━━━")
-	for ft in ResourceManager.FOOD_TYPES:
-		var qty: int = stored_here.get(ft, 0)
-		this_food += qty
-		if qty > 0:
-			has_any_food = true
-			var ico: String = food_icons.get(ft, "🍽️")
-			var fname: String = food_names.get(ft, ft.replace("_", " ").capitalize())
-			parts.append("  %s %s: %d" % [ico, fname, qty])
-	if not has_any_food:
-		parts.append("  (Sin alimentos)")
-	var this_cap: int = building.data.get("storage", {}).get("food", 40)
-	parts.append("")
-	parts.append("🍴 Total comida: %d / %d" % [this_food, this_cap])
-	
-	# Agua del camp (ahora en stored)
-	var camp_water: int = building.stored.get("water", 0)
-	if camp_water > 0:
-		parts.append("  💧 Agua: %d" % camp_water)
-	
+func _build_camp_status(parts: Array[String], _building) -> void:
+	# Camp status is minimal text; visual inventory is in _add_visual_inventory
 	parts.append("")
 	parts.append("━━━ 🏘️ Aldea ━━━")
 	var vm = _vm
@@ -204,60 +227,365 @@ func _build_other_status(parts: Array[String], building, data: Dictionary) -> vo
 		_build_farm_status(parts, building, data)
 		return
 	
+	# Storage buildings use visual inventory (added separately)
+	# Only add work_radius info to status text
 	var stored: Dictionary = building.stored
-	if not stored.is_empty():
-		var storage_data: Dictionary = data.get("storage", {})
-		var food_types: Array[String] = ResourceManager.FOOD_TYPES
-		var food_icons: Dictionary = {
-			"wood": "🪵", "stone": "🪨", "food": "🍖",
-			"berries": "🫐", "apple": "🍎", "cooked_meat": "🥩",
-			"raw_meat": "🍖", "raw_wolf_meat": "🍖", "bread": "🍞",
-			"vegetable": "🥕", "fish": "🐟", "smoked_meat": "🥓", "stew": "🍲",
-		}
-		
-		# Separar recursos normales de comida
-		var food_total: int = 0
-		var food_items: Array[Dictionary] = []
-		var food_cap: int = storage_data.get("food", 0)
-		
-		for res in stored:
-			if res == "reserved_food": continue  # Metadata interna
-			if res in food_types:
-				if stored[res] > 0:
-					food_total += stored[res]
-					food_items.append({"type": res, "amount": stored[res]})
-			else:
-				# Recursos normales (wood, stone, etc.)
-				if stored[res] > 0 or storage_data.has(res):
-					var ico: String = food_icons.get(res, "📦")
-					var max_cap: int = storage_data.get(res, 99)
-					parts.append("%s %s: %d/%d" % [ico, res, stored[res], max_cap])
-		
-		# Mostrar comida agrupada con total y desglose
-		if food_cap > 0 or food_total > 0:
-			# Mostrar total de comida con capacidad
-			parts.append("🍽️ Comida: %d/%d" % [food_total, food_cap])
-			# Nombres legibles para cada tipo de comida
-			var food_names: Dictionary = {
-				"food": "Raciones", "berries": "Bayas", "apple": "Manzanas",
-				"cooked_meat": "Carne cocida", "vegetable": "Verduras",
-				"bread": "Pan", "raw_meat": "Carne cruda", "fish": "Pescado",
-				"raw_wolf_meat": "Carne de lobo", "stew": "Estofado",
-				"smoked_meat": "Carne ahumada"
-			}
-			# Desglose por tipo de comida
-			for fi in food_items:
-				var ico: String = food_icons.get(fi["type"], "🍽️")
-				var fname: String = food_names.get(fi["type"], fi["type"].replace("_", " ").capitalize())
-				parts.append("  %s %s: %d" % [ico, fname, fi["amount"]])
+	if btype not in ["storehouse", "granary", "house", "stone_house", "hut"]:
+		# Non-storage buildings: keep old text-based display
+		if not stored.is_empty():
+			var storage_data: Dictionary = data.get("storage", {})
+			var food_types: Array[String] = ResourceManager.FOOD_TYPES
+			for res in stored:
+				if res == "reserved_food": continue
+				if res in food_types:
+					continue  # skip food in non-storage
+				else:
+					if stored[res] > 0 or storage_data.has(res):
+						var ico: String = RESOURCE_EMOJI.get(res, "📦")
+						var max_cap: int = storage_data.get(res, 99)
+						parts.append("%s %s: %d/%d" % [ico, RESOURCE_NAMES.get(res, res), stored[res], max_cap])
 	
 	# Radio de trabajo (si tiene work_radius)
 	if data.has("work_radius"):
 		var radius: float = data.get("work_radius", 25.0)
 		parts.append("")
 		parts.append("🎯 Radio de trabajo: %.0f u" % radius)
-		# Crear botón de reubicación (se hace aparte en el HUD)
 		h._selected_building = building
+
+
+## ═══════════════════════════════════════════════════════════
+##  VISUAL INVENTORY SYSTEM (icon-based resource display)
+## ═══════════════════════════════════════════════════════════
+
+func _add_visual_inventory(building, data: Dictionary) -> void:
+	"""Build a rich visual inventory panel with icon textures."""
+	var stored: Dictionary = building.stored
+	var storage_data: Dictionary = data.get("storage", {})
+	var food_types: Array[String] = ResourceManager.FOOD_TYPES
+	# ── Section: Inventario ──
+	_add_section_header("📦 Inventario")
+	
+	# Separate materials from food
+	var material_keys: Array[String] = []
+	var food_keys: Array[String] = []
+	var food_total: int = 0
+	var food_cap: int = storage_data.get("food", 0)
+	
+	# Collect all stored/storable resources
+	var all_keys: Array = []
+	for k in storage_data:
+		if k not in all_keys:
+			all_keys.append(k)
+	for k in stored:
+		if k not in all_keys and k != "reserved_food":
+			all_keys.append(k)
+	
+	for res in all_keys:
+		if res == "reserved_food": continue
+		if res == "food":
+			food_cap = storage_data.get("food", food_cap)
+			continue
+		if res in food_types:
+			var qty: int = stored.get(res, 0)
+			food_total += qty
+			if qty > 0:
+				food_keys.append(res)
+		else:
+			if res != "water":  # water handled separately below
+				material_keys.append(res)
+	
+	# Also count food that might be stored but not in storage_data
+	for ft in food_types:
+		var qty: int = stored.get(ft, 0)
+		if qty > 0 and ft not in food_keys:
+			food_total += qty
+			food_keys.append(ft)
+	
+	# ── Materials (wood, stone, charcoal, planks, iron_ore, iron_ingot) ──
+	if material_keys.size() > 0:
+		for res in material_keys:
+			var qty: int = stored.get(res, 0)
+			var cap: int = storage_data.get(res, 99)
+			_add_resource_row(res, qty, cap)
+	
+	# ── Water ──
+	var water_qty: int = stored.get("water", 0)
+	if water_qty > 0 or storage_data.has("water"):
+		var water_cap: int = storage_data.get("water", 40)
+		_add_resource_row("water", water_qty, water_cap)
+	
+	# ── Food section ──
+	if food_cap > 0 or food_total > 0:
+		_add_section_header("🍽️ Alimentos — %d/%d" % [food_total, food_cap])
+		
+		# Show individual food types with icons
+		if food_keys.size() > 0:
+			for ft in food_keys:
+				var qty: int = stored.get(ft, 0)
+				if qty > 0:
+					_add_resource_row(ft, qty, -1) # -1 = no individual cap
+		else:
+			var empty_lbl := Label.new()
+			empty_lbl.text = "  (Sin alimentos)"
+			empty_lbl.add_theme_font_size_override("font_size", 10)
+			empty_lbl.add_theme_color_override("font_color", Color(0.45, 0.4, 0.35))
+			h._inv_container.add_child(empty_lbl)
+
+
+func _add_section_header(title: String) -> void:
+	"""Add a styled section header with separator to inv_container."""
+	# Separator line
+	var sep := HSeparator.new()
+	sep.add_theme_color_override("separator", Color(0.45, 0.38, 0.18, 0.5))
+	sep.add_theme_constant_override("separation", 4)
+	h._inv_container.add_child(sep)
+	
+	# Title label
+	var lbl := Label.new()
+	if title.begins_with("🍽️ Alimentos"):
+		lbl.name = "FoodSectionHeader"
+	lbl.text = title
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.add_theme_color_override("font_color", Color(0.92, 0.80, 0.42))
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	h._inv_container.add_child(lbl)
+	
+	# Thin line under title
+	var line := ColorRect.new()
+	line.custom_minimum_size = Vector2(0, 1)
+	line.color = Color(0.45, 0.38, 0.18, 0.3)
+	h._inv_container.add_child(line)
+
+
+func _add_resource_row(res_key: String, qty: int, cap: int) -> void:
+	"""Add a resource row with icon texture, name, amount, and optional progress bar."""
+	# ── Background panel for hover effect ──
+	var row_panel := PanelContainer.new()
+	row_panel.name = "ResRow_%s" % res_key  # Named for in-place refresh
+	var row_style := StyleBoxFlat.new()
+	row_style.bg_color = Color(0.12, 0.10, 0.07, 0.4)
+	row_style.set_corner_radius_all(4)
+	row_style.content_margin_left = 6
+	row_style.content_margin_right = 6
+	row_style.content_margin_top = 2
+	row_style.content_margin_bottom = 2
+	row_panel.add_theme_stylebox_override("panel", row_style)
+	
+	var inner_row := HBoxContainer.new()
+	inner_row.add_theme_constant_override("separation", 6)
+	row_panel.add_child(inner_row)
+	
+	# ── Icon ──
+	var tex: Texture2D = _get_icon(res_key)
+	if tex:
+		var icon_rect := TextureRect.new()
+		icon_rect.texture = tex
+		icon_rect.custom_minimum_size = Vector2(24, 24)
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		inner_row.add_child(icon_rect)
+	else:
+		# Fallback: emoji label
+		var emoji_lbl := Label.new()
+		emoji_lbl.text = RESOURCE_EMOJI.get(res_key, "📦")
+		emoji_lbl.add_theme_font_size_override("font_size", 16)
+		emoji_lbl.custom_minimum_size = Vector2(24, 24)
+		inner_row.add_child(emoji_lbl)
+	
+	# ── Name ──
+	var name_lbl := Label.new()
+	name_lbl.text = RESOURCE_NAMES.get(res_key, res_key.replace("_", " ").capitalize())
+	name_lbl.add_theme_font_size_override("font_size", 11)
+	name_lbl.add_theme_color_override("font_color", Color(0.85, 0.80, 0.65))
+	name_lbl.custom_minimum_size.x = 70
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inner_row.add_child(name_lbl)
+	
+	# ── Quantity + progress bar ──
+	if cap > 0:
+		# Progress bar container
+		var bar_container := VBoxContainer.new()
+		bar_container.custom_minimum_size.x = 80
+		bar_container.add_theme_constant_override("separation", 1)
+		
+		# Amount text
+		var amount_lbl := Label.new()
+		amount_lbl.name = "AmountLbl"
+		amount_lbl.text = "%d / %d" % [qty, cap]
+		amount_lbl.add_theme_font_size_override("font_size", 10)
+		amount_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		
+		# Color based on fill level
+		var fill_pct: float = float(qty) / maxf(cap, 1)
+		if fill_pct >= 0.9:
+			amount_lbl.add_theme_color_override("font_color", Color(0.95, 0.75, 0.3))  # Gold - almost full
+		elif fill_pct >= 0.5:
+			amount_lbl.add_theme_color_override("font_color", Color(0.7, 0.85, 0.6))  # Green - healthy
+		elif qty > 0:
+			amount_lbl.add_theme_color_override("font_color", Color(0.85, 0.80, 0.65))  # Normal
+		else:
+			amount_lbl.add_theme_color_override("font_color", Color(0.5, 0.45, 0.38))  # Dim - empty
+		bar_container.add_child(amount_lbl)
+		
+		# Mini progress bar
+		var bar_bg := ColorRect.new()
+		bar_bg.custom_minimum_size = Vector2(80, 4)
+		bar_bg.color = Color(0.15, 0.12, 0.08, 0.8)
+		
+		var bar_fill := ColorRect.new()
+		bar_fill.name = "BarFill"
+		var bar_w: float = clampf(fill_pct * 80.0, 0.0, 80.0)
+		bar_fill.custom_minimum_size = Vector2(bar_w, 4)
+		bar_fill.size = Vector2(bar_w, 4)
+		
+		# Color gradient: empty→red, low→orange, mid→green, full→gold
+		if fill_pct >= 0.9:
+			bar_fill.color = Color(0.95, 0.78, 0.25)  # Gold
+		elif fill_pct >= 0.5:
+			bar_fill.color = Color(0.45, 0.75, 0.35)  # Green
+		elif fill_pct > 0.15:
+			bar_fill.color = Color(0.85, 0.6, 0.2)  # Orange
+		else:
+			bar_fill.color = Color(0.7, 0.3, 0.2)  # Red
+		
+		bar_bg.add_child(bar_fill)
+		bar_container.add_child(bar_bg)
+		inner_row.add_child(bar_container)
+	else:
+		# No cap — just show quantity (food items without individual cap)
+		var amount_lbl := Label.new()
+		amount_lbl.name = "AmountLbl"
+		amount_lbl.text = "×%d" % qty
+		amount_lbl.add_theme_font_size_override("font_size", 12)
+		amount_lbl.add_theme_color_override("font_color", Color(0.9, 0.85, 0.6))
+		amount_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		amount_lbl.custom_minimum_size.x = 40
+		inner_row.add_child(amount_lbl)
+	
+	h._inv_container.add_child(row_panel)
+
+
+func _refresh_visual_inventory(building, data: Dictionary) -> void:
+	"""Update visual inventory rows in-place without recreating nodes.
+	Finds existing ResRow_<key> nodes and updates their AmountLbl text/color
+	and BarFill width/color. If structure changed (new food appeared), do full rebuild."""
+	var stored: Dictionary = building.stored
+	var storage_data: Dictionary = data.get("storage", {})
+	var food_types: Array[String] = ResourceManager.FOOD_TYPES
+	var needs_rebuild: bool = false
+	
+	# ── Update material rows ──
+	var all_keys: Array = []
+	for k in storage_data:
+		if k not in all_keys: all_keys.append(k)
+	for k in stored:
+		if k not in all_keys and k != "reserved_food": all_keys.append(k)
+	
+	var food_total: int = 0
+	var food_cap: int = storage_data.get("food", 0)
+	
+	for res in all_keys:
+		if res == "reserved_food" or res == "food": continue
+		if res in food_types:
+			var qty: int = stored.get(res, 0)
+			food_total += qty
+			# Check if this food row exists
+			if qty > 0:
+				var row: PanelContainer = h._inv_container.get_node_or_null("ResRow_%s" % res)
+				if row:
+					_update_row_values(row, qty, -1)
+				else:
+					needs_rebuild = true  # New food appeared
+		else:
+			var qty: int = stored.get(res, 0)
+			var cap: int = storage_data.get(res, 99)
+			var row: PanelContainer = h._inv_container.get_node_or_null("ResRow_%s" % res)
+			if row:
+				_update_row_values(row, qty, cap)
+	
+	# Also count food not in storage_data
+	for ft in food_types:
+		var qty: int = stored.get(ft, 0)
+		if qty > 0 and ft not in all_keys:
+			food_total += qty
+			var row: PanelContainer = h._inv_container.get_node_or_null("ResRow_%s" % ft)
+			if row:
+				_update_row_values(row, qty, -1)
+			else:
+				needs_rebuild = true
+	
+	# Update water
+	var water_qty: int = stored.get("water", 0)
+	var water_row: PanelContainer = h._inv_container.get_node_or_null("ResRow_water")
+	if water_row:
+		var water_cap: int = storage_data.get("water", 40)
+		_update_row_values(water_row, water_qty, water_cap)
+	
+	# Update food section header
+	var food_header: Label = h._inv_container.get_node_or_null("FoodSectionHeader")
+	if food_header and (food_cap > 0 or food_total > 0):
+		food_header.text = "🍽️ Alimentos — %d/%d" % [food_total, food_cap]
+	
+	# Check if existing food rows have qty=0 now (food consumed)
+	for child in h._inv_container.get_children():
+		if child.name.begins_with("ResRow_"):
+			var key: String = child.name.substr(7)  # Remove "ResRow_"
+			if key in food_types and stored.get(key, 0) <= 0:
+				needs_rebuild = true
+				break
+	
+	if needs_rebuild:
+		# Structure changed — full rebuild (rare: only when new food appears/disappears)
+		show_building_info(building)
+
+
+func _update_row_values(row_panel: PanelContainer, qty: int, cap: int) -> void:
+	"""Update amount label and progress bar of an existing resource row."""
+	# Find AmountLbl (could be nested: PanelContainer > HBoxContainer > VBoxContainer > AmountLbl)
+	var amount_lbl: Label = _find_child_recursive(row_panel, "AmountLbl")
+	if not amount_lbl: return
+	
+	if cap > 0:
+		amount_lbl.text = "%d / %d" % [qty, cap]
+		var fill_pct: float = float(qty) / maxf(cap, 1)
+		
+		# Update color
+		if fill_pct >= 0.9:
+			amount_lbl.add_theme_color_override("font_color", Color(0.95, 0.75, 0.3))
+		elif fill_pct >= 0.5:
+			amount_lbl.add_theme_color_override("font_color", Color(0.7, 0.85, 0.6))
+		elif qty > 0:
+			amount_lbl.add_theme_color_override("font_color", Color(0.85, 0.80, 0.65))
+		else:
+			amount_lbl.add_theme_color_override("font_color", Color(0.5, 0.45, 0.38))
+		
+		# Update progress bar fill
+		var bar_fill: ColorRect = _find_child_recursive(row_panel, "BarFill")
+		if bar_fill:
+			var bar_w: float = clampf(fill_pct * 80.0, 0.0, 80.0)
+			bar_fill.custom_minimum_size.x = bar_w
+			bar_fill.size.x = bar_w
+			if fill_pct >= 0.9:
+				bar_fill.color = Color(0.95, 0.78, 0.25)
+			elif fill_pct >= 0.5:
+				bar_fill.color = Color(0.45, 0.75, 0.35)
+			elif fill_pct > 0.15:
+				bar_fill.color = Color(0.85, 0.6, 0.2)
+			else:
+				bar_fill.color = Color(0.7, 0.3, 0.2)
+	else:
+		# No cap (food item)
+		amount_lbl.text = "×%d" % qty
+
+
+func _find_child_recursive(node: Node, child_name: String) -> Node:
+	"""Find a child node by name recursively."""
+	for child in node.get_children():
+		if child.name == child_name:
+			return child
+		var found: Node = _find_child_recursive(child, child_name)
+		if found: return found
+	return null
 
 
 func _build_farm_status(parts: Array[String], building, data: Dictionary) -> void:
@@ -690,9 +1018,19 @@ func refresh_villager_panel() -> void:
 	h._bars_container.visible = true
 	h._buffs_container.visible = true
 	
-	h._vp_name.text = "%s %s" % ["♂" if v.gender == "male" else "♀", v.villager_name]
-	var job_icons: Dictionary = {"idle": "👤", "lumberjack": "🪓", "forager": "🫐", "farmer": "🌾", "miner": "⛏️", "gatherer": "🧺", "builder": "🔨", "watchman": "🏹"}
-	var job_names: Dictionary = {"idle": "Sin oficio", "lumberjack": "Leñador", "forager": "Recolector", "farmer": "Granjero", "miner": "Minero", "gatherer": "Recolector", "builder": "Constructor", "watchman": "Vigía"}
+	# ── Header: Gender icon + name ──
+	var gender_tex: Texture2D = h._gender_icons.get(v.gender, null) if h._gender_icons else null
+	if gender_tex:
+		h._vp_name.text = "  %s" % v.villager_name
+		# Add gender icon via a HBoxContainer trick (update text with space for icon)
+		# For simplicity, keep text-based but use the gender symbol with color
+		var gender_symbol: String = "♂" if v.gender == "male" else "♀"
+		h._vp_name.text = "%s %s" % [gender_symbol, v.villager_name]
+	else:
+		h._vp_name.text = "%s %s" % ["♂" if v.gender == "male" else "♀", v.villager_name]
+	
+	var job_icons: Dictionary = {"idle": "👤", "lumberjack": "🪓", "forager": "🫐", "farmer": "🌾", "miner": "⛏️", "gatherer": "🧺", "builder": "🔨", "watchman": "🏹", "charcoal_burner": "🔥", "sawyer": "🪚", "smelter_worker": "🫕"}
+	var job_names: Dictionary = {"idle": "Sin oficio", "lumberjack": "Leñador", "forager": "Recolector", "farmer": "Granjero", "miner": "Minero", "gatherer": "Recolector", "builder": "Constructor", "watchman": "Vigía", "charcoal_burner": "Carbonero", "sawyer": "Aserrador", "smelter_worker": "Fundidor"}
 	h._vp_job.text = "%s %s" % [job_icons.get(v.job, "❓"), job_names.get(v.job, v.job.capitalize())]
 	var trait_names: Dictionary = {0: "Normal", 1: "Madrugador 🌅", 2: "Noctámbulo 🦉", 3: "Glotón 🍖", 4: "Sociable 🗣️", 5: "Trabajador 💪"}
 	h._vp_trait.text = "✨ %s | 🎂 %d años" % [trait_names.get(v.needs.villager_trait, "?"), int(v.needs.age)]
@@ -728,6 +1066,7 @@ func refresh_villager_panel() -> void:
 		38: "🏰 Yendo al punto de reunión", 39: "🛡️ Patrullando", 40: "⚔️ Atacando enemigo",
 		41: "⚔️ ¡En combate!", 42: "🏃 Retirándose",
 		43: "🪜 Subiendo a la torre", 44: "🏹 Vigilando desde la torre",
+		45: "📦 Abasteciendo taller", 46: "🔥 Produciendo",
 	}
 	h._vp_state.text = state_names.get(v.state, "❓ Estado %d" % v.state)
 	
@@ -765,36 +1104,75 @@ func refresh_villager_panel() -> void:
 		else:
 			lbl.visible = false
 	
-	# Inventario
+	# ── Inventario con iconos premium ──
 	var valid_inv_keys: Array = []
 	for key in v.inventory:
 		if v.inventory[key] > 0: valid_inv_keys.append(key)
-	var needed_labels: int = maxi(valid_inv_keys.size(), 1)
-	while h._inv_container.get_child_count() < needed_labels + 5: # +5 para bolsillo
-		var lbl := Label.new()
-		lbl.add_theme_font_size_override("font_size", 9)
-		h._inv_container.add_child(lbl)
 	
-	var lbl_idx: int = 0
-	for i in range(valid_inv_keys.size()):
-		var lbl = h._inv_container.get_child(lbl_idx) as Label
-		var key = valid_inv_keys[i]
-		var inv_icons: Dictionary = {"wood": "🪵", "stone": "🪨", "berries": "🫐", "food": "🍖"}
-		lbl.text = "  %s %s: %d" % [inv_icons.get(key, "📦"), key, v.inventory[key]]
-		lbl.add_theme_color_override("font_color", Color(0.8, 0.8, 0.7))
-		lbl.visible = true
-		lbl_idx += 1
+	if valid_inv_keys.size() > 0:
+		for key in valid_inv_keys:
+			_add_villager_inv_row(key, v.inventory[key])
+	else:
+		var empty_lbl := Label.new()
+		empty_lbl.text = "  (manos vacías)"
+		empty_lbl.add_theme_font_size_override("font_size", 10)
+		empty_lbl.add_theme_color_override("font_color", Color(0.45, 0.42, 0.35))
+		h._inv_container.add_child(empty_lbl)
+
+
+func _add_villager_inv_row(res_key: String, qty: int) -> void:
+	"""Add a styled inventory row with icon for villager panel."""
+	var row_panel := PanelContainer.new()
+	var row_style := StyleBoxFlat.new()
+	row_style.bg_color = Color(0.10, 0.09, 0.06, 0.5)
+	row_style.set_corner_radius_all(4)
+	row_style.content_margin_left = 6
+	row_style.content_margin_right = 6
+	row_style.content_margin_top = 2
+	row_style.content_margin_bottom = 2
+	row_panel.add_theme_stylebox_override("panel", row_style)
 	
-	if valid_inv_keys.is_empty():
-		var lbl = h._inv_container.get_child(lbl_idx) as Label
-		lbl.text = "  (manos vacías)"
-		lbl.add_theme_color_override("font_color", Color(0.5, 0.5, 0.4))
-		lbl.visible = true
-		lbl_idx += 1
+	var inner_row := HBoxContainer.new()
+	inner_row.add_theme_constant_override("separation", 6)
+	row_panel.add_child(inner_row)
 	
-	# Ocultar labels sobrantes
-	for i in range(lbl_idx, h._inv_container.get_child_count()):
-		h._inv_container.get_child(i).visible = false
+	# Icon
+	var tex: Texture2D = _get_icon(res_key)
+	if tex:
+		var icon_rect := TextureRect.new()
+		icon_rect.texture = tex
+		icon_rect.custom_minimum_size = Vector2(20, 20)
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		inner_row.add_child(icon_rect)
+	else:
+		var emoji_lbl := Label.new()
+		emoji_lbl.text = RESOURCE_EMOJI.get(res_key, "📦")
+		emoji_lbl.add_theme_font_size_override("font_size", 14)
+		emoji_lbl.custom_minimum_size = Vector2(20, 20)
+		inner_row.add_child(emoji_lbl)
+	
+	# Resource name
+	var name_lbl := Label.new()
+	name_lbl.text = RESOURCE_NAMES.get(res_key, res_key.replace("_", " ").capitalize())
+	name_lbl.add_theme_font_size_override("font_size", 11)
+	name_lbl.add_theme_color_override("font_color", Color(0.85, 0.80, 0.65))
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inner_row.add_child(name_lbl)
+	
+	# Quantity
+	var amount_lbl := Label.new()
+	amount_lbl.text = "×%d" % qty
+	amount_lbl.add_theme_font_size_override("font_size", 12)
+	amount_lbl.add_theme_color_override("font_color", Color(0.95, 0.88, 0.55))
+	amount_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+	amount_lbl.add_theme_constant_override("shadow_offset_x", 1)
+	amount_lbl.add_theme_constant_override("shadow_offset_y", 1)
+	amount_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	amount_lbl.custom_minimum_size.x = 40
+	inner_row.add_child(amount_lbl)
+	
+	h._inv_container.add_child(row_panel)
 
 
 func show_construction_info(site) -> void:

@@ -34,18 +34,18 @@ func _building_accepts(b, res_type: String) -> bool:
 	"""¿Este edificio puede guardar este tipo de recurso?"""
 	var btype: String = b.type
 	if not b.active: return false
-	# Camp acepta wood, stone, comida, water
+	# Camp acepta wood, stone, comida (NO water — camp no tiene pozo)
 	if btype == "camp":
-		return res_type in ["wood", "stone", "water"] or res_type in FOOD_TYPES
+		return res_type in ["wood", "stone"] or res_type in FOOD_TYPES
 	# Storehouse acepta madera/piedra/carbón/tablas/hierro crudo/lingotes
 	if btype == "storehouse":
 		return res_type in ["wood", "stone", "charcoal", "planks", "iron_ore", "iron_ingot"]
 	# Granary acepta comida
 	if btype == "granary":
 		return res_type in FOOD_TYPES
-	# Casas aceptan comida, agua, leña (mismo sistema que todo edificio)
-	if btype in ["hut", "house", "stone_house"]:
-		return res_type in ["wood", "water"] or res_type in FOOD_TYPES
+	# Casas: NO aceptan via add_resource/spend_resource global.
+	# Se abastecen SOLO via FetchingHomeState (bm.add_stored_resource directo).
+	# Esto evita que aldeanos depositen pilas del suelo en las casas.
 	return false
 
 

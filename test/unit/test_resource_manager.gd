@@ -51,9 +51,10 @@ func test_camp_accepts_food_types() -> void:
 	assert_true(_rm._building_accepts(b, "bread"))
 
 
-func test_camp_accepts_water() -> void:
+func test_camp_does_not_accept_water() -> void:
 	var b := _create_building("camp")
-	assert_true(_rm._building_accepts(b, "water"))
+	assert_false(_rm._building_accepts(b, "water"),
+		"Camp NO debería aceptar agua (no tiene pozo)")
 
 
 func test_storehouse_only_accepts_wood_stone() -> void:
@@ -83,13 +84,40 @@ func test_inactive_building_rejects_all() -> void:
 		"Edificio inactivo no debería aceptar nada")
 
 
-func test_house_accepts_food_wood_water() -> void:
+func test_house_rejects_via_global_system() -> void:
+	"""Casas NO aceptan via add_resource/spend_resource global.
+	Se abastecen SOLO via FetchingHomeState (bm.add_stored_resource directo).
+	Esto evita que aldeanos depositen pilas del suelo en las casas."""
 	var b := _create_building("house")
-	assert_true(_rm._building_accepts(b, "wood"))
-	assert_true(_rm._building_accepts(b, "water"))
-	assert_true(_rm._building_accepts(b, "berries"))
+	assert_false(_rm._building_accepts(b, "wood"),
+		"Casa NO debe aceptar wood via sistema global — solo via FetchingHomeState")
+	assert_false(_rm._building_accepts(b, "water"),
+		"Casa NO debe aceptar water via sistema global — solo via FetchingHomeState")
+	assert_false(_rm._building_accepts(b, "berries"),
+		"Casa NO debe aceptar comida via sistema global — solo via FetchingHomeState")
 	assert_false(_rm._building_accepts(b, "stone"),
-		"Casa NO debería aceptar piedra")
+		"Casa NO debe aceptar piedra via sistema global")
+
+
+func test_all_house_types_reject_global() -> void:
+	"""Todas las variantes de casa deben rechazar via sistema global."""
+	for house_type in ["hut", "house", "stone_house"]:
+		var b := _create_building(house_type)
+		for res in ["wood", "stone", "water", "berries", "cooked_meat", "charcoal", "planks"]:
+			assert_false(_rm._building_accepts(b, res),
+				"'%s' NO debe aceptar '%s' via sistema global" % [house_type, res])
+
+
+func test_fetching_home_sources_are_safe() -> void:
+	"""El fix del bug 'pilas del suelo van a la casa' está en _building_accepts:
+	las casas NO aceptan via sistema global, así que spend_resource nunca
+	deposita en casas. FetchingHomeState puede usar spend_resource seguro."""
+	# Verificar que el fix está en ResourceManager, no en FetchingHomeState
+	var script_text: String = FileAccess.get_file_as_string(
+		"res://scripts/autoload/ResourceManager.gd")
+	# _building_accepts NO debe tener casas aceptando recursos
+	assert_false(script_text.contains('btype in ["hut", "house", "stone_house"]'),
+		"ResourceManager._building_accepts NO debe aceptar casas via sistema global")
 
 
 # ═══ BUILDING CAPS ═══

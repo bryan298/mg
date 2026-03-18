@@ -9,7 +9,7 @@ var _food_carrying: Dictionary = {} # {"berries": 2, "cooked_meat": 3} — tipos
 var _target_pos: Vector3 = Vector3.ZERO
 var _home_pos: Vector3 = Vector3.ZERO
 
-const FETCH_AMOUNT_DEFAULT: int = 5   # constantes en vez de magic numbers
+const FETCH_AMOUNT_DEFAULT: int = 5 # constantes en vez de magic numbers
 const FETCH_AMOUNT_WATER: int = 10
 
 func _init(v: Villager3D, res_type: String, source_pos: Vector3):

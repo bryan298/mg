@@ -8,6 +8,11 @@ extends CanvasLayer
 const _SelectionMgrClass = preload("res://scripts/ui/SelectionManager.gd")
 var _cinzel_font = preload("res://assets/fonts/Cinzel.ttf")
 
+# ── Stat icon textures (for villager panel bars) ──
+const STAT_ICON_DIR := "res://assets/ui/icons/stats/"
+var _stat_icons: Dictionary = {}
+var _gender_icons: Dictionary = {}
+
 var _gm: Node = null
 var _svc: Node = null  # Cache de Services autoload
 
@@ -132,13 +137,16 @@ func _ready() -> void:
 	_pause_helper = HUDPauseMenu.new(self )
 	_notif_helper = HUDNotifications.new(self, _notif_container)
 	
+	# Pre-load stat icons
+	_load_stat_icons()
+	
 	# Crear barras de stats dinámicamente (en el contenedor de la .tscn)
-	_build_bar("health", "❤️ Salud", Color(0.9, 0.2, 0.2), Color(0.3, 0.1, 0.1))
-	_build_bar("energy", "⚡ Energía", Color(0.2, 0.7, 0.9), Color(0.1, 0.15, 0.25))
-	_build_bar("hunger", "🍗 Hambre", Color(0.8, 0.5, 0.2), Color(0.2, 0.15, 0.05))
-	_build_bar("thirst", "💧 Sed", Color(0.1, 0.5, 0.8), Color(0.05, 0.15, 0.3))
-	_build_bar("happiness", "😊 Felicidad", Color(0.9, 0.8, 0.2), Color(0.25, 0.2, 0.05))
-	_build_bar("warmth", "🔥 Calor", Color(0.9, 0.4, 0.1), Color(0.25, 0.1, 0.05))
+	_build_bar("health", "Salud", Color(0.9, 0.2, 0.2), Color(0.3, 0.1, 0.1))
+	_build_bar("energy", "Energía", Color(0.2, 0.7, 0.9), Color(0.1, 0.15, 0.25))
+	_build_bar("hunger", "Hambre", Color(0.8, 0.5, 0.2), Color(0.2, 0.15, 0.05))
+	_build_bar("thirst", "Sed", Color(0.1, 0.5, 0.8), Color(0.05, 0.15, 0.3))
+	_build_bar("happiness", "Felicidad", Color(0.9, 0.8, 0.2), Color(0.25, 0.2, 0.05))
+	_build_bar("warmth", "Calor", Color(0.9, 0.4, 0.1), Color(0.25, 0.1, 0.05))
 	
 	# Botones de velocidad
 	_build_speed_buttons()
@@ -149,8 +157,27 @@ func _ready() -> void:
 	# Panel de combate (esquina superior izquierda)
 	_build_combat_panel()
 	
-	# Botón cerrar panel
+	# Botón cerrar panel (styled)
 	_close_btn.pressed.connect(func(): _villager_panel.visible = false; _panel_visible = false; _selected_villager = null; _selected_building = null; _selected_site = null)
+	_close_btn.text = "Cerrar"
+	_close_btn.custom_minimum_size = Vector2(0, 30)
+	_close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var close_style := StyleBoxFlat.new()
+	close_style.bg_color = Color(0.08, 0.07, 0.05, 0.9)
+	close_style.set_corner_radius_all(6)
+	close_style.set_border_width_all(1)
+	close_style.border_color = Color(0.45, 0.38, 0.18, 0.6)
+	close_style.content_margin_left = 8
+	close_style.content_margin_right = 8
+	close_style.content_margin_top = 4
+	close_style.content_margin_bottom = 4
+	_close_btn.add_theme_stylebox_override("normal", close_style)
+	var close_hover := close_style.duplicate()
+	close_hover.bg_color = Color(0.15, 0.12, 0.06, 0.95)
+	close_hover.border_color = Color(0.75, 0.60, 0.22, 0.8)
+	_close_btn.add_theme_stylebox_override("hover", close_hover)
+	_close_btn.add_theme_color_override("font_color", Color(0.70, 0.65, 0.48))
+	_close_btn.add_theme_color_override("font_hover_color", Color(0.95, 0.85, 0.50))
 	
 	await get_tree().process_frame
 	_svc = get_node_or_null("/root/Services")
@@ -683,37 +710,129 @@ func _on_build_unhover(card: PanelContainer) -> void:
 	_build_tooltip.visible = false
 
 
+func _load_stat_icons() -> void:
+	"""Pre-load all stat icon textures."""
+	var icon_map: Dictionary = {
+		"health": "icon_health.png",
+		"energy": "icon_energy.png",
+		"hunger": "icon_hunger.png",
+		"thirst": "icon_thirst.png",
+		"happiness": "icon_happiness.png",
+		"warmth": "icon_warmth.png",
+	}
+	for stat_key in icon_map:
+		var path: String = STAT_ICON_DIR + icon_map[stat_key]
+		if ResourceLoader.exists(path):
+			_stat_icons[stat_key] = load(path)
+	# Gender icons
+	var male_path: String = STAT_ICON_DIR + "icon_male.png"
+	var female_path: String = STAT_ICON_DIR + "icon_female.png"
+	if ResourceLoader.exists(male_path):
+		_gender_icons["male"] = load(male_path)
+	if ResourceLoader.exists(female_path):
+		_gender_icons["female"] = load(female_path)
+
+
 func _build_bar(key: String, label_text: String, fill_color: Color, bg_color: Color) -> void:
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 6)
+	hbox.add_theme_constant_override("separation", 4)
+	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	_bars_container.add_child(hbox)
+	
+	# ── Icon texture (replaces emoji) ──
+	var icon_tex: Texture2D = _stat_icons.get(key, null)
+	if icon_tex:
+		var icon_rect := TextureRect.new()
+		icon_rect.texture = icon_tex
+		icon_rect.custom_minimum_size = Vector2(18, 18)
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		hbox.add_child(icon_rect)
+	else:
+		# Fallback emoji map
+		var emoji_map: Dictionary = {"health": "❤️", "energy": "⚡", "hunger": "🍗", "thirst": "💧", "happiness": "😊", "warmth": "🔥"}
+		var fallback_lbl := Label.new()
+		fallback_lbl.text = emoji_map.get(key, "●")
+		fallback_lbl.add_theme_font_size_override("font_size", 12)
+		fallback_lbl.custom_minimum_size = Vector2(18, 18)
+		hbox.add_child(fallback_lbl)
+	
+	# ── Stat name label ──
 	var lbl_node := Label.new()
 	lbl_node.text = label_text
 	lbl_node.add_theme_font_size_override("font_size", 10)
-	lbl_node.custom_minimum_size.x = 90
+	lbl_node.add_theme_color_override("font_color", Color(0.78, 0.74, 0.60))
+	lbl_node.custom_minimum_size.x = 62
 	hbox.add_child(lbl_node)
-	var bar_bg := ColorRect.new()
-	bar_bg.custom_minimum_size = Vector2(130, 14)
-	bar_bg.color = bg_color
-	hbox.add_child(bar_bg)
-	var bar_fill := ColorRect.new()
-	bar_fill.size = Vector2(0, 10)
-	bar_fill.position = Vector2(2, 2)
-	bar_fill.color = fill_color
-	bar_bg.add_child(bar_fill)
+	
+	# ── Bar background (styled PanelContainer) ──
+	var bar_panel := PanelContainer.new()
+	bar_panel.custom_minimum_size = Vector2(120, 16)
+	var bar_style := StyleBoxFlat.new()
+	bar_style.bg_color = bg_color.darkened(0.3)
+	bar_style.set_corner_radius_all(4)
+	bar_style.set_border_width_all(1)
+	bar_style.border_color = Color(0.25, 0.22, 0.15, 0.6)
+	bar_style.content_margin_left = 0
+	bar_style.content_margin_right = 0
+	bar_style.content_margin_top = 0
+	bar_style.content_margin_bottom = 0
+	bar_panel.add_theme_stylebox_override("panel", bar_style)
+	hbox.add_child(bar_panel)
+	
+	# ── Inner container for bar fill ──
+	var inner := Control.new()
+	inner.custom_minimum_size = Vector2(120, 16)
+	bar_panel.add_child(inner)
+	
+	# ── Bar fill (ColorRect with manual rounded clip via StyleBoxFlat) ──
+	var bar_fill_panel := PanelContainer.new()
+	bar_fill_panel.position = Vector2(2, 2)
+	bar_fill_panel.size = Vector2(0, 12)
+	var fill_style := StyleBoxFlat.new()
+	fill_style.bg_color = fill_color
+	fill_style.set_corner_radius_all(3)
+	fill_style.content_margin_left = 0
+	fill_style.content_margin_right = 0
+	fill_style.content_margin_top = 0
+	fill_style.content_margin_bottom = 0
+	bar_fill_panel.add_theme_stylebox_override("panel", fill_style)
+	inner.add_child(bar_fill_panel)
+	
+	# ── Value label (overlaid on bar) ──
 	var val_lbl := Label.new()
 	val_lbl.text = "0"
 	val_lbl.add_theme_font_size_override("font_size", 9)
-	val_lbl.position = Vector2(4, -1)
-	bar_bg.add_child(val_lbl)
-	_bars[key] = {"fill": bar_fill, "val_lbl": val_lbl, "container": hbox}
+	val_lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.95))
+	val_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	val_lbl.add_theme_constant_override("shadow_offset_x", 1)
+	val_lbl.add_theme_constant_override("shadow_offset_y", 1)
+	val_lbl.position = Vector2(4, 0)
+	inner.add_child(val_lbl)
+	
+	_bars[key] = {"fill": bar_fill_panel, "fill_style": fill_style, "val_lbl": val_lbl, "container": hbox, "base_color": fill_color}
 
 
 func _update_bar(key: String, value: float, max_val: float) -> void:
 	if not _bars.has(key): return
 	var data: Dictionary = _bars[key]
-	data["fill"].size.x = clampf((value / max_val) * 126.0, 0.0, 126.0)
+	var pct: float = clampf(value / maxf(max_val, 1.0), 0.0, 1.0)
+	var bar_w: float = clampf(pct * 116.0, 0.0, 116.0)
+	data["fill"].size = Vector2(bar_w, 12)
 	data["val_lbl"].text = "%d" % int(value)
+	
+	# Dynamic color: goes from base color when healthy to red when critical
+	var base_color: Color = data.get("base_color", Color.WHITE)
+	var fill_style: StyleBoxFlat = data.get("fill_style", null)
+	if fill_style:
+		if pct <= 0.2:
+			# Critical — pulsing red
+			fill_style.bg_color = Color(0.85, 0.2, 0.15)
+		elif pct <= 0.4:
+			# Low — orange-ish warning
+			fill_style.bg_color = base_color.lerp(Color(0.9, 0.4, 0.15), 0.5)
+		else:
+			fill_style.bg_color = base_color
 
 
 ## ═══════════════════════════════════════════════════════════

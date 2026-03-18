@@ -34,6 +34,8 @@ enum State {
 	MILITIA_FIGHTING, MILITIA_RETREATING,
 	# ═══ VIGÍA (Fase 2) ═══
 	WATCHMAN_CLIMBING, WATCHMAN_GUARDING,
+	# ═══ PRODUCCIÓN (Horno, Aserradero, Fundición) ═══
+	CRAFT_FETCHING, CRAFT_WORKING,
 }
 
 @warning_ignore("unused_signal")  # Emitted by VillagerCombat.die()
