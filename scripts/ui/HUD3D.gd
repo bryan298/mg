@@ -206,6 +206,14 @@ func _ready() -> void:
 	_alarm_system = get_node_or_null("/root/Main/AlarmSystem")
 	_bandit_manager = get_node_or_null("/root/Main/BanditManager")
 	
+	# Flechas indicadoras de bandidos fuera de pantalla
+	var _arrow_script = load("res://scripts/ui/BanditArrowIndicator.gd")
+	if _arrow_script:
+		var arrows := Control.new()
+		arrows.set_script(_arrow_script)
+		arrows.name = "BanditArrows"
+		add_child(arrows)
+	
 	# Pre-crear estilos de cards — usar UITheme si disponible
 	var _ui = get_node_or_null("/root/UITheme")
 	if _ui:

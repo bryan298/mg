@@ -150,3 +150,65 @@ func test_job_buildings_have_work_radius() -> void:
 		var data: Dictionary = BuildingData3D.CATALOG[btype]
 		assert_has(data, "work_radius", "%s debe tener work_radius" % btype)
 		assert_gt(data["work_radius"], 0.0, "%s work_radius debe ser positivo" % btype)
+
+
+# ═══ PRODUCTION BUILDINGS ═══
+
+func test_production_buildings_have_job_type() -> void:
+	"""Edificios de producción (horno, aserradero, fundición) deben tener job_type."""
+	var production: Array = ["charcoal_kiln", "sawmill", "smelter"]
+	for btype in production:
+		var data: Dictionary = BuildingData3D.CATALOG[btype]
+		assert_has(data, "job_type", "%s debe tener job_type" % btype)
+
+func test_production_buildings_have_recipe() -> void:
+	"""Edificios de producción deben tener input, output, y craft_time."""
+	var production: Array = ["charcoal_kiln", "sawmill", "smelter"]
+	for btype in production:
+		var data: Dictionary = BuildingData3D.CATALOG[btype]
+		assert_has(data, "input", "%s debe tener input" % btype)
+		assert_has(data, "output", "%s debe tener output" % btype)
+		assert_has(data, "craft_time", "%s debe tener craft_time" % btype)
+		assert_gt(data["craft_time"], 0.0, "%s craft_time debe ser > 0" % btype)
+
+
+func test_production_buildings_no_work_radius() -> void:
+	"""Edificios de producción NO deben tener work_radius — trabajan en su ubicación."""
+	var production: Array = ["charcoal_kiln", "sawmill", "smelter"]
+	for btype in production:
+		var data: Dictionary = BuildingData3D.CATALOG[btype]
+		assert_false(data.has("work_radius"),
+			"%s NO debe tener work_radius" % btype)
+
+
+func test_production_buildings_have_max_count() -> void:
+	"""Edificios de producción deben tener límite de construcción."""
+	var production: Array = ["charcoal_kiln", "sawmill", "smelter"]
+	for btype in production:
+		var data: Dictionary = BuildingData3D.CATALOG[btype]
+		assert_has(data, "max_count", "%s debe tener max_count" % btype)
+		assert_gt(data["max_count"], 0, "%s max_count debe ser > 0" % btype)
+
+
+# ═══ HOUSES STORAGE ═══
+
+func test_house_has_storage_for_essentials() -> void:
+	"""Casas deben tener storage para wood, water, y food."""
+	for house_type in ["hut", "house", "stone_house"]:
+		var data: Dictionary = BuildingData3D.CATALOG[house_type]
+		var storage: Dictionary = data.get("storage", {})
+		assert_has(storage, "wood",
+			"%s debe tener storage de wood" % house_type)
+		assert_has(storage, "water",
+			"%s debe tener storage de water" % house_type)
+		assert_has(storage, "food",
+			"%s debe tener storage de food" % house_type)
+
+
+func test_house_provides_housing() -> void:
+	"""Casas deben proveer housing > 0."""
+	for house_type in ["hut", "house", "stone_house"]:
+		var data: Dictionary = BuildingData3D.CATALOG[house_type]
+		var housing: int = data.get("provides", {}).get("housing", 0)
+		assert_gt(housing, 0,
+			"%s debe proveer housing > 0 (tiene %d)" % [house_type, housing])

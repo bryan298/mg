@@ -80,12 +80,18 @@ func decide_action() -> void:
 		return
 	
 	# PRIORIDAD 1.5: VIGÍA — volver a la torre solo si necesidades OK
+	# REGLA ESTRICTA: el vigía SOLO puede comer, beber, dormir o vigilar.
+	# Si no puede subir a la torre (necesidades bajas), se queda idle
+	# esperando resolver sus necesidades — NUNCA abastece casa/construye/recoge.
 	if v.job == "watchman" and v.workplace_ref != null and v.workplace_ref.active:
 		if v.needs.hunger >= 30.0 and v.needs.thirst >= 25.0:
 			v._change_state(WatchmanState.new(v))
 			v._idle_time = 0.0
 			return
-	
+		else:
+			# Necesidades bajas — esperar a que P0.5/P2/P3 las resuelva
+			# NO caer a prioridades inferiores (abastecer casa, construir, etc.)
+			return
 	
 	# (Recoger pilas se hace DESPUÉS de construcción — ver PRIORIDAD 5.5)
 	
@@ -163,9 +169,11 @@ func decide_action() -> void:
 	# PRIORIDAD 4.5: Abastecer Casa
 	# Solo 1 aldeano por casa abastece a la vez (evita que todos vayan juntos)
 	# Trabajadores con profesión activa NO abastecen (priorizan su trabajo arriba)
+	# VIGÍAS NUNCA abastecen — están dedicados a la torre
 	var gm_home = v._gm
 	var _home_type: String = v.home_ref.type if v.home_ref != null else ""
-	if gm_home and _home_type in ["hut", "house", "stone_house"]:
+	if v.job == "watchman": pass  # Skip — vigía bloqueado en P1.5
+	elif gm_home and _home_type in ["hut", "house", "stone_house"]:
 		# Guard: si otro ocupante ya está abasteciendo, NO ir
 		var someone_stocking: bool = false
 		for occ in v.home_ref.occupants:

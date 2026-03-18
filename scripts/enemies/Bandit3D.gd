@@ -78,7 +78,38 @@ func _build_visual() -> void:
 	_model.name = "BanditModel"
 	add_child(_model)
 	
-	# Cuerpo (cilindro con ropa oscura)
+	# ── Variación visual por arma ──
+	var body_color: Color
+	var hood_color: Color
+	var scale_mult: float = 0.9
+	var label_str: String = "🏴 Bandido"
+	
+	match weapon:
+		"club":
+			body_color = Color(0.30, 0.22, 0.12)  # Marrón — campesino
+			hood_color = Color(0.35, 0.20, 0.10)
+			scale_mult = 0.85
+			label_str = "🏴 Asaltante"
+		"spear":
+			body_color = Color(0.15, 0.25, 0.15)  # Verde oscuro — soldado
+			hood_color = Color(0.20, 0.30, 0.15)
+			scale_mult = 0.92
+			label_str = "🏴 Lancero"
+		"sword":
+			body_color = Color(0.35, 0.12, 0.10)  # Rojo oscuro — guerrero
+			hood_color = Color(0.40, 0.15, 0.10)
+			scale_mult = 0.98
+			label_str = "🏴 Espadachín"
+		"bow":
+			body_color = Color(0.18, 0.15, 0.28)  # Púrpura oscuro — arquero
+			hood_color = Color(0.25, 0.18, 0.35)
+			scale_mult = 0.88
+			label_str = "🏴 Arquero"
+		_:
+			body_color = Color(0.25, 0.20, 0.15)
+			hood_color = Color(0.30, 0.15, 0.10)
+	
+	# Cuerpo (cilindro con ropa)
 	var body := MeshInstance3D.new()
 	var b_mesh := CylinderMesh.new()
 	b_mesh.top_radius = 0.12
@@ -88,9 +119,25 @@ func _build_visual() -> void:
 	body.mesh = b_mesh
 	body.position.y = 0.35
 	var b_mat := StandardMaterial3D.new()
-	b_mat.albedo_color = Color(0.25, 0.20, 0.15)  # Ropa oscura
+	b_mat.albedo_color = body_color
 	body.material_override = b_mat
 	_model.add_child(body)
+	
+	# Armadura visible (placa en el pecho)
+	if armor in ["leather", "chainmail"]:
+		var chest := MeshInstance3D.new()
+		var c_mesh := BoxMesh.new()
+		c_mesh.size = Vector3(0.22, 0.25, 0.16)
+		chest.mesh = c_mesh
+		chest.position.y = 0.42
+		var c_mat := StandardMaterial3D.new()
+		if armor == "chainmail":
+			c_mat.albedo_color = Color(0.5, 0.5, 0.52)  # Gris metálico
+			c_mat.metallic = 0.6
+		else:
+			c_mat.albedo_color = Color(0.4, 0.28, 0.15)  # Cuero marrón
+		chest.material_override = c_mat
+		_model.add_child(chest)
 	
 	# Cabeza
 	var head := MeshInstance3D.new()
@@ -116,13 +163,13 @@ func _build_visual() -> void:
 	hood.mesh = hood_mesh
 	hood.position.y = 0.88
 	var hood_mat := StandardMaterial3D.new()
-	hood_mat.albedo_color = Color(0.30, 0.15, 0.10)  # Capucha roja oscura
+	hood_mat.albedo_color = hood_color
 	hood.material_override = hood_mat
 	_model.add_child(hood)
 	
 	# Label
 	var lbl := Label3D.new()
-	lbl.text = "🏴 Bandido"
+	lbl.text = label_str
 	lbl.position.y = 1.1
 	lbl.font_size = 18
 	lbl.pixel_size = 0.004
@@ -140,7 +187,7 @@ func _build_visual() -> void:
 	col.position.y = 0.30
 	add_child(col)
 	
-	_model.scale = Vector3.ONE * 0.9
+	_model.scale = Vector3.ONE * scale_mult
 
 
 func _equip_weapon() -> void:

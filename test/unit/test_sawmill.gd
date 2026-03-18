@@ -103,3 +103,65 @@ func test_recipe_produces_more_than_consumes() -> void:
 	var data: Dictionary = BuildingData3D.get_building("sawmill")
 	assert_gt(data["output"]["planks"], data["input"]["wood"],
 		"Aserrar genera más tablas que leña consumida")
+
+
+# ═══ SAWYER STATE BEHAVIOR ═══
+
+func test_sawyer_find_storage_only_storehouse() -> void:
+	"""SawyerState busca leña SOLO en storehouse."""
+	var script_text: String = FileAccess.get_file_as_string(
+		"res://scripts/entities/states/SawyerState.gd")
+	assert_true(script_text.contains('b.type != "storehouse": continue'),
+		"Sawyer debe filtrar SOLO por storehouse")
+
+
+func test_sawyer_not_schedule_protected() -> void:
+	"""Aserrador debe ir a dormir cuando es hora — no protegido por schedule."""
+	var script_text: String = FileAccess.get_file_as_string(
+		"res://scripts/entities/states/SawyerState.gd")
+	assert_true(script_text.contains("is_schedule_protected"),
+		"Sawyer debe tener is_schedule_protected")
+	assert_true(script_text.contains("return false"),
+		"is_schedule_protected debe retornar false")
+
+
+func test_sawyer_has_all_phases() -> void:
+	"""SawyerState debe tener todas las fases del ciclo completo."""
+	var script_text: String = FileAccess.get_file_as_string(
+		"res://scripts/entities/states/SawyerState.gd")
+	var phases: Array = [
+		"SEARCH_STORAGE", "WALK_TO_STORAGE", "PICKUP_WOOD",
+		"WALK_TO_MILL", "DEPOSIT_WOOD", "SAWING", "IDLE_AT_MILL"
+	]
+	for p in phases:
+		assert_true(script_text.contains(p),
+			"SawyerState debe tener fase %s" % p)
+
+
+func test_sawyer_no_work_radius() -> void:
+	"""Aserradero es un edificio de producción, NO debe tener work_radius."""
+	var data: Dictionary = BuildingData3D.get_building("sawmill")
+	assert_false(data.has("work_radius"),
+		"Sawmill NO debe tener work_radius — es producción, no recolección")
+
+
+func test_sawyer_deposits_planks_in_sawmill() -> void:
+	"""Las tablas se almacenan en el aserradero (no directamente en storehouse)."""
+	var script_text: String = FileAccess.get_file_as_string(
+		"res://scripts/entities/states/SawyerState.gd")
+	assert_true(script_text.contains("planks"),
+		"SawyerState debe manejar planks como output")
+
+
+func test_sawyer_exit_returns_resources() -> void:
+	"""Al salir del estado, debe devolver recursos cargados."""
+	var script_text: String = FileAccess.get_file_as_string(
+		"res://scripts/entities/states/SawyerState.gd")
+	assert_true(script_text.contains("func exit"),
+		"SawyerState debe tener exit() para limpiar")
+
+
+func test_sawmill_walk_timeout_exists() -> void:
+	"""Debe haber timeout para evitar loops infinitos caminando."""
+	var script = load("res://scripts/entities/states/SawyerState.gd")
+	assert_gt(script.WALK_TIMEOUT, 0.0, "WALK_TIMEOUT debe ser > 0")

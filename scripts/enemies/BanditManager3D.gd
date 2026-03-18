@@ -10,6 +10,7 @@ var active_bandits: Array[CharacterBody3D] = []
 var _world: Node3D = null
 var _gm: Node = null
 var _bm: Node = null
+var _alarm: Node = null
 
 # ── Oleadas ──────────────────────────────────────────────────
 var wave_count: int = 0        # Oleadas completadas
@@ -17,6 +18,9 @@ var _wave_timer: float = 0.0   # Timer hasta próxima oleada
 var _warning_sent: bool = false
 var _day_count: int = 0        # Días jugados (se sincroniza con DayNight)
 var _cleanup_timer: float = 0.0  # Throttle limpieza de muertos
+var _wave_in_progress: bool = false  # Hay oleada activa?
+var _wave_bandits_spawned: int = 0   # Cuántos se spawnearon en esta oleada
+var _last_spawn_edge: Vector3 = Vector3.ZERO  # Borde de spawn de la oleada actual
 
 # ── Configuración progresiva ──────────────────────────────────
 const GRACE_PERIOD_DAYS: int = 5       # Días sin bandidos al inicio
@@ -49,6 +53,7 @@ func _ready() -> void:
 		if not _world: _world = get_node_or_null("/root/Main/WorldGenerator")
 		_gm = get_node_or_null("/root/GameManager3D")
 		_bm = get_node_or_null("/root/Main/BuildingManager")
+	_alarm = get_node_or_null("/root/Main/AlarmSystem")
 	
 	# Conectar al ciclo día/noche
 	if _gm and _gm.has_signal("day_changed"):
@@ -82,6 +87,9 @@ func _process(delta: float) -> void:
 	if _cleanup_timer <= 0.0:
 		_cleanup_timer = 2.0
 		_cleanup_dead()
+		# Verificar si se completó la oleada
+		if _wave_in_progress and active_bandits.is_empty():
+			_wave_completed()
 
 
 func _on_day_changed(day: int) -> void:
@@ -111,6 +119,12 @@ func _spawn_wave() -> void:
 	if spawn_pos == Vector3.ZERO: return
 	
 	wave_count += 1
+	_wave_in_progress = true
+	_wave_bandits_spawned = count
+	_last_spawn_edge = spawn_pos
+	
+	# Determinar dirección cardinal para la notificación
+	var dir_name: String = _get_direction_name(spawn_pos)
 	
 	for i in range(count):
 		var bandit := CharacterBody3D.new()
@@ -131,6 +145,9 @@ func _spawn_wave() -> void:
 		elif _day_count > 30 and randf() < 0.3:
 			bandit.set("armor", "leather")
 		
+		# Variación de velocidad (±15%) para que no caminen en fila perfecta
+		bandit.set("speed", randf_range(1.5, 2.1))
+		
 		# Posición: spread alrededor del punto de spawn
 		var offset: Vector3 = Vector3(
 			randf_range(-3.0, 3.0), 0, randf_range(-3.0, 3.0)
@@ -147,11 +164,16 @@ func _spawn_wave() -> void:
 		var danger_level: String = "info"
 		if count >= 4: danger_level = "danger"
 		elif count >= 2: danger_level = "warning"
-		_gm.game_notification.emit("⚔️🏴 ¡OLEADA %d! %d bandido(s) atacando la aldea" % [wave_count, count],
+		_gm.game_notification.emit(
+			"⚔️🏴 ¡OLEADA %d! %d bandido(s) desde el %s" % [wave_count, count, dir_name],
 			danger_level)
 	
+	# Auto-alarma: activar alarma automáticamente si hay cuartel
+	if _alarm and not _alarm.is_alarm_active:
+		_alarm.report_threat(spawn_pos)
+	
 	if OS.is_debug_build():
-		print("[Bandidos] ⚔️ Oleada %d: %d bandidos spawneados" % [wave_count, count])
+		print("[Bandidos] ⚔️ Oleada %d: %d bandidos desde %s" % [wave_count, count, dir_name])
 
 
 func _schedule_next_wave() -> void:
@@ -198,7 +220,7 @@ func _get_spawn_position() -> Vector3:
 
 
 ## ═══════════════════════════════════════════════════════════
-##  LIMPIEZA
+##  LIMPIEZA Y RECOMPENSAS
 ## ═══════════════════════════════════════════════════════════
 
 func _cleanup_dead() -> void:
@@ -215,6 +237,48 @@ func _cleanup_dead() -> void:
 			# Aún tiene animación visible, mantener en lista
 			keep.append(b)
 	active_bandits = keep
+
+
+func _wave_completed() -> void:
+	"""Todos los bandidos de la oleada fueron eliminados → recompensa."""
+	_wave_in_progress = false
+	if not _gm: return
+	
+	# Recompensa escalada por oleada
+	var base_reward: int = 3
+	var wood_reward: int = base_reward + wave_count
+	var stone_reward: int = base_reward + int(wave_count * 0.5)
+	var food_reward: int = base_reward + int(wave_count * 0.3)
+	
+	_gm.add_resource("wood", wood_reward)
+	_gm.add_resource("stone", stone_reward)
+	# Comida via FoodManager si existe
+	var fm = get_node_or_null("/root/FoodManager")
+	if fm and fm.has_method("add_food_to_village"):
+		fm.add_food_to_village("cooked_meat", food_reward)
+	else:
+		_gm.add_resource("food", food_reward)
+	
+	_gm.game_notification.emit(
+		"🏆 ¡Oleada %d repelida! Recompensa: 🪵%d 🪨%d 🍖%d" % [
+			wave_count, wood_reward, stone_reward, food_reward],
+		"success")
+	
+	if OS.is_debug_build():
+		print("[Bandidos] 🏆 Oleada %d completada — recompensa otorgada"% wave_count)
+
+
+func _get_direction_name(pos: Vector3) -> String:
+	"""Nombre cardinal del punto de spawn."""
+	var map_center: float = 175.0
+	if _world and "world_size" in _world:
+		map_center = _world.world_size
+	var dx: float = pos.x - map_center
+	var dz: float = pos.z - map_center
+	if absf(dz) > absf(dx):
+		return "Norte 🧭" if dz < 0 else "Sur 🧭"
+	else:
+		return "Oeste 🧭" if dx < 0 else "Este 🧭"
 
 
 func get_bandit_count() -> int:
