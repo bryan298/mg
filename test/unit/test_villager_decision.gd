@@ -167,3 +167,46 @@ func test_fetching_home_water_from_well() -> void:
 	assert_true(script_text.contains("fuente infinita"),
 		"FetchingHome debe tratar agua como fuente infinita del pozo")
 
+
+# ═══ WATCHMAN PRIORITY — Regression for vigía leaving tower ═══
+
+func test_watchman_blocked_from_home_stocking() -> void:
+	"""Bug: vigía dejaba la torre para abastecer su casa durante ataque.
+	El vigía SOLO puede: dormir, comer, beber, vigilar. NADA MÁS.
+	Fix: P1.5 tiene un else-return que bloquea caer a P4.5."""
+	var script_text: String = FileAccess.get_file_as_string(
+		"res://scripts/entities/helpers/VillagerDecision.gd")
+	# Verificar que hay un return explícito para bloquear vigías
+	assert_true(script_text.contains("NUNCA abastece casa"),
+		"P1.5 debe documentar que vigía NUNCA abastece casa")
+	# El segundo return (else branch) debe existir después del WatchmanState return
+	var watchman_idx: int = script_text.find("WatchmanState.new")
+	var after_watchman: String = script_text.substr(watchman_idx, 200)
+	assert_true(after_watchman.contains("NO caer"),
+		"Debe haber un guard que bloquee al vigía de caer a prioridades inferiores")
+
+
+func test_watchman_excluded_from_p45() -> void:
+	"""P4.5 (abastecer casa) debe excluir vigías explícitamente."""
+	var script_text: String = FileAccess.get_file_as_string(
+		"res://scripts/entities/helpers/VillagerDecision.gd")
+	# Buscar que 'watchman' aparece en el contexto de abastecer casa
+	# (debe haber un check de watchman antes del primer _FetchHomeScript.new)
+	var watch_check: int = script_text.find('job == "watchman": pass')
+	var fetch_home: int = script_text.find("_FetchHomeScript.new")
+	assert_true(watch_check > 0, "Debe haber un check de watchman-pass para P4.5")
+	assert_true(fetch_home > 0, "Debe existir _FetchHomeScript.new")
+	assert_true(watch_check < fetch_home,
+		"El check de watchman debe estar ANTES de FetchHomeScript")
+
+
+func test_watchman_priority_order() -> void:
+	"""P1.5 (vigía) debe evaluarse ANTES de P4.5 (abastecer casa)."""
+	var script_text: String = FileAccess.get_file_as_string(
+		"res://scripts/entities/helpers/VillagerDecision.gd")
+	var watch_pos: int = script_text.find("PRIORIDAD 1.5")
+	var home_pos: int = script_text.find("PRIORIDAD 4.5")
+	assert_true(watch_pos > 0 and home_pos > 0,
+		"Deben existir prioridades 1.5 y 4.5")
+	assert_true(watch_pos < home_pos,
+		"Vigía (P1.5) debe evaluarse ANTES de abastecer casa (P4.5)")
