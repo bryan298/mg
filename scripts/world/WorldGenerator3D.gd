@@ -131,9 +131,12 @@ func generate_world() -> void:
 	await _emit_progress("Construyendo terreno...", 0.25)
 	await _build_terrain_mesh()
 
+	await _emit_progress("Clasificando agua...", 0.48)
+	_classify_water()
+
 	await _emit_progress("Construyendo agua...", 0.50)
-	_build_water_mesh()
-	_build_ocean()
+	_build_lake()
+	#_build_ocean()  # TEMP: desactivado para probar lagos solos
 
 	await _emit_progress("Detectando celdas edificables...", 0.55)
 	_detect_flat_cells()
@@ -367,8 +370,9 @@ func _build_terrain_mesh() -> void:
 					var h01: float = _heights[lz + 1][lx]
 					var h11: float = _heights[lz + 1][lx + 1]
 
-					var avg_all := (h00 + h10 + h01 + h11) * 0.25
-					if avg_all < -4.5:
+					# Saltar celdas completamente sumergidas (el shader de agua las cubre)
+					var max_h := maxf(maxf(h00, h10), maxf(h01, h11))
+					if max_h < sea_level - 0.5:
 						continue
 
 					has_land = true
@@ -380,7 +384,7 @@ func _build_terrain_mesh() -> void:
 
 					# Tri 1
 					var avg1 := (h00 + h01 + h10) / 3.0
-					if avg1 > -4.0:
+					if avg1 > sea_level - 1.0:
 						var face_x1 := int((float(lx) + float(lx) + float(lx + 1)) / 3.0)
 						var face_z1 := int((float(lz) + float(lz + 1) + float(lz)) / 3.0)
 						var c1 := _biome_color(avg1, face_x1, face_z1)
@@ -390,7 +394,7 @@ func _build_terrain_mesh() -> void:
 
 					# Tri 2
 					var avg2 := (h10 + h01 + h11) / 3.0
-					if avg2 > -4.0:
+					if avg2 > sea_level - 1.0:
 						var face_x2 := int((float(lx + 1) + float(lx) + float(lx + 1)) / 3.0)
 						var face_z2 := int((float(lz) + float(lz + 1) + float(lz + 1)) / 3.0)
 						var c2 := _biome_color(avg2, face_x2, face_z2)
@@ -484,78 +488,154 @@ func _get_ground_color(x: float, z: float) -> Color:
 
 
 # ══════════════════════════════════════════════════════════════
-#  AGUA + OCÉANO
+#  SISTEMA DE AGUA — Lago (interno) + Océano (externo)
+#  Flood fill separa agua conectada al borde (océano) de
+#  agua rodeada de tierra (lago). Son sistemas independientes.
 # ══════════════════════════════════════════════════════════════
 
-func _build_water_mesh() -> void:
-	var gs: int = grid_size
-	var extent := float(gs) * 0.82
-	var center_offset := float(gs) * 0.5
+var _ocean_mask: PackedByteArray
 
+
+func _classify_water() -> void:
+	var gs: int = grid_size
+	var w: int = gs + 1
+	_ocean_mask = PackedByteArray()
+	_ocean_mask.resize(w * w)
+	_ocean_mask.fill(0)
+
+	var queue: Array[int] = []
+
+	# Sembrar bordes del mapa
+	for i in range(w):
+		if _heights[0][i] < sea_level:
+			_ocean_mask[i] = 1; queue.append(i)
+		var bot: int = gs * w + i
+		if _heights[gs][i] < sea_level and _ocean_mask[bot] == 0:
+			_ocean_mask[bot] = 1; queue.append(bot)
+		var left: int = i * w
+		if _heights[i][0] < sea_level and _ocean_mask[left] == 0:
+			_ocean_mask[left] = 1; queue.append(left)
+		var right: int = i * w + gs
+		if _heights[i][gs] < sea_level and _ocean_mask[right] == 0:
+			_ocean_mask[right] = 1; queue.append(right)
+
+	# BFS
+	while queue.size() > 0:
+		var idx: int = queue.pop_back()
+		@warning_ignore("integer_division")
+		var cz: int = idx / w
+		var cx: int = idx % w
+		for off in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+			var nx: int = cx + off[0]
+			var nz: int = cz + off[1]
+			if nx < 0 or nx >= w or nz < 0 or nz >= w:
+				continue
+			var ni: int = nz * w + nx
+			if _ocean_mask[ni] == 0 and _heights[nz][nx] < sea_level:
+				_ocean_mask[ni] = 1
+				queue.append(ni)
+
+	if OS.is_debug_build():
+		var oc: int = 0; var lc: int = 0
+		for i in range(w * w):
+			@warning_ignore("integer_division")
+			var z: int = i / w; var x: int = i % w
+			if _heights[z][x] < sea_level:
+				if _ocean_mask[i] == 1: oc += 1
+				else: lc += 1
+		print("[World] 🌊 %d vértices océano, %d vértices lago" % [oc, lc])
+
+
+func _is_ocean_v(x: int, z: int) -> bool:
+	var w: int = grid_size + 1
+	if x < 0 or x >= w or z < 0 or z >= w: return true
+	return _ocean_mask[z * w + x] == 1
+
+
+func is_lake_at(wx: float, wz: float) -> bool:
+	var gx: int = clampi(int(wx), 0, grid_size)
+	var gz: int = clampi(int(wz), 0, grid_size)
+	return _heights[gz][gx] < sea_level and not _is_ocean_v(gx, gz)
+
+
+func _build_lake() -> void:
+	var gs: int = grid_size
+	var y: float = sea_level + 0.12
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n_up := Vector3.UP
-	var subdiv := 8
-	var step := extent * 2.0 / float(subdiv)
+	var n := Vector3.UP
+	var cnt: int = 0
 
-	for sz in range(subdiv):
-		for sx in range(subdiv):
-			var wx0 := center_offset - extent + sx * step
-			var wz0 := center_offset - extent + sz * step
-			var wx1 := wx0 + step
-			var wz1 := wz0 + step
-			var va := Vector3(wx0, sea_level, wz0)
-			var vb := Vector3(wx1, sea_level, wz0)
-			var vc := Vector3(wx0, sea_level, wz1)
-			var vd := Vector3(wx1, sea_level, wz1)
-			st.set_normal(n_up); st.add_vertex(va)
-			st.set_normal(n_up); st.add_vertex(vc)
-			st.set_normal(n_up); st.add_vertex(vb)
-			st.set_normal(n_up); st.add_vertex(vb)
-			st.set_normal(n_up); st.add_vertex(vc)
-			st.set_normal(n_up); st.add_vertex(vd)
+	for lz in range(gs):
+		for lx in range(gs):
+			var lake: bool = false
+			if _heights[lz][lx] < sea_level and not _is_ocean_v(lx, lz): lake = true
+			elif _heights[lz][lx+1] < sea_level and not _is_ocean_v(lx+1, lz): lake = true
+			elif _heights[lz+1][lx] < sea_level and not _is_ocean_v(lx, lz+1): lake = true
+			elif _heights[lz+1][lx+1] < sea_level and not _is_ocean_v(lx+1, lz+1): lake = true
+			if not lake: continue
+
+			cnt += 1
+			var x0 := float(lx); var z0 := float(lz)
+			var x1 := x0 + 1.0;  var z1 := z0 + 1.0
+			st.set_normal(n); st.add_vertex(Vector3(x0, y, z0))
+			st.set_normal(n); st.add_vertex(Vector3(x0, y, z1))
+			st.set_normal(n); st.add_vertex(Vector3(x1, y, z0))
+			st.set_normal(n); st.add_vertex(Vector3(x1, y, z0))
+			st.set_normal(n); st.add_vertex(Vector3(x0, y, z1))
+			st.set_normal(n); st.add_vertex(Vector3(x1, y, z1))
+
+	if cnt == 0:
+		if OS.is_debug_build(): print("[World] 💧 Sin lagos internos")
+		return
 
 	var mi := MeshInstance3D.new()
-	mi.name = "WaterPlane"
+	mi.name = "LakeWater"
 	mi.mesh = st.commit()
-
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.10, 0.32, 0.62, 0.80)
-	mat.roughness = 0.08
-	mat.metallic = 0.15
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
-	mi.mesh.surface_set_material(0, mat)
-
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.add_to_group("lake_water")
+	if ResourceLoader.exists("res://assets/shaders/lake_water.gdshader"):
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://assets/shaders/lake_water.gdshader")
+		mi.mesh.surface_set_material(0, mat)
 	_water_node.add_child(mi)
+	if OS.is_debug_build(): print("[World] 💧 Lago: %d celdas" % cnt)
 
 
 func _build_ocean() -> void:
-	var gs_f: float = float(grid_size)
-	var ocean_size: float = gs_f * 10.0
-
+	var gs_f := float(grid_size)
 	var mi := MeshInstance3D.new()
 	mi.name = "OceanPlane"
 	var mesh := PlaneMesh.new()
-	mesh.size = Vector2(ocean_size, ocean_size)
-	mesh.subdivide_width = 4
-	mesh.subdivide_depth = 4
+	mesh.size = Vector2(gs_f * 10.0, gs_f * 10.0)
+	mesh.subdivide_width = 1
+	mesh.subdivide_depth = 1
 	mi.mesh = mesh
-	mi.position = Vector3(gs_f * 0.5, -0.15, gs_f * 0.5)
+	mi.position = Vector3(gs_f * 0.5, sea_level - 0.4, gs_f * 0.5)
 	mi.extra_cull_margin = 10000.0
-
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.08, 0.28, 0.52)
-	mat.roughness = 0.04
-	mat.metallic = 0.35
-	mat.emission_enabled = true
-	mat.emission = Color(0.03, 0.12, 0.28)
-	mat.emission_energy_multiplier = 0.25
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.add_to_group("ocean_water")
+	if ResourceLoader.exists("res://assets/shaders/ocean_water.gdshader"):
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://assets/shaders/ocean_water.gdshader")
+		mi.material_override = mat
 	_water_node.add_child(mi)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 # ══════════════════════════════════════════════════════════════

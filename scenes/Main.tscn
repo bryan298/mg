@@ -41,15 +41,50 @@ sky = SubResource("Sky_1")
 ambient_light_source = 2
 ambient_light_color = Color(0.55, 0.60, 0.70, 1)
 ambient_light_energy = 0.2
+; ── Tonemap (ACES Filmic — look cinematográfico) ──
 tonemap_mode = 2
 tonemap_exposure = 0.95
-ssao_enabled = false
-glow_enabled = false
+tonemap_white = 6.0
+; ── SSAO — Sombras suaves en esquinas y grietas ──
+ssao_enabled = true
+ssao_radius = 1.5
+ssao_intensity = 2.5
+ssao_power = 1.5
+ssao_detail = 0.5
+ssao_light_affect = 0.15
+; ── SSIL — Iluminación indirecta (color bouncing) ──
+ssil_enabled = true
+ssil_radius = 5.0
+ssil_intensity = 1.2
+ssil_normal_rejection = 1.0
+; ── Glow — Resplandor suave en luces brillantes ──
+glow_enabled = true
+glow_intensity = 0.45
+glow_strength = 0.85
+glow_bloom = 0.15
+glow_blend_mode = 1
+glow_hdr_threshold = 1.2
+glow_hdr_scale = 2.0
+glow_hdr_luminance_cap = 12.0
+; ── Niebla estándar ──
 fog_enabled = true
 fog_light_color = Color(0.70, 0.75, 0.82, 1)
 fog_density = 0.00001
 fog_sky_affect = 0.2
-volumetric_fog_enabled = false
+; ── Niebla volumétrica — Rayos de luz y profundidad ──
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.015
+volumetric_fog_albedo = Color(0.90, 0.90, 0.90, 1)
+volumetric_fog_emission = Color(0.0, 0.0, 0.0, 1)
+volumetric_fog_anisotropy = 0.65
+volumetric_fog_length = 200.0
+volumetric_fog_gi_inject = 1.0
+volumetric_fog_ambient_inject = 0.0
+; ── Adjustments — Contraste sutil ──
+adjustment_enabled = true
+adjustment_brightness = 1.0
+adjustment_contrast = 1.05
+adjustment_saturation = 1.08
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
@@ -62,11 +97,13 @@ transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.6
 light_color = Color(1.0, 0.98, 0.94, 1)
 light_energy = 1.1
 shadow_enabled = true
-shadow_blur = 1.0
-directional_shadow_max_distance = 150.0
-directional_shadow_split_1 = 0.12
-directional_shadow_split_2 = 0.3
-directional_shadow_split_3 = 0.6
+shadow_blur = 1.5
+shadow_opacity = 0.7
+directional_shadow_max_distance = 180.0
+directional_shadow_split_1 = 0.08
+directional_shadow_split_2 = 0.25
+directional_shadow_split_3 = 0.55
+directional_shadow_fade_start = 0.85
 
 [node name="WorldGenerator" type="Node3D" parent="."]
 script = ExtResource("2_world")

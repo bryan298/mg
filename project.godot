@@ -28,6 +28,7 @@ SaveManager="*res://scripts/autoload/SaveManager.gd"
 LoadingOverlay="*res://scripts/autoload/LoadingOverlay.gd"
 Services="*res://scripts/autoload/Services.gd"
 UITheme="*res://scripts/autoload/UITheme.gd"
+GraphicsConfig="*res://scripts/autoload/GraphicsConfig.gd"
 
 [display]
 

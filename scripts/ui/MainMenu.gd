@@ -317,11 +317,11 @@ func _build_options_panel() -> void:
 	_options_panel.visible = false
 	_options_panel.anchors_preset = Control.PRESET_CENTER
 	_options_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_options_panel.custom_minimum_size = Vector2(440, 280)
-	_options_panel.offset_left = -220
-	_options_panel.offset_top = -140
-	_options_panel.offset_right = 220
-	_options_panel.offset_bottom = 140
+	_options_panel.custom_minimum_size = Vector2(520, 560)
+	_options_panel.offset_left = -260
+	_options_panel.offset_top = -280
+	_options_panel.offset_right = 260
+	_options_panel.offset_bottom = 280
 
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.03, 0.03, 0.04, 0.92)
@@ -336,9 +336,14 @@ func _build_options_panel() -> void:
 	style.shadow_size = 12
 	_options_panel.add_theme_stylebox_override("panel", style)
 
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_options_panel.add_child(scroll)
+
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
-	_options_panel.add_child(vbox)
+	vbox.add_theme_constant_override("separation", 10)
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(vbox)
 
 	var title := Label.new()
 	title.text = "Ajustes"
@@ -349,55 +354,169 @@ func _build_options_panel() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
 
-	var sep := HSeparator.new()
-	sep.add_theme_color_override("separator", Color(0.4, 0.35, 0.20, 0.4))
-	vbox.add_child(sep)
+	_add_separator(vbox)
 
 	# ── Volumen master ──
-	var vol_hbox := HBoxContainer.new()
-	vol_hbox.add_theme_constant_override("separation", 12)
-	vbox.add_child(vol_hbox)
-	var vol_lbl := Label.new()
-	vol_lbl.text = "Volumen"
-	vol_lbl.add_theme_font_size_override("font_size", 15)
-	vol_lbl.add_theme_color_override("font_color", COLOR_OPTION)
-	if _font:
-		vol_lbl.add_theme_font_override("font", _font)
-	vol_lbl.custom_minimum_size.x = 160
-	vol_hbox.add_child(vol_lbl)
-	var vol_slider := HSlider.new()
-	vol_slider.min_value = 0.0
-	vol_slider.max_value = 1.0
-	vol_slider.step = 0.05
-	vol_slider.value = 0.8
-	vol_slider.custom_minimum_size.x = 200
-	vol_hbox.add_child(vol_slider)
+	_add_option_slider(vbox, "Volumen", 0.0, 1.0, 0.05, 0.8, func(val: float):
+		AudioServer.set_bus_volume_db(0, linear_to_db(val))
+	)
 
 	# ── Pantalla completa ──
-	var fs_hbox := HBoxContainer.new()
-	fs_hbox.add_theme_constant_override("separation", 12)
-	vbox.add_child(fs_hbox)
-	var fs_lbl := Label.new()
-	fs_lbl.text = "Pantalla completa"
-	fs_lbl.add_theme_font_size_override("font_size", 15)
-	fs_lbl.add_theme_color_override("font_color", COLOR_OPTION)
-	if _font:
-		fs_lbl.add_theme_font_override("font", _font)
-	fs_lbl.custom_minimum_size.x = 160
-	fs_hbox.add_child(fs_lbl)
-	var fs_check := CheckBox.new()
-	fs_check.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-	fs_check.toggled.connect(func(pressed: bool):
-		if pressed:
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
-		else:
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	_add_option_toggle(vbox, "Pantalla completa",
+		DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN,
+		func(pressed: bool):
+			if pressed:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+			else:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	)
-	fs_hbox.add_child(fs_check)
 
-	# Espaciador flexible
+	_add_separator(vbox)
+
+	# ══════════════════════════════════════════════
+	# SECCIÓN: GRÁFICOS
+	# ══════════════════════════════════════════════
+	var gfx_title := Label.new()
+	gfx_title.text = "⚙  GRÁFICOS"
+	gfx_title.add_theme_font_size_override("font_size", 14)
+	gfx_title.add_theme_color_override("font_color", Color(0.75, 0.65, 0.40, 0.9))
+	if _font:
+		gfx_title.add_theme_font_override("font", _font)
+	vbox.add_child(gfx_title)
+
+	var gfx = get_node_or_null("/root/GraphicsConfig")
+
+	# ── Preset selector ──
+	var preset_hbox := HBoxContainer.new()
+	preset_hbox.add_theme_constant_override("separation", 8)
+	vbox.add_child(preset_hbox)
+	var preset_lbl := Label.new()
+	preset_lbl.text = "Calidad"
+	preset_lbl.add_theme_font_size_override("font_size", 14)
+	preset_lbl.add_theme_color_override("font_color", COLOR_OPTION)
+	if _font:
+		preset_lbl.add_theme_font_override("font", _font)
+	preset_lbl.custom_minimum_size.x = 160
+	preset_hbox.add_child(preset_lbl)
+
+	var preset_btn_group := ButtonGroup.new()
+	var preset_names: Array[String] = ["Bajo", "Medio", "Alto", "Ultra"]
+	var current_preset: int = gfx.get_current_preset() if gfx else 2
+
+	for i in preset_names.size():
+		var pbtn := Button.new()
+		pbtn.text = preset_names[i]
+		pbtn.toggle_mode = true
+		pbtn.button_group = preset_btn_group
+		pbtn.button_pressed = (i == current_preset)
+		pbtn.custom_minimum_size = Vector2(60, 28)
+		pbtn.add_theme_font_size_override("font_size", 11)
+		if _font:
+			pbtn.add_theme_font_override("font", _font)
+		pbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+		# Estilo visual de los botones de preset
+		var normal_s := StyleBoxFlat.new()
+		normal_s.bg_color = Color(0.08, 0.08, 0.06, 0.6)
+		normal_s.set_corner_radius_all(3)
+		normal_s.set_border_width_all(1)
+		normal_s.border_color = Color(0.3, 0.28, 0.18, 0.4)
+		normal_s.content_margin_left = 6
+		normal_s.content_margin_right = 6
+		pbtn.add_theme_stylebox_override("normal", normal_s)
+		pbtn.add_theme_color_override("font_color", COLOR_OPTION)
+
+		var pressed_s := normal_s.duplicate()
+		pressed_s.bg_color = Color(0.25, 0.20, 0.10, 0.8)
+		pressed_s.border_color = Color(0.65, 0.55, 0.25, 0.7)
+		pbtn.add_theme_stylebox_override("pressed", pressed_s)
+		pbtn.add_theme_color_override("font_pressed_color", COLOR_HOVER)
+
+		var hover_s := normal_s.duplicate()
+		hover_s.bg_color = Color(0.14, 0.12, 0.08, 0.7)
+		hover_s.border_color = Color(0.5, 0.42, 0.22, 0.5)
+		pbtn.add_theme_stylebox_override("hover", hover_s)
+
+		var preset_idx: int = i
+		pbtn.pressed.connect(func():
+			if gfx:
+				gfx.apply_preset(preset_idx)
+				_refresh_graphics_toggles()
+		)
+		preset_hbox.add_child(pbtn)
+
+	# ── Toggles individuales ──
+	var ssao_check := _add_option_toggle(vbox, "Oclusión ambiental (SSAO)",
+		gfx.ssao_enabled if gfx else true,
+		func(pressed: bool):
+			if gfx: gfx.ssao_enabled = pressed; gfx.apply_to_environment(); gfx.save_config()
+	)
+
+	var ssil_check := _add_option_toggle(vbox, "Iluminación indirecta (SSIL)",
+		gfx.ssil_enabled if gfx else true,
+		func(pressed: bool):
+			if gfx: gfx.ssil_enabled = pressed; gfx.apply_to_environment(); gfx.save_config()
+	)
+
+	var glow_check := _add_option_toggle(vbox, "Resplandor (Glow)",
+		gfx.glow_enabled if gfx else true,
+		func(pressed: bool):
+			if gfx: gfx.glow_enabled = pressed; gfx.apply_to_environment(); gfx.save_config()
+	)
+
+	var vfog_check := _add_option_toggle(vbox, "Niebla volumétrica",
+		gfx.volumetric_fog_enabled if gfx else true,
+		func(pressed: bool):
+			if gfx: gfx.volumetric_fog_enabled = pressed; gfx.apply_to_environment(); gfx.save_config()
+	)
+
+	var adj_check := _add_option_toggle(vbox, "Ajuste de color",
+		gfx.adjustment_enabled if gfx else true,
+		func(pressed: bool):
+			if gfx: gfx.adjustment_enabled = pressed; gfx.apply_to_environment(); gfx.save_config()
+	)
+
+	# Shadow quality selector
+	var shadow_hbox := HBoxContainer.new()
+	shadow_hbox.add_theme_constant_override("separation", 12)
+	vbox.add_child(shadow_hbox)
+	var shadow_lbl := Label.new()
+	shadow_lbl.text = "Sombras"
+	shadow_lbl.add_theme_font_size_override("font_size", 14)
+	shadow_lbl.add_theme_color_override("font_color", COLOR_OPTION)
+	if _font:
+		shadow_lbl.add_theme_font_override("font", _font)
+	shadow_lbl.custom_minimum_size.x = 160
+	shadow_hbox.add_child(shadow_lbl)
+
+	var shadow_option := OptionButton.new()
+	shadow_option.add_item("Desactivadas", 0)
+	shadow_option.add_item("Bajas", 1)
+	shadow_option.add_item("Altas", 2)
+	shadow_option.selected = gfx.shadow_quality if gfx else 2
+	shadow_option.custom_minimum_size.x = 140
+	shadow_option.add_theme_font_size_override("font_size", 12)
+	if _font:
+		shadow_option.add_theme_font_override("font", _font)
+	shadow_option.item_selected.connect(func(idx: int):
+		if gfx: gfx.shadow_quality = idx; gfx.apply_to_environment(); gfx.save_config()
+	)
+	shadow_hbox.add_child(shadow_option)
+
+	# Guardar referencias para _refresh_graphics_toggles
+	_gfx_toggles = {
+		"ssao": ssao_check,
+		"ssil": ssil_check,
+		"glow": glow_check,
+		"vfog": vfog_check,
+		"adj": adj_check,
+		"shadow": shadow_option,
+	}
+
+	# ── Espaciador flexible ──
 	var flex := Control.new()
 	flex.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	flex.custom_minimum_size.y = 10
 	vbox.add_child(flex)
 
 	var back_btn := Button.new()
@@ -413,6 +532,79 @@ func _build_options_panel() -> void:
 	vbox.add_child(back_btn)
 
 	add_child(_options_panel)
+
+
+# ── Helpers para construir opciones ──
+
+var _gfx_toggles: Dictionary = {}
+
+func _add_separator(parent: VBoxContainer) -> void:
+	var sep := HSeparator.new()
+	sep.add_theme_color_override("separator", Color(0.4, 0.35, 0.20, 0.4))
+	parent.add_child(sep)
+
+
+func _add_option_slider(parent: VBoxContainer, label_text: String,
+		min_val: float, max_val: float, step: float, default: float,
+		callback: Callable) -> HSlider:
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 12)
+	parent.add_child(hbox)
+	var lbl := Label.new()
+	lbl.text = label_text
+	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_color_override("font_color", COLOR_OPTION)
+	if _font:
+		lbl.add_theme_font_override("font", _font)
+	lbl.custom_minimum_size.x = 160
+	hbox.add_child(lbl)
+	var slider := HSlider.new()
+	slider.min_value = min_val
+	slider.max_value = max_val
+	slider.step = step
+	slider.value = default
+	slider.custom_minimum_size.x = 200
+	slider.value_changed.connect(callback)
+	hbox.add_child(slider)
+	return slider
+
+
+func _add_option_toggle(parent: VBoxContainer, label_text: String,
+		default: bool, callback: Callable) -> CheckBox:
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 12)
+	parent.add_child(hbox)
+	var lbl := Label.new()
+	lbl.text = label_text
+	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_color_override("font_color", COLOR_OPTION)
+	if _font:
+		lbl.add_theme_font_override("font", _font)
+	lbl.custom_minimum_size.x = 260
+	hbox.add_child(lbl)
+	var check := CheckBox.new()
+	check.button_pressed = default
+	check.toggled.connect(callback)
+	hbox.add_child(check)
+	return check
+
+
+func _refresh_graphics_toggles() -> void:
+	"""Sincronizar toggles individuales con el preset seleccionado."""
+	var gfx = get_node_or_null("/root/GraphicsConfig")
+	if not gfx or _gfx_toggles.is_empty(): return
+	if _gfx_toggles.has("ssao") and _gfx_toggles["ssao"]:
+		_gfx_toggles["ssao"].set_pressed_no_signal(gfx.ssao_enabled)
+	if _gfx_toggles.has("ssil") and _gfx_toggles["ssil"]:
+		_gfx_toggles["ssil"].set_pressed_no_signal(gfx.ssil_enabled)
+	if _gfx_toggles.has("glow") and _gfx_toggles["glow"]:
+		_gfx_toggles["glow"].set_pressed_no_signal(gfx.glow_enabled)
+	if _gfx_toggles.has("vfog") and _gfx_toggles["vfog"]:
+		_gfx_toggles["vfog"].set_pressed_no_signal(gfx.volumetric_fog_enabled)
+	if _gfx_toggles.has("adj") and _gfx_toggles["adj"]:
+		_gfx_toggles["adj"].set_pressed_no_signal(gfx.adjustment_enabled)
+	if _gfx_toggles.has("shadow") and _gfx_toggles["shadow"]:
+		_gfx_toggles["shadow"].selected = gfx.shadow_quality
 
 
 # ═══════════════════════════════════════════════════════

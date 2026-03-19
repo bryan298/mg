@@ -135,6 +135,11 @@ func _ready() -> void:
 	if lo:
 		lo.hide_loading()
 	
+	# 8.5. Aplicar configuración gráfica del usuario
+	var gfx = get_node_or_null("/root/GraphicsConfig")
+	if gfx:
+		gfx.apply_to_environment()
+	
 	# 9. Flora visual deferred — césped, flores, hongos aparecen post-loading
 	# Se genera async sin bloquear gameplay (el mundo ya está jugable)
 	if world_generator and world_generator.has_method("generate_deferred_flora"):
