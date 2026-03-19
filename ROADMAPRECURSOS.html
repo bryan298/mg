@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Roadmap de Recursos — Medieval Village 3D</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a0e1a;--card:#111827;--card2:#1a2235;--accent:#3b82f6;--accent2:#8b5cf6;--gold:#f59e0b;--green:#10b981;--red:#ef4444;--text:#e2e8f0;--text2:#94a3b8;--border:rgba(255,255,255,.08)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);line-height:1.6;padding:2rem}
+.container{max-width:1100px;margin:0 auto}
+h1{font-size:2.2rem;font-weight:800;background:linear-gradient(135deg,#3b82f6,#8b5cf6,#f59e0b);-webkit-background-clip:text;-webkit-text-fill-color:transparent;text-align:center;margin-bottom:.5rem}
+.subtitle{text-align:center;color:var(--text2);margin-bottom:2.5rem;font-size:.95rem}
+h2{font-size:1.5rem;font-weight:700;margin:2.5rem 0 1rem;padding-bottom:.5rem;border-bottom:2px solid var(--border)}
+h3{font-size:1.1rem;font-weight:600;color:var(--accent);margin:1.2rem 0 .6rem}
+.resource-card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:1.8rem;margin-bottom:1.5rem;transition:transform .2s,box-shadow .2s}
+.resource-card:hover{transform:translateY(-2px);box-shadow:0 8px 30px rgba(0,0,0,.4)}
+.resource-title{display:flex;align-items:center;gap:.7rem;font-size:1.4rem;font-weight:700;margin-bottom:1rem}
+.resource-title .emoji{font-size:2rem}
+.badge{display:inline-block;padding:2px 10px;border-radius:20px;font-size:.75rem;font-weight:600}
+.badge-primary{background:rgba(59,130,246,.2);color:#60a5fa}
+.badge-transform{background:rgba(139,92,246,.2);color:#a78bfa}
+.badge-food{background:rgba(16,185,129,.2);color:#34d399}
+.badge-warn{background:rgba(245,158,11,.2);color:#fbbf24}
+table{width:100%;border-collapse:collapse;margin:.8rem 0;font-size:.88rem}
+th{background:var(--card2);color:var(--text2);font-weight:600;text-align:left;padding:8px 12px;font-size:.8rem;text-transform:uppercase;letter-spacing:.5px}
+td{padding:8px 12px;border-bottom:1px solid var(--border)}
+tr:hover td{background:rgba(255,255,255,.02)}
+.flow{background:var(--card2);border-radius:12px;padding:1rem 1.2rem;margin:.8rem 0;font-family:monospace;font-size:.85rem;color:#a5b4fc;overflow-x:auto;white-space:nowrap}
+.flow .arrow{color:var(--gold)}
+.note{background:rgba(59,130,246,.08);border-left:3px solid var(--accent);padding:.8rem 1rem;border-radius:0 8px 8px 0;margin:.8rem 0;font-size:.88rem}
+.warn{background:rgba(245,158,11,.08);border-left:3px solid var(--gold);padding:.8rem 1rem;border-radius:0 8px 8px 0;margin:.8rem 0;font-size:.88rem}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+@media(max-width:700px){.grid2{grid-template-columns:1fr}}
+.storage-matrix{overflow-x:auto}
+.storage-matrix table{min-width:800px}
+.storage-matrix td:first-child{font-weight:600;white-space:nowrap}
+.bottleneck{background:linear-gradient(135deg,rgba(239,68,68,.1),rgba(245,158,11,.1));border:1px solid rgba(239,68,68,.2);border-radius:12px;padding:1.2rem;margin:.8rem 0}
+.bottleneck li{margin:.4rem 0;font-size:.9rem}
+.chain-card{background:linear-gradient(135deg,var(--card),var(--card2));border:1px solid rgba(139,92,246,.2);border-radius:12px;padding:1.2rem;margin:.8rem 0;text-align:center;font-size:1.1rem}
+.chain-card .step{display:inline-block;padding:4px 12px;background:rgba(139,92,246,.15);border-radius:8px;margin:2px}
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>🏗️ Roadmap de Recursos</h1>
+<p class="subtitle">Medieval Village 3D — Flujo completo: obtención → transporte → almacenamiento → transformación → uso final</p>
+
+<!-- ═══ CADENA DE PRODUCCION ═══ -->
+<div class="chain-card">
+  <span class="step">🌲 Árboles → 🪵</span>
+  <span class="step">🪵 → 📏 Tablas</span>
+  <span class="step">🪵 → 🔥 Carbón</span>
+  <span class="step">🪨 Rocas → 🪨/⚙️</span>
+  <span class="step">⚙️+🔥 → 🔩 Lingote</span>
+  <span class="step">🫐 Arbustos → 🍇</span>
+  <span class="step">🌾 Granja → 🥕</span>
+  <span class="step">🪣 Pozo → 💧</span>
+</div>
+
+<!-- ═══ 1. MADERA ═══ -->
+<div class="resource-card">
+  <div class="resource-title"><span class="emoji">🪵</span> 1. Madera (wood) <span class="badge badge-primary">Materia Prima</span></div>
+  
+  <h3>Obtención</h3>
+  <table>
+    <tr><th>Dato</th><th>Valor</th><th>Script</th></tr>
+    <tr><td>Fuente</td><td>Árboles del mundo</td><td>TreeManager.gd</td></tr>
+    <tr><td>Roble (OAK)</td><td><b>3 logs</b> + 1 hardwood</td><td>WOOD_YIELD[OAK]</td></tr>
+    <tr><td>Pino (PINE)</td><td><b>2 logs</b> + 0 hardwood</td><td>WOOD_YIELD[PINE]</td></tr>
+    <tr><td>Abedul (BIRCH)</td><td><b>2 logs</b> + 1 hardwood</td><td>WOOD_YIELD[BIRCH]</td></tr>
+    <tr><td>Tiempo de tala</td><td>4.0 segundos</td><td>CHOP_DURATION</td></tr>
+    <tr><td>Radio búsqueda</td><td>25 unidades</td><td>_get_work_radius()</td></tr>
+  </table>
+
+  <h3>Transporte</h3>
+  <div class="flow">
+    🌲 Árbol <span class="arrow">→ (Leñador 4s) →</span> 🪵 Choza Leñador <span class="arrow">→ (≥10 ud) →</span> 🏪 Almacén
+  </div>
+  <table>
+    <tr><th>Fase</th><th>Actor</th><th>Destino</th></tr>
+    <tr><td>Recolección</td><td>Leñador (lumberjack)</td><td>Choza de leñador</td></tr>
+    <tr><td>Choza → Almacén</td><td>Leñador (automático)</td><td>Almacén (storehouse)</td></tr>
+    <tr><td>Threshold transporte</td><td colspan="2"><b>≥10 madera</b> en choza → lleva al almacén</td></tr>
+  </table>
+
+  <h3>Edificio del Trabajador</h3>
+  <table>
+    <tr><td>Edificio</td><td>Choza de Leñador</td><td>Costo: 🪵8</td></tr>
+    <tr><td>Almacenamiento</td><td>20 madera</td><td>Workers: 1 (máx 2)</td></tr>
+  </table>
+
+  <h3>Almacenamiento por edificio</h3>
+  <table>
+    <tr><th>Edificio</th><th>Cap. Madera</th></tr>
+    <tr><td>Campamento</td><td>40</td></tr>
+    <tr><td>Choza Leñador</td><td>20</td></tr>
+    <tr><td>Choza / Casa / Casa Piedra</td><td>5 / 10 / 20</td></tr>
+    <tr><td>Aserradero / Horno Carbón</td><td>10 (input)</td></tr>
+    <tr><td><b>Almacén</b></td><td><b>1,500</b></td></tr>
+  </table>
+
+  <h3>Para qué se necesita</h3>
+  <div class="grid2">
+    <table>
+      <tr><th>Construcción</th><th>🪵</th></tr>
+      <tr><td>Choza</td><td>5</td></tr>
+      <tr><td>Casa</td><td>10</td></tr>
+      <tr><td>Leñador</td><td>8</td></tr>
+      <tr><td>Granja</td><td>12</td></tr>
+      <tr><td>Aserradero</td><td>15</td></tr>
+      <tr><td>Horno Carbón</td><td>12</td></tr>
+      <tr><td>Fundición</td><td>10</td></tr>
+      <tr><td>Almacén</td><td>18</td></tr>
+      <tr><td>Cuartel</td><td>25</td></tr>
+      <tr><td>Torre Vigía</td><td>20</td></tr>
+      <tr><td>Empalizada</td><td>10</td></tr>
+    </table>
+    <table>
+      <tr><th>Producción / Armas</th><th>🪵</th></tr>
+      <tr><td>Aserradero → 3 tablas</td><td>2</td></tr>
+      <tr><td>Horno → 1 carbón</td><td>3</td></tr>
+      <tr><td>Garrote</td><td>2</td></tr>
+      <tr><td>Lanza</td><td>3</td></tr>
+      <tr><td>Espada</td><td>1</td></tr>
+      <tr><td>Arco</td><td>4</td></tr>
+    </table>
+  </div>
+  <div class="note">⚡ La madera es el recurso <b>más versátil y demandado</b>. Se usa en TODOS los edificios, es input de 2 cadenas (tablas + carbón), y se necesita para armas.</div>
+</div>
+
+<!-- ═══ 2. PIEDRA ═══ -->
+<div class="resource-card">
+  <div class="resource-title"><span class="emoji">🪨</span> 2. Piedra (stone) <span class="badge badge-primary">Materia Prima</span></div>
+  
+  <h3>Obtención</h3>
+  <table>
+    <tr><th>Dato</th><th>Valor</th></tr>
+    <tr><td>Fuente</td><td>Depósitos de piedra (70% de depósitos del mapa)</td></tr>
+    <tr><td>Capacidad depósito</td><td>200–500 unidades</td></tr>
+    <tr><td>Yield por golpe</td><td><b>5 unidades</b></td></tr>
+    <tr><td>Tiempo de minado</td><td>5.0 segundos</td></tr>
+    <tr><td>Radio búsqueda</td><td>30 unidades</td></tr>
+  </table>
+
+  <h3>Transporte</h3>
+  <div class="flow">
+    🪨 Depósito <span class="arrow">→ (Minero 5s) →</span> Mina (stored) <span class="arrow">→ (≥15 ud) →</span> 🏪 Almacén
+  </div>
+
+  <h3>Edificio: Mina</h3>
+  <table>
+    <tr><td>Costo</td><td>🪵8 🪨4</td><td>Workers: 1 (máx 2)</td></tr>
+    <tr><td>Almacenamiento</td><td>30 piedra + 15 iron_ore</td><td>Threshold: ≥15</td></tr>
+  </table>
+
+  <h3>Usos principales</h3>
+  <table>
+    <tr><th>Edificio</th><th>🪨</th><th>Edificio</th><th>🪨</th></tr>
+    <tr><td>Casa</td><td>5</td><td>Fundición</td><td>20</td></tr>
+    <tr><td>Pozo</td><td>10</td><td>Cuartel</td><td>15</td></tr>
+    <tr><td>Torre Vigía</td><td>15</td><td>Horno Carbón</td><td>8</td></tr>
+    <tr><td>Almacén</td><td>8</td><td>Espada (arma)</td><td>5</td></tr>
+  </table>
+</div>
+
+<!-- ═══ 3. HIERRO CRUDO ═══ -->
+<div class="resource-card">
+  <div class="resource-title"><span class="emoji">⚙️</span> 3. Hierro Crudo (iron_ore) <span class="badge badge-primary">Materia Prima</span></div>
+  
+  <table>
+    <tr><th>Dato</th><th>Valor</th></tr>
+    <tr><td>Fuente</td><td>Depósitos de hierro (color marrón-rojizo)</td></tr>
+    <tr><td>Capacidad depósito</td><td>80–200 unidades</td></tr>
+    <tr><td>Yield por golpe</td><td>2 unidades</td></tr>
+    <tr><td>Tiempo</td><td>5.0 segundos</td></tr>
+  </table>
+
+  <h3>Flujo completo</h3>
+  <div class="flow">
+    ⛏️ Depósito <span class="arrow">→ (Minero) →</span> Mina <span class="arrow">→ (≥15) →</span> 🏪 Almacén <span class="arrow">→ (Fundidor recoge) →</span> 🫕 Fundición <span class="arrow">→ (+1 carbón, 8s) →</span> 🔩 Lingote
+  </div>
+
+  <table>
+    <tr><th>Almacenamiento</th><th>Capacidad</th></tr>
+    <tr><td>Mina</td><td>15</td></tr>
+    <tr><td>Almacén</td><td>300</td></tr>
+    <tr><td>Fundición (input)</td><td>10</td></tr>
+  </table>
+  <div class="note">Uso: <b>2 iron_ore + 1 carbón → 1 lingote de hierro</b> en la Fundición (8s)</div>
+</div>
+
+<!-- ═══ 4. LINGOTE ═══ -->
+<div class="resource-card">
+  <div class="resource-title"><span class="emoji">🔩</span> 4. Lingote de Hierro (iron_ingot) <span class="badge badge-transform">Transformación</span></div>
+  
+  <table>
+    <tr><th>Dato</th><th>Valor</th></tr>
+    <tr><td>Edificio</td><td>Fundición (smelter) — Costo: 🪨20 🪵10</td></tr>
+    <tr><td>Input</td><td><b>2 iron_ore + 1 charcoal</b></td></tr>
+    <tr><td>Output</td><td><b>1 iron_ingot</b></td></tr>
+    <tr><td>Tiempo</td><td>8.0 segundos</td></tr>
+    <tr><td>Almacenamiento</td><td>Fundición: 20 / Almacén: 200</td></tr>
+  </table>
+
+  <h3>Ciclo del Fundidor (7 fases)</h3>
+  <div class="flow">
+    SEARCH → WALK almacén → PICKUP iron_ore → WALK fundición → SEARCH almacén → PICKUP charcoal → DEPOSIT → SMELT (8s) → REPEAT
+  </div>
+  <div class="warn">⚠️ El lingote se produce pero <b>no tiene uso final implementado</b> aún. Preparado para herrería futura.</div>
+</div>
+
+<!-- ═══ 5. TABLAS ═══ -->
+<div class="resource-card">
+  <div class="resource-title"><span class="emoji">📏</span> 5. Tablas (planks) <span class="badge badge-transform">Transformación</span></div>
+  
+  <table>
+    <tr><th>Dato</th><th>Valor</th></tr>
+    <tr><td>Edificio</td><td>Aserradero (sawmill) — Costo: 🪵15 🪨5</td></tr>
+    <tr><td>Input</td><td><b>2 madera</b></td></tr>
+    <tr><td>Output</td><td><b>3 tablas</b></td></tr>
+    <tr><td>Tiempo</td><td>5.0 segundos</td></tr>
+    <tr><td>Almacenamiento</td><td>Aserradero: 40 / Almacén: 800</td></tr>
+  </table>
+
+  <h3>Ciclo del Aserrador (7 fases)</h3>
+  <div class="flow">
+    SEARCH almacén con madera → WALK → PICKUP 🪵×2 → WALK aserradero → DEPOSIT → SAW (5s) → +3 📏 → REPEAT
+  </div>
+  <div class="note">⚙️ El aserrador busca madera <b>SOLO en storehouse</b>, NO en camp ni otros edificios.</div>
+</div>
+
+<!-- ═══ 6. CARBON ═══ -->
+<div class="resource-card">
+  <div class="resource-title"><span class="emoji">🔥</span> 6. Carbón (charcoal) <span class="badge badge-transform">Transformación</span></div>
+  
+  <table>
+    <tr><th>Dato</th><th>Valor</th></tr>
+    <tr><td>Edificio</td><td>Horno de Carbón — Costo: 🪵12 🪨8</td></tr>
+    <tr><td>Input</td><td><b>3 madera</b></td></tr>
+    <tr><td>Output</td><td><b>1 carbón</b></td></tr>
+    <tr><td>Tiempo</td><td>6.0 segundos</td></tr>
+    <tr><td>Almacenamiento</td><td>Horno: 30 / Almacén: 500 / Fundición: 10 (input)</td></tr>
+  </table>
+  <div class="note">Uso: Input para Fundición → <b>1 carbón + 2 iron_ore = 1 lingote</b></div>
+</div>
+
+<!-- ═══ 7. BAYAS ═══ -->
+<div class="resource-card">
+  <div class="resource-title"><span class="emoji">🍇</span> 7. Bayas (berries) <span class="badge badge-food">Alimentación</span></div>
+  
+  <table>
+    <tr><th>Dato</th><th>Valor</th></tr>
+    <tr><td>Fuente</td><td>Arbustos de bayas (regeneran automáticamente)</td></tr>
+    <tr><td>Tiempo recolección</td><td>4.0 segundos</td></tr>
+    <tr><td>Radio búsqueda</td><td>20 unidades</td></tr>
+    <tr><td>Edificio</td><td>Choza Recolector — Costo: 🪵6 🪨2</td></tr>
+    <tr><td>Threshold transporte</td><td>≥10 bayas → lleva al Granero</td></tr>
+  </table>
+
+  <h3>Tipos de comida en el juego</h3>
+  <div class="flow">berries · apple · cooked_meat · vegetable · bread · raw_meat · fish · raw_wolf_meat · stew · smoked_meat</div>
+
+  <h3>Almacenamiento de comida</h3>
+  <table>
+    <tr><th>Edificio</th><th>Cap.</th><th>Edificio</th><th>Cap.</th></tr>
+    <tr><td>Campamento</td><td>40</td><td>Choza Recolector</td><td>30</td></tr>
+    <tr><td>Granja</td><td>40</td><td>Choza/Casa/Piedra</td><td>8/20/35</td></tr>
+    <tr><td colspan="2"><b>Granero</b></td><td colspan="2"><b>1,500</b></td></tr>
+  </table>
+</div>
+
+<!-- ═══ 8. CULTIVOS ═══ -->
+<div class="resource-card">
+  <div class="resource-title"><span class="emoji">🌾</span> 8. Cultivos de Granja <span class="badge badge-food">Alimentación</span></div>
+  
+  <h3>Ciclo de la parcela</h3>
+  <div class="flow">
+    FALLOW (barbecho) <span class="arrow">→ Arar →</span> TILLED <span class="arrow">→ Sembrar →</span> PLANTED <span class="arrow">→ Crecer →</span> GROWING <span class="arrow">→</span> READY <span class="arrow">→ Cosechar / Pudrirse →</span> ROTTEN
+  </div>
+
+  <h3>Mecánicas de balance</h3>
+  <table>
+    <tr><th>Mecánica</th><th>Valor</th><th>Constante</th></tr>
+    <tr><td>Pérdida humedad/día</td><td>12 base</td><td>MOISTURE_DECAY_PER_DAY</td></tr>
+    <tr><td>Bonus lluvia</td><td>+35 humedad</td><td>RAIN_MOISTURE_BONUS</td></tr>
+    <tr><td>Riego manual</td><td>+30 humedad</td><td>WATERING_AMOUNT</td></tr>
+    <tr><td>Fertilidad mínima</td><td>15 para sembrar</td><td>MIN_FERTILITY_TO_PLANT</td></tr>
+    <tr><td>Regen fertilidad</td><td>+2/día en barbecho</td><td>FERTILITY_REGEN_FALLOW</td></tr>
+    <tr><td>Auto-limpiar podrido</td><td>2 días extra</td><td>ROTTEN_AUTO_CLEAR_DAYS</td></tr>
+  </table>
+
+  <h3>Evaporación estacional</h3>
+  <table>
+    <tr><th>🌸 Primavera</th><th>☀️ Verano</th><th>🍂 Otoño</th><th>❄️ Invierno</th></tr>
+    <tr><td>×1.0</td><td>×1.5 (seco)</td><td>×0.8</td><td>×0.6 (mínima)</td></tr>
+  </table>
+
+  <h3>Edificio: Granja</h3>
+  <table>
+    <tr><td>Costo: 🪵12 🪨4</td><td>Tamaño: 4×4 = 16 parcelas</td><td>Workers: 1 (máx 3)</td><td>Máx: 3</td></tr>
+  </table>
+</div>
+
+<!-- ═══ 9. AGUA ═══ -->
+<div class="resource-card">
+  <div class="resource-title"><span class="emoji">💧</span> 9. Agua (water) <span class="badge badge-food">Necesidad Básica</span></div>
+  
+  <div class="flow">
+    🪣 Pozo <span class="arrow">→ (Aldeano con sed) →</span> Llena agua <span class="arrow">→ Lleva a casa →</span> 🏠 Casa <span class="arrow">→ Bebe →</span> 💧 Necesidad cubierta
+  </div>
+  <table>
+    <tr><th>Dato</th><th>Valor</th></tr>
+    <tr><td>Edificio</td><td>Pozo (well) — Costo: 🪵5 🪨10</td></tr>
+    <tr><td>Transportado por</td><td><b>Cualquier aldeano</b> con sed (no requiere trabajador)</td></tr>
+    <tr><td>Almacenamiento</td><td>Choza: 8 / Casa: 20 / Casa Piedra: 35</td></tr>
+  </table>
+</div>
+
+<!-- ═══ 10. ORO ═══ -->
+<div class="resource-card">
+  <div class="resource-title"><span class="emoji">💰</span> 10. Oro (gold) <span class="badge badge-warn">Parcial</span></div>
+  
+  <table>
+    <tr><th>Dato</th><th>Valor</th></tr>
+    <tr><td>Fuente</td><td>Depósitos de oro (raros, color dorado)</td></tr>
+    <tr><td>Capacidad depósito</td><td>30–80 unidades</td></tr>
+    <tr><td>Yield por golpe</td><td>1 unidad (muy lento)</td></tr>
+  </table>
+  <div class="warn">⚠️ El oro existe visualmente pero el MinerState lo trata como <code>stone</code>. Es un recurso <b>parcialmente implementado</b>.</div>
+</div>
+
+<!-- ═══ MATRIZ DE ALMACENAMIENTO ═══ -->
+<h2>🏪 Matriz de Almacenamiento Completa</h2>
+<div class="storage-matrix">
+<table>
+  <tr><th>Edificio</th><th>🪵</th><th>🪨</th><th>🍖</th><th>💧</th><th>📏</th><th>🔥</th><th>⚙️</th><th>🔩</th></tr>
+  <tr><td>Campamento</td><td>40</td><td>40</td><td>40</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+  <tr><td>Choza</td><td>5</td><td>—</td><td>8</td><td>8</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+  <tr><td>Casa</td><td>10</td><td>—</td><td>20</td><td>20</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+  <tr><td>Casa Piedra</td><td>20</td><td>—</td><td>35</td><td>35</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+  <tr><td>Leñador</td><td>20</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+  <tr><td>Mina</td><td>—</td><td>30</td><td>—</td><td>—</td><td>—</td><td>—</td><td>15</td><td>—</td></tr>
+  <tr><td>Recolector</td><td>—</td><td>—</td><td>30</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+  <tr><td>Granja</td><td>—</td><td>—</td><td>40</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+  <tr><td>Aserradero</td><td>10</td><td>—</td><td>—</td><td>—</td><td>40</td><td>—</td><td>—</td><td>—</td></tr>
+  <tr><td>Horno Carbón</td><td>10</td><td>—</td><td>—</td><td>—</td><td>—</td><td>30</td><td>—</td><td>—</td></tr>
+  <tr><td>Fundición</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>10</td><td>10</td><td>20</td></tr>
+  <tr style="background:rgba(59,130,246,.1)"><td><b>Almacén</b></td><td><b>1500</b></td><td><b>1500</b></td><td>—</td><td>—</td><td><b>800</b></td><td><b>500</b></td><td><b>300</b></td><td><b>200</b></td></tr>
+  <tr style="background:rgba(16,185,129,.1)"><td><b>Granero</b></td><td>—</td><td>—</td><td><b>1500</b></td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+</table>
+</div>
+
+<!-- ═══ COSTOS ARMAS ═══ -->
+<h2>⚔️ Costos de Armas</h2>
+<table>
+  <tr><th>Arma</th><th>Materiales</th><th>Requiere</th></tr>
+  <tr><td>Puños</td><td>Gratis</td><td>—</td></tr>
+  <tr><td>Garrote</td><td>🪵2</td><td>—</td></tr>
+  <tr><td>Lanza</td><td>🪵3 🪨1</td><td>Cuartel</td></tr>
+  <tr><td>Espada</td><td>🪵1 🪨5</td><td>Herrería</td></tr>
+  <tr><td>Arco</td><td>🪵4</td><td>Cuartel</td></tr>
+</table>
+
+<!-- ═══ DECISIONES TRANSPORTE ═══ -->
+<h2>📋 Decisiones de Transporte</h2>
+<table>
+  <tr><th>Trabajador</th><th>Threshold</th><th>Destino</th></tr>
+  <tr><td>Leñador</td><td>≥10 madera en choza</td><td>Almacén (storehouse)</td></tr>
+  <tr><td>Minero</td><td>≥15 piedra/hierro en mina</td><td>Almacén (storehouse)</td></tr>
+  <tr><td>Recolector</td><td>≥10 bayas en choza</td><td>Granero (granary)</td></tr>
+  <tr><td>Aserrador</td><td>N/A — produce en sitio</td><td>Busca madera en almacén</td></tr>
+  <tr><td>Carbonero</td><td>N/A — produce en sitio</td><td>Busca madera en almacén</td></tr>
+  <tr><td>Fundidor</td><td>N/A — produce en sitio</td><td>Busca hierro+carbón en almacén</td></tr>
+</table>
+
+<!-- ═══ CUELLOS DE BOTELLA ═══ -->
+<h2>🚨 Cuellos de Botella Comunes</h2>
+<div class="bottleneck">
+  <ol>
+    <li><b>Sin almacén</b> → Leñador/Minero idle cuando la choza se llena (cap 20/30)</li>
+    <li><b>Sin granero</b> → Recolector/Granjero idle cuando la choza se llena (cap 30/40)</li>
+    <li><b>Sin storehouse con madera</b> → Aserrador/Carbonero no pueden producir (buscan SOLO en storehouse)</li>
+    <li><b>Sin iron_ore + charcoal en storehouse</b> → Fundidor idle permanente</li>
+    <li><b>Sin pozo</b> → Aldeanos deshidratados → pierden eficiencia laboral</li>
+    <li><b>Cadena rota</b>: Fundición necesita carbón ← Horno necesita madera ← Leñador necesita almacén</li>
+  </ol>
+</div>
+
+<p style="text-align:center;color:var(--text2);margin-top:2rem;font-size:.8rem">
+  Todos los valores extraídos del código fuente — BuildingData3D · TreeManager · RockManager · LumberjackState · MinerState · ForagerState · SawyerState · CharcoalBurnerState · SmelterState · FarmManager · WaterState · CombatData
+</p>
+
+</div>
+</body>
+</html>

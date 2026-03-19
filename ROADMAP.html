@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🗺️ Medieval Village 3D — Roadmap Completo</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a0e17;--bg2:#111827;--bg3:#1a2236;--card:#161e2e;--border:#2a3650;--accent:#60a5fa;--accent2:#818cf8;--green:#34d399;--red:#f87171;--yellow:#fbbf24;--orange:#fb923c;--text:#e2e8f0;--text2:#94a3b8;--text3:#64748b}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.7;padding:2rem 2rem 4rem;max-width:1100px;margin:0 auto}
+h1{font-size:2rem;font-weight:800;background:linear-gradient(135deg,var(--accent),var(--accent2),var(--green));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin:2.5rem 0 1rem;padding-bottom:.5rem;border-bottom:2px solid var(--border)}
+h2{font-size:1.5rem;font-weight:700;color:var(--accent);margin:2rem 0 .8rem;padding-bottom:.4rem;border-bottom:1px solid var(--border)}
+h3{font-size:1.2rem;font-weight:600;color:var(--accent2);margin:1.5rem 0 .6rem}
+h4{font-size:1.05rem;font-weight:600;color:var(--yellow);margin:1.2rem 0 .5rem}
+p{margin:.5rem 0;color:var(--text)}
+strong{color:#f1f5f9;font-weight:600}
+em{color:var(--text2)}
+blockquote{background:var(--bg3);border-left:4px solid var(--accent);padding:1rem 1.2rem;margin:1rem 0;border-radius:0 8px 8px 0;color:var(--text2)}
+hr{border:none;height:1px;background:linear-gradient(90deg,transparent,var(--border),transparent);margin:2rem 0}
+ul{list-style:none;padding-left:0;margin:.5rem 0}
+li{margin:.3rem 0;padding:.3rem .5rem .3rem 1.5rem;position:relative;color:var(--text)}
+li::before{content:'›';position:absolute;left:.3rem;color:var(--accent);font-weight:700}
+li.done::before{content:''}
+li.todo::before{content:''}
+li.done{color:var(--green);opacity:.85}
+li.sub{padding-left:3rem}
+li.sub::before{left:1.8rem;content:'—';color:var(--text3)}
+li.num::before{content:'';display:none}
+code{font-family:'JetBrains Mono',monospace;background:var(--bg3);color:var(--green);padding:.15rem .4rem;border-radius:4px;font-size:.88rem}
+pre{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:1.2rem 1.5rem;overflow-x:auto;margin:1rem 0}
+pre code{background:none;color:var(--text2);padding:0;font-size:.85rem;line-height:1.6}
+table{width:100%;border-collapse:separate;border-spacing:0;margin:1rem 0;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+thead{background:var(--bg3)}
+th{text-align:left;padding:.7rem 1rem;font-weight:600;color:var(--accent);font-size:.82rem;text-transform:uppercase;letter-spacing:.05em;border-bottom:2px solid var(--border)}
+td{padding:.6rem 1rem;border-bottom:1px solid var(--border);font-size:.88rem}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:rgba(96,165,250,.05)}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:var(--bg2)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+::selection{background:var(--accent);color:var(--bg)}
+@media(max-width:768px){body{padding:1rem}h1{font-size:1.5rem}h2{font-size:1.2rem}table{font-size:.78rem}th,td{padding:.4rem .5rem}}
+@media print{body{background:#fff;color:#000}pre{background:#f5f5f5;border-color:#ddd}code{color:#333;background:#eee}h1,h2,h3{-webkit-text-fill-color:#111;color:#111}table{background:#fff}th{color:#333}}
+</style>
+</head>
+<body>
+<h1>🗺️ ROADMAP COMPLETO — Medieval Village 3D</h1>
+
+<blockquote><strong>Última actualización</strong>: 2026-03-18<br><strong>Escala actual</strong>: ~32,500 líneas · 104 scripts GDScript · 130 modelos 3D · 34 archivos de test<br><strong>Suite de tests</strong>: 414 tests, 1432 asserts — todo verde ✅</blockquote>
+
+<hr>
+
+<h2>📐 Visión del Proyecto</h2>
+
+<p>Medieval Village 3D es un simulador de supervivencia y gestión medieval en <strong>Godot 4.6</strong>, inspirado en <em>Farthest Frontier</em>, <em>Manor Lords</em> y <em>Banished</em>. El jugador comienza con un pequeño campamento en un mundo procedural y debe gestionar una población de aldeanos 3D, recolectar recursos estacionales, sobrevivir a la naturaleza y a las amenazas, y eventualmente expandirse a islas y combate avanzado.</p>
+
+<h3>¿Por qué cada sistema existe?</h3>
+
+<p>Cada sistema del juego cumple un rol en la cadena de supervivencia. La lógica es:</p>
+
+<pre><code>MUNDO (terreno + biomas + agua + niebla)
+<p>  └→ genera RECURSOS (árboles, piedra, bayas, hierro)</p>
+<p>       └→ los ALDEANOS (IA + necesidades + oficios) los recolectan</p>
+<p>            └→ los llevan a EDIFICIOS (almacenes, procesamiento)</p>
+<p>                 └→ que producen CADENAS (madera→tablas→herramientas)</p>
+<p>                      └→ que sostienen la ECONOMÍA (comida, calor, felicidad)</p>
+<p>                           └→ que permite CRECIMIENTO (población + tech tree)</p>
+<p>                                └→ que requiere DEFENSA (combate, murallas)</p>
+<p>                                     └→ y eventualmente EXPANSIÓN (mar, islas, conquista)</p>
+</code></pre>
+
+<hr>
+
+<h2>Visión General de Fases</h2>
+
+<pre><code>FASE 1 — Cimientos (Simulación de Aldea)          ████████████████████▒▒▒▒ ~80%
+<p>FASE 2 — Combate y Defensa                        ████████████▒▒▒▒▒▒▒▒▒▒ ~50%</p>
+<p>FASE 3 — Mar y Navegación                         ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒   0%</p>
+<p>FASE 4 — Multi-isla y Conquista                    ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒   0%</p>
+<p>FASE 5 — Fantasía y Magia                         ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒   0%</p>
+<p>FASE 6 — Pulido y Contenido                       ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒   0%</p>
+</code></pre>
+
+<hr>
+
+<h1>═══════════════════════════════════════════════════</h1>
+<h1>FASE 1 — CIMIENTOS (Simulación de Aldea Completa)</h1>
+<h1>═══════════════════════════════════════════════════</h1>
+
+<hr>
+
+<h2>1.1 🌍 Generación de Mundo Procedural</h2>
+
+<h3>🎯 ¿Por qué existe este sistema?</h3>
+
+<p>El mundo procedural es la <strong>base de todo</strong>. Sin un terreno con variedad (colinas, ríos, lagos, biomas), el juego sería un plano muerto sin interés visual ni estratégico. Cada partida debe sentirse única — el jugador NO sabe dónde están los recursos, y la niebla de guerra lo obliga a explorar.</p>
+
+<h3>🧠 Lógica del sistema</h3>
+
+<p>El mundo de 500×500 unidades se genera en capas, como un pastel:</p>
+
+<ul><li class="num"><strong>Capa de terreno</strong> — 5 noise maps superpuestas (height, ridge, micro, biome, moisture) que producen colinas orgánicas, crestas afiladas y valles planos</li>
+<li class="num"><strong>Capa de agua</strong> — Ríos con 4 capas de noise para meandros realistas + lagos con lóbulos elípticos irregulares</li>
+<li class="num"><strong>Capa de biomas</strong> — El ruido de bioma + humedad determina: Pradera, Bosque, Bosque de Pinos, Tierras Altas, Humedal</li>
+<li class="num"><strong>Capa de vegetación</strong> — Árboles, arbustos y pasto se distribuyen por bioma con viento GPU via vertex shaders</li>
+<li class="num"><strong>Capa de niebla</strong> — Shader volumétrico opaco que cubre todo hasta que las unidades exploran</li>
+</ul>
+<h3>📊 Estado del sistema</h3>
+
+<table><thead><tr><th>Componente</th><th>Script</th><th>Estado</th><th>Lógica implementada</th></tr></thead><tbody><tr><td>Terreno procedural</td><td><code>WorldTerrain.gd</code></td><td>✅</td><td>Noise multi-capa (height+ridge+micro), chunks 4×4, smoothstep para valles planos y picos empinados</td></tr>
+<tr><td>Biomas</td><td><code>WorldNoise.gd</code></td><td>✅</td><td>5 biomas basados en height + moisture + biome noise</td></tr>
+<tr><td>Ríos</td><td><code>WorldRiver.gd</code></td><td>✅</td><td>4 capas de 1D noise: Big Curve (±110u), Medium (±50u), Wiggle (±20u), Micro (±7.5u). Ancho variable 0.8-4.5u. 3-6 tributarios</td></tr>
+<tr><td>Lagos</td><td><code>WorldWater.gd</code></td><td>✅</td><td>Unión de 2-4 elipses con rotación aleatoria. Binary search (12 pasos) para costas irregulares. 5-12 lirios/rocas por lago</td></tr>
+<tr><td>Chunks de terreno</td><td><code>WorldTerrain.gd</code></td><td>✅</td><td>500×500 → 16 chunks, cada uno 30×30 quads. Frustum culling automático. Sin LOD para evitar "seams" en ríos</td></tr>
+<tr><td>Vegetación + viento</td><td><code>WorldVegetation.gd</code></td><td>✅</td><td>Árboles/arbustos como MultiMesh. Viento GPU via vertex shader con sin() waves</td></tr>
+<tr><td>Fog of War</td><td><code>WorldMapFog.gd</code></td><td>✅</td><td>Image 200×200 (negro=oculto, blanco=revelado). Discovery movement-triggered (>3u). Flush batch al GPU. Shader 4-octave FBM con wind drift</td></tr>
+<tr><td>Caché de agua O(1)</td><td><code>WorldWater.gd</code></td><td>✅</td><td>PackedByteArray 250×250 (2u/celda). <code>is<em>water</em>at()</code> es un array lookup instantáneo para pathfinding</td></tr>
+<tr><td>Caché de mundo</td><td><code>WorldCache.gd</code></td><td>✅</td><td>Save/load de grids ya generados para no recalcular todo al cargar</td></tr>
+<tr><td>Assets 3D</td><td><code>WorldAssets.gd</code></td><td>✅</td><td>130 modelos .glb con caché de carga</td></tr>
+<tr><td>NavMesh</td><td><code>NavMeshGenerator.gd</code></td><td>✅</td><td>NavigationMesh con <code>agent<em>max</em>slope=70°</code> para montañas empinadas</td></tr></tbody></table>
+<h3>❌ Pendiente — Qué falta y por qué</h3>
+
+<h4>1.1-A Cuevas y Minas 🟡 2-3 días</h4>
+
+<strong>¿Por qué?</strong> Actualmente los únicos minerales están en la superficie. Para crear progresión económica (Fase 1.3-E tech tree), necesitamos recursos ESCASOS que justifiquen la exploración interior y decisiones de riesgo.
+
+<strong>Lógica de implementación:</strong>
+<ul><li>Al generar el mapa, identificar zonas de montaña alta (height > 75%) como candidatas</li>
+<li>Crear un "portal" en la ladera de la montaña (mesh de cueva pre-diseñado)</li>
+<li>Interior de la cueva: mini-escena separada con depósitos ricos (hierro ⭐⭐⭐, gemas)</li>
+<li>Los aldeanos deben caminar AL portal y entonces "entrar" (desaparecer) y salir con recursos después de X tiempo</li>
+<li><strong>Peligro</strong>: Las cuevas pueden tener lobos o derrumbes — esto conecta con el sistema de combate</li>
+<li><strong>Dependencia</strong>: Útil ANTES del tech tree (1.3-E) para que haya razón de progresar</li>
+</ul>
+<strong>Archivos a crear/modificar:</strong>
+<ul><li>Nuevo: <code>CaveManager.gd</code> — Gestión de cuevas y sus recursos internos</li>
+<li>Modificar: <code>WorldGenerator3D.gd</code> — Agregar lógica de placement de portales</li>
+<li>Nuevo: <code>MinerCaveState.gd</code> — Estado específico para minero en cueva</li>
+<li>Nuevo: Mesh <code>cave_entrance.glb</code></li>
+</ul>
+<h4>1.1-B Puntos de Interés 🟡 2-3 días</h4>
+
+<strong>¿Por qué?</strong> El mapa actualmente solo tiene recursos naturales. Los POIs (ruinas, aldeas abandonadas, campamentos enemigos) dan MOTIVACIÓN para explorar el mapa y recompensan al jugador con loot, lore o peligros.
+
+<strong>Lógica de implementación:</strong>
+<ul><li>Pool de tipos: Ruinas (dan piedra gratis), Aldea abandonada (cofre con recursos mixtos), Campamento bandido (spawn point de raids)</li>
+<li>Al generar mundo, colocar 3-5 POIs en zonas lejanas del campamento (distancia > 100u)</li>
+<li>Evitar agua, pendientes fuertes y otros POIs (distancia mínima 60u entre ellos)</li>
+<li>Cada POI tiene un "discovery event" al revelarlo con fog of war → notificación al jugador</li>
+<li>Los campamentos bandido conectan con Fase 2 (raids): se convierten en spawn points</li>
+</ul>
+<strong>Archivos a crear:</strong>
+<ul><li>Nuevo: <code>POIManager.gd</code> — Placement y gestión de puntos de interés</li>
+<li>Nuevo: <code>POIInstance.gd</code> — Datos individuales de cada POI</li>
+<li>Meshes: <code>ruins.glb</code>, <code>abandoned<em>village.glb</code>, <code>bandit</em>camp.glb</code></li>
+</ul>
+<hr>
+
+<h2>1.2 🧑 IA de Aldeanos</h2>
+
+<h3>🎯 ¿Por qué existe este sistema?</h3>
+
+<p>Los aldeanos SON el juego. Sin ellos solo hay un paisaje bonito. La IA es lo que convierte recursos pasivos en una economía viva. Cada aldeano es una <strong>entidad autónoma</strong> con necesidades, personalidad y oficio — no es un "bot sin alma", es un individuo simulado que toma decisiones basadas en su estado.</p>
+
+<h3>🧠 Lógica del sistema (Cómo piensa un aldeano)</h3>
+
+<p>El cerebro del aldeano funciona con una <strong>máquina de estados</strong> (State Machine) de 37 estados posibles. Pero la decisión de QUÉ estado entrar se rige por <strong>7 niveles de prioridad</strong>:</p>
+
+<pre><code>PRIORIDAD 1 (EMERGENCIA): ¿Estoy muriendo de hambre? → EatingState
+<p>PRIORIDAD 2 (EMERGENCIA): ¿Estoy por morir de sed? → WaterState</p>
+<p>PRIORIDAD 3 (EMERGENCIA): ¿Lobo cerca? → FleeingWolfState</p>
+<p>PRIORIDAD 4 (URGENTE):    ¿Energía &lt; 5? → ExhaustedState</p>
+<p>PRIORIDAD 5 (NORMAL):     ¿Tengo hambre/sed moderada? → EatingState/WaterState</p>
+<p>PRIORIDAD 6 (TRABAJO):    ¿Tengo oficio asignado? → [LumberjackState, MinerState, etc.]</p>
+<p>PRIORIDAD 7 (OCIO):       ¿Nada que hacer? → SocializingState / WanderingState</p>
+</code></pre>
+
+<h3>📐 Arquitectura: Helper Pattern</h3>
+
+<p>El <code>Villager3D.gd</code> principal NO contiene toda la lógica. Está descompuesto en <strong>6 helpers especializados</strong> (cada uno < 500 líneas):</p>
+
+<table><thead><tr><th>Helper</th><th>Responsabilidad</th><th>Decisiones clave</th></tr></thead><tbody><tr><td><code>VillagerDecision.gd</code></td><td>Prioridad + qué hacer</td><td>Los 7 niveles de arriba. Umbrales de hambre/sed</td></tr>
+<tr><td><code>VillagerFood.gd</code></td><td>Comer + bolsillos</td><td>Almacena 2 raciones en bolsillo. Busca comida en almacenes/suelo</td></tr>
+<tr><td><code>VillagerWork.gd</code></td><td>Recolectar + inventario</td><td>Carga hasta 5 recursos. Busca el árbol/roca más cercano</td></tr>
+<tr><td><code>VillagerVisual.gd</code></td><td>Modelo 3D + animación</td><td>GLB masculino/femenino. Emojis flotantes (🍖💧💤)</td></tr>
+<tr><td><code>VillagerCombat.gd</code></td><td>Combate + huida</td><td>Lógica de ataque, arma equipada, HP</td></tr>
+<tr><td><code>VillagerMovement.gd</code></td><td>Pathfinding + navegación</td><td>NavMesh, anti-stuck (30s timeout), bonus +30% en caminos</td></tr></tbody></table>
+<h3>📊 28 State Classes implementados</h3>
+
+<p>Todos heredan de <code>VillagerState.gd</code> base:</p>
+
+<table><thead><tr><th>Categoría</th><th>States</th><th>Lógica</th></tr></thead><tbody><tr><td><strong>Supervivencia</strong></td><td>IdleState, WanderingState, WalkingHomeState, SleepingState, EatingState, WaterState, ExhaustedState, RestingSitState, HomelessRestingState</td><td>Ciclo vital: trabajar → comer → dormir → repetir</td></tr>
+<tr><td><strong>Social</strong></td><td>SocializingState, FleeingWolfState</td><td>Interacciones con otros aldeanos y lobos</td></tr>
+<tr><td><strong>Trabajo General</strong></td><td>GatheringState, DepositingState, FetchingFoodState, FetchingHomeState</td><td>Recoger del suelo, depositar en almacén, buscar comida/casa</td></tr>
+<tr><td><strong>Oficios</strong></td><td>LumberjackState, ForagerState, FarmerState, MinerState, CharcoalBurnerState, SawyerState, SmelterState</td><td>Cada oficio tiene su propio state con lógica específica</td></tr>
+<tr><td><strong>Construcción</strong></td><td>ConstructionState</td><td>Llevar materiales → construir → completar</td></tr>
+<tr><td><strong>Militar</strong></td><td>WatchmanState, MilitiaState</td><td>Patrullaje nocturno, reclutamiento ante alarma</td></tr>
+<tr><td><strong>Especial</strong></td><td>OrderedTaskState, WorkerState</td><td>Tareas manuales del jugador</td></tr></tbody></table>
+<h3>🔧 Sistema de Necesidades (VillagerNeeds3D — C++ extension)</h3>
+
+<p>Las necesidades son la "gasolina" que mueve toda la IA:</p>
+
+<table><thead><tr><th>Necesidad</th><th>Tasa de caída</th><th>Consecuencia si llega a 0</th><th>Cómo se restaura</th></tr></thead><tbody><tr><td><strong>Hunger</strong></td><td>-0.13/s idle, -0.18/s trabajo</td><td>Health baja a -0.14/s (~1.5 días de gracia)</td><td>Comer: +30-60 según comida</td></tr>
+<tr><td><strong>Thirst</strong></td><td>-0.18/s constante</td><td>Health baja a -0.10/s (~2 días de gracia)</td><td>Beber en pozo/río: +50-80</td></tr>
+<tr><td><strong>Energy</strong></td><td>-0.5/s caminar, -1.0/s trabajar</td><td>Colapso (ExhaustedState)</td><td>Dormir: +8.0/s, Sentarse: +5.0/s</td></tr>
+<tr><td><strong>Health</strong></td><td>Solo baja por hambre/sed/combate</td><td>MUERTE del aldeano</td><td>Se regenera lento cuando todas las necesidades > 50%</td></tr>
+<tr><td><strong>Happiness</strong></td><td>Multimodal (población, comida, casa)</td><td>Aldeanos trabajan más lento</td><td>Variedad de comida (+5/tipo), buena casa, vecinos</td></tr>
+<tr><td><strong>Warmth</strong></td><td>Solo en invierno</td><td>Se enferma → health baja</td><td>Chimenea en casa, leña</td></tr></tbody></table>
+<h3>🎭 Traits de Personalidad</h3>
+
+<p>Cada aldeano nace con un trait que modifica su comportamiento:</p>
+
+<table><thead><tr><th>Trait</th><th>Efecto</th><th>Por qué existe</th></tr></thead><tbody><tr><td><strong>GLUTTON</strong> 🍖</td><td>Come más seguido, reserva comida personal</td><td>Crea variabilidad — no todos los aldeanos son iguales</td></tr>
+<tr><td><strong>HARD_WORKER</strong></td><td>Menos gasto de energía (-15%)</td><td>Recompensa: aldeanos valiosos que NO quieres perder</td></tr>
+<tr><td><strong>EARLY_BIRD</strong></td><td>Se levanta 1h antes, duerme 1h antes</td><td>Turnos naturales — alguien siempre trabaja</td></tr>
+<tr><td><strong>NIGHT<em>OWL</strong></td><td>Se levanta 1h después, trabaja de noche</td><td>Complementa EARLY</em>BIRD, cobertura 24h</td></tr>
+<tr><td><strong>SOCIABLE</strong></td><td>Más probabilidad de socializar</td><td>Felicidad por interacción social</td></tr>
+<tr><td><strong>NORMAL</strong></td><td>Sin modificadores</td><td>Balance base</td></tr></tbody></table>
+<h3>⚡ Optimización: Staggered AI</h3>
+
+<p>Con 500+ aldeanos, NO puedes calcular IA para todos cada frame. Solución:</p>
+<ul><li>Cada aldeano se actualiza cada <strong>4 frames</strong> (movement/animation siempre cada frame)</li>
+<li>El offset es único por aldeano: <code>hash(name) % 4</code></li>
+<li>Delta se multiplica ×4 para compensar → simulación consistente, CPU dividida por 4</li>
+</ul>
+<h3>❌ Pendiente — Qué falta y por qué</h3>
+
+<h4>1.2-A Balance de Umbrales de IA 🟢 15 min</h4>
+
+<strong>¿Por qué?</strong> Actualmente los aldeanos NO comen/beben lo suficiente. Se mueren de hambre teniendo comida en el almacén porque los umbrales de "necesito comer" son demasiado bajos.
+
+<strong>Lógica del cambio (4 números en <code>VillagerDecision.gd</code>):</strong>
+<pre><code>Umbral comer normal:   &lt;50% → cambiar a &lt;60%   (comen antes de tener mucha hambre)
+<p>Probabilidad de comer: 50%  → cambiar a 80%     (más probable que decidan comer)</p>
+<p>Umbral beber normal:   &lt;20% → cambiar a &lt;35%    (beben antes de deshidratarse)</p>
+<p>Umbral beber urgente:  &lt;10% → cambiar a &lt;15%    (emergencia activa antes)</p>
+</code></pre>
+
+<strong>Por qué estos valores:</strong> La tasa de caída de hunger es -0.13/s. Con umbral en 50%, el aldeano tiene que estar MEDIO MUERTO para decidir comer. Subir a 60% le da margen — intenta comer cuando aún tiene energía para caminar al almacén.
+
+<h4>1.2-B Nacimiento de Aldeanos 🟡 2-3 días</h4>
+
+<strong>¿Por qué?</strong> Sin nacimientos, la aldea está condenada. Empiezas con 5 aldeanos y si muere uno, no lo recuperas. Los nacimientos son el motor de CRECIMIENTO ORGÁNICO y la razón para construir más casas.
+
+<strong>Lógica de implementación:</strong>
+<ul><li class="num"><strong>Detección de parejas</strong> — Dos aldeanos adultos (age > 18) asignados a la MISMA casa</li>
+<li class="num"><strong>Timer de embarazo</strong> — Cada 8-12 días de juego (con pareja), hay 15% probabilidad de embarazo</li>
+<li class="num"><strong>Gestación</strong> — 3 días de juego. La madre trabaja más lento (-30% eficiencia)</li>
+<li class="num"><strong>Nacimiento</strong> — Se instancia un nuevo <code>Villager3D</code> con age=0 en la casa</li>
+<li class="num"><strong>Niñez (age 0-14)</strong> — El niño NO trabaja. Solo come/bebe/juega (WanderingState). Consume recursos SIN producir</li>
+<li class="num"><strong>Adultez (age 15+)</strong> — Se "gradúa". Puede recibir oficios y trabajar</li>
+<li class="num"><strong>Implicación económica</strong> — Los niños son una INVERSIÓN. El jugador debe tener suficiente comida para mantenerlos hasta que sean productivos</li>
+</ul>
+<strong>Por qué esta lógica:</strong> Crea una curva económica. Al principio los niños son un peso (consumen sin producir). Después de ~5 min de juego real, se vuelven trabajadores. El jugador PLANIFICA viviendas y comida anticipadamente.
+
+<strong>Archivos:</strong>
+<ul><li>Modificar: <code>VillagerManager3D.gd</code> — Lógica de spawn de hijos</li>
+<li>Modificar: <code>Villager3D.gd</code> — Agregar <code>age</code>, <code>is<em>child</code>, <code>growth</em>timer</code></li>
+<li>Nuevo: <code>ChildState.gd</code> — State para niños (jugar, seguir a padres)</li>
+</ul>
+<h4>1.2-C Muerte Natural 🟢 1 día</h4>
+
+<strong>¿Por qué?</strong> Sin muerte, la población solo crece infinitamente. La muerte natural crea TENSIÓN — el jugador sabe que sus aldeanos expertos eventualmente morirán, y necesita reemplazarlos.
+
+<strong>Lógica de implementación:</strong>
+<ul><li class="num"><strong>Envejecimiento</strong> — Ya existe <code>age</code> en Villager3D. Cada día de juego sube la edad</li>
+<li class="num"><strong>Esperanza de vida</strong> — Entre 55-70 años (aleatorio por aldeano)</li>
+<li class="num"><strong>Riesgo progresivo</strong> — A partir de 50 años, cada día hay 1-5% chance de morir (sube con la edad)</li>
+<li class="num"><strong>Enfermedad terminal</strong> — Ya existe <code>is_sick</code>. Si sick + age > 50 → riesgo de muerte ×3</li>
+<li class="num"><strong>Evento de muerte</strong> — Notificación especial (📿 "Aldric ha fallecido a los 63 años")</li>
+<li class="num"><strong>Funeral</strong> — El cuerpo queda 10 segundos, se desvanece. Los aldeanos cercanos pierden happiness temporalmente</li>
+<li class="num"><strong>Impacto gameplay</strong> — El jugador pierde un aldeano con skills altos (+20% eficiencia de XP acumulado). Duele perder un leñador experto.</li>
+</ul>
+<strong>Por qué importa:</strong> Sin muerte, la dificultad desaparece a los 10 min de juego cuando tienes 20+ aldeanos. La muerte mantiene la PRESIÓN constante.
+<h2>1.3 🏗️ Construcción y Edificios</h2>
+
+<h3>🎯 ¿Por qué existe este sistema?</h3>
+
+<p>Los edificios son la <strong>interfaz entre los recursos y la civilización</strong>. Sin ellos, los aldeanos solo recolectan y comen del suelo. Los edificios convierten materias primas en productos procesados, dan vivienda (warmth + happiness + sleep), y definen el progreso visual de la aldea.</p>
+
+<h3>🧠 Lógica del sistema — Cómo funciona la construcción</h3>
+
+<p>La construcción NO es instantánea. Sigue un pipeline físico de 4 fases que crea tensión y planificación:</p>
+
+<pre><code>1. BLUEPRINT    → El jugador coloca un fantasma transparente (25% opacidad)
+<p>                  No consume recursos aún. Solo "marca" el terreno.</p>
+
+<ul><li class="num">DELIVERING   → Los aldeanos haulers buscan recursos en almacenes</li>
+</ul><p>                  y los llevan FÍSICAMENTE a la obra.</p>
+<p>                  La opacidad sube gradualmente (25% → 50% → 75%).</p>
+
+<ul><li class="num">BUILDING     → Con todos los materiales en sitio, hasta 3 constructores</li>
+</ul><p>                  trabajan simultáneamente. Se agregan ANDAMIOS visuales.</p>
+<p>                  Barra de progreso flotante 3D.</p>
+
+<ul><li class="num">COMPLETE     → El fantasma se reemplaza con el edificio final.</li>
+</ul><p>                  Se aplican bonuses globales (housing, storage capacity).</p>
+<p>                  Los andamios se remueven con animación.</p>
+</code></pre>
+
+<strong>¿Por qué 4 fases?</strong> Porque una construcción instantánea no tiene gameplay. Con fases, el jugador debe:
+<ul><li>Asegurarse de tener recursos EN ALMACÉN antes de colocar</li>
+<li>Tener suficientes aldeanos libres para deliverar rápido</li>
+<li>Proteger la construcción (en Fase 2, los bandidos atacan obras)</li>
+</ul>
+<h3>📐 Arquitectura técnica</h3>
+
+<table><thead><tr><th>Script</th><th>Responsabilidad</th></tr></thead><tbody><tr><td><code>BuildPlacement.gd</code></td><td>Ghost preview con validación (slope <3u, no agua, distancia mín 4u)</td></tr>
+<tr><td><code>BuildingManager3D.gd</code></td><td>Coordinador central. Delega visuales y UI</td></tr>
+<tr><td><code>ConstructionManager.gd</code></td><td>Transiciones delivering→building→complete + reserva de recursos</td></tr>
+<tr><td><code>BuildingVisuals.gd</code></td><td>Genera andamios, opacidad, meshes finales</td></tr>
+<tr><td><code>BuildingProgressUI.gd</code></td><td>Barras 3D flotantes con requerimientos y %</td></tr>
+<tr><td><code>PlotPlacement.gd</code></td><td>Sistema Manor Lords — 4 puntos para parcelas residenciales</td></tr>
+<tr><td><code>PlotVisuals.gd</code></td><td>Genera cercas perimetrales, portón en frente</td></tr>
+<tr><td><code>BuildingData3D.gd</code></td><td>Catálogo de costos, HP, capacidad de cada tipo</td></tr>
+<tr><td><code>BuildingQueries.gd</code></td><td>Consultas como "almacén más cercano con espacio"</td></tr>
+<tr><td><code>BuildingSerializer.gd</code></td><td>Serialización para save/load</td></tr>
+<tr><td><code>RoadPlacement.gd</code></td><td>Colocación de caminos con snap</td></tr></tbody></table>
+<h3>📊 18 Tipos de Edificio + Road implementados</h3>
+
+<table><thead><tr><th>Edificio</th><th>Recursos</th><th>Función</th><th>Lógica específica</th></tr></thead><tbody><tr><td><strong>Camp</strong> 🏕️</td><td>Inicial (gratis)</td><td>Punto de spawn, almacén básico</td><td>Temporal — debería degradarse (conceptual)</td></tr>
+<tr><td><strong>Hut</strong> 🛖</td><td>5 wood</td><td>Vivienda básica (2 pers)</td><td>Baja warmth protection</td></tr>
+<tr><td><strong>House</strong> 🏠</td><td>8 wood, 3 stone</td><td>Vivienda media (4 pers)</td><td>Warmth +30%, happiness +2</td></tr>
+<tr><td><strong>Stone House</strong> 🏰</td><td>15 stone, 5 planks</td><td>Vivienda premium (6 pers)</td><td>Warmth +60%, happiness +5, requiere tech level 3</td></tr>
+<tr><td><strong>Lumberjack</strong> 🪓</td><td>5 wood</td><td>Asignación de leñadores</td><td>Worker camina a árboles, corta, regresa a depositar</td></tr>
+<tr><td><strong>Miner Hut</strong> ⛏️</td><td>5 wood, 3 stone</td><td>Asignación de mineros</td><td>Worker busca depósitos de piedra/hierro más cercanos</td></tr>
+<tr><td><strong>Well</strong> 💧</td><td>5 stone</td><td>Fuente de agua</td><td>Aldeanos vienen a beber aquí. Elimina viajes al río</td></tr>
+<tr><td><strong>Storehouse</strong> 📦</td><td>10 wood, 5 stone</td><td>Almacén general (cap: 200)</td><td>Donde los aldeanos depositan TODOS los recursos</td></tr>
+<tr><td><strong>Granary</strong> 🌾</td><td>8 wood, 3 stone</td><td>Almacén de comida (cap: 100)</td><td>Solo comida. Preserva frescura (less spoilage)</td></tr>
+<tr><td><strong>Forager</strong> 🫐</td><td>5 wood</td><td>Recolección de bayas</td><td>Worker busca berry patches, recolecta, deposita</td></tr>
+<tr><td><strong>Farm</strong> 🌱</td><td>8 wood</td><td>Agricultura (4 cultivos)</td><td>wheat, carrot, cabbage, pumpkin. Rotación + fertilidad + spoilage</td></tr>
+<tr><td><strong>Sawmill</strong> 🪚</td><td>10 wood, 5 stone</td><td>wood → planks</td><td>Cadena: 2 wood = 1 planks. SawyerState</td></tr>
+<tr><td><strong>Charcoal Kiln</strong> 🛢️</td><td>8 wood, 3 stone</td><td>wood → charcoal</td><td>Cadena: 3 wood = 2 charcoal. CharcoalBurnerState</td></tr>
+<tr><td><strong>Smelter</strong> 🔥</td><td>10 stone, 5 wood</td><td>iron<em>ore + charcoal → iron</em>ingot</td><td>Cadena: 1 ore + 1 charcoal = 1 ingot. SmelterState</td></tr>
+<tr><td><strong>Road</strong> 🛤️</td><td>1 stone/tramo</td><td>Caminos (+30% velocidad)</td><td>Los aldeanos planifican waypoints por caminos</td></tr>
+<tr><td><strong>Palisade</strong> 🧱</td><td>3 wood/tramo</td><td>Muralla de madera (80 HP)</td><td>Defensa básica. Los bandidos la atacan</td></tr>
+<tr><td><strong>Barracks</strong> ⚔️</td><td>15 wood, 10 stone</td><td>Cuartel (6 slots militar)</td><td>Recluta aldeanos → MilitiaState</td></tr>
+<tr><td><strong>Watchtower</strong> 🗼</td><td>8 wood, 5 stone</td><td>Torre vigía (detección)</td><td>WatchmanState — vigía nocturno detecta amenazas</td></tr></tbody></table>
+<h3>📐 Parcelas Manor Lords (PlotPlacement)</h3>
+
+<strong>Lógica:</strong>
+<ul><li class="num">El jugador marca 2 puntos: FRENTE de la parcela (donde va la puerta y la casa)</li>
+<li class="num">Luego marca 2 puntos: FONDO de la parcela (puede ser irregular)</li>
+<li class="num">La casa se coloca SIEMPRE cerca del frente. El resto es patio con cerca</li>
+<li class="num">Costo de cerca: <code>perímetro × 0.33</code> wood/metro</li>
+<li class="num">Bonus housing: parcelas más grandes dan +1 a +3 capacidad extra</li>
+</ul>
+<strong>¿Por qué este sistema?</strong> Porque en Manor Lords las parcelas son una de las mejores mecánicas. El jugador DECIDE cuánto terreno dedicar a cada casa. Parcela grande = más costo pero más familias. Crea decisiones interesantes.
+
+<h3>❌ Pendiente — Qué falta y por qué</h3>
+
+<h4>1.3-A Herrería (Blacksmith) 🟡 1 día</h4>
+
+<strong>¿Por qué es CRÍTICO?</strong> La herrería cierra la cadena de recursos más importante del juego:
+<pre><code>iron<em>ore (minero) + charcoal (horno) → iron</em>ingot (fundición) → tools (HERRERÍA)
+<p>planks (aserradero) ─────────────────────────────────────────┘</p>
+</code></pre>
+<p>Sin herramientas, el juego no tiene progresión de eficiencia. Los aldeanos trabajan siempre igual de lento.</p>
+
+<strong>Lógica:</strong>
+<ul><li>Nuevo edificio. Costo: 12 wood, 8 stone, 4 iron_ingot</li>
+<li>Receta: 1 iron_ingot + 2 planks → 1 tools</li>
+<li>Nuevo state: <code>BlacksmithState.gd</code> (mismo patrón que SmelterState → buscar input → procesar → output)</li>
+<li>Nuevo job en <code>JobRegistry.gd</code>: "blacksmith"</li>
+</ul>
+<h4>1.3-B Sistema de Herramientas 🟡 2 días</h4>
+
+<strong>¿Por qué?</strong> Las herramientas dan SIGNIFICADO a la herrería. Sin consumo de tools, la herrería no tiene propósito.
+
+<strong>Lógica:</strong>
+<ul><li>Sin tools → 50% eficiencia en todo: cortar madera, minar, construir, cosechar</li>
+<li>Con tools → 100% eficiencia (velocidad base)</li>
+<li>Las herramientas tienen DURABILIDAD — se gastan (100 usos por herramienta)</li>
+<li>El aldeano automáticamente busca tools nuevas en el almacén cuando se le gastan</li>
+<li><strong>Implicación:</strong> El jugador NECESITA producción constante de herramientas o su aldea se vuelve lenta</li>
+</ul>
+<h4>1.3-C Panadería 🟢 1 día</h4>
+
+<strong>¿Por qué?</strong> El trigo del granjero actualmente NO TIENE USO. La panadería cierra esa cadena:
+<pre><code>wheat (farm) → bread (bakery) → comida de alta calidad (+40 hunger, +happiness)
+</code></pre>
+<ul><li>Pan da más hunger recovery que bayas (+40 vs +15) y más happiness</li>
+<li>Crea incentivo para construir farms (actualmente sub-utilizadas)</li>
+</ul>
+<h4>1.3-D Mercado 🟡 2 días</h4>
+
+<strong>¿Por qué?</strong> Sin mercado, los aldeanos caminan directamente al almacén más cercano para comer. Con 20+ aldeanos y almacenes lejanos, pierden tiempo caminando = baja productividad.
+
+<strong>Lógica:</strong>
+<ul><li>El mercado es un PUNTO CENTRAL de distribución de comida</li>
+<li>Un "vendedor" (job: merchant) toma comida del granary y la lleva al mercado</li>
+<li>Los aldeanos buscan comida en el mercado PRIMERO (más cerca que el almacén)</li>
+<li><strong>Beneficio:</strong> Reduce distancias de viaje del aldeano promedio en ~40%</li>
+<li>Inspira en <em>Farthest Frontier</em>: el mercado es el corazón de la aldea</li>
+</ul>
+<h4>1.3-E Progresión de Aldea (Tech Tree) 🟡 2-3 días</h4>
+
+<strong>¿Por qué es el PENDIENTE MÁS IMPORTANTE de Fase 1?</strong> Sin tech tree, el jugador puede construir TODO desde el inicio. No hay sensación de progresión, descubrimiento ni logros. El tech tree convierte la aldea de un sandbox plano en una experiencia con ARCOS narrativos.
+
+<strong>Lógica de niveles:</strong>
+
+<pre><code>NIVEL 1 — Supervivencia Básica (Al inicio del juego)
+<p>├── Camp (gratis)</p>
+<p>├── Hut (vivienda mínima)</p>
+<p>├── Lumberjack (producción de madera)</p>
+<p>├── Miner Hut (producción de piedra/hierro)</p>
+<p>├── Forager (recolección de bayas)</p>
+<p>├── Well (agua)</p>
+<p>└── Road (caminos)</p>
+<p>    ↓ REQUISITO: Tener Storehouse + Farm + Well construidos</p>
+
+<p>NIVEL 2 — Procesamiento (Desbloquea cadenas de producción)</p>
+<p>├── Storehouse (almacén general)</p>
+<p>├── Granary (almacén comida)</p>
+<p>├── Farm (agricultura)</p>
+<p>├── Sawmill (wood → planks)</p>
+<p>├── Charcoal Kiln (wood → charcoal)</p>
+<p>├── Smelter (iron<em>ore → iron</em>ingot)</p>
+<p>└── Palisade (defensa básica)</p>
+<p>    ↓ REQUISITO: Tener Blacksmith + Barracks construidos</p>
+
+<p>NIVEL 3 — Civilización (Estructuras avanzadas)</p>
+<p>├── Blacksmith (→ tools)</p>
+<p>├── Stone House (vivienda premium)</p>
+<p>├── Barracks (cuartel)</p>
+<p>├── Watchtower (detección)</p>
+<p>├── Bakery (pan)</p>
+<p>├── Market (distribución)</p>
+<p>└── Stone Walls (muros avanzados)</p>
+</code></pre>
+
+<strong>Archivos:</strong>
+<ul><li>Nuevo: <code>VillageProgression.gd</code> — Singleton que trackea el nivel actual</li>
+<li>Modificar: <code>BuildPlacement.gd</code> — Filtrar catálogo según nivel actual</li>
+<li>Modificar: UI del menú de construcción — Mostrar edificios bloqueados con candado + requisitos</li>
+</ul>
+<hr>
+
+<h2>1.4 📦 Recursos y Economía</h2>
+
+<h3>🎯 ¿Por qué existe este sistema?</h3>
+
+<p>Los recursos son la SANGRE del juego. Todo se reduce a: "¿tengo suficiente X para hacer Y?" Sin recursos, los aldeanos no comen, no construyen, no sobreviven.</p>
+
+<h3>🧠 Lógica del sistema</h3>
+
+<p>Hay 3 categorías de recursos:</p>
+
+<strong>1. Materiales de construcción:</strong>
+<table><thead><tr><th>Recurso</th><th>Fuente</th><th>Uso</th></tr></thead><tbody><tr><td><code>wood</code></td><td>Leñador corta árboles</td><td>Construcción, combustible, entrada para cadenas</td></tr>
+<tr><td><code>stone</code></td><td>Minero pica rocas</td><td>Construcción, caminos</td></tr>
+<tr><td><code>iron_ore</code></td><td>Minero pica depósitos de hierro</td><td>Entrada para fundición</td></tr>
+<tr><td><code>charcoal</code></td><td>Horno de carbón (wood→charcoal)</td><td>Combustible para fundición</td></tr>
+<tr><td><code>planks</code></td><td>Aserradero (wood→planks)</td><td>Construcción avanzada, herrería</td></tr>
+<tr><td><code>iron<em>ingot</code></td><td>Fundición (iron</em>ore+charcoal)</td><td>Herrería, armas</td></tr>
+<tr><td><code>water</code></td><td>Pozos y ríos</td><td>Beber</td></tr></tbody></table>
+<strong>2. Comida (10 tipos con calidad ⭐-⭐⭐⭐):</strong>
+<table><thead><tr><th>Comida</th><th>Fuente</th><th>Hunger restore</th><th>Especial</th></tr></thead><tbody><tr><td><code>berries</code></td><td>Forager → berry patches</td><td>+15</td><td>Estacional (0 en invierno)</td></tr>
+<tr><td><code>apple</code></td><td>Forager → árboles frutales</td><td>+20</td><td>Estacional</td></tr>
+<tr><td><code>raw_meat</code></td><td>Caza de deer</td><td>+10 (raw)</td><td>Necesita cocinar para +30</td></tr>
+<tr><td><code>cooked<em>meat</code></td><td>Cocinar raw</em>meat</td><td>+30</td><td>Mejor comida temprana</td></tr>
+<tr><td><code>vegetable</code></td><td>Farm (carrot, cabbage, pumpkin)</td><td>+20</td><td>Todo el año excepto invierno</td></tr>
+<tr><td><code>bread</code></td><td>❌ Pendiente (bakery)</td><td>+40</td><td>Mejor comida del juego</td></tr>
+<tr><td><code>stew</code></td><td>❌ Conceptual</td><td>+50</td><td>Mezcla de ingredientes</td></tr>
+<tr><td><code>smoked_meat</code></td><td>❌ Conceptual</td><td>+35</td><td>Longevidad, no se pudre</td></tr>
+<tr><td><code>raw<em>wolf</em>meat</code></td><td>Matar lobos</td><td>+5</td><td>Baja calidad, emergencia</td></tr>
+<tr><td><code>fish</code></td><td>❌ Pendiente (fishing_hut)</td><td>+25</td><td>Requiere río/lago cercano</td></tr></tbody></table>
+<strong>3. Cultivos (Farm — 4 + rotación):</strong>
+<ul><li>wheat, carrot, cabbage, pumpkin</li>
+<li><strong>Rotación:</strong> Cada temporada el granjero puede cambiar cultivo. La fertilidad baja con uso continuo del mismo tipo</li>
+<li><strong>Spoilage:</strong> La comida se PUDRE con el tiempo. El granary reduce la velocidad de spoilage</li>
+</ul>
+<h3>📊 Cadena de Producción completa (actual vs meta)</h3>
+
+<pre><code>Estado actual vs Meta:
+
+<p>🪵 wood (leñador)</p>
+<p>   ├→ 🪚 planks (aserradero)           ✅ LISTO</p>
+<p>   ├→ 🛢️ charcoal (horno)              ✅ LISTO</p>
+<p>   └→ 🔥 combustible directo            ✅ LISTO</p>
+
+<p>⛏️ iron_ore (minero)</p>
+<p>   └→ 🔩 iron_ingot (fundición)         ✅ LISTO</p>
+<p>       └→ 🔨 tools (herrería)           ❌ SPRINT 1</p>
+
+<p>🪚 planks + 🔩 iron_ingot</p>
+<p>   └→ 🔨 tools (herrería)              ❌ SPRINT 1</p>
+
+<p>🌾 wheat (farm)</p>
+<p>   └→ 🍞 bread (panadería)             ❌ SPRINT 2</p>
+
+<p>🐟 río/lago</p>
+<p>   └→ 🐟 fish (fishing_hut)            ❌ SPRINT 2</p>
+
+<p>🦌 deer (caza)</p>
+<p>   └→ 🥩 raw<em>meat → cooked</em>meat        ✅ PARCIAL (sin hunter_lodge formal)</p>
+</code></pre>
+
+<h3>❌ Pendiente</h3>
+
+<h4>1.4-A Herramientas (tools) — Incluido en 1.3-A/B</h4>
+
+<h4>1.4-B Pesca 🟡 2 días</h4>
+
+<strong>¿Por qué?</strong> Con 10+ aldeanos, las bayas y la carne de deer no son suficientes. La pesca abre una fuente de comida RENOVABLE e INFINITE junto a cualquier río o lago.
+
+<strong>Lógica:</strong>
+<ul><li>Nuevo edificio: <code>fishing<em>hut</code> (5 wood, 2 stone). Debe colocarse JUNTO a agua (validación con <code>is</em>water_at</code>)</li>
+<li>Nuevo job: <code>fisherman</code>. El aldeano va a la orilla, "pesca" por 8-12 segundos, produce 1-2 <code>fish</code></li>
+<li>Nuevo state: <code>FishermanState.gd</code> — caminar a orilla → pescar (animación idle+bobbing) → depositar en almacén</li>
+<li>Los peces NO se agotan (a diferencia de berry patches o rocks) — esto es intencional para dar comida estable late-game</li>
+</ul>
+<h4>1.4-C Caza Mejorada 🟡 2 días</h4>
+
+<strong>¿Por qué?</strong> Actualmente la caza es "pasiva" — solo obtienes carne si un deer muere (por lobos o combate). El hunter lodge formaliza la caza como un OFICIO con producción constante.
+
+<strong>Lógica:</strong>
+<ul><li>Nuevo edificio: <code>hunter_lodge</code> (6 wood, 3 stone)</li>
+<li>Nuevo job: <code>hunter</code>. El aldeano BUSCA deer activamente, los persigue y mata</li>
+<li>Nuevo state: <code>HunterState.gd</code> — buscar deer (EntityTracker query) → perseguir → atacar → recoger raw_meat → depositar</li>
+<li>Drop: Buck=3 meat, Doe=2, Fawn=1 (ya existe en <code>Deer3D.gd</code>)</li>
+<li><strong>Balance:</strong> El hunter es más eficiente que esperar a que mueran deers, pero requiere arma (si tools existe)</li>
+</ul>
+<hr>
+
+<h2>1.5 🌦️ Clima y Ciclo de Día/Noche</h2>
+
+<h3>🎯 ¿Por qué existe?</h3>
+
+<p>El clima crea CICLOS TEMPORALES. Sin estaciones, el juego sería monótono — siempre la misma producción, misma velocidad, sin urgencia. Las estaciones crean planificación: "debo guardar comida antes del invierno" y "debo tener leña para sobrevivir el frío".</p>
+
+<h3>🧠 Lógica implementada</h3>
+
+<ul><li><strong>Ciclo día/noche</strong> — Aldeanos trabajan de día, duermen de noche. Vigías trabajan de noche</li>
+<li><strong>4 estaciones</strong> (2 min de juego real cada una = 8 min un año completo)</li>
+<li class="sub"><strong>Primavera</strong> — Producción alta, árboles rebrotan, bayas empiezan</li>
+<li class="sub"><strong>Verano</strong> — Producción normal, riesgo de sequía (-50% cosechas)</li>
+<li class="sub"><strong>Otoño</strong> — Pico de cosecha, últimas bayas</li>
+<li class="sub"><strong>Invierno</strong> — Farms producen 0, bayas producen 0, leña consumida ×2, warmth importa</li>
+<li><strong>Lluvia determinística</strong> — Calculada por seed, afecta visual + mood</li>
+<li><strong>Warmth</strong> — En invierno, aldeanos sin casa o sin leña se enfrían → se enferman → health baja</li>
+</ul>
+<h3>❌ Pendiente</h3>
+
+<h4>1.5-A Nieve Visual 🟡 1-2 días</h4>
+
+<strong>¿Por qué?</strong> El invierno se SIENTE pero no se VE. Actualmente el terreno es verde todo el año. La nieve da feedback visual inmediato de que la estación cambió.
+
+<strong>Lógica:</strong>
+<ul><li>Shader uniform <code>snow_amount</code> (0.0 a 1.0) en el material de terreno</li>
+<li>En invierno: lerp gradual de vertex color hacia blanco en zonas planas (no en laderas empinadas, donde la nieve no se acumula)</li>
+<li>Los techos de los edificios también se blanquean (material override temporal)</li>
+<li>Partículas de nieve cayendo (GPUParticles3D con gravity + wind)</li>
+</ul>
+<h4>1.5-B Congelación de Ríos 🟡 1 día</h4>
+
+<strong>¿Por qué?</strong> Complementa la nieve y crea gameplay: si el río se congela, los aldeanos no pueden pescar ni beber del río. Deben usar pozos.
+
+<strong>Lógica:</strong>
+<ul><li>En invierno, cambiar el material del agua a semi-transparente blanco con roughness 0.9 (hielo)</li>
+<li><code>is<em>water</em>frozen()</code> retorna true en las zonas de río/lago</li>
+<li>Pescadores reciben estado <code>WAITING</code> hasta primavera</li>
+<li>Aldeanos sedientos priorizan pozos sobre ríos congelados</li>
+</ul>
+<hr>
+
+<h2>1.6 💾 Save/Load</h2>
+
+<h3>🎯 ¿Por qué existe?</h3>
+
+<p>Obvio: nadie quiere perder 2 horas de progreso. Pero la implementación NO es trivial en un juego con 500+ entidades con estado.</p>
+
+<h3>🧠 Lógica implementada</h3>
+
+<code>SaveManager.gd</code> serializa TODO:
+<ul><li>Posición, estado, necesidades, inventario, oficio de cada aldeano</li>
+<li>Cada edificio con su fase de construcción, resources pendientes, workers asignados</li>
+<li>Estado del terreno (qué árboles están cortados, qué rocas agotadas)</li>
+<li>Fog of war (Image de 200×200)</li>
+<li>Estación actual, hora del día, seed del mundo</li>
+<li>Posición de cámara</li>
+</ul>
+<h3>❌ Pendiente</h3>
+
+<h4>1.6-A Múltiples Saves 🟢 medio día</h4>
+<strong>¿Por qué?</strong> Actualmente solo hay 1 slot. El jugador no puede tener una partida "segura" y una "experimental".
+<strong>Lógica:</strong> 3-5 slots con nombre. UI de selección al cargar. Cada save es un archivo JSON separado.
+
+<h4>1.6-B Thumbnails de Guardado 🟢 medio día</h4>
+<strong>¿Por qué?</strong> Para identificar visualmente qué save es cuál.
+<strong>Lógica:</strong> Al guardar, capturar screenshot de la viewport, redimensionar a 256×144, guardar como .png junto al save JSON.
+
+<hr>
+
+<h2>1.7 📱 UI y HUD</h2>
+
+<h3>🎯 ¿Por qué existe?</h3>
+
+<p>La UI es la INTERFAZ entre el jugador y la simulación. Sin buena UI, el jugador no sabe cuántos recursos tiene, no puede dar órdenes, no entiende qué pasa.</p>
+
+<h3>🧠 Lógica implementada</h3>
+
+<ul><li><strong>HUD superior</strong> — Muestra recursos (wood, stone, food, iron, etc.), población, estación</li>
+<li><strong>Menú de construcción</strong> — Categorías (viviendas, producción, militar, etc.) con costos</li>
+<li><strong>Control de velocidad</strong> — ×1, ×2, ×3, ×5 y pausa</li>
+<li><strong>Minimapa</strong> — Integrado con fog of war, muestra aldeanos/lobos/edificios en tiempo real</li>
+<li><strong>Notificaciones</strong> — EventLog con historial de eventos importantes</li>
+<li><strong>Cámara RTS</strong> — WASD + zoom + rotación + selection box</li>
+<li><strong>Tooltips</strong> — Hover sobre edificios/aldeanos muestra info</li>
+<li><strong>UITheme</strong> — Sistema de theming para consistencia visual</li>
+</ul>
+<h3>❌ Pendiente</h3>
+
+<h4>1.7-A Panel de Recursos Mejorado 🟡 1-2 días</h4>
+<strong>¿Por qué?</strong> Con 8+ recursos, el HUD actual se queda corto. No muestra tendencias (subiendo/bajando).
+<strong>Lógica:</strong> Mostrar ↑↓ iconos junto a cada recurso con rate de producción vs consumo. Color verde si positivo, rojo si negativo.
+
+<h4>1.7-B Tutorial/Guía 🟡 2 días</h4>
+<strong>¿Por qué?</strong> Sin tutorial, el jugador nuevo no sabe qué hacer primero. Necesita guía: "construye una choza → asigna un leñador → construye un pozo".
+<strong>Lógica:</strong> <code>TutorialSystem.gd</code> con steps secuenciales, highlight de botones, flechas direccionales.
+
+<h4>1.7-C Estadísticas 🟡 1-2 días</h4>
+<strong>¿Por qué?</strong> El jugador quiere saber: ¿cuánta madera produje hoy? ¿cuántos aldeanos murieron? ¿cuánto food consumí?
+<strong>Lógica:</strong> <code>StatsPanel.gd</code> con historial por estación. Gráficos simples (barras).
+
+<h4>1.7-D Panel de Aldeano Detallado 🟡 1 día</h4>
+<strong>¿Por qué?</strong> Al seleccionar un aldeano, actualmente solo ves nombre y estado. Falta: barras de necesidades, skills con XP, trait, historial.
+<strong>Lógica:</strong> Panel lateral con barras hunger/thirst/energy/health/happiness + skill levels + trait icon + "último trabajo".
+
+<hr>
+
+<h2>1.8 🔊 Audio</h2>
+
+<h3>🎯 ¿Por qué es importante?</h3>
+
+<p>Un juego sin sonido se siente MUERTO. El audio da vida:</p>
+<ul><li><strong>Inmersión</strong>: Pájaros en el bosque, agua del río, viento en las montañas</li>
+<li><strong>Feedback</strong>: El "clank" del hacha confirma que el leñador trabaja</li>
+<li><strong>Emoción</strong>: Música suave en paz, intensa en combate</li>
+</ul>
+<h3>❌ Todo Pendiente</h3>
+
+<h4>1.8-A Sonidos Ambiente 🟡 2 días</h4>
+<strong>Lógica:</strong> AudioStreamPlayer3D colocados en zonas: pájaros en bosques, grillos de noche, agua en ríos, viento en montañas. Volumen basado en distancia de cámara.
+
+<h4>1.8-B Efectos de Acción 🟡 1-2 días</h4>
+<strong>Lógica:</strong> Hacha al cortar, martillo al construir, campana de alarma, sonido de combate. Triggered por estados de IA.
+
+<h4>1.8-C Música 🟡 2-3 días</h4>
+<strong>Lógica:</strong> 3-4 tracks ambientales que rotan. Tema suave para paz, tema tenso para combate, tema melancólico para invierno. Crossfade entre tracks según GameState.
+<h1>═══════════════════════════════════════════════════</h1>
+<h1>FASE 2 — COMBATE Y DEFENSA ⏳ ~2-3 meses</h1>
+<h1>═══════════════════════════════════════════════════</h1>
+
+<h2>🎯 ¿Por qué existe esta fase?</h2>
+
+<p>Sin amenazas, el juego es un sandbox sin tensión. El combate convierte la aldea de un "pueblo bonito" en una <strong>fortaleza que NECESITA ser defendida</strong>. Da propósito a las murallas, al cuartel, a la producción de armas, y crea momentos de adrenalina cuando suena la alarma.</p>
+
+<h3>🧠 Cómo funciona el combate actual</h3>
+
+<p>El sistema de combate tiene 3 capas:</p>
+
+<pre><code>AMENAZAS NATURALES (Lobos)
+<p>  └→ Lobos individuales y manadas atacan aldeanos/deer</p>
+<p>  └→ El jugador NO puede evitarlos — son parte de la ecología</p>
+
+<p>AMENAZAS HUMANAS (Bandidos)</p>
+<p>  └→ Raids organizados que atacan edificios y roban recursos</p>
+<p>  └→ El jugador DEBE prepararse con defensas y milicia</p>
+
+<p>SISTEMA DE DEFENSA (Alarma + Milicia + Estructuras)</p>
+<p>  └→ Detección automática → reclutamiento → combate → resolución</p>
+</code></pre>
+
+<hr>
+
+<h2>✅ Lo que ya tenemos implementado</h2>
+
+<h3>Sistema de Combate (CombatData.gd)</h3>
+
+<p>5 armas disponibles con stats diferenciados:</p>
+
+<table><thead><tr><th>Arma</th><th>Daño base</th><th>Velocidad de ataque</th><th>Rango</th><th>Cómo se obtiene</th></tr></thead><tbody><tr><td>Fists (puños)</td><td>3</td><td>1.0s</td><td>1.5u</td><td>Siempre disponible</td></tr>
+<tr><td>Knife (cuchillo)</td><td>8</td><td>0.8s</td><td>2.0u</td><td>1 iron_ingot</td></tr>
+<tr><td>Spear (lanza)</td><td>12</td><td>1.2s</td><td>3.5u</td><td>1 iron_ingot + 1 wood</td></tr>
+<tr><td>Sword (espada)</td><td>18</td><td>1.0s</td><td>2.5u</td><td>2 iron_ingot + 1 planks</td></tr>
+<tr><td>Bow (arco)</td><td>10</td><td>1.5s</td><td>15.0u</td><td>1 wood + 1 iron_ingot</td></tr></tbody></table>
+<p>3 armaduras:</p>
+
+<table><thead><tr><th>Armadura</th><th>Reducción de daño</th><th>Cómo se obtiene</th></tr></thead><tbody><tr><td>Clothes (ropa)</td><td>0%</td><td>Default</td></tr>
+<tr><td>Leather</td><td>20%</td><td>3 raw_meat (pieles)</td></tr>
+<tr><td>Iron</td><td>40%</td><td>3 iron_ingot</td></tr></tbody></table>
+<strong>Cálculo de daño:</strong> <code>daño<em>final = daño</em>arma × (1 - reducción<em>armadura) × factor</em>aleatorio(0.8-1.2)</code>
+
+<h3>Sistema de Alarma (AlarmSystem.gd)</h3>
+
+<strong>Lógica de la alarma:</strong>
+<ul><li class="num"><strong>Detección automática</strong> — Vigía en watchtower detecta amenaza en radio 30u → alarma automática</li>
+<li class="num"><strong>Alarma manual</strong> — Jugador presiona <strong>B</strong> para alarma general</li>
+<li class="num"><strong>Reclutamiento</strong> — Al sonar alarma, aldeanos asignados a barracks cambian a <code>MilitiaState</code></li>
+<li class="num"><strong>Fase de Rally</strong> — Milicia se agrupa en el barracks (punto de rally)</li>
+<li class="num"><strong>Patrullaje</strong> — Buscan amenazas. Si encuentran enemigo → combat</li>
+</ul>
+<h3>Lobos (Wolf3D + WolfManager3D)</h3>
+
+<strong>¿Por qué lobos?</strong> Son la amenaza CONSTANTE del juego. No atacan edificios, pero cazan aldeanos solitarios. El jugador aprende rápido a no enviar aldeanos solos al bosque.
+
+<strong>IA del lobo — 8 estados:</strong>
+<table><thead><tr><th>Estado</th><th>Comportamiento</th><th>Detalles</th></tr></thead><tbody><tr><td>IDLE</td><td>Descanso en guarida</td><td>Pack se queda en zona base</td></tr>
+<tr><td>WANDERING</td><td>Merodeo territorial</td><td>Radio 50u de la guarida</td></tr>
+<tr><td>STALKING</td><td>Acecho sigiloso</td><td>35% velocidad, acercamiento lento</td></tr>
+<tr><td>CHASING</td><td>Persecución</td><td>Velocidad máxima, fatiga progresiva</td></tr>
+<tr><td>ATTACKING</td><td>Combate</td><td>Muerde, retrocede, muerde</td></tr>
+<tr><td>EATING</td><td>Devorando presa</td><td>Después de matar deer/aldeano</td></tr>
+<tr><td>FLEEING</td><td>Huyendo</td><td>Health < 30%, corre a guarida</td></tr>
+<tr><td>HOWLING</td><td>Llamada de manada</td><td>Alpha convoca pack en 35u radius</td></tr></tbody></table>
+<strong>Tipos de lobo:</strong> Pup (30 HP), Normal (60 HP), Alpha (100 HP)
+
+<strong>Pack hunting:</strong> Cuando el Alpha detecta presa → howl → todos los lobos en 35u se unen. Esto crea RAIDS de lobos que son peligrosos para aldeanos sin milicia.
+
+<h3>Bandidos (Bandit3D + BanditManager3D)</h3>
+
+<strong>¿Por qué bandidos?</strong> Son amenaza que escala con el jugador. Los lobos son peligro temprano, los bandidos son peligro MID/LATE game.
+
+<strong>Comportamiento:</strong> Raids organizados. Los bandidos:
+<ul><li class="num">Aparecen en el borde del mapa (spawn basado en día de juego)</li>
+<li class="num">Marchan hacia la aldea</li>
+<li class="num">Atacan murallas primero (las empalizadas tienen 80 HP)</li>
+<li class="num">Si rompen muralla → atacan edificios y roban recursos</li>
+<li class="num">Si milicia responde → combate directo</li>
+</ul>
+<h3>Otros sistemas implementados</h3>
+
+<table><thead><tr><th>Sistema</th><th>Script</th><th>Función</th></tr></thead><tbody><tr><td>ArrowProjectile</td><td><code>ArrowProjectile.gd</code></td><td>Proyectiles de arco con velocidad y gravedad</td></tr>
+<tr><td>WeaponMeshes</td><td><code>WeaponMeshes.gd</code></td><td>Visuales de armas en manos de aldeanos</td></tr>
+<tr><td>ThreatManager</td><td><code>ThreatManager.gd</code></td><td>Centraliza todas las amenazas activas</td></tr>
+<tr><td>EntityTracker</td><td><code>EntityTracker.gd</code></td><td>Hash espacial O(1) para detección de proximidad</td></tr>
+<tr><td>Empalizada</td><td><code>BuildingData3D.gd</code></td><td>80 HP, defensa básica (3 wood/tramo)</td></tr>
+<tr><td>Cuartel</td><td>idem</td><td>6 slots de milicia (15 wood, 10 stone)</td></tr>
+<tr><td>Torre vigía</td><td>idem</td><td>Detección 30u, 1 watchman nocturno</td></tr></tbody></table>
+<hr>
+
+<h2>❌ Pendiente de Fase 2 — Qué falta y por qué</h2>
+
+<h3>2-A Raids Escalados 🟡 2 días</h3>
+
+<strong>¿Por qué?</strong> Actualmente los raids son de dificultad fija. Con 50 aldeanos y muros de piedra, los bandidos son triviales. Sin escalado, el combate pierde relevancia después de 20 min.
+
+<strong>Lógica:</strong>
+<pre><code>raid<em>difficulty = (population × 0.5) + (day × 0.3) + (building</em>count × 0.1)
+
+<p>Nivel 1 (diff 1-5):    2-3 bandidos con cuchillo</p>
+<p>Nivel 2 (diff 6-12):   4-6 bandidos con lanza + 1 arquero</p>
+<p>Nivel 3 (diff 13-20):  6-8 bandidos con espada + 2 arqueros + 1 líder con armadura</p>
+<p>Nivel 4 (diff 21+):    10+ bandidos + ariete (ASEDIO — conecta con 2-E)</p>
+</code></pre>
+<ul><li><strong>Timer entre raids:</strong> <code>120 + random(60)</code> segundos de juego (el jugador tiene tiempo para prepararse)</li>
+<li><strong>Warning:</strong> 30 segundos antes del raid, notificación "¡Bandidos avistados al norte!"</li>
+</ul>
+<h3>2-B Muros de Piedra 🟡 1-2 días</h3>
+
+<strong>¿Por qué?</strong> La empalizada (80 HP) no aguanta raids Nivel 3+. Los muros de piedra son la progresión natural de defensa.
+
+<strong>Lógica:</strong>
+<ul><li>Costo: 5 stone/tramo + 1 iron_ingot/tramo</li>
+<li>HP: 300 (3.75× más que empalizada)</li>
+<li><strong>Upgrade in-place:</strong> El jugador puede "mejorar" empalizada existente → muro de piedra sin demoler</li>
+<li>Requiere: Village Level 3 (tech tree)</li>
+<li>Los bandidos necesitan más tiempo para romperla → da tiempo a milicia para responder</li>
+</ul>
+<h3>2-C Puertas 🟡 1-2 días</h3>
+
+<strong>¿Por qué?</strong> Sin puertas, los muros son inútiles. Los aldeanos no pueden pasar su propia muralla. Las puertas permiten tráfico controlado.
+
+<strong>Lógica:</strong>
+<ul><li>Se colocan SOBRE un segmento de muro</li>
+<li>Estado: ABIERTA (aldeanos pasan libremente) / CERRADA (bloquea todo)</li>
+<li>El jugador puede cerrar manualmente (hotkey) o auto-cerrar en alarma</li>
+<li>HP de puerta: 60% del HP del muro (punto débil — los bandidos atacan puertas primero)</li>
+<li>NavMesh se actualiza al abrir/cerrar</li>
+</ul>
+<h3>2-D Balista/Catapulta 🟡 2-3 días</h3>
+
+<strong>¿Por qué?</strong> La milicia cuerpo a cuerpo no escala contra raids Nivel 4+. Se necesita artillería para damage de área.
+
+<strong>Lógica:</strong>
+<ul><li><strong>Balista:</strong> 1 operador. Daño alto single target (25 dmg). Rate 1 tiro/3s. Rango 20u. Costo: 5 planks + 3 iron_ingot</li>
+<li><strong>Catapulta:</strong> 2 operadores. Daño de área (15 dmg en 4u radio). Rate 1 tiro/5s. Rango 25u. Requiere piedra como ammo (1 stone/tiro). Costo: 8 planks + 5 iron_ingot</li>
+<li>Se colocan SOBRE muros o en posiciones elevadas</li>
+<li>Nuevo state: <code>ArtilleryState.gd</code></li>
+</ul>
+<h3>2-E Asedio 🟡 3-4 días</h3>
+
+<strong>¿Por qué?</strong> Sin asedio, los bandidos solo golpean muros. Con ariete, los raids son un EVENTO serio que requiere estrategia.
+
+<strong>Lógica:</strong>
+<ul><li><strong>Ariete:</strong> Los bandidos traen un ariete (log grande entre 4 bandidos). Hace ×3 daño a puertas/muros</li>
+<li><strong>Escaleras:</strong> Bandidos con escaleras bypasean muros → combate cuerpo a cuerpo adentro</li>
+<li><strong>Defensa activa:</strong> Los aldeanos en muros pueden empujar escaleras. La balista puede destruir ariete</li>
+<li>Esto solo aparece en Raid Nivel 4+ (late game)</li>
+</ul>
+<hr>
+
+<h1>═══════════════════════════════════════════════════</h1>
+<h1>FASE 3 — MAR Y NAVEGACIÓN ⏳ ~2-3 meses (0% completado)</h1>
+<h1>═══════════════════════════════════════════════════</h1>
+
+<h2>🎯 ¿Por qué esta fase?</h2>
+
+<p>Hasta ahora el juego ocurre en una isla. El mar abre el juego a EXPANSIÓN, COMERCIO y EXPLORACIÓN marino. Cambia completamente la escala del juego.</p>
+
+<h3>3-A Océano Dinámico 🔴 1-2 semanas</h3>
+
+<strong>¿Por qué?</strong> El borde del mapa actual es vacío. Un océano con olas y espuma remplaza ese vacío por un horizonte real.
+
+<strong>Lógica:</strong>
+<ul><li>Shader de agua con vertex displacement (waves via sin/cos con fase variable)</li>
+<li>Espuma en costas (distance-based alpha de partículas blancas)</li>
+<li>Reflejos del cielo (SSR o cubemap simple)</li>
+<li>Profundidad visual (color más oscuro lejos de la costa)</li>
+<li>Se genera ALREDEDOR de la isla actual</li>
+</ul>
+<h3>3-B Puerto/Muelle 🟡 2-3 días</h3>
+
+<strong>Lógica:</strong> Edificio costero. Requisito: debe estar en la costa (borde de isla + agua adyacente). Sirve como punto de embarque/desembarque. Workers cargan/descargan barcos.
+
+<h3>3-C Astillero 🟡 3-4 días</h3>
+
+<strong>Lógica:</strong>
+<ul><li>Construcción de barcos: planks + iron_ingot + tela → barco</li>
+<li>Tipos: Bote pesquero (pequeño, 2 crew), Barco mercante (mediano, 6 crew + cargo), Barco de guerra (grande, 10 crew + armas)</li>
+<li>Tiempo de construcción proporcional al tamaño</li>
+</ul>
+<h3>3-D Navegación 🔴 1-2 semanas</h3>
+
+<strong>Lógica:</strong>
+<ul><li>IA de barcos: pathfinding 2D sobre el agua (separado del NavMesh terrestre)</li>
+<li>Rutas entre islas (puntos cardinales + evasión de rocas)</li>
+<li>Velocidad afectada por viento (estacional)</li>
+</ul>
+<h3>3-E Pesca Avanzada 🟡 2-3 días</h3>
+
+<strong>Lógica:</strong> Barcos pesqueros van mar adentro, producen más fish que el fishing_hut terrestre. "Caladeros" visibles en el mapa marino con abundancia variable.
+
+<h3>3-F Combate Naval 🔴 2-3 semanas</h3>
+
+<strong>Lógica:</strong> Barcos de guerra con cañones/ballestas montadas. Boarding (abordar barco enemigo para combate cuerpo a cuerpo). Hundimiento con animación de sink.
+
+<hr>
+
+<h1>═══════════════════════════════════════════════════</h1>
+<h1>FASE 4 — MULTI-ISLA Y CONQUISTA ⏳ ~2-3 meses (0%)</h1>
+<h1>═══════════════════════════════════════════════════</h1>
+
+<h2>🎯 ¿Por qué?</h2>
+
+<p>Multi-isla convierte el juego de un city builder en un EMPIRE BUILDER. Ya no gestionas una aldea, gestionas un archipiélago.</p>
+
+<h3>4-A Mapa Mundial 🔴 1-2 semanas</h3>
+
+<strong>Lógica:</strong> Vista zoom-out que muestra todas las islas generadas. Cada isla se genera con el mismo WorldGenerator pero con seed diferente. El jugador puede explorar con barcos para revelar islas.
+
+<h3>4-B Colonización 🔴 1 semana</h3>
+
+<strong>Lógica:</strong> Enviar un barco con 5+ aldeanos + recursos a isla vacía. Se establece un campamento. El jugador puede alternar control entre islas.
+
+<h3>4-C Comercio Marítimo 🟡 3-4 días</h3>
+
+<strong>Lógica:</strong> Rutas comerciales automáticas entre islas propias. Barco mercante va entre puertos X↔Y con carga específica (enviar madera, traer piedra). Balance de "quién produce qué".
+
+<h3>4-D Diplomacia 🟡 3-4 días</h3>
+
+<strong>Lógica:</strong> Islas con NPCs (aldeas IA). Relaciones: Hostil → Neutral → Amistoso → Aliado. Comercio con aldeas aliadas. Tribute a aldeas hostiles para evitar guerra.
+
+<h3>4-E Guerras entre Islas 🔴 2-3 semanas</h3>
+
+<strong>Lógica:</strong> Invasión naval. Enviar flotilla + tropas. Desembarco en playa. Combate terrestre con la IA defendiendo. Conquistar = controlar esa isla.
+
+<hr>
+
+<h1>═══════════════════════════════════════════════════</h1>
+<h1>FASE 5 — FANTASÍA Y MAGIA ⏳ ~2-3 meses (0%)</h1>
+<h1>═══════════════════════════════════════════════════</h1>
+
+<h2>🎯 ¿Por qué?</h2>
+
+<p>La fantasía es el "twist" que diferencia este juego de <em>Farthest Frontier</em> o <em>Banished</em>. Agrega la capa de ASOMBRO que el medieval realista no puede dar.</p>
+
+<h3>5-A Sistema de Magia 🔴 1-2 semanas</h3>
+
+<strong>Lógica:</strong>
+<ul><li>Nuevo recurso: <code>mana</code> — se genera en "fuentes de magia" (nodos del mapa, descubribles via fog of war)</li>
+<li>Pool global de mana (como recursos)</li>
+<li>Hechizos: curación masiva (sana todos los aldeanos), tormenta (daña enemigos), cosecha acelerada (duplica producción 1 temporada)</li>
+<li>Cooldowns por hechizo</li>
+</ul>
+<h3>5-B Torre de Mago 🟡 3-4 días</h3>
+
+<strong>Lógica:</strong> Edificio especial. Requiere rare materials (gemas de cueva). Un aldeano asignado como "mage" investiga hechizos nuevos con el tiempo. Tech tree mágico paralelo al tech tree normal.
+
+<h3>5-C Criaturas Fantásticas 🔴 2-3 semanas</h3>
+
+<strong>Lógica:</strong>
+<ul><li><strong>Dragones:</strong> Boss volador. Aparece cada X días. Ataca edificios con fuego. Se puede derrotar con balistas + magia</li>
+<li><strong>Trolls:</strong> Mini-boss terrestre. Más fuerte que bandidos. Puede ser derrotado por milicia fuerte</li>
+<li><strong>Elementales:</strong> Neutrales. Protegen fuentes de magia. Se vuelven hostiles si el jugador recolecta demasiado mana</li>
+</ul>
+<h3>5-D Bosses 🔴 1-2 semanas</h3>
+
+<strong>Lógica:</strong> Enemigos únicos con mecánicas especiales (fases de combate, ataques AoE, debuffs). Rewards: artefactos legendarios.
+
+<h3>5-E Árbol de Investigación Mágico 🟡 3-4 días</h3>
+
+<strong>Lógica:</strong> Paralelo al tech tree de aldea. Nivel 1: hechizos básicos. Nivel 2: encantamientos de armas. Nivel 3: invocaciones.
+
+<h3>5-F Artefactos 🟡 2-3 días</h3>
+
+<strong>Lógica:</strong> Items legendarios equipables: Espada de Fuego (+50% daño + DoT), Escudo Rúnico (bloqueo mágico), Anillo de Cosecha (producción +30%).
+
+<hr>
+
+<h1>═══════════════════════════════════════════════════</h1>
+<h1>FASE 6 — PULIDO Y CONTENIDO ⏳ ~1-2 meses (0%)</h1>
+<h1>═══════════════════════════════════════════════════</h1>
+
+<h2>🎯 ¿Por qué?</h2>
+
+<p>Antes de release, todo necesita PULIDO. Las mecánicas pueden funcionar, pero si los números no están balanceados, la UI no es responsiva, o no hay sonido, el juego no se siente completo.</p>
+
+<h3>6-A Balanceo General 🟡 1 semana</h3>
+<p>Ajustar: costos de edificios, yields de recursos, velocidades de producción, rates de combate. Playtesting extensivo.</p>
+
+<h3>6-B Efectos Visuales Premium 🟡 1 semana</h3>
+<p>Partículas (fuego, humo, polvo), post-process (bloom sutil, vignette), mejorar materiales de edificios.</p>
+
+<h3>6-C Soundtrack Completo 🟡 1 semana</h3>
+<p>Música dinámica: tema de paz, tema de combate, tema de invierno, tema de descubrimiento. Crossfade automático.</p>
+
+<h3>6-D Tutorial Completo 🟡 3-4 días</h3>
+<p>Expandir el tutorial básico de 1.7-B a una campaña tutorial de 15-20 min.</p>
+
+<h3>6-E UX Polish 🟡 1 semana</h3>
+<p>Animaciones de UI (fade in, slide), feedback háptico, sonidos de click, transiciones suaves.</p>
+
+<h3>6-F Localización 🟡 1 semana</h3>
+<p>ES/EN mínimo. Sistema de claves de traducción. Archivos <code>.po</code> o <code>.csv</code>.</p>
+
+<h3>6-G Ganadería 🟡 1-2 semanas</h3>
+<strong>¿Por qué?</strong> Diversifica la economía de comida y añade un sistema de gestión de animales domésticos.
+<ul><li>Ovejas: producen lana (para ropa de invierno)</li>
+<li>Vacas: producen leche + carne</li>
+<li>Pastor: job dedicado, pastorea animales en áreas designadas</li>
+<li>Corral: edificio que protege animales de lobos</li>
+</ul>
+<h3>6-H Comercio Terrestre 🟡 1-2 semanas</h3>
+<strong>¿Por qué?</strong> Antes de la navegación marítima, el comercio terrestre da un sabor de intercambio.
+<ul><li>Caravanas NPC que visitan la aldea periódicamente</li>
+<li>El jugador compra/vende recursos con ellos</li>
+<li>Precios variables basados en oferta/demanda</li>
+</ul><h1>═══════════════════════════════════════════════════</h1>
+<h1>SPRINTS DE EJECUCIÓN FASE 1 + ARQUITECTURA TÉCNICA</h1>
+<h1>═══════════════════════════════════════════════════</h1>
+
+<hr>
+
+<h2>📋 Orden de Ejecución por Sprints (Fase 1)</h2>
+
+<h3>Sprint 1 — Calidad de Vida (1 semana)</h3>
+
+<strong>Objetivo:</strong> Resolver los problemas más críticos de gameplay actual y abrir la cadena de herramientas.
+
+<table><thead><tr><th>#</th><th>Tarea</th><th>ID</th><th>Esfuerzo</th><th>Depende de</th><th>¿Por qué ahora?</th></tr></thead><tbody><tr><td>1</td><td>Balance de IA (umbrales comer/beber)</td><td>1.2-A</td><td>🟢 15 min</td><td>—</td><td>Los aldeanos se mueren de hambre con comida al lado. Es EL bug #1</td></tr>
+<tr><td>2</td><td>Herrería (blacksmith)</td><td>1.3-A</td><td>🟡 1 día</td><td>—</td><td>Cierra la cadena iron_ingot → tools. Sin esto, no hay progresión</td></tr>
+<tr><td>3</td><td>Sistema de herramientas</td><td>1.3-B</td><td>🟡 2 días</td><td>1.3-A</td><td>Da PROPÓSITO a la herrería. Sin consumo de tools, la herrería sobra</td></tr>
+<tr><td>4</td><td>Panel de recursos mejorado</td><td>1.7-A</td><td>🟡 1-2 días</td><td>—</td><td>El jugador necesita ver tendencias para tomar decisiones informadas</td></tr></tbody></table>
+<h3>Sprint 2 — Cadenas y Progresión (1-2 semanas)</h3>
+
+<strong>Objetivo:</strong> Completar todas las cadenas de producción y dar estructura al crecimiento.
+
+<table><thead><tr><th>#</th><th>Tarea</th><th>ID</th><th>Esfuerzo</th><th>Depende de</th><th>¿Por qué ahora?</th></tr></thead><tbody><tr><td>5</td><td>Panadería</td><td>1.3-C</td><td>🟢 1 día</td><td>—</td><td>wheat no tiene uso. Pan es la mejor comida, incentiva farms</td></tr>
+<tr><td>6</td><td>Progresión de aldea</td><td>1.3-E</td><td>🟡 2-3 días</td><td>1.3-A</td><td>Sin tech tree, todo está desbloqueado desde el inicio. Sin arco de progresión</td></tr>
+<tr><td>7</td><td>Pesca</td><td>1.4-B</td><td>🟡 2 días</td><td>—</td><td>Comida renovable infinita. Estabiliza economía de comida</td></tr>
+<tr><td>8</td><td>Caza mejorada</td><td>1.4-C</td><td>🟡 2 días</td><td>—</td><td>Los deers existen pero no son aprovechados como cadena formal</td></tr></tbody></table>
+<h3>Sprint 3 — Experiencia del Jugador (1-2 semanas)</h3>
+
+<strong>Objetivo:</strong> Hacer el juego accesible y dar feedback al jugador.
+
+<table><thead><tr><th>#</th><th>Tarea</th><th>ID</th><th>Esfuerzo</th><th>Depende de</th><th>¿Por qué ahora?</th></tr></thead><tbody><tr><td>9</td><td>Tutorial/Guía</td><td>1.7-B</td><td>🟡 2 días</td><td>—</td><td>Jugador nuevo no sabe qué hacer. Tutorial es la puerta de entrada</td></tr>
+<tr><td>10</td><td>Panel de aldeano detallado</td><td>1.7-D</td><td>🟡 1 día</td><td>—</td><td>Seleccionar aldeano no dice nada útil. Necesitas barras y skills</td></tr>
+<tr><td>11</td><td>Estadísticas acumuladas</td><td>1.7-C</td><td>🟡 1-2 días</td><td>—</td><td>"¿Cuánta madera produje esta temporada?" — Feedback de gestión</td></tr>
+<tr><td>12</td><td>Múltiples saves + thumbnails</td><td>1.6-A/B</td><td>🟢 1 día</td><td>—</td><td>QoL básico. Un solo slot de save es inaceptable</td></tr></tbody></table>
+<h3>Sprint 4 — Inmersión (1-2 semanas)</h3>
+
+<strong>Objetivo:</strong> Darle VIDA al mundo con audio, visuales estacionales y demografía.
+
+<table><thead><tr><th>#</th><th>Tarea</th><th>ID</th><th>Esfuerzo</th><th>Depende de</th><th>¿Por qué ahora?</th></tr></thead><tbody><tr><td>13</td><td>Sonidos ambiente</td><td>1.8-A</td><td>🟡 2 días</td><td>—</td><td>Juego silencioso = juego muerto. Audio es 50% de la inmersión</td></tr>
+<tr><td>14</td><td>Efectos de acción</td><td>1.8-B</td><td>🟡 1-2 días</td><td>—</td><td>Confirma acciones visualmente: hacha, martillo, campana</td></tr>
+<tr><td>15</td><td>Nieve visual</td><td>1.5-A</td><td>🟡 1-2 días</td><td>—</td><td>El invierno se siente pero no se ve. Nieve es impacto visual inmediato</td></tr>
+<tr><td>16</td><td>Nacimiento de aldeanos</td><td>1.2-B</td><td>🟡 2-3 días</td><td>—</td><td>Sin nacimientos, la aldea no crece orgánicamente</td></tr>
+<tr><td>17</td><td>Muerte natural</td><td>1.2-C</td><td>🟢 1 día</td><td>—</td><td>Sin muerte, no hay presión ni tensión a largo plazo</td></tr></tbody></table>
+<hr>
+
+<h2>🏗️ Arquitectura Técnica del Proyecto</h2>
+
+<h3>Estructura de Carpetas (104 scripts)</h3>
+
+<pre><code>scripts/
+<p>├── autoload/              ← 7 Singletons globales</p>
+<p>│   ├── EventLog.gd        ← Historial de eventos</p>
+<p>│   ├── GameManager3D.gd   ← Coordinador maestro</p>
+<p>│   ├── LoadingOverlay.gd  ← UI de carga</p>
+<p>│   ├── ResourceManager.gd ← Pool global de recursos</p>
+<p>│   ├── SaveManager.gd     ← Serialización completa</p>
+<p>│   ├── Services.gd        ← Locator de servicios</p>
+<p>│   └── UITheme.gd         ← Tema visual unificado</p>
+<p>│</p>
+<p>├── buildings/             ← 11 scripts de construcción</p>
+<p>│   ├── BuildPlacement.gd  ← Ghost + validación + collision test</p>
+<p>│   ├── BuildingData3D.gd  ← Catálogo de tipos y costos</p>
+<p>│   ├── BuildingInstance.gd← Instancia individual de edificio</p>
+<p>│   ├── BuildingManager3D.gd ← Coordinador central</p>
+<p>│   ├── BuildingProgressUI.gd ← Barras 3D flotantes</p>
+<p>│   ├── BuildingQueries.gd ← "Almacén más cercano con espacio"</p>
+<p>│   ├── BuildingSerializer.gd ← Save/load de edificios</p>
+<p>│   ├── BuildingVisuals.gd ← Meshes, andamios, opacidad</p>
+<p>│   ├── ConstructionManager.gd ← delivering→building→complete</p>
+<p>│   ├── ConstructionSite.gd ← Datos de un sitio de construcción</p>
+<p>│   ├── PlotPlacement.gd   ← 4 puntos Manor Lords</p>
+<p>│   ├── PlotVisuals.gd     ← Cercas perimetrales</p>
+<p>│   └── RoadPlacement.gd   ← Colocación de caminos</p>
+<p>│</p>
+<p>├── combat/                ← 4 scripts de combate</p>
+<p>│   ├── AlarmSystem.gd     ← Detección + reclutamiento</p>
+<p>│   ├── ArrowProjectile.gd ← Proyectiles de arco</p>
+<p>│   ├── CombatData.gd      ← Stats de armas y armaduras</p>
+<p>│   └── WeaponMeshes.gd    ← Visuales de armas</p>
+<p>│</p>
+<p>├── core/                  ← 4 scripts centrales</p>
+<p>│   ├── EntityTracker.gd   ← Hash espacial O(1)</p>
+<p>│   ├── Main.gd            ← Entry point del juego</p>
+<p>│   ├── MovementUtils.gd   ← Utilidades de movimiento</p>
+<p>│   └── RTSCamera.gd       ← Cámara RTS completa</p>
+<p>│</p>
+<p>├── enemies/               ← 5 scripts de enemigos</p>
+<p>│   ├── Bandit3D.gd        ← IA de bandido individual</p>
+<p>│   ├── BanditManager3D.gd ← Spawn + raids</p>
+<p>│   ├── Wolf3D.gd          ← IA de lobo (8 estados)</p>
+<p>│   ├── WolfManager3D.gd   ← Pools + manadas</p>
+<p>│   └── helpers/WolfCombat.gd ← Lógica de combate lobo</p>
+<p>│</p>
+<p>├── entities/              ← 40+ scripts de entidades (aldeanos + fauna)</p>
+<p>│   ├── Villager3D.gd      ← Aldeano principal</p>
+<p>│   ├── VillagerManager3D.gd ← Lifecycle de población</p>
+<p>│   ├── VillagerNeeds3D.gd ← Necesidades (C++ extension)</p>
+<p>│   ├── Deer3D.gd          ← IA de ciervo</p>
+<p>│   ├── DeerManager3D.gd   ← Pool + manejo de ciervos</p>
+<p>│   ├── ThreatManager.gd   ← Centralización de amenazas</p>
+<p>│   ├── helpers/           ← 6 helpers del aldeano</p>
+<p>│   │   ├── VillagerCombat.gd</p>
+<p>│   │   ├── VillagerDecision.gd</p>
+<p>│   │   ├── VillagerFood.gd</p>
+<p>│   │   ├── VillagerMovement.gd</p>
+<p>│   │   ├── VillagerVisual.gd</p>
+<p>│   │   └── VillagerWork.gd</p>
+<p>│   └── states/            ← 28 state classes</p>
+<p>│       ├── VillagerState.gd (base)</p>
+<p>│       ├── IdleState.gd, WanderingState.gd, ...</p>
+<p>│       └── (28 total — ver detalle en Parte 1)</p>
+<p>│</p>
+<p>├── world/                 ← Scripts de generación de mundo</p>
+<p>│   ├── WorldGenerator3D.gd</p>
+<p>│   ├── WorldTerrain.gd</p>
+<p>│   ├── WorldNoise.gd</p>
+<p>│   ├── WorldRiver.gd</p>
+<p>│   ├── WorldWater.gd</p>
+<p>│   ├── WorldVegetation.gd</p>
+<p>│   ├── WorldAssets.gd</p>
+<p>│   ├── WorldCache.gd</p>
+<p>│   └── WorldMapFog.gd</p>
+<p>│</p>
+<p>└── ui/                    ← Scripts de interfaz</p>
+<p>    ├── HUD, Minimap, BuildMenu, etc.</p>
+</code></pre>
+
+<h3>⚡ Optimizaciones Implementadas (Por qué el juego corre a 60-120 FPS)</h3>
+
+<table><thead><tr><th>Capa</th><th>Optimización</th><th>Impacto</th><th>Cómo funciona</th></tr></thead><tbody><tr><td><strong>GPU</strong></td><td>MultiMesh Batching</td><td>600 draw calls → 1</td><td>Todos los árboles del mismo tipo en un solo MultiMesh</td></tr>
+<tr><td><strong>GPU</strong></td><td>Vertex Shader Wind</td><td>0 CPU para viento</td><td>Sin() wave en vertex shader, no script</td></tr>
+<tr><td><strong>GPU</strong></td><td>Shadow Culling</td><td>~40% GPU savings</td><td>Sombras solo en edificios/personajes, no en naturaleza</td></tr>
+<tr><td><strong>GPU</strong></td><td>Fog Shader 4-octave FBM</td><td>~60% menos noise</td><td>Reducido de 6 a 4 octaves, sin domain warping</td></tr>
+<tr><td><strong>GPU</strong></td><td>Frustum Culling (4×4 chunks)</td><td>Solo renderiza lo visible</td><td>16 chunks independientes con culling automático</td></tr>
+<tr><td><strong>CPU</strong></td><td>Staggered AI (3 frames)</td><td>CPU ÷ 3 para IA</td><td>Solo 1/3 de aldeanos procesan lógica pesada por frame</td></tr>
+<tr><td><strong>CPU</strong></td><td>EntityTracker (Hash Espacial)</td><td>O(1) detección</td><td>Grid-based hash en vez de O(N²) distance checks</td></tr>
+<tr><td><strong>CPU</strong></td><td>Object Pooling (Wolves/Deer)</td><td>0 allocations</td><td>Reciclar entidades en vez de queue_free()</td></tr>
+<tr><td><strong>CPU</strong></td><td>Water Grid Cache O(1)</td><td>Pathfinding sin costo</td><td>PackedByteArray 250×250 precomputado</td></tr>
+<tr><td><strong>CPU</strong></td><td>Fog batch flush</td><td>1 texture update</td><td>Acumular cambios y enviar al GPU en un solo flush</td></tr></tbody></table>
+<hr>
+
+<h2>📊 Resumen Final: Estado Actual vs Meta</h2>
+
+<h3>Fase 1 — Cimientos (~80% completo)</h3>
+
+<table><thead><tr><th>Área</th><th>Completado</th><th>Pendiente clave</th></tr></thead><tbody><tr><td>🌍 Mundo Procedural</td><td>10/10 sistemas</td><td>Cuevas, POIs</td></tr>
+<tr><td>🧑 IA Aldeanos</td><td>28 states, 6 helpers, necesidades, traits</td><td>Balance umbrales, nacimiento, muerte</td></tr>
+<tr><td>🏗️ Construcción</td><td>18 edificios, 4 fases, parcelas</td><td>Herrería, herramientas, panadería, mercado, tech tree</td></tr>
+<tr><td>📦 Recursos</td><td>7 materiales, 10 comidas, 4 cultivos</td><td>tools, pesca, caza formal</td></tr>
+<tr><td>🌦️ Clima</td><td>Día/noche, 4 estaciones, warmth</td><td>Nieve visual, ríos congelados</td></tr>
+<tr><td>💾 Save/Load</td><td>Completo (1 slot)</td><td>Multi-save, thumbnails</td></tr>
+<tr><td>📱 UI</td><td>HUD, minimapa, build menu, cámara RTS</td><td>Recursos mejorado, tutorial, stats, panel aldeano</td></tr>
+<tr><td>🔊 Audio</td><td>0%</td><td>Todo pendiente (ambiente, efectos, música)</td></tr></tbody></table>
+<h3>Fase 2 — Combate (~50% completo)</h3>
+
+<table><thead><tr><th>Completado</th><th>Pendiente</th></tr></thead><tbody><tr><td>5 armas, 3 armaduras, ArrowProjectile</td><td>Raids escalados</td></tr>
+<tr><td>AlarmSystem, MilitiaState, WatchmanState</td><td>Muros de piedra</td></tr>
+<tr><td>Wolf3D (8 estados, pack hunting)</td><td>Puertas</td></tr>
+<tr><td>Bandit3D (raids, destrucción)</td><td>Balista/Catapulta</td></tr>
+<tr><td>EntityTracker O(1)</td><td>Asedio (ariete, escaleras)</td></tr>
+<tr><td>Empalizada 80 HP, Cuartel, Torre vigía</td><td>—</td></tr></tbody></table>
+<h3>Fases 3-6 — 0% completo</h3>
+
+<p>Todo por implementar. Orden estricto: Fase 3 (Mar) → Fase 4 (Multi-isla, depende de tener barcos) → Fase 5 (Fantasía, depende de tener combate maduro) → Fase 6 (Pulido, siempre al final).</p>
+
+<hr>
+
+<h2>🕐 Estimación Total de Tiempo</h2>
+
+<table><thead><tr><th>Fase</th><th>Estimación</th><th>Prerequisitos</th></tr></thead><tbody><tr><td>Fase 1 (completar)</td><td>~4-6 semanas (4 sprints)</td><td>—</td></tr>
+<tr><td>Fase 2 (completar)</td><td>~3-4 semanas</td><td>Fase 1 completa</td></tr>
+<tr><td>Fase 3</td><td>~8-12 semanas</td><td>Fase 2 completa</td></tr>
+<tr><td>Fase 4</td><td>~8-12 semanas</td><td>Fase 3 completa</td></tr>
+<tr><td>Fase 5</td><td>~8-12 semanas</td><td>Fase 2 completa (mín)</td></tr>
+<tr><td>Fase 6</td><td>~4-8 semanas</td><td>Todo lo demás</td></tr>
+<tr><td><strong>TOTAL ESTIMADO</strong></td><td><strong>~8-12 meses</strong></td><td>—</td></tr></tbody></table>
+</body>
+</html>
