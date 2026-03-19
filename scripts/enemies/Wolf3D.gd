@@ -729,7 +729,7 @@ func _start_roaming() -> void:
 			if not is_finite(_target_pos.y):
 				continue
 			# Evitar montañas/colinas altas
-			if "hill_height" in _world and _target_pos.y > _world.hill_height * 0.65:
+			if "max_height" in _world and _target_pos.y > _world.max_height * 0.35:
 				continue
 		found_valid = true
 		break

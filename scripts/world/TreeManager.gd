@@ -112,10 +112,9 @@ func _initialize_tree_data() -> void:
 			
 			# Determinar tipo según posición (bioma)
 			var wood_type: WoodType
-			if _world.has_method("_get_biome"):
-				var biome = _world._get_biome(pos.x, pos.z)
-				# Bioma PINE_FOREST o HIGHLANDS → pino
-				if biome == 2 or biome == 3: # PINE_FOREST, HIGHLANDS
+			if _world.has_method("get_biome_at"):
+				var biome: String = _world.get_biome_at(pos)
+				if biome == "forest" or biome == "highlands":
 					wood_type = WoodType.PINE
 				else:
 					wood_type = WoodType.OAK if randf() > 0.25 else WoodType.BIRCH
