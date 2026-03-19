@@ -440,36 +440,6 @@ func spawn_villager(pos: Vector3) -> CharacterBody3D:
 	return villager
 
 
-func debug_spawn_many(count: int = 100) -> void:
-	"""🐛 DEBUG: Spawnear N aldeanos en círculo alrededor del campamento."""
-	if OS.is_debug_build():
-		print("[DEBUG] 🧪 Spawneando %d aldeanos de prueba..." % count)
-	for i in count:
-		var angle: float = (float(i) / count) * TAU
-		var radius: float = randf_range(5.0, 30.0)
-		var pos := Vector3(
-			_camp_pos.x + cos(angle) * radius,
-			_camp_pos.y,
-			_camp_pos.z + sin(angle) * radius
-		)
-		if _world:
-			pos.y = _world.get_height(pos.x, pos.z)
-		spawn_villager(pos)
-	if OS.is_debug_build():
-		print("[DEBUG] ✅ %d aldeanos spawneados (total: %d)" % [count, villagers.size()])
-
-
-func debug_lod_stats() -> void:
-	"""🐛 DEBUG: Imprimir estadísticas de LOD."""
-	var counts: Array[int] = [0, 0, 0]
-	for v in villagers:
-		if not is_instance_valid(v) or not v.is_alive: continue
-		var lod: int = clampi(v._lod_level, 0, 2)
-		counts[lod] += 1
-	if OS.is_debug_build():
-		print("[LOD Stats] 📊 LOD0(full): %d | LOD1(sway): %d | LOD2(invis): %d | Total: %d | FPS: %.0f" % [
-			counts[0], counts[1], counts[2], villagers.size(), _fps_average])
-
 
 func _get_unique_name() -> String:
 	"""Obtener un nombre no repetido, con sufijo numérico si se agotan."""

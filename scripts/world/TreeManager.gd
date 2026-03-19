@@ -84,6 +84,10 @@ func initialize() -> void:
 
 
 func _load_stump_assets() -> void:
+	# TODO: Agregar modelos de tocón (tree_stump.glb) al proyecto para que
+	#       aparezca un tocón visual después de talar un árbol.
+	#       Mientras no existan, _stump_scenes queda vacío y el sistema
+	#       funciona correctamente sin visual de tocón.
 	var kp: String = "res://assets/kenney/"
 	for asset_name in ["tree_stump.glb", "tree_stumpOld.glb"]:
 		var path: String = kp + asset_name

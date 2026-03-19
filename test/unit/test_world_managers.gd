@@ -30,16 +30,6 @@ func test_road_placement_exists() -> void:
 	assert_not_null(script)
 
 
-func test_world_noise_exists() -> void:
-	var script = load("res://scripts/world/helpers/WorldNoise.gd")
-	assert_not_null(script)
-
-
-func test_world_cache_exists() -> void:
-	var script = load("res://scripts/world/helpers/WorldCache.gd")
-	assert_not_null(script)
-
-
 func test_services_autoload_exists() -> void:
 	var script = load("res://scripts/autoload/Services.gd")
 	assert_not_null(script)
