@@ -5,12 +5,12 @@ extends GutTest
 
 
 func test_deer_script_exists() -> void:
-	var script = load("res://scripts/entities/Deer3D.gd")
+	var script = load("res://scripts/entities/wildlife/Deer3D.gd")
 	assert_not_null(script, "Deer3D.gd debe existir")
 
 
 func test_deer_manager_script_exists() -> void:
-	var script = load("res://scripts/entities/DeerManager3D.gd")
+	var script = load("res://scripts/entities/wildlife/DeerManager3D.gd")
 	assert_not_null(script, "DeerManager3D.gd debe existir")
 
 
@@ -30,5 +30,5 @@ func test_bandit_manager_script_exists() -> void:
 
 
 func test_threat_manager_script_exists() -> void:
-	var script = load("res://scripts/entities/ThreatManager.gd")
+	var script = load("res://scripts/combat/ThreatManager.gd")
 	assert_not_null(script, "ThreatManager.gd debe existir")

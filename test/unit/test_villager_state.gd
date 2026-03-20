@@ -21,7 +21,7 @@ func test_state_files_exist() -> void:
 	]
 	# Intentar cargar cada script para verificar que compila
 	for state_name in expected_states:
-		var path: String = "res://scripts/entities/states/%s.gd" % state_name
+		var path: String = "res://scripts/entities/villagers/states/%s.gd" % state_name
 		var script = load(path)
 		assert_not_null(script, "Estado '%s' debe existir en %s" % [state_name, path])
 
@@ -49,7 +49,7 @@ func test_watchman_uses_absolute_y_not_additive() -> void:
 	Causa: Y += _tower_top_y sumaba a posición ya elevada.
 	Fix: usar Y = base_y + _tower_top_y (absoluto desde terreno)."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/WatchmanState.gd")
+		"res://scripts/entities/villagers/states/WatchmanState.gd")
 	# NO debe tener Y += _tower_top_y (acumulativo)
 	assert_false(script_text.contains("position.y += _tower_top_y"),
 		"NO debe usar Y += (acumulativo) — debe usar Y = base + tower")
@@ -61,6 +61,6 @@ func test_watchman_uses_absolute_y_not_additive() -> void:
 func test_watchman_enter_uses_terrain_height() -> void:
 	"""enter() debe calcular _original_y desde el terreno, no de la posición actual."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/WatchmanState.gd")
+		"res://scripts/entities/villagers/states/WatchmanState.gd")
 	assert_true(script_text.contains("get_height"),
 		"enter() debe usar get_height para calcular _original_y del terreno")

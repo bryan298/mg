@@ -9,7 +9,7 @@ const BD = preload("res://scripts/buildings/BuildingData3D.gd")
 # Preload en vez de load() (siempre se necesitan)
 const _CMClass = preload("res://scripts/buildings/ConstructionManager.gd")
 const _PUIClass = preload("res://scripts/buildings/BuildingProgressUI.gd")
-const _IdleStateClass = preload("res://scripts/entities/states/IdleState.gd")
+const _IdleStateClass = preload("res://scripts/entities/villagers/states/IdleState.gd")
 const _PlotVisuals = preload("res://scripts/buildings/PlotVisuals.gd")
 const _FoodDB = preload("res://scripts/food/FoodDatabase3D.gd")
 

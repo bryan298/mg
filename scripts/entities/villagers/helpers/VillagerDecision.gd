@@ -2,7 +2,7 @@ class_name VillagerDecision
 extends RefCounted
 
 # Preload en vez de load() por frame — evita micro-overhead
-const _FetchHomeScript = preload("res://scripts/entities/states/FetchingHomeState.gd")
+const _FetchHomeScript = preload("res://scripts/entities/villagers/states/FetchingHomeState.gd")
 
 var v: Villager3D # Referencia a Villager3D (tipado para autocompletado)
 var _bm: Node = null # Cache BuildingManager

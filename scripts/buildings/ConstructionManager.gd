@@ -9,7 +9,7 @@ var _gm: Node = null  # Cache GameManager
 var _vm: Node = null   # Cache VillagerManager
 
 # Preload en vez de load() cada vez
-const _IdleStateClass = preload("res://scripts/entities/states/IdleState.gd")
+const _IdleStateClass = preload("res://scripts/entities/villagers/states/IdleState.gd")
 
 
 func _init(building_manager: Node3D) -> void:

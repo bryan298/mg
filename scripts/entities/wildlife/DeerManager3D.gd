@@ -5,7 +5,7 @@ extends Node
 ##  de pradera. Más en primavera/verano, menos en invierno.
 ## ═══════════════════════════════════════════════════════════
 
-const DEER_SCRIPT = preload("res://scripts/entities/Deer3D.gd")
+const DEER_SCRIPT = preload("res://scripts/entities/wildlife/Deer3D.gd")
 
 var _world: Node3D = null
 var _gm: Node = null

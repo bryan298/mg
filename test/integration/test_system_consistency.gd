@@ -44,7 +44,7 @@ func test_all_jobs_create_valid_state_class() -> void:
 	for job in job_to_state:
 		assert_true(JobRegistry.is_valid_job(job), "Job '%s' debe ser válido" % job)
 		var state_name: String = job_to_state[job]
-		var path: String = "res://scripts/entities/states/%s.gd" % state_name
+		var path: String = "res://scripts/entities/villagers/states/%s.gd" % state_name
 		var script = load(path)
 		assert_not_null(script, "Estado '%s' debe existir para job '%s'" % [state_name, job])
 

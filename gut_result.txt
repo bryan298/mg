@@ -184,16 +184,16 @@ res://test/unit/test_charcoal_kiln.gd
 * test_storehouse_stores_charcoal
 * test_storehouse_accepts_charcoal
 [33m    1 Orphans[0m
-[33m        * [<Node#156531429001>][0m
+[33m        * [<Node#157303180937>][0m
 * test_camp_does_not_accept_charcoal
 [33m    1 Orphans[0m
-[33m        * [<Node#156632092301>][0m
+[33m        * [<Node#157403844237>][0m
 * test_granary_does_not_accept_charcoal
 [33m    1 Orphans[0m
-[33m        * [<Node#156732755601>][0m
+[33m        * [<Node#157504507537>][0m
 * test_house_does_not_accept_charcoal
 [33m    1 Orphans[0m
-[33m        * [<Node#156833418901>][0m
+[33m        * [<Node#157605170837>][0m
 * test_stockpile_threshold
 * test_wood_cap_matches_catalog
 * test_carry_amount_divides_stockpile
@@ -586,32 +586,32 @@ res://test/unit/test_resource_manager.gd
 * test_legacy_food_key_migrated
 * test_add_resource_deposits_in_building
 [33m    1 Orphans[0m
-[33m        * [<Node#195605565486>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#196293431333>(test_resource_manager.gd/MockBuildingManager)][0m
 * test_add_resource_respects_cap
 [33m    1 Orphans[0m
-[33m        * [<Node#195840446265>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#196528312438>(test_resource_manager.gd/MockBuildingManager)][0m
 * test_add_resource_overflows_to_second_building
 [33m    1 Orphans[0m
-[33m        * [<Node#196075327598>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#196763193465>(test_resource_manager.gd/MockBuildingManager)][0m
 * test_add_resource_no_building_manager
 * test_spend_resource_success
 [33m    1 Orphans[0m
-[33m        * [<Node#196511535224>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#197199401092>(test_resource_manager.gd/MockBuildingManager)][0m
 * test_spend_resource_insufficient
 [33m    1 Orphans[0m
-[33m        * [<Node#196729639035>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#197417504903>(test_resource_manager.gd/MockBuildingManager)][0m
 * test_spend_across_buildings
 [33m    1 Orphans[0m
-[33m        * [<Node#196947742846>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#197635608714>(test_resource_manager.gd/MockBuildingManager)][0m
 * test_has_resources_true
 [33m    1 Orphans[0m
-[33m        * [<Node#197199401091>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#197887266959>(test_resource_manager.gd/MockBuildingManager)][0m
 * test_has_resources_false
 [33m    1 Orphans[0m
-[33m        * [<Node#197417504905>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#198105370773>(test_resource_manager.gd/MockBuildingManager)][0m
 * test_has_resources_empty_cost
 [33m    1 Orphans[0m
-[33m        * [<Node#197618831500>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#198306697368>(test_resource_manager.gd/MockBuildingManager)][0m
 * test_food_types_includes_common_foods
 * test_wood_is_not_food
 [33m9 orphans[0m
@@ -656,10 +656,10 @@ res://test/unit/test_sawmill.gd
 * test_storehouse_stores_planks
 * test_storehouse_accepts_planks
 [33m    1 Orphans[0m
-[33m        * [<Node#201561477322>][0m
+[33m        * [<Node#202249343190>][0m
 * test_camp_does_not_accept_planks
 [33m    1 Orphans[0m
-[33m        * [<Node#201662140622>][0m
+[33m        * [<Node#202350006490>][0m
 * test_recipe_produces_more_than_consumes
 * test_sawyer_find_storage_only_storehouse
 * test_sawyer_not_schedule_protected
@@ -690,10 +690,10 @@ res://test/unit/test_smelter.gd
 * test_storehouse_stores_iron_ingot
 * test_storehouse_accepts_iron_ingot
 [33m    1 Orphans[0m
-[33m        * [<Node#202937209081>][0m
+[33m        * [<Node#203625074949>][0m
 * test_camp_does_not_accept_iron_ingot
 [33m    1 Orphans[0m
-[33m        * [<Node#203037872381>][0m
+[33m        * [<Node#203725738249>][0m
 * test_smelter_needs_both_inputs
 * test_full_chain_resources_exist
 * test_smelter_find_storage_only_storehouse
@@ -858,6 +858,15 @@ res://test/unit/world/test_day_night_cycle_3d.gd
 [1m1/1 passed.
 [0m[4m
 
+res://test/unit/world/test_decorations.gd
+[0m* test_cloud_decoration_exists
+* test_tree_decoration_exists
+* test_grass_decoration_exists
+* test_beach_decoration_exists
+* test_lake_decoration_exists
+[1m5/5 passed.
+[0m[4m
+
 res://test/unit/world/test_nav_mesh_generator.gd
 [0m* test_navmesh_script_exists
 * test_navmesh_constants_and_cell_size
@@ -868,13 +877,13 @@ res://test/unit/world/test_rock_manager.gd
 [0m* test_storehouse_stores_iron_ore
 * test_storehouse_accepts_iron_ore
 [33m    1 Orphans[0m
-[33m        * [<Node#211896242709>][0m
+[33m        * [<Node#214463156794>][0m
 * test_camp_does_not_accept_iron_ore
 [33m    1 Orphans[0m
-[33m        * [<Node#211996906009>][0m
+[33m        * [<Node#214563820094>][0m
 * test_granary_does_not_accept_iron_ore
 [33m    1 Orphans[0m
-[33m        * [<Node#212097569309>][0m
+[33m        * [<Node#214664483394>][0m
 * test_miner_hut_stores_iron_ore
 * test_miner_hut_still_stores_stone
 * test_iron_mineral_type_exists
@@ -1041,7 +1050,7 @@ res://test/integration/test_system_consistency.gd
 * test_all_jobs_create_valid_state_class
 * test_building_storage_matches_building_accepts
 [33m    1 Orphans[0m
-[33m        * [<Node#224244273820>][0m
+[33m        * [<Node#226878296760>][0m
 * test_weapon_unlock_buildings_exist
 * test_armor_unlock_buildings_exist
 * test_housing_buildings_provide_housing
@@ -1199,52 +1208,52 @@ res://test/integration/test_villager_life_sim.gd
 [33m==============================================[0m
 test_charcoal_kiln.gd
     - test_storehouse_accepts_charcoal
-[33m        * [<Node#156531429001>][0m
+[33m        * [<Node#157303180937>][0m
     - test_camp_does_not_accept_charcoal
-[33m        * [<Node#156632092301>][0m
+[33m        * [<Node#157403844237>][0m
     - test_granary_does_not_accept_charcoal
-[33m        * [<Node#156732755601>][0m
+[33m        * [<Node#157504507537>][0m
     - test_house_does_not_accept_charcoal
-[33m        * [<Node#156833418901>][0m
+[33m        * [<Node#157605170837>][0m
 test_resource_manager.gd
     - test_add_resource_deposits_in_building
-[33m        * [<Node#195605565486>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#196293431333>(test_resource_manager.gd/MockBuildingManager)][0m
     - test_add_resource_respects_cap
-[33m        * [<Node#195840446265>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#196528312438>(test_resource_manager.gd/MockBuildingManager)][0m
     - test_add_resource_overflows_to_second_building
-[33m        * [<Node#196075327598>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#196763193465>(test_resource_manager.gd/MockBuildingManager)][0m
     - test_spend_resource_success
-[33m        * [<Node#196511535224>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#197199401092>(test_resource_manager.gd/MockBuildingManager)][0m
     - test_spend_resource_insufficient
-[33m        * [<Node#196729639035>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#197417504903>(test_resource_manager.gd/MockBuildingManager)][0m
     - test_spend_across_buildings
-[33m        * [<Node#196947742846>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#197635608714>(test_resource_manager.gd/MockBuildingManager)][0m
     - test_has_resources_true
-[33m        * [<Node#197199401091>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#197887266959>(test_resource_manager.gd/MockBuildingManager)][0m
     - test_has_resources_false
-[33m        * [<Node#197417504905>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#198105370773>(test_resource_manager.gd/MockBuildingManager)][0m
     - test_has_resources_empty_cost
-[33m        * [<Node#197618831500>(test_resource_manager.gd/MockBuildingManager)][0m
+[33m        * [<Node#198306697368>(test_resource_manager.gd/MockBuildingManager)][0m
 test_sawmill.gd
     - test_storehouse_accepts_planks
-[33m        * [<Node#201561477322>][0m
+[33m        * [<Node#202249343190>][0m
     - test_camp_does_not_accept_planks
-[33m        * [<Node#201662140622>][0m
+[33m        * [<Node#202350006490>][0m
 test_smelter.gd
     - test_storehouse_accepts_iron_ingot
-[33m        * [<Node#202937209081>][0m
+[33m        * [<Node#203625074949>][0m
     - test_camp_does_not_accept_iron_ingot
-[33m        * [<Node#203037872381>][0m
+[33m        * [<Node#203725738249>][0m
 test_rock_manager.gd
     - test_storehouse_accepts_iron_ore
-[33m        * [<Node#211896242709>][0m
+[33m        * [<Node#214463156794>][0m
     - test_camp_does_not_accept_iron_ore
-[33m        * [<Node#211996906009>][0m
+[33m        * [<Node#214563820094>][0m
     - test_granary_does_not_accept_iron_ore
-[33m        * [<Node#212097569309>][0m
+[33m        * [<Node#214664483394>][0m
 test_system_consistency.gd
     - test_building_storage_matches_building_accepts
-[33m        * [<Node#224244273820>][0m
+[33m        * [<Node#226878296760>][0m
 
 
 [33m==============================================
@@ -1255,12 +1264,12 @@ Totals
 ------
 Warnings             20
 
-Scripts              44
-Tests               698
-Passing Tests       698
-Asserts            2425
+Scripts              45
+Tests               703
+Passing Tests       703
+Asserts            2430
 Orphans              21
-Time              5.357s
+Time              5.442s
 
 
 [32m---- All tests passed! ----

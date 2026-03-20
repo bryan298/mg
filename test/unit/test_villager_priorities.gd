@@ -178,11 +178,11 @@ func test_hard_worker_minimum_social_chance() -> void:
 # ═══ DECISION SCRIPT STRUCTURE ═══
 
 func test_decision_script_compiles() -> void:
-	var script = load("res://scripts/entities/helpers/VillagerDecision.gd")
+	var script = load("res://scripts/entities/villagers/helpers/VillagerDecision.gd")
 	assert_not_null(script, "VillagerDecision.gd debe compilar sin errores")
 
 func test_decision_has_decide_action_method() -> void:
-	var script = load("res://scripts/entities/helpers/VillagerDecision.gd")
+	var script = load("res://scripts/entities/villagers/helpers/VillagerDecision.gd")
 	assert_not_null(script, "Script debe existir")
 	# Verificar que tiene el método decide_action
 	var methods: Array = []
@@ -192,7 +192,7 @@ func test_decision_has_decide_action_method() -> void:
 		"VillagerDecision debe tener método decide_action()")
 
 func test_decision_has_find_building_with_food() -> void:
-	var script = load("res://scripts/entities/helpers/VillagerDecision.gd")
+	var script = load("res://scripts/entities/villagers/helpers/VillagerDecision.gd")
 	assert_not_null(script)
 	var methods: Array = []
 	for m in script.get_script_method_list():

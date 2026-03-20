@@ -8,27 +8,27 @@ extends GutTest
 # ═══ DECISION SCRIPTS EXIST ═══
 
 func test_decision_helper_exists() -> void:
-	var script = load("res://scripts/entities/helpers/VillagerDecision.gd")
+	var script = load("res://scripts/entities/villagers/helpers/VillagerDecision.gd")
 	assert_not_null(script, "VillagerDecision.gd debe existir")
 
 
 func test_food_helper_exists() -> void:
-	var script = load("res://scripts/entities/helpers/VillagerFood.gd")
+	var script = load("res://scripts/entities/villagers/helpers/VillagerFood.gd")
 	assert_not_null(script, "VillagerFood.gd debe existir")
 
 
 func test_movement_helper_exists() -> void:
-	var script = load("res://scripts/entities/helpers/VillagerMovement.gd")
+	var script = load("res://scripts/entities/villagers/helpers/VillagerMovement.gd")
 	assert_not_null(script, "VillagerMovement.gd debe existir")
 
 
 func test_combat_helper_exists() -> void:
-	var script = load("res://scripts/entities/helpers/VillagerCombat.gd")
+	var script = load("res://scripts/entities/villagers/helpers/VillagerCombat.gd")
 	assert_not_null(script, "VillagerCombat.gd debe existir")
 
 
 func test_work_helper_exists() -> void:
-	var script = load("res://scripts/entities/helpers/VillagerWork.gd")
+	var script = load("res://scripts/entities/villagers/helpers/VillagerWork.gd")
 	assert_not_null(script, "VillagerWork.gd debe existir")
 
 
@@ -36,11 +36,11 @@ func test_work_helper_exists() -> void:
 
 func test_all_helpers_load_without_error() -> void:
 	var helpers: Array = [
-		"res://scripts/entities/helpers/VillagerDecision.gd",
-		"res://scripts/entities/helpers/VillagerFood.gd",
-		"res://scripts/entities/helpers/VillagerMovement.gd",
-		"res://scripts/entities/helpers/VillagerCombat.gd",
-		"res://scripts/entities/helpers/VillagerWork.gd",
+		"res://scripts/entities/villagers/helpers/VillagerDecision.gd",
+		"res://scripts/entities/villagers/helpers/VillagerFood.gd",
+		"res://scripts/entities/villagers/helpers/VillagerMovement.gd",
+		"res://scripts/entities/villagers/helpers/VillagerCombat.gd",
+		"res://scripts/entities/villagers/helpers/VillagerWork.gd",
 	]
 	for path in helpers:
 		var script = load(path)
@@ -54,7 +54,7 @@ func test_work_priority_before_home_stocking() -> void:
 	Bug: carboneros/aserradores nunca trabajaban porque P4 (abastecer casa)
 	se evaluaba antes de P4.5 (trabajo), y la casa siempre necesitaba algo."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/helpers/VillagerDecision.gd")
+		"res://scripts/entities/villagers/helpers/VillagerDecision.gd")
 	assert_true(script_text.length() > 0, "VillagerDecision.gd debe ser legible")
 	
 	# JobRegistry.create_work_state debe aparecer ANTES de FetchHomeScript.new
@@ -73,7 +73,7 @@ func test_home_stocking_wood_source() -> void:
 	"""Al abastecer leña en casa, VillagerDecision debe buscar un storehouse o camp.
 	El aldeano camina a un edificio fuente, NO recoge pilas del suelo."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/helpers/VillagerDecision.gd")
+		"res://scripts/entities/villagers/helpers/VillagerDecision.gd")
 	# Para leña: busca primero storehouse, luego camp como fallback
 	var wood_section: int = script_text.find("# 3. Leña")
 	assert_true(wood_section > 0, "Debe existir sección '# 3. Leña' en VillagerDecision")
@@ -85,7 +85,7 @@ func test_home_stocking_wood_source() -> void:
 func test_home_stocking_food_source() -> void:
 	"""Al abastecer comida en casa, VillagerDecision busca granary o camp."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/helpers/VillagerDecision.gd")
+		"res://scripts/entities/villagers/helpers/VillagerDecision.gd")
 	# Buscar que en algún lugar se busca granary para comida
 	assert_true(script_text.contains("granary"),
 		"VillagerDecision debe buscar granary para abastecimiento de comida")
@@ -94,7 +94,7 @@ func test_home_stocking_food_source() -> void:
 func test_sleep_priority_before_work() -> void:
 	"""P0 (dormir) debe evaluarse ANTES que P4 (trabajo)."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/helpers/VillagerDecision.gd")
+		"res://scripts/entities/villagers/helpers/VillagerDecision.gd")
 	var sleep_pos: int = script_text.find("PRIORIDAD 0")
 	var work_pos: int = script_text.find("PRIORIDAD 4")
 	assert_true(sleep_pos > 0 and work_pos > 0, "Deben existir prioridades 0 y 4")
@@ -104,7 +104,7 @@ func test_sleep_priority_before_work() -> void:
 func test_construction_priority_after_home_stocking() -> void:
 	"""Abastecer casa debe evaluarse ANTES de construcción."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/helpers/VillagerDecision.gd")
+		"res://scripts/entities/villagers/helpers/VillagerDecision.gd")
 	# FetchHomeScript.new debe aparecer ANTES de ConstructionState.new
 	var home_pos: int = script_text.find("_FetchHomeScript.new")
 	var build_pos: int = script_text.find("ConstructionState.new")
@@ -134,7 +134,7 @@ func test_production_state_scripts_compile() -> void:
 		"CharcoalBurnerState", "SawyerState", "SmelterState"
 	]
 	for state_name in craft_states:
-		var path: String = "res://scripts/entities/states/%s.gd" % state_name
+		var path: String = "res://scripts/entities/villagers/states/%s.gd" % state_name
 		var script = load(path)
 		assert_not_null(script, "Estado '%s' debe existir y compilar" % state_name)
 
@@ -142,7 +142,7 @@ func test_production_state_scripts_compile() -> void:
 func test_smelter_find_storage_only_storehouse() -> void:
 	"""SmelterState debe buscar recursos SOLO en storehouse."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/SmelterState.gd")
+		"res://scripts/entities/villagers/states/SmelterState.gd")
 	assert_true(script_text.contains('b.type != "storehouse": continue'),
 		"Smelter debe filtrar SOLO por storehouse")
 	assert_false(script_text.contains('b.type != "storehouse" and b.type != "camp"'),
@@ -154,7 +154,7 @@ func test_smelter_find_storage_only_storehouse() -> void:
 func test_fetching_home_food_only_from_granary_or_camp() -> void:
 	"""FetchingHomeState toma comida SOLO de granary o camp."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/FetchingHomeState.gd")
+		"res://scripts/entities/villagers/states/FetchingHomeState.gd")
 	assert_true(script_text.contains('"camp", "granary"') or
 		script_text.contains('"granary", "camp"'),
 		"FetchingHomeState debe buscar comida en camp y granary")
@@ -163,7 +163,7 @@ func test_fetching_home_food_only_from_granary_or_camp() -> void:
 func test_fetching_home_water_from_well() -> void:
 	"""FetchingHomeState: Agua viene del pozo (fuente infinita)."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/FetchingHomeState.gd")
+		"res://scripts/entities/villagers/states/FetchingHomeState.gd")
 	assert_true(script_text.contains("fuente infinita"),
 		"FetchingHome debe tratar agua como fuente infinita del pozo")
 
@@ -175,7 +175,7 @@ func test_watchman_blocked_from_home_stocking() -> void:
 	El vigía SOLO puede: dormir, comer, beber, vigilar. NADA MÁS.
 	Fix: P1.5 tiene un else-return que bloquea caer a P4.5."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/helpers/VillagerDecision.gd")
+		"res://scripts/entities/villagers/helpers/VillagerDecision.gd")
 	# Verificar que hay un return explícito para bloquear vigías
 	assert_true(script_text.contains("NUNCA abastece casa"),
 		"P1.5 debe documentar que vigía NUNCA abastece casa")
@@ -189,7 +189,7 @@ func test_watchman_blocked_from_home_stocking() -> void:
 func test_watchman_excluded_from_p45() -> void:
 	"""P4.5 (abastecer casa) debe excluir vigías explícitamente."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/helpers/VillagerDecision.gd")
+		"res://scripts/entities/villagers/helpers/VillagerDecision.gd")
 	# Buscar que 'watchman' aparece en el contexto de abastecer casa
 	# (debe haber un check de watchman antes del primer _FetchHomeScript.new)
 	var watch_check: int = script_text.find('job == "watchman": pass')
@@ -203,7 +203,7 @@ func test_watchman_excluded_from_p45() -> void:
 func test_watchman_priority_order() -> void:
 	"""P1.5 (vigía) debe evaluarse ANTES de P4.5 (abastecer casa)."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/helpers/VillagerDecision.gd")
+		"res://scripts/entities/villagers/helpers/VillagerDecision.gd")
 	var watch_pos: int = script_text.find("PRIORIDAD 1.5")
 	var home_pos: int = script_text.find("PRIORIDAD 4.5")
 	assert_true(watch_pos > 0 and home_pos > 0,

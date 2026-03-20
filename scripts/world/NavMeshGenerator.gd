@@ -157,7 +157,45 @@ func _generate_navmesh() -> void:
 ##  API — Para actualizar navmesh cuando se construyen edificios
 ## ═══════════════════════════════════════════════════════════
 
-func invalidate_area(_center: Vector3, _radius: float) -> void:
-	"""Marcar un área como invalidada (para re-bake parcial).
-	TODO: Implementar re-bake parcial cuando se coloquen edificios."""
-	pass
+func invalidate_area(center: Vector3, radius: float) -> void:
+	"""Corta un agujero en el NavMesh borrando los polígonos bajo un nuevo edificio."""
+	if not is_instance_valid(_nav_region) or not _nav_region.navigation_mesh:
+		return
+		
+	var start_time: float = Time.get_ticks_msec()
+	var nav_mesh: NavigationMesh = _nav_region.navigation_mesh
+	
+	var r_sq: float = radius * radius
+	var old_polygons_count: int = nav_mesh.get_polygon_count()
+	
+	var old_verts := nav_mesh.vertices
+	var new_polygons: Array[PackedInt32Array] = []
+	var removed: int = 0
+	
+	# Filtrar polígonos que queden dentro del radio invalidado
+	for i in range(old_polygons_count):
+		var poly := nav_mesh.get_polygon(i)
+		var center_poly := Vector3.ZERO
+		for v_idx in poly:
+			center_poly += old_verts[v_idx]
+		center_poly /= poly.size()
+		
+		# Comparar distancia ignorando el eje Y
+		var dist_sq: float = Vector2(center_poly.x, center_poly.z).distance_squared_to(Vector2(center.x, center.z))
+		
+		if dist_sq > r_sq:
+			new_polygons.append(poly)
+		else:
+			removed += 1
+			
+	if removed > 0:
+		nav_mesh.clear_polygons()
+		for poly in new_polygons:
+			nav_mesh.add_polygon(poly)
+			
+		# Notificar al NavigationServer la actualización obligándole a re-procesarlo
+		_nav_region.navigation_mesh = nav_mesh
+		
+		if OS.is_debug_build():
+			print("[NavMesh] 🚧 Re-bake parcial: Removidos %d polígonos en R:%.1f (%.0fms)" % [
+				removed, radius, Time.get_ticks_msec() - start_time])

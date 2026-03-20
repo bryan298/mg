@@ -1,7 +1,7 @@
 class_name WalkingHomeState
 extends VillagerState
 
-const _FetchHomeScript = preload("res://scripts/entities/states/FetchingHomeState.gd")
+const _FetchHomeScript = preload("res://scripts/entities/villagers/states/FetchingHomeState.gd")
 
 func get_state_name() -> String: return "WALKING_HOME"
 func get_state_enum() -> int: return villager.State.WALKING_HOME

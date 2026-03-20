@@ -179,7 +179,7 @@ func test_stone_house_has_more_storage_than_hut() -> void:
 # ═══ DESIGN VERIFICATION — SOURCE CODE ═══
 
 func test_decision_script_has_hunger_thresholds() -> void:
-	var script: GDScript = load("res://scripts/entities/helpers/VillagerDecision.gd")
+	var script: GDScript = load("res://scripts/entities/villagers/helpers/VillagerDecision.gd")
 	var source: String = script.source_code
 	assert_true(source.contains("hunger_threshold"),
 		"VillagerDecision debe tener hunger_threshold")
@@ -187,7 +187,7 @@ func test_decision_script_has_hunger_thresholds() -> void:
 		"VillagerDecision debe tener energy_rest_threshold")
 
 func test_decision_priority_order_in_source() -> void:
-	var script: GDScript = load("res://scripts/entities/helpers/VillagerDecision.gd")
+	var script: GDScript = load("res://scripts/entities/villagers/helpers/VillagerDecision.gd")
 	var source: String = script.source_code
 	var p0_pos: int = source.find("PRIORIDAD 0")
 	var p7_pos: int = source.find("PRIORIDAD 7")

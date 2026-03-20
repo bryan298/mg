@@ -55,7 +55,7 @@ var _gm: Node = null
 var _bm: Node = null  # Cache BuildingManager
 var _camp_pos: Vector3 = Vector3.ZERO
 var _used_names: Array[String] = []
-var _villager_script: Script = preload("res://scripts/entities/Villager3D.gd")
+var _villager_script: Script = preload("res://scripts/entities/villagers/Villager3D.gd")
 
 
 func _ready() -> void:
@@ -73,7 +73,7 @@ func _ready() -> void:
 		_bm.connect("construction_completed", _on_construction_completed)
 	
 	# Crear MultiMesh para LOD 1 (batched rendering)
-	var mm_script = load("res://scripts/entities/VillagerMultiMesh.gd")
+	var mm_script = load("res://scripts/entities/villagers/VillagerMultiMesh.gd")
 	_villager_mm = Node3D.new()
 	_villager_mm.set_script(mm_script)
 	_villager_mm.name = "VillagerMultiMesh"

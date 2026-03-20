@@ -24,9 +24,9 @@ const JOBS: Dictionary = {
 	"smelter_worker":  { "tool": "none" },
 }
 
-const _CharcoalBurnerState = preload("res://scripts/entities/states/CharcoalBurnerState.gd")
-const _SawyerState = preload("res://scripts/entities/states/SawyerState.gd")
-const _SmelterState = preload("res://scripts/entities/states/SmelterState.gd")
+const _CharcoalBurnerState = preload("res://scripts/entities/villagers/states/CharcoalBurnerState.gd")
+const _SawyerState = preload("res://scripts/entities/villagers/states/SawyerState.gd")
+const _SmelterState = preload("res://scripts/entities/villagers/states/SmelterState.gd")
 
 ## Crear el estado de trabajo correcto para un job dado.
 ## Retorna null si el job no tiene estado registrado o es "idle".

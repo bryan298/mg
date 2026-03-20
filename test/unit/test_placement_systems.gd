@@ -46,7 +46,7 @@ func test_road_offset() -> void:
 # ═══ ORDERED TASK STATE — REAL ═══
 
 func test_ordered_task_state_exists() -> void:
-	var script = load("res://scripts/entities/states/OrderedTaskState.gd")
+	var script = load("res://scripts/entities/villagers/states/OrderedTaskState.gd")
 	assert_not_null(script)
 
 func test_ordered_task_phase_enum() -> void:
@@ -71,7 +71,7 @@ func test_ordered_task_mine_slower_than_gather() -> void:
 # ═══ WORKER STATE — REAL ═══
 
 func test_worker_state_exists() -> void:
-	var script = load("res://scripts/entities/states/WorkerState.gd")
+	var script = load("res://scripts/entities/villagers/states/WorkerState.gd")
 	assert_not_null(script)
 
 func test_worker_phase_enum() -> void:

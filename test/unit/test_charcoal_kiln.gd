@@ -88,12 +88,12 @@ func test_charcoal_burner_tool_none() -> void:
 # ═══ CHARCOAL BURNER STATE ═══
 
 func test_charcoal_burner_state_exists() -> void:
-	var script = load("res://scripts/entities/states/CharcoalBurnerState.gd")
+	var script = load("res://scripts/entities/villagers/states/CharcoalBurnerState.gd")
 	assert_not_null(script, "CharcoalBurnerState.gd debe existir")
 
 
 func test_charcoal_burner_state_constants() -> void:
-	var script = load("res://scripts/entities/states/CharcoalBurnerState.gd")
+	var script = load("res://scripts/entities/villagers/states/CharcoalBurnerState.gd")
 	assert_not_null(script)
 	# Verificar que las constantes coinciden con BuildingData
 	assert_eq(script.CRAFT_TIME, 15.0)
@@ -190,7 +190,7 @@ func test_house_does_not_accept_charcoal() -> void:
 
 func test_stockpile_threshold() -> void:
 	"""80% de 30 = 24 leños mínimo antes de hornear."""
-	var script = load("res://scripts/entities/states/CharcoalBurnerState.gd")
+	var script = load("res://scripts/entities/villagers/states/CharcoalBurnerState.gd")
 	var cap: int = BuildingData3D.CATALOG["charcoal_kiln"]["storage"]["wood"]
 	var target: int = int(cap * script.STOCKPILE_PCT)
 	assert_eq(target, 24, "Stockpile target: 80%% de %d = 24" % cap)
@@ -204,7 +204,7 @@ func test_wood_cap_matches_catalog() -> void:
 
 func test_carry_amount_divides_stockpile() -> void:
 	"""CARRY_AMOUNT (5) debe permitir llenar el horno en pocos viajes."""
-	var script = load("res://scripts/entities/states/CharcoalBurnerState.gd")
+	var script = load("res://scripts/entities/villagers/states/CharcoalBurnerState.gd")
 	var cap: int = BuildingData3D.CATALOG["charcoal_kiln"]["storage"]["wood"]
 	var target: int = int(cap * script.STOCKPILE_PCT)
 	var trips: int = ceili(float(target) / script.CARRY_AMOUNT)
@@ -213,7 +213,7 @@ func test_carry_amount_divides_stockpile() -> void:
 
 func test_batches_per_stockpile() -> void:
 	"""Un stockpile completo debe producir múltiples lotes sin ir al almacén."""
-	var script = load("res://scripts/entities/states/CharcoalBurnerState.gd")
+	var script = load("res://scripts/entities/villagers/states/CharcoalBurnerState.gd")
 	var cap: int = BuildingData3D.CATALOG["charcoal_kiln"]["storage"]["wood"]
 	var target: int = int(cap * script.STOCKPILE_PCT)
 	var batches: int = target / script.INPUT_WOOD
@@ -233,7 +233,7 @@ func test_production_rate_reasonable() -> void:
 	"""Verificar que la tasa de producción no rompe la economía.
 	A 15s/lote, 1 trabajador produce ~4 carbón/min (menos tiempo de viaje).
 	Smelter consume 1 carbón cada 8s = 7.5/min → necesita ~2 hornos por fundición."""
-	var script = load("res://scripts/entities/states/CharcoalBurnerState.gd")
+	var script = load("res://scripts/entities/villagers/states/CharcoalBurnerState.gd")
 	var charcoal_per_min: float = 60.0 / script.CRAFT_TIME * script.OUTPUT_CHARCOAL
 	# Debe producir entre 2 y 8 carbón/min (sin contar viajes)
 	assert_true(charcoal_per_min >= 2.0 and charcoal_per_min <= 8.0,
@@ -252,7 +252,7 @@ func test_production_rate_reasonable() -> void:
 func test_find_storage_only_storehouse() -> void:
 	"""_find_storage_with_wood SOLO debe buscar en storehouses, NO en camp."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/CharcoalBurnerState.gd")
+		"res://scripts/entities/villagers/states/CharcoalBurnerState.gd")
 	# El filtro debe ser SOLO storehouse
 	assert_true(script_text.contains('b.type != "storehouse": continue'),
 		"CharcoalBurner debe filtrar SOLO por storehouse")
@@ -264,7 +264,7 @@ func test_find_storage_only_storehouse() -> void:
 func test_sawyer_find_storage_only_storehouse() -> void:
 	"""SawyerState._find_storehouse_with_wood SOLO debe buscar en storehouses."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/SawyerState.gd")
+		"res://scripts/entities/villagers/states/SawyerState.gd")
 	assert_true(script_text.contains('b.type != "storehouse": continue'),
 		"Sawyer debe filtrar SOLO por storehouse")
 	assert_false(script_text.contains('b.type != "storehouse" and b.type != "camp"'),
@@ -275,7 +275,7 @@ func test_craft_states_not_schedule_protected() -> void:
 	"""CRAFT_FETCHING y CRAFT_WORKING NO deben estar en estados protegidos
 	de _check_schedule, para que los trabajadores vuelvan a casa de noche."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/Villager3D.gd")
+		"res://scripts/entities/villagers/Villager3D.gd")
 	# Buscar el bloque de estados protegidos en _check_schedule
 	var protected_start: int = script_text.find("No interrumpir estados protegidos")
 	assert_true(protected_start > 0, "Debe existir sección de estados protegidos")
@@ -302,7 +302,7 @@ func test_smelter_has_no_work_radius() -> void:
 func test_charcoal_state_enum_crafting() -> void:
 	"""Verificar que get_state_enum retorna CRAFT_WORKING durante horneado."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/CharcoalBurnerState.gd")
+		"res://scripts/entities/villagers/states/CharcoalBurnerState.gd")
 	# Debe retornar CRAFT_WORKING para la fase CRAFTING
 	assert_true(script_text.contains("CRAFT_WORKING"),
 		"CharcoalBurnerState debe usar CRAFT_WORKING")
@@ -320,7 +320,7 @@ func test_charcoal_state_enum_crafting() -> void:
 func test_charcoal_transport_phases_exist() -> void:
 	"""El estado debe tener fases de transporte de carbón."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/CharcoalBurnerState.gd")
+		"res://scripts/entities/villagers/states/CharcoalBurnerState.gd")
 	assert_true(script_text.contains("PICKUP_CHARCOAL"),
 		"Debe tener fase PICKUP_CHARCOAL")
 	assert_true(script_text.contains("WALK_TO_DEPOSIT"),
@@ -332,7 +332,7 @@ func test_charcoal_transport_phases_exist() -> void:
 func test_charcoal_transport_only_storehouse() -> void:
 	"""El transporte de carbón SOLO debe ir al storehouse."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/CharcoalBurnerState.gd")
+		"res://scripts/entities/villagers/states/CharcoalBurnerState.gd")
 	# _find_storehouse debe filtrar SOLO por storehouse
 	assert_true(script_text.contains("_find_storehouse"),
 		"Debe tener función _find_storehouse para transporte")
@@ -341,7 +341,7 @@ func test_charcoal_transport_only_storehouse() -> void:
 func test_charcoal_deposit_picks_up_wood() -> void:
 	"""Al depositar carbón, el carbonero debe recoger leña de paso."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/CharcoalBurnerState.gd")
+		"res://scripts/entities/villagers/states/CharcoalBurnerState.gd")
 	# La fase DEPOSIT_CHARCOAL debe incluir lógica de recoger leña
 	assert_true(script_text.contains("optimizando viaje") or
 		script_text.contains("De paso"),
@@ -351,7 +351,7 @@ func test_charcoal_deposit_picks_up_wood() -> void:
 func test_charcoal_full_triggers_transport() -> void:
 	"""Cuando el carbón llega al máximo, debe activar transporte."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/CharcoalBurnerState.gd")
+		"res://scripts/entities/villagers/states/CharcoalBurnerState.gd")
 	assert_true(script_text.contains("_kiln_charcoal_full"),
 		"Debe tener check de horno lleno de carbón")
 	# Después de producir, si está lleno → debe ir a PICKUP_CHARCOAL

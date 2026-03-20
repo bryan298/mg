@@ -27,7 +27,7 @@ var _bm: Node = null
 var _tracker: Node = null
 var _camp_pos: Vector3 = Vector3.ZERO
 
-const WALKING_HOME_STATE = preload("res://scripts/entities/states/WalkingHomeState.gd")
+const WALKING_HOME_STATE = preload("res://scripts/entities/villagers/states/WalkingHomeState.gd")
 
 
 func _ready() -> void:

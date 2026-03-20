@@ -43,11 +43,11 @@ func test_smelter_job_registered() -> void:
 	assert_true(JobRegistry.is_valid_job("smelter_worker"))
 
 func test_smelter_state_exists() -> void:
-	var script = load("res://scripts/entities/states/SmelterState.gd")
+	var script = load("res://scripts/entities/villagers/states/SmelterState.gd")
 	assert_not_null(script)
 
 func test_smelter_state_constants() -> void:
-	var script = load("res://scripts/entities/states/SmelterState.gd")
+	var script = load("res://scripts/entities/villagers/states/SmelterState.gd")
 	assert_eq(script.CRAFT_TIME, 8.0)
 	assert_eq(script.INPUT_IRON, 2)
 	assert_eq(script.INPUT_CHARCOAL, 1)
@@ -97,7 +97,7 @@ func test_full_chain_resources_exist() -> void:
 func test_smelter_find_storage_only_storehouse() -> void:
 	"""SmelterState busca materiales SOLO en storehouse."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/SmelterState.gd")
+		"res://scripts/entities/villagers/states/SmelterState.gd")
 	assert_true(script_text.contains('b.type != "storehouse": continue'),
 		"Smelter debe filtrar SOLO por storehouse")
 
@@ -105,7 +105,7 @@ func test_smelter_find_storage_only_storehouse() -> void:
 func test_smelter_not_schedule_protected() -> void:
 	"""Fundidor debe ir a dormir — no protegido por schedule."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/SmelterState.gd")
+		"res://scripts/entities/villagers/states/SmelterState.gd")
 	assert_true(script_text.contains("is_schedule_protected"),
 		"Smelter debe tener is_schedule_protected")
 	# Verificar que retorna false (no protegido)
@@ -118,7 +118,7 @@ func test_smelter_not_schedule_protected() -> void:
 func test_smelter_has_all_phases() -> void:
 	"""SmelterState debe tener todas las fases del ciclo de producción."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/SmelterState.gd")
+		"res://scripts/entities/villagers/states/SmelterState.gd")
 	var phases: Array = [
 		"SEARCH_STORAGE", "WALK_TO_STORAGE", "PICKUP_MATERIAL",
 		"WALK_TO_SMELTER", "DEPOSIT_MATERIAL", "SMELTING", "IDLE_AT_SMELTER"
@@ -137,14 +137,14 @@ func test_smelter_no_work_radius() -> void:
 
 func test_smelter_walk_timeout() -> void:
 	"""Debe haber timeout para evitar loop infinito caminando."""
-	var script = load("res://scripts/entities/states/SmelterState.gd")
+	var script = load("res://scripts/entities/villagers/states/SmelterState.gd")
 	assert_gt(script.WALK_TIMEOUT, 0.0, "WALK_TIMEOUT debe ser > 0")
 
 
 func test_smelter_exit_returns_materials() -> void:
 	"""Al salir, fundidor devuelve materiales cargados al pool."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/SmelterState.gd")
+		"res://scripts/entities/villagers/states/SmelterState.gd")
 	assert_true(script_text.contains("func exit"),
 		"SmelterState debe tener exit() para limpiar")
 	var exit_idx: int = script_text.find("func exit")
@@ -156,7 +156,7 @@ func test_smelter_exit_returns_materials() -> void:
 func test_smelter_requires_dual_input_in_code() -> void:
 	"""La lógica debe verificar AMBOS inputs antes de fundir."""
 	var script_text: String = FileAccess.get_file_as_string(
-		"res://scripts/entities/states/SmelterState.gd")
+		"res://scripts/entities/villagers/states/SmelterState.gd")
 	assert_true(script_text.contains("_smelter_has_enough"),
 		"Debe tener check de materiales suficientes")
 	# Verificar que la función checa ambos recursos
