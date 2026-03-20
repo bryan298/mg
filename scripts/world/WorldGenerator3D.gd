@@ -136,7 +136,7 @@ func generate_world() -> void:
 
 	await _emit_progress("Construyendo agua...", 0.50)
 	_build_lake()
-	#_build_ocean()  # TEMP: desactivado para probar lagos solos
+	_build_ocean()
 
 	await _emit_progress("Detectando celdas edificables...", 0.55)
 	_detect_flat_cells()
@@ -265,7 +265,7 @@ func _compute_height(x: int, z: int) -> float:
 	# 3. TERRENO BASE
 	var base := _base_noise.get_noise_2d(xw, zw)
 	var detail := _detail_noise.get_noise_2d(xw, zw) * 0.35
-	var h := (base + detail) * 10.0 * island_mask + 1.5
+	var h := (base + detail) * 6.0 * island_mask + 1.5
 
 	# 3b. MESETA INTERIOR
 	var center_dist := Vector2(cx, cz).length() * 2.0
@@ -409,6 +409,9 @@ func _build_terrain_mesh() -> void:
 			var mi := MeshInstance3D.new()
 			mi.name = "Terrain_%d_%d" % [chunk_x, chunk_z]
 			mi.mesh = st.commit()
+			if mi.mesh.get_surface_count() == 0:
+				mi.free()
+				continue
 			mi.mesh.surface_set_material(0, mat)
 			_terrain_node.add_child(mi)
 			mi.create_trimesh_collision()
@@ -549,57 +552,97 @@ func _classify_water() -> void:
 func _is_ocean_v(x: int, z: int) -> bool:
 	var w: int = grid_size + 1
 	if x < 0 or x >= w or z < 0 or z >= w: return true
-	return _ocean_mask[z * w + x] == 1
+	var idx: int = z * w + x
+	if idx < 0 or idx >= _ocean_mask.size(): return true
+	return _ocean_mask[idx] == 1
 
 
 func is_lake_at(wx: float, wz: float) -> bool:
-	var gx: int = clampi(int(wx), 0, grid_size)
-	var gz: int = clampi(int(wz), 0, grid_size)
+	var gx: int = clampi(int(wx / cell_size), 0, grid_size)
+	var gz: int = clampi(int(wz / cell_size), 0, grid_size)
+	if gz >= _heights.size() or gx >= _heights[0].size(): return false
 	return _heights[gz][gx] < sea_level and not _is_ocean_v(gx, gz)
 
 
 func _build_lake() -> void:
 	var gs: int = grid_size
 	var y: float = sea_level + 0.12
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := Vector3.UP
-	var cnt: int = 0
+	var subdivs: int = 4 # sub-quads por celda → 4x4 = 16 quads por celda
 
+	# 1. Determinar qué celdas son lago
+	var lake_cells: Dictionary = {} # Vector2i -> true
 	for lz in range(gs):
 		for lx in range(gs):
-			var lake: bool = false
-			if _heights[lz][lx] < sea_level and not _is_ocean_v(lx, lz): lake = true
-			elif _heights[lz][lx+1] < sea_level and not _is_ocean_v(lx+1, lz): lake = true
-			elif _heights[lz+1][lx] < sea_level and not _is_ocean_v(lx, lz+1): lake = true
-			elif _heights[lz+1][lx+1] < sea_level and not _is_ocean_v(lx+1, lz+1): lake = true
-			if not lake: continue
+			var is_lake: bool = false
+			if _heights[lz][lx] < sea_level and not _is_ocean_v(lx, lz): is_lake = true
+			elif _heights[lz][lx + 1] < sea_level and not _is_ocean_v(lx + 1, lz): is_lake = true
+			elif _heights[lz + 1][lx] < sea_level and not _is_ocean_v(lx, lz + 1): is_lake = true
+			elif _heights[lz + 1][lx + 1] < sea_level and not _is_ocean_v(lx + 1, lz + 1): is_lake = true
+			if is_lake:
+				lake_cells[Vector2i(lx, lz)] = true
 
-			cnt += 1
-			var x0 := float(lx); var z0 := float(lz)
-			var x1 := x0 + 1.0;  var z1 := z0 + 1.0
-			st.set_normal(n); st.add_vertex(Vector3(x0, y, z0))
-			st.set_normal(n); st.add_vertex(Vector3(x0, y, z1))
-			st.set_normal(n); st.add_vertex(Vector3(x1, y, z0))
-			st.set_normal(n); st.add_vertex(Vector3(x1, y, z0))
-			st.set_normal(n); st.add_vertex(Vector3(x0, y, z1))
-			st.set_normal(n); st.add_vertex(Vector3(x1, y, z1))
-
-	if cnt == 0:
+	if lake_cells.is_empty():
 		if OS.is_debug_build(): print("[World] 💧 Sin lagos internos")
 		return
 
+	# 2. Construir mesh subdividido con vértices compartidos
+	var vert_map: Dictionary = {} # clave = Vector2(world_x, world_z) discretizado
+	var vertices: PackedVector3Array = PackedVector3Array()
+	var normals: PackedVector3Array = PackedVector3Array()
+	var uvs: PackedVector2Array = PackedVector2Array()
+	var indices: PackedInt32Array = PackedInt32Array()
+	var up := Vector3.UP
+	var step: float = 1.0 / float(subdivs)
+
+	for cell_key in lake_cells:
+		var cx: int = cell_key.x
+		var cz: int = cell_key.y
+		for sz in range(subdivs):
+			for sx in range(subdivs):
+				# 4 esquinas de este sub-quad
+				var corners: Array = [
+					Vector2(float(cx) + float(sx) * step, float(cz) + float(sz) * step),
+					Vector2(float(cx) + float(sx + 1) * step, float(cz) + float(sz) * step),
+					Vector2(float(cx) + float(sx) * step, float(cz) + float(sz + 1) * step),
+					Vector2(float(cx) + float(sx + 1) * step, float(cz) + float(sz + 1) * step),
+				]
+				var corner_idx: Array[int] = []
+				for c in corners:
+					# Usar snapped para clave estable (evitar errores de float)
+					var key := Vector2(snappedf(c.x, 0.001), snappedf(c.y, 0.001))
+					if not vert_map.has(key):
+						vert_map[key] = vertices.size()
+						vertices.append(Vector3(c.x, y, c.y))
+						normals.append(up)
+						uvs.append(Vector2(c.x / float(gs), c.y / float(gs)))
+					corner_idx.append(vert_map[key])
+				# Tri 1
+				indices.append(corner_idx[0]); indices.append(corner_idx[2]); indices.append(corner_idx[1])
+				# Tri 2
+				indices.append(corner_idx[1]); indices.append(corner_idx[2]); indices.append(corner_idx[3])
+
+	# 3. Construir ArrayMesh
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+
+	var arr_mesh := ArrayMesh.new()
+	arr_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
 	var mi := MeshInstance3D.new()
 	mi.name = "LakeWater"
-	mi.mesh = st.commit()
+	mi.mesh = arr_mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.add_to_group("lake_water")
 	if ResourceLoader.exists("res://assets/shaders/lake_water.gdshader"):
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://assets/shaders/lake_water.gdshader")
-		mi.mesh.surface_set_material(0, mat)
+		arr_mesh.surface_set_material(0, mat)
 	_water_node.add_child(mi)
-	if OS.is_debug_build(): print("[World] 💧 Lago: %d celdas" % cnt)
+	if OS.is_debug_build(): print("[World] 💧 Lago: %d celdas, %d vértices (subdiv %d)" % [lake_cells.size(), vertices.size(), subdivs])
 
 
 func _build_ocean() -> void:
@@ -608,10 +651,10 @@ func _build_ocean() -> void:
 	mi.name = "OceanPlane"
 	var mesh := PlaneMesh.new()
 	mesh.size = Vector2(gs_f * 10.0, gs_f * 10.0)
-	mesh.subdivide_width = 1
-	mesh.subdivide_depth = 1
+	mesh.subdivide_width = 128
+	mesh.subdivide_depth = 128
 	mi.mesh = mesh
-	mi.position = Vector3(gs_f * 0.5, sea_level - 0.4, gs_f * 0.5)
+	mi.position = Vector3(gs_f * 0.5, sea_level - 0.3, gs_f * 0.5)
 	mi.extra_cull_margin = 10000.0
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.add_to_group("ocean_water")
@@ -620,22 +663,6 @@ func _build_ocean() -> void:
 		mat.shader = load("res://assets/shaders/ocean_water.gdshader")
 		mi.material_override = mat
 	_water_node.add_child(mi)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 # ══════════════════════════════════════════════════════════════

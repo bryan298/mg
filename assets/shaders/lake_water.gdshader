@@ -1,25 +1,42 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+render_mode cull_disabled, depth_draw_always, shadows_disabled;
 
 // ═══════════════════════════════════════════════════════════
-//  lake_water.gdshader — Lago low-poly con movimiento visible
-//  Combina noise orgánico con ondas sinusoidales diagonales
-//  para evitar bandas pero tener movimiento claro.
+//  lake_water.gdshader — Agua realista para lagos
+//  Ondas suaves, reflejos fresnel, profundidad por color,
+//  espuma en orillas, cáusticas y refracción subtil.
 // ═══════════════════════════════════════════════════════════
 
-uniform vec4 color_shallow : source_color = vec4(0.11, 0.46, 0.54, 1.0);
-uniform vec4 color_mid : source_color = vec4(0.06, 0.28, 0.42, 1.0);
-uniform vec4 color_deep : source_color = vec4(0.03, 0.14, 0.28, 1.0);
-uniform vec4 color_sparkle : source_color = vec4(0.50, 0.78, 0.88, 1.0);
-uniform vec4 sky_color : source_color = vec4(0.48, 0.62, 0.78, 1.0);
+// ── Colores ──────────────────────────────────────────────────
+uniform vec4 color_shallow   : source_color = vec4(0.18, 0.56, 0.52, 0.88);
+uniform vec4 color_deep      : source_color = vec4(0.04, 0.14, 0.28, 0.97);
 
-uniform float normal_strength : hint_range(0.0, 0.8) = 0.30;
-uniform float fresnel_power : hint_range(1.0, 6.0) = 2.8;
-uniform float fresnel_intensity : hint_range(0.0, 0.5) = 0.28;
+uniform vec4 color_reflect   : source_color = vec4(0.50, 0.65, 0.82, 1.0);
+
+// ── Ondas ────────────────────────────────────────────────────
+uniform float wave_amplitude : hint_range(0.0, 0.5) = 0.08;
+uniform float wave_speed     : hint_range(0.1, 3.0) = 0.7;
+uniform float wave_scale     : hint_range(0.5, 8.0) = 2.0;
+
+// ── Superficie ───────────────────────────────────────────────
+uniform float normal_strength   : hint_range(0.0, 2.0)  = 0.6;
+uniform float fresnel_power     : hint_range(1.0, 8.0)  = 3.5;
+uniform float fresnel_intensity : hint_range(0.0, 1.0)  = 0.45;
+
+uniform float depth_max         : hint_range(0.5, 10.0) = 3.0;
+uniform float caustic_strength  : hint_range(0.0, 0.5)  = 0.12;
+
+// ── Depth texture para espuma en orilla ──────────────────────
+uniform sampler2D DEPTH_TEX : hint_depth_texture, filter_linear_mipmap;
+uniform sampler2D SCREEN_TEX : hint_screen_texture, filter_linear_mipmap;
 
 varying vec3 world_pos;
 
-float hash(vec2 p) {
+// ═══════════════════════════════════════════════════════════
+//  Funciones de hash y ruido (smooth)
+// ═══════════════════════════════════════════════════════════
+
+float hash21(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
 	p3 += dot(p3, p3.yzx + 33.33);
 	return fract((p3.x + p3.y) * p3.z);
@@ -28,91 +45,120 @@ float hash(vec2 p) {
 float noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	float a = hash(i);
-	float b = hash(i + vec2(1.0, 0.0));
-	float c = hash(i + vec2(0.0, 1.0));
-	float d = hash(i + vec2(1.0, 1.0));
+	f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); // quintic smoothstep
+	float a = hash21(i);
+	float b = hash21(i + vec2(1.0, 0.0));
+	float c = hash21(i + vec2(0.0, 1.0));
+	float d = hash21(i + vec2(1.0, 1.0));
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-float fbm(vec2 p) {
-	float v = 0.0;
-	float amp = 0.5;
-	mat2 rot = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8));
-	for (int i = 0; i < 4; i++) {
-		v += amp * noise(p);
+float fbm(vec2 p, int oct) {
+	float v = 0.0, a = 0.5;
+	mat2 rot = mat2(vec2(0.866, -0.5), vec2(0.5, 0.866));
+	for (int i = 0; i < oct; i++) {
+		v += a * noise(p);
 		p = rot * p * 2.1;
-		amp *= 0.5;
+		a *= 0.5;
 	}
 	return v;
 }
 
+// ═══════════════════════════════════════════════════════════
+//  Ondas GerstnerLike suaves
+// ═══════════════════════════════════════════════════════════
+
+float wave_height(vec2 pos, float t) {
+	float w = 0.0;
+	// 4 capas de olas con distintas direcciones y frecuencias
+	w += sin(dot(pos, vec2(0.7, 0.5)) * wave_scale + t * wave_speed * 1.8) * 0.35;
+	w += sin(dot(pos, vec2(-0.5, 0.8)) * wave_scale * 1.4 + t * wave_speed * 2.2 + 1.5) * 0.25;
+	w += sin(dot(pos, vec2(0.3, -0.9)) * wave_scale * 2.2 + t * wave_speed * 2.8 + 3.7) * 0.15;
+	w += sin(dot(pos, vec2(0.85, 0.15)) * wave_scale * 3.5 + t * wave_speed * 3.5 + 5.2) * 0.08;
+	// FBM sutil para romper repetición
+	w += (fbm(pos * 0.08 + vec2(t * 0.06, t * 0.04), 3) - 0.5) * 0.3;
+	return w;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  VERTEX
+// ═══════════════════════════════════════════════════════════
+
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float wh = wave_height(world_pos.xz, TIME);
+	VERTEX.y += wh * wave_amplitude;
 }
+
+// ═══════════════════════════════════════════════════════════
+//  FRAGMENT
+// ═══════════════════════════════════════════════════════════
 
 void fragment() {
 	vec2 wp = world_pos.xz;
 	float t = TIME;
 
-	// ═══════ ONDAS (noise + sinusoidales diagonales) ═══════
-	// Capa 1: FBM que se mueve — patrón orgánico
-	float n1 = fbm(wp * 0.08 + vec2(t * 0.12, t * 0.08));
-	float n2 = fbm(wp * 0.11 + vec2(-t * 0.09, t * 0.06) + vec2(7.3, 3.1));
+	// ═══════ DEPTH-BASED EFFECTS (foam + color) ═══════
+	float depth_raw = texture(DEPTH_TEX, SCREEN_UV).r;
+	// Reconstruir profundidad lineal
+	vec4 ndc = vec4(SCREEN_UV * 2.0 - 1.0, depth_raw, 1.0);
+	vec4 view_coords = INV_PROJECTION_MATRIX * ndc;
+	view_coords.xyz /= view_coords.w;
+	float scene_depth = -view_coords.z;
+	float water_depth = -VERTEX.z; // depth del fragmento de agua en view space
+	float depth_diff = scene_depth - water_depth;
+	float depth_factor = clamp(depth_diff / depth_max, 0.0, 1.0);
 
-	// Capa 2: Ondas diagonales (NO horizontales/verticales = sin bandas)
-	// Dirección 1: diagonal 30°
-	float diag1 = sin((wp.x * 0.87 + wp.y * 0.5) * 1.8 + t * 0.8) * 0.15;
-	// Dirección 2: diagonal 120°
-	float diag2 = sin((wp.x * -0.5 + wp.y * 0.87) * 2.2 + t * 1.1 + 2.0) * 0.10;
-	// Dirección 3: diagonal 75°
-	float diag3 = sin((wp.x * 0.26 + wp.y * 0.97) * 3.0 + t * 1.4 + 4.5) * 0.06;
+	// ═══════ COLOR BASE (profundidad) ═══════
+	vec3 col = mix(color_shallow.rgb, color_deep.rgb, depth_factor);
 
-	float wave = mix(n1, n2, 0.5) + diag1 + diag2 + diag3;
-	wave = clamp(wave, 0.0, 1.0);
+	// ═══════ NORMALES ANIMADAS ═══════
+	float eps = 0.15;
+	float hc = wave_height(wp, t);
+	float hr = wave_height(wp + vec2(eps, 0.0), t);
+	float hu = wave_height(wp + vec2(0.0, eps), t);
+	float nx = (hc - hr) * normal_strength;
+	float nz = (hc - hu) * normal_strength;
 
-	// ═══════ DETALLE FINO (onditas rápidas) ═══════
-	float ripple = noise(wp * 0.35 + vec2(t * 0.4, -t * 0.3));
-	float ripple2 = noise(wp * 0.5 + vec2(-t * 0.35, t * 0.45) + vec2(3.7, 8.2));
-	float detail = mix(ripple, ripple2, 0.5) * 0.15;
-	wave = clamp(wave + detail, 0.0, 1.0);
+	// Detalle fino en normales (alta frecuencia)
+	float nd1 = noise(wp * 3.0 + vec2(t * 0.8, -t * 0.5)) * 2.0 - 1.0;
+	float nd2 = noise(wp * 3.5 + vec2(-t * 0.6, t * 0.7) + vec2(5.5, 3.2)) * 2.0 - 1.0;
+	nx += nd1 * normal_strength * 0.15;
+	nz += nd2 * normal_strength * 0.15;
 
-	// ═══════ COLOR ═══════
-	vec3 col;
-	if (wave < 0.4) {
-		col = mix(color_deep.rgb, color_mid.rgb, wave / 0.4);
-	} else {
-		col = mix(color_mid.rgb, color_shallow.rgb, (wave - 0.4) / 0.6);
-	}
-
-	// ═══════ SPARKLES ═══════
-	float sp = noise(wp * 3.0 + vec2(t * 0.5, t * 0.4));
-	float sp2 = noise(wp * 4.5 + vec2(-t * 0.6, t * 0.35));
-	float sparkle = sp * sp2;
-	sparkle = pow(max(sparkle, 0.0), 3.5) * 0.15;
-	sparkle *= smoothstep(0.5, 0.7, wave);
-	col = mix(col, color_sparkle.rgb, sparkle);
-
-	// ═══════ NORMALES ═══════
-	float eps = 0.3;
-	float hc = fbm(wp * 0.08 + vec2(t * 0.12, t * 0.08));
-	float hr = fbm((wp + vec2(eps, 0.0)) * 0.08 + vec2(t * 0.12, t * 0.08));
-	float hu = fbm((wp + vec2(0.0, eps)) * 0.08 + vec2(t * 0.12, t * 0.08));
-	// Agregar las ondas diagonales a las normales
-	float nd1 = cos((wp.x * 0.87 + wp.y * 0.5) * 1.8 + t * 0.8) * 0.15;
-	float nx = (hc - hr) * normal_strength + nd1 * normal_strength * 0.5;
-	float nz = (hc - hu) * normal_strength + nd1 * normal_strength * 0.3;
 	NORMAL = normalize(vec3(nx, 1.0, nz));
 
-	// ═══════ FRESNEL ═══════
+	// ═══════ FRESNEL (reflejo en ángulos rasantes) ═══════
 	float ndv = max(dot(NORMAL, VIEW), 0.0);
 	float fresnel = pow(1.0 - ndv, fresnel_power) * fresnel_intensity;
-	col = mix(col, sky_color.rgb, fresnel);
+	col = mix(col, color_reflect.rgb, fresnel);
+
+	// ═══════ CÁUSTICAS ═══════
+	float c1 = fbm(wp * 0.2 + vec2(t * 0.15, t * 0.1), 3);
+	float c2 = fbm(wp * 0.25 + vec2(-t * 0.12, t * 0.14) + vec2(5.0, 3.0), 3);
+	float caustic = c1 * c2;
+	caustic = pow(max(caustic, 0.0), 2.0) * caustic_strength;
+	// Cáusticas más visibles en zonas poco profundas
+	caustic *= (1.0 - depth_factor);
+	col += vec3(caustic * 0.8, caustic, caustic * 0.9);
+
+
+
+	// ═══════ REFRACCIÓN SUBTIL ═══════
+	vec2 refract_offset = vec2(nx, nz) * 0.02;
+	vec3 screen_col = texture(SCREEN_TEX, SCREEN_UV + refract_offset).rgb;
+	// Solo aplicar refracción donde hay profundidad (se ve el fondo)
+	col = mix(col, screen_col, (1.0 - depth_factor) * 0.15);
+
+	// ═══════ BRILLO EN CRESTAS ═══════
+	float wave_val = wave_height(wp, t) * 0.5 + 0.5;
+	float crest = smoothstep(0.6, 0.85, wave_val) * 0.06;
+	col += vec3(crest);
 
 	// ═══════ SALIDA ═══════
 	ALBEDO = col;
-	METALLIC = 0.10;
-	ROUGHNESS = 0.12;
-	SPECULAR = 0.45;
+	ALPHA = mix(color_shallow.a, color_deep.a, depth_factor);
+	METALLIC = 0.02;
+	ROUGHNESS = mix(0.02, 0.18, 1.0 - depth_factor);
+	SPECULAR = 0.6;
 }

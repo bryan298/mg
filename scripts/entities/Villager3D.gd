@@ -192,9 +192,10 @@ func _ready() -> void:
 
 	add_to_group("villagers")
 	
-	# Colisiones: Layer 2 (aldeanos), solo detectar Layer 1 (terreno/mundo)
+	# Colisiones: Layer 2 (aldeanos) para selección por raycast
+	# Mask 0 = no colisionar con nada (altura manejada por terrain snap)
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 0
 	
 	# Configurar CharacterBody3D para terreno irregular
 	floor_max_angle = deg_to_rad(75.0) # Permitir pendientes pronunciadas
@@ -393,7 +394,7 @@ func _physics_process(delta: float) -> void:
 				global_position = Vector3(_camp_pos.x, 0.0, _camp_pos.z)
 		return
 	
-	# ══ LOD 0: físicas completas (código original) ══
+	# ══ LOD 0: físicas completas ══
 	# Safety check: resetear si posición es NaN o cayó demasiado
 	if not global_position.is_finite() or global_position.y < -50.0:
 		global_position = Vector3(_camp_pos.x, 0.0, _camp_pos.z)
@@ -405,14 +406,23 @@ func _physics_process(delta: float) -> void:
 	# Safety check final antes del motor físico
 	if not velocity.is_finite():
 		velocity = Vector3.ZERO
-		
-	# Evitar deslizamiento residual cuando está quieto
+	
+	# Movimiento horizontal directo — velocity.y = 0 (snap al terreno)
+	velocity.y = 0.0
 	var spd_check: float = Vector2(velocity.x, velocity.z).length()
 	if spd_check < 0.05:
 		velocity.x = 0
 		velocity.z = 0
-	else:
-		move_and_slide()
+	
+	# Movimiento directo (sin move_and_slide que bloquea en pendientes)
+	if spd_check > 0.05:
+		global_position += Vector3(velocity.x, 0, velocity.z) * delta
+	
+	# Snap al terreno — fuente de verdad para la altura (cada frame)
+	if _world and _world.has_method("get_height"):
+		var terrain_y: float = _world.get_height(global_position.x, global_position.z)
+		if is_finite(terrain_y):
+			global_position.y = terrain_y
 
 
 # ════════════════════════════════════════════════════════════

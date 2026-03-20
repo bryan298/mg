@@ -196,7 +196,7 @@ func _generate_positions() -> Array[Dictionary]:
 			size_idx = 2
 
 		var rot_y := _rng.randf() * TAU
-		var scale_var := _rng.randf_range(0.8, 1.2)
+		var scale_var := _rng.randf_range(1.8, 3.5)
 
 		positions.append({
 			"pos": Vector3(wx, h, wz),
@@ -297,7 +297,7 @@ func _generate_groves() -> Array[Dictionary]:
 			else:
 				size_idx = 2
 			var rot_y := _rng.randf() * TAU
-			var scale_var := _rng.randf_range(0.75, 1.15)
+			var scale_var := _rng.randf_range(1.5, 3.0)
 			grove_local.append({
 				"pos": Vector3(wx, h, wz),
 				"rot_y": rot_y,

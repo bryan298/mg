@@ -25,6 +25,9 @@
 [ext_resource type="Script" path="res://scripts/terrain/vegetation_spawner.gd" id="22_vegetation"]
 [ext_resource type="Script" path="res://scripts/terrain/lake_decoration.gd" id="23_lake_dec"]
 [ext_resource type="Script" path="res://scripts/terrain/beach_decoration.gd" id="24_beach_dec"]
+[ext_resource type="Script" path="res://scripts/world/CloudSystem.gd" id="25_clouds"]
+[ext_resource type="Script" path="res://scripts/terrain/GrassSystem.gd" id="26_grass"]
+[ext_resource type="Script" path="res://scripts/core/LordMode.gd" id="27_lord"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_1"]
 sky_top_color = Color(0.18, 0.52, 0.90, 1)
@@ -120,6 +123,10 @@ terrain_path = NodePath("../WorldGenerator")
 script = ExtResource("24_beach_dec")
 terrain_path = NodePath("../WorldGenerator")
 
+[node name="GrassSystem" type="Node3D" parent="."]
+script = ExtResource("26_grass")
+terrain_path = NodePath("../WorldGenerator")
+
 [node name="RTSCamera" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 175, 0, 175)
 script = ExtResource("3_camera")
@@ -186,3 +193,9 @@ script = ExtResource("19_alarm")
 
 [node name="BanditManager" type="Node" parent="."]
 script = ExtResource("20_bandits")
+
+[node name="CloudSystem" type="Node3D" parent="."]
+script = ExtResource("25_clouds")
+
+[node name="LordMode" type="Node3D" parent="."]
+script = ExtResource("27_lord")

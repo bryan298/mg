@@ -23,39 +23,39 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 	
 	match btype:
 		"hut":
-			_try_load_model(root, MODEL_HUT, 0.5)
+			_try_load_model(root, MODEL_HUT, 0.75)
 			if root.get_child_count() == 0:
 				make_cabin(root, Color(0.65, 0.5, 0.3))
 		"house":
-			_try_load_model(root, MODEL_HOUSE, 0.5)
+			_try_load_model(root, MODEL_HOUSE, 0.8)
 			if root.get_child_count() == 0:
 				make_house(root, Color(0.85, 0.7, 0.4))
 		"stone_house":
-			_try_load_model(root, MODEL_HOUSE, 0.65)
+			_try_load_model(root, MODEL_HOUSE, 0.9)
 			if root.get_child_count() == 0:
 				make_house(root, Color(0.75, 0.72, 0.68))
 		"lumberjack":
-			_try_load_model(root, MODEL_LUMBERJACK, 0.6)
+			_try_load_model(root, MODEL_LUMBERJACK, 0.85)
 			if root.get_child_count() == 0:
 				make_cabin(root, Color(0.4, 0.25, 0.12))
 		"miner_hut":
-			_try_load_model(root, MODEL_MINER_HUT, 0.55)
+			_try_load_model(root, MODEL_MINER_HUT, 0.8)
 			if root.get_child_count() == 0:
 				make_cabin(root, Color(0.45, 0.42, 0.48))
 		"well":
-			_try_load_model(root, MODEL_WELL, 0.5)
+			_try_load_model(root, MODEL_WELL, 0.7)
 			if root.get_child_count() == 0:
 				make_well(root)
 		"storehouse":
-			_try_load_model(root, MODEL_STOREHOUSE, 0.45)
+			_try_load_model(root, MODEL_STOREHOUSE, 0.7)
 			if root.get_child_count() == 0:
 				make_barn(root, Color(0.6, 0.45, 0.25), true)
 		"granary":
-			_try_load_model(root, MODEL_GRANARY, 0.25)
+			_try_load_model(root, MODEL_GRANARY, 0.4)
 			if root.get_child_count() == 0:
 				make_barn(root, Color(0.75, 0.65, 0.25), false)
 		"forager":
-			_try_load_model(root, MODEL_FORAGER, 0.5)
+			_try_load_model(root, MODEL_FORAGER, 0.75)
 			if root.get_child_count() == 0:
 				make_cabin(root, Color(0.35, 0.30, 0.15))
 		"farm":
@@ -72,7 +72,7 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 	# Etiqueta
 	var lbl := Label3D.new()
 	lbl.text = "%s %s" % [data.get("icon", "🏠"), data.get("name", btype)]
-	lbl.position.y = 2.5
+	lbl.position.y = 3.2
 	lbl.font_size = 22
 	lbl.pixel_size = 0.004
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -82,6 +82,74 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 	root.add_child(lbl)
 	
 	return root
+
+
+static func _add_chimney_smoke(parent: Node3D, btype: String) -> void:
+	"""Agregar partículas de humo encima de la chimenea."""
+	var particles := GPUParticles3D.new()
+	particles.name = "ChimneySmoke"
+	particles.amount = 20
+	particles.lifetime = 3.0
+	particles.emitting = true
+	particles.visibility_aabb = AABB(Vector3(-3, -1, -3), Vector3(6, 8, 6))
+	
+	# Posición según tipo de casa (en la chimenea, no el centro)
+	match btype:
+		"hut": particles.position = Vector3(0.6, 2.0, 0.0)
+		"house": particles.position = Vector3(1.2, 3.8, 0.0)
+		"stone_house": particles.position = Vector3(1.3, 4.2, 0.0)
+	
+	# Material de partículas
+	var mat := ParticleProcessMaterial.new()
+	mat.direction = Vector3(0, 1, 0)
+	mat.spread = 15.0
+	mat.initial_velocity_min = 0.3
+	mat.initial_velocity_max = 0.6
+	mat.gravity = Vector3(0.2, 0.1, 0)  # Deriva lateral (viento)
+	mat.damping_min = 1.0
+	mat.damping_max = 2.0
+	
+	# Escala: crecen al subir
+	mat.scale_min = 0.2
+	mat.scale_max = 0.4
+	mat.scale_curve = _create_smoke_scale_curve()
+	
+	# Color: gris translúcido que se desvanece
+	var grad := GradientTexture1D.new()
+	var g := Gradient.new()
+	g.set_color(0, Color(0.7, 0.7, 0.7, 0.35))
+	g.add_point(0.5, Color(0.75, 0.75, 0.75, 0.2))
+	g.set_color(1, Color(0.8, 0.8, 0.8, 0.0))
+	grad.gradient = g
+	mat.color_ramp = grad
+	
+	particles.process_material = mat
+	
+	# Mesh de la partícula (quad billboard)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.5, 0.5)
+	var quad_mat := StandardMaterial3D.new()
+	quad_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	quad_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	quad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	quad_mat.albedo_color = Color(1, 1, 1, 1)
+	quad_mat.vertex_color_use_as_albedo = true
+	quad.material = quad_mat
+	particles.draw_pass_1 = quad
+	
+	parent.add_child(particles)
+
+
+static func _create_smoke_scale_curve() -> CurveTexture:
+	"""Curva de escala: partículas crecen al subir."""
+	var curve := Curve.new()
+	curve.add_point(Vector2(0.0, 0.3))
+	curve.add_point(Vector2(0.3, 0.7))
+	curve.add_point(Vector2(0.7, 1.0))
+	curve.add_point(Vector2(1.0, 1.2))
+	var tex := CurveTexture.new()
+	tex.curve = curve
+	return tex
 
 
 ## ═══════════════════════════════════════════════════════════

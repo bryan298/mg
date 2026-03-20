@@ -302,6 +302,35 @@ func _build_speed_buttons() -> void:
 		_speed_buttons.append(btn)
 	
 	_highlight_speed_button(1)
+	
+	# ── Botón 👁️ Lord Mode (estilo Manor Lords) ──
+	var lord_btn := Button.new()
+	lord_btn.text = "👁️"
+	lord_btn.tooltip_text = "Modo Lord — Camina por tu aldea"
+	lord_btn.custom_minimum_size = Vector2(36, 28)
+	lord_btn.add_theme_font_size_override("font_size", 14)
+	lord_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	
+	var lord_style := StyleBoxFlat.new()
+	lord_style.bg_color = Color(0.06, 0.10, 0.15, 0.85)
+	lord_style.set_corner_radius_all(4)
+	lord_style.set_border_width_all(1)
+	lord_style.border_color = Color(0.25, 0.45, 0.60, 0.5)
+	lord_style.content_margin_left = 5
+	lord_style.content_margin_right = 5
+	lord_style.content_margin_top = 2
+	lord_style.content_margin_bottom = 2
+	lord_btn.add_theme_stylebox_override("normal", lord_style)
+	lord_btn.add_theme_color_override("font_color", Color(0.50, 0.75, 0.90))
+	
+	var lord_hover := lord_style.duplicate()
+	lord_hover.bg_color = Color(0.10, 0.18, 0.25, 0.95)
+	lord_hover.border_color = Color(0.40, 0.70, 0.90, 0.8)
+	lord_btn.add_theme_stylebox_override("hover", lord_hover)
+	lord_btn.add_theme_color_override("font_hover_color", Color(0.70, 0.92, 1.0))
+	
+	lord_btn.pressed.connect(_on_lord_mode_pressed)
+	_speed_hbox.add_child(lord_btn)
 
 
 func _build_construction_buttons() -> void:
@@ -650,6 +679,12 @@ func _on_alarm_btn_pressed() -> void:
 	var alarm = get_node_or_null("/root/Main/AlarmSystem")
 	if alarm and alarm.has_method("toggle_alarm"):
 		alarm.toggle_alarm()
+
+
+func _on_lord_mode_pressed() -> void:
+	var lord = get_node_or_null("/root/Main/LordMode")
+	if lord and lord.has_method("toggle"):
+		lord.toggle()
 
 
 func _on_build_hover(btype: String, card: PanelContainer) -> void:
