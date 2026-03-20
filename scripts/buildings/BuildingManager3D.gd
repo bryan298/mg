@@ -53,8 +53,8 @@ func initialize_world_ref() -> void:
 		_world = get_tree().get_first_node_in_group("world")
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
-	if OS.is_debug_build():
-		print("[Build] 🌍 World ref inicializado (sin campamento) — _world=%s" % str(_world != null))
+	# if OS.is_debug_build():
+	# 	print("[Build] 🌍 World ref inicializado (sin campamento) — _world=%s" % str(_world != null))
 
 
 func initialize() -> void:
@@ -93,8 +93,8 @@ func _register_camp(pos: Vector3) -> void:
 	placed_buildings.append(building)
 	_index_add(building)
 	building_placed.emit(building)
-	if OS.is_debug_build():
-		print("[Build] Campamento registrado")
+	# if OS.is_debug_build():
+	# 	print("[Build] Campamento registrado")
 
 
 ## ═══════════════════════════════════════════════════════════

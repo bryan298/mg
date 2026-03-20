@@ -26,9 +26,9 @@ const WOOD_YIELD: Dictionary = {
 }
 
 const REGROW_TIME: Dictionary = {
-	WoodType.OAK: 180.0, # 3 min
-	WoodType.PINE: 120.0, # 2 min
-	WoodType.BIRCH: 150.0 # 2.5 min
+	WoodType.OAK: 360.0, # 3 días (1 día = 120s)
+	WoodType.PINE: 360.0, # 3 días
+	WoodType.BIRCH: 360.0 # 3 días
 }
 
 const FALL_DURATION: float = 1.2 # Segundos de animación de caída
@@ -80,6 +80,10 @@ func initialize() -> void:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
 	
 	if _world:
+		# El nuevo sistema TreeDecoration es asíncrono y espera ~4 frames para generar la malla.
+		# Esperamos aquí 8 frames para garantizar que todos los árboles existan antes de mapearlos.
+		for i in range(8):
+			await get_tree().process_frame
 		_initialize_tree_data()
 
 
@@ -98,31 +102,43 @@ func _load_stump_assets() -> void:
 func _initialize_tree_data() -> void:
 	"""Escanear los MultiMesh del Forest node y registrar cada árbol."""
 	var forest_node: Node3D = _world.get_node_or_null("Forest")
-	if not forest_node:
+	
+	# Buscar de forma recursiva (para agarrar multimeshes bajo TreeDecoration o Forest)
+	var multimeshes: Array[Node] = []
+	if forest_node:
+		_find_multimeshes_recursive(forest_node, multimeshes)
+		
+	# En la nueva arquitectura, TreeDecoration puede estar a nivel de Main (hermano de WorldGenerator)
+	var main_scene = get_tree().current_scene
+	if main_scene:
+		var tree_dec = main_scene.find_child("TreeDecoration", true, false)
+		if tree_dec:
+			_find_multimeshes_recursive(tree_dec, multimeshes)
+			
+	if multimeshes.is_empty():
 		if OS.is_debug_build():
-			print("[Árboles] ⚠️ No se encontró el nodo Forest")
+			print("[Árboles] ⚠️ No se encontró Forest ni TreeDecoration con MultiMeshes")
 		return
 	
-	for child in forest_node.get_children():
-		if not (child is MultiMeshInstance3D) or not child.multimesh:
-			continue
-		
+	for child in multimeshes:
 		var mm: MultiMesh = child.multimesh
 		for i in mm.instance_count:
 			var xform: Transform3D = mm.get_instance_transform(i)
-			var pos: Vector3 = xform.origin
+			# Aplicar global_transform del padre para tener coordenadas de mundo reales
+			var global_xform: Transform3D = child.global_transform * xform
+			var pos: Vector3 = global_xform.origin
+			
 			# Extraer escala de forma segura (sin invert/get_scale que causa det==0)
 			var scale: float = xform.basis.x.length()
 			
-			# Determinar tipo según posición (bioma)
+			# Determinar tipo según qué MultiMeshInstance3D lo generó (para match visual exacto)
 			var wood_type: WoodType
-			if _world.has_method("get_biome_at"):
-				var biome: String = _world.get_biome_at(pos)
-				if biome == "forest" or biome == "highlands":
-					wood_type = WoodType.PINE
-				else:
-					wood_type = WoodType.OAK if randf() > 0.25 else WoodType.BIRCH
+			if "Pines" in child.name:
+				wood_type = WoodType.PINE
+			elif "Trees" in child.name:
+				wood_type = WoodType.OAK if randf() > 0.3 else WoodType.BIRCH
 			else:
+				# Fallback por si existe biome fallback map u otro mesh custom
 				wood_type = [WoodType.OAK, WoodType.PINE, WoodType.BIRCH][randi() % 3]
 			
 			trees.append({
@@ -130,7 +146,7 @@ func _initialize_tree_data() -> void:
 				"wood_type": wood_type,
 				"size": clampf(scale, 0.5, 2.5),
 				"status": "alive",
-				"original_xform": xform,
+				"original_xform": xform, # Guardado relativo para animaciones
 				"mm_node": child,
 				"mm_instance": i,
 				"fall_timer": 0.0,
@@ -138,7 +154,7 @@ func _initialize_tree_data() -> void:
 				"regrow_timer": 0.0,
 				"stump_node": null,
 			})
-	
+			
 	# Construir grid spatial una vez
 	_rebuild_tree_grid()
 	
@@ -151,6 +167,12 @@ func _initialize_tree_data() -> void:
 				WoodType.BIRCH: birch += 1
 		print("[Árboles] 🌳 Total: %d (Roble:%d Pino:%d Abedul:%d) Grid: %d celdas" % [
 			trees.size(), oaks, pines, birch, _tree_grid.size()])
+
+func _find_multimeshes_recursive(node: Node, result: Array[Node]) -> void:
+	if node is MultiMeshInstance3D and node.multimesh:
+		result.append(node)
+	for c in node.get_children():
+		_find_multimeshes_recursive(c, result)
 
 
 func _rebuild_tree_grid() -> void:
@@ -255,9 +277,21 @@ func harvest_tree(tree_index: int) -> Dictionary:
 	var yield_hardwood: int = int(base.hardwood * sm)
 	tree["yield_logs"] = yield_logs
 	tree["yield_hardwood"] = yield_hardwood
+	
+	var seed_key: String = ""
+	if tree.wood_type == WoodType.PINE: seed_key = "pine_seed"
+	elif tree.wood_type == WoodType.OAK: seed_key = "oak_seed"
+	elif tree.wood_type == WoodType.BIRCH: seed_key = "birch_seed"
+	
+	var seeds_qty: int = randi_range(1, 3)
+	tree["seed_type"] = seed_key
+	tree["yield_seeds"] = seeds_qty
+	
 	return {
 		"logs": yield_logs,
-		"hardwood": yield_hardwood
+		"hardwood": yield_hardwood,
+		"seed_type": seed_key,
+		"seeds": seeds_qty
 	}
 
 
@@ -292,7 +326,7 @@ func _finish_harvest(tree_index: int) -> void:
 
 
 func _regrow_tree(tree_index: int) -> void:
-	"""Regenerar un árbol — quitar tocón, restaurar MultiMesh."""
+	"""El tocón se pudre y desaparece. Ya no re-spawnean mágicamente."""
 	if tree_index < 0: return
 	var tree: Dictionary = trees[tree_index]
 	
@@ -301,30 +335,9 @@ func _regrow_tree(tree_index: int) -> void:
 		tree.stump_node.queue_free()
 		tree.stump_node = null
 	
-	# Restaurar en MultiMesh (con escala ligeramente menor = árbol joven)
-	var young_xform: Transform3D = tree.original_xform
-	var young_scale: float = 0.6 # Empieza pequeño
-	var safe_size: float = maxf(tree.size, 0.01) # Evitar división por cero
-	young_xform.basis = young_xform.basis.scaled(Vector3.ONE * young_scale / safe_size)
-	if young_xform.origin.is_finite() and young_xform.basis.x.is_finite():
-		tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, young_xform)
-	
-	# Restaurar a tamaño completo después
-	# (TODO: animación gradual de crecimiento)
-	tree.status = "alive"
-	# Re-agregar al grid al regenerar
-	_update_grid_for_tree(tree_index, true)
-	
-	# Restaurar transform original después de un momento
-	# Guard contra scene changes durante el await
-	if not is_inside_tree(): return
-	await get_tree().create_timer(2.0).timeout
-	if not is_inside_tree(): return
-	if tree_index < trees.size() and trees[tree_index].status == "alive":
-		if is_instance_valid(tree.get("mm_node")):
-			tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, tree.original_xform)
-	
-	tree_regrown.emit(tree_index)
+	# El árbol muere de forma permanente
+	tree.status = "dead"
+	_update_grid_for_tree(tree_index, false)
 
 
 ## ═══════════════════════════════════════════════════════════

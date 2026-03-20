@@ -444,10 +444,10 @@ func _check_schedule() -> void:
 				_change_state(WalkingHomeState.new(self))
 		return  # Vigía tiene su propia lógica, no procesar más
 	
-	# ── 2. Colapso por agotamiento (energy ≤ 5) — no puede ni caminar ──
-	if needs.energy <= 5.0 and state != State.RESTING_SIT and state != State.SLEEPING:
+	# ── 2. Colapso por agotamiento — el usuario pidió que se sienten a descansar de inmediato ──
+	var coll_threshold: float = 12.0 if needs.villager_trait == VillagerNeeds3D.Trait.HARD_WORKER else 20.0
+	if needs.energy <= coll_threshold and state != State.RESTING_SIT and state != State.SLEEPING:
 		velocity = Vector3.ZERO
-		state_timer = randf_range(10.0, 20.0)
 		_change_state(RestingSitState.new(self))
 		return
 	

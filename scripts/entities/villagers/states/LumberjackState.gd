@@ -109,17 +109,21 @@ func _do_work_action(delta: float) -> Dictionary:
 	
 	if villager._chop_timer >= villager.CHOP_DURATION:
 		var amount: int = 1
+		var extras := {}
 		var tm = villager._tm
 		if tm and villager._target_tree_idx >= 0:
 			var yield_data: Dictionary = tm.harvest_tree(villager._target_tree_idx)
 			amount = maxi(yield_data.get("logs", 1), 1)
+			if yield_data.has("seed_type") and yield_data.has("seeds"):
+				extras[yield_data["seed_type"]] = yield_data["seeds"]
+				
 		villager._target_tree_idx = -1
 		
 		var gm = villager._gm
 		if gm: gm.game_notification.emit(
 			"🪓 %s taló un árbol (+%d 🪵)" % [villager.villager_name, amount], "info")
 		
-		return {"amount": amount}
+		return {"amount": amount, "extras": extras}
 	
 	return {}  # Aún talando
 

@@ -111,7 +111,7 @@ func refresh() -> void:
 		for prop in ["building_manager", "villager_manager", "food_manager", 
 				"farm_manager", "world_generator", "game_manager"]:
 			if get(prop) != null: found += 1
-		print("[Services] ✅ Refresh: %d/6 servicios principales encontrados" % found)
+		# print("[Services] ✅ Refresh: %d/6 servicios principales encontrados" % found)
 
 
 func ensure_ready() -> void:

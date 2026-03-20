@@ -259,7 +259,13 @@ func _phase_search() -> VillagerState:
 	# ¿Hay que transportar al almacén?
 	if _should_transport():
 		var storage = _find_storage(_get_hut_pos())
-		if not storage.is_empty():
+		var has_storage: bool = false
+		if typeof(storage) == TYPE_DICTIONARY:
+			has_storage = not storage.is_empty()
+		else:
+			has_storage = (storage != null)
+			
+		if has_storage:
 			# M-05: Verificar que el almacén tenga espacio antes de iniciar transporte
 			var has_space: bool = true
 			if "stored" in storage:
@@ -343,14 +349,22 @@ func _phase_action(delta: float) -> VillagerState:
 	var key: String = _get_resource_key()
 	villager.inventory[key] = villager.inventory.get(key, 0) + amount
 	
+	# Soportar recolección de items adicionales (ej: semillas)
+	var extras: Dictionary = result.get("extras", {})
+	for e_key in extras:
+		villager.inventory[e_key] = villager.inventory.get(e_key, 0) + extras[e_key]
+	
 	# Ganar XP
 	var skill: String = _get_skill_id()
 	if skill != "":
 		villager.gain_skill_xp(skill, float(amount))
 	
 	if OS.is_debug_build():
-		print("[%s %s] Obtuvo +%d %s → llevando a choza" % [
-			_get_emoji(), villager.villager_name, amount, key])
+		var extras_str: String = ""
+		for ek in extras:
+			extras_str += " y +%d %s" % [extras[ek], ek]
+		print("[%s %s] Obtuvo +%d %s%s → llevando a base" % [
+			_get_emoji(), villager.villager_name, amount, key, extras_str])
 	
 	# Llevar a la choza
 	villager._target_pos = _get_hut_pos()
@@ -363,20 +377,36 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
 	
 	if villager._arrived():
-		var key: String = _get_resource_key()
-		var carried: int = villager.inventory.get(key, 0)
-		if carried > 0:
-			var leftover: int = _deposit_in_hut(carried)
-			var deposited: int = carried - leftover
-			if deposited > 0 and OS.is_debug_build():
-				print("[%s %s] Depositó %d %s en choza" % [
-					_get_emoji(), villager.villager_name, deposited, key])
-			
-			if leftover > 0:
-				_handle_overflow(leftover)
+		var bm = get_bm()
+		# Iterar sobre todo lo recolectado (madera principal + extras como semillas)
+		for inv_key in villager.inventory.keys():
+			var carried: int = villager.inventory.get(inv_key, 0)
+			if carried > 0:
+				var leftover: int = carried
+				# Depositar en choza
+				if villager.workplace_ref != null and bm:
+					leftover = bm.add_stored_resource(villager.workplace_ref, inv_key, carried)
+				
+				var deposited: int = carried - leftover
+				if deposited > 0 and OS.is_debug_build():
+					print("[%s %s] Depositó %d %s" % [
+						_get_emoji(), villager.villager_name, deposited, inv_key])
+				
+				# MODO STANDBY: Se desecha el sobrante para evitar llenar el mapa de meshes
+				# if leftover > 0 and inv_key == _get_resource_key():
+				# 	_handle_overflow(leftover)
 		
 		# Limpiar inventario SIEMPRE al final
 		villager.inventory.clear()
+		
+		if OS.is_debug_build() and villager.workplace_ref != null:
+			var stored_dict: Dictionary = villager.workplace_ref.stored
+			var content_str: String = ""
+			for r_key in stored_dict:
+				if stored_dict[r_key] > 0:
+					content_str += "%s:%d " % [r_key, stored_dict[r_key]]
+			if content_str != "":
+				print("[%s %s] 🛖 Choza ahora almacena: %s" % [_get_emoji(), villager.villager_name, content_str.strip_edges()])
 		
 		# Recalcular totales
 		var gm_ref = villager._gm
@@ -386,7 +416,13 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 		# ¿Transportar al almacén?
 		if _should_transport():
 			var storage = _find_storage(_get_hut_pos())
-			if not storage.is_empty():
+			var has_storage: bool = false
+			if typeof(storage) == TYPE_DICTIONARY:
+				has_storage = not storage.is_empty()
+			else:
+				has_storage = (storage != null)
+				
+			if has_storage:
 				return _start_storage_transport(storage)
 		
 		# Siguiente ciclo
@@ -404,7 +440,13 @@ func _phase_carry_to_storage(delta: float) -> VillagerState:
 		var deposited: int = 0
 		if carried > 0:
 			var storage = _find_storage(villager.global_position)
-			if not storage.is_empty():
+			var has_storage: bool = false
+			if typeof(storage) == TYPE_DICTIONARY:
+				has_storage = not storage.is_empty()
+			else:
+				has_storage = (storage != null)
+				
+			if has_storage:
 				deposited = _deposit_to_storage(storage, carried)
 			
 			var gm = villager._gm
@@ -417,7 +459,7 @@ func _phase_carry_to_storage(delta: float) -> VillagerState:
 			if leftover > 0:
 				var hut_left: int = _deposit_in_hut(leftover)
 				if hut_left > 0:
-					_handle_overflow(hut_left)
+					pass # _handle_overflow(hut_left) - MODO STANDBY, la madera extra se pierde
 				_send_alert("⚠️ Almacenamiento lleno — construye más")
 		
 		villager.inventory.clear()
@@ -432,11 +474,18 @@ func _phase_idle_at_hut(delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO if villager._arrived() else villager.velocity
 	
 	_idle_timer += delta
-	if _idle_timer > 15.0:
+	# Polling liviano: revisar cada 3 segundos si ya hay espacio
+	if _idle_timer > 3.0:
 		_idle_timer = 0.0
-		_alert_sent = false
-		villager._state_time = 0.0  # Reset anti-stuck timer
-		phase = Phase.SEARCH
+		# Si hay espacio en la choza O si ya se puede transportar (almacén construido)
+		if _get_hut_stored() < _get_hut_max() or _should_transport():
+			_alert_sent = false
+			villager._state_time = 0.0  # Reset anti-stuck timer
+			phase = Phase.SEARCH
+		else:
+			# Seguir en standby (no resetear Phase)
+			if OS.is_debug_build() and Engine.get_frames_drawn() % 120 == 0:
+				print("[%s %s] 💤 Standby (Huelga Logística) — Esperando espacio" % [_get_emoji(), villager.villager_name])
 	return null
 
 

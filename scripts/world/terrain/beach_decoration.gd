@@ -63,7 +63,7 @@ func _spawn_decorations() -> void:
 		push_warning("BeachDecoration: No se encontraron playas")
 		return
 
-	print("BeachDecoration: %d celdas de playa encontradas" % _beach_cells.size())
+	# print("BeachDecoration: %d celdas de playa encontradas" % _beach_cells.size())
 
 	var palm_mesh_a: Mesh = _extract_mesh(PALM_A)
 	var palm_mesh_b: Mesh = _extract_mesh(PALM_B)
@@ -91,8 +91,8 @@ func _spawn_decorations() -> void:
 		_create_multimesh("BeachLogs", log_mesh, log_positions, 0, 1)
 
 	_spawned = true
-	print("BeachDecoration: %d palmeras, %d piedras, %d troncos" %
-		[palm_positions.size(), rock_count, log_count])
+	# print("BeachDecoration: %d palmeras, %d piedras, %d troncos" %
+	# 	[palm_positions.size(), rock_count, log_count])
 
 
 func _find_beach_cells() -> void:

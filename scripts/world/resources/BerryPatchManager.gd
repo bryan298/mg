@@ -126,8 +126,9 @@ func _initialize_patches() -> void:
 			2: q2 += 1
 			3: q3 += 1
 	if OS.is_debug_build():
-		print("[Bayas] 🫐 Parches: ⭐×%d  ⭐⭐×%d  ⭐⭐⭐×%d  | Estación: %s" % [
-		q1, q2, q3, SEASON_NAMES[current_season]])
+		# print("[Bayas] 🫐 Parches: ⭐×%d  ⭐⭐×%d  ⭐⭐⭐×%d  | Estación: %s" % [
+		# q1, q2, q3, SEASON_NAMES[current_season]])
+		print("[Clima] 🌸 Estación: %s" % SEASON_NAMES[current_season])
 
 
 func _create_berry_visuals(patch_idx: int) -> void:

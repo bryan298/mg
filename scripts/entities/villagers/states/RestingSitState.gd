@@ -11,8 +11,8 @@ func enter() -> void:
 func physics_update(_delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO
 	# L-08: La recuperación de energía se procesa en VillagerNeedsCpp._process()
-	# Este estado solo espera hasta que la energía suba o el timer expire
-	if villager.state_timer <= 0.0 or villager.needs.energy >= 60.0:
+	# El aldeano se sienta directamente en el suelo a recuperar energía
+	if villager.needs.energy >= 40.0:
 		villager.state_timer = 1.0
 		return IdleState.new(villager)
 	return null

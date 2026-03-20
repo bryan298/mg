@@ -40,9 +40,9 @@ func _building_accepts(b, res_type: String) -> bool:
 	# Storehouse acepta madera/piedra/carbón/tablas/hierro crudo/lingotes
 	if btype == "storehouse":
 		return res_type in ["wood", "stone", "charcoal", "planks", "iron_ore", "iron_ingot"]
-	# Granary acepta comida
+	# Granary acepta comida y semillas
 	if btype == "granary":
-		return res_type in FOOD_TYPES
+		return res_type in FOOD_TYPES or res_type.ends_with("_seed")
 	# Casas: NO aceptan via add_resource/spend_resource global.
 	# Se abastecen SOLO via FetchingHomeState (bm.add_stored_resource directo).
 	# Esto evita que aldeanos depositen pilas del suelo en las casas.

@@ -86,8 +86,8 @@ func initialize() -> void:
 	if bm:
 		bm.connect("building_placed", _on_building_placed)
 	
-	if OS.is_debug_build():
-		print("[Farm] 🌾 FarmManager inicializado — Semillas: %s" % str(seeds))
+	# if OS.is_debug_build():
+	# 	print("[Farm] 🌾 FarmManager inicializado — Semillas: %s" % str(seeds))
 
 
 func _process(delta: float) -> void:

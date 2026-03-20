@@ -61,21 +61,13 @@ func decide_action() -> void:
 			return
 	
 	# PRIORIDAD 1: DESCANSAR POR AGOTAMIENTO — energía muy baja
-	# Si energía < 5%, sentarse DONDE ESTÉ (no puede ni caminar)
-	if v.needs.energy < 5.0:
-		v.velocity = Vector3.ZERO
-		v.state_timer = 8.0
-		v._change_state(RestingSitState.new(v))
-		v._idle_time = 0.0
-		return
-	# Si energía < 20%, caminar a casa a descansar
-	# HARD_WORKER: aguanta hasta 15% (empuja más fuerte)
+	# El usuario solicitó que se sienten a descansar de inmediato en lugar de caminar a casa arrastrándose
 	var energy_rest_threshold: float = 20.0
 	if v.needs.villager_trait == VillagerNeeds3D.Trait.HARD_WORKER:
 		energy_rest_threshold = 12.0
 	if v.needs.energy < energy_rest_threshold:
-		v._target_pos = v.home_pos
-		v._change_state(ExhaustedState.new(v))
+		v.velocity = Vector3.ZERO
+		v._change_state(RestingSitState.new(v))
 		v._idle_time = 0.0
 		return
 	

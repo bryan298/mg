@@ -131,12 +131,14 @@ func _create_dens() -> void:
 			_create_den_visual(pos)
 			break
 
-	if OS.is_debug_build():
-		print("[Lobos] 🐺 %d guaridas creadas (Estación %d)" % [dens.size(), season])
-
 	# Spawn inicial según estación actual
+	var total_wolves_spawned = 0
 	for den in dens:
 		_spawn_initial_pack(den, season)
+		total_wolves_spawned += den["wolves"].size()
+		
+	if OS.is_debug_build():
+		print("[Lobos] 🐺 %d lobos spawneados en %d guaridas" % [total_wolves_spawned, dens.size()])
 
 
 func _create_den_visual(pos: Vector3) -> void:
@@ -260,8 +262,8 @@ func _spawn_initial_pack(den: Dictionary, season: int) -> void:
 	for wtype in types:
 		_spawn_wolf_at_den(den, wtype)
 
-	if OS.is_debug_build():
-		print("[Lobos] 🐺 Manada spawneada (%d lobos): %s" % [types.size(), str(types)])
+		# Eliminado para limpieza de logs, lo sumaremos al log principal
+		# print("[Lobos] 🐺 Manada spawneada (%d lobos): %s" % [types.size(), str(types)])
 
 
 func _process(delta: float) -> void:

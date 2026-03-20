@@ -120,8 +120,8 @@ func _spawn_vegetation() -> void:
 	_create_multimesh_group("Trees_Large", tree_meshes[2], tree_positions, 2)
 
 	_spawned = true
-	print("TreeDecoration: %d árboles colocados (%d pinos, %d redondos)" %
-		[positions.size(), pine_positions.size(), tree_positions.size()])
+	# print("TreeDecoration: %d árboles colocados (%d pinos, %d redondos)" %
+	# 	[positions.size(), pine_positions.size(), tree_positions.size()])
 
 
 func _generate_positions() -> Array[Dictionary]:
@@ -307,8 +307,8 @@ func _generate_groves() -> Array[Dictionary]:
 
 		grove_trees.append_array(grove_local)
 
-	print("TreeDecoration: %d árboles en %d bosquecillos densos" %
-		[grove_trees.size(), grove_count])
+	# print("TreeDecoration: %d árboles en %d bosquecillos densos" %
+	# 	[grove_trees.size(), grove_count])
 	return grove_trees
 
 

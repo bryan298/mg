@@ -62,7 +62,7 @@ func _spawn_decorations() -> void:
 		push_warning("LakeDecoration: No se encontraron orillas")
 		return
 
-	print("LakeDecoration: %d celdas de orilla encontradas" % _shore_cells.size())
+	# print("LakeDecoration: %d celdas de orilla encontradas" % _shore_cells.size())
 
 	var rock_meshes: Array[Mesh] = []
 	rock_meshes.append(_extract_mesh(ROCK_A))
@@ -92,8 +92,8 @@ func _spawn_decorations() -> void:
 		_create_multimesh("Grass_%d" % i, grass_meshes[i], grass_positions, i, grass_meshes.size())
 
 	_spawned = true
-	print("LakeDecoration: %d rocas + %d hierbas colocadas" %
-		[rock_positions.size(), grass_positions.size()])
+	# print("LakeDecoration: %d rocas + %d hierbas colocadas" %
+	# 	[rock_positions.size(), grass_positions.size()])
 
 
 func _find_shore_cells() -> void:

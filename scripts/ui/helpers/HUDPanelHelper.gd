@@ -17,6 +17,7 @@ static var RESOURCE_NAMES: Dictionary = {
 	"raw_meat": "Carne cruda", "raw_wolf_meat": "Carne de lobo",
 	"bread": "Pan", "vegetable": "Verduras", "fish": "Pescado",
 	"smoked_meat": "Carne ahumada", "stew": "Estofado", "food": "Raciones",
+	"pine_seed": "Semilla pino", "oak_seed": "Semilla roble", "birch_seed": "Semilla abedul",
 }
 
 # Map resource key → icon file name
@@ -31,6 +32,7 @@ static var RESOURCE_ICON_FILES: Dictionary = {
 	"vegetable": "icon_vegetable_resource.png", "fish": "icon_fish_resource.png",
 	"smoked_meat": "icon_smoked_meat_resource.png", "stew": "icon_stew_resource.png",
 	"food": "icon_cooked_meat_resource.png",
+	"pine_seed": "icon_wood_resource.png", "oak_seed": "icon_wood_resource.png", "birch_seed": "icon_wood_resource.png",
 }
 
 # Emoji fallback (when icon texture not found)
@@ -41,6 +43,7 @@ static var RESOURCE_EMOJI: Dictionary = {
 	"raw_meat": "🍖", "raw_wolf_meat": "🍖", "bread": "🍞",
 	"vegetable": "🥕", "fish": "🐟", "smoked_meat": "🥓", "stew": "🍲",
 	"food": "🍖",
+	"pine_seed": "🌰", "oak_seed": "🌰", "birch_seed": "🌰",
 }
 
 var h: Variant # Referencia al HUD3D

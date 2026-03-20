@@ -151,8 +151,9 @@ func generate_world() -> void:
 
 	var total_ms: int = Time.get_ticks_msec() - _gen_start
 	if OS.is_debug_build():
-		print("[World] ✅ Terreno generado en %dms — grid: %dx%d" % [
-			total_ms, grid_size, grid_size])
+		# print("[World] ✅ Terreno generado en %dms — grid: %dx%d" % [
+		# 	total_ms, grid_size, grid_size])
+		pass
 
 
 func generate_deferred_flora() -> void:
@@ -735,7 +736,8 @@ func _find_valid_camp_position() -> void:
 
 	_center = best_pos
 	if OS.is_debug_build():
-		print("[World] 🏕️ Campamento en (%.0f, %.0f) score=%.2f" % [_center.x, _center.z, best_score])
+		# print("[World] 🏕️ Campamento en (%.0f, %.0f) score=%.2f" % [_center.x, _center.z, best_score])
+		pass
 
 
 # ══════════════════════════════════════════════════════════════
