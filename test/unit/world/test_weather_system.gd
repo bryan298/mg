@@ -8,7 +8,7 @@ var _ws: Node3D
 
 
 func before_each() -> void:
-	var WSScript = load("res://scripts/world/WeatherSystem.gd")
+	var WSScript = load("res://scripts/world/Atmosfera/WeatherSystem.gd")
 	_ws = autofree(Node3D.new())
 	_ws.set_script(WSScript)
 	add_child(_ws)

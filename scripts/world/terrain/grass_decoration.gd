@@ -1,6 +1,6 @@
 extends Node3D
 ## ═══════════════════════════════════════════════════════════
-##  GrassSystem.gd — Césped estilo TABS con MultiMesh
+##  grass_decoration.gd — Césped estilo TABS con MultiMesh
 ##  Matas de hierba (tufts) en forma de cruz, distribuidas
 ##  inteligentemente por bioma. Opacas, color del terreno.
 ## ═══════════════════════════════════════════════════════════
@@ -52,10 +52,10 @@ func _spawn_grass() -> void:
 
 	_terrain = get_node_or_null(terrain_path)
 	if _terrain == null:
-		push_warning("GrassSystem: No se encontró el terreno")
+		push_warning("GrassDecoration: No se encontró el terreno")
 		return
 	if not _terrain.has_method("get_cell_height"):
-		push_warning("GrassSystem: El terreno no tiene get_cell_height()")
+		push_warning("GrassDecoration: El terreno no tiene get_cell_height()")
 		return
 
 	var actual_seed := grass_seed if grass_seed != 0 else randi()
@@ -83,14 +83,14 @@ func _spawn_grass() -> void:
 	positions.append_array(patch_positions)
 
 	if positions.is_empty():
-		push_warning("GrassSystem: No se generaron posiciones de césped")
+		push_warning("GrassDecoration: No se generaron posiciones de césped")
 		return
 
 	# Crear MultiMesh
 	_create_grass_multimesh(positions)
 
 	_spawned = true
-	print("GrassSystem: 🌿 %d matas de césped (%d distribuidas + %d en parches)" %
+	print("GrassDecoration: 🌿 %d matas de césped (%d distribuidas + %d en parches)" %
 		[positions.size(), positions.size() - patch_positions.size(), patch_positions.size()])
 
 

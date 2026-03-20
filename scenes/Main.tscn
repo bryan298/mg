@@ -4,16 +4,16 @@
 [ext_resource type="Script" path="res://scripts/world/WorldGenerator3D.gd" id="2_world"]
 [ext_resource type="Script" path="res://scripts/core/RTSCamera.gd" id="3_camera"]
 [ext_resource type="Script" path="res://scripts/ui/Minimap.gd" id="4_minimap"]
-[ext_resource type="Script" path="res://scripts/world/BerryPatchManager.gd" id="5_berry"]
-[ext_resource type="Script" path="res://scripts/world/TreeManager.gd" id="6_trees"]
-[ext_resource type="Script" path="res://scripts/world/RockManager.gd" id="7_rocks"]
+[ext_resource type="Script" path="res://scripts/world/resources/BerryPatchManager.gd" id="5_berry"]
+[ext_resource type="Script" path="res://scripts/world/resources/TreeManager.gd" id="6_trees"]
+[ext_resource type="Script" path="res://scripts/world/resources/RockManager.gd" id="7_rocks"]
 [ext_resource type="Script" path="res://scripts/entities/VillagerManager3D.gd" id="8_villagers"]
 [ext_resource type="PackedScene" path="res://scenes/HUD.tscn" id="9_hud_scene"]
 [ext_resource type="Script" path="res://scripts/food/FoodManager3D.gd" id="10_food"]
 [ext_resource type="Script" path="res://scripts/enemies/WolfManager3D.gd" id="11_wolves"]
 [ext_resource type="Script" path="res://scripts/buildings/BuildingManager3D.gd" id="12_buildings"]
 [ext_resource type="Script" path="res://scripts/entities/DeerManager3D.gd" id="13_deer"]
-[ext_resource type="Script" path="res://scripts/world/DayNightCycle3D.gd" id="14_daynight"]
+[ext_resource type="Script" path="res://scripts/world/Atmosfera/DayNightCycle3D.gd" id="14_daynight"]
 [ext_resource type="Script" path="res://scripts/farming/FarmManager.gd" id="18_farm"]
 
 [ext_resource type="Script" path="res://scripts/buildings/BuildPlacement.gd" id="15_placement"]
@@ -22,11 +22,11 @@
 [ext_resource type="Script" path="res://scripts/combat/AlarmSystem.gd" id="19_alarm"]
 [ext_resource type="Script" path="res://scripts/enemies/BanditManager3D.gd" id="20_bandits"]
 [ext_resource type="Script" path="res://scripts/buildings/PalisadePlacement.gd" id="21_palisade"]
-[ext_resource type="Script" path="res://scripts/terrain/vegetation_spawner.gd" id="22_vegetation"]
-[ext_resource type="Script" path="res://scripts/terrain/lake_decoration.gd" id="23_lake_dec"]
-[ext_resource type="Script" path="res://scripts/terrain/beach_decoration.gd" id="24_beach_dec"]
-[ext_resource type="Script" path="res://scripts/world/CloudSystem.gd" id="25_clouds"]
-[ext_resource type="Script" path="res://scripts/terrain/GrassSystem.gd" id="26_grass"]
+[ext_resource type="Script" path="res://scripts/world/terrain/tree_decoration.gd" id="22_vegetation"]
+[ext_resource type="Script" path="res://scripts/world/terrain/lake_decoration.gd" id="23_lake_dec"]
+[ext_resource type="Script" path="res://scripts/world/terrain/beach_decoration.gd" id="24_beach_dec"]
+[ext_resource type="Script" path="res://scripts/world/terrain/cloud_decoration.gd" id="25_clouds"]
+[ext_resource type="Script" path="res://scripts/world/terrain/grass_decoration.gd" id="26_grass"]
 [ext_resource type="Script" path="res://scripts/core/LordMode.gd" id="27_lord"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_1"]
@@ -111,7 +111,7 @@ directional_shadow_fade_start = 0.85
 [node name="WorldGenerator" type="Node3D" parent="."]
 script = ExtResource("2_world")
 
-[node name="Vegetation" type="Node3D" parent="."]
+[node name="TreeDecoration" type="Node3D" parent="."]
 script = ExtResource("22_vegetation")
 terrain_path = NodePath("../WorldGenerator")
 
@@ -123,7 +123,7 @@ terrain_path = NodePath("../WorldGenerator")
 script = ExtResource("24_beach_dec")
 terrain_path = NodePath("../WorldGenerator")
 
-[node name="GrassSystem" type="Node3D" parent="."]
+[node name="GrassDecoration" type="Node3D" parent="."]
 script = ExtResource("26_grass")
 terrain_path = NodePath("../WorldGenerator")
 
@@ -194,7 +194,7 @@ script = ExtResource("19_alarm")
 [node name="BanditManager" type="Node" parent="."]
 script = ExtResource("20_bandits")
 
-[node name="CloudSystem" type="Node3D" parent="."]
+[node name="CloudDecoration" type="Node3D" parent="."]
 script = ExtResource("25_clouds")
 
 [node name="LordMode" type="Node3D" parent="."]

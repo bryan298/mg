@@ -62,19 +62,19 @@ func test_miner_hut_still_stores_stone() -> void:
 
 func test_iron_mineral_type_exists() -> void:
 	# Verificar que RockManager tiene tipo IRON definido
-	var script = load("res://scripts/world/RockManager.gd")
+	var script = load("res://scripts/world/resources/RockManager.gd")
 	assert_not_null(script)
 	assert_eq(script.MineralType.IRON, 1)
 
 
 func test_iron_deposits_have_capacity() -> void:
-	var script = load("res://scripts/world/RockManager.gd")
+	var script = load("res://scripts/world/resources/RockManager.gd")
 	var cap: Dictionary = script.DEPOSIT_CAPACITY[script.MineralType.IRON]
 	assert_gt(cap["min"], 0)
 	assert_gt(cap["max"], cap["min"])
 
 
 func test_iron_mine_yield_defined() -> void:
-	var script = load("res://scripts/world/RockManager.gd")
+	var script = load("res://scripts/world/resources/RockManager.gd")
 	var yield_val: int = script.MINE_YIELD[script.MineralType.IRON]
 	assert_eq(yield_val, 2, "Hierro: 2 por ciclo de minería")

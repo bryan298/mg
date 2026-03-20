@@ -6,22 +6,22 @@ extends GutTest
 
 
 func test_tree_manager_exists() -> void:
-	var script = load("res://scripts/world/TreeManager.gd")
+	var script = load("res://scripts/world/resources/TreeManager.gd")
 	assert_not_null(script)
 
 
 func test_rock_manager_exists() -> void:
-	var script = load("res://scripts/world/RockManager.gd")
+	var script = load("res://scripts/world/resources/RockManager.gd")
 	assert_not_null(script)
 
 
 func test_berry_patch_manager_exists() -> void:
-	var script = load("res://scripts/world/BerryPatchManager.gd")
+	var script = load("res://scripts/world/resources/BerryPatchManager.gd")
 	assert_not_null(script)
 
 
 func test_day_night_cycle_exists() -> void:
-	var script = load("res://scripts/world/DayNightCycle3D.gd")
+	var script = load("res://scripts/world/Atmosfera/DayNightCycle3D.gd")
 	assert_not_null(script)
 
 

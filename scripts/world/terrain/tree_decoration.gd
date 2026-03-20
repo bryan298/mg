@@ -1,7 +1,7 @@
 extends Node3D
 
 # ==============================================================================
-#  VegetationSpawner — Coloca pinos y árboles redondos en el terreno
+#  TreeDecoration — Coloca pinos y árboles redondos en el terreno
 #  Adaptado de devgame para mg — usa MultiMeshInstance3D
 # ==============================================================================
 
@@ -64,11 +64,11 @@ func _spawn_vegetation() -> void:
 
 	_terrain = get_node_or_null(terrain_path)
 	if _terrain == null:
-		push_warning("VegetationSpawner: No se encontró el terreno en terrain_path")
+		push_warning("TreeDecoration: No se encontró el terreno en terrain_path")
 		return
 
 	if not _terrain.has_method("get_cell_height"):
-		push_warning("VegetationSpawner: El nodo terreno no tiene get_cell_height()")
+		push_warning("TreeDecoration: El nodo terreno no tiene get_cell_height()")
 		return
 
 	var actual_seed := vegetation_seed if vegetation_seed != 0 else randi()
@@ -92,11 +92,11 @@ func _spawn_vegetation() -> void:
 
 	for m in pine_meshes:
 		if m == null:
-			push_warning("VegetationSpawner: No se pudo cargar algún mesh de pino")
+			push_warning("TreeDecoration: No se pudo cargar algún mesh de pino")
 			return
 	for m in tree_meshes:
 		if m == null:
-			push_warning("VegetationSpawner: No se pudo cargar algún mesh de árbol")
+			push_warning("TreeDecoration: No se pudo cargar algún mesh de árbol")
 			return
 
 	var positions := _generate_positions()
@@ -120,7 +120,7 @@ func _spawn_vegetation() -> void:
 	_create_multimesh_group("Trees_Large", tree_meshes[2], tree_positions, 2)
 
 	_spawned = true
-	print("VegetationSpawner: %d árboles colocados (%d pinos, %d redondos)" %
+	print("TreeDecoration: %d árboles colocados (%d pinos, %d redondos)" %
 		[positions.size(), pine_positions.size(), tree_positions.size()])
 
 
@@ -307,7 +307,7 @@ func _generate_groves() -> Array[Dictionary]:
 
 		grove_trees.append_array(grove_local)
 
-	print("VegetationSpawner: %d árboles en %d bosquecillos densos" %
+	print("TreeDecoration: %d árboles en %d bosquecillos densos" %
 		[grove_trees.size(), grove_count])
 	return grove_trees
 
@@ -347,7 +347,7 @@ func _create_multimesh_group(group_name: String, mesh: Mesh,
 func _extract_mesh(scene_path: String) -> Mesh:
 	var packed := load(scene_path) as PackedScene
 	if packed == null:
-		push_warning("VegetationSpawner: No se pudo cargar: " + scene_path)
+		push_warning("TreeDecoration: No se pudo cargar: " + scene_path)
 		return null
 	var instance := packed.instantiate()
 	var found_mesh: Mesh = _find_mesh_recursive(instance)

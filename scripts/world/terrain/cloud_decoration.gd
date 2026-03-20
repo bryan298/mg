@@ -1,6 +1,6 @@
 extends Node3D
 ## ═══════════════════════════════════════════════════════════
-##  CloudSystem.gd — Nubes low-poly procedurales
+##  cloud_decoration.gd — Nubes low-poly procedurales
 ##  Genera nubes de esferas aplastadas que se mueven suavemente.
 ##  Se tiñen según la hora del día (blanco→naranja→oscuro).
 ## ═══════════════════════════════════════════════════════════

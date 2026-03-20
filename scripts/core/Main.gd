@@ -61,7 +61,7 @@ func _ready() -> void:
 	# 3.5. Inicializar sistema de clima (lluvia real)
 	var weather = get_node_or_null("WeatherSystem")
 	if not weather:
-		var WeatherScript = load("res://scripts/world/WeatherSystem.gd")
+		var WeatherScript = load("res://scripts/world/Atmosfera/WeatherSystem.gd")
 		if WeatherScript:
 			weather = Node3D.new()
 			weather.set_script(WeatherScript)
