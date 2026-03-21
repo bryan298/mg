@@ -132,7 +132,15 @@ func _update_camera() -> void:
 		cos(_yaw) * cos(_pitch) * camera_distance
 	)
 
-	_camera.global_position = _camera.global_position.lerp(target_pos + cam_offset, 0.12)
+	var desired_pos: Vector3 = target_pos + cam_offset
+
+	# Evitar que la cámara se meta dentro del terreno
+	if _world and _world.has_method("get_height"):
+		var terrain_h: float = _world.get_height(desired_pos.x, desired_pos.z)
+		if is_finite(terrain_h):
+			desired_pos.y = maxf(desired_pos.y, terrain_h + 1.5)
+
+	_camera.global_position = _camera.global_position.lerp(desired_pos, 0.12)
 	_camera.look_at(target_pos, Vector3.UP)
 
 

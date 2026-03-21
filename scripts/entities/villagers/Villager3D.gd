@@ -48,6 +48,9 @@ const ARRIVAL_DIST: float = 0.8
 const WANDER_RADIUS: float = 30.0
 const CHOP_DURATION: float = 6.0
 
+# ── DEBUG: Activar logs detallados de IA ──
+const AI_DEBUG: bool = true  # Poner false para desactivar logs
+
 # ── Detección de lobos ───────────────────────────────────
 const WOLF_DETECT_RANGE: float = 4.0 # Rango corto: lobo debe estar muy cerca para ser detectado
 const WOLF_DETECT_INTERVAL: float = 0.5 # Cada cuánto escanear (performance)
@@ -100,6 +103,7 @@ var inventory: Dictionary = {} # {"wood": 3, "stone": 1, ...}
 var max_carry: int = 10
 
 var _eat_cooldown: float = 0.0 # Cooldown después de fallar al comer
+var _drink_cooldown: float = 0.0 # Cooldown después de fallar al beber
 var is_alive: bool = true
 
 # ── Milicia / Combate (Fase 2) ───────────────────────────
@@ -132,6 +136,7 @@ var _road_placer: Node = null
 var _camp_pos: Vector3 = Vector3.ZERO
 @warning_ignore("unused_private_class_variable")
 var _idle_time: float = 0.0
+var _is_resting_in_place: bool = false  # Descansando sin cambiar de estado
 
 # ── Leñador (accedidos por VillagerWork/LumberjackState) ──
 @warning_ignore("unused_private_class_variable")
@@ -271,8 +276,10 @@ func _physics_process(delta: float) -> void:
 	
 	state_timer -= delta
 	_anim_timer = fmod(_anim_timer + delta, TAU * 100.0) # Wrap para evitar overflow float
-	_state_time += delta # Acumulador anti-stuck
+	if not _is_resting_in_place:
+		_state_time += delta # Acumulador anti-stuck (pausar durante descanso)
 	if _eat_cooldown > 0.0: _eat_cooldown -= delta
+	if _drink_cooldown > 0.0: _drink_cooldown -= delta
 	
 	# ══ STAGGERED AI: operaciones pesadas cada 4 frames ══
 	# Cada aldeano tiene un offset diferente para distribuir la carga
@@ -298,7 +305,11 @@ func _physics_process(delta: float) -> void:
 				elif btype == "hut": hq = 1
 				else: hq = 0
 			var rain: bool = _ws.is_raining if _ws else false
-			needs.tick(state, ai_delta, is_night, season, has_home, job != "idle", has_firewood, hq, pop, rain)
+			# Si descansa in-place O está en fogata, decirle al C++ que está descansando
+			var tick_state: int = state
+			if _is_resting_in_place or state == State.HOMELESS_RESTING:
+				tick_state = State.RESTING_SIT
+			needs.tick(tick_state, ai_delta, is_night, season, has_home, job != "idle", has_firewood, hq, pop, rain)
 			_check_schedule()
 			if current_state:
 				var result: VillagerState = current_state.physics_update(ai_delta)
@@ -337,7 +348,10 @@ func _physics_process(delta: float) -> void:
 			else: hq = 0 # camp
 		
 		var rain: bool = _ws.is_raining if _ws else false
-		needs.tick(state, ai_delta, is_night, season, has_home, job != "idle", has_firewood, hq, pop, rain)
+		var tick_state: int = state
+		if _is_resting_in_place or state == State.HOMELESS_RESTING:
+			tick_state = State.RESTING_SIT
+		needs.tick(tick_state, ai_delta, is_night, season, has_home, job != "idle", has_firewood, hq, pop, rain)
 		
 		# Detección de lobos (costoso)
 		_detect_wolves(ai_delta)
@@ -444,44 +458,56 @@ func _check_schedule() -> void:
 				_change_state(WalkingHomeState.new(self))
 		return  # Vigía tiene su propia lógica, no procesar más
 	
-	# ── 2. Colapso por agotamiento — el usuario pidió que se sienten a descansar de inmediato ──
+	# ── 2. Agotamiento — el aldeano PARA de moverse pero NO cambia de estado ──
+	# El estado actual se mantiene (ConstructionState, WorkerState, etc.)
+	# El inventario, waypoints, y fase se preservan intactos.
+	# La energía se recupera naturalmente via VillagerNeeds._process().
+	# Cuando recupera energía suficiente, el movimiento se reanuda automáticamente.
 	var coll_threshold: float = 12.0 if needs.villager_trait == VillagerNeeds3D.Trait.HARD_WORKER else 20.0
 	if needs.energy <= coll_threshold and state != State.RESTING_SIT and state != State.SLEEPING:
 		velocity = Vector3.ZERO
-		_change_state(RestingSitState.new(self))
+		if not _is_resting_in_place and AI_DEBUG:
+			print("[AI] %s: ⏸️ PAUSA por energía (E:%.0f) en %s — inv:%s" % [
+				villager_name, needs.energy,
+				current_state.get_state_name() if current_state else "?",
+				str(inventory) if not inventory.is_empty() else "vacío"])
+		_is_resting_in_place = true
 		return
+	if _is_resting_in_place and needs.energy > coll_threshold + 10.0:
+		_is_resting_in_place = false
+		if AI_DEBUG:
+			print("[AI] %s: ▶️ REANUDA movimiento (E:%.0f) en %s — inv:%s" % [
+				villager_name, needs.energy,
+				current_state.get_state_name() if current_state else "?",
+				str(inventory) if not inventory.is_empty() else "vacío"])
 	
-	# ── 2.5 Hambre/sed CRÍTICA (< 15) — emergencia que interrumpe trabajo ──
-	# Sin esto, un leñador puede morir de hambre/sed sin intentar comer/beber
-	if needs.hunger < 15.0 and state != State.EATING and state != State.FETCHING_FOOD and _eat_cooldown <= 0.0:
-		var eat_st = _try_eat()
-		if eat_st != null:
-			_change_state(eat_st)
-			return
-		_eat_cooldown = 20.0  # No reintentar cada frame
-		# Solo ir a casa si hay comida allí, evitar loop infinito
-		var home_has_food: bool = false
-		if home_ref != null:
-			var stored: Dictionary = home_ref.stored
-			for ft in ResourceManager.FOOD_TYPES:
-				if stored.get(ft, 0) > 0:
-					home_has_food = true
-					break
-		if home_has_food:
-			_target_pos = home_pos
-			_change_state(WalkingHomeState.new(self))
+	# ── 2.5 Hambre CRÍTICA (< 15) — comer IN-PLACE sin cambiar de estado ──
+	if needs.hunger < 15.0 and _eat_cooldown <= 0.0:
+		if _try_eat_in_place():
+			_eat_cooldown = 10.0
+			if AI_DEBUG:
+				print("[AI] %s: 🍖 Comió in-place (H:%.0f→%.0f) en %s" % [
+					villager_name, needs.hunger - 25.0, needs.hunger,
+					current_state.get_state_name() if current_state else "?"])
 		else:
-			# Sin comida en casa → quedarse en idle, la IA buscará comida por otros medios
-			state_timer = 3.0
-			_change_state(IdleState.new(self))
-		return
-	if needs.thirst < 15.0 and state != State.FETCHING_WATER and state != State.DRINKING:
-		# Prioridad: casa (si hay agua) > pozo > río
-		_target_pos = _find_water_pos()
-		if home_ref != null and home_ref.stored.get("water", 0) > 0:
-			_target_pos = home_ref.position
-		_change_state(WaterState.new(self))
-		return
+			_eat_cooldown = 20.0
+			if AI_DEBUG:
+				print("[AI] %s: ⚠️ Hambre crítica pero NO HAY COMIDA (H:%.0f)" % [
+					villager_name, needs.hunger])
+	
+	# ── 2.6 Sed CRÍTICA (< 15) — beber IN-PLACE sin cambiar de estado ──
+	if needs.thirst < 15.0 and _drink_cooldown <= 0.0:
+		if _try_drink_in_place():
+			_drink_cooldown = 10.0
+			if AI_DEBUG:
+				print("[AI] %s: 💧 Bebió in-place (T:%.0f→%.0f) en %s" % [
+					villager_name, needs.thirst - 30.0, needs.thirst,
+					current_state.get_state_name() if current_state else "?"])
+		else:
+			_drink_cooldown = 20.0
+			if AI_DEBUG:
+				print("[AI] %s: ⚠️ Sed crítica pero NO HAY AGUA (T:%.0f)" % [
+					villager_name, needs.thirst])
 	
 	# ── 3. No interrumpir estados protegidos ──
 	# Estos estados manejan su propia lógica de salida internamente.
@@ -494,7 +520,13 @@ func _check_schedule() -> void:
 		State.HAULING_TO_SITE, State.CONSTRUCTING,
 		State.WATCHMAN_CLIMBING, State.WATCHMAN_GUARDING,
 		State.MILITIA_RALLYING, State.MILITIA_PATROLLING, State.MILITIA_ENGAGING,
-		State.MILITIA_FIGHTING, State.MILITIA_RETREATING]:
+		State.MILITIA_FIGHTING, State.MILITIA_RETREATING,
+		# Workers: dejar que terminen su ciclo actual (SEARCH→WALK→ACTION→CARRY)
+		State.LUMBERJACK_SEARCH, State.LUMBERJACK_WALK, State.LUMBERJACK_CHOP, State.LUMBERJACK_RETURN,
+		State.MINER_SEARCH, State.MINER_WALK, State.MINER_MINE, State.MINER_RETURN,
+		State.FORAGER_SEARCH, State.FORAGER_WALK, State.FORAGER_GATHER, State.FORAGER_RETURN,
+		State.FARMER_WALK, State.FARMER_RETURN,
+		State.CRAFT_FETCHING, State.CRAFT_WORKING]:
 		return
 	
 	# ── 4. Fin de jornada — ir a casa (2h antes de dormir para abastecer) ──
@@ -505,8 +537,12 @@ func _check_schedule() -> void:
 				# Sin hogar → sentarse junto a la fogata (visible)
 				_change_state(HomelessRestingState.new(self))
 			else:
-				_target_pos = home_pos
-				_change_state(WalkingHomeState.new(self))
+				# Con hogar → ir a casa. Para evitar loop con WANDERING, si ya estamos
+				# cerca de casa y aún no es hora de dormir, no forzamos el estado.
+				var dist_home = global_position.distance_to(home_pos)
+				if is_bed_time() or dist_home > 15.0:
+					_target_pos = home_pos
+					_change_state(WalkingHomeState.new(self))
 
 
 func is_bed_time() -> bool:
@@ -545,12 +581,22 @@ func is_work_done_time() -> bool:
 func _change_state(new_state: VillagerState) -> void:
 	"""Transicionar a un nuevo estado con lifecycle enter/exit.
 	Fuente ÚNICA de verdad: sincroniza current_state + enum state."""
+	var old_name: String = current_state.get_state_name() if current_state else "NONE"
 	if current_state:
 		current_state.exit()
 	current_state = new_state
 	_state_time = 0.0 # Reset anti-stuck timer
-	# Limpiar waypoints de ruta anterior
+	_is_resting_in_place = false # Limpiar flag de descanso al cambiar estado
+	if AI_DEBUG:
+		var new_name: String = new_state.get_state_name() if new_state else "NONE"
+		var inv_str: String = str(inventory) if not inventory.is_empty() else ""
+		print("[AI] %s: %s → %s  E:%.0f H:%.0f T:%.0f %s" % [
+			villager_name, old_name, new_name,
+			needs.energy, needs.hunger, needs.thirst, inv_str])
+	# Limpiar waypoints y destino de ruta anterior
 	_road_waypoints.clear()
+	_final_target = Vector3.ZERO
+	_movement._last_planned_target = Vector3.ZERO
 	if current_state:
 		current_state.enter()
 		state = current_state.get_state_enum() as State
@@ -567,8 +613,8 @@ func _run_state(delta: float, _speed: float) -> void:
 	if not current_state: return
 	# Anti-stuck: si un estado lleva > threshold sin transicionar, forzar Idle
 	# H-11: Usar is_long_duration() del estado en vez de lista estática
-	# H-11: Ajustar umbral por time_scale para evitar falsos positivos
-	var stuck_threshold: float = 120.0 / maxf(Engine.time_scale, 0.1)
+	# No dividir por time_scale porque delta ya incorpora la aceleración del motor
+	var stuck_threshold: float = 240.0
 	if _state_time > stuck_threshold and not current_state.is_long_duration():
 		if OS.is_debug_build():
 			print("[Stuck] %s atascado en %s por %.0fs, forzando Idle (job=%s workplace=%s pos=%s)" % [
@@ -633,6 +679,71 @@ func take_damage(amount: float) -> void:
 func _try_eat() -> VillagerState: return _food.try_eat()
 func _try_reserve_ration(r: Dictionary) -> void: _food.try_reserve_ration(r)
 func _consume_food() -> void: _food.consume_food()
+
+
+func _try_eat_in_place() -> bool:
+	"""Comer instantáneamente sin cambiar de estado.
+	Consume comida de la casa o almacén global. Retorna true si comió."""
+	# 1. Comida de casa (casas reales)
+	var _home_type: String = home_ref.type if home_ref != null else ""
+	if _home_type in ["hut", "house", "stone_house"]:
+		var stored: Dictionary = home_ref.stored
+		for fid in ["stew", "bread", "cooked_meat", "smoked_meat", "vegetable", "apple", "berries", "fish", "raw_meat", "raw_wolf_meat"]:
+			if stored.get(fid, 0) > 0:
+				stored[fid] = stored.get(fid, 0) - 1
+				var feed_amount: float = 25.0
+				if needs.villager_trait == VillagerNeeds3D.Trait.GLUTTON:
+					feed_amount = 37.0
+				needs.feed(feed_amount)
+				needs.register_meal("home_food")
+				return true
+	
+	# 2. Almacén global (camp o sin casa)
+	if home_ref == null or _home_type == "camp":
+		var fm = _fm
+		if fm and fm.has_method("villager_eat"):
+			var result: Dictionary = fm.villager_eat(self)
+			if result.get("success", false):
+				if not result.get("fed", false):
+					needs.feed(result.get("nutrition", 25.0))
+				needs.register_meal(result.get("food_id", "generic"))
+				return true
+	
+	# 3. Sin comida — notificar
+	if _gm and needs.hunger < 10.0:
+		var now: float = _gm.day * 1440.0 + _gm.hour * 60.0
+		if not _gm.has_meta("last_food_warn") or now - _gm.get_meta("last_food_warn") > 5.0:
+			_gm.set_meta("last_food_warn", now)
+			_gm.game_notification.emit(
+				"⚠️ %s tiene hambre — ¡no hay comida!" % villager_name, "warning")
+	return false
+
+
+func _try_drink_in_place() -> bool:
+	"""Beber instantáneamente sin cambiar de estado.
+	Consume agua de la casa. Retorna true si bebió."""
+	# 1. Agua de casa
+	if home_ref != null:
+		var stored: Dictionary = home_ref.stored
+		if stored.get("water", 0) > 0:
+			stored["water"] = stored.get("water", 0) - 1
+			needs.drink(30.0)
+			return true
+	
+	# 2. Buscar agua en edificios que la tengan (pozo, etc.)
+	var bm = get_node_or_null("/root/Main/BuildingManager")
+	if not bm:
+		var svc = get_node_or_null("/root/Services")
+		if svc: bm = svc.building_manager
+	if bm:
+		for b in bm.placed_buildings:
+			if not b.active: continue
+			if b.stored.get("water", 0) > 0:
+				b.stored["water"] = b.stored.get("water", 0) - 1
+				needs.drink(30.0)
+				return true
+	
+	return false
 
 func _die() -> void: _combat.die()
 

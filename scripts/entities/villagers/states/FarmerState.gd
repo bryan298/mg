@@ -114,18 +114,7 @@ func exit() -> void:
 	# Liberar reservas al salir del estado
 	if _farm_mgr:
 		_farm_mgr.unreserve_all_for_villager(villager)
-	
-	# C-02 FIX: Devolver inventario no depositado al pool global
-	# (evita pérdida permanente si el aldeano muere/cambia estado mientras carga)
-	var food_carried: int = villager.inventory.get("food", 0)
-	if food_carried > 0:
-		var fm = villager._fm
-		if fm and fm.has_method("add_food_to_village"):
-			fm.add_food_to_village(_carrying_food_type, food_carried)
-		else:
-			var gm = villager._gm
-			if gm: gm.add_resource(_carrying_food_type, food_carried)
-		villager.inventory.erase("food")
+	# El inventario se PRESERVA — el aldeano conserva los recursos
 
 
 func _get_hut_pos() -> Vector3:
@@ -279,7 +268,8 @@ func _phase_search() -> VillagerState:
 func _phase_walk_to_plot(delta: float) -> VillagerState:
 	"""Caminar a la parcela."""
 	villager._move_toward_target(delta, villager.BASE_SPEED)
-	_walk_timer += delta
+	if not villager._is_resting_in_place:
+		_walk_timer += delta
 	
 	if _walk_timer > WALK_TIMEOUT:
 		# liberar reserva de parcela antes de salir
@@ -359,7 +349,8 @@ func _phase_planting(delta: float) -> VillagerState:
 func _phase_walk_to_water(delta: float) -> VillagerState:
 	"""Ir a buscar agua."""
 	villager._move_toward_target(delta, villager.BASE_SPEED)
-	_walk_timer += delta
+	if not villager._is_resting_in_place:
+		_walk_timer += delta
 	
 	if _walk_timer > WALK_TIMEOUT:
 		# Liberar reserva de parcela antes de salir
@@ -381,7 +372,8 @@ func _phase_walk_to_water(delta: float) -> VillagerState:
 func _phase_walk_to_plot_water(delta: float) -> VillagerState:
 	"""Volver a la parcela con agua."""
 	villager._move_toward_target(delta, villager.BASE_SPEED)
-	_walk_timer += delta
+	if not villager._is_resting_in_place:
+		_walk_timer += delta
 	
 	if _walk_timer > WALK_TIMEOUT:
 		# Liberar reserva de parcela antes de salir

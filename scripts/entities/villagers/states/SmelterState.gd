@@ -77,13 +77,7 @@ func enter() -> void:
 
 
 func exit() -> void:
-	# Devolver materiales al pool global
-	for res in ["iron_ore", "charcoal"]:
-		var carried: int = villager.inventory.get(res, 0)
-		if carried > 0:
-			var gm = villager._gm
-			if gm: gm.add_resource(res, carried)
-			villager.inventory.erase(res)
+	# El inventario se PRESERVA — el aldeano conserva los recursos
 	_target_storage = null
 
 
@@ -155,7 +149,8 @@ func _phase_search() -> VillagerState:
 
 func _phase_walk_to_storage(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
-	_walk_timer += delta
+	if not villager._is_resting_in_place:
+		_walk_timer += delta
 	if _walk_timer > WALK_TIMEOUT:
 		phase = Phase.SEARCH_STORAGE
 		return null
@@ -203,7 +198,8 @@ func _phase_pickup() -> VillagerState:
 
 func _phase_walk_to_smelter(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
-	_walk_timer += delta
+	if not villager._is_resting_in_place:
+		_walk_timer += delta
 	if _walk_timer > WALK_TIMEOUT:
 		phase = Phase.DEPOSIT_MATERIAL
 		return null

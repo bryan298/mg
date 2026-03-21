@@ -7,10 +7,10 @@ func is_long_duration() -> bool: return true
 
 func enter() -> void:
 	villager.velocity = Vector3.ZERO
-	# Depositar inventario ANTES de dormir (no perder recursos)
-	if villager._has_inventory():
-		villager._deposit_inventory()
+	# El inventario se PRESERVA al dormir — el aldeano no suelta lo que lleva
 	villager._set_visible(false)
+	if OS.is_debug_build():
+		print("[Casa] 💤 %s entró a su casa a dormir (E:%d)" % [villager.villager_name, int(villager.needs.energy)])
 
 func physics_update(_delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO
@@ -18,7 +18,8 @@ func physics_update(_delta: float) -> VillagerState:
 	# ── Hambre durante el sueño: comer INTERNAMENTE sin salir ──
 	if villager.needs.hunger < 20.0 and villager._eat_cooldown <= 0.0:
 		if _try_eat_in_bed():
-			# Comió en casa silenciosamente — sigue durmiendo
+			if OS.is_debug_build():
+				print("[Casa] 🏠 %s comió su provisión nocturna (H:%d)" % [villager.villager_name, int(villager.needs.hunger)])
 			villager._eat_cooldown = 30.0
 		else:
 			# No hay comida en ningún lado — seguir durmiendo, no despertar
@@ -49,9 +50,9 @@ func physics_update(_delta: float) -> VillagerState:
 
 func exit() -> void:
 	villager._set_visible(true)
-	# Safety: depositar cualquier cosa que aún tenga al despertar
-	if villager._has_inventory():
-		villager._deposit_inventory()
+	if OS.is_debug_build():
+		print("[Casa] ☀️ %s salió de casa (E:%d)" % [villager.villager_name, int(villager.needs.energy)])
+	# El inventario se PRESERVA al despertar — el aldeano sigue con lo que tenía
 
 
 func _try_eat_in_bed() -> bool:

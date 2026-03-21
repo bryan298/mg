@@ -39,6 +39,7 @@ func try_eat() -> VillagerState:
 			stored[best_food_id] = stored.get(best_food_id, 0) - 1
 				
 			# GLUTTON: come 50% más por ración
+			v.set_meta("hunger_before_eating", v.needs.hunger)
 			var feed_amount: float = 25.0
 			if v.needs.villager_trait == VillagerNeeds3D.Trait.GLUTTON:
 				feed_amount = 37.0
@@ -55,6 +56,7 @@ func try_eat() -> VillagerState:
 	if (v.home_ref == null) or _home_type == "camp":
 		var fm = v._fm
 		if fm and fm.has_method("villager_eat"):
+			v.set_meta("hunger_before_eating", v.needs.hunger)
 			var result: Dictionary = fm.villager_eat(v)
 			if result.get("success", false):
 				v._last_food_name = result.get("food_name", "comida")

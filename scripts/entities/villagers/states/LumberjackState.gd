@@ -80,8 +80,10 @@ func _search_resource() -> bool:
 				villager.villager_name, _get_work_radius(), work_pos])
 		return false
 	
-	# ¡Árbol encontrado!
+	# ¡Árbol encontrado! Reservarlo para este leñador
 	villager._target_tree_idx = tree_idx
+	if tm.has_method("reserve_tree"):
+		tm.reserve_tree(tree_idx)
 	villager._target_pos = tm.get_tree_position(tree_idx)
 	if villager._world:
 		villager._target_pos.y = villager._world.get_height(

@@ -164,6 +164,7 @@ func inject(target: Node, mapping: Dictionary = {}) -> void:
 			"_vm": "VillagerManager", "_fm": "FoodManager",
 			"_tm": "TreeManager", "_rm": "RockManager",
 			"_bm": "BuildingManager", "_bpm": "BerryPatchManager",
+			"_road_placer": "RoadPlacement",
 		}
 		for prop in main_fallbacks:
 			if prop in target and target.get(prop) == null:

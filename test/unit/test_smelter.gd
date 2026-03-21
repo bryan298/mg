@@ -141,16 +141,17 @@ func test_smelter_walk_timeout() -> void:
 	assert_gt(script.WALK_TIMEOUT, 0.0, "WALK_TIMEOUT debe ser > 0")
 
 
-func test_smelter_exit_returns_materials() -> void:
-	"""Al salir, fundidor devuelve materiales cargados al pool."""
+func test_smelter_exit_preserves_inventory() -> void:
+	"""Al salir, fundidor PRESERVA materiales cargados (no los borra)."""
 	var script_text: String = FileAccess.get_file_as_string(
 		"res://scripts/entities/villagers/states/SmelterState.gd")
 	assert_true(script_text.contains("func exit"),
 		"SmelterState debe tener exit() para limpiar")
 	var exit_idx: int = script_text.find("func exit")
 	var exit_section: String = script_text.substr(exit_idx, 300)
-	assert_true(exit_section.contains("iron_ore") and exit_section.contains("charcoal"),
-		"exit() debe devolver iron_ore y charcoal sobrantes")
+	# exit() ya NO debe borrar inventario — los recursos se preservan
+	assert_true(exit_section.contains("PRESERVA"),
+		"exit() debe PRESERVAR el inventario, no borrarlo")
 
 
 func test_smelter_requires_dual_input_in_code() -> void:

@@ -174,8 +174,12 @@ func take_damage(amount: float) -> void:
 	var armor_def: float = CombatData.ARMORS.get(v.armor, {}).get("defense", 0)
 	var final_dmg: float = maxf(amount - armor_def, 1.0)
 	v.needs.health -= final_dmg
+	if OS.is_debug_build():
+		print("[Combat] 🐺 %s recibió %.1f daño (HP: %.1f)" % [v.villager_name, final_dmg, maxf(v.needs.health, 0.0)])
 	if v.needs.health <= 0:
 		v.needs.health = 0
+		if OS.is_debug_build():
+			print("[Combat] ☠️ %s ha muerto por ataque de lobo" % v.villager_name)
 		v.needs.is_alive = false
 		v._die()
 

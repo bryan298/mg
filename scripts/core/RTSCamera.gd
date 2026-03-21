@@ -20,6 +20,8 @@ var _is_rotating: bool = false
 
 var _world_center: Vector2 = Vector2(175, 175)
 var _island_cam_radius: float = 140.0 # Radio máximo de movimiento de cámara
+var _world: Node = null                # Referencia al terreno para chequeo de altura
+const TERRAIN_CLEARANCE: float = 3.0   # Altura mínima sobre el terreno
 
 func _ready() -> void:
 	if camera:
@@ -28,14 +30,14 @@ func _ready() -> void:
 	# Esperar un frame para que el WorldGenerator esté listo
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var world = get_tree().get_first_node_in_group("world")
-	if not world:
-		world = get_node_or_null("/root/Main/WorldGenerator")
-	if world:
-		_world_center = Vector2(world.world_size, world.world_size) # Centro del mapa
-		_island_cam_radius = world.world_size * 2.0 * 0.34 # Limitar al radio de la isla
+	_world = get_tree().get_first_node_in_group("world")
+	if not _world:
+		_world = get_node_or_null("/root/Main/WorldGenerator")
+	if _world:
+		_world_center = Vector2(_world.world_size, _world.world_size) # Centro del mapa
+		_island_cam_radius = _world.world_size * 2.0 * 0.34 # Limitar al radio de la isla
 		# Posicionar cámara sobre el campamento
-		var center: Vector3 = world.get_center()
+		var center: Vector3 = _world.get_center()
 		position.x = center.x
 		position.z = center.z
 
@@ -96,3 +98,10 @@ func _process(delta: float) -> void:
 		var clamped: Vector2 = _world_center + (cam_pos_2d - _world_center).normalized() * _island_cam_radius
 		position.x = clamped.x
 		position.z = clamped.y
+	
+	# ─── Ajustar altura sobre el terreno (evitar clipping en montañas) ───
+	if _world and _world.has_method("get_height"):
+		var terrain_h: float = _world.get_height(position.x, position.z)
+		var min_y: float = terrain_h + TERRAIN_CLEARANCE
+		position.y = lerpf(position.y, min_y, 5.0 * real_delta)
+

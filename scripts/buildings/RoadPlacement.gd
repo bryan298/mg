@@ -43,6 +43,8 @@ var _preview_segments: Array = []
 var _point_markers: Array[MeshInstance3D] = []
 var _last_preview_mouse: Vector3 = Vector3.INF  # Cache para no regenerar cada frame
 var _snap_indicator: MeshInstance3D = null  # Indicador visual de snap
+var _cursor_indicator: Node3D = null  # Indicador que sigue al mouse
+var _cursor_pulse: float = 0.0  # Timer para pulsación
 
 # ── Caminos colocados (para ensanchamiento) ─────────────
 ## Cada entrada: { "points": Array[Vector3], "smooth_points": Array[Vector3], "node": Node3D }
@@ -111,6 +113,7 @@ func cancel_road() -> void:
 	_curve_amount = 0.0
 	_cleanup_preview()
 	_hide_snap_indicator()
+	_destroy_cursor_indicator()
 	road_cancelled.emit()
 
 
@@ -118,7 +121,7 @@ func cancel_road() -> void:
 ##  PROCESS — Actualizar preview cada frame
 ## ═══════════════════════════════════════════════════════════
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if state == RoadState.IDLE: return
 	
 	_camera = get_viewport().get_camera_3d()
@@ -136,6 +139,9 @@ func _process(_delta: float) -> void:
 		_show_snap_indicator(snap_pos)
 	else:
 		_hide_snap_indicator()
+	
+	# Actualizar cursor visual
+	_update_cursor_indicator(delta)
 	
 	# Solo regenerar preview si el mouse se movió significativamente
 	if _last_preview_mouse == Vector3.INF or _mouse_pos.distance_to(_last_preview_mouse) > 0.8:
@@ -338,6 +344,72 @@ func _hide_snap_indicator() -> void:
 		_snap_indicator.visible = false
 
 
+func _create_cursor_indicator() -> void:
+	"""Crear indicador visual que sigue al mouse — anillo dorado pulsante."""
+	if _cursor_indicator: return
+	
+	_cursor_indicator = Node3D.new()
+	_cursor_indicator.name = "CursorIndicator"
+	
+	# Anillo exterior
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.4
+	torus.outer_radius = 0.55
+	torus.rings = 24
+	torus.ring_segments = 6
+	ring.mesh = torus
+	ring.name = "Ring"
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.85, 0.2, 0.7)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ring.material_override = mat
+	_cursor_indicator.add_child(ring)
+	
+	# Punto central
+	var dot := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.1
+	sphere.height = 0.2
+	dot.mesh = sphere
+	dot.name = "Dot"
+	var dot_mat := StandardMaterial3D.new()
+	dot_mat.albedo_color = Color(1.0, 1.0, 0.5, 0.9)
+	dot_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dot_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dot.material_override = dot_mat
+	_cursor_indicator.add_child(dot)
+	
+	add_child(_cursor_indicator)
+
+
+func _update_cursor_indicator(delta: float) -> void:
+	"""Mover cursor al mouse y animar pulsación."""
+	if not _cursor_indicator:
+		_create_cursor_indicator()
+	if not _cursor_indicator: return
+	
+	_cursor_indicator.global_position = _mouse_pos + Vector3(0, 0.15, 0)
+	_cursor_indicator.visible = true
+	
+	# Pulsación suave
+	_cursor_pulse += delta * 3.0
+	var pulse: float = 0.9 + sin(_cursor_pulse) * 0.15
+	_cursor_indicator.scale = Vector3(pulse, 1.0, pulse)
+	
+	# El anillo rota lentamente
+	_cursor_indicator.rotation.y += delta * 1.5
+
+
+func _destroy_cursor_indicator() -> void:
+	if _cursor_indicator and is_instance_valid(_cursor_indicator):
+		_cursor_indicator.queue_free()
+	_cursor_indicator = null
+	_cursor_pulse = 0.0
+
+
 ## ═══════════════════════════════════════════════════════════
 ##  CONFIRMAR Y COLOCAR CAMINO (instantáneo y gratis)
 ## ═══════════════════════════════════════════════════════════
@@ -392,6 +464,8 @@ func _confirm_road() -> void:
 	
 	# Limpiar y volver a idle
 	_cleanup_preview()
+	_hide_snap_indicator()
+	_destroy_cursor_indicator()
 	_points.clear()
 	_curve_amount = 0.0
 	state = RoadState.IDLE
@@ -741,7 +815,7 @@ func get_nearest_road_point(pos: Vector3, max_dist: float = 8.0) -> Vector3:
 	return best_pos
 
 
-func get_nearest_road_point_to_target(from: Vector3, target: Vector3, max_dist: float = 20.0) -> Array:
+func get_nearest_road_point_to_target(from: Vector3, target: Vector3, max_dist: float = 40.0) -> Array:
 	"""Busca la RUTA COMPLETA por un camino entre origen y destino.
 	Retorna array de waypoints a lo largo del camino, o [] si no conviene usar camino."""
 	if placed_roads.is_empty(): return []
@@ -769,7 +843,17 @@ func get_nearest_road_point_to_target(from: Vector3, target: Vector3, max_dist: 
 			if d < entry_dist:
 				entry_dist = d
 				entry_idx = i
-		if entry_idx < 0: continue
+		if entry_idx < 0:
+			continue
+		
+		# Refinar: buscar el verdadero punto más cercano en vecinos de entry_idx
+		var refine_lo: int = maxi(0, entry_idx - step)
+		var refine_hi: int = mini(pts.size() - 1, entry_idx + step)
+		for i in range(refine_lo, refine_hi + 1):
+			var d: float = Vector2(from.x, from.z).distance_to(Vector2(pts[i].x, pts[i].z))
+			if d < entry_dist:
+				entry_dist = d
+				entry_idx = i
 		
 		# Encontrar punto más cercano al destino
 		var exit_idx: int = -1
@@ -779,10 +863,25 @@ func get_nearest_road_point_to_target(from: Vector3, target: Vector3, max_dist: 
 			if d < exit_dist:
 				exit_dist = d
 				exit_idx = i
-		if exit_idx < 0: continue
+		if exit_idx < 0:
+			continue
 		
-		# No usar si entrada y salida están en el mismo punto
-		if abs(entry_idx - exit_idx) < 3: continue
+		# Refinar: buscar el verdadero punto más cercano en vecinos de exit_idx
+		refine_lo = maxi(0, exit_idx - step)
+		refine_hi = mini(pts.size() - 1, exit_idx + step)
+		for i in range(refine_lo, refine_hi + 1):
+			var d: float = Vector2(target.x, target.z).distance_to(Vector2(pts[i].x, pts[i].z))
+			if d < exit_dist:
+				exit_dist = d
+				exit_idx = i
+		
+		# Si ambos puntos están MUY cerca del camino (<= ROAD_WIDTH * 2),
+		# SIEMPRE usar camino aunque entry≈exit (caminar sobre el camino directamente)
+		var both_near_road: bool = entry_dist < ROAD_WIDTH * 2.0 and exit_dist < ROAD_WIDTH * 2.0
+		
+		# Si entry y exit están en el mismo punto Y no están ambos muy cerca del camino, skip
+		if abs(entry_idx - exit_idx) < 2 and not both_near_road:
+			continue
 		
 		# Calcular costo total: caminar al camino + recorrer camino + caminar al destino
 		var road_segment_dist: float = 0.0
@@ -793,11 +892,12 @@ func get_nearest_road_point_to_target(from: Vector3, target: Vector3, max_dist: 
 			road_segment_dist += prev_p.distance_to(pts[k])
 			prev_p = pts[k]
 		
-		var total_cost: float = entry_dist + road_segment_dist + exit_dist
+		var total_cost: float = entry_dist + road_segment_dist * 0.7 + exit_dist
 		
-		# Solo usar si no es más de 50% más largo que directo
-		# (el bonus de velocidad 30% compensa bastante)
-		if total_cost > direct_dist * 1.5: continue
+		# Usar camino si la ruta no es más de 3x la distancia directa
+		# Los caminos son la inversión del jugador — priorizarlos mucho
+		if total_cost > direct_dist * 3.0:
+			continue
 		
 		if total_cost < best_total_cost:
 			best_total_cost = total_cost
@@ -814,10 +914,26 @@ func get_nearest_road_point_to_target(from: Vector3, target: Vector3, max_dist: 
 	# Determinar dirección de recorrido
 	var start_idx: int = best_entry_idx
 	var end_idx: int = best_exit_idx
+	
+	# Caso especial: entry ≈ exit (ambos cerca del mismo punto del camino)
+	# Generar ruta mínima: entry_point → exit_point
+	if abs(start_idx - end_idx) < 2:
+		# Solo 2 waypoints: ir al camino y salir del camino
+		waypoints.append(road_pts[start_idx])
+		if start_idx != end_idx:
+			waypoints.append(road_pts[end_idx])
+		else:
+			# Son el mismo punto — agregar un punto vecino para crear ruta mínima
+			if end_idx + 1 < road_pts.size():
+				waypoints.append(road_pts[end_idx + 1])
+			elif end_idx - 1 >= 0:
+				waypoints.append(road_pts[end_idx - 1])
+		return waypoints
+	
 	var direction: int = 1 if end_idx > start_idx else -1
 	
-	# Muestrear cada ~3 metros para no tener demasiados waypoints
-	const SAMPLE_DIST: float = 3.0
+	# Muestrear cada ~2 metros para seguimiento más preciso del camino
+	const SAMPLE_DIST: float = 2.0
 	var accumulated: float = 0.0
 	var prev_pt: Vector3 = road_pts[start_idx]
 	waypoints.append(road_pts[start_idx]) # Punto de entrada
@@ -945,7 +1061,9 @@ func _cleanup_preview() -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func _get_mouse_terrain_pos() -> Vector3:
-	"""Raycast del mouse al terreno."""
+	"""Raycast del mouse al terreno con convergencia iterativa.
+	El plano Y=0 da XZ incorrecto si el terreno está elevado.
+	Iteramos 3 veces para converger al punto real del terreno."""
 	if not _camera: return Vector3.INF
 	
 	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
@@ -954,11 +1072,17 @@ func _get_mouse_terrain_pos() -> Vector3:
 	
 	if dir.y >= -0.01: return Vector3.INF
 	
-	var t: float = -from.y / dir.y
-	var hit: Vector3 = from + dir * t
-	
-	if _world:
-		hit.y = _world.get_height(hit.x, hit.z)
+	# Iteración convergente: intersectar con plano Y=h, luego refinar h
+	var plane_y: float = 0.0
+	var hit: Vector3 = Vector3.ZERO
+	for _i in range(3):  # 3 iteraciones es suficiente
+		var t: float = (plane_y - from.y) / dir.y
+		hit = from + dir * t
+		if _world:
+			plane_y = _world.get_height(hit.x, hit.z)
+			hit.y = plane_y
+		else:
+			break
 	
 	return hit
 

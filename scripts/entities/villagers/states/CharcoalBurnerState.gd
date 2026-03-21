@@ -104,17 +104,7 @@ func enter() -> void:
 
 
 func exit() -> void:
-	# Devolver recursos no depositados al pool global
-	var carried_wood: int = villager.inventory.get("wood", 0)
-	if carried_wood > 0:
-		var gm = villager._gm
-		if gm: gm.add_resource("wood", carried_wood)
-		villager.inventory.erase("wood")
-	var carried_charcoal: int = villager.inventory.get("charcoal", 0)
-	if carried_charcoal > 0:
-		var gm = villager._gm
-		if gm: gm.add_resource("charcoal", carried_charcoal)
-		villager.inventory.erase("charcoal")
+	# El inventario se PRESERVA — el aldeano conserva los recursos
 	_target_storage = null
 
 
@@ -207,7 +197,8 @@ func _phase_search() -> VillagerState:
 
 func _phase_walk_to_storage(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
-	_walk_timer += delta
+	if not villager._is_resting_in_place:
+		_walk_timer += delta
 
 	if _walk_timer > WALK_TIMEOUT:
 		phase = Phase.SEARCH_STORAGE
@@ -272,7 +263,8 @@ func _phase_pickup() -> VillagerState:
 
 func _phase_walk_to_kiln(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
-	_walk_timer += delta
+	if not villager._is_resting_in_place:
+		_walk_timer += delta
 
 	if _walk_timer > WALK_TIMEOUT:
 		phase = Phase.DEPOSIT_WOOD
@@ -436,7 +428,8 @@ func _phase_pickup_charcoal() -> VillagerState:
 
 func _phase_walk_to_deposit(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
-	_walk_timer += delta
+	if not villager._is_resting_in_place:
+		_walk_timer += delta
 
 	if _walk_timer > WALK_TIMEOUT:
 		phase = Phase.DEPOSIT_CHARCOAL

@@ -53,6 +53,7 @@ var _world: Node3D = null
 var _stump_scenes: Array[PackedScene] = []
 var _falling_trees: Array[int] = [] # Índices de árboles cayendo
 var _regrowing_stumps: Array[int] = [] # Índices de tocones regenerándose
+var _reserved_trees: Dictionary = {} # tree_index -> true (árboles reservados por leñadores)
 
 # Spatial hash grid para búsquedas O(1) de árboles
 const TREE_GRID_CELL: float = 20.0  # Tamaño de celda del grid
@@ -267,14 +268,13 @@ func harvest_tree(tree_index: int) -> Dictionary:
 	tree.fall_timer = 0.0
 	tree.fall_direction = randf() * TAU # Dirección aleatoria
 	_falling_trees.append(tree_index)
-	# Remover del grid al talar
+	# Remover del grid y liberar reserva al talar
 	_update_grid_for_tree(tree_index, false)
+	_reserved_trees.erase(tree_index)
 	
-	# Calcular yield y almacenarlo para _finish_harvest
-	var base: Dictionary = WOOD_YIELD[tree.wood_type]
-	var sm: float = clampf(tree.size, 0.5, 2.0)
-	var yield_logs: int = int(base.logs * sm)
-	var yield_hardwood: int = int(base.hardwood * sm)
+	# Calcular yield: 1-3 logs al azar (balanceado, sin importar tipo/tamaño)
+	var yield_logs: int = randi_range(1, 3)
+	var yield_hardwood: int = 0
 	tree["yield_logs"] = yield_logs
 	tree["yield_hardwood"] = yield_hardwood
 	
@@ -345,7 +345,7 @@ func _regrow_tree(tree_index: int) -> void:
 ## ═══════════════════════════════════════════════════════════
 
 func get_nearest_tree(world_pos: Vector3, max_distance: float = 50.0) -> int:
-	"""Encontrar el árbol vivo más cercano usando spatial hash O(1)."""
+	"""Encontrar el árbol vivo más cercano no reservado usando spatial hash O(1)."""
 	var best_idx: int = -1
 	var best_dist_sq: float = max_distance * max_distance
 	var wx: float = world_pos.x
@@ -360,6 +360,7 @@ func get_nearest_tree(world_pos: Vector3, max_distance: float = 50.0) -> int:
 			if not _tree_grid.has(key): continue
 			for i in _tree_grid[key]:
 				if trees[i].status != "alive": continue
+				if _reserved_trees.has(i): continue  # Saltar árboles reservados
 				var tx: float = trees[i].position.x
 				var tz: float = trees[i].position.z
 				var dx: float = tx - wx
@@ -369,6 +370,22 @@ func get_nearest_tree(world_pos: Vector3, max_distance: float = 50.0) -> int:
 					best_dist_sq = d_sq
 					best_idx = i
 	return best_idx
+
+
+func reserve_tree(tree_index: int) -> void:
+	"""Reservar un árbol para un leñador. Otros lo saltarán en get_nearest_tree."""
+	if tree_index >= 0:
+		_reserved_trees[tree_index] = true
+
+
+func unreserve_tree(tree_index: int) -> void:
+	"""Liberar la reserva de un árbol."""
+	_reserved_trees.erase(tree_index)
+
+
+func release_tree(tree_index: int) -> void:
+	"""Alias de unreserve_tree para compatibilidad."""
+	unreserve_tree(tree_index)
 
 
 func get_trees_in_area(center: Vector3, radius: float) -> Array[int]:

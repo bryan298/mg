@@ -37,6 +37,25 @@ func enter() -> void:
 		villager.state_timer = 0.1  # Forzar salida rápida via state_timer
 		return
 	
+	# Si el aldeano YA tiene recurso del sitio en inventario (interrumpido por descanso/etc),
+	# ir DIRECTO a entregar sin volver al almacén
+	if not villager.inventory.is_empty() and _site_needs_resources():
+		var needed: Dictionary = _site.resources_needed
+		var delivered: Dictionary = _site.resources_delivered
+		var reserved: Dictionary = _site.resources_reserved
+		for res in villager.inventory:
+			if res in needed:
+				var still_needed: int = needed[res] - delivered.get(res, 0)
+				if still_needed > 0:
+					_carrying_res = res
+					phase = Phase.WALK_TO_SITE
+					villager._target_pos = _site.position
+					# Registrar como hauler
+					if _bm and _bm.has_method("register_hauler"):
+						_bm.register_hauler(_site, villager)
+						_registered = true
+					return
+	
 	if _site_needs_resources():
 		if not _start_resource_delivery():
 			# No hay recurso — cooldown y salir
@@ -45,6 +64,12 @@ func enter() -> void:
 	elif _site_needs_builders():
 		phase = Phase.WALK_TO_BUILD
 		villager._target_pos = _site.position
+		# Registrar como builder INMEDIATAMENTE para que otros aldeanos
+		# no vean la plaza como disponible mientras este camina al sitio
+		if not _site.has("builders"):
+			_site.builders = []
+		if villager not in _site.builders:
+			_site.builders.append(villager)
 	else:
 		# No hay nada que hacer
 		villager.state_timer = 2.0
@@ -121,7 +146,8 @@ func physics_update(delta: float) -> VillagerState:
 	match phase:
 		Phase.WALK_TO_PICKUP:
 			villager._move_toward_target(delta, villager.BASE_SPEED)
-			_walk_timer += delta
+			if not villager._is_resting_in_place:
+				_walk_timer += delta
 			if _walk_timer >= STUCK_CHECK_INTERVAL:
 				_walk_timer = 0.0
 				if villager.global_position.distance_to(_last_check_pos) < STUCK_MIN_DISTANCE:
@@ -154,7 +180,8 @@ func physics_update(delta: float) -> VillagerState:
 		
 		Phase.WALK_TO_SITE:
 			villager._move_toward_target(delta, villager.BASE_SPEED * 0.85)
-			_walk_timer += delta
+			if not villager._is_resting_in_place:
+				_walk_timer += delta
 			if _walk_timer >= STUCK_CHECK_INTERVAL:
 				_walk_timer = 0.0
 				if villager.global_position.distance_to(_last_check_pos) < STUCK_MIN_DISTANCE:
@@ -203,18 +230,21 @@ func physics_update(delta: float) -> VillagerState:
 				phase = Phase.WALK_TO_BUILD
 				villager._target_pos = _site.position
 				villager._state_time = 0.0
+				# Registrar como builder inmediatamente
+				if not _site.has("builders"):
+					_site.builders = []
+				if villager not in _site.builders:
+					_site.builders.append(villager)
 			else:
 				return IdleState.new(villager)
 		
 		Phase.WALK_TO_BUILD:
 			villager._move_toward_target(delta, villager.BASE_SPEED)
 			if villager._arrived():
-				if not _site.has("builders"):
-					_site.builders = []
+				# Ya registrado como builder en enter(), solo verificar que sigue válido
 				var builders: Array = _site.builders
 				var max_b: int = _site.max_builders
-				if builders.size() < max_b and villager not in builders:
-					builders.append(villager)
+				if villager in builders and builders.size() <= max_b:
 					phase = Phase.BUILDING
 					villager._state_time = 0.0
 					_build_timer = 0.0
@@ -252,13 +282,10 @@ func _abandon_delivery() -> void:
 	if _carrying_res == "": return
 	if _bm and _bm.has_method("unreserve_resource"):
 		_bm.unreserve_resource(_site, _carrying_res)
-	if _picked_up:
-		var gm = villager._gm
-		if gm: gm.add_resource(_carrying_res, 1)
-		_picked_up = false
-	if villager.inventory.has(_carrying_res):
-		villager.inventory.erase(_carrying_res)
+	# El inventario se PRESERVA — el aldeano conserva el recurso
+	# Lo depositará al volver a trabajar o ir a idle
 	_carrying_res = ""
+	_picked_up = false
 
 func _site_needs_resources() -> bool:
 	var needed: Dictionary = _site.resources_needed

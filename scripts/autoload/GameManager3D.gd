@@ -45,7 +45,6 @@ var game_speed: float = 1.0 # 0=pausa, 1=normal, 2=x2, 3=x3, 5=x5
 var is_game_over: bool = false
 
 
-
 func _ready() -> void:
 	_init_resource_manager()
 
@@ -117,11 +116,11 @@ func get_precise_hour() -> float:
 var FOOD_TYPES: Array[String]:
 	get: return ResourceManager.FOOD_TYPES
 
-var _res: ResourceManager = null  # Helper: recursos
+var _res: ResourceManager = null # Helper: recursos
 
 
 func _init_resource_manager() -> void:
-	_res = ResourceManager.new(self)
+	_res = ResourceManager.new(self )
 
 
 func recalc_resources() -> void: _res.recalc_resources()
@@ -193,4 +192,3 @@ func deserialize(data: Dictionary) -> void:
 	is_game_over = data.get("is_game_over", false)
 	resources_changed.emit(resources)
 	population_changed.emit(population)
-

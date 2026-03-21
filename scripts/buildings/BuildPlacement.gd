@@ -94,15 +94,22 @@ func _process(_delta: float) -> void:
 
 
 func _get_terrain_hit() -> Vector3:
-	"""Obtener posición del mouse en el terreno."""
+	"""Obtener posición del mouse en el terreno con convergencia iterativa."""
 	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
 	var from: Vector3 = _camera.project_ray_origin(mouse_pos)
 	var dir: Vector3 = _camera.project_ray_normal(mouse_pos)
 	if dir.y >= -0.01: return Vector3.INF
-	var t: float = -from.y / dir.y
-	var hit: Vector3 = from + dir * t
-	if _world:
-		hit.y = _world.get_height(hit.x, hit.z)
+	# Iteración convergente: el plano Y=0 da XZ incorrecto si el terreno está elevado
+	var plane_y: float = 0.0
+	var hit: Vector3 = Vector3.ZERO
+	for _i in range(3):
+		var t: float = (plane_y - from.y) / dir.y
+		hit = from + dir * t
+		if _world:
+			plane_y = _world.get_height(hit.x, hit.z)
+			hit.y = plane_y
+		else:
+			break
 	return hit
 
 

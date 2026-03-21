@@ -37,7 +37,7 @@ var _performance_mode: bool = false # true = modo emergencia activo
 # ── MultiMesh para LOD 1 (batched rendering) ──────
 var _villager_mm: Node = null
 
-const INITIAL_VILLAGERS: int = 10
+const INITIAL_VILLAGERS: int = 2  # DEBUG: solo 2 para análisis (restaurar a 10)
 const NAMES: Array[String] = [
 	"Aldric", "Brunhild", "Conrad", "Dagmar", "Erika",
 	"Falk", "Greta", "Hans", "Ingrid", "Klaus",

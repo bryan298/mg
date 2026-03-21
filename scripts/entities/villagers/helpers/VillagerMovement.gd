@@ -6,6 +6,7 @@ extends RefCounted
 ## ═══════════════════════════════════════════════════════════
 
 var v: Villager3D  # Referencia al villager
+var _last_planned_target: Vector3 = Vector3.ZERO  # Cache para no re-planificar
 
 
 func _init(villager: Villager3D) -> void:
@@ -13,7 +14,24 @@ func _init(villager: Villager3D) -> void:
 
 
 func move_toward_target(delta: float, spd: float) -> void:
+	# Si está descansando en el lugar, no moverse — el estado se mantiene intacto
+	if v._is_resting_in_place:
+		v.velocity = Vector3.ZERO
+		return
+	
 	var actual_speed: float = spd * (0.6 if v.needs.health < 30.0 else 1.0)
+	
+	# Auto-planificar ruta por camino si el destino cambió y no hay waypoints
+	# Comparar solo X,Z (la Y puede cambiar por get_height sin que el destino real cambie)
+	if v._road_waypoints.is_empty():
+		var xz_diff: float = Vector2(v._target_pos.x, v._target_pos.z).distance_to(
+			Vector2(_last_planned_target.x, _last_planned_target.z))
+		if xz_diff > 0.5:  # Destino XZ cambió significativamente
+			var dist_to_target: float = Vector2(v.global_position.x, v.global_position.z).distance_to(
+				Vector2(v._target_pos.x, v._target_pos.z))
+			if dist_to_target >= v.MIN_ROAD_DIST:
+				_last_planned_target = v._target_pos
+				plan_road_route(v._target_pos)
 	
 	# Si hay waypoints de camino, moverse hacia el waypoint actual
 	var current_target: Vector3 = v._target_pos
@@ -22,12 +40,14 @@ func move_toward_target(delta: float, spd: float) -> void:
 		# Verificar si llegamos al waypoint
 		var wp_dist: float = Vector2(v.global_position.x, v.global_position.z).distance_to(
 			Vector2(current_target.x, current_target.z))
-		if wp_dist < v.ARRIVAL_DIST + 1.0:
+		if wp_dist < 1.0:  # Distancia ajustada para caminar SOBRE el camino
 			v._road_waypoints.remove_at(0)
 			if v._road_waypoints.is_empty():
 				# Waypoints terminados, ahora ir al destino final
 				v._target_pos = v._final_target
 				current_target = v._final_target
+				# Sincronizar cache para que auto-plan NO re-planifique
+				_last_planned_target = v._final_target
 				v._final_target = Vector3.ZERO  # Reset para que arrived() use _target_pos
 			else:
 				current_target = v._road_waypoints[0]
@@ -66,6 +86,8 @@ func plan_road_route(dest: Vector3) -> void:
 	"""Planifica waypoints por camino si conviene. Llamar al asignar _target_pos."""
 	v._road_waypoints.clear()
 	v._final_target = Vector3.ZERO
+	# Sincronizar cache — evitar que auto-plan re-planifique lo mismo
+	_last_planned_target = dest
 	
 	# Solo planificar para distancias largas
 	var direct_dist: float = Vector2(v.global_position.x, v.global_position.z).distance_to(
@@ -75,11 +97,18 @@ func plan_road_route(dest: Vector3) -> void:
 			print("[Road] %s: dist %.1f < MIN_ROAD_DIST %.1f — skip" % [v.villager_name, direct_dist, v.MIN_ROAD_DIST])
 		return
 	
-	# Usar _road_placer cacheado
+	# Usar _road_placer cacheado — lazy-init si no fue inyectado
 	var road_placer = v._road_placer
 	if not road_placer:
-		if OS.is_debug_build() and v.villager_name == "Nora":
-			print("[Road] %s: NO road_placer encontrado! _main=%s" % [v.villager_name, str(v._main)])
+		# Lazy-init: buscar RoadPlacement si inject falló por timing
+		var svc = v.get_node_or_null("/root/Services")
+		if svc and svc.road_placement:
+			v._road_placer = svc.road_placement
+			road_placer = v._road_placer
+		elif v._main:
+			v._road_placer = v._main.get_node_or_null("RoadPlacement")
+			road_placer = v._road_placer
+	if not road_placer:
 		return
 	if not road_placer.has_method("get_nearest_road_point_to_target"):
 		if OS.is_debug_build() and v.villager_name == "Nora":
@@ -97,17 +126,18 @@ func plan_road_route(dest: Vector3) -> void:
 		v._final_target = dest  # Solo setear cuando HAY ruta
 		# _target_pos apunta al primer waypoint, el destino real se guarda
 		v._target_pos = route[0]
-		if OS.is_debug_build() and v.villager_name == "Nora":
-			print("[Road] %s: ✅ RUTA ENCONTRADA con %d waypoints" % [v.villager_name, route.size()])
-	else:
-		if OS.is_debug_build() and v.villager_name == "Nora":
-			print("[Road] %s: ❌ No se encontró ruta viable (route.size=%d)" % [v.villager_name, route.size()])
 
 
 func check_road_proximity() -> void:
 	"""Verificar si estamos sobre un camino para aplicar bonus de velocidad — O(1) grid lookup."""
 	v._on_road = false
-	# Usar _road_placer cacheado en vez de buscar por nombre cada 4 frames
+	# Lazy-init si no fue inyectado
+	if not v._road_placer:
+		var svc = v.get_node_or_null("/root/Services")
+		if svc and svc.road_placement:
+			v._road_placer = svc.road_placement
+		elif v._main:
+			v._road_placer = v._main.get_node_or_null("RoadPlacement")
 	if not v._road_placer: return
 	if v._road_placer.has_method("is_on_road"):
 		v._on_road = v._road_placer.is_on_road(v.global_position.x, v.global_position.z)

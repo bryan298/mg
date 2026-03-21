@@ -167,25 +167,19 @@ func _spawn_starting_piles() -> void:
 	var camp_pos: Vector3 = world_generator.get_center()
 	camp_pos.y = world_generator.get_height(camp_pos.x, camp_pos.z)
 	
-	# ═══ MATERIALES — lo que excede el cap del camp (460 de 500) ═══
-	create_pile("🪵", "wood", 120, camp_pos + Vector3(-5.0, 0, 2.0))
-	create_pile("🪵", "wood", 120, camp_pos + Vector3(-4.0, 0, 4.0))
-	create_pile("🪵", "wood", 120, camp_pos + Vector3(-6.0, 0, 4.5))
-	create_pile("🪵", "wood", 100, camp_pos + Vector3(-3.5, 0, 6.0))
-	create_pile("🪨", "stone", 120, camp_pos + Vector3(5.0, 0, 2.0))
-	create_pile("🪨", "stone", 120, camp_pos + Vector3(4.0, 0, 4.0))
-	create_pile("🪨", "stone", 120, camp_pos + Vector3(6.0, 0, 4.5))
-	create_pile("🪨", "stone", 100, camp_pos + Vector3(3.5, 0, 6.0))
+	# ═══ DEBUG: Recursos reducidos (restaurar valores originales después) ═══
+	# Original: 460 wood, 460 stone, ~300 food
+	create_pile("🪵", "wood", 20, camp_pos + Vector3(-5.0, 0, 2.0))
+	create_pile("🪵", "wood", 20, camp_pos + Vector3(-4.0, 0, 4.0))
+	create_pile("🪨", "stone", 20, camp_pos + Vector3(5.0, 0, 2.0))
+	create_pile("🪨", "stone", 20, camp_pos + Vector3(4.0, 0, 4.0))
 	
-	# ═══ COMIDA (~300 total) ═══
-	create_pile("🫐", "berries", 50, camp_pos + Vector3(-3.0, 0, -3.5))
-	create_pile("🍎", "apple", 50, camp_pos + Vector3(0.0, 0, -4.5))
-	create_pile("🍖", "cooked_meat", 60, camp_pos + Vector3(3.0, 0, -3.5))
-	create_pile("🥕", "vegetable", 70, camp_pos + Vector3(-2.0, 0, -5.5))
-	create_pile("🍞", "bread", 70, camp_pos + Vector3(2.0, 0, -5.5))
+	# ═══ COMIDA (~40 total) ═══
+	create_pile("🍖", "cooked_meat", 20, camp_pos + Vector3(3.0, 0, -3.5))
+	create_pile("🍞", "bread", 20, camp_pos + Vector3(2.0, 0, -5.5))
 	
 	if OS.is_debug_build():
-		print("[Main] 📦 Pilas en suelo: 🪵460 🪨460 + comida ~300")
+		print("[Main] 📦 DEBUG: Pilas reducidas — 🪵40 🪨40 🍖🍞40")
 
 
 func create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> void:

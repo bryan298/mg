@@ -16,7 +16,7 @@ static var _homeless_tex_cache: Texture2D = null
 # ── Penalizaciones ──
 const WARMTH_LOSS_PER_SEC: float = 0.004  # ~-15/hora  (15/3600)
 const HAPPINESS_LOSS_PER_SEC: float = 0.002  # ~-8/noche de 4000s
-const ENERGY_RECOVERY_RATE: float = 0.003  # 30% de la tasa normal (~0.01)
+const ENERGY_RECOVERY_RATE: float = 0.02  # Recupera ~30 en una noche (~1500s game)
 const COLD_HEALTH_LOSS: float = 0.0006  # -2/hora cuando calor < 20
 const CAMPFIRE_WARMTH_BONUS: float = 0.001  # +3/hora si cerca de fogata
 
@@ -128,8 +128,10 @@ func physics_update(delta: float) -> VillagerState:
 				var alpha: float = 0.6 + 0.4 * sin(_blink_timer * 3.0)
 				_homeless_icon.modulate.a = alpha
 	
-	# usar is_bed_time() para respetar traits EARLY_BIRD/NIGHT_OWL
-	if not villager.is_bed_time():
+	# Salir solo cuando llega la hora de trabajar (mañana)
+	# is_work_done_time() = true desde las 18:00 hasta las 07:00
+	# Cuando is_work_done_time() sea false = es hora de trabajar → salir
+	if not villager.is_work_done_time() and not villager.is_bed_time():
 		return IdleState.new(villager)
 	
 	return null

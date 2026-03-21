@@ -205,12 +205,8 @@ func enter() -> void:
 
 func exit() -> void:
 	_worker_exit_cleanup()
-	# C-03 FIX: Devolver inventario no depositado al pool global
-	var key: String = _get_resource_key()
-	var carried: int = villager.inventory.get(key, 0)
-	if carried > 0:
-		_handle_overflow(carried)
-		villager.inventory.erase(key)
+	# El inventario se PRESERVA — el aldeano conserva los recursos
+	# Los depositará al volver a trabajar o ir a idle
 
 
 ## ── PHYSICS UPDATE — Router central ──
@@ -256,6 +252,10 @@ func physics_update(delta: float) -> VillagerState:
 func _phase_search() -> VillagerState:
 	var _work_pos: Vector3 = _get_work_center()
 	
+	# Fin de jornada — no empezar nuevo ciclo, dejar que schedule lo mande a casa
+	if villager.has_method("is_work_done_time") and villager.is_work_done_time():
+		return IdleState.new(villager)
+	
 	# ¿Hay que transportar al almacén?
 	if _should_transport():
 		var storage = _find_storage(_get_hut_pos())
@@ -282,9 +282,9 @@ func _phase_search() -> VillagerState:
 			if not _alert_sent:
 				_send_alert(_get_no_storage_alert())
 				_alert_sent = true
-			if OS.is_debug_build():
-				print("[%s %s] Choza tiene %d/%d, sin almacén" % [
-					_get_emoji(), villager.villager_name, _get_hut_stored(), _get_hut_max()])
+				if OS.is_debug_build():
+					print("[%s %s] Choza tiene %d/%d, sin almacén" % [
+						_get_emoji(), villager.villager_name, _get_hut_stored(), _get_hut_max()])
 	
 	# ¿La choza está llena?
 	if _get_hut_stored() >= _get_hut_max():
@@ -316,7 +316,9 @@ func _phase_search() -> VillagerState:
 
 func _phase_walk(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
-	_walk_timer += delta
+	# NO contar tiempo de caminata si está descansando in-place (evita false anti-stuck)
+	if not villager._is_resting_in_place:
+		_walk_timer += delta
 	
 	if _walk_timer > _get_walk_timeout():
 		villager.state_timer = 1.0
@@ -477,8 +479,13 @@ func _phase_idle_at_hut(delta: float) -> VillagerState:
 	# Polling liviano: revisar cada 3 segundos si ya hay espacio
 	if _idle_timer > 3.0:
 		_idle_timer = 0.0
-		# Si hay espacio en la choza O si ya se puede transportar (almacén construido)
-		if _get_hut_stored() < _get_hut_max() or _should_transport():
+		var can_transport: bool = false
+		if _should_transport():
+			var storage = _find_storage(_get_hut_pos())
+			can_transport = (typeof(storage) == TYPE_DICTIONARY and not storage.is_empty()) or (typeof(storage) == TYPE_OBJECT and storage != null)
+			
+		# Si hay espacio en la choza O si ya se puede transportar (almacén construido y accesible)
+		if _get_hut_stored() < _get_hut_max() or can_transport:
 			_alert_sent = false
 			villager._state_time = 0.0  # Reset anti-stuck timer
 			phase = Phase.SEARCH

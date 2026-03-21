@@ -75,8 +75,12 @@ func _ready() -> void:
 
 
 func _create_dens() -> void:
-	var bm = _bm
+	# DEBUG: Lobos desactivados para testing (restaurar después)
+	if OS.is_debug_build():
+		print("[Lobos] 🐺 DESACTIVADOS para testing")
+		return
 	
+	var bm = _bm
 	var camp_pos: Vector3 = Vector3.ZERO
 	if bm and bm.has_method("get_camp_pos"):
 		camp_pos = bm.get_camp_pos()

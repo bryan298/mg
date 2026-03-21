@@ -9,7 +9,7 @@ func is_long_duration() -> bool: return true
 
 func enter() -> void:
 	villager.velocity = Vector3.ZERO
-	_hunger_before = villager.needs.hunger
+	_hunger_before = villager.get_meta("hunger_before_eating", villager.needs.hunger)
 
 func physics_update(_delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO

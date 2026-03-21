@@ -15,19 +15,26 @@ func _init(villager: Villager3D) -> void:
 func decide_action() -> void:
 	# M-01: No decidir acciones para aldeanos muertos
 	if not v.is_alive: return
-	# PRIORIDAD 0: DORMIR — si es hora de dormir, SIEMPRE ir a casa
+	if v.AI_DEBUG:
+		print("[AI] %s: 🧭 decide_action() — E:%.0f H:%.0f T:%.0f job:%s inv:%s" % [
+			v.villager_name, v.needs.energy, v.needs.hunger, v.needs.thirst,
+			v.job, str(v.inventory) if not v.inventory.is_empty() else "vacío"])
+	# PRIORIDAD 0: DORMIR/DESCANSAR — ir a casa o a la fogata
 	var gm = v._gm
 	if gm:
-		var should_sleep: bool = v.is_bed_time()
 		var is_night_guard: bool = v.job == "watchman" and v.workplace_ref != null and v.workplace_ref.night_guard
-		if should_sleep and not is_night_guard:
-			if (v.home_ref == null):
-				# Sin hogar → sentarse junto a la fogata
-				v._change_state(HomelessRestingState.new(v))
+		if not is_night_guard:
+			if v.home_ref == null:
+				# Sin hogar → fogata desde fin de jornada (18:00)
+				if v.is_work_done_time():
+					v._change_state(HomelessRestingState.new(v))
+					return
 			else:
-				v._target_pos = v.home_pos
-				v._change_state(WalkingHomeState.new(v))
-			return
+				# Con hogar → ir a dormir desde bed_time (20:00)
+				if v.is_bed_time():
+					v._target_pos = v.home_pos
+					v._change_state(WalkingHomeState.new(v))
+					return
 	
 	# PRIORIDAD 0.5: NECESIDADES URGENTES (< 30%) — solo de día
 	# PERO si energía < 5%, NO comer — primero descansar (P1 abajo)
@@ -61,7 +68,7 @@ func decide_action() -> void:
 			return
 	
 	# PRIORIDAD 1: DESCANSAR POR AGOTAMIENTO — energía muy baja
-	# El usuario solicitó que se sienten a descansar de inmediato en lugar de caminar a casa arrastrándose
+	# El inventario se PRESERVA al descansar (exit() ya no lo borra)
 	var energy_rest_threshold: float = 20.0
 	if v.needs.villager_trait == VillagerNeeds3D.Trait.HARD_WORKER:
 		energy_rest_threshold = 12.0
@@ -84,6 +91,9 @@ func decide_action() -> void:
 			# Necesidades bajas — esperar a que P0.5/P2/P3 las resuelva
 			# NO caer a prioridades inferiores (abastecer casa, construir, etc.)
 			return
+	
+	# El inventario se PRESERVA siempre — los estados manejan re-entrada con inventario
+	# en sus funciones enter() (ej. SawyerState, ConstructionState, etc.)
 	
 	# (Recoger pilas se hace DESPUÉS de construcción — ver PRIORIDAD 5.5)
 	

@@ -32,7 +32,7 @@ func test_harvest_tree_yields_wood_and_seeds() -> void:
 func test_oak_harvest_yields_oak_seed() -> void:
 	var result: Dictionary = _tm.harvest_tree(1) # Oak
 	assert_eq(result.get("seed_type", ""), "oak_seed", "Roble dropea bellota de roble")
-	assert_gt(result.get("hardwood", 0), 0, "Robles de tamaño >1 dropean madera dura garantizada")
+	assert_between(result.get("logs", 0), 1, 3, "Robles dan 1-3 logs al azar")
 
 func test_birch_harvest_yields_birch_seed() -> void:
 	var result: Dictionary = _tm.harvest_tree(2) # Birch

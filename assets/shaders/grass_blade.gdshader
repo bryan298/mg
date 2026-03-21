@@ -20,6 +20,7 @@ uniform vec2  wind_direction = vec2(1.0, 0.6);
 varying float v_height;      // 0=base, 1=punta
 varying float v_variation;   // variación por instancia
 varying vec3  v_world_pos;
+varying vec3  v_up_viewspace; // world-up transformado a view space
 
 // ── Ruido simple ─────────────────────────────────────────────
 float hash(vec2 p) {
@@ -41,6 +42,8 @@ void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_height = UV.y;
 	v_variation = hash(floor(v_world_pos.xz * 0.7));
+	// Transformar "arriba en el mundo" a view space para iluminación consistente
+	v_up_viewspace = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 
 	// ═══ VIENTO ═══
 	float wind_influence = v_height * v_height;
@@ -77,5 +80,5 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.05;
-	NORMAL = vec3(0.0, 1.0, 0.0);  // Normal hacia arriba = sombreado suave uniforme
+	NORMAL = v_up_viewspace;  // World-up en view space = iluminación consistente al girar cámara
 }

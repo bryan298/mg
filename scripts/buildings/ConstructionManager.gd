@@ -113,6 +113,8 @@ func deliver_resource(site, res_type: String, amount: int = 1) -> void:
 		var ratio: float = float(total_delivered) / float(total_needed)
 		var alpha: float = lerpf(0.25, 0.5, ratio)
 		_set_alpha(site.node, alpha)
+		if OS.is_debug_build():
+			print("[Build] 📦 Recibido %d %s (Progreso recursos: %d/%d)" % [amount, res_type, total_delivered, total_needed])
 	
 	# Verificar si todos los recursos fueron entregados
 	var all_delivered: bool = true
@@ -147,6 +149,13 @@ func add_build_progress(site, amount: float) -> void:
 	
 	var alpha: float = lerpf(0.5, 1.0, site.build_progress)
 	_set_alpha(site.node, alpha)
+	
+	if OS.is_debug_build():
+		var p: int = int(site.build_progress * 100.0)
+		# Filtra spam para imprimir solo de 10% en 10%
+		if not site.has_meta("last_log_p") or p - site.get_meta("last_log_p") >= 10:
+			site.set_meta("last_log_p", p)
+			print("[Build] 🔨 Construyendo... %d%% completado" % p)
 	
 	if site.build_progress >= 0.99:
 		_complete_construction(site)
