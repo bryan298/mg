@@ -12,7 +12,8 @@ func physics_update(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
 	if villager._arrived():
 		if villager.home_ref == null or not villager.home_ref.active:
-			# Sin hogar o casa destruida → sentarse junto a fogata
+			if villager.AI_DEBUG:
+				print("[🏠 %s] Llegó pero sin hogar/destruido → HOMELESS_RESTING" % villager.villager_name)
 			villager.state_timer = 8.0
 			return HomelessRestingState.new(villager)
 		
@@ -23,6 +24,11 @@ func physics_update(delta: float) -> VillagerState:
 		
 		# Ya no hay nada que abastecer → decidir según horario
 		if villager.is_bed_time():
+			if villager.AI_DEBUG:
+				var stored = villager.home_ref.stored
+				print("[🏠 %s] Llegó a casa → SLEEPING (stored: w:%d f:%d wd:%d)" % [
+					villager.villager_name, stored.get("water", 0),
+					_count_home_food(), stored.get("wood", 0)])
 			villager.state_timer = 8.0
 			return SleepingState.new(villager)
 		
@@ -62,6 +68,9 @@ func _try_stock_home() -> VillagerState:
 	var water_cap: int = storage_cap.get("water", 0)
 	if water_cap > 0 and stored.get("water", 0) < water_cap * 0.5:
 		if bm and bm.has_method("has_well") and bm.has_well():
+			if villager.AI_DEBUG:
+				print("[🏠 %s] Stock → water (stored:%d/%d)" % [
+					villager.villager_name, stored.get("water", 0), water_cap])
 			return _FetchHomeScript.new(villager, "water", villager._find_water_pos())
 	
 	# 2. Comida — sumar TODOS los tipos de comida en la casa
@@ -70,9 +79,9 @@ func _try_stock_home() -> VillagerState:
 	for ft in ResourceManager.FOOD_TYPES:
 		home_food_total += stored.get(ft, 0)
 	if food_cap > 0 and home_food_total < food_cap * 0.5:
-		var fm = villager._fm
-		var has_stored_food: bool = fm != null and fm.has_method("get_total_food_count") and fm.get_total_food_count() >= 5
-		if has_stored_food:
+		# Verificar que haya comida en SOURCE (camp/granero), NO contando la casa propia
+		var source_food: int = _count_source_food(bm)
+		if source_food >= 3:
 			var target_pos: Vector3 = villager.global_position
 			if bm:
 				var food_bld = bm.get_nearest_building(villager.global_position, "granary")
@@ -80,6 +89,9 @@ func _try_stock_home() -> VillagerState:
 					food_bld = bm.get_nearest_building(villager.global_position, "camp")
 				if food_bld != null:
 					target_pos = food_bld.position
+			if villager.AI_DEBUG:
+				print("[🏠 %s] Stock → food (home:%d/%d, source:%d)" % [
+					villager.villager_name, home_food_total, food_cap, source_food])
 			return _FetchHomeScript.new(villager, "food", target_pos)
 	
 	# 3. Leña
@@ -97,3 +109,23 @@ func _try_stock_home() -> VillagerState:
 			return _FetchHomeScript.new(villager, "wood", target_pos)
 	
 	return null  # Todo está OK
+
+
+func _count_home_food() -> int:
+	if villager.home_ref == null: return 0
+	var total: int = 0
+	for ft in ResourceManager.FOOD_TYPES:
+		total += villager.home_ref.stored.get(ft, 0)
+	return total
+
+
+func _count_source_food(bm) -> int:
+	"""Contar comida disponible SOLO en buildings fuente (camp/granero), NO en casas."""
+	if not bm: return 0
+	var total: int = 0
+	for b in bm.placed_buildings:
+		if not b.active: continue
+		if b.type not in ["camp", "granary"]: continue
+		for ft in ResourceManager.FOOD_TYPES:
+			total += b.stored.get(ft, 0)
+	return total

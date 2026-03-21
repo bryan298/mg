@@ -68,7 +68,12 @@ func try_eat() -> VillagerState:
 	# ── 3. SIN COMIDA — hambruna ──
 	var gm_ref = v._gm
 	if OS.is_debug_build():
-		print("[⚠️] %s busca comida pero NO HAY (H:%.0f)" % [v.villager_name, v.needs.hunger])
+		# Throttle log: solo 1 print cada 5 min de juego para evitar spam
+		var now_min: float = (gm_ref.day * 1440.0 + gm_ref.hour * 60.0) if gm_ref else 0.0
+		var last_log: float = v.get_meta("last_no_food_log", -999.0)
+		if now_min - last_log >= 5.0:
+			v.set_meta("last_no_food_log", now_min)
+			print("[⚠️] %s busca comida pero NO HAY (H:%.0f)" % [v.villager_name, v.needs.hunger])
 	v._eat_cooldown = 25.0
 	if gm_ref and v.needs.hunger < 30.0:
 		# Throttle: solo 1 notificación cada 30s para evitar spam con muchos aldeanos

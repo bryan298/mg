@@ -16,22 +16,32 @@ func decide_action() -> void:
 	# M-01: No decidir acciones para aldeanos muertos
 	if not v.is_alive: return
 	if v.AI_DEBUG:
-		print("[AI] %s: 🧭 decide_action() — E:%.0f H:%.0f T:%.0f job:%s inv:%s" % [
+		var trait_name: String = VillagerNeeds3D.Trait.keys()[v.needs.villager_trait] if v.needs.villager_trait < VillagerNeeds3D.Trait.size() else "?"
+		print("[AI] %s: 🧭 decide_action() — E:%.0f H:%.0f T:%.0f job:%s trait:%s home:%s inv:%s" % [
 			v.villager_name, v.needs.energy, v.needs.hunger, v.needs.thirst,
-			v.job, str(v.inventory) if not v.inventory.is_empty() else "vacío"])
+			v.job, trait_name,
+			"sí" if v.home_ref != null else "no",
+			str(v.inventory) if not v.inventory.is_empty() else "vacío"])
 	# PRIORIDAD 0: DORMIR/DESCANSAR — ir a casa o a la fogata
 	var gm = v._gm
 	if gm:
 		var is_night_guard: bool = v.job == "watchman" and v.workplace_ref != null and v.workplace_ref.night_guard
 		if not is_night_guard:
 			if v.home_ref == null:
-				# Sin hogar → fogata desde fin de jornada (18:00)
-				if v.is_work_done_time():
+				# Sin hogar → fogata desde bed_time (no work_done_time)
+				# Homeless NO necesita 2h extra para abastecer
+				if v.is_bed_time():
+					if v.AI_DEBUG:
+						print("[AI] %s: 💤 P0 → HOMELESS_RESTING (sin hogar + bed_time h:%.1f)" % [
+							v.villager_name, v._gm.hour if v._gm else -1])
 					v._change_state(HomelessRestingState.new(v))
 					return
 			else:
 				# Con hogar → ir a dormir desde bed_time (20:00)
 				if v.is_bed_time():
+					if v.AI_DEBUG:
+						print("[AI] %s: 💤 P0 → WALKING_HOME (bed_time h:%.1f)" % [
+							v.villager_name, v._gm.hour if v._gm else -1])
 					v._target_pos = v.home_pos
 					v._change_state(WalkingHomeState.new(v))
 					return
@@ -45,6 +55,9 @@ func decide_action() -> void:
 			hunger_threshold = 40.0
 		if v.needs.hunger < hunger_threshold:
 			if v._food.try_reserve_home_ration():
+				if v.AI_DEBUG:
+					print("[AI] %s: 🍖 P0.5 → FETCHING_FOOD (H:%.0f < %.0f, ración reservada en casa)" % [
+						v.villager_name, v.needs.hunger, hunger_threshold])
 				v._target_pos = v.home_pos
 				v._change_state(FetchingFoodState.new(v))
 				v._idle_time = 0.0
@@ -52,16 +65,25 @@ func decide_action() -> void:
 			else:
 				var eat_st = v._try_eat()
 				if eat_st != null:
+					if v.AI_DEBUG:
+						print("[AI] %s: 🍖 P0.5 → EATING (H:%.0f < %.0f, comió directo)" % [
+							v.villager_name, v.needs.hunger, hunger_threshold])
 					v._change_state(eat_st)
 					v._idle_time = 0.0
 					return  # Comió exitosamente
 				# No pudo comer — cooldown para no reintentar cada frame
+				if v.AI_DEBUG:
+					print("[AI] %s: ⚠️ P0.5 hambre urgente H:%.0f pero sin comida → cooldown 15s" % [
+						v.villager_name, v.needs.hunger])
 				v._eat_cooldown = 15.0
 		if v.needs.thirst < 10.0:
 			# Prioridad: casa (si hay agua) > pozo > río
 			var target = v._find_water_pos()
 			if v.home_ref != null and v.home_ref.stored.get("water", 0) > 0:
 				target = v.home_ref.position
+			if v.AI_DEBUG:
+				print("[AI] %s: 💧 P0.5 → WATER (T:%.0f < 10, urgente)" % [
+					v.villager_name, v.needs.thirst])
 			v._target_pos = target
 			v._change_state(WaterState.new(v))
 			v._idle_time = 0.0
@@ -83,14 +105,16 @@ func decide_action() -> void:
 	# Si no puede subir a la torre (necesidades bajas), se queda idle
 	# esperando resolver sus necesidades — NUNCA abastece casa/construye/recoge.
 	if v.job == "watchman" and v.workplace_ref != null and v.workplace_ref.active:
-		if v.needs.hunger >= 30.0 and v.needs.thirst >= 25.0:
-			v._change_state(WatchmanState.new(v))
-			v._idle_time = 0.0
-			return
-		else:
-			# Necesidades bajas — esperar a que P0.5/P2/P3 las resuelva
-			# NO caer a prioridades inferiores (abastecer casa, construir, etc.)
-			return
+		var _night_guard: bool = v.workplace_ref.night_guard if "night_guard" in v.workplace_ref else false
+		var _off_duty: bool = (not _night_guard) and v.has_method("is_work_done_time") and v.is_work_done_time()
+		
+		if not _off_duty:
+			if v.needs.hunger >= 30.0 and v.needs.thirst >= 20.0:
+				v._change_state(WatchmanState.new(v))
+				v._idle_time = 0.0
+				return
+		# else: necesidades bajas o fuera de turno — CAER a P2/P3/P4.5
+		# NO retornar aquí (causaba loop infinito de decide_action)
 	
 	# El inventario se PRESERVA siempre — los estados manejan re-entrada con inventario
 	# en sus funciones enter() (ej. SawyerState, ConstructionState, etc.)
@@ -118,7 +142,7 @@ func decide_action() -> void:
 					v._idle_time = 0.0
 					return
 		
-		if randf() < 0.5 or v.needs.hunger < 25.0: # Urgente si hambre < 25
+		if randf() < 0.5 or v.needs.hunger < 40.0: # H<40 = siempre, H 40-50 = 50%
 			if v._food.try_reserve_home_ration():
 				v._target_pos = v.home_pos
 				v._change_state(FetchingFoodState.new(v))
@@ -144,8 +168,13 @@ func decide_action() -> void:
 	if v.needs.thirst < 20.0:
 		# Prioridad: casa (si hay agua) > pozo > río
 		var target = v._find_water_pos()
+		var source_name: String = "río/pozo"
 		if v.home_ref != null and v.home_ref.stored.get("water", 0) > 0:
 			target = v.home_ref.position
+			source_name = "casa(water:%d)" % v.home_ref.stored.get("water", 0)
+		if v.AI_DEBUG:
+			print("[AI] %s: 💧 P3 → WATER (T:%.0f < 20, fuente: %s)" % [
+				v.villager_name, v.needs.thirst, source_name])
 		v._target_pos = target
 		v._change_state(WaterState.new(v))
 		v._idle_time = 0.0
@@ -154,13 +183,16 @@ func decide_action() -> void:
 	# PRIORIDAD 4: Trabajo asignado (requiere choza activa)
 	# Los trabajadores PRIORIZAN su profesión ANTES que abastecer casa
 	if v.job != "idle" and v.workplace_ref != null and v.workplace_ref.active and v.needs.energy > 25.0:
+		var _night_guard: bool = v.workplace_ref.night_guard if "night_guard" in v.workplace_ref else false
+		var _off_duty: bool = (not _night_guard) and v.has_method("is_work_done_time") and v.is_work_done_time()
+		
 		# Watchman tiene lógica especial (check de necesidades antes de subir)
 		if v.job == "watchman":
-			if v.needs.hunger >= 30.0 and v.needs.thirst >= 25.0:
+			if not _off_duty and v.needs.hunger >= 30.0 and v.needs.thirst >= 20.0:
 				v._change_state(WatchmanState.new(v))
 				v._idle_time = 0.0
 				return
-		else:
+		elif not _off_duty:
 			# Usar JobRegistry para crear el estado de trabajo
 			var work_state: VillagerState = JobRegistry.create_work_state(v.job, v)
 			if work_state:
@@ -193,26 +225,33 @@ func decide_action() -> void:
 				if stored.get("water", 0) < water_cap * 0.5:
 					var has_well: bool = _bm.has_well() if _bm and _bm.has_method("has_well") else false
 					if has_well:
+						if v.AI_DEBUG:
+							print("[AI] %s: 🏠 P4.5 → FETCH_HOME water (stored:%d/%d, pozo:sí)" % [
+								v.villager_name, stored.get("water", 0), water_cap])
 						v._change_state(_FetchHomeScript.new(v, "water", v._find_water_pos()))
 						v._idle_time = 0.0
 						return
 				
-				# 2. Comida — sumar TODOS los tipos
-				var fm = v._fm
-				var has_stored_food: bool = fm != null and fm.has_method("get_total_food_count") and fm.get_total_food_count() >= 10
+				# 2. Comida — verificar SOURCE (camp/granero), NO contar comida ya en casa
 				var home_food_total: int = 0
 				for ft in ResourceManager.FOOD_TYPES:
 					home_food_total += stored.get(ft, 0)
-				if home_food_total < storage_cap.get("food", 20) * 0.5 and has_stored_food:
-					var target_pos = v.global_position
-					if _bm:
-						var food_bld = _bm.get_nearest_building(v.global_position, "granary")
-						if food_bld == null:
-							food_bld = _bm.get_nearest_building(v.global_position, "camp")
-						if food_bld != null: target_pos = food_bld.position
-					v._change_state(_FetchHomeScript.new(v, "food", target_pos))
-					v._idle_time = 0.0
-					return
+				if home_food_total < storage_cap.get("food", 20) * 0.5:
+					# Contar comida solo en buildings fuente (camp/granero)
+					var source_food: int = _count_source_food()
+					if source_food >= 5:
+						var target_pos = v.global_position
+						if _bm:
+							var food_bld = _bm.get_nearest_building(v.global_position, "granary")
+							if food_bld == null:
+								food_bld = _bm.get_nearest_building(v.global_position, "camp")
+							if food_bld != null: target_pos = food_bld.position
+						if v.AI_DEBUG:
+							print("[AI] %s: 🏠 P4.5 → FETCH_HOME food (home:%d/%d, source:%d)" % [
+								v.villager_name, home_food_total, storage_cap.get("food", 20), source_food])
+						v._change_state(_FetchHomeScript.new(v, "food", target_pos))
+						v._idle_time = 0.0
+						return
 					
 				# 3. Leña
 				if stored.get("wood", 0) < storage_cap.get("wood", 10) * 0.5 and gm_home.resources.get("wood", 0) >= 2:
@@ -222,6 +261,10 @@ func decide_action() -> void:
 						if wood_bld == null:
 							wood_bld = _bm.get_nearest_building(v.global_position, "camp")
 						if wood_bld != null: target_pos = wood_bld.position
+					if v.AI_DEBUG:
+						print("[AI] %s: 🏠 P4.5 → FETCH_HOME wood (stored:%d/%d, global:%d)" % [
+							v.villager_name, stored.get("wood", 0), storage_cap.get("wood", 10),
+							gm_home.resources.get("wood", 0)])
 					v._change_state(_FetchHomeScript.new(v, "wood", target_pos))
 					v._idle_time = 0.0
 					return
@@ -234,6 +277,9 @@ func decide_action() -> void:
 			# Primero: ¿hay sitios que necesiten recursos?
 			var site_res = _bm.get_site_needing_resources()
 			if site_res != null and not site_res.is_empty():
+				if v.AI_DEBUG:
+					print("[AI] %s: 🏗️ P5 → CONSTRUCTION (hauling a %s, need:%s)" % [
+						v.villager_name, site_res.type, str(site_res.resources_needed)])
 				var cs := ConstructionState.new(v, site_res)
 				v._change_state(cs)
 				v._idle_time = 0.0
@@ -242,6 +288,9 @@ func decide_action() -> void:
 			# Segundo: ¿hay sitios listos para construir?
 			var site_build = _bm.get_site_needing_builders()
 			if site_build != null and not site_build.is_empty():
+				if v.AI_DEBUG:
+					print("[AI] %s: 🏗️ P5 → CONSTRUCTION (building %s, progress:%.0f%%)" % [
+						v.villager_name, site_build.type, site_build.build_progress * 100.0])
 				var cs := ConstructionState.new(v, site_build)
 				v._change_state(cs)
 				v._idle_time = 0.0
@@ -270,18 +319,19 @@ func decide_action() -> void:
 			v.state_timer = randf_range(4.0, 8.0)
 			return
 	
-	# PRIORIDAD 7: Socializar
-	var social_chance: float = 0.05
-	if v.needs.villager_trait == VillagerNeeds3D.Trait.SOCIABLE: social_chance = 0.3
-	elif v.needs.villager_trait == VillagerNeeds3D.Trait.NORMAL: social_chance = 0.10
-	elif v.needs.villager_trait == VillagerNeeds3D.Trait.HARD_WORKER: social_chance = 0.02  # Mínimo 2% para no tener felicidad irrecuperable
-	if randf() < social_chance:
-		var partner_pos: Vector3 = v._find_idle_villager_pos()
-		if partner_pos != Vector3.ZERO:
-			v._target_pos = partner_pos
-			v.state_timer = randf_range(3.0, 6.0)
-			v._change_state(SocializingState.new(v))
-			return
+	# PRIORIDAD 7: Socializar (NO si hambre crítica)
+	if v.needs.hunger >= 15.0:
+		var social_chance: float = 0.05
+		if v.needs.villager_trait == VillagerNeeds3D.Trait.SOCIABLE: social_chance = 0.3
+		elif v.needs.villager_trait == VillagerNeeds3D.Trait.NORMAL: social_chance = 0.10
+		elif v.needs.villager_trait == VillagerNeeds3D.Trait.HARD_WORKER: social_chance = 0.02  # Mínimo 2% para no tener felicidad irrecuperable
+		if randf() < social_chance:
+			var partner_pos: Vector3 = v._find_idle_villager_pos()
+			if partner_pos != Vector3.ZERO:
+				v._target_pos = partner_pos
+				v.state_timer = randf_range(3.0, 6.0)
+				v._change_state(SocializingState.new(v))
+				return
 	
 	# Vagar
 	var angle: float = randf() * TAU
@@ -334,3 +384,15 @@ func _find_building_with_food(villager: CharacterBody3D) -> Vector3:
 			best_pos = b.position
 	
 	return best_pos
+
+
+func _count_source_food() -> int:
+	"""Contar comida solo en buildings fuente (camp/granero), NO en casas."""
+	if not _bm: return 0
+	var total: int = 0
+	for b in _bm.placed_buildings:
+		if not b.active: continue
+		if b.type not in ["camp", "granary"]: continue
+		for ft in ResourceManager.FOOD_TYPES:
+			total += b.stored.get(ft, 0)
+	return total

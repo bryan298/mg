@@ -11,11 +11,16 @@ func needs_road_routing() -> bool: return true
 func exit() -> void:
 	if not _ate and villager._food:  # M-15: null check
 		villager._food.unreserve_home_ration()
+		if villager.AI_DEBUG:
+			print("[🍽️ %s] FETCH_FOOD exit sin comer → unreserve ration" % villager.villager_name)
 
 func physics_update(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
 	_timeout -= delta
 	if _timeout <= 0.0:
+		if villager.AI_DEBUG:
+			print("[🍽️ %s] FETCH_FOOD timeout (H:%.0f) → IDLE" % [
+				villager.villager_name, villager.needs.hunger])
 		villager.state_timer = 5.0
 		return IdleState.new(villager)
 	if villager._arrived():
@@ -23,7 +28,13 @@ func physics_update(delta: float) -> VillagerState:
 		var eat_st = villager._try_eat()
 		if eat_st != null:
 			_ate = true
+			if villager.AI_DEBUG:
+				print("[🍽️ %s] Llegó y comió (H:%.0f)" % [
+					villager.villager_name, villager.needs.hunger])
 			return eat_st
+		if villager.AI_DEBUG:
+			print("[🍽️ %s] Llegó pero NO HAY COMIDA (H:%.0f) → IDLE" % [
+				villager.villager_name, villager.needs.hunger])
 		villager.state_timer = 2.0
 		return IdleState.new(villager)
 	return null

@@ -141,6 +141,10 @@ func add_resource(type: String, amount: int) -> int:
 		stored[type] = stored.get(type, 0) + deposit
 		b.stored = stored
 		remaining -= deposit
+		
+		if OS.is_debug_build():
+			print("[Storage] +%d %s → %s (stored:%d/%d, restante:%d)" % [
+				deposit, type, b.type, stored.get(type, 0), cap, remaining])
 	
 	recalc_resources()
 	return remaining

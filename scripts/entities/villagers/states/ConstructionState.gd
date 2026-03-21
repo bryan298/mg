@@ -16,13 +16,15 @@ var _build_timer: float = 0.0
 var _walk_timer: float = 0.0
 var _last_check_pos: Vector3 = Vector3.ZERO
 var _bm: Node = null
-var _registered: bool = false # Si ya se registró como hauler
-var _picked_up: bool = false  # Si realmente recogió del stockpile
+var _registered: bool = false
+var _picked_up: bool = false
+var _carry_amount: int = 1  # Cuántos del recurso está llevando
 
 const BUILD_TIME_PER_TICK: float = 2.0
 const BUILD_PROGRESS_PER_TICK: float = 0.05
-const STUCK_CHECK_INTERVAL: float = 10.0 # Cada 10s verificar si se mueve
-const STUCK_MIN_DISTANCE: float = 1.0 # Debe moverse al menos 1u en ese tiempo
+const STUCK_CHECK_INTERVAL: float = 10.0
+const STUCK_MIN_DISTANCE: float = 1.0
+const CARRY_MAX: int = 5  # Recursos por viaje (antes era 1)
 
 
 func _init(v: Villager3D, site: ConstructionSite = null) -> void:
@@ -33,9 +35,22 @@ func _init(v: Villager3D, site: ConstructionSite = null) -> void:
 
 func enter() -> void:
 	if _site == null or _site.is_empty() or not _bm:
+		if villager.AI_DEBUG:
+			print("[🏗️ %s] enter() → site nulo o sin BM, saliendo" % villager.villager_name)
 		_site = null
-		villager.state_timer = 0.1  # Forzar salida rápida via state_timer
+		villager.state_timer = 0.1
 		return
+	
+	if villager.AI_DEBUG:
+		var needed_str: String = str(_site.resources_needed)
+		var delivered_str: String = str(_site.resources_delivered)
+		var reserved_str: String = str(_site.resources_reserved)
+		var haulers_n: int = _site.haulers.size()
+		var builders_n: int = _site.builders.size() if _site.has("builders") else 0
+		print("[🏗️ %s] enter() → tipo:%s estado:%s need:%s delivered:%s reserved:%s workers:%d/%d(h:%d b:%d)" % [
+			villager.villager_name, _site.type, _site.construction_state,
+			needed_str, delivered_str, reserved_str,
+			haulers_n + builders_n, _site.max_builders, haulers_n, builders_n])
 	
 	# Si el aldeano YA tiene recurso del sitio en inventario (interrumpido por descanso/etc),
 	# ir DIRECTO a entregar sin volver al almacén
@@ -48,30 +63,37 @@ func enter() -> void:
 				var still_needed: int = needed[res] - delivered.get(res, 0)
 				if still_needed > 0:
 					_carrying_res = res
+					_carry_amount = mini(villager.inventory.get(res, 0), still_needed)
 					phase = Phase.WALK_TO_SITE
 					villager._target_pos = _site.position
-					# Registrar como hauler
 					if _bm and _bm.has_method("register_hauler"):
 						_bm.register_hauler(_site, villager)
 						_registered = true
+					if _bm and _bm.has_method("reserve_resource"):
+						_bm.reserve_resource(_site, _carrying_res, _carry_amount)
+					if villager.AI_DEBUG:
+						print("[🏗️ %s] Re-entry con %d×%s en inv → WALK_TO_SITE" % [
+							villager.villager_name, _carry_amount, res])
 					return
 	
 	if _site_needs_resources():
 		if not _start_resource_delivery():
-			# No hay recurso — cooldown y salir
+			if villager.AI_DEBUG:
+				print("[🏗️ %s] No hay recursos para llevar → cooldown" % villager.villager_name)
 			villager.state_timer = 5.0
-			# NO blanquear _site aquí — exit() necesita la referencia para limpiar hauler
 	elif _site_needs_builders():
 		phase = Phase.WALK_TO_BUILD
 		villager._target_pos = _site.position
-		# Registrar como builder INMEDIATAMENTE para que otros aldeanos
-		# no vean la plaza como disponible mientras este camina al sitio
 		if not _site.has("builders"):
 			_site.builders = []
 		if villager not in _site.builders:
 			_site.builders.append(villager)
+		if villager.AI_DEBUG:
+			print("[🏗️ %s] → WALK_TO_BUILD (builders:%d/%d)" % [
+				villager.villager_name, _site.builders.size(), _site.max_builders])
 	else:
-		# No hay nada que hacer
+		if villager.AI_DEBUG:
+			print("[🏗️ %s] Nada que hacer en sitio → idle" % villager.villager_name)
 		villager.state_timer = 2.0
 
 
@@ -97,6 +119,11 @@ func get_state_enum() -> int:
 
 
 func exit() -> void:
+	if villager.AI_DEBUG and _site != null and not _site.is_empty():
+		print("[🏗️ %s] exit() — phase:%s carrying:%s progress:%.0f%%" % [
+			villager.villager_name, Phase.keys()[phase] if phase < Phase.size() else "?",
+			_carrying_res if _carrying_res != "" else "nada",
+			_site.build_progress * 100.0 if _site.has("build_progress") else 0])
 	# Desregistrar como constructor
 	if _site != null and not _site.is_empty() and _site.has("builders"):
 		var builders: Array = _site.builders
@@ -108,7 +135,6 @@ func exit() -> void:
 		if _bm.has_method("unregister_hauler"):
 			_bm.unregister_hauler(_site, villager)
 	
-	# H-09 FIX: Usar método centralizado para cleanup de entrega
 	_abandon_delivery()
 	_registered = false
 
@@ -129,18 +155,18 @@ func physics_update(delta: float) -> VillagerState:
 		return IdleState.new(villager)
 	
 	# ── Abandonar construcción si es hora de dormir ──
-	# Solo abandonar si NO está cargando material (si carga, que entregue primero)
-	# PERO si ya es muy tarde (>= 22h), abandonar SIN IMPORTAR qué
 	if villager.is_bed_time():
 		var gm_ref = villager._gm
 		var current_hour: float = gm_ref.hour if gm_ref else 20.0
-		# Después de las 22:00 → abandono forzado (soltar material si tiene)
 		if current_hour >= 22.0 or current_hour < 5.0:
-			# H-09 FIX: usar método centralizado para limpieza
+			if villager.AI_DEBUG:
+				print("[🏗️ %s] ⏰ Abandono forzado (h:%.0f) carrying:%s" % [
+					villager.villager_name, current_hour, _carrying_res])
 			_abandon_delivery()
 			return IdleState.new(villager)
-		# Antes de las 22:00 → solo abandonar si no está entregando
 		elif _carrying_res == "" and phase not in [Phase.WALK_TO_SITE, Phase.DELIVER]:
+			if villager.AI_DEBUG:
+				print("[🏗️ %s] ⏰ Bed_time, dejando obra (no carga)" % villager.villager_name)
 			return IdleState.new(villager)
 	
 	match phase:
@@ -156,24 +182,37 @@ func physics_update(delta: float) -> VillagerState:
 			if villager._arrived():
 				phase = Phase.PICKUP_RESOURCE
 				villager._state_time = 0.0
+				if villager.AI_DEBUG:
+					print("[🏗️ %s] Llegó al almacén → PICKUP %s" % [
+						villager.villager_name, _carrying_res])
 		
 		Phase.PICKUP_RESOURCE:
 			villager.velocity = Vector3.ZERO
 			var gm = villager._gm
 			if gm and _carrying_res != "":
-				if gm.resources.get(_carrying_res, 0) > 0:
-					gm.spend_resource(_carrying_res, 1)
-					villager.inventory[_carrying_res] = villager.inventory.get(_carrying_res, 0) + 1
+				var available: int = gm.resources.get(_carrying_res, 0)
+				if available > 0:
+					# Ajustar si hay menos de lo planeado
+					var actual: int = mini(_carry_amount, available)
+					gm.spend_resource(_carrying_res, actual)
+					villager.inventory[_carrying_res] = villager.inventory.get(_carrying_res, 0) + actual
+					# Si tomamos menos de lo reservado, liberar la diferencia
+					if actual < _carry_amount and _bm.has_method("unreserve_resource"):
+						_bm.unreserve_resource(_site, _carrying_res, _carry_amount - actual)
+					_carry_amount = actual
 					phase = Phase.WALK_TO_SITE
-					_picked_up = true  # Marcar que recogió
+					_picked_up = true
 					_walk_timer = 0.0
 					villager._state_time = 0.0
 					villager._target_pos = _site.position
+					if villager.AI_DEBUG:
+						print("[🏗️ %s] Recogió %d×%s → WALK_TO_SITE (global:%d restante)" % [
+							villager.villager_name, actual, _carrying_res, gm.resources.get(_carrying_res, 0)])
 				else:
-					# No hay recurso, liberar reserva y volver a idle
 					if _bm.has_method("unreserve_resource"):
-						_bm.unreserve_resource(_site, _carrying_res)
+						_bm.unreserve_resource(_site, _carrying_res, _carry_amount)
 					_carrying_res = ""
+					_carry_amount = 0
 					return IdleState.new(villager)
 			else:
 				return IdleState.new(villager)
@@ -193,32 +232,34 @@ func physics_update(delta: float) -> VillagerState:
 		
 		Phase.DELIVER:
 			villager.velocity = Vector3.ZERO
-			# Verificar que la construcción aún necesita entregas
 			var current_cs: String = _site.construction_state
 			if current_cs in ["complete", "cancelled", "building"]:
-				# Ya no necesita más recursos — limpiar y salir
 				if _carrying_res != "" and _bm.has_method("unreserve_resource"):
-					_bm.unreserve_resource(_site, _carrying_res)
-				# Devolver recurso al pool global
+					_bm.unreserve_resource(_site, _carrying_res, _carry_amount)
 				if _carrying_res != "" and villager.inventory.get(_carrying_res, 0) > 0:
 					var gm_ref = villager._gm
 					if gm_ref:
-						gm_ref.add_resource(_carrying_res, 1)
+						gm_ref.add_resource(_carrying_res, villager.inventory[_carrying_res])
 					villager.inventory.erase(_carrying_res)
 				_carrying_res = ""
+				_carry_amount = 0
 				return IdleState.new(villager)
 			if _carrying_res != "" and _bm.has_method("deliver_resource"):
-				_bm.deliver_resource(_site, _carrying_res, 1)
-				# Liberar reserva porque ya se "entregó"
+				_bm.deliver_resource(_site, _carrying_res, _carry_amount)
 				if _bm.has_method("unreserve_resource"):
-					_bm.unreserve_resource(_site, _carrying_res)
-				# Limpiar inventario visual
-				if villager.inventory.get(_carrying_res, 0) > 0:
-					villager.inventory[_carrying_res] -= 1
+					_bm.unreserve_resource(_site, _carrying_res, _carry_amount)
+				if villager.AI_DEBUG:
+					var d = _site.resources_delivered
+					var n = _site.resources_needed
+					print("[🏗️ %s] ✅ Entregó %d×%s → delivered:%s / needed:%s" % [
+						villager.villager_name, _carry_amount, _carrying_res, str(d), str(n)])
+				var inv_count: int = villager.inventory.get(_carrying_res, 0)
+				if inv_count > 0:
+					villager.inventory[_carrying_res] = inv_count - _carry_amount
 					if villager.inventory[_carrying_res] <= 0:
 						villager.inventory.erase(_carrying_res)
 			_carrying_res = ""
-			
+			_carry_amount = 0			
 			# ¿Necesita más recursos?
 			if _site_needs_resources():
 				if not _start_resource_delivery():
@@ -262,9 +303,14 @@ func physics_update(delta: float) -> VillagerState:
 			_build_timer += delta
 			if _build_timer >= BUILD_TIME_PER_TICK:
 				_build_timer = 0.0
-				villager._state_time = 0.0 # Reset anti-stuck cada tick de progreso
+				villager._state_time = 0.0
 				if _bm.has_method("add_build_progress"):
 					_bm.add_build_progress(_site, BUILD_PROGRESS_PER_TICK)
+					if villager.AI_DEBUG:
+						print("[🏗️ %s] 🔨 +%.0f%% → %.0f%% (builders:%d)" % [
+							villager.villager_name, BUILD_PROGRESS_PER_TICK * 100,
+							_site.build_progress * 100.0,
+							_site.builders.size() if _site.has("builders") else 0])
 				
 				if _site.build_progress >= 0.99:
 					return IdleState.new(villager)
@@ -281,10 +327,9 @@ func physics_update(delta: float) -> VillagerState:
 func _abandon_delivery() -> void:
 	if _carrying_res == "": return
 	if _bm and _bm.has_method("unreserve_resource"):
-		_bm.unreserve_resource(_site, _carrying_res)
-	# El inventario se PRESERVA — el aldeano conserva el recurso
-	# Lo depositará al volver a trabajar o ir a idle
+		_bm.unreserve_resource(_site, _carrying_res, _carry_amount)
 	_carrying_res = ""
+	_carry_amount = 0
 	_picked_up = false
 
 func _site_needs_resources() -> bool:
@@ -322,52 +367,47 @@ func _cleanup_site_workers(site: ConstructionSite, key: String) -> void:
 
 
 func _start_resource_delivery() -> bool:
-	_walk_timer = 0.0 # Reset timeout
-	_last_check_pos = villager.global_position # Punto de referencia para stuck detection
+	_walk_timer = 0.0
+	_last_check_pos = villager.global_position
 	
-	# Verificar que no haya demasiados workers en este sitio
-	# Limpiar workers muertos/inválidos antes de contar
 	_cleanup_site_workers(_site, "haulers")
 	_cleanup_site_workers(_site, "builders")
 	
 	var max_workers: int = _site.max_builders
 	var total_workers: int = _site.haulers.size() + _site.builders.size()
 	if total_workers >= max_workers and villager not in _site.haulers:
-		return false # Ya hay suficientes trabajadores
+		return false
 	
-	# Registrarse como hauler
 	if _bm and _bm.has_method("register_hauler"):
 		_bm.register_hauler(_site, villager)
 		_registered = true
 	
-	# Encontrar qué recurso falta (considerando reservas)
 	var needed: Dictionary = _site.resources_needed
 	var delivered: Dictionary = _site.resources_delivered
 	var reserved: Dictionary = _site.resources_reserved
 	_carrying_res = ""
+	_carry_amount = 0
 	
 	for res in needed:
 		var still_needed: int = needed[res] - delivered.get(res, 0) - reserved.get(res, 0)
 		if still_needed > 0:
-			# Verificar que hay disponible en el stockpile
 			var gm = villager._gm
-			if gm and gm.resources.get(res, 0) > 0:
+			var available: int = gm.resources.get(res, 0) if gm else 0
+			if available > 0:
 				_carrying_res = res
+				_carry_amount = mini(mini(still_needed, available), CARRY_MAX)
 				break
 	
-	if _carrying_res == "":
-		# Desregistrar hauler que no pudo encontrar recurso
-		# Sin esto, el hauler queda "fantasma" bloqueando plazas
+	if _carrying_res == "" or _carry_amount <= 0:
 		if _bm and _bm.has_method("unregister_hauler"):
 			_bm.unregister_hauler(_site, villager)
 		_registered = false
 		return false
 	
-	# Reservar este recurso para que otro hauler no lo tome
+	# Reservar N unidades
 	if _bm and _bm.has_method("reserve_resource"):
-		_bm.reserve_resource(_site, _carrying_res)
+		_bm.reserve_resource(_site, _carrying_res, _carry_amount)
 	
-	# Buscar el almacén MÁS CERCANO que tenga el recurso (estilo Manor Lords)
 	phase = Phase.WALK_TO_PICKUP
 	villager._target_pos = _find_nearest_storage(_carrying_res)
 	return true

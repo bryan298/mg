@@ -254,6 +254,7 @@ func _phase_search() -> VillagerState:
 	
 	# Fin de jornada — no empezar nuevo ciclo, dejar que schedule lo mande a casa
 	if villager.has_method("is_work_done_time") and villager.is_work_done_time():
+		villager.state_timer = 5.0  # Cooldown para evitar loop SEARCH→IDLE→SEARCH
 		return IdleState.new(villager)
 	
 	# ¿Hay que transportar al almacén?
@@ -270,7 +271,8 @@ func _phase_search() -> VillagerState:
 			var has_space: bool = true
 			if "stored" in storage:
 				var key: String = _get_resource_key()
-				var cap: int = storage.get("data", {}).get("storage", {}).get(key, 999)
+				var s_data: Dictionary = storage.data if "data" in storage else {}
+				var cap: int = s_data.get("storage", {}).get(key, 999)
 				if storage.stored.get(key, 0) >= cap:
 					has_space = false
 			if has_space:
@@ -303,15 +305,15 @@ func _phase_search() -> VillagerState:
 		villager.state = _get_walk_enum()
 		return null
 	
-	# Sin recursos → idle en choza
+	# Sin recursos → salir a IDLE con cooldown real (30s)
+	# state_timer bloquea decide_action, permitiendo comer/beber durante la espera
 	if not _alert_sent:
 		_send_alert(_get_no_resource_alert())
 		_alert_sent = true
-	phase = Phase.IDLE_AT_HUT
-	_idle_timer = 0.0
-	villager._target_pos = _get_hut_pos()
-	villager.state = villager.State.IDLE
-	return null
+	if OS.is_debug_build():
+		print("[%s %s] ⏳ Sin recursos — cooldown 30s" % [_get_emoji(), villager.villager_name])
+	villager.state_timer = 30.0
+	return IdleState.new(villager)
 
 
 func _phase_walk(delta: float) -> VillagerState:
@@ -426,6 +428,15 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 				
 			if has_storage:
 				return _start_storage_transport(storage)
+			else:
+				# Sin almacén/granero — alertar al jugador
+				if not _alert_sent:
+					_send_alert(_get_no_storage_alert())
+					_alert_sent = true
+				if OS.is_debug_build():
+					print("[%s %s] Choza tiene %d/%d, sin almacén" % [
+						_get_emoji(), villager.villager_name,
+						_get_hut_stored(), _get_hut_max()])
 		
 		# Siguiente ciclo
 		phase = Phase.SEARCH
@@ -456,13 +467,20 @@ func _phase_carry_to_storage(delta: float) -> VillagerState:
 				gm.recalc_resources()
 				gm.game_notification.emit(_get_storage_deposit_msg(deposited), "success")
 			
-			# Devolver sobrante a la choza
 			var leftover: int = carried - deposited
 			if leftover > 0:
 				var hut_left: int = _deposit_in_hut(leftover)
 				if hut_left > 0:
-					pass # _handle_overflow(hut_left) - MODO STANDBY, la madera extra se pierde
+					pass
 				_send_alert("⚠️ Almacenamiento lleno — construye más")
+			
+			if villager.AI_DEBUG:
+				var storage_total: int = 0
+				if has_storage and "stored" in storage:
+					storage_total = storage.stored.get(key, 0)
+				print("[%s %s] 📦 Depositó %d×%s en almacén (total almacén:%d, sobrante:%d)" % [
+					_get_emoji(), villager.villager_name, deposited, key,
+					storage_total, carried - deposited])
 		
 		villager.inventory.clear()
 		phase = Phase.SEARCH
@@ -476,7 +494,6 @@ func _phase_idle_at_hut(delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO if villager._arrived() else villager.velocity
 	
 	_idle_timer += delta
-	# Polling liviano: revisar cada 3 segundos si ya hay espacio
 	if _idle_timer > 3.0:
 		_idle_timer = 0.0
 		var can_transport: bool = false
@@ -484,13 +501,16 @@ func _phase_idle_at_hut(delta: float) -> VillagerState:
 			var storage = _find_storage(_get_hut_pos())
 			can_transport = (typeof(storage) == TYPE_DICTIONARY and not storage.is_empty()) or (typeof(storage) == TYPE_OBJECT and storage != null)
 			
-		# Si hay espacio en la choza O si ya se puede transportar (almacén construido y accesible)
 		if _get_hut_stored() < _get_hut_max() or can_transport:
 			_alert_sent = false
-			villager._state_time = 0.0  # Reset anti-stuck timer
+			villager._state_time = 0.0
 			phase = Phase.SEARCH
+			if villager.AI_DEBUG:
+				print("[%s %s] ♻️ Reanuda trabajo (hut:%d/%d, transport:%s)" % [
+					_get_emoji(), villager.villager_name,
+					_get_hut_stored(), _get_hut_max(),
+					"sí" if can_transport else "no"])
 		else:
-			# Seguir en standby (no resetear Phase)
 			if OS.is_debug_build() and Engine.get_frames_drawn() % 120 == 0:
 				print("[%s %s] 💤 Standby (Huelga Logística) — Esperando espacio" % [_get_emoji(), villager.villager_name])
 	return null
@@ -520,7 +540,6 @@ func _start_storage_transport(storage) -> VillagerState:
 	elif storage is Dictionary and storage.has("position"):
 		villager._target_pos = storage["position"]
 	else:
-		# Safety: no se puede determinar posición del almacén — devolver recurso
 		stored[key] = stored.get(key, 0) + take
 		villager.workplace_ref.stored = stored
 		villager.inventory.erase(key)
@@ -529,4 +548,8 @@ func _start_storage_transport(storage) -> VillagerState:
 	phase = Phase.CARRY_TO_STORAGE
 	villager.state = _get_return_enum()
 	_alert_sent = false
+	if villager.AI_DEBUG:
+		print("[%s %s] 🚚 TRANSPORTE hut→almacén: %d×%s (hut restante:%d)" % [
+			_get_emoji(), villager.villager_name, take, key,
+			stored.get(key, 0)])
 	return null

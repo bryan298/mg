@@ -14,7 +14,7 @@ func _get_resource_key() -> String: return "berries"
 func _get_emoji() -> String: return "🫐"
 func _get_skill_id() -> String: return "forager"
 func _get_default_max() -> int: return 30
-func _get_walk_timeout() -> float: return 35.0
+func _get_walk_timeout() -> float: return 60.0  # Bayas pueden estar lejos
 func _get_work_radius() -> float: return 20.0
 func _get_transport_threshold() -> int: return 10
 
@@ -97,6 +97,13 @@ func _do_work_action(delta: float) -> Dictionary:
 			var gm = villager._gm
 			if gm: gm.game_notification.emit(
 				"🫐 %s recolectó +%d 🍇" % [villager.villager_name, harvested], "info")
+			if villager.AI_DEBUG:
+				print("[🫐 %s] Cosechó +%d bayas (inv:%d)" % [
+					villager.villager_name, harvested,
+					villager.inventory.get("berries", 0) + harvested])
+		else:
+			if villager.AI_DEBUG:
+				print("[🫐 %s] Recolección vacía (sin bayas ni pilas)" % villager.villager_name)
 		
 		_gather_timer = 0.0
 		return {"amount": harvested}
@@ -105,11 +112,33 @@ func _do_work_action(delta: float) -> Dictionary:
 
 
 ## Resetear gather_timer cuando pasamos a fase ACTION
+## Override: usar tolerancia de llegada más amplia (bayas son un área, no un punto)
 func _phase_walk(delta: float) -> VillagerState:
-	var result = super._phase_walk(delta)
-	if phase == Phase.ACTION:
+	villager._move_toward_target(delta, villager.BASE_SPEED)
+	if not villager._is_resting_in_place:
+		_walk_timer += delta
+	
+	if _walk_timer > _get_walk_timeout():
+		if villager.AI_DEBUG:
+			print("[🫐 %s] ⏰ Walk timeout (%.0fs) — buscar de nuevo" % [
+				villager.villager_name, _walk_timer])
+		villager.state_timer = 5.0
+		return IdleState.new(villager)
+	
+	if not _validate_walk_target():
+		phase = Phase.SEARCH
+		return null
+	
+	# Tolerancia amplia para bayas (3.0 en vez de 0.8) — son un área, no un punto exacto
+	var flat := Vector2(villager.global_position.x, villager.global_position.z)
+	var flat_t := Vector2(villager._target_pos.x, villager._target_pos.z)
+	var arrived_berry: bool = flat.distance_to(flat_t) < 3.0 and villager._road_waypoints.is_empty()
+	
+	if arrived_berry:
+		phase = Phase.ACTION
+		villager.state = _get_action_enum()
 		_gather_timer = 0.0
-	return result
+	return null
 
 
 ## ── OVERFLOW: usar FoodManager o spawnear pila ──
@@ -141,9 +170,14 @@ func _find_storage(pos: Vector3):
 ## ── STORAGE: depositar comida en granero con verificación de capacidad ──
 func _deposit_to_storage(storage, amount: int) -> int:
 	var fm = villager._fm
+	var deposited: int = 0
 	if fm and fm.has_method("add_food_to_village"):
-		return fm.add_food_to_village("berries", amount)
+		deposited = fm.add_food_to_village("berries", amount)
 	else:
 		var gm = villager._gm
 		if gm: gm.add_resource("berries", amount)
-		return amount
+		deposited = amount
+	if villager.AI_DEBUG:
+		print("[🫐 %s] 🏛️ Depositó %d bayas en granero (pedido:%d)" % [
+			villager.villager_name, deposited, amount])
+	return deposited

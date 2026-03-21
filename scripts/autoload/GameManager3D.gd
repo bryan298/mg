@@ -60,10 +60,25 @@ func _process(delta: float) -> void:
 		# Log cada hora (solo en debug)
 		if OS.is_debug_build():
 			var icon: String = "☀️" if is_daytime() else "🌙"
-			print("[%s %02d:00] Día %d | 🪵%d 🪨%d | Almacén:%d" % [
+			# Contar trabajadores activos
+			var workers_str: String = ""
+			var svc = get_node_or_null("/root/Services")
+			if svc and svc.villager_manager:
+				var jobs: Dictionary = {}
+				for v in svc.villager_manager.villagers:
+					if not is_instance_valid(v) or not v.is_alive: continue
+					if v.job != "idle":
+						jobs[v.job] = jobs.get(v.job, 0) + 1
+				if jobs.size() > 0:
+					var parts: Array = []
+					for j in jobs:
+						parts.append("%s:%d" % [j, jobs[j]])
+					workers_str = " | 👷" + ",".join(parts)
+			print("[%s %02d:00] Día %d | 🪵%d 🪨%d 🫐%d | Almacén:%d%s" % [
 				icon, int(hour), day,
 				resources.get("wood", 0), resources.get("stone", 0),
-				resources.get("food", 0)
+				resources.get("berries", 0),
+				resources.get("food", 0), workers_str
 			])
 		hour_changed.emit(hour)
 		if hour >= 24.0:

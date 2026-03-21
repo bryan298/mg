@@ -18,6 +18,9 @@ func physics_update(delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO
 	villager._idle_time += delta
 	if villager.state_timer <= 0.0:
+		var old_state = villager.current_state
 		villager._decide_action()
-		# Si _decide_action cambió el estado, retornar null
+		# Si _decide_action NO cambió el estado, poner cooldown para no spamear
+		if villager.current_state == old_state:
+			villager.state_timer = 1.0  # Reintentar en 1s
 	return null

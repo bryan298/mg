@@ -483,11 +483,12 @@ func _check_schedule() -> void:
 	
 	# ── 2.5 Hambre CRÍTICA (< 15) — comer IN-PLACE sin cambiar de estado ──
 	if needs.hunger < 15.0 and _eat_cooldown <= 0.0:
+		var _h_before: float = needs.hunger
 		if _try_eat_in_place():
 			_eat_cooldown = 10.0
 			if AI_DEBUG:
 				print("[AI] %s: 🍖 Comió in-place (H:%.0f→%.0f) en %s" % [
-					villager_name, needs.hunger - 25.0, needs.hunger,
+					villager_name, _h_before, needs.hunger,
 					current_state.get_state_name() if current_state else "?"])
 		else:
 			_eat_cooldown = 20.0
@@ -497,11 +498,12 @@ func _check_schedule() -> void:
 	
 	# ── 2.6 Sed CRÍTICA (< 15) — beber IN-PLACE sin cambiar de estado ──
 	if needs.thirst < 15.0 and _drink_cooldown <= 0.0:
+		var _t_before: float = needs.thirst
 		if _try_drink_in_place():
 			_drink_cooldown = 10.0
 			if AI_DEBUG:
 				print("[AI] %s: 💧 Bebió in-place (T:%.0f→%.0f) en %s" % [
-					villager_name, needs.thirst - 30.0, needs.thirst,
+					villager_name, _t_before, needs.thirst,
 					current_state.get_state_name() if current_state else "?"])
 		else:
 			_drink_cooldown = 20.0
@@ -529,20 +531,21 @@ func _check_schedule() -> void:
 		State.CRAFT_FETCHING, State.CRAFT_WORKING]:
 		return
 	
-	# ── 4. Fin de jornada — ir a casa (2h antes de dormir para abastecer) ──
-	if is_work_done_time():
-		var is_night_guard: bool = job == "watchman" and workplace_ref != null and workplace_ref.night_guard
-		if not is_night_guard:
-			if home_ref == null:
-				# Sin hogar → sentarse junto a la fogata (visible)
+	# ── 4. Fin de jornada ──
+	# Con hogar: is_work_done_time() (2h antes para abastecer)
+	# Sin hogar: is_bed_time() (no necesita abastecer)
+	var is_night_guard: bool = job == "watchman" and workplace_ref != null and workplace_ref.night_guard
+	if not is_night_guard:
+		if home_ref == null:
+			# Sin hogar → fogata desde bed_time (no work_done_time)
+			if is_bed_time():
 				_change_state(HomelessRestingState.new(self))
-			else:
-				# Con hogar → ir a casa. Para evitar loop con WANDERING, si ya estamos
-				# cerca de casa y aún no es hora de dormir, no forzamos el estado.
-				var dist_home = global_position.distance_to(home_pos)
-				if is_bed_time() or dist_home > 15.0:
-					_target_pos = home_pos
-					_change_state(WalkingHomeState.new(self))
+		elif is_work_done_time():
+			# Con hogar → ir a casa (2h antes para abastecer)
+			var dist_home = global_position.distance_to(home_pos)
+			if is_bed_time() or dist_home > 15.0:
+				_target_pos = home_pos
+				_change_state(WalkingHomeState.new(self))
 
 
 func is_bed_time() -> bool:
@@ -721,8 +724,9 @@ func _try_eat_in_place() -> bool:
 
 func _try_drink_in_place() -> bool:
 	"""Beber instantáneamente sin cambiar de estado.
-	Consume agua de la casa. Retorna true si bebió."""
-	# 1. Agua de casa
+	Prioridad: 1. Casa (stored water), 2. Pozo, 3. Río/lago.
+	NO bebe de camps, almacenes ni otros edificios."""
+	# 1. Agua de casa (consume 1 del stored)
 	if home_ref != null:
 		var stored: Dictionary = home_ref.stored
 		if stored.get("water", 0) > 0:
@@ -730,20 +734,18 @@ func _try_drink_in_place() -> bool:
 			needs.drink(30.0)
 			return true
 	
-	# 2. Buscar agua en edificios que la tengan (pozo, etc.)
+	# 2. Pozo (fuente infinita — no necesita stored)
 	var bm = get_node_or_null("/root/Main/BuildingManager")
 	if not bm:
 		var svc = get_node_or_null("/root/Services")
 		if svc: bm = svc.building_manager
-	if bm:
-		for b in bm.placed_buildings:
-			if not b.active: continue
-			if b.stored.get("water", 0) > 0:
-				b.stored["water"] = b.stored.get("water", 0) - 1
-				needs.drink(30.0)
-				return true
+	if bm and bm.has_method("has_well") and bm.has_well():
+		needs.drink(30.0)
+		return true
 	
-	return false
+	# 3. Río/lago (siempre disponible, menor hidratación)
+	needs.drink(20.0)
+	return true
 
 func _die() -> void: _combat.die()
 

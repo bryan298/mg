@@ -482,17 +482,17 @@ func unregister_hauler(site, villager) -> void:
 		haulers.erase(villager)
 
 
-func reserve_resource(site, res_type: String) -> void:
-	"""Reservar 1 unidad de recurso (en tránsito, no entregado aún)."""
+func reserve_resource(site, res_type: String, amount: int = 1) -> void:
+	"""Reservar N unidades de recurso (en tránsito, no entregado aún)."""
 	var reserved: Dictionary = site.resources_reserved
-	reserved[res_type] = reserved.get(res_type, 0) + 1
+	reserved[res_type] = reserved.get(res_type, 0) + amount
 	site.resources_reserved = reserved
 
 
-func unreserve_resource(site, res_type: String) -> void:
+func unreserve_resource(site, res_type: String, amount: int = 1) -> void:
 	"""Cancelar reserva (si el hauler canceló o murió)."""
 	var reserved: Dictionary = site.resources_reserved
-	reserved[res_type] = maxi(reserved.get(res_type, 0) - 1, 0)
+	reserved[res_type] = maxi(reserved.get(res_type, 0) - amount, 0)
 	site.resources_reserved = reserved
 
 

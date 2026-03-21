@@ -43,6 +43,11 @@ func physics_update(_delta: float) -> VillagerState:
 	
 	# Hora de despertar normal
 	if not villager.is_bed_time() and villager.needs.energy >= 50.0:
+		if villager.AI_DEBUG:
+			var gm = villager._gm
+			print("[Casa] ☀️ %s despertó (h:%.0f E:%.0f H:%.0f T:%.0f)" % [
+				villager.villager_name, gm.hour if gm else -1,
+				villager.needs.energy, villager.needs.hunger, villager.needs.thirst])
 		villager.state_timer = 1.0
 		return IdleState.new(villager)
 	

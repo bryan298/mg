@@ -37,7 +37,7 @@ var _performance_mode: bool = false # true = modo emergencia activo
 # ── MultiMesh para LOD 1 (batched rendering) ──────
 var _villager_mm: Node = null
 
-const INITIAL_VILLAGERS: int = 2  # DEBUG: solo 2 para análisis (restaurar a 10)
+const INITIAL_VILLAGERS: int = 6  # Prueba 9: escalabilidad con 6 aldeanos
 const NAMES: Array[String] = [
 	"Aldric", "Brunhild", "Conrad", "Dagmar", "Erika",
 	"Falk", "Greta", "Hans", "Ingrid", "Klaus",
@@ -307,6 +307,8 @@ func _on_day_changed(_day: int) -> void:
 
 func _on_construction_completed(_site) -> void:
 	"""Cuando se completa una casa, mudar aldeanos sin hogar inmediatamente."""
+	if OS.is_debug_build():
+		print("[🏠 Rehouse] Construcción completada: %s — buscando aldeanos sin hogar..." % _site.type)
 	_rehouse_villagers()
 
 
@@ -368,6 +370,11 @@ func _rehouse_villagers() -> void:
 			if target["space"] <= 0:
 				available_houses.pop_front()
 				
+			if OS.is_debug_build():
+				print("[🏠 Rehouse] %s → %s (razón: %s, occ:%d/%d)" % [
+					v.villager_name, house.type, move_reason,
+					house.occupants.size(),
+					house.data.get("provides", {}).get("housing", 4)])
 			if _gm:
 				_gm.game_notification.emit("🏘️ %s se mudó a una nueva casa (%s)" % [v.villager_name, move_reason], "info")
 

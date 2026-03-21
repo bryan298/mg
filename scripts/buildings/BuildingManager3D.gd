@@ -89,7 +89,7 @@ func _register_camp(pos: Vector3) -> void:
 	building.position = pos
 	building.data = bdata
 	building.active = true
-	building.stored = {"wood": 0, "stone": 0, "food": 0, "water": 10}
+	building.stored = {"wood": 0, "stone": 0, "food": 0}
 	placed_buildings.append(building)
 	_index_add(building)
 	building_placed.emit(building)
@@ -156,11 +156,11 @@ func register_hauler(site, villager) -> void:
 func unregister_hauler(site, villager) -> void:
 	_construction.unregister_hauler(site, villager)
 
-func reserve_resource(site, res_type: String) -> void:
-	_construction.reserve_resource(site, res_type)
+func reserve_resource(site, res_type: String, amount: int = 1) -> void:
+	_construction.reserve_resource(site, res_type, amount)
 
-func unreserve_resource(site, res_type: String) -> void:
-	_construction.unreserve_resource(site, res_type)
+func unreserve_resource(site, res_type: String, amount: int = 1) -> void:
+	_construction.unreserve_resource(site, res_type, amount)
 
 func set_max_builders(site, new_max: int) -> void:
 	_construction.set_max_builders(site, new_max)

@@ -203,7 +203,7 @@ void VillagerNeedsCpp::tick(int state, double delta, bool is_night, int season,
 
     // ════ STARVATION — health loss when hunger = 0 ═════
     if (hunger <= 0.0) {
-        health = std::max(health - delta * 0.14, 0.0);
+        health = std::max(health - delta * 0.55, 0.0);  // ~10-14h game time to die
         if (health <= 0.0) {
             is_alive = false;
             cause_of_death = "inanición";
@@ -212,7 +212,7 @@ void VillagerNeedsCpp::tick(int state, double delta, bool is_night, int season,
 
     // ════ DEHYDRATION — health loss when thirst = 0 ════
     if (thirst <= 0.0) {
-        health = std::max(health - delta * 0.10, 0.0);
+        health = std::max(health - delta * 0.70, 0.0);  // Faster than hunger
         if (health <= 0.0) {
             is_alive = false;
             cause_of_death = "deshidratación";
