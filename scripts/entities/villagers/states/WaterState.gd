@@ -61,14 +61,14 @@ func physics_update(delta: float) -> VillagerState:
 				var thirst_before: float = villager.needs.thirst
 				var source_str: String = "?"
 				if drank_from_home:
-					villager.needs.drink(60.0)  # Agua de casa: máxima hidratación
+					villager.needs.drink(95.0)  # Agua de casa: máxima calidad (almacenada y limpia)
 					source_str = "casa (water stored)"
 				elif drank_from_well:
-					villager.needs.drink(45.0)  # Agua de pozo: buena hidratación
-					source_str = "pozo (+45)"
+					villager.needs.drink(70.0)  # Agua de pozo: buena calidad (fresca)
+					source_str = "pozo (+70)"
 				else:
-					villager.needs.drink(30.0)  # Río/arroyo: hidratación básica
-					source_str = "río (+30)"
+					villager.needs.drink(55.0)  # Río/arroyo: agua natural sin tratar
+					source_str = "río (+55)"
 				
 				if villager.AI_DEBUG:
 					print("[💧 %s] Bebió de %s — T:%.0f→%.0f (at_home=%s)" % [

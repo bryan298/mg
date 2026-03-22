@@ -126,15 +126,33 @@ func _on_day_changed(_day: int) -> void:
 	
 	if OS.is_debug_build() and not farms.is_empty():
 		var total_plots: int = 0
-		var growing: int = 0; var ready_count: int = 0
+		var fallow: int = 0; var tilled: int = 0; var planted: int = 0
+		var growing: int = 0; var ready_count: int = 0; var rotten: int = 0
 		for f in farms:
 			for p in f.plots:
 				total_plots += 1
-				if p.state == PlotState.GROWING: growing += 1
-				elif p.state == PlotState.READY: ready_count += 1
-		if growing > 0 or ready_count > 0:
-			print("[Farm] 📊 Día %d: %d parcelas | %d creciendo | %d listas" % [
-				current_day, total_plots, growing, ready_count])
+				match p.state:
+					PlotState.FALLOW: fallow += 1
+					PlotState.TILLED: tilled += 1
+					PlotState.PLANTED: planted += 1
+					PlotState.GROWING: growing += 1
+					PlotState.READY: ready_count += 1
+					PlotState.ROTTEN: rotten += 1
+		print("[Farm] 📊 Día %d: %d parcelas | barbecho:%d aradas:%d sembradas:%d creciendo:%d listas:%d podridas:%d | lluvia:%s" % [
+			_gm.day if _gm else -1, total_plots,
+			fallow, tilled, planted, growing, ready_count, rotten,
+			"SÍ" if is_raining else "NO"])
+		# Detalle de cultivos en crecimiento
+		for f in farms:
+			var crop_str: String = farms[f.farm_idx].selected_crop
+			for i in f.plots.size():
+				var p = f.plots[i]
+				if p.state in [PlotState.PLANTED, PlotState.GROWING, PlotState.READY]:
+					var crop: Dictionary = CropDatabase.get_crop(p.crop_type)
+					var grow_days: int = crop.get("grow_days", 0) if not crop.is_empty() else 0
+					print("[Farm]   parcela %d: %s día %d/%d hum:%d fert:%d %s" % [
+						i, p.crop_type, p.growth_day, grow_days, p.moisture, p.fertility,
+						"✅LISTA" if p.state == PlotState.READY else "🌱"])
 
 
 func _tick_plot(plot, _current_day: int, current_season: int, 
@@ -161,32 +179,74 @@ func _tick_plot(plot, _current_day: int, current_season: int,
 			plot.dirty = true
 			return
 		
-		# Validar temporada — si NO es válida, crecimiento se PAUSA (no muere)
+		# Validar temporada
 		var valid_season: bool = current_season in crop["seasons"]
-		# Validar humedad
+		
+		# ❄️ HELADA: si la estación NO es válida, el cultivo MUERE
+		if not valid_season:
+			var crop_name: String = crop.get("name", "Cultivo")
+			var crop_icon: String = crop.get("icon", "🌱")
+			plot.state = PlotState.FALLOW
+			plot.crop_type = ""
+			plot.growth_day = 0
+			plot.drought_days = 0
+			plot.dirty = true
+			if _gm:
+				_gm.game_notification.emit("❄️ %s %s murió por helada" % [crop_icon, crop_name], "danger")
+			return
+		
+		# Validar humedad — si no hay suficiente agua, penaliza rendimiento
 		var enough_water: bool = plot.moisture >= crop["water_need"]
 		
-		if valid_season and enough_water:
-			plot.growth_day += 1  # Exactamente +1 (int, jamás float)
-			if plot.state == PlotState.PLANTED:
-				plot.state = PlotState.GROWING
-			
-			# ¿Listo para cosechar?
-			if plot.growth_day >= crop["grow_days"]:
-				plot.state = PlotState.READY
-				plot.days_ready = 0
-				var farm_idx: int = farm.farm_idx
-				var plot_idx: int = farm.plots.find(plot)
-				crop_ready.emit(farm_idx, plot_idx, plot.crop_type)
-				if _gm:
-					_gm.game_notification.emit("%s %s listo para cosechar" % [
-							crop.get("icon", "🌱"), crop.get("name", "Cultivo")], "success")
+		# 🐛 PLAGAS: probabilidad diaria de perder el cultivo
+		var pest_chance: float = CropDatabase.get_pest_chance(plot.crop_type)
+		if randf() < pest_chance:
+			var crop_icon: String = crop.get("icon", "🌱")
+			var crop_name: String = crop.get("name", "Cultivo")
+			plot.state = PlotState.FALLOW
+			plot.crop_type = ""
+			plot.growth_day = 0
+			plot.drought_days = 0
+			plot.dirty = true
+			if _gm:
+				_gm.game_notification.emit("🐛 %s %s perdido por plaga" % [crop_icon, crop_name], "warning")
+			return
+		
+		# Crecimiento SIEMPRE avanza si es temporada válida
+		plot.growth_day += 1
+		if plot.state == PlotState.PLANTED:
+			plot.state = PlotState.GROWING
+		
+		# Penalización por sequía (acumulativa) — reduce rendimiento en cosecha
+		if not enough_water:
+			plot.drought_days += 1
+		
+		# ¿Listo para cosechar?
+		if plot.growth_day >= crop["grow_days"]:
+			plot.state = PlotState.READY
+			plot.days_ready = 0
+			var farm_idx: int = farm.farm_idx
+			var plot_idx: int = farm.plots.find(plot)
+			crop_ready.emit(farm_idx, plot_idx, plot.crop_type)
+			if _gm:
+				_gm.game_notification.emit("%s %s listo para cosechar" % [
+						crop.get("icon", "🌱"), crop.get("name", "Cultivo")], "success")
 		
 		plot.dirty = true
-		# Si no crece: NO muere — solo se pausa (diseño anti-frustración)
 	
 	# ── 4. Pudrición ──
 	elif plot.state == PlotState.READY:
+		# ❄️ HELADA: cultivos listos también mueren fuera de temporada
+		if not crop.is_empty():
+			var valid_season_ready: bool = current_season in crop["seasons"]
+			if not valid_season_ready:
+				plot.state = PlotState.ROTTEN
+				plot.dirty = true
+				if _gm:
+					_gm.game_notification.emit("❄️ %s %s se congeló sin cosechar" % [
+							crop.get("icon", "🌱"), crop.get("name", "Cultivo")], "danger")
+				return
+		
 		plot.days_ready += 1
 		if not crop.is_empty():
 			# Advertencia antes de pudrirse
@@ -395,6 +455,7 @@ func plant_crop(farm_idx: int, plot_idx: int, crop_type: String) -> bool:
 	plot.crop_type = crop_type
 	plot.growth_day = 0
 	plot.days_ready = 0
+	plot.drought_days = 0
 	plot.moisture = maxi(plot.moisture, 30)  # Humedad mínima al plantar
 	plot.planted_season = _gm.season if _gm else 0
 	plot.planted_day = _gm.day if _gm else 1
@@ -434,22 +495,41 @@ func harvest_plot(farm_idx: int, plot_idx: int) -> Dictionary:
 	# Bonus de fertilidad (0-100% escala linealmente)
 	var fertility_mult: float = clampf(float(plot.fertility) / 100.0, 0.5, 1.5)
 	
-	# Bonus de rotación
+	# Bonus de rotación (acumulativo si monocultivo)
+	var current_crop_category: String = crop.get("rotation_category", "")
 	var rotation_mult: float = CropDatabase.calculate_rotation_bonus(
-		crop.get("rotation_category", ""),
-		plot.last_crop_category)
+		current_crop_category,
+		plot.last_crop_category,
+		plot.monoculture_count)
 	
 	# Bonus de humedad promedio (0-100 → 0.7-1.3)
 	var moisture_mult: float = clampf(float(plot.moisture) / 100.0 * 0.6 + 0.7, 0.7, 1.3)
 	
-	var final_yield: int = maxi(1, int(base_yield * fertility_mult * rotation_mult * moisture_mult))
+	# Penalización por sequía (-15% por cada día sin agua suficiente)
+	var drought_mult: float = 1.0
+	if plot.drought_days > 0:
+		drought_mult = maxf(0.3, 1.0 - plot.drought_days * 0.15)
+	
+	# Bonus/penalización por estación (estación ideal = 1.0, suboptimal = 0.8-0.9)
+	var current_season: int = _gm.season if _gm else 0
+	var season_mult: float = CropDatabase.get_season_bonus(plot.crop_type, current_season)
+	
+	var final_yield: int = maxi(1, int(base_yield * fertility_mult * rotation_mult * moisture_mult * drought_mult * season_mult))
 	
 	# Semillas de vuelta (30% de la cosecha se convierte en semillas)
 	var seed_return: int = maxi(1, int(final_yield * 0.3))
 	seeds[plot.crop_type] = seeds.get(plot.crop_type, 0) + seed_return
 	
-	# Guardar categoría de rotación
-	plot.last_crop_category = crop.get("rotation_category", "")
+	# Guardar valores para log ANTES de resetear
+	var _log_drought: int = plot.drought_days
+	var _log_mono: int = plot.monoculture_count
+	
+	# Guardar categoría de rotación y actualizar contador monocultivo
+	if current_crop_category == plot.last_crop_category and not plot.last_crop_category.is_empty():
+		plot.monoculture_count += 1
+	else:
+		plot.monoculture_count = 0
+	plot.last_crop_category = current_crop_category
 	
 	# Resetear parcela
 	plot.state = PlotState.FALLOW
@@ -457,6 +537,7 @@ func harvest_plot(farm_idx: int, plot_idx: int) -> Dictionary:
 	plot.crop_type = ""
 	plot.growth_day = 0
 	plot.days_ready = 0
+	plot.drought_days = 0
 	plot.dirty = true
 	
 	var result: Dictionary = {
@@ -470,8 +551,17 @@ func harvest_plot(farm_idx: int, plot_idx: int) -> Dictionary:
 	}
 	
 	if OS.is_debug_build():
-		print("[Farm] 🌾 Cosecha: %s ×%d (fert=%.0f%% rot=%.2f moist=%.0f%%)" % [
-			result["crop_name"], final_yield, fertility_mult * 100, rotation_mult, moisture_mult * 100])
+		var extras: String = ""
+		if drought_mult < 1.0:
+			extras += " 💧drought=%d(×%.0f%%)" % [_log_drought, drought_mult * 100]
+		if season_mult < 1.0:
+			extras += " 🌦️season=%.0f%%" % (season_mult * 100)
+		if rotation_mult < 1.0:
+			extras += " 🔄mono=%d(×%.0f%%)" % [_log_mono, rotation_mult * 100]
+		elif rotation_mult > 1.0:
+			extras += " 🔄rotación+15%%"
+		print("[Farm] 🌾 Cosecha: %s ×%d (base:%d fert:%.0f%% moist:%.0f%%%s)" % [
+			result["crop_name"], final_yield, base_yield, fertility_mult * 100, moisture_mult * 100, extras])
 	
 	return result
 
@@ -515,15 +605,15 @@ func get_plot_needing_harvest(farm_idx: int) -> int:
 
 
 func get_plot_needing_water(farm_idx: int) -> int:
-	"""Encontrar parcela que necesita agua. Retorna plot_idx o -1."""
+	"""Encontrar parcela que necesita agua. Riego proactivo: umbral 60%."""
 	if farm_idx < 0 or farm_idx >= farms.size(): return -1
 	var today: int = _gm.day if _gm else 0
 	var plots: Array = farms[farm_idx].plots
+	const PROACTIVE_WATER_THRESHOLD: int = 60  # Regar antes de que afecte crecimiento
 	for i in plots.size():
 		var p = plots[i]
 		if p.state in [PlotState.PLANTED, PlotState.GROWING]:
-			var crop: Dictionary = CropDatabase.get_crop(p.crop_type)
-			if not crop.is_empty() and p.moisture < crop["water_need"]:
+			if p.moisture < PROACTIVE_WATER_THRESHOLD:
 				if p.last_watered_day != today and not _is_reserved(farm_idx, i):
 					return i
 	return -1

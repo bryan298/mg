@@ -481,35 +481,9 @@ func _check_schedule() -> void:
 				current_state.get_state_name() if current_state else "?",
 				str(inventory) if not inventory.is_empty() else "vacío"])
 	
-	# ── 2.5 Hambre CRÍTICA (< 15) — comer IN-PLACE sin cambiar de estado ──
-	if needs.hunger < 15.0 and _eat_cooldown <= 0.0:
-		var _h_before: float = needs.hunger
-		if _try_eat_in_place():
-			_eat_cooldown = 10.0
-			if AI_DEBUG:
-				print("[AI] %s: 🍖 Comió in-place (H:%.0f→%.0f) en %s" % [
-					villager_name, _h_before, needs.hunger,
-					current_state.get_state_name() if current_state else "?"])
-		else:
-			_eat_cooldown = 20.0
-			if AI_DEBUG:
-				print("[AI] %s: ⚠️ Hambre crítica pero NO HAY COMIDA (H:%.0f)" % [
-					villager_name, needs.hunger])
-	
-	# ── 2.6 Sed CRÍTICA (< 15) — beber IN-PLACE sin cambiar de estado ──
-	if needs.thirst < 15.0 and _drink_cooldown <= 0.0:
-		var _t_before: float = needs.thirst
-		if _try_drink_in_place():
-			_drink_cooldown = 10.0
-			if AI_DEBUG:
-				print("[AI] %s: 💧 Bebió in-place (T:%.0f→%.0f) en %s" % [
-					villager_name, _t_before, needs.thirst,
-					current_state.get_state_name() if current_state else "?"])
-		else:
-			_drink_cooldown = 20.0
-			if AI_DEBUG:
-				print("[AI] %s: ⚠️ Sed crítica pero NO HAY AGUA (T:%.0f)" % [
-					villager_name, needs.thirst])
+	# ── 2.5 / 2.6 — Comer/beber in-place ELIMINADO ──
+	# Los aldeanos deben ir FÍSICAMENTE a buscar comida/agua.
+	# El jugador debe planificar pozos y fuentes de comida cerca de las zonas de trabajo.
 	
 	# ── 3. No interrumpir estados protegidos ──
 	# Estos estados manejan su propia lógica de salida internamente.
@@ -685,34 +659,8 @@ func _consume_food() -> void: _food.consume_food()
 
 
 func _try_eat_in_place() -> bool:
-	"""Comer instantáneamente sin cambiar de estado.
-	Consume comida de la casa o almacén global. Retorna true si comió."""
-	# 1. Comida de casa (casas reales)
-	var _home_type: String = home_ref.type if home_ref != null else ""
-	if _home_type in ["hut", "house", "stone_house"]:
-		var stored: Dictionary = home_ref.stored
-		for fid in ["stew", "bread", "cooked_meat", "smoked_meat", "vegetable", "apple", "berries", "fish", "raw_meat", "raw_wolf_meat"]:
-			if stored.get(fid, 0) > 0:
-				stored[fid] = stored.get(fid, 0) - 1
-				var feed_amount: float = 25.0
-				if needs.villager_trait == VillagerNeeds3D.Trait.GLUTTON:
-					feed_amount = 37.0
-				needs.feed(feed_amount)
-				needs.register_meal("home_food")
-				return true
-	
-	# 2. Almacén global (camp o sin casa)
-	if home_ref == null or _home_type == "camp":
-		var fm = _fm
-		if fm and fm.has_method("villager_eat"):
-			var result: Dictionary = fm.villager_eat(self)
-			if result.get("success", false):
-				if not result.get("fed", false):
-					needs.feed(result.get("nutrition", 25.0))
-				needs.register_meal(result.get("food_id", "generic"))
-				return true
-	
-	# 3. Sin comida — notificar
+	"""DESHABILITADO — los aldeanos deben ir físicamente a comer."""
+	# Notificar si hambre crítica y no hay comida
 	if _gm and needs.hunger < 10.0:
 		var now: float = _gm.day * 1440.0 + _gm.hour * 60.0
 		if not _gm.has_meta("last_food_warn") or now - _gm.get_meta("last_food_warn") > 5.0:
@@ -723,29 +671,8 @@ func _try_eat_in_place() -> bool:
 
 
 func _try_drink_in_place() -> bool:
-	"""Beber instantáneamente sin cambiar de estado.
-	Prioridad: 1. Casa (stored water), 2. Pozo, 3. Río/lago.
-	NO bebe de camps, almacenes ni otros edificios."""
-	# 1. Agua de casa (consume 1 del stored)
-	if home_ref != null:
-		var stored: Dictionary = home_ref.stored
-		if stored.get("water", 0) > 0:
-			stored["water"] = stored.get("water", 0) - 1
-			needs.drink(30.0)
-			return true
-	
-	# 2. Pozo (fuente infinita — no necesita stored)
-	var bm = get_node_or_null("/root/Main/BuildingManager")
-	if not bm:
-		var svc = get_node_or_null("/root/Services")
-		if svc: bm = svc.building_manager
-	if bm and bm.has_method("has_well") and bm.has_well():
-		needs.drink(30.0)
-		return true
-	
-	# 3. Río/lago (siempre disponible, menor hidratación)
-	needs.drink(20.0)
-	return true
+	"""DESHABILITADO — los aldeanos deben ir físicamente a beber."""
+	return false
 
 func _die() -> void: _combat.die()
 

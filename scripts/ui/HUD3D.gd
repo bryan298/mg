@@ -107,6 +107,7 @@ var _selected_building = null
 var _selected_site = null # Sitio de construcción seleccionado
 var _panel_visible: bool = false
 var _panel_helper: HUDPanelHelper = null
+var _farm_panel: HUDFarmPanel = null
 var _refresh_timer: float = 0.0
 var _relocating_work_zone: bool = false
 var _relocate_building = {}
@@ -133,7 +134,8 @@ var _left_press_pos: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
-	_panel_helper = HUDPanelHelper.new(self )
+	_panel_helper = HUDPanelHelper.new(self)
+	_farm_panel = HUDFarmPanel.new(self)
 	_pause_helper = HUDPauseMenu.new(self )
 	_notif_helper = HUDNotifications.new(self, _notif_container)
 	
@@ -1147,7 +1149,10 @@ func _process(delta: float) -> void:
 			elif _selected_site != null:
 				_panel_helper.refresh_construction_info(_selected_site)
 			elif _selected_building != null:
-				_panel_helper.refresh_building_info(_selected_building)
+				if _farm_panel and _farm_panel.is_visible():
+					_farm_panel.refresh()
+				else:
+					_panel_helper.refresh_building_info(_selected_building)
 		
 		# Actualizar panel de combate
 		_refresh_combat_panel(delta)
@@ -1218,6 +1223,8 @@ func _input(event: InputEvent) -> void:
 				if _villager_panel.visible:
 					if _villager_panel.get_global_rect().has_point(mouse):
 						return
+				if _farm_panel and _farm_panel.is_visible() and _farm_panel._panel.get_global_rect().has_point(mouse):
+					return
 				if _pause_helper.log_panel and _pause_helper.log_panel.visible and _pause_helper.log_panel.get_global_rect().has_point(mouse):
 					return
 				# Iniciar posible box select
@@ -1393,6 +1400,8 @@ func _try_select() -> void:
 	
 	# Nada seleccionado
 	_villager_panel.visible = false
+	if _farm_panel:
+		_farm_panel.hide()
 	_panel_visible = false
 	_selected_villager = null
 	_selected_building = null
@@ -1402,8 +1411,18 @@ func _try_select() -> void:
 
 
 func _show_building_info(building) -> void:
-	_panel_helper.show_building_info(building)
-	_selected_building = building
+	# Granjas: panel ancho dedicado (estilo Farthest Frontier)
+	if building.type == "farm" and building.active:
+		_villager_panel.visible = false
+		_farm_panel.show(building)
+		_selected_building = building
+		_panel_visible = true
+	else:
+		# Otros edificios: panel lateral regular
+		if _farm_panel:
+			_farm_panel.hide()
+		_panel_helper.show_building_info(building)
+		_selected_building = building
 	
 	# Mostrar círculo de radio de trabajo si aplica
 	var data: Dictionary = building.data

@@ -28,12 +28,14 @@ const RESOURCE_ICONS: Dictionary = {
 
 const DAWN_HOUR: float = 6.0
 const DUSK_HOUR: float = 20.0
+const DAY_SECONDS_PER_HOUR: float = 20.0 # Día: 14h × 20s = 280s = 4:40
+const NIGHT_SECONDS_PER_HOUR: float = 9.0 # Noche: 10h × 9s = 90s = 1:30
 
 # ── Estado global ────────────────────────────────────────
 var resources: Dictionary = {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0, "water": 0}
 var day: int = 1
 var hour: float = 9.0
-var day_duration: float = 480.0 # segundos por día completo (8 min)
+var day_duration: float = 480.0 # referencia (no se usa directamente para sph)
 var season: Season = Season.SPRING
 var _time_acc: float = 0.0
 var population: int = 0
@@ -53,7 +55,8 @@ func _process(delta: float) -> void:
 	if game_speed <= 0.0: return # Pausado
 	# Engine.time_scale ya escala delta globalmente (x1, x2, x3, x5)
 	_time_acc += delta
-	var sph: float = day_duration / 24.0
+	# Noche más corta: reloj avanza más rápido de noche (el juego NO se acelera)
+	var sph: float = NIGHT_SECONDS_PER_HOUR if not is_daytime() else DAY_SECONDS_PER_HOUR
 	if _time_acc >= sph:
 		_time_acc -= sph
 		hour += 1.0
@@ -96,10 +99,11 @@ func _on_new_day() -> void:
 
 func _update_season() -> void:
 	var old: int = season
-	var sd: int = (day - 1) % 120 # 120 días = 1 año (30 días por estación)
-	if sd < 30: season = Season.SPRING
-	elif sd < 60: season = Season.SUMMER
-	elif sd < 90: season = Season.AUTUMN
+	# 28 días = 1 año (7 días por estación) — similar a Manor Lords (~3h 44min/año real)
+	var sd: int = (day - 1) % 28
+	if sd < 7: season = Season.SPRING
+	elif sd < 14: season = Season.SUMMER
+	elif sd < 21: season = Season.AUTUMN
 	else: season = Season.WINTER
 	if season != old:
 		season_changed.emit(season, old)

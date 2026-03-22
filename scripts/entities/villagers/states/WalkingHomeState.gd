@@ -17,12 +17,11 @@ func physics_update(delta: float) -> VillagerState:
 			villager.state_timer = 8.0
 			return HomelessRestingState.new(villager)
 		
-		# ── Intentar abastecer la casa ANTES de dormir ──
-		var stocking_state: VillagerState = _try_stock_home()
-		if stocking_state != null:
-			return stocking_state
-		
-		# Ya no hay nada que abastecer → decidir según horario
+		# ── 1. Si es hora de dormir → dormir INMEDIATAMENTE ──
+		# _try_stock_home() causaba un loop infinito toda la noche:
+		# WALKING_HOME → FETCH_WOOD → deposit → IDLE → bed_time → WALKING_HOME → ...
+		# El abastecimiento solo debe ocurrir durante la ventana pre-cama
+		# (work_done_time pero NO bed_time).
 		if villager.is_bed_time():
 			if villager.AI_DEBUG:
 				var stored = villager.home_ref.stored
@@ -32,10 +31,22 @@ func physics_update(delta: float) -> VillagerState:
 			villager.state_timer = 8.0
 			return SleepingState.new(villager)
 		
+		# ── 2. Ventana pre-cama: abastecer la casa ──
+		# Solo se ejecuta entre work_done_time y bed_time (ej: 18:00-20:00)
+		var stocking_state: VillagerState = _try_stock_home()
+		if stocking_state != null:
+			return stocking_state
+		
 		# Ventana libre (entre fin de trabajo y hora de dormir)
+		# ── FIX: No enviar a RestingSitState (olvida que iba a casa) ──
+		# Si está cansado, descansa en casa (SleepingState se encarga de
+		# despertarlo cuando tenga energía suficiente). Ya está en casa.
 		if villager.needs.energy < 30.0:
+			if villager.AI_DEBUG:
+				print("[🏠 %s] Llegó a casa cansado (E:%.0f) → duerme temprano" % [
+					villager.villager_name, villager.needs.energy])
 			villager.state_timer = 5.0
-			return RestingSitState.new(villager)
+			return SleepingState.new(villager)
 		elif villager.needs.hunger < 40.0:
 			var eat_st = villager._try_eat()
 			if eat_st != null:

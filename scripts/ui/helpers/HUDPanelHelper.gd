@@ -52,6 +52,19 @@ var _gm: Node = null
 var _bm: Node = null
 var _vm: Node = null
 var _fm: Node = null
+var _farm_mgr_cache: Node = null
+
+
+func _get_farm_manager() -> Node:
+	"""Obtener FarmManager (NO confundir con _fm que es FoodManager)."""
+	if _farm_mgr_cache and is_instance_valid(_farm_mgr_cache):
+		return _farm_mgr_cache
+	var svc = h.get_node_or_null("/root/Services") if h else null
+	if svc and "farm_manager" in svc:
+		_farm_mgr_cache = svc.farm_manager
+	else:
+		_farm_mgr_cache = h.get_node_or_null("/root/Main/FarmManager") if h else null
+	return _farm_mgr_cache
 
 static func _get_icon(res_key: String) -> Texture2D:
 	"""Get cached icon texture for a resource key."""
@@ -593,7 +606,7 @@ func _find_child_recursive(node: Node, child_name: String) -> Node:
 
 func _build_farm_status(parts: Array[String], building, data: Dictionary) -> void:
 	"""Mostrar info detallada de la granja estilo Farthest Frontier."""
-	var farm_mgr = _fm
+	var farm_mgr = _get_farm_manager()
 	if not farm_mgr:
 		parts.append("❌ FarmManager no encontrado")
 		return
@@ -658,7 +671,7 @@ func _build_farm_status(parts: Array[String], building, data: Dictionary) -> voi
 
 func _build_farm_crop_selector(building) -> void:
 	"""Crear botones para seleccionar cultivo (se agrega al inv_container)."""
-	var farm_mgr = _fm
+	var farm_mgr = _get_farm_manager()
 	if not farm_mgr: return
 	
 	var farm_idx: int = farm_mgr.get_farm_for_building(building)
@@ -686,7 +699,7 @@ func _build_farm_crop_selector(building) -> void:
 		var crop: Dictionary = CropDatabase.CROPS[crop_type]
 		var valid: bool = CropDatabase.is_valid_season(crop_type, current_season)
 		var seeds_count: int = farm_mgr.seeds.get(crop_type, 0)
-		var selected: bool = farm_mgr.farms[farm_idx].get("selected_crop", "") == crop_type
+		var selected: bool = farm_mgr.farms[farm_idx].selected_crop == crop_type
 		
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(0, 28)
@@ -741,7 +754,7 @@ func _build_farm_crop_selector(building) -> void:
 
 func _on_crop_selected(farm_idx: int, crop_type: String) -> void:
 	"""Callback: jugador eligió un cultivo."""
-	var farm_mgr = _fm
+	var farm_mgr = _get_farm_manager()
 	if not farm_mgr: return
 	farm_mgr.set_farm_crop(farm_idx, crop_type)
 	

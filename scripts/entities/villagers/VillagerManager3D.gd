@@ -37,7 +37,7 @@ var _performance_mode: bool = false # true = modo emergencia activo
 # ── MultiMesh para LOD 1 (batched rendering) ──────
 var _villager_mm: Node = null
 
-const INITIAL_VILLAGERS: int = 6  # Prueba 9: escalabilidad con 6 aldeanos
+const INITIAL_VILLAGERS: int = 2  # Testing: 2 aldeanos para logs limpios
 const NAMES: Array[String] = [
 	"Aldric", "Brunhild", "Conrad", "Dagmar", "Erika",
 	"Falk", "Greta", "Hans", "Ingrid", "Klaus",

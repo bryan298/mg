@@ -32,6 +32,10 @@ var planted_day: int = -1
 var last_watered_day: int = -1
 ## Última categoría de cultivo (para rotación)
 var last_crop_category: String = ""
+## Veces consecutivas que se repitió la misma categoría
+var monoculture_count: int = 0
+## Días de sequía acumulados (creció sin agua suficiente)
+var drought_days: int = 0
 ## Si necesita actualizar visual
 var dirty: bool = true
 
@@ -41,10 +45,16 @@ func has(key: String) -> bool:
 	match key:
 		"grid_x", "grid_z", "world_pos", "local_pos", "state", "crop_type", \
 		"growth_day", "moisture", "fertility", "days_ready", "planted_season", \
-		"planted_day", "last_watered_day", "last_crop_category", "dirty":
+		"planted_day", "last_watered_day", "last_crop_category", "monoculture_count", \
+		"drought_days", "dirty":
 			return true
 		_:
 			return false
 
 
 ## Object.get("key") ya funciona nativamente para todas las propiedades
+
+
+## Compatibilidad con is_empty() — FarmPlot siempre es válido
+func is_empty() -> bool:
+	return false
