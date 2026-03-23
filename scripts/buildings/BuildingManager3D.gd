@@ -245,7 +245,7 @@ func _register_building(btype: String, pos: Vector3) -> BuildingInstance:
 	_index_add(building)
 	building_placed.emit(building)
 	if OS.is_debug_build():
-		print("[Build] 🏗️ %s construido en (%.0f, %.0f)" % [bdata.get("name", btype), pos.x, pos.z])
+		pass # print("[Build] 🏗️ %s construido en (%.0f, %.0f)" % [bdata.get("name", btype), pos.x, pos.z])
 	return building
 
 func _index_add(building) -> void:
@@ -412,8 +412,8 @@ func demolish_building(building) -> bool:
 			gm.game_notification.emit(part, "info")
 	
 	if OS.is_debug_build():
-		print("[Edificios] 🗑️ Demolido: %s en %s | almacenado:%s | refund:%s" % [
-			btype, building.position, dropped_str, refund_str])
+		pass # print("[Edificios] 🗑️ Demolido: %s en %s | almacenado:%s | refund:%s" % [
+			# btype, building.position, dropped_str, refund_str])
 	
 	return true
 

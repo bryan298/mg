@@ -56,7 +56,7 @@ func enter() -> void:
 	villager.state = villager.State.WATCHMAN_CLIMBING
 	
 	if OS.is_debug_build():
-		print("[🗼 %s] Enter: caminando a torre" % villager.villager_name)
+		pass # print("[🗼 %s] Enter: caminando a torre" % villager.villager_name)
 
 func exit() -> void:
 	_set_collision_enabled(true)
@@ -72,14 +72,14 @@ func exit() -> void:
 		villager._visual.detach_bow()
 	_remove_alert_icon()
 	if OS.is_debug_build():
-		print("[🗼 %s] Exit: baja de la torre" % villager.villager_name)
+		pass # print("[🗼 %s] Exit: baja de la torre" % villager.villager_name)
 
 func physics_update(delta: float) -> VillagerState:
 	if (villager.workplace_ref == null) or not villager.workplace_ref.active:
 		villager.job = "idle"
 		villager.workplace_ref = null
 		if OS.is_debug_build():
-			print("[🗼 %s] Torre destruida → Idle" % villager.villager_name)
+			pass # print("[🗼 %s] Torre destruida → Idle" % villager.villager_name)
 		return IdleState.new(villager)
 	
 	match phase:
@@ -125,9 +125,9 @@ func _phase_climbing(delta: float) -> VillagerState:
 			villager._visual.attach_bow()
 		
 		if OS.is_debug_build():
-			print("[🗼 %s] En la torre — vigilando (rango: %.0f)%s" % [
-				villager.villager_name, DETECTION_RANGE,
-				" (forzado por timeout)" if timed_out else ""])
+			pass # print("[🗼 %s] En la torre — vigilando (rango: %.0f)%s" % [
+				# villager.villager_name, DETECTION_RANGE,
+				# " (forzado por timeout)" if timed_out else ""])
 		
 		var gm = villager._gm
 		if gm:
@@ -142,14 +142,14 @@ func _phase_guarding(delta: float) -> VillagerState:
 	
 	if villager.needs.hunger < 20.0 or villager.needs.thirst < 20.0:
 		if OS.is_debug_build():
-			print("[🗼 %s] Hambre/sed crítica (H:%.0f T:%.0f) → baja a comer" % [
-				villager.villager_name, villager.needs.hunger, villager.needs.thirst])
+			pass # print("[🗼 %s] Hambre/sed crítica (H:%.0f T:%.0f) → baja a comer" % [
+				# villager.villager_name, villager.needs.hunger, villager.needs.thirst])
 		villager.state_timer = 1.0
 		return IdleState.new(villager)
 	
 	if villager.is_bed_time() and not villager.workplace_ref.night_guard:
 		if OS.is_debug_build():
-			print("[🗼 %s] Guardia nocturna desactivada → baja a dormir" % villager.villager_name)
+			pass # print("[🗼 %s] Guardia nocturna desactivada → baja a dormir" % villager.villager_name)
 		villager.state_timer = 1.0
 		return IdleState.new(villager)
 	
@@ -251,10 +251,10 @@ func _attack_target(target) -> void:
 		arrow.queue_free()
 	
 	if OS.is_debug_build():
-		print("[🗼 %s] 🏹 Dispara flecha → %s (%.1f dmg)" % [
-			villager.villager_name,
-			str(target.get("villager_name")) if "villager_name" in target else "enemigo",
-			damage])
+		pass # print("[🗼 %s] 🏹 Dispara flecha → %s (%.1f dmg)" % [
+			# villager.villager_name,
+			# str(target.get("villager_name")) if "villager_name" in target else "enemigo",
+			# damage])
 
 func _create_alert_icon() -> void:
 	"""Crear icono de alerta ⚠️ sobre la torre cuando detecta enemigos."""

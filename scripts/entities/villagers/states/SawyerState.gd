@@ -296,8 +296,8 @@ func _phase_pickup_planks() -> VillagerState:
 		villager.inventory["planks"] = villager.inventory.get("planks", 0) + to_take
 
 		if OS.is_debug_build():
-			print("[🪚 %s] Recogió %d tablas del aserradero → llevando al almacén" % [
-				villager.villager_name, to_take])
+			pass # print("[🪚 %s] Recogió %d tablas del aserradero → llevando al almacén" % [
+				# villager.villager_name, to_take])
 
 	_target_storage = _find_storehouse()
 	if _target_storage != null:
@@ -361,8 +361,8 @@ func _phase_deposit_planks() -> VillagerState:
 				villager.inventory.erase("planks")
 
 			if OS.is_debug_build():
-				print("[🪚 %s] Depositó %d tablas en el almacén" % [
-					villager.villager_name, deposited])
+				pass # print("[🪚 %s] Depositó %d tablas en el almacén" % [
+					# villager.villager_name, deposited])
 
 		var gm = villager._gm
 		if gm: gm.recalc_resources()
@@ -380,8 +380,8 @@ func _phase_deposit_planks() -> VillagerState:
 			if gm: gm.recalc_resources()
 
 			if OS.is_debug_build():
-				print("[🪚 %s] De paso recogió 🪵×%d del almacén → optimizando viaje" % [
-					villager.villager_name, to_take])
+				pass # print("[🪚 %s] De paso recogió 🪵×%d del almacén → optimizando viaje" % [
+					# villager.villager_name, to_take])
 
 	if villager.inventory.get("wood", 0) > 0:
 		phase = Phase.WALK_TO_MILL

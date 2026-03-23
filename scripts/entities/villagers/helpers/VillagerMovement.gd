@@ -73,7 +73,7 @@ func plan_road_route(dest: Vector3) -> void:
 		Vector2(dest.x, dest.z))
 	if direct_dist < v.MIN_ROAD_DIST:
 		if OS.is_debug_build() and v.villager_name == "Nora":
-			print("[Road] %s: dist %.1f < MIN_ROAD_DIST %.1f — skip" % [v.villager_name, direct_dist, v.MIN_ROAD_DIST])
+			pass # print("[Road] %s: dist %.1f < MIN_ROAD_DIST %.1f — skip" % [v.villager_name, direct_dist, v.MIN_ROAD_DIST])
 		return
 	
 	var road_placer = v._road_placer
@@ -89,12 +89,12 @@ func plan_road_route(dest: Vector3) -> void:
 		return
 	if not road_placer.has_method("get_nearest_road_point_to_target"):
 		if OS.is_debug_build() and v.villager_name == "Nora":
-			print("[Road] %s: road_placer sin método get_nearest_road_point_to_target" % v.villager_name)
+			pass # print("[Road] %s: road_placer sin método get_nearest_road_point_to_target" % v.villager_name)
 		return
 	
 	if OS.is_debug_build() and v.villager_name == "Nora":
 		var roads_count: int = road_placer.placed_roads.size() if "placed_roads" in road_placer else -1
-		print("[Road] %s: buscando ruta, placed_roads=%d, dist=%.1f" % [v.villager_name, roads_count, direct_dist])
+		pass # print("[Road] %s: buscando ruta, placed_roads=%d, dist=%.1f" % [v.villager_name, roads_count, direct_dist])
 	
 	var route: Array = road_placer.get_nearest_road_point_to_target(v.global_position, dest)
 	if route.size() >= 2:
@@ -157,8 +157,8 @@ func _insert_gate_waypoint(dest: Vector3) -> void:
 	v._final_target = dest
 	v._target_pos = best_gate_pos
 	if OS.is_debug_build() and v.AI_DEBUG:
-		print("[AI] %s: 🚪 Ruta via puerta (%.0f,%.0f) para llegar a destino" % [
-			v.villager_name, best_gate_pos.x, best_gate_pos.z])
+		pass # print("[AI] %s: 🚪 Ruta via puerta (%.0f,%.0f) para llegar a destino" % [
+			# v.villager_name, best_gate_pos.x, best_gate_pos.z])
 
 static func _segments_intersect(a1: Vector2, a2: Vector2, b1: Vector2, b2: Vector2) -> bool:
 	"""Test si dos segmentos 2D se cruzan."""

@@ -133,7 +133,7 @@ func _cleanup_old_piles() -> void:
 			pile.queue_free()
 			cleaned += 1
 	if cleaned > 0 and OS.is_debug_build():
-		print("[PileCleanup] 🧹 %d pilas antiguas eliminadas y recursos devueltos" % cleaned)
+		pass # print("[PileCleanup] 🧹 %d pilas antiguas eliminadas y recursos devueltos" % cleaned)
 
 func _update_lod_levels() -> void:
 	"""ESC-E1: Asignar LOD en batches (round-robin) para distribuir el costo."""
@@ -223,7 +223,7 @@ func _update_performance_mode() -> void:
 		if gm_ref:
 			gm_ref.game_notification.emit( "✅ Rendimiento restaurado (FPS: %d)" % int(_fps_average), "success")
 		if OS.is_debug_build():
-			print("[Performance] ✅ Emergencia OFF — FPS: %.0f" % _fps_average)
+			pass # print("[Performance] ✅ Emergencia OFF — FPS: %.0f" % _fps_average)
 
 func _on_day_changed(_day: int) -> void:
 	"""Procesar envejecimiento, embarazos y nacimientos diarios."""
@@ -270,7 +270,7 @@ func _on_day_changed(_day: int) -> void:
 func _on_construction_completed(_site) -> void:
 	"""Cuando se completa una casa, mudar aldeanos sin hogar inmediatamente."""
 	if OS.is_debug_build():
-		print("[🏠 Rehouse] Construcción completada: %s — buscando aldeanos sin hogar..." % _site.type)
+		pass # print("[🏠 Rehouse] Construcción completada: %s — buscando aldeanos sin hogar..." % _site.type)
 	_rehouse_villagers()
 
 func _rehouse_villagers() -> void:
@@ -324,10 +324,10 @@ func _rehouse_villagers() -> void:
 				available_houses.pop_front()
 				
 			if OS.is_debug_build():
-				print("[🏠 Rehouse] %s → %s (razón: %s, occ:%d/%d)" % [
-					v.villager_name, house.type, move_reason,
-					house.occupants.size(),
-					house.data.get("provides", {}).get("housing", 4)])
+				pass # print("[🏠 Rehouse] %s → %s (razón: %s, occ:%d/%d)" % [
+					# v.villager_name, house.type, move_reason,
+					# house.occupants.size(),
+					# house.data.get("provides", {}).get("housing", 4)])
 			if _gm:
 				_gm.game_notification.emit("🏘️ %s se mudó a una nueva casa (%s)" % [v.villager_name, move_reason], "info")
 
@@ -396,7 +396,7 @@ func spawn_villager(pos: Vector3) -> CharacterBody3D:
 	
 	if DEBUG_LOGS:
 		if OS.is_debug_build():
-			print("[Aldeanos] 🧑 Nació: %s en %s" % [villager.villager_name, pos])
+			pass # print("[Aldeanos] 🧑 Nació: %s en %s" % [villager.villager_name, pos])
 	
 	population_changed.emit(villagers.size())
 	_sync_population()

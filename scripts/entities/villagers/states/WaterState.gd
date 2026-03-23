@@ -25,8 +25,8 @@ func physics_update(delta: float) -> VillagerState:
 			_timeout -= delta
 			if _timeout <= 0.0:
 				if villager.AI_DEBUG:
-					print("[💧 %s] FETCH timeout (T:%.0f) → IDLE" % [
-						villager.villager_name, villager.needs.thirst])
+					pass # print("[💧 %s] FETCH timeout (T:%.0f) → IDLE" % [
+						# villager.villager_name, villager.needs.thirst])
 				villager.state_timer = 2.0
 				return IdleState.new(villager)
 			if villager._arrived():
@@ -65,10 +65,10 @@ func physics_update(delta: float) -> VillagerState:
 					source_str = "río (+55)"
 				
 				if villager.AI_DEBUG:
-					print("[💧 %s] Bebió de %s — T:%.0f→%.0f (at_home=%s)" % [
-						villager.villager_name, source_str,
-						thirst_before, villager.needs.thirst,
-						"sí" if at_home else "no"])
+					pass # print("[💧 %s] Bebió de %s — T:%.0f→%.0f (at_home=%s)" % [
+						# villager.villager_name, source_str,
+						# thirst_before, villager.needs.thirst,
+						# "sí" if at_home else "no"])
 				
 				if not at_home and villager.home_ref != null:
 					var home_type: String = villager.home_ref.type
@@ -80,8 +80,8 @@ func physics_update(delta: float) -> VillagerState:
 							var max_water: int = storage_cap.get("water", 10)
 							if home_stored.get("water", 0) < max_water:
 								if villager.AI_DEBUG:
-									print("[💧 %s] Lleva agua a casa (stored: %d/%d)" % [
-										villager.villager_name, home_stored.get("water", 0), max_water])
+									pass # print("[💧 %s] Lleva agua a casa (stored: %d/%d)" % [
+										# villager.villager_name, home_stored.get("water", 0), max_water])
 								phase = Phase.CARRYING
 								_timeout = 15.0
 								villager._target_pos = villager.home_pos
@@ -89,12 +89,12 @@ func physics_update(delta: float) -> VillagerState:
 								return null
 							else:
 								if villager.AI_DEBUG:
-									print("[💧 %s] Casa LLENA de agua (%d/%d) → no lleva" % [
-										villager.villager_name, home_stored.get("water", 0), max_water])
+									pass # print("[💧 %s] Casa LLENA de agua (%d/%d) → no lleva" % [
+										# villager.villager_name, home_stored.get("water", 0), max_water])
 				elif not at_home and villager.home_ref == null:
 					if villager.AI_DEBUG:
-						print("[💧 %s] Sin casa → no lleva agua (T:%.0f)" % [
-							villager.villager_name, villager.needs.thirst])
+						pass # print("[💧 %s] Sin casa → no lleva agua (T:%.0f)" % [
+							# villager.villager_name, villager.needs.thirst])
 				
 				villager.state_timer = 1.0
 				return IdleState.new(villager)
@@ -104,8 +104,8 @@ func physics_update(delta: float) -> VillagerState:
 			_timeout -= delta
 			if _timeout <= 0.0:
 				if villager.AI_DEBUG:
-					print("[💧 %s] CARRY timeout → IDLE (T:%.0f)" % [
-						villager.villager_name, villager.needs.thirst])
+					pass # print("[💧 %s] CARRY timeout → IDLE (T:%.0f)" % [
+						# villager.villager_name, villager.needs.thirst])
 				villager.state_timer = 2.0
 				return IdleState.new(villager)
 			if villager._arrived():
@@ -114,8 +114,8 @@ func physics_update(delta: float) -> VillagerState:
 					if bm:
 						bm.add_stored_resource(villager.home_ref, "water", 1)
 						if villager.AI_DEBUG:
-							print("[💧 %s] Depositó 1 agua en casa (total: %d)" % [
-								villager.villager_name, villager.home_ref.stored.get("water", 0)])
+							pass # print("[💧 %s] Depositó 1 agua en casa (total: %d)" % [
+								# villager.villager_name, villager.home_ref.stored.get("water", 0)])
 				villager.state_timer = 1.0
 				return IdleState.new(villager)
 	

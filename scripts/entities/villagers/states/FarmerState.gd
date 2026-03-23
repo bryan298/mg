@@ -89,14 +89,14 @@ func enter() -> void:
 		villager._target_pos = _get_hut_pos()
 		phase = Phase.CARRY_TO_HUT
 		if OS.is_debug_build():
-			print("[🌾 %s] Enter: tiene cosecha, llevando a granja" % villager.villager_name)
+			pass # print("[🌾 %s] Enter: tiene cosecha, llevando a granja" % villager.villager_name)
 	else:
 		phase = Phase.SEARCH
 		if OS.is_debug_build():
-			print("[🌾 %s] Enter: buscando tarea (workplace=%s farm=%d)" % [
-				villager.villager_name,
-				"Sí" if villager.workplace_ref != null else "NO",
-				_current_farm_idx])
+			pass # print("[🌾 %s] Enter: buscando tarea (workplace=%s farm=%d)" % [
+				# villager.villager_name,
+				# "Sí" if villager.workplace_ref != null else "NO",
+				# _current_farm_idx])
 
 func exit() -> void:
 	if _farm_mgr:
@@ -133,7 +133,7 @@ func _should_transport_to_granary() -> bool:
 func physics_update(delta: float) -> VillagerState:
 	if (villager.workplace_ref == null) or not villager.workplace_ref.active:
 		if OS.is_debug_build():
-			print("[🌾 %s] Granja inválida → Idle" % villager.villager_name)
+			pass # print("[🌾 %s] Granja inválida → Idle" % villager.villager_name)
 		villager.job = "idle"
 		villager.workplace_ref = null
 		return IdleState.new(villager)
@@ -171,15 +171,15 @@ func _phase_search() -> VillagerState:
 	var farm_mgr = _farm_mgr
 	if not farm_mgr or _current_farm_idx < 0:
 		if villager.AI_DEBUG:
-			print("[🌾 %s] SEARCH: sin FarmManager o farm_idx=%d → IDLE" % [
-				villager.villager_name, _current_farm_idx])
+			pass # print("[🌾 %s] SEARCH: sin FarmManager o farm_idx=%d → IDLE" % [
+				# villager.villager_name, _current_farm_idx])
 		phase = Phase.IDLE_AT_HUT
 		return null
 	
 	if _should_transport_to_granary():
 		if villager.AI_DEBUG:
-			print("[🌾 %s] SEARCH: hut lleno (%d) → transporte a granero" % [
-				villager.villager_name, _get_hut_stored_food()])
+			pass # print("[🌾 %s] SEARCH: hut lleno (%d) → transporte a granero" % [
+				# villager.villager_name, _get_hut_stored_food()])
 		return _start_granary_transport()
 	
 	# PRIORIDAD 1: Cosechar
@@ -191,8 +191,8 @@ func _phase_search() -> VillagerState:
 		phase = Phase.WALK_TO_PLOT
 		_walk_timer = 0.0
 		if villager.AI_DEBUG:
-			print("[🌾 %s] SEARCH → COSECHAR parcela %d" % [
-				villager.villager_name, harvest_idx])
+			pass # print("[🌾 %s] SEARCH → COSECHAR parcela %d" % [
+				# villager.villager_name, harvest_idx])
 		return null
 	
 	# PRIORIDAD 2: Limpiar podrido
@@ -204,8 +204,8 @@ func _phase_search() -> VillagerState:
 		phase = Phase.WALK_TO_PLOT
 		_walk_timer = 0.0
 		if villager.AI_DEBUG:
-			print("[🌾 %s] SEARCH → LIMPIAR parcela podrida %d" % [
-				villager.villager_name, clear_idx])
+			pass # print("[🌾 %s] SEARCH → LIMPIAR parcela podrida %d" % [
+				# villager.villager_name, clear_idx])
 		return null
 	
 	# PRIORIDAD 3: Regar
@@ -219,10 +219,10 @@ func _phase_search() -> VillagerState:
 		_walk_timer = 0.0
 		if villager.AI_DEBUG:
 			var plot = farm_mgr._get_plot(_current_farm_idx, water_idx)
-			print("[🌾 %s] SEARCH → REGAR parcela %d (humedad:%d, crop:%s)" % [
-				villager.villager_name, water_idx,
-				plot.moisture if not plot.is_empty() else -1,
-				plot.crop_type if not plot.is_empty() else "?"])
+			pass # print("[🌾 %s] SEARCH → REGAR parcela %d (humedad:%d, crop:%s)" % [
+				# villager.villager_name, water_idx,
+				# plot.moisture if not plot.is_empty() else -1,
+				# plot.crop_type if not plot.is_empty() else "?"])
 		return null
 	
 	# PRIORIDAD 4: Arar
@@ -234,8 +234,8 @@ func _phase_search() -> VillagerState:
 		phase = Phase.WALK_TO_PLOT
 		_walk_timer = 0.0
 		if villager.AI_DEBUG:
-			print("[🌾 %s] SEARCH → ARAR parcela %d" % [
-				villager.villager_name, till_idx])
+			pass # print("[🌾 %s] SEARCH → ARAR parcela %d" % [
+				# villager.villager_name, till_idx])
 		return null
 	
 	# PRIORIDAD 5: Sembrar
@@ -249,8 +249,8 @@ func _phase_search() -> VillagerState:
 		if villager.AI_DEBUG:
 			var selected: String = farm_mgr.farms[_current_farm_idx].selected_crop
 			var seed_count: int = farm_mgr.seeds.get(selected, 0)
-			print("[🌾 %s] SEARCH → SEMBRAR %s en parcela %d (semillas:%d)" % [
-				villager.villager_name, selected, plant_idx, seed_count])
+			pass # print("[🌾 %s] SEARCH → SEMBRAR %s en parcela %d (semillas:%d)" % [
+				# villager.villager_name, selected, plant_idx, seed_count])
 		return null
 	
 	if not _alert_sent and farm_mgr.farms[_current_farm_idx].selected_crop == "":
@@ -260,9 +260,9 @@ func _phase_search() -> VillagerState:
 	if villager.AI_DEBUG and _search_fail_count == 0:
 		var selected: String = farm_mgr.farms[_current_farm_idx].selected_crop
 		var seed_count: int = farm_mgr.seeds.get(selected, 0) if selected != "" else 0
-		print("[🌾 %s] SEARCH: sin tareas (crop:%s seeds:%d) → esperando" % [
-			villager.villager_name,
-			selected if selected != "" else "ninguno", seed_count])
+		pass # print("[🌾 %s] SEARCH: sin tareas (crop:%s seeds:%d) → esperando" % [
+			# villager.villager_name,
+			# selected if selected != "" else "ninguno", seed_count])
 	
 	phase = Phase.IDLE_AT_HUT
 	_idle_timer = 0.0
@@ -277,8 +277,8 @@ func _phase_walk_to_plot(delta: float) -> VillagerState:
 	
 	if _walk_timer > WALK_TIMEOUT:
 		if villager.AI_DEBUG:
-			print("[🌾 %s] ⏰ TIMEOUT caminando a parcela %d → Idle" % [
-				villager.villager_name, _current_plot_idx])
+			pass # print("[🌾 %s] ⏰ TIMEOUT caminando a parcela %d → Idle" % [
+				# villager.villager_name, _current_plot_idx])
 		if _farm_mgr:
 			_farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
 		villager.state_timer = 1.0
@@ -291,8 +291,8 @@ func _phase_walk_to_plot(delta: float) -> VillagerState:
 		var plot = farm_mgr._get_plot(_current_farm_idx, _current_plot_idx)
 		if plot.is_empty():
 			if villager.AI_DEBUG:
-				print("[🌾 %s] Llegó a parcela %d pero está vacía → SEARCH" % [
-					villager.villager_name, _current_plot_idx])
+				pass # print("[🌾 %s] Llegó a parcela %d pero está vacía → SEARCH" % [
+					# villager.villager_name, _current_plot_idx])
 			phase = Phase.SEARCH
 			return null
 		
@@ -316,10 +316,10 @@ func _phase_walk_to_plot(delta: float) -> VillagerState:
 				phase = Phase.SEARCH
 				action_name = "SEARCH(estado:%s)" % state_names[plot.state] if plot.state < state_names.size() else "??"
 		if villager.AI_DEBUG:
-			print("[🌾 %s] Llegó a parcela %d → %s (crop:%s hum:%d fert:%d)" % [
-				villager.villager_name, _current_plot_idx, action_name,
-				plot.crop_type if plot.crop_type != "" else "---",
-				plot.moisture, plot.fertility])
+			pass # print("[🌾 %s] Llegó a parcela %d → %s (crop:%s hum:%d fert:%d)" % [
+				# villager.villager_name, _current_plot_idx, action_name,
+				# plot.crop_type if plot.crop_type != "" else "---",
+				# plot.moisture, plot.fertility])
 	
 	return null
 
@@ -334,8 +334,8 @@ func _phase_tilling(delta: float) -> VillagerState:
 			var ok: bool = farm_mgr.till_plot(_current_farm_idx, _current_plot_idx)
 			farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
 			if villager.AI_DEBUG:
-				print("[🌾 %s] ✅ Aró parcela %d (ok=%s)" % [
-					villager.villager_name, _current_plot_idx, str(ok)])
+				pass # print("[🌾 %s] ✅ Aró parcela %d (ok=%s)" % [
+					# villager.villager_name, _current_plot_idx, str(ok)])
 		phase = Phase.SEARCH
 	return null
 
@@ -360,17 +360,17 @@ func _phase_planting(delta: float) -> VillagerState:
 						gm.game_notification.emit(
 							"%s %s sembró %s" % [crop_icon, villager.villager_name, crop_name], "info")
 					if villager.AI_DEBUG:
-						print("[🌾 %s] ✅ Sembró %s en parcela %d (semillas:%d→%d)" % [
-							villager.villager_name, selected, _current_plot_idx,
-							seeds_before, farm_mgr.seeds.get(selected, 0)])
+						pass # print("[🌾 %s] ✅ Sembró %s en parcela %d (semillas:%d→%d)" % [
+							# villager.villager_name, selected, _current_plot_idx,
+							# seeds_before, farm_mgr.seeds.get(selected, 0)])
 				else:
 					if villager.AI_DEBUG:
-						print("[🌾 %s] ❌ FALLÓ sembrar %s en parcela %d (semillas:%d)" % [
-							villager.villager_name, selected, _current_plot_idx, seeds_before])
+						pass # print("[🌾 %s] ❌ FALLÓ sembrar %s en parcela %d (semillas:%d)" % [
+							# villager.villager_name, selected, _current_plot_idx, seeds_before])
 			else:
 				if villager.AI_DEBUG:
-					print("[🌾 %s] ⚠️ Sin cultivo seleccionado para granja %d" % [
-						villager.villager_name, _current_farm_idx])
+					pass # print("[🌾 %s] ⚠️ Sin cultivo seleccionado para granja %d" % [
+						# villager.villager_name, _current_farm_idx])
 		phase = Phase.SEARCH
 	return null
 
@@ -382,8 +382,8 @@ func _phase_walk_to_water(delta: float) -> VillagerState:
 	
 	if _walk_timer > WALK_TIMEOUT:
 		if villager.AI_DEBUG:
-			print("[🌾 %s] ⏰ TIMEOUT buscando agua para parcela %d" % [
-				villager.villager_name, _current_plot_idx])
+			pass # print("[🌾 %s] ⏰ TIMEOUT buscando agua para parcela %d" % [
+				# villager.villager_name, _current_plot_idx])
 		if _farm_mgr:
 			_farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
 		phase = Phase.SEARCH
@@ -392,8 +392,8 @@ func _phase_walk_to_water(delta: float) -> VillagerState:
 	if villager._arrived():
 		_has_water = true
 		if villager.AI_DEBUG:
-			print("[🌾 %s] 💧 Recogió agua → volviendo a parcela %d" % [
-				villager.villager_name, _current_plot_idx])
+			pass # print("[🌾 %s] 💧 Recogió agua → volviendo a parcela %d" % [
+				# villager.villager_name, _current_plot_idx])
 		var farm_mgr = _farm_mgr
 		if farm_mgr:
 			villager._target_pos = farm_mgr.get_plot_world_pos(_current_farm_idx, _current_plot_idx)
@@ -430,9 +430,9 @@ func _phase_watering(delta: float) -> VillagerState:
 				farm_mgr.water_plot(_current_farm_idx, _current_plot_idx)
 				if villager.AI_DEBUG:
 					var plot = farm_mgr._get_plot(_current_farm_idx, _current_plot_idx)
-					print("[🌾 %s] 💧 Regó parcela %d (humedad→%d)" % [
-						villager.villager_name, _current_plot_idx,
-						plot.moisture if not plot.is_empty() else -1])
+					pass # print("[🌾 %s] 💧 Regó parcela %d (humedad→%d)" % [
+						# villager.villager_name, _current_plot_idx,
+						# plot.moisture if not plot.is_empty() else -1])
 			farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
 		_has_water = false
 		phase = Phase.SEARCH
@@ -450,8 +450,8 @@ func _phase_harvesting(delta: float) -> VillagerState:
 			var can_carry: int = villager.max_carry - villager.inventory.get("food", 0)
 			if can_carry <= 0:
 				if villager.AI_DEBUG:
-					print("[🌾 %s] Inventario lleno (food:%d) → depositar primero" % [
-						villager.villager_name, villager.inventory.get("food", 0)])
+					pass # print("[🌾 %s] Inventario lleno (food:%d) → depositar primero" % [
+						# villager.villager_name, villager.inventory.get("food", 0)])
 				villager._target_pos = _get_hut_pos()
 				phase = Phase.CARRY_TO_HUT
 				return null
@@ -471,18 +471,18 @@ func _phase_harvesting(delta: float) -> VillagerState:
 							result["crop_name"], amount, bonus_text], "success")
 				
 				if villager.AI_DEBUG:
-					print("[🌾 %s] 🌾 Cosechó %s ×%d de parcela %d (semillas devueltas:%d, inv food:%d)" % [
-						villager.villager_name, result.get("crop_name", "?"), amount,
-						_current_plot_idx, result.get("seed_return", 0),
-						villager.inventory.get("food", 0)])
+					pass # print("[🌾 %s] 🌾 Cosechó %s ×%d de parcela %d (semillas devueltas:%d, inv food:%d)" % [
+						# villager.villager_name, result.get("crop_name", "?"), amount,
+						# _current_plot_idx, result.get("seed_return", 0),
+						# villager.inventory.get("food", 0)])
 				
 				villager._target_pos = _get_hut_pos()
 				phase = Phase.CARRY_TO_HUT
 				return null
 			else:
 				if villager.AI_DEBUG:
-					print("[🌾 %s] ⚠️ harvest_plot devolvió vacío para parcela %d" % [
-						villager.villager_name, _current_plot_idx])
+					pass # print("[🌾 %s] ⚠️ harvest_plot devolvió vacío para parcela %d" % [
+						# villager.villager_name, _current_plot_idx])
 		
 		phase = Phase.SEARCH
 	return null
@@ -497,14 +497,14 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 			var leftover: int = _deposit_food_in_hut(food)
 			var deposited: int = food - leftover
 			if villager.AI_DEBUG:
-				print("[🌾 %s] 📦 Depositó %d %s en granja (sobrante:%d, hut_food:%d/%d)" % [
-					villager.villager_name, deposited, _carrying_food_type,
-					leftover, _get_hut_stored_food(), _get_hut_max_food()])
+				pass # print("[🌾 %s] 📦 Depositó %d %s en granja (sobrante:%d, hut_food:%d/%d)" % [
+					# villager.villager_name, deposited, _carrying_food_type,
+					# leftover, _get_hut_stored_food(), _get_hut_max_food()])
 			
 			if leftover > 0:
 				if villager.AI_DEBUG:
-					print("[🌾 %s] 🔄 Overflow: %d %s → granero/pool" % [
-						villager.villager_name, leftover, _carrying_food_type])
+					pass # print("[🌾 %s] 🔄 Overflow: %d %s → granero/pool" % [
+						# villager.villager_name, leftover, _carrying_food_type])
 				var fm = villager._fm
 				if fm and fm.has_method("add_food_to_village"):
 					fm.add_food_to_village(_carrying_food_type, leftover)
@@ -520,7 +520,7 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 		
 		if _should_transport_to_granary():
 			if villager.AI_DEBUG:
-				print("[🌾 %s] 🚚 Hut lleno → transporte a granero" % villager.villager_name)
+				pass # print("[🌾 %s] 🚚 Hut lleno → transporte a granero" % villager.villager_name)
 			return _start_granary_transport()
 		
 		phase = Phase.SEARCH
@@ -545,8 +545,8 @@ func _phase_carry_to_granary(delta: float) -> VillagerState:
 			var overflow: int = food - deposited
 			if overflow > 0:
 				if villager.AI_DEBUG:
-					print("[🌾 %s] ⚠️ Granero sin espacio: overflow %d → devolver a granja" % [
-						villager.villager_name, overflow])
+					pass # print("[🌾 %s] ⚠️ Granero sin espacio: overflow %d → devolver a granja" % [
+						# villager.villager_name, overflow])
 				var left_over: int = _deposit_food_in_hut(overflow)
 				if left_over > 0:
 					var fm2 = villager._fm
@@ -559,8 +559,8 @@ func _phase_carry_to_granary(delta: float) -> VillagerState:
 					"📦 %s depositó 🌾×%d en el granero" % [villager.villager_name, deposited], "success")
 			
 			if villager.AI_DEBUG:
-				print("[🌾 %s] 🏛️ Depositó %d×%s en granero (overflow:%d)" % [
-					villager.villager_name, deposited, _carrying_food_type, overflow])
+				pass # print("[🌾 %s] 🏛️ Depositó %d×%s en granero (overflow:%d)" % [
+					# villager.villager_name, deposited, _carrying_food_type, overflow])
 		
 		villager.inventory.clear()
 		phase = Phase.SEARCH
@@ -577,8 +577,8 @@ func _phase_clearing(delta: float) -> VillagerState:
 			farm_mgr.clear_rotten(_current_farm_idx, _current_plot_idx)
 			farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
 			if villager.AI_DEBUG:
-				print("[🌾 %s] 🧹 Limpió parcela podrida %d → FALLOW" % [
-					villager.villager_name, _current_plot_idx])
+				pass # print("[🌾 %s] 🧹 Limpió parcela podrida %d → FALLOW" % [
+					# villager.villager_name, _current_plot_idx])
 		phase = Phase.SEARCH
 	return null
 
@@ -595,13 +595,13 @@ func _phase_idle_at_hut(delta: float) -> VillagerState:
 		_search_fail_count += 1
 		if _search_fail_count >= 1:
 			if villager.AI_DEBUG:
-				print("[🌾 %s] ⏳ Sin tareas → IDLE 30s (comer/beber/etc)" % [
-					villager.villager_name])
+				pass # print("[🌾 %s] ⏳ Sin tareas → IDLE 30s (comer/beber/etc)" % [
+					# villager.villager_name])
 			villager.state_timer = 30.0
 			return IdleState.new(villager)
 		if villager.AI_DEBUG:
-			print("[🌾 %s] ⏳ Reintento %d/1 buscando tarea..." % [
-				villager.villager_name, _search_fail_count])
+			pass # print("[🌾 %s] ⏳ Reintento %d/1 buscando tarea..." % [
+				# villager.villager_name, _search_fail_count])
 		phase = Phase.SEARCH
 	return null
 

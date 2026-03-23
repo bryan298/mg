@@ -90,8 +90,8 @@ func physics_update(delta: float) -> VillagerState:
 	if villager.needs.hunger < 10.0 or villager.needs.energy < 10.0:
 		villager.is_militia = false
 		if OS.is_debug_build():
-			print("[⚔️ %s] Miliciano sale por necesidades críticas (H:%.0f E:%.0f)" % [
-				villager.villager_name, villager.needs.hunger, villager.needs.energy])
+			pass # print("[⚔️ %s] Miliciano sale por necesidades críticas (H:%.0f E:%.0f)" % [
+				# villager.villager_name, villager.needs.hunger, villager.needs.energy])
 		return IdleState.new(villager)
 	
 	if villager.needs.health < RETREAT_THRESHOLD and phase != MilitiaPhase.RETREATING:

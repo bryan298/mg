@@ -218,7 +218,7 @@ func _physics_process(delta: float) -> void:
 		_stuck_timer = 0.0
 		if global_position.distance_to(_stuck_check_pos) < 3.0:
 			if OS.is_debug_build():
-				print("[Lobo] 🐺 %s stuck — regresando al den" % name)
+				pass # print("[Lobo] 🐺 %s stuck — regresando al den" % name)
 			global_position = den_pos
 			velocity = Vector3.ZERO
 			state = WolfState.IDLE_AT_DEN

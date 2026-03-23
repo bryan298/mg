@@ -144,7 +144,7 @@ func _activate_alarm(threat_pos: Vector3) -> void:
 			"danger")
 	
 	if OS.is_debug_build():
-		print("[Alarma] 🔔 ACTIVADA — %d amenazas detectadas" % threats.size())
+		pass # print("[Alarma] 🔔 ACTIVADA — %d amenazas detectadas" % threats.size())
 
 func _deactivate_alarm() -> void:
 	if not is_alarm_active: return
@@ -159,7 +159,7 @@ func _deactivate_alarm() -> void:
 			"✅ Alarma desactivada — milicianos vuelven al trabajo", "success")
 	
 	if OS.is_debug_build():
-		print("[Alarma] ✅ DESACTIVADA — sin amenazas por %.0fs" % CLEAR_DELAY)
+		pass # print("[Alarma] ✅ DESACTIVADA — sin amenazas por %.0fs" % CLEAR_DELAY)
 
 func _manual_raise() -> void:
 	"""Alarma manual (tecla B)."""

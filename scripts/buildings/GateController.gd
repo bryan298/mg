@@ -86,10 +86,10 @@ func _set_gate_state(building, is_open: bool) -> void:
 		
 		if OS.is_debug_build():
 			var state: String = "ABRIENDO" if is_open else "CERRANDO"
-			print("[GateCtrl] 🚪 %s (%.0f°)" % [state, rad_to_deg(target_angle)])
+			pass # print("[GateCtrl] 🚪 %s (%.0f°)" % [state, rad_to_deg(target_angle)])
 	else:
 		if OS.is_debug_build():
-			print("[GateCtrl] ⚠️ No se encontraron DoorLeaf en '%s'" % visual.name)
+			pass # print("[GateCtrl] ⚠️ No se encontraron DoorLeaf en '%s'" % visual.name)
 			_print_tree(visual, 0)
 	
 	BuildingVisuals.set_gate_collision_enabled(visual, not is_open)
@@ -106,7 +106,7 @@ func _find_node(node: Node, target_name: String) -> Node:
 	return null
 
 func _print_tree(node: Node, depth: int) -> void:
-	print("[GateCtrl] %s%s (%s)" % ["  ".repeat(depth), node.name, node.get_class()])
+	pass # print("[GateCtrl] %s%s (%s)" % ["  ".repeat(depth), node.name, node.get_class()])
 	for child in node.get_children():
 		_print_tree(child, depth + 1)
 

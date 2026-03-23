@@ -59,7 +59,7 @@ func _process(delta: float) -> void:
 		if _gm and _day_count >= GRACE_PERIOD_DAYS:
 			_gm.game_notification.emit("🏴 ¡Exploradores reportan bandidos acercándose!", "danger")
 			if OS.is_debug_build():
-				print("[Bandidos] ⚠️ Oleada en %.0fs" % _wave_timer)
+				pass # print("[Bandidos] ⚠️ Oleada en %.0fs" % _wave_timer)
 	
 	if _wave_timer <= 0.0:
 		if _day_count >= GRACE_PERIOD_DAYS:
@@ -140,7 +140,7 @@ func _spawn_wave() -> void:
 		_alarm.report_threat(spawn_pos)
 	
 	if OS.is_debug_build():
-		print("[Bandidos] ⚔️ Oleada %d: %d bandidos desde %s" % [wave_count, count, dir_name])
+		pass # print("[Bandidos] ⚔️ Oleada %d: %d bandidos desde %s" % [wave_count, count, dir_name])
 
 func _schedule_next_wave() -> void:
 	"""Programar la siguiente oleada."""
@@ -218,7 +218,7 @@ func _wave_completed() -> void:
 		"success")
 	
 	if OS.is_debug_build():
-		print("[Bandidos] 🏆 Oleada %d completada — recompensa otorgada"% wave_count)
+		pass # print("[Bandidos] 🏆 Oleada %d completada — recompensa otorgada"% wave_count)
 
 func _get_direction_name(pos: Vector3) -> String:
 	"""Nombre cardinal del punto de spawn."""
@@ -289,5 +289,5 @@ func deserialize(data: Dictionary) -> void:
 		active_bandits.append(bandit)
 	
 	if OS.is_debug_build():
-		print("[Bandidos] 🔄 Restauradas %d oleadas, %d bandidos activos" % [
-			wave_count, active_bandits.size()])
+		pass # print("[Bandidos] 🔄 Restauradas %d oleadas, %d bandidos activos" % [
+			# wave_count, active_bandits.size()])

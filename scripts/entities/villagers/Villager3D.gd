@@ -367,19 +367,19 @@ func _check_schedule() -> void:
 	if needs.energy <= coll_threshold and state != State.RESTING_SIT and state != State.SLEEPING:
 		velocity = Vector3.ZERO
 		if not _is_resting_in_place and AI_DEBUG:
-			print("[AI] %s: ⏸️ PAUSA por energía (E:%.0f) en %s — inv:%s" % [
-				villager_name, needs.energy,
-				current_state.get_state_name() if current_state else "?",
-				str(inventory) if not inventory.is_empty() else "vacío"])
+			pass # print("[AI] %s: ⏸️ PAUSA por energía (E:%.0f) en %s — inv:%s" % [
+				# villager_name, needs.energy,
+				# current_state.get_state_name() if current_state else "?",
+				# str(inventory) if not inventory.is_empty() else "vacío"])
 		_is_resting_in_place = true
 		return
 	if _is_resting_in_place and needs.energy > coll_threshold + 10.0:
 		_is_resting_in_place = false
 		if AI_DEBUG:
-			print("[AI] %s: ▶️ REANUDA movimiento (E:%.0f) en %s — inv:%s" % [
-				villager_name, needs.energy,
-				current_state.get_state_name() if current_state else "?",
-				str(inventory) if not inventory.is_empty() else "vacío"])
+			pass # print("[AI] %s: ▶️ REANUDA movimiento (E:%.0f) en %s — inv:%s" % [
+				# villager_name, needs.energy,
+				# current_state.get_state_name() if current_state else "?",
+				# str(inventory) if not inventory.is_empty() else "vacío"])
 	
 	# ── 3. No interrumpir estados protegidos ──
 	if state in [State.SLEEPING, State.HOMELESS_RESTING, State.EATING, State.DRINKING,
@@ -445,9 +445,9 @@ func _change_state(new_state: VillagerState) -> void:
 	if AI_DEBUG:
 		var new_name: String = new_state.get_state_name() if new_state else "NONE"
 		var inv_str: String = str(inventory) if not inventory.is_empty() else ""
-		print("[AI] %s: %s → %s  E:%.0f H:%.0f T:%.0f %s" % [
-			villager_name, old_name, new_name,
-			needs.energy, needs.hunger, needs.thirst, inv_str])
+		pass # print("[AI] %s: %s → %s  E:%.0f H:%.0f T:%.0f %s" % [
+			# villager_name, old_name, new_name,
+			# needs.energy, needs.hunger, needs.thirst, inv_str])
 	_road_waypoints.clear()
 	_final_target = Vector3.ZERO
 	_movement._last_planned_target = Vector3.ZERO
@@ -467,9 +467,9 @@ func _run_state(delta: float, _speed: float) -> void:
 	var stuck_threshold: float = 240.0
 	if _state_time > stuck_threshold and not current_state.is_long_duration():
 		if OS.is_debug_build():
-			print("[Stuck] %s atascado en %s por %.0fs, forzando Idle (job=%s workplace=%s pos=%s)" % [
-				villager_name, current_state.get_state_name(), _state_time,
-				job, "Sí" if workplace_ref != null else "NO", global_position])
+			pass # print("[Stuck] %s atascado en %s por %.0fs, forzando Idle (job=%s workplace=%s pos=%s)" % [
+				# villager_name, current_state.get_state_name(), _state_time,
+				# job, "Sí" if workplace_ref != null else "NO", global_position])
 		var gm_ref = _gm
 		if gm_ref and gm_ref.has_signal("game_notification"):
 			gm_ref.game_notification.emit(

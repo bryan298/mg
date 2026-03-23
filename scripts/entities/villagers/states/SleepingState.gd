@@ -10,7 +10,7 @@ func enter() -> void:
 	# El inventario se PRESERVA al dormir — el aldeano no suelta lo que lleva
 	villager._set_visible(false)
 	if OS.is_debug_build():
-		print("[Casa] 💤 %s entró a su casa a dormir (E:%d)" % [villager.villager_name, int(villager.needs.energy)])
+		pass # print("[Casa] 💤 %s entró a su casa a dormir (E:%d)" % [villager.villager_name, int(villager.needs.energy)])
 
 func physics_update(_delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO
@@ -18,7 +18,7 @@ func physics_update(_delta: float) -> VillagerState:
 	if villager.needs.hunger < 20.0 and villager._eat_cooldown <= 0.0:
 		if _try_eat_in_bed():
 			if OS.is_debug_build():
-				print("[Casa] 🏠 %s comió su provisión nocturna (H:%d)" % [villager.villager_name, int(villager.needs.hunger)])
+				pass # print("[Casa] 🏠 %s comió su provisión nocturna (H:%d)" % [villager.villager_name, int(villager.needs.hunger)])
 			villager._eat_cooldown = 30.0
 		else:
 			villager._eat_cooldown = 30.0
@@ -32,16 +32,16 @@ func physics_update(_delta: float) -> VillagerState:
 		if "night_guard" in villager.workplace_ref and villager.workplace_ref.night_guard and villager.is_bed_time():
 			if villager.needs.energy >= 30.0:
 				if OS.is_debug_build():
-					print("[🗼 %s] ¡Guardia nocturna activada! Despertando... (E:%.0f)" % [villager.villager_name, villager.needs.energy])
+					pass # print("[🗼 %s] ¡Guardia nocturna activada! Despertando... (E:%.0f)" % [villager.villager_name, villager.needs.energy])
 				villager.state_timer = 0.5
 				return IdleState.new(villager)
 	
 	if not villager.is_bed_time() and villager.needs.energy >= 50.0:
 		if villager.AI_DEBUG:
 			var gm = villager._gm
-			print("[Casa] ☀️ %s despertó (h:%.0f E:%.0f H:%.0f T:%.0f)" % [
-				villager.villager_name, gm.hour if gm else -1,
-				villager.needs.energy, villager.needs.hunger, villager.needs.thirst])
+			pass # print("[Casa] ☀️ %s despertó (h:%.0f E:%.0f H:%.0f T:%.0f)" % [
+				# villager.villager_name, gm.hour if gm else -1,
+				# villager.needs.energy, villager.needs.hunger, villager.needs.thirst])
 		villager.state_timer = 1.0
 		return IdleState.new(villager)
 	
@@ -50,7 +50,7 @@ func physics_update(_delta: float) -> VillagerState:
 func exit() -> void:
 	villager._set_visible(true)
 	if OS.is_debug_build():
-		print("[Casa] ☀️ %s salió de casa (E:%d)" % [villager.villager_name, int(villager.needs.energy)])
+		pass # print("[Casa] ☀️ %s salió de casa (E:%d)" % [villager.villager_name, int(villager.needs.energy)])
 	# El inventario se PRESERVA al despertar — el aldeano sigue con lo que tenía
 
 func _try_eat_in_bed() -> bool:

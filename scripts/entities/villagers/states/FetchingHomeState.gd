@@ -31,8 +31,8 @@ func needs_road_routing() -> bool: return true
 func enter() -> void:
 	villager._target_pos = _target_pos
 	if villager.AI_DEBUG:
-		print("[🏠 %s] FETCH_HOME enter — recurso:%s fuente:%s" % [
-			villager.villager_name, _resource_type, _target_pos])
+		pass # print("[🏠 %s] FETCH_HOME enter — recurso:%s fuente:%s" % [
+			# villager.villager_name, _resource_type, _target_pos])
 
 func exit() -> void:
 	_return_to_global_pool()
@@ -46,7 +46,7 @@ func physics_update(delta: float) -> VillagerState:
 	
 	if (villager.home_ref == null) or not villager.home_ref.active:
 		if villager.AI_DEBUG:
-			print("[🏠 %s] Casa destruida durante fetch → IDLE" % villager.villager_name)
+			pass # print("[🏠 %s] Casa destruida durante fetch → IDLE" % villager.villager_name)
 		_return_to_global_pool()
 		villager.state_timer = 2.0
 		return IdleState.new(villager)
@@ -95,9 +95,9 @@ func physics_update(delta: float) -> VillagerState:
 									if not b.active: continue
 									if b.type in ["camp", "granary"] and b.type not in source_types:
 										source_types.append(b.type)
-							print("[🏠 %s] Recogió comida ×%d (%s) de %s → a casa" % [
-								villager.villager_name, taken, str(_food_carrying),
-								str(source_types) if source_types.size() > 0 else "?"])
+							pass # print("[🏠 %s] Recogió comida ×%d (%s) de %s → a casa" % [
+								# villager.villager_name, taken, str(_food_carrying),
+								# str(source_types) if source_types.size() > 0 else "?"])
 					else:
 						villager.state_timer = 5.0
 						return IdleState.new(villager)
@@ -110,8 +110,8 @@ func physics_update(delta: float) -> VillagerState:
 				_phase = 1
 				villager._target_pos = _home_pos
 				if villager.AI_DEBUG:
-					print("[🏠 %s] Recogió agua ×%d del pozo → llevando a casa" % [
-						villager.villager_name, fetch_amount])
+					pass # print("[🏠 %s] Recogió agua ×%d del pozo → llevando a casa" % [
+						# villager.villager_name, fetch_amount])
 			elif gm and gm.resources.get(_resource_type, 0) > 0:
 				var available = gm.resources.get(_resource_type, 0)
 				var to_take = mini(fetch_amount, available)
@@ -164,8 +164,8 @@ func physics_update(delta: float) -> VillagerState:
 			_amount_carrying = 0
 			_food_carrying.clear()
 			if villager.AI_DEBUG and villager.home_ref:
-				print("[🏠 %s] Depositó en casa → stored:%s" % [
-					villager.villager_name, str(villager.home_ref.stored)])
+				pass # print("[🏠 %s] Depositó en casa → stored:%s" % [
+					# villager.villager_name, str(villager.home_ref.stored)])
 			villager.state_timer = 2.0
 			return IdleState.new(villager)
 			

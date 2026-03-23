@@ -15,11 +15,11 @@ func decide_action() -> void:
 	if not v.is_alive: return
 	if v.AI_DEBUG:
 		var trait_name: String = VillagerNeeds3D.Trait.keys()[v.needs.villager_trait] if v.needs.villager_trait < VillagerNeeds3D.Trait.size() else "?"
-		print("[AI] %s: 🧭 decide_action() — E:%.0f H:%.0f T:%.0f job:%s trait:%s home:%s inv:%s" % [
-			v.villager_name, v.needs.energy, v.needs.hunger, v.needs.thirst,
-			v.job, trait_name,
-			"sí" if v.home_ref != null else "no",
-			str(v.inventory) if not v.inventory.is_empty() else "vacío"])
+		pass # print("[AI] %s: 🧭 decide_action() — E:%.0f H:%.0f T:%.0f job:%s trait:%s home:%s inv:%s" % [
+			# v.villager_name, v.needs.energy, v.needs.hunger, v.needs.thirst,
+			# v.job, trait_name,
+			# "sí" if v.home_ref != null else "no",
+			# str(v.inventory) if not v.inventory.is_empty() else "vacío"])
 	# PRIORIDAD 0: DORMIR/DESCANSAR — ir a casa o a la fogata
 	var gm = v._gm
 	if gm:
@@ -28,15 +28,15 @@ func decide_action() -> void:
 			if v.home_ref == null:
 				if v.is_bed_time():
 					if v.AI_DEBUG:
-						print("[AI] %s: 💤 P0 → HOMELESS_RESTING (sin hogar + bed_time h:%.1f)" % [
-							v.villager_name, v._gm.hour if v._gm else -1])
+						pass # print("[AI] %s: 💤 P0 → HOMELESS_RESTING (sin hogar + bed_time h:%.1f)" % [
+							# v.villager_name, v._gm.hour if v._gm else -1])
 					v._change_state(HomelessRestingState.new(v))
 					return
 			else:
 				if v.is_bed_time():
 					if v.AI_DEBUG:
-						print("[AI] %s: 💤 P0 → WALKING_HOME (bed_time h:%.1f)" % [
-							v.villager_name, v._gm.hour if v._gm else -1])
+						pass # print("[AI] %s: 💤 P0 → WALKING_HOME (bed_time h:%.1f)" % [
+							# v.villager_name, v._gm.hour if v._gm else -1])
 					v._target_pos = v.home_pos
 					v._change_state(WalkingHomeState.new(v))
 					return
@@ -49,8 +49,8 @@ func decide_action() -> void:
 		if v.needs.hunger < hunger_threshold:
 			if v._food.try_reserve_home_ration():
 				if v.AI_DEBUG:
-					print("[AI] %s: 🍖 P0.5 → FETCHING_FOOD (H:%.0f < %.0f, ración reservada en casa)" % [
-						v.villager_name, v.needs.hunger, hunger_threshold])
+					pass # print("[AI] %s: 🍖 P0.5 → FETCHING_FOOD (H:%.0f < %.0f, ración reservada en casa)" % [
+						# v.villager_name, v.needs.hunger, hunger_threshold])
 				v._target_pos = v.home_pos
 				v._change_state(FetchingFoodState.new(v))
 				v._idle_time = 0.0
@@ -59,22 +59,22 @@ func decide_action() -> void:
 				var eat_st = v._try_eat()
 				if eat_st != null:
 					if v.AI_DEBUG:
-						print("[AI] %s: 🍖 P0.5 → EATING (H:%.0f < %.0f, comió directo)" % [
-							v.villager_name, v.needs.hunger, hunger_threshold])
+						pass # print("[AI] %s: 🍖 P0.5 → EATING (H:%.0f < %.0f, comió directo)" % [
+							# v.villager_name, v.needs.hunger, hunger_threshold])
 					v._change_state(eat_st)
 					v._idle_time = 0.0
 					return
 				if v.AI_DEBUG:
-					print("[AI] %s: ⚠️ P0.5 hambre urgente H:%.0f pero sin comida → cooldown 15s" % [
-						v.villager_name, v.needs.hunger])
+					pass # print("[AI] %s: ⚠️ P0.5 hambre urgente H:%.0f pero sin comida → cooldown 15s" % [
+						# v.villager_name, v.needs.hunger])
 				v._eat_cooldown = 15.0
 		if v.needs.thirst < 10.0:
 			var target = v._find_water_pos()
 			if v.home_ref != null and v.home_ref.stored.get("water", 0) > 0:
 				target = v.home_ref.position
 			if v.AI_DEBUG:
-				print("[AI] %s: 💧 P0.5 → WATER (T:%.0f < 10, urgente)" % [
-					v.villager_name, v.needs.thirst])
+				pass # print("[AI] %s: 💧 P0.5 → WATER (T:%.0f < 10, urgente)" % [
+					# v.villager_name, v.needs.thirst])
 			v._target_pos = target
 			v._change_state(WaterState.new(v))
 			v._idle_time = 0.0
@@ -152,8 +152,8 @@ func decide_action() -> void:
 			target = v.home_ref.position
 			source_name = "casa(water:%d)" % v.home_ref.stored.get("water", 0)
 		if v.AI_DEBUG:
-			print("[AI] %s: 💧 P3 → WATER (T:%.0f < 20, fuente: %s)" % [
-				v.villager_name, v.needs.thirst, source_name])
+			pass # print("[AI] %s: 💧 P3 → WATER (T:%.0f < 20, fuente: %s)" % [
+				# v.villager_name, v.needs.thirst, source_name])
 		v._target_pos = target
 		v._change_state(WaterState.new(v))
 		v._idle_time = 0.0
@@ -197,8 +197,8 @@ func decide_action() -> void:
 					var has_well: bool = _bm.has_well() if _bm and _bm.has_method("has_well") else false
 					if has_well:
 						if v.AI_DEBUG:
-							print("[AI] %s: 🏠 P4.5 → FETCH_HOME water (stored:%d/%d, pozo:sí)" % [
-								v.villager_name, stored.get("water", 0), water_cap])
+							pass # print("[AI] %s: 🏠 P4.5 → FETCH_HOME water (stored:%d/%d, pozo:sí)" % [
+								# v.villager_name, stored.get("water", 0), water_cap])
 						v._change_state(_FetchHomeScript.new(v, "water", v._find_water_pos()))
 						v._idle_time = 0.0
 						return
@@ -216,8 +216,8 @@ func decide_action() -> void:
 								food_bld = _bm.get_nearest_building(v.global_position, "camp")
 							if food_bld != null: target_pos = food_bld.position
 						if v.AI_DEBUG:
-							print("[AI] %s: 🏠 P4.5 → FETCH_HOME food (home:%d/%d, source:%d)" % [
-								v.villager_name, home_food_total, storage_cap.get("food", 20), source_food])
+							pass # print("[AI] %s: 🏠 P4.5 → FETCH_HOME food (home:%d/%d, source:%d)" % [
+								# v.villager_name, home_food_total, storage_cap.get("food", 20), source_food])
 						v._change_state(_FetchHomeScript.new(v, "food", target_pos))
 						v._idle_time = 0.0
 						return
@@ -231,9 +231,9 @@ func decide_action() -> void:
 							wood_bld = _bm.get_nearest_building(v.global_position, "camp")
 						if wood_bld != null: target_pos = wood_bld.position
 					if v.AI_DEBUG:
-						print("[AI] %s: 🏠 P4.5 → FETCH_HOME wood (stored:%d/%d, global:%d)" % [
-							v.villager_name, stored.get("wood", 0), storage_cap.get("wood", 10),
-							gm_home.resources.get("wood", 0)])
+						pass # print("[AI] %s: 🏠 P4.5 → FETCH_HOME wood (stored:%d/%d, global:%d)" % [
+							# v.villager_name, stored.get("wood", 0), storage_cap.get("wood", 10),
+							# gm_home.resources.get("wood", 0)])
 					v._change_state(_FetchHomeScript.new(v, "wood", target_pos))
 					v._idle_time = 0.0
 					return
@@ -244,8 +244,8 @@ func decide_action() -> void:
 			var site_res = _bm.get_site_needing_resources()
 			if site_res != null and not site_res.is_empty():
 				if v.AI_DEBUG:
-					print("[AI] %s: 🏗️ P5 → CONSTRUCTION (hauling a %s, need:%s)" % [
-						v.villager_name, site_res.type, str(site_res.resources_needed)])
+					pass # print("[AI] %s: 🏗️ P5 → CONSTRUCTION (hauling a %s, need:%s)" % [
+						# v.villager_name, site_res.type, str(site_res.resources_needed)])
 				var cs := ConstructionState.new(v, site_res)
 				v._change_state(cs)
 				v._idle_time = 0.0
@@ -254,8 +254,8 @@ func decide_action() -> void:
 			var site_build = _bm.get_site_needing_builders()
 			if site_build != null and not site_build.is_empty():
 				if v.AI_DEBUG:
-					print("[AI] %s: 🏗️ P5 → CONSTRUCTION (building %s, progress:%.0f%%)" % [
-						v.villager_name, site_build.type, site_build.build_progress * 100.0])
+					pass # print("[AI] %s: 🏗️ P5 → CONSTRUCTION (building %s, progress:%.0f%%)" % [
+						# v.villager_name, site_build.type, site_build.build_progress * 100.0])
 				var cs := ConstructionState.new(v, site_build)
 				v._change_state(cs)
 				v._idle_time = 0.0

@@ -505,7 +505,7 @@ func _build_lake() -> void:
 				lake_cells[Vector2i(lx, lz)] = true
 
 	if lake_cells.is_empty():
-		if OS.is_debug_build(): print("[World] 💧 Sin lagos internos")
+		pass # if OS.is_debug_build(): print("[World] 💧 Sin lagos internos")
 		return
 
 	var vert_map: Dictionary = {}
@@ -601,7 +601,7 @@ func _find_valid_camp_position() -> void:
 	var default_center := Vector3(world_size, 0, world_size)
 	if _center.distance_to(default_center) > 1.0:
 		if OS.is_debug_build():
-			print("[World] 🏕️ Usando centro del save: (%.0f, %.0f)" % [_center.x, _center.z])
+			pass # print("[World] 🏕️ Usando centro del save: (%.0f, %.0f)" % [_center.x, _center.z])
 		return
 
 	var gs: int = grid_size

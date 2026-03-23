@@ -42,7 +42,7 @@ func _search_resource() -> bool:
 	var deposit_idx: int = rm.get_nearest_deposit(work_pos, -1, _get_work_radius())
 	if deposit_idx < 0:
 		if OS.is_debug_build():
-			print("[⛏️ %s] Sin depósitos en radio %.0f" % [villager.villager_name, _get_work_radius()])
+			pass # print("[⛏️ %s] Sin depósitos en radio %.0f" % [villager.villager_name, _get_work_radius()])
 		return false
 	
 	villager._target_deposit_idx = deposit_idx
@@ -51,8 +51,8 @@ func _search_resource() -> bool:
 		villager._target_pos.y = villager._world.get_height(
 			villager._target_pos.x, villager._target_pos.z)
 	if OS.is_debug_build():
-		print("[⛏️ %s] Depósito #%d encontrado en %s" % [
-			villager.villager_name, deposit_idx, villager._target_pos])
+		pass # print("[⛏️ %s] Depósito #%d encontrado en %s" % [
+			# villager.villager_name, deposit_idx, villager._target_pos])
 	return true
 
 func _validate_walk_target() -> bool:

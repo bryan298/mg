@@ -125,7 +125,7 @@ func _create_dens() -> void:
 		total_wolves_spawned += den["wolves"].size()
 		
 	if OS.is_debug_build():
-		print("[Lobos] 🐺 %d lobos spawneados en %d guaridas" % [total_wolves_spawned, dens.size()])
+		pass # print("[Lobos] 🐺 %d lobos spawneados en %d guaridas" % [total_wolves_spawned, dens.size()])
 
 func _create_den_visual(pos: Vector3) -> void:
 	var den_node := Node3D.new()
@@ -311,13 +311,13 @@ func _respawn_wolves_seasonal(season: int) -> void:
 			_gm.game_notification.emit( msg, "warning" if season == 3 else "info")
 
 	if OS.is_debug_build():
-		print("[Lobos] 🔄 Estación %s — %d lobos respawneados" % [["Primavera", "Verano", "Otoño", "Invierno"][season], spawned_total])
+		pass # print("[Lobos] 🔄 Estación %s — %d lobos respawneados" % [["Primavera", "Verano", "Otoño", "Invierno"][season], spawned_total])
 
 func _on_season_changed(new_season: int, _old_season: int) -> void:
 	"""Cuando cambia la estación: ajustar manadas y notificar."""
 	var season_names: Array = ["🌿 Primavera", "🌻 Verano", "🍂 Otoño", "❄️ Invierno"]
 	if OS.is_debug_build():
-		print("[Lobos] 🌍 Nueva estación: %s" % season_names[new_season])
+		pass # print("[Lobos] 🌍 Nueva estación: %s" % season_names[new_season])
 
 	if new_season == 3:
 		_respawn_wolves_seasonal(3)
@@ -407,4 +407,4 @@ func deserialize(data: Dictionary) -> void:
 					wolf.health = wd.get("health", wolf.health)
 	
 	if OS.is_debug_build():
-		print("[Lobos] 🔄 Restauradas %d guaridas con lobos" % dens.size())
+		pass # print("[Lobos] 🔄 Restauradas %d guaridas con lobos" % dens.size())

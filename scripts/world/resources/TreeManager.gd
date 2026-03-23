@@ -82,7 +82,7 @@ func _initialize_tree_data() -> void:
 			
 	if multimeshes.is_empty():
 		if OS.is_debug_build():
-			print("[Árboles] ⚠️ No se encontró Forest ni TreeDecoration con MultiMeshes")
+			pass # print("[Árboles] ⚠️ No se encontró Forest ni TreeDecoration con MultiMeshes")
 		return
 	
 	for child in multimeshes:
@@ -427,4 +427,4 @@ func deserialize(data: Dictionary) -> void:
 				_regrowing_stumps.append(idx)
 	
 	if OS.is_debug_build():
-		print("[Árboles] 🔄 Restaurados %d árboles talados/tocones" % modified.size())
+		pass # print("[Árboles] 🔄 Restaurados %d árboles talados/tocones" % modified.size())

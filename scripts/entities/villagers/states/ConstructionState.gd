@@ -27,7 +27,7 @@ func _init(v: Villager3D, site: ConstructionSite = null) -> void:
 func enter() -> void:
 	if _site == null or _site.is_empty() or not _bm:
 		if villager.AI_DEBUG:
-			print("[🏗️ %s] enter() → site nulo o sin BM, saliendo" % villager.villager_name)
+			pass # print("[🏗️ %s] enter() → site nulo o sin BM, saliendo" % villager.villager_name)
 		_site = null
 		villager.state_timer = 0.1
 		return
@@ -38,10 +38,10 @@ func enter() -> void:
 		var reserved_str: String = str(_site.resources_reserved)
 		var haulers_n: int = _site.haulers.size()
 		var builders_n: int = _site.builders.size() if _site.has("builders") else 0
-		print("[🏗️ %s] enter() → tipo:%s estado:%s need:%s delivered:%s reserved:%s workers:%d/%d(h:%d b:%d)" % [
-			villager.villager_name, _site.type, _site.construction_state,
-			needed_str, delivered_str, reserved_str,
-			haulers_n + builders_n, _site.max_builders, haulers_n, builders_n])
+		pass # print("[🏗️ %s] enter() → tipo:%s estado:%s need:%s delivered:%s reserved:%s workers:%d/%d(h:%d b:%d)" % [
+			# villager.villager_name, _site.type, _site.construction_state,
+			# needed_str, delivered_str, reserved_str,
+			# haulers_n + builders_n, _site.max_builders, haulers_n, builders_n])
 	
 	if not villager.inventory.is_empty() and _site_needs_resources():
 		var needed: Dictionary = _site.resources_needed
@@ -61,14 +61,14 @@ func enter() -> void:
 					if _bm and _bm.has_method("reserve_resource"):
 						_bm.reserve_resource(_site, _carrying_res, _carry_amount)
 					if villager.AI_DEBUG:
-						print("[🏗️ %s] Re-entry con %d×%s en inv → WALK_TO_SITE" % [
-							villager.villager_name, _carry_amount, res])
+						pass # print("[🏗️ %s] Re-entry con %d×%s en inv → WALK_TO_SITE" % [
+							# villager.villager_name, _carry_amount, res])
 					return
 	
 	if _site_needs_resources():
 		if not _start_resource_delivery():
 			if villager.AI_DEBUG:
-				print("[🏗️ %s] No hay recursos para llevar → cooldown" % villager.villager_name)
+				pass # print("[🏗️ %s] No hay recursos para llevar → cooldown" % villager.villager_name)
 			villager.state_timer = 5.0
 	elif _site_needs_builders():
 		phase = Phase.WALK_TO_BUILD
@@ -78,11 +78,11 @@ func enter() -> void:
 		if villager not in _site.builders:
 			_site.builders.append(villager)
 		if villager.AI_DEBUG:
-			print("[🏗️ %s] → WALK_TO_BUILD (builders:%d/%d)" % [
-				villager.villager_name, _site.builders.size(), _site.max_builders])
+			pass # print("[🏗️ %s] → WALK_TO_BUILD (builders:%d/%d)" % [
+				# villager.villager_name, _site.builders.size(), _site.max_builders])
 	else:
 		if villager.AI_DEBUG:
-			print("[🏗️ %s] Nada que hacer en sitio → idle" % villager.villager_name)
+			pass # print("[🏗️ %s] Nada que hacer en sitio → idle" % villager.villager_name)
 		villager.state_timer = 2.0
 
 func get_state_name() -> String:
@@ -107,10 +107,10 @@ func get_state_enum() -> int:
 
 func exit() -> void:
 	if villager.AI_DEBUG and _site != null and not _site.is_empty():
-		print("[🏗️ %s] exit() — phase:%s carrying:%s progress:%.0f%%" % [
-			villager.villager_name, Phase.keys()[phase] if phase < Phase.size() else "?",
-			_carrying_res if _carrying_res != "" else "nada",
-			_site.build_progress * 100.0 if _site.has("build_progress") else 0])
+		pass # print("[🏗️ %s] exit() — phase:%s carrying:%s progress:%.0f%%" % [
+			# villager.villager_name, Phase.keys()[phase] if phase < Phase.size() else "?",
+			# _carrying_res if _carrying_res != "" else "nada",
+			# _site.build_progress * 100.0 if _site.has("build_progress") else 0])
 	if _site != null and not _site.is_empty() and _site.has("builders"):
 		var builders: Array = _site.builders
 		if villager in builders:
@@ -141,13 +141,13 @@ func physics_update(delta: float) -> VillagerState:
 		var current_hour: float = gm_ref.hour if gm_ref else 20.0
 		if current_hour >= 22.0 or current_hour < 5.0:
 			if villager.AI_DEBUG:
-				print("[🏗️ %s] ⏰ Abandono forzado (h:%.0f) carrying:%s" % [
-					villager.villager_name, current_hour, _carrying_res])
+				pass # print("[🏗️ %s] ⏰ Abandono forzado (h:%.0f) carrying:%s" % [
+					# villager.villager_name, current_hour, _carrying_res])
 			_abandon_delivery()
 			return IdleState.new(villager)
 		elif _carrying_res == "" and phase not in [Phase.WALK_TO_SITE, Phase.DELIVER]:
 			if villager.AI_DEBUG:
-				print("[🏗️ %s] ⏰ Bed_time, dejando obra (no carga)" % villager.villager_name)
+				pass # print("[🏗️ %s] ⏰ Bed_time, dejando obra (no carga)" % villager.villager_name)
 			return IdleState.new(villager)
 	
 	match phase:
@@ -164,8 +164,8 @@ func physics_update(delta: float) -> VillagerState:
 				phase = Phase.PICKUP_RESOURCE
 				villager._state_time = 0.0
 				if villager.AI_DEBUG:
-					print("[🏗️ %s] Llegó al almacén → PICKUP %s" % [
-						villager.villager_name, _carrying_res])
+					pass # print("[🏗️ %s] Llegó al almacén → PICKUP %s" % [
+						# villager.villager_name, _carrying_res])
 		
 		Phase.PICKUP_RESOURCE:
 			villager.velocity = Vector3.ZERO
@@ -185,8 +185,8 @@ func physics_update(delta: float) -> VillagerState:
 					villager._state_time = 0.0
 					villager._target_pos = _site.position
 					if villager.AI_DEBUG:
-						print("[🏗️ %s] Recogió %d×%s → WALK_TO_SITE (global:%d restante)" % [
-							villager.villager_name, actual, _carrying_res, gm.resources.get(_carrying_res, 0)])
+						pass # print("[🏗️ %s] Recogió %d×%s → WALK_TO_SITE (global:%d restante)" % [
+							# villager.villager_name, actual, _carrying_res, gm.resources.get(_carrying_res, 0)])
 				else:
 					if _bm.has_method("unreserve_resource"):
 						_bm.unreserve_resource(_site, _carrying_res, _carry_amount)
@@ -230,8 +230,8 @@ func physics_update(delta: float) -> VillagerState:
 				if villager.AI_DEBUG:
 					var d = _site.resources_delivered
 					var n = _site.resources_needed
-					print("[🏗️ %s] ✅ Entregó %d×%s → delivered:%s / needed:%s" % [
-						villager.villager_name, _carry_amount, _carrying_res, str(d), str(n)])
+					pass # print("[🏗️ %s] ✅ Entregó %d×%s → delivered:%s / needed:%s" % [
+						# villager.villager_name, _carry_amount, _carrying_res, str(d), str(n)])
 				var inv_count: int = villager.inventory.get(_carrying_res, 0)
 				if inv_count > 0:
 					villager.inventory[_carrying_res] = inv_count - _carry_amount
@@ -282,10 +282,10 @@ func physics_update(delta: float) -> VillagerState:
 				if _bm.has_method("add_build_progress"):
 					_bm.add_build_progress(_site, BUILD_PROGRESS_PER_TICK)
 					if villager.AI_DEBUG:
-						print("[🏗️ %s] 🔨 +%.0f%% → %.0f%% (builders:%d)" % [
-							villager.villager_name, BUILD_PROGRESS_PER_TICK * 100,
-							_site.build_progress * 100.0,
-							_site.builders.size() if _site.has("builders") else 0])
+						pass # print("[🏗️ %s] 🔨 +%.0f%% → %.0f%% (builders:%d)" % [
+							# villager.villager_name, BUILD_PROGRESS_PER_TICK * 100,
+							# _site.build_progress * 100.0,
+							# _site.builders.size() if _site.has("builders") else 0])
 				
 				if _site.build_progress >= 0.99:
 					return IdleState.new(villager)

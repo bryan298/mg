@@ -95,7 +95,7 @@ func save_game(slot: int = 0) -> bool:
 		el.log_event("Partida guardada (Slot %d)" % slot, "success")
 	
 	if OS.is_debug_build():
-		print("[Save] Partida guardada en %s" % path)
+		pass # print("[Save] Partida guardada en %s" % path)
 	return true
 
 func load_game(slot: int = 0) -> bool:
@@ -147,7 +147,7 @@ func load_game(slot: int = 0) -> bool:
 		el.log_event("Partida cargada (Slot %d)" % slot, "success")
 	
 	if OS.is_debug_build():
-		print("[Save] Partida cargada desde %s" % path)
+		pass # print("[Save] Partida cargada desde %s" % path)
 	return true
 
 func get_slots() -> Array[Dictionary]:
@@ -324,10 +324,10 @@ func _restore_game_state(data: Dictionary) -> void:
 		_gm.game_speed = 1.0
 		Engine.time_scale = 1.0
 		if OS.is_debug_build():
-			print("[Save] ⏯️ game_speed forzado a 1.0 (estaba pausado)")
+			pass # print("[Save] ⏯️ game_speed forzado a 1.0 (estaba pausado)")
 	
 	if OS.is_debug_build():
-		print("[Save] ✅ Estado completo restaurado")
+		pass # print("[Save] ✅ Estado completo restaurado")
 
 func _serialize_resource_piles() -> Array:
 	"""Serializar pilas de recursos en el suelo."""
@@ -362,7 +362,7 @@ func _restore_resource_piles(piles_data: Array) -> void:
 		main.create_pile(icon, res_type, amount, pos)
 	
 	if OS.is_debug_build():
-		print("[Save] 📦 %d pilas de recursos restauradas" % piles_data.size())
+		pass # print("[Save] 📦 %d pilas de recursos restauradas" % piles_data.size())
 
 func _migrate_save_data(data: Dictionary, from_version: int) -> void:
 	"""Migrar datos de save de versiones anteriores."""
@@ -374,7 +374,7 @@ func _migrate_save_data(data: Dictionary, from_version: int) -> void:
 			gm_data["resources"] = res
 			data["game_manager"] = gm_data
 		if OS.is_debug_build():
-			print("[SaveManager] 📦 Migrado v1 → v2: water resource añadido")
+			pass # print("[SaveManager] 📦 Migrado v1 → v2: water resource añadido")
 	
 	data["save_version"] = SAVE_VERSION
 

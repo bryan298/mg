@@ -25,7 +25,7 @@ func initialize() -> void:
 	
 	if not _world:
 		if OS.is_debug_build():
-			print("[NavMesh] ⚠️ No se encontró WorldGenerator")
+			pass # print("[NavMesh] ⚠️ No se encontró WorldGenerator")
 		return
 	
 	await get_tree().process_frame
@@ -126,7 +126,7 @@ func _generate_navmesh() -> void:
 				vertices.size(), polygons.size(), elapsed])
 	else:
 		if OS.is_debug_build():
-			print("[NavMesh] ⚠️ No se generaron polígonos caminables")
+			pass # print("[NavMesh] ⚠️ No se generaron polígonos caminables")
 
 func invalidate_area(center: Vector3, radius: float) -> void:
 	"""Corta un agujero en el NavMesh borrando los polígonos bajo un nuevo edificio."""
@@ -165,5 +165,5 @@ func invalidate_area(center: Vector3, radius: float) -> void:
 		_nav_region.navigation_mesh = nav_mesh
 		
 		if OS.is_debug_build():
-			print("[NavMesh] 🚧 Re-bake parcial: Removidos %d polígonos en R:%.1f (%.0fms)" % [
-				removed, radius, Time.get_ticks_msec() - start_time])
+			pass # print("[NavMesh] 🚧 Re-bake parcial: Removidos %d polígonos en R:%.1f (%.0fms)" % [
+				# removed, radius, Time.get_ticks_msec() - start_time])

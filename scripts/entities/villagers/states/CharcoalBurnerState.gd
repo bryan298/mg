@@ -140,7 +140,7 @@ func _phase_search() -> VillagerState:
 		_walk_timer = 0.0
 		_alert_sent = false
 		if OS.is_debug_build():
-			print("[🔥 %s] Almacén con madera encontrado → caminando" % villager.villager_name)
+			pass # print("[🔥 %s] Almacén con madera encontrado → caminando" % villager.villager_name)
 	else:
 		if _kiln_has_enough_wood():
 			phase = Phase.CRAFTING
@@ -200,8 +200,8 @@ func _phase_pickup() -> VillagerState:
 		villager.inventory["wood"] = villager.inventory.get("wood", 0) + taken
 
 		if OS.is_debug_build():
-			print("[🔥 %s] Recogió 🪵×%d del almacén → volviendo al horno" % [
-				villager.villager_name, taken])
+			pass # print("[🔥 %s] Recogió 🪵×%d del almacén → volviendo al horno" % [
+				# villager.villager_name, taken])
 
 		var gm = villager._gm
 		if gm: gm.recalc_resources()
@@ -239,16 +239,16 @@ func _phase_deposit() -> VillagerState:
 		villager.inventory.erase("wood")
 
 		if OS.is_debug_build():
-			print("[🔥 %s] Depositó 🪵×%d en el horno (total: %d/%d)" % [
-				villager.villager_name, carried,
-				stored.get("wood", 0), _get_kiln_wood_cap()])
+			pass # print("[🔥 %s] Depositó 🪵×%d en el horno (total: %d/%d)" % [
+				# villager.villager_name, carried,
+				# stored.get("wood", 0), _get_kiln_wood_cap()])
 
 	if _kiln_is_stocked() and _kiln_has_enough_wood():
 		phase = Phase.CRAFTING
 		_craft_timer = 0.0
 		_consume_kiln_wood()
 		if OS.is_debug_build():
-			print("[🔥 %s] ¡Horno abastecido! Horneando carbón..." % villager.villager_name)
+			pass # print("[🔥 %s] ¡Horno abastecido! Horneando carbón..." % villager.villager_name)
 	elif _kiln_has_enough_wood() and _find_storage_with_wood() == null:
 		phase = Phase.CRAFTING
 		_craft_timer = 0.0
@@ -286,9 +286,9 @@ func _phase_craft(delta: float) -> VillagerState:
 			"info")
 
 	if OS.is_debug_build():
-		print("[🔥 %s] +%d carbón → stock: %d" % [
-			villager.villager_name, OUTPUT_CHARCOAL,
-			kiln.stored.get("charcoal", 0) if kiln else 0])
+		pass # print("[🔥 %s] +%d carbón → stock: %d" % [
+			# villager.villager_name, OUTPUT_CHARCOAL,
+			# kiln.stored.get("charcoal", 0) if kiln else 0])
 
 	if _kiln_charcoal_full():
 		phase = Phase.PICKUP_CHARCOAL
@@ -329,8 +329,8 @@ func _phase_pickup_charcoal() -> VillagerState:
 		villager.inventory["charcoal"] = villager.inventory.get("charcoal", 0) + to_take
 
 		if OS.is_debug_build():
-			print("[🔥 %s] Recogió �ite×%d carbón del horno → llevando al almacén" % [
-				villager.villager_name, to_take])
+			pass # print("[🔥 %s] Recogió �ite×%d carbón del horno → llevando al almacén" % [
+				# villager.villager_name, to_take])
 
 	_target_storage = _find_storehouse()
 	if _target_storage != null:
@@ -394,8 +394,8 @@ func _phase_deposit_charcoal() -> VillagerState:
 				villager.inventory.erase("charcoal")
 
 			if OS.is_debug_build():
-				print("[🔥 %s] Depositó �ite×%d carbón en el almacén" % [
-					villager.villager_name, deposited])
+				pass # print("[🔥 %s] Depositó �ite×%d carbón en el almacén" % [
+					# villager.villager_name, deposited])
 
 		var gm = villager._gm
 		if gm: gm.recalc_resources()
@@ -415,8 +415,8 @@ func _phase_deposit_charcoal() -> VillagerState:
 			if gm: gm.recalc_resources()
 
 			if OS.is_debug_build():
-				print("[🔥 %s] De paso recogió 🪵×%d del almacén → optimizando viaje" % [
-					villager.villager_name, to_take])
+				pass # print("[🔥 %s] De paso recogió 🪵×%d del almacén → optimizando viaje" % [
+					# villager.villager_name, to_take])
 
 	if villager.inventory.get("wood", 0) > 0:
 		phase = Phase.WALK_TO_KILN

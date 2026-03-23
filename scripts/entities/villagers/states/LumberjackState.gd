@@ -58,8 +58,8 @@ func _search_resource() -> bool:
 	var tree_idx: int = tm.get_nearest_tree(work_pos, _get_work_radius())
 	if tree_idx < 0:
 		if OS.is_debug_build():
-			print("[🪵 %s] Sin árboles en radio %.0f alrededor de %s" % [
-				villager.villager_name, _get_work_radius(), work_pos])
+			pass # print("[🪵 %s] Sin árboles en radio %.0f alrededor de %s" % [
+				# villager.villager_name, _get_work_radius(), work_pos])
 		return false
 	
 	villager._target_tree_idx = tree_idx
@@ -70,9 +70,9 @@ func _search_resource() -> bool:
 		villager._target_pos.y = villager._world.get_height(
 			villager._target_pos.x, villager._target_pos.z)
 	if OS.is_debug_build():
-		print("[🪵 %s] Árbol #%d encontrado en %s (dist=%.1f)" % [
-			villager.villager_name, tree_idx, villager._target_pos,
-			work_pos.distance_to(villager._target_pos)])
+		pass # print("[🪵 %s] Árbol #%d encontrado en %s (dist=%.1f)" % [
+			# villager.villager_name, tree_idx, villager._target_pos,
+			# work_pos.distance_to(villager._target_pos)])
 	return true
 
 func _validate_walk_target() -> bool:

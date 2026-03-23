@@ -22,7 +22,7 @@ func physics_update(_delta: float) -> VillagerState:
 				var msg: String = "%s %s comió %s" % [str(villager._last_food_icon), villager.villager_name, str(villager._last_food_name)]
 				gm.game_notification.emit(msg, "info")
 				if OS.is_debug_build():
-					print("[🍽️] %s (H:%.0f→%.0f)" % [msg, _hunger_before, villager.needs.hunger])
+					pass # print("[🍽️] %s (H:%.0f→%.0f)" % [msg, _hunger_before, villager.needs.hunger])
 		villager._last_food_name = ""
 		villager._last_food_icon = ""
 		villager._last_food_id = ""

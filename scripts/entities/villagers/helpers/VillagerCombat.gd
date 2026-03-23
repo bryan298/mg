@@ -130,7 +130,7 @@ func dismiss_militia() -> void:
 				if v not in workers:
 					workers.append(v)
 		if OS.is_debug_build():
-			print("[⚔️→🔨 %s] Milicia despedida → restaurando trabajo: %s" % [v.villager_name, v._prev_job])
+			pass # print("[⚔️→🔨 %s] Milicia despedida → restaurando trabajo: %s" % [v.villager_name, v._prev_job])
 	v._prev_job = ""
 	v._prev_workplace = null
 
@@ -141,11 +141,11 @@ func take_damage(amount: float) -> void:
 	var final_dmg: float = maxf(amount - armor_def, 1.0)
 	v.needs.health -= final_dmg
 	if OS.is_debug_build():
-		print("[Combat] 🐺 %s recibió %.1f daño (HP: %.1f)" % [v.villager_name, final_dmg, maxf(v.needs.health, 0.0)])
+		pass # print("[Combat] 🐺 %s recibió %.1f daño (HP: %.1f)" % [v.villager_name, final_dmg, maxf(v.needs.health, 0.0)])
 	if v.needs.health <= 0:
 		v.needs.health = 0
 		if OS.is_debug_build():
-			print("[Combat] ☠️ %s ha muerto por ataque de lobo" % v.villager_name)
+			pass # print("[Combat] ☠️ %s ha muerto por ataque de lobo" % v.villager_name)
 		v.needs.is_alive = false
 		v._die()
 
@@ -169,11 +169,11 @@ func die() -> void:
 	var cod = v.needs.cause_of_death if v.needs.cause_of_death else "desconocida"
 	var _show_logs: bool = v._vm.DEBUG_LOGS if v._vm else false
 	if _show_logs and OS.is_debug_build():
-		print("\n☠️  [Muerte] %s HA FALLECIDO." % v.villager_name)
-		print("   Motivo crítico: %s" % cod)
+		pass # print("\n☠️  [Muerte] %s HA FALLECIDO." % v.villager_name)
+		pass # print("   Motivo crítico: %s" % cod)
 		if gm:
-			print("   Día de la muerte: Día %d (%02d:00)" % [gm.day, int(gm.hour)])
-		print("──────────────────────────────────────────────────\n")
+			pass # print("   Día de la muerte: Día %d (%02d:00)" % [gm.day, int(gm.hour)])
+		pass # print("──────────────────────────────────────────────────\n")
 	if gm:
 		gm.register_death(v.villager_name)
 		gm.game_notification.emit("☠️ %s ha fallecido (%s)." % [v.villager_name, cod], "danger")
