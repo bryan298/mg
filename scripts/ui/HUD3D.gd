@@ -84,6 +84,7 @@ var _build_descriptions: Dictionary = {
 	"barracks": "Cuartel militar. Permite reclutar hasta 6 milicianos.",
 	"watchtower": "Torre de vigilancia. Detección 25u. Activa guardia nocturna.",
 	"palisade": "Empalizada defensiva (80 HP). Los bandidos deben destruirla.",
+	"palisade_gate": "Puerta de empalizada (60 HP). Se abre/cierra automáticamente con la alarma.",
 	"road": "Camino de madera. Marca inicio y fin. Costo según distancia.",
 }
 
@@ -116,6 +117,11 @@ var _selection_circle: MeshInstance3D = null
 
 # ── Hilos de seguimiento (estilo Manor Lords) ──────────
 var _tracking_threads: Array = []  # [{"mesh": MeshInstance3D, "villager": Node, "building_pos": Vector3}]
+
+# ── Hover highlight para sitios de construcción ──────────
+var _hovered_site = null           # Sitio de construcción bajo el cursor
+var _hover_highlight: MeshInstance3D = null  # Anillo rojo que marca la selección
+var _hover_timer: float = 0.0      # Throttle para no hacer raycast cada frame
 
 # ── Pre-created StyleBox (evita GC allocations en hover) ──
 var _card_style_normal: StyleBoxFlat = null
@@ -346,7 +352,7 @@ func _build_construction_buttons() -> void:
 		{"id": "resources", "icon": "⛏️", "name": "Recursos", "types": ["lumberjack", "miner_hut", "forager", "well"]},
 		{"id": "storage", "icon": "📦", "name": "Almacén", "types": ["storehouse", "granary"]},
 		{"id": "production", "icon": "🌾", "name": "Producción", "types": ["farm", "sawmill", "charcoal_kiln", "smelter"]},
-		{"id": "defense", "icon": "⚔️", "name": "Defensa", "types": ["barracks", "watchtower", "palisade"]},
+		{"id": "defense", "icon": "⚔️", "name": "Defensa", "types": ["barracks", "watchtower", "palisade", "palisade_gate"]},
 		{"id": "infra", "icon": "🛤️", "name": "Vías", "types": ["road"]},
 	]
 	
@@ -1160,6 +1166,7 @@ func _process(delta: float) -> void:
 	_process_notifications()
 	_process_relocate_mode()
 	_update_tracking_threads()
+	_process_construction_hover(delta)
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -1450,27 +1457,172 @@ func _refresh_villager_panel() -> void: _panel_helper.refresh_villager_panel()
 
 func _try_cancel_construction() -> void:
 	"""Click derecho en un sitio de construcción → cancelar y devolver recursos."""
-	var camera: Camera3D = get_viewport().get_camera_3d()
-	if not camera: return
-	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
-	var from: Vector3 = camera.project_ray_origin(mouse_pos)
-	var dir: Vector3 = camera.project_ray_normal(mouse_pos)
-	if dir.y >= -0.01: return
-	var t: float = - from.y / dir.y
-	var hit: Vector3 = from + dir * t
+	# Preferir el sitio que ya está highlighted (hover) → exactitud visual
+	var site = _hovered_site
 	
-	var bm = _panel_helper._bm
-	if not bm or not bm.has_method("get_construction_at"): return
+	if site == null:
+		# Fallback: raycast normal si no hay hover activo
+		var camera: Camera3D = get_viewport().get_camera_3d()
+		if not camera: return
+		var mouse_pos: Vector2 = get_viewport().get_mouse_position()
+		var from: Vector3 = camera.project_ray_origin(mouse_pos)
+		var dir: Vector3 = camera.project_ray_normal(mouse_pos)
+		if dir.y >= -0.01: return
+		var t: float = - from.y / dir.y
+		var hit: Vector3 = from + dir * t
+		
+		var bm = _panel_helper._bm
+		if not bm or not bm.has_method("get_construction_at"): return
+		site = bm.get_construction_at(hit, 5.0)
 	
-	var site = bm.get_construction_at(hit, 5.0)
 	if site:
-		bm.cancel_construction(site)
+		_clear_construction_hover()
+		var bm = _panel_helper._bm
+		if bm:
+			bm.cancel_construction(site)
 		# Cerrar panel si mostraba este sitio
 		if _selected_site != null:
 			_selected_site = null
 			_villager_panel.visible = false
 			_panel_visible = false
 
+
+## ═══════════════════════════════════════════════════════════
+##  HOVER HIGHLIGHT — Marcar sitio de construcción bajo el cursor
+## ═══════════════════════════════════════════════════════════
+
+func _process_construction_hover(delta: float) -> void:
+	"""Detectar sitio de construcción bajo el cursor y resaltarlo en rojo."""
+	_hover_timer -= delta
+	if _hover_timer > 0.0: return
+	_hover_timer = 0.08  # ~12 Hz, suficiente para hover suave
+
+	# No hacer hover si estamos en modo de placement o reubicación
+	var placer = get_node_or_null("/root/Main/BuildPlacement")
+	if placer and placer.is_placing: 
+		_clear_construction_hover()
+		return
+	var palisade_placer = get_node_or_null("/root/Main/PalisadePlacement")
+	if palisade_placer and palisade_placer.state != 0:  # 0 = IDLE
+		_clear_construction_hover()
+		return
+	if _relocating_work_zone:
+		_clear_construction_hover()
+		return
+
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if not camera:
+		_clear_construction_hover()
+		return
+
+	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
+	
+	# No hacer hover si el cursor está sobre la UI
+	var build_panel: PanelContainer = $BuildPanel
+	if build_panel and build_panel.get_global_rect().has_point(mouse_pos):
+		_clear_construction_hover()
+		return
+	if _villager_panel.visible and _villager_panel.get_global_rect().has_point(mouse_pos):
+		_clear_construction_hover()
+		return
+
+	var from: Vector3 = camera.project_ray_origin(mouse_pos)
+	var dir: Vector3 = camera.project_ray_normal(mouse_pos)
+	if dir.y >= -0.01:
+		_clear_construction_hover()
+		return
+	var t: float = -from.y / dir.y
+	var hit: Vector3 = from + dir * t
+
+	var bm = _panel_helper._bm
+	if not bm or not bm.has_method("get_construction_at"):
+		_clear_construction_hover()
+		return
+
+	var site = bm.get_construction_at(hit, 4.0)
+
+	if site == _hovered_site:
+		# Mismo sitio — solo actualizar pulso visual
+		if _hover_highlight and is_instance_valid(_hover_highlight):
+			var pulse: float = sin(Time.get_ticks_msec() * 0.006) * 0.15 + 0.85
+			var mat: StandardMaterial3D = _hover_highlight.material_override
+			if mat:
+				mat.albedo_color = Color(1.0, 0.2, 0.1, 0.35 * pulse)
+		return
+
+	# Cambió de sitio — limpiar anterior
+	_clear_construction_hover()
+
+	if site == null: return
+
+	# ── Nuevo sitio hovered ──
+	_hovered_site = site
+
+	# 1) Crear anillo rojo alrededor del sitio
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 1.0
+	torus.outer_radius = 1.3
+	torus.rings = 32
+	torus.ring_segments = 6
+	ring.mesh = torus
+	ring.position = site.position + Vector3(0, 0.2, 0)
+
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = Color(1.0, 0.2, 0.1, 0.35)
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring_mat.no_depth_test = true
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.material_override = ring_mat
+	ring.name = "HoverRing"
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var main = get_node_or_null("/root/Main")
+	if main:
+		main.add_child(ring)
+	_hover_highlight = ring
+
+	# 2) Tintear la malla del sitio de rojo translúcido
+	if site.node and is_instance_valid(site.node):
+		_apply_hover_tint(site.node)
+
+
+func _apply_hover_tint(node: Node3D) -> void:
+	"""Aplicar tinte rojo a todos los MeshInstance3D de un nodo (recursivo)."""
+	for child in node.get_children():
+		if child is MeshInstance3D:
+			var mi: MeshInstance3D = child
+			# Guardar material original como metadata
+			if mi.material_override and not mi.has_meta("hover_orig_color"):
+				mi.set_meta("hover_orig_color", mi.material_override.albedo_color)
+				var c: Color = mi.material_override.albedo_color
+				# Mezclar con rojo
+				mi.material_override.albedo_color = c.lerp(Color(1.0, 0.15, 0.1), 0.4)
+		if child.get_child_count() > 0:
+			_apply_hover_tint(child)
+
+
+func _remove_hover_tint(node: Node3D) -> void:
+	"""Restaurar colores originales después del hover."""
+	for child in node.get_children():
+		if child is MeshInstance3D:
+			var mi: MeshInstance3D = child
+			if mi.has_meta("hover_orig_color") and mi.material_override:
+				mi.material_override.albedo_color = mi.get_meta("hover_orig_color")
+				mi.remove_meta("hover_orig_color")
+		if child.get_child_count() > 0:
+			_remove_hover_tint(child)
+
+
+func _clear_construction_hover() -> void:
+	"""Limpiar highlight del sitio hovered."""
+	if _hovered_site != null:
+		if _hovered_site.node and is_instance_valid(_hovered_site.node):
+			_remove_hover_tint(_hovered_site.node)
+		_hovered_site = null
+	if _hover_highlight and is_instance_valid(_hover_highlight):
+		_hover_highlight.queue_free()
+		_hover_highlight = null
 
 ## ═══════════════════════════════════════════════════════════
 ##  CALLBACKS

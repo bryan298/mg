@@ -89,6 +89,15 @@ func _process(_delta: float) -> void:
 			_ghost.rotation.y = snap_result["rotation"]
 			hit = _ghost.global_position
 	
+	# ── Snap puerta a empalizada (magnetismo) ──
+	if current_type == "palisade_gate" and _bm and not _is_snapped:
+		var gate_snap: Dictionary = _find_gate_snap(hit)
+		if gate_snap.size() > 0:
+			_is_snapped = true
+			_ghost.global_position = gate_snap["position"]
+			_ghost.rotation.y = gate_snap["rotation"]
+			hit = _ghost.global_position
+	
 	_ghost_valid = _validate_position(hit)
 	BuildingVisuals.apply_material_to_meshes(_ghost, _mat_valid if _ghost_valid else _mat_invalid)
 
@@ -231,12 +240,20 @@ func _validate_position(pos: Vector3) -> bool:
 			return false
 	
 	if _bm:
+		# Distancia mínima reducida para puertas junto a empalizadas
+		var is_gate: bool = current_type == "palisade_gate"
 		for b in _bm.placed_buildings:
 			if not b.active: continue
 			if b.type == "road": continue  # Los caminos NO bloquean por distancia
 			var d: float = Vector2(pos.x, pos.z).distance_to(
 				Vector2(b.position.x, b.position.z))
-			if d < MIN_DIST_BUILDINGS:
+			# La puerta puede colocarse más cerca de muros
+			var min_d: float = MIN_DIST_BUILDINGS
+			if is_gate and b.data.get("is_wall", false):
+				min_d = 1.0  # Puerta junto a empalizada OK
+			elif b.type == "palisade_gate" and current_type in ["palisade", "palisade_post"]:
+				min_d = 1.0  # Empalizada junto a puerta OK
+			if d < min_d:
 				return false
 		# También verificar contra sitios en construcción
 		for site in _bm.construction_sites:
@@ -355,6 +372,70 @@ func _find_nearest_road_point(mouse_hit: Vector3) -> Dictionary:
 		"side": side,
 	}
 
+
+## ═══════════════════════════════════════════════════════════
+##  SNAP PUERTA A EMPALIZADA — Magnetismo inteligente
+## ═══════════════════════════════════════════════════════════
+
+const GATE_SNAP_DIST: float = 4.0   # Radio de búsqueda para snap de puerta
+
+func _find_gate_snap(mouse_hit: Vector3) -> Dictionary:
+	"""Buscar la mejor posición para la puerta junto a empalizadas.
+	Busca endpoints de empalizadas cercanos y posiciona la puerta
+	alineada con la dirección del muro."""
+	if not _bm: return {}
+	
+	# Recolectar endpoints de empalizadas (el extremo expuesto del muro)
+	var endpoints: Array = []  # [{pos: V3, rot: float, dir: V2}]
+	
+	for b in _bm.placed_buildings:
+		if not b.active: continue
+		if b.type != "palisade": continue
+		var half_w: float = 1.05  # SECTION_HALF_W
+		var dx: float = cos(b.rotation_y) * half_w
+		var dz: float = -sin(b.rotation_y) * half_w
+		var left := Vector3(b.position.x - dx, b.position.y, b.position.z - dz)
+		var right := Vector3(b.position.x + dx, b.position.y, b.position.z + dz)
+		# Dirección del muro (para alinear la puerta)
+		var wall_dir := Vector2(dx, dz).normalized()
+		endpoints.append({"pos": left, "rot": b.rotation_y, "dir": wall_dir})
+		endpoints.append({"pos": right, "rot": b.rotation_y, "dir": wall_dir})
+	
+	for s in _bm.construction_sites:
+		if s.type != "palisade": continue
+		var half_w: float = 1.05
+		var dx: float = cos(s.rotation_y) * half_w
+		var dz: float = -sin(s.rotation_y) * half_w
+		var left := Vector3(s.position.x - dx, s.position.y, s.position.z - dz)
+		var right := Vector3(s.position.x + dx, s.position.y, s.position.z + dz)
+		var wall_dir := Vector2(dx, dz).normalized()
+		endpoints.append({"pos": left, "rot": s.rotation_y, "dir": wall_dir})
+		endpoints.append({"pos": right, "rot": s.rotation_y, "dir": wall_dir})
+	
+	if endpoints.is_empty(): return {}
+	
+	# Buscar el endpoint más cercano al mouse
+	var best_ep: Dictionary = {}
+	var best_dist: float = GATE_SNAP_DIST
+	
+	for ep in endpoints:
+		var d: float = Vector2(mouse_hit.x - ep.pos.x, mouse_hit.z - ep.pos.z).length()
+		if d < best_dist:
+			best_dist = d
+			best_ep = ep
+	
+	if best_ep.is_empty(): return {}
+	
+	# Posicionar la puerta en el endpoint, alineada con el muro
+	var gate_pos: Vector3 = best_ep.pos
+	if _world:
+		gate_pos.y = _world.get_height(gate_pos.x, gate_pos.z)
+	
+	# La puerta usa la misma rotación que la empalizada vecina
+	return {
+		"position": gate_pos,
+		"rotation": best_ep.rot,
+	}
 
 ## ═══════════════════════════════════════════════════════════
 ##  CONFIRMAR

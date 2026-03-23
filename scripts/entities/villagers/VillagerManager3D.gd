@@ -37,7 +37,7 @@ var _performance_mode: bool = false # true = modo emergencia activo
 # ── MultiMesh para LOD 1 (batched rendering) ──────
 var _villager_mm: Node = null
 
-const INITIAL_VILLAGERS: int = 2  # Testing: 2 aldeanos para logs limpios
+const INITIAL_VILLAGERS: int = 10  # 10 aldeanos iniciales
 const NAMES: Array[String] = [
 	"Aldric", "Brunhild", "Conrad", "Dagmar", "Erika",
 	"Falk", "Greta", "Hans", "Ingrid", "Klaus",
@@ -419,6 +419,17 @@ func _spawn_initial_villagers() -> void:
 		# home_ref queda null → HomelessRestingState de noche (visibles en fogata)
 		if v:
 			v.home_pos = _camp_pos
+	
+	# ── DEBUG: Spawnear madera en el suelo para testing ──
+	var bm_ref = _bm if _bm else get_node_or_null("/root/Main/BuildingManager")
+	if bm_ref and bm_ref.has_method("_spawn_dropped_pile"):
+		for i in range(10):
+			var pile_pos: Vector3 = _camp_pos + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8))
+			if _world:
+				pile_pos.y = _world.get_height(pile_pos.x, pile_pos.z)
+			bm_ref._spawn_dropped_pile(pile_pos, "wood", 100)
+		if OS.is_debug_build():
+			print("[DEBUG] 🪵 1000 madera spawneada en el suelo (10×100)")
 
 
 func spawn_villager(pos: Vector3) -> CharacterBody3D:

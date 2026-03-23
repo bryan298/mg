@@ -126,6 +126,85 @@ func plan_road_route(dest: Vector3) -> void:
 		v._final_target = dest  # Solo setear cuando HAY ruta
 		# _target_pos apunta al primer waypoint, el destino real se guarda
 		v._target_pos = route[0]
+	else:
+		# Sin ruta por camino: verificar si necesitamos pasar por una puerta
+		_insert_gate_waypoint(dest)
+
+
+func _insert_gate_waypoint(dest: Vector3) -> void:
+	"""Si la ruta directa cruza una empalizada, insertar la puerta como waypoint."""
+	var bm = v._bm
+	if not bm: return
+	
+	var from_2d := Vector2(v.global_position.x, v.global_position.z)
+	var dest_2d := Vector2(dest.x, dest.z)
+	
+	# Verificar si alguna empalizada bloquea el camino directo
+	var crosses_wall: bool = false
+	for b in bm.placed_buildings:
+		if not b.active: continue
+		if b.type != "palisade": continue
+		# Extremos del muro
+		var half_w: float = 1.05
+		var dx: float = cos(b.rotation_y) * half_w
+		var dz: float = -sin(b.rotation_y) * half_w
+		var wall_a := Vector2(b.position.x - dx, b.position.z - dz)
+		var wall_b := Vector2(b.position.x + dx, b.position.z + dz)
+		if _segments_intersect(from_2d, dest_2d, wall_a, wall_b):
+			crosses_wall = true
+			break
+	
+	if not crosses_wall: return
+	
+	# Buscar la puerta más cercana al punto medio del trayecto
+	var mid := Vector3((v.global_position.x + dest.x) * 0.5, 0, (v.global_position.z + dest.z) * 0.5)
+	var best_gate_pos := Vector3.ZERO
+	var best_dist: float = 999.0
+	
+	for b in bm.placed_buildings:
+		if not b.active: continue
+		if b.type != "palisade_gate": continue
+		var d: float = Vector2(mid.x, mid.z).distance_to(Vector2(b.position.x, b.position.z))
+		if d < best_dist:
+			best_dist = d
+			best_gate_pos = b.position
+	
+	# También buscar puertas en construcción
+	for s in bm.construction_sites:
+		if s.type != "palisade_gate": continue
+		var d: float = Vector2(mid.x, mid.z).distance_to(Vector2(s.position.x, s.position.z))
+		if d < best_dist:
+			best_dist = d
+			best_gate_pos = s.position
+	
+	if best_gate_pos == Vector3.ZERO: return  # No hay puerta
+	
+	# ── Anti-loop: si ya estamos CERCA de la puerta (< 3m), ir directo al destino ──
+	# Esto evita el ciclo: llegar a puerta → re-planificar → detectar muro → volver a puerta
+	var dist_to_gate: float = Vector2(v.global_position.x, v.global_position.z).distance_to(
+		Vector2(best_gate_pos.x, best_gate_pos.z))
+	if dist_to_gate < 3.0:
+		return  # Ya estamos en la puerta, ir directo
+	
+	# Insertar puerta como waypoint
+	v._road_waypoints = [best_gate_pos]
+	v._final_target = dest
+	v._target_pos = best_gate_pos
+	if OS.is_debug_build() and v.AI_DEBUG:
+		print("[AI] %s: 🚪 Ruta via puerta (%.0f,%.0f) para llegar a destino" % [
+			v.villager_name, best_gate_pos.x, best_gate_pos.z])
+
+
+static func _segments_intersect(a1: Vector2, a2: Vector2, b1: Vector2, b2: Vector2) -> bool:
+	"""Test si dos segmentos 2D se cruzan."""
+	var d1 := a2 - a1
+	var d2 := b2 - b1
+	var cross: float = d1.x * d2.y - d1.y * d2.x
+	if abs(cross) < 0.0001: return false  # Paralelos
+	var d := b1 - a1
+	var t: float = (d.x * d2.y - d.y * d2.x) / cross
+	var u: float = (d.x * d1.y - d.y * d1.x) / cross
+	return t >= 0.0 and t <= 1.0 and u >= 0.0 and u <= 1.0
 
 
 func check_road_proximity() -> void:

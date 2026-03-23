@@ -198,9 +198,9 @@ func _ready() -> void:
 	add_to_group("villagers")
 	
 	# Colisiones: Layer 2 (aldeanos) para selección por raycast
-	# Mask 0 = no colisionar con nada (altura manejada por terrain snap)
+	# Mask 4 = solo colisionar con muros/empalizadas (layer 4 exclusiva)
 	collision_layer = 2
-	collision_mask = 0
+	collision_mask = 4
 	
 	# Configurar CharacterBody3D para terreno irregular
 	floor_max_angle = deg_to_rad(75.0) # Permitir pendientes pronunciadas
@@ -428,9 +428,9 @@ func _physics_process(delta: float) -> void:
 		velocity.x = 0
 		velocity.z = 0
 	
-	# Movimiento directo (sin move_and_slide que bloquea en pendientes)
+	# Movimiento con colisión — move_and_slide respeta muros de empalizada
 	if spd_check > 0.05:
-		global_position += Vector3(velocity.x, 0, velocity.z) * delta
+		move_and_slide()
 	
 	# Snap al terreno — fuente de verdad para la altura (cada frame)
 	if _world and _world.has_method("get_height"):

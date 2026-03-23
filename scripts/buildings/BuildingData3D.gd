@@ -78,8 +78,20 @@ const CATALOG: Dictionary = {
 	"palisade": {
 		"name": "Empalizada", "icon": "🪵", "cost": {"wood": 8},
 		"provides": {"wall_hp": 80}, "storage": {},
-		"color": Color(0.45, 0.32, 0.18), "workers": 0, "max_count": 20,
+		"color": Color(0.45, 0.32, 0.18), "workers": 0, "max_count": 200,
 		"is_wall": true,
+	},
+	"palisade_post": {
+		"name": "Poste", "icon": "🪵", "cost": {"wood": 4},
+		"provides": {"wall_hp": 40}, "storage": {},
+		"color": Color(0.35, 0.24, 0.12), "workers": 0, "max_count": 200,
+		"is_wall": true,
+	},
+	"palisade_gate": {
+		"name": "Puerta", "icon": "🚪", "cost": {"wood": 12},
+		"provides": {"wall_hp": 60}, "storage": {},
+		"color": Color(0.42, 0.30, 0.16), "workers": 0, "max_count": 4,
+		"is_wall": true, "is_gate": true,
 	},
 	"sawmill": {
 		"name": "Aserradero", "icon": "🪚", "cost": {"wood": 15, "stone": 5},
@@ -113,9 +125,9 @@ static func get_building(btype: String) -> Dictionary:
 	return CATALOG.get(btype, {})
 
 static func get_buildable() -> Array:
-	"""Edificios que el jugador puede construir (excluye camp)."""
+	"""Edificios que el jugador puede construir (excluye internos)."""
 	var result: Array = []
 	for key in CATALOG:
-		if key == "camp": continue
+		if key in ["camp", "palisade_post"]: continue
 		result.append(key)
 	return result

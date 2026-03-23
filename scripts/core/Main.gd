@@ -130,6 +130,16 @@ func _ready() -> void:
 	if alarm and alarm.has_method("initialize"):
 		alarm.initialize()
 	
+	# 7.5. Inicializar GateController (controla puertas de empalizada)
+	var gate_ctrl = get_node_or_null("GateController")
+	if not gate_ctrl:
+		var GateScript = load("res://scripts/buildings/GateController.gd")
+		if GateScript:
+			gate_ctrl = Node.new()
+			gate_ctrl.set_script(GateScript)
+			gate_ctrl.name = "GateController"
+			add_child(gate_ctrl)
+	
 	# 8. Ocultar pantalla de carga
 	var lo = get_node_or_null("/root/LoadingOverlay")
 	if lo:

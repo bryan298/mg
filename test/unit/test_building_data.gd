@@ -36,8 +36,9 @@ func test_camp_is_not_buildable() -> void:
 
 func test_all_non_camp_are_buildable() -> void:
 	var buildable: Array = BuildingData3D.get_buildable()
+	var excluded: Array = ["camp", "palisade_post"]  # Internos, no construibles directamente
 	for btype in BuildingData3D.CATALOG:
-		if btype == "camp": continue
+		if btype in excluded: continue
 		assert_has(buildable, btype,
 			"%s debería ser construible" % btype)
 

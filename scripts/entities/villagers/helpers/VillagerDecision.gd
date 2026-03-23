@@ -113,7 +113,7 @@ func decide_action() -> void:
 				v._change_state(WatchmanState.new(v))
 				v._idle_time = 0.0
 				return
-		# else: necesidades bajas o fuera de turno — CAER a P2/P3/P4.5
+		# else: necesidades bajas o fuera de turno — NO caer a prioridades inferiores
 		# NO retornar aquí (causaba loop infinito de decide_action)
 	
 	# El inventario se PRESERVA siempre — los estados manejan re-entrada con inventario

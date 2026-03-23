@@ -14,6 +14,10 @@ const MODEL_GRANARY: String = "res://assets/buildings/granary.glb"
 const MODEL_FORAGER: String = "res://assets/buildings/forager_hut.glb"
 const MODEL_HUT: String = "res://assets/buildings/hut.glb"
 const MODEL_MINER_HUT: String = "res://assets/buildings/miner_hut.glb"
+const MODEL_PALISADE: String = "res://assets/buildings/palisade.glb"
+const MODEL_PALISADE_DESTROYED: String = "res://assets/buildings/palisade_destroyed.glb"
+const MODEL_PALISADE_POST: String = "res://assets/buildings/palisade_post.glb"
+const MODEL_PALISADE_GATE: String = "res://assets/buildings/palisade_gate.glb"
 
 
 static func create_building_visual(btype: String, pos: Vector3, data: Dictionary) -> Node3D:
@@ -65,7 +69,20 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 		"watchtower":
 			make_watchtower(root)
 		"palisade":
-			make_palisade(root)
+			_try_load_model(root, MODEL_PALISADE, 1.0)
+			if root.get_child_count() == 0:
+				make_palisade(root)
+			_add_palisade_collision(root)
+		"palisade_post":
+			_try_load_model(root, MODEL_PALISADE_POST, 1.0)
+			if root.get_child_count() == 0:
+				_make_fallback_post(root)  # Cilindro procedural como fallback
+			_add_palisade_collision(root)
+		"palisade_gate":
+			_try_load_model(root, MODEL_PALISADE_GATE, 1.0)
+			if root.get_child_count() == 0:
+				make_palisade_gate_fallback(root)
+			_add_gate_collision(root)
 		_:
 			make_house(root, data.get("color", Color(0.5, 0.5, 0.5)))
 	
@@ -530,55 +547,65 @@ static func make_watchtower(parent: Node3D) -> void:
 
 
 static func make_palisade(parent: Node3D) -> void:
-	"""Empalizada: muralla de troncos afilados estilo fortaleza medieval."""
+	"""Empalizada: muro sólido de madera con puntas afiladas arriba."""
 	var wood_color := Color(0.42, 0.30, 0.16)
 	var dark_wood := Color(0.32, 0.22, 0.10)
-	
-	# 10 troncos verticales gruesos y altos con punta afilada
-	var num_logs: int = 10
 	var section_width: float = 2.0
-	var spacing: float = section_width / float(num_logs - 1)
 	
-	for i in range(num_logs):
-		var trunk := MeshInstance3D.new()
-		var lm := CylinderMesh.new()
-		# Variación de altura para look orgánico (como la imagen)
-		var h_var: float = randf_range(-0.15, 0.15)
-		var log_height: float = 2.8 + h_var
-		var log_radius: float = 0.14 + randf_range(-0.02, 0.02)
-		lm.top_radius = 0.0       # Punta afilada
-		lm.bottom_radius = log_radius
-		lm.height = log_height
-		lm.radial_segments = 6
-		trunk.mesh = lm
-		var x_pos: float = -section_width / 2.0 + i * spacing
-		trunk.position = Vector3(x_pos, log_height / 2.0, 0)
-		# Leve inclinación aleatoria (natural)
-		trunk.rotation.z = randf_range(-0.03, 0.03)
-		trunk.rotation.x = randf_range(-0.02, 0.02)
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = wood_color.darkened(randf_range(0, 0.2))
-		mat.roughness = 0.85
-		trunk.material_override = mat
-		parent.add_child(trunk)
+	# ── Cuerpo sólido del muro (caja de madera) ──
+	var wall := MeshInstance3D.new()
+	var wm := BoxMesh.new()
+	wm.size = Vector3(section_width + 0.1, 2.2, 0.28)
+	wall.mesh = wm
+	wall.position = Vector3(0, 1.1, 0)
+	var w_mat := StandardMaterial3D.new()
+	w_mat.albedo_color = wood_color
+	w_mat.roughness = 0.85
+	wall.material_override = w_mat
+	parent.add_child(wall)
 	
-	# 2 travesaños horizontales gruesos (refuerzo interior)
-	for y_pos in [0.7, 1.8]:
+	# ── Puntas afiladas sobresaliendo arriba ──
+	var num_tips: int = 8
+	var tip_spacing: float = section_width / float(num_tips - 1)
+	for i in range(num_tips):
+		var tip := MeshInstance3D.new()
+		var tm := CylinderMesh.new()
+		var h_var: float = randf_range(-0.08, 0.08)
+		tm.top_radius = 0.0
+		tm.bottom_radius = 0.11 + randf_range(-0.015, 0.015)
+		tm.height = 0.6 + h_var
+		tm.radial_segments = 5
+		tip.mesh = tm
+		tip.position = Vector3(
+			-section_width / 2.0 + i * tip_spacing,
+			2.2 + (0.6 + h_var) / 2.0,
+			0
+		)
+		# Leve inclinación natural
+		tip.rotation.z = randf_range(-0.04, 0.04)
+		var t_mat := StandardMaterial3D.new()
+		t_mat.albedo_color = wood_color.darkened(randf_range(0, 0.15))
+		t_mat.roughness = 0.85
+		tip.material_override = t_mat
+		parent.add_child(tip)
+	
+	# ── 2 travesaños horizontales (refuerzo trasero) ──
+	for y_pos in [0.6, 1.6]:
 		var beam := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = Vector3(section_width + 0.2, 0.12, 0.12)
 		beam.mesh = bm
-		beam.position = Vector3(0, y_pos, -0.08)
+		beam.position = Vector3(0, y_pos, -0.18)
 		var b_mat := StandardMaterial3D.new()
 		b_mat.albedo_color = dark_wood.lightened(0.05)
 		b_mat.roughness = 0.9
 		beam.material_override = b_mat
 		parent.add_child(beam)
 	
-	# Base/cimiento: tronco horizontal en el suelo
+	# ── Base/cimiento ──
 	var base := MeshInstance3D.new()
 	var base_mesh := BoxMesh.new()
-	base_mesh.size = Vector3(section_width + 0.3, 0.1, 0.25)
+	base_mesh.size = Vector3(section_width + 0.15, 0.1, 0.30)
 	base.mesh = base_mesh
 	base.position = Vector3(0, 0.05, 0)
 	var base_mat := StandardMaterial3D.new()
@@ -586,6 +613,41 @@ static func make_palisade(parent: Node3D) -> void:
 	base_mat.roughness = 0.95
 	base.material_override = base_mat
 	parent.add_child(base)
+
+
+static func _make_fallback_post(parent: Node3D) -> void:
+	"""Poste procedural (fallback si no hay palisade_post.glb)."""
+	var wood_color := Color(0.35, 0.24, 0.12)
+	
+	# ── Tronco vertical grueso ──
+	var trunk := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.13
+	cm.bottom_radius = 0.16
+	cm.height = 2.7
+	cm.radial_segments = 8
+	trunk.mesh = cm
+	trunk.position = Vector3(0, 1.35, 0)
+	var t_mat := StandardMaterial3D.new()
+	t_mat.albedo_color = wood_color
+	t_mat.roughness = 0.90
+	trunk.material_override = t_mat
+	parent.add_child(trunk)
+	
+	# ── Punta afilada ──
+	var tip := MeshInstance3D.new()
+	var tm := CylinderMesh.new()
+	tm.top_radius = 0.0
+	tm.bottom_radius = 0.13
+	tm.height = 0.5
+	tm.radial_segments = 8
+	tip.mesh = tm
+	tip.position = Vector3(0, 2.7 + 0.25, 0)
+	var tip_mat := StandardMaterial3D.new()
+	tip_mat.albedo_color = Color(0.52, 0.40, 0.22)
+	tip_mat.roughness = 0.78
+	tip.material_override = tip_mat
+	parent.add_child(tip)
 
 
 ## ═══════════════════════════════════════════════════════════
@@ -702,3 +764,185 @@ static func remove_scaffolding(parent: Node3D) -> void:
 	var scaffold = parent.get_node_or_null("Scaffolding")
 	if scaffold:
 		scaffold.queue_free()
+
+
+## ═══════════════════════════════════════════════════════════
+##  COLISIÓN Y DESTRUCCIÓN DE EMPALIZADAS
+## ═══════════════════════════════════════════════════════════
+
+static func _add_palisade_collision(parent: Node3D) -> void:
+	"""Agregar colisión física a la empalizada (bloquea aldeanos/entidades)."""
+	var body := StaticBody3D.new()
+	body.name = "PalisadeCollision"
+	# Collision layer 4 = muros/empalizadas (capa exclusiva)
+	body.collision_layer = 4
+	body.collision_mask = 0  # No detecta a otros, solo bloquea
+	
+	var shape := CollisionShape3D.new()
+	shape.name = "WallShape"
+	var box := BoxShape3D.new()
+	# Dimensiones reforzadas: 2.5m ancho (cubre huecos en curvas) × 3.0m alto × 0.8m grosor (impenetrable)
+	box.size = Vector3(2.5, 3.0, 0.8)
+	shape.shape = box
+	shape.position = Vector3(0, 1.5, 0)  # Centro vertical del muro
+	
+	body.add_child(shape)
+	parent.add_child(body)
+
+
+static func destroy_palisade(parent: Node3D) -> void:
+	"""Reemplazar empalizada intacta por modelo destruido y quitar colisión."""
+	# 1. Quitar colisión (ya pueden pasar entidades)
+	var collision = parent.get_node_or_null("PalisadeCollision")
+	if collision:
+		collision.queue_free()
+	
+	# 2. Quitar modelo intacto (todos los hijos excepto Label y UI)
+	var children_to_remove: Array = []
+	for child in parent.get_children():
+		if child.name == "PalisadeCollision": continue  # ya freed
+		if child is Label3D: continue  # mantener etiqueta
+		if child.name == "ProgressUI": continue
+		children_to_remove.append(child)
+	
+	for child in children_to_remove:
+		child.queue_free()
+	
+	# 3. Cargar modelo destruido
+	if not _model_cache.has(MODEL_PALISADE_DESTROYED):
+		if ResourceLoader.exists(MODEL_PALISADE_DESTROYED):
+			_model_cache[MODEL_PALISADE_DESTROYED] = load(MODEL_PALISADE_DESTROYED)
+		else:
+			_model_cache[MODEL_PALISADE_DESTROYED] = null
+	
+	var packed: PackedScene = _model_cache.get(MODEL_PALISADE_DESTROYED)
+	if packed:
+		var destroyed_model: Node3D = packed.instantiate()
+		destroyed_model.name = "DestroyedModel"
+		parent.add_child(destroyed_model)
+	else:
+		# Fallback: cubo oscuro si no hay modelo
+		var fallback := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(2.0, 0.3, 0.3)
+		fallback.mesh = mesh
+		fallback.position = Vector3(0, 0.15, 0)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.2, 0.15, 0.08)
+		mat.roughness = 0.95
+		fallback.material_override = mat
+		fallback.name = "DestroyedModel"
+		parent.add_child(fallback)
+	
+	# 4. Actualizar etiqueta
+	var lbl: Label3D = null
+	for child in parent.get_children():
+		if child is Label3D:
+			lbl = child
+			break
+	if lbl:
+		lbl.text = "💀 Empalizada (destruida)"
+		lbl.position.y = 1.5
+		lbl.modulate = Color(0.8, 0.3, 0.2, 0.7)
+
+
+## ═══════════════════════════════════════════════════════════
+##  PUERTA DE EMPALIZADA
+## ═══════════════════════════════════════════════════════════
+
+static func make_palisade_gate_fallback(parent: Node3D) -> void:
+	"""Puerta fallback procedural (si no hay palisade_gate.glb)."""
+	var wood_color := Color(0.42, 0.30, 0.16)
+	var dark_wood := Color(0.32, 0.22, 0.10)
+	
+	# 2 postes verticales (marco)
+	for side in [-1.0, 1.0]:
+		var post := MeshInstance3D.new()
+		var pm := CylinderMesh.new()
+		pm.top_radius = 0.16
+		pm.bottom_radius = 0.20
+		pm.height = 2.8
+		pm.radial_segments = 6
+		post.mesh = pm
+		post.position = Vector3(side * 1.2, 1.4, 0)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = wood_color
+		post.material_override = mat
+		parent.add_child(post)
+		
+		# Punta
+		var tip := MeshInstance3D.new()
+		var tm := CylinderMesh.new()
+		tm.top_radius = 0.0
+		tm.bottom_radius = 0.14
+		tm.height = 0.5
+		tm.radial_segments = 6
+		tip.mesh = tm
+		tip.position = Vector3(side * 1.2, 3.05, 0)
+		tip.material_override = _cached_mat(Color(0.58, 0.45, 0.25))
+		parent.add_child(tip)
+	
+	# Travesaño superior (dintel)
+	var lintel := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(2.8, 0.14, 0.14)
+	lintel.mesh = lm
+	lintel.position = Vector3(0, 2.5, 0)
+	lintel.material_override = _cached_mat(dark_wood)
+	parent.add_child(lintel)
+	
+	# Hojas de puerta (2 rectángulos de madera)
+	for side_idx in [-1.0, 1.0]:
+		var leaf := MeshInstance3D.new()
+		var leaf_mesh := BoxMesh.new()
+		leaf_mesh.size = Vector3(1.0, 2.2, 0.12)
+		leaf.mesh = leaf_mesh
+		leaf.position = Vector3(side_idx * 0.55, 1.1, 0)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = wood_color.lightened(0.05)
+		leaf.material_override = mat
+		parent.add_child(leaf)
+
+
+static func _add_gate_collision(parent: Node3D) -> void:
+	"""Colisión para la puerta. Se desactiva completamente cuando se abre."""
+	var body := StaticBody3D.new()
+	body.name = "GateCollision"
+	body.collision_layer = 4  # Misma capa que empalizadas
+	body.collision_mask = 0
+	
+	var shape := CollisionShape3D.new()
+	shape.name = "GateShape"
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.4, 3.0, 0.8)
+	shape.shape = box
+	shape.position = Vector3(0, 1.5, 0)
+	
+	body.add_child(shape)
+	parent.add_child(body)
+
+
+static func set_gate_collision_enabled(parent: Node3D, enabled: bool) -> void:
+	"""Activar/desactivar TODA la colisión de la puerta (layer + shape disabled)."""
+	var body = parent.get_node_or_null("GateCollision")
+	if body:
+		body.collision_layer = 4 if enabled else 0  # Layer 4 = muros
+		# También desactivar/activar la shape para que no bloquee nada
+		var shape = body.get_node_or_null("GateShape")
+		if shape:
+			shape.disabled = not enabled
+
+
+static func find_gate_animation_player(parent: Node3D) -> AnimationPlayer:
+	"""Buscar AnimationPlayer dentro del modelo .glb de la puerta (recursivo)."""
+	return _find_anim_player_recursive(parent)
+
+
+static func _find_anim_player_recursive(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node
+	for child in node.get_children():
+		var result := _find_anim_player_recursive(child)
+		if result:
+			return result
+	return null

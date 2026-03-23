@@ -138,7 +138,7 @@ func test_season_names_match_food_spoil_keys() -> void:
 
 func test_limited_buildings_have_max_count() -> void:
 	var limited: Array = ["storehouse", "lumberjack", "miner_hut", "forager", "farm",
-		"barracks", "watchtower", "palisade", "charcoal_kiln", "sawmill", "smelter"]
+		"barracks", "watchtower", "palisade", "palisade_gate", "charcoal_kiln", "sawmill", "smelter"]
 	for btype in limited:
 		var data: Dictionary = BuildingData3D.CATALOG[btype]
 		assert_has(data, "max_count",

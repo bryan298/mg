@@ -596,7 +596,7 @@ func _arrived() -> bool:
 ##  EMPALIZADAS — Detección y destrucción
 ## ═══════════════════════════════════════════════════════════
 
-func _find_palisade_blocking() -> Dictionary:
+func _find_palisade_blocking():
 	"""Buscar empalizada cercana en la dirección de movimiento.
 	OPT-3: usa distancia cuadrática para evitar sqrt por cada edificio."""
 	if not _bm: return {}
@@ -604,7 +604,7 @@ func _find_palisade_blocking() -> Dictionary:
 	var pz: float = global_position.z
 	var detect_sq: float = 36.0  # 6.0^2
 	for b in _bm.placed_buildings:
-		if b.type != "palisade": continue
+		if b.type != "palisade" and b.type != "palisade_post": continue
 		if not b.active: continue
 		var bpos: Vector3 = b.position
 		var dx: float = bpos.x - px

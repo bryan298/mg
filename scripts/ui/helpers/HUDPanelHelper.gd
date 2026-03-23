@@ -152,6 +152,9 @@ func show_building_info(building) -> void:
 		# Botón de guardia nocturna (solo torre vigía)
 		if building.type == "watchtower" and building.active:
 			_build_night_guard_button(building)
+		# Botón de Abrir/Cerrar puerta
+		if building.type == "palisade_gate" and building.active:
+			_build_gate_toggle_button(building)
 		# Botón de demolición
 		_build_demolish_button(building)
 
@@ -1443,3 +1446,82 @@ func show_generic_info(text: String) -> void:
 		close_btn.text = "✕ Cerrar"
 		close_btn.pressed.connect(func(): h._villager_panel.visible = false; h._panel_visible = false)
 		h._inv_container.add_child(close_btn)
+
+
+## ═══════════════════════════════════════════════════════════
+##  PUERTA DE EMPALIZADA — Botón Abrir/Cerrar
+## ═══════════════════════════════════════════════════════════
+
+func _build_gate_toggle_button(building) -> void:
+	"""Crear botón para abrir/cerrar la puerta manualmente."""
+	var gate_ctrl = h.get_node_or_null("/root/Main/GateController")
+	if not gate_ctrl: return
+	
+	var is_open: bool = gate_ctrl.is_gate_open(building)
+	
+	# Separador
+	var sep := HSeparator.new()
+	sep.add_theme_color_override("separator", Color(0.4, 0.35, 0.2, 0.5))
+	h._inv_container.add_child(sep)
+	
+	# Estado actual
+	var state_lbl := Label.new()
+	state_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	state_lbl.add_theme_font_size_override("font_size", 12)
+	if is_open:
+		state_lbl.text = "🚪 Estado: ABIERTA"
+		state_lbl.add_theme_color_override("font_color", Color(0.4, 0.9, 0.4))
+	else:
+		state_lbl.text = "🚪 Estado: CERRADA"
+		state_lbl.add_theme_color_override("font_color", Color(0.95, 0.45, 0.3))
+	h._inv_container.add_child(state_lbl)
+	
+	# Botón grande de Abrir/Cerrar
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(0, 36)
+	btn.add_theme_font_size_override("font_size", 13)
+	
+	var btn_style := StyleBoxFlat.new()
+	btn_style.set_corner_radius_all(8)
+	btn_style.set_border_width_all(2)
+	btn_style.content_margin_left = 10
+	btn_style.content_margin_right = 10
+	btn_style.content_margin_top = 6
+	btn_style.content_margin_bottom = 6
+	
+	var hover_style := btn_style.duplicate()
+	
+	if is_open:
+		# Puerta abierta → botón para CERRAR (rojo)
+		btn.text = "🔒 Cerrar Puerta"
+		btn_style.bg_color = Color(0.25, 0.08, 0.05, 0.95)
+		btn_style.border_color = Color(0.8, 0.3, 0.2, 0.8)
+		btn.add_theme_color_override("font_color", Color(1.0, 0.6, 0.5))
+		hover_style.bg_color = Color(0.35, 0.12, 0.08, 1.0)
+		hover_style.border_color = Color(1.0, 0.4, 0.3, 1.0)
+	else:
+		# Puerta cerrada → botón para ABRIR (verde)
+		btn.text = "🔓 Abrir Puerta"
+		btn_style.bg_color = Color(0.08, 0.20, 0.05, 0.95)
+		btn_style.border_color = Color(0.3, 0.7, 0.2, 0.8)
+		btn.add_theme_color_override("font_color", Color(0.6, 1.0, 0.5))
+		hover_style.bg_color = Color(0.12, 0.30, 0.08, 1.0)
+		hover_style.border_color = Color(0.4, 0.9, 0.3, 1.0)
+	
+	btn.add_theme_stylebox_override("normal", btn_style)
+	btn.add_theme_stylebox_override("hover", hover_style)
+	
+	btn.pressed.connect(_on_gate_toggle.bind(building))
+	h._inv_container.add_child(btn)
+
+
+func _on_gate_toggle(building) -> void:
+	"""Callback: jugador quiere abrir/cerrar la puerta."""
+	var gate_ctrl = h.get_node_or_null("/root/Main/GateController")
+	if not gate_ctrl: return
+	
+	gate_ctrl.toggle_gate(building)
+	
+	# Refrescar panel para actualizar el botón
+	if h._selected_building != null:
+		show_building_info(h._selected_building)

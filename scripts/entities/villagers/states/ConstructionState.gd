@@ -324,10 +324,12 @@ func physics_update(delta: float) -> VillagerState:
 
 ## H-09 FIX: Método centralizado para abandonar entrega de recurso
 ## Usado por: abandono por horario y exit()
+## PRESERVA inventario — solo resetea estado de acarreo, nunca borra inventory
 func _abandon_delivery() -> void:
 	if _carrying_res == "": return
 	if _bm and _bm.has_method("unreserve_resource"):
 		_bm.unreserve_resource(_site, _carrying_res, _carry_amount)
+	# PRESERVA: inventario se mantiene intacto para re-entrega posterior
 	_carrying_res = ""
 	_carry_amount = 0
 	_picked_up = false

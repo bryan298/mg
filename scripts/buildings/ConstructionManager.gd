@@ -237,6 +237,21 @@ func _complete_construction(site) -> void:
 		print("[Build] ✅ %s COMPLETO en (%.0f, %.0f) active=%s" % [
 			data.get("name", site.type), site.position.x, site.position.z, str(building.active)])
 	
+	# ── Invalidar NavMesh para muros (los aldeanos no pueden atravesarlos) ──
+	# Las puertas NO se invalidan: son puntos de paso
+	if site.type in ["palisade", "palisade_post"] and site.type != "palisade_gate":
+		var nav_gen = bm.get_node_or_null("/root/Main/NavMeshGenerator")
+		if nav_gen and nav_gen.has_method("invalidate_area"):
+			# Radio basado en el tipo: palisade = más ancha, post = más angosto
+			var nav_radius: float = 1.5 if site.type == "palisade" else 0.5
+			nav_gen.invalidate_area(site.position, nav_radius)
+	
+	# ── Puerta: abrir visualmente al completar construcción ──
+	if site.type == "palisade_gate":
+		var gate_ctrl = bm.get_node_or_null("/root/Main/GateController")
+		if gate_ctrl and gate_ctrl.has_method("open_gate"):
+			gate_ctrl.open_gate(building)
+	
 	# Auto-asignar trabajador si el edificio requiere workers
 	var workers_needed: int = final_data.get("workers", 0)
 	if workers_needed > 0 and final_data.has("job_type"):

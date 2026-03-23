@@ -1,0 +1,1490 @@
+Godot Engine v4.6.1.stable.official.14d19694e - https://godotengine.org
+
+cmd : WARNING: res://addons/gut/gui/GutSceneTheme.tres:3 - ext_resource, invalid UID: 
+uid://c6c7gnx36opr0 - using text path instead: 
+res://addons/gut/fonts/AnonymousPro-Regular.ttf
+En lÌnea: 1 Car·cter: 1
++ cmd /c """C:\Users\bryan\Downloads\Godot_v4.6.1-stable_win64.exe\Godo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (WARNING: res://...Pro-Regular.ttf:String) [],  
+   RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+   at: load (scene/resources/resource_format_text.cpp:500)
+   GDScript backtrace (most recent call first):
+       [0] @static_initializer (res://addons/gut/utils.gd:62)
+       [1] _static_init (res://addons/gut/gut_loader.gd:40)
+       [2] @static_initializer (res://addons/gut/gut_loader.gd:1)
+       [3] _init (res://addons/gut/gut_cmdln.gd:24)
+WARNING: res://addons/gut/gui/NormalGui.tscn:5 - ext_resource, invalid UID: 
+uid://bnh0lslf4yh87 - using text path instead: 
+res://addons/gut/fonts/CourierPrime-Regular.ttf
+   at: load (scene/resources/resource_format_text.cpp:500)
+   GDScript backtrace (most recent call first):
+       [0] @static_initializer (res://addons/gut/utils.gd:62)
+       [1] _static_init (res://addons/gut/gut_loader.gd:40)
+       [2] @static_initializer (res://addons/gut/gut_loader.gd:1)
+       [3] _init (res://addons/gut/gut_cmdln.gd:24)
+WARNING: res://addons/gut/gui/MinGui.tscn:4 - ext_resource, invalid UID: 
+uid://bnh0lslf4yh87 - using text path instead: 
+res://addons/gut/fonts/CourierPrime-Regular.ttf
+   at: load (scene/resources/resource_format_text.cpp:500)
+   GDScript backtrace (most recent call first):
+       [0] @static_initializer (res://addons/gut/utils.gd:62)
+       [1] _static_init (res://addons/gut/gut_loader.gd:40)
+       [2] @static_initializer (res://addons/gut/gut_loader.gd:1)
+       [3] _init (res://addons/gut/gut_cmdln.gd:24)
+---  GUT  ---
+[1m[INFO]:  [0musing [C:/Users/bryan/AppData/Roaming/Godot/app_userdata/Medieval Village 3D] for temporary output.
+Godot version:  4.6.1
+GUT version:  9.6.0
+[4m
+
+res://test/unit/test_alarm_system.gd
+[0m* test_alarm_inactive_by_default
+* test_threats_empty_by_default
+* test_timer_zero_by_default
+* test_scan_interval
+* test_auto_detect_range
+* test_clear_delay
+* test_manual_alarm_key
+* test_get_threat_count_empty
+* test_get_militia_count_without_vm
+* test_get_militia_slots_without_bm
+* test_serialize_format
+* test_serialize_values
+* test_deserialize_resets_alarm
+* test_deserialize_with_empty_dict
+* test_serialize_roundtrip_always_resets
+* test_auto_detect_covers_watchtower_range
+* test_clear_delay_positive
+* test_clear_delay_not_too_long
+* test_scan_interval_positive
+* test_scan_interval_not_too_slow
+[1m20/20 passed.
+[0m[4m
+
+res://test/unit/test_bandit_raids.gd
+[0m* test_bandit_manager_exists
+* test_bandit_script_exists
+* test_grace_period
+* test_warning_time
+* test_day_length
+* test_map_edge_margin
+* test_wave_config_has_4_phases
+* test_wave_config_phase1_fields
+* test_wave_config_phases_cover_all_days
+* test_wave_config_difficulty_increases
+* test_wave_config_weapons_grow
+* test_early_phase_only_clubs
+* test_last_phase_has_bow
+* test_last_phase_max_day_covers_endgame
+* test_config_day_1_returns_phase1
+* test_config_day_6_is_phase1
+* test_config_day_20_is_phase2
+* test_config_day_40_is_phase3
+* test_config_day_100_is_phase4
+* test_health_scaling_wave_1
+* test_health_scaling_wave_10
+* test_default_wave_count
+* test_default_active_bandits_empty
+* test_default_day_count
+* test_serialize_format
+* test_deserialize_restores_state
+[Bandidos] ≠Éˆ‰ Restauradas 5 oleadas, 0 bandidos activos
+* test_serialize_roundtrip
+[Bandidos] ≠Éˆ‰ Restauradas 7 oleadas, 0 bandidos activos
+* test_on_day_changed_updates_day_count
+* test_get_bandit_count
+* test_first_wave_timer
+* test_interval_per_phase
+[1m31/31 passed.
+[0m[4m
+
+res://test/unit/test_build_placement.gd
+[0m* test_camp_not_in_buildable_list
+* test_buildable_count
+* test_all_buildable_have_valid_cost
+* test_all_buildable_have_name
+* test_all_buildable_have_icon
+* test_road_is_free
+* test_palisade_has_wall_hp
+* test_palisade_is_wall
+* test_palisade_high_max_count
+* test_housing_buildings_provide_housing
+* test_housing_progression
+* test_cost_progression
+* test_work_buildings_have_job_type
+* test_work_buildings_have_workers
+* test_work_buildings_have_work_radius
+* test_sawmill_recipe
+* test_charcoal_kiln_recipe
+* test_smelter_recipe
+* test_production_craft_times_positive
+* test_production_input_output_no_overlap
+* test_storehouse_has_high_capacity
+* test_camp_has_initial_storage
+* test_barracks_provides_militia_slots
+* test_watchtower_provides_detection
+* test_get_building_nonexistent_returns_empty
+* test_get_building_valid_returns_data
+[1m26/26 passed.
+[0m[4m
+
+res://test/unit/test_building_data.gd
+[0m* test_catalog_has_camp
+* test_all_buildings_have_required_fields
+* test_all_costs_use_valid_resource_types
+* test_camp_is_not_buildable
+* test_all_non_camp_are_buildable
+* test_get_building_returns_data
+* test_get_building_invalid_returns_empty
+* test_camp_has_storage
+* test_storehouse_stores_wood_and_stone
+* test_granary_stores_food
+* test_building_instance_from_dict
+* test_building_instance_to_dict_roundtrip
+* test_building_instance_has_method
+* test_building_instance_is_empty
+* test_wall_hp_has_check
+* test_job_buildings_have_job_type
+* test_job_buildings_have_work_radius
+* test_production_buildings_have_job_type
+* test_production_buildings_have_recipe
+* test_production_buildings_no_work_radius
+* test_production_buildings_have_max_count
+* test_house_has_storage_for_essentials
+* test_house_provides_housing
+[1m23/23 passed.
+[0m[4m
+
+res://test/unit/test_building_queries.gd
+[0m* test_nearest_building_single
+* test_nearest_building_picks_closest
+* test_nearest_building_by_type
+* test_nearest_building_skips_inactive
+* test_nearest_returns_null_empty
+* test_has_well_true
+* test_has_well_false_empty
+* test_has_well_false_inactive
+* test_get_well_pos
+* test_get_well_pos_none
+* test_housing_cap_single_hut
+* test_housing_cap_multiple_houses
+* test_housing_cap_zero_no_buildings
+* test_housing_cap_ignores_inactive
+* test_get_built_types
+* test_get_built_types_empty
+* test_get_all_buildings_active
+* test_get_camp_pos
+* test_get_camp_pos_fallback
+* test_get_building_at_close
+* test_get_building_at_too_far
+[1m21/21 passed.
+[0m[4m
+
+res://test/unit/test_building_serializer.gd
+[0m* test_serialize_plot_data_corners
+* test_serialize_plot_data_house_pos
+* test_serialize_plot_data_front_dir
+* test_deserialize_plot_data_corners
+* test_deserialize_plot_data_house_pos
+* test_serialize_deserialize_roundtrip
+* test_empty_plot_data
+[1m7/7 passed.
+[0m[4m
+
+res://test/unit/test_camera_terrain_clipping.gd
+[0m* test_camera_has_terrain_clearance_constant
+* test_camera_terrain_clearance_is_positive
+* test_camera_stores_world_reference
+[1m3/3 passed.
+[0m[4m
+
+res://test/unit/test_charcoal_kiln.gd
+[0m* test_charcoal_kiln_exists_in_catalog
+* test_charcoal_kiln_name
+* test_charcoal_kiln_icon
+* test_charcoal_kiln_cost
+* test_charcoal_kiln_storage
+* test_charcoal_kiln_max_workers
+* test_charcoal_kiln_max_count
+* test_charcoal_kiln_job_type
+* test_charcoal_kiln_has_crafting_recipe
+* test_charcoal_kiln_recipe_input
+* test_charcoal_kiln_recipe_output
+* test_charcoal_kiln_craft_time
+* test_charcoal_burner_job_registered
+* test_charcoal_burner_tool_none
+* test_charcoal_burner_state_exists
+* test_charcoal_burner_state_constants
+* test_recipe_balance
+* test_charcoal_kiln_is_buildable
+* test_charcoal_kiln_has_no_work_radius
+* test_charcoal_kiln_color_defined
+* test_storehouse_stores_charcoal
+* test_storehouse_accepts_charcoal
+[33m    1 Orphans[0m
+[33m        * [<Node#166127996846>][0m
+* test_camp_does_not_accept_charcoal
+[33m    1 Orphans[0m
+[33m        * [<Node#166228660146>][0m
+* test_granary_does_not_accept_charcoal
+[33m    1 Orphans[0m
+[33m        * [<Node#166329323446>][0m
+* test_house_does_not_accept_charcoal
+[33m    1 Orphans[0m
+[33m        * [<Node#166429986746>][0m
+* test_stockpile_threshold
+* test_wood_cap_matches_catalog
+* test_carry_amount_divides_stockpile
+* test_batches_per_stockpile
+* test_craft_state_enums_exist
+* test_production_rate_reasonable
+* test_find_storage_only_storehouse
+* test_sawyer_find_storage_only_storehouse
+* test_craft_states_not_schedule_protected
+* test_sawmill_has_no_work_radius
+* test_smelter_has_no_work_radius
+* test_charcoal_state_enum_crafting
+* test_charcoal_transport_phases_exist
+* test_charcoal_transport_only_storehouse
+* test_charcoal_deposit_picks_up_wood
+* test_charcoal_full_triggers_transport
+[33m4 orphans[0m
+[1m41/41 passed.
+[0m[4m
+
+res://test/unit/test_combat_data.gd
+[0m* test_all_weapons_have_required_fields
+* test_fists_always_available
+* test_weapon_damage_positive
+* test_weapon_range_positive
+* test_sword_stronger_than_fists
+* test_bow_is_ranged
+* test_all_armors_have_required_fields
+* test_none_armor_no_penalty
+* test_chainmail_better_than_leather
+* test_heavier_armor_more_penalty
+* test_minimum_damage_is_one
+* test_critical_doubles_base
+* test_armor_reduces_damage
+* test_attack_cooldown_fists
+* test_attack_cooldown_bow
+* test_get_weapon_range
+* test_invalid_weapon_falls_back_to_fists
+* test_speed_no_armor
+* test_speed_leather
+* test_speed_chainmail
+* test_available_weapons_no_buildings
+* test_available_weapons_with_barracks
+* test_available_armors_no_buildings
+* test_available_armors_with_barracks
+* test_best_weapon_no_buildings
+* test_best_weapon_with_barracks
+* test_best_armor_with_blacksmith
+* test_weapon_names
+* test_armor_names
+[1m29/29 passed.
+[0m[4m
+
+res://test/unit/test_construction_manager.gd
+[0m* test_deliver_resource_increments
+* test_all_delivered_transitions_to_building
+* test_build_progress_clamps_to_one
+* test_build_progress_only_in_building_state
+* test_reserve_resource
+* test_unreserve_resource
+* test_unreserve_never_negative
+* test_cancel_sets_state
+* test_cancel_clears_builders
+* test_max_builders_clamps
+* test_building_cost_all_types_have_cost
+* test_building_cost_positive_values
+[1m12/12 passed.
+[0m[4m
+
+res://test/unit/test_construction_max_builders.gd
+[0m* test_builder_registered_immediately_in_enter
+* test_walk_to_build_does_not_re_register
+* test_deliver_to_build_transition_registers_builder
+* test_max_builders_is_respected_in_site_needing_builders
+* test_construction_site_default_max_builders
+[1m5/5 passed.
+[0m[4m
+
+res://test/unit/test_construction_site.gd
+[0m* test_default_state_is_delivering
+* test_default_progress_is_zero
+* test_default_max_builders_is_3
+* test_empty_site_is_empty
+* test_site_with_type_not_empty
+* test_from_dict_basic
+* test_from_dict_defaults
+* test_from_dict_plot_data
+* test_to_dict_roundtrip
+* test_has_known_keys
+* test_has_unknown_key
+* test_resources_delivered_tracks_progress
+* test_resources_reserved_default_zero
+[1m13/13 passed.
+[0m[4m
+
+res://test/unit/test_crop_database.gd
+[0m* test_all_crops_have_required_fields
+* test_grow_days_are_integers
+* test_grow_days_positive
+* test_yield_min_lte_yield_max
+* test_yield_min_positive
+* test_water_need_in_range
+* test_wheat_grows_spring_summer
+* test_no_crops_in_winter
+* test_spring_has_crops
+* test_carrot_widest_season_range
+* test_invalid_crop_not_valid_season
+* test_rotation_bonus_different_category
+* test_monoculture_penalty
+* test_first_planting_no_bonus
+* test_all_crops_have_rotation_category
+* test_crop_food_types_exist_in_food_db
+* test_starting_seeds_match_crops
+* test_starting_seeds_positive
+* test_get_crop_valid
+* test_get_crop_invalid
+* test_get_all_crop_ids
+* test_get_crop_name
+* test_get_crop_icon
+[1m23/23 passed.
+[0m[4m
+
+res://test/unit/test_entity_scripts.gd
+[0m* test_deer_script_exists
+* test_deer_manager_script_exists
+* test_wolf_manager_script_exists
+* test_bandit_script_exists
+* test_bandit_manager_script_exists
+* test_threat_manager_script_exists
+[1m6/6 passed.
+[0m[4m
+
+res://test/unit/test_entity_tracker.gd
+[0m* test_pos_to_cell_origin
+* test_pos_to_cell_positive
+* test_pos_to_cell_negative
+* test_pos_to_cell_boundary
+* test_insert_entity_into_grid
+* test_update_entity_moves_between_cells
+* test_update_same_cell_no_duplicate
+* test_get_nearby_finds_entities
+* test_get_nearby_excludes_far_entities
+* test_get_nearby_excludes_dead
+* test_get_nearby_with_group_filter
+* test_get_nearest_returns_closest
+* test_get_nearest_with_exclude
+* test_get_nearest_returns_null_when_empty
+* test_get_nearest_returns_null_when_out_of_range
+* test_cleanup_removes_freed_entities
+* test_cell_size_is_20
+[1m17/17 passed.
+[0m[4m
+
+res://test/unit/test_event_log.gd
+[0m* test_log_event_stores_entry
+* test_log_event_default_category_is_info
+* test_log_event_emits_signal
+* test_max_events_limit
+* test_get_recent
+* test_get_by_category
+* test_get_by_category_with_limit
+* test_clear_removes_all
+* test_format_entry
+* test_format_entry_defaults
+* test_category_colors
+* test_serialize_limits_to_50
+* test_deserialize_restores_events
+* test_serialize_deserialize_roundtrip
+* test_all_valid_categories_defined
+[1m15/15 passed.
+[0m[4m
+
+res://test/unit/test_farm_instance.gd
+[0m* test_farm_defaults
+* test_farm_is_empty_when_no_plots
+* test_farm_not_empty_with_plots
+* test_farm_has_known_keys
+* test_farm_has_unknown_key
+* test_farm_grid_total_plots
+* test_plot_defaults
+* test_plot_has_known_keys
+* test_plot_has_unknown_key
+* test_plot_plant_sets_fields
+* test_plot_growth_progression
+* test_plot_rot_tracking
+* test_plot_fertility_cost
+* test_plot_moisture_range
+[1m14/14 passed.
+[0m[4m
+
+res://test/unit/test_farm_manager.gd
+[0m* test_moisture_decay_per_day
+* test_rain_moisture_bonus
+* test_fertility_regen_fallow
+* test_min_fertility_to_plant
+* test_rotten_auto_clear_days
+* test_watering_amount
+* test_plot_spacing
+* test_season_moisture_decay_has_4_seasons
+* test_summer_evaporates_most
+* test_winter_evaporates_least
+* test_plot_state_values
+* test_plot_state_count
+* test_starting_seeds_from_crop_database
+* test_starting_seeds_have_positive_counts
+* test_all_starting_seeds_are_valid_crops
+* test_crop_database_has_entries
+* test_all_crops_have_required_fields
+* test_all_crops_have_valid_seasons
+* test_yield_min_less_or_equal_max
+* test_rot_days_positive
+* test_grow_days_positive
+* test_farm_instance_defaults
+* test_farm_plot_defaults
+* test_serialize_empty
+* test_serialize_seeds_match_starting
+* test_farm_building_exists_in_catalog
+* test_farm_has_job_type
+* test_farm_has_farm_size
+* test_api_methods_exist
+* test_query_methods_exist
+* test_reserve_methods_exist
+[1m31/31 passed.
+[0m[4m
+
+res://test/unit/test_food_database.gd
+[0m* test_all_foods_have_required_fields
+* test_nutrition_always_positive
+* test_spoil_days_positive
+* test_stored_spoil_longer_than_ground
+* test_raw_meat_is_raw
+* test_cooked_meat_is_cooked
+* test_berries_not_raw_not_cooked
+* test_raw_meat_requires_cooking
+* test_cooked_version_of_raw_meat
+* test_wheat_cooks_to_bread
+* test_berries_edible_raw
+* test_bread_edible_raw
+* test_quality_hierarchy
+* test_quality_zero_for_unknown
+* test_variety_count
+* test_variety_same_category
+* test_summer_spoils_faster
+* test_winter_spoils_slower
+* test_get_food_valid
+* test_get_food_invalid
+* test_all_food_types_exist_in_database
+[1m21/21 passed.
+[0m[4m
+
+res://test/unit/test_food_manager.gd
+[0m* test_food_priority_cooked_before_raw
+* test_food_priority_stew_is_first
+* test_food_priority_all_entries_valid
+* test_serialize_defaults
+* test_deserialize_restores_counters
+* test_deserialize_handles_empty
+* test_get_total_food_count_without_gm
+* test_get_food_summary_without_bm
+* test_food_summary_text_format
+[1m9/9 passed.
+[0m[4m
+
+res://test/unit/test_game_manager.gd
+[0m* test_day_1_is_spring
+* test_day_8_is_summer
+[Game] ≠ÉÓ+ Estaci+¶n: Verano (D+°a 8)
+* test_day_15_is_autumn
+[Game] ≠ÉÓ+ Estaci+¶n: Oto+¶o (D+°a 15)
+* test_day_22_is_winter
+[Game] ≠ÉÓ+ Estaci+¶n: Invierno (D+°a 22)
+* test_year_cycles_back_to_spring
+* test_season_signal_emitted_on_change
+[Game] ≠ÉÓ+ Estaci+¶n: Verano (D+°a 8)
+* test_season_signal_not_emitted_if_same
+* test_daytime_at_noon
+* test_night_at_midnight
+* test_dawn_boundary
+* test_dusk_boundary
+* test_time_string_format
+* test_season_name
+* test_population_update
+* test_game_over_flags_set_when_all_die
+* test_no_game_over_at_start
+* test_register_death
+* test_serialize_and_deserialize
+* test_deserialize_adds_water_to_old_saves
+* test_deserialize_never_loads_paused
+[1m20/20 passed.
+[0m[4m
+
+res://test/unit/test_inventory_preservation.gd
+[0m* test_worker_exit_preserves_inventory
+* test_construction_exit_preserves_inventory
+* test_farmer_exit_preserves_inventory
+* test_smelter_exit_preserves_inventory
+* test_sawyer_exit_preserves_inventory
+* test_charcoal_exit_preserves_inventory
+* test_sleeping_enter_no_deposit
+* test_sleeping_exit_no_deposit
+* test_resting_sit_no_inventory_touch
+* test_homeless_resting_no_inventory_touch
+* test_idle_enter_no_deposit
+* test_decide_action_no_deposit
+* test_decide_action_no_inventory_clear
+* test_worker_enter_handles_existing_inventory
+* test_construction_enter_handles_existing_inventory
+* test_farmer_enter_handles_existing_inventory
+* test_smelter_enter_handles_existing_inventory
+* test_sawyer_enter_handles_planks_inventory
+* test_sawyer_enter_handles_wood_inventory
+* test_charcoal_enter_handles_charcoal_inventory
+* test_charcoal_enter_handles_wood_inventory
+* test_death_spawns_resource_piles
+* test_abandon_delivery_preserves_inventory
+[1m23/23 passed.
+[0m[4m
+
+res://test/unit/test_job_registry.gd
+[0m* test_all_jobs_have_tool
+* test_expected_jobs_exist
+* test_idle_is_not_valid_job
+* test_invalid_job
+* test_lumberjack_has_axe
+* test_watchman_has_bow
+* test_forager_has_no_tool
+* test_unknown_job_tool_none
+* test_all_job_buildings_use_registered_jobs
+* test_all_registered_jobs_have_building
+[1m10/10 passed.
+[0m[4m
+
+res://test/unit/test_lord_mode_camera.gd
+[0m* test_lord_mode_script_loads
+* test_lord_mode_has_world_reference
+* test_update_camera_method_exists
+[1m3/3 passed.
+[0m[4m
+
+res://test/unit/test_movement_utils.gd
+[0m* test_movement_utils_script_exists
+[1m1/1 passed.
+[0m[4m
+
+res://test/unit/test_palisade_placement.gd
+[0m* test_initial_state
+* test_start_placement
+* test_cancel_emits_signal
+* test_cancel_clears_state
+* test_interpolate_path_straight
+* test_undo_last_point
+* test_validate_terrain_bounds
+* test_preview_uses_ribbon_not_ghosts
+* test_wall_ribbon_creates_single_mesh
+[1m9/9 passed.
+[0m[4m
+
+res://test/unit/test_placement_systems.gd
+[0m* test_build_placement_script_exists
+* test_min_dist_buildings
+* test_min_dist_water
+* test_max_slope
+* test_max_build_dist
+* test_rotation_step
+* test_road_snap_dist
+* test_road_offset
+* test_ordered_task_state_exists
+* test_ordered_task_phase_enum
+* test_ordered_task_phase_count
+* test_ordered_task_action_times
+* test_ordered_task_mine_slower_than_gather
+* test_worker_state_exists
+* test_worker_phase_enum
+* test_worker_phase_count
+* test_plot_placement_script_exists
+* test_building_manager_script_exists
+* test_construction_manager_script_exists
+* test_build_dist_covers_reasonable_area
+* test_min_dist_prevents_overlap
+* test_max_slope_allows_gentle_hills
+[1m22/22 passed.
+[0m[4m
+
+res://test/unit/test_resource_icons.gd
+[0m* test_all_icon_files_exist
+* test_icon_dir_constant
+* test_wood_icon_exists
+* test_stone_icon_exists
+* test_charcoal_icon_exists
+* test_planks_icon_exists
+* test_iron_ore_icon_exists
+* test_iron_ingot_icon_exists
+* test_water_icon_exists
+* test_berries_icon_exists
+* test_apple_icon_exists
+* test_raw_meat_icon_exists
+* test_cooked_meat_icon_exists
+* test_bread_icon_exists
+* test_vegetable_icon_exists
+* test_fish_icon_exists
+* test_smoked_meat_icon_exists
+* test_stew_icon_exists
+* test_all_icon_files_have_name
+* test_all_icon_files_have_emoji_fallback
+* test_all_names_have_icon_file
+* test_resource_names_not_empty
+* test_resource_emoji_not_empty
+* test_get_icon_returns_texture_for_wood
+* test_get_icon_returns_texture_for_stone
+* test_get_icon_returns_null_for_unknown
+* test_get_icon_all_resources_loadable
+* test_storehouse_resources_have_icons
+* test_granary_food_types_have_icons
+* test_camp_resources_have_icons
+* test_minimum_icon_count
+* test_minimum_name_count
+[1m32/32 passed.
+[0m[4m
+
+res://test/unit/test_resource_manager.gd
+[0m* test_camp_accepts_wood
+* test_camp_accepts_food_types
+* test_camp_does_not_accept_water
+* test_storehouse_only_accepts_wood_stone
+* test_granary_only_accepts_food
+* test_inactive_building_rejects_all
+* test_house_rejects_via_global_system
+* test_all_house_types_reject_global
+* test_fetching_home_sources_are_safe
+* test_camp_default_cap
+* test_storehouse_cap
+* test_food_total_sums_all_types
+* test_legacy_food_key_migrated
+* test_add_resource_deposits_in_building
+[Storage] +30 wood ‘Â∆ camp (stored:30/40, restante:0)
+[33m    1 Orphans[0m
+[33m        * [<Node#208423358794>(test_resource_manager.gd/MockBuildingManager)][0m
+* test_add_resource_respects_cap
+[Storage] +5 wood ‘Â∆ camp (stored:40/40, restante:15)
+[33m    1 Orphans[0m
+[33m        * [<Node#208658239962>(test_resource_manager.gd/MockBuildingManager)][0m
+* test_add_resource_overflows_to_second_building
+[Storage] +2 wood ‘Â∆ camp (stored:40/40, restante:8)
+[Storage] +8 wood ‘Â∆ storehouse (stored:8/1500, restante:0)
+[33m    1 Orphans[0m
+[33m        * [<Node#208893120989>(test_resource_manager.gd/MockBuildingManager)][0m
+* test_add_resource_no_building_manager
+* test_spend_resource_success
+[33m    1 Orphans[0m
+[33m        * [<Node#209329328616>(test_resource_manager.gd/MockBuildingManager)][0m
+* test_spend_resource_insufficient
+[33m    1 Orphans[0m
+[33m        * [<Node#209547432427>(test_resource_manager.gd/MockBuildingManager)][0m
+* test_spend_across_buildings
+[33m    1 Orphans[0m
+[33m        * [<Node#209765536238>(test_resource_manager.gd/MockBuildingManager)][0m
+* test_has_resources_true
+[33m    1 Orphans[0m
+[33m        * [<Node#210017194483>(test_resource_manager.gd/MockBuildingManager)][0m
+* test_has_resources_false
+[33m    1 Orphans[0m
+[33m        * [<Node#210235298297>(test_resource_manager.gd/MockBuildingManager)][0m
+* test_has_resources_empty_cost
+[33m    1 Orphans[0m
+[33m        * [<Node#210436624892>(test_resource_manager.gd/MockBuildingManager)][0m
+* test_food_types_includes_common_foods
+* test_wood_is_not_food
+[33m9 orphans[0m
+[1m25/25 passed.
+[0m[4m
+
+res://test/unit/test_road_routing.gd
+[0m* test_road_routing_has_refinement
+* test_road_routing_refines_entry_and_exit
+* test_road_waypoint_sample_distance
+* test_road_max_search_distance_generous
+* test_road_tolerance_not_too_restrictive
+* test_road_speed_discount_applied
+* test_road_no_debug_prints_in_pathfinding
+* test_road_both_near_road_exception
+* test_road_placer_in_services_fallbacks
+* test_road_placer_lazy_init_in_movement
+* test_check_road_proximity_has_lazy_init
+* test_auto_plan_exists_in_move_toward_target
+* test_auto_plan_uses_xz_comparison
+* test_auto_plan_has_tolerance
+* test_auto_plan_checks_min_road_dist
+* test_auto_plan_only_when_no_waypoints
+* test_plan_road_route_updates_cache
+* test_waypoint_completion_updates_cache
+* test_last_planned_target_is_member_variable
+* test_change_state_clears_waypoints
+* test_change_state_clears_final_target
+* test_change_state_resets_plan_cache
+* test_change_state_plans_route_for_movement_states
+* test_change_state_no_debug_prints
+* test_waypoint_arrival_distance_tight
+* test_arrived_checks_waypoints_first
+* test_waypoints_stored_in_final_target
+* test_construction_state_exists
+* test_construction_all_phases_present
+* test_no_road_debug_in_movement
+* test_no_road_debug_in_villager3d
+* test_road_proximity_check_exists
+* test_road_placement_has_is_on_road
+* test_no_vector3_equality_in_auto_plan
+* test_plan_route_syncs_cache_at_start
+* test_change_state_resets_all_road_data
+[1m36/36 passed.
+[0m[4m
+
+res://test/unit/test_save_manager.gd
+[0m* test_save_version_is_2
+* test_compatible_versions
+* test_autosave_interval
+* test_autosave_slot_is_0
+* test_save_dir
+* test_slot_path_format
+* test_migrate_v1_adds_water
+[SaveManager] ≠ÉÙ™ Migrado v1 ‘Â∆ v2: water resource a+¶adido
+* test_migrate_v1_does_not_overwrite_existing_water
+[SaveManager] ≠ÉÙ™ Migrado v1 ‘Â∆ v2: water resource a+¶adido
+* test_serialize_resource_piles_format
+* test_serialize_skips_empty_piles
+* test_serialize_multiple_piles
+* test_queue_load_sets_pending
+* test_get_save_seed_nonexistent_returns_zero
+* test_get_save_center_nonexistent_returns_zero
+[1m14/14 passed.
+[0m[4m
+
+res://test/unit/test_sawmill.gd
+[0m* test_sawmill_exists_in_catalog
+* test_sawmill_name
+* test_sawmill_icon
+* test_sawmill_cost
+* test_sawmill_storage
+* test_sawmill_max_workers
+* test_sawmill_max_count
+* test_sawmill_job_type
+* test_sawmill_recipe
+* test_sawmill_is_buildable
+* test_sawyer_job_registered
+* test_sawyer_tool_none
+* test_sawyer_state_exists
+* test_sawyer_state_constants
+* test_storehouse_stores_planks
+* test_storehouse_accepts_planks
+[33m    1 Orphans[0m
+[33m        * [<Node#215872442984>][0m
+* test_camp_does_not_accept_planks
+[33m    1 Orphans[0m
+[33m        * [<Node#215973106284>][0m
+* test_recipe_produces_more_than_consumes
+* test_sawyer_find_storage_only_storehouse
+* test_sawyer_not_schedule_protected
+* test_sawyer_has_all_phases
+* test_sawyer_no_work_radius
+* test_sawyer_deposits_planks_in_sawmill
+* test_sawyer_exit_returns_resources
+* test_sawmill_walk_timeout_exists
+* test_sawmill_has_transport_phases
+* test_sawmill_planks_full_triggers_transport
+* test_sawmill_deposit_picks_up_wood_on_return
+* test_sawmill_transport_carry_amount
+[33m2 orphans[0m
+[1m29/29 passed.
+[0m[4m
+
+res://test/unit/test_smelter.gd
+[0m* test_smelter_exists
+* test_smelter_name
+* test_smelter_cost
+* test_smelter_storage
+* test_smelter_max_workers
+* test_smelter_recipe_dual_input
+* test_smelter_is_buildable
+* test_smelter_job_registered
+* test_smelter_state_exists
+* test_smelter_state_constants
+* test_storehouse_stores_iron_ingot
+* test_storehouse_accepts_iron_ingot
+[33m    1 Orphans[0m
+[33m        * [<Node#217248174743>][0m
+* test_camp_does_not_accept_iron_ingot
+[33m    1 Orphans[0m
+[33m        * [<Node#217348838043>][0m
+* test_smelter_needs_both_inputs
+* test_full_chain_resources_exist
+* test_smelter_find_storage_only_storehouse
+* test_smelter_not_schedule_protected
+* test_smelter_has_all_phases
+* test_smelter_no_work_radius
+* test_smelter_walk_timeout
+* test_smelter_exit_preserves_inventory
+* test_smelter_requires_dual_input_in_code
+[33m2 orphans[0m
+[1m22/22 passed.
+[0m[4m
+
+res://test/unit/test_villager_ai_robustness.gd
+[0m* test_all_state_scripts_compile
+* test_all_states_have_physics_update_or_inherit
+* test_all_worker_subclasses_override_resource_key
+* test_no_state_exit_clears_inventory_except_death
+* test_worker_enter_routes_inventory_to_carry
+* test_worker_search_checks_work_done
+* test_worker_validates_workplace_each_frame
+* test_worker_carry_to_hut_clears_inventory_after_deposit
+* test_construction_enter_null_site_doesnt_crash
+* test_construction_exit_unregisters_builder
+* test_construction_checks_site_completion
+* test_construction_abandons_at_bedtime
+* test_all_priorities_exist_in_order
+* test_dead_villager_cant_decide
+* test_eat_cooldown_prevents_spam
+* test_night_guard_exempt_from_sleep
+* test_farmer_state_has_many_phases
+* test_farmer_doesnt_inherit_worker_state
+* test_farmer_exit_preserves_inventory
+* test_sleeping_wakes_when_energy_recovered
+* test_resting_sit_no_target_movement
+* test_combat_die_handles_empty_inventory
+* test_fleeing_wolf_has_exit
+* test_sawyer_uses_input_output_from_catalog
+* test_charcoal_uses_input_output_from_catalog
+* test_smelter_uses_iron_ore_and_charcoal
+* test_craft_workers_check_workplace_active
+* test_eating_state_restores_hunger
+* test_water_state_restores_thirst
+* test_food_helper_try_reserve_exists
+* test_gathering_only_for_idle_villagers
+* test_gathering_state_script_exists
+* test_villager3d_has_state_enum
+* test_villager3d_has_change_state
+* test_villager3d_anti_stuck_timer
+* test_villager3d_inventory_is_dictionary
+* test_movement_avoids_water
+* test_movement_has_arrived_check
+* test_villager_has_serialize
+* test_villager_has_deserialize
+* test_serialize_includes_inventory
+* test_serialize_includes_job
+* test_fetching_home_has_all_3_resources
+* test_fetching_home_deposits_in_home
+* test_sawyer_enter_checks_planks_and_wood
+* test_smelter_enter_checks_iron_ingot
+[1m46/46 passed.
+[0m[4m
+
+res://test/unit/test_villager_decision.gd
+[0m* test_decision_helper_exists
+* test_food_helper_exists
+* test_movement_helper_exists
+* test_combat_helper_exists
+* test_work_helper_exists
+* test_all_helpers_load_without_error
+* test_work_priority_before_home_stocking
+* test_home_stocking_wood_source
+* test_home_stocking_food_source
+* test_sleep_priority_before_work
+* test_construction_priority_after_home_stocking
+* test_all_states_have_hud_names
+* test_production_state_scripts_compile
+* test_smelter_find_storage_only_storehouse
+* test_fetching_home_food_only_from_granary_or_camp
+* test_fetching_home_water_from_well
+* test_watchman_blocked_from_home_stocking
+* test_watchman_excluded_from_p45
+* test_watchman_priority_order
+[1m19/19 passed.
+[0m[4m
+
+res://test/unit/test_villager_needs.gd
+[0m* test_trait_values
+* test_trait_count
+* test_trait_names_unique
+* test_trait_names_match_expected
+* test_can_create_needs_instance
+* test_food_types_exist
+* test_food_types_include_berries
+* test_food_types_include_cooked_meat
+* test_resource_manager_script_exists
+* test_food_database_exists
+* test_food_database_has_entries
+* test_food_database_entries_have_required_fields
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+* test_food_database_entries_have_icon
+* test_food_database_entries_have_category
+* test_food_types_in_database
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+[33m    [WARNING]:  [0mWarn:  Float/Int comparison.  Got INT but expected FLOAT
+* test_cooked_versions_exist_in_database
+* test_cooked_food_better_than_raw
+* test_raw_food_has_health_penalty
+* test_stew_is_best_food
+* test_food_quality_ranges
+* test_granary_stores_food
+* test_homes_store_food_and_water
+* test_stone_house_has_more_storage_than_hut
+* test_decision_script_has_hunger_thresholds
+* test_decision_priority_order_in_source
+[1m25/25 passed.
+[0m[4m
+
+res://test/unit/test_villager_priorities.gd
+[0m* test_exhaustion_threshold_critical
+* test_exhaustion_threshold_walk_home
+* test_hard_worker_energy_threshold
+* test_hunger_urgent_threshold_normal
+* test_hunger_urgent_threshold_glutton
+* test_hunger_moderate_threshold
+* test_thirst_urgent_threshold
+* test_thirst_moderate_threshold
+* test_energy_blocks_eating_when_critical
+* test_energy_allows_eating_when_above_critical
+* test_energy_boundary_exactly_5
+* test_energy_boundary_just_below_5
+* test_priority_order_sleep_before_eat
+* test_priority_order_rest_before_work
+* test_priority_order_eat_before_build
+* test_priority_order_drink_before_stock_home
+* test_construction_requires_energy_above_30
+* test_work_requires_energy_above_25
+* test_watchman_needs_check_for_patrol
+* test_sociable_has_highest_social_chance
+* test_hard_worker_minimum_social_chance
+* test_decision_script_compiles
+* test_decision_has_decide_action_method
+* test_decision_has_find_building_with_food
+[1m24/24 passed.
+[0m[4m
+
+res://test/unit/test_villager_state.gd
+[0m* test_state_files_exist
+* test_villager_needs_trait_enum
+* test_trait_count
+* test_watchman_uses_absolute_y_not_additive
+* test_watchman_enter_uses_terrain_height
+[1m5/5 passed.
+[0m[4m
+
+res://test/unit/test_wolf_data.gd
+[0m* test_wolf_script_loads
+* test_wolf_combat_script_exists
+* test_wolf_manager_exists
+* test_normal_stats
+* test_alpha_stats
+* test_pup_stats
+* test_unknown_type_falls_to_normal
+* test_alpha_stronger_than_normal
+* test_normal_stronger_than_pup
+* test_detection_range
+* test_detection_range_night
+* test_attack_range
+* test_flee_threshold
+* test_group_scare_count
+* test_pack_call_range
+* test_max_chase_time
+* test_max_chase_dist_from_den
+* test_roam_radius
+* test_take_damage_reduces_health
+* test_take_damage_small_amount
+* test_health_clamp_logic
+* test_flee_threshold_check
+* test_no_flee_above_threshold
+* test_default_state_is_idle_at_den
+* test_default_is_alive
+* test_default_den_pos
+* test_wolf_models_dict
+* test_aggression_base_without_gm
+[1m28/28 passed.
+[0m[4m
+
+res://test/unit/test_worker_schedule.gd
+[0m* test_worker_states_in_schedule_protection
+* test_worker_state_checks_work_done_time
+[1m2/2 passed.
+[0m[4m
+
+res://test/unit/world/test_berry_patch_manager.gd
+[0m* test_berry_patch_manager_exists
+[1m1/1 passed.
+[0m[4m
+
+res://test/unit/world/test_day_night_cycle_3d.gd
+[0m* test_day_night_cycle_exists
+[1m1/1 passed.
+[0m[4m
+
+res://test/unit/world/test_decorations.gd
+[0m* test_cloud_decoration_exists
+* test_tree_decoration_exists
+* test_grass_decoration_exists
+* test_beach_decoration_exists
+* test_lake_decoration_exists
+[1m5/5 passed.
+[0m[4m
+
+res://test/unit/world/test_grass_shader.gd
+[0m* test_grass_shader_exists
+* test_grass_shader_no_hardcoded_normal
+* test_grass_shader_uses_view_matrix_for_normal
+[1m3/3 passed.
+[0m[4m
+
+res://test/unit/world/test_nav_mesh_generator.gd
+[0m* test_navmesh_script_exists
+* test_navmesh_constants_and_cell_size
+[1m2/2 passed.
+[0m[4m
+
+res://test/unit/world/test_rock_manager.gd
+[0m* test_storehouse_stores_iron_ore
+* test_storehouse_accepts_iron_ore
+[33m    1 Orphans[0m
+[33m        * [<Node#232649659320>][0m
+* test_camp_does_not_accept_iron_ore
+[33m    1 Orphans[0m
+[33m        * [<Node#232750322599>][0m
+* test_granary_does_not_accept_iron_ore
+[33m    1 Orphans[0m
+[33m        * [<Node#232850985896>][0m
+* test_miner_hut_stores_iron_ore
+* test_miner_hut_still_stores_stone
+* test_iron_mineral_type_exists
+* test_iron_deposits_have_capacity
+* test_iron_mine_yield_defined
+[33m3 orphans[0m
+[1m9/9 passed.
+[0m[4m
+
+res://test/unit/world/test_tree_manager.gd
+[0m* test_tree_manager_exists
+* test_harvest_tree_yields_wood_and_seeds
+* test_oak_harvest_yields_oak_seed
+* test_birch_harvest_yields_birch_seed
+* test_tree_decays_dead_after_timer
+* test_get_nearest_tree_ignores_dead_stumps
+* test_harvesting_dead_tree_returns_zero
+[1m7/7 passed.
+[0m[4m
+
+res://test/unit/world/test_tree_reservation.gd
+[0m* test_tree_manager_has_reserve_method
+* test_tree_manager_has_unreserve_method
+* test_tree_manager_has_release_method
+* test_reserved_trees_dict_exists
+* test_reserve_and_unreserve
+* test_release_tree_alias
+* test_lumberjack_state_has_exit_cleanup
+* test_lumberjack_state_reserves_on_search
+[1m8/8 passed.
+[0m[4m
+
+res://test/unit/world/test_weather_system.gd
+[0m* test_rain_chance_has_4_seasons
+[≠ÉÓ∫¥©≈ Clima] D+°a 1 (Primavera): lluvia de 08:00 a 12:00
+[≠ÉÓ∫¥©≈ Clima] Lluvia iniciada
+* test_rain_chance_spring_highest
+[≠ÉÓ∫¥©≈ Clima] D+°a 1 (Primavera): lluvia de 08:00 a 12:00
+[≠ÉÓ∫¥©≈ Clima] Lluvia iniciada
+* test_rain_chance_winter_lowest
+[≠ÉÓ∫¥©≈ Clima] D+°a 1 (Primavera): lluvia de 08:00 a 12:00
+[≠ÉÓ∫¥©≈ Clima] Lluvia iniciada
+* test_rain_chance_values_between_0_and_1
+[≠ÉÓ∫¥©≈ Clima] D+°a 1 (Primavera): lluvia de 08:00 a 12:00
+[≠ÉÓ∫¥©≈ Clima] Lluvia iniciada
+* test_rain_start_hours_valid
+[≠ÉÓ∫¥©≈ Clima] D+°a 1 (Primavera): lluvia de 08:00 a 12:00
+[≠ÉÓ∫¥©≈ Clima] Lluvia iniciada
+* test_rain_duration_has_min_max
+[≠ÉÓ∫¥©≈ Clima] D+°a 1 (Primavera): lluvia de 08:00 a 12:00
+[≠ÉÓ∫¥©≈ Clima] Lluvia iniciada
+* test_rain_duration_summer_shorter_spring
+[≠ÉÓ∫¥©≈ Clima] D+°a 1 (Primavera): lluvia de 08:00 a 12:00
+[≠ÉÓ∫¥©≈ Clima] Lluvia iniciada
+* test_snow_chance_winter
+[≠ÉÓ∫¥©≈ Clima] D+°a 1 (Primavera): lluvia de 08:00 a 12:00
+[≠ÉÓ∫¥©≈ Clima] Lluvia iniciada
+* test_snow_speed_slower_than_rain
+[≠ÉÓ∫¥©≈ Clima] D+°a 1 (Primavera): lluvia de 08:00 a 12:00
+[≠ÉÓ∫¥©≈ Clima] Lluvia iniciada
+* test_snow_particles_less_than_rain
+[≠ÉÓ∫¥©≈ Clima] D+°a 1 (Primavera): lluvia de 08:00 a 12:00
+[≠ÉÓ∫¥©≈ Clima] Lluvia iniciada
+* test_snow_fade_slower_than_rain
+[≠ÉÓ∫¥©≈ Clima] D+°a 1 (Primavera): lluvia de 08:00 a 12:00
+[≠ÉÓ∫¥©≈ Clima] Lluvia iniciada
+* test_serialize_format
+[≠ÉÓ∫¥©≈ Clima] D+°a 1 (Primavera): lluvia de 08:00 a 12:00
+[≠ÉÓ∫¥©≈ Clima] Lluvia iniciada
+* test_deserialize_no_crash
+[≠ÉÓ∫¥©≈ Clima] D+°a 1 (Primavera): lluvia de 08:00 a 12:00
+[≠ÉÓ∫¥©≈ Clima] Lluvia iniciada
+* test_api_methods_exist
+[≠ÉÓ∫¥©≈ Clima] D+°a 1 (Primavera): lluvia de 08:00 a 12:00
+[≠ÉÓ∫¥©≈ Clima] Lluvia iniciada
+* test_precipitation_type_valid
+[≠ÉÓ∫¥©≈ Clima] D+°a 1 (Primavera): lluvia de 08:00 a 12:00
+[≠ÉÓ∫¥©≈ Clima] Lluvia iniciada
+[1m15/15 passed.
+[0m[4m
+
+res://test/unit/world/test_world_generator_3d.gd
+[0m* test_world_generator_script_exists
+* test_world_generator_has_essential_methods
+[1m2/2 passed.
+[0m[4m
+
+res://test/unit/world/test_world_managers.gd
+[0m* test_tree_manager_exists
+* test_rock_manager_exists
+* test_berry_patch_manager_exists
+* test_day_night_cycle_exists
+* test_road_placement_exists
+* test_services_autoload_exists
+[1m6/6 passed.
+[0m[4m
+
+res://test/integration/test_game_simulation.gd
+[0m* test_sim_early_game_building_order
+    ‘Ú…‘Ú…‘Ú… SIMULACI+ÙN: Inicio del juego ‘Ú…‘Ú…‘Ú…
+    ≠ÉÙ™ Recursos iniciales: ≠É¨¡50 ≠É¨ø30
+    ≠É≈· Choza construida ‘Â∆ ≠É¨¡45 ≠É¨ø30
+    ≠É¨Ù Le+¶ador construido ‘Â∆ ≠É¨¡37 ≠É¨ø30
+    ‘¯≈¥©≈ -+Minero posible? S+Ï ‘Â∆ ≠É¨¡37 ≠É¨ø30 (necesita ≠É¨¡10 ≠É¨ø5)
+    ‘£‡ Orden: Choza ‘Â∆ Le+¶ador ‘Â∆ viable al inicio
+* test_sim_lumberjack_production_cycle
+    ‘Ú…‘Ú…‘Ú… SIMULACI+ÙN: Ciclo del le+¶ador (5 minutos) ‘Ú…‘Ú…‘Ú…
+    ‘≈¶¥©≈ Simulando 10 viajes en 300 segundos
+      Viaje 1: +≠É¨¡5 ‘Â∆ choza (5/50)
+      Viaje 2: +≠É¨¡5 ‘Â∆ choza (10/50)
+      Viaje 3: +≠É¨¡5 ‘Â∆ choza (15/50)
+      Viaje 4: +≠É¨¡5 ‘Â∆ choza (20/50)
+      Viaje 5: +≠É¨¡5 ‘Â∆ choza (25/50)
+      Viaje 6: +≠É¨¡5 ‘Â∆ choza (30/50)
+      Viaje 7: +≠É¨¡5 ‘Â∆ choza (35/50)
+      Viaje 8: +≠É¨¡5 ‘Â∆ choza (40/50)
+      Viaje 9: +≠É¨¡5 ‘Â∆ choza (45/50)
+      Viaje 10: +≠É¨¡5 ‘Â∆ choza (50/50)
+    ≠ÉÙË Resultado: choza=50, almac+Æn=0, total producido=50
+* test_sim_charcoal_production_chain
+    ‘Ú…‘Ú…‘Ú… SIMULACI+ÙN: Cadena Le+¶a ‘Â∆ Carb+¶n ‘Ú…‘Ú…‘Ú…
+    ≠ÉÙ™ Almac+Æn: ≠É¨¡30
+    ≠ÉÙÔ Receta: ≠É¨¡+˘3 ‘Â∆ ≠É¯Û+˘1 (15s)
+      Ciclo 1: ≠É¨¡3‘Â∆≠É¯Û1 | almac+Æn: ≠É¨¡27 | horno: ≠É¯Û1 | ‘≈¶¥©≈35s
+      Ciclo 2: ≠É¨¡3‘Â∆≠É¯Û1 | almac+Æn: ≠É¨¡24 | horno: ≠É¯Û2 | ‘≈¶¥©≈70s
+      Ciclo 3: ≠É¨¡3‘Â∆≠É¯Û1 | almac+Æn: ≠É¨¡21 | horno: ≠É¯Û3 | ‘≈¶¥©≈105s
+      Ciclo 4: ≠É¨¡3‘Â∆≠É¯Û1 | almac+Æn: ≠É¨¡18 | horno: ≠É¯Û4 | ‘≈¶¥©≈140s
+      Ciclo 5: ≠É¨¡3‘Â∆≠É¯Û1 | almac+Æn: ≠É¨¡15 | horno: ≠É¯Û5 | ‘≈¶¥©≈175s
+      Ciclo 6: ≠É¨¡3‘Â∆≠É¯Û1 | almac+Æn: ≠É¨¡12 | horno: ≠É¯Û6 | ‘≈¶¥©≈210s
+      Ciclo 7: ≠É¨¡3‘Â∆≠É¯Û1 | almac+Æn: ≠É¨¡9 | horno: ≠É¯Û7 | ‘≈¶¥©≈245s
+      Ciclo 8: ≠É¨¡3‘Â∆≠É¯Û1 | almac+Æn: ≠É¨¡6 | horno: ≠É¯Û8 | ‘≈¶¥©≈280s
+      Ciclo 9: ≠É¨¡3‘Â∆≠É¯Û1 | almac+Æn: ≠É¨¡3 | horno: ≠É¯Û9 | ‘≈¶¥©≈315s
+      Ciclo 10: ≠É¨¡3‘Â∆≠É¯Û1 | almac+Æn: ≠É¨¡0 | horno: ≠É¯Û10 | ‘≈¶¥©≈350s
+    ≠ÉÙË Resultado final:
+      ≠É¨¡ 30 madera ‘Â∆ ≠É¯Û 10 carb+¶n en 350s (5.8 min)
+      Eficiencia: 3.0 madera por carb+¶n
+* test_sim_sawmill_production_chain
+    ‘Ú…‘Ú…‘Ú… SIMULACI+ÙN: Cadena Le+¶a ‘Â∆ Tablas ‘Ú…‘Ú…‘Ú…
+    ≠ÉÙ™ Almac+Æn: ≠É¨¡20
+    ≠ÉÙÔ Receta: ≠É¨¡+˘2 ‘Â∆ ≠É¨‹+˘3 (5s)
+    ≠ÉÙË Resultado: ≠É¨¡20 ‘Â∆ ≠É¨‹30 tablas en 10 ciclos
+* test_sim_can_i_build_everything
+    ‘Ú…‘Ú…‘Ú… SIMULACI+ÙN: -+Cu+Ìnto cuesta construir todo? ‘Ú…‘Ú…‘Ú…
+    ≠ÉÙÔ Edificios construibles: 17
+      ≠É¯˚ Choza (+˘1): ≠É¨¡5 ≠É¨ø0
+      ≠É≈· Casa (+˘1): ≠É¨¡10 ≠É¨ø5
+      ≠É≈Ì Casa de Piedra (+˘1): ≠É¨¡15 ≠É¨ø20
+      ≠É¨Ù Le+¶ador (+˘2): ≠É¨¡16 ≠É¨ø0
+      ‘¯≈¥©≈ Minero (+˘2): ≠É¨¡20 ≠É¨ø10
+      ≠É¨˙ Pozo (+˘1): ≠É¨¡5 ≠É¨ø10
+      ≠É≈¨ Almac+Æn (+˘2): ≠É¨¡36 ≠É¨ø16
+      ≠ÉÓ• Granero (+˘1): ≠É¨¡15 ≠É¨ø5
+      ≠ÉΩ… Recolector (+˘2): ≠É¨¡12 ≠É¨ø4
+      ≠ÉÓ• Granja (+˘3): ≠É¨¡36 ≠É¨ø12
+      ≠É≈¶ Cuartel (+˘2): ≠É¨¡50 ≠É¨ø30
+      ≠É˘+ Torre Vig+°a (+˘3): ≠É¨¡60 ≠É¨ø45
+      ≠É¨¡ Empalizada (+˘200): ≠É¨¡1600 ≠É¨ø0
+      ≠É¨‹ Aserradero (+˘2): ≠É¨¡30 ≠É¨ø10
+      ≠Éˆ— Horno de Carb+¶n (+˘2): ≠É¨¡24 ≠É¨ø16
+      ≠ÉΩÚ Fundici+¶n (+˘2): ≠É¨¡20 ≠É¨ø40
+    ‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…
+    ≠ÉÙË TOTAL para construir TODO: ≠É¨¡1954 ≠É¨ø223
+      Con 1 le+¶ador (5/viaje, 2viajes/min): 195 minutos
+      Con 2 le+¶adores: 98 minutos
+* test_sim_wood_competition
+    ‘Ú…‘Ú…‘Ú… SIMULACI+ÙN: Competencia por madera ‘Ú…‘Ú…‘Ú…
+    1 Le+¶ador produce ≠É¨¡, 1 Carbonero y 1 Aserrador la consumen
+    ≠ÉÙË Balance por minuto:
+      ≠É¨Ù Le+¶ador produce:     +≠É¨¡10.0/min
+      ≠Éˆ— Carbonero consume:    -≠É¨¡6.9/min
+      ≠É¨‹ Aserradero consume:   -≠É¨¡4.8/min
+      ‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«
+      ‘ÿÓ D+ÎFICIT: ≠É¨¡-1.7/min ‘Â∆ necesitas m+Ìs le+¶adores!
+      ≠É∆Ì Necesitas 2 le+¶adores para suplir la demanda
+      ≠É∆Ì Con 2 le+¶adores: +≠É¨¡8.3/min super+Ìvit ‘£‡
+[1m6/6 passed.
+[0m[4m
+
+res://test/integration/test_system_consistency.gd
+[0m* test_resource_food_types_in_food_db
+* test_food_db_entries_in_resource_food_types
+* test_all_jobs_create_valid_state_class
+* test_building_storage_matches_building_accepts
+[33m    1 Orphans[0m
+[33m        * [<Node#246121763996>][0m
+* test_weapon_unlock_buildings_exist
+* test_armor_unlock_buildings_exist
+* test_housing_buildings_provide_housing
+* test_non_housing_buildings_zero_housing
+* test_season_names_match_food_spoil_keys
+* test_limited_buildings_have_max_count
+[33m1 orphans[0m
+[1m10/10 passed.
+[0m[4m
+
+res://test/integration/test_villager_life_sim.gd
+[0m* test_sim_villager_3_day_life
+
+    ‘Úˆ‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú˘
+    ‘ÚÊ  SIMULACI+ÙN: 3 D+°as de vida ‘«ˆ Pedro el Le+¶ador     ‘ÚÊ
+    ‘Ú‹‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Ú…‘Úÿ
+
+    ≠ÉÙÔ LOG DE ACTIVIDADES (cambios de estado):
+      ‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«‘ˆ«
+      D+°a 1 07:00 | SLEEPING ‘Â∆ IDLE | H:79% S:79% E:90% | ≠ÉˇË Feliz
+      D+°a 1 07:12 | IDLE ‘Â∆ LUMBERJACK_WALK | H:79% S:79% E:90% | ≠ÉˇË Feliz
+      D+°a 1 07:36 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:79% S:79% E:90% | ≠ÉˇË Feliz
+      D+°a 1 08:00 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:78% S:78% E:90% | ≠ÉˇË Feliz
+      D+°a 1 08:23 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:78% S:77% E:89% | ≠ÉˇË Feliz
+      D+°a 1 08:35 | IDLE ‘Â∆ LUMBERJACK_WALK | H:78% S:77% E:89% | ≠ÉˇË Feliz
+      D+°a 1 08:59 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:78% S:77% E:89% | ≠ÉˇË Feliz
+      D+°a 1 09:23 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:77% S:76% E:89% | ≠ÉˇË Feliz
+      D+°a 1 09:47 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:77% S:76% E:89% | ≠ÉˇË Feliz
+      D+°a 1 09:59 | IDLE ‘Â∆ LUMBERJACK_WALK | H:77% S:75% E:89% | ≠ÉˇË Feliz
+      D+°a 1 10:23 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:76% S:75% E:88% | ≠ÉˇË Feliz
+      D+°a 1 10:47 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:76% S:74% E:88% | ≠ÉˇË Feliz
+      D+°a 1 11:11 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:75% S:74% E:88% | ≠ÉˇË Feliz
+      D+°a 1 11:23 | IDLE ‘Â∆ LUMBERJACK_WALK | H:75% S:73% E:88% | ≠ÉˇË Feliz
+      D+°a 1 11:47 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:75% S:73% E:88% | ≠ÉˇË Feliz
+      D+°a 1 12:11 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:74% S:72% E:87% | ≠ÉˇË Feliz
+      D+°a 1 12:35 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:74% S:72% E:87% | ≠ÉˇË Feliz
+      D+°a 1 12:47 | IDLE ‘Â∆ LUMBERJACK_WALK | H:74% S:71% E:87% | ≠ÉˇË Feliz
+      D+°a 1 13:11 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:74% S:71% E:87% | ≠ÉˇË Feliz
+      D+°a 1 13:35 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:73% S:70% E:87% | ≠ÉˇË Feliz
+      D+°a 1 13:59 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:73% S:70% E:86% | ≠ÉˇË Feliz
+      D+°a 1 14:11 | IDLE ‘Â∆ LUMBERJACK_WALK | H:73% S:70% E:86% | ≠ÉˇË Feliz
+      D+°a 1 14:35 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:72% S:69% E:86% | ≠ÉˇË Feliz
+      D+°a 1 14:59 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:72% S:68% E:86% | ≠ÉˇË Feliz
+      D+°a 1 15:23 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:71% S:68% E:86% | ≠ÉˇË Feliz
+      D+°a 1 15:35 | IDLE ‘Â∆ LUMBERJACK_WALK | H:71% S:68% E:86% | ≠ÉˇË Feliz
+      D+°a 1 15:59 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:71% S:67% E:85% | ≠ÉˇË Feliz
+      D+°a 1 16:23 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:70% S:66% E:85% | ≠ÉˇË Feliz
+      D+°a 1 16:47 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:70% S:66% E:85% | ≠ÉˇË Feliz
+      D+°a 1 16:59 | IDLE ‘Â∆ LUMBERJACK_WALK | H:70% S:66% E:85% | ≠ÉˇË Feliz
+      D+°a 1 17:23 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:70% S:65% E:85% | ≠ÉˇË Feliz
+      D+°a 1 17:47 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:69% S:65% E:84% | ≠ÉˇË Feliz
+      D+°a 1 18:11 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:69% S:64% E:84% | ≠ÉˇË Feliz
+      D+°a 1 20:11 | IDLE ‘Â∆ WALKING_HOME | H:67% S:62% E:83% | ≠ÉˇË Feliz
+      D+°a 1 20:35 | WALKING_HOME ‘Â∆ SLEEPING | H:67% S:61% E:83% | ≠ÉˇË Feliz
+      D+°a 2 07:11 | SLEEPING ‘Â∆ IDLE | H:62% S:54% E:100% | ≠ÉˇË Feliz
+      D+°a 2 07:23 | IDLE ‘Â∆ LUMBERJACK_WALK | H:62% S:54% E:99% | ≠ÉˇË Feliz
+      D+°a 2 07:47 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:62% S:54% E:99% | ≠ÉˇË Feliz
+      D+°a 2 08:11 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:61% S:53% E:99% | ≠ÉˇË Feliz
+      D+°a 2 08:35 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:61% S:52% E:99% | ≠ÉˇË Feliz
+      D+°a 2 08:47 | IDLE ‘Â∆ LUMBERJACK_WALK | H:61% S:52% E:99% | ≠ÉˇË Feliz
+      D+°a 2 09:11 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:61% S:52% E:98% | ≠ÉˇË Feliz
+      D+°a 2 09:35 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:60% S:51% E:98% | ≠ÉˇË Feliz
+      D+°a 2 09:59 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:60% S:51% E:98% | ≠Éˇ… Contento
+      D+°a 2 10:11 | IDLE ‘Â∆ LUMBERJACK_WALK | H:60% S:50% E:98% | ≠Éˇ… Contento
+      D+°a 2 10:35 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:59% S:50% E:98% | ≠Éˇ… Contento
+      D+°a 2 10:59 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:59% S:49% E:97% | ≠Éˇ… Contento
+      D+°a 2 11:23 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:58% S:49% E:97% | ≠Éˇ… Contento
+      D+°a 2 11:35 | IDLE ‘Â∆ LUMBERJACK_WALK | H:58% S:48% E:97% | ≠Éˇ… Contento
+      D+°a 2 11:59 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:58% S:48% E:97% | ≠Éˇ… Contento
+      D+°a 2 12:23 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:57% S:47% E:97% | ≠Éˇ… Contento
+      D+°a 2 12:47 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:57% S:47% E:96% | ≠Éˇ… Contento
+      D+°a 2 12:59 | IDLE ‘Â∆ LUMBERJACK_WALK | H:57% S:46% E:96% | ≠Éˇ… Contento
+      D+°a 2 13:23 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:57% S:46% E:96% | ≠Éˇ… Contento
+      D+°a 2 13:47 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:56% S:45% E:96% | ≠Éˇ… Contento
+      D+°a 2 14:11 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:56% S:45% E:96% | ≠Éˇ… Contento
+      D+°a 2 14:23 | IDLE ‘Â∆ LUMBERJACK_WALK | H:56% S:45% E:96% | ≠Éˇ… Contento
+      D+°a 2 14:47 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:55% S:44% E:95% | ≠Éˇ… Contento
+      D+°a 2 15:11 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:55% S:43% E:95% | ≠Éˇ… Contento
+      D+°a 2 15:35 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:54% S:43% E:95% | ≠Éˇ… Contento
+      D+°a 2 15:47 | IDLE ‘Â∆ LUMBERJACK_WALK | H:54% S:43% E:95% | ≠Éˇ… Contento
+      D+°a 2 16:11 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:54% S:42% E:95% | ≠Éˇ… Contento
+      D+°a 2 16:35 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:53% S:41% E:94% | ≠Éˇ… Contento
+      D+°a 2 16:59 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:53% S:41% E:94% | ≠Éˇ… Contento
+      D+°a 2 17:11 | IDLE ‘Â∆ LUMBERJACK_WALK | H:53% S:41% E:94% | ≠Éˇ… Contento
+      D+°a 2 17:35 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:53% S:40% E:94% | ≠Éˇ… Contento
+      D+°a 2 17:59 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:52% S:40% E:94% | ≠Éˇ… Contento
+      D+°a 2 18:23 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:52% S:39% E:93% | ≠Éˇ… Contento
+      D+°a 2 20:11 | IDLE ‘Â∆ WALKING_HOME | H:50% S:37% E:93% | ≠Éˇ… Contento
+      D+°a 2 20:35 | WALKING_HOME ‘Â∆ SLEEPING | H:50% S:36% E:93% | ≠Éˇ… Contento
+      D+°a 3 07:11 | SLEEPING ‘Â∆ IDLE | H:45% S:30% E:100% | ≠Éˇ… Contento
+      D+°a 3 07:23 | IDLE ‘Â∆ EATING | H:45% S:29% E:99% | ≠Éˇ… Contento
+      D+°a 3 07:35 | EATING ‘Â∆ IDLE | H:70% S:29% E:99% | ≠Éˇ… Contento
+      D+°a 3 07:47 | IDLE ‘Â∆ LUMBERJACK_WALK | H:70% S:29% E:99% | ≠Éˇ… Contento
+      D+°a 3 08:11 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:70% S:28% E:99% | ≠Éˇ… Contento
+      D+°a 3 08:35 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:69% S:28% E:99% | ≠Éˇ… Contento
+      D+°a 3 08:59 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:69% S:27% E:99% | ≠Éˇ… Contento
+      D+°a 3 09:11 | IDLE ‘Â∆ LUMBERJACK_WALK | H:69% S:27% E:98% | ≠Éˇ… Contento
+      D+°a 3 09:35 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:68% S:26% E:98% | ≠Éˇ… Contento
+      D+°a 3 09:59 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:68% S:26% E:98% | ≠Éˇ… Contento
+      D+°a 3 10:23 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:67% S:25% E:98% | ≠Éˇ… Contento
+      D+°a 3 10:35 | IDLE ‘Â∆ LUMBERJACK_WALK | H:67% S:25% E:98% | ≠Éˇ… Contento
+      D+°a 3 10:59 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:67% S:25% E:98% | ≠Éˇ… Contento
+      D+°a 3 11:23 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:66% S:24% E:97% | ≠Éˇ… Contento
+      D+°a 3 11:47 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:66% S:23% E:97% | ≠Éˇ… Contento
+      D+°a 3 11:59 | IDLE ‘Â∆ LUMBERJACK_WALK | H:66% S:23% E:97% | ≠Éˇ… Contento
+      D+°a 3 12:23 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:66% S:23% E:97% | ≠Éˇ… Contento
+      D+°a 3 12:47 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:65% S:22% E:96% | ≠Éˇ… Contento
+      D+°a 3 13:11 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:65% S:21% E:96% | ≠Éˇ… Contento
+      D+°a 3 13:23 | IDLE ‘Â∆ LUMBERJACK_WALK | H:65% S:21% E:96% | ≠Éˇ… Contento
+      D+°a 3 13:47 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:64% S:21% E:96% | ≠Éˇ… Contento
+      D+°a 3 14:11 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:64% S:20% E:96% | ≠Éˇ… Contento
+      D+°a 3 14:35 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:63% S:20% E:96% | ≠Éˇ… Contento
+      D+°a 3 14:47 | IDLE ‘Â∆ LUMBERJACK_WALK | H:63% S:19% E:95% | ≠Éˇ… Contento
+      D+°a 3 15:11 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:63% S:19% E:95% | ≠Éˇ… Contento
+      D+°a 3 15:35 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:62% S:18% E:95% | ≠Éˇ… Contento
+      D+°a 3 15:59 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:62% S:18% E:95% | ≠Éˇ… Contento
+      D+°a 3 16:23 | IDLE ‘Â∆ LUMBERJACK_WALK | H:62% S:47% E:95% | ≠Éˇ… Contento
+      D+°a 3 16:47 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:61% S:47% E:94% | ≠Éˇ… Contento
+      D+°a 3 17:11 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:61% S:46% E:94% | ≠Éˇ… Contento
+      D+°a 3 17:35 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:61% S:45% E:94% | ≠Éˇ… Contento
+      D+°a 3 17:47 | IDLE ‘Â∆ LUMBERJACK_WALK | H:60% S:45% E:94% | ≠Éˇ… Contento
+      D+°a 3 18:11 | LUMBERJACK_WALK ‘Â∆ LUMBERJACK_CHOP | H:60% S:45% E:94% | ≠Éˇ… Contento
+      D+°a 3 18:35 | LUMBERJACK_CHOP ‘Â∆ LUMBERJACK_RETURN | H:60% S:44% E:93% | ≠Éˇ… Contento
+      D+°a 3 18:59 | LUMBERJACK_RETURN ‘Â∆ IDLE | H:59% S:44% E:93% | ≠Éˇ… Contento
+      D+°a 3 20:11 | IDLE ‘Â∆ WALKING_HOME | H:58% S:42% E:93% | ≠Éˇ… Contento
+      D+°a 3 20:35 | WALKING_HOME ‘Â∆ SLEEPING | H:58% S:42% E:93% | ≠Éˇ… Contento
+
+    ≠ÉÙË RESUMEN POR D+ÏA:
+      ≠ÉÙ‡ D+°a 1: ≠É¨¡40 cortada, ≠ÉÏ˚0 comidas, ≠É∆∫0 bebidas
+      ≠ÉÙ‡ D+°a 2: ≠É¨¡40 cortada, ≠ÉÏ˚0 comidas, ≠É∆∫0 bebidas
+      ≠ÉÙ‡ D+°a 3: ≠É¨¡40 cortada, ≠ÉÏ˚1 comidas, ≠É∆∫1 bebidas
+
+    ≠ÉÙË TOTALES (3 d+°as):
+      ≠É¨¡ Madera cortada: 120
+      ≠É¨¡ Depositada en almac+Æn: 70
+      ≠É¨Ù Viajes al bosque: 24
+      ≠ÉÏ˚ Comidas: 1
+      ≠É∆∫ Bebidas: 1
+      ≠Éˇ¶ Siestas/noches: 3
+
+    ≠É≈· Estado final casa:
+      ≠ÉÏ˚ Comida: 4 | ≠É∆∫ Agua: 7 | ≠É¨¡ Le+¶a: 3
+    ≠É≈¨ Estado final almac+Æn:
+      ≠ÉÏ˚ Comida: 0 | ≠É¨¡ Madera: 70
+    ≠É∫Ê Estado final Pedro:
+      Hambre: 57% | Sed: 39% | Energ+°a: 100% | Salud: 100% | ≠Éˇ… Contento
+      Vivo: ‘£‡ S+Ï
+[1m1/1 passed.
+[0m
+
+
+
+[33m==============================================[0m
+[33m= 21 Orphans[0m
+[33m==============================================[0m
+test_charcoal_kiln.gd
+    - test_storehouse_accepts_charcoal
+[33m        * [<Node#166127996846>][0m
+    - test_camp_does_not_accept_charcoal
+[33m        * [<Node#166228660146>][0m
+    - test_granary_does_not_accept_charcoal
+[33m        * [<Node#166329323446>][0m
+    - test_house_does_not_accept_charcoal
+[33m        * [<Node#166429986746>][0m
+test_resource_manager.gd
+    - test_add_resource_deposits_in_building
+[33m        * [<Node#208423358794>(test_resource_manager.gd/MockBuildingManager)][0m
+    - test_add_resource_respects_cap
+[33m        * [<Node#208658239962>(test_resource_manager.gd/MockBuildingManager)][0m
+    - test_add_resource_overflows_to_second_building
+[33m        * [<Node#208893120989>(test_resource_manager.gd/MockBuildingManager)][0m
+    - test_spend_resource_success
+[33m        * [<Node#209329328616>(test_resource_manager.gd/MockBuildingManager)][0m
+    - test_spend_resource_insufficient
+[33m        * [<Node#209547432427>(test_resource_manager.gd/MockBuildingManager)][0m
+    - test_spend_across_buildings
+[33m        * [<Node#209765536238>(test_resource_manager.gd/MockBuildingManager)][0m
+    - test_has_resources_true
+[33m        * [<Node#210017194483>(test_resource_manager.gd/MockBuildingManager)][0m
+    - test_has_resources_false
+[33m        * [<Node#210235298297>(test_resource_manager.gd/MockBuildingManager)][0m
+    - test_has_resources_empty_cost
+[33m        * [<Node#210436624892>(test_resource_manager.gd/MockBuildingManager)][0m
+test_sawmill.gd
+    - test_storehouse_accepts_planks
+[33m        * [<Node#215872442984>][0m
+    - test_camp_does_not_accept_planks
+[33m        * [<Node#215973106284>][0m
+test_smelter.gd
+    - test_storehouse_accepts_iron_ingot
+[33m        * [<Node#217248174743>][0m
+    - test_camp_does_not_accept_iron_ingot
+[33m        * [<Node#217348838043>][0m
+test_rock_manager.gd
+    - test_storehouse_accepts_iron_ore
+[33m        * [<Node#232649659320>][0m
+    - test_camp_does_not_accept_iron_ore
+[33m        * [<Node#232750322599>][0m
+    - test_granary_does_not_accept_iron_ore
+[33m        * [<Node#232850985896>][0m
+test_system_consistency.gd
+    - test_building_storage_matches_building_accepts
+[33m        * [<Node#246121763996>][0m
+
+
+[33m==============================================
+[0m[33m= Run Summary
+[0m[33m==============================================
+[0m
+Totals
+------
+Warnings             20
+
+Scripts              54
+Tests               838
+Passing Tests       838
+Asserts            2771
+Orphans              21
+Time              5.493s
+
+
+[32m---- All tests passed! ----
+[0m
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:810)
+

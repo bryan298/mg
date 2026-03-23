@@ -32,34 +32,34 @@ func test_day_1_is_spring() -> void:
 	assert_eq(_gm.season, 0, "Día 1 debería ser SPRING (0)")
 
 
-func test_day_31_is_summer() -> void:
-	_gm.day = 31
+func test_day_8_is_summer() -> void:
+	_gm.day = 8
 	_gm._update_season()
-	assert_eq(_gm.season, 1, "Día 31 debería ser SUMMER (1)")
+	assert_eq(_gm.season, 1, "Día 8 debería ser SUMMER (1)")
 
 
-func test_day_61_is_autumn() -> void:
-	_gm.day = 61
+func test_day_15_is_autumn() -> void:
+	_gm.day = 15
 	_gm._update_season()
-	assert_eq(_gm.season, 2, "Día 61 debería ser AUTUMN (2)")
+	assert_eq(_gm.season, 2, "Día 15 debería ser AUTUMN (2)")
 
 
-func test_day_91_is_winter() -> void:
-	_gm.day = 91
+func test_day_22_is_winter() -> void:
+	_gm.day = 22
 	_gm._update_season()
-	assert_eq(_gm.season, 3, "Día 91 debería ser WINTER (3)")
+	assert_eq(_gm.season, 3, "Día 22 debería ser WINTER (3)")
 
 
 func test_year_cycles_back_to_spring() -> void:
-	_gm.day = 121  # Año 2, día 1
+	_gm.day = 29  # Año 2, día 1
 	_gm._update_season()
-	assert_eq(_gm.season, 0, "Día 121 (año 2) debería ser SPRING (0)")
+	assert_eq(_gm.season, 0, "Día 29 (año 2) debería ser SPRING (0)")
 
 
 func test_season_signal_emitted_on_change() -> void:
 	_gm.day = 1
 	_gm._update_season()
-	_gm.day = 31
+	_gm.day = 8
 	watch_signals(_gm)
 	_gm._update_season()
 	assert_signal_emitted(_gm, "season_changed")
@@ -68,7 +68,7 @@ func test_season_signal_emitted_on_change() -> void:
 func test_season_signal_not_emitted_if_same() -> void:
 	_gm.day = 1
 	_gm._update_season()
-	_gm.day = 15
+	_gm.day = 5  # Sigue en SPRING (días 1-7)
 	watch_signals(_gm)
 	_gm._update_season()
 	assert_signal_not_emitted(_gm, "season_changed")
