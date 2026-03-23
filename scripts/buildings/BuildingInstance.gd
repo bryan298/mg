@@ -1,43 +1,22 @@
 class_name BuildingInstance
 extends RefCounted
-## ═══════════════════════════════════════════════════════════
-##  BuildingInstance.gd — Instancia tipada de un edificio
-##  Reemplaza Dictionary sin tipo para type safety
-## ═══════════════════════════════════════════════════════════
 
-## Tipo del edificio (camp, house, storehouse, etc.)
 var type: String = ""
-## Posición en el mundo
 var position: Vector3 = Vector3.ZERO
-## Datos estáticos del tipo (de BuildingData3D)
 var data: Dictionary = {}
-## Si el edificio está activo
 var active: bool = true
-## Recursos almacenados {"wood": 0, "stone": 0, "food": 0, "water": 0, ...}
 var stored: Dictionary = {}
-## Lista de trabajadores asignados
 var workers: Array = []
-## Lista de ocupantes (habitantes)
 var occupants: Array = []
-## Nodo visual en la escena
 var node: Node3D = null
-## Rotación Y del edificio
 var rotation_y: float = 0.0
-## HP de muros (empalizadas, -1 = no aplica)
 var wall_hp: int = -1
-## Override de máximo de trabajadores (-1 = usar default de data)
 var max_workers_override: int = -1
-## Total de viviendas (incluye bonus de parcela)
 var housing_total: int = 0
-## Si tiene guardia nocturna (torre vigía)
 var night_guard: bool = false
-## Centro de trabajo (para edificios con radio de trabajo)
 var work_center: Vector3 = Vector3.ZERO
-## Datos de la parcela (esquinas de la cerca, etc.) — vacío si no es parcela
 var plot_data: Dictionary = {}
 
-
-## Crear desde un Dictionary legado (para deserialización y migración)
 static func from_dict(d: Dictionary) -> BuildingInstance:
 	var b := BuildingInstance.new()
 	b.type = d.get("type", "")
@@ -56,8 +35,6 @@ static func from_dict(d: Dictionary) -> BuildingInstance:
 	b.work_center = d.get("work_center", Vector3.ZERO)
 	return b
 
-
-## Exportar a Dictionary (para serialización)
 func to_dict() -> Dictionary:
 	return {
 		"type": type,
@@ -76,8 +53,6 @@ func to_dict() -> Dictionary:
 		"work_center": work_center,
 	}
 
-
-## Compatibilidad con código que usa .has("key")
 func has(key: String) -> bool:
 	match key:
 		"type", "position", "data", "active", "stored", "workers", \
@@ -91,7 +66,5 @@ func has(key: String) -> bool:
 		_:
 			return false
 
-
-## Compatibilidad con código que verifica .is_empty()
 func is_empty() -> bool:
 	return type == ""

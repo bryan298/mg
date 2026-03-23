@@ -1,11 +1,6 @@
 class_name HUDPanelHelper
 extends RefCounted
-## ═══════════════════════════════════════════════════════════
-##  HUDPanelHelper.gd — Lógica de paneles del HUD
-##  Maneja: building info display y villager panel refresh
-## ═══════════════════════════════════════════════════════════
 
-# ── Preloaded resource icon textures ──
 const ICON_DIR := "res://assets/ui/icons/resources/"
 static var _icon_cache: Dictionary = {}
 
@@ -20,7 +15,6 @@ static var RESOURCE_NAMES: Dictionary = {
 	"pine_seed": "Semilla pino", "oak_seed": "Semilla roble", "birch_seed": "Semilla abedul",
 }
 
-# Map resource key → icon file name
 static var RESOURCE_ICON_FILES: Dictionary = {
 	"wood": "icon_wood_resource.png", "stone": "icon_stone_resource.png",
 	"charcoal": "icon_charcoal_resource.png", "planks": "icon_planks_resource.png",
@@ -35,7 +29,6 @@ static var RESOURCE_ICON_FILES: Dictionary = {
 	"pine_seed": "icon_wood_resource.png", "oak_seed": "icon_wood_resource.png", "birch_seed": "icon_wood_resource.png",
 }
 
-# Emoji fallback (when icon texture not found)
 static var RESOURCE_EMOJI: Dictionary = {
 	"wood": "🪵", "stone": "🪨", "charcoal": "🔥", "planks": "🪚",
 	"iron_ore": "⚙️", "iron_ingot": "🔩", "water": "💧",
@@ -46,14 +39,12 @@ static var RESOURCE_EMOJI: Dictionary = {
 	"pine_seed": "🌰", "oak_seed": "🌰", "birch_seed": "🌰",
 }
 
-var h: Variant # Referencia al HUD3D
-# Servicios cacheados (evita get_node_or_null repetido)
+var h: Variant
 var _gm: Node = null
 var _bm: Node = null
 var _vm: Node = null
 var _fm: Node = null
 var _farm_mgr_cache: Node = null
-
 
 func _get_farm_manager() -> Node:
 	"""Obtener FarmManager (NO confundir con _fm que es FoodManager)."""
@@ -82,10 +73,8 @@ static func _get_icon(res_key: String) -> Texture2D:
 	_icon_cache[res_key] = null
 	return null
 
-
 func _init(hud) -> void:
 	h = hud
-
 
 func cache_services() -> void:
 	"""Llamar después de _ready del HUD (los nodos ya existen)."""
@@ -99,7 +88,6 @@ func cache_services() -> void:
 	if not _bm: _bm = h.get_node_or_null("/root/Main/BuildingManager")
 	if not _vm: _vm = h.get_node_or_null("/root/Main/VillagerManager")
 	if not _fm: _fm = h.get_node_or_null("/root/Main/FoodManager")
-
 
 func show_building_info(building) -> void:
 	h._selected_villager = null
@@ -129,35 +117,27 @@ func show_building_info(building) -> void:
 	h._vp_sick.visible = false
 	h._vp_pregnant.visible = false
 	
-	# Ocultar stats de aldeano (no aplica a edificios)
 	h._bars_container.visible = false
 	h._buffs_container.visible = false
 	for child in h._inv_container.get_children():
 		h._inv_container.remove_child(child)
 		child.queue_free()
 	
-	# ── Visual inventory for storage buildings ──
 	var btype: String = building.type
 	if btype in ["storehouse", "granary", "camp"]:
 		_add_visual_inventory(building, data)
 	elif btype in ["house", "stone_house", "hut"]:
 		_add_visual_inventory(building, data)
 	
-	# Agregar controles de trabajadores si el edificio los tiene
 	if not is_camp:
 		_build_worker_controls(building)
-		# Panel de granja: selector de cultivo
 		if building.type == "farm":
 			_build_farm_crop_selector(building)
-		# Botón de guardia nocturna (solo torre vigía)
 		if building.type == "watchtower" and building.active:
 			_build_night_guard_button(building)
-		# Botón de Abrir/Cerrar puerta
 		if building.type == "palisade_gate" and building.active:
 			_build_gate_toggle_button(building)
-		# Botón de demolición
 		_build_demolish_button(building)
-
 
 func refresh_building_info(building) -> void:
 	"""Actualizar solo textos del panel, SIN recrear botones (evita parpadeo)."""
@@ -179,12 +159,10 @@ func refresh_building_info(building) -> void:
 	
 	h._vp_state.text = "\n".join(status_parts)
 	
-	# ── Refresh visual inventory in-place (no recreate) ──
 	var btype: String = building.type
 	if btype in ["storehouse", "granary", "camp", "house", "stone_house", "hut"]:
 		_refresh_visual_inventory(building, data)
 	
-	# Actualizar controles de trabajadores existentes sin recrearlos
 	if not is_camp:
 		var max_w: int = data.get("max_workers", data.workers)
 		if max_w > 0:
@@ -199,9 +177,7 @@ func refresh_building_info(building) -> void:
 			if btn_p: btn_p.disabled = current_max >= max_w
 			if lbl_c: lbl_c.text = "🛠️ %d" % current_max
 
-
 func _build_camp_status(parts: Array[String], _building) -> void:
-	# Camp status is minimal text; visual inventory is in _add_visual_inventory
 	parts.append("")
 	parts.append("━━━ 🏘️ Aldea ━━━")
 	var vm = _vm
@@ -218,7 +194,6 @@ func _build_camp_status(parts: Array[String], _building) -> void:
 	var bm_node = _bm
 	if bm_node: parts.append("  🏠 Viviendas: %d" % bm_node.get_housing_cap())
 
-
 func _build_other_status(parts: Array[String], building, data: Dictionary) -> void:
 	var occs: Array = building.occupants
 	if not occs.is_empty():
@@ -226,7 +201,6 @@ func _build_other_status(parts: Array[String], building, data: Dictionary) -> vo
 		var max_housing: int = provides.get("housing", 0)
 		parts.append("👥 %d/%d ocupantes" % [occs.size(), max_housing])
 	
-	# Trabajadores asignados
 	var workers: Array = building.workers
 	var max_w: int = data.workers
 	if max_w > 0:
@@ -240,57 +214,44 @@ func _build_other_status(parts: Array[String], building, data: Dictionary) -> vo
 			if is_instance_valid(w) and w.is_alive:
 				parts.append("   🪓 %s" % w.villager_name)
 	
-	# ═══ PANEL ESPECIAL DE GRANJA ═══
 	var btype: String = building.type
 	if btype == "farm":
 		_build_farm_status(parts, building, data)
 		return
 	
-	# Storage buildings use visual inventory (added separately)
-	# Only add work_radius info to status text
 	var stored: Dictionary = building.stored
 	if btype not in ["storehouse", "granary", "house", "stone_house", "hut"]:
-		# Non-storage buildings: keep old text-based display
 		if not stored.is_empty():
 			var storage_data: Dictionary = data.get("storage", {})
 			var food_types: Array[String] = ResourceManager.FOOD_TYPES
 			for res in stored:
 				if res == "reserved_food": continue
 				if res in food_types:
-					continue  # skip food in non-storage
+					continue
 				else:
 					if stored[res] > 0 or storage_data.has(res):
 						var ico: String = RESOURCE_EMOJI.get(res, "📦")
 						var max_cap: int = storage_data.get(res, 99)
 						parts.append("%s %s: %d/%d" % [ico, RESOURCE_NAMES.get(res, res), stored[res], max_cap])
 	
-	# Radio de trabajo (si tiene work_radius)
 	if data.has("work_radius"):
 		var radius: float = data.get("work_radius", 25.0)
 		parts.append("")
 		parts.append("🎯 Radio de trabajo: %.0f u" % radius)
 		h._selected_building = building
 
-
-## ═══════════════════════════════════════════════════════════
-##  VISUAL INVENTORY SYSTEM (icon-based resource display)
-## ═══════════════════════════════════════════════════════════
-
 func _add_visual_inventory(building, data: Dictionary) -> void:
 	"""Build a rich visual inventory panel with icon textures."""
 	var stored: Dictionary = building.stored
 	var storage_data: Dictionary = data.get("storage", {})
 	var food_types: Array[String] = ResourceManager.FOOD_TYPES
-	# ── Section: Inventario ──
 	_add_section_header("📦 Inventario")
 	
-	# Separate materials from food
 	var material_keys: Array[String] = []
 	var food_keys: Array[String] = []
 	var food_total: int = 0
 	var food_cap: int = storage_data.get("food", 0)
 	
-	# Collect all stored/storable resources
 	var all_keys: Array = []
 	for k in storage_data:
 		if k not in all_keys:
@@ -310,39 +271,34 @@ func _add_visual_inventory(building, data: Dictionary) -> void:
 			if qty > 0:
 				food_keys.append(res)
 		else:
-			if res != "water":  # water handled separately below
+			if res != "water":
 				material_keys.append(res)
 	
-	# Also count food that might be stored but not in storage_data
 	for ft in food_types:
 		var qty: int = stored.get(ft, 0)
 		if qty > 0 and ft not in food_keys:
 			food_total += qty
 			food_keys.append(ft)
 	
-	# ── Materials (wood, stone, charcoal, planks, iron_ore, iron_ingot) ──
 	if material_keys.size() > 0:
 		for res in material_keys:
 			var qty: int = stored.get(res, 0)
 			var cap: int = storage_data.get(res, 99)
 			_add_resource_row(res, qty, cap)
 	
-	# ── Water ──
 	var water_qty: int = stored.get("water", 0)
 	if water_qty > 0 or storage_data.has("water"):
 		var water_cap: int = storage_data.get("water", 40)
 		_add_resource_row("water", water_qty, water_cap)
 	
-	# ── Food section ──
 	if food_cap > 0 or food_total > 0:
 		_add_section_header("🍽️ Alimentos — %d/%d" % [food_total, food_cap])
 		
-		# Show individual food types with icons
 		if food_keys.size() > 0:
 			for ft in food_keys:
 				var qty: int = stored.get(ft, 0)
 				if qty > 0:
-					_add_resource_row(ft, qty, -1) # -1 = no individual cap
+					_add_resource_row(ft, qty, -1)
 		else:
 			var empty_lbl := Label.new()
 			empty_lbl.text = "  (Sin alimentos)"
@@ -350,16 +306,13 @@ func _add_visual_inventory(building, data: Dictionary) -> void:
 			empty_lbl.add_theme_color_override("font_color", Color(0.45, 0.4, 0.35))
 			h._inv_container.add_child(empty_lbl)
 
-
 func _add_section_header(title: String) -> void:
 	"""Add a styled section header with separator to inv_container."""
-	# Separator line
 	var sep := HSeparator.new()
 	sep.add_theme_color_override("separator", Color(0.45, 0.38, 0.18, 0.5))
 	sep.add_theme_constant_override("separation", 4)
 	h._inv_container.add_child(sep)
 	
-	# Title label
 	var lbl := Label.new()
 	if title.begins_with("🍽️ Alimentos"):
 		lbl.name = "FoodSectionHeader"
@@ -369,18 +322,15 @@ func _add_section_header(title: String) -> void:
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	h._inv_container.add_child(lbl)
 	
-	# Thin line under title
 	var line := ColorRect.new()
 	line.custom_minimum_size = Vector2(0, 1)
 	line.color = Color(0.45, 0.38, 0.18, 0.3)
 	h._inv_container.add_child(line)
 
-
 func _add_resource_row(res_key: String, qty: int, cap: int) -> void:
 	"""Add a resource row with icon texture, name, amount, and optional progress bar."""
-	# ── Background panel for hover effect ──
 	var row_panel := PanelContainer.new()
-	row_panel.name = "ResRow_%s" % res_key  # Named for in-place refresh
+	row_panel.name = "ResRow_%s" % res_key
 	var row_style := StyleBoxFlat.new()
 	row_style.bg_color = Color(0.12, 0.10, 0.07, 0.4)
 	row_style.set_corner_radius_all(4)
@@ -394,7 +344,6 @@ func _add_resource_row(res_key: String, qty: int, cap: int) -> void:
 	inner_row.add_theme_constant_override("separation", 6)
 	row_panel.add_child(inner_row)
 	
-	# ── Icon ──
 	var tex: Texture2D = _get_icon(res_key)
 	if tex:
 		var icon_rect := TextureRect.new()
@@ -404,14 +353,12 @@ func _add_resource_row(res_key: String, qty: int, cap: int) -> void:
 		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		inner_row.add_child(icon_rect)
 	else:
-		# Fallback: emoji label
 		var emoji_lbl := Label.new()
 		emoji_lbl.text = RESOURCE_EMOJI.get(res_key, "📦")
 		emoji_lbl.add_theme_font_size_override("font_size", 16)
 		emoji_lbl.custom_minimum_size = Vector2(24, 24)
 		inner_row.add_child(emoji_lbl)
 	
-	# ── Name ──
 	var name_lbl := Label.new()
 	name_lbl.text = RESOURCE_NAMES.get(res_key, res_key.replace("_", " ").capitalize())
 	name_lbl.add_theme_font_size_override("font_size", 11)
@@ -420,33 +367,28 @@ func _add_resource_row(res_key: String, qty: int, cap: int) -> void:
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inner_row.add_child(name_lbl)
 	
-	# ── Quantity + progress bar ──
 	if cap > 0:
-		# Progress bar container
 		var bar_container := VBoxContainer.new()
 		bar_container.custom_minimum_size.x = 80
 		bar_container.add_theme_constant_override("separation", 1)
 		
-		# Amount text
 		var amount_lbl := Label.new()
 		amount_lbl.name = "AmountLbl"
 		amount_lbl.text = "%d / %d" % [qty, cap]
 		amount_lbl.add_theme_font_size_override("font_size", 10)
 		amount_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		
-		# Color based on fill level
 		var fill_pct: float = float(qty) / maxf(cap, 1)
 		if fill_pct >= 0.9:
-			amount_lbl.add_theme_color_override("font_color", Color(0.95, 0.75, 0.3))  # Gold - almost full
+			amount_lbl.add_theme_color_override("font_color", Color(0.95, 0.75, 0.3))
 		elif fill_pct >= 0.5:
-			amount_lbl.add_theme_color_override("font_color", Color(0.7, 0.85, 0.6))  # Green - healthy
+			amount_lbl.add_theme_color_override("font_color", Color(0.7, 0.85, 0.6))
 		elif qty > 0:
-			amount_lbl.add_theme_color_override("font_color", Color(0.85, 0.80, 0.65))  # Normal
+			amount_lbl.add_theme_color_override("font_color", Color(0.85, 0.80, 0.65))
 		else:
-			amount_lbl.add_theme_color_override("font_color", Color(0.5, 0.45, 0.38))  # Dim - empty
+			amount_lbl.add_theme_color_override("font_color", Color(0.5, 0.45, 0.38))
 		bar_container.add_child(amount_lbl)
 		
-		# Mini progress bar
 		var bar_bg := ColorRect.new()
 		bar_bg.custom_minimum_size = Vector2(80, 4)
 		bar_bg.color = Color(0.15, 0.12, 0.08, 0.8)
@@ -457,21 +399,19 @@ func _add_resource_row(res_key: String, qty: int, cap: int) -> void:
 		bar_fill.custom_minimum_size = Vector2(bar_w, 4)
 		bar_fill.size = Vector2(bar_w, 4)
 		
-		# Color gradient: empty→red, low→orange, mid→green, full→gold
 		if fill_pct >= 0.9:
-			bar_fill.color = Color(0.95, 0.78, 0.25)  # Gold
+			bar_fill.color = Color(0.95, 0.78, 0.25)
 		elif fill_pct >= 0.5:
-			bar_fill.color = Color(0.45, 0.75, 0.35)  # Green
+			bar_fill.color = Color(0.45, 0.75, 0.35)
 		elif fill_pct > 0.15:
-			bar_fill.color = Color(0.85, 0.6, 0.2)  # Orange
+			bar_fill.color = Color(0.85, 0.6, 0.2)
 		else:
-			bar_fill.color = Color(0.7, 0.3, 0.2)  # Red
+			bar_fill.color = Color(0.7, 0.3, 0.2)
 		
 		bar_bg.add_child(bar_fill)
 		bar_container.add_child(bar_bg)
 		inner_row.add_child(bar_container)
 	else:
-		# No cap — just show quantity (food items without individual cap)
 		var amount_lbl := Label.new()
 		amount_lbl.name = "AmountLbl"
 		amount_lbl.text = "×%d" % qty
@@ -483,7 +423,6 @@ func _add_resource_row(res_key: String, qty: int, cap: int) -> void:
 	
 	h._inv_container.add_child(row_panel)
 
-
 func _refresh_visual_inventory(building, data: Dictionary) -> void:
 	"""Update visual inventory rows in-place without recreating nodes.
 	Finds existing ResRow_<key> nodes and updates their AmountLbl text/color
@@ -493,7 +432,6 @@ func _refresh_visual_inventory(building, data: Dictionary) -> void:
 	var food_types: Array[String] = ResourceManager.FOOD_TYPES
 	var needs_rebuild: bool = false
 	
-	# ── Update material rows ──
 	var all_keys: Array = []
 	for k in storage_data:
 		if k not in all_keys: all_keys.append(k)
@@ -508,13 +446,12 @@ func _refresh_visual_inventory(building, data: Dictionary) -> void:
 		if res in food_types:
 			var qty: int = stored.get(res, 0)
 			food_total += qty
-			# Check if this food row exists
 			if qty > 0:
 				var row: PanelContainer = h._inv_container.get_node_or_null("ResRow_%s" % res)
 				if row:
 					_update_row_values(row, qty, -1)
 				else:
-					needs_rebuild = true  # New food appeared
+					needs_rebuild = true
 		else:
 			var qty: int = stored.get(res, 0)
 			var cap: int = storage_data.get(res, 99)
@@ -522,7 +459,6 @@ func _refresh_visual_inventory(building, data: Dictionary) -> void:
 			if row:
 				_update_row_values(row, qty, cap)
 	
-	# Also count food not in storage_data
 	for ft in food_types:
 		var qty: int = stored.get(ft, 0)
 		if qty > 0 and ft not in all_keys:
@@ -533,34 +469,28 @@ func _refresh_visual_inventory(building, data: Dictionary) -> void:
 			else:
 				needs_rebuild = true
 	
-	# Update water
 	var water_qty: int = stored.get("water", 0)
 	var water_row: PanelContainer = h._inv_container.get_node_or_null("ResRow_water")
 	if water_row:
 		var water_cap: int = storage_data.get("water", 40)
 		_update_row_values(water_row, water_qty, water_cap)
 	
-	# Update food section header
 	var food_header: Label = h._inv_container.get_node_or_null("FoodSectionHeader")
 	if food_header and (food_cap > 0 or food_total > 0):
 		food_header.text = "🍽️ Alimentos — %d/%d" % [food_total, food_cap]
 	
-	# Check if existing food rows have qty=0 now (food consumed)
 	for child in h._inv_container.get_children():
 		if child.name.begins_with("ResRow_"):
-			var key: String = child.name.substr(7)  # Remove "ResRow_"
+			var key: String = child.name.substr(7)
 			if key in food_types and stored.get(key, 0) <= 0:
 				needs_rebuild = true
 				break
 	
 	if needs_rebuild:
-		# Structure changed — full rebuild (rare: only when new food appears/disappears)
 		show_building_info(building)
-
 
 func _update_row_values(row_panel: PanelContainer, qty: int, cap: int) -> void:
 	"""Update amount label and progress bar of an existing resource row."""
-	# Find AmountLbl (could be nested: PanelContainer > HBoxContainer > VBoxContainer > AmountLbl)
 	var amount_lbl: Label = _find_child_recursive(row_panel, "AmountLbl")
 	if not amount_lbl: return
 	
@@ -568,7 +498,6 @@ func _update_row_values(row_panel: PanelContainer, qty: int, cap: int) -> void:
 		amount_lbl.text = "%d / %d" % [qty, cap]
 		var fill_pct: float = float(qty) / maxf(cap, 1)
 		
-		# Update color
 		if fill_pct >= 0.9:
 			amount_lbl.add_theme_color_override("font_color", Color(0.95, 0.75, 0.3))
 		elif fill_pct >= 0.5:
@@ -578,7 +507,6 @@ func _update_row_values(row_panel: PanelContainer, qty: int, cap: int) -> void:
 		else:
 			amount_lbl.add_theme_color_override("font_color", Color(0.5, 0.45, 0.38))
 		
-		# Update progress bar fill
 		var bar_fill: ColorRect = _find_child_recursive(row_panel, "BarFill")
 		if bar_fill:
 			var bar_w: float = clampf(fill_pct * 80.0, 0.0, 80.0)
@@ -593,9 +521,7 @@ func _update_row_values(row_panel: PanelContainer, qty: int, cap: int) -> void:
 			else:
 				bar_fill.color = Color(0.7, 0.3, 0.2)
 	else:
-		# No cap (food item)
 		amount_lbl.text = "×%d" % qty
-
 
 func _find_child_recursive(node: Node, child_name: String) -> Node:
 	"""Find a child node by name recursively."""
@@ -605,7 +531,6 @@ func _find_child_recursive(node: Node, child_name: String) -> Node:
 		var found: Node = _find_child_recursive(child, child_name)
 		if found: return found
 	return null
-
 
 func _build_farm_status(parts: Array[String], building, data: Dictionary) -> void:
 	"""Mostrar info detallada de la granja estilo Farthest Frontier."""
@@ -623,7 +548,6 @@ func _build_farm_status(parts: Array[String], building, data: Dictionary) -> voi
 	var info: Dictionary = farm_mgr.get_farm_info(farm_idx)
 	if info.is_empty(): return
 	
-	# Almacén local
 	var stored: Dictionary = building.stored
 	var food_stored: int = 0
 	for ft in ResourceManager.FOOD_TYPES:
@@ -635,7 +559,6 @@ func _build_farm_status(parts: Array[String], building, data: Dictionary) -> voi
 	parts.append("━━━ 🌾 Estado del Campo ━━━")
 	parts.append("📐 %d parcelas totales" % info["total_plots"])
 	
-	# Conteo por estado con colores emoji
 	var counts: Array[String] = []
 	if info["fallow"] > 0: counts.append("🟤 Barbecho: %d" % info["fallow"])
 	if info["tilled"] > 0: counts.append("🟫 Aradas: %d" % info["tilled"])
@@ -662,7 +585,6 @@ func _build_farm_status(parts: Array[String], building, data: Dictionary) -> voi
 	parts.append("━━━ 🌱 Cultivo Seleccionado ━━━")
 	parts.append("  %s %s" % [info["selected_crop_icon"], info["selected_crop_name"]])
 	
-	# Semillas disponibles
 	parts.append("")
 	parts.append("━━━ 🌰 Semillas ━━━")
 	for ct in farm_mgr.seeds:
@@ -670,7 +592,6 @@ func _build_farm_status(parts: Array[String], building, data: Dictionary) -> voi
 		var crop: Dictionary = CropDatabase.get_crop(ct)
 		if not crop.is_empty():
 			parts.append("  %s %s: %d" % [crop.get("icon", "🌱"), crop.get("name", ct), count])
-
 
 func _build_farm_crop_selector(building) -> void:
 	"""Crear botones para seleccionar cultivo (se agrega al inv_container)."""
@@ -680,12 +601,10 @@ func _build_farm_crop_selector(building) -> void:
 	var farm_idx: int = farm_mgr.get_farm_for_building(building)
 	if farm_idx < 0: return
 	
-	# Separador
 	var sep := HSeparator.new()
 	sep.add_theme_color_override("separator", Color(0.3, 0.25, 0.15))
 	h._inv_container.add_child(sep)
 	
-	# Label sección
 	var section_lbl := Label.new()
 	section_lbl.text = "🌱 Elegir Cultivo"
 	section_lbl.add_theme_font_size_override("font_size", 11)
@@ -693,11 +612,9 @@ func _build_farm_crop_selector(building) -> void:
 	section_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	h._inv_container.add_child(section_lbl)
 	
-	# Obtener temporada actual para marcar cuáles son válidos
 	var gm = _gm
 	var current_season: int = gm.season if gm else 0
 	
-	# Botones de cultivo
 	for crop_type in CropDatabase.CROPS:
 		var crop: Dictionary = CropDatabase.CROPS[crop_type]
 		var valid: bool = CropDatabase.is_valid_season(crop_type, current_season)
@@ -712,7 +629,6 @@ func _build_farm_crop_selector(building) -> void:
 		btn.text = "%s %s %s — 🌰%d" % [icon, name, season_mark, seeds_count]
 		btn.add_theme_font_size_override("font_size", 10)
 		
-		# Estilo
 		var btn_style := StyleBoxFlat.new()
 		btn_style.set_corner_radius_all(6)
 		btn_style.set_border_width_all(1)
@@ -739,7 +655,6 @@ func _build_farm_crop_selector(building) -> void:
 		btn.pressed.connect(_on_crop_selected.bind(farm_idx, crop_type))
 		h._inv_container.add_child(btn)
 	
-	# Botón "Sin cultivo" (desactivar siembra)
 	var btn_none := Button.new()
 	btn_none.text = "🚫 Sin cultivo (barbecho)"
 	btn_none.custom_minimum_size = Vector2(0, 26)
@@ -754,14 +669,12 @@ func _build_farm_crop_selector(building) -> void:
 	btn_none.pressed.connect(_on_crop_selected.bind(farm_idx, ""))
 	h._inv_container.add_child(btn_none)
 
-
 func _on_crop_selected(farm_idx: int, crop_type: String) -> void:
 	"""Callback: jugador eligió un cultivo."""
 	var farm_mgr = _get_farm_manager()
 	if not farm_mgr: return
 	farm_mgr.set_farm_crop(farm_idx, crop_type)
 	
-	# Notificación
 	var gm = _gm
 	if gm:
 		if crop_type == "":
@@ -771,16 +684,14 @@ func _on_crop_selected(farm_idx: int, crop_type: String) -> void:
 			gm.game_notification.emit(
 				"%s Cultivo seleccionado: %s" % [crop.get("icon", "🌱"), crop.get("name", "")], "success")
 	
-	# Refrescar panel
 	if h._selected_building != null:
 		show_building_info(h._selected_building)
-
 
 func _build_worker_controls(building) -> void:
 	"""Crear botones +/- trabajadores para edificios productivos."""
 	var data: Dictionary = building.data
 	var absolute_max: int = data.get("max_workers", data.workers)
-	if absolute_max <= 0: return # No tiene trabajadores
+	if absolute_max <= 0: return
 	
 	var bm_node = _bm
 	var current_max: int = absolute_max
@@ -793,12 +704,10 @@ func _build_worker_controls(building) -> void:
 		if is_instance_valid(w) and w.is_alive:
 			valid_count += 1
 	
-	# Separador
 	var sep := HSeparator.new()
 	sep.add_theme_color_override("separator", Color(0.3, 0.25, 0.15))
 	h._inv_container.add_child(sep)
 	
-	# Label de sección
 	var section_lbl := Label.new()
 	section_lbl.text = "🛠️ Trabajadores (%d/%d)" % [valid_count, current_max]
 	section_lbl.add_theme_font_size_override("font_size", 11)
@@ -806,13 +715,11 @@ func _build_worker_controls(building) -> void:
 	section_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	h._inv_container.add_child(section_lbl)
 	
-	# ── Controles +/- ──
 	var controls_hbox := HBoxContainer.new()
 	controls_hbox.name = "WorkerControls"
 	controls_hbox.add_theme_constant_override("separation", 6)
 	controls_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	
-	# Botón -
 	var btn_minus := Button.new()
 	btn_minus.name = "BtnWorkerMinus"
 	btn_minus.text = "−"
@@ -833,7 +740,6 @@ func _build_worker_controls(building) -> void:
 	btn_minus.pressed.connect(_on_worker_change.bind(building, -1))
 	controls_hbox.add_child(btn_minus)
 	
-	# Número actual
 	var lbl_count := Label.new()
 	lbl_count.name = "LblWorkerCount"
 	lbl_count.text = "🛠️ %d" % current_max
@@ -843,7 +749,6 @@ func _build_worker_controls(building) -> void:
 	lbl_count.custom_minimum_size.x = 50
 	controls_hbox.add_child(lbl_count)
 	
-	# Botón +
 	var btn_plus := Button.new()
 	btn_plus.name = "BtnWorkerPlus"
 	btn_plus.text = "+"
@@ -866,7 +771,6 @@ func _build_worker_controls(building) -> void:
 	
 	h._inv_container.add_child(controls_hbox)
 	
-	# Hint
 	var hint_lbl := Label.new()
 	hint_lbl.add_theme_font_size_override("font_size", 8)
 	hint_lbl.add_theme_color_override("font_color", Color(0.5, 0.5, 0.4))
@@ -877,7 +781,6 @@ func _build_worker_controls(building) -> void:
 		hint_lbl.text = "Máximo %d trabajadores  |  0 = pausar" % absolute_max
 	h._inv_container.add_child(hint_lbl)
 
-
 func _on_worker_change(building, delta: int) -> void:
 	"""Callback de botones +/- trabajadores."""
 	var bm_node = _bm
@@ -887,9 +790,7 @@ func _on_worker_change(building, delta: int) -> void:
 	var current: int = bm_node.get_max_workers(building)
 	bm_node.set_max_workers(building, current + delta)
 	
-	# Refrescar textos sin recrear botones
 	refresh_building_info(building)
-
 
 func _build_night_guard_button(building) -> void:
 	"""Agregar botón de guardia nocturna para torres de vigía."""
@@ -929,14 +830,12 @@ func _build_night_guard_button(building) -> void:
 	btn.pressed.connect(_on_toggle_night_guard.bind(building))
 	h._inv_container.add_child(btn)
 	
-	# Info text
 	var info := Label.new()
 	info.text = "El vigía permanece en la torre durante la noche" if is_night_guard else "El vigía descansa de noche"
 	info.add_theme_font_size_override("font_size", 8)
 	info.add_theme_color_override("font_color", Color(0.5, 0.6, 0.8) if is_night_guard else Color(0.4, 0.4, 0.4))
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	h._inv_container.add_child(info)
-
 
 func _on_toggle_night_guard(building) -> void:
 	"""Toggle guardia nocturna en la torre."""
@@ -950,21 +849,17 @@ func _on_toggle_night_guard(building) -> void:
 		else:
 			gm.game_notification.emit("😴 Guardia nocturna desactivada", "info")
 	
-	# Refrescar panel completo del edificio
 	h._show_building_info(building)
-
 
 func _build_demolish_button(building) -> void:
 	"""Agregar botón de demolición al panel del edificio."""
 	if building.type == "camp": return
 	if not building.active: return
 	
-	# Separador
 	var sep := HSeparator.new()
 	sep.add_theme_color_override("separator", Color(0.4, 0.15, 0.1, 0.4))
 	h._inv_container.add_child(sep)
 	
-	# Info de refund
 	var data: Dictionary = building.data
 	var cost: Dictionary = data.get("cost", {})
 	var refund_parts: Array[String] = []
@@ -983,7 +878,6 @@ func _build_demolish_button(building) -> void:
 		hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		h._inv_container.add_child(hint_lbl)
 	
-	# Botón
 	var btn := Button.new()
 	btn.text = "🗑️ Demoler"
 	btn.custom_minimum_size = Vector2(0, 32)
@@ -1008,7 +902,6 @@ func _build_demolish_button(building) -> void:
 	btn.pressed.connect(_on_demolish_building.bind(building))
 	h._inv_container.add_child(btn)
 
-
 func _on_demolish_building(building) -> void:
 	"""Callback del botón de demoler."""
 	var bm_node = _bm
@@ -1016,33 +909,26 @@ func _on_demolish_building(building) -> void:
 	
 	bm_node.demolish_building(building)
 	
-	# Cerrar panel
 	h._villager_panel.visible = false
 	h._panel_visible = false
 	h._selected_building = {}
 	h._hide_selection_circle()
 
-
 func refresh_villager_panel() -> void:
 	var v = h._selected_villager
 	if not v or not is_instance_valid(v): return
 	
-	# Limpiar inv_container completamente (puede tener controles de construcción previos)
 	if is_instance_valid(h._inv_container):
 		for child in h._inv_container.get_children():
 			h._inv_container.remove_child(child)
 			child.queue_free()
 	
-	# Restaurar visibilidad de stats (ocultas por building/construction/deposit)
 	h._bars_container.visible = true
 	h._buffs_container.visible = true
 	
-	# ── Header: Gender icon + name ──
 	var gender_tex: Texture2D = h._gender_icons.get(v.gender, null) if h._gender_icons else null
 	if gender_tex:
 		h._vp_name.text = "  %s" % v.villager_name
-		# Add gender icon via a HBoxContainer trick (update text with space for icon)
-		# For simplicity, keep text-based but use the gender symbol with color
 		var gender_symbol: String = "♂" if v.gender == "male" else "♀"
 		h._vp_name.text = "%s %s" % [gender_symbol, v.villager_name]
 	else:
@@ -1061,7 +947,6 @@ func refresh_villager_panel() -> void:
 	h._update_bar("thirst", v.needs.thirst, 100.0)
 	h._update_bar("warmth", v.needs.warmth, 100.0)
 	
-	# State
 	var state_names: Dictionary = {
 		0: "⏳ Desocupado", 1: "🚶 Caminando", 2: "🏠 Volviendo a casa",
 		3: "😴 Durmiendo", 4: "🍖 Comiendo", 5: "💧 Bebiendo",
@@ -1089,7 +974,6 @@ func refresh_villager_panel() -> void:
 	}
 	h._vp_state.text = state_names.get(v.state, "❓ Estado %d" % v.state)
 	
-	# Enfermedad
 	if v.needs.is_sick:
 		var sick_names: Dictionary = {"cold": "Resfriado 🤧", "food_poisoning": "Intoxicación 🤢", "plague": "Peste 💀", "rabies": "Rabia 🦠"}
 		h._vp_sick.text = "🩺 %s" % sick_names.get(v.needs.sickness_type, "Enfermo")
@@ -1097,12 +981,10 @@ func refresh_villager_panel() -> void:
 	else:
 		h._vp_sick.visible = false
 	
-	# Embarazo
 	h._vp_pregnant.visible = v.needs.is_pregnant
 	if v.needs.is_pregnant:
 		h._vp_pregnant.text = "🤰 Embarazada (%.0f días)" % v.needs.pregnancy_timer
 	
-	# Buffs/debuffs
 	var buffs: Array = v.needs.mood_buffs
 	while h._buffs_container.get_child_count() < buffs.size():
 		var lbl := Label.new()
@@ -1123,7 +1005,6 @@ func refresh_villager_panel() -> void:
 		else:
 			lbl.visible = false
 	
-	# ── Inventario con iconos premium ──
 	var valid_inv_keys: Array = []
 	for key in v.inventory:
 		if v.inventory[key] > 0: valid_inv_keys.append(key)
@@ -1137,7 +1018,6 @@ func refresh_villager_panel() -> void:
 		empty_lbl.add_theme_font_size_override("font_size", 10)
 		empty_lbl.add_theme_color_override("font_color", Color(0.45, 0.42, 0.35))
 		h._inv_container.add_child(empty_lbl)
-
 
 func _add_villager_inv_row(res_key: String, qty: int) -> void:
 	"""Add a styled inventory row with icon for villager panel."""
@@ -1155,7 +1035,6 @@ func _add_villager_inv_row(res_key: String, qty: int) -> void:
 	inner_row.add_theme_constant_override("separation", 6)
 	row_panel.add_child(inner_row)
 	
-	# Icon
 	var tex: Texture2D = _get_icon(res_key)
 	if tex:
 		var icon_rect := TextureRect.new()
@@ -1171,7 +1050,6 @@ func _add_villager_inv_row(res_key: String, qty: int) -> void:
 		emoji_lbl.custom_minimum_size = Vector2(20, 20)
 		inner_row.add_child(emoji_lbl)
 	
-	# Resource name
 	var name_lbl := Label.new()
 	name_lbl.text = RESOURCE_NAMES.get(res_key, res_key.replace("_", " ").capitalize())
 	name_lbl.add_theme_font_size_override("font_size", 11)
@@ -1179,7 +1057,6 @@ func _add_villager_inv_row(res_key: String, qty: int) -> void:
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inner_row.add_child(name_lbl)
 	
-	# Quantity
 	var amount_lbl := Label.new()
 	amount_lbl.text = "×%d" % qty
 	amount_lbl.add_theme_font_size_override("font_size", 12)
@@ -1193,7 +1070,6 @@ func _add_villager_inv_row(res_key: String, qty: int) -> void:
 	
 	h._inv_container.add_child(row_panel)
 
-
 func show_construction_info(site) -> void:
 	"""Mostrar panel de información de un sitio de construcción con controles de constructores."""
 	h._selected_villager = null
@@ -1201,7 +1077,6 @@ func show_construction_info(site) -> void:
 	h._panel_visible = true
 	h._villager_panel.visible = true
 	
-	# Ocultar stats de aldeano
 	h._bars_container.visible = false
 	h._buffs_container.visible = false
 	for child in h._inv_container.get_children():
@@ -1211,12 +1086,10 @@ func show_construction_info(site) -> void:
 	_build_construction_controls(site)
 	_update_construction_texts(site)
 
-
 func refresh_construction_info(site) -> void:
 	"""Actualizar solo los textos del panel de construcción (NO recrea botones)."""
 	if site.is_empty(): return
 	
-	# Si la construcción se completó, cerrar panel
 	if site.construction_state in ["complete", "cancelled"]:
 		h._villager_panel.visible = false
 		h._panel_visible = false
@@ -1225,7 +1098,6 @@ func refresh_construction_info(site) -> void:
 	
 	_update_construction_texts(site)
 	
-	# Actualizar estado de botones +/- sin recrearlos
 	var max_builders: int = site.max_builders
 	var btn_m: Button = h._inv_container.get_node_or_null("BuilderControls/BtnMinus")
 	var btn_p: Button = h._inv_container.get_node_or_null("BuilderControls/BtnPlus")
@@ -1242,17 +1114,14 @@ func refresh_construction_info(site) -> void:
 		else:
 			hint.text = "Máximo 3 constructores  |  0 = pausar"
 
-
 func _update_construction_texts(site) -> void:
 	"""Actualizar textos de nombre, fase, recursos, trabajadores."""
 	var data: Dictionary = site.data
 	var state: String = site.construction_state
 	var max_builders: int = site.max_builders
 	
-	# Nombre del edificio
 	h._vp_name.text = "🏗️ %s (En construcción)" % data.get("name", site.type)
 	
-	# Fase
 	var phase_text: String = ""
 	match state:
 		"delivering": phase_text = "📦 Entregando recursos"
@@ -1263,10 +1132,8 @@ func _update_construction_texts(site) -> void:
 	h._vp_job.text = phase_text
 	h._vp_trait.text = ""
 	
-	# Estado detallado
 	var status_parts: Array[String] = []
 	
-	# Recursos
 	var needed: Dictionary = site.resources_needed
 	var delivered: Dictionary = site.resources_delivered
 	var icons: Dictionary = {"wood": "🪵", "stone": "🪨"}
@@ -1286,11 +1153,9 @@ func _update_construction_texts(site) -> void:
 		status_parts.append("━━━ 🔨 Progreso ━━━")
 		status_parts.append("  📊 %d%% completado" % int(progress * 100))
 	
-	# Trabajadores activos
 	status_parts.append("")
 	status_parts.append("━━━ 👷 Constructores ━━━")
 	
-	# Contar válidos
 	var haulers: Array = site.haulers
 	var builders: Array = site.builders
 	var active_workers: Array = []
@@ -1314,18 +1179,15 @@ func _update_construction_texts(site) -> void:
 	h._vp_sick.visible = false
 	h._vp_pregnant.visible = false
 
-
 func _build_construction_controls(site) -> void:
 	"""Crear botones +/- constructores (solo se llama una vez al seleccionar)."""
 	var max_builders: int = site.max_builders
 	
-	# ── Controles +/- constructores ──
 	var controls_hbox := HBoxContainer.new()
 	controls_hbox.name = "BuilderControls"
 	controls_hbox.add_theme_constant_override("separation", 6)
 	controls_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	
-	# Botón -
 	var btn_minus := Button.new()
 	btn_minus.name = "BtnMinus"
 	btn_minus.text = "−"
@@ -1346,7 +1208,6 @@ func _build_construction_controls(site) -> void:
 	btn_minus.pressed.connect(_on_builder_change.bind(site, -1))
 	controls_hbox.add_child(btn_minus)
 	
-	# Número actual
 	var lbl_count := Label.new()
 	lbl_count.name = "LblCount"
 	lbl_count.text = "👷 %d" % max_builders
@@ -1356,7 +1217,6 @@ func _build_construction_controls(site) -> void:
 	lbl_count.custom_minimum_size.x = 50
 	controls_hbox.add_child(lbl_count)
 	
-	# Botón +
 	var btn_plus := Button.new()
 	btn_plus.name = "BtnPlus"
 	btn_plus.text = "+"
@@ -1379,7 +1239,6 @@ func _build_construction_controls(site) -> void:
 	
 	h._inv_container.add_child(controls_hbox)
 	
-	# Label explicativo
 	var hint_lbl := Label.new()
 	hint_lbl.name = "HintLabel"
 	hint_lbl.add_theme_font_size_override("font_size", 8)
@@ -1391,19 +1250,16 @@ func _build_construction_controls(site) -> void:
 		hint_lbl.text = "Máximo 3 constructores  |  0 = pausar"
 	h._inv_container.add_child(hint_lbl)
 	
-	# Separador
 	var sep := HSeparator.new()
 	sep.add_theme_color_override("separator", Color(0.3, 0.25, 0.15))
 	h._inv_container.add_child(sep)
 	
-	# Hint cancelar
 	var hint2 := Label.new()
 	hint2.text = "Click derecho para cancelar construcción"
 	hint2.add_theme_font_size_override("font_size", 8)
 	hint2.add_theme_color_override("font_color", Color(0.7, 0.4, 0.3))
 	hint2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	h._inv_container.add_child(hint2)
-
 
 func _on_builder_change(site, delta: int) -> void:
 	"""Callback de botones +/- constructores."""
@@ -1414,16 +1270,13 @@ func _on_builder_change(site, delta: int) -> void:
 	var current: int = site.max_builders
 	bm_node.set_max_builders(site, current + delta)
 	
-	# Actualizar textos y estado de botones inmediatamente
 	refresh_construction_info(site)
-
 
 func show_generic_info(text: String) -> void:
 	h._selected_villager = null
 	h._selected_building = {}
 	h._panel_visible = true
 	h._villager_panel.visible = true
-	# Ocultar stats de aldeano
 	h._bars_container.visible = false
 	h._buffs_container.visible = false
 	h._vp_name.text = ""
@@ -1432,7 +1285,6 @@ func show_generic_info(text: String) -> void:
 	h._vp_trait.text = ""
 	h._vp_sick.visible = false
 	h._vp_pregnant.visible = false
-	# Usar inv_container para mostrar la info
 	if is_instance_valid(h._inv_container):
 		for child in h._inv_container.get_children():
 			h._inv_container.remove_child(child)
@@ -1447,11 +1299,6 @@ func show_generic_info(text: String) -> void:
 		close_btn.pressed.connect(func(): h._villager_panel.visible = false; h._panel_visible = false)
 		h._inv_container.add_child(close_btn)
 
-
-## ═══════════════════════════════════════════════════════════
-##  PUERTA DE EMPALIZADA — Botón Abrir/Cerrar
-## ═══════════════════════════════════════════════════════════
-
 func _build_gate_toggle_button(building) -> void:
 	"""Crear botón para abrir/cerrar la puerta manualmente."""
 	var gate_ctrl = h.get_node_or_null("/root/Main/GateController")
@@ -1459,12 +1306,10 @@ func _build_gate_toggle_button(building) -> void:
 	
 	var is_open: bool = gate_ctrl.is_gate_open(building)
 	
-	# Separador
 	var sep := HSeparator.new()
 	sep.add_theme_color_override("separator", Color(0.4, 0.35, 0.2, 0.5))
 	h._inv_container.add_child(sep)
 	
-	# Estado actual
 	var state_lbl := Label.new()
 	state_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	state_lbl.add_theme_font_size_override("font_size", 12)
@@ -1476,7 +1321,6 @@ func _build_gate_toggle_button(building) -> void:
 		state_lbl.add_theme_color_override("font_color", Color(0.95, 0.45, 0.3))
 	h._inv_container.add_child(state_lbl)
 	
-	# Botón grande de Abrir/Cerrar
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(0, 36)
 	btn.add_theme_font_size_override("font_size", 13)
@@ -1492,7 +1336,6 @@ func _build_gate_toggle_button(building) -> void:
 	var hover_style := btn_style.duplicate()
 	
 	if is_open:
-		# Puerta abierta → botón para CERRAR (rojo)
 		btn.text = "🔒 Cerrar Puerta"
 		btn_style.bg_color = Color(0.25, 0.08, 0.05, 0.95)
 		btn_style.border_color = Color(0.8, 0.3, 0.2, 0.8)
@@ -1500,7 +1343,6 @@ func _build_gate_toggle_button(building) -> void:
 		hover_style.bg_color = Color(0.35, 0.12, 0.08, 1.0)
 		hover_style.border_color = Color(1.0, 0.4, 0.3, 1.0)
 	else:
-		# Puerta cerrada → botón para ABRIR (verde)
 		btn.text = "🔓 Abrir Puerta"
 		btn_style.bg_color = Color(0.08, 0.20, 0.05, 0.95)
 		btn_style.border_color = Color(0.3, 0.7, 0.2, 0.8)
@@ -1514,7 +1356,6 @@ func _build_gate_toggle_button(building) -> void:
 	btn.pressed.connect(_on_gate_toggle.bind(building))
 	h._inv_container.add_child(btn)
 
-
 func _on_gate_toggle(building) -> void:
 	"""Callback: jugador quiere abrir/cerrar la puerta."""
 	var gate_ctrl = h.get_node_or_null("/root/Main/GateController")
@@ -1522,6 +1363,5 @@ func _on_gate_toggle(building) -> void:
 	
 	gate_ctrl.toggle_gate(building)
 	
-	# Refrescar panel para actualizar el botón
 	if h._selected_building != null:
 		show_building_info(h._selected_building)

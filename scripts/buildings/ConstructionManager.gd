@@ -1,20 +1,13 @@
 extends RefCounted
-## ═══════════════════════════════════════════════════════════
-##  ConstructionManager.gd — Lógica de construcción por fases
-##  blueprint → delivering → building → complete
-## ═══════════════════════════════════════════════════════════
 
-var bm: Node3D # Referencia al BuildingManager
-var _gm: Node = null  # Cache GameManager
-var _vm: Node = null   # Cache VillagerManager
+var bm: Node3D
+var _gm: Node = null
+var _vm: Node = null
 
-# Preload en vez de load() cada vez
 const _IdleStateClass = preload("res://scripts/entities/villagers/states/IdleState.gd")
-
 
 func _init(building_manager: Node3D) -> void:
 	bm = building_manager
-	# Cachear GM una sola vez en vez de múltiples get_node_or_null
 	var svc = bm.get_node_or_null("/root/Services")
 	if svc:
 		_gm = svc.game_manager
@@ -22,22 +15,14 @@ func _init(building_manager: Node3D) -> void:
 	if not _gm: _gm = bm.get_node_or_null("/root/GameManager3D")
 	if not _vm: _vm = bm.get_node_or_null("/root/Main/VillagerManager")
 
-
-## Delegar transparencia a BuildingVisuals (evitar duplicación)
 func _set_alpha(node: Node3D, alpha: float) -> void:
 	BuildingVisuals.set_transparency(node, alpha)
-
-
-## ═══════════════════════════════════════════════════════════
-##  COLOCAR BLUEPRINT
-## ═══════════════════════════════════════════════════════════
 
 func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> ConstructionSite:
 	"""Colocar plano transparente — NO consume recursos todavía."""
 	var data: Dictionary = BuildingData3D.get_building(btype)
 	if data.is_empty(): return null
 	
-	# Validar límite máximo de edificios
 	var max_count: int = data.get("max_count", 0)
 	if max_count > 0:
 		var current_count: int = _count_buildings(btype)
@@ -50,7 +35,6 @@ func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> Constru
 	if bm._world:
 		pos.y = bm._world.get_height(pos.x, pos.z)
 	
-	# Crear visual TRANSPARENTE (blueprint)
 	var node := BuildingVisuals.create_building_visual(btype, pos, data)
 	node.rotation.y = rot_y
 	bm.add_child(node)
@@ -66,7 +50,6 @@ func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> Constru
 	site.node = node
 	site.rotation_y = rot_y
 	
-	# Inicializar delivered y reserved en 0
 	for res in site.resources_needed:
 		site.resources_delivered[res] = 0
 		site.resources_reserved[res] = 0
@@ -86,11 +69,6 @@ func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> Constru
 		print("[Build] Blueprint: %s en (%.0f, %.0f)" % [data.get("name", btype), pos.x, pos.z])
 	return site
 
-
-## ═══════════════════════════════════════════════════════════
-##  ENTREGAR RECURSOS
-## ═══════════════════════════════════════════════════════════
-
 func deliver_resource(site, res_type: String, amount: int = 1) -> void:
 	"""Un aldeano entrega un recurso al sitio de construcción."""
 	if site.is_empty(): return
@@ -102,7 +80,6 @@ func deliver_resource(site, res_type: String, amount: int = 1) -> void:
 	delivered[res_type] = delivered.get(res_type, 0) + amount
 	site.resources_delivered = delivered
 	
-	# Actualizar transparencia visual: más recursos = más opaco
 	var total_needed: int = 0
 	var total_delivered: int = 0
 	for res in needed:
@@ -116,7 +93,6 @@ func deliver_resource(site, res_type: String, amount: int = 1) -> void:
 		if OS.is_debug_build():
 			print("[Build] 📦 Recibido %d %s (Progreso recursos: %d/%d)" % [amount, res_type, total_delivered, total_needed])
 	
-	# Verificar si todos los recursos fueron entregados
 	var all_delivered: bool = true
 	for res in needed:
 		if delivered.get(res, 0) < needed[res]:
@@ -127,18 +103,12 @@ func deliver_resource(site, res_type: String, amount: int = 1) -> void:
 		site.construction_state = "building"
 		if OS.is_debug_build():
 			print("[Build] 🔨 %s — todos recursos entregados, fase: BUILDING" % site.data.get("name", site.type))
-		# Agregar andamios
 		if site.node:
 			BuildingVisuals.add_scaffolding(site.node)
 		
 		var gm = _gm
 		if gm:
 			gm.game_notification.emit("🔨 %s — recursos completos, iniciando construcción" % site.data.get("name", site.type), "success")
-
-
-## ═══════════════════════════════════════════════════════════
-##  PROGRESO DE CONSTRUCCIÓN
-## ═══════════════════════════════════════════════════════════
 
 func add_build_progress(site, amount: float) -> void:
 	"""Agregar progreso de construcción (0.0 a 1.0)."""
@@ -152,7 +122,6 @@ func add_build_progress(site, amount: float) -> void:
 	
 	if OS.is_debug_build():
 		var p: int = int(site.build_progress * 100.0)
-		# Filtra spam para imprimir solo de 10% en 10%
 		if not site.has_meta("last_log_p") or p - site.get_meta("last_log_p") >= 10:
 			site.set_meta("last_log_p", p)
 			print("[Build] 🔨 Construyendo... %d%% completado" % p)
@@ -160,12 +129,10 @@ func add_build_progress(site, amount: float) -> void:
 	if site.build_progress >= 0.99:
 		_complete_construction(site)
 
-
 func _complete_construction(site) -> void:
 	"""Convertir sitio de construcción en edificio funcional."""
 	site.construction_state = "complete"
 	
-	# Quitar andamios, barra de progreso, y hacer opaco
 	var vis_node: Node3D = site.node
 	if vis_node:
 		BuildingVisuals.remove_scaffolding(vis_node)
@@ -174,21 +141,18 @@ func _complete_construction(site) -> void:
 			progress_ui.queue_free()
 	_set_alpha(vis_node, 1.0)
 	
-	# Registrar como edificio funcional
-	# Transferir housing_total de parcela si existe
 	var final_data: Dictionary = site.data.duplicate(true)
 	if site.housing_total > 0:
 		if not final_data.has("provides"):
 			final_data["provides"] = {}
 		final_data["provides"]["housing"] = site.housing_total
 	
-	# Inicializar stored desde las keys de storage del BuildingData
 	var init_stored: Dictionary = {}
 	var storage_def: Dictionary = final_data.get("storage", {})
 	for key in storage_def:
 		init_stored[key] = 0
 	if init_stored.is_empty():
-		init_stored = {"wood": 0, "stone": 0}  # fallback
+		init_stored = {"wood": 0, "stone": 0}
 	
 	var building := BuildingInstance.new()
 	building.type = site.type
@@ -198,10 +162,8 @@ func _complete_construction(site) -> void:
 	building.stored = init_stored
 	building.node = vis_node
 	building.rotation_y = site.rotation_y
-	# Copiar housing_total de la parcela
 	if site.housing_total > 0:
 		building.housing_total = site.housing_total
-	# Copiar plot_data para serializar la cerca
 	if site.is_plot and not site.plot_data.is_empty():
 		building.plot_data = site.plot_data.duplicate(true)
 	bm.placed_buildings.append(building)
@@ -220,12 +182,10 @@ func _complete_construction(site) -> void:
 	if provides.has("water") and gm:
 		gm.game_notification.emit("🪣 Pozo construido — agua fresca disponible", "success")
 	
-	# Granero: notificación
 	if provides.has("food_storage") and gm:
 		var bonus_cap: int = provides["food_storage"]
 		gm.game_notification.emit("🌾 Granero: +%d almacenamiento de comida" % bonus_cap, "success")
 	
-	# Almacén: notificación
 	if provides.has("storage") and gm:
 		var storage_bonus: int = provides["storage"]
 		gm.game_notification.emit("📦 Almacén: +%d capacidad de materiales" % storage_bonus, "success")
@@ -237,22 +197,17 @@ func _complete_construction(site) -> void:
 		print("[Build] ✅ %s COMPLETO en (%.0f, %.0f) active=%s" % [
 			data.get("name", site.type), site.position.x, site.position.z, str(building.active)])
 	
-	# ── Invalidar NavMesh para muros (los aldeanos no pueden atravesarlos) ──
-	# Las puertas NO se invalidan: son puntos de paso
 	if site.type in ["palisade", "palisade_post"] and site.type != "palisade_gate":
 		var nav_gen = bm.get_node_or_null("/root/Main/NavMeshGenerator")
 		if nav_gen and nav_gen.has_method("invalidate_area"):
-			# Radio basado en el tipo: palisade = más ancha, post = más angosto
 			var nav_radius: float = 1.5 if site.type == "palisade" else 0.5
 			nav_gen.invalidate_area(site.position, nav_radius)
 	
-	# ── Puerta: abrir visualmente al completar construcción ──
 	if site.type == "palisade_gate":
 		var gate_ctrl = bm.get_node_or_null("/root/Main/GateController")
 		if gate_ctrl and gate_ctrl.has_method("open_gate"):
 			gate_ctrl.open_gate(building)
 	
-	# Auto-asignar trabajador si el edificio requiere workers
 	var workers_needed: int = final_data.get("workers", 0)
 	if workers_needed > 0 and final_data.has("job_type"):
 		if OS.is_debug_build():
@@ -260,26 +215,18 @@ func _complete_construction(site) -> void:
 				data.get("name", site.type), workers_needed, final_data["job_type"]])
 		auto_assign_worker(building)
 
-
-## ═══════════════════════════════════════════════════════════
-##  CANCELAR CONSTRUCCIÓN
-## ═══════════════════════════════════════════════════════════
-
 func cancel_construction(site) -> void:
 	"""Cancelar construcción y devolver recursos entregados."""
 	if site.is_empty(): return
 	
 	var gm = _gm
 	
-	# Devolver recursos ya entregados (usando add_resource para respetar caps)
 	var delivered: Dictionary = site.resources_delivered
 	for res in delivered:
 		var amount: int = delivered.get(res, 0)
 		if amount > 0 and gm:
 			gm.add_resource(res, amount)
 	
-	# Desregistrar constructores (Zombies Fix)
-	# Iterar sobre copia para evitar crash si exit() modifica el array original
 	var idle_state_class = _IdleStateClass
 	for worker_list in [site.builders.duplicate(), site.haulers.duplicate()]:
 		for v in worker_list:
@@ -295,7 +242,6 @@ func cancel_construction(site) -> void:
 	site.haulers = []
 	site.construction_state = "cancelled"
 	
-	# Quitar visual
 	if site.node:
 		site.node.queue_free()
 	
@@ -303,11 +249,6 @@ func cancel_construction(site) -> void:
 	
 	if gm:
 		gm.game_notification.emit("🚫 %s cancelado — recursos devueltos" % site.data.get("name", site.type), "warning")
-
-
-## ═══════════════════════════════════════════════════════════
-##  QUERIES
-## ═══════════════════════════════════════════════════════════
 
 func get_site_needing_resources():
 	"""Encuentra el MEJOR sitio para entregar recursos.
@@ -323,7 +264,6 @@ func get_site_needing_resources():
 		var max_w: int = site.max_builders
 		if max_w <= 0: continue
 		
-		# Limpiar haulers inválidos
 		var haulers: Array = site.haulers
 		var valid_haulers: Array = []
 		for h in haulers:
@@ -336,7 +276,6 @@ func get_site_needing_resources():
 		if valid_haulers.size() >= max_w:
 			continue
 		
-		# SAFETY: limpiar reservas fantasma
 		if valid_haulers.is_empty():
 			var phantom_reserved: Dictionary = site.resources_reserved
 			var has_phantom_reserve: bool = false
@@ -353,7 +292,6 @@ func get_site_needing_resources():
 		var delivered: Dictionary = site.resources_delivered
 		var reserved: Dictionary = site.resources_reserved
 		
-		# ── Verificar que hay AL MENOS un recurso disponible para entregar ──
 		var has_deliverable: bool = false
 		var total_needed: int = 0
 		var total_fulfilled: int = 0
@@ -365,21 +303,17 @@ func get_site_needing_resources():
 			if still_needed > 0 and gm.resources.get(res, 0) > 0:
 				has_deliverable = true
 		
-		# Si NO hay recursos disponibles para este sitio, SALTARLO
 		if not has_deliverable:
 			continue
 		
-		# ── Calcular puntuación: más cerca de completarse = mayor prioridad ──
-		# ratio = % de recursos ya entregados (0.0 a 1.0)
 		var completion_ratio: float = float(total_fulfilled) / float(maxi(total_needed, 1))
-		# Bonus: si solo le falta un tipo de recurso, priorizar aún más
 		var types_still_needed: int = 0
 		for res in needed:
 			if needed[res] - delivered.get(res, 0) > 0:
 				types_still_needed += 1
 		var focus_bonus: float = 0.0
 		if types_still_needed == 1:
-			focus_bonus = 0.3 # Solo le falta un tipo → casi listo
+			focus_bonus = 0.3
 		
 		var score: float = completion_ratio + focus_bonus
 		
@@ -388,7 +322,6 @@ func get_site_needing_resources():
 			best_site = site
 	
 	return best_site
-
 
 func get_site_needing_builders():
 	for site in bm.construction_sites:
@@ -406,11 +339,6 @@ func get_site_needing_builders():
 			if valid.size() < max_w:
 				return site
 	return null
-
-
-## ═══════════════════════════════════════════════════════════
-##  AJUSTAR CONSTRUCTORES (UI del jugador)
-## ═══════════════════════════════════════════════════════════
 
 func set_max_builders(site, new_max: int) -> void:
 	"""Cambiar el límite de constructores/haulers de un sitio (0-3)."""
@@ -430,12 +358,10 @@ func set_max_builders(site, new_max: int) -> void:
 		else:
 			gm.game_notification.emit("👷 %s — %d constructor(es) asignados" % [name_str, new_max], "info")
 
-
 func _remove_excess_workers(site, max_allowed: int) -> void:
 	"""Quitar trabajadores que excedan el nuevo máximo. Devolver materiales."""
 	var idle_state_class = _IdleStateClass
 	
-	# ── Quitar haulers excedentes ──
 	var haulers: Array = site.haulers
 	var valid_haulers: Array = []
 	for h_v in haulers:
@@ -448,7 +374,6 @@ func _remove_excess_workers(site, max_allowed: int) -> void:
 		_kick_worker(worker, site, idle_state_class)
 	site.haulers = valid_haulers
 	
-	# ── Quitar builders excedentes ──
 	var builders: Array = site.builders
 	var valid_builders: Array = []
 	for b_v in builders:
@@ -460,27 +385,23 @@ func _remove_excess_workers(site, max_allowed: int) -> void:
 		_kick_worker(worker, site, idle_state_class)
 	site.builders = valid_builders
 
-
 func _kick_worker(worker, _site, idle_cls) -> void:
 	"""Sacar un trabajador de la construcción. Devolver material si cargaba."""
 	if not is_instance_valid(worker): return
 	if not worker.is_alive: return
 	
-	# Si tiene un ConstructionState activo, forzar exit para devolver recursos
 	if worker.current_state and worker.current_state is ConstructionState:
 		worker.current_state.exit()
 	
-	# Cambiar a Idle
 	worker.state = worker.State.IDLE
 	worker.current_state = idle_cls.new(worker)
 	worker.current_state.enter()
 	worker._state_time = 0.0
-	worker.state_timer = randf_range(3.0, 8.0) # No volver inmediatamente a construir
+	worker.state_timer = randf_range(3.0, 8.0)
 	
 	var gm = _gm
 	if gm:
 		gm.game_notification.emit("👷 %s deja la construcción" % worker.villager_name, "info")
-
 
 func register_hauler(site, villager) -> void:
 	"""Registrar un aldeano como hauler de este sitio."""
@@ -489,13 +410,11 @@ func register_hauler(site, villager) -> void:
 		haulers.append(villager)
 		site.haulers = haulers
 
-
 func unregister_hauler(site, villager) -> void:
 	"""Desregistrar un hauler al terminar o cancelar."""
 	var haulers: Array = site.haulers
 	if villager in haulers:
 		haulers.erase(villager)
-
 
 func reserve_resource(site, res_type: String, amount: int = 1) -> void:
 	"""Reservar N unidades de recurso (en tránsito, no entregado aún)."""
@@ -503,17 +422,11 @@ func reserve_resource(site, res_type: String, amount: int = 1) -> void:
 	reserved[res_type] = reserved.get(res_type, 0) + amount
 	site.resources_reserved = reserved
 
-
 func unreserve_resource(site, res_type: String, amount: int = 1) -> void:
 	"""Cancelar reserva (si el hauler canceló o murió)."""
 	var reserved: Dictionary = site.resources_reserved
 	reserved[res_type] = maxi(reserved.get(res_type, 0) - amount, 0)
 	site.resources_reserved = reserved
-
-
-## ═══════════════════════════════════════════════════════════
-##  HELPERS
-## ═══════════════════════════════════════════════════════════
 
 func _count_buildings(btype: String) -> int:
 	"""Contar edificios activos + en construcción de un tipo."""
@@ -526,7 +439,6 @@ func _count_buildings(btype: String) -> int:
 			count += 1
 	return count
 
-
 func auto_assign_worker(building) -> void:
 	"""Asignar automáticamente un aldeano idle como trabajador del edificio."""
 	var vm = _vm
@@ -534,7 +446,6 @@ func auto_assign_worker(building) -> void:
 	
 	var data: Dictionary = building.data
 	var job_type: String = data.get("job_type", "")
-	# Respetar override del jugador (puede ser 0 = pausado)
 	var max_workers: int
 	if building.has("max_workers_override"):
 		max_workers = building["max_workers_override"]
@@ -545,7 +456,6 @@ func auto_assign_worker(building) -> void:
 	
 	if job_type.is_empty(): return
 	
-	# ¿Ya tiene suficientes trabajadores?
 	var current_workers: Array = building.workers
 	if current_workers.size() >= max_workers: return
 	
@@ -562,32 +472,27 @@ func auto_assign_worker(building) -> void:
 			print("[Build] 👷 %s asignado como %s (workplace active=%s pos=%s)" % [
 				v.villager_name, job_type, str(building.active), str(building.position)])
 		
-		# Adjuntar herramienta visual según el trabajo
 		if v._visual:
 			match job_type:
 				"lumberjack":
 					v._visual.attach_axe()
 				"watchman":
-					pass  # El WatchmanState equipa el arco al subir a la torre
+					pass
 		
 		var gm_node = _gm
 		if gm_node:
 			gm_node.game_notification.emit("%s %s asignado como %s" % [building_icon, v.villager_name, building_name], "success")
 		return
 	
-	# No hay aldeanos disponibles
 	var gm_warn = _gm
 	if gm_warn:
 		gm_warn.game_notification.emit("⚠️ No hay aldeanos disponibles para %s" % building_name, "warning")
 	
-	# Programar re-check en 30s para cuando un aldeano quede libre
 	if bm.is_inside_tree():
-		var retry_building = building  # Captura para lambda
+		var retry_building = building
 		bm.get_tree().create_timer(30.0).timeout.connect(func():
-			# L-05 FIX: verificar que el edificio no fue demolido
 			if retry_building.active and retry_building in bm.placed_buildings:
 				var w: Array = retry_building.workers
-				# Limpiar workers inválidos
 				var valid: Array = []
 				for wk in w:
 					if is_instance_valid(wk) and wk.is_alive:
@@ -598,7 +503,6 @@ func auto_assign_worker(building) -> void:
 					auto_assign_worker(retry_building)
 		)
 
-
 func find_nearest_storehouse(pos: Vector3, res_type: String = "wood"):
 	"""Encontrar el almacén más cercano con espacio para el recurso indicado."""
 	var best = null
@@ -607,13 +511,12 @@ func find_nearest_storehouse(pos: Vector3, res_type: String = "wood"):
 		if not b.active: continue
 		var stored_amount: int = b.stored.get(res_type, 0)
 		var max_amount: int = b.data.get("storage", {}).get(res_type, 50)
-		if stored_amount >= max_amount: continue # Lleno para este recurso
+		if stored_amount >= max_amount: continue
 		var d: float = pos.distance_to(b.position)
 		if d < best_dist:
 			best = b
 			best_dist = d
 	return best
-
 
 func find_nearest_granary(pos: Vector3):
 	"""Encontrar el granero más cercano activo."""

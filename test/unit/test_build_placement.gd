@@ -1,12 +1,4 @@
 extends GutTest
-## ═══════════════════════════════════════════════════════════
-##  test_build_placement.gd — Tests REALES del catálogo de edificios
-##  Lee BuildingData3D.CATALOG real, verifica recetas, costos,
-##  storage, workers, job types
-## ═══════════════════════════════════════════════════════════
-
-
-# ═══ BUILDABLE LIST — REAL ═══
 
 func test_camp_not_in_buildable_list() -> void:
 	var buildable: Array = BuildingData3D.get_buildable()
@@ -21,7 +13,7 @@ func test_buildable_count() -> void:
 func test_all_buildable_have_valid_cost() -> void:
 	var buildable: Array = BuildingData3D.get_buildable()
 	for btype in buildable:
-		if btype == "road": continue  # Road es gratis (decorativo)
+		if btype == "road": continue
 		var data: Dictionary = BuildingData3D.CATALOG[btype]
 		var cost: Dictionary = data.get("cost", {})
 		assert_gt(cost.size(), 0,
@@ -41,16 +33,10 @@ func test_all_buildable_have_icon() -> void:
 		assert_has(data, "icon",
 			"'%s' debe tener icon" % btype)
 
-
-# ═══ ROAD — REAL ═══
-
 func test_road_is_free() -> void:
 	var road: Dictionary = BuildingData3D.CATALOG["road"]
 	var cost: Dictionary = road.get("cost", {})
 	assert_eq(cost.size(), 0, "Road no tiene costo (decorativo/gratis)")
-
-
-# ═══ PALISADE — REAL ═══
 
 func test_palisade_has_wall_hp() -> void:
 	var palisade: Dictionary = BuildingData3D.CATALOG["palisade"]
@@ -65,9 +51,6 @@ func test_palisade_high_max_count() -> void:
 	var palisade: Dictionary = BuildingData3D.CATALOG["palisade"]
 	assert_gte(palisade.get("max_count", 0), 10,
 		"Palisade debe poder colocar muchas (≥10)")
-
-
-# ═══ HOUSING — REAL ═══
 
 func test_housing_buildings_provide_housing() -> void:
 	var housing_types: Array = ["hut", "house", "stone_house"]
@@ -92,9 +75,6 @@ func test_cost_progression() -> void:
 		stone_total += BuildingData3D.CATALOG["stone_house"]["cost"][res]
 	assert_gt(stone_total, hut_total,
 		"Stone house debe costar más que hut")
-
-
-# ═══ WORK BUILDINGS — REAL ═══
 
 func test_work_buildings_have_job_type() -> void:
 	var work_buildings: Array = ["lumberjack", "miner_hut", "forager", "farm",
@@ -121,9 +101,6 @@ func test_work_buildings_have_work_radius() -> void:
 			"'%s' debe tener work_radius" % btype)
 		assert_gt(data["work_radius"], 0.0,
 			"'%s' work_radius debe ser positivo" % btype)
-
-
-# ═══ PRODUCTION BUILDINGS RECIPES — REAL ═══
 
 func test_sawmill_recipe() -> void:
 	var data: Dictionary = BuildingData3D.get_building("sawmill")
@@ -160,9 +137,6 @@ func test_production_input_output_no_overlap() -> void:
 			assert_does_not_have(data["output"], res,
 				"'%s': input '%s' no debe ser output (recipe inválida)" % [btype, res])
 
-
-# ═══ STORAGE — REAL ═══
-
 func test_storehouse_has_high_capacity() -> void:
 	var storage: Dictionary = BuildingData3D.CATALOG["storehouse"]["storage"]
 	assert_gte(storage.get("wood", 0), 500,
@@ -176,9 +150,6 @@ func test_camp_has_initial_storage() -> void:
 	assert_gt(camp["storage"].get("stone", 0), 0, "Camp almacena stone")
 	assert_gt(camp["storage"].get("food", 0), 0, "Camp almacena food")
 
-
-# ═══ BARRACKS — REAL ═══
-
 func test_barracks_provides_militia_slots() -> void:
 	var barracks: Dictionary = BuildingData3D.CATALOG["barracks"]
 	var slots: int = barracks.get("provides", {}).get("militia_slots", 0)
@@ -188,9 +159,6 @@ func test_watchtower_provides_detection() -> void:
 	var tower: Dictionary = BuildingData3D.CATALOG["watchtower"]
 	var detect: int = tower.get("provides", {}).get("detection_range", 0)
 	assert_gt(detect, 0, "Watchtower debe dar detection_range")
-
-
-# ═══ GET_BUILDING FALLBACK ═══
 
 func test_get_building_nonexistent_returns_empty() -> void:
 	var data: Dictionary = BuildingData3D.get_building("castle_of_doom")

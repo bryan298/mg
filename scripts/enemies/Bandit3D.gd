@@ -1,15 +1,11 @@
 extends CharacterBody3D
-## ═══════════════════════════════════════════════════════════
-##  Bandit3D.gd — Enemigo humano que asalta la aldea
-##  Fase 2, Paso 5: Basado en patrón de Wolf3D simplificado
-## ═══════════════════════════════════════════════════════════
 
 enum BanditState {
-	APPROACHING,   # Caminando hacia la aldea desde el borde
-	RAIDING,       # Buscando almacén/granero para robar
-	FIGHTING,      # En combate con milicia u otro defensor
-	FLEEING,       # Huyendo herido
-	DEAD,          # Muerto en el suelo
+	APPROACHING,
+	RAIDING,
+	FIGHTING,
+	FLEEING,
+	DEAD,
 }
 
 var state: BanditState = BanditState.APPROACHING
@@ -20,29 +16,25 @@ var damage: float = 8.0
 var attack_range: float = 2.0
 var is_alive: bool = true
 
-# Equipo
 var weapon: String = "club"
 var armor: String = "none"
-var loot: Dictionary = {}  # Lo que ha robado
+var loot: Dictionary = {}
 
-# IA
 var _target: Node = null
 var _target_pos: Vector3 = Vector3.ZERO
 var _target_building = {}
 var _attack_cooldown: float = 0.0
 var _state_timer: float = 0.0
 var _flee_target: Vector3 = Vector3.ZERO
-var _scan_defender_timer: float = 0.0  # Throttle búsqueda de defensores
+var _scan_defender_timer: float = 0.0
 
-# Referencias
 var _world: Node3D = null
 var _gm: Node = null
 var _bm: Node = null
 var _tracker: Node = null
 var _model: Node3D = null
 var _weapon_node: Node3D = null
-var spawn_edge: Vector3 = Vector3.ZERO  # De dónde vino (para huir)
-
+var spawn_edge: Vector3 = Vector3.ZERO
 
 func _ready() -> void:
 	var svc = get_node_or_null("/root/Services")
@@ -53,8 +45,8 @@ func _ready() -> void:
 		_gm = get_node_or_null("/root/GameManager3D")
 		_tracker = get_node_or_null("/root/EntityTracker")
 	
-	collision_layer = 8  # Layer 4 (bandidos)
-	collision_mask = 1   # Solo terreno
+	collision_layer = 8
+	collision_mask = 1
 	add_to_group("bandits")
 	
 	floor_max_angle = deg_to_rad(75.0)
@@ -64,21 +56,14 @@ func _ready() -> void:
 	_build_visual()
 	_equip_weapon()
 	
-	# Determinar objetivo inicial: target pos = campamento
 	if _bm:
 		_target_pos = _bm.get_camp_pos()
-
-
-## ═══════════════════════════════════════════════════════════
-##  VISUAL — Modelo procedural de bandido
-## ═══════════════════════════════════════════════════════════
 
 func _build_visual() -> void:
 	_model = Node3D.new()
 	_model.name = "BanditModel"
 	add_child(_model)
 	
-	# ── Variación visual por arma ──
 	var body_color: Color
 	var hood_color: Color
 	var scale_mult: float = 0.9
@@ -86,22 +71,22 @@ func _build_visual() -> void:
 	
 	match weapon:
 		"club":
-			body_color = Color(0.30, 0.22, 0.12)  # Marrón — campesino
+			body_color = Color(0.30, 0.22, 0.12)
 			hood_color = Color(0.35, 0.20, 0.10)
 			scale_mult = 0.85
 			label_str = "🏴 Asaltante"
 		"spear":
-			body_color = Color(0.15, 0.25, 0.15)  # Verde oscuro — soldado
+			body_color = Color(0.15, 0.25, 0.15)
 			hood_color = Color(0.20, 0.30, 0.15)
 			scale_mult = 0.92
 			label_str = "🏴 Lancero"
 		"sword":
-			body_color = Color(0.35, 0.12, 0.10)  # Rojo oscuro — guerrero
+			body_color = Color(0.35, 0.12, 0.10)
 			hood_color = Color(0.40, 0.15, 0.10)
 			scale_mult = 0.98
 			label_str = "🏴 Espadachín"
 		"bow":
-			body_color = Color(0.18, 0.15, 0.28)  # Púrpura oscuro — arquero
+			body_color = Color(0.18, 0.15, 0.28)
 			hood_color = Color(0.25, 0.18, 0.35)
 			scale_mult = 0.88
 			label_str = "🏴 Arquero"
@@ -109,7 +94,6 @@ func _build_visual() -> void:
 			body_color = Color(0.25, 0.20, 0.15)
 			hood_color = Color(0.30, 0.15, 0.10)
 	
-	# Cuerpo (cilindro con ropa)
 	var body := MeshInstance3D.new()
 	var b_mesh := CylinderMesh.new()
 	b_mesh.top_radius = 0.12
@@ -123,7 +107,6 @@ func _build_visual() -> void:
 	body.material_override = b_mat
 	_model.add_child(body)
 	
-	# Armadura visible (placa en el pecho)
 	if armor in ["leather", "chainmail"]:
 		var chest := MeshInstance3D.new()
 		var c_mesh := BoxMesh.new()
@@ -132,14 +115,13 @@ func _build_visual() -> void:
 		chest.position.y = 0.42
 		var c_mat := StandardMaterial3D.new()
 		if armor == "chainmail":
-			c_mat.albedo_color = Color(0.5, 0.5, 0.52)  # Gris metálico
+			c_mat.albedo_color = Color(0.5, 0.5, 0.52)
 			c_mat.metallic = 0.6
 		else:
-			c_mat.albedo_color = Color(0.4, 0.28, 0.15)  # Cuero marrón
+			c_mat.albedo_color = Color(0.4, 0.28, 0.15)
 		chest.material_override = c_mat
 		_model.add_child(chest)
 	
-	# Cabeza
 	var head := MeshInstance3D.new()
 	var h_mesh := SphereMesh.new()
 	h_mesh.radius = 0.08
@@ -149,11 +131,10 @@ func _build_visual() -> void:
 	head.mesh = h_mesh
 	head.position.y = 0.78
 	var h_mat := StandardMaterial3D.new()
-	h_mat.albedo_color = Color(0.65, 0.52, 0.40)  # Piel
+	h_mat.albedo_color = Color(0.65, 0.52, 0.40)
 	head.material_override = h_mat
 	_model.add_child(head)
 	
-	# Capucha/trapo (cono pequeño en la cabeza)
 	var hood := MeshInstance3D.new()
 	var hood_mesh := CylinderMesh.new()
 	hood_mesh.top_radius = 0.0
@@ -167,7 +148,6 @@ func _build_visual() -> void:
 	hood.material_override = hood_mat
 	_model.add_child(hood)
 	
-	# Label
 	var lbl := Label3D.new()
 	lbl.text = label_str
 	lbl.position.y = 1.1
@@ -178,7 +158,6 @@ func _build_visual() -> void:
 	lbl.modulate = Color(1, 0.4, 0.3, 0.9)
 	_model.add_child(lbl)
 	
-	# Colisión
 	var col := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.15
@@ -189,7 +168,6 @@ func _build_visual() -> void:
 	
 	_model.scale = Vector3.ONE * scale_mult
 
-
 func _equip_weapon() -> void:
 	_weapon_node = WeaponMeshes.create_weapon(weapon)
 	if _weapon_node:
@@ -198,11 +176,6 @@ func _equip_weapon() -> void:
 		_weapon_node.scale = Vector3.ONE * 0.7
 		add_child(_weapon_node)
 
-
-## ═══════════════════════════════════════════════════════════
-##  PHYSICS PROCESS
-## ═══════════════════════════════════════════════════════════
-
 func _physics_process(delta: float) -> void:
 	if not is_alive: return
 	if _gm and _gm.game_speed <= 0.0: return
@@ -210,19 +183,16 @@ func _physics_process(delta: float) -> void:
 	_attack_cooldown -= delta
 	_state_timer -= delta
 	
-	# Staggered AI: cada 2 frames
 	var frame: int = Engine.get_physics_frames()
 	var is_ai_frame: bool = (frame % 2) == (get_instance_id() % 2)
 	if is_ai_frame:
 		_run_state(delta * 2.0)
 	
-	# Terreno
 	if _world:
 		var ty: float = _world.get_height_cached(global_position.x, global_position.z)
 		if is_finite(ty):
 			global_position.y = lerp(global_position.y, ty, 10.0 * delta)
 	
-	# Rotación hacia movimiento
 	var spd: float = Vector2(velocity.x, velocity.z).length()
 	if spd > 0.15 and _model:
 		var dir := velocity.normalized()
@@ -231,7 +201,6 @@ func _physics_process(delta: float) -> void:
 	if not velocity.is_finite():
 		velocity = Vector3.ZERO
 	
-
 	if is_ai_frame:
 		move_and_slide()
 	else:
@@ -239,17 +208,14 @@ func _physics_process(delta: float) -> void:
 		velocity.z = 0
 		move_and_slide()
 
-
 func _run_state(delta: float) -> void:
 	match state:
 		BanditState.APPROACHING:
-			# Verificar empalizada en el camino
 			var wall = _find_palisade_blocking()
 			if not wall.is_empty():
 				_target_pos = wall.position
 				_move_toward(_target_pos, delta, speed)
 				if global_position.distance_to(_target_pos) < attack_range:
-					# Atacar empalizada
 					if _attack_cooldown <= 0.0:
 						_attack_palisade(wall)
 						_attack_cooldown = 1.2
@@ -257,10 +223,8 @@ func _run_state(delta: float) -> void:
 			
 			_move_toward(_target_pos, delta, speed)
 			if _arrived():
-				# Llegó a la aldea → buscar qué robar
 				state = BanditState.RAIDING
 				_find_raid_target()
-			# Si detecta milicia en el camino, pelear (throttled)
 			_scan_defender_timer -= delta
 			if _scan_defender_timer <= 0.0:
 				_scan_defender_timer = 0.8
@@ -274,28 +238,23 @@ func _run_state(delta: float) -> void:
 				_target_pos = _target_building.position
 				_move_toward(_target_pos, delta, speed * 0.8)
 				if _arrived():
-					# Robar recursos del edificio
 					_steal_from_building()
-					# Después de robar, huir con el botín
 					state = BanditState.FLEEING
 					_flee_target = spawn_edge
 					_target_pos = _flee_target
-					return  # Ya cambió de estado, no seguir evaluando
+					return
 			else:
-				# No encontró edificio → atacar aldeanos
 				var target: Node = _find_nearest_villager()
 				if target:
 					_target = target
 					state = BanditState.FIGHTING
 					return
 				else:
-					# Nada que hacer → huir
 					state = BanditState.FLEEING
 					_flee_target = spawn_edge
 					_target_pos = _flee_target
 					return
 			
-			# Si detecta milicia, pelear (throttled)
 			_scan_defender_timer -= delta
 			if _scan_defender_timer <= 0.0:
 				_scan_defender_timer = 0.8
@@ -318,22 +277,18 @@ func _run_state(delta: float) -> void:
 			var dist: float = global_position.distance_to(_target.global_position)
 			
 			if dist > attack_range:
-				# Acercarse al objetivo
 				_move_toward(_target.global_position, delta, speed * 1.2)
 			else:
 				velocity = Vector3.ZERO
-				# Mirar al objetivo
 				var dir: Vector3 = (_target.global_position - global_position)
 				dir.y = 0
 				if dir.length() > 0.1:
 					look_at(global_position + dir, Vector3.UP)
 				
-				# Atacar
 				if _attack_cooldown <= 0.0:
 					_do_attack()
 					_attack_cooldown = CombatData.get_attack_cooldown(weapon)
 			
-			# ¿Debe huir?
 			if health / max_health < 0.30:
 				state = BanditState.FLEEING
 				_flee_target = spawn_edge
@@ -342,17 +297,11 @@ func _run_state(delta: float) -> void:
 		
 		BanditState.FLEEING:
 			_move_toward(_flee_target, delta, speed * 1.4)
-			# Si llegó al borde → desaparecer
 			if _arrived() or global_position.distance_to(spawn_edge) < 5.0:
 				_escape()
 		
 		BanditState.DEAD:
 			velocity = Vector3.ZERO
-
-
-## ═══════════════════════════════════════════════════════════
-##  COMBATE
-## ═══════════════════════════════════════════════════════════
 
 func _do_attack() -> void:
 	if not _is_target_valid(): return
@@ -373,7 +322,6 @@ func _do_attack() -> void:
 			if _target.has_method("_die"):
 				_target._die()
 	
-	# Efecto visual
 	if _weapon_node:
 		var tween := create_tween()
 		if tween:
@@ -382,10 +330,8 @@ func _do_attack() -> void:
 			tween.tween_property(_weapon_node, "scale",
 				Vector3.ONE * 0.7, 0.25)
 
-
 func take_damage(amount: float) -> void:
 	if not is_alive: return
-	# Reducir por armadura propia
 	var armor_def: float = CombatData.ARMORS.get(armor, {}).get("defense", 0)
 	var final_dmg: float = maxf(amount - armor_def, 1.0)
 	health -= final_dmg
@@ -399,17 +345,14 @@ func take_damage(amount: float) -> void:
 		_target_pos = _flee_target
 		_target = null
 
-
 func _die() -> void:
 	is_alive = false
 	state = BanditState.DEAD
 	collision_layer = 0
 	velocity = Vector3.ZERO
 	
-	# Soltar loot
 	_drop_loot()
 	
-	# Animación de muerte
 	if _model:
 		var tween := create_tween()
 		tween.tween_property(_model, "rotation:z", PI * 0.5, 0.4)
@@ -420,7 +363,6 @@ func _die() -> void:
 	if _gm:
 		_gm.game_notification.emit(
 			"💀 Bandido eliminado", "success")
-
 
 func _escape() -> void:
 	"""Bandido escapó con botín."""
@@ -437,11 +379,6 @@ func _escape() -> void:
 		_gm.game_notification.emit(
 			"🏴 ¡Bandido escapó con: %s!" % stolen_str.strip_edges(), "danger")
 
-
-## ═══════════════════════════════════════════════════════════
-##  ROBO DE RECURSOS
-## ═══════════════════════════════════════════════════════════
-
 func _find_raid_target() -> void:
 	"""Buscar edificio con recursos para robar."""
 	_target_building = {}
@@ -455,7 +392,6 @@ func _find_raid_target() -> void:
 		var btype: String = b.type
 		if btype in ["camp", "road"]: continue
 		
-		# Priorizar almacenes y graneros
 		var priority: float = 0.0
 		match btype:
 			"storehouse": priority = 3.0
@@ -470,7 +406,6 @@ func _find_raid_target() -> void:
 	
 	_target_building = best
 
-
 func _steal_from_building() -> void:
 	"""Robar recursos del edificio y del pool global si es almacén."""
 	if _target_building.is_empty(): return
@@ -478,7 +413,7 @@ func _steal_from_building() -> void:
 	
 	var stored: Dictionary = _target_building.stored
 	var stolen: int = 0
-	var max_steal: int = 5  # Máximo items a robar
+	var max_steal: int = 5
 	
 	for res in stored:
 		if stolen >= max_steal: break
@@ -490,7 +425,6 @@ func _steal_from_building() -> void:
 			loot[res] = loot.get(res, 0) + take
 			stolen += take
 	
-	# Si es un almacén, también robar del pool global
 	var btype: String = _target_building.type
 	if btype in ["storehouse", "granary"] and _gm and stolen < max_steal:
 		for res_key in ["wood", "stone", "food"]:
@@ -507,7 +441,6 @@ func _steal_from_building() -> void:
 		_gm.game_notification.emit(
 			"🏴 ¡Bandido robando del %s!" % icon, "danger")
 
-
 func _drop_loot() -> void:
 	"""Al morir, soltar lo robado como recursos globales."""
 	if loot.is_empty(): return
@@ -516,15 +449,10 @@ func _drop_loot() -> void:
 		_gm.add_resource(res, loot[res])
 	loot.clear()
 
-
-## ═══════════════════════════════════════════════════════════
-##  DETECCIÓN
-## ═══════════════════════════════════════════════════════════
-
 func _find_nearest_defender() -> Node:
 	"""Buscar miliciano más cercano."""
 	var best: Node = null
-	var best_dist: float = 15.0  # Rango de detección
+	var best_dist: float = 15.0
 	
 	var villagers: Array = []
 	if _tracker:
@@ -534,13 +462,12 @@ func _find_nearest_defender() -> Node:
 	
 	for v in villagers:
 		if not is_instance_valid(v) or not v.is_alive: continue
-		if not v.is_militia: continue  # Solo pelear con milicianos
+		if not v.is_militia: continue
 		var d: float = global_position.distance_to(v.global_position)
 		if d < best_dist:
 			best = v
 			best_dist = d
 	return best
-
 
 func _find_nearest_villager() -> Node:
 	"""Buscar cualquier aldeano (si no hay milicia, atacar civiles)."""
@@ -564,7 +491,6 @@ func _find_nearest_villager() -> Node:
 			best_dist = d
 	return best
 
-
 func _is_target_valid() -> bool:
 	if _target == null: return false
 	if not is_instance_valid(_target): return false
@@ -573,11 +499,6 @@ func _is_target_valid() -> bool:
 		if _target.state in [_target.State.HIDING, _target.State.SLEEPING]:
 			return false
 	return true
-
-
-## ═══════════════════════════════════════════════════════════
-##  MOVIMIENTO
-## ═══════════════════════════════════════════════════════════
 
 func _move_toward(target: Vector3, _delta: float, spd: float) -> void:
 	var dir: Vector3 = target - global_position
@@ -591,18 +512,13 @@ func _arrived() -> bool:
 	return Vector2(global_position.x, global_position.z).distance_to(
 		Vector2(_target_pos.x, _target_pos.z)) < 3.0
 
-
-## ═══════════════════════════════════════════════════════════
-##  EMPALIZADAS — Detección y destrucción
-## ═══════════════════════════════════════════════════════════
-
 func _find_palisade_blocking():
 	"""Buscar empalizada cercana en la dirección de movimiento.
 	OPT-3: usa distancia cuadrática para evitar sqrt por cada edificio."""
 	if not _bm: return {}
 	var px: float = global_position.x
 	var pz: float = global_position.z
-	var detect_sq: float = 36.0  # 6.0^2
+	var detect_sq: float = 36.0
 	for b in _bm.placed_buildings:
 		if b.type != "palisade" and b.type != "palisade_post": continue
 		if not b.active: continue
@@ -613,7 +529,6 @@ func _find_palisade_blocking():
 			return b
 	return {}
 
-
 func _attack_palisade(wall: Dictionary) -> void:
 	"""Atacar empalizada — reducir su HP."""
 	var wall_hp: float = wall.get("wall_hp", 80.0)
@@ -621,7 +536,6 @@ func _attack_palisade(wall: Dictionary) -> void:
 	wall_hp -= weapon_dmg
 	wall["wall_hp"] = wall_hp
 	
-	# Efecto visual de golpe
 	if _weapon_node:
 		var hit_tween := create_tween()
 		if hit_tween:
@@ -631,17 +545,14 @@ func _attack_palisade(wall: Dictionary) -> void:
 				Vector3.ONE * 0.7, 0.2)
 	
 	if wall_hp <= 0:
-		# Destruir empalizada
 		wall["active"] = false
 		var wall_node = wall.get("node")
 		if wall_node and is_instance_valid(wall_node):
-			# Animación de colapso
 			var collapse_tween = wall_node.create_tween()
 			collapse_tween.tween_property(wall_node, "rotation:z", PI * 0.4, 0.5)
 			collapse_tween.tween_property(wall_node, "scale", Vector3.ONE * 0.01, 0.8)
 			collapse_tween.tween_callback(func(): wall_node.queue_free())
 		
-
 		if _bm:
 			if _bm.has_method("_index_remove"):
 				_bm._index_remove(wall)

@@ -1,9 +1,5 @@
 extends RefCounted
 class_name FoodDatabase3D
-## ═══════════════════════════════════════════════════════════
-##  FoodDatabase3D.gd — Catálogo completo de alimentos
-##  Portado del proyecto 2D
-## ═══════════════════════════════════════════════════════════
 
 const CATEGORY_RAW: String = "raw"
 const CATEGORY_COOKED: String = "cooked"
@@ -12,10 +8,10 @@ const CATEGORY_GRAIN: String = "grain"
 const CATEGORY_FORAGED: String = "foraged"
 
 const SEASON_SPOIL_MULT: Dictionary = {
-	0: 1.0,   # SPRING
-	1: 1.5,   # SUMMER
-	2: 0.9,   # AUTUMN
-	3: 0.4,   # WINTER
+	0: 1.0,
+	1: 1.5,
+	2: 0.9,
+	3: 0.4,
 }
 
 const FOODS: Dictionary = {
@@ -73,7 +69,6 @@ const FOODS: Dictionary = {
 		"happiness_bonus": 6, "spoil_days": 20, "spoil_days_stored": 60,
 		"servings": 2, "requires_cooking": false, "cooked_version": "", "quality": 3,
 	},
-	# ═══ CULTIVOS (Farming System) ═══
 	"wheat_grain": {
 		"name": "Grano de Trigo", "icon": "🌾", "category": CATEGORY_GRAIN,
 		"nutrition": 35, "energy_bonus": 20, "health_bonus": 2,
@@ -87,7 +82,6 @@ const FOODS: Dictionary = {
 		"servings": 2, "requires_cooking": false, "cooked_version": "stew", "quality": 3,
 	},
 }
-
 
 static func get_food(food_id: String) -> Dictionary:
 	return FOODS.get(food_id, {})

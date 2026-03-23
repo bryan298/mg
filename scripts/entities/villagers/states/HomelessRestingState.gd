@@ -1,9 +1,5 @@
 class_name HomelessRestingState
 extends VillagerState
-## ═══════════════════════════════════════════════════════════
-##  HomelessRestingState.gd — Aldeano sin hogar descansa junto a la fogata
-##  Penalizaciones: calor, felicidad, energía reducida, vulnerable a lobos
-## ═══════════════════════════════════════════════════════════
 
 enum Phase {WALKING, SITTING}
 
@@ -13,43 +9,35 @@ var _blink_timer: float = 0.0
 var _sit_timer: float = 0.0
 static var _homeless_tex_cache: Texture2D = null
 
-# Debug: capturar necesidades iniciales
 var _entry_energy: float = 0.0
 var _entry_hunger: float = 0.0
 var _entry_thirst: float = 0.0
 var _entry_time: float = 0.0
 
-# ── Penalizaciones ──
-const WARMTH_LOSS_PER_SEC: float = 0.004  # ~-15/hora  (15/3600)
-const HAPPINESS_LOSS_PER_SEC: float = 0.002  # ~-8/noche de 4000s
-const ENERGY_RECOVERY_RATE: float = 0.02  # Recupera ~30 en una noche (~1500s game)
-const COLD_HEALTH_LOSS: float = 0.0006  # -2/hora cuando calor < 20
-const CAMPFIRE_WARMTH_BONUS: float = 0.001  # +3/hora si cerca de fogata
-
+const WARMTH_LOSS_PER_SEC: float = 0.004
+const HAPPINESS_LOSS_PER_SEC: float = 0.002
+const ENERGY_RECOVERY_RATE: float = 0.02
+const COLD_HEALTH_LOSS: float = 0.0006
+const CAMPFIRE_WARMTH_BONUS: float = 0.001
 
 func get_state_name() -> String: return "HOMELESS_RESTING"
 func get_state_enum() -> int: return villager.State.HOMELESS_RESTING
 func is_long_duration() -> bool: return true
 
-
 func enter() -> void:
 	_phase = Phase.WALKING
 	
-	# Buscar posición de la fogata (camp) + offset aleatorio
 	var camp_pos: Vector3 = villager._camp_pos
 	var angle: float = randf() * TAU
 	var offset: float = randf_range(2.0, 4.0)
 	villager._target_pos = camp_pos + Vector3(cos(angle), 0, sin(angle)) * offset
 	
-	# Ajustar altura del terreno
 	if villager._world and villager._world.has_method("get_height"):
 		villager._target_pos.y = villager._world.get_height(
 			villager._target_pos.x, villager._target_pos.z)
 	
-	# Crear icono de sin hogar sobre la cabeza
 	_create_homeless_icon()
 	
-	# Capturar needs al entrar para el resumen de salida
 	_entry_energy = villager.needs.energy
 	_entry_hunger = villager.needs.hunger
 	_entry_thirst = villager.needs.thirst
@@ -64,9 +52,7 @@ func enter() -> void:
 				"🏚️ %s no tiene hogar — ¡necesita una vivienda!" % villager.villager_name,
 				"danger")
 
-
 func exit() -> void:
-	# Resumen al salir
 	if villager.AI_DEBUG:
 		var gm = villager._gm
 		var exit_hour: float = gm.hour if gm else 0.0
@@ -75,12 +61,9 @@ func exit() -> void:
 			_entry_energy, villager.needs.energy,
 			_entry_hunger, villager.needs.hunger,
 			_entry_thirst, villager.needs.thirst])
-	# revertir postura visual de sentado
 	if villager._visual and villager._visual.has_method("set_sitting"):
 		villager._visual.set_sitting(false)
-	# Quitar icono
 	_remove_homeless_icon()
-
 
 func physics_update(delta: float) -> VillagerState:
 	match _phase:
@@ -89,7 +72,6 @@ func physics_update(delta: float) -> VillagerState:
 			if villager._arrived():
 				villager.velocity = Vector3.ZERO
 				_phase = Phase.SITTING
-				# Poner al aldeano en postura baja (sentado)
 				if villager._visual and villager._visual.has_method("set_sitting"):
 					villager._visual.set_sitting(true)
 		
@@ -97,7 +79,6 @@ func physics_update(delta: float) -> VillagerState:
 			villager.velocity = Vector3.ZERO
 			_sit_timer += delta
 			
-			# ── intentar comer del almacén mientras descansa ──
 			if villager.needs.hunger < 20.0 and villager._eat_cooldown <= 0.0:
 				var eat_st = villager._try_eat()
 				if eat_st != null:
@@ -105,18 +86,15 @@ func physics_update(delta: float) -> VillagerState:
 						print("[🏚️ %s] Come mientras duerme en fogata (H:%.0f)" % [
 							villager.villager_name, villager.needs.hunger])
 					return eat_st
-				villager._eat_cooldown = 30.0  # Evitar chequear cada frame
+				villager._eat_cooldown = 30.0
 			
-			# ── Aplicar penalizaciones usando API de needs (H-06) ──
 			var needs = villager.needs
 			if needs:
-				# Calor: pierde rápido (sin techo)
 				if needs.has_method("modify_warmth"):
 					needs.modify_warmth(-WARMTH_LOSS_PER_SEC * delta)
 				else:
 					needs.warmth = maxf(needs.warmth - WARMTH_LOSS_PER_SEC * delta, 0.0)
 				
-				# Bonus de fogata si está cerca
 				var dist_to_camp: float = villager.global_position.distance_to(villager._camp_pos)
 				if dist_to_camp < 5.0:
 					if needs.has_method("modify_warmth"):
@@ -124,35 +102,27 @@ func physics_update(delta: float) -> VillagerState:
 					else:
 						needs.warmth = minf(needs.warmth + CAMPFIRE_WARMTH_BONUS * delta, 100.0)
 				
-				# Felicidad: baja
 				if needs.has_method("modify_happiness"):
 					needs.modify_happiness(-HAPPINESS_LOSS_PER_SEC * delta)
 				else:
 					needs.happiness = maxf(needs.happiness - HAPPINESS_LOSS_PER_SEC * delta, 0.0)
 				
-				# Energía: se recupera MUY lento (30% de lo normal)
 				if needs.has_method("modify_energy"):
 					needs.modify_energy(ENERGY_RECOVERY_RATE * delta)
 				else:
 					needs.energy = minf(needs.energy + ENERGY_RECOVERY_RATE * delta, 100.0)
 				
-				# Hipotermia: si calor muy bajo, pierde salud
 				if needs.warmth < 20.0:
 					if needs.has_method("modify_health"):
 						needs.modify_health(-COLD_HEALTH_LOSS * delta)
 					else:
 						needs.health = maxf(needs.health - COLD_HEALTH_LOSS * delta, 0.0)
 			
-			# Parpadeo del icono homeless
 			_blink_timer += delta
 			if _homeless_icon and is_instance_valid(_homeless_icon):
-				# Parpadeo suave con seno
 				var alpha: float = 0.6 + 0.4 * sin(_blink_timer * 3.0)
 				_homeless_icon.modulate.a = alpha
 	
-	# Salir solo cuando llega la hora de trabajar (mañana)
-	# is_work_done_time() = true desde las 18:00 hasta las 07:00
-	# Cuando is_work_done_time() sea false = es hora de trabajar → salir
 	if not villager.is_work_done_time() and not villager.is_bed_time():
 		if villager.AI_DEBUG:
 			print("[🏚️ %s] Es hora de trabajar → saliendo de fogata (E:%.0f H:%.0f T:%.0f)" % [
@@ -161,12 +131,10 @@ func physics_update(delta: float) -> VillagerState:
 	
 	return null
 
-
 func _create_homeless_icon() -> void:
 	"""Crear icono de 'sin hogar' sobre la cabeza (casita low poly tachada)."""
 	if _homeless_icon and is_instance_valid(_homeless_icon): return
 	
-	# Cache estático para evitar load() síncrono cada vez
 	if _homeless_tex_cache == null:
 		var path: String = "res://assets/ui/icons/homeless.png"
 		if ResourceLoader.exists(path):
@@ -185,7 +153,6 @@ func _create_homeless_icon() -> void:
 	_homeless_icon.modulate = Color(1.0, 1.0, 1.0, 0.9)
 	
 	villager.add_child(_homeless_icon)
-
 
 func _remove_homeless_icon() -> void:
 	"""Quitar icono de sin hogar."""

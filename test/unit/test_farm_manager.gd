@@ -1,22 +1,13 @@
 extends GutTest
-## ═══════════════════════════════════════════════════════════
-##  test_farm_manager.gd — Tests REALES del sistema agrícola
-##  FarmManager constantes, PlotState enum, FarmInstance,
-##  FarmPlot, CropDatabase integration, seed system
-## ═══════════════════════════════════════════════════════════
 
 const FMScript = preload("res://scripts/farming/FarmManager.gd")
 
 var _fm: Node
 
-
 func before_each() -> void:
 	_fm = autofree(Node.new())
 	_fm.set_script(FMScript)
 	add_child(_fm)
-
-
-# ═══ CONSTANTS — REAL ═══
 
 func test_moisture_decay_per_day() -> void:
 	assert_eq(_fm.MOISTURE_DECAY_PER_DAY, 12)
@@ -39,9 +30,6 @@ func test_watering_amount() -> void:
 func test_plot_spacing() -> void:
 	assert_eq(_fm.PLOT_SPACING, 1.2)
 
-
-# ═══ SEASON MOISTURE DECAY — REAL ═══
-
 func test_season_moisture_decay_has_4_seasons() -> void:
 	assert_eq(_fm.SEASON_MOISTURE_DECAY.size(), 4)
 
@@ -55,9 +43,6 @@ func test_winter_evaporates_least() -> void:
 		assert_lte(_fm.SEASON_MOISTURE_DECAY[3], _fm.SEASON_MOISTURE_DECAY[season],
 			"Invierno (0.6x) debe tener <= evaporación que estación %d" % season)
 
-
-# ═══ PLOTSTATE ENUM — REAL ═══
-
 func test_plot_state_values() -> void:
 	assert_eq(_fm.PlotState.FALLOW, 0)
 	assert_eq(_fm.PlotState.TILLED, 1)
@@ -68,9 +53,6 @@ func test_plot_state_values() -> void:
 
 func test_plot_state_count() -> void:
 	assert_eq(_fm.PlotState.size(), 6)
-
-
-# ═══ SEEDS — REAL ═══
 
 func test_starting_seeds_from_crop_database() -> void:
 	assert_gt(CropDatabase.STARTING_SEEDS.size(), 0,
@@ -86,9 +68,6 @@ func test_all_starting_seeds_are_valid_crops() -> void:
 		var crop: Dictionary = CropDatabase.get_crop(crop_type)
 		assert_gt(crop.size(), 0,
 			"Semilla '%s' debe ser un cultivo válido" % crop_type)
-
-
-# ═══ CROP DATABASE INTEGRATION — REAL ═══
 
 func test_crop_database_has_entries() -> void:
 	assert_gt(CropDatabase.CROPS.size(), 0)
@@ -130,9 +109,6 @@ func test_grow_days_positive() -> void:
 		assert_gt(crop["grow_days"], 0,
 			"'%s' grow_days > 0" % crop_id)
 
-
-# ═══ FARM INSTANCE — REAL ═══
-
 func test_farm_instance_defaults() -> void:
 	var farm := FarmInstance.new()
 	assert_eq(farm.plots.size(), 0)
@@ -146,9 +122,6 @@ func test_farm_plot_defaults() -> void:
 	assert_eq(plot.growth_day, 0)
 	assert_eq(plot.days_ready, 0)
 
-
-# ═══ SERIALIZATION — REAL ═══
-
 func test_serialize_empty() -> void:
 	var data: Dictionary = _fm.serialize()
 	assert_has(data, "farms")
@@ -160,9 +133,6 @@ func test_serialize_seeds_match_starting() -> void:
 	for crop_type in CropDatabase.STARTING_SEEDS:
 		assert_has(data["seeds"], crop_type,
 			"Semilla '%s' debe estar serializada" % crop_type)
-
-
-# ═══ BUILDING DATA CONSISTENCY — REAL ═══
 
 func test_farm_building_exists_in_catalog() -> void:
 	assert_has(BuildingData3D.CATALOG, "farm")
@@ -178,9 +148,6 @@ func test_farm_has_farm_size() -> void:
 	assert_has(farm, "farm_size_z")
 	assert_gt(farm["farm_size_x"], 0)
 	assert_gt(farm["farm_size_z"], 0)
-
-
-# ═══ API METHODS EXIST — REAL ═══
 
 func test_api_methods_exist() -> void:
 	assert_true(_fm.has_method("till_plot"))

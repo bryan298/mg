@@ -1,7 +1,4 @@
 extends GutTest
-## ═══════════════════════════════════════════════════════════
-##  test_nav_mesh_generator.gd — Tests del NavMesh Generator
-## ═══════════════════════════════════════════════════════════
 
 func test_navmesh_script_exists() -> void:
 	var script = load("res://scripts/world/NavMeshGenerator.gd")

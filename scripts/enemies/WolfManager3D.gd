@@ -1,42 +1,33 @@
 extends Node
-## ═══════════════════════════════════════════════════════════
-##  WolfManager3D.gd — Spawner estacional de lobos
-##  Primavera: pocos. Verano: moderado. Otoño: crece.
-##  Invierno: máximo, más alfas, más agresivos.
-## ═══════════════════════════════════════════════════════════
 
 const WOLF_SCRIPT = preload("res://scripts/enemies/Wolf3D.gd")
 
-var dens: Array[Dictionary] = [] # {position, wolves, max_wolves, base_max}
+var dens: Array[Dictionary] = []
 var _world: Node3D = null
 var _gm: Node = null
 var _bm: Node = null
-var _wolf_pool: Array[CharacterBody3D] = [] # Pool de lobos reciclables
+var _wolf_pool: Array[CharacterBody3D] = []
 
-var _spawn_timer: float = 30.0 # Primer check a los 30s
+var _spawn_timer: float = 30.0
 
 const DEN_MIN_DIST_FROM_CAMP: float = 70.0
 const DEN_MAX_DIST_FROM_CAMP: float = 120.0
 const MAX_DENS: int = 3
 
-# ── Lobos base por guarida según estación ────────────────────
-# season 0=Primavera, 1=Verano, 2=Otoño, 3=Invierno
 const SEASON_PACK_SIZE: Dictionary = {
-	0: {"min": 2, "max": 3}, # Primavera — manadas pequeñas, lobos activos pero pocos
-	1: {"min": 2, "max": 4}, # Verano — moderado
-	2: {"min": 4, "max": 6}, # Otoño — crecen las manadas
-	3: {"min": 6, "max": 9}, # Invierno — máxima amenaza, hambre extrema
+	0: {"min": 2, "max": 3},
+	1: {"min": 2, "max": 4},
+	2: {"min": 4, "max": 6},
+	3: {"min": 6, "max": 9},
 }
 
-# Intervalo de respawn según estación (segundos)
 const SEASON_SPAWN_INTERVAL: Dictionary = {
-	0: 120.0, # Primavera — lento
-	1: 90.0, # Verano — moderado
-	2: 60.0, # Otoño — más frecuente
-	3: 35.0, # Invierno — muy frecuente
+	0: 120.0,
+	1: 90.0,
+	2: 60.0,
+	3: 35.0,
 }
 
-# Probabilidad de respawn (0.0-1.0) por estación
 const SEASON_RESPAWN_CHANCE: Dictionary = {
 	0: 0.15,
 	1: 0.25,
@@ -44,15 +35,12 @@ const SEASON_RESPAWN_CHANCE: Dictionary = {
 	3: 0.80,
 }
 
-# Proporción de alfas y cachorros por estación
-# [alfa_chance, pup_chance, resto=normal]
 const SEASON_WOLF_COMPOSITION: Dictionary = {
-	0: {"alpha": 0.10, "pup": 0.40}, # Primavera: muchos cachorros nacen
-	1: {"alpha": 0.12, "pup": 0.25}, # Verano: equilibrado
-	2: {"alpha": 0.18, "pup": 0.15}, # Otoño: más alfas
-	3: {"alpha": 0.25, "pup": 0.08}, # Invierno: principalmente adultos y alfas
+	0: {"alpha": 0.10, "pup": 0.40},
+	1: {"alpha": 0.12, "pup": 0.25},
+	2: {"alpha": 0.18, "pup": 0.15},
+	3: {"alpha": 0.25, "pup": 0.08},
 }
-
 
 func _ready() -> void:
 	await get_tree().process_frame
@@ -73,9 +61,7 @@ func _ready() -> void:
 	if _world:
 		_create_dens()
 
-
 func _create_dens() -> void:
-	# DEBUG: Lobos desactivados para testing (restaurar después)
 	if OS.is_debug_build():
 		print("[Lobos] 🐺 DESACTIVADOS para testing")
 		return
@@ -104,7 +90,6 @@ func _create_dens() -> void:
 
 			pos.y = _world.get_height(pos.x, pos.z)
 
-			# Verificar distancia mínima contra TODOS los edificios del jugador
 			var too_close_to_buildings: bool = false
 			if bm:
 				for building in bm.placed_buildings:
@@ -114,7 +99,6 @@ func _create_dens() -> void:
 						break
 			if too_close_to_buildings: continue
 
-			# Verificar distancia mínima entre guaridas
 			var too_close: bool = false
 			for den in dens:
 				if den["position"].distance_to(pos) < 25.0:
@@ -129,13 +113,12 @@ func _create_dens() -> void:
 				"position": pos,
 				"wolves": [] as Array[CharacterBody3D],
 				"max_wolves": base_max,
-				"base_max": base_max, # Guardar base para ajustar por estación
+				"base_max": base_max,
 			})
 
 			_create_den_visual(pos)
 			break
 
-	# Spawn inicial según estación actual
 	var total_wolves_spawned = 0
 	for den in dens:
 		_spawn_initial_pack(den, season)
@@ -144,12 +127,10 @@ func _create_dens() -> void:
 	if OS.is_debug_build():
 		print("[Lobos] 🐺 %d lobos spawneados en %d guaridas" % [total_wolves_spawned, dens.size()])
 
-
 func _create_den_visual(pos: Vector3) -> void:
 	var den_node := Node3D.new()
 	den_node.position = pos
 
-	# Usar modelo GLB si existe
 	var model_path: String = "res://assets/structures/wolf_den.glb"
 	if ResourceLoader.exists(model_path):
 		var packed: PackedScene = load(model_path)
@@ -158,7 +139,6 @@ func _create_den_visual(pos: Vector3) -> void:
 			model.scale = Vector3.ONE * 0.6
 			den_node.add_child(model)
 	else:
-		# Fallback: piedras procedurales
 		for j in range(5):
 			var rock := MeshInstance3D.new()
 			var mesh := SphereMesh.new()
@@ -171,7 +151,6 @@ func _create_den_visual(pos: Vector3) -> void:
 			rock.material_override = mat
 			den_node.add_child(rock)
 
-	# Etiqueta
 	var lbl := Label3D.new()
 	lbl.name = "DenLabel"
 	lbl.text = "🐺 Guarida"
@@ -184,7 +163,6 @@ func _create_den_visual(pos: Vector3) -> void:
 	den_node.add_child(lbl)
 
 	add_child(den_node)
-
 
 func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 	if den["wolves"].size() >= den["max_wolves"]: return
@@ -206,12 +184,11 @@ func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 		wolf.set_process(true)
 		wolf.set("is_alive", true)
 		wolf.set("wolf_type", wolf_type)
-		wolf.set("state", 0) # IDLE
+		wolf.set("state", 0)
 		wolf.den_pos = den["position"]
 		wolf.collision_layer = 4
-		wolf.scale = Vector3.ONE # Reiniciar escala (se hizo 0 al morir)
+		wolf.scale = Vector3.ONE
 		wolf.apply_type_stats()
-		# Reiniciar timers y cache
 		wolf._chase_timer = 0.0
 		wolf._detect_timer = 0.0
 		wolf._cached_prey = null
@@ -228,7 +205,6 @@ func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 		wolf._lunge_timer = 0.0
 		wolf._bite_retreat_timer = 0.0
 	else:
-		# Crear nuevo solo si el pool está vacío
 		wolf = CharacterBody3D.new()
 		wolf.set_script(WOLF_SCRIPT)
 		wolf.set("wolf_type", wolf_type)
@@ -243,17 +219,14 @@ func _spawn_wolf_at_den(den: Dictionary, wolf_type: String = "normal") -> void:
 	
 	den["wolves"].append(wolf)
 
-
 func _spawn_initial_pack(den: Dictionary, season: int) -> void:
 	"""Crear la manada inicial según la composición estacional."""
 	var pack_size: int = den["max_wolves"]
 	var comp: Dictionary = SEASON_WOLF_COMPOSITION[season]
 	var types: Array[String] = []
 
-	# Siempre al menos 1 alfa
 	types.append("alpha")
 
-	# Rellenar según composición estacional
 	while types.size() < pack_size:
 		var roll: float = randf()
 		if roll < comp["pup"]:
@@ -266,14 +239,9 @@ func _spawn_initial_pack(den: Dictionary, season: int) -> void:
 	for wtype in types:
 		_spawn_wolf_at_den(den, wtype)
 
-		# Eliminado para limpieza de logs, lo sumaremos al log principal
-		# print("[Lobos] 🐺 Manada spawneada (%d lobos): %s" % [types.size(), str(types)])
-
-
 func _process(delta: float) -> void:
 	if _gm and _gm.game_speed <= 0.0: return
 
-	# ── Check estacional del intervalo de spawn ──
 	var season: int = _gm.season if _gm else 1
 	var spawn_interval: float = SEASON_SPAWN_INTERVAL[season]
 
@@ -281,9 +249,7 @@ func _process(delta: float) -> void:
 	if _spawn_timer <= 0.0:
 		_spawn_timer = spawn_interval
 		_respawn_wolves_seasonal(season)
-		# Reciclar lobos muertos al pool (antes: cada frame, ahora: cada spawn interval)
 		_recycle_dead_wolves()
-
 
 func _recycle_dead_wolves() -> void:
 	const MAX_POOL_SIZE: int = 10
@@ -293,7 +259,6 @@ func _recycle_dead_wolves() -> void:
 			if is_instance_valid(w) and w.is_alive:
 				alive.append(w)
 			elif is_instance_valid(w) and not w.is_alive:
-				# Reciclar al pool en vez de destruir
 				w.visible = false
 				w.set_physics_process(false)
 				w.set_process(false)
@@ -305,9 +270,8 @@ func _recycle_dead_wolves() -> void:
 					if _wolf_pool.size() < MAX_POOL_SIZE:
 						_wolf_pool.append(w)
 					else:
-						w.queue_free() # Pool lleno → destruir definitivamente
+						w.queue_free()
 		den["wolves"] = alive
-
 
 func _respawn_wolves_seasonal(season: int) -> void:
 	"""Respawn con probabilidad y composición según estación."""
@@ -316,17 +280,14 @@ func _respawn_wolves_seasonal(season: int) -> void:
 	var spawned_total: int = 0
 
 	for den in dens:
-		# Actualizar max_wolves según la estación actual
 		var pack_range: Dictionary = SEASON_PACK_SIZE[season]
 		den["max_wolves"] = den["base_max"]
-		# En invierno, las guaridas pueden crecer más allá de su tamaño base
 		if season == 3:
 			den["max_wolves"] = min(den["base_max"] + 3, pack_range["max"])
 
 		var slots_free: int = den["max_wolves"] - den["wolves"].size()
 		if slots_free <= 0: continue
 
-		# Intentar rellenar cada slot vacío
 		for _slot in range(slots_free):
 			if randf() > spawn_chance: continue
 
@@ -352,21 +313,18 @@ func _respawn_wolves_seasonal(season: int) -> void:
 	if OS.is_debug_build():
 		print("[Lobos] 🔄 Estación %s — %d lobos respawneados" % [["Primavera", "Verano", "Otoño", "Invierno"][season], spawned_total])
 
-
 func _on_season_changed(new_season: int, _old_season: int) -> void:
 	"""Cuando cambia la estación: ajustar manadas y notificar."""
 	var season_names: Array = ["🌿 Primavera", "🌻 Verano", "🍂 Otoño", "❄️ Invierno"]
 	if OS.is_debug_build():
 		print("[Lobos] 🌍 Nueva estación: %s" % season_names[new_season])
 
-	# En invierno: spawn inmediato de refuerzos
 	if new_season == 3:
 		_respawn_wolves_seasonal(3)
 		if _gm:
 			_gm.game_notification.emit(
 				"❄️🐺 El invierno despierta a los lobos... ¡Ten cuidado!", "danger")
 
-	# En primavera: los cachorros nacen (spawn de pups)
 	elif new_season == 0:
 		for den in dens:
 			if den["wolves"].size() < den["max_wolves"]:
@@ -376,7 +334,6 @@ func _on_season_changed(new_season: int, _old_season: int) -> void:
 			_gm.game_notification.emit(
 				"🌿🐺 Los cachorros han nacido en las guaridas", "info")
 
-
 func _count_alphas_in_den(den: Dictionary) -> int:
 	var count: int = 0
 	for w in den["wolves"]:
@@ -384,17 +341,11 @@ func _count_alphas_in_den(den: Dictionary) -> int:
 			count += 1
 	return count
 
-
 func get_wolf_count() -> int:
 	var total: int = 0
 	for den in dens:
 		total += den["wolves"].size()
 	return total
-
-
-## ═══════════════════════════════════════════════════════════
-##  SAVE / LOAD
-## ═══════════════════════════════════════════════════════════
 
 func serialize() -> Dictionary:
 	"""Guardar guaridas y lobos vivos."""
@@ -420,17 +371,14 @@ func serialize() -> Dictionary:
 		})
 	return {"dens": dens_data}
 
-
 func deserialize(data: Dictionary) -> void:
 	"""Restaurar guaridas y lobos desde save."""
-	# Limpiar lobos existentes (spawneados por _ready)
 	for den in dens:
 		for w in den["wolves"]:
 			if is_instance_valid(w):
 				w.queue_free()
 		den["wolves"].clear()
 	dens.clear()
-	# Limpiar guaridas visuales (hijas directas tipo Node3D)
 	for child in get_children():
 		if child is CharacterBody3D or child is Node3D:
 			child.queue_free()
@@ -448,12 +396,10 @@ func deserialize(data: Dictionary) -> void:
 		dens.append(den)
 		_create_den_visual(pos)
 		
-		# Restaurar lobos
 		var wolves_data: Array = den_d.get("wolves", [])
 		for wd in wolves_data:
 			var wtype: String = wd.get("type", "normal")
 			_spawn_wolf_at_den(den, wtype)
-			# Aplicar posición y health
 			if not den["wolves"].is_empty():
 				var wolf = den["wolves"][den["wolves"].size() - 1]
 				if is_instance_valid(wolf):

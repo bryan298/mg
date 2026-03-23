@@ -1,32 +1,20 @@
 class_name HUDPauseMenu
 extends RefCounted
-## ═══════════════════════════════════════════════════════════
-##  HUDPauseMenu.gd — Menú de pausa (ESC) y Event Log
-##  Extraído de HUD3D.gd para mantener archivos < 800 líneas
-## ═══════════════════════════════════════════════════════════
 
-var h: Variant # Referencia a HUD3D (CanvasLayer)
+var h: Variant
 
-# ── Menú Pausa ────────────────────────────────────────
 var pause_menu: Control = null
 var pause_visible: bool = false
 var saved_time_scale: float = 1.0
 
-# ── Event Log ──────────────────────────────────────────
 var log_panel: PanelContainer = null
 var log_vbox: VBoxContainer = null
 var log_scroll: ScrollContainer = null
 var log_visible: bool = false
 var log_entry_count: int = 0
 
-
 func _init(hud) -> void:
 	h = hud
-
-
-## ═══════════════════════════════════════════════════════════
-##  EVENT LOG
-## ═══════════════════════════════════════════════════════════
 
 func build_log_panel() -> void:
 	"""Construir panel lateral de historial de eventos."""
@@ -54,7 +42,6 @@ func build_log_panel() -> void:
 	var main_vbox := VBoxContainer.new()
 	log_panel.add_child(main_vbox)
 	
-	# Header
 	var header_hbox := HBoxContainer.new()
 	main_vbox.add_child(header_hbox)
 	var title := Label.new()
@@ -74,7 +61,6 @@ func build_log_panel() -> void:
 	sep.add_theme_color_override("separator", Color(0.3, 0.25, 0.15))
 	main_vbox.add_child(sep)
 	
-	# Scroll
 	log_scroll = ScrollContainer.new()
 	log_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main_vbox.add_child(log_scroll)
@@ -85,7 +71,6 @@ func build_log_panel() -> void:
 	
 	h.add_child(log_panel)
 
-
 func toggle_log_panel() -> void:
 	if not log_panel: return
 	log_visible = not log_visible
@@ -93,12 +78,10 @@ func toggle_log_panel() -> void:
 	if log_visible:
 		refresh_log_panel()
 
-
 func refresh_log_panel() -> void:
 	"""Rellenar el panel con los eventos recientes."""
 	if not log_vbox: return
 	
-	# Limpiar
 	for child in log_vbox.get_children():
 		child.queue_free()
 	
@@ -116,21 +99,14 @@ func refresh_log_panel() -> void:
 	
 	log_entry_count = events.size()
 	
-	# Auto-scroll al fondo
 	await h.get_tree().process_frame
 	if log_scroll:
 		log_scroll.scroll_vertical = int(log_scroll.get_v_scroll_bar().max_value)
-
 
 func on_event_logged(_entry: Dictionary) -> void:
 	"""Callback cuando EventLog registra un nuevo evento."""
 	if log_visible:
 		refresh_log_panel()
-
-
-## ═══════════════════════════════════════════════════════════
-##  MENÚ PAUSA
-## ═══════════════════════════════════════════════════════════
 
 func build_pause_menu() -> void:
 	"""Construir menú de pausa estilo medieval."""
@@ -140,13 +116,11 @@ func build_pause_menu() -> void:
 	pause_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pause_menu.mouse_filter = Control.MOUSE_FILTER_STOP
 	
-	# Fondo oscuro semitransparente
 	var bg := ColorRect.new()
 	bg.color = Color(0, 0, 0, 0.6)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pause_menu.add_child(bg)
 	
-	# Panel central
 	var center := PanelContainer.new()
 	center.custom_minimum_size = Vector2(340, 0)
 	center.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -177,7 +151,6 @@ func build_pause_menu() -> void:
 	vbox.add_theme_constant_override("separation", 8)
 	center.add_child(vbox)
 	
-	# Título
 	var title := Label.new()
 	title.text = "⚔️ PAUSA"
 	title.add_theme_font_size_override("font_size", 22)
@@ -189,14 +162,12 @@ func build_pause_menu() -> void:
 	sep1.add_theme_color_override("separator", Color(0.4, 0.35, 0.2, 0.5))
 	vbox.add_child(sep1)
 	
-	# Botones
 	_make_btn(vbox, "▶  Continuar", Color(0.15, 0.25, 0.1), Color(0.4, 0.7, 0.3), func(): toggle_pause_menu())
 	
 	var sep2 := HSeparator.new()
 	sep2.add_theme_color_override("separator", Color(0.3, 0.25, 0.15, 0.3))
 	vbox.add_child(sep2)
 	
-	# Guardado rápido
 	var gm = h._gm
 	_make_btn(vbox, "💾  Guardado Rápido (F5)", Color(0.12, 0.15, 0.2), Color(0.3, 0.5, 0.8), func():
 		var sm = h.get_node_or_null("/root/SaveManager")
@@ -206,7 +177,6 @@ func build_pause_menu() -> void:
 			if gm: gm.game_notification.emit("✅ Partida guardada (Slot 0)", "success")
 	)
 	
-	# Guardar en slots
 	for i in range(1, 5):
 		_make_btn(vbox, "📁  Guardar en Slot %d" % i, Color(0.1, 0.12, 0.15), Color(0.35, 0.45, 0.6), func():
 			var slot_idx: int = i
@@ -221,7 +191,6 @@ func build_pause_menu() -> void:
 	sep3.add_theme_color_override("separator", Color(0.3, 0.25, 0.15, 0.3))
 	vbox.add_child(sep3)
 	
-	# Cargar partida
 	_make_btn(vbox, "📂  Cargar Partida (F9)", Color(0.15, 0.12, 0.08), Color(0.6, 0.5, 0.3), func():
 		var sm = h.get_node_or_null("/root/SaveManager")
 		if sm:
@@ -233,7 +202,6 @@ func build_pause_menu() -> void:
 	sep4.add_theme_color_override("separator", Color(0.3, 0.25, 0.15, 0.3))
 	vbox.add_child(sep4)
 	
-	# Salir al menú
 	_make_btn(vbox, "🚪  Salir al Menú Principal", Color(0.2, 0.08, 0.08), Color(0.8, 0.3, 0.3), func():
 		toggle_pause_menu()
 		Engine.time_scale = 1.0
@@ -241,7 +209,6 @@ func build_pause_menu() -> void:
 	)
 	
 	h.add_child(pause_menu)
-
 
 func _make_btn(parent: VBoxContainer, text: String, bg_col: Color, border_col: Color, callback: Callable) -> void:
 	"""Crear botón estilizado para el menú de pausa."""
@@ -277,7 +244,6 @@ func _make_btn(parent: VBoxContainer, text: String, bg_col: Color, border_col: C
 	btn.pressed.connect(callback)
 	parent.add_child(btn)
 
-
 func toggle_pause_menu() -> void:
 	"""Abrir/cerrar menú de pausa."""
 	pause_visible = not pause_visible
@@ -285,12 +251,10 @@ func toggle_pause_menu() -> void:
 	
 	var gm = h._gm
 	if pause_visible:
-		# Pausar — guardar game_speed actual
 		saved_time_scale = gm.game_speed if gm else 1.0
 		Engine.time_scale = 0.0001
 		if gm: gm.game_speed = 0.0
 	else:
-		# Despausar — restaurar game_speed y Engine.time_scale
 		var restored_speed: float = maxf(saved_time_scale, 1.0)
 		Engine.time_scale = restored_speed
 		if gm: gm.game_speed = restored_speed

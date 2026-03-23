@@ -1,85 +1,68 @@
 class_name PalisadePlacement
 extends Node3D
-## ═══════════════════════════════════════════════════════════
-##  PalisadePlacement.gd — Construcción de empalizadas punto a punto
-##  MISMA LÓGICA que RoadPlacement:
-##  Click: añadir punto → Click: otro punto → Doble-Click/Enter: confirmar
-##  Derecho: deshacer último punto — ESC: cancelar
-##  Preview = malla ribbon ligera (1 solo mesh), NO ghosts individuales.
-## ═══════════════════════════════════════════════════════════
 
 const BD = preload("res://scripts/buildings/BuildingData3D.gd")
 
 signal palisade_confirmed(count: int)
 signal palisade_cancelled
 
-# ── Config ──────────────────────────────────────────────
-const MIN_POINT_DIST: float = 1.0       # Distancia mín entre puntos
-const PALISADE_SPACING: float = 1.7     # Separación entre secciones (menor = más solapamiento)
-const MAX_SECTIONS: int = 50            # Máximo secciones por trazo
-const MAX_BUILD_DIST: float = 120.0     # Radio máximo de construcción (amplio)
-const MAX_SLOPE: float = 4.0            # Pendiente máxima
-const WALL_HEIGHT: float = 2.8          # Altura visual del muro en preview
-const WALL_THICKNESS: float = 0.35      # Grosor visual del muro en preview
-const PREVIEW_STEP: float = 1.0         # Resolución del preview
-const SNAP_RADIUS: float = 1.5          # Radio de snap a empalizadas existentes
-const SECTION_HALF_W: float = 1.05      # Mitad del ancho de sección (2.1/2)
+const MIN_POINT_DIST: float = 1.0
+const PALISADE_SPACING: float = 1.7
+const MAX_SECTIONS: int = 50
+const MAX_BUILD_DIST: float = 120.0
+const MAX_SLOPE: float = 4.0
+const WALL_HEIGHT: float = 2.8
+const WALL_THICKNESS: float = 0.35
+const PREVIEW_STEP: float = 1.0
+const SNAP_RADIUS: float = 1.5
+const SECTION_HALF_W: float = 1.05
 
-# ── Estado ──────────────────────────────────────────────
 enum State { IDLE, PLACING }
 var state: State = State.IDLE
 
 var _points: Array[Vector3] = []
 var _mouse_pos: Vector3 = Vector3.ZERO
 var _last_preview_mouse: Vector3 = Vector3.INF
-var _snap_pos: Vector3 = Vector3.INF  # Punto de snap activo (INF = sin snap)
+var _snap_pos: Vector3 = Vector3.INF
 var _is_snapping: bool = false
 
-# ── Nodos ───────────────────────────────────────────────
 var _world: Node3D = null
 var _camera: Camera3D = null
 var _gm: Node = null
 var _bm: Node = null
 
-# ── Preview Visual ──────────────────────────────────────
 var _preview_container: Node3D = null
-var _preview_segments: Array = []         # Nodos de preview (mallas ribbon)
+var _preview_segments: Array = []
 var _point_markers: Array[MeshInstance3D] = []
 var _cost_label: Label3D = null
 var _range_circle: MeshInstance3D = null
 var _cursor_marker: Node3D = null
 var _cursor_time: float = 0.0
 
-# ── Materiales ──────────────────────────────────────────
 var _mat_preview: StandardMaterial3D
 var _mat_preview_red: StandardMaterial3D
 var _mat_marker: StandardMaterial3D
 var _preview_log_mesh: CylinderMesh
 var _preview_beam_mesh: BoxMesh
 
-
 func _ready() -> void:
-	# Material de preview del muro (verde semi-transparente)
 	_mat_preview = StandardMaterial3D.new()
 	_mat_preview.albedo_color = Color(0.3, 0.7, 0.25, 0.45)
 	_mat_preview.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mat_preview.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	_mat_preview.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	# Material rojo para secciones que no alcanzan
 	_mat_preview_red = StandardMaterial3D.new()
 	_mat_preview_red.albedo_color = Color(0.8, 0.2, 0.15, 0.45)
 	_mat_preview_red.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mat_preview_red.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	_mat_preview_red.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	# Material marcadores de punto (amarillo)
 	_mat_marker = StandardMaterial3D.new()
 	_mat_marker.albedo_color = Color(1.0, 0.9, 0.3, 0.8)
 	_mat_marker.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mat_marker.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
-	# Meshes cacheados para preview (evitar GC pressure)
 	_preview_log_mesh = CylinderMesh.new()
 	_preview_log_mesh.top_radius = 0.0
 	_preview_log_mesh.bottom_radius = 0.14
@@ -95,14 +78,8 @@ func _ready() -> void:
 	_gm = svc.game_manager if svc else get_node_or_null("/root/GameManager3D")
 	_bm = get_node_or_null("/root/Main/BuildingManager")
 
-
 func is_active() -> bool:
 	return state != State.IDLE
-
-
-## ═══════════════════════════════════════════════════════════
-##  API PÚBLICA
-## ═══════════════════════════════════════════════════════════
 
 func start_palisade_placement() -> void:
 	if state != State.IDLE:
@@ -120,18 +97,12 @@ func start_palisade_placement() -> void:
 		_gm.game_notification.emit(
 			"🪵 Click: marcar puntos de la muralla — Doble-Click/Enter: construir — ESC: cancelar", "info")
 
-
 func cancel_palisade() -> void:
 	state = State.IDLE
 	_points.clear()
 	_cleanup_preview()
 	_hide_range_circle()
 	palisade_cancelled.emit()
-
-
-## ═══════════════════════════════════════════════════════════
-##  PROCESS — Preview cada frame (igual que RoadPlacement)
-## ═══════════════════════════════════════════════════════════
 
 func _process(delta: float) -> void:
 	if state == State.IDLE: return
@@ -142,26 +113,17 @@ func _process(delta: float) -> void:
 	var hit: Vector3 = _get_terrain_hit()
 	if hit == Vector3.INF: return
 
-	# Buscar snap a empalizadas existentes
 	_snap_pos = _find_snap_point(hit)
 	_is_snapping = _snap_pos != Vector3.INF
 
-	# Usar snap si está disponible, sino la posición del mouse
 	_mouse_pos = _snap_pos if _is_snapping else hit
 
-	# Mover cursor marker cada frame (feedback visual inmediato)
 	_cursor_time += delta
 	_update_cursor_marker(_mouse_pos)
 
-	# Solo regenerar preview completo si el mouse se movió bastante
 	if _last_preview_mouse == Vector3.INF or _mouse_pos.distance_to(_last_preview_mouse) > 0.15:
 		_last_preview_mouse = _mouse_pos
 		_update_wall_preview()
-
-
-## ═══════════════════════════════════════════════════════════
-##  INPUT — Clicks, igual que RoadPlacement
-## ═══════════════════════════════════════════════════════════
 
 func _unhandled_input(event: InputEvent) -> void:
 	if state == State.IDLE: return
@@ -169,7 +131,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.double_click:
-				# Doble click = confirmar
 				if _points.size() >= 2:
 					_confirm_palisade()
 			else:
@@ -189,32 +150,24 @@ func _unhandled_input(event: InputEvent) -> void:
 				_confirm_palisade()
 				get_viewport().set_input_as_handled()
 
-
-## ═══════════════════════════════════════════════════════════
-##  LÓGICA DE PUNTOS (copiada de RoadPlacement)
-## ═══════════════════════════════════════════════════════════
-
 func _add_point() -> void:
 	var hit: Vector3 = _get_terrain_hit()
 	if hit == Vector3.INF: return
 
-	# Usar snap si está disponible
 	var point: Vector3 = _snap_pos if _is_snapping else hit
 
-	# No añadir si está muy cerca del último punto
 	if _points.size() > 0:
 		var last: Vector3 = _points[_points.size() - 1]
 		if point.distance_to(last) < MIN_POINT_DIST:
 			return
 
-	# Validar terreno básico (skip si es snap, ya está validado)
 	if not _is_snapping and not _validate_terrain(point):
 		if _gm: _gm.game_notification.emit("❌ No se puede construir aquí", "danger")
 		return
 
 	_points.append(point)
 	_add_point_marker(point)
-	_last_preview_mouse = Vector3.INF  # forzar update
+	_last_preview_mouse = Vector3.INF
 	_update_wall_preview()
 
 	if _gm and _points.size() == 1:
@@ -222,7 +175,6 @@ func _add_point() -> void:
 		if _is_snapping:
 			msg = "🔗 Conectado a empalizada existente — sigue la muralla"
 		_gm.game_notification.emit(msg, "info")
-
 
 func _undo_last_point() -> void:
 	if _points.size() > 0:
@@ -235,7 +187,6 @@ func _undo_last_point() -> void:
 		_update_wall_preview()
 	elif _points.size() == 0:
 		cancel_palisade()
-
 
 func _add_point_marker(pos: Vector3) -> void:
 	if not _preview_container: return
@@ -251,11 +202,6 @@ func _add_point_marker(pos: Vector3) -> void:
 	_preview_container.add_child(marker)
 	_point_markers.append(marker)
 
-
-## ═══════════════════════════════════════════════════════════
-##  SNAP — Magnetismo a empalizadas existentes
-## ═══════════════════════════════════════════════════════════
-
 func _find_snap_point(pos: Vector3) -> Vector3:
 	"""Buscar punto de snap a empalizadas y puertas existentes.
 	Prioridad: 1) Extremos de muro/puerta  2) Punto más cercano sobre el borde.
@@ -265,11 +211,9 @@ func _find_snap_point(pos: Vector3) -> Vector3:
 	var best_pos: Vector3 = Vector3.INF
 	var best_dist: float = SNAP_RADIUS
 	
-	# Recolectar todos los endpoints de empalizadas (construidas + en construcción)
 	var endpoints: Array[Vector3] = []
-	var wall_segments: Array = []  # [{from: V3, to: V3}] para T-intersections
+	var wall_segments: Array = []
 	
-	# Empalizadas construidas
 	for b in _bm.placed_buildings:
 		if not b.active: continue
 		if b.type == "palisade":
@@ -278,12 +222,10 @@ func _find_snap_point(pos: Vector3) -> Vector3:
 			endpoints.append(ep.right)
 			wall_segments.append({"from": ep.left, "to": ep.right})
 		elif b.type == "palisade_gate":
-			# Puntos de snap en los costados de la puerta (donde conecta la empalizada)
 			var gate_pts: Array[Vector3] = _get_gate_snap_points(b.position, b.rotation_y)
 			for gp in gate_pts:
 				endpoints.append(gp)
 	
-	# Empalizadas en construcción
 	for s in _bm.construction_sites:
 		if s.type == "palisade":
 			var ep: Dictionary = _get_section_endpoints(s.position, s.rotation_y)
@@ -295,18 +237,15 @@ func _find_snap_point(pos: Vector3) -> Vector3:
 			for gp in gate_pts:
 				endpoints.append(gp)
 	
-	# 1) Buscar endpoints cercanos (esquinas y continuaciones)
 	for ep in endpoints:
 		var d: float = Vector2(pos.x - ep.x, pos.z - ep.z).length()
 		if d < best_dist:
 			best_dist = d
 			best_pos = ep
 	
-	# Si ya encontramos un endpoint cercano, usarlo (prioridad máxima)
 	if best_pos != Vector3.INF:
 		return best_pos
 	
-	# 2) Buscar punto más cercano sobre un borde de muro (T-intersections)
 	for seg in wall_segments:
 		var closest: Vector3 = _closest_point_on_segment(pos, seg.from, seg.to)
 		var d: float = Vector2(pos.x - closest.x, pos.z - closest.z).length()
@@ -316,15 +255,11 @@ func _find_snap_point(pos: Vector3) -> Vector3:
 	
 	return best_pos
 
-
-## Ancho de la puerta desde el centro al borde del poste
-const GATE_SNAP_OFFSET: float = 1.2  # GATE_WIDTH/2 del script de Blender
+const GATE_SNAP_OFFSET: float = 1.2
 
 func _get_gate_snap_points(pos: Vector3, rot_y: float) -> Array[Vector3]:
 	"""Calcular los 2 puntos de snap (costados) de una puerta de empalizada.
 	Son los puntos exteriores donde la empalizada se conecta a la puerta."""
-	# La puerta se orienta igual que una sección de empalizada:
-	# X local = ancho (izquierda-derecha), Z local = profundidad (frente-atrás)
 	var dx: float = cos(rot_y) * GATE_SNAP_OFFSET
 	var dz: float = -sin(rot_y) * GATE_SNAP_OFFSET
 	var h: float = pos.y
@@ -336,19 +271,14 @@ func _get_gate_snap_points(pos: Vector3, rot_y: float) -> Array[Vector3]:
 	var right: Vector3 = Vector3(pos.x + dx, h, pos.z + dz)
 	return [left, right]
 
-
 func _get_section_endpoints(pos: Vector3, rot_y: float) -> Dictionary:
 	"""Calcular los dos extremos de una sección de empalizada."""
-	# La sección se extiende SECTION_HALF_W a cada lado del eje X local
-	# Después de rotation_y, X local rota así:
-	# Point (1,0,0) rotated by θ → (cos θ, 0, -sin θ)
 	var dx: float = cos(rot_y) * SECTION_HALF_W
 	var dz: float = -sin(rot_y) * SECTION_HALF_W
 	return {
 		"left": Vector3(pos.x - dx, pos.y, pos.z - dz),
 		"right": Vector3(pos.x + dx, pos.y, pos.z + dz)
 	}
-
 
 func _closest_point_on_segment(p: Vector3, a: Vector3, b: Vector3) -> Vector3:
 	"""Punto más cercano de p sobre el segmento a→b (en 2D, XZ)."""
@@ -361,17 +291,11 @@ func _closest_point_on_segment(p: Vector3, a: Vector3, b: Vector3) -> Vector3:
 	if _world: result.y = _world.get_height(result.x, result.z)
 	return result
 
-
-## ═══════════════════════════════════════════════════════════
-##  PREVIEW — UNA sola malla ribbon (como el camino)
-## ═══════════════════════════════════════════════════════════
-
 func _update_wall_preview() -> void:
 	"""Regenerar preview de la muralla. UNA sola malla ribbon."""
 	if not _preview_container: return
 	_clear_wall_segments()
 
-	# Lista de puntos: confirmados + mouse
 	var preview_pts: Array[Vector3] = _points.duplicate()
 
 	if preview_pts.size() > 0:
@@ -383,15 +307,12 @@ func _update_wall_preview() -> void:
 
 	if preview_pts.size() < 2: return
 
-	# Generar puntos interpolados a lo largo del trazado
 	var smooth: Array[Vector3] = _interpolate_path(preview_pts)
 
-	# Crear malla ribbon de muro
 	var wall_node: Node3D = _create_wall_ribbon(smooth)
 	_preview_container.add_child(wall_node)
 	_preview_segments.append(wall_node)
 
-	# Calcular info de costo
 	var total_len: float = 0.0
 	for i in range(1, smooth.size()):
 		total_len += smooth[i].distance_to(smooth[i - 1])
@@ -409,7 +330,6 @@ func _update_wall_preview() -> void:
 		_cost_label.text = "🪵 %d/%d  (%d secciones)" % [total_cost, available_wood, num_sections]
 		_cost_label.visible = true
 		_cost_label.modulate = Color(0.3, 1.0, 0.4, 0.9) if total_cost <= available_wood else Color(1.0, 0.3, 0.2, 0.9)
-
 
 func _interpolate_path(pts: Array[Vector3]) -> Array[Vector3]:
 	"""Subdividir los segmentos a resolución uniforme."""
@@ -431,7 +351,6 @@ func _interpolate_path(pts: Array[Vector3]) -> Array[Vector3]:
 	result.append(last_p)
 	return result
 
-
 func _create_wall_ribbon(path_pts: Array[Vector3]) -> Node3D:
 	"""Crear malla ribbon vertical (muro) — UN SOLO MESH LIGERO."""
 	var wall_parent := Node3D.new()
@@ -446,7 +365,6 @@ func _create_wall_ribbon(path_pts: Array[Vector3]) -> Node3D:
 	for i in range(path_pts.size()):
 		var pos: Vector3 = path_pts[i]
 
-		# Dirección del muro
 		var dir: Vector2
 		if i == 0:
 			dir = Vector2(path_pts[1].x - pos.x, path_pts[1].z - pos.z).normalized()
@@ -462,40 +380,31 @@ func _create_wall_ribbon(path_pts: Array[Vector3]) -> Node3D:
 		var base_y: float = pos.y
 		if _world: base_y = _world.get_height(pos.x, pos.z)
 
-		# 4 vértices por fila: 2 abajo (front/back), 2 arriba (front/back)
-		# Cara frontal
 		var front_bot := Vector3(pos.x + perp.x * hw, base_y, pos.z + perp.y * hw)
 		var front_top := Vector3(pos.x + perp.x * hw, base_y + WALL_HEIGHT, pos.z + perp.y * hw)
-		# Cara trasera
 		var back_bot := Vector3(pos.x - perp.x * hw, base_y, pos.z - perp.y * hw)
 		var back_top := Vector3(pos.x - perp.x * hw, base_y + WALL_HEIGHT, pos.z - perp.y * hw)
 
-		# Color con fade y puntas tipo afilado
 		var alpha: float = 0.5
 		var color_bot := Color(0.3, 0.65, 0.2, alpha)
 		var color_top := Color(0.35, 0.8, 0.25, alpha * 0.7)
 
-		# 4 vértices: idx = i*4 + 0..3
 		st.set_color(color_bot)
-		st.add_vertex(front_bot)  # i*4 + 0
+		st.add_vertex(front_bot)
 		st.set_color(color_top)
-		st.add_vertex(front_top)  # i*4 + 1
+		st.add_vertex(front_top)
 		st.set_color(color_bot)
-		st.add_vertex(back_bot)   # i*4 + 2
+		st.add_vertex(back_bot)
 		st.set_color(color_top)
-		st.add_vertex(back_top)   # i*4 + 3
+		st.add_vertex(back_top)
 
-		# Conectar con fila anterior
 		if i > 0:
 			var c: int = i * 4
 			var p: int = (i - 1) * 4
-			# Cara frontal
 			st.add_index(p + 0); st.add_index(p + 1); st.add_index(c + 0)
 			st.add_index(c + 0); st.add_index(p + 1); st.add_index(c + 1)
-			# Cara trasera
 			st.add_index(p + 2); st.add_index(c + 2); st.add_index(p + 3)
 			st.add_index(c + 2); st.add_index(c + 3); st.add_index(p + 3)
-			# Tapa superior
 			st.add_index(p + 1); st.add_index(p + 3); st.add_index(c + 1)
 			st.add_index(c + 1); st.add_index(p + 3); st.add_index(c + 3)
 
@@ -514,11 +423,6 @@ func _create_wall_ribbon(path_pts: Array[Vector3]) -> Node3D:
 	wall_parent.add_child(mi)
 	return wall_parent
 
-
-## ═══════════════════════════════════════════════════════════
-##  CONFIRMAR — Calcular posiciones y colocar blueprints
-## ═══════════════════════════════════════════════════════════
-
 func _confirm_palisade() -> void:
 	"""Colocar postes en waypoints + segmentos rectos entre ellos."""
 	if _points.size() < 2:
@@ -536,7 +440,6 @@ func _confirm_palisade() -> void:
 	var accumulated_cost: int = 0
 	var placed: int = 0
 
-	# ── FASE 1: Colocar un POSTE en cada waypoint del jugador ──
 	for pi in range(_points.size()):
 		var pos: Vector3 = _points[pi]
 		if _world: pos.y = _world.get_height(pos.x, pos.z)
@@ -550,15 +453,11 @@ func _confirm_palisade() -> void:
 			if site and not site.is_empty():
 				placed += 1
 
-	# ── Calcular el CENTROIDE de los puntos como referencia de "adentro" ──
-	# Usamos el centro de la propia muralla, NO el campamento.
-	# Así funciona en cualquier lugar: alrededor del camp, de una torre vigía, etc.
 	var centroid := Vector3.ZERO
 	for pt in _points:
 		centroid += pt
 	centroid /= float(_points.size())
 
-	# ── FASE 2: Llenar segmentos ENTRE postes consecutivos ──
 	for pi in range(_points.size() - 1):
 		var p_start: Vector3 = _points[pi]
 		var p_end: Vector3 = _points[pi + 1]
@@ -569,24 +468,18 @@ func _confirm_palisade() -> void:
 		var seg_vec: Vector3 = p_end - p_start
 		var seg_len: float = Vector2(seg_vec.x, seg_vec.z).length()
 		if seg_len < PALISADE_SPACING * 0.5:
-			continue  # Tramo muy corto, no poner secciones
+			continue
 
-		# Dirección y rotación del segmento
 		var dir2d := Vector2(seg_vec.x, seg_vec.z).normalized()
 		var rot: float = atan2(dir2d.x, dir2d.y) + PI * 0.5
 
-		# ── Orientar contrafuertes hacia ADENTRO (centroide) ──
-		# En el modelo, los contrafuertes están en local +Z.
-		# Verificar que +Z apunte hacia el centroide (interior de la muralla).
-		# Si apunta hacia afuera → voltear 180°.
 		var seg_mid := (p_start + p_end) * 0.5
 		var to_center := Vector2(centroid.x - seg_mid.x, centroid.z - seg_mid.z)
 		var local_z_world := Vector2(sin(rot), cos(rot))
 		if local_z_world.dot(to_center) < 0:
 			rot += PI
 
-		# Calcular cuántas secciones caben (dejando espacio para postes)
-		var post_gap: float = 0.3  # Hueco que ocupa el poste en cada extremo
+		var post_gap: float = 0.3
 		var usable_len: float = seg_len - post_gap * 2.0
 		if usable_len < PALISADE_SPACING * 0.5:
 			continue
@@ -597,7 +490,6 @@ func _confirm_palisade() -> void:
 		var wall_spacing: float = usable_len / float(num_walls)
 
 		for wi in range(num_walls):
-			# Posición centrada en el hueco entre postes
 			var t: float = (post_gap + (float(wi) + 0.5) * wall_spacing) / maxf(seg_len, 0.001)
 			var pos: Vector3 = p_start.lerp(p_end, t)
 			if _world: pos.y = _world.get_height(pos.x, pos.z)
@@ -617,7 +509,6 @@ func _confirm_palisade() -> void:
 
 	palisade_confirmed.emit(placed)
 
-	# Limpiar y reiniciar para seguir construyendo
 	_cleanup_preview()
 	_points.clear()
 	_last_preview_mouse = Vector3.INF
@@ -628,13 +519,6 @@ func _confirm_palisade() -> void:
 		_gm.game_notification.emit(
 			"🪵 Sigue marcando puntos para más muralla — ESC: salir", "info")
 
-
-
-
-## ═══════════════════════════════════════════════════════════
-##  VALIDACIÓN
-## ═══════════════════════════════════════════════════════════
-
 func _validate_terrain(pos: Vector3) -> bool:
 	if not _world: return true
 
@@ -644,25 +528,18 @@ func _validate_terrain(pos: Vector3) -> bool:
 	if _world.has_method("is_water_at") and _world.is_water_at(pos.x, pos.z):
 		return false
 
-	# Pendiente
 	var h_center: float = _world.get_height(pos.x, pos.z)
 	for offset in [Vector3(1,0,0), Vector3(-1,0,0), Vector3(0,0,1), Vector3(0,0,-1)]:
 		var h: float = _world.get_height(pos.x + offset.x, pos.z + offset.z)
 		if abs(h - h_center) > MAX_SLOPE:
 			return false
 
-	# Radio de construcción
 	if _bm:
 		var camp: Vector3 = _bm.get_camp_pos()
 		if Vector2(pos.x, pos.z).distance_to(Vector2(camp.x, camp.z)) > MAX_BUILD_DIST:
 			return false
 
 	return true
-
-
-## ═══════════════════════════════════════════════════════════
-##  HELPERS
-## ═══════════════════════════════════════════════════════════
 
 func _get_terrain_hit() -> Vector3:
 	if not _camera: return Vector3.INF
@@ -674,7 +551,6 @@ func _get_terrain_hit() -> Vector3:
 	var hit: Vector3 = from + dir * t
 	if _world: hit.y = _world.get_height(hit.x, hit.z)
 	return hit
-
 
 func _create_preview_container() -> void:
 	_cleanup_preview()
@@ -692,13 +568,11 @@ func _create_preview_container() -> void:
 	_cost_label.visible = false
 	_preview_container.add_child(_cost_label)
 
-
 func _clear_wall_segments() -> void:
 	for seg in _preview_segments:
 		if is_instance_valid(seg):
 			seg.queue_free()
 	_preview_segments.clear()
-
 
 func _cleanup_preview() -> void:
 	_clear_wall_segments()
@@ -714,7 +588,6 @@ func _cleanup_preview() -> void:
 	_preview_container = null
 	_cost_label = null
 
-
 func _create_cursor_marker() -> void:
 	"""Crear marcador visual del cursor (círculo + poste) para feedback."""
 	if _cursor_marker and is_instance_valid(_cursor_marker):
@@ -723,7 +596,6 @@ func _create_cursor_marker() -> void:
 	_cursor_marker = Node3D.new()
 	_cursor_marker.name = "CursorMarker"
 
-	# Círculo base (disco plano)
 	var disc := MeshInstance3D.new()
 	var disc_mesh := CylinderMesh.new()
 	disc_mesh.top_radius = 1.2
@@ -741,7 +613,6 @@ func _create_cursor_marker() -> void:
 	disc.position.y = 0.05
 	_cursor_marker.add_child(disc)
 
-	# Poste vertical indicador
 	var pole := MeshInstance3D.new()
 	var pole_mesh := CylinderMesh.new()
 	pole_mesh.top_radius = 0.04
@@ -758,7 +629,6 @@ func _create_cursor_marker() -> void:
 	pole.position.y = 1.5
 	_cursor_marker.add_child(pole)
 
-	# Icono arriba del poste
 	var icon := Label3D.new()
 	icon.text = "🪵"
 	icon.name = "Icon"
@@ -772,14 +642,12 @@ func _create_cursor_marker() -> void:
 
 	add_child(_cursor_marker)
 
-
 func _update_cursor_marker(pos: Vector3) -> void:
 	"""Mover cursor marker al mouse y actualizar color según estado."""
 	if not _cursor_marker or not is_instance_valid(_cursor_marker): return
 
 	_cursor_marker.position = pos
 
-	# Animación de pulso (más rápido si está haciendo snap)
 	var speed: float = 5.0 if _is_snapping else 3.0
 	var pulse: float = 0.9 + sin(_cursor_time * speed) * 0.15
 	var scale_mult: float = 1.3 if _is_snapping else 1.0
@@ -792,7 +660,6 @@ func _update_cursor_marker(pos: Vector3) -> void:
 	var alpha_pulse: float = 0.3 + sin(_cursor_time * speed) * 0.1
 
 	if _is_snapping:
-		# CYAN — snap activo (conectando a muro existente)
 		if disc and disc.material_override:
 			disc.material_override.albedo_color = Color(0.15, 0.7, 0.9, alpha_pulse + 0.1)
 		if pole and pole.material_override:
@@ -802,20 +669,17 @@ func _update_cursor_marker(pos: Vector3) -> void:
 	else:
 		var valid: bool = _validate_terrain(pos)
 		if valid:
-			# VERDE — posición válida
 			if disc and disc.material_override:
 				disc.material_override.albedo_color = Color(0.3, 0.8, 0.3, alpha_pulse)
 			if pole and pole.material_override:
 				pole.material_override.albedo_color = Color(0.4, 0.9, 0.4, 0.5)
 		else:
-			# ROJO — posición inválida
 			if disc and disc.material_override:
 				disc.material_override.albedo_color = Color(0.8, 0.2, 0.15, alpha_pulse)
 			if pole and pole.material_override:
 				pole.material_override.albedo_color = Color(0.9, 0.3, 0.2, 0.5)
 		if icon:
 			icon.text = "🪵"
-
 
 func _show_range_circle() -> void:
 	if _range_circle: _range_circle.queue_free()
@@ -839,7 +703,6 @@ func _show_range_circle() -> void:
 	_range_circle.material_override = mat
 
 	add_child(_range_circle)
-
 
 func _hide_range_circle() -> void:
 	if _range_circle:

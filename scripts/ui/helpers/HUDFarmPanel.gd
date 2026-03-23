@@ -1,11 +1,7 @@
 class_name HUDFarmPanel
 extends RefCounted
-## ═══════════════════════════════════════════════════════════
-##  HUDFarmPanel.gd — Panel dedicado de granja (estilo Farthest Frontier)
-##  Ventana ancha centrada con grilla de parcelas, stats, selector de cultivo
-## ═══════════════════════════════════════════════════════════
 
-var h: Variant  # HUD3D
+var h: Variant
 var _panel: PanelContainer = null
 var _building = null
 var _farm_mgr: Node = null
@@ -15,7 +11,6 @@ var _last_seeds_hash: int = 0
 var _worker_lbl_count: Label = null
 var _worker_container: HBoxContainer = null
 
-# ── Nodos internos ──
 var _title_lbl: Label = null
 var _grid: GridContainer = null
 var _moisture_bar: ProgressBar = null
@@ -28,25 +23,22 @@ var _crop_info_lbl: Label = null
 var _seeds_container: VBoxContainer = null
 var _crop_buttons_container: VBoxContainer = null
 var _workers_lbl: Label = null
-var _plot_cells: Array = []  # Array de ColorRect
+var _plot_cells: Array = []
 
-# Colores de estado de parcela
 const PLOT_COLORS: Dictionary = {
-	0: Color(0.35, 0.25, 0.15),     # FALLOW - marrón claro
-	1: Color(0.25, 0.18, 0.10),     # TILLED - marrón oscuro
-	2: Color(0.2, 0.45, 0.15),      # PLANTED - verde claro
-	3: Color(0.15, 0.55, 0.1),      # GROWING - verde
-	4: Color(0.85, 0.75, 0.25),     # READY - dorado
-	5: Color(0.5, 0.15, 0.1),       # ROTTEN - rojo oscuro
+	0: Color(0.35, 0.25, 0.15),
+	1: Color(0.25, 0.18, 0.10),
+	2: Color(0.2, 0.45, 0.15),
+	3: Color(0.15, 0.55, 0.1),
+	4: Color(0.85, 0.75, 0.25),
+	5: Color(0.5, 0.15, 0.1),
 }
 
 const PLOT_STATE_NAMES: Array = ["Barbecho", "Arada", "Sembrada", "Creciendo", "¡Lista!", "Podrida"]
 const PLOT_STATE_ICONS: Array = ["🟤", "🟫", "🌱", "🌿", "✨", "💀"]
 
-
 func _init(hud) -> void:
 	h = hud
-
 
 func get_farm_manager() -> Node:
 	if _farm_mgr and is_instance_valid(_farm_mgr):
@@ -57,7 +49,6 @@ func get_farm_manager() -> Node:
 	else:
 		_farm_mgr = h.get_node_or_null("/root/Main/FarmManager") if h else null
 	return _farm_mgr
-
 
 func show(building) -> void:
 	"""Mostrar el panel de granja para un edificio farm."""
@@ -75,16 +66,13 @@ func show(building) -> void:
 	_refresh_content()
 	_panel.visible = true
 
-
 func hide() -> void:
 	if _panel:
 		_panel.visible = false
 	_building = null
 
-
 func is_visible() -> bool:
 	return _panel != null and _panel.visible
-
 
 func refresh() -> void:
 	"""Actualizar datos sin redibujar toda la UI."""
@@ -92,14 +80,9 @@ func refresh() -> void:
 		return
 	_refresh_content()
 
-
-## ═══ CONSTRUCCIÓN DEL PANEL ═══
-
 func _build_panel() -> void:
-	# ── Panel principal: centrado abajo, ancho ──
 	_panel = PanelContainer.new()
 	_panel.name = "FarmPanel"
-	# Centrado en pantalla
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_panel.offset_left = -320
@@ -108,7 +91,6 @@ func _build_panel() -> void:
 	_panel.offset_bottom = 175
 	_panel.z_index = 10
 	
-	# Estilo medieval oscuro
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.06, 0.05, 0.04, 0.94)
 	style.set_corner_radius_all(12)
@@ -123,12 +105,10 @@ func _build_panel() -> void:
 	style.content_margin_bottom = 10
 	_panel.add_theme_stylebox_override("panel", style)
 	
-	# Layout principal: VBox > [título, separador, contenido HBox]
 	var main_vbox := VBoxContainer.new()
 	main_vbox.add_theme_constant_override("separation", 6)
 	_panel.add_child(main_vbox)
 	
-	# ── TÍTULO + CERRAR ──
 	var title_hbox := HBoxContainer.new()
 	main_vbox.add_child(title_hbox)
 	
@@ -154,19 +134,16 @@ func _build_panel() -> void:
 	close_btn.pressed.connect(func(): hide(); h._panel_visible = false; h._selected_building = null)
 	title_hbox.add_child(close_btn)
 	
-	# Separador dorado
 	var sep := HSeparator.new()
 	sep.add_theme_color_override("separator", Color(0.65, 0.50, 0.18, 0.6))
 	sep.add_theme_constant_override("separation", 4)
 	main_vbox.add_child(sep)
 	
-	# ── CONTENIDO: 2 COLUMNAS ──
 	var content_hbox := HBoxContainer.new()
 	content_hbox.add_theme_constant_override("separation", 16)
 	content_hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main_vbox.add_child(content_hbox)
 	
-	# ═══ COLUMNA IZQUIERDA: Grilla + Stats ═══
 	var left_col := VBoxContainer.new()
 	left_col.custom_minimum_size.x = 280
 	left_col.add_theme_constant_override("separation", 6)
@@ -174,12 +151,10 @@ func _build_panel() -> void:
 	
 	_build_left_column(left_col)
 	
-	# Separador vertical
 	var vsep := VSeparator.new()
 	vsep.add_theme_color_override("separator", Color(0.5, 0.4, 0.18, 0.4))
 	content_hbox.add_child(vsep)
 	
-	# ═══ COLUMNA DERECHA: Cultivo + Semillas ═══
 	var right_col := VBoxContainer.new()
 	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_col.add_theme_constant_override("separation", 6)
@@ -190,16 +165,13 @@ func _build_panel() -> void:
 	h.add_child(_panel)
 	_panel.visible = false
 
-
 func _build_left_column(parent: VBoxContainer) -> void:
-	# ── Sección: Campo ──
 	var field_lbl := Label.new()
 	field_lbl.text = "📐 Estado del Campo"
 	field_lbl.add_theme_font_size_override("font_size", 13)
 	field_lbl.add_theme_color_override("font_color", Color(0.85, 0.75, 0.45))
 	parent.add_child(field_lbl)
 	
-	# Grilla de parcelas (4x4)
 	_grid = GridContainer.new()
 	_grid.columns = 4
 	_grid.add_theme_constant_override("h_separation", 3)
@@ -212,14 +184,12 @@ func _build_left_column(parent: VBoxContainer) -> void:
 		_grid.add_child(cell)
 		_plot_cells.append(cell)
 	
-	# ── Stats del suelo ──
 	var stats_lbl := Label.new()
 	stats_lbl.text = "🌍 Condiciones del Suelo"
 	stats_lbl.add_theme_font_size_override("font_size", 12)
 	stats_lbl.add_theme_color_override("font_color", Color(0.85, 0.75, 0.45))
 	parent.add_child(stats_lbl)
 	
-	# Humedad
 	var moist_hbox := HBoxContainer.new()
 	moist_hbox.add_theme_constant_override("separation", 6)
 	parent.add_child(moist_hbox)
@@ -239,7 +209,6 @@ func _build_left_column(parent: VBoxContainer) -> void:
 	_moisture_lbl.custom_minimum_size.x = 35
 	moist_hbox.add_child(_moisture_lbl)
 	
-	# Fertilidad
 	var fert_hbox := HBoxContainer.new()
 	fert_hbox.add_theme_constant_override("separation", 6)
 	parent.add_child(fert_hbox)
@@ -259,21 +228,18 @@ func _build_left_column(parent: VBoxContainer) -> void:
 	_fertility_lbl.custom_minimum_size.x = 35
 	fert_hbox.add_child(_fertility_lbl)
 	
-	# Clima
 	_weather_lbl = Label.new()
 	_weather_lbl.text = "☀️ Sin lluvia hoy"
 	_weather_lbl.add_theme_font_size_override("font_size", 11)
 	_weather_lbl.add_theme_color_override("font_color", Color(0.7, 0.7, 0.8))
 	parent.add_child(_weather_lbl)
 	
-	# Trabajadores
 	_workers_lbl = Label.new()
 	_workers_lbl.text = "👷 0/0 granjeros"
 	_workers_lbl.add_theme_font_size_override("font_size", 11)
 	_workers_lbl.add_theme_color_override("font_color", Color(0.85, 0.75, 0.55))
 	parent.add_child(_workers_lbl)
 	
-	# Controles +/- trabajadores
 	_worker_container = HBoxContainer.new()
 	_worker_container.add_theme_constant_override("separation", 6)
 	_worker_container.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -325,9 +291,7 @@ func _build_left_column(parent: VBoxContainer) -> void:
 	btn_plus.pressed.connect(_on_worker_change.bind(1))
 	_worker_container.add_child(btn_plus)
 
-
 func _build_right_column(parent: VBoxContainer) -> void:
-	# ── Cultivo seleccionado ──
 	_crop_name_lbl = Label.new()
 	_crop_name_lbl.text = "🌱 Ningún cultivo seleccionado"
 	_crop_name_lbl.add_theme_font_size_override("font_size", 14)
@@ -340,12 +304,10 @@ func _build_right_column(parent: VBoxContainer) -> void:
 	_crop_info_lbl.add_theme_color_override("font_color", Color(0.7, 0.7, 0.6))
 	parent.add_child(_crop_info_lbl)
 	
-	# Separador
 	var sep := HSeparator.new()
 	sep.add_theme_color_override("separator", Color(0.4, 0.35, 0.18, 0.4))
 	parent.add_child(sep)
 	
-	# ── Semillas disponibles ──
 	var seeds_title := Label.new()
 	seeds_title.text = "🌰 Semillas Disponibles"
 	seeds_title.add_theme_font_size_override("font_size", 12)
@@ -356,12 +318,10 @@ func _build_right_column(parent: VBoxContainer) -> void:
 	_seeds_container.add_theme_constant_override("separation", 2)
 	parent.add_child(_seeds_container)
 	
-	# Separador
 	var sep2 := HSeparator.new()
 	sep2.add_theme_color_override("separator", Color(0.4, 0.35, 0.18, 0.4))
 	parent.add_child(sep2)
 	
-	# ── Selector de cultivo (scroll) ──
 	var crop_title := Label.new()
 	crop_title.text = "🌱 Elegir Cultivo"
 	crop_title.add_theme_font_size_override("font_size", 12)
@@ -377,9 +337,6 @@ func _build_right_column(parent: VBoxContainer) -> void:
 	_crop_buttons_container.add_theme_constant_override("separation", 3)
 	_crop_buttons_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_crop_buttons_container)
-
-
-## ═══ COMPONENTES UI ═══
 
 func _create_plot_cell(idx: int) -> PanelContainer:
 	var cell := PanelContainer.new()
@@ -407,7 +364,6 @@ func _create_plot_cell(idx: int) -> PanelContainer:
 	
 	return cell
 
-
 func _create_stat_bar(fill_color: Color) -> ProgressBar:
 	var bar := ProgressBar.new()
 	bar.custom_minimum_size = Vector2(140, 14)
@@ -431,9 +387,6 @@ func _create_stat_bar(fill_color: Color) -> ProgressBar:
 	
 	return bar
 
-
-## ═══ ACTUALIZACIÓN DE CONTENIDO ═══
-
 func _refresh_content() -> void:
 	var fm = get_farm_manager()
 	if not fm or _farm_idx < 0:
@@ -443,15 +396,12 @@ func _refresh_content() -> void:
 	if info.is_empty():
 		return
 	
-	# ── Título ──
 	_title_lbl.text = "🌾 Granja — Día %d" % _get_day()
 	
-	# ── Grilla de parcelas ──
 	var farm = fm.farms[_farm_idx]
 	var plots: Array = farm.plots
 	var grid_size: int = mini(plots.size(), _plot_cells.size())
 	
-	# Ajustar columnas según tamaño de granja
 	var cols: int = farm.size_x if "size_x" in farm else 4
 	if _grid.columns != cols:
 		_grid.columns = cols
@@ -461,16 +411,14 @@ func _refresh_content() -> void:
 		var cell: PanelContainer = _plot_cells[i]
 		var state: int = plot.state
 		
-		# Color de fondo según estado
 		var color: Color = PLOT_COLORS.get(state, PLOT_COLORS[0])
 		var cell_style: StyleBoxFlat = cell.get_theme_stylebox("panel").duplicate()
 		cell_style.bg_color = color
 		
-		# Borde especial para parcelas listas (dorado brillante)
-		if state == 4:  # READY
+		if state == 4:
 			cell_style.border_color = Color(1.0, 0.85, 0.2, 0.9)
 			cell_style.set_border_width_all(2)
-		elif state == 5:  # ROTTEN
+		elif state == 5:
 			cell_style.border_color = Color(0.8, 0.2, 0.1, 0.7)
 			cell_style.set_border_width_all(2)
 		else:
@@ -479,42 +427,38 @@ func _refresh_content() -> void:
 		
 		cell.add_theme_stylebox_override("panel", cell_style)
 		
-		# Texto en la celda
 		var lbl: Label = cell.get_node("CellLabel")
-		if state in [2, 3]:  # PLANTED/GROWING
+		if state in [2, 3]:
 			var crop_data: Dictionary = CropDatabase.get_crop(plot.crop_type)
 			var grow_days: int = crop_data.get("grow_days", 0) if not crop_data.is_empty() else 0
 			var icon: String = crop_data.get("icon", "🌱") if not crop_data.is_empty() else "🌱"
 			lbl.text = "%s %d/%d" % [icon, plot.growth_day, grow_days]
-		elif state == 4:  # READY
+		elif state == 4:
 			var crop_data: Dictionary = CropDatabase.get_crop(plot.crop_type)
 			var icon: String = crop_data.get("icon", "✨") if not crop_data.is_empty() else "✨"
 			lbl.text = "%s ¡Lista!" % icon
 			lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.5))
-		elif state == 5:  # ROTTEN
+		elif state == 5:
 			lbl.text = "💀"
 			lbl.add_theme_color_override("font_color", Color(0.9, 0.4, 0.3))
-		elif state == 1:  # TILLED
+		elif state == 1:
 			lbl.text = "Arada"
 			lbl.add_theme_color_override("font_color", Color(0.7, 0.6, 0.4))
 		else:
 			lbl.text = ""
 			lbl.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7))
 	
-	# Ocultar celdas extra si hay menos de 16 parcelas
 	for i in range(grid_size, _plot_cells.size()):
 		_plot_cells[i].visible = false
 	for i in range(0, grid_size):
 		_plot_cells[i].visible = true
 	
-	# ── Humedad y fertilidad promedio ──
 	_moisture_bar.value = info["avg_moisture"]
 	_moisture_lbl.text = "%d%%" % info["avg_moisture"]
 	
 	_fertility_bar.value = info["avg_fertility"]
 	_fertility_lbl.text = "%d%%" % info["avg_fertility"]
 	
-	# Colores dinámicos
 	if info["avg_moisture"] < 30:
 		_moisture_lbl.add_theme_color_override("font_color", Color(1.0, 0.5, 0.3))
 	elif info["avg_moisture"] < 50:
@@ -529,7 +473,6 @@ func _refresh_content() -> void:
 	else:
 		_fertility_lbl.add_theme_color_override("font_color", Color(0.6, 0.9, 0.5))
 	
-	# ── Clima ──
 	if info["is_raining"]:
 		_weather_lbl.text = "🌧️ ¡Está lloviendo! (+humedad)"
 		_weather_lbl.add_theme_color_override("font_color", Color(0.5, 0.7, 1.0))
@@ -543,7 +486,6 @@ func _refresh_content() -> void:
 			_weather_lbl.text = "☀️ Sin lluvia hoy"
 			_weather_lbl.add_theme_color_override("font_color", Color(0.8, 0.75, 0.5))
 	
-	# ── Trabajadores ──
 	if _building:
 		var workers: Array = _building.workers
 		var data: Dictionary = _building.data
@@ -562,7 +504,6 @@ func _refresh_content() -> void:
 				cur_max = bm_node.get_max_workers(_building)
 			_worker_lbl_count.text = "🛠️ %d" % cur_max
 	
-	# ── Cultivo seleccionado ──
 	var selected_crop: String = farm.selected_crop
 	if selected_crop != "":
 		var crop: Dictionary = CropDatabase.get_crop(selected_crop)
@@ -588,7 +529,6 @@ func _refresh_content() -> void:
 		_crop_name_lbl.text = "🚫 Sin cultivo seleccionado"
 		_crop_info_lbl.text = "Elige un cultivo abajo para empezar"
 	
-	# ── Semillas ──
 	for child in _seeds_container.get_children():
 		child.queue_free()
 	
@@ -611,7 +551,6 @@ func _refresh_content() -> void:
 		empty_lbl.add_theme_color_override("font_color", Color(0.5, 0.4, 0.3))
 		_seeds_container.add_child(empty_lbl)
 	
-	# ── Botones de cultivo (solo recrear si cambió la selección o semillas) ──
 	var seeds_hash: int = 0
 	for k in fm.seeds:
 		seeds_hash += fm.seeds[k] * hash(k)
@@ -620,7 +559,6 @@ func _refresh_content() -> void:
 		_last_selected_crop = cur_crop
 		_last_seeds_hash = seeds_hash
 		_refresh_crop_buttons()
-
 
 func _refresh_crop_buttons() -> void:
 	for child in _crop_buttons_container.get_children():
@@ -680,7 +618,6 @@ func _refresh_crop_buttons() -> void:
 		btn.pressed.connect(_on_crop_selected.bind(crop_type))
 		_crop_buttons_container.add_child(btn)
 	
-	# Botón "Sin cultivo"
 	var btn_none := Button.new()
 	btn_none.text = "🚫 Barbecho (sin cultivo)"
 	btn_none.custom_minimum_size = Vector2(0, 26)
@@ -698,7 +635,6 @@ func _refresh_crop_buttons() -> void:
 	btn_none.pressed.connect(_on_crop_selected.bind(""))
 	_crop_buttons_container.add_child(btn_none)
 
-
 func _on_crop_selected(crop_type: String) -> void:
 	var fm = get_farm_manager()
 	if not fm: return
@@ -713,12 +649,9 @@ func _on_crop_selected(crop_type: String) -> void:
 			gm.game_notification.emit(
 				"%s Cultivo seleccionado: %s" % [crop.get("icon", "🌱"), crop.get("name", "")], "success")
 	
-	# Forzar recreación de botones al cambiar crop
 	_last_selected_crop = ""
 	_last_seeds_hash = 0
-	# Diferir refresh para evitar add_child durante señal
 	(func(): _refresh_content()).call_deferred()
-
 
 func _on_worker_change(delta: int) -> void:
 	if not _building: return
@@ -728,7 +661,6 @@ func _on_worker_change(delta: int) -> void:
 	var current: int = bm_node.get_max_workers(_building)
 	bm_node.set_max_workers(_building, current + delta)
 	_refresh_content()
-
 
 func _get_day() -> int:
 	var gm = h._gm

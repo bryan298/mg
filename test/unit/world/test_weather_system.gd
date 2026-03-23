@@ -1,11 +1,6 @@
 extends GutTest
-## ═══════════════════════════════════════════════════════════
-##  test_weather_system.gd — Tests REALES del sistema de clima
-##  Instancia WeatherSystem real, lee constantes, serialización
-## ═══════════════════════════════════════════════════════════
 
 var _ws: Node3D
-
 
 func before_each() -> void:
 	var WSScript = load("res://scripts/world/Atmosfera/WeatherSystem.gd")
@@ -13,9 +8,6 @@ func before_each() -> void:
 	_ws.set_script(WSScript)
 	add_child(_ws)
 	await wait_physics_frames(2)
-
-
-# ═══ RAIN CONSTANTS — REAL ═══
 
 func test_rain_chance_has_4_seasons() -> void:
 	assert_eq(_ws.RAIN_CHANCE_PER_SEASON.size(), 4,
@@ -58,9 +50,6 @@ func test_rain_duration_summer_shorter_spring() -> void:
 	assert_lt(summer_max, spring_max,
 		"Verano: lluvias más cortas que primavera")
 
-
-# ═══ SNOW CONSTANTS — REAL ═══
-
 func test_snow_chance_winter() -> void:
 	assert_eq(_ws.SNOW_CHANCE_WINTER, 0.65,
 		"65% probabilidad de nieve en invierno")
@@ -78,9 +67,6 @@ func test_snow_fade_slower_than_rain() -> void:
 	assert_lt(_ws.SNOW_FADE_SPEED, _ws.RAIN_FADE_SPEED,
 		"Nieve fade más lento que lluvia")
 
-
-# ═══ SERIALIZATION — REAL ═══
-
 func test_serialize_format() -> void:
 	var data: Dictionary = _ws.serialize()
 	assert_has(data, "is_raining")
@@ -92,7 +78,6 @@ func test_serialize_format() -> void:
 	assert_has(data, "rain_start_hour")
 	assert_has(data, "rain_end_hour")
 	assert_has(data, "current_day")
-
 
 func test_deserialize_no_crash() -> void:
 	_ws.deserialize({
@@ -111,9 +96,6 @@ func test_deserialize_no_crash() -> void:
 	assert_eq(_ws._rain_start_hour, 8.0)
 	assert_eq(_ws._current_day, 5)
 
-
-# ═══ API METHODS — REAL ═══
-
 func test_api_methods_exist() -> void:
 	assert_true(_ws.has_method("is_raining_now"))
 	assert_true(_ws.has_method("get_rain_intensity"))
@@ -126,6 +108,4 @@ func test_api_methods_exist() -> void:
 func test_precipitation_type_valid() -> void:
 	var ptype: String = _ws.get_precipitation_type()
 	assert_has(["none", "rain", "snow"], ptype)
-
-
 

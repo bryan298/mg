@@ -1,15 +1,8 @@
 extends GutTest
-## ═══════════════════════════════════════════════════════════
-##  test_entity_tracker.gd — Tests del spatial hash grid
-##  Valida el sistema de detección espacial O(1)
-## ═══════════════════════════════════════════════════════════
 
-# Se usa un script externo como MockEntity para evitar inner-classes
-# que confunden al parser de GUT.
 const MockEntityScript = preload("res://test/helpers/mock_entity.gd")
 
 var _tracker: Node
-
 
 func before_each() -> void:
 	var TrackerScript = load("res://scripts/core/EntityTracker.gd")
@@ -18,37 +11,27 @@ func before_each() -> void:
 	add_child(_tracker)
 	await wait_physics_frames(1)
 
-
 func _make_entity(pos: Vector3 = Vector3.ZERO) -> Node3D:
 	var e: Node3D = add_child_autofree(Node3D.new())
 	e.set_script(MockEntityScript)
 	e.global_position = pos
 	return e
 
-
-# ═══ POS TO CELL ═══
-
 func test_pos_to_cell_origin() -> void:
 	var cell: Vector2i = _tracker._pos_to_cell(Vector3(0, 0, 0))
 	assert_eq(cell, Vector2i(0, 0), "Origen debería ser celda (0,0)")
-
 
 func test_pos_to_cell_positive() -> void:
 	var cell: Vector2i = _tracker._pos_to_cell(Vector3(25, 0, 45))
 	assert_eq(cell, Vector2i(1, 2), "Pos (25,45) → celda (1,2)")
 
-
 func test_pos_to_cell_negative() -> void:
 	var cell: Vector2i = _tracker._pos_to_cell(Vector3(-10, 0, -30))
 	assert_eq(cell, Vector2i(-1, -2), "Pos (-10,-30) → celda (-1,-2)")
 
-
 func test_pos_to_cell_boundary() -> void:
 	var cell: Vector2i = _tracker._pos_to_cell(Vector3(20, 0, 20))
 	assert_eq(cell, Vector2i(1, 1), "Pos (20,20) exacto → celda (1,1)")
-
-
-# ═══ INSERT & GRID ═══
 
 func test_insert_entity_into_grid() -> void:
 	var entity := _make_entity(Vector3(10, 0, 10))
@@ -56,7 +39,6 @@ func test_insert_entity_into_grid() -> void:
 	var cell := Vector2i(0, 0)
 	assert_has(_tracker._grid, cell, "Grid debería tener celda (0,0)")
 	assert_has(_tracker._grid[cell], entity, "Celda debería contener la entidad")
-
 
 func test_update_entity_moves_between_cells() -> void:
 	var entity := _make_entity(Vector3(10, 0, 10))
@@ -72,7 +54,6 @@ func test_update_entity_moves_between_cells() -> void:
 	assert_does_not_have(_tracker._grid, old_cell,
 		"Celda vacía debería eliminarse del grid")
 
-
 func test_update_same_cell_no_duplicate() -> void:
 	var entity := _make_entity(Vector3(5, 0, 5))
 	_tracker._update_entity(entity)
@@ -80,9 +61,6 @@ func test_update_same_cell_no_duplicate() -> void:
 	_tracker._update_entity(entity)
 	var cell := Vector2i(0, 0)
 	assert_eq(_tracker._grid[cell].size(), 1, "No debería duplicar")
-
-
-# ═══ GET NEARBY ═══
 
 func test_get_nearby_finds_entities() -> void:
 	var e1 := _make_entity(Vector3(10, 0, 10))
@@ -96,7 +74,6 @@ func test_get_nearby_finds_entities() -> void:
 	var nearby: Array = _tracker.get_nearby(Vector3(12, 0, 12), 10.0)
 	assert_eq(nearby.size(), 2, "Debería encontrar 2 entidades cercanas")
 
-
 func test_get_nearby_excludes_far_entities() -> void:
 	var close := _make_entity(Vector3(5, 0, 5))
 	_tracker._update_entity(close)
@@ -107,7 +84,6 @@ func test_get_nearby_excludes_far_entities() -> void:
 	var nearby: Array = _tracker.get_nearby(Vector3(0, 0, 0), 15.0)
 	assert_eq(nearby.size(), 1, "Solo debería encontrar la entidad cercana")
 	assert_has(nearby, close)
-
 
 func test_get_nearby_excludes_dead() -> void:
 	var alive := _make_entity(Vector3(5, 0, 5))
@@ -120,7 +96,6 @@ func test_get_nearby_excludes_dead() -> void:
 
 	var nearby: Array = _tracker.get_nearby(Vector3(0, 0, 0), 20.0)
 	assert_eq(nearby.size(), 1, "No debería incluir entidades muertas")
-
 
 func test_get_nearby_with_group_filter() -> void:
 	var villager := _make_entity(Vector3(5, 0, 5))
@@ -135,9 +110,6 @@ func test_get_nearby_with_group_filter() -> void:
 	assert_eq(nearby.size(), 1, "Solo villagers")
 	assert_has(nearby, villager)
 
-
-# ═══ GET NEAREST ═══
-
 func test_get_nearest_returns_closest() -> void:
 	var near := _make_entity(Vector3(3, 0, 3))
 	_tracker._update_entity(near)
@@ -147,7 +119,6 @@ func test_get_nearest_returns_closest() -> void:
 
 	var nearest: Node = _tracker.get_nearest(Vector3(0, 0, 0), 30.0)
 	assert_eq(nearest, near, "Debería retornar la entidad más cercana")
-
 
 func test_get_nearest_with_exclude() -> void:
 	var self_entity := _make_entity(Vector3(1, 0, 1))
@@ -159,11 +130,9 @@ func test_get_nearest_with_exclude() -> void:
 	var nearest: Node = _tracker.get_nearest(Vector3(0, 0, 0), 30.0, "", self_entity)
 	assert_eq(nearest, other, "Debería excluir self_entity")
 
-
 func test_get_nearest_returns_null_when_empty() -> void:
 	var nearest: Node = _tracker.get_nearest(Vector3(0, 0, 0), 10.0)
 	assert_null(nearest, "Sin entidades debería retornar null")
-
 
 func test_get_nearest_returns_null_when_out_of_range() -> void:
 	var far := _make_entity(Vector3(100, 0, 100))
@@ -171,9 +140,6 @@ func test_get_nearest_returns_null_when_out_of_range() -> void:
 
 	var nearest: Node = _tracker.get_nearest(Vector3(0, 0, 0), 5.0)
 	assert_null(nearest, "Entidad fuera de rango debería ser null")
-
-
-# ═══ CLEANUP ═══
 
 func test_cleanup_removes_freed_entities() -> void:
 	var entity := Node3D.new()
@@ -189,9 +155,6 @@ func test_cleanup_removes_freed_entities() -> void:
 	_tracker._cleanup_dead_entities()
 	assert_eq(_tracker._entity_cells.size(), 0,
 		"Después de cleanup, no debería haber entidades registradas")
-
-
-# ═══ CELL SIZE ═══
 
 func test_cell_size_is_20() -> void:
 	assert_eq(_tracker.CELL_SIZE, 20.0, "Cell size debería ser 20.0")

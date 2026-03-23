@@ -1,39 +1,30 @@
 class_name WatchmanState
 extends VillagerState
-## ═══════════════════════════════════════════════════════════
-##  WatchmanState — Vigía en torre de vigilancia
-##  CLIMBING → GUARDING (escanea amenazas, dispara flechas con arco)
-##  El vigía sube a la torre y permanece allí escaneando.
-##  Amplía el rango de detección del AlarmSystem.
-##  Dispara flechas reales con trayectoria parabólica.
-## ═══════════════════════════════════════════════════════════
 
 enum Phase { CLIMBING, GUARDING }
 var phase: Phase = Phase.CLIMBING
 var _scan_timer: float = 0.0
 var _attack_timer: float = 0.0
-var _climb_timer: float = 0.0  # timer separado para climbing
-var _alert_icon: Label3D = null  # icono de alerta visual sobre la torre
-var _cached_enemy = null  # enemigo cacheado del último scan
-var _tower_top_y: float = 4.0  # Altura de la torre
+var _climb_timer: float = 0.0
+var _alert_icon: Label3D = null
+var _cached_enemy = null
+var _tower_top_y: float = 4.0
 var _original_y: float = 0.0
 
 const ARROW_SCRIPT = preload("res://scripts/combat/ArrowProjectile.gd")
 
-const SCAN_INTERVAL: float = 2.0     # Cada 2s escanea amenazas
-const DETECTION_RANGE: float = 25.0   # Radio de detección de la torre
-const ATTACK_RANGE: float = 20.0      # Radio de ataque (arco)
-const ATTACK_COOLDOWN: float = 3.0    # Cooldown entre disparos
-const ARROW_DAMAGE: float = 15.0      # Daño base de flecha
-const CLIMB_DURATION: float = 2.0     # Tiempo para subir
-
+const SCAN_INTERVAL: float = 2.0
+const DETECTION_RANGE: float = 25.0
+const ATTACK_RANGE: float = 20.0
+const ATTACK_COOLDOWN: float = 3.0
+const ARROW_DAMAGE: float = 15.0
+const CLIMB_DURATION: float = 2.0
 
 func get_state_name() -> String:
 	match phase:
 		Phase.CLIMBING: return "WATCHMAN_CLIMBING"
 		Phase.GUARDING: return "WATCHMAN_GUARDING"
 	return "WATCHMAN"
-
 
 func get_state_enum() -> int:
 	match phase:
@@ -42,30 +33,24 @@ func get_state_enum() -> int:
 	return villager.State.WATCHMAN_CLIMBING
 func is_long_duration() -> bool: return true
 
-
 func enter() -> void:
 	_scan_timer = 0.0
 	_attack_timer = 0.0
 	
-	# C-05: Calcular _original_y desde el TERRENO, no desde la posición actual
-	# (al cargar partida el vigía puede ya estar elevado)
 	if villager._world and villager._world.has_method("get_height"):
 		_original_y = villager._world.get_height(
 			villager.global_position.x, villager.global_position.z)
 	else:
 		_original_y = villager.global_position.y
 	
-	# Verificar que tiene workplace válido (torre)
 	if (villager.workplace_ref == null) or not villager.workplace_ref.active:
 		villager.job = "idle"
 		villager.workplace_ref = null
-		villager.state_timer = 0.1  # Forzar transición a Idle en próximo frame
+		villager.state_timer = 0.1
 		return
 	
-	# Bajar al suelo primero antes de caminar (evitar flotar al re-entrar)
 	villager.global_position.y = _original_y
 	
-	# Caminar hacia la torre primero
 	villager._target_pos = villager.workplace_ref.position
 	phase = Phase.CLIMBING
 	villager.state = villager.State.WATCHMAN_CLIMBING
@@ -73,31 +58,23 @@ func enter() -> void:
 	if OS.is_debug_build():
 		print("[🗼 %s] Enter: caminando a torre" % villager.villager_name)
 
-
 func exit() -> void:
-	# H-12 FIX: Restaurar colisiones al bajar
 	_set_collision_enabled(true)
-	# C-04: Restaurar posición Y usando terreno real (no valor cacheado que puede ser incorrecto)
 	if villager._world and villager._world.has_method("get_height"):
 		villager.global_position.y = villager._world.get_height(
 			villager.global_position.x, villager.global_position.z)
 	else:
 		villager.global_position.y = _original_y
-	# Mover al pie de la torre para no quedar flotando ni dentro de la torre
 	if villager.workplace_ref != null and is_instance_valid(villager.workplace_ref):
 		villager.global_position.x = villager.workplace_ref.position.x + 1.5
 		villager.global_position.z = villager.workplace_ref.position.z + 1.5
-	# Quitar arco visual
 	if villager._visual:
 		villager._visual.detach_bow()
-	# Limpiar icono de alerta
 	_remove_alert_icon()
 	if OS.is_debug_build():
 		print("[🗼 %s] Exit: baja de la torre" % villager.villager_name)
 
-
 func physics_update(delta: float) -> VillagerState:
-	# Validar torre
 	if (villager.workplace_ref == null) or not villager.workplace_ref.active:
 		villager.job = "idle"
 		villager.workplace_ref = null
@@ -113,45 +90,36 @@ func physics_update(delta: float) -> VillagerState:
 	
 	return null
 
-
 func _phase_climbing(delta: float) -> VillagerState:
 	"""Camina a la torre y 'sube'."""
 	villager._move_toward_target(delta, villager.BASE_SPEED)
 	
-	# Usar distancia más generosa para llegar a la torre
-	# (la base de la torre puede tener colisión que bloquea)
 	var flat_dist: float = Vector2(
 		villager.global_position.x - villager._target_pos.x,
 		villager.global_position.z - villager._target_pos.z
 	).length()
 	
-	# Timeout: si lleva >15s caminando y está relativamente cerca, forzar subida
-	_climb_timer += delta  # Timer separado de _scan_timer
-	var close_enough: bool = flat_dist < 3.0  # Más generoso que ARRIVAL_DIST
+	_climb_timer += delta
+	var close_enough: bool = flat_dist < 3.0
 	var timed_out: bool = _climb_timer > 15.0 and flat_dist < 8.0
 	
 	if villager._arrived() or close_enough or timed_out:
-		# "Subir" a la torre — posición Y ABSOLUTA desde el terreno
-		# C-05 FIX: usar terreno + torre, NO sumar a Y actual (evita acumular)
 		var base_y: float = _original_y
 		if villager._world and villager._world.has_method("get_height"):
 			base_y = villager._world.get_height(
 				villager._target_pos.x, villager._target_pos.z)
 		_original_y = base_y
-		# Posicionar en el centro de la torre
 		villager.global_position.x = villager._target_pos.x
 		villager.global_position.z = villager._target_pos.z
 		villager.global_position.y = base_y + _tower_top_y
 		villager.velocity = Vector3.ZERO
-		# H-12 FIX: Desactivar colisiones para que physics no empuje al vigía
 		_set_collision_enabled(false)
 		
 		phase = Phase.GUARDING
 		villager.state = villager.State.WATCHMAN_GUARDING
 		_scan_timer = 0.0
-		_attack_timer = ATTACK_COOLDOWN * 0.5  # Medio cooldown al subir
+		_attack_timer = ATTACK_COOLDOWN * 0.5
 		
-		# Equipar arco
 		villager.weapon = "bow"
 		if villager._visual:
 			villager._visual.attach_bow()
@@ -168,13 +136,10 @@ func _phase_climbing(delta: float) -> VillagerState:
 	
 	return null
 
-
 func _phase_guarding(delta: float) -> VillagerState:
 	"""Escanea amenazas y ataca enemigos en rango."""
 	villager.velocity = Vector3.ZERO
 	
-	# Interrumpir guardia si hambre o sed son críticos (<20%)
-	# El vigía baja a comer/beber y VillagerDecision lo re-enviará a la torre
 	if villager.needs.hunger < 20.0 or villager.needs.thirst < 20.0:
 		if OS.is_debug_build():
 			print("[🗼 %s] Hambre/sed crítica (H:%.0f T:%.0f) → baja a comer" % [
@@ -182,23 +147,19 @@ func _phase_guarding(delta: float) -> VillagerState:
 		villager.state_timer = 1.0
 		return IdleState.new(villager)
 	
-	# Si desactivaron guardia nocturna durante la noche → bajar a dormir
 	if villager.is_bed_time() and not villager.workplace_ref.night_guard:
 		if OS.is_debug_build():
 			print("[🗼 %s] Guardia nocturna desactivada → baja a dormir" % villager.villager_name)
 		villager.state_timer = 1.0
 		return IdleState.new(villager)
 	
-	# Rotar lentamente para simular vigía mirando alrededor
 	villager.rotation.y += delta * 0.15
 	
-	# Escaneo periódico de amenazas
 	_scan_timer += delta
 	if _scan_timer >= SCAN_INTERVAL:
 		_scan_timer = 0.0
 		_scan_for_threats()
 	
-	# Ataque periódico — busca enemigo más cercano y dispara (sin proyectil por ahora)
 	_attack_timer += delta
 	if _attack_timer >= ATTACK_COOLDOWN:
 		var target = _find_nearest_enemy()
@@ -208,18 +169,15 @@ func _phase_guarding(delta: float) -> VillagerState:
 	
 	return null
 
-
 func _scan_for_threats() -> void:
 	"""Escanear amenazas, notificar AlarmSystem Y cachear enemigo más cercano."""
 	var tower_pos: Vector3 = villager.workplace_ref.position
 	
-	# M-09: helper unificado para ambos tipos de amenaza
 	var tracker = villager._tracker
 	_cached_enemy = null
 	var best_dist: float = ATTACK_RANGE
 	var found_threat: bool = false
 	
-	# Escanear ambos grupos con la misma lógica
 	for group_name in ["bandits", "wolves"]:
 		var entities: Array = []
 		if tracker:
@@ -230,7 +188,7 @@ func _scan_for_threats() -> void:
 		for entity in entities:
 			if not is_instance_valid(entity): continue
 			if "is_alive" in entity and not entity.is_alive: continue
-			if entity.global_position.y < -10.0: continue  # H-09: cayó del mapa
+			if entity.global_position.y < -10.0: continue
 			
 			var dist: float = Vector2(tower_pos.x, tower_pos.z).distance_to(
 				Vector2(entity.global_position.x, entity.global_position.z))
@@ -245,7 +203,6 @@ func _scan_for_threats() -> void:
 				best_dist = dist
 				_cached_enemy = entity
 	
-	# Notificación + icono (una vez por ciclo)
 	if found_threat:
 		if not villager.get_meta("threat_reported", false):
 			villager.set_meta("threat_reported", true)
@@ -261,21 +218,17 @@ func _scan_for_threats() -> void:
 			if now - report_time > 30.0:
 				villager.set_meta("threat_reported", false)
 
-
 func _find_nearest_enemy():
 	"""Retorna el enemigo cacheado del último scan."""
-	# ya no hace scan propio — usa el resultado de _scan_for_threats
 	if _cached_enemy and is_instance_valid(_cached_enemy):
 		if "is_alive" in _cached_enemy and not _cached_enemy.is_alive:
 			_cached_enemy = null
 	return _cached_enemy
 
-
 func _attack_target(target) -> void:
 	"""Disparar una flecha real hacia el enemigo."""
 	if not is_instance_valid(target): return
 	
-	# Rotar hacia el objetivo
 	var tower_pos: Vector3 = villager.workplace_ref.position
 	var dir: Vector2 = Vector2(
 		target.global_position.x - tower_pos.x,
@@ -283,14 +236,11 @@ func _attack_target(target) -> void:
 	)
 	villager.rotation.y = atan2(dir.x, dir.y)
 	
-	# Calcular daño
 	var target_armor: String = target.get("armor") if "armor" in target else "none"
 	var damage: float = CombatData.calculate_damage("bow", target_armor, randf() < 0.12)
 	
-	# Crear flecha real
 	var arrow := Node3D.new()
 	arrow.set_script(ARROW_SCRIPT)
-	# Usar /root/Main con null check en vez de current_scene
 	var main_node = villager.get_node_or_null("/root/Main")
 	if not main_node:
 		main_node = villager.get_tree().current_scene
@@ -306,9 +256,6 @@ func _attack_target(target) -> void:
 			str(target.get("villager_name")) if "villager_name" in target else "enemigo",
 			damage])
 
-
-# ═══ Alerta visual en torre ═══
-
 func _create_alert_icon() -> void:
 	"""Crear icono de alerta ⚠️ sobre la torre cuando detecta enemigos."""
 	if _alert_icon and is_instance_valid(_alert_icon): return
@@ -322,17 +269,13 @@ func _create_alert_icon() -> void:
 	_alert_icon.position = Vector3(0, _tower_top_y + 2.0, 0)
 	_alert_icon.modulate = Color(1.0, 0.8, 0.0, 1.0)
 	
-	# C-01 FIX: Solo agregar al villager. exit() → _remove_alert_icon() se
-	# encarga de limpiar. NO crear timer huérfano (imposible de cancelar).
 	villager.add_child(_alert_icon)
-
 
 func _remove_alert_icon() -> void:
 	"""Quitar icono de alerta."""
 	if _alert_icon and is_instance_valid(_alert_icon):
 		_alert_icon.queue_free()
 	_alert_icon = null
-
 
 func _set_collision_enabled(enabled: bool) -> void:
 	"""Activar/desactivar collision shape del CharacterBody3D."""

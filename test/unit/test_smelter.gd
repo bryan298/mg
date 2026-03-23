@@ -1,9 +1,4 @@
 extends GutTest
-## ═══════════════════════════════════════════════════════════
-##  test_smelter.gd — Tests de la fundición
-## ═══════════════════════════════════════════════════════════
-
-# ═══ BUILDING DATA ═══
 
 func test_smelter_exists() -> void:
 	assert_has(BuildingData3D.CATALOG, "smelter")
@@ -37,8 +32,6 @@ func test_smelter_recipe_dual_input() -> void:
 func test_smelter_is_buildable() -> void:
 	assert_has(BuildingData3D.get_buildable(), "smelter")
 
-# ═══ JOB REGISTRY ═══
-
 func test_smelter_job_registered() -> void:
 	assert_true(JobRegistry.is_valid_job("smelter_worker"))
 
@@ -52,8 +45,6 @@ func test_smelter_state_constants() -> void:
 	assert_eq(script.INPUT_IRON, 2)
 	assert_eq(script.INPUT_CHARCOAL, 1)
 	assert_eq(script.OUTPUT_INGOT, 1)
-
-# ═══ IRON INGOT AS RESOURCE ═══
 
 func test_storehouse_stores_iron_ingot() -> void:
 	var data: Dictionary = BuildingData3D.get_building("storehouse")
@@ -78,21 +69,15 @@ func test_camp_does_not_accept_iron_ingot() -> void:
 	b.stored = {}
 	assert_false(rm._building_accepts(b, "iron_ingot"))
 
-# ═══ PRODUCTION CHAIN LOGIC ═══
-
 func test_smelter_needs_both_inputs() -> void:
 	var data: Dictionary = BuildingData3D.get_building("smelter")
 	assert_eq(data["input"].size(), 2, "Fundición necesita 2 tipos de input")
 
 func test_full_chain_resources_exist() -> void:
-	# Verificar toda la cadena: minero→hierro, horno→carbón, fundición→lingote
 	var storehouse: Dictionary = BuildingData3D.get_building("storehouse")["storage"]
 	assert_has(storehouse, "iron_ore", "Almacén guarda hierro crudo")
 	assert_has(storehouse, "charcoal", "Almacén guarda carbón")
 	assert_has(storehouse, "iron_ingot", "Almacén guarda lingotes")
-
-
-# ═══ SMELTER STATE BEHAVIOR ═══
 
 func test_smelter_find_storage_only_storehouse() -> void:
 	"""SmelterState busca materiales SOLO en storehouse."""
@@ -101,19 +86,16 @@ func test_smelter_find_storage_only_storehouse() -> void:
 	assert_true(script_text.contains('b.type != "storehouse": continue'),
 		"Smelter debe filtrar SOLO por storehouse")
 
-
 func test_smelter_not_schedule_protected() -> void:
 	"""Fundidor debe ir a dormir — no protegido por schedule."""
 	var script_text: String = FileAccess.get_file_as_string(
 		"res://scripts/entities/villagers/states/SmelterState.gd")
 	assert_true(script_text.contains("is_schedule_protected"),
 		"Smelter debe tener is_schedule_protected")
-	# Verificar que retorna false (no protegido)
 	var idx: int = script_text.find("is_schedule_protected")
 	var line: String = script_text.substr(idx, 80)
 	assert_true(line.contains("false"),
 		"is_schedule_protected debe retornar false para smelter")
-
 
 func test_smelter_has_all_phases() -> void:
 	"""SmelterState debe tener todas las fases del ciclo de producción."""
@@ -127,19 +109,16 @@ func test_smelter_has_all_phases() -> void:
 		assert_true(script_text.contains(p),
 			"SmelterState debe tener fase %s" % p)
 
-
 func test_smelter_no_work_radius() -> void:
 	"""Fundición NO debe tener work_radius."""
 	var data: Dictionary = BuildingData3D.get_building("smelter")
 	assert_false(data.has("work_radius"),
 		"Smelter NO debe tener work_radius — es producción")
 
-
 func test_smelter_walk_timeout() -> void:
 	"""Debe haber timeout para evitar loop infinito caminando."""
 	var script = load("res://scripts/entities/villagers/states/SmelterState.gd")
 	assert_gt(script.WALK_TIMEOUT, 0.0, "WALK_TIMEOUT debe ser > 0")
-
 
 func test_smelter_exit_preserves_inventory() -> void:
 	"""Al salir, fundidor PRESERVA materiales cargados (no los borra)."""
@@ -153,14 +132,12 @@ func test_smelter_exit_preserves_inventory() -> void:
 	assert_true(exit_section.contains("PRESERVA"),
 		"exit() debe PRESERVAR el inventario, no borrarlo")
 
-
 func test_smelter_requires_dual_input_in_code() -> void:
 	"""La lógica debe verificar AMBOS inputs antes de fundir."""
 	var script_text: String = FileAccess.get_file_as_string(
 		"res://scripts/entities/villagers/states/SmelterState.gd")
 	assert_true(script_text.contains("_smelter_has_enough"),
 		"Debe tener check de materiales suficientes")
-	# Verificar que la función checa ambos recursos
 	assert_true(script_text.contains("iron_ore"),
 		"SmelterState debe verificar iron_ore")
 	assert_true(script_text.contains("charcoal"),

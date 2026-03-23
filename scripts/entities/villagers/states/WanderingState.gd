@@ -7,7 +7,6 @@ func is_schedule_protected() -> bool: return false
 func needs_road_routing() -> bool: return true
 
 func enter() -> void:
-	# L-05: Setear destino aleatorio válido en vez de usar residuo del estado anterior
 	var center: Vector3 = villager._camp_pos
 	if villager.home_ref != null:
 		center = villager.home_pos

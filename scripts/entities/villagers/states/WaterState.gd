@@ -1,7 +1,5 @@
 class_name WaterState
 extends VillagerState
-## Encapsula FETCHING_WATER y CARRYING_WATER
-## fase CARRYING ahora implementada — lleva agua a casa
 
 enum Phase {FETCHING, CARRYING}
 var phase: Phase = Phase.FETCHING
@@ -38,36 +36,32 @@ func physics_update(delta: float) -> VillagerState:
 				var at_home: bool = false
 				var home_stored: Dictionary = {}
 				
-				# Cachear el stored de casa UNA sola vez (H-02 DRY)
 				if villager.home_ref != null:
 					home_stored = villager.home_ref.stored
 				
-				# Primero: intentar beber del stored de casa
 				if villager.home_ref != null:
 					var dist = villager.global_position.distance_to(villager.home_ref.position)
-					if dist < 5.0: # Está en casa
+					if dist < 5.0:
 						at_home = true
 						if home_stored.get("water", 0) > 0:
 							home_stored["water"] = home_stored.get("water", 0) - 1
 							drank_from_home = true
 				
-				# Si no bebió de casa, verificar si EXISTE un pozo activo
 				if not drank_from_home and not at_home:
 					var bm_ref = get_bm()
 					if bm_ref and bm_ref.has_method("has_well") and bm_ref.has_well():
 						drank_from_well = true
 				
-				# Hidratación según fuente: casa > pozo > río
 				var thirst_before: float = villager.needs.thirst
 				var source_str: String = "?"
 				if drank_from_home:
-					villager.needs.drink(95.0)  # Agua de casa: máxima calidad (almacenada y limpia)
+					villager.needs.drink(95.0)
 					source_str = "casa (water stored)"
 				elif drank_from_well:
-					villager.needs.drink(70.0)  # Agua de pozo: buena calidad (fresca)
+					villager.needs.drink(70.0)
 					source_str = "pozo (+70)"
 				else:
-					villager.needs.drink(55.0)  # Río/arroyo: agua natural sin tratar
+					villager.needs.drink(55.0)
 					source_str = "río (+55)"
 				
 				if villager.AI_DEBUG:
@@ -76,14 +70,9 @@ func physics_update(delta: float) -> VillagerState:
 						thirst_before, villager.needs.thirst,
 						"sí" if at_home else "no"])
 				
-				# Solo llevar agua a casa si:
-				# 1. NO está en casa (fue a río o pozo)
-				# 2. Tiene casa con stored
-				# 3. Hay espacio para agua
 				if not at_home and villager.home_ref != null:
 					var home_type: String = villager.home_ref.type
 					if home_type in ["hut", "house", "stone_house"]:
-						# Solo llevar agua a casa si hay un POZO construido
 						var bm_carry = get_bm()
 						var has_well: bool = bm_carry and bm_carry.has_method("has_well") and bm_carry.has_well()
 						if has_well:
@@ -120,7 +109,6 @@ func physics_update(delta: float) -> VillagerState:
 				villager.state_timer = 2.0
 				return IdleState.new(villager)
 			if villager._arrived():
-				# Depositar 1 agua en el stored de casa
 				if villager.home_ref != null:
 					var bm = get_bm()
 					if bm:

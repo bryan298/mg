@@ -1,10 +1,7 @@
 class_name WolfCombat
 extends RefCounted
-## ═══════════════════════════════════════════════════════════
-##  WolfCombat.gd — Combate, detección, manada del lobo
-## ═══════════════════════════════════════════════════════════
 
-var w: Variant # Referencia al Wolf3D
+var w: Variant
 var _tracker: Node = null
 
 func _init(wolf) -> void:
@@ -13,11 +10,6 @@ func _init(wolf) -> void:
 	if w.is_inside_tree():
 		var svc = w.get_node_or_null("/root/Services")
 		_tracker = svc.entity_tracker if svc and "entity_tracker" in svc else w.get_node_or_null("/root/EntityTracker")
-
-
-## ═══════════════════════════════════════════════════════════
-##  DETECCIÓN DE PRESAS (mejorada)
-## ═══════════════════════════════════════════════════════════
 
 func detect_prey() -> Node:
 	var gm = w._gm
@@ -32,7 +24,6 @@ func detect_prey() -> Node:
 	if not _tracker and w.is_inside_tree():
 		_tracker = w.get_node_or_null("/root/EntityTracker")
 	
-	# ── Buscar aldeanos ──
 	var villager_list: Array = []
 	if _tracker:
 		villager_list = _tracker.get_nearby(w.global_position, detect_range, "villagers")
@@ -46,7 +37,6 @@ func detect_prey() -> Node:
 		if not v.needs.is_alive: continue
 
 		if v.state in [v.State.HIDING, v.State.MILITIA_RETREATING]: continue
-		# Durmiendo en casa → seguro. Durmiendo en camp → presa válida
 		if v.state == v.State.SLEEPING:
 			if v.home_ref != null:
 				var ht: String = v.home_ref.type
@@ -55,30 +45,25 @@ func detect_prey() -> Node:
 		var d: float = w.global_position.distance_to(v.global_position)
 		if d >= detect_range: continue
 		
-		# Evitar atacar grupos — más inteligente
 		var nearby_count: int = count_nearby_villagers(v.global_position)
 		if nearby_count >= w.GROUP_SCARE_COUNT:
 			continue
 		
 		var score: float = (detect_range - d) / detect_range
 		
-		# Prioridad: aldeanos heridos (presa fácil)
 		var health_pct: float = v.needs.health / 100.0
 		score += (1.0 - health_pct) * 0.6
 		
-		# Prioridad: aldeanos solos (más fácil de cazar)
 		if nearby_count <= 1:
 			score += 0.3
 		
-		# Prioridad: aldeanos ya huyendo (depredador instinto)
 		if v.state == v.State.FLEEING_WOLF:
-			score += 0.2 # Perseguir al que ya corre
+			score += 0.2
 		
 		if score > best_score:
 			best = v
 			best_score = score
 	
-	# ── Buscar ciervos (generalmente más fáciles) ──
 	var deer_list: Array = []
 	if _tracker:
 		deer_list = _tracker.get_nearby(w.global_position, detect_range, "deer")
@@ -91,18 +76,13 @@ func detect_prey() -> Node:
 		var d: float = w.global_position.distance_to(deer.global_position)
 		if d >= detect_range: continue
 		var score: float = (detect_range - d) / detect_range
-		score += 0.35 # Los ciervos son presa preferida (más seguro)
-		if deer.health < 20.0: score += 0.5 # Herido = presa muy fácil
+		score += 0.35
+		if deer.health < 20.0: score += 0.5
 		if score > best_score:
 			best = deer
 			best_score = score
 	
 	return best
-
-
-## ═══════════════════════════════════════════════════════════
-##  CONTEO DE ALDEANOS Y HUIDA
-## ═══════════════════════════════════════════════════════════
 
 func count_nearby_villagers(pos: Vector3) -> int:
 	if not _tracker and w.is_inside_tree():
@@ -115,7 +95,6 @@ func count_nearby_villagers(pos: Vector3) -> int:
 				count += 1
 		return count
 	
-	# Fallback sin tracker
 	var vm = w.vm
 	if vm == null: return 0
 	var fallback_count: int = 0
@@ -126,19 +105,12 @@ func count_nearby_villagers(pos: Vector3) -> int:
 				fallback_count += 1
 	return fallback_count
 
-
 func should_flee_from_group() -> bool:
 	var count: int = count_nearby_villagers(w.global_position)
-	# Los alfa son más valientes: necesitan más aldeanos para huir
 	var scare_threshold: int = w.GROUP_SCARE_COUNT
 	if w.wolf_type == "alpha": scare_threshold += 1
 	if w.wolf_type == "pup": scare_threshold -= 1
 	return count >= maxi(scare_threshold, 1)
-
-
-## ═══════════════════════════════════════════════════════════
-##  MANADA
-## ═══════════════════════════════════════════════════════════
 
 func howl_pack_attack(prey: Node) -> void:
 	if w.wolf_type == "pup": return
@@ -169,7 +141,6 @@ func howl_pack_attack(prey: Node) -> void:
 	if recruited > 0 and w._gm:
 		w._gm.game_notification.emit("🐺🌙 Manada de lobos aullando (%d lobos cazando)" % (recruited + 1), "danger")
 
-
 func notify_alpha_fleeing() -> void:
 	if w.wolf_type != "alpha": return
 	var wolves_nearby: Array = []
@@ -187,23 +158,16 @@ func notify_alpha_fleeing() -> void:
 				w.WolfState.STALKING, w.WolfState.CIRCLING]:
 			other_wolf._flee_to_den()
 
-
-## ═══════════════════════════════════════════════════════════
-##  COMBATE (mejorado)
-## ═══════════════════════════════════════════════════════════
-
 func do_attack() -> void:
 	if not w._is_target_valid(): return
 	var v = w._target
 	if not is_instance_valid(v): return
 	var gm = w._gm
 	
-	# Daño base con variación
 	var actual_damage: float = w.damage * randf_range(0.8, 1.2)
-	if gm and gm.season == 3: actual_damage *= 1.3 # Invierno: lobos desesperados
+	if gm and gm.season == 3: actual_damage *= 1.3
 	if w.wolf_type == "alpha": actual_damage *= 1.2
 	
-	# ── Atacar ciervo ──
 	if v.has_method("take_damage"):
 		v.take_damage(actual_damage)
 		if w._attack_cooldown <= 0.1 and gm:
@@ -212,12 +176,9 @@ func do_attack() -> void:
 			w._target = null
 			w.state = w.WolfState.EATING
 			w._state_timer = randf_range(3.0, 5.0)
-			# Curar al comer
 			w.health = minf(w.health + 15.0, w.max_health)
 		return
 	
-	# ── Atacar aldeano ──
-	# No atacar aldeanos refugiados
 	if v is Villager3D and v.state in [v.State.HIDING, v.State.SLEEPING]:
 		w._target = null
 		w._start_roaming()
@@ -225,7 +186,6 @@ func do_attack() -> void:
 	
 	v.needs.health = maxf(v.needs.health - actual_damage, 0.0)
 	
-	# Chance de rabia (más baja que antes, pero acumulativa)
 	if randf() < 0.03 and not v.needs.is_sick:
 		v.needs.is_sick = true
 		v.needs.sickness_type = "rabies"
@@ -243,16 +203,10 @@ func do_attack() -> void:
 		w._state_timer = randf_range(3.0, 5.0)
 		w.health = minf(w.health + 20.0, w.max_health)
 
-
-## ═══════════════════════════════════════════════════════════
-##  MUERTE
-## ═══════════════════════════════════════════════════════════
-
 func die() -> void:
 	if not w.is_alive: return
 	w.is_alive = false
 	w.velocity = Vector3.ZERO
-	# Spawnear carne en el suelo (NO teletransportar al almacén)
 	var main = w.get_node_or_null("/root/Main")
 	if main:
 		var pile := Node3D.new()
@@ -292,10 +246,4 @@ func die() -> void:
 	if not tween: return
 	tween.tween_property(w, "scale", Vector3.ONE * 0.01, 0.8).set_trans(Tween.TRANS_SINE)
 	tween.tween_callback(Callable(w, "_on_death_tween_done"))
-
-
-## ═══════════════════════════════════════════════════════════
-##  COOPERACIÓN DE MANADA
-## ═══════════════════════════════════════════════════════════
-
 

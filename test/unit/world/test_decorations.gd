@@ -1,7 +1,4 @@
 extends GutTest
-## ═══════════════════════════════════════════════════════════
-##  test_decorations.gd — Tests del sistema visual
-## ═══════════════════════════════════════════════════════════
 
 func test_cloud_decoration_exists() -> void:
 	var script = load("res://scripts/world/terrain/cloud_decoration.gd")

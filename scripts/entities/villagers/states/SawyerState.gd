@@ -1,30 +1,18 @@
 class_name SawyerState
 extends VillagerState
-## ═══════════════════════════════════════════════════════════
-##  SawyerState — Aserrador (aserradero / sawmill)
-##  Ciclo optimizado con TRANSPORTE:
-##    1. Buscar almacén (storehouse) con madera
-##    2. Caminar al almacén
-##    3. Recoger leña (hasta 2)
-##    4. Caminar de vuelta al aserradero
-##    5. Depositar leña en el aserradero
-##    6. Si tiene ≥2 leña → aserrar → producir 3 tablas
-##    7. Cuando tablas llegan a umbral → llevar al almacén
 ##    8. De paso recoger leña del almacén al volver
-## ═══════════════════════════════════════════════════════════
 
 enum Phase {
-	SEARCH_STORAGE,   # Buscar almacén con madera
-	WALK_TO_STORAGE,  # Caminar al almacén
-	PICKUP_WOOD,      # Recoger leña del almacén
-	WALK_TO_MILL,     # Volver al aserradero con la leña
-	DEPOSIT_WOOD,     # Depositar leña en el aserradero
-	SAWING,           # Aserrando madera (5s)
-	IDLE_AT_MILL,     # Esperando entre ciclos
-	# Transporte de tablas al almacén
-	PICKUP_PLANKS,    # Recoger tablas del aserradero
-	WALK_TO_DEPOSIT,  # Caminar al almacén para depositar tablas
-	DEPOSIT_PLANKS,   # Depositar tablas en el almacén
+	SEARCH_STORAGE,
+	WALK_TO_STORAGE,
+	PICKUP_WOOD,
+	WALK_TO_MILL,
+	DEPOSIT_WOOD,
+	SAWING,
+	IDLE_AT_MILL,
+	PICKUP_PLANKS,
+	WALK_TO_DEPOSIT,
+	DEPOSIT_PLANKS,
 }
 
 var phase: Phase = Phase.SEARCH_STORAGE
@@ -34,14 +22,12 @@ var _walk_timer: float = 0.0
 var _target_storage = null
 var _alert_sent: bool = false
 
-## Constantes de producción
-const CRAFT_TIME: float = 5.0     # Segundos para aserrar un lote
-const INPUT_WOOD: int = 2          # Leña necesaria por lote
-const OUTPUT_PLANKS: int = 3       # Tablas producidas por lote
+const CRAFT_TIME: float = 5.0
+const INPUT_WOOD: int = 2
+const OUTPUT_PLANKS: int = 3
 const WALK_TIMEOUT: float = 40.0
 const CARRY_AMOUNT: int = 2
-const TRANSPORT_CARRY: int = 10    # Cuántas tablas lleva por viaje al almacén
-
+const TRANSPORT_CARRY: int = 10
 
 func is_schedule_protected() -> bool: return false
 func is_long_duration() -> bool: return true
@@ -69,7 +55,6 @@ func get_state_enum() -> int:
 		_:
 			return villager.State.CRAFT_FETCHING
 
-
 func enter() -> void:
 	_craft_timer = 0.0
 	_idle_timer = 0.0
@@ -77,7 +62,6 @@ func enter() -> void:
 	_target_storage = null
 	_alert_sent = false
 
-	# Si ya tiene tablas en inventario → llevarlas al almacén
 	if villager.inventory.get("planks", 0) > 0:
 		phase = Phase.WALK_TO_DEPOSIT
 		_target_storage = _find_storehouse()
@@ -86,12 +70,10 @@ func enter() -> void:
 		else:
 			villager.inventory.erase("planks")
 			phase = Phase.SEARCH_STORAGE
-	# Si ya tiene leña en inventario (ciclo interrumpido)
 	elif villager.inventory.get("wood", 0) > 0:
 		phase = Phase.WALK_TO_MILL
 		if villager.workplace_ref != null:
 			villager._target_pos = villager.workplace_ref.position
-	# Si el aserradero tiene tablas acumuladas → transportar primero
 	elif _mill_planks_full():
 		phase = Phase.PICKUP_PLANKS
 		if villager.workplace_ref != null:
@@ -104,11 +86,9 @@ func enter() -> void:
 	else:
 		phase = Phase.SEARCH_STORAGE
 
-
 func exit() -> void:
 	# El inventario se PRESERVA — el aldeano conserva los recursos
 	_target_storage = null
-
 
 func physics_update(delta: float) -> VillagerState:
 	if villager.workplace_ref == null or not villager.workplace_ref.active:
@@ -129,11 +109,7 @@ func physics_update(delta: float) -> VillagerState:
 		Phase.DEPOSIT_PLANKS:  return _phase_deposit_planks()
 	return null
 
-
-# ═══ FASE 1: Buscar almacén con madera ═══
-
 func _phase_search() -> VillagerState:
-	# Primero: ¿el aserradero tiene tablas acumuladas? → transportar
 	if _mill_planks_full():
 		phase = Phase.PICKUP_PLANKS
 		villager._target_pos = villager.workplace_ref.position
@@ -153,7 +129,6 @@ func _phase_search() -> VillagerState:
 		_walk_timer = 0.0
 		_alert_sent = false
 	else:
-		# Sin almacén con madera
 		if _mill_has_enough_wood():
 			phase = Phase.SAWING
 			_craft_timer = 0.0
@@ -171,9 +146,6 @@ func _phase_search() -> VillagerState:
 			villager._target_pos = villager.workplace_ref.position
 	return null
 
-
-# ═══ FASE 2: Caminar al almacén ═══
-
 func _phase_walk_to_storage(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
 	if not villager._is_resting_in_place:
@@ -190,9 +162,6 @@ func _phase_walk_to_storage(delta: float) -> VillagerState:
 	if villager._arrived():
 		phase = Phase.PICKUP_WOOD
 	return null
-
-
-# ═══ FASE 3: Recoger leña ═══
 
 func _phase_pickup() -> VillagerState:
 	villager.velocity = Vector3.ZERO
@@ -225,9 +194,6 @@ func _phase_pickup() -> VillagerState:
 		phase = Phase.SEARCH_STORAGE
 	return null
 
-
-# ═══ FASE 4: Volver al aserradero ═══
-
 func _phase_walk_to_mill(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
 	if not villager._is_resting_in_place:
@@ -240,9 +206,6 @@ func _phase_walk_to_mill(delta: float) -> VillagerState:
 	if villager._arrived():
 		phase = Phase.DEPOSIT_WOOD
 	return null
-
-
-# ═══ FASE 5: Depositar leña ═══
 
 func _phase_deposit() -> VillagerState:
 	villager.velocity = Vector3.ZERO
@@ -258,16 +221,12 @@ func _phase_deposit() -> VillagerState:
 	if _mill_has_enough_wood():
 		phase = Phase.SAWING
 		_craft_timer = 0.0
-		# Consumir leña
 		var mill_stored: Dictionary = mill.stored
 		mill_stored["wood"] = mill_stored.get("wood", 0) - INPUT_WOOD
 		mill.stored = mill_stored
 	else:
 		phase = Phase.SEARCH_STORAGE
 	return null
-
-
-# ═══ FASE 6: Aserrar (5 segundos) ═══
 
 func _phase_saw(delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO
@@ -281,7 +240,6 @@ func _phase_saw(delta: float) -> VillagerState:
 	if _craft_timer < effective_time:
 		return null
 
-	# ¡Tablas producidas!
 	var gm = villager._gm
 	var mill = villager.workplace_ref
 
@@ -298,12 +256,10 @@ func _phase_saw(delta: float) -> VillagerState:
 			"🪚 %s produjo +%d tablas" % [villager.villager_name, OUTPUT_PLANKS],
 			"info")
 
-	# ¿Aserradero lleno de tablas? → transportar al almacén
 	if _mill_planks_full():
 		phase = Phase.PICKUP_PLANKS
 		return null
 
-	# Siguiente ciclo
 	if _mill_has_enough_wood():
 		phase = Phase.SAWING
 		_craft_timer = 0.0
@@ -314,9 +270,6 @@ func _phase_saw(delta: float) -> VillagerState:
 		_alert_sent = false
 		phase = Phase.SEARCH_STORAGE
 	return null
-
-
-# ═══ FASE 7: Esperar ═══
 
 func _phase_idle(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED * 0.5)
@@ -329,9 +282,6 @@ func _phase_idle(delta: float) -> VillagerState:
 		phase = Phase.SEARCH_STORAGE
 	return null
 
-
-# ═══ FASE 8: Recoger tablas del aserradero para transportar ═══
-
 func _phase_pickup_planks() -> VillagerState:
 	villager.velocity = Vector3.ZERO
 	var mill = villager.workplace_ref
@@ -339,7 +289,6 @@ func _phase_pickup_planks() -> VillagerState:
 		phase = Phase.SEARCH_STORAGE
 		return null
 
-	# Tomar tablas del aserradero
 	var planks: int = mill.stored.get("planks", 0)
 	if planks > 0:
 		var to_take: int = mini(planks, TRANSPORT_CARRY)
@@ -350,14 +299,12 @@ func _phase_pickup_planks() -> VillagerState:
 			print("[🪚 %s] Recogió %d tablas del aserradero → llevando al almacén" % [
 				villager.villager_name, to_take])
 
-	# Buscar almacén donde depositar
 	_target_storage = _find_storehouse()
 	if _target_storage != null:
 		villager._target_pos = _target_storage.position
 		phase = Phase.WALK_TO_DEPOSIT
 		_walk_timer = 0.0
 	else:
-		# Sin almacén → devolver al aserradero
 		var carried: int = villager.inventory.get("planks", 0)
 		if carried > 0 and mill != null:
 			mill.stored["planks"] = mill.stored.get("planks", 0) + carried
@@ -365,9 +312,6 @@ func _phase_pickup_planks() -> VillagerState:
 		phase = Phase.IDLE_AT_MILL
 		_idle_timer = 0.0
 	return null
-
-
-# ═══ FASE 9: Caminar al almacén con tablas ═══
 
 func _phase_walk_to_deposit(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
@@ -389,14 +333,10 @@ func _phase_walk_to_deposit(delta: float) -> VillagerState:
 		phase = Phase.DEPOSIT_PLANKS
 	return null
 
-
-# ═══ FASE 10: Depositar tablas en el almacén + recoger leña de paso ═══
-
 func _phase_deposit_planks() -> VillagerState:
 	villager.velocity = Vector3.ZERO
 
 	if _target_storage == null or not _target_storage.active:
-		# Sin almacén → devolver tablas al global
 		var leftover: int = villager.inventory.get("planks", 0)
 		if leftover > 0:
 			var gm = villager._gm
@@ -405,7 +345,6 @@ func _phase_deposit_planks() -> VillagerState:
 		phase = Phase.SEARCH_STORAGE
 		return null
 
-	# Depositar tablas en el almacén
 	var carried: int = villager.inventory.get("planks", 0)
 	if carried > 0:
 		var stored: Dictionary = _target_storage.stored
@@ -428,7 +367,6 @@ func _phase_deposit_planks() -> VillagerState:
 		var gm = villager._gm
 		if gm: gm.recalc_resources()
 
-	# ¡Aprovecha el viaje! Recoge leña del almacén de paso
 	var mill_wood: int = _get_mill_wood()
 	var needed: int = maxi(INPUT_WOOD * 2 - mill_wood, 0)
 
@@ -445,18 +383,13 @@ func _phase_deposit_planks() -> VillagerState:
 				print("[🪚 %s] De paso recogió 🪵×%d del almacén → optimizando viaje" % [
 					villager.villager_name, to_take])
 
-	# Si recogió leña → volver al aserradero con ella
 	if villager.inventory.get("wood", 0) > 0:
 		phase = Phase.WALK_TO_MILL
 		_walk_timer = 0.0
 		villager._target_pos = villager.workplace_ref.position
 	else:
-		# Sin leña disponible → buscar en otro lugar
 		phase = Phase.SEARCH_STORAGE
 	return null
-
-
-# ═══ HELPERS ═══
 
 func _get_mill_wood() -> int:
 	if villager.workplace_ref == null: return 0
@@ -491,7 +424,7 @@ func _find_storehouse_with_wood():
 
 	for b in bm.placed_buildings:
 		if not b.active: continue
-		if b.type != "storehouse": continue  # SOLO almacén
+		if b.type != "storehouse": continue
 		var wood: int = b.stored.get("wood", 0)
 		if wood <= 0: continue
 		var d: float = mill_pos.distance_to(b.position)

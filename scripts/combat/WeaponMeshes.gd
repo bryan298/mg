@@ -1,19 +1,12 @@
 class_name WeaponMeshes
 extends RefCounted
-## ═══════════════════════════════════════════════════════════
-##  WeaponMeshes.gd — Modelos procedurales de armas
-##  Modelos sencillos para desarrollo. Reemplazar con GLB después.
-## ═══════════════════════════════════════════════════════════
 
-
-## Colores reutilizables
 const WOOD_COLOR := Color(0.45, 0.30, 0.12)
 const DARK_WOOD := Color(0.30, 0.18, 0.08)
 const METAL_COLOR := Color(0.65, 0.65, 0.68)
 const DARK_METAL := Color(0.40, 0.40, 0.45)
 const LEATHER_COLOR := Color(0.50, 0.35, 0.18)
 const STRING_COLOR := Color(0.70, 0.65, 0.50)
-
 
 static func create_weapon(weapon_id: String) -> Node3D:
 	"""Crear modelo procedural de un arma. Retorna Node3D listo para attach."""
@@ -22,23 +15,16 @@ static func create_weapon(weapon_id: String) -> Node3D:
 		"spear": return _make_spear()
 		"sword": return _make_sword()
 		"bow": return _make_bow()
-		_: return null  # "fists" no tiene mesh
-
+		_: return null
 
 static func create_shield() -> Node3D:
 	"""Escudo pequeño procedural (opcional, para milicia con espada)."""
 	return _make_shield()
 
-
-## ═══════════════════════════════════════════════════════════
-##  GARROTE — Palo grueso de madera
-## ═══════════════════════════════════════════════════════════
-
 static func _make_club() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Weapon_Club"
 	
-	# Mango (cilindro delgado)
 	var handle := MeshInstance3D.new()
 	var h_mesh := CylinderMesh.new()
 	h_mesh.top_radius = 0.02
@@ -50,7 +36,6 @@ static func _make_club() -> Node3D:
 	handle.material_override = _mat(WOOD_COLOR)
 	root.add_child(handle)
 	
-	# Cabeza (más gruesa, irregular)
 	var head := MeshInstance3D.new()
 	var head_mesh := CylinderMesh.new()
 	head_mesh.top_radius = 0.04
@@ -64,16 +49,10 @@ static func _make_club() -> Node3D:
 	
 	return root
 
-
-## ═══════════════════════════════════════════════════════════
-##  LANZA — Palo largo con punta metálica
-## ═══════════════════════════════════════════════════════════
-
 static func _make_spear() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Weapon_Spear"
 	
-	# Asta larga
 	var shaft := MeshInstance3D.new()
 	var s_mesh := CylinderMesh.new()
 	s_mesh.top_radius = 0.015
@@ -85,7 +64,6 @@ static func _make_spear() -> Node3D:
 	shaft.material_override = _mat(WOOD_COLOR)
 	root.add_child(shaft)
 	
-	# Punta metálica (cono)
 	var tip := MeshInstance3D.new()
 	var t_mesh := CylinderMesh.new()
 	t_mesh.top_radius = 0.0
@@ -99,16 +77,10 @@ static func _make_spear() -> Node3D:
 	
 	return root
 
-
-## ═══════════════════════════════════════════════════════════
-##  ESPADA — Hoja metálica con mango de madera
-## ═══════════════════════════════════════════════════════════
-
 static func _make_sword() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Weapon_Sword"
 	
-	# Mango
 	var handle := MeshInstance3D.new()
 	var h_mesh := CylinderMesh.new()
 	h_mesh.top_radius = 0.018
@@ -120,7 +92,6 @@ static func _make_sword() -> Node3D:
 	handle.material_override = _mat(DARK_WOOD)
 	root.add_child(handle)
 	
-	# Guarda (crossguard)
 	var guard := MeshInstance3D.new()
 	var g_mesh := BoxMesh.new()
 	g_mesh.size = Vector3(0.10, 0.02, 0.02)
@@ -129,7 +100,6 @@ static func _make_sword() -> Node3D:
 	guard.material_override = _mat(DARK_METAL, 0.3)
 	root.add_child(guard)
 	
-	# Hoja (box aplanado que se angosta hacia la punta)
 	var blade := MeshInstance3D.new()
 	var b_mesh := BoxMesh.new()
 	b_mesh.size = Vector3(0.04, 0.45, 0.008)
@@ -138,7 +108,6 @@ static func _make_sword() -> Node3D:
 	blade.material_override = _mat(METAL_COLOR, 0.2)
 	root.add_child(blade)
 	
-	# Punta (triángulo aplanado)
 	var tip := MeshInstance3D.new()
 	var t_mesh := CylinderMesh.new()
 	t_mesh.top_radius = 0.0
@@ -152,17 +121,10 @@ static func _make_sword() -> Node3D:
 	
 	return root
 
-
-## ═══════════════════════════════════════════════════════════
-##  ARCO — Arco curvo con cuerda
-## ═══════════════════════════════════════════════════════════
-
 static func _make_bow() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Weapon_Bow"
 	
-	# Cuerpo del arco (semicírculo grueso)
-	# Usamos un TorusMesh parcial simulado con un cilindro curvo
 	var bow_body := MeshInstance3D.new()
 	var b_mesh := CylinderMesh.new()
 	b_mesh.top_radius = 0.012
@@ -171,11 +133,10 @@ static func _make_bow() -> Node3D:
 	b_mesh.radial_segments = 6
 	bow_body.mesh = b_mesh
 	bow_body.position.y = 0.35
-	bow_body.rotation.z = 0.15  # Ligeramente curvado
+	bow_body.rotation.z = 0.15
 	bow_body.material_override = _mat(WOOD_COLOR)
 	root.add_child(bow_body)
 	
-	# Extremo superior (más delgado)
 	var top := MeshInstance3D.new()
 	var t_mesh := CylinderMesh.new()
 	t_mesh.top_radius = 0.006
@@ -187,7 +148,6 @@ static func _make_bow() -> Node3D:
 	top.material_override = _mat(WOOD_COLOR)
 	root.add_child(top)
 	
-	# Cuerda (cilindro muy fino)
 	var string := MeshInstance3D.new()
 	var str_mesh := CylinderMesh.new()
 	str_mesh.top_radius = 0.003
@@ -201,16 +161,10 @@ static func _make_bow() -> Node3D:
 	
 	return root
 
-
-## ═══════════════════════════════════════════════════════════
-##  ESCUDO — Escudo redondo pequeño
-## ═══════════════════════════════════════════════════════════
-
 static func _make_shield() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Shield"
 	
-	# Disco de madera
 	var disc := MeshInstance3D.new()
 	var d_mesh := CylinderMesh.new()
 	d_mesh.top_radius = 0.18
@@ -218,11 +172,10 @@ static func _make_shield() -> Node3D:
 	d_mesh.height = 0.03
 	d_mesh.radial_segments = 12
 	disc.mesh = d_mesh
-	disc.rotation.x = PI * 0.5  # Horizontal → vertical
+	disc.rotation.x = PI * 0.5
 	disc.material_override = _mat(WOOD_COLOR)
 	root.add_child(disc)
 	
-	# Centro metálico (umbo)
 	var boss := MeshInstance3D.new()
 	var b_mesh := SphereMesh.new()
 	b_mesh.radius = 0.04
@@ -236,22 +189,12 @@ static func _make_shield() -> Node3D:
 	
 	return root
 
-
-## ═══════════════════════════════════════════════════════════
-##  ARMADURA VISUAL (efecto en el aldeano)
-## ═══════════════════════════════════════════════════════════
-
 static func get_armor_tint(armor_id: String) -> Color:
 	"""Retornar un color/tinte para modificar la apariencia del aldeano."""
 	match armor_id:
 		"leather": return LEATHER_COLOR
 		"chainmail": return METAL_COLOR
-		_: return Color.WHITE  # Sin cambio
-
-
-## ═══════════════════════════════════════════════════════════
-##  HELPERS
-## ═══════════════════════════════════════════════════════════
+		_: return Color.WHITE
 
 static func _mat(color: Color, metallic: float = 0.0) -> StandardMaterial3D:
 	"""Crear material simple con roughness alto (look medieval)."""

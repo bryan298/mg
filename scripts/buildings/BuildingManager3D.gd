@@ -1,23 +1,17 @@
 extends Node3D
-## ═══════════════════════════════════════════════════════════
-##  BuildingManager3D.gd — Coordinador central de edificios
-##  Delega visuales a BuildingVisuals, construcción a
-##  ConstructionManager, y UI a BuildingProgressUI.
-## ═══════════════════════════════════════════════════════════
 
 const BD = preload("res://scripts/buildings/BuildingData3D.gd")
-# Preload en vez de load() (siempre se necesitan)
 const _CMClass = preload("res://scripts/buildings/ConstructionManager.gd")
 const _PUIClass = preload("res://scripts/buildings/BuildingProgressUI.gd")
 const _IdleStateClass = preload("res://scripts/entities/villagers/states/IdleState.gd")
 const _PlotVisuals = preload("res://scripts/buildings/PlotVisuals.gd")
 const _FoodDB = preload("res://scripts/food/FoodDatabase3D.gd")
 
-var placed_buildings: Array = []  # Array[BuildingInstance]
-var construction_sites: Array = []  # Array[ConstructionSite]
-var _buildings_by_type: Dictionary = {}  # O(1) index: {"camp": [b1], "house": [b2,b3], ...}
+var placed_buildings: Array = []
+var construction_sites: Array = []
+var _buildings_by_type: Dictionary = {}
 var _world: Node3D = null
-var _gm: Node = null  # Cache GameManager
+var _gm: Node = null
 var _construction: RefCounted = null
 var _progress_ui: RefCounted = null
 var _queries: BuildingQueries = null
@@ -31,7 +25,6 @@ signal construction_started(site)
 @warning_ignore("unused_signal")
 signal construction_completed(site)
 
-
 func _ready() -> void:
 	var svc = get_node_or_null("/root/Services")
 	if svc:
@@ -42,7 +35,9 @@ func _ready() -> void:
 	_progress_ui = _PUIClass.new(self)
 	_queries = BuildingQueries.new(self)
 	_serializer = BuildingSerializer.new(self)
-
+	
+	if _gm and "player_village" in _gm and _gm.player_village:
+		_gm.player_village.building_manager = self
 
 func initialize_world_ref() -> void:
 	"""Solo obtener referencia al mundo (para cargar partida sin crear campamento)."""
@@ -53,15 +48,11 @@ func initialize_world_ref() -> void:
 		_world = get_tree().get_first_node_in_group("world")
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
-	# if OS.is_debug_build():
-	# 	print("[Build] 🌍 World ref inicializado (sin campamento) — _world=%s" % str(_world != null))
-
 
 func initialize() -> void:
 	"""Llamar DESPUÉS de que el mundo esté completamente generado (solo juego nuevo)."""
 	initialize_world_ref()
 	
-	# Registrar el campamento en la posición correcta
 	if _world:
 		var center: Vector3 = _world.get_center()
 		var tent_x: float = center.x + 4
@@ -69,18 +60,11 @@ func initialize() -> void:
 		var camp_pos: Vector3 = Vector3(tent_x, _world.get_height(tent_x, tent_z), tent_z)
 		_register_camp(camp_pos)
 
-
 func _process(delta: float) -> void:
-	# Actualizar barras de progreso cada 0.5s
 	_ui_timer -= delta
 	if _ui_timer <= 0.0:
 		_ui_timer = 0.5
 		_progress_ui.update_all()
-
-
-## ═══════════════════════════════════════════════════════════
-##  CAMPAMENTO
-## ═══════════════════════════════════════════════════════════
 
 func _register_camp(pos: Vector3) -> void:
 	var bdata: Dictionary = BD.get_building("camp")
@@ -93,13 +77,6 @@ func _register_camp(pos: Vector3) -> void:
 	placed_buildings.append(building)
 	_index_add(building)
 	building_placed.emit(building)
-	# if OS.is_debug_build():
-	# 	print("[Build] Campamento registrado")
-
-
-## ═══════════════════════════════════════════════════════════
-##  API — CONSTRUCCIÓN POR FASES
-## ═══════════════════════════════════════════════════════════
 
 func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> ConstructionSite:
 	return _construction.place_blueprint(btype, pos, rot_y)
@@ -109,7 +86,6 @@ func place_house_plot(plot_data: Dictionary) -> ConstructionSite:
 	var cost: Dictionary = plot_data.get("cost", {"wood": 10, "stone": 5})
 	var house_pos: Vector3 = plot_data.get("house_pos", Vector3.ZERO)
 	
-	# Crear visual de parcela completa (casa + valla)
 	var vis_node: Node3D = _PlotVisuals.create_plot(plot_data, _world)
 	add_child(vis_node)
 	_construction._set_alpha(vis_node, 0.25)
@@ -165,11 +141,6 @@ func unreserve_resource(site, res_type: String, amount: int = 1) -> void:
 func set_max_builders(site, new_max: int) -> void:
 	_construction.set_max_builders(site, new_max)
 
-
-## ═══════════════════════════════════════════════════════════
-##  API — GESTIÓN DE TRABAJADORES DE EDIFICIOS
-## ═══════════════════════════════════════════════════════════
-
 func set_max_workers(building, new_max: int) -> void:
 	"""Ajustar el número máximo de trabajadores de un edificio productivo."""
 	var data: Dictionary = building.data
@@ -177,14 +148,12 @@ func set_max_workers(building, new_max: int) -> void:
 	new_max = clampi(new_max, 0, absolute_max)
 	building["max_workers_override"] = new_max
 	
-	# Si hay exceso, desasignar
 	var current_workers: Array = building.workers
 	while current_workers.size() > new_max:
 		var worker = current_workers.pop_back()
 		if is_instance_valid(worker) and worker.is_alive:
 			_unassign_single_worker(worker)
 	
-	# Si hay espacio y se aumentó, intentar asignar uno nuevo
 	if current_workers.size() < new_max:
 		_try_assign_worker_to_building(building)
 	
@@ -197,13 +166,11 @@ func set_max_workers(building, new_max: int) -> void:
 		else:
 			gm_node.game_notification.emit("%s %s: %d/%d trabajadores" % [icon, name_str, current_workers.size(), new_max], "info")
 
-
 func _unassign_single_worker(worker) -> void:
 	"""Desasignar un único trabajador y mandarlo a idle."""
 	worker.job = "idle"
 	worker.workplace_ref = null
 	worker.state_timer = 2.0
-	# detach_axe() para quitar herramienta visual del trabajador
 	if worker._visual:
 		worker._visual.detach_axe()
 	var _IdleStateCls = _IdleStateClass
@@ -214,11 +181,9 @@ func _unassign_single_worker(worker) -> void:
 		worker.current_state = _IdleStateCls.new(worker)
 		worker.current_state.enter()
 
-
 func _try_assign_worker_to_building(building) -> void:
 	"""Intentar asignar un aldeano idle al edificio."""
 	_construction.auto_assign_worker(building)
-
 
 func get_max_workers(building) -> int:
 	"""Obtener el máximo de trabajadores actual (override o default)."""
@@ -226,11 +191,6 @@ func get_max_workers(building) -> int:
 		return building["max_workers_override"]
 	var data: Dictionary = building.data
 	return data.get("workers", 0)
-
-
-## ═══════════════════════════════════════════════════════════
-##  API — CONSTRUCCIÓN INSTANTÁNEA (legacy, camp)
-## ═══════════════════════════════════════════════════════════
 
 func place_building(btype: String, pos: Vector3) -> bool:
 	var data: Dictionary = BD.get_building(btype)
@@ -255,15 +215,13 @@ func place_building(btype: String, pos: Vector3) -> bool:
 	gm.game_notification.emit("🏗️ %s construido" % data.get("name", btype), "success")
 	return true
 
-
 func _register_building(btype: String, pos: Vector3) -> BuildingInstance:
 	var bdata: Dictionary = BD.get_building(btype)
 	var initial_stored: Dictionary = {"wood": 0, "stone": 0}
 	var data_storage: Dictionary = bdata.get("storage", {})
 	for key in data_storage:
-		if key == "food": continue  # "food" es key de cap, no tipo almacenable
+		if key == "food": continue
 		initial_stored[key] = 0
-	# Casas: asegurar key de agua en stored
 	if btype in ["hut", "house", "stone_house"]:
 		if not initial_stored.has("water"):
 			initial_stored["water"] = 0
@@ -275,12 +233,10 @@ func _register_building(btype: String, pos: Vector3) -> BuildingInstance:
 	building.active = true
 	building.stored = initial_stored
 
-	
 	var vis_node := BuildingVisuals.create_building_visual(btype, pos, bdata)
 	add_child(vis_node)
 	building.node = vis_node
 	
-	# Inicializar wall_hp para empalizadas
 	var whp: int = bdata.get("provides", {}).get("wall_hp", 0)
 	if whp > 0:
 		building.wall_hp = whp
@@ -292,9 +248,6 @@ func _register_building(btype: String, pos: Vector3) -> BuildingInstance:
 		print("[Build] 🏗️ %s construido en (%.0f, %.0f)" % [bdata.get("name", btype), pos.x, pos.z])
 	return building
 
-
-
-## Índice por tipo para O(1) lookups
 func _index_add(building) -> void:
 	var btype: String = building.type
 	if not _buildings_by_type.has(btype):
@@ -323,16 +276,13 @@ func add_stored_resource(building, res_type: String, amount: int) -> int:
 	var stored: Dictionary = building.stored
 	var storage_cap: Dictionary = building.data.get("storage", {})
 	
-	# Para comida: el cap es compartido entre TODOS los tipos de comida
 	var food_types: Array[String] = ResourceManager.FOOD_TYPES
 	
 	var max_cap: int
 	var current: int
 	
 	if res_type in food_types:
-		# Cap compartido: storage["food"] aplica a TODA la comida
 		max_cap = storage_cap.get("food", 0)
-		# Sumar TODA la comida en el edificio
 		current = 0
 		for ft in food_types:
 			current += stored.get(ft, 0)
@@ -359,11 +309,6 @@ func take_stored_resource(building, res_type: String, amount: int) -> int:
 	stored[res_type] = current - to_take
 	return to_take
 
-
-## ═══════════════════════════════════════════════════════════
-##  QUERIES (delegado a BuildingQueries helper)
-## ═══════════════════════════════════════════════════════════
-
 func get_site_needing_resources():
 	if not _construction: return {}
 	return _construction.get_site_needing_resources()
@@ -383,9 +328,6 @@ func get_construction_at(pos: Vector3, max_dist: float = 5.0): return _queries.g
 func get_all_buildings() -> Array: return _queries.get_all_buildings()
 func get_construction_sites() -> Array: return _queries.get_construction_sites()
 
-
-# ═══ DEMOLICIÓN ═══
-
 func demolish_building(building) -> bool:
 	"""Demoler un edificio. Devuelve 50% de recursos. No permite demoler camp."""
 	if building.is_empty(): return false
@@ -396,22 +338,18 @@ func demolish_building(building) -> bool:
 	var data: Dictionary = building.data
 	var gm = _gm
 	
-	# 1. Desasignar workers
 	var workers: Array = building.workers
 	for w in workers:
 		if is_instance_valid(w):
 			_unassign_single_worker(w)
 	building.workers = []
 	
-	# 2. Reubicar aldeanos que viven aquí
 	var vm_ref = _construction._vm if _construction else get_node_or_null("/root/Main/VillagerManager")
 	if vm_ref:
 		for v in vm_ref.villagers:
 			if not is_instance_valid(v) or not v.is_alive: continue
 			if v.home_ref == building:
-				# Si estaban durmiendo, hacerlos visibles
 				v._set_visible(true)
-				# Forzar salida de estado actual (puede ser SleepingState)
 				if v.current_state and v.current_state.has_method("exit"):
 					v.current_state.exit()
 				v.home_ref = null
@@ -420,10 +358,9 @@ func demolish_building(building) -> bool:
 				v.state = v.State.IDLE
 				v.current_state = _IdleStateClass.new(v)
 				v.current_state.enter()
-				# Buscar alternative housing
 				for b in placed_buildings:
 					if not b.active: continue
-					if b == building: continue  # No re-asignar al edificio demolido
+					if b == building: continue
 					if b.type in ["camp", "hut", "house", "stone_house"]:
 						var cap: int = b.data.get("provides", {}).get("housing", 0)
 						var occupants: Array = b.occupants
@@ -434,7 +371,6 @@ func demolish_building(building) -> bool:
 							b.occupants = occupants
 							break
 	
-	# 3. Soltar recursos ALMACENADOS como pilas en el suelo
 	var pos: Vector3 = building.position
 	var stored: Dictionary = building.stored
 	var dropped_str: String = ""
@@ -444,7 +380,6 @@ func demolish_building(building) -> bool:
 		_spawn_dropped_pile(pos, res_key, amount)
 		dropped_str += " %s×%d" % [res_key, amount]
 	
-	# 4. Devolver 50% de recursos de CONSTRUCCIÓN
 	var cost: Dictionary = data.get("cost", {})
 	var refund_str: String = ""
 	for res in cost:
@@ -453,21 +388,17 @@ func demolish_building(building) -> bool:
 			_spawn_dropped_pile(pos, res, refund)
 			refund_str += " %s×%d" % [res, refund]
 	
-	# 5. Destruir nodo visual
 	var visual: Node3D = building.node
 	if is_instance_valid(visual):
 		visual.queue_free()
 	
-	# 6. Marcar como inactivo y remover de la lista + índice
 	building.active = false
 	_index_remove(building)
 	placed_buildings.erase(building)
 	
-	# 7. Recalcular recursos globales
 	if gm:
 		gm.recalc_resources()
 	
-	# 8. Notificar
 	var icon: String = data.get("icon", "🏠")
 	var name_str: String = data.get("name", "Edificio")
 	var notify_parts: Array[String] = []
@@ -485,7 +416,6 @@ func demolish_building(building) -> bool:
 			btype, building.position, dropped_str, refund_str])
 	
 	return true
-
 
 func _spawn_dropped_pile(pos: Vector3, res_type: String, amount: int) -> void:
 	"""Crear pila de recursos en el suelo (al demoler edificio)."""
@@ -563,11 +493,7 @@ func _spawn_dropped_pile(pos: Vector3, res_type: String, amount: int) -> void:
 	
 	main_node.add_child(pile)
 	pile.set_meta("spawn_time", Time.get_ticks_msec() / 1000.0)
-	# Invalidar cache de pilas para que los villagers las detecten
 	VillagerWork.pile_version += 1
-
-
-# ═══ Serialización (delegada a BuildingSerializer) ═══
 
 func serialize() -> Dictionary: return _serializer.serialize()
 func deserialize(data: Dictionary) -> void: _serializer.deserialize(data)

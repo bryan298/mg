@@ -1,25 +1,14 @@
 class_name SmelterState
 extends VillagerState
-## ═══════════════════════════════════════════════════════════
-##  SmelterState — Fundidor (fundición / smelter)
-##  Ciclo con DOBLE INPUT (solo del almacén):
-##    1. Buscar almacén con iron_ore
-##    2. Caminar y recoger iron_ore
-##    3. Buscar almacén con charcoal
-##    4. Caminar y recoger charcoal
-##    5. Depositar materiales en fundición
-##    6. Si tiene ≥2 iron_ore + ≥1 charcoal → fundir → iron_ingot
-##    7. Repetir
-## ═══════════════════════════════════════════════════════════
 
 enum Phase {
-	SEARCH_STORAGE,     # Buscar almacén con material faltante
-	WALK_TO_STORAGE,    # Caminar al almacén
-	PICKUP_MATERIAL,    # Recoger material
-	WALK_TO_SMELTER,    # Volver a la fundición
-	DEPOSIT_MATERIAL,   # Depositar en fundición
-	SMELTING,           # Fundiendo (8s)
-	IDLE_AT_SMELTER,    # Esperando materiales
+	SEARCH_STORAGE,
+	WALK_TO_STORAGE,
+	PICKUP_MATERIAL,
+	WALK_TO_SMELTER,
+	DEPOSIT_MATERIAL,
+	SMELTING,
+	IDLE_AT_SMELTER,
 }
 
 var phase: Phase = Phase.SEARCH_STORAGE
@@ -27,7 +16,7 @@ var _craft_timer: float = 0.0
 var _idle_timer: float = 0.0
 var _walk_timer: float = 0.0
 var _target_storage = null
-var _fetch_type: String = ""  # Qué recurso estamos buscando
+var _fetch_type: String = ""
 var _alert_sent: bool = false
 
 const CRAFT_TIME: float = 8.0
@@ -35,7 +24,6 @@ const INPUT_IRON: int = 2
 const INPUT_CHARCOAL: int = 1
 const OUTPUT_INGOT: int = 1
 const WALK_TIMEOUT: float = 40.0
-
 
 func is_schedule_protected() -> bool: return false
 func is_long_duration() -> bool: return true
@@ -53,7 +41,6 @@ func get_state_name() -> String:
 
 func get_state_enum() -> int: return villager.State.IDLE
 
-
 func enter() -> void:
 	_craft_timer = 0.0
 	_idle_timer = 0.0
@@ -62,7 +49,6 @@ func enter() -> void:
 	_fetch_type = ""
 	_alert_sent = false
 
-	# Si lleva materiales, depositar primero
 	if villager.inventory.get("iron_ore", 0) > 0 or villager.inventory.get("charcoal", 0) > 0:
 		phase = Phase.WALK_TO_SMELTER
 		if villager.workplace_ref != null:
@@ -75,11 +61,9 @@ func enter() -> void:
 	else:
 		phase = Phase.SEARCH_STORAGE
 
-
 func exit() -> void:
 	# El inventario se PRESERVA — el aldeano conserva los recursos
 	_target_storage = null
-
 
 func physics_update(delta: float) -> VillagerState:
 	if villager.workplace_ref == null or not villager.workplace_ref.active:
@@ -97,9 +81,6 @@ func physics_update(delta: float) -> VillagerState:
 		Phase.IDLE_AT_SMELTER: return _phase_idle(delta)
 	return null
 
-
-# ═══ FASE 1: Buscar almacén con material ═══
-
 func _phase_search() -> VillagerState:
 	if _smelter_has_enough():
 		phase = Phase.SMELTING
@@ -107,18 +88,15 @@ func _phase_search() -> VillagerState:
 		villager._target_pos = villager.workplace_ref.position
 		return null
 
-	# Determinar qué necesitamos buscar
 	var smelter = villager.workplace_ref
 	var s_iron: int = smelter.stored.get("iron_ore", 0)
 	var s_char: int = smelter.stored.get("charcoal", 0)
 
-	# Priorizar hierro, luego carbón
 	if s_iron < INPUT_IRON:
 		_fetch_type = "iron_ore"
 	elif s_char < INPUT_CHARCOAL:
 		_fetch_type = "charcoal"
 	else:
-		# Ya tiene suficiente, fundir
 		phase = Phase.SMELTING
 		_craft_timer = 0.0
 		return null
@@ -144,9 +122,6 @@ func _phase_search() -> VillagerState:
 		villager._target_pos = villager.workplace_ref.position
 	return null
 
-
-# ═══ FASE 2: Caminar al almacén ═══
-
 func _phase_walk_to_storage(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
 	if not villager._is_resting_in_place:
@@ -160,9 +135,6 @@ func _phase_walk_to_storage(delta: float) -> VillagerState:
 	if villager._arrived():
 		phase = Phase.PICKUP_MATERIAL
 	return null
-
-
-# ═══ FASE 3: Recoger material ═══
 
 func _phase_pickup() -> VillagerState:
 	villager.velocity = Vector3.ZERO
@@ -193,9 +165,6 @@ func _phase_pickup() -> VillagerState:
 		phase = Phase.SEARCH_STORAGE
 	return null
 
-
-# ═══ FASE 4: Volver a fundición ═══
-
 func _phase_walk_to_smelter(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
 	if not villager._is_resting_in_place:
@@ -207,14 +176,10 @@ func _phase_walk_to_smelter(delta: float) -> VillagerState:
 		phase = Phase.DEPOSIT_MATERIAL
 	return null
 
-
-# ═══ FASE 5: Depositar materiales ═══
-
 func _phase_deposit() -> VillagerState:
 	villager.velocity = Vector3.ZERO
 	var smelter = villager.workplace_ref
 
-	# Depositar todo del inventario
 	for res in ["iron_ore", "charcoal"]:
 		var carried: int = villager.inventory.get(res, 0)
 		if carried > 0 and smelter != null:
@@ -226,18 +191,13 @@ func _phase_deposit() -> VillagerState:
 	if _smelter_has_enough():
 		phase = Phase.SMELTING
 		_craft_timer = 0.0
-		# Consumir materiales
 		var smelt_stored: Dictionary = smelter.stored
 		smelt_stored["iron_ore"] = smelt_stored.get("iron_ore", 0) - INPUT_IRON
 		smelt_stored["charcoal"] = smelt_stored.get("charcoal", 0) - INPUT_CHARCOAL
 		smelter.stored = smelt_stored
 	else:
-		# Necesita más material
 		phase = Phase.SEARCH_STORAGE
 	return null
-
-
-# ═══ FASE 6: Fundir (8 segundos) ═══
 
 func _phase_smelt(delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO
@@ -251,7 +211,6 @@ func _phase_smelt(delta: float) -> VillagerState:
 	if _craft_timer < effective_time:
 		return null
 
-	# ¡Lingote producido!
 	var gm = villager._gm
 	var smelter = villager.workplace_ref
 
@@ -268,7 +227,6 @@ func _phase_smelt(delta: float) -> VillagerState:
 			"🫕 %s fundió +%d lingote de hierro" % [villager.villager_name, OUTPUT_INGOT],
 			"info")
 
-	# Siguiente ciclo
 	if _smelter_has_enough():
 		phase = Phase.SMELTING
 		_craft_timer = 0.0
@@ -281,9 +239,6 @@ func _phase_smelt(delta: float) -> VillagerState:
 		phase = Phase.SEARCH_STORAGE
 	return null
 
-
-# ═══ FASE 7: Esperar ═══
-
 func _phase_idle(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED * 0.5)
 	if villager._arrived():
@@ -295,14 +250,10 @@ func _phase_idle(delta: float) -> VillagerState:
 		phase = Phase.SEARCH_STORAGE
 	return null
 
-
-# ═══ HELPERS ═══
-
 func _smelter_has_enough() -> bool:
 	if villager.workplace_ref == null: return false
 	var s: Dictionary = villager.workplace_ref.stored
 	return s.get("iron_ore", 0) >= INPUT_IRON and s.get("charcoal", 0) >= INPUT_CHARCOAL
-
 
 func _find_storehouse_with(res_type: String):
 	"""Buscar almacén (storehouse) más cercano con el recurso. SOLO storehouse."""

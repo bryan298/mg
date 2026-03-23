@@ -6,7 +6,6 @@ func get_state_enum() -> int: return villager.State.DEPOSITING
 
 func enter() -> void:
 	villager.velocity = Vector3.ZERO
-	# forzar un timer máximo razonable para depositar
 	if villager.state_timer > 2.0 or villager.state_timer <= 0.0:
 		villager.state_timer = 1.5
 
@@ -14,10 +13,8 @@ func physics_update(_delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO
 	if villager.state_timer <= 0.0:
 		villager._deposit_inventory()
-		# reconectar TODOS los tipos de trabajador, no solo leñador/recolector
 		var wp_valid: bool = villager.workplace_ref != null and villager.workplace_ref.active
 		if wp_valid:
-			# L-04: usar JobRegistry para reconectar al trabajo automáticamente
 			var work_state: VillagerState = JobRegistry.create_work_state(villager.job, villager)
 			if work_state:
 				return work_state

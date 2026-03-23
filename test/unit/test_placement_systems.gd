@@ -1,11 +1,4 @@
 extends GutTest
-## ═══════════════════════════════════════════════════════════
-##  test_build_placement.gd companion — Tests del sistema BuildPlacement
-##  Verifica constantes, scripts de placement, y NavMesh config
-## ═══════════════════════════════════════════════════════════
-
-
-# ═══ BUILD PLACEMENT CONSTANTS — REAL ═══
 
 func test_build_placement_script_exists() -> void:
 	var script = load("res://scripts/buildings/BuildPlacement.gd")
@@ -39,12 +32,6 @@ func test_road_offset() -> void:
 	assert_eq(BuildPlacement.ROAD_OFFSET, 2.5,
 		"Offset del edificio al camino = 2.5u")
 
-
-
-
-
-# ═══ ORDERED TASK STATE — REAL ═══
-
 func test_ordered_task_state_exists() -> void:
 	var script = load("res://scripts/entities/villagers/states/OrderedTaskState.gd")
 	assert_not_null(script)
@@ -67,9 +54,6 @@ func test_ordered_task_mine_slower_than_gather() -> void:
 	assert_gt(OrderedTaskState.MINE_TIME, OrderedTaskState.GATHER_TIME,
 		"Minar debe ser más lento que recolectar")
 
-
-# ═══ WORKER STATE — REAL ═══
-
 func test_worker_state_exists() -> void:
 	var script = load("res://scripts/entities/villagers/states/WorkerState.gd")
 	assert_not_null(script)
@@ -85,15 +69,9 @@ func test_worker_phase_enum() -> void:
 func test_worker_phase_count() -> void:
 	assert_eq(WorkerState.Phase.size(), 6)
 
-
-# ═══ PLOT PLACEMENT — REAL ═══
-
 func test_plot_placement_script_exists() -> void:
 	var script = load("res://scripts/buildings/PlotPlacement.gd")
 	assert_not_null(script)
-
-
-# ═══ BUILDING MANAGER — REAL ═══
 
 func test_building_manager_script_exists() -> void:
 	var script = load("res://scripts/buildings/BuildingManager3D.gd")
@@ -103,21 +81,15 @@ func test_construction_manager_script_exists() -> void:
 	var script = load("res://scripts/buildings/ConstructionManager.gd")
 	assert_not_null(script)
 
-
-# ═══ BALANCE: BUILD DISTANCES — REAL ═══
-
 func test_build_dist_covers_reasonable_area() -> void:
-	# 45u radius = ~6,362 sq units of buildable area
 	var area: float = PI * BuildPlacement.MAX_BUILD_DIST * BuildPlacement.MAX_BUILD_DIST
 	assert_gt(area, 5000.0, "Área de construcción > 5000 u²")
 	assert_lt(area, 10000.0, "Área de construcción < 10000 u² (no infinita)")
 
 func test_min_dist_prevents_overlap() -> void:
-	# Los edificios más pequeños (hut) necesitan ~2u radio
 	assert_gte(BuildPlacement.MIN_DIST_BUILDINGS, 3.0,
 		"Distancia mínima debe prevenir overlap visual")
 
 func test_max_slope_allows_gentle_hills() -> void:
-	# 3u de diferencia en 1.5u horizontal = pendiente pronunciada pero jugable
 	assert_gte(BuildPlacement.MAX_SLOPE, 2.0, "Debe permitir colinas suaves")
 	assert_lte(BuildPlacement.MAX_SLOPE, 5.0, "No debe permitir acantilados")

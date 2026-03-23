@@ -1,38 +1,22 @@
 class_name CropDatabase
 extends RefCounted
-## ═══════════════════════════════════════════════════════════
-##  CropDatabase.gd — Catálogo data-driven de cultivos
-##  Para agregar un nuevo cultivo: solo agregar una entrada aquí.
-##  NO se necesita tocar ningún otro archivo.
-##
-##  Diseño: Farthest Frontier style — cada cultivo tiene temporadas
-##  válidas, tiempos de crecimiento, y rendimiento base.
-## ═══════════════════════════════════════════════════════════
 
-## Categorías de rotación (alternar categorías da bonus)
 const ROTATION_GRAIN: String = "grain"
 const ROTATION_ROOT: String = "root"
 const ROTATION_LEAFY: String = "leafy"
 const ROTATION_FRUIT: String = "fruit"
 
-## Bonus de rotación: si el cultivo anterior era de categoría diferente
-const ROTATION_BONUS: float = 0.15  # +15% rendimiento
+const ROTATION_BONUS: float = 0.15
 
-## Penalización de monocultivo: si se repite la misma categoría
-const MONOCULTURE_PENALTY: float = 0.20  # -20% rendimiento
-
-## ═══ CATÁLOGO DE CULTIVOS ═══
-## Temporadas: 0=SPRING, 1=SUMMER, 2=AUTUMN, 3=WINTER (mapea a GameManager3D.Season)
-## grow_days es INT — NUNCA float (previene off-by-one en ticks diarios)
-## food_type mapea a FoodDatabase3D keys existentes
+const MONOCULTURE_PENALTY: float = 0.20
 
 const CROPS: Dictionary = {
 	"wheat": {
 		"name": "Trigo",
 		"icon": "🌾",
 		"rotation_category": ROTATION_GRAIN,
-		"seasons": [0, 1],             # SPRING, SUMMER
-		"season_bonus": {0: 1.0, 1: 0.85},  # Primavera ideal, verano menos
+		"seasons": [0, 1],
+		"season_bonus": {0: 1.0, 1: 0.85},
 		"grow_days": 3,
 		"yield_min": 3,
 		"yield_max": 5,
@@ -41,7 +25,7 @@ const CROPS: Dictionary = {
 		"rot_days": 3,
 		"fertility_cost": 8,
 		"seed_cost": 1,
-		"pest_chance": 0.06,           # 6% diario de plaga/enfermedad
+		"pest_chance": 0.06,
 		"description": "Cereal básico. Se convierte en pan.",
 		"color_seedling": Color(0.3, 0.55, 0.2),
 		"color_growing":  Color(0.25, 0.6, 0.15),
@@ -53,8 +37,8 @@ const CROPS: Dictionary = {
 		"name": "Zanahoria",
 		"icon": "🥕",
 		"rotation_category": ROTATION_ROOT,
-		"seasons": [0, 1, 2],          # SPRING, SUMMER, AUTUMN
-		"season_bonus": {0: 1.0, 1: 0.9, 2: 0.8},  # Primavera ideal
+		"seasons": [0, 1, 2],
+		"season_bonus": {0: 1.0, 1: 0.9, 2: 0.8},
 		"grow_days": 2,
 		"yield_min": 2,
 		"yield_max": 4,
@@ -63,7 +47,7 @@ const CROPS: Dictionary = {
 		"rot_days": 4,
 		"fertility_cost": 5,
 		"seed_cost": 1,
-		"pest_chance": 0.05,           # 5% diario — resistente
+		"pest_chance": 0.05,
 		"description": "Raíz nutritiva. Crece rápido.",
 		"color_seedling": Color(0.2, 0.5, 0.15),
 		"color_growing":  Color(0.15, 0.55, 0.1),
@@ -75,8 +59,8 @@ const CROPS: Dictionary = {
 		"name": "Repollo",
 		"icon": "🥬",
 		"rotation_category": ROTATION_LEAFY,
-		"seasons": [0, 2],             # SPRING, AUTUMN
-		"season_bonus": {0: 1.0, 2: 0.85},  # Primavera ideal
+		"seasons": [0, 2],
+		"season_bonus": {0: 1.0, 2: 0.85},
 		"grow_days": 2,
 		"yield_min": 2,
 		"yield_max": 4,
@@ -85,7 +69,7 @@ const CROPS: Dictionary = {
 		"rot_days": 5,
 		"fertility_cost": 6,
 		"seed_cost": 1,
-		"pest_chance": 0.08,           # 8% diario — vulnerable a plagas
+		"pest_chance": 0.08,
 		"description": "Hortaliza de hoja. Ideal para estofado.",
 		"color_seedling": Color(0.25, 0.5, 0.2),
 		"color_growing":  Color(0.2, 0.6, 0.25),
@@ -97,8 +81,8 @@ const CROPS: Dictionary = {
 		"name": "Calabaza",
 		"icon": "🎃",
 		"rotation_category": ROTATION_FRUIT,
-		"seasons": [1, 2],             # SUMMER, AUTUMN
-		"season_bonus": {1: 1.0, 2: 0.9},   # Verano ideal
+		"seasons": [1, 2],
+		"season_bonus": {1: 1.0, 2: 0.9},
 		"grow_days": 4,
 		"yield_min": 1,
 		"yield_max": 2,
@@ -107,7 +91,7 @@ const CROPS: Dictionary = {
 		"rot_days": 6,
 		"fertility_cost": 10,
 		"seed_cost": 1,
-		"pest_chance": 0.04,           # 4% diario — resistente
+		"pest_chance": 0.04,
 		"description": "Fruto grande. Tarda en crecer pero rinde mucho.",
 		"color_seedling": Color(0.2, 0.45, 0.15),
 		"color_growing":  Color(0.3, 0.55, 0.1),
@@ -117,16 +101,12 @@ const CROPS: Dictionary = {
 	},
 }
 
-## Inventario inicial de semillas (al empezar una nueva partida)
 const STARTING_SEEDS: Dictionary = {
 	"wheat": 12,
 	"carrot": 12,
 	"cabbage": 8,
 	"pumpkin": 4,
 }
-
-
-## ═══ API PÚBLICA ═══
 
 static func get_crop(crop_id: String) -> Dictionary:
 	return CROPS.get(crop_id, {})
@@ -160,10 +140,9 @@ static func calculate_rotation_bonus(current_category: String, previous_category
 	Retorna: 1.15 (rotación), 0.80/0.60/0.40/0.20 (monocultivo acumulativo).
 	monoculture_count = veces consecutivas que YA se repitió esta categoría."""
 	if previous_category.is_empty():
-		return 1.0  # Primera siembra, sin bonus ni penalización
+		return 1.0
 	if current_category != previous_category:
-		return 1.0 + ROTATION_BONUS  # +15% por rotar
-	# Monocultivo: -20% acumulativo (count+1 porque count=0 es la primera repetición)
+		return 1.0 + ROTATION_BONUS
 	var penalty: float = MONOCULTURE_PENALTY * (monoculture_count + 1)
 	return maxf(0.2, 1.0 - penalty)
 
@@ -172,7 +151,6 @@ static func is_valid_season(crop_id: String, season: int) -> bool:
 	if crop.is_empty(): return false
 	return season in crop.get("seasons", [])
 
-
 static func get_season_bonus(crop_id: String, season: int) -> float:
 	"""Multiplicador de rendimiento según estación.
 	Estación ideal = 1.0, suboptimal = 0.8-0.9."""
@@ -180,7 +158,6 @@ static func get_season_bonus(crop_id: String, season: int) -> float:
 	if crop.is_empty(): return 1.0
 	var bonuses: Dictionary = crop.get("season_bonus", {})
 	return bonuses.get(season, 0.8)
-
 
 static func get_pest_chance(crop_id: String) -> float:
 	"""Probabilidad diaria de plaga/enfermedad (0.0-1.0)."""

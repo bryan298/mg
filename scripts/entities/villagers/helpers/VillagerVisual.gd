@@ -1,19 +1,14 @@
 class_name VillagerVisual
 extends RefCounted
-## ═══════════════════════════════════════════════════════════
-##  VillagerVisual.gd — Visual, animación y UI del aldeano
-## ═══════════════════════════════════════════════════════════
 
-var v: Villager3D # Referencia al villager (tipado para autocompletado)
+var v: Villager3D
 
 const _RESOURCE_ICONS: Dictionary = {"wood": "🪵", "stone": "🪨", "berries": "🫐", "food": "🍖"}
 
-# Cache estático para no llamar load() por cada aldeano
 static var _model_cache: Dictionary = {}
 
 func _init(villager: Villager3D) -> void:
 	v = villager
-
 
 func set_visible(vis: bool) -> void:
 	if v._model: v._model.visible = vis
@@ -21,9 +16,7 @@ func set_visible(vis: bool) -> void:
 	var col = v.get_node_or_null("CollisionShape3D")
 	if col: col.disabled = not vis
 
-
 func build_visual() -> void:
-	# Limpiar modelo anterior si existe (para rebuilds en save/load)
 	if v._model and is_instance_valid(v._model):
 		v._model.queue_free()
 		v._model = null
@@ -36,7 +29,6 @@ func build_visual() -> void:
 		old_col.queue_free()
 	
 	var model_path: String = v.VILLAGER_MODEL_FEMALE if v.gender == "female" else v.VILLAGER_MODEL_MALE
-	# Usar cache estático
 	if not _model_cache.has(model_path):
 		_model_cache[model_path] = load(model_path)
 	var packed = _model_cache[model_path]
@@ -74,7 +66,6 @@ func build_visual() -> void:
 	
 	_add_label_and_collision()
 
-
 func _find_anim_player(node: Node) -> AnimationPlayer:
 	if node is AnimationPlayer:
 		return node
@@ -83,14 +74,12 @@ func _find_anim_player(node: Node) -> AnimationPlayer:
 		if found: return found
 	return null
 
-
 func _play_animation(anim_name: String) -> void:
 	if not v._anim_player: return
 	if v._current_anim == anim_name: return
 	if v._anim_player.has_animation(anim_name):
 		v._anim_player.play(anim_name)
 		v._current_anim = anim_name
-
 
 func _add_label_and_collision() -> void:
 	var col := CollisionShape3D.new()
@@ -101,7 +90,6 @@ func _add_label_and_collision() -> void:
 	col.position.y = 0.3
 	v.add_child(col)
 	
-	# Crear Label3D para el nombre del aldeano
 	var lbl := Label3D.new()
 	lbl.name = "NameLabel"
 	lbl.text = v.villager_name
@@ -116,17 +104,14 @@ func _add_label_and_collision() -> void:
 	v.add_child(lbl)
 	v._name_label = lbl
 
-
 func attach_axe() -> void:
 	"""Crear hacha procedural y adjuntarla al modelo del leñador."""
 	if not v._model: return
-	# Evitar duplicar
 	if v._model.get_node_or_null("LumberjackAxe"): return
 	
 	var axe := Node3D.new()
 	axe.name = "LumberjackAxe"
 	
-	# Mango (cilindro delgado de madera)
 	var handle := MeshInstance3D.new()
 	var h_mesh := CylinderMesh.new()
 	h_mesh.top_radius = 0.008
@@ -138,7 +123,6 @@ func attach_axe() -> void:
 	handle.material_override = h_mat
 	axe.add_child(handle)
 	
-	# Hoja del hacha (box plano metálico)
 	var blade := MeshInstance3D.new()
 	var b_mesh := BoxMesh.new()
 	b_mesh.size = Vector3(0.1, 0.08, 0.02)
@@ -150,11 +134,9 @@ func attach_axe() -> void:
 	blade.material_override = b_mat
 	axe.add_child(blade)
 	
-	# Posicionar en la mano derecha (offset aproximado del modelo)
 	axe.position = Vector3(0.15, 0.35, 0.0)
-	axe.rotation.z = -0.3 # Inclinada en la mano
+	axe.rotation.z = -0.3
 	v._model.add_child(axe)
-
 
 func detach_axe() -> void:
 	"""Quitar el hacha si cambió de trabajo."""
@@ -162,7 +144,6 @@ func detach_axe() -> void:
 	var axe = v._model.get_node_or_null("LumberjackAxe")
 	if axe:
 		axe.queue_free()
-
 
 func attach_bow() -> void:
 	"""Crear arco procedural y adjuntarlo al modelo del vigía."""
@@ -172,7 +153,6 @@ func attach_bow() -> void:
 	var bow := Node3D.new()
 	bow.name = "WatchmanBow"
 	
-	# Cuerpo del arco (cilindro curvado)
 	var bow_body := MeshInstance3D.new()
 	var b_mesh := CylinderMesh.new()
 	b_mesh.top_radius = 0.008
@@ -183,10 +163,9 @@ func attach_bow() -> void:
 	var b_mat := StandardMaterial3D.new()
 	b_mat.albedo_color = Color(0.5, 0.35, 0.18)
 	bow_body.material_override = b_mat
-	bow_body.rotation.z = 0.15  # Ligeramente curvado
+	bow_body.rotation.z = 0.15
 	bow.add_child(bow_body)
 	
-	# Cuerda (cilindro muy fino)
 	var string := MeshInstance3D.new()
 	var s_mesh := CylinderMesh.new()
 	s_mesh.top_radius = 0.002
@@ -197,14 +176,12 @@ func attach_bow() -> void:
 	var s_mat := StandardMaterial3D.new()
 	s_mat.albedo_color = Color(0.85, 0.8, 0.7)
 	string.material_override = s_mat
-	string.position.z = -0.02  # Ligeramente detrás del arco
+	string.position.z = -0.02
 	bow.add_child(string)
 	
-	# Posicionar en la mano izquierda
 	bow.position = Vector3(-0.15, 0.4, 0.05)
 	bow.rotation.z = 0.3
 	v._model.add_child(bow)
-
 
 func detach_bow() -> void:
 	"""Quitar el arco."""
@@ -213,12 +190,10 @@ func detach_bow() -> void:
 	if bow:
 		bow.queue_free()
 
-
 func update_animation(delta: float) -> void:
 	if not v._model: return
 	var spd: float = Vector2(v.velocity.x, v.velocity.z).length()
 	
-	# Rotar hacia dirección de movimiento
 	if spd > 0.1:
 		var dir: Vector3 = v.velocity.normalized()
 		if dir.length_squared() > 0.01:
@@ -227,16 +202,13 @@ func update_animation(delta: float) -> void:
 	v._model.rotation.z = 0
 	v._model.position.y = 0.0
 	
-	# ── Carga de Inventario "Física" Dinámica ──
 	var anim_speed: float = 1.0
 	
-	# Penalización si lleva carga o está herido
 	if v.state == Villager3D.State.HAULING_TO_SITE:
-		anim_speed = 0.7 # Animación más pesada
+		anim_speed = 0.7
 	elif v.state in [Villager3D.State.GATHERING_PICKUP, Villager3D.State.LUMBERJACK_CHOP, Villager3D.State.CONSTRUCTING]:
 		anim_speed = 0.9
 		
-	# Afectar por cansancio/salud general
 	anim_speed *= clampf(v.needs.get_speed_multiplier(), 0.5, 1.2)
 	
 	match v.state:
@@ -249,12 +221,12 @@ func update_animation(delta: float) -> void:
 		v.State.GATHERING_PICKUP, v.State.DEPOSITING:
 			_play_animation("Pickup")
 		v.State.LUMBERJACK_CHOP, v.State.CONSTRUCTING:
-			_play_animation("Chop") # Reutilizar animación de talar como martillar
+			_play_animation("Chop")
 		_:
 			if spd > 0.1:
 				if v.state == v.State.FLEEING_WOLF:
 					_play_animation("Run")
-					anim_speed = maxf(anim_speed, 1.2) # Adrenalina
+					anim_speed = maxf(anim_speed, 1.2)
 				else:
 					_play_animation("Walk")
 			else:
@@ -264,10 +236,8 @@ func update_animation(delta: float) -> void:
 	if v._anim_player:
 		v._anim_player.speed_scale = anim_speed
 	
-	# Inventario label + indicadores de necesidades
 	if v._name_label:
 		var status_icons: String = ""
-		# Mostrar iconos de necesidades urgentes
 		if v.needs:
 			if v.needs.hunger < 20.0: status_icons += "🍖"
 			if v.needs.thirst < 15.0: status_icons += "💧"

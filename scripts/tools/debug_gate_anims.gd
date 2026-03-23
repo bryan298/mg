@@ -1,5 +1,4 @@
 extends SceneTree
-## Diagnóstico: qué contiene palisade_gate.glb
 
 func _init():
 	var path = "res://assets/buildings/palisade_gate.glb"
@@ -19,7 +18,6 @@ func _init():
 	print("Nodo raíz: %s (%s)" % [instance.name, instance.get_class()])
 	_print_tree(instance, 0)
 	
-	# Buscar AnimationPlayer
 	var anim_player = _find_anim(instance)
 	if anim_player:
 		print("\n✅ AnimationPlayer encontrado: %s" % anim_player.name)

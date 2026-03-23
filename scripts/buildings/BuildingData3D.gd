@@ -1,7 +1,4 @@
 class_name BuildingData3D
-## ═══════════════════════════════════════════════════════════
-##  BuildingData3D.gd — Catálogo de edificios
-## ═══════════════════════════════════════════════════════════
 
 const CATALOG: Dictionary = {
 	"camp": {

@@ -9,7 +9,7 @@ func get_state_enum() -> int: return villager.State.FETCHING_FOOD
 func needs_road_routing() -> bool: return true
 
 func exit() -> void:
-	if not _ate and villager._food:  # M-15: null check
+	if not _ate and villager._food:
 		villager._food.unreserve_home_ration()
 		if villager.AI_DEBUG:
 			print("[🍽️ %s] FETCH_FOOD exit sin comer → unreserve ration" % villager.villager_name)

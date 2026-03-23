@@ -1,31 +1,24 @@
 class_name VillagerWork
 extends RefCounted
-## ═══════════════════════════════════════════════════════════
-##  VillagerWork.gd — Lógica de trabajo: leñador, recolección, inventario
-## ═══════════════════════════════════════════════════════════
 
 const _FoodDB = preload("res://scripts/food/FoodDatabase3D.gd")
 
 var FOOD_TYPES: Array[String]:
 	get: return ResourceManager.FOOD_TYPES
 
-var v: Villager3D # Referencia al villager (tipado para autocompletado)
+var v: Villager3D
 
-# Cache de pilas de recursos (evita get_nodes_in_group cada llamada)
 var _cached_piles: Array = []
 var _pile_cache_timer: float = 0.0
-const PILE_CACHE_TTL: float = 1.5 # Segundos de vida del cache
+const PILE_CACHE_TTL: float = 1.5
 
-# Versión global para invalidar cache cuando se crean pilas nuevas
 static var pile_version: int = 0
 var _pile_version_local: int = -1
 
-# Cache estático de modelos de pilas (evita load() síncrono cada vez)
 static var _model_cache: Dictionary = {}
 
 func _init(villager: Villager3D) -> void:
 	v = villager
-	# Cargar modelos de pilas una sola vez
 	if _model_cache.is_empty():
 		var wood_path: String = "res://assets/resources/wood_pile.glb"
 		var stone_path: String = "res://assets/resources/stone_pile.glb"
@@ -37,25 +30,19 @@ func _init(villager: Villager3D) -> void:
 func _get_piles() -> Array:
 	"""Obtener pilas cacheadas. Refresca cada 1.5s o si se crearon pilas nuevas."""
 	var now: float = Time.get_ticks_msec() / 1000.0
-	# Invalidar cache si la versión global cambió
 	if _pile_version_local != VillagerWork.pile_version:
 		_pile_version_local = VillagerWork.pile_version
-		_pile_cache_timer = 0.0 # Forzar refresh
+		_pile_cache_timer = 0.0
 	if now - _pile_cache_timer > PILE_CACHE_TTL:
 		_pile_cache_timer = now
 		if v.is_inside_tree():
 			_cached_piles = v.get_tree().get_nodes_in_group("resource_piles")
-			# Filtrar una vez al refrescar, no en cada acceso
 			_cached_piles = _cached_piles.filter(func(p): return is_instance_valid(p))
 		else:
 			_cached_piles = []
-	# Filtrar pilas inválidas en cada acceso para seguridad con cache compartido (H-08)
 	if not _cached_piles.is_empty() and not is_instance_valid(_cached_piles[0]):
 		_cached_piles = _cached_piles.filter(func(p): return is_instance_valid(p))
 	return _cached_piles
-
-
-# ═══ LEÑADOR ═══
 
 func find_tree_to_chop() -> void:
 	"""Busca el árbol más cercano y setea _target_tree_idx / _target_pos.
@@ -75,7 +62,6 @@ func find_tree_to_chop() -> void:
 	if v._world:
 		v._target_pos.y = v._world.get_height(v._target_pos.x, v._target_pos.z)
 
-
 func fell_tree() -> void:
 	var tree_pos: Vector3 = v._target_pos
 	
@@ -91,8 +77,6 @@ func fell_tree() -> void:
 	var gm = v._gm
 	if gm: gm.game_notification.emit(
 		"🪓 %s taló un árbol (+%d 🪵 en el suelo)" % [v.villager_name, amount], "info")
-	# LumberjackState maneja la transición de fase — no setear v.state aquí
-
 
 func spawn_resource_pile(pos: Vector3, res_type: String, amount: int) -> void:
 	if amount <= 0: return
@@ -127,7 +111,6 @@ func spawn_resource_pile(pos: Vector3, res_type: String, amount: int) -> void:
 	pile.set_meta("resource_amount", amount)
 	pile.set_meta("pile_icon", icon)
 	
-	# Usar _model_cache estático en vez de load() cada vez
 	var packed: PackedScene = _model_cache.get(res_type, null)
 	if packed:
 		var model: Node3D = packed.instantiate()
@@ -160,7 +143,6 @@ func spawn_resource_pile(pos: Vector3, res_type: String, amount: int) -> void:
 	pile.set_meta("spawn_time", Time.get_ticks_msec() / 1000.0)
 	VillagerWork.pile_version += 1
 
-
 func find_tree_pos() -> Vector3:
 	var tm = v._tm
 	if not tm: return Vector3.ZERO
@@ -169,14 +151,10 @@ func find_tree_pos() -> Vector3:
 	v._target_tree_idx = idx
 	return tm.get_tree_position(idx)
 
-
-# ═══ RECOLECCIÓN ═══
-
 func pickup_ground_resources() -> void:
 	"""Recoger recursos de pilas del suelo."""
 	if not v.is_inside_tree(): return
 	
-	# Priorizar la pila reservada (la que el aldeano caminó a buscar)
 	var target_pile: Node3D = null
 	if v.has_meta("_reserved_pile"):
 		var reserved = v.get_meta("_reserved_pile", null)
@@ -185,7 +163,6 @@ func pickup_ground_resources() -> void:
 			if d <= 5.0 and reserved.get_meta("resource_amount", 0) > 0:
 				target_pile = reserved
 	
-	# Si no tiene reservada o está muy lejos, buscar la más cercana
 	if not target_pile:
 		var piles = _get_piles()
 		var best_dist: float = 5.0
@@ -213,7 +190,6 @@ func pickup_ground_resources() -> void:
 	var remaining: int = pile_amount - take
 	target_pile.set_meta("resource_amount", remaining)
 	
-	# Siempre actualizar el label visual
 	var lbl = target_pile.get_node_or_null("Label")
 	if lbl and is_instance_valid(lbl):
 		var icon: String = target_pile.get_meta("pile_icon", "📦")
@@ -221,9 +197,7 @@ func pickup_ground_resources() -> void:
 	
 	if remaining <= 0:
 		target_pile.queue_free()
-		# Invalidar cache para que nadie más intente esta pila
 		VillagerWork.pile_version += 1
-
 
 func deposit_inventory() -> void:
 	"""Depositar inventario en edificios via gm.add_resource().
@@ -244,7 +218,6 @@ func deposit_inventory() -> void:
 		else:
 			overflow[res] = amount
 	
-	# Notificación de lo depositado
 	var summary: String = ""
 	for res in v.inventory:
 		var deposited: int = v.inventory[res] - overflow.get(res, 0)
@@ -256,7 +229,6 @@ func deposit_inventory() -> void:
 	
 	v.inventory.clear()
 	
-	# Spawnear en suelo lo que no cupo en NINGÚN edificio
 	for res_id in overflow:
 		var leftover_amount: int = overflow[res_id]
 		if leftover_amount > 0:
@@ -274,7 +246,6 @@ func _has_storage_space(res_type: String) -> bool:
 	var cap: int = gm.get_storage_cap(res_type)
 	return current < cap
 
-
 func has_ground_resources_nearby() -> bool:
 	if not v.is_inside_tree(): return false
 	var piles = _get_piles()
@@ -282,13 +253,11 @@ func has_ground_resources_nearby() -> bool:
 		if not is_instance_valid(child): continue
 		var amount: int = child.get_meta("resource_amount", 0)
 		if amount <= 0: continue
-		# SIEMPRE verificar si hay espacio para este tipo de recurso
 		var pile_type: String = child.get_meta("resource_type", "")
 		if not _has_storage_space(pile_type): continue
 		if v.global_position.distance_to(child.global_position) <= 5.0:
 			return true
 	return false
-
 
 func has_ground_food_nearby() -> bool:
 	"""¿Hay pilas de COMIDA en el suelo dentro de 30m?"""
@@ -305,7 +274,6 @@ func has_ground_food_nearby() -> bool:
 			return true
 	return false
 
-
 func find_nearest_ground_pile() -> Vector3:
 	if not v.is_inside_tree(): return Vector3.ZERO
 	var best_pos: Vector3 = Vector3.ZERO
@@ -320,12 +288,10 @@ func find_nearest_ground_pile() -> Vector3:
 		if amount <= 0:
 			continue
 		
-		# SIEMPRE verificar espacio real para este recurso
 		var pile_type: String = child.get_meta("resource_type", "")
 		if not _has_storage_space(pile_type):
 			continue
 		
-		# Skip pilas reservadas por otro aldeano (con timeout de 30s)
 		var reserved_by = child.get_meta("reserved_by", 0)
 		if reserved_by != 0 and reserved_by != v.get_instance_id():
 			var reserved_time: float = child.get_meta("reserved_time", 0.0)
@@ -338,13 +304,11 @@ func find_nearest_ground_pile() -> Vector3:
 			best_pos = child.global_position
 			best_pile = child
 	
-	# Reservar la pila elegida
 	if best_pile:
 		best_pile.set_meta("reserved_by", v.get_instance_id())
 		best_pile.set_meta("reserved_time", now)
 		v.set_meta("_reserved_pile", best_pile)
 	return best_pos
-
 
 func unreserve_pile() -> void:
 	"""Liberar reserva de pila (llamar al cambiar de estado o al recoger)."""
@@ -356,7 +320,6 @@ func unreserve_pile() -> void:
 			if reserved_by == v.get_instance_id():
 				pile.set_meta("reserved_by", 0)
 	v.remove_meta("_reserved_pile")
-
 
 func spawn_food_pile(pos: Vector3, food_id: String, amount: int) -> void:
 	"""Crear una pila de comida en el suelo (cuando el almacén está lleno)."""
@@ -376,7 +339,6 @@ func spawn_food_pile(pos: Vector3, food_id: String, amount: int) -> void:
 	pile.set_meta("resource_amount", amount)
 	pile.set_meta("pile_icon", icon)
 	
-	# Visual: mesh simple para la pila de comida
 	var mesh_inst := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.25, 0.12, 0.2)
@@ -399,17 +361,13 @@ func spawn_food_pile(pos: Vector3, food_id: String, amount: int) -> void:
 	pile.add_child(lbl)
 	
 	main_node.add_child(pile)
-	# Agregar tiempo de spawn para limpieza TTL
 	pile.set_meta("spawn_time", Time.get_ticks_msec() / 1000.0)
-	# Incrementar versión global para invalidar caches
 	VillagerWork.pile_version += 1
-
 
 func has_inventory() -> bool:
 	for key in v.inventory:
 		if v.inventory[key] > 0: return true
 	return false
-
 
 func get_inventory_total() -> int:
 	var total: int = 0

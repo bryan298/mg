@@ -1,11 +1,4 @@
 extends GutTest
-## ═══════════════════════════════════════════════════════════
-##  test_villager_needs.gd — Tests REALES del sistema de necesidades
-##  Trait enum, VillagerNeeds3D C++ extension, food system real
-## ═══════════════════════════════════════════════════════════
-
-
-# ═══ TRAIT ENUM — REAL ═══
 
 func test_trait_values() -> void:
 	assert_eq(VillagerNeeds3D.Trait.NORMAL, 0)
@@ -32,15 +25,9 @@ func test_trait_names_match_expected() -> void:
 	for name in expected:
 		assert_has(actual, name, "Trait '%s' debe existir" % name)
 
-
-# ═══ VILLAGER NEEDS3D — INSTANCIA REAL ═══
-
 func test_can_create_needs_instance() -> void:
 	var needs: VillagerNeeds3D = VillagerNeeds3D.new()
 	assert_not_null(needs, "VillagerNeeds3D.new() debe funcionar")
-
-
-# ═══ FOOD TYPES — DE ResourceManager REAL ═══
 
 func test_food_types_exist() -> void:
 	assert_gt(ResourceManager.FOOD_TYPES.size(), 0,
@@ -54,9 +41,6 @@ func test_food_types_include_cooked_meat() -> void:
 	assert_has(ResourceManager.FOOD_TYPES, "cooked_meat",
 		"cooked_meat debe ser un tipo de comida")
 
-
-# ═══ RESOURCE SCRIPTS — REAL ═══
-
 func test_resource_manager_script_exists() -> void:
 	var rm_script = load("res://scripts/autoload/ResourceManager.gd")
 	assert_not_null(rm_script, "ResourceManager.gd debe existir")
@@ -64,9 +48,6 @@ func test_resource_manager_script_exists() -> void:
 func test_food_database_exists() -> void:
 	var fd_script = load("res://scripts/food/FoodDatabase3D.gd")
 	assert_not_null(fd_script, "FoodDatabase3D.gd debe existir")
-
-
-# ═══ FOOD DATABASE — DATOS REALES ═══
 
 func test_food_database_has_entries() -> void:
 	assert_gt(FoodDatabase3D.FOODS.size(), 0,
@@ -98,8 +79,6 @@ func test_food_database_entries_have_category() -> void:
 			"'%s' category '%s' debe ser válida" % [food_key, food["category"]])
 
 func test_food_types_in_database() -> void:
-	# Verificar que FOOD_TYPES del ResourceManager están en FoodDatabase3D
-	# Algunos tipos (fish) pueden no estar en FoodDatabase si aún no se implementan
 	for ft in ResourceManager.FOOD_TYPES:
 		if FoodDatabase3D.FOODS.has(ft):
 			var food: Dictionary = FoodDatabase3D.FOODS[ft]
@@ -113,9 +92,6 @@ func test_cooked_versions_exist_in_database() -> void:
 		if cooked != "":
 			assert_has(FoodDatabase3D.FOODS, cooked,
 				"'%s' tiene cooked_version='%s' que debe existir" % [food_key, cooked])
-
-
-# ═══ FOOD NUTRITION BALANCE — REAL ═══
 
 func test_cooked_food_better_than_raw() -> void:
 	var raw_meat: Dictionary = FoodDatabase3D.FOODS["raw_meat"]
@@ -145,9 +121,6 @@ func test_food_quality_ranges() -> void:
 		assert_gte(quality, 1, "'%s' quality >= 1" % food_key)
 		assert_lte(quality, 5, "'%s' quality <= 5" % food_key)
 
-
-# ═══ BUILDING STORAGE CONSISTENCY — REAL ═══
-
 func test_granary_stores_food() -> void:
 	var granary: Dictionary = BuildingData3D.CATALOG["granary"]
 	assert_has(granary["storage"], "food",
@@ -174,9 +147,6 @@ func test_stone_house_has_more_storage_than_hut() -> void:
 		"Stone house almacena más comida que hut")
 	assert_gt(stone_s["water"], hut_s["water"],
 		"Stone house almacena más agua que hut")
-
-
-# ═══ DESIGN VERIFICATION — SOURCE CODE ═══
 
 func test_decision_script_has_hunger_thresholds() -> void:
 	var script: GDScript = load("res://scripts/entities/villagers/helpers/VillagerDecision.gd")

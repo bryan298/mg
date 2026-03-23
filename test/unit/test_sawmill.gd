@@ -1,10 +1,4 @@
 extends GutTest
-## ═══════════════════════════════════════════════════════════
-##  test_sawmill.gd — Tests del aserradero
-## ═══════════════════════════════════════════════════════════
-
-
-# ═══ BUILDING DATA ═══
 
 func test_sawmill_exists_in_catalog() -> void:
 	assert_has(BuildingData3D.CATALOG, "sawmill")
@@ -50,17 +44,11 @@ func test_sawmill_is_buildable() -> void:
 	var buildable: Array = BuildingData3D.get_buildable()
 	assert_has(buildable, "sawmill")
 
-
-# ═══ JOB REGISTRY ═══
-
 func test_sawyer_job_registered() -> void:
 	assert_true(JobRegistry.is_valid_job("sawyer"))
 
 func test_sawyer_tool_none() -> void:
 	assert_eq(JobRegistry.get_tool("sawyer"), "none")
-
-
-# ═══ SAWYER STATE ═══
 
 func test_sawyer_state_exists() -> void:
 	var script = load("res://scripts/entities/villagers/states/SawyerState.gd")
@@ -71,9 +59,6 @@ func test_sawyer_state_constants() -> void:
 	assert_eq(script.CRAFT_TIME, 5.0)
 	assert_eq(script.INPUT_WOOD, 2)
 	assert_eq(script.OUTPUT_PLANKS, 3)
-
-
-# ═══ PLANKS AS RESOURCE ═══
 
 func test_storehouse_stores_planks() -> void:
 	var data: Dictionary = BuildingData3D.get_building("storehouse")
@@ -104,16 +89,12 @@ func test_recipe_produces_more_than_consumes() -> void:
 	assert_gt(data["output"]["planks"], data["input"]["wood"],
 		"Aserrar genera más tablas que leña consumida")
 
-
-# ═══ SAWYER STATE BEHAVIOR ═══
-
 func test_sawyer_find_storage_only_storehouse() -> void:
 	"""SawyerState busca leña SOLO en storehouse."""
 	var script_text: String = FileAccess.get_file_as_string(
 		"res://scripts/entities/villagers/states/SawyerState.gd")
 	assert_true(script_text.contains('b.type != "storehouse": continue'),
 		"Sawyer debe filtrar SOLO por storehouse")
-
 
 func test_sawyer_not_schedule_protected() -> void:
 	"""Aserrador debe ir a dormir cuando es hora — no protegido por schedule."""
@@ -123,7 +104,6 @@ func test_sawyer_not_schedule_protected() -> void:
 		"Sawyer debe tener is_schedule_protected")
 	assert_true(script_text.contains("return false"),
 		"is_schedule_protected debe retornar false")
-
 
 func test_sawyer_has_all_phases() -> void:
 	"""SawyerState debe tener todas las fases del ciclo completo."""
@@ -137,13 +117,11 @@ func test_sawyer_has_all_phases() -> void:
 		assert_true(script_text.contains(p),
 			"SawyerState debe tener fase %s" % p)
 
-
 func test_sawyer_no_work_radius() -> void:
 	"""Aserradero es un edificio de producción, NO debe tener work_radius."""
 	var data: Dictionary = BuildingData3D.get_building("sawmill")
 	assert_false(data.has("work_radius"),
 		"Sawmill NO debe tener work_radius — es producción, no recolección")
-
 
 func test_sawyer_deposits_planks_in_sawmill() -> void:
 	"""Las tablas se almacenan en el aserradero (no directamente en storehouse)."""
@@ -152,25 +130,19 @@ func test_sawyer_deposits_planks_in_sawmill() -> void:
 	assert_true(script_text.contains("planks"),
 		"SawyerState debe manejar planks como output")
 
-
 func test_sawyer_exit_returns_resources() -> void:
 	"""Al salir del estado, debe devolver recursos cargados (wood Y planks)."""
 	var script_text: String = FileAccess.get_file_as_string(
 		"res://scripts/entities/villagers/states/SawyerState.gd")
 	assert_true(script_text.contains("func exit"),
 		"SawyerState debe tener exit() para limpiar")
-	# Debe devolver AMBOS recursos
 	assert_true(script_text.contains('inventory.get("planks"'),
 		"exit() debe devolver tablas cargadas al pool global")
-
 
 func test_sawmill_walk_timeout_exists() -> void:
 	"""Debe haber timeout para evitar loops infinitos caminando."""
 	var script = load("res://scripts/entities/villagers/states/SawyerState.gd")
 	assert_gt(script.WALK_TIMEOUT, 0.0, "WALK_TIMEOUT debe ser > 0")
-
-
-# ═══ TRANSPORT — Regression for planks stuck in sawmill ═══
 
 func test_sawmill_has_transport_phases() -> void:
 	"""Bug: las tablas se acumulaban en el aserradero sin ir al almacén.
@@ -184,7 +156,6 @@ func test_sawmill_has_transport_phases() -> void:
 	assert_true(script_text.contains("DEPOSIT_PLANKS"),
 		"Debe existir fase DEPOSIT_PLANKS")
 
-
 func test_sawmill_planks_full_triggers_transport() -> void:
 	"""Cuando las tablas alcanzan el umbral, debe activar transporte."""
 	var script_text: String = FileAccess.get_file_as_string(
@@ -192,18 +163,15 @@ func test_sawmill_planks_full_triggers_transport() -> void:
 	assert_true(script_text.contains("_mill_planks_full"),
 		"Debe existir _mill_planks_full() para detectar cuándo transportar")
 
-
 func test_sawmill_deposit_picks_up_wood_on_return() -> void:
 	"""Al depositar tablas en el almacén, debe recoger leña de paso."""
 	var script_text: String = FileAccess.get_file_as_string(
 		"res://scripts/entities/villagers/states/SawyerState.gd")
-	# La fase DEPOSIT_PLANKS debe tener lógica de recoger leña
 	var deposit_idx: int = script_text.find("_phase_deposit_planks")
 	assert_true(deposit_idx > 0, "Debe existir _phase_deposit_planks")
 	var deposit_section: String = script_text.substr(deposit_idx, 800)
 	assert_true(deposit_section.contains("wood"),
 		"_phase_deposit_planks debe recoger leña del almacén de paso")
-
 
 func test_sawmill_transport_carry_amount() -> void:
 	"""Debe tener constante TRANSPORT_CARRY para viajes al almacén."""

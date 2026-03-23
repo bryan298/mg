@@ -1,11 +1,5 @@
 extends Node3D
-## ═══════════════════════════════════════════════════════════
-##  WorldGenerator3D.gd — Terreno estilo devgame (isla low-poly)
-##  Reemplaza el generador anterior con el algoritmo de isla de devgame
-##  Mantiene la API pública para compatibilidad con managers de mg
-## ═══════════════════════════════════════════════════════════
 
-# ── Exports principales ───────────────────────────────────────
 @export var world_size: int = 175
 @export var render_distance: float = 180.0
 
@@ -27,35 +21,30 @@ extends Node3D
 @export_range(0.0, 0.8) var inner_plateau_radius: float = 0.65
 @export var inner_plateau_min_height: float = 2.5
 
-# ── Propiedades derivadas (para scripts de vegetación) ────────
 var grid_size: int:
 	get: return world_size * 2
 var cell_size: float = 1.0
 
-# ── Estado interno ────────────────────────────────────────────
 var master_seed: int = 0
 var _actual_seed: int
-var _heights: Array # Array[Array[float]] — (grid_size+1)²
+var _heights: Array
 var _flat_cells: Array[Vector2i] = []
 var _center: Vector3
 var _peaks: Array = []
 var _rivers: Array = []
 
-# ── Contenedores ──────────────────────────────────────────────
 var _terrain_node: Node3D
 var _water_node: Node3D
-var _forest_node: Node3D # Para LOD de vegetación decorativa
+var _forest_node: Node3D
 
-# ── Noise layers (estilo devgame) ─────────────────────────────
 var _base_noise: FastNoiseLite
 var _detail_noise: FastNoiseLite
 var _mountain_noise: FastNoiseLite
 var _coast_noise: FastNoiseLite
 var _warp_noise: FastNoiseLite
 var _erosion_noise: FastNoiseLite
-var _forest_noise: FastNoiseLite # Para minimapa
+var _forest_noise: FastNoiseLite
 
-# ── Colores de bioma low-poly (de devgame) ────────────────────
 const BIOME_DEEP_WATER := Color(0.08, 0.28, 0.62)
 const BIOME_WATER := Color(0.18, 0.55, 0.88)
 const BIOME_SAND := Color(0.70, 0.62, 0.40)
@@ -66,14 +55,12 @@ const BIOME_ROCK := Color(0.45, 0.44, 0.42)
 const BIOME_ROCK_DARK := Color(0.35, 0.33, 0.30)
 const BIOME_SNOW := Color(0.92, 0.92, 0.95)
 
-# ── Gameplay data (compatibilidad con managers) ───────────────
 var berry_patches: Array[Dictionary] = []
 @warning_ignore("unused_private_class_variable")
 var _minimap_image: Image
 var _minimap_texture: ImageTexture
 const MINIMAP_RES: int = 200
 
-# ── Fog of War (accedido por WorldMapFog helper) ──────────────
 @warning_ignore("unused_private_class_variable")
 var _fog_mesh: MeshInstance3D
 @warning_ignore("unused_private_class_variable")
@@ -86,20 +73,13 @@ var _fog_update_timer: float = 0.0
 const FOG_RES: int = 200
 const FOG_REVEAL_RADIUS: int = 12
 
-# ── Helpers que se mantienen ──────────────────────────────────
 const _WorldMapFogClass = preload("res://scripts/world/helpers/WorldMapFog.gd")
 var _map_helper = null
-
-
-# ══════════════════════════════════════════════════════════════
-#  CICLO DE VIDA
-# ══════════════════════════════════════════════════════════════
 
 func _ready() -> void:
 	_center = Vector3(world_size, 0, world_size)
 	_map_helper = _WorldMapFogClass.new(self )
 	add_to_group("world")
-
 
 func generate_world() -> void:
 	"""Generación del mundo. Llamar desde Main.gd con await."""
@@ -151,26 +131,17 @@ func generate_world() -> void:
 
 	var total_ms: int = Time.get_ticks_msec() - _gen_start
 	if OS.is_debug_build():
-		# print("[World] ✅ Terreno generado en %dms — grid: %dx%d" % [
-		# 	total_ms, grid_size, grid_size])
 		pass
-
 
 func generate_deferred_flora() -> void:
 	"""Stub — la vegetación decorativa se maneja por nodos separados."""
 	pass
-
 
 func _emit_progress(phase: String, percent: float) -> void:
 	var lo = get_node_or_null("/root/LoadingOverlay")
 	if lo and lo.has_method("update_phase"):
 		lo.update_phase(phase, percent)
 	await get_tree().process_frame
-
-
-# ══════════════════════════════════════════════════════════════
-#  CONFIGURACIÓN DE RUIDO (algoritmo de devgame)
-# ══════════════════════════════════════════════════════════════
 
 func _setup_noise() -> void:
 	_base_noise = _make_noise(_actual_seed, 0.012, 6, 2.1, 0.48)
@@ -181,7 +152,6 @@ func _setup_noise() -> void:
 	_warp_noise = _make_noise(_actual_seed + 333, 0.022, 3, 2.0, 0.5)
 	_erosion_noise = _make_noise(_actual_seed + 555, 0.045, 3, 2.0, 0.5)
 	_forest_noise = _make_noise(_actual_seed + 777, 0.007, 4, 2.0, 0.5)
-
 
 func _make_noise(seed_val: int, freq: float, octaves: int,
 				lacunarity: float, gain: float) -> FastNoiseLite:
@@ -195,11 +165,6 @@ func _make_noise(seed_val: int, freq: float, octaves: int,
 	n.fractal_gain = gain
 	return n
 
-
-# ══════════════════════════════════════════════════════════════
-#  GENERACIÓN DE HEIGHTMAP (algoritmo de devgame)
-# ══════════════════════════════════════════════════════════════
-
 func _generate_peaks() -> Array:
 	var peaks: Array = []
 	var rng := RandomNumberGenerator.new()
@@ -211,7 +176,6 @@ func _generate_peaks() -> Array:
 		var radius := rng.randf_range(0.07, 0.16)
 		peaks.append([px, pz, height, radius])
 	return peaks
-
 
 func _generate_river_paths() -> Array:
 	var rivers: Array = []
@@ -227,7 +191,6 @@ func _generate_river_paths() -> Array:
 		rivers.append([source_x, source_z, delta_x, phase, freq, ampl, river_width, river_depth])
 	return rivers
 
-
 func _generate_heightmap() -> Array:
 	var heights: Array = []
 	var gs: int = grid_size
@@ -238,19 +201,16 @@ func _generate_heightmap() -> Array:
 		heights.append(row)
 	return heights
 
-
 func _compute_height(x: int, z: int) -> float:
 	var gs: int = grid_size
 	var nx := float(x) / float(gs)
 	var nz := float(z) / float(gs)
 
-	# 1. DOMAIN WARPING
 	var wx := _warp_noise.get_noise_2d(float(x), float(z)) * 18.0
 	var wz := _warp_noise.get_noise_2d(float(x) + 500.0, float(z) + 500.0) * 18.0
 	var xw := float(x) + wx
 	var zw := float(z) + wz
 
-	# 2. MÁSCARA DE ISLA
 	var cx := nx - 0.5
 	var cz := nz - 0.5
 	var dist := sqrt(cx * cx * 1.3 + cz * cz * 0.9) * 2.0
@@ -263,19 +223,16 @@ func _compute_height(x: int, z: int) -> float:
 	if island_mask <= 0.0:
 		return -8.0
 
-	# 3. TERRENO BASE
 	var base := _base_noise.get_noise_2d(xw, zw)
 	var detail := _detail_noise.get_noise_2d(xw, zw) * 0.35
 	var h := (base + detail) * 6.0 * island_mask + 1.5
 
-	# 3b. MESETA INTERIOR
 	var center_dist := Vector2(cx, cz).length() * 2.0
 	var plateau_factor := smoothstep(inner_plateau_radius, inner_plateau_radius * 0.3, center_dist)
 	var plateau_lift := plateau_factor * inner_plateau_min_height
 	h = maxf(h, lerpf(h, inner_plateau_min_height + detail * 1.5, plateau_factor * 0.85))
 	h += plateau_lift * 0.35
 
-	# 4. PICOS DE MONTAÑA
 	for p in _peaks:
 		var dx := nx - float(p[0])
 		var dz := nz - float(p[1])
@@ -288,18 +245,15 @@ func _compute_height(x: int, z: int) -> float:
 			var roughness := lerpf(0.65 + mn * 0.35, 1.0, tt)
 			h += tt * float(p[2]) * roughness * island_mask
 
-	# 5. EROSIÓN
 	var erosion := (_erosion_noise.get_noise_2d(xw * 2.5, zw * 2.5) + 1.0) * 0.5
 	var erosion_reduction := 1.0 - plateau_factor * 0.8
 	var erode_strength := lerpf(0.0, 3.5, erosion * island_mask) * erosion_reduction
 	h -= erode_strength * smoothstep(5.0, 12.0, h)
 
-	# 6. ZONA PLANA CENTRAL
 	var city_offset := Vector2(cx * 0.8, cz + flat_zone_radius * 0.3).length() * 2.0
 	var flat_zone := smoothstep(flat_zone_radius, flat_zone_radius * 0.3, city_offset)
 	h = lerpf(h, flat_zone_height, flat_zone * 0.92)
 
-	# 7. RÍOS
 	for r in _rivers:
 		var src_z: float = r[1]
 		if nz > src_z:
@@ -318,7 +272,6 @@ func _compute_height(x: int, z: int) -> float:
 			h -= valley * rd * river_center_fade
 			h = maxf(h, sea_level - 0.5)
 
-	# 8. PLAYA
 	if island_mask < 0.55:
 		var beach_in := smoothstep(0.01, beach_width * 0.5, island_mask)
 		var beach_out := smoothstep(0.55, beach_width, island_mask)
@@ -326,18 +279,12 @@ func _compute_height(x: int, z: int) -> float:
 		var dune := _detail_noise.get_noise_2d(xw * 3.0 + 999.0, zw * 3.0 + 999.0) * 0.4
 		h = lerpf(h, 0.5 + dune, beach * 0.9)
 
-	# 9. TRANSICIÓN AL OCÉANO
 	if island_mask < 0.18:
 		var shore := island_mask / 0.18
 		var ss := shore * shore * (3.0 - 2.0 * shore)
 		h = lerpf(-6.0, h, ss)
 
 	return h
-
-
-# ══════════════════════════════════════════════════════════════
-#  CONSTRUCCIÓN DE MESH (flat-shaded low-poly, chunked)
-# ══════════════════════════════════════════════════════════════
 
 func _build_terrain_mesh() -> void:
 	var gs: int = grid_size
@@ -371,7 +318,6 @@ func _build_terrain_mesh() -> void:
 					var h01: float = _heights[lz + 1][lx]
 					var h11: float = _heights[lz + 1][lx + 1]
 
-					# Saltar celdas completamente sumergidas (el shader de agua las cubre)
 					var max_h := maxf(maxf(h00, h10), maxf(h01, h11))
 					if max_h < sea_level - 0.5:
 						continue
@@ -383,7 +329,6 @@ func _build_terrain_mesh() -> void:
 					var v2 := Vector3(float(lx), h01, float(lz + 1))
 					var v3 := Vector3(float(lx + 1), h11, float(lz + 1))
 
-					# Tri 1
 					var avg1 := (h00 + h01 + h10) / 3.0
 					if avg1 > sea_level - 1.0:
 						var face_x1 := int((float(lx) + float(lx) + float(lx + 1)) / 3.0)
@@ -393,7 +338,6 @@ func _build_terrain_mesh() -> void:
 						st.set_color(c1); st.add_vertex(v2)
 						st.set_color(c1); st.add_vertex(v1)
 
-					# Tri 2
 					var avg2 := (h10 + h01 + h11) / 3.0
 					if avg2 > sea_level - 1.0:
 						var face_x2 := int((float(lx + 1) + float(lx) + float(lx + 1)) / 3.0)
@@ -419,7 +363,6 @@ func _build_terrain_mesh() -> void:
 
 		await get_tree().process_frame
 
-	# NavigationRegion3D
 	var nav_region := NavigationRegion3D.new()
 	nav_region.name = "NavRegion"
 	var nav_mesh := NavigationMesh.new()
@@ -437,11 +380,6 @@ func _build_terrain_mesh() -> void:
 
 	if OS.is_debug_build():
 		print("[World] 🗺️ Terreno: %d chunks" % (chunk_count * chunk_count))
-
-
-# ══════════════════════════════════════════════════════════════
-#  COLORES DE BIOMA (algoritmo de devgame)
-# ══════════════════════════════════════════════════════════════
 
 func _biome_color(h: float, x: int, z: int) -> Color:
 	var gs: int = grid_size
@@ -482,23 +420,13 @@ func _biome_color(h: float, x: int, z: int) -> Color:
 	var grass_t := clampf(h_norm * 2.5 + grass_variation, 0.0, 1.0)
 	return BIOME_GRASS.lerp(BIOME_GRASS_DARK, grass_t)
 
-
-# Alias para compatibilidad con WorldMapFog
 func _get_ground_color(x: float, z: float) -> Color:
 	var gx: int = clampi(int(x), 0, grid_size)
 	var gz: int = clampi(int(z), 0, grid_size)
 	var h: float = get_cell_height(gx, gz)
 	return _biome_color(h, gx, gz)
 
-
-# ══════════════════════════════════════════════════════════════
-#  SISTEMA DE AGUA — Lago (interno) + Océano (externo)
-#  Flood fill separa agua conectada al borde (océano) de
-#  agua rodeada de tierra (lago). Son sistemas independientes.
-# ══════════════════════════════════════════════════════════════
-
 var _ocean_mask: PackedByteArray
-
 
 func _classify_water() -> void:
 	var gs: int = grid_size
@@ -509,7 +437,6 @@ func _classify_water() -> void:
 
 	var queue: Array[int] = []
 
-	# Sembrar bordes del mapa
 	for i in range(w):
 		if _heights[0][i] < sea_level:
 			_ocean_mask[i] = 1; queue.append(i)
@@ -523,7 +450,6 @@ func _classify_water() -> void:
 		if _heights[i][gs] < sea_level and _ocean_mask[right] == 0:
 			_ocean_mask[right] = 1; queue.append(right)
 
-	# BFS
 	while queue.size() > 0:
 		var idx: int = queue.pop_back()
 		@warning_ignore("integer_division")
@@ -549,7 +475,6 @@ func _classify_water() -> void:
 				else: lc += 1
 		print("[World] 🌊 %d vértices océano, %d vértices lago" % [oc, lc])
 
-
 func _is_ocean_v(x: int, z: int) -> bool:
 	var w: int = grid_size + 1
 	if x < 0 or x >= w or z < 0 or z >= w: return true
@@ -557,21 +482,18 @@ func _is_ocean_v(x: int, z: int) -> bool:
 	if idx < 0 or idx >= _ocean_mask.size(): return true
 	return _ocean_mask[idx] == 1
 
-
 func is_lake_at(wx: float, wz: float) -> bool:
 	var gx: int = clampi(int(wx / cell_size), 0, grid_size)
 	var gz: int = clampi(int(wz / cell_size), 0, grid_size)
 	if gz >= _heights.size() or gx >= _heights[0].size(): return false
 	return _heights[gz][gx] < sea_level and not _is_ocean_v(gx, gz)
 
-
 func _build_lake() -> void:
 	var gs: int = grid_size
 	var y: float = sea_level + 0.12
-	var subdivs: int = 4 # sub-quads por celda → 4x4 = 16 quads por celda
+	var subdivs: int = 4
 
-	# 1. Determinar qué celdas son lago
-	var lake_cells: Dictionary = {} # Vector2i -> true
+	var lake_cells: Dictionary = {}
 	for lz in range(gs):
 		for lx in range(gs):
 			var is_lake: bool = false
@@ -586,8 +508,7 @@ func _build_lake() -> void:
 		if OS.is_debug_build(): print("[World] 💧 Sin lagos internos")
 		return
 
-	# 2. Construir mesh subdividido con vértices compartidos
-	var vert_map: Dictionary = {} # clave = Vector2(world_x, world_z) discretizado
+	var vert_map: Dictionary = {}
 	var vertices: PackedVector3Array = PackedVector3Array()
 	var normals: PackedVector3Array = PackedVector3Array()
 	var uvs: PackedVector2Array = PackedVector2Array()
@@ -600,7 +521,6 @@ func _build_lake() -> void:
 		var cz: int = cell_key.y
 		for sz in range(subdivs):
 			for sx in range(subdivs):
-				# 4 esquinas de este sub-quad
 				var corners: Array = [
 					Vector2(float(cx) + float(sx) * step, float(cz) + float(sz) * step),
 					Vector2(float(cx) + float(sx + 1) * step, float(cz) + float(sz) * step),
@@ -609,7 +529,6 @@ func _build_lake() -> void:
 				]
 				var corner_idx: Array[int] = []
 				for c in corners:
-					# Usar snapped para clave estable (evitar errores de float)
 					var key := Vector2(snappedf(c.x, 0.001), snappedf(c.y, 0.001))
 					if not vert_map.has(key):
 						vert_map[key] = vertices.size()
@@ -617,12 +536,9 @@ func _build_lake() -> void:
 						normals.append(up)
 						uvs.append(Vector2(c.x / float(gs), c.y / float(gs)))
 					corner_idx.append(vert_map[key])
-				# Tri 1
 				indices.append(corner_idx[0]); indices.append(corner_idx[2]); indices.append(corner_idx[1])
-				# Tri 2
 				indices.append(corner_idx[1]); indices.append(corner_idx[2]); indices.append(corner_idx[3])
 
-	# 3. Construir ArrayMesh
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -645,7 +561,6 @@ func _build_lake() -> void:
 	_water_node.add_child(mi)
 	if OS.is_debug_build(): print("[World] 💧 Lago: %d celdas, %d vértices (subdiv %d)" % [lake_cells.size(), vertices.size(), subdivs])
 
-
 func _build_ocean() -> void:
 	var gs_f := float(grid_size)
 	var mi := MeshInstance3D.new()
@@ -665,11 +580,6 @@ func _build_ocean() -> void:
 		mi.material_override = mat
 	_water_node.add_child(mi)
 
-
-# ══════════════════════════════════════════════════════════════
-#  DETECCIÓN DE CELDAS EDIFICABLES
-# ══════════════════════════════════════════════════════════════
-
 func _detect_flat_cells() -> void:
 	_flat_cells.clear()
 	var gs: int = grid_size
@@ -687,11 +597,6 @@ func _detect_flat_cells() -> void:
 			if min_corner > min_h and (max_corner - min_corner) < flat_threshold:
 				_flat_cells.append(Vector2i(x, z))
 
-
-# ══════════════════════════════════════════════════════════════
-#  CAMPAMENTO
-# ══════════════════════════════════════════════════════════════
-
 func _find_valid_camp_position() -> void:
 	var default_center := Vector3(world_size, 0, world_size)
 	if _center.distance_to(default_center) > 1.0:
@@ -699,7 +604,6 @@ func _find_valid_camp_position() -> void:
 			print("[World] 🏕️ Usando centro del save: (%.0f, %.0f)" % [_center.x, _center.z])
 		return
 
-	# La zona plana de devgame está centrada — el campamento va ahí
 	var gs: int = grid_size
 	var best_pos := Vector3(float(gs) * 0.5, 0, float(gs) * 0.5)
 	var best_score: float = -1.0
@@ -711,7 +615,6 @@ func _find_valid_camp_position() -> void:
 		if h < sea_level + 1.0 or h > max_height * 0.4:
 			continue
 
-		# Evitar agua cercana
 		var too_close: bool = false
 		for check_r in range(3, 30, 3):
 			for ang_step in range(8):
@@ -736,13 +639,7 @@ func _find_valid_camp_position() -> void:
 
 	_center = best_pos
 	if OS.is_debug_build():
-		# print("[World] 🏕️ Campamento en (%.0f, %.0f) score=%.2f" % [_center.x, _center.z, best_score])
 		pass
-
-
-# ══════════════════════════════════════════════════════════════
-#  BAYAS
-# ══════════════════════════════════════════════════════════════
 
 func _place_berry_bushes() -> void:
 	berry_patches.clear()
@@ -797,30 +694,17 @@ func _place_berry_bushes() -> void:
 	if OS.is_debug_build():
 		print("[World] 🫐 %d parches de bayas" % berry_patches.size())
 
-
-# ══════════════════════════════════════════════════════════════
-#  MINIMAPA
-# ══════════════════════════════════════════════════════════════
-
 func _generate_minimap_image() -> void:
 	await _map_helper.generate_minimap_image()
-
 
 func get_minimap_texture() -> ImageTexture:
 	return _minimap_texture
 
-
 func get_fog_texture() -> ImageTexture:
 	return _fog_texture
 
-
 func reveal_at(world_x: float, world_z: float, radius: int = FOG_REVEAL_RADIUS) -> void:
 	_map_helper.reveal_at(world_x, world_z, radius)
-
-
-# ══════════════════════════════════════════════════════════════
-#  API PÚBLICA (compatibilidad con managers de mg)
-# ══════════════════════════════════════════════════════════════
 
 func get_height(x: float, z: float) -> float:
 	"""Altura del terreno en coordenadas de mundo (con interpolación bilineal)."""
@@ -843,11 +727,9 @@ func get_height(x: float, z: float) -> float:
 	var h1: float = h01 + (h11 - h01) * tx
 	return h0 + (h1 - h0) * tz
 
-
 func get_height_cached(x: float, z: float) -> float:
 	"""Alias — el heightmap ya está pre-computado."""
 	return get_height(x, z)
-
 
 func get_cell_height(cx: int, cz: int) -> float:
 	"""Altura en coordenadas de celda (entero)."""
@@ -857,18 +739,14 @@ func get_cell_height(cx: int, cz: int) -> float:
 	cz = clampi(cz, 0, grid_size)
 	return _heights[cz][cx]
 
-
 func is_water_at(x: float, z: float) -> bool:
 	return get_height(x, z) < sea_level
-
 
 func _is_water(x: float, z: float) -> bool:
 	return is_water_at(x, z)
 
-
 func get_center() -> Vector3:
 	return _center
-
 
 func is_buildable(world_pos: Vector3) -> bool:
 	var x: float = world_pos.x
@@ -882,7 +760,6 @@ func is_buildable(world_pos: Vector3) -> bool:
 		return false
 	return true
 
-
 func get_biome_at(_world_pos: Vector3) -> String:
 	var h: float = get_height(_world_pos.x, _world_pos.z)
 	var h_norm := clampf(h / (max_height * relief_scale), 0.0, 1.0)
@@ -891,7 +768,6 @@ func get_biome_at(_world_pos: Vector3) -> String:
 	if h_norm > 0.28:
 		return "forest"
 	return "meadow"
-
 
 func get_nearest_water(pos: Vector3) -> Vector3:
 	"""Buscar la posición de agua más cercana."""
@@ -905,7 +781,6 @@ func get_nearest_water(pos: Vector3) -> Vector3:
 				var d: float = pos.distance_to(Vector3(tx, 0.0, tz))
 				if d < best_dist:
 					best_dist = d
-					# Encontrar orilla seca más cercana
 					for offset in [Vector3(3, 0, 0), Vector3(-3, 0, 0), Vector3(0, 0, 3), Vector3(0, 0, -3)]:
 						var shore: Vector3 = Vector3(tx, 0, tz) + offset
 						if not is_water_at(shore.x, shore.z):
@@ -914,16 +789,13 @@ func get_nearest_water(pos: Vector3) -> Vector3:
 							break
 	return best_water
 
-
 func get_berry_patches() -> Array[Dictionary]:
 	return berry_patches
-
 
 func world_to_cell(world_pos: Vector3) -> Vector2i:
 	var cx := int(clampf(world_pos.x / cell_size, 0, grid_size - 1))
 	var cz := int(clampf(world_pos.z / cell_size, 0, grid_size - 1))
 	return Vector2i(cx, cz)
-
 
 func cell_to_world(cell: Vector2i) -> Vector3:
 	var wx := (float(cell.x) + 0.5) * cell_size
@@ -931,28 +803,20 @@ func cell_to_world(cell: Vector2i) -> Vector3:
 	var wy := get_cell_height(cell.x, cell.y)
 	return Vector3(wx, wy, wz)
 
-
-# ══════════════════════════════════════════════════════════════
-#  UTILIDADES INTERNAS
-# ══════════════════════════════════════════════════════════════
-
 func _make_container(n: String) -> Node3D:
 	var node := Node3D.new()
 	node.name = n
 	add_child(node)
 	return node
 
-
 func _pick(arr: Array[PackedScene]) -> PackedScene:
 	return arr[randi() % arr.size()]
-
 
 func _extract_mesh(scene: PackedScene) -> Mesh:
 	var tmp: Node = scene.instantiate()
 	var mesh: Mesh = _find_first_mesh(tmp)
 	tmp.free()
 	return mesh
-
 
 func _find_first_mesh(node: Node) -> Mesh:
 	if node is MeshInstance3D and node.mesh:

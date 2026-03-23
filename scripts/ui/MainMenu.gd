@@ -1,21 +1,15 @@
 extends CanvasLayer
-## ═══════════════════════════════════════════════════════════
-##  MainMenu.gd — Pantalla de inicio estilo Manor Lords
-##  Fondo inmersivo + título + opciones elegantes a la izquierda
-## ═══════════════════════════════════════════════════════════
 
 const GAME_SCENE: String = "res://scenes/Main.tscn"
 const BG_PATH: String = "res://assets/ui/menu_background.png"
 const FONT_PATH: String = "res://assets/fonts/Cinzel.ttf"
 
-# Colores del menú
-const COLOR_TITLE: Color = Color(0.92, 0.88, 0.78, 1.0)       # Beige cálido
-const COLOR_OPTION: Color = Color(0.82, 0.78, 0.68, 0.85)     # Beige suave
-const COLOR_HOVER: Color = Color(1.0, 0.95, 0.75, 1.0)        # Dorado cálido
-const COLOR_VERSION: Color = Color(0.5, 0.48, 0.42, 0.6)      # Gris cálido tenue
-const COLOR_SUBTITLE: Color = Color(0.65, 0.60, 0.48, 0.7)    # Beige apagado
+const COLOR_TITLE: Color = Color(0.92, 0.88, 0.78, 1.0)
+const COLOR_OPTION: Color = Color(0.82, 0.78, 0.68, 0.85)
+const COLOR_HOVER: Color = Color(1.0, 0.95, 0.75, 1.0)
+const COLOR_VERSION: Color = Color(0.5, 0.48, 0.42, 0.6)
+const COLOR_SUBTITLE: Color = Color(0.65, 0.60, 0.48, 0.7)
 
-# Tamaños de fuente
 const TITLE_SIZE_LINE1: int = 52
 const TITLE_SIZE_LINE2: int = 48
 const OPTION_SIZE: int = 22
@@ -28,22 +22,15 @@ var _load_panel: PanelContainer = null
 var _options_panel: PanelContainer = null
 var _main_menu_container: Control = null
 
-
-
 func _ready() -> void:
 	_load_font()
 	_build_menu()
-
 
 func _load_font() -> void:
 	if ResourceLoader.exists(FONT_PATH):
 		_font = load(FONT_PATH)
 
-
 func _build_menu() -> void:
-	# ══════════════════════════════════════════════
-	# CAPA 1: Imagen de fondo a pantalla completa
-	# ══════════════════════════════════════════════
 	var bg_tex := TextureRect.new()
 	bg_tex.anchors_preset = Control.PRESET_FULL_RECT
 	bg_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -53,15 +40,9 @@ func _build_menu() -> void:
 		bg_tex.texture = load(BG_PATH)
 	add_child(bg_tex)
 
-	# ══════════════════════════════════════════════
-	# CAPA 2: Viñeta oscura a la izquierda (gradiente)
-	# ══════════════════════════════════════════════
 	var vignette := _create_left_vignette()
 	add_child(vignette)
 
-	# ══════════════════════════════════════════════
-	# CAPA 3: Contenedor principal del menú (izquierda)
-	# ══════════════════════════════════════════════
 	_main_menu_container = Control.new()
 	_main_menu_container.anchors_preset = Control.PRESET_FULL_RECT
 	_main_menu_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -81,8 +62,6 @@ func _build_menu() -> void:
 	menu_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_main_menu_container.add_child(menu_vbox)
 
-	# ── TÍTULO: "MEDIEVAL" "VILLAGE" ──
-	# Estilo Manor Lords: cada palabra en su propia línea, letras espaciadas
 	var title_line1 := Label.new()
 	title_line1.text = "MEDIEVAL"
 	title_line1.uppercase = true
@@ -105,41 +84,27 @@ func _build_menu() -> void:
 	title_line2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_vbox.add_child(title_line2)
 
-	# ── Línea decorativa bajo el título ──
 	var deco_line := ColorRect.new()
 	deco_line.custom_minimum_size = Vector2(180, 1)
 	deco_line.color = Color(0.75, 0.65, 0.40, 0.5)
 	deco_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_vbox.add_child(deco_line)
 
-	# ── Espaciador ──
 	var spacer1 := Control.new()
 	spacer1.custom_minimum_size.y = 50
 	spacer1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_vbox.add_child(spacer1)
 
-	# ══════════════════════════════════════════════
-	# OPCIONES DEL MENÚ — texto limpio sin bordes
-	# ══════════════════════════════════════════════
 	_add_menu_option(menu_vbox, "Nueva partida", _on_new_game)
 	_add_menu_option(menu_vbox, "Cargar partida", _on_load_game)
 	_add_menu_option(menu_vbox, "Ajustes", _on_options)
 	_add_menu_option(menu_vbox, "Créditos", _on_credits)
 	_add_menu_option(menu_vbox, "Salir del juego", _on_quit)
 
-	# ══════════════════════════════════════════════
-	# Panel de carga (oculto, centrado)
-	# ══════════════════════════════════════════════
 	_build_load_panel()
 
-	# ══════════════════════════════════════════════
-	# Panel de opciones (oculto, centrado)
-	# ══════════════════════════════════════════════
 	_build_options_panel()
 
-	# ══════════════════════════════════════════════
-	# Versión en esquina inferior derecha
-	# ══════════════════════════════════════════════
 	var ver_lbl := Label.new()
 	ver_lbl.text = "Medieval Village 3D (Versión 0.1.0)"
 	ver_lbl.add_theme_font_size_override("font_size", VERSION_SIZE)
@@ -158,17 +123,10 @@ func _build_menu() -> void:
 	ver_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(ver_lbl)
 
-
-# ═══════════════════════════════════════════════════════
-# VIÑETA OSCURA — gradiente de oscuro a transparente
-# ═══════════════════════════════════════════════════════
-
 func _create_left_vignette() -> TextureRect:
-	# Usar GradientTexture2D para un degradado perfecto sin líneas ni artefactos
 	var gradient := Gradient.new()
-	gradient.set_color(0, Color(0.0, 0.0, 0.0, 0.95))   # Izquierda casi negro
-	gradient.set_color(1, Color(0.0, 0.0, 0.0, 0.0))    # Derecha transparente
-	# Puntos intermedios — mantener oscuro más tiempo, luego caer
+	gradient.set_color(0, Color(0.0, 0.0, 0.0, 0.95))
+	gradient.set_color(1, Color(0.0, 0.0, 0.0, 0.0))
 	gradient.add_point(0.25, Color(0.0, 0.0, 0.0, 0.92))
 	gradient.add_point(0.40, Color(0.0, 0.0, 0.0, 0.70))
 	gradient.add_point(0.55, Color(0.0, 0.0, 0.0, 0.35))
@@ -191,26 +149,19 @@ func _create_left_vignette() -> TextureRect:
 
 	return tex_rect
 
-
-# ═══════════════════════════════════════════════════════
-# OPCIONES DEL MENÚ — estilo Manor Lords (texto puro)
-# ═══════════════════════════════════════════════════════
-
 func _add_menu_option(parent: VBoxContainer, text: String, callback: Callable) -> void:
 	var btn := Button.new()
 	btn.text = text
-	btn.flat = true  # Sin fondo, solo texto
+	btn.flat = true
 	btn.custom_minimum_size = Vector2(300, 40)
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 
-	# Estilo sin fondo
 	var empty_style := StyleBoxEmpty.new()
 	btn.add_theme_stylebox_override("normal", empty_style)
 	btn.add_theme_stylebox_override("hover", empty_style)
 	btn.add_theme_stylebox_override("pressed", empty_style)
 	btn.add_theme_stylebox_override("focus", empty_style)
 
-	# Fuente y colores
 	btn.add_theme_font_size_override("font_size", OPTION_SIZE)
 	btn.add_theme_color_override("font_color", COLOR_OPTION)
 	btn.add_theme_color_override("font_hover_color", COLOR_HOVER)
@@ -221,7 +172,6 @@ func _add_menu_option(parent: VBoxContainer, text: String, callback: Callable) -
 
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
-	# Conectar hover para animación sutil
 	btn.mouse_entered.connect(_on_button_hover.bind(btn, true))
 	btn.mouse_exited.connect(_on_button_hover.bind(btn, false))
 	btn.pressed.connect(callback)
@@ -229,19 +179,12 @@ func _add_menu_option(parent: VBoxContainer, text: String, callback: Callable) -
 	parent.add_child(btn)
 	_buttons.append(btn)
 
-
 func _on_button_hover(btn: Button, entered: bool) -> void:
-	# Animación sutil: deslizar a la derecha al hacer hover
 	var target_x: float = 12.0 if entered else 0.0
 	var tween := create_tween()
 	tween.set_ease(Tween.EASE_OUT)
 	tween.set_trans(Tween.TRANS_CUBIC)
 	tween.tween_property(btn, "position:x", target_x, 0.2)
-
-
-# ═══════════════════════════════════════════════════════
-# PANEL DE CARGA — overlay centrado con semioscurecimiento
-# ═══════════════════════════════════════════════════════
 
 func _build_load_panel() -> void:
 	_load_panel = PanelContainer.new()
@@ -288,7 +231,6 @@ func _build_load_panel() -> void:
 	_load_slots_container.add_theme_constant_override("separation", 6)
 	vbox.add_child(_load_slots_container)
 
-	# Espaciador flexible
 	var flex := Control.new()
 	flex.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(flex)
@@ -306,11 +248,6 @@ func _build_load_panel() -> void:
 	vbox.add_child(back_btn)
 
 	add_child(_load_panel)
-
-
-# ═══════════════════════════════════════════════════════
-# PANEL DE OPCIONES
-# ═══════════════════════════════════════════════════════
 
 func _build_options_panel() -> void:
 	_options_panel = PanelContainer.new()
@@ -356,12 +293,10 @@ func _build_options_panel() -> void:
 
 	_add_separator(vbox)
 
-	# ── Volumen master ──
 	_add_option_slider(vbox, "Volumen", 0.0, 1.0, 0.05, 0.8, func(val: float):
 		AudioServer.set_bus_volume_db(0, linear_to_db(val))
 	)
 
-	# ── Pantalla completa ──
 	_add_option_toggle(vbox, "Pantalla completa",
 		DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN,
 		func(pressed: bool):
@@ -373,9 +308,6 @@ func _build_options_panel() -> void:
 
 	_add_separator(vbox)
 
-	# ══════════════════════════════════════════════
-	# SECCIÓN: GRÁFICOS
-	# ══════════════════════════════════════════════
 	var gfx_title := Label.new()
 	gfx_title.text = "⚙  GRÁFICOS"
 	gfx_title.add_theme_font_size_override("font_size", 14)
@@ -386,7 +318,6 @@ func _build_options_panel() -> void:
 
 	var gfx = get_node_or_null("/root/GraphicsConfig")
 
-	# ── Preset selector ──
 	var preset_hbox := HBoxContainer.new()
 	preset_hbox.add_theme_constant_override("separation", 8)
 	vbox.add_child(preset_hbox)
@@ -415,7 +346,6 @@ func _build_options_panel() -> void:
 			pbtn.add_theme_font_override("font", _font)
 		pbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
-		# Estilo visual de los botones de preset
 		var normal_s := StyleBoxFlat.new()
 		normal_s.bg_color = Color(0.08, 0.08, 0.06, 0.6)
 		normal_s.set_corner_radius_all(3)
@@ -445,7 +375,6 @@ func _build_options_panel() -> void:
 		)
 		preset_hbox.add_child(pbtn)
 
-	# ── Toggles individuales ──
 	var ssao_check := _add_option_toggle(vbox, "Oclusión ambiental (SSAO)",
 		gfx.ssao_enabled if gfx else true,
 		func(pressed: bool):
@@ -476,7 +405,6 @@ func _build_options_panel() -> void:
 			if gfx: gfx.adjustment_enabled = pressed; gfx.apply_to_environment(); gfx.save_config()
 	)
 
-	# Shadow quality selector
 	var shadow_hbox := HBoxContainer.new()
 	shadow_hbox.add_theme_constant_override("separation", 12)
 	vbox.add_child(shadow_hbox)
@@ -503,7 +431,6 @@ func _build_options_panel() -> void:
 	)
 	shadow_hbox.add_child(shadow_option)
 
-	# Guardar referencias para _refresh_graphics_toggles
 	_gfx_toggles = {
 		"ssao": ssao_check,
 		"ssil": ssil_check,
@@ -513,7 +440,6 @@ func _build_options_panel() -> void:
 		"shadow": shadow_option,
 	}
 
-	# ── Espaciador flexible ──
 	var flex := Control.new()
 	flex.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	flex.custom_minimum_size.y = 10
@@ -533,16 +459,12 @@ func _build_options_panel() -> void:
 
 	add_child(_options_panel)
 
-
-# ── Helpers para construir opciones ──
-
 var _gfx_toggles: Dictionary = {}
 
 func _add_separator(parent: VBoxContainer) -> void:
 	var sep := HSeparator.new()
 	sep.add_theme_color_override("separator", Color(0.4, 0.35, 0.20, 0.4))
 	parent.add_child(sep)
-
 
 func _add_option_slider(parent: VBoxContainer, label_text: String,
 		min_val: float, max_val: float, step: float, default: float,
@@ -568,7 +490,6 @@ func _add_option_slider(parent: VBoxContainer, label_text: String,
 	hbox.add_child(slider)
 	return slider
 
-
 func _add_option_toggle(parent: VBoxContainer, label_text: String,
 		default: bool, callback: Callable) -> CheckBox:
 	var hbox := HBoxContainer.new()
@@ -588,7 +509,6 @@ func _add_option_toggle(parent: VBoxContainer, label_text: String,
 	hbox.add_child(check)
 	return check
 
-
 func _refresh_graphics_toggles() -> void:
 	"""Sincronizar toggles individuales con el preset seleccionado."""
 	var gfx = get_node_or_null("/root/GraphicsConfig")
@@ -606,34 +526,23 @@ func _refresh_graphics_toggles() -> void:
 	if _gfx_toggles.has("shadow") and _gfx_toggles["shadow"]:
 		_gfx_toggles["shadow"].selected = gfx.shadow_quality
 
-
-# ═══════════════════════════════════════════════════════
-# CALLBACKS
-# ═══════════════════════════════════════════════════════
-
 func _on_new_game() -> void:
 	_start_loading(GAME_SCENE)
-
 
 func _on_load_game() -> void:
 	_load_panel.visible = true
 	_options_panel.visible = false
 	_refresh_load_slots()
 
-
 func _on_options() -> void:
 	_options_panel.visible = true
 	_load_panel.visible = false
 
-
 func _on_credits() -> void:
-	# Placeholder — futuro panel de créditos
 	pass
-
 
 func _on_quit() -> void:
 	get_tree().quit()
-
 
 func _refresh_load_slots() -> void:
 	for child in _load_slots_container.get_children():
@@ -696,7 +605,6 @@ func _refresh_load_slots() -> void:
 
 		hbox.add_child(slot_btn)
 
-		# Botón de borrar
 		if not is_empty:
 			var del_btn := Button.new()
 			del_btn.text = "✕"
@@ -716,13 +624,11 @@ func _refresh_load_slots() -> void:
 			del_btn.pressed.connect(_on_delete_slot.bind(slot_idx))
 			hbox.add_child(del_btn)
 
-
 func _on_slot_selected(slot_idx: int) -> void:
 	var sm = (get_node_or_null("/root/Services").save_manager if get_node_or_null("/root/Services") else get_node_or_null("/root/SaveManager"))
 	if sm:
 		sm.queue_load_after_scene(slot_idx)
 	_start_loading(GAME_SCENE)
-
 
 func _on_delete_slot(slot_idx: int) -> void:
 	var sm = (get_node_or_null("/root/Services").save_manager if get_node_or_null("/root/Services") else get_node_or_null("/root/SaveManager"))
@@ -730,17 +636,11 @@ func _on_delete_slot(slot_idx: int) -> void:
 		sm.delete_slot(slot_idx)
 	_refresh_load_slots()
 
-
-# ═══════════════════════════════════════════════════════
-# LOADING SCREEN
-# ═══════════════════════════════════════════════════════
-
 func _start_loading(scene_path: String) -> void:
 	var lo = get_node_or_null("/root/LoadingOverlay")
 	if lo:
 		lo.show_loading()
 
-	# Ocultar menú
 	for child in get_children():
 		if child is Control:
 			child.visible = false

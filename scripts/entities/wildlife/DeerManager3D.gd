@@ -1,39 +1,31 @@
 extends Node
-## ═══════════════════════════════════════════════════════════
-##  DeerManager3D.gd — Spawner de ciervos en el mapa
-##  Los ciervos aparecen lejos del campamento, en zonas
-##  de pradera. Más en primavera/verano, menos en invierno.
-## ═══════════════════════════════════════════════════════════
 
 const DEER_SCRIPT = preload("res://scripts/entities/wildlife/Deer3D.gd")
 
 var _world: Node3D = null
 var _gm: Node = null
-var _tracker: Node = null  # Cache EntityTracker
+var _tracker: Node = null
 var deer: Array[CharacterBody3D] = []
-var _deer_pool: Array[CharacterBody3D] = [] # Pool de ciervos reciclables
+var _deer_pool: Array[CharacterBody3D] = []
 
-var _spawn_timer: float = 10.0 # Primer check
-var _cleanup_timer: float = 2.0 # Timer para limpieza de muertos
+var _spawn_timer: float = 10.0
+var _cleanup_timer: float = 2.0
 var _max_deer: int = 8
 
-# ── ESC-E2: LOD para ciervos ──────────────────────
-const DEER_LOD_DIST: float = 80.0  # >80m: procesamiento reducido
+const DEER_LOD_DIST: float = 80.0
 var _deer_lod_timer: float = 0.0
-const DEER_LOD_INTERVAL: float = 1.0  # Revisar LOD cada 1s
+const DEER_LOD_INTERVAL: float = 1.0
 
 const SPAWN_DIST_MIN: float = 25.0
 const SPAWN_DIST_MAX: float = 70.0
 const SPAWN_INTERVAL: float = 45.0
 
-# Ciervos máximos según estación
 const SEASON_MAX_DEER: Dictionary = {
-	0: 10, # Primavera — muchos
-	1: 8, # Verano — moderado
-	2: 6, # Otoño — se reducen
-	3: 3, # Invierno — pocos (escasean)
+	0: 10,
+	1: 8,
+	2: 6,
+	3: 3,
 }
-
 
 func _ready() -> void:
 	await get_tree().process_frame
@@ -51,7 +43,6 @@ func _ready() -> void:
 	if _world:
 		_spawn_initial_deer()
 
-
 func _spawn_initial_deer() -> void:
 	var season: int = _gm.season if _gm else 1
 	_max_deer = SEASON_MAX_DEER.get(season, 6)
@@ -62,7 +53,6 @@ func _spawn_initial_deer() -> void:
 	
 	if OS.is_debug_build():
 		print("[Ciervos] 🦌 %d ciervos spawneados" % deer.size())
-
 
 func _try_spawn_deer() -> void:
 	if deer.size() >= _max_deer: return
@@ -79,13 +69,11 @@ func _try_spawn_deer() -> void:
 			camp_pos.z + sin(angle) * dist
 		)
 		
-		# No en agua
 		if _world.has_method("is_water_at") and _world.is_water_at(pos.x, pos.z):
 			continue
 		
 		pos.y = _world.get_height(pos.x, pos.z)
 		
-		# No muy cerca de lobos — usar EntityTracker O(1)
 		var too_close_wolf: bool = false
 		var tracker = _tracker
 		if not tracker:
@@ -109,9 +97,7 @@ func _try_spawn_deer() -> void:
 		elif roll < 0.75:
 			new_type = "doe"
 			
-		# Spawn con tipo aleatorio — intentar pool primero
 		var d: CharacterBody3D = null
-		# Buscar un ciervo válido en el pool
 		while not _deer_pool.is_empty():
 			var candidate = _deer_pool.pop_back()
 			if is_instance_valid(candidate):
@@ -119,13 +105,11 @@ func _try_spawn_deer() -> void:
 				break
 		
 		if d != null:
-			# Re-habilitar procesamiento (fue deshabilitado al morir)
 			d.visible = true
 			d.set_physics_process(true)
 			d.set_process(true)
-			d.collision_layer = 8  # Layer 8 (ciervos), no 2 (aldeanos)
+			d.collision_layer = 8
 			d.scale = Vector3.ONE
-			# H-07: Resetear NavigationAgent3D para evitar path residual
 			if d.has_node("NavigationAgent3D"):
 				d.get_node("NavigationAgent3D").target_position = d.global_position
 			if d.has_method("reset"):
@@ -139,10 +123,9 @@ func _try_spawn_deer() -> void:
 		d.global_position = pos
 		deer.append(d)
 		
-		# asignar líder de manada (buck más cercano)
 		if new_type in ["doe", "fawn"]:
 			var best_leader: Node = null
-			var best_dist: float = 50.0  # Solo buscar líderes cercanos
+			var best_dist: float = 50.0
 			for other in deer:
 				if not is_instance_valid(other) or not other.is_alive: continue
 				if other.deer_type != "buck": continue
@@ -154,15 +137,12 @@ func _try_spawn_deer() -> void:
 				d._herd_leader = best_leader
 		return
 
-
 func _process(delta: float) -> void:
 	if _gm and _gm.game_speed <= 0.0: return
 	
-	# Actualizar max según estación
 	var season: int = _gm.season if _gm else 1
 	_max_deer = SEASON_MAX_DEER.get(season, 6)
 	
-	# Limpiar muertos cada 2s (antes: cada frame)
 	_cleanup_timer -= delta
 	if _cleanup_timer <= 0.0:
 		_cleanup_timer = 2.0
@@ -172,7 +152,6 @@ func _process(delta: float) -> void:
 			if is_instance_valid(d) and d.is_alive:
 				alive.append(d)
 			elif is_instance_valid(d) and not d.is_alive:
-				# Reciclar al pool
 				d.visible = false
 				d.set_physics_process(false)
 				d.set_process(false)
@@ -182,26 +161,22 @@ func _process(delta: float) -> void:
 					if _deer_pool.size() < MAX_DEER_POOL:
 						_deer_pool.append(d)
 					else:
-						d.queue_free() # Pool lleno → destruir
+						d.queue_free()
 		deer = alive
 	
-	# Respawn periódico
 	_spawn_timer -= delta
 	if _spawn_timer <= 0.0:
 		_spawn_timer = SPAWN_INTERVAL
 		if deer.size() < _max_deer:
 			_try_spawn_deer()
 	
-	# ESC-E2: LOD para ciervos — reducir physics de ciervos lejanos
 	_deer_lod_timer -= delta
 	if _deer_lod_timer <= 0.0:
 		_deer_lod_timer = DEER_LOD_INTERVAL
 		_update_deer_lod()
 
-
 func get_deer_count() -> int:
 	return deer.size()
-
 
 func _update_deer_lod() -> void:
 	"""ESC-E2: Degradar ciervos lejanos a procesamiento reducido."""
@@ -216,19 +191,12 @@ func _update_deer_lod() -> void:
 		var dist_sq: float = cam_pos.distance_squared_to(d.global_position)
 		
 		if dist_sq > lod_dist_sq:
-			# Lejano: invisible, physics cada 4 frames
 			if d.visible: d.visible = false
-			d.set_physics_process(frame % 4 == (d.get_instance_id() % 4))  # instance_id es estable
+			d.set_physics_process(frame % 4 == (d.get_instance_id() % 4))
 		else:
-			# Cercano: visible, physics cada frame
 			if not d.visible: d.visible = true
 			if not d.is_physics_processing():
 				d.set_physics_process(true)
-
-
-## ═══════════════════════════════════════════════════════════
-##  SAVE / LOAD
-## ═══════════════════════════════════════════════════════════
 
 func serialize() -> Array:
 	"""Guardar ciervos vivos (posición, tipo, health)."""
@@ -244,10 +212,8 @@ func serialize() -> Array:
 		})
 	return result
 
-
 func deserialize(data: Array) -> void:
 	"""Restaurar ciervos desde save."""
-	# Limpiar ciervos existentes (spawneados por _ready)
 	for d in deer:
 		if is_instance_valid(d):
 			d.queue_free()
@@ -267,7 +233,6 @@ func deserialize(data: Array) -> void:
 		d.health = entry.get("health", d.health)
 		deer.append(d)
 	
-	# reconectar herd_leader al cargar partida (pre-filtrar bucks para O(n*k))
 	var bucks: Array = deer.filter(func(d): return d.deer_type == "buck" and d.is_alive)
 	for d in deer:
 		if d.deer_type in ["doe", "fawn"]:

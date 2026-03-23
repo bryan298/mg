@@ -1,10 +1,7 @@
 class_name WorldMapFog
 extends RefCounted
-## ═══════════════════════════════════════════════════════════
-##  WorldMapFog.gd — Generación de Minimapa y Fog of War
-## ═══════════════════════════════════════════════════════════
 
-var w: Variant  # Referencia a WorldGenerator3D
+var w: Variant
 
 func _init(world) -> void:
 	w = world
@@ -31,16 +28,14 @@ func generate_minimap_image() -> void:
 		if px % 50 == 0:
 			await w.get_tree().process_frame
 	
-	# Marcar campamento
 	var cx: int = int(w._center.x / ws * w.MINIMAP_RES)
 	var cz: int = int(w._center.z / ws * w.MINIMAP_RES)
 	for dx in range(-2, 3):
 		for dz in range(-2, 3):
 			var mpx: int = clampi(cx + dx, 0, w.MINIMAP_RES - 1)
 			var mpz: int = clampi(cz + dz, 0, w.MINIMAP_RES - 1)
-			w._minimap_image.set_pixel(mpx, mpz, Color(1.0, 0.8, 0.2))  # Amarillo
+			w._minimap_image.set_pixel(mpx, mpz, Color(1.0, 0.8, 0.2))
 	
-	# Marcar parches de bayas
 	for patch in w.berry_patches:
 		var bpx: int = int(patch.center.x / ws * w.MINIMAP_RES)
 		var bpz: int = int(patch.center.z / ws * w.MINIMAP_RES)
@@ -48,23 +43,20 @@ func generate_minimap_image() -> void:
 			for dz in range(-1, 2):
 				var mpx: int = clampi(bpx + dx, 0, w.MINIMAP_RES - 1)
 				var mpz: int = clampi(bpz + dz, 0, w.MINIMAP_RES - 1)
-				w._minimap_image.set_pixel(mpx, mpz, Color(0.8, 0.2, 0.5))  # Rosa/berry
+				w._minimap_image.set_pixel(mpx, mpz, Color(0.8, 0.2, 0.5))
 	
 	w._minimap_texture = ImageTexture.create_from_image(w._minimap_image)
 
 func setup_fog_of_war() -> void:
 	var ws: float = w.world_size * 2.0
 	
-	# Crear imagen negra (no explorado)
 	w._fog_image = Image.create(w.FOG_RES, w.FOG_RES, false, Image.FORMAT_L8)
 	w._fog_image.fill(Color.BLACK)
 	
-	# Revelar zona del campamento al inicio
 	reveal_fog_circle(w._center.x, w._center.z, w.FOG_REVEAL_RADIUS + 5)
 	
 	w._fog_texture = ImageTexture.create_from_image(w._fog_image)
 	
-	# ═══ Shader de Nubes estilo Farthest Frontier ═══
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
@@ -133,7 +125,6 @@ void fragment() {
 }
 """
 	
-	# Plano que cubre el mapa — tamaño EXACTO del mundo para alinear UVs 1:1
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(ws, ws)
 	
@@ -148,7 +139,7 @@ void fragment() {
 	mat.set_shader_parameter("fog_map", w._fog_texture)
 	mat.render_priority = 100
 	w._fog_mesh.material_override = mat
-	w._fog_mesh.transparency = 0.5  # Indicar que tiene transparencia
+	w._fog_mesh.transparency = 0.5
 	
 	w.add_child(w._fog_mesh)
 
@@ -173,7 +164,7 @@ func reveal_fog_circle(wx: float, wz: float, radius: int) -> void:
 				changed = true
 	
 	if changed:
-		w._fog_dirty = true  # Marcar para flush
+		w._fog_dirty = true
 
 func reveal_at(world_x: float, world_z: float, radius: int = w.FOG_REVEAL_RADIUS) -> void:
 	"""Acumular revelación — NO actualiza textura GPU inmediatamente."""

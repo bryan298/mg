@@ -1,15 +1,9 @@
 extends RefCounted
-## ═══════════════════════════════════════════════════════════
-##  BuildingProgressUI.gd — Barras de progreso 3D sobre sitios
-##  de construcción. Muestra recursos y progreso de build.
-## ═══════════════════════════════════════════════════════════
 
-var bm: Node3D # BuildingManager
-
+var bm: Node3D
 
 func _init(building_manager: Node3D) -> void:
 	bm = building_manager
-
 
 func update_all() -> void:
 	"""Actualizar barras de progreso de todos los sitios activos."""
@@ -19,41 +13,34 @@ func update_all() -> void:
 		if state in ["delivering", "building"]:
 			_update_site_ui(site, camera)
 
-
 func _update_site_ui(site, camera: Camera3D) -> void:
 	var node: Node3D = site.node
 	if not node or not is_instance_valid(node): return
 	
-	# Buscar o crear el UI container
 	var ui: Node3D = node.get_node_or_null("ProgressUI")
 	if not ui:
 		ui = _create_progress_ui(node, site)
 	
-	# Orientar el contenedor hacia la cámara (billboard manual)
 	if camera and is_instance_valid(camera):
 		var cam_pos: Vector3 = camera.global_position
 		var ui_pos: Vector3 = ui.global_position
 		var dir: Vector3 = cam_pos - ui_pos
-		dir.y = 0 # Solo rotar en Y para que no se incline
+		dir.y = 0
 		if dir.length_squared() > 0.01:
 			ui.look_at(ui_pos - dir, Vector3.UP)
 	
 	_refresh_progress_ui(ui, site)
 
-
 func _create_progress_ui(parent: Node3D, site) -> Node3D:
 	var ui := Node3D.new()
 	ui.name = "ProgressUI"
 	
-	# Si es parcela, posicionar sobre la casa (no sobre el Plot_House root)
 	var site_pos: Vector3 = site.position
 	if parent.position.length() < 0.1 and site_pos.length() > 0.1:
-		# Parent está en origen (parcela) — usar posición del sitio
 		ui.position = site_pos + Vector3(0, 3.2, 0) - parent.global_position
 	else:
 		ui.position.y = 3.2
 	
-	# Fondo de la barra
 	var bg := MeshInstance3D.new()
 	bg.name = "BarBG"
 	var bg_mesh := BoxMesh.new()
@@ -67,7 +54,6 @@ func _create_progress_ui(parent: Node3D, site) -> Node3D:
 	bg.material_override = bg_mat
 	ui.add_child(bg)
 	
-	# Barra de relleno
 	var fill := MeshInstance3D.new()
 	fill.name = "BarFill"
 	var fill_mesh := BoxMesh.new()
@@ -82,7 +68,6 @@ func _create_progress_ui(parent: Node3D, site) -> Node3D:
 	fill.material_override = fill_mat
 	ui.add_child(fill)
 	
-	# Label de texto
 	var lbl := Label3D.new()
 	lbl.name = "StatusLabel"
 	lbl.position.y = 0.18
@@ -94,7 +79,6 @@ func _create_progress_ui(parent: Node3D, site) -> Node3D:
 	lbl.modulate = Color(1, 1, 1, 0.9)
 	ui.add_child(lbl)
 	
-	# Label de fase
 	var phase_lbl := Label3D.new()
 	phase_lbl.name = "PhaseLabel"
 	phase_lbl.position.y = -0.2
@@ -109,7 +93,6 @@ func _create_progress_ui(parent: Node3D, site) -> Node3D:
 	parent.add_child(ui)
 	return ui
 
-
 func _refresh_progress_ui(ui: Node3D, site) -> void:
 	var fill: MeshInstance3D = ui.get_node_or_null("BarFill")
 	var status_lbl: Label3D = ui.get_node_or_null("StatusLabel")
@@ -122,7 +105,6 @@ func _refresh_progress_ui(ui: Node3D, site) -> void:
 	var bar_color: Color = Color(0.9, 0.65, 0.15)
 	
 	if state == "delivering":
-		# Calcular progreso de recursos
 		var needed: Dictionary = site.resources_needed
 		var delivered: Dictionary = site.resources_delivered
 		var total_n: int = 0
@@ -162,7 +144,6 @@ func _refresh_progress_ui(ui: Node3D, site) -> void:
 			phase_text = "🔨 Construyendo (%d/%d obreros)" % [valid_count, max_b]
 			bar_color = Color(0.3, 0.8, 0.3)
 	
-	# Actualizar barra
 	if fill:
 		var fill_mesh: BoxMesh = fill.mesh as BoxMesh
 		if fill_mesh:
@@ -177,7 +158,6 @@ func _refresh_progress_ui(ui: Node3D, site) -> void:
 		status_lbl.text = status_text
 	if phase_lbl:
 		phase_lbl.text = phase_text
-
 
 func remove_ui(site) -> void:
 	"""Quitar barra de progreso cuando se completa."""

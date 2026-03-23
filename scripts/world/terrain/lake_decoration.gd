@@ -1,10 +1,5 @@
 extends Node3D
 
-# ==============================================================================
-#  LakeDecoration — Coloca rocas y césped alrededor de lagos interiores
-#  Adaptado de devgame para mg
-# ==============================================================================
-
 @export_group("General")
 @export var terrain_path: NodePath
 @export var decoration_seed: int = 0
@@ -31,7 +26,6 @@ var _rng: RandomNumberGenerator
 var _spawned := false
 var _shore_cells: Array[Vector2i] = []
 
-
 func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -39,7 +33,6 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_spawn_decorations()
-
 
 func _spawn_decorations() -> void:
 	if _spawned:
@@ -61,8 +54,6 @@ func _spawn_decorations() -> void:
 	if _shore_cells.is_empty():
 		push_warning("LakeDecoration: No se encontraron orillas")
 		return
-
-	# print("LakeDecoration: %d celdas de orilla encontradas" % _shore_cells.size())
 
 	var rock_meshes: Array[Mesh] = []
 	rock_meshes.append(_extract_mesh(ROCK_A))
@@ -92,9 +83,6 @@ func _spawn_decorations() -> void:
 		_create_multimesh("Grass_%d" % i, grass_meshes[i], grass_positions, i, grass_meshes.size())
 
 	_spawned = true
-	# print("LakeDecoration: %d rocas + %d hierbas colocadas" %
-	# 	[rock_positions.size(), grass_positions.size()])
-
 
 func _find_shore_cells() -> void:
 	_shore_cells.clear()
@@ -124,7 +112,6 @@ func _find_shore_cells() -> void:
 
 			if water_neighbors >= 3:
 				_shore_cells.append(Vector2i(x, z))
-
 
 func _generate_shore_positions(count: int, max_range: float,
 		min_dist: float) -> Array[Dictionary]:
@@ -180,7 +167,6 @@ func _generate_shore_positions(count: int, max_range: float,
 
 	return positions
 
-
 func _create_multimesh(group_name: String, mesh: Mesh,
 		all_positions: Array[Dictionary], mesh_idx: int, total_types: int) -> void:
 	var filtered: Array[Dictionary] = []
@@ -213,7 +199,6 @@ func _create_multimesh(group_name: String, mesh: Mesh,
 	mmi.multimesh = mm
 	add_child(mmi)
 
-
 func _extract_mesh(scene_path: String) -> Mesh:
 	var packed := load(scene_path) as PackedScene
 	if packed == null:
@@ -224,7 +209,6 @@ func _extract_mesh(scene_path: String) -> Mesh:
 	instance.queue_free()
 	return found_mesh
 
-
 func _find_mesh_recursive(node: Node) -> Mesh:
 	if node is MeshInstance3D:
 		return (node as MeshInstance3D).mesh
@@ -233,7 +217,6 @@ func _find_mesh_recursive(node: Node) -> Mesh:
 		if result != null:
 			return result
 	return null
-
 
 func _clear() -> void:
 	for child in get_children():

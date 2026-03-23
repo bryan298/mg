@@ -1,10 +1,5 @@
 class_name PlotPlacement
 extends Node3D
-## ═══════════════════════════════════════════════════════════
-##  PlotPlacement.gd — Parcelas con 4 puntos estilo Manor Lords
-##  Click 1→2→3→4 define cualquier cuadrilátero
-##  La casa va en el frente (puntos 1-2), el resto es patio
-## ═══════════════════════════════════════════════════════════
 
 signal plot_confirmed(plot_data: Dictionary)
 signal plot_cancelled
@@ -18,23 +13,20 @@ var _bm: Node = null
 var _gm: Node = null
 var _road_placer: Node = null
 
-var _points: Array[Vector3] = [] # Puntos fijos colocados
-var _last_mouse_pos: Vector3 = Vector3.INF  # O-03: Cache para evitar regenerar preview cada frame
+var _points: Array[Vector3] = []
+var _last_mouse_pos: Vector3 = Vector3.INF
 
-# ── Visuales ────────────────────────────────────────────
-var _preview: Node3D = null # Se limpia cada frame
-var _fixed: Node3D = null # Estacas y líneas fijas
+var _preview: Node3D = null
+var _fixed: Node3D = null
 var _label: Label3D = null
 
 const DOT_SPACING: float = 0.6
 const DOT_SIZE: float = 0.06
 const FENCE_COST_PER_M: float = 0.33
 
-# Pre-created materials and mesh (reusable, avoid per-frame allocation)
 var _dot_mat_solid: StandardMaterial3D = null
 var _dot_mat_faint: StandardMaterial3D = null
 var _dot_mesh: BoxMesh = null
-
 
 func _ready() -> void:
 	await get_tree().process_frame
@@ -44,7 +36,6 @@ func _ready() -> void:
 	_gm = svc.game_manager if svc else get_node_or_null("/root/GameManager3D")
 	_road_placer = get_node_or_null("/root/Main/RoadPlacement")
 	
-	# Pre-crear materiales y mesh reutilizables para los dots
 	_dot_mat_solid = StandardMaterial3D.new()
 	_dot_mat_solid.albedo_color = Color(0.95, 0.85, 0.4)
 	_dot_mat_solid.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -56,11 +47,6 @@ func _ready() -> void:
 	
 	_dot_mesh = BoxMesh.new()
 	_dot_mesh.size = Vector3(DOT_SIZE, DOT_SIZE, DOT_SIZE)
-
-
-## ═══════════════════════════════════════════════════════════
-##  API
-## ═══════════════════════════════════════════════════════════
 
 func start_plot_placement() -> void:
 	cancel()
@@ -100,11 +86,6 @@ func cancel() -> void:
 func is_active() -> bool:
 	return phase != Phase.IDLE
 
-
-## ═══════════════════════════════════════════════════════════
-##  PROCESS — Preview dinámico
-## ═══════════════════════════════════════════════════════════
-
 func _process(_delta: float) -> void:
 	if phase == Phase.IDLE: return
 	_camera = get_viewport().get_camera_3d()
@@ -112,28 +93,23 @@ func _process(_delta: float) -> void:
 	var mouse: Vector3 = _mouse_pos()
 	if mouse == Vector3.ZERO: return
 	
-	# O-03 FIX: Solo regenerar preview si el mouse se movió significativamente
 	if _last_mouse_pos != Vector3.INF and mouse.distance_to(_last_mouse_pos) < 0.5:
 		return
 	_last_mouse_pos = mouse
 	
-	# Limpiar preview dinámico
 	if _preview:
 		for c in _preview.get_children(): c.queue_free()
 	
 	match phase:
 		Phase.P1:
-			# Solo estaca en el mouse
 			_add_stake(_preview, mouse, Color(0.95, 0.85, 0.4))
 		
 		Phase.P2:
-			# Línea punteada P1 → mouse + estaca
 			_draw_dots(_preview, _points[0], mouse, Color(0.95, 0.85, 0.4))
 			_add_stake(_preview, mouse, Color(0.95, 0.85, 0.4))
 			_show_label((_points[0] + mouse) / 2.0, "%.1f m" % _points[0].distance_to(mouse))
 		
 		Phase.P3:
-			# Líneas: P1→P2 fija, P2→mouse dinámica, mouse→P1 punteada tenue
 			_draw_dots(_preview, _points[1], mouse, Color(0.95, 0.85, 0.4))
 			_draw_dots(_preview, mouse, _points[0], Color(0.7, 0.6, 0.3, 0.4))
 			_add_stake(_preview, mouse, Color(0.95, 0.85, 0.4))
@@ -141,17 +117,13 @@ func _process(_delta: float) -> void:
 			_show_area_label([_points[0], _points[1], mouse], mouse)
 		
 		Phase.P4:
-			# Líneas: P2→P3 fija, P3→mouse, mouse→P1 cierra
 			_draw_dots(_preview, _points[2], mouse, Color(0.95, 0.85, 0.4))
 			_draw_dots(_preview, mouse, _points[0], Color(0.95, 0.85, 0.4))
 			_add_stake(_preview, mouse, Color(0.95, 0.85, 0.4))
 			_add_fill_preview([_points[0], _points[1], _points[2], mouse])
-			# Ghost de casa
 			_add_house_ghost([_points[0], _points[1], _points[2], mouse])
-			# Línea divisoria casa/patio
 			_add_divider([_points[0], _points[1], _points[2], mouse])
 			_show_cost_label([_points[0], _points[1], _points[2], mouse])
-
 
 func _unhandled_input(event: InputEvent) -> void:
 	if phase == Phase.IDLE: return
@@ -163,7 +135,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			
 			match phase:
 				Phase.P1:
-					# Snap punto 1 al borde del camino
 					hit = _snap_to_road_edge(hit)
 					_points.append(hit)
 					_add_stake(_fixed, hit, Color(0.95, 0.85, 0.4))
@@ -171,7 +142,6 @@ func _unhandled_input(event: InputEvent) -> void:
 					_notify("🏠 Punto 2: Esquina frontal derecha")
 				
 				Phase.P2:
-					# Snap punto 2 al borde del camino
 					hit = _snap_to_road_edge(hit)
 					_points.append(hit)
 					_add_stake(_fixed, hit, Color(0.95, 0.85, 0.4))
@@ -180,7 +150,6 @@ func _unhandled_input(event: InputEvent) -> void:
 					_notify("🏠 Punto 3: Esquina trasera derecha")
 				
 				Phase.P3:
-					# No permitir sobre el camino
 					if _is_on_road(hit):
 						_notify("❌ No se puede poner sobre el camino")
 						return
@@ -191,7 +160,6 @@ func _unhandled_input(event: InputEvent) -> void:
 					_notify("🏠 Punto 4: Esquina trasera izquierda (cierra)")
 				
 				Phase.P4:
-					# No permitir sobre el camino
 					if _is_on_road(hit):
 						_notify("❌ No se puede poner sobre el camino")
 						return
@@ -207,11 +175,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		cancel()
 		get_viewport().set_input_as_handled()
-
-
-## ═══════════════════════════════════════════════════════════
-##  CONFIRMAR
-## ═══════════════════════════════════════════════════════════
 
 func _confirm_plot() -> void:
 	if _points.size() < 4: return
@@ -248,11 +211,6 @@ func _confirm_plot() -> void:
 			plot_confirmed.emit(plot_data)
 	cancel()
 
-
-## ═══════════════════════════════════════════════════════════
-##  GEOMETRÍA
-## ═══════════════════════════════════════════════════════════
-
 func _perimeter(pts: Array) -> float:
 	var p: float = 0.0
 	for i in range(pts.size()):
@@ -260,7 +218,6 @@ func _perimeter(pts: Array) -> float:
 	return p
 
 func _area(pts: Array) -> float:
-	# Shoelace en XZ
 	if pts.size() < 3: return 0.0
 	var a: float = 0.0
 	for i in range(pts.size()):
@@ -290,8 +247,7 @@ func _mouse_pos() -> Vector3:
 	if _world: hit.y = _world.get_height(hit.x, hit.z)
 	return hit
 
-
-const PLOT_ROAD_SNAP_DIST: float = 5.0  # Distancia máxima para snap al camino
+const PLOT_ROAD_SNAP_DIST: float = 5.0
 
 func _snap_to_road_edge(pos: Vector3) -> Vector3:
 	"""Si hay un camino cercano, mover el punto al borde del camino."""
@@ -329,13 +285,11 @@ func _snap_to_road_edge(pos: Vector3) -> Vector3:
 	
 	if not found: return pos
 	
-	# Calcular perpendicular y detectar lado del mouse
 	var perp: Vector2 = Vector2(-best_tangent.y, best_tangent.x)
 	var to_pos: Vector2 = Vector2(pos.x - best_road_pos.x, pos.z - best_road_pos.z)
 	var side: float = signf(to_pos.dot(perp))
 	if side == 0: side = 1.0
 	
-	# Colocar en el borde del camino (ancho/2 + pequeño offset)
 	var road_half_width: float = _road_placer.ROAD_WIDTH * 0.5 + 0.15
 	var snap_pos: Vector3 = Vector3(
 		best_road_pos.x + perp.x * road_half_width * side,
@@ -344,7 +298,6 @@ func _snap_to_road_edge(pos: Vector3) -> Vector3:
 	)
 	if _world: snap_pos.y = _world.get_height(snap_pos.x, snap_pos.z)
 	return snap_pos
-
 
 func _is_on_road(pos: Vector3) -> bool:
 	"""Verificar si una posición cae dentro de un camino existente."""
@@ -379,17 +332,11 @@ func _center(pts: Array) -> Vector3:
 	for p in pts: c += Vector3(p)
 	return c / float(pts.size())
 
-
-## ═══════════════════════════════════════════════════════════
-##  DIBUJO
-## ═══════════════════════════════════════════════════════════
-
 func _draw_dots(parent: Node3D, from: Vector3, to: Vector3, color: Color) -> void:
 	var length: float = from.distance_to(to)
 	if length < 0.1: return
 	var count: int = maxi(2, int(length / DOT_SPACING))
 	
-	# Reutilizar material pre-creado según transparencia
 	var mat: StandardMaterial3D
 	if color.a < 0.99:
 		mat = _dot_mat_faint
@@ -400,11 +347,10 @@ func _draw_dots(parent: Node3D, from: Vector3, to: Vector3, color: Color) -> voi
 		var pos: Vector3 = from.lerp(to, float(i) / float(count))
 		if _world: pos.y = _world.get_height(pos.x, pos.z) + 0.08
 		var dot := MeshInstance3D.new()
-		dot.mesh = _dot_mesh # Reutilizar mesh compartido
+		dot.mesh = _dot_mesh
 		dot.position = pos
-		dot.material_override = mat # Reutilizar material
+		dot.material_override = mat
 		parent.add_child(dot)
-
 
 func _add_stake(parent: Node3D, pos: Vector3, color: Color) -> void:
 	var y: float = pos.y
@@ -435,10 +381,8 @@ func _add_stake(parent: Node3D, pos: Vector3, color: Color) -> void:
 	tip.material_override = tm
 	parent.add_child(tip)
 
-
 func _add_fill_preview(pts: Array) -> void:
 	if pts.size() < 3: return
-	# Triángulo/quad fill usando triángulos
 	var mesh := ImmediateMesh.new()
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.4, 0.65, 0.2, 0.06)
@@ -447,7 +391,6 @@ func _add_fill_preview(pts: Array) -> void:
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, mat)
-	# Fan desde punto 0
 	for i in range(1, pts.size() - 1):
 		var a: Vector3 = Vector3(pts[0]) + Vector3(0, 0.02, 0)
 		var b: Vector3 = Vector3(pts[i]) + Vector3(0, 0.02, 0)
@@ -461,7 +404,6 @@ func _add_fill_preview(pts: Array) -> void:
 	inst.mesh = mesh
 	_preview.add_child(inst)
 
-
 func _add_house_ghost(pts: Array) -> void:
 	if pts.size() < 4: return
 	var house_pos: Vector3 = (Vector3(pts[0]) + Vector3(pts[1])) / 2.0
@@ -471,7 +413,6 @@ func _add_house_ghost(pts: Array) -> void:
 	
 	var ghost := Node3D.new()
 	ghost.position = house_pos
-	# front_dir (P0→P1) — el modelo .glb tiene la puerta en -Z (forward)
 	var fd: Vector3 = (Vector3(pts[1]) - Vector3(pts[0])).normalized()
 	ghost.rotation.y = atan2(fd.x, fd.z)
 	
@@ -485,19 +426,12 @@ func _add_house_ghost(pts: Array) -> void:
 			child.material_override = m
 	_preview.add_child(ghost)
 
-
 func _add_divider(pts: Array) -> void:
 	if pts.size() < 4: return
-	# Línea a ~30% entre frente y fondo
 	var t: float = 0.3
 	var left: Vector3 = Vector3(pts[0]).lerp(Vector3(pts[3]), t)
 	var right: Vector3 = Vector3(pts[1]).lerp(Vector3(pts[2]), t)
 	_draw_dots(_preview, left, right, Color(0.8, 0.7, 0.3, 0.4))
-
-
-## ═══════════════════════════════════════════════════════════
-##  LABELS
-## ═══════════════════════════════════════════════════════════
 
 func _show_label(pos: Vector3, text: String) -> void:
 	_label.position = pos + Vector3(0, 1.2, 0)

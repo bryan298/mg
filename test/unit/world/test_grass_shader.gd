@@ -1,16 +1,10 @@
 extends GutTest
-## ═══════════════════════════════════════════════════════════
-##  test_grass_shader.gd — Test de regresión: césped con normal
-##  en world space (no view space) para iluminación consistente.
-## ═══════════════════════════════════════════════════════════
-
 
 func test_grass_shader_exists() -> void:
 	assert_true(
 		ResourceLoader.exists("res://assets/shaders/grass_blade.gdshader"),
 		"El shader grass_blade.gdshader debe existir"
 	)
-
 
 func test_grass_shader_no_hardcoded_normal() -> void:
 	"""El shader NO debe tener NORMAL = vec3(0,1,0) hardcodeado en fragment.
@@ -19,12 +13,10 @@ func test_grass_shader_no_hardcoded_normal() -> void:
 	var shader: Shader = load("res://assets/shaders/grass_blade.gdshader")
 	assert_not_null(shader, "El shader de césped debe cargarse")
 	var code: String = shader.code
-	# No debe tener el patrón problemático: NORMAL = vec3(0.0, 1.0, 0.0)
 	assert_false(
 		code.find("NORMAL = vec3(0.0, 1.0, 0.0)") >= 0,
 		"NORMAL no debe ser vec3(0,1,0) hardcodeado — causa oscurecimiento al girar cámara"
 	)
-
 
 func test_grass_shader_uses_view_matrix_for_normal() -> void:
 	"""El shader debe usar VIEW_MATRIX para transformar la normal

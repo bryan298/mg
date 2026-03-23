@@ -1,10 +1,5 @@
 extends Node3D
 
-# ==============================================================================
-#  TreeDecoration — Coloca pinos y árboles redondos en el terreno
-#  Adaptado de devgame para mg — usa MultiMeshInstance3D
-# ==============================================================================
-
 @export_group("General")
 @export var terrain_path: NodePath
 @export_range(100, 8000) var tree_count: int = 2000
@@ -31,7 +26,6 @@ extends Node3D
 @export var grove_radius: float = 12.0
 @export var grove_spacing: float = 1.2
 
-# ── Modelos (rutas de mg) ─────────────────────────────────────
 const PINE_SMALL := "res://assets/kenney/tree_pineSmallA.glb"
 const PINE_MEDIUM := "res://assets/kenney/tree_pineDefaultA.glb"
 const PINE_LARGE := "res://assets/kenney/tree_pineTallA_detailed.glb"
@@ -44,7 +38,6 @@ var _cluster_noise: FastNoiseLite
 var _rng: RandomNumberGenerator
 var _spawned := false
 
-
 func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -52,11 +45,9 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_spawn_vegetation()
 
-
 func respawn() -> void:
 	_clear_trees()
 	_spawn_vegetation()
-
 
 func _spawn_vegetation() -> void:
 	if _spawned:
@@ -120,9 +111,6 @@ func _spawn_vegetation() -> void:
 	_create_multimesh_group("Trees_Large", tree_meshes[2], tree_positions, 2)
 
 	_spawned = true
-	# print("TreeDecoration: %d árboles colocados (%d pinos, %d redondos)" %
-	# 	[positions.size(), pine_positions.size(), tree_positions.size()])
-
 
 func _generate_positions() -> Array[Dictionary]:
 	var positions: Array[Dictionary] = []
@@ -206,7 +194,6 @@ func _generate_positions() -> Array[Dictionary]:
 		})
 
 	return positions
-
 
 func _generate_groves() -> Array[Dictionary]:
 	var grove_trees: Array[Dictionary] = []
@@ -307,10 +294,7 @@ func _generate_groves() -> Array[Dictionary]:
 
 		grove_trees.append_array(grove_local)
 
-	# print("TreeDecoration: %d árboles en %d bosquecillos densos" %
-	# 	[grove_trees.size(), grove_count])
 	return grove_trees
-
 
 func _create_multimesh_group(group_name: String, mesh: Mesh,
 		all_positions: Array[Dictionary], size_filter: int) -> void:
@@ -343,7 +327,6 @@ func _create_multimesh_group(group_name: String, mesh: Mesh,
 	mmi.multimesh = mm
 	add_child(mmi)
 
-
 func _extract_mesh(scene_path: String) -> Mesh:
 	var packed := load(scene_path) as PackedScene
 	if packed == null:
@@ -354,7 +337,6 @@ func _extract_mesh(scene_path: String) -> Mesh:
 	instance.queue_free()
 	return found_mesh
 
-
 func _find_mesh_recursive(node: Node) -> Mesh:
 	if node is MeshInstance3D:
 		return (node as MeshInstance3D).mesh
@@ -363,7 +345,6 @@ func _find_mesh_recursive(node: Node) -> Mesh:
 		if result != null:
 			return result
 	return null
-
 
 func _clear_trees() -> void:
 	for child in get_children():

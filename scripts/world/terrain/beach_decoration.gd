@@ -1,10 +1,5 @@
 extends Node3D
 
-# ==============================================================================
-#  BeachDecoration — Palmeras, piedras y troncos en las playas/costas
-#  Adaptado de devgame para mg
-# ==============================================================================
-
 @export_group("General")
 @export var terrain_path: NodePath
 @export var decoration_seed: int = 0
@@ -32,7 +27,6 @@ var _rng: RandomNumberGenerator
 var _spawned := false
 var _beach_cells: Array[Vector2i] = []
 
-
 func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -40,7 +34,6 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_spawn_decorations()
-
 
 func _spawn_decorations() -> void:
 	if _spawned:
@@ -62,8 +55,6 @@ func _spawn_decorations() -> void:
 	if _beach_cells.is_empty():
 		push_warning("BeachDecoration: No se encontraron playas")
 		return
-
-	# print("BeachDecoration: %d celdas de playa encontradas" % _beach_cells.size())
 
 	var palm_mesh_a: Mesh = _extract_mesh(PALM_A)
 	var palm_mesh_b: Mesh = _extract_mesh(PALM_B)
@@ -91,9 +82,6 @@ func _spawn_decorations() -> void:
 		_create_multimesh("BeachLogs", log_mesh, log_positions, 0, 1)
 
 	_spawned = true
-	# print("BeachDecoration: %d palmeras, %d piedras, %d troncos" %
-	# 	[palm_positions.size(), rock_count, log_count])
-
 
 func _find_beach_cells() -> void:
 	_beach_cells.clear()
@@ -130,7 +118,6 @@ func _find_beach_cells() -> void:
 
 			if has_water:
 				_beach_cells.append(Vector2i(x, z))
-
 
 func _generate_beach_positions(count: int, spacing: float) -> Array[Dictionary]:
 	var positions: Array[Dictionary] = []
@@ -193,7 +180,6 @@ func _generate_beach_positions(count: int, spacing: float) -> Array[Dictionary]:
 
 	return positions
 
-
 func _create_multimesh(group_name: String, mesh: Mesh,
 		all_positions: Array[Dictionary], mesh_idx: int, total_types: int) -> void:
 	var filtered: Array[Dictionary] = []
@@ -226,7 +212,6 @@ func _create_multimesh(group_name: String, mesh: Mesh,
 	mmi.multimesh = mm
 	add_child(mmi)
 
-
 func _extract_mesh(scene_path: String) -> Mesh:
 	var packed := load(scene_path) as PackedScene
 	if packed == null:
@@ -237,7 +222,6 @@ func _extract_mesh(scene_path: String) -> Mesh:
 	instance.queue_free()
 	return found_mesh
 
-
 func _find_mesh_recursive(node: Node) -> Mesh:
 	if node is MeshInstance3D:
 		return (node as MeshInstance3D).mesh
@@ -246,7 +230,6 @@ func _find_mesh_recursive(node: Node) -> Mesh:
 		if result != null:
 			return result
 	return null
-
 
 func _clear() -> void:
 	for child in get_children():

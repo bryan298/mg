@@ -1,43 +1,33 @@
 class_name CharcoalBurnerState
 extends VillagerState
-## ═══════════════════════════════════════════════════════════
-##  CharcoalBurnerState — Carbonero (horno de carbón)
-##  Ciclo optimizado con STOCKPILE + TRANSPORTE:
-##    1. Abastecer el horno hasta 80% de su capacidad de leña
-##    2. Hornear lotes mientras haya ≥3 leña en el horno
-##    3. Cuando el carbón llegue a 30 → llevar al almacén
 ##    4. De paso recoger leña del almacén al volver
-## ═══════════════════════════════════════════════════════════
 
 enum Phase {
-	SEARCH_STORAGE,       # Buscar almacén con madera
-	WALK_TO_STORAGE,      # Caminar al almacén
-	PICKUP_WOOD,          # Recoger leña del almacén
-	WALK_TO_KILN,         # Volver al horno con la leña
-	DEPOSIT_WOOD,         # Depositar leña en el horno
-	CRAFTING,             # Horneando carbón
-	IDLE_AT_KILN,         # Esperando entre ciclos
-	# Transporte de carbón al almacén
-	PICKUP_CHARCOAL,      # Recoger carbón del horno
-	WALK_TO_DEPOSIT,      # Caminar al almacén para depositar carbón
-	DEPOSIT_CHARCOAL,     # Depositar carbón en el almacén
+	SEARCH_STORAGE,
+	WALK_TO_STORAGE,
+	PICKUP_WOOD,
+	WALK_TO_KILN,
+	DEPOSIT_WOOD,
+	CRAFTING,
+	IDLE_AT_KILN,
+	PICKUP_CHARCOAL,
+	WALK_TO_DEPOSIT,
+	DEPOSIT_CHARCOAL,
 }
 
 var phase: Phase = Phase.SEARCH_STORAGE
 var _craft_timer: float = 0.0
 var _idle_timer: float = 0.0
 var _walk_timer: float = 0.0
-var _target_storage = null  # Referencia al almacén objetivo
+var _target_storage = null
 var _alert_sent: bool = false
 
-## Constantes de producción
-const CRAFT_TIME: float = 15.0    # Segundos por lote (realista)
-const INPUT_WOOD: int = 3          # Leña necesaria para un lote
-const OUTPUT_CHARCOAL: int = 1     # Carbón producido por lote
-const WALK_TIMEOUT: float = 40.0   # Timeout para caminar
-const CARRY_AMOUNT: int = 5        # Cuánta leña lleva por viaje
-const STOCKPILE_PCT: float = 0.8   # Abastecer el horno al 80% antes de hornear
-
+const CRAFT_TIME: float = 15.0
+const INPUT_WOOD: int = 3
+const OUTPUT_CHARCOAL: int = 1
+const WALK_TIMEOUT: float = 40.0
+const CARRY_AMOUNT: int = 5
+const STOCKPILE_PCT: float = 0.8
 
 func is_schedule_protected() -> bool: return false
 func is_long_duration() -> bool: return true
@@ -65,7 +55,6 @@ func get_state_enum() -> int:
 		_:
 			return villager.State.CRAFT_FETCHING
 
-
 func enter() -> void:
 	_craft_timer = 0.0
 	_idle_timer = 0.0
@@ -73,27 +62,22 @@ func enter() -> void:
 	_target_storage = null
 	_alert_sent = false
 
-	# Si ya tiene carbón en inventario → llevarlo al almacén
 	if villager.inventory.get("charcoal", 0) > 0:
 		phase = Phase.WALK_TO_DEPOSIT
 		_target_storage = _find_storehouse()
 		if _target_storage != null:
 			villager._target_pos = _target_storage.position
 		else:
-			# Sin almacén → depositar donde pueda
 			villager.inventory.erase("charcoal")
 			phase = Phase.SEARCH_STORAGE
-	# Si ya tiene leña en inventario (ciclo interrumpido), llevarla al horno
 	elif villager.inventory.get("wood", 0) > 0:
 		phase = Phase.WALK_TO_KILN
 		if villager.workplace_ref != null:
 			villager._target_pos = villager.workplace_ref.position
-	# Si el horno tiene carbón lleno → transportar primero
 	elif _kiln_charcoal_full():
 		phase = Phase.PICKUP_CHARCOAL
 		if villager.workplace_ref != null:
 			villager._target_pos = villager.workplace_ref.position
-	# Si el horno está bien abastecido de leña, hornear directo
 	elif _kiln_is_stocked() and _kiln_has_enough_wood():
 		phase = Phase.CRAFTING
 		_craft_timer = 0.0
@@ -102,14 +86,11 @@ func enter() -> void:
 	else:
 		phase = Phase.SEARCH_STORAGE
 
-
 func exit() -> void:
 	# El inventario se PRESERVA — el aldeano conserva los recursos
 	_target_storage = null
 
-
 func physics_update(delta: float) -> VillagerState:
-	# Validar que el horno sigue existiendo
 	if villager.workplace_ref == null or not villager.workplace_ref.active:
 		villager.job = "idle"
 		villager.workplace_ref = null
@@ -138,19 +119,12 @@ func physics_update(delta: float) -> VillagerState:
 			return _phase_deposit_charcoal()
 	return null
 
-
-## ═══════════════════════════════════════════════════════════
-##  FASE 1: Buscar almacén con madera
-## ═══════════════════════════════════════════════════════════
-
 func _phase_search() -> VillagerState:
-	# Primero: ¿el horno tiene carbón lleno? → transportar antes de hacer más
 	if _kiln_charcoal_full():
 		phase = Phase.PICKUP_CHARCOAL
 		villager._target_pos = villager.workplace_ref.position
 		return null
 
-	# Si el horno ya está abastecido al 80%, empezar a hornear
 	if _kiln_is_stocked() and _kiln_has_enough_wood():
 		phase = Phase.CRAFTING
 		_craft_timer = 0.0
@@ -158,7 +132,6 @@ func _phase_search() -> VillagerState:
 		_consume_kiln_wood()
 		return null
 
-	# Buscar almacén más cercano con madera
 	_target_storage = _find_storage_with_wood()
 
 	if _target_storage != null:
@@ -169,15 +142,12 @@ func _phase_search() -> VillagerState:
 		if OS.is_debug_build():
 			print("[🔥 %s] Almacén con madera encontrado → caminando" % villager.villager_name)
 	else:
-		# Sin almacén con madera
 		if _kiln_has_enough_wood():
-			# Tiene algo en el horno → hornear lo que tiene
 			phase = Phase.CRAFTING
 			_craft_timer = 0.0
 			villager._target_pos = villager.workplace_ref.position
 			_consume_kiln_wood()
 		else:
-			# Nada — esperar en el horno
 			if not _alert_sent:
 				var gm = villager._gm
 				if gm:
@@ -189,11 +159,6 @@ func _phase_search() -> VillagerState:
 			_idle_timer = 0.0
 			villager._target_pos = villager.workplace_ref.position
 	return null
-
-
-## ═══════════════════════════════════════════════════════════
-##  FASE 2: Caminar al almacén
-## ═══════════════════════════════════════════════════════════
 
 func _phase_walk_to_storage(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
@@ -212,11 +177,6 @@ func _phase_walk_to_storage(delta: float) -> VillagerState:
 		phase = Phase.PICKUP_WOOD
 	return null
 
-
-## ═══════════════════════════════════════════════════════════
-##  FASE 3: Recoger leña del almacén
-## ═══════════════════════════════════════════════════════════
-
 func _phase_pickup() -> VillagerState:
 	villager.velocity = Vector3.ZERO
 
@@ -224,14 +184,12 @@ func _phase_pickup() -> VillagerState:
 		phase = Phase.SEARCH_STORAGE
 		return null
 
-	# Calcular cuánta leña llevar para abastecer el horno al 80%
 	var kiln_wood: int = _get_kiln_wood()
 	var wood_cap: int = _get_kiln_wood_cap()
 	var stockpile_target: int = int(wood_cap * STOCKPILE_PCT)
 	var needed: int = maxi(stockpile_target - kiln_wood, INPUT_WOOD)
 	var to_take: int = mini(needed, CARRY_AMOUNT)
 
-	# Tomar madera del almacén
 	var stored: Dictionary = _target_storage.stored
 	var available: int = stored.get("wood", 0)
 	var taken: int = mini(to_take, available)
@@ -256,11 +214,6 @@ func _phase_pickup() -> VillagerState:
 		phase = Phase.SEARCH_STORAGE
 	return null
 
-
-## ═══════════════════════════════════════════════════════════
-##  FASE 4: Volver al horno con la leña
-## ═══════════════════════════════════════════════════════════
-
 func _phase_walk_to_kiln(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
 	if not villager._is_resting_in_place:
@@ -273,11 +226,6 @@ func _phase_walk_to_kiln(delta: float) -> VillagerState:
 	if villager._arrived():
 		phase = Phase.DEPOSIT_WOOD
 	return null
-
-
-## ═══════════════════════════════════════════════════════════
-##  FASE 5: Depositar leña en el horno
-## ═══════════════════════════════════════════════════════════
 
 func _phase_deposit() -> VillagerState:
 	villager.velocity = Vector3.ZERO
@@ -295,7 +243,6 @@ func _phase_deposit() -> VillagerState:
 				villager.villager_name, carried,
 				stored.get("wood", 0), _get_kiln_wood_cap()])
 
-	# ¿El horno está abastecido al 80%?
 	if _kiln_is_stocked() and _kiln_has_enough_wood():
 		phase = Phase.CRAFTING
 		_craft_timer = 0.0
@@ -303,18 +250,12 @@ func _phase_deposit() -> VillagerState:
 		if OS.is_debug_build():
 			print("[🔥 %s] ¡Horno abastecido! Horneando carbón..." % villager.villager_name)
 	elif _kiln_has_enough_wood() and _find_storage_with_wood() == null:
-		# No hay más madera pero tiene algo → hornear
 		phase = Phase.CRAFTING
 		_craft_timer = 0.0
 		_consume_kiln_wood()
 	else:
 		phase = Phase.SEARCH_STORAGE
 	return null
-
-
-## ═══════════════════════════════════════════════════════════
-##  FASE 6: Hornear carbón (15 segundos)
-## ═══════════════════════════════════════════════════════════
 
 func _phase_craft(delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO
@@ -326,9 +267,8 @@ func _phase_craft(delta: float) -> VillagerState:
 	var effective_time: float = CRAFT_TIME / maxf(efficiency, 0.3)
 
 	if _craft_timer < effective_time:
-		return null  # Aún horneando
+		return null
 
-	# ¡Carbón producido!
 	var gm = villager._gm
 	var kiln = villager.workplace_ref
 
@@ -350,12 +290,10 @@ func _phase_craft(delta: float) -> VillagerState:
 			villager.villager_name, OUTPUT_CHARCOAL,
 			kiln.stored.get("charcoal", 0) if kiln else 0])
 
-	# ¿Horno lleno de carbón? → transportar al almacén
 	if _kiln_charcoal_full():
 		phase = Phase.PICKUP_CHARCOAL
 		return null
 
-	# ¿Hay más leña para otro lote?
 	if _kiln_has_enough_wood():
 		phase = Phase.CRAFTING
 		_craft_timer = 0.0
@@ -364,11 +302,6 @@ func _phase_craft(delta: float) -> VillagerState:
 		_alert_sent = false
 		phase = Phase.SEARCH_STORAGE
 	return null
-
-
-## ═══════════════════════════════════════════════════════════
-##  FASE 7: Esperar en el horno (sin leña)
-## ═══════════════════════════════════════════════════════════
 
 func _phase_idle(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED * 0.5)
@@ -382,11 +315,6 @@ func _phase_idle(delta: float) -> VillagerState:
 		phase = Phase.SEARCH_STORAGE
 	return null
 
-
-## ═══════════════════════════════════════════════════════════
-##  FASE 8: Recoger carbón del horno para transportar
-## ═══════════════════════════════════════════════════════════
-
 func _phase_pickup_charcoal() -> VillagerState:
 	villager.velocity = Vector3.ZERO
 	var kiln = villager.workplace_ref
@@ -394,10 +322,9 @@ func _phase_pickup_charcoal() -> VillagerState:
 		phase = Phase.SEARCH_STORAGE
 		return null
 
-	# Tomar todo el carbón del horno
 	var charcoal: int = kiln.stored.get("charcoal", 0)
 	if charcoal > 0:
-		var to_take: int = mini(charcoal, CARRY_AMOUNT * 2)  # Puede cargar más carbón
+		var to_take: int = mini(charcoal, CARRY_AMOUNT * 2)
 		kiln.stored["charcoal"] = charcoal - to_take
 		villager.inventory["charcoal"] = villager.inventory.get("charcoal", 0) + to_take
 
@@ -405,14 +332,12 @@ func _phase_pickup_charcoal() -> VillagerState:
 			print("[🔥 %s] Recogió �ite×%d carbón del horno → llevando al almacén" % [
 				villager.villager_name, to_take])
 
-	# Buscar almacén donde depositar
 	_target_storage = _find_storehouse()
 	if _target_storage != null:
 		villager._target_pos = _target_storage.position
 		phase = Phase.WALK_TO_DEPOSIT
 		_walk_timer = 0.0
 	else:
-		# Sin almacén → devolver al horno
 		var carried: int = villager.inventory.get("charcoal", 0)
 		if carried > 0 and kiln != null:
 			kiln.stored["charcoal"] = kiln.stored.get("charcoal", 0) + carried
@@ -420,11 +345,6 @@ func _phase_pickup_charcoal() -> VillagerState:
 		phase = Phase.IDLE_AT_KILN
 		_idle_timer = 0.0
 	return null
-
-
-## ═══════════════════════════════════════════════════════════
-##  FASE 9: Caminar al almacén con carbón
-## ═══════════════════════════════════════════════════════════
 
 func _phase_walk_to_deposit(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
@@ -436,7 +356,6 @@ func _phase_walk_to_deposit(delta: float) -> VillagerState:
 		return null
 
 	if _target_storage == null or not _target_storage.active:
-		# Almacén desapareció → buscar otro
 		_target_storage = _find_storehouse()
 		if _target_storage == null:
 			phase = Phase.SEARCH_STORAGE
@@ -447,16 +366,10 @@ func _phase_walk_to_deposit(delta: float) -> VillagerState:
 		phase = Phase.DEPOSIT_CHARCOAL
 	return null
 
-
-## ═══════════════════════════════════════════════════════════
-##  FASE 10: Depositar carbón en el almacén + recoger leña de paso
-## ═══════════════════════════════════════════════════════════
-
 func _phase_deposit_charcoal() -> VillagerState:
 	villager.velocity = Vector3.ZERO
 
 	if _target_storage == null or not _target_storage.active:
-		# Sin almacén → devolver carbón al global
 		var leftover: int = villager.inventory.get("charcoal", 0)
 		if leftover > 0:
 			var gm = villager._gm
@@ -465,7 +378,6 @@ func _phase_deposit_charcoal() -> VillagerState:
 		phase = Phase.SEARCH_STORAGE
 		return null
 
-	# Depositar carbón en el almacén
 	var carried: int = villager.inventory.get("charcoal", 0)
 	if carried > 0:
 		var stored: Dictionary = _target_storage.stored
@@ -488,7 +400,6 @@ func _phase_deposit_charcoal() -> VillagerState:
 		var gm = villager._gm
 		if gm: gm.recalc_resources()
 
-	# ¡Aprovecha el viaje! Recoge leña del almacén de paso
 	var kiln_wood: int = _get_kiln_wood()
 	var wood_cap: int = _get_kiln_wood_cap()
 	var stockpile_target: int = int(wood_cap * STOCKPILE_PCT)
@@ -507,25 +418,17 @@ func _phase_deposit_charcoal() -> VillagerState:
 				print("[🔥 %s] De paso recogió 🪵×%d del almacén → optimizando viaje" % [
 					villager.villager_name, to_take])
 
-	# Si recogió leña → volver al horno con ella
 	if villager.inventory.get("wood", 0) > 0:
 		phase = Phase.WALK_TO_KILN
 		_walk_timer = 0.0
 		villager._target_pos = villager.workplace_ref.position
 	else:
-		# Sin leña disponible → buscar en otro lugar
 		phase = Phase.SEARCH_STORAGE
 	return null
-
-
-## ═══════════════════════════════════════════════════════════
-##  HELPERS
-## ═══════════════════════════════════════════════════════════
 
 func _get_kiln_wood() -> int:
 	if villager.workplace_ref == null: return 0
 	return villager.workplace_ref.stored.get("wood", 0)
-
 
 func _get_kiln_wood_cap() -> int:
 	"""Capacidad máxima de leña del horno (del catálogo)."""
@@ -533,17 +436,14 @@ func _get_kiln_wood_cap() -> int:
 	var storage: Dictionary = villager.workplace_ref.data.get("storage", {})
 	return storage.get("wood", 30)
 
-
 func _get_kiln_charcoal_cap() -> int:
 	"""Capacidad máxima de carbón del horno (del catálogo)."""
 	if villager.workplace_ref == null: return 30
 	var storage: Dictionary = villager.workplace_ref.data.get("storage", {})
 	return storage.get("charcoal", 30)
 
-
 func _kiln_has_enough_wood() -> bool:
 	return _get_kiln_wood() >= INPUT_WOOD
-
 
 func _kiln_is_stocked() -> bool:
 	"""¿El horno tiene al menos 80% de su capacidad de leña?"""
@@ -551,12 +451,10 @@ func _kiln_is_stocked() -> bool:
 	var target: int = int(cap * STOCKPILE_PCT)
 	return _get_kiln_wood() >= target
 
-
 func _kiln_charcoal_full() -> bool:
 	"""¿El horno está lleno de carbón?"""
 	var cap: int = _get_kiln_charcoal_cap()
 	return villager.workplace_ref.stored.get("charcoal", 0) >= cap
-
 
 func _consume_kiln_wood() -> void:
 	"""Consumir leña del horno para un lote de producción."""
@@ -565,7 +463,6 @@ func _consume_kiln_wood() -> void:
 	var kiln_stored: Dictionary = kiln.stored
 	kiln_stored["wood"] = kiln_stored.get("wood", 0) - INPUT_WOOD
 	kiln.stored = kiln_stored
-
 
 func _find_storage_with_wood():
 	"""Buscar el almacén (storehouse) más cercano que tenga madera.
@@ -579,7 +476,7 @@ func _find_storage_with_wood():
 
 	for b in bm.placed_buildings:
 		if not b.active: continue
-		if b.type != "storehouse": continue  # SOLO almacén
+		if b.type != "storehouse": continue
 		var wood: int = b.stored.get("wood", 0)
 		if wood <= 0: continue
 		var d: float = kiln_pos.distance_to(b.position)
@@ -588,7 +485,6 @@ func _find_storage_with_wood():
 			best_dist = d
 
 	return best
-
 
 func _find_storehouse():
 	"""Buscar el almacén (storehouse) más cercano para depositar carbón."""
@@ -608,7 +504,6 @@ func _find_storehouse():
 			best_dist = d
 
 	return best
-
 
 func _get_building_manager():
 	var svc = villager.get_node_or_null("/root/Services")

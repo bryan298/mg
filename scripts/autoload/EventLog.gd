@@ -1,9 +1,4 @@
 extends Node
-## ═══════════════════════════════════════════════════════════
-##  EventLog.gd — Singleton autoload: registro centralizado de eventos
-##  Almacena historial con timestamp, categoría y mensaje.
-##  Emite señal para que el HUD muestre notificaciones en tiempo real.
-## ═══════════════════════════════════════════════════════════
 
 signal event_logged(entry: Dictionary)
 
@@ -13,13 +8,11 @@ const CATEGORIES: Array[String] = ["info", "warning", "danger", "success", "deat
 var _events: Array[Dictionary] = []
 var _gm: Node = null
 
-
 func _ready() -> void:
 	await get_tree().process_frame
 
 	var svc = get_node_or_null("/root/Services")
 	_gm = svc.game_manager if svc and svc.game_manager else get_node_or_null("/root/GameManager3D")
-
 
 func log_event(message: String, category: String = "info") -> void:
 	"""Registrar un evento en el historial y notificar al HUD."""
@@ -32,28 +25,22 @@ func log_event(message: String, category: String = "info") -> void:
 	}
 	_events.append(entry)
 	
-	# Limitar tamaño
 	if _events.size() > MAX_EVENTS:
 		_events = _events.slice(_events.size() - MAX_EVENTS)
 	
-	# Notificar al HUD (compatibilidad con sistema actual de notificaciones)
 	event_logged.emit(entry)
 	
-	# También emitir la señal legacy del GameManager para compatibilidad
 	var gm = _gm
 	if gm:
 		gm.game_notification.emit(message, category)
-
 
 func get_recent(count: int = 50) -> Array[Dictionary]:
 	"""Obtener los últimos N eventos."""
 	var start: int = maxi(0, _events.size() - count)
 	return _events.slice(start)
 
-
 func get_all() -> Array[Dictionary]:
 	return _events
-
 
 func get_by_category(category: String, count: int = 20) -> Array[Dictionary]:
 	"""Filtrar eventos por categoría."""
@@ -66,12 +53,8 @@ func get_by_category(category: String, count: int = 20) -> Array[Dictionary]:
 	filtered.reverse()
 	return filtered
 
-
 func clear() -> void:
 	_events.clear()
-
-
-# ═══ Serialización (para Save/Load) ═══
 
 func serialize() -> Array:
 	"""Exportar últimos 50 eventos para guardar partida."""
@@ -86,7 +69,6 @@ func serialize() -> Array:
 		})
 	return result
 
-
 func deserialize(data: Array) -> void:
 	"""Restaurar eventos desde partida cargada."""
 	_events.clear()
@@ -99,22 +81,15 @@ func deserialize(data: Array) -> void:
 			"timestamp": Time.get_ticks_msec(),
 		})
 
-
-# ═══ Helpers ═══
-
 func _get_day() -> int:
 	return _gm.day if _gm else 1
 
 func _get_hour() -> int:
 	return int(_gm.hour) if _gm else 9
 
-
-# ═══ Formato para mostrar en UI ═══
-
 func format_entry(entry: Dictionary) -> String:
 	"""Formatear un evento para display: [D1 09:00] Mensaje"""
 	return "[D%d %02d:00] %s" % [entry.get("day", 1), entry.get("hour", 9), entry.get("message", "")]
-
 
 static func category_color(category: String) -> Color:
 	"""Color del texto según categoría."""

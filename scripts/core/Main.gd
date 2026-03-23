@@ -1,8 +1,4 @@
 extends Node3D
-## ═══════════════════════════════════════════════════════════
-##  Main.gd — Escena principal del juego 3D
-##  Soporta: juego nuevo Y carga de partida
-## ═══════════════════════════════════════════════════════════
 
 @onready var world_generator: Node3D = $WorldGenerator
 @onready var camera_rig: Node3D = $RTSCamera
@@ -13,11 +9,9 @@ func _ready() -> void:
 		print("  Medieval Village 3D — Iniciando...")
 		print("═══════════════════════════════════════")
 	
-	# ── Detectar si hay una partida pendiente de cargar ──
 	var sm = get_node_or_null("/root/SaveManager")
 	var is_loading_save: bool = sm != null and sm._pending_load_slot >= 0
 	
-	# Si estamos cargando, usar el seed y center del save ANTES de generar mundo
 	if is_loading_save and world_generator:
 		var save_seed: int = sm.get_save_seed(sm._pending_load_slot)
 		if save_seed > 0:
@@ -25,24 +19,19 @@ func _ready() -> void:
 			seed(save_seed)
 			if OS.is_debug_build():
 				print("[Main] 🔄 Cargando partida — Seed restaurado: %d" % save_seed)
-		# Restaurar posición del centro del campamento
 		var save_center: Vector3 = sm.get_save_center(sm._pending_load_slot)
 		if save_center != Vector3.ZERO:
 			world_generator._center = save_center
 			if OS.is_debug_build():
 				print("[Main] 🏕️ Centro restaurado: (%.0f, %.0f)" % [save_center.x, save_center.z])
 	
-	# 1. Generar mundo PRIMERO (async con loading bar real)
 	if world_generator and world_generator.has_method("generate_world"):
 		await world_generator.generate_world()
 	
-	# 2. Posicionar cámara en el campamento (mundo ya existe)
 	if camera_rig and world_generator:
 		var center: Vector3 = world_generator.get_center()
 		camera_rig.position = Vector3(center.x, 0, center.z)
 	
-	# 3. Inicializar managers que dependen del mundo YA GENERADO
-	# Primero: refrescar ServiceLocator para que todos los managers lo usen
 	if has_node("/root/Services"):
 		Services.refresh()
 	var tm = get_node_or_null("TreeManager")
@@ -58,7 +47,6 @@ func _ready() -> void:
 	if farm_mgr and farm_mgr.has_method("initialize"):
 		farm_mgr.initialize()
 	
-	# 3.5. Inicializar sistema de clima (lluvia real)
 	var weather = get_node_or_null("WeatherSystem")
 	if not weather:
 		var WeatherScript = load("res://scripts/world/Atmosfera/WeatherSystem.gd")
@@ -68,15 +56,9 @@ func _ready() -> void:
 			weather.name = "WeatherSystem"
 			add_child(weather)
 	
-	# 4. Inicializar BuildingManager
 	var bm = get_node_or_null("BuildingManager")
 	
 	if is_loading_save:
-		# ── CARGA DE PARTIDA ──
-		# NO llamar bm.initialize() al cargar partida.
-		# initialize() registra un campamento nuevo, causando duplicados y
-		# desplazando todos los home_building_idx de los aldeanos.
-		# Solo inicializar la referencia al mundo (necesaria para get_height).
 		if bm and bm.has_method("initialize_world_ref"):
 			bm.initialize_world_ref()
 		
@@ -92,7 +74,6 @@ func _ready() -> void:
 			if OS.is_debug_build():
 				print("[Main] ⚠️ No hay slot de carga pendiente, ignorando")
 	else:
-		# ── JUEGO NUEVO: registrar campamento + spawnar aldeanos ──
 		if bm and bm.has_method("initialize"):
 			bm.initialize()
 		var vm = get_node_or_null("VillagerManager")
@@ -102,7 +83,6 @@ func _ready() -> void:
 		_spawn_starting_piles()
 		_reset_global_resources()
 	
-	# 6. Generar NavigationMesh para pathfinding real
 	var nav_gen = get_node_or_null("NavMeshGenerator")
 	if not nav_gen:
 		var NavScript = load("res://scripts/world/NavMeshGenerator.gd")
@@ -114,23 +94,19 @@ func _ready() -> void:
 	if nav_gen and nav_gen.has_method("initialize"):
 		await nav_gen.initialize()
 	
-	# 6.5. Aplicar UITheme global al HUD
 	var ui_theme = get_node_or_null("/root/UITheme")
 	if ui_theme and ui_theme.theme:
 		var hud = get_node_or_null("HUD")
 		if hud:
-			# CanvasLayer no tiene .theme — aplicar al primer Control hijo
 			for child in hud.get_children():
 				if child is Control:
 					child.theme = ui_theme.theme
 					break
 	
-	# 7. Inicializar AlarmSystem (después de que todo esté listo)
 	var alarm = get_node_or_null("AlarmSystem")
 	if alarm and alarm.has_method("initialize"):
 		alarm.initialize()
 	
-	# 7.5. Inicializar GateController (controla puertas de empalizada)
 	var gate_ctrl = get_node_or_null("GateController")
 	if not gate_ctrl:
 		var GateScript = load("res://scripts/buildings/GateController.gd")
@@ -140,21 +116,16 @@ func _ready() -> void:
 			gate_ctrl.name = "GateController"
 			add_child(gate_ctrl)
 	
-	# 8. Ocultar pantalla de carga
 	var lo = get_node_or_null("/root/LoadingOverlay")
 	if lo:
 		lo.hide_loading()
 	
-	# 8.5. Aplicar configuración gráfica del usuario
 	var gfx = get_node_or_null("/root/GraphicsConfig")
 	if gfx:
 		gfx.apply_to_environment()
 	
-	# 9. Flora visual deferred — césped, flores, hongos aparecen post-loading
-	# Se genera async sin bloquear gameplay (el mundo ya está jugable)
 	if world_generator and world_generator.has_method("generate_deferred_flora"):
 		world_generator.generate_deferred_flora()
-
 
 func _reset_global_resources() -> void:
 	"""Todo en cero — los recursos están en pilas en el suelo."""
@@ -170,14 +141,12 @@ func _reset_global_resources() -> void:
 	if OS.is_debug_build():
 		print("[Main] 💰 Camp vacío — todo en pilas en el suelo")
 
-
 func _spawn_starting_piles() -> void:
 	"""Pilas iniciales: materiales y comida en el suelo cerca del camp."""
 	if not world_generator: return
 	var camp_pos: Vector3 = world_generator.get_center()
 	camp_pos.y = world_generator.get_height(camp_pos.x, camp_pos.z)
 	
-	# ═══ DEBUG: Recursos para Prueba 10+11 (producción comida + múltiples workers) ═══
 	create_pile("🪵", "wood", 50, camp_pos + Vector3(-5.0, 0, 2.0))
 	create_pile("🪵", "wood", 50, camp_pos + Vector3(-4.0, 0, 4.0))
 	create_pile("🪵", "wood", 50, camp_pos + Vector3(-6.0, 0, 3.0))
@@ -185,7 +154,6 @@ func _spawn_starting_piles() -> void:
 	create_pile("🪨", "stone", 50, camp_pos + Vector3(4.0, 0, 4.0))
 	create_pile("🪨", "stone", 50, camp_pos + Vector3(6.0, 0, 3.0))
 	
-	# ═══ COMIDA (~100 total) ═══
 	create_pile("🍖", "cooked_meat", 25, camp_pos + Vector3(3.0, 0, -3.5))
 	create_pile("🍞", "bread", 25, camp_pos + Vector3(2.0, 0, -5.5))
 	create_pile("🍖", "cooked_meat", 25, camp_pos + Vector3(1.0, 0, -4.5))
@@ -193,7 +161,6 @@ func _spawn_starting_piles() -> void:
 	
 	if OS.is_debug_build():
 		print("[Main] 📦 DEBUG: Pilas Prueba 10+11 — 🪵150 🪨150 🍖🍞100 | 6 aldeanos")
-
 
 func create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> void:
 	"""Crear una pila de recursos visible en el mundo. Usado por Main y SaveManager."""

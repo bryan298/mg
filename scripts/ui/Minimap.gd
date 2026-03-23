@@ -1,7 +1,4 @@
 extends CanvasLayer
-## ═══════════════════════════════════════════════════════════
-##  Minimap.gd — Minimapa con fog of war (nubes) y entidades
-## ═══════════════════════════════════════════════════════════
 
 const MINIMAP_SIZE: int = 180
 const BORDER_WIDTH: int = 3
@@ -11,10 +8,9 @@ var _terrain_rect: TextureRect
 var _fog_rect: TextureRect
 var _cam_indicator: ColorRect
 var _border: Panel
-var _entity_canvas: Control # Canvas para dibujar entidades
+var _entity_canvas: Control
 var _update_timer: float = 0.0
-var _tracker: Node = null  # EntityTracker cache
-
+var _tracker: Node = null
 
 func _ready() -> void:
 	await get_tree().process_frame
@@ -26,18 +22,15 @@ func _ready() -> void:
 			print("[Minimap] WorldGenerator no encontrado")
 		return
 	
-	# Cache entity tracker
 	var svc = get_node_or_null("/root/Services")
 	_tracker = svc.entity_tracker if svc and "entity_tracker" in svc else get_node_or_null("/root/EntityTracker")
 	
 	await get_tree().process_frame
-	await get_tree().process_frame # Esperar a que fog se inicialice
+	await get_tree().process_frame
 	
 	_build_ui()
 
-
 func _build_ui() -> void:
-	# Contenedor con borde
 	_border = Panel.new()
 	_border.custom_minimum_size = Vector2(MINIMAP_SIZE + BORDER_WIDTH * 2, MINIMAP_SIZE + BORDER_WIDTH * 2)
 	_border.size = _border.custom_minimum_size
@@ -56,7 +49,6 @@ func _build_ui() -> void:
 	_border.add_theme_stylebox_override("panel", style)
 	add_child(_border)
 	
-	# Imagen del terreno
 	_terrain_rect = TextureRect.new()
 	_terrain_rect.position = Vector2(BORDER_WIDTH, BORDER_WIDTH)
 	_terrain_rect.custom_minimum_size = Vector2(MINIMAP_SIZE, MINIMAP_SIZE)
@@ -68,7 +60,6 @@ func _build_ui() -> void:
 		_terrain_rect.texture = _world.get_minimap_texture()
 	_border.add_child(_terrain_rect)
 	
-	# ── Overlay de fog of war (nubes en el minimapa) ──
 	_fog_rect = TextureRect.new()
 	_fog_rect.position = Vector2(BORDER_WIDTH, BORDER_WIDTH)
 	_fog_rect.custom_minimum_size = Vector2(MINIMAP_SIZE, MINIMAP_SIZE)
@@ -131,7 +122,6 @@ void fragment() {
 			_fog_rect.material = fog_mat
 	_border.add_child(_fog_rect)
 	
-	# Canvas para entidades (aldeanos, lobos)
 	_entity_canvas = Control.new()
 	_entity_canvas.position = Vector2(BORDER_WIDTH, BORDER_WIDTH)
 	_entity_canvas.custom_minimum_size = Vector2(MINIMAP_SIZE, MINIMAP_SIZE)
@@ -139,20 +129,16 @@ void fragment() {
 	_entity_canvas.connect("draw", _draw_entities)
 	_border.add_child(_entity_canvas)
 	
-	# Indicador de cámara
 	_cam_indicator = ColorRect.new()
 	_cam_indicator.size = Vector2(6, 6)
 	_cam_indicator.color = Color(1, 1, 1, 0.9)
 	_border.add_child(_cam_indicator)
 
-
 func _process(delta: float) -> void:
 	if not _world or not _cam_indicator: return
 	
-	# Throttle: no necesita actualizar cada frame
 	if Engine.get_frames_drawn() % 3 != 0: return
 	
-	# Actualizar posición de cámara
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam:
 		var ws: float = _world.world_size * 2.0
@@ -161,13 +147,11 @@ func _process(delta: float) -> void:
 		var pz: float = (cam_pos.z / ws) * MINIMAP_SIZE + BORDER_WIDTH - 3
 		_cam_indicator.position = Vector2(px, pz)
 	
-	# Redibujar entidades cada 0.5 segundos (no cada frame)
-	_update_timer -= delta * 3.0  # Compensar por throttle
+	_update_timer -= delta * 3.0
 	if _update_timer <= 0.0:
 		_update_timer = 0.5
 		if _entity_canvas:
 			_entity_canvas.queue_redraw()
-
 
 func _draw_entities() -> void:
 	if not _world or not _entity_canvas: return
@@ -178,16 +162,14 @@ func _draw_entities() -> void:
 	var wolves = tracker.wolves if tracker else get_tree().get_nodes_in_group("wolves")
 	var deer_nodes = tracker.deer if tracker else get_tree().get_nodes_in_group("deer")
 	
-	# Dibujar aldeanos (puntos cyan con borde oscuro)
 	for v in villagers:
 		if not is_instance_valid(v): continue
 		if not v.is_alive: continue
 		var px: float = (v.global_position.x / ws) * MINIMAP_SIZE
 		var pz: float = (v.global_position.z / ws) * MINIMAP_SIZE
-		_entity_canvas.draw_circle(Vector2(px, pz), 2.5, Color(0, 0, 0, 0.8)) # Borde
-		_entity_canvas.draw_circle(Vector2(px, pz), 1.5, Color(0.2, 0.9, 0.95, 1.0)) # Centro
+		_entity_canvas.draw_circle(Vector2(px, pz), 2.5, Color(0, 0, 0, 0.8))
+		_entity_canvas.draw_circle(Vector2(px, pz), 1.5, Color(0.2, 0.9, 0.95, 1.0))
 	
-	# Dibujar lobos (puntos rojos) — solo en zonas reveladas
 	for wolf in wolves:
 		if not is_instance_valid(wolf): continue
 		if not wolf.is_alive: continue
@@ -200,10 +182,9 @@ func _draw_entities() -> void:
 				continue
 		var px: float = (wolf.global_position.x / ws) * MINIMAP_SIZE
 		var pz: float = (wolf.global_position.z / ws) * MINIMAP_SIZE
-		_entity_canvas.draw_circle(Vector2(px, pz), 3.0, Color(0, 0, 0, 0.8)) # Borde
-		_entity_canvas.draw_circle(Vector2(px, pz), 2.0, Color(1.0, 0.2, 0.2, 1.0)) # Centro
+		_entity_canvas.draw_circle(Vector2(px, pz), 3.0, Color(0, 0, 0, 0.8))
+		_entity_canvas.draw_circle(Vector2(px, pz), 2.0, Color(1.0, 0.2, 0.2, 1.0))
 	
-	# Dibujar ciervos (puntos verdes) — solo en zonas reveladas
 	for d in deer_nodes:
 		if not is_instance_valid(d): continue
 		if not d.is_alive: continue
@@ -216,5 +197,5 @@ func _draw_entities() -> void:
 				continue
 		var px: float = (d.global_position.x / ws) * MINIMAP_SIZE
 		var pz: float = (d.global_position.z / ws) * MINIMAP_SIZE
-		_entity_canvas.draw_circle(Vector2(px, pz), 2.5, Color(0, 0, 0, 0.6)) # Borde
-		_entity_canvas.draw_circle(Vector2(px, pz), 1.5, Color(0.3, 0.85, 0.3, 1.0)) # Centro
+		_entity_canvas.draw_circle(Vector2(px, pz), 2.5, Color(0, 0, 0, 0.6))
+		_entity_canvas.draw_circle(Vector2(px, pz), 1.5, Color(0.3, 0.85, 0.3, 1.0))

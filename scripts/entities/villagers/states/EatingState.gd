@@ -16,7 +16,6 @@ func physics_update(_delta: float) -> VillagerState:
 	if villager.state_timer <= 0.0:
 		if villager._last_food_name == "":
 			villager._consume_food()
-		# solo emitir notificación si realmente hay nombre de comida
 		if villager._last_food_name != "":
 			var gm = villager._gm
 			if gm:

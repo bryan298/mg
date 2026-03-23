@@ -17,11 +17,6 @@ func physics_update(delta: float) -> VillagerState:
 			villager.state_timer = 8.0
 			return HomelessRestingState.new(villager)
 		
-		# ── 1. Si es hora de dormir → dormir INMEDIATAMENTE ──
-		# _try_stock_home() causaba un loop infinito toda la noche:
-		# WALKING_HOME → FETCH_WOOD → deposit → IDLE → bed_time → WALKING_HOME → ...
-		# El abastecimiento solo debe ocurrir durante la ventana pre-cama
-		# (work_done_time pero NO bed_time).
 		if villager.is_bed_time():
 			if villager.AI_DEBUG:
 				var stored = villager.home_ref.stored
@@ -31,16 +26,10 @@ func physics_update(delta: float) -> VillagerState:
 			villager.state_timer = 8.0
 			return SleepingState.new(villager)
 		
-		# ── 2. Ventana pre-cama: abastecer la casa ──
-		# Solo se ejecuta entre work_done_time y bed_time (ej: 18:00-20:00)
 		var stocking_state: VillagerState = _try_stock_home()
 		if stocking_state != null:
 			return stocking_state
 		
-		# Ventana libre (entre fin de trabajo y hora de dormir)
-		# ── FIX: No enviar a RestingSitState (olvida que iba a casa) ──
-		# Si está cansado, descansa en casa (SleepingState se encarga de
-		# despertarlo cuando tenga energía suficiente). Ya está en casa.
 		if villager.needs.energy < 30.0:
 			if villager.AI_DEBUG:
 				print("[🏠 %s] Llegó a casa cansado (E:%.0f) → duerme temprano" % [
@@ -56,7 +45,6 @@ func physics_update(delta: float) -> VillagerState:
 		return IdleState.new(villager)
 	return null
 
-
 func _try_stock_home() -> VillagerState:
 	"""Revisar si el stored de la casa necesita algo y enviar a abastecer.
 	Solo 1 aldeano por casa abastece a la vez.
@@ -65,7 +53,6 @@ func _try_stock_home() -> VillagerState:
 	if home == null or not home.active:
 		return null
 	
-	# Guard: si otro ocupante ya está abasteciendo, NO ir
 	for occ in home.occupants:
 		if occ == villager: continue
 		if is_instance_valid(occ) and occ.is_alive and occ.state == villager.State.FETCHING_HOME:
@@ -84,13 +71,11 @@ func _try_stock_home() -> VillagerState:
 					villager.villager_name, stored.get("water", 0), water_cap])
 			return _FetchHomeScript.new(villager, "water", villager._find_water_pos())
 	
-	# 2. Comida — sumar TODOS los tipos de comida en la casa
 	var food_cap: int = storage_cap.get("food", 0)
 	var home_food_total: int = 0
 	for ft in ResourceManager.FOOD_TYPES:
 		home_food_total += stored.get(ft, 0)
 	if food_cap > 0 and home_food_total < food_cap * 0.5:
-		# Verificar que haya comida en SOURCE (camp/granero), NO contando la casa propia
 		var source_food: int = _count_source_food(bm)
 		if source_food >= 3:
 			var target_pos: Vector3 = villager.global_position
@@ -119,8 +104,7 @@ func _try_stock_home() -> VillagerState:
 					target_pos = wood_bld.position
 			return _FetchHomeScript.new(villager, "wood", target_pos)
 	
-	return null  # Todo está OK
-
+	return null
 
 func _count_home_food() -> int:
 	if villager.home_ref == null: return 0
@@ -128,7 +112,6 @@ func _count_home_food() -> int:
 	for ft in ResourceManager.FOOD_TYPES:
 		total += villager.home_ref.stored.get(ft, 0)
 	return total
-
 
 func _count_source_food(bm) -> int:
 	"""Contar comida disponible SOLO en buildings fuente (camp/granero), NO en casas."""

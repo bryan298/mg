@@ -1,11 +1,6 @@
 class_name BuildingVisuals
 extends RefCounted
-## ═══════════════════════════════════════════════════════════
-##  BuildingVisuals.gd — Creación de meshes y visuales de edificios
-##  Separado del BuildingManager para mantener archivos < 500 líneas
-## ═══════════════════════════════════════════════════════════
 
-# Rutas a modelos .glb de Blender
 const MODEL_LUMBERJACK: String = "res://assets/buildings/lumberjack_hut.glb"
 const MODEL_HOUSE: String = "res://assets/buildings/medieval_house.glb"
 const MODEL_WELL: String = "res://assets/buildings/well.glb"
@@ -18,7 +13,6 @@ const MODEL_PALISADE: String = "res://assets/buildings/palisade.glb"
 const MODEL_PALISADE_DESTROYED: String = "res://assets/buildings/palisade_destroyed.glb"
 const MODEL_PALISADE_POST: String = "res://assets/buildings/palisade_post.glb"
 const MODEL_PALISADE_GATE: String = "res://assets/buildings/palisade_gate.glb"
-
 
 static func create_building_visual(btype: String, pos: Vector3, data: Dictionary) -> Node3D:
 	var root := Node3D.new()
@@ -76,7 +70,7 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 		"palisade_post":
 			_try_load_model(root, MODEL_PALISADE_POST, 1.0)
 			if root.get_child_count() == 0:
-				_make_fallback_post(root)  # Cilindro procedural como fallback
+				_make_fallback_post(root)
 			_add_palisade_collision(root)
 		"palisade_gate":
 			_try_load_model(root, MODEL_PALISADE_GATE, 1.0)
@@ -86,7 +80,6 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 		_:
 			make_house(root, data.get("color", Color(0.5, 0.5, 0.5)))
 	
-	# Etiqueta
 	var lbl := Label3D.new()
 	lbl.text = "%s %s" % [data.get("icon", "🏠"), data.get("name", btype)]
 	lbl.position.y = 3.2
@@ -100,7 +93,6 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 	
 	return root
 
-
 static func _add_chimney_smoke(parent: Node3D, btype: String) -> void:
 	"""Agregar partículas de humo encima de la chimenea."""
 	var particles := GPUParticles3D.new()
@@ -110,28 +102,24 @@ static func _add_chimney_smoke(parent: Node3D, btype: String) -> void:
 	particles.emitting = true
 	particles.visibility_aabb = AABB(Vector3(-3, -1, -3), Vector3(6, 8, 6))
 	
-	# Posición según tipo de casa (en la chimenea, no el centro)
 	match btype:
 		"hut": particles.position = Vector3(0.6, 2.0, 0.0)
 		"house": particles.position = Vector3(1.2, 3.8, 0.0)
 		"stone_house": particles.position = Vector3(1.3, 4.2, 0.0)
 	
-	# Material de partículas
 	var mat := ParticleProcessMaterial.new()
 	mat.direction = Vector3(0, 1, 0)
 	mat.spread = 15.0
 	mat.initial_velocity_min = 0.3
 	mat.initial_velocity_max = 0.6
-	mat.gravity = Vector3(0.2, 0.1, 0)  # Deriva lateral (viento)
+	mat.gravity = Vector3(0.2, 0.1, 0)
 	mat.damping_min = 1.0
 	mat.damping_max = 2.0
 	
-	# Escala: crecen al subir
 	mat.scale_min = 0.2
 	mat.scale_max = 0.4
 	mat.scale_curve = _create_smoke_scale_curve()
 	
-	# Color: gris translúcido que se desvanece
 	var grad := GradientTexture1D.new()
 	var g := Gradient.new()
 	g.set_color(0, Color(0.7, 0.7, 0.7, 0.35))
@@ -142,7 +130,6 @@ static func _add_chimney_smoke(parent: Node3D, btype: String) -> void:
 	
 	particles.process_material = mat
 	
-	# Mesh de la partícula (quad billboard)
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.5, 0.5)
 	var quad_mat := StandardMaterial3D.new()
@@ -156,7 +143,6 @@ static func _add_chimney_smoke(parent: Node3D, btype: String) -> void:
 	
 	parent.add_child(particles)
 
-
 static func _create_smoke_scale_curve() -> CurveTexture:
 	"""Curva de escala: partículas crecen al subir."""
 	var curve := Curve.new()
@@ -168,12 +154,6 @@ static func _create_smoke_scale_curve() -> CurveTexture:
 	tex.curve = curve
 	return tex
 
-
-## ═══════════════════════════════════════════════════════════
-##  CARGA DE MODELOS .glb
-## ═══════════════════════════════════════════════════════════
-
-# Cache estático de modelos para evitar load() síncrono cada vez
 static var _model_cache: Dictionary = {}
 
 static func _try_load_model(parent: Node3D, model_path: String, model_scale: float = 1.0) -> void:
@@ -190,12 +170,6 @@ static func _try_load_model(parent: Node3D, model_path: String, model_scale: flo
 	instance.scale = Vector3.ONE * model_scale
 	parent.add_child(instance)
 
-
-## ═══════════════════════════════════════════════════════════
-##  MESHES DE EDIFICIOS (fallback procedural)
-## ═══════════════════════════════════════════════════════════
-
-# Cache estático de materiales para colores fijos (techos, etc.)
 static var _mat_cache: Dictionary = {}
 
 static func _cached_mat(color: Color) -> StandardMaterial3D:
@@ -229,7 +203,6 @@ static func make_house(parent: Node3D, wall_color: Color) -> void:
 	roof.material_override = _cached_mat(Color(0.5, 0.2, 0.1))
 	parent.add_child(roof)
 
-
 static func make_cabin(parent: Node3D, color: Color) -> void:
 	var body := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
@@ -247,8 +220,6 @@ static func make_cabin(parent: Node3D, color: Color) -> void:
 	roof.position.y = 1.07
 	roof.material_override = _cached_mat(Color(0.3, 0.2, 0.1))
 	parent.add_child(roof)
-
-
 
 static func make_well(parent: Node3D) -> void:
 	var base := MeshInstance3D.new()
@@ -270,7 +241,6 @@ static func make_well(parent: Node3D) -> void:
 	roof.position.y = 1.2
 	roof.material_override = _cached_mat(Color(0.45, 0.3, 0.15))
 	parent.add_child(roof)
-
 
 static func make_barn(parent: Node3D, color: Color, large: bool = true) -> void:
 	var body := MeshInstance3D.new()
@@ -296,10 +266,8 @@ static func make_barn(parent: Node3D, color: Color, large: bool = true) -> void:
 	roof.material_override = r_mat
 	parent.add_child(roof)
 
-
 static func make_farmhouse(parent: Node3D) -> void:
 	"""Granja: cabaña de madera con techo de paja y cercas decorativas."""
-	# Cuerpo principal (madera rústica)
 	var body := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(2.0, 1.2, 1.6)
@@ -310,7 +278,6 @@ static func make_farmhouse(parent: Node3D) -> void:
 	mat.roughness = 0.85
 	body.material_override = mat
 	parent.add_child(body)
-	# Techo de paja (triángulo aplanado)
 	var roof := MeshInstance3D.new()
 	var r_mesh := CylinderMesh.new()
 	r_mesh.top_radius = 0.0
@@ -325,7 +292,6 @@ static func make_farmhouse(parent: Node3D) -> void:
 	r_mat.roughness = 0.95
 	roof.material_override = r_mat
 	parent.add_child(roof)
-	# Cerca decorativa (4 postes con travesaños)
 	var fence_color := Color(0.42, 0.3, 0.14)
 	var fence_positions: Array = [
 		Vector3(-1.8, 0, -1.5), Vector3(1.8, 0, -1.5),
@@ -345,7 +311,6 @@ static func make_farmhouse(parent: Node3D) -> void:
 		f_mat.albedo_color = fence_color
 		post.material_override = f_mat
 		parent.add_child(post)
-	# Travesaño horizontal (2 lados)
 	for z_pos in [-1.5, 1.5]:
 		var beam := MeshInstance3D.new()
 		var bm := BoxMesh.new()
@@ -359,18 +324,16 @@ static func make_farmhouse(parent: Node3D) -> void:
 
 static func make_barracks(parent: Node3D) -> void:
 	"""Cuartel: edificio militar grande con rack de armas."""
-	# Cuerpo principal (más grande que una casa normal)
 	var body := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(3.0, 1.8, 2.2)
 	body.mesh = mesh
 	body.position.y = 0.9
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.40, 0.28, 0.15)  # Madera oscura militar
+	mat.albedo_color = Color(0.40, 0.28, 0.15)
 	body.material_override = mat
 	parent.add_child(body)
 	
-	# Techo a dos aguas (pirámide 4 lados)
 	var roof := MeshInstance3D.new()
 	var r_mesh := CylinderMesh.new()
 	r_mesh.top_radius = 0.0
@@ -381,11 +344,10 @@ static func make_barracks(parent: Node3D) -> void:
 	roof.position.y = 2.4
 	roof.rotation.y = PI * 0.25
 	var r_mat := StandardMaterial3D.new()
-	r_mat.albedo_color = Color(0.30, 0.18, 0.08)  # Techo oscuro
+	r_mat.albedo_color = Color(0.30, 0.18, 0.08)
 	roof.material_override = r_mat
 	parent.add_child(roof)
 	
-	# Puerta (rectángulo oscuro al frente)
 	var door := MeshInstance3D.new()
 	var d_mesh := BoxMesh.new()
 	d_mesh.size = Vector3(0.6, 1.2, 0.05)
@@ -396,8 +358,6 @@ static func make_barracks(parent: Node3D) -> void:
 	door.material_override = d_mat
 	parent.add_child(door)
 	
-	# Rack de armas decorativo (al lado del edificio)
-	# Poste vertical izquierdo
 	var post_l := MeshInstance3D.new()
 	var pl_mesh := CylinderMesh.new()
 	pl_mesh.top_radius = 0.03
@@ -411,14 +371,12 @@ static func make_barracks(parent: Node3D) -> void:
 	post_l.material_override = post_mat
 	parent.add_child(post_l)
 	
-	# Poste vertical derecho
 	var post_r := MeshInstance3D.new()
 	post_r.mesh = pl_mesh
 	post_r.position = Vector3(1.8, 0.6, -0.5)
 	post_r.material_override = post_mat
 	parent.add_child(post_r)
 	
-	# Travesaño horizontal del rack
 	var bar := MeshInstance3D.new()
 	var bar_mesh := BoxMesh.new()
 	bar_mesh.size = Vector3(0.05, 0.05, 1.2)
@@ -427,7 +385,6 @@ static func make_barracks(parent: Node3D) -> void:
 	bar.material_override = post_mat
 	parent.add_child(bar)
 	
-	# 3 "armas" colgando del rack (cilindros finos como lanzas)
 	for i in range(3):
 		var spear := MeshInstance3D.new()
 		var s_mesh := CylinderMesh.new()
@@ -443,24 +400,21 @@ static func make_barracks(parent: Node3D) -> void:
 		spear.material_override = s_mat
 		parent.add_child(spear)
 	
-	# Bandera/estandarte (triángulo pequeño arriba)
 	var flag := MeshInstance3D.new()
 	var f_mesh := BoxMesh.new()
 	f_mesh.size = Vector3(0.4, 0.3, 0.02)
 	flag.mesh = f_mesh
 	flag.position = Vector3(0, 3.0, 0)
 	var f_mat := StandardMaterial3D.new()
-	f_mat.albedo_color = Color(0.7, 0.15, 0.1)  # Bandera roja
+	f_mat.albedo_color = Color(0.7, 0.15, 0.1)
 	flag.material_override = f_mat
 	parent.add_child(flag)
-
 
 static func make_watchtower(parent: Node3D) -> void:
 	"""Torre de Vigilancia: estructura alta con plataforma y techo."""
 	var wood_color := Color(0.45, 0.32, 0.18)
 	var dark_wood := Color(0.30, 0.20, 0.10)
 	
-	# 4 pilares verticales
 	for i in range(4):
 		var post := MeshInstance3D.new()
 		var pm := CylinderMesh.new()
@@ -476,7 +430,6 @@ static func make_watchtower(parent: Node3D) -> void:
 		post.material_override = mat
 		parent.add_child(post)
 	
-	# Plataforma (caja plana elevada)
 	var platform := MeshInstance3D.new()
 	var pl_mesh := BoxMesh.new()
 	pl_mesh.size = Vector3(1.6, 0.1, 1.6)
@@ -487,7 +440,6 @@ static func make_watchtower(parent: Node3D) -> void:
 	platform.material_override = pl_mat
 	parent.add_child(platform)
 	
-	# Barandal (4 lados)
 	for i in range(4):
 		var rail := MeshInstance3D.new()
 		var rm := BoxMesh.new()
@@ -507,7 +459,6 @@ static func make_watchtower(parent: Node3D) -> void:
 		rail.material_override = r_mat
 		parent.add_child(rail)
 	
-	# Techo cónico
 	var roof := MeshInstance3D.new()
 	var r_mesh := CylinderMesh.new()
 	r_mesh.top_radius = 0.0
@@ -522,18 +473,16 @@ static func make_watchtower(parent: Node3D) -> void:
 	roof.material_override = roof_mat
 	parent.add_child(roof)
 	
-	# Bandera amarilla en la punta
 	var flag := MeshInstance3D.new()
 	var f_mesh := BoxMesh.new()
 	f_mesh.size = Vector3(0.3, 0.2, 0.02)
 	flag.mesh = f_mesh
 	flag.position = Vector3(0.15, 4.3, 0)
 	var f_mat := StandardMaterial3D.new()
-	f_mat.albedo_color = Color(0.85, 0.75, 0.20)  # Bandera amarilla
+	f_mat.albedo_color = Color(0.85, 0.75, 0.20)
 	flag.material_override = f_mat
 	parent.add_child(flag)
 	
-	# Asta de la bandera
 	var pole := MeshInstance3D.new()
 	var pole_mesh := CylinderMesh.new()
 	pole_mesh.top_radius = 0.015
@@ -545,14 +494,12 @@ static func make_watchtower(parent: Node3D) -> void:
 	pole.material_override = roof_mat
 	parent.add_child(pole)
 
-
 static func make_palisade(parent: Node3D) -> void:
 	"""Empalizada: muro sólido de madera con puntas afiladas arriba."""
 	var wood_color := Color(0.42, 0.30, 0.16)
 	var dark_wood := Color(0.32, 0.22, 0.10)
 	var section_width: float = 2.0
 	
-	# ── Cuerpo sólido del muro (caja de madera) ──
 	var wall := MeshInstance3D.new()
 	var wm := BoxMesh.new()
 	wm.size = Vector3(section_width + 0.1, 2.2, 0.28)
@@ -564,7 +511,6 @@ static func make_palisade(parent: Node3D) -> void:
 	wall.material_override = w_mat
 	parent.add_child(wall)
 	
-	# ── Puntas afiladas sobresaliendo arriba ──
 	var num_tips: int = 8
 	var tip_spacing: float = section_width / float(num_tips - 1)
 	for i in range(num_tips):
@@ -581,7 +527,6 @@ static func make_palisade(parent: Node3D) -> void:
 			2.2 + (0.6 + h_var) / 2.0,
 			0
 		)
-		# Leve inclinación natural
 		tip.rotation.z = randf_range(-0.04, 0.04)
 		var t_mat := StandardMaterial3D.new()
 		t_mat.albedo_color = wood_color.darkened(randf_range(0, 0.15))
@@ -589,7 +534,6 @@ static func make_palisade(parent: Node3D) -> void:
 		tip.material_override = t_mat
 		parent.add_child(tip)
 	
-	# ── 2 travesaños horizontales (refuerzo trasero) ──
 	for y_pos in [0.6, 1.6]:
 		var beam := MeshInstance3D.new()
 		var bm := BoxMesh.new()
@@ -602,7 +546,6 @@ static func make_palisade(parent: Node3D) -> void:
 		beam.material_override = b_mat
 		parent.add_child(beam)
 	
-	# ── Base/cimiento ──
 	var base := MeshInstance3D.new()
 	var base_mesh := BoxMesh.new()
 	base_mesh.size = Vector3(section_width + 0.15, 0.1, 0.30)
@@ -614,12 +557,10 @@ static func make_palisade(parent: Node3D) -> void:
 	base.material_override = base_mat
 	parent.add_child(base)
 
-
 static func _make_fallback_post(parent: Node3D) -> void:
 	"""Poste procedural (fallback si no hay palisade_post.glb)."""
 	var wood_color := Color(0.35, 0.24, 0.12)
 	
-	# ── Tronco vertical grueso ──
 	var trunk := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.13
@@ -634,7 +575,6 @@ static func _make_fallback_post(parent: Node3D) -> void:
 	trunk.material_override = t_mat
 	parent.add_child(trunk)
 	
-	# ── Punta afilada ──
 	var tip := MeshInstance3D.new()
 	var tm := CylinderMesh.new()
 	tm.top_radius = 0.0
@@ -649,16 +589,10 @@ static func _make_fallback_post(parent: Node3D) -> void:
 	tip.material_override = tip_mat
 	parent.add_child(tip)
 
-
-## ═══════════════════════════════════════════════════════════
-##  GHOST MESHES (para BuildPlacement)
-## ═══════════════════════════════════════════════════════════
-
 static func create_ghost(btype: String, data: Dictionary) -> Node3D:
 	"""Reutiliza create_building_visual en vez de duplicar el match."""
 	var ghost := create_building_visual(btype, Vector3.ZERO, data)
 	ghost.name = "BuildGhost"
-	# Sobreescribir label para ghost (más grande y transparente)
 	var lbl: Label3D = ghost.get_node_or_null("Label")
 	if lbl:
 		lbl.position.y = 3.0
@@ -666,17 +600,10 @@ static func create_ghost(btype: String, data: Dictionary) -> Node3D:
 		lbl.modulate = Color(1, 1, 1, 0.7)
 	return ghost
 
-
-## ═══════════════════════════════════════════════════════════
-##  TRANSPARENCIA
-## ═══════════════════════════════════════════════════════════
-
 static func set_transparency(node: Node3D, alpha: float) -> void:
 	"""Ajustar transparencia de todos los meshes de un edificio (recursivo)."""
 	if not node: return
-	# Recorrer recursivamente para encontrar MeshInstance3D dentro de modelos .glb
 	_set_transparency_recursive(node, alpha)
-
 
 static func _set_transparency_recursive(node: Node, alpha: float) -> void:
 	if node is MeshInstance3D:
@@ -691,24 +618,16 @@ static func _set_transparency_recursive(node: Node, alpha: float) -> void:
 	for child in node.get_children():
 		_set_transparency_recursive(child, alpha)
 
-
 static func apply_material_to_meshes(node: Node3D, mat: StandardMaterial3D) -> void:
 	"""Aplicar un material a todos los meshes de un nodo (recursivo)."""
 	if not node: return
-	# Recursivo para modelos .glb
 	_apply_material_recursive(node, mat)
-
 
 static func _apply_material_recursive(node: Node, mat: StandardMaterial3D) -> void:
 	if node is MeshInstance3D:
 		node.material_override = mat
 	for child in node.get_children():
 		_apply_material_recursive(child, mat)
-
-
-## ═══════════════════════════════════════════════════════════
-##  ANDAMIOS (scaffolding) — durante fase de construcción
-## ═══════════════════════════════════════════════════════════
 
 static func add_scaffolding(parent: Node3D) -> Node3D:
 	"""Agregar andamios de madera alrededor del edificio."""
@@ -717,7 +636,6 @@ static func add_scaffolding(parent: Node3D) -> Node3D:
 	
 	var wood_color := Color(0.45, 0.32, 0.18)
 	
-	# Postes verticales (4 esquinas)
 	for offset in [Vector3(-1.2, 0, -1.2), Vector3(1.2, 0, -1.2),
 					Vector3(-1.2, 0, 1.2), Vector3(1.2, 0, 1.2)]:
 		var pole := MeshInstance3D.new()
@@ -732,7 +650,6 @@ static func add_scaffolding(parent: Node3D) -> Node3D:
 		pole.material_override = mat
 		scaffold.add_child(pole)
 	
-	# Travesaños horizontales (2 niveles)
 	for y_level in [0.8, 1.8]:
 		for pair in [[Vector3(-1.2, y_level, -1.2), Vector3(1.2, y_level, -1.2)],
 					 [Vector3(-1.2, y_level, 1.2), Vector3(1.2, y_level, 1.2)],
@@ -758,57 +675,45 @@ static func add_scaffolding(parent: Node3D) -> Node3D:
 	parent.add_child(scaffold)
 	return scaffold
 
-
 static func remove_scaffolding(parent: Node3D) -> void:
 	"""Quitar andamios al completar la construcción."""
 	var scaffold = parent.get_node_or_null("Scaffolding")
 	if scaffold:
 		scaffold.queue_free()
 
-
-## ═══════════════════════════════════════════════════════════
-##  COLISIÓN Y DESTRUCCIÓN DE EMPALIZADAS
-## ═══════════════════════════════════════════════════════════
-
 static func _add_palisade_collision(parent: Node3D) -> void:
 	"""Agregar colisión física a la empalizada (bloquea aldeanos/entidades)."""
 	var body := StaticBody3D.new()
 	body.name = "PalisadeCollision"
-	# Collision layer 4 = muros/empalizadas (capa exclusiva)
 	body.collision_layer = 4
-	body.collision_mask = 0  # No detecta a otros, solo bloquea
+	body.collision_mask = 0
 	
 	var shape := CollisionShape3D.new()
 	shape.name = "WallShape"
 	var box := BoxShape3D.new()
-	# Dimensiones reforzadas: 2.5m ancho (cubre huecos en curvas) × 3.0m alto × 0.8m grosor (impenetrable)
 	box.size = Vector3(2.5, 3.0, 0.8)
 	shape.shape = box
-	shape.position = Vector3(0, 1.5, 0)  # Centro vertical del muro
+	shape.position = Vector3(0, 1.5, 0)
 	
 	body.add_child(shape)
 	parent.add_child(body)
 
-
 static func destroy_palisade(parent: Node3D) -> void:
 	"""Reemplazar empalizada intacta por modelo destruido y quitar colisión."""
-	# 1. Quitar colisión (ya pueden pasar entidades)
 	var collision = parent.get_node_or_null("PalisadeCollision")
 	if collision:
 		collision.queue_free()
 	
-	# 2. Quitar modelo intacto (todos los hijos excepto Label y UI)
 	var children_to_remove: Array = []
 	for child in parent.get_children():
-		if child.name == "PalisadeCollision": continue  # ya freed
-		if child is Label3D: continue  # mantener etiqueta
+		if child.name == "PalisadeCollision": continue
+		if child is Label3D: continue
 		if child.name == "ProgressUI": continue
 		children_to_remove.append(child)
 	
 	for child in children_to_remove:
 		child.queue_free()
 	
-	# 3. Cargar modelo destruido
 	if not _model_cache.has(MODEL_PALISADE_DESTROYED):
 		if ResourceLoader.exists(MODEL_PALISADE_DESTROYED):
 			_model_cache[MODEL_PALISADE_DESTROYED] = load(MODEL_PALISADE_DESTROYED)
@@ -821,7 +726,6 @@ static func destroy_palisade(parent: Node3D) -> void:
 		destroyed_model.name = "DestroyedModel"
 		parent.add_child(destroyed_model)
 	else:
-		# Fallback: cubo oscuro si no hay modelo
 		var fallback := MeshInstance3D.new()
 		var mesh := BoxMesh.new()
 		mesh.size = Vector3(2.0, 0.3, 0.3)
@@ -834,7 +738,6 @@ static func destroy_palisade(parent: Node3D) -> void:
 		fallback.name = "DestroyedModel"
 		parent.add_child(fallback)
 	
-	# 4. Actualizar etiqueta
 	var lbl: Label3D = null
 	for child in parent.get_children():
 		if child is Label3D:
@@ -845,17 +748,11 @@ static func destroy_palisade(parent: Node3D) -> void:
 		lbl.position.y = 1.5
 		lbl.modulate = Color(0.8, 0.3, 0.2, 0.7)
 
-
-## ═══════════════════════════════════════════════════════════
-##  PUERTA DE EMPALIZADA
-## ═══════════════════════════════════════════════════════════
-
 static func make_palisade_gate_fallback(parent: Node3D) -> void:
 	"""Puerta fallback procedural (si no hay palisade_gate.glb)."""
 	var wood_color := Color(0.42, 0.30, 0.16)
 	var dark_wood := Color(0.32, 0.22, 0.10)
 	
-	# 2 postes verticales (marco)
 	for side in [-1.0, 1.0]:
 		var post := MeshInstance3D.new()
 		var pm := CylinderMesh.new()
@@ -870,7 +767,6 @@ static func make_palisade_gate_fallback(parent: Node3D) -> void:
 		post.material_override = mat
 		parent.add_child(post)
 		
-		# Punta
 		var tip := MeshInstance3D.new()
 		var tm := CylinderMesh.new()
 		tm.top_radius = 0.0
@@ -882,7 +778,6 @@ static func make_palisade_gate_fallback(parent: Node3D) -> void:
 		tip.material_override = _cached_mat(Color(0.58, 0.45, 0.25))
 		parent.add_child(tip)
 	
-	# Travesaño superior (dintel)
 	var lintel := MeshInstance3D.new()
 	var lm := BoxMesh.new()
 	lm.size = Vector3(2.8, 0.14, 0.14)
@@ -891,7 +786,6 @@ static func make_palisade_gate_fallback(parent: Node3D) -> void:
 	lintel.material_override = _cached_mat(dark_wood)
 	parent.add_child(lintel)
 	
-	# Hojas de puerta (2 rectángulos de madera)
 	for side_idx in [-1.0, 1.0]:
 		var leaf := MeshInstance3D.new()
 		var leaf_mesh := BoxMesh.new()
@@ -903,12 +797,11 @@ static func make_palisade_gate_fallback(parent: Node3D) -> void:
 		leaf.material_override = mat
 		parent.add_child(leaf)
 
-
 static func _add_gate_collision(parent: Node3D) -> void:
 	"""Colisión para la puerta. Se desactiva completamente cuando se abre."""
 	var body := StaticBody3D.new()
 	body.name = "GateCollision"
-	body.collision_layer = 4  # Misma capa que empalizadas
+	body.collision_layer = 4
 	body.collision_mask = 0
 	
 	var shape := CollisionShape3D.new()
@@ -921,22 +814,18 @@ static func _add_gate_collision(parent: Node3D) -> void:
 	body.add_child(shape)
 	parent.add_child(body)
 
-
 static func set_gate_collision_enabled(parent: Node3D, enabled: bool) -> void:
 	"""Activar/desactivar TODA la colisión de la puerta (layer + shape disabled)."""
 	var body = parent.get_node_or_null("GateCollision")
 	if body:
-		body.collision_layer = 4 if enabled else 0  # Layer 4 = muros
-		# También desactivar/activar la shape para que no bloquee nada
+		body.collision_layer = 4 if enabled else 0
 		var shape = body.get_node_or_null("GateShape")
 		if shape:
 			shape.disabled = not enabled
 
-
 static func find_gate_animation_player(parent: Node3D) -> AnimationPlayer:
 	"""Buscar AnimationPlayer dentro del modelo .glb de la puerta (recursivo)."""
 	return _find_anim_player_recursive(parent)
-
 
 static func _find_anim_player_recursive(node: Node) -> AnimationPlayer:
 	if node is AnimationPlayer:

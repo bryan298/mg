@@ -1,22 +1,15 @@
 extends CanvasLayer
-## ═══════════════════════════════════════════════════════════
-##  HUD3D.gd — UI premium del juego 3D (basada en .tscn)
-##  La estructura visual está definida en scenes/HUD.tscn
-## ═══════════════════════════════════════════════════════════
 
-# Preload de assets usados frecuentemente
 const _SelectionMgrClass = preload("res://scripts/ui/SelectionManager.gd")
 var _cinzel_font = preload("res://assets/fonts/Cinzel.ttf")
 
-# ── Stat icon textures (for villager panel bars) ──
 const STAT_ICON_DIR := "res://assets/ui/icons/stats/"
 var _stat_icons: Dictionary = {}
 var _gender_icons: Dictionary = {}
 
 var _gm: Node = null
-var _svc: Node = null  # Cache de Services autoload
+var _svc: Node = null
 
-# ── Barra superior ──────────────────────────────────────
 @onready var _lbl_wood: Label = $TopBar/MainHBox/ResourceSection/ResHBox/WoodVBox/WoodIconRow/WoodValue
 @onready var _lbl_stone: Label = $TopBar/MainHBox/ResourceSection/ResHBox/StoneVBox/StoneIconRow/StoneValue
 @onready var _lbl_food: Label = $TopBar/MainHBox/ResourceSection/ResHBox/FoodVBox/FoodIconRow/FoodValue
@@ -30,7 +23,6 @@ var _svc: Node = null  # Cache de Services autoload
 @onready var _speed_label: Label = $TopBar/MainHBox/SpeedSection/SpeedVBox/SpeedLabel
 @onready var _speed_hbox: HBoxContainer = $TopBar/MainHBox/SpeedSection/SpeedVBox/SpeedHBox
 
-# ── Panel aldeano (accedidos por HUDPanelHelper) ──────────
 @onready var _villager_panel: PanelContainer = $VillagerPanel
 @warning_ignore("unused_private_class_variable")
 @onready var _vp_scroll: ScrollContainer = $VillagerPanel/VPScroll
@@ -54,7 +46,6 @@ var _svc: Node = null  # Cache de Services autoload
 @onready var _inv_container: VBoxContainer = $VillagerPanel/VPScroll/VPVBox/InvContainer
 @onready var _close_btn: Button = $VillagerPanel/VPScroll/VPVBox/CloseButton
 
-# ── Notificaciones y construcción ───────────────────────
 @onready var _notif_container: VBoxContainer = $NotifContainer
 @onready var _build_icons_hbox: HBoxContainer = $BuildPanel/BPVBox/BuildIconsHBox
 @onready var _build_tooltip: PanelContainer = $BuildTooltip
@@ -63,10 +54,10 @@ var _svc: Node = null  # Cache de Services autoload
 @onready var _tooltip_cost_hbox: HBoxContainer = $BuildTooltip/TooltipVBox/CostHBox
 @onready var _tooltip_build_btn: Button = $BuildTooltip/TooltipVBox/BuildButton
 var _hovered_building: String = ""
-var _active_category: String = ""  # Categoría activa del menú
-var _category_tray: PanelContainer = null  # Bandeja de edificios
+var _active_category: String = ""
+var _category_tray: PanelContainer = null
 var _category_tray_hbox: HBoxContainer = null
-var _category_buttons: Dictionary = {}  # cat_name -> Button
+var _category_buttons: Dictionary = {}
 var _build_descriptions: Dictionary = {
 	"hut": "Choza básica para 2 aldeanos. Construcción rápida y económica.",
 	"house": "Vivienda para 4 aldeanos. Protege del frío y lluvia.",
@@ -88,7 +79,6 @@ var _build_descriptions: Dictionary = {
 	"road": "Camino de madera. Marca inicio y fin. Costo según distancia.",
 }
 
-# ── Panel de Combate ────────────────────────────────────
 var _combat_panel: PanelContainer = null
 var _combat_alarm_lbl: Label = null
 var _combat_militia_lbl: Label = null
@@ -96,16 +86,14 @@ var _combat_bandits_lbl: Label = null
 var _combat_wave_lbl: Label = null
 var _combat_alarm_btn: Button = null
 var _alarm_flash_timer: float = 0.0
-# Cache de nodos de combate (no cambian)
 var _alarm_system: Node = null
 var _bandit_manager: Node = null
 
-# ── Estado interno ──────────────────────────────────────
 var _bars: Dictionary = {}
 var _speed_buttons: Array = []
 var _selected_villager: Node = null
 var _selected_building = null
-var _selected_site = null # Sitio de construcción seleccionado
+var _selected_site = null
 var _panel_visible: bool = false
 var _panel_helper: HUDPanelHelper = null
 var _farm_panel: HUDFarmPanel = null
@@ -115,29 +103,23 @@ var _relocate_building = {}
 var _relocate_circle: MeshInstance3D = null
 var _selection_circle: MeshInstance3D = null
 
-# ── Hilos de seguimiento (estilo Manor Lords) ──────────
-var _tracking_threads: Array = []  # [{"mesh": MeshInstance3D, "villager": Node, "building_pos": Vector3}]
+var _tracking_threads: Array = []
 
-# ── Hover highlight para sitios de construcción ──────────
-var _hovered_site = null           # Sitio de construcción bajo el cursor
-var _hover_highlight: MeshInstance3D = null  # Anillo rojo que marca la selección
-var _hover_timer: float = 0.0      # Throttle para no hacer raycast cada frame
+var _hovered_site = null
+var _hover_highlight: MeshInstance3D = null
+var _hover_timer: float = 0.0
 
-# ── Pre-created StyleBox (evita GC allocations en hover) ──
 var _card_style_normal: StyleBoxFlat = null
 var _build_btn_style: StyleBoxFlat = null
 var _build_btn_hover_style: StyleBoxFlat = null
 var _card_style_hover: StyleBoxFlat = null
 
-# ── Menú Pausa / Log (delegado a helper) ───────────────
 var _pause_helper: HUDPauseMenu = null
 var _notif_helper: HUDNotifications = null
 
-# ── Selección múltiple RTS ──────────────────────────
 var _selection_mgr: Control = null
 var _left_pressed: bool = false
 var _left_press_pos: Vector2 = Vector2.ZERO
-
 
 func _ready() -> void:
 	_panel_helper = HUDPanelHelper.new(self)
@@ -145,10 +127,8 @@ func _ready() -> void:
 	_pause_helper = HUDPauseMenu.new(self )
 	_notif_helper = HUDNotifications.new(self, _notif_container)
 	
-	# Pre-load stat icons
 	_load_stat_icons()
 	
-	# Crear barras de stats dinámicamente (en el contenedor de la .tscn)
 	_build_bar("health", "Salud", Color(0.9, 0.2, 0.2), Color(0.3, 0.1, 0.1))
 	_build_bar("energy", "Energía", Color(0.2, 0.7, 0.9), Color(0.1, 0.15, 0.25))
 	_build_bar("hunger", "Hambre", Color(0.8, 0.5, 0.2), Color(0.2, 0.15, 0.05))
@@ -156,16 +136,12 @@ func _ready() -> void:
 	_build_bar("happiness", "Felicidad", Color(0.9, 0.8, 0.2), Color(0.25, 0.2, 0.05))
 	_build_bar("warmth", "Calor", Color(0.9, 0.4, 0.1), Color(0.25, 0.1, 0.05))
 	
-	# Botones de velocidad
 	_build_speed_buttons()
 	
-	# Botones de construcción
 	_build_construction_buttons()
 	
-	# Panel de combate (esquina superior izquierda)
 	_build_combat_panel()
 	
-	# Botón cerrar panel (styled)
 	_close_btn.pressed.connect(func(): _villager_panel.visible = false; _panel_visible = false; _selected_villager = null; _selected_building = null; _selected_site = null)
 	_close_btn.text = "Cerrar"
 	_close_btn.custom_minimum_size = Vector2(0, 30)
@@ -198,23 +174,18 @@ func _ready() -> void:
 		_gm.connect("game_notification", _on_notification)
 		_on_resources_changed(_gm.resources)
 	
-	# Event Log panel + Menú pausa (delegado a helper)
 	_pause_helper.build_log_panel()
 	_pause_helper.build_pause_menu()
 	
-	# SelectionManager (box select RTS)
 	_selection_mgr = _SelectionMgrClass.new()
 	_selection_mgr.name = "SelectionManager"
 	add_child(_selection_mgr)
 	
-	# Cachear servicios en panel helper
 	_panel_helper.cache_services()
 	
-	# Cachear nodos de combate
 	_alarm_system = get_node_or_null("/root/Main/AlarmSystem")
 	_bandit_manager = get_node_or_null("/root/Main/BanditManager")
 	
-	# Flechas indicadoras de bandidos fuera de pantalla
 	var _arrow_script = load("res://scripts/ui/BanditArrowIndicator.gd")
 	if _arrow_script:
 		var arrows := Control.new()
@@ -222,7 +193,6 @@ func _ready() -> void:
 		arrows.name = "BanditArrows"
 		add_child(arrows)
 	
-	# Pre-crear estilos de cards — usar UITheme si disponible
 	var _ui = get_node_or_null("/root/UITheme")
 	if _ui:
 		_card_style_normal = _ui.panel_normal
@@ -246,15 +216,9 @@ func _ready() -> void:
 		_card_style_hover.shadow_size = 8
 		_card_style_hover.shadow_offset = Vector2(0, 0)
 	
-	# Conectar EventLog para auto-refresh del panel
 	var el = _svc.event_log if _svc else get_node_or_null("/root/EventLog")
 	if el:
 		el.event_logged.connect(_pause_helper.on_event_logged)
-
-
-## ═══════════════════════════════════════════════════════════
-##  CONSTRUCCIÓN DINÁMICA (lo que NO puede ir en .tscn)
-## ═══════════════════════════════════════════════════════════
 
 func _build_speed_buttons() -> void:
 	var _font = _cinzel_font
@@ -276,7 +240,6 @@ func _build_speed_buttons() -> void:
 			btn.add_theme_font_override("font", _font)
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		
-		# Estilo normal — oscuro elegante
 		var btn_style := StyleBoxFlat.new()
 		btn_style.bg_color = Color(0.08, 0.07, 0.05, 0.85)
 		btn_style.set_corner_radius_all(4)
@@ -289,14 +252,12 @@ func _build_speed_buttons() -> void:
 		btn.add_theme_stylebox_override("normal", btn_style)
 		btn.add_theme_color_override("font_color", Color(0.65, 0.58, 0.40))
 		
-		# Hover — borde dorado sutil
 		var hover_style := btn_style.duplicate()
 		hover_style.bg_color = Color(0.14, 0.12, 0.06, 0.92)
 		hover_style.border_color = Color(0.70, 0.58, 0.25, 0.75)
 		btn.add_theme_stylebox_override("hover", hover_style)
 		btn.add_theme_color_override("font_hover_color", Color(0.95, 0.85, 0.50))
 		
-		# Pressed — gold activo brillante
 		var pressed_style := btn_style.duplicate()
 		pressed_style.bg_color = Color(0.20, 0.16, 0.06, 1.0)
 		pressed_style.border_color = Color(0.90, 0.75, 0.30, 0.95)
@@ -311,7 +272,6 @@ func _build_speed_buttons() -> void:
 	
 	_highlight_speed_button(1)
 	
-	# ── Botón 👁️ Lord Mode (estilo Manor Lords) ──
 	var lord_btn := Button.new()
 	lord_btn.text = "👁️"
 	lord_btn.tooltip_text = "Modo Lord — Camina por tu aldea"
@@ -340,13 +300,11 @@ func _build_speed_buttons() -> void:
 	lord_btn.pressed.connect(_on_lord_mode_pressed)
 	_speed_hbox.add_child(lord_btn)
 
-
 func _build_construction_buttons() -> void:
 	"""Menú de construcción estilo Manor Lords con categorías."""
 	@warning_ignore("unused_variable")
 	var BD = preload("res://scripts/buildings/BuildingData3D.gd")
 	
-	# Definir categorías
 	var categories: Array = [
 		{"id": "housing", "icon": "🏠", "name": "Vivienda", "types": ["hut", "house", "stone_house"]},
 		{"id": "resources", "icon": "⛏️", "name": "Recursos", "types": ["lumberjack", "miner_hut", "forager", "well"]},
@@ -356,7 +314,6 @@ func _build_construction_buttons() -> void:
 		{"id": "infra", "icon": "🛤️", "name": "Vías", "types": ["road"]},
 	]
 	
-	# Crear botón de categoría para cada una
 	for cat in categories:
 		var btn := Button.new()
 		btn.text = cat["icon"]
@@ -365,7 +322,6 @@ func _build_construction_buttons() -> void:
 		btn.add_theme_font_size_override("font_size", 22)
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		
-		# Estilo normal
 		var btn_style := StyleBoxFlat.new()
 		btn_style.bg_color = Color(0.10, 0.09, 0.07, 0.85)
 		btn_style.set_corner_radius_all(10)
@@ -394,7 +350,6 @@ func _build_construction_buttons() -> void:
 		btn.add_theme_color_override("font_color", Color(0.85, 0.78, 0.55))
 		btn.add_theme_color_override("font_hover_color", Color(1.0, 0.9, 0.5))
 		
-		# Nombre pequeño debajo
 		var cat_vbox := VBoxContainer.new()
 		cat_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 		cat_vbox.add_theme_constant_override("separation", 0)
@@ -416,7 +371,6 @@ func _build_construction_buttons() -> void:
 		btn.pressed.connect(_on_category_pressed.bind(cat["id"], cat["types"]))
 		_category_buttons[cat["id"]] = btn
 	
-	# Crear la bandeja (tray) flotante para los edificios
 	_category_tray = PanelContainer.new()
 	_category_tray.name = "CategoryTray"
 	_category_tray.visible = false
@@ -447,16 +401,13 @@ func _build_construction_buttons() -> void:
 	_category_tray.add_child(_category_tray_hbox)
 	
 	add_child(_category_tray)
-	_category_tray.z_index = 5  # Encima de todo
+	_category_tray.z_index = 5
 	
-	# Botón de construir del tooltip
 	_tooltip_build_btn.pressed.connect(func(): if _hovered_building != "": _on_build_pressed(_hovered_building))
-
 
 func _on_category_pressed(cat_id: String, types: Array) -> void:
 	"""Abrir/cerrar bandeja de edificios de una categoría."""
 	if _active_category == cat_id:
-		# Toggle: cerrar si ya está abierta
 		_category_tray.visible = false
 		_active_category = ""
 		_build_tooltip.visible = false
@@ -465,17 +416,14 @@ func _on_category_pressed(cat_id: String, types: Array) -> void:
 	_active_category = cat_id
 	_build_tooltip.visible = false
 	
-	# Limpiar tray anterior
 	for child in _category_tray_hbox.get_children():
 		child.queue_free()
 	
-	# Poblar con los edificios de esta categoría
 	var BD = preload("res://scripts/buildings/BuildingData3D.gd")
 	for btype in types:
 		var data: Dictionary = BD.get_building(btype)
 		if data.is_empty(): continue
 		
-		# Tarjeta de edificio
 		var card := PanelContainer.new()
 		card.custom_minimum_size = Vector2(72, 72)
 		card.add_theme_stylebox_override("panel", _card_style_normal.duplicate())
@@ -498,7 +446,6 @@ func _on_category_pressed(cat_id: String, types: Array) -> void:
 		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vbox.add_child(name_lbl)
 		
-		# Costo pequeño debajo
 		var cost: Dictionary = data.get("cost", {})
 		if not cost.is_empty():
 			var cost_lbl := Label.new()
@@ -512,7 +459,6 @@ func _on_category_pressed(cat_id: String, types: Array) -> void:
 			cost_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			vbox.add_child(cost_lbl)
 		
-		# Botón invisible para click y hover
 		var click_btn := Button.new()
 		click_btn.flat = true
 		click_btn.anchors_preset = Control.PRESET_FULL_RECT
@@ -525,26 +471,22 @@ func _on_category_pressed(cat_id: String, types: Array) -> void:
 		
 		_category_tray_hbox.add_child(card)
 	
-	# Ajustar tamaño del tray según cantidad de items
 	var tray_width: float = types.size() * 82.0 + 24.0
 	_category_tray.offset_left = -tray_width * 0.5
 	_category_tray.offset_right = tray_width * 0.5
 	
 	_category_tray.visible = true
 
-
 func _build_combat_panel() -> void:
 	"""Panel de combate — esquina superior izquierda."""
 	_combat_panel = PanelContainer.new()
 	_combat_panel.name = "CombatPanel"
-	# Posición: esquina superior izquierda
 	_combat_panel.anchors_preset = Control.PRESET_TOP_LEFT
 	_combat_panel.offset_left = 10
 	_combat_panel.offset_top = 64
 	_combat_panel.offset_right = 220
 	_combat_panel.offset_bottom = 260
 	
-	# Estilo: glassmorphism oscuro
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.06, 0.04, 0.02, 0.88)
 	style.set_corner_radius_all(10)
@@ -563,7 +505,6 @@ func _build_combat_panel() -> void:
 	vbox.add_theme_constant_override("separation", 4)
 	_combat_panel.add_child(vbox)
 	
-	# Título
 	var title := Label.new()
 	title.text = "⚔️ DEFENSA"
 	title.add_theme_font_size_override("font_size", 14)
@@ -575,28 +516,24 @@ func _build_combat_panel() -> void:
 	sep.add_theme_color_override("separator", Color(0.5, 0.4, 0.2, 0.5))
 	vbox.add_child(sep)
 	
-	# Alarma
 	_combat_alarm_lbl = Label.new()
 	_combat_alarm_lbl.text = "🔕 Sin alarma"
 	_combat_alarm_lbl.add_theme_font_size_override("font_size", 12)
 	_combat_alarm_lbl.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
 	vbox.add_child(_combat_alarm_lbl)
 	
-	# Milicia
 	_combat_militia_lbl = Label.new()
 	_combat_militia_lbl.text = "🛡️ Milicia: 0/0"
 	_combat_militia_lbl.add_theme_font_size_override("font_size", 11)
 	_combat_militia_lbl.add_theme_color_override("font_color", Color(0.5, 0.8, 0.5))
 	vbox.add_child(_combat_militia_lbl)
 	
-	# Bandidos
 	_combat_bandits_lbl = Label.new()
 	_combat_bandits_lbl.text = "🏴 Bandidos: 0"
 	_combat_bandits_lbl.add_theme_font_size_override("font_size", 11)
 	_combat_bandits_lbl.add_theme_color_override("font_color", Color(0.8, 0.5, 0.4))
 	vbox.add_child(_combat_bandits_lbl)
 	
-	# Oleada
 	_combat_wave_lbl = Label.new()
 	_combat_wave_lbl.text = "📊 Oleada: 0"
 	_combat_wave_lbl.add_theme_font_size_override("font_size", 11)
@@ -607,7 +544,6 @@ func _build_combat_panel() -> void:
 	sep2.add_theme_color_override("separator", Color(0.5, 0.4, 0.2, 0.3))
 	vbox.add_child(sep2)
 	
-	# Botón alarma manual
 	_combat_alarm_btn = Button.new()
 	_combat_alarm_btn.text = "🔔 Alarma Manual [B]"
 	_combat_alarm_btn.add_theme_font_size_override("font_size", 10)
@@ -625,17 +561,14 @@ func _build_combat_panel() -> void:
 	vbox.add_child(_combat_alarm_btn)
 	
 	add_child(_combat_panel)
-	_combat_panel.visible = false  # Empieza oculto
-
+	_combat_panel.visible = false
 
 func _refresh_combat_panel(_delta: float) -> void:
 	"""Actualizar panel de combate cada 0.5s."""
-	# Usar nodos cacheados para panel de combate
 	var alarm = _alarm_system
 	var bm = _panel_helper._bm
 	var bdm = _bandit_manager
 	
-	# Mostrar panel solo si hay cuartel o bandidos activos
 	var has_barracks: bool = false
 	if bm and bm.has_method("get_built_types"):
 		has_barracks = "barracks" in bm.get_built_types()
@@ -644,7 +577,6 @@ func _refresh_combat_panel(_delta: float) -> void:
 	_combat_panel.visible = has_barracks or has_bandits
 	if not _combat_panel.visible: return
 	
-	# Alarma
 	var is_alarm: bool = alarm != null and alarm.is_alarm_active
 	if is_alarm:
 		_alarm_flash_timer += _delta
@@ -658,7 +590,6 @@ func _refresh_combat_panel(_delta: float) -> void:
 		_combat_alarm_lbl.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
 		_combat_alarm_btn.text = "🔔 Alarma Manual [B]"
 	
-	# Milicia
 	var militia_count: int = 0
 	var militia_slots: int = 0
 	if alarm:
@@ -670,7 +601,6 @@ func _refresh_combat_panel(_delta: float) -> void:
 	else:
 		_combat_militia_lbl.add_theme_color_override("font_color", Color(0.5, 0.7, 0.5))
 	
-	# Bandidos
 	var bandit_count: int = bdm.get_bandit_count() if bdm else 0
 	_combat_bandits_lbl.text = "🏴 Bandidos: %d" % bandit_count
 	if bandit_count > 0:
@@ -678,43 +608,34 @@ func _refresh_combat_panel(_delta: float) -> void:
 	else:
 		_combat_bandits_lbl.add_theme_color_override("font_color", Color(0.5, 0.5, 0.5))
 	
-	# Oleada
 	var wave: int = bdm.wave_count if bdm else 0
 	_combat_wave_lbl.text = "📊 Oleada: %d" % wave
-
 
 func _on_alarm_btn_pressed() -> void:
 	var alarm = get_node_or_null("/root/Main/AlarmSystem")
 	if alarm and alarm.has_method("toggle_alarm"):
 		alarm.toggle_alarm()
 
-
 func _on_lord_mode_pressed() -> void:
 	var lord = get_node_or_null("/root/Main/LordMode")
 	if lord and lord.has_method("toggle"):
 		lord.toggle()
-
 
 func _on_build_hover(btype: String, card: PanelContainer) -> void:
 	_hovered_building = btype
 	var BD = preload("res://scripts/buildings/BuildingData3D.gd")
 	var data: Dictionary = BD.get_building(btype)
 	
-	# Resaltar tarjeta (reutilizar StyleBox pre-creado)
 	card.add_theme_stylebox_override("panel", _card_style_hover)
 	
-	# Actualizar tooltip
 	_tooltip_title.text = data.get("name", btype)
 	_tooltip_desc.text = _build_descriptions.get(btype, "")
 	
-	# Limpiar costos previos
 	for child in _tooltip_cost_hbox.get_children():
 		child.queue_free()
 	
-	# Agregar costos con íconos
 	var cost: Dictionary = data.get("cost", {})
 	if cost.is_empty() and btype == "road":
-		# Costo dinámico para caminos
 		var dyn_lbl := Label.new()
 		dyn_lbl.text = "🪵 Costo según distancia (0.5/m)"
 		dyn_lbl.add_theme_font_size_override("font_size", 11)
@@ -737,7 +658,6 @@ func _on_build_hover(btype: String, card: PanelContainer) -> void:
 			cost_item.add_child(val)
 			_tooltip_cost_hbox.add_child(cost_item)
 	
-	# B-02 FIX: Reutilizar estilos pre-creados para botón construir
 	if not _build_btn_style:
 		_build_btn_style = StyleBoxFlat.new()
 		_build_btn_style.bg_color = Color(0.15, 0.25, 0.10, 0.9)
@@ -753,13 +673,10 @@ func _on_build_hover(btype: String, card: PanelContainer) -> void:
 	
 	_build_tooltip.visible = true
 
-
 func _on_build_unhover(card: PanelContainer) -> void:
 	_hovered_building = ""
-	# Restaurar estilo normal (reutilizar StyleBox pre-creado)
 	card.add_theme_stylebox_override("panel", _card_style_normal)
 	_build_tooltip.visible = false
-
 
 func _load_stat_icons() -> void:
 	"""Pre-load all stat icon textures."""
@@ -775,7 +692,6 @@ func _load_stat_icons() -> void:
 		var path: String = STAT_ICON_DIR + icon_map[stat_key]
 		if ResourceLoader.exists(path):
 			_stat_icons[stat_key] = load(path)
-	# Gender icons
 	var male_path: String = STAT_ICON_DIR + "icon_male.png"
 	var female_path: String = STAT_ICON_DIR + "icon_female.png"
 	if ResourceLoader.exists(male_path):
@@ -783,14 +699,12 @@ func _load_stat_icons() -> void:
 	if ResourceLoader.exists(female_path):
 		_gender_icons["female"] = load(female_path)
 
-
 func _build_bar(key: String, label_text: String, fill_color: Color, bg_color: Color) -> void:
 	var hbox := HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", 4)
 	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	_bars_container.add_child(hbox)
 	
-	# ── Icon texture (replaces emoji) ──
 	var icon_tex: Texture2D = _stat_icons.get(key, null)
 	if icon_tex:
 		var icon_rect := TextureRect.new()
@@ -800,7 +714,6 @@ func _build_bar(key: String, label_text: String, fill_color: Color, bg_color: Co
 		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		hbox.add_child(icon_rect)
 	else:
-		# Fallback emoji map
 		var emoji_map: Dictionary = {"health": "❤️", "energy": "⚡", "hunger": "🍗", "thirst": "💧", "happiness": "😊", "warmth": "🔥"}
 		var fallback_lbl := Label.new()
 		fallback_lbl.text = emoji_map.get(key, "●")
@@ -808,7 +721,6 @@ func _build_bar(key: String, label_text: String, fill_color: Color, bg_color: Co
 		fallback_lbl.custom_minimum_size = Vector2(18, 18)
 		hbox.add_child(fallback_lbl)
 	
-	# ── Stat name label ──
 	var lbl_node := Label.new()
 	lbl_node.text = label_text
 	lbl_node.add_theme_font_size_override("font_size", 10)
@@ -816,7 +728,6 @@ func _build_bar(key: String, label_text: String, fill_color: Color, bg_color: Co
 	lbl_node.custom_minimum_size.x = 62
 	hbox.add_child(lbl_node)
 	
-	# ── Bar background (styled PanelContainer) ──
 	var bar_panel := PanelContainer.new()
 	bar_panel.custom_minimum_size = Vector2(120, 16)
 	var bar_style := StyleBoxFlat.new()
@@ -831,12 +742,10 @@ func _build_bar(key: String, label_text: String, fill_color: Color, bg_color: Co
 	bar_panel.add_theme_stylebox_override("panel", bar_style)
 	hbox.add_child(bar_panel)
 	
-	# ── Inner container for bar fill ──
 	var inner := Control.new()
 	inner.custom_minimum_size = Vector2(120, 16)
 	bar_panel.add_child(inner)
 	
-	# ── Bar fill (ColorRect with manual rounded clip via StyleBoxFlat) ──
 	var bar_fill_panel := PanelContainer.new()
 	bar_fill_panel.position = Vector2(2, 2)
 	bar_fill_panel.size = Vector2(0, 12)
@@ -850,7 +759,6 @@ func _build_bar(key: String, label_text: String, fill_color: Color, bg_color: Co
 	bar_fill_panel.add_theme_stylebox_override("panel", fill_style)
 	inner.add_child(bar_fill_panel)
 	
-	# ── Value label (overlaid on bar) ──
 	var val_lbl := Label.new()
 	val_lbl.text = "0"
 	val_lbl.add_theme_font_size_override("font_size", 9)
@@ -863,7 +771,6 @@ func _build_bar(key: String, label_text: String, fill_color: Color, bg_color: Co
 	
 	_bars[key] = {"fill": bar_fill_panel, "fill_style": fill_style, "val_lbl": val_lbl, "container": hbox, "base_color": fill_color}
 
-
 func _update_bar(key: String, value: float, max_val: float) -> void:
 	if not _bars.has(key): return
 	var data: Dictionary = _bars[key]
@@ -872,34 +779,24 @@ func _update_bar(key: String, value: float, max_val: float) -> void:
 	data["fill"].size = Vector2(bar_w, 12)
 	data["val_lbl"].text = "%d" % int(value)
 	
-	# Dynamic color: goes from base color when healthy to red when critical
 	var base_color: Color = data.get("base_color", Color.WHITE)
 	var fill_style: StyleBoxFlat = data.get("fill_style", null)
 	if fill_style:
 		if pct <= 0.2:
-			# Critical — pulsing red
 			fill_style.bg_color = Color(0.85, 0.2, 0.15)
 		elif pct <= 0.4:
-			# Low — orange-ish warning
 			fill_style.bg_color = base_color.lerp(Color(0.9, 0.4, 0.15), 0.5)
 		else:
 			fill_style.bg_color = base_color
 
-
-## ═══════════════════════════════════════════════════════════
-##  VELOCIDAD DEL JUEGO
-## ═══════════════════════════════════════════════════════════
-
 func _on_speed_pressed(spd: float) -> void:
-	# Usar _gm cacheado en vez de re-buscar Services
 	var gm = _gm
 	if gm: gm.game_speed = spd
 	
-	# Escalar Engine.time_scale para que TODO el juego acelere
 	if spd > 0.0:
 		Engine.time_scale = spd
 	else:
-		Engine.time_scale = 0.0001 # Pausa (near-zero, no 0 para evitar div/0)
+		Engine.time_scale = 0.0001
 	
 	if spd <= 0.0:
 		_speed_label.text = "Pausa"
@@ -910,8 +807,6 @@ func _on_speed_pressed(spd: float) -> void:
 	
 	_highlight_speed_button(spd)
 
-
-# B-01 FIX: Pre-crear estilos para evitar GC pressure (reutilizables)
 var _speed_active_style: StyleBoxFlat = null
 var _speed_normal_style: StyleBoxFlat = null
 
@@ -956,25 +851,17 @@ func _highlight_speed_button(active_speed: float) -> void:
 			btn.add_theme_stylebox_override("normal", normal_st)
 			btn.add_theme_color_override("font_color", Color(0.65, 0.58, 0.40))
 
-
-## ═══════════════════════════════════════════════════════════
-##  CONSTRUCCIÓN
-## ═══════════════════════════════════════════════════════════
-
 func _on_build_pressed(btype: String) -> void:
 	"""Iniciar modo de colocación estilo Manor Lords."""
-	# Ocultar tooltip y bandeja de categoría
 	_build_tooltip.visible = false
 	if _category_tray:
 		_category_tray.visible = false
 	_active_category = ""
 	
-	# Casas usan PlotPlacement (parcelas con 3 clicks)
 	if btype == "house":
 		var plot_placer = get_node_or_null("/root/Main/PlotPlacement")
 		if not plot_placer: return
 		
-		# Cancelar placement normal si estaba activo
 		@warning_ignore("confusable_local_declaration")
 		var placer = get_node_or_null("/root/Main/BuildPlacement")
 		if placer and placer.is_placing:
@@ -987,7 +874,6 @@ func _on_build_pressed(btype: String) -> void:
 			plot_placer.plot_cancelled.connect(_on_placement_cancelled)
 		return
 	
-	# Caminos usan RoadPlacement (2 clicks: inicio → fin)
 	if btype == "road":
 		var road_placer = get_node_or_null("/root/Main/RoadPlacement")
 		if not road_placer: return
@@ -1004,7 +890,6 @@ func _on_build_pressed(btype: String) -> void:
 			road_placer.road_cancelled.connect(_on_placement_cancelled)
 		return
 	
-	# Empalizadas usan PalisadePlacement (dibujo libre)
 	if btype == "palisade":
 		var palisade_placer = get_node_or_null("/root/Main/PalisadePlacement")
 		if not palisade_placer: return
@@ -1021,7 +906,6 @@ func _on_build_pressed(btype: String) -> void:
 			palisade_placer.palisade_cancelled.connect(_on_placement_cancelled)
 		return
 	
-	# Otros edificios usan BuildPlacement normal
 	var placer = get_node_or_null("/root/Main/BuildPlacement")
 	if not placer: return
 	
@@ -1032,33 +916,22 @@ func _on_build_pressed(btype: String) -> void:
 	if not placer.placement_cancelled.is_connected(_on_placement_cancelled):
 		placer.placement_cancelled.connect(_on_placement_cancelled)
 
-
 func _on_placement_done(_btype: String, _pos: Vector3) -> void:
-	pass # BuildPlacement ya llama a BuildingManager.place_blueprint
-
+	pass
 
 func _on_plot_done(_plot_data: Dictionary) -> void:
-	pass # PlotPlacement ya llama a BuildingManager.place_house_plot
-
+	pass
 
 func _on_road_done(_points) -> void:
-	pass # RoadPlacement ya maneja todo internamente
-
+	pass
 
 func _on_palisade_done(_count: int) -> void:
-	pass # PalisadePlacement ya maneja todo internamente
-
+	pass
 
 func _on_placement_cancelled() -> void:
-	pass # Ghost ya se limpió
-
-
-## ═══════════════════════════════════════════════════════════
-##  PROCESS — Actualiza cada frame
-## ═══════════════════════════════════════════════════════════
+	pass
 
 func _process(delta: float) -> void:
-	# FPS (usar delta real, sin escalar por time_scale)
 	var real_delta: float = delta / maxf(Engine.time_scale, 0.0001)
 	var fps: int = int(1.0 / maxf(real_delta, 0.0001))
 	_lbl_fps.text = "FPS: %d" % fps
@@ -1071,7 +944,6 @@ func _process(delta: float) -> void:
 	
 	if not _gm: return
 	
-	# Tiempo — sin emojis (los iconos ahora son TextureRect)
 	_lbl_time.text = _gm.get_time_string()
 	_lbl_season.text = _gm.get_season_name()
 	match _gm.season:
@@ -1080,16 +952,13 @@ func _process(delta: float) -> void:
 		2: _lbl_season.add_theme_color_override("font_color", Color(0.9, 0.6, 0.2))
 		3: _lbl_season.add_theme_color_override("font_color", Color(0.6, 0.8, 1.0))
 	
-	# Refresh throttled cada 0.5s (población, moral, comida, panel)
 	_refresh_timer -= delta
 	if _refresh_timer <= 0.0:
 		_refresh_timer = 0.5
 		
-		# Población, Moral, Casas, Defensa
 		var vm = _panel_helper._vm
 		if vm:
 			var pop: int = vm.get_population()
-			# Contar aldeanos sin hogar
 			var homeless: int = 0
 			for v in vm.villagers:
 				if is_instance_valid(v) and (v.home_ref == null):
@@ -1115,7 +984,6 @@ func _process(delta: float) -> void:
 			else:
 				_lbl_morale.add_theme_color_override("font_color", Color(0.9, 0.3, 0.3))
 		
-		# Casas
 		var bm = _panel_helper._bm
 		if bm and bm.has_method("get_built_types"):
 			var housing_count: int = 0
@@ -1125,7 +993,6 @@ func _process(delta: float) -> void:
 					housing_count += 1
 			_lbl_houses.text = str(housing_count)
 		
-		# Defensa / Milicia
 		var alarm = _alarm_system
 		if alarm:
 			var militia_count: int = alarm.get_militia_count() if alarm.has_method("get_militia_count") else 0
@@ -1135,11 +1002,8 @@ func _process(delta: float) -> void:
 			else:
 				_lbl_defense.add_theme_color_override("font_color", Color(0.72, 0.68, 0.58))
 		
-		# Comida: usar total de gm.resources que ya suma camp + granary
 		if _gm: _lbl_food.text = str(_gm.resources.get("food", 0))
 		
-		# ── Recursos (campamento + almacenes) ──
-		# recalc_resources() ya suma camp + storehouse + granary, solo usar el total
 		if _gm:
 			_gm.recalc_resources()
 			_lbl_wood.text = str(_gm.resources.get("wood", 0))
@@ -1160,7 +1024,6 @@ func _process(delta: float) -> void:
 				else:
 					_panel_helper.refresh_building_info(_selected_building)
 		
-		# Actualizar panel de combate
 		_refresh_combat_panel(delta)
 	
 	_process_notifications()
@@ -1168,14 +1031,8 @@ func _process(delta: float) -> void:
 	_update_tracking_threads()
 	_process_construction_hover(delta)
 
-
-## ═══════════════════════════════════════════════════════════
-##  CLICK — Seleccionar aldeano
-## ═══════════════════════════════════════════════════════════
-
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
-		# Modo de reubicación activo: interceptar click (solo pressed)
 		if event.pressed and _relocating_work_zone:
 			if event.button_index == MOUSE_BUTTON_LEFT:
 				var camera: Camera3D = get_viewport().get_camera_3d()
@@ -1190,7 +1047,6 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 			elif event.button_index == MOUSE_BUTTON_RIGHT:
-				# Cancelar reubicación
 				_relocating_work_zone = false
 				_relocate_building = {}
 				if _relocate_circle and is_instance_valid(_relocate_circle):
@@ -1200,7 +1056,6 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 		
-		# No interferir con modo placement (solo bloquear press, no release)
 		if event.pressed:
 			var placer = get_node_or_null("/root/Main/BuildPlacement")
 			if placer and placer.is_placing:
@@ -1222,7 +1077,6 @@ func _input(event: InputEvent) -> void:
 					return
 				if _build_tooltip.visible and _build_tooltip.get_global_rect().has_point(mouse):
 					return
-				# Cerrar bandeja si se clickea fuera
 				if _category_tray and _category_tray.visible:
 					_category_tray.visible = false
 					_active_category = ""
@@ -1234,13 +1088,11 @@ func _input(event: InputEvent) -> void:
 					return
 				if _pause_helper.log_panel and _pause_helper.log_panel.visible and _pause_helper.log_panel.get_global_rect().has_point(mouse):
 					return
-				# Iniciar posible box select
 				_left_pressed = true
 				_left_press_pos = mouse
 				if _selection_mgr:
 					_selection_mgr.handle_left_pressed(mouse)
 			else:
-				# Soltó click izquierdo
 				if _left_pressed:
 					_left_pressed = false
 					var mouse: Vector2 = get_viewport().get_mouse_position()
@@ -1251,14 +1103,11 @@ func _input(event: InputEvent) -> void:
 						_try_select()
 		
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
-			# Primero verificar si hay aldeanos seleccionados (RTS)
 			var mouse: Vector2 = get_viewport().get_mouse_position()
 			if _selection_mgr and _selection_mgr.handle_right_click(mouse):
-				return  # SelectionManager manejó la orden
-			# Si no, comportamiento original
+				return
 			_try_cancel_construction()
 	
-	# ── Hotkeys ──
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_ESCAPE:
@@ -1278,7 +1127,6 @@ func _input(event: InputEvent) -> void:
 			KEY_F9:
 				var sm = get_node_or_null("/root/SaveManager")
 				if sm: sm.reload_and_load_game(0)
-
 
 func _try_select() -> void:
 	var camera: Camera3D = get_viewport().get_camera_3d()
@@ -1309,7 +1157,6 @@ func _try_select() -> void:
 			_hide_selection_circle()
 			return
 	
-	# 2) Intentar seleccionar edificio (ANTES que aldeanos)
 	if bm and bm.has_method("get_all_buildings"):
 		var buildings: Array = bm.get_all_buildings()
 		var best_bld = null
@@ -1328,7 +1175,6 @@ func _try_select() -> void:
 			_show_building_info(best_bld)
 			return
 	
-	# 3) Intentar seleccionar aldeano (solo si no hay edificio cerca)
 	var vm = _panel_helper._vm
 	var best: Node = null
 	var best_screen_dist: float = 60.0
@@ -1353,7 +1199,6 @@ func _try_select() -> void:
 		_refresh_villager_panel()
 		return
 	
-	# 4) Intentar seleccionar depósito mineral
 	var deposit_markers = get_tree().get_nodes_in_group("deposit_markers")
 	var best_deposit: Node = null
 	var best_dep_dist: float = 80.0
@@ -1378,7 +1223,6 @@ func _try_select() -> void:
 				_show_deposit_info(info, best_deposit.global_position)
 				return
 	
-	# 5) Intentar seleccionar parche de bayas
 	var berry_markers_list = get_tree().get_nodes_in_group("berry_markers")
 	var best_berry: Node = null
 	var best_berry_dist: float = 80.0
@@ -1394,7 +1238,6 @@ func _try_select() -> void:
 	if best_berry:
 		var bpm = get_node_or_null("/root/Main/BerryPatchManager")
 		if bpm:
-			# Buscar el parche más cercano a la posición del marcador
 			var patch_idx: int = bpm.get_nearest_patch(best_berry.global_position - Vector3(0, 3.0, 0))
 			if patch_idx >= 0:
 				var info: Dictionary = bpm.get_patch_info(patch_idx)
@@ -1405,7 +1248,6 @@ func _try_select() -> void:
 					_show_berry_info(info, best_berry.global_position)
 					return
 	
-	# Nada seleccionado
 	_villager_panel.visible = false
 	if _farm_panel:
 		_farm_panel.hide()
@@ -1416,52 +1258,41 @@ func _try_select() -> void:
 	_hide_selection_circle()
 	_clear_tracking_threads()
 
-
 func _show_building_info(building) -> void:
-	# Granjas: panel ancho dedicado (estilo Farthest Frontier)
 	if building.type == "farm" and building.active:
 		_villager_panel.visible = false
 		_farm_panel.show(building)
 		_selected_building = building
 		_panel_visible = true
 	else:
-		# Otros edificios: panel lateral regular
 		if _farm_panel:
 			_farm_panel.hide()
 		_panel_helper.show_building_info(building)
 		_selected_building = building
 	
-	# Mostrar círculo de radio de trabajo si aplica
 	var data: Dictionary = building.data
 	if data.has("work_radius") and building.active:
 		var work_center: Vector3 = building.work_center
-		# Fallback: si work_center nunca fue reubicado, usar posición del edificio
 		if work_center == Vector3.ZERO:
 			work_center = building.position
 		var radius: float = data.get("work_radius", 25.0)
 		_show_selection_circle(work_center, radius)
 		
-		# No mostrar botón de reubicación para torres de vigía (zona fija alrededor de la torre)
 		var btype: String = building.type
 		if btype != "watchtower":
 			_add_relocate_button(building)
 	else:
 		_hide_selection_circle()
 	
-	# ── Hilos de seguimiento estilo Manor Lords ──
 	_create_tracking_threads(building)
-
 
 func _refresh_villager_panel() -> void: _panel_helper.refresh_villager_panel()
 
-
 func _try_cancel_construction() -> void:
 	"""Click derecho en un sitio de construcción → cancelar y devolver recursos."""
-	# Preferir el sitio que ya está highlighted (hover) → exactitud visual
 	var site = _hovered_site
 	
 	if site == null:
-		# Fallback: raycast normal si no hay hover activo
 		var camera: Camera3D = get_viewport().get_camera_3d()
 		if not camera: return
 		var mouse_pos: Vector2 = get_viewport().get_mouse_position()
@@ -1480,30 +1311,23 @@ func _try_cancel_construction() -> void:
 		var bm = _panel_helper._bm
 		if bm:
 			bm.cancel_construction(site)
-		# Cerrar panel si mostraba este sitio
 		if _selected_site != null:
 			_selected_site = null
 			_villager_panel.visible = false
 			_panel_visible = false
 
-
-## ═══════════════════════════════════════════════════════════
-##  HOVER HIGHLIGHT — Marcar sitio de construcción bajo el cursor
-## ═══════════════════════════════════════════════════════════
-
 func _process_construction_hover(delta: float) -> void:
 	"""Detectar sitio de construcción bajo el cursor y resaltarlo en rojo."""
 	_hover_timer -= delta
 	if _hover_timer > 0.0: return
-	_hover_timer = 0.08  # ~12 Hz, suficiente para hover suave
+	_hover_timer = 0.08
 
-	# No hacer hover si estamos en modo de placement o reubicación
 	var placer = get_node_or_null("/root/Main/BuildPlacement")
 	if placer and placer.is_placing: 
 		_clear_construction_hover()
 		return
 	var palisade_placer = get_node_or_null("/root/Main/PalisadePlacement")
-	if palisade_placer and palisade_placer.state != 0:  # 0 = IDLE
+	if palisade_placer and palisade_placer.state != 0:
 		_clear_construction_hover()
 		return
 	if _relocating_work_zone:
@@ -1517,7 +1341,6 @@ func _process_construction_hover(delta: float) -> void:
 
 	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
 	
-	# No hacer hover si el cursor está sobre la UI
 	var build_panel: PanelContainer = $BuildPanel
 	if build_panel and build_panel.get_global_rect().has_point(mouse_pos):
 		_clear_construction_hover()
@@ -1542,7 +1365,6 @@ func _process_construction_hover(delta: float) -> void:
 	var site = bm.get_construction_at(hit, 4.0)
 
 	if site == _hovered_site:
-		# Mismo sitio — solo actualizar pulso visual
 		if _hover_highlight and is_instance_valid(_hover_highlight):
 			var pulse: float = sin(Time.get_ticks_msec() * 0.006) * 0.15 + 0.85
 			var mat: StandardMaterial3D = _hover_highlight.material_override
@@ -1550,15 +1372,12 @@ func _process_construction_hover(delta: float) -> void:
 				mat.albedo_color = Color(1.0, 0.2, 0.1, 0.35 * pulse)
 		return
 
-	# Cambió de sitio — limpiar anterior
 	_clear_construction_hover()
 
 	if site == null: return
 
-	# ── Nuevo sitio hovered ──
 	_hovered_site = site
 
-	# 1) Crear anillo rojo alrededor del sitio
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
 	torus.inner_radius = 1.0
@@ -1582,25 +1401,20 @@ func _process_construction_hover(delta: float) -> void:
 		main.add_child(ring)
 	_hover_highlight = ring
 
-	# 2) Tintear la malla del sitio de rojo translúcido
 	if site.node and is_instance_valid(site.node):
 		_apply_hover_tint(site.node)
-
 
 func _apply_hover_tint(node: Node3D) -> void:
 	"""Aplicar tinte rojo a todos los MeshInstance3D de un nodo (recursivo)."""
 	for child in node.get_children():
 		if child is MeshInstance3D:
 			var mi: MeshInstance3D = child
-			# Guardar material original como metadata
 			if mi.material_override and not mi.has_meta("hover_orig_color"):
 				mi.set_meta("hover_orig_color", mi.material_override.albedo_color)
 				var c: Color = mi.material_override.albedo_color
-				# Mezclar con rojo
 				mi.material_override.albedo_color = c.lerp(Color(1.0, 0.15, 0.1), 0.4)
 		if child.get_child_count() > 0:
 			_apply_hover_tint(child)
-
 
 func _remove_hover_tint(node: Node3D) -> void:
 	"""Restaurar colores originales después del hover."""
@@ -1613,7 +1427,6 @@ func _remove_hover_tint(node: Node3D) -> void:
 		if child.get_child_count() > 0:
 			_remove_hover_tint(child)
 
-
 func _clear_construction_hover() -> void:
 	"""Limpiar highlight del sitio hovered."""
 	if _hovered_site != null:
@@ -1624,15 +1437,9 @@ func _clear_construction_hover() -> void:
 		_hover_highlight.queue_free()
 		_hover_highlight = null
 
-## ═══════════════════════════════════════════════════════════
-##  CALLBACKS
-## ═══════════════════════════════════════════════════════════
-
 func _on_resources_changed(res: Dictionary) -> void:
-	# recalc_resources() ya suma camp + storehouse + granary, usar directamente
 	_lbl_wood.text = str(res.get("wood", 0))
 	_lbl_stone.text = str(res.get("stone", 0))
-
 
 func _on_notification(message: String, type: String) -> void:
 	if _notif_helper:
@@ -1642,11 +1449,6 @@ func _process_notifications() -> void:
 	if _notif_helper:
 		_notif_helper.process_expirations()
 
-
-## ═══════════════════════════════════════════════════════════
-##  HELPERS
-## ═══════════════════════════════════════════════════════════
-
 func _lbl(parent: Node, text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -1655,16 +1457,10 @@ func _lbl(parent: Node, text: String, size: int, color: Color) -> Label:
 	parent.add_child(l)
 	return l
 
-
 func _sep_h(parent: Node) -> void:
 	var sep := HSeparator.new()
 	sep.add_theme_color_override("separator", Color(0.3, 0.25, 0.15))
 	parent.add_child(sep)
-
-
-## ═══════════════════════════════════════════════════════════
-##  RADIO DE TRABAJO — Círculo visual y reubicación
-## ═══════════════════════════════════════════════════════════
 
 func _create_circle_mesh(radius: float, color: Color) -> MeshInstance3D:
 	"""Crear un anillo 3D para mostrar el radio de trabajo."""
@@ -1675,7 +1471,7 @@ func _create_circle_mesh(radius: float, color: Color) -> MeshInstance3D:
 	mesh.rings = 48
 	mesh.ring_segments = 6
 	mi.mesh = mesh
-	mi.rotation.x = 0 # TorusMesh ya está horizontal
+	mi.rotation.x = 0
 	
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
@@ -1684,7 +1480,6 @@ func _create_circle_mesh(radius: float, color: Color) -> MeshInstance3D:
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mi.material_override = mat
 	return mi
-
 
 func _show_selection_circle(center: Vector3, radius: float) -> void:
 	"""Mostrar círculo verde alrededor del work_center seleccionado."""
@@ -1698,12 +1493,10 @@ func _show_selection_circle(center: Vector3, radius: float) -> void:
 	if main:
 		main.add_child(_selection_circle)
 
-
 func _hide_selection_circle() -> void:
 	if _selection_circle and is_instance_valid(_selection_circle):
 		_selection_circle.queue_free()
 		_selection_circle = null
-
 
 func _add_relocate_button(building) -> void:
 	"""Agregar botón de reubicación al panel de inventario."""
@@ -1732,17 +1525,14 @@ func _add_relocate_button(building) -> void:
 	btn.pressed.connect(_start_relocate_mode.bind(building))
 	_inv_container.add_child(btn)
 
-
 func _start_relocate_mode(building) -> void:
 	"""Entrar en modo de reubicación del radio de trabajo."""
 	_relocating_work_zone = true
 	_relocate_building = building
 	
-	# Cerrar panel
 	_villager_panel.visible = false
 	_panel_visible = false
 	
-	# Crear círculo que sigue al cursor
 	var data: Dictionary = building.data
 	var radius: float = data.get("work_radius", 25.0)
 	_hide_selection_circle()
@@ -1754,7 +1544,6 @@ func _start_relocate_mode(building) -> void:
 	
 	if _gm:
 		_gm.game_notification.emit("🎯 Click para ubicar la nueva zona de trabajo", "info")
-
 
 func _process_relocate_mode() -> void:
 	"""Actualizar el círculo de reubicación para seguir el cursor."""
@@ -1771,7 +1560,6 @@ func _process_relocate_mode() -> void:
 	
 	_relocate_circle.position = hit + Vector3(0, 0.3, 0)
 
-
 func _confirm_relocate(pos: Vector3) -> void:
 	"""Confirmar reubicación del radio de trabajo."""
 	if _relocate_building.is_empty(): return
@@ -1779,12 +1567,10 @@ func _confirm_relocate(pos: Vector3) -> void:
 	_relocate_building.work_center = pos
 	_relocating_work_zone = false
 	
-	# Limpiar círculo
 	if _relocate_circle and is_instance_valid(_relocate_circle):
 		_relocate_circle.queue_free()
 		_relocate_circle = null
 	
-	# Mostrar círculo fijo en la nueva posición
 	var data: Dictionary = _relocate_building.data
 	var radius: float = data.get("work_radius", 25.0)
 	_show_selection_circle(pos, radius)
@@ -1794,21 +1580,14 @@ func _confirm_relocate(pos: Vector3) -> void:
 	
 	_relocate_building = {}
 
-
-## ═══════════════════════════════════════════════════════════
-##  HILOS DE SEGUIMIENTO — Estilo Manor Lords
-##  Arcos curvos blancos desde el edificio hasta cada aldeano
-## ═══════════════════════════════════════════════════════════
-
-const THREAD_SEGMENTS: int = 20  # Segmentos de la curva (suavidad)
-const THREAD_ARC_HEIGHT: float = 3.0  # Altura del arco
+const THREAD_SEGMENTS: int = 20
+const THREAD_ARC_HEIGHT: float = 3.0
 
 func _create_tracking_threads(building) -> void:
 	"""Crear hilos visuales desde el edificio a cada aldeano asignado."""
 	_clear_tracking_threads()
 	
 	var building_pos: Vector3 = building.position
-	# Punto de anclaje en el techo del edificio
 	var btype: String = building.type
 	match btype:
 		"watchtower": building_pos.y += 4.5
@@ -1818,7 +1597,6 @@ func _create_tracking_threads(building) -> void:
 	var main = get_node_or_null("/root/Main")
 	if not main: return
 	
-	# Workers (línea blanca brillante)
 	var workers: Array = building.workers
 	for w in workers:
 		if not is_instance_valid(w) or not w.is_alive: continue
@@ -1831,7 +1609,6 @@ func _create_tracking_threads(building) -> void:
 			"is_worker": true,
 		})
 	
-	# Occupants / residents (línea blanca más tenue)
 	var occupants: Array = building.occupants
 	for occ in occupants:
 		if not is_instance_valid(occ) or not occ.is_alive: continue
@@ -1850,7 +1627,6 @@ func _create_tracking_threads(building) -> void:
 			"is_worker": false,
 		})
 
-
 func _make_arc_mesh() -> MeshInstance3D:
 	"""Crear MeshInstance con ImmediateMesh para arcos curvos."""
 	var mi := MeshInstance3D.new()
@@ -1867,20 +1643,17 @@ func _make_arc_mesh() -> MeshInstance3D:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
-
 func _update_tracking_threads() -> void:
 	"""Redibujar los arcos curvos cada frame para seguir a los aldeanos."""
 	if _tracking_threads.is_empty(): return
 	
 	var time_pulse: float = sin(Time.get_ticks_msec() * 0.003) * 0.1 + 0.9
 	
-	# Filtrar y liberar threads huérfanos (aldeano muerto o mesh inválido)
 	var valid_threads: Array = []
 	for t in _tracking_threads:
 		var mi: MeshInstance3D = t["mesh"]
 		var villager = t["villager"]
 		if not is_instance_valid(mi) or not is_instance_valid(villager) or not villager.is_alive:
-			# Liberar la malla huérfana
 			if is_instance_valid(mi):
 				mi.queue_free()
 			continue
@@ -1902,32 +1675,26 @@ func _update_tracking_threads() -> void:
 		
 		mi.visible = true
 		
-		# Color: blanco para workers, blanco-azulado para occupants
 		var line_color: Color
 		if is_worker:
 			line_color = Color(1.0, 1.0, 1.0, 0.65 * time_pulse)
 		else:
 			line_color = Color(0.7, 0.85, 1.0, 0.45 * time_pulse)
 		
-		# Redibujar el arco
 		var im: ImmediateMesh = mi.mesh
 		im.clear_surfaces()
 		im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
 		
-		# Altura del arco proporcional a la distancia
 		var arc_h: float = minf(dist * 0.15, THREAD_ARC_HEIGHT)
 		
 		for i in range(THREAD_SEGMENTS + 1):
 			var frac: float = float(i) / float(THREAD_SEGMENTS)
 			
-			# Posición interpolada linealmente
 			var point: Vector3 = b_pos.lerp(v_pos, frac)
 			
-			# Agregar curvatura: parábola que sube al centro
-			var arc_factor: float = 4.0 * frac * (1.0 - frac)  # 0 en extremos, 1 en centro
+			var arc_factor: float = 4.0 * frac * (1.0 - frac)
 			point.y += arc_h * arc_factor
 			
-			# Alpha fade en los extremos para suavizar
 			var edge_alpha: float = 1.0
 			if frac < 0.05:
 				edge_alpha = frac / 0.05
@@ -1939,7 +1706,6 @@ func _update_tracking_threads() -> void:
 			im.surface_add_vertex(point)
 		
 		im.surface_end()
-
 
 func _clear_tracking_threads() -> void:
 	"""Limpiar todos los hilos de seguimiento."""
@@ -1967,7 +1733,6 @@ func _show_deposit_info(info: Dictionary, _world_pos: Vector3) -> void:
 	text += "\nConstruye una Mina cerca\npara extraer recursos"
 	if _panel_helper and _panel_helper.has_method("show_generic_info"):
 		_panel_helper.show_generic_info(text)
-
 
 func _show_berry_info(info: Dictionary, _world_pos: Vector3) -> void:
 	_panel_visible = true

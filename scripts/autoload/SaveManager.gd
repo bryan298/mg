@@ -1,34 +1,24 @@
 extends Node
-## ═══════════════════════════════════════════════════════════
-##  SaveManager.gd — Singleton autoload: persistencia del juego
-##  Serializa el estado completo a JSON en user://saves/
-##  Estrategia: guardar seed del mundo + estado de entidades
-## ═══════════════════════════════════════════════════════════
 
 const SAVE_DIR: String = "user://saves/"
-const SAVE_VERSION: int = 2  # v2: auditoría completa (emit_signal migrado, resource sync)
+const SAVE_VERSION: int = 2
 
 var _pending_load_slot: int = -1
 var _pending_load_timer: float = -1.0
 const PENDING_LOAD_DELAY: float = 3.0
 var _gm: Node = null
 
-# Versiones anteriores que podemos migrar automáticamente
 const COMPATIBLE_VERSIONS: Array[int] = [1, 2]
 
-# ── Auto-save ──
-const AUTOSAVE_INTERVAL: float = 600.0 # 10 minutos reales
+const AUTOSAVE_INTERVAL: float = 600.0
 const AUTOSAVE_SLOT: int = 0
 var _autosave_timer: float = AUTOSAVE_INTERVAL
-
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	_gm = get_node_or_null("/root/GameManager3D")
 
-
 func _process(delta: float) -> void:
-	# Manejar carga pendiente (desde MainMenu → Load Game)
 	if _pending_load_timer >= 0.0:
 		_pending_load_timer -= delta
 		if _pending_load_timer <= 0.0:
@@ -36,42 +26,35 @@ func _process(delta: float) -> void:
 			if _pending_load_slot >= 0:
 				var slot: int = _pending_load_slot
 				_pending_load_slot = -1
-				# Iniciar la coroutine correctamente
 				_deferred_load(slot)
 	
-	# Auto-save (usar delta real, no escalado por Engine.time_scale)
 	var real_delta: float = delta / maxf(Engine.time_scale, 0.001)
 	_autosave_timer -= real_delta
 	if _autosave_timer <= 0.0:
 		_autosave_timer = AUTOSAVE_INTERVAL
 		_do_autosave()
 
-
 func _do_autosave() -> void:
 	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
 	if _gm:
 		_gm.game_notification.emit("💾 Guardando partida...", "info")
 	
-	# Dar 1 frame para que se muestre la notificación
 	await get_tree().process_frame
 	
 	var ok: bool = save_game(AUTOSAVE_SLOT)
 	if ok and _gm:
 		_gm.game_notification.emit("✅ Partida auto-guardada", "success")
 
-
 func queue_load_after_scene(slot: int) -> void:
 	"""Programar carga de partida después de que la escena se inicialice."""
 	_pending_load_slot = slot
 	_pending_load_timer = PENDING_LOAD_DELAY
-
 
 func reload_and_load_game(slot: int) -> void:
 	"""Recargar escena completa + cargar partida.
 	Necesario para que el mundo se regenere con el seed correcto del save.
 	Usar esto desde F9, menú pausa, etc. (NO usar load_game directamente).
 	"""
-	# Verificar que el slot exista
 	var path: String = SAVE_DIR + "slot_%d.json" % slot
 	if not FileAccess.file_exists(path):
 		var gm = get_node_or_null("/root/GameManager3D")
@@ -79,25 +62,18 @@ func reload_and_load_game(slot: int) -> void:
 			gm.game_notification.emit("❌ No hay partida guardada en Slot %d" % slot, "danger")
 		return
 	
-	# Mostrar loading overlay
 	var lo = get_node_or_null("/root/LoadingOverlay")
 	if lo and lo.has_method("show_loading"):
 		lo.show_loading()
 	
-	# Programar carga del slot después de que Main.tscn termine de inicializarse
 	queue_load_after_scene(slot)
 	
-	# Recargar la escena completa (regenera mundo con seed del save)
 	await get_tree().process_frame
 	get_tree().change_scene_to_file("res://scenes/Main.tscn")
-
 
 func _deferred_load(slot: int) -> void:
 	"""Helper async para llamar load_game desde _process (que no soporta await)."""
 	await load_game(slot)
-
-
-# ═══ API PÚBLICA ═══
 
 func save_game(slot: int = 0) -> bool:
 	"""Guardar estado completo del juego en un slot."""
@@ -114,7 +90,6 @@ func save_game(slot: int = 0) -> bool:
 	file.store_string(JSON.stringify(data, "\t"))
 	file.close()
 	
-	# Notificar
 	var el = get_node_or_null("/root/EventLog")
 	if el:
 		el.log_event("Partida guardada (Slot %d)" % slot, "success")
@@ -122,7 +97,6 @@ func save_game(slot: int = 0) -> bool:
 	if OS.is_debug_build():
 		print("[Save] Partida guardada en %s" % path)
 	return true
-
 
 func load_game(slot: int = 0) -> bool:
 	"""Cargar estado del juego desde un slot."""
@@ -152,7 +126,6 @@ func load_game(slot: int = 0) -> bool:
 		return false
 	var sv: int = data["save_version"] if data.has("save_version") else 0
 	
-	# Validar compatibilidad de versión
 	if sv not in COMPATIBLE_VERSIONS:
 		var gm = get_node_or_null("/root/GameManager3D")
 		if gm:
@@ -161,14 +134,12 @@ func load_game(slot: int = 0) -> bool:
 				"danger")
 		push_warning("[SaveManager] Versión de save incompatible: %d vs %d" % [sv, SAVE_VERSION])
 	elif sv < SAVE_VERSION:
-		# Migración automática de saves viejos
 		_migrate_save_data(data, sv)
 		var gm = get_node_or_null("/root/GameManager3D")
 		if gm:
 			gm.game_notification.emit(
 				"📦 Save migrado de v%d → v%d automáticamente" % [sv, SAVE_VERSION], "info")
 	
-
 	await _restore_game_state(data)
 	
 	var el = get_node_or_null("/root/EventLog")
@@ -179,11 +150,10 @@ func load_game(slot: int = 0) -> bool:
 		print("[Save] Partida cargada desde %s" % path)
 	return true
 
-
 func get_slots() -> Array[Dictionary]:
 	"""Listar slots disponibles con metadata."""
 	var slots: Array[Dictionary] = []
-	for i in range(5): # 5 slots máx
+	for i in range(5):
 		var path: String = SAVE_DIR + "slot_%d.json" % i
 		if FileAccess.file_exists(path):
 			var file = FileAccess.open(path, FileAccess.READ)
@@ -213,12 +183,10 @@ func get_slots() -> Array[Dictionary]:
 			slots.append({"slot": i, "empty": true})
 	return slots
 
-
 func delete_slot(slot: int) -> void:
 	var path: String = SAVE_DIR + "slot_%d.json" % slot
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
-
 
 func get_save_seed(slot: int) -> int:
 	"""Leer solo el seed del mundo de un save (rápido, sin cargar todo)."""
@@ -233,7 +201,6 @@ func get_save_seed(slot: int) -> int:
 	if json.parse(text) != OK: return 0
 	var data: Dictionary = json.data
 	return int(data.get("world_seed", 0))
-
 
 func get_save_center(slot: int) -> Vector3:
 	"""Leer la posición del centro del mundo de un save."""
@@ -250,9 +217,6 @@ func get_save_center(slot: int) -> Vector3:
 	if center_d.is_empty(): return Vector3.ZERO
 	return Vector3(center_d.get("x", 0), center_d.get("y", 0), center_d.get("z", 0))
 
-
-# ═══ SERIALIZACIÓN ═══
-
 func _collect_game_state() -> Dictionary:
 	var data: Dictionary = {}
 
@@ -260,7 +224,6 @@ func _collect_game_state() -> Dictionary:
 	if svc: svc.ensure_ready()
 	var main = get_node_or_null("/root/Main")
 	
-	# 1. World seed + center position
 	var world = _get_world()
 	if world and "master_seed" in world:
 		data["world_seed"] = world.master_seed
@@ -268,30 +231,24 @@ func _collect_game_state() -> Dictionary:
 	else:
 		data["world_seed"] = 0
 	
-	# 2. GameManager
 	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
 	if _gm and _gm.has_method("serialize"):
 		data["game_manager"] = _gm.serialize()
 	
-	# 3. Villagers
 	var vm = svc.villager_manager if svc else (main.get_node_or_null("VillagerManager") if main else null)
 	if vm and vm.has_method("serialize_all"):
 		data["villagers"] = vm.serialize_all()
 	
-	# 4. Buildings
 	var bm = svc.building_manager if svc else (main.get_node_or_null("BuildingManager") if main else null)
 	if bm and bm.has_method("serialize"):
 		data["buildings"] = bm.serialize()
 	
-	# 5. EventLog
 	var el = get_node_or_null("/root/EventLog")
 	if el:
 		data["event_log"] = el.serialize()
 	
-	# 6. Pilas de recursos del suelo
 	data["resource_piles"] = _serialize_resource_piles()
 	
-	# 7-16: Managers via Services o fallback Main
 	var _managers: Array = [
 		["food_manager",  svc.food_manager if svc else null,          "FoodManager"],
 		["farm_manager",  svc.farm_manager if svc else null,          "FarmManager"],
@@ -312,46 +269,38 @@ func _collect_game_state() -> Dictionary:
 	
 	return data
 
-
 func _restore_game_state(data: Dictionary) -> void:
 
 	var svc = get_node_or_null("/root/Services")
 	if svc: svc.ensure_ready()
 	var main = get_node_or_null("/root/Main")
 	
-	# 0. Limpiar pilas de recursos que Main._ready() ya spawneó
 	if main:
 		var piles = main.get_tree().get_nodes_in_group("resource_piles")
 		for pile in piles:
 			if is_instance_valid(pile):
 				pile.queue_free()
 	
-	# 1. GameManager (restaurar tiempo/recursos ANTES de spawnar entidades)
 	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
 	if _gm and _gm.has_method("deserialize") and data.has("game_manager"):
 		_gm.deserialize(data["game_manager"])
 	
-	# 2. Buildings (antes que villagers para home_building_idx)
 	var bm = svc.building_manager if svc else (main.get_node_or_null("BuildingManager") if main else null)
 	if bm and bm.has_method("deserialize") and data.has("buildings"):
 		bm.deserialize(data["buildings"])
 	
-	# 3. Villagers (necesitan placed_buildings ya cargados)
 	var vm = svc.villager_manager if svc else (main.get_node_or_null("VillagerManager") if main else null)
 	if vm and vm.has_method("load_villagers") and data.has("villagers"):
 		await vm.load_villagers(data["villagers"])
 	
-	# 4. EventLog
 	var el = get_node_or_null("/root/EventLog")
 	if el and data.has("event_log"):
 		el.deserialize(data["event_log"])
 	
-	# 5. Restaurar pilas de recursos del suelo
 	if data.has("resource_piles"):
 		await get_tree().process_frame
 		_restore_resource_piles(data["resource_piles"])
 	
-	# 6-15: Managers via Services o fallback Main
 	var _restore_list: Array = [
 		["food_manager",  svc.food_manager if svc else null,          "FoodManager"],
 		["farm_manager",  svc.farm_manager if svc else null,          "FarmManager"],
@@ -371,7 +320,6 @@ func _restore_game_state(data: Dictionary) -> void:
 		if node and node.has_method("deserialize"):
 			node.deserialize(data[key])
 	
-	# 16. Forzar game_speed >= 1.0 al cargar (nunca arrancar pausado)
 	if _gm and _gm.game_speed <= 0.0:
 		_gm.game_speed = 1.0
 		Engine.time_scale = 1.0
@@ -380,9 +328,6 @@ func _restore_game_state(data: Dictionary) -> void:
 	
 	if OS.is_debug_build():
 		print("[Save] ✅ Estado completo restaurado")
-
-
-# ═══ RESOURCE PILES ═══
 
 func _serialize_resource_piles() -> Array:
 	"""Serializar pilas de recursos en el suelo."""
@@ -399,7 +344,6 @@ func _serialize_resource_piles() -> Array:
 			"position": {"x": pile.position.x, "y": pile.position.y, "z": pile.position.z},
 		})
 	return result
-
 
 func _restore_resource_piles(piles_data: Array) -> void:
 	"""Restaurar pilas de recursos reutilizando Main.create_pile()."""
@@ -420,13 +364,9 @@ func _restore_resource_piles(piles_data: Array) -> void:
 	if OS.is_debug_build():
 		print("[Save] 📦 %d pilas de recursos restauradas" % piles_data.size())
 
-
-# ═══ MIGRACIÓN DE SAVES ═══
-
 func _migrate_save_data(data: Dictionary, from_version: int) -> void:
 	"""Migrar datos de save de versiones anteriores."""
 	if from_version < 2:
-		# v1 → v2: agregar "water" a recursos si falta
 		var gm_data: Dictionary = data.get("game_manager", {})
 		var res: Dictionary = gm_data.get("resources", {})
 		if not res.has("water"):
@@ -437,9 +377,6 @@ func _migrate_save_data(data: Dictionary, from_version: int) -> void:
 			print("[SaveManager] 📦 Migrado v1 → v2: water resource añadido")
 	
 	data["save_version"] = SAVE_VERSION
-
-
-# ═══ HELPERS ═══
 
 func _get_world() -> Node:
 	var svc = get_node_or_null("/root/Services")

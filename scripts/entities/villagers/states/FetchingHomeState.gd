@@ -2,14 +2,14 @@ class_name FetchingHomeState
 extends VillagerState
 
 var _timeout: float = 60.0
-var _phase: int = 0 # 0: Hacia fuente, 1: Hacia casa
+var _phase: int = 0
 var _resource_type: String = ""
 var _amount_carrying: int = 0
-var _food_carrying: Dictionary = {} # {"berries": 2, "cooked_meat": 3} — tipos específicos
+var _food_carrying: Dictionary = {}
 var _target_pos: Vector3 = Vector3.ZERO
 var _home_pos: Vector3 = Vector3.ZERO
 
-const FETCH_AMOUNT_DEFAULT: int = 5 # constantes en vez de magic numbers
+const FETCH_AMOUNT_DEFAULT: int = 5
 const FETCH_AMOUNT_WATER: int = 10
 
 func _init(v: Villager3D, res_type: String, source_pos: Vector3):
@@ -35,7 +35,6 @@ func enter() -> void:
 			villager.villager_name, _resource_type, _target_pos])
 
 func exit() -> void:
-	# Si muere o se interrumpe mientras carga, devolver al pool global
 	_return_to_global_pool()
 
 func physics_update(delta: float) -> VillagerState:
@@ -45,7 +44,6 @@ func physics_update(delta: float) -> VillagerState:
 		villager.state_timer = 2.0
 		return IdleState.new(villager)
 	
-	# validar que la casa siga activa ANTES de ambas fases
 	if (villager.home_ref == null) or not villager.home_ref.active:
 		if villager.AI_DEBUG:
 			print("[🏠 %s] Casa destruida durante fetch → IDLE" % villager.villager_name)
@@ -56,7 +54,6 @@ func physics_update(delta: float) -> VillagerState:
 	if _phase == 0:
 		villager._move_toward_target(delta, villager.BASE_SPEED * 1.5)
 		if villager._arrived():
-			# Recoger recurso global
 			var gm = villager._gm
 			var fetch_amount = FETCH_AMOUNT_WATER if _resource_type == "water" else FETCH_AMOUNT_DEFAULT
 			
@@ -68,7 +65,6 @@ func physics_update(delta: float) -> VillagerState:
 					var taken: int = 0
 					var bm = get_bm()
 					if bm:
-						# Tomar por prioridad: cocidos primero
 						var priority: Array[String] = [
 							"stew", "bread", "cooked_meat", "smoked_meat",
 							"vegetable", "apple", "berries", "fish",
@@ -93,7 +89,6 @@ func physics_update(delta: float) -> VillagerState:
 						_phase = 1
 						villager._target_pos = _home_pos
 						if villager.AI_DEBUG:
-							# Determinar fuente principal
 							var source_types: Array = []
 							if bm:
 								for b in bm.placed_buildings:
@@ -132,25 +127,21 @@ func physics_update(delta: float) -> VillagerState:
 				return IdleState.new(villager)
 				
 	elif _phase == 1:
-		# Validar que la casa sigue activa
 		if (villager.home_ref == null) or not villager.home_ref.active:
 			_return_to_global_pool()
 			villager.state_timer = 2.0
 			return IdleState.new(villager)
 		villager._move_toward_target(delta, villager.BASE_SPEED)
 		if villager._arrived():
-			# Depositar en casa
 			var bm = get_bm()
 			var gm_ref = villager._gm
 			if bm and villager.home_ref != null:
 				if not _food_carrying.is_empty():
-					# Depositar comida por tipo específico
 					var total_deposited: int = 0
 					for food_id in _food_carrying:
 						var qty: int = _food_carrying[food_id]
 						var left: int = bm.add_stored_resource(villager.home_ref, food_id, qty)
 						total_deposited += qty - left
-						# Sobrante: devolver al FoodManager con tipo original
 						if left > 0:
 							var fm = villager._fm
 							if fm and fm.has_method("add_food_to_village"):
@@ -159,7 +150,6 @@ func physics_update(delta: float) -> VillagerState:
 					if total_deposited > 0 and gm_ref:
 						gm_ref.game_notification.emit("🍖 %s abasteció comida en su hogar" % villager.villager_name, "info")
 				else:
-					# Recursos no-comida (water, wood)
 					var left = bm.add_stored_resource(villager.home_ref, _resource_type, _amount_carrying)
 					if left < _amount_carrying and gm_ref:
 						const RESOURCE_ICONS: Dictionary = {
@@ -169,7 +159,6 @@ func physics_update(delta: float) -> VillagerState:
 						gm_ref.game_notification.emit("%s %s abasteció %s en su hogar" % [icon, villager.villager_name, _resource_type], "info")
 					if left > 0:
 						if gm_ref: gm_ref.add_resource(_resource_type, left)
-				# Recalcular totales
 				if gm_ref:
 					gm_ref.recalc_resources()
 			_amount_carrying = 0
@@ -182,14 +171,8 @@ func physics_update(delta: float) -> VillagerState:
 			
 	return null
 
-
-## ═══════════════════════════════════════════════════════════
-##  DRY: helpers para devolver recursos al pool global
-## ═══════════════════════════════════════════════════════════
-
 func _return_to_global_pool() -> void:
 	"""Devolver todos los recursos que carga al pool global (timeout/casa destruida)."""
-	# Devolver comida con tipo original
 	if not _food_carrying.is_empty():
 		var fm = villager._fm
 		for food_id in _food_carrying:
@@ -200,10 +183,8 @@ func _return_to_global_pool() -> void:
 		_amount_carrying = 0
 		return
 	
-	# Devolver recursos no-comida
 	if _amount_carrying <= 0: return
 	if _resource_type == "water":
-		# Agua del pozo es infinita, no devolver
 		_amount_carrying = 0
 		return
 	var gm = villager._gm

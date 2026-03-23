@@ -1,23 +1,16 @@
 class_name BuildingQueries
 extends RefCounted
-## ═══════════════════════════════════════════════════════════
-##  BuildingQueries.gd — Consultas de edificios
-##  Extraído de BuildingManager3D para separar responsabilidades
-## ═══════════════════════════════════════════════════════════
 
-var _bm: Node3D  # Referencia a BuildingManager3D
-
+var _bm: Node3D
 
 func _init(bm: Node3D) -> void:
 	_bm = bm
-
 
 func get_nearest_building(pos: Vector3, btype: String = ""):
 	var best = null
 	var best_dist_sq: float = INF
 	var px: float = pos.x
 	var pz: float = pos.z
-	# Use index when type is specified
 	var search_list: Array = _bm._buildings_by_type.get(btype, []) if btype != "" else _bm.placed_buildings
 	for b in search_list:
 		if not b.active: continue
@@ -30,9 +23,7 @@ func get_nearest_building(pos: Vector3, btype: String = ""):
 			best_dist_sq = d_sq
 	return best
 
-
 func get_camp_pos() -> Vector3:
-	# O(1) via index
 	var camps: Array = _bm._buildings_by_type.get("camp", [])
 	for b in camps:
 		if b.active:
@@ -41,48 +32,39 @@ func get_camp_pos() -> Vector3:
 		return _bm._world.get_center()
 	return Vector3(100, 0, 100)
 
-
 func has_well() -> bool:
-	# O(1) via index
 	var wells: Array = _bm._buildings_by_type.get("well", [])
 	for b in wells:
 		if b.active: return true
 	return false
 
-
 func get_well_pos() -> Vector3:
-	# O(1) via index
 	var wells: Array = _bm._buildings_by_type.get("well", [])
 	for b in wells:
 		if b.active:
 			return b.position
 	return Vector3.ZERO
 
-
 func get_housing_cap() -> int:
 	var cap: int = 0
 	for b in _bm.placed_buildings:
 		if not b.active: continue
-		# Usar housing_total del building si existe (parcelas con bonus)
 		var building_housing: int = b.housing_total
 		if building_housing <= 0:
 			building_housing = b.data.get("provides", {}).get("housing", 0)
 		cap += building_housing
 	return cap
 
-
 func get_built_types() -> Array[String]:
 	"""Lista de tipos de edificio activos (para desbloqueo de armas)."""
-	# O(1) — keys del índice son los tipos
 	var types: Array[String] = []
 	for t in _bm._buildings_by_type:
 		var arr: Array = _bm._buildings_by_type[t]
 		for b in arr:
 			if b.active:
 				types.append(t)
-				break  # Solo necesitamos saber si hay al menos 1 activo
+				break
 	return types
-
 
 func get_building_at(pos: Vector3, max_dist: float = 4.0):
 	var best = null
@@ -100,7 +82,6 @@ func get_building_at(pos: Vector3, max_dist: float = 4.0):
 			best_dist_sq = d_sq
 	return best
 
-
 func get_construction_at(pos: Vector3, max_dist: float = 5.0):
 	"""Buscar sitio de construcción cerca de una posición."""
 	var best = null
@@ -112,7 +93,6 @@ func get_construction_at(pos: Vector3, max_dist: float = 5.0):
 			best_dist = d
 	return best
 
-
 func get_all_buildings() -> Array:
 	"""Retorna todos los edificios activos para detección de click."""
 	var result: Array = []
@@ -120,7 +100,6 @@ func get_all_buildings() -> Array:
 		if b.active:
 			result.append(b)
 	return result
-
 
 func get_construction_sites() -> Array:
 	"""Retorna todos los sitios de construcción activos."""
