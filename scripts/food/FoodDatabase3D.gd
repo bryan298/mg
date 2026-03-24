@@ -19,20 +19,9 @@ const FOODS: Dictionary = {
 		"name": "Carne Cruda", "icon": "🥩", "category": CATEGORY_RAW,
 		"nutrition": 40, "energy_bonus": 20, "health_bonus": -5,
 		"happiness_bonus": -2, "spoil_days": 3, "spoil_days_stored": 8,
-		"servings": 2, "requires_cooking": true, "cooked_version": "cooked_meat", "quality": 1,
+		"servings": 2, "requires_cooking": true, "cooked_version": "smoked_meat", "quality": 1,
 	},
-	"raw_wolf_meat": {
-		"name": "Carne de Lobo", "icon": "🐺", "category": CATEGORY_RAW,
-		"nutrition": 45, "energy_bonus": 25, "health_bonus": -10,
-		"happiness_bonus": -5, "spoil_days": 3, "spoil_days_stored": 7,
-		"servings": 2, "requires_cooking": true, "cooked_version": "cooked_meat", "quality": 1,
-	},
-	"cooked_meat": {
-		"name": "Carne Asada", "icon": "🍖", "category": CATEGORY_COOKED,
-		"nutrition": 70, "energy_bonus": 40, "health_bonus": 5,
-		"happiness_bonus": 8, "spoil_days": 5, "spoil_days_stored": 12,
-		"servings": 2, "requires_cooking": false, "cooked_version": "", "quality": 3,
-	},
+
 	"stew": {
 		"name": "Estofado", "icon": "🍲", "category": CATEGORY_COOKED,
 		"nutrition": 85, "energy_bonus": 50, "health_bonus": 10,

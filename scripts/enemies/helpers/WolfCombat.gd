@@ -210,11 +210,11 @@ func die() -> void:
 	var main = w.get_node_or_null("/root/Main")
 	if main:
 		var pile := Node3D.new()
-		pile.name = "Pile_food_raw_wolf_meat"
+		pile.name = "Pile_food_raw_meat"
 		pile.position = w.global_position + Vector3(randf_range(-0.5, 0.5), 0, randf_range(-0.5, 0.5))
 		pile.set_meta("resource_pile", true)
 		pile.add_to_group("resource_piles")
-		pile.set_meta("resource_type", "raw_wolf_meat")
+		pile.set_meta("resource_type", "raw_meat")
 		pile.set_meta("resource_amount", 2)
 		pile.set_meta("pile_icon", "🍖")
 		var mesh_inst := MeshInstance3D.new()

@@ -77,6 +77,10 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 			if root.get_child_count() == 0:
 				make_palisade_gate_fallback(root)
 			_add_gate_collision(root)
+		"blacksmith":
+			make_blacksmith(root)
+		"hunter_hut":
+			make_hunter_hut(root)
 		_:
 			make_house(root, data.get("color", Color(0.5, 0.5, 0.5)))
 	
@@ -835,3 +839,134 @@ static func _find_anim_player_recursive(node: Node) -> AnimationPlayer:
 		if result:
 			return result
 	return null
+static func make_blacksmith(parent: Node3D) -> void:
+	"""Herrería medieval: paredes de piedra oscura, chimenea y yunque."""
+	var stone_color := Color(0.32, 0.28, 0.25)
+	var dark_stone  := Color(0.22, 0.18, 0.16)
+	var iron_color  := Color(0.30, 0.30, 0.32)
+
+	# Cuerpo principal — piedra oscura y ancha
+	var body := MeshInstance3D.new()
+	var bm   := BoxMesh.new()
+	bm.size = Vector3(2.2, 1.5, 1.8)
+	body.mesh = bm
+	body.position.y = 0.75
+	var b_mat := StandardMaterial3D.new()
+	b_mat.albedo_color = stone_color
+	b_mat.roughness = 0.95
+	body.material_override = b_mat
+	parent.add_child(body)
+
+	# Techo bajo — tablas oscuras
+	var roof := MeshInstance3D.new()
+	var rm   := CylinderMesh.new()
+	rm.top_radius  = 0.0
+	rm.bottom_radius = 1.5
+	rm.height = 0.7
+	rm.radial_segments = 4
+	roof.mesh = rm
+	roof.position.y = 1.85
+	roof.rotation.y = PI * 0.25
+	roof.material_override = _cached_mat(Color(0.20, 0.14, 0.08))
+	parent.add_child(roof)
+
+	# Chimenea de piedra — característica de herrería
+	var chimney := MeshInstance3D.new()
+	var cm      := BoxMesh.new()
+	cm.size = Vector3(0.35, 1.0, 0.35)
+	chimney.mesh = cm
+	chimney.position = Vector3(0.55, 2.0, 0.3)
+	var c_mat := StandardMaterial3D.new()
+	c_mat.albedo_color = dark_stone
+	c_mat.roughness = 0.98
+	chimney.material_override = c_mat
+	parent.add_child(chimney)
+
+	# Yunque pequeño frente al edificio
+	var anvil_base := MeshInstance3D.new()
+	var ab_mesh    := BoxMesh.new()
+	ab_mesh.size = Vector3(0.35, 0.15, 0.22)
+	anvil_base.mesh = ab_mesh
+	anvil_base.position = Vector3(0.8, 0.08, 0.7)
+	anvil_base.material_override = _cached_mat(iron_color)
+	parent.add_child(anvil_base)
+
+	var anvil_top := MeshInstance3D.new()
+	var at_mesh   := BoxMesh.new()
+	at_mesh.size = Vector3(0.28, 0.12, 0.18)
+	anvil_top.mesh = at_mesh
+	anvil_top.position = Vector3(0.8, 0.20, 0.68)
+	anvil_top.material_override = _cached_mat(iron_color.lightened(0.1))
+	parent.add_child(anvil_top)
+
+	# Puerta negra de hierro
+	var door := MeshInstance3D.new()
+	var dm   := BoxMesh.new()
+	dm.size = Vector3(0.55, 1.1, 0.05)
+	door.mesh = dm
+	door.position = Vector3(0, 0.55, 0.91)
+	door.material_override = _cached_mat(Color(0.12, 0.10, 0.09))
+	parent.add_child(door)
+static func make_hunter_hut(parent: Node3D) -> void:
+	"""Cabaña del cazador: estructura de madera oscura con piel colgada y arco decorativo."""
+	var wood_color  := Color(0.35, 0.22, 0.13)
+	var dark_wood   := Color(0.22, 0.14, 0.08)
+	var hide_color  := Color(0.72, 0.58, 0.38)
+
+	# Cabaña principal — madera rústica oscura
+	var body := MeshInstance3D.new()
+	var bm   := BoxMesh.new()
+	bm.size = Vector3(1.5, 1.1, 1.4)
+	body.mesh = bm
+	body.position.y = 0.55
+	var b_mat := StandardMaterial3D.new()
+	b_mat.albedo_color = wood_color
+	b_mat.roughness = 0.92
+	body.material_override = b_mat
+	parent.add_child(body)
+
+	# Techo de paja / madera oscura
+	var roof := MeshInstance3D.new()
+	var rm   := CylinderMesh.new()
+	rm.top_radius    = 0.0
+	rm.bottom_radius = 1.1
+	rm.height        = 0.65
+	rm.radial_segments = 4
+	roof.mesh = rm
+	roof.position.y  = 1.43
+	roof.rotation.y  = PI * 0.25
+	roof.material_override = _cached_mat(dark_wood)
+	parent.add_child(roof)
+
+	# Piel colgada en la fachada (hide decorativa)
+	var hide := MeshInstance3D.new()
+	var hm   := BoxMesh.new()
+	hm.size = Vector3(0.30, 0.55, 0.04)
+	hide.mesh = hm
+	hide.position = Vector3(0.28, 0.72, 0.71)
+	var h_mat := StandardMaterial3D.new()
+	h_mat.albedo_color = hide_color
+	h_mat.roughness = 0.85
+	hide.material_override = h_mat
+	parent.add_child(hide)
+
+	# Poste con arco cruzado (decorativo)
+	var post := MeshInstance3D.new()
+	var pm   := CylinderMesh.new()
+	pm.top_radius = 0.025
+	pm.bottom_radius = 0.03
+	pm.height = 1.6
+	pm.radial_segments = 5
+	post.mesh = pm
+	post.position = Vector3(-0.55, 0.8, 0.72)
+	post.material_override = _cached_mat(wood_color.lightened(0.1))
+	parent.add_child(post)
+
+	var bow := MeshInstance3D.new()
+	var bow_m := BoxMesh.new()
+	bow_m.size = Vector3(0.06, 0.65, 0.04)
+	bow.mesh = bow_m
+	bow.position = Vector3(-0.55, 1.05, 0.75)
+	bow.rotation.z = 0.2
+	bow.material_override = _cached_mat(Color(0.30, 0.20, 0.10))
+	parent.add_child(bow)

@@ -1,6 +1,6 @@
 extends Node3D
 
-@export var world_size: int = 175
+@export var world_size: int = 250
 @export var render_distance: float = 180.0
 
 @export_group("Terreno")
@@ -32,6 +32,9 @@ var _flat_cells: Array[Vector2i] = []
 var _center: Vector3
 var _peaks: Array = []
 var _rivers: Array = []
+
+const _IslandGeneratorClass = preload("res://scripts/world/IslandGenerator.gd")
+var _island_gen: IslandGenerator = null
 
 var _terrain_node: Node3D
 var _water_node: Node3D
@@ -92,6 +95,10 @@ func generate_world() -> void:
 
 	if OS.is_debug_build():
 		print("[World] 🎲 Seed: %d" % master_seed)
+
+	await _emit_progress("Generando islas...", 0.03)
+	_island_gen = _IslandGeneratorClass.new()
+	_island_gen.generate(master_seed)
 
 	await _emit_progress("Configurando ruido...", 0.05)
 	_setup_noise()
@@ -211,22 +218,25 @@ func _compute_height(x: int, z: int) -> float:
 	var xw := float(x) + wx
 	var zw := float(z) + wz
 
-	var cx := nx - 0.5
-	var cz := nz - 0.5
-	var dist := sqrt(cx * cx * 1.3 + cz * cz * 0.9) * 2.0
+	# --- Multi-isla: máscara calculada por IslandGenerator ---
 	var coast_a := _coast_noise.get_noise_2d(xw * 0.7, zw * 0.7) * 0.18
 	var coast_b := _coast_noise.get_noise_2d(xw * 1.5 + 300.0, zw * 1.5 + 300.0) * 0.08
-	var island_radius := 0.90 + coast_a + coast_b
-	var island_mask := clampf((island_radius - dist) / 0.28, 0.0, 1.0)
-	island_mask = island_mask * island_mask * (3.0 - 2.0 * island_mask)
+	var island_mask := _island_gen.get_island_mask(nx, nz, coast_a, coast_b)
 
 	if island_mask <= 0.0:
 		return -8.0
+
+	# Centro dinámico: usamos la isla más cercana para el plateau
+	var nearest_id := _island_gen.get_nearest_island_id(nx, nz)
+	var island_center: Vector2 = _island_gen.islands[nearest_id].center
+	var cx := nx - island_center.x
+	var cz := nz - island_center.y
 
 	var base := _base_noise.get_noise_2d(xw, zw)
 	var detail := _detail_noise.get_noise_2d(xw, zw) * 0.35
 	var h := (base + detail) * 6.0 * island_mask + 1.5
 
+	# Plateau central por isla (cada isla tiene su zona plana habitable)
 	var center_dist := Vector2(cx, cz).length() * 2.0
 	var plateau_factor := smoothstep(inner_plateau_radius, inner_plateau_radius * 0.3, center_dist)
 	var plateau_lift := plateau_factor * inner_plateau_min_height
@@ -250,6 +260,7 @@ func _compute_height(x: int, z: int) -> float:
 	var erode_strength := lerpf(0.0, 3.5, erosion * island_mask) * erosion_reduction
 	h -= erode_strength * smoothstep(5.0, 12.0, h)
 
+	# Zona plana del camp: centrada en el centro de la isla más cercana
 	var city_offset := Vector2(cx * 0.8, cz + flat_zone_radius * 0.3).length() * 2.0
 	var flat_zone := smoothstep(flat_zone_radius, flat_zone_radius * 0.3, city_offset)
 	h = lerpf(h, flat_zone_height, flat_zone * 0.92)
@@ -601,16 +612,26 @@ func _find_valid_camp_position() -> void:
 	var default_center := Vector3(world_size, 0, world_size)
 	if _center.distance_to(default_center) > 1.0:
 		if OS.is_debug_build():
-			pass # print("[World] 🏕️ Usando centro del save: (%.0f, %.0f)" % [_center.x, _center.z])
+			pass # Usando centro del save
 		return
 
 	var gs: int = grid_size
-	var best_pos := Vector3(float(gs) * 0.5, 0, float(gs) * 0.5)
+
+	# Buscar solo dentro de la isla del jugador (id=0)
+	var player_island_center: Vector2 = _island_gen.get_player_island_center()
+	var island_radius_world: float = _island_gen.islands[0].get("radius", 0.085) * float(gs)
+	var search_half: float = island_radius_world * 0.7
+	var origin_x: float = player_island_center.x * float(gs)
+	var origin_z: float = player_island_center.y * float(gs)
+
+	var best_pos := Vector3(origin_x, 0, origin_z)
 	var best_score: float = -1.0
 
-	for _attempt in range(120):
-		var cx_w: float = randf_range(float(gs) * 0.35, float(gs) * 0.65)
-		var cz_w: float = randf_range(float(gs) * 0.35, float(gs) * 0.65)
+	for _attempt in range(150):
+		var cx_w: float = origin_x + randf_range(-search_half, search_half)
+		var cz_w: float = origin_z + randf_range(-search_half, search_half)
+		cx_w = clampf(cx_w, 5.0, float(gs) - 5.0)
+		cz_w = clampf(cz_w, 5.0, float(gs) - 5.0)
 		var h: float = get_height(cx_w, cz_w)
 		if h < sea_level + 1.0 or h > max_height * 0.4:
 			continue
@@ -627,19 +648,18 @@ func _find_valid_camp_position() -> void:
 						break
 			if too_close:
 				break
-
 		if too_close:
 			continue
 
-		var dist_center: float = Vector2(cx_w, cz_w).distance_to(Vector2(float(gs) * 0.5, float(gs) * 0.5))
-		var score: float = (1.0 - h / max_height) - dist_center / float(gs) * 0.3
+		var dist_origin: float = Vector2(cx_w, cz_w).distance_to(Vector2(origin_x, origin_z))
+		var score: float = (1.0 - h / max_height) - dist_origin / float(gs) * 0.3
 		if score > best_score:
 			best_score = score
 			best_pos = Vector3(cx_w, 0, cz_w)
 
 	_center = best_pos
 	if OS.is_debug_build():
-		pass
+		print("[World] 🏕️ Camp en isla del jugador: (%.0f, %.0f)" % [_center.x, _center.z])
 
 func _place_berry_bushes() -> void:
 	berry_patches.clear()

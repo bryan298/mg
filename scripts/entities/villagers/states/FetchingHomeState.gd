@@ -66,9 +66,9 @@ func physics_update(delta: float) -> VillagerState:
 					var bm = get_bm()
 					if bm:
 						var priority: Array[String] = [
-							"stew", "bread", "cooked_meat", "smoked_meat",
+							"stew", "bread", "smoked_meat",
 							"vegetable", "apple", "berries", "fish",
-							"raw_meat", "raw_wolf_meat"
+							"raw_meat", "raw_meat"
 						]
 						for food_id in priority:
 							if taken >= to_take: break

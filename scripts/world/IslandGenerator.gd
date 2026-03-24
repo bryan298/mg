@@ -1,59 +1,97 @@
 class_name IslandGenerator
 extends RefCounted
 
+## Generador de islas para el archipiélago.
+## Produce N islas con datos de posición, bioma y lord IA.
+## Las coordenadas de center están normalizadas (0.0–1.0).
+
+const ISLAND_COUNT: int = 2  # DEV: 2 islas | PROD: cambiar a 5
+
+## Posiciones pre-diseñadas para que las islas queden bien distribuidas
+## en el mapa 1000×1000 (world_size=500, grid=1000).
+## Coordenadas normalizadas (0=borde, 1=borde opuesto).
+const ISLAND_PRESETS: Array = [
+	# id=0 → jugador — centro-sur, zona plana garantizada
+	{"center": Vector2(0.50, 0.65), "radius": 0.085, "biome": "temperate", "type": "player",
+	 "lord": "", "aggression": 0.0, "economy": 0.5, "expansion": 0.5},
+	# id=1 → norte-izquierda
+	{"center": Vector2(0.22, 0.30), "radius": 0.080, "biome": "forest", "type": "ai",
+	 "lord": "Lord Aldric", "aggression": 0.7, "economy": 0.4, "expansion": 0.8},
+	# id=2 → norte-derecha
+	{"center": Vector2(0.78, 0.28), "radius": 0.082, "biome": "arid", "type": "ai",
+	 "lord": "Lady Isolde", "aggression": 0.2, "economy": 0.9, "expansion": 0.3},
+	# id=3 → sureste
+	{"center": Vector2(0.82, 0.72), "radius": 0.078, "biome": "highland", "type": "ai",
+	 "lord": "Count Reynard", "aggression": 0.5, "economy": 0.5, "expansion": 0.5},
+	# id=4 → suroeste
+	{"center": Vector2(0.18, 0.75), "radius": 0.076, "biome": "swamp", "type": "ai",
+	 "lord": "Duchess Brunhild", "aggression": 0.9, "economy": 0.3, "expansion": 0.9},
+]
+
 var islands: Array[Dictionary] = []
 
-func generate(seed_val: int, count: int = 3) -> void:
+func generate(seed_val: int, count: int = ISLAND_COUNT) -> void:
 	islands.clear()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_val
-	
-	islands.append({
-		"id": 0,
-		"center": Vector2(0.5, 0.7),
-		"radius": 0.35,
-		"type": "player"
-	})
-	
-	var attempts := 0
-	while islands.size() < count and attempts < 100:
-		attempts += 1
-		var cx: float = rng.randf_range(0.2, 0.8)
-		var cz: float = rng.randf_range(0.15, 0.45)
-		var pos := Vector2(cx, cz)
-		
-		var too_close := false
-		for island in islands:
-			if island.center.distance_to(pos) < 0.35:
-				too_close = true
-				break
-				
-		if not too_close:
-			islands.append({
-				"id": islands.size(),
-				"center": pos,
-				"radius": rng.randf_range(0.25, 0.35),
-				"type": "ai"
-			})
+	count = mini(count, ISLAND_PRESETS.size())
+	for i in range(count):
+		var preset: Dictionary = ISLAND_PRESETS[i].duplicate()
+		preset["id"] = i
+		# Pequeña variación aleatoria en posición y radio para que no sea idéntico cada seed
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_val + i * 7919
+		preset["center"] += Vector2(
+			rng.randf_range(-0.03, 0.03),
+			rng.randf_range(-0.03, 0.03)
+		)
+		preset["radius"] += rng.randf_range(-0.008, 0.008)
+		islands.append(preset)
 
+## Devuelve la máscara de isla combinada para un punto normalizado (nx, nz).
+## coast_noise_a/b se usan para hacer los bordes orgánicos.
 func get_island_mask(nx: float, nz: float, coast_noise_a: float, coast_noise_b: float) -> float:
 	var max_mask: float = 0.0
 	for island in islands:
 		var cx: float = nx - island.center.x
 		var cz: float = nz - island.center.y
-		
-		var dist := sqrt(cx * cx * 1.3 + cz * cz * 0.9) * 2.0
-		var island_radius: float = (island.radius * 2.0) + coast_noise_a + coast_noise_b
-		
-		var mask := clampf((island_radius - dist) / 0.28, 0.0, 1.0)
+		# Elipse ligera para islas no perfectamente circulares
+		var dist := sqrt(cx * cx * 1.2 + cz * cz * 0.85) * 2.0
+		var island_radius: float = (island.radius * 2.0) + coast_noise_a * 0.18 + coast_noise_b * 0.08
+		var mask := clampf((island_radius - dist) / 0.18, 0.0, 1.0)
 		mask = mask * mask * (3.0 - 2.0 * mask)
 		max_mask = maxf(max_mask, mask)
-		
 	return max_mask
 
+## Para un punto (nx, nz) normalizado, devuelve el índice de la isla más cercana (-1 = océano).
+func get_nearest_island_id(nx: float, nz: float) -> int:
+	var best_id: int = -1
+	var best_dist: float = INF
+	for island in islands:
+		var d := Vector2(nx, nz).distance_to(island.center)
+		if d < best_dist:
+			best_dist = d
+			best_id = island.id
+	return best_id
+
+## Devuelve el bioma de la isla más cercana a un punto normalizado.
+func get_biome_at(nx: float, nz: float) -> String:
+	var id := get_nearest_island_id(nx, nz)
+	if id < 0 or id >= islands.size(): return "ocean"
+	return islands[id].get("biome", "temperate")
+
+## Devuelve el centro en coordenadas normalizadas de la isla del jugador (id=0).
+func get_player_island_center() -> Vector2:
+	if islands.is_empty(): return Vector2(0.5, 0.65)
+	return islands[0].center
+
+## Devuelve el centro de una isla en coordenadas de mundo (requiere grid_size).
+func get_world_center(island_id: int, grid_size: int) -> Vector3:
+	if island_id < 0 or island_id >= islands.size(): return Vector3.ZERO
+	var c: Vector2 = islands[island_id].center
+	return Vector3(c.x * float(grid_size), 0.0, c.y * float(grid_size))
+
+## Distancia al centro de isla más cercana (normalizada, 0=en el centro).
 func get_nearest_island_center_dist(nx: float, nz: float) -> float:
 	var min_dist := 999.0
 	for island in islands:
-		var d := Vector2(nx, nz).distance_to(island.center)
-		min_dist = minf(min_dist, d)
+		min_dist = minf(min_dist, Vector2(nx, nz).distance_to(island.center))
 	return min_dist * 2.0

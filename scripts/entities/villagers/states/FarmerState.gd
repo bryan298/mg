@@ -271,57 +271,26 @@ func _phase_search() -> VillagerState:
 
 func _phase_walk_to_plot(delta: float) -> VillagerState:
 	"""Caminar a la parcela."""
-	villager._move_toward_target(delta, villager.BASE_SPEED)
-	if not villager._is_resting_in_place:
-		_walk_timer += delta
-	
-	if _walk_timer > WALK_TIMEOUT:
-		if villager.AI_DEBUG:
-			pass # print("[🌾 %s] ⏰ TIMEOUT caminando a parcela %d → Idle" % [
-				# villager.villager_name, _current_plot_idx])
-		if _farm_mgr:
-			_farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
-		villager.state_timer = 1.0
-		return IdleState.new(villager)
-	
-	if villager._arrived():
-		var farm_mgr = _farm_mgr
-		if not farm_mgr: return IdleState.new(villager)
-		
-		var plot = farm_mgr._get_plot(_current_farm_idx, _current_plot_idx)
-		if plot.is_empty():
-			if villager.AI_DEBUG:
-				pass # print("[🌾 %s] Llegó a parcela %d pero está vacía → SEARCH" % [
-					# villager.villager_name, _current_plot_idx])
-			phase = Phase.SEARCH
-			return null
-		
-		_action_timer = 0.0
-		var state_names: Array = ["FALLOW", "TILLED", "PLANTED", "GROWING", "READY", "ROTTEN"]
-		var action_name: String = "?"
-		match plot.state:
-			farm_mgr.PlotState.READY:
-				phase = Phase.HARVESTING
-				action_name = "COSECHAR"
-			farm_mgr.PlotState.ROTTEN:
-				phase = Phase.CLEARING
-				action_name = "LIMPIAR"
-			farm_mgr.PlotState.FALLOW:
-				phase = Phase.TILLING
-				action_name = "ARAR"
-			farm_mgr.PlotState.TILLED:
-				phase = Phase.PLANTING
-				action_name = "SEMBRAR"
-			_:
-				phase = Phase.SEARCH
-				action_name = "SEARCH(estado:%s)" % state_names[plot.state] if plot.state < state_names.size() else "??"
-		if villager.AI_DEBUG:
-			pass # print("[🌾 %s] Llegó a parcela %d → %s (crop:%s hum:%d fert:%d)" % [
-				# villager.villager_name, _current_plot_idx, action_name,
-				# plot.crop_type if plot.crop_type != "" else "---",
-				# plot.moisture, plot.fertility])
-	
+	_walk_timer = walk_toward(delta, _walk_timer, WALK_TIMEOUT,
+		func(): _on_arrive_at_plot(),
+		func():
+			if _farm_mgr: _farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
+			villager.state_timer = 1.0
+			phase = Phase.SEARCH)
 	return null
+
+func _on_arrive_at_plot() -> void:
+	var farm_mgr = _farm_mgr
+	if not farm_mgr: phase = Phase.SEARCH; return
+	var plot = farm_mgr._get_plot(_current_farm_idx, _current_plot_idx)
+	if plot.is_empty(): phase = Phase.SEARCH; return
+	_action_timer = 0.0
+	match plot.state:
+		farm_mgr.PlotState.READY:  phase = Phase.HARVESTING
+		farm_mgr.PlotState.ROTTEN: phase = Phase.CLEARING
+		farm_mgr.PlotState.FALLOW: phase = Phase.TILLING
+		farm_mgr.PlotState.TILLED: phase = Phase.PLANTING
+		_:                         phase = Phase.SEARCH
 
 func _phase_tilling(delta: float) -> VillagerState:
 	"""Arar parcela."""
@@ -376,46 +345,26 @@ func _phase_planting(delta: float) -> VillagerState:
 
 func _phase_walk_to_water(delta: float) -> VillagerState:
 	"""Ir a buscar agua."""
-	villager._move_toward_target(delta, villager.BASE_SPEED)
-	if not villager._is_resting_in_place:
-		_walk_timer += delta
-	
-	if _walk_timer > WALK_TIMEOUT:
-		if villager.AI_DEBUG:
-			pass # print("[🌾 %s] ⏰ TIMEOUT buscando agua para parcela %d" % [
-				# villager.villager_name, _current_plot_idx])
-		if _farm_mgr:
-			_farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
-		phase = Phase.SEARCH
-		return null
-	
-	if villager._arrived():
-		_has_water = true
-		if villager.AI_DEBUG:
-			pass # print("[🌾 %s] 💧 Recogió agua → volviendo a parcela %d" % [
-				# villager.villager_name, _current_plot_idx])
-		var farm_mgr = _farm_mgr
-		if farm_mgr:
-			villager._target_pos = farm_mgr.get_plot_world_pos(_current_farm_idx, _current_plot_idx)
-		phase = Phase.WALK_TO_PLOT_WATER
-		_walk_timer = 0.0
+	_walk_timer = walk_toward(delta, _walk_timer, WALK_TIMEOUT,
+		func():
+			_has_water = true
+			var farm_mgr = _farm_mgr
+			if farm_mgr:
+				villager._target_pos = farm_mgr.get_plot_world_pos(_current_farm_idx, _current_plot_idx)
+			phase = Phase.WALK_TO_PLOT_WATER
+			_walk_timer = 0.0,
+		func():
+			if _farm_mgr: _farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
+			phase = Phase.SEARCH)
 	return null
 
 func _phase_walk_to_plot_water(delta: float) -> VillagerState:
 	"""Volver a la parcela con agua."""
-	villager._move_toward_target(delta, villager.BASE_SPEED)
-	if not villager._is_resting_in_place:
-		_walk_timer += delta
-	
-	if _walk_timer > WALK_TIMEOUT:
-		if _farm_mgr:
-			_farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
-		phase = Phase.SEARCH
-		return null
-	
-	if villager._arrived():
-		_action_timer = 0.0
-		phase = Phase.WATERING
+	_walk_timer = walk_toward(delta, _walk_timer, WALK_TIMEOUT,
+		func(): _action_timer = 0.0; phase = Phase.WATERING,
+		func():
+			if _farm_mgr: _farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
+			phase = Phase.SEARCH)
 	return null
 
 func _phase_watering(delta: float) -> VillagerState:
@@ -645,6 +594,4 @@ func _start_granary_transport() -> VillagerState:
 	return null
 
 func _send_alert(msg: String) -> void:
-	var gm = villager._gm
-	if gm:
-		gm.game_notification.emit( msg, "warning")
+	notify(msg, "warning")

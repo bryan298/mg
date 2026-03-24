@@ -2,19 +2,22 @@ class_name JobRegistry
 extends RefCounted
 
 const JOBS: Dictionary = {
-	"lumberjack": { "tool": "axe" },
-	"forager":    { "tool": "none" },
-	"farmer":     { "tool": "none" },
-	"miner":      { "tool": "none" },
-	"watchman":   { "tool": "bow" },
+	"lumberjack":      { "tool": "axe" },
+	"forager":         { "tool": "none" },
+	"farmer":          { "tool": "none" },
+	"miner":           { "tool": "none" },
+	"watchman":        { "tool": "bow" },
+	# Todos los jobs de producción usan CrafterState genérico
 	"charcoal_burner": { "tool": "none" },
 	"sawyer":          { "tool": "none" },
 	"smelter_worker":  { "tool": "none" },
+	"smoker":          { "tool": "none" },
+	"blacksmith":      { "tool": "none" },
+	"hunter":          { "tool": "bow" },
 }
 
-const _CharcoalBurnerState = preload("res://scripts/entities/villagers/states/CharcoalBurnerState.gd")
-const _SawyerState = preload("res://scripts/entities/villagers/states/SawyerState.gd")
-const _SmelterState = preload("res://scripts/entities/villagers/states/SmelterState.gd")
+const _CrafterState = preload("res://scripts/entities/villagers/states/CrafterState.gd")
+const _HunterState  = preload("res://scripts/entities/villagers/states/HunterState.gd")
 
 static func create_work_state(job_name: String, villager) -> VillagerState:
 	match job_name:
@@ -23,9 +26,10 @@ static func create_work_state(job_name: String, villager) -> VillagerState:
 		"farmer":     return FarmerState.new(villager)
 		"miner":      return MinerState.new(villager)
 		"watchman":   return WatchmanState.new(villager)
-		"charcoal_burner": return _CharcoalBurnerState.new(villager)
-		"sawyer":          return _SawyerState.new(villager)
-		"smelter_worker":  return _SmelterState.new(villager)
+		"hunter":     return _HunterState.new(villager)
+		# Producción genérica — cualquier edificio con recipe en BuildingData
+		"charcoal_burner", "sawyer", "smelter_worker", "smoker", "blacksmith":
+			return _CrafterState.new(villager)
 	return null
 
 static func is_valid_job(job_name: String) -> bool:

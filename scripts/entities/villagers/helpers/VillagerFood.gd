@@ -17,9 +17,9 @@ func try_eat() -> VillagerState:
 		
 		var best_food_id: String = ""
 		var food_priority: Array[String] = [
-			"stew", "bread", "cooked_meat", "smoked_meat",
+			"stew", "bread", "smoked_meat",
 			"vegetable", "apple", "berries", "fish",
-			"raw_meat", "raw_wolf_meat"
+			"raw_meat", "raw_meat"
 		]
 		for fid in food_priority:
 			if stored.get(fid, 0) > 0:

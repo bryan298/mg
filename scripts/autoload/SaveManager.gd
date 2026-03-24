@@ -1,14 +1,14 @@
 extends Node
 
 const SAVE_DIR: String = "user://saves/"
-const SAVE_VERSION: int = 2
+const SAVE_VERSION: int = 3
 
 var _pending_load_slot: int = -1
 var _pending_load_timer: float = -1.0
 const PENDING_LOAD_DELAY: float = 3.0
 var _gm: Node = null
 
-const COMPATIBLE_VERSIONS: Array[int] = [1, 2]
+const COMPATIBLE_VERSIONS: Array[int] = [1, 2, 3]
 
 const AUTOSAVE_INTERVAL: float = 600.0
 const AUTOSAVE_SLOT: int = 0
@@ -365,7 +365,6 @@ func _restore_resource_piles(piles_data: Array) -> void:
 		pass # print("[Save] 📦 %d pilas de recursos restauradas" % piles_data.size())
 
 func _migrate_save_data(data: Dictionary, from_version: int) -> void:
-	"""Migrar datos de save de versiones anteriores."""
 	if from_version < 2:
 		var gm_data: Dictionary = data.get("game_manager", {})
 		var res: Dictionary = gm_data.get("resources", {})
@@ -373,9 +372,19 @@ func _migrate_save_data(data: Dictionary, from_version: int) -> void:
 			res["water"] = 0
 			gm_data["resources"] = res
 			data["game_manager"] = gm_data
-		if OS.is_debug_build():
-			pass # print("[SaveManager] 📦 Migrado v1 → v2: water resource añadido")
-	
+
+	if from_version < 3:
+		# El mapa se expandió de world_size=175 (grid 350) a world_size=500 (grid 1000).
+		# Si el world_center guardado es < 300 en cualquier eje, cae fuera de la isla
+		# del jugador en el nuevo mapa — lo reseteamos para que se recalcule.
+		var center_d: Dictionary = data.get("world_center", {})
+		var old_x: float = center_d.get("x", 0.0)
+		var old_z: float = center_d.get("z", 0.0)
+		if old_x < 400.0 or old_z < 400.0:
+			data["world_center"] = {}  # Vacío → _find_valid_camp_position() se ejecuta de nuevo
+			if OS.is_debug_build():
+				print("[SaveManager] 🗺️ Migrado v2→v3: world_center reseteado (mapa expandido a 1000x1000)")
+
 	data["save_version"] = SAVE_VERSION
 
 func _get_world() -> Node:

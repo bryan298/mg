@@ -208,7 +208,7 @@ func _wave_completed() -> void:
 	_gm.add_resource("stone", stone_reward)
 	var fm = get_node_or_null("/root/FoodManager")
 	if fm and fm.has_method("add_food_to_village"):
-		fm.add_food_to_village("cooked_meat", food_reward)
+		fm.add_food_to_village("smoked_meat", food_reward)
 	else:
 		_gm.add_resource("food", food_reward)
 	

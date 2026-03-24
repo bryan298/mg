@@ -2,8 +2,8 @@ class_name ResourceManager
 extends RefCounted
 
 const FOOD_TYPES: Array[String] = [
-	"berries", "apple", "cooked_meat", "vegetable", "bread",
-	"raw_meat", "fish", "raw_wolf_meat", "stew", "smoked_meat"
+	"berries", "apple", "vegetable", "bread",
+	"raw_meat", "fish", "raw_meat", "stew", "smoked_meat"
 ]
 
 var _gm: Node = null

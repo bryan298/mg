@@ -40,7 +40,7 @@ const CATALOG: Dictionary = {
 	},
 	"storehouse": {
 		"name": "Almacén", "icon": "🏪", "cost": {"wood": 18, "stone": 8},
-		"provides": {"storage": 100}, "storage": {"wood": 1500, "stone": 1500, "charcoal": 500, "planks": 800, "iron_ore": 300, "iron_ingot": 200},
+		"provides": {"storage": 100}, "storage": {"wood": 1500, "stone": 1500, "charcoal": 500, "planks": 800, "iron_ore": 300, "iron_ingot": 200, "tools": 200, "hide": 200},
 		"color": Color(0.7, 0.5, 0.3), "workers": 0, "max_count": 2,
 	},
 	"granary": {
@@ -94,22 +94,52 @@ const CATALOG: Dictionary = {
 		"name": "Aserradero", "icon": "🪚", "cost": {"wood": 15, "stone": 5},
 		"provides": {}, "storage": {"planks": 40, "wood": 10},
 		"color": Color(0.55, 0.42, 0.22), "workers": 1, "max_workers": 2, "max_count": 2,
-		"job_type": "sawyer",
+		"job_type": "sawyer", "skill": "sawyer",
 		"input": {"wood": 2}, "output": {"planks": 3}, "craft_time": 5.0,
+		"deliver_threshold": 9,   # ~3 batches antes de llevar al almacén
+		# wood viene del storehouse (default), planks van al storehouse (default)
 	},
 	"charcoal_kiln": {
 		"name": "Horno de Carbón", "icon": "🔥", "cost": {"wood": 12, "stone": 8},
 		"provides": {}, "storage": {"charcoal": 30, "wood": 30},
 		"color": Color(0.3, 0.28, 0.25), "workers": 1, "max_workers": 2, "max_count": 2,
-		"job_type": "charcoal_burner",
+		"job_type": "charcoal_burner", "skill": "charcoal_burner",
 		"input": {"wood": 3}, "output": {"charcoal": 1}, "craft_time": 15.0,
+		"deliver_threshold": 4,   # llevar al storehouse cada 4 carbones
+	},
+	"smokehouse": {
+		"name": "Ahumadero", "icon": "🥓", "cost": {"wood": 14, "stone": 8},
+		"provides": {}, "storage": {"raw_meat": 10, "charcoal": 10, "smoked_meat": 20},
+		"color": Color(0.35, 0.22, 0.15), "workers": 1, "max_workers": 2, "max_count": 2,
+		"job_type": "smoker", "skill": "smoker",
+		"input": {"raw_meat": 2, "charcoal": 1}, "output": {"smoked_meat": 2}, "craft_time": 20.0,
+		"deliver_threshold": 4,   # entregar al granero cada 4 smoked_meat
+		# raw_meat desde granary/camp (default comida), charcoal desde storehouse (default materia)
+		# smoked_meat entregada en granary/camp (default comida)
 	},
 	"smelter": {
 		"name": "Fundición", "icon": "🫕", "cost": {"stone": 20, "wood": 10},
 		"provides": {}, "storage": {"iron_ingot": 20, "iron_ore": 10, "charcoal": 10},
 		"color": Color(0.5, 0.3, 0.2), "workers": 1, "max_workers": 2, "max_count": 2,
-		"job_type": "smelter_worker",
+		"job_type": "smelter_worker", "skill": "smelter_worker",
 		"input": {"iron_ore": 2, "charcoal": 1}, "output": {"iron_ingot": 1}, "craft_time": 8.0,
+		"deliver_threshold": 4,   # llevar lingotes al storehouse cada 4
+	},
+	"blacksmith": {
+		"name": "Herrería", "icon": "⚒️", "cost": {"stone": 25, "wood": 15, "planks": 10},
+		"provides": {}, "storage": {"iron_ingot": 15, "charcoal": 10, "tools": 20},
+		"color": Color(0.3, 0.25, 0.22), "workers": 1, "max_workers": 2, "max_count": 2,
+		"job_type": "blacksmith", "skill": "blacksmith",
+		"input": {"iron_ingot": 2, "charcoal": 1}, "output": {"tools": 1}, "craft_time": 12.0,
+		"deliver_threshold": 4,   # llevar herramientas al storehouse cada 4
+		# iron_ingot y charcoal vienen del storehouse (default materia industrial)
+		# tools entregadas al storehouse
+	},
+	"hunter_hut": {
+		"name": "Cabaña del Cazador", "icon": "🏹", "cost": {"wood": 12, "stone": 4},
+		"provides": {}, "storage": {"raw_meat": 20, "hide": 15},
+		"color": Color(0.42, 0.28, 0.18), "workers": 1, "max_workers": 1, "max_count": 2,
+		"work_radius": 30.0, "job_type": "hunter",
 	},
 	"road": {
 		"name": "Camino", "icon": "🛤️", "cost": {},

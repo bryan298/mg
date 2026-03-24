@@ -6,9 +6,9 @@ var FOOD_TYPES: Array[String]:
 	get: return ResourceManager.FOOD_TYPES
 
 const FOOD_PRIORITY: Array[String] = [
-	"stew", "bread", "cooked_meat", "smoked_meat",
+	"stew", "bread", "smoked_meat",
 	"vegetable", "apple", "berries", "fish",
-	"raw_meat", "raw_wolf_meat"
+	"raw_meat", "raw_meat"
 ]
 
 var _gm: Node = null
@@ -138,7 +138,7 @@ func add_food_to_village(food_id: String, qty: int = 1) -> int:
 	return 0
 
 func add_wolf_meat_drop() -> void:
-	add_food_to_village("raw_wolf_meat", 2)
+	add_food_to_village("raw_meat", 2)
 
 func get_total_food_count() -> int:
 	"""Total de comida en TODOS los edificios (lee de gm.resources)."""

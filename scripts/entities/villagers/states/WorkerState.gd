@@ -117,9 +117,7 @@ func _should_transport() -> bool:
 	return _get_hut_stored() >= _get_transport_threshold()
 
 func _send_alert(msg: String) -> void:
-	var gm = villager._gm
-	if gm:
-		gm.game_notification.emit(msg, "warning")
+	notify(msg, "warning")
 
 func enter() -> void:
 	_walk_timer = 0.0
@@ -236,21 +234,17 @@ func _phase_search() -> VillagerState:
 	return IdleState.new(villager)
 
 func _phase_walk(delta: float) -> VillagerState:
-	villager._move_toward_target(delta, villager.BASE_SPEED)
-	if not villager._is_resting_in_place:
-		_walk_timer += delta
-	
-	if _walk_timer > _get_walk_timeout():
-		villager.state_timer = 1.0
-		return IdleState.new(villager)
-	
+	_walk_timer = walk_toward(delta, _walk_timer, _get_walk_timeout(),
+		func():
+			phase = Phase.ACTION
+			villager.state = _get_action_enum(),
+		func():
+			villager.state_timer = 1.0
+			# timeout — el state actual retorna null; WorkerState volverá a SEARCH en la siguiente actualización
+			phase = Phase.SEARCH)
+
 	if not _validate_walk_target():
 		phase = Phase.SEARCH
-		return null
-	
-	if villager._arrived():
-		phase = Phase.ACTION
-		villager.state = _get_action_enum()
 	return null
 
 func _phase_action(delta: float) -> VillagerState:

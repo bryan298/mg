@@ -62,3 +62,39 @@ func get_state_name() -> String:
 
 func get_state_enum() -> int:
 	return villager.State.IDLE
+
+# ── Helpers disponibles para todos los estados ───────────────────────────
+
+func get_efficiency() -> float:
+	"""Eficiencia de trabajo (0.3 a 1.0) basada en necesidades del aldeano."""
+	if villager.needs and villager.needs.has_method("get_work_efficiency"):
+		return maxf(villager.needs.get_work_efficiency(), 0.3)
+	return 1.0
+
+func notify(msg: String, type: String = "info") -> void:
+	"""Envía una notificación al GameManager. Manejo seguro si _gm no existe."""
+	var gm = villager._gm
+	if gm and gm.has_signal("game_notification"):
+		gm.game_notification.emit(msg, type)
+
+func walk_toward(delta: float, timer: float, timeout: float,
+		on_arrive: Callable, on_timeout: Callable) -> float:
+	"""Mueve al aldeano hacia _target_pos, incrementa el timer y ejecuta callbacks.
+	Retorna el nuevo valor del timer.
+	Uso:
+	  _walk_timer = walk_toward(delta, _walk_timer, WALK_TIMEOUT,
+	      func(): phase = Phase.NEXT_A,
+	      func(): phase = Phase.NEXT_B)
+	"""
+	villager._move_toward_target(delta, villager.BASE_SPEED)
+	if not villager._is_resting_in_place:
+		timer += delta
+
+	if timer > timeout:
+		on_timeout.call()
+		return 0.0
+
+	if villager._arrived():
+		on_arrive.call()
+
+	return timer
