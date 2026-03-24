@@ -12,7 +12,7 @@ func _init(villager: Villager3D) -> void:
 
 func set_visible(vis: bool) -> void:
 	if v._model: v._model.visible = vis
-	if v._name_label: v._name_label.visible = vis
+	if v.name_label: v.name_label.visible = vis
 	var col = v.get_node_or_null("CollisionShape3D")
 	if col: col.disabled = not vis
 
@@ -20,10 +20,10 @@ func build_visual() -> void:
 	if v._model and is_instance_valid(v._model):
 		v._model.queue_free()
 		v._model = null
-		v._anim_player = null
-	if v._name_label and is_instance_valid(v._name_label):
-		v._name_label.queue_free()
-		v._name_label = null
+		v.anim_player = null
+	if v.name_label and is_instance_valid(v.name_label):
+		v.name_label.queue_free()
+		v.name_label = null
 	var old_col = v.get_node_or_null("CollisionShape3D")
 	if old_col:
 		old_col.queue_free()
@@ -37,11 +37,11 @@ func build_visual() -> void:
 		v._model.scale = Vector3.ONE * 0.5
 		v._model.position.y = 0.0
 		v.add_child(v._model)
-		v._anim_player = _find_anim_player(v._model)
-		if v._anim_player:
+		v.anim_player = _find_anim_player(v._model)
+		if v.anim_player:
 			var anim_lib: AnimationLibrary = null
-			for lib_name in v._anim_player.get_animation_library_list():
-				anim_lib = v._anim_player.get_animation_library(lib_name)
+			for lib_name in v.anim_player.get_animation_library_list():
+				anim_lib = v.anim_player.get_animation_library(lib_name)
 				if anim_lib:
 					for anim_name in anim_lib.get_animation_list():
 						var anim: Animation = anim_lib.get_animation(anim_name)
@@ -75,11 +75,11 @@ func _find_anim_player(node: Node) -> AnimationPlayer:
 	return null
 
 func _play_animation(anim_name: String) -> void:
-	if not v._anim_player: return
-	if v._current_anim == anim_name: return
-	if v._anim_player.has_animation(anim_name):
-		v._anim_player.play(anim_name)
-		v._current_anim = anim_name
+	if not v.anim_player: return
+	if v.current_anim == anim_name: return
+	if v.anim_player.has_animation(anim_name):
+		v.anim_player.play(anim_name)
+		v.current_anim = anim_name
 
 func _add_label_and_collision() -> void:
 	var col := CollisionShape3D.new()
@@ -102,7 +102,7 @@ func _add_label_and_collision() -> void:
 	lbl.outline_size = 4
 	lbl.outline_modulate = Color(0, 0, 0, 0.6)
 	v.add_child(lbl)
-	v._name_label = lbl
+	v.name_label = lbl
 
 func attach_axe() -> void:
 	"""Crear hacha procedural y adjuntarla al modelo del leñador."""
@@ -233,10 +233,10 @@ func update_animation(delta: float) -> void:
 				_play_animation("Idle")
 				anim_speed = 1.0
 				
-	if v._anim_player:
-		v._anim_player.speed_scale = anim_speed
+	if v.anim_player:
+		v.anim_player.speed_scale = anim_speed
 	
-	if v._name_label:
+	if v.name_label:
 		var status_icons: String = ""
 		if v.needs:
 			if v.needs.hunger < 20.0: status_icons += "🍖"
@@ -252,11 +252,11 @@ func update_animation(delta: float) -> void:
 				if v.inventory[res] > 0:
 					items += "%s%d " % [_RESOURCE_ICONS.get(res, "📦"), v.inventory[res]]
 			if status_icons != "":
-				v._name_label.text = "%s %s\n%s" % [v.villager_name, status_icons, items]
+				v.name_label.text = "%s %s\n%s" % [v.villager_name, status_icons, items]
 			else:
-				v._name_label.text = "%s\n%s" % [v.villager_name, items]
+				v.name_label.text = "%s\n%s" % [v.villager_name, items]
 		else:
 			if status_icons != "":
-				v._name_label.text = "%s %s" % [v.villager_name, status_icons]
+				v.name_label.text = "%s %s" % [v.villager_name, status_icons]
 			else:
-				v._name_label.text = v.villager_name
+				v.name_label.text = v.villager_name

@@ -19,9 +19,9 @@ func detect_wolves(delta: float) -> void:
 			if ht in ["hut", "house", "stone_house"]:
 				return
 	
-	v._wolf_detect_timer -= delta
-	if v._wolf_detect_timer > 0.0: return
-	v._wolf_detect_timer = v.WOLF_DETECT_INTERVAL
+	v.wolf_detect_timer -= delta
+	if v.wolf_detect_timer > 0.0: return
+	v.wolf_detect_timer = v.WOLF_DETECT_INTERVAL
 	
 	var nearest_wolf: Node = null
 	var tracker = v._tracker

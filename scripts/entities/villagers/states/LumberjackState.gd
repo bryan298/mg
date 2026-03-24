@@ -28,14 +28,14 @@ func _get_storage_deposit_msg(deposited: int) -> String:
 	return "📦 %s depositó 🪵×%d en el almacén" % [villager.villager_name, deposited]
 
 func _worker_exit_cleanup() -> void:
-	if villager._target_tree_idx >= 0:
-		var tm = villager._tm
+	if villager.target_tree_idx >= 0:
+		var tm = villager.tm
 		if tm:
 			if tm.has_method("unreserve_tree"):
-				tm.unreserve_tree(villager._target_tree_idx)
+				tm.unreserve_tree(villager.target_tree_idx)
 			elif tm.has_method("release_tree"):
-				tm.release_tree(villager._target_tree_idx)
-		villager._target_tree_idx = -1
+				tm.release_tree(villager.target_tree_idx)
+		villager.target_tree_idx = -1
 
 func enter() -> void:
 	super.enter()
@@ -51,7 +51,7 @@ func physics_update(delta: float) -> VillagerState:
 
 func _search_resource() -> bool:
 	var work_pos: Vector3 = _get_work_center()
-	var tm = villager._tm
+	var tm = villager.tm
 	if not tm:
 		return false
 	
@@ -62,7 +62,7 @@ func _search_resource() -> bool:
 				# villager.villager_name, _get_work_radius(), work_pos])
 		return false
 	
-	villager._target_tree_idx = tree_idx
+	villager.target_tree_idx = tree_idx
 	if tm.has_method("reserve_tree"):
 		tm.reserve_tree(tree_idx)
 	villager._target_pos = tm.get_tree_position(tree_idx)
@@ -76,27 +76,27 @@ func _search_resource() -> bool:
 	return true
 
 func _validate_walk_target() -> bool:
-	var tm = villager._tm
-	if tm and villager._target_tree_idx >= 0:
-		if not tm.is_harvestable(villager._target_tree_idx):
-			villager._target_tree_idx = -1
+	var tm = villager.tm
+	if tm and villager.target_tree_idx >= 0:
+		if not tm.is_harvestable(villager.target_tree_idx):
+			villager.target_tree_idx = -1
 			return false
 	return true
 
 func _do_work_action(delta: float) -> Dictionary:
-	villager._chop_timer += delta
+	villager.chop_timer += delta
 	
-	if villager._chop_timer >= villager.CHOP_DURATION:
+	if villager.chop_timer >= villager.CHOP_DURATION:
 		var amount: int = 1
 		var extras := {}
-		var tm = villager._tm
-		if tm and villager._target_tree_idx >= 0:
-			var yield_data: Dictionary = tm.harvest_tree(villager._target_tree_idx)
+		var tm = villager.tm
+		if tm and villager.target_tree_idx >= 0:
+			var yield_data: Dictionary = tm.harvest_tree(villager.target_tree_idx)
 			amount = maxi(yield_data.get("logs", 1), 1)
 			if yield_data.has("seed_type") and yield_data.has("seeds"):
 				extras[yield_data["seed_type"]] = yield_data["seeds"]
 				
-		villager._target_tree_idx = -1
+		villager.target_tree_idx = -1
 		
 		var gm = villager._gm
 		if gm: gm.game_notification.emit(
@@ -109,7 +109,7 @@ func _do_work_action(delta: float) -> Dictionary:
 func _phase_walk(delta: float) -> VillagerState:
 	var result = super._phase_walk(delta)
 	if phase == Phase.ACTION:
-		villager._chop_timer = 0.0
+		villager.chop_timer = 0.0
 	return result
 
 func _handle_overflow(leftover: int) -> void:

@@ -100,9 +100,9 @@ func _find_node(node: Node, target_name: String) -> Node:
 	if node.name == target_name:
 		return node
 	for child in node.get_children():
-		var found: Node = _find_node(child, target_name)
-		if found:
-			return found
+		var _found: Node = _find_node(child, target_name)
+		if _found:
+			return _found
 	return null
 
 func _print_tree(node: Node, depth: int) -> void:

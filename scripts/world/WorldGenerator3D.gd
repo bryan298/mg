@@ -59,20 +59,15 @@ const BIOME_ROCK_DARK := Color(0.35, 0.33, 0.30)
 const BIOME_SNOW := Color(0.92, 0.92, 0.95)
 
 var berry_patches: Array[Dictionary] = []
-@warning_ignore("unused_private_class_variable")
-var _minimap_image: Image
+var minimap_image: Image
 var _minimap_texture: ImageTexture
 const MINIMAP_RES: int = 200
 
-@warning_ignore("unused_private_class_variable")
-var _fog_mesh: MeshInstance3D
-@warning_ignore("unused_private_class_variable")
-var _fog_image: Image
+var fog_mesh: MeshInstance3D
+var fog_image: Image
 var _fog_texture: ImageTexture
-@warning_ignore("unused_private_class_variable")
-var _fog_dirty: bool = false
-@warning_ignore("unused_private_class_variable")
-var _fog_update_timer: float = 0.0
+var fog_dirty: bool = false
+var fog_update_timer: float = 0.0
 const FOG_RES: int = 200
 const FOG_REVEAL_RADIUS: int = 12
 
@@ -136,7 +131,7 @@ func generate_world() -> void:
 
 	await _emit_progress("¡Mundo listo!", 1.0)
 
-	var total_ms: int = Time.get_ticks_msec() - _gen_start
+	var _total_ms: int = Time.get_ticks_msec() - _gen_start
 	if OS.is_debug_build():
 		pass
 
@@ -477,10 +472,12 @@ func _classify_water() -> void:
 				queue.append(ni)
 
 	if OS.is_debug_build():
-		var oc: int = 0; var lc: int = 0
+		var oc: int = 0
+		var lc: int = 0
 		for i in range(w * w):
 			@warning_ignore("integer_division")
-			var z: int = i / w; var x: int = i % w
+			var z: int = i / w
+			var x: int = i % w
 			if _heights[z][x] < sea_level:
 				if _ocean_mask[i] == 1: oc += 1
 				else: lc += 1

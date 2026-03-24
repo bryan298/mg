@@ -56,7 +56,7 @@ func exit() -> void:
 		"chop":
 			var tree_idx: int = _order_data.get("tree_index", -1)
 			if tree_idx >= 0:
-				var tm = _v._tm
+				var tm = _v.tm
 				if tm:
 					if tm.has_method("unreserve_tree"):
 						tm.unreserve_tree(tree_idx)
@@ -65,7 +65,7 @@ func exit() -> void:
 		"mine":
 			var deposit_idx: int = _order_data.get("deposit_index", -1)
 			if deposit_idx >= 0:
-				var rm = _v._rm
+				var rm = _v.rm
 				if rm and rm.has_method("unreserve_deposit"):
 					rm.unreserve_deposit(deposit_idx)
 
@@ -124,7 +124,7 @@ func _collect_resource() -> void:
 	match _order_type:
 		"chop":
 			var tree_idx: int = _order_data.get("tree_index", -1)
-			var tm = v._tm
+			var tm = v.tm
 			if tm and tree_idx >= 0 and tm.is_harvestable(tree_idx):
 				tm.harvest_tree(tree_idx)
 				_resource_carried = "wood"
@@ -132,7 +132,7 @@ func _collect_resource() -> void:
 		
 		"mine":
 			var deposit_idx: int = _order_data.get("deposit_index", -1)
-			var rm = v._rm
+			var rm = v.rm
 			if rm and rm.has_method("mine_deposit") and deposit_idx >= 0:
 				var result: Dictionary = rm.mine_deposit(deposit_idx, 1)
 				if result.get("amount", 0) > 0:
@@ -141,7 +141,7 @@ func _collect_resource() -> void:
 		
 		"gather":
 			var patch_idx: int = _order_data.get("patch_index", -1)
-			var bpm = v._bpm
+			var bpm = v.bpm
 			if bpm and bpm.has_method("harvest_berries") and patch_idx >= 0:
 				var harvested: int = bpm.harvest_berries(patch_idx, 1)
 				if harvested > 0:

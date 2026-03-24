@@ -88,14 +88,14 @@ func _validate_walk_target() -> bool:
 
 # --- Acción de caza: espera HUNT_DURATION y mata al ciervo ---
 func _do_work_action(delta: float) -> Dictionary:
-	villager._mine_timer += delta  # reutilizamos _mine_timer del villager
+	villager.mine_timer += delta  # reutilizamos mine_timer del villager
 
 	if not is_instance_valid(_current_deer) or not _current_deer.is_alive:
 		_current_deer = null
 		return {"amount": 0}
 
-	if villager._mine_timer >= HUNT_DURATION:
-		villager._mine_timer = 0.0
+	if villager.mine_timer >= HUNT_DURATION:
+		villager.mine_timer = 0.0
 
 		if not is_instance_valid(_current_deer) or not _current_deer.is_alive:
 			_current_deer = null

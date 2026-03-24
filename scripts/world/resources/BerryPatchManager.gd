@@ -99,7 +99,9 @@ func _initialize_patches() -> void:
 	_update_all_berry_visuals()
 	_create_berry_markers()
 	
-	var q1: int = 0; var q2: int = 0; var q3: int = 0
+	var q1: int = 0
+	var q2: int = 0
+	var q3: int = 0
 	for p in _patches:
 		match p["quality"]:
 			1: q1 += 1
@@ -338,7 +340,7 @@ func deserialize(data: Array) -> void:
 		_patches[i]["berries"] = entry.get("berries", _patches[i]["berries"])
 	_update_all_berry_visuals()
 	if OS.is_debug_build():
-		var total_berries: int = 0
+		var _total_berries: int = 0
 		for p in _patches:
-			total_berries += p["berries"]
+			_total_berries += p["berries"]
 		pass # print("[Bayas] 🔄 Restaurados %d parches (total bayas: %d)" % [count, total_berries])

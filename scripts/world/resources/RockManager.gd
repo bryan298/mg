@@ -166,7 +166,7 @@ func _create_markers() -> void:
 		
 		var sprite := Sprite3D.new()
 		sprite.name = "Icon"
-		var mt_i: int = int(dep.mineral_type)
+		var mt_i: MineralType = dep.mineral_type as MineralType
 		if icon_textures.has(mt_i):
 			sprite.texture = icon_textures[mt_i]
 		sprite.pixel_size = 0.001
@@ -256,7 +256,9 @@ func _roll_quality_by_distance(dist: float) -> int:
 		return 3
 
 func _print_summary() -> void:
-	var stone: int = 0; var iron: int = 0; var gold: int = 0
+	var stone: int = 0
+	var iron: int = 0
+	var gold: int = 0
 	for d in deposits:
 		match d.mineral_type:
 			MineralType.STONE: stone += 1
@@ -412,7 +414,7 @@ func deserialize(data: Array) -> void:
 	_create_markers()
 	
 	if OS.is_debug_build():
-		var depleted_count: int = 0
+		var _depleted_count: int = 0
 		for d in deposits:
-			if d.depleted: depleted_count += 1
+			if d.depleted: _depleted_count += 1
 		pass # print("[Minerales] 🔄 Restaurados %d depósitos (%d agotados)" % [deposits.size(), depleted_count])

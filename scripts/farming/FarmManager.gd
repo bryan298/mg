@@ -94,8 +94,12 @@ func _on_day_changed(_day: int) -> void:
 	
 	if OS.is_debug_build() and not farms.is_empty():
 		var total_plots: int = 0
-		var fallow: int = 0; var tilled: int = 0; var planted: int = 0
-		var growing: int = 0; var ready_count: int = 0; var rotten: int = 0
+		var fallow: int = 0
+		var tilled: int = 0
+		var planted: int = 0
+		var growing: int = 0
+		var ready_count: int = 0
+		var rotten: int = 0
 		for f in farms:
 			for p in f.plots:
 				total_plots += 1
@@ -572,9 +576,14 @@ func get_farm_info(farm_idx: int) -> Dictionary:
 	if farm_idx < 0 or farm_idx >= farms.size(): return {}
 	var farm = farms[farm_idx]
 	var total: int = farm.plots.size()
-	var fallow: int = 0; var tilled: int = 0; var planted: int = 0
-	var growing: int = 0; var ready_count: int = 0; var rotten: int = 0
-	var avg_moisture: float = 0.0; var avg_fertility: float = 0.0
+	var fallow: int = 0
+	var tilled: int = 0
+	var planted: int = 0
+	var growing: int = 0
+	var ready_count: int = 0
+	var rotten: int = 0
+	var avg_moisture: float = 0.0
+	var avg_fertility: float = 0.0
 	
 	for p in farm.plots:
 		match p.state:

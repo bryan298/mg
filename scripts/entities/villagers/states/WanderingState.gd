@@ -18,6 +18,6 @@ func physics_update(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
 	if villager._arrived() or villager.state_timer <= 0.0:
 		villager.state_timer = randf_range(2.0, 5.0)
-		villager._idle_time = 0.0
+		villager.idle_time = 0.0
 		return IdleState.new(villager)
 	return null

@@ -98,9 +98,9 @@ func show_building_info(building) -> void:
 	var data: Dictionary = building.data
 	var is_camp: bool = building.type == "camp"
 	
-	h._vp_name.text = "%s %s" % [data.get("icon", "🏠"), data.get("name", "Edificio")]
-	h._vp_job.text = "Tipo: %s" % building.type
-	h._vp_trait.text = data.get("description", "") if data.has("description") else ""
+	h.vp_name.text = "%s %s" % [data.get("icon", "🏠"), data.get("name", "Edificio")]
+	h.vp_job.text = "Tipo: %s" % building.type
+	h.vp_trait.text = data.get("description", "") if data.has("description") else ""
 	
 	var status_parts: Array[String] = []
 	if building.active:
@@ -113,12 +113,12 @@ func show_building_info(building) -> void:
 	else:
 		_build_other_status(status_parts, building, data)
 	
-	h._vp_state.text = "\n".join(status_parts)
-	h._vp_sick.visible = false
-	h._vp_pregnant.visible = false
+	h.vp_state.text = "\n".join(status_parts)
+	h.vp_sick.visible = false
+	h.vp_pregnant.visible = false
 	
 	h._bars_container.visible = false
-	h._buffs_container.visible = false
+	h.buffs_container.visible = false
 	for child in h._inv_container.get_children():
 		h._inv_container.remove_child(child)
 		child.queue_free()
@@ -157,7 +157,7 @@ func refresh_building_info(building) -> void:
 	else:
 		_build_other_status(status_parts, building, data)
 	
-	h._vp_state.text = "\n".join(status_parts)
+	h.vp_state.text = "\n".join(status_parts)
 	
 	var btype: String = building.type
 	if btype in ["storehouse", "granary", "camp", "house", "stone_house", "hut"]:
@@ -528,8 +528,8 @@ func _find_child_recursive(node: Node, child_name: String) -> Node:
 	for child in node.get_children():
 		if child.name == child_name:
 			return child
-		var found: Node = _find_child_recursive(child, child_name)
-		if found: return found
+		var _found: Node = _find_child_recursive(child, child_name)
+		if _found: return _found
 	return null
 
 func _build_farm_status(parts: Array[String], building, data: Dictionary) -> void:
@@ -924,21 +924,21 @@ func refresh_villager_panel() -> void:
 			child.queue_free()
 	
 	h._bars_container.visible = true
-	h._buffs_container.visible = true
+	h.buffs_container.visible = true
 	
 	var gender_tex: Texture2D = h._gender_icons.get(v.gender, null) if h._gender_icons else null
 	if gender_tex:
-		h._vp_name.text = "  %s" % v.villager_name
+		h.vp_name.text = "  %s" % v.villager_name
 		var gender_symbol: String = "♂" if v.gender == "male" else "♀"
-		h._vp_name.text = "%s %s" % [gender_symbol, v.villager_name]
+		h.vp_name.text = "%s %s" % [gender_symbol, v.villager_name]
 	else:
-		h._vp_name.text = "%s %s" % ["♂" if v.gender == "male" else "♀", v.villager_name]
+		h.vp_name.text = "%s %s" % ["♂" if v.gender == "male" else "♀", v.villager_name]
 	
 	var job_icons: Dictionary = {"idle": "👤", "lumberjack": "🪓", "forager": "🫐", "farmer": "🌾", "miner": "⛏️", "gatherer": "🧺", "builder": "🔨", "watchman": "🏹", "charcoal_burner": "🔥", "sawyer": "🪚", "smelter_worker": "🫕"}
 	var job_names: Dictionary = {"idle": "Sin oficio", "lumberjack": "Leñador", "forager": "Recolector", "farmer": "Granjero", "miner": "Minero", "gatherer": "Recolector", "builder": "Constructor", "watchman": "Vigía", "charcoal_burner": "Carbonero", "sawyer": "Aserrador", "smelter_worker": "Fundidor"}
-	h._vp_job.text = "%s %s" % [job_icons.get(v.job, "❓"), job_names.get(v.job, v.job.capitalize())]
+	h.vp_job.text = "%s %s" % [job_icons.get(v.job, "❓"), job_names.get(v.job, v.job.capitalize())]
 	var trait_names: Dictionary = {0: "Normal", 1: "Madrugador 🌅", 2: "Noctámbulo 🦉", 3: "Glotón 🍖", 4: "Sociable 🗣️", 5: "Trabajador 💪"}
-	h._vp_trait.text = "✨ %s | 🎂 %d años" % [trait_names.get(v.needs.villager_trait, "?"), int(v.needs.age)]
+	h.vp_trait.text = "✨ %s | 🎂 %d años" % [trait_names.get(v.needs.villager_trait, "?"), int(v.needs.age)]
 	
 	h._update_bar("health", v.needs.health, 100.0)
 	h._update_bar("hunger", v.needs.hunger, 100.0)
@@ -972,27 +972,27 @@ func refresh_villager_panel() -> void:
 		43: "🪜 Subiendo a la torre", 44: "🏹 Vigilando desde la torre",
 		45: "📦 Abasteciendo taller", 46: "🔥 Produciendo",
 	}
-	h._vp_state.text = state_names.get(v.state, "❓ Estado %d" % v.state)
+	h.vp_state.text = state_names.get(v.state, "❓ Estado %d" % v.state)
 	
 	if v.needs.is_sick:
 		var sick_names: Dictionary = {"cold": "Resfriado 🤧", "food_poisoning": "Intoxicación 🤢", "plague": "Peste 💀", "rabies": "Rabia 🦠"}
-		h._vp_sick.text = "🩺 %s" % sick_names.get(v.needs.sickness_type, "Enfermo")
-		h._vp_sick.visible = true
+		h.vp_sick.text = "🩺 %s" % sick_names.get(v.needs.sickness_type, "Enfermo")
+		h.vp_sick.visible = true
 	else:
-		h._vp_sick.visible = false
+		h.vp_sick.visible = false
 	
-	h._vp_pregnant.visible = v.needs.is_pregnant
+	h.vp_pregnant.visible = v.needs.is_pregnant
 	if v.needs.is_pregnant:
-		h._vp_pregnant.text = "🤰 Embarazada (%.0f días)" % v.needs.pregnancy_timer
+		h.vp_pregnant.text = "🤰 Embarazada (%.0f días)" % v.needs.pregnancy_timer
 	
 	var buffs: Array = v.needs.mood_buffs
-	while h._buffs_container.get_child_count() < buffs.size():
+	while h.buffs_container.get_child_count() < buffs.size():
 		var lbl := Label.new()
 		lbl.add_theme_font_size_override("font_size", 9)
-		h._buffs_container.add_child(lbl)
+		h.buffs_container.add_child(lbl)
 	
-	for i in range(h._buffs_container.get_child_count()):
-		var lbl = h._buffs_container.get_child(i) as Label
+	for i in range(h.buffs_container.get_child_count()):
+		var lbl = h.buffs_container.get_child(i) as Label
 		if i < buffs.size():
 			lbl.visible = true
 			var buff: Dictionary = buffs[i]
@@ -1078,7 +1078,7 @@ func show_construction_info(site) -> void:
 	h._villager_panel.visible = true
 	
 	h._bars_container.visible = false
-	h._buffs_container.visible = false
+	h.buffs_container.visible = false
 	for child in h._inv_container.get_children():
 		h._inv_container.remove_child(child)
 		child.queue_free()
@@ -1120,7 +1120,7 @@ func _update_construction_texts(site) -> void:
 	var state: String = site.construction_state
 	var max_builders: int = site.max_builders
 	
-	h._vp_name.text = "🏗️ %s (En construcción)" % data.get("name", site.type)
+	h.vp_name.text = "🏗️ %s (En construcción)" % data.get("name", site.type)
 	
 	var phase_text: String = ""
 	match state:
@@ -1129,8 +1129,8 @@ func _update_construction_texts(site) -> void:
 		_: phase_text = state
 	if max_builders == 0:
 		phase_text = "⏸️ Pausado"
-	h._vp_job.text = phase_text
-	h._vp_trait.text = ""
+	h.vp_job.text = phase_text
+	h.vp_trait.text = ""
 	
 	var status_parts: Array[String] = []
 	
@@ -1175,9 +1175,9 @@ func _update_construction_texts(site) -> void:
 		var w_state: String = "📦" if w in haulers else "🔨"
 		status_parts.append("   %s %s" % [w_state, w.villager_name])
 	
-	h._vp_state.text = "\n".join(status_parts)
-	h._vp_sick.visible = false
-	h._vp_pregnant.visible = false
+	h.vp_state.text = "\n".join(status_parts)
+	h.vp_sick.visible = false
+	h.vp_pregnant.visible = false
 
 func _build_construction_controls(site) -> void:
 	"""Crear botones +/- constructores (solo se llama una vez al seleccionar)."""
@@ -1278,13 +1278,13 @@ func show_generic_info(text: String) -> void:
 	h._panel_visible = true
 	h._villager_panel.visible = true
 	h._bars_container.visible = false
-	h._buffs_container.visible = false
-	h._vp_name.text = ""
-	h._vp_job.text = ""
-	h._vp_state.text = ""
-	h._vp_trait.text = ""
-	h._vp_sick.visible = false
-	h._vp_pregnant.visible = false
+	h.buffs_container.visible = false
+	h.vp_name.text = ""
+	h.vp_job.text = ""
+	h.vp_state.text = ""
+	h.vp_trait.text = ""
+	h.vp_sick.visible = false
+	h.vp_pregnant.visible = false
 	if is_instance_valid(h._inv_container):
 		for child in h._inv_container.get_children():
 			h._inv_container.remove_child(child)

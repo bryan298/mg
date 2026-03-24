@@ -59,7 +59,7 @@ func physics_update(delta: float) -> VillagerState:
 			
 			if _resource_type == "food":
 				# Tomar comida de edificios (camp/granary) — preservando tipo
-				var fm = villager._fm
+				var fm = villager.fm
 				if fm and fm.get_total_food_count() > 0:
 					var to_take: int = mini(fetch_amount, fm.get_total_food_count())
 					var taken: int = 0
@@ -143,7 +143,7 @@ func physics_update(delta: float) -> VillagerState:
 						var left: int = bm.add_stored_resource(villager.home_ref, food_id, qty)
 						total_deposited += qty - left
 						if left > 0:
-							var fm = villager._fm
+							var fm = villager.fm
 							if fm and fm.has_method("add_food_to_village"):
 								fm.add_food_to_village(food_id, left)
 					_food_carrying.clear()
@@ -174,7 +174,7 @@ func physics_update(delta: float) -> VillagerState:
 func _return_to_global_pool() -> void:
 	"""Devolver todos los recursos que carga al pool global (timeout/casa destruida)."""
 	if not _food_carrying.is_empty():
-		var fm = villager._fm
+		var fm = villager.fm
 		for food_id in _food_carrying:
 			var qty: int = _food_carrying[food_id]
 			if qty > 0 and fm and fm.has_method("add_food_to_village"):

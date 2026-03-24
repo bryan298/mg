@@ -159,7 +159,7 @@ func _generate_patches() -> Array[Dictionary]:
 	for _p in range(patch_count):
 		var center_x: float = 0.0
 		var center_z: float = 0.0
-		var found: bool = false
+		var _found: bool = false
 
 		for _attempt in range(60):
 			var wx: float = _rng.randf_range(8.0 * cs, float(gs - 8) * cs)
@@ -181,10 +181,10 @@ func _generate_patches() -> Array[Dictionary]:
 				continue
 			center_x = wx
 			center_z = wz
-			found = true
+			_found = true
 			break
 
-		if not found:
+		if not _found:
 			continue
 
 		var count: int = _rng.randi_range(patch_grass_min, patch_grass_max)

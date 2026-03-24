@@ -1,3 +1,4 @@
+@warning_ignore_start("int_as_enum_without_cast")
 class_name Villager3D
 extends CharacterBody3D
 
@@ -32,17 +33,15 @@ const ARRIVAL_DIST: float = 0.8
 const WANDER_RADIUS: float = 30.0
 const CHOP_DURATION: float = 6.0
 
-const AI_DEBUG: bool = true
+var AI_DEBUG: bool = OS.is_debug_build()
 
 const WOLF_DETECT_RANGE: float = 4.0
 const WOLF_DETECT_INTERVAL: float = 0.5
-@warning_ignore("unused_private_class_variable")
-var _wolf_detect_timer: float = 0.0
+var wolf_detect_timer: float = 0.0
 
 var _on_road: bool = false
 var _road_waypoints: Array = []
-@warning_ignore("unused_private_class_variable")
-var _final_target: Vector3 = Vector3.ZERO
+var final_target: Vector3 = Vector3.ZERO
 const MIN_ROAD_DIST: float = 5.0
 
 const VILLAGER_MODEL_MALE: String = "res://assets/characters/medieval_villager.glb"
@@ -90,46 +89,30 @@ var _world: Node3D = null
 var _main: Node = null
 var _gm: Node = null
 var _vm: Node = null
-@warning_ignore("unused_private_class_variable")
-var _fm: Node = null
-@warning_ignore("unused_private_class_variable")
-var _tm: Node = null
-@warning_ignore("unused_private_class_variable")
-var _rm: Node = null
+var fm: Node = null
+var tm: Node = null
+var rm: Node = null
 var _bm: Node = null
-@warning_ignore("unused_private_class_variable")
-var _bpm: Node = null
-@warning_ignore("unused_private_class_variable")
-var _road_placer: Node = null
+var bpm: Node = null
+var road_placer: Node = null
 var _camp_pos: Vector3 = Vector3.ZERO
-@warning_ignore("unused_private_class_variable")
-var _idle_time: float = 0.0
+var idle_time: float = 0.0
 var _is_resting_in_place: bool = false
 
-@warning_ignore("unused_private_class_variable")
-var _target_tree_idx: int = -1
-@warning_ignore("unused_private_class_variable")
-var _chop_timer: float = 0.0
-@warning_ignore("unused_private_class_variable")
-var _target_deposit_idx: int = -1
-@warning_ignore("unused_private_class_variable")
-var _mine_timer: float = 0.0
-@warning_ignore("unused_private_class_variable")
-var _last_food_name: String = ""
-@warning_ignore("unused_private_class_variable")
-var _last_food_icon: String = ""
-@warning_ignore("unused_private_class_variable")
-var _last_food_id: String = ""
+var target_tree_idx: int = -1
+var chop_timer: float = 0.0
+var target_deposit_idx: int = -1
+var mine_timer: float = 0.0
+var last_food_name: String = ""
+var last_food_icon: String = ""
+var last_food_id: String = ""
 
 var _model: Node3D = null
-@warning_ignore("unused_private_class_variable")
-var _anim_player: AnimationPlayer = null
-@warning_ignore("unused_private_class_variable")
-var _current_anim: String = ""
+var anim_player: AnimationPlayer = null
+var current_anim: String = ""
 var _anim_timer: float = 0.0
 var _state_time: float = 0.0
-@warning_ignore("unused_private_class_variable")
-var _name_label: Label3D
+var name_label: Label3D
 var _nav_agent: NavigationAgent3D = null
 var current_state: VillagerState = null
 var _food: VillagerFood = null
@@ -230,24 +213,9 @@ func _physics_process(delta: float) -> void:
 	if _lod_level == 2:
 		if (frame % 8) == (get_instance_id() % 8):
 			var ai_delta: float = delta * 8.0
-			var is_night: bool = gm.is_night() if gm else false
-			var season: int = gm.season if gm else 0
-			var vm = _vm
-			var pop: int = vm.villagers.size() if vm else 5
-			var has_home: bool = home_ref != null
-			var has_firewood: bool = has_home_wood()
-			var hq: int = 0
-			if has_home:
-				var btype: String = home_ref.type
-				if btype == "stone_house": hq = 3
-				elif btype == "house": hq = 2
-				elif btype == "hut": hq = 1
-				else: hq = 0
-			var rain: bool = _ws.is_raining if _ws else false
-			var tick_state: int = state
-			if _is_resting_in_place or state == State.HOMELESS_RESTING:
-				tick_state = State.RESTING_SIT
-			needs.tick(tick_state, ai_delta, is_night, season, has_home, job != "idle", has_firewood, hq, pop, rain)
+			var ctx := _build_needs_context(gm)
+			var tick_state: int = State.RESTING_SIT if (_is_resting_in_place or state == State.HOMELESS_RESTING) else state
+			needs.tick(tick_state, ai_delta, ctx.is_night, ctx.season, ctx.has_home, job != "idle", ctx.has_firewood, ctx.hq, ctx.pop, ctx.rain)
 			_check_schedule()
 			if current_state:
 				var result: VillagerState = current_state.physics_update(ai_delta)
@@ -268,26 +236,9 @@ func _physics_process(delta: float) -> void:
 	
 	if is_ai_frame:
 		var ai_delta: float = delta * 4.0
-		var is_night: bool = gm.is_night() if gm else false
-		var season: int = gm.season if gm else 0
-		var vm = _vm
-		var pop: int = vm.villagers.size() if vm else 5
-		
-		var has_home: bool = home_ref != null
-		var has_firewood: bool = has_home_wood()
-		var hq: int = 0
-		if has_home:
-			var btype: String = home_ref.type
-			if btype == "stone_house": hq = 3
-			elif btype == "house": hq = 2
-			elif btype == "hut": hq = 1
-			else: hq = 0
-		
-		var rain: bool = _ws.is_raining if _ws else false
-		var tick_state: int = state
-		if _is_resting_in_place or state == State.HOMELESS_RESTING:
-			tick_state = State.RESTING_SIT
-		needs.tick(tick_state, ai_delta, is_night, season, has_home, job != "idle", has_firewood, hq, pop, rain)
+		var ctx := _build_needs_context(gm)
+		var tick_state: int = State.RESTING_SIT if (_is_resting_in_place or state == State.HOMELESS_RESTING) else state
+		needs.tick(tick_state, ai_delta, ctx.is_night, ctx.season, ctx.has_home, job != "idle", ctx.has_firewood, ctx.hq, ctx.pop, ctx.rain)
 		
 		_detect_wolves(ai_delta)
 		
@@ -450,7 +401,7 @@ func _change_state(new_state: VillagerState) -> void:
 			# villager_name, old_name, new_name,
 			# needs.energy, needs.hunger, needs.thirst, inv_str])
 	_road_waypoints.clear()
-	_final_target = Vector3.ZERO
+	final_target = Vector3.ZERO
 	_movement._last_planned_target = Vector3.ZERO
 	if current_state:
 		current_state.enter()
@@ -490,6 +441,26 @@ func _sync_state_enum() -> void:
 	"""Sincronizar el enum State con el estado actual — O(1) via get_state_enum()."""
 	if not current_state: return
 	state = current_state.get_state_enum() as State
+
+func _build_needs_context(gm: Node) -> Dictionary:
+	"""Construye el contexto necesario para needs.tick() — evita duplicación LOD 0/2."""
+	var vm = _vm
+	var has_home: bool = home_ref != null
+	var hq: int = 0
+	if has_home:
+		var btype: String = home_ref.type
+		if btype == "stone_house": hq = 3
+		elif btype == "house": hq = 2
+		elif btype == "hut": hq = 1
+	return {
+		"is_night": gm.is_night() if gm else false,
+		"season": gm.season if gm else 0,
+		"pop": vm.villagers.size() if vm else 5,
+		"has_home": has_home,
+		"has_firewood": has_home_wood(),
+		"hq": hq,
+		"rain": _ws.is_raining if _ws else false,
+	}
 
 func _decide_action() -> void: _decision.decide_action()
 
@@ -551,8 +522,8 @@ func _plan_road_route(dest: Vector3) -> void: _movement.plan_road_route(dest)
 
 func _set_visible(vis: bool) -> void:
 	_visual.set_visible(vis)
-	if _name_label:
-		_name_label.visible = vis
+	if name_label:
+		name_label.visible = vis
 func _build_visual() -> void: _visual.build_visual()
 func _update_animation(delta: float) -> void: _visual.update_animation(delta)
 

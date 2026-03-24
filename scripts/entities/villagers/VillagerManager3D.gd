@@ -187,18 +187,18 @@ func _apply_lod(v: CharacterBody3D, new_lod: int) -> void:
 	
 	if new_lod == 0:
 		if v._model: v._model.visible = not is_hidden_state
-		if v._anim_player: v._anim_player.active = not is_hidden_state
-		if v._name_label: v._name_label.visible = not is_hidden_state
+		if v.anim_player: v.anim_player.active = not is_hidden_state
+		if v.name_label: v.name_label.visible = not is_hidden_state
 		v.collision_layer = 0 if is_hidden_state else 2
 	elif new_lod == 1:
 		if v._model: v._model.visible = not is_hidden_state
-		if v._anim_player: v._anim_player.active = false
-		if v._name_label: v._name_label.visible = false
+		if v.anim_player: v.anim_player.active = false
+		if v.name_label: v.name_label.visible = false
 		v.collision_layer = 0
 	else:
 		if v._model: v._model.visible = false
-		if v._anim_player: v._anim_player.active = false
-		if v._name_label: v._name_label.visible = false
+		if v.anim_player: v.anim_player.active = false
+		if v.name_label: v.name_label.visible = false
 		v.collision_layer = 0
 
 func _update_performance_mode() -> void:

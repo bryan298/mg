@@ -45,19 +45,19 @@ func _get_piles() -> Array:
 	return _cached_piles
 
 func find_tree_to_chop() -> void:
-	"""Busca el árbol más cercano y setea _target_tree_idx / _target_pos.
-	LumberjackState lee _target_tree_idx para decidir la fase (no setear v.state aquí)."""
-	var tm = v._tm
+	"""Busca el árbol más cercano y setea target_tree_idx / _target_pos.
+	LumberjackState lee target_tree_idx para decidir la fase (no setear v.state aquí)."""
+	var tm = v.tm
 	if not tm:
-		v._target_tree_idx = -1
+		v.target_tree_idx = -1
 		return
 	
 	var tree_idx: int = tm.get_nearest_tree(v.global_position, 40.0)
 	if tree_idx < 0:
-		v._target_tree_idx = -1
+		v.target_tree_idx = -1
 		return
 	
-	v._target_tree_idx = tree_idx
+	v.target_tree_idx = tree_idx
 	v._target_pos = tm.get_tree_position(tree_idx)
 	if v._world:
 		v._target_pos.y = v._world.get_height(v._target_pos.x, v._target_pos.z)
@@ -65,12 +65,12 @@ func find_tree_to_chop() -> void:
 func fell_tree() -> void:
 	var tree_pos: Vector3 = v._target_pos
 	
-	var tm = v._tm
-	if tm and v._target_tree_idx >= 0:
-		tm.remove_tree(v._target_tree_idx)
+	var tm = v.tm
+	if tm and v.target_tree_idx >= 0:
+		tm.remove_tree(v.target_tree_idx)
 	
 	var amount: int = randi_range(1, 2)
-	v._target_tree_idx = -1
+	v.target_tree_idx = -1
 	
 	spawn_resource_pile(tree_pos, "wood", amount)
 	
@@ -144,11 +144,11 @@ func spawn_resource_pile(pos: Vector3, res_type: String, amount: int) -> void:
 	VillagerWork.pile_version += 1
 
 func find_tree_pos() -> Vector3:
-	var tm = v._tm
+	var tm = v.tm
 	if not tm: return Vector3.ZERO
 	var idx: int = tm.get_nearest_tree(v.global_position, 30.0)
 	if idx < 0: return Vector3.ZERO
-	v._target_tree_idx = idx
+	v.target_tree_idx = idx
 	return tm.get_tree_position(idx)
 
 func pickup_ground_resources() -> void:
@@ -212,7 +212,7 @@ func deposit_inventory() -> void:
 		if amount <= 0: continue
 		if gm:
 			var leftover: int = gm.add_resource(res, amount)
-			var deposited: int = amount - leftover
+			var _deposited: int = amount - leftover
 			if leftover > 0:
 				overflow[res] = leftover
 		else:

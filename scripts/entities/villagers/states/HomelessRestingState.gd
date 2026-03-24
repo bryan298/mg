@@ -55,7 +55,7 @@ func enter() -> void:
 func exit() -> void:
 	if villager.AI_DEBUG:
 		var gm = villager._gm
-		var exit_hour: float = gm.hour if gm else 0.0
+		var _exit_hour: float = gm.hour if gm else 0.0
 		pass # print("[🏚️ %s] Salió de HOMELESS_RESTING — durmió h:%.0f→%.0f | E:%.0f→%.0f H:%.0f→%.0f T:%.0f→%.0f" % [
 			# villager.villager_name, _entry_time, exit_hour,
 			# _entry_energy, villager.needs.energy,

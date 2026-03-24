@@ -9,7 +9,7 @@ func _init(world) -> void:
 func generate_minimap_image() -> void:
 	"""Generar imagen top-down del terreno para el minimapa."""
 	var ws: float = w.world_size * 2.0
-	w._minimap_image = Image.create(w.MINIMAP_RES, w.MINIMAP_RES, false, Image.FORMAT_RGB8)
+	w.minimap_image = Image.create(w.MINIMAP_RES, w.MINIMAP_RES, false, Image.FORMAT_RGB8)
 	
 	for px in range(w.MINIMAP_RES):
 		for pz in range(w.MINIMAP_RES):
@@ -24,7 +24,7 @@ func generate_minimap_image() -> void:
 					var fv: float = w._forest_noise.get_noise_2d(wx, wz)
 					if fv > 0.1:
 						color = color.darkened(clampf((fv - 0.1) * 0.4, 0.0, 0.15))
-			w._minimap_image.set_pixel(px, pz, color)
+			w.minimap_image.set_pixel(px, pz, color)
 		if px % 50 == 0:
 			await w.get_tree().process_frame
 	
@@ -34,7 +34,7 @@ func generate_minimap_image() -> void:
 		for dz in range(-2, 3):
 			var mpx: int = clampi(cx + dx, 0, w.MINIMAP_RES - 1)
 			var mpz: int = clampi(cz + dz, 0, w.MINIMAP_RES - 1)
-			w._minimap_image.set_pixel(mpx, mpz, Color(1.0, 0.8, 0.2))
+			w.minimap_image.set_pixel(mpx, mpz, Color(1.0, 0.8, 0.2))
 	
 	for patch in w.berry_patches:
 		var bpx: int = int(patch.center.x / ws * w.MINIMAP_RES)
@@ -43,19 +43,19 @@ func generate_minimap_image() -> void:
 			for dz in range(-1, 2):
 				var mpx: int = clampi(bpx + dx, 0, w.MINIMAP_RES - 1)
 				var mpz: int = clampi(bpz + dz, 0, w.MINIMAP_RES - 1)
-				w._minimap_image.set_pixel(mpx, mpz, Color(0.8, 0.2, 0.5))
+				w.minimap_image.set_pixel(mpx, mpz, Color(0.8, 0.2, 0.5))
 	
-	w._minimap_texture = ImageTexture.create_from_image(w._minimap_image)
+	w._minimap_texture = ImageTexture.create_from_image(w.minimap_image)
 
 func setup_fog_of_war() -> void:
 	var ws: float = w.world_size * 2.0
 	
-	w._fog_image = Image.create(w.FOG_RES, w.FOG_RES, false, Image.FORMAT_L8)
-	w._fog_image.fill(Color.BLACK)
+	w.fog_image = Image.create(w.FOG_RES, w.FOG_RES, false, Image.FORMAT_L8)
+	w.fog_image.fill(Color.BLACK)
 	
 	reveal_fog_circle(w._center.x, w._center.z, w.FOG_REVEAL_RADIUS + 5)
 	
-	w._fog_texture = ImageTexture.create_from_image(w._fog_image)
+	w._fog_texture = ImageTexture.create_from_image(w.fog_image)
 	
 	var shader := Shader.new()
 	shader.code = """
@@ -128,24 +128,24 @@ void fragment() {
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(ws, ws)
 	
-	w._fog_mesh = MeshInstance3D.new()
-	w._fog_mesh.name = "CloudFog"
-	w._fog_mesh.mesh = plane
-	w._fog_mesh.position = Vector3(ws / 2.0, 15.0, ws / 2.0)
-	w._fog_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	w.fog_mesh = MeshInstance3D.new()
+	w.fog_mesh.name = "CloudFog"
+	w.fog_mesh.mesh = plane
+	w.fog_mesh.position = Vector3(ws / 2.0, 15.0, ws / 2.0)
+	w.fog_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	
 	var mat := ShaderMaterial.new()
 	mat.shader = shader
 	mat.set_shader_parameter("fog_map", w._fog_texture)
 	mat.render_priority = 100
-	w._fog_mesh.material_override = mat
-	w._fog_mesh.transparency = 0.5
+	w.fog_mesh.material_override = mat
+	w.fog_mesh.transparency = 0.5
 	
-	w.add_child(w._fog_mesh)
+	w.add_child(w.fog_mesh)
 
 func reveal_fog_circle(wx: float, wz: float, radius: int) -> void:
 	"""Revelar un círculo en el fog dado coordenadas del mundo."""
-	if w._fog_image == null: return
+	if w.fog_image == null: return
 	var ws: float = w.world_size * 2.0
 	var px: int = int(wx / ws * w.FOG_RES)
 	var pz: int = int(wz / ws * w.FOG_RES)
@@ -158,21 +158,21 @@ func reveal_fog_circle(wx: float, wz: float, radius: int) -> void:
 			var fz: int = clampi(pz + dz, 0, w.FOG_RES - 1)
 			var dist: float = sqrt(float(dx * dx + dz * dz)) / float(radius)
 			var intensity: float = clampf(1.0 - dist * dist, 0.0, 1.0)
-			var current: float = w._fog_image.get_pixel(fx, fz).r
+			var current: float = w.fog_image.get_pixel(fx, fz).r
 			if intensity > current:
-				w._fog_image.set_pixel(fx, fz, Color(intensity, intensity, intensity))
+				w.fog_image.set_pixel(fx, fz, Color(intensity, intensity, intensity))
 				changed = true
 	
 	if changed:
-		w._fog_dirty = true
+		w.fog_dirty = true
 
 func reveal_at(world_x: float, world_z: float, radius: int = w.FOG_REVEAL_RADIUS) -> void:
 	"""Acumular revelación — NO actualiza textura GPU inmediatamente."""
-	if w._fog_image == null: return
+	if w.fog_image == null: return
 	reveal_fog_circle(world_x, world_z, radius)
 
 func flush_fog() -> void:
 	"""Enviar cambios acumulados a la GPU. Llamar 1 vez por frame max."""
-	if w._fog_dirty and w._fog_texture != null and w._fog_image != null:
-		w._fog_texture.update(w._fog_image)
-		w._fog_dirty = false
+	if w.fog_dirty and w._fog_texture != null and w.fog_image != null:
+		w._fog_texture.update(w.fog_image)
+		w.fog_dirty = false

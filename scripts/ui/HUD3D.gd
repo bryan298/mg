@@ -24,25 +24,16 @@ var _svc: Node = null
 @onready var _speed_hbox: HBoxContainer = $TopBar/MainHBox/SpeedSection/SpeedVBox/SpeedHBox
 
 @onready var _villager_panel: PanelContainer = $VillagerPanel
-@warning_ignore("unused_private_class_variable")
-@onready var _vp_scroll: ScrollContainer = $VillagerPanel/VPScroll
-@warning_ignore("unused_private_class_variable")
-@onready var _vp_vbox: VBoxContainer = $VillagerPanel/VPScroll/VPVBox
-@warning_ignore("unused_private_class_variable")
-@onready var _vp_name: Label = $VillagerPanel/VPScroll/VPVBox/NameLabel
-@warning_ignore("unused_private_class_variable")
-@onready var _vp_job: Label = $VillagerPanel/VPScroll/VPVBox/JobLabel
-@warning_ignore("unused_private_class_variable")
-@onready var _vp_trait: Label = $VillagerPanel/VPScroll/VPVBox/TraitLabel
-@warning_ignore("unused_private_class_variable")
-@onready var _vp_state: Label = $VillagerPanel/VPScroll/VPVBox/StateLabel
-@warning_ignore("unused_private_class_variable")
-@onready var _vp_sick: Label = $VillagerPanel/VPScroll/VPVBox/SickLabel
-@warning_ignore("unused_private_class_variable")
-@onready var _vp_pregnant: Label = $VillagerPanel/VPScroll/VPVBox/PregnantLabel
+@onready var vp_scroll: ScrollContainer = $VillagerPanel/VPScroll
+@onready var vp_vbox: VBoxContainer = $VillagerPanel/VPScroll/VPVBox
+@onready var vp_name: Label = $VillagerPanel/VPScroll/VPVBox/NameLabel
+@onready var vp_job: Label = $VillagerPanel/VPScroll/VPVBox/JobLabel
+@onready var vp_trait: Label = $VillagerPanel/VPScroll/VPVBox/TraitLabel
+@onready var vp_state: Label = $VillagerPanel/VPScroll/VPVBox/StateLabel
+@onready var vp_sick: Label = $VillagerPanel/VPScroll/VPVBox/SickLabel
+@onready var vp_pregnant: Label = $VillagerPanel/VPScroll/VPVBox/PregnantLabel
 @onready var _bars_container: VBoxContainer = $VillagerPanel/VPScroll/VPVBox/BarsContainer
-@warning_ignore("unused_private_class_variable")
-@onready var _buffs_container: VBoxContainer = $VillagerPanel/VPScroll/VPVBox/BuffsContainer
+@onready var buffs_container: VBoxContainer = $VillagerPanel/VPScroll/VPVBox/BuffsContainer
 @onready var _inv_container: VBoxContainer = $VillagerPanel/VPScroll/VPVBox/InvContainer
 @onready var _close_btn: Button = $VillagerPanel/VPScroll/VPVBox/CloseButton
 

@@ -73,7 +73,7 @@ func _try_eat_in_bed() -> bool:
 			villager.needs.register_meal("home_food")
 			return true
 	
-	var fm = villager._fm
+	var fm = villager.fm
 	if fm and fm.has_method("villager_eat"):
 		var result: Dictionary = fm.villager_eat(villager)
 		if result.get("success", false):

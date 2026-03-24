@@ -31,11 +31,11 @@ func _get_storage_deposit_msg(deposited: int) -> String:
 	return "📦 %s depositó 🪨×%d en el almacén" % [villager.villager_name, deposited]
 
 func _worker_exit_cleanup() -> void:
-	villager._target_deposit_idx = -1
+	villager.target_deposit_idx = -1
 
 func _search_resource() -> bool:
 	var work_pos: Vector3 = _get_work_center()
-	var rm = villager._rm
+	var rm = villager.rm
 	if not rm:
 		return false
 	
@@ -45,7 +45,7 @@ func _search_resource() -> bool:
 			pass # print("[⛏️ %s] Sin depósitos en radio %.0f" % [villager.villager_name, _get_work_radius()])
 		return false
 	
-	villager._target_deposit_idx = deposit_idx
+	villager.target_deposit_idx = deposit_idx
 	villager._target_pos = rm.deposits[deposit_idx].position
 	if villager._world:
 		villager._target_pos.y = villager._world.get_height(
@@ -56,25 +56,25 @@ func _search_resource() -> bool:
 	return true
 
 func _validate_walk_target() -> bool:
-	var rm = villager._rm
-	if rm and villager._target_deposit_idx >= 0:
-		if villager._target_deposit_idx >= rm.deposits.size():
-			villager._target_deposit_idx = -1
+	var rm = villager.rm
+	if rm and villager.target_deposit_idx >= 0:
+		if villager.target_deposit_idx >= rm.deposits.size():
+			villager.target_deposit_idx = -1
 			return false
-		elif rm.deposits[villager._target_deposit_idx].depleted:
-			villager._target_deposit_idx = -1
+		elif rm.deposits[villager.target_deposit_idx].depleted:
+			villager.target_deposit_idx = -1
 			return false
 	return true
 
 func _do_work_action(delta: float) -> Dictionary:
-	villager._mine_timer += delta
+	villager.mine_timer += delta
 	
-	if villager._mine_timer >= MINE_DURATION:
-		var rm = villager._rm
+	if villager.mine_timer >= MINE_DURATION:
+		var rm = villager.rm
 		var amount: int = 0
 		var res_type: String = "stone"
-		if rm and villager._target_deposit_idx >= 0:
-			var dep: Dictionary = rm.deposits[villager._target_deposit_idx]
+		if rm and villager.target_deposit_idx >= 0:
+			var dep: Dictionary = rm.deposits[villager.target_deposit_idx]
 			var mineral_t: int = int(dep.mineral_type)
 			match mineral_t:
 				rm.MineralType.IRON:
@@ -84,9 +84,9 @@ func _do_work_action(delta: float) -> Dictionary:
 				_:
 					res_type = "stone"
 			
-			var result: Dictionary = rm.mine_deposit(villager._target_deposit_idx, 1)
+			var result: Dictionary = rm.mine_deposit(villager.target_deposit_idx, 1)
 			amount = result.get("amount", 0)
-		villager._target_deposit_idx = -1
+		villager.target_deposit_idx = -1
 		
 		if amount > 0:
 			_current_resource = res_type
@@ -102,7 +102,7 @@ func _do_work_action(delta: float) -> Dictionary:
 func _phase_walk(delta: float) -> VillagerState:
 	var result = super._phase_walk(delta)
 	if phase == Phase.ACTION:
-		villager._mine_timer = 0.0
+		villager.mine_timer = 0.0
 	return result
 
 func _handle_overflow(leftover: int) -> void:

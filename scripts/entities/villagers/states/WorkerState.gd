@@ -1,3 +1,4 @@
+@warning_ignore_start("int_as_enum_without_cast")
 class_name WorkerState
 extends VillagerState
 
@@ -271,9 +272,9 @@ func _phase_action(delta: float) -> VillagerState:
 		villager.gain_skill_xp(skill, float(amount))
 	
 	if OS.is_debug_build():
-		var extras_str: String = ""
+		var _extras_str: String = ""
 		for ek in extras:
-			extras_str += " y +%d %s" % [extras[ek], ek]
+			_extras_str += " y +%d %s" % [extras[ek], ek]
 		pass # print("[%s %s] Obtuvo +%d %s%s → llevando a base" % [
 			# _get_emoji(), villager.villager_name, amount, key, extras_str])
 	

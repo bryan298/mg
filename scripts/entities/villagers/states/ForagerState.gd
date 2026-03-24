@@ -1,3 +1,4 @@
+@warning_ignore_start("int_as_enum_without_cast")
 class_name ForagerState
 extends WorkerState
 
@@ -34,7 +35,7 @@ func _worker_exit_cleanup() -> void:
 func _search_resource() -> bool:
 	var work_pos: Vector3 = _get_work_center()
 	
-	var bpm = villager._bpm
+	var bpm = villager.bpm
 	if bpm:
 		var patch_pos: Vector3 = bpm.get_nearest_patch_pos(work_pos, _get_work_radius())
 		if patch_pos != Vector3.ZERO:
@@ -62,7 +63,7 @@ func _do_work_action(delta: float) -> Dictionary:
 	if _gather_timer >= GATHER_DURATION:
 		var harvested: int = 0
 		
-		var bpm = villager._bpm
+		var bpm = villager.bpm
 		if bpm:
 			harvested = bpm.harvest_nearest(villager.global_position, 6.0)
 		
@@ -116,7 +117,7 @@ func _phase_walk(delta: float) -> VillagerState:
 	return null
 
 func _handle_overflow(leftover: int) -> void:
-	var fm = villager._fm
+	var fm = villager.fm
 	if fm and fm.has_method("add_food_to_village"):
 		var added: int = fm.add_food_to_village("berries", leftover)
 		var overflow: int = leftover - added
@@ -137,7 +138,7 @@ func _find_storage(pos: Vector3):
 	return bm._construction.find_nearest_granary(pos)
 
 func _deposit_to_storage(storage, amount: int) -> int:
-	var fm = villager._fm
+	var fm = villager.fm
 	var deposited: int = 0
 	if fm and fm.has_method("add_food_to_village"):
 		deposited = fm.add_food_to_village("berries", amount)

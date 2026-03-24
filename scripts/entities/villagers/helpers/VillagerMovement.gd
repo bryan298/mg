@@ -32,10 +32,10 @@ func move_toward_target(delta: float, spd: float) -> void:
 		if wp_dist < 1.0:
 			v._road_waypoints.remove_at(0)
 			if v._road_waypoints.is_empty():
-				v._target_pos = v._final_target
-				current_target = v._final_target
-				_last_planned_target = v._final_target
-				v._final_target = Vector3.ZERO
+				v._target_pos = v.final_target
+				current_target = v.final_target
+				_last_planned_target = v.final_target
+				v.final_target = Vector3.ZERO
 			else:
 				current_target = v._road_waypoints[0]
 	
@@ -66,7 +66,7 @@ func arrived() -> bool:
 func plan_road_route(dest: Vector3) -> void:
 	"""Planifica waypoints por camino si conviene. Llamar al asignar _target_pos."""
 	v._road_waypoints.clear()
-	v._final_target = Vector3.ZERO
+	v.final_target = Vector3.ZERO
 	_last_planned_target = dest
 	
 	var direct_dist: float = Vector2(v.global_position.x, v.global_position.z).distance_to(
@@ -76,15 +76,15 @@ func plan_road_route(dest: Vector3) -> void:
 			pass # print("[Road] %s: dist %.1f < MIN_ROAD_DIST %.1f — skip" % [v.villager_name, direct_dist, v.MIN_ROAD_DIST])
 		return
 	
-	var road_placer = v._road_placer
+	var road_placer = v.road_placer
 	if not road_placer:
 		var svc = v.get_node_or_null("/root/Services")
 		if svc and svc.road_placement:
-			v._road_placer = svc.road_placement
-			road_placer = v._road_placer
+			v.road_placer = svc.road_placement
+			road_placer = v.road_placer
 		elif v._main:
-			v._road_placer = v._main.get_node_or_null("RoadPlacement")
-			road_placer = v._road_placer
+			v.road_placer = v._main.get_node_or_null("RoadPlacement")
+			road_placer = v.road_placer
 	if not road_placer:
 		return
 	if not road_placer.has_method("get_nearest_road_point_to_target"):
@@ -99,7 +99,7 @@ func plan_road_route(dest: Vector3) -> void:
 	var route: Array = road_placer.get_nearest_road_point_to_target(v.global_position, dest)
 	if route.size() >= 2:
 		v._road_waypoints = route.duplicate()
-		v._final_target = dest
+		v.final_target = dest
 		v._target_pos = route[0]
 	else:
 		_insert_gate_waypoint(dest)
@@ -154,7 +154,7 @@ func _insert_gate_waypoint(dest: Vector3) -> void:
 		return
 	
 	v._road_waypoints = [best_gate_pos]
-	v._final_target = dest
+	v.final_target = dest
 	v._target_pos = best_gate_pos
 	if OS.is_debug_build() and v.AI_DEBUG:
 		pass # print("[AI] %s: 🚪 Ruta via puerta (%.0f,%.0f) para llegar a destino" % [
@@ -174,15 +174,15 @@ static func _segments_intersect(a1: Vector2, a2: Vector2, b1: Vector2, b2: Vecto
 func check_road_proximity() -> void:
 	"""Verificar si estamos sobre un camino para aplicar bonus de velocidad — O(1) grid lookup."""
 	v._on_road = false
-	if not v._road_placer:
+	if not v.road_placer:
 		var svc = v.get_node_or_null("/root/Services")
 		if svc and svc.road_placement:
-			v._road_placer = svc.road_placement
+			v.road_placer = svc.road_placement
 		elif v._main:
-			v._road_placer = v._main.get_node_or_null("RoadPlacement")
-	if not v._road_placer: return
-	if v._road_placer.has_method("is_on_road"):
-		v._on_road = v._road_placer.is_on_road(v.global_position.x, v.global_position.z)
+			v.road_placer = v._main.get_node_or_null("RoadPlacement")
+	if not v.road_placer: return
+	if v.road_placer.has_method("is_on_road"):
+		v._on_road = v.road_placer.is_on_road(v.global_position.x, v.global_position.z)
 
 func find_water_pos() -> Vector3:
 	var bm = v._bm

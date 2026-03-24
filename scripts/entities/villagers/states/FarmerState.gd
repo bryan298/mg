@@ -454,7 +454,7 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 				if villager.AI_DEBUG:
 					pass # print("[🌾 %s] 🔄 Overflow: %d %s → granero/pool" % [
 						# villager.villager_name, leftover, _carrying_food_type])
-				var fm = villager._fm
+				var fm = villager.fm
 				if fm and fm.has_method("add_food_to_village"):
 					fm.add_food_to_village(_carrying_food_type, leftover)
 				else:
@@ -482,7 +482,7 @@ func _phase_carry_to_granary(delta: float) -> VillagerState:
 	if villager._arrived():
 		var food: int = villager.inventory.get("food", 0)
 		if food > 0:
-			var fm = villager._fm
+			var fm = villager.fm
 			var deposited: int = 0
 			if fm and fm.has_method("add_food_to_village"):
 				deposited = fm.add_food_to_village(_carrying_food_type, food)
@@ -498,7 +498,7 @@ func _phase_carry_to_granary(delta: float) -> VillagerState:
 						# villager.villager_name, overflow])
 				var left_over: int = _deposit_food_in_hut(overflow)
 				if left_over > 0:
-					var fm2 = villager._fm
+					var fm2 = villager.fm
 					if fm2 and fm2.has_method("add_food_to_village"):
 						fm2.add_food_to_village(_carrying_food_type, left_over)
 			

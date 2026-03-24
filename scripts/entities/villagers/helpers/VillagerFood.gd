@@ -7,9 +7,9 @@ func _init(villager: Villager3D) -> void:
 	v = villager
 
 func try_eat() -> VillagerState:
-	v._last_food_name = ""
-	v._last_food_icon = ""
-	v._last_food_id = ""
+	v.last_food_name = ""
+	v.last_food_icon = ""
+	v.last_food_id = ""
 	
 	var _home_type: String = v.home_ref.type if v.home_ref != null else ""
 	if _home_type in ["hut", "house", "stone_house"]:
@@ -34,22 +34,22 @@ func try_eat() -> VillagerState:
 			if v.needs.villager_trait == VillagerNeeds3D.Trait.GLUTTON:
 				feed_amount = 37.0
 			v.needs.feed(feed_amount)
-			v._last_food_name = "comida de casa"
-			v._last_food_icon = "🏠"
-			v._last_food_id = "home_food"
+			v.last_food_name = "comida de casa"
+			v.last_food_icon = "🏠"
+			v.last_food_id = "home_food"
 			v.needs.register_meal("home_food")
 			v.state_timer = 2.5
 			return EatingState.new(v)
 	
 	if (v.home_ref == null) or _home_type == "camp":
-		var fm = v._fm
+		var fm = v.fm
 		if fm and fm.has_method("villager_eat"):
 			v.set_meta("hunger_before_eating", v.needs.hunger)
 			var result: Dictionary = fm.villager_eat(v)
 			if result.get("success", false):
-				v._last_food_name = result.get("food_name", "comida")
-				v._last_food_icon = result.get("food_icon", "🍖")
-				v._last_food_id = result.get("food_id", "generic")
+				v.last_food_name = result.get("food_name", "comida")
+				v.last_food_icon = result.get("food_icon", "🍖")
+				v.last_food_id = result.get("food_id", "generic")
 				v.state_timer = 2.5
 				return EatingState.new(v)
 	
@@ -72,15 +72,15 @@ func try_eat() -> VillagerState:
 	return null
 
 func consume_food() -> void:
-	"""Fallback: comida genérica (para EatingState cuando _last_food_name está vacío)."""
+	"""Fallback: comida genérica (para EatingState cuando last_food_name está vacío)."""
 	var feed_amount: float = 30.0
 	if v.needs.villager_trait == VillagerNeeds3D.Trait.GLUTTON:
 		feed_amount = 45.0
 	v.needs.feed(feed_amount)
 	v.needs.register_meal("generic")
-	v._last_food_name = "provisiones"
-	v._last_food_icon = "🍖"
-	v._last_food_id = "generic"
+	v.last_food_name = "provisiones"
+	v.last_food_icon = "🍖"
+	v.last_food_id = "generic"
 
 func try_reserve_home_ration() -> bool:
 	if (v.home_ref == null): return false

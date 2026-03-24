@@ -257,7 +257,7 @@ func _snap_to_road_edge(pos: Vector3) -> Vector3:
 	var best_dist: float = PLOT_ROAD_SNAP_DIST
 	var best_road_pos: Vector3 = Vector3.ZERO
 	var best_tangent: Vector2 = Vector2.ZERO
-	var found: bool = false
+	var _found: bool = false
 	
 	for road in _road_placer.placed_roads:
 		var pts: Array = road.get("smooth_points", [])
@@ -281,9 +281,9 @@ func _snap_to_road_edge(pos: Vector3) -> Vector3:
 				best_dist = dist
 				best_road_pos = closest
 				best_tangent = seg / seg_len
-				found = true
+				_found = true
 	
-	if not found: return pos
+	if not _found: return pos
 	
 	var perp: Vector2 = Vector2(-best_tangent.y, best_tangent.x)
 	var to_pos: Vector2 = Vector2(pos.x - best_road_pos.x, pos.z - best_road_pos.z)

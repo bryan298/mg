@@ -14,18 +14,18 @@ func enter() -> void:
 func physics_update(_delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO
 	if villager.state_timer <= 0.0:
-		if villager._last_food_name == "":
+		if villager.last_food_name == "":
 			villager._consume_food()
-		if villager._last_food_name != "":
+		if villager.last_food_name != "":
 			var gm = villager._gm
 			if gm:
-				var msg: String = "%s %s comió %s" % [str(villager._last_food_icon), villager.villager_name, str(villager._last_food_name)]
+				var msg: String = "%s %s comió %s" % [str(villager.last_food_icon), villager.villager_name, str(villager.last_food_name)]
 				gm.game_notification.emit(msg, "info")
 				if OS.is_debug_build():
 					pass # print("[🍽️] %s (H:%.0f→%.0f)" % [msg, _hunger_before, villager.needs.hunger])
-		villager._last_food_name = ""
-		villager._last_food_icon = ""
-		villager._last_food_id = ""
+		villager.last_food_name = ""
+		villager.last_food_icon = ""
+		villager.last_food_id = ""
 		villager.state_timer = 1.0
 		return IdleState.new(villager)
 	return null

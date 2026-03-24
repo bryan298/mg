@@ -52,17 +52,17 @@ func physics_update(delta: float) -> VillagerState:
 					if bm_ref and bm_ref.has_method("has_well") and bm_ref.has_well():
 						drank_from_well = true
 				
-				var thirst_before: float = villager.needs.thirst
-				var source_str: String = "?"
+				var _thirst_before: float = villager.needs.thirst
+				var _source_str: String = "?"
 				if drank_from_home:
 					villager.needs.drink(95.0)
-					source_str = "casa (water stored)"
+					_source_str = "casa (water stored)"
 				elif drank_from_well:
 					villager.needs.drink(70.0)
-					source_str = "pozo (+70)"
+					_source_str = "pozo (+70)"
 				else:
 					villager.needs.drink(55.0)
-					source_str = "río (+55)"
+					_source_str = "río (+55)"
 				
 				if villager.AI_DEBUG:
 					pass # print("[💧 %s] Bebió de %s — T:%.0f→%.0f (at_home=%s)" % [

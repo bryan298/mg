@@ -1,7 +1,6 @@
 extends Node
 
 signal tree_harvested(tree_index: int, wood_type: String, logs: int, hardwood: int)
-signal tree_regrown(tree_index: int)
 
 enum WoodType {OAK, PINE, BIRCH}
 
@@ -119,7 +118,9 @@ func _initialize_tree_data() -> void:
 	_rebuild_tree_grid()
 	
 	if OS.is_debug_build():
-		var oaks: int = 0; var pines: int = 0; var birch: int = 0
+		var oaks: int = 0
+		var pines: int = 0
+		var birch: int = 0
 		for t in trees:
 			match t.wood_type:
 				WoodType.OAK: oaks += 1

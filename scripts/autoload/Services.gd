@@ -92,10 +92,10 @@ func refresh() -> void:
 	_initialized = true
 	
 	if OS.is_debug_build():
-		var found: int = 0
+		var _found: int = 0
 		for prop in ["building_manager", "villager_manager", "food_manager", 
 				"farm_manager", "world_generator", "game_manager"]:
-			if get(prop) != null: found += 1
+			if get(prop) != null: _found += 1
 
 func ensure_ready() -> void:
 	"""Garantizar que los servicios estén cacheados."""
