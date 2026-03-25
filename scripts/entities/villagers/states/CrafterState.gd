@@ -1,16 +1,22 @@
 class_name CrafterState
 extends VillagerState
-## Estado genérico de producción — reemplaza SawyerState, CharcoalBurnerState,
-## SmelterState y SmokerState.
+## Estado genérico de producción con sistema de abastecimiento (supply).
 ##
-## Lee la receta directamente del BuildingData del edificio asignado:
+## Lee la receta del BuildingData del edificio asignado:
 ##   recipe = {
 ##     "inputs":  [{ "type": "wood", "amount": 2, "sources": ["storehouse","camp"] }],
 ##     "output":  { "type": "planks", "amount": 3, "destinations": ["storehouse"] },
 ##     "craft_time": 5.0,
-##     "deliver_threshold": 6,   # unidades acumuladas antes de iniciar entrega
+##     "deliver_threshold": 6,
+##     "supply": { "wood": 10 },   # cuánto quiere tener localmente
 ##     "skill": "sawyer"
 ##   }
+##
+## Prioridades del aldeano:
+## 1) Entregar output si ≥ deliver_threshold
+## 2) Reabastecer si stored < supply (viajes múltiples hasta completar)
+## 3) Craftear continuamente mientras haya inputs para al menos 1 ciclo
+## 4) Si no hay nada en fuentes, esperar (idle)
 
 enum Phase {
 	SEARCH,           # Decidir qué buscar
@@ -45,6 +51,7 @@ var _output: Dictionary = {}          # shortcut a _recipe.output
 var _craft_time: float = 10.0
 var _deliver_threshold: int = 4
 var _skill: String = ""
+var _supply: Dictionary = {}          # supply targets per input type
 
 func is_schedule_protected() -> bool: return false
 func is_long_duration() -> bool: return true
@@ -52,7 +59,7 @@ func is_long_duration() -> bool: return true
 func get_state_name() -> String:
 	match phase:
 		Phase.SEARCH:           return "CRAFTER_SEARCH"
-		Phase.WALK_TO_SOURCE:   return "CRAFTER_FETCH"
+		Phase.WALK_TO_SOURCE:   return "CRAFTER_RESUPPLY"
 		Phase.PICKUP_INPUT:     return "CRAFTER_PICKUP"
 		Phase.WALK_TO_BUILDING: return "CRAFTER_RETURN"
 		Phase.DEPOSIT_INPUT:    return "CRAFTER_DEPOSIT"
@@ -128,6 +135,9 @@ func physics_update(delta: float) -> VillagerState:
 			villager.job = "idle"
 			return IdleState.new(villager)
 
+	# Actualizar supply_status del edificio cada frame
+	_update_supply_status()
+
 	match phase:
 		Phase.SEARCH:           return _phase_search()
 		Phase.WALK_TO_SOURCE:   return _phase_walk_to_source(delta)
@@ -141,9 +151,9 @@ func physics_update(delta: float) -> VillagerState:
 		Phase.IDLE:             return _phase_idle(delta)
 	return null
 
-# ── FASE 1: Decidir qué buscar ───────────────────────────────────────────
+# ── FASE 1: Decidir qué hacer ───────────────────────────────────────────
 func _phase_search() -> VillagerState:
-	# Prioridad 1: entregar output acumulado
+	# PRIORIDAD 1: entregar output acumulado
 	if _output_threshold_reached():
 		phase = Phase.PICKUP_OUTPUT
 		if villager.workplace_ref:
@@ -151,47 +161,59 @@ func _phase_search() -> VillagerState:
 		_log("Output ≥ threshold (%d) → recogiendo para entregar" % _deliver_threshold)
 		return null
 
-	# Prioridad 2: craftear si hay suficiente
+	# PRIORIDAD 2: reabastecer si stored < supply
+	var supply_idx: int = _first_undersupplied_input_idx()
+	if supply_idx >= 0:
+		_current_input_idx = supply_idx
+		var inp: Dictionary = _inputs[supply_idx]
+		var inp_type: String = inp.get("type", "")
+		var supply_target: int = _supply.get(inp_type, inp.get("amount", 1))
+		var current: int = villager.workplace_ref.stored.get(inp_type, 0)
+		var deficit: int = supply_target - current
+		_log("Supply: %s necesita %d más (tiene %d/%d)" % [inp_type, deficit, current, supply_target])
+
+		_target_source = _find_source_for(inp)
+		if _target_source != null:
+			villager._target_pos = _target_source.position
+			phase = Phase.WALK_TO_SOURCE
+			_walk_timer  = 0.0
+			_alert_sent  = false
+			_log("Fuente encontrada: %s a %.0fm" % [
+				_target_source.type,
+				villager.workplace_ref.position.distance_to(_target_source.position)])
+		else:
+			# Sin fuente disponible — ¿puede craftear con lo que tiene?
+			if _building_has_all_inputs():
+				_consume_inputs()
+				phase = Phase.CRAFTING
+				_craft_timer = 0.0
+				_log("Sin fuente pero hay inputs suficientes → crafteando")
+			else:
+				if not _alert_sent:
+					notify("⚙️ %s — sin %s disponible" % [villager.villager_name, inp_type], "warning")
+					_alert_sent = true
+					_log("⚠️ Sin %s en ninguna fuente" % inp_type)
+				phase = Phase.IDLE
+				_idle_timer = 0.0
+				if villager.workplace_ref:
+					villager._target_pos = villager.workplace_ref.position
+		return null
+
+	# PRIORIDAD 3: craftear si supply está lleno y hay inputs para un ciclo
 	if _building_has_all_inputs():
+		_consume_inputs()
 		phase = Phase.CRAFTING
 		_craft_timer = 0.0
 		if villager.workplace_ref:
 			villager._target_pos = villager.workplace_ref.position
-		_log("Edificio listo → crafteando")
+		_log("Supply completo, edificio listo → crafteando")
 		return null
 
-	# Prioridad 3: buscar el primer input faltante
-	var missing_idx: int = _first_missing_input_idx()
-	if missing_idx < 0:
-		# Inconsistencia — intentar craftear igual
-		phase = Phase.CRAFTING
-		_craft_timer = 0.0
-		return null
-
-	_current_input_idx = missing_idx
-	var inp: Dictionary = _inputs[missing_idx]
-	var inp_type: String = inp.get("type", "")
-	var inp_needed: int  = inp.get("amount", 1) - villager.workplace_ref.stored.get(inp_type, 0)
-	_log("Falta %d×%s → buscando fuente" % [maxf(inp_needed, 1), inp_type])
-
-	_target_source = _find_source_for(inp)
-	if _target_source != null:
-		villager._target_pos = _target_source.position
-		phase = Phase.WALK_TO_SOURCE
-		_walk_timer  = 0.0
-		_alert_sent  = false
-		_log("Fuente encontrada: %s a %.0fm" % [
-			_target_source.type,
-			villager.workplace_ref.position.distance_to(_target_source.position)])
-	else:
-		if not _alert_sent:
-			notify("⚙️ %s — sin %s disponible" % [villager.villager_name, inp_type], "warning")
-			_alert_sent = true
-			_log("⚠️ Sin %s en ninguna fuente" % inp_type)
-		phase = Phase.IDLE
-		_idle_timer = 0.0
-		if villager.workplace_ref:
-			villager._target_pos = villager.workplace_ref.position
+	# Sin supply pendiente y sin inputs — esperar
+	phase = Phase.IDLE
+	_idle_timer = 0.0
+	if villager.workplace_ref:
+		villager._target_pos = villager.workplace_ref.position
 	return null
 
 # ── FASE 2: Caminar a la fuente ──────────────────────────────────────────
@@ -210,7 +232,7 @@ func _phase_walk_to_source(delta: float) -> VillagerState:
 			phase = Phase.SEARCH)
 	return null
 
-# ── FASE 3: Recoger materia prima ────────────────────────────────────────
+# ── FASE 3: Recoger materia prima (hasta completar supply) ──────────────
 func _phase_pickup_input() -> VillagerState:
 	villager.velocity = Vector3.ZERO
 	if _target_source == null or not _target_source.active:
@@ -219,18 +241,26 @@ func _phase_pickup_input() -> VillagerState:
 
 	var inp:      Dictionary = _inputs[_current_input_idx]
 	var inp_type: String     = inp.get("type", "")
-	var needed:   int        = inp.get("amount", 1) - villager.workplace_ref.stored.get(inp_type, 0)
-	needed = maxi(needed, 0)
+
+	# Calcular cuánto necesita para completar el supply
+	var supply_target: int = _supply.get(inp_type, inp.get("amount", 1))
+	var current_stored: int = villager.workplace_ref.stored.get(inp_type, 0)
+	var deficit: int = maxi(supply_target - current_stored, 0)
+
+	# Si ya no hay déficit (otro worker lo cubrió), volver a SEARCH
+	if deficit <= 0:
+		phase = Phase.SEARCH
+		return null
 
 	var available: int = _target_source.stored.get(inp_type, 0)
-	var taken:     int = mini(needed, available)
+	var taken:     int = mini(mini(deficit, available), villager.max_carry)
 
 	if taken > 0:
 		_target_source.stored[inp_type] = available - taken
 		villager.inventory[inp_type] = villager.inventory.get(inp_type, 0) + taken
 		var gm = villager._gm
 		if gm: gm.recalc_resources()
-		_log("✔ Recogió %d×%s del %s" % [taken, inp_type, _target_source.type])
+		_log("✔ Recogió %d×%s del %s (deficit era %d)" % [taken, inp_type, _target_source.type, deficit])
 	else:
 		_log("✘ Sin %s disponible en %s" % [inp_type, _target_source.type])
 
@@ -263,13 +293,9 @@ func _phase_deposit_input() -> VillagerState:
 			villager.inventory.erase(t)
 			_log("Depositó %d×%s → edificio: %s" % [carried, t, _building_stored_str()])
 
-	if _building_has_all_inputs():
-		_consume_inputs()
-		phase = Phase.CRAFTING
-		_craft_timer = 0.0
-		_log("¡Listo! Crafteando (%.0fs)" % _craft_time)
-	else:
-		phase = Phase.SEARCH
+	# Después de depositar, volver a SEARCH para reevaluar prioridades
+	# (puede necesitar más supply trips, o puede empezar a craftear)
+	phase = Phase.SEARCH
 	return null
 
 # ── FASE 6: Craftear ─────────────────────────────────────────────────────
@@ -303,16 +329,20 @@ func _phase_craft(delta: float) -> VillagerState:
 		out_amount, out_type,
 		building.stored.get(out_type, 0) if building else 0])
 
+	# Después de producir: ¿entregar? ¿seguir crafteando? ¿reabastecer?
 	if _output_threshold_reached():
 		phase = Phase.PICKUP_OUTPUT
 		_log("Threshold alcanzado → recogiendo para entregar")
 	elif _building_has_all_inputs():
-		_craft_timer = 0.0
+		# Puede seguir produciendo sin ir al almacén
 		_consume_inputs()
-		_log("Continúa crafteando")
+		_craft_timer = 0.0
+		_log("Continúa crafteando (stock local suficiente)")
 	else:
+		# Se acabó el stock local → volver a evaluar (puede necesitar resupply)
 		_alert_sent = false
 		phase = Phase.SEARCH
+		_log("Stock local insuficiente → volviendo a SEARCH")
 	return null
 
 # ── FASE 7: Recoger output del edificio ──────────────────────────────────
@@ -331,8 +361,8 @@ func _phase_pickup_output() -> VillagerState:
 
 	var available: int = building.stored.get(out_type, 0)
 	if available > 0:
-		var to_take: int = available  # Llevar todo lo acumulado
-		building.stored[out_type] = 0
+		var to_take: int = mini(available, villager.max_carry)
+		building.stored[out_type] = available - to_take
 		villager.inventory[out_type] = villager.inventory.get(out_type, 0) + to_take
 		_log("📦 Recogió %d×%s del edificio" % [to_take, out_type])
 
@@ -449,6 +479,15 @@ func _load_recipe() -> void:
 	_craft_time         = float(data.get("craft_time",         10.0))
 	_deliver_threshold  = int(data.get("deliver_threshold",    4))
 	_skill              = data.get("skill",                    data.get("job_type", "crafter"))
+
+	# Cargar supply targets (nuevo)
+	_supply = data.get("supply", {}).duplicate()
+	# Si no hay supply definido, usar el amount de la receta como fallback
+	for inp: Dictionary in _inputs:
+		var t: String = inp.get("type", "")
+		if not _supply.has(t):
+			_supply[t] = inp.get("amount", 1)
+
 	_recipe             = data   # marca como cargada
 
 func _default_sources_for(res_type: String) -> Array:
@@ -474,14 +513,17 @@ func _building_has_all_inputs() -> bool:
 			return false
 	return true
 
-func _first_missing_input_idx() -> int:
-	if villager.workplace_ref == null: return 0
+func _first_undersupplied_input_idx() -> int:
+	"""Encuentra el primer input cuyo stored < supply target."""
+	if villager.workplace_ref == null: return -1
 	var s: Dictionary = villager.workplace_ref.stored
 	for i in range(_inputs.size()):
 		var inp: Dictionary = _inputs[i]
-		if s.get(inp.get("type", ""), 0) < inp.get("amount", 1):
+		var t: String = inp.get("type", "")
+		var supply_target: int = _supply.get(t, inp.get("amount", 1))
+		if s.get(t, 0) < supply_target:
 			return i
-	return -1  # -1 = todos disponibles
+	return -1  # -1 = todo está al supply level
 
 func _output_threshold_reached() -> bool:
 	if villager.workplace_ref == null: return false
@@ -506,9 +548,42 @@ func _consume_inputs() -> void:
 		log_parts.append("%d×%s" % [a, t])
 	_log("Consumió: %s" % ", ".join(log_parts))
 
+func _update_supply_status() -> void:
+	"""Actualizar el supply_status del edificio basado en niveles actuales."""
+	var building = villager.workplace_ref
+	if building == null: return
+
+	var s: Dictionary = building.stored
+	var all_full: bool = true
+	var any_has: bool = false
+
+	for inp: Dictionary in _inputs:
+		var t: String = inp.get("type", "")
+		var supply_target: int = _supply.get(t, inp.get("amount", 1))
+		var current: int = s.get(t, 0)
+		if current >= supply_target:
+			any_has = true
+		elif current >= inp.get("amount", 1):
+			any_has = true
+			all_full = false
+		elif current > 0:
+			any_has = true
+			all_full = false
+		else:
+			all_full = false
+
+	var status: String = "empty"
+	if all_full:
+		status = "full"
+	elif any_has:
+		status = "partial"
+
+	building.data["supply_status"] = status
+
 # ── Helpers: buscar edificios ────────────────────────────────────────────
 func _find_source_for(inp: Dictionary):
-	"""Encuentra el edificio más cercano con el recurso de entrada requerido."""
+	"""Encuentra el edificio más cercano con el recurso de entrada requerido.
+	Excluye el propio workplace para evitar loops."""
 	var bm = get_bm()
 	if not bm: return null
 
@@ -521,6 +596,7 @@ func _find_source_for(inp: Dictionary):
 
 	for b in bm.placed_buildings:
 		if not b.active: continue
+		if b == villager.workplace_ref: continue  # ¡No tomar de uno mismo!
 		if b.type not in sources: continue
 		if b.stored.get(inp_type, 0) <= 0: continue
 		var d: float = ref_pos.distance_to(b.position)
@@ -553,20 +629,18 @@ func _find_destination():
 	return best
 
 # ── Logger ───────────────────────────────────────────────────────────────
-func _log(_msg: String) -> void:
-	return  # DEV: desactivado — descomentar para debug de producción
-	#if not OS.is_debug_build(): return
-	#var _out_type: String = _output.get("type", "?")
-	#var building_name: String = ""
-	#if villager.workplace_ref:
-	#	building_name = villager.workplace_ref.data.get("name", villager.workplace_ref.type)
-	#print("[⚙️ %s] %s | %s | inv:%s | bld:%s" % [
-	#	building_name,
-	#	villager.villager_name,
-	#	_msg,
-	#	_inv_str(),
-	#	_building_stored_str()
-	#])
+func _log(msg: String) -> void:
+	if not OS.is_debug_build(): return
+	var building_name: String = ""
+	if villager.workplace_ref:
+		building_name = villager.workplace_ref.data.get("name", villager.workplace_ref.type)
+	print("[⚙️ %s] %s | %s | inv:%s | bld:%s | supply:%s" % [
+		building_name,
+		villager.villager_name,
+		msg,
+		_inv_str(),
+		_building_stored_str(),
+		_supply_str()])
 
 func _inv_str() -> String:
 	if villager.inventory.is_empty(): return "vacío"
@@ -586,3 +660,11 @@ func _building_stored_str() -> String:
 	if out_type != "":
 		relevant.append("→%s:%d" % [out_type, villager.workplace_ref.stored.get(out_type, 0)])
 	return "[%s]" % ", ".join(relevant)
+
+func _supply_str() -> String:
+	if _supply.is_empty(): return "sin-supply"
+	var parts: Array = []
+	for t in _supply:
+		var current: int = villager.workplace_ref.stored.get(t, 0) if villager.workplace_ref else 0
+		parts.append("%s:%d/%d" % [t, current, _supply[t]])
+	return "[%s]" % ", ".join(parts)

@@ -1151,13 +1151,25 @@ func _try_select() -> void:
 	if bm and bm.has_method("get_all_buildings"):
 		var buildings: Array = bm.get_all_buildings()
 		var best_bld = null
-		var best_bld_dist: float = 60.0
+		var best_bld_dist: float = 99999.0
 		for building in buildings:
 			var bld_pos: Vector3 = building.position
 			if camera.is_position_behind(bld_pos): continue
+			
 			var screen: Vector2 = camera.unproject_position(bld_pos + Vector3(0, 1.5, 0))
 			var d: float = screen.distance_to(mouse_pos)
-			if d < best_bld_dist:
+			
+			var max_dist: float = 60.0
+			if building.type == "camp":
+				max_dist = 140.0
+				if not camera.is_position_behind(bld_pos + Vector3(-3.0, 1.5, 0)):
+					var d_tent: float = camera.unproject_position(bld_pos + Vector3(-3.0, 1.5, 0)).distance_to(mouse_pos)
+					d = minf(d, d_tent)
+				if not camera.is_position_behind(bld_pos + Vector3(1.5, 0.5, 1.5)):
+					var d_fire: float = camera.unproject_position(bld_pos + Vector3(1.5, 0.5, 1.5)).distance_to(mouse_pos)
+					d = minf(d, d_fire)
+			
+			if d < max_dist and d < best_bld_dist:
 				best_bld = building
 				best_bld_dist = d
 		if best_bld != null:

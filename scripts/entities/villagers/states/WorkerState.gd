@@ -261,11 +261,19 @@ func _phase_action(delta: float) -> VillagerState:
 		return null
 	
 	var key: String = _get_resource_key()
-	villager.inventory[key] = villager.inventory.get(key, 0) + amount
+	var current_total: int = villager.inventory.get(key, 0)
+	var can_take: int = maxi(villager.max_carry - current_total, 0)
+	var actual_amount: int = mini(amount, can_take)
+	if actual_amount > 0:
+		villager.inventory[key] = current_total + actual_amount
 	
 	var extras: Dictionary = result.get("extras", {})
 	for e_key in extras:
-		villager.inventory[e_key] = villager.inventory.get(e_key, 0) + extras[e_key]
+		var e_current: int = villager.inventory.get(e_key, 0)
+		var e_can: int = maxi(villager.max_carry - e_current, 0)
+		var e_actual: int = mini(extras[e_key], e_can)
+		if e_actual > 0:
+			villager.inventory[e_key] = e_current + e_actual
 	
 	var skill: String = _get_skill_id()
 	if skill != "":

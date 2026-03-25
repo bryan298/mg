@@ -70,7 +70,7 @@ func get_skill_level(skill_name: String) -> int:
 var needs = VillagerNeedsCpp.new()
 
 var inventory: Dictionary = {}
-var max_carry: int = 10
+var max_carry: int = 5
 
 var _eat_cooldown: float = 0.0
 var _drink_cooldown: float = 0.0

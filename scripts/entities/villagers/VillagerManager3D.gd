@@ -25,7 +25,7 @@ var _performance_mode: bool = false
 
 var _villager_mm: Node = null
 
-const INITIAL_VILLAGERS: int = 10
+const INITIAL_VILLAGERS: int = 3
 const NAMES: Array[String] = [
 	"Aldric", "Brunhild", "Conrad", "Dagmar", "Erika",
 	"Falk", "Greta", "Hans", "Ingrid", "Klaus",

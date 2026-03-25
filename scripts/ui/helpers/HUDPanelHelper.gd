@@ -234,6 +234,27 @@ func _build_other_status(parts: Array[String], building, data: Dictionary) -> vo
 						var max_cap: int = storage_data.get(res, 99)
 						parts.append("%s %s: %d/%d" % [ico, RESOURCE_NAMES.get(res, res), stored[res], max_cap])
 	
+	# ── Supply status para edificios de producción ────────────────────
+	var supply_data: Dictionary = data.get("supply", {})
+	if not supply_data.is_empty():
+		var supply_status: String = data.get("supply_status", "empty")
+		var status_icon: String = "🔴"
+		var status_text: String = "VACÍO"
+		if supply_status == "full":
+			status_icon = "🟢"
+			status_text = "COMPLETO"
+		elif supply_status == "partial":
+			status_icon = "🟡"
+			status_text = "PARCIAL"
+		parts.append("")
+		parts.append("%s Abastecimiento: %s" % [status_icon, status_text])
+		for res_key in supply_data:
+			var target: int = supply_data[res_key]
+			var current: int = stored.get(res_key, 0)
+			var ico: String = RESOURCE_EMOJI.get(res_key, "📦")
+			var res_name: String = RESOURCE_NAMES.get(res_key, res_key)
+			parts.append("   %s %s: %d/%d" % [ico, res_name, current, target])
+	
 	if data.has("work_radius"):
 		var radius: float = data.get("work_radius", 25.0)
 		parts.append("")

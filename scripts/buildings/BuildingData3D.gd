@@ -96,8 +96,8 @@ const CATALOG: Dictionary = {
 		"color": Color(0.55, 0.42, 0.22), "workers": 1, "max_workers": 2, "max_count": 2,
 		"job_type": "sawyer", "skill": "sawyer",
 		"input": {"wood": 2}, "output": {"planks": 3}, "craft_time": 5.0,
-		"deliver_threshold": 9,   # ~3 batches antes de llevar al almacén
-		# wood viene del storehouse (default), planks van al storehouse (default)
+		"deliver_threshold": 9,
+		"supply": {"wood": 10},  # stock local deseado antes de producir
 	},
 	"charcoal_kiln": {
 		"name": "Horno de Carbón", "icon": "🔥", "cost": {"wood": 12, "stone": 8},
@@ -105,7 +105,8 @@ const CATALOG: Dictionary = {
 		"color": Color(0.3, 0.28, 0.25), "workers": 1, "max_workers": 2, "max_count": 2,
 		"job_type": "charcoal_burner", "skill": "charcoal_burner",
 		"input": {"wood": 3}, "output": {"charcoal": 1}, "craft_time": 15.0,
-		"deliver_threshold": 4,   # llevar al storehouse cada 4 carbones
+		"deliver_threshold": 4,
+		"supply": {"wood": 15},
 	},
 	"smokehouse": {
 		"name": "Ahumadero", "icon": "🥓", "cost": {"wood": 14, "stone": 8},
@@ -113,9 +114,8 @@ const CATALOG: Dictionary = {
 		"color": Color(0.35, 0.22, 0.15), "workers": 1, "max_workers": 2, "max_count": 2,
 		"job_type": "smoker", "skill": "smoker",
 		"input": {"raw_meat": 2, "charcoal": 1}, "output": {"smoked_meat": 2}, "craft_time": 20.0,
-		"deliver_threshold": 4,   # entregar al granero cada 4 smoked_meat
-		# raw_meat desde granary/camp (default comida), charcoal desde storehouse (default materia)
-		# smoked_meat entregada en granary/camp (default comida)
+		"deliver_threshold": 4,
+		"supply": {"raw_meat": 8, "charcoal": 6},
 	},
 	"smelter": {
 		"name": "Fundición", "icon": "🫕", "cost": {"stone": 20, "wood": 10},
@@ -123,7 +123,8 @@ const CATALOG: Dictionary = {
 		"color": Color(0.5, 0.3, 0.2), "workers": 1, "max_workers": 2, "max_count": 2,
 		"job_type": "smelter_worker", "skill": "smelter_worker",
 		"input": {"iron_ore": 2, "charcoal": 1}, "output": {"iron_ingot": 1}, "craft_time": 8.0,
-		"deliver_threshold": 4,   # llevar lingotes al storehouse cada 4
+		"deliver_threshold": 4,
+		"supply": {"iron_ore": 8, "charcoal": 6},
 	},
 	"blacksmith": {
 		"name": "Herrería", "icon": "⚒️", "cost": {"stone": 25, "wood": 15, "planks": 10},
@@ -131,9 +132,8 @@ const CATALOG: Dictionary = {
 		"color": Color(0.3, 0.25, 0.22), "workers": 1, "max_workers": 2, "max_count": 2,
 		"job_type": "blacksmith", "skill": "blacksmith",
 		"input": {"iron_ingot": 2, "charcoal": 1}, "output": {"tools": 1}, "craft_time": 12.0,
-		"deliver_threshold": 4,   # llevar herramientas al storehouse cada 4
-		# iron_ingot y charcoal vienen del storehouse (default materia industrial)
-		# tools entregadas al storehouse
+		"deliver_threshold": 4,
+		"supply": {"iron_ingot": 8, "charcoal": 6},
 	},
 	"hunter_hut": {
 		"name": "Cabaña del Cazador", "icon": "🏹", "cost": {"wood": 12, "stone": 4},

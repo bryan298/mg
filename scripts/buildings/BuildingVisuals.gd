@@ -13,6 +13,8 @@ const MODEL_PALISADE: String = "res://assets/buildings/palisade.glb"
 const MODEL_PALISADE_DESTROYED: String = "res://assets/buildings/palisade_destroyed.glb"
 const MODEL_PALISADE_POST: String = "res://assets/buildings/palisade_post.glb"
 const MODEL_PALISADE_GATE: String = "res://assets/buildings/palisade_gate.glb"
+const MODEL_CAMP_TENT: String = "res://assets/kenney/tent_detailedOpen.glb"
+const MODEL_CAMP_FIRE: String = "res://assets/kenney/campfire_stones.glb"
 
 static func create_building_visual(btype: String, pos: Vector3, data: Dictionary) -> Node3D:
 	var root := Node3D.new()
@@ -81,6 +83,8 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 			make_blacksmith(root)
 		"hunter_hut":
 			make_hunter_hut(root)
+		"camp":
+			_make_camp_visual(root)
 		_:
 			make_house(root, data.get("color", Color(0.5, 0.5, 0.5)))
 	
@@ -970,3 +974,74 @@ static func make_hunter_hut(parent: Node3D) -> void:
 	bow.rotation.z = 0.2
 	bow.material_override = _cached_mat(Color(0.30, 0.20, 0.10))
 	parent.add_child(bow)
+
+static func _make_camp_visual(parent: Node3D) -> void:
+	"""Campamento inicial: tienda Kenney + fogata Kenney + partículas de fuego."""
+	# Tienda (escalada grande para que se vea como campamento principal)
+	_try_load_model(parent, MODEL_CAMP_TENT, 2.5)
+	var tent: Node3D = null
+	for child in parent.get_children():
+		tent = child
+	if tent:
+		tent.position = Vector3(-3.0, 0, 0)
+		tent.rotation.y = PI * 0.25
+	
+	# Fogata
+	var fire_container := Node3D.new()
+	fire_container.name = "Campfire"
+	fire_container.position = Vector3(1.5, 0, 1.5)
+	parent.add_child(fire_container)
+	_try_load_model(fire_container, MODEL_CAMP_FIRE, 2.0)
+	
+	# Partículas de fuego
+	var particles := GPUParticles3D.new()
+	particles.name = "FireParticles"
+	particles.amount = 30
+	particles.lifetime = 1.2
+	particles.emitting = true
+	particles.position = Vector3(0, 0.4, 0)
+	particles.visibility_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 4, 4))
+	
+	var mat := ParticleProcessMaterial.new()
+	mat.direction = Vector3(0, 1, 0)
+	mat.spread = 15.0
+	mat.initial_velocity_min = 0.5
+	mat.initial_velocity_max = 1.2
+	mat.gravity = Vector3(0, -0.5, 0)
+	mat.damping_min = 2.0
+	mat.damping_max = 4.0
+	mat.scale_min = 0.15
+	mat.scale_max = 0.35
+	
+	var grad := GradientTexture1D.new()
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.9, 0.2, 0.9))
+	g.add_point(0.3, Color(1.0, 0.5, 0.1, 0.8))
+	g.add_point(0.7, Color(0.8, 0.2, 0.05, 0.5))
+	g.set_color(1, Color(0.3, 0.1, 0.05, 0.0))
+	grad.gradient = g
+	mat.color_ramp = grad
+	
+	particles.process_material = mat
+	
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.3, 0.3)
+	var quad_mat := StandardMaterial3D.new()
+	quad_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	quad_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	quad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	quad_mat.vertex_color_use_as_albedo = true
+	quad.material = quad_mat
+	particles.draw_pass_1 = quad
+	fire_container.add_child(particles)
+	
+	# Luz cálida
+	var light := OmniLight3D.new()
+	light.name = "FireLight"
+	light.position = Vector3(0, 1.0, 0)
+	light.light_color = Color(1.0, 0.7, 0.3)
+	light.light_energy = 2.0
+	light.omni_range = 8.0
+	light.omni_attenuation = 1.5
+	light.shadow_enabled = false
+	fire_container.add_child(light)

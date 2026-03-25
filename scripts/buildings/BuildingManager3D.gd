@@ -74,6 +74,11 @@ func _register_camp(pos: Vector3) -> void:
 	building.data = bdata
 	building.active = true
 	building.stored = {"wood": 0, "stone": 0, "food": 0}
+	
+	var vis_node := BuildingVisuals.create_building_visual("camp", pos, bdata)
+	add_child(vis_node)
+	building.node = vis_node
+	
 	placed_buildings.append(building)
 	_index_add(building)
 	building_placed.emit(building)
