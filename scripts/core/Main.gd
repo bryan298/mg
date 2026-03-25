@@ -49,6 +49,15 @@ func _ready() -> void:
 			weather.name = "WeatherSystem"
 			add_child(weather)
 	
+	var season_vis = get_node_or_null("SeasonVisuals")
+	if not season_vis:
+		var SeasonVisScript = load("res://scripts/world/Atmosfera/SeasonVisuals.gd")
+		if SeasonVisScript:
+			season_vis = Node.new()
+			season_vis.set_script(SeasonVisScript)
+			season_vis.name = "SeasonVisuals"
+			add_child(season_vis)
+	
 	var bm = get_node_or_null("BuildingManager")
 	
 	if is_loading_save:
