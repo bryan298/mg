@@ -84,7 +84,13 @@ func _initialize() -> void:
 		push_warning("TreeDecoration: El nodo terreno no tiene get_cell_height()")
 		return
 
-	var actual_seed := vegetation_seed if vegetation_seed != 0 else randi()
+	var actual_seed := vegetation_seed
+	if actual_seed == 0:
+		# Derivar del master_seed del mundo para que sea determinista entre save/load
+		if _terrain and "master_seed" in _terrain:
+			actual_seed = _terrain.master_seed + 11111
+		else:
+			actual_seed = randi()
 	_base_seed_cache = actual_seed
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = actual_seed
@@ -137,11 +143,11 @@ func _process(_delta: float) -> void:
 
 	# Check if background thread finished generating any islands
 	_gen_mutex.lock()
-	var ready := _gen_ready.duplicate()
+	var completed := _gen_ready.duplicate()
 	_gen_ready.clear()
 	_gen_mutex.unlock()
 
-	for island_id in ready:
+	for island_id in completed:
 		if not _loaded_islands.has(island_id):
 			_load_island_visuals(island_id)
 

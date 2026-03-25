@@ -553,19 +553,20 @@ func _find_destination():
 	return best
 
 # ── Logger ───────────────────────────────────────────────────────────────
-func _log(msg: String) -> void:
-	if not OS.is_debug_build(): return
-	var _out_type: String = _output.get("type", "?")
-	var building_name: String = ""
-	if villager.workplace_ref:
-		building_name = villager.workplace_ref.data.get("name", villager.workplace_ref.type)
-	print("[⚙️ %s] %s | %s | inv:%s | bld:%s" % [
-		building_name,
-		villager.villager_name,
-		msg,
-		_inv_str(),
-		_building_stored_str()
-	])
+func _log(_msg: String) -> void:
+	return  # DEV: desactivado — descomentar para debug de producción
+	#if not OS.is_debug_build(): return
+	#var _out_type: String = _output.get("type", "?")
+	#var building_name: String = ""
+	#if villager.workplace_ref:
+	#	building_name = villager.workplace_ref.data.get("name", villager.workplace_ref.type)
+	#print("[⚙️ %s] %s | %s | inv:%s | bld:%s" % [
+	#	building_name,
+	#	villager.villager_name,
+	#	_msg,
+	#	_inv_str(),
+	#	_building_stored_str()
+	#])
 
 func _inv_str() -> String:
 	if villager.inventory.is_empty(): return "vacío"

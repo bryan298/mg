@@ -130,7 +130,7 @@ var _tracker: Node = null
 func _ready() -> void:
 	var svc = get_node_or_null("/root/Services")
 	if svc:
-		svc.inject(self)
+		svc.inject(self )
 	else:
 		_gm = get_node_or_null("/root/GameManager3D")
 		_tracker = get_node_or_null("/root/EntityTracker")
@@ -152,12 +152,12 @@ func _ready() -> void:
 	_nav_agent.radius = 0.5
 	add_child(_nav_agent)
 	
-	_food = VillagerFood.new(self)
-	_work = VillagerWork.new(self)
-	_visual = VillagerVisual.new(self)
-	_decision = VillagerDecision.new(self)
-	_combat = VillagerCombat.new(self)
-	_movement = VillagerMovement.new(self)
+	_food = VillagerFood.new(self )
+	_work = VillagerWork.new(self )
+	_visual = VillagerVisual.new(self )
+	_decision = VillagerDecision.new(self )
+	_combat = VillagerCombat.new(self )
+	_movement = VillagerMovement.new(self )
 	
 	var traits = VillagerNeeds3D.Trait.values()
 	needs.villager_trait = traits[randi() % traits.size()]
@@ -306,12 +306,12 @@ func _check_schedule() -> void:
 	if state in [State.WATCHMAN_CLIMBING, State.WATCHMAN_GUARDING]:
 		if needs.hunger < 25.0 or needs.thirst < 25.0:
 			_target_pos = home_pos
-			_change_state(WalkingHomeState.new(self))
+			_change_state(WalkingHomeState.new(self ))
 			return
 		if workplace_ref != null and not workplace_ref.is_empty():
 			if not workplace_ref.night_guard and is_work_done_time():
 				_target_pos = home_pos
-				_change_state(WalkingHomeState.new(self))
+				_change_state(WalkingHomeState.new(self ))
 		return
 	
 	# El inventario, waypoints, y fase se preservan intactos.
@@ -353,12 +353,12 @@ func _check_schedule() -> void:
 	if not is_night_guard:
 		if home_ref == null:
 			if is_bed_time():
-				_change_state(HomelessRestingState.new(self))
+				_change_state(HomelessRestingState.new(self ))
 		elif is_work_done_time():
 			var dist_home = global_position.distance_to(home_pos)
 			if is_bed_time() or dist_home > 15.0:
 				_target_pos = home_pos
-				_change_state(WalkingHomeState.new(self))
+				_change_state(WalkingHomeState.new(self ))
 
 func is_bed_time() -> bool:
 	var gm_ref = _gm
@@ -647,23 +647,23 @@ func deserialize(data: Dictionary) -> void:
 			var building = _bm.placed_buildings[home_idx]
 			home_ref = building
 			if self not in building.occupants:
-				building.occupants.append(self)
+				building.occupants.append(self )
 	
 	if job != "idle":
 		_reconnect_workplace()
 	
 	var saved_state_name: String = data.get("state", "IDLE")
 	if saved_state_name == "SLEEPING":
-		_change_state(SleepingState.new(self))
+		_change_state(SleepingState.new(self ))
 	elif saved_state_name == "RESTING_SIT":
-		_change_state(RestingSitState.new(self))
+		_change_state(RestingSitState.new(self ))
 	elif saved_state_name in ["MILITIA_RALLYING", "MILITIA_PATROLLING", "MILITIA_ENGAGING",
 			"MILITIA_FIGHTING", "MILITIA_RETREATING"] and is_militia:
 		var rally: Vector3 = _camp_pos
-		_change_state(MilitiaState.new(self, rally, weapon, armor))
+		_change_state(MilitiaState.new(self , rally, weapon, armor))
 	elif saved_state_name in ["WATCHMAN_CLIMBING", "WATCHMAN_GUARDING"] and job == "watchman":
 		if workplace_ref != null and workplace_ref.active:
-			_change_state(WatchmanState.new(self))
+			_change_state(WatchmanState.new(self ))
 	
 	if _visual:
 		_build_visual()

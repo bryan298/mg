@@ -54,8 +54,39 @@ func initialize() -> void:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
 	
 	if _world:
-		for i in range(8):
+		# Esperar activamente hasta que TreeDecoration tenga MultiMeshes creados
+		var max_wait: int = 120  # ~2 segundos máximo
+		var found: bool = false
+		for _i in range(max_wait):
 			await get_tree().process_frame
+			var main_scene = get_tree().current_scene
+			if main_scene:
+				var tree_dec = main_scene.find_child("TreeDecoration", true, false)
+				if tree_dec:
+					var has_mm: bool = false
+					for c in tree_dec.get_children():
+						if c is MultiMeshInstance3D and c.multimesh and c.multimesh.instance_count > 0:
+							has_mm = true
+							break
+					if has_mm:
+						found = true
+						if OS.is_debug_build():
+							print("[Árboles] ✅ TreeDecoration listo (frame %d)" % _i)
+						break
+			# También verificar Forest
+			var forest = _world.get_node_or_null("Forest")
+			if forest:
+				for c in forest.get_children():
+					if c is MultiMeshInstance3D and c.multimesh and c.multimesh.instance_count > 0:
+						found = true
+						break
+				if found:
+					if OS.is_debug_build():
+						print("[Árboles] ✅ Forest listo (frame %d)" % _i)
+					break
+		
+		if not found and OS.is_debug_build():
+			print("[Árboles] ⚠️ Timeout esperando MultiMeshes (%d frames)" % max_wait)
 		_initialize_tree_data()
 
 func _load_stump_assets() -> void:
@@ -81,7 +112,7 @@ func _initialize_tree_data() -> void:
 			
 	if multimeshes.is_empty():
 		if OS.is_debug_build():
-			pass # print("[Árboles] ⚠️ No se encontró Forest ni TreeDecoration con MultiMeshes")
+			print("[Árboles] ⚠️ No se encontró Forest ni TreeDecoration con MultiMeshes")
 		return
 	
 	for child in multimeshes:
@@ -93,10 +124,14 @@ func _initialize_tree_data() -> void:
 			
 			var scale: float = xform.basis.x.length()
 			
+			# Detectar tipo de madera por nombre del MultiMesh
+			# Nombres viejos: "Pines", "Trees"
+			# Nombres nuevos: "I0_P_S" (Pine Small), "I0_T_M" (Tree Medium), etc.
 			var wood_type: WoodType
-			if "Pines" in child.name:
+			var n: String = child.name
+			if "Pines" in n or "_P_" in n:
 				wood_type = WoodType.PINE
-			elif "Trees" in child.name:
+			elif "Trees" in n or "_T_" in n:
 				wood_type = WoodType.OAK if randf() > 0.3 else WoodType.BIRCH
 			else:
 				wood_type = [WoodType.OAK, WoodType.PINE, WoodType.BIRCH][randi() % 3]

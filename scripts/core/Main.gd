@@ -34,9 +34,7 @@ func _ready() -> void:
 	
 	if has_node("/root/Services"):
 		Services.refresh()
-	var tm = get_node_or_null("TreeManager")
-	if tm and tm.has_method("initialize"):
-		tm.initialize()
+	# TreeManager se inicializa más abajo, DESPUÉS de generate_deferred_flora()
 	var bpm = get_node_or_null("BerryPatchManager")
 	if bpm and bpm.has_method("initialize"):
 		bpm.initialize()
@@ -126,6 +124,11 @@ func _ready() -> void:
 	
 	if world_generator and world_generator.has_method("generate_deferred_flora"):
 		world_generator.generate_deferred_flora()
+	
+	# TreeManager DEBE inicializarse DESPUÉS de que TreeDecoration cree los MultiMeshes
+	var tm = get_node_or_null("TreeManager")
+	if tm and tm.has_method("initialize"):
+		tm.initialize()
 
 func _reset_global_resources() -> void:
 	"""Todo en cero — los recursos están en pilas en el suelo."""
@@ -161,7 +164,7 @@ func _spawn_starting_piles() -> void:
 	
 	if OS.is_debug_build():
 		print("[Main] 📦 DEBUG: Pilas Prueba 10+11 — 🪵150 🪨150 🍖🍞100 | 6 aldeanos")
-		_debug_test_smokehouse()
+		# _debug_test_smokehouse()  # DEV: desactivado
 
 func create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> void:
 	"""Crear una pila de recursos visible en el mundo. Usado por Main y SaveManager."""

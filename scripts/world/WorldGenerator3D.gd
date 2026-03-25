@@ -1,6 +1,6 @@
 extends Node3D
 
-@export var world_size: int = 600
+@export var world_size: int = 500  # DEV: 2 islas (producción: 600 con 5 islas)
 @export var render_distance: float = 180.0
 
 @export_group("Terreno")
@@ -93,7 +93,7 @@ func generate_world() -> void:
 
 	await _emit_progress("Generando islas...", 0.03)
 	_island_gen = _IslandGeneratorClass.new()
-	_island_gen.generate(master_seed, 5)
+	_island_gen.generate(master_seed, 2)  # DEV: 2 islas (producción: 5)
 
 	await _emit_progress("Configurando ruido...", 0.05)
 	_setup_noise()

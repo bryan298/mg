@@ -72,7 +72,12 @@ func _initialize() -> void:
 		push_warning("GrassDecoration: El terreno no tiene get_cell_height()")
 		return
 
-	var actual_seed := grass_seed if grass_seed != 0 else randi()
+	var actual_seed := grass_seed
+	if actual_seed == 0:
+		if _terrain and "master_seed" in _terrain:
+			actual_seed = _terrain.master_seed + 22222
+		else:
+			actual_seed = randi()
 	_base_seed_cache = actual_seed
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = actual_seed
@@ -100,11 +105,11 @@ func _process(_delta: float) -> void:
 		_update_streaming()
 
 	_gen_mutex.lock()
-	var ready := _gen_ready.duplicate()
+	var completed := _gen_ready.duplicate()
 	_gen_ready.clear()
 	_gen_mutex.unlock()
 
-	for island_id in ready:
+	for island_id in completed:
 		if not _loaded_islands.has(island_id):
 			_load_island_visuals(island_id)
 

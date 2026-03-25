@@ -112,15 +112,15 @@ func inject(target: Node, mapping: Dictionary = {}) -> void:
 	var default_mapping: Dictionary = {
 		"_gm": "game_manager",
 		"_vm": "villager_manager",
-		"_fm": "food_manager",
-		"_tm": "tree_manager",
-		"_rm": "rock_manager",
+		"fm": "food_manager",
+		"tm": "tree_manager",
+		"rm": "rock_manager",
 		"_bm": "building_manager",
-		"_bpm": "berry_patch_manager",
+		"bpm": "berry_patch_manager",
 		"_ws": "weather_system",
 		"_world": "world_generator",
 		"_tracker": "entity_tracker",
-		"_road_placer": "road_placement",
+		"road_placer": "road_placement",
 	}
 	
 	var m: Dictionary = mapping if not mapping.is_empty() else default_mapping
@@ -140,10 +140,10 @@ func inject(target: Node, mapping: Dictionary = {}) -> void:
 	var main = target.get_node_or_null("/root/Main")
 	if main:
 		var main_fallbacks: Dictionary = {
-			"_vm": "VillagerManager", "_fm": "FoodManager",
-			"_tm": "TreeManager", "_rm": "RockManager",
-			"_bm": "BuildingManager", "_bpm": "BerryPatchManager",
-			"_road_placer": "RoadPlacement",
+			"_vm": "VillagerManager", "fm": "FoodManager",
+			"tm": "TreeManager", "rm": "RockManager",
+			"_bm": "BuildingManager", "bpm": "BerryPatchManager",
+			"road_placer": "RoadPlacement",
 		}
 		for prop in main_fallbacks:
 			if prop in target and target.get(prop) == null:
