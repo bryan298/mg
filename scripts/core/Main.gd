@@ -61,8 +61,6 @@ func _ready() -> void:
 		if slot >= 0:
 			await get_tree().process_frame
 			await sm.load_game(slot)
-		else:
-			pass
 	else:
 		if bm and bm.has_method("initialize"):
 			bm.initialize()

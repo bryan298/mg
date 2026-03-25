@@ -1,4 +1,3 @@
-@warning_ignore_start("int_as_enum_without_cast")
 class_name ForagerState
 extends WorkerState
 
@@ -112,7 +111,8 @@ func _phase_walk(delta: float) -> VillagerState:
 	
 	if arrived_berry:
 		phase = Phase.ACTION
-		villager.state = _get_action_enum()
+		villager.state = (_get_action_enum()) as Villager3D.State
+
 		_gather_timer = 0.0
 	return null
 

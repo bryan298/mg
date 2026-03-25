@@ -13,8 +13,6 @@ func _init(villager: Villager3D) -> void:
 
 func decide_action() -> void:
 	if not v.is_alive: return
-	if v.AI_DEBUG:
-		var _trait_name: String = VillagerNeeds3D.Trait.keys()[v.needs.villager_trait] if v.needs.villager_trait < VillagerNeeds3D.Trait.size() else "?"
 	var gm = v._gm
 	if gm:
 		var is_night_guard: bool = v.job == "watchman" and v.workplace_ref != null and v.workplace_ref.night_guard

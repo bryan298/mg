@@ -293,9 +293,6 @@ func _build_speed_buttons() -> void:
 
 func _build_construction_buttons() -> void:
 	"""Menú de construcción estilo Manor Lords con categorías."""
-	@warning_ignore("unused_variable")
-	var BD = preload("res://scripts/buildings/BuildingData3D.gd")
-	
 	var categories: Array = [
 		{"id": "housing", "icon": "🏠", "name": "Vivienda", "types": ["hut", "house", "stone_house"]},
 		{"id": "resources", "icon": "⛏️", "name": "Recursos", "types": ["lumberjack", "miner_hut", "forager", "well"]},

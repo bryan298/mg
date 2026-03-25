@@ -53,7 +53,8 @@ func enter() -> void:
 	
 	villager._target_pos = villager.workplace_ref.position
 	phase = Phase.CLIMBING
-	villager.state = villager.State.WATCHMAN_CLIMBING
+	villager.state = (villager.State.WATCHMAN_CLIMBING) as Villager3D.State
+
 	
 func exit() -> void:
 	_set_collision_enabled(true)
@@ -108,7 +109,8 @@ func _phase_climbing(delta: float) -> VillagerState:
 		_set_collision_enabled(false)
 		
 		phase = Phase.GUARDING
-		villager.state = villager.State.WATCHMAN_GUARDING
+		villager.state = (villager.State.WATCHMAN_GUARDING) as Villager3D.State
+
 		_scan_timer = 0.0
 		_attack_timer = ATTACK_COOLDOWN * 0.5
 		

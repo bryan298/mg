@@ -30,13 +30,6 @@ func enter() -> void:
 		villager.state_timer = 0.1
 		return
 	
-	if villager.AI_DEBUG:
-		var _needed_str: String = str(_site.resources_needed)
-		var _delivered_str: String = str(_site.resources_delivered)
-		var _reserved_str: String = str(_site.resources_reserved)
-		var _haulers_n: int = _site.haulers.size()
-		var _builders_n: int = _site.builders.size() if _site.has("builders") else 0
-	
 	if not villager.inventory.is_empty() and _site_needs_resources():
 		var needed: Dictionary = _site.resources_needed
 		var delivered: Dictionary = _site.resources_delivered
@@ -194,9 +187,6 @@ func physics_update(delta: float) -> VillagerState:
 				_bm.deliver_resource(_site, _carrying_res, _carry_amount)
 				if _bm.has_method("unreserve_resource"):
 					_bm.unreserve_resource(_site, _carrying_res, _carry_amount)
-				if villager.AI_DEBUG:
-					var _d = _site.resources_delivered
-					var _n = _site.resources_needed
 				var inv_count: int = villager.inventory.get(_carrying_res, 0)
 				if inv_count > 0:
 					villager.inventory[_carrying_res] = inv_count - _carry_amount

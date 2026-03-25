@@ -122,8 +122,6 @@ func _generate_navmesh() -> void:
 		if OS.is_debug_build():
 			print("[NavMesh] ✅ Generado: %d vértices, %d polígonos (%.0fms)" % [
 				vertices.size(), polygons.size(), elapsed])
-	else:
-		pass
 
 func invalidate_area(center: Vector3, radius: float) -> void:
 	"""Corta un agujero en el NavMesh borrando los polígonos bajo un nuevo edificio."""

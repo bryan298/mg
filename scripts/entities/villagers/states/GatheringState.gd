@@ -38,7 +38,8 @@ func physics_update(delta: float) -> VillagerState:
 			if villager._arrived():
 				if villager._has_ground_resources_nearby():
 					phase = Phase.PICKUP
-					villager.state = villager.State.GATHERING_PICKUP
+					villager.state = (villager.State.GATHERING_PICKUP) as Villager3D.State
+
 					villager.state_timer = 1.5
 				else:
 					villager.state_timer = 0.5
@@ -54,7 +55,8 @@ func physics_update(delta: float) -> VillagerState:
 					villager._target_pos = _find_deposit_target()
 					_walk_timer = 0.0
 					phase = Phase.RETURN
-					villager.state = villager.State.GATHERING_RETURN
+					villager.state = (villager.State.GATHERING_RETURN) as Villager3D.State
+
 				else:
 					villager.state_timer = 0.5
 					return IdleState.new(villager)

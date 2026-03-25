@@ -206,8 +206,8 @@ func _generate_heightmap() -> Array:
 
 func _compute_height(x: int, z: int) -> float:
 	var gs: int = grid_size
-	var nx := float(x) / float(gs)
-	var nz := float(z) / float(gs)
+	var _nx := float(x) / float(gs)
+	var _nz := float(z) / float(gs)
 
 	var wx := _warp_noise.get_noise_2d(float(x), float(z)) * 18.0
 	var wz := _warp_noise.get_noise_2d(float(x) + 500.0, float(z) + 500.0) * 18.0

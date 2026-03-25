@@ -73,10 +73,9 @@ func physics_update(delta: float) -> VillagerState:
 								phase = Phase.CARRYING
 								_timeout = 15.0
 								villager._target_pos = villager.home_pos
-								villager.state = villager.State.CARRYING_WATER
+								villager.state = (villager.State.CARRYING_WATER) as Villager3D.State
+
 								return null
-							else:
-								pass
 				elif not at_home and villager.home_ref == null:
 					pass
 				villager.state_timer = 1.0

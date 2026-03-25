@@ -30,8 +30,6 @@ func physics_update(_delta: float) -> VillagerState:
 				return IdleState.new(villager)
 	
 	if not villager.is_bed_time() and villager.needs.energy >= 50.0:
-		if villager.AI_DEBUG:
-			var _gm = villager._gm
 		villager.state_timer = 1.0
 		return IdleState.new(villager)
 	

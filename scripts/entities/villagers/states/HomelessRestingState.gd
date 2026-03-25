@@ -53,9 +53,6 @@ func enter() -> void:
 				"danger")
 
 func exit() -> void:
-	if villager.AI_DEBUG:
-		var gm = villager._gm
-		var _exit_hour: float = gm.hour if gm else 0.0
 	if villager._visual and villager._visual.has_method("set_sitting"):
 		villager._visual.set_sitting(false)
 	_remove_homeless_icon()

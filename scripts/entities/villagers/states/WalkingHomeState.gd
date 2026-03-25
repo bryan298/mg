@@ -16,8 +16,6 @@ func physics_update(delta: float) -> VillagerState:
 			return HomelessRestingState.new(villager)
 		
 		if villager.is_bed_time():
-			if villager.AI_DEBUG:
-				var _stored = villager.home_ref.stored
 			villager.state_timer = 8.0
 			return SleepingState.new(villager)
 		

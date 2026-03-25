@@ -195,8 +195,6 @@ func _phase_search() -> VillagerState:
 		villager._target_pos = water_pos
 		phase = Phase.WALK_TO_WATER
 		_walk_timer = 0.0
-		if villager.AI_DEBUG:
-			var _plot = farm_mgr._get_plot(_current_farm_idx, water_idx)
 		return null
 	
 	# PRIORIDAD 4: Arar
@@ -217,18 +215,11 @@ func _phase_search() -> VillagerState:
 		villager._target_pos = farm_mgr.get_plot_world_pos(_current_farm_idx, plant_idx)
 		phase = Phase.WALK_TO_PLOT
 		_walk_timer = 0.0
-		if villager.AI_DEBUG:
-			var selected: String = farm_mgr.farms[_current_farm_idx].selected_crop
-			var _seed_count: int = farm_mgr.seeds.get(selected, 0)
 		return null
 	
 	if not _alert_sent and farm_mgr.farms[_current_farm_idx].selected_crop == "":
 		_send_alert("🌾 Selecciona un cultivo para la granja")
 		_alert_sent = true
-	
-	if villager.AI_DEBUG and _search_fail_count == 0:
-		var selected: String = farm_mgr.farms[_current_farm_idx].selected_crop
-		var _seed_count: int = farm_mgr.seeds.get(selected, 0) if selected != "" else 0
 	
 	phase = Phase.IDLE_AT_HUT
 	_idle_timer = 0.0
@@ -291,10 +282,6 @@ func _phase_planting(delta: float) -> VillagerState:
 						var crop_icon: String = CropDatabase.get_crop_icon(selected)
 						gm.game_notification.emit(
 							"%s %s sembró %s" % [crop_icon, villager.villager_name, crop_name], "info")
-				else:
-					pass
-			else:
-				pass
 		phase = Phase.SEARCH
 	return null
 
@@ -332,8 +319,6 @@ func _phase_watering(delta: float) -> VillagerState:
 		if farm_mgr:
 			if _has_water:
 				farm_mgr.water_plot(_current_farm_idx, _current_plot_idx)
-				if villager.AI_DEBUG:
-					var _plot = farm_mgr._get_plot(_current_farm_idx, _current_plot_idx)
 			farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
 		_has_water = false
 		phase = Phase.SEARCH
@@ -371,8 +356,6 @@ func _phase_harvesting(delta: float) -> VillagerState:
 				villager._target_pos = _get_hut_pos()
 				phase = Phase.CARRY_TO_HUT
 				return null
-			else:
-				pass
 		phase = Phase.SEARCH
 	return null
 

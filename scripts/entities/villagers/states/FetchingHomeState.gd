@@ -82,13 +82,6 @@ func physics_update(delta: float) -> VillagerState:
 						_amount_carrying = taken
 						_phase = 1
 						villager._target_pos = _home_pos
-						if villager.AI_DEBUG:
-							var source_types: Array = []
-							if bm:
-								for b in bm.placed_buildings:
-									if not b.active: continue
-									if b.type in ["camp", "granary"] and b.type not in source_types:
-										source_types.append(b.type)
 					else:
 						villager.state_timer = 5.0
 						return IdleState.new(villager)

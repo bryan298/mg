@@ -1,4 +1,3 @@
-@warning_ignore_start("int_as_enum_without_cast")
 class_name Villager3D
 extends CharacterBody3D
 
@@ -386,9 +385,6 @@ func _change_state(new_state: VillagerState) -> void:
 	current_state = new_state
 	_state_time = 0.0
 	_is_resting_in_place = false
-	if AI_DEBUG:
-		var _new_name: String = new_state.get_state_name() if new_state else "NONE"
-		var _inv_str: String = str(inventory) if not inventory.is_empty() else ""
 	_road_waypoints.clear()
 	final_target = Vector3.ZERO
 	_movement._last_planned_target = Vector3.ZERO

@@ -60,7 +60,8 @@ func is_long_duration() -> bool: return true
 
 func enter() -> void:
 	phase = MilitiaPhase.RALLYING
-	villager.state = villager.State.MILITIA_RALLYING
+	villager.state = (villager.State.MILITIA_RALLYING) as Villager3D.State
+
 	villager._target_pos = rally_point
 	_scan_timer = 0.0
 	_attack_timer = 0.0
@@ -93,7 +94,8 @@ func physics_update(delta: float) -> VillagerState:
 	
 	if villager.needs.health < RETREAT_THRESHOLD and phase != MilitiaPhase.RETREATING:
 		phase = MilitiaPhase.RETREATING
-		villager.state = villager.State.MILITIA_RETREATING
+		villager.state = (villager.State.MILITIA_RETREATING) as Villager3D.State
+
 		villager._target_pos = villager._camp_pos
 		var gm = villager._gm
 		if gm:
@@ -120,7 +122,8 @@ func _update_rallying(delta: float) -> VillagerState:
 	
 	if villager._arrived():
 		phase = MilitiaPhase.PATROLLING
-		villager.state = villager.State.MILITIA_PATROLLING
+		villager.state = (villager.State.MILITIA_PATROLLING) as Villager3D.State
+
 		_patrol_timer = PATROL_WAIT
 		_pick_patrol_point()
 	
@@ -131,7 +134,8 @@ func _update_rallying(delta: float) -> VillagerState:
 		if enemy:
 			combat_target = enemy
 			phase = MilitiaPhase.ENGAGING
-			villager.state = villager.State.MILITIA_ENGAGING
+			villager.state = (villager.State.MILITIA_ENGAGING) as Villager3D.State
+
 			villager._target_pos = enemy.global_position
 	
 	return null
@@ -144,7 +148,8 @@ func _update_patrolling(delta: float) -> VillagerState:
 		if enemy:
 			combat_target = enemy
 			phase = MilitiaPhase.ENGAGING
-			villager.state = villager.State.MILITIA_ENGAGING
+			villager.state = (villager.State.MILITIA_ENGAGING) as Villager3D.State
+
 			villager._target_pos = enemy.global_position
 			return null
 	
@@ -170,7 +175,8 @@ func _update_engaging(delta: float) -> VillagerState:
 			combat_target = enemy
 		else:
 			phase = MilitiaPhase.PATROLLING
-			villager.state = villager.State.MILITIA_PATROLLING
+			villager.state = (villager.State.MILITIA_PATROLLING) as Villager3D.State
+
 			_pick_patrol_point()
 			return null
 	
@@ -182,7 +188,8 @@ func _update_engaging(delta: float) -> VillagerState:
 	var weapon_range: float = CombatData.get_weapon_range(_weapon_id)
 	if combat_target and villager.global_position.distance_to(combat_target.global_position) <= weapon_range:
 		phase = MilitiaPhase.FIGHTING
-		villager.state = villager.State.MILITIA_FIGHTING
+		villager.state = (villager.State.MILITIA_FIGHTING) as Villager3D.State
+
 		_attack_timer = 0.0
 	
 	return null
@@ -194,11 +201,13 @@ func _update_fighting(delta: float) -> VillagerState:
 		if enemy:
 			combat_target = enemy
 			phase = MilitiaPhase.ENGAGING
-			villager.state = villager.State.MILITIA_ENGAGING
+			villager.state = (villager.State.MILITIA_ENGAGING) as Villager3D.State
+
 			villager._target_pos = enemy.global_position
 		else:
 			phase = MilitiaPhase.PATROLLING
-			villager.state = villager.State.MILITIA_PATROLLING
+			villager.state = (villager.State.MILITIA_PATROLLING) as Villager3D.State
+
 			_pick_patrol_point()
 			var gm = villager._gm
 			if gm:
@@ -215,7 +224,8 @@ func _update_fighting(delta: float) -> VillagerState:
 	var dist: float = villager.global_position.distance_to(combat_target.global_position)
 	if dist > weapon_range * 1.3:
 		phase = MilitiaPhase.ENGAGING
-		villager.state = villager.State.MILITIA_ENGAGING
+		villager.state = (villager.State.MILITIA_ENGAGING) as Villager3D.State
+
 		villager._target_pos = combat_target.global_position
 		return null
 	
@@ -237,7 +247,8 @@ func _update_retreating(delta: float) -> VillagerState:
 	
 	if villager.needs.health > RETREAT_THRESHOLD + 20.0:
 		phase = MilitiaPhase.RALLYING
-		villager.state = villager.State.MILITIA_RALLYING
+		villager.state = (villager.State.MILITIA_RALLYING) as Villager3D.State
+
 		villager._target_pos = rally_point
 	
 	return null

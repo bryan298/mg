@@ -1,4 +1,3 @@
-@warning_ignore_start("int_as_enum_without_cast")
 class_name WorkerState
 extends VillagerState
 
@@ -145,7 +144,8 @@ func enter() -> void:
 	if villager.inventory.get(key, 0) > 0:
 		villager._target_pos = _get_hut_pos()
 		phase = Phase.CARRY_TO_HUT
-		villager.state = _get_return_enum()
+		villager.state = (_get_return_enum()) as Villager3D.State
+
 	else:
 		phase = Phase.SEARCH
 func exit() -> void:
@@ -217,13 +217,15 @@ func _phase_search() -> VillagerState:
 			_alert_sent = true
 		phase = Phase.IDLE_AT_HUT
 		villager._target_pos = _get_hut_pos()
-		villager.state = villager.State.IDLE
+		villager.state = (villager.State.IDLE) as Villager3D.State
+
 		return null
 	
 	if _search_resource():
 		phase = Phase.WALK
 		_walk_timer = 0.0
-		villager.state = _get_walk_enum()
+		villager.state = (_get_walk_enum()) as Villager3D.State
+
 		return null
 	
 	if not _alert_sent:
@@ -236,7 +238,7 @@ func _phase_walk(delta: float) -> VillagerState:
 	_walk_timer = walk_toward(delta, _walk_timer, _get_walk_timeout(),
 		func():
 			phase = Phase.ACTION
-			villager.state = _get_action_enum(),
+			villager.state = _get_action_enum() as Villager3D.State,
 		func():
 			villager.state_timer = 1.0
 			# timeout — el state actual retorna null; WorkerState volverá a SEARCH en la siguiente actualización
@@ -284,7 +286,8 @@ func _phase_action(delta: float) -> VillagerState:
 	
 	villager._target_pos = _get_hut_pos()
 	phase = Phase.CARRY_TO_HUT
-	villager.state = _get_return_enum()
+	villager.state = (_get_return_enum()) as Villager3D.State
+
 	return null
 
 func _phase_carry_to_hut(delta: float) -> VillagerState:
@@ -320,7 +323,8 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 					_send_alert(_get_no_storage_alert())
 					_alert_sent = true
 		phase = Phase.SEARCH
-		villager.state = _get_search_enum()
+		villager.state = (_get_search_enum()) as Villager3D.State
+
 	return null
 
 func _phase_carry_to_storage(delta: float) -> VillagerState:
@@ -353,14 +357,10 @@ func _phase_carry_to_storage(delta: float) -> VillagerState:
 					pass
 				_send_alert("⚠️ Almacenamiento lleno — construye más")
 			
-			if villager.AI_DEBUG:
-				var _storage_total: int = 0
-				if has_storage and "stored" in storage:
-					_storage_total = storage.stored.get(key, 0)
-		
 		villager.inventory.clear()
 		phase = Phase.SEARCH
-		villager.state = _get_search_enum()
+		villager.state = (_get_search_enum()) as Villager3D.State
+
 	return null
 
 func _phase_idle_at_hut(delta: float) -> VillagerState:
@@ -380,8 +380,6 @@ func _phase_idle_at_hut(delta: float) -> VillagerState:
 			_alert_sent = false
 			villager._state_time = 0.0
 			phase = Phase.SEARCH
-		else:
-			pass
 	return null
 
 func _start_storage_transport(storage) -> VillagerState:
@@ -408,6 +406,7 @@ func _start_storage_transport(storage) -> VillagerState:
 		phase = Phase.SEARCH
 		return null
 	phase = Phase.CARRY_TO_STORAGE
-	villager.state = _get_return_enum()
+	villager.state = (_get_return_enum()) as Villager3D.State
+
 	_alert_sent = false
 	return null

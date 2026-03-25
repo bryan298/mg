@@ -76,7 +76,8 @@ func _start_hiding() -> void:
 	_wolf_check_timer = 3.0
 	villager._set_visible(false)
 	villager.velocity = Vector3.ZERO
-	villager.state = villager.State.HIDING
+	villager.state = (villager.State.HIDING) as Villager3D.State
+
 
 func _is_safe() -> bool:
 	var hide_pos: Vector3 = villager._target_pos
