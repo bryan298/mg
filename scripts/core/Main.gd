@@ -17,14 +17,9 @@ func _ready() -> void:
 		if save_seed > 0:
 			world_generator.master_seed = save_seed
 			seed(save_seed)
-			if OS.is_debug_build():
-				pass # print("[Main] 🔄 Cargando partida — Seed restaurado: %d" % save_seed)
 		var save_center: Vector3 = sm.get_save_center(sm._pending_load_slot)
 		if save_center != Vector3.ZERO:
 			world_generator._center = save_center
-			if OS.is_debug_build():
-				pass # print("[Main] 🏕️ Centro restaurado: (%.0f, %.0f)" % [save_center.x, save_center.z])
-	
 	if world_generator and world_generator.has_method("generate_world"):
 		await world_generator.generate_world()
 	
@@ -66,11 +61,8 @@ func _ready() -> void:
 		if slot >= 0:
 			await get_tree().process_frame
 			await sm.load_game(slot)
-			if OS.is_debug_build():
-				pass # print("[Main] ✅ Partida cargada inmediatamente (sin delay)")
 		else:
-			if OS.is_debug_build():
-				pass # print("[Main] ⚠️ No hay slot de carga pendiente, ignorando")
+			pass
 	else:
 		if bm and bm.has_method("initialize"):
 			bm.initialize()

@@ -268,10 +268,6 @@ func _print_summary() -> void:
 			MineralType.STONE: _stone += 1
 			MineralType.IRON: _iron += 1
 			MineralType.GOLD: _gold += 1
-	if OS.is_debug_build():
-		pass # print("[Minerales] ⛏️ Depósitos: %d (Piedra:%d Hierro:%d Oro:%d)" % [
-		# deposits.size(), stone, iron, gold])
-
 func mine_deposit(deposit_index: int, cycles: int = 1) -> Dictionary:
 	"""Extraer recursos de un depósito. Retorna lo obtenido."""
 	if deposit_index < 0 or deposit_index >= deposits.size():
@@ -292,10 +288,6 @@ func mine_deposit(deposit_index: int, cycles: int = 1) -> Dictionary:
 		dep.depleted = true
 		dep.remaining = 0
 		deposit_depleted.emit(deposit_index)
-		if OS.is_debug_build():
-			pass # print("[Minerales] ⛏️ Depósito #%d agotado (%s)" % [
-			# deposit_index, MINERAL_NAMES[mt]])
-	
 	rock_mined.emit(deposit_index, MINERAL_NAMES[mt], extracted)
 	
 	return {
@@ -421,4 +413,3 @@ func deserialize(data: Array) -> void:
 		var _depleted_count: int = 0
 		for d in deposits:
 			if d.depleted: _depleted_count += 1
-		pass # print("[Minerales] 🔄 Restaurados %d depósitos (%d agotados)" % [deposits.size(), depleted_count])

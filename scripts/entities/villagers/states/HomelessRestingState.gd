@@ -56,11 +56,6 @@ func exit() -> void:
 	if villager.AI_DEBUG:
 		var gm = villager._gm
 		var _exit_hour: float = gm.hour if gm else 0.0
-		pass # print("[🏚️ %s] Salió de HOMELESS_RESTING — durmió h:%.0f→%.0f | E:%.0f→%.0f H:%.0f→%.0f T:%.0f→%.0f" % [
-			# villager.villager_name, _entry_time, exit_hour,
-			# _entry_energy, villager.needs.energy,
-			# _entry_hunger, villager.needs.hunger,
-			# _entry_thirst, villager.needs.thirst])
 	if villager._visual and villager._visual.has_method("set_sitting"):
 		villager._visual.set_sitting(false)
 	_remove_homeless_icon()
@@ -82,9 +77,6 @@ func physics_update(delta: float) -> VillagerState:
 			if villager.needs.hunger < 20.0 and villager._eat_cooldown <= 0.0:
 				var eat_st = villager._try_eat()
 				if eat_st != null:
-					if villager.AI_DEBUG:
-						pass # print("[🏚️ %s] Come mientras duerme en fogata (H:%.0f)" % [
-							# villager.villager_name, villager.needs.hunger])
 					return eat_st
 				villager._eat_cooldown = 30.0
 			
@@ -124,9 +116,6 @@ func physics_update(delta: float) -> VillagerState:
 				_homeless_icon.modulate.a = alpha
 	
 	if not villager.is_work_done_time() and not villager.is_bed_time():
-		if villager.AI_DEBUG:
-			pass # print("[🏚️ %s] Es hora de trabajar → saliendo de fogata (E:%.0f H:%.0f T:%.0f)" % [
-				# villager.villager_name, villager.needs.energy, villager.needs.hunger, villager.needs.thirst])
 		return IdleState.new(villager)
 	
 	return null

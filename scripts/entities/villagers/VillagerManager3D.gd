@@ -132,8 +132,8 @@ func _cleanup_old_piles() -> void:
 				_gm.add_resource(res_type, amount)
 			pile.queue_free()
 			cleaned += 1
-	if cleaned > 0 and OS.is_debug_build():
-		pass # print("[PileCleanup] 🧹 %d pilas antiguas eliminadas y recursos devueltos" % cleaned)
+	if cleaned > 0 and _gm:
+		_gm.add_resource("wood", 0)  # trigger recalc
 
 func _update_lod_levels() -> void:
 	"""ESC-E1: Asignar LOD en batches (round-robin) para distribuir el costo."""
@@ -222,9 +222,6 @@ func _update_performance_mode() -> void:
 		var gm_ref = _gm
 		if gm_ref:
 			gm_ref.game_notification.emit( "✅ Rendimiento restaurado (FPS: %d)" % int(_fps_average), "success")
-		if OS.is_debug_build():
-			pass # print("[Performance] ✅ Emergencia OFF — FPS: %.0f" % _fps_average)
-
 func _on_day_changed(_day: int) -> void:
 	"""Procesar envejecimiento, embarazos y nacimientos diarios."""
 	var births_pending: Array = []
@@ -269,8 +266,6 @@ func _on_day_changed(_day: int) -> void:
 
 func _on_construction_completed(_site) -> void:
 	"""Cuando se completa una casa, mudar aldeanos sin hogar inmediatamente."""
-	if OS.is_debug_build():
-		pass # print("[🏠 Rehouse] Construcción completada: %s — buscando aldeanos sin hogar..." % _site.type)
 	_rehouse_villagers()
 
 func _rehouse_villagers() -> void:
@@ -323,11 +318,6 @@ func _rehouse_villagers() -> void:
 			if target["space"] <= 0:
 				available_houses.pop_front()
 				
-			if OS.is_debug_build():
-				pass # print("[🏠 Rehouse] %s → %s (razón: %s, occ:%d/%d)" % [
-					# v.villager_name, house.type, move_reason,
-					# house.occupants.size(),
-					# house.data.get("provides", {}).get("housing", 4)])
 			if _gm:
 				_gm.game_notification.emit("🏘️ %s se mudó a una nueva casa (%s)" % [v.villager_name, move_reason], "info")
 
@@ -394,9 +384,6 @@ func spawn_villager(pos: Vector3) -> CharacterBody3D:
 	villager.global_position = pos
 	villagers.append(villager)
 	
-	if DEBUG_LOGS:
-		if OS.is_debug_build():
-			pass # print("[Aldeanos] 🧑 Nació: %s en %s" % [villager.villager_name, pos])
 	
 	population_changed.emit(villagers.size())
 	_sync_population()

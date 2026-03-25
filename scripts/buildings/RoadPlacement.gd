@@ -1003,9 +1003,6 @@ func deserialize(data: Array) -> void:
 			_bm.placed_buildings.append(road_building)
 	
 	_rebuild_road_grid()
-	if OS.is_debug_build():
-		pass # print("[Roads] 🛤️ %d caminos restaurados" % placed_roads.size())
-
 func _rebuild_road_grid() -> void:
 	"""Reconstruir grid espacial de caminos. Llamar cuando se añade/quita un camino."""
 	if placed_roads.is_empty():

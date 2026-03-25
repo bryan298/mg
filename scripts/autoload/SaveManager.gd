@@ -94,8 +94,6 @@ func save_game(slot: int = 0) -> bool:
 	if el:
 		el.log_event("Partida guardada (Slot %d)" % slot, "success")
 	
-	if OS.is_debug_build():
-		pass # print("[Save] Partida guardada en %s" % path)
 	return true
 
 func load_game(slot: int = 0) -> bool:
@@ -146,8 +144,6 @@ func load_game(slot: int = 0) -> bool:
 	if el:
 		el.log_event("Partida cargada (Slot %d)" % slot, "success")
 	
-	if OS.is_debug_build():
-		pass # print("[Save] Partida cargada desde %s" % path)
 	return true
 
 func get_slots() -> Array[Dictionary]:
@@ -323,12 +319,6 @@ func _restore_game_state(data: Dictionary) -> void:
 	if _gm and _gm.game_speed <= 0.0:
 		_gm.game_speed = 1.0
 		Engine.time_scale = 1.0
-		if OS.is_debug_build():
-			pass # print("[Save] ⏯️ game_speed forzado a 1.0 (estaba pausado)")
-	
-	if OS.is_debug_build():
-		pass # print("[Save] ✅ Estado completo restaurado")
-
 func _serialize_resource_piles() -> Array:
 	"""Serializar pilas de recursos en el suelo."""
 	var result: Array = []
@@ -361,9 +351,6 @@ func _restore_resource_piles(piles_data: Array) -> void:
 		var icon: String = pd.get("icon", "📦")
 		main.create_pile(icon, res_type, amount, pos)
 	
-	if OS.is_debug_build():
-		pass # print("[Save] 📦 %d pilas de recursos restauradas" % piles_data.size())
-
 func _migrate_save_data(data: Dictionary, from_version: int) -> void:
 	if from_version < 2:
 		var gm_data: Dictionary = data.get("game_manager", {})

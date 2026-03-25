@@ -18,8 +18,6 @@ func _ready() -> void:
 	if not _world:
 		_world = get_node_or_null("/root/Main/WorldGenerator")
 	if not _world:
-		if OS.is_debug_build():
-			pass # print("[Minimap] WorldGenerator no encontrado")
 		return
 	
 	var svc = get_node_or_null("/root/Services")

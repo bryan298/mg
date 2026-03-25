@@ -247,5 +247,3 @@ func deserialize(data: Array) -> void:
 			if best_leader:
 				d._herd_leader = best_leader
 	
-	if OS.is_debug_build():
-		pass # print("[Ciervos] 🔄 Restaurados %d ciervos" % deer.size())

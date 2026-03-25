@@ -83,14 +83,6 @@ func _set_gate_state(building, is_open: bool) -> void:
 			tween.tween_property(door_right, "rotation:y", -target_angle, 0.8)
 		
 		visual.set_meta("gate_tween", tween)
-		
-		if OS.is_debug_build():
-			var _state: String = "ABRIENDO" if is_open else "CERRANDO"
-			pass # print("[GateCtrl] 🚪 %s (%.0f°)" % [_state, rad_to_deg(target_angle)])
-	else:
-		if OS.is_debug_build():
-			pass # print("[GateCtrl] ⚠️ No se encontraron DoorLeaf en '%s'" % visual.name)
-			_print_tree(visual, 0)
 	
 	BuildingVisuals.set_gate_collision_enabled(visual, not is_open)
 	building.set_meta("gate_open", is_open)
@@ -104,11 +96,6 @@ func _find_node(node: Node, target_name: String) -> Node:
 		if _found:
 			return _found
 	return null
-
-func _print_tree(node: Node, depth: int) -> void:
-	pass # print("[GateCtrl] %s%s (%s)" % ["  ".repeat(depth), node.name, node.get_class()])
-	for child in node.get_children():
-		_print_tree(child, depth + 1)
 
 func serialize() -> Dictionary:
 	var gate_states: Array = []

@@ -164,8 +164,6 @@ func _on_global_season_changed(new_season_idx: int, _old_season: int) -> void:
 	if OS.is_debug_build():
 		var _total: int = 0
 		for p in _patches: _total += p["berries"]
-		pass # print("[Bayas] 🌿 Estación: %s → Producción %d%% | Total bayas: %d" % [
-		# SEASON_NAMES[current_season], int(yield_mult * 100), total])
 
 func _update_all_berry_visuals() -> void:
 	"""Mostrar/ocultar bolitas según cantidad de bayas."""
@@ -347,4 +345,3 @@ func deserialize(data: Array) -> void:
 		var _total_berries: int = 0
 		for p in _patches:
 			_total_berries += p["berries"]
-		pass # print("[Bayas] 🔄 Restaurados %d parches (total bayas: %d)" % [count, total_berries])

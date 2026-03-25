@@ -4,6 +4,399 @@ Godot Engine v4.6.1.stable.official.14d19694e - https://godotengine.org
 [1m[INFO]:  [0musing [/Users/programador/Library/Application Support/Godot/app_userdata/Medieval Village 3D] for temporary output.
 Godot version:  4.6.1
 GUT version:  9.6.0
+SCRIPT ERROR: Parse Error: Could not resolve script "res://scripts/entities/villagers/states/HunterState.gd".
+          at: GDScript::reload (res://scripts/data/JobRegistry.gd:20)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "LumberjackState", because of a parser error.
+          at: GDScript::reload (res://scripts/data/JobRegistry.gd:24)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "ForagerState", because of a parser error.
+          at: GDScript::reload (res://scripts/data/JobRegistry.gd:25)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "FarmerState", because of a parser error.
+          at: GDScript::reload (res://scripts/data/JobRegistry.gd:26)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "MinerState", because of a parser error.
+          at: GDScript::reload (res://scripts/data/JobRegistry.gd:27)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve external class member "_init".
+          at: GDScript::reload (res://scripts/data/JobRegistry.gd:28)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+          at: GDScript::reload (res://test/unit/test_job_registry.gd:0)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+ERROR: Failed to load script "res://test/unit/test_job_registry.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript.cpp:2907)
+   GDScript backtrace (most recent call first):
+       [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+       [1] _parse_script (res://addons/gut/test_collector.gd:76)
+       [2] add_script (res://addons/gut/test_collector.gd:127)
+       [3] add_script (res://addons/gut/gut.gd:1070)
+       [4] add_directory (res://addons/gut/gut.gd:1093)
+       [5] _apply_options (res://addons/gut/gut_config.gd:136)
+       [6] apply_options (res://addons/gut/gut_config.gd:207)
+       [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+       [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+       [9] main (res://addons/gut/cli/gut_cli.gd:297)
+       [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not parse global class "Villager3D" from "res://scripts/entities/villagers/Villager3D.gd".
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:91)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:10)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:19)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:28)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:38)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:43)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:48)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:53)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:58)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:65)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:74)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:77)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:80)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:81)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:84)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:87)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:92)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Cannot infer the type of "v" variable because the value doesn't have a set type.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:92)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+SCRIPT ERROR: Parse Error: Could not resolve class "Villager3D", because of a parser error.
+          at: GDScript::reload (res://test/unit/test_villager3d.gd:143)
+          GDScript backtrace (most recent call first):
+              [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+              [1] _parse_script (res://addons/gut/test_collector.gd:76)
+              [2] add_script (res://addons/gut/test_collector.gd:127)
+              [3] add_script (res://addons/gut/gut.gd:1070)
+              [4] add_directory (res://addons/gut/gut.gd:1093)
+              [5] _apply_options (res://addons/gut/gut_config.gd:136)
+              [6] apply_options (res://addons/gut/gut_config.gd:207)
+              [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+              [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+              [9] main (res://addons/gut/cli/gut_cli.gd:297)
+              [10] _init (res://addons/gut/gut_cmdln.gd:39)
+ERROR: Failed to load script "res://test/unit/test_villager3d.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript.cpp:2907)
+   GDScript backtrace (most recent call first):
+       [0] load_script_using_custom_warnings (res://addons/gut/warnings_manager.gd:173)
+       [1] _parse_script (res://addons/gut/test_collector.gd:76)
+       [2] add_script (res://addons/gut/test_collector.gd:127)
+       [3] add_script (res://addons/gut/gut.gd:1070)
+       [4] add_directory (res://addons/gut/gut.gd:1093)
+       [5] _apply_options (res://addons/gut/gut_config.gd:136)
+       [6] apply_options (res://addons/gut/gut_config.gd:207)
+       [7] run_tests (res://addons/gut/gui/GutRunner.gd:192)
+       [8] _run_tests (res://addons/gut/cli/gut_cli.gd:239)
+       [9] main (res://addons/gut/cli/gut_cli.gd:297)
+       [10] _init (res://addons/gut/gut_cmdln.gd:39)
+[33m[WARNING]:  [0mIgnoring script res://test/unit/test_villager3d.gd because it does not extend GutTest
 [4m
 
 res://test/unit/test_building_data.gd
@@ -128,16 +521,97 @@ res://test/unit/test_game_manager.gd
 res://test/unit/test_job_registry.gd
 [0m* test_jobs_not_empty
 * test_all_known_jobs_exist
+SCRIPT ERROR: Invalid call. Nonexistent function 'is_valid_job' in base 'GDScript'.
+          at: test_all_known_jobs_exist (res://test/unit/test_job_registry.gd:19)
+          GDScript backtrace (most recent call first):
+              [0] test_all_known_jobs_exist (res://test/unit/test_job_registry.gd:19)
+              [1] _run_test (res://addons/gut/gut.gd:622)
+              [2] _test_the_scripts (res://addons/gut/gut.gd:835)
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'is_valid_job' in base 'GDScript'.
+      at line -1
 * test_invalid_job_returns_false
+SCRIPT ERROR: Invalid call. Nonexistent function 'is_valid_job' in base 'GDScript'.
+          at: test_invalid_job_returns_false (res://test/unit/test_job_registry.gd:22)
+          GDScript backtrace (most recent call first):
+              [0] test_invalid_job_returns_false (res://test/unit/test_job_registry.gd:22)
+              [1] _run_test (res://addons/gut/gut.gd:622)
+              [2] _test_the_scripts (res://addons/gut/gut.gd:835)
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'is_valid_job' in base 'GDScript'.
+      at line -1
 * test_lumberjack_has_axe
+SCRIPT ERROR: Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+          at: test_lumberjack_has_axe (res://test/unit/test_job_registry.gd:29)
+          GDScript backtrace (most recent call first):
+              [0] test_lumberjack_has_axe (res://test/unit/test_job_registry.gd:29)
+              [1] _run_test (res://addons/gut/gut.gd:622)
+              [2] _test_the_scripts (res://addons/gut/gut.gd:835)
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+      at line -1
 * test_watchman_has_bow
+SCRIPT ERROR: Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+          at: test_watchman_has_bow (res://test/unit/test_job_registry.gd:32)
+          GDScript backtrace (most recent call first):
+              [0] test_watchman_has_bow (res://test/unit/test_job_registry.gd:32)
+              [1] _run_test (res://addons/gut/gut.gd:622)
+              [2] _test_the_scripts (res://addons/gut/gut.gd:835)
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+      at line -1
 * test_hunter_has_bow
+SCRIPT ERROR: Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+          at: test_hunter_has_bow (res://test/unit/test_job_registry.gd:35)
+          GDScript backtrace (most recent call first):
+              [0] test_hunter_has_bow (res://test/unit/test_job_registry.gd:35)
+              [1] _run_test (res://addons/gut/gut.gd:622)
+              [2] _test_the_scripts (res://addons/gut/gut.gd:835)
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+      at line -1
 * test_farmer_has_no_tool
+SCRIPT ERROR: Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+          at: test_farmer_has_no_tool (res://test/unit/test_job_registry.gd:38)
+          GDScript backtrace (most recent call first):
+              [0] test_farmer_has_no_tool (res://test/unit/test_job_registry.gd:38)
+              [1] _run_test (res://addons/gut/gut.gd:622)
+              [2] _test_the_scripts (res://addons/gut/gut.gd:835)
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+      at line -1
 * test_forager_has_no_tool
+SCRIPT ERROR: Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+          at: test_forager_has_no_tool (res://test/unit/test_job_registry.gd:41)
+          GDScript backtrace (most recent call first):
+              [0] test_forager_has_no_tool (res://test/unit/test_job_registry.gd:41)
+              [1] _run_test (res://addons/gut/gut.gd:622)
+              [2] _test_the_scripts (res://addons/gut/gut.gd:835)
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+      at line -1
 * test_unknown_job_tool_returns_none
+SCRIPT ERROR: Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+          at: test_unknown_job_tool_returns_none (res://test/unit/test_job_registry.gd:44)
+          GDScript backtrace (most recent call first):
+              [0] test_unknown_job_tool_returns_none (res://test/unit/test_job_registry.gd:44)
+              [1] _run_test (res://addons/gut/gut.gd:622)
+              [2] _test_the_scripts (res://addons/gut/gut.gd:835)
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+      at line -1
 * test_all_jobs_have_tool_key
 * test_all_building_job_types_exist_in_registry
-[1m11/11 passed.
+SCRIPT ERROR: Invalid call. Nonexistent function 'is_valid_job' in base 'GDScript'.
+          at: test_all_building_job_types_exist_in_registry (res://test/unit/test_job_registry.gd:60)
+          GDScript backtrace (most recent call first):
+              [0] test_all_building_job_types_exist_in_registry (res://test/unit/test_job_registry.gd:60)
+              [1] _run_test (res://addons/gut/gut.gd:622)
+              [2] _test_the_scripts (res://addons/gut/gut.gd:835)
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'is_valid_job' in base 'GDScript'.
+      at line -1
+[1m2/11 passed.
 [0m[4m
 
 res://test/unit/test_resource_manager.gd
@@ -168,40 +642,6 @@ res://test/unit/test_village_data.gd
 [1m13/13 passed.
 [0m[4m
 
-res://test/unit/test_villager3d.gd
-[0m* test_state_enum_has_idle
-* test_state_enum_covers_all_work_types
-* test_state_enum_has_survival_states
-* test_state_enum_has_combat_states
-* test_state_enum_has_construction
-* test_state_enum_has_watchman
-* test_state_enum_has_crafter
-* test_state_enum_has_hunter
-* test_all_states_are_unique
-* test_base_speed_positive
-* test_road_speed_multiplier_greater_than_one
-* test_arrival_distance_reasonable
-* test_wolf_detect_range_positive
-* test_chop_duration_positive
-* test_gain_skill_xp_returns_bonus
-* test_skill_speed_bonus_starts_at_one
-* test_skill_speed_bonus_caps_at_1_20
-* test_skill_level_starts_at_zero
-* test_skill_level_increases_with_xp
-* test_new_villager_empty_inventory
-* test_max_carry_default
-* test_initial_state_is_idle
-* test_initial_job_is_idle
-* test_initial_alive
-* test_initial_not_militia
-* test_initial_weapon
-* test_serialize_contains_required_keys
-* test_serialize_needs_subdict
-* test_serialize_position_format
-* test_has_home_wood_returns_false_without_home
-[1m30/30 passed.
-[0m[4m
-
 res://test/unit/test_villager_needs.gd
 [0m* test_trait_enum_has_all_values
 * test_trait_count
@@ -215,15 +655,56 @@ res://test/unit/test_villager_needs.gd
 [33m==============================================
 [0m[33m= Run Summary
 [0m[33m==============================================
-[0m
+[0m[4m
+res://test/unit/test_job_registry.gd
+[0m- test_all_known_jobs_exist
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'is_valid_job' in base 'GDScript'.
+          at line -1
+- test_invalid_job_returns_false
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'is_valid_job' in base 'GDScript'.
+          at line -1
+- test_lumberjack_has_axe
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+          at line -1
+- test_watchman_has_bow
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+          at line -1
+- test_hunter_has_bow
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+          at line -1
+- test_farmer_has_no_tool
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+          at line -1
+- test_forager_has_no_tool
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+          at line -1
+- test_unknown_job_tool_returns_none
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'get_tool' in base 'GDScript'.
+          at line -1
+- test_all_building_job_types_exist_in_registry
+[31m    [Failed]:  [0mUnexpected Errors:
+    [1] <engine-2>Invalid call. Nonexistent function 'is_valid_job' in base 'GDScript'.
+          at line -1
+
 Totals
 ------
-Scripts               9
-Tests               168
-Passing Tests       168
-Asserts             752
-Time              4.929s
+Warnings              1
+
+Scripts               8
+Tests               138
+Passing Tests       129
+Failing Tests         9
+Asserts           580/589
+Time              4.606s
 
 
-[32m---- All tests passed! ----
+[31m---- 9 failing tests ----
 [0m

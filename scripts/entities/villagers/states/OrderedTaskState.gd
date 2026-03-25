@@ -164,8 +164,4 @@ func _deposit_resource() -> void:
 		var gm = v._gm
 		if gm: gm.add_resource(_resource_carried, _resource_amount)
 	
-	if OS.is_debug_build():
-		pass # print("[Orden] %s depositó %d %s en el campamento" % [
-			# v.villager_name, _resource_amount, _resource_carried])
-	
 	_resource_amount = 0

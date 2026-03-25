@@ -3,7 +3,8 @@ extends RefCounted
 
 const FOOD_TYPES: Array[String] = [
 	"berries", "apple", "vegetable", "bread",
-	"raw_meat", "fish", "raw_meat", "stew", "smoked_meat"
+	"raw_meat", "fish", "stew", "smoked_meat",
+	"pumpkin_food", "wheat_grain"
 ]
 
 var _gm: Node = null
@@ -117,10 +118,6 @@ func add_resource(type: String, amount: int) -> int:
 		b.stored = stored
 		remaining -= deposit
 		
-		if OS.is_debug_build():
-			pass # print("[Storage] +%d %s → %s (stored:%d/%d, restante:%d)" % [
-				# deposit, type, b.type, stored.get(type, 0), cap, remaining])
-	
 	recalc_resources()
 	return remaining
 

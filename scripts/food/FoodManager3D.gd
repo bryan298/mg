@@ -61,8 +61,6 @@ func _on_day_changed(_day: int) -> void:
 					var _fname = data.get("name", food_id)
 					var _season_names = ["Primavera", "Verano", "Otoño", "Invierno"]
 					var _sname = _season_names[season] if season >= 0 and season < 4 else "Desconocida"
-					pass # print("[Food] 🗑️ %d %s se pudrieron en %s | 🌡️ %s | chance: %.1f%%/día" % [
-						# spoiled, _fname, _btype, _sname, decay_chance * 100.0])
 	
 	if total_spoiled_today > 0:
 		if _gm:

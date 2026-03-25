@@ -131,26 +131,16 @@ func _do_work_action(delta: float) -> Dictionary:
 
 	return {}
 
-# --- Depósito secundario: hide va al storehouse ---
+# --- Depósito: raw_meat va al storehouse (no granary) ---
 func _find_storage(pos: Vector3):
 	var bm = get_bm()
 	if not bm or not bm._construction:
 		return {}
 	return bm._construction.find_nearest_storehouse(pos, "raw_meat")
 
-func _deposit_to_storage(storage, amount: int) -> int:
-	var key: String = "raw_meat"
-	var s_stored: Dictionary = storage.stored
-	var s_max: int = storage.data.get("storage", {}).get(key, 50)
-	var can_fit: int = s_max - s_stored.get(key, 0)
-	var deposit: int = mini(amount, can_fit)
-	if deposit > 0:
-		s_stored[key] = s_stored.get(key, 0) + deposit
-		storage.stored = s_stored
-	return deposit
-
 # --- Transporte: cuando la cabaña tiene suficiente hide también ---
 func _should_transport() -> bool:
 	if super._should_transport(): return true
 	var hide_stored: int = villager.workplace_ref.stored.get("hide", 0) if villager.workplace_ref else 0
 	return hide_stored >= _get_transport_threshold()
+

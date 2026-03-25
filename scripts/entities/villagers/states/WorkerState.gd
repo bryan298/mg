@@ -40,11 +40,27 @@ func _handle_overflow(leftover: int) -> void:
 	var gm = villager._gm
 	if gm: gm.add_resource(_get_resource_key(), leftover)
 
-func _find_storage(_hut_pos: Vector3):
-	return {}
+func _is_food_resource() -> bool:
+	return _get_resource_key() in ResourceManager.FOOD_TYPES
 
-func _deposit_to_storage(_storage, _amount: int) -> int:
-	return 0
+func _find_storage(_hut_pos: Vector3):
+	var bm = get_bm()
+	if not bm or not bm._construction:
+		return {}
+	if _is_food_resource():
+		return bm._construction.find_nearest_granary(_hut_pos)
+	return bm._construction.find_nearest_storehouse(_hut_pos, _get_resource_key())
+
+func _deposit_to_storage(storage, amount: int) -> int:
+	var key: String = _get_resource_key()
+	var s_stored: Dictionary = storage.stored
+	var s_max: int = storage.data.get("storage", {}).get(key, 50)
+	var can_fit: int = s_max - s_stored.get(key, 0)
+	var deposit: int = mini(amount, can_fit)
+	if deposit > 0:
+		s_stored[key] = s_stored.get(key, 0) + deposit
+		storage.stored = s_stored
+	return deposit
 
 func _get_storage_deposit_msg(deposited: int) -> String:
 	return "📦 %s depositó ×%d en almacenamiento" % [villager.villager_name, deposited]
@@ -130,26 +146,14 @@ func enter() -> void:
 		villager._target_pos = _get_hut_pos()
 		phase = Phase.CARRY_TO_HUT
 		villager.state = _get_return_enum()
-		if OS.is_debug_build():
-			pass # print("[%s %s] Enter: tiene %s, llevando a choza" % [
-				# _get_emoji(), villager.villager_name, key])
 	else:
 		phase = Phase.SEARCH
-		if OS.is_debug_build():
-			pass # print("[%s %s] Enter: buscando recurso (workplace=%s)" % [
-				# _get_emoji(), villager.villager_name,
-				# "Sí" if villager.workplace_ref != null else "NO"])
-
 func exit() -> void:
 	_worker_exit_cleanup()
 	# El inventario se PRESERVA — el aldeano conserva los recursos
 
 func physics_update(delta: float) -> VillagerState:
 	if (villager.workplace_ref == null) or not villager.workplace_ref.active:
-		if OS.is_debug_build():
-			pass # print("[%s %s] Choza inválida! ref=%s → Idle" % [
-				# _get_emoji(), villager.villager_name,
-				# "null" if villager.workplace_ref == null else "inactive"])
 		villager.job = "idle"
 		villager.workplace_ref = null
 		return IdleState.new(villager)
@@ -207,10 +211,6 @@ func _phase_search() -> VillagerState:
 			if not _alert_sent:
 				_send_alert(_get_no_storage_alert())
 				_alert_sent = true
-				if OS.is_debug_build():
-					pass # print("[%s %s] Choza tiene %d/%d, sin almacén" % [
-						# _get_emoji(), villager.villager_name, _get_hut_stored(), _get_hut_max()])
-	
 	if _get_hut_stored() >= _get_hut_max():
 		if not _alert_sent:
 			_send_alert(_get_hut_full_alert())
@@ -229,8 +229,6 @@ func _phase_search() -> VillagerState:
 	if not _alert_sent:
 		_send_alert(_get_no_resource_alert())
 		_alert_sent = true
-	if OS.is_debug_build():
-		pass # print("[%s %s] ⏳ Sin recursos — cooldown 30s" % [_get_emoji(), villager.villager_name])
 	villager.state_timer = 30.0
 	return IdleState.new(villager)
 
@@ -283,8 +281,6 @@ func _phase_action(delta: float) -> VillagerState:
 		var _extras_str: String = ""
 		for ek in extras:
 			_extras_str += " y +%d %s" % [extras[ek], ek]
-		pass # print("[%s %s] Obtuvo +%d %s%s → llevando a base" % [
-			# _get_emoji(), villager.villager_name, amount, key, extras_str])
 	
 	villager._target_pos = _get_hut_pos()
 	phase = Phase.CARRY_TO_HUT
@@ -303,21 +299,7 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 				if villager.workplace_ref != null and bm:
 					leftover = bm.add_stored_resource(villager.workplace_ref, inv_key, carried)
 				
-				var deposited: int = carried - leftover
-				if deposited > 0 and OS.is_debug_build():
-					pass # print("[%s %s] Depositó %d %s" % [
-						# _get_emoji(), villager.villager_name, deposited, inv_key])
-				
 		villager.inventory.clear()
-		
-		if OS.is_debug_build() and villager.workplace_ref != null:
-			var stored_dict: Dictionary = villager.workplace_ref.stored
-			var content_str: String = ""
-			for r_key in stored_dict:
-				if stored_dict[r_key] > 0:
-					content_str += "%s:%d " % [r_key, stored_dict[r_key]]
-			if content_str != "":
-				pass # print("[%s %s] 🛖 Choza ahora almacena: %s" % [_get_emoji(), villager.villager_name, content_str.strip_edges()])
 		
 		var gm_ref = villager._gm
 		if gm_ref:
@@ -337,11 +319,6 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 				if not _alert_sent:
 					_send_alert(_get_no_storage_alert())
 					_alert_sent = true
-				if OS.is_debug_build():
-					pass # print("[%s %s] Choza tiene %d/%d, sin almacén" % [
-						# _get_emoji(), villager.villager_name,
-						# _get_hut_stored(), _get_hut_max()])
-		
 		phase = Phase.SEARCH
 		villager.state = _get_search_enum()
 	return null
@@ -380,9 +357,6 @@ func _phase_carry_to_storage(delta: float) -> VillagerState:
 				var _storage_total: int = 0
 				if has_storage and "stored" in storage:
 					_storage_total = storage.stored.get(key, 0)
-				pass # print("[%s %s] 📦 Depositó %d×%s en almacén (total almacén:%d, sobrante:%d)" % [
-					# _get_emoji(), villager.villager_name, deposited, key,
-					# storage_total, carried - deposited])
 		
 		villager.inventory.clear()
 		phase = Phase.SEARCH
@@ -406,14 +380,8 @@ func _phase_idle_at_hut(delta: float) -> VillagerState:
 			_alert_sent = false
 			villager._state_time = 0.0
 			phase = Phase.SEARCH
-			if villager.AI_DEBUG:
-				pass # print("[%s %s] ♻️ Reanuda trabajo (hut:%d/%d, transport:%s)" % [
-					# _get_emoji(), villager.villager_name,
-					# _get_hut_stored(), _get_hut_max(),
-					# "sí" if can_transport else "no"])
 		else:
-			if OS.is_debug_build() and Engine.get_frames_drawn() % 120 == 0:
-				pass # print("[%s %s] 💤 Standby (Huelga Logística) — Esperando espacio" % [_get_emoji(), villager.villager_name])
+			pass
 	return null
 
 func _start_storage_transport(storage) -> VillagerState:
@@ -442,8 +410,4 @@ func _start_storage_transport(storage) -> VillagerState:
 	phase = Phase.CARRY_TO_STORAGE
 	villager.state = _get_return_enum()
 	_alert_sent = false
-	if villager.AI_DEBUG:
-		pass # print("[%s %s] 🚚 TRANSPORTE hut→almacén: %d×%s (hut restante:%d)" % [
-			# _get_emoji(), villager.villager_name, take, key,
-			# stored.get(key, 0)])
 	return null

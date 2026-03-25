@@ -57,9 +57,6 @@ func _search_resource() -> bool:
 	
 	var tree_idx: int = tm.get_nearest_tree(work_pos, _get_work_radius())
 	if tree_idx < 0:
-		if OS.is_debug_build():
-			pass # print("[🪵 %s] Sin árboles en radio %.0f alrededor de %s" % [
-				# villager.villager_name, _get_work_radius(), work_pos])
 		return false
 	
 	villager.target_tree_idx = tree_idx
@@ -69,10 +66,6 @@ func _search_resource() -> bool:
 	if villager._world:
 		villager._target_pos.y = villager._world.get_height(
 			villager._target_pos.x, villager._target_pos.z)
-	if OS.is_debug_build():
-		pass # print("[🪵 %s] Árbol #%d encontrado en %s (dist=%.1f)" % [
-			# villager.villager_name, tree_idx, villager._target_pos,
-			# work_pos.distance_to(villager._target_pos)])
 	return true
 
 func _validate_walk_target() -> bool:
@@ -115,18 +108,3 @@ func _phase_walk(delta: float) -> VillagerState:
 func _handle_overflow(leftover: int) -> void:
 	villager._spawn_wood_pile(villager.global_position, leftover)
 
-func _find_storage(pos: Vector3):
-	var bm = get_bm()
-	if not bm or not bm._construction:
-		return {}
-	return bm._construction.find_nearest_storehouse(pos)
-
-func _deposit_to_storage(storage, amount: int) -> int:
-	var s_stored: Dictionary = storage.stored
-	var s_max: int = storage.data.get("storage", {}).get("wood", 50)
-	var can_fit: int = s_max - s_stored.get("wood", 0)
-	var deposit: int = mini(amount, can_fit)
-	if deposit > 0:
-		s_stored["wood"] = s_stored.get("wood", 0) + deposit
-		storage.stored = s_stored
-	return deposit

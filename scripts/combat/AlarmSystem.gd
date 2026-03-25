@@ -143,9 +143,6 @@ func _activate_alarm(threat_pos: Vector3) -> void:
 			"🔔⚔️ ¡ALARMA! %d %s detectado(s) — ¡milicia desplegada!" % [threat_count, type_str],
 			"danger")
 	
-	if OS.is_debug_build():
-		pass # print("[Alarma] 🔔 ACTIVADA — %d amenazas detectadas" % threats.size())
-
 func _deactivate_alarm() -> void:
 	if not is_alarm_active: return
 	is_alarm_active = false
@@ -158,9 +155,6 @@ func _deactivate_alarm() -> void:
 		_gm.game_notification.emit(
 			"✅ Alarma desactivada — milicianos vuelven al trabajo", "success")
 	
-	if OS.is_debug_build():
-		pass # print("[Alarma] ✅ DESACTIVADA — sin amenazas por %.0fs" % CLEAR_DELAY)
-
 func _manual_raise() -> void:
 	"""Alarma manual (tecla B)."""
 	if not _has_barracks():

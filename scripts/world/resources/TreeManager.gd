@@ -462,5 +462,3 @@ func deserialize(data: Dictionary) -> void:
 			if idx not in _regrowing_stumps:
 				_regrowing_stumps.append(idx)
 	
-	if OS.is_debug_build():
-		pass # print("[Árboles] 🔄 Restaurados %d árboles talados/tocones" % modified.size())

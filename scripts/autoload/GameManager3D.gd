@@ -77,8 +77,6 @@ func _process(delta: float) -> void:
 		if hour >= 24.0:
 			hour = 0.0
 			day += 1
-			if OS.is_debug_build():
-				pass # print("\n══════ 📅 DÍA %d ══════" % day)
 			_on_new_day()
 			day_changed.emit(day)
 
@@ -95,9 +93,6 @@ func _update_season() -> void:
 	if season != old:
 		season_changed.emit(season, old)
 		game_notification.emit("Ha llegado %s." % SEASON_NAMES.get(season, ""), "info")
-		if OS.is_debug_build():
-			pass # print("[Game] 🌿 Estación: %s (Día %d)" % [SEASON_NAMES[season], day])
-
 func is_daytime() -> bool: return hour >= DAWN_HOUR and hour < DUSK_HOUR
 func is_night() -> bool: return not is_daytime()
 
@@ -147,11 +142,7 @@ func update_population(count: int, max_cap: int) -> void:
 		game_speed = 0.0
 		game_over.emit()
 		game_notification.emit("☠️ GAME OVER: Todos los aldeanos han muerto. La aldea ha caído.", "danger")
-		if OS.is_debug_build():
-			pass # print("☠️ SIMULATION_ENDED_ALL_DEAD ☠️")
 		if DisplayServer.get_name() == "headless":
-			if OS.is_debug_build():
-				pass # print("Saliendo de la simulación automática...")
 			get_tree().quit()
 
 func register_death(vname: String) -> void:

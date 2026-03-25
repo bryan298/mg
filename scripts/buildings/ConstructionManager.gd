@@ -65,8 +65,6 @@ func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> Constru
 			cost_str += "%s%d " % [icons.get(res, res), site.resources_needed[res]]
 		gm.game_notification.emit("📐 Plano de %s colocado — necesita %s" % [data.get("name", btype), cost_str], "info")
 	
-	if OS.is_debug_build():
-		pass # print("[Build] Blueprint: %s en (%.0f, %.0f)" % [data.get("name", btype), pos.x, pos.z])
 	return site
 
 func deliver_resource(site, res_type: String, amount: int = 1) -> void:
@@ -90,9 +88,6 @@ func deliver_resource(site, res_type: String, amount: int = 1) -> void:
 		var ratio: float = float(total_delivered) / float(total_needed)
 		var alpha: float = lerpf(0.25, 0.5, ratio)
 		_set_alpha(site.node, alpha)
-		if OS.is_debug_build():
-			pass # print("[Build] 📦 Recibido %d %s (Progreso recursos: %d/%d)" % [amount, res_type, total_delivered, total_needed])
-	
 	var all_delivered: bool = true
 	for res in needed:
 		if delivered.get(res, 0) < needed[res]:
@@ -101,8 +96,6 @@ func deliver_resource(site, res_type: String, amount: int = 1) -> void:
 	
 	if all_delivered:
 		site.construction_state = "building"
-		if OS.is_debug_build():
-			pass # print("[Build] 🔨 %s — todos recursos entregados, fase: BUILDING" % site.data.get("name", site.type))
 		if site.node:
 			BuildingVisuals.add_scaffolding(site.node)
 		
@@ -124,7 +117,6 @@ func add_build_progress(site, amount: float) -> void:
 		var p: int = int(site.build_progress * 100.0)
 		if not site.has_meta("last_log_p") or p - site.get_meta("last_log_p") >= 10:
 			site.set_meta("last_log_p", p)
-			pass # print("[Build] 🔨 Construyendo... %d%% completado" % p)
 	
 	if site.build_progress >= 0.99:
 		_complete_construction(site)
@@ -193,10 +185,6 @@ func _complete_construction(site) -> void:
 	if gm:
 		gm.game_notification.emit("✅ %s terminado" % data.get("name", site.type), "success")
 	
-	if OS.is_debug_build():
-		pass # print("[Build] ✅ %s COMPLETO en (%.0f, %.0f) active=%s" % [
-			# data.get("name", site.type), site.position.x, site.position.z, str(building.active)])
-	
 	if site.type in ["palisade", "palisade_post"] and site.type != "palisade_gate":
 		var nav_gen = bm.get_node_or_null("/root/Main/NavMeshGenerator")
 		if nav_gen and nav_gen.has_method("invalidate_area"):
@@ -210,9 +198,6 @@ func _complete_construction(site) -> void:
 	
 	var workers_needed: int = final_data.get("workers", 0)
 	if workers_needed > 0 and final_data.has("job_type"):
-		if OS.is_debug_build():
-			pass # print("[Build] 👷 %s requiere %d %s — buscando aldeano..." % [
-				# data.get("name", site.type), workers_needed, final_data["job_type"]])
 		auto_assign_worker(building)
 
 func cancel_construction(site) -> void:
@@ -467,10 +452,6 @@ func auto_assign_worker(building) -> void:
 		v.job = job_type
 		v.workplace_ref = building
 		current_workers.append(v)
-		
-		if OS.is_debug_build():
-			pass # print("[Build] 👷 %s asignado como %s (workplace active=%s pos=%s)" % [
-				# v.villager_name, job_type, str(building.active), str(building.position)])
 		
 		if v._visual:
 			match job_type:

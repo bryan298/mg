@@ -110,10 +110,6 @@ func _on_day_changed(_day: int) -> void:
 					PlotState.GROWING: _growing += 1
 					PlotState.READY: _ready_count += 1
 					PlotState.ROTTEN: _rotten += 1
-		pass # print("[Farm] 📊 Día %d: %d parcelas | barbecho:%d aradas:%d sembradas:%d creciendo:%d listas:%d podridas:%d | lluvia:%s" % [
-			# _gm.day if _gm else -1, _total_plots,
-			# _fallow, _tilled, _planted, _growing, _ready_count, _rotten,
-			# "SÍ" if is_raining else "NO"])
 		for f in farms:
 			var _crop_str: String = farms[f.farm_idx].selected_crop
 			for i in f.plots.size():
@@ -121,9 +117,6 @@ func _on_day_changed(_day: int) -> void:
 				if p.state in [PlotState.PLANTED, PlotState.GROWING, PlotState.READY]:
 					var crop: Dictionary = CropDatabase.get_crop(p.crop_type)
 					var _grow_days: int = crop.get("grow_days", 0) if not crop.is_empty() else 0
-					pass # print("[Farm]   parcela %d: %s día %d/%d hum:%d fert:%d %s" % [
-						# i, p.crop_type, p.growth_day, _grow_days, p.moisture, p.fertility,
-						# "✅LISTA" if p.state == PlotState.READY else "🌱"])
 
 func _tick_plot(plot, _current_day: int, current_season: int, 
 		is_raining: bool, season_decay_mult: float, farm) -> void:
@@ -329,10 +322,6 @@ func create_farm(building) -> int:
 	
 	farm_created.emit(farm_idx)
 	
-	if OS.is_debug_build():
-		pass # print("[Farm] 🌾 Granja #%d creada (%dx%d = %d parcelas) en %s" % [
-			# farm_idx, size_x, size_z, size_x * size_z, field_center])
-	
 	return farm_idx
 
 func till_plot(farm_idx: int, plot_idx: int) -> bool:
@@ -473,8 +462,6 @@ func harvest_plot(farm_idx: int, plot_idx: int) -> Dictionary:
 			_extras += " 🔄mono=%d(×%.0f%%)" % [_log_mono, rotation_mult * 100]
 		elif rotation_mult > 1.0:
 			_extras += " 🔄rotación+15%%"
-		pass # print("[Farm] 🌾 Cosecha: %s ×%d (base:%d fert:%.0f%% moist:%.0f%%%s)" % [
-			# result["crop_name"], final_yield, base_yield, fertility_mult * 100, moisture_mult * 100, _extras])
 	
 	return result
 
@@ -496,10 +483,6 @@ func set_farm_crop(farm_idx: int, crop_type: String) -> void:
 	if farm_idx < 0 or farm_idx >= farms.size(): return
 	farms[farm_idx].selected_crop = crop_type
 	
-	if OS.is_debug_build():
-		var _crop_name_str: String = CropDatabase.get_crop_name(crop_type) if crop_type != "" else "Ninguno"
-		pass # print("[Farm] 🌾 Granja #%d: cultivo seleccionado = %s" % [farm_idx, _crop_name_str])
-
 func get_plot_needing_harvest(farm_idx: int) -> int:
 	"""Encontrar parcela lista para cosechar. Retorna plot_idx o -1."""
 	if farm_idx < 0 or farm_idx >= farms.size(): return -1
@@ -831,6 +814,4 @@ func deserialize(data: Dictionary) -> void:
 		add_child(farm_node)
 		farm.node = farm_node
 	
-	if OS.is_debug_build():
-		pass # print("[Farm] 🔄 Deserializado: %d granjas, semillas=%s" % [farms.size(), str(seeds)])
 	_deserializing = false

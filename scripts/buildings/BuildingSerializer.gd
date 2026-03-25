@@ -182,9 +182,6 @@ func deserialize(data: Dictionary) -> void:
 		_bm.construction_sites.append(site)
 		_bm.construction_started.emit(site)
 	
-	if OS.is_debug_build():
-		pass # print("[Build] Deserializado: %d edificios, %d sitios" % [_bm.placed_buildings.size(), _bm.construction_sites.size()])
-
 static func _serialize_plot_data(pd: Dictionary) -> Dictionary:
 	"""Convierte plot_data con Vector3 a formato JSON-safe."""
 	var result: Dictionary = {}

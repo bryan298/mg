@@ -132,9 +132,6 @@ func generate_world() -> void:
 	await _emit_progress("¡Mundo listo!", 1.0)
 
 	var _total_ms: int = Time.get_ticks_msec() - _gen_start
-	if OS.is_debug_build():
-		pass
-
 func generate_deferred_flora() -> void:
 	"""Stub — la vegetación decorativa se maneja por nodos separados."""
 	pass

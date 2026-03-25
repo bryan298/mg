@@ -150,9 +150,6 @@ func _plan_rain_for_day(day: int) -> void:
 			var duration: float = 3.0 + dur_frac * 6.0
 			_rain_end_hour = minf(_rain_start_hour + duration, 23.5)
 			
-			if OS.is_debug_build():
-				pass # print("[❄️ Clima] Día %d (Invierno): NIEVE de %02d:00 a %02d:00" % [
-					# day, int(_rain_start_hour), int(_rain_end_hour)])
 		else:
 			_rain_start_hour = -1.0
 			_rain_end_hour = -1.0
@@ -449,8 +446,6 @@ func _start_snow() -> void:
 		_original_ambient_energy = _env.environment.ambient_light_energy
 		_saved_env = true
 	
-	if OS.is_debug_build():
-		pass # print("[❄️ Clima] Nevada iniciada")
 	if _gm and _gm.has_signal("game_notification"):
 		_gm.game_notification.emit("❄️ Ha empezado a nevar", "info")
 
@@ -460,9 +455,6 @@ func _stop_snow() -> void:
 	is_snowing = false
 	_target_snow_intensity = 0.0
 	
-	if OS.is_debug_build():
-		pass # print("[❄️ Clima] Nevada terminando...")
-
 func _apply_snow_intensity(intensity: float) -> void:
 	"""Aplicar intensidad de nieve al ambiente."""
 	if _snow_particles:

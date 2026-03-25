@@ -147,7 +147,6 @@ func activate() -> void:
 
 	is_active = true
 	lord_mode_toggled.emit(true)
-	pass # print("[Lord] 👁️ Modo Lord activado")
 
 func deactivate() -> void:
 	if not is_active: return
@@ -168,7 +167,6 @@ func deactivate() -> void:
 
 	is_active = false
 	lord_mode_toggled.emit(false)
-	pass # print("[Lord] 👁️ Modo Lord desactivado")
 
 func toggle() -> void:
 	if is_active:

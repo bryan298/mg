@@ -12,17 +12,12 @@ func physics_update(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
 	if villager._arrived():
 		if villager.home_ref == null or not villager.home_ref.active:
-			if villager.AI_DEBUG:
-				pass # print("[🏠 %s] Llegó pero sin hogar/destruido → HOMELESS_RESTING" % villager.villager_name)
 			villager.state_timer = 8.0
 			return HomelessRestingState.new(villager)
 		
 		if villager.is_bed_time():
 			if villager.AI_DEBUG:
 				var _stored = villager.home_ref.stored
-				pass # print("[🏠 %s] Llegó a casa → SLEEPING (stored: w:%d f:%d wd:%d)" % [
-					# villager.villager_name, _stored.get("water", 0),
-					# _count_home_food(), _stored.get("wood", 0)])
 			villager.state_timer = 8.0
 			return SleepingState.new(villager)
 		
@@ -31,9 +26,6 @@ func physics_update(delta: float) -> VillagerState:
 			return stocking_state
 		
 		if villager.needs.energy < 30.0:
-			if villager.AI_DEBUG:
-				pass # print("[🏠 %s] Llegó a casa cansado (E:%.0f) → duerme temprano" % [
-					# villager.villager_name, villager.needs.energy])
 			villager.state_timer = 5.0
 			return SleepingState.new(villager)
 		elif villager.needs.hunger < 40.0:
@@ -66,9 +58,6 @@ func _try_stock_home() -> VillagerState:
 	var water_cap: int = storage_cap.get("water", 0)
 	if water_cap > 0 and stored.get("water", 0) < water_cap * 0.5:
 		if bm and bm.has_method("has_well") and bm.has_well():
-			if villager.AI_DEBUG:
-				pass # print("[🏠 %s] Stock → water (stored:%d/%d)" % [
-					# villager.villager_name, stored.get("water", 0), water_cap])
 			return _FetchHomeScript.new(villager, "water", villager._find_water_pos())
 	
 	var food_cap: int = storage_cap.get("food", 0)
@@ -85,9 +74,6 @@ func _try_stock_home() -> VillagerState:
 					food_bld = bm.get_nearest_building(villager.global_position, "camp")
 				if food_bld != null:
 					target_pos = food_bld.position
-			if villager.AI_DEBUG:
-				pass # print("[🏠 %s] Stock → food (home:%d/%d, source:%d)" % [
-					# villager.villager_name, home_food_total, food_cap, source_food])
 			return _FetchHomeScript.new(villager, "food", target_pos)
 	
 	# 3. Leña

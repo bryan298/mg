@@ -318,20 +318,12 @@ func _check_schedule() -> void:
 	var coll_threshold: float = 12.0 if needs.villager_trait == VillagerNeeds3D.Trait.HARD_WORKER else 20.0
 	if needs.energy <= coll_threshold and state != State.RESTING_SIT and state != State.SLEEPING:
 		velocity = Vector3.ZERO
-		if not _is_resting_in_place and AI_DEBUG:
-			pass # print("[AI] %s: ⏸️ PAUSA por energía (E:%.0f) en %s — inv:%s" % [
-				# villager_name, needs.energy,
-				# current_state.get_state_name() if current_state else "?",
-				# str(inventory) if not inventory.is_empty() else "vacío"])
+		if not _is_resting_in_place:
+			pass
 		_is_resting_in_place = true
 		return
 	if _is_resting_in_place and needs.energy > coll_threshold + 10.0:
 		_is_resting_in_place = false
-		if AI_DEBUG:
-			pass # print("[AI] %s: ▶️ REANUDA movimiento (E:%.0f) en %s — inv:%s" % [
-				# villager_name, needs.energy,
-				# current_state.get_state_name() if current_state else "?",
-				# str(inventory) if not inventory.is_empty() else "vacío"])
 	
 	# ── 3. No interrumpir estados protegidos ──
 	if state in [State.SLEEPING, State.HOMELESS_RESTING, State.EATING, State.DRINKING,
@@ -397,9 +389,6 @@ func _change_state(new_state: VillagerState) -> void:
 	if AI_DEBUG:
 		var _new_name: String = new_state.get_state_name() if new_state else "NONE"
 		var _inv_str: String = str(inventory) if not inventory.is_empty() else ""
-		pass # print("[AI] %s: %s → %s  E:%.0f H:%.0f T:%.0f %s" % [
-			# villager_name, _old_name, _new_name,
-			# needs.energy, needs.hunger, needs.thirst, _inv_str])
 	_road_waypoints.clear()
 	final_target = Vector3.ZERO
 	_movement._last_planned_target = Vector3.ZERO
@@ -418,10 +407,6 @@ func _run_state(delta: float, _speed: float) -> void:
 	if not current_state: return
 	var stuck_threshold: float = 240.0
 	if _state_time > stuck_threshold and not current_state.is_long_duration():
-		if OS.is_debug_build():
-			pass # print("[Stuck] %s atascado en %s por %.0fs, forzando Idle (job=%s workplace=%s pos=%s)" % [
-				# villager_name, current_state.get_state_name(), _state_time,
-				# job, "Sí" if workplace_ref != null else "NO", global_position])
 		var gm_ref = _gm
 		if gm_ref and gm_ref.has_signal("game_notification"):
 			gm_ref.game_notification.emit(

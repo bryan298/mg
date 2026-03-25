@@ -100,7 +100,7 @@ func _find_deposit_target() -> Vector3:
 		
 		var cap: int = rm._get_building_cap(b, carry_type)
 		var current: int
-		if gm and carry_type in gm.FOOD_TYPES:
+		if gm and carry_type in ResourceManager.FOOD_TYPES:
 			current = rm._get_building_food_total(b)
 		else:
 			current = b.stored.get(carry_type, 0)
