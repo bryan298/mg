@@ -114,7 +114,11 @@ func _initialize_deposits() -> void:
 		center /= float(cluster_positions.size())
 		
 		var camp_center: Vector3 = Vector3.ZERO
-		if _world and "world_size" in _world:
+		if _world and _world.has_method("get_center"):
+			camp_center = _world.get_center()
+		elif _world and "_center" in _world:
+			camp_center = _world._center
+		elif _world and "world_size" in _world:
 			var ws: float = _world.world_size
 			camp_center = Vector3(ws, 0, ws)
 		var dist_to_camp: float = Vector2(center.x, center.z).distance_to(
@@ -256,14 +260,14 @@ func _roll_quality_by_distance(dist: float) -> int:
 		return 3
 
 func _print_summary() -> void:
-	var stone: int = 0
-	var iron: int = 0
-	var gold: int = 0
+	var _stone: int = 0
+	var _iron: int = 0
+	var _gold: int = 0
 	for d in deposits:
 		match d.mineral_type:
-			MineralType.STONE: stone += 1
-			MineralType.IRON: iron += 1
-			MineralType.GOLD: gold += 1
+			MineralType.STONE: _stone += 1
+			MineralType.IRON: _iron += 1
+			MineralType.GOLD: _gold += 1
 	if OS.is_debug_build():
 		pass # print("[Minerales] ⛏️ Depósitos: %d (Piedra:%d Hierro:%d Oro:%d)" % [
 		# deposits.size(), stone, iron, gold])

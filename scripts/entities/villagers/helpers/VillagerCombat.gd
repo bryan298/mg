@@ -99,8 +99,8 @@ func recruit_militia(rally_point: Vector3 = Vector3.ZERO) -> bool:
 	
 	v.is_militia = true
 	
-	v._prev_job = v.job
-	v._prev_workplace = v.workplace_ref
+	v.prev_job = v.job
+	v.prev_workplace = v.workplace_ref
 	if v.workplace_ref != null:
 		var wlist: Array = v.workplace_ref.workers
 		if v in wlist:
@@ -121,18 +121,18 @@ func dismiss_militia() -> void:
 	"""Despedir a este aldeano de la milicia. Vuelve a su trabajo."""
 	if not v.is_militia: return
 	v.is_militia = false
-	if v._prev_job != "" and v._prev_job != "idle":
-		v.job = v._prev_job
-		v.workplace_ref = v._prev_workplace
+	if v.prev_job != "" and v.prev_job != "idle":
+		v.job = v.prev_job
+		v.workplace_ref = v.prev_workplace
 		if v.workplace_ref != null and "active" in v.workplace_ref and v.workplace_ref.active:
 			if "workers" in v.workplace_ref:
 				var workers: Array = v.workplace_ref.workers
 				if v not in workers:
 					workers.append(v)
 		if OS.is_debug_build():
-			pass # print("[⚔️→🔨 %s] Milicia despedida → restaurando trabajo: %s" % [v.villager_name, v._prev_job])
-	v._prev_job = ""
-	v._prev_workplace = null
+			pass # print("[⚔️→🔨 %s] Milicia despedida → restaurando trabajo: %s" % [v.villager_name, v.prev_job])
+	v.prev_job = ""
+	v.prev_workplace = null
 
 func take_damage(amount: float) -> void:
 	"""Recibir daño de enemigos. Centraliza lógica de damage."""

@@ -5,26 +5,26 @@ extends RefCounted
 ## Produce N islas con datos de posición, bioma y lord IA.
 ## Las coordenadas de center están normalizadas (0.0–1.0).
 
-const ISLAND_COUNT: int = 2  # DEV: 2 islas | PROD: cambiar a 5
+const ISLAND_COUNT: int = 5  # Genera 5 islas contando al jugador
 
-## Posiciones pre-diseñadas para que las islas queden bien distribuidas
-## en el mapa 1000×1000 (world_size=500, grid=1000).
+## Posiciones pre-diseñadas para que las islas queden bien distribuidas.
 ## Coordenadas normalizadas (0=borde, 1=borde opuesto).
+## Jugador al centro, AIs en las 4 esquinas — bien separadas por océano.
 const ISLAND_PRESETS: Array = [
-	# id=0 → jugador — centro-sur, zona plana garantizada
-	{"center": Vector2(0.50, 0.65), "radius": 0.085, "biome": "temperate", "type": "player",
+	# id=0 → jugador — centro del mapa
+	{"center": Vector2(0.50, 0.50), "radius": 0.90, "biome": "temperate", "type": "player",
 	 "lord": "", "aggression": 0.0, "economy": 0.5, "expansion": 0.5},
-	# id=1 → norte-izquierda
-	{"center": Vector2(0.22, 0.30), "radius": 0.080, "biome": "forest", "type": "ai",
+	# id=1 → noroeste
+	{"center": Vector2(0.15, 0.15), "radius": 0.90, "biome": "forest", "type": "ai",
 	 "lord": "Lord Aldric", "aggression": 0.7, "economy": 0.4, "expansion": 0.8},
-	# id=2 → norte-derecha
-	{"center": Vector2(0.78, 0.28), "radius": 0.082, "biome": "arid", "type": "ai",
+	# id=2 → noreste
+	{"center": Vector2(0.85, 0.15), "radius": 0.85, "biome": "arid", "type": "ai",
 	 "lord": "Lady Isolde", "aggression": 0.2, "economy": 0.9, "expansion": 0.3},
 	# id=3 → sureste
-	{"center": Vector2(0.82, 0.72), "radius": 0.078, "biome": "highland", "type": "ai",
+	{"center": Vector2(0.85, 0.85), "radius": 0.85, "biome": "highland", "type": "ai",
 	 "lord": "Count Reynard", "aggression": 0.5, "economy": 0.5, "expansion": 0.5},
 	# id=4 → suroeste
-	{"center": Vector2(0.18, 0.75), "radius": 0.076, "biome": "swamp", "type": "ai",
+	{"center": Vector2(0.15, 0.85), "radius": 0.88, "biome": "swamp", "type": "ai",
 	 "lord": "Duchess Brunhild", "aggression": 0.9, "economy": 0.3, "expansion": 0.9},
 ]
 
@@ -54,9 +54,9 @@ func get_island_mask(nx: float, nz: float, coast_noise_a: float, coast_noise_b: 
 		var cx: float = nx - island.center.x
 		var cz: float = nz - island.center.y
 		# Elipse ligera para islas no perfectamente circulares
-		var dist := sqrt(cx * cx * 1.2 + cz * cz * 0.85) * 2.0
-		var island_radius: float = (island.radius * 2.0) + coast_noise_a * 0.18 + coast_noise_b * 0.08
-		var mask := clampf((island_radius - dist) / 0.18, 0.0, 1.0)
+		var dist := sqrt(cx * cx * 1.3 + cz * cz * 0.9) * 2.0
+		var island_radius: float = (island.radius * 2.0) + coast_noise_a + coast_noise_b
+		var mask := clampf((island_radius - dist) / 0.28, 0.0, 1.0)
 		mask = mask * mask * (3.0 - 2.0 * mask)
 		max_mask = maxf(max_mask, mask)
 	return max_mask

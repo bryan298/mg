@@ -119,13 +119,13 @@ func _create_dens() -> void:
 			_create_den_visual(pos)
 			break
 
-	var total_wolves_spawned = 0
+	var _total_wolves_spawned = 0
 	for den in dens:
 		_spawn_initial_pack(den, season)
-		total_wolves_spawned += den["wolves"].size()
+		_total_wolves_spawned += den["wolves"].size()
 		
 	if OS.is_debug_build():
-		pass # print("[Lobos] 🐺 %d lobos spawneados en %d guaridas" % [total_wolves_spawned, dens.size()])
+		pass # print("[Lobos] 🐺 %d lobos spawneados en %d guaridas" % [_total_wolves_spawned, dens.size()])
 
 func _create_den_visual(pos: Vector3) -> void:
 	var den_node := Node3D.new()
@@ -315,9 +315,9 @@ func _respawn_wolves_seasonal(season: int) -> void:
 
 func _on_season_changed(new_season: int, _old_season: int) -> void:
 	"""Cuando cambia la estación: ajustar manadas y notificar."""
-	var season_names: Array = ["🌿 Primavera", "🌻 Verano", "🍂 Otoño", "❄️ Invierno"]
+	var _season_names: Array = ["🌿 Primavera", "🌻 Verano", "🍂 Otoño", "❄️ Invierno"]
 	if OS.is_debug_build():
-		pass # print("[Lobos] 🌍 Nueva estación: %s" % season_names[new_season])
+		pass # print("[Lobos] 🌍 Nueva estación: %s" % _season_names[new_season])
 
 	if new_season == 3:
 		_respawn_wolves_seasonal(3)

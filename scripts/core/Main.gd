@@ -307,5 +307,3 @@ func _debug_test_smokehouse() -> void:
 	print("  8) Repite el ciclo")
 	print("████████████████████████████████████████████")
 	print("")
-
-

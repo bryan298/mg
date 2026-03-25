@@ -7,7 +7,7 @@ var _last_planned_target: Vector3 = Vector3.ZERO
 func _init(villager: Villager3D) -> void:
 	v = villager
 
-func move_toward_target(delta: float, spd: float) -> void:
+func move_toward_target(_delta: float, spd: float) -> void:
 	if v._is_resting_in_place:
 		v.velocity = Vector3.ZERO
 		return
@@ -93,8 +93,8 @@ func plan_road_route(dest: Vector3) -> void:
 		return
 	
 	if OS.is_debug_build() and v.villager_name == "Nora":
-		var roads_count: int = road_placer.placed_roads.size() if "placed_roads" in road_placer else -1
-		pass # print("[Road] %s: buscando ruta, placed_roads=%d, dist=%.1f" % [v.villager_name, roads_count, direct_dist])
+		var _roads_count: int = road_placer.placed_roads.size() if "placed_roads" in road_placer else -1
+		pass # print("[Road] %s: buscando ruta, placed_roads=%d, dist=%.1f" % [v.villager_name, _roads_count, direct_dist])
 	
 	var route: Array = road_placer.get_nearest_road_point_to_target(v.global_position, dest)
 	if route.size() >= 2:

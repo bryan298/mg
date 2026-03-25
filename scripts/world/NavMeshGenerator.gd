@@ -133,7 +133,7 @@ func invalidate_area(center: Vector3, radius: float) -> void:
 	if not is_instance_valid(_nav_region) or not _nav_region.navigation_mesh:
 		return
 		
-	var start_time: float = Time.get_ticks_msec()
+	var _start_time: float = Time.get_ticks_msec()
 	var nav_mesh: NavigationMesh = _nav_region.navigation_mesh
 	
 	var r_sq: float = radius * radius

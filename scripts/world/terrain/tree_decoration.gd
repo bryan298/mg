@@ -26,6 +26,9 @@ extends Node3D
 @export var grove_radius: float = 12.0
 @export var grove_spacing: float = 1.2
 
+@export_group("Streaming")
+@export var stream_distance: float = 400.0
+
 const PINE_SMALL := "res://assets/kenney/tree_pineSmallA.glb"
 const PINE_MEDIUM := "res://assets/kenney/tree_pineDefaultA.glb"
 const PINE_LARGE := "res://assets/kenney/tree_pineTallA_detailed.glb"
@@ -38,31 +41,51 @@ var _cluster_noise: FastNoiseLite
 var _rng: RandomNumberGenerator
 var _spawned := false
 
+var _island_tree_data: Dictionary = {}
+var _island_visuals: Dictionary = {}
+var _loaded_islands: Dictionary = {}
+
+var _pine_meshes: Array[Mesh] = []
+var _tree_meshes: Array[Mesh] = []
+
+var _stream_timer: float = 0.0
+const STREAM_CHECK_INTERVAL: float = 1.0
+
+# --- Thread-based async generation ---
+var _gen_thread: Thread = null
+var _gen_pending: Dictionary = {}   # island_id -> true (queued)
+var _gen_ready: Array[int] = []     # islands with data ready for visual creation
+var _gen_mutex: Mutex = Mutex.new()
+var _heightmap_ref: Array = []      # read-only ref to heightmap for thread safety
+var _grid_size_cache: int = 0
+var _cell_size_cache: float = 1.0
+var _sea_level_cache: float = 0.0
+var _max_height_cache: float = 20.0
+var _relief_scale_cache: float = 1.0
+var _base_seed_cache: int = 0
+
 func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_spawn_vegetation()
+	_initialize()
 
 func respawn() -> void:
-	_clear_trees()
-	_spawn_vegetation()
+	_clear_all()
+	_initialize()
 
-func _spawn_vegetation() -> void:
-	if _spawned:
-		_clear_trees()
-
+func _initialize() -> void:
 	_terrain = get_node_or_null(terrain_path)
 	if _terrain == null:
 		push_warning("TreeDecoration: No se encontró el terreno en terrain_path")
 		return
-
 	if not _terrain.has_method("get_cell_height"):
 		push_warning("TreeDecoration: El nodo terreno no tiene get_cell_height()")
 		return
 
 	var actual_seed := vegetation_seed if vegetation_seed != 0 else randi()
+	_base_seed_cache = actual_seed
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = actual_seed
 
@@ -72,88 +95,190 @@ func _spawn_vegetation() -> void:
 	_cluster_noise.frequency = cluster_frequency
 	_cluster_noise.fractal_octaves = 3
 
-	var pine_meshes: Array[Mesh] = []
-	var tree_meshes: Array[Mesh] = []
-	pine_meshes.append(_extract_mesh(PINE_SMALL))
-	pine_meshes.append(_extract_mesh(PINE_MEDIUM))
-	pine_meshes.append(_extract_mesh(PINE_LARGE))
-	tree_meshes.append(_extract_mesh(TREE_SMALL))
-	tree_meshes.append(_extract_mesh(TREE_MEDIUM))
-	tree_meshes.append(_extract_mesh(TREE_LARGE))
+	_pine_meshes.clear()
+	_tree_meshes.clear()
+	_pine_meshes.append(_extract_mesh(PINE_SMALL))
+	_pine_meshes.append(_extract_mesh(PINE_MEDIUM))
+	_pine_meshes.append(_extract_mesh(PINE_LARGE))
+	_tree_meshes.append(_extract_mesh(TREE_SMALL))
+	_tree_meshes.append(_extract_mesh(TREE_MEDIUM))
+	_tree_meshes.append(_extract_mesh(TREE_LARGE))
 
-	for m in pine_meshes:
+	for m in _pine_meshes:
 		if m == null:
 			push_warning("TreeDecoration: No se pudo cargar algún mesh de pino")
 			return
-	for m in tree_meshes:
+	for m in _tree_meshes:
 		if m == null:
 			push_warning("TreeDecoration: No se pudo cargar algún mesh de árbol")
 			return
 
-	var positions := _generate_positions()
-	var grove_positions := _generate_groves()
-	positions.append_array(grove_positions)
+	# Cache terrain data for thread-safe access
+	_heightmap_ref = _terrain._heights
+	_grid_size_cache = _terrain.grid_size
+	_cell_size_cache = _terrain.cell_size
+	_sea_level_cache = _terrain.sea_level
+	_max_height_cache = _terrain.max_height
+	_relief_scale_cache = _terrain.relief_scale
 
-	var pine_positions: Array[Dictionary] = []
-	var tree_positions: Array[Dictionary] = []
-
-	for pos_data in positions:
-		if _rng.randf() < pine_ratio:
-			pine_positions.append(pos_data)
-		else:
-			tree_positions.append(pos_data)
-
-	_create_multimesh_group("Pines_Small", pine_meshes[0], pine_positions, 0)
-	_create_multimesh_group("Pines_Medium", pine_meshes[1], pine_positions, 1)
-	_create_multimesh_group("Pines_Large", pine_meshes[2], pine_positions, 2)
-	_create_multimesh_group("Trees_Small", tree_meshes[0], tree_positions, 0)
-	_create_multimesh_group("Trees_Medium", tree_meshes[1], tree_positions, 1)
-	_create_multimesh_group("Trees_Large", tree_meshes[2], tree_positions, 2)
+	# Generate player island synchronously (during loading screen)
+	_generate_island_data_sync(0)
+	_load_island_visuals(0)
 
 	_spawned = true
 
-func _generate_positions() -> Array[Dictionary]:
+func _process(_delta: float) -> void:
+	if not _spawned:
+		return
+	_stream_timer += _delta
+	if _stream_timer >= STREAM_CHECK_INTERVAL:
+		_stream_timer = 0.0
+		_update_streaming()
+
+	# Check if background thread finished generating any islands
+	_gen_mutex.lock()
+	var ready := _gen_ready.duplicate()
+	_gen_ready.clear()
+	_gen_mutex.unlock()
+
+	for island_id in ready:
+		if not _loaded_islands.has(island_id):
+			_load_island_visuals(island_id)
+
+func _exit_tree() -> void:
+	if _gen_thread and _gen_thread.is_started():
+		_gen_thread.wait_to_finish()
+
+## ============================================================
+## Data generation (player island = sync, AI islands = threaded)
+## ============================================================
+
+func _generate_island_data_sync(island_id: int) -> void:
+	"""For the player island during loading — runs on main thread."""
+	var island_gen = _terrain.get("_island_gen")
+	var island_center := Vector2(0.5, 0.5)
+	if island_gen and island_id < island_gen.islands.size():
+		island_center = island_gen.islands[island_id].center
+
+	var island_seed: int = _base_seed_cache + island_id * 6271
+	var positions := _generate_positions_pure(island_seed, island_center)
+	var groves := _generate_groves_pure(island_seed + 100, island_center)
+	positions.append_array(groves)
+	_island_tree_data[island_id] = positions
+	if OS.is_debug_build():
+		print("[Trees] 🌲 Isla %d: %d árboles (sync)" % [island_id, positions.size()])
+
+func _request_island_generation(island_id: int) -> void:
+	"""Queue an island for background thread generation."""
+	_gen_mutex.lock()
+	if _gen_pending.has(island_id) or _island_tree_data.has(island_id):
+		_gen_mutex.unlock()
+		return
+	_gen_pending[island_id] = true
+	_gen_mutex.unlock()
+
+	# If thread is busy, wait for it to finish first
+	if _gen_thread and _gen_thread.is_started():
+		_gen_thread.wait_to_finish()
+
+	_gen_thread = Thread.new()
+	_gen_thread.start(_thread_generate.bind(island_id))
+
+func _thread_generate(island_id: int) -> void:
+	"""Runs on background thread. Only accesses cached/read-only data."""
+	var island_gen_data := _get_island_center_threadsafe(island_id)
+	var island_seed: int = _base_seed_cache + island_id * 6271
+	var positions := _generate_positions_pure(island_seed, island_gen_data)
+	var groves := _generate_groves_pure(island_seed + 100, island_gen_data)
+	positions.append_array(groves)
+
+	_gen_mutex.lock()
+	_island_tree_data[island_id] = positions
+	_gen_pending.erase(island_id)
+	_gen_ready.append(island_id)
+	_gen_mutex.unlock()
+
+	if OS.is_debug_build():
+		print("[Trees] 🌲 Isla %d: %d árboles (thread)" % [island_id, positions.size()])
+
+func _get_island_center_threadsafe(island_id: int) -> Vector2:
+	var island_gen = _terrain.get("_island_gen")
+	if island_gen and island_id < island_gen.islands.size():
+		return island_gen.islands[island_id].center
+	return Vector2(0.5, 0.5)
+
+## ============================================================
+## Pure generation (no Node access — thread safe)
+## Uses _heightmap_ref and cached values instead of _terrain
+## ============================================================
+
+func _get_h(x: int, z: int) -> float:
+	"""Thread-safe heightmap read."""
+	if z < 0 or z >= _heightmap_ref.size(): return -10.0
+	var row: Array = _heightmap_ref[z]
+	if x < 0 or x >= row.size(): return -10.0
+	return row[x]
+
+func _generate_positions_pure(island_seed: int, island_center: Vector2) -> Array[Dictionary]:
 	var positions: Array[Dictionary] = []
-	var gs: int = _terrain.grid_size
-	var cs: float = _terrain.cell_size
-	var sea: float = _terrain.sea_level
-	var mh: float = _terrain.max_height
-	var rs: float = _terrain.relief_scale
+	var gs: int = _grid_size_cache
+	var cs: float = _cell_size_cache
+	var sea: float = _sea_level_cache
+	var mh: float = _max_height_cache
+	var rs: float = _relief_scale_cache
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = island_seed
+
+	# Cluster noise local to this thread (FastNoiseLite is NOT thread safe -> create local copy)
+	var cluster := FastNoiseLite.new()
+	cluster.seed = _base_seed_cache + 777
+	cluster.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	cluster.frequency = cluster_frequency
+	cluster.fractal_octaves = 3
+
+	var cx_grid: int = int(island_center.x * float(gs))
+	var cz_grid: int = int(island_center.y * float(gs))
+	var half_range: int = 175
+
+	var min_gx: int = maxi(2, cx_grid - half_range)
+	var max_gx: int = mini(gs - 2, cx_grid + half_range)
+	var min_gz: int = maxi(2, cz_grid - half_range)
+	var max_gz: int = mini(gs - 2, cz_grid + half_range)
 
 	var attempts := 0
 	var max_attempts := tree_count * 8
 
 	while positions.size() < tree_count and attempts < max_attempts:
 		attempts += 1
-		var gx := _rng.randi_range(2, gs - 2)
-		var gz := _rng.randi_range(2, gs - 2)
-		var h: float = _terrain.get_cell_height(gx, gz)
+
+		var gx := rng.randi_range(min_gx, max_gx)
+		var gz := rng.randi_range(min_gz, max_gz)
+		var h: float = _get_h(gx, gz)
 		if h < sea + min_height_above_sea:
 			continue
 		var h_norm := clampf(h / (mh * rs), 0.0, 1.0)
 		if h_norm > max_height_norm:
 			continue
 
-		var h_left: float = _terrain.get_cell_height(gx - 1, gz)
-		var h_right: float = _terrain.get_cell_height(gx + 1, gz)
-		var h_up: float = _terrain.get_cell_height(gx, gz - 1)
-		var h_down: float = _terrain.get_cell_height(gx, gz + 1)
+		var h_left := _get_h(gx - 1, gz)
+		var h_right := _get_h(gx + 1, gz)
+		var h_up := _get_h(gx, gz - 1)
+		var h_down := _get_h(gx, gz + 1)
 		var slope_x := absf(h_right - h_left) / (2.0 * cs)
 		var slope_z := absf(h_down - h_up) / (2.0 * cs)
 		var slope := sqrt(slope_x * slope_x + slope_z * slope_z)
 		if slope > max_slope:
 			continue
 
-		var nx := float(gx) / float(gs)
-		var nz := float(gz) / float(gs)
-		var cx := nx - 0.5
-		var cz := nz - 0.5
-		var city_dist := Vector2(cx, cz).length() * 2.0
+		var local_cx := (float(gx) - float(cx_grid)) / 350.0
+		var local_cz := (float(gz) - float(cz_grid)) / 350.0
+		var city_dist := Vector2(local_cx, local_cz).length() * 2.0
 		if city_dist < city_clear_radius:
 			continue
 
-		var cv1 := (_cluster_noise.get_noise_2d(float(gx), float(gz)) + 1.0) * 0.5
-		var cv2 := (_cluster_noise.get_noise_2d(float(gx) * 2.3 + 500.0, float(gz) * 2.3 + 500.0) + 1.0) * 0.5
+		var cv1 := (cluster.get_noise_2d(float(gx), float(gz)) + 1.0) * 0.5
+		var cv2 := (cluster.get_noise_2d(float(gx) * 2.3 + 500.0, float(gz) * 2.3 + 500.0) + 1.0) * 0.5
 		var cluster_val := cv1 * 0.7 + cv2 * 0.3
 		var threshold := lerpf(0.15, 0.55, cluster_factor)
 		if cluster_val < threshold:
@@ -174,7 +299,7 @@ func _generate_positions() -> Array[Dictionary]:
 		if too_close:
 			continue
 
-		var size_roll := _rng.randf()
+		var size_roll := rng.randf()
 		var size_idx: int
 		if size_roll < 0.25:
 			size_idx = 0
@@ -183,8 +308,8 @@ func _generate_positions() -> Array[Dictionary]:
 		else:
 			size_idx = 2
 
-		var rot_y := _rng.randf() * TAU
-		var scale_var := _rng.randf_range(1.8, 3.5)
+		var rot_y := rng.randf() * TAU
+		var scale_var := rng.randf_range(1.8, 3.5)
 
 		positions.append({
 			"pos": Vector3(wx, h, wz),
@@ -195,13 +320,25 @@ func _generate_positions() -> Array[Dictionary]:
 
 	return positions
 
-func _generate_groves() -> Array[Dictionary]:
+func _generate_groves_pure(island_seed: int, island_center: Vector2) -> Array[Dictionary]:
 	var grove_trees: Array[Dictionary] = []
-	var gs: int = _terrain.grid_size
-	var cs: float = _terrain.cell_size
-	var sea: float = _terrain.sea_level
-	var mh: float = _terrain.max_height
-	var rs: float = _terrain.relief_scale
+	var gs: int = _grid_size_cache
+	var cs: float = _cell_size_cache
+	var sea: float = _sea_level_cache
+	var mh: float = _max_height_cache
+	var rs: float = _relief_scale_cache
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = island_seed
+
+	var cx_grid: int = int(island_center.x * float(gs))
+	var cz_grid: int = int(island_center.y * float(gs))
+	var half_range: int = 160
+
+	var min_gx: int = maxi(5, cx_grid - half_range)
+	var max_gx: int = mini(gs - 5, cx_grid + half_range)
+	var min_gz: int = maxi(5, cz_grid - half_range)
+	var max_gz: int = mini(gs - 5, cz_grid + half_range)
 
 	for _g in range(grove_count):
 		var center_gx := 0
@@ -209,18 +346,17 @@ func _generate_groves() -> Array[Dictionary]:
 		var found_center := false
 
 		for _attempt in range(80):
-			var gx := _rng.randi_range(5, gs - 5)
-			var gz := _rng.randi_range(5, gs - 5)
-			var h: float = _terrain.get_cell_height(gx, gz)
+			var gx := rng.randi_range(min_gx, max_gx)
+			var gz := rng.randi_range(min_gz, max_gz)
+			var h: float = _get_h(gx, gz)
 			var h_norm := clampf(h / (mh * rs), 0.0, 1.0)
 			if h < sea + min_height_above_sea:
 				continue
 			if h_norm > max_height_norm:
 				continue
-			var nx := float(gx) / float(gs)
-			var nz := float(gz) / float(gs)
-			var city_dist := Vector2(nx - 0.5, nz - 0.5).length() * 2.0
-			if city_dist < city_clear_radius:
+			var local_cx := (float(gx) - float(cx_grid)) / 350.0
+			var local_cz := (float(gz) - float(cz_grid)) / 350.0
+			if Vector2(local_cx, local_cz).length() * 2.0 < city_clear_radius:
 				continue
 			center_gx = gx
 			center_gz = gz
@@ -230,14 +366,14 @@ func _generate_groves() -> Array[Dictionary]:
 		if not found_center:
 			continue
 
-		var count := _rng.randi_range(grove_trees_min, grove_trees_max)
+		var count := rng.randi_range(grove_trees_min, grove_trees_max)
 		var grove_local: Array[Dictionary] = []
 
 		for _t in range(count * 3):
 			if grove_local.size() >= count:
 				break
-			var angle := _rng.randf() * TAU
-			var dist := _rng.randf() * grove_radius
+			var angle := rng.randf() * TAU
+			var dist := rng.randf() * grove_radius
 			dist = dist * dist / grove_radius
 			var offset_x := cos(angle) * dist
 			var offset_z := sin(angle) * dist
@@ -245,17 +381,17 @@ func _generate_groves() -> Array[Dictionary]:
 			var gz := center_gz + int(offset_z / cs)
 			if gx < 2 or gx >= gs - 2 or gz < 2 or gz >= gs - 2:
 				continue
-			var h: float = _terrain.get_cell_height(gx, gz)
+			var h: float = _get_h(gx, gz)
 			if h < sea + 0.5:
 				continue
 			var h_norm := clampf(h / (mh * rs), 0.0, 1.0)
 			if h_norm > max_height_norm + 0.05:
 				continue
 
-			var h_left: float = _terrain.get_cell_height(gx - 1, gz)
-			var h_right: float = _terrain.get_cell_height(gx + 1, gz)
-			var h_up: float = _terrain.get_cell_height(gx, gz - 1)
-			var h_down: float = _terrain.get_cell_height(gx, gz + 1)
+			var h_left := _get_h(gx - 1, gz)
+			var h_right := _get_h(gx + 1, gz)
+			var h_up := _get_h(gx, gz - 1)
+			var h_down := _get_h(gx, gz + 1)
 			var slope_x := absf(h_right - h_left) / (2.0 * cs)
 			var slope_z := absf(h_down - h_up) / (2.0 * cs)
 			var slope := sqrt(slope_x * slope_x + slope_z * slope_z)
@@ -275,7 +411,7 @@ func _generate_groves() -> Array[Dictionary]:
 			if too_close:
 				continue
 
-			var size_roll := _rng.randf()
+			var size_roll := rng.randf()
 			var size_idx: int
 			if size_roll < 0.2:
 				size_idx = 0
@@ -283,8 +419,8 @@ func _generate_groves() -> Array[Dictionary]:
 				size_idx = 1
 			else:
 				size_idx = 2
-			var rot_y := _rng.randf() * TAU
-			var scale_var := _rng.randf_range(1.5, 3.0)
+			var rot_y := rng.randf() * TAU
+			var scale_var := rng.randf_range(1.5, 3.0)
 			grove_local.append({
 				"pos": Vector3(wx, h, wz),
 				"rot_y": rot_y,
@@ -296,15 +432,91 @@ func _generate_groves() -> Array[Dictionary]:
 
 	return grove_trees
 
-func _create_multimesh_group(group_name: String, mesh: Mesh,
-		all_positions: Array[Dictionary], size_filter: int) -> void:
+## ============================================================
+## Streaming
+## ============================================================
+
+func _update_streaming() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var cam_pos := cam.global_position
+	var island_gen = _terrain.get("_island_gen")
+	if island_gen == null:
+		return
+
+	for island in island_gen.islands:
+		var island_id: int = island.id
+		var gs: float = float(_terrain.grid_size)
+		var world_center := Vector3(island.center.x * gs, 0, island.center.y * gs)
+		var dist: float = Vector2(cam_pos.x - world_center.x, cam_pos.z - world_center.z).length()
+
+		if dist < stream_distance and not _loaded_islands.has(island_id):
+			_request_island_generation(island_id)
+		elif dist > stream_distance * 1.3 and _loaded_islands.has(island_id):
+			if island_id != 0:
+				_unload_island_visuals(island_id)
+
+func _load_island_visuals(island_id: int) -> void:
+	if _loaded_islands.has(island_id):
+		return
+	if not _island_tree_data.has(island_id):
+		return
+
+	var positions: Array = _island_tree_data[island_id]
+	if positions.is_empty():
+		_loaded_islands[island_id] = true
+		return
+
+	var pine_positions: Array[Dictionary] = []
+	var tree_positions: Array[Dictionary] = []
+
+	# Use deterministic split (not _rng which changes state)
+	var split_rng := RandomNumberGenerator.new()
+	split_rng.seed = _base_seed_cache + island_id * 1111
+
+	for pos_data in positions:
+		if split_rng.randf() < pine_ratio:
+			pine_positions.append(pos_data)
+		else:
+			tree_positions.append(pos_data)
+
+	var visuals: Array[MultiMeshInstance3D] = []
+	visuals.append(_create_multimesh("I%d_P_S" % island_id, _pine_meshes[0], pine_positions, 0))
+	visuals.append(_create_multimesh("I%d_P_M" % island_id, _pine_meshes[1], pine_positions, 1))
+	visuals.append(_create_multimesh("I%d_P_L" % island_id, _pine_meshes[2], pine_positions, 2))
+	visuals.append(_create_multimesh("I%d_T_S" % island_id, _tree_meshes[0], tree_positions, 0))
+	visuals.append(_create_multimesh("I%d_T_M" % island_id, _tree_meshes[1], tree_positions, 1))
+	visuals.append(_create_multimesh("I%d_T_L" % island_id, _tree_meshes[2], tree_positions, 2))
+
+	var valid: Array[MultiMeshInstance3D] = []
+	for v in visuals:
+		if v != null:
+			valid.append(v)
+
+	_island_visuals[island_id] = valid
+	_loaded_islands[island_id] = true
+
+	if OS.is_debug_build():
+		print("[Trees] 🌲 Isla %d: visuales cargados (%d)" % [island_id, positions.size()])
+
+func _unload_island_visuals(island_id: int) -> void:
+	if not _island_visuals.has(island_id):
+		return
+	for node in _island_visuals[island_id]:
+		if is_instance_valid(node):
+			node.queue_free()
+	_island_visuals.erase(island_id)
+	_loaded_islands.erase(island_id)
+
+func _create_multimesh(group_name: String, mesh: Mesh,
+		all_positions: Array[Dictionary], size_filter: int) -> MultiMeshInstance3D:
 	var filtered: Array[Dictionary] = []
 	for p in all_positions:
 		if p["size"] == size_filter:
 			filtered.append(p)
-
 	if filtered.is_empty():
-		return
+		return null
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -326,6 +538,7 @@ func _create_multimesh_group(group_name: String, mesh: Mesh,
 	mmi.name = group_name
 	mmi.multimesh = mm
 	add_child(mmi)
+	return mmi
 
 func _extract_mesh(scene_path: String) -> Mesh:
 	var packed := load(scene_path) as PackedScene
@@ -346,7 +559,21 @@ func _find_mesh_recursive(node: Node) -> Mesh:
 			return result
 	return null
 
+func _clear_all() -> void:
+	if _gen_thread and _gen_thread.is_started():
+		_gen_thread.wait_to_finish()
+	for island_id in _island_visuals:
+		for node in _island_visuals[island_id]:
+			if is_instance_valid(node):
+				node.queue_free()
+	_island_visuals.clear()
+	_island_tree_data.clear()
+	_loaded_islands.clear()
+	_gen_pending.clear()
+	_gen_ready.clear()
+	_spawned = false
+
 func _clear_trees() -> void:
+	_clear_all()
 	for child in get_children():
 		child.queue_free()
-	_spawned = false

@@ -317,7 +317,7 @@ func _update_cycle(h: float) -> void:
 		_sky_mat.ground_horizon_color = _lerp_color_from_dict(GROUND_HORIZON, from_key, to_key, st)
 
 		var sun_scale: float = _lerp_sun_disk(SUN_DISK_SCALE, from_key, to_key, st)
-		var sun_energy: float = _lerp_sun_disk(SUN_DISK_ENERGY, from_key, to_key, st)
+		var _sun_energy: float = _lerp_sun_disk(SUN_DISK_ENERGY, from_key, to_key, st)
 
 		_sky_mat.sun_angle_max = clampf(sun_scale * 2.0, 0.1, 10.0)
 		_sky_mat.sun_curve = clampf(0.15 / maxf(sun_scale, 0.01), 0.01, 1.0)

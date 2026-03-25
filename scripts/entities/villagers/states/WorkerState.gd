@@ -369,9 +369,9 @@ func _phase_carry_to_storage(delta: float) -> VillagerState:
 				_send_alert("⚠️ Almacenamiento lleno — construye más")
 			
 			if villager.AI_DEBUG:
-				var storage_total: int = 0
+				var _storage_total: int = 0
 				if has_storage and "stored" in storage:
-					storage_total = storage.stored.get(key, 0)
+					_storage_total = storage.stored.get(key, 0)
 				pass # print("[%s %s] 📦 Depositó %d×%s en almacén (total almacén:%d, sobrante:%d)" % [
 					# _get_emoji(), villager.villager_name, deposited, key,
 					# storage_total, carried - deposited])

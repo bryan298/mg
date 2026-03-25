@@ -14,10 +14,10 @@ func _init(villager: Villager3D) -> void:
 func decide_action() -> void:
 	if not v.is_alive: return
 	if v.AI_DEBUG:
-		var trait_name: String = VillagerNeeds3D.Trait.keys()[v.needs.villager_trait] if v.needs.villager_trait < VillagerNeeds3D.Trait.size() else "?"
+		var _trait_name: String = VillagerNeeds3D.Trait.keys()[v.needs.villager_trait] if v.needs.villager_trait < VillagerNeeds3D.Trait.size() else "?"
 		pass # print("[AI] %s: 🧭 decide_action() — E:%.0f H:%.0f T:%.0f job:%s trait:%s home:%s inv:%s" % [
 			# v.villager_name, v.needs.energy, v.needs.hunger, v.needs.thirst,
-			# v.job, trait_name,
+			# v.job, _trait_name,
 			# "sí" if v.home_ref != null else "no",
 			# str(v.inventory) if not v.inventory.is_empty() else "vacío"])
 	# PRIORIDAD 0: DORMIR/DESCANSAR — ir a casa o a la fogata
@@ -147,13 +147,13 @@ func decide_action() -> void:
 	# PRIORIDAD 3: Beber si sed < 20 (umbral bajo para no interrumpir trabajo)
 	if v.needs.thirst < 20.0:
 		var target = v._find_water_pos()
-		var source_name: String = "río/pozo"
+		var _source_name: String = "río/pozo"
 		if v.home_ref != null and v.home_ref.stored.get("water", 0) > 0:
 			target = v.home_ref.position
-			source_name = "casa(water:%d)" % v.home_ref.stored.get("water", 0)
+			_source_name = "casa(water:%d)" % v.home_ref.stored.get("water", 0)
 		if v.AI_DEBUG:
 			pass # print("[AI] %s: 💧 P3 → WATER (T:%.0f < 20, fuente: %s)" % [
-				# v.villager_name, v.needs.thirst, source_name])
+				# v.villager_name, v.needs.thirst, _source_name])
 		v._target_pos = target
 		v._change_state(WaterState.new(v))
 		v.idle_time = 0.0

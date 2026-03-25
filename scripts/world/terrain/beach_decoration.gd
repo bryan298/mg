@@ -16,6 +16,9 @@ extends Node3D
 @export_range(0, 200) var log_count: int = 80
 @export var log_spacing: float = 5.0
 
+@export_group("Streaming")
+@export var stream_distance: float = 400.0
+
 const PALM_A := "res://assets/kenney/tree_palmTall.glb"
 const PALM_B := "res://assets/kenney/tree_palmDetailedTall.glb"
 const BEACH_ROCK_A := "res://assets/kenney/stone_smallA.glb"
@@ -25,7 +28,29 @@ const BEACH_LOG := "res://assets/kenney/log.glb"
 var _terrain: Node
 var _rng: RandomNumberGenerator
 var _spawned := false
-var _beach_cells: Array[Vector2i] = []
+
+var _island_beach_data: Dictionary = {}  # island_id -> {"palms":[], "rocks":[], "logs":[]}
+var _island_visuals: Dictionary = {}
+var _loaded_islands: Dictionary = {}
+var _base_seed: int = 0
+
+var _palm_mesh_a: Mesh
+var _palm_mesh_b: Mesh
+var _rock_mesh_a: Mesh
+var _rock_mesh_b: Mesh
+var _log_mesh: Mesh
+
+var _stream_timer: float = 0.0
+const STREAM_CHECK_INTERVAL: float = 1.0
+
+var _gen_thread: Thread = null
+var _gen_pending: Dictionary = {}
+var _gen_ready: Array[int] = []
+var _gen_mutex: Mutex = Mutex.new()
+var _heightmap_ref: Array = []
+var _grid_size_cache: int = 0
+var _cell_size_cache: float = 1.0
+var _sea_level_cache: float = 0.0
 
 func _ready() -> void:
 	await get_tree().process_frame
@@ -33,11 +58,10 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_spawn_decorations()
+	_initialize()
 
-func _spawn_decorations() -> void:
-	if _spawned:
-		_clear()
+func _initialize() -> void:
+	if _spawned: return
 
 	_terrain = get_node_or_null(terrain_path)
 	if _terrain == null:
@@ -47,79 +71,145 @@ func _spawn_decorations() -> void:
 		push_warning("BeachDecoration: El terreno no tiene get_cell_height()")
 		return
 
-	var actual_seed := decoration_seed if decoration_seed != 0 else randi()
+	_base_seed = decoration_seed if decoration_seed != 0 else randi()
 	_rng = RandomNumberGenerator.new()
-	_rng.seed = actual_seed
+	_rng.seed = _base_seed
 
-	_find_beach_cells()
-	if _beach_cells.is_empty():
-		push_warning("BeachDecoration: No se encontraron playas")
-		return
+	_palm_mesh_a = _extract_mesh(PALM_A)
+	_palm_mesh_b = _extract_mesh(PALM_B)
+	_rock_mesh_a = _extract_mesh(BEACH_ROCK_A)
+	_rock_mesh_b = _extract_mesh(BEACH_ROCK_B)
+	_log_mesh = _extract_mesh(BEACH_LOG)
 
-	var palm_mesh_a: Mesh = _extract_mesh(PALM_A)
-	var palm_mesh_b: Mesh = _extract_mesh(PALM_B)
-	var rock_mesh_a: Mesh = _extract_mesh(BEACH_ROCK_A)
-	var rock_mesh_b: Mesh = _extract_mesh(BEACH_ROCK_B)
-	var log_mesh: Mesh = _extract_mesh(BEACH_LOG)
-
-	if palm_mesh_a == null or palm_mesh_b == null:
+	if _palm_mesh_a == null or _palm_mesh_b == null:
 		push_warning("BeachDecoration: No se pudo cargar mesh de palmera")
 		return
 
-	var palm_positions := _generate_beach_positions(palm_count, palm_spacing)
-	if palm_mesh_a:
-		_create_multimesh("Palms_A", palm_mesh_a, palm_positions, 0, 2)
-	if palm_mesh_b:
-		_create_multimesh("Palms_B", palm_mesh_b, palm_positions, 1, 2)
+	_heightmap_ref = _terrain._heights
+	_grid_size_cache = _terrain.grid_size
+	_cell_size_cache = _terrain.cell_size
+	_sea_level_cache = _terrain.sea_level
 
-	if rock_mesh_a and rock_mesh_b:
-		var rock_positions := _generate_beach_positions(rock_count, rock_spacing)
-		_create_multimesh("BeachRocks_A", rock_mesh_a, rock_positions, 0, 2)
-		_create_multimesh("BeachRocks_B", rock_mesh_b, rock_positions, 1, 2)
-
-	if log_mesh:
-		var log_positions := _generate_beach_positions(log_count, log_spacing)
-		_create_multimesh("BeachLogs", log_mesh, log_positions, 0, 1)
-
+	# Solo isla del jugador al inicio (sync)
+	_generate_island_data_sync(0)
+	_load_island_visuals(0)
 	_spawned = true
 
-func _find_beach_cells() -> void:
-	_beach_cells.clear()
-	var gs: int = _terrain.grid_size
-	var sea: float = _terrain.sea_level
+func _process(_delta: float) -> void:
+	if not _spawned: return
+	_stream_timer += _delta
+	if _stream_timer >= STREAM_CHECK_INTERVAL:
+		_stream_timer = 0.0
+		_update_streaming()
+	_gen_mutex.lock()
+	var ready := _gen_ready.duplicate()
+	_gen_ready.clear()
+	_gen_mutex.unlock()
+	for island_id in ready:
+		if not _loaded_islands.has(island_id):
+			_load_island_visuals(island_id)
 
-	for z in range(3, gs - 3):
-		for x in range(3, gs - 3):
-			var h: float = _terrain.get_cell_height(x, z)
-			if h < sea or h > sea + max_beach_height:
-				continue
+func _exit_tree() -> void:
+	if _gen_thread and _gen_thread.is_started():
+		_gen_thread.wait_to_finish()
 
-			var nx := float(x) / float(gs) - 0.5
-			var nz := float(z) / float(gs) - 0.5
-			var dist_from_center := Vector2(nx, nz).length() * 2.0
-			if dist_from_center < 0.55:
-				continue
+func _get_h(x: int, z: int) -> float:
+	if z < 0 or z >= _heightmap_ref.size(): return -10.0
+	var row: Array = _heightmap_ref[z]
+	if x < 0 or x >= row.size(): return -10.0
+	return row[x]
 
+func _generate_island_data_sync(island_id: int) -> void:
+	var island_gen = _terrain.get("_island_gen")
+	var island_center := Vector2(0.5, 0.5)
+	if island_gen and island_id < island_gen.islands.size():
+		island_center = island_gen.islands[island_id].center
+	var gs: int = _grid_size_cache
+	var cx_grid: int = int(island_center.x * float(gs))
+	var cz_grid: int = int(island_center.y * float(gs))
+	var beach_cells := _find_beach_cells_pure(cx_grid, cz_grid)
+	if beach_cells.is_empty():
+		_island_beach_data[island_id] = {"palms": [], "rocks": [], "logs": []}
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _base_seed + island_id * 5347
+	_island_beach_data[island_id] = {
+		"palms": _generate_beach_positions(rng, beach_cells, palm_count, palm_spacing),
+		"rocks": _generate_beach_positions(rng, beach_cells, rock_count, rock_spacing),
+		"logs": _generate_beach_positions(rng, beach_cells, log_count, log_spacing)
+	}
+
+func _request_island_generation(island_id: int) -> void:
+	_gen_mutex.lock()
+	if _gen_pending.has(island_id) or _island_beach_data.has(island_id):
+		_gen_mutex.unlock()
+		return
+	_gen_pending[island_id] = true
+	_gen_mutex.unlock()
+	if _gen_thread and _gen_thread.is_started():
+		_gen_thread.wait_to_finish()
+	_gen_thread = Thread.new()
+	_gen_thread.start(_thread_generate.bind(island_id))
+
+func _thread_generate(island_id: int) -> void:
+	var island_gen = _terrain.get("_island_gen")
+	var island_center := Vector2(0.5, 0.5)
+	if island_gen and island_id < island_gen.islands.size():
+		island_center = island_gen.islands[island_id].center
+	var gs: int = _grid_size_cache
+	var cx_grid: int = int(island_center.x * float(gs))
+	var cz_grid: int = int(island_center.y * float(gs))
+	var beach_cells := _find_beach_cells_pure(cx_grid, cz_grid)
+	var data: Dictionary
+	if beach_cells.is_empty():
+		data = {"palms": [], "rocks": [], "logs": []}
+	else:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = _base_seed + island_id * 5347
+		data = {
+			"palms": _generate_beach_positions(rng, beach_cells, palm_count, palm_spacing),
+			"rocks": _generate_beach_positions(rng, beach_cells, rock_count, rock_spacing),
+			"logs": _generate_beach_positions(rng, beach_cells, log_count, log_spacing)
+		}
+	_gen_mutex.lock()
+	_island_beach_data[island_id] = data
+	_gen_pending.erase(island_id)
+	_gen_ready.append(island_id)
+	_gen_mutex.unlock()
+	if OS.is_debug_build():
+		print("[Beach] 🏖️ Isla %d: playa lista (thread)" % island_id)
+
+func _find_beach_cells_pure(cx_grid: int, cz_grid: int) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var gs: int = _grid_size_cache
+	var sea: float = _sea_level_cache
+	var half: int = 175
+	var min_x: int = maxi(3, cx_grid - half)
+	var max_x: int = mini(gs - 3, cx_grid + half)
+	var min_z: int = maxi(3, cz_grid - half)
+	var max_z: int = mini(gs - 3, cz_grid + half)
+	for z in range(min_z, max_z):
+		for x in range(min_x, max_x):
+			var h: float = _get_h(x, z)
+			if h < sea or h > sea + max_beach_height: continue
+			var local_cx := (float(x) - float(cx_grid)) / 350.0
+			var local_cz := (float(z) - float(cz_grid)) / 350.0
+			if Vector2(local_cx, local_cz).length() * 2.0 < 0.55: continue
 			var has_water := false
 			for dz in range(-3, 4):
 				for dx in range(-3, 4):
-					if dx == 0 and dz == 0:
-						continue
-					var check_x := x + dx
-					var check_z := z + dz
-					if check_x < 0 or check_x > gs or check_z < 0 or check_z > gs:
-						continue
-					var nh: float = _terrain.get_cell_height(check_x, check_z)
-					if nh < sea:
+					if dx == 0 and dz == 0: continue
+					if _get_h(x + dx, z + dz) < sea:
 						has_water = true
 						break
-				if has_water:
-					break
-
+				if has_water: break
 			if has_water:
-				_beach_cells.append(Vector2i(x, z))
+				cells.append(Vector2i(x, z))
+	return cells
 
-func _generate_beach_positions(count: int, spacing: float) -> Array[Dictionary]:
+
+func _generate_beach_positions(rng: RandomNumberGenerator, beach_cells: Array[Vector2i],
+		count: int, spacing: float) -> Array[Dictionary]:
 	var positions: Array[Dictionary] = []
 	var gs: int = _terrain.grid_size
 	var cs: float = _terrain.cell_size
@@ -130,10 +220,10 @@ func _generate_beach_positions(count: int, spacing: float) -> Array[Dictionary]:
 
 	while positions.size() < count and attempts < max_attempts:
 		attempts += 1
-		var beach_idx := _rng.randi_range(0, _beach_cells.size() - 1)
-		var beach_cell: Vector2i = _beach_cells[beach_idx]
-		var offset_x := _rng.randi_range(-3, 3)
-		var offset_z := _rng.randi_range(-3, 3)
+		var beach_idx := rng.randi_range(0, beach_cells.size() - 1)
+		var beach_cell: Vector2i = beach_cells[beach_idx]
+		var offset_x := rng.randi_range(-3, 3)
+		var offset_z := rng.randi_range(-3, 3)
 		var gx := beach_cell.x + offset_x
 		var gz := beach_cell.y + offset_z
 		if gx < 2 or gx >= gs - 2 or gz < 2 or gz >= gs - 2:
@@ -167,29 +257,76 @@ func _generate_beach_positions(count: int, spacing: float) -> Array[Dictionary]:
 		if too_close:
 			continue
 
-		var type_idx := _rng.randi_range(0, 99)
-		var rot_y := _rng.randf() * TAU
-		var scale_var := _rng.randf_range(0.8, 1.4)
-
 		positions.append({
 			"pos": Vector3(wx, h, wz),
-			"rot_y": rot_y,
-			"scale": scale_var,
-			"type": type_idx
+			"rot_y": rng.randf() * TAU,
+			"scale": rng.randf_range(0.8, 1.4),
+			"type": rng.randi_range(0, 99)
 		})
 
 	return positions
 
+## ============================================================
+## Streaming
+## ============================================================
+
+func _update_streaming() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null: return
+	var cam_pos := cam.global_position
+	var island_gen = _terrain.get("_island_gen")
+	if island_gen == null: return
+
+	for island in island_gen.islands:
+		var island_id: int = island.id
+		var gs: float = float(_terrain.grid_size)
+		var wc := Vector3(island.center.x * gs, 0, island.center.y * gs)
+		var dist: float = Vector2(cam_pos.x - wc.x, cam_pos.z - wc.z).length()
+
+		if dist < stream_distance and not _loaded_islands.has(island_id):
+			_request_island_generation(island_id)
+		elif dist > stream_distance * 1.3 and _loaded_islands.has(island_id):
+			if island_id != 0:
+				_unload_island_visuals(island_id)
+
+
+func _load_island_visuals(island_id: int) -> void:
+	if _loaded_islands.has(island_id): return
+	if not _island_beach_data.has(island_id): return
+	var data: Dictionary = _island_beach_data[island_id]
+	var visuals: Array[Node] = []
+
+	if _palm_mesh_a and _palm_mesh_b:
+		var v := _create_multimesh("I%d_Palms_A" % island_id, _palm_mesh_a, data["palms"], 0, 2)
+		if v: visuals.append(v)
+		v = _create_multimesh("I%d_Palms_B" % island_id, _palm_mesh_b, data["palms"], 1, 2)
+		if v: visuals.append(v)
+	if _rock_mesh_a and _rock_mesh_b:
+		var v := _create_multimesh("I%d_BRocks_A" % island_id, _rock_mesh_a, data["rocks"], 0, 2)
+		if v: visuals.append(v)
+		v = _create_multimesh("I%d_BRocks_B" % island_id, _rock_mesh_b, data["rocks"], 1, 2)
+		if v: visuals.append(v)
+	if _log_mesh:
+		var v := _create_multimesh("I%d_BLogs" % island_id, _log_mesh, data["logs"], 0, 1)
+		if v: visuals.append(v)
+
+	_island_visuals[island_id] = visuals
+	_loaded_islands[island_id] = true
+
+func _unload_island_visuals(island_id: int) -> void:
+	if not _island_visuals.has(island_id): return
+	for node in _island_visuals[island_id]:
+		if is_instance_valid(node): node.queue_free()
+	_island_visuals.erase(island_id)
+	_loaded_islands.erase(island_id)
+
 func _create_multimesh(group_name: String, mesh: Mesh,
-		all_positions: Array[Dictionary], mesh_idx: int, total_types: int) -> void:
+		all_positions: Array, mesh_idx: int, total_types: int) -> MultiMeshInstance3D:
 	var filtered: Array[Dictionary] = []
 	for p in all_positions:
-		var t: int = p["type"] % total_types
-		if t == mesh_idx:
+		if int(p["type"]) % total_types == mesh_idx:
 			filtered.append(p)
-
-	if filtered.is_empty():
-		return
+	if filtered.is_empty(): return null
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -198,19 +335,17 @@ func _create_multimesh(group_name: String, mesh: Mesh,
 
 	for i in range(filtered.size()):
 		var data: Dictionary = filtered[i]
-		var pos: Vector3 = data["pos"]
-		var rot_y: float = data["rot_y"]
-		var s: float = data["scale"]
 		var t := Transform3D()
-		t = t.scaled(Vector3(s, s, s))
-		t = t.rotated(Vector3.UP, rot_y)
-		t.origin = pos
+		t = t.scaled(Vector3(data["scale"], data["scale"], data["scale"]))
+		t = t.rotated(Vector3.UP, data["rot_y"])
+		t.origin = data["pos"]
 		mm.set_instance_transform(i, t)
 
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = group_name
 	mmi.multimesh = mm
 	add_child(mmi)
+	return mmi
 
 func _extract_mesh(scene_path: String) -> Mesh:
 	var packed := load(scene_path) as PackedScene
@@ -232,6 +367,16 @@ func _find_mesh_recursive(node: Node) -> Mesh:
 	return null
 
 func _clear() -> void:
+	if _gen_thread and _gen_thread.is_started():
+		_gen_thread.wait_to_finish()
+	for island_id in _island_visuals:
+		for node in _island_visuals[island_id]:
+			if is_instance_valid(node): node.queue_free()
+	_island_visuals.clear()
+	_island_beach_data.clear()
+	_loaded_islands.clear()
+	_gen_pending.clear()
+	_gen_ready.clear()
 	for child in get_children():
 		child.queue_free()
 	_spawned = false

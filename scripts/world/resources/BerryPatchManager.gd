@@ -80,7 +80,11 @@ func _initialize_patches() -> void:
 		var patch: Dictionary = raw_patches[i]
 		
 		var camp_center: Vector3 = Vector3.ZERO
-		if _world and "world_size" in _world:
+		if _world and _world.has_method("get_center"):
+			camp_center = _world.get_center()
+		elif _world and "_center" in _world:
+			camp_center = _world._center
+		elif _world and "world_size" in _world:
 			var wsize: float = _world.world_size
 			camp_center = Vector3(wsize, 0, wsize)
 		var dist_to_camp: float = Vector2(patch["center"].x, patch["center"].z).distance_to(
@@ -99,14 +103,14 @@ func _initialize_patches() -> void:
 	_update_all_berry_visuals()
 	_create_berry_markers()
 	
-	var q1: int = 0
-	var q2: int = 0
-	var q3: int = 0
+	var _q1: int = 0
+	var _q2: int = 0
+	var _q3: int = 0
 	for p in _patches:
 		match p["quality"]:
-			1: q1 += 1
-			2: q2 += 1
-			3: q3 += 1
+			1: _q1 += 1
+			2: _q2 += 1
+			3: _q3 += 1
 	if OS.is_debug_build():
 		print("[Clima] 🌸 Estación: %s" % SEASON_NAMES[current_season])
 
@@ -158,8 +162,8 @@ func _on_global_season_changed(new_season_idx: int, _old_season: int) -> void:
 	_update_all_berry_visuals()
 	
 	if OS.is_debug_build():
-		var total: int = 0
-		for p in _patches: total += p["berries"]
+		var _total: int = 0
+		for p in _patches: _total += p["berries"]
 		pass # print("[Bayas] 🌿 Estación: %s → Producción %d%% | Total bayas: %d" % [
 		# SEASON_NAMES[current_season], int(yield_mult * 100), total])
 

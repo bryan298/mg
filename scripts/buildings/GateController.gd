@@ -85,8 +85,8 @@ func _set_gate_state(building, is_open: bool) -> void:
 		visual.set_meta("gate_tween", tween)
 		
 		if OS.is_debug_build():
-			var state: String = "ABRIENDO" if is_open else "CERRANDO"
-			pass # print("[GateCtrl] 🚪 %s (%.0f°)" % [state, rad_to_deg(target_angle)])
+			var _state: String = "ABRIENDO" if is_open else "CERRANDO"
+			pass # print("[GateCtrl] 🚪 %s (%.0f°)" % [_state, rad_to_deg(target_angle)])
 	else:
 		if OS.is_debug_build():
 			pass # print("[GateCtrl] ⚠️ No se encontraron DoorLeaf en '%s'" % visual.name)

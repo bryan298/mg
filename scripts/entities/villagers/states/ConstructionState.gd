@@ -33,20 +33,20 @@ func enter() -> void:
 		return
 	
 	if villager.AI_DEBUG:
-		var needed_str: String = str(_site.resources_needed)
-		var delivered_str: String = str(_site.resources_delivered)
-		var reserved_str: String = str(_site.resources_reserved)
-		var haulers_n: int = _site.haulers.size()
-		var builders_n: int = _site.builders.size() if _site.has("builders") else 0
+		var _needed_str: String = str(_site.resources_needed)
+		var _delivered_str: String = str(_site.resources_delivered)
+		var _reserved_str: String = str(_site.resources_reserved)
+		var _haulers_n: int = _site.haulers.size()
+		var _builders_n: int = _site.builders.size() if _site.has("builders") else 0
 		pass # print("[🏗️ %s] enter() → tipo:%s estado:%s need:%s delivered:%s reserved:%s workers:%d/%d(h:%d b:%d)" % [
 			# villager.villager_name, _site.type, _site.construction_state,
-			# needed_str, delivered_str, reserved_str,
-			# haulers_n + builders_n, _site.max_builders, haulers_n, builders_n])
+			# _needed_str, _delivered_str, _reserved_str,
+			# _haulers_n + _builders_n, _site.max_builders, _haulers_n, _builders_n])
 	
 	if not villager.inventory.is_empty() and _site_needs_resources():
 		var needed: Dictionary = _site.resources_needed
 		var delivered: Dictionary = _site.resources_delivered
-		var reserved: Dictionary = _site.resources_reserved
+		var _reserved: Dictionary = _site.resources_reserved
 		for res in villager.inventory:
 			if res in needed:
 				var still_needed: int = needed[res] - delivered.get(res, 0)
@@ -228,10 +228,10 @@ func physics_update(delta: float) -> VillagerState:
 				if _bm.has_method("unreserve_resource"):
 					_bm.unreserve_resource(_site, _carrying_res, _carry_amount)
 				if villager.AI_DEBUG:
-					var d = _site.resources_delivered
-					var n = _site.resources_needed
+					var _d = _site.resources_delivered
+					var _n = _site.resources_needed
 					pass # print("[🏗️ %s] ✅ Entregó %d×%s → delivered:%s / needed:%s" % [
-						# villager.villager_name, _carry_amount, _carrying_res, str(d), str(n)])
+						# villager.villager_name, _carry_amount, _carrying_res, str(_d), str(_n)])
 				var inv_count: int = villager.inventory.get(_carrying_res, 0)
 				if inv_count > 0:
 					villager.inventory[_carrying_res] = inv_count - _carry_amount

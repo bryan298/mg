@@ -1,6 +1,6 @@
 extends Node3D
 
-@export var world_size: int = 250
+@export var world_size: int = 600
 @export var render_distance: float = 180.0
 
 @export_group("Terreno")
@@ -30,8 +30,8 @@ var _actual_seed: int
 var _heights: Array
 var _flat_cells: Array[Vector2i] = []
 var _center: Vector3
-var _peaks: Array = []
-var _rivers: Array = []
+var _peaks: Dictionary = {}   # island_id -> Array of [px, pz, height, radius]
+var _rivers: Dictionary = {}  # island_id -> Array of river data
 
 const _IslandGeneratorClass = preload("res://scripts/world/IslandGenerator.gd")
 var _island_gen: IslandGenerator = null
@@ -93,12 +93,12 @@ func generate_world() -> void:
 
 	await _emit_progress("Generando islas...", 0.03)
 	_island_gen = _IslandGeneratorClass.new()
-	_island_gen.generate(master_seed)
+	_island_gen.generate(master_seed, 5)
 
 	await _emit_progress("Configurando ruido...", 0.05)
 	_setup_noise()
-	_peaks = _generate_peaks()
-	_rivers = _generate_river_paths()
+	_generate_peaks()
+	_generate_river_paths()
 
 	await _emit_progress("Generando heightmap...", 0.10)
 	_heights = _generate_heightmap()
@@ -167,31 +167,35 @@ func _make_noise(seed_val: int, freq: float, octaves: int,
 	n.fractal_gain = gain
 	return n
 
-func _generate_peaks() -> Array:
-	var peaks: Array = []
-	var rng := RandomNumberGenerator.new()
-	rng.seed = _actual_seed
-	for i in range(peak_count):
-		var px := 0.2 + rng.randf() * 0.6
-		var pz := 0.45 + rng.randf() * 0.45
-		var height := rng.randf_range(max_height * 0.5, max_height) * relief_scale
-		var radius := rng.randf_range(0.07, 0.16)
-		peaks.append([px, pz, height, radius])
-	return peaks
+func _generate_peaks() -> void:
+	_peaks.clear()
+	for island in _island_gen.islands:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = _actual_seed + island.id * 3571
+		var island_peaks: Array = []
+		for _i in range(peak_count):
+			var px := 0.2 + rng.randf() * 0.6
+			var pz := 0.45 + rng.randf() * 0.45
+			var height := rng.randf_range(max_height * 0.5, max_height) * relief_scale
+			var radius := rng.randf_range(0.07, 0.16)
+			island_peaks.append([px, pz, height, radius])
+		_peaks[island.id] = island_peaks
 
-func _generate_river_paths() -> Array:
-	var rivers: Array = []
-	var rng := RandomNumberGenerator.new()
-	rng.seed = _actual_seed + 9999
-	for i in range(river_count):
-		var source_x := rng.randf_range(0.3, 0.7)
-		var source_z := rng.randf_range(0.6, 0.95)
-		var delta_x := rng.randf_range(0.25, 0.75)
-		var phase := rng.randf_range(0.0, TAU)
-		var freq := rng.randf_range(1.2, 2.5)
-		var ampl := rng.randf_range(0.04, 0.10)
-		rivers.append([source_x, source_z, delta_x, phase, freq, ampl, river_width, river_depth])
-	return rivers
+func _generate_river_paths() -> void:
+	_rivers.clear()
+	for island in _island_gen.islands:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = _actual_seed + 9999 + island.id * 4219
+		var island_rivers: Array = []
+		for _i in range(river_count):
+			var source_x := rng.randf_range(0.3, 0.7)
+			var source_z := rng.randf_range(0.6, 0.95)
+			var delta_x := rng.randf_range(0.25, 0.75)
+			var phase := rng.randf_range(0.0, TAU)
+			var freq := rng.randf_range(1.2, 2.5)
+			var ampl := rng.randf_range(0.04, 0.10)
+			island_rivers.append([source_x, source_z, delta_x, phase, freq, ampl, river_width, river_depth])
+		_rivers[island.id] = island_rivers
 
 func _generate_heightmap() -> Array:
 	var heights: Array = []
@@ -213,70 +217,104 @@ func _compute_height(x: int, z: int) -> float:
 	var xw := float(x) + wx
 	var zw := float(z) + wz
 
-	# --- Multi-isla: máscara calculada por IslandGenerator ---
 	var coast_a := _coast_noise.get_noise_2d(xw * 0.7, zw * 0.7) * 0.18
 	var coast_b := _coast_noise.get_noise_2d(xw * 1.5 + 300.0, zw * 1.5 + 300.0) * 0.08
-	var island_mask := _island_gen.get_island_mask(nx, nz, coast_a, coast_b)
+
+	var max_mask: float = 0.0
+	var nearest_id: int = 0
+	var min_center_dist: float = INF
+	var nearest_island_cx: float = 0.0
+	var nearest_island_cz: float = 0.0
+
+	for island in _island_gen.islands:
+		var island_wx: float = island.center.x * float(gs)
+		var island_wz: float = island.center.y * float(gs)
+		
+		var cx_world := float(x) - island_wx
+		var cz_world := float(z) - island_wz
+		
+		# Mapeamos a la escala original del grid de 350 para que la matemática original funcione perfecto
+		var old_cx := cx_world / 350.0
+		var old_cz := cz_world / 350.0
+		
+		var dist := sqrt(old_cx * old_cx * 1.3 + old_cz * old_cz * 0.9) * 2.0
+		var island_radius: float = island.get("radius", 0.90) + coast_a + coast_b
+		var mask := clampf((island_radius - dist) / 0.28, 0.0, 1.0)
+		mask = mask * mask * (3.0 - 2.0 * mask)
+		
+		if mask > max_mask:
+			max_mask = mask
+			
+		var c_dist := Vector2(old_cx, old_cz).length() * 2.0
+		if c_dist < min_center_dist:
+			min_center_dist = c_dist
+			nearest_id = island.get("id", 0)
+			nearest_island_cx = old_cx
+			nearest_island_cz = old_cz
+
+	var island_mask := max_mask
 
 	if island_mask <= 0.0:
 		return -8.0
 
-	# Centro dinámico: usamos la isla más cercana para el plateau
-	var nearest_id := _island_gen.get_nearest_island_id(nx, nz)
-	var island_center: Vector2 = _island_gen.islands[nearest_id].center
-	var cx := nx - island_center.x
-	var cz := nz - island_center.y
+	# Usamos las coordenadas de la isla más cercana para montañas, mesetas y ríos
+	var cx := nearest_island_cx
+	var cz := nearest_island_cz
 
 	var base := _base_noise.get_noise_2d(xw, zw)
 	var detail := _detail_noise.get_noise_2d(xw, zw) * 0.35
 	var h := (base + detail) * 6.0 * island_mask + 1.5
 
-	# Plateau central por isla (cada isla tiene su zona plana habitable)
-	var center_dist := Vector2(cx, cz).length() * 2.0
+	var center_dist := min_center_dist
 	var plateau_factor := smoothstep(inner_plateau_radius, inner_plateau_radius * 0.3, center_dist)
 	var plateau_lift := plateau_factor * inner_plateau_min_height
 	h = maxf(h, lerpf(h, inner_plateau_min_height + detail * 1.5, plateau_factor * 0.85))
 	h += plateau_lift * 0.35
 
-	for p in _peaks:
-		var dx := nx - float(p[0])
-		var dz := nz - float(p[1])
-		var peak_dist := sqrt(dx * dx + dz * dz)
-		var peak_radius: float = p[3]
-		if peak_dist < peak_radius:
-			var t := 1.0 - peak_dist / peak_radius
-			var tt := pow(t, 1.8)
-			var mn := (_mountain_noise.get_noise_2d(xw * 4.0, zw * 4.0) + 1.0) * 0.5
-			var roughness := lerpf(0.65 + mn * 0.35, 1.0, tt)
-			h += tt * float(p[2]) * roughness * island_mask
+	# Peaks en coordenadas locales de la isla más cercana (igual que el original)
+	var local_nx := cx + 0.5
+	var local_nz := cz + 0.5
+	if _peaks.has(nearest_id):
+		for p in _peaks[nearest_id]:
+			var dx := local_nx - float(p[0])
+			var dz := local_nz - float(p[1])
+			var peak_dist := sqrt(dx * dx + dz * dz)
+			var peak_radius: float = p[3]
+			if peak_dist < peak_radius:
+				var t := 1.0 - peak_dist / peak_radius
+				var tt := pow(t, 1.8)
+				var mn := (_mountain_noise.get_noise_2d(xw * 4.0, zw * 4.0) + 1.0) * 0.5
+				var roughness := lerpf(0.65 + mn * 0.35, 1.0, tt)
+				h += tt * float(p[2]) * roughness * island_mask
 
 	var erosion := (_erosion_noise.get_noise_2d(xw * 2.5, zw * 2.5) + 1.0) * 0.5
 	var erosion_reduction := 1.0 - plateau_factor * 0.8
 	var erode_strength := lerpf(0.0, 3.5, erosion * island_mask) * erosion_reduction
 	h -= erode_strength * smoothstep(5.0, 12.0, h)
 
-	# Zona plana del camp: centrada en el centro de la isla más cercana
 	var city_offset := Vector2(cx * 0.8, cz + flat_zone_radius * 0.3).length() * 2.0
 	var flat_zone := smoothstep(flat_zone_radius, flat_zone_radius * 0.3, city_offset)
 	h = lerpf(h, flat_zone_height, flat_zone * 0.92)
 
-	for r in _rivers:
-		var src_z: float = r[1]
-		if nz > src_z:
-			continue
-		var progress := 1.0 - (nz / src_z)
-		var riv_cx: float = lerpf(float(r[0]), float(r[2]), progress)
-		riv_cx += sin(nz * PI * float(r[4]) + float(r[3])) * float(r[6])
-		riv_cx += cos(nz * PI * float(r[4]) * 0.7 + float(r[3]) * 1.3) * float(r[6]) * 0.5
-		var d_river := absf(nx - riv_cx)
-		var rw: float = float(r[6]) * lerpf(0.5, 1.8, progress)
-		var rd: float = float(r[7]) * lerpf(0.3, 1.0, progress)
-		var river_center_fade := 1.0 - plateau_factor * 0.9
-		if d_river < rw and island_mask > 0.15:
-			var rt := 1.0 - d_river / rw
-			var valley := rt * rt * (3.0 - 2.0 * rt)
-			h -= valley * rd * river_center_fade
-			h = maxf(h, sea_level - 0.5)
+	# Ríos en coordenadas locales de la isla más cercana
+	if _rivers.has(nearest_id):
+		for r in _rivers[nearest_id]:
+			var src_z: float = r[1]
+			if local_nz > src_z:
+				continue
+			var progress := 1.0 - (local_nz / src_z)
+			var riv_cx: float = lerpf(float(r[0]), float(r[2]), progress)
+			riv_cx += sin(local_nz * PI * float(r[4]) + float(r[3])) * float(r[6])
+			riv_cx += cos(local_nz * PI * float(r[4]) * 0.7 + float(r[3]) * 1.3) * float(r[6]) * 0.5
+			var d_river := absf(local_nx - riv_cx)
+			var rw: float = float(r[6]) * lerpf(0.5, 1.8, progress)
+			var rd: float = float(r[7]) * lerpf(0.3, 1.0, progress)
+			var river_center_fade := 1.0 - plateau_factor * 0.9
+			if d_river < rw and island_mask > 0.15:
+				var rt := 1.0 - d_river / rw
+				var valley := rt * rt * (3.0 - 2.0 * rt)
+				h -= valley * rd * river_center_fade
+				h = maxf(h, sea_level - 0.5)
 
 	if island_mask < 0.55:
 		var beach_in := smoothstep(0.01, beach_width * 0.5, island_mask)
@@ -613,14 +651,11 @@ func _find_valid_camp_position() -> void:
 		return
 
 	var gs: int = grid_size
-
-	# Buscar solo dentro de la isla del jugador (id=0)
-	var player_island_center: Vector2 = _island_gen.get_player_island_center()
-	var island_radius_world: float = _island_gen.islands[0].get("radius", 0.085) * float(gs)
-	var search_half: float = island_radius_world * 0.7
-	var origin_x: float = player_island_center.x * float(gs)
-	var origin_z: float = player_island_center.y * float(gs)
-
+	
+	var origin_x: float = _island_gen.islands[0].center.x * float(gs)
+	var origin_z: float = _island_gen.islands[0].center.y * float(gs)
+	var search_half: float = 120.0
+	
 	var best_pos := Vector3(origin_x, 0, origin_z)
 	var best_score: float = -1.0
 
@@ -645,11 +680,12 @@ func _find_valid_camp_position() -> void:
 						break
 			if too_close:
 				break
+
 		if too_close:
 			continue
 
-		var dist_origin: float = Vector2(cx_w, cz_w).distance_to(Vector2(origin_x, origin_z))
-		var score: float = (1.0 - h / max_height) - dist_origin / float(gs) * 0.3
+		var dist_center: float = Vector2(cx_w, cz_w).distance_to(Vector2(origin_x, origin_z))
+		var score: float = (1.0 - h / max_height) - dist_center / float(gs) * 0.3
 		if score > best_score:
 			best_score = score
 			best_pos = Vector3(cx_w, 0, cz_w)
@@ -668,16 +704,24 @@ func _place_berry_bushes() -> void:
 		bush_scene = load("res://assets/kenney/plant_bush.glb")
 
 	var target_patches: int = 6
+	
+	# Buscar alrededor de la isla del jugador
+	var origin_x: float = _island_gen.islands[0].center.x * float(gs)
+	var origin_z: float = _island_gen.islands[0].center.y * float(gs)
+	var search_range: float = 160.0
+	
 	for _p in range(target_patches):
 		for _a in range(60):
-			var bx: float = randf_range(float(gs) * 0.15, float(gs) * 0.85)
-			var bz: float = randf_range(float(gs) * 0.15, float(gs) * 0.85)
+			var bx: float = randf_range(origin_x - search_range, origin_x + search_range)
+			var bz: float = randf_range(origin_z - search_range, origin_z + search_range)
+			bx = clampf(bx, 5.0, float(gs) - 5.0)
+			bz = clampf(bz, 5.0, float(gs) - 5.0)
 			var h: float = get_height(bx, bz)
 			if h < sea_level + 1.5 or h > max_height * 0.35:
 				continue
 
 			var dist_camp: float = Vector2(bx, bz).distance_to(Vector2(_center.x, _center.z))
-			if dist_camp < 20.0 or dist_camp > float(gs) * 0.4:
+			if dist_camp < 20.0 or dist_camp > search_range:
 				continue
 
 			var ok: bool = true

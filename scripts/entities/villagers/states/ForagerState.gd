@@ -137,7 +137,7 @@ func _find_storage(pos: Vector3):
 		return {}
 	return bm._construction.find_nearest_granary(pos)
 
-func _deposit_to_storage(storage, amount: int) -> int:
+func _deposit_to_storage(_storage, amount: int) -> int:
 	var fm = villager.fm
 	var deposited: int = 0
 	if fm and fm.has_method("add_food_to_village"):

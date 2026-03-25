@@ -338,7 +338,7 @@ func _build_right_column(parent: VBoxContainer) -> void:
 	_crop_buttons_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_crop_buttons_container)
 
-func _create_plot_cell(idx: int) -> PanelContainer:
+func _create_plot_cell(_idx: int) -> PanelContainer:
 	var cell := PanelContainer.new()
 	cell.custom_minimum_size = Vector2(56, 36)
 	

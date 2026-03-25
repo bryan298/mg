@@ -334,7 +334,7 @@ func demolish_building(building) -> bool:
 	if building.type == "camp": return false
 	if not building.active: return false
 	
-	var btype: String = building.type
+	var _btype: String = building.type
 	var data: Dictionary = building.data
 	var gm = _gm
 	
@@ -413,7 +413,7 @@ func demolish_building(building) -> bool:
 	
 	if OS.is_debug_build():
 		pass # print("[Edificios] 🗑️ Demolido: %s en %s | almacenado:%s | refund:%s" % [
-			# btype, building.position, dropped_str, refund_str])
+			# _btype, building.position, dropped_str, refund_str])
 	
 	return true
 

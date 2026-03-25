@@ -218,11 +218,11 @@ func _phase_search() -> VillagerState:
 		phase = Phase.WALK_TO_WATER
 		_walk_timer = 0.0
 		if villager.AI_DEBUG:
-			var plot = farm_mgr._get_plot(_current_farm_idx, water_idx)
+			var _plot = farm_mgr._get_plot(_current_farm_idx, water_idx)
 			pass # print("[🌾 %s] SEARCH → REGAR parcela %d (humedad:%d, crop:%s)" % [
 				# villager.villager_name, water_idx,
-				# plot.moisture if not plot.is_empty() else -1,
-				# plot.crop_type if not plot.is_empty() else "?"])
+				# _plot.moisture if not _plot.is_empty() else -1,
+				# _plot.crop_type if not _plot.is_empty() else "?"])
 		return null
 	
 	# PRIORIDAD 4: Arar
@@ -248,9 +248,9 @@ func _phase_search() -> VillagerState:
 		_walk_timer = 0.0
 		if villager.AI_DEBUG:
 			var selected: String = farm_mgr.farms[_current_farm_idx].selected_crop
-			var seed_count: int = farm_mgr.seeds.get(selected, 0)
+			var _seed_count: int = farm_mgr.seeds.get(selected, 0)
 			pass # print("[🌾 %s] SEARCH → SEMBRAR %s en parcela %d (semillas:%d)" % [
-				# villager.villager_name, selected, plant_idx, seed_count])
+				# villager.villager_name, selected, plant_idx, _seed_count])
 		return null
 	
 	if not _alert_sent and farm_mgr.farms[_current_farm_idx].selected_crop == "":
@@ -259,10 +259,10 @@ func _phase_search() -> VillagerState:
 	
 	if villager.AI_DEBUG and _search_fail_count == 0:
 		var selected: String = farm_mgr.farms[_current_farm_idx].selected_crop
-		var seed_count: int = farm_mgr.seeds.get(selected, 0) if selected != "" else 0
+		var _seed_count: int = farm_mgr.seeds.get(selected, 0) if selected != "" else 0
 		pass # print("[🌾 %s] SEARCH: sin tareas (crop:%s seeds:%d) → esperando" % [
 			# villager.villager_name,
-			# selected if selected != "" else "ninguno", seed_count])
+			# selected if selected != "" else "ninguno", _seed_count])
 	
 	phase = Phase.IDLE_AT_HUT
 	_idle_timer = 0.0
@@ -300,11 +300,11 @@ func _phase_tilling(delta: float) -> VillagerState:
 	if _action_timer >= TILL_DURATION:
 		var farm_mgr = _farm_mgr
 		if farm_mgr:
-			var ok: bool = farm_mgr.till_plot(_current_farm_idx, _current_plot_idx)
+			var _ok: bool = farm_mgr.till_plot(_current_farm_idx, _current_plot_idx)
 			farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
 			if villager.AI_DEBUG:
 				pass # print("[🌾 %s] ✅ Aró parcela %d (ok=%s)" % [
-					# villager.villager_name, _current_plot_idx, str(ok)])
+					# villager.villager_name, _current_plot_idx, str(_ok)])
 		phase = Phase.SEARCH
 	return null
 
@@ -318,10 +318,10 @@ func _phase_planting(delta: float) -> VillagerState:
 		if farm_mgr:
 			var selected: String = farm_mgr.farms[_current_farm_idx].selected_crop
 			if selected != "":
-				var seeds_before: int = farm_mgr.seeds.get(selected, 0)
-				var ok: bool = farm_mgr.plant_crop(_current_farm_idx, _current_plot_idx, selected)
+				var _seeds_before: int = farm_mgr.seeds.get(selected, 0)
+				var _ok: bool = farm_mgr.plant_crop(_current_farm_idx, _current_plot_idx, selected)
 				farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
-				if ok:
+				if _ok:
 					var gm = villager._gm
 					if gm:
 						var crop_name: String = CropDatabase.get_crop_name(selected)
@@ -331,11 +331,11 @@ func _phase_planting(delta: float) -> VillagerState:
 					if villager.AI_DEBUG:
 						pass # print("[🌾 %s] ✅ Sembró %s en parcela %d (semillas:%d→%d)" % [
 							# villager.villager_name, selected, _current_plot_idx,
-							# seeds_before, farm_mgr.seeds.get(selected, 0)])
+							# _seeds_before, farm_mgr.seeds.get(selected, 0)])
 				else:
 					if villager.AI_DEBUG:
 						pass # print("[🌾 %s] ❌ FALLÓ sembrar %s en parcela %d (semillas:%d)" % [
-							# villager.villager_name, selected, _current_plot_idx, seeds_before])
+							# villager.villager_name, selected, _current_plot_idx, _seeds_before])
 			else:
 				if villager.AI_DEBUG:
 					pass # print("[🌾 %s] ⚠️ Sin cultivo seleccionado para granja %d" % [
@@ -378,10 +378,10 @@ func _phase_watering(delta: float) -> VillagerState:
 			if _has_water:
 				farm_mgr.water_plot(_current_farm_idx, _current_plot_idx)
 				if villager.AI_DEBUG:
-					var plot = farm_mgr._get_plot(_current_farm_idx, _current_plot_idx)
+					var _plot = farm_mgr._get_plot(_current_farm_idx, _current_plot_idx)
 					pass # print("[🌾 %s] 💧 Regó parcela %d (humedad→%d)" % [
 						# villager.villager_name, _current_plot_idx,
-						# plot.moisture if not plot.is_empty() else -1])
+						# _plot.moisture if not _plot.is_empty() else -1])
 			farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
 		_has_water = false
 		phase = Phase.SEARCH
@@ -444,10 +444,10 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 		var food: int = villager.inventory.get("food", 0)
 		if food > 0:
 			var leftover: int = _deposit_food_in_hut(food)
-			var deposited: int = food - leftover
+			var _deposited: int = food - leftover
 			if villager.AI_DEBUG:
 				pass # print("[🌾 %s] 📦 Depositó %d %s en granja (sobrante:%d, hut_food:%d/%d)" % [
-					# villager.villager_name, deposited, _carrying_food_type,
+					# villager.villager_name, _deposited, _carrying_food_type,
 					# leftover, _get_hut_stored_food(), _get_hut_max_food()])
 			
 			if leftover > 0:

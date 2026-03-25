@@ -93,36 +93,36 @@ func _on_day_changed(_day: int) -> void:
 			_tick_plot(plot, current_day, current_season, is_raining, season_decay_mult, farm)
 	
 	if OS.is_debug_build() and not farms.is_empty():
-		var total_plots: int = 0
-		var fallow: int = 0
-		var tilled: int = 0
-		var planted: int = 0
-		var growing: int = 0
-		var ready_count: int = 0
-		var rotten: int = 0
+		var _total_plots: int = 0
+		var _fallow: int = 0
+		var _tilled: int = 0
+		var _planted: int = 0
+		var _growing: int = 0
+		var _ready_count: int = 0
+		var _rotten: int = 0
 		for f in farms:
 			for p in f.plots:
-				total_plots += 1
+				_total_plots += 1
 				match p.state:
-					PlotState.FALLOW: fallow += 1
-					PlotState.TILLED: tilled += 1
-					PlotState.PLANTED: planted += 1
-					PlotState.GROWING: growing += 1
-					PlotState.READY: ready_count += 1
-					PlotState.ROTTEN: rotten += 1
+					PlotState.FALLOW: _fallow += 1
+					PlotState.TILLED: _tilled += 1
+					PlotState.PLANTED: _planted += 1
+					PlotState.GROWING: _growing += 1
+					PlotState.READY: _ready_count += 1
+					PlotState.ROTTEN: _rotten += 1
 		pass # print("[Farm] 📊 Día %d: %d parcelas | barbecho:%d aradas:%d sembradas:%d creciendo:%d listas:%d podridas:%d | lluvia:%s" % [
-			# _gm.day if _gm else -1, total_plots,
-			# fallow, tilled, planted, growing, ready_count, rotten,
+			# _gm.day if _gm else -1, _total_plots,
+			# _fallow, _tilled, _planted, _growing, _ready_count, _rotten,
 			# "SÍ" if is_raining else "NO"])
 		for f in farms:
-			var crop_str: String = farms[f.farm_idx].selected_crop
+			var _crop_str: String = farms[f.farm_idx].selected_crop
 			for i in f.plots.size():
 				var p = f.plots[i]
 				if p.state in [PlotState.PLANTED, PlotState.GROWING, PlotState.READY]:
 					var crop: Dictionary = CropDatabase.get_crop(p.crop_type)
-					var grow_days: int = crop.get("grow_days", 0) if not crop.is_empty() else 0
+					var _grow_days: int = crop.get("grow_days", 0) if not crop.is_empty() else 0
 					pass # print("[Farm]   parcela %d: %s día %d/%d hum:%d fert:%d %s" % [
-						# i, p.crop_type, p.growth_day, grow_days, p.moisture, p.fertility,
+						# i, p.crop_type, p.growth_day, _grow_days, p.moisture, p.fertility,
 						# "✅LISTA" if p.state == PlotState.READY else "🌱"])
 
 func _tick_plot(plot, _current_day: int, current_season: int, 
@@ -464,17 +464,17 @@ func harvest_plot(farm_idx: int, plot_idx: int) -> Dictionary:
 	}
 	
 	if OS.is_debug_build():
-		var extras: String = ""
+		var _extras: String = ""
 		if drought_mult < 1.0:
-			extras += " 💧drought=%d(×%.0f%%)" % [_log_drought, drought_mult * 100]
+			_extras += " 💧drought=%d(×%.0f%%)" % [_log_drought, drought_mult * 100]
 		if season_mult < 1.0:
-			extras += " 🌦️season=%.0f%%" % (season_mult * 100)
+			_extras += " 🌦️season=%.0f%%" % (season_mult * 100)
 		if rotation_mult < 1.0:
-			extras += " 🔄mono=%d(×%.0f%%)" % [_log_mono, rotation_mult * 100]
+			_extras += " 🔄mono=%d(×%.0f%%)" % [_log_mono, rotation_mult * 100]
 		elif rotation_mult > 1.0:
-			extras += " 🔄rotación+15%%"
+			_extras += " 🔄rotación+15%%"
 		pass # print("[Farm] 🌾 Cosecha: %s ×%d (base:%d fert:%.0f%% moist:%.0f%%%s)" % [
-			# result["crop_name"], final_yield, base_yield, fertility_mult * 100, moisture_mult * 100, extras])
+			# result["crop_name"], final_yield, base_yield, fertility_mult * 100, moisture_mult * 100, _extras])
 	
 	return result
 
@@ -497,8 +497,8 @@ func set_farm_crop(farm_idx: int, crop_type: String) -> void:
 	farms[farm_idx].selected_crop = crop_type
 	
 	if OS.is_debug_build():
-		var crop_name_str: String = CropDatabase.get_crop_name(crop_type) if crop_type != "" else "Ninguno"
-		pass # print("[Farm] 🌾 Granja #%d: cultivo seleccionado = %s" % [farm_idx, crop_name_str])
+		var _crop_name_str: String = CropDatabase.get_crop_name(crop_type) if crop_type != "" else "Ninguno"
+		pass # print("[Farm] 🌾 Granja #%d: cultivo seleccionado = %s" % [farm_idx, _crop_name_str])
 
 func get_plot_needing_harvest(farm_idx: int) -> int:
 	"""Encontrar parcela lista para cosechar. Retorna plot_idx o -1."""

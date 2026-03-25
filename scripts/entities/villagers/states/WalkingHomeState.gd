@@ -19,10 +19,10 @@ func physics_update(delta: float) -> VillagerState:
 		
 		if villager.is_bed_time():
 			if villager.AI_DEBUG:
-				var stored = villager.home_ref.stored
+				var _stored = villager.home_ref.stored
 				pass # print("[🏠 %s] Llegó a casa → SLEEPING (stored: w:%d f:%d wd:%d)" % [
-					# villager.villager_name, stored.get("water", 0),
-					# _count_home_food(), stored.get("wood", 0)])
+					# villager.villager_name, _stored.get("water", 0),
+					# _count_home_food(), _stored.get("wood", 0)])
 			villager.state_timer = 8.0
 			return SleepingState.new(villager)
 		

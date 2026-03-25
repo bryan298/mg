@@ -412,7 +412,7 @@ func _get_unique_name() -> String:
 	
 	var vname: String = ""
 	if available.is_empty():
-		var suffix_num: int = (_used_names.size() / NAMES.size()) + 1
+		var suffix_num: int = int(float(_used_names.size()) / float(NAMES.size())) + 1
 		var suffixes: Array[String] = ["II", "III", "IV", "V", "VI", "VII", "VIII"]
 		var suffix: String = suffixes[mini(suffix_num - 1, suffixes.size() - 1)]
 		var base_name: String = NAMES[randi() % NAMES.size()]

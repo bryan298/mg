@@ -44,7 +44,13 @@ func _ready() -> void:
 	var world = get_tree().get_first_node_in_group("world")
 	if world and "grid_size" in world:
 		var gs: float = float(world.grid_size)
-		_world_center = Vector3(gs * 0.5, 0, gs * 0.5)
+		# Centrar nubes en la isla del jugador
+		var island_gen = world.get("_island_gen")
+		if island_gen and not island_gen.islands.is_empty():
+			var pc = island_gen.islands[0].center
+			_world_center = Vector3(pc.x * gs, 0, pc.y * gs)
+		else:
+			_world_center = Vector3(gs * 0.5, 0, gs * 0.5)
 	else:
 		_world_center = Vector3(175, 0, 175)
 

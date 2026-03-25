@@ -79,8 +79,8 @@ var is_alive: bool = true
 var is_militia: bool = false
 var weapon: String = "fists"
 var armor: String = "none"
-var _prev_job: String = ""
-var _prev_workplace = null
+var prev_job: String = ""
+var prev_workplace = null
 
 var home_pos: Vector3 = Vector3.ZERO
 var home_ref = null
@@ -388,18 +388,18 @@ func is_work_done_time() -> bool:
 func _change_state(new_state: VillagerState) -> void:
 	"""Transicionar a un nuevo estado con lifecycle enter/exit.
 	Fuente ÚNICA de verdad: sincroniza current_state + enum state."""
-	var old_name: String = current_state.get_state_name() if current_state else "NONE"
+	var _old_name: String = current_state.get_state_name() if current_state else "NONE"
 	if current_state:
 		current_state.exit()
 	current_state = new_state
 	_state_time = 0.0
 	_is_resting_in_place = false
 	if AI_DEBUG:
-		var new_name: String = new_state.get_state_name() if new_state else "NONE"
-		var inv_str: String = str(inventory) if not inventory.is_empty() else ""
+		var _new_name: String = new_state.get_state_name() if new_state else "NONE"
+		var _inv_str: String = str(inventory) if not inventory.is_empty() else ""
 		pass # print("[AI] %s: %s → %s  E:%.0f H:%.0f T:%.0f %s" % [
-			# villager_name, old_name, new_name,
-			# needs.energy, needs.hunger, needs.thirst, inv_str])
+			# villager_name, _old_name, _new_name,
+			# needs.energy, needs.hunger, needs.thirst, _inv_str])
 	_road_waypoints.clear()
 	final_target = Vector3.ZERO
 	_movement._last_planned_target = Vector3.ZERO
