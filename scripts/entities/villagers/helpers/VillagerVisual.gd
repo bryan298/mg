@@ -80,6 +80,17 @@ func _play_animation(anim_name: String) -> void:
 	if v.anim_player.has_animation(anim_name):
 		v.anim_player.play(anim_name)
 		v.current_anim = anim_name
+	else:
+		var lst := v.anim_player.get_animation_list()
+		if lst.size() > 0:
+			var target_anim = lst[0]
+			for a in lst:
+				if a.to_lower().contains(anim_name.to_lower()):
+					target_anim = a
+					break
+			if v.current_anim != target_anim:
+				v.anim_player.play(target_anim)
+				v.current_anim = target_anim
 
 func _add_label_and_collision() -> void:
 	var col := CollisionShape3D.new()

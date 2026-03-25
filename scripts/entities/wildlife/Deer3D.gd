@@ -137,6 +137,17 @@ func _play_anim(anim_name: String) -> void:
 	if _anim_player.has_animation(anim_name):
 		_anim_player.play(anim_name)
 		_current_anim = anim_name
+	else:
+		var lst := _anim_player.get_animation_list()
+		if lst.size() > 0:
+			var target_anim = lst[0]
+			for a in lst:
+				if a.to_lower().contains(anim_name.to_lower()):
+					target_anim = a
+					break
+			if _current_anim != target_anim:
+				_anim_player.play(target_anim)
+				_current_anim = target_anim
 
 func reset(new_type: String) -> void:
 	deer_type = new_type

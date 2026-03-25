@@ -80,7 +80,11 @@ const LEAF_HEIGHT: float = 18.0
 var _snow_coverage: float = 0.0
 var _target_snow: float = 0.0
 const SNOW_TRANSITION_SPEED: float = 0.15
-var _original_terrain_materials: Array = []
+
+var _current_leaf_fall: float = 0.0
+var _target_leaf_fall: float = 0.0
+
+var _foliage_shader: Shader = preload("res://assets/shaders/stylized_foliage.gdshader")
 
 ## ── Cached materials (para no buscar cada frame) ─────────────
 var _foliage_materials: Array = []
@@ -130,6 +134,10 @@ func _process(delta: float) -> void:
 		_snow_coverage = move_toward(_snow_coverage, _target_snow, delta * SNOW_TRANSITION_SPEED)
 		_apply_snow_coverage(_snow_coverage)
 
+	if absf(_current_leaf_fall - _target_leaf_fall) > 0.001:
+		_current_leaf_fall = move_toward(_current_leaf_fall, _target_leaf_fall, delta * 0.2)
+		_apply_leaf_fall(_current_leaf_fall)
+
 	_update_leaf_particles()
 	_follow_camera_leaves()
 
@@ -140,10 +148,16 @@ func _on_season_changed(new_season: int, _old_season: int) -> void:
 	match new_season:
 		3:
 			_target_snow = 1.0
+			_target_leaf_fall = 1.0
 		0:
 			_target_snow = 0.0
-		_:
+			_target_leaf_fall = 0.0
+		1:
 			_target_snow = 0.0
+			_target_leaf_fall = 0.0
+		2:
+			_target_snow = 0.0
+			_target_leaf_fall = 0.0
 
 	if OS.is_debug_build():
 		var names: Array = ["🌸 Primavera", "☀️ Verano", "🍂 Otoño", "❄️ Invierno"]
@@ -156,10 +170,19 @@ func _update_season_progress() -> void:
 	var season_day: int = sd % 7
 	_season_progress = float(season_day) / 7.0
 
-	if _current_season == 2 and _season_progress > 0.7:
-		_target_snow = _season_progress * 0.2
-	elif _current_season == 0 and _season_progress < 0.4:
-		_target_snow = maxf(0.0, _snow_coverage - 0.01)
+	if _current_season == 2:
+		if _season_progress > 0.7:
+			_target_snow = _season_progress * 0.2
+		if _season_progress > 0.5:
+			_target_leaf_fall = (_season_progress - 0.5) * 2.0
+		else:
+			_target_leaf_fall = 0.0
+	elif _current_season == 3:
+		_target_leaf_fall = 1.0
+	elif _current_season == 0:
+		if _season_progress < 0.4:
+			_target_snow = maxf(0.0, _snow_coverage - 0.01)
+		_target_leaf_fall = 0.0
 
 ## ── Aplicar transición visual (lerp entre estaciones) ────────
 
@@ -181,6 +204,9 @@ func _apply_season_instant(season: int) -> void:
 		_snow_coverage = 1.0
 		_target_snow = 1.0
 		_apply_snow_coverage(1.0)
+		_current_leaf_fall = 1.0
+		_target_leaf_fall = 1.0
+		_apply_leaf_fall(1.0)
 
 ## ── Colores de follaje (árboles deciduos) ────────────────────
 
@@ -204,22 +230,57 @@ func _apply_foliage_colors(from_s: int, to_s: int, t: float) -> void:
 			var nm: String = mmi_node.name
 
 			if nm.contains("_T_"):
-				_tint_multimesh_material(mmi_node, col_a.lerp(col_b, 0.5))
+				_tint_multimesh_material(mmi_node, col_a.lerp(col_b, 0.5), false)
 			elif nm.contains("_P_"):
-				_tint_multimesh_material(mmi_node, pine_col)
+				_tint_multimesh_material(mmi_node, pine_col, true)
 
-func _tint_multimesh_material(mmi: MultiMeshInstance3D, tint: Color) -> void:
-	"""Aplicar tinte a los materiales de un MultiMeshInstance3D."""
+func _tint_multimesh_material(mmi: MultiMeshInstance3D, tint: Color, is_pine: bool) -> void:
+	"""Aplicar tinte y cambiar a ShaderMaterial en caliente si es la primera vez."""
 	if not mmi.multimesh or not mmi.multimesh.mesh: return
 
 	var mesh: Mesh = mmi.multimesh.mesh
 	for surf_idx in range(mesh.get_surface_count()):
 		var mat = mesh.surface_get_material(surf_idx)
+		if mat == null: continue
+		
 		if mat is StandardMaterial3D:
 			var smat: StandardMaterial3D = mat
 			var orig: Color = smat.albedo_color
-			if _is_foliage_color(orig):
-				smat.albedo_color = tint
+			var is_leaf: bool = _is_foliage_color(orig)
+			
+			var shmat = ShaderMaterial.new()
+			if _foliage_shader:
+				shmat.shader = _foliage_shader
+			shmat.set_shader_parameter("albedo_color", orig)
+			
+			if is_leaf:
+				shmat.set_shader_parameter("season_tint", tint)
+				shmat.set_shader_parameter("season_mix", 1.0)
+				shmat.set_shader_parameter("leaf_fall_factor", 0.0 if is_pine else _current_leaf_fall)
+			else:
+				shmat.set_shader_parameter("season_mix", 0.0)
+				shmat.set_shader_parameter("leaf_fall_factor", 0.0)
+			
+			mesh.surface_set_material(surf_idx, shmat)
+		elif mat is ShaderMaterial:
+			var shmat: ShaderMaterial = mat
+			if shmat.get_shader_parameter("season_mix") > 0.5:
+				shmat.set_shader_parameter("season_tint", tint)
+
+func _apply_leaf_fall(fall: float) -> void:
+	"""Aplicar transparencia dither a las hojas de roble."""
+	if not _tree_deco: return
+	for island_id in _tree_deco._island_visuals:
+		var visuals: Array = _tree_deco._island_visuals[island_id]
+		for mmi in visuals:
+			if not is_instance_valid(mmi): continue
+			if mmi.name.contains("_T_"):
+				if mmi.multimesh and mmi.multimesh.mesh:
+					var mesh: Mesh = mmi.multimesh.mesh
+					for s in range(mesh.get_surface_count()):
+						var mat = mesh.surface_get_material(s)
+						if mat is ShaderMaterial and mat.get_shader_parameter("season_mix") > 0.5:
+							mat.set_shader_parameter("leaf_fall_factor", fall)
 
 func _is_foliage_color(c: Color) -> bool:
 	"""Detectar si un color es follaje (verde, naranja, etc.)."""
@@ -282,6 +343,11 @@ func _apply_snow_to_mesh(mmi: MultiMeshInstance3D, snow_color: Color, amount: fl
 			var smat: StandardMaterial3D = mat
 			var current: Color = smat.albedo_color
 			smat.albedo_color = current.lerp(snow_color, amount * 0.15)
+		elif mat is ShaderMaterial:
+			var shmat: ShaderMaterial = mat
+			var current = shmat.get_shader_parameter("season_tint")
+			if typeof(current) == TYPE_COLOR:
+				shmat.set_shader_parameter("season_tint", (current as Color).lerp(snow_color, amount * 0.15))
 
 ## ── Partículas de hojas cayendo (otoño) ──────────────────────
 

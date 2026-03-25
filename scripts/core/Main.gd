@@ -57,6 +57,8 @@ func _ready() -> void:
 			season_vis.set_script(SeasonVisScript)
 			season_vis.name = "SeasonVisuals"
 			add_child(season_vis)
+		else:
+			push_error("Main.gd: no se pudo cargar SeasonVisuals.gd")
 	
 	var bm = get_node_or_null("BuildingManager")
 	

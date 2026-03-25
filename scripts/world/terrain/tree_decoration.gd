@@ -29,12 +29,12 @@ extends Node3D
 @export_group("Streaming")
 @export var stream_distance: float = 400.0
 
-const PINE_SMALL := "res://assets/kenney/tree_pineSmallA.glb"
-const PINE_MEDIUM := "res://assets/kenney/tree_pineDefaultA.glb"
-const PINE_LARGE := "res://assets/kenney/tree_pineTallA_detailed.glb"
-const TREE_SMALL := "res://assets/kenney/tree_small.glb"
-const TREE_MEDIUM := "res://assets/kenney/tree_default.glb"
-const TREE_LARGE := "res://assets/kenney/tree_oak.glb"
+const PINE_SMALL := "res://assets/resources/lowpoly_pine_small.glb"
+const PINE_MEDIUM := "res://assets/resources/lowpoly_pine_medium.glb"
+const PINE_LARGE := "res://assets/resources/lowpoly_pine_large.glb"
+const TREE_SMALL := "res://assets/resources/lowpoly_oak_small.glb"
+const TREE_MEDIUM := "res://assets/resources/lowpoly_oak_medium.glb"
+const TREE_LARGE := "res://assets/resources/lowpoly_oak_large.glb"
 
 var _terrain: Node
 var _cluster_noise: FastNoiseLite
@@ -315,7 +315,7 @@ func _generate_positions_pure(island_seed: int, island_center: Vector2) -> Array
 			size_idx = 2
 
 		var rot_y := rng.randf() * TAU
-		var scale_var := rng.randf_range(1.8, 3.5)
+		var scale_var := rng.randf_range(1.7, 2.8)
 
 		positions.append({
 			"pos": Vector3(wx, h, wz),
@@ -426,7 +426,7 @@ func _generate_groves_pure(island_seed: int, island_center: Vector2) -> Array[Di
 			else:
 				size_idx = 2
 			var rot_y := rng.randf() * TAU
-			var scale_var := rng.randf_range(1.5, 3.0)
+			var scale_var := rng.randf_range(1.3, 2.4)
 			grove_local.append({
 				"pos": Vector3(wx, h, wz),
 				"rot_y": rot_y,
