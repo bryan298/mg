@@ -13,6 +13,9 @@ const JOBS: Dictionary = {
 	"smoker":          { "tool": "none" },
 	"blacksmith":      { "tool": "none" },
 	"hunter":          { "tool": "bow" },
+	"miller":          { "tool": "none" },
+	"baker":           { "tool": "none" },
+	"tanner":          { "tool": "none" },
 }
 
 const _STATE_PATHS: Dictionary = {
@@ -27,6 +30,9 @@ const _STATE_PATHS: Dictionary = {
 	"smelter_worker":  "res://scripts/entities/villagers/states/CrafterState.gd",
 	"smoker":          "res://scripts/entities/villagers/states/CrafterState.gd",
 	"blacksmith":      "res://scripts/entities/villagers/states/CrafterState.gd",
+	"miller":          "res://scripts/entities/villagers/states/CrafterState.gd",
+	"baker":           "res://scripts/entities/villagers/states/CrafterState.gd",
+	"tanner":          "res://scripts/entities/villagers/states/CrafterState.gd",
 }
 
 static func create_work_state(job_name: String, villager) -> RefCounted:

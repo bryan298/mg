@@ -40,12 +40,12 @@ const CATALOG: Dictionary = {
 	},
 	"storehouse": {
 		"name": "Almacén", "icon": "🏪", "cost": {"wood": 18, "stone": 8},
-		"provides": {"storage": 100}, "storage": {"wood": 1500, "stone": 1500, "charcoal": 500, "planks": 800, "iron_ore": 300, "iron_ingot": 200, "tools": 200, "hide": 200},
+		"provides": {"storage": 100}, "storage": {"wood": 1500, "stone": 1500, "charcoal": 500, "planks": 800, "iron_ore": 300, "iron_ingot": 200, "tools": 200, "hide": 200, "leather": 200},
 		"color": Color(0.7, 0.5, 0.3), "workers": 0, "max_count": 2,
 	},
 	"granary": {
 		"name": "Granero", "icon": "🌾", "cost": {"wood": 15, "stone": 5},
-		"provides": {"food_storage": 1500}, "storage": {"food": 1500, "pine_seed": 500, "oak_seed": 500, "birch_seed": 500},
+		"provides": {"food_storage": 1500}, "storage": {"food": 1500, "flour": 500, "pine_seed": 500, "oak_seed": 500, "birch_seed": 500},
 		"color": Color(0.8, 0.7, 0.3), "workers": 0,
 	},
 	"forager": {
@@ -140,6 +140,33 @@ const CATALOG: Dictionary = {
 		"provides": {}, "storage": {"raw_meat": 20, "hide": 15},
 		"color": Color(0.42, 0.28, 0.18), "workers": 1, "max_workers": 1, "max_count": 2,
 		"work_radius": 30.0, "job_type": "hunter",
+	},
+	"mill": {
+		"name": "Molino", "icon": "🏭", "cost": {"wood": 18, "stone": 12},
+		"provides": {}, "storage": {"wheat_grain": 20, "flour": 30},
+		"color": Color(0.65, 0.55, 0.35), "workers": 1, "max_workers": 2, "max_count": 2,
+		"job_type": "miller", "skill": "miller",
+		"input": {"wheat_grain": 3}, "output": {"flour": 2}, "craft_time": 8.0,
+		"deliver_threshold": 6,
+		"supply": {"wheat_grain": 12},
+	},
+	"bakery": {
+		"name": "Panadería", "icon": "🍞", "cost": {"wood": 15, "stone": 10},
+		"provides": {}, "storage": {"flour": 15, "bread": 25},
+		"color": Color(0.72, 0.58, 0.32), "workers": 1, "max_workers": 2, "max_count": 2,
+		"job_type": "baker", "skill": "baker",
+		"input": {"flour": 2}, "output": {"bread": 3}, "craft_time": 10.0,
+		"deliver_threshold": 6,
+		"supply": {"flour": 10},
+	},
+	"tannery": {
+		"name": "Curtiembre", "icon": "🧶", "cost": {"wood": 14, "stone": 8},
+		"provides": {}, "storage": {"hide": 15, "leather": 20},
+		"color": Color(0.50, 0.35, 0.20), "workers": 1, "max_workers": 2, "max_count": 2,
+		"job_type": "tanner", "skill": "tanner",
+		"input": {"hide": 2}, "output": {"leather": 1}, "craft_time": 12.0,
+		"deliver_threshold": 4,
+		"supply": {"hide": 8},
 	},
 	"road": {
 		"name": "Camino", "icon": "🛤️", "cost": {},

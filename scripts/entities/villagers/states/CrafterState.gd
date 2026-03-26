@@ -493,14 +493,20 @@ func _load_recipe() -> void:
 func _default_sources_for(res_type: String) -> Array:
 	"""Fuentes por defecto según tipo de recurso — sin metadata extra en BuildingData."""
 	if res_type in ["raw_meat", "smoked_meat", "bread",
-					"berries", "apple", "vegetable", "fish"]:
+					"berries", "apple", "vegetable", "fish",
+					"wheat_grain"]:
 		return ["granary", "camp"]
+	if res_type == "flour":
+		return ["granary", "camp", "mill"]
+	if res_type == "hide":
+		return ["storehouse", "camp", "hunter_hut"]
 	# Materiales industriales
 	return ["storehouse", "camp", "charcoal_kiln"]
 
 func _default_destinations_for(res_type: String) -> Array:
 	if res_type in ["raw_meat", "smoked_meat", "bread",
-					"berries", "apple", "vegetable", "fish"]:
+					"berries", "apple", "vegetable", "fish",
+					"flour"]:
 		return ["granary", "camp"]
 	return ["storehouse"]
 

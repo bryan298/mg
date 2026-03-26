@@ -83,6 +83,12 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 			make_blacksmith(root)
 		"hunter_hut":
 			make_hunter_hut(root)
+		"mill":
+			make_mill(root)
+		"bakery":
+			make_bakery(root)
+		"tannery":
+			make_tannery(root)
 		"camp":
 			_make_camp_visual(root)
 		_:
@@ -974,6 +980,229 @@ static func make_hunter_hut(parent: Node3D) -> void:
 	bow.rotation.z = 0.2
 	bow.material_override = _cached_mat(Color(0.30, 0.20, 0.10))
 	parent.add_child(bow)
+
+static func make_mill(parent: Node3D) -> void:
+	"""Molino: base de piedra cilíndrica con techo cónico y aspas."""
+	var stone_color := Color(0.58, 0.52, 0.42)
+	var wood_color := Color(0.45, 0.32, 0.18)
+
+	# Base cilíndrica de piedra
+	var base := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.7
+	bm.bottom_radius = 0.85
+	bm.height = 2.2
+	bm.radial_segments = 10
+	base.mesh = bm
+	base.position.y = 1.1
+	var b_mat := StandardMaterial3D.new()
+	b_mat.albedo_color = stone_color
+	b_mat.roughness = 0.95
+	base.material_override = b_mat
+	parent.add_child(base)
+
+	# Techo cónico
+	var roof := MeshInstance3D.new()
+	var rm := CylinderMesh.new()
+	rm.top_radius = 0.0
+	rm.bottom_radius = 0.85
+	rm.height = 0.8
+	rm.radial_segments = 10
+	roof.mesh = rm
+	roof.position.y = 2.6
+	roof.material_override = _cached_mat(Color(0.35, 0.22, 0.10))
+	parent.add_child(roof)
+
+	# Eje central de las aspas
+	var hub := MeshInstance3D.new()
+	var hm := CylinderMesh.new()
+	hm.top_radius = 0.08
+	hm.bottom_radius = 0.08
+	hm.height = 0.15
+	hm.radial_segments = 6
+	hub.mesh = hm
+	hub.position = Vector3(0, 2.0, 0.72)
+	hub.rotation.x = PI * 0.5
+	hub.material_override = _cached_mat(wood_color)
+	parent.add_child(hub)
+
+	# 4 aspas del molino
+	for i in range(4):
+		var blade := MeshInstance3D.new()
+		var blade_mesh := BoxMesh.new()
+		blade_mesh.size = Vector3(0.12, 1.1, 0.03)
+		blade.mesh = blade_mesh
+		var angle: float = i * TAU / 4.0
+		blade.position = Vector3(
+			sin(angle) * 0.55,
+			2.0 + cos(angle) * 0.55,
+			0.75
+		)
+		blade.rotation.z = angle
+		var bl_mat := StandardMaterial3D.new()
+		bl_mat.albedo_color = wood_color.lightened(0.15)
+		bl_mat.roughness = 0.85
+		blade.material_override = bl_mat
+		parent.add_child(blade)
+
+	# Puerta
+	var door := MeshInstance3D.new()
+	var dm := BoxMesh.new()
+	dm.size = Vector3(0.45, 0.9, 0.05)
+	door.mesh = dm
+	door.position = Vector3(0, 0.45, 0.84)
+	door.material_override = _cached_mat(Color(0.22, 0.15, 0.08))
+	parent.add_child(door)
+
+static func make_bakery(parent: Node3D) -> void:
+	"""Panadería: edificio cálido con horno de piedra y chimenea humeante."""
+	var wall_color := Color(0.72, 0.58, 0.32)
+	var stone_color := Color(0.48, 0.42, 0.35)
+
+	# Cuerpo principal — madera y adobe cálido
+	var body := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(2.0, 1.4, 1.6)
+	body.mesh = bm
+	body.position.y = 0.7
+	var b_mat := StandardMaterial3D.new()
+	b_mat.albedo_color = wall_color
+	b_mat.roughness = 0.88
+	body.material_override = b_mat
+	parent.add_child(body)
+
+	# Techo
+	var roof := MeshInstance3D.new()
+	var rm := CylinderMesh.new()
+	rm.top_radius = 0.0
+	rm.bottom_radius = 1.4
+	rm.height = 0.7
+	rm.radial_segments = 4
+	roof.mesh = rm
+	roof.position.y = 1.75
+	roof.rotation.y = PI * 0.25
+	roof.material_override = _cached_mat(Color(0.45, 0.28, 0.12))
+	parent.add_child(roof)
+
+	# Horno de piedra exterior (lateral)
+	var oven := MeshInstance3D.new()
+	var om := CylinderMesh.new()
+	om.top_radius = 0.35
+	om.bottom_radius = 0.45
+	om.height = 0.9
+	om.radial_segments = 8
+	oven.mesh = om
+	oven.position = Vector3(1.2, 0.45, 0.0)
+	var o_mat := StandardMaterial3D.new()
+	o_mat.albedo_color = stone_color
+	o_mat.roughness = 0.98
+	oven.material_override = o_mat
+	parent.add_child(oven)
+
+	# Chimenea del horno
+	var chimney := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.25, 0.8, 0.25)
+	chimney.mesh = cm
+	chimney.position = Vector3(1.2, 1.3, 0.0)
+	chimney.material_override = _cached_mat(stone_color.darkened(0.2))
+	parent.add_child(chimney)
+
+	# Puerta con arco
+	var door := MeshInstance3D.new()
+	var dm := BoxMesh.new()
+	dm.size = Vector3(0.5, 1.0, 0.05)
+	door.mesh = dm
+	door.position = Vector3(0, 0.5, 0.81)
+	door.material_override = _cached_mat(Color(0.30, 0.20, 0.10))
+	parent.add_child(door)
+
+	# Letrero decorativo
+	var sign_board := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(0.35, 0.25, 0.03)
+	sign_board.mesh = sm
+	sign_board.position = Vector3(-0.4, 1.2, 0.82)
+	sign_board.material_override = _cached_mat(Color(0.55, 0.40, 0.18))
+	parent.add_child(sign_board)
+
+static func make_tannery(parent: Node3D) -> void:
+	"""Curtiembre: estructura abierta con bastidores de pieles y tinas."""
+	var wood_color := Color(0.40, 0.28, 0.15)
+	var hide_color := Color(0.65, 0.50, 0.30)
+	var dark_wood := Color(0.25, 0.17, 0.10)
+
+	# Cobertizo principal — estructura abierta
+	var body := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(2.2, 1.2, 1.6)
+	body.mesh = bm
+	body.position.y = 0.6
+	var b_mat := StandardMaterial3D.new()
+	b_mat.albedo_color = wood_color
+	b_mat.roughness = 0.92
+	body.material_override = b_mat
+	parent.add_child(body)
+
+	# Techo plano bajo de madera
+	var roof := MeshInstance3D.new()
+	var rm := BoxMesh.new()
+	rm.size = Vector3(2.6, 0.12, 1.9)
+	roof.mesh = rm
+	roof.position.y = 1.26
+	roof.material_override = _cached_mat(dark_wood)
+	parent.add_child(roof)
+
+	# Bastidor con pieles colgadas (2 bastidores)
+	for side in [-0.5, 0.5]:
+		# Postes del bastidor
+		for px in [-0.3, 0.3]:
+			var post := MeshInstance3D.new()
+			var pm := CylinderMesh.new()
+			pm.top_radius = 0.025
+			pm.bottom_radius = 0.03
+			pm.height = 1.3
+			pm.radial_segments = 5
+			post.mesh = pm
+			post.position = Vector3(side * 2.0, 0.65, px)
+			post.material_override = _cached_mat(wood_color.lightened(0.1))
+			parent.add_child(post)
+
+		# Barra horizontal
+		var bar := MeshInstance3D.new()
+		var bar_m := BoxMesh.new()
+		bar_m.size = Vector3(0.04, 0.04, 0.7)
+		bar.mesh = bar_m
+		bar.position = Vector3(side * 2.0, 1.2, 0.0)
+		bar.material_override = _cached_mat(wood_color)
+		parent.add_child(bar)
+
+		# Piel colgada
+		var hide := MeshInstance3D.new()
+		var hm := BoxMesh.new()
+		hm.size = Vector3(0.04, 0.6, 0.45)
+		hide.mesh = hm
+		hide.position = Vector3(side * 2.0, 0.85, 0.0)
+		var h_mat := StandardMaterial3D.new()
+		h_mat.albedo_color = hide_color.darkened(side * 0.1 + 0.1)
+		h_mat.roughness = 0.80
+		hide.material_override = h_mat
+		parent.add_child(hide)
+
+	# Tina de curtido (frente)
+	var tub := MeshInstance3D.new()
+	var tm := CylinderMesh.new()
+	tm.top_radius = 0.35
+	tm.bottom_radius = 0.30
+	tm.height = 0.4
+	tm.radial_segments = 8
+	tub.mesh = tm
+	tub.position = Vector3(0, 0.2, 1.0)
+	var t_mat := StandardMaterial3D.new()
+	t_mat.albedo_color = Color(0.30, 0.22, 0.12)
+	t_mat.roughness = 0.90
+	tub.material_override = t_mat
+	parent.add_child(tub)
 
 static func _make_camp_visual(parent: Node3D) -> void:
 	"""Campamento inicial: tienda Kenney + fogata Kenney + partículas de fuego."""

@@ -18,6 +18,7 @@ const SEASON_NAMES: Dictionary = {
 const RESOURCE_ICONS: Dictionary = {
 	"wood": "🪵", "stone": "🪨", "gold": "💰",
 	"food": "🍖", "berries": "🫐", "meat": "🍖",
+	"flour": "🫗", "leather": "🧶", "hide": "🐾",
 }
 
 const DAWN_HOUR: float = 6.0

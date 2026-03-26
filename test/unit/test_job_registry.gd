@@ -13,14 +13,14 @@ func test_all_known_jobs_exist():
 	var expected: Array = [
 		"lumberjack", "forager", "farmer", "miner", "watchman",
 		"charcoal_burner", "sawyer", "smelter_worker", "smoker",
-		"blacksmith", "hunter"
+		"blacksmith", "hunter", "miller", "baker", "tanner"
 	]
 	for job_name in expected:
 		assert_true(JobRegistry.is_valid_job(job_name), "%s debe ser un trabajo válido" % job_name)
 
 func test_invalid_job_returns_false():
-	assert_false(JobRegistry.is_valid_job("baker"))
 	assert_false(JobRegistry.is_valid_job("wizard"))
+	assert_false(JobRegistry.is_valid_job("alchemist"))
 	assert_false(JobRegistry.is_valid_job(""))
 
 # ── Herramientas ─────────────────────────────────────────────────────────────
