@@ -94,7 +94,7 @@ func generate_world() -> void:
 
 	await _emit_progress("Generando islas...", 0.03)
 	_island_gen = _IslandGeneratorClass.new()
-	_island_gen.generate(master_seed, 2) # DEV: 2 islas (producción: 5)
+	_island_gen.generate(master_seed, 5) # PRODUCCIÓN: 5 islas
 
 	await _emit_progress("Configurando ruido...", 0.05)
 	var _t0 := Time.get_ticks_msec()
@@ -444,7 +444,15 @@ func _build_terrain_mesh() -> void:
 				continue
 			mi.mesh.surface_set_material(0, mat)
 			_terrain_node.add_child(mi)
-			mi.create_trimesh_collision()
+
+			# Solo crear colisión para chunks cerca del jugador (ahorra ~400ms)
+			var chunk_center_x: float = float(start_x + end_x) * 0.5
+			var chunk_center_z: float = float(start_z + end_z) * 0.5
+			var player_cx: float = _island_gen.islands[0].center.x * float(gs)
+			var player_cz: float = _island_gen.islands[0].center.y * float(gs)
+			var chunk_dist: float = Vector2(chunk_center_x - player_cx, chunk_center_z - player_cz).length()
+			if chunk_dist < 350.0: # Solo colisión en la isla del jugador
+				mi.create_trimesh_collision()
 
 		await get_tree().process_frame
 
@@ -589,17 +597,25 @@ func _classify_water() -> void:
 			if _ocean_mask[ni] == 0 and _heights[cz - 1][cx] < sea_level:
 				_ocean_mask[ni] = 1; queue[q_write] = ni; q_write += 1
 
-	# Pre-calcular celdas de lago (evita recorrer 1M celdas en _build_lake)
+	# Pre-calcular celdas de lago — solo cerca de islas (evita recorrer 1M celdas)
 	_lake_cells.clear()
-	for lz in range(gs):
-		for lx in range(gs):
-			var is_lake: bool = false
-			if _heights[lz][lx] < sea_level and _ocean_mask[lz * w + lx] == 0: is_lake = true
-			elif _heights[lz][lx + 1] < sea_level and _ocean_mask[lz * w + lx + 1] == 0: is_lake = true
-			elif _heights[lz + 1][lx] < sea_level and _ocean_mask[(lz + 1) * w + lx] == 0: is_lake = true
-			elif _heights[lz + 1][lx + 1] < sea_level and _ocean_mask[(lz + 1) * w + lx + 1] == 0: is_lake = true
-			if is_lake:
-				_lake_cells[Vector2i(lx, lz)] = true
+	for island in _island_gen.islands:
+		var icx: int = int(island.center.x * float(gs))
+		var icz: int = int(island.center.y * float(gs))
+		var r: int = 250
+		var lx0: int = maxi(0, icx - r)
+		var lx1: int = mini(gs - 1, icx + r)
+		var lz0: int = maxi(0, icz - r)
+		var lz1: int = mini(gs - 1, icz + r)
+		for lz in range(lz0, lz1):
+			for lx in range(lx0, lx1):
+				var is_lake: bool = false
+				if _heights[lz][lx] < sea_level and _ocean_mask[lz * w + lx] == 0: is_lake = true
+				elif _heights[lz][lx + 1] < sea_level and _ocean_mask[lz * w + lx + 1] == 0: is_lake = true
+				elif _heights[lz + 1][lx] < sea_level and _ocean_mask[(lz + 1) * w + lx] == 0: is_lake = true
+				elif _heights[lz + 1][lx + 1] < sea_level and _ocean_mask[(lz + 1) * w + lx + 1] == 0: is_lake = true
+				if is_lake:
+					_lake_cells[Vector2i(lx, lz)] = true
 
 	if OS.is_debug_build():
 		print("[PERF] 🌊 Clasificación agua: %d ms (lagos: %d celdas)" % [Time.get_ticks_msec() - _t0_water, _lake_cells.size()])

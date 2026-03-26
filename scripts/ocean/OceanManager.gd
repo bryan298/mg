@@ -51,7 +51,7 @@ var _ws: Node = null
 var _grid_size_f: float = 1000.0
 
 const OCEAN_SHADER_PATH: String = "res://assets/shaders/ocean_water.gdshader"
-const MASK_RESOLUTION: int = 1024   # FIX: 512 → 1024
+const MASK_RESOLUTION: int = 512   # 1024→512: -75% pixel work, suficiente para low-poly
 
 func _ready() -> void:
 	name = "OceanManager"
@@ -329,7 +329,7 @@ func initialize(world_ref: Node3D = null) -> void:
 		if _world_plane.mesh is PlaneMesh:
 			var pm := _world_plane.mesh as PlaneMesh
 			pm.size = Vector2(_grid_size_f * 1.15, _grid_size_f * 1.15)
-			var ns := clampi(int(_grid_size_f / 1.2), 300, 1000)
+			var ns := clampi(int(_grid_size_f / 3.5), 150, 450) # Misma fórmula optimizada
 			pm.subdivide_width = ns; pm.subdivide_depth = ns
 
 	if _horizon_plane:

@@ -4,6 +4,7 @@ extends Node3D
 @onready var camera_rig: Node3D = $RTSCamera
 
 func _ready() -> void:
+	var _main_start := Time.get_ticks_msec()
 	if OS.is_debug_build():
 		print("═══════════════════════════════════════")
 		print("  Medieval Village 3D — Iniciando...")
@@ -29,7 +30,8 @@ func _ready() -> void:
 	
 	if has_node("/root/Services"):
 		Services.refresh()
-	# TreeManager se inicializa más abajo, DESPUÉS de generate_deferred_flora()
+
+	var _t_mgrs := Time.get_ticks_msec()
 	var bpm = get_node_or_null("BerryPatchManager")
 	if bpm and bpm.has_method("initialize"):
 		bpm.initialize()
@@ -42,7 +44,10 @@ func _ready() -> void:
 	var farm_mgr = get_node_or_null("FarmManager")
 	if farm_mgr and farm_mgr.has_method("initialize"):
 		farm_mgr.initialize()
+	if OS.is_debug_build():
+		print("[PERF] 📦 Managers (berry/deer/rock/farm): %d ms" % (Time.get_ticks_msec() - _t_mgrs))
 	
+	var _t_weather := Time.get_ticks_msec()
 	var weather = get_node_or_null("WeatherSystem")
 	if not weather:
 		var WeatherScript = load("res://scripts/world/Atmosfera/WeatherSystem.gd")
@@ -51,8 +56,11 @@ func _ready() -> void:
 			weather.set_script(WeatherScript)
 			weather.name = "WeatherSystem"
 			add_child(weather)
+	if OS.is_debug_build():
+		print("[PERF] 🌤️ WeatherSystem: %d ms" % (Time.get_ticks_msec() - _t_weather))
 	
 	# ── OceanManager (después de WeatherSystem para integración de tormentas) ──
+	var _t_ocean := Time.get_ticks_msec()
 	var ocean_mgr = get_node_or_null("OceanManager")
 	if not ocean_mgr:
 		var OceanScript = load("res://scripts/ocean/OceanManager.gd")
@@ -63,7 +71,10 @@ func _ready() -> void:
 			add_child(ocean_mgr)
 	if ocean_mgr and ocean_mgr.has_method("initialize"):
 		ocean_mgr.initialize(world_generator)
+	if OS.is_debug_build():
+		print("[PERF] 🌊 OceanManager init: %d ms" % (Time.get_ticks_msec() - _t_ocean))
 	
+	var _t_season := Time.get_ticks_msec()
 	var season_vis = get_node_or_null("SeasonVisuals")
 	if not season_vis:
 		var SeasonVisScript = load("res://scripts/world/Atmosfera/SeasonVisuals.gd")
@@ -74,6 +85,8 @@ func _ready() -> void:
 			add_child(season_vis)
 		else:
 			push_error("Main.gd: no se pudo cargar SeasonVisuals.gd")
+	if OS.is_debug_build():
+		print("[PERF] 🌿 SeasonVisuals: %d ms" % (Time.get_ticks_msec() - _t_season))
 	
 	var bm = get_node_or_null("BuildingManager")
 	
@@ -88,6 +101,7 @@ func _ready() -> void:
 			await get_tree().process_frame
 			await sm.load_game(slot)
 	else:
+		var _t_village := Time.get_ticks_msec()
 		if bm and bm.has_method("initialize"):
 			bm.initialize()
 		var vm = get_node_or_null("VillagerManager")
@@ -96,7 +110,10 @@ func _ready() -> void:
 		await get_tree().process_frame
 		_spawn_starting_piles()
 		_reset_global_resources()
+		if OS.is_debug_build():
+			print("[PERF] 🏘️ Village + Pilas: %d ms" % (Time.get_ticks_msec() - _t_village))
 	
+	var _t_nav := Time.get_ticks_msec()
 	var nav_gen = get_node_or_null("NavMeshGenerator")
 	if not nav_gen:
 		var NavScript = load("res://scripts/world/NavMeshGenerator.gd")
@@ -107,6 +124,8 @@ func _ready() -> void:
 			add_child(nav_gen)
 	if nav_gen and nav_gen.has_method("initialize"):
 		await nav_gen.initialize()
+	if OS.is_debug_build():
+		print("[PERF] 🧭 NavMeshGenerator: %d ms" % (Time.get_ticks_msec() - _t_nav))
 	
 	var ui_theme = get_node_or_null("/root/UITheme")
 	if ui_theme and ui_theme.theme:
@@ -138,9 +157,12 @@ func _ready() -> void:
 	if gfx:
 		gfx.apply_to_environment()
 	
+	var _t_clouds := Time.get_ticks_msec()
 	var cloud_dec = get_node_or_null("CloudDecoration")
 	if cloud_dec and cloud_dec.has_method("initialize"):
 		cloud_dec.initialize(world_generator)
+	if OS.is_debug_build():
+		print("[PERF] ☁️ Nubes: %d ms" % (Time.get_ticks_msec() - _t_clouds))
 
 	
 	if world_generator and world_generator.has_method("generate_deferred_flora"):
@@ -150,6 +172,10 @@ func _ready() -> void:
 	var tm = get_node_or_null("TreeManager")
 	if tm and tm.has_method("initialize"):
 		tm.initialize()
+
+	print("═══════════════════════════════════════")
+	print("  ⏱️ TOTAL ARRANQUE REAL: %.1f segundos" % (float(Time.get_ticks_msec() - _main_start) / 1000.0))
+	print("═══════════════════════════════════════")
 
 func _reset_global_resources() -> void:
 	"""Todo en cero — los recursos están en pilas en el suelo."""
