@@ -33,6 +33,9 @@ func _ready() -> void:
 	var bpm = get_node_or_null("BerryPatchManager")
 	if bpm and bpm.has_method("initialize"):
 		bpm.initialize()
+	var dm = get_node_or_null("DeerManager")
+	if dm and dm.has_method("initialize"):
+		dm.initialize()
 	var rm = get_node_or_null("RockManager")
 	if rm and rm.has_method("initialize"):
 		rm.initialize()

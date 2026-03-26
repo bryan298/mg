@@ -3,7 +3,7 @@ extends Node
 signal berries_harvested(patch_index: int, amount: int)
 signal season_changed(season: String)
 
-const _BERRY_ICON = preload("res://assets/ui/icons/deposit_berry.png")
+var _BERRY_ICON: Texture2D = null
 const _MarkerScene = preload("res://scripts/world/resources/ResourceMarker3D.gd")
 
 enum Season {SPRING, SUMMER, FALL, WINTER}
@@ -56,6 +56,12 @@ func initialize() -> void:
 	"""Llamar DESPUÉS de que el mundo esté completamente generado."""
 	if _initialized: return
 	_initialized = true
+	const _ICON_PATH := "res://assets/ui/icons/deposit_berry.png"
+	if ResourceLoader.exists(_ICON_PATH, "Texture2D"):
+		_BERRY_ICON = ResourceLoader.load(_ICON_PATH, "Texture2D", ResourceLoader.CACHE_MODE_REUSE)
+		if not _BERRY_ICON and OS.is_debug_build():
+			push_warning("[BerryPatchManager] Ícono no importado aún, usando fallback Label3D")
+
 	
 	var svc = get_node_or_null("/root/Services")
 	if svc:

@@ -290,16 +290,13 @@ func _init_wind() -> void:
 	var angle: float = rng.randf() * TAU
 	_wind_dir = Vector3(cos(angle), 0.0, sin(angle)).normalized()
 
-	# Añadir parámetro global si no existe aún (seguro llamarlo múltiples veces)
-	if not RenderingServer.global_shader_parameter_get("global_wind_strength"):
-		RenderingServer.global_shader_parameter_add("global_wind_strength", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, WIND_BASE_STRENGTH)
-	else:
-		RenderingServer.global_shader_parameter_set("global_wind_strength", WIND_BASE_STRENGTH)
+	# Registrar parámetros globales de shader (safe en runtime y en editor)
+	# global_shader_parameter_add es idempotente: si ya existe, no hace nada.
+	RenderingServer.global_shader_parameter_add("global_wind_strength", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, WIND_BASE_STRENGTH)
+	RenderingServer.global_shader_parameter_set("global_wind_strength", WIND_BASE_STRENGTH)
 
-	if not RenderingServer.global_shader_parameter_get("global_wind_dir"):
-		RenderingServer.global_shader_parameter_add("global_wind_dir", RenderingServer.GLOBAL_VAR_TYPE_VEC3, _wind_dir)
-	else:
-		RenderingServer.global_shader_parameter_set("global_wind_dir", _wind_dir)
+	RenderingServer.global_shader_parameter_add("global_wind_dir", RenderingServer.GLOBAL_VAR_TYPE_VEC3, _wind_dir)
+	RenderingServer.global_shader_parameter_set("global_wind_dir", _wind_dir)
 
 func _create_rain_particles() -> void:
 	"""Crear GPUParticles3D para gotas de lluvia."""
@@ -558,4 +555,3 @@ func deserialize(data: Dictionary) -> void:
 		_snow_intensity = data.get("snow_intensity", 1.0)
 		_target_snow_intensity = _snow_intensity
 		_apply_snow_intensity(_snow_intensity)
-

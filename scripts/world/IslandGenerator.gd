@@ -11,20 +11,20 @@ const ISLAND_COUNT: int = 5  # Genera 5 islas contando al jugador
 ## Coordenadas normalizadas (0=borde, 1=borde opuesto).
 ## Jugador al centro, AIs en las 4 esquinas — bien separadas por océano.
 const ISLAND_PRESETS: Array = [
-	# id=0 → jugador (lado izquierdo)
-	{"center": Vector2(0.25, 0.50), "radius": 0.90, "biome": "temperate", "type": "player",
+	# id=0 → jugador (esquina inferior izquierda)
+	{"center": Vector2(0.20, 0.20), "radius": 0.90, "biome": "temperate", "type": "player",
 	 "lord": "", "aggression": 0.0, "economy": 0.5, "expansion": 0.5},
-	# id=1 → AI (lado derecho, bien separada)
-	{"center": Vector2(0.75, 0.50), "radius": 0.85, "biome": "forest", "type": "ai",
+	# id=1 → AI 1 (esquina superior derecha) — Máxima distancia
+	{"center": Vector2(0.80, 0.80), "radius": 0.85, "biome": "forest", "type": "ai",
 	 "lord": "Lord Aldric", "aggression": 0.7, "economy": 0.4, "expansion": 0.8},
-	# id=2 → noreste (producción)
-	{"center": Vector2(0.85, 0.15), "radius": 0.85, "biome": "arid", "type": "ai",
+	# id=2 → noroeste
+	{"center": Vector2(0.15, 0.80), "radius": 0.85, "biome": "arid", "type": "ai",
 	 "lord": "Lady Isolde", "aggression": 0.2, "economy": 0.9, "expansion": 0.3},
-	# id=3 → sureste (producción)
-	{"center": Vector2(0.85, 0.85), "radius": 0.85, "biome": "highland", "type": "ai",
+	# id=3 → sureste
+	{"center": Vector2(0.80, 0.15), "radius": 0.85, "biome": "highland", "type": "ai",
 	 "lord": "Count Reynard", "aggression": 0.5, "economy": 0.5, "expansion": 0.5},
-	# id=4 → suroeste (producción)
-	{"center": Vector2(0.15, 0.85), "radius": 0.88, "biome": "swamp", "type": "ai",
+	# id=4 → centro-borde (un poco alejado)
+	{"center": Vector2(0.50, 0.10), "radius": 0.88, "biome": "swamp", "type": "ai",
 	 "lord": "Duchess Brunhild", "aggression": 0.9, "economy": 0.3, "expansion": 0.9},
 ]
 

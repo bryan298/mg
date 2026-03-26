@@ -46,27 +46,27 @@ scripts/ai/
 ├── AIPersonality.gd        # Resource con traits del lord IA
 ├── AIVillagerAssigner.gd   # Distribuye jobs según EconomyBrain
 └── brains/
-    ├── EconomyBrain.gd     # Evalúa recursos y prioridades
-    ├── BuilderBrain.gd     # Decide qué construir y dónde
-    └── MilitaryBrain.gd    # Estrategia de defensa/ataque
+	├── EconomyBrain.gd     # Evalúa recursos y prioridades
+	├── BuilderBrain.gd     # Decide qué construir y dónde
+	└── MilitaryBrain.gd    # Estrategia de defensa/ataque
 ```
 
 ### Lógica del AIDirector:
 ```gdscript
 func _make_decisions() -> void:
-    # 1. Evaluar economía (cada 5s)
-    var priority = economy_brain.evaluate(village_data)
-    
-    # 2. Redistribuir trabajadores
-    villager_assigner.rebalance(village_data, priority)
-    
-    # 3. Decidir construcción
-    var plan = builder_brain.get_next_build(village_data, priority)
-    if plan: _execute_build(plan)
-    
-    # 4. Evaluar amenazas (cada 15s)
-    if _military_timer <= 0:
-        military_brain.evaluate(village_data)
+	# 1. Evaluar economía (cada 5s)
+	var priority = economy_brain.evaluate(village_data)
+	
+	# 2. Redistribuir trabajadores
+	villager_assigner.rebalance(village_data, priority)
+	
+	# 3. Decidir construcción
+	var plan = builder_brain.get_next_build(village_data, priority)
+	if plan: _execute_build(plan)
+	
+	# 4. Evaluar amenazas (cada 15s)
+	if _military_timer <= 0:
+		military_brain.evaluate(village_data)
 ```
 
 ### BuilderBrain — Orden de construcción IA:

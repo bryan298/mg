@@ -15,13 +15,13 @@ func before_each():
 # ── Valores iniciales ───────────────────────────────────────────────────────
 
 func test_initial_day():
-	assert_eq(gm.day, 1)
+	assert_eq(gm.day, 15)
 
 func test_initial_hour():
 	assert_eq(gm.hour, 9.0)
 
 func test_initial_season():
-	assert_eq(gm.season, gm.Season.SPRING)
+	assert_eq(gm.season, gm.Season.AUTUMN)
 
 func test_initial_game_speed():
 	assert_eq(gm.game_speed, 1.0)

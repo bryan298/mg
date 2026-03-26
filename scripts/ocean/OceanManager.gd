@@ -101,7 +101,7 @@ func _create_ocean_meshes() -> void:
 	_world_plane.name = "OceanWorld"
 	var wm := PlaneMesh.new()
 	wm.size = Vector2(_grid_size_f * 1.15, _grid_size_f * 1.15)
-	var subdiv: int = clampi(int(_grid_size_f / 1.2), 300, 1000)
+	var subdiv: int = clampi(int(_grid_size_f / 3.5), 150, 450)
 	wm.subdivide_width  = subdiv
 	wm.subdivide_depth  = subdiv
 	_world_plane.mesh              = wm
@@ -109,7 +109,10 @@ func _create_ocean_meshes() -> void:
 	_world_plane.position          = Vector3(_grid_size_f * 0.5, sea_level, _grid_size_f * 0.5)
 	_world_plane.cast_shadow       = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_world_plane.extra_cull_margin = 500.0
+	_world_plane.set_layer_mask_value(1, true)
+	_world_plane.set_layer_mask_value(2, false) # Excluir del NavMesh (si lo hornea por capas)
 	_world_plane.add_to_group("ocean_water")
+
 	add_child(_world_plane)
 
 	_horizon_plane = MeshInstance3D.new()

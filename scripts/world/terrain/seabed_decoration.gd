@@ -36,7 +36,7 @@ extends Node3D
 @export var max_depth: float = 1.8
 
 @export_group("Streaming")
-@export var stream_distance: float = 450.0
+@export var stream_distance: float = 250.0
 
 # ── State ─────────────────────────────────────────────────────────
 var _terrain: Node
@@ -444,7 +444,8 @@ func _update_streaming() -> void:
 	for island in island_gen.islands:
 		var island_id: int = island.id
 		var gs: float = float(_terrain.grid_size)
-		var wc := Vector3(island.center.x * gs, 0, island.center.y * gs)
+		var cs: float = _cell_size_cache
+		var wc := Vector3(island.center.x * gs * cs, 0, island.center.y * gs * cs)
 		var dist: float = Vector2(cam_pos.x - wc.x, cam_pos.z - wc.z).length()
 		if dist < stream_distance and not _loaded_islands.has(island_id):
 			_request_island_generation(island_id)

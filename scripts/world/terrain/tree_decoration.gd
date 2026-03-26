@@ -454,7 +454,8 @@ func _update_streaming() -> void:
 	for island in island_gen.islands:
 		var island_id: int = island.id
 		var gs: float = float(_terrain.grid_size)
-		var world_center := Vector3(island.center.x * gs, 0, island.center.y * gs)
+		var cs: float = _cell_size_cache
+		var world_center := Vector3(island.center.x * gs * cs, 0, island.center.y * gs * cs)
 		var dist: float = Vector2(cam_pos.x - world_center.x, cam_pos.z - world_center.z).length()
 
 		if dist < stream_distance and not _loaded_islands.has(island_id):

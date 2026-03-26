@@ -3,9 +3,9 @@ extends Node
 signal rock_mined(deposit_index: int, resource_type: String, amount: int)
 signal deposit_depleted(deposit_index: int)
 
-const _ICON_STONE = preload("res://assets/ui/icons/deposit_stone.png")
-const _ICON_IRON = preload("res://assets/ui/icons/deposit_iron.png")
-const _ICON_GOLD = preload("res://assets/ui/icons/deposit_gold.png")
+var _ICON_STONE: Texture2D = null
+var _ICON_IRON: Texture2D = null
+var _ICON_GOLD: Texture2D = null
 const _MarkerScene = preload("res://scripts/world/resources/ResourceMarker3D.gd")
 
 enum MineralType {STONE, IRON, GOLD}
@@ -65,6 +65,15 @@ func initialize() -> void:
 	"""Llamar DESPUÉS de que el mundo esté completamente generado."""
 	if _initialized: return
 	_initialized = true
+	const _ICON_PATHS := {
+		"stone": "res://assets/ui/icons/deposit_stone.png",
+		"iron":  "res://assets/ui/icons/deposit_iron.png",
+		"gold":  "res://assets/ui/icons/deposit_gold.png",
+	}
+	if ResourceLoader.exists(_ICON_PATHS["stone"], "Texture2D"): _ICON_STONE = ResourceLoader.load(_ICON_PATHS["stone"], "Texture2D", ResourceLoader.CACHE_MODE_REUSE)
+	if ResourceLoader.exists(_ICON_PATHS["iron"],  "Texture2D"): _ICON_IRON  = ResourceLoader.load(_ICON_PATHS["iron"],  "Texture2D", ResourceLoader.CACHE_MODE_REUSE)
+	if ResourceLoader.exists(_ICON_PATHS["gold"],  "Texture2D"): _ICON_GOLD  = ResourceLoader.load(_ICON_PATHS["gold"],  "Texture2D", ResourceLoader.CACHE_MODE_REUSE)
+
 	
 	var svc = get_node_or_null("/root/Services")
 	if svc and svc.world_generator:
@@ -165,7 +174,7 @@ func _create_markers() -> void:
 		
 		var mt_i: MineralType = dep.mineral_type as MineralType
 		var tex: Texture2D = icon_textures.get(mt_i, null) as Texture2D
-		if not tex: continue
+		# tex puede ser null → ResourceMarker3D usará fallback Label3D
 		
 		var quality: int = dep.quality
 		var stars: String = ""
