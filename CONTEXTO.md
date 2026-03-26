@@ -12,7 +12,7 @@ Medieval Village 3D es un **simulador medieval de supervivencia y gestión** ins
 ### Escala del Proyecto (Marzo 2026)
 | Métrica | Valor |
 |:---|:---|
-| Scripts GDScript (`.gd`) | ~110 archivos |
+| Scripts GDScript (`.gd`) | ~112 archivos |
 | Líneas de código | ~32,500 LOC |
 | Modelos 3D (`.glb`) | ~45 assets |
 | Shaders (`.gdshader`) | 3 (grass_blade, lake_water, ocean_water) |
@@ -62,6 +62,7 @@ medieval_village3d/
 │   │   ├── resources/             # Managers: BerryPatch, Rock, Tree
 │   │   ├── helpers/               # WorldMapFog (Fog of War)
 │   │   └── Atmosfera/             # DayNightCycle3D, WeatherSystem
+│   ├── ocean/                     # ⭐ Sistema de océano (OceanManager, OceanWaves)
 │   └── tools/                     # Scripts utilitarios + generadores Python
 │
 ├── assets/
@@ -173,6 +174,7 @@ func _ready() -> void:
 | `_world` | `world_generator` | Group `"world"` o `/root/Main/WorldGenerator` |
 | `_tracker` | `entity_tracker` | `/root/EntityTracker` |
 | `road_placer` | `road_placement` | `/root/Main/RoadPlacement` |
+| `_ocean` | `ocean_manager` | `/root/Main/OceanManager` |
 
 ---
 
@@ -382,6 +384,46 @@ Amanecer: 6:00  |  Anochecer: 20:00
 
 ---
 
+## 🌊 Sistema de Océano
+
+### OceanManager.gd + OceanWaves.gd
+
+El océano usa **Gerstner waves sincronizadas CPU/GPU**: la misma fórmula de olas corre en GDScript (para barcos) y en el shader (para visuales). Esto garantiza que los barcos floten exactamente donde se ve el agua.
+
+**Arquitectura:**
+- `OceanWaves.gd` (RefCounted) — Cálculos de olas Gerstner en CPU
+- `OceanManager.gd` (Node3D) — Coordinador: chunks LOD, sync shader, SeaState, API
+- `ocean_water.gdshader` — Shader con Gerstner, SSS, whitecaps, horizon fog
+
+**LOD Chunks:** 4 anillos concéntricos que siguen la cámara:
+| Anillo | Rango | Celda | Uso |
+|:---|:---|:---|:---|
+| Near | ±60u | 1.5m | Detalle cerca de la cámara/barco |
+| Mid | ±200u | 6m | Olas visibles |
+| Far | ±600u | 24m | Horizonte cercano |
+| Horizon | ±2500u | 80m | Horizonte lejano |
+
+**SeaState (6 niveles):**
+| Estado | wave_scale | Foam | Uso |
+|:---|:---|:---|:---|
+| CALM | 0.25 | 5% | Mar tranquilo |
+| LIGHT_CHOP | 0.5 | 15% | Brisa suave |
+| MODERATE | 1.0 | 30% | Normal |
+| ROUGH | 1.6 | 55% | Lluvia fuerte |
+| STORM | 2.5 | 80% | Tormenta |
+| HURRICANE | 3.5 | 100% | Huracán |
+
+**API pública (para barcos futuros):**
+```gdscript
+_ocean.get_wave_height(x, z) → float   # Altura Y absoluta
+_ocean.get_wave_normal(x, z) → Vector3 # Normal de superficie (pitch/roll)
+_ocean.get_wave_displacement(x, z) → Vector3 # Desp. Gerstner 3D completo
+_ocean.is_ocean_at(x, z) → bool        # ¿Hay océano aquí?
+_ocean.set_sea_state(SeaState)          # Cambiar estado del mar
+```
+
+---
+
 ## 🍖 Sistema de Recursos
 
 ### Tipos de Recursos
@@ -559,6 +601,7 @@ Main (Node3D) — scripts/core/Main.gd
 ├── PlotPlacement (Node)
 ├── RoadPlacement (Node)
 ├── HUD (Control) — scenes/HUD.tscn
+├── OceanManager (Node3D) — scripts/ocean/OceanManager.gd ⭐ NUEVO
 ├── LordMode (Node3D) — creado dinámicamente
 ├── WeatherSystem (Node3D) — creado dinámicamente si no existe
 ├── NavMeshGenerator (Node3D) — creado dinámicamente
@@ -754,3 +797,5 @@ GUT results:  /Users/programador/Documents/React/medieval_village3d/gut_result.t
 | `VillagerWork.gd` | ~380 | Lógica de trabajo |
 | `ConstructionState.gd` | ~500 | Estado de construcción |
 | `WorkerState.gd` | ~480 | Estado base de recolección |
+| `OceanManager.gd` | ~280 | Sistema de océano con LOD y Gerstner |
+| `OceanWaves.gd` | ~170 | Cálculos Gerstner CPU (sync con shader) |

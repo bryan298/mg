@@ -1,191 +1,266 @@
 shader_type spatial;
-render_mode cull_disabled, depth_draw_always, shadows_disabled;
+render_mode blend_mix, depth_draw_always, cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 // ═══════════════════════════════════════════════════════════
-//  ocean_water.gdshader — Océano realista con olas y espuma
-//  Vertex displacement para olas, espuma depth-based en orillas,
-//  fresnel, cáusticas, refracción y colores de profundidad.
+//  Ocean Water — Fix agua metiéndose a la isla
+//
+//  Cambios críticos en VERTEX:
+//   - flatten: smoothstep(0.0, 0.06) en vez de 0.02
+//     Con 0.02 y max_dist 40u → la zona "segura" era solo 0.8u
+//     Con 0.06 y max_dist 60u → la zona segura es 3.6u real
+//   - shore_att: smoothstep(0.65, 0.06) → piso más alto (antes 0.03)
+//     Evita que h_shore sea != 0 en píxeles de arena
+//   - h_shore amplitudes reducidas levemente (5.0→3.8, 2.5→1.8)
+//     ya que el SDF más suave da mejor transición con menos amp
 // ═══════════════════════════════════════════════════════════
 
-// ── Colores ──────────────────────────────────────────────────
-uniform vec4 color_shallow   : source_color = vec4(0.12, 0.45, 0.50, 0.90);
-uniform vec4 color_deep      : source_color = vec4(0.02, 0.08, 0.22, 0.98);
-uniform vec4 color_foam      : source_color = vec4(0.85, 0.93, 0.97, 1.0);
-uniform vec4 color_reflect   : source_color = vec4(0.45, 0.60, 0.78, 1.0);
+uniform sampler2D ocean_mask : filter_linear, repeat_disable;
+uniform float mask_world_size = 1000.0;
 
-// ── Ondas ────────────────────────────────────────────────────
-uniform float wave_amplitude : hint_range(0.0, 2.0)  = 0.35;
-uniform float wave_speed     : hint_range(0.1, 3.0)  = 0.6;
-uniform float wave_scale     : hint_range(0.2, 4.0)  = 1.2;
+uniform vec4 albedo         : source_color = vec4(0.04, 0.18, 0.35, 0.88);
+uniform vec4 albedo_fresnel : source_color = vec4(0.22, 0.48, 0.70, 0.96);
+uniform vec4 color_deep     : source_color = vec4(0.01, 0.04, 0.14, 0.98);
+uniform vec4 color_shallow  : source_color = vec4(0.05, 0.38, 0.50, 0.82);
+uniform vec4 foam_color     : source_color = vec4(0.96, 0.98, 1.00, 1.00);
 
-// ── Superficie ───────────────────────────────────────────────
-uniform float normal_strength   : hint_range(0.0, 2.0)  = 0.7;
-uniform float fresnel_power     : hint_range(1.0, 8.0)  = 3.5;
-uniform float fresnel_intensity : hint_range(0.0, 1.0)  = 0.5;
-uniform float depth_max         : hint_range(1.0, 20.0) = 6.0;
-uniform float caustic_strength  : hint_range(0.0, 0.5)  = 0.10;
+uniform float specular   : hint_range(0.0, 1.0) = 0.65;
+uniform float roughness  : hint_range(0.0, 1.0) = 0.08;
+uniform float metallic   : hint_range(0.0, 1.0) = 0.0;
 
-// ── Espuma en orillas ────────────────────────────────────────
-uniform float foam_width        : hint_range(0.0, 3.0)  = 1.2;
-uniform float foam_intensity    : hint_range(0.0, 1.0)  = 0.7;
-uniform float foam_speed        : hint_range(0.0, 2.0)  = 0.4;
+uniform float beers_law    : hint_range(0.1, 10.0) = 2.2;
+uniform float depth_offset : hint_range(-3.0, 0.0)  = -0.75;
+uniform float shore_end    : hint_range(0.1, 10.0)  = 3.5;
 
-// ── Depth / Screen textures ─────────────────────────────────
-uniform sampler2D DEPTH_TEX : hint_depth_texture, filter_linear_mipmap;
-uniform sampler2D SCREEN_TEX : hint_screen_texture, filter_linear_mipmap;
+uniform float refraction_strength : hint_range(0.0, 1.0) = 0.35;
+uniform float refraction_opacity  : hint_range(0.0, 1.0) = 0.78;
+uniform float wave_intensity      : hint_range(0.0, 5.0)  = 1.0;
+
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+uniform sampler2D depth_texture  : hint_depth_texture,  filter_linear_mipmap;
 
 varying vec3 world_pos;
+varying float wave_h;
 
-// ═══════════════════════════════════════════════════════════
-//  Funciones de ruido
-// ═══════════════════════════════════════════════════════════
+// ── Ruido ────────────────────────────────────────────────────
 
-float hash21(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
-float noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); // quintic
-	float a = hash21(i);
-	float b = hash21(i + vec2(1.0, 0.0));
-	float c = hash21(i + vec2(0.0, 1.0));
-	float d = hash21(i + vec2(1.0, 1.0));
-	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i+vec2(1,0)), f.x),
+	           mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
 }
 
-float fbm(vec2 p, int oct) {
-	float v = 0.0, a = 0.5;
-	mat2 rot = mat2(vec2(0.866, -0.5), vec2(0.5, 0.866));
-	for (int i = 0; i < oct; i++) {
-		v += a * noise(p);
-		p = rot * p * 2.1;
-		a *= 0.5;
+float fbm(vec2 p) {
+	float v = 0.0; float a = 0.5;
+	for (int i = 0; i < 4; i++) {
+		v += a * vnoise(p); p = p * 2.1 + vec2(1.7, 2.3); a *= 0.48;
 	}
 	return v;
 }
 
-// ═══════════════════════════════════════════════════════════
-//  Ondas oceánicas (multi-capa)
-// ═══════════════════════════════════════════════════════════
+// ── Gerstner ─────────────────────────────────────────────────
 
-float ocean_wave(vec2 pos, float t) {
-	float w = 0.0;
-	// Onda principal — grande y lenta
-	w += sin(dot(pos, vec2(0.6, 0.4)) * wave_scale + t * wave_speed * 1.5) * 0.4;
-	// Onda secundaria — dirección cruzada
-	w += sin(dot(pos, vec2(-0.4, 0.7)) * wave_scale * 1.3 + t * wave_speed * 2.0 + 1.2) * 0.3;
-	// Onda terciaria — detalle
-	w += sin(dot(pos, vec2(0.25, -0.85)) * wave_scale * 2.0 + t * wave_speed * 2.5 + 3.5) * 0.15;
-	// Onda cuarta — alta frecuencia
-	w += sin(dot(pos, vec2(0.9, 0.1)) * wave_scale * 3.2 + t * wave_speed * 3.2 + 5.0) * 0.08;
-	// Onda quinta — variedad
-	w += sin(dot(pos, vec2(-0.7, -0.5)) * wave_scale * 1.8 + t * wave_speed * 1.8 + 2.3) * 0.12;
-	// FBM orgánico
-	w += (fbm(pos * 0.04 + vec2(t * 0.05, t * 0.03), 3) - 0.5) * 0.35;
-	return w;
+uniform vec2 wind_direction = vec2(0.85, 0.52);
+
+void _wave_dirs(out vec2 d10, out vec2 d15, out vec2 d20, out vec2 d35, out vec2 d50) {
+	vec2 wd = normalize(wind_direction);
+	d10 = wd;
+	d15 = vec2(wd.x*0.97+wd.y*0.26, -wd.x*0.26+wd.y*0.97);
+	d20 = vec2(wd.x*0.94-wd.y*0.34,  wd.x*0.34+wd.y*0.94);
+	d35 = vec2(wd.x*0.82+wd.y*0.57, -wd.x*0.57+wd.y*0.82);
+	d50 = vec2(wd.x*0.64-wd.y*0.77,  wd.x*0.77+wd.y*0.64);
 }
 
-// ═══════════════════════════════════════════════════════════
+float gerstner_height(vec2 pos, float t) {
+	vec2 d10, d15, d20, d35, d50;
+	_wave_dirs(d10, d15, d20, d35, d50);
+	float wi = wave_intensity;
+	float h = 0.0;
+	h += 0.50*wi*sin(dot(pos,d10)*0.08 + t*1.4);
+	h += 0.30*wi*sin(dot(pos,d15)*0.12 + t*1.1);
+	h += 0.18*wi*sin(dot(pos,d20)*0.20 + t*1.8);
+	h += 0.12*wi*sin(dot(pos,d35)*0.28 + t*2.4);
+	h += 0.08*wi*sin(dot(pos,d50)*0.45 + t*3.2);
+	h += 0.05*wi*sin(dot(pos,-d20)*0.60 + t*4.0);
+	return sign(h) * pow(abs(h), 0.78);
+}
+
+vec3 gerstner_normal(vec2 pos, float t) {
+	vec2 d10, d15, d20, d35, d50;
+	_wave_dirs(d10, d15, d20, d35, d50);
+	float wi = wave_intensity; float nx = 0.0, nz = 0.0; float c;
+	c = cos(dot(pos,d10)*0.08+t*1.4);   nx -= d10.x*0.08*0.50*wi*c; nz -= d10.y*0.08*0.50*wi*c;
+	c = cos(dot(pos,d15)*0.12+t*1.1);   nx -= d15.x*0.12*0.30*wi*c; nz -= d15.y*0.12*0.30*wi*c;
+	c = cos(dot(pos,d20)*0.20+t*1.8);   nx -= d20.x*0.20*0.18*wi*c; nz -= d20.y*0.20*0.18*wi*c;
+	c = cos(dot(pos,d35)*0.28+t*2.4);   nx -= d35.x*0.28*0.12*wi*c; nz -= d35.y*0.28*0.12*wi*c;
+	c = cos(dot(pos,d50)*0.45+t*3.2);   nx -= d50.x*0.45*0.08*wi*c; nz -= d50.y*0.45*0.08*wi*c;
+	c = cos(dot(pos,-d20)*0.60+t*4.0);  nx -= (-d20.x)*0.60*0.05*wi*c; nz -= (-d20.y)*0.60*0.05*wi*c;
+	return normalize(vec3(nx, 1.0, nz));
+}
+
+float depth_from_water_to_object(vec2 screen_uv, mat4 inv_proj, vec3 vertex) {
+	float dr = textureLod(depth_texture, screen_uv, 0.0).r;
+	vec4 view = inv_proj * vec4(screen_uv*2.0-1.0, dr, 1.0);
+	view.xyz /= view.w;
+	return (-view.z) - (-vertex.z);
+}
+
+float fresnel_func(float amount, vec3 n, vec3 v) {
+	return pow(1.0 - clamp(dot(normalize(n), normalize(v)), 0.0, 1.0), amount);
+}
+
+// ════════════════════════════════════════════════════════════
 //  VERTEX
-// ═══════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float wh = ocean_wave(world_pos.xz, TIME);
-	VERTEX.y += wh * wave_amplitude;
-}
-
-// ═══════════════════════════════════════════════════════════
-//  FRAGMENT
-// ═══════════════════════════════════════════════════════════
-
-void fragment() {
-	vec2 wp = world_pos.xz;
 	float t = TIME;
 
-	// ═══════ DEPTH (para espuma y color) ═══════
-	float depth_raw = texture(DEPTH_TEX, SCREEN_UV).r;
-	vec4 ndc = vec4(SCREEN_UV * 2.0 - 1.0, depth_raw, 1.0);
-	vec4 view_coords = INV_PROJECTION_MATRIX * ndc;
-	view_coords.xyz /= view_coords.w;
-	float scene_depth = -view_coords.z;
-	float water_depth = -VERTEX.z;
-	float depth_diff = scene_depth - water_depth;
-	float depth_factor = clamp(depth_diff / depth_max, 0.0, 1.0);
+	vec2 mask_uv = world_pos.xz / mask_world_size;
+	float sdf_val = textureLod(ocean_mask, mask_uv, 0.0).r;
 
-	// ═══════ COLOR BASE (profundidad) ═══════
-	vec3 col = mix(color_shallow.rgb, color_deep.rgb, depth_factor);
+	float eps = 2.0 / mask_world_size;
+	float dx = textureLod(ocean_mask, mask_uv + vec2(eps,0), 0.0).r
+	         - textureLod(ocean_mask, mask_uv - vec2(eps,0), 0.0).r;
+	float dz = textureLod(ocean_mask, mask_uv + vec2(0,eps), 0.0).r
+	         - textureLod(ocean_mask, mask_uv - vec2(0,eps), 0.0).r;
+	vec2 shore_dir = -normalize(vec2(dx, dz) + vec2(0.0001));
 
-	// ═══════ NORMALES ANIMADAS ═══════
-	float eps = 0.2;
-	float hc = ocean_wave(wp, t);
-	float hr = ocean_wave(wp + vec2(eps, 0.0), t);
-	float hu = ocean_wave(wp + vec2(0.0, eps), t);
-	float nx = (hc - hr) * normal_strength;
-	float nz = (hc - hu) * normal_strength;
+	// Olas de mar abierto
+	float ocean_att = smoothstep(0.08, 0.75, sdf_val);
+	float h_ocean   = gerstner_height(world_pos.xz, t) * 6.0 * ocean_att;
 
-	// Detalle fino de normales
-	float nd1 = noise(wp * 2.5 + vec2(t * 0.7, -t * 0.4)) * 2.0 - 1.0;
-	float nd2 = noise(wp * 3.0 + vec2(-t * 0.5, t * 0.6) + vec2(4.3, 7.1)) * 2.0 - 1.0;
-	nx += nd1 * normal_strength * 0.12;
-	nz += nd2 * normal_strength * 0.12;
+	// ── Shore waves ──
+	// FIX: piso más alto (0.06 en vez de 0.03)
+	// Con max_dist 60u, sdf=0.06 equivale a 3.6u real de la orilla.
+	// Esto garantiza que h_shore sea 0 en los ~3.6u más cercanos a la arena,
+	// eliminando el efecto "agua puntiaguda que se mete a la isla".
+	float shore_near  = smoothstep(0.65, 0.06, sdf_val);
+	float shore_floor = smoothstep(0.0, 0.04, sdf_val);
+	float shore_att   = shore_near * shore_floor;
 
-	NORMAL = normalize(vec3(nx, 1.0, nz));
+	float h_shore = 0.0;
+	vec3  n_shore = vec3(0.0, 1.0, 0.0);
 
-	// ═══════ FRESNEL ═══════
-	float ndv = max(dot(NORMAL, VIEW), 0.0);
-	float fresnel = pow(1.0 - ndv, fresnel_power) * fresnel_intensity;
-	col = mix(col, color_reflect.rgb, fresnel);
+	if (shore_att > 0.001) {
+		float dp = dot(world_pos.xz, shore_dir);
 
-	// ═══════ CÁUSTICAS ═══════
-	float c1 = fbm(wp * 0.15 + vec2(t * 0.12, t * 0.08), 3);
-	float c2 = fbm(wp * 0.18 + vec2(-t * 0.10, t * 0.11) + vec2(5.0, 3.0), 3);
-	float caustic = c1 * c2;
-	caustic = pow(max(caustic, 0.0), 2.0) * caustic_strength;
-	caustic *= (1.0 - depth_factor); // más visibles en zonas poco profundas
-	col += vec3(caustic * 0.7, caustic * 0.9, caustic);
+		float sh1 = sin(dp * 0.55 - t * 3.0);
+		float c1  = sign(sh1) * pow(abs(sh1), 0.62);
 
-	// ═══════ ESPUMA EN ORILLAS (depth-based) ═══════
-	// Línea de espuma principal — donde el agua toca la tierra
-	float foam_edge = 1.0 - smoothstep(0.0, foam_width, depth_diff);
+		float sh2 = sin(dp * 0.35 - t * 2.2 + 1.8);
+		float c2  = sign(sh2) * pow(abs(sh2), 0.70);
 
-	// Patrón orgánico animado para la espuma
-	float foam_t = t * foam_speed;
-	float foam_n1 = fbm(wp * 1.8 + vec2(foam_t * 0.5, -foam_t * 0.3), 3);
-	float foam_n2 = fbm(wp * 2.5 + vec2(-foam_t * 0.4, foam_t * 0.6) + vec2(7.0, 2.0), 2);
-	float foam_pattern = mix(foam_n1, foam_n2, 0.5);
-	foam_pattern = smoothstep(0.25, 0.55, foam_pattern);
+		float sh3 = sin(dp * 0.80 - t * 4.5 + 3.2);
+		float c3  = sign(sh3) * pow(abs(sh3), 0.80);
 
-	// Ondas de espuma que se acercan a la orilla
-	float shore_wave = sin(depth_diff * 6.0 - t * wave_speed * 3.0) * 0.5 + 0.5;
-	shore_wave = smoothstep(0.3, 0.7, shore_wave);
+		// FIX: amplitudes levemente reducidas (3.8 + 1.8 + 0.8 en vez de 5.0 + 2.5 + 1.0)
+		// El SDF más suave ya aporta suficiente transición; menos amplitud evita picos.
+		h_shore = wave_intensity * shore_att * (3.8*c1 + 1.8*c2 + 0.8*c3);
 
-	// Combinar espuma
-	float foam = foam_edge * mix(foam_pattern, shore_wave, 0.4) * foam_intensity;
-	// Segunda línea de espuma más fina
-	float foam_edge2 = 1.0 - smoothstep(0.0, foam_width * 0.4, depth_diff);
-	foam = max(foam, foam_edge2 * foam_pattern * foam_intensity * 0.8);
+		float d1 = cos(dp*0.55 - t*3.0) * 0.55 * wave_intensity * shore_att * 3.8;
+		n_shore = normalize(vec3(-shore_dir.x*d1, 1.0, -shore_dir.y*d1));
+	}
 
-	col = mix(col, color_foam.rgb, clamp(foam, 0.0, 1.0));
+	// ── FIX: flatten más agresivo ──
+	// Antes: smoothstep(0.0, 0.02) con max_dist 40u → zona segura 0.8u
+	// Ahora: smoothstep(0.0, 0.06) con max_dist 60u → zona segura 3.6u real
+	// Esto crea un "cinturón" de agua plana en la arena que impide
+	// que los vértices deformados atraviesen el mesh de la isla.
+	float flatten = smoothstep(0.0, 0.06, sdf_val);
+	float h = (h_ocean + h_shore) * flatten;
 
-	// ═══════ REFRACCIÓN SUBTIL ═══════
-	vec2 refract_offset = vec2(nx, nz) * 0.015;
-	vec3 screen_col = texture(SCREEN_TEX, SCREEN_UV + refract_offset).rgb;
-	col = mix(col, screen_col, (1.0 - depth_factor) * 0.12);
+	VERTEX.y    += h;
+	wave_h       = h;
+	world_pos.y += h;
 
-	// ═══════ BRILLO EN CRESTAS ═══════
-	float wave_val = ocean_wave(wp, t) * 0.5 + 0.5;
-	float crest = smoothstep(0.65, 0.85, wave_val) * 0.05;
-	col += vec3(crest);
+	vec3 n_ocean = gerstner_normal(world_pos.xz, t);
+	NORMAL = normalize(mix(n_shore, n_ocean, ocean_att));
+}
 
-	// ═══════ SALIDA ═══════
-	ALBEDO = col;
-	ALPHA = mix(color_shallow.a, 1.0, depth_factor);
-	METALLIC = 0.02;
-	ROUGHNESS = mix(0.02, 0.15, clamp(foam, 0.0, 1.0)); // espuma es más matte
-	SPECULAR = 0.6;
+// ════════════════════════════════════════════════════════════
+//  FRAGMENT
+// ════════════════════════════════════════════════════════════
+
+void fragment() {
+	vec2  mask_uv  = world_pos.xz / mask_world_size;
+	vec2  mask_vec = texture(ocean_mask, mask_uv).rg;
+	float sdf_val  = mask_vec.r;
+	float is_ocean = mask_vec.g;
+	if (is_ocean < 0.5) { discard; }
+
+	METALLIC = metallic; SPECULAR = specular; ROUGHNESS = roughness;
+
+	float t  = TIME;
+	vec2  wp = world_pos.xz;
+
+	// Micro-normales 3 capas
+	float ns = vnoise(wp*0.15 + vec2(t*0.06, -t*0.04));
+	float n1 = vnoise(wp*0.50 + vec2(t*0.14, -t*0.09));
+	float n2 = vnoise(wp*0.50 + vec2(-t*0.11, t*0.16) + vec2(5.3, 3.1));
+	float nf = vnoise(wp*1.40 + vec2(t*0.25, t*0.18));
+	NORMAL = normalize(NORMAL + vec3(
+		(ns-0.5)*0.15 + (n1-0.5)*0.28 + (nf-0.5)*0.10,
+		0.0,
+		(ns-0.5)*0.15 + (n2-0.5)*0.28 + (nf-0.5)*0.10
+	));
+
+	// Refracción y Fresnel
+	vec2  ref_off  = NORMAL.xz * refraction_strength * 0.12;
+	vec2  scr_uv   = SCREEN_UV - ref_off;
+	float fres     = fresnel_func(2.8, NORMAL, VIEW);
+	vec4  surf_col = mix(albedo, albedo_fresnel, fres);
+
+	// Depth fog (Beer's Law)
+	float z_diff  = depth_from_water_to_object(scr_uv, INV_PROJECTION_MATRIX, VERTEX);
+	float db      = clamp(1.0 - exp((z_diff + depth_offset) * -beers_law), 0.0, 1.0);
+	float dbp     = clamp(pow(db, 2.5), 0.0, 1.0);
+	vec3  scr_col = textureLod(screen_texture, scr_uv, dbp*2.5 + roughness*8.0).rgb;
+	scr_col = mix(mix(scr_col, color_shallow.rgb, color_shallow.a),
+	              mix(scr_col, color_deep.rgb,    color_deep.a), dbp);
+
+	float srb  = (1.0 - surf_col.a) * refraction_opacity;
+	ALBEDO     = surf_col.rgb * (1.0 - srb);
+	EMISSION   = scr_col * srb;
+
+	// ── Shore foam ──
+	float z_shore       = depth_from_water_to_object(SCREEN_UV, INV_PROJECTION_MATRIX, VERTEX);
+	float dist_shore    = sdf_val * 60.0;   // metros reales (max_dist 60u)
+
+	float eps2 = 2.0 / mask_world_size;
+	float sdx  = texture(ocean_mask, mask_uv+vec2(eps2,0)).r - texture(ocean_mask, mask_uv-vec2(eps2,0)).r;
+	float sdz  = texture(ocean_mask, mask_uv+vec2(0,eps2)).r - texture(ocean_mask, mask_uv-vec2(0,eps2)).r;
+	vec2  sdir = normalize(vec2(-sdx,-sdz) + vec2(0.0001));
+	float proj = dot(world_pos.xz, sdir);
+
+	float base_foam = max(1.0 - smoothstep(0.0, 14.0, dist_shore),
+	                      1.0 - smoothstep(0.0, shore_end*1.8, z_shore));
+	base_foam = clamp(base_foam, 0.0, 1.0);
+
+	float fb1 = fbm(wp*0.40 + vec2(t*0.16, -t*0.09));
+	float fb2 = fbm(wp*0.65 + vec2(-t*0.12, t*0.19) + vec2(4.1, 6.3));
+	float foam_tex = smoothstep(0.28, 0.68, mix(fb1, fb2, 0.55));
+
+	float la = smoothstep(0.55, 0.82, sin(proj*2.2 - t*4.0 + 0.0)*0.5+0.5);
+	float lb = smoothstep(0.58, 0.84, sin(proj*1.5 - t*3.2 + 2.1)*0.5+0.5);
+	float lc = smoothstep(0.60, 0.86, sin(proj*3.0 - t*5.2 + 4.3)*0.5+0.5);
+	float ld = smoothstep(0.57, 0.83, sin(proj*1.8 - t*3.7 + 1.4)*0.5+0.5);
+
+	float shore_lines = clamp((
+		la*(1.0-smoothstep(2.0,35.0,dist_shore))*smoothstep(0.25,0.70,fb1) +
+		lb*(1.0-smoothstep(4.0,28.0,dist_shore))*smoothstep(0.30,0.75,fb2) +
+		lc*(1.0-smoothstep(1.0,20.0,dist_shore))*smoothstep(0.20,0.65,mix(fb1,fb2,0.4)) +
+		ld*(1.0-smoothstep(5.0,32.0,dist_shore))*smoothstep(0.35,0.72,fb2)
+	) * 0.6, 0.0, 1.0);
+
+	float final_foam = clamp(max(base_foam * foam_tex, shore_lines), 0.0, 1.0);
+
+	EMISSION *= (1.0 - final_foam);
+	ALBEDO    = mix(ALBEDO, foam_color.rgb, final_foam);
+	ALPHA     = 1.0;
 }

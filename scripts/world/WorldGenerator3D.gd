@@ -605,23 +605,9 @@ func _build_lake() -> void:
 	if OS.is_debug_build(): print("[World] 💧 Lago: %d celdas, %d vértices (subdiv %d)" % [lake_cells.size(), vertices.size(), subdivs])
 
 func _build_ocean() -> void:
-	var gs_f := float(grid_size)
-	var mi := MeshInstance3D.new()
-	mi.name = "OceanPlane"
-	var mesh := PlaneMesh.new()
-	mesh.size = Vector2(gs_f * 10.0, gs_f * 10.0)
-	mesh.subdivide_width = 128
-	mesh.subdivide_depth = 128
-	mi.mesh = mesh
-	mi.position = Vector3(gs_f * 0.5, sea_level - 0.3, gs_f * 0.5)
-	mi.extra_cull_margin = 10000.0
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.add_to_group("ocean_water")
-	if ResourceLoader.exists("res://assets/shaders/ocean_water.gdshader"):
-		var mat := ShaderMaterial.new()
-		mat.shader = load("res://assets/shaders/ocean_water.gdshader")
-		mi.material_override = mat
-	_water_node.add_child(mi)
+	# OceanManager se encarga del océano con LOD chunks + Gerstner waves.
+	# Se inicializa desde Main.gd después de generate_world().
+	pass
 
 func _detect_flat_cells() -> void:
 	_flat_cells.clear()

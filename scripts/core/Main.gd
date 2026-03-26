@@ -49,6 +49,18 @@ func _ready() -> void:
 			weather.name = "WeatherSystem"
 			add_child(weather)
 	
+	# ── OceanManager (después de WeatherSystem para integración de tormentas) ──
+	var ocean_mgr = get_node_or_null("OceanManager")
+	if not ocean_mgr:
+		var OceanScript = load("res://scripts/ocean/OceanManager.gd")
+		if OceanScript:
+			ocean_mgr = Node3D.new()
+			ocean_mgr.set_script(OceanScript)
+			ocean_mgr.name = "OceanManager"
+			add_child(ocean_mgr)
+	if ocean_mgr and ocean_mgr.has_method("initialize"):
+		ocean_mgr.initialize(world_generator)
+	
 	var season_vis = get_node_or_null("SeasonVisuals")
 	if not season_vis:
 		var SeasonVisScript = load("res://scripts/world/Atmosfera/SeasonVisuals.gd")
