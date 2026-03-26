@@ -25,6 +25,7 @@
 [ext_resource type="Script" path="res://scripts/world/terrain/tree_decoration.gd" id="22_vegetation"]
 [ext_resource type="Script" path="res://scripts/world/terrain/lake_decoration.gd" id="23_lake_dec"]
 [ext_resource type="Script" path="res://scripts/world/terrain/beach_decoration.gd" id="24_beach_dec"]
+[ext_resource type="Script" path="res://scripts/world/terrain/seabed_decoration.gd" id="28_seabed_dec"]
 [ext_resource type="Script" path="res://scripts/world/terrain/cloud_decoration.gd" id="25_clouds"]
 [ext_resource type="Script" path="res://scripts/world/terrain/grass_decoration.gd" id="26_grass"]
 [ext_resource type="Script" path="res://scripts/core/LordMode.gd" id="27_lord"]
@@ -122,6 +123,11 @@ terrain_path = NodePath("../WorldGenerator")
 [node name="BeachDecoration" type="Node3D" parent="."]
 script = ExtResource("24_beach_dec")
 terrain_path = NodePath("../WorldGenerator")
+
+[node name="SeabedDecoration" type="Node3D" parent="."]
+script = ExtResource("28_seabed_dec")
+terrain_path = NodePath("../WorldGenerator")
+
 
 [node name="GrassDecoration" type="Node3D" parent="."]
 script = ExtResource("26_grass")

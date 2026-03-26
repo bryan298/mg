@@ -4,6 +4,7 @@ signal berries_harvested(patch_index: int, amount: int)
 signal season_changed(season: String)
 
 const _BERRY_ICON = preload("res://assets/ui/icons/deposit_berry.png")
+const _MarkerScene = preload("res://scripts/world/resources/ResourceMarker3D.gd")
 
 enum Season {SPRING, SUMMER, FALL, WINTER}
 
@@ -41,7 +42,7 @@ var _patches: Array[Dictionary] = []
 var _berry_material: StandardMaterial3D
 var _world: Node3D = null
 var _initialized: bool = false
-var _berry_markers: Array[Node3D] = []
+var _berry_markers: Array[Node3D] = []  # contiene ResourceMarker3D instances
 
 func _ready() -> void:
 	_berry_material = StandardMaterial3D.new()
@@ -272,58 +273,32 @@ func _roll_berry_quality_by_distance(dist: float) -> int:
 		return 3
 
 func _create_berry_markers() -> void:
-	"""Crear marcadores Sprite3D visibles sobre cada parche de bayas."""
+	"""Crear marcadores con tamaño constante en pantalla (ResourceMarker3D)."""
 	for marker in _berry_markers:
 		if is_instance_valid(marker):
 			marker.queue_free()
 	_berry_markers.clear()
 	
-	var berry_tex = _BERRY_ICON
+	var berry_tex: Texture2D = _BERRY_ICON
 	if not berry_tex: return
 	
 	for i in _patches.size():
 		var patch: Dictionary = _patches[i]
+		var quality: int = patch["quality"]
 		
-		var marker := Node3D.new()
+		var stars: String = ""
+		for _s in quality: stars += "⭐"
+		
+		var marker: Node3D = _MarkerScene.build(
+			berry_tex,
+			quality,
+			stars,
+			patch["center"],
+			3.0
+		)
 		marker.name = "BerryMarker_%d" % i
 		marker.add_to_group("berry_markers")
-		
-		var sprite := Sprite3D.new()
-		sprite.name = "Icon"
-		sprite.texture = berry_tex
-		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		sprite.no_depth_test = true
-		sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		
-		match patch["quality"]:
-			3:
-				sprite.pixel_size = 0.0012
-				sprite.modulate = Color(1.0, 0.9, 1.0, 1.0)
-			2:
-				sprite.pixel_size = 0.001
-				sprite.modulate = Color(1.0, 1.0, 1.0, 0.95)
-			_:
-				sprite.pixel_size = 0.0008
-				sprite.modulate = Color(0.85, 0.85, 0.85, 0.85)
-		marker.add_child(sprite)
-		
-		var quality_label := Label3D.new()
-		quality_label.name = "Quality"
-		var stars: String = ""
-		for _s in patch["quality"]: stars += "⭐"
-		quality_label.text = stars
-		quality_label.font_size = 28
-		quality_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		quality_label.no_depth_test = true
-		quality_label.pixel_size = 0.007
-		quality_label.position = Vector3(0, -0.45, 0)
-		quality_label.modulate = Color(1, 1, 1, 0.9)
-		marker.add_child(quality_label)
-		
 		add_child(marker)
-		marker.global_position = patch["center"] + Vector3(0, 3.0, 0)
 		_berry_markers.append(marker)
 
 func serialize() -> Array:

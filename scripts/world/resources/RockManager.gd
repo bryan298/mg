@@ -6,6 +6,7 @@ signal deposit_depleted(deposit_index: int)
 const _ICON_STONE = preload("res://assets/ui/icons/deposit_stone.png")
 const _ICON_IRON = preload("res://assets/ui/icons/deposit_iron.png")
 const _ICON_GOLD = preload("res://assets/ui/icons/deposit_gold.png")
+const _MarkerScene = preload("res://scripts/world/resources/ResourceMarker3D.gd")
 
 enum MineralType {STONE, IRON, GOLD}
 
@@ -146,7 +147,7 @@ func _initialize_deposits() -> void:
 	_create_markers()
 
 func _create_markers() -> void:
-	"""Crear marcadores visuales 3D con iconos Sprite3D sobre cada depósito."""
+	"""Crear marcadores con tamaño constante en pantalla (ResourceMarker3D)."""
 	for marker in _markers:
 		if is_instance_valid(marker):
 			marker.queue_free()
@@ -162,52 +163,26 @@ func _create_markers() -> void:
 		var dep: Dictionary = deposits[i]
 		if dep.depleted: continue
 		
-		var marker := Node3D.new()
+		var mt_i: MineralType = dep.mineral_type as MineralType
+		var tex: Texture2D = icon_textures.get(mt_i, null) as Texture2D
+		if not tex: continue
+		
+		var quality: int = dep.quality
+		var stars: String = ""
+		for _s in quality: stars += "⭐"
+		
+		var marker: Node3D = _MarkerScene.build(
+			tex,
+			quality,
+			stars,
+			dep.position,
+			4.0
+		)
 		marker.name = "DepositMarker_%d" % i
 		marker.set_meta("deposit_index", i)
 		marker.set_meta("deposit_pos", dep.position + Vector3(0, 4.0, 0))
 		marker.add_to_group("deposit_markers")
-		
-		var sprite := Sprite3D.new()
-		sprite.name = "Icon"
-		var mt_i: MineralType = dep.mineral_type as MineralType
-		if icon_textures.has(mt_i):
-			sprite.texture = icon_textures[mt_i]
-		sprite.pixel_size = 0.001
-		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		sprite.no_depth_test = true
-		sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		sprite.position = Vector3.ZERO
-		
-		match dep.quality:
-			3:
-				sprite.pixel_size = 0.0012
-				sprite.modulate = Color(1.0, 0.95, 0.7, 1.0)
-			2:
-				sprite.pixel_size = 0.001
-				sprite.modulate = Color(1.0, 1.0, 1.0, 0.95)
-			1:
-				sprite.pixel_size = 0.0008
-				sprite.modulate = Color(0.85, 0.85, 0.85, 0.85)
-		marker.add_child(sprite)
-		
-		var quality_label := Label3D.new()
-		quality_label.name = "Quality"
-		var stars: String = ""
-		for _s in dep.quality: stars += "⭐"
-		quality_label.text = stars
-		quality_label.font_size = 32
-		quality_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		quality_label.no_depth_test = true
-		quality_label.pixel_size = 0.008
-		quality_label.position = Vector3(0, -0.55, 0)
-		quality_label.modulate = Color(1, 1, 1, 0.9)
-		marker.add_child(quality_label)
-		
 		add_child(marker)
-		marker.global_position = dep.position + Vector3(0, 4.0, 0)
 		_markers.append(marker)
 
 func update_marker(deposit_index: int) -> void:
