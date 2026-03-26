@@ -1,21 +1,21 @@
 # 🏰 Medieval Village 3D — Contexto Completo del Proyecto
 
-> **Última actualización**: 25 de Marzo 2026
+> **Última actualización**: 26 de Marzo 2026
 > **Leer este documento PRIMERO** antes de hacer cualquier cambio en el proyecto.
 
 ---
 
 ## 📌 Resumen Ejecutivo
 
-Medieval Village 3D es un **simulador medieval de supervivencia y gestión** inspirado en *Manor Lords* y *Farthest Frontier*, desarrollado en **Godot 4.6** con **GDScript**. El jugador administra una aldea con aldeanos 3D autónomos que recolectan recursos, construyen edificios, cultivan alimentos, cazan animales y se defienden de lobos y bandidos. El mundo es **generado proceduralmente** con un terreno de 500×500 unidades, biomas, ríos, lagos, y un sistema de **Fog of War**.
+Medieval Village 3D es un **simulador medieval de supervivencia y gestión** inspirado en *Manor Lords* y *Farthest Frontier*, desarrollado en **Godot 4.6** con **GDScript**. El jugador administra una aldea con aldeanos 3D autónomos que recolectan recursos, construyen edificios, cultivan alimentos, cazan animales y se defienden de lobos y bandidos. El mundo es un **archipiélago de 5 islas** generado proceduralmente con terreno de 1000×1000 celdas (cell_size 1.5 = ~1500m de mundo), biomas, ríos, lagos, arrecifes costeros, un océano dinámico con olas Gerstner y **Fog of War**.
 
 ### Escala del Proyecto (Marzo 2026)
 | Métrica | Valor |
 |:---|:---|
-| Scripts GDScript (`.gd`) | ~112 archivos |
-| Líneas de código | ~32,500 LOC |
-| Modelos 3D (`.glb`) | ~45 assets |
-| Shaders (`.gdshader`) | 3 (grass_blade, lake_water, ocean_water) |
+| Scripts GDScript (`.gd`) | ~120 archivos |
+| Líneas de código | ~35,300 LOC |
+| Modelos 3D (`.glb`) | ~54 assets |
+| Shaders (`.gdshader`) | 4 (grass_blade, lake_water, ocean_water, stylized_foliage) |
 | Tests unitarios | 9 archivos en `test/unit/` |
 | Tests integración | `test/integration/` (directorio preparado) |
 | GDExtension C++ | 3 módulos (villager_needs, world_gen, register_types) |
@@ -36,12 +36,12 @@ medieval_village3d/
 ├── scenes/
 │   ├── Main.tscn                  # Escena principal del juego
 │   ├── MainMenu.tscn              # Menú principal
-│   └── HUD.tscn                   # Interfaz de usuario (23KB, compleja)
+│   └── HUD.tscn                   # Interfaz de usuario
 │
 ├── scripts/
 │   ├── autoload/                  # ⭐ Singletons globales (8 archivos)
-│   ├── core/                      # Lógica central (Main, Camera, EntityTracker)
-│   ├── buildings/                 # Sistema de construcción (15 scripts)
+│   ├── core/                      # Lógica central (Main, Camera, EntityTracker, LordMode, MovementUtils)
+│   ├── buildings/                 # Sistema de construcción (16 scripts)
 │   ├── entities/
 │   │   ├── villagers/             # Aldeanos: Villager3D + Manager + MultiMesh
 │   │   │   ├── helpers/           # ⭐ Helpers delegados (6 archivos)
@@ -49,30 +49,36 @@ medieval_village3d/
 │   │   └── wildlife/              # Ciervos (Deer3D, DeerManager3D)
 │   ├── enemies/                   # Lobos y Bandidos
 │   │   └── helpers/               # WolfCombat helper
-│   ├── combat/                    # Sistema de combate (Alarma, Flechas, Armas)
+│   ├── combat/                    # Sistema de combate (AlarmSystem, Flechas, Armas, ThreatManager, CombatData)
 │   ├── farming/                   # Sistema agrícola (5 scripts)
 │   ├── food/                      # Base de datos de comida + FoodManager
 │   ├── village/                   # VillageData (abstracción multi-aldea)
 │   ├── data/                      # JobRegistry (catálogo de trabajos)
 │   ├── ui/                        # HUD, Minimap, SelectionManager, MainMenu
-│   │   ├── helpers/               # HUDPanelHelper, HUDFarmPanel, etc.
+│   │   ├── helpers/               # ⭐ 8 helpers: BuildMenu, CombatPanel, FarmPanel,
+│   │   │                          #    Notifications, PanelHelper, PauseMenu,
+│   │   │                          #    SelectionVisuals, SpeedControls
 │   │   └── animations/            # (vacío - animaciones procedurales en código)
 │   ├── world/                     # Generación del mundo
-│   │   ├── terrain/               # Decoraciones: beach, cloud, grass, lake, tree
-│   │   ├── resources/             # Managers: BerryPatch, Rock, Tree
+│   │   ├── IslandGenerator.gd     # ⭐ NUEVO: Generador de archipiélago 5 islas
+│   │   ├── terrain/               # Decoraciones: beach, cloud, grass, lake, tree, seabed
+│   │   ├── resources/             # Managers: BerryPatch, Rock, Tree, ResourceMarker3D
 │   │   ├── helpers/               # WorldMapFog (Fog of War)
-│   │   └── Atmosfera/             # DayNightCycle3D, WeatherSystem
-│   ├── ocean/                     # ⭐ Sistema de océano (OceanManager, OceanWaves)
+│   │   └── Atmosfera/             # DayNightCycle3D, WeatherSystem, SeasonVisuals
+│   ├── ocean/                     # ⭐ Sistema de océano completo
+│   │   ├── OceanManager.gd        # Coordinador: mesh, máscara, SeaState, API
+│   │   ├── OceanWaves.gd          # Cálculos Gerstner CPU (sync con shader)
+│   │   └── IslandWaveManager.gd   # ⭐ NUEVO: 120 olas individuales con física real
 │   └── tools/                     # Scripts utilitarios + generadores Python
 │
 ├── assets/
-│   ├── buildings/                 # Modelos .glb de edificios
-│   ├── characters/                # Modelos .glb de aldeanos (male/female)
-│   ├── resources/                 # Modelos .glb de pilas de recursos
-│   ├── structures/                # Modelos .glb de estructuras
+│   ├── buildings/                 # Modelos .glb de edificios (12 modelos)
+│   ├── characters/                # Modelos .glb (villager male/female, deer, wolf×3)
+│   ├── resources/                 # Modelos .glb de pilas y árboles (~19 modelos)
+│   ├── structures/                # Modelos .glb de estructuras (wolf_den)
 │   ├── kenney/                    # Assets de Kenney (library externa)
 │   ├── fonts/                     # Fuentes
-│   ├── shaders/                   # 3 shaders: grass, lake, ocean
+│   ├── shaders/                   # 4 shaders: grass_blade, lake_water, ocean_water, stylized_foliage
 │   └── ui/                        # Assets de UI
 │
 ├── gdextension/                   # ⭐ Extensiones C++ nativas
@@ -94,6 +100,10 @@ medieval_village3d/
         ├── fix-bug.md             # Cómo corregir bugs
         ├── run-tests.md           # Cómo ejecutar tests
         ├── reglas.md              # Reglas del proyecto
+        ├── contexto.md            # Puntero a este archivo
+        ├── auditoria.md           # Auditoría módulo (Parte 1)
+        ├── auditoria-parte2.md    # Auditoría módulo (Parte 2)
+        ├── auditoria-parte3.md    # Auditoría módulo (Parte 3)
         └── godot-buenas-practicas.md  # Convenciones GDScript
 ```
 
@@ -110,7 +120,7 @@ medieval_village3d/
 | `"world"` | `WorldGenerator3D` | Localizar el generador del mundo |
 | `"resource_piles"` | Pilas de recursos (Node3D) | Aldeanos buscan pilas para recoger |
 | `"lake_water"` | Decoración de lagos | Shader de agua |
-| `"ocean_water"` | Decoración de océano | Shader de agua |
+| `"ocean_water"` | OceanManager meshes | Shader de océano |
 | `"berry_markers"` | Markers de arbustos | HUD/minimap |
 | `"deposit_markers"` | Markers de depósitos | HUD/minimap |
 
@@ -176,13 +186,26 @@ func _ready() -> void:
 | `road_placer` | `road_placement` | `/root/Main/RoadPlacement` |
 | `_ocean` | `ocean_manager` | `/root/Main/OceanManager` |
 
+**Servicios adicionales registrados (sin mapeo default):**
+| Servicio | Nodo fuente |
+|:---|:---|
+| `deer_manager` | `/root/Main/DeerManager` |
+| `wolf_manager` | `/root/Main/WolfManager` |
+| `bandit_manager` | `/root/Main/BanditManager` |
+| `alarm_system` | `/root/Main/AlarmSystem` |
+| `farm_manager` | `/root/Main/FarmManager` |
+| `build_placement` | `/root/Main/BuildPlacement` |
+| `plot_placement` | `/root/Main/PlotPlacement` |
+| `construction_manager` | Extraído de `BuildingManager._construction` |
+| `player_village` | `GameManager3D.player_village` |
+
 ---
 
 ## 🧠 Arquitectura de IA de Aldeanos
 
 ### Composición Helper-Based
 
-`Villager3D.gd` (~670 líneas) delega a 6 helpers instanciados en `_ready()`:
+`Villager3D.gd` (~645 líneas) delega a 6 helpers instanciados en `_ready()`:
 
 ```
 Villager3D (CharacterBody3D)
@@ -338,6 +361,27 @@ Todos los edificios están definidos en el diccionario `CATALOG` con esta estruc
 - **palisade** — Empalizada defensiva
 - **gate** — Puerta de empalizada
 
+### Arquitectura de Construcción
+
+El sistema de construcción está **descompuesto** en scripts especializados:
+
+| Script | Líneas | Responsabilidad |
+|:---|:---|:---|
+| `BuildingManager3D.gd` | ~500 | Coordinador central de edificios |
+| `ConstructionManager.gd` | ~512 | ⭐ Lógica de construcción extraída (hauling, fases) |
+| `BuildPlacement.gd` | ~400 | Colocación de edificios (ghost, snap, validación) |
+| `BuildingVisuals.gd` | ~1050 | Modelos procedurales de edificios |
+| `BuildingSerializer.gd` | ~240 | Serialización de edificios (Save/Load) |
+| `BuildingQueries.gd` | ~106 | Consultas sobre edificios (búsqueda de almacenes) |
+| `BuildingProgressUI.gd` | ~160 | Barras de progreso de construcción |
+| `PlotPlacement.gd` | ~450 | Sistema de plots (lotes Manor Lords) |
+| `PlotVisuals.gd` | ~250 | Visuales de plots |
+| `RoadPlacement.gd` | ~1060 | Sistema de caminos |
+| `PalisadePlacement.gd` | ~710 | Sistema de empalizadas |
+| `GateController.gd` | ~120 | Controlador de puertas |
+| `ConstructionSite.gd` | ~70 | Datos de sitio de construcción |
+| `BuildingInstance.gd` | ~60 | Datos de instancia de edificio |
+
 ### Fases de Construcción
 1. **Blueprint** → Fantasma transparente (25% opacidad)
 2. **Delivering** → Aldeanos llevan materiales al sitio
@@ -345,19 +389,56 @@ Todos los edificios están definidos en el diccionario `CATALOG` con esta estruc
 4. **Complete** → Edificio funcional con visuales finales
 
 ### Visuales Procedurales
-**No hay modelos GLB para edificios.** Todos se generan proceduralmente en `BuildingVisuals.gd` (~33K bytes) usando BoxMesh, CylinderMesh, etc. con materiales como `StandardMaterial3D`.
+**No hay modelos GLB para edificios.** Todos se generan proceduralmente en `BuildingVisuals.gd` (~1050 líneas) usando BoxMesh, CylinderMesh, etc. con materiales como `StandardMaterial3D`.
 
 ---
 
 ## 🌍 Generación del Mundo
 
-### WorldGenerator3D.gd (30K bytes — archivo más grande)
+### Archipiélago de 5 Islas
 
-- **Terreno**: 500×500 unidades, dividido en chunks de 4×4 para frustum culling
-- **Altura**: Multi-layered noise (height, ridge, micro-detail)
-- **Biomas**: Meadow, Forest, Pine Forest, Highlands, Wetland
-- **Agua**: Ríos con 4-layer noise + lagos lobulados + O(1) spatial cache
-- **Decoraciones**: Árboles, césped, nubes, playa — todo con MultiMesh batching
+El mundo es un **archipiélago** con 5 islas generadas proceduralmente por `IslandGenerator.gd`:
+
+| Isla | Tipo | Bioma | Lord IA | Personalidad |
+|:---|:---|:---|:---|:---|
+| 0 | Jugador | Temperate | — | — |
+| 1 | IA | Forest | Lord Aldric | Agresivo, expansionista |
+| 2 | IA | Arid | Lady Isolde | Pacífica, económica |
+| 3 | IA | Highland | Count Reynard | Equilibrado |
+| 4 | IA | Swamp | Duchess Brunhild | Muy agresiva |
+
+**IslandGenerator** (RefCounted):
+- Coordenadas normalizadas (0.0–1.0) con posiciones preset
+- Variación aleatoria por seed para cada isla
+- `get_island_mask()` — máscara smoothstep con noise costero
+- `get_nearest_island_id()` — isla más cercana a un punto
+- `get_biome_at()` — bioma de la isla
+
+### WorldGenerator3D.gd (~1035 líneas — archivo más grande)
+
+- **Terreno**: grid_size=1000 × cell_size=1.5 = ~1500m de mundo real
+- **Altura**: Domain-warped noise con peaks, erosión, plateaus
+- **Biomas**: Meadow, Forest, Pine Forest, Highlands, Wetland (por isla)
+- **Agua**: Ríos con curvas sinusoidales + lagos lobulados (flood-fill clasificación)
+- **Decoraciones**: Árboles, césped, nubes, playa, arrecife — todo con MultiMesh batching
+
+### Perfil Costero (Beach → Reef → Drop-off)
+
+Cada isla tiene un perfil costero realista con 3 zonas:
+```
+island_mask > 0.35  → Tierra normal
+island_mask 0.25-0.35 → Transición playa → arrecife (lerpf suave)
+island_mask 0.12-0.25 → ⭐ SHELF: Plataforma de arrecife poco profunda (-1.2m)
+island_mask 0.10-0.12 → Pared vertical (drop-off) → abismo (-14m)
+island_mask < 0.10  → Fondo oceánico (-14m)
+```
+
+### Terrain Chunks y Optimización de Colisión
+
+- **6×6 chunks** de terreno con SurfaceTool
+- Celdas bajo `sea_level - 3.0` se omiten del mesh (ocultas por OceanManager)
+- **Solo chunks dentro de 350u del jugador** generan trimesh collision (ahorra ~400ms)
+- NavMesh horneado con `cell_size=1.5`, `agent_height=1.8`, `max_slope=45°`
 
 ### GDExtension Nativa (C++)
 
@@ -372,7 +453,9 @@ Los cálculos pesados están en C++ para máximo rendimiento:
 | **Day/Night** | `DayNightCycle3D.gd` | Ciclo día/noche con iluminación dinámica |
 | **Weather** | `WeatherSystem.gd` | Lluvia, nieve, efectos climáticos |
 | **Seasons** | GameManager3D | 4 estaciones, 7 días cada una (28 días = 1 año) |
+| **SeasonVisuals** | `SeasonVisuals.gd` | ⭐ Transiciones visuales estacionales (follaje, nieve, iluminación) |
 | **NavMesh** | `NavMeshGenerator.gd` | Navegación para AI |
+| **SeabedDecoration** | `seabed_decoration.gd` | ⭐ Corales, rocas y algas en arrecife |
 
 ### Tiempo del Juego
 ```
@@ -384,40 +467,104 @@ Amanecer: 6:00  |  Anochecer: 20:00
 
 ---
 
+## 🌿 Sistema de Estaciones Visuales (SeasonVisuals)
+
+`SeasonVisuals.gd` (~360 líneas) maneja transiciones graduales entre estaciones:
+
+**Efectos por estación:**
+| Estación | Follaje | Pinos | Pasto | Sol | Niebla | Nieve |
+|:---|:---|:---|:---|:---|:---|:---|
+| 🌸 Primavera | Verde claro | Verde | Verde brillante | Cálido | Suave | Derritiéndose |
+| ☀️ Verano | Verde oscuro | Verde oscuro | Verde | Intenso | Mínima | No |
+| 🍂 Otoño | Naranja/Marrón | Verde oscuro | Marrón | Atardecer | Media | Inicio tardío |
+| ❄️ Invierno | Marrón/Gris | Verde nevado | Blanco | Frío/Azulado | Densa | Cobertura total |
+
+**Mecánicas:**
+- **Transiciones suaves**: Los colores de follaje, iluminación y niebla interpolan gradualmente (no salto instantáneo)
+- **Shader `stylized_foliage.gdshader`**: Permite tintear follaje + caída de hojas vía dithering
+- **Nieve acumulada**: Se acumula gradualmente sobre pinos en invierno, se derrite en primavera
+- **Caída de hojas**: En otoño tardío, las hojas de roble se dithean hasta desaparecer
+- **Serializable**: `serialize()`/`deserialize()` para Save/Load
+
+---
+
+## 🪸 Sistema de Arrecife Costero (SeabedDecoration)
+
+`seabed_decoration.gd` (~474 líneas) genera decoración submarina en la zona del shelf:
+
+**Elementos procedurales:**
+| Tipo | Cantidad | Meshes | Colores |
+|:---|:---|:---|:---|
+| Corales | ~600 | 4 tipos (tubular, abanico, pirámide, esférico) | Naranja, amarillo, fucsia, amarillo vivo |
+| Rocas submarinas | ~350 | 3 tamaños (S/M/L) | Gris variado |
+| Algas/Plantas | ~500 | 2 tipos (corta, larga) | Verde mar, oscuro, brillante, teal |
+
+**Mecánicas:**
+- **Heightmap-based placement**: Solo se colocan en zona shelf (profundidad 0.1–1.8m bajo sea_level)
+- **Verificación de tierra cercana**: Solo coloca objetos que tengan tierra a ≤8 celdas (shelf real, no mar abierto)
+- **MultiMesh batching**: Cada tipo de mesh tiene su MultiMeshInstance3D
+- **Streaming por isla**: Las islas lejanas (>250u) se descargan para ahorrar memoria
+- **Thread para generación**: Islas remotas se generan en background thread
+
+---
+
 ## 🌊 Sistema de Océano
 
-### OceanManager.gd + OceanWaves.gd
+### OceanManager.gd (~405 líneas)
 
 El océano usa **Gerstner waves sincronizadas CPU/GPU**: la misma fórmula de olas corre en GDScript (para barcos) y en el shader (para visuales). Esto garantiza que los barcos floten exactamente donde se ve el agua.
 
 **Arquitectura:**
-- `OceanWaves.gd` (RefCounted) — Cálculos de olas Gerstner en CPU
-- `OceanManager.gd` (Node3D) — Coordinador: chunks LOD, sync shader, SeaState, API
-- `ocean_water.gdshader` — Shader con Gerstner, SSS, whitecaps, horizon fog
+- `OceanWaves.gd` (RefCounted, ~152 líneas) — Cálculos de olas Gerstner en CPU
+- `OceanManager.gd` (Node3D, ~405 líneas) — Coordinador: mesh planar, máscara, SeaState, API
+- `IslandWaveManager.gd` (RefCounted, ~340 líneas) — ⭐ Olas individuales con física real
+- `ocean_water.gdshader` — Shader con Gerstner, SSS, whitecaps, shore waves, horizon fog
 
-**LOD Chunks:** 4 anillos concéntricos que siguen la cámara:
-| Anillo | Rango | Celda | Uso |
+**Meshes del Océano:**
+| Mesh | Tamaño | Subdivisiones | Uso |
 |:---|:---|:---|:---|
-| Near | ±60u | 1.5m | Detalle cerca de la cámara/barco |
-| Mid | ±200u | 6m | Olas visibles |
-| Far | ±600u | 24m | Horizonte cercano |
-| Horizon | ±2500u | 80m | Horizonte lejano |
+| OceanWorld | grid × 1.15 | ~290×290 | Océano visible (con máscara) |
+| OceanHorizon | grid × 12 | 80×80 | Horizonte infinito |
+
+**Máscara RGBA (Chamfer Distance + Blur):**
+- **R**: Distancia normalizada a tierra (0=tierra, 1=mar abierto, max 60u)
+- **G**: 0=lago, 1=océano (excluir agua interior)
+- **B**: Altura del terreno normalizada (para foam en costa)
+- Blur 3×3 para suavizar escalones del chamfer distance
+
+### IslandWaveManager — Olas Individuales con Física Real
+
+Gestiona **120 olas individuales** por archipiélago con física oceanográfica realista:
+
+**Física de olas:**
+- **Shoaling**: Las olas crecen al acercarse a la costa (×1.8 max)
+- **Breaking**: Solo cuando H > 0.8 × depth y distance < 12m
+- **Wave Sets**: Grupos de 3-7 olas con ángulos similares (40% de probabilidad)
+- **Distribución de tamaño**: 70% pequeñas (0.3-1.2m), 20% medianas (1.2-2.5m), 10% grandes (2.5-4.0m)
+
+**Wave Field Texture** (256×256 RG8):
+- **R**: Altura del oleaje (0.5 = neutral, >0.5 = cresta)
+- **G**: Espuma (breaking waves + crest foam)
+- Actualizada cada 3 physics frames
 
 **SeaState (6 niveles):**
 | Estado | wave_scale | Foam | Uso |
 |:---|:---|:---|:---|
-| CALM | 0.25 | 5% | Mar tranquilo |
-| LIGHT_CHOP | 0.5 | 15% | Brisa suave |
-| MODERATE | 1.0 | 30% | Normal |
-| ROUGH | 1.6 | 55% | Lluvia fuerte |
+| CALM | 0.25 | 2% | Mar tranquilo |
+| LIGHT_CHOP | 0.5 | 10% | Brisa suave |
+| MODERATE | 1.0 | 25% | Normal |
+| ROUGH | 1.6 | 50% | Lluvia fuerte |
 | STORM | 2.5 | 80% | Tormenta |
 | HURRICANE | 3.5 | 100% | Huracán |
+
+**Integración con WeatherSystem**: `_on_weather_changed()` ajusta automáticamente el sea_state según intensidad de lluvia.
 
 **API pública (para barcos futuros):**
 ```gdscript
 _ocean.get_wave_height(x, z) → float   # Altura Y absoluta
 _ocean.get_wave_normal(x, z) → Vector3 # Normal de superficie (pitch/roll)
 _ocean.get_wave_displacement(x, z) → Vector3 # Desp. Gerstner 3D completo
+_ocean.get_wave_steepness(x, z) → float # Steepness en un punto
 _ocean.is_ocean_at(x, z) → bool        # ¿Hay océano aquí?
 _ocean.set_sea_state(SeaState)          # Cambiar estado del mar
 ```
@@ -475,22 +622,37 @@ func recalc_resources() -> void:
 
 ---
 
-## 🐺 Enemigos
+## 🦌 Fauna Silvestre
+
+### Ciervos (Deer3D / DeerManager3D)
+- **DeerManager3D** (~451 líneas): Spawning en `deer_zones`, object pooling, ciclo de vida
+- **Deer3D** (~400 líneas): Pastoreo, huida de lobos/aldeanos, caza por HunterState
+- Modelos: `deer.glb` con animaciones
+- Spawning: Zonas definidas por WorldGenerator3D cerca de bosques
 
 ### Lobos (Wolf3D / WolfManager3D)
-- Spawning: Controlado por WolfManager3D
-- Comportamiento: Caza ciervos y ataca aldeanos
-- Combate: Sistema de daño con WolfCombat helper Puede matar aldeanos si no se defienden
+- **WolfManager3D** (~340 líneas): Spawning periódico, object pooling
+- **Wolf3D** (~678 líneas): Caza ciervos, ataca aldeanos, guarida
+- **WolfCombat** helper: Lógica de combat
+- Modelos: `wolf_normal.glb`, `wolf_alpha.glb`, `wolf_pup.glb`, `wolf_den.glb`
 
 ### Bandidos (Bandit3D / BanditManager3D)
 - Spawning: Oleadas controladas por BanditManager3D
 - Comportamiento: Atacan la aldea
 - Combate: Más peligrosos que lobos, requieren milicia
 
-### Sistema de Alarma (AlarmSystem.gd)
-- Detecta amenazas
-- Recluta milicia automáticamente
-- Flechas indicadoras en el HUD (BanditArrowIndicator)
+---
+
+## ⚔️ Sistema de Combate
+
+| Script | Líneas | Función |
+|:---|:---|:---|
+| `AlarmSystem.gd` | ~210 | Detecta amenazas, recluta milicia automáticamente |
+| `CombatData.gd` | ~173 | Datos de combate (daño, rango, velocidad ataque) |
+| `ThreatManager.gd` | ~120 | Gestión de amenazas activas |
+| `ArrowProjectile.gd` | ~200 | Proyectiles de flechas |
+| `WeaponMeshes.gd` | ~170 | Meshes procedurales de armas |
+| `BanditArrowIndicator.gd` | ~110 | Flechas indicadoras en el HUD |
 
 ---
 
@@ -532,13 +694,13 @@ Permite al jugador caminar el mundo en **tercera persona** como un "Lord":
 
 ## 🌾 Sistema de Agricultura
 
-| Script | Función |
-|:---|:---|
-| `FarmManager.gd` | Manager central de granjas (27K bytes) |
-| `FarmInstance.gd` | Instancia individual de granja |
-| `FarmPlot.gd` | Parcela de cultivo |
-| `FarmVisuals.gd` | Visuales de cultivos |
-| `CropDatabase.gd` | Catálogo de cultivos |
+| Script | Líneas | Función |
+|:---|:---|:---|
+| `FarmManager.gd` | ~817 | Manager central de granjas |
+| `FarmInstance.gd` | ~20 | Instancia individual de granja |
+| `FarmPlot.gd` | ~30 | Parcela de cultivo |
+| `FarmVisuals.gd` | ~300 | Visuales de cultivos |
+| `CropDatabase.gd` | ~150 | Catálogo de cultivos |
 
 ### Cultivos Disponibles (CropDatabase.CROPS)
 | Cultivo | Icono | Estaciones | Días | Produce | Rotación |
@@ -573,10 +735,28 @@ pile.add_to_group("resource_piles")        # Group para búsqueda
 ```
 
 - Los aldeanos en `GatheringState` buscan pilas cercanas y las recogen
-- Al inicio del juego se crean pilas de wood×150, stone×150, smoked_meat×50, bread×50
+- Al inicio del juego se crean pilas: wood×150, stone×150, smoked_meat×50, bread×50
 - Las pilas tienen modelos `.glb` específicos (wood_pile, stone_pile, meat_pile, etc.)
 - Label3D flotante muestra icono y cantidad
 - `VillagerWork._pickup_ground_resources()` recoge las pilas
+
+---
+
+## 🖥️ Interfaz de Usuario (HUD)
+
+El HUD está descompuesto en **8 helpers** para mantener el código organizado:
+
+| Script | Líneas | Responsabilidad |
+|:---|:---|:---|
+| `HUD3D.gd` | ~1757 | Coordinador central del HUD |
+| `HUDPanelHelper.gd` | ~1388 | Panels de aldeanos y edificios (inspección) |
+| `HUDFarmPanel.gd` | ~668 | Panel de granja y cultivos |
+| `HUDBuildMenu.gd` | ~352 | Menú de construcción |
+| `HUDCombatPanel.gd` | ~158 | Panel de combate y alarma |
+| `HUDPauseMenu.gd` | ~261 | Menú de pausa |
+| `HUDSpeedControls.gd` | ~155 | Controles de velocidad del juego |
+| `HUDSelectionVisuals.gd` | ~351 | Visuales de selección de unidades |
+| `HUDNotifications.gd` | ~83 | Sistema de notificaciones |
 
 ---
 
@@ -601,9 +781,11 @@ Main (Node3D) — scripts/core/Main.gd
 ├── PlotPlacement (Node)
 ├── RoadPlacement (Node)
 ├── HUD (Control) — scenes/HUD.tscn
-├── OceanManager (Node3D) — scripts/ocean/OceanManager.gd ⭐ NUEVO
-├── LordMode (Node3D) — creado dinámicamente
+├── OceanManager (Node3D) — ⭐ creado dinámicamente si no existe
+├── SeasonVisuals (Node) — ⭐ NUEVO — creado dinámicamente si no existe
 ├── WeatherSystem (Node3D) — creado dinámicamente si no existe
+├── CloudDecoration (Node3D) — decoraciones de nubes
+├── LordMode (Node3D) — creado dinámicamente
 ├── NavMeshGenerator (Node3D) — creado dinámicamente
 └── GateController (Node) — creado dinámicamente
 ```
@@ -616,24 +798,32 @@ Main (Node3D) — scripts/core/Main.gd
 | Técnica | Dónde | Impacto |
 |:---|:---|:---|
 | **Spatial Hash Grid** | `EntityTracker.gd` | O(1) detección de entidades cercanas |
-| **MultiMesh Batching** | terrain/decorations | Minimiza draw calls (árboles, césped, rocas) |
+| **MultiMesh Batching** | terrain/decorations | Minimiza draw calls (árboles, césped, rocas, corales) |
 | **Staggered AI** | `Villager3D._physics_process` | AI cada 4-8 frames, no cada frame |
 | **LOD System** | `Villager3D` | 3 niveles según distancia a cámara |
 | **GDExtension C++** | villager_needs, world_gen | Cálculos pesados nativos |
 | **Object Pooling** | WolfManager, DeerManager | Reutilización de instancias |
-| **GPU Vertex Shaders** | grass_blade.gdshader | Animación de viento en GPU |
+| **GPU Vertex Shaders** | grass_blade, stylized_foliage | Animación de viento y estaciones en GPU |
 | **Frustum Culling** | WorldGenerator3D chunks | Solo renderiza chunks visibles |
+| **Selective Collision** | WorldGenerator3D | Solo chunks ≤350u del jugador crean trimesh collision |
+| **Chunk Skip** | Terrain mesh | Celdas <sea_level-3.0 omitidas del mesh |
+| **Streaming** | SeabedDecoration | Carga/descarga decoración por distancia de cámara |
+| **Wave Field Texture** | IslandWaveManager | Actualiza cada 3 physics frames, no cada frame |
+| **Chamfer Distance** | OceanManager mask | O(2n) distance field vs flood-fill |
+| **Thread Generation** | SeabedDecoration | Generación de datos en background thread |
 
 ---
 
 ## 💾 Save/Load System
 
-`SaveManager.gd` (~14K bytes) maneja serialización completa:
+`SaveManager.gd` (~384 líneas) maneja serialización completa:
 - **GameManager**: día, hora, estación, recursos
 - **Aldeanos**: posición, job, inventario, needs, skills
 - **Edificios**: tipo, posición, stored, workers, occupants
 - **Mundo**: seed del terreno, centro del mundo
 - **Pilas de recursos**: tipo, cantidad, posición
+- **OceanManager**: sea_state, intensity, shore params
+- **SeasonVisuals**: season, visual_mix, snow_coverage
 
 Cada entidad implementa `serialize() -> Dictionary` y `deserialize(data: Dictionary)`.
 
@@ -706,24 +896,28 @@ godot --path /Users/programador/Documents/React/medieval_village3d --headless -s
 ## 🔄 Orden de Inicialización (Main.gd)
 
 ```
-1. Load save seed (si es carga de partida)
-2. WorldGenerator3D.generate_world()     ← genera terreno
-3. Camera → posicionar en centro
-4. Services.refresh()                    ← cachea todas las refs
-5. BerryPatchManager.initialize()
-6. RockManager.initialize()
-7. FarmManager.initialize()
-8. WeatherSystem (crear si no existe)
-9. Si carga: BuildingManager.initialize_world_ref() → load_game()
-   Si nuevo: BuildingManager.initialize() → VillagerManager.initialize()
-10. _spawn_starting_piles()              ← pilas iniciales de recursos
-11. NavMeshGenerator.initialize()        ← bake NavMesh
-12. AlarmSystem.initialize()
-13. GateController (crear si no existe)
-14. LoadingOverlay.hide()
-15. GraphicsConfig.apply_to_environment()
-16. WorldGenerator3D.generate_deferred_flora() ← árboles, césped
-17. TreeManager.initialize()              ← DESPUÉS de flora
+ 1. Load save seed (si es carga de partida)
+ 2. WorldGenerator3D.generate_world()     ← genera terreno + islas
+ 3. Camera → posicionar en centro
+ 4. Services.refresh()                    ← cachea todas las refs
+ 5. BerryPatchManager.initialize()
+ 6. DeerManager.initialize()              ← NUEVO
+ 7. RockManager.initialize()
+ 8. FarmManager.initialize()
+ 9. WeatherSystem (crear si no existe)
+10. OceanManager (crear si no existe → initialize(world_generator))
+11. SeasonVisuals (crear si no existe)    ← NUEVO
+12. Si carga: BuildingManager.initialize_world_ref() → load_game()
+    Si nuevo: BuildingManager.initialize() → VillagerManager.initialize()
+13. _spawn_starting_piles()              ← pilas iniciales de recursos
+14. NavMeshGenerator.initialize()        ← bake NavMesh
+15. AlarmSystem.initialize()
+16. GateController (crear si no existe)
+17. LoadingOverlay.hide()
+18. GraphicsConfig.apply_to_environment()
+19. CloudDecoration.initialize()          ← NUEVO
+20. WorldGenerator3D.generate_deferred_flora() ← stub (flora en nodos separados)
+21. TreeManager.initialize()              ← DESPUÉS de flora
 ```
 
 ---
@@ -758,6 +952,9 @@ godot --path /Users/programador/Documents/React/medieval_village3d --headless -s
 | `/run-tests` | Ejecutar suite de tests GUT |
 | `/reglas` | Reglas y convenciones del proyecto |
 | `/godot-buenas-practicas` | Mejores prácticas GDScript |
+| `/auditoria` | Auditoría de cualquier módulo (Parte 1) |
+| `/auditoria-parte2` | Auditoría (Parte 2: Performance, UI, A11y) |
+| `/auditoria-parte3` | Auditoría (Parte 3: Robustez, Integridad, Reporte) |
 
 ---
 
@@ -777,25 +974,35 @@ GUT results:  /Users/programador/Documents/React/medieval_village3d/gut_result.t
 
 | Archivo | Líneas | Rol |
 |:---|:---|:---|
-| `WorldGenerator3D.gd` | ~1000 | Generación procedural completa del mundo |
-| `HUD3D.gd` | ~2100 | Toda la interfaz del juego |
-| `MainMenu.gd` | ~750 | Menú principal con settings |
-| `HUDPanelHelper.gd` | ~1500 | Panels del HUD (aldeanos, edificios) |
-| `HUDFarmPanel.gd` | ~750 | Panel de granja |
-| `BuildingVisuals.gd` | ~1100 | Modelos procedurales de edificios |
-| `BuildingManager3D.gd` | ~550 | Coordinador central de edificios |
-| `RoadPlacement.gd` | ~1100 | Sistema de caminos |
-| `PalisadePlacement.gd` | ~750 | Sistema de empalizadas |
-| `CrafterState.gd` | ~850 | Estado genérico de producción |
-| `FarmerState.gd` | ~700 | Estado de agricultura |
-| `Villager3D.gd` | ~670 | Entidad aldeano principal |
-| `Wolf3D.gd` | ~650 | Entidad lobo |
-| `FarmManager.gd` | ~900 | Sistema agrícola completo |
-| `WeatherSystem.gd` | ~550 | Sistema climático |
-| `SaveManager.gd` | ~450 | Serialización de partidas |
-| `VillagerDecision.gd` | ~450 | Lógica de decisiones IA |
-| `VillagerWork.gd` | ~380 | Lógica de trabajo |
-| `ConstructionState.gd` | ~500 | Estado de construcción |
-| `WorkerState.gd` | ~480 | Estado base de recolección |
-| `OceanManager.gd` | ~280 | Sistema de océano con LOD y Gerstner |
-| `OceanWaves.gd` | ~170 | Cálculos Gerstner CPU (sync con shader) |
+| `WorldGenerator3D.gd` | ~1035 | Generación procedural completa del mundo (archipiélago) |
+| `HUD3D.gd` | ~1757 | Coordinador central del HUD |
+| `HUDPanelHelper.gd` | ~1388 | Panels del HUD (aldeanos, edificios) |
+| `BuildingVisuals.gd` | ~1047 | Modelos procedurales de edificios |
+| `RoadPlacement.gd` | ~1061 | Sistema de caminos |
+| `FarmManager.gd` | ~817 | Sistema agrícola completo |
+| `PalisadePlacement.gd` | ~710 | Sistema de empalizadas |
+| `Wolf3D.gd` | ~678 | Entidad lobo |
+| `CrafterState.gd` | ~670 | Estado genérico de producción |
+| `HUDFarmPanel.gd` | ~668 | Panel de granja |
+| `MainMenu.gd` | ~651 | Menú principal con settings |
+| `Villager3D.gd` | ~645 | Entidad aldeano principal |
+| `WeatherSystem.gd` | ~557 | Sistema climático |
+| `VillagerManager3D.gd` | ~548 | Manager de aldeanos |
+| `ConstructionManager.gd` | ~512 | Lógica de construcción (extraída) |
+| `BuildingManager3D.gd` | ~498 | Coordinador central de edificios |
+| `FarmerState.gd` | ~494 | Estado de agricultura |
+| `seabed_decoration.gd` | ~474 | Decoración submarina (corales, algas) |
+| `DeerManager3D.gd` | ~451 | Manager de ciervos |
+| `WorkerState.gd` | ~412 | Estado base de recolección |
+| `OceanManager.gd` | ~405 | Sistema de océano con máscara y SeaState |
+| `SaveManager.gd` | ~384 | Serialización de partidas |
+| `SeasonVisuals.gd` | ~359 | Transiciones visuales estacionales |
+| `ConstructionState.gd` | ~355 | Estado de construcción |
+| `HUDBuildMenu.gd` | ~352 | Menú de construcción |
+| `HUDSelectionVisuals.gd` | ~351 | Visuales de selección |
+| `IslandWaveManager.gd` | ~340 | Olas individuales con física real |
+| `VillagerDecision.gd` | ~310 | Lógica de decisiones IA |
+| `Main.gd` | ~281 | Inicialización del juego |
+| `HUDPauseMenu.gd` | ~261 | Menú de pausa |
+| `OceanWaves.gd` | ~152 | Cálculos Gerstner CPU (sync con shader) |
+| `IslandGenerator.gd` | ~97 | Generador de archipiélago 5 islas |
