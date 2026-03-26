@@ -120,4 +120,3 @@ func _handle_overflow(leftover: int) -> void:
 		_deposit_in_hut(remaining)
 	var gm_ovf = villager._gm
 	if gm_ovf: gm_ovf.recalc_resources()
-

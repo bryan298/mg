@@ -70,11 +70,6 @@ const SEASON_FOG_DENSITY: Dictionary = {
 	3: 0.008,
 }
 
-## ── Partículas de hojas cayendo (otoño) ──────────────────────
-var _leaf_particles: GPUParticles3D = null
-const LEAF_PARTICLE_COUNT: int = 800
-const LEAF_AREA_SIZE: float = 50.0
-const LEAF_HEIGHT: float = 18.0
 
 ## ── Nieve acumulada ──────────────────────────────────────────
 var _snow_coverage: float = 0.0
@@ -115,7 +110,6 @@ func _ready() -> void:
 		_target_mix = _visual_mix
 		_apply_season_instant(_current_season)
 
-	_create_leaf_particles()
 
 	if OS.is_debug_build():
 		print("[SeasonVisuals] 🌿 Sistema visual de estaciones activado")
@@ -137,9 +131,6 @@ func _process(delta: float) -> void:
 	if absf(_current_leaf_fall - _target_leaf_fall) > 0.001:
 		_current_leaf_fall = move_toward(_current_leaf_fall, _target_leaf_fall, delta * 0.2)
 		_apply_leaf_fall(_current_leaf_fall)
-
-	_update_leaf_particles()
-	_follow_camera_leaves()
 
 func _on_season_changed(new_season: int, _old_season: int) -> void:
 	_current_season = new_season
@@ -349,76 +340,6 @@ func _apply_snow_to_mesh(mmi: MultiMeshInstance3D, snow_color: Color, amount: fl
 			if typeof(current) == TYPE_COLOR:
 				shmat.set_shader_parameter("season_tint", (current as Color).lerp(snow_color, amount * 0.15))
 
-## ── Partículas de hojas cayendo (otoño) ──────────────────────
-
-func _create_leaf_particles() -> void:
-	_leaf_particles = GPUParticles3D.new()
-	_leaf_particles.name = "LeafParticles"
-	_leaf_particles.amount = LEAF_PARTICLE_COUNT
-	_leaf_particles.lifetime = 6.0
-	_leaf_particles.emitting = false
-	_leaf_particles.visibility_aabb = AABB(
-		Vector3(-LEAF_AREA_SIZE, -5, -LEAF_AREA_SIZE),
-		Vector3(LEAF_AREA_SIZE * 2, LEAF_HEIGHT + 10, LEAF_AREA_SIZE * 2))
-	_leaf_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-	var mat := ParticleProcessMaterial.new()
-	mat.direction = Vector3(0, -1, 0)
-	mat.spread = 25.0
-	mat.gravity = Vector3(0.5, -1.5, 0.3)
-	mat.initial_velocity_min = 0.3
-	mat.initial_velocity_max = 1.0
-	mat.angular_velocity_min = -60.0
-	mat.angular_velocity_max = 60.0
-	mat.damping_min = 1.0
-	mat.damping_max = 4.0
-	mat.turbulence_enabled = true
-	mat.turbulence_noise_strength = 3.0
-	mat.turbulence_noise_speed_random = 0.8
-	mat.turbulence_noise_scale = 4.0
-	mat.turbulence_influence_min = 0.4
-	mat.turbulence_influence_max = 0.8
-	mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	mat.emission_box_extents = Vector3(LEAF_AREA_SIZE, 1.0, LEAF_AREA_SIZE)
-	mat.scale_min = 0.06
-	mat.scale_max = 0.18
-	mat.color = Color(0.88, 0.55, 0.18, 0.85)
-	_leaf_particles.process_material = mat
-
-	var leaf_mesh := QuadMesh.new()
-	leaf_mesh.size = Vector2(0.3, 0.3)
-
-	var leaf_mat := StandardMaterial3D.new()
-	leaf_mat.albedo_color = Color(0.90, 0.55, 0.15, 0.9)
-	leaf_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	leaf_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	leaf_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	leaf_mat.no_depth_test = true
-	leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	leaf_mesh.material = leaf_mat
-
-	_leaf_particles.draw_pass_1 = leaf_mesh
-	_leaf_particles.position.y = LEAF_HEIGHT
-	add_child(_leaf_particles)
-
-func _update_leaf_particles() -> void:
-	if not _leaf_particles: return
-
-	var should_emit: bool = _current_season == 2
-	if should_emit and not _leaf_particles.emitting:
-		_leaf_particles.emitting = true
-		_leaf_particles.amount = LEAF_PARTICLE_COUNT
-	elif not should_emit and _leaf_particles.emitting:
-		_leaf_particles.amount = int(LEAF_PARTICLE_COUNT * 0.2)
-		if _current_season != 2:
-			_leaf_particles.emitting = false
-
-func _follow_camera_leaves() -> void:
-	if not _leaf_particles or not _leaf_particles.emitting: return
-	var cam := get_viewport().get_camera_3d()
-	if not cam: return
-	var cam_pos: Vector3 = cam.global_position
-	_leaf_particles.global_position = Vector3(cam_pos.x, LEAF_HEIGHT, cam_pos.z)
 
 ## ── Serialización ────────────────────────────────────────────
 

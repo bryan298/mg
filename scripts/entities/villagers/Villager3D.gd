@@ -332,12 +332,7 @@ func _check_schedule() -> void:
 		State.HAULING_TO_SITE, State.CONSTRUCTING,
 		State.WATCHMAN_CLIMBING, State.WATCHMAN_GUARDING,
 		State.MILITIA_RALLYING, State.MILITIA_PATROLLING, State.MILITIA_ENGAGING,
-		State.MILITIA_FIGHTING, State.MILITIA_RETREATING,
-		State.LUMBERJACK_SEARCH, State.LUMBERJACK_WALK, State.LUMBERJACK_CHOP, State.LUMBERJACK_RETURN,
-		State.MINER_SEARCH, State.MINER_WALK, State.MINER_MINE, State.MINER_RETURN,
-		State.FORAGER_SEARCH, State.FORAGER_WALK, State.FORAGER_GATHER, State.FORAGER_RETURN,
-		State.FARMER_WALK, State.FARMER_RETURN,
-		State.CRAFT_FETCHING, State.CRAFT_WORKING]:
+		State.MILITIA_FIGHTING, State.MILITIA_RETREATING]:
 		return
 	
 	var is_night_guard: bool = job == "watchman" and workplace_ref != null and workplace_ref.night_guard

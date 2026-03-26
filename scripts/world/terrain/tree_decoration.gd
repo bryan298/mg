@@ -315,7 +315,7 @@ func _generate_positions_pure(island_seed: int, island_center: Vector2) -> Array
 			size_idx = 2
 
 		var rot_y := rng.randf() * TAU
-		var scale_var := rng.randf_range(1.7, 2.8)
+		var scale_var := rng.randf_range(2.1, 3.4)
 
 		positions.append({
 			"pos": Vector3(wx, h, wz),
@@ -426,7 +426,7 @@ func _generate_groves_pure(island_seed: int, island_center: Vector2) -> Array[Di
 			else:
 				size_idx = 2
 			var rot_y := rng.randf() * TAU
-			var scale_var := rng.randf_range(1.3, 2.4)
+			var scale_var := rng.randf_range(1.6, 2.9)
 			grove_local.append({
 				"pos": Vector3(wx, h, wz),
 				"rot_y": rot_y,

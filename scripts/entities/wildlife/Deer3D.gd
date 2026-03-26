@@ -83,22 +83,7 @@ func _apply_type_stats() -> void:
 			DETECTION_RANGE = 8.0
 			FLEE_SPEED_MULT = 1.786
 
-static var _deer_model_cache: PackedScene = null
-
 func _build_visual() -> void:
-	if _deer_model_cache == null:
-		var model_path: String = "res://assets/characters/deer.glb"
-		if ResourceLoader.exists(model_path):
-			_deer_model_cache = load(model_path)
-	if _deer_model_cache:
-		_model = _deer_model_cache.instantiate()
-		match deer_type:
-			"fawn": _model.scale = Vector3.ONE * 0.45
-			"doe": _model.scale = Vector3.ONE * 0.70
-			"buck": _model.scale = Vector3.ONE * 0.90
-		add_child(_model)
-		_anim_player = _find_anim_player(_model)
-	
 	if not _model:
 		var mesh_inst := MeshInstance3D.new()
 		var mesh := BoxMesh.new()

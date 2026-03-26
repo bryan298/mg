@@ -143,4 +143,3 @@ func _should_transport() -> bool:
 	if super._should_transport(): return true
 	var hide_stored: int = villager.workplace_ref.stored.get("hide", 0) if villager.workplace_ref else 0
 	return hide_stored >= _get_transport_threshold()
-
