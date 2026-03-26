@@ -135,6 +135,11 @@ func _ready() -> void:
 	if gfx:
 		gfx.apply_to_environment()
 	
+	var cloud_dec = get_node_or_null("CloudDecoration")
+	if cloud_dec and cloud_dec.has_method("initialize"):
+		cloud_dec.initialize(world_generator)
+
+	
 	if world_generator and world_generator.has_method("generate_deferred_flora"):
 		world_generator.generate_deferred_flora()
 	

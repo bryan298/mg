@@ -12,10 +12,12 @@ uniform vec4 color_root  : source_color = vec4(0.38, 0.58, 0.22, 1.0);  // Base 
 uniform vec4 color_mid   : source_color = vec4(0.48, 0.68, 0.28, 1.0);  // Medio = verde lime
 uniform vec4 color_tip   : source_color = vec4(0.55, 0.75, 0.32, 1.0);  // Punta = lima brillante
 
-// ── Viento ────────────────────────────────────────────────────
-uniform float wind_strength  : hint_range(0.0, 0.5) = 0.15;
+// ── Viento (controlado globalmente por WeatherSystem) ───────────
+global uniform float global_wind_strength;
+global uniform vec3  global_wind_dir;
+// Override local para ajuste fino desde el Inspector
 uniform float wind_speed     : hint_range(0.1, 4.0) = 1.2;
-uniform vec2  wind_direction = vec2(1.0, 0.6);
+
 
 varying float v_height;      // 0=base, 1=punta
 varying float v_variation;   // variación por instancia
@@ -45,17 +47,17 @@ void vertex() {
 	// Transformar "arriba en el mundo" a view space para iluminación consistente
 	v_up_viewspace = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 
-	// ═══ VIENTO ═══
+	// ═══ VIENTO (global) ═══
 	float wind_influence = v_height * v_height;
 	float t = TIME * wind_speed;
-	vec2 wdir = normalize(wind_direction);
+	vec2 wdir = normalize(global_wind_dir.xz + vec2(0.0001)); // xz del vector 3D
 
 	// Onda principal
 	float wave = sin(dot(v_world_pos.xz * 0.08, wdir) * 6.28 + t);
 	// Turbulencia
 	float turb = noise(v_world_pos.xz * 0.12 + vec2(t * 0.2));
 
-	float wind = (wave * 0.6 + turb * 0.4) * wind_strength * wind_influence;
+	float wind = (wave * 0.6 + turb * 0.4) * global_wind_strength * wind_influence;
 
 	VERTEX.x += wind * wdir.x;
 	VERTEX.z += wind * wdir.y;

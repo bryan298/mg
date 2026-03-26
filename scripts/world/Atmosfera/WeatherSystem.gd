@@ -53,6 +53,19 @@ var _original_fog_density: float = 0.0
 var _original_ambient_energy: float = 0.0
 var _saved_env: bool = false
 
+# ── Viento Global ─────────────────────────────────────────────────────────────
+## Fuerza de viento base (día despejado)
+const WIND_BASE_STRENGTH: float   = 0.12
+## Fuerza de viento durante tormenta
+const WIND_STORM_STRENGTH: float  = 0.55
+## Velocidad de interpolación para el cambio de fuerza
+const WIND_LERP_SPEED: float      = 0.8
+
+var _wind_dir: Vector3      = Vector3(1.0, 0.0, 0.5).normalized()
+var _wind_strength: float   = WIND_BASE_STRENGTH
+var _wind_target: float     = WIND_BASE_STRENGTH
+
+
 func _ready() -> void:
 	var svc = get_node_or_null("/root/Services")
 	if svc:
@@ -67,6 +80,7 @@ func _ready() -> void:
 	_create_rain_particles()
 	_create_splash_particles()
 	_create_snow_particles()
+	_init_wind()
 	
 	if _gm:
 		_gm.connect("hour_changed", _on_hour_changed)
@@ -76,7 +90,12 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _gm or _gm.game_speed <= 0.0: return
 	
+	# ── Actualizar viento global ─────────────────────────────────────────
+	_wind_strength = lerpf(_wind_strength, _wind_target, delta * WIND_LERP_SPEED)
+	RenderingServer.global_shader_parameter_set("global_wind_strength", _wind_strength)
+	
 	var rain_fading: bool = abs(_rain_intensity - _target_intensity) > 0.01
+
 	if not is_raining and not rain_fading:
 		if _today_can_rain and Engine.get_frames_drawn() % 30 == 0:
 			var h: float = _gm.get_precise_hour()
@@ -183,7 +202,9 @@ func _start_rain() -> void:
 	if is_raining: return
 	is_raining = true
 	_target_intensity = 1.0
+	_wind_target = WIND_STORM_STRENGTH # Viento fuerte al llover
 	
+
 	if not _saved_env and _env and _env.environment:
 		_original_fog_density = _env.environment.fog_density
 		_original_ambient_energy = _env.environment.ambient_light_energy
@@ -205,7 +226,10 @@ func _stop_rain() -> void:
 	if not is_raining: return
 	is_raining = false
 	_target_intensity = 0.0
+	if not is_snowing:
+		_wind_target = WIND_BASE_STRENGTH # Volver al viento suave
 	
+
 	weather_changed.emit(false)
 	
 	if _gm:
@@ -255,6 +279,27 @@ func _follow_camera() -> void:
 	
 	var cam_pos: Vector3 = _camera_ref.global_position
 	global_position = Vector3(cam_pos.x, RAIN_HEIGHT, cam_pos.z)
+
+func _init_wind() -> void:
+	## Registrar los global shader parameters e inicializarlos con valores base.
+	## Godot 4 requiere que los parámetros globales existan antes de que cualquier shader los lea.
+	## Si no se registran desde código, hay que crearlos en Project Settings > Shader Globals.
+	## Hacerlo desde código en _ready() evita depender de configuración manual del proyecto.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = randi()
+	var angle: float = rng.randf() * TAU
+	_wind_dir = Vector3(cos(angle), 0.0, sin(angle)).normalized()
+
+	# Añadir parámetro global si no existe aún (seguro llamarlo múltiples veces)
+	if not RenderingServer.global_shader_parameter_get("global_wind_strength"):
+		RenderingServer.global_shader_parameter_add("global_wind_strength", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, WIND_BASE_STRENGTH)
+	else:
+		RenderingServer.global_shader_parameter_set("global_wind_strength", WIND_BASE_STRENGTH)
+
+	if not RenderingServer.global_shader_parameter_get("global_wind_dir"):
+		RenderingServer.global_shader_parameter_add("global_wind_dir", RenderingServer.GLOBAL_VAR_TYPE_VEC3, _wind_dir)
+	else:
+		RenderingServer.global_shader_parameter_set("global_wind_dir", _wind_dir)
 
 func _create_rain_particles() -> void:
 	"""Crear GPUParticles3D para gotas de lluvia."""

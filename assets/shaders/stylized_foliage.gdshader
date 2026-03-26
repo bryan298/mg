@@ -17,25 +17,28 @@ uniform float season_mix : hint_range(0.0, 1.0) = 0.0;
 uniform float leaf_fall_factor : hint_range(0.0, 1.0) = 0.0;
 
 group_uniforms Animacion_Viento;
+global uniform float global_wind_strength;
+global uniform vec3  global_wind_dir;
 uniform float wind_speed = 1.0;
-uniform float wind_strength = 0.15;
-uniform vec2 wind_direction = vec2(1.0, 0.5);
 uniform float base_stiffness = 2.0;
+
 
 void vertex() {
 	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float height_mask = max(0.0, VERTEX.y / base_stiffness);
 	float time = TIME * wind_speed + (world_pos.x * 0.1) + (world_pos.z * 0.1);
+	// Tomamos solo el componente XZ de la dirección global
+	vec2 wdir = normalize(global_wind_dir.xz + vec2(0.0001));
 	
 	vec3 sway = vec3(0.0);
-	sway.x = sin(time) * cos(time * 0.5) * wind_direction.x;
-	sway.z = cos(time * 0.8) * sin(time * 1.2) * wind_direction.y;
+	sway.x = sin(time) * cos(time * 0.5) * wdir.x;
+	sway.z = cos(time * 0.8) * sin(time * 1.2) * wdir.y;
 	
 	float flutter = sin(TIME * wind_speed * 3.0 + VERTEX.x * 12.0 + VERTEX.z * 12.0) * 0.03;
 	sway.x += flutter;
 	sway.z += flutter;
 	
-	VERTEX += sway * height_mask * wind_strength;
+	VERTEX += sway * height_mask * global_wind_strength;
 }
 
 float rand(vec2 co){

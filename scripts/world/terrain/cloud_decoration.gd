@@ -15,10 +15,7 @@ extends Node3D
 @export_range(0.15, 0.5) var puff_flatness: float = 0.28
 
 @export_group("Visual")
-@export var cloud_color_day: Color = Color(0.95, 0.96, 0.98, 0.85)
-@export var cloud_color_dawn: Color = Color(1.0, 0.70, 0.42, 0.88)
-@export var cloud_color_sunset: Color = Color(1.0, 0.55, 0.30, 0.90)
-@export var cloud_color_night: Color = Color(0.18, 0.20, 0.32, 0.50)
+@export var daily_color_gradient: Gradient
 
 var _clouds: Array[Dictionary] = []
 var _cloud_material: StandardMaterial3D
@@ -27,24 +24,31 @@ var _world_center: Vector3
 var _wind_direction: Vector2
 var _gm: Node = null
 
-var _puff_mesh_small: SphereMesh
-var _puff_mesh_medium: SphereMesh
-var _puff_mesh_large: SphereMesh
+var _puff_mesh_base: SphereMesh
+var _cloud_area_sq: float = 0.0
 
 func _ready() -> void:
-	await get_tree().process_frame
-	await get_tree().process_frame
+	# Inicializamos el gradiente por defecto si el usuario no asignó uno en el Inspector
+	if not daily_color_gradient:
+		daily_color_gradient = Gradient.new()
+		daily_color_gradient.add_point(0.00, Color(0.18, 0.20, 0.32, 0.50)) # Noche
+		daily_color_gradient.add_point(0.25, Color(1.00, 0.70, 0.42, 0.88)) # Amanecer (6:00)
+		daily_color_gradient.add_point(0.35, Color(0.95, 0.96, 0.98, 0.85)) # Día (8:24)
+		daily_color_gradient.add_point(0.70, Color(0.95, 0.96, 0.98, 0.85)) # Día Tarde (16:48)
+		daily_color_gradient.add_point(0.80, Color(1.00, 0.55, 0.30, 0.90)) # Atardecer (19:12)
+		daily_color_gradient.add_point(0.85, Color(0.18, 0.20, 0.32, 0.50)) # Noche
+		daily_color_gradient.add_point(1.00, Color(0.18, 0.20, 0.32, 0.50)) # Noche
 
+func initialize(world: Node3D = null) -> void:
+	# Ya no usamos `await get_tree().process_frame`. Se llama explícitamente desde Main o tras generar el mundo.
 	var svc = get_node_or_null("/root/Services")
 	if svc:
 		svc.inject(self, {"_gm": "game_manager"})
 	else:
 		_gm = get_node_or_null("/root/GameManager3D")
 
-	var world = get_tree().get_first_node_in_group("world")
 	if world and "grid_size" in world:
 		var gs: float = float(world.grid_size)
-		# Centrar nubes en la isla del jugador
 		var island_gen = world.get("_island_gen")
 		if island_gen and not island_gen.islands.is_empty():
 			var pc = island_gen.islands[0].center
@@ -59,19 +63,18 @@ func _ready() -> void:
 
 	var wind_angle: float = _rng.randf_range(0.3, 1.2)
 	_wind_direction = Vector2(cos(wind_angle), sin(wind_angle)).normalized()
+	_cloud_area_sq = pow(cloud_area * 1.3, 2.0)
 
 	_create_shared_resources()
 	_generate_clouds()
 
 	if OS.is_debug_build():
-		var total_puffs: int = 0
-		for c in _clouds:
-			total_puffs += c["node"].get_child_count()
-		print("[☁️ Nubes] %d nubes, %d puffs totales" % [_clouds.size(), total_puffs])
+		print("[☁️ Nubes] %d nubes generadas usando MultiMesh" % _clouds.size())
 
 func _create_shared_resources() -> void:
 	_cloud_material = StandardMaterial3D.new()
-	_cloud_material.albedo_color = cloud_color_day
+	if daily_color_gradient:
+		_cloud_material.albedo_color = daily_color_gradient.sample(0.5) # Default a color de día
 	_cloud_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_cloud_material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
 	_cloud_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
@@ -79,18 +82,13 @@ func _create_shared_resources() -> void:
 	_cloud_material.no_depth_test = false
 	_cloud_material.render_priority = 10
 
-	_puff_mesh_small = _make_puff_mesh(2.5, 6, 3)
-	_puff_mesh_medium = _make_puff_mesh(4.0, 8, 4)
-	_puff_mesh_large = _make_puff_mesh(6.5, 8, 4)
-
-func _make_puff_mesh(radius: float, segments: int, rings: int) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0 * puff_flatness
-	mesh.radial_segments = segments
-	mesh.rings = rings
-	mesh.material = _cloud_material
-	return mesh
+	# Un solo mesh base para el MultiMesh. Variante media con segmentos intermedios.
+	_puff_mesh_base = SphereMesh.new()
+	_puff_mesh_base.radius = 4.0
+	_puff_mesh_base.height = 4.0 * 2.0 * puff_flatness
+	_puff_mesh_base.radial_segments = 8
+	_puff_mesh_base.rings = 4
+	_puff_mesh_base.material = _cloud_material
 
 func _generate_clouds() -> void:
 	for i in range(cloud_count):
@@ -110,30 +108,46 @@ func _generate_clouds() -> void:
 		var num_puffs: int = _rng.randi_range(puffs_min, puffs_max)
 		var cloud_spread: float = _rng.randf_range(puff_radius_min, puff_radius_max)
 
-		for _p in range(num_puffs):
-			var puff := MeshInstance3D.new()
-			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# Usar MultiMesh para concentrar todos los puffs en un solo draw call
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.use_colors = false
+		multimesh.use_custom_data = false
+		multimesh.mesh = _puff_mesh_base
+		multimesh.instance_count = num_puffs
+		
+		var mm_instance := MultiMeshInstance3D.new()
+		mm_instance.multimesh = multimesh
+		mm_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
+		for p in range(num_puffs):
+			# En vez de asignar diferentes mallas (small, medium, large), logramos lo mismo
+			# escalando aleatoriamente la malla base (que tiene radius 4.0)
 			var size_roll: float = _rng.randf()
+			# Escala base: de 0.6 a 1.6 veces el model original
+			var base_scale: float = 1.0
 			if size_roll < 0.3:
-				puff.mesh = _puff_mesh_small
+				base_scale = 0.625 # Equivale al small (2.5)
 			elif size_roll < 0.75:
-				puff.mesh = _puff_mesh_medium
+				base_scale = 1.0   # Equivale al medium (4.0)
 			else:
-				puff.mesh = _puff_mesh_large
+				base_scale = 1.625 # Equivale al large (6.5)
 
 			var px: float = _rng.randf_range(-cloud_spread, cloud_spread) * 0.8
 			var pz: float = _rng.randf_range(-cloud_spread, cloud_spread) * 0.8
 			var py: float = _rng.randf_range(-cloud_spread * 0.15, cloud_spread * 0.25)
-			puff.position = Vector3(px, py, pz)
+			
+			var s: float = base_scale * _rng.randf_range(0.6, 1.4)
+			var sy: float = s * _rng.randf_range(0.7, 1.0)
+			
+			var t := Transform3D()
+			t = t.scaled_local(Vector3(s, sy, s))
+			t = t.rotated_local(Vector3.UP, _rng.randf() * TAU)
+			t.origin = Vector3(px, py, pz)
+			
+			multimesh.set_instance_transform(p, t)
 
-			var s: float = _rng.randf_range(0.6, 1.4)
-			puff.scale = Vector3(s, s * _rng.randf_range(0.7, 1.0), s)
-
-			puff.rotation.y = _rng.randf() * TAU
-
-			cloud_node.add_child(puff)
-
+		cloud_node.add_child(mm_instance)
 		add_child(cloud_node)
 
 		var speed_var: float = _rng.randf_range(0.7, 1.3)
@@ -163,7 +177,9 @@ func _process(delta: float) -> void:
 		node.position.y = cloud["base_altitude"] + bob
 
 		var rel := Vector2(node.position.x - _world_center.x, node.position.z - _world_center.z)
-		if rel.length() > cloud_area * 1.3:
+		
+		# Optimización: usando length_squared
+		if rel.length_squared() > _cloud_area_sq:
 			var new_angle: float = atan2(-_wind_direction.y, -_wind_direction.x) + _rng.randf_range(-0.8, 0.8)
 			var new_dist: float = cloud_area * _rng.randf_range(0.8, 1.2)
 			node.position.x = _world_center.x + cos(new_angle) * new_dist
@@ -174,27 +190,11 @@ func _process(delta: float) -> void:
 		_update_cloud_color()
 
 func _update_cloud_color() -> void:
-	if not _gm: return
+	if not _gm or not daily_color_gradient: return
 	if not _gm.has_method("get_precise_hour"): return
 
 	var h: float = _gm.get_precise_hour()
-	var target_color: Color
-
-	if h >= 5.5 and h < 7.0:
-		var t: float = (h - 5.5) / 1.5
-		target_color = cloud_color_night.lerp(cloud_color_dawn, t)
-	elif h >= 7.0 and h < 9.0:
-		var t: float = (h - 7.0) / 2.0
-		target_color = cloud_color_dawn.lerp(cloud_color_day, t)
-	elif h >= 9.0 and h < 17.0:
-		target_color = cloud_color_day
-	elif h >= 17.0 and h < 19.0:
-		var t: float = (h - 17.0) / 2.0
-		target_color = cloud_color_day.lerp(cloud_color_sunset, t)
-	elif h >= 19.0 and h < 20.5:
-		var t: float = (h - 19.0) / 1.5
-		target_color = cloud_color_sunset.lerp(cloud_color_night, t)
-	else:
-		target_color = cloud_color_night
-
+	var time_normalized: float = clampf(h / 24.0, 0.0, 1.0)
+	
+	var target_color: Color = daily_color_gradient.sample(time_normalized)
 	_cloud_material.albedo_color = _cloud_material.albedo_color.lerp(target_color, 0.1)
