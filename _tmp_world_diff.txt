@@ -1,0 +1,440 @@
+﻿diff --git a/scripts/world/WorldGenerator3D.gd b/scripts/world/WorldGenerator3D.gd
+index 45f19b5..f7a9606 100644
+--- a/scripts/world/WorldGenerator3D.gd
++++ b/scripts/world/WorldGenerator3D.gd
+@@ -1,6 +1,6 @@
+ extends Node3D
+ 
+-@export var world_size: int = 500 # DEV: 2 islas (producci├│n: 600 con 5 islas)
++@export var world_size: int = 500 # grid=1000 ├ù cell_size=1.5 = 1500m de mundo real
+ @export var render_distance: float = 180.0
+ 
+ @export_group("Terreno")
+@@ -23,7 +23,7 @@ extends Node3D
+ 
+ var grid_size: int:
+ 	get: return world_size * 2
+-var cell_size: float = 1.0
++var cell_size: float = 1.5 # Aumentamos el tama├▒o de celda para cubrir 1500m sin explotar la CPU/GPU
+ 
+ var master_seed: int = 0
+ var _actual_seed: int
+@@ -59,6 +59,7 @@ const BIOME_ROCK_DARK := Color(0.35, 0.33, 0.30)
+ const BIOME_SNOW := Color(0.92, 0.92, 0.95)
+ 
+ var berry_patches: Array[Dictionary] = []
++var deer_zones: Array[Dictionary] = []
+ var minimap_image: Image
+ var _minimap_texture: ImageTexture
+ const MINIMAP_RES: int = 200
+@@ -93,45 +94,73 @@ func generate_world() -> void:
+ 
+ 	await _emit_progress("Generando islas...", 0.03)
+ 	_island_gen = _IslandGeneratorClass.new()
+-	_island_gen.generate(master_seed, 2) # DEV: 2 islas (producci├│n: 5)
++	_island_gen.generate(master_seed, 5) # PRODUCCI├ôN: 5 islas
+ 
+ 	await _emit_progress("Configurando ruido...", 0.05)
++	var _t0 := Time.get_ticks_msec()
+ 	_setup_noise()
+ 	_generate_peaks()
+ 	_generate_river_paths()
+-
+-	await _emit_progress("Generando heightmap...", 0.10)
+ 	_heights = _generate_heightmap()
++	if OS.is_debug_build():
++		print("[PERF] ­ƒù║´©Å Alturas y Ruido: %d ms" % (Time.get_ticks_msec() - _t0))
+ 
+ 	await _emit_progress("Buscando campamento...", 0.15)
++	var _t1 := Time.get_ticks_msec()
+ 	_find_valid_camp_position()
++	if OS.is_debug_build():
++		print("[PERF] ­ƒÅò´©Å Campamento: %d ms" % (Time.get_ticks_msec() - _t1))
+ 
+ 	_terrain_node = _make_container("Terrain")
+ 	_water_node = _make_container("Water")
+ 	_forest_node = _make_container("Forest")
+ 
+ 	await _emit_progress("Construyendo terreno...", 0.25)
++	var _t2 := Time.get_ticks_msec()
+ 	await _build_terrain_mesh()
++	if OS.is_debug_build():
++		print("[PERF] ­ƒº▒ Terreno mesh: %d ms" % (Time.get_ticks_msec() - _t2))
+ 
+ 	await _emit_progress("Clasificando agua...", 0.48)
+ 	_classify_water()
+ 
+ 	await _emit_progress("Construyendo agua...", 0.50)
++	var _t3 := Time.get_ticks_msec()
+ 	_build_lake()
+ 	_build_ocean()
++	if OS.is_debug_build():
++		print("[PERF] ­ƒÆº Lagos + Oc├®ano mesh: %d ms" % (Time.get_ticks_msec() - _t3))
+ 
+ 	await _emit_progress("Detectando celdas edificables...", 0.55)
++	var _t4 := Time.get_ticks_msec()
+ 	_detect_flat_cells()
++	if OS.is_debug_build():
++		print("[PERF] ­ƒÅù´©Å Celdas planas: %d ms" % (Time.get_ticks_msec() - _t4))
+ 
+-	await _emit_progress("Plantando bayas...", 0.60)
++	await _emit_progress("Plantando bayas...", 0.58)
++	var _t5 := Time.get_ticks_msec()
+ 	_place_berry_bushes()
++	if OS.is_debug_build():
++		print("[PERF] ­ƒ½É Bayas: %d ms" % (Time.get_ticks_msec() - _t5))
++
++	await _emit_progress("Ubicando zonas de ciervos...", 0.62)
++	var _t6 := Time.get_ticks_msec()
++	_place_deer_zones()
++	if OS.is_debug_build():
++		print("[PERF] ­ƒªî Ciervos: %d ms" % (Time.get_ticks_msec() - _t6))
+ 
+ 	await _emit_progress("Generando minimapa...", 0.80)
++	var _t7 := Time.get_ticks_msec()
+ 	await _generate_minimap_image()
++	if OS.is_debug_build():
++		print("[PERF] ­ƒù║´©Å Minimapa: %d ms" % (Time.get_ticks_msec() - _t7))
+ 
+ 	await _emit_progress("┬íMundo listo!", 1.0)
+ 
+ 	var _total_ms: int = Time.get_ticks_msec() - _gen_start
++	print("ÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉ")
++	print("  ÔÅ▒´©Å TOTAL GENERACI├ôN: %.1f segundos" % (float(_total_ms) / 1000.0))
++	print("ÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉÔòÉ")
+ 
+ func generate_deferred_flora() -> void:
+ 	"""Stub ÔÇö la vegetaci├│n decorativa se maneja por nodos separados."""
+@@ -144,14 +173,14 @@ func _emit_progress(phase: String, percent: float) -> void:
+ 	await get_tree().process_frame
+ 
+ func _setup_noise() -> void:
+-	_base_noise = _make_noise(_actual_seed, 0.012, 6, 2.1, 0.48)
++	_base_noise = _make_noise(_actual_seed, 0.012, 4, 2.1, 0.48) # 6ÔåÆ4 octavas (low-poly)
+ 	_base_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+-	_detail_noise = _make_noise(_actual_seed + 17, 0.06, 4, 2.0, 0.45)
+-	_mountain_noise = _make_noise(_actual_seed + 100, 0.035, 5, 2.2, 0.52)
++	_detail_noise = _make_noise(_actual_seed + 17, 0.06, 3, 2.0, 0.45) # 4ÔåÆ3
++	_mountain_noise = _make_noise(_actual_seed + 100, 0.035, 3, 2.2, 0.52) # 5ÔåÆ3
+ 	_coast_noise = _make_noise(_actual_seed + 200, 0.008, 2, 2.0, 0.5)
+-	_warp_noise = _make_noise(_actual_seed + 333, 0.022, 3, 2.0, 0.5)
+-	_erosion_noise = _make_noise(_actual_seed + 555, 0.045, 3, 2.0, 0.5)
+-	_forest_noise = _make_noise(_actual_seed + 777, 0.007, 4, 2.0, 0.5)
++	_warp_noise = _make_noise(_actual_seed + 333, 0.022, 2, 2.0, 0.5) # 3ÔåÆ2
++	_erosion_noise = _make_noise(_actual_seed + 555, 0.045, 2, 2.0, 0.5) # 3ÔåÆ2
++	_forest_noise = _make_noise(_actual_seed + 777, 0.007, 3, 2.0, 0.5) # 4ÔåÆ3
+ 
+ func _make_noise(seed_val: int, freq: float, octaves: int,
+ 				lacunarity: float, gain: float) -> FastNoiseLite:
+@@ -375,8 +404,9 @@ func _build_terrain_mesh() -> void:
+ 
+ 					var max_h := maxf(maxf(h00, h10), maxf(h01, h11))
+ 					
+-					# Generamos la malla incluso bajo el agua (quitando el filtro estricto de sea_level)
+-					if max_h < sea_level - 15.0:
++					# Solo generamos terreno visible: sobre el agua + shelf costero (-3m)
++					# El fondo del oc├®ano profundo queda oculto por OceanManager
++					if max_h < sea_level - 3.0:
+ 						continue
+ 
+ 					has_land = true
+@@ -414,7 +444,15 @@ func _build_terrain_mesh() -> void:
+ 				continue
+ 			mi.mesh.surface_set_material(0, mat)
+ 			_terrain_node.add_child(mi)
+-			mi.create_trimesh_collision()
++
++			# Solo crear colisi├│n para chunks cerca del jugador (ahorra ~400ms)
++			var chunk_center_x: float = float(start_x + end_x) * 0.5
++			var chunk_center_z: float = float(start_z + end_z) * 0.5
++			var player_cx: float = _island_gen.islands[0].center.x * float(gs)
++			var player_cz: float = _island_gen.islands[0].center.y * float(gs)
++			var chunk_dist: float = Vector2(chunk_center_x - player_cx, chunk_center_z - player_cz).length()
++			if chunk_dist < 350.0: # Solo colisi├│n en la isla del jugador
++				mi.create_trimesh_collision()
+ 
+ 		await get_tree().process_frame
+ 
+@@ -422,16 +460,21 @@ func _build_terrain_mesh() -> void:
+ 	nav_region.name = "NavRegion"
+ 	var nav_mesh := NavigationMesh.new()
+ 	nav_mesh.agent_radius = 0.5
+-	nav_mesh.agent_height = 2.0
+-	nav_mesh.agent_max_slope = 70.0
+-	nav_mesh.cell_size = 1.5
+-	nav_mesh.cell_height = 0.4
+-	nav_mesh.sample_partition_type = NavigationMesh.SAMPLE_PARTITION_WATERSHED
++	nav_mesh.agent_height = 1.8
++	nav_mesh.agent_max_slope = 45.0
++	nav_mesh.cell_size = 1.5 
++	nav_mesh.cell_height = 0.5
++	nav_mesh.sample_partition_type = NavigationMesh.SAMPLE_PARTITION_MONOTONE 
+ 	nav_mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_MESH_INSTANCES
+-	nav_mesh.filter_walkable_low_height_spans = true
+-	nav_region.navigation_mesh = nav_mesh
++	
++	nav_region.navigation_mesh = nav_mesh # FIX: Se asigna a la regi├│n, no al mesh
+ 	_terrain_node.add_child(nav_region)
++	
++	var nav_start := Time.get_ticks_msec()
+ 	nav_region.bake_navigation_mesh(true)
++	if OS.is_debug_build():
++		print("[PERF] ­ƒº¡ NavMesh horneado en: %d ms" % (Time.get_ticks_msec() - nav_start))
++
+ 
+ 	if OS.is_debug_build():
+ 		print("[World] ­ƒù║´©Å Terreno: %d chunks" % (chunk_count * chunk_count))
+@@ -495,55 +538,87 @@ func _get_ground_color(x: float, z: float) -> Color:
+ 	return _biome_color(h, gx, gz)
+ 
+ var _ocean_mask: PackedByteArray
++var _lake_cells: Dictionary = {} # Pre-calculadas en _classify_water
+ 
+ func _classify_water() -> void:
++	var _t0_water := Time.get_ticks_msec()
+ 	var gs: int = grid_size
+ 	var w: int = gs + 1
++	var total: int = w * w
+ 	_ocean_mask = PackedByteArray()
+-	_ocean_mask.resize(w * w)
++	_ocean_mask.resize(total)
+ 	_ocean_mask.fill(0)
+ 
+-	var queue: Array[int] = []
++	# Cola r├ípida con PackedInt32Array + ├¡ndice de lectura
++	var queue := PackedInt32Array()
++	queue.resize(total) # Pre-alocar tama├▒o m├íximo
++	var q_write: int = 0
++	var q_read: int = 0
+ 
++	# Semillas: bordes del mapa que est├ín bajo el agua
+ 	for i in range(w):
+ 		if _heights[0][i] < sea_level:
+-			_ocean_mask[i] = 1; queue.append(i)
++			_ocean_mask[i] = 1; queue[q_write] = i; q_write += 1
+ 		var bot: int = gs * w + i
+ 		if _heights[gs][i] < sea_level and _ocean_mask[bot] == 0:
+-			_ocean_mask[bot] = 1; queue.append(bot)
++			_ocean_mask[bot] = 1; queue[q_write] = bot; q_write += 1
+ 		var left: int = i * w
+ 		if _heights[i][0] < sea_level and _ocean_mask[left] == 0:
+-			_ocean_mask[left] = 1; queue.append(left)
++			_ocean_mask[left] = 1; queue[q_write] = left; q_write += 1
+ 		var right: int = i * w + gs
+ 		if _heights[i][gs] < sea_level and _ocean_mask[right] == 0:
+-			_ocean_mask[right] = 1; queue.append(right)
++			_ocean_mask[right] = 1; queue[q_write] = right; q_write += 1
+ 
+-	while queue.size() > 0:
+-		var idx: int = queue.pop_back()
++	# Flood-fill optimizado: sin crear arrays temporales
++	while q_read < q_write:
++		var idx: int = queue[q_read]; q_read += 1
+ 		@warning_ignore("integer_division")
+ 		var cz: int = idx / w
+ 		var cx: int = idx % w
+-		for off in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+-			var nx: int = cx + off[0]
+-			var nz: int = cz + off[1]
+-			if nx < 0 or nx >= w or nz < 0 or nz >= w:
+-				continue
+-			var ni: int = nz * w + nx
+-			if _ocean_mask[ni] == 0 and _heights[nz][nx] < sea_level:
+-				_ocean_mask[ni] = 1
+-				queue.append(ni)
++
++		# Vecino derecho
++		if cx < gs:
++			var ni: int = idx + 1
++			if _ocean_mask[ni] == 0 and _heights[cz][cx + 1] < sea_level:
++				_ocean_mask[ni] = 1; queue[q_write] = ni; q_write += 1
++		# Vecino izquierdo
++		if cx > 0:
++			var ni: int = idx - 1
++			if _ocean_mask[ni] == 0 and _heights[cz][cx - 1] < sea_level:
++				_ocean_mask[ni] = 1; queue[q_write] = ni; q_write += 1
++		# Vecino abajo
++		if cz < gs:
++			var ni: int = idx + w
++			if _ocean_mask[ni] == 0 and _heights[cz + 1][cx] < sea_level:
++				_ocean_mask[ni] = 1; queue[q_write] = ni; q_write += 1
++		# Vecino arriba
++		if cz > 0:
++			var ni: int = idx - w
++			if _ocean_mask[ni] == 0 and _heights[cz - 1][cx] < sea_level:
++				_ocean_mask[ni] = 1; queue[q_write] = ni; q_write += 1
++
++	# Pre-calcular celdas de lago ÔÇö solo cerca de islas (evita recorrer 1M celdas)
++	_lake_cells.clear()
++	for island in _island_gen.islands:
++		var icx: int = int(island.center.x * float(gs))
++		var icz: int = int(island.center.y * float(gs))
++		var r: int = 250
++		var lx0: int = maxi(0, icx - r)
++		var lx1: int = mini(gs - 1, icx + r)
++		var lz0: int = maxi(0, icz - r)
++		var lz1: int = mini(gs - 1, icz + r)
++		for lz in range(lz0, lz1):
++			for lx in range(lx0, lx1):
++				var is_lake: bool = false
++				if _heights[lz][lx] < sea_level and _ocean_mask[lz * w + lx] == 0: is_lake = true
++				elif _heights[lz][lx + 1] < sea_level and _ocean_mask[lz * w + lx + 1] == 0: is_lake = true
++				elif _heights[lz + 1][lx] < sea_level and _ocean_mask[(lz + 1) * w + lx] == 0: is_lake = true
++				elif _heights[lz + 1][lx + 1] < sea_level and _ocean_mask[(lz + 1) * w + lx + 1] == 0: is_lake = true
++				if is_lake:
++					_lake_cells[Vector2i(lx, lz)] = true
+ 
+ 	if OS.is_debug_build():
+-		var oc: int = 0
+-		var lc: int = 0
+-		for i in range(w * w):
+-			@warning_ignore("integer_division")
+-			var z: int = i / w
+-			var x: int = i % w
+-			if _heights[z][x] < sea_level:
+-				if _ocean_mask[i] == 1: oc += 1
+-				else: lc += 1
+-		print("[World] ­ƒîè %d v├®rtices oc├®ano, %d v├®rtices lago" % [oc, lc])
++		print("[PERF] ­ƒîè Clasificaci├│n agua: %d ms (lagos: %d celdas)" % [Time.get_ticks_msec() - _t0_water, _lake_cells.size()])
+ 
+ func _is_ocean_v(x: int, z: int) -> bool:
+ 	var w: int = grid_size + 1
+@@ -563,16 +638,7 @@ func _build_lake() -> void:
+ 	var y: float = sea_level + 0.12
+ 	var subdivs: int = 4
+ 
+-	var lake_cells: Dictionary = {}
+-	for lz in range(gs):
+-		for lx in range(gs):
+-			var is_lake: bool = false
+-			if _heights[lz][lx] < sea_level and not _is_ocean_v(lx, lz): is_lake = true
+-			elif _heights[lz][lx + 1] < sea_level and not _is_ocean_v(lx + 1, lz): is_lake = true
+-			elif _heights[lz + 1][lx] < sea_level and not _is_ocean_v(lx, lz + 1): is_lake = true
+-			elif _heights[lz + 1][lx + 1] < sea_level and not _is_ocean_v(lx + 1, lz + 1): is_lake = true
+-			if is_lake:
+-				lake_cells[Vector2i(lx, lz)] = true
++	var lake_cells: Dictionary = _lake_cells # Ya pre-calculadas en _classify_water
+ 
+ 	if lake_cells.is_empty():
+ 		return
+@@ -639,16 +705,25 @@ func _detect_flat_cells() -> void:
+ 	var flat_threshold := 1.2
+ 	var min_h := sea_level + 0.3
+ 
+-	for z in range(gs):
+-		for x in range(gs):
+-			var h00: float = _heights[z][x]
+-			var h10: float = _heights[z][x + 1]
+-			var h01: float = _heights[z + 1][x]
+-			var h11: float = _heights[z + 1][x + 1]
+-			var min_corner := minf(minf(h00, h10), minf(h01, h11))
+-			var max_corner := maxf(maxf(h00, h10), maxf(h01, h11))
+-			if min_corner > min_h and (max_corner - min_corner) < flat_threshold:
+-				_flat_cells.append(Vector2i(x, z))
++	# Solo buscar celdas planas cerca de islas (radio 250 celdas)
++	for island in _island_gen.islands:
++		var cx: int = int(island.center.x * float(gs))
++		var cz: int = int(island.center.y * float(gs))
++		var r: int = 250
++		var x0: int = maxi(0, cx - r)
++		var x1: int = mini(gs - 1, cx + r)
++		var z0: int = maxi(0, cz - r)
++		var z1: int = mini(gs - 1, cz + r)
++		for z in range(z0, z1):
++			for x in range(x0, x1):
++				var h00: float = _heights[z][x]
++				var h10: float = _heights[z][x + 1]
++				var h01: float = _heights[z + 1][x]
++				var h11: float = _heights[z + 1][x + 1]
++				var min_corner := minf(minf(h00, h10), minf(h01, h11))
++				var max_corner := maxf(maxf(h00, h10), maxf(h01, h11))
++				if min_corner > min_h and (max_corner - min_corner) < flat_threshold:
++					_flat_cells.append(Vector2i(x, z))
+ 
+ func _find_valid_camp_position() -> void:
+ 	var default_center := Vector3(world_size, 0, world_size)
+@@ -846,6 +921,84 @@ func get_nearest_water(pos: Vector3) -> Vector3:
+ func get_berry_patches() -> Array[Dictionary]:
+ 	return berry_patches
+ 
++func get_deer_zones() -> Array[Dictionary]:
++	return deer_zones
++
++func _place_deer_zones() -> void:
++	"""Genera puntos de spawn de ciervos en zonas boscosas/pradera de cada isla."""
++	deer_zones.clear()
++	var gs: int = grid_size
++	var zones_per_island: int = 1
++
++	for island in _island_gen.islands:
++		var origin_x: float = island.center.x * float(gs)
++		var origin_z: float = island.center.y * float(gs)
++		var search_range: float = 140.0
++
++		for _z in range(zones_per_island):
++			for _a in range(80):
++				var dx: float = randf_range(origin_x - search_range, origin_x + search_range)
++				var dz: float = randf_range(origin_z - search_range, origin_z + search_range)
++				dx = clampf(dx, 5.0, float(gs) - 5.0)
++				dz = clampf(dz, 5.0, float(gs) - 5.0)
++				var h: float = get_height(dx, dz)
++
++				# Solo en tierra firme, no muy alta
++				if h < sea_level + 2.0 or h > max_height * 0.30:
++					continue
++
++				# Lejos del campamento (>40u) pero no demasiado lejos
++				var dist_camp: float = Vector2(dx, dz).distance_to(Vector2(_center.x, _center.z))
++				if dist_camp < 40.0 or dist_camp > search_range:
++					continue
++
++				# Lejos de parches de bayas (>25u)
++				var too_close_berry: bool = false
++				for bp in berry_patches:
++					if Vector2(dx, dz).distance_to(Vector2(bp.center.x, bp.center.z)) < 25.0:
++						too_close_berry = true
++						break
++				if too_close_berry:
++					continue
++
++				# Lejos de otras zonas de ciervos (>60u)
++				var too_close_deer: bool = false
++				for dz_existing in deer_zones:
++					if Vector2(dx, dz).distance_to(Vector2(dz_existing.center.x, dz_existing.center.z)) < 60.0:
++						too_close_deer = true
++						break
++				if too_close_deer:
++					continue
++
++				# Verificar que haya espacio plano (8 puntos alrededor sin agua)
++				var valid_area: bool = true
++				for check_i in range(8):
++					var ang: float = check_i * TAU / 8.0
++					var cx: float = dx + cos(ang) * 12.0
++					var cz_check: float = dz + sin(ang) * 12.0
++					if is_water_at(cx, cz_check):
++						valid_area = false
++						break
++				if not valid_area:
++					continue
++
++				# Calidad basada en distancia al campamento
++				var quality: int = 1
++				if dist_camp > 80.0:
++					quality = 3
++				elif dist_camp > 55.0:
++					quality = 2
++
++				deer_zones.append({
++					"center": Vector3(dx, h, dz),
++					"quality": quality,
++					"island_id": island.get("id", 0),
++				})
++				break
++
++	if OS.is_debug_build():
++		print("[World] ­ƒªî %d zonas de ciervos generadas" % deer_zones.size())
++
+ func world_to_cell(world_pos: Vector3) -> Vector2i:
+ 	var cx := int(clampf(world_pos.x / cell_size, 0, grid_size - 1))
+ 	var cz := int(clampf(world_pos.z / cell_size, 0, grid_size - 1))

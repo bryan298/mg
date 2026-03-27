@@ -31,6 +31,8 @@ const IDLE_DURATION_MIN: float = 2.0
 const IDLE_DURATION_MAX: float = 6.0
 
 var spawn_pos: Vector3 = Vector3.ZERO
+var home_pos: Vector3 = Vector3.ZERO          # posición de origen — nunca cambia
+const WANDER_MAX_DIST: float = 60.0           # si supera esto, regresa a home_pos
 var _detect_timer: float = 0.0
 var _cached_threat: Node = null
 var _tracker: Node = null
@@ -64,6 +66,7 @@ func _ready() -> void:
 	_build_visual()
 	_state_timer = randf_range(1.0, 3.0)
 	spawn_pos = global_position
+	home_pos = global_position
 
 func _apply_type_stats() -> void:
 	match deer_type:
@@ -85,15 +88,28 @@ func _apply_type_stats() -> void:
 
 func _build_visual() -> void:
 	if not _model:
-		var mesh_inst := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.2, 0.3, 0.5)
-		mesh_inst.mesh = mesh
-		mesh_inst.position.y = 0.25
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.55, 0.38, 0.22)
-		mesh_inst.material_override = mat
-		add_child(mesh_inst)
+		var scene_path: String = "res://assets/characters/deer.glb"
+		var packed = load(scene_path) if ResourceLoader.exists(scene_path) else null
+		if packed:
+			_model = packed.instantiate()
+			_model.scale = Vector3.ONE * 0.5
+			add_child(_model)
+			_anim_player = _find_anim_player(_model)
+			if _anim_player:
+				_play_anim("Idle")
+		else:
+			# Fallback: cubo marrón si no carga el .glb
+			_model = Node3D.new()
+			add_child(_model)
+			var mesh_inst := MeshInstance3D.new()
+			var mesh := BoxMesh.new()
+			mesh.size = Vector3(0.2, 0.3, 0.5)
+			mesh_inst.mesh = mesh
+			mesh_inst.position.y = 0.25
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(0.55, 0.38, 0.22)
+			mesh_inst.material_override = mat
+			_model.add_child(mesh_inst)
 	
 	if OS.is_debug_build():
 		var lbl := Label3D.new()
@@ -118,21 +134,35 @@ func _find_anim_player(node: Node) -> AnimationPlayer:
 
 func _play_anim(anim_name: String) -> void:
 	if not _anim_player: return
-	if _current_anim == anim_name: return
-	if _anim_player.has_animation(anim_name):
-		_anim_player.play(anim_name)
-		_current_anim = anim_name
-	else:
+	
+	# Mapeo de nombres si el GLB usa español (ej: comer, caminar, morir)
+	var dict: Dictionary = {
+		"Idle": ["idle", "reposo", "comer", "eat"],
+		"Eat": ["eat", "comer", "pastar"],
+		"Walk": ["walk", "caminar", "andar"],
+		"Run": ["run", "correr", "caminar"],
+		"Death": ["death", "die", "morir", "muerte"]
+	}
+	
+	var possible_names: Array = dict.get(anim_name, [anim_name.to_lower()])
+	var target_anim: String = ""
+	
+	for a in _anim_player.get_animation_list():
+		var l: String = a.to_lower()
+		for p in possible_names:
+			if l.contains(p):
+				target_anim = a
+				break
+		if target_anim != "": break
+		
+	if target_anim == "":
 		var lst := _anim_player.get_animation_list()
-		if lst.size() > 0:
-			var target_anim = lst[0]
-			for a in lst:
-				if a.to_lower().contains(anim_name.to_lower()):
-					target_anim = a
-					break
-			if _current_anim != target_anim:
-				_anim_player.play(target_anim)
-				_current_anim = target_anim
+		if lst.size() > 0: target_anim = lst[0]
+		else: return
+		
+	if _current_anim != target_anim:
+		_anim_player.play(target_anim)
+		_current_anim = target_anim
 
 func reset(new_type: String) -> void:
 	deer_type = new_type
@@ -165,6 +195,7 @@ func reset(new_type: String) -> void:
 	_flee_from = null
 	_zigzag_timer = 0.0
 	spawn_pos = global_position
+	home_pos = global_position
 
 func _physics_process(delta: float) -> void:
 	if not is_alive: return
@@ -223,6 +254,10 @@ func _run_state(delta: float) -> void:
 func _state_idle(_delta: float) -> void:
 	velocity = Vector3.ZERO
 	if _state_timer <= 0.0:
+		# Si se alejó demasiado del hogar, regresa
+		if home_pos != Vector3.ZERO and global_position.distance_to(home_pos) > WANDER_MAX_DIST:
+			_start_return_home()
+			return
 		if randf() < 0.4:
 			state = DeerState.GRAZING
 			_state_timer = GRAZE_DURATION + randf_range(-1.0, 2.0)
@@ -329,6 +364,15 @@ func _start_flee() -> void:
 	_state_timer = randf_range(8.0, 12.0)
 	_zigzag_timer = 0.0
 
+func _start_return_home() -> void:
+	"""Fuerza al venado a caminar de regreso a su zona de origen."""
+	_target_pos = home_pos + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
+	if _world:
+		_target_pos.y = _world.get_height(_target_pos.x, _target_pos.z)
+	state = DeerState.WALKING
+	_state_timer = randf_range(15.0, 25.0)
+	spawn_pos = home_pos  # restaurar spawn_pos también
+
 func _detect_threat_throttled(delta: float) -> Node:
 	_detect_timer -= delta
 	if _detect_timer > 0.0 and is_instance_valid(_cached_threat):
@@ -346,8 +390,16 @@ func _detect_threat() -> Node:
 	if tracker:
 		var wolf = tracker.get_nearest(global_position, DETECTION_RANGE, "wolves", self )
 		if wolf and is_instance_valid(wolf) and wolf.is_alive: return wolf
-		var villager = tracker.get_nearest(global_position, 10.0, "villagers", self )
-		if villager and is_instance_valid(villager) and villager.is_alive: return villager
+		# Cazadores detectados a 8u, otros aldeanos solo a 3u
+		var villager = tracker.get_nearest(global_position, 8.0, "villagers", self)
+		if villager and is_instance_valid(villager) and villager.is_alive:
+			var v_job: String = str(villager.get("current_job")) if villager.get("current_job") != null else ""
+			if v_job == "hunter":
+				return villager  # cazador detectado a 8u
+			# aldeano normal — solo a 3u
+			var vdist: float = global_position.distance_to(villager.global_position)
+			if vdist <= 3.0:
+				return villager
 	return null
 
 func _move_toward(delta: float, spd: float) -> void:
@@ -392,10 +444,15 @@ func _update_animation(delta: float) -> void:
 		DeerState.FLEEING:
 			_play_anim("Run")
 
-func take_damage(amount: float) -> void:
+func take_damage(amount: float, attacker: Node = null) -> void:
 	health = maxf(health - amount, 0.0)
 	if health <= 0:
 		_die()
+	else:
+		# Huye del atacante si sobrevive al daño
+		if attacker and is_instance_valid(attacker) and state != DeerState.FLEEING:
+			_flee_from = attacker
+			_start_flee()
 
 func _die() -> void:
 	if not is_alive: return
@@ -406,20 +463,25 @@ func _die() -> void:
 	collision_layer = 0
 	
 	var meat_amount: int = 1
+	var hide_amount: int = 1
 	match deer_type:
-		"fawn": meat_amount = 1
-		"doe": meat_amount = 2
-		"buck": meat_amount = 3
+		"fawn": meat_amount = 1; hide_amount = 1
+		"doe":  meat_amount = 2; hide_amount = 1
+		"buck": meat_amount = 3; hide_amount = 2
 	
 	var main = get_node_or_null("/root/Main")
 	if main:
-		_spawn_meat_pile(main, global_position, meat_amount)
+		_spawn_loot_pile(main, global_position, "raw_meat", meat_amount, "🥩", Color(0.65, 0.2, 0.2))
+		_spawn_loot_pile(main, global_position + Vector3(0.4, 0, 0.2), "hide", hide_amount, "🐚", Color(0.72, 0.58, 0.38))
 	
 	if _gm:
-		_gm.game_notification.emit("🦌💀 Un ciervo fue cazado (+%d 🍖 en el suelo)" % meat_amount, "info")
+		_gm.game_notification.emit("🦌💀 Un ciervo cayó (+%d 🍖 +%d 🐚 en el suelo)" % [meat_amount, hide_amount], "info")
+	
+	_play_anim("Death")
 	
 	var tween := create_tween()
-	tween.tween_property(self, "scale", Vector3.ONE * 0.01, 0.8).set_trans(Tween.TRANS_SINE)
+	tween.tween_interval(2.5) # dar tiempo a la animación de morir
+	tween.tween_property(self, "scale", Vector3.ONE * 0.01, 1.0).set_trans(Tween.TRANS_SINE)
 	tween.tween_callback(_on_death_tween_done)
 
 func _on_death_tween_done() -> void:
@@ -427,31 +489,32 @@ func _on_death_tween_done() -> void:
 	set_physics_process(false)
 	set_process(false)
 
-func _spawn_meat_pile(main_node: Node, pos: Vector3, amount: int) -> void:
-	"""Crear una pila de carne en el suelo cuando el almacén está lleno."""
+func _spawn_loot_pile(main_node: Node, pos: Vector3, res_type: String, amount: int, icon: String, color: Color) -> void:
+	"""Crear una pila de loot en el suelo (carne o cuero)."""
 	var pile := Node3D.new()
-	pile.name = "Pile_food_raw_meat"
-	pile.position = pos + Vector3(randf_range(-0.5, 0.5), 0, randf_range(-0.5, 0.5))
+	pile.name = "Pile_%s" % res_type
+	pile.position = pos + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3))
 	
 	pile.set_meta("resource_pile", true)
 	pile.add_to_group("resource_piles")
-	pile.set_meta("resource_type", "raw_meat")
+	pile.set_meta("resource_type", res_type)
 	pile.set_meta("resource_amount", amount)
-	pile.set_meta("pile_icon", "🥩")
+	pile.set_meta("pile_icon", icon)
+	pile.set_meta("hunter_only", true)
 	
 	var mesh_inst := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.25, 0.12, 0.2)
+	mesh.size = Vector3(0.22, 0.10, 0.18)
 	mesh_inst.mesh = mesh
-	mesh_inst.position.y = 0.06
+	mesh_inst.position.y = 0.05
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.65, 0.2, 0.2)
+	mat.albedo_color = color
 	mesh_inst.material_override = mat
 	pile.add_child(mesh_inst)
 	
 	var lbl := Label3D.new()
 	lbl.name = "Label"
-	lbl.text = "🥩 ×%d" % amount
+	lbl.text = "%s ×%d" % [icon, amount]
 	lbl.position.y = 0.4
 	lbl.font_size = 20
 	lbl.pixel_size = 0.004

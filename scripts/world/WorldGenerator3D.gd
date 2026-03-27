@@ -1,6 +1,6 @@
 extends Node3D
 
-@export var world_size: int = 500 # grid=1000 × cell_size=1.5 = 1500m de mundo real
+@export var world_size: int = 250 # grid=500 × cell_size=1.0 = 500m de mundo real
 @export var render_distance: float = 180.0
 
 @export_group("Terreno")
@@ -23,7 +23,7 @@ extends Node3D
 
 var grid_size: int:
 	get: return world_size * 2
-var cell_size: float = 1.5 # Aumentamos el tamaño de celda para cubrir 1500m sin explotar la CPU/GPU
+var cell_size: float = 1.0 # 1 unidad = 1 metro
 
 var master_seed: int = 0
 var _actual_seed: int
@@ -94,7 +94,7 @@ func generate_world() -> void:
 
 	await _emit_progress("Generando islas...", 0.03)
 	_island_gen = _IslandGeneratorClass.new()
-	_island_gen.generate(master_seed, 5) # PRODUCCIÓN: 5 islas
+	_island_gen.generate(master_seed, 1) # PRODUCCIÓN: 5 islas
 
 	await _emit_progress("Configurando ruido...", 0.05)
 	var _t0 := Time.get_ticks_msec()
@@ -349,7 +349,7 @@ func _compute_height(x: int, z: int) -> float:
 	# ── Coastal profile: beach → shallow reef → deep drop-off ──
 	if island_mask < 0.35:
 		var shelf_noise := _detail_noise.get_noise_2d(xw * 2.5, zw * 2.5) * 0.2
-		var shelf_depth: float = sea_level - 1.2 + shelf_noise
+		var shelf_depth: float = sea_level - 2.5 + shelf_noise # Profundidad balanceada
 		var abyss_depth: float = sea_level - 14.0
 
 		if island_mask >= 0.25:
@@ -358,13 +358,13 @@ func _compute_height(x: int, z: int) -> float:
 			var blend := smoothstep(0.0, 1.0, beach_t)
 			h = lerpf(shelf_depth, h, blend)
 			
-		elif island_mask >= 0.12:
-			# Plataforma de arrecife plana y poco profunda
+		elif island_mask >= 0.04:
+			# Plataforma de arrecife MUY ancha (hasta 0.04 de la máscara)
 			h = shelf_depth
 			
 		else:
-			# Pared vertical (Drop-off)
-			var cliff_t := clampf((island_mask - 0.10) / 0.02, 0.0, 1.0)
+			# Pared vertical (Drop-off) al borde de la influencia de la isla
+			var cliff_t := clampf(island_mask / 0.04, 0.0, 1.0)
 			var cliff_blend := smoothstep(0.0, 1.0, cliff_t)
 			h = lerpf(abyss_depth, shelf_depth, cliff_blend)
 
@@ -403,13 +403,37 @@ func _build_terrain_mesh() -> void:
 					var h11: float = _heights[lz + 1][lx + 1]
 
 					var max_h := maxf(maxf(h00, h10), maxf(h01, h11))
+					var min_h := minf(minf(h00, h10), minf(h01, h11))
 					
-					# Solo generamos terreno visible: sobre el agua + shelf costero (-3m)
-					# El fondo del océano profundo queda oculto por OceanManager
-					if max_h < sea_level - 3.0:
+					# Solo generamos terreno visible: sobre el agua + shelf costero
+					# Reducido de -3 a -1.5 para evitar triángulos submarinos feos
+					if max_h < sea_level - 1.5:
 						continue
 
 					has_land = true
+
+					# ── FIX: Subir vértices submarinos costeros al nivel del mar ──
+					# Si la celda es mixta (parte sobre agua, parte bajo agua) o
+					# completamente submarina pero cerca de la costa,
+					# subimos los vértices bajo el agua para evitar el patrón de
+					# triángulos azules visibles a través del océano.
+					var is_coastal_cell := max_h >= sea_level and min_h < sea_level
+					var is_shallow_cell := max_h < sea_level and max_h >= sea_level - 1.5
+					
+					if is_coastal_cell:
+						# Celda de transición: subir vértices submarinos a sea_level - 0.15
+						var clamp_y: float = sea_level - 0.15
+						h00 = maxf(h00, clamp_y)
+						h10 = maxf(h10, clamp_y)
+						h01 = maxf(h01, clamp_y)
+						h11 = maxf(h11, clamp_y)
+					elif is_shallow_cell:
+						# Celda totalmente bajo el agua pero somera: aplanar al nivel del mar
+						var clamp_y: float = sea_level - 0.3
+						h00 = clamp_y
+						h10 = clamp_y
+						h01 = clamp_y
+						h11 = clamp_y
 
 					var v0 := Vector3(float(lx), h00, float(lz))
 					var v1 := Vector3(float(lx + 1), h10, float(lz))
@@ -462,9 +486,9 @@ func _build_terrain_mesh() -> void:
 	nav_mesh.agent_radius = 0.5
 	nav_mesh.agent_height = 1.8
 	nav_mesh.agent_max_slope = 45.0
-	nav_mesh.cell_size = 1.5 
+	nav_mesh.cell_size = 1.5
 	nav_mesh.cell_height = 0.5
-	nav_mesh.sample_partition_type = NavigationMesh.SAMPLE_PARTITION_MONOTONE 
+	nav_mesh.sample_partition_type = NavigationMesh.SAMPLE_PARTITION_MONOTONE
 	nav_mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_MESH_INSTANCES
 	
 	nav_region.navigation_mesh = nav_mesh # FIX: Se asigna a la región, no al mesh
@@ -487,23 +511,14 @@ func _biome_color(h: float, x: int, z: int) -> Color:
 		var dh_z: float = float(_heights[z + 1][x]) - float(_heights[z - 1][x])
 		slope = sqrt(dh_x * dh_x + dh_z * dh_z) / (2.0 * cell_size)
 
-	# ── NUEVA LÓGICA DE COLOR SUBMARINA ──
+	# ── COLOR SUBMARINA — Usamos colores que se mezclan con el océano ──
 	if h < sea_level:
-		# 1. Pared del acantilado submarino (se detecta por la pendiente muy inclinada)
-		if slope > 0.8:
-			return BIOME_DEEP_WATER.darkened(0.5)
-		
-		# 2. Shallow Reef (Arrecife / arena poco profunda)
-		if h >= sea_level - 1.8:
-			return BIOME_SAND.lerp(BIOME_WATER, 0.35)
-		
-		# 3. Suelo del abismo
-		if h <= sea_level - 10.0:
-			return BIOME_DEEP_WATER.darkened(0.2)
-			
-		# Transición suave (por si algún vértice intermedio no detecta la inclinación)
-		var water_t := clampf((h - (sea_level - 10.0)) / 8.5, 0.0, 1.0)
-		return BIOME_DEEP_WATER.lerp(BIOME_SAND.lerp(BIOME_WATER, 0.35), water_t)
+		# Todas las celdas submarinas usan un color oscuro uniforme
+		# que se funde con el shader del océano y no crea contraste.
+		# El oceano shader es opaco aquí, así que este color raramente se ve.
+		var ocean_floor_color := Color(0.04, 0.12, 0.22)
+		var depth_ratio := clampf((sea_level - h) / 5.0, 0.0, 1.0)
+		return ocean_floor_color.darkened(depth_ratio * 0.3)
 
 	# ── LÓGICA DE COLOR TERRESTRE ──
 	var h_norm := clampf(h / (max_height * relief_scale), 0.0, 1.0)
@@ -734,13 +749,17 @@ func _find_valid_camp_position() -> void:
 	var origin_x: float = _island_gen.islands[0].center.x * float(gs)
 	var origin_z: float = _island_gen.islands[0].center.y * float(gs)
 	var search_half: float = 120.0
-	
+
+	# RNG propio — garantiza el mismo campamento con el mismo seed
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _actual_seed + 314159
+
 	var best_pos := Vector3(origin_x, 0, origin_z)
 	var best_score: float = -1.0
 
 	for _attempt in range(150):
-		var cx_w: float = origin_x + randf_range(-search_half, search_half)
-		var cz_w: float = origin_z + randf_range(-search_half, search_half)
+		var cx_w: float = origin_x + rng.randf_range(-search_half, search_half)
+		var cz_w: float = origin_z + rng.randf_range(-search_half, search_half)
 		cx_w = clampf(cx_w, 5.0, float(gs) - 5.0)
 		cz_w = clampf(cz_w, 5.0, float(gs) - 5.0)
 		var h: float = get_height(cx_w, cz_w)
@@ -780,6 +799,10 @@ func _place_berry_bushes() -> void:
 	elif ResourceLoader.exists("res://assets/kenney/plant_bush.glb"):
 		bush_scene = load("res://assets/kenney/plant_bush.glb")
 
+	# RNG propio — siempre el mismo resultado con el mismo master_seed
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _actual_seed + 888001
+
 	var target_patches: int = 6
 	var origin_x: float = _island_gen.islands[0].center.x * float(gs)
 	var origin_z: float = _island_gen.islands[0].center.y * float(gs)
@@ -787,8 +810,8 @@ func _place_berry_bushes() -> void:
 	
 	for _p in range(target_patches):
 		for _a in range(60):
-			var bx: float = randf_range(origin_x - search_range, origin_x + search_range)
-			var bz: float = randf_range(origin_z - search_range, origin_z + search_range)
+			var bx: float = rng.randf_range(origin_x - search_range, origin_x + search_range)
+			var bz: float = rng.randf_range(origin_z - search_range, origin_z + search_range)
 			bx = clampf(bx, 5.0, float(gs) - 5.0)
 			bz = clampf(bz, 5.0, float(gs) - 5.0)
 			var h: float = get_height(bx, bz)
@@ -809,21 +832,21 @@ func _place_berry_bushes() -> void:
 
 			var bushes: Array = []
 			if bush_scene:
-				for _b in range(randi_range(3, 6)):
+				for _b in range(rng.randi_range(3, 6)):
 					var bush: Node3D = bush_scene.instantiate()
-					var ox: float = randf_range(-3.0, 3.0)
-					var oz: float = randf_range(-3.0, 3.0)
+					var ox: float = rng.randf_range(-3.0, 3.0)
+					var oz: float = rng.randf_range(-3.0, 3.0)
 					var bh: float = get_height(bx + ox, bz + oz)
 					bush.position = Vector3(bx + ox, bh, bz + oz)
-					bush.rotation.y = randf() * TAU
-					bush.scale = Vector3.ONE * randf_range(0.8, 1.3)
+					bush.rotation.y = rng.randf() * TAU
+					bush.scale = Vector3.ONE * rng.randf_range(0.8, 1.3)
 					_forest_node.add_child(bush)
 					bushes.append(bush)
 
 			berry_patches.append({
 				"center": Vector3(bx, h, bz),
 				"bushes": bushes,
-				"berries": randi_range(80, 150)
+				"berries": rng.randi_range(80, 150)
 			})
 			break
 
@@ -930,6 +953,10 @@ func _place_deer_zones() -> void:
 	var gs: int = grid_size
 	var zones_per_island: int = 1
 
+	# RNG propio — mismo resultado siempre con el mismo master_seed
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _actual_seed + 777777
+
 	for island in _island_gen.islands:
 		var origin_x: float = island.center.x * float(gs)
 		var origin_z: float = island.center.y * float(gs)
@@ -937,8 +964,8 @@ func _place_deer_zones() -> void:
 
 		for _z in range(zones_per_island):
 			for _a in range(80):
-				var dx: float = randf_range(origin_x - search_range, origin_x + search_range)
-				var dz: float = randf_range(origin_z - search_range, origin_z + search_range)
+				var dx: float = rng.randf_range(origin_x - search_range, origin_x + search_range)
+				var dz: float = rng.randf_range(origin_z - search_range, origin_z + search_range)
 				dx = clampf(dx, 5.0, float(gs) - 5.0)
 				dz = clampf(dz, 5.0, float(gs) - 5.0)
 				var h: float = get_height(dx, dz)

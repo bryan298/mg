@@ -28,7 +28,6 @@ var _scan_timer: float = 0.0
 var _weapon_node: Node3D = null
 var _weapon_id: String = "fists"
 var _armor_id: String = "none"
-var _threat_mgr: Node = null
 var _active_tween: Tween = null
 
 func _init(v: Villager3D, p_rally: Vector3 = Vector3.ZERO,
@@ -37,7 +36,6 @@ func _init(v: Villager3D, p_rally: Vector3 = Vector3.ZERO,
 	rally_point = p_rally if p_rally != Vector3.ZERO else v._camp_pos
 	_weapon_id = p_weapon
 	_armor_id = p_armor
-	_threat_mgr = v.get_node_or_null("/root/Main/ThreatManager")
 
 func get_state_name() -> String:
 	match phase:
@@ -263,24 +261,30 @@ func _do_attack() -> void:
 	var is_crit: bool = randf() < 0.10
 	var damage: float = CombatData.calculate_damage(_weapon_id, target_armor, is_crit)
 	
-	if combat_target.has_method("take_damage"):
-		combat_target.take_damage(damage)
-		if combat_target.has_method("is_alive") and not combat_target.is_alive:
-			combat_target = null
-		elif "is_alive" in combat_target and not combat_target.is_alive:
-			combat_target = null
-	elif combat_target is Villager3D:
-		pass
-	
-	if _weapon_node and is_instance_valid(_weapon_node):
-		if _active_tween and _active_tween.is_valid():
-			_active_tween.kill()
-		_active_tween = villager.create_tween()
-		if _active_tween:
-			_active_tween.tween_property(_weapon_node, "scale",
-				Vector3.ONE * 1.3, ATTACK_ANIM_TIME * 0.3)
-			_active_tween.tween_property(_weapon_node, "scale",
-				Vector3.ONE, ATTACK_ANIM_TIME * 0.7)
+	# Arcos: disparo a distancia con ArrowProjectile real
+	if CombatData.is_ranged(_weapon_id):
+		ArrowShooter.shoot(villager, combat_target, damage, villager)
+	else:
+		# Armas melee: daño directo
+		if combat_target.has_method("take_damage"):
+			combat_target.take_damage(damage)
+			if combat_target.has_method("is_alive") and not combat_target.is_alive:
+				combat_target = null
+			elif "is_alive" in combat_target and not combat_target.is_alive:
+				combat_target = null
+		elif combat_target is Villager3D:
+			pass
+		
+		# Animación del arma melee
+		if _weapon_node and is_instance_valid(_weapon_node):
+			if _active_tween and _active_tween.is_valid():
+				_active_tween.kill()
+			_active_tween = villager.create_tween()
+			if _active_tween:
+				_active_tween.tween_property(_weapon_node, "scale",
+					Vector3.ONE * 1.3, ATTACK_ANIM_TIME * 0.3)
+				_active_tween.tween_property(_weapon_node, "scale",
+					Vector3.ONE, ATTACK_ANIM_TIME * 0.7)
 	
 	if is_crit:
 		var gm = villager._gm
@@ -289,15 +293,9 @@ func _do_attack() -> void:
 				"💥 ¡%s golpe crítico! (%.0f daño)" % [villager.villager_name, damage],
 				"success")
 
+
 func _find_nearest_enemy() -> Node:
-	"""Buscar el enemigo más cercano usando ThreatManager (ESC-E3) o EntityTracker."""
-	if _threat_mgr and _threat_mgr.has_method("get_nearest_threat"):
-		var result = _threat_mgr.get_nearest_threat(villager.global_position, DETECT_RANGE)
-		if result and is_instance_valid(result):
-			if "is_alive" in result and not result.is_alive:
-				return null
-		return result
-	
+	"""Buscar el enemigo más cercano usando EntityTracker."""
 	var tracker = villager._tracker
 	var best: Node = null
 	var best_dist: float = DETECT_RANGE

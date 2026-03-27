@@ -28,14 +28,15 @@ const QUALITY_MAX_DEER: Dictionary = {
 }
 
 const SEASON_MULT: Dictionary = {
-	0: 1.0,    # Primavera — reproducción
-	1: 1.0,    # Verano — abundancia
-	2: 0.75,   # Otoño — migración parcial
-	3: 0.4,    # Invierno — escasez
+	0: 1.2,    # Primavera — reproducción, más crías
+	1: 1.0,    # Verano — estable
+	2: 0.65,   # Otoño — migración parcial
+	3: 0.25,   # Invierno — escasez severa
 }
 
+const MAX_GLOBAL_DEER: int = 20        # tope absoluto de venados vivos
 const SPAWN_RADIUS: float = 25.0       # Radio alrededor del centro de la zona
-const SPAWN_INTERVAL: float = 60.0     # Segundos entre intentos de respawn
+const SPAWN_INTERVAL: float = 120.0    # Segundos entre intentos de respawn
 const CLEANUP_INTERVAL: float = 2.0
 const MAX_POOL_SIZE: int = 8
 
@@ -119,6 +120,10 @@ func _initialize_zones() -> void:
 func _try_spawn_deer_in_zone(zone_idx: int) -> void:
 	"""Spawnea un ciervo dentro del radio de la zona indicada."""
 	if zone_idx < 0 or zone_idx >= _zones.size(): return
+
+	# Tope global: no spawnear si ya hay demasiados venados vivos
+	if deer.size() >= MAX_GLOBAL_DEER: return
+
 	var zone: Dictionary = _zones[zone_idx]
 	var zone_center: Vector3 = zone["center"]
 	var max_deer: int = zone["max_deer"]
@@ -157,13 +162,20 @@ func _try_spawn_deer_in_zone(zone_idx: int) -> void:
 					break
 		if too_close_wolf: continue
 
-		# Determinar tipo
+		# Determinar tipo — en primavera más fawns
+		var season: int = _gm.season if _gm else 1
 		var roll: float = randf()
 		var new_type: String = "buck"
-		if roll < 0.30:
-			new_type = "fawn"
-		elif roll < 0.75:
-			new_type = "doe"
+		if season == 0:  # Primavera: 50% fawn, 35% doe, 15% buck
+			if roll < 0.50:
+				new_type = "fawn"
+			elif roll < 0.85:
+				new_type = "doe"
+		else:  # otras estaciones: 30% fawn, 45% doe, 25% buck
+			if roll < 0.30:
+				new_type = "fawn"
+			elif roll < 0.75:
+				new_type = "doe"
 
 		# Object pooling
 		var d: CharacterBody3D = _get_from_pool(new_type)

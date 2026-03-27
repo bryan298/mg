@@ -254,6 +254,7 @@ func has_ground_resources_nearby() -> bool:
 		var amount: int = child.get_meta("resource_amount", 0)
 		if amount <= 0: continue
 		var pile_type: String = child.get_meta("resource_type", "")
+		if child.get_meta("hunter_only", false) and v.job != "hunter": continue
 		if not _has_storage_space(pile_type): continue
 		if v.global_position.distance_to(child.global_position) <= 5.0:
 			return true
@@ -269,6 +270,7 @@ func has_ground_food_nearby() -> bool:
 		if amount <= 0: continue
 		var pile_type: String = child.get_meta("resource_type", "")
 		if pile_type not in FOOD_TYPES: continue
+		if child.get_meta("hunter_only", false) and v.job != "hunter": continue
 		if not _has_storage_space(pile_type): continue
 		if v.global_position.distance_to(child.global_position) <= 30.0:
 			return true
@@ -289,6 +291,8 @@ func find_nearest_ground_pile() -> Vector3:
 			continue
 		
 		var pile_type: String = child.get_meta("resource_type", "")
+		if child.get_meta("hunter_only", false) and v.job != "hunter": continue
+		
 		if not _has_storage_space(pile_type):
 			continue
 		

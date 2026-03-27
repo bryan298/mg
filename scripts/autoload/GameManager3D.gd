@@ -30,10 +30,10 @@ const VillageDataCls = preload("res://scripts/village/VillageData.gd")
 var player_village: RefCounted = null
 
 var resources: Dictionary = {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0, "water": 0}
-var day: int = 15
+var day: int = 1
 var hour: float = 9.0
 var day_duration: float = 480.0
-var season: Season = Season.AUTUMN
+var season: Season = Season.SPRING
 var _time_acc: float = 0.0
 var population: int = 0
 var max_population: int = 0

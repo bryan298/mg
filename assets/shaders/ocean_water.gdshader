@@ -230,7 +230,7 @@ void fragment() {
 	float is_ocean = mask_data.g;
 	if (is_ocean < 0.5) { discard; }
 	// Discard pixels too close to shore — prevents water invading coast
-	if (sdf_val < 0.018) { discard; }
+	if (sdf_val < 0.012) { discard; }
 
 	METALLIC = metallic; SPECULAR = specular; ROUGHNESS = roughness;
 
@@ -314,6 +314,9 @@ void fragment() {
 	ALBEDO    = mix(ALBEDO, foam_color.rgb, final_foam);
 
 	// ── Final alpha ──────────────────────────────────────────
-	// Combine depth-based and SDF-based fade for clean shore edge
-	ALPHA = mix(shore_alpha * 0.55 + 0.25, 1.0, smoothstep(0.0, 2.5, z_shore));
+	// Near shore: fully opaque to hide underwater terrain mesh artifacts
+	// In deep water: also fully opaque
+	// Only fade at the very edge where water meets land
+	float edge_fade = smoothstep(0.012, 0.06, sdf_val);
+	ALPHA = edge_fade;
 }

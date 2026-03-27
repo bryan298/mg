@@ -11,8 +11,6 @@ var _cached_enemy = null
 var _tower_top_y: float = 4.0
 var _original_y: float = 0.0
 
-const ARROW_SCRIPT = preload("res://scripts/combat/ArrowProjectile.gd")
-
 const SCAN_INTERVAL: float = 2.0
 const DETECTION_RANGE: float = 25.0
 const ATTACK_RANGE: float = 20.0
@@ -210,7 +208,7 @@ func _find_nearest_enemy():
 	return _cached_enemy
 
 func _attack_target(target) -> void:
-	"""Disparar una flecha real hacia el enemigo."""
+	"""Disparar una flecha real hacia el enemigo usando el sistema compartido."""
 	if not is_instance_valid(target): return
 	
 	var tower_pos: Vector3 = villager.workplace_ref.position
@@ -223,16 +221,7 @@ func _attack_target(target) -> void:
 	var target_armor: String = target.get("armor") if "armor" in target else "none"
 	var damage: float = CombatData.calculate_damage("bow", target_armor, randf() < 0.12)
 	
-	var arrow := Node3D.new()
-	arrow.set_script(ARROW_SCRIPT)
-	var main_node = villager.get_node_or_null("/root/Main")
-	if not main_node:
-		main_node = villager.get_tree().current_scene
-	if main_node:
-		main_node.add_child(arrow)
-		arrow.launch(villager.global_position, target, damage)
-	else:
-		arrow.queue_free()
+	ArrowShooter.shoot(villager, target, damage, villager)
 	
 func _create_alert_icon() -> void:
 	"""Crear icono de alerta ⚠️ sobre la torre cuando detecta enemigos."""

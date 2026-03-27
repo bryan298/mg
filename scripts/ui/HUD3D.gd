@@ -63,6 +63,12 @@ var _build_descriptions: Dictionary = {
 	"charcoal_kiln": "Horno de carbón. Convierte leña en carbón (🪵×3 → 🛢×1). Máx 2 trabajadores.",
 	"sawmill": "Aserradero. Convierte leña en tablas (🪵×2 → 🪚×3). Máx 2 trabajadores.",
 	"smelter": "Fundición. Funde hierro crudo con carbón (⚙️×2 + 🛢×1 → 🔩×1). Máx 2.",
+	"smokehouse": "Ahumadero. Ahuma carne cruda con carbón (🥩×2 + 🛢×1 → 🥓×2). Máx 2.",
+	"blacksmith": "Herrería. Forja herramientas (🔩×2 + 🛢×1 → 🔧×1). Máx 2.",
+	"mill": "Molino. Muele grano de trigo en harina (🌾×3 → 🫗×2). Máx 2 trabajadores.",
+	"bakery": "Panadería. Hornea pan con harina (🫗×2 → 🍞×3). Máx 2 trabajadores.",
+	"tannery": "Curtiembre. Curte pieles en cuero (🐾×2 → 🧶×1). Máx 2 trabajadores.",
+	"hunter_hut": "Cabaña del Cazador. Caza ciervos para obtener carne cruda y pieles. Máx 1 cazador.",
 	"barracks": "Cuartel militar. Permite reclutar hasta 6 milicianos.",
 	"watchtower": "Torre de vigilancia. Detección 25u. Activa guardia nocturna.",
 	"palisade": "Empalizada defensiva (80 HP). Los bandidos deben destruirla.",
@@ -298,9 +304,9 @@ func _build_construction_buttons() -> void:
 	
 	var categories: Array = [
 		{"id": "housing", "icon": "🏠", "name": "Vivienda", "types": ["hut", "house", "stone_house"]},
-		{"id": "resources", "icon": "⛏️", "name": "Recursos", "types": ["lumberjack", "miner_hut", "forager", "well"]},
+		{"id": "resources", "icon": "⛏️", "name": "Recursos", "types": ["lumberjack", "miner_hut", "forager", "hunter_hut", "well"]},
 		{"id": "storage", "icon": "📦", "name": "Almacén", "types": ["storehouse", "granary"]},
-		{"id": "production", "icon": "🌾", "name": "Producción", "types": ["farm", "sawmill", "charcoal_kiln", "smelter"]},
+		{"id": "production", "icon": "🌾", "name": "Producción", "types": ["farm", "sawmill", "charcoal_kiln", "smokehouse", "mill", "bakery", "smelter", "blacksmith", "tannery"]},
 		{"id": "defense", "icon": "⚔️", "name": "Defensa", "types": ["barracks", "watchtower", "palisade", "palisade_gate"]},
 		{"id": "infra", "icon": "🛤️", "name": "Vías", "types": ["road"]},
 	]
@@ -410,6 +416,19 @@ func _on_category_pressed(cat_id: String, types: Array) -> void:
 	for child in _category_tray_hbox.get_children():
 		child.queue_free()
 	
+	# Layout dinámico: 1 fila si ≤5 items, 2 filas si >5
+	var count: int = types.size()
+	var cols: int = count if count <= 5 else ceili(count / 2.0)
+	var rows: int = ceili(float(count) / float(cols))
+	# Ajustar tamaño del tray
+	var card_sz: float = 74.0
+	var sep: float = 8.0
+	var margin: float = 28.0
+	var tray_h: float = rows * card_sz + (rows - 1) * sep + margin
+	_category_tray.offset_top = -(tray_h + 90.0)
+	_category_tray.offset_bottom = -90.0
+	_category_tray_hbox.add_theme_constant_override("separation", int(sep))
+	
 	var BD = preload("res://scripts/buildings/BuildingData3D.gd")
 	for btype in types:
 		var data: Dictionary = BD.get_building(btype)
@@ -462,7 +481,7 @@ func _on_category_pressed(cat_id: String, types: Array) -> void:
 		
 		_category_tray_hbox.add_child(card)
 	
-	var tray_width: float = types.size() * 82.0 + 24.0
+	var tray_width: float = cols * card_sz + (cols - 1) * sep + margin
 	_category_tray.offset_left = -tray_width * 0.5
 	_category_tray.offset_right = tray_width * 0.5
 	

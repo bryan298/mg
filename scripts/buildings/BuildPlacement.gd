@@ -28,7 +28,7 @@ var _mat_invalid: StandardMaterial3D
 const MIN_DIST_BUILDINGS: float = 4.0
 const MIN_DIST_WATER: float = 3.0
 const MAX_SLOPE: float = 3.0
-const MAX_BUILD_DIST: float = 45.0
+# MAX_BUILD_DIST eliminado — se puede construir en toda la isla
 const ROTATION_STEP: float = PI / 8.0
 
 var _range_circle: MeshInstance3D = null
@@ -159,7 +159,7 @@ func start_placement(btype: String) -> void:
 	add_child(_ghost)
 	BuildingVisuals.apply_material_to_meshes(_ghost, _mat_valid)
 	
-	_show_range_circle()
+	# _show_range_circle() — desactivado, sin límite de distancia
 	
 	if _gm:
 		_gm.game_notification.emit(
@@ -202,11 +202,7 @@ func _validate_position(pos: Vector3) -> bool:
 		if abs(h - h_center) > MAX_SLOPE:
 			return false
 	
-	if _bm:
-		var camp: Vector3 = _bm.get_camp_pos()
-		var dist_camp: float = Vector2(pos.x, pos.z).distance_to(Vector2(camp.x, camp.z))
-		if dist_camp > MAX_BUILD_DIST:
-			return false
+
 	
 	if _bm:
 		var is_gate: bool = current_type == "palisade_gate"
@@ -389,30 +385,3 @@ func _confirm_placement(pos: Vector3) -> void:
 	
 	placement_confirmed.emit(btype, pos)
 	cancel_placement()
-
-func _show_range_circle() -> void:
-	if _range_circle:
-		_range_circle.queue_free()
-	
-	if not _bm: return
-	var camp_pos: Vector3 = _bm.get_camp_pos()
-	
-	var mesh := TorusMesh.new()
-	mesh.inner_radius = MAX_BUILD_DIST - 0.5
-	mesh.outer_radius = MAX_BUILD_DIST + 0.5
-	mesh.rings = 64
-	mesh.ring_segments = 3
-	
-	_range_circle = MeshInstance3D.new()
-	_range_circle.mesh = mesh
-	_range_circle.name = "RangeCircle"
-	_range_circle.position = Vector3(camp_pos.x, camp_pos.y + 0.3, camp_pos.z)
-	
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.9, 0.75, 0.2, 0.15)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_range_circle.material_override = mat
-	
-	add_child(_range_circle)

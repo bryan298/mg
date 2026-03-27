@@ -4,6 +4,7 @@ var _start_pos: Vector3 = Vector3.ZERO
 var _target_pos: Vector3 = Vector3.ZERO
 var _target_node: Node3D = null
 var _damage: float = 15.0
+var _attacker: Node = null    # quién disparó — se pasa a take_damage()
 var _time: float = 0.0
 var _flight_duration: float = 0.0
 var _arc_height: float = 0.0
@@ -19,10 +20,11 @@ func _ready() -> void:
 	_build_arrow_mesh()
 	_build_trail_particles()
 
-func launch(from: Vector3, target, damage: float) -> void:
+func launch(from: Vector3, target, damage: float, attacker: Node = null) -> void:
 	"""Lanzar la flecha desde 'from' hacia 'target'."""
 	_start_pos = from
 	_damage = damage
+	_attacker = attacker
 	global_position = from
 	
 	if target is Node3D and is_instance_valid(target):
@@ -86,7 +88,13 @@ func _on_impact() -> void:
 	
 	if _target_node and is_instance_valid(_target_node):
 		if _target_node.has_method("take_damage"):
-			_target_node.take_damage(_damage)
+			# Pasar el atacante si take_damage() lo acepta
+			var method_info: Array = _target_node.get_method_list().filter(
+				func(m): return m["name"] == "take_damage")
+			if method_info.size() > 0 and method_info[0].get("args", []).size() >= 2:
+				_target_node.take_damage(_damage, _attacker)
+			else:
+				_target_node.take_damage(_damage)
 	
 	if is_inside_tree():
 		_spawn_impact_effect()

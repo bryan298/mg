@@ -992,6 +992,8 @@ func refresh_villager_panel() -> void:
 		41: "⚔️ ¡En combate!", 42: "🏃 Retirándose",
 		43: "🪜 Subiendo a la torre", 44: "🏹 Vigilando desde la torre",
 		45: "📦 Abasteciendo taller", 46: "🔥 Produciendo",
+		47: "🔍 Rastreando presas", 48: "🚶 Acechando presa", 
+		49: "🏹 Cazando", 50: "📦 Llevando carne",
 	}
 	h.vp_state.text = state_names.get(v.state, "❓ Estado %d" % v.state)
 	

@@ -1,14 +1,19 @@
 class_name HunterState
 extends WorkerState
 
-## Cazador: busca ciervos en la zona de trabajo, los caza y lleva
-## raw_meat a la cabaña. hide también se deposita en la cabaña
-## y luego se transporta al almacén como material.
+## Cazador: busca ciervos en la zona de trabajo, los caza con flechas reales
+## (ArrowProjectile vía ArrowShooter) y recoge el loot del suelo.
+## El daño es progresivo — el deer huye entre flechas y el cazador lo persigue.
 
-const HUNT_DURATION: float  = 5.0   # tiempo de caza al llegar junto al ciervo
-const HUNT_DAMAGE:   float  = 100.0  # daño instantáneo — mata al ciervo
+const HUNT_INTERVAL: float = 4.0    # segundos entre cada flecha disparada
+const HUNT_DAMAGE:   float = 20.0   # daño por flecha (fawn cae en 1, doe en 2, buck en 3)
+const SHOOT_RANGE:   float = 12.0   # distancia máxima para disparar estático
+const ABANDON_RANGE: float = 50.0   # si el deer se aleja más de esto, buscamos otra presa
+const CRITICAL_THIRST: float = 15.0 # umbral de sed para interrumpir la caza
+const CRITICAL_HUNGER: float = 15.0 # umbral de hambre para interrumpir la caza
 
-var _current_deer: CharacterBody3D = null  # referencia al ciervo objetivo
+var _current_deer: CharacterBody3D = null  # referencia al ciervo/lobo objetivo
+var _target_pile: Node3D = null            # referencia a la pila de loot
 
 # --- Overrides de identidad ---
 func _get_resource_key()         -> String: return "raw_meat"
@@ -38,10 +43,34 @@ func _get_storage_deposit_msg(deposited: int) -> String:
 # --- Limpieza al salir ---
 func _worker_exit_cleanup() -> void:
 	_current_deer = null
+	_target_pile = null
 
 # --- Buscar presa (ciervo o lobo) mas cercana en el radio de trabajo ---
 func _search_resource() -> bool:
 	var work_pos: Vector3 = _get_work_center()
+	
+	# 1. Buscar primero loot en el suelo marcado para hunters
+	var piles = villager.get_tree().get_nodes_in_group("resource_piles")
+	var best_pile: Node3D = null
+	var best_pile_dist: float = _get_work_radius() * 2.0
+	for p in piles:
+		if not is_instance_valid(p): continue
+		if p.get_meta("hunter_only", false):
+			var dist: float = p.global_position.distance_to(work_pos)
+			if dist < best_pile_dist:
+				best_pile_dist = dist
+				best_pile = p
+	
+	if best_pile:
+		_target_pile = best_pile
+		_current_deer = null
+		villager._target_pos = best_pile.global_position
+		if villager._world:
+			villager._target_pos.y = villager._world.get_height(
+				villager._target_pos.x, villager._target_pos.z)
+		return true
+
+	# 2. Buscar presas vivas
 	var best_prey: CharacterBody3D = null
 	var best_dist: float = _get_work_radius()
 
@@ -79,57 +108,178 @@ func _search_resource() -> bool:
 
 # --- Validar que el ciervo siga vivo mientras caminamos ---
 func _validate_walk_target() -> bool:
+	if _target_pile:
+		if not is_instance_valid(_target_pile) or _target_pile.get_meta("resource_amount", 0) <= 0:
+			_target_pile = null
+			return false
+		villager._target_pos = _target_pile.global_position
+		return true
+
 	if not is_instance_valid(_current_deer) or not _current_deer.is_alive:
 		_current_deer = null
 		return false
-	# Actualizar posición objetivo en movimiento (ciervo puede moverse)
+	if _prey_too_far():
+		_current_deer = null
+		return false
+	# Actualizar posición objetivo — el deer puede moverse al huir
 	villager._target_pos = _current_deer.global_position
 	return true
 
-# --- Acción de caza: espera HUNT_DURATION y mata al ciervo ---
-func _do_work_action(delta: float) -> Dictionary:
-	villager.mine_timer += delta  # reutilizamos mine_timer del villager
+# --- Verificar si estamos en rango de disparo ---
+func _is_in_attack_range() -> bool:
+	if not is_instance_valid(_current_deer): return false
+	var dist: float = villager.global_position.distance_to(_current_deer.global_position)
+	return dist <= SHOOT_RANGE
 
+# --- Verificar si el deer se ha ido demasiado lejos para seguirlo ---
+func _prey_too_far() -> bool:
+	if not is_instance_valid(_current_deer): return true
+	var dist: float = villager.global_position.distance_to(_current_deer.global_position)
+	return dist > ABANDON_RANGE
+
+# --- Verificar necesidades críticas del hunter ---
+func _has_critical_needs() -> bool:
+	return villager.needs.thirst <= CRITICAL_THIRST or villager.needs.hunger <= CRITICAL_HUNGER
+
+# --- Override _phase_walk para detenerse apenas esté en SHOOT_RANGE ---
+func _phase_walk(delta: float) -> VillagerState:
+	villager._move_toward_target(delta, villager.BASE_SPEED)
+	_walk_timer += delta
+
+	# Timeout de caminata
+	if _walk_timer > _get_walk_timeout():
+		villager.state_timer = 1.0
+		phase = Phase.SEARCH
+		return null
+
+	if _target_pile:
+		if villager._arrived():
+			phase = Phase.ACTION
+			villager.state = _get_action_enum() as Villager3D.State
+	elif is_instance_valid(_current_deer):
+		# Si está cazando, pasar a ACTION tan pronto esté en rango (12m), no al llegar a 0.8m
+		var dist = villager.global_position.distance_to(_current_deer.global_position)
+		if dist <= SHOOT_RANGE:
+			phase = Phase.ACTION
+			villager.state = _get_action_enum() as Villager3D.State
+	else:
+		if villager._arrived():
+			phase = Phase.ACTION
+			villager.state = _get_action_enum() as Villager3D.State
+
+	if not _validate_walk_target():
+		phase = Phase.SEARCH
+
+	return null
+
+# --- Override de _phase_action: manejar persecución cuando el deer huye ---
+func _phase_action(delta: float) -> VillagerState:
+	villager.velocity = Vector3.ZERO  # siempre estático en ACTION
+
+	# Necesidades críticas → interrumpir
+	if _has_critical_needs():
+		_current_deer = null
+		_target_pile = null
+		return IdleState.new(villager)
+
+	# --- MODO RECOLECTAR LOOT ---
+	if _target_pile:
+		if not is_instance_valid(_target_pile) or _target_pile.get_meta("resource_amount", 0) <= 0:
+			_target_pile = null
+			phase = Phase.SEARCH
+			return null
+		
+		# Recogemos la pila entera y verificamos espacio
+		var res: String = _target_pile.get_meta("resource_type", "")
+		var amt: int = _target_pile.get_meta("resource_amount", 0)
+		
+		# Verificamos si podemos cargar todo
+		var total_inv: int = 0
+		for k in villager.inventory.keys(): total_inv += villager.inventory[k]
+		var can_take: int = maxi(villager.max_carry - total_inv, 0)
+		var take: int = mini(amt, can_take)
+		
+		if take > 0:
+			villager.inventory[res] = villager.inventory.get(res, 0) + take
+			amt -= take
+			_target_pile.set_meta("resource_amount", amt)
+			
+			var lbl = _target_pile.get_node_or_null("Label")
+			if lbl and is_instance_valid(lbl):
+				var icon: String = _target_pile.get_meta("pile_icon", "📦")
+				lbl.text = "%s ×%d" % [icon, amt]
+				
+		if amt <= 0:
+			_target_pile.queue_free()
+			_target_pile = null
+		else:
+			# Si no pudimos recoger todo porque nos llenamos, nos desvinculamos de la pila
+			_target_pile = null
+		
+		# Verificamos nuevo total para ver si vamos a casa
+		var new_total_inv: int = 0
+		for k in villager.inventory.keys(): new_total_inv += villager.inventory[k]
+		
+		if new_total_inv >= villager.max_carry:
+			villager._target_pos = _get_hut_pos()
+			phase = Phase.CARRY_TO_HUT
+			villager.state = (_get_return_enum()) as Villager3D.State
+		else:
+			phase = Phase.SEARCH
+			
+		return null
+
+	# --- MODO CAZAR DEER ---
+	# Presa inválida → buscar otra
 	if not is_instance_valid(_current_deer) or not _current_deer.is_alive:
 		_current_deer = null
-		return {"amount": 0}
+		phase = Phase.SEARCH
+		return null
 
-	if villager.mine_timer >= HUNT_DURATION:
+	# Presa demasiado lejos → abandonar
+	if _prey_too_far():
+		_current_deer = null
+		phase = Phase.SEARCH
+		return null
+
+	# Presa fuera de rango de disparo pero no demasiado lejos → perseguir
+	if not _is_in_attack_range():
+		villager._target_pos = _current_deer.global_position
+		phase = Phase.WALK
+		_walk_timer = 0.0
+		villager.state = (_get_walk_enum()) as Villager3D.State
+		return null
+
+	# ── EN RANGO: detenerse y disparar ──
+	villager.mine_timer += delta
+	if villager.mine_timer >= HUNT_INTERVAL:
 		villager.mine_timer = 0.0
 
 		if not is_instance_valid(_current_deer) or not _current_deer.is_alive:
 			_current_deer = null
-			return {"amount": 0}
+			phase = Phase.SEARCH
+			return null
 
-		# Calcular loot segun tipo de presa
+		# Orientar hacia la presa
+		var dir: Vector3 = (_current_deer.global_position - villager.global_position)
+		dir.y = 0
+		if dir.length_squared() > 0.01:
+			villager.rotation.y = atan2(dir.x, dir.z)
+
+		# Disparar flecha real
+		ArrowShooter.shoot(villager, _current_deer, HUNT_DAMAGE, villager)
+
 		var is_wolf: bool = _current_deer.is_in_group("wolves")
-		var meat: int = 1
-		var hide: int = 1
-		if is_wolf:
-			var wolf_type: String = str(_current_deer.get("wolf_type")) if _current_deer.get("wolf_type") != null else ""
-			match wolf_type:
-				"pup":   meat = 1; hide = 1
-				"alpha": meat = 3; hide = 2
-				_:       meat = 2; hide = 1
-		else:
-			var deer_type: String = str(_current_deer.get("deer_type")) if _current_deer.get("deer_type") != null else "doe"
-			match deer_type:
-				"fawn": meat = 1; hide = 1
-				"doe":  meat = 2; hide = 1
-				"buck": meat = 3; hide = 2
-
-		# Matar a la presa (usa sistema nativo de dano)
 		var prey_label: String = "lobo" if is_wolf else "ciervo"
-		_current_deer.take_damage(HUNT_DAMAGE)
-		_current_deer = null
-		notify("[DEBUG] %s caza exitosa — %s eliminado" % [villager.villager_name, prey_label], "success")
+		notify("🏹 %s dispara al %s" % [villager.villager_name, prey_label], "info")
+		villager.gain_skill_xp("hunter", 0.5)
 
-		notify("🏹 %s caza: 🥩x%d + cuero×%d" % [villager.villager_name, meat, hide], "success")
-		villager.gain_skill_xp("hunter", float(meat))
+	return null  # Permanecer en ACTION
 
-		return {"amount": meat, "extras": {"hide": hide}}
-
+# --- Acción base (no se usa — sobreescrita por _phase_action arriba) ---
+func _do_work_action(_delta: float) -> Dictionary:
 	return {}
+
 
 # --- Depósito: raw_meat va al storehouse (no granary) ---
 func _find_storage(pos: Vector3):
