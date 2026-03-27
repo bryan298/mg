@@ -91,12 +91,26 @@ func _build_visual() -> void:
 		var scene_path: String = "res://assets/characters/deer.glb"
 		var packed = load(scene_path) if ResourceLoader.exists(scene_path) else null
 		if packed:
-			_model = packed.instantiate()
-			_model.scale = Vector3.ONE * 0.5
-			add_child(_model)
-			_anim_player = _find_anim_player(_model)
+			# El ciervo .glb que estás usando tiene los ejes intercambiados y su tamaño de exportación es gigantesco
+			# Debemos aislar su arreglo gráfico detrás de un "Pivote".
+			var pivot = Node3D.new()
+			pivot.name = "ModelPivot"
+			add_child(pivot)
+			
+			var inner_model = packed.instantiate()
+			pivot.add_child(inner_model)
+			
+			# 1. Hacerlo mucho más pequeño porque el original supera a los árboles
+			inner_model.scale = Vector3.ONE * 0.1 
+			# 2. Levantar el modelo de su costado aplicando rotación Roll (Z)
+			inner_model.rotation_degrees = Vector3(0, 0, -90)
+			
+			_anim_player = _find_anim_player(inner_model)
 			if _anim_player:
 				_play_anim("Idle")
+			
+			# Engañamos a Deer3D.gd para que piense que _model es el pivote, así la lógica original operará feliz sobre el pivote
+			_model = pivot
 		else:
 			# Fallback: cubo marrón si no carga el .glb
 			_model = Node3D.new()

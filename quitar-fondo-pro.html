@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quitar Fondo PRO — Gratis</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, sans-serif;
+    background: #f0ede6;
+    color: #0a0a0f;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem 3rem;
+  }
+  header {
+    width: 100%; max-width: 920px;
+    margin-bottom: 1.8rem;
+    padding-bottom: 1rem;
+    border-bottom: 2.5px solid #0a0a0f;
+    display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap;
+  }
+  header h1 { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; }
+  header h1 span { color: #ff3f00; }
+  .badge {
+    background: #ff3f00; color: white;
+    font-size: 11px; font-weight: 700; padding: 3px 10px;
+    border-radius: 50px; letter-spacing: 0.05em;
+  }
+  header p { font-size: 0.82rem; color: #666; width: 100%; margin-top: -6px; }
+
+  main { width: 100%; max-width: 920px; }
+
+  /* DROP ZONE */
+  #dropzone {
+    border: 2.5px dashed #c8c0b0; border-radius: 16px; padding: 3rem 2rem;
+    text-align: center; cursor: pointer; background: white; transition: all 0.2s;
+  }
+  #dropzone.hover { border-color: #ff3f00; background: #fff9f7; }
+  #dropzone input { display: none; }
+  #dropzone h2 { font-size: 1.2rem; font-weight: 700; margin-bottom: 6px; }
+  #dropzone p { font-size: 0.84rem; color: #888; }
+  .upload-btn {
+    display: inline-block; margin-top: 14px; padding: 10px 24px;
+    background: #0a0a0f; color: #f5f2ec; border-radius: 50px;
+    font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: background 0.2s;
+  }
+  .upload-btn:hover { background: #ff3f00; }
+
+  /* WORKSPACE */
+  #workspace { display: none; }
+
+  .section-title {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: #888; margin-bottom: 8px; margin-top: 20px;
+  }
+
+  /* METHOD TABS */
+  .method-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .method-btn {
+    padding: 7px 16px; border-radius: 8px; font-size: 13px;
+    border: 1.5px solid #c8c0b0; background: white; cursor: pointer; transition: all 0.15s;
+  }
+  .method-btn.active { background: #e6f1fb; color: #185fa5; border-color: #85b7eb; font-weight: 600; }
+
+  /* AUTO BUTTON */
+  .auto-btn {
+    padding: 9px 20px; border-radius: 50px; font-size: 13px; font-weight: 700;
+    background: linear-gradient(135deg, #ff3f00, #ff8c00); color: white;
+    border: none; cursor: pointer; transition: transform 0.15s, opacity 0.2s;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .auto-btn:hover { transform: scale(1.04); }
+  .auto-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  .controls { background: #f0ece4; border-radius: 12px; padding: 14px 16px; margin-top: 10px; }
+  .control-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .control-row:last-child { margin-bottom: 0; }
+  .control-row label { font-size: 13px; color: #555; min-width: 130px; }
+  .control-row input[type=range] { flex: 1; accent-color: #ff3f00; }
+  .control-row span.val { font-size: 13px; font-weight: 600; min-width: 38px; }
+  .color-swatch { width: 30px; height: 30px; border-radius: 6px; border: 1.5px solid #c8c0b0; flex-shrink: 0; }
+  .tip { font-size: 12px; color: #888; margin-top: 6px; line-height: 1.5; }
+
+  /* SHADOW CONTROLS */
+  .shadow-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  @media(max-width:480px){ .shadow-row { grid-template-columns: 1fr; } }
+
+  /* PREVIEW TOGGLE */
+  .preview-btns { display: flex; gap: 6px; }
+  .prev-btn {
+    padding: 5px 14px; border-radius: 6px; font-size: 12px;
+    border: 1.5px solid #c8c0b0; background: white; cursor: pointer; transition: all 0.15s;
+  }
+  .prev-btn.active { background: #0a0a0f; color: white; border-color: #0a0a0f; }
+
+  /* PANELS */
+  .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
+  @media(max-width: 560px) { .panels { grid-template-columns: 1fr; } }
+  .panel { border: 1.5px solid #e8e3d9; border-radius: 12px; overflow: hidden; background: white; }
+  .panel-label {
+    padding: 7px 12px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
+    text-transform: uppercase; color: #888; border-bottom: 1px solid #e8e3d9;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .panel-body {
+    min-height: 230px; display: flex; align-items: center; justify-content: center;
+    transition: background 0.3s;
+  }
+  .panel-body.checker {
+    background: repeating-conic-gradient(#e0ddd6 0% 25%, white 0% 50%) 0 0 / 18px 18px;
+  }
+  .panel-body.bg-white { background: #ffffff; }
+  .panel-body.bg-black { background: #111111; }
+  .panel-body canvas { max-width: 100%; max-height: 290px; object-fit: contain; display: block; }
+
+  /* STATUS */
+  #status {
+    font-size: 13px; color: #555; margin: 10px 0 6px; min-height: 20px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .spinner {
+    width: 14px; height: 14px; border: 2px solid #ddd; border-top-color: #ff3f00;
+    border-radius: 50%; animation: spin 0.7s linear infinite; flex-shrink: 0; display: none;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #pick-hint { font-size: 12px; color: #185fa5; margin: 4px 0; display: none; }
+
+  /* ACTIONS */
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+  .btn { padding: 9px 22px; border-radius: 50px; font-size: 13px; font-weight: 700; cursor: pointer; border: none; transition: transform 0.15s, opacity 0.2s; }
+  .btn:hover { transform: scale(1.03); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .btn-primary { background: #ff3f00; color: white; }
+  .btn-dark { background: #0a0a0f; color: #f5f2ec; }
+  .btn-ghost { background: white; color: #0a0a0f; border: 1.5px solid #e8e3d9; }
+
+  /* INFO CARDS */
+  .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 2rem; }
+  .info-card { background: white; border-radius: 10px; padding: 1rem; border: 1px solid #e8e3d9; }
+  .info-card h3 { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+  .info-card p { font-size: 12px; color: #777; line-height: 1.6; }
+  .info-card .icon { font-size: 1.4rem; margin-bottom: 6px; }
+
+  footer { margin-top: 2rem; font-size: 0.75rem; color: #aaa; text-align: center; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Quitar<span>Fondo</span></h1>
+  <span class="badge">PRO</span>
+  <p>Auto-detección · Mejora de calidad · Sombras · Vista previa · 100% gratis · Sin subir datos</p>
+</header>
+
+<main>
+  <!-- DROP ZONE -->
+  <div id="dropzone">
+    <input type="file" id="file-input" accept="image/*">
+    <div style="font-size:2.5rem;margin-bottom:8px;">🖼️</div>
+    <h2>Arrastra tu imagen aquí</h2>
+    <p>JPG, PNG, WEBP — hasta 15 MB</p>
+    <label class="upload-btn" for="file-input">Elegir imagen</label>
+  </div>
+
+  <!-- WORKSPACE -->
+  <div id="workspace">
+
+    <!-- AUTO BUTTON -->
+    <div class="section-title">Detección automática</div>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <button class="auto-btn" id="btn-auto">✨ Auto-detectar y aplicar</button>
+      <span style="font-size:12px;color:#888;">Analiza las 4 esquinas y elige el mejor método</span>
+    </div>
+
+    <!-- METHOD -->
+    <div class="section-title" style="margin-top:18px;">Método manual</div>
+    <div class="method-btns">
+      <button class="method-btn active" data-method="color">🎨 Por color</button>
+      <button class="method-btn" data-method="flood">🌊 Flood fill</button>
+      <button class="method-btn" data-method="luma">☀️ Luminosidad</button>
+    </div>
+
+    <div class="controls" id="ctrl-color">
+      <div class="control-row">
+        <label>Color del fondo</label>
+        <div class="color-swatch" id="target-swatch" style="background:#ffffff;"></div>
+        <button id="btn-pick" style="padding:5px 12px;border-radius:6px;border:1px solid #c8c0b0;background:white;cursor:pointer;font-size:12px;">📍 Elegir del canvas</button>
+      </div>
+      <div class="control-row">
+        <label>Tolerancia</label>
+        <input type="range" id="tolerance" min="5" max="130" value="35" step="1">
+        <span class="val" id="tol-val">35</span>
+      </div>
+      <div class="control-row">
+        <label>Suavizar bordes</label>
+        <input type="range" id="feather" min="0" max="25" value="5" step="1">
+        <span class="val" id="feat-val">5</span>
+      </div>
+    </div>
+
+    <div class="controls" id="ctrl-flood" style="display:none">
+      <div class="control-row">
+        <label>Tolerancia</label>
+        <input type="range" id="flood-tol" min="5" max="100" value="30" step="1">
+        <span class="val" id="ftol-val">30</span>
+      </div>
+      <p class="tip">Elimina píxeles conectados desde los 4 bordes. Ideal para fondos continuos aunque tengan variaciones de tono.</p>
+    </div>
+
+    <div class="controls" id="ctrl-luma" style="display:none">
+      <div class="control-row">
+        <label>Umbral de brillo</label>
+        <input type="range" id="luma-min" min="0" max="255" value="210" step="1">
+        <span class="val" id="lmin-val">210</span>
+      </div>
+      <div class="control-row">
+        <label>Fondo oscuro</label>
+        <input type="checkbox" id="luma-inv" style="width:18px;height:18px;accent-color:#ff3f00;">
+      </div>
+      <p class="tip">Elimina según brillo. Perfecto para fondos blancos o negros puros.</p>
+    </div>
+
+    <!-- QUALITY -->
+    <div class="section-title">Mejora de calidad</div>
+    <div class="controls">
+      <div class="control-row">
+        <label>Erosión de halo</label>
+        <input type="range" id="erode" min="0" max="8" value="1" step="1">
+        <span class="val" id="erode-val">1</span>
+      </div>
+      <div class="control-row">
+        <label>Expandir objeto</label>
+        <input type="range" id="dilate" min="0" max="6" value="0" step="1">
+        <span class="val" id="dilate-val">0</span>
+      </div>
+      <p class="tip">Erosión elimina el "borde fantasma" de color que queda alrededor del objeto. Expandir recupera bordes perdidos.</p>
+    </div>
+
+    <!-- SHADOW -->
+    <div class="section-title">Agregar sombra</div>
+    <div class="controls">
+      <div class="control-row">
+        <label>Activar sombra</label>
+        <input type="checkbox" id="shadow-on" style="width:18px;height:18px;accent-color:#ff3f00;">
+      </div>
+      <div id="shadow-opts" style="display:none">
+        <div class="shadow-row">
+          <div class="control-row" style="margin-bottom:0">
+            <label>Desplazamiento X</label>
+            <input type="range" id="sh-x" min="-40" max="40" value="8" step="1">
+            <span class="val" id="shx-val">8</span>
+          </div>
+          <div class="control-row" style="margin-bottom:0">
+            <label>Desplazamiento Y</label>
+            <input type="range" id="sh-y" min="-40" max="40" value="12" step="1">
+            <span class="val" id="shy-val">12</span>
+          </div>
+        </div>
+        <div style="height:10px"></div>
+        <div class="shadow-row">
+          <div class="control-row" style="margin-bottom:0">
+            <label>Difusión (blur)</label>
+            <input type="range" id="sh-blur" min="0" max="40" value="12" step="1">
+            <span class="val" id="shb-val">12</span>
+          </div>
+          <div class="control-row" style="margin-bottom:0">
+            <label>Opacidad</label>
+            <input type="range" id="sh-opacity" min="5" max="100" value="50" step="1">
+            <span class="val" id="sho-val">50</span>%
+          </div>
+        </div>
+        <div style="height:10px"></div>
+        <div class="control-row" style="margin-bottom:0">
+          <label>Color sombra</label>
+          <input type="color" id="sh-color" value="#000000" style="width:36px;height:28px;border:1px solid #c8c0b0;border-radius:6px;cursor:pointer;padding:2px;">
+        </div>
+      </div>
+    </div>
+
+    <!-- PREVIEW -->
+    <div class="section-title" style="margin-top:18px;">Vista previa del resultado</div>
+    <div class="preview-btns">
+      <button class="prev-btn active" data-bg="checker">Cuadriculado</button>
+      <button class="prev-btn" data-bg="bg-white">⬜ Blanco</button>
+      <button class="prev-btn" data-bg="bg-black">⬛ Negro</button>
+    </div>
+
+    <div id="pick-hint">📍 Haz clic sobre la imagen original para seleccionar el color del fondo</div>
+    <div id="status"><div class="spinner" id="spinner"></div><span id="status-text">Imagen cargada. Presiona "Auto-detectar" o ajusta manualmente.</span></div>
+
+    <div class="panels">
+      <div class="panel">
+        <div class="panel-label">
+          <span>Original</span>
+          <span id="img-size" style="font-weight:400;font-size:10px;"></span>
+        </div>
+        <div class="panel-body checker" id="src-body"><canvas id="src-canvas" style="cursor:crosshair;"></canvas></div>
+      </div>
+      <div class="panel">
+        <div class="panel-label"><span>Sin fondo</span></div>
+        <div class="panel-body checker" id="out-body"><canvas id="out-canvas"></canvas></div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-primary" id="btn-apply">⚡ Aplicar</button>
+      <button class="btn btn-dark" id="btn-download" disabled>⬇ Descargar PNG</button>
+      <button class="btn btn-ghost" id="btn-new">Nueva imagen</button>
+    </div>
+  </div>
+
+  <!-- INFO CARDS -->
+  <div class="info-grid">
+    <div class="info-card">
+      <div class="icon">⬜</div>
+      <h3>Fondo blanco</h3>
+      <p>Ideal para productos coloridos, ropa, logos. El color del objeto se ve natural sin contaminación.</p>
+    </div>
+    <div class="info-card">
+      <div class="icon">⬛</div>
+      <h3>Fondo negro</h3>
+      <p>Mejor para objetos brillantes, metálicos, joyas o productos con luz. Preserva los brillos mejor.</p>
+    </div>
+    <div class="info-card">
+      <div class="icon">🟩</div>
+      <h3>Fondo verde/azul</h3>
+      <p>El más preciso de todos. Ningún tono de piel humana lo confunde. Chroma key profesional.</p>
+    </div>
+    <div class="info-card">
+      <div class="icon">✨</div>
+      <h3>Erosión de halo</h3>
+      <p>Cuando quitas el fondo queda un borde del color original. La erosión lo elimina para bordes limpios.</p>
+    </div>
+  </div>
+</main>
+
+<footer>Funciona 100% en tu navegador · No se sube ningún dato · Creado con Claude</footer>
+
+<script>
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('file-input');
+const workspace = document.getElementById('workspace');
+const srcCanvas = document.getElementById('src-canvas');
+const outCanvas = document.getElementById('out-canvas');
+const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+const octx = outCanvas.getContext('2d');
+const statusText = document.getElementById('status-text');
+const spinner = document.getElementById('spinner');
+const swatch = document.getElementById('target-swatch');
+const pickHint = document.getElementById('pick-hint');
+const btnDownload = document.getElementById('btn-download');
+const outBody = document.getElementById('out-body');
+
+let targetColor = [255, 255, 255];
+let picking = false;
+let method = 'color';
+let imgW = 0, imgH = 0;
+
+// ── Drag & Drop ──
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('hover'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('hover'));
+dropzone.addEventListener('drop', e => { e.preventDefault(); dropzone.classList.remove('hover'); loadFile(e.dataTransfer.files[0]); });
+fileInput.addEventListener('change', () => loadFile(fileInput.files[0]));
+
+function loadFile(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  if (file.size > 15 * 1024 * 1024) { alert('La imagen supera 15 MB.'); return; }
+  const img = new Image();
+  img.onload = () => {
+    imgW = img.width; imgH = img.height;
+    srcCanvas.width = imgW; srcCanvas.height = imgH;
+    outCanvas.width = imgW; outCanvas.height = imgH;
+    sctx.drawImage(img, 0, 0);
+    autoPickCorner();
+    document.getElementById('img-size').textContent = `${imgW}×${imgH}`;
+    dropzone.style.display = 'none';
+    workspace.style.display = 'block';
+    setStatus('Imagen cargada. Presiona "Auto-detectar" o ajusta manualmente.');
+    btnDownload.disabled = true;
+    octx.clearRect(0, 0, imgW, imgH);
+  };
+  const reader = new FileReader();
+  reader.onload = e => img.src = e.target.result;
+  reader.readAsDataURL(file);
+}
+
+function autoPickCorner() {
+  // Sample 4 corners and pick most common
+  const corners = [
+    sctx.getImageData(0, 0, 1, 1).data,
+    sctx.getImageData(imgW-1, 0, 1, 1).data,
+    sctx.getImageData(0, imgH-1, 1, 1).data,
+    sctx.getImageData(imgW-1, imgH-1, 1, 1).data,
+  ];
+  // Average corners (simple approach)
+  const avg = corners.reduce((a, c) => [a[0]+c[0], a[1]+c[1], a[2]+c[2]], [0,0,0]);
+  targetColor = avg.map(v => Math.round(v / corners.length));
+  swatch.style.background = `rgb(${targetColor.join(',')})`;
+}
+
+// ── Sliders ──
+function bindSlider(id, outId) {
+  document.getElementById(id).addEventListener('input', function() {
+    document.getElementById(outId).textContent = this.value;
+  });
+}
+bindSlider('tolerance','tol-val');
+bindSlider('feather','feat-val');
+bindSlider('flood-tol','ftol-val');
+bindSlider('luma-min','lmin-val');
+bindSlider('erode','erode-val');
+bindSlider('dilate','dilate-val');
+bindSlider('sh-x','shx-val');
+bindSlider('sh-y','shy-val');
+bindSlider('sh-blur','shb-val');
+bindSlider('sh-opacity','sho-val');
+
+// ── Shadow toggle ──
+document.getElementById('shadow-on').addEventListener('change', function() {
+  document.getElementById('shadow-opts').style.display = this.checked ? '' : 'none';
+});
+
+// ── Method tabs ──
+document.querySelectorAll('.method-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.method-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    method = b.dataset.method;
+    document.getElementById('ctrl-color').style.display = method === 'color' ? '' : 'none';
+    document.getElementById('ctrl-flood').style.display = method === 'flood' ? '' : 'none';
+    document.getElementById('ctrl-luma').style.display = method === 'luma' ? '' : 'none';
+  });
+});
+
+// ── Preview bg toggle ──
+document.querySelectorAll('.prev-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.prev-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    const bg = b.dataset.bg;
+    outBody.className = 'panel-body ' + bg;
+  });
+});
+
+// ── Color picker ──
+document.getElementById('btn-pick').addEventListener('click', () => {
+  picking = true;
+  pickHint.style.display = 'block';
+});
+srcCanvas.addEventListener('click', e => {
+  if (!picking) return;
+  const rect = srcCanvas.getBoundingClientRect();
+  const scaleX = imgW / rect.width, scaleY = imgH / rect.height;
+  const x = Math.floor((e.clientX - rect.left) * scaleX);
+  const y = Math.floor((e.clientY - rect.top) * scaleY);
+  const px = sctx.getImageData(x, y, 1, 1).data;
+  targetColor = [px[0], px[1], px[2]];
+  swatch.style.background = `rgb(${targetColor.join(',')})`;
+  picking = false;
+  pickHint.style.display = 'none';
+  setStatus(`Color seleccionado: rgb(${targetColor.join(', ')})`);
+});
+
+// ── AUTO DETECT ──
+document.getElementById('btn-auto').addEventListener('click', () => {
+  if (!imgW) return;
+  autoPickCorner();
+
+  // Analyze corner colors to pick best method
+  const corners = [
+    sctx.getImageData(0, 0, 1, 1).data,
+    sctx.getImageData(imgW-1, 0, 1, 1).data,
+    sctx.getImageData(0, imgH-1, 1, 1).data,
+    sctx.getImageData(imgW-1, imgH-1, 1, 1).data,
+  ];
+
+  // Check if corners are all similar (solid background)
+  function dist(a, b) { return Math.sqrt((a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2); }
+  const maxCornerDist = Math.max(dist(corners[0],corners[1]), dist(corners[0],corners[2]), dist(corners[0],corners[3]));
+  const luma = c => 0.299*c[0] + 0.587*c[1] + 0.114*c[2];
+  const avgLuma = corners.reduce((s,c) => s + luma(c), 0) / 4;
+
+  // Set tolerance automatically based on corner variance
+  const autoTol = Math.max(25, Math.min(70, Math.round(maxCornerDist * 1.5)));
+
+  if (avgLuma > 220) {
+    // Very bright background → luma mode
+    document.querySelectorAll('.method-btn').forEach(x => x.classList.remove('active'));
+    document.querySelector('[data-method="luma"]').classList.add('active');
+    method = 'luma';
+    document.getElementById('ctrl-color').style.display = 'none';
+    document.getElementById('ctrl-flood').style.display = 'none';
+    document.getElementById('ctrl-luma').style.display = '';
+    document.getElementById('luma-min').value = 200;
+    document.getElementById('lmin-val').textContent = 200;
+    document.getElementById('luma-inv').checked = false;
+    setStatus(`Auto: fondo muy claro → modo Luminosidad (tol automática)`);
+  } else if (avgLuma < 35) {
+    // Very dark
+    document.querySelectorAll('.method-btn').forEach(x => x.classList.remove('active'));
+    document.querySelector('[data-method="luma"]').classList.add('active');
+    method = 'luma';
+    document.getElementById('ctrl-color').style.display = 'none';
+    document.getElementById('ctrl-flood').style.display = 'none';
+    document.getElementById('ctrl-luma').style.display = '';
+    document.getElementById('luma-min').value = 30;
+    document.getElementById('lmin-val').textContent = 30;
+    document.getElementById('luma-inv').checked = true;
+    setStatus(`Auto: fondo muy oscuro → modo Luminosidad invertido`);
+  } else if (maxCornerDist < 30) {
+    // Solid color background → flood fill
+    document.querySelectorAll('.method-btn').forEach(x => x.classList.remove('active'));
+    document.querySelector('[data-method="flood"]').classList.add('active');
+    method = 'flood';
+    document.getElementById('ctrl-color').style.display = 'none';
+    document.getElementById('ctrl-flood').style.display = '';
+    document.getElementById('ctrl-luma').style.display = 'none';
+    document.getElementById('flood-tol').value = autoTol;
+    document.getElementById('ftol-val').textContent = autoTol;
+    setStatus(`Auto: fondo sólido → Flood fill, tolerancia ${autoTol}`);
+  } else {
+    // Varied → color mode
+    document.querySelectorAll('.method-btn').forEach(x => x.classList.remove('active'));
+    document.querySelector('[data-method="color"]').classList.add('active');
+    method = 'color';
+    document.getElementById('ctrl-color').style.display = '';
+    document.getElementById('ctrl-flood').style.display = 'none';
+    document.getElementById('ctrl-luma').style.display = 'none';
+    document.getElementById('tolerance').value = autoTol;
+    document.getElementById('tol-val').textContent = autoTol;
+    setStatus(`Auto: fondo variado → Por color, tolerancia ${autoTol}`);
+  }
+
+  // Apply immediately
+  applyEffect();
+});
+
+document.getElementById('btn-apply').addEventListener('click', applyEffect);
+
+// ── CORE PROCESSING ──
+function colorDist(r1,g1,b1,r2,g2,b2){
+  const dr=r1-r2,dg=g1-g2,db=b1-b2;
+  return Math.sqrt(dr*dr+dg*dg+db*db);
+}
+
+function applyEffect() {
+  setStatus('Procesando…', true);
+  btnDownload.disabled = true;
+  setTimeout(() => {
+    // Step 1: Remove background
+    const src = sctx.getImageData(0, 0, imgW, imgH);
+    const data = src.data;
+    const alphas = new Float32Array(imgW * imgH); // 0=transparent, 1=opaque
+
+    if (method === 'color') {
+      const tol = parseInt(document.getElementById('tolerance').value);
+      const feather = parseInt(document.getElementById('feather').value);
+      const [tr,tg,tb] = targetColor;
+      for (let i = 0; i < imgW*imgH; i++) {
+        const di = i*4;
+        const dist = colorDist(data[di],data[di+1],data[di+2],tr,tg,tb);
+        if (dist <= tol) alphas[i] = 0;
+        else if (feather > 0 && dist <= tol + feather) alphas[i] = (dist - tol) / feather;
+        else alphas[i] = 1;
+      }
+    } else if (method === 'flood') {
+      const tol = parseInt(document.getElementById('flood-tol').value);
+      const visited = new Uint8Array(imgW * imgH);
+      const cr=data[0],cg=data[1],cb=data[2];
+      const queue = [];
+      function enqF(x,y){
+        if(x<0||x>=imgW||y<0||y>=imgH)return;
+        const idx=y*imgW+x; if(visited[idx])return;
+        visited[idx]=1;
+        const di=idx*4;
+        if(colorDist(data[di],data[di+1],data[di+2],cr,cg,cb)<=tol){ alphas[idx]=0; queue.push(x,y); }
+        else alphas[idx]=1;
+      }
+      // Fill all unvisited as opaque first
+      alphas.fill(1);
+      for(let x=0;x<imgW;x++){enqF(x,0);enqF(x,imgH-1);}
+      for(let y=0;y<imgH;y++){enqF(0,y);enqF(imgW-1,y);}
+      let qi=0;
+      while(qi<queue.length){
+        const x=queue[qi++],y=queue[qi++];
+        enqF(x+1,y);enqF(x-1,y);enqF(x,y+1);enqF(x,y-1);
+      }
+    } else {
+      const threshold = parseInt(document.getElementById('luma-min').value);
+      const inv = document.getElementById('luma-inv').checked;
+      for(let i=0;i<imgW*imgH;i++){
+        const di=i*4;
+        const luma=0.299*data[di]+0.587*data[di+1]+0.114*data[di+2];
+        alphas[i] = (inv ? luma<=threshold : luma>=threshold) ? 0 : 1;
+      }
+    }
+
+    // Step 2: Erode (remove halo)
+    const erodeR = parseInt(document.getElementById('erode').value);
+    if (erodeR > 0) {
+      const orig = alphas.slice();
+      for(let y=0;y<imgH;y++) for(let x=0;x<imgW;x++){
+        const i=y*imgW+x;
+        if(orig[i]===0) continue;
+        // Check if any neighbor within radius is transparent
+        let hasTransparentNeighbor=false;
+        outer: for(let dy=-erodeR;dy<=erodeR;dy++) for(let dx=-erodeR;dx<=erodeR;dx++){
+          if(dx*dx+dy*dy>erodeR*erodeR)continue;
+          const nx=x+dx,ny=y+dy;
+          if(nx<0||nx>=imgW||ny<0||ny>=imgH||orig[ny*imgW+nx]===0){hasTransparentNeighbor=true;break outer;}
+        }
+        if(hasTransparentNeighbor) alphas[i]=Math.max(0,orig[i]-0.6);
+      }
+    }
+
+    // Step 3: Dilate (recover edges)
+    const dilateR = parseInt(document.getElementById('dilate').value);
+    if (dilateR > 0) {
+      const orig2 = alphas.slice();
+      for(let y=0;y<imgH;y++) for(let x=0;x<imgW;x++){
+        const i=y*imgW+x;
+        if(orig2[i]>0.5) continue;
+        let maxNeighbor=0;
+        for(let dy=-dilateR;dy<=dilateR;dy++) for(let dx=-dilateR;dx<=dilateR;dx++){
+          if(dx*dx+dy*dy>dilateR*dilateR)continue;
+          const nx=x+dx,ny=y+dy;
+          if(nx>=0&&nx<imgW&&ny>=0&&ny<imgH) maxNeighbor=Math.max(maxNeighbor,orig2[ny*imgW+nx]);
+        }
+        alphas[i]=Math.min(1,alphas[i]+maxNeighbor*0.7);
+      }
+    }
+
+    // Step 4: Build output image
+    // If shadow, add extra canvas with padding
+    const shadowOn = document.getElementById('shadow-on').checked;
+    const shX = parseInt(document.getElementById('sh-x').value);
+    const shY = parseInt(document.getElementById('sh-y').value);
+    const shBlur = parseInt(document.getElementById('sh-blur').value);
+    const shOpacity = parseInt(document.getElementById('sh-opacity').value) / 100;
+    const shColor = document.getElementById('sh-color').value;
+
+    // Parse shadow color
+    function hexToRgb(hex){ const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16); return [r,g,b]; }
+
+    const pad = shadowOn ? shBlur + Math.max(Math.abs(shX), Math.abs(shY)) + 10 : 0;
+    const outW = imgW + pad*2;
+    const outH = imgH + pad*2;
+
+    outCanvas.width = outW;
+    outCanvas.height = outH;
+    octx.clearRect(0, 0, outW, outH);
+
+    // Build rgba image data for the cutout
+    const cutout = octx.createImageData(outW, outH);
+    const cd = cutout.data;
+
+    for(let y=0;y<imgH;y++) for(let x=0;x<imgW;x++){
+      const si=(y*imgW+x);
+      const di=((y+pad)*outW+(x+pad))*4;
+      const a=alphas[si];
+      cd[di]=data[si*4]; cd[di+1]=data[si*4+1]; cd[di+2]=data[si*4+2];
+      cd[di+3]=Math.round(a*255);
+    }
+
+    if (shadowOn) {
+      // Draw shadow: offset + blur
+      const tmpC = document.createElement('canvas');
+      tmpC.width=outW; tmpC.height=outH;
+      const tctx=tmpC.getContext('2d');
+      // Draw alpha mask offset
+      const maskImg = octx.createImageData(outW, outH);
+      const md=maskImg.data;
+      const [sr,sg,sb]=hexToRgb(shColor);
+      for(let y=0;y<imgH;y++) for(let x=0;x<imgW;x++){
+        const a=alphas[y*imgW+x];
+        const dy2=y+pad+shY, dx2=x+pad+shX;
+        if(dy2<0||dy2>=outH||dx2<0||dx2>=outW)continue;
+        const di2=(dy2*outW+dx2)*4;
+        if(md[di2+3]<Math.round(a*255*shOpacity)){
+          md[di2]=sr; md[di2+1]=sg; md[di2+2]=sb; md[di2+3]=Math.round(a*255*shOpacity);
+        }
+      }
+      tctx.putImageData(maskImg,0,0);
+      // Blur the shadow
+      octx.filter = `blur(${shBlur}px)`;
+      octx.drawImage(tmpC,0,0);
+      octx.filter='none';
+    }
+
+    // Composite cutout on top
+    octx.putImageData(cutout, 0, 0);
+
+    setStatus('✅ Listo. Descarga tu PNG con fondo transparente.');
+    btnDownload.disabled = false;
+  }, 30);
+}
+
+// ── Download ──
+document.getElementById('btn-download').addEventListener('click', () => {
+  const link = document.createElement('a');
+  link.download = 'sin-fondo.png';
+  link.href = outCanvas.toDataURL('image/png');
+  link.click();
+});
+
+// ── New image ──
+document.getElementById('btn-new').addEventListener('click', () => {
+  dropzone.style.display=''; workspace.style.display='none';
+  fileInput.value=''; btnDownload.disabled=true;
+  octx.clearRect(0,0,outCanvas.width,outCanvas.height);
+  sctx.clearRect(0,0,srcCanvas.width,srcCanvas.height);
+  setStatus('');
+});
+
+function setStatus(msg, loading=false) {
+  statusText.textContent = msg;
+  spinner.style.display = loading ? 'inline-block' : 'none';
+}
+</script>
+</body>
+</html>
