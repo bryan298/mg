@@ -100,13 +100,21 @@ func _build_visual() -> void:
 			var inner_model = packed.instantiate()
 			pivot.add_child(inner_model)
 			
-			# 1. Hacerlo mucho más pequeño porque el original supera a los árboles
-			inner_model.scale = Vector3.ONE * 0.1 
-			# 2. Levantar el modelo de su costado aplicando rotación Roll (Z)
-			inner_model.rotation_degrees = Vector3(0, 0, -90)
+			# Escala del modelo re-exportado desde Blender
+			inner_model.scale = Vector3.ONE * 0.5
 			
 			_anim_player = _find_anim_player(inner_model)
 			if _anim_player:
+				# Configurar animaciones para loop
+				for lib_name in _anim_player.get_animation_library_list():
+					var lib: AnimationLibrary = _anim_player.get_animation_library(lib_name)
+					if lib:
+						for anim_name in lib.get_animation_list():
+							var anim: Animation = lib.get_animation(anim_name)
+							if anim_name in ["Walk", "Run", "Bark"]:
+								anim.loop_mode = Animation.LOOP_LINEAR
+							else:
+								anim.loop_mode = Animation.LOOP_NONE
 				_play_anim("Idle")
 			
 			# Engañamos a Deer3D.gd para que piense que _model es el pivote, así la lógica original operará feliz sobre el pivote
@@ -149,10 +157,10 @@ func _find_anim_player(node: Node) -> AnimationPlayer:
 func _play_anim(anim_name: String) -> void:
 	if not _anim_player: return
 	
-	# Mapeo de nombres si el GLB usa español (ej: comer, caminar, morir)
+	# Mapeo de nombres de animación del modelo
 	var dict: Dictionary = {
-		"Idle": ["idle", "reposo", "comer", "eat"],
-		"Eat": ["eat", "comer", "pastar"],
+		"Idle": ["idle", "bark", "reposo", "comer", "eat"],
+		"Eat": ["eat", "comer", "pastar", "bark"],
 		"Walk": ["walk", "caminar", "andar"],
 		"Run": ["run", "correr", "caminar"],
 		"Death": ["death", "die", "morir", "muerte"]
