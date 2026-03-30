@@ -28,6 +28,14 @@ var _has_water: bool = false
 var _carrying_food_type: String = "vegetable"
 var _farm_mgr: Node = null
 
+func _flog(msg: String) -> void:
+	if not villager.AI_DEBUG: return
+	var phase_name: String = Phase.keys()[phase] if phase < Phase.size() else "?"
+	var food_inv: int = villager.inventory.get("food", 0)
+	var hut_food: int = _get_hut_stored_food()
+	villager._vlog("🌾 [farmer] %s | fase:%s | inv:food×%d | hut_food:%d" % [
+		msg, phase_name, food_inv, hut_food])
+
 const WALK_TIMEOUT: float = 35.0
 const TILL_DURATION: float = 3.0
 const PLANT_DURATION: float = 2.0
@@ -88,9 +96,12 @@ func enter() -> void:
 	if villager.inventory.get("food", 0) > 0:
 		villager._target_pos = _get_hut_pos()
 		phase = Phase.CARRY_TO_HUT
+		_flog("ENTER — ya tengo food×%d → CARRY_TO_HUT" % villager.inventory.get("food", 0))
 	else:
 		phase = Phase.SEARCH
+		_flog("ENTER → SEARCH (farm_idx:%d)" % _current_farm_idx)
 func exit() -> void:
+	_flog("EXIT")
 	if _farm_mgr:
 		_farm_mgr.unreserve_all_for_villager(villager)
 	# El inventario se PRESERVA — el aldeano conserva los recursos
@@ -160,6 +171,7 @@ func _phase_search() -> VillagerState:
 	"""Buscar la tarea más prioritaria."""
 	# ── Prevención: atender necesidades ANTES de ir al campo ──
 	if villager.needs.thirst < Villager3D.THIRST_URGENT + 5.0:
+		_flog("SEARCH → WATER (sed=%.0f)" % villager.needs.thirst)
 		var water_pos: Vector3 = villager._find_water_pos()
 		if villager.home_ref != null and villager.home_ref.stored.get("water", 0) > 0:
 			water_pos = villager.home_ref.position
@@ -168,14 +180,17 @@ func _phase_search() -> VillagerState:
 	if villager.needs.hunger < Villager3D.HUNGER_CRITICAL + 5.0 and villager._eat_cooldown <= 0.0:
 		var eat_st = villager._try_eat()
 		if eat_st != null:
+			_flog("SEARCH → EATING (hambre=%.0f)" % villager.needs.hunger)
 			return eat_st
 	
 	var farm_mgr = _farm_mgr
 	if not farm_mgr or _current_farm_idx < 0:
+		_flog("SEARCH → IDLE_AT_HUT (sin granja asignada)")
 		phase = Phase.IDLE_AT_HUT
 		return null
 	
 	if _should_transport_to_granary():
+		_flog("SEARCH → TRANSPORT granero")
 		return _start_granary_transport()
 	
 	# PRIORIDAD 1: Cosechar
@@ -186,6 +201,7 @@ func _phase_search() -> VillagerState:
 		villager._target_pos = farm_mgr.get_plot_world_pos(_current_farm_idx, harvest_idx)
 		phase = Phase.WALK_TO_PLOT
 		_walk_timer = 0.0
+		_flog("SEARCH → COSECHAR parcela #%d" % harvest_idx)
 		return null
 	
 	# PRIORIDAD 2: Limpiar podrido
@@ -196,6 +212,7 @@ func _phase_search() -> VillagerState:
 		villager._target_pos = farm_mgr.get_plot_world_pos(_current_farm_idx, clear_idx)
 		phase = Phase.WALK_TO_PLOT
 		_walk_timer = 0.0
+		_flog("SEARCH → LIMPIAR parcela #%d" % clear_idx)
 		return null
 	
 	# PRIORIDAD 3: Regar
@@ -207,6 +224,7 @@ func _phase_search() -> VillagerState:
 		villager._target_pos = water_pos
 		phase = Phase.WALK_TO_WATER
 		_walk_timer = 0.0
+		_flog("SEARCH → REGAR parcela #%d (buscar agua)" % water_idx)
 		return null
 	
 	# PRIORIDAD 4: Arar
@@ -217,6 +235,7 @@ func _phase_search() -> VillagerState:
 		villager._target_pos = farm_mgr.get_plot_world_pos(_current_farm_idx, till_idx)
 		phase = Phase.WALK_TO_PLOT
 		_walk_timer = 0.0
+		_flog("SEARCH → ARAR parcela #%d" % till_idx)
 		return null
 	
 	# PRIORIDAD 5: Sembrar
@@ -227,12 +246,14 @@ func _phase_search() -> VillagerState:
 		villager._target_pos = farm_mgr.get_plot_world_pos(_current_farm_idx, plant_idx)
 		phase = Phase.WALK_TO_PLOT
 		_walk_timer = 0.0
+		_flog("SEARCH → SEMBRAR parcela #%d" % plant_idx)
 		return null
 	
 	if not _alert_sent and farm_mgr.farms[_current_farm_idx].selected_crop == "":
 		_send_alert("🌾 Selecciona un cultivo para la granja")
 		_alert_sent = true
 	
+	_flog("SEARCH → IDLE_AT_HUT (sin tareas)")
 	phase = Phase.IDLE_AT_HUT
 	_idle_timer = 0.0
 	villager._target_pos = _get_hut_pos()
@@ -271,6 +292,7 @@ func _phase_tilling(delta: float) -> VillagerState:
 		if farm_mgr:
 			var _ok: bool = farm_mgr.till_plot(_current_farm_idx, _current_plot_idx)
 			farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
+			_flog("✅ Aró parcela #%d" % _current_plot_idx)
 		phase = Phase.SEARCH
 	return null
 
@@ -287,6 +309,7 @@ func _phase_planting(delta: float) -> VillagerState:
 				var _seeds_before: int = farm_mgr.seeds.get(selected, 0)
 				var _ok: bool = farm_mgr.plant_crop(_current_farm_idx, _current_plot_idx, selected)
 				farm_mgr.unreserve_plot(_current_farm_idx, _current_plot_idx)
+				_flog("✅ Sembró '%s' en parcela #%d (ok:%s)" % [selected, _current_plot_idx, _ok])
 				if _ok:
 					var gm = villager._gm
 					if gm:
@@ -294,6 +317,10 @@ func _phase_planting(delta: float) -> VillagerState:
 						var crop_icon: String = CropDatabase.get_crop_icon(selected)
 						gm.game_notification.emit(
 							"%s %s sembró %s" % [crop_icon, villager.villager_name, crop_name], "info")
+				else:
+					_flog("❌ Fallo al sembrar '%s' en parcela #%d" % [selected, _current_plot_idx])
+			else:
+				_flog("⚠️ Sin cultivo seleccionado para sembrar")
 		phase = Phase.SEARCH
 	return null
 
@@ -347,6 +374,7 @@ func _phase_harvesting(delta: float) -> VillagerState:
 			var gm = villager._gm
 			var can_carry: int = villager.max_carry - villager.inventory.get("food", 0)
 			if can_carry <= 0:
+				_flog("⚠️ Inventario lleno (food=%d) → CARRY_TO_HUT" % villager.inventory.get("food", 0))
 				villager._target_pos = _get_hut_pos()
 				phase = Phase.CARRY_TO_HUT
 				return null
@@ -357,6 +385,7 @@ func _phase_harvesting(delta: float) -> VillagerState:
 				var amount: int = mini(result["amount"], can_carry)
 				villager.inventory["food"] = villager.inventory.get("food", 0) + amount
 				_carrying_food_type = result.get("food_type", "vegetable")
+				_flog("✅ Cosechó +%d %s de parcela #%d" % [amount, _carrying_food_type, _current_plot_idx])
 				
 				if gm:
 					var bonus_text: String = " (🔄 rotación!)" if result.get("rotation_bonus", false) else ""
@@ -368,6 +397,8 @@ func _phase_harvesting(delta: float) -> VillagerState:
 				villager._target_pos = _get_hut_pos()
 				phase = Phase.CARRY_TO_HUT
 				return null
+			else:
+				_flog("❌ Cosecha vacía en parcela #%d" % _current_plot_idx)
 		phase = Phase.SEARCH
 	return null
 
@@ -379,7 +410,8 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 		var food: int = villager.inventory.get("food", 0)
 		if food > 0:
 			var leftover: int = _deposit_food_in_hut(food)
-			var _deposited: int = food - leftover
+			var deposited: int = food - leftover
+			_flog("📥 Depositó food×%d en granja (sobrante:%d)" % [deposited, leftover])
 			if leftover > 0:
 				var fm = villager.fm
 				if fm and fm.has_method("add_food_to_village"):
@@ -395,6 +427,7 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 			gm_ref.recalc_resources()
 		
 		if _should_transport_to_granary():
+			_flog("📦 Hut llena → TRANSPORT granero")
 			return _start_granary_transport()
 		
 		phase = Phase.SEARCH

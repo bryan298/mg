@@ -985,24 +985,44 @@ func get_biome_at(_world_pos: Vector3) -> String:
 	return "meadow"
 
 func get_nearest_water(pos: Vector3) -> Vector3:
-	"""Busca el agua dulce (lago) más cercana. NO retorna océano."""
+	"""Busca el agua dulce (lago) mas cercana. NO retorna oceano.
+	Usa dos pasadas: primero un barrido amplio (120m) y luego uno fino (50m)."""
 	var best_water: Vector3 = pos
 	var best_dist: float = INF
-	for dx in range(-50, 51, 5):
-		for dz in range(-50, 51, 5):
+	
+	# Pasada 1: barrido amplio (120m, paso 10)
+	for dx in range(-120, 121, 10):
+		for dz in range(-120, 121, 10):
 			var tx: float = pos.x + dx
 			var tz: float = pos.z + dz
 			if is_freshwater_at(tx, tz):
 				var d: float = pos.distance_to(Vector3(tx, 0.0, tz))
 				if d < best_dist:
 					best_dist = d
-					for offset in [Vector3(3, 0, 0), Vector3(-3, 0, 0), Vector3(0, 0, 3), Vector3(0, 0, -3)]:
-						var shore: Vector3 = Vector3(tx, 0, tz) + offset
-						if not is_freshwater_at(shore.x, shore.z):
-							best_water = shore
-							best_water.y = get_height(shore.x, shore.z)
-							break
-	return best_water
+					best_water = Vector3(tx, 0.0, tz)
+	
+	# Pasada 2: refinamiento fino alrededor del mejor candidato (si encontro algo)
+	if best_dist < INF:
+		var ref := best_water
+		for dx in range(-10, 11, 2):
+			for dz in range(-10, 11, 2):
+				var tx: float = ref.x + dx
+				var tz: float = ref.z + dz
+				if is_freshwater_at(tx, tz):
+					var d: float = pos.distance_to(Vector3(tx, 0.0, tz))
+					if d < best_dist:
+						best_dist = d
+						best_water = Vector3(tx, 0.0, tz)
+	
+	# Buscar orilla (punto seco mas cercano al agua)
+	if best_dist < INF:
+		for offset in [Vector3(3, 0, 0), Vector3(-3, 0, 0), Vector3(0, 0, 3), Vector3(0, 0, -3)]:
+			var shore: Vector3 = best_water + offset
+			if not is_freshwater_at(shore.x, shore.z):
+				shore.y = get_height(shore.x, shore.z)
+				return shore
+	
+	return pos
 
 func get_berry_patches() -> Array[Dictionary]:
 	return berry_patches

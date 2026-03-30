@@ -7,6 +7,15 @@ var _walk_timer: float = 0.0
 var _idle_timer: float = 0.0
 var _alert_sent: bool = false
 
+func _wlog(msg: String) -> void:
+	if not villager.AI_DEBUG: return
+	var key: String = _get_resource_key()
+	var phase_name: String = Phase.keys()[phase] if phase < Phase.size() else "?"
+	var inv_str: String = "%s:%d" % [key, villager.inventory.get(key, 0)] if key != "" else "∅"
+	var hut_str: String = "hut:%d/%d" % [_get_hut_stored(), _get_hut_max()]
+	villager._vlog("%s [%s] %s | fase:%s | inv:[%s] | %s" % [
+		_get_emoji(), _get_resource_key(), msg, phase_name, inv_str, hut_str])
+
 func _get_resource_key() -> String: return ""
 
 func _get_emoji() -> String: return "🔧"
@@ -145,15 +154,18 @@ func enter() -> void:
 		villager._target_pos = _get_hut_pos()
 		phase = Phase.CARRY_TO_HUT
 		villager.state = (_get_return_enum()) as Villager3D.State
-
+		_wlog("ENTER — ya tengo %s×%d en inv → CARRY_TO_HUT" % [key, villager.inventory.get(key, 0)])
 	else:
 		phase = Phase.SEARCH
+		_wlog("ENTER → SEARCH")
 func exit() -> void:
+	_wlog("EXIT")
 	_worker_exit_cleanup()
 	# El inventario se PRESERVA — el aldeano conserva los recursos
 
 func physics_update(delta: float) -> VillagerState:
 	if (villager.workplace_ref == null) or not villager.workplace_ref.active:
+		_wlog("→ IDLE (workplace inválido)")
 		villager.job = "idle"
 		villager.workplace_ref = null
 		return IdleState.new(villager)
@@ -183,11 +195,13 @@ func _phase_search() -> VillagerState:
 	var _work_pos: Vector3 = _get_work_center()
 	
 	if villager.has_method("is_work_done_time") and villager.is_work_done_time():
+		_wlog("SEARCH → IDLE (fin de jornada)")
 		villager.state_timer = 5.0
 		return IdleState.new(villager)
 	
 	# ── Prevención: atender necesidades ANTES de ir a trabajar lejos ──
 	if villager.needs.thirst < Villager3D.THIRST_URGENT + 5.0:
+		_wlog("SEARCH → WATER (sed=%.0f)" % villager.needs.thirst)
 		var water_pos: Vector3 = villager._find_water_pos()
 		if villager.home_ref != null and villager.home_ref.stored.get("water", 0) > 0:
 			water_pos = villager.home_ref.position
@@ -196,6 +210,7 @@ func _phase_search() -> VillagerState:
 	if villager.needs.hunger < Villager3D.HUNGER_CRITICAL + 5.0 and villager._eat_cooldown <= 0.0:
 		var eat_st = villager._try_eat()
 		if eat_st != null:
+			_wlog("SEARCH → EATING (hambre=%.0f)" % villager.needs.hunger)
 			return eat_st
 	
 	if _should_transport():
@@ -215,6 +230,7 @@ func _phase_search() -> VillagerState:
 				if storage.stored.get(key, 0) >= cap:
 					has_space = false
 			if has_space:
+				_wlog("SEARCH → TRANSPORT (hut llena, hay storage)")
 				return _start_storage_transport(storage)
 			elif not _alert_sent:
 				_send_alert("⚠️ Almacenamiento lleno — construye más")
@@ -227,6 +243,7 @@ func _phase_search() -> VillagerState:
 		if not _alert_sent:
 			_send_alert(_get_hut_full_alert())
 			_alert_sent = true
+		_wlog("SEARCH → IDLE_AT_HUT (hut llena: %d/%d)" % [_get_hut_stored(), _get_hut_max()])
 		phase = Phase.IDLE_AT_HUT
 		villager._target_pos = _get_hut_pos()
 		villager.state = (villager.State.IDLE) as Villager3D.State
@@ -234,12 +251,14 @@ func _phase_search() -> VillagerState:
 		return null
 	
 	if _search_resource():
+		_wlog("SEARCH → WALK (encontró recurso dist=%.0fm)" % villager.global_position.distance_to(villager._target_pos))
 		phase = Phase.WALK
 		_walk_timer = 0.0
 		villager.state = (_get_walk_enum()) as Villager3D.State
 
 		return null
 	
+	_wlog("SEARCH → IDLE (sin recurso en radio)")
 	if not _alert_sent:
 		_send_alert(_get_no_resource_alert())
 		_alert_sent = true
@@ -269,6 +288,7 @@ func _phase_action(delta: float) -> VillagerState:
 	
 	var amount: int = result.get("amount", 0)
 	if amount <= 0:
+		_wlog("ACTION → SEARCH (acción sin resultado)")
 		phase = Phase.SEARCH
 		return null
 	
@@ -291,10 +311,7 @@ func _phase_action(delta: float) -> VillagerState:
 	if skill != "":
 		villager.gain_skill_xp(skill, float(amount))
 	
-	if OS.is_debug_build():
-		var _extras_str: String = ""
-		for ek in extras:
-			_extras_str += " y +%d %s" % [extras[ek], ek]
+	_wlog("ACTION ✅ +%d %s → CARRY_TO_HUT (inv:%d)" % [actual_amount, key, villager.inventory.get(key, 0)])
 	
 	villager._target_pos = _get_hut_pos()
 	phase = Phase.CARRY_TO_HUT
@@ -313,8 +330,9 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 				var leftover: int = carried
 				if villager.workplace_ref != null and bm:
 					leftover = bm.add_stored_resource(villager.workplace_ref, inv_key, carried)
+				var deposited: int = carried - leftover
+				_wlog("📥 Depositó %s×%d en hut (sobrante:%d)" % [inv_key, deposited, leftover])
 				if leftover > 0:
-					# Choza llena — redirigir sobrante a recursos globales o al suelo
 					if inv_key == _get_resource_key():
 						_handle_overflow(leftover)
 					else:
@@ -335,11 +353,13 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 				has_storage = (storage != null)
 				
 			if has_storage:
+				_wlog("📦 Hut llena → TRANSPORT a storage")
 				return _start_storage_transport(storage)
 			else:
 				if not _alert_sent:
 					_send_alert(_get_no_storage_alert())
 					_alert_sent = true
+		_wlog("CARRY_TO_HUT → SEARCH")
 		phase = Phase.SEARCH
 		villager.state = (_get_search_enum()) as Villager3D.State
 
@@ -369,6 +389,7 @@ func _phase_carry_to_storage(delta: float) -> VillagerState:
 				gm.game_notification.emit(_get_storage_deposit_msg(deposited), "success")
 			
 			var leftover: int = carried - deposited
+			_wlog("📦 STORAGE — depositó %s×%d (sobrante:%d)" % [key, deposited, leftover])
 			if leftover > 0:
 				var hut_left: int = _deposit_in_hut(leftover)
 				if hut_left > 0:

@@ -107,4 +107,3 @@ func _phase_walk(delta: float) -> VillagerState:
 
 func _handle_overflow(leftover: int) -> void:
 	villager._spawn_wood_pile(villager.global_position, leftover)
-

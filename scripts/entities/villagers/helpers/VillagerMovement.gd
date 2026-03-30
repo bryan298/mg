@@ -207,9 +207,14 @@ func find_water_pos() -> Vector3:
 		water_pos = v._world.get_nearest_water(v.global_position)
 	
 	if best_well_pos != Vector3.ZERO:
+		if v.AI_DEBUG:
+			v._vlog("💧 Agua: destino=pozo dist=%.0fm" % best_well_dist)
 		return best_well_pos
 	
-	if water_pos != Vector3.ZERO:
+	# Verificar que get_nearest_water encontro agua real (no retorno la misma pos)
+	var water_found: bool = water_pos != Vector3.ZERO and water_pos.distance_to(v.global_position) > 3.0
+	
+	if water_found:
 		var dir: Vector3 = (water_pos - v.global_position).normalized()
 		for step in range(1, 5):
 			var edge_pos: Vector3 = water_pos - dir * float(step)
@@ -217,10 +222,16 @@ func find_water_pos() -> Vector3:
 				continue
 			if v._world.has_method("get_height"):
 				edge_pos.y = v._world.get_height(edge_pos.x, edge_pos.z)
+			if v.AI_DEBUG:
+				var d: float = v.global_position.distance_to(edge_pos)
+				v._vlog("💧 Agua: destino=lago/rio dist=%.0fm" % d)
 			return edge_pos
-		var fallback: Vector3 = v._camp_pos  # Ir al campamento: allí puede haber un pozo
-		return fallback
+		if v.AI_DEBUG:
+			v._vlog("💧 Agua: encontro agua pero no es freshwater - fallback camp")
+		return v._camp_pos
 	
+	if v.AI_DEBUG:
+		v._vlog("💧 Agua: sin lago cercano - fallback camp")
 	return v._camp_pos
 
 func find_idle_villager_pos() -> Vector3:

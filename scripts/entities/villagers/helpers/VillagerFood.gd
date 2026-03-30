@@ -39,6 +39,9 @@ func try_eat() -> VillagerState:
 			v.last_food_id = "home_food"
 			v.needs.register_meal("home_food")
 			v.state_timer = 2.5
+			if v.AI_DEBUG:
+				v._vlog("🍽️ Comió %s de CASA | hambre: %.0f → %.0f" % [
+					best_food_id, v.get_meta("hunger_before_eating"), v.needs.hunger])
 			return EatingState.new(v)
 	
 	if (v.home_ref == null) or _home_type == "camp":
@@ -51,6 +54,9 @@ func try_eat() -> VillagerState:
 				v.last_food_icon = result.get("food_icon", "🍖")
 				v.last_food_id = result.get("food_id", "generic")
 				v.state_timer = 2.5
+				if v.AI_DEBUG:
+					v._vlog("🍽️ Comió %s del PUEBLO | hambre: %.0f → %.0f" % [
+						v.last_food_id, v.get_meta("hunger_before_eating"), v.needs.hunger])
 				return EatingState.new(v)
 	
 	var gm_ref = v._gm
@@ -59,6 +65,10 @@ func try_eat() -> VillagerState:
 		var last_log: float = v.get_meta("last_no_food_log", -999.0)
 		if now_min - last_log >= 5.0:
 			v.set_meta("last_no_food_log", now_min)
+	if v.AI_DEBUG:
+		var home_type: String = v.home_ref.type if v.home_ref != null else "sin_casa"
+		v._vlog("🍽️ SIN COMIDA | hambre:%.0f | casa:%s | cooldown:25s" % [
+			v.needs.hunger, home_type])
 	v._eat_cooldown = 25.0
 	if gm_ref and v.needs.hunger < 30.0:
 		var now: float = gm_ref.day * 1440.0 + gm_ref.hour * 60.0

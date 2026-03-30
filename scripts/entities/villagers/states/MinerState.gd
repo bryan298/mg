@@ -74,8 +74,12 @@ func _search_resource() -> bool:
 				best_idx = idx
 
 	if best_idx < 0:
+		_wlog("SEARCH — sin depósito mineral en radio %.0fm" % _get_work_radius())
 		return false
 
+	var dep: Dictionary = rm.deposits[best_idx]
+	var mt_name: String = ["stone", "iron", "gold"][int(dep.mineral_type)] if int(dep.mineral_type) < 3 else "?"
+	_wlog("SEARCH → depósito #%d (%s) dist=%.0fm" % [best_idx, mt_name, best_dist])
 	villager.target_deposit_idx = best_idx
 	villager._target_pos = rm.deposits[best_idx].position
 	if villager._world:
@@ -121,9 +125,12 @@ func _do_work_action(delta: float) -> Dictionary:
 			var emoji: String = "🪨"
 			if res_type == "iron_ore": emoji = "⚙️"
 			elif res_type == "gold_ore": emoji = "✨"
+			_wlog("⛏️ Minó +%d %s%s" % [amount, res_type, emoji])
 			var gm = villager._gm
 			if gm: gm.game_notification.emit(
 				"⛏️ %s minó +%d %s" % [villager.villager_name, amount, emoji], "info")
+		else:
+			_wlog("❌ Minó pero amount=0")
 		
 		return {"amount": amount, "type": res_type}
 	

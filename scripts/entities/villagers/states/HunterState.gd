@@ -8,6 +8,7 @@ extends WorkerState
 const HUNT_INTERVAL: float = 4.0    # segundos entre cada flecha disparada
 const HUNT_DAMAGE:   float = 12.0   # daño por flecha (fawn=2 flechas, doe=3, buck=5)
 const SHOOT_RANGE:   float = 12.0   # distancia máxima para disparar estático
+const CHASE_RANGE:   float = 16.0   # rango de persecución — sale de ACTION solo si dist > esto (histéresis)
 const ABANDON_RANGE: float = 50.0   # si el deer se aleja más de esto, buscamos otra presa
 const CRITICAL_THIRST: float = 15.0 # umbral de sed para interrumpir la caza
 const CRITICAL_HUNGER: float = 15.0 # umbral de hambre para interrumpir la caza
@@ -68,6 +69,7 @@ func _search_resource() -> bool:
 		if villager._world:
 			villager._target_pos.y = villager._world.get_height(
 				villager._target_pos.x, villager._target_pos.z)
+		_wlog("🛡️ Encontró loot en el suelo dist=%.0fm" % best_pile_dist)
 		return true
 
 	# 2. Buscar presas vivas
@@ -97,8 +99,12 @@ func _search_resource() -> bool:
 			best_prey = wf
 
 	if best_prey == null:
+		_wlog("🦌 Sin presas en radio %.0fm" % _get_work_radius())
 		return false
 
+	var is_wolf: bool = best_prey.is_in_group("wolves")
+	var prey_label: String = "lobo" if is_wolf else "ciervo"
+	_wlog("🎯 Encontró %s dist=%.0fm" % [prey_label, best_dist])
 	_current_deer = best_prey
 	villager._target_pos = best_prey.global_position
 	if villager._world:
@@ -154,20 +160,24 @@ func _phase_walk(delta: float) -> VillagerState:
 
 	if _target_pile:
 		if villager._arrived():
+			_wlog("🚶 WALK → ACTION (llegó a loot)")
 			phase = Phase.ACTION
 			villager.state = _get_action_enum() as Villager3D.State
 	elif is_instance_valid(_current_deer):
 		# Si está cazando, pasar a ACTION tan pronto esté en rango (12m), no al llegar a 0.8m
 		var dist = villager.global_position.distance_to(_current_deer.global_position)
 		if dist <= SHOOT_RANGE:
+			_wlog("🎯 WALK → ACTION (en rango de disparo dist=%.0fm)" % dist)
 			phase = Phase.ACTION
 			villager.state = _get_action_enum() as Villager3D.State
 	else:
 		if villager._arrived():
+			_wlog("🚶 WALK → ACTION (llegó al objetivo)")
 			phase = Phase.ACTION
 			villager.state = _get_action_enum() as Villager3D.State
 
 	if not _validate_walk_target():
+		_wlog("⚠️ WALK → SEARCH (objetivo inválido/muerto/lejos)")
 		phase = Phase.SEARCH
 
 	return null
@@ -213,6 +223,7 @@ func _phase_action(delta: float) -> VillagerState:
 			villager.inventory[res] = villager.inventory.get(res, 0) + take
 			amt -= take
 			_target_pile.set_meta("resource_amount", amt)
+			_wlog("🦴 Recogió loot: %s×%d (quedan:%d)" % [res, take, amt])
 			
 			var lbl = _target_pile.get_node_or_null("Label")
 			if lbl and is_instance_valid(lbl):
@@ -242,18 +253,24 @@ func _phase_action(delta: float) -> VillagerState:
 	# --- MODO CAZAR DEER ---
 	# Presa inválida → buscar otra
 	if not is_instance_valid(_current_deer) or not _current_deer.is_alive:
+		_wlog("💀 Presa murió/inválida → SEARCH")
 		_current_deer = null
 		phase = Phase.SEARCH
 		return null
 
 	# Presa demasiado lejos → abandonar
 	if _prey_too_far():
+		var prey_dist: float = villager.global_position.distance_to(_current_deer.global_position) if is_instance_valid(_current_deer) else -1.0
+		_wlog("🏃 Presa demasiado lejos (%.0fm > %.0fm) → SEARCH" % [prey_dist, ABANDON_RANGE])
 		_current_deer = null
 		phase = Phase.SEARCH
 		return null
 
-	# Presa fuera de rango de disparo pero no demasiado lejos → perseguir
-	if not _is_in_attack_range():
+	# Presa fuera de rango de persecución (histéresis: entra a 12m, sale a 16m)
+	if not is_instance_valid(_current_deer): pass
+	elif villager.global_position.distance_to(_current_deer.global_position) > CHASE_RANGE:
+		var chase_dist: float = villager.global_position.distance_to(_current_deer.global_position)
+		_wlog("🏃 Presa huyó (dist=%.0fm > %.0fm) → persiguiendo" % [chase_dist, CHASE_RANGE])
 		villager._target_pos = _current_deer.global_position
 		phase = Phase.WALK
 		_walk_timer = 0.0
@@ -266,6 +283,7 @@ func _phase_action(delta: float) -> VillagerState:
 		villager.mine_timer = 0.0
 
 		if not is_instance_valid(_current_deer) or not _current_deer.is_alive:
+			_wlog("💀 Presa murió antes de disparar → SEARCH")
 			_current_deer = null
 			phase = Phase.SEARCH
 			return null
@@ -279,6 +297,9 @@ func _phase_action(delta: float) -> VillagerState:
 		# Precisión: 70% base + skill bonus (max 85%)
 		var accuracy: float = minf(0.70 + villager.get_skill_level("hunter") * 0.015, 0.85)
 		var hit: bool = randf() < accuracy
+
+		var deer_hp_before: float = _current_deer.health if "health" in _current_deer else -1.0
+		var shoot_dist: float = villager.global_position.distance_to(_current_deer.global_position)
 
 		# La flecha SIEMPRE sale — si falla, se desvía del target
 		var deer_ref = _current_deer  # capturar referencia para el callable
@@ -306,8 +327,12 @@ func _phase_action(delta: float) -> VillagerState:
 		var is_wolf: bool = _current_deer.is_in_group("wolves")
 		var prey_label: String = "lobo" if is_wolf else "ciervo"
 		if hit:
+			_wlog("🏹 DISPARO ✅ HIT → %s (hp:%.0f→? dmg:%.0f) dist=%.0fm acc=%.0f%%" % [
+				prey_label, deer_hp_before, HUNT_DAMAGE, shoot_dist, accuracy * 100])
 			notify("🏹 %s dispara al %s" % [villager.villager_name, prey_label], "info")
 		else:
+			_wlog("🏹 DISPARO ❌ MISS → %s dist=%.0fm acc=%.0f%%" % [
+				prey_label, shoot_dist, accuracy * 100])
 			notify("🏹 %s falla el tiro al %s" % [villager.villager_name, prey_label], "info")
 		villager.gain_skill_xp("hunter", 0.5)
 
@@ -318,12 +343,16 @@ func _do_work_action(_delta: float) -> Dictionary:
 	return {}
 
 
-# --- Depósito: raw_meat va al storehouse (no granary) ---
+# --- Depósito: raw_meat → granary (es comida), hide → storehouse ---
 func _find_storage(pos: Vector3):
 	var bm = get_bm()
 	if not bm or not bm._construction:
 		return {}
-	return bm._construction.find_nearest_storehouse(pos, "raw_meat")
+	# raw_meat es food → granary; hide es material → storehouse
+	var key: String = _get_resource_key()
+	if key in ResourceManager.FOOD_TYPES:
+		return bm._construction.find_nearest_granary(pos)
+	return bm._construction.find_nearest_storehouse(pos, key)
 
 # --- Transporte: cuando la cabaña tiene suficiente hide también ---
 func _should_transport() -> bool:

@@ -19,6 +19,14 @@ const STUCK_CHECK_INTERVAL: float = 10.0
 const STUCK_MIN_DISTANCE: float = 1.0
 const CARRY_MAX: int = 5
 
+func _clog(msg: String) -> void:
+	if not villager.AI_DEBUG: return
+	var site_name: String = _site.type if (_site and not _site.is_empty()) else "?"
+	var phase_name: String = Phase.keys()[phase] if phase < Phase.size() else "?"
+	villager._vlog("🏗️ [%s] %s | fase:%s | lleva:%s×%d" % [
+		site_name, msg, phase_name,
+		_carrying_res if _carrying_res != "" else "∅", _carry_amount])
+
 func _init(v: Villager3D, site: ConstructionSite = null) -> void:
 	super._init(v)
 	_site = site
@@ -26,6 +34,9 @@ func _init(v: Villager3D, site: ConstructionSite = null) -> void:
 
 func enter() -> void:
 	if _site == null or _site.is_empty() or not _bm:
+		_clog("❌ ENTER fallido — site=%s bm=%s" % [
+			"null" if _site == null else ("empty" if _site.is_empty() else "ok"),
+			"null" if not _bm else "ok"])
 		_site = null
 		villager.state_timer = 0.1
 		return
@@ -47,11 +58,15 @@ func enter() -> void:
 						_registered = true
 					if _bm and _bm.has_method("reserve_resource"):
 						_bm.reserve_resource(_site, _carrying_res, _carry_amount)
+					_clog("✅ ENTER — ya tengo %s×%d en inv → WALK_TO_SITE" % [_carrying_res, _carry_amount])
 					return
 	
 	if _site_needs_resources():
 		if not _start_resource_delivery():
+			_clog("⚠️ ENTER — sitio necesita recursos pero no pude iniciar entrega")
 			villager.state_timer = 5.0
+		else:
+			_clog("✅ ENTER — iniciando entrega de %s×%d" % [_carrying_res, _carry_amount])
 	elif _site_needs_builders():
 		phase = Phase.WALK_TO_BUILD
 		villager._target_pos = _site.position
@@ -59,7 +74,9 @@ func enter() -> void:
 			_site.builders = []
 		if villager not in _site.builders:
 			_site.builders.append(villager)
+		_clog("✅ ENTER — sitio listo para construir → WALK_TO_BUILD")
 	else:
+		_clog("⚠️ ENTER — sitio no necesita nada (state=%s)" % _site.construction_state)
 		villager.state_timer = 2.0
 
 func get_state_name() -> String:
@@ -83,6 +100,7 @@ func get_state_enum() -> int:
 	return villager.State.HAULING_TO_SITE
 
 func exit() -> void:
+	_clog("EXIT — fase:%s reg:%s" % [Phase.keys()[phase] if phase < Phase.size() else "?", _registered])
 	if _site != null and not _site.is_empty() and _site.has("builders"):
 		var builders: Array = _site.builders
 		if villager in builders:
@@ -97,24 +115,30 @@ func exit() -> void:
 
 func physics_update(delta: float) -> VillagerState:
 	if _site == null or _site.is_empty() or not _bm:
+		_clog("→ IDLE (site null/empty o bm null)")
 		return IdleState.new(villager)
 	
 	if _site.construction_state in ["complete", "cancelled"]:
+		_clog("→ IDLE (construction_state=%s)" % _site.construction_state)
 		return IdleState.new(villager)
 	
 	if _site == null or _site.is_empty() or (_carrying_res == "" and phase == Phase.WALK_TO_PICKUP):
+		_clog("→ IDLE (sin recurso en fase WALK_TO_PICKUP)")
 		return IdleState.new(villager)
 	
 	if _site.max_builders <= 0:
+		_clog("→ IDLE (max_builders=0)")
 		return IdleState.new(villager)
 	
 	if villager.is_bed_time():
 		var gm_ref = villager._gm
 		var current_hour: float = gm_ref.hour if gm_ref else 20.0
 		if current_hour >= 22.0 or current_hour < 5.0:
+			_clog("→ IDLE (hora de dormir: %.1f)" % current_hour)
 			_abandon_delivery()
 			return IdleState.new(villager)
 		elif _carrying_res == "" and phase not in [Phase.WALK_TO_SITE, Phase.DELIVER]:
+			_clog("→ IDLE (hora de dormir y sin carga)")
 			return IdleState.new(villager)
 	
 	match phase:
@@ -125,9 +149,11 @@ func physics_update(delta: float) -> VillagerState:
 			if _walk_timer >= STUCK_CHECK_INTERVAL:
 				_walk_timer = 0.0
 				if villager.global_position.distance_to(_last_check_pos) < STUCK_MIN_DISTANCE:
+					_clog("→ IDLE (stuck en WALK_TO_PICKUP)")
 					return IdleState.new(villager)
 				_last_check_pos = villager.global_position
 			if villager._arrived():
+				_clog("📍 Llegó a punto de recogida → PICKUP_RESOURCE")
 				phase = Phase.PICKUP_RESOURCE
 				villager._state_time = 0.0
 		Phase.PICKUP_RESOURCE:
@@ -147,13 +173,17 @@ func physics_update(delta: float) -> VillagerState:
 					_walk_timer = 0.0
 					villager._state_time = 0.0
 					villager._target_pos = _site.position
+					_clog("✅ PICKUP — tomó %s×%d (disponible:%d) → WALK_TO_SITE" % [_carrying_res, actual, available])
 				else:
+					_clog("❌ PICKUP — sin %s disponible (0/%d) → IDLE" % [_carrying_res, _carry_amount])
 					if _bm.has_method("unreserve_resource"):
 						_bm.unreserve_resource(_site, _carrying_res, _carry_amount)
 					_carrying_res = ""
 					_carry_amount = 0
 					return IdleState.new(villager)
 			else:
+				_clog("❌ PICKUP — gm=%s res='%s' → IDLE" % [
+					"null" if not gm else "ok", _carrying_res])
 				return IdleState.new(villager)
 		
 		Phase.WALK_TO_SITE:
@@ -163,9 +193,11 @@ func physics_update(delta: float) -> VillagerState:
 			if _walk_timer >= STUCK_CHECK_INTERVAL:
 				_walk_timer = 0.0
 				if villager.global_position.distance_to(_last_check_pos) < STUCK_MIN_DISTANCE:
+					_clog("→ IDLE (stuck en WALK_TO_SITE)")
 					return IdleState.new(villager)
 				_last_check_pos = villager.global_position
 			if villager._arrived():
+				_clog("📍 Llegó al sitio de construcción → DELIVER")
 				phase = Phase.DELIVER
 				villager._state_time = 0.0
 		
@@ -173,6 +205,7 @@ func physics_update(delta: float) -> VillagerState:
 			villager.velocity = Vector3.ZERO
 			var current_cs: String = _site.construction_state
 			if current_cs in ["complete", "cancelled", "building"]:
+				_clog("⚠️ DELIVER — sitio ya en '%s' → devolviendo recursos → IDLE" % current_cs)
 				if _carrying_res != "" and _bm.has_method("unreserve_resource"):
 					_bm.unreserve_resource(_site, _carrying_res, _carry_amount)
 				if _carrying_res != "" and villager.inventory.get(_carrying_res, 0) > 0:
@@ -192,12 +225,15 @@ func physics_update(delta: float) -> VillagerState:
 					villager.inventory[_carrying_res] = inv_count - _carry_amount
 					if villager.inventory[_carrying_res] <= 0:
 						villager.inventory.erase(_carrying_res)
+				_clog("✅ DELIVER — entregó %s×%d al sitio" % [_carrying_res, _carry_amount])
 			_carrying_res = ""
 			_carry_amount = 0			
 			if _site_needs_resources():
 				if not _start_resource_delivery():
+					_clog("⚠️ DELIVER → no hay más recursos para entregar → IDLE")
 					villager.state_timer = 5.0
 					return IdleState.new(villager)
+				_clog("🔄 DELIVER → más recursos necesarios: %s×%d" % [_carrying_res, _carry_amount])
 				villager._state_time = 0.0
 			elif _site_needs_builders():
 				phase = Phase.WALK_TO_BUILD
@@ -207,7 +243,9 @@ func physics_update(delta: float) -> VillagerState:
 					_site.builders = []
 				if villager not in _site.builders:
 					_site.builders.append(villager)
+				_clog("🔨 DELIVER → todos los recursos listos → WALK_TO_BUILD (prog:%.0f%%)" % [_site.build_progress * 100.0])
 			else:
+				_clog("⚠️ DELIVER → sitio no necesita nada más → IDLE")
 				return IdleState.new(villager)
 		
 		Phase.WALK_TO_BUILD:
@@ -219,7 +257,11 @@ func physics_update(delta: float) -> VillagerState:
 					phase = Phase.BUILDING
 					villager._state_time = 0.0
 					_build_timer = 0.0
+					_clog("🔨 Llegó al sitio → BUILDING (builders:%d/%d prog:%.0f%%)" % [
+						builders.size(), max_b, _site.build_progress * 100.0])
 				else:
+					_clog("⚠️ No entra como builder (enLista:%s builders:%d/%d) → IDLE" % [
+						villager in builders, builders.size(), max_b])
 					return IdleState.new(villager)
 		
 		Phase.BUILDING:
@@ -227,6 +269,7 @@ func physics_update(delta: float) -> VillagerState:
 			
 			if _site.construction_state != "building":
 				if _site.construction_state == "complete":
+					_clog("🏠 ¡Construcción COMPLETADA! → IDLE")
 					return IdleState.new(villager)
 				return null
 			
@@ -236,7 +279,9 @@ func physics_update(delta: float) -> VillagerState:
 				villager._state_time = 0.0
 				if _bm.has_method("add_build_progress"):
 					_bm.add_build_progress(_site, BUILD_PROGRESS_PER_TICK)
+				_clog("🔨 Progreso: %.0f%%" % (_site.build_progress * 100.0))
 				if _site.build_progress >= 0.99:
+					_clog("🏠 ¡Construcción COMPLETADA (100%%)! → IDLE")
 					return IdleState.new(villager)
 	
 	return null
@@ -290,6 +335,7 @@ func _start_resource_delivery() -> bool:
 	var max_workers: int = _site.max_builders
 	var total_workers: int = _site.haulers.size() + _site.builders.size()
 	if total_workers >= max_workers and villager not in _site.haulers:
+		_clog("❌ _start_delivery — máx workers alcanzado (%d/%d)" % [total_workers, max_workers])
 		return false
 	
 	if _bm and _bm.has_method("register_hauler"):
@@ -311,11 +357,14 @@ func _start_resource_delivery() -> bool:
 				_carrying_res = res
 				_carry_amount = mini(mini(still_needed, available), CARRY_MAX)
 				break
+			else:
+				_clog("⚠️ _start_delivery — necesita %s×%d pero hay 0 disponible" % [res, still_needed])
 	
 	if _carrying_res == "" or _carry_amount <= 0:
 		if _bm and _bm.has_method("unregister_hauler"):
 			_bm.unregister_hauler(_site, villager)
 		_registered = false
+		_clog("❌ _start_delivery — no encontró recursos para llevar")
 		return false
 	
 	if _bm and _bm.has_method("reserve_resource"):
@@ -323,6 +372,7 @@ func _start_resource_delivery() -> bool:
 	
 	phase = Phase.WALK_TO_PICKUP
 	villager._target_pos = _find_nearest_storage(_carrying_res)
+	_clog("✅ _start_delivery — %s×%d → WALK_TO_PICKUP" % [_carrying_res, _carry_amount])
 	return true
 
 func _find_nearest_storage(res_type: String) -> Vector3:

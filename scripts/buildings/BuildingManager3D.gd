@@ -298,10 +298,16 @@ func add_stored_resource(building, res_type: String, amount: int) -> int:
 	var current: int
 	
 	if res_type in food_types:
-		max_cap = storage_cap.get("food", 0)
-		current = 0
-		for ft in food_types:
-			current += stored.get(ft, 0)
+		# Primero buscar key específica (ej: "raw_meat": 20 en hunter_hut)
+		# Si no existe, usar key genérica "food" (ej: granary, camp)
+		if storage_cap.has(res_type):
+			max_cap = storage_cap.get(res_type, 0)
+			current = stored.get(res_type, 0)
+		else:
+			max_cap = storage_cap.get("food", 0)
+			current = 0
+			for ft in food_types:
+				current += stored.get(ft, 0)
 	else:
 		max_cap = storage_cap.get(res_type, 0)
 		current = stored.get(res_type, 0)

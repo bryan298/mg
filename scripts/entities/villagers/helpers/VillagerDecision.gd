@@ -1,6 +1,34 @@
 class_name VillagerDecision
 extends RefCounted
 
+# ══════════════════════════════════════════════════════════════════════════════
+# DECISIONES DE IA — Árbol de prioridades del aldeano
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# DISEÑO: Los aldeanos con job="idle" NO buscan trabajo automáticamente.
+# Es RESPONSABILIDAD DEL JUGADOR asignarles un trabajo (leñador, minero,
+# granjero, cazador, etc.) construyendo el edificio correspondiente.
+#
+# Si un aldeano idle no tiene pilas en el suelo ni construcciones pendientes,
+# vagará y socializará — esto es INTENCIONAL, no es un bug.
+# El jugador debe gestionar su fuerza laboral.
+#
+# PRIORIDADES (de mayor a menor):
+#   0.5 — Sed urgente (<15)
+#   0.6 — Hambre urgente (<30)
+#   1   — Descansar (energía baja)
+#   1.5 — Vigía (volver a torre)
+#   2   — Comer si hambre <50
+#   3   — Beber si sed <20
+#   4   — Trabajo asignado (lumberjack, miner, farmer, hunter, etc.)
+#   4.5 — Abastecer casa (agua, comida, leña)
+#   5   — Construcción (llevar recursos / construir)
+#   5.5 — Recoger pilas del suelo
+#   6   — Vagar (si lleva mucho idle)
+#   7   — Socializar
+#   default — Vagar aleatorio
+# ══════════════════════════════════════════════════════════════════════════════
+
 const _FetchHomeScript = preload("res://scripts/entities/villagers/states/FetchingHomeState.gd")
 
 var v: Villager3D

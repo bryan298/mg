@@ -1,6 +1,11 @@
 class_name FetchingHomeState
 extends VillagerState
 
+func _log(msg: String) -> void:
+	var v = villager
+	print("[🏠 %s] %s | hun:%d | thr:%d | en:%d | inv:%s" % [
+		v.villager_name, msg, v.needs.hunger, v.needs.thirst, v.needs.energy, str(v.inventory)])
+
 var _timeout: float = 0.0  # se calcula en enter() según distancia de ida y vuelta
 var _phase: int = 0
 var _resource_type: String = ""
@@ -34,17 +39,22 @@ func enter() -> void:
 	var dist_to_source: float = villager.global_position.distance_to(_target_pos)
 	var dist_to_home: float = _target_pos.distance_to(_home_pos)
 	_timeout = maxf((dist_to_source + dist_to_home) / villager.BASE_SPEED * 2.0, 30.0)
+	_log("ENTER | tipo:%s | dist_source:%.0fm dist_home:%.0fm timeout:%.0fs" % [
+		_resource_type, dist_to_source, dist_to_home, _timeout])
 func exit() -> void:
+	_log("EXIT | llevaba:%d×%s food:%s" % [_amount_carrying, _resource_type, str(_food_carrying)])
 	_return_to_global_pool()
 
 func physics_update(delta: float) -> VillagerState:
 	_timeout -= delta
 	if _timeout <= 0.0:
+		_log("⏰ TIMEOUT — devolviendo recursos al pool")
 		_return_to_global_pool()
 		villager.state_timer = 2.0
 		return IdleState.new(villager)
 	
 	if (villager.home_ref == null) or not villager.home_ref.active:
+		_log("🏚️ Casa destruida/nula — abortando")
 		_return_to_global_pool()
 		villager.state_timer = 2.0
 		return IdleState.new(villager)
@@ -81,15 +91,18 @@ func physics_update(delta: float) -> VillagerState:
 								_food_carrying[food_id] = _food_carrying.get(food_id, 0) + grab
 								taken += grab
 					if taken > 0:
+						_log("🍖 Tomó %d comida: %s → llevando a casa" % [taken, str(_food_carrying)])
 						if gm:
 							gm.recalc_resources()
 						_amount_carrying = taken
 						_phase = 1
 						villager._target_pos = _home_pos
 					else:
+						_log("❌ Sin comida disponible en fuente")
 						villager.state_timer = 5.0
 						return IdleState.new(villager)
 				else:
+					_log("❌ FoodManager sin comida — abortando")
 					villager.state_timer = 2.0
 					return IdleState.new(villager)
 			elif _resource_type == "water":
@@ -112,11 +125,13 @@ func physics_update(delta: float) -> VillagerState:
 						b.stored[_resource_type] = avail - grab
 						taken += grab
 				if taken > 0:
+					_log("📦 Tomó %d×%s → llevando a casa" % [taken, _resource_type])
 					_amount_carrying = taken
 					_phase = 1
 					villager._target_pos = _home_pos
 					if gm: gm.recalc_resources()
 				else:
+					_log("❌ Sin %s en camp/storehouse" % _resource_type)
 					villager.state_timer = 2.0
 					return IdleState.new(villager)
 				
@@ -141,10 +156,12 @@ func physics_update(delta: float) -> VillagerState:
 							if fm and fm.has_method("add_food_to_village"):
 								fm.add_food_to_village(food_id, left)
 					_food_carrying.clear()
+					_log("✅ Depositó %d comida en casa (sobrante devuelto al pueblo)" % total_deposited)
 					if total_deposited > 0 and gm_ref:
 						gm_ref.game_notification.emit("🍖 %s abasteció comida en su hogar" % villager.villager_name, "info")
 				else:
 					var left = bm.add_stored_resource(villager.home_ref, _resource_type, _amount_carrying)
+					_log("✅ Depositó %d×%s en casa (sobrante:%d)" % [_amount_carrying - left, _resource_type, left])
 					if left < _amount_carrying and gm_ref:
 						const RESOURCE_ICONS: Dictionary = {
 							"water": "💧", "wood": "🪵", "stone": "⛏️"
@@ -165,6 +182,7 @@ func physics_update(delta: float) -> VillagerState:
 func _return_to_global_pool() -> void:
 	"""Devolver todos los recursos que carga al pool global (timeout/casa destruida)."""
 	if not _food_carrying.is_empty():
+		_log("♻️ Devolviendo comida al pueblo: %s" % str(_food_carrying))
 		var fm = villager.fm
 		for food_id in _food_carrying:
 			var qty: int = _food_carrying[food_id]
@@ -178,6 +196,7 @@ func _return_to_global_pool() -> void:
 	if _resource_type == "water":
 		_amount_carrying = 0
 		return
+	_log("♻️ Devolviendo %d×%s al pool global" % [_amount_carrying, _resource_type])
 	var gm = villager._gm
 	if gm: gm.add_resource(_resource_type, _amount_carrying)
 	_amount_carrying = 0

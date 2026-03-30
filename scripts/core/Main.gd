@@ -197,16 +197,28 @@ func _spawn_starting_piles() -> void:
 	var camp_pos: Vector3 = world_generator.get_center()
 	camp_pos.y = world_generator.get_height(camp_pos.x, camp_pos.z)
 	
-	create_pile("🪵", "wood",  20, camp_pos + Vector3(-5.0, 0, 2.0))
-	create_pile("🪵", "wood",  20, camp_pos + Vector3(-4.0, 0, 4.0))
-	create_pile("🪨", "stone", 20, camp_pos + Vector3(5.0, 0, 2.0))
-	create_pile("🪨", "stone", 20, camp_pos + Vector3(4.0, 0, 4.0))
+	# ── TESTING: Almacén pre-construido con recursos ──────────────
+	var bm = get_node_or_null("BuildingManager")
+	if bm:
+		var store_pos := camp_pos + Vector3(8.0, 0, 0)
+		store_pos.y = world_generator.get_height(store_pos.x, store_pos.z)
+		var store_building = bm._register_building("storehouse", store_pos)
+		store_building.stored["wood"] = 300
+		store_building.stored["stone"] = 300
+		store_building.stored["iron_ore"] = 300
+		store_building.stored["gold_ore"] = 100
+		var gm = get_node_or_null("/root/GameManager3D")
+		if gm:
+			gm.recalc_resources()
+		print("[Main] 🧪 TESTING — Almacén pre-construido: 🪵300 🪨300 ⛏️300 ✨100")
+	# ── FIN TESTING ───────────────────────────────────────────────
 	
+	# Solo comida en el suelo para que la recojan
 	create_pile("🍖", "smoked_meat", 20, camp_pos + Vector3(3.0, 0, -3.5))
 	create_pile("🍞", "bread",       20, camp_pos + Vector3(2.0, 0, -5.5))
 	
 	if OS.is_debug_build():
-		print("[Main] 📦 Pilas iniciales — 🪵40 🪨40 🍖20 🍞20")
+		print("[Main] 📦 Pilas iniciales — 🍖20 🍞20 (materiales en almacén)")
 
 func create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> void:
 	"""Crear una pila de recursos visible en el mundo. Usado por Main y SaveManager."""

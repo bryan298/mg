@@ -83,21 +83,24 @@ func notify(msg: String, type: String = "info") -> void:
 func walk_toward(delta: float, timer: float, timeout: float,
 		on_arrive: Callable, on_timeout: Callable) -> float:
 	"""Mueve al aldeano hacia _target_pos, incrementa el timer y ejecuta callbacks.
-	Retorna el nuevo valor del timer.
+	Retorna el nuevo valor del timer (0.0 al llegar o timeout).
+	Pausa el timer si el aldeano está descansando por agotamiento.
 	Uso:
 	  _walk_timer = walk_toward(delta, _walk_timer, WALK_TIMEOUT,
 	      func(): phase = Phase.NEXT_A,
 	      func(): phase = Phase.NEXT_B)
 	"""
-	villager._move_toward_target(delta, villager.BASE_SPEED)
+	villager._move_toward_target(delta, villager.BASE_SPEED * get_efficiency())
+	# Pausar timer si el aldeano está descansando en el lugar por agotamiento
 	if not villager._is_resting_in_place:
 		timer += delta
+
+	if villager._arrived():
+		on_arrive.call()
+		return 0.0
 
 	if timer > timeout:
 		on_timeout.call()
 		return 0.0
-
-	if villager._arrived():
-		on_arrive.call()
 
 	return timer

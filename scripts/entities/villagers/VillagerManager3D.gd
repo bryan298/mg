@@ -172,7 +172,10 @@ func _apply_lod(v: CharacterBody3D, new_lod: int) -> void:
 	v._lod_level = new_lod
 	
 	if v._nav_agent:
-		v._nav_agent.set_physics_process(new_lod == 0)
+		# FIX LOD-NAV: Mantener NavAgent activo siempre.
+		# Desactivarlo congelaba aldeanos caminando fuera del rango de cámara
+		# (ej. hauling a mina lejana → LOD 2 → nav off → se quedan parados).
+		v._nav_agent.set_physics_process(true)
 	
 	var is_hidden_state: bool = v.state in [v.State.SLEEPING, v.State.HIDING]
 	

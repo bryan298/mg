@@ -95,7 +95,7 @@ const CATALOG: Dictionary = {
 		"provides": {}, "storage": {"planks": 40, "wood": 10},
 		"color": Color(0.55, 0.42, 0.22), "workers": 1, "max_workers": 2, "max_count": 2,
 		"job_type": "sawyer", "skill": "sawyer",
-		"input": {"wood": 2}, "output": {"planks": 3}, "craft_time": 5.0,
+		"input": {"wood": 2}, "output": {"planks": 3}, "craft_time": 10.0,
 		"deliver_threshold": 9,
 		"supply": {"wood": 10},  # stock local deseado antes de producir
 	},
