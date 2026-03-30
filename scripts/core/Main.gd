@@ -197,20 +197,16 @@ func _spawn_starting_piles() -> void:
 	var camp_pos: Vector3 = world_generator.get_center()
 	camp_pos.y = world_generator.get_height(camp_pos.x, camp_pos.z)
 	
-	create_pile("🪵", "wood", 50, camp_pos + Vector3(-5.0, 0, 2.0))
-	create_pile("🪵", "wood", 50, camp_pos + Vector3(-4.0, 0, 4.0))
-	create_pile("🪵", "wood", 50, camp_pos + Vector3(-6.0, 0, 3.0))
-	create_pile("🪨", "stone", 50, camp_pos + Vector3(5.0, 0, 2.0))
-	create_pile("🪨", "stone", 50, camp_pos + Vector3(4.0, 0, 4.0))
-	create_pile("🪨", "stone", 50, camp_pos + Vector3(6.0, 0, 3.0))
+	create_pile("🪵", "wood",  20, camp_pos + Vector3(-5.0, 0, 2.0))
+	create_pile("🪵", "wood",  20, camp_pos + Vector3(-4.0, 0, 4.0))
+	create_pile("🪨", "stone", 20, camp_pos + Vector3(5.0, 0, 2.0))
+	create_pile("🪨", "stone", 20, camp_pos + Vector3(4.0, 0, 4.0))
 	
-	create_pile("🍖", "smoked_meat", 25, camp_pos + Vector3(3.0, 0, -3.5))
-	create_pile("🍞", "bread", 25, camp_pos + Vector3(2.0, 0, -5.5))
-	create_pile("🍖", "smoked_meat", 25, camp_pos + Vector3(1.0, 0, -4.5))
-	create_pile("🍞", "bread", 25, camp_pos + Vector3(0.0, 0, -3.0))
+	create_pile("🍖", "smoked_meat", 20, camp_pos + Vector3(3.0, 0, -3.5))
+	create_pile("🍞", "bread",       20, camp_pos + Vector3(2.0, 0, -5.5))
 	
 	if OS.is_debug_build():
-		print("[Main] 📦 DEBUG: Pilas Prueba 10+11 — 🪵150 🪨150 🍖🍞100 | 6 aldeanos")
+		print("[Main] 📦 Pilas iniciales — 🪵40 🪨40 🍖20 🍞20")
 
 func create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> void:
 	"""Crear una pila de recursos visible en el mundo. Usado por Main y SaveManager."""

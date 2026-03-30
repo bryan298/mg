@@ -1,7 +1,7 @@
 class_name FetchingHomeState
 extends VillagerState
 
-var _timeout: float = 60.0
+var _timeout: float = 0.0  # se calcula en enter() según distancia de ida y vuelta
 var _phase: int = 0
 var _resource_type: String = ""
 var _amount_carrying: int = 0
@@ -30,6 +30,10 @@ func needs_road_routing() -> bool: return true
 
 func enter() -> void:
 	villager._target_pos = _target_pos
+	# Timeout dinámico: distancia aldeano→source + source→casa, con margen ×2.0
+	var dist_to_source: float = villager.global_position.distance_to(_target_pos)
+	var dist_to_home: float = _target_pos.distance_to(_home_pos)
+	_timeout = maxf((dist_to_source + dist_to_home) / villager.BASE_SPEED * 2.0, 30.0)
 func exit() -> void:
 	_return_to_global_pool()
 
@@ -93,19 +97,28 @@ func physics_update(delta: float) -> VillagerState:
 				_amount_carrying = fetch_amount
 				_phase = 1
 				villager._target_pos = _home_pos
-			elif gm and gm.resources.get(_resource_type, 0) > 0:
-				var available = gm.resources.get(_resource_type, 0)
-				var to_take = mini(fetch_amount, available)
-				if gm.spend_resource(_resource_type, to_take):
-					_amount_carrying = to_take
+			else:
+				# Tomar recurso (wood, stone, etc) del building.stored directamente
+				var bm = get_bm()
+				var taken: int = 0
+				if bm:
+					for b in bm.placed_buildings:
+						if taken >= fetch_amount: break
+						if not b.active: continue
+						if b.type not in ["camp", "storehouse"]: continue
+						var avail: int = b.stored.get(_resource_type, 0)
+						if avail <= 0: continue
+						var grab: int = mini(avail, fetch_amount - taken)
+						b.stored[_resource_type] = avail - grab
+						taken += grab
+				if taken > 0:
+					_amount_carrying = taken
 					_phase = 1
 					villager._target_pos = _home_pos
+					if gm: gm.recalc_resources()
 				else:
 					villager.state_timer = 2.0
 					return IdleState.new(villager)
-			else:
-				villager.state_timer = 2.0
-				return IdleState.new(villager)
 				
 	elif _phase == 1:
 		if (villager.home_ref == null) or not villager.home_ref.active:

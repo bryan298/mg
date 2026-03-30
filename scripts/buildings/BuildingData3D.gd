@@ -29,7 +29,7 @@ const CATALOG: Dictionary = {
 	},
 	"miner_hut": {
 		"name": "Minero", "icon": "⛏️", "cost": {"wood": 10, "stone": 5},
-		"provides": {}, "storage": {"stone": 30, "iron_ore": 15},
+		"provides": {}, "storage": {"stone": 30, "iron_ore": 15, "gold_ore": 10},
 		"color": Color(0.45, 0.42, 0.48), "workers": 1, "max_workers": 2, "max_count": 2,
 		"work_radius": 18.0, "job_type": "miner",
 	},
@@ -40,7 +40,7 @@ const CATALOG: Dictionary = {
 	},
 	"storehouse": {
 		"name": "Almacén", "icon": "🏪", "cost": {"wood": 18, "stone": 8},
-		"provides": {"storage": 100}, "storage": {"wood": 1500, "stone": 1500, "charcoal": 500, "planks": 800, "iron_ore": 300, "iron_ingot": 200, "tools": 200, "hide": 200, "leather": 200},
+		"provides": {"storage": 100}, "storage": {"wood": 1500, "stone": 1500, "charcoal": 500, "planks": 800, "iron_ore": 300, "gold_ore": 100, "iron_ingot": 200, "gold_ingot": 50, "tools": 200, "hide": 200, "leather": 200},
 		"color": Color(0.7, 0.5, 0.3), "workers": 0, "max_count": 2,
 	},
 	"granary": {
@@ -119,12 +119,16 @@ const CATALOG: Dictionary = {
 	},
 	"smelter": {
 		"name": "Fundición", "icon": "🫕", "cost": {"stone": 20, "wood": 10},
-		"provides": {}, "storage": {"iron_ingot": 20, "iron_ore": 10, "charcoal": 10},
+		"provides": {}, "storage": {"iron_ingot": 20, "gold_ingot": 10, "iron_ore": 10, "gold_ore": 8, "charcoal": 10},
 		"color": Color(0.5, 0.3, 0.2), "workers": 1, "max_workers": 2, "max_count": 2,
 		"job_type": "smelter_worker", "skill": "smelter_worker",
+		"recipes": [
+			{"input": {"iron_ore": 2, "charcoal": 1}, "output": {"iron_ingot": 1}, "craft_time": 8.0},
+			{"input": {"gold_ore": 2, "charcoal": 1}, "output": {"gold_ingot": 1}, "craft_time": 12.0},
+		],
 		"input": {"iron_ore": 2, "charcoal": 1}, "output": {"iron_ingot": 1}, "craft_time": 8.0,
 		"deliver_threshold": 4,
-		"supply": {"iron_ore": 8, "charcoal": 6},
+		"supply": {"iron_ore": 8, "gold_ore": 6, "charcoal": 6},
 	},
 	"blacksmith": {
 		"name": "Herrería", "icon": "⚒️", "cost": {"stone": 25, "wood": 15, "planks": 10},

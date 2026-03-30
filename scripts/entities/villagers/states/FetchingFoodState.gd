@@ -1,12 +1,16 @@
 class_name FetchingFoodState
 extends VillagerState
 
-var _timeout: float = 30.0
+var _timeout: float = 0.0  # se calcula en enter() según distancia
 var _ate: bool = false
 
 func get_state_name() -> String: return "FETCHING_FOOD"
 func get_state_enum() -> int: return villager.State.FETCHING_FOOD
 func needs_road_routing() -> bool: return true
+
+func enter() -> void:
+	var dist: float = villager.global_position.distance_to(villager._target_pos)
+	_timeout = maxf(dist / villager.BASE_SPEED * 2.5, 30.0)
 
 func exit() -> void:
 	if not _ate and villager._food:

@@ -154,6 +154,12 @@ func set_max_workers(building, new_max: int) -> void:
 	building["max_workers_override"] = new_max
 	
 	var current_workers: Array = building.workers
+	if OS.is_debug_build():
+		var bname: String = data.get("name", building.type)
+		var wnames: Array = []
+		for w in current_workers:
+			wnames.append(w.villager_name if is_instance_valid(w) else "<inválido>")
+		print("[🔧 SetMaxWorkers] %s: new_max=%d, workers=%s (%d)" % [bname, new_max, str(wnames), current_workers.size()])
 	while current_workers.size() > new_max:
 		var worker = current_workers.pop_back()
 		if is_instance_valid(worker) and worker.is_alive:
@@ -173,6 +179,13 @@ func set_max_workers(building, new_max: int) -> void:
 
 func _unassign_single_worker(worker) -> void:
 	"""Desasignar un único trabajador y mandarlo a idle."""
+	if OS.is_debug_build():
+		var wname: String = worker.villager_name if is_instance_valid(worker) else "<inválido>"
+		var prev_job: String = worker.job if is_instance_valid(worker) else "?"
+		var prev_wp: String = ""
+		if is_instance_valid(worker) and worker.workplace_ref != null:
+			prev_wp = worker.workplace_ref.data.get("name", worker.workplace_ref.type)
+		print("[🔧 Unassign] %s desasignado (prev_job=%s, prev_workplace=%s)" % [wname, prev_job, prev_wp])
 	worker.job = "idle"
 	worker.workplace_ref = null
 	worker.state_timer = 2.0

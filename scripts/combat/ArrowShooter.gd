@@ -40,3 +40,25 @@ static func shoot(
 
 	# Pasar el atacante para que take_damage() lo reciba al impactar
 	arrow.launch(from_node.global_position, target, damage, attacker)
+
+## Dispara una flecha "fallada" hacia una posición fija (sin tracking).
+## La flecha viaja al punto y al impactar busca entidades cercanas (radio 1.0m).
+static func shoot_miss(
+		from_node: Node3D,
+		miss_position: Vector3,
+		damage: float,
+		attacker: Node = null) -> void:
+
+	if not is_instance_valid(from_node): return
+
+	var main_node: Node = from_node.get_node_or_null("/root/Main")
+	if not main_node:
+		main_node = from_node.get_tree().current_scene
+	if not main_node: return
+
+	var arrow: Node3D = Node3D.new()
+	arrow.set_script(ARROW_SCRIPT)
+	main_node.add_child(arrow)
+
+	# Lanzar hacia posición fija — la flecha NO persigue al target
+	arrow.launch(from_node.global_position, miss_position, damage, attacker)

@@ -198,6 +198,9 @@ func _complete_construction(site) -> void:
 	
 	var workers_needed: int = final_data.get("workers", 0)
 	if workers_needed > 0 and final_data.has("job_type"):
+		if OS.is_debug_build():
+			print("[🔧 CompleteConstruction] %s terminado — workers_needed=%d, job_type=%s → disparando auto_assign_worker" % [
+				site.data.get("name", site.type), workers_needed, final_data.get("job_type", "?")])
 		auto_assign_worker(building)
 
 func cancel_construction(site) -> void:
@@ -441,17 +444,69 @@ func auto_assign_worker(building) -> void:
 	
 	if job_type.is_empty(): return
 	
+	# ── LIMPIEZA: remover workers inválidos o muertos antes de contar ──
 	var current_workers: Array = building.workers
-	if current_workers.size() >= max_workers: return
+	var cleaned: Array = []
+	for w in current_workers:
+		if is_instance_valid(w) and w.is_alive:
+			cleaned.append(w)
+		else:
+			if OS.is_debug_build():
+				print("[🔧 AutoAssign] %s — removiendo worker INVÁLIDO/MUERTO de la lista" % building_name)
+	building.workers = cleaned
+	current_workers = cleaned
+	
+	if OS.is_debug_build():
+		var worker_names: Array = []
+		for w in current_workers:
+			worker_names.append(w.villager_name if is_instance_valid(w) else "<inválido>")
+		print("[🔧 AutoAssign] %s — workers actuales: %s (%d/%d), job_type=%s" % [
+			building_name, str(worker_names), current_workers.size(), max_workers, job_type])
+		# Detectar duplicados
+		var seen_ids: Dictionary = {}
+		for w in current_workers:
+			var wid: int = w.get_instance_id()
+			if seen_ids.has(wid):
+				print("[🔧 AutoAssign] ⚠️ DUPLICADO DETECTADO: %s (id=%d) aparece 2+ veces en workers de %s" % [w.villager_name, wid, building_name])
+			seen_ids[wid] = true
+		# Stack trace para saber QUIÉN llama
+		var stack: Array = get_stack()
+		var caller_info: String = ""
+		for i in range(mini(stack.size(), 4)):
+			var frame: Dictionary = stack[i]
+			caller_info += "  [%d] %s:%d %s\n" % [i, frame.get("source", "?"), frame.get("line", 0), frame.get("function", "?")]
+		print("[🔧 AutoAssign] Call stack:\n%s" % caller_info)
+	
+	if current_workers.size() >= max_workers:
+		if OS.is_debug_build():
+			print("[🔧 AutoAssign] %s — YA LLENO (%d/%d), no asignando más" % [building_name, current_workers.size(), max_workers])
+		return
 	
 	for v in vm.villagers:
 		if not is_instance_valid(v) or not v.is_alive: continue
 		if v.job != "idle": continue
 		if v.needs.age_category != "adult": continue
 		
+		# ── GUARD: evitar duplicados ──
+		if v in current_workers:
+			if OS.is_debug_build():
+				print("[🔧 AutoAssign] ⚠️ %s YA está en workers de %s pero tenía job=idle — corrigiendo" % [v.villager_name, building_name])
+			continue
+		
+		# ── GUARD: verificar que no tenga otro workplace ──
+		if v.workplace_ref != null and v.workplace_ref != building:
+			if OS.is_debug_build():
+				var other_name: String = v.workplace_ref.data.get("name", v.workplace_ref.type) if v.workplace_ref else "null"
+				print("[🔧 AutoAssign] ⚠️ %s tiene job=idle pero workplace_ref=%s — SKIP (inconsistente)" % [v.villager_name, other_name])
+			continue
+		
 		v.job = job_type
 		v.workplace_ref = building
 		current_workers.append(v)
+		
+		if OS.is_debug_build():
+			print("[🔧 AutoAssign] ✅ %s ASIGNADO a %s (ahora %d/%d workers)" % [
+				v.villager_name, building_name, current_workers.size(), max_workers])
 		
 		if v._visual:
 			match job_type:
@@ -473,6 +528,8 @@ func auto_assign_worker(building) -> void:
 		var retry_building = building
 		bm.get_tree().create_timer(30.0).timeout.connect(func():
 			if retry_building.active and retry_building in bm.placed_buildings:
+				if OS.is_debug_build():
+					print("[🔧 AutoAssign] ⏰ RETRY TIMER disparado para %s" % retry_building.data.get("name", retry_building.type))
 				var w: Array = retry_building.workers
 				var valid: Array = []
 				for wk in w:
@@ -480,6 +537,11 @@ func auto_assign_worker(building) -> void:
 						valid.append(wk)
 				retry_building.workers = valid
 				var current_max: int = bm.get_max_workers(retry_building)
+				if OS.is_debug_build():
+					var vnames: Array = []
+					for wk2 in valid:
+						vnames.append(wk2.villager_name if is_instance_valid(wk2) else "?")
+					print("[🔧 AutoAssign] ⏰ RETRY: workers=%s (%d/%d)" % [str(vnames), valid.size(), current_max])
 				if valid.size() < current_max:
 					auto_assign_worker(retry_building)
 		)

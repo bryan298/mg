@@ -25,9 +25,9 @@ const HOVER_LERP_SPEED: float = 15.0
 const QUALITY_SCALE: Array[float] = [0.0, 0.80, 1.0, 1.25]
 const QUALITY_COLOR: Array[Color] = [
 	Color.WHITE,
-	Color(0.80, 0.80, 0.80, 0.80),
-	Color(1.00, 1.00, 1.00, 0.95),
-	Color(1.00, 0.92, 0.55, 1.00),
+	Color(0.85, 0.85, 0.85, 1.0),   # Calidad 1: Ahora con Alfa 1.0 pleno
+	Color(1.00, 1.00, 1.00, 1.0),   # Calidad 2: Blanco puro y sólido
+	Color(1.10, 1.05, 0.70, 1.0),   # Calidad 3: Dorado HDR para que resalte
 ]
 
 # ── Estado interno ────────────────────────────────────────────────────────────
@@ -47,7 +47,7 @@ static func build(
 		quality: int,
 		label_text: String,
 		world_pos: Vector3,
-		height_offset: float = 3.5
+		height_offset: float = 5.0
 ) -> ResourceMarker3D:
 	var m := ResourceMarker3D.new()
 	m._build_internal(texture, quality, label_text)
@@ -67,8 +67,10 @@ func _build_internal(texture: Texture2D, quality: int, label_text: String) -> vo
 	_sprite.pixel_size = _base_pixel_size
 	_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_sprite.no_depth_test = true
+	_sprite.render_priority = 127
+	_sprite.sorting_offset = 100.0
 	_sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 	_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_sprite.modulate = _base_color
 	add_child(_sprite)
@@ -80,6 +82,8 @@ func _build_internal(texture: Texture2D, quality: int, label_text: String) -> vo
 		_label.font_size = 28
 		_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		_label.no_depth_test = true
+		_label.render_priority = 127
+		_label.sorting_offset = 100.0
 		_label.pixel_size = _base_pixel_size * 1.6
 		_label.position = Vector3(0, -0.5, 0)
 		# Iniciamos el texto transparente por defecto
@@ -116,8 +120,9 @@ func _process(delta: float) -> void:
 		if _label: _label.modulate.a = 0.0
 		return
 
-	# ── Pixel size escalado con distancia ─────────────────────────────────────
-	var scaled_ps: float = _base_pixel_size * (dist / REF_DIST)
+	# ── Pixel size escalado con distancia (con tope) ──────────────────────────
+	var scale_factor: float = minf(dist / REF_DIST, 3.0)
+	var scaled_ps: float = _base_pixel_size * scale_factor
 
 	# ── Hover interpolado ─────────────────────────────────────────────────────
 	var target_hover: float = 1.0 if _is_hovered else 0.0

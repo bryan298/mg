@@ -158,6 +158,18 @@ func _run_phase(delta: float) -> VillagerState:
 
 func _phase_search() -> VillagerState:
 	"""Buscar la tarea más prioritaria."""
+	# ── Prevención: atender necesidades ANTES de ir al campo ──
+	if villager.needs.thirst < Villager3D.THIRST_URGENT + 5.0:
+		var water_pos: Vector3 = villager._find_water_pos()
+		if villager.home_ref != null and villager.home_ref.stored.get("water", 0) > 0:
+			water_pos = villager.home_ref.position
+		villager._target_pos = water_pos
+		return WaterState.new(villager)
+	if villager.needs.hunger < Villager3D.HUNGER_CRITICAL + 5.0 and villager._eat_cooldown <= 0.0:
+		var eat_st = villager._try_eat()
+		if eat_st != null:
+			return eat_st
+	
 	var farm_mgr = _farm_mgr
 	if not farm_mgr or _current_farm_idx < 0:
 		phase = Phase.IDLE_AT_HUT

@@ -208,13 +208,18 @@ func get_patch_info(patch_index: int) -> Dictionary:
 	"""Obtener info de un parche para la UI."""
 	if patch_index < 0 or patch_index >= _patches.size(): return {}
 	var p: Dictionary = _patches[patch_index]
+	var season_max: int = int(p["max_berries"] * SEASON_YIELD[current_season])
+	var fill_pct: int = 0
+	if season_max > 0:
+		fill_pct = int(float(p["berries"]) / float(season_max) * 100)
 	return {
 		"quality": p["quality"],
 		"quality_stars": "⭐".repeat(p["quality"]),
 		"berries": p["berries"],
 		"max_berries": p["max_berries"],
+		"season_max": season_max,
 		"center": p["center"],
-		"fill_percent": int(float(p["berries"]) / float(p["max_berries"]) * 100),
+		"fill_percent": fill_pct,
 		"season": SEASON_NAMES[current_season],
 		"season_yield": int(SEASON_YIELD[current_season] * 100)
 	}

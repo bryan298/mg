@@ -263,7 +263,15 @@ func _do_attack() -> void:
 	
 	# Arcos: disparo a distancia con ArrowProjectile real
 	if CombatData.is_ranged(_weapon_id):
-		ArrowShooter.shoot(villager, combat_target, damage, villager)
+		var bow_target = combat_target  # capturar para callable
+		if villager._visual:
+			villager._visual.play_shot_arrow(
+				func():
+					if is_instance_valid(bow_target) and (not ("is_alive" in bow_target) or bow_target.is_alive):
+						ArrowShooter.shoot(villager, bow_target, damage, villager)
+			)
+		else:
+			ArrowShooter.shoot(villager, combat_target, damage, villager)
 	else:
 		# Armas melee: daño directo
 		if combat_target.has_method("take_damage"):

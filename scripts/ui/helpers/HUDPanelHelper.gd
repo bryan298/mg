@@ -6,13 +6,16 @@ static var _icon_cache: Dictionary = {}
 
 static var RESOURCE_NAMES: Dictionary = {
 	"wood": "Madera", "stone": "Piedra", "charcoal": "Carbón",
-	"planks": "Tablas", "iron_ore": "Mineral", "iron_ingot": "Lingote",
+	"planks": "Tablas", "iron_ore": "Hierro crudo", "iron_ingot": "Lingote de hierro",
+	"gold_ore": "Oro crudo", "gold_ingot": "Lingote de oro",
 	"water": "Agua",
 	"berries": "Bayas", "apple": "Manzanas",
 	"raw_meat": "Carne cruda",
 	"bread": "Pan", "vegetable": "Verduras", "fish": "Pescado",
 	"smoked_meat": "Carne ahumada", "stew": "Estofado", "food": "Raciones",
 	"pine_seed": "Semilla pino", "oak_seed": "Semilla roble", "birch_seed": "Semilla abedul",
+	"hide": "Piel", "leather": "Cuero", "tools": "Herramientas",
+	"flour": "Harina", "wheat_grain": "Trigo",
 }
 
 static var RESOURCE_ICON_FILES: Dictionary = {
@@ -31,12 +34,14 @@ static var RESOURCE_ICON_FILES: Dictionary = {
 
 static var RESOURCE_EMOJI: Dictionary = {
 	"wood": "🪵", "stone": "🪨", "charcoal": "🔥", "planks": "🪚",
-	"iron_ore": "⚙️", "iron_ingot": "🔩", "water": "💧",
+	"iron_ore": "⚙️", "iron_ingot": "🔩", "gold_ore": "✨", "gold_ingot": "🪩", "water": "💧",
 	"berries": "🫐", "apple": "🍎",
 	"raw_meat": "🥩", "bread": "🍞",
 	"vegetable": "🥕", "fish": "🐟", "smoked_meat": "🥓", "stew": "🍲",
 	"food": "🍖",
 	"pine_seed": "🌰", "oak_seed": "🌰", "birch_seed": "🌰",
+	"hide": "🦌", "leather": "🧶", "tools": "🔧",
+	"flour": "🌾", "wheat_grain": "🌾",
 }
 
 var h: Variant
@@ -131,6 +136,8 @@ func show_building_info(building) -> void:
 	
 	if not is_camp:
 		_build_worker_controls(building)
+		if building.type in ["miner_hut", "smelter"]:
+			_build_resource_filter(building)
 		if building.type == "farm":
 			_build_farm_crop_selector(building)
 		if building.type == "watchtower" and building.active:
@@ -199,15 +206,22 @@ func _build_other_status(parts: Array[String], building, data: Dictionary) -> vo
 	if not occs.is_empty():
 		var provides: Dictionary = data.get("provides", {})
 		var max_housing: int = provides.get("housing", 0)
-		parts.append("👥 %d/%d ocupantes" % [occs.size(), max_housing])
+		if max_housing > 0:
+			parts.append("👥 %d/%d ocupantes" % [occs.size(), max_housing])
+		else:
+			pass # Occupants en edificio sin housing — ignorar
 	
 	var workers: Array = building.workers
 	var max_w: int = data.workers
 	if max_w > 0:
 		var valid_w: int = 0
+		var worker_details: Array = []
 		for w in workers:
 			if is_instance_valid(w) and w.is_alive:
 				valid_w += 1
+				worker_details.append("%s(job=%s)" % [w.villager_name, w.job])
+			else:
+				worker_details.append("<inválido/muerto>")
 		var job_name: String = data.get("name", "Trabajador")
 		parts.append("🛠️ %d/%d %s" % [valid_w, max_w, job_name])
 		for w in workers:
@@ -872,6 +886,95 @@ func _on_toggle_night_guard(building) -> void:
 	
 	h._show_building_info(building)
 
+func _build_resource_filter(building) -> void:
+	"""Agregar checkboxes para filtrar qué recursos procesar."""
+	var btype: String = building.type
+
+	# Definir opciones según tipo de edificio
+	var options: Array[Dictionary] = []
+	if btype == "miner_hut":
+		options = [
+			{"key": "stone", "label": "🪨 Piedra", "default": true},
+			{"key": "iron_ore", "label": "⚙️ Hierro crudo", "default": true},
+			{"key": "gold_ore", "label": "✨ Oro crudo", "default": true},
+		]
+	elif btype == "smelter":
+		options = [
+			{"key": "iron_ingot", "label": "🔩 Lingote de hierro", "default": true},
+			{"key": "gold_ingot", "label": "🪩 Lingote de oro", "default": true},
+		]
+
+	if options.is_empty(): return
+
+	# Inicializar filtro si está vacío
+	if building.resource_filter.is_empty():
+		for opt in options:
+			building.resource_filter[opt.key] = opt.default
+
+	var sep := HSeparator.new()
+	sep.add_theme_color_override("separator", Color(0.3, 0.25, 0.15))
+	h._inv_container.add_child(sep)
+
+	var title_lbl := Label.new()
+	title_lbl.text = "⚙️ Filtro de recursos"
+	title_lbl.add_theme_font_size_override("font_size", 11)
+	title_lbl.add_theme_color_override("font_color", Color(0.85, 0.75, 0.45))
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	h._inv_container.add_child(title_lbl)
+
+	for opt in options:
+		var key: String = opt.key
+		var is_enabled: bool = building.resource_filter.get(key, opt.default)
+
+		var check := CheckBox.new()
+		check.text = opt.label
+		check.button_pressed = is_enabled
+		check.add_theme_font_size_override("font_size", 11)
+		check.add_theme_color_override("font_color", Color(0.85, 0.82, 0.70) if is_enabled else Color(0.5, 0.45, 0.38))
+
+		# Estilo del checkbox
+		var check_style := StyleBoxFlat.new()
+		check_style.bg_color = Color(0.12, 0.14, 0.08, 0.6) if is_enabled else Color(0.10, 0.08, 0.06, 0.4)
+		check_style.set_corner_radius_all(4)
+		check_style.content_margin_left = 6
+		check_style.content_margin_right = 6
+		check_style.content_margin_top = 3
+		check_style.content_margin_bottom = 3
+		check.add_theme_stylebox_override("normal", check_style)
+
+		check.toggled.connect(_on_resource_filter_changed.bind(building, key))
+		h._inv_container.add_child(check)
+
+func _on_resource_filter_changed(enabled: bool, building, key: String) -> void:
+	"""Callback cuando el jugador cambia un filtro de recurso."""
+	building.resource_filter[key] = enabled
+
+	# Asegurar que al menos 1 opción esté marcada
+	var any_enabled: bool = false
+	for k in building.resource_filter:
+		if building.resource_filter[k]:
+			any_enabled = true
+			break
+
+	if not any_enabled:
+		# Si desmarcó todo, forzar esta de vuelta
+		building.resource_filter[key] = true
+		var gm = _gm
+		if gm:
+			gm.game_notification.emit("⚠️ Debes tener al menos un recurso activado", "warning")
+	else:
+		var gm = _gm
+		if gm:
+			var res_name: String = RESOURCE_NAMES.get(key, key)
+			if enabled:
+				gm.game_notification.emit("✅ %s activado" % res_name, "info")
+			else:
+				gm.game_notification.emit("❌ %s desactivado" % res_name, "info")
+
+	# Refrescar panel
+	if h._selected_building != null:
+		show_building_info(h._selected_building)
+
 func _build_demolish_button(building) -> void:
 	"""Agregar botón de demolición al panel del edificio."""
 	if building.type == "camp": return
@@ -991,9 +1094,9 @@ func refresh_villager_panel() -> void:
 		38: "🏰 Yendo al punto de reunión", 39: "🛡️ Patrullando", 40: "⚔️ Atacando enemigo",
 		41: "⚔️ ¡En combate!", 42: "🏃 Retirándose",
 		43: "🪜 Subiendo a la torre", 44: "🏹 Vigilando desde la torre",
-		45: "📦 Abasteciendo taller", 46: "🔥 Produciendo",
-		47: "🔍 Rastreando presas", 48: "🚶 Acechando presa", 
-		49: "🏹 Cazando", 50: "📦 Llevando carne",
+		45: "📦 Abasteciendo taller", 46: "🔥 Produciendo", 47: "🚚 Entregando producto",
+		48: "🔍 Rastreando presas", 49: "🚶 Acechando presa", 
+		50: "🏹 Cazando", 51: "📦 Llevando carne",
 	}
 	h.vp_state.text = state_names.get(v.state, "❓ Estado %d" % v.state)
 	

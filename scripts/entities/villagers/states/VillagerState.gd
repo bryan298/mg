@@ -24,6 +24,9 @@ func is_long_duration() -> bool: return false
 
 func needs_road_routing() -> bool: return false
 
+# ── B3: Timeout configurable por estado para stuck detection ──
+func get_stuck_timeout() -> float: return 240.0
+
 var _bm_cache: Node = null
 func get_bm() -> Node:
 	if _bm_cache != null and not is_instance_valid(_bm_cache):

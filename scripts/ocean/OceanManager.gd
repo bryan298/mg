@@ -112,6 +112,7 @@ func _create_ocean_meshes() -> void:
 	_world_plane.set_layer_mask_value(1, true)
 	_world_plane.set_layer_mask_value(2, false) # Excluir del NavMesh (si lo hornea por capas)
 	_world_plane.add_to_group("ocean_water")
+	_world_plane.sorting_offset = -10.0
 
 	add_child(_world_plane)
 

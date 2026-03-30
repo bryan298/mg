@@ -50,13 +50,14 @@ func _create_mm_instance(mesh: Mesh, inst_name: String) -> MultiMeshInstance3D:
 	return mmi
 
 func update_instances(villagers: Array) -> void:
-	"""Actualizar posiciones de MultiMesh con aldeanos LOD 1."""
+	"""Actualizar posiciones de MultiMesh con aldeanos LOD 2.
+	LOD 1 usa modelo real animado — MultiMesh solo para aldeanos muy lejanos (LOD 2)."""
 	var males: Array = []
 	var females: Array = []
 	
 	for v in villagers:
 		if not is_instance_valid(v) or not v.is_alive: continue
-		if v._lod_level != 1: continue
+		if v._lod_level != 2: continue  # solo LOD 2 — modelo invisible
 		
 		if v.gender == "female":
 			females.append(v)

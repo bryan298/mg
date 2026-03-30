@@ -6,7 +6,7 @@ extends WorkerState
 ## El daño es progresivo — el deer huye entre flechas y el cazador lo persigue.
 
 const HUNT_INTERVAL: float = 4.0    # segundos entre cada flecha disparada
-const HUNT_DAMAGE:   float = 20.0   # daño por flecha (fawn cae en 1, doe en 2, buck en 3)
+const HUNT_DAMAGE:   float = 12.0   # daño por flecha (fawn=2 flechas, doe=3, buck=5)
 const SHOOT_RANGE:   float = 12.0   # distancia máxima para disparar estático
 const ABANDON_RANGE: float = 50.0   # si el deer se aleja más de esto, buscamos otra presa
 const CRITICAL_THIRST: float = 15.0 # umbral de sed para interrumpir la caza
@@ -180,6 +180,16 @@ func _phase_action(delta: float) -> VillagerState:
 	if _has_critical_needs():
 		_current_deer = null
 		_target_pile = null
+		if villager.needs.thirst <= CRITICAL_THIRST:
+			var water_pos: Vector3 = villager._find_water_pos()
+			if villager.home_ref != null and villager.home_ref.stored.get("water", 0) > 0:
+				water_pos = villager.home_ref.position
+			villager._target_pos = water_pos
+			return WaterState.new(villager)
+		if villager.needs.hunger <= CRITICAL_HUNGER and villager._eat_cooldown <= 0.0:
+			var eat_st = villager._try_eat()
+			if eat_st != null:
+				return eat_st
 		return IdleState.new(villager)
 
 	# --- MODO RECOLECTAR LOOT ---
@@ -266,12 +276,39 @@ func _phase_action(delta: float) -> VillagerState:
 		if dir.length_squared() > 0.01:
 			villager.rotation.y = atan2(dir.x, dir.z)
 
-		# Disparar flecha real
-		ArrowShooter.shoot(villager, _current_deer, HUNT_DAMAGE, villager)
+		# Precisión: 70% base + skill bonus (max 85%)
+		var accuracy: float = minf(0.70 + villager.get_skill_level("hunter") * 0.015, 0.85)
+		var hit: bool = randf() < accuracy
+
+		# La flecha SIEMPRE sale — si falla, se desvía del target
+		var deer_ref = _current_deer  # capturar referencia para el callable
+		var did_hit: bool = hit
+		if villager._visual:
+			villager._visual.play_shot_arrow(
+				func(): 
+					if not is_instance_valid(deer_ref): return
+					if did_hit and deer_ref.is_alive:
+						ArrowShooter.shoot(villager, deer_ref, HUNT_DAMAGE, villager)
+					else:
+						# Flecha desviada — sale pero no apunta al target directo
+						var miss_offset := Vector3(randf_range(-3.0, 3.0), 0, randf_range(-3.0, 3.0))
+						var miss_pos: Vector3 = deer_ref.global_position + miss_offset
+						ArrowShooter.shoot_miss(villager, miss_pos, HUNT_DAMAGE, villager)
+			)
+		else:
+			if hit:
+				ArrowShooter.shoot(villager, _current_deer, HUNT_DAMAGE, villager)
+			else:
+				var miss_offset := Vector3(randf_range(-3.0, 3.0), 0, randf_range(-3.0, 3.0))
+				var miss_pos: Vector3 = _current_deer.global_position + miss_offset
+				ArrowShooter.shoot_miss(villager, miss_pos, HUNT_DAMAGE, villager)
 
 		var is_wolf: bool = _current_deer.is_in_group("wolves")
 		var prey_label: String = "lobo" if is_wolf else "ciervo"
-		notify("🏹 %s dispara al %s" % [villager.villager_name, prey_label], "info")
+		if hit:
+			notify("🏹 %s dispara al %s" % [villager.villager_name, prey_label], "info")
+		else:
+			notify("🏹 %s falla el tiro al %s" % [villager.villager_name, prey_label], "info")
 		villager.gain_skill_xp("hunter", 0.5)
 
 	return null  # Permanecer en ACTION

@@ -129,6 +129,13 @@ func dismiss_militia() -> void:
 				var workers: Array = v.workplace_ref.workers
 				if v not in workers:
 					workers.append(v)
+					if OS.is_debug_build():
+						print("[🔧 DismissMilitia] %s re-agregado a workers de %s (ahora %d workers)" % [
+							v.villager_name, v.workplace_ref.data.get("name", v.workplace_ref.type), workers.size()])
+				else:
+					if OS.is_debug_build():
+						print("[🔧 DismissMilitia] %s YA estaba en workers de %s" % [
+							v.villager_name, v.workplace_ref.data.get("name", v.workplace_ref.type)])
 	v.prev_job = ""
 	v.prev_workplace = null
 
@@ -175,9 +182,14 @@ func die() -> void:
 			if b.has("workers"):
 				var workers: Array = b.workers
 				if v in workers:
+					if OS.is_debug_build():
+						print("[🔧 VillagerDie] %s removido de workers de %s (quedan %d)" % [
+							v.villager_name, b.data.get("name", b.type), workers.size() - 1])
 					workers.erase(v)
 					var b_data: Dictionary = b.data
 					if b_data.get("job_type", "") != "" and v._bm._construction:
+						if OS.is_debug_build():
+							print("[🔧 VillagerDie] Disparando auto_assign_worker para %s" % b.data.get("name", b.type))
 						v._bm._construction.auto_assign_worker(b)
 	
 	if v._bm and "construction_sites" in v._bm:

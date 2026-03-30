@@ -1,9 +1,15 @@
 class_name MinerState
 extends WorkerState
 
-const MINE_DURATION: float = 5.0
-
 var _current_resource: String = "stone"
+
+func _get_mine_duration() -> float:
+	"""Duración de minado según el tipo de mineral del depósito actual."""
+	var rm = villager.rm
+	if rm and villager.target_deposit_idx >= 0 and villager.target_deposit_idx < rm.deposits.size():
+		var mt: int = int(rm.deposits[villager.target_deposit_idx].mineral_type)
+		return rm.MINE_DURATION.get(mt, 20.0)
+	return 20.0
 
 func _get_resource_key() -> String: return _current_resource
 func _get_emoji() -> String: return "⛏️"
@@ -38,13 +44,40 @@ func _search_resource() -> bool:
 	var rm = villager.rm
 	if not rm:
 		return false
-	
-	var deposit_idx: int = rm.get_nearest_deposit(work_pos, -1, _get_work_radius())
-	if deposit_idx < 0:
+
+	# Leer filtro del edificio (si existe)
+	var filter: Dictionary = {}
+	if villager.workplace_ref and "resource_filter" in villager.workplace_ref:
+		filter = villager.workplace_ref.resource_filter
+
+	# Mapeo: key del filtro → MineralType
+	var key_to_mineral: Dictionary = {
+		"stone": rm.MineralType.STONE,
+		"iron_ore": rm.MineralType.IRON,
+		"gold_ore": rm.MineralType.GOLD,
+	}
+
+	# Buscar el depósito más cercano entre los tipos habilitados
+	var best_idx: int = -1
+	var best_dist: float = _get_work_radius()
+
+	for fkey in key_to_mineral:
+		# Si hay filtro y este tipo está desactivado, saltar
+		if not filter.is_empty() and not filter.get(fkey, true):
+			continue
+		var mt: int = key_to_mineral[fkey]
+		var idx: int = rm.get_nearest_deposit(work_pos, mt, best_dist)
+		if idx >= 0:
+			var d: float = rm.deposits[idx].position.distance_to(work_pos)
+			if d < best_dist:
+				best_dist = d
+				best_idx = idx
+
+	if best_idx < 0:
 		return false
-	
-	villager.target_deposit_idx = deposit_idx
-	villager._target_pos = rm.deposits[deposit_idx].position
+
+	villager.target_deposit_idx = best_idx
+	villager._target_pos = rm.deposits[best_idx].position
 	if villager._world:
 		villager._target_pos.y = villager._world.get_height(
 			villager._target_pos.x, villager._target_pos.z)
@@ -64,7 +97,7 @@ func _validate_walk_target() -> bool:
 func _do_work_action(delta: float) -> Dictionary:
 	villager.mine_timer += delta
 	
-	if villager.mine_timer >= MINE_DURATION:
+	if villager.mine_timer >= _get_mine_duration():
 		var rm = villager.rm
 		var amount: int = 0
 		var res_type: String = "stone"
@@ -75,7 +108,7 @@ func _do_work_action(delta: float) -> Dictionary:
 				rm.MineralType.IRON:
 					res_type = "iron_ore"
 				rm.MineralType.GOLD:
-					res_type = "stone"
+					res_type = "gold_ore"
 				_:
 					res_type = "stone"
 			
@@ -85,7 +118,9 @@ func _do_work_action(delta: float) -> Dictionary:
 		
 		if amount > 0:
 			_current_resource = res_type
-			var emoji: String = "🪨" if res_type == "stone" else "⚙️"
+			var emoji: String = "🪨"
+			if res_type == "iron_ore": emoji = "⚙️"
+			elif res_type == "gold_ore": emoji = "✨"
 			var gm = villager._gm
 			if gm: gm.game_notification.emit(
 				"⛏️ %s minó +%d %s" % [villager.villager_name, amount, emoji], "info")

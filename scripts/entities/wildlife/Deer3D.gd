@@ -9,7 +9,10 @@ var deer_type: String = "doe"
 var state: DeerState = DeerState.IDLE
 var speed: float = 2.0
 var health: float = 40.0
+var _max_health: float = 40.0
 var is_alive: bool = true
+var _wound_speed_mult: float = 1.0  # reducir velocidad proporcional al daño recibido
+var _blood_timer: float = 0.0       # timer para gotas de sangre
 
 var _target_pos: Vector3 = Vector3.ZERO
 var _state_timer: float = 0.0
@@ -73,16 +76,19 @@ func _apply_type_stats() -> void:
 		"fawn":
 			speed = 1.6
 			health = 20.0
+			_max_health = 20.0
 			DETECTION_RANGE = 5.0
 			FLEE_SPEED_MULT = 1.8
 		"doe":
 			speed = 2.2
 			health = 35.0
+			_max_health = 35.0
 			DETECTION_RANGE = 7.0
 			FLEE_SPEED_MULT = 1.636
 		"buck":
 			speed = 2.8
 			health = 55.0
+			_max_health = 55.0
 			DETECTION_RANGE = 8.0
 			FLEE_SPEED_MULT = 1.786
 
@@ -340,7 +346,14 @@ func _state_fleeing(delta: float) -> void:
 			if _world.is_water_at(test_x, test_z):
 				away = away.rotated(Vector3.UP, PI * 0.5)
 		
-		velocity = away * speed * FLEE_SPEED_MULT
+		velocity = away * speed * FLEE_SPEED_MULT * _wound_speed_mult
+		
+		# Rastro de sangre si está herido
+		if _wound_speed_mult < 1.0:
+			_blood_timer -= delta
+			if _blood_timer <= 0.0:
+				_blood_timer = randf_range(1.0, 2.0)
+				_spawn_blood_drop()
 		
 		var threat_dist: float = global_position.distance_to(_flee_from.global_position)
 		if threat_dist > SAFE_DISTANCE:
@@ -468,6 +481,9 @@ func _update_animation(delta: float) -> void:
 
 func take_damage(amount: float, attacker: Node = null) -> void:
 	health = maxf(health - amount, 0.0)
+	# Velocidad reducida proporcional al daño: a 50% HP corre al 70%, a 25% HP al 55%
+	var hp_ratio: float = health / _max_health if _max_health > 0.0 else 0.0
+	_wound_speed_mult = lerpf(0.4, 1.0, hp_ratio)  # 100% HP = 1.0, 0% HP = 0.4
 	if health <= 0:
 		_die()
 	else:
@@ -475,6 +491,41 @@ func take_damage(amount: float, attacker: Node = null) -> void:
 		if attacker and is_instance_valid(attacker) and state != DeerState.FLEEING:
 			_flee_from = attacker
 			_start_flee()
+
+func _spawn_blood_drop() -> void:
+	"""Crear una gota de sangre procedural en el suelo."""
+	if not is_inside_tree(): return
+	if not is_alive: return
+	var main_node = get_node_or_null("/root/Main")
+	if not main_node: return
+	
+	var drop := MeshInstance3D.new()
+	var mesh := PlaneMesh.new()
+	var drop_size: float = randf_range(0.08, 0.18)
+	mesh.size = Vector2(drop_size, drop_size)
+	drop.mesh = mesh
+	
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.5, 0.02, 0.02, 0.85)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	drop.material_override = mat
+	
+	var pos := global_position + Vector3(randf_range(-0.2, 0.2), 0.02, randf_range(-0.2, 0.2))
+	if _world and _world.has_method("get_height"):
+		pos.y = _world.get_height(pos.x, pos.z) + 0.02
+	
+	# Agregar al árbol ANTES de setear global_position
+	main_node.add_child(drop)
+	drop.global_position = pos
+	drop.rotation.y = randf() * TAU
+	
+	# Desvanecer y eliminar después de 30 segundos
+	var tween := drop.create_tween()
+	tween.tween_interval(25.0)
+	tween.tween_property(mat, "albedo_color:a", 0.0, 5.0)
+	tween.tween_callback(drop.queue_free)
 
 func _die() -> void:
 	if not is_alive: return

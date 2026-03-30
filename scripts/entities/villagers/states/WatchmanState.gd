@@ -127,7 +127,7 @@ func _phase_guarding(delta: float) -> VillagerState:
 	"""Escanea amenazas y ataca enemigos en rango."""
 	villager.velocity = Vector3.ZERO
 	
-	if villager.needs.hunger < 20.0 or villager.needs.thirst < 20.0:
+	if villager.needs.hunger < Villager3D.HUNGER_CRITICAL or villager.needs.thirst < Villager3D.THIRST_URGENT:
 		villager.state_timer = 1.0
 		return IdleState.new(villager)
 	
@@ -221,7 +221,11 @@ func _attack_target(target) -> void:
 	var target_armor: String = target.get("armor") if "armor" in target else "none"
 	var damage: float = CombatData.calculate_damage("bow", target_armor, randf() < 0.12)
 	
-	ArrowShooter.shoot(villager, target, damage, villager)
+	# Reproducir animación shot_arrow antes de disparar
+	if villager._visual:
+		villager._visual.play_shot_arrow(func(): ArrowShooter.shoot(villager, target, damage, villager))
+	else:
+		ArrowShooter.shoot(villager, target, damage, villager)
 	
 func _create_alert_icon() -> void:
 	"""Crear icono de alerta ⚠️ sobre la torre cuando detecta enemigos."""

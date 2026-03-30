@@ -1632,22 +1632,24 @@ func _create_tracking_threads(building) -> void:
 		})
 	
 	var occupants: Array = building.occupants
-	for occ in occupants:
-		if not is_instance_valid(occ) or not occ.is_alive: continue
-		var already: bool = false
-		for t in _tracking_threads:
-			if t["villager"] == occ:
-				already = true
-				break
-		if already: continue
-		var thread_node := _make_arc_mesh()
-		main.add_child(thread_node)
-		_tracking_threads.append({
-			"mesh": thread_node,
-			"villager": occ,
-			"building_pos": building_pos,
-			"is_worker": false,
-		})
+	var btype_is_housing: bool = building.type in ["camp", "hut", "house", "stone_house"]
+	if btype_is_housing:
+		for occ in occupants:
+			if not is_instance_valid(occ) or not occ.is_alive: continue
+			var already: bool = false
+			for t in _tracking_threads:
+				if t["villager"] == occ:
+					already = true
+					break
+			if already: continue
+			var thread_node := _make_arc_mesh()
+			main.add_child(thread_node)
+			_tracking_threads.append({
+				"mesh": thread_node,
+				"villager": occ,
+				"building_pos": building_pos,
+				"is_worker": false,
+			})
 
 func _make_arc_mesh() -> MeshInstance3D:
 	"""Crear MeshInstance con ImmediateMesh para arcos curvos."""
@@ -1761,7 +1763,7 @@ func _show_berry_info(info: Dictionary, _world_pos: Vector3) -> void:
 	_villager_panel.visible = true
 	var _quality: int = info.get("quality", 1)
 	var berries: int = info.get("berries", 0)
-	var max_b: int = info.get("max_berries", 1)
+	var season_max: int = info.get("season_max", 0)
 	var fill: int = info.get("fill_percent", 0)
 	var season: String = info.get("season", "")
 	var season_yield: int = info.get("season_yield", 0)
@@ -1769,7 +1771,10 @@ func _show_berry_info(info: Dictionary, _world_pos: Vector3) -> void:
 	
 	var text: String = "🫐 Parche de Bayas\n"
 	text += stars + "\n\n"
-	text += "Bayas: " + str(berries) + " / " + str(max_b) + " (" + str(fill) + "%%)\n"
+	if season_max <= 0:
+		text += "Bayas: 0 / 0 — sin producción ❄️\n"
+	else:
+		text += "Bayas: " + str(berries) + " / " + str(season_max) + " (" + str(fill) + "%%)\n"
 	text += "Estación: " + season + " (" + str(season_yield) + "%% producción)\n"
 	text += "\nConstruye una Choza de Recolector\ncerca para recolectar"
 	if _panel_helper and _panel_helper.has_method("show_generic_info"):

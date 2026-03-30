@@ -3,7 +3,7 @@ extends VillagerState
 
 enum Phase {FETCHING, CARRYING}
 var phase: Phase = Phase.FETCHING
-var _timeout: float = 30.0
+var _timeout: float = 0.0  # se calcula en enter() según distancia real al destino
 
 func get_state_name() -> String:
 	match phase:
@@ -17,6 +17,14 @@ func get_state_enum() -> int:
 		Phase.CARRYING: return villager.State.CARRYING_WATER
 	return villager.State.FETCHING_WATER
 func needs_road_routing() -> bool: return phase == Phase.FETCHING
+
+func enter() -> void:
+	"""Calcular timeout proporcional a la distancia real al destino.
+	Evita que el aldeano se quede en loop si está lejos del campamento."""
+	var dist: float = villager.global_position.distance_to(villager._target_pos)
+	# distancia / velocidad * 2.5 de margen (caminos, obstáculos, energía baja)
+	# mínimo 30s para destinos muy cercanos
+	_timeout = maxf(dist / villager.BASE_SPEED * 2.5, 30.0)
 
 func physics_update(delta: float) -> VillagerState:
 	match phase:
@@ -58,8 +66,39 @@ func physics_update(delta: float) -> VillagerState:
 					villager.needs.drink(70.0)
 					_source_str = "pozo (+70)"
 				else:
-					villager.needs.drink(55.0)
-					_source_str = "río (+55)"
+					# Beber del lago/río — NUNCA del océano (agua salada)
+					var near_water: bool = false
+					var _fw_method: String = "is_freshwater_at"
+					var has_fw: bool = villager._world and villager._world.has_method(_fw_method)
+					if has_fw:
+						# Buscar agua dulce desde la posición del aldeano
+						for dx in [-6, -3, 0, 3, 6]:
+							for dz_off in [-6, -3, 0, 3, 6]:
+								if villager._world.is_freshwater_at(
+									villager.global_position.x + dx,
+									villager.global_position.z + dz_off):
+									near_water = true
+									break
+							if near_water:
+								break
+						# Si no encontró, buscar desde el _target_pos original
+						if not near_water:
+							for dx in [-4, -2, 0, 2, 4]:
+								for dz_off in [-4, -2, 0, 2, 4]:
+									if villager._world.is_freshwater_at(
+										villager._target_pos.x + dx,
+										villager._target_pos.z + dz_off):
+										near_water = true
+										break
+								if near_water:
+									break
+					if near_water:
+						villager.needs.drink(55.0)
+						_source_str = "lago (+55)"
+					else:
+						# No hay agua dulce aquí — buscar otra fuente
+						villager.state_timer = 5.0
+						return IdleState.new(villager)
 				
 				if not at_home and villager.home_ref != null:
 					var home_type: String = villager.home_ref.type
@@ -71,7 +110,9 @@ func physics_update(delta: float) -> VillagerState:
 							var max_water: int = storage_cap.get("water", 10)
 							if home_stored.get("water", 0) < max_water:
 								phase = Phase.CARRYING
-								_timeout = 15.0
+								# Timeout proporcional a distancia de regreso a casa
+								var home_dist: float = villager.global_position.distance_to(villager.home_pos)
+								_timeout = maxf(home_dist / villager.BASE_SPEED * 2.0, 15.0)
 								villager._target_pos = villager.home_pos
 								villager.state = (villager.State.CARRYING_WATER) as Villager3D.State
 

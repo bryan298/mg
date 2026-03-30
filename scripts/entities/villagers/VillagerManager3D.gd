@@ -103,8 +103,10 @@ func _process(delta: float) -> void:
 	if _lod_timer <= 0.0:
 		_lod_timer = LOD_UPDATE_INTERVAL
 		_update_lod_levels()
-		if _villager_mm and _villager_mm.has_method("update_instances"):
-			_villager_mm.update_instances(villagers)
+		# MultiMesh impostors desactivados — sin animación se ven como
+		# figuras estáticas teleportándose. Los aldeanos LOD 2 simplemente desaparecen.
+		#if _villager_mm and _villager_mm.has_method("update_instances"):
+		#	_villager_mm.update_instances(villagers)
 	
 	_pile_cleanup_timer -= delta
 	if _pile_cleanup_timer <= 0.0:
@@ -179,12 +181,17 @@ func _apply_lod(v: CharacterBody3D, new_lod: int) -> void:
 			var ty: float = v._world.get_height_cached(v.global_position.x, v.global_position.z)
 			if is_finite(ty):
 				v.global_position.y = ty
+		# Limpiar anim stale al volver de LOD 2 (donde AnimPlayer estaba inactivo)
+		v.current_anim = ""
 	
 	if old_lod >= 1 and new_lod == 0 and v._model:
 		v._model.scale = Vector3.ONE * 0.5
 		v._model.rotation.z = 0.0
 		v._model.position.y = 0.0
-	
+		# Limpiar current_anim stale — evita que el bloqueo one-shot
+		# congele al aldeano al volver del LOD procedural
+		v.current_anim = ""
+
 	if new_lod == 0:
 		if v._model: v._model.visible = not is_hidden_state
 		if v.anim_player: v.anim_player.active = not is_hidden_state
@@ -192,7 +199,7 @@ func _apply_lod(v: CharacterBody3D, new_lod: int) -> void:
 		v.collision_layer = 0 if is_hidden_state else 2
 	elif new_lod == 1:
 		if v._model: v._model.visible = not is_hidden_state
-		if v.anim_player: v.anim_player.active = false
+		if v.anim_player: v.anim_player.active = not is_hidden_state  # animaciones activas en LOD 1
 		if v.name_label: v.name_label.visible = false
 		v.collision_layer = 0
 	else:
@@ -256,10 +263,14 @@ func _on_day_changed(_day: int) -> void:
 			baby.needs.age = 0.5
 			baby.home_pos = mother.home_pos
 			if mother.home_ref != null and "occupants" in mother.home_ref:
-				var capacity: int = mother.home_ref.data.get("max_occupants", 4) if "data" in mother.home_ref else 4
-				if mother.home_ref.occupants.size() < capacity:
-					baby.home_ref = mother.home_ref
-					mother.home_ref.occupants.append(baby)
+				# Solo agregar a occupants si es vivienda
+				if mother.home_ref.type in ["hut", "house", "stone_house"]:
+					var capacity: int = mother.home_ref.data.get("provides", {}).get("housing", 4)
+					if mother.home_ref.occupants.size() < capacity:
+						baby.home_ref = mother.home_ref
+						mother.home_ref.occupants.append(baby)
+					else:
+						baby.home_ref = null
 				else:
 					baby.home_ref = null
 	_rehouse_villagers()
@@ -272,6 +283,22 @@ func _rehouse_villagers() -> void:
 	"""Muda a los aldeanos de hogares llenos o del campamento a casas vacías."""
 	var bm = _bm
 	if not bm: return
+	
+	# ── LIMPIEZA: limpiar occupants de edificios NO de vivienda ──
+	for b in bm.placed_buildings:
+		if b.type not in ["camp", "hut", "house", "stone_house"] and not b.occupants.is_empty():
+			if OS.is_debug_build():
+				var occ_names: Array = []
+				for o in b.occupants:
+					occ_names.append(o.villager_name if is_instance_valid(o) else "<inválido>")
+				print("[🔧 Rehouse] ⚠️ Limpiando %d occupants de %s (no es vivienda): %s" % [
+					b.occupants.size(), b.data.get("name", b.type), str(occ_names)])
+			# Resetear home_ref de los villagers que apuntaban aquí
+			for occ in b.occupants:
+				if is_instance_valid(occ) and occ.home_ref == b:
+					occ.home_ref = null
+					occ.home_pos = _camp_pos
+			b.occupants.clear()
 	
 	var available_houses: Array = []
 	for b in bm.placed_buildings:
@@ -359,15 +386,7 @@ func _spawn_initial_villagers() -> void:
 		if v:
 			v.home_pos = _camp_pos
 	
-	var bm_ref = _bm if _bm else get_node_or_null("/root/Main/BuildingManager")
-	if bm_ref and bm_ref.has_method("_spawn_dropped_pile"):
-		for i in range(10):
-			var pile_pos: Vector3 = _camp_pos + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8))
-			if _world:
-				pile_pos.y = _world.get_height(pile_pos.x, pile_pos.z)
-			bm_ref._spawn_dropped_pile(pile_pos, "wood", 100)
-		if OS.is_debug_build():
-			print("[DEBUG] 🪵 1000 madera spawneada en el suelo (10×100)")
+
 
 func spawn_villager(pos: Vector3) -> CharacterBody3D:
 	"""Crear un nuevo aldeano en la posición dada."""

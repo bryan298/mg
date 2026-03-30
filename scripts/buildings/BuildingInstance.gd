@@ -16,6 +16,12 @@ var housing_total: int = 0
 var night_guard: bool = false
 var work_center: Vector3 = Vector3.ZERO
 var plot_data: Dictionary = {}
+var resource_filter: Dictionary = {}  # {"stone": true, "iron_ore": false, ...}
+var reserved_supply: Dictionary = {}   # Recursos reservados por crafters en camino
+
+## Devuelve la cantidad efectiva disponible (stored - reservado por otros)
+func get_available(res_type: String) -> int:
+	return maxi(stored.get(res_type, 0) - reserved_supply.get(res_type, 0), 0)
 
 static func from_dict(d: Dictionary) -> BuildingInstance:
 	var b := BuildingInstance.new()
@@ -33,6 +39,7 @@ static func from_dict(d: Dictionary) -> BuildingInstance:
 	b.housing_total = d.get("housing_total", 0)
 	b.night_guard = d.get("night_guard", false)
 	b.work_center = d.get("work_center", Vector3.ZERO)
+	b.resource_filter = d.get("resource_filter", {})
 	return b
 
 func to_dict() -> Dictionary:
@@ -51,13 +58,14 @@ func to_dict() -> Dictionary:
 		"housing_total": housing_total,
 		"night_guard": night_guard,
 		"work_center": work_center,
+		"resource_filter": resource_filter,
 	}
 
 func has(key: String) -> bool:
 	match key:
 		"type", "position", "data", "active", "stored", "workers", \
 		"occupants", "node", "rotation_y", "housing_total", \
-		"night_guard", "work_center":
+		"night_guard", "work_center", "resource_filter":
 			return true
 		"wall_hp":
 			return wall_hp >= 0

@@ -71,7 +71,16 @@ func physics_update(delta: float) -> VillagerState:
 			villager.velocity = Vector3.ZERO
 			_sit_timer += delta
 			
-			if villager.needs.hunger < 20.0 and villager._eat_cooldown <= 0.0:
+			# Sed crítica — SALIR a beber inmediatamente
+			if villager.needs.thirst < Villager3D.THIRST_CRITICAL:
+				var water_pos: Vector3 = villager._find_water_pos()
+				if villager.home_ref != null and villager.home_ref.stored.get("water", 0) > 0:
+					water_pos = villager.home_ref.position
+				villager._target_pos = water_pos
+				return WaterState.new(villager)
+			
+			# Hambre crítica — intentar comer
+			if villager.needs.hunger < Villager3D.HUNGER_CRITICAL and villager._eat_cooldown <= 0.0:
 				var eat_st = villager._try_eat()
 				if eat_st != null:
 					return eat_st

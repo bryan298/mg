@@ -15,6 +15,16 @@ func physics_update(delta: float) -> VillagerState:
 			villager.state_timer = 8.0
 			return HomelessRestingState.new(villager)
 		
+		# Sed baja — atender ANTES de acostarse
+		if villager.needs.thirst < Villager3D.THIRST_URGENT + 5.0:
+			if villager.home_ref != null and villager.home_ref.stored.get("water", 0) > 0:
+				villager.home_ref.stored["water"] = villager.home_ref.stored.get("water", 0) - 1
+				villager.needs.drink(50.0)
+			else:
+				var water_pos: Vector3 = villager._find_water_pos()
+				villager._target_pos = water_pos
+				return WaterState.new(villager)
+		
 		if villager.is_bed_time():
 			villager.state_timer = 8.0
 			return SleepingState.new(villager)

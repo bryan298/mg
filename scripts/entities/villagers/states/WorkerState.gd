@@ -186,6 +186,18 @@ func _phase_search() -> VillagerState:
 		villager.state_timer = 5.0
 		return IdleState.new(villager)
 	
+	# ── Prevención: atender necesidades ANTES de ir a trabajar lejos ──
+	if villager.needs.thirst < Villager3D.THIRST_URGENT + 5.0:
+		var water_pos: Vector3 = villager._find_water_pos()
+		if villager.home_ref != null and villager.home_ref.stored.get("water", 0) > 0:
+			water_pos = villager.home_ref.position
+		villager._target_pos = water_pos
+		return WaterState.new(villager)
+	if villager.needs.hunger < Villager3D.HUNGER_CRITICAL + 5.0 and villager._eat_cooldown <= 0.0:
+		var eat_st = villager._try_eat()
+		if eat_st != null:
+			return eat_st
+	
 	if _should_transport():
 		var storage = _find_storage(_get_hut_pos())
 		var has_storage: bool = false
@@ -301,7 +313,13 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 				var leftover: int = carried
 				if villager.workplace_ref != null and bm:
 					leftover = bm.add_stored_resource(villager.workplace_ref, inv_key, carried)
-				
+				if leftover > 0:
+					# Choza llena — redirigir sobrante a recursos globales o al suelo
+					if inv_key == _get_resource_key():
+						_handle_overflow(leftover)
+					else:
+						var gm = villager._gm
+						if gm: gm.add_resource(inv_key, leftover)
 		villager.inventory.clear()
 		
 		var gm_ref = villager._gm

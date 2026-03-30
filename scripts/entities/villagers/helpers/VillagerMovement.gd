@@ -211,16 +211,14 @@ func find_water_pos() -> Vector3:
 	
 	if water_pos != Vector3.ZERO:
 		var dir: Vector3 = (water_pos - v.global_position).normalized()
-		for step in range(3, 8):
+		for step in range(1, 5):
 			var edge_pos: Vector3 = water_pos - dir * float(step)
-			if v._world.has_method("is_water_at") and v._world.is_water_at(edge_pos.x, edge_pos.z):
+			if v._world.has_method("is_freshwater_at") and v._world.is_freshwater_at(edge_pos.x, edge_pos.z):
 				continue
 			if v._world.has_method("get_height"):
 				edge_pos.y = v._world.get_height(edge_pos.x, edge_pos.z)
 			return edge_pos
-		var fallback: Vector3 = v.global_position.lerp(water_pos, 0.3)
-		if v._world.has_method("get_height"):
-			fallback.y = v._world.get_height(fallback.x, fallback.z)
+		var fallback: Vector3 = v._camp_pos  # Ir al campamento: allí puede haber un pozo
 		return fallback
 	
 	return v._camp_pos

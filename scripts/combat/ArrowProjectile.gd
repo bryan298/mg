@@ -79,7 +79,7 @@ func _process(delta: float) -> void:
 		_on_impact()
 
 func _on_impact() -> void:
-	"""Impactar al objetivo."""
+	"""Impactar al objetivo o buscar entidades cercanas (flechas desviadas)."""
 	_active = false
 	
 	var trail = get_node_or_null("TrailParticles")
@@ -87,14 +87,17 @@ func _on_impact() -> void:
 		trail.emitting = false
 	
 	if _target_node and is_instance_valid(_target_node):
+		# Tiro certero — dañar al target directo
 		if _target_node.has_method("take_damage"):
-			# Pasar el atacante si take_damage() lo acepta
 			var method_info: Array = _target_node.get_method_list().filter(
 				func(m): return m["name"] == "take_damage")
 			if method_info.size() > 0 and method_info[0].get("args", []).size() >= 2:
 				_target_node.take_damage(_damage, _attacker)
 			else:
 				_target_node.take_damage(_damage)
+	else:
+		# Flecha desviada — buscar entidades cercanas al punto de impacto
+		_check_area_damage()
 	
 	if is_inside_tree():
 		_spawn_impact_effect()
@@ -106,6 +109,30 @@ func _on_impact() -> void:
 		fade_tween.tween_callback(queue_free)
 	else:
 		queue_free()
+
+func _check_area_damage() -> void:
+	"""Buscar entidades en radio 1.0m del punto de impacto (para flechas desviadas)."""
+	if not is_inside_tree(): return
+	const HIT_RADIUS: float = 1.0
+	var impact_pos: Vector3 = global_position
+	
+	# Buscar en grupos de entidades dañables
+	for group_name in ["deer", "wolves", "bandits"]:
+		for entity in get_tree().get_nodes_in_group(group_name):
+			if not is_instance_valid(entity): continue
+			if not entity.has_method("take_damage"): continue
+			if entity.has_method("is_alive") and not entity.is_alive: continue
+			if "is_alive" in entity and not entity.is_alive: continue
+			
+			var dist: float = entity.global_position.distance_to(impact_pos)
+			if dist <= HIT_RADIUS:
+				var method_info: Array = entity.get_method_list().filter(
+					func(m): return m["name"] == "take_damage")
+				if method_info.size() > 0 and method_info[0].get("args", []).size() >= 2:
+					entity.take_damage(_damage, _attacker)
+				else:
+					entity.take_damage(_damage)
+				break  # solo dañar a UNA entidad por flecha
 
 func _spawn_impact_effect() -> void:
 	"""Crear efecto visual de impacto (partículas simples)."""

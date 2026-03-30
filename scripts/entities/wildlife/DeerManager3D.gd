@@ -21,20 +21,25 @@ var _zones: Array[Dictionary] = []
 var _zone_markers: Array[Node3D] = []
 
 ## ── Configuración por calidad ───────────────────────────────────
-const QUALITY_MAX_DEER: Dictionary = {
-	1: 4,
-	2: 6,
-	3: 8,
+## Máximo de venados VIVOS a la vez por zona
+const QUALITY_MAX_ALIVE: Dictionary = {
+	1: 3,
+	2: 4,
+	3: 5,
 }
 
-const SEASON_MULT: Dictionary = {
-	0: 1.2,    # Primavera — reproducción, más crías
-	1: 1.0,    # Verano — estable
-	2: 0.65,   # Otoño — migración parcial
-	3: 0.25,   # Invierno — escasez severa
+## Presupuesto TOTAL de spawns por estación por zona (calidad 1)
+## Una vez agotado, no nacen más hasta la siguiente estación
+const SEASON_BUDGET_BASE: Dictionary = {
+	0: 15,    # Primavera — reproducción alta
+	1: 12,    # Verano — estable
+	2: 8,     # Otoño — migración parcial
+	3: 5,     # Invierno — escasez severa
 }
+## Bonus de budget por nivel de calidad extra (calidad 2 = +4, calidad 3 = +8)
+const QUALITY_BUDGET_BONUS: int = 4
 
-const MAX_GLOBAL_DEER: int = 20        # tope absoluto de venados vivos
+const MAX_GLOBAL_DEER: int = 5         # tope absoluto de venados vivos en todo el mapa
 const SPAWN_RADIUS: float = 25.0       # Radio alrededor del centro de la zona
 const SPAWN_INTERVAL: float = 120.0    # Segundos entre intentos de respawn
 const CLEANUP_INTERVAL: float = 2.0
@@ -93,18 +98,22 @@ func _initialize_zones() -> void:
 	for i in raw_zones.size():
 		var zone: Dictionary = raw_zones[i]
 		var quality: int = zone.get("quality", 1)
-		var max_deer: int = _get_max_deer_for_zone(quality)
+		var max_alive: int = QUALITY_MAX_ALIVE.get(quality, 3)
+		var season: int = _gm.season if _gm else 1
+		var budget: int = _get_season_budget(quality, season)
 
 		var zone_data: Dictionary = {
 			"center": zone["center"],
 			"quality": quality,
 			"island_id": zone.get("island_id", 0),
-			"max_deer": max_deer,
+			"max_alive": max_alive,
+			"season_budget": budget,
+			"season_spawned": 0,  # cuántos han nacido esta estación
 		}
 		_zones.append(zone_data)
 
-		# Spawn inicial: la mitad del máximo
-		var initial_count: int = ceili(float(max_deer) * 0.5)
+		# Spawn inicial: 2 venados por zona (conservador)
+		var initial_count: int = mini(2, max_alive)
 		for _d in range(initial_count):
 			_try_spawn_deer_in_zone(i)
 
@@ -126,11 +135,16 @@ func _try_spawn_deer_in_zone(zone_idx: int) -> void:
 
 	var zone: Dictionary = _zones[zone_idx]
 	var zone_center: Vector3 = zone["center"]
-	var max_deer: int = zone["max_deer"]
+	var max_alive: int = zone.get("max_alive", 3)
+	var budget: int = zone.get("season_budget", 10)
+	var spawned: int = zone.get("season_spawned", 0)
+
+	# Presupuesto de estación agotado — no más venados hasta próxima estación
+	if spawned >= budget: return
 
 	# Contar ciervos vivos en esta zona
 	var alive_in_zone: int = _count_deer_in_zone(zone_idx)
-	if alive_in_zone >= max_deer: return
+	if alive_in_zone >= max_alive: return
 
 	for _attempt in range(15):
 		var angle: float = randf() * TAU
@@ -189,6 +203,9 @@ func _try_spawn_deer_in_zone(zone_idx: int) -> void:
 		d.set_meta("deer_zone_idx", zone_idx)
 		deer.append(d)
 
+		# Incrementar contador de spawns de esta estación
+		_zones[zone_idx]["season_spawned"] = spawned + 1
+
 		# Asignar líder de manada
 		if new_type in ["doe", "fawn"]:
 			_assign_herd_leader(d, pos)
@@ -234,12 +251,11 @@ func _count_deer_in_zone(zone_idx: int) -> int:
 			count += 1
 	return count
 
-func _get_max_deer_for_zone(quality: int) -> int:
-	"""Calcular máximo de ciervos para una zona según calidad y estación."""
-	var base: int = QUALITY_MAX_DEER.get(quality, 4)
-	var season: int = _gm.season if _gm else 1
-	var mult: float = SEASON_MULT.get(season, 1.0)
-	return maxi(1, int(float(base) * mult))
+func _get_season_budget(quality: int, season: int) -> int:
+	"""Presupuesto total de spawns para una zona esta estación."""
+	var base: int = SEASON_BUDGET_BASE.get(season, 10)
+	var bonus: int = (quality - 1) * QUALITY_BUDGET_BONUS
+	return base + bonus
 
 # ══════════════════════════════════════════════════════════════════
 # LOOP PRINCIPAL
@@ -287,12 +303,13 @@ func _cleanup_dead_deer() -> void:
 	deer = alive
 
 func _respawn_in_zones() -> void:
-	"""Intentar respawnear en zonas que tengan menos ciervos del máximo."""
+	"""Intentar respawnear en zonas que tengan presupuesto disponible."""
 	for i in _zones.size():
-		# Recalcular max por estación
-		_zones[i]["max_deer"] = _get_max_deer_for_zone(_zones[i]["quality"])
 		var alive: int = _count_deer_in_zone(i)
-		if alive < _zones[i]["max_deer"]:
+		var max_alive: int = _zones[i].get("max_alive", 3)
+		var budget: int = _zones[i].get("season_budget", 10)
+		var spawned: int = _zones[i].get("season_spawned", 0)
+		if alive < max_alive and spawned < budget:
 			_try_spawn_deer_in_zone(i)
 
 func _update_deer_lod() -> void:
@@ -319,10 +336,16 @@ func _update_deer_lod() -> void:
 # ESTACIONES
 # ══════════════════════════════════════════════════════════════════
 
-func _on_season_changed(_new_season: int, _old_season: int) -> void:
-	"""Recalcular máximos al cambiar de estación. Exceso se va naturalmente."""
+func _on_season_changed(new_season: int, _old_season: int) -> void:
+	"""Resetear presupuestos al cambiar de estación."""
 	for i in _zones.size():
-		_zones[i]["max_deer"] = _get_max_deer_for_zone(_zones[i]["quality"])
+		var quality: int = _zones[i].get("quality", 1)
+		_zones[i]["season_budget"] = _get_season_budget(quality, new_season)
+		_zones[i]["season_spawned"] = 0  # resetear contador
+	if OS.is_debug_build():
+		var total_budget: int = 0
+		for z in _zones: total_budget += z.get("season_budget", 0)
+		print("[Ciervos] 🦌 Nueva estación %d — budget total: %d" % [new_season, total_budget])
 
 # ══════════════════════════════════════════════════════════════════
 # MARCADORES (ResourceMarker3D)
@@ -400,8 +423,11 @@ func get_zone_info(zone_idx: int) -> Dictionary:
 		"quality": z["quality"],
 		"quality_stars": "⭐".repeat(z["quality"]),
 		"alive": alive,
-		"max_deer": z["max_deer"],
-		"fill_percent": int(float(alive) / float(z["max_deer"]) * 100) if z["max_deer"] > 0 else 0,
+		"max_alive": z.get("max_alive", 3),
+		"season_budget": z.get("season_budget", 0),
+		"season_spawned": z.get("season_spawned", 0),
+		"budget_remaining": z.get("season_budget", 0) - z.get("season_spawned", 0),
+		"fill_percent": int(float(alive) / float(z.get("max_alive", 3)) * 100) if z.get("max_alive", 3) > 0 else 0,
 	}
 
 func get_nearest_zone_center(world_pos: Vector3) -> Vector3:

@@ -12,6 +12,17 @@ func enter() -> void:
 func physics_update(_delta: float) -> VillagerState:
 	villager.velocity = Vector3.ZERO
 	
+	# ── Sed crítica mientras duerme — despertar si es necesario ──
+	if villager.needs.thirst < 10.0:
+		# Intentar beber agua guardada en casa (sin despertar)
+		if villager.home_ref != null and villager.home_ref.stored.get("water", 0) > 0:
+			villager.home_ref.stored["water"] = villager.home_ref.stored.get("water", 0) - 1
+			villager.needs.drink(50.0)
+		else:
+			# No hay agua en casa — despertar para ir a buscar
+			villager.state_timer = 0.5
+			return IdleState.new(villager)
+	
 	if villager.needs.hunger < 20.0 and villager._eat_cooldown <= 0.0:
 		if _try_eat_in_bed():
 			villager._eat_cooldown = 30.0
@@ -37,6 +48,8 @@ func physics_update(_delta: float) -> VillagerState:
 
 func exit() -> void:
 	villager._set_visible(true)
+	# ── L1: Marcar que acaba de despertar para proteger primer ciclo ──
+	villager._just_woke_up = true
 	# El inventario se PRESERVA al despertar — el aldeano sigue con lo que tenía
 
 func _try_eat_in_bed() -> bool:

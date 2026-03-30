@@ -13,21 +13,39 @@ func _init(villager: Villager3D) -> void:
 
 func decide_action() -> void:
 	if not v.is_alive: return
+	var _tag: String = "[🧠 %s]" % v.villager_name
+	if OS.is_debug_build():
+		print("%s decide_action() job=%s sed=%.0f hambre=%.0f energia=%.0f state=%s" % [
+			_tag, v.job, v.needs.thirst, v.needs.hunger, v.needs.energy,
+			v.current_state.get_state_name() if v.current_state else "NULL"])
 	var gm = v._gm
 	if gm:
 		var is_night_guard: bool = v.job == "watchman" and v.workplace_ref != null and v.workplace_ref.night_guard
 		if not is_night_guard:
 			if v.home_ref == null:
 				if v.is_bed_time():
+					if OS.is_debug_build(): print("%s → DORMIR (sin casa, hora de dormir)" % _tag)
 					v._change_state(HomelessRestingState.new(v))
 					return
 			else:
 				if v.is_bed_time():
+					if OS.is_debug_build(): print("%s → CASA (hora de dormir)" % _tag)
 					v._target_pos = v.home_pos
 					v._change_state(WalkingHomeState.new(v))
 					return
 	
-	# PRIORIDAD 0.5: NECESIDADES URGENTES (< 30%) — solo de día
+	# PRIORIDAD 0.5: SED URGENTE — SIEMPRE se verifica (independiente de eat_cooldown)
+	if v.needs.thirst < 15.0:
+		var target = v._find_water_pos()
+		if v.home_ref != null and v.home_ref.stored.get("water", 0) > 0:
+			target = v.home_ref.position
+		if OS.is_debug_build(): print("%s → AGUA URGENTE (sed=%.0f)" % [_tag, v.needs.thirst])
+		v._target_pos = target
+		v._change_state(WaterState.new(v))
+		v.idle_time = 0.0
+		return
+	
+	# PRIORIDAD 0.6: HAMBRE URGENTE (< 30%) — con cooldown
 	if v._eat_cooldown <= 0.0 and v.needs.energy >= 5.0:
 		var hunger_threshold: float = 30.0
 		if v.needs.villager_trait == VillagerNeeds3D.Trait.GLUTTON:
@@ -44,15 +62,7 @@ func decide_action() -> void:
 					v._change_state(eat_st)
 					v.idle_time = 0.0
 					return
-				v._eat_cooldown = 15.0
-		if v.needs.thirst < 10.0:
-			var target = v._find_water_pos()
-			if v.home_ref != null and v.home_ref.stored.get("water", 0) > 0:
-				target = v.home_ref.position
-			v._target_pos = target
-			v._change_state(WaterState.new(v))
-			v.idle_time = 0.0
-			return
+				v._eat_cooldown = 5.0  # Corto — reintentar pronto si no hay comida
 	
 	# PRIORIDAD 1: DESCANSAR POR AGOTAMIENTO — energía muy baja
 	# El inventario se PRESERVA al descansar (exit() ya no lo borra)
@@ -60,6 +70,7 @@ func decide_action() -> void:
 	if v.needs.villager_trait == VillagerNeeds3D.Trait.HARD_WORKER:
 		energy_rest_threshold = 12.0
 	if v.needs.energy < energy_rest_threshold:
+		if OS.is_debug_build(): print("%s → DESCANSAR (energía=%.0f < %.0f)" % [_tag, v.needs.energy, energy_rest_threshold])
 		v.velocity = Vector3.ZERO
 		v._change_state(RestingSitState.new(v))
 		v.idle_time = 0.0
@@ -76,7 +87,8 @@ func decide_action() -> void:
 				v._change_state(WatchmanState.new(v))
 				v.idle_time = 0.0
 				return
-		# else: necesidades bajas o fuera de turno — NO caer a prioridades inferiores
+		# Vigía con necesidades bajas — SOLO atender necesidades, NO caer a prioridades inferiores
+		return
 	
 	# El inventario se PRESERVA siempre — los estados manejan re-entrada con inventario
 	
@@ -137,15 +149,21 @@ func decide_action() -> void:
 		
 		if v.job == "watchman":
 			if not _off_duty and v.needs.hunger >= 30.0 and v.needs.thirst >= 20.0:
+				if OS.is_debug_build(): print("%s → VIGÍA" % _tag)
 				v._change_state(WatchmanState.new(v))
 				v.idle_time = 0.0
 				return
 		elif not _off_duty:
 			var work_state: VillagerState = JobRegistry.create_work_state(v.job, v)
 			if work_state:
+				if OS.is_debug_build(): print("%s → TRABAJO (%s) off_duty=%s" % [_tag, v.job, _off_duty])
 				v._change_state(work_state)
 				v.idle_time = 0.0
 				return
+			else:
+				if OS.is_debug_build(): print("%s ⚠️ JobRegistry no creó estado para job=%s" % [_tag, v.job])
+		else:
+			if OS.is_debug_build(): print("%s ⏸️ OFF-DUTY (job=%s, hora=%s)" % [_tag, v.job, str(v._gm.hour) if v._gm else "?"])
 	
 	# PRIORIDAD 4.5: Abastecer Casa
 	var gm_home = v._gm

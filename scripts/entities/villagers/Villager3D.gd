@@ -18,7 +18,7 @@ enum State {
 	MILITIA_RALLYING, MILITIA_PATROLLING, MILITIA_ENGAGING,
 	MILITIA_FIGHTING, MILITIA_RETREATING,
 	WATCHMAN_CLIMBING, WATCHMAN_GUARDING,
-	CRAFT_FETCHING, CRAFT_WORKING,
+	CRAFT_FETCHING, CRAFT_WORKING, CRAFT_DELIVERING,
 	HUNTER_SEARCH, HUNTER_WALK, HUNTER_HUNT, HUNTER_RETURN,
 }
 
@@ -31,6 +31,11 @@ const ROAD_CHECK_DIST: float = 1.2
 const ARRIVAL_DIST: float = 0.8
 const WANDER_RADIUS: float = 30.0
 const CHOP_DURATION: float = 6.0
+
+# ── L2: Constantes unificadas de umbrales de necesidades ──────────────────
+const THIRST_CRITICAL: float = 15.0
+const THIRST_URGENT: float = 20.0
+const HUNGER_CRITICAL: float = 20.0
 
 var AI_DEBUG: bool = OS.is_debug_build()
 
@@ -55,11 +60,14 @@ var job: String = "idle"
 var workplace_ref = null
 var skills: Dictionary = {}
 
+# ── R2: Validar skill_name vacío ──────────────────────────────────────────
 func gain_skill_xp(skill_name: String, amount: float = 1.0) -> float:
+	if skill_name.is_empty(): return 1.0  # no penalizar ni guardar basura
 	skills[skill_name] = skills.get(skill_name, 0.0) + amount
 	return get_skill_speed_bonus(skill_name)
 
 func get_skill_speed_bonus(skill_name: String) -> float:
+	if skill_name.is_empty(): return 1.0
 	var xp: float = skills.get(skill_name, 0.0)
 	return 1.0 + minf(xp / 10.0 * 0.02, 0.20)
 
@@ -98,6 +106,9 @@ var _camp_pos: Vector3 = Vector3.ZERO
 var idle_time: float = 0.0
 var _is_resting_in_place: bool = false
 
+# ── L1: Flag post-sueño para proteger primer ciclo de trabajo ─────────────
+var _just_woke_up: bool = false
+
 var target_tree_idx: int = -1
 var chop_timer: float = 0.0
 var target_deposit_idx: int = -1
@@ -125,6 +136,9 @@ var _lod_level: int = 0
 var _lod_time_offset: float = 0.0
 var _ws: Node = null
 var _tracker: Node = null
+
+# ── O2: Dictionary reutilizable para needs context ───────────────────────
+var _needs_ctx: Dictionary = {}
 
 func _ready() -> void:
 	var svc = get_node_or_null("/root/Services")
@@ -161,11 +175,13 @@ func _ready() -> void:
 	var traits = VillagerNeeds3D.Trait.values()
 	needs.villager_trait = traits[randi() % traits.size()]
 	needs.age = randf_range(18.0, 35.0)
-	gender = "male" if randf() > 0.5 else "female"
+	gender = "male"  # TODO: restaurar género aleatorio cuando el modelo femenino esté listo
 	_build_visual()
 	
 	await get_tree().process_frame
 	await get_tree().physics_frame
+	# ── R4: Guard post-await — el nodo pudo ser removido durante el await ──
+	if not is_inside_tree(): return
 	if not _world:
 		_world = get_tree().get_first_node_in_group("world")
 		if not _world:
@@ -205,21 +221,31 @@ func _physics_process(delta: float) -> void:
 	if _eat_cooldown > 0.0: _eat_cooldown -= delta
 	if _drink_cooldown > 0.0: _drink_cooldown -= delta
 	
+	# ── L1: Resetear flag post-sueño después del primer frame de trabajo ──
+	if _just_woke_up and state != State.SLEEPING:
+		_just_woke_up = false
+	
 	var frame: int = Engine.get_physics_frames()
 	var my_offset: int = get_instance_id() % 4
 	var is_ai_frame: bool = (frame % 4) == my_offset
 	
 	if _lod_level == 2:
 		if (frame % 8) == (get_instance_id() % 8):
-			var ai_delta: float = delta * 8.0
-			var ctx := _build_needs_context(gm)
+			# ── B9: Clampear ai_delta para evitar spikes de lag ──
+			var ai_delta: float = minf(delta * 8.0, 0.5)
+			_build_needs_context_inplace(gm)
 			var tick_state: int = State.RESTING_SIT if (_is_resting_in_place or state == State.HOMELESS_RESTING) else state
-			needs.tick(tick_state, ai_delta, ctx.is_night, ctx.season, ctx.has_home, job != "idle", ctx.has_firewood, ctx.hq, ctx.pop, ctx.rain)
-			_check_schedule()
-			if current_state:
+			needs.tick(tick_state, ai_delta, _needs_ctx.is_night, _needs_ctx.season, _needs_ctx.has_home, job != "idle", _needs_ctx.has_firewood, _needs_ctx.hq, _needs_ctx.pop, _needs_ctx.rain)
+			# ── B2: _check_schedule devuelve un estado, no llama _change_state ──
+			var schedule_state := _check_schedule()
+			if schedule_state:
+				_change_state(schedule_state)
+			elif current_state:
 				var result: VillagerState = current_state.physics_update(ai_delta)
 				if result:
 					_change_state(result)
+			# ── B1 REVERTIDO: velocity es rate (u/s), no desplazamiento.
+			# LOD 2 ejecuta cada 8 frames, así que necesita ai_delta para compensar.
 			var spd: float = Vector2(velocity.x, velocity.z).length()
 			if spd > 0.1:
 				global_position += Vector3(velocity.x, 0, velocity.z) * ai_delta
@@ -234,15 +260,20 @@ func _physics_process(delta: float) -> void:
 		return
 	
 	if is_ai_frame:
-		var ai_delta: float = delta * 4.0
-		var ctx := _build_needs_context(gm)
+		# ── B9: Clampear ai_delta para LOD 0 también ──
+		var ai_delta: float = minf(delta * 4.0, 0.25)
+		_build_needs_context_inplace(gm)
 		var tick_state: int = State.RESTING_SIT if (_is_resting_in_place or state == State.HOMELESS_RESTING) else state
-		needs.tick(tick_state, ai_delta, ctx.is_night, ctx.season, ctx.has_home, job != "idle", ctx.has_firewood, ctx.hq, ctx.pop, ctx.rain)
+		needs.tick(tick_state, ai_delta, _needs_ctx.is_night, _needs_ctx.season, _needs_ctx.has_home, job != "idle", _needs_ctx.has_firewood, _needs_ctx.hq, _needs_ctx.pop, _needs_ctx.rain)
 		
 		_detect_wolves(ai_delta)
 		
 		_check_road_proximity()
-		_check_schedule()
+		# ── B2: _check_schedule devuelve un estado, evaluar antes de _run_state ──
+		var schedule_state := _check_schedule()
+		if schedule_state:
+			_change_state(schedule_state)
+			return  # no ejecutar _run_state en el mismo frame
 	
 	var speed: float = BASE_SPEED * needs.get_speed_multiplier()
 	
@@ -252,22 +283,15 @@ func _physics_process(delta: float) -> void:
 	_run_state(delta, speed)
 	
 	if _lod_level == 1:
+		# Animación PRIMERO — igual que LOD 0:
+		# Permite que one-shots (Take/Dead) bloqueen velocity a 0 ANTES de mover
+		_update_animation(delta)
 		var spd_flat: float = Vector2(velocity.x, velocity.z).length()
 		if spd_flat > 0.1:
 			global_position += Vector3(velocity.x, 0, velocity.z) * delta
 			var dir := Vector3(velocity.x, 0, velocity.z).normalized()
 			if dir.length_squared() > 0.01:
 				rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 8.0 * delta)
-			if _model:
-				var walk_t: float = _anim_timer * 6.0 + _lod_time_offset
-				_model.position.y = abs(sin(walk_t)) * 0.015
-				_model.rotation.z = sin(walk_t * 0.5) * 0.03
-		else:
-			if _model:
-				var t: float = _anim_timer + _lod_time_offset
-				_model.scale.y = 0.5 + sin(t * 2.0) * 0.008
-				_model.rotation.z = sin(t * 0.7 + 1.3) * 0.026
-				_model.position.y = sin(t * 1.5 + 2.7) * 0.004
 		velocity.x = 0
 		velocity.z = 0
 		if is_ai_frame and _world and state != State.WATCHMAN_GUARDING:
@@ -301,30 +325,73 @@ func _physics_process(delta: float) -> void:
 		if is_finite(terrain_y):
 			global_position.y = terrain_y
 
-func _check_schedule() -> void:
+# ── B2: _check_schedule devuelve VillagerState? en vez de llamar _change_state ──
+func _check_schedule() -> VillagerState:
+	# ── 1. Vigía: necesidades o fin de turno ──
 	if state in [State.WATCHMAN_CLIMBING, State.WATCHMAN_GUARDING]:
 		if needs.hunger < 25.0 or needs.thirst < 25.0:
 			_target_pos = home_pos
-			_change_state(WalkingHomeState.new(self ))
-			return
+			return WalkingHomeState.new(self)
 		if workplace_ref != null and not workplace_ref.is_empty():
 			if not workplace_ref.night_guard and is_work_done_time():
 				_target_pos = home_pos
-				_change_state(WalkingHomeState.new(self ))
-		return
+				return WalkingHomeState.new(self)
+		return null
 	
-	# El inventario, waypoints, y fase se preservan intactos.
+	# ── 2. SUPERVIVENCIA — sed/hambre crítica ANTES de todo ──
+	# Solo NO interrumpir si ya está resolviéndola o en peligro
+	var _survival_blocked: bool = state in [
+		State.SLEEPING,              # SleepingState maneja sed internamente (bebe de casa)
+		State.EATING, State.DRINKING,
+		State.FETCHING_WATER, State.CARRYING_WATER, State.FETCHING_FOOD,
+		State.FLEEING_WOLF, State.HIDING,
+		State.MILITIA_FIGHTING, State.MILITIA_RETREATING]
+	
+	if not _survival_blocked:
+		# ── L2: Usar constantes unificadas ──
+		if needs.thirst < THIRST_CRITICAL:
+			var water_pos: Vector3 = _find_water_pos()
+			var has_home_water: bool = home_ref != null and home_ref.stored.get("water", 0) > 0
+			if has_home_water:
+				water_pos = home_ref.position
+			_is_resting_in_place = false
+			_target_pos = water_pos
+			return WaterState.new(self)
+		
+		if needs.hunger < HUNGER_CRITICAL and _eat_cooldown <= 0.0:
+			var eat_st = _try_eat()
+			if eat_st != null:
+				_is_resting_in_place = false
+				return eat_st
+			_eat_cooldown = 10.0
+	
+	# ── 3. Descanso por agotamiento ──
 	var coll_threshold: float = 12.0 if needs.villager_trait == VillagerNeeds3D.Trait.HARD_WORKER else 20.0
 	if needs.energy <= coll_threshold and state != State.RESTING_SIT and state != State.SLEEPING:
 		velocity = Vector3.ZERO
-		if not _is_resting_in_place:
-			pass
 		_is_resting_in_place = true
-		return
+		return null
 	if _is_resting_in_place and needs.energy > coll_threshold + 10.0:
 		_is_resting_in_place = false
 	
-	# ── 3. No interrumpir estados protegidos ──
+	# ── 3.5. Beber de paso — solo si caminando activamente ──
+	# ── B6: Verificar is_alive antes de beber ──
+	var _is_static: bool = state in [
+		State.SLEEPING, State.RESTING_SIT, State.HOMELESS_RESTING,
+		State.EATING, State.DRINKING, State.EXHAUSTED, State.IDLE]
+	if needs.thirst < 40.0 and _drink_cooldown <= 0.0 and not _is_static and is_alive:
+		var near_water: bool = false
+		if _world and _world.has_method("is_freshwater_at"):
+			# ── O1: Reducir de grid 3×3 a solo 2 checks ──
+			if _world.is_freshwater_at(global_position.x, global_position.z) or \
+			   _world.is_freshwater_at(global_position.x + 2, global_position.z):
+				near_water = true
+		if near_water:
+			needs.drink(30.0)  # trago rápido sin detenerse
+			_drink_cooldown = 30.0  # no repetir cada frame
+	
+	# ── 4. No interrumpir estados protegidos ──
+	# ── M3: Añadir estados de gathering a la lista protegida ──
 	if state in [State.SLEEPING, State.HOMELESS_RESTING, State.EATING, State.DRINKING,
 		State.RESTING_SIT, State.EXHAUSTED, State.FLEEING_WOLF, State.HIDING,
 		State.IDLE, State.WALKING_HOME, State.DEPOSITING, State.FETCHING_HOME,
@@ -332,19 +399,22 @@ func _check_schedule() -> void:
 		State.HAULING_TO_SITE, State.CONSTRUCTING,
 		State.WATCHMAN_CLIMBING, State.WATCHMAN_GUARDING,
 		State.MILITIA_RALLYING, State.MILITIA_PATROLLING, State.MILITIA_ENGAGING,
-		State.MILITIA_FIGHTING, State.MILITIA_RETREATING]:
-		return
+		State.MILITIA_FIGHTING, State.MILITIA_RETREATING,
+		State.GATHERING_WALK, State.GATHERING_PICKUP, State.GATHERING_RETURN]:
+		return null
 	
 	var is_night_guard: bool = job == "watchman" and workplace_ref != null and workplace_ref.night_guard
 	if not is_night_guard:
 		if home_ref == null:
 			if is_bed_time():
-				_change_state(HomelessRestingState.new(self ))
+				return HomelessRestingState.new(self )
 		elif is_work_done_time():
 			var dist_home = global_position.distance_to(home_pos)
 			if is_bed_time() or dist_home > 15.0:
 				_target_pos = home_pos
-				_change_state(WalkingHomeState.new(self ))
+				return WalkingHomeState.new(self )
+	
+	return null
 
 func is_bed_time() -> bool:
 	var gm_ref = _gm
@@ -358,8 +428,10 @@ func is_bed_time() -> bool:
 		bed_h = 22.0; wake_h = 9.0
 	return h >= bed_h or h < wake_h
 
+# ── L1: is_work_done_time protege el primer ciclo post-sueño ──
 func is_work_done_time() -> bool:
 	"""Fin de jornada laboral — 2h antes de dormir para abastecer casa."""
+	if _just_woke_up: return false  # proteger primer ciclo post-sueño
 	var gm_ref = _gm
 	if not gm_ref: return false
 	var h: float = gm_ref.hour
@@ -371,6 +443,7 @@ func is_work_done_time() -> bool:
 		work_end = 20.0; wake_h = 9.0
 	return h >= work_end or h < wake_h
 
+# ── B5: Cancelar nav agent + O3: delegar road planning al estado ──
 func _change_state(new_state: VillagerState) -> void:
 	"""Transicionar a un nuevo estado con lifecycle enter/exit.
 	Fuente ÚNICA de verdad: sincroniza current_state + enum state."""
@@ -383,10 +456,16 @@ func _change_state(new_state: VillagerState) -> void:
 	_road_waypoints.clear()
 	final_target = Vector3.ZERO
 	_movement._last_planned_target = Vector3.ZERO
+	# ── B5: Cancelar path activo del nav agent ──
+	if _nav_agent:
+		_nav_agent.target_position = global_position
 	if current_state:
 		current_state.enter()
 		state = current_state.get_state_enum() as State
-		if state in [State.WALKING_HOME, State.FETCHING_FOOD, State.FETCHING_WATER,
+		# ── O3: Usar needs_road_routing() virtual del estado ──
+		if current_state.needs_road_routing():
+			_plan_road_route(_target_pos)
+		elif state in [State.WALKING_HOME, State.FETCHING_FOOD, State.FETCHING_WATER,
 			State.HAULING_TO_SITE, State.WANDERING, State.FETCHING_HOME,
 			State.FLEEING_WOLF, State.FARMER_WALK, State.MINER_WALK,
 			State.LUMBERJACK_WALK, State.FORAGER_WALK, State.GATHERING_WALK,
@@ -394,9 +473,11 @@ func _change_state(new_state: VillagerState) -> void:
 			State.FARMER_RETURN, State.MINER_RETURN]:
 			_plan_road_route(_target_pos)
 
+# ── B3: Stuck detection con timeout configurable por estado ──
 func _run_state(delta: float, _speed: float) -> void:
 	if not current_state: return
-	var stuck_threshold: float = 240.0
+	# ── B3: Usar timeout por estado en vez de hardcoded 240s ──
+	var stuck_threshold: float = current_state.get_stuck_timeout()
 	if _state_time > stuck_threshold and not current_state.is_long_duration():
 		var gm_ref = _gm
 		if gm_ref and gm_ref.has_signal("game_notification"):
@@ -406,20 +487,21 @@ func _run_state(delta: float, _speed: float) -> void:
 		state_timer = 1.0
 		_set_visible(true)
 		_change_state(IdleState.new(self ))
-		_sync_state_enum()
+		# ── L3: Eliminada llamada redundante a _sync_state_enum() ──
 		return
 	var new_st: VillagerState = current_state.physics_update(delta)
 	if new_st:
 		_change_state(new_st)
-		_sync_state_enum()
+		# ── L3: Eliminada llamada redundante a _sync_state_enum() ──
 
 func _sync_state_enum() -> void:
 	"""Sincronizar el enum State con el estado actual — O(1) via get_state_enum()."""
 	if not current_state: return
 	state = current_state.get_state_enum() as State
 
-func _build_needs_context(gm: Node) -> Dictionary:
-	"""Construye el contexto necesario para needs.tick() — evita duplicación LOD 0/2."""
+# ── O2: Reutilizar Dictionary cacheado en vez de crear uno nuevo cada frame ──
+func _build_needs_context_inplace(gm: Node) -> void:
+	"""Construye el contexto en _needs_ctx sin crear un nuevo Dictionary."""
 	var vm = _vm
 	var has_home: bool = home_ref != null
 	var hq: int = 0
@@ -428,15 +510,19 @@ func _build_needs_context(gm: Node) -> Dictionary:
 		if btype == "stone_house": hq = 3
 		elif btype == "house": hq = 2
 		elif btype == "hut": hq = 1
-	return {
-		"is_night": gm.is_night() if gm else false,
-		"season": gm.season if gm else 0,
-		"pop": vm.villagers.size() if vm else 5,
-		"has_home": has_home,
-		"has_firewood": has_home_wood(),
-		"hq": hq,
-		"rain": _ws.is_raining if _ws else false,
-	}
+	_needs_ctx["is_night"] = gm.is_night() if gm else false
+	_needs_ctx["season"] = gm.season if gm else 0
+	# ── B8: Fallback conservador y validación de _vm.villagers ──
+	_needs_ctx["pop"] = (vm.villagers.size() if (vm and vm.villagers) else 10)
+	_needs_ctx["has_home"] = has_home
+	_needs_ctx["has_firewood"] = has_home_wood()
+	_needs_ctx["hq"] = hq
+	_needs_ctx["rain"] = _ws.is_raining if _ws else false
+
+# Retrocompatibilidad: wrapper que devuelve el Dictionary
+func _build_needs_context(gm: Node) -> Dictionary:
+	_build_needs_context_inplace(gm)
+	return _needs_ctx
 
 func _decide_action() -> void: _decision.decide_action()
 
@@ -456,19 +542,22 @@ func _try_eat() -> VillagerState: return _food.try_eat()
 func _try_reserve_ration(r: Dictionary) -> void: _food.try_reserve_ration(r)
 func _consume_food() -> void: _food.consume_food()
 
-func _try_eat_in_place() -> bool:
-	"""DESHABILITADO — los aldeanos deben ir físicamente a comer."""
+# ── M2: Renombrado para reflejar lo que realmente hace ──
+func _notify_hunger_if_critical() -> void:
+	"""Emite notificación si el aldeano tiene hambre crítica."""
 	if _gm and needs.hunger < 10.0:
 		var now: float = _gm.day * 1440.0 + _gm.hour * 60.0
 		if not _gm.has_meta("last_food_warn") or now - _gm.get_meta("last_food_warn") > 5.0:
 			_gm.set_meta("last_food_warn", now)
 			_gm.game_notification.emit(
 				"⚠️ %s tiene hambre — ¡no hay comida!" % villager_name, "warning")
+
+# ── M2: _try_eat_in_place ahora wrapper para retrocompatibilidad ──
+func _try_eat_in_place() -> bool:
+	_notify_hunger_if_critical()
 	return false
 
-func _try_drink_in_place() -> bool:
-	"""DESHABILITADO — los aldeanos deben ir físicamente a beber."""
-	return false
+# ── M2: Eliminado _try_drink_in_place — siempre devolvía false sin side-effects ──
 
 func _die() -> void: _combat.die()
 
@@ -496,19 +585,19 @@ func _move_toward_target(delta: float, spd: float) -> void: _movement.move_towar
 func _arrived() -> bool: return _movement.arrived()
 func _plan_road_route(dest: Vector3) -> void: _movement.plan_road_route(dest)
 
+# ── M4: name_label.visible movido a VillagerVisual.set_visible ──
 func _set_visible(vis: bool) -> void:
 	_visual.set_visible(vis)
-	if name_label:
-		name_label.visible = vis
 func _build_visual() -> void: _visual.build_visual()
 func _update_animation(delta: float) -> void: _visual.update_animation(delta)
 
+# ── B7: Usar null como sentinela en vez de Dictionary vacío ──
 func _reconnect_workplace() -> void:
 	"""Reconectar trabajador a su edificio después de cargar partida."""
 	if job == "idle": return
 	if not _bm: return
 	
-	var best = {}
+	var best = null
 	var best_dist: float = 999.0
 	for b in _bm.placed_buildings:
 		if not b.active: continue
@@ -527,10 +616,10 @@ func _reconnect_workplace() -> void:
 			best = b
 			best_dist = d
 	
-	if not best.is_empty():
+	if best != null:
 		workplace_ref = best
 		if self not in best.workers:
-			best["workers"].append(self )
+			best.workers.append(self )
 		if _visual:
 			match job:
 				"lumberjack": _visual.attach_axe()
@@ -538,13 +627,19 @@ func _reconnect_workplace() -> void:
 		job = "idle"
 		workplace_ref = null
 
+# ── R3 + B10: serialize con bounds check y sync previo ──
 func serialize() -> Dictionary:
+	# ── B10: Siempre sincronizar antes de serializar ──
+	_sync_state_enum()
 	var home_building_idx: int = -1
 	if home_ref != null and _bm and "placed_buildings" in _bm:
 		for i in range(_bm.placed_buildings.size()):
 			if _bm.placed_buildings[i] == home_ref:
 				home_building_idx = i
 				break
+	# ── R3: Bounds check para State.keys() ──
+	var state_keys: Array = State.keys()
+	var state_name: String = state_keys[state] if state < state_keys.size() else "IDLE"
 	return {
 		"name": villager_name,
 		"gender": gender,
@@ -554,7 +649,7 @@ func serialize() -> Dictionary:
 		"job": job,
 		"skills": skills.duplicate(),
 		"inventory": inventory.duplicate(),
-		"state": State.keys()[state],
+		"state": state_name,
 		"needs": {
 			"hunger": needs.hunger,
 			"thirst": needs.thirst,
@@ -578,6 +673,7 @@ func serialize() -> Dictionary:
 		"armor": armor,
 	}
 
+# ── B4 + R1: deserialize con limpieza de inventario y checks de occupants ──
 func deserialize(data: Dictionary) -> void:
 	villager_name = data.get("name", "Aldeano")
 	gender = data.get("gender", "male")
@@ -621,12 +717,41 @@ func deserialize(data: Dictionary) -> void:
 	if home_idx >= 0 and _bm and "placed_buildings" in _bm:
 		if home_idx < _bm.placed_buildings.size():
 			var building = _bm.placed_buildings[home_idx]
-			home_ref = building
-			if self not in building.occupants:
-				building.occupants.append(self )
+			# Solo agregar a occupants si es un edificio de vivienda
+			if building.type in ["camp", "hut", "house", "stone_house"]:
+				home_ref = building
+				# ── R1: Verificar que occupants existe antes de acceder ──
+				if building.get("occupants") != null:
+					if self not in building.occupants:
+						building.occupants.append(self )
+				else:
+					if OS.is_debug_build():
+						print("[Deserialize] ⚠️ %s: building %s no tiene campo occupants" % [villager_name, building.type])
+			else:
+				# home_building_idx apuntaba a un edificio NO de vivienda — ignorar
+				if OS.is_debug_build():
+					print("[🔧 Deserialize] ⚠️ %s home_building_idx=%d apunta a %s (no es vivienda) — ignorando" % [
+						villager_name, home_idx, building.data.get("name", building.type)])
+				home_ref = null
 	
 	if job != "idle":
 		_reconnect_workplace()
+	
+	# ── B4: Si job == "idle" y tiene inventario, depositarlo ──
+	if job == "idle" and not inventory.is_empty():
+		var deposit_target = home_ref
+		if deposit_target == null and _bm and "placed_buildings" in _bm:
+			# Buscar un camp donde depositar
+			for b in _bm.placed_buildings:
+				if b.type == "camp" and b.active:
+					deposit_target = b
+					break
+		if deposit_target != null and "stored" in deposit_target:
+			for key in inventory:
+				deposit_target.stored[key] = deposit_target.stored.get(key, 0) + inventory[key]
+			if OS.is_debug_build():
+				print("[Deserialize] 📦 %s (idle) depositó inventario en %s" % [villager_name, deposit_target.type])
+		inventory.clear()
 	
 	var saved_state_name: String = data.get("state", "IDLE")
 	if saved_state_name == "SLEEPING":
