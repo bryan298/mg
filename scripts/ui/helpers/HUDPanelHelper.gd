@@ -103,6 +103,9 @@ func show_building_info(building) -> void:
 	var data: Dictionary = building.data
 	var is_camp: bool = building.type == "camp"
 	
+	if OS.is_debug_build():
+		print("[UI DEBUG] Abriendo ", building.type, " -> Inventory/Stored real: ", building.stored)
+	
 	h.vp_name.text = "%s %s" % [data.get("icon", "🏠"), data.get("name", "Edificio")]
 	h.vp_job.text = "Tipo: %s" % building.type
 	h.vp_trait.text = data.get("description", "") if data.has("description") else ""
@@ -129,9 +132,9 @@ func show_building_info(building) -> void:
 		child.queue_free()
 	
 	var btype: String = building.type
-	if btype in ["storehouse", "granary", "camp"]:
-		_add_visual_inventory(building, data)
-	elif btype in ["house", "stone_house", "hut"]:
+	# Mostrar inventario visual para edificios con storage
+	var storage_data: Dictionary = data.get("storage", {})
+	if not storage_data.is_empty():
 		_add_visual_inventory(building, data)
 	
 	if not is_camp:
@@ -166,8 +169,8 @@ func refresh_building_info(building) -> void:
 	
 	h.vp_state.text = "\n".join(status_parts)
 	
-	var btype: String = building.type
-	if btype in ["storehouse", "granary", "camp", "house", "stone_house", "hut"]:
+	var storage_data: Dictionary = data.get("storage", {})
+	if not storage_data.is_empty():
 		_refresh_visual_inventory(building, data)
 	
 	if not is_camp:
@@ -240,7 +243,7 @@ func _build_other_status(parts: Array[String], building, data: Dictionary) -> vo
 			var food_types: Array[String] = ResourceManager.FOOD_TYPES
 			for res in stored:
 				if res == "reserved_food": continue
-				if res in food_types:
+				if res in food_types and not storage_data.has(res):
 					continue
 				else:
 					if stored[res] > 0 or storage_data.has(res):
@@ -301,17 +304,20 @@ func _add_visual_inventory(building, data: Dictionary) -> void:
 			food_cap = storage_data.get("food", food_cap)
 			continue
 		if res in food_types:
-			var qty: int = stored.get(res, 0)
-			food_total += qty
-			if qty > 0:
-				food_keys.append(res)
+			if storage_data.has(res):
+				material_keys.append(res)
+			else:
+				var qty: int = stored.get(res, 0)
+				food_total += qty
+				if qty > 0:
+					food_keys.append(res)
 		else:
 			if res != "water":
 				material_keys.append(res)
 	
 	for ft in food_types:
 		var qty: int = stored.get(ft, 0)
-		if qty > 0 and ft not in food_keys:
+		if qty > 0 and ft not in food_keys and not storage_data.has(ft):
 			food_total += qty
 			food_keys.append(ft)
 	
@@ -478,7 +484,7 @@ func _refresh_visual_inventory(building, data: Dictionary) -> void:
 	
 	for res in all_keys:
 		if res == "reserved_food" or res == "food": continue
-		if res in food_types:
+		if res in food_types and not storage_data.has(res):
 			var qty: int = stored.get(res, 0)
 			food_total += qty
 			if qty > 0:
@@ -496,7 +502,7 @@ func _refresh_visual_inventory(building, data: Dictionary) -> void:
 	
 	for ft in food_types:
 		var qty: int = stored.get(ft, 0)
-		if qty > 0 and ft not in all_keys:
+		if qty > 0 and ft not in all_keys and not storage_data.has(ft):
 			food_total += qty
 			var row: PanelContainer = h._inv_container.get_node_or_null("ResRow_%s" % ft)
 			if row:
@@ -1058,8 +1064,8 @@ func refresh_villager_panel() -> void:
 	else:
 		h.vp_name.text = "%s %s" % ["♂" if v.gender == "male" else "♀", v.villager_name]
 	
-	var job_icons: Dictionary = {"idle": "👤", "lumberjack": "🪓", "forager": "🫐", "farmer": "🌾", "miner": "⛏️", "gatherer": "🧺", "builder": "🔨", "watchman": "🏹", "charcoal_burner": "🔥", "sawyer": "🪚", "smelter_worker": "🫕"}
-	var job_names: Dictionary = {"idle": "Sin oficio", "lumberjack": "Leñador", "forager": "Recolector", "farmer": "Granjero", "miner": "Minero", "gatherer": "Recolector", "builder": "Constructor", "watchman": "Vigía", "charcoal_burner": "Carbonero", "sawyer": "Aserrador", "smelter_worker": "Fundidor"}
+	var job_icons: Dictionary = {"idle": "👤", "lumberjack": "🪓", "forager": "🫐", "farmer": "🌾", "miner": "⛏️", "gatherer": "🧺", "builder": "🔨", "watchman": "🗼", "charcoal_burner": "🔥", "sawyer": "🪚", "smelter_worker": "🫕", "hunter": "🏹", "blacksmith": "⚒️", "miller": "🏭", "baker": "🍞", "tanner": "🧶"}
+	var job_names: Dictionary = {"idle": "Sin oficio", "lumberjack": "Leñador", "forager": "Recolector", "farmer": "Granjero", "miner": "Minero", "gatherer": "Recolector", "builder": "Constructor", "watchman": "Vigía", "charcoal_burner": "Carbonero", "sawyer": "Aserrador", "smelter_worker": "Fundidor", "hunter": "Cazador", "blacksmith": "Herrero", "miller": "Molinero", "baker": "Panadero", "tanner": "Curtidor"}
 	h.vp_job.text = "%s %s" % [job_icons.get(v.job, "❓"), job_names.get(v.job, v.job.capitalize())]
 	var trait_names: Dictionary = {0: "Normal", 1: "Madrugador 🌅", 2: "Noctámbulo 🦉", 3: "Glotón 🍖", 4: "Sociable 🗣️", 5: "Trabajador 💪"}
 	h.vp_trait.text = "✨ %s | 🎂 %d años" % [trait_names.get(v.needs.villager_trait, "?"), int(v.needs.age)]

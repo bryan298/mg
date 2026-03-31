@@ -119,6 +119,7 @@ var road_placer: Node = null # Usado por VillagerMovement — no renombrar
 var _camp_pos: Vector3 = Vector3.ZERO
 var idle_time: float = 0.0
 var _is_resting_in_place: bool = false
+var is_elevated: bool = false  ## True cuando el aldeano está elevado (ej: torre vigía). Bloquea TODO terrain-snap.
 
 # Caché de agua cercana (FIX O1)
 var _near_water_cache: bool = false
@@ -283,7 +284,7 @@ func _physics_process(delta: float) -> void:
 			var spd: float = Vector2(velocity.x, velocity.z).length()
 			if spd > 0.1:
 				global_position += Vector3(velocity.x, 0, velocity.z) * delta
-				if _world and _world.has_method("get_height_cached"):
+				if not is_elevated and _world and _world.has_method("get_height_cached"):
 					var ty: float = _world.get_height_cached(global_position.x, global_position.z)
 					if is_finite(ty):
 						global_position.y = ty
@@ -335,7 +336,7 @@ func _physics_process(delta: float) -> void:
 				rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 8.0 * delta)
 		velocity.x = 0
 		velocity.z = 0
-		if is_ai_frame and _world and state != State.WATCHMAN_GUARDING:
+		if is_ai_frame and _world and not is_elevated:
 			var ty: float = _world.get_height_cached(global_position.x, global_position.z)
 			if is_finite(ty):
 				global_position.y = lerp(global_position.y, ty, 6.0 * delta * 4.0)
@@ -368,7 +369,7 @@ func _physics_process(delta: float) -> void:
 	if spd_check > 0.05:
 		move_and_slide()
 
-	if _world and _world.has_method("get_height"):
+	if _world and _world.has_method("get_height") and not is_elevated:
 		var terrain_y: float = _world.get_height(global_position.x, global_position.z)
 		if is_finite(terrain_y):
 			global_position.y = terrain_y
@@ -513,7 +514,11 @@ func is_work_done_time() -> bool:
 func on_wake_up() -> void:
 	_just_woke_up = true
 	# El flag se apaga tras 1 segundo de juego para dar tiempo al primer ciclo
-	get_tree().create_timer(1.0).timeout.connect(func(): _just_woke_up = false)
+	var timer := get_tree().create_timer(1.0)
+	timer.timeout.connect(func():
+		if is_instance_valid(self):
+			_just_woke_up = false
+	)
 
 # ─────────────────────────────────────────────────────────────────────────────
 func _change_state(new_state: VillagerState) -> void:

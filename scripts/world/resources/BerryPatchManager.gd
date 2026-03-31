@@ -29,9 +29,9 @@ const QUALITY_YIELD: Dictionary = {
 }
 
 const QUALITY_MAX_BERRIES: Dictionary = {
-	1: 40,
-	2: 75,
-	3: 120
+	1: 60,
+	2: 120,
+	3: 200
 }
 
 const SEASON_DURATION: float = 120.0
@@ -254,7 +254,7 @@ func harvest_nearest(world_pos: Vector3, max_dist: float = 5.0) -> int:
 			best_dist = d
 			best_idx = i
 	if best_idx < 0: return 0
-	return harvest_berries(best_idx, randi_range(3, 8))
+	return harvest_berries(best_idx, randi_range(1, 3))
 
 func get_nearest_patch_pos(world_pos: Vector3, max_dist: float = 30.0) -> Vector3:
 	"""Retorna la posición del parche más cercano con bayas."""

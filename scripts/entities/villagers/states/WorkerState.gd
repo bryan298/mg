@@ -369,33 +369,48 @@ func _phase_carry_to_storage(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)
 	
 	if villager._arrived():
-		var key: String = _get_resource_key()
-		var carried: int = villager.inventory.get(key, 0)
-		var deposited: int = 0
-		if carried > 0:
-			var storage = _find_storage(villager.global_position)
+		var total_deposited: int = 0
+		var bm = get_bm()
+		
+		# Depositar CADA recurso del inventario en su storage correcto
+		# (ej: raw_meat → granary, hide → storehouse)
+		for inv_key in villager.inventory.keys():
+			var carried: int = villager.inventory.get(inv_key, 0)
+			if carried <= 0: continue
+			
+			# Buscar el storage correcto para este tipo de recurso
+			var storage = null
+			if bm and bm._construction:
+				if inv_key in ResourceManager.FOOD_TYPES:
+					storage = bm._construction.find_nearest_granary(villager.global_position)
+				else:
+					storage = bm._construction.find_nearest_storehouse(villager.global_position, inv_key)
+			
 			var has_storage: bool = false
 			if typeof(storage) == TYPE_DICTIONARY:
 				has_storage = not storage.is_empty()
 			else:
 				has_storage = (storage != null)
-				
-			if has_storage:
-				deposited = _deposit_to_storage(storage, carried)
 			
-			var gm = villager._gm
-			if gm and deposited > 0:
-				gm.recalc_resources()
-				gm.game_notification.emit(_get_storage_deposit_msg(deposited), "success")
-			
-			var leftover: int = carried - deposited
-			_wlog("📦 STORAGE — depositó %s×%d (sobrante:%d)" % [key, deposited, leftover])
-			if leftover > 0:
-				var hut_left: int = _deposit_in_hut(leftover)
-				if hut_left > 0:
-					pass
-				_send_alert("⚠️ Almacenamiento lleno — construye más")
-			
+			if has_storage and "stored" in storage:
+				var s_stored: Dictionary = storage.stored
+				var s_max: int = storage.data.get("storage", {}).get(inv_key, 50)
+				var can_fit: int = s_max - s_stored.get(inv_key, 0)
+				var deposit: int = mini(carried, can_fit)
+				if deposit > 0:
+					s_stored[inv_key] = s_stored.get(inv_key, 0) + deposit
+					storage.stored = s_stored
+					total_deposited += deposit
+					var leftover: int = carried - deposit
+					_wlog("📦 STORAGE — depositó %s×%d (sobrante:%d)" % [inv_key, deposit, leftover])
+					if leftover > 0:
+						_send_alert("⚠️ Almacenamiento lleno — construye más")
+		
+		var gm = villager._gm
+		if gm and total_deposited > 0:
+			gm.recalc_resources()
+			gm.game_notification.emit(_get_storage_deposit_msg(total_deposited), "success")
+		
 		villager.inventory.clear()
 		phase = Phase.SEARCH
 		villager.state = (_get_search_enum()) as Villager3D.State
@@ -422,14 +437,25 @@ func _phase_idle_at_hut(delta: float) -> VillagerState:
 	return null
 
 func _start_storage_transport(storage) -> VillagerState:
-	var hut_stored: int = _get_hut_stored()
-	var take: int = mini(hut_stored, villager.max_carry)
+	# Tomar recursos de la hut: primero el primario, si no hay, buscar otros
+	var stored: Dictionary = villager.workplace_ref.stored
+	var key: String = _get_resource_key()
+	var take: int = mini(stored.get(key, 0), villager.max_carry)
+	
+	# Si el recurso primario tiene 0, buscar otro recurso con stock (ej: hide)
+	if take <= 0:
+		for res_key in stored.keys():
+			if res_key == key: continue
+			var available: int = stored.get(res_key, 0)
+			if available > 0:
+				key = res_key
+				take = mini(available, villager.max_carry)
+				break
+	
 	if take <= 0:
 		phase = Phase.SEARCH
 		return null
 	
-	var stored: Dictionary = villager.workplace_ref.stored
-	var key: String = _get_resource_key()
 	stored[key] = stored.get(key, 0) - take
 	villager.workplace_ref.stored = stored
 	

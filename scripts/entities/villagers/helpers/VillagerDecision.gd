@@ -105,18 +105,18 @@ func decide_action() -> void:
 		return
 	
 	# PRIORIDAD 1.5: VIGÍA — volver a la torre solo si necesidades OK
-	# esperando resolver sus necesidades — NUNCA abastece casa/construye/recoge.
+	# Si necesidades bajas, caer a prioridades inferiores para atenderlas.
 	if v.job == "watchman" and v.workplace_ref != null and v.workplace_ref.active:
 		var _night_guard: bool = v.workplace_ref.night_guard if "night_guard" in v.workplace_ref else false
 		var _off_duty: bool = (not _night_guard) and v.has_method("is_work_done_time") and v.is_work_done_time()
 		
 		if not _off_duty:
-			if v.needs.hunger >= 30.0 and v.needs.thirst >= 20.0:
+			if v.needs.hunger >= 30.0 and v.needs.thirst >= 20.0 and v.needs.energy >= 20.0:
 				v._change_state(WatchmanState.new(v))
 				v.idle_time = 0.0
 				return
-		# Vigía con necesidades bajas — SOLO atender necesidades, NO caer a prioridades inferiores
-		return
+		# Vigía con necesidades bajas o off-duty — dejar caer a prioridades inferiores
+		# para que pueda beber, comer, o descansar
 	
 	# El inventario se PRESERVA siempre — los estados manejan re-entrada con inventario
 	

@@ -481,6 +481,8 @@ func _update_animation(delta: float) -> void:
 
 func take_damage(amount: float, attacker: Node = null) -> void:
 	health = maxf(health - amount, 0.0)
+	var pending: float = get_meta("pending_damage", 0.0)
+	set_meta("pending_damage", maxf(pending - amount, 0.0))
 	# Velocidad reducida proporcional al daño: a 50% HP corre al 70%, a 25% HP al 55%
 	var hp_ratio: float = health / _max_health if _max_health > 0.0 else 0.0
 	_wound_speed_mult = lerpf(0.4, 1.0, hp_ratio)  # 100% HP = 1.0, 0% HP = 0.4

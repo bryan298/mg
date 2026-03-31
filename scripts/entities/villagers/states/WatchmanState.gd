@@ -8,7 +8,7 @@ var _attack_timer: float = 0.0
 var _climb_timer: float = 0.0
 var _alert_icon: Label3D = null
 var _cached_enemy = null
-var _tower_top_y: float = 4.0
+var _tower_top_y: float = 3.1
 var _original_y: float = 0.0
 
 const SCAN_INTERVAL: float = 2.0
@@ -17,6 +17,11 @@ const ATTACK_RANGE: float = 20.0
 const ATTACK_COOLDOWN: float = 3.0
 const ARROW_DAMAGE: float = 15.0
 const CLIMB_DURATION: float = 2.0
+
+func _wlog(msg: String) -> void:
+	if not villager or not villager.AI_DEBUG: return
+	var phase_name: String = Phase.keys()[phase] if phase < Phase.size() else "?"
+	villager._vlog("🗼 [watchman] %s | fase:%s" % [msg, phase_name])
 
 func get_state_name() -> String:
 	match phase:
@@ -50,11 +55,16 @@ func enter() -> void:
 	villager.global_position.y = _original_y
 	
 	villager._target_pos = villager.workplace_ref.position
+	# Forzar Y al suelo — la torre tiene position.Y elevada, NavAgent no puede navegar ahí
+	if villager._world and villager._world.has_method("get_height"):
+		villager._target_pos.y = villager._world.get_height(villager._target_pos.x, villager._target_pos.z)
 	phase = Phase.CLIMBING
 	villager.state = (villager.State.WATCHMAN_CLIMBING) as Villager3D.State
-
+	
+	_wlog("ENTER → CLIMBING")
 	
 func exit() -> void:
+	villager.is_elevated = false  # Desactivar protección de terrain-snap
 	_set_collision_enabled(true)
 	if villager._world and villager._world.has_method("get_height"):
 		villager.global_position.y = villager._world.get_height(
@@ -67,6 +77,7 @@ func exit() -> void:
 	if villager._visual:
 		villager._visual.detach_bow()
 	_remove_alert_icon()
+	_wlog("EXIT")
 func physics_update(delta: float) -> VillagerState:
 	if (villager.workplace_ref == null) or not villager.workplace_ref.active:
 		villager.job = "idle"
@@ -104,6 +115,7 @@ func _phase_climbing(delta: float) -> VillagerState:
 		villager.global_position.z = villager._target_pos.z
 		villager.global_position.y = base_y + _tower_top_y
 		villager.velocity = Vector3.ZERO
+		villager.is_elevated = true  # Activar protección de terrain-snap
 		_set_collision_enabled(false)
 		
 		phase = Phase.GUARDING
@@ -120,6 +132,8 @@ func _phase_climbing(delta: float) -> VillagerState:
 		if gm:
 			gm.game_notification.emit(
 				"🗼 %s está vigilando desde la torre" % villager.villager_name, "info")
+		
+		_wlog("Llegó a la cima o timeout → GUARDING")
 	
 	return null
 
@@ -127,11 +141,13 @@ func _phase_guarding(delta: float) -> VillagerState:
 	"""Escanea amenazas y ataca enemigos en rango."""
 	villager.velocity = Vector3.ZERO
 	
-	if villager.needs.hunger < Villager3D.HUNGER_CRITICAL or villager.needs.thirst < Villager3D.THIRST_URGENT:
+	if villager.needs.hunger < Villager3D.HUNGER_CRITICAL or villager.needs.thirst < Villager3D.THIRST_CRITICAL:
+		_wlog("GUARDING → IDLE (necesidad crítica)")
 		villager.state_timer = 1.0
 		return IdleState.new(villager)
 	
 	if villager.is_bed_time() and not villager.workplace_ref.night_guard:
+		_wlog("GUARDING → IDLE (hora de dormir)")
 		villager.state_timer = 1.0
 		return IdleState.new(villager)
 	
@@ -187,6 +203,7 @@ func _scan_for_threats() -> void:
 	
 	if found_threat:
 		if not villager.get_meta("threat_reported", false):
+			_wlog("⚠️ Detectó amenazas (el más cercano a %.1fm)" % best_dist)
 			villager.set_meta("threat_reported", true)
 			villager.set_meta("threat_report_time", Time.get_ticks_msec() / 1000.0)
 			var gm = villager._gm
@@ -220,6 +237,8 @@ func _attack_target(target) -> void:
 	
 	var target_armor: String = target.get("armor") if "armor" in target else "none"
 	var damage: float = CombatData.calculate_damage("bow", target_armor, randf() < 0.12)
+	
+	_wlog("🏹 Atacando objetivo (daño calc: %d)" % damage)
 	
 	# Reproducir animación shot_arrow antes de disparar
 	if villager._visual:

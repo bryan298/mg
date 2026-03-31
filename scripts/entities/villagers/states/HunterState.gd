@@ -53,8 +53,9 @@ func _search_resource() -> bool:
 	# 1. Buscar primero loot en el suelo marcado para hunters
 	var piles = villager.get_tree().get_nodes_in_group("resource_piles")
 	var best_pile: Node3D = null
-	var best_pile_dist: float = _get_work_radius() * 2.0
+	var best_pile_dist: float = 9999.0 # recoger siempre las pilas de caza sin importar si se salieron del radio por centímetros
 	for p in piles:
+		if p.is_queued_for_deletion(): continue
 		if not is_instance_valid(p): continue
 		if p.get_meta("hunter_only", false):
 			var dist: float = p.global_position.distance_to(work_pos)
@@ -241,7 +242,19 @@ func _phase_action(delta: float) -> VillagerState:
 		var new_total_inv: int = 0
 		for k in villager.inventory.keys(): new_total_inv += villager.inventory[k]
 		
-		if new_total_inv >= villager.max_carry:
+		# Revisar si hay otra pila del mismo venado a escasos metros
+		var more_piles_nearby: bool = false
+		if new_total_inv < villager.max_carry:
+			var all_piles = villager.get_tree().get_nodes_in_group("resource_piles")
+			for p in all_piles:
+				if p.is_queued_for_deletion(): continue
+				if p.get_meta("hunter_only", false) and is_instance_valid(p):
+					if villager.global_position.distance_to(p.global_position) < 5.0:
+						more_piles_nearby = true
+						break
+		
+		# Regresar si estamos llenos, o si ya no hay más pilas del botín cerca
+		if new_total_inv >= villager.max_carry or (new_total_inv > 0 and not more_piles_nearby):
 			villager._target_pos = _get_hut_pos()
 			phase = Phase.CARRY_TO_HUT
 			villager.state = (_get_return_enum()) as Villager3D.State
@@ -278,6 +291,17 @@ func _phase_action(delta: float) -> VillagerState:
 		return null
 
 	# ── EN RANGO: detenerse y disparar ──
+	var deer_hp_before: float = _current_deer.health if "health" in _current_deer else 999.0
+	var pending_dmg: float = _current_deer.get_meta("pending_damage", 0.0)
+	
+	if deer_hp_before - pending_dmg <= 0.0:
+		# Las flechas en el aire ya son suficientes para matarlo. Solo mirar y esperar.
+		var dir: Vector3 = (_current_deer.global_position - villager.global_position)
+		dir.y = 0
+		if dir.length_squared() > 0.01:
+			villager.rotation.y = lerp_angle(villager.rotation.y, atan2(dir.x, dir.z), delta * 5.0)
+		return null
+	
 	villager.mine_timer += delta
 	if villager.mine_timer >= HUNT_INTERVAL:
 		villager.mine_timer = 0.0
@@ -297,8 +321,10 @@ func _phase_action(delta: float) -> VillagerState:
 		# Precisión: 70% base + skill bonus (max 85%)
 		var accuracy: float = minf(0.70 + villager.get_skill_level("hunter") * 0.015, 0.85)
 		var hit: bool = randf() < accuracy
+		
+		if hit:
+			_current_deer.set_meta("pending_damage", pending_dmg + HUNT_DAMAGE)
 
-		var deer_hp_before: float = _current_deer.health if "health" in _current_deer else -1.0
 		var shoot_dist: float = villager.global_position.distance_to(_current_deer.global_position)
 
 		# La flecha SIEMPRE sale — si falla, se desvía del target

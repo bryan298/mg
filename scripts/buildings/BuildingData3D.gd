@@ -45,12 +45,12 @@ const CATALOG: Dictionary = {
 	},
 	"granary": {
 		"name": "Granero", "icon": "🌾", "cost": {"wood": 15, "stone": 5},
-		"provides": {"food_storage": 1500}, "storage": {"food": 1500, "flour": 500, "pine_seed": 500, "oak_seed": 500, "birch_seed": 500},
+		"provides": {"food_storage": 1500}, "storage": {"food": 1500, "berries": 500, "raw_meat": 500, "smoked_meat": 500, "bread": 500, "flour": 500, "pine_seed": 500, "oak_seed": 500, "birch_seed": 500},
 		"color": Color(0.8, 0.7, 0.3), "workers": 0,
 	},
 	"forager": {
 		"name": "Recolector", "icon": "🫐", "cost": {"wood": 6, "stone": 2},
-		"provides": {}, "storage": {"food": 30},
+		"provides": {}, "storage": {"berries": 30},
 		"color": Color(0.35, 0.55, 0.25), "workers": 1, "max_workers": 2, "max_count": 2,
 		"work_radius": 20.0, "job_type": "forager",
 	},

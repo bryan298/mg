@@ -121,7 +121,8 @@ func physics_update(delta: float) -> VillagerState:
 				var alpha: float = 0.6 + 0.4 * sin(_blink_timer * 3.0)
 				_homeless_icon.modulate.a = alpha
 	
-	if not villager.is_work_done_time() and not villager.is_bed_time():
+	var is_night_guard: bool = villager.job == "watchman" and villager.workplace_ref != null and "night_guard" in villager.workplace_ref and villager.workplace_ref.night_guard
+	if (not villager.is_work_done_time() and not villager.is_bed_time()) or (is_night_guard and villager.needs.energy >= 30.0):
 		return IdleState.new(villager)
 	
 	return null

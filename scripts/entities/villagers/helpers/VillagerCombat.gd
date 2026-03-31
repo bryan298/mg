@@ -225,6 +225,9 @@ func die() -> void:
 		tween.tween_property(v, "rotation:x", -PI / 2, 0.4)
 		tween.tween_property(v, "position:y", v.position.y - 0.5, 1.2)
 		tween.tween_property(v, "scale", Vector3.ONE * 0.01, 0.5)
-		tween.finished.connect(func(): v.set_process(false))
+		tween.finished.connect(func():
+			if is_instance_valid(v):
+				v.set_process(false)
+		)
 	else:
 		v.set_process(false)

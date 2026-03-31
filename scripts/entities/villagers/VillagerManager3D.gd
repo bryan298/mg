@@ -180,10 +180,12 @@ func _apply_lod(v: CharacterBody3D, new_lod: int) -> void:
 	var is_hidden_state: bool = v.state in [v.State.SLEEPING, v.State.HIDING]
 	
 	if old_lod == 2 and new_lod <= 1:
-		if v._world:
-			var ty: float = v._world.get_height_cached(v.global_position.x, v.global_position.z)
-			if is_finite(ty):
-				v.global_position.y = ty
+		# Usar flag centralizado: si está elevado (torre vigía), no tocar Y
+		if not v.is_elevated:
+			if v._world:
+				var ty: float = v._world.get_height_cached(v.global_position.x, v.global_position.z)
+				if is_finite(ty):
+					v.global_position.y = ty
 		# Limpiar anim stale al volver de LOD 2 (donde AnimPlayer estaba inactivo)
 		v.current_anim = ""
 	
