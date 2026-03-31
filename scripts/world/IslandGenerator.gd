@@ -5,7 +5,21 @@ extends RefCounted
 ## Produce N islas con datos de posición, bioma y lord IA.
 ## Las coordenadas de center están normalizadas (0.0–1.0).
 
-const ISLAND_COUNT: int = 1 # Genera 5 islas contando al jugador
+## Actualmente limitado a 1 — lords IA deshabilitados hasta que el sistema diplomático esté listo.
+## Para activar las 4 IAs (Lord Aldric, Lady Isolde, Count Reynard, Duchess Brunhild),
+## sube este valor a ISLAND_PRESETS.size() y activa su lógica de economía/diplomacia.
+const ISLAND_COUNT: int = 1
+
+## Coeficientes de la elipse de máscara de isla.
+## ⚠️ SYNC: estos mismos valores se usan en WorldGenerator3D._compute_height().
+##    Si cambias uno aquí, cámbialo también allá — o refactoriza para llamar a get_island_mask().
+const MASK_ELIPSE_X: float     = 1.3   ## Aplana la elipse en X (islas horizontalmente anchas)
+const MASK_ELIPSE_Z: float     = 0.9   ## Comprime en Z
+const MASK_FALLOFF_WIDTH: float = 0.28  ## Ancho de la transición tierra→mar (mayor = bordes más suaves)
+
+## Margen mínimo entre cualquier cayo y el borde del mapa (coordenadas normalizadas).
+## Impide cayos cortados por el borde del heightmap.
+const BORDER_MARGIN: float = 0.12
 
 ## Posiciones pre-diseñadas para que las islas queden bien distribuidas.
 ## Coordenadas normalizadas (0=borde, 1=borde opuesto).
@@ -28,7 +42,9 @@ const ISLAND_PRESETS: Array = [
 	 "lord": "Duchess Brunhild", "aggression": 0.9, "economy": 0.3, "expansion": 0.9},
 ]
 
-var islands: Array[Dictionary] = []
+var islands: Array[Dictionary] = []      ## Islas principales (jugador + IA futura)
+var cay_islands: Array[Dictionary] = []  ## Cayos/micro-islas (solo terreno + árboles)
+var all_land: Array[Dictionary] = []     ## Cache: islands + cay_islands → solo para heightmap
 
 func generate(seed_val: int, count: int = ISLAND_COUNT) -> void:
 	islands.clear()
@@ -46,6 +62,13 @@ func generate(seed_val: int, count: int = ISLAND_COUNT) -> void:
 		preset["radius"] += rng.randf_range(-0.008, 0.008)
 		islands.append(preset)
 
+	# Sincronizar all_land (sin cayos todavía)
+	all_land.clear()
+	all_land.append_array(islands)
+
+	if OS.is_debug_build():
+		print("[IslandGen] 🏝️ %d isla(s) principal(es) generada(s)" % islands.size())
+
 ## Devuelve la máscara de isla combinada para un punto normalizado (nx, nz).
 ## coast_noise_a/b se usan para hacer los bordes orgánicos.
 func get_island_mask(nx: float, nz: float, coast_noise_a: float, coast_noise_b: float) -> float:
@@ -54,9 +77,9 @@ func get_island_mask(nx: float, nz: float, coast_noise_a: float, coast_noise_b: 
 		var cx: float = nx - island.center.x
 		var cz: float = nz - island.center.y
 		# Elipse ligera para islas no perfectamente circulares
-		var dist := sqrt(cx * cx * 1.3 + cz * cz * 0.9) * 2.0
+		var dist := sqrt(cx * cx * MASK_ELIPSE_X + cz * cz * MASK_ELIPSE_Z) * 2.0
 		var island_radius: float = (island.radius * 2.0) + coast_noise_a + coast_noise_b
-		var mask := clampf((island_radius - dist) / 0.28, 0.0, 1.0)
+		var mask := clampf((island_radius - dist) / MASK_FALLOFF_WIDTH, 0.0, 1.0)
 		mask = mask * mask * (3.0 - 2.0 * mask)
 		max_mask = maxf(max_mask, mask)
 	return max_mask
@@ -89,9 +112,118 @@ func get_world_center(island_id: int, grid_size: int) -> Vector3:
 	var c: Vector2 = islands[island_id].center
 	return Vector3(c.x * float(grid_size), 0.0, c.y * float(grid_size))
 
+## Genera 4-6 cayos/micro-islas alrededor de la isla del jugador (id=0).
+## Debe llamarse DESPUÉS de generate().
+## min_dist / max_dist: distancia normalizada desde el centro del jugador.
+func generate_cays(seed_val: int, count: int = -1, min_dist: float = 0.40, max_dist: float = 0.52, min_radius: float = 0.13, max_radius: float = 0.20) -> void:
+	cay_islands.clear()
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val + 55555
+
+	var actual_count: int = count if count > 0 else rng.randi_range(4, 6)
+
+	# Centro de la isla del jugador (normalizado)
+	var player_center: Vector2 = islands[0].center if not islands.is_empty() else Vector2(0.5, 0.5)
+
+	if OS.is_debug_build():
+		print("═══════════════════════════════════════")
+		print("  🌊 GENERANDO CAYOS / MICRO-ISLAS")
+		print("  Centro jugador (norm): (%.3f, %.3f)" % [player_center.x, player_center.y])
+		print("  Cantidad a generar: %d" % actual_count)
+		print("═══════════════════════════════════════")
+
+	var base_angle_step: float = TAU / float(actual_count)
+	var next_id: int = islands.size()
+
+	for i in range(actual_count):
+		# Ángulo distribuido uniformemente + jitter
+		var angle: float = base_angle_step * float(i) + rng.randf_range(-base_angle_step * 0.35, base_angle_step * 0.35)
+		var dir_x: float = cos(angle)
+		var dir_z: float = sin(angle)
+
+		# ── Distancia máxima segura en esta dirección ──────────────────────
+		# Calcula cuánto puede avanzar el rayo antes de tocar el margen (0.12)
+		# así nunca un cayo queda pegado al borde del mapa.
+		var border_margin: float = BORDER_MARGIN
+		var safe_dist: float = max_dist
+		if abs(dir_x) > 0.001:
+			var d_x: float = ((1.0 - border_margin) - player_center.x) / dir_x if dir_x > 0.0 \
+							else (player_center.x - border_margin) / (-dir_x)
+			safe_dist = minf(safe_dist, d_x)
+		if abs(dir_z) > 0.001:
+			var d_z: float = ((1.0 - border_margin) - player_center.y) / dir_z if dir_z > 0.0 \
+							else (player_center.y - border_margin) / (-dir_z)
+			safe_dist = minf(safe_dist, d_z)
+
+		# Garantizar que max efectivo >= min_dist (puede ocurrir si el player está muy al borde)
+		var effective_max: float = maxf(min_dist + 0.01, safe_dist)
+		var dist_norm: float = rng.randf_range(min_dist, effective_max)
+
+		var cay_center := Vector2(
+			player_center.x + dir_x * dist_norm,
+			player_center.y + dir_z * dist_norm
+		)
+
+		# Clamp de seguridad (no debería actuar si el cálculo anterior es correcto)
+		cay_center.x = clampf(cay_center.x, border_margin, 1.0 - border_margin)
+		cay_center.y = clampf(cay_center.y, border_margin, 1.0 - border_margin)
+
+		# Radio pequeño → islote de ~40-60m de diámetro
+		var cay_radius: float = rng.randf_range(min_radius, max_radius)
+
+		var cay: Dictionary = {
+			"id": next_id + i,
+			"center": cay_center,
+			"radius": cay_radius,
+			"biome": "temperate",
+			"type": "cay",
+			"lord": "",
+			"aggression": rng.randf_range(0.4, 0.9),
+			"economy": 0.2,
+			"expansion": 0.1,
+		}
+
+		cay_islands.append(cay)
+		# ❌ NO se agrega a islands[] — los cayos son ciudádanos de segunda clase en el ecosistema
+		#    Solo el heightmap los necesita (via all_land)
+
+		if OS.is_debug_build():
+			var dist_from_player_norm: float = Vector2(cay_center).distance_to(player_center)
+			var aggr_str: String = "baja" if cay.aggression < 0.5 else ("media" if cay.aggression < 0.75 else "alta")
+			print(
+				"  🪸 Cayo #%d → pos_norm=(%.3f, %.3f) | dist_norm=%.3f | radio=%.3f | agresión=%s (%.2f)" % [
+					i + 1,
+					cay_center.x, cay_center.y,
+					dist_from_player_norm,
+					cay_radius,
+					aggr_str,
+					cay.aggression,
+				]
+			)
+
+	if OS.is_debug_build():
+		print("  ✅ Total islas en escena: %d principal(es) + %d cayos" % [islands.size(), cay_islands.size()])
+		print("═══════════════════════════════════════")
+
+	# Actualizar all_land para que el heightmap incluya los cayos
+	all_land.clear()
+	all_land.append_array(islands)
+	all_land.append_array(cay_islands)
+
+## Devuelve las posiciones de cayos en coordenadas de mundo dado el grid_size.
+func get_cay_world_positions(grid_size: int) -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	for cay in cay_islands:
+		var c: Vector2 = cay.center
+		result.append(Vector3(c.x * float(grid_size), 0.0, c.y * float(grid_size)))
+	return result
+
 ## Distancia al centro de isla más cercana (normalizada, 0=en el centro).
 func get_nearest_island_center_dist(nx: float, nz: float) -> float:
 	var min_dist := 999.0
 	for island in islands:
 		min_dist = minf(min_dist, Vector2(nx, nz).distance_to(island.center))
+	## × 2.0: la distancia entre centros de islas en espacio normalizado ronda 0.0–0.5,
+	## el factor lleva el resultado al rango 0.0–1.0 para simplificar comparaciones externas.
 	return min_dist * 2.0

@@ -112,9 +112,9 @@ directional_shadow_fade_start = 0.85
 [node name="WorldGenerator" type="Node3D" parent="."]
 script = ExtResource("2_world")
 
-[node name="TreeDecoration" type="Node3D" parent="."]
+[node name="TreeDecoration" type="Node3D" parent="WorldGenerator"]
 script = ExtResource("22_vegetation")
-terrain_path = NodePath("../WorldGenerator")
+terrain_path = NodePath("..")
 
 [node name="LakeDecoration" type="Node3D" parent="."]
 script = ExtResource("23_lake_dec")

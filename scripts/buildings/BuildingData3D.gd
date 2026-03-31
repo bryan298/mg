@@ -172,6 +172,14 @@ const CATALOG: Dictionary = {
 		"deliver_threshold": 4,
 		"supply": {"hide": 8},
 	},
+	"dock": {
+		"name": "Muelle", "icon": "⚓", "cost": {"wood": 30, "stone": 10, "planks": 20},
+		"provides": {"dock": 1, "boat_capacity": 1},
+		"storage": {"wood": 30, "planks": 50, "stone": 20},
+		"color": Color(0.38, 0.26, 0.14), "workers": 0, "max_count": 1,
+		"is_coastal": true,
+		"description": "Permite atracar barcos y lanzar expediciones a los cayos.",
+	},
 	"road": {
 		"name": "Camino", "icon": "🛤️", "cost": {},
 		"provides": {}, "storage": {},

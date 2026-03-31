@@ -40,8 +40,8 @@ func _generate_navmesh() -> void:
 	var ws: int = _world.world_size * 2
 	
 	var nav_mesh := NavigationMesh.new()
-	nav_mesh.cell_size = 0.25
-	nav_mesh.cell_height = 0.1
+	nav_mesh.cell_size = NAV_CELL_SIZE   ## debe coincidir con el tamaño real de los polígonos generados
+	nav_mesh.cell_height = 0.5           ## igual que agent_max_climb
 	nav_mesh.agent_radius = NAV_AGENT_RADIUS
 	nav_mesh.agent_height = NAV_AGENT_HEIGHT
 	nav_mesh.agent_max_slope = NAV_MAX_SLOPE
@@ -128,7 +128,6 @@ func invalidate_area(center: Vector3, radius: float) -> void:
 	if not is_instance_valid(_nav_region) or not _nav_region.navigation_mesh:
 		return
 		
-	var _start_time: float = Time.get_ticks_msec()
 	var nav_mesh: NavigationMesh = _nav_region.navigation_mesh
 	
 	var r_sq: float = radius * radius

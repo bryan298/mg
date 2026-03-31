@@ -45,6 +45,10 @@ var _island_tree_data: Dictionary = {}
 var _island_visuals: Dictionary = {}
 var _loaded_islands: Dictionary = {}
 
+## Cache de cayos: island_id -> {center, radius_cells}
+## Poblado en _initialize(), read-only después → thread-safe
+var _cay_data: Dictionary = {}
+
 var _pine_meshes: Array[Mesh] = []
 var _tree_meshes: Array[Mesh] = []
 
@@ -133,6 +137,17 @@ func _initialize() -> void:
 
 	_spawned = true
 
+	# Cachear qué island_ids son cayos y su radio aproximado en celdas
+	# Debe hacerse DESPUÉS de que el terreno haya generado all_land
+	_cay_data.clear()
+	var island_gen_ref = _terrain.get("_island_gen")
+	if island_gen_ref:
+		for land in island_gen_ref.all_land:
+			if land.get("type", "") == "cay":
+				# Radio en celdas: radius_norm * 153.5 (factor del heightmap, ver WorldGenerator)
+				var r_cells: int = maxi(10, int(land.radius * 153.5))
+				_cay_data[land.id] = {"center": land.center, "radius_cells": r_cells}
+
 func _process(_delta: float) -> void:
 	if not _spawned:
 		return
@@ -160,19 +175,32 @@ func _exit_tree() -> void:
 ## ============================================================
 
 func _generate_island_data_sync(island_id: int) -> void:
-	"""For the player island during loading — runs on main thread."""
+	"""Para la isla del jugador en carga — hilo principal."""
 	var island_gen = _terrain.get("_island_gen")
 	var island_center := Vector2(0.5, 0.5)
-	if island_gen and island_id < island_gen.islands.size():
-		island_center = island_gen.islands[island_id].center
+	if island_gen:
+		for land in island_gen.all_land:
+			if land.get("id", -1) == island_id:
+				island_center = land.center
+				break
 
 	var island_seed: int = _base_seed_cache + island_id * 6271
-	var positions := _generate_positions_pure(island_seed, island_center)
-	var groves := _generate_groves_pure(island_seed + 100, island_center)
-	positions.append_array(groves)
+	var positions: Array[Dictionary]
+
+	if _cay_data.has(island_id):
+		# Cayo: generar solo 20-50 árboles en el radio real del islote
+		var r_cells: int = _cay_data[island_id]["radius_cells"]
+		positions = _generate_cay_trees_pure(island_seed, island_center, r_cells)
+	else:
+		# Isla principal: generación completa
+		positions = _generate_positions_pure(island_seed, island_center)
+		var groves := _generate_groves_pure(island_seed + 100, island_center)
+		positions.append_array(groves)
+
 	_island_tree_data[island_id] = positions
 	if OS.is_debug_build():
-		print("[Trees] 🌲 Isla %d: %d árboles (sync)" % [island_id, positions.size()])
+		var tag: String = "🪸 cayo" if _cay_data.has(island_id) else "🌲 isla"
+		print("[Trees] %s Isla %d: %d árboles (sync)" % [tag, island_id, positions.size()])
 
 func _request_island_generation(island_id: int) -> void:
 	"""Queue an island for background thread generation."""
@@ -192,11 +220,19 @@ func _request_island_generation(island_id: int) -> void:
 
 func _thread_generate(island_id: int) -> void:
 	"""Runs on background thread. Only accesses cached/read-only data."""
-	var island_gen_data := _get_island_center_threadsafe(island_id)
+	var island_center := _get_island_center_threadsafe(island_id)
 	var island_seed: int = _base_seed_cache + island_id * 6271
-	var positions := _generate_positions_pure(island_seed, island_gen_data)
-	var groves := _generate_groves_pure(island_seed + 100, island_gen_data)
-	positions.append_array(groves)
+	var positions: Array[Dictionary]
+
+	if _cay_data.has(island_id):
+		# Cayo: solo unos pocos árboles — rápido y ligero
+		var r_cells: int = _cay_data[island_id]["radius_cells"]
+		positions = _generate_cay_trees_pure(island_seed, island_center, r_cells)
+	else:
+		# Isla principal / AI: generación completa
+		positions = _generate_positions_pure(island_seed, island_center)
+		var groves := _generate_groves_pure(island_seed + 100, island_center)
+		positions.append_array(groves)
 
 	_gen_mutex.lock()
 	_island_tree_data[island_id] = positions
@@ -205,12 +241,16 @@ func _thread_generate(island_id: int) -> void:
 	_gen_mutex.unlock()
 
 	if OS.is_debug_build():
-		print("[Trees] 🌲 Isla %d: %d árboles (thread)" % [island_id, positions.size()])
+		var tag: String = "🪸 cayo" if _cay_data.has(island_id) else "🌲 isla"
+		print("[Trees] %s Isla %d: %d árboles (thread)" % [tag, island_id, positions.size()])
 
 func _get_island_center_threadsafe(island_id: int) -> Vector2:
 	var island_gen = _terrain.get("_island_gen")
-	if island_gen and island_id < island_gen.islands.size():
-		return island_gen.islands[island_id].center
+	if island_gen:
+		# Buscar en all_land (thread-safe: solo lectura de datos inmutables post-generación)
+		for land in island_gen.all_land:
+			if land.get("id", -1) == island_id:
+				return land.center
 	return Vector2(0.5, 0.5)
 
 ## ============================================================
@@ -224,6 +264,68 @@ func _get_h(x: int, z: int) -> float:
 	var row: Array = _heightmap_ref[z]
 	if x < 0 or x >= row.size(): return -10.0
 	return row[x]
+
+func _generate_cay_trees_pure(island_seed: int, island_center: Vector2, radius_cells: int) -> Array[Dictionary]:
+	"""Genera un puñado de árboles proporcional al tamaño real del cayo.
+	Thread-safe: usa solo caché read-only. Sin groves, sin filtro de cluster."""
+	var positions: Array[Dictionary] = []
+	var gs: int = _grid_size_cache
+	var cs: float = _cell_size_cache
+	var sea: float = _sea_level_cache
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = island_seed
+
+	var cx_grid: int = int(island_center.x * float(gs))
+	var cz_grid: int = int(island_center.y * float(gs))
+	var r: int = mini(radius_cells, 35)  # cap: nunca superar 35 celdas
+
+	var min_gx: int = maxi(2, cx_grid - r)
+	var max_gx: int = mini(gs - 2, cx_grid + r)
+	var min_gz: int = maxi(2, cz_grid - r)
+	var max_gz: int = mini(gs - 2, cz_grid + r)
+
+	var target_count: int = rng.randi_range(20, 50)
+	var max_attempts: int = target_count * 25
+
+	while positions.size() < target_count and max_attempts > 0:
+		max_attempts -= 1
+		var gx: int = rng.randi_range(min_gx, max_gx)
+		var gz: int = rng.randi_range(min_gz, max_gz)
+
+		# Solo en tierra firme
+		var h: float = _get_h(gx, gz)
+		if h < sea + min_height_above_sea:
+			continue
+
+		# Dentro del círculo real del cayo (no el bounding box)
+		var dx_c: float = float(gx - cx_grid)
+		var dz_c: float = float(gz - cz_grid)
+		if dx_c * dx_c + dz_c * dz_c > float(r * r):
+			continue
+
+		# Separación mínima entre árboles
+		var wx: float = float(gx) * cs
+		var wz: float = float(gz) * cs
+		var too_close: bool = false
+		for i in range(positions.size()):
+			var op: Vector3 = positions[i]["pos"]
+			var ddx: float = wx - op.x
+			var ddz: float = wz - op.z
+			if ddx * ddx + ddz * ddz < min_spacing * min_spacing:
+				too_close = true
+				break
+		if too_close:
+			continue
+
+		positions.append({
+			"pos": Vector3(wx, h, wz),
+			"rot_y": rng.randf() * TAU,
+			"scale": rng.randf_range(1.8, 3.0),
+			"size": rng.randi_range(0, 2),
+		})
+
+	return positions
 
 func _generate_positions_pure(island_seed: int, island_center: Vector2) -> Array[Dictionary]:
 	var positions: Array[Dictionary] = []
@@ -451,7 +553,8 @@ func _update_streaming() -> void:
 	if island_gen == null:
 		return
 
-	for island in island_gen.islands:
+	for island in island_gen.all_land:
+		## Streaming para islas principales y cayos
 		var island_id: int = island.id
 		var gs: float = float(_terrain.grid_size)
 		var cs: float = _cell_size_cache

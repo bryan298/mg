@@ -250,9 +250,13 @@ func harvest_tree(tree_index: int) -> Dictionary:
 	_update_grid_for_tree(tree_index, false)
 	_reserved_trees.erase(tree_index)
 	
-	var yield_logs: int = randi_range(1, 3)
-	var yield_hardwood: int = 0
-	tree["yield_logs"] = yield_logs
+	## Rendimiento real según el tipo de madera y el tamaño del árbol.
+	## Usa WOOD_YIELD como fuente de verdad (ver constante en cabecera).
+	var base: Dictionary = WOOD_YIELD[tree.wood_type]
+	var sm: float = clampf(tree.size, 0.5, 2.0)
+	var yield_logs: int = randi_range(1, maxi(1, int(base.logs * sm)))
+	var yield_hardwood: int = randi_range(0, int(base.hardwood * sm)) if base.hardwood > 0 else 0
+	tree["yield_logs"]    = yield_logs
 	tree["yield_hardwood"] = yield_hardwood
 	
 	var seed_key: String = ""
@@ -281,7 +285,9 @@ func _finish_harvest(tree_index: int) -> void:
 	if not _stump_scenes.is_empty():
 		var stump: Node3D = _stump_scenes[randi() % _stump_scenes.size()].instantiate()
 		stump.position = tree.position
-		stump.rotation.y = randf() * TAU
+		var rot_y: float = randf() * TAU
+		stump.rotation.y = rot_y
+		tree["stump_rotation_y"] = rot_y  ## se persiste en serialize() para carga consistente
 		stump.scale = Vector3.ONE * clampf(tree.size * 0.5, 0.4, 1.2)
 		_world.get_node("Forest").add_child(stump)
 		tree.stump_node = stump
@@ -344,7 +350,8 @@ func unreserve_tree(tree_index: int) -> void:
 	_reserved_trees.erase(tree_index)
 
 func release_tree(tree_index: int) -> void:
-	"""Alias de unreserve_tree para compatibilidad."""
+	## Alias de unreserve_tree() — unreserve_tree es el nombre canónico.
+	## TODO: migrar callers a unreserve_tree() y eliminar este alias.
 	unreserve_tree(tree_index)
 
 func get_trees_in_area(center: Vector3, radius: float) -> Array[int]:
@@ -404,7 +411,8 @@ func get_tree_position(tree_index: int) -> Vector3:
 	return trees[tree_index].position
 
 func remove_tree(tree_index: int) -> void:
-	"""Talar un árbol (usado por Villager3D)."""
+	## Alias de harvest_tree() expuesto para Villager3D.
+	## API canónica: harvest_tree(). Este alias existe para no romper el call-site en Villager3D.
 	if tree_index < 0 or tree_index >= trees.size(): return
 	if trees[tree_index].status != "alive": return
 	harvest_tree(tree_index)
@@ -416,9 +424,10 @@ func serialize() -> Dictionary:
 		var t: Dictionary = trees[i]
 		if t.status != "alive":
 			modified.append({
-				"idx": i,
-				"status": t.status,
-				"regrow_timer": t.regrow_timer,
+				"idx":          i,
+				"status":        t.status,
+				"regrow_timer":  t.regrow_timer,
+				"rotation_y":    t.get("stump_rotation_y", 0.0),  ## rotación visual del tocón
 			})
 	return {"modified_trees": modified}
 
@@ -445,7 +454,7 @@ func deserialize(data: Dictionary) -> void:
 				if forest_node:
 					var stump: Node3D = _stump_scenes[randi() % _stump_scenes.size()].instantiate()
 					stump.position = tree.position
-					stump.rotation.y = randf() * TAU
+					stump.rotation.y = entry.get("rotation_y", randf() * TAU)
 					stump.scale = Vector3.ONE * clampf(tree.size * 0.5, 0.4, 1.2)
 					forest_node.add_child(stump)
 					tree.stump_node = stump

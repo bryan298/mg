@@ -89,6 +89,8 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 			make_bakery(root)
 		"tannery":
 			make_tannery(root)
+		"dock":
+			make_dock(root)
 		"camp":
 			_make_camp_visual(root)
 		_:
@@ -106,6 +108,181 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 	root.add_child(lbl)
 	
 	return root
+
+
+static func make_dock(parent: Node3D) -> void:
+	## Muelle medieval procedural:
+	##   - Plataforma de tablones (8m x 3m) que se extiende hacia el mar (+Z)
+	##   - 3 filas de 2 pilotes cada una (sumergidos en el agua)
+	##   - 2 bollards de amarre en el extremo distal
+	##   - Escalera de madera hacia el agua en el lado
+	##   - Farol al final del muelle
+	var wood_dark := Color(0.32, 0.22, 0.10)
+	var wood_mid  := Color(0.42, 0.30, 0.16)
+	var wood_wet  := Color(0.28, 0.18, 0.08)  ## Pilotes en el agua
+	var stone_col := Color(0.55, 0.52, 0.50)
+
+	# ── Plataforma principal (tablones) ──────────────────────────────
+	# 3 segmentos de 8m de largo x 1m cada uno para simular tablones individuales
+	for tx in range(3):
+		var plank := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.92, 0.12, 8.0)
+		plank.mesh = pm
+		plank.position = Vector3(-0.96 + tx * 0.96, 0.26, 4.0)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = wood_mid.lightened(tx * 0.04)
+		mat.roughness = 0.9
+		plank.material_override = mat
+		parent.add_child(plank)
+
+	# ── Vigas transversales (corren en X, cada 2m a lo largo de Z) ───
+	for vz in [0.5, 2.0, 4.0, 6.2, 7.8]:
+		var viga := MeshInstance3D.new()
+		var vm := BoxMesh.new()
+		vm.size = Vector3(3.0, 0.14, 0.22)
+		viga.mesh = vm
+		viga.position = Vector3(0, 0.16, vz)
+		var vmat := StandardMaterial3D.new()
+		vmat.albedo_color = wood_dark
+		vmat.roughness = 0.92
+		viga.material_override = vmat
+		parent.add_child(viga)
+
+	# ── Pilotes (6 postes sumergidos) ────────────────────────────────
+	var pile_positions: Array = [
+		Vector3(-1.2, -1.5, 1.5), Vector3(1.2, -1.5, 1.5),
+		Vector3(-1.2, -1.5, 4.0), Vector3(1.2, -1.5, 4.0),
+		Vector3(-1.2, -1.5, 7.0), Vector3(1.2, -1.5, 7.0),
+	]
+	for pp in pile_positions:
+		var pile := MeshInstance3D.new()
+		var pcm := CylinderMesh.new()
+		pcm.top_radius    = 0.12
+		pcm.bottom_radius = 0.15
+		pcm.height        = 3.5
+		pcm.radial_segments = 6
+		pile.mesh = pcm
+		pile.position = pp
+		var pmat := StandardMaterial3D.new()
+		pmat.albedo_color = wood_wet
+		pmat.roughness = 0.95
+		pile.material_override = pmat
+		parent.add_child(pile)
+
+	# ── Pasamanos laterales ─────────────────────────────────────────
+	for side in [-1.35, 1.35]:
+		# Postes del pasamanos
+		for pz in [0.3, 2.0, 4.0, 6.5, 7.6]:
+			var rp := MeshInstance3D.new()
+			var rpm := CylinderMesh.new()
+			rpm.top_radius = 0.04
+			rpm.bottom_radius = 0.04
+			rpm.height = 1.0
+			rpm.radial_segments = 5
+			rp.mesh = rpm
+			rp.position = Vector3(side, 0.8, pz)
+			var rpmat := StandardMaterial3D.new()
+			rpmat.albedo_color = wood_mid.lightened(0.1)
+			rp.material_override = rpmat
+			parent.add_child(rp)
+		# Rail horizontal
+		var rail := MeshInstance3D.new()
+		var rm := BoxMesh.new()
+		rm.size = Vector3(0.05, 0.05, 7.0)
+		rail.mesh = rm
+		rail.position = Vector3(side, 1.25, 4.0)
+		var rmat := StandardMaterial3D.new()
+		rmat.albedo_color = wood_mid
+		rail.material_override = rmat
+		parent.add_child(rail)
+
+	# ── Bollards de amarre (extremo del muelle, lado mar) ───────────
+	for bx in [-0.9, 0.9]:
+		var bollard := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius    = 0.16
+		bm.bottom_radius = 0.14
+		bm.height        = 0.65
+		bm.radial_segments = 8
+		bollard.mesh = bm
+		bollard.position = Vector3(bx, 0.6, 7.8)
+		var bmat := StandardMaterial3D.new()
+		bmat.albedo_color = stone_col
+		bollard.material_override = bmat
+		parent.add_child(bollard)
+		# Sombrero del bollard
+		var cap := MeshInstance3D.new()
+		var cap_mesh := CylinderMesh.new()
+		cap_mesh.top_radius    = 0.22
+		cap_mesh.bottom_radius = 0.18
+		cap_mesh.height        = 0.12
+		cap_mesh.radial_segments = 8
+		cap.mesh = cap_mesh
+		cap.position = Vector3(bx, 0.97, 7.8)
+		cap.material_override = bmat
+		parent.add_child(cap)
+
+	# ── Farol al final del muelle ──────────────────────────────────
+	var lamp_pole := MeshInstance3D.new()
+	var lp_mesh := CylinderMesh.new()
+	lp_mesh.top_radius = 0.03
+	lp_mesh.bottom_radius = 0.04
+	lp_mesh.height = 2.2
+	lamp_pole.mesh = lp_mesh
+	lamp_pole.position = Vector3(0, 1.5, 7.6)
+	var lp_mat := StandardMaterial3D.new()
+	lp_mat.albedo_color = stone_col.darkened(0.2)
+	lamp_pole.material_override = lp_mat
+	parent.add_child(lamp_pole)
+
+	var lantern := MeshInstance3D.new()
+	var ln_mesh := BoxMesh.new()
+	ln_mesh.size = Vector3(0.25, 0.28, 0.25)
+	lantern.mesh = ln_mesh
+	lantern.position = Vector3(0, 2.75, 7.6)
+	var ln_mat := StandardMaterial3D.new()
+	ln_mat.albedo_color = Color(0.92, 0.78, 0.30)
+	ln_mat.emission_enabled = true
+	ln_mat.emission = Color(1.0, 0.85, 0.40)
+	ln_mat.emission_energy_multiplier = 1.5
+	ln_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ln_mat.albedo_color.a = 0.85
+	lantern.material_override = ln_mat
+	parent.add_child(lantern)
+
+	# ── Rampa de tierra (pequeño escalón de piedra al inicio) ──────
+	var ramp := MeshInstance3D.new()
+	var ramp_mesh := BoxMesh.new()
+	ramp_mesh.size = Vector3(2.8, 0.25, 1.2)
+	ramp.mesh = ramp_mesh
+	ramp.position = Vector3(0, 0.1, -0.2)
+	var ramp_mat := StandardMaterial3D.new()
+	ramp_mat.albedo_color = stone_col.darkened(0.15)
+	ramp_mat.roughness = 0.95
+	ramp.material_override = ramp_mat
+	parent.add_child(ramp)
+
+	# ── Señal de muelle (poste + tablilla) ─────────────────────────
+	var sign_pole := MeshInstance3D.new()
+	var sp_mesh := CylinderMesh.new()
+	sp_mesh.top_radius = 0.025
+	sp_mesh.bottom_radius = 0.025
+	sp_mesh.height = 1.5
+	sign_pole.mesh = sp_mesh
+	sign_pole.position = Vector3(-1.4, 1.05, 0.0)
+	sign_pole.material_override = _cached_mat(wood_dark)
+	parent.add_child(sign_pole)
+
+	var sign_board := MeshInstance3D.new()
+	var sb_mesh := BoxMesh.new()
+	sb_mesh.size = Vector3(0.6, 0.3, 0.04)
+	sign_board.mesh = sb_mesh
+	sign_board.position = Vector3(-1.4, 1.75, 0.0)
+	var sb_mat := StandardMaterial3D.new()
+	sb_mat.albedo_color = Color(0.6, 0.45, 0.20)
+	sign_board.material_override = sb_mat
+	parent.add_child(sign_board)
 
 static func _add_chimney_smoke(parent: Node3D, btype: String) -> void:
 	"""Agregar partículas de humo encima de la chimenea."""

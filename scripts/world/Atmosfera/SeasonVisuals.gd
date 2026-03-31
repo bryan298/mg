@@ -100,7 +100,7 @@ func _ready() -> void:
 	if main:
 		_sun = main.get_node_or_null("DirectionalLight3D")
 		_env = main.get_node_or_null("WorldEnvironment")
-		_tree_deco = main.get_node_or_null("TreeDecoration")
+		_tree_deco = main.get_node_or_null("WorldGenerator/TreeDecoration")
 		_day_night = main.get_node_or_null("DayNightCycle")
 
 	if _gm:

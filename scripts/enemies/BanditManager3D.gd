@@ -16,12 +16,16 @@ var _cleanup_timer: float = 0.0
 var _wave_in_progress: bool = false
 var _wave_bandits_spawned: int = 0
 var _last_spawn_edge: Vector3 = Vector3.ZERO
+var _last_spawn_cay_name: String = "el mar"
 
 const GRACE_PERIOD_DAYS: int = 5
 const WARNING_TIME: float = 30.0
 const MAP_EDGE_MARGIN: float = 15.0
-
 const DAY_LENGTH_SECONDS: float = 120.0
+const CAY_COOLDOWN_DAYS: int = 5        ## Días de pausa tras destruir un campamento
+
+## Estado de cada cayo: id → {"active": bool, "cooldown_days": int}
+var _cay_states: Dictionary = {}
 
 const WAVE_CONFIG: Array = [
 	{"min_day": 6,  "max_day": 15, "min": 1, "max": 2, "interval": 4, "weapons": ["club"]},
@@ -72,6 +76,15 @@ func _process(delta: float) -> void:
 
 func _on_day_changed(day: int) -> void:
 	_day_count = day
+	# Reducir cooldown de cayos destruidos
+	for cay_id in _cay_states.keys():
+		var cs: Dictionary = _cay_states[cay_id]
+		if not cs["active"] and cs["cooldown_days"] > 0:
+			cs["cooldown_days"] -= 1
+			if cs["cooldown_days"] <= 0:
+				cs["active"] = true
+				if _gm:
+					_gm.game_notification.emit("☠️ Un nuevo campamento se ha establecido en el archipiélago.", "warning")
 
 func _get_current_config() -> Dictionary:
 	"""Obtener configuración de oleada según día actual."""
@@ -130,8 +143,9 @@ func _spawn_wave() -> void:
 		if count >= 4: danger_level = "danger"
 		elif count >= 2: danger_level = "warning"
 		_gm.game_notification.emit(
-			"⚔️🏴 ¡OLEADA %d! %d bandido(s) desde el %s" % [wave_count, count, dir_name],
+			"⚔️🏴 ¡OLEADA %d! %d bandido(s) desde el %s" % [wave_count, count, _last_spawn_cay_name],
 			danger_level)
+		print("[Bandidos] ⚔️ Oleada %d: %d bandidos desde '%s'" % [wave_count, count, _last_spawn_cay_name])
 	
 	if _alarm and not _alarm.is_alarm_active:
 		_alarm.report_threat(spawn_pos)
@@ -144,35 +158,143 @@ func _schedule_next_wave() -> void:
 	_warning_sent = false
 
 func _get_spawn_position() -> Vector3:
-	"""Obtener posición en el borde del mapa."""
-	if not _world: return Vector3.ZERO
-	
+	"""Elige el cayo más agresivo disponible como punto de spawn.
+	   Fallback: borde del mapa (compatibilidad con mapas sin cayos)."""
+	if not _world:
+		return Vector3.ZERO
+
+	var cay_positions := _get_cay_world_positions()
+
+	if not cay_positions.is_empty():
+		# Seleccionar cayo activo con mayor agresión
+		var best_pos: Vector3 = Vector3.ZERO
+		var best_aggr: float = -1.0
+
+		for cay_data in cay_positions:
+			var cid: int = cay_data["id"]
+			if not _cay_states.has(cid):
+				_cay_states[cid] = {"active": true, "cooldown_days": 0}
+			if not _cay_states[cid]["active"]:
+				continue  # Campamento destruido, en cooldown
+
+			var aggr: float = cay_data["aggression"]
+			if aggr > best_aggr:
+				best_aggr = aggr
+				best_pos = cay_data["world_pos"]
+
+		if best_pos != Vector3.ZERO:
+			# ── FIX NAVMESH: spawnar en la PLAYA de la isla principal en dirección al cayo ──
+			# Los bandidos NO pueden navegar desde el cayo (sin NavMesh sobre el océano).
+			# En su lugar, aparecen en la orilla más cercana al cayo → dentro del NavMesh.
+			var island_center := _get_island_center()
+			var beach := _find_beach_toward(island_center, best_pos)
+			if beach != Vector3.ZERO:
+				_last_spawn_cay_name = "Cayo agresividad %.0f%%" % [best_aggr * 100.0]
+				return beach
+
+	# ── Fallback: borde del mapa (sin cayos o todos en cooldown) ──
 	var camp: Vector3 = Vector3(100, 0, 100)
 	if _bm:
 		camp = _bm.get_camp_pos()
-	
 	var map_size: float = 350.0
 	if _world and "world_size" in _world:
 		map_size = _world.world_size * 2.0
-	
+
 	for _attempt in range(20):
 		var side: int = randi() % 4
 		var pos := Vector3.ZERO
-		
 		match side:
 			0: pos = Vector3(randf_range(0, map_size), 0, MAP_EDGE_MARGIN)
 			1: pos = Vector3(randf_range(0, map_size), 0, map_size - MAP_EDGE_MARGIN)
 			2: pos = Vector3(MAP_EDGE_MARGIN, 0, randf_range(0, map_size))
 			3: pos = Vector3(map_size - MAP_EDGE_MARGIN, 0, randf_range(0, map_size))
-		
 		if _world.has_method("is_water_at") and _world.is_water_at(pos.x, pos.z):
 			continue
-		
 		pos.y = _world.get_height(pos.x, pos.z)
 		if is_finite(pos.y):
+			_last_spawn_cay_name = "borde del mar"
 			return pos
-	
+
 	return Vector3(MAP_EDGE_MARGIN, 0, camp.z)
+
+func _get_cay_world_positions() -> Array[Dictionary]:
+	"""Lee cay_islands de IslandGenerator y convierte a coordenadas de mundo."""
+	var result: Array[Dictionary] = []
+	if not _world:
+		return result
+	var island_gen = _world.get("_island_gen")
+	if island_gen == null:
+		return result
+	var gs: int = _world.get("grid_size") if "grid_size" in _world else 500
+	for cay in island_gen.cay_islands:
+		var wx: float = cay.center.x * float(gs)
+		var wz: float = cay.center.y * float(gs)
+		result.append({
+			"id":         cay.get("id", 0),
+			"world_pos":  Vector3(wx, 0.0, wz),
+			"aggression": cay.get("aggression", 0.5),
+		})
+	return result
+
+## Llamar cuando el jugador destruye el campamento de un cayo.
+## cay_world_pos: posición 3D del cayo destruido.
+func notify_camp_destroyed(cay_world_pos: Vector3) -> void:
+	var cay_positions := _get_cay_world_positions()
+	for cay_data in cay_positions:
+		if cay_data["world_pos"].distance_to(cay_world_pos) < 50.0:
+			var cid: int = cay_data["id"]
+			_cay_states[cid] = {"active": false, "cooldown_days": CAY_COOLDOWN_DAYS}
+			if _gm:
+				_gm.game_notification.emit(
+					"🏴 ¡Campamento destruido! El cayo estará en calma %d días." % CAY_COOLDOWN_DAYS,
+					"success")
+			print("[Bandidos] 🏊 Campamento del cayo %d destruido → cooldown %d días" % [cid, CAY_COOLDOWN_DAYS])
+			return
+
+func _get_island_center() -> Vector3:
+	"""Retorna el centro 3D de la isla principal del jugador."""
+	if not _world: return Vector3(250, 0, 250)
+	var island_gen = _world.get("_island_gen")
+	if island_gen and not island_gen.islands.is_empty():
+		var gs: int = _world.get("grid_size") if "grid_size" in _world else 500
+		var c: Vector2 = island_gen.islands[0].center
+		var cx: float = c.x * float(gs)
+		var cz: float = c.y * float(gs)
+		return Vector3(cx, _world.get_height(cx, cz), cz)
+	return Vector3(250, 0, 250)
+
+func _find_beach_toward(island_center: Vector3, cay_pos: Vector3) -> Vector3:
+	"""Lanza un rayo desde el centro de la isla hacia el cayo y encuentra la playa.
+	   Avanza en pasos de 2u hasta que el terreno pasa de tierra a agua → esa es la playa.
+	   Retorna Vector3.ZERO si no encuentra playa (fallback al borde del mapa)."""
+	if not _world: return Vector3.ZERO
+
+	var sea: float = _world.get("sea_level") if "sea_level" in _world else 0.0
+	var dir2d := Vector2(cay_pos.x - island_center.x, cay_pos.z - island_center.z).normalized()
+	var step: float = 2.0
+	var max_steps: int = 200   # máximo 400m de búsqueda
+	var last_land := island_center
+	var last_was_land: bool = true
+
+	for i in range(1, max_steps):
+		var dist: float = float(i) * step
+		var tx: float = island_center.x + dir2d.x * dist
+		var tz: float = island_center.z + dir2d.y * dist
+		var h:  float = _world.get_height(tx, tz)
+		var is_land: bool = h > sea + 0.3
+
+		if last_was_land and not is_land:
+			# Transición tierra→agua: la celda anterior era la playa
+			last_land.y = _world.get_height(last_land.x, last_land.z)
+			if OS.is_debug_build():
+				print("[Bandidos] 🏖️ Playa encontrada a %.0fm del centro → %s" % [dist, last_land])
+			return last_land
+
+		if is_land:
+			last_land = Vector3(tx, h, tz)
+		last_was_land = is_land
+
+	return Vector3.ZERO  # No encontró playa → usará fallback
 
 func _cleanup_dead() -> void:
 	"""Limpiar bandidos muertos/inválidos."""
@@ -247,6 +369,7 @@ func serialize() -> Dictionary:
 		"wave_timer": _wave_timer,
 		"day_count": _day_count,
 		"bandits": bandits_data,
+		"cay_states": _cay_states,  ## Bug fix: persistir cooldowns de cayos destruidos
 	}
 
 func deserialize(data: Dictionary) -> void:
@@ -259,6 +382,10 @@ func deserialize(data: Dictionary) -> void:
 	_wave_timer = data.get("wave_timer", GRACE_PERIOD_DAYS * DAY_LENGTH_SECONDS)
 	_day_count = data.get("day_count", 0)
 	_warning_sent = false
+	## Restaurar estados de cayos — sin esto todos los campamentos reviven al cargar
+	var saved_states = data.get("cay_states", {})
+	for key in saved_states:
+		_cay_states[int(key)] = saved_states[key]
 	
 	var bandits_data: Array = data.get("bandits", [])
 	for bd in bandits_data:

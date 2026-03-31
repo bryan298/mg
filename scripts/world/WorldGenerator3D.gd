@@ -95,7 +95,11 @@ func generate_world() -> void:
 
 	await _emit_progress("Generando islas...", 0.03)
 	_island_gen = _IslandGeneratorClass.new()
-	_island_gen.generate(master_seed, 1) # PRODUCCIÓN: 5 islas
+	_island_gen.generate(master_seed, 1) # isla principal del jugador
+
+	# ── Generar cayos / micro-islas alrededor del jugador ───────────────
+	_island_gen.generate_cays(master_seed)
+	_log_cay_distances()
 
 	await _emit_progress("Configurando ruido...", 0.05)
 	var _t0 := Time.get_ticks_msec()
@@ -156,6 +160,9 @@ func generate_world() -> void:
 	if OS.is_debug_build():
 		print("[PERF] ⛏️ Yacimientos: %d ms" % (Time.get_ticks_msec() - _t6b))
 
+	await _emit_progress("Generando campamentos bandidos...", 0.76)
+	_spawn_bandit_camps()
+
 	await _emit_progress("Generando minimapa...", 0.80)
 	var _t7 := Time.get_ticks_msec()
 	await _generate_minimap_image()
@@ -172,6 +179,36 @@ func generate_world() -> void:
 func generate_deferred_flora() -> void:
 	"""Stub — la vegetación decorativa se maneja por nodos separados."""
 	pass
+
+func _log_cay_distances() -> void:
+	"""Log de cayos con distancias reales en coordenadas de mundo (metros)."""
+	var gs: int = grid_size
+	var player_center_v2: Vector2 = _island_gen.islands[0].center
+	var player_world := Vector2(player_center_v2.x * float(gs), player_center_v2.y * float(gs))
+
+	print("═══════════════════════════════════════")
+	print("  📏 DISTANCIAS DE CAYOS (en metros / unidades Godot)")
+	print("  Centro jugador (mundo): (%.1f, %.1f)" % [player_world.x, player_world.y])
+	print("─────────────────────────────────────────")
+
+	var cays: Array[Dictionary] = _island_gen.cay_islands
+	for i in range(cays.size()):
+		var cay: Dictionary = cays[i]
+		var cay_world := Vector2(cay.center.x * float(gs), cay.center.y * float(gs))
+		var dist_world: float = player_world.distance_to(cay_world)
+		# Radio en metros: radio normalizado * grid_size (aproximado)
+		var radius_meters: float = cay.radius * float(gs) * 0.25  # ajuste empírico
+		print(
+			"  🪸 Cayo #%d → mundo=(%.1f, %.1f) | dist=%.1fm | radio~%.1fm | agresión=%.2f" % [
+				i + 1,
+				cay_world.x, cay_world.y,
+				dist_world,
+				radius_meters,
+				cay.aggression,
+			]
+		)
+	print("═══════════════════════════════════════")
+
 
 func _emit_progress(phase: String, percent: float) -> void:
 	var lo = get_node_or_null("/root/LoadingOverlay")
@@ -256,11 +293,13 @@ func _compute_height(x: int, z: int) -> float:
 
 	var max_mask: float = 0.0
 	var nearest_id: int = 0
-	var min_center_dist: float = INF
+	var nearest_island_type: String = ""
+	var nearest_mask: float = -1.0  ## El island con mayor influencia sobre esta celda
 	var nearest_island_cx: float = 0.0
 	var nearest_island_cz: float = 0.0
 
-	for island in _island_gen.islands:
+	# all_land incluye islas principales + cayos — ambos generan terreno
+	for island in _island_gen.all_land:
 		var island_wx: float = island.center.x * float(gs)
 		var island_wz: float = island.center.y * float(gs)
 		
@@ -277,11 +316,13 @@ func _compute_height(x: int, z: int) -> float:
 		
 		if mask > max_mask:
 			max_mask = mask
-			
-		var c_dist := Vector2(old_cx, old_cz).length() * 2.0
-		if c_dist < min_center_dist:
-			min_center_dist = c_dist
+		
+		# ── Ownership: la celda pertenece al island con MAYOR máscara (mayor influencia)
+		# NO el más cercano por distancia — esto evita que cayos "reclamen" celdas de la isla principal
+		if mask > nearest_mask:
+			nearest_mask = mask
 			nearest_id = island.get("id", 0)
+			nearest_island_type = island.get("type", "")
 			nearest_island_cx = old_cx
 			nearest_island_cz = old_cz
 
@@ -297,14 +338,21 @@ func _compute_height(x: int, z: int) -> float:
 	var detail := _detail_noise.get_noise_2d(xw, zw) * 0.35
 	var h := (base + detail) * 6.0 * island_mask + 1.5
 
-	var center_dist := min_center_dist
-	var plateau_factor := smoothstep(inner_plateau_radius, inner_plateau_radius * 0.3, center_dist)
-	var plateau_lift := plateau_factor * inner_plateau_min_height
-	h = maxf(h, lerpf(h, inner_plateau_min_height + detail * 1.5, plateau_factor * 0.85))
-	h += plateau_lift * 0.35
+	var center_dist := 1.0 - nearest_mask  ## 0 = centro del island, 1 = borde exterior
+
+	# ── Plateau y flat_zone: SOLO para islas principales, NO para cayos ──
+	# Los cayos son islotes rocosos orgánicos — sin aplanar artificialmente.
+	var is_cay: bool = nearest_island_type == "cay"
+
+	if not is_cay:
+		var plateau_factor := smoothstep(inner_plateau_radius, inner_plateau_radius * 0.3, center_dist)
+		var plateau_lift := plateau_factor * inner_plateau_min_height
+		h = maxf(h, lerpf(h, inner_plateau_min_height + detail * 1.5, plateau_factor * 0.85))
+		h += plateau_lift * 0.35
 
 	var local_nx := cx + 0.5
 	var local_nz := cz + 0.5
+	# Peaks: _peaks solo tiene entradas para islas principales (no cayos) — auto-skip ✓
 	if _peaks.has(nearest_id):
 		for p in _peaks[nearest_id]:
 			var dx := local_nx - float(p[0])
@@ -319,32 +367,51 @@ func _compute_height(x: int, z: int) -> float:
 				h += tt * float(p[2]) * roughness * island_mask
 
 	var erosion := (_erosion_noise.get_noise_2d(xw * 2.5, zw * 2.5) + 1.0) * 0.5
-	var erosion_reduction := 1.0 - plateau_factor * 0.8
-	var erode_strength := lerpf(0.0, 3.5, erosion * island_mask) * erosion_reduction
-	h -= erode_strength * smoothstep(5.0, 12.0, h)
+	if not is_cay:
+		# En cayos la erosión provocaría hoyos inadmisibles en terreno tan pequeño
+		var erosion_reduction := 1.0 - (0.0)  # plateau_factor = 0 para cayos
+		var erode_strength := lerpf(0.0, 3.5, erosion * island_mask) * erosion_reduction
+		h -= erode_strength * smoothstep(5.0, 12.0, h)
 
-	var city_offset := Vector2(cx * 0.8, cz + flat_zone_radius * 0.3).length() * 2.0
-	var flat_zone := smoothstep(flat_zone_radius, flat_zone_radius * 0.3, city_offset)
-	h = lerpf(h, flat_zone_height, flat_zone * 0.92)
+		# ── Flat zone: SOLO islas principales ──
+		var city_offset := Vector2(cx * 0.8, cz + flat_zone_radius * 0.3).length() * 2.0
+		var flat_zone := smoothstep(flat_zone_radius, flat_zone_radius * 0.3, city_offset)
+		h = lerpf(h, flat_zone_height, flat_zone * 0.92)
 
-	if _rivers.has(nearest_id):
-		for r in _rivers[nearest_id]:
-			var src_z: float = r[1]
-			if local_nz > src_z:
-				continue
-			var progress := 1.0 - (local_nz / src_z)
-			var riv_cx: float = lerpf(float(r[0]), float(r[2]), progress)
-			riv_cx += sin(local_nz * PI * float(r[4]) + float(r[3])) * float(r[6])
-			riv_cx += cos(local_nz * PI * float(r[4]) * 0.7 + float(r[3]) * 1.3) * float(r[6]) * 0.5
-			var d_river := absf(local_nx - riv_cx)
-			var rw: float = float(r[6]) * lerpf(0.5, 1.8, progress)
-			var rd: float = float(r[7]) * lerpf(0.3, 1.0, progress)
-			var river_center_fade := 1.0 - plateau_factor * 0.9
-			if d_river < rw and island_mask > 0.15:
-				var rt := 1.0 - d_river / rw
-				var valley := rt * rt * (3.0 - 2.0 * rt)
-				h -= valley * rd * river_center_fade
-				h = maxf(h, sea_level - 0.5)
+		# ── Ríos: SOLO islas principales ──
+		if _rivers.has(nearest_id):
+			for r in _rivers[nearest_id]:
+				var src_z: float = r[1]
+				if local_nz > src_z:
+					continue
+				var progress := 1.0 - (local_nz / src_z)
+				var riv_cx: float = lerpf(float(r[0]), float(r[2]), progress)
+				riv_cx += sin(local_nz * PI * float(r[4]) + float(r[3])) * float(r[6])
+				riv_cx += cos(local_nz * PI * float(r[4]) * 0.7 + float(r[3]) * 1.3) * float(r[6]) * 0.5
+				var d_river := absf(local_nx - riv_cx)
+				var rw: float = float(r[6]) * lerpf(0.5, 1.8, progress)
+				var rd: float = float(r[7]) * lerpf(0.3, 1.0, progress)
+				var plateau_factor_r := smoothstep(inner_plateau_radius, inner_plateau_radius * 0.3, center_dist)
+				var river_center_fade := 1.0 - plateau_factor_r * 0.9
+				if d_river < rw and island_mask > 0.15:
+					var rt := 1.0 - d_river / rw
+					var valley := rt * rt * (3.0 - 2.0 * rt)
+					h -= valley * rd * river_center_fade
+					h = maxf(h, sea_level - 0.5)
+
+	# ── Garantía de terreno mínimo para cayos ──────────────────────
+	# La fórmula base puede producir h < 0 cuando el noise es muy negativo.
+	# Los cayos no tienen plateau, así que sin este boost quedan sumergidos.
+	# Resultado: centro del cayo ≥ sea_level+2.5m, borde ≥ sea_level+0.5m.
+	if is_cay:
+		var h_before: float = h
+		h = maxf(h, sea_level + island_mask * 5.0)
+		if h > h_before + 0.5 and OS.is_debug_build():
+			pass # debug check — safe to remove
+
+	# Garantía mínima (preliminary): ANTES de playa, protege el centro del cayo
+	if is_cay:
+		h = maxf(h, sea_level + island_mask * 5.0)
 
 	if island_mask < 0.55:
 		var beach_in := smoothstep(0.01, beach_width * 0.5, island_mask)
@@ -374,6 +441,13 @@ func _compute_height(x: int, z: int) -> float:
 			var cliff_t := clampf(island_mask / 0.04, 0.0, 1.0)
 			var cliff_blend := smoothstep(0.0, 1.0, cliff_t)
 			h = lerpf(abyss_depth, shelf_depth, cliff_blend)
+
+	# ── Garantía FINAL para cayos ────────────────────────────────────
+	# El coastal profile puede arrastrar los bordes del cayo a h=-10m.
+	# Los cayos son islotes — no tienen plataforma continental.
+	# Esta garantía es el ÚLTIMO paso antes del return.
+	if is_cay:
+		h = maxf(h, sea_level + island_mask * 4.0)
 
 	return h
 
@@ -487,24 +561,9 @@ func _build_terrain_mesh() -> void:
 
 		await get_tree().process_frame
 
-	var nav_region := NavigationRegion3D.new()
-	nav_region.name = "NavRegion"
-	var nav_mesh := NavigationMesh.new()
-	nav_mesh.agent_radius = 0.5
-	nav_mesh.agent_height = 1.8
-	nav_mesh.agent_max_slope = 45.0
-	nav_mesh.cell_size = 1.5
-	nav_mesh.cell_height = 0.5
-	nav_mesh.sample_partition_type = NavigationMesh.SAMPLE_PARTITION_MONOTONE
-	nav_mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_MESH_INSTANCES
-	
-	nav_region.navigation_mesh = nav_mesh # FIX: Se asigna a la región, no al mesh
-	_terrain_node.add_child(nav_region)
-	
-	var nav_start := Time.get_ticks_msec()
-	nav_region.bake_navigation_mesh(true)
-	if OS.is_debug_build():
-		print("[PERF] 🧭 NavMesh horneado en: %d ms" % (Time.get_ticks_msec() - nav_start))
+	## NavMesh de terreno eliminado de aquí.
+	## NavMeshGenerator.gd construye el navmesh manualmente desde el heightmap
+	## (más preciso, sin duplicar NavigationRegion3D en el árbol de escena).
 
 
 	if OS.is_debug_build():
@@ -1033,6 +1092,61 @@ func get_deer_zones() -> Array[Dictionary]:
 func get_mineral_deposits() -> Array[Dictionary]:
 	return mineral_deposits
 
+const BANDIT_CAMP_SCRIPT = preload("res://scripts/enemies/BanditCamp3D.gd")
+
+func _spawn_bandit_camps() -> void:
+	"""Instancia un BanditCamp3D en el centro de cada cayo generado."""
+	if not _island_gen or _island_gen.cay_islands.is_empty():
+		return
+
+	var gs: int = grid_size
+	var spawned: int = 0
+
+	for cay in _island_gen.cay_islands:
+		var wx: float = cay.center.x * float(gs)
+		var wz: float = cay.center.y * float(gs)
+
+		# Radio de sampling proporcional al tamaño real del cayo
+		# (hasta 25m): cubre cayos grandes cuyo centro cae en agua.
+		var cay_r_world: float = cay.get("radius", 0.15) * float(gs)
+		var sample_r:    float = clampf(cay_r_world * 0.35, 8.0, 25.0)
+		var step:        float = sample_r / 2.0  # 5 pasos por eje → grid 5×5 = 25 muestras
+
+		var best_h: float = -999.0
+		var best_x: float = wx
+		var best_z: float = wz
+		var dz_val: float = -sample_r
+		while dz_val <= sample_r + 0.01:
+			var dx_val: float = -sample_r
+			while dx_val <= sample_r + 0.01:
+				var sh: float = get_height(wx + dx_val, wz + dz_val)
+				if sh > best_h:
+					best_h = sh
+					best_x = wx + dx_val
+					best_z = wz + dz_val
+				dx_val += step
+			dz_val += step
+
+		# Solo spawnear si hay terreno real (no océano)
+		if best_h < sea_level + 0.2:
+			if OS.is_debug_build():
+				print("[BanditCamp] ⚠️ Cayo %d sin terreno válido (h_max=%.1f, r=%.0fm) — omitido" % [cay.get("id", -1), best_h, sample_r])
+			continue
+
+		var camp := Node3D.new()
+		camp.set_script(BANDIT_CAMP_SCRIPT)
+		camp.set("cay_id",    cay.get("id", spawned))
+		camp.set("aggression", cay.get("aggression", 0.6))
+		camp.name = "BanditCamp_%d" % cay.get("id", spawned)
+		# Asignar position ANTES de add_child → _ready() recibe posición correcta
+		camp.position = Vector3(best_x, best_h, best_z)
+		add_child(camp)
+
+		spawned += 1
+
+	if OS.is_debug_build():
+		print("[BanditCamp] 🏴 %d campamento(s) spawneado(s) en cayos" % spawned)
+
 func _place_deer_zones() -> void:
 	"""Genera puntos de spawn de ciervos en zonas boscosas/pradera de cada isla."""
 	deer_zones.clear()
@@ -1147,10 +1261,12 @@ func _place_mineral_deposits() -> void:
 			var placed: bool = false
 			for _attempt in range(120):
 				# Generar posición dentro del sector angular del tipo
+				# FIX: usar origin_x/origin_z (centro de la isla) como pivot angular,
+				# no _center (campamento del jugador) — diferencia crítica con múltiples islas.
 				var angle: float = sector_center + rng.randf_range(-sector_half, sector_half)
 				var dist: float = rng.randf_range(TYPE_DIST_MIN[type_idx], TYPE_DIST_MAX[type_idx])
-				var dx: float = _center.x + cos(angle) * dist
-				var dz: float = _center.z + sin(angle) * dist
+				var dx: float = origin_x + cos(angle) * dist
+				var dz: float = origin_z + sin(angle) * dist
 				dx = clampf(dx, 5.0, float(gs) - 5.0)
 				dz = clampf(dz, 5.0, float(gs) - 5.0)
 				var h: float = get_height(dx, dz)
