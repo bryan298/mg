@@ -16,7 +16,6 @@ var plot_placement: Node = null
 var road_placement: Node = null
 var tree_manager: Node = null
 var rock_manager: Node = null
-var ocean_manager: Node = null
 var construction_manager: Node = null
 
 var game_manager: Node = null
@@ -74,7 +73,7 @@ func refresh() -> void:
 	road_placement = main.get_node_or_null("RoadPlacement")
 	tree_manager = main.get_node_or_null("TreeManager")
 	rock_manager = main.get_node_or_null("RockManager")
-	ocean_manager = main.get_node_or_null("OceanManager")
+
 	
 	world_generator = get_tree().get_first_node_in_group("world")
 	if not world_generator:
@@ -123,7 +122,7 @@ func inject(target: Node, mapping: Dictionary = {}) -> void:
 		"_world": "world_generator",
 		"_tracker": "entity_tracker",
 		"road_placer": "road_placement",
-		"_ocean": "ocean_manager",
+
 	}
 	
 	var m: Dictionary = mapping if not mapping.is_empty() else default_mapping
@@ -147,7 +146,7 @@ func inject(target: Node, mapping: Dictionary = {}) -> void:
 			"tm": "TreeManager", "rm": "RockManager",
 			"_bm": "BuildingManager", "bpm": "BerryPatchManager",
 			"road_placer": "RoadPlacement",
-			"_ocean": "OceanManager",
+
 		}
 		for prop in main_fallbacks:
 			if prop in target and target.get(prop) == null:

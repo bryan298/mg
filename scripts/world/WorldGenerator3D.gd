@@ -1,6 +1,6 @@
 extends Node3D
 
-@export var world_size: int = 250 # grid=500 × cell_size=1.0 = 500m de mundo real
+@export var world_size: int = 700 # grid=1000 × cell_size=1.0 = 1000m de mundo real
 @export var render_distance: float = 180.0
 
 @export_group("Terreno")
@@ -95,7 +95,7 @@ func generate_world() -> void:
 
 	await _emit_progress("Generando islas...", 0.03)
 	_island_gen = _IslandGeneratorClass.new()
-	_island_gen.generate(master_seed, 1) # isla principal del jugador
+	_island_gen.generate(master_seed) # usa ISLAND_COUNT (5 islas)
 
 	# ── Generar cayos / micro-islas alrededor del jugador ───────────────
 	_island_gen.generate_cays(master_seed)
@@ -132,9 +132,8 @@ func generate_world() -> void:
 	await _emit_progress("Construyendo agua...", 0.50)
 	var _t3 := Time.get_ticks_msec()
 	_build_lake()
-	_build_ocean()
 	if OS.is_debug_build():
-		print("[PERF] 💧 Lagos + Océano mesh: %d ms" % (Time.get_ticks_msec() - _t3))
+		print("[PERF] 💧 Lagos mesh: %d ms" % (Time.get_ticks_msec() - _t3))
 
 	await _emit_progress("Detectando celdas edificables...", 0.55)
 	var _t4 := Time.get_ticks_msec()
@@ -197,7 +196,7 @@ func _log_cay_distances() -> void:
 		var cay_world := Vector2(cay.center.x * float(gs), cay.center.y * float(gs))
 		var dist_world: float = player_world.distance_to(cay_world)
 		# Radio en metros: radio normalizado * grid_size (aproximado)
-		var radius_meters: float = cay.radius * float(gs) * 0.25  # ajuste empírico
+		var radius_meters: float = cay.radius * float(gs) * 0.25 # ajuste empírico
 		print(
 			"  🪸 Cayo #%d → mundo=(%.1f, %.1f) | dist=%.1fm | radio~%.1fm | agresión=%.2f" % [
 				i + 1,
@@ -268,13 +267,48 @@ func _generate_river_paths() -> void:
 			island_rivers.append([source_x, source_z, delta_x, phase, freq, ampl, river_width, river_depth])
 		_rivers[island.id] = island_rivers
 
+## Pre-computed island positions for heightmap (avoids repeated dictionary lookups)
+var _island_wx_cache: PackedFloat64Array
+var _island_wz_cache: PackedFloat64Array
+var _island_radius_cache: PackedFloat64Array
+var _island_id_cache: PackedInt32Array
+var _island_type_cache: PackedStringArray
+
 func _generate_heightmap() -> Array:
 	var heights: Array = []
 	var gs: int = grid_size
+
+	# ── Pre-compute island world positions (once, not 2M×11 times) ──
+	_island_wx_cache = PackedFloat64Array()
+	_island_wz_cache = PackedFloat64Array()
+	_island_radius_cache = PackedFloat64Array()
+	_island_id_cache = PackedInt32Array()
+	_island_type_cache = PackedStringArray()
+	for island in _island_gen.all_land:
+		_island_wx_cache.append(island.center.x * float(gs))
+		_island_wz_cache.append(island.center.y * float(gs))
+		_island_radius_cache.append(island.get("radius", 0.90))
+		_island_id_cache.append(island.get("id", 0))
+		_island_type_cache.append(island.get("type", ""))
+	var island_count: int = _island_wx_cache.size()
+
 	for z in range(gs + 1):
 		var row: Array = []
+		var fz: float = float(z)
 		for x in range(gs + 1):
-			row.append(_compute_height(x, z))
+			var fx: float = float(x)
+			# ── Quick ocean check: ¿alguna isla cerca? ──
+			# Si ninguna isla está a <250 celdas, es océano profundo.
+			# Ahorra 4 noise calls + todo el cómputo de terreno (~46% de celdas).
+			var any_near := false
+			for i in range(island_count):
+				if absf(fx - _island_wx_cache[i]) < 250.0 and absf(fz - _island_wz_cache[i]) < 250.0:
+					any_near = true
+					break
+			if any_near:
+				row.append(_compute_height(x, z))
+			else:
+				row.append(-14.0)
 		heights.append(row)
 	return heights
 
@@ -294,42 +328,57 @@ func _compute_height(x: int, z: int) -> float:
 	var max_mask: float = 0.0
 	var nearest_id: int = 0
 	var nearest_island_type: String = ""
-	var nearest_mask: float = -1.0  ## El island con mayor influencia sobre esta celda
+	var nearest_mask: float = -1.0
 	var nearest_island_cx: float = 0.0
 	var nearest_island_cz: float = 0.0
+	var nearest_dist_raw: float = 99.0   # dist sin smoothstep de la isla más cercana
+	var nearest_radius_raw: float = 0.0  # radio de la isla más cercana
 
-	# all_land incluye islas principales + cayos — ambos generan terreno
-	for island in _island_gen.all_land:
-		var island_wx: float = island.center.x * float(gs)
-		var island_wz: float = island.center.y * float(gs)
-		
-		var cx_world := float(x) - island_wx
-		var cz_world := float(z) - island_wz
-		
+	var island_count: int = _island_wx_cache.size()
+	for i in range(island_count):
+		var cx_world := float(x) - _island_wx_cache[i]
+		var cz_world := float(z) - _island_wz_cache[i]
+		if absf(cx_world) > 250.0 or absf(cz_world) > 250.0:
+			continue
 		var old_cx := cx_world / 350.0
 		var old_cz := cz_world / 350.0
-		
 		var dist := sqrt(old_cx * old_cx * 1.3 + old_cz * old_cz * 0.9) * 2.0
-		var island_radius: float = island.get("radius", 0.90) + coast_a + coast_b
+		var island_radius: float = _island_radius_cache[i] + coast_a + coast_b
 		var mask := clampf((island_radius - dist) / 0.28, 0.0, 1.0)
 		mask = mask * mask * (3.0 - 2.0 * mask)
-		
 		if mask > max_mask:
 			max_mask = mask
-		
-		# ── Ownership: la celda pertenece al island con MAYOR máscara (mayor influencia)
-		# NO el más cercano por distancia — esto evita que cayos "reclamen" celdas de la isla principal
 		if mask > nearest_mask:
 			nearest_mask = mask
-			nearest_id = island.get("id", 0)
-			nearest_island_type = island.get("type", "")
+			nearest_id = _island_id_cache[i]
+			nearest_island_type = _island_type_cache[i]
 			nearest_island_cx = old_cx
 			nearest_island_cz = old_cz
+			nearest_dist_raw = dist
+			nearest_radius_raw = island_radius
 
 	var island_mask := max_mask
 
 	if island_mask <= 0.0:
-		return -14.0 # Fondo por defecto para océano profundo
+		# Celda fuera de la isla. Generar zona de coral si está cerca del borde.
+		var edge_dist := nearest_dist_raw - nearest_radius_raw
+		var edge_m := edge_dist * 175.0  # metros aprox desde el borde de la isla
+		if edge_m > 80.0 or nearest_radius_raw < 0.01:
+			return -14.0  # Océano profundo, lejos de cualquier isla
+		# ══ ZONA DE CORAL EXTERIOR (60m de ancho) ══
+		var shelf_noise := _detail_noise.get_noise_2d(xw * 2.5, zw * 2.5) * 0.12
+		if edge_m < 60.0:
+			# Coral: -0.5m cerca del borde → -6.0m lejos
+			# La curva hermite hace que la primera mitad sea suave
+			# y la segunda mitad se hunda más rápido.
+			var t := edge_m / 60.0
+			var blend := t * t * (3.0 - 2.0 * t)  # hermite smooth
+			return lerpf(sea_level - 0.5 + shelf_noise, sea_level - 6.0 + shelf_noise, blend)
+		else:
+			# Drop-off: -6.0m → -14.0m
+			var t := clampf((edge_m - 60.0) / 18.0, 0.0, 1.0)
+			var blend := smoothstep(0.0, 1.0, t)
+			return lerpf(sea_level - 6.0 + shelf_noise, -14.0, blend)
 
 	var cx := nearest_island_cx
 	var cz := nearest_island_cz
@@ -338,21 +387,19 @@ func _compute_height(x: int, z: int) -> float:
 	var detail := _detail_noise.get_noise_2d(xw, zw) * 0.35
 	var h := (base + detail) * 6.0 * island_mask + 1.5
 
-	var center_dist := 1.0 - nearest_mask  ## 0 = centro del island, 1 = borde exterior
+	var center_dist := Vector2(cx, cz).length() * 2.0
 
-	# ── Plateau y flat_zone: SOLO para islas principales, NO para cayos ──
-	# Los cayos son islotes rocosos orgánicos — sin aplanar artificialmente.
 	var is_cay: bool = nearest_island_type == "cay"
+	var plateau_factor: float = 0.0
 
 	if not is_cay:
-		var plateau_factor := smoothstep(inner_plateau_radius, inner_plateau_radius * 0.3, center_dist)
+		plateau_factor = smoothstep(inner_plateau_radius, inner_plateau_radius * 0.3, center_dist)
 		var plateau_lift := plateau_factor * inner_plateau_min_height
 		h = maxf(h, lerpf(h, inner_plateau_min_height + detail * 1.5, plateau_factor * 0.85))
 		h += plateau_lift * 0.35
 
 	var local_nx := cx + 0.5
 	var local_nz := cz + 0.5
-	# Peaks: _peaks solo tiene entradas para islas principales (no cayos) — auto-skip ✓
 	if _peaks.has(nearest_id):
 		for p in _peaks[nearest_id]:
 			var dx := local_nx - float(p[0])
@@ -368,17 +415,14 @@ func _compute_height(x: int, z: int) -> float:
 
 	var erosion := (_erosion_noise.get_noise_2d(xw * 2.5, zw * 2.5) + 1.0) * 0.5
 	if not is_cay:
-		# En cayos la erosión provocaría hoyos inadmisibles en terreno tan pequeño
-		var erosion_reduction := 1.0 - (0.0)  # plateau_factor = 0 para cayos
+		var erosion_reduction := 1.0 - plateau_factor * 0.8
 		var erode_strength := lerpf(0.0, 3.5, erosion * island_mask) * erosion_reduction
 		h -= erode_strength * smoothstep(5.0, 12.0, h)
 
-		# ── Flat zone: SOLO islas principales ──
 		var city_offset := Vector2(cx * 0.8, cz + flat_zone_radius * 0.3).length() * 2.0
 		var flat_zone := smoothstep(flat_zone_radius, flat_zone_radius * 0.3, city_offset)
 		h = lerpf(h, flat_zone_height, flat_zone * 0.92)
 
-		# ── Ríos: SOLO islas principales ──
 		if _rivers.has(nearest_id):
 			for r in _rivers[nearest_id]:
 				var src_z: float = r[1]
@@ -399,17 +443,12 @@ func _compute_height(x: int, z: int) -> float:
 					h -= valley * rd * river_center_fade
 					h = maxf(h, sea_level - 0.5)
 
-	# ── Garantía de terreno mínimo para cayos ──────────────────────
-	# La fórmula base puede producir h < 0 cuando el noise es muy negativo.
-	# Los cayos no tienen plateau, así que sin este boost quedan sumergidos.
-	# Resultado: centro del cayo ≥ sea_level+2.5m, borde ≥ sea_level+0.5m.
 	if is_cay:
 		var h_before: float = h
 		h = maxf(h, sea_level + island_mask * 5.0)
 		if h > h_before + 0.5 and OS.is_debug_build():
-			pass # debug check — safe to remove
+			pass
 
-	# Garantía mínima (preliminary): ANTES de playa, protege el centro del cayo
 	if is_cay:
 		h = maxf(h, sea_level + island_mask * 5.0)
 
@@ -420,27 +459,13 @@ func _compute_height(x: int, z: int) -> float:
 		var dune := _detail_noise.get_noise_2d(xw * 3.0 + 999.0, zw * 3.0 + 999.0) * 0.4
 		h = lerpf(h, sea_level + 0.5 + dune, beach * 0.9)
 
-	# ── Coastal profile: beach → shallow reef → deep drop-off ──
-	if island_mask < 0.35:
-		var shelf_noise := _detail_noise.get_noise_2d(xw * 2.5, zw * 2.5) * 0.2
-		var shelf_depth: float = sea_level - 2.5 + shelf_noise # Profundidad balanceada
-		var abyss_depth: float = sea_level - 14.0
-
-		if island_mask >= 0.25:
-			# Transición suave de playa a arrecife
-			var beach_t := (island_mask - 0.25) / 0.10
-			var blend := smoothstep(0.0, 1.0, beach_t)
-			h = lerpf(shelf_depth, h, blend)
-			
-		elif island_mask >= 0.04:
-			# Plataforma de arrecife MUY ancha (hasta 0.04 de la máscara)
-			h = shelf_depth
-			
-		else:
-			# Pared vertical (Drop-off) al borde de la influencia de la isla
-			var cliff_t := clampf(island_mask / 0.04, 0.0, 1.0)
-			var cliff_blend := smoothstep(0.0, 1.0, cliff_t)
-			h = lerpf(abyss_depth, shelf_depth, cliff_blend)
+	# ── Transición playa → agua (dentro de la isla, últimos metros) ──
+	# Solo baja la playa a nivel del agua en el borde extremo de la isla.
+	if island_mask < 0.15 and not is_cay:
+		var shelf_noise := _detail_noise.get_noise_2d(xw * 2.5, zw * 2.5) * 0.12
+		var t := island_mask / 0.15
+		var blend := smoothstep(0.0, 1.0, t)
+		h = lerpf(sea_level - 0.5 + shelf_noise, h, blend)
 
 	# ── Garantía FINAL para cayos ────────────────────────────────────
 	# El coastal profile puede arrastrar los bordes del cayo a h=-10m.
@@ -486,42 +511,55 @@ func _build_terrain_mesh() -> void:
 					var max_h := maxf(maxf(h00, h10), maxf(h01, h11))
 					var min_h := minf(minf(h00, h10), minf(h01, h11))
 					
-					# Solo generamos terreno visible: sobre el agua + shelf costero
-					# Reducido de -3 a -1.5 para evitar triángulos submarinos feos
-					if max_h < sea_level - 1.5:
+					# Generamos terreno visible: sobre el agua + shelf costero completo
+					# Extendido a -7.0 para que el fondo del arrecife profundo sea visible
+					if max_h < sea_level - 7.0:
 						continue
 
 					has_land = true
 
-					# ── FIX: Subir vértices submarinos costeros al nivel del mar ──
-					# Si la celda es mixta (parte sobre agua, parte bajo agua) o
-					# completamente submarina pero cerca de la costa,
-					# subimos los vértices bajo el agua para evitar el patrón de
-					# triángulos azules visibles a través del océano.
+					# ── FIX: Eliminar triángulos azules en la costa ──
+					# Detección ampliada: celdas costeras (mixtas) Y celdas
+					# someras cercanas a la costa reciben color de arena.
 					var is_coastal_cell := max_h >= sea_level and min_h < sea_level
-					var is_shallow_cell := max_h < sea_level and max_h >= sea_level - 1.5
+					var is_near_coast := false
+					
+					# Si la celda está bajo el agua pero es somera, verificar
+					# si tiene tierra cerca (vecinos con h >= sea_level)
+					if not is_coastal_cell and max_h < sea_level and max_h >= sea_level - 1.5:
+						for dz in [-2, -1, 0, 1, 2]:
+							for dx in [-2, -1, 0, 1, 2]:
+								var nx: int = lx + dx
+								var nz: int = lz + dz
+								if nx >= 0 and nx <= gs and nz >= 0 and nz <= gs:
+									if _heights[nz][nx] >= sea_level:
+										is_near_coast = true
+										break
+							if is_near_coast: break
 					
 					if is_coastal_cell:
-						# Celda de transición: subir vértices submarinos a sea_level - 0.15
+						# Celda de transición: subir vértices submarinos
 						var clamp_y: float = sea_level - 0.15
 						h00 = maxf(h00, clamp_y)
 						h10 = maxf(h10, clamp_y)
 						h01 = maxf(h01, clamp_y)
 						h11 = maxf(h11, clamp_y)
-					elif is_shallow_cell:
-						# Celda totalmente bajo el agua pero somera: aplanar al nivel del mar
-						var clamp_y: float = sea_level - 0.3
-						h00 = clamp_y
-						h10 = clamp_y
-						h01 = clamp_y
-						h11 = clamp_y
 
 					var v0 := Vector3(float(lx), h00, float(lz))
 					var v1 := Vector3(float(lx + 1), h10, float(lz))
 					var v2 := Vector3(float(lx), h01, float(lz + 1))
 					var v3 := Vector3(float(lx + 1), h11, float(lz + 1))
 
-					var avg1 := (h00 + h01 + h10) / 3.0
+					# COLOR: celdas costeras y near-coast usan arena, no azul
+					var ch00 := h00; var ch10 := h10
+					var ch01 := h01; var ch11 := h11
+					if is_coastal_cell or is_near_coast:
+						ch00 = maxf(ch00, sea_level)
+						ch10 = maxf(ch10, sea_level)
+						ch01 = maxf(ch01, sea_level)
+						ch11 = maxf(ch11, sea_level)
+
+					var avg1 := (ch00 + ch01 + ch10) / 3.0
 					var face_x1 := int((float(lx) + float(lx) + float(lx + 1)) / 3.0)
 					var face_z1 := int((float(lz) + float(lz + 1) + float(lz)) / 3.0)
 					var c1 := _biome_color(avg1, face_x1, face_z1)
@@ -529,7 +567,7 @@ func _build_terrain_mesh() -> void:
 					st.set_color(c1); st.add_vertex(v2)
 					st.set_color(c1); st.add_vertex(v1)
 
-					var avg2 := (h10 + h01 + h11) / 3.0
+					var avg2 := (ch10 + ch01 + ch11) / 3.0
 					var face_x2 := int((float(lx + 1) + float(lx) + float(lx + 1)) / 3.0)
 					var face_z2 := int((float(lz) + float(lz + 1) + float(lz + 1)) / 3.0)
 					var c2 := _biome_color(avg2, face_x2, face_z2)
@@ -577,20 +615,57 @@ func _biome_color(h: float, x: int, z: int) -> Color:
 		var dh_z: float = float(_heights[z + 1][x]) - float(_heights[z - 1][x])
 		slope = sqrt(dh_x * dh_x + dh_z * dh_z) / (2.0 * cell_size)
 
-	# ── COLOR SUBMARINA — Usamos colores que se mezclan con el océano ──
+	# ── COLOR SUBMARINA — Gradiente realista de fondo marino ──────────
 	if h < sea_level:
-		# Todas las celdas submarinas usan un color oscuro uniforme
-		# que se funde con el shader del océano y no crea contraste.
-		# El oceano shader es opaco aquí, así que este color raramente se ve.
-		var ocean_floor_color := Color(0.04, 0.12, 0.22)
-		var depth_ratio := clampf((sea_level - h) / 5.0, 0.0, 1.0)
-		return ocean_floor_color.darkened(depth_ratio * 0.3)
+		var depth: float = sea_level - h
+		# Variación orgánica con noise para romper uniformidad
+		var noise_var: float = _detail_noise.get_noise_2d(float(x) * 1.5, float(z) * 1.5) * 0.08
+		
+		# Zona 1: Arena mojada (0-1m) — transición suave desde la playa
+		const WET_SAND     := Color(0.58, 0.50, 0.32)  # arena mojada oscura
+		const WET_SAND_ALT := Color(0.52, 0.45, 0.28)  # variante
+		# Zona 2: Fondo coralino (1-2.5m) — arena con manchas de coral/roca
+		const CORAL_SAND   := Color(0.48, 0.42, 0.30)  # arena coralina
+		const CORAL_ROCK   := Color(0.42, 0.36, 0.28)  # roca coralina clara
+		# Zona 3: Roca del arrecife (2.5-4m) — más oscuro, con tonos verdosos
+		const REEF_ROCK    := Color(0.30, 0.30, 0.24)  # roca de arrecife
+		const REEF_DARK    := Color(0.22, 0.25, 0.20)  # roca oscura con musgo
+		# Zona 4: Abismo (4m+) — fondo profundo oscuro
+		const ABYSS        := Color(0.06, 0.14, 0.24)  # azul profundo
+		
+		var base_color: Color
+		if depth < 1.0:
+			# Arena mojada — continuación de la playa bajo el agua
+			var t := clampf(depth / 1.0, 0.0, 1.0)
+			base_color = BIOME_SAND.lerp(WET_SAND, t)
+		elif depth < 2.5:
+			# Zona coralina — arena con tonos de roca
+			var t := clampf((depth - 1.0) / 1.5, 0.0, 1.0)
+			base_color = WET_SAND.lerp(CORAL_ROCK, t)
+		elif depth < 4.0:
+			# Arrecife profundo — roca con musgo
+			var t := clampf((depth - 2.5) / 1.5, 0.0, 1.0)
+			base_color = CORAL_ROCK.lerp(REEF_DARK, t)
+		else:
+			# Abismo — transición al fondo oscuro
+			var t := clampf((depth - 4.0) / 6.0, 0.0, 1.0)
+			base_color = REEF_DARK.lerp(ABYSS, t)
+		
+		# Aplicar variación orgánica (manchas de alga, sedimento)
+		if noise_var > 0.02:
+			base_color = base_color.lerp(REEF_ROCK, noise_var * 2.0)
+		elif noise_var < -0.02:
+			base_color = base_color.lerp(WET_SAND_ALT, absf(noise_var) * 2.0)
+		
+		return base_color
 
 	# ── LÓGICA DE COLOR TERRESTRE ──
 	var h_norm := clampf(h / (max_height * relief_scale), 0.0, 1.0)
 
-	if h < sea_level + 1.5 and slope < 1.0:
-		var sand_t := clampf((h - sea_level) / 1.5, 0.0, 1.0)
+	# Zona costera amplia: arena → hierba (SIN slope check)
+	# Esto elimina TODAS las líneas oscuras en la costa.
+	if h < sea_level + 4.0:
+		var sand_t := clampf((h - sea_level) / 4.0, 0.0, 1.0)
 		return BIOME_SAND.lerp(BIOME_GRASS, sand_t)
 
 	if h_norm > 0.55:
@@ -809,9 +884,7 @@ func _build_lake() -> void:
 		arr_mesh.surface_set_material(0, mat)
 	_water_node.add_child(mi)
 
-func _build_ocean() -> void:
-	# OceanManager se encarga del océano con LOD chunks + Gerstner waves.
-	pass
+
 
 func _detect_flat_cells() -> void:
 	_flat_cells.clear()
@@ -899,7 +972,7 @@ func _find_valid_camp_position() -> void:
 
 		var dist_center: float = Vector2(cx_w, cz_w).distance_to(Vector2(origin_x, origin_z))
 		# Score: priorizar zonas PLANAS y BAJAS, cerca del centro
-		var flatness_bonus: float = 1.0 - max_slope * 10.0  # más plano = mejor
+		var flatness_bonus: float = 1.0 - max_slope * 10.0 # más plano = mejor
 		var score: float = flatness_bonus + (1.0 - h / max_height) * 0.5 - dist_center / float(gs) * 0.3
 		if score > best_score:
 			best_score = score
@@ -1109,15 +1182,15 @@ func _spawn_bandit_camps() -> void:
 		# Radio de sampling proporcional al tamaño real del cayo
 		# (hasta 25m): cubre cayos grandes cuyo centro cae en agua.
 		var cay_r_world: float = cay.get("radius", 0.15) * float(gs)
-		var sample_r:    float = clampf(cay_r_world * 0.35, 8.0, 25.0)
-		var step:        float = sample_r / 2.0  # 5 pasos por eje → grid 5×5 = 25 muestras
+		var sample_r: float = clampf(cay_r_world * 0.35, 8.0, 25.0)
+		var step: float = sample_r / 2.0 # 5 pasos por eje → grid 5×5 = 25 muestras
 
 		var best_h: float = -999.0
 		var best_x: float = wx
 		var best_z: float = wz
-		var dz_val: float = -sample_r
+		var dz_val: float = - sample_r
 		while dz_val <= sample_r + 0.01:
-			var dx_val: float = -sample_r
+			var dx_val: float = - sample_r
 			while dx_val <= sample_r + 0.01:
 				var sh: float = get_height(wx + dx_val, wz + dz_val)
 				if sh > best_h:
@@ -1135,7 +1208,7 @@ func _spawn_bandit_camps() -> void:
 
 		var camp := Node3D.new()
 		camp.set_script(BANDIT_CAMP_SCRIPT)
-		camp.set("cay_id",    cay.get("id", spawned))
+		camp.set("cay_id", cay.get("id", spawned))
 		camp.set("aggression", cay.get("aggression", 0.6))
 		camp.name = "BanditCamp_%d" % cay.get("id", spawned)
 		# Asignar position ANTES de add_child → _ready() recibe posición correcta
@@ -1235,11 +1308,11 @@ func _place_mineral_deposits() -> void:
 	# Tipos: 0=stone, 1=iron, 2=gold
 	const TYPES: Array[String] = ["stone", "iron", "gold"]
 	const TYPE_COLORS: Array[Color] = [
-		Color(0.55, 0.55, 0.58),   # piedra gris
-		Color(0.50, 0.32, 0.22),   # hierro marrón-rojizo
-		Color(0.82, 0.72, 0.28),   # oro dorado
+		Color(0.55, 0.55, 0.58), # piedra gris
+		Color(0.50, 0.32, 0.22), # hierro marrón-rojizo
+		Color(0.82, 0.72, 0.28), # oro dorado
 	]
-	const TYPE_DIST_MIN: Array[float] = [25.0, 45.0, 70.0]   # piedra=cerca, oro=lejos
+	const TYPE_DIST_MIN: Array[float] = [25.0, 45.0, 70.0] # piedra=cerca, oro=lejos
 	const TYPE_DIST_MAX: Array[float] = [80.0, 130.0, 160.0]
 
 	var rng := RandomNumberGenerator.new()
@@ -1256,7 +1329,7 @@ func _place_mineral_deposits() -> void:
 		for type_idx in range(TYPES.size()):
 			# Sector angular exclusivo: 120° por tipo
 			var sector_center: float = base_angle + type_idx * (TAU / 3.0)
-			var sector_half: float = TAU / 6.0  # ±60° de margen
+			var sector_half: float = TAU / 6.0 # ±60° de margen
 
 			var placed: bool = false
 			for _attempt in range(120):
@@ -1335,7 +1408,7 @@ func _place_mineral_deposits() -> void:
 
 				mineral_deposits.append({
 					"center": Vector3(dx, h, dz),
-					"mineral_type": type_idx,  # 0=stone, 1=iron, 2=gold
+					"mineral_type": type_idx, # 0=stone, 1=iron, 2=gold
 					"quality": quality,
 					"island_id": island.get("id", 0),
 					"rocks": rock_nodes,

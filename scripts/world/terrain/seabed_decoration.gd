@@ -1,16 +1,21 @@
 extends Node3D
 
 ## ═══════════════════════════════════════════════════════════════════
-##  SeabedDecoration — Fondo submarino del arrecife costero
+##  SeabedDecoration — Arrecife coralino espectacular
 ##
-##  Genera corales, rocas submarinas y algas en la zona del shelf
-##  (plataforma costera somera) alrededor de cada isla.
+##  Genera un ecosistema submarino completo en la plataforma costera:
+##   - Corales ramificados (branching coral) con múltiples ramas
+##   - Corales cerebro (brain coral) — esferas achatadas
+##   - Corales abanico (fan coral) — planos verticales
+##   - Anémonas de mar — cilindros con tentáculos
+##   - Estrellas de mar — formas planas en el fondo
+##   - Erizos de mar — esferas puntiagudas
+##   - Rocas coralinas cubiertas de algas
+##   - Algas y kelp (cilindros altos con ondulación)
+##   - Conchas y caracoles dispersos
 ##
-##  Sigue el mismo patrón que BeachDecoration / LakeDecoration:
-##   - Heightmap sampling para colocar objetos en el fondo
-##   - MultiMesh para eficiencia máxima
-##   - Thread para generación async
-##   - Streaming por distancia de cámara
+##  Todo en MultiMesh para eficiencia máxima.
+##  Clustering natural: los corales crecen en clusters densos.
 ## ═══════════════════════════════════════════════════════════════════
 
 @export_group("General")
@@ -18,25 +23,31 @@ extends Node3D
 @export var decoration_seed: int = 0
 
 @export_group("Corales")
-@export_range(50, 1500) var coral_count: int = 600
-@export var coral_spacing: float = 2.0
+@export_range(80, 2000) var coral_count: int = 900
+@export var coral_spacing: float = 1.2
 
-@export_group("Rocas Submarinas")
-@export_range(30, 800) var rock_count: int = 350
-@export var rock_spacing: float = 3.5
+@export_group("Vida Marina")
+@export_range(20, 500) var starfish_count: int = 120
+@export var starfish_spacing: float = 4.0
+@export_range(20, 400) var urchin_count: int = 80
+@export var urchin_spacing: float = 5.0
+@export_range(10, 200) var shell_count: int = 150
+@export var shell_spacing: float = 3.0
 
-@export_group("Algas / Plantas")
-@export_range(50, 1500) var seaweed_count: int = 500
-@export var seaweed_spacing: float = 1.5
+@export_group("Rocas y Algas")
+@export_range(30, 800) var rock_count: int = 400
+@export var rock_spacing: float = 3.0
+@export_range(50, 1500) var seaweed_count: int = 700
+@export var seaweed_spacing: float = 1.0
 
 @export_group("Zona del Shelf")
 ## Profundidad mínima bajo el nivel del mar para colocar objetos
 @export var min_depth: float = 0.1
 ## Profundidad máxima (después del drop-off ya no hay shelf)
-@export var max_depth: float = 4.0
+@export var max_depth: float = 7.0
 
 @export_group("Streaming")
-@export var stream_distance: float = 250.0
+@export var stream_distance: float = 280.0
 
 # ── State ─────────────────────────────────────────────────────────
 var _terrain: Node
@@ -60,27 +71,56 @@ var _grid_size_cache: int = 0
 var _cell_size_cache: float = 1.0
 var _sea_level_cache: float = 0.0
 
-# ── Meshes (generadas proceduralmente) ───────────────────────────
+# ── Meshes ────────────────────────────────────────────────────────
 var _coral_meshes: Array[Mesh] = []
 var _rock_meshes: Array[Mesh] = []
 var _seaweed_meshes: Array[Mesh] = []
+var _starfish_meshes: Array[Mesh] = []
+var _urchin_meshes: Array[Mesh] = []
+var _shell_meshes: Array[Mesh] = []
 
+# ── Paletas de color ricas ─────────────────────────────────────────
 const CORAL_COLORS := [
-	Color(1.0, 0.35, 0.20),   # coral naranja
-	Color(1.0, 0.55, 0.10),   # coral amarillo-naranja
-	Color(0.80, 0.20, 0.60),  # coral rosa-fucsia
-	Color(0.95, 0.80, 0.20),  # coral amarillo
+	Color(1.00, 0.40, 0.22),   # coral naranja intenso
+	Color(0.95, 0.28, 0.45),   # coral rosa
+	Color(0.85, 0.18, 0.55),   # coral fucsia
+	Color(1.00, 0.75, 0.18),   # coral dorado
+	Color(0.90, 0.55, 0.15),   # coral ámbar
+	Color(0.75, 0.22, 0.18),   # coral rojo oscuro
+	Color(1.00, 0.88, 0.50),   # coral crema dorado
+	Color(0.60, 0.15, 0.45),   # coral púrpura
 ]
 const SEAWEED_COLORS := [
-	Color(0.10, 0.65, 0.25),  # verde mar
-	Color(0.15, 0.55, 0.35),  # verde oscuro
-	Color(0.25, 0.80, 0.50),  # verde brillante
-	Color(0.08, 0.45, 0.55),  # verde teal
+	Color(0.08, 0.55, 0.22),   # verde mar oscuro
+	Color(0.12, 0.65, 0.30),   # verde alga
+	Color(0.18, 0.75, 0.40),   # verde brillante
+	Color(0.06, 0.42, 0.45),   # verde teal oscuro
+	Color(0.15, 0.60, 0.20),   # verde kelp
+	Color(0.22, 0.72, 0.35),   # verde claro
 ]
 const ROCK_COLORS := [
-	Color(0.55, 0.52, 0.45),
-	Color(0.46, 0.43, 0.38),
-	Color(0.63, 0.60, 0.52),
+	Color(0.48, 0.44, 0.38),   # roca arena
+	Color(0.40, 0.38, 0.32),   # roca oscura
+	Color(0.55, 0.50, 0.40),   # roca clara
+	Color(0.35, 0.33, 0.28),   # roca musgo
+]
+const STARFISH_COLORS := [
+	Color(0.95, 0.30, 0.12),   # estrella roja-naranja
+	Color(0.85, 0.18, 0.22),   # estrella roja
+	Color(1.00, 0.65, 0.10),   # estrella dorada
+	Color(0.90, 0.45, 0.55),   # estrella rosa
+	Color(0.55, 0.20, 0.65),   # estrella púrpura
+]
+const URCHIN_COLORS := [
+	Color(0.12, 0.08, 0.15),   # erizo negro-púrpura
+	Color(0.25, 0.10, 0.18),   # erizo oscuro
+	Color(0.08, 0.12, 0.08),   # erizo verde oscuro
+]
+const SHELL_COLORS := [
+	Color(0.90, 0.85, 0.72),   # concha crema
+	Color(0.78, 0.68, 0.52),   # concha arena
+	Color(0.85, 0.75, 0.80),   # concha rosa perlada
+	Color(0.92, 0.88, 0.80),   # concha blanca
 ]
 
 # ══════════════════════════════════════════════════════════════════
@@ -127,71 +167,182 @@ func _initialize() -> void:
 	_spawned = true
 
 	if OS.is_debug_build():
-		print("[🪸 Seabed] Inicializado: sea_level=%.1f" % _sea_level_cache)
+		print("[🪸 Seabed] Arrecife inicializado — sea_level=%.1f" % _sea_level_cache)
 
 # ══════════════════════════════════════════════════════════════════
-#  Procedural Mesh Generation (low-poly, estilo Kenney)
+#  Procedural Mesh Generation — Orgánico y espectacular
 # ══════════════════════════════════════════════════════════════════
 
-func _make_material(col: Color, roughness: float = 0.85) -> StandardMaterial3D:
+func _make_material(col: Color, roughness: float = 0.85, metallic: float = 0.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
 	mat.roughness = roughness
-	mat.metallic = 0.0
+	mat.metallic = metallic
 	return mat
 
 func _build_procedural_meshes() -> void:
-	# ── Corales: 4 tipos ─────────────────────────────────────────
-	# Tipo A: coral tubular (cilindro que se estrecha arriba)
-	var cyl_a := CylinderMesh.new()
-	cyl_a.top_radius = 0.06; cyl_a.bottom_radius = 0.15
-	cyl_a.height = 0.7; cyl_a.radial_segments = 5; cyl_a.rings = 1
-	_coral_meshes.append(cyl_a)
+	_coral_meshes.clear()
+	_rock_meshes.clear()
+	_seaweed_meshes.clear()
+	_starfish_meshes.clear()
+	_urchin_meshes.clear()
+	_shell_meshes.clear()
 
-	# Tipo B: coral tipo abanico (cono invertido ancho)
-	var cyl_b := CylinderMesh.new()
-	cyl_b.top_radius = 0.30; cyl_b.bottom_radius = 0.06
-	cyl_b.height = 0.35; cyl_b.radial_segments = 6; cyl_b.rings = 1
-	_coral_meshes.append(cyl_b)
+	# ═══════════════════════════════════════════════════════════
+	#  CORALES — 8 tipos variados
+	# ═══════════════════════════════════════════════════════════
 
-	# Tipo C: coral puntudo (pirámide)
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.0; cone.bottom_radius = 0.18
-	cone.height = 0.85; cone.radial_segments = 4; cone.rings = 1
-	_coral_meshes.append(cone)
+	# Tipo 0: Coral ramificado alto (branching) — cilindro principal + cono
+	var branch_main := CylinderMesh.new()
+	branch_main.top_radius = 0.04; branch_main.bottom_radius = 0.10
+	branch_main.height = 0.9; branch_main.radial_segments = 5; branch_main.rings = 1
+	_coral_meshes.append(branch_main)
 
-	# Tipo D: coral esférico / bola de coral
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.25; sphere.height = 0.38
-	sphere.radial_segments = 6; sphere.rings = 4
-	_coral_meshes.append(sphere)
+	# Tipo 1: Coral ramificado bajo y ancho
+	var branch_wide := CylinderMesh.new()
+	branch_wide.top_radius = 0.08; branch_wide.bottom_radius = 0.14
+	branch_wide.height = 0.5; branch_wide.radial_segments = 6; branch_wide.rings = 1
+	_coral_meshes.append(branch_wide)
 
-	# ── Rocas submarinas: 2 tamaños ──────────────────────────────
+	# Tipo 2: Coral cerebro (brain coral) — esfera achatada con textura
+	var brain := SphereMesh.new()
+	brain.radius = 0.35; brain.height = 0.28
+	brain.radial_segments = 8; brain.rings = 5
+	_coral_meshes.append(brain)
+
+	# Tipo 3: Coral abanico (fan coral) — cilindro muy plano y ancho
+	var fan := CylinderMesh.new()
+	fan.top_radius = 0.40; fan.bottom_radius = 0.05
+	fan.height = 0.55; fan.radial_segments = 7; fan.rings = 1
+	_coral_meshes.append(fan)
+
+	# Tipo 4: Coral en pilar (pillar coral) — cilindro grueso
+	var pillar := CylinderMesh.new()
+	pillar.top_radius = 0.12; pillar.bottom_radius = 0.16
+	pillar.height = 1.1; pillar.radial_segments = 6; pillar.rings = 2
+	_coral_meshes.append(pillar)
+
+	# Tipo 5: Coral cuerno de ciervo (staghorn) — cono largo y delgado
+	var staghorn := CylinderMesh.new()
+	staghorn.top_radius = 0.0; staghorn.bottom_radius = 0.08
+	staghorn.height = 0.75; staghorn.radial_segments = 4; staghorn.rings = 1
+	_coral_meshes.append(staghorn)
+
+	# Tipo 6: Anémona de mar — cilindro corto y grueso con top ancho
+	var anemone := CylinderMesh.new()
+	anemone.top_radius = 0.25; anemone.bottom_radius = 0.10
+	anemone.height = 0.30; anemone.radial_segments = 8; anemone.rings = 1
+	_coral_meshes.append(anemone)
+
+	# Tipo 7: Coral bola grande (massive coral)
+	var massive := SphereMesh.new()
+	massive.radius = 0.50; massive.height = 0.45
+	massive.radial_segments = 8; massive.rings = 5
+	_coral_meshes.append(massive)
+
+	# ═══════════════════════════════════════════════════════════
+	#  ROCAS SUBMARINAS — 4 tamaños
+	# ═══════════════════════════════════════════════════════════
+
+	var rock_xs := SphereMesh.new()
+	rock_xs.radius = 0.15; rock_xs.height = 0.18
+	rock_xs.radial_segments = 4; rock_xs.rings = 2
+	_rock_meshes.append(rock_xs)
+
 	var rock_s := SphereMesh.new()
-	rock_s.radius = 0.22; rock_s.height = 0.32
+	rock_s.radius = 0.28; rock_s.height = 0.35
 	rock_s.radial_segments = 5; rock_s.rings = 3
 	_rock_meshes.append(rock_s)
 
 	var rock_m := SphereMesh.new()
-	rock_m.radius = 0.42; rock_m.height = 0.55
+	rock_m.radius = 0.50; rock_m.height = 0.60
 	rock_m.radial_segments = 5; rock_m.rings = 3
 	_rock_meshes.append(rock_m)
 
 	var rock_l := SphereMesh.new()
-	rock_l.radius = 0.70; rock_l.height = 0.80
-	rock_l.radial_segments = 5; rock_l.rings = 3
+	rock_l.radius = 0.80; rock_l.height = 0.90
+	rock_l.radial_segments = 6; rock_l.rings = 3
 	_rock_meshes.append(rock_l)
 
-	# ── Algas: cilindros delgados y altos ────────────────────────
-	var sg_a := CylinderMesh.new()
-	sg_a.top_radius = 0.025; sg_a.bottom_radius = 0.05
-	sg_a.height = 0.65; sg_a.radial_segments = 4; sg_a.rings = 1
-	_seaweed_meshes.append(sg_a)
+	# ═══════════════════════════════════════════════════════════
+	#  ALGAS — 4 tipos: kelp alto, alga media, hierba baja, musgo
+	# ═══════════════════════════════════════════════════════════
 
-	var sg_b := CylinderMesh.new()
-	sg_b.top_radius = 0.04; sg_b.bottom_radius = 0.06
-	sg_b.height = 1.1; sg_b.radial_segments = 3; sg_b.rings = 1
-	_seaweed_meshes.append(sg_b)
+	# Kelp alto (tall seaweed)
+	var kelp := CylinderMesh.new()
+	kelp.top_radius = 0.03; kelp.bottom_radius = 0.06
+	kelp.height = 1.4; kelp.radial_segments = 3; kelp.rings = 2
+	_seaweed_meshes.append(kelp)
+
+	# Alga media
+	var seaweed_med := CylinderMesh.new()
+	seaweed_med.top_radius = 0.04; seaweed_med.bottom_radius = 0.06
+	seaweed_med.height = 0.7; seaweed_med.radial_segments = 4; seaweed_med.rings = 1
+	_seaweed_meshes.append(seaweed_med)
+
+	# Hierba marina baja (sea grass)
+	var sea_grass := CylinderMesh.new()
+	sea_grass.top_radius = 0.015; sea_grass.bottom_radius = 0.04
+	sea_grass.height = 0.35; sea_grass.radial_segments = 3; sea_grass.rings = 1
+	_seaweed_meshes.append(sea_grass)
+
+	# Musgo de roca (rock moss) — plano y ancho
+	var moss := CylinderMesh.new()
+	moss.top_radius = 0.18; moss.bottom_radius = 0.20
+	moss.height = 0.06; moss.radial_segments = 6; moss.rings = 1
+	_seaweed_meshes.append(moss)
+
+	# ═══════════════════════════════════════════════════════════
+	#  ESTRELLAS DE MAR — 2 tipos
+	# ═══════════════════════════════════════════════════════════
+
+	# Estrella plana — cilindro muy achatado con 5 "puntas" (simuladas por baja poly)
+	var star_a := CylinderMesh.new()
+	star_a.top_radius = 0.15; star_a.bottom_radius = 0.18
+	star_a.height = 0.04; star_a.radial_segments = 5; star_a.rings = 1
+	_starfish_meshes.append(star_a)
+
+	# Estrella más grande
+	var star_b := CylinderMesh.new()
+	star_b.top_radius = 0.22; star_b.bottom_radius = 0.25
+	star_b.height = 0.05; star_b.radial_segments = 5; star_b.rings = 1
+	_starfish_meshes.append(star_b)
+
+	# ═══════════════════════════════════════════════════════════
+	#  ERIZOS DE MAR — bolas puntiagudas
+	# ═══════════════════════════════════════════════════════════
+
+	var urchin_a := SphereMesh.new()
+	urchin_a.radius = 0.10; urchin_a.height = 0.12
+	urchin_a.radial_segments = 4; urchin_a.rings = 3
+	_urchin_meshes.append(urchin_a)
+
+	var urchin_b := SphereMesh.new()
+	urchin_b.radius = 0.16; urchin_b.height = 0.18
+	urchin_b.radial_segments = 5; urchin_b.rings = 3
+	_urchin_meshes.append(urchin_b)
+
+	# ═══════════════════════════════════════════════════════════
+	#  CONCHAS — formas variadas
+	# ═══════════════════════════════════════════════════════════
+
+	# Concha tipo almeja — medio cilindro achatado
+	var clam := CylinderMesh.new()
+	clam.top_radius = 0.0; clam.bottom_radius = 0.12
+	clam.height = 0.08; clam.radial_segments = 6; clam.rings = 1
+	_shell_meshes.append(clam)
+
+	# Caracol — cono pequeño (espiral simulado)
+	var snail := CylinderMesh.new()
+	snail.top_radius = 0.0; snail.bottom_radius = 0.08
+	snail.height = 0.14; snail.radial_segments = 5; snail.rings = 1
+	_shell_meshes.append(snail)
+
+	# Concha plana grande
+	var flat_shell := CylinderMesh.new()
+	flat_shell.top_radius = 0.06; flat_shell.bottom_radius = 0.16
+	flat_shell.height = 0.04; flat_shell.radial_segments = 7; flat_shell.rings = 1
+	_shell_meshes.append(flat_shell)
 
 # ══════════════════════════════════════════════════════════════════
 #  Process
@@ -226,17 +377,29 @@ func _get_h(x: int, z: int) -> float:
 	return row[x]
 
 # ══════════════════════════════════════════════════════════════════
-#  Data Generation
+#  Data Generation — Con clustering natural
 # ══════════════════════════════════════════════════════════════════
 
 func _generate_island_data_sync(island_id: int) -> void:
 	var shelf_cells := _find_shelf_cells(island_id)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _base_seed + island_id * 9871
+
+	# Generar clusters de corales primero
+	var coral_clusters := _generate_clustered_positions(rng, shelf_cells, coral_count, coral_spacing)
+	var rock_positions := _generate_positions(rng, shelf_cells, rock_count, rock_spacing, false)
+	var seaweed_positions := _generate_positions(rng, shelf_cells, seaweed_count, seaweed_spacing, true)
+	var starfish_pos := _generate_positions(rng, shelf_cells, starfish_count, starfish_spacing, false)
+	var urchin_pos := _generate_positions(rng, shelf_cells, urchin_count, urchin_spacing, false)
+	var shell_pos := _generate_positions(rng, shelf_cells, shell_count, shell_spacing, false)
+
 	_island_data[island_id] = {
-		"corals":  _generate_positions(rng, shelf_cells, coral_count,   coral_spacing,   false),
-		"rocks":   _generate_positions(rng, shelf_cells, rock_count,    rock_spacing,    false),
-		"seaweed": _generate_positions(rng, shelf_cells, seaweed_count, seaweed_spacing, true),
+		"corals":   coral_clusters,
+		"rocks":    rock_positions,
+		"seaweed":  seaweed_positions,
+		"starfish": starfish_pos,
+		"urchins":  urchin_pos,
+		"shells":   shell_pos,
 	}
 
 func _request_island_generation(island_id: int) -> void:
@@ -254,10 +417,14 @@ func _thread_generate(island_id: int) -> void:
 	var shelf_cells := _find_shelf_cells(island_id)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _base_seed + island_id * 9871
+
 	var data := {
-		"corals":  _generate_positions(rng, shelf_cells, coral_count,   coral_spacing,   false),
-		"rocks":   _generate_positions(rng, shelf_cells, rock_count,    rock_spacing,    false),
-		"seaweed": _generate_positions(rng, shelf_cells, seaweed_count, seaweed_spacing, true),
+		"corals":   _generate_clustered_positions(rng, shelf_cells, coral_count, coral_spacing),
+		"rocks":    _generate_positions(rng, shelf_cells, rock_count, rock_spacing, false),
+		"seaweed":  _generate_positions(rng, shelf_cells, seaweed_count, seaweed_spacing, true),
+		"starfish": _generate_positions(rng, shelf_cells, starfish_count, starfish_spacing, false),
+		"urchins":  _generate_positions(rng, shelf_cells, urchin_count, urchin_spacing, false),
+		"shells":   _generate_positions(rng, shelf_cells, shell_count, shell_spacing, false),
 	}
 	_gen_mutex.lock()
 	_island_data[island_id] = data
@@ -265,8 +432,9 @@ func _thread_generate(island_id: int) -> void:
 	_gen_ready.append(island_id)
 	_gen_mutex.unlock()
 	if OS.is_debug_build():
-		print("[🪸 Seabed] Isla %d: %d corales, %d rocas, %d algas" % [
-			island_id, data["corals"].size(), data["rocks"].size(), data["seaweed"].size()])
+		print("[🪸 Seabed] Isla %d: %d corales, %d rocas, %d algas, %d estrellas, %d erizos, %d conchas" % [
+			island_id, data["corals"].size(), data["rocks"].size(), data["seaweed"].size(),
+			data["starfish"].size(), data["urchins"].size(), data["shells"].size()])
 
 func _find_shelf_cells(island_id: int) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
@@ -279,27 +447,108 @@ func _find_shelf_cells(island_id: int) -> Array[Vector2i]:
 	var sea: float = _sea_level_cache
 	var cx_grid: int = int(island_center.x * float(gs))
 	var cz_grid: int = int(island_center.y * float(gs))
-	var half: int = 220
+	var half: int = 300  # Scan area ampliada para la zona de coral más ancha
 
 	for z in range(maxi(2, cz_grid - half), mini(gs - 2, cz_grid + half)):
 		for x in range(maxi(2, cx_grid - half), mini(gs - 2, cx_grid + half)):
 			var h: float = _get_h(x, z)
 			var depth: float = sea - h
 			if depth < min_depth or depth > max_depth: continue
-			# Not too far from island
 			var local_cx := (float(x) - float(cx_grid)) / 350.0
 			var local_cz := (float(z) - float(cz_grid)) / 350.0
 			if Vector2(local_cx, local_cz).length() * 2.0 > 1.6: continue
-			# Must have land nearby (shelf, not open sea)
+			# Must have land nearby (40 celdas = cubre zona coral de 60m+)
 			var has_land := false
-			for dz in range(-8, 9):
-				for dx in range(-8, 9):
+			for dz in range(-40, 41, 4):  # step 4 para eficiencia
+				for dx in range(-40, 41, 4):
 					if _get_h(x + dx, z + dz) >= sea:
 						has_land = true; break
 				if has_land: break
 			if has_land:
 				cells.append(Vector2i(x, z))
 	return cells
+
+## Genera posiciones en CLUSTERS — los corales crecen en grupos naturales
+func _generate_clustered_positions(rng: RandomNumberGenerator, shelf_cells: Array[Vector2i],
+		count: int, spacing: float) -> Array[Dictionary]:
+	var positions: Array[Dictionary] = []
+	if shelf_cells.is_empty(): return positions
+
+	var gs: int = _grid_size_cache
+	var cs: float = _cell_size_cache
+	var sea: float = _sea_level_cache
+
+	# Paso 1: Generar centros de cluster (30% de los corales son centros)
+	var cluster_count := maxi(6, count / 10)
+	var cluster_centers: Array[Vector3] = []
+	var cluster_attempts := 0
+	while cluster_centers.size() < cluster_count and cluster_attempts < cluster_count * 20:
+		cluster_attempts += 1
+		var idx := rng.randi_range(0, shelf_cells.size() - 1)
+		var cell: Vector2i = shelf_cells[idx]
+		var gx := cell.x + rng.randi_range(-3, 3)
+		var gz := cell.y + rng.randi_range(-3, 3)
+		if gx < 2 or gx >= gs - 2 or gz < 2 or gz >= gs - 2: continue
+		var h: float = _terrain.get_cell_height(gx, gz)
+		var depth: float = sea - h
+		if depth < min_depth or depth > max_depth: continue
+		var wx := float(gx) * cs
+		var wz := float(gz) * cs
+		# Separación mínima entre clusters
+		var too_close := false
+		for cc in cluster_centers:
+			if (wx - cc.x) * (wx - cc.x) + (wz - cc.z) * (wz - cc.z) < 64.0: # 8m entre clusters
+				too_close = true; break
+		if too_close: continue
+		cluster_centers.append(Vector3(wx, h, wz))
+
+	# Paso 2: Generar corales alrededor de los centros de cluster
+	var attempts := 0
+	while positions.size() < count and attempts < count * 15:
+		attempts += 1
+		# 70% cerca de un cluster, 30% disperso
+		var wx: float; var wz: float; var h: float
+		if rng.randf() < 0.70 and not cluster_centers.is_empty():
+			var cc: Vector3 = cluster_centers[rng.randi_range(0, cluster_centers.size() - 1)]
+			var cluster_radius := rng.randf_range(1.0, 6.0)
+			var angle := rng.randf() * TAU
+			wx = cc.x + cos(angle) * cluster_radius
+			wz = cc.z + sin(angle) * cluster_radius
+			var gx := int(wx / cs)
+			var gz := int(wz / cs)
+			if gx < 2 or gx >= gs - 2 or gz < 2 or gz >= gs - 2: continue
+			h = _terrain.get_cell_height(gx, gz)
+			var depth: float = sea - h
+			if depth < min_depth or depth > max_depth: continue
+		else:
+			var idx := rng.randi_range(0, shelf_cells.size() - 1)
+			var cell: Vector2i = shelf_cells[idx]
+			var gx := cell.x + rng.randi_range(-2, 2)
+			var gz := cell.y + rng.randi_range(-2, 2)
+			if gx < 2 or gx >= gs - 2 or gz < 2 or gz >= gs - 2: continue
+			h = _terrain.get_cell_height(gx, gz)
+			var depth: float = sea - h
+			if depth < min_depth or depth > max_depth: continue
+			wx = float(gx) * cs
+			wz = float(gz) * cs
+
+		# Verificar spacing
+		var too_close := false
+		for i in range(maxi(0, positions.size() - 60), positions.size()):
+			var op: Vector3 = positions[i]["pos"]
+			if (wx - op.x) * (wx - op.x) + (wz - op.z) * (wz - op.z) < spacing * spacing:
+				too_close = true; break
+		if too_close: continue
+
+		var depth: float = sea - h
+		positions.append({
+			"pos":   Vector3(wx, h, wz),
+			"rot_y": rng.randf() * TAU,
+			"scale": rng.randf_range(0.5, 1.8),
+			"type":  rng.randi_range(0, 999),
+			"depth": depth,
+		})
+	return positions
 
 func _generate_positions(rng: RandomNumberGenerator, shelf_cells: Array[Vector2i],
 		count: int, spacing: float, is_seaweed: bool) -> Array[Dictionary]:
@@ -357,6 +606,7 @@ func _load_island_visuals(island_id: int) -> void:
 	var data: Dictionary = _island_data[island_id]
 	var visuals: Array[Node] = []
 
+	# Corales (8 tipos)
 	for m_idx in range(_coral_meshes.size()):
 		var mmi := _create_multimesh(
 			"I%d_Coral_%d" % [island_id, m_idx],
@@ -365,6 +615,7 @@ func _load_island_visuals(island_id: int) -> void:
 		)
 		if mmi: visuals.append(mmi)
 
+	# Rocas submarinas (4 tamaños)
 	for m_idx in range(_rock_meshes.size()):
 		var mmi := _create_multimesh(
 			"I%d_SubRock_%d" % [island_id, m_idx],
@@ -373,11 +624,39 @@ func _load_island_visuals(island_id: int) -> void:
 		)
 		if mmi: visuals.append(mmi)
 
+	# Algas (4 tipos)
 	for m_idx in range(_seaweed_meshes.size()):
 		var mmi := _create_multimesh(
 			"I%d_Seaweed_%d" % [island_id, m_idx],
 			_seaweed_meshes[m_idx], data["seaweed"],
 			m_idx, _seaweed_meshes.size(), SEAWEED_COLORS, true
+		)
+		if mmi: visuals.append(mmi)
+
+	# Estrellas de mar
+	for m_idx in range(_starfish_meshes.size()):
+		var mmi := _create_multimesh(
+			"I%d_Starfish_%d" % [island_id, m_idx],
+			_starfish_meshes[m_idx], data["starfish"],
+			m_idx, _starfish_meshes.size(), STARFISH_COLORS, false
+		)
+		if mmi: visuals.append(mmi)
+
+	# Erizos de mar
+	for m_idx in range(_urchin_meshes.size()):
+		var mmi := _create_multimesh(
+			"I%d_Urchin_%d" % [island_id, m_idx],
+			_urchin_meshes[m_idx], data["urchins"],
+			m_idx, _urchin_meshes.size(), URCHIN_COLORS, false
+		)
+		if mmi: visuals.append(mmi)
+
+	# Conchas y caracoles
+	for m_idx in range(_shell_meshes.size()):
+		var mmi := _create_multimesh(
+			"I%d_Shell_%d" % [island_id, m_idx],
+			_shell_meshes[m_idx], data["shells"],
+			m_idx, _shell_meshes.size(), SHELL_COLORS, false
 		)
 		if mmi: visuals.append(mmi)
 
@@ -401,7 +680,8 @@ func _create_multimesh(group_name: String, mesh: Mesh,
 			filtered.append(p)
 	if filtered.is_empty(): return null
 
-	var mat := _make_material(colors[mesh_idx % colors.size()])
+	var col_idx := mesh_idx % colors.size()
+	var mat := _make_material(colors[col_idx])
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -412,14 +692,14 @@ func _create_multimesh(group_name: String, mesh: Mesh,
 		var d: Dictionary = filtered[i]
 		var sy: float = d["scale"]
 		if is_seaweed:
-			sy *= lerpf(0.7, 1.5, clampf(d.get("depth", 0.5) / max_depth, 0.0, 1.0))
+			sy *= lerpf(0.7, 1.8, clampf(d.get("depth", 0.5) / max_depth, 0.0, 1.0))
 		var t := Transform3D()
 		t = t.scaled(Vector3(d["scale"], sy, d["scale"]))
 		t = t.rotated(Vector3.UP, d["rot_y"])
 		t.origin = d["pos"]
 		mm.set_instance_transform(i, t)
 
-	# Assign unique material per multimesh
+	# Asignar material único
 	var mesh_copy := mesh.duplicate() as Mesh
 	mesh_copy.surface_set_material(0, mat)
 	mm.mesh = mesh_copy

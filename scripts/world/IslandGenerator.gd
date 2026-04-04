@@ -8,7 +8,7 @@ extends RefCounted
 ## Actualmente limitado a 1 — lords IA deshabilitados hasta que el sistema diplomático esté listo.
 ## Para activar las 4 IAs (Lord Aldric, Lady Isolde, Count Reynard, Duchess Brunhild),
 ## sube este valor a ISLAND_PRESETS.size() y activa su lógica de economía/diplomacia.
-const ISLAND_COUNT: int = 1
+const ISLAND_COUNT: int = 5
 
 ## Coeficientes de la elipse de máscara de isla.
 ## ⚠️ SYNC: estos mismos valores se usan en WorldGenerator3D._compute_height().

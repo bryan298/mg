@@ -59,21 +59,7 @@ func _ready() -> void:
 	if OS.is_debug_build():
 		print("[PERF] 🌤️ WeatherSystem: %d ms" % (Time.get_ticks_msec() - _t_weather))
 	
-	# ── OceanManager (después de WeatherSystem para integración de tormentas) ──
-	var _t_ocean := Time.get_ticks_msec()
-	var ocean_mgr = get_node_or_null("OceanManager")
-	if not ocean_mgr:
-		var OceanScript = load("res://scripts/ocean/OceanManager.gd")
-		if OceanScript:
-			ocean_mgr = Node3D.new()
-			ocean_mgr.set_script(OceanScript)
-			ocean_mgr.name = "OceanManager"
-			add_child(ocean_mgr)
-	if ocean_mgr and ocean_mgr.has_method("initialize"):
-		ocean_mgr.initialize(world_generator)
-	if OS.is_debug_build():
-		print("[PERF] 🌊 OceanManager init: %d ms" % (Time.get_ticks_msec() - _t_ocean))
-	
+
 	var _t_season := Time.get_ticks_msec()
 	var season_vis = get_node_or_null("SeasonVisuals")
 	if not season_vis:
@@ -127,38 +113,7 @@ func _ready() -> void:
 	if OS.is_debug_build():
 		print("[PERF] 🧭 NavMeshGenerator: %d ms" % (Time.get_ticks_msec() - _t_nav))
 
-	# ── OceanNavMesh (capa 2) — rutas marítimas entre islas ────────
-	var _t_ocean_nav := Time.get_ticks_msec()
-	var ocean_nav = get_node_or_null("OceanNavMesh")
-	if not ocean_nav:
-		var OceanNavScript = load("res://scripts/ocean/OceanNavMeshGenerator.gd")
-		if OceanNavScript:
-			ocean_nav = Node3D.new()
-			ocean_nav.set_script(OceanNavScript)
-			ocean_nav.name = "OceanNavMesh"
-			add_child(ocean_nav)
-	if ocean_nav and ocean_nav.has_method("initialize"):
-		await ocean_nav.initialize(world_generator)
-	if OS.is_debug_build():
-		print("[PERF] 🌊 OceanNavMesh: %d ms" % (Time.get_ticks_msec() - _t_ocean_nav))
 
-	# ── Barco (Boat3D) — spawna en la costa de la isla principal ────
-	var BoatScript = load("res://scripts/ocean/Boat3D.gd")
-	if BoatScript and world_generator:
-		var boat := CharacterBody3D.new()
-		boat.set_script(BoatScript)
-		boat.name = "PlayerBoat"
-		add_child(boat)
-		# Muelle: costa Este de la isla (+80m desde el centro, sobre el mar)
-		var island_center: Vector3 = world_generator.get_center()
-		var dock_x: float = island_center.x + 80.0
-		var dock_z: float = island_center.z
-		var dock_h: float = world_generator.sea_level if "sea_level" in world_generator else 0.0
-		boat.global_position = Vector3(dock_x, dock_h, dock_z)
-		if boat.has_method("set_dock_position"):
-			boat.set_dock_position(Vector3(dock_x, dock_h, dock_z))
-		if OS.is_debug_build():
-			print("[Boat] 🚢 Barco spawneado en muelle (%.0f, %.1f, %.0f)" % [dock_x, dock_h, dock_z])
 
 	var ui_theme = get_node_or_null("/root/UITheme")
 	if ui_theme and ui_theme.theme:
@@ -210,34 +165,13 @@ func _ready() -> void:
 	print("  ⏱️ TOTAL ARRANQUE REAL: %.1f segundos" % (float(Time.get_ticks_msec() - _main_start) / 1000.0))
 	print("═══════════════════════════════════════")
 
-	# ── Conectar señal de edificios para integración del muelle ─────
-	var bm_node = get_node_or_null("BuildingManager")
-	if bm_node and bm_node.has_signal("building_placed"):
-		bm_node.building_placed.connect(_on_building_placed)
 
-func _on_building_placed(building) -> void:
-	## Cuando se construye un dock, atraca el barco en su extremo.
-	if not building or building.get("type", "") != "dock":
-		return
-	var dock_pos: Vector3 = building.position
-	# El muelle se extiende 8m en +Z local → usar la rotación del node visual
-	var boat = get_node_or_null("PlayerBoat")
-	if not boat:
-		return
-	# Extremo del muelle = dock_pos + 8m en dirección frontal del edificio
-	# Si el node tiene rotación, rotamos el offset; si no, solo +Z
-	var dock_node: Node3D = building.get("node", null)
-	var forward := Vector3.FORWARD  # -Z en Godot = dirección "frente"
-	if dock_node and is_instance_valid(dock_node):
-		forward = -dock_node.global_basis.z  ## dirección del muelle
-	var boat_pos: Vector3 = dock_pos + forward * 9.0  ## 9m = extremo del muelle + 1m al agua
-	boat_pos.y = dock_pos.y  # el barco se snapeará al océano en su _physics_process
-	if boat.has_method("set_dock_position"):
-		boat.set_dock_position(dock_pos)
-	boat.global_position = boat_pos
-	if OS.is_debug_build():
-		print("[Dock] ⚓ Muelle construido — barco atrácado en (%.0f, %.1f, %.0f)" % [
-			boat_pos.x, boat_pos.y, boat_pos.z])
+
+func _unhandled_input(event: InputEvent) -> void:
+	var lord_mode = get_node_or_null("LordMode")
+	var lord_active: bool = lord_mode and lord_mode.get("is_active") == true
+	if lord_active: return
+
 
 func _reset_global_resources() -> void:
 	"""Todo en cero — los recursos están en pilas en el suelo."""
