@@ -1,5 +1,8 @@
 extends Node3D
 
+## Emitida cuando la generación en hilo completa (o falla).
+signal generation_complete
+
 @export var world_size: int = 700 # grid=1000 × cell_size=1.0 = 1000m de mundo real
 @export var render_distance: float = 180.0
 
@@ -82,37 +85,57 @@ func _ready() -> void:
 	_map_helper = _WorldMapFogClass.new(self)
 	add_to_group("world")
 
-func generate_world() -> void:
-	"""Generación del mundo. Llamar desde Main.gd con await."""
-	var _gen_start: int = Time.get_ticks_msec()
+## Hilo de generación (cálculos puros en background)
+var _gen_thread: Thread = null
 
+func generate_world() -> void:
+	"""Lanza la generación en un Thread y aguarda la señal de completado."""
 	if master_seed == 0:
 		master_seed = int(Time.get_unix_time_from_system() * 1000) % 2147483647
 	_actual_seed = master_seed
+
+	_report_progress("Generando mundo...", 0.05)
+
+	_gen_thread = Thread.new()
+	_gen_thread.start(_threaded_generate)
+	await generation_complete
+	_gen_thread.wait_to_finish()
+	_gen_thread = null
+
+	# Operaciones de SceneTree — solo en main thread
+	add_child(_terrain_node)
+	add_child(_water_node)
+	add_child(_forest_node)
+	# Insertar nodos de flora/fauna/campamentos que el thread preparó
+	if _populator:
+		_populator.spawn_scene_nodes()
+
+func _threaded_generate() -> void:
+	"""Corre en Thread de fondo. Nunca toca la SceneTree directamente."""
+	var gen_start: int = Time.get_ticks_msec()
 	seed(master_seed)
 
-	await _emit_progress("Generando mundo...", 0.05)
-
+	# ── Islas, ruido, picos, ríos ────────────────────────────────────
 	_island_gen = _IslandGeneratorClass.new()
 	_island_gen.generate(master_seed)
 	_island_gen.generate_cays(master_seed)
-
-	var _t := Time.get_ticks_msec()
 	_setup_noise()
 	_generate_peaks()
 	_generate_river_paths()
-	print("[PERF] Noise + peaks + rivers: %d ms" % (Time.get_ticks_msec() - _t))
+	print("[THREAD] Noise + peaks + rivers: %d ms" % (Time.get_ticks_msec() - gen_start))
 
-	_update_loading_bar("Generando terreno...", 0.15)
-	_t = Time.get_ticks_msec()
+	# ── Heightmap (cálculo puro, sin SceneTree) ──────────────────────
+	_report_progress("Generando terreno...", 0.15)
+	var t := Time.get_ticks_msec()
 	_heights = _generate_heightmap()
-	print("[PERF] Heightmap: %d ms" % (Time.get_ticks_msec() - _t))
+	print("[THREAD] Heightmap: %d ms" % (Time.get_ticks_msec() - t))
 
 	_populator = WorldPopulator.new(self)
-	_t = Time.get_ticks_msec()
+	t = Time.get_ticks_msec()
 	_populator.find_valid_camp_position()
-	print("[PERF] Camp position: %d ms" % (Time.get_ticks_msec() - _t))
+	print("[THREAD] Camp position: %d ms" % (Time.get_ticks_msec() - t))
 
+	# ── Preparar contenedores (sin add_child — se hace en main thread) ──
 	_terrain_node = Node3D.new()
 	_terrain_node.name = "Terrain"
 	_water_node = Node3D.new()
@@ -120,82 +143,83 @@ func generate_world() -> void:
 	_forest_node = Node3D.new()
 	_forest_node.name = "Forest"
 
-	_update_loading_bar("Clasificando agua...", 0.35)
-	_t = Time.get_ticks_msec()
+	# ── Clasificación de agua ────────────────────────────────────────
+	_report_progress("Clasificando agua...", 0.35)
+	t = Time.get_ticks_msec()
 	_classify_water()
-	print("[PERF] Classify water: %d ms" % (Time.get_ticks_msec() - _t))
+	print("[THREAD] Classify water: %d ms" % (Time.get_ticks_msec() - t))
 
-	_update_loading_bar("Construyendo terreno...", 0.55)
-	_t = Time.get_ticks_msec()
+	# ── Meshes (construidos en buffer, add_child se hace en main thread) ──
+	_report_progress("Construyendo terreno...", 0.50)
+	t = Time.get_ticks_msec()
 	_build_terrain_mesh()
-	print("[PERF] Terrain mesh: %d ms" % (Time.get_ticks_msec() - _t))
+	print("[THREAD] Terrain mesh: %d ms" % (Time.get_ticks_msec() - t))
 
-	_t = Time.get_ticks_msec()
+	_report_progress("Construyendo cuerpos de agua...", 0.62)
+	t = Time.get_ticks_msec()
 	_build_lake()
-	print("[PERF] Lake mesh: %d ms" % (Time.get_ticks_msec() - _t))
+	print("[THREAD] Lake mesh: %d ms" % (Time.get_ticks_msec() - t))
 
-	_update_loading_bar("Construyendo océano...", 0.70)
-	_t = Time.get_ticks_msec()
+	_report_progress("Construyendo océano...", 0.68)
+	t = Time.get_ticks_msec()
 	_build_ocean()
-	print("[PERF] Ocean: %d ms" % (Time.get_ticks_msec() - _t))
+	print("[THREAD] Ocean: %d ms" % (Time.get_ticks_msec() - t))
 
-	_t = Time.get_ticks_msec()
+	# ── Pobladores ───────────────────────────────────────────────────
+	_report_progress("Analizando terreno plano...", 0.75)
+	t = Time.get_ticks_msec()
 	_populator.detect_flat_cells()
-	print("[PERF] Flat cells: %d ms" % (Time.get_ticks_msec() - _t))
+	print("[THREAD] Flat cells: %d ms" % (Time.get_ticks_msec() - t))
 
-	_update_loading_bar("Poblando mundo...", 0.85)
-	_t = Time.get_ticks_msec()
+	_report_progress("Colocando flora y fauna...", 0.80)
+	t = Time.get_ticks_msec()
 	_populator.place_berry_bushes()
-	print("[PERF] Berry bushes: %d ms" % (Time.get_ticks_msec() - _t))
+	print("[THREAD] Berry bushes: %d ms" % (Time.get_ticks_msec() - t))
 
-	_t = Time.get_ticks_msec()
+	_report_progress("Colocando fauna salvaje...", 0.84)
+	t = Time.get_ticks_msec()
 	_populator.place_deer_zones()
-	print("[PERF] Deer zones: %d ms" % (Time.get_ticks_msec() - _t))
+	print("[THREAD] Deer zones: %d ms" % (Time.get_ticks_msec() - t))
 
-	_t = Time.get_ticks_msec()
+	_report_progress("Colocando minerales...", 0.88)
+	t = Time.get_ticks_msec()
 	_populator.place_mineral_deposits()
-	print("[PERF] Mineral deposits: %d ms" % (Time.get_ticks_msec() - _t))
+	print("[THREAD] Mineral deposits: %d ms" % (Time.get_ticks_msec() - t))
 
-	_t = Time.get_ticks_msec()
+	_report_progress("Colocando campamentos bandidos...", 0.91)
+	t = Time.get_ticks_msec()
 	_populator.spawn_bandit_camps()
-	print("[PERF] Bandit camps: %d ms" % (Time.get_ticks_msec() - _t))
+	print("[THREAD] Bandit camps: %d ms" % (Time.get_ticks_msec() - t))
 
-	_update_loading_bar("Generando minimapa...", 0.92)
-	_t = Time.get_ticks_msec()
+	# ── Minimapa ─────────────────────────────────────────────────────
+	_report_progress("Generando minimapa...", 0.95)
+	t = Time.get_ticks_msec()
 	_generate_minimap_image()
-	print("[PERF] Minimap: %d ms" % (Time.get_ticks_msec() - _t))
+	print("[THREAD] Minimap: %d ms" % (Time.get_ticks_msec() - t))
 
-	await _emit_progress("¡Mundo listo!", 1.0)
-	print("[PERF] await yields (loading screen): %d ms" % _total_yield_ms)
-	print("[PERF] ══ TOTAL generate_world(): %d ms ══" % (Time.get_ticks_msec() - _gen_start))
+	print("[THREAD] ══ TOTAL _threaded_generate(): %d ms ══" % (Time.get_ticks_msec() - gen_start))
 
-	# Add all containers to scene tree NOW (first render on game start)
-	add_child(_terrain_node)
-	add_child(_water_node)
-	add_child(_forest_node)
+	# Señalizar al main thread que terminamos (call_deferred = thread-safe)
+	_report_progress("¡Mundo listo!", 1.0)
+	call_deferred("_on_generation_done")
+
+func _on_generation_done() -> void:
+	"""Llamado por call_deferred desde el Thread al terminar."""
+	generation_complete.emit()
+
+func _report_progress(phase: String, percent: float) -> void:
+	"""Thread-safe: actualiza la UI via call_deferred. Sin await, sin demoras."""
+	call_deferred("_apply_progress", phase, percent)
+
+func _apply_progress(phase: String, percent: float) -> void:
+	"""Se ejecuta en el main thread (llamada por call_deferred)."""
+	var lo = get_node_or_null("/root/LoadingOverlay")
+	if lo and lo.has_method("update_phase"):
+		lo.update_phase(phase, percent)
 
 func generate_deferred_flora() -> void:
 	"""Stub — la vegetación decorativa se maneja por nodos separados."""
 	pass
-
-
-
-var _total_yield_ms: int = 0
-
-func _emit_progress(phase: String, percent: float) -> void:
-	var _yt := Time.get_ticks_msec()
-	var lo = get_node_or_null("/root/LoadingOverlay")
-	if lo and lo.has_method("update_phase"):
-		lo.update_phase(phase, percent)
-	await get_tree().process_frame
-	_total_yield_ms += Time.get_ticks_msec() - _yt
-
-func _update_loading_bar(phase: String, percent: float) -> void:
-	"""Update loading UI and force an immediate render (no yield, ~1ms)."""
-	var lo = get_node_or_null("/root/LoadingOverlay")
-	if lo and lo.has_method("update_phase"):
-		lo.update_phase(phase, percent)
-	RenderingServer.force_draw(true, 0.0)
 
 func _setup_noise() -> void:
 	_base_noise = _make_noise(_actual_seed, 0.012, 4, 2.1, 0.48) # 6→4 octavas (low-poly)

@@ -85,7 +85,7 @@ func hide_loading() -> void:
 	visible = false
 
 func update_phase(phase_name: String, percent: float) -> void:
-	"""Llamado por WorldGenerator3D durante la generación."""
+	"""Llamado por WorldGenerator3D (desde main thread via call_deferred)."""
 	if not _is_active: return
 	_update_progress(phase_name, percent)
 
@@ -93,10 +93,14 @@ func _update_progress(phase: String, percent: float) -> void:
 	if _phase_lbl: _phase_lbl.text = phase
 	if _percent_lbl: _percent_lbl.text = "%d%%" % int(percent * 100)
 	if _bar_fill:
+		var target_w: float = clampf(percent, 0.0, 1.0) * _bar_max_width
+		# Animar la barra suavemente al nuevo valor (sin demoras — solo visual)
 		if _bar_tween and _bar_tween.is_valid():
 			_bar_tween.kill()
-		# Set bar width directly (no tween) — force_draw renders it immediately
-		_bar_fill.size.x = clampf(percent, 0.0, 1.0) * _bar_max_width
+		_bar_tween = create_tween()
+		_bar_tween.set_ease(Tween.EASE_OUT)
+		_bar_tween.set_trans(Tween.TRANS_CUBIC)
+		_bar_tween.tween_property(_bar_fill, "size:x", target_w, 0.35)
 
 func _randomize_background() -> void:
 	if not _bg_texture: return

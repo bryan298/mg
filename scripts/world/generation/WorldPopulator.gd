@@ -12,6 +12,11 @@ var mineral_deposits: Array[Dictionary] = []
 var flat_cells: Array[Vector2i] = []
 var center: Vector3
 
+## Nodos creados en thread, se insertan en SceneTree desde main thread
+var _pending_bush_nodes: Array[Node3D] = []
+var _pending_rock_nodes: Array[Node3D] = []
+var _pending_camp_nodes: Array[Node3D] = []
+
 const BANDIT_CAMP_SCRIPT = preload("res://scripts/enemies/BanditCamp3D.gd")
 
 func _init(world) -> void:
@@ -160,7 +165,8 @@ func place_berry_bushes() -> void:
 					bush.position = Vector3(bx + ox, bh, bz + oz)
 					bush.rotation.y = rng.randf() * TAU
 					bush.scale = Vector3.ONE * rng.randf_range(0.8, 1.3)
-					_world._forest_node.add_child(bush)
+					# No add_child aquí — se hace en main thread vía spawn_scene_nodes()
+					_pending_bush_nodes.append(bush)
 					bushes.append(bush)
 
 			berry_patches.append({
@@ -209,7 +215,8 @@ func spawn_bandit_camps() -> void:
 		camp.set("aggression", cay.get("aggression", 0.6))
 		camp.name = "BanditCamp_%d" % cay.get("id", spawned)
 		camp.position = Vector3(best_x, best_h, best_z)
-		_world.add_child(camp)
+		# No add_child aquí — se hace en main thread vía spawn_scene_nodes()
+		_pending_camp_nodes.append(camp)
 
 		spawned += 1
 
@@ -372,7 +379,8 @@ func place_mineral_deposits() -> void:
 					rock.position = Vector3(dx + ox, rh + sy * 0.3, dz + oz)
 					rock.rotation.y = rng.randf() * TAU
 					rock.rotation.x = rng.randf_range(-0.15, 0.15)
-					_world._forest_node.add_child(rock)
+					# No add_child aquí — se hace en main thread vía spawn_scene_nodes()
+					_pending_rock_nodes.append(rock)
 					rock_nodes.append(rock)
 
 				mineral_deposits.append({
@@ -388,3 +396,18 @@ func place_mineral_deposits() -> void:
 			if not placed and OS.is_debug_build():
 				push_warning("[World] ⚠️ No se pudo colocar yacimiento de %s en isla %d" % [
 					TYPES[type_idx], island.get("id", 0)])
+
+func spawn_scene_nodes() -> void:
+	"""SOLO llamar desde el main thread (después de wait_to_finish del Thread).
+	Inserta en la SceneTree todos los nodos creados durante la generación."""
+	for bush in _pending_bush_nodes:
+		_world._forest_node.add_child(bush)
+	_pending_bush_nodes.clear()
+
+	for rock in _pending_rock_nodes:
+		_world._forest_node.add_child(rock)
+	_pending_rock_nodes.clear()
+
+	for camp in _pending_camp_nodes:
+		_world.add_child(camp)
+	_pending_camp_nodes.clear()

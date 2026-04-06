@@ -31,6 +31,12 @@ func _ready() -> void:
 	if has_node("/root/Services"):
 		Services.refresh()
 
+	# ── Actualizar barra: fase post-generación ──────────────────────
+	var _lo_main = get_node_or_null("/root/LoadingOverlay")
+	if _lo_main and _lo_main.has_method("update_phase"):
+		_lo_main.update_phase("Inicializando gestores...", 0.96)
+	await get_tree().process_frame
+
 	var _t_mgrs := Time.get_ticks_msec()
 	var bpm = get_node_or_null("BerryPatchManager")
 	if bpm and bpm.has_method("initialize"):
@@ -94,6 +100,10 @@ func _ready() -> void:
 		_reset_global_resources()
 		print("[PERF] Village + Pilas: %d ms" % (Time.get_ticks_msec() - _t_village))
 	
+	if _lo_main and _lo_main.has_method("update_phase"):
+		_lo_main.update_phase("Generando malla de navegación...", 0.98)
+	await get_tree().process_frame
+
 	var _t_nav := Time.get_ticks_msec()
 	var nav_gen = get_node_or_null("NavMeshGenerator")
 	if not nav_gen:
