@@ -53,10 +53,12 @@ func _generate_navmesh() -> void:
 	var grid_w: int = int((ws - NAV_MARGIN * 2) / NAV_CELL_SIZE)
 	var grid_h: int = int((ws - NAV_MARGIN * 2) / NAV_CELL_SIZE)
 	
-	var heights: Array[float] = []
-	var walkable: Array[bool] = []
-	heights.resize((grid_w + 1) * (grid_h + 1))
+	var depths: PackedFloat32Array = PackedFloat32Array()
+	var walkable: PackedByteArray = PackedByteArray()
+	depths.resize((grid_w + 1) * (grid_h + 1))
 	walkable.resize((grid_w + 1) * (grid_h + 1))
+	depths.fill(0.0)
+	walkable.fill(0)
 	
 	for gz in range(grid_h + 1):
 		for gx in range(grid_w + 1):
@@ -65,7 +67,7 @@ func _generate_navmesh() -> void:
 			var idx: int = gz * (grid_w + 1) + gx
 			
 			var h: float = _world.get_height(wx, wz) if _world.has_method("get_height") else 0.0
-			heights[idx] = h
+			depths[idx] = h
 			
 			var is_water: bool = false
 			if _world.has_method("is_water_at"):
@@ -73,14 +75,14 @@ func _generate_navmesh() -> void:
 			
 			var too_steep: bool = false
 			if gx > 0 and gz > 0:
-				var h_left: float = heights[gz * (grid_w + 1) + (gx - 1)]
-				var h_up: float = heights[(gz - 1) * (grid_w + 1) + gx]
+				var h_left: float = depths[gz * (grid_w + 1) + (gx - 1)]
+				var h_up: float = depths[(gz - 1) * (grid_w + 1) + gx]
 				var slope_x: float = abs(h - h_left) / NAV_CELL_SIZE
 				var slope_z: float = abs(h - h_up) / NAV_CELL_SIZE
 				var max_slope_rad: float = deg_to_rad(NAV_MAX_SLOPE)
 				too_steep = slope_x > tan(max_slope_rad) or slope_z > tan(max_slope_rad)
 			
-			walkable[idx] = not is_water and not too_steep and h > -0.5
+			walkable[idx] = 1 if (not is_water and not too_steep and h > -0.5) else 0
 	
 	for gz in range(grid_h):
 		for gx in range(grid_w):
@@ -89,16 +91,16 @@ func _generate_navmesh() -> void:
 			var idx_bl: int = (gz + 1) * (grid_w + 1) + gx
 			var idx_br: int = (gz + 1) * (grid_w + 1) + (gx + 1)
 			
-			if not (walkable[idx_tl] and walkable[idx_tr] and walkable[idx_bl] and walkable[idx_br]):
+			if not (walkable[idx_tl] == 1 and walkable[idx_tr] == 1 and walkable[idx_bl] == 1 and walkable[idx_br] == 1):
 				continue
 			
 			var wx: float = NAV_MARGIN + gx * NAV_CELL_SIZE
 			var wz: float = NAV_MARGIN + gz * NAV_CELL_SIZE
 			
-			var v_tl := Vector3(wx, heights[idx_tl], wz)
-			var v_tr := Vector3(wx + NAV_CELL_SIZE, heights[idx_tr], wz)
-			var v_bl := Vector3(wx, heights[idx_bl], wz + NAV_CELL_SIZE)
-			var v_br := Vector3(wx + NAV_CELL_SIZE, heights[idx_br], wz + NAV_CELL_SIZE)
+			var v_tl := Vector3(wx, depths[idx_tl], wz)
+			var v_tr := Vector3(wx + NAV_CELL_SIZE, depths[idx_tr], wz)
+			var v_bl := Vector3(wx, depths[idx_bl], wz + NAV_CELL_SIZE)
+			var v_br := Vector3(wx + NAV_CELL_SIZE, depths[idx_br], wz + NAV_CELL_SIZE)
 			
 			var base_idx: int = vertices.size()
 			vertices.append(v_tl)
@@ -125,34 +127,53 @@ func invalidate_area(center: Vector3, radius: float) -> void:
 	"""Corta un agujero en el NavMesh borrando los polígonos bajo un nuevo edificio."""
 	if not is_instance_valid(_nav_region) or not _nav_region.navigation_mesh:
 		return
-		
+
 	var nav_mesh: NavigationMesh = _nav_region.navigation_mesh
-	
-	var r_sq: float = radius * radius
 	var old_polygons_count: int = nav_mesh.get_polygon_count()
-	
+	if old_polygons_count == 0:
+		return
+
+	var r_sq: float = radius * radius
 	var old_verts := nav_mesh.vertices
 	var new_polygons: Array[PackedInt32Array] = []
 	var removed: int = 0
-	
+
+	# Pre-compute AABB para rechazo rápido (~95% de polígonos se saltan sin distancia)
+	var cx: float = center.x
+	var cz: float = center.z
+	var min_x: float = cx - radius
+	var max_x: float = cx + radius
+	var min_z: float = cz - radius
+	var max_z: float = cz + radius
+
 	for i in range(old_polygons_count):
 		var poly := nav_mesh.get_polygon(i)
-		var center_poly := Vector3.ZERO
+		var sum_x: float = 0.0
+		var sum_z: float = 0.0
+		var count: int = poly.size()
 		for v_idx in poly:
-			center_poly += old_verts[v_idx]
-		center_poly /= poly.size()
-		
-		var dist_sq: float = Vector2(center_poly.x, center_poly.z).distance_squared_to(Vector2(center.x, center.z))
-		
-		if dist_sq > r_sq:
+			var v: Vector3 = old_verts[v_idx]
+			sum_x += v.x
+			sum_z += v.z
+		var inv_c: float = 1.0 / float(count)
+		var px: float = sum_x * inv_c
+		var pz: float = sum_z * inv_c
+
+		# AABB early reject — evita math de distancia para polígonos lejanos
+		if px < min_x or px > max_x or pz < min_z or pz > max_z:
+			new_polygons.append(poly)
+			continue
+
+		var dx: float = px - cx
+		var dz: float = pz - cz
+		if dx * dx + dz * dz > r_sq:
 			new_polygons.append(poly)
 		else:
 			removed += 1
-			
+
 	if removed > 0:
 		nav_mesh.clear_polygons()
 		for poly in new_polygons:
 			nav_mesh.add_polygon(poly)
-			
 		_nav_region.navigation_mesh = nav_mesh
 		

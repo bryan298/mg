@@ -87,3 +87,14 @@ select={
 
 anti_aliasing/quality/msaa_3d=2
 environment/defaults/default_clear_color=Color(0.15, 0.2, 0.25, 1)
+
+[shader_globals]
+
+global_wind_strength={
+"type": "float",
+"value": 0.12
+}
+global_wind_dir={
+"type": "vec3",
+"value": Vector3(0.8, 0, 0.6)
+}

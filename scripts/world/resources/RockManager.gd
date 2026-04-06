@@ -299,5 +299,3 @@ func deserialize(data: Array) -> void:
 				_icon_textures[mt] = ResourceLoader.load(path, "Texture2D", ResourceLoader.CACHE_MODE_REUSE)
 
 	_create_markers()
-
-

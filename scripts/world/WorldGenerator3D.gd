@@ -50,19 +50,17 @@ var _warp_noise: FastNoiseLite
 var _erosion_noise: FastNoiseLite
 var _forest_noise: FastNoiseLite
 
-const BIOME_DEEP_WATER := Color(0.08, 0.28, 0.62)
-const BIOME_WATER := Color(0.18, 0.55, 0.88)
-const BIOME_SAND := Color(0.70, 0.62, 0.40)
-const BIOME_GRASS := Color(0.15, 0.45, 0.08)
-const BIOME_GRASS_DARK := Color(0.10, 0.35, 0.05)
-const BIOME_FOREST := Color(0.06, 0.28, 0.04)
-const BIOME_ROCK := Color(0.45, 0.44, 0.42)
-const BIOME_ROCK_DARK := Color(0.35, 0.33, 0.30)
-const BIOME_SNOW := Color(0.92, 0.92, 0.95)
+var _colorizer: BiomeColorizer
+var _populator: WorldPopulator
+var _terrain_builder: TerrainMeshBuilder
+var _water_builder: WaterMeshBuilder
 
-var berry_patches: Array[Dictionary] = []
-var deer_zones: Array[Dictionary] = []
-var mineral_deposits: Array[Dictionary] = []
+var berry_patches: Array[Dictionary]:
+	get: return _populator.berry_patches if _populator else []
+var deer_zones: Array[Dictionary]:
+	get: return _populator.deer_zones if _populator else []
+var mineral_deposits: Array[Dictionary]:
+	get: return _populator.mineral_deposits if _populator else []
 var minimap_image: Image
 var _minimap_texture: ImageTexture
 const MINIMAP_RES: int = 200
@@ -80,7 +78,8 @@ var _map_helper = null
 
 func _ready() -> void:
 	_center = Vector3(world_size, 0, world_size)
-	_map_helper = _WorldMapFogClass.new(self )
+	_colorizer = BiomeColorizer.new(self)
+	_map_helper = _WorldMapFogClass.new(self)
 	add_to_group("world")
 
 func generate_world() -> void:
@@ -97,7 +96,6 @@ func generate_world() -> void:
 	_island_gen = _IslandGeneratorClass.new()
 	_island_gen.generate(master_seed)
 	_island_gen.generate_cays(master_seed)
-	_log_cay_distances()
 
 	var _t := Time.get_ticks_msec()
 	_setup_noise()
@@ -110,8 +108,9 @@ func generate_world() -> void:
 	_heights = _generate_heightmap()
 	print("[PERF] Heightmap: %d ms" % (Time.get_ticks_msec() - _t))
 
+	_populator = WorldPopulator.new(self)
 	_t = Time.get_ticks_msec()
-	_find_valid_camp_position()
+	_populator.find_valid_camp_position()
 	print("[PERF] Camp position: %d ms" % (Time.get_ticks_msec() - _t))
 
 	_terrain_node = Node3D.new()
@@ -141,24 +140,24 @@ func generate_world() -> void:
 	print("[PERF] Ocean: %d ms" % (Time.get_ticks_msec() - _t))
 
 	_t = Time.get_ticks_msec()
-	_detect_flat_cells()
+	_populator.detect_flat_cells()
 	print("[PERF] Flat cells: %d ms" % (Time.get_ticks_msec() - _t))
 
 	_update_loading_bar("Poblando mundo...", 0.85)
 	_t = Time.get_ticks_msec()
-	_place_berry_bushes()
+	_populator.place_berry_bushes()
 	print("[PERF] Berry bushes: %d ms" % (Time.get_ticks_msec() - _t))
 
 	_t = Time.get_ticks_msec()
-	_place_deer_zones()
+	_populator.place_deer_zones()
 	print("[PERF] Deer zones: %d ms" % (Time.get_ticks_msec() - _t))
 
 	_t = Time.get_ticks_msec()
-	_place_mineral_deposits()
+	_populator.place_mineral_deposits()
 	print("[PERF] Mineral deposits: %d ms" % (Time.get_ticks_msec() - _t))
 
 	_t = Time.get_ticks_msec()
-	_spawn_bandit_camps()
+	_populator.spawn_bandit_camps()
 	print("[PERF] Bandit camps: %d ms" % (Time.get_ticks_msec() - _t))
 
 	_update_loading_bar("Generando minimapa...", 0.92)
@@ -179,8 +178,6 @@ func generate_deferred_flora() -> void:
 	"""Stub — la vegetación decorativa se maneja por nodos separados."""
 	pass
 
-func _log_cay_distances() -> void:
-	pass
 
 
 var _total_yield_ms: int = 0
@@ -387,9 +384,9 @@ func _compute_height_into(x: int, z: int, buf: PackedFloat32Array, idx: int) -> 
 			continue
 		var old_cx := cx_world / 350.0
 		var old_cz := cz_world / 350.0
-		var dist := sqrt(old_cx * old_cx * 1.3 + old_cz * old_cz * 0.9) * 2.0
+		var dist := sqrt(old_cx * old_cx * IslandGenerator.MASK_ELIPSE_X + old_cz * old_cz * IslandGenerator.MASK_ELIPSE_Z) * 2.0
 		var island_radius: float = _island_radius_cache[i] + coast_a + coast_b
-		var mask := clampf((island_radius - dist) / 0.28, 0.0, 1.0)
+		var mask := clampf((island_radius - dist) / IslandGenerator.MASK_FALLOFF_WIDTH, 0.0, 1.0)
 		mask = mask * mask * (3.0 - 2.0 * mask)
 		if mask > max_mask:
 			max_mask = mask
@@ -522,753 +519,74 @@ func _hmap_normal(x: int, z: int) -> Vector3:
 	return Vector3(hL - hR, 2.0, hU - hD).normalized()
 
 func _build_terrain_mesh() -> void:
-	var gs: int = grid_size
-	var chunk_count: int = 6
-	var step: int = 2
-	@warning_ignore("integer_division")
-	var cells_per_chunk: int = gs / chunk_count
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 1.0
-	mat.metallic = 0.0
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var pending: Array = []
-	for chunk_z in range(chunk_count):
-		for chunk_x in range(chunk_count):
-			var start_x: int = chunk_x * cells_per_chunk
-			var start_z: int = chunk_z * cells_per_chunk
-			var end_x: int = mini(start_x + cells_per_chunk, gs)
-			var end_z: int = mini(start_z + cells_per_chunk, gs)
-			var st := SurfaceTool.new()
-			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			st.set_smooth_group(-1)
-			var has_land: bool = false
-			var w_om: int = gs + 1
-			for lz in range(start_z, end_z, step):
-				for lx in range(start_x, end_x, step):
-					var rx: int = mini(lx + step, gs)
-					var rz: int = mini(lz + step, gs)
-					var h00: float = _heights[lz * _hw + lx]
-					var h10: float = _heights[lz * _hw + rx]
-					var h01: float = _heights[rz * _hw + lx]
-					var h11: float = _heights[rz * _hw + rx]
-					if maxf(maxf(h00, h10), maxf(h01, h11)) < sea_level - 7.0:
-						continue
-					has_land = true
-					var om_idx: int = lz * w_om + lx
-					var is_ocean: bool = om_idx >= 0 and om_idx < _ocean_mask.size() and _ocean_mask[om_idx] == 1
-					var fx: float = float(lx)
-					var fz: float = float(lz)
-					var fs: float = float(step)
-					var v0 := Vector3(fx, h00, fz)
-					var v1 := Vector3(fx + fs, h10, fz)
-					var v2 := Vector3(fx, h01, fz + fs)
-					var v3 := Vector3(fx + fs, h11, fz + fs)
-					var avg1 := (h00 + h01 + h10) / 3.0
-					var c1 := _biome_color(avg1, lx, lz, is_ocean)
-					st.set_color(c1); st.add_vertex(v0)
-					st.set_color(c1); st.add_vertex(v2)
-					st.set_color(c1); st.add_vertex(v1)
-					var avg2 := (h10 + h01 + h11) / 3.0
-					var c2 := _biome_color(avg2, lx, lz, is_ocean)
-					st.set_color(c2); st.add_vertex(v1)
-					st.set_color(c2); st.add_vertex(v2)
-					st.set_color(c2); st.add_vertex(v3)
-			if not has_land:
-				continue
-			st.generate_normals()
-			var mi := MeshInstance3D.new()
-			mi.name = "Terrain_%d_%d" % [chunk_x, chunk_z]
-			mi.mesh = st.commit()
-			if mi.mesh.get_surface_count() == 0:
-				mi.free()
-				continue
-			mi.mesh.surface_set_material(0, mat)
-			var cx_f: float = float(start_x + end_x) * 0.5
-			var cz_f: float = float(start_z + end_z) * 0.5
-			var pcx: float = _island_gen.islands[0].center.x * float(gs)
-			var pcz: float = _island_gen.islands[0].center.y * float(gs)
-			var cd: float = Vector2(cx_f - pcx, cz_f - pcz).length()
-			pending.append([mi, cd])
-	for entry in pending:
-		_terrain_node.add_child(entry[0])
-		if entry[1] < 350.0:
-			entry[0].create_trimesh_collision()
-
-
-
-
+	if not _terrain_builder:
+		_terrain_builder = TerrainMeshBuilder.new(self)
+	_terrain_builder.build()
 
 func _biome_color(h: float, x: int, z: int, is_ocean: bool = true) -> Color:
-	var gs: int = grid_size
-	var slope := 0.0
-	if x > 0 and x < gs and z > 0 and z < gs:
-		var dh_x: float = _heights[z * _hw + x + 1] - _heights[z * _hw + x - 1]
-		var dh_z: float = _heights[(z + 1) * _hw + x] - _heights[(z - 1) * _hw + x]
-		slope = sqrt(dh_x * dh_x + dh_z * dh_z) / (2.0 * cell_size)
-
-	# ═══ 1. BAJO EL AGUA ═══
-	if h < sea_level:
-		var depth: float = sea_level - h
-		# Si está etiquetado como océano o físicamente al lado del agua de mar, es playa
-		if is_ocean or get_ocean_dist(x, z) <= 2:
-			const WET_SAND    := Color(0.58, 0.50, 0.32)   # arena húmeda dorada
-			const CORAL_LIGHT := Color(0.78, 0.52, 0.38)   # coral naranja claro
-			const CORAL_ROCK  := Color(0.55, 0.40, 0.30)   # coral oscuro
-			const REEF_TEAL   := Color(0.18, 0.42, 0.38)   # arrecife verdoso
-			const REEF_DARK   := Color(0.12, 0.28, 0.24)   # arrecife profundo
-			const ABYSS       := Color(0.06, 0.14, 0.24)   # abismo azul
-
-			if depth < 0.5:
-				# Orilla: arena mojada con tono dorado
-				return BIOME_SAND.lerp(WET_SAND, clampf(depth / 0.5, 0.0, 1.0))
-			elif depth < 1.5:
-				# Laguna poco profunda: arena → coral naranja
-				return WET_SAND.lerp(CORAL_LIGHT, clampf((depth - 0.5) / 1.0, 0.0, 1.0))
-			elif depth < 3.0:
-				# Zona de coral: naranja → marrón rojizo
-				return CORAL_LIGHT.lerp(CORAL_ROCK, clampf((depth - 1.5) / 1.5, 0.0, 1.0))
-			elif depth < 5.0:
-				# Arrecife: marrón → verde azulado
-				return CORAL_ROCK.lerp(REEF_TEAL, clampf((depth - 3.0) / 2.0, 0.0, 1.0))
-			elif depth < 8.0:
-				# Arrecife profundo
-				return REEF_TEAL.lerp(REEF_DARK, clampf((depth - 5.0) / 3.0, 0.0, 1.0))
-			else:
-				# Abismo
-				return REEF_DARK.lerp(ABYSS, clampf((depth - 8.0) / 6.0, 0.0, 1.0))
-		else:
-			const LAKE_BED  := Color(0.28, 0.26, 0.18)
-			const LAKE_DEEP := Color(0.18, 0.20, 0.14)
-			if depth < 0.5:
-				return BIOME_GRASS_DARK.lerp(LAKE_BED, clampf(depth / 0.5, 0.0, 1.0))
-			else:
-				return LAKE_BED.lerp(LAKE_DEEP, clampf((depth - 0.5) / 2.5, 0.0, 1.0))
-
-	# ═══ 2. SOBRE EL AGUA ═══
-	var h_norm := clampf(h / (max_height * relief_scale), 0.0, 1.0)
-	var biome: Color
-
-	if h_norm > 0.55:
-		biome = BIOME_ROCK.lerp(BIOME_SNOW, clampf((h_norm - 0.55) / 0.18, 0.0, 1.0))
-	elif slope > 1.5:
-		biome = BIOME_ROCK_DARK.lerp(BIOME_ROCK, clampf(h_norm, 0.0, 1.0))
-	elif h_norm > 0.40:
-		biome = BIOME_GRASS_DARK.lerp(BIOME_ROCK, clampf((h_norm - 0.40) / 0.15, 0.0, 1.0))
-	elif h_norm > 0.28:
-		biome = BIOME_GRASS_DARK.lerp(BIOME_FOREST, clampf((h_norm - 0.28) / 0.12, 0.0, 1.0))
-	else:
-		var gv := _detail_noise.get_noise_2d(float(x) * 2.0, float(z) * 2.0) * 0.12
-		biome = BIOME_GRASS.lerp(BIOME_GRASS_DARK, clampf(h_norm * 2.5 + gv, 0.0, 1.0))
-
-	# ── Transición arena ──────────────────────────────────────────────────
-	var w_im: int = gs + 1
-	var im_idx: int = z * w_im + x
-	var mask_val: float = 1.0
-	if im_idx >= 0 and im_idx < _island_masks.size():
-		mask_val = _island_masks[im_idx]
-
-	# Usar ocean_dist para suavizar el borde de sierra
-	var od: int = get_ocean_dist(x, z)          # 0=orilla, 255=lejos
-
-	# Jitter con dos frecuencias distintas para romper el patrón de cuadrícula
-	var jitter_a: float = _detail_noise.get_noise_2d(float(x) * 1.1, float(z) * 1.1) * 0.08
-	var jitter_b: float = _base_noise.get_noise_2d(float(x) * 0.4, float(z) * 0.4) * 0.05
-	var jitter: float = jitter_a + jitter_b
-
-	# Suavizando od_t con jitter para eliminar la vista de "sierra discreta" de los enteros
-	var od_t: float = clampf((float(od) / 35.0) + (jitter * 0.8), 0.0, 1.0)
-
-	# Combinar mask y ocean_dist: tomar el MÁS RESTRICTIVO (más cercano a playa)
-	# mask_t: 0=playa, 1=interior  |  od_t: 0=orilla, 1=lejos
-	var mask_t: float = clampf(mask_val + jitter, 0.0, 1.0)
-	var sand_t: float = minf(mask_t, od_t)   # el mínimo fuerza arena donde cualquiera de los dos lo pide
-
-	# Curva suave doble
-	sand_t = sand_t * sand_t * (3.0 - 2.0 * sand_t)
-	sand_t = sand_t * sand_t * (3.0 - 2.0 * sand_t)
-
-	return BIOME_SAND.lerp(biome, sand_t)
+	return _colorizer.biome_color(h, x, z, is_ocean)
 
 func _get_ground_color(x: float, z: float) -> Color:
-	var gx: int = clampi(int(x), 0, grid_size)
-	var gz: int = clampi(int(z), 0, grid_size)
-	var h: float = get_cell_height(gx, gz)
-	return _biome_color(h, gx, gz)
+	return _colorizer.get_ground_color(x, z)
 
-var _ocean_mask: PackedByteArray
-var _ocean_dist: PackedByteArray # Distancia en celdas al borde del océano (255 = lejos)
-var _shore_dist: PackedFloat32Array # Distancia desde costa hacia océano (pre-computada)
-var _lake_cells: Dictionary = {} # Pre-calculadas en _classify_water
+var _water_classifier: WaterClassifier
+
+# ── Proxies para compatibilidad (terrain mesh usa _ocean_mask directamente) ──
+var _ocean_mask: PackedByteArray:
+	get: return _water_classifier.ocean_mask if _water_classifier else PackedByteArray()
+var _ocean_dist: PackedByteArray:
+	get: return _water_classifier.ocean_dist if _water_classifier else PackedByteArray()
+var _shore_dist: PackedFloat32Array:
+	get: return _water_classifier.shore_dist if _water_classifier else PackedFloat32Array()
+var _lake_cells: Dictionary:
+	get: return _water_classifier.lake_cells if _water_classifier else {}
 
 func get_ocean_dist(x: int, z: int) -> int:
-	var w: int = grid_size + 1
-	var idx: int = z * w + x
-	if idx < 0 or idx >= _ocean_dist.size(): return 255
-	if _ocean_mask[idx] == 1: return 0 # FIX: Las celdas de océano tienen distancia 0
-	return _ocean_dist[idx]
+	return _water_classifier.get_ocean_dist(x, z, grid_size)
 
 func _classify_water() -> void:
-	var gs: int = grid_size
-	var w: int = gs + 1
-	var total: int = w * w
-	_ocean_mask = PackedByteArray()
-	_ocean_mask.resize(total)
-	_ocean_mask.fill(0)
-
-	# Cola rápida con PackedInt32Array + índice de lectura
-	var queue := PackedInt32Array()
-	queue.resize(total) # Pre-alocar tamaño máximo
-	var q_write: int = 0
-	var q_read: int = 0
-
-	# Semillas: bordes del mapa que están bajo el agua
-	for i in range(w):
-		if _heights[i] < sea_level:
-			_ocean_mask[i] = 1; queue[q_write] = i; q_write += 1
-		var bot: int = gs * w + i
-		if _heights[gs * _hw + i] < sea_level and _ocean_mask[bot] == 0:
-			_ocean_mask[bot] = 1; queue[q_write] = bot; q_write += 1
-		var left: int = i * w
-		if _heights[i * _hw] < sea_level and _ocean_mask[left] == 0:
-			_ocean_mask[left] = 1; queue[q_write] = left; q_write += 1
-		var right: int = i * w + gs
-		if _heights[i * _hw + gs] < sea_level and _ocean_mask[right] == 0:
-			_ocean_mask[right] = 1; queue[q_write] = right; q_write += 1
-
-	# Flood-fill optimizado: sin crear arrays temporales
-	while q_read < q_write:
-		var idx: int = queue[q_read]; q_read += 1
-		@warning_ignore("integer_division")
-		var cz: int = idx / w
-		var cx: int = idx % w
-
-		# Vecino derecho
-		if cx < gs:
-			var ni: int = idx + 1
-			if _ocean_mask[ni] == 0 and _heights[cz * _hw + cx + 1] < sea_level:
-				_ocean_mask[ni] = 1; queue[q_write] = ni; q_write += 1
-		# Vecino izquierdo
-		if cx > 0:
-			var ni: int = idx - 1
-			if _ocean_mask[ni] == 0 and _heights[cz * _hw + cx - 1] < sea_level:
-				_ocean_mask[ni] = 1; queue[q_write] = ni; q_write += 1
-		# Vecino abajo
-		if cz < gs:
-			var ni: int = idx + w
-			if _ocean_mask[ni] == 0 and _heights[(cz + 1) * _hw + cx] < sea_level:
-				_ocean_mask[ni] = 1; queue[q_write] = ni; q_write += 1
-		# Vecino arriba
-		if cz > 0:
-			var ni: int = idx - w
-			if _ocean_mask[ni] == 0 and _heights[(cz - 1) * _hw + cx] < sea_level:
-				_ocean_mask[ni] = 1; queue[q_write] = ni; q_write += 1
-
-	# Pre-calcular celdas de lago — solo cerca de islas (evita recorrer 1M celdas)
-	_lake_cells.clear()
-	var raw_lake_cells: Dictionary = {}
-	for island in _island_gen.islands:
-		var icx: int = int(island.center.x * float(gs))
-		var icz: int = int(island.center.y * float(gs))
-		var r: int = 250
-		var lx0: int = maxi(0, icx - r)
-		var lx1: int = mini(gs - 1, icx + r)
-		var lz0: int = maxi(0, icz - r)
-		var lz1: int = mini(gs - 1, icz + r)
-		for lz in range(lz0, lz1):
-			for lx in range(lx0, lx1):
-				var is_lake: bool = false
-				if _heights[lz * _hw + lx] < sea_level and _ocean_mask[lz * w + lx] == 0: is_lake = true
-				elif _heights[lz * _hw + lx + 1] < sea_level and _ocean_mask[lz * w + lx + 1] == 0: is_lake = true
-				elif _heights[(lz + 1) * _hw + lx] < sea_level and _ocean_mask[(lz + 1) * w + lx] == 0: is_lake = true
-				elif _heights[(lz + 1) * _hw + lx + 1] < sea_level and _ocean_mask[(lz + 1) * w + lx + 1] == 0: is_lake = true
-				if is_lake:
-					raw_lake_cells[Vector2i(lx, lz)] = true
-
-	# Filtrar micro-lagos: eliminar clusters de < MIN_LAKE_SIZE celdas
-	const MIN_LAKE_SIZE: int = 60
-	var visited: Dictionary = {}
-	for cell in raw_lake_cells:
-		if visited.has(cell): continue
-		# Flood-fill para encontrar el cluster completo
-		var cluster: Array[Vector2i] = []
-		var ff_queue: Array[Vector2i] = [cell]
-		while not ff_queue.is_empty():
-			var c: Vector2i = ff_queue.pop_back()
-			if visited.has(c): continue
-			if not raw_lake_cells.has(c): continue
-			visited[c] = true
-			cluster.append(c)
-			ff_queue.append(Vector2i(c.x + 1, c.y))
-			ff_queue.append(Vector2i(c.x - 1, c.y))
-			ff_queue.append(Vector2i(c.x, c.y + 1))
-			ff_queue.append(Vector2i(c.x, c.y - 1))
-		# Solo mantener lagos grandes
-		if cluster.size() >= MIN_LAKE_SIZE:
-			for lc in cluster:
-				_lake_cells[lc] = true
-
-	# Elevar terreno en micro-lagos eliminados para que no queden hoyos visibles
-	for cell in raw_lake_cells:
-		if not _lake_cells.has(cell):
-			var cx: int = cell.x
-			var cz: int = cell.y
-			var cidx: int = cz * _hw + cx
-			if cidx >= 0 and cidx < _heights.size():
-				if _heights[cidx] < sea_level:
-					_heights[cidx] = sea_level + 0.1
-
-	# ═══ Pre-calcular distancia al borde oceánico (BFS) ═══
-	# Técnica estándar (Valheim, etc): distancia al océano determina la franja de arena.
-	const BEACH_MAX_DIST: int = 60 # Rango amplio para cubrir toda la costa
-	_ocean_dist = PackedByteArray()
-	_ocean_dist.resize(total)
-	_ocean_dist.fill(255)
-	var bdist_q := PackedInt32Array()
-	bdist_q.resize(total)
-	var bd_w: int = 0
-	var bd_r: int = 0
-	# Semillas: celdas de TIERRA adyacentes al océano (dist=0)
-	for idx in range(total):
-		if _ocean_mask[idx] == 1: continue # Solo celdas de tierra
-		@warning_ignore("integer_division")
-		var bz: int = idx / w
-		var bx: int = idx % w
-		var near_ocean := false
-		if bx < gs and _ocean_mask[idx + 1] == 1: near_ocean = true
-		elif bx > 0 and _ocean_mask[idx - 1] == 1: near_ocean = true
-		elif bz < gs and _ocean_mask[idx + w] == 1: near_ocean = true
-		elif bz > 0 and _ocean_mask[idx - w] == 1: near_ocean = true
-		if near_ocean:
-			_ocean_dist[idx] = 0
-			bdist_q[bd_w] = idx; bd_w += 1
-	# BFS expandir (solo por tierra)
-	while bd_r < bd_w:
-		var bi: int = bdist_q[bd_r]; bd_r += 1
-		var bd: int = _ocean_dist[bi]
-		if bd >= BEACH_MAX_DIST: continue
-		@warning_ignore("integer_division")
-		var bz2: int = bi / w
-		var bx2: int = bi % w
-		if bx2 < gs:
-			var ni: int = bi + 1
-			if _ocean_dist[ni] == 255 and _ocean_mask[ni] == 0:
-				_ocean_dist[ni] = bd + 1; bdist_q[bd_w] = ni; bd_w += 1
-		if bx2 > 0:
-			var ni: int = bi - 1
-			if _ocean_dist[ni] == 255 and _ocean_mask[ni] == 0:
-				_ocean_dist[ni] = bd + 1; bdist_q[bd_w] = ni; bd_w += 1
-		if bz2 < gs:
-			var ni: int = bi + w
-			if _ocean_dist[ni] == 255 and _ocean_mask[ni] == 0:
-				_ocean_dist[ni] = bd + 1; bdist_q[bd_w] = ni; bd_w += 1
-		if bz2 > 0:
-			var ni: int = bi - w
-			if _ocean_dist[ni] == 255 and _ocean_mask[ni] == 0:
-				_ocean_dist[ni] = bd + 1; bdist_q[bd_w] = ni; bd_w += 1
-
-	# ═══ Pre-calcular shore_dist: BFS desde costa HACIA océano ═══
-	# Reutiliza ocean_mask ya calculada. El resultado se usa en coast gradient texture.
-	_shore_dist = PackedFloat32Array()
-	_shore_dist.resize(total)
-	_shore_dist.fill(9999.0)
-	var sq := PackedInt32Array()
-	sq.resize(total)
-	var sq_w: int = 0
-	var sq_r: int = 0
-	# Semillas: celdas de OCÉANO adyacentes a TIERRA
-	for idx in range(total):
-		if _ocean_mask[idx] != 1: continue
-		@warning_ignore("integer_division")
-		var sz2: int = idx / w
-		var sx2: int = idx % w
-		var near_land := false
-		if sx2 < gs and _ocean_mask[idx + 1] == 0: near_land = true
-		elif sx2 > 0 and _ocean_mask[idx - 1] == 0: near_land = true
-		elif sz2 < gs and _ocean_mask[idx + w] == 0: near_land = true
-		elif sz2 > 0 and _ocean_mask[idx - w] == 0: near_land = true
-		if near_land:
-			_shore_dist[idx] = 0.0
-			sq[sq_w] = idx; sq_w += 1
-	const MAX_SHORE_DIST: int = 120
-	while sq_r < sq_w:
-		var si: int = sq[sq_r]; sq_r += 1
-		var sd: float = _shore_dist[si]
-		if sd >= float(MAX_SHORE_DIST): continue
-		@warning_ignore("integer_division")
-		var sz3: int = si / w
-		var sx3: int = si % w
-		if sx3 < gs:
-			var ni: int = si + 1
-			if _shore_dist[ni] > 9000.0 and _ocean_mask[ni] == 1:
-				_shore_dist[ni] = sd + 1.0; sq[sq_w] = ni; sq_w += 1
-		if sx3 > 0:
-			var ni: int = si - 1
-			if _shore_dist[ni] > 9000.0 and _ocean_mask[ni] == 1:
-				_shore_dist[ni] = sd + 1.0; sq[sq_w] = ni; sq_w += 1
-		if sz3 < gs:
-			var ni: int = si + w
-			if _shore_dist[ni] > 9000.0 and _ocean_mask[ni] == 1:
-				_shore_dist[ni] = sd + 1.0; sq[sq_w] = ni; sq_w += 1
-		if sz3 > 0:
-			var ni: int = si - w
-			if _shore_dist[ni] > 9000.0 and _ocean_mask[ni] == 1:
-				_shore_dist[ni] = sd + 1.0; sq[sq_w] = ni; sq_w += 1
+	_water_classifier = WaterClassifier.new()
+	_water_classifier.classify(_heights, _hw, grid_size, sea_level, _island_gen)
 
 func _is_ocean_v(x: int, z: int) -> bool:
-	var w: int = grid_size + 1
-	if x < 0 or x >= w or z < 0 or z >= w: return true
-	var idx: int = z * w + x
-	if idx < 0 or idx >= _ocean_mask.size(): return true
-	return _ocean_mask[idx] == 1
+	return _water_classifier.is_ocean_v(x, z, grid_size)
 
 func is_lake_at(wx: float, wz: float) -> bool:
-	var gx: int = clampi(int(wx / cell_size), 0, grid_size)
-	var gz: int = clampi(int(wz / cell_size), 0, grid_size)
-	var lidx: int = gz * _hw + gx
-	if lidx < 0 or lidx >= _heights.size(): return false
-	return _heights[lidx] < sea_level and not _is_ocean_v(gx, gz)
+	return _water_classifier.is_lake_at(wx, wz, _heights, _hw, cell_size, grid_size, sea_level)
+
 
 func _build_lake() -> void:
-	var gs: int = grid_size
-	var y: float = sea_level + 0.12
-
-	var lake_cells: Dictionary = _lake_cells
-	if lake_cells.is_empty():
-		return
-
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	var indices := PackedInt32Array()
-	var up := Vector3.UP
-	var inv_gs: float = 1.0 / float(gs)
-
-	# Pre-allocate estimated size
-	var cell_count: int = lake_cells.size()
-	vertices.resize(cell_count * 4)
-	normals.resize(cell_count * 4)
-	uvs.resize(cell_count * 4)
-	indices.resize(cell_count * 6)
-	var vi: int = 0
-	var ii: int = 0
-
-	for cell_key in lake_cells:
-		var fx: float = float(cell_key.x)
-		var fz: float = float(cell_key.y)
-		vertices[vi] = Vector3(fx, y, fz)
-		vertices[vi + 1] = Vector3(fx + 1.0, y, fz)
-		vertices[vi + 2] = Vector3(fx, y, fz + 1.0)
-		vertices[vi + 3] = Vector3(fx + 1.0, y, fz + 1.0)
-		normals[vi] = up; normals[vi + 1] = up; normals[vi + 2] = up; normals[vi + 3] = up
-		uvs[vi] = Vector2(fx * inv_gs, fz * inv_gs)
-		uvs[vi + 1] = Vector2((fx + 1.0) * inv_gs, fz * inv_gs)
-		uvs[vi + 2] = Vector2(fx * inv_gs, (fz + 1.0) * inv_gs)
-		uvs[vi + 3] = Vector2((fx + 1.0) * inv_gs, (fz + 1.0) * inv_gs)
-		indices[ii] = vi; indices[ii + 1] = vi + 2; indices[ii + 2] = vi + 1
-		indices[ii + 3] = vi + 1; indices[ii + 4] = vi + 2; indices[ii + 5] = vi + 3
-		vi += 4
-		ii += 6
-
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_INDEX] = indices
-
-	var arr_mesh := ArrayMesh.new()
-	arr_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-
-	var mi := MeshInstance3D.new()
-	mi.name = "LakeWater"
-	mi.mesh = arr_mesh
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.add_to_group("lake_water")
-	if ResourceLoader.exists("res://assets/shaders/lake_water.gdshader"):
-		var mat := ShaderMaterial.new()
-		mat.shader = load("res://assets/shaders/lake_water.gdshader")
-		arr_mesh.surface_set_material(0, mat)
-	_water_node.add_child(mi)
-
+	if not _water_builder:
+		_water_builder = WaterMeshBuilder.new(self)
+	_water_builder.build_lake()
 
 func _generate_island_mask_texture() -> ImageTexture:
-	"""Genera una textura con el island_mask para el shader del océano.
-	R = island_mask (0.0 = océano puro, >0 = isla interior incluyendo lagos).
-	Esto es lo que impide que el océano se renderice sobre tierra Y lagos."""
-	var gs: int = grid_size
-	var w: int = gs + 1
-	# Resolución: 1 pixel cada 2 celdas para buena precisión en la costa
-	var hm_res: int = gs / 4
-	var img := Image.create(hm_res, hm_res, false, Image.FORMAT_RF)
-	
-	for hz in range(hm_res):
-		for hx in range(hm_res):
-			var src_x: int = clampi(hx * 4, 0, gs)
-			var src_z: int = clampi(hz * 4, 0, gs)
-			var idx: int = src_z * w + src_x
-			var mask_val: float = 0.0
-			if idx >= 0 and idx < _island_masks.size():
-				mask_val = _island_masks[idx]
-			img.set_pixel(hx, hz, Color(mask_val, 0.0, 0.0, 1.0))
-	
-	var tex := ImageTexture.create_from_image(img)
-
-	return tex
+	if not _water_builder:
+		_water_builder = WaterMeshBuilder.new(self)
+	return _water_builder._generate_island_mask_texture()
 
 func _generate_coast_gradient_texture() -> ImageTexture:
-	"""Genera textura con dirección hacia costa usando _shore_dist pre-computada."""
-	var gs: int = grid_size
-	var w: int = gs + 1
-	const MAX_COAST_DIST: int = 120
-
-	@warning_ignore("integer_division")
-	var hm_res: int = gs / 4
-	var img := Image.create(hm_res, hm_res, false, Image.FORMAT_RGBA8)
-
-	for hz in range(hm_res):
-		for hx in range(hm_res):
-			var src_x: int = clampi(hx * 4, 1, gs - 1)
-			var src_z: int = clampi(hz * 4, 1, gs - 1)
-			var idx: int = src_z * w + src_x
-			var dist_here: float = _shore_dist[idx]
-
-			if dist_here > 9000.0:
-				img.set_pixel(hx, hz, Color(0.5, 0.5, 1.0, 1.0))
-				continue
-
-			# Gradiente por diferencias centrales
-			var dr: float = _shore_dist[idx + 1]
-			var dl: float = _shore_dist[idx - 1]
-			var dd: float = _shore_dist[idx + w]
-			var du: float = _shore_dist[idx - w]
-			if dr > 9000.0: dr = dist_here
-			if dl > 9000.0: dl = dist_here
-			if dd > 9000.0: dd = dist_here
-			if du > 9000.0: du = dist_here
-
-			var gx: float = dr - dl
-			var gz: float = dd - du
-			var glen: float = sqrt(gx * gx + gz * gz)
-			if glen > 0.001:
-				gx /= glen
-				gz /= glen
-			else:
-				gx = 0.0
-				gz = 0.0
-
-			# Negar: gradiente apunta LEJOS de costa, queremos HACIA costa
-			var r_val: float = -gx * 0.5 + 0.5
-			var g_val: float = -gz * 0.5 + 0.5
-			var b_val: float = clampf(dist_here / float(MAX_COAST_DIST), 0.0, 1.0)
-			img.set_pixel(hx, hz, Color(r_val, g_val, b_val, 1.0))
-
-	var tex := ImageTexture.create_from_image(img)
-
-	return tex
+	if not _water_builder:
+		_water_builder = WaterMeshBuilder.new(self)
+	return _water_builder._generate_coast_gradient_texture()
 
 func _build_ocean() -> void:
-	var gs: int = grid_size
-	var margin: float = 300.0
-	var size: float   = float(gs) + margin * 2.0
-
-	# Use PlaneMesh instead of SurfaceTool — instant flat plane with subdivisions
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(size, size)
-	plane.subdivide_width = 80
-	plane.subdivide_depth = 80
-
-	# Generate shader textures
-	var mask_tex := _generate_island_mask_texture()
-	var coast_tex := _generate_coast_gradient_texture()
-
-	# Ensure global shader params exist (guard against WeatherSystem double-add)
-	if not RenderingServer.global_shader_parameter_get("global_wind_dir"):
-		RenderingServer.global_shader_parameter_add(
-			"global_wind_dir", RenderingServer.GLOBAL_VAR_TYPE_VEC3,
-			Vector3(0.8, 0.0, 0.6))
-	if not RenderingServer.global_shader_parameter_get("global_wind_strength"):
-		RenderingServer.global_shader_parameter_add(
-			"global_wind_strength", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.12)
-
-	var mi := MeshInstance3D.new()
-	mi.name = "OceanWater"
-	mi.mesh = plane
-	mi.position = Vector3(float(gs) * 0.5, sea_level + 0.05, float(gs) * 0.5)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.add_to_group("ocean_water")
-
-	var mat := ShaderMaterial.new()
-	var ocean_shader = load("res://assets/shaders/ocean.gdshader")
-	if ocean_shader:
-		mat.shader = ocean_shader
-	else:
-		push_error("[🪸 ERROR] Océano no cargó el archivo gdshader")
-
-	mat.set_shader_parameter("island_mask_tex", mask_tex)
-	mat.set_shader_parameter("coast_gradient_tex", coast_tex)
-	mat.set_shader_parameter("mask_world_origin", Vector2(0.0, 0.0))
-	mat.set_shader_parameter("mask_world_size", Vector2(float(gs), float(gs)))
-
-	mi.material_override = mat
-	_water_node.add_child(mi)
+	if not _water_builder:
+		_water_builder = WaterMeshBuilder.new(self)
+	_water_builder.build_ocean()
 
 
 
 func _detect_flat_cells() -> void:
-	_flat_cells.clear()
-	var gs: int = grid_size
-	var flat_threshold := 1.2
-	var min_h := sea_level + 0.3
-
-	# Solo buscar celdas planas cerca de islas (radio 250 celdas)
-	for island in _island_gen.islands:
-		var cx: int = int(island.center.x * float(gs))
-		var cz: int = int(island.center.y * float(gs))
-		var r: int = 250
-		var x0: int = maxi(0, cx - r)
-		var x1: int = mini(gs - 1, cx + r)
-		var z0: int = maxi(0, cz - r)
-		var z1: int = mini(gs - 1, cz + r)
-		for z in range(z0, z1):
-			for x in range(x0, x1):
-				var h00: float = _heights[z * _hw + x]
-				var h10: float = _heights[z * _hw + x + 1]
-				var h01: float = _heights[(z + 1) * _hw + x]
-				var h11: float = _heights[(z + 1) * _hw + x + 1]
-				var min_corner := minf(minf(h00, h10), minf(h01, h11))
-				var max_corner := maxf(maxf(h00, h10), maxf(h01, h11))
-				if min_corner > min_h and (max_corner - min_corner) < flat_threshold:
-					_flat_cells.append(Vector2i(x, z))
+	_populator.detect_flat_cells()
+	_flat_cells = _populator.flat_cells
 
 func _find_valid_camp_position() -> void:
-	var default_center := Vector3(world_size, 0, world_size)
-	if _center.distance_to(default_center) > 1.0:
-		return
-
-	var gs: int = grid_size
-	var origin_x: float = _island_gen.islands[0].center.x * float(gs)
-	var origin_z: float = _island_gen.islands[0].center.y * float(gs)
-	var search_half: float = 120.0
-
-	# RNG propio — garantiza el mismo campamento con el mismo seed
-	var rng := RandomNumberGenerator.new()
-	rng.seed = _actual_seed + 314159
-
-	var best_pos := Vector3(origin_x, 0, origin_z)
-	var best_score: float = -1.0
-
-	for _attempt in range(200):
-		var cx_w: float = origin_x + rng.randf_range(-search_half, search_half)
-		var cz_w: float = origin_z + rng.randf_range(-search_half, search_half)
-		cx_w = clampf(cx_w, 5.0, float(gs) - 5.0)
-		cz_w = clampf(cz_w, 5.0, float(gs) - 5.0)
-		var h: float = get_height(cx_w, cz_w)
-		# Solo zonas bajas — NO montañas ni playas
-		if h < sea_level + 1.0 or h > max_height * 0.25:
-			continue
-
-		# Verificar planitud — rechazar laderas
-		var max_slope: float = 0.0
-		var h_center: float = h
-		for ang_step in range(8):
-			var ang: float = ang_step * TAU / 8.0
-			for r in [5.0, 10.0, 15.0]:
-				var px: float = cx_w + cos(ang) * r
-				var pz: float = cz_w + sin(ang) * r
-				var h_sample: float = get_height(px, pz)
-				var slope: float = absf(h_sample - h_center) / r
-				max_slope = maxf(max_slope, slope)
-		# Rechazar si la pendiente es > 8% (terreno irregular)
-		if max_slope > 0.08:
-			continue
-
-		var too_close: bool = false
-		for check_r in range(3, 30, 3):
-			for ang_step in range(8):
-				var ang: float = ang_step * TAU / 8.0
-				var px: float = cx_w + cos(ang) * check_r
-				var pz: float = cz_w + sin(ang) * check_r
-				if get_height(px, pz) < sea_level:
-					if check_r < 25:
-						too_close = true
-						break
-			if too_close:
-				break
-
-		if too_close:
-			continue
-
-		var dist_center: float = Vector2(cx_w, cz_w).distance_to(Vector2(origin_x, origin_z))
-		# Score: priorizar zonas PLANAS y BAJAS, cerca del centro
-		var flatness_bonus: float = 1.0 - max_slope * 10.0 # más plano = mejor
-		var score: float = flatness_bonus + (1.0 - h / max_height) * 0.5 - dist_center / float(gs) * 0.3
-		if score > best_score:
-			best_score = score
-			best_pos = Vector3(cx_w, 0, cz_w)
-
-	_center = best_pos
+	_populator.find_valid_camp_position()
 
 func _place_berry_bushes() -> void:
-	berry_patches.clear()
-	var gs: int = grid_size
-	var bush_scene: PackedScene = null
-	if ResourceLoader.exists("res://assets/kenney/plant_bushDetailed.glb"):
-		bush_scene = load("res://assets/kenney/plant_bushDetailed.glb")
-	elif ResourceLoader.exists("res://assets/kenney/plant_bush.glb"):
-		bush_scene = load("res://assets/kenney/plant_bush.glb")
+	_populator.place_berry_bushes()
 
-	# RNG propio — siempre el mismo resultado con el mismo master_seed
-	var rng := RandomNumberGenerator.new()
-	rng.seed = _actual_seed + 888001
-
-	var target_patches: int = 2
-	var origin_x: float = _island_gen.islands[0].center.x * float(gs)
-	var origin_z: float = _island_gen.islands[0].center.y * float(gs)
-	var search_range: float = 160.0
-	
-	for _p in range(target_patches):
-		for _a in range(60):
-			var bx: float = rng.randf_range(origin_x - search_range, origin_x + search_range)
-			var bz: float = rng.randf_range(origin_z - search_range, origin_z + search_range)
-			bx = clampf(bx, 5.0, float(gs) - 5.0)
-			bz = clampf(bz, 5.0, float(gs) - 5.0)
-			var h: float = get_height(bx, bz)
-			if h < sea_level + 1.5 or h > max_height * 0.35:
-				continue
-
-			var dist_camp: float = Vector2(bx, bz).distance_to(Vector2(_center.x, _center.z))
-			if dist_camp < 20.0 or dist_camp > search_range:
-				continue
-
-			var ok: bool = true
-			for other in berry_patches:
-				if Vector2(bx, bz).distance_to(Vector2(other.center.x, other.center.z)) < 35.0:
-					ok = false
-					break
-			if not ok:
-				continue
-
-			var bushes: Array = []
-			if bush_scene:
-				for _b in range(rng.randi_range(3, 6)):
-					var bush: Node3D = bush_scene.instantiate()
-					var ox: float = rng.randf_range(-3.0, 3.0)
-					var oz: float = rng.randf_range(-3.0, 3.0)
-					var bh: float = get_height(bx + ox, bz + oz)
-					bush.position = Vector3(bx + ox, bh, bz + oz)
-					bush.rotation.y = rng.randf() * TAU
-					bush.scale = Vector3.ONE * rng.randf_range(0.8, 1.3)
-					_forest_node.add_child(bush)
-					bushes.append(bush)
-
-			berry_patches.append({
-				"center": Vector3(bx, h, bz),
-				"bushes": bushes,
-				"berries": rng.randi_range(80, 150)
-			})
-			break
 
 func _generate_minimap_image() -> void:
 	_map_helper.generate_minimap_image()
@@ -1319,8 +637,7 @@ func is_freshwater_at(x: float, z: float) -> bool:
 	"""Retorna true solo para agua dulce (lagos/ríos), NO océano."""
 	return is_lake_at(x, z)
 
-func _is_water(x: float, z: float) -> bool:
-	return is_water_at(x, z)
+
 
 func get_center() -> Vector3:
 	return _center
@@ -1395,258 +712,14 @@ func get_deer_zones() -> Array[Dictionary]:
 func get_mineral_deposits() -> Array[Dictionary]:
 	return mineral_deposits
 
-const BANDIT_CAMP_SCRIPT = preload("res://scripts/enemies/BanditCamp3D.gd")
-
 func _spawn_bandit_camps() -> void:
-	"""Instancia un BanditCamp3D en el centro de cada cayo generado."""
-	if not _island_gen or _island_gen.cay_islands.is_empty():
-		return
-
-	var gs: int = grid_size
-	var spawned: int = 0
-
-	for cay in _island_gen.cay_islands:
-		var wx: float = cay.center.x * float(gs)
-		var wz: float = cay.center.y * float(gs)
-
-		# Radio de sampling proporcional al tamaño real del cayo
-		# (hasta 25m): cubre cayos grandes cuyo centro cae en agua.
-		var cay_r_world: float = cay.get("radius", 0.15) * float(gs)
-		var sample_r: float = clampf(cay_r_world * 0.35, 8.0, 25.0)
-		var step: float = sample_r / 2.0 # 5 pasos por eje → grid 5×5 = 25 muestras
-
-		var best_h: float = -999.0
-		var best_x: float = wx
-		var best_z: float = wz
-		var dz_val: float = - sample_r
-		while dz_val <= sample_r + 0.01:
-			var dx_val: float = - sample_r
-			while dx_val <= sample_r + 0.01:
-				var sh: float = get_height(wx + dx_val, wz + dz_val)
-				if sh > best_h:
-					best_h = sh
-					best_x = wx + dx_val
-					best_z = wz + dz_val
-				dx_val += step
-			dz_val += step
-
-		# Solo spawnear si hay terreno real (no océano)
-		if best_h < sea_level + 0.2:
-	
-			continue
-
-		var camp := Node3D.new()
-		camp.set_script(BANDIT_CAMP_SCRIPT)
-		camp.set("cay_id", cay.get("id", spawned))
-		camp.set("aggression", cay.get("aggression", 0.6))
-		camp.name = "BanditCamp_%d" % cay.get("id", spawned)
-		# Asignar position ANTES de add_child → _ready() recibe posición correcta
-		camp.position = Vector3(best_x, best_h, best_z)
-		add_child(camp)
-
-		spawned += 1
-
-
+	_populator.spawn_bandit_camps()
 
 func _place_deer_zones() -> void:
-	"""Genera puntos de spawn de ciervos en zonas boscosas/pradera de cada isla."""
-	deer_zones.clear()
-	var gs: int = grid_size
-	var zones_per_island: int = 1
-
-	# RNG propio — mismo resultado siempre con el mismo master_seed
-	var rng := RandomNumberGenerator.new()
-	rng.seed = _actual_seed + 777777
-
-	for island in _island_gen.islands:
-		var origin_x: float = island.center.x * float(gs)
-		var origin_z: float = island.center.y * float(gs)
-		var search_range: float = 140.0
-
-		for _z in range(zones_per_island):
-			for _a in range(80):
-				var dx: float = rng.randf_range(origin_x - search_range, origin_x + search_range)
-				var dz: float = rng.randf_range(origin_z - search_range, origin_z + search_range)
-				dx = clampf(dx, 5.0, float(gs) - 5.0)
-				dz = clampf(dz, 5.0, float(gs) - 5.0)
-				var h: float = get_height(dx, dz)
-
-				# Solo en tierra firme, no muy alta
-				if h < sea_level + 2.0 or h > max_height * 0.30:
-					continue
-
-				# Lejos del campamento (>40u) pero no demasiado lejos
-				var dist_camp: float = Vector2(dx, dz).distance_to(Vector2(_center.x, _center.z))
-				if dist_camp < 40.0 or dist_camp > search_range:
-					continue
-
-				# Lejos de parches de bayas (>25u)
-				var too_close_berry: bool = false
-				for bp in berry_patches:
-					if Vector2(dx, dz).distance_to(Vector2(bp.center.x, bp.center.z)) < 25.0:
-						too_close_berry = true
-						break
-				if too_close_berry:
-					continue
-
-				# Lejos de otras zonas de ciervos (>60u)
-				var too_close_deer: bool = false
-				for dz_existing in deer_zones:
-					if Vector2(dx, dz).distance_to(Vector2(dz_existing.center.x, dz_existing.center.z)) < 60.0:
-						too_close_deer = true
-						break
-				if too_close_deer:
-					continue
-
-				# Verificar que haya espacio plano (8 puntos alrededor sin agua)
-				var valid_area: bool = true
-				for check_i in range(8):
-					var ang: float = check_i * TAU / 8.0
-					var cx: float = dx + cos(ang) * 12.0
-					var cz_check: float = dz + sin(ang) * 12.0
-					if is_water_at(cx, cz_check):
-						valid_area = false
-						break
-				if not valid_area:
-					continue
-
-				# Calidad basada en distancia al campamento
-				var quality: int = 1
-				if dist_camp > 80.0:
-					quality = 3
-				elif dist_camp > 55.0:
-					quality = 2
-
-				deer_zones.append({
-					"center": Vector3(dx, h, dz),
-					"quality": quality,
-					"island_id": island.get("id", 0),
-				})
-				break
-
-
+	_populator.place_deer_zones()
 
 func _place_mineral_deposits() -> void:
-	"""Genera 1 yacimiento de piedra, 1 de hierro y 1 de oro por isla.
-	Cada yacimiento tiene rocas visuales procedurales."""
-	mineral_deposits.clear()
-	var gs: int = grid_size
-
-	# Tipos: 0=stone, 1=iron, 2=gold
-	const TYPES: Array[String] = ["stone", "iron", "gold"]
-	const TYPE_COLORS: Array[Color] = [
-		Color(0.55, 0.55, 0.58), # piedra gris
-		Color(0.50, 0.32, 0.22), # hierro marrón-rojizo
-		Color(0.82, 0.72, 0.28), # oro dorado
-	]
-	const TYPE_DIST_MIN: Array[float] = [25.0, 45.0, 70.0] # piedra=cerca, oro=lejos
-	const TYPE_DIST_MAX: Array[float] = [80.0, 130.0, 160.0]
-
-	var rng := RandomNumberGenerator.new()
-	rng.seed = _actual_seed + 555333
-
-	# Ángulo base aleatorio para distribuir los 3 tipos en sectores de 120°
-	# Cada tipo se coloca en un tercio distinto de la isla → siempre lejos entre sí
-	var base_angle: float = rng.randf() * TAU
-
-	for island in _island_gen.islands:
-		var origin_x: float = island.center.x * float(gs)
-		var origin_z: float = island.center.y * float(gs)
-
-		for type_idx in range(TYPES.size()):
-			# Sector angular exclusivo: 120° por tipo
-			var sector_center: float = base_angle + type_idx * (TAU / 3.0)
-			var sector_half: float = TAU / 6.0 # ±60° de margen
-
-			var placed: bool = false
-			for _attempt in range(120):
-				# Generar posición dentro del sector angular del tipo
-				# FIX: usar origin_x/origin_z (centro de la isla) como pivot angular,
-				# no _center (campamento del jugador) — diferencia crítica con múltiples islas.
-				var angle: float = sector_center + rng.randf_range(-sector_half, sector_half)
-				var dist: float = rng.randf_range(TYPE_DIST_MIN[type_idx], TYPE_DIST_MAX[type_idx])
-				var dx: float = origin_x + cos(angle) * dist
-				var dz: float = origin_z + sin(angle) * dist
-				dx = clampf(dx, 5.0, float(gs) - 5.0)
-				dz = clampf(dz, 5.0, float(gs) - 5.0)
-				var h: float = get_height(dx, dz)
-
-				# Solo en tierra firme, elevación media-alta
-				if h < sea_level + 2.0 or h > max_height * 0.55:
-					continue
-
-				var dist_camp: float = Vector2(dx, dz).distance_to(
-					Vector2(_center.x, _center.z))
-				if dist_camp < TYPE_DIST_MIN[type_idx]:
-					continue
-
-				# Lejos de otros yacimientos (>60u)
-				var too_close: bool = false
-				for existing in mineral_deposits:
-					if Vector2(dx, dz).distance_to(
-						Vector2(existing.center.x, existing.center.z)) < 60.0:
-						too_close = true
-						break
-				if too_close:
-					continue
-
-				# Verificar que no haya agua alrededor
-				var valid_area: bool = true
-				for check_i in range(6):
-					var ang: float = check_i * TAU / 6.0
-					if is_water_at(dx + cos(ang) * 8.0, dz + sin(ang) * 8.0):
-						valid_area = false
-						break
-				if not valid_area:
-					continue
-
-				# Calidad basada en distancia al campamento
-				var quality: int = 1
-				if dist_camp > 100.0:
-					quality = 3
-				elif dist_camp > 60.0:
-					quality = 2
-
-				# ── Crear rocas visuales procedurales ──
-				var rock_nodes: Array = []
-				var num_rocks: int = rng.randi_range(3, 6)
-				for _r in range(num_rocks):
-					var rock := MeshInstance3D.new()
-					var mesh := BoxMesh.new()
-					var sx: float = rng.randf_range(0.4, 1.2)
-					var sy: float = rng.randf_range(0.3, 0.8)
-					var sz: float = rng.randf_range(0.4, 1.0)
-					mesh.size = Vector3(sx, sy, sz)
-					rock.mesh = mesh
-					var mat := StandardMaterial3D.new()
-					var base_c: Color = TYPE_COLORS[type_idx]
-					mat.albedo_color = base_c.darkened(rng.randf_range(-0.1, 0.15))
-					mat.roughness = 0.9
-					rock.material_override = mat
-					rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-					var ox: float = rng.randf_range(-3.0, 3.0)
-					var oz: float = rng.randf_range(-3.0, 3.0)
-					var rh: float = get_height(dx + ox, dz + oz)
-					rock.position = Vector3(dx + ox, rh + sy * 0.3, dz + oz)
-					rock.rotation.y = rng.randf() * TAU
-					rock.rotation.x = rng.randf_range(-0.15, 0.15)
-					_forest_node.add_child(rock)
-					rock_nodes.append(rock)
-
-				mineral_deposits.append({
-					"center": Vector3(dx, h, dz),
-					"mineral_type": type_idx, # 0=stone, 1=iron, 2=gold
-					"quality": quality,
-					"island_id": island.get("id", 0),
-					"rocks": rock_nodes,
-				})
-				placed = true
-				break
-
-			if not placed and OS.is_debug_build():
-				push_warning("[World] ⚠️ No se pudo colocar yacimiento de %s en isla %d" % [
-					TYPES[type_idx], island.get("id", 0)])
-
+	_populator.place_mineral_deposits()
 
 
 func world_to_cell(world_pos: Vector3) -> Vector2i:

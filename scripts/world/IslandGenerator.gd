@@ -99,16 +99,8 @@ func get_biome_at(nx: float, nz: float) -> String:
 	if id < 0 or id >= islands.size(): return "ocean"
 	return islands[id].get("biome", "temperate")
 
-## Devuelve el centro en coordenadas normalizadas de la isla del jugador (id=0).
-func get_player_island_center() -> Vector2:
-	if islands.is_empty(): return Vector2(0.5, 0.65)
-	return islands[0].center
 
-## Devuelve el centro de una isla en coordenadas de mundo (requiere grid_size).
-func get_world_center(island_id: int, grid_size: int) -> Vector3:
-	if island_id < 0 or island_id >= islands.size(): return Vector3.ZERO
-	var c: Vector2 = islands[island_id].center
-	return Vector3(c.x * float(grid_size), 0.0, c.y * float(grid_size))
+
 
 ## Genera 4-6 cayos/micro-islas alrededor de la isla del jugador (id=0).
 ## Debe llamarse DESPUÉS de generate().
@@ -197,11 +189,3 @@ func get_cay_world_positions(grid_size: int) -> Array[Vector3]:
 		result.append(Vector3(c.x * float(grid_size), 0.0, c.y * float(grid_size)))
 	return result
 
-## Distancia al centro de isla más cercana (normalizada, 0=en el centro).
-func get_nearest_island_center_dist(nx: float, nz: float) -> float:
-	var min_dist := 999.0
-	for island in islands:
-		min_dist = minf(min_dist, Vector2(nx, nz).distance_to(island.center))
-	## × 2.0: la distancia entre centros de islas en espacio normalizado ronda 0.0–0.5,
-	## el factor lleva el resultado al rango 0.0–1.0 para simplificar comparaciones externas.
-	return min_dist * 2.0

@@ -31,6 +31,8 @@ var _target_intensity: float = 0.0
 var _target_snow_intensity: float = 0.0
 var _rain_start_hour: float = -1.0
 var _rain_end_hour: float = -1.0
+var _snow_start_hour: float = -1.0
+var _snow_end_hour: float = -1.0
 var _today_can_rain: bool = false
 var _today_can_snow: bool = false
 var _current_day: int = -1
@@ -119,7 +121,7 @@ func _process(delta: float) -> void:
 	if not is_snowing and not snow_fading:
 		if _today_can_snow and Engine.get_frames_drawn() % 30 == 0:
 			var h: float = _gm.get_precise_hour()
-			if h >= _rain_start_hour and h < _rain_end_hour:
+			if h >= _snow_start_hour and h < _snow_end_hour:
 				_start_snow()
 	else:
 		_follow_camera()
@@ -131,7 +133,7 @@ func _process(delta: float) -> void:
 			_apply_snow_intensity(_snow_intensity)
 		if _today_can_snow and Engine.get_frames_drawn() % 30 == 0:
 			var h: float = _gm.get_precise_hour()
-			var should_snow: bool = h >= _rain_start_hour and h < _rain_end_hour
+			var should_snow: bool = h >= _snow_start_hour and h < _snow_end_hour
 			if not should_snow and is_snowing:
 				_stop_snow()
 
@@ -163,15 +165,15 @@ func _plan_rain_for_day(day: int) -> void:
 		if _today_can_snow:
 			var start_hash: int = hash(world_seed * 17 + day * 13)
 			var start_idx: int = abs(start_hash) % RAIN_START_HOURS.size()
-			_rain_start_hour = RAIN_START_HOURS[start_idx]
+			_snow_start_hour = RAIN_START_HOURS[start_idx]
 			var dur_hash: int = hash(world_seed * 43 + day * 11)
 			var dur_frac: float = float(abs(dur_hash) % 100) / 100.0
 			var duration: float = 3.0 + dur_frac * 6.0
-			_rain_end_hour = minf(_rain_start_hour + duration, 23.5)
+			_snow_end_hour = minf(_snow_start_hour + duration, 23.5)
 			
 		else:
-			_rain_start_hour = -1.0
-			_rain_end_hour = -1.0
+			_snow_start_hour = -1.0
+			_snow_end_hour = -1.0
 			if is_snowing: _stop_snow()
 	else:
 		var rain_chance: float = RAIN_CHANCE_PER_SEASON.get(season, 0.3)
@@ -281,21 +283,16 @@ func _follow_camera() -> void:
 	global_position = Vector3(cam_pos.x, RAIN_HEIGHT, cam_pos.z)
 
 func _init_wind() -> void:
-	## Registrar los global shader parameters e inicializarlos con valores base.
-	## Godot 4 requiere que los parámetros globales existan antes de que cualquier shader los lea.
-	## Si no se registran desde código, hay que crearlos en Project Settings > Shader Globals.
-	## Hacerlo desde código en _ready() evita depender de configuración manual del proyecto.
+	## Inicializar dirección de viento aleatoria y actualizar los global shader parameters.
+	## Los parámetros están pre-registrados en project.godot [shader_globals].
 	var rng := RandomNumberGenerator.new()
 	rng.seed = randi()
 	var angle: float = rng.randf() * TAU
 	_wind_dir = Vector3(cos(angle), 0.0, sin(angle)).normalized()
 
-	# Registrar parámetros globales de shader (safe en runtime y en editor)
-	# global_shader_parameter_add es idempotente: si ya existe, no hace nada.
-	RenderingServer.global_shader_parameter_add("global_wind_strength", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, WIND_BASE_STRENGTH)
+	# Los parámetros globales de shader están definidos en project.godot [shader_globals].
+	# Aquí solo actualizamos sus valores con la dirección de viento aleatoria.
 	RenderingServer.global_shader_parameter_set("global_wind_strength", WIND_BASE_STRENGTH)
-
-	RenderingServer.global_shader_parameter_add("global_wind_dir", RenderingServer.GLOBAL_VAR_TYPE_VEC3, _wind_dir)
 	RenderingServer.global_shader_parameter_set("global_wind_dir", _wind_dir)
 
 func _create_rain_particles() -> void:
@@ -532,6 +529,8 @@ func serialize() -> Dictionary:
 		"today_can_snow": _today_can_snow,
 		"rain_start_hour": _rain_start_hour,
 		"rain_end_hour": _rain_end_hour,
+		"snow_start_hour": _snow_start_hour,
+		"snow_end_hour": _snow_end_hour,
 		"current_day": _current_day,
 	}
 
@@ -540,6 +539,8 @@ func deserialize(data: Dictionary) -> void:
 	_today_can_snow = data.get("today_can_snow", false)
 	_rain_start_hour = data.get("rain_start_hour", -1.0)
 	_rain_end_hour = data.get("rain_end_hour", -1.0)
+	_snow_start_hour = data.get("snow_start_hour", -1.0)
+	_snow_end_hour = data.get("snow_end_hour", -1.0)
 	_current_day = data.get("current_day", -1)
 	
 	var was_raining: bool = data.get("is_raining", false)
