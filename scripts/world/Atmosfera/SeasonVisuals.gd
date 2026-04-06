@@ -111,8 +111,7 @@ func _ready() -> void:
 		_apply_season_instant(_current_season)
 
 
-	if OS.is_debug_build():
-		print("[SeasonVisuals] 🌿 Sistema visual de estaciones activado")
+
 
 func _process(delta: float) -> void:
 	if not _gm or _gm.game_speed <= 0.0: return

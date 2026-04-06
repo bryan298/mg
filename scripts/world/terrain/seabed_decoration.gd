@@ -66,7 +66,8 @@ var _gen_thread: Thread = null
 var _gen_pending: Dictionary = {}
 var _gen_ready: Array[int] = []
 var _gen_mutex: Mutex = Mutex.new()
-var _heightmap_ref: Array = []
+var _heightmap_ref: PackedFloat32Array = PackedFloat32Array()
+var _hw_cache: int = 0
 var _grid_size_cache: int = 0
 var _cell_size_cache: float = 1.0
 var _sea_level_cache: float = 0.0
@@ -156,6 +157,7 @@ func _initialize() -> void:
 	_rng.seed = _base_seed
 
 	_heightmap_ref = _terrain._heights
+	_hw_cache = _terrain._hw
 	_grid_size_cache = _terrain.grid_size
 	_cell_size_cache = _terrain.cell_size
 	_sea_level_cache = _terrain.sea_level
@@ -166,8 +168,7 @@ func _initialize() -> void:
 	_load_island_visuals(0)
 	_spawned = true
 
-	if OS.is_debug_build():
-		print("[🪸 Seabed] Arrecife inicializado — sea_level=%.1f" % _sea_level_cache)
+
 
 # ══════════════════════════════════════════════════════════════════
 #  Procedural Mesh Generation — Orgánico y espectacular
@@ -371,10 +372,10 @@ func _exit_tree() -> void:
 # ══════════════════════════════════════════════════════════════════
 
 func _get_h(x: int, z: int) -> float:
-	if z < 0 or z >= _heightmap_ref.size(): return -20.0
-	var row: Array = _heightmap_ref[z]
-	if x < 0 or x >= row.size(): return -20.0
-	return row[x]
+	if _hw_cache <= 0: return -20.0
+	var idx: int = z * _hw_cache + x
+	if idx < 0 or idx >= _heightmap_ref.size(): return -20.0
+	return _heightmap_ref[idx]
 
 # ══════════════════════════════════════════════════════════════════
 #  Data Generation — Con clustering natural
@@ -431,10 +432,7 @@ func _thread_generate(island_id: int) -> void:
 	_gen_pending.erase(island_id)
 	_gen_ready.append(island_id)
 	_gen_mutex.unlock()
-	if OS.is_debug_build():
-		print("[🪸 Seabed] Isla %d: %d corales, %d rocas, %d algas, %d estrellas, %d erizos, %d conchas" % [
-			island_id, data["corals"].size(), data["rocks"].size(), data["seaweed"].size(),
-			data["starfish"].size(), data["urchins"].size(), data["shells"].size()])
+
 
 func _find_shelf_cells(island_id: int) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []

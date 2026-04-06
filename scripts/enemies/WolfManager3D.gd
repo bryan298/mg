@@ -63,7 +63,6 @@ func _ready() -> void:
 
 func _create_dens() -> void:
 	if OS.is_debug_build():
-		print("[Lobos] 🐺 DESACTIVADOS para testing")
 		return
 	
 	var bm = _bm

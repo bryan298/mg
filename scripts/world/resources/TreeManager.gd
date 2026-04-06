@@ -70,8 +70,7 @@ func initialize() -> void:
 							break
 					if has_mm:
 						found = true
-						if OS.is_debug_build():
-							print("[Árboles] ✅ TreeDecoration listo (frame %d)" % _i)
+
 						break
 			# También verificar Forest
 			var forest = _world.get_node_or_null("Forest")
@@ -81,12 +80,11 @@ func initialize() -> void:
 						found = true
 						break
 				if found:
-					if OS.is_debug_build():
-						print("[Árboles] ✅ Forest listo (frame %d)" % _i)
+
 					break
 		
-		if not found and OS.is_debug_build():
-			print("[Árboles] ⚠️ Timeout esperando MultiMeshes (%d frames)" % max_wait)
+		if not found:
+			pass
 		_initialize_tree_data()
 
 func _load_stump_assets() -> void:
@@ -111,8 +109,7 @@ func _initialize_tree_data() -> void:
 			_find_multimeshes_recursive(tree_dec, multimeshes)
 			
 	if multimeshes.is_empty():
-		if OS.is_debug_build():
-			print("[Árboles] ⚠️ No se encontró Forest ni TreeDecoration con MultiMeshes")
+
 		return
 	
 	for child in multimeshes:
@@ -152,17 +149,7 @@ func _initialize_tree_data() -> void:
 			
 	_rebuild_tree_grid()
 	
-	if OS.is_debug_build():
-		var oaks: int = 0
-		var pines: int = 0
-		var birch: int = 0
-		for t in trees:
-			match t.wood_type:
-				WoodType.OAK: oaks += 1
-				WoodType.PINE: pines += 1
-				WoodType.BIRCH: birch += 1
-		print("[Árboles] 🌳 Total: %d (Roble:%d Pino:%d Abedul:%d) Grid: %d celdas" % [
-			trees.size(), oaks, pines, birch, _tree_grid.size()])
+
 
 func _find_multimeshes_recursive(node: Node, result: Array[Node]) -> void:
 	if node is MultiMeshInstance3D and node.multimesh:

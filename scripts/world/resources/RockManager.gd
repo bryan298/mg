@@ -114,15 +114,7 @@ func _build_deposits_from_world() -> void:
 
 	_create_markers()
 
-	if OS.is_debug_build():
-		var stone_n: int = 0; var iron_n: int = 0; var gold_n: int = 0
-		for d in deposits:
-			match d.mineral_type:
-				MineralType.STONE: stone_n += 1
-				MineralType.IRON: iron_n += 1
-				MineralType.GOLD: gold_n += 1
-		print("[RockMgr] ⛏️ %d depósitos — 🪨%d ⚙️%d ✨%d" % [
-			deposits.size(), stone_n, iron_n, gold_n])
+
 
 # ── Marcadores 3D ──
 
@@ -308,6 +300,4 @@ func deserialize(data: Array) -> void:
 
 	_create_markers()
 
-	if OS.is_debug_build():
-		var active: int = get_active_deposits()
-		print("[RockMgr] 💾 %d depósitos cargados (%d activos)" % [deposits.size(), active])
+

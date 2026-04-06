@@ -204,8 +204,7 @@ func _ready() -> void:
 		_gm.connect("hour_changed", _on_hour_changed)
 		_update_cycle(_gm.hour)
 
-	if OS.is_debug_build():
-		print("[DayNight] ☀️ Ciclo día/noche cinematográfico activado")
+
 
 func _process(_delta: float) -> void:
 	if not _gm: return

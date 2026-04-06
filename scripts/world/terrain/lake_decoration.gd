@@ -43,7 +43,8 @@ var _gen_thread: Thread = null
 var _gen_pending: Dictionary = {}
 var _gen_ready: Array[int] = []
 var _gen_mutex: Mutex = Mutex.new()
-var _heightmap_ref: Array = []
+var _heightmap_ref: PackedFloat32Array = PackedFloat32Array()
+var _hw_cache: int = 0
 var _grid_size_cache: int = 0
 var _cell_size_cache: float = 1.0
 var _sea_level_cache: float = 0.0
@@ -97,6 +98,7 @@ func _initialize() -> void:
 
 	# Solo isla del jugador al inicio
 	_heightmap_ref = _terrain._heights
+	_hw_cache = _terrain._hw
 	_grid_size_cache = _terrain.grid_size
 	_cell_size_cache = _terrain.cell_size
 	_sea_level_cache = _terrain.sea_level
@@ -124,10 +126,10 @@ func _exit_tree() -> void:
 		_gen_thread.wait_to_finish()
 
 func _get_h(x: int, z: int) -> float:
-	if z < 0 or z >= _heightmap_ref.size(): return -10.0
-	var row: Array = _heightmap_ref[z]
-	if x < 0 or x >= row.size(): return -10.0
-	return row[x]
+	if _hw_cache <= 0: return -10.0
+	var idx: int = z * _hw_cache + x
+	if idx < 0 or idx >= _heightmap_ref.size(): return -10.0
+	return _heightmap_ref[idx]
 
 func _generate_island_data_sync(island_id: int) -> void:
 	var island_gen = _terrain.get("_island_gen")
@@ -184,8 +186,7 @@ func _thread_generate(island_id: int) -> void:
 	_gen_pending.erase(island_id)
 	_gen_ready.append(island_id)
 	_gen_mutex.unlock()
-	if OS.is_debug_build():
-		print("[Lake] 💧 Isla %d: orillas listas (thread)" % island_id)
+
 
 func _find_shore_cells_pure(cx_grid: int, cz_grid: int) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []

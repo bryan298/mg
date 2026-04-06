@@ -60,7 +60,8 @@ var _gen_thread: Thread = null
 var _gen_pending: Dictionary = {}   # island_id -> true (queued)
 var _gen_ready: Array[int] = []     # islands with data ready for visual creation
 var _gen_mutex: Mutex = Mutex.new()
-var _heightmap_ref: Array = []      # read-only ref to heightmap for thread safety
+var _heightmap_ref: PackedFloat32Array = PackedFloat32Array()  # read-only ref to heightmap for thread safety
+var _hw_cache: int = 0  # stride for flat buffer
 var _grid_size_cache: int = 0
 var _cell_size_cache: float = 1.0
 var _sea_level_cache: float = 0.0
@@ -125,6 +126,7 @@ func _initialize() -> void:
 
 	# Cache terrain data for thread-safe access
 	_heightmap_ref = _terrain._heights
+	_hw_cache = _terrain._hw
 	_grid_size_cache = _terrain.grid_size
 	_cell_size_cache = _terrain.cell_size
 	_sea_level_cache = _terrain.sea_level
@@ -198,9 +200,7 @@ func _generate_island_data_sync(island_id: int) -> void:
 		positions.append_array(groves)
 
 	_island_tree_data[island_id] = positions
-	if OS.is_debug_build():
-		var tag: String = "🪸 cayo" if _cay_data.has(island_id) else "🌲 isla"
-		print("[Trees] %s Isla %d: %d árboles (sync)" % [tag, island_id, positions.size()])
+
 
 func _request_island_generation(island_id: int) -> void:
 	"""Queue an island for background thread generation."""
@@ -240,9 +240,7 @@ func _thread_generate(island_id: int) -> void:
 	_gen_ready.append(island_id)
 	_gen_mutex.unlock()
 
-	if OS.is_debug_build():
-		var tag: String = "🪸 cayo" if _cay_data.has(island_id) else "🌲 isla"
-		print("[Trees] %s Isla %d: %d árboles (thread)" % [tag, island_id, positions.size()])
+
 
 func _get_island_center_threadsafe(island_id: int) -> Vector2:
 	var island_gen = _terrain.get("_island_gen")
@@ -260,10 +258,10 @@ func _get_island_center_threadsafe(island_id: int) -> Vector2:
 
 func _get_h(x: int, z: int) -> float:
 	"""Thread-safe heightmap read."""
-	if z < 0 or z >= _heightmap_ref.size(): return -10.0
-	var row: Array = _heightmap_ref[z]
-	if x < 0 or x >= row.size(): return -10.0
-	return row[x]
+	if _hw_cache <= 0: return -10.0
+	var idx: int = z * _hw_cache + x
+	if idx < 0 or idx >= _heightmap_ref.size(): return -10.0
+	return _heightmap_ref[idx]
 
 func _generate_cay_trees_pure(island_seed: int, island_center: Vector2, radius_cells: int) -> Array[Dictionary]:
 	"""Genera un puñado de árboles proporcional al tamaño real del cayo.
@@ -607,8 +605,7 @@ func _load_island_visuals(island_id: int) -> void:
 	_island_visuals[island_id] = valid
 	_loaded_islands[island_id] = true
 
-	if OS.is_debug_build():
-		print("[Trees] 🌲 Isla %d: visuales cargados (%d)" % [island_id, positions.size()])
+
 
 func _unload_island_visuals(island_id: int) -> void:
 	if not _island_visuals.has(island_id):

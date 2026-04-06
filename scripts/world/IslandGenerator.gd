@@ -66,8 +66,6 @@ func generate(seed_val: int, count: int = ISLAND_COUNT) -> void:
 	all_land.clear()
 	all_land.append_array(islands)
 
-	if OS.is_debug_build():
-		print("[IslandGen] 🏝️ %d isla(s) principal(es) generada(s)" % islands.size())
 
 ## Devuelve la máscara de isla combinada para un punto normalizado (nx, nz).
 ## coast_noise_a/b se usan para hacer los bordes orgánicos.
@@ -126,12 +124,7 @@ func generate_cays(seed_val: int, count: int = -1, min_dist: float = 0.40, max_d
 	# Centro de la isla del jugador (normalizado)
 	var player_center: Vector2 = islands[0].center if not islands.is_empty() else Vector2(0.5, 0.5)
 
-	if OS.is_debug_build():
-		print("═══════════════════════════════════════")
-		print("  🌊 GENERANDO CAYOS / MICRO-ISLAS")
-		print("  Centro jugador (norm): (%.3f, %.3f)" % [player_center.x, player_center.y])
-		print("  Cantidad a generar: %d" % actual_count)
-		print("═══════════════════════════════════════")
+
 
 	var base_angle_step: float = TAU / float(actual_count)
 	var next_id: int = islands.size()
@@ -188,28 +181,13 @@ func generate_cays(seed_val: int, count: int = -1, min_dist: float = 0.40, max_d
 		# ❌ NO se agrega a islands[] — los cayos son ciudádanos de segunda clase en el ecosistema
 		#    Solo el heightmap los necesita (via all_land)
 
-		if OS.is_debug_build():
-			var dist_from_player_norm: float = Vector2(cay_center).distance_to(player_center)
-			var aggr_str: String = "baja" if cay.aggression < 0.5 else ("media" if cay.aggression < 0.75 else "alta")
-			print(
-				"  🪸 Cayo #%d → pos_norm=(%.3f, %.3f) | dist_norm=%.3f | radio=%.3f | agresión=%s (%.2f)" % [
-					i + 1,
-					cay_center.x, cay_center.y,
-					dist_from_player_norm,
-					cay_radius,
-					aggr_str,
-					cay.aggression,
-				]
-			)
 
-	if OS.is_debug_build():
-		print("  ✅ Total islas en escena: %d principal(es) + %d cayos" % [islands.size(), cay_islands.size()])
-		print("═══════════════════════════════════════")
 
 	# Actualizar all_land para que el heightmap incluya los cayos
 	all_land.clear()
 	all_land.append_array(islands)
 	all_land.append_array(cay_islands)
+
 
 ## Devuelve las posiciones de cayos en coordenadas de mundo dado el grid_size.
 func get_cay_world_positions(grid_size: int) -> Array[Vector3]:

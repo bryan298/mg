@@ -118,8 +118,7 @@ func _initialize_patches() -> void:
 			1: _q1 += 1
 			2: _q2 += 1
 			3: _q3 += 1
-	if OS.is_debug_build():
-		print("[Clima] 🌸 Estación: %s" % SEASON_NAMES[current_season])
+
 
 func _create_berry_visuals(patch_idx: int) -> void:
 	"""Crear esferitas moradas dentro de cada arbusto del parche."""

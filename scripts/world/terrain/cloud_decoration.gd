@@ -68,8 +68,7 @@ func initialize(world: Node3D = null) -> void:
 	_create_shared_resources()
 	_generate_clouds()
 
-	if OS.is_debug_build():
-		print("[☁️ Nubes] %d nubes generadas usando MultiMesh" % _clouds.size())
+
 
 func _create_shared_resources() -> void:
 	_cloud_material = StandardMaterial3D.new()

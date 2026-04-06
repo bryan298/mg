@@ -223,8 +223,7 @@ func _update_performance_mode() -> void:
 		var gm_ref = _gm
 		if gm_ref:
 			gm_ref.game_notification.emit( "⚡ Modo rendimiento (FPS: %d)" % int(_fps_average), "warning")
-		if OS.is_debug_build():
-			print("[Performance] ⚡ Emergencia ON — FPS: %.0f" % _fps_average)
+
 	
 	elif _fps_average > FPS_RECOVER_THRESHOLD and _performance_mode:
 		_performance_mode = false

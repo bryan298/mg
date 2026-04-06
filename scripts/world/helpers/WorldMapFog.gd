@@ -25,8 +25,7 @@ func generate_minimap_image() -> void:
 					if fv > 0.1:
 						color = color.darkened(clampf((fv - 0.1) * 0.4, 0.0, 0.15))
 			w.minimap_image.set_pixel(px, pz, color)
-		if px % 50 == 0:
-			await w.get_tree().process_frame
+
 	
 	var cx: int = int(w._center.x / ws * w.MINIMAP_RES)
 	var cz: int = int(w._center.z / ws * w.MINIMAP_RES)

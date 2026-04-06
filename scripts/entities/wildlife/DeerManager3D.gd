@@ -119,8 +119,7 @@ func _initialize_zones() -> void:
 
 	_create_deer_markers()
 
-	if OS.is_debug_build():
-		print("[Ciervos] 🦌 %d zonas, %d ciervos spawneados" % [_zones.size(), deer.size()])
+
 
 # ══════════════════════════════════════════════════════════════════
 # SPAWN

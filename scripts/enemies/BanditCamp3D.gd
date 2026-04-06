@@ -55,9 +55,7 @@ func _ready() -> void:
 	_scan_timer = randf_range(0.0, 2.0)
 	_find_references()
 	_build_visual()
-	if OS.is_debug_build():
-		print("[BanditCamp] 🏴 Campamento #%d spawneado en %s | agr=%.0f%%" % [
-			cay_id, global_position, aggression * 100.0])
+
 
 func _find_references() -> void:
 	var svc := get_node_or_null("/root/Services")
@@ -170,9 +168,7 @@ func _shoot_at(target: Node3D) -> void:
 		ArrowShooter.shoot(_post_node, target, arrow_damage * aggression, self)
 	# else: flecha fallada — no dispara nada (simplificado)
 
-	if OS.is_debug_build():
-		print("[BanditCamp] 🏹 Cayo %d → disparo a %s (dist=%.0fm, hit=%.0f%%)" % [
-			cay_id, target.name, dist, hit_chance * 100.0])
+
 
 # ── Residentes ────────────────────────────────────────────────────────────────
 
@@ -191,9 +187,7 @@ func take_damage(damage: float, _attacker: Node = null) -> void:
 	"""El campamento puede recibir daño del jugador para destruirlo."""
 	if not is_active: return
 	health -= damage
-	if OS.is_debug_build():
-		print("[BanditCamp] 💥 Cayo %d recibe %.0f daño → salud: %.0f/%.0f" % [
-			cay_id, damage, health, max_health])
+
 	if health <= 0.0:
 		_destroy()
 

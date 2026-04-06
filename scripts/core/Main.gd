@@ -44,8 +44,7 @@ func _ready() -> void:
 	var farm_mgr = get_node_or_null("FarmManager")
 	if farm_mgr and farm_mgr.has_method("initialize"):
 		farm_mgr.initialize()
-	if OS.is_debug_build():
-		print("[PERF] 📦 Managers (berry/deer/rock/farm): %d ms" % (Time.get_ticks_msec() - _t_mgrs))
+	print("[PERF] Managers (berry/deer/rock/farm): %d ms" % (Time.get_ticks_msec() - _t_mgrs))
 	
 	var _t_weather := Time.get_ticks_msec()
 	var weather = get_node_or_null("WeatherSystem")
@@ -56,9 +55,7 @@ func _ready() -> void:
 			weather.set_script(WeatherScript)
 			weather.name = "WeatherSystem"
 			add_child(weather)
-	if OS.is_debug_build():
-		print("[PERF] 🌤️ WeatherSystem: %d ms" % (Time.get_ticks_msec() - _t_weather))
-	
+	print("[PERF] WeatherSystem: %d ms" % (Time.get_ticks_msec() - _t_weather))
 
 	var _t_season := Time.get_ticks_msec()
 	var season_vis = get_node_or_null("SeasonVisuals")
@@ -71,8 +68,7 @@ func _ready() -> void:
 			add_child(season_vis)
 		else:
 			push_error("Main.gd: no se pudo cargar SeasonVisuals.gd")
-	if OS.is_debug_build():
-		print("[PERF] 🌿 SeasonVisuals: %d ms" % (Time.get_ticks_msec() - _t_season))
+	print("[PERF] SeasonVisuals: %d ms" % (Time.get_ticks_msec() - _t_season))
 	
 	var bm = get_node_or_null("BuildingManager")
 	
@@ -96,8 +92,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 		_spawn_starting_piles()
 		_reset_global_resources()
-		if OS.is_debug_build():
-			print("[PERF] 🏘️ Village + Pilas: %d ms" % (Time.get_ticks_msec() - _t_village))
+		print("[PERF] Village + Pilas: %d ms" % (Time.get_ticks_msec() - _t_village))
 	
 	var _t_nav := Time.get_ticks_msec()
 	var nav_gen = get_node_or_null("NavMeshGenerator")
@@ -110,10 +105,7 @@ func _ready() -> void:
 			add_child(nav_gen)
 	if nav_gen and nav_gen.has_method("initialize"):
 		await nav_gen.initialize()
-	if OS.is_debug_build():
-		print("[PERF] 🧭 NavMeshGenerator: %d ms" % (Time.get_ticks_msec() - _t_nav))
-
-
+	print("[PERF] NavMesh: %d ms" % (Time.get_ticks_msec() - _t_nav))
 
 	var ui_theme = get_node_or_null("/root/UITheme")
 	if ui_theme and ui_theme.theme:
@@ -149,21 +141,20 @@ func _ready() -> void:
 	var cloud_dec = get_node_or_null("CloudDecoration")
 	if cloud_dec and cloud_dec.has_method("initialize"):
 		cloud_dec.initialize(world_generator)
-	if OS.is_debug_build():
-		print("[PERF] ☁️ Nubes: %d ms" % (Time.get_ticks_msec() - _t_clouds))
-
+	print("[PERF] Clouds: %d ms" % (Time.get_ticks_msec() - _t_clouds))
 	
 	if world_generator and world_generator.has_method("generate_deferred_flora"):
 		world_generator.generate_deferred_flora()
 	
 	# TreeManager DEBE inicializarse DESPUÉS de que TreeDecoration cree los MultiMeshes
+	var _t_tm := Time.get_ticks_msec()
 	var tm = get_node_or_null("TreeManager")
 	if tm and tm.has_method("initialize"):
 		tm.initialize()
+	print("[PERF] TreeManager: %d ms" % (Time.get_ticks_msec() - _t_tm))
 
-	print("═══════════════════════════════════════")
-	print("  ⏱️ TOTAL ARRANQUE REAL: %.1f segundos" % (float(Time.get_ticks_msec() - _main_start) / 1000.0))
-	print("═══════════════════════════════════════")
+	print("[PERF] ══ TOTAL Main._ready(): %d ms ══" % (Time.get_ticks_msec() - _main_start))
+
 
 
 
