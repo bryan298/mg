@@ -70,9 +70,12 @@ var _relief_scale_cache: float = 1.0
 var _base_seed_cache: int = 0
 
 func _ready() -> void:
-	await get_tree().process_frame
-	await get_tree().process_frame
-	await get_tree().process_frame
+	# Esperar a que el WorldGenerator termine la generación en su Thread
+	var wg = get_node_or_null(terrain_path)
+	if wg and wg.has_signal("generation_complete"):
+		if wg._heights.is_empty():
+			await wg.generation_complete
+	# Un frame extra para que los nodos de SceneTree estén listos
 	await get_tree().process_frame
 	_initialize()
 

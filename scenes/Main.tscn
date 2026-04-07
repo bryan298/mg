@@ -29,6 +29,8 @@
 [ext_resource type="Script" path="res://scripts/world/terrain/cloud_decoration.gd" id="25_clouds"]
 [ext_resource type="Script" path="res://scripts/world/terrain/grass_decoration.gd" id="26_grass"]
 [ext_resource type="Script" path="res://scripts/core/LordMode.gd" id="27_lord"]
+[ext_resource type="Script" path="res://scripts/world/terrain/mountain_decoration.gd" id="29_mountain_dec"]
+[ext_resource type="Script" path="res://scripts/world/terrain/wind_streaks.gd" id="30_wind_streaks"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_1"]
 sky_top_color = Color(0.18, 0.52, 0.90, 1)
@@ -202,6 +204,13 @@ script = ExtResource("20_bandits")
 
 [node name="CloudDecoration" type="Node3D" parent="."]
 script = ExtResource("25_clouds")
+
+[node name="MountainDecoration" type="Node3D" parent="."]
+script = ExtResource("29_mountain_dec")
+terrain_path = NodePath("../WorldGenerator")
+
+[node name="WindStreaks" type="Node3D" parent="."]
+script = ExtResource("30_wind_streaks")
 
 [node name="LordMode" type="Node3D" parent="."]
 script = ExtResource("27_lord")

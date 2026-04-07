@@ -129,10 +129,11 @@ const SHELL_COLORS := [
 # ══════════════════════════════════════════════════════════════════
 
 func _ready() -> void:
-	await get_tree().process_frame
-	await get_tree().process_frame
-	await get_tree().process_frame
-	await get_tree().process_frame
+	# Esperar a que el WorldGenerator termine la generación en su Thread
+	var wg = get_node_or_null(terrain_path)
+	if wg and wg.has_signal("generation_complete"):
+		if wg._heights.is_empty():
+			await wg.generation_complete
 	await get_tree().process_frame
 	_initialize()
 
