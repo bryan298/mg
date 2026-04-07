@@ -84,8 +84,8 @@ func build_ocean() -> void:
 
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(size, size)
-	plane.subdivide_width = 80
-	plane.subdivide_depth = 80
+	plane.subdivide_width = 150
+	plane.subdivide_depth = 150
 
 	var mask_tex := _generate_island_mask_texture()
 	var coast_tex := _generate_coast_gradient_texture()
