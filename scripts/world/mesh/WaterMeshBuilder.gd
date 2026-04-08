@@ -84,8 +84,8 @@ func build_ocean() -> void:
 
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(size, size)
-	plane.subdivide_width = 150
-	plane.subdivide_depth = 150
+	plane.subdivide_width = 200
+	plane.subdivide_depth = 200
 
 	var mask_tex := _generate_island_mask_texture()
 	var coast_tex := _generate_coast_gradient_texture()
@@ -108,6 +108,8 @@ func build_ocean() -> void:
 	mat.set_shader_parameter("coast_gradient_tex", coast_tex)
 	mat.set_shader_parameter("mask_world_origin", Vector2(0.0, 0.0))
 	mat.set_shader_parameter("mask_world_size", Vector2(float(gs), float(gs)))
+	mat.set_shader_parameter("noise_tex", _generate_noise_texture())
+	mat.set_shader_parameter("heightmap_tex", _generate_heightmap_texture())
 
 	mi.material_override = mat
 	_world._water_node.add_child(mi)
@@ -117,7 +119,9 @@ func build_ocean() -> void:
 # ══════════════════════════════════════════════════════════════════════════════
 
 func _generate_island_mask_texture() -> ImageTexture:
-	"""Genera textura con island_mask para el shader del océano."""
+	"""Genera textura con island_mask para el shader del océano.
+	Usa muestreo MAX en vecindario 3×3 para dilatar la máscara
+	y evitar que el agua se filtre en los bordes de la isla."""
 	var gs: int = _world.grid_size
 	var w: int = gs + 1
 	@warning_ignore("integer_division")
@@ -128,10 +132,15 @@ func _generate_island_mask_texture() -> ImageTexture:
 		for hx in range(hm_res):
 			var src_x: int = clampi(hx * 4, 0, gs)
 			var src_z: int = clampi(hz * 4, 0, gs)
-			var idx: int = src_z * w + src_x
+			# Muestreo MAX en vecindario 3×3 para dilatar máscara
 			var mask_val: float = 0.0
-			if idx >= 0 and idx < _world._island_masks.size():
-				mask_val = _world._island_masks[idx]
+			for dz in range(-1, 2):
+				for dx in range(-1, 2):
+					var sx: int = clampi(src_x + dx, 0, gs)
+					var sz: int = clampi(src_z + dz, 0, gs)
+					var idx: int = sz * w + sx
+					if idx >= 0 and idx < _world._island_masks.size():
+						mask_val = maxf(mask_val, _world._island_masks[idx])
 			img.set_pixel(hx, hz, Color(mask_val, 0.0, 0.0, 1.0))
 
 	return ImageTexture.create_from_image(img)
@@ -180,5 +189,51 @@ func _generate_coast_gradient_texture() -> ImageTexture:
 			var g_val: float = -gz * 0.5 + 0.5
 			var b_val: float = clampf(dist_here / float(MAX_COAST_DIST), 0.0, 1.0)
 			img.set_pixel(hx, hz, Color(r_val, g_val, b_val, 1.0))
+
+	return ImageTexture.create_from_image(img)
+
+func _generate_noise_texture() -> ImageTexture:
+	"""Genera textura de ruido 256×256 pre-baked para el shader del océano."""
+	var size: int = 256
+	var n := FastNoiseLite.new()
+	n.seed = 42
+	n.noise_type = FastNoiseLite.TYPE_VALUE
+	n.frequency = 0.03
+	n.fractal_type = FastNoiseLite.FRACTAL_FBM
+	n.fractal_octaves = 3
+	n.fractal_lacunarity = 2.1
+	n.fractal_gain = 0.5
+	var img := Image.create(size, size, false, Image.FORMAT_L8)
+	for y in range(size):
+		for x in range(size):
+			var v: float = (n.get_noise_2d(float(x), float(y)) + 1.0) * 0.5
+			img.set_pixel(x, y, Color(v, v, v, 1.0))
+	return ImageTexture.create_from_image(img)
+
+func _generate_heightmap_texture() -> ImageTexture:
+	"""Genera textura de alturas del terreno para suprimir olas sobre tierra."""
+	var gs: int = _world.grid_size
+	var w: int = gs + 1
+	var sea: float = _world.sea_level
+	@warning_ignore("integer_division")
+	var hm_res: int = gs / 4
+	var img := Image.create(hm_res, hm_res, false, Image.FORMAT_RF)
+
+	for hz in range(hm_res):
+		for hx in range(hm_res):
+			var src_x: int = clampi(hx * 4, 0, gs)
+			var src_z: int = clampi(hz * 4, 0, gs)
+			# Usar la altura MAX en vecindario 11×11 (radio ~20m)
+			var max_h: float = -99.0
+			for dz in range(-5, 6):
+				for dx in range(-5, 6):
+					var sx: int = clampi(src_x + dx, 0, gs)
+					var sz: int = clampi(src_z + dz, 0, gs)
+					var idx: int = sz * w + sx
+					if idx >= 0 and idx < _world._heights.size():
+						max_h = maxf(max_h, _world._heights[idx])
+			# Normalizar relativo al nivel del mar
+			var h_norm: float = (max_h - sea) / 10.0
+			img.set_pixel(hx, hz, Color(h_norm, 0.0, 0.0, 1.0))
 
 	return ImageTexture.create_from_image(img)

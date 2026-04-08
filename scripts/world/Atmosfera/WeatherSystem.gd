@@ -55,6 +55,14 @@ var _original_fog_density: float = 0.0
 var _original_ambient_energy: float = 0.0
 var _saved_env: bool = false
 
+# ── Océano en tormenta ───────────────────────────────────────────────────
+const OCEAN_CALM_AMPLITUDE: float = 0.8
+const OCEAN_STORM_AMPLITUDE: float = 1.8
+const OCEAN_CALM_SPEED: float = 0.4
+const OCEAN_STORM_SPEED: float = 0.7
+const OCEAN_CALM_FOAM: float = 2.0
+const OCEAN_STORM_FOAM: float = 0.25
+
 # ── Viento Global ─────────────────────────────────────────────────────────────
 ## Fuerza de viento base (día despejado)
 const WIND_BASE_STRENGTH: float   = 0.12
@@ -273,6 +281,16 @@ func _apply_rain_intensity(intensity: float) -> void:
 			env.ambient_light_energy = lerpf(_original_ambient_energy,
 				_original_ambient_energy * 0.65, intensity)
 
+	# ── Océano en tormenta ───────────────────────────────────────────
+	var ocean_mat := _get_ocean_material()
+	if ocean_mat:
+		var amp: float = lerpf(OCEAN_CALM_AMPLITUDE, OCEAN_STORM_AMPLITUDE, intensity)
+		var spd: float = lerpf(OCEAN_CALM_SPEED, OCEAN_STORM_SPEED, intensity)
+		var foam_min: float = lerpf(OCEAN_CALM_FOAM, OCEAN_STORM_FOAM, intensity)
+		ocean_mat.set_shader_parameter("wave_amplitude", amp)
+		ocean_mat.set_shader_parameter("wave_speed", spd)
+		ocean_mat.set_shader_parameter("foam_crest_min", foam_min)
+
 func _follow_camera() -> void:
 	"""Mover el emisor de lluvia para que siga a la cámara."""
 	if not _camera_ref or not is_instance_valid(_camera_ref):
@@ -391,6 +409,19 @@ func _create_splash_particles() -> void:
 func is_raining_now() -> bool:
 	"""Para que otros sistemas sepan si está lloviendo en tiempo real."""
 	return is_raining
+
+var _ocean_mat_cache: ShaderMaterial = null
+
+func _get_ocean_material() -> ShaderMaterial:
+	if _ocean_mat_cache and is_instance_valid(_ocean_mat_cache):
+		return _ocean_mat_cache
+	var nodes := get_tree().get_nodes_in_group("ocean_water")
+	if nodes.size() > 0:
+		var mi: MeshInstance3D = nodes[0] as MeshInstance3D
+		if mi and mi.material_override is ShaderMaterial:
+			_ocean_mat_cache = mi.material_override as ShaderMaterial
+			return _ocean_mat_cache
+	return null
 
 func get_rain_intensity() -> float:
 	"""Intensidad actual de lluvia 0.0 - 1.0."""

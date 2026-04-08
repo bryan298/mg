@@ -44,7 +44,7 @@ extends Node3D
 ## Profundidad mínima bajo el nivel del mar para colocar objetos
 @export var min_depth: float = 0.1
 ## Profundidad máxima (después del drop-off ya no hay shelf)
-@export var max_depth: float = 7.0
+@export var max_depth: float = 10.0
 
 @export_group("Streaming")
 @export var stream_distance: float = 280.0
@@ -180,6 +180,9 @@ func _make_material(col: Color, roughness: float = 0.85, metallic: float = 0.0) 
 	mat.albedo_color = col
 	mat.roughness = roughness
 	mat.metallic = metallic
+	mat.emission_enabled = true
+	mat.emission = col.lightened(0.3)
+	mat.emission_energy_multiplier = 0.15
 	return mat
 
 func _build_procedural_meshes() -> void:
@@ -707,6 +710,9 @@ func _create_multimesh(group_name: String, mesh: Mesh,
 	mmi.name = group_name
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = 120.0
+	mmi.visibility_range_end_margin = 20.0
+	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(mmi)
 	return mmi
 

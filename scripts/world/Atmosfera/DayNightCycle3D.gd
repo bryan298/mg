@@ -204,7 +204,16 @@ func _ready() -> void:
 		_gm.connect("hour_changed", _on_hour_changed)
 		_update_cycle(_gm.hour)
 
-
+	# Agregar cámara de foto (F9 para activar)
+	var photo_script = load("res://scripts/world/Atmosfera/PhotoCamera.gd")
+	if photo_script:
+		var photo_node = Node3D.new()
+		photo_node.name = "PhotoCamera"
+		photo_node.set_script(photo_script)
+		if main:
+			main.add_child(photo_node)
+		else:
+			add_child(photo_node)
 
 func _process(_delta: float) -> void:
 	if not _gm: return
@@ -286,6 +295,9 @@ func _update_cycle(h: float) -> void:
 			if _sun.shadow_enabled: _sun.shadow_enabled = false
 		else:
 			if not _sun.shadow_enabled: _sun.shadow_enabled = true
+
+		# ── Actualizar océano con dirección real del sol + marea ──
+		_update_ocean(sun_angle, sun_y_rotation, _sun.light_color, _sun.light_energy, h)
 
 	if _env and _env.environment:
 		var env: Environment = _env.environment
@@ -398,3 +410,55 @@ func _get_float(dict: Dictionary, key: String) -> float:
 	if dict.has("day"): return dict["day"]
 	if dict.has("noon"): return dict["noon"]
 	return 1.0
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Océano — Sol dinámico + Marea
+# ══════════════════════════════════════════════════════════════════════════════
+
+const TIDE_AMPLITUDE: float = 0.35  # ±0.35m de variación
+const TIDE_PERIOD_HOURS: float = 12.0  # Marea semidiurna
+
+func _update_ocean(sun_angle_deg: float, sun_y_rot_deg: float,
+		sun_col: Color, sun_e: float, hour: float) -> void:
+	var ocean := _find_ocean_mesh()
+	if not ocean: return
+	var mat: ShaderMaterial = ocean.material_override as ShaderMaterial
+	if not mat: return
+
+	# ── Dirección del sol en world space (desde ángulos de rotación) ──
+	var pitch: float = deg_to_rad(sun_angle_deg)
+	var yaw: float = deg_to_rad(sun_y_rot_deg)
+	var sun_dir := Vector3(
+		cos(pitch) * sin(yaw),
+		sin(pitch),
+		cos(pitch) * cos(yaw)
+	).normalized()
+	# Si sol bajo horizonte, aplanar para que SSS no apunte hacia abajo
+	if sun_dir.y < 0.0:
+		sun_dir.y = 0.0
+		if sun_dir.length() > 0.001:
+			sun_dir = sun_dir.normalized()
+		else:
+			sun_dir = Vector3(0.5, 0.0, 0.5).normalized()
+
+	mat.set_shader_parameter("sun_direction", sun_dir)
+	mat.set_shader_parameter("sun_color", sun_col)
+	mat.set_shader_parameter("sun_energy", clampf(sun_e / 2.8, 0.0, 1.0))
+
+	# ── Marea semidiurna (2 ciclos por día) ──
+	var tide_phase: float = hour / TIDE_PERIOD_HOURS * TAU
+	var tide_offset: float = sin(tide_phase) * TIDE_AMPLITUDE
+	var world = get_tree().get_first_node_in_group("world")
+	if world and "sea_level" in world:
+		ocean.position.y = world.sea_level + 0.05 + tide_offset
+
+var _ocean_cache: MeshInstance3D = null
+
+func _find_ocean_mesh() -> MeshInstance3D:
+	if _ocean_cache and is_instance_valid(_ocean_cache):
+		return _ocean_cache
+	var nodes := get_tree().get_nodes_in_group("ocean_water")
+	if nodes.size() > 0:
+		_ocean_cache = nodes[0] as MeshInstance3D
+		return _ocean_cache
+	return null

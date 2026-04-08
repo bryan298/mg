@@ -433,19 +433,26 @@ func _compute_height_into(x: int, z: int, buf: PackedFloat32Array, idx: int) -> 
 			buf[idx] = -14.0
 			return
 		# ══ ZONA DE CORAL EXTERIOR (60m de ancho) ══
-		var shelf_noise := _detail_noise.get_noise_2d(xw * 2.5, zw * 2.5) * 0.12
+		# Ruido solo hacia ABAJO (abs) para que el fondo no suba sobre el agua
+		var shelf_noise := -absf(_detail_noise.get_noise_2d(xw * 2.5, zw * 2.5)) * 0.4
+		var reef_rough := -absf(_detail_noise.get_noise_2d(xw * 5.0 + 300.0, zw * 5.0 + 300.0)) * 0.7
+		var reef_bumps := -absf(_erosion_noise.get_noise_2d(xw * 8.0, zw * 8.0)) * 0.35
 		if edge_m < 60.0:
-			# Coral: -0.05m cerca del borde → -6.0m lejos
-			# Empieza casi al nivel del mar para una transición suave sin zigzag
+			# Arrecife: -0.3m en borde → -9.0m profundo, con relieve
 			var t := edge_m / 60.0
-			var blend := t * t * (3.0 - 2.0 * t) # hermite smooth
-			buf[idx] = lerpf(sea_level - 0.05 + shelf_noise, sea_level - 6.0 + shelf_noise, blend)
+			var blend := t * t * (3.0 - 2.0 * t)
+			var base_depth := lerpf(sea_level - 0.3, sea_level - 9.0, blend)
+			# Irregularidad rocosa (solo en zona media del arrecife)
+			var rough_f := smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(0.85, 1.0, t))
+			base_depth += shelf_noise + reef_rough * rough_f + reef_bumps * rough_f
+			# Nunca sobre el agua
+			buf[idx] = minf(base_depth, sea_level - 0.15)
 			return
 		else:
-			# Drop-off: -6.0m → -14.0m
+			# Drop-off: -9.0m → -18.0m
 			var t := clampf((edge_m - 60.0) / 18.0, 0.0, 1.0)
 			var blend := smoothstep(0.0, 1.0, t)
-			buf[idx] = lerpf(sea_level - 6.0 + shelf_noise, -14.0, blend)
+			buf[idx] = lerpf(sea_level - 9.0 + shelf_noise, -18.0, blend)
 			return
 
 	var cx := nearest_island_cx
@@ -522,10 +529,14 @@ func _compute_height_into(x: int, z: int, buf: PackedFloat32Array, idx: int) -> 
 		h = lerpf(h, sea_level + 0.8 + dune, beach * 0.9)
 
 	if island_mask < 0.15 and not is_cay:
-		var shelf_noise := _detail_noise.get_noise_2d(xw * 2.5, zw * 2.5) * 0.03
+		# Ruido solo hacia abajo para que no suba sobre el agua
+		var shelf_noise := -absf(_detail_noise.get_noise_2d(xw * 2.5, zw * 2.5)) * 0.25
+		var rocky_detail := -absf(_erosion_noise.get_noise_2d(xw * 6.0 + 500.0, zw * 6.0 + 500.0)) * 0.4
 		var t := island_mask / 0.15
 		var blend := smoothstep(0.0, 1.0, t)
-		h = lerpf(sea_level + 0.1 + shelf_noise, h, blend)
+		var shelf_base := sea_level - 0.4 + shelf_noise + rocky_detail * (1.0 - t)
+		shelf_base = minf(shelf_base, sea_level - 0.15)
+		h = lerpf(shelf_base, h, blend)
 
 	if is_cay:
 		h = maxf(h, sea_level + island_mask * 4.0)
