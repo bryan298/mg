@@ -6,7 +6,7 @@ extends RefCounted
 # ── Constantes de color por bioma ─────────────────────────────────────────────
 const BIOME_DEEP_WATER := Color(0.08, 0.28, 0.62)
 const BIOME_WATER      := Color(0.18, 0.55, 0.88)
-const BIOME_SAND       := Color(0.70, 0.62, 0.40)
+const BIOME_SAND       := Color(0.83, 0.72, 0.40)
 const BIOME_GRASS      := Color(0.15, 0.45, 0.08)
 const BIOME_GRASS_DARK := Color(0.10, 0.35, 0.05)
 const BIOME_FOREST     := Color(0.06, 0.28, 0.04)
@@ -39,9 +39,9 @@ func biome_color(h: float, x: int, z: int, is_ocean: bool = true) -> Color:
 		var depth: float = _world.sea_level - h
 		# Si está etiquetado como océano o físicamente al lado del agua de mar, es playa
 		if is_ocean or _world.get_ocean_dist(x, z) <= 2:
-			const WET_SAND    := Color(0.62, 0.55, 0.38)   # arena húmeda dorada
-			const SAND_UNDER  := Color(0.50, 0.48, 0.34)   # arena submarina (NO rosa)
-			const SAND_DEEP   := Color(0.38, 0.38, 0.30)   # arena profunda neutra
+			const WET_SAND    := Color(0.72, 0.60, 0.35)   # arena húmeda dorada
+			const SAND_UNDER  := Color(0.58, 0.50, 0.30)   # arena submarina dorada
+			const SAND_DEEP   := Color(0.42, 0.38, 0.25)   # arena profunda cálida
 			const REEF_TEAL   := Color(0.18, 0.42, 0.38)   # arrecife verdoso
 			const REEF_DARK   := Color(0.12, 0.28, 0.24)   # arrecife profundo
 			const ABYSS       := Color(0.06, 0.14, 0.24)   # abismo azul
