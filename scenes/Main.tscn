@@ -31,6 +31,7 @@
 [ext_resource type="Script" path="res://scripts/core/LordMode.gd" id="27_lord"]
 [ext_resource type="Script" path="res://scripts/world/terrain/mountain_decoration.gd" id="29_mountain_dec"]
 [ext_resource type="Script" path="res://scripts/world/terrain/wind_streaks.gd" id="30_wind_streaks"]
+[ext_resource type="Script" path="res://scripts/world/Atmosfera/PhotoCamera.gd" id="99_photo"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_1"]
 sky_top_color = Color(0.18, 0.52, 0.90, 1)
@@ -65,13 +66,13 @@ ssil_intensity = 1.2
 ssil_normal_rejection = 1.0
 ; ── Glow — Resplandor suave en luces brillantes ──
 glow_enabled = true
-glow_intensity = 0.45
-glow_strength = 0.85
-glow_bloom = 0.15
+glow_intensity = 0.28
+glow_strength = 0.65
+glow_bloom = 0.10
 glow_blend_mode = 1
-glow_hdr_threshold = 1.2
-glow_hdr_scale = 2.0
-glow_hdr_luminance_cap = 12.0
+glow_hdr_threshold = 1.6
+glow_hdr_scale = 1.5
+glow_hdr_luminance_cap = 10.0
 ; ── Niebla estándar ──
 fog_enabled = true
 fog_light_color = Color(0.70, 0.75, 0.82, 1)
@@ -79,7 +80,7 @@ fog_density = 0.00001
 fog_sky_affect = 0.2
 ; ── Niebla volumétrica — Rayos de luz y profundidad ──
 volumetric_fog_enabled = true
-volumetric_fog_density = 0.015
+volumetric_fog_density = 0.003
 volumetric_fog_albedo = Color(0.90, 0.90, 0.90, 1)
 volumetric_fog_emission = Color(0.0, 0.0, 0.0, 1)
 volumetric_fog_anisotropy = 0.65
@@ -90,7 +91,7 @@ volumetric_fog_ambient_inject = 0.0
 adjustment_enabled = true
 adjustment_brightness = 1.0
 adjustment_contrast = 1.05
-adjustment_saturation = 1.08
+adjustment_saturation = 1.12
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
@@ -214,3 +215,6 @@ script = ExtResource("30_wind_streaks")
 
 [node name="LordMode" type="Node3D" parent="."]
 script = ExtResource("27_lord")
+[node name="PhotoCamera" type="Node3D" parent="."]
+script = ExtResource("99_photo")
+

@@ -39,31 +39,31 @@ func biome_color(h: float, x: int, z: int, is_ocean: bool = true) -> Color:
 		var depth: float = _world.sea_level - h
 		# Si está etiquetado como océano o físicamente al lado del agua de mar, es playa
 		if is_ocean or _world.get_ocean_dist(x, z) <= 2:
-			const WET_SAND    := Color(0.58, 0.50, 0.32)   # arena húmeda dorada
-			const CORAL_LIGHT := Color(0.78, 0.52, 0.38)   # coral naranja claro
-			const CORAL_ROCK  := Color(0.55, 0.40, 0.30)   # coral oscuro
+			const WET_SAND    := Color(0.62, 0.55, 0.38)   # arena húmeda dorada
+			const SAND_UNDER  := Color(0.50, 0.48, 0.34)   # arena submarina (NO rosa)
+			const SAND_DEEP   := Color(0.38, 0.38, 0.30)   # arena profunda neutra
 			const REEF_TEAL   := Color(0.18, 0.42, 0.38)   # arrecife verdoso
 			const REEF_DARK   := Color(0.12, 0.28, 0.24)   # arrecife profundo
 			const ABYSS       := Color(0.06, 0.14, 0.24)   # abismo azul
 
 			if depth < 0.5:
-				# Orilla: arena mojada con tono dorado
+				# Orilla: arena mojada dorada
 				return BIOME_SAND.lerp(WET_SAND, clampf(depth / 0.5, 0.0, 1.0))
-			elif depth < 1.5:
-				# Laguna poco profunda: arena → coral naranja
-				return WET_SAND.lerp(CORAL_LIGHT, clampf((depth - 0.5) / 1.0, 0.0, 1.0))
-			elif depth < 3.0:
-				# Zona de coral: naranja → marrón rojizo
-				return CORAL_LIGHT.lerp(CORAL_ROCK, clampf((depth - 1.5) / 1.5, 0.0, 1.0))
-			elif depth < 5.0:
-				# Arrecife: marrón → verde azulado
-				return CORAL_ROCK.lerp(REEF_TEAL, clampf((depth - 3.0) / 2.0, 0.0, 1.0))
-			elif depth < 8.0:
+			elif depth < 2.0:
+				# Zona poco profunda: arena dorada → arena submarina
+				return WET_SAND.lerp(SAND_UNDER, clampf((depth - 0.5) / 1.5, 0.0, 1.0))
+			elif depth < 4.0:
+				# Arena profunda
+				return SAND_UNDER.lerp(SAND_DEEP, clampf((depth - 2.0) / 2.0, 0.0, 1.0))
+			elif depth < 6.0:
+				# Transición arena → arrecife teal
+				return SAND_DEEP.lerp(REEF_TEAL, clampf((depth - 4.0) / 2.0, 0.0, 1.0))
+			elif depth < 9.0:
 				# Arrecife profundo
-				return REEF_TEAL.lerp(REEF_DARK, clampf((depth - 5.0) / 3.0, 0.0, 1.0))
+				return REEF_TEAL.lerp(REEF_DARK, clampf((depth - 6.0) / 3.0, 0.0, 1.0))
 			else:
 				# Abismo
-				return REEF_DARK.lerp(ABYSS, clampf((depth - 8.0) / 6.0, 0.0, 1.0))
+				return REEF_DARK.lerp(ABYSS, clampf((depth - 9.0) / 6.0, 0.0, 1.0))
 		else:
 			const LAKE_BED  := Color(0.28, 0.26, 0.18)
 			const LAKE_DEEP := Color(0.18, 0.20, 0.14)

@@ -6,11 +6,11 @@ render_mode cull_disabled, depth_draw_always, shadows_disabled;
 //  Vibrant tropical colors, clean faces, no wash-out.
 // ═══════════════════════════════════════════════════════════
 
-// ── Color Palette (vibrant tropical) ────────────────────────
-uniform vec4 color_deep    : source_color = vec4(0.02, 0.10, 0.28, 1.0);
-uniform vec4 color_mid     : source_color = vec4(0.04, 0.26, 0.48, 1.0);
-uniform vec4 color_shallow : source_color = vec4(0.10, 0.55, 0.60, 0.95);
-uniform vec4 color_shore   : source_color = vec4(0.30, 0.82, 0.78, 0.85);
+// ── Color Palette (vibrant tropical — reference matched) ────
+uniform vec4 color_deep    : source_color = vec4(0.03, 0.10, 0.32, 1.0);
+uniform vec4 color_mid     : source_color = vec4(0.05, 0.25, 0.50, 1.0);
+uniform vec4 color_shallow : source_color = vec4(0.08, 0.52, 0.55, 0.95);
+uniform vec4 color_shore   : source_color = vec4(0.15, 0.72, 0.68, 0.88);
 
 // ── Waves ───────────────────────────────────────────────────
 uniform float wave_amplitude  : hint_range(0.1, 5.0) = 0.8;
@@ -116,7 +116,7 @@ void fragment() {
 	float island_mask = texture(island_mask_tex, mask_uv).r;
 	float coast_dist  = texture(coast_gradient_tex, mask_uv).b;
 
-	if (island_mask > 0.40) discard;
+	if (island_mask > 0.32) discard;
 
 	// Depth buffer
 	float depth_raw = texture(DEPTH_TEX, SCREEN_UV).r;
@@ -124,30 +124,35 @@ void fragment() {
 	vec4 vc = INV_PROJECTION_MATRIX * ndc;
 	vc.xyz /= vc.w;
 	float depth_diff_raw = -vc.z - (-VERTEX.z);
-	if (depth_diff_raw < -0.15) discard;
-	float depth_diff = max(depth_diff_raw, 0.0);
+	// Descartar píxeles donde el agua está detrás del terreno (incluye pequeño margen)
+	if (depth_diff_raw < 0.05) discard;
+	float depth_diff = depth_diff_raw;
 	float depth_factor = clamp(depth_diff / depth_max, 0.0, 1.0);
 
-	// ── Color gradient ──
-	// Shore zone extendida: coast_dist < 0.25 usa solo coast_dist
-	float shore_blend = smoothstep(0.0, 0.25, coast_dist);
+	// ── Color gradient (wide, smooth transitions) ──
+	// Zona turquesa amplia: coast_dist < 0.50
+	float shore_blend = smoothstep(0.0, 0.50, coast_dist);
 	float ct = mix(coast_dist, max(coast_dist, depth_factor), shore_blend);
+	// Suavizado hermite para transición gradual
 	ct = ct * ct * (3.0 - 2.0 * ct);
-	vec3 col = mix(color_shore.rgb, color_shallow.rgb, smoothstep(0.0, 0.20, ct));
-	col = mix(col, color_mid.rgb, smoothstep(0.20, 0.55, ct));
-	col = mix(col, color_deep.rgb, smoothstep(0.55, 1.0, ct));
+	// Bandas amplias y superpuestas para mezcla suave
+	vec3 col = mix(color_shore.rgb, color_shallow.rgb, smoothstep(0.0, 0.35, ct));
+	col = mix(col, color_mid.rgb, smoothstep(0.15, 0.60, ct));
+	col = mix(col, color_deep.rgb, smoothstep(0.45, 1.0, ct));
 
 	// ── Underwater visibility (decoraciones visibles, teñido turquesa) ──
 	vec3 screen_col = texture(SCREEN_TEX, SCREEN_UV).rgb;
-	vec3 tinted = mix(col, screen_col, 0.30); // 70% agua + 30% fondo
-	float see_through = (1.0 - smoothstep(0.5, 3.0, depth_diff)) * (1.0 - ct);
-	col = mix(col, tinted, see_through * 0.25);
+	// El fondo adquiere color del agua: 50% mezcla
+	vec3 tinted = mix(col, screen_col, 0.25); 
+	// Ver el fondo gradualmente hasta los 25 metros
+	float see_through = 1.0 - smoothstep(1.0, 25.0, depth_diff);
+	col = mix(col, tinted, see_through * 0.3);
 
 	// ── Per-face sun contrast ──
 	vec3 s_dir = normalize(sun_direction);
 	float sun_e = clamp(sun_energy, 0.0, 1.0);
 	float sun_facing = max(dot(flat_n, s_dir), 0.0);
-	col *= 0.93 + sun_facing * 0.12 * sun_e;
+	col *= 0.88 + sun_facing * 0.25 * sun_e;
 
 	// ── Shore foam (narrow, only at waterline) ──
 	float shore_foam = (1.0 - smoothstep(0.0, foam_shore_width, depth_diff));
@@ -192,7 +197,10 @@ void fragment() {
 	// ── Output ──
 	ALBEDO = col;
 	float alpha = mix(color_shore.a, color_deep.a, ct);
-	alpha *= smoothstep(0.0, 0.08, max(depth_diff, 0.001)); // Opaco rápido (sin franja azul)
+	// Fade más agresivo en la orilla para eliminar franja azul
+	alpha *= smoothstep(0.05, 0.8, max(depth_diff, 0.001));
+	// Fade adicional por cercanía a tierra (island_mask)
+	alpha *= 1.0 - smoothstep(0.18, 0.32, island_mask);
 	ALPHA = clamp(alpha * (1.0 - fog * 0.25), 0.0, 1.0);
 	METALLIC = 0.0;
 	ROUGHNESS = mix(0.05, 0.30, 1.0 - ct);

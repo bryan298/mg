@@ -42,9 +42,9 @@ extends Node3D
 
 @export_group("Zona del Shelf")
 ## Profundidad mínima bajo el nivel del mar para colocar objetos
-@export var min_depth: float = 0.1
+@export var min_depth: float = 3.0
 ## Profundidad máxima (después del drop-off ya no hay shelf)
-@export var max_depth: float = 10.0
+@export var max_depth: float = 25.0
 
 @export_group("Streaming")
 @export var stream_distance: float = 280.0

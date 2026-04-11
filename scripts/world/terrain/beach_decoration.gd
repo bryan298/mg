@@ -5,8 +5,8 @@ extends Node3D
 @export var decoration_seed: int = 0
 
 @export_group("Palmeras")
-@export_range(10, 500) var palm_count: int = 120
-@export var palm_spacing: float = 4.0
+@export_range(10, 800) var palm_count: int = 350
+@export var palm_spacing: float = 3.0
 @export var max_beach_height: float = 4.0
 @export var max_slope: float = 1.2
 
@@ -48,6 +48,7 @@ var _gen_pending: Dictionary = {}
 var _gen_ready: Array[int] = []
 var _gen_mutex: Mutex = Mutex.new()
 var _heightmap_ref: PackedFloat32Array = PackedFloat32Array()
+var _ocean_mask_ref: PackedByteArray = PackedByteArray()
 var _hw_cache: int = 0
 var _grid_size_cache: int = 0
 var _cell_size_cache: float = 1.0
@@ -93,6 +94,7 @@ func _initialize() -> void:
 		return
 
 	_heightmap_ref = _terrain._heights
+	_ocean_mask_ref = _terrain._ocean_mask
 	_hw_cache = _terrain._hw
 	_grid_size_cache = _terrain.grid_size
 	_cell_size_cache = _terrain.cell_size
@@ -195,6 +197,7 @@ func _find_beach_cells_pure(cx_grid: int, cz_grid: int) -> Array[Vector2i]:
 	var max_x: int = mini(gs - 3, cx_grid + half)
 	var min_z: int = maxi(3, cz_grid - half)
 	var max_z: int = mini(gs - 3, cz_grid + half)
+	var w: int = gs + 1
 	for z in range(min_z, max_z):
 		for x in range(min_x, max_x):
 			var h: float = _get_h(x, z)
@@ -202,15 +205,20 @@ func _find_beach_cells_pure(cx_grid: int, cz_grid: int) -> Array[Vector2i]:
 			var local_cx := (float(x) - float(cx_grid)) / 350.0
 			var local_cz := (float(z) - float(cz_grid)) / 350.0
 			if Vector2(local_cx, local_cz).length() * 2.0 < 0.55: continue
-			var has_water := false
+			var has_ocean_water := false
 			for dz in range(-3, 4):
 				for dx in range(-3, 4):
 					if dx == 0 and dz == 0: continue
-					if _get_h(x + dx, z + dz) < sea:
-						has_water = true
+					var nx: int = x + dx
+					var nz: int = z + dz
+					if nx < 0 or nx >= w or nz < 0 or nz >= w: continue
+					# Solo contar como playa si el agua vecina es OCEANO, no lago
+					var mask_idx: int = nz * w + nx
+					if _get_h(nx, nz) < sea and mask_idx < _ocean_mask_ref.size() and _ocean_mask_ref[mask_idx] == 1:
+						has_ocean_water = true
 						break
-				if has_water: break
-			if has_water:
+				if has_ocean_water: break
+			if has_ocean_water:
 				cells.append(Vector2i(x, z))
 	return cells
 
@@ -267,7 +275,7 @@ func _generate_beach_positions(rng: RandomNumberGenerator, beach_cells: Array[Ve
 		positions.append({
 			"pos": Vector3(wx, h, wz),
 			"rot_y": rng.randf() * TAU,
-			"scale": rng.randf_range(0.8, 1.4),
+			"scale": rng.randf_range(2.5, 4.5),
 			"type": rng.randi_range(0, 99)
 		})
 

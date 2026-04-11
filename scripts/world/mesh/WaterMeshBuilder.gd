@@ -93,7 +93,7 @@ func build_ocean() -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "OceanWater"
 	mi.mesh = plane
-	mi.position = Vector3(float(gs) * 0.5, _world.sea_level + 0.05, float(gs) * 0.5)
+	mi.position = Vector3(float(gs) * 0.5, _world.sea_level - 1.8, float(gs) * 0.5)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.add_to_group("ocean_water")
 

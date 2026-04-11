@@ -41,7 +41,7 @@ func build() -> void:
 					var h10: float = _world._heights[lz * _world._hw + rx]
 					var h01: float = _world._heights[rz * _world._hw + lx]
 					var h11: float = _world._heights[rz * _world._hw + rx]
-					if maxf(maxf(h00, h10), maxf(h01, h11)) < _world.sea_level - 7.0:
+					if maxf(maxf(h00, h10), maxf(h01, h11)) < _world.sea_level - 20.0:
 						continue
 					has_land = true
 					var om_idx: int = lz * w_om + lx
