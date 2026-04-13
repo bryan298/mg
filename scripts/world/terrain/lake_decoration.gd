@@ -104,9 +104,16 @@ func _initialize() -> void:
 	_cell_size_cache = _terrain.cell_size
 	_sea_level_cache = _terrain.sea_level
 
+	# ── Diferir generación para no bloquear el loading ──
+	_spawned = true
+	get_tree().create_timer(1.5).timeout.connect(_deferred_generate_island0)
+
+func _deferred_generate_island0() -> void:
+	if not is_instance_valid(_terrain): return
+	var _t_lake := Time.get_ticks_msec()
 	_generate_island_data_sync(0)
 	_load_island_visuals(0)
-	_spawned = true
+	print("[PERF] LakeDecoration island0 (deferred): %d ms" % (Time.get_ticks_msec() - _t_lake))
 
 func _process(_delta: float) -> void:
 	if not _spawned: return
@@ -153,8 +160,13 @@ func _generate_island_data_sync(island_id: int) -> void:
 
 func _request_island_generation(island_id: int) -> void:
 	_gen_mutex.lock()
-	if _gen_pending.has(island_id) or _island_data.has(island_id):
+	if _gen_pending.has(island_id):
 		_gen_mutex.unlock()
+		return
+	if _island_data.has(island_id):
+		_gen_mutex.unlock()
+		if not _loaded_islands.has(island_id):
+			_load_island_visuals(island_id)
 		return
 	_gen_pending[island_id] = true
 	_gen_mutex.unlock()
@@ -198,20 +210,25 @@ func _find_shore_cells_pure(cx_grid: int, cz_grid: int) -> Array[Vector2i]:
 	var max_x: int = mini(gs - 3, cx_grid + half)
 	var min_z: int = maxi(3, cz_grid - half)
 	var max_z: int = mini(gs - 3, cz_grid + half)
-	for z in range(min_z, max_z):
-		for x in range(min_x, max_x):
+	# STEP=2: escanear cada 2 celdas, marcar bloque 2×2
+	for z in range(min_z, max_z, 2):
+		for x in range(min_x, max_x, 2):
 			var h: float = _get_h(x, z)
 			if h < sea or h > sea + 6.0: continue
 			var local_cx := (float(x) - float(cx_grid)) / 350.0
 			var local_cz := (float(z) - float(cz_grid)) / 350.0
 			if Vector2(local_cx, local_cz).length() * 2.0 > 0.70: continue
+			# Chequeo rápido: 4 cardinales a dist 2
 			var water_neighbors := 0
-			for dz in range(-2, 3):
-				for dx in range(-2, 3):
-					if dx == 0 and dz == 0: continue
-					if _get_h(x + dx, z + dz) < sea: water_neighbors += 1
-			if water_neighbors >= 3:
+			if _get_h(x - 2, z) < sea: water_neighbors += 1
+			if _get_h(x + 2, z) < sea: water_neighbors += 1
+			if _get_h(x, z - 2) < sea: water_neighbors += 1
+			if _get_h(x, z + 2) < sea: water_neighbors += 1
+			if water_neighbors >= 1:
 				cells.append(Vector2i(x, z))
+				cells.append(Vector2i(x + 1, z))
+				cells.append(Vector2i(x, z + 1))
+				cells.append(Vector2i(x + 1, z + 1))
 	return cells
 
 

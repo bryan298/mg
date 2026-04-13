@@ -310,7 +310,7 @@ func _generate_heightmap() -> PackedFloat32Array:
 	# ════════════════════════════════════════════════════════════════
 	# PASS 1: Compute every STEP-th cell (quarter the noise calls)
 	# ════════════════════════════════════════════════════════════════
-	const STEP: int = 2
+	const STEP: int = 3
 	for z in range(0, w, STEP):
 		var fz: float = float(z)
 		var row_offset: int = z * w

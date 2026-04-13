@@ -101,8 +101,10 @@ func _initialize() -> void:
 	_sea_level_cache = _terrain.sea_level
 
 	# Solo isla del jugador al inicio (sync)
+	var _t_beach := Time.get_ticks_msec()
 	_generate_island_data_sync(0)
 	_load_island_visuals(0)
+	print("[PERF] BeachDecoration island0: %d ms" % (Time.get_ticks_msec() - _t_beach))
 	_spawned = true
 
 func _process(_delta: float) -> void:
@@ -151,8 +153,13 @@ func _generate_island_data_sync(island_id: int) -> void:
 
 func _request_island_generation(island_id: int) -> void:
 	_gen_mutex.lock()
-	if _gen_pending.has(island_id) or _island_beach_data.has(island_id):
+	if _gen_pending.has(island_id):
 		_gen_mutex.unlock()
+		return
+	if _island_beach_data.has(island_id):
+		_gen_mutex.unlock()
+		if not _loaded_islands.has(island_id):
+			_load_island_visuals(island_id)
 		return
 	_gen_pending[island_id] = true
 	_gen_mutex.unlock()
@@ -198,6 +205,7 @@ func _find_beach_cells_pure(cx_grid: int, cz_grid: int) -> Array[Vector2i]:
 	var min_z: int = maxi(3, cz_grid - half)
 	var max_z: int = mini(gs - 3, cz_grid + half)
 	var w: int = gs + 1
+	var mask_size: int = _ocean_mask_ref.size()
 	for z in range(min_z, max_z):
 		for x in range(min_x, max_x):
 			var h: float = _get_h(x, z)
@@ -205,19 +213,21 @@ func _find_beach_cells_pure(cx_grid: int, cz_grid: int) -> Array[Vector2i]:
 			var local_cx := (float(x) - float(cx_grid)) / 350.0
 			var local_cz := (float(z) - float(cz_grid)) / 350.0
 			if Vector2(local_cx, local_cz).length() * 2.0 < 0.55: continue
+			# Chequeo rápido: ¿tiene vecino oceánico? (4 cardinales a dist 1-3)
 			var has_ocean_water := false
-			for dz in range(-3, 4):
-				for dx in range(-3, 4):
-					if dx == 0 and dz == 0: continue
-					var nx: int = x + dx
-					var nz: int = z + dz
-					if nx < 0 or nx >= w or nz < 0 or nz >= w: continue
-					# Solo contar como playa si el agua vecina es OCEANO, no lago
-					var mask_idx: int = nz * w + nx
-					if _get_h(nx, nz) < sea and mask_idx < _ocean_mask_ref.size() and _ocean_mask_ref[mask_idx] == 1:
-						has_ocean_water = true
-						break
-				if has_ocean_water: break
+			for d in [1, 2, 3]:
+				var ri: int = z * w + (x + d)
+				if ri < mask_size and x + d < w and _ocean_mask_ref[ri] == 1:
+					has_ocean_water = true; break
+				var li: int = z * w + (x - d)
+				if li >= 0 and x - d >= 0 and _ocean_mask_ref[li] == 1:
+					has_ocean_water = true; break
+				var di: int = (z + d) * w + x
+				if di < mask_size and z + d < w and _ocean_mask_ref[di] == 1:
+					has_ocean_water = true; break
+				var ui: int = (z - d) * w + x
+				if ui >= 0 and z - d >= 0 and _ocean_mask_ref[ui] == 1:
+					has_ocean_water = true; break
 			if has_ocean_water:
 				cells.append(Vector2i(x, z))
 	return cells

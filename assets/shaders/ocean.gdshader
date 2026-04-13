@@ -50,6 +50,7 @@ uniform float fresnel_intensity : hint_range(0.0, 1.0) = 0.18;
 uniform vec3  sun_direction = vec3(0.45, 0.75, 0.35);
 uniform vec4  sun_color     : source_color = vec4(1.0, 0.97, 0.90, 1.0);
 uniform float sun_energy    : hint_range(0.0, 3.0) = 1.8;
+uniform vec4  horizon_color  : source_color = vec4(0.55, 0.78, 0.95, 1.0);
 
 // ── TEXTURAS ─────────────────────────────────────────────────
 uniform sampler2D DEPTH_TEXTURE      : hint_depth_texture, filter_linear;
@@ -245,15 +246,16 @@ void fragment() {
 		float fresnel = pow(1.0 - ndv, fresnel_power) * fresnel_intensity;
 		col = mix(col, color_mid.rgb * 1.12, fresnel);
 
-		// ── FOG ──────────────────────────────────────────────────
-		float dist    = length(world_pos - cam_pos);
-		float fog     = smoothstep(120.0, 320.0, dist);
-		vec3  fog_col = mix(color_deep.rgb, vec3(0.55, 0.70, 0.85), 0.45);
-		col = mix(col, fog_col, fog * 0.45);
+		// ── FOG (horizon blend — oculta bordes del plano) ────────
+		float dist     = length(world_pos - cam_pos);
+		float fog_near = smoothstep(200.0, 600.0, dist);
+		float fog_far  = smoothstep(600.0, 900.0, dist);
+		vec3  fog_col  = mix(color_deep.rgb, horizon_color.rgb, fog_near * 0.65);
+		col = mix(col, fog_col, fog_near);
 
 		// ── OUTPUT ───────────────────────────────────────────────
 		ALBEDO    = col;
-		ALPHA     = clamp(base_alpha * (1.0 - fog * 0.25), 0.0, 1.0);
+		ALPHA     = clamp(base_alpha * (1.0 - fog_far), 0.0, 1.0);
 		METALLIC  = 0.0;
 		ROUGHNESS = mix(0.08, 0.42, depth_t);
 		SPECULAR  = 0.55;

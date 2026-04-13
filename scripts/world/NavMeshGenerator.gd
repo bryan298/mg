@@ -4,11 +4,11 @@ var _world: Node3D = null
 var _nav_region: NavigationRegion3D = null
 var _initialized: bool = false
 
-const NAV_CELL_SIZE: float = 2.0
+const NAV_CELL_SIZE: float = 3.0
 const NAV_MAX_SLOPE: float = 35.0
 const NAV_AGENT_RADIUS: float = 0.5
 const NAV_AGENT_HEIGHT: float = 1.8
-const NAV_MARGIN: float = 8.0
+const NAV_CAMP_RADIUS: float = 150.0  ## Radio alrededor del camp para generar NavMesh
 
 func initialize() -> void:
 	"""Llamar DESPUÉS de que el mundo esté completamente generado."""
@@ -30,18 +30,24 @@ func initialize() -> void:
 	_generate_navmesh()
 
 func _generate_navmesh() -> void:
-	"""Generar NavigationRegion3D con mesh del terreno caminable."""
+	"""Generar NavigationRegion3D solo en zona del camp (radio NAV_CAMP_RADIUS)."""
 	var start_time: float = Time.get_ticks_msec()
 	
 	_nav_region = NavigationRegion3D.new()
 	_nav_region.name = "NavRegion"
 	add_child(_nav_region)
 	
+	# ── Centrar NavMesh en el camp en vez de cubrir todo el mundo ──
+	var camp_pos: Vector3 = _world.get_center() if _world.has_method("get_center") else Vector3.ZERO
+	var min_wx: float = maxf(0.0, camp_pos.x - NAV_CAMP_RADIUS)
+	var min_wz: float = maxf(0.0, camp_pos.z - NAV_CAMP_RADIUS)
 	var ws: int = _world.world_size * 2
+	var max_wx: float = minf(float(ws), camp_pos.x + NAV_CAMP_RADIUS)
+	var max_wz: float = minf(float(ws), camp_pos.z + NAV_CAMP_RADIUS)
 	
 	var nav_mesh := NavigationMesh.new()
-	nav_mesh.cell_size = NAV_CELL_SIZE   ## debe coincidir con el tamaño real de los polígonos generados
-	nav_mesh.cell_height = 0.5           ## igual que agent_max_climb
+	nav_mesh.cell_size = NAV_CELL_SIZE
+	nav_mesh.cell_height = 0.5
 	nav_mesh.agent_radius = NAV_AGENT_RADIUS
 	nav_mesh.agent_height = NAV_AGENT_HEIGHT
 	nav_mesh.agent_max_slope = NAV_MAX_SLOPE
@@ -50,8 +56,8 @@ func _generate_navmesh() -> void:
 	var vertices := PackedVector3Array()
 	var polygons: Array[PackedInt32Array] = []
 	
-	var grid_w: int = int((ws - NAV_MARGIN * 2) / NAV_CELL_SIZE)
-	var grid_h: int = int((ws - NAV_MARGIN * 2) / NAV_CELL_SIZE)
+	var grid_w: int = int((max_wx - min_wx) / NAV_CELL_SIZE)
+	var grid_h: int = int((max_wz - min_wz) / NAV_CELL_SIZE)
 	
 	var depths: PackedFloat32Array = PackedFloat32Array()
 	var walkable: PackedByteArray = PackedByteArray()
@@ -62,8 +68,8 @@ func _generate_navmesh() -> void:
 	
 	for gz in range(grid_h + 1):
 		for gx in range(grid_w + 1):
-			var wx: float = NAV_MARGIN + gx * NAV_CELL_SIZE
-			var wz: float = NAV_MARGIN + gz * NAV_CELL_SIZE
+			var wx: float = min_wx + gx * NAV_CELL_SIZE
+			var wz: float = min_wz + gz * NAV_CELL_SIZE
 			var idx: int = gz * (grid_w + 1) + gx
 			
 			var h: float = _world.get_height(wx, wz) if _world.has_method("get_height") else 0.0
@@ -94,8 +100,8 @@ func _generate_navmesh() -> void:
 			if not (walkable[idx_tl] == 1 and walkable[idx_tr] == 1 and walkable[idx_bl] == 1 and walkable[idx_br] == 1):
 				continue
 			
-			var wx: float = NAV_MARGIN + gx * NAV_CELL_SIZE
-			var wz: float = NAV_MARGIN + gz * NAV_CELL_SIZE
+			var wx: float = min_wx + gx * NAV_CELL_SIZE
+			var wz: float = min_wz + gz * NAV_CELL_SIZE
 			
 			var v_tl := Vector3(wx, depths[idx_tl], wz)
 			var v_tr := Vector3(wx + NAV_CELL_SIZE, depths[idx_tr], wz)

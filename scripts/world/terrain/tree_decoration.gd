@@ -137,8 +137,10 @@ func _initialize() -> void:
 	_relief_scale_cache = _terrain.relief_scale
 
 	# Generate player island synchronously (during loading screen)
+	var _t_tree := Time.get_ticks_msec()
 	_generate_island_data_sync(0)
 	_load_island_visuals(0)
+	print("[PERF] TreeDecoration island0: %d ms" % (Time.get_ticks_msec() - _t_tree))
 
 	_spawned = true
 
@@ -208,8 +210,14 @@ func _generate_island_data_sync(island_id: int) -> void:
 func _request_island_generation(island_id: int) -> void:
 	"""Queue an island for background thread generation."""
 	_gen_mutex.lock()
-	if _gen_pending.has(island_id) or _island_tree_data.has(island_id):
+	if _gen_pending.has(island_id):
 		_gen_mutex.unlock()
+		return
+	# Si los datos ya existen pero los visuales no, recargar visuales directamente
+	if _island_tree_data.has(island_id):
+		_gen_mutex.unlock()
+		if not _loaded_islands.has(island_id):
+			_load_island_visuals(island_id)
 		return
 	_gen_pending[island_id] = true
 	_gen_mutex.unlock()

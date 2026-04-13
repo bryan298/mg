@@ -165,9 +165,18 @@ func _initialize() -> void:
 
 	_build_procedural_meshes()
 
+	# ── Diferir generación del arrecife para no bloquear el loading ──
+	# El jugador no ve el fondo marino en los primeros segundos
+	_spawned = true
+	get_tree().create_timer(2.0).timeout.connect(_deferred_generate_island0)
+
+func _deferred_generate_island0() -> void:
+	"""Genera el arrecife de island0 después del loading screen."""
+	if not is_instance_valid(_terrain): return
+	var _t_seabed := Time.get_ticks_msec()
 	_generate_island_data_sync(0)
 	_load_island_visuals(0)
-	_spawned = true
+	print("[PERF] SeabedDecoration island0 (deferred): %d ms" % (Time.get_ticks_msec() - _t_seabed))
 
 
 
@@ -409,8 +418,14 @@ func _generate_island_data_sync(island_id: int) -> void:
 
 func _request_island_generation(island_id: int) -> void:
 	_gen_mutex.lock()
-	if _gen_pending.has(island_id) or _island_data.has(island_id):
-		_gen_mutex.unlock(); return
+	if _gen_pending.has(island_id):
+		_gen_mutex.unlock()
+		return
+	if _island_data.has(island_id):
+		_gen_mutex.unlock()
+		if not _loaded_islands.has(island_id):
+			_load_island_visuals(island_id)
+		return
 	_gen_pending[island_id] = true
 	_gen_mutex.unlock()
 	if _gen_thread and _gen_thread.is_started():
@@ -449,23 +464,23 @@ func _find_shelf_cells(island_id: int) -> Array[Vector2i]:
 	var sea: float = _sea_level_cache
 	var cx_grid: int = int(island_center.x * float(gs))
 	var cz_grid: int = int(island_center.y * float(gs))
-	var half: int = 300  # Scan area ampliada para la zona de coral más ancha
+	var half: int = 300
 
-	for z in range(maxi(2, cz_grid - half), mini(gs - 2, cz_grid + half)):
-		for x in range(maxi(2, cx_grid - half), mini(gs - 2, cx_grid + half)):
+	# STEP=3: escanear cada 3 celdas (9× menos iteraciones)
+	for z in range(maxi(2, cz_grid - half), mini(gs - 2, cz_grid + half), 3):
+		for x in range(maxi(2, cx_grid - half), mini(gs - 2, cx_grid + half), 3):
 			var h: float = _get_h(x, z)
 			var depth: float = sea - h
 			if depth < min_depth or depth > max_depth: continue
 			var local_cx := (float(x) - float(cx_grid)) / 350.0
 			var local_cz := (float(z) - float(cz_grid)) / 350.0
 			if Vector2(local_cx, local_cz).length() * 2.0 > 1.6: continue
-			# Must have land nearby (40 celdas = cubre zona coral de 60m+)
+			# Chequeo rápido: 4 cardinales a dist 5 (en vez de loop 5×5)
 			var has_land := false
-			for dz in range(-40, 41, 4):  # step 4 para eficiencia
-				for dx in range(-40, 41, 4):
-					if _get_h(x + dx, z + dz) >= sea:
-						has_land = true; break
-				if has_land: break
+			if _get_h(x - 5, z) >= sea: has_land = true
+			elif _get_h(x + 5, z) >= sea: has_land = true
+			elif _get_h(x, z - 5) >= sea: has_land = true
+			elif _get_h(x, z + 5) >= sea: has_land = true
 			if has_land:
 				cells.append(Vector2i(x, z))
 	return cells

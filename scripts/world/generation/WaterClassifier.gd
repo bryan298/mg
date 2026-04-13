@@ -49,8 +49,7 @@ func classify(heights: PackedFloat32Array, hw: int, grid_size: int,
 
 	_build_ocean_mask(heights, hw, gs, w, total, sea_level)
 	_detect_lakes(heights, hw, gs, w, sea_level, island_gen)
-	_compute_ocean_dist(gs, w, total)
-	_compute_shore_dist(gs, w, total)
+	_compute_ocean_dist(gs, w, total) # Incluye shore_dist fusionado
 
 # ══════════════════════════════════════════════════════════════════════════════
 # Fases internas
@@ -114,84 +113,145 @@ func _detect_lakes(heights: PackedFloat32Array, hw: int, gs: int,
 		w: int, sea_level: float, island_gen) -> void:
 	# Pre-calcular celdas de lago — solo cerca de islas (evita recorrer 1M celdas)
 	lake_cells.clear()
-	var raw_lake_cells: Dictionary = {}
+	# Usar buffer flat en vez de Dictionary para detección rápida
+	var is_lake_raw := PackedByteArray()
+	is_lake_raw.resize(w * w)
+	is_lake_raw.fill(0)
+	var raw_count: int = 0
 	for island in island_gen.islands:
 		var icx: int = int(island.center.x * float(gs))
 		var icz: int = int(island.center.y * float(gs))
 		var r: int = 250
 		var lx0: int = maxi(0, icx - r)
-		var lx1: int = mini(gs - 1, icx + r)
+		var lx1: int = mini(gs - 2, icx + r)
 		var lz0: int = maxi(0, icz - r)
-		var lz1: int = mini(gs - 1, icz + r)
-		for lz in range(lz0, lz1):
-			for lx in range(lx0, lx1):
+		var lz1: int = mini(gs - 2, icz + r)
+		# STEP=2: escanear cada 2 celdas (4× menos iteraciones)
+		for lz in range(lz0, lz1, 2):
+			for lx in range(lx0, lx1, 2):
 				var is_lake: bool = false
 				if heights[lz * hw + lx] < sea_level and ocean_mask[lz * w + lx] == 0: is_lake = true
 				elif heights[lz * hw + lx + 1] < sea_level and ocean_mask[lz * w + lx + 1] == 0: is_lake = true
 				elif heights[(lz + 1) * hw + lx] < sea_level and ocean_mask[(lz + 1) * w + lx] == 0: is_lake = true
 				elif heights[(lz + 1) * hw + lx + 1] < sea_level and ocean_mask[(lz + 1) * w + lx + 1] == 0: is_lake = true
 				if is_lake:
-					raw_lake_cells[Vector2i(lx, lz)] = true
+					# Marcar las 4 celdas del bloque 2×2
+					for dz2 in range(mini(2, gs - lz)):
+						for dx2 in range(mini(2, gs - lx)):
+							var li: int = (lz + dz2) * w + (lx + dx2)
+							if is_lake_raw[li] == 0:
+								is_lake_raw[li] = 1
+								raw_count += 1
 
 	# Filtrar micro-lagos: eliminar clusters de < MIN_LAKE_SIZE celdas
 	const MIN_LAKE_SIZE: int = 60
-	var visited: Dictionary = {}
-	for cell in raw_lake_cells:
-		if visited.has(cell): continue
-		# Flood-fill para encontrar el cluster completo
-		var cluster: Array[Vector2i] = []
-		var ff_queue: Array[Vector2i] = [cell]
-		while not ff_queue.is_empty():
-			var c: Vector2i = ff_queue.pop_back()
-			if visited.has(c): continue
-			if not raw_lake_cells.has(c): continue
-			visited[c] = true
-			cluster.append(c)
-			ff_queue.append(Vector2i(c.x + 1, c.y))
-			ff_queue.append(Vector2i(c.x - 1, c.y))
-			ff_queue.append(Vector2i(c.x, c.y + 1))
-			ff_queue.append(Vector2i(c.x, c.y - 1))
+	var visited := PackedByteArray()
+	visited.resize(w * w)
+	visited.fill(0)
+	# BFS con PackedInt32Array (mucho más rápido que Array[Vector2i])
+	var bfs_q := PackedInt32Array()
+	bfs_q.resize(maxi(raw_count + 16, 256))
+	var cluster_buf := PackedInt32Array()
+	cluster_buf.resize(maxi(raw_count + 16, 256))
+	for start_idx in range(w * w):
+		if is_lake_raw[start_idx] == 0: continue
+		if visited[start_idx] == 1: continue
+		# Flood-fill del cluster
+		var q_w: int = 0; var q_r: int = 0
+		var c_w: int = 0
+		bfs_q[q_w] = start_idx; q_w += 1
+		visited[start_idx] = 1
+		while q_r < q_w:
+			var ci: int = bfs_q[q_r]; q_r += 1
+			cluster_buf[c_w] = ci; c_w += 1
+			@warning_ignore("integer_division")
+			var cz: int = ci / w
+			var cx: int = ci % w
+			if cx < gs:
+				var ni: int = ci + 1
+				if is_lake_raw[ni] == 1 and visited[ni] == 0:
+					visited[ni] = 1; bfs_q[q_w] = ni; q_w += 1
+			if cx > 0:
+				var ni: int = ci - 1
+				if is_lake_raw[ni] == 1 and visited[ni] == 0:
+					visited[ni] = 1; bfs_q[q_w] = ni; q_w += 1
+			if cz < gs:
+				var ni: int = ci + w
+				if is_lake_raw[ni] == 1 and visited[ni] == 0:
+					visited[ni] = 1; bfs_q[q_w] = ni; q_w += 1
+			if cz > 0:
+				var ni: int = ci - w
+				if is_lake_raw[ni] == 1 and visited[ni] == 0:
+					visited[ni] = 1; bfs_q[q_w] = ni; q_w += 1
 		# Solo mantener lagos grandes
-		if cluster.size() >= MIN_LAKE_SIZE:
-			for lc in cluster:
-				lake_cells[lc] = true
+		if c_w >= MIN_LAKE_SIZE:
+			for i in range(c_w):
+				var li: int = cluster_buf[i]
+				@warning_ignore("integer_division")
+				lake_cells[Vector2i(li % w, li / w)] = true
 
 	# Elevar terreno en micro-lagos eliminados para que no queden hoyos visibles
-	# NOTA: modifica heights in-place (PackedFloat32Array es por referencia)
-	for cell in raw_lake_cells:
-		if not lake_cells.has(cell):
-			var cx: int = cell.x
-			var cz: int = cell.y
+	for idx in range(w * w):
+		if is_lake_raw[idx] == 1 and not visited[idx]:
+			# Celda era lago pero su cluster fue eliminado — no está en lake_cells
+			@warning_ignore("integer_division")
+			var cx: int = idx % w
+			var cz: int = idx / w
 			var cidx: int = cz * hw + cx
 			if cidx >= 0 and cidx < heights.size():
 				if heights[cidx] < sea_level:
 					heights[cidx] = sea_level + 0.1
 
 func _compute_ocean_dist(gs: int, w: int, total: int) -> void:
-	# ═══ Pre-calcular distancia al borde oceánico (BFS) ═══
+	# ═══ Pre-calcular distancia al borde oceánico (BFS) + shore_dist en UN solo pase ═══
 	const BEACH_MAX_DIST: int = 60
+	const MAX_SHORE_DIST: int = 120
 	ocean_dist = PackedByteArray()
 	ocean_dist.resize(total)
 	ocean_dist.fill(255)
+	shore_dist = PackedFloat32Array()
+	shore_dist.resize(total)
+	shore_dist.fill(9999.0)
+
 	var bdist_q := PackedInt32Array()
 	bdist_q.resize(total)
 	var bd_w: int = 0
 	var bd_r: int = 0
-	# Semillas: celdas de TIERRA adyacentes al océano (dist=0)
+
+	var sq := PackedInt32Array()
+	sq.resize(total)
+	var sq_w: int = 0
+	var sq_r: int = 0
+
+	# ── Pase ÚNICO: buscar semillas para AMBOS BFS ──
 	for idx in range(total):
-		if ocean_mask[idx] == 1: continue # Solo celdas de tierra
 		@warning_ignore("integer_division")
 		var bz: int = idx / w
 		var bx: int = idx % w
-		var near_ocean := false
-		if bx < gs and ocean_mask[idx + 1] == 1: near_ocean = true
-		elif bx > 0 and ocean_mask[idx - 1] == 1: near_ocean = true
-		elif bz < gs and ocean_mask[idx + w] == 1: near_ocean = true
-		elif bz > 0 and ocean_mask[idx - w] == 1: near_ocean = true
-		if near_ocean:
-			ocean_dist[idx] = 0
-			bdist_q[bd_w] = idx; bd_w += 1
-	# BFS expandir (solo por tierra)
+		var is_ocean_cell: bool = ocean_mask[idx] == 1
+
+		if not is_ocean_cell:
+			# TIERRA: buscar si tiene vecino oceánico (semilla de ocean_dist)
+			var near_ocean := false
+			if bx < gs and ocean_mask[idx + 1] == 1: near_ocean = true
+			elif bx > 0 and ocean_mask[idx - 1] == 1: near_ocean = true
+			elif bz < gs and ocean_mask[idx + w] == 1: near_ocean = true
+			elif bz > 0 and ocean_mask[idx - w] == 1: near_ocean = true
+			if near_ocean:
+				ocean_dist[idx] = 0
+				bdist_q[bd_w] = idx; bd_w += 1
+		else:
+			# OCÉANO: buscar si tiene vecino terrestre (semilla de shore_dist)
+			var near_land := false
+			if bx < gs and ocean_mask[idx + 1] == 0: near_land = true
+			elif bx > 0 and ocean_mask[idx - 1] == 0: near_land = true
+			elif bz < gs and ocean_mask[idx + w] == 0: near_land = true
+			elif bz > 0 and ocean_mask[idx - w] == 0: near_land = true
+			if near_land:
+				shore_dist[idx] = 0.0
+				sq[sq_w] = idx; sq_w += 1
+
+	# ── BFS ocean_dist (por tierra) ──
 	while bd_r < bd_w:
 		var bi: int = bdist_q[bd_r]; bd_r += 1
 		var bd: int = ocean_dist[bi]
@@ -216,30 +276,7 @@ func _compute_ocean_dist(gs: int, w: int, total: int) -> void:
 			if ocean_dist[ni] == 255 and ocean_mask[ni] == 0:
 				ocean_dist[ni] = bd + 1; bdist_q[bd_w] = ni; bd_w += 1
 
-func _compute_shore_dist(gs: int, w: int, total: int) -> void:
-	# ═══ Pre-calcular shore_dist: BFS desde costa HACIA océano ═══
-	shore_dist = PackedFloat32Array()
-	shore_dist.resize(total)
-	shore_dist.fill(9999.0)
-	var sq := PackedInt32Array()
-	sq.resize(total)
-	var sq_w: int = 0
-	var sq_r: int = 0
-	# Semillas: celdas de OCÉANO adyacentes a TIERRA
-	for idx in range(total):
-		if ocean_mask[idx] != 1: continue
-		@warning_ignore("integer_division")
-		var sz2: int = idx / w
-		var sx2: int = idx % w
-		var near_land := false
-		if sx2 < gs and ocean_mask[idx + 1] == 0: near_land = true
-		elif sx2 > 0 and ocean_mask[idx - 1] == 0: near_land = true
-		elif sz2 < gs and ocean_mask[idx + w] == 0: near_land = true
-		elif sz2 > 0 and ocean_mask[idx - w] == 0: near_land = true
-		if near_land:
-			shore_dist[idx] = 0.0
-			sq[sq_w] = idx; sq_w += 1
-	const MAX_SHORE_DIST: int = 120
+	# ── BFS shore_dist (por océano) ──
 	while sq_r < sq_w:
 		var si: int = sq[sq_r]; sq_r += 1
 		var sd: float = shore_dist[si]

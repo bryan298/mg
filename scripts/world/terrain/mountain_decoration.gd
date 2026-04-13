@@ -88,8 +88,10 @@ func _initialize() -> void:
 	_build_rock_meshes()
 	_load_pine_meshes()
 
+	var _t_mtn := Time.get_ticks_msec()
 	_generate_island_data_sync(0)
 	_load_island_visuals(0)
+	print("[PERF] MountainDecoration island0: %d ms" % (Time.get_ticks_msec() - _t_mtn))
 	_spawned = true
 
 # ══════════════════════════════════════════════════════════════════

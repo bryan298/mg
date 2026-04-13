@@ -95,8 +95,10 @@ func _initialize() -> void:
 	_max_height_cache = _terrain.max_height
 	_relief_scale_cache = _terrain.relief_scale
 
+	var _t_grass := Time.get_ticks_msec()
 	_generate_island_data_sync(0)
 	_load_island_visuals(0)
+	print("[PERF] GrassDecoration island0: %d ms" % (Time.get_ticks_msec() - _t_grass))
 
 	_spawned = true
 
@@ -145,8 +147,13 @@ func _generate_island_data_sync(island_id: int) -> void:
 
 func _request_island_generation(island_id: int) -> void:
 	_gen_mutex.lock()
-	if _gen_pending.has(island_id) or _island_grass_data.has(island_id):
+	if _gen_pending.has(island_id):
 		_gen_mutex.unlock()
+		return
+	if _island_grass_data.has(island_id):
+		_gen_mutex.unlock()
+		if not _loaded_islands.has(island_id):
+			_load_island_visuals(island_id)
 		return
 	_gen_pending[island_id] = true
 	_gen_mutex.unlock()

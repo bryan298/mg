@@ -79,7 +79,7 @@ func build_lake() -> void:
 
 func build_ocean() -> void:
 	var gs: int = _world.grid_size
-	var margin: float = 300.0
+	var margin: float = 800.0
 	var size: float   = float(gs) + margin * 2.0
 
 	var plane := PlaneMesh.new()
@@ -120,24 +120,24 @@ func build_ocean() -> void:
 
 func _generate_island_mask_texture() -> ImageTexture:
 	"""Genera textura con island_mask para el shader del océano.
-	Usa muestreo MAX en vecindario 3×3 para dilatar la máscara
-	y evitar que el agua se filtre en los bordes de la isla."""
+	Muestreo MAX en vecindario 3×3 para dilatar la máscara.
+	Resolución reducida a gs/8 — suficiente para masking de baja frecuencia."""
 	var gs: int = _world.grid_size
 	var w: int = gs + 1
 	@warning_ignore("integer_division")
-	var hm_res: int = gs / 4
+	var hm_res: int = gs / 8
 	var img := Image.create(hm_res, hm_res, false, Image.FORMAT_RF)
 
 	for hz in range(hm_res):
 		for hx in range(hm_res):
-			var src_x: int = clampi(hx * 4, 0, gs)
-			var src_z: int = clampi(hz * 4, 0, gs)
+			var src_x: int = clampi(hx * 8, 0, gs)
+			var src_z: int = clampi(hz * 8, 0, gs)
 			# Muestreo MAX en vecindario 3×3 para dilatar máscara
 			var mask_val: float = 0.0
 			for dz in range(-1, 2):
 				for dx in range(-1, 2):
-					var sx: int = clampi(src_x + dx, 0, gs)
-					var sz: int = clampi(src_z + dz, 0, gs)
+					var sx: int = clampi(src_x + dx * 2, 0, gs)
+					var sz: int = clampi(src_z + dz * 2, 0, gs)
 					var idx: int = sz * w + sx
 					if idx >= 0 and idx < _world._island_masks.size():
 						mask_val = maxf(mask_val, _world._island_masks[idx])
@@ -146,19 +146,20 @@ func _generate_island_mask_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 func _generate_coast_gradient_texture() -> ImageTexture:
-	"""Genera textura con dirección hacia costa usando shore_dist."""
+	"""Genera textura con dirección hacia costa usando shore_dist.
+	Resolución reducida a gs/8 — suficiente para gradientes suaves."""
 	var gs: int = _world.grid_size
 	var w: int = gs + 1
 	const MAX_COAST_DIST: int = 120
 
 	@warning_ignore("integer_division")
-	var hm_res: int = gs / 4
+	var hm_res: int = gs / 8
 	var img := Image.create(hm_res, hm_res, false, Image.FORMAT_RGBA8)
 
 	for hz in range(hm_res):
 		for hx in range(hm_res):
-			var src_x: int = clampi(hx * 4, 1, gs - 1)
-			var src_z: int = clampi(hz * 4, 1, gs - 1)
+			var src_x: int = clampi(hx * 8, 1, gs - 1)
+			var src_z: int = clampi(hz * 8, 1, gs - 1)
 			var idx: int = src_z * w + src_x
 			var dist_here: float = _world._shore_dist[idx]
 
@@ -211,24 +212,25 @@ func _generate_noise_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 func _generate_heightmap_texture() -> ImageTexture:
-	"""Genera textura de alturas del terreno para suprimir olas sobre tierra."""
+	"""Genera textura de alturas del terreno para suprimir olas sobre tierra.
+	Resolución gs/8, kernel reducido a 5×5 — ahorro ~90% vs anterior."""
 	var gs: int = _world.grid_size
 	var w: int = gs + 1
 	var sea: float = _world.sea_level
 	@warning_ignore("integer_division")
-	var hm_res: int = gs / 4
+	var hm_res: int = gs / 8
 	var img := Image.create(hm_res, hm_res, false, Image.FORMAT_RF)
 
 	for hz in range(hm_res):
 		for hx in range(hm_res):
-			var src_x: int = clampi(hx * 4, 0, gs)
-			var src_z: int = clampi(hz * 4, 0, gs)
-			# Usar la altura MAX en vecindario 11×11 (radio ~20m)
+			var src_x: int = clampi(hx * 8, 0, gs)
+			var src_z: int = clampi(hz * 8, 0, gs)
+			# Altura MAX en vecindario 5×5 (radio ~20m con stride 8)
 			var max_h: float = -99.0
-			for dz in range(-5, 6):
-				for dx in range(-5, 6):
-					var sx: int = clampi(src_x + dx, 0, gs)
-					var sz: int = clampi(src_z + dz, 0, gs)
+			for dz in range(-2, 3):
+				for dx in range(-2, 3):
+					var sx: int = clampi(src_x + dx * 2, 0, gs)
+					var sz: int = clampi(src_z + dz * 2, 0, gs)
 					var idx: int = sz * w + sx
 					if idx >= 0 and idx < _world._heights.size():
 						max_h = maxf(max_h, _world._heights[idx])

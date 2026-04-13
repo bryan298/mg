@@ -32,25 +32,31 @@ func detect_flat_cells() -> void:
 	var gs: int = _world.grid_size
 	var flat_threshold := 1.2
 	var min_h: float = _world.sea_level + 0.3
+	var hw: int = _world._hw
+	var heights: PackedFloat32Array = _world._heights
 
 	for island in _world._island_gen.islands:
 		var cx: int = int(island.center.x * float(gs))
 		var cz: int = int(island.center.y * float(gs))
 		var r: int = 250
 		var x0: int = maxi(0, cx - r)
-		var x1: int = mini(gs - 1, cx + r)
+		var x1: int = mini(gs - 2, cx + r)
 		var z0: int = maxi(0, cz - r)
-		var z1: int = mini(gs - 1, cz + r)
-		for z in range(z0, z1):
-			for x in range(x0, x1):
-				var h00: float = _world._heights[z * _world._hw + x]
-				var h10: float = _world._heights[z * _world._hw + x + 1]
-				var h01: float = _world._heights[(z + 1) * _world._hw + x]
-				var h11: float = _world._heights[(z + 1) * _world._hw + x + 1]
+		var z1: int = mini(gs - 2, cz + r)
+		# STEP=2: escanear cada 2 celdas (4× menos iteraciones)
+		for z in range(z0, z1, 2):
+			for x in range(x0, x1, 2):
+				var h00: float = heights[z * hw + x]
+				var h10: float = heights[z * hw + x + 1]
+				var h01: float = heights[(z + 1) * hw + x]
+				var h11: float = heights[(z + 1) * hw + x + 1]
 				var min_corner := minf(minf(h00, h10), minf(h01, h11))
 				var max_corner := maxf(maxf(h00, h10), maxf(h01, h11))
 				if min_corner > min_h and (max_corner - min_corner) < flat_threshold:
 					flat_cells.append(Vector2i(x, z))
+					flat_cells.append(Vector2i(x + 1, z))
+					flat_cells.append(Vector2i(x, z + 1))
+					flat_cells.append(Vector2i(x + 1, z + 1))
 
 func find_valid_camp_position() -> void:
 	var default_center := Vector3(_world.world_size, 0, _world.world_size)

@@ -57,15 +57,30 @@ const SKY_HORIZON: Dictionary = {
 	"night":     Color(0.12, 0.12, 0.22),
 }
 
+# Colores horizonte del suelo — DEBEN coincidir con el fog del océano
+# a la distancia para crear una transición invisible cielo↔agua
 const GROUND_HORIZON: Dictionary = {
-	"pre_dawn":  Color(0.10, 0.08, 0.15),
-	"dawn":      Color(0.60, 0.35, 0.20),
-	"morning":   Color(0.50, 0.60, 0.68),
-	"noon":      Color(0.52, 0.62, 0.72),
-	"afternoon": Color(0.55, 0.58, 0.65),
-	"sunset":    Color(0.48, 0.42, 0.35),
-	"dusk":      Color(0.20, 0.15, 0.25),
-	"night":     Color(0.10, 0.10, 0.18),
+	"pre_dawn":  Color(0.12, 0.12, 0.22),
+	"dawn":      Color(0.52, 0.42, 0.38),
+	"morning":   Color(0.45, 0.65, 0.82),
+	"noon":      Color(0.42, 0.65, 0.88),
+	"afternoon": Color(0.45, 0.62, 0.80),
+	"sunset":    Color(0.45, 0.45, 0.50),
+	"dusk":      Color(0.14, 0.14, 0.28),
+	"night":     Color(0.06, 0.08, 0.18),
+}
+
+# Colores del cielo DEBAJO del horizonte — océano profundo
+# para que donde termina el plano del agua, el cielo continúe sin corte
+const GROUND_BOTTOM: Dictionary = {
+	"pre_dawn":  Color(0.04, 0.07, 0.18),
+	"dawn":      Color(0.08, 0.16, 0.30),
+	"morning":   Color(0.05, 0.18, 0.40),
+	"noon":      Color(0.05, 0.18, 0.42),
+	"afternoon": Color(0.06, 0.18, 0.38),
+	"sunset":    Color(0.10, 0.15, 0.28),
+	"dusk":      Color(0.04, 0.06, 0.16),
+	"night":     Color(0.02, 0.04, 0.12),
 }
 
 const AMBIENT_COLORS: Dictionary = {
@@ -324,7 +339,7 @@ func _update_cycle(h: float) -> void:
 	if _sky_mat:
 		_sky_mat.sky_top_color = _lerp_color_from_dict(SKY_TOP, from_key, to_key, st)
 		_sky_mat.sky_horizon_color = _lerp_color_from_dict(SKY_HORIZON, from_key, to_key, st)
-		_sky_mat.ground_bottom_color = _lerp_color_from_dict(SKY_TOP, from_key, to_key, st).darkened(0.5)
+		_sky_mat.ground_bottom_color = _lerp_color_from_dict(GROUND_BOTTOM, from_key, to_key, st)
 		_sky_mat.ground_horizon_color = _lerp_color_from_dict(GROUND_HORIZON, from_key, to_key, st)
 
 		var sun_scale: float = _lerp_sun_disk(SUN_DISK_SCALE, from_key, to_key, st)
@@ -444,6 +459,10 @@ func _update_ocean(sun_angle_deg: float, sun_y_rot_deg: float,
 	mat.set_shader_parameter("sun_direction", sun_dir)
 	mat.set_shader_parameter("sun_color", sun_col)
 	mat.set_shader_parameter("sun_energy", clampf(sun_e / 2.8, 0.0, 1.0))
+
+	# Pasar color del horizonte del cielo para que el fog del océano se funda
+	if _sky_mat:
+		mat.set_shader_parameter("horizon_color", _sky_mat.sky_horizon_color)
 
 	# ── Marea semidiurna (2 ciclos por día) ──
 	var tide_phase: float = hour / TIDE_PERIOD_HOURS * TAU

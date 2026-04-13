@@ -12,7 +12,7 @@ func build() -> void:
 	"""Genera el mesh del terreno en chunks y lo añade al nodo contenedor."""
 	var gs: int = _world.grid_size
 	var chunk_count: int = 6
-	var step: int = 2
+	var step: int = 3
 	@warning_ignore("integer_division")
 	var cells_per_chunk: int = gs / chunk_count
 	var mat := StandardMaterial3D.new()
@@ -22,6 +22,7 @@ func build() -> void:
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var pending: Array = []
+	var om_size: int = _world._ocean_mask.size()
 	for chunk_z in range(chunk_count):
 		for chunk_x in range(chunk_count):
 			var start_x: int = chunk_x * cells_per_chunk
@@ -41,11 +42,11 @@ func build() -> void:
 					var h10: float = _world._heights[lz * _world._hw + rx]
 					var h01: float = _world._heights[rz * _world._hw + lx]
 					var h11: float = _world._heights[rz * _world._hw + rx]
-					if maxf(maxf(h00, h10), maxf(h01, h11)) < _world.sea_level - 20.0:
+					if maxf(maxf(h00, h10), maxf(h01, h11)) < _world.sea_level - 8.0:
 						continue
 					has_land = true
 					var om_idx: int = lz * w_om + lx
-					var is_ocean: bool = om_idx >= 0 and om_idx < _world._ocean_mask.size() and _world._ocean_mask[om_idx] == 1
+					var is_ocean: bool = om_idx >= 0 and om_idx < om_size and _world._ocean_mask[om_idx] == 1
 					var fx: float = float(lx)
 					var fz: float = float(lz)
 					var fs: float = float(step)
@@ -82,4 +83,6 @@ func build() -> void:
 	for entry in pending:
 		_world._terrain_node.add_child(entry[0])
 		if entry[1] < 350.0:
-			entry[0].create_trimesh_collision()
+			# Deferir la creación de colisión para no bloquear la carga
+			entry[0].call_deferred("create_trimesh_collision")
+
