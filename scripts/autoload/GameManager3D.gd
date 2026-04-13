@@ -83,6 +83,14 @@ func _process(delta: float) -> void:
 
 func _on_new_day() -> void:
 	_update_season()
+	_collect_naval_tributes()
+
+func _collect_naval_tributes() -> void:
+	"""Cobrar tributo diario de islas conquistadas (delegado a BoatManager)."""
+	var svc := get_node_or_null("/root/Services")
+	var bm: Node = svc.boat_manager if svc else get_node_or_null("/root/Main/BoatManager")
+	if bm and bm.has_method("collect_daily_tributes"):
+		bm.collect_daily_tributes()
 
 func _update_season() -> void:
 	var old: int = season

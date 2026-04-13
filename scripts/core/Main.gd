@@ -50,7 +50,10 @@ func _ready() -> void:
 	var farm_mgr = get_node_or_null("FarmManager")
 	if farm_mgr and farm_mgr.has_method("initialize"):
 		farm_mgr.initialize()
-	print("[PERF] Managers (berry/deer/rock/farm): %d ms" % (Time.get_ticks_msec() - _t_mgrs))
+	var boat_mgr = get_node_or_null("BoatManager")
+	if boat_mgr and boat_mgr.has_method("initialize"):
+		boat_mgr.initialize()
+	print("[PERF] Managers (berry/deer/rock/farm/boat): %d ms" % (Time.get_ticks_msec() - _t_mgrs))
 	
 	var _t_weather := Time.get_ticks_msec()
 	var weather = get_node_or_null("WeatherSystem")
@@ -208,7 +211,24 @@ func _spawn_starting_piles() -> void:
 		if gm:
 			gm.recalc_resources()
 		print("[Main] 🧪 TESTING — Almacén pre-construido: 🪵300 🪨300 ⛏️300 ✨100")
+
+		# ── TESTING: Muelle pre-construido en la playa ─────────────
+		var dock_pos := _find_nearest_beach(camp_pos)
+		if dock_pos != Vector3.ZERO:
+			var dock_building = bm._register_building("dock", dock_pos)
+			dock_building.stored["planks"] = 100
+			dock_building.stored["iron_ingot"] = 30
+			dock_building.stored["tools"] = 15
+			dock_building.stored["wood"] = 20
+			dock_building.stored["stone"] = 10
+			if gm:
+				gm.recalc_resources()
+			print("[Main] 🧪 TESTING — Muelle pre-construido en playa: (%.0f, %.0f, %.0f)" \
+				% [dock_pos.x, dock_pos.y, dock_pos.z])
+		else:
+			push_warning("[Main] No se encontró playa cercana para el muelle de prueba")
 	# ── FIN TESTING ───────────────────────────────────────────────
+
 	
 	# Solo comida en el suelo para que la recojan
 	create_pile("🍖", "smoked_meat", 20, camp_pos + Vector3(3.0, 0, -3.5))
@@ -283,3 +303,38 @@ func create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> v
 	pile.add_child(lbl)
 	
 	add_child(pile)
+
+func _find_nearest_beach(from: Vector3) -> Vector3:
+	"""Busca la playa más cercana caminando desde 'from' en 8 direcciones radiales.
+	Retorna un punto en la orilla (tierra firme, justo antes del agua)."""
+	if not world_generator:
+		return Vector3.ZERO
+	var sl: float = world_generator.sea_level
+	var best_pos := Vector3.ZERO
+	var best_dist: float = INF
+	# 8 direcciones: N, NE, E, SE, S, SW, W, NW
+	var dirs: Array[Vector2] = [
+		Vector2(0, -1), Vector2(0.7, -0.7), Vector2(1, 0), Vector2(0.7, 0.7),
+		Vector2(0, 1),  Vector2(-0.7, 0.7), Vector2(-1, 0), Vector2(-0.7, -0.7),
+	]
+	for dir in dirs:
+		var d3 := Vector3(dir.x, 0, dir.y).normalized()
+		# Caminar en pasos de 3m hasta 200m
+		for step in range(5, 200, 3):
+			var test_pos := from + d3 * float(step)
+			var h: float = world_generator.get_height(test_pos.x, test_pos.z)
+			# Zona de playa: altura entre sea_level y sea_level + 2.5m 
+			if h >= sl and h <= sl + 2.5:
+				# Verificar que un poco más adelante sea agua (confirmar que es costa)
+				var water_check := test_pos + d3 * 8.0
+				var wh: float = world_generator.get_height(water_check.x, water_check.z)
+				if wh < sl:
+					# Retroceder un poco para quedar en tierra firme
+					var shore_pos := test_pos - d3 * 2.0
+					shore_pos.y = world_generator.get_height(shore_pos.x, shore_pos.z)
+					var dist_sq: float = from.distance_squared_to(shore_pos)
+					if dist_sq < best_dist:
+						best_dist = dist_sq
+						best_pos = shore_pos
+					break  # No seguir en esta dirección
+	return best_pos

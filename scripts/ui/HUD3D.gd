@@ -74,6 +74,7 @@ var _build_descriptions: Dictionary = {
 	"palisade": "Empalizada defensiva (80 HP). Los bandidos deben destruirla.",
 	"palisade_gate": "Puerta de empalizada (60 HP). Se abre/cierra automáticamente con la alarma.",
 	"road": "Camino de madera. Marca inicio y fin. Costo según distancia.",
+	"dock": "Muelle / Astillero. Construye hasta 3 barcos (mercante o guerra). Gestiona expediciones comerciales y ataques navales.",
 }
 
 var _combat_panel: PanelContainer = null
@@ -94,6 +95,7 @@ var _selected_site = null
 var _panel_visible: bool = false
 var _panel_helper: HUDPanelHelper = null
 var _farm_panel: HUDFarmPanel = null
+var _dock_panel: HUDDockPanel = null
 var _refresh_timer: float = 0.0
 var _relocating_work_zone: bool = false
 var _relocate_building = {}
@@ -121,6 +123,7 @@ var _left_press_pos: Vector2 = Vector2.ZERO
 func _ready() -> void:
 	_panel_helper = HUDPanelHelper.new(self)
 	_farm_panel = HUDFarmPanel.new(self)
+	_dock_panel = HUDDockPanel.new(self)
 	_pause_helper = HUDPauseMenu.new(self )
 	_notif_helper = HUDNotifications.new(self, _notif_container)
 	
@@ -309,6 +312,7 @@ func _build_construction_buttons() -> void:
 		{"id": "production", "icon": "🌾", "name": "Producción", "types": ["farm", "sawmill", "charcoal_kiln", "smokehouse", "mill", "bakery", "smelter", "blacksmith", "tannery"]},
 		{"id": "defense", "icon": "⚔️", "name": "Defensa", "types": ["barracks", "watchtower", "palisade", "palisade_gate"]},
 		{"id": "infra", "icon": "🛤️", "name": "Vías", "types": ["road"]},
+		{"id": "naval", "icon": "⚓", "name": "Naval", "types": ["dock"]},
 	]
 	
 	for cat in categories:
@@ -1273,6 +1277,8 @@ func _try_select() -> void:
 	_villager_panel.visible = false
 	if _farm_panel:
 		_farm_panel.hide()
+	if _dock_panel:
+		_dock_panel.hide()
 	_panel_visible = false
 	_selected_villager = null
 	_selected_building = null
@@ -1283,12 +1289,19 @@ func _try_select() -> void:
 func _show_building_info(building) -> void:
 	if building.type == "farm" and building.active:
 		_villager_panel.visible = false
+		if _dock_panel: _dock_panel.hide()
 		_farm_panel.show(building)
 		_selected_building = building
 		_panel_visible = true
+	elif building.type == "dock" and building.active:
+		_villager_panel.visible = false
+		if _farm_panel: _farm_panel.hide()
+		_dock_panel.show(building)
+		_selected_building = building
+		_panel_visible = true
 	else:
-		if _farm_panel:
-			_farm_panel.hide()
+		if _farm_panel: _farm_panel.hide()
+		if _dock_panel: _dock_panel.hide()
 		_panel_helper.show_building_info(building)
 		_selected_building = building
 	

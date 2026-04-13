@@ -17,6 +17,7 @@ var road_placement: Node = null
 var tree_manager: Node = null
 var rock_manager: Node = null
 var construction_manager: Node = null
+var boat_manager: Node = null
 
 var game_manager: Node = null
 var entity_tracker: Node = null
@@ -74,7 +75,8 @@ func refresh() -> void:
 	tree_manager = main.get_node_or_null("TreeManager")
 	rock_manager = main.get_node_or_null("RockManager")
 
-	
+	boat_manager = main.get_node_or_null("BoatManager")
+
 	world_generator = get_tree().get_first_node_in_group("world")
 	if not world_generator:
 		world_generator = main.get_node_or_null("WorldGenerator")

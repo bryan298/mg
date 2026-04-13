@@ -15,6 +15,7 @@
 [ext_resource type="Script" path="res://scripts/entities/wildlife/DeerManager3D.gd" id="13_deer"]
 [ext_resource type="Script" path="res://scripts/world/Atmosfera/DayNightCycle3D.gd" id="14_daynight"]
 [ext_resource type="Script" path="res://scripts/farming/FarmManager.gd" id="18_farm"]
+[ext_resource type="Script" path="res://scripts/naval/BoatManager.gd" id="31_boats"]
 
 [ext_resource type="Script" path="res://scripts/buildings/BuildPlacement.gd" id="15_placement"]
 [ext_resource type="Script" path="res://scripts/buildings/PlotPlacement.gd" id="16_plot"]
@@ -196,6 +197,9 @@ script = ExtResource("14_daynight")
 
 [node name="FarmManager" type="Node" parent="."]
 script = ExtResource("18_farm")
+
+[node name="BoatManager" type="Node3D" parent="."]
+script = ExtResource("31_boats")
 
 [node name="AlarmSystem" type="Node" parent="."]
 script = ExtResource("19_alarm")

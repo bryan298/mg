@@ -257,6 +257,7 @@ func _collect_game_state() -> Dictionary:
 		["deer",          svc.deer_manager if svc else null,          "DeerManager"],
 		["bandits",       svc.bandit_manager if svc else null,        "BanditManager"],
 		["season_visuals", null,                                      "SeasonVisuals"],
+		["boat_manager",  svc.boat_manager if svc else null,          "BoatManager"],
 	]
 	for entry in _managers:
 		var key: String = entry[0]
@@ -310,6 +311,7 @@ func _restore_game_state(data: Dictionary) -> void:
 		["deer",          svc.deer_manager if svc else null,          "DeerManager"],
 		["bandits",       svc.bandit_manager if svc else null,        "BanditManager"],
 		["season_visuals", null,                                      "SeasonVisuals"],
+		["boat_manager",  svc.boat_manager if svc else null,          "BoatManager"],
 	]
 	for entry in _restore_list:
 		var key: String = entry[0]
