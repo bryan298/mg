@@ -58,6 +58,7 @@ uniform sampler2D noise_tex          : filter_linear, repeat_enable;
 uniform sampler2D island_mask_tex    : filter_linear;
 uniform sampler2D coast_gradient_tex : filter_linear;
 uniform sampler2D heightmap_tex      : filter_linear;
+uniform sampler2D lake_mask_tex       : filter_linear;
 
 // ── ISLA ─────────────────────────────────────────────────────
 uniform vec2 mask_world_origin = vec2(0.0, 0.0);
@@ -111,6 +112,10 @@ void vertex() {
 	float suppress  = 1.0 - smoothstep(0.02, 0.30, land_mask);
 	suppress *= smoothstep(0.0, 0.12, coast_d);
 	suppress *= 1.0 - smoothstep(0.0, 0.4, terrain_h);
+
+	// Suprimir ondas del océano sobre lagos (el lago tiene su propio shader)
+	float lake_m_v = texture(lake_mask_tex, mask_uv).r;
+	suppress *= 1.0 - smoothstep(0.2, 0.6, lake_m_v);
 
 	vec3  disp  = total_wave(world_pos_orig.xz, TIME);
 	float vert  = clamp(disp.y * suppress, -wave_amplitude, wave_amplitude * suppress);
@@ -253,9 +258,15 @@ void fragment() {
 		vec3  fog_col  = mix(color_deep.rgb, horizon_color.rgb, fog_near * 0.65);
 		col = mix(col, fog_col, fog_near);
 
+		// ── SUPRESIÓN EN LAGOS ────────────────────────────────────
+		vec2 lake_uv = (world_pos_orig.xz - mask_world_origin) / mask_world_size;
+		lake_uv = clamp(lake_uv, vec2(0.001), vec2(0.999));
+		float lake_m_f = texture(lake_mask_tex, lake_uv).r;
+		float lake_suppress = 1.0 - smoothstep(0.2, 0.6, lake_m_f);
+
 		// ── OUTPUT ───────────────────────────────────────────────
 		ALBEDO    = col;
-		ALPHA     = clamp(base_alpha * (1.0 - fog_far), 0.0, 1.0);
+		ALPHA     = clamp(base_alpha * (1.0 - fog_far) * lake_suppress, 0.0, 1.0);
 		METALLIC  = 0.0;
 		ROUGHNESS = mix(0.08, 0.42, depth_t);
 		SPECULAR  = 0.55;

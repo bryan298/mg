@@ -110,6 +110,7 @@ func build_ocean() -> void:
 	mat.set_shader_parameter("mask_world_size", Vector2(float(gs), float(gs)))
 	mat.set_shader_parameter("noise_tex", _generate_noise_texture())
 	mat.set_shader_parameter("heightmap_tex", _generate_heightmap_texture())
+	mat.set_shader_parameter("lake_mask_tex", _generate_lake_mask_texture())
 
 	mi.material_override = mat
 	_world._water_node.add_child(mi)
@@ -237,5 +238,35 @@ func _generate_heightmap_texture() -> ImageTexture:
 			# Normalizar relativo al nivel del mar
 			var h_norm: float = (max_h - sea) / 10.0
 			img.set_pixel(hx, hz, Color(h_norm, 0.0, 0.0, 1.0))
+
+	return ImageTexture.create_from_image(img)
+
+func _generate_lake_mask_texture() -> ImageTexture:
+	"""Genera textura que marca las celdas de lago para suprimir el océano debajo.
+	Resolución gs/8 con dilatación 5×5 para cobertura completa."""
+	var gs: int = _world.grid_size
+	@warning_ignore("integer_division")
+	var hm_res: int = gs / 8
+	var img := Image.create(hm_res, hm_res, false, Image.FORMAT_RF)
+
+	var lake_cells: Dictionary = _world._lake_cells
+	if lake_cells.is_empty():
+		return ImageTexture.create_from_image(img)
+
+	for hz in range(hm_res):
+		for hx in range(hm_res):
+			var src_x: int = clampi(hx * 8, 0, gs)
+			var src_z: int = clampi(hz * 8, 0, gs)
+			var mask_val: float = 0.0
+			# Muestreo MAX en vecindario 5×5 para dilatar máscara
+			for dz in range(-2, 3):
+				for dx in range(-2, 3):
+					var sx: int = clampi(src_x + dx * 2, 0, gs)
+					var sz: int = clampi(src_z + dz * 2, 0, gs)
+					if lake_cells.has(Vector2i(sx, sz)):
+						mask_val = 1.0
+				if mask_val > 0.0:
+					break
+			img.set_pixel(hx, hz, Color(mask_val, 0.0, 0.0, 1.0))
 
 	return ImageTexture.create_from_image(img)
