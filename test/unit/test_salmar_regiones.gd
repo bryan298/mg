@@ -88,3 +88,13 @@ func test_nombres_sin_repetir() -> void:
 	for i in nombres.size():
 		for j in range(i + 1, nombres.size()):
 			assert_ne(nombres[i], nombres[j], "dos regiones no se llaman igual")
+
+func test_vecinas_de_cualquier_dueno() -> void:
+	var reg := IslandRegions.new()
+	add_child_autofree(reg)
+	reg.regions = [{"id": 0, "owner": "player"}, {"id": 1, "owner": "libre"}, {"id": 2, "owner": "rival"}]
+	reg._link(0, 1); reg._link(1, 2)
+	assert_true(reg.adjacent_to(1, "rival"))
+	assert_true(reg.adjacent_to(1, "player"))
+	assert_false(reg.adjacent_to(0, "rival"))
+	assert_eq(reg.owned_by("rival"), [2])

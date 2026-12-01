@@ -72,7 +72,7 @@ func _build_ui() -> void:
 	vb.add_child(title)
 
 	var intro := Label.new()
-	intro.text = "Noche de tormenta. El barco del Éxodo golpea el arrecife de Salmar y se parte. Ocho personas llegan a la playa. Solo hay tiempo de salvar una caja más antes de que el mar se lleve el resto."
+	intro.text = "Noche de tormenta. El barco del Éxodo golpea el arrecife de Salmar y se parte. Ocho personas llegan a la playa y suben hasta el primer claro con lo poco que el mar devolvió. Solo hay tiempo de rescatar una caja más antes de que se lleve el resto."
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	intro.add_theme_color_override("font_color", UIStyle.INK)
 	intro.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))

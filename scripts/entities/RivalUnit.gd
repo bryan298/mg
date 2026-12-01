@@ -9,7 +9,7 @@ extends Node3D
 ## pelean contra bandidos y lobos. En guerra (RivalLord.at_war) entran al grupo y
 ## también pelean contra la milicia de Salmar que se acerque a su lugar.
 
-const MODEL_M := "res://assets/characters/villager_salmar.glb"
+const MODEL_M := Villager3D.VILLAGER_MODEL_MALE
 const MODEL_F := "res://assets/characters/aldeana_salmar.glb"
 const ANIM_IDLE := "Idle_3"
 const ANIM_WALK := "Walking_4"
@@ -67,7 +67,7 @@ func set_war(on: bool) -> void:
 # ── Modelo ──────────────────────────────────────────────────────────────────
 
 func _build() -> void:
-	var path := MODEL_F if gender == "female" else MODEL_M
+	var path := Villager3D.model_for(gender, 30.0, armor if role == "soldado" else "none")
 	if not _packed.has(path):
 		_packed[path] = load(path) if ResourceLoader.exists(path) else null
 	var packed: PackedScene = _packed[path]
@@ -84,10 +84,12 @@ func _build() -> void:
 			var lib := _anim.get_animation_library(lib_name)
 			for an in lib.get_animation_list():
 				var a := lib.get_animation(an)
-				if an in [ANIM_IDLE, ANIM_WALK, ANIM_RUN, ANIM_WORK]:
+				if an in [ANIM_IDLE, ANIM_WALK, ANIM_RUN, ANIM_WORK] or an in VillagerVisual.LOOPED:
 					a.loop_mode = Animation.LOOP_LINEAR
 				_strip_root_motion(a)
-	if role == "soldado":
+	if role == "soldado" and WeaponMeshes.attach_blocky(_model, weapon, RivalLord.COLOR) != null:
+		pass   # arma de bloques en la mano y escudo granate
+	elif role == "soldado":
 		var w := WeaponMeshes.create_weapon(weapon)
 		if w:
 			var sk := _find_skeleton(_model)
@@ -193,7 +195,14 @@ func _villager(delta: float) -> void:
 	if _walk(_goal, delta, WALK):
 		_goal = Vector3.INF
 		_wait = _rng.randf_range(4.0, 11.0)
-		_play(ANIM_WORK if _rng.randf() < 0.45 else ANIM_IDLE)
+		# En la puerta: trabaja (martillo, hacha o azada), come o se sienta un rato.
+		var r := _rng.randf()
+		if r < 0.25: _play(ANIM_WORK)
+		elif r < 0.4: _play(VillagerVisual.ANIM_TALAR)
+		elif r < 0.55: _play(VillagerVisual.ANIM_CAVAR)
+		elif r < 0.7: _play(VillagerVisual.ANIM_SENTADO)
+		elif r < 0.8: _play(VillagerVisual.ANIM_COMER)
+		else: _play(ANIM_IDLE)
 
 ## Va a la puerta de algún edificio de su aldea (o da una vuelta por el fogón).
 func _pick_errand() -> Vector3:
@@ -213,7 +222,7 @@ func _soldier(delta: float) -> void:
 			_walk(_enemy.global_position, delta, RUN)
 		else:
 			_face(to, delta)
-			_play(ANIM_IDLE)
+			_play(VillagerVisual.melee_anim(weapon))   # tajo o estocada
 			if _attack_cd <= 0.0: _attack(_enemy)
 		return
 	if not _walk(post, delta, WALK if at_post < 6.0 else RUN):

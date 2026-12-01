@@ -143,6 +143,10 @@ func _ready() -> void:
 		var army := Army.new()
 		army.name = "Army"
 		add_child(army)
+	if get_node_or_null("FarmAnimals") == null:
+		var fa := FarmAnimals.new()
+		fa.name = "FarmAnimals"
+		add_child(fa)
 	if get_node_or_null("RivalLord") == null:
 		var rival := RivalLord.new()
 		rival.name = "RivalLord"
@@ -324,6 +328,9 @@ func _ready() -> void:
 	var rival_node = get_node_or_null("RivalLord")
 	if rival_node and rival_node.has_method("ensure_founded"):
 		rival_node.ensure_founded()
+	# Los animales de la aldea salen de lo construido (no se guardan).
+	var fa_node = get_node_or_null("FarmAnimals")
+	if fa_node: fa_node.sync()
 
 	print("[PERF] ══ TOTAL Main._ready(): %d ms ══" % (Time.get_ticks_msec() - _main_start))
 

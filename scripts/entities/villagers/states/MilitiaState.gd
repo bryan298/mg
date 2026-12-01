@@ -438,6 +438,15 @@ func _pick_patrol_point() -> void:
 func _equip_weapon() -> void:
 	"""Crear y attachar el arma visual al aldeano."""
 	if _weapon_id == "fists": return
+	# Arte nuevo: el arma de bloques en la mano (y el escudo con los colores de Salmar);
+	# el arco, el del vigía, cruzado en la espalda hasta disparar.
+	if _weapon_id == "bow" and villager._visual and villager._visual.has_method("attach_bow"):
+		villager._visual.attach_bow()
+		return
+	var held := WeaponMeshes.attach_blocky(villager._model, _weapon_id, VillagerOutfit.CLOTH["glasto"])
+	if held:
+		_weapon_node = held
+		return
 	
 	_weapon_node = WeaponMeshes.create_weapon(_weapon_id)
 	if _weapon_node == null: return
@@ -452,6 +461,9 @@ func _equip_weapon() -> void:
 
 func _unequip_weapon() -> void:
 	"""Quitar el arma visual."""
+	WeaponMeshes.detach_blocky(villager._model)
+	if _weapon_id == "bow" and villager._visual and not villager.job in ["hunter", "watchman"]:
+		villager._visual.detach_bow()
 	if _weapon_node and is_instance_valid(_weapon_node):
 		_weapon_node.queue_free()
 		_weapon_node = null

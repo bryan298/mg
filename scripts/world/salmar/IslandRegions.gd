@@ -261,11 +261,18 @@ func _link(a: int, b: int) -> void:
 func neighbors(id: int) -> Array:
 	return _adj.get(id, [])
 
-## ¿Toca alguna región de Salmar? (comparten frontera en tierra)
-func adjacent_to_player(id: int) -> bool:
+## ¿Toca alguna región de ese dueño? (comparten frontera en tierra)
+func adjacent_to(id: int, owner: String) -> bool:
 	for n in neighbors(id):
-		if String(regions[n].owner) == "player": return true
+		if String(regions[n].owner) == owner: return true
 	return false
+
+## ¿Toca alguna región de Salmar?
+func adjacent_to_player(id: int) -> bool:
+	return adjacent_to(id, "player")
+
+func owned_by(owner: String) -> Array:
+	return regions.filter(func(r): return String(r.owner) == owner).map(func(r): return int(r.id))
 
 # ── Reclamar e influencia ───────────────────────────────────────────────────
 

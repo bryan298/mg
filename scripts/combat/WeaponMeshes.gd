@@ -8,6 +8,60 @@ const DARK_METAL := Color(0.40, 0.40, 0.45)
 const LEATHER_COLOR := Color(0.50, 0.35, 0.18)
 const STRING_COLOR := Color(0.70, 0.65, 0.50)
 
+# ── Armas de bloques (arte nuevo, tools/blender/salmar_armas.py) ───────────
+## Cuelgan del hueso de la mano como el hacha del leñador: el puño en (0, 0,07, 0) y
+## el arma hacia −Z. Espada, espada de sal y garrote llevan escudo en la izquierda,
+## con el blasón del color del bando.
+const BLOCKY := {"spear": "lanza", "sword": "espada", "salt_sword": "espada_sal", "club": "garrote"}
+const SHIELDED := ["sword", "salt_sword", "club"]
+const ARMAS_DIR := "res://assets/armas/"
+
+static func attach_blocky(model: Node3D, weapon_id: String, banner: Color) -> Node3D:
+	if model == null or not BLOCKY.has(weapon_id): return null
+	var path: String = ARMAS_DIR + String(BLOCKY[weapon_id]) + ".glb"
+	if not ResourceLoader.exists(path): return null
+	var sks := model.find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty(): return null
+	var sk: Skeleton3D = sks[0]
+	var w := _hold(sk, "mixamorigRightHand", "MilitiaWeapon", path, Color(0, 0, 0, 0))
+	if weapon_id in SHIELDED and ResourceLoader.exists(ARMAS_DIR + "escudo.glb"):
+		_hold(sk, "mixamorigLeftHand", "MilitiaShield", ARMAS_DIR + "escudo.glb", banner)
+	return w
+
+static func detach_blocky(model: Node3D) -> void:
+	if model == null: return
+	for n in ["MilitiaWeapon", "MilitiaShield"]:
+		var old := model.find_child(n, true, false)
+		if old:
+			old.get_parent().remove_child(old)
+			old.queue_free()
+
+static func _hold(sk: Skeleton3D, bone: String, node_name: String, path: String, banner: Color) -> Node3D:
+	var old := sk.find_child(node_name, false, false)
+	if old:
+		sk.remove_child(old); old.queue_free()
+	if sk.find_bone(bone) < 0: return null
+	var ba := BoneAttachment3D.new()
+	ba.name = node_name
+	ba.bone_name = bone
+	sk.add_child(ba)
+	var grip := Node3D.new()
+	grip.position = Vector3(0.0, 0.07, 0.0)
+	ba.add_child(grip)
+	var inst: Node3D = (load(path) as PackedScene).instantiate()
+	grip.add_child(inst)
+	if banner.a > 0.0:
+		for mi in inst.find_children("*", "MeshInstance3D", true, false):
+			var m: MeshInstance3D = mi
+			for i in m.mesh.get_surface_count():
+				var base := m.mesh.surface_get_material(i)
+				if base and base.resource_name == "blason":
+					var paint := StandardMaterial3D.new()
+					paint.albedo_color = banner
+					paint.roughness = 0.8
+					m.set_surface_override_material(i, paint)
+	return ba
+
 static func create_weapon(weapon_id: String) -> Node3D:
 	"""Crear modelo procedural de un arma. Retorna Node3D listo para attach."""
 	match weapon_id:

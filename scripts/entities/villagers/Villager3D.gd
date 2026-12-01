@@ -62,7 +62,10 @@ var _road_waypoints: Array = []
 var final_target: Vector3 = Vector3.ZERO
 const MIN_ROAD_DIST: float = 5.0
 
-const VILLAGER_MODEL_MALE: String = "res://assets/characters/villager_salmar.glb"
+## Arte nuevo (1-dic): el aldeano "de bloques" del estilo de docs/referencias/
+## (tools/blender/salmar_personaje_bloques.py), sobre el mismo rig y animaciones.
+## El anterior, de malla lisa, era villager_salmar.glb.
+const VILLAGER_MODEL_MALE: String = "res://assets/characters/aldeano_bloques.glb"
 ## Escala del modelo: 0,88 da ~1,68 m (con 0,5 medían 0,95 m, la mitad de una puerta).
 ## La usan VillagerVisual, VillagerManager3D (vuelta de LOD), VillagerMultiMesh y LordMode.
 const MODEL_SCALE: float = 0.88
@@ -74,11 +77,44 @@ const ADULT_AGE: float = 14.0
 static func age_scale(age: float) -> float:
 	return lerpf(0.55, 1.0, clampf(age / ADULT_AGE, 0.0, 1.0))
 
+## Escala del modelo con la contextura propia (VillagerOutfit.build_for).
+func body_scale_vec() -> Vector3:
+	return VillagerOutfit.build_for(villager_name) * body_scale()
+
 func body_scale() -> float:
 	return MODEL_SCALE * age_scale(needs.age if needs else 20.0)
 
+## Modelos de bloques por edad (tools/blender/salmar_personaje_bloques.py): el chico
+## tiene la cabeza más grande (y age_scale lo achica), el anciano barba larga o chal
+## y bastón.
+const VILLAGER_MODEL_MALE_CHILD: String = "res://assets/characters/aldeano_nino_bloques.glb"
+const VILLAGER_MODEL_FEMALE_CHILD: String = "res://assets/characters/aldeana_nino_bloques.glb"
+const VILLAGER_MODEL_MALE_OLD: String = "res://assets/characters/aldeano_anciano_bloques.glb"
+const VILLAGER_MODEL_FEMALE_OLD: String = "res://assets/characters/aldeana_anciano_bloques.glb"
+const ELDER_AGE: float = 55.0
+var _model_path_used: String = ""
+
+## Armaduras de bloques (como en Farthest Frontier): cuero, cota de malla y placas.
+const ARMOR_MODEL := {"leather": "cuero", "chainmail": "cota", "plate": "placas"}
+
+static func model_for(gender: String, age: float, armor: String = "none") -> String:
+	var f := gender == "female"
+	if age < ADULT_AGE: return VILLAGER_MODEL_FEMALE_CHILD if f else VILLAGER_MODEL_MALE_CHILD
+	if ARMOR_MODEL.has(armor):
+		return "res://assets/characters/%s_%s_bloques.glb" % ["aldeana" if f else "aldeano", ARMOR_MODEL[armor]]
+	if age >= ELDER_AGE: return VILLAGER_MODEL_FEMALE_OLD if f else VILLAGER_MODEL_MALE_OLD
+	return VILLAGER_MODEL_FEMALE if f else VILLAGER_MODEL_MALE
+
+## La armadura se ve solo mientras sirve en la milicia.
+func model_path() -> String:
+	return model_for(gender, needs.age if needs else 20.0, armor if is_militia else "none")
+
+## Al crecer: escala nueva y, si cruzó los 14 o los 55, el modelo de su edad.
 func apply_body_scale() -> void:
-	if _model: _model.scale = Vector3.ONE * body_scale()
+	if _model and _model_path_used != "" and model_path() != _model_path_used:
+		_build_visual()
+		return
+	if _model: _model.scale = body_scale_vec()
 
 ## Mira la edad, no age_category: el C++ la recalcula recién al cambiar el día y un
 ## recién nacido figuraba como "adult" hasta entonces (salía a acarrear piedra).
@@ -86,7 +122,7 @@ func is_child() -> bool:
 	return needs != null and needs.age < ADULT_AGE
 ## Aldeana con esqueleto propio (tools/blender/aldeana_esqueleto.py): el rig y las siete
 ## animaciones del aldeano, con su malla de vestido, delantal y cofia.
-const VILLAGER_MODEL_FEMALE: String = "res://assets/characters/aldeana_salmar.glb"
+const VILLAGER_MODEL_FEMALE: String = "res://assets/characters/aldeana_bloques.glb"   ## arte nuevo (1-dic); antes aldeana_salmar.glb
 
 var villager_name: String = ""
 ## Nombre de la madre (vacío en los que llegaron con el naufragio). Con esto se arman

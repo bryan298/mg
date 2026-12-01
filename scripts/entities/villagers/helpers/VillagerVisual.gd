@@ -15,6 +15,20 @@ const ANIM_TAKE       := "Take_2"
 const ANIM_BUILDING   := "Building_6"
 const ANIM_DEAD       := "Dead_1"
 const ANIM_SHOT_ARROW := "shot_arrow"
+## Animaciones nuevas de los modelos de bloques (tools/blender/salmar_personaje_bloques.py).
+const ANIM_TALAR := "talar"         ## leñador y minero
+const ANIM_CAVAR := "cavar"         ## campesino
+const ANIM_COMER := "comer"         ## comer y beber
+const ANIM_SENTADO := "sentado"     ## descansar
+const ANIM_TAJO := "tajo"           ## espada y garrote
+const ANIM_ESTOCADA := "estocada"   ## lanza
+const LOOPED := [ANIM_IDLE, ANIM_WALK, ANIM_RUN, ANIM_BUILDING, ANIM_TALAR, ANIM_CAVAR, ANIM_COMER, ANIM_SENTADO, ANIM_TAJO, ANIM_ESTOCADA]
+
+## Qué animación de pelea según el arma (el arco dispara aparte, con shot_arrow).
+static func melee_anim(weapon: String) -> String:
+	if weapon == "spear": return ANIM_ESTOCADA
+	if weapon == "bow": return ANIM_IDLE
+	return ANIM_TAJO
 
 static var _model_cache: Dictionary = {}
 
@@ -40,13 +54,14 @@ func build_visual() -> void:
 		old_col.queue_free()
 	
 	# Aldeanas y aldeanos comparten esqueleto y animaciones; cambia la malla.
-	var model_path: String = v.VILLAGER_MODEL_FEMALE if (v.gender == "female" and FEMALE_MODEL_RIGGED) else v.VILLAGER_MODEL_MALE
+	var model_path: String = v.model_path()
+	v._model_path_used = model_path
 	if not _model_cache.has(model_path):
 		_model_cache[model_path] = load(model_path)
 	var packed = _model_cache[model_path]
 	if packed:
 		v._model = packed.instantiate()
-		v._model.scale = Vector3.ONE * v.body_scale()
+		v._model.scale = v.body_scale_vec()
 		v._model.position.y = 0.0
 		
 		v.add_child(v._model)
@@ -60,7 +75,7 @@ func build_visual() -> void:
 					for anim_name in anim_lib.get_animation_list():
 						var anim: Animation = anim_lib.get_animation(anim_name)
 						# Animaciones que deben repetirse en loop
-						if anim_name in [ANIM_IDLE, ANIM_WALK, ANIM_RUN, ANIM_BUILDING]:
+						if anim_name in LOOPED:
 							anim.loop_mode = Animation.LOOP_LINEAR
 						else:
 							# Dead, Take, shot_arrow — se reproducen una sola vez
@@ -88,8 +103,12 @@ func build_visual() -> void:
 ## Ropa por oficio y género (VillagerOutfit). Se vuelve a llamar al cambiar de
 ## oficio o al entrar/salir de la milicia.
 func refresh_outfit() -> void:
+	# Ponerse o sacarse la armadura cambia el modelo (milicia: cuero, cota o placas).
+	if v._model and v._model_path_used != "" and v.model_path() != v._model_path_used:
+		build_visual()
+		return
 	if v._model and is_instance_valid(v._model):
-		VillagerOutfit.apply(v._model, v.job, v.gender, v.villager_name, v.is_militia)
+		VillagerOutfit.apply(v._model, v.job, v.gender, v.villager_name, v.is_militia, "", v.needs.age if v.needs else 30.0)
 
 func _enable_vertex_colors(node: Node, mat: Material) -> void:
 	if node is MeshInstance3D:
@@ -397,7 +416,7 @@ func update_animation(delta: float) -> void:
 		v.State.SLEEPING:
 			_play_animation(ANIM_IDLE)
 		v.State.RESTING_SIT:
-			_play_animation(ANIM_IDLE)
+			_play_animation(ANIM_SENTADO)
 		v.State.EXHAUSTED:
 			# Camina lentamente a casa/camp, luego descansa
 			if spd > 0.1:
@@ -409,22 +428,33 @@ func update_animation(delta: float) -> void:
 			if spd > 0.1:
 				_play_animation(ANIM_WALK)
 			else:
-				_play_animation(ANIM_IDLE)
-		v.State.EATING, v.State.DRINKING, v.State.FISHER_FISH:
+				_play_animation(ANIM_SENTADO)
+		v.State.EATING, v.State.DRINKING:
+			_play_animation(ANIM_COMER)
+		v.State.FISHER_FISH:
 			_play_animation(ANIM_IDLE)
 		v.State.GATHERING_PICKUP, v.State.DEPOSITING, v.State.FORAGER_GATHER:
 			_play_animation(ANIM_TAKE)  # "Take_2" — recoger/depositar/forrajear
-		v.State.LUMBERJACK_CHOP, v.State.MINER_MINE, v.State.FARMER_WORK, v.State.CRAFT_WORKING:
-			_play_animation(ANIM_BUILDING)  # "Building_6" — picar/construir/cosechar/craftear
+		v.State.LUMBERJACK_CHOP, v.State.MINER_MINE:
+			_play_animation(ANIM_TALAR)     # hachazo o pico a dos manos
+		v.State.FARMER_WORK:
+			_play_animation(ANIM_CAVAR)
+		v.State.CRAFT_WORKING:
+			_play_animation(ANIM_BUILDING)  # "Building_6" — martillar en el taller
 		v.State.CONSTRUCTING:
 			# Solo construir cuando está quieto en el sitio; caminar si aún se desplaza
 			if spd > 0.1:
 				_play_animation(ANIM_WALK)
 			else:
 				_play_animation(ANIM_BUILDING)
-		v.State.MILITIA_ENGAGING, v.State.MILITIA_FIGHTING:
-			_play_animation(ANIM_RUN)  # "Run_5" — combat dash/fight
+		v.State.MILITIA_ENGAGING:
+			_play_animation(ANIM_RUN)  # "Run_5" — a la carga
 			anim_speed = 1.2
+		v.State.MILITIA_FIGHTING:
+			if spd > 0.1:
+				_play_animation(ANIM_RUN)
+			else:
+				_play_animation(melee_anim(v.weapon))   # tajo o estocada
 		_:
 			if spd > 0.1:
 				if v.state in [v.State.FLEEING_WOLF, v.State.HIDING, v.State.MILITIA_RETREATING]:

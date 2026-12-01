@@ -46,11 +46,11 @@ func test_nivel_de_su_aldea() -> void:
 
 func test_anillos_alrededor_del_asiento() -> void:
 	var s := RivalLord.ring_slots(Vector2(100, 100))
-	assert_eq(s.size(), 70)
-	assert_almost_eq(s[0].distance_to(Vector2(100, 100)), 15.0, 0.01)
-	assert_almost_eq(s[69].distance_to(Vector2(100, 100)), 67.0, 0.01)
-	for i in range(1, 6):
-		assert_gte(s[i].distance_to(s[i - 1]), 14.0, "dos lugares del primer anillo dejan entrar un depósito y una casa")
+	assert_gt(s.size(), 200, "anillos tupidos: en tierra ondulada hace falta dónde elegir")
+	assert_almost_eq(s[0].distance_to(Vector2(100, 100)), 13.0, 0.01)
+	assert_almost_eq(s[s.size() - 1].distance_to(Vector2(100, 100)), 85.0, 0.01)
+	for i in range(1, 8):
+		assert_gte(s[i].distance_to(s[i - 1]), 9.0, "un lugar cada ~10 m de arco")
 
 func test_guardado_sin_aldea() -> void:
 	var r := RivalLord.new()
@@ -116,3 +116,48 @@ func test_un_mes_y_medio_con_ejercito() -> void:
 	assert_gt(RivalLord.soldiers_in(e.companies), 0, "a mes y medio ya tiene una compañía")
 	assert_lte(RivalLord.soldiers_in(e.companies), RivalLord.soldier_cap(e.built, int(e.pop)))
 	assert_string_contains(RivalLord.summary(e), "en armas")
+
+func test_influencia_del_rival() -> void:
+	assert_eq(RivalLord.influence_per_day(0, 1), 1.25, "un cuarto más que Salmar: su señor se expande")
+	assert_eq(RivalLord.influence_per_day(2, 3), (1.0 + 2 + 1.0) * 1.25)
+	var e := RivalLord.new_eco()
+	assert_eq(float(e.influence), 20.0)
+	RivalLord.day(e)
+	assert_eq(float(e.influence), 21.25)
+
+func test_bono_al_subir_de_nivel() -> void:
+	var e := RivalLord.new_eco()
+	e.built = {"camp": 1, "hut": 6}
+	e.pop = 14
+	RivalLord.day(e)
+	assert_eq(int(e.tier_seen), 1)
+	assert_almost_eq(float(e.influence), 20.0 + 2.5 + 40.0, 0.001, "nivel 1: rinde 2,5 por día y suma 40 de una vez")
+	var antes := float(e.influence)
+	RivalLord.day(e)
+	assert_almost_eq(float(e.influence), antes + 2.5, 0.001, "el bono es una sola vez")
+
+func test_que_region_reclama() -> void:
+	var regions := [
+		{"id": 0, "owner": "player", "seed": Vector2(0, 0)},
+		{"id": 1, "owner": "rival", "seed": Vector2(400, 0)},
+		{"id": 2, "owner": "libre", "seed": Vector2(300, 0)},
+		{"id": 3, "owner": "libre", "seed": Vector2(500, 100)},
+		{"id": 4, "owner": "libre", "seed": Vector2(100, 300)},
+	]
+	var adj := {0: [2, 4], 1: [2, 3], 2: [0, 1], 3: [1], 4: [0]}
+	assert_eq(RivalLord.pick_claim(regions, adj, Vector2(400, 0)), 2, "la libre vecina más cercana a su fogón")
+	assert_eq(RivalLord.pick_claim(regions, adj, Vector2(400, 0), [2]), 3, "si una no tiene tierra pareja, la siguiente")
+	assert_eq(RivalLord.pick_claim(regions, adj, Vector2(400, 0), [2, 3]), -1, "la 4 no toca ninguna suya")
+
+func test_mas_regiones_mas_edificios() -> void:
+	assert_eq(RivalLord.max_buildings(1), 24)
+	assert_eq(RivalLord.max_buildings(3), 36)
+	assert_eq(RivalLord.next_build({"camp": 1, "house": 23}, 0), "", "con una región, 24")
+	assert_ne(RivalLord.next_build({"camp": 1, "house": 23}, 0, {}, RivalLord.max_buildings(2)), "", "con dos, sigue")
+
+func test_hace_falta_gente_para_cada_region() -> void:
+	assert_eq(RivalLord.region_allowance(9), 1)
+	assert_eq(RivalLord.region_allowance(21), 1)
+	assert_eq(RivalLord.region_allowance(22), 2)
+	assert_eq(RivalLord.region_allowance(40), 3)
+	assert_eq(RivalLord.region_allowance(46), 4)

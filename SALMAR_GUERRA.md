@@ -36,10 +36,10 @@ Diseño del 1 de diciembre. Pedido del usuario: un ejército y batallas como Man
    - **Órdenes:** elegir una compañía y moverla en formación cerrada o abierta, con postura de mantener o atacar.
    - **Combate:** moral y desbande, ventaja por flanco y espalda, descargas de arqueros.
    - **Rendimiento:** flechas livianas y LOD para soldados, para que 60 a 100 en el campo no traben.
-3. **Señor rival con aldea propia.** En curso.
+3. **Señor rival con aldea propia.** ✔ Hecha el 1 de diciembre (ver el devlog).
    - ✔ **Aldea que crece (1 de diciembre):** se funda en la región libre más lejana con tierra pareja, con edificios reales que crecen con su economía; se ve en el mapa, el minimapa y el panel M. La facción de la isla 1 pasa a ser Los Saqueadores (GDD).
    - ✔ **Su gente y sus compañías (1 de diciembre):** aldeanos que caminan y trabajan, compañías de lanceros, arqueros y espadachines que recluta con su cuartel, formadas en su explanada; defienden contra bandidos y lobos y, en guerra, son "enemy_soldiers". El rival viste de granate (Salmar va de glasto).
-   - Falta: que reclame regiones libres con su influencia y crezca en ellas.
+   - ✔ **Compite por las regiones:** junta influencia, reclama las libres que tocan las suyas (una por cada 12 personas por encima de 10), planta un puesto y crece en ellas; el panel M muestra su influencia.
    - **Aldea:** "Los del Segundo Barco" en su región, con edificios reales que crecen con su economía (la IA de facciones, pasada a esta isla).
    - **Expansión:** recluta compañías y reclama regiones libres.
 4. **Guerra por regiones.**

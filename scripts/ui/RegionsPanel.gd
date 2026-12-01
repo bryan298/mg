@@ -77,6 +77,9 @@ func refresh() -> void:
 	var per_day := IslandRegions.daily_influence(tier, lit, reg.owned_count())
 	_head.text = "Influencia: %d  (+%s por día). Se gana cada día (más con el nivel de la aldea, los faros y las regiones) y con hitos: subir de nivel, encender un faro, destruir un campamento de Saqueadores. Reclamar una región libre vecina cuesta %d. Solo se construye en regiones de Salmar." % [
 		int(reg.influence), ("%.1f" % per_day).replace(".", ",").trim_suffix(",0"), IslandRegions.CLAIM_COST]
+	var rv := RivalLord.current
+	if rv and rv.active:
+		_head.text += " %s tienen %d de influencia y también reclaman las libres que tocan las suyas." % [RivalLord.FACTION, int(rv.eco.get("influence", 0.0))]
 	for c in _list.get_children(): c.queue_free()
 	for r in reg.regions:
 		_list.add_child(_card(reg, r))

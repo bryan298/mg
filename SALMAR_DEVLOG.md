@@ -1397,8 +1397,185 @@ Su aldea ya no está vacía: hay gente que va y viene entre sus edificios, y sol
 
 **Suite:** 477 pruebas: tope de soldados, qué recluta, lo que cuesta, un mes y medio con ejército y hacia dónde mira cada uno.
 
+### Guerra, fase 3 (cierre): Los del Segundo Barco compiten por las regiones (1 de diciembre)
+Ahora compiten con Salmar por la isla. Juntan influencia como Salmar, reclaman las regiones libres que tocan las suyas y crecen en ellas.
+
+**Influencia (reglas puras en `RivalLord.day`).**
+- **Por día:** la misma fórmula que Salmar (`IslandRegions.daily_influence`, sin faros), un cuarto más alta porque su señor es de los que se expanden.
+- **Subir de nivel:** +40, una sola vez por nivel.
+- **Al empezar:** 20.
+
+**Qué reclama (`pick_claim`).** Una región libre que toque alguna de las suyas: la más cercana a su fogón, para crecer pegados. Cuesta 60, como a Salmar.
+
+**Freno: hace falta gente para poblar cada región (`region_allowance`).**
+- **Cuántas puede tener:** 1, más 1 por cada 12 personas por encima de 10.
+- **Por qué:** sin esto, en una semilla se quedó con las 6 regiones libres antes del día 56, cuando Salmar recién llega a su primer reclamo hacia el día 60 con influencia de nivel 0.
+- **Excepción:** si la aldea se queda sin lugar para techo (`cramped`), puede reclamar una más para seguir creciendo.
+
+**Al reclamar:**
+- **El puesto:** planta una torre con su estandarte granate en la tierra más pareja de la región. Si no hay tierra pareja, la descarta y no vuelve a intentar cada día.
+- **El aviso:** "Los del Segundo Barco reclamaron (región)". Si la región toca a Salmar, el aviso agrega "ya tocan las tierras de Salmar". Queda en la Crónica.
+- **El tope de edificios:** cada región extra suma 6 edificios al tope (`max_buildings`).
+
+**Crece en sus tierras nuevas.**
+- **Dónde construye:** los edificios van en cualquier región suya (`_site_ok` por dueño) y alrededor de cada puesto, hasta 32 m.
+- **Qué va primero a los puestos:** campos, leñadores y torres. Así la aldea se estira hacia sus regiones.
+
+**De paso, dos arreglos del lugar para edificar:**
+- **Anillos más tupidos:** ahora van cada 9 m, de 13 a 85 m, con un lugar cada ~10 m de arco. Con los cinco anillos ralos de antes, en tierra ondulada se quedaba sin lugar a los 21 edificios.
+- **Fundar donde entra una aldea:** busca una región con al menos 18 lugares parejos (`capacity`). En una semilla se había asentado en una franja de costa y no pasó de 4 edificios en 70 días. Ahora se asienta con 50 a 56 lugares.
+
+**Panel M:** muestra la influencia del rival ("Los del Segundo Barco tienen 207 de influencia y también reclaman las libres que tocan las suyas") y, en su región, "Su villa: 39 habitantes, 36 edificios, 11 en armas, 3 regiones".
+
+**Verificado en el juego con tres semillas (70 días simulados):**
+- **Reclamos:** la primera región hacia el día 32 (al llegar a 22 personas) y la segunda hacia el día 56.
+- **Crecimiento:** de 30 a 36 edificios (el tope de sus regiones), 39 personas y 11 en armas.
+- **Guardado:** guardar en la ranura 9 y cargar devuelve los puestos, sus estandartes, la influencia y los dueños.
+- **Arranque:** el mundo sigue armándose en 5,1 s.
+
+**Suite:** 483 pruebas: influencia, bono por nivel, qué región reclama, la gente que pide cada región, el tope por regiones y las vecinas de cualquier dueño (`IslandRegions.adjacent_to` y `owned_by`).
+
+### Revisión del 1 de diciembre: los aldeanos y el inicio de partida
+El usuario pidió revisar antes de seguir: los aldeanos no parecían de la época, "con gorro" y sin variedad, y quería saber cómo arranca la partida.
+
+**Lo que se encontró, sin vueltas:**
+- **No había modelos nuevos de personas.** Eran los suyos (`medieval_villager.glb` y la aldeana), optimizados, montados sobre el rig y teñidos por oficio.
+- **El gorro:** el gorro de lana es una superficie de esa malla (`Material.001`) y quedaba visible en casi todos los oficios.
+- **El aspecto:** proporciones retaconas; de cerca parecían gnomos.
+
+**Parche sobre los mismos modelos (mientras llega el arte nuevo):**
+- **Tocados de época** (`tools/blender/aldeano_tocados.py`): pelo con corte de tazón, cofia de lino, capucha con esclavina y liripipe, y sombrero de fieltro.
+  - **Cómo se colocan:** se midieron en el hueso de la cabeza, pose `Idle_3`: la cara mira a +Z, el gorro va de 0,09 a 0,345 de alto, y debajo no hay cráneo, así que todo tocado lo tapa.
+  - **Por oficio:** `JOB_LOOK[job].head`. Siempre hay alguno; ningún hombre lleva el gorro.
+  - **Pelo y barba:** pelo de seis colores, la barba del mismo, y canas solo de los 40 para arriba.
+- **Contextura propia y fija por nombre** (`VillagerOutfit.build_for`): alto ×0,94–1,06 y ancho ×0,92–1,10. Antes todos medían lo mismo.
+- **Pendiente:** el LOD lejano (`aldeano_estatico.glb`) todavía tiene el gorro horneado.
+
+**Inicio de partida:**
+- **El claro:** pasó de 6 a 14 m. Un pino quedaba en medio del campamento y la cámara del naufragio arrancaba mirando ramas.
+- **El texto del naufragio:** decía "llegan a la playa" y el campamento está tierra adentro. Ahora dice que suben al primer claro.
+- **Lo que falta para un inicio como Manor Lords** (elegir dónde fundar, llegar con algo, primeros objetivos): en `.claude/memoria/inicio-de-partida.md`.
+
+**Verificado en el juego:** los 8 del arranque en fila, en un claro, desde tres ángulos. Se ven pelos, cofias, capuchas y fieltro distintos, con alturas distintas.
+
+**Suite:** 488 pruebas. `test_salmar_vestuario` cubre:
+- que nadie lleve el gorro;
+- la variedad de tocados;
+- la contextura;
+- las canas solo de grandes;
+- que los tocados existan;
+- que en el campo predomine la paja.
+
+**Después de la revisión, el usuario pidió rehacer TODO el arte** en el estilo de sus referencias (`docs/referencias/`, low-poly facetado "de bloques") y conservar solo las casas, con un pulido. El plan está en `.claude/memoria/arte-nuevo.md`. Para seguir en otra sesión hay `CLAUDE.md` y `.claude/memoria/` en el repo, el GDD copiado en `docs/SALMAR_GDD.txt` y las sondas en `tools/sondas/`.
+
+### Arte nuevo, primera pieza: aldeano y aldeana "de bloques" (1 de diciembre)
+El usuario mostró tres imágenes de referencia (`docs/referencias/`): low-poly facetado de bloques, cabezas cúbicas grandes, caras marcadas, barbas y pelo en bloques, ropa por piezas. Pidió rehacer todo el arte en ese estilo y conservar solo las casas.
+
+**Cómo se hizo (`tools/blender/salmar_personaje_bloques.py`):**
+- **Piezas rígidas sobre el rig:** cada bloque facetado (cubo con bisel de un segmento, sombreado plano) se arma alineado a su hueso del rig Mixamo de `villager_salmar.glb`, con 100 % de peso a ese hueso.
+  - Heredan las siete animaciones sin animar nada a mano.
+  - No hace falta "des-deformar": cada pieza se arma en el marco de su hueso en reposo.
+- **Cabeza:** ×1,18, con ojos, cejas, nariz y orejas.
+  - **Él:** bigote, barba, pelo en capas y flequillo en dos escalones.
+  - **Ella:** cofia de lino, mechas a los lados, pelo largo atrás y boca.
+- **Cuerpo:**
+  - túnica en dos bloques, cinturón con hebilla, mangas, manos, calzas y botas chatas;
+  - él, con faldón;
+  - ella, con vestido hasta la pantorrilla (con vuelo, para que las piernas queden adentro al caminar) y delantal.
+- **Juntas:** las articulaciones se solapan (`ext`): sin eso, entre muslo y pierna se veían huecos.
+- **Tamaño:** unos 1.700 triángulos por modelo, contra 9.000 del anterior.
+
+**En el juego:**
+- `Villager3D.VILLAGER_MODEL_MALE/FEMALE` y `RivalUnit` usan los modelos de bloques.
+- `VillagerOutfit` los reconoce (traen la superficie "pelo"): tiñe la piel lisa, el pelo y las botas, sigue tiñendo la ropa por oficio, y no les cuelga los tocados viejos (no le calzan a esta cabeza).
+
+**Verificado:** fotos de estudio en Blender (quieto y caminando) y los 8 del arranque en el juego, de cerca. El usuario vio cada paso.
+
+**Niños y ancianos (el mismo día).**
+- **Variantes del script:** `nino` y `anciano`, combinables con `mujer`.
+  - **Niño:** cabeza ×1,45 y sin barba. El juego lo achica por edad, así que queda con proporción de chico.
+  - **Niña:** pelo suelto con trenzas.
+  - **Anciano:** calvo, con barba larga y bastón.
+  - **Anciana:** cofia, chal y bastón.
+- **Elección por edad:** `Villager3D.model_for` (menos de 14, de 14 a 54, 55 o más). Al cumplir esas edades `apply_body_scale` rearma el modelo, y desde los 55 todos son canosos.
+- **Verificado en el juego:** Nerea (9) de niña y un aldeano llevado a 66 años, de anciano.
+
+**Pendiente:**
+- encorvar a los ancianos;
+- el señor;
+- soldados con casco de bloques;
+- el LOD lejano, que todavía es el modelo viejo;
+- más formas de pelo y barba;
+- y todo lo demás del arte nuevo (`.claude/memoria/arte-nuevo.md`).
+
+### Arte nuevo: animales, armaduras, armas y animaciones (1 de diciembre)
+Pedido del usuario: "crea de un solo los animales como te los mandé, las armaduras con los aldeanos… como Farthest Frontier… termina todo con todas las animaciones posibles".
+
+**Animales (`tools/blender/salmar_animales.py`).**
+- **Especies:** gallina, perro, gato, oveja, cabra, cerdo, vaca, caballo, buey con yugo y el carro.
+- **Construcción:** cada animal tiene un esqueleto propio y bloques facetados rígidos. Las rotaciones se dan sobre ejes del mundo y se pasan al espacio de cada hueso, así no importa el "roll".
+- **Animaciones por keyframes:**
+  - quieto, caminar (pares en diagonal), correr (galope), comer (pastar o picotear) y morir (de costado);
+  - el perro y el gato también se sientan;
+  - el carro hace girar las ruedas.
+- **Peso:** de 800 a 2.500 triángulos por animal.
+- **Correcciones vistas en las fotos:**
+  - la vaca tenía los ojos metidos en la cabeza y las manchas parecían ventanas;
+  - la lana de la oveja parecía un radiador;
+  - el gato parecía un burrito;
+  - el carro tenía rayos sueltos.
+
+**Animales en la aldea (`FarmAnimals`, `FarmAnimal`).**
+- **Cuántos hay (`FarmAnimals.wanted`, pura, con tests), según lo construido:**
+  - **campamento:** perro, gato y tres gallinas;
+  - **cada granja:** dos ovejas, una vaca y una cabra;
+  - **cada casa:** una gallina, y un cerdo cada tres casas;
+  - **depósito o granero:** un gato;
+  - **cuartel:** un caballo;
+  - **leñador o aserradero:** un buey y su carro.
+  - Todo con topes.
+- **Conducta:** pasean cerca de su edificio, comen o se sientan, y huyen corriendo de lobos y bandidos. No se meten al agua, y a más de 150 m se esconden.
+- **Guardado:** no se guardan; se rearman de los edificios.
+
+**Armaduras por nivel, como en Farthest Frontier.**
+- **Tercer escalón:** nueva "Armadura de placas" (`CombatData`: defensa 12, 8 lingotes, herrería). El séquito la prefiere.
+- **Piezas de bloques** en el mismo script de los personajes (`cuero`, `cota`, `placas`, para hombre y mujer):
+  - **cuero:** coleto, gorro y orejeras, hombreras y brazales;
+  - **cota:** cota de malla, almófar, yelmo nasal y tabardo;
+  - **placas:** peto, hombreras, guanteletes, quijotes, grebas, yelmo cerrado con visera y respiraderos, y tabardo.
+- **El tabardo** es "tunica", así que se tiñe del bando: Salmar de glasto, el rival de granate.
+- **Cuándo se ve:** al convocar la milicia el aldeano pasa al modelo de su armadura (`Villager3D.model_for(gender, age, armor)`, `refresh_outfit` lo rearma), y al licenciarla vuelve a su ropa. Los soldados del rival usan el de la suya.
+
+**Armas de bloques (`tools/blender/salmar_armas.py`).**
+- **Cuáles:** lanza, espada, espada de sal (la hoja brilla) y garrote. Espada y garrote llevan escudo de tablas con el blasón del color del bando.
+- **Dónde:** cuelgan del hueso de la mano (`WeaponMeshes.attach_blocky`). Antes el arma colgaba del cuerpo, en una posición fija, con un modelo primitivo.
+- **El arco:** es el del vigía, en la espalda hasta disparar.
+
+**Animaciones de la gente: 13 en cada uno de los 12 modelos.**
+- **Las 7 de siempre:** quieto, caminar, correr, levantar, construir, morir y disparar.
+- **Seis nuevas por keyframes** sobre la pose de reposo (rotaciones en ejes del mundo; las poses se calculan antes de insertar las claves):
+  - **talar:** leñador y minero;
+  - **cavar:** campesino;
+  - **comer:** comer y beber;
+  - **sentado:** descansar;
+  - **tajo:** espada y garrote;
+  - **estocada:** lanza.
+- **`VillagerVisual`:** las elige por estado y arma (`melee_anim`). Antes el leñador, el minero, el campesino y el artesano usaban la misma, y la milicia peleaba corriendo.
+- **Los aldeanos del rival:** trabajan, comen y se sientan en las puertas.
+
+**Verificado:**
+- **Fotos de estudio:** todas, y se le fueron mostrando al usuario.
+- **En el juego:**
+  - animales en la aldea;
+  - el séquito en placas con espada y escudo, y lanceros de cuero con lanza, que ganan a tres Saqueadores sin bajas;
+  - los ocho del arranque, cada uno en una animación nueva.
+
+**Suite:** 496 pruebas:
+- `test_salmar_animales`: cuántos animales hay, modelos y animaciones;
+- en `test_salmar_vestuario`: modelo por armadura, las 13 animaciones en cada modelo y la pelea según el arma.
+
 ## Lo que sigue
 
-1. Gráficos al estilo Manor Lords (terreno, pasto, agua, interfaz e íconos propios): el primer intento está en `_pendiente_graficos/`.
+1. **Arte nuevo, todo en el estilo de `docs/referencias/`** (pedido del 1 de diciembre): personas, niños, ancianos, animales de granja y salvajes, vegetación, terreno y props. Las casas se conservan y se pulen. Ver `.claude/memoria/arte-nuevo.md`. El primer intento de gráficos sigue en `_pendiente_graficos/`.
 2. Recompilar la GDExtension (traer godot-cpp) para cerrar lo que es C++: eficiencia por habilidad y estados que no cuentan como trabajo.
 3. El nombre del proyecto en `project.godot` sigue siendo "Medieval Village 3D". Cambiarlo mueve la carpeta `user://` (partidas y ajustes), así que va con `config/use_custom_user_dir` y una migración.

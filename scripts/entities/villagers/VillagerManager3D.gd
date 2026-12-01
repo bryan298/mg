@@ -211,7 +211,7 @@ func _apply_lod(v: CharacterBody3D, new_lod: int) -> void:
 		v.current_anim = ""
 	
 	if old_lod >= 1 and new_lod == 0 and v._model:
-		v._model.scale = Vector3.ONE * v.body_scale()
+		v._model.scale = v.body_scale_vec()
 		v._model.rotation.z = 0.0
 		v._model.position.y = 0.0
 		# Limpiar current_anim stale — evita que el bloqueo one-shot

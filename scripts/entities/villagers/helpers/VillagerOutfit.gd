@@ -19,6 +19,25 @@ extends RefCounted
 const HAT_STRAW := "res://assets/characters/accesorios/sombrero_paja.glb"
 const HAT_HELMET := "res://assets/characters/accesorios/capacete.glb"
 const SKIRT := "res://assets/characters/accesorios/falda.glb"
+## Tocados medievales (tools/blender/aldeano_tocados.py). El gorro de lana de la malla
+## ("Material.001") se esconde siempre: con él todos parecían iguales y fuera de época.
+const HAIR := "res://assets/characters/accesorios/pelo.glb"
+const COIF := "res://assets/characters/accesorios/cofia.glb"
+const HOOD := "res://assets/characters/accesorios/capucha.glb"
+const FELT := "res://assets/characters/accesorios/sombrero_fieltro.glb"
+## Qué se pone en la cabeza cada uno: pelo al aire, cofia, capucha con esclavina,
+## fieltro, paja o capacete. Bajo los sombreros y el capacete se ve el pelo.
+const HEADWEAR := ["pelo", "cofia", "capucha", "fieltro", "straw", "helmet"]
+const ANY_HEAD: Array = ["pelo", "pelo", "capucha", "cofia", "fieltro"]
+## Colores de pelo (sRGB); la barba va del mismo, un poco más oscura.
+const HAIR_COLORS: Dictionary = {
+	"castano": Color(0.24, 0.15, 0.08), "castano_claro": Color(0.40, 0.27, 0.14),
+	"negro": Color(0.09, 0.07, 0.06), "rubio": Color(0.62, 0.50, 0.30),
+	"pelirrojo": Color(0.46, 0.20, 0.08), "canoso": Color(0.58, 0.56, 0.53),
+}
+const HAIR_POOL: Array = ["castano", "castano", "castano_claro", "negro", "negro", "rubio", "pelirrojo", "canoso"]
+const HOODS: Array = ["pardo", "rojizo", "verde", "glasto", "crudo", "gris", "ocre"]
+const FELTS: Array = ["pardo", "negro", "gris", "verde", "rojizo"]
 
 const BONE_HEAD := "mixamorigHead"
 const BONE_HIPS := "mixamorigHips"
@@ -42,25 +61,25 @@ const LEATHER: Array = [Color(0.55, 0.40, 0.19), Color(0.37, 0.26, 0.16), Color(
 
 ## Oficio → túnicas posibles y qué lleva en la cabeza ("straw", "helmet" o colores de gorro).
 const JOB_LOOK: Dictionary = {
-	"farmer":          {"tunic": ["crudo", "ocre", "pardo"], "hat": "straw"},
-	"forager":         {"tunic": ["verde", "crudo"], "hat": "straw"},
-	"fisher":          {"tunic": ["glasto", "gris", "crudo"], "cap": ["gris"]},
-	"cook":            {"tunic": ["lino", "crudo"], "cap": ["lino"]},
-	"salter":          {"tunic": ["lino", "crudo"], "hat": "straw"},
-	"miller":          {"tunic": ["lino", "crudo"], "cap": ["lino"]},
-	"baker":           {"tunic": ["lino", "crudo"], "cap": ["lino"]},
-	"lumberjack":      {"tunic": ["verde", "rojizo", "pardo"], "cap": ["rojizo", "verde"]},
-	"sawyer":          {"tunic": ["ocre", "pardo"], "cap": ["ocre", "pardo"]},
-	"hunter":          {"tunic": ["verde", "pardo"], "cap": ["verde", "pardo"]},
-	"tanner":          {"tunic": ["pardo", "rojizo"], "cap": ["pardo"]},
-	"smoker":          {"tunic": ["pardo", "gris"], "cap": ["gris"]},
-	"miner":           {"tunic": ["gris", "negro"], "cap": ["gris", "pardo"]},
-	"blacksmith":      {"tunic": ["negro", "pardo"], "cap": ["negro"]},
-	"smelter_worker":  {"tunic": ["negro", "gris"], "cap": ["negro"]},
-	"charcoal_burner": {"tunic": ["negro", "gris"], "cap": ["negro"]},
-	"tool":            {"tunic": ["gris", "pardo"], "cap": ["pardo"]},
-	"herbalist":       {"tunic": ["verde", "glasto"], "cap": ["verde"]},
-	"watchman":        {"tunic": ["glasto"], "hat": "helmet"},
+	"farmer":          {"tunic": ["crudo", "ocre", "pardo"], "head": ["straw", "straw", "straw", "capucha"]},
+	"forager":         {"tunic": ["verde", "crudo"], "head": ["straw", "capucha", "pelo"]},
+	"fisher":          {"tunic": ["glasto", "gris", "crudo"], "head": ["capucha", "fieltro", "pelo"]},
+	"cook":            {"tunic": ["lino", "crudo"], "head": ["cofia", "cofia", "pelo"]},
+	"salter":          {"tunic": ["lino", "crudo"], "head": ["straw", "straw", "cofia"]},
+	"miller":          {"tunic": ["lino", "crudo"], "head": ["cofia", "pelo"]},
+	"baker":           {"tunic": ["lino", "crudo"], "head": ["cofia", "cofia", "pelo"]},
+	"lumberjack":      {"tunic": ["verde", "rojizo", "pardo"], "head": ["capucha", "pelo", "fieltro"]},
+	"sawyer":          {"tunic": ["ocre", "pardo"], "head": ["pelo", "cofia", "fieltro"]},
+	"hunter":          {"tunic": ["verde", "pardo"], "head": ["capucha", "capucha", "fieltro"]},
+	"tanner":          {"tunic": ["pardo", "rojizo"], "head": ["cofia", "pelo"]},
+	"smoker":          {"tunic": ["pardo", "gris"], "head": ["cofia", "pelo", "capucha"]},
+	"miner":           {"tunic": ["gris", "negro"], "head": ["cofia", "capucha"]},
+	"blacksmith":      {"tunic": ["negro", "pardo"], "head": ["cofia", "pelo"]},
+	"smelter_worker":  {"tunic": ["negro", "gris"], "head": ["cofia", "pelo"]},
+	"charcoal_burner": {"tunic": ["negro", "gris"], "head": ["capucha", "cofia"]},
+	"tool":            {"tunic": ["gris", "pardo"], "head": ["pelo", "fieltro"]},
+	"herbalist":       {"tunic": ["verde", "glasto"], "head": ["capucha", "capucha", "cofia"]},
+	"watchman":        {"tunic": ["glasto"], "head": ["helmet"]},
 }
 const ANY_TUNIC: Array = ["crudo", "pardo", "ocre", "rojizo", "glasto", "verde", "gris"]
 const ANY_CAP: Array = ["rojizo", "pardo", "verde", "glasto", "gris", "ocre"]
@@ -75,7 +94,7 @@ static var _scene_cache: Dictionary = {}
 static var _hidden: StandardMaterial3D = null
 
 ## Qué viste este aldeano (lógica pura: la usan apply() y los tests).
-static func look_for(job: String, gender: String, seed_text: String, is_militia: bool, tunic_override: String = "") -> Dictionary:
+static func look_for(job: String, gender: String, seed_text: String, is_militia: bool, tunic_override: String = "", age: float = 30.0) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(seed_text)
 	var spec: Dictionary = JOB_LOOK.get(job, {})
@@ -87,21 +106,44 @@ static func look_for(job: String, gender: String, seed_text: String, is_militia:
 		"skin": SKIN_TONES[rng.randi() % SKIN_TONES.size()],
 		"leather": LEATHER[rng.randi() % LEATHER.size()],
 		"shade": [0.9, 1.0, 1.08][rng.randi() % 3],   # tres tonos por tela: varía sin romper la caché
-		"hat": spec.get("hat", ""),
-		"cap": _pick(rng, spec.get("cap", ANY_CAP)),
+		"hat": "",
+		"cap": _pick(rng, ANY_CAP),
+		"hair": _pick(rng, HAIR_POOL),
+		"hood": _pick(rng, HOODS),
+		"felt": _pick(rng, FELTS),
 		"female": female,
 		"skirt": _pick(rng, SKIRTS) if female else "",
 		"apron": _pick(rng, APRONS) if female else "",
 	}
+	if out.hair == "canoso" and age < 40.0:
+		out.hair = "castano"     # canas, solo de los cuarenta para arriba
+	if age >= 55.0:
+		out.hair = "canoso"      # los ancianos, todos
+	var heads: Array = spec.get("head", ANY_HEAD)
 	if female:
-		# Cofia de lino o lana cruda; también bajo el sombrero o el capacete.
+		# Cofia de lino o lana cruda; también bajo el sombrero o el capacete. La aldeana
+		# trae la suya en la malla: encima solo va paja en el campo, una capucha o el
+		# capacete, y la mitad de las veces nada.
 		out.cap = "lino" if rng.randf() < 0.7 else "crudo"
+		var over: Array = heads.filter(func(h): return h in ["straw", "capucha", "helmet"])
+		out.hat = "" if over.is_empty() or (rng.randf() < 0.5 and not "helmet" in over) else _pick(rng, over)
+	else:
+		out.hat = _pick(rng, heads)
 	if is_militia:
 		out.hat = "helmet"
 		out.tunic = "glasto"   # los colores de Salmar, los del estandarte del cuartel
 	if tunic_override != "" and CLOTH.has(tunic_override):
 		out.tunic = tunic_override
 	return out
+
+## Contextura propia, fija por nombre: alto ×0,94–1,06 y ancho ×0,92–1,10 (antes
+## todos medían y pesaban lo mismo). Devuelve Vector3 para multiplicar la escala.
+static func build_for(seed_text: String) -> Vector3:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(seed_text + "|cuerpo")
+	var h := rng.randf_range(0.94, 1.06)
+	var w := rng.randf_range(0.92, 1.10)
+	return Vector3(w, h, w)
 
 static func _skin_color(tone: float) -> Color:
 	return Color(FACE_SKIN.r * tone, FACE_SKIN.g * tone, FACE_SKIN.b * tone)
@@ -111,13 +153,19 @@ static func _pick(rng: RandomNumberGenerator, options: Array) -> String:
 
 ## Viste el modelo instanciado. Se puede llamar de nuevo (cambio de oficio, milicia):
 ## quita lo anterior antes de poner lo nuevo.
-static func apply(model: Node3D, job: String, gender: String, seed_text: String, is_militia: bool = false, tunic_override: String = "") -> void:
+static func apply(model: Node3D, job: String, gender: String, seed_text: String, is_militia: bool = false, tunic_override: String = "", age: float = 30.0) -> void:
 	if model == null:
 		return
 	var body := _find_body(model)
 	if body == null or body.mesh == null:
 		return
-	var look := look_for(job, gender, seed_text, is_militia, tunic_override)
+	var look := look_for(job, gender, seed_text, is_militia, tunic_override, age)
+	# El modelo de bloques (arte nuevo) trae pelo, piel y botas como piezas propias,
+	# sin textura: los tocados viejos no le calzan a su cabeza.
+	var blocky := false
+	for i in body.mesh.get_surface_count():
+		var mb := body.mesh.surface_get_material(i)
+		if mb and mb.resource_name == "pelo": blocky = true
 	var shade: float = look.shade
 	# La aldeana con malla propia trae vestido, delantal y cofia: no lleva la falda
 	# agregada (esa es para una mujer dibujada con el modelo del aldeano).
@@ -135,9 +183,17 @@ static func apply(model: Node3D, job: String, gender: String, seed_text: String,
 			"pantalon": col = CLOTH[look.pants]
 			"Cinturon": col = CLOTH[look.belt]
 			"guantes": col = _skin_color(look.skin) if look.female else look.leather
-			"piel": col = Color(look.skin, look.skin, look.skin)   # multiplica la textura
+			"piel":
+				if base is StandardMaterial3D and (base as StandardMaterial3D).albedo_texture == null:
+					col = _skin_color(look.skin)                   # bloques: color liso
+				else:
+					col = Color(look.skin, look.skin, look.skin)   # multiplica la textura
+			"pelo": col = HAIR_COLORS[look.hair]
+			"botas": col = (look.leather as Color) * 0.75
 			"Material.001":
-				if look.hat != "":
+				# El gorro de lana de la malla: fuera siempre que estén los tocados (sin
+				# ellos, debajo no hay cráneo y se vería el hueco).
+				if look.hat != "" or ResourceLoader.exists(HAIR):
 					body.set_surface_override_material(i, _hidden_material())
 					continue
 				col = (CLOTH[look.cap] as Color) * shade
@@ -150,18 +206,31 @@ static func apply(model: Node3D, job: String, gender: String, seed_text: String,
 				# túnica (parecía un bigote del color de la ropa). Pintada de piel, es el mentón.
 				if look.female:
 					col = _skin_color(look.skin)
+				else:
+					col = (HAIR_COLORS[look.hair] as Color) * 0.85   # la barba, del color del pelo
 		if col == null:
 			body.set_surface_override_material(i, null)
 		else:
 			body.set_surface_override_material(i, _tinted(base, surf, col))
 	_clear_accessories(model)
 	var sk := _find_skeleton(model)
-	if sk == null:
+	if sk == null or blocky:
 		return
-	if look.hat == "straw":
-		_attach(sk, BONE_HEAD, HAT_STRAW, "Outfit_Hat", null)
-	elif look.hat == "helmet":
-		_attach(sk, BONE_HEAD, HAT_HELMET, "Outfit_Hat", null)
+	var hair_col: Color = HAIR_COLORS[look.hair]
+	match look.hat:
+		"straw":
+			_attach(sk, BONE_HEAD, HAT_STRAW, "Outfit_Hat", null)
+		"helmet":
+			_attach(sk, BONE_HEAD, HAT_HELMET, "Outfit_Hat", null)
+		"fieltro":
+			_attach(sk, BONE_HEAD, FELT, "Outfit_Hat", CLOTH[look.felt])
+		"capucha":
+			_attach(sk, BONE_HEAD, HOOD, "Outfit_Hat", (CLOTH[look.hood] as Color) * shade)
+		"cofia":
+			_attach(sk, BONE_HEAD, COIF, "Outfit_Hat", CLOTH["lino" if float(look.shade) >= 1.0 else "crudo"])
+	# Pelo al aire, y también asomando bajo la paja, el fieltro y el capacete.
+	if not look.female and look.hat in ["pelo", "straw", "fieltro", "helmet"]:
+		_attach(sk, BONE_HEAD, HAIR, "Outfit_Hair", hair_col)
 	if look.female and not own_dress:
 		_attach(sk, BONE_HIPS, SKIRT, "Outfit_Skirt", CLOTH[look.skirt])
 

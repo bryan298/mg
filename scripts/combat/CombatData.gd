@@ -93,6 +93,15 @@ const ARMORS: Dictionary = {
 		"unlock": "blacksmith",
 		"cost": {"iron_ingot": 4},
 	},
+	## Como en Farthest Frontier: el tercer escalón, para el séquito.
+	"plate": {
+		"name": "Armadura de placas",
+		"icon": "⚔️",
+		"defense": 12.0,
+		"speed_penalty": 0.25,
+		"unlock": "blacksmith",
+		"cost": {"iron_ingot": 8},
+	},
 }
 
 static func calculate_damage(weapon_id: String, armor_id: String, is_critical: bool = false) -> float:

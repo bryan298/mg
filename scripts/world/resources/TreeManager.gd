@@ -473,8 +473,10 @@ func get_tree_position(tree_index: int) -> Vector3:
 # ── Desmonte al construir ──────────────────────────────────────────────────
 # Antes construir no talaba: las casas quedaban atravesadas por árboles. Ahora la
 # planta de cada obra se desmonta al planificarla y la madera queda en el suelo.
+## El campamento abre un claro de 14 m: con 6, un pino quedaba en medio de la carpa
+## y las pilas, y la cámara del naufragio arrancaba mirando ramas.
 const CLEAR_RADIUS: Dictionary = {
-	"camp": 6.0, "hut": 3.0, "house": 4.0, "stone_house": 4.5, "storehouse": 5.0,
+	"camp": 14.0, "hut": 3.0, "house": 4.0, "stone_house": 4.5, "storehouse": 5.0,
 	"granary": 4.5, "lighthouse": 6.5, "farm": 5.0, "barracks": 5.0, "saltworks": 5.0,
 	"palisade": 1.2, "palisade_post": 1.0, "palisade_gate": 1.6, "latrine": 1.6,
 	"road": 0.0, "dock": 0.0,

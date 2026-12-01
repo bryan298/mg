@@ -20,7 +20,7 @@ static var current: Army = null
 const KINDS := {
 	"lanceros": {"name": "Lanceros", "weapons": ["spear", "club"], "armors": ["leather", "none"], "size": 10, "retinue": false},
 	"arqueros": {"name": "Arqueros", "weapons": ["bow"], "armors": ["leather", "none"], "size": 8, "retinue": false},
-	"espadachines": {"name": "Espadachines del séquito", "weapons": ["salt_sword", "sword"], "armors": ["chainmail", "leather", "none"], "size": 6, "retinue": true},
+	"espadachines": {"name": "Espadachines del séquito", "weapons": ["salt_sword", "sword"], "armors": ["plate", "chainmail", "leather", "none"], "size": 6, "retinue": true},
 }
 const ORDER := ["lanceros", "arqueros", "espadachines"]
 const NUMERALS := ["I", "II", "III", "IV", "V", "VI"]

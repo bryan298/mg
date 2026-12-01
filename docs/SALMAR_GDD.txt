@@ -1,0 +1,815 @@
+
+Salmar: Los Faros de la Bruma
+Biblia de diseño · v1 · 30 de noviembre de 2026
+Salmar
+Los Faros de la Bruma
+Un juego de construcción y supervivencia en un archipiélago que se hunde. Guiás a los últimos supervivientes de Valdoria, el reino que se tragó el mar, para volver a encender siete faros antiguos que contienen la Bruma y la Crecida. Cada aldeano tiene nombre, carácter y memoria. Cada invierno el mar sube. Y la misma sal que enciende los faros es la que hundió a tu reino.
+Género
+City-builder de supervivencia con historia
+Cámara
+Diorama 3D libre, de la playa al archipiélago
+Motor
+Godot 4.7 · Forward+ · GDScript + C++
+Plataformas
+PC (Steam) y Steam Deck; consolas después
+Duración
+Campaña de 25–35 h · partidas de Presagio de 3–6 h
+Para quién
+Jugadores de Manor Lords y Farthest Frontier: city-builder medieval realista y de supervivencia
+0
+De dónde partimos
+1
+Concepto e historia
+2
+Jugabilidad
+3
+Arte y 3D
+4
+Mundo vivo
+5
+Interfaz y audio
+6
+Hoja de ruta
+0
+De dónde partimos
+Salmar no empieza de cero. Medieval Village 3D ya tiene una isla procedural, aldeanos con necesidades y oficios, cadenas de producción, estaciones, bandidos, lobos y barcos. Este documento conserva casi todo y le da una razón de ser.
+Sistema que ya existe
+Estado según la auditoría
+En qué se convierte en Salmar
+Generación procedural de islas por semilla (
+WorldGenerator3D
+, en un hilo)
+sólido
+El archipiélago de Salmar: cada partida es una carta náutica distinta.
+Aldeanos con necesidades en C++ y 30 estados
+con fallas
+ jornada sin fin, granero, contagio
+Los supervivientes, con vínculos, recuerdos y una crónica escrita por el juego.
+Cadenas: aserradero, carbonera, fundición, herrería, molino, panadería, ahumadero, curtiembre
+con fallas
+ insumos perdidos, sobrantes
+La economía, más las salinas y la sal-de-luz.
+Estaciones, clima, nieve, ciclo día/noche (370 s por día)
+con fallas
+ la luz pisa al clima
+Base del calendario de mareas y de la Crecida de invierno.
+Marea visual de ±0,35 m en 
+DayNightCycle3D
+solo visual
+Mecánica central:
+ la marea pasa a ser lógica y decide dónde se puede construir.
+Niebla de guerra (
+WorldMapFog
+)
+código muerto
+La Bruma:
+ niebla volumétrica real que los faros hacen retroceder.
+Bandidos en cayos, oleadas, alarma, milicia, empalizadas
+roto
+ milicia, empalizadas, oleadas
+Los Saqueadores de la Bruma, con objetivos propios.
+Barcos, islas con bioma, comercio y conquista
+roto
+ barcos trabados, carga sin guardar
+Las facciones del archipiélago y las expediciones a la Bruma.
+Ciervos, lobos, bayas; modelo de oso sin usar
+con fallas
+ lobos apagados en debug
+Un ecosistema con presas, depredadores y estaciones.
+Condición para todo lo que sigue:
+ primero se arregla lo de las secciones 0 y 1 de 
+AUDITORIA-2026-11-30.md
+. Una mecánica de mareas encima de aldeanos que nunca terminan la jornada solo multiplica los bugs. La 
+hoja de ruta
+ lo pone como Fase 0.
+1
+Concepto e historia
+Una historia pequeña y humana contada sobre una catástrofe enorme. El jugador no salva al mundo con una espada: lo salva o lo condena con lo que decide construir.
+Sinopsis
+Hace siglos, la orden de los 
+Fareros
+ levantó siete faros en el archipiélago de Salmar. Ardían con 
+sal-de-luz
+, un cristal que brilla sin consumirse, y su luz mantenía quietos al mar y a la Bruma, una niebla fría que enferma a quien la respira.
+El rey Aldric de Valdoria descubrió que la sal-de-luz, fundida con hierro, daba un acero que no se quiebra. Para ganar una guerra mandó vaciar los faros. Uno a uno se apagaron. La Bruma avanzó, y cada invierno el mar subió un poco más: la 
+Crecida
+. Cuarenta años después, en una sola noche, Valdoria se hundió.
+Tres barcos huyeron hacia Salmar, la tierra que las cartas viejas señalan como «donde duermen los faros». Solo uno llegó. Lo que queda de un reino cabe en una playa: ocho personas, unas cajas y un único cristal de sal-de-luz.
+El conflicto central
+Para sobrevivir necesitás sal-de-luz. Con ella se encienden los faros, que hacen retroceder el mar y la Bruma. Pero también da calor en el invierno, se forjan armas que no se rompen y se compran alianzas. Nunca alcanza para todo.
+La pregunta que el juego le hace al jugador durante toda la campaña es la misma que perdió a Valdoria: 
+¿poder ahora o futuro después?
+ No hay una respuesta correcta y el juego no la castiga con un mensaje: la castiga con el mar.
+Por qué funciona como gancho comercial:
+ quien juega Manor Lords y Farthest Frontier ya domina parcelas, cosechas, enfermedades e incursiones. Lo que no encontró en esos juegos es un mundo que se le viene encima solo y una historia con una pregunta moral. El dilema de la sal es una frase que entra en la página de Steam, se entiende sin jugar y se siente en cada decisión económica.
+El mundo: lore en capas
+Lo que se ve
+El archipiélago
+Siete islas grandes y decenas de cayos. Cada isla grande guarda un faro y un bioma: playa de palmeras, bosque templado, pantano de manglar, salinas blancas, roca volcánica, tundra y la isla del Faro Madre, siempre cubierta.
+Lo que se descubre
+Los Saberes de los Fareros
+Fragmentos de manuales repartidos por las ruinas. Cada faro restaurado devuelve uno: es la forma de avanzar en tecnología, en lugar de un árbol de puntos.
+Lo que se intuye
+La Voz de la Crecida
+En la Bruma se oyen susurros. ¿Es el rey ahogado? ¿Es el mar que reclama su sal? El juego nunca lo confirma; deja pistas en dibujos, ecos y nombres.
+Personajes
+Cinco personajes con nombre llevan la historia. El resto de la aldea es procedural, pero cada aldeano tiene la misma profundidad sistémica (ver 
+mundo vivo
+).
+Narradora · la memoria
+Ilda Corvo
+Cartógrafa de 61 años, última aprendiz de los Fareros. Su bitácora es el menú del juego y su voz cuenta cada capítulo. Sabe leer los faros.
+Secreto: de joven ayudó a vaciar el primer faro para el rey. Si el jugador lo descubre en el acto II, puede perdonarla o desterrarla, y eso cambia quién narra el final.
+El camino del poder
+Teodric Vane
+Contramaestre del barco del Éxodo. Pragmático, leal, cansado. Organiza la milicia y defiende el acero de sal: «Un faro no detiene una flecha».
+No es un villano. Tiene razón muchas veces, y por eso su propuesta tienta.
+El futuro
+Nerea
+Niña nacida en la cubierta durante la huida. Ve formas en la Bruma y las dibuja. Sus dibujos son pistas reales de exploración: marcan ruinas, naufragios y faros.
+Crece con la partida. Si llega a adulta, puede ser la primera Farera nueva.
+El espejo
+Almirante Morrow, «Sinrostro»
+Almirante de Valdoria que abandonó la flota la noche del Hundimiento. Hoy dirige a los Saqueadores de la Bruma desde los cayos y ataca por sal-de-luz.
+Es lo que el jugador puede llegar a ser. En el acto III se puede negociar con él.
+Tono
+Melancolía con esperanza.
+ Interiores cálidos contra un exterior frío. Un aldeano canta mientras corta leña; esa misma noche, la marea se lleva el muelle. El humor es seco y pequeño (los rasgos de los aldeanos, sus rencillas). La tragedia nunca es un espectáculo: se nota en una silla vacía en la mesa.
+esperanza frágil
+calor de hogar
+mar indiferente
+culpa heredada
+comunidad
+Los primeros 10 minutos
+El objetivo es que antes de los 10 minutos el jugador haya tomado una decisión con consecuencias, haya visto la marea quitarle algo y haya encendido un faro. Cada paso enseña una mecánica sin cartel de tutorial.
+0:00
+noche
+Naufragio
+Tormenta. El barco golpea el arrecife. Elegís cuál de tres cajas se salva: herramientas, comida o semillas. Es la primera decisión, cambia el arranque y el juego la recuerda.
+1:30
+amanecer
+La playa
+Ocho supervivientes con nombre y rasgo. La voz de Ilda enseña la cámara. Colocás la fogata del campamento: es la primera construcción.
+3:00
+Primer trabajo
+Un leñador y una recolectora. Aparece la primera cadena: madera para un refugio, bayas para la cena.
+5:00
+mediodía
+La primera marea
+El agua sube por la playa y se lleva dos barriles mal puestos. El jugador descubre el reloj de mareas y aprende que la costa tiene horario.
+6:30
+tarde
+La silueta
+Nerea señala la colina: hay una torre de piedra apagada. Marca el primer objetivo sin una flecha en pantalla.
+8:00
+noche
+El frío
+Los aldeanos tiemblan alrededor del fuego. Se oyen lobos que no se ven. La necesidad de calor queda clara sin explicarla.
+9:30
+Luz
+Ilda sube con el único cristal de sal-de-luz. El haz barre la isla, la Bruma retrocede y revela una isla vecina... y velas negras en el horizonte. Aparece el título.
+2
+Jugabilidad y mecánicas
+Un bucle de cinco escalas que se encajan como anillos de un árbol. Lo que hacés en segundos alimenta el día, el día prepara la estación y la estación decide si la campaña avanza o el mar gana.
+El bucle de juego en cinco escalas
+Cinco anillos concéntricos: segundos, minutos, día, estación y campaña. Cada uno alimenta al siguiente.
+min
+día
+estación
+campaña
+seg
+Segundos
+Mirar, colocar, asignar. Leer campanas e íconos sobre el mundo.
+Minutos
+Equilibrar comida, agua, calor y descanso. Trazar caminos y cadenas.
+Un día (~6 min a ×1)
+Jornada, dos mareas y una noche con Bruma: faroles, vigías, refugio.
+Una estación (4 días)
+Sembrar, cosechar, acopiar. El invierno trae la Crecida.
+La campaña
+Encender 7 faros, ganar islas y decidir qué hacer con la sal.
+El día ya dura 370 s reales en el código actual (14 h de 20 s y 10 h de 9 s). Se conserva: es corto como para sentir el ritmo y largo como para planear.
+Minuto a minuto: una mañana de primavera, día 14
+06:00
+Suena la campana del alba. Doce aldeanos salen de sus casas. Ves tres chimeneas sin humo: se terminó la leña en esas casas.
+06:40
+Mareas: el reloj marca bajamar a las 9. Mandás a dos recolectores a la planicie de marea a buscar mariscos y un naufragio que quedó a la vista.
+08:00
+Una banderola roja sobre la herrería: falta carbón. Subís la prioridad de la carbonera y trazás un camino corto del bosque al horno.
+10:30
+Un frente de lluvia avanza desde la isla del oeste: lo ves venir. Los granjeros apuran la siembra antes de que el barro los frene.
+12:00
+Pleamar. El muelle nuevo aguanta; la salina vieja se inunda. Anotás que para el invierno hay que subirla o perderla.
+13:15
+Un barco mercante de la Liga del Manglar ofrece 10 de sal-de-luz por 60 de pescado ahumado y dos aldeanos como guías. Teodric pide aceptar; Ilda no quiere separar familias.
+Los siete pilares de mecánicas
+Pilar 1 · el reloj
+Marea y Crecida
+Dos mareas por día, con horario visible. La bajamar descubre planicies con mariscos, naufragios y pasos a pie hacia cayos. La pleamar inunda la franja costera.
+Cada invierno la 
+Crecida
+ sube el nivel base entre 0,3 y 1 m, salvo que los faros estén encendidos. Se simula sobre la grilla de alturas que ya existe: cada celda sabe si está seca, mojada o perdida.
+Respuestas del jugador: diques, casas sobre pilotes, terrazas, mover la aldea tierra adentro. Un mapa de riesgo de inundación (tecla 
+F
+) lo muestra.
+Pilar 2 · la frontera
+La Bruma y los faros
+La niebla de guerra es niebla de verdad (
+FogVolume
+ volumétrico). Esconde amenazas, desorienta a los barcos y hace enfermar a quien trabaja dentro de ella mucho tiempo.
+Cada faro es una 
+megaconstrucción en 4 fases
+ (despejar, reparar, la linterna, encender). Encendido, despeja un radio, frena la Crecida en su isla, devuelve un Saber de los Fareros y suma un instrumento a la música.
+Se puede alimentar con sal-de-luz (radio completo) o con aceite de ballena o carbón (la mitad, y hay que reponerlo).
+Pilar 3 · el dilema
+La sal-de-luz
+Recurso escaso: aparece en cuevas de sal, en naufragios y en tributos. Tiene cuatro usos que compiten entre sí:
+Faros:
+ el futuro de todos.
+Acero de sal:
+ armas y herramientas que no se rompen.
+Brasero de sal:
+ calor sin leña en una casa todo el invierno.
+Comercio:
+ la moneda más fuerte del archipiélago.
+Los personajes reaccionan a cada uso. El final depende de cuánto pusiste en cada lado.
+Pilar 4 · la gente
+Aldeanos con alma
+Necesidades (hambre, sed, calor, descanso, salud, ánimo), rasgos, vínculos y recuerdos. Un aldeano que vio morir a su hermano en un ataque no quiere ser miliciano. Dos que pelearon no rinden juntos.
+Envejecen, forman parejas, tienen hijos y mueren. Cada muerte tiene un funeral que el jugador puede presidir o no. El juego escribe una 
+Crónica
+ con lo que pasó a cada uno.
+Pilar 5 · el mando
+Control indirecto y edictos
+No movés aldeanos uno por uno. Definís zonas, prioridades y puestos, y firmás 
+edictos
+: raciones, jornada larga, toque de queda en la Bruma, fiesta de cosecha, reclutamiento.
+Los edictos mueven la balanza entre productividad, ánimo y seguridad, y algunos no se pueden revocar.
+Pilar 6 · la amenaza
+Defensa táctica ligera
+Los Saqueadores atacan de noche desde la Bruma, con un objetivo concreto (la salina, el granero, un faro), no contra el edificio más cercano.
+Empalizadas con vida y puertas, torres de vigía, una campana de alarma y un 
+estandarte de reunión
+ que se clava donde la milicia tiene que formar. Pausa activa para ordenar sin estrés.
+Pilar 7 · el horizonte
+El mar: comercio, expediciones y facciones
+Astillero, barcos mercantes, de guerra y de exploración. Cuatro facciones habitan otras islas (la Liga del Manglar, los Hermanos de la Salina, el Clan de Ceniza y los Saqueadores), cada una con economía y carácter.
+Las 
+expediciones
+ a la Bruma son relatos cortos con decisiones: un barco sale, pasan días y vuelve con botín, sobrevivientes, una historia... o no vuelve.
+Lo que toma de Manor Lords y Farthest Frontier
+Son el punto de partida de la audiencia: lo que esos jugadores esperan encontrar y que Salmar tiene que hacer igual de bien antes de sumar lo suyo. Se toman ideas de género, no contenido.
+De Manor Lords
+Construcción orgánica y escala humana
+Parcelas de vivienda
+ que se dibujan libres y se subdividen; el patio trasero produce (huerta, gallinas, taller). El juego ya tiene parcelas en 
+PlotPlacement
+.
+Campos trazados a mano
+ con rotación de cultivos y fertilidad por tipo de suelo (la fertilidad ya existe en 
+FarmManager
+).
+Logística visible:
+ todo se carga a mano, en carretilla o en bueyes por caminos reales.
+Aprobación
+ de la aldea según comida variada, iglesia (aquí el templo de las mareas) y calor.
+Milicia por escuadras
+ con formación, en lugar de unidades sueltas.
+De Farthest Frontier
+Supervivencia sistémica
+Higiene y enfermedad:
+ pozos que se contaminan, letrinas, ratas en los graneros, disentería, curandera con hierbas.
+Comida que se pudre
+ según el edificio (granero, sótano, ahumadero) y la estación; la sal común conserva.
+Deseabilidad
+ de cada casa por su entorno, y viviendas que mejoran por niveles cuando se cumplen sus necesidades.
+Plagas en los cultivos
+ y malezas; el suelo se agota y se recupera con barbecho y abono.
+Incursores
+ que crecen con la riqueza visible de la aldea.
+Lo que Salmar agrega y esos juegos no tienen:
+ un mundo que avanza solo contra vos (la marea, la Crecida y la Bruma), una historia con personajes y tres finales, y el mar como eje de comercio, exploración y guerra.
+Cadenas de producción
+Se conservan las de hoy y se suman dos ramas. La regla de diseño es que cada cadena tenga un cuello de botella visible en el mundo: una pila que crece, una banderola, un taller quieto.
+Cadena
+Pasos
+Para qué sirve
+Origen
+Madera
+Leñador → aserradero → tablas
+Construcción, barcos, leña
+existe
+Metal
+Minero → carbonera + fundición → herrería
+Herramientas, armas, clavos
+existe
+Pan
+Granja de trigo → molino → panadería
+Comida de invierno
+existe
+Caza
+Cazador → ahumadero / curtiembre
+Carne que dura, cuero, abrigo
+existe
+Mar
+Pescador → ahumadero; ballenero → aceite
+Comida y combustible de faro
+nueva
+Sal
+Salinas (en la franja de marea) → sal común; cueva → sal-de-luz
+Conservar comida; el dilema
+nueva
+Progresión
+Por asentamiento
+Campamento
+ (8–20) → 
+Aldea
+ (20–60) → 
+Pueblo
+ (60–150) → 
+Villa portuaria
+ (150–300). Cada salto exige un hito físico (un granero, un templo de las mareas, un astillero) y desbloquea edificios y edictos.
+Por conocimiento
+Los 
+Saberes de los Fareros
+ se encuentran, no se compran: ruinas, expediciones y faros. Hay 21 en total, en tres ramas: Piedra y mar (diques, pilotes), Luz (faros, faroles) y Sal (forja, conservas). Una partida no los consigue todos.
+Rejugabilidad
+Archipiélago por semilla
+El generador actual ya es determinista. Se puede compartir una semilla y hay un desafío semanal con semilla común.
+Presagios
+Modificadores de partida que el jugador elige antes de empezar: Invierno eterno, Mareas vivas, Peste de la Bruma, Sin faros. Más riesgo, más puntaje.
+Tres finales
+La Luz
+: los siete faros encendidos, el mar retrocede y la aldea es pobre pero vive. 
+La Sal
+: un imperio armado en islas que se achican. 
+La Marea
+: la aldea se sube a barcos y se vuelve una ciudad flotante.
+Legado
+Si la aldea cae, los últimos huyen en un bote. La próxima partida empieza con uno de ellos y un recuerdo (un Saber o un rasgo). Perder también avanza.
+Cómo se pierde
+Despoblación:
+ la aldea queda en cero.
+Ahogo:
+ la Crecida cubre el campamento original y no hay otro hogar construido.
+Pérdida de la llama:
+ se apaga el último faro encendido y la Bruma cubre la aldea durante tres noches seguidas.
+3
+Dirección de arte, gráficos y 3D
+Estilo «diorama pintado»: formas simples y legibles desde arriba, con la luz, el agua y la niebla de un juego grande. La escala es pequeña; la atmósfera es enorme.
+El estilo exacto
+Se parte del low-poly que el juego ya tiene (palmeras, agua turquesa, casas de madera) y se lo sube de nivel con cuatro reglas:
+Siluetas gruesas, detalle en el material.
+ Formas que se leen a 60 m de cámara; el detalle va en texturas pintadas a mano con mapas PBR, no en polígonos.
+Exageración de escala de 1,2× en herramientas y objetos de mano.
+ Un hacha tiene que verse desde lejos.
+Color por estación, valor por hora.
+ La paleta cambia con la estación; el contraste cambia con la hora y la Bruma.
+La luz cálida es humana.
+ Fuego, ventanas y faros son las únicas fuentes cálidas: así el ojo encuentra la vida en la noche.
+Referencias de tono visual
+Dioramas en miniatura, ilustración de cartas náuticas del siglo XVI, la luz rasante de las pinturas de Sorolla sobre el mar, la niebla de las marinas de Turner. En juegos: la escala humana, la luz natural y el detalle de la vida cotidiana de Manor Lords; la lectura clara del asentamiento y de sus estaciones de Farthest Frontier.
+Las referencias marcan tono y nivel de acabado. Ningún asset, personaje ni pantalla se copia de esos juegos.
+Paleta por estación
+La luz del faro (ámbar) es el único color fijo en todas las estaciones: es la marca del juego.
+Primavera
+Pasto nuevo
+#7FBF6A
+Arena
+#F2E1B8
+Mar somero
+#2FB3B8
+Flor de almendro
+#E9A6B8
+Luz de faro
+#F2A93B
+Verano y otoño
+Trigo seco
+#C9B458
+Mar profundo
+#0F8C9C
+Hoja de otoño
+#C8662E
+Madera húmeda
+#7A5135
+Bruma
+#B7C4C2
+Invierno y Crecida
+Nieve
+#E7EEF2
+Pizarra mojada
+#5D7C8C
+Mar de invierno
+#173A4D
+Noche de Bruma
+#0A161D
+Ventana encendida
+#FFC76B
+Calidad de modelos y texturas
+Presupuesto pensado para 300 aldeanos en pantalla a 60 fps en una GPU de gama media (RTX 3060 o equivalente) y 30 fps estables en Steam Deck.
+Tipo
+Triángulos LOD0
+LODs
+Texturas
+Notas
+Aldeano
+1.5k–3k
+LOD1 600 · LOD2 animación en textura (VAT)
+Atlas compartido 512² (albedo + ORM)
+Ropa e implementos por partes intercambiables; 40 combinaciones con un solo esqueleto
+Personaje con nombre
+6k–10k
+2
+1024² propio
+Cara con 12 formas de expresión (blend shapes)
+Edificio
+3k–8k
+2 + impostor
+Hoja de recortes (trim sheet) 2048² compartida + detalle 1024²
+Modular sobre grilla de 0,5 m; 3 estados: obra, terminado, dañado
+Faro
+25k–40k
+3
+2048² propio
+Pieza héroe; 4 fases de restauración como modelos separados
+Árbol
+2k–4k
+2 + impostor octaédrico
+Atlas de hojas 1024² con alfa
+MultiMesh; viento por vértice; 4 variantes por especie y estación
+Objeto pequeño
+150–1.5k
+1
+Atlas de objetos 2048²
+Barriles, cajas, herramientas, redes
+Terreno
+chunks de 64 m
+por distancia
+4 capas PBR 1024² triplanares por bioma
+Mezcla por pendiente, altura, humedad y nieve
+Densidad de textura: 512 px/m en lo que se ve de cerca (aldeanos, objetos) y 256 px/m en edificios. Mapas PBR empaquetados como ORM (oclusión, rugosidad, metal), que es el formato de 
+StandardMaterial3D
+ en Godot.
+Iluminación dinámica
+Iluminación global SDFGI
+ para el exterior abierto, con 
+SSIL
+ y 
+SSAO
+ para el contacto entre objetos. Modo bajo en Steam Deck: solo luz ambiental del cielo y SSAO.
+Cielo físico
+ con sol y luna, estrellas por la noche y nubes del shader actual; la posición del sol depende de la estación.
+Niebla volumétrica
+: es la Bruma. 
+FogVolume
+ animados por ruido que se mueven con el viento y retroceden ante el haz de los faros.
+El haz del faro
+ es un 
+SpotLight3D
+ con sombras y un cono volumétrico; ilumina la niebla y barre la isla cada 12 s.
+Interiores de noche:
+ ventanas emisivas cuya intensidad depende de si hay alguien en la casa y de cuánta leña queda.
+Posproceso:
+ tonemap AgX, bloom suave en fuegos, desenfoque de profundidad tipo tilt-shift al alejar la cámara y viñeta mínima.
+Shaders del mundo
+Agua
+Olas Gerstner, color por profundidad (ya existe), espuma en la orilla según la marea, cáusticas en lo bajo y reflejos de la luz de los faros.
+Viento
+Un solo vector de viento global (lo usan árboles, pasto, banderas, ropa tendida y nubes) que sale del sistema de clima.
+Nieve y lluvia
+Nieve acumulada sobre las caras que miran arriba, con una máscara que crece con el tiempo de nevada. Tras la lluvia, superficies más oscuras y menos rugosas (efecto mojado) que se secan solas.
+Partículas
+humo de chimenea según la leña
+chispas de la herrería
+espuma de rompiente
+lluvia con colisión
+copos de nieve
+polvo al construir
+luciérnagas en verano
+hojas que caen en otoño
+bandadas de gaviotas
+vapor en las salinas
+Todo con 
+GPUParticles3D
+. Las gaviotas son una bandada (boids) simple que, de paso, señala dónde hay bancos de peces.
+Animación
+Un esqueleto humanoide único
+ para todos los aldeanos, mapeado al perfil humanoide de Godot. Así se reutilizan animaciones de cualquier fuente con retargeting.
+AnimationTree
+ con mezcla de caminar, correr y cargar peso, más capas aditivas de cansancio, frío y herida.
+Pies sobre el terreno
+ con IK, para que nadie flote en una pendiente.
+Multitudes:
+ lejos de la cámara, la animación se hornea en texturas (VAT) y se dibuja con MultiMesh. Hasta 300 aldeanos sin costo de CPU por esqueleto.
+Animaciones de oficio
+ con eventos: el golpe del hacha suena y saca astillas en el cuadro exacto.
+Pipeline: de Blender a Godot
+Paso 1
+Bloqueo en Godot
+Volúmenes simples (CSG) en la escena real para fijar escala y legibilidad desde la cámara del juego antes de modelar nada.
+Paso 2
+Modelado modular en Blender
+Kits sobre grilla de 0,5 m: paredes, techos, pilotes, escaleras. Geometry Nodes para la variación (tejas desparejas, tablones, piedras de muro) sin modelarla a mano.
+Paso 3
+Texturas
+Una hoja de recortes (trim sheet) compartida por todos los edificios. Horneado de oclusión y curvatura en Blender; pintado en Blender, ArmorPaint o Material Maker (los dos son libres).
+Paso 4
+LODs y colisión
+Decimate para los LODs. Colisión simple con los sufijos de importación de Godot (
+-col
+, 
+-colonly
+) en el mismo archivo.
+Paso 5
+Exportar e importar
+glTF binario (
+.glb
+), como ya usa el proyecto en 
+assets/buildings
+. Ajustes de importación guardados como preset para que todo entre igual.
+Paquetes gratuitos para acelerar
+Sirven para prototipar y para relleno. Lo que define la identidad (faros, personajes con nombre, la aldea) conviene modelarlo propio con el pipeline de arriba.
+Fuente
+Qué aporta
+Licencia
+Quaternius
+Personajes animados, naturaleza, aldea y castillo modulares, animales
+CC0
+KayKit (Kay Lousberg)
+Kits medievales, aventureros, barcos y objetos con estilo uniforme
+CC0
+Kenney
+Naturaleza, piratas, castillo, íconos de interfaz (ya hay piezas en 
+assets/kenney
+)
+CC0
+Poly Haven
+Cielos HDRI, texturas PBR y modelos escaneados
+CC0
+ambientCG
+Texturas PBR de roca, arena, madera y musgo
+CC0
+Mixamo
+Animaciones de humanoides para retargeting
+Gratis con cuenta; uso en juegos permitido, no redistribuir los archivos sueltos
+Freesound
+Sonidos de ambiente y efectos
+Mixta (CC0, CC-BY, CC-BY-NC): filtrar por CC0 o CC-BY
+Sonniss · GDC Game Audio Bundle
+Miles de efectos profesionales
+Libre de regalías para uso comercial
+Regla de proyecto:
+ cada asset de terceros entra con su licencia anotada en 
+assets/LICENCIAS.md
+ (fuente, autor, licencia, fecha). Antes de publicar en Steam se revisa la lista completa. Las condiciones de cada sitio pueden cambiar: se verifican al descargar.
+4
+Un mundo vivo
+El archipiélago sigue funcionando aunque el jugador no mire. Los ciervos se reproducen, los frentes cruzan el mar, las facciones comercian entre ellas y la marea sube a su hora.
+Simulación por capas y por distancia
+Para que 300 aldeanos, la fauna y siete islas quepan en un PC normal, la simulación tiene tres niveles de detalle, como ya hace el LOD de aldeanos del código actual (corrigiendo su velocidad, ver la auditoría).
+Nivel
+Dónde
+Qué se simula
+Frecuencia
+Completo
+Cerca de la cámara
+Física, animación, decisiones, necesidades, sonido
+cada cuadro
+Reducido
+Isla del jugador, lejos de la cámara
+Decisiones y necesidades; movimiento integrado con el tiempo real transcurrido
+cada 8 cuadros
+Estadístico
+Otras islas y facciones
+Población, producción, ánimo y amenaza como números; eventos por tirada
+cada hora de juego
+Rutinas e inteligencia de los aldeanos
+Cómo deciden
+La agenda actual (dormir, trabajar, volver a casa) pasa a ser la base de una 
+IA por utilidad
+: cada acción posible recibe un puntaje según las necesidades, la hora, el rasgo, el clima y los recuerdos, y el aldeano hace la de mayor puntaje. Es fácil de depurar porque se puede mostrar el puntaje en pantalla.
+Memoria
+Cada aldeano guarda los últimos 10 hechos que le pasaron (vio un lobo en el bosque norte, ganó una pelea, perdió a alguien). Los recuerdos cambian puntajes por un tiempo: quien vio el lobo evita ese bosque una semana.
+Un día típico
+Alba:
+ agua y desayuno en casa; los madrugadores salen antes.
+Mañana:
+ trabajo; la bajamar atrae recolectores a la costa.
+Mediodía:
+ comida junto al fogón comunal; ahí se forman amistades.
+Tarde:
+ trabajo y acopio para la casa.
+Atardecer:
+ taberna o plaza; música si hay un músico.
+Noche:
+ sueño. Los noctámbulos hacen guardia mejor que nadie.
+Cada estación tiene una fiesta (siembra, solsticio, cosecha, la Noche Larga) que para la producción y sube el ánimo.
+Ecosistema
+Especie
+Comportamiento
+Cómo se conecta con la aldea
+Ciervo
+Manadas con líder; población que crece hasta la capacidad del bosque; en invierno bajan a la costa
+Si se caza de más, los lobos se quedan sin presa
+Lobo
+Manadas con guarida; siguen a los ciervos; aúllan antes de cazar
+Sin ciervos, rondan la aldea y atacan de noche
+Oso
+Solitario; hiberna en invierno; protege las bayas en otoño (el modelo 
+bear.glb
+ ya está)
+Compite con los recolectores por las bayas
+Peces
+Bancos que se mueven con la temperatura y la marea
+Las gaviotas sobrevolando avisan dónde pescar
+Ballena
+Pasa por el archipiélago en primavera; a veces vara en una playa
+Aceite para los faros sin gastar sal-de-luz
+Abejas y flores
+Aparecen en primavera
+Polinizan: más cosecha cerca de las colmenas
+El 
+bosque también vive
+: lo talado vuelve como arbusto, árbol joven y árbol maduro (el ciclo de tocón y rebrote ya existe en 
+TreeManager
+). En veranos secos un rayo puede encender un incendio que se propaga con el viento.
+Clima que viaja
+El clima deja de ser una tirada por isla y pasa a ser 
+frentes
+ que cruzan el archipiélago con el viento. Desde la costa se ve llegar la tormenta desde la isla vecina, con tiempo para reaccionar. Variables: temperatura, humedad del suelo, viento y presión.
+niebla matinal
+lluvia
+tormenta eléctrica
+sequía
+helada
+nevada
+vendaval
+marea viva (luna llena)
+Eventos que pasan solos
+Evento
+Disparador
+Qué decide el jugador
+Náufragos en la playa
+Después de una tormenta
+Recibirlos (bocas que alimentar, oficios nuevos) o no
+Fiebre de la Bruma
+Mucho tiempo de trabajo con niebla
+Cuarentena, curandera o seguir trabajando
+Ballena varada
+Primavera, costa expuesta
+Aceite ahora o dejarla para no atraer osos
+Mercader de paso
+Faro encendido visible desde el mar
+Comerciar, regatear o negar el muelle
+Incendio forestal
+Verano seco y tormenta eléctrica
+Cortafuegos o salvar el aserradero
+Marea viva
+Luna llena
+Mover lo que está en la costa o arriesgarlo
+Mensaje en una botella
+Al azar, tras una expedición
+Seguir una pista que puede llevar a un Saber o a una emboscada
+Deserción
+Ánimo bajo durante una semana
+Escuchar las quejas (cambia un edicto) o dejar ir
+Un entorno que reacciona
+Senderos que nacen del uso:
+ donde la gente camina mucho el pasto se gasta y aparece un sendero, que después se puede empedrar.
+Huellas
+ en la arena y la nieve que la marea y el viento borran.
+Charcos
+ después de la lluvia y barro que hace caminar más lento.
+Chimeneas
+ que humean solo si hay leña dentro: el estado de una casa se lee sin abrir un panel.
+Ropa tendida
+ que se mueve con el viento y desaparece cuando llueve.
+La aldea envejece:
+ musgo en los techos viejos, piedra más oscura en la línea de la pleamar.
+5
+Interfaz, experiencia y audio
+El mundo es la interfaz. Si algo se puede contar con humo, una campana o una banderola, no va en un panel.
+Principios
+Cuatro elementos fijos como máximo
+Reloj de estación y marea, velocidad, recursos que cambian y la barra de construcción. Todo lo demás aparece cuando hace falta y se va solo.
+Primero el mundo
+Los problemas se marcan sobre el lugar donde pasan: una banderola sobre el taller sin insumos, un ícono de frío sobre la casa sin leña.
+Siempre se puede salir
+Esc o clic derecho cierran el último panel abierto, uno por vez, y recién después abren la pausa. (Hoy Esc cancela y abre la pausa a la vez.)
+Distribución de la pantalla
+Esquema del HUD
+Pantalla de juego con el reloj de marea arriba a la izquierda, recursos arriba al centro, velocidad arriba a la derecha, barra de construcción abajo al centro y avisos abajo a la derecha.
+banderola: falta carbón
+Reloj de marea
+estación · día · hora · próxima pleamar
+Recursos: solo los que cambian (+/−)
+Pausa · ×1 · ×2 · ×4
+Construir (rueda por categorías)
+tecla B · 6 categorías · coste a la vista
+Avisos
+máx. 3 a la vez,
+clic = ir al lugar,
+se agrupan si se repiten
+Carta del aldeano
+solo con alguien elegido:
+retrato, rasgos, necesidades,
+recuerdos y vínculos
+Ámbar: elementos fijos. Celeste punteado: aparecen solo cuando hacen falta.
+Elementos diegéticos (dentro del mundo)
+Menú principal y guardado
+La bitácora de Ilda
+El menú es su cuaderno abierto sobre una mesa. Guardar es escribir una entrada con la fecha del juego; cada partida guardada se ve como una página con un dibujo de la aldea en ese momento.
+Alertas sonoras
+La campana
+Tres toques distintos: uno lento (cambio de jornada), dos rápidos (incendio o inundación) y repique continuo (ataque). Se reconocen sin mirar la pantalla.
+Mapa del archipiélago
+La mesa del cartógrafo
+Una carta náutica de papel con fichas de madera: barcos, rutas y facciones. La Bruma está pintada encima y se va borrando a medida que se exploran las islas.
+Mando militar
+El estandarte
+Para defender, se clava el estandarte de la milicia en el lugar. Los milicianos acuden, y al retirarlo vuelven a sus trabajos (el arreglo de 
+dismiss_militia
+ de la auditoría).
+Superposiciones de información
+F · riesgo de inundación
+T · calor de las casas
+H · ánimo
+R · caminos y tránsito
+N · alcance de los faros
+P · fertilidad del suelo
+Accesibilidad y control
+Pausa activa: se puede construir y dar órdenes con el juego detenido.
+Velocidades ×0,5, ×1, ×2 y ×4. La pausa congela todo (hoy los astilleros y las pilas siguen corriendo).
+Modos para daltonismo; los estados nunca dependen solo del color: llevan ícono y forma.
+Escala de texto de interfaz de 80 % a 150 %; subtítulos con nombre de quien habla.
+Teclas reasignables y soporte completo de mando (rueda radial para construir), pensado para Steam Deck.
+Audio
+Música adaptativa por capas
+Un tema principal, «La canción de los faros», arreglado en capas que suben y bajan solas: un bordón de cuerdas (base), percusión de trabajo (de día), una flauta (calma), coros graves (amenaza en la Bruma).
+Cada faro encendido suma un instrumento
+ al tema, para siempre. Al final de la campaña, con siete faros, se oye la canción completa por primera vez.
+Música dentro del mundo
+Cantos de trabajo en el muelle, un violín en la taberna si hay músico, el silencio total cuando se apaga un faro.
+Ambiente
+Capas que dependen de la cámara: el mar (por distancia a la costa), el viento (por altura), el bosque, la lluvia sobre techos según el material (paja, madera, piedra) y la Voz de la Crecida, apenas audible dentro de la niebla.
+Voces
+Los aldeanos hablan en un idioma inventado, el valdorés: frases cortas que se entienden por el tono. Ilda tiene voz real en castellano en los momentos clave de la historia.
+Mezcla
+Buses separados (música, ambiente, efectos, voz, interfaz) con atenuación de la música cuando habla un personaje, y zonas de reverberación para bosque, cueva e interiores.
+6
+Hoja de ruta de producción
+Calidad de un juego grande, alcance de un estudio chico. El orden importa: cada fase deja algo jugable y no empieza hasta que la anterior se puede mostrar.
+Fase 0
+2–3 semanas
+Saneamiento 
+hecho
+Los 5 errores de compilación y las 8 fallas críticas de la auditoría. Test de guardar y cargar, rasgo fijo en los tests, GUT corriendo sin interfaz en cada commit. Sale con: el juego actual estable.
+Fase 1
+1–2 meses
+Prototipo de Marea y Bruma 
+hecho
+arte provisorio
+Marea con lógica, Crecida sobre la grilla de alturas, Bruma volumétrica y un faro funcional en arte provisorio. Sale con: la respuesta a «¿es divertido que el mar te quite cosas?».
+Fase 2
+3–4 meses
+Rebanada vertical 
+en curso
+Ya están: el naufragio con las tres cajas, los ocho supervivientes, las salinas, la comida que se pudre con sal, la higiene y el Consejo con el dilema de la sal (tecla K).
+La primera isla con arte final, los 10 primeros minutos completos, un ciclo de cuatro estaciones, Ilda y Teodric, la sal-de-luz con sus cuatro usos y la música por capas. Sale con: una demo para Steam Next Fest y la página de la tienda.
+Fase 3
+6–9 meses
+Contenido
+Las siete islas con sus faros, las cuatro facciones, comercio y expediciones, los tres finales, Presagios y Legado. Sale con: la campaña entera de punta a punta.
+Fase 4
+continuo
+Acceso anticipado
+Lanzamiento en Steam con la campaña, desafío semanal por semilla y actualizaciones según lo que digan los jugadores. Steam Deck verificado como objetivo.
+Riesgos y cómo se cubren
+Riesgo
+Probabilidad
+Cómo se cubre
+El alcance supera a un equipo chico
+alta
+Islas procedurales con piezas a mano solo en faros; kits modulares; paquetes CC0 para relleno; recortar facciones antes que calidad
+Rendimiento con 300 aldeanos
+media
+Necesidades en C++ (ya existe), simulación por niveles, VAT y MultiMesh; medir desde la Fase 1 en Steam Deck
+La historia choca con el sandbox
+media
+La narrativa avanza por hitos (encender un faro, llegar a 60 habitantes), nunca por tiempo
+La marea frustra en vez de desafiar
+media
+Horario siempre visible, aviso con campana antes de una marea viva y el mapa de riesgo desde el día 1
+Bugs sistémicos como los de la auditoría
+media
+Tests que prueban el código real (no copias en mocks) y una partida automática de 10 días en CI
+Cómo se mide que es divertido
+Menos de 90 s
+hasta la primera decisión con consecuencias (las tres cajas).
+Menos de 10 min
+hasta encender el primer faro, para el 80 % de quienes prueban la demo.
+«Un día más»
+Más de la mitad de las sesiones de prueba terminan después de la hora que la persona había dicho.
+Salmar: Los Faros de la Bruma · biblia de diseño v1 · construido sobre Medieval Village 3D (repositorio 
+mg
+, commit 5e9232d1) y su auditoría del 30 de noviembre de 2026.

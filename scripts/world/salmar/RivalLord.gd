@@ -29,6 +29,12 @@ const COST := {"hut": 14, "house": 30, "lumberjack": 22, "farm": 26, "well": 12,
 const ORDER := ["hut", "lumberjack", "farm", "hut", "well", "storehouse", "farm", "house", "barracks",
 	"hut", "farm", "house", "watchtower", "granary", "house", "blacksmith", "house", "farm", "house", "watchtower"]
 const MAX_BUILDINGS := 24
+const REGION_BUILDINGS := 6        ## cada región extra deja levantar 6 edificios más
+## Influencia (como la de Salmar, IslandRegions): la suya rinde un cuarto más, porque
+## su señor es de los que se expanden (era "expansion" 0,8 en la isla 1).
+const EXPANSION := 1.25
+const START_INFLUENCE := 20.0
+const TIER_BONUS := 40.0           ## al subir de nivel, como Salmar
 const HOUSING := {"camp": 6, "hut": 3, "house": 5}
 ## Sus compañías: más chicas que las de Salmar (su aldea es de 10 a 30 personas).
 const KINDS := {
@@ -49,6 +55,13 @@ const OUTER := ["farm", "lumberjack", "watchtower"]
 ## metros sobre el mar, sin agua a menos de]. La arena de la playa llega a ~2 m.
 const SEAT_LEVELS := [[7.0, 1.4, 2.5, 30.0], [6.0, 1.9, 2.0, 18.0], [5.0, 2.6, 1.6, 10.0]]
 const SLOT_ABOVE_SEA := 1.6      ## cada edificio
+const SLOT_DROP := 2.2           ## desnivel que aguanta un edificio en 7 m (un campo, más)
+const RING_FIRST := 13.0
+const RING_STEP := 9.0
+const RING_COUNT := 9
+const RING_GAP := 10.0
+const POST_REACH := 32.0         ## alrededor de un puesto se edifica hasta esta distancia
+const MIN_CAPACITY := 18         ## lugares parejos que pide para fundar en una región
 
 var active := false
 var region_id := -1
@@ -57,6 +70,8 @@ var eco := {}                 ## {day, pop, wealth, built: {tipo: n}}
 var buildings: Array = []     ## [{type, pos: Vector3}]
 var announced := false
 var at_war := false            ## fase 4: en guerra sus soldados son "enemy_soldiers"
+var outposts: Array = []       ## Vector3: el puesto (torre y estandarte) de cada región que reclamó
+var _post_flags: Array = []
 var _units: Array = []
 var _gm: Node = null
 var _visuals: Array = []
@@ -76,7 +91,8 @@ func _exit_tree() -> void:
 # ── Reglas puras (GUT) ──────────────────────────────────────────────────────
 
 static func new_eco() -> Dictionary:
-	return {"day": 0, "pop": START_POP, "wealth": START_WEALTH, "built": START_BUILT.duplicate(), "blocked": {}, "companies": []}
+	return {"day": 0, "pop": START_POP, "wealth": START_WEALTH, "built": START_BUILT.duplicate(), "blocked": {}, "companies": [],
+		"influence": START_INFLUENCE, "tier_seen": 0, "owned": 1, "skip": []}
 
 static func total_built(built: Dictionary) -> int:
 	var n := 0
@@ -93,9 +109,9 @@ static func pop_cap(built: Dictionary) -> int:
 ## del ORDER que todavía falta; terminado el orden, casas y campos hasta el tope.
 ## `blocked`: tipos que hace poco no encontraron lugar parejo (se saltean unos días
 ## para que la aldea no se quede trabada esperando un lugar que no hay).
-static func next_build(built: Dictionary, pop: int, blocked: Dictionary = {}) -> String:
+static func next_build(built: Dictionary, pop: int, blocked: Dictionary = {}, cap: int = MAX_BUILDINGS) -> String:
 	var total := total_built(built)
-	if total >= MAX_BUILDINGS: return ""
+	if total >= cap: return ""
 	if pop >= pop_cap(built):
 		var roof := "house" if int(built.get("hut", 0)) >= 3 else "hut"
 		if not blocked.has(roof): return roof
@@ -141,6 +157,8 @@ static func summary(e: Dictionary) -> String:
 	var sold := soldiers_in(e.get("companies", []))
 	if sold > 0: extra = ", %d en armas" % sold
 	elif int(built.get("barracks", 0)) > 0: extra = ", con cuartel"
+	var owned := int(e.get("owned", 1))
+	if owned > 1: extra += ", %d regiones" % owned
 	return "Su %s: %d habitantes, %d edificios%s." % [lvl, int(e.get("pop", 0)), total_built(built), extra]
 
 static func soldiers_in(companies: Array) -> int:
@@ -189,6 +207,37 @@ static func recruit(e: Dictionary) -> String:
 	e.companies.append({"kind": what, "size": size})
 	return what
 
+## Cuántos edificios entran con tantas regiones.
+static func max_buildings(owned: int) -> int:
+	return MAX_BUILDINGS + REGION_BUILDINGS * maxi(owned - 1, 0)
+
+static func influence_per_day(tier: int, owned: int) -> float:
+	return IslandRegions.daily_influence(tier, 0, owned) * EXPANSION
+
+## Cuántas regiones puede sostener: hace falta gente para poblar cada una (1, más 1
+## por cada 12 personas por encima de 10). Sin este freno, en una semilla se quedó
+## con toda la isla antes del día 56 y Salmar no alcanzaba a reclamar la primera.
+static func region_allowance(pop: int) -> int:
+	return 1 + maxi(0, int((pop - 10) / 12))
+
+## Qué región reclama: una libre que toque alguna suya (y que no haya descartado por
+## no tener tierra pareja); la más cercana a su fogón, para crecer pegados.
+static func pick_claim(regions: Array, adj: Dictionary, seat2: Vector2, skip: Array = []) -> int:
+	var best := -1
+	var best_d := INF
+	for r in regions:
+		var id := int(r.id)
+		if String(r.owner) != "libre" or id in skip: continue
+		var touches := false
+		for n in adj.get(id, []):
+			if int(n) >= 0 and int(n) < regions.size() and String(regions[int(n)].owner) == "rival":
+				touches = true; break
+		if not touches: continue
+		var d: float = Vector2(r.seed).distance_to(seat2)
+		if d < best_d:
+			best = id; best_d = d
+	return best
+
 ## Un día de su economía. Devuelve el tipo que construyó hoy, o "".
 static func day(e: Dictionary) -> String:
 	e.day = int(e.day) + 1
@@ -199,25 +248,40 @@ static func day(e: Dictionary) -> String:
 		e.pop = pop + 1
 	if not e.has("blocked"): e.blocked = {}
 	unblock(e)
-	var t := next_build(built, int(e.pop), e.blocked)
+	# Influencia del día y bono por subir de nivel.
+	var owned := int(e.get("owned", 1))
+	var tier := tier_of(built, int(e.pop))
+	e.influence = float(e.get("influence", START_INFLUENCE)) + influence_per_day(tier, owned)
+	if tier > int(e.get("tier_seen", 0)):
+		e.influence = float(e.influence) + TIER_BONUS * (tier - int(e.get("tier_seen", 0)))
+		e.tier_seen = tier
+	var t := next_build(built, int(e.pop), e.blocked, max_buildings(owned))
 	if t != "" and float(e.wealth) >= float(COST.get(t, 30)):
 		e.wealth = float(e.wealth) - float(COST.get(t, 30))
 		built[t] = int(built.get(t, 0)) + 1
 		return t
 	return ""
 
-## Lugares para edificar alrededor del asiento: cinco anillos (de 15 a 67 m),
-## cada uno corrido medio paso para que las casas no queden en fila.
+## Lugares para edificar alrededor del asiento: anillos cada 9 m (de 13 a 85 m), con
+## un lugar cada ~10 m de arco y cada anillo corrido medio paso (las casas no quedan
+## en fila). Con cinco anillos ralos, en tierra ondulada se quedaba sin lugar.
 static func ring_slots(center: Vector2) -> PackedVector2Array:
 	var out := PackedVector2Array()
-	var rings := [[15.0, 6], [28.0, 10], [41.0, 14], [54.0, 18], [67.0, 22]]
-	for ri in rings.size():
-		var r: float = rings[ri][0]
-		var n: int = rings[ri][1]
+	for ri in RING_COUNT:
+		var r: float = RING_FIRST + RING_STEP * ri
+		var n: int = maxi(6, int(TAU * r / RING_GAP))
 		for i in n:
 			var a := TAU * (float(i) + 0.5 * ri) / float(n)
 			out.append(center + Vector2(cos(a), sin(a)) * r)
 	return out
+
+## Cuántos lugares parejos de su región hay alrededor de un asiento (para elegir una
+## región donde de verdad entre una aldea: una franja de costa dejaba 4 edificios).
+func capacity(center: Vector2, only_region: int) -> int:
+	var n := 0
+	for p in ring_slots(center):
+		if _site_ok(p, 3.5, SLOT_DROP, SLOT_ABOVE_SEA, only_region): n += 1
+	return n
 
 # ── Escena: asiento, edificios, estandarte ──────────────────────────────────
 
@@ -225,11 +289,17 @@ func _world():
 	return get_node_or_null("/root/Main/WorldGenerator")
 
 ## Tierra pareja, fuera del agua, por encima de la playa y dentro de su región.
-func _site_ok(p: Vector2, reach: float, max_drop: float, min_above_sea: float = SLOT_ABOVE_SEA) -> bool:
+## `only_region` >= 0: dentro de esa región (al fundar o al plantar un puesto); si no,
+## en cualquier región suya.
+func _site_ok(p: Vector2, reach: float, max_drop: float, min_above_sea: float = SLOT_ABOVE_SEA, only_region: int = -1) -> bool:
 	var w = _world()
 	var reg := IslandRegions.current
 	if w == null or reg == null: return false
-	if reg.region_at(Vector3(p.x, 0, p.y)) != region_id: return false
+	var rid := reg.region_at(Vector3(p.x, 0, p.y))
+	if only_region >= 0:
+		if rid != only_region: return false
+	elif rid < 0 or rid >= reg.regions.size() or String(reg.regions[rid].owner) != "rival":
+		return false
 	var lo := INF
 	var hi := -INF
 	for o in [Vector2.ZERO, Vector2(reach, 0), Vector2(-reach, 0), Vector2(0, reach), Vector2(0, -reach)]:
@@ -276,16 +346,28 @@ func found() -> String:
 	if cands.is_empty(): return "ninguna región libre a %d m del campamento" % int(MIN_DIST)
 	cands.sort_custom(seat_order)
 	# Primero la mejor tierra en cualquier candidata; si ninguna la tiene, se afloja.
+	# Y donde entre una aldea: la primera candidata con MIN_CAPACITY lugares parejos; si
+	# ninguna llega, la de más lugares.
 	var s := Vector2.INF
+	var best_cap := -1
+	var best_id := -1
+	var best_s := Vector2.INF
 	for lvl in SEAT_LEVELS:
 		for c in cands:
-			region_id = int(c[1])
-			s = _find_seat(Vector2(reg.regions[region_id].seed), lvl)
-			if s != Vector2.INF: break
-		if s != Vector2.INF: break
+			var rid := int(c[1])
+			var at := _find_seat(Vector2(reg.regions[rid].seed), lvl, rid)
+			if at == Vector2.INF: continue
+			var cap := capacity(at, rid)
+			if cap > best_cap:
+				best_cap = cap; best_id = rid; best_s = at
+			if cap >= MIN_CAPACITY: break
+		if best_cap >= MIN_CAPACITY: break
+	region_id = best_id
+	s = best_s
 	if s == Vector2.INF:
 		region_id = -1
 		return "sin tierra pareja en %d regiones candidatas" % cands.size()
+	print("[Rival] se asienta en la región %d con %d lugares parejos" % [region_id, best_cap])
 	seat = Vector3(s.x, w.get_height(s.x, s.y), s.y)
 	reg.regions[region_id].owner = "rival"
 	reg.owners_changed.emit()
@@ -300,13 +382,13 @@ func found() -> String:
 
 ## El lugar más parejo cerca de la semilla de la región (hasta 90 m), lejos del agua
 ## y por encima de la playa: arena no, que ahí no se planta una aldea.
-func _find_seat(seed2: Vector2, lvl: Array) -> Vector2:
+func _find_seat(seed2: Vector2, lvl: Array, only_region: int = -1) -> Vector2:
 	for r in [0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 75.0, 90.0]:
 		var steps := 1 if r == 0.0 else 12
 		for i in steps:
 			var a := TAU * float(i) / float(steps)
 			var p: Vector2 = seed2 + Vector2(cos(a), sin(a)) * float(r)
-			if _site_ok(p, float(lvl[0]), float(lvl[1]), float(lvl[2])) and not _near_water(p, float(lvl[3])): return p
+			if _site_ok(p, float(lvl[0]), float(lvl[1]), float(lvl[2]), only_region) and not _near_water(p, float(lvl[3])): return p
 	return Vector2.INF
 
 func _near_water(p: Vector2, dist: float) -> bool:
@@ -321,18 +403,27 @@ func _near_water(p: Vector2, dist: float) -> bool:
 func _free_slot(btype: String) -> Vector3:
 	var w = _world()
 	if btype == "camp": return seat
-	var slots := ring_slots(Vector2(seat.x, seat.z))
-	var order: Array = range(slots.size())
-	if btype in OUTER: order.reverse()
-	for i in order:
-		var p: Vector2 = slots[i]
+	# Alrededor del fogón y, en sus otras regiones, alrededor de cada puesto (los dos
+	# primeros anillos). Lo de afuera (campos, leñadores, torres) prueba primero los
+	# puestos: así la aldea crece en sus tierras nuevas.
+	var slots: Array = Array(ring_slots(Vector2(seat.x, seat.z)))
+	var post_slots: Array = []
+	for o in outposts:
+		for q in ring_slots(Vector2(o.x, o.z)):
+			if q.distance_to(Vector2(o.x, o.z)) <= POST_REACH: post_slots.append(q)
+	var order: Array = slots + post_slots
+	if btype in OUTER:
+		var rev: Array = slots.duplicate()
+		rev.reverse()             # del anillo de afuera hacia adentro
+		order = post_slots + rev
+	for p in order:
 		var taken := false
 		for b in buildings:
 			# Cada uno con su huella: un depósito y una casa piden más lugar que dos chozas.
 			if Vector2(b.pos.x, b.pos.z).distance_to(p) < clear_radius(String(b.type)) + clear_radius(btype) + 1.5:
 				taken = true; break
 		if taken: continue
-		if _site_ok(p, 3.5, 2.0 if btype != "farm" else 2.6):
+		if _site_ok(p, 3.5, SLOT_DROP if btype != "farm" else SLOT_DROP + 0.6):
 			return Vector3(p.x, w.get_height(p.x, p.y), p.y)
 	return Vector3.INF
 
@@ -554,12 +645,16 @@ func _on_day(_d: int) -> void:
 	if t != "":
 		if _place(t):
 			grew.emit(t)
+			if t in HOUSING: eco.cramped = false
 		else:
+			# Sin lugar para techo: puede reclamar una región más para seguir creciendo.
+			if t in HOUSING: eco.cramped = true
 			# Sin lugar parejo para ese tipo: se devuelve la riqueza, no cuenta y se
 			# saltea unos días (el resto del orden sigue).
 			eco.built[t] = int(eco.built[t]) - 1
 			eco.wealth = float(eco.wealth) + float(COST.get(t, 30))
 			eco.blocked[t] = int(eco.day) + BLOCK_DAYS
+	_try_claim()
 	var r := recruit(eco)
 	if r != "" and r != "refuerzo":
 		Chronicle.write("guerra", "%s formaron una compañía de %s." % [FACTION, r])
@@ -572,6 +667,61 @@ func _on_day(_d: int) -> void:
 			_gm.game_notification.emit("Humo en %s: el segundo barco del Éxodo también llegó. %s arman su aldea (M para ver las regiones)." % [where, FACTION], "warning")
 		Chronicle.write("guerra", "Se vio el humo de %s en %s." % [FACTION, where])
 
+## Con influencia suficiente, reclama la región libre vecina más cercana y planta un
+## puesto: una torre con su estandarte, en la tierra más pareja de la región.
+func _try_claim() -> void:
+	var reg := IslandRegions.current
+	if reg == null or float(eco.get("influence", 0.0)) < float(IslandRegions.CLAIM_COST): return
+	var extra := 1 if bool(eco.get("cramped", false)) else 0
+	if int(eco.get("owned", 1)) >= region_allowance(int(eco.pop)) + extra: return
+	if not eco.has("skip"): eco.skip = []
+	var id := pick_claim(reg.regions, reg._adj, Vector2(seat.x, seat.z), eco.skip)
+	if id < 0: return
+	var spot := Vector2.INF
+	for lvl in SEAT_LEVELS:
+		spot = _find_seat(Vector2(reg.regions[id].seed), lvl, id)
+		if spot != Vector2.INF: break
+	if spot == Vector2.INF:
+		eco.skip.append(id)      # sin tierra pareja: no vuelve a intentarlo cada día
+		return
+	eco.influence = float(eco.influence) - float(IslandRegions.CLAIM_COST)
+	eco.owned = int(eco.get("owned", 1)) + 1
+	reg.regions[id].owner = "rival"
+	reg.owners_changed.emit()
+	var w = _world()
+	var p := Vector3(spot.x, w.get_height(spot.x, spot.y), spot.y)
+	outposts.append(p)
+	buildings.append({"type": "watchtower", "pos": p})
+	eco.built["watchtower"] = int(eco.built.get("watchtower", 0)) + 1
+	_draw("watchtower", p)
+	_post_flag(p)
+	var rname := String(reg.regions[id].name)
+	var touches := reg.adjacent_to_player(id)
+	if _gm:
+		_gm.game_notification.emit("%s reclamaron %s%s." % [FACTION, rname, ": ya tocan las tierras de Salmar" if touches else ""], "warning")
+	Chronicle.write("guerra", "%s reclamaron %s." % [FACTION, rname])
+
+func _post_flag(p: Vector3) -> void:
+	var node := Node3D.new()
+	node.name = "EstandartePuesto%d" % _post_flags.size()
+	var pole := MeshInstance3D.new()
+	var cyl := CylinderMesh.new(); cyl.top_radius = 0.06; cyl.bottom_radius = 0.07; cyl.height = 4.2
+	pole.mesh = cyl; pole.position.y = 2.1
+	var pm := StandardMaterial3D.new(); pm.albedo_color = Color(0.22, 0.15, 0.08)
+	pole.material_override = pm
+	node.add_child(pole)
+	var cloth := MeshInstance3D.new()
+	var q := QuadMesh.new(); q.size = Vector2(1.1, 1.5)
+	cloth.mesh = q; cloth.position = Vector3(0.58, 3.3, 0)
+	var cm := StandardMaterial3D.new(); cm.albedo_color = COLOR; cm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cloth.material_override = cm
+	node.add_child(cloth)
+	add_child(node)
+	node.global_position = p + Vector3(3.0, 0, 2.5)
+	var w = _world()
+	if w: node.global_position.y = w.get_height(node.global_position.x, node.global_position.z)
+	_post_flags.append(node)
+
 func tier() -> int:
 	return tier_of(eco.get("built", {}), int(eco.get("pop", 0))) if active else 0
 
@@ -581,7 +731,8 @@ func serialize() -> Dictionary:
 	var bl: Array = []
 	for b in buildings: bl.append({"type": b.type, "pos": [b.pos.x, b.pos.y, b.pos.z]})
 	return {"active": active, "region": region_id, "seat": [seat.x, seat.y, seat.z], "eco": eco,
-		"buildings": bl, "announced": announced, "at_war": at_war}
+		"buildings": bl, "announced": announced, "at_war": at_war,
+		"outposts": outposts.map(func(o): return [o.x, o.y, o.z])}
 
 func deserialize(d: Dictionary) -> void:
 	for v in _visuals:
@@ -590,9 +741,11 @@ func deserialize(d: Dictionary) -> void:
 	for u in _units:
 		if is_instance_valid(u): u.queue_free()
 	_units.clear()
-	for fl in _flags:
+	for fl in _flags + _post_flags:
 		if is_instance_valid(fl): fl.queue_free()
 	_flags.clear()
+	_post_flags.clear()
+	outposts.clear()
 	_muster_pos = Vector3.INF
 	buildings.clear()
 	active = bool(d.get("active", false))
@@ -613,11 +766,19 @@ func deserialize(d: Dictionary) -> void:
 	eco.companies = comps
 	at_war = bool(d.get("at_war", false))
 	announced = bool(d.get("announced", false))
+	eco.influence = float(eco.get("influence", START_INFLUENCE))
+	eco.tier_seen = int(eco.get("tier_seen", 0))
+	eco.owned = int(eco.get("owned", 1))
+	eco.skip = (eco.get("skip", []) as Array).map(func(x): return int(x))
+	eco.cramped = bool(eco.get("cramped", false))
+	for o in d.get("outposts", []):
+		outposts.append(Vector3(float(o[0]), float(o[1]), float(o[2])))
 	for e in d.get("buildings", []):
 		var p: Array = e.get("pos", [0, 0, 0])
 		var pos := Vector3(float(p[0]), float(p[1]), float(p[2]))
 		buildings.append({"type": String(e.type), "pos": pos})
 		_draw(String(e.type), pos)
+	for o in outposts: _post_flag(o)
 	var reg := IslandRegions.current
 	if reg and region_id >= 0 and region_id < reg.regions.size():
 		reg.regions[region_id].owner = "rival"
