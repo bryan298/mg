@@ -1137,6 +1137,11 @@ func _input(event: InputEvent) -> void:
 				var build_panel: PanelContainer = $BuildPanel
 				if build_panel and build_panel.get_global_rect().has_point(mouse):
 					return
+				# La barra de arriba (velocidad, recursos): un clic ahí no es un clic en el
+				# mundo; antes deseleccionaba y cerraba el panel abierto.
+				var top_bar: Control = get_node_or_null("TopBar")
+				if top_bar and top_bar.get_global_rect().has_point(mouse):
+					return
 				if _category_tray and _category_tray.visible and _category_tray.get_global_rect().has_point(mouse):
 					return
 				if _build_tooltip.visible and _build_tooltip.get_global_rect().has_point(mouse):

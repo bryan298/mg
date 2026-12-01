@@ -12,7 +12,9 @@ func move_toward_target(_delta: float, spd: float) -> void:
 		v.velocity = Vector3.ZERO
 		return
 	
-	var actual_speed: float = spd * (0.6 if v.needs.health < 30.0 else 1.0)
+	# La salud baja ya viene en spd (Villager3D._speed_mult usa get_speed_multiplier del
+	# C++, que la incluye): penalizarla acá otra vez dejaba a un herido al 42 %.
+	var actual_speed: float = spd
 	
 	if v._road_waypoints.is_empty():
 		var xz_diff: float = Vector2(v._target_pos.x, v._target_pos.z).distance_to(

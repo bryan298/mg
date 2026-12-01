@@ -52,6 +52,8 @@ const WOLF_DETECT_INTERVAL: float = 0.5
 var wolf_detect_timer: float = 0.0
 
 var _on_road: bool = false
+## Multiplicador de velocidad del cuadro (necesidades × camino), ver _run_state.
+var _speed_mult: float = 1.0
 var _road_waypoints: Array = []
 var final_target: Vector3 = Vector3.ZERO
 const MIN_ROAD_DIST: float = 5.0
@@ -250,8 +252,11 @@ func _ready() -> void:
 
 	_lod_time_offset = fmod(float(get_instance_id()) * 0.618033988, 1.0) * TAU
 
-	current_state = IdleState.new(self )
-	current_state.enter()
+	# Si deserialize() ya restauró un estado (por ejemplo, durmiendo en su casa) no se
+	# pisa: antes volvía a Idle sin exit() y el que dormía quedaba invisible al cargar.
+	if current_state == null:
+		current_state = IdleState.new(self )
+		current_state.enter()
 
 	if AI_DEBUG:
 		print("[Villager3D] ✅ %s inicializado | job:%s | pos:(%.0f,%.0f,%.0f) | lod:%d" % [
@@ -293,6 +298,8 @@ func _physics_process(delta: float) -> void:
 				_needs_ctx.has_home and not _rests_outdoors(), job != "idle", _needs_ctx.has_firewood,
 				_needs_ctx.hq, _needs_ctx.pop, _needs_ctx.rain)
 			_check_schedule_lod2()
+			# Los lejanos también huyen de los lobos (antes solo LOD 0 y 1 los veían)
+			_detect_wolves(ai_delta)
 			if current_state:
 				var result: VillagerState = current_state.physics_update(ai_delta)
 				if result:
@@ -587,8 +594,12 @@ func _change_state(new_state: VillagerState) -> void:
 			_plan_road_route(_target_pos)
 
 # ─────────────────────────────────────────────────────────────────────────────
-func _run_state(delta: float, _speed: float) -> void:
+func _run_state(delta: float, speed: float) -> void:
 	if not current_state: return
+	# La velocidad calculada (cansancio, vejez, enfermedad por las necesidades del C++,
+	# y +30 % sobre un camino) antes se descartaba: todos caminaban a BASE_SPEED y los
+	# caminos no servían de nada. Se guarda como multiplicador y la aplica el movimiento.
+	_speed_mult = clampf(speed / BASE_SPEED, 0.4, 1.6)
 
 	# FIX B3: resetear _state_time si hay movimiento activo (no está atascado)
 	if Vector2(velocity.x, velocity.z).length() > 0.1:
@@ -720,7 +731,7 @@ func has_home_wood() -> bool:
 	if typeof(stored) != TYPE_DICTIONARY: return false
 	return stored.get("wood", 0) > 0
 
-func _move_toward_target(delta: float, spd: float) -> void: _movement.move_toward_target(delta, spd)
+func _move_toward_target(delta: float, spd: float) -> void: _movement.move_toward_target(delta, spd * _speed_mult)
 func _arrived() -> bool: return _movement.arrived()
 func _plan_road_route(dest: Vector3) -> void: _movement.plan_road_route(dest)
 

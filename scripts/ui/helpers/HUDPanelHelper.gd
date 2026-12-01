@@ -523,7 +523,11 @@ func _refresh_visual_inventory(building, data: Dictionary) -> void:
 	for child in h._inv_container.get_children():
 		if child.name.begins_with("ResRow_"):
 			var key: String = child.name.substr(7)
-			if key in food_types and stored.get(key, 0) <= 0:
+			# Una comida que se acabó saca su fila (reconstruyendo el panel), salvo que el
+			# edificio la declare en su almacenaje: esas filas existen aunque estén en 0 y
+			# el panel se reconstruía entero cada medio segundo (parpadeo, y se borraba
+			# "Reubicar zona").
+			if key in food_types and stored.get(key, 0) <= 0 and not storage_data.has(key):
 				needs_rebuild = true
 				break
 	

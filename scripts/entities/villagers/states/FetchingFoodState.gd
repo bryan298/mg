@@ -13,7 +13,10 @@ func enter() -> void:
 	_timeout = maxf(dist / villager.BASE_SPEED * 2.5, 30.0)
 
 func exit() -> void:
-	if not _ate and villager._food:
+	# La reserva solo aparta la ración mientras camina: comió o no, se libera.
+	# (Antes se liberaba solo si NO comía: las reservas se acumulaban y la casa
+	# quedaba "toda reservada", así que nadie podía volver a comer de ella.)
+	if villager._food:
 		villager._food.unreserve_home_ration()
 func physics_update(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, villager.BASE_SPEED)

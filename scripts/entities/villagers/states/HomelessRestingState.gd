@@ -18,7 +18,12 @@ const WARMTH_LOSS_PER_SEC: float = 0.004
 const HAPPINESS_LOSS_PER_SEC: float = 0.002
 const ENERGY_RECOVERY_RATE: float = 0.02
 const COLD_HEALTH_LOSS: float = 0.0006
-const CAMPFIRE_WARMTH_BONUS: float = 0.001
+## Calor de la fogata del campamento, por segundo, en la MISMA escala que el frío del
+## C++ (villager_needs.cpp: invierno de noche −2,0/s a la intemperie). Con 0,001 los
+## que no tenían casa se morían de frío al lado del fuego. Con 2,2 una noche de
+## invierno junto a la fogata se aguanta; bajo la lluvia (−3,3/s) igual se pierde calor.
+const CAMPFIRE_WARMTH_BONUS: float = 2.2
+const CAMPFIRE_RADIUS: float = 7.0
 
 func get_state_name() -> String: return "HOMELESS_RESTING"
 func get_state_enum() -> int: return villager.State.HOMELESS_RESTING
@@ -100,7 +105,7 @@ func physics_update(delta: float) -> VillagerState:
 					needs.warmth = maxf(needs.warmth - WARMTH_LOSS_PER_SEC * delta, 0.0)
 				
 				var dist_to_camp: float = villager.global_position.distance_to(villager._camp_pos)
-				if dist_to_camp < 5.0:
+				if dist_to_camp < CAMPFIRE_RADIUS:
 					if needs.has_method("modify_warmth"):
 						needs.modify_warmth(CAMPFIRE_WARMTH_BONUS * delta)
 					else:

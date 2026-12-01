@@ -5,10 +5,13 @@ const _FDB = preload("res://scripts/food/FoodDatabase3D.gd")
 var FOOD_TYPES: Array[String]:
 	get: return ResourceManager.FOOD_TYPES
 
+## El trigo en grano va último: se come solo si no queda otra cosa (es lo que muele
+## el molino). Calabaza y trigo contaban como comida disponible pero no estaban acá:
+## el aldeano iba al granero, no tomaba nada y repetía.
 const FOOD_PRIORITY: Array[String] = [
 	"stew", "bread", "smoked_meat",
-	"vegetable", "apple", "berries", "fish",
-	"raw_meat", "raw_meat"
+	"vegetable", "pumpkin_food", "apple", "berries", "fish",
+	"raw_meat", "wheat_grain"
 ]
 
 var _gm: Node = null
@@ -111,9 +114,11 @@ func villager_eat(villager: Node) -> Dictionary:
 	
 	var data: Dictionary = _FDB.get_food(best_food_id)
 	var nutrition: float = data.get("nutrition", 25.0)
-	var energy: float = data.get("energy", 0.0)
-	var health: float = data.get("health", 0.0)
-	var happiness: float = data.get("happiness", 0.0)
+	# Las claves de FoodDatabase3D son *_bonus: con "energy"/"health"/"happiness" los
+	# bonos de cada comida eran siempre 0 (el pan y el estofado no se distinguían).
+	var energy: float = data.get("energy_bonus", 0.0)
+	var health: float = data.get("health_bonus", 0.0)
+	var happiness: float = data.get("happiness_bonus", 0.0)
 	
 	villager.needs.hunger = clampf(villager.needs.hunger + nutrition, 0.0, 100.0)
 	villager.needs.energy = clampf(villager.needs.energy + energy, 0.0, 100.0)

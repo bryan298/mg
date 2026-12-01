@@ -549,6 +549,11 @@ func apply_type_stats() -> void:
 
 func take_damage(amount: float) -> void:
 	health = maxf(health - amount, 0.0)
+	# El cazador anota el daño de la flecha en vuelo ("pending_damage") para no tirarle
+	# de más; solo el ciervo lo descontaba al recibirla, así que contra un lobo el
+	# daño pendiente crecía y el cazador se quedaba mirándolo sin volver a tirar.
+	var pending: float = get_meta("pending_damage", 0.0)
+	set_meta("pending_damage", maxf(pending - amount, 0.0))
 	if health <= 0.0:
 		_combat.die()
 	elif health / max_health < FLEE_THRESHOLD:

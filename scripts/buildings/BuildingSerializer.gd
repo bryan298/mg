@@ -49,6 +49,10 @@ func serialize() -> Dictionary:
 		}
 		if s.housing_total > 0:
 			site_entry["housing_total"] = s.housing_total
+		# Una parcela a medio hacer guarda su valla y sus esquinas: sin esto volvía de la
+		# carga como una casa suelta.
+		if s.is_plot and not s.plot_data.is_empty():
+			site_entry["plot_data"] = _serialize_plot_data(s.plot_data)
 		sites_data.append(site_entry)
 	
 	return {
@@ -102,19 +106,20 @@ func deserialize(data: Dictionary) -> void:
 		building.stored = bd.get("stored", {"wood": 0, "stone": 0})
 		building.rotation_y = bd.get("rotation_y", 0.0)
 		
-		if btype != "camp":
-			if bd.has("plot_data"):
-				var pd: Dictionary = _deserialize_plot_data(bd["plot_data"])
-				building.plot_data = pd
-				var node: Node3D = _PlotVisuals.create_plot(pd, _bm._world)
-				node.rotation.y = bd.get("rotation_y", 0.0)
-				_bm.add_child(node)
-				building.node = node
-			else:
-				var node := BuildingVisuals.create_building_visual(btype, pos, bdata)
-				node.rotation.y = bd.get("rotation_y", 0.0)
-				_bm.add_child(node)
-				building.node = node
+		# El campamento también lleva su modelo (antes se lo salteaba): los nodos de todo
+		# lo construido se liberaron arriba y el campamento cargaba invisible.
+		if bd.has("plot_data"):
+			var pd: Dictionary = _deserialize_plot_data(bd["plot_data"])
+			building.plot_data = pd
+			var node: Node3D = _PlotVisuals.create_plot(pd, _bm._world)
+			node.rotation.y = bd.get("rotation_y", 0.0)
+			_bm.add_child(node)
+			building.node = node
+		else:
+			var node := BuildingVisuals.create_building_visual(btype, pos, bdata)
+			node.rotation.y = bd.get("rotation_y", 0.0)
+			_bm.add_child(node)
+			building.node = node
 		
 		if bd.has("max_workers_override"):
 			building.max_workers_override = bd["max_workers_override"]
@@ -160,11 +165,21 @@ func deserialize(data: Dictionary) -> void:
 		for res in site.resources_needed:
 			site.resources_reserved[res] = 0
 		
-		var node := BuildingVisuals.create_building_visual(btype, pos, bdata)
+		var node: Node3D
+		if sd.has("plot_data"):
+			site.is_plot = true
+			site.plot_data = _deserialize_plot_data(sd["plot_data"])
+			node = _PlotVisuals.create_plot(site.plot_data, _bm._world)
+			_bm.add_child(node)
+			if _bm._construction and _bm._construction.has_method("_set_alpha"):
+				_bm._construction._set_alpha(node, 0.25)
+		else:
+			node = BuildingVisuals.create_building_visual(btype, pos, bdata)
+			if sd.has("rotation_y"):
+				node.rotation.y = sd["rotation_y"]
+			_bm.add_child(node)
 		if sd.has("rotation_y"):
-			node.rotation.y = sd["rotation_y"]
 			site.rotation_y = sd["rotation_y"]
-		_bm.add_child(node)
 		site.node = node
 		
 		if site.construction_state == "delivering":

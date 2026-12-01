@@ -534,6 +534,11 @@ func _validate_terrain(pos: Vector3) -> bool:
 		for b in _bm.placed_buildings:
 			if b.active and b.type in PlacementRules.WALL_TYPES and Vector2(b.position.x, b.position.z).distance_to(Vector2(pos.x, pos.z)) < 0.8:
 				return false
+		# También sobre las murallas que todavía son obra: repetir un trazo encima de
+		# uno sin terminar duplicaba los postes.
+		for site in _bm.construction_sites:
+			if site.type in PlacementRules.WALL_TYPES and Vector2(site.position.x, site.position.z).distance_to(Vector2(pos.x, pos.z)) < 0.8:
+				return false
 
 	var h_center: float = _world.get_height(pos.x, pos.z)
 	for offset in [Vector3(1,0,0), Vector3(-1,0,0), Vector3(0,0,1), Vector3(0,0,-1)]:
