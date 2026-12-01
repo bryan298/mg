@@ -71,7 +71,6 @@ func _on_day(day: int) -> void:
 				 "action": func(): _banish_ilda()},
 			], "Ilda Corvo, cartógrafa")
 	_check_act3()
-	_check_endings()
 
 func _forgive_ilda() -> void:
 	flags["ilda"] = "perdonada"
@@ -145,41 +144,25 @@ func _pact_morrow() -> void:
 		_gm.game_notification.emit("⚔️ Morrow se ríe del pacto: «Primero muéstrenme que pueden defenderse.» Atacan esta noche.", "danger")
 
 # ── Finales ────────────────────────────────────────────────────────────────
+# Los finales los lleva `Endings` (uno solo, con el puntaje y el veredicto de la sal).
+# Antes había dos sistemas y La Luz mostraba dos carteles.
 
-func _check_endings() -> void:
-	if flags.has("final"): return
-	var ls = _ls()
-	var tide = get_tree().get_first_node_in_group("tide_system")
-	if ls and ls.lit_count() >= LighthouseSystem.TOTAL_FAROS:
-		_ending("luz", "La Luz",
-			"El séptimo faro se enciende y por primera vez en cuarenta años el mar retrocede un palmo. La aldea es pobre y está cansada, pero vive. Nerea sube a la torre de la Llegada con la bitácora bajo el brazo: es la primera Farera nueva.")
-		return
-	var council = _council()
-	var conquered := 0
-	var svc = _svc()
-	var boats = svc.boat_manager if svc else null
-	if boats and boats.has_method("get_all_islands"):
-		for isl in boats.get_all_islands():
-			if isl.is_conquered: conquered += 1
-	if council and int(council.get("steel_forged")) >= 30 and conquered >= 2:
-		_ending("sal", "La Sal",
-			"Las espadas de sal brillan en tres islas y nadie en el archipiélago se atreve a desafiar a la aldea. Cada invierno el mar se come otra calle. Teodric gobierna un imperio que se achica, y lo sabe.")
-		return
-	if tide and tide.crecida >= 2.0 and not flags.has("oferta_marea"):
-		flags["oferta_marea"] = true
-		DecisionDialog.ask(get_tree(), "El mar ya no se detiene",
-			"El agua subió dos metros desde la llegada. Media aldea vive con los pies mojados. Alguien propone lo impensable: atar los barcos unos con otros y vivir sobre el mar.",
-			[
-				{"label": "Subir a los barcos", "hint": "Final: La Marea.",
-				 "action": func(): _ending("marea", "La Marea", "La aldea se vuelve una ciudad flotante. Ya no hay faros que defender ni tierra que perder: solo el mar, que por fin deja de ser un enemigo.")},
-				{"label": "Resistir en tierra", "hint": "Seguir luchando contra la Crecida.", "action": func(): pass},
-			], "El consejo de la aldea")
+## Quién narra el final (GDD: «Si el jugador descubre su secreto en el acto II, puede
+## perdonarla o desterrarla, y eso cambia quién narra el final»).
+static func narrator(story_flags: Dictionary) -> String:
+	return "teodric" if String(story_flags.get("ilda", "")) == "desterrada" else "ilda"
 
-func _ending(id: String, title: String, text: String) -> void:
-	flags["final"] = id
-	_log("Final alcanzado: %s" % title)
-	DecisionDialog.ask(get_tree(), "Final: %s" % title, text + "\n\nPodés seguir jugando.",
-		[{"label": "Seguir jugando", "action": func(): pass}], "")
+## ¿Sigue Ilda en la aldea? Desterrada, deja de hablar: sus líneas pasan a otros.
+static func ilda_present(tree: SceneTree) -> bool:
+	return narrator_now(tree) == "ilda"
+
+## Quién firma los carteles que antes firmaba Ilda.
+static func voice_name(tree: SceneTree) -> String:
+	return "Ilda Corvo" if ilda_present(tree) else "Teodric Vane"
+
+static func narrator_now(tree: SceneTree) -> String:
+	var sd = tree.get_first_node_in_group("story_director") if tree else null
+	return narrator(sd.flags) if sd else "ilda"
 
 # ── Guardado ───────────────────────────────────────────────────────────────
 
@@ -188,3 +171,6 @@ func serialize() -> Dictionary:
 
 func deserialize(data: Dictionary) -> void:
 	flags = data.get("flags", {})
+	# Partidas de antes: el final que marcó el sistema viejo pasa a Endings.
+	if flags.has("final") and Endings.current and not String(flags.final) in Endings.current.reached:
+		Endings.current.reached.append(String(flags.final))

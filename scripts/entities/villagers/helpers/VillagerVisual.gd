@@ -46,7 +46,7 @@ func build_visual() -> void:
 	var packed = _model_cache[model_path]
 	if packed:
 		v._model = packed.instantiate()
-		v._model.scale = Vector3.ONE * Villager3D.MODEL_SCALE
+		v._model.scale = Vector3.ONE * v.body_scale()
 		v._model.position.y = 0.0
 		
 		v.add_child(v._model)
@@ -410,7 +410,7 @@ func update_animation(delta: float) -> void:
 				_play_animation(ANIM_WALK)
 			else:
 				_play_animation(ANIM_IDLE)
-		v.State.EATING, v.State.DRINKING:
+		v.State.EATING, v.State.DRINKING, v.State.FISHER_FISH:
 			_play_animation(ANIM_IDLE)
 		v.State.GATHERING_PICKUP, v.State.DEPOSITING, v.State.FORAGER_GATHER:
 			_play_animation(ANIM_TAKE)  # "Take_2" — recoger/depositar/forrajear

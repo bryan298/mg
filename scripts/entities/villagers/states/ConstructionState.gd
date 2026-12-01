@@ -19,6 +19,10 @@ const STUCK_CHECK_INTERVAL: float = 10.0
 const STUCK_MIN_DISTANCE: float = 1.0
 const CARRY_MAX: int = 5
 
+
+func _efficiency_skill() -> String:
+	return "builder"
+
 func _clog(msg: String) -> void:
 	if not villager.AI_DEBUG: return
 	var site_name: String = _site.type if (_site and not _site.is_empty()) else "?"
@@ -273,7 +277,7 @@ func physics_update(delta: float) -> VillagerState:
 					return IdleState.new(villager)
 				return null
 			
-			_build_timer += delta
+			_build_timer += delta * get_efficiency()
 			if _build_timer >= BUILD_TIME_PER_TICK:
 				_build_timer = 0.0
 				villager._state_time = 0.0
@@ -281,6 +285,7 @@ func physics_update(delta: float) -> VillagerState:
 					_bm.add_build_progress(_site, BUILD_PROGRESS_PER_TICK)
 				# El martillo de la obra (se oye desde donde está el constructor)
 				SoundScape.at(villager, "martillo", villager.global_position + Vector3(0, 1.0, 0), -6.0)
+				villager.gain_skill_xp("builder", 0.5)
 				_clog("🔨 Progreso: %.0f%%" % (_site.build_progress * 100.0))
 				if _site.build_progress >= 0.99:
 					_clog("🏠 ¡Construcción COMPLETADA (100%%)! → IDLE")

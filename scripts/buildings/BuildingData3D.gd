@@ -3,7 +3,10 @@ class_name BuildingData3D
 const CATALOG: Dictionary = {
 	"camp": {
 		"name": "Campamento", "icon": "⛺", "cost": {},
-		"provides": {}, "storage": {"wood": 80, "stone": 80, "food": 60},
+		"description": "Donde pasaron la primera noche los del naufragio. Guarda lo rescatado hasta que haya un almacén.",
+		# Herramientas y lingotes: lo que se rescató de la caja del naufragio tiene que
+		# poder guardarse antes de que haya almacén (si no, quedaba tirado en el suelo).
+		"provides": {}, "storage": {"wood": 80, "stone": 80, "food": 60, "tools": 20, "iron_ingot": 20},
 		"color": Color(0.6, 0.4, 0.2), "workers": 0,
 	},
 	"hut": {
@@ -53,6 +56,27 @@ const CATALOG: Dictionary = {
 		"provides": {}, "storage": {"berries": 30},
 		"color": Color(0.35, 0.55, 0.25), "workers": 1, "max_workers": 2, "max_count": 3,
 		"work_radius": 20.0, "job_type": "forager",
+	},
+	# Cocina comunal: el guiso es la comida más nutritiva (85) y la que más ánimo da;
+	# antes figuraba en las listas de comida pero nadie lo cocinaba.
+	"kitchen": {
+		"name": "Cocina", "icon": "🍲", "cost": {"wood": 14, "stone": 6},
+		"provides": {}, "storage": {"vegetable": 10, "raw_meat": 6, "fish": 6, "wood": 6, "stew": 24},
+		"color": Color(0.55, 0.38, 0.22), "workers": 1, "max_workers": 2, "max_count": 2,
+		"job_type": "cook", "skill": "cook",
+		"recipes": [
+			{"input": {"vegetable": 2, "raw_meat": 1, "wood": 1}, "output": {"stew": 3}, "craft_time": 15.0},
+			{"input": {"vegetable": 2, "fish": 1, "wood": 1}, "output": {"stew": 3}, "craft_time": 15.0},
+		],
+		"input": {"vegetable": 2, "raw_meat": 1, "wood": 1}, "output": {"stew": 3}, "craft_time": 15.0,
+		"deliver_threshold": 6,
+		"supply": {"vegetable": 8, "raw_meat": 4, "fish": 4, "wood": 4},
+	},
+	"fisher_hut": {
+		"name": "Pescador", "icon": "🎣", "cost": {"wood": 10, "stone": 2},
+		"provides": {}, "storage": {"fish": 30},
+		"color": Color(0.40, 0.42, 0.40), "workers": 1, "max_workers": 2, "max_count": 4,
+		"work_radius": 26.0, "job_type": "fisher", "is_coastal": true,
 	},
 	"farm": {
 		"name": "Granja", "icon": "🌾", "cost": {"wood": 12, "stone": 4},
@@ -110,12 +134,18 @@ const CATALOG: Dictionary = {
 	},
 	"smokehouse": {
 		"name": "Ahumadero", "icon": "🥓", "cost": {"wood": 14, "stone": 8},
-		"provides": {}, "storage": {"raw_meat": 10, "charcoal": 10, "smoked_meat": 20},
+		"provides": {}, "storage": {"raw_meat": 10, "fish": 10, "charcoal": 10, "smoked_meat": 20},
 		"color": Color(0.35, 0.22, 0.15), "workers": 1, "max_workers": 2, "max_count": 2,
 		"job_type": "smoker", "skill": "smoker",
+		# Carne o pescado: el pescado fresco dura 6 días guardado, ahumado 60. Es como
+		# la pesca del verano llega al invierno.
+		"recipes": [
+			{"input": {"raw_meat": 2, "charcoal": 1}, "output": {"smoked_meat": 2}, "craft_time": 20.0},
+			{"input": {"fish": 3, "charcoal": 1}, "output": {"smoked_meat": 2}, "craft_time": 18.0},
+		],
 		"input": {"raw_meat": 2, "charcoal": 1}, "output": {"smoked_meat": 2}, "craft_time": 20.0,
 		"deliver_threshold": 4,
-		"supply": {"raw_meat": 8, "charcoal": 6},
+		"supply": {"raw_meat": 8, "fish": 9, "charcoal": 6},
 	},
 	"smelter": {
 		"name": "Fundición", "icon": "🫕", "cost": {"stone": 20, "wood": 10},
@@ -209,6 +239,21 @@ const CATALOG: Dictionary = {
 		"name": "Faro", "icon": "🗼", "cost": {"wood": 60, "stone": 120},
 		"provides": {}, "storage": {"charcoal": 60},
 		"color": Color(0.62, 0.60, 0.55), "workers": 0, "max_count": 7,
+	},
+	## Salmar: hito del Pueblo (SettlementTiers). Mientras haya uno, ánimo +3 para todos.
+	"tide_temple": {
+		"name": "Templo de las mareas", "icon": "⛪", "cost": {"stone": 40, "wood": 20},
+		"provides": {}, "storage": {},
+		"color": Color(0.50, 0.48, 0.44), "workers": 0, "max_count": 1,
+		"description": "Capilla de piedra con la pila de marea. Hito para ser Pueblo; mientras esté en pie, la aldea anda de mejor ánimo.",
+	},
+	## Salmar (pilar 1): muro de piedra contra la Crecida (FloodDefense).
+	"dike": {
+		"name": "Dique", "icon": "🧱", "cost": {"stone": 30, "wood": 6},
+		"provides": {}, "storage": {},
+		"color": Color(0.45, 0.43, 0.38), "workers": 0, "max_count": 16,
+		"is_coastal": true,
+		"description": "Muro de piedra en la orilla: lo que está a menos de 24 m queda 1,5 m más alto para el mar.",
 	},
 	"dock": {
 		"name": "Muelle / Astillero", "icon": "⚓",

@@ -185,7 +185,13 @@ func get_slots() -> Array[Dictionary]:
 						"day": day_val,
 						"population": pop_val,
 						"season": season_names[clampi(season_val, 0, 3)],
+						"season_index": clampi(season_val, 0, 3),
 						"hour": int(hour_val),
+						# Para la tarjeta de la partida en el menú: qué es Salmar y con qué presagios.
+						"tier": int((data.get("tiers", {}) as Dictionary).get("tier", 0)) if data.get("tiers", {}) is Dictionary else 0,
+						"presages": Array((data.get("presagios", {}) as Dictionary).get("active", [])) if data.get("presagios", {}) is Dictionary else [],
+						"endings": Array((data.get("finales", {}) as Dictionary).get("reached", [])) if data.get("finales", {}) is Dictionary else [],
+						"score": int((data.get("finales", {}) as Dictionary).get("score", 0)) if data.get("finales", {}) is Dictionary else 0,
 					})
 		else:
 			slots.append({"slot": i, "empty": true})
@@ -205,6 +211,16 @@ func get_save_world_size(slot: int) -> float:
 	var json = JSON.new()
 	if json.parse(file.get_as_text()) != OK: return 0.0
 	return float(json.data.get("world_size", 0.0)) if json.data is Dictionary else 0.0
+
+## Escala de la isla de inicio con la que se guardó (1.0 = partida de antes del cambio).
+func get_save_island_scale(slot: int) -> float:
+	var path: String = SAVE_DIR + "slot_%d.json" % slot
+	if not FileAccess.file_exists(path): return 1.0
+	var file = FileAccess.open(path, FileAccess.READ)
+	if not file: return 1.0
+	var json = JSON.new()
+	if json.parse(file.get_as_text()) != OK: return 1.0
+	return float(json.data.get("home_island_scale", 1.0)) if json.data is Dictionary else 1.0
 
 func get_save_seed(slot: int) -> int:
 	"""Leer solo el seed del mundo de un save (rápido, sin cargar todo)."""
@@ -247,6 +263,8 @@ func _collect_game_state() -> Dictionary:
 		data["world_seed"] = world.master_seed
 		if "world_size" in world:
 			data["world_size"] = world.world_size
+		if "home_island_scale" in world:
+			data["home_island_scale"] = world.home_island_scale
 		data["world_center"] = {"x": world._center.x, "y": world._center.y, "z": world._center.z}
 	else:
 		data["world_seed"] = 0
@@ -285,6 +303,21 @@ func _collect_game_state() -> Dictionary:
 		["tide",          svc.tide_system if svc else null,           "TideSystem"],
 		["lighthouses",   svc.lighthouse_system if svc else null,     "LighthouseSystem"],
 		["salt_council",  null,                                       "SaltCouncil"],
+		["edicts",        null,                                       "EdictSystem"],
+		["chronicle",     null,                                       "Chronicle"],
+		["mourning",      null,                                       "Mourning"],
+		["rally_banner",  null,                                       "RallyBanner"],
+		["bruma",         null,                                       "BrumaExpeditions"],
+		["saberes",       null,                                       "Saberes"],
+		["bonds",         null,                                       "Bonds"],
+		["presagios",     null,                                       "Presagios"],
+		["tiers",         null,                                       "SettlementTiers"],
+		["legado",        null,                                       "Legacy"],
+		["finales",       null,                                       "Endings"],
+		["nerea",         null,                                       "NereaStory"],
+		["regiones",      null,                                       "IslandRegions"],
+		["ejercito",      null,                                       "Army"],
+		["rival",         null,                                       "RivalLord"],
 		["settlement",    null,                                       "SettlementSystem"],
 		["world_events",  null,                                       "WorldEvents"],
 		["story",         null,                                       "StoryDirector"],
@@ -346,11 +379,28 @@ func _restore_game_state(data: Dictionary) -> void:
 		["tide",          svc.tide_system if svc else null,           "TideSystem"],
 		["lighthouses",   svc.lighthouse_system if svc else null,     "LighthouseSystem"],
 		["salt_council",  null,                                       "SaltCouncil"],
+		["edicts",        null,                                       "EdictSystem"],
+		["chronicle",     null,                                       "Chronicle"],
+		["mourning",      null,                                       "Mourning"],
+		["rally_banner",  null,                                       "RallyBanner"],
+		["bruma",         null,                                       "BrumaExpeditions"],
+		["saberes",       null,                                       "Saberes"],
+		["bonds",         null,                                       "Bonds"],
+		["presagios",     null,                                       "Presagios"],
+		["tiers",         null,                                       "SettlementTiers"],
+		["legado",        null,                                       "Legacy"],
+		["finales",       null,                                       "Endings"],
+		["nerea",         null,                                       "NereaStory"],
+		["regiones",      null,                                       "IslandRegions"],
+		["ejercito",      null,                                       "Army"],
+		["rival",         null,                                       "RivalLord"],
 		["settlement",    null,                                       "SettlementSystem"],
 		["world_events",  null,                                       "WorldEvents"],
 		["story",         null,                                       "StoryDirector"],
 		["gates",         null,                                       "GateController"],   # estado de las puertas (auditoría: se abrían todas)
 	]
+	# Una partida guardada sin presagios no hereda los de la última partida nueva
+	Presagios.active = []
 	for entry in _restore_list:
 		var key: String = entry[0]
 		if not data.has(key): continue

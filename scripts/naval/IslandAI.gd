@@ -1,6 +1,6 @@
 class_name IslandAI
 extends RefCounted
-## IA de las facciones de Salmar (Los del Segundo Barco, Hermanos de la Salina, Clan de
+## IA de las facciones de Salmar (Los Saqueadores, Hermanos de la Salina, Clan de
 ## Ceniza, Liga del Manglar). Lógica PURA sobre IslandState: no toca escena ni nodos,
 ## devuelve eventos que BoatManager convierte en barcos, avisos y diálogos. Así se
 ## prueba en GUT sin mundo.

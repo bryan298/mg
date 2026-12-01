@@ -80,7 +80,7 @@ const STROKE_EVERY: float = 0.9   ## un hachazo cada tanto mientras tala
 
 func _do_work_action(delta: float) -> Dictionary:
 	var before: float = villager.chop_timer
-	villager.chop_timer += delta
+	villager.chop_timer += delta * get_efficiency()
 	if int(before / STROKE_EVERY) != int(villager.chop_timer / STROKE_EVERY):
 		SoundScape.at(villager, "hacha", villager.global_position + Vector3(0, 1.0, 0), -9.0)
 	

@@ -48,7 +48,10 @@ func try_eat() -> VillagerState:
 			v._target_pos = v.home_ref.position
 			return WalkingHomeState.new(v)
 		if best_food_id != "":
-			stored[best_food_id] = stored.get(best_food_id, 0) - 1
+			# Las raciones (edicto) deciden cuánto se gasta: escasas se saltean una
+			# comida de cada cuatro, abundantes cobran doble una de cada cuatro.
+			var units: int = mini(EdictSystem.meal_units_now(), int(stored.get(best_food_id, 0)))
+			stored[best_food_id] = stored.get(best_food_id, 0) - units
 				
 			v.set_meta("hunger_before_eating", v.needs.hunger)
 			var feed_amount: float = 25.0

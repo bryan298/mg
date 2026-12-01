@@ -516,7 +516,7 @@ func auto_assign_worker(building) -> void:
 	for v in vm.villagers:
 		if not is_instance_valid(v) or not v.is_alive: continue
 		if v.job != "idle": continue
-		if v.needs.age_category != "adult": continue
+		if v.needs.age_category != "adult" or v.is_child(): continue
 		
 		# ── GUARD: evitar duplicados ──
 		if v in current_workers:
@@ -548,7 +548,9 @@ func auto_assign_worker(building) -> void:
 		
 		var gm_node = _gm
 		if gm_node:
-			gm_node.game_notification.emit("%s %s asignado como %s" % [building_icon, v.villager_name, building_name], "success")
+			var fem: bool = v.gender == "female"
+			gm_node.game_notification.emit("%s %s %s como %s" % [building_icon, v.villager_name,
+				"asignada" if fem else "asignado", JobRegistry.job_name(job_type, fem)], "success")
 		return
 	
 	var gm_warn = _gm

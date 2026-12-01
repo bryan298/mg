@@ -1,0 +1,753 @@
+"""Íconos de Salmar: cada edificio dibujado desde su propio modelo del juego.
+
+Blender -b --python salmar_iconos.py -- <carpeta_salida> [tipo|all]
+
+Por cada tipo:
+  1. importa assets/buildings/salmar/<tipo>.glb (el mismo que se construye en el
+     juego; los que no tienen modelo —empalizada, puerta, camino— se arman acá);
+  2. lo renderiza en vista 3/4 con luz cálida, fondo transparente y trazo de tinta
+     (Freestyle), como una ilustración;
+  3. lo compone en un medallón: disco de pergamino con viñeta y textura de papel,
+     aro de madera oscura con filetes de bronce y una sombra suave debajo del
+     edificio; el color se lleva un poco hacia el sepia para que todos combinen.
+Todo local: numpy de Blender, sin servicios externos.
+"""
+import bpy, os, sys, math
+import numpy as np
+from mathutils import Vector
+
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+OUT = argv[0] if argv else "/tmp/iconos"
+WHICH = argv[1] if len(argv) > 1 else "all"
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+MODELS = os.path.join(ROOT, "assets", "buildings", "salmar")
+SIZE = 256                # tamaño final del ícono
+RENDER = 512              # render del edificio (se reduce al componer: bordes suaves)
+os.makedirs(OUT, exist_ok=True)
+
+TYPES = ["hut", "house", "stone_house", "latrine", "herbalist", "tide_temple",
+         "lumberjack", "miner_hut", "forager", "hunter_hut", "fisher_hut", "well",
+         "storehouse", "granary", "farm", "sawmill", "charcoal_kiln", "smokehouse", "kitchen",
+         "mill", "bakery", "smelter", "blacksmith", "tannery", "saltworks",
+         "barracks", "watchtower", "palisade", "palisade_gate", "dike", "road", "dock"]
+
+# ── Escena ──────────────────────────────────────────────────────────────────
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+def mat(name, rgb, rough=0.85):
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*rgb, 1); b.inputs["Roughness"].default_value = rough
+    return m
+
+def box(size, loc, m, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc, rotation=rot)
+    o = bpy.context.active_object; o.scale = size; o.data.materials.append(m); return o
+
+def cyl(r, h, loc, m, rot=(0, 0, 0), verts=8):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=h, location=loc, rotation=rot)
+    o = bpy.context.active_object; o.data.materials.append(m); return o
+
+def cone(r, h, loc, m, verts=8):
+    bpy.ops.mesh.primitive_cone_add(vertices=verts, radius1=r, radius2=0.0, depth=h, location=loc)
+    o = bpy.context.active_object; o.data.materials.append(m); return o
+
+def build_fallback(t):
+    """Los que no tienen .glb: una empalizada, una puerta y un tramo de camino."""
+    wood = mat("Madera", (0.22, 0.13, 0.07)); dark = mat("Oscura", (0.11, 0.07, 0.04))
+    if t in ("palisade", "palisade_gate"):
+        for i in range(9):
+            x = (i - 4) * 0.42
+            if t == "palisade_gate" and abs(i - 4) <= 1: continue
+            h = 2.6 + (i % 3) * 0.12
+            cyl(0.2, h, (x, 0, h / 2), wood)
+            cone(0.2, 0.45, (x, 0, h + 0.22), wood)
+        box((3.8, 0.12, 0.14), (0, -0.22, 1.9), dark)
+        box((3.8, 0.12, 0.14), (0, -0.22, 0.7), dark)
+        if t == "palisade_gate":
+            box((1.15, 0.14, 2.2), (0, -0.05, 1.1), dark)
+            for z in (0.5, 1.1, 1.7): box((1.2, 0.18, 0.12), (0, -0.14, z), wood)
+            box((1.7, 0.3, 0.3), (0, 0, 2.75), wood)
+    elif t == "camp":
+        # Campamento del naufragio: carpa de lona remendada, fogata y la caja rescatada
+        canvas = mat("Lona", (0.62, 0.55, 0.42)); patch = mat("Remiendo", (0.45, 0.33, 0.20))
+        verts = [(-1.3, -1.1, 0), (1.3, -1.1, 0), (1.3, 1.1, 0), (-1.3, 1.1, 0), (-1.3, 0, 1.7), (1.3, 0, 1.7)]
+        faces = [(0, 1, 5, 4), (2, 3, 4, 5), (0, 4, 3), (1, 2, 5)]
+        me = bpy.data.meshes.new("Carpa"); me.from_pydata(verts, [], faces); me.update()
+        o = bpy.data.objects.new("Carpa", me); bpy.context.collection.objects.link(o)
+        o.data.materials.append(canvas)
+        o.modifiers.new("S", "SOLIDIFY").thickness = 0.05
+        o.location = (-0.3, 0.4, 0)
+        box((0.5, 0.04, 0.45), (-0.6, -0.12, 0.55), patch, rot=(math.radians(33), 0, 0))
+        for x in (-1.6, 1.0):
+            cyl(0.06, 2.0, (x, 0.4, 1.0), wood, verts=6)
+        box((0.8, 0.02, 0.9), (-0.3, -0.69, 0.42), dark)            # la entrada en sombra
+        bark = mat("Corteza", (0.30, 0.18, 0.09))
+        for k in range(4):
+            a = k * math.tau / 4 + 0.4
+            cyl(0.08, 0.9, (1.5 + math.cos(a) * 0.1, -1.3 + math.sin(a) * 0.1, 0.15), bark, rot=(math.radians(72), 0, a), verts=6)
+        fire = emissive("Fuego", (1.0, 0.50, 0.10), 4.0)
+        cone(0.28, 0.75, (1.5, -1.3, 0.5), fire, verts=8)
+        box((0.7, 0.5, 0.45), (1.55, 0.6, 0.23), mat("Caja", (0.38, 0.24, 0.12)))
+        box((0.74, 0.08, 0.06), (1.55, 0.33, 0.38), dark)
+    elif t == "road":
+        # Un camino de tierra que dobla: franjas continuas (tierra, huellas, pasto)
+        dirt = mat("Tierra", (0.22, 0.14, 0.08)); rut = mat("Huella", (0.12, 0.08, 0.05))
+        grass = mat("Pasto", (0.12, 0.19, 0.06)); stone = mat("Piedra", (0.32, 0.30, 0.27))
+        def strip(x0, x1, z, m):
+            verts, faces = [], []
+            n = 24
+            for k in range(n + 1):
+                y = -2.6 + 5.2 * k / n
+                off = math.sin(y * 0.75) * 0.75
+                verts += [(off + x0, y, z), (off + x1, y, z)]
+                if k: faces.append((2 * k - 2, 2 * k - 1, 2 * k + 1, 2 * k))
+            me = bpy.data.meshes.new("Franja"); me.from_pydata(verts, [], faces); me.update()
+            o = bpy.data.objects.new("Franja", me); bpy.context.collection.objects.link(o)
+            o.data.materials.append(m)
+        strip(-1.25, -0.72, 0.06, grass); strip(0.72, 1.25, 0.06, grass)
+        strip(-0.75, 0.75, 0.02, dirt)
+        strip(-0.42, -0.30, 0.03, rut); strip(0.30, 0.42, 0.03, rut)
+        import random; random.seed(3)
+        for k in range(14):
+            y = random.uniform(-2.4, 2.4)
+            cyl(random.uniform(0.06, 0.13), 0.08, (math.sin(y * 0.75) * 0.75 + random.choice((-0.6, 0.6)) + random.uniform(-0.1, 0.1), y, 0.07), stone, verts=6)
+
+def torus(r_major, r_minor, loc, m, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_torus_add(major_radius=r_major, minor_radius=r_minor, location=loc, rotation=rot,
+        major_segments=28, minor_segments=8)
+    o = bpy.context.active_object; o.data.materials.append(m); return o
+
+def build_category(t):
+    """Símbolos de las categorías del menú (no son edificios)."""
+    wood = mat("Madera", (0.30, 0.19, 0.10)); dark = mat("Oscura", (0.13, 0.08, 0.05))
+    iron = mat("Hierro", (0.22, 0.22, 0.24), rough=0.45); stone = mat("Piedra", (0.40, 0.38, 0.34))
+    if t == "cat_resources":
+        cyl(0.75, 0.9, (0, 0, 0.45), wood, verts=14)                      # tocón
+        cyl(0.62, 0.05, (0, 0, 0.92), mat("Corte", (0.55, 0.40, 0.24)), verts=14)
+        box((0.07, 0.07, 1.5), (0.25, 0.0, 1.55), dark, rot=(0, math.radians(-28), 0))   # mango del hacha
+        box((0.42, 0.06, 0.3), (0.06, 0.0, 0.98), iron, rot=(0, math.radians(-28), 0))   # hoja clavada
+        box((0.07, 0.07, 1.6), (-1.05, 0.15, 0.75), dark, rot=(0, math.radians(22), 0))  # pico apoyado
+        box((0.9, 0.08, 0.1), (-1.32, 0.15, 1.45), iron, rot=(0, math.radians(22), 0))
+        for k in range(5):
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.22, location=(0.9 + (k % 3) * 0.3, -0.5 + (k // 3) * 0.35, 0.15 + (k // 3) * 0.2))
+            bpy.context.active_object.data.materials.append(stone)
+    elif t == "cat_storage":
+        for i, (x, y) in enumerate([(-0.6, 0.2), (0.15, 0.25)]):
+            cyl(0.42, 1.0, (x, y, 0.5), wood, verts=14)                    # barriles
+            for z in (0.2, 0.8): torus(0.43, 0.035, (x, y, z), iron)
+        box((0.9, 0.9, 0.8), (0.9, -0.3, 0.4), mat("Caja", (0.42, 0.29, 0.16)))   # cajón
+        for z in (0.1, 0.7): box((0.94, 0.94, 0.08), (0.9, -0.3, z), dark)
+        box((0.7, 0.7, 0.6), (0.85, -0.25, 1.1), mat("Caja2", (0.38, 0.26, 0.14)))
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.42, location=(-0.3, -0.6, 0.35))   # bolsa
+        o = bpy.context.active_object; o.scale = (1.0, 0.85, 0.8); o.data.materials.append(mat("Arpillera", (0.55, 0.45, 0.30)))
+    elif t == "cat_defense":
+        for sgn in (-1, 1):                                                   # lanzas cruzadas
+            cyl(0.04, 3.2, (0, 0.15, 1.4), dark, rot=(0, math.radians(sgn * 32), 0), verts=6)
+            cone(0.1, 0.4, (sgn * 0.86, 0.15, 2.78), iron, verts=6).rotation_euler = (0, math.radians(sgn * 32), 0)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=0.85, depth=0.12, location=(0, -0.1, 1.3), rotation=(math.radians(90), 0, 0))
+        sh = bpy.context.active_object; sh.scale = (0.9, 1.15, 1.0)
+        sh.data.materials.append(mat("Escudo", (0.13, 0.24, 0.38)))
+        box((0.22, 0.16, 1.9), (0, -0.18, 1.3), mat("Franja", (0.80, 0.52, 0.16)))
+        torus(0.82, 0.05, (0, -0.16, 1.3), iron, rot=(math.radians(90), 0, 0))
+    elif t == "cat_naval":
+        cyl(0.09, 2.4, (0, 0, 1.4), iron, verts=8)                           # caña
+        torus(0.28, 0.07, (0, 0, 2.75), iron, rot=(math.radians(90), 0, 0))   # arganeo
+        box((1.2, 0.14, 0.14), (0, 0, 2.2), dark)                             # cepo de madera
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.85, minor_radius=0.09, location=(0, 0, 0.95), rotation=(math.radians(90), 0, 0))
+        arc = bpy.context.active_object; arc.data.materials.append(iron)
+        bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="DESELECT"); bpy.ops.object.mode_set(mode="OBJECT")
+        for v in arc.data.vertices:
+            if v.co.y > 0.05: v.select = True                                 # media rueda de abajo = brazos
+        bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.delete(type="VERT"); bpy.ops.object.mode_set(mode="OBJECT")
+        for sx in (-1, 1): cone(0.2, 0.4, (sx * 0.85, 0, 1.1), iron, verts=4)  # uñas
+        torus(0.5, 0.05, (0.15, -0.05, 2.0), mat("Cuerda", (0.62, 0.52, 0.34)), rot=(math.radians(70), 0, math.radians(20)))
+
+def emissive(name, rgb, strength):
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*rgb, 1)
+    for key in ("Emission Color", "Emission"):
+        if key in b.inputs: b.inputs[key].default_value = (*rgb, 1)
+    b.inputs["Emission Strength"].default_value = strength
+    return m
+
+def rock(r, loc, m, squash=0.75, seed=0):
+    import random
+    random.seed(seed)
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=r, location=loc)
+    o = bpy.context.active_object
+    for v in o.data.vertices:
+        v.co *= random.uniform(0.82, 1.12)
+    o.scale = (1.0, random.uniform(0.85, 1.05), squash)
+    o.data.materials.append(m); return o
+
+def log(r, length, loc, rot, bark, ring):
+    cyl(r, length, loc, bark, rot=rot, verts=12)
+    d = Vector((0, 0, length / 2 + 0.005)); d.rotate(__import__("mathutils").Euler(rot))
+    for sgn in (1, -1):
+        cyl(r * 0.92, 0.02, Vector(loc) + d * sgn, ring, rot=rot, verts=12)
+
+def ingot(color, loc=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(loc[0], loc[1], loc[2] + 0.22))
+    o = bpy.context.active_object; o.scale = (1.3, 0.6, 0.44)
+    bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.object.mode_set(mode="OBJECT")
+    for v in o.data.vertices:            # techo más chico: forma de lingote
+        if v.co.z > 0: v.co.x *= 0.78; v.co.y *= 0.7
+    o.data.materials.append(mat("Metal", color, rough=0.35)); return o
+
+def bowl(r, loc, m):
+    cyl(r, r * 0.55, (loc[0], loc[1], loc[2] + r * 0.27), m, verts=20)
+    torus(r, r * 0.08, (loc[0], loc[1], loc[2] + r * 0.55), m)
+
+def sack(loc, m, scale=(1.0, 0.9, 1.15)):
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.8, location=(loc[0], loc[1], loc[2] + 0.75), segments=16, ring_count=10)
+    o = bpy.context.active_object; o.scale = scale; o.data.materials.append(m)
+    cyl(0.3, 0.35, (loc[0], loc[1], loc[2] + 1.65), m, verts=10)
+    torus(0.3, 0.05, (loc[0], loc[1], loc[2] + 1.55), mat("Cuerda", (0.50, 0.38, 0.20)))
+    return o
+
+def build_resource(t):
+    """Objetos de los recursos (íconos chicos, sin medallón)."""
+    import random; random.seed(7)
+    bark = mat("Corteza", (0.24, 0.14, 0.07)); ring = mat("Anillos", (0.62, 0.45, 0.25))
+    stone = mat("Piedra", (0.46, 0.44, 0.40)); dark = mat("Oscura", (0.13, 0.08, 0.05))
+    wood = mat("Madera", (0.48, 0.32, 0.17))
+    if t == "wood":
+        for i, (x, z) in enumerate([(-0.45, 0.32), (0.45, 0.32), (0.0, 0.95)]):
+            log(0.34, 2.0, (x, 0, z), (math.radians(90), 0, math.radians(-12)), bark, ring)
+    elif t == "stone":
+        for i, (x, y, z, r) in enumerate([(-0.5, 0, 0.35, 0.55), (0.45, 0.1, 0.32, 0.5), (0.0, -0.1, 0.85, 0.48), (0.1, 0.5, 0.3, 0.4)]):
+            rock(r, (x, y, z), stone, squash=0.8, seed=i + 1)
+    elif t == "charcoal":
+        coal = mat("Carbon", (0.07, 0.07, 0.07), rough=0.6); ember = emissive("Brasa", (1.0, 0.35, 0.05), 4.0)
+        for i in range(9):
+            rock(0.26, (random.uniform(-0.7, 0.7), random.uniform(-0.4, 0.4), 0.2 + (i // 4) * 0.25), coal if i % 3 else ember, squash=0.8, seed=i + 3)
+    elif t == "planks":
+        for k in range(4):
+            box((2.4, 0.55, 0.14), (0, k * 0.05 - 0.1, 0.07 + k * 0.16), mat("Tabla%d" % k, (0.56 - k * 0.03, 0.38, 0.20)), rot=(0, 0, math.radians((k % 2) * 6 - 3)))
+    elif t == "iron_ore":
+        r = rock(0.8, (0, 0, 0.5), mat("Mena", (0.28, 0.22, 0.20)), squash=0.8, seed=4)
+        for i in range(6):
+            rock(0.14, (random.uniform(-0.5, 0.5), -0.55, random.uniform(0.3, 0.8)), mat("Oxido", (0.55, 0.22, 0.10)), seed=i + 9)
+    elif t == "gold_ore":
+        rock(0.8, (0, 0, 0.5), mat("MenaG", (0.32, 0.29, 0.25)), squash=0.8, seed=5)
+        for i in range(7):
+            rock(0.12, (random.uniform(-0.5, 0.5), -0.58, random.uniform(0.3, 0.8)), mat("Pepita", (0.95, 0.70, 0.18), rough=0.3), seed=i + 19)
+    elif t == "iron_ingot":
+        ingot((0.50, 0.52, 0.56)); ingot((0.46, 0.48, 0.52), (0.25, 0.35, 0.44))
+    elif t == "gold_ingot":
+        ingot((0.92, 0.68, 0.18)); ingot((0.88, 0.64, 0.16), (0.25, 0.35, 0.44))
+    elif t == "water":
+        cyl(0.75, 1.0, (0, 0, 0.5), wood, verts=16)
+        for z in (0.2, 0.8): torus(0.76, 0.04, (0, 0, z), mat("Aro", (0.25, 0.25, 0.27)))
+        cyl(0.7, 0.04, (0, 0, 0.92), mat("Agua", (0.20, 0.50, 0.70), rough=0.1), verts=16)
+    elif t == "berries":
+        leaf = mat("Hoja", (0.18, 0.40, 0.12))
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.9, location=(0, 0, 0.05)); o = bpy.context.active_object
+        o.scale = (1.2, 0.8, 0.12); o.data.materials.append(leaf)
+        for i in range(9):
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=0.22, location=(random.uniform(-0.5, 0.5), random.uniform(-0.35, 0.35), 0.3 + random.uniform(0, 0.2)), segments=12, ring_count=8)
+            bpy.context.active_object.data.materials.append(mat("Baya", (0.18, 0.15, 0.48)))
+    elif t == "apple":
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.75, location=(0, 0, 0.72), segments=20, ring_count=12)
+        o = bpy.context.active_object; o.scale = (1.0, 1.0, 0.9); o.data.materials.append(mat("Manzana", (0.75, 0.12, 0.08), rough=0.4))
+        cyl(0.04, 0.35, (0, 0, 1.45), dark)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.25, location=(0.25, 0, 1.5)); o = bpy.context.active_object
+        o.scale = (1.4, 0.6, 0.15); o.data.materials.append(mat("Hoja", (0.20, 0.45, 0.12)))
+    elif t in ("raw_meat", "smoked_meat", "food"):
+        col = {"raw_meat": (0.70, 0.22, 0.20), "smoked_meat": (0.40, 0.20, 0.10), "food": (0.48, 0.24, 0.12)}[t]
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.7, location=(-0.2, 0, 0.55), segments=16, ring_count=10)
+        o = bpy.context.active_object; o.scale = (1.3, 0.9, 0.85); o.data.materials.append(mat("Carne", col))
+        bone = mat("Hueso", (0.88, 0.84, 0.74))
+        cyl(0.12, 1.0, (0.85, 0, 0.55), bone, rot=(0, math.radians(90), 0))
+        for dy in (-0.12, 0.12): bpy.ops.mesh.primitive_uv_sphere_add(radius=0.14, location=(1.35, dy, 0.55)); bpy.context.active_object.data.materials.append(bone)
+    elif t == "bread":
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.9, location=(0, 0, 0.45), segments=20, ring_count=12)
+        o = bpy.context.active_object; o.scale = (1.3, 0.8, 0.55); o.data.materials.append(mat("Pan", (0.72, 0.45, 0.18)))
+        for k in range(3): box((0.08, 0.7, 0.06), (-0.45 + k * 0.45, 0, 0.93), mat("Corte", (0.90, 0.75, 0.48)), rot=(0, 0, math.radians(30)))
+    elif t == "vegetable":
+        for i, x in enumerate((-0.35, 0.35)):
+            c = cone(0.25, 1.6, (x, 0, 0.3), mat("Zanahoria", (0.90, 0.42, 0.08)), verts=10)
+            c.rotation_euler = (0, math.radians(-75 + i * 12), math.radians(i * 25))
+            for k in range(3): cone(0.08, 0.6, (x + 0.75 * (1 if i else 1), (k - 1) * 0.1, 0.45 + i * 0.05), mat("Hojas", (0.22, 0.48, 0.12)), verts=6).rotation_euler = (0, math.radians(70), math.radians((k - 1) * 25))
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.55, location=(0, 0.6, 0.5)); bpy.context.active_object.data.materials.append(mat("Repollo", (0.45, 0.62, 0.25)))
+    elif t == "fish":
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.6, location=(0, 0, 0.5), segments=16, ring_count=10)
+        o = bpy.context.active_object; o.scale = (1.8, 0.45, 0.65); o.data.materials.append(mat("Pescado", (0.50, 0.58, 0.64), rough=0.35))
+        c = cone(0.45, 0.6, (-1.25, 0, 0.5), mat("Cola", (0.42, 0.50, 0.56)), verts=4); c.rotation_euler = (0, math.radians(90), 0); c.scale = (1, 0.25, 1)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.08, location=(0.8, -0.24, 0.62)); bpy.context.active_object.data.materials.append(dark)
+    elif t == "stew":
+        bowl(0.9, (0, 0, 0), mat("Ceramica", (0.55, 0.32, 0.18)))
+        cyl(0.8, 0.05, (0, 0, 0.42), mat("Guiso", (0.50, 0.28, 0.10)), verts=20)
+        for i in range(5):
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=0.12, location=(random.uniform(-0.45, 0.45), random.uniform(-0.45, 0.45), 0.46))
+            bpy.context.active_object.data.materials.append(mat("Trozo", (0.85, 0.45, 0.12) if i % 2 else (0.35, 0.50, 0.15)))
+    elif t in ("pine_seed", "oak_seed", "birch_seed"):
+        sack((0, 0, 0), mat("Saco", (0.55, 0.45, 0.28)), scale=(0.8, 0.7, 0.8))
+        for i in range(6):
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=0.13, location=(0.6 + random.uniform(-0.2, 0.4), -0.6 + random.uniform(-0.2, 0.2), 0.12))
+            o = bpy.context.active_object; o.scale = (1.0, 0.8, 1.3); o.data.materials.append(mat("Semilla", (0.40, 0.25, 0.10)))
+    elif t == "hide":
+        bpy.ops.mesh.primitive_plane_add(size=2.2, location=(0, 0, 0.05)); o = bpy.context.active_object
+        for v in o.data.vertices: v.co.x *= random.uniform(0.75, 1.0); v.co.y *= random.uniform(0.7, 1.0)
+        o.rotation_euler = (math.radians(20), 0, 0)
+        o.data.materials.append(mat("Piel", (0.48, 0.32, 0.18)))
+    elif t == "leather":
+        cyl(0.45, 1.8, (0, 0, 0.45), mat("Cuero", (0.38, 0.20, 0.10)), rot=(0, math.radians(90), 0), verts=16)
+        for x in (-0.4, 0.4): torus(0.47, 0.04, (x, 0, 0.45), dark, rot=(0, math.radians(90), 0))
+    elif t == "tools":
+        box((0.08, 0.08, 1.8), (0, 0, 0.9), wood, rot=(0, math.radians(30), 0))      # martillo
+        box((0.5, 0.22, 0.22), (0.44, 0, 1.68), mat("Hierro", (0.35, 0.36, 0.38), rough=0.4), rot=(0, math.radians(30), 0))
+        box((0.08, 0.08, 1.8), (0, 0.2, 0.9), wood, rot=(0, math.radians(-30), 0))   # hacha
+        box((0.42, 0.06, 0.4), (-0.52, 0.2, 1.62), mat("Hierro2", (0.40, 0.41, 0.43), rough=0.4), rot=(0, math.radians(-30), 0))
+    elif t == "flour":
+        sack((0, 0, 0), mat("Saco", (0.82, 0.78, 0.68)))
+        cyl(0.32, 0.06, (0, 0, 1.84), mat("Harina", (0.96, 0.95, 0.92)), verts=10)
+    elif t == "wheat_grain":
+        for i in range(9):
+            a = (i - 4) * 0.07
+            cyl(0.03, 2.0, (a * 3, 0, 1.0), mat("Tallo", (0.80, 0.65, 0.28)), rot=(0, a, 0), verts=5)
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=0.12, location=(a * 3 + math.sin(a) * 1.0, 0, 2.05)); o = bpy.context.active_object
+            o.scale = (0.7, 0.7, 2.0); o.data.materials.append(mat("Espiga", (0.88, 0.70, 0.30)))
+        torus(0.2, 0.05, (0, 0, 0.9), mat("Atadura", (0.45, 0.30, 0.15)))
+    elif t == "salt":
+        bowl(0.85, (0, 0, 0), mat("Madera", (0.40, 0.26, 0.14)))
+        bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=0.75, radius2=0.0, depth=0.6, location=(0, 0, 0.75))
+        bpy.context.active_object.data.materials.append(mat("Sal", (0.95, 0.94, 0.90)))
+    elif t == "sal_de_luz":
+        glow = emissive("Luz", (1.0, 0.72, 0.30), 3.5)
+        for i, (x, h, tilt) in enumerate([(0, 1.8, 0), (-0.4, 1.2, -18), (0.38, 1.0, 20)]):
+            c = cone(0.28, h, (x, 0, h / 2), glow, verts=6); c.rotation_euler = (0, math.radians(tilt), 0)
+            c2 = cone(0.28, 0.35, (x, 0, -0.1), glow, verts=6); c2.rotation_euler = (math.radians(180), math.radians(tilt), 0)
+        rock(0.6, (0, 0.1, -0.1), mat("Base", (0.30, 0.28, 0.26)), squash=0.5, seed=2)
+    elif t == "whale_oil":
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.7, location=(0, 0, 0.8), segments=16, ring_count=10)
+        o = bpy.context.active_object; o.scale = (0.85, 0.85, 1.15); o.data.materials.append(mat("Barro", (0.55, 0.32, 0.18)))
+        cyl(0.22, 0.5, (0, 0, 1.75), mat("Barro2", (0.52, 0.30, 0.17)), verts=12)
+        cyl(0.25, 0.12, (0, 0, 2.02), mat("Tapon", (0.30, 0.20, 0.12)), verts=12)
+    elif t == "herbs":
+        for i in range(7):
+            c = cone(0.18, 1.4, ((i - 3) * 0.12, 0, 0.9), mat("Hierba%d" % (i % 2), (0.25, 0.48, 0.18) if i % 2 else (0.35, 0.52, 0.22)), verts=6)
+            c.rotation_euler = (0, math.radians((i - 3) * 8), 0)
+        torus(0.25, 0.05, (0, 0, 0.5), mat("Cordel", (0.55, 0.40, 0.22)))
+    elif t == "gold":
+        coin = mat("Moneda", (0.92, 0.70, 0.20), rough=0.3)
+        for k in range(6): cyl(0.5, 0.1, (random.uniform(-0.04, 0.04), random.uniform(-0.04, 0.04), 0.05 + k * 0.11), coin, verts=20)
+        for k in range(4): cyl(0.5, 0.1, (0.9 + random.uniform(-0.04, 0.04), 0.2, 0.05 + k * 0.11), coin, verts=20)
+
+def figure(x, y, tunic, skin=(0.78, 0.58, 0.42), h=1.0):
+    cone(0.42 * h, 1.3 * h, (x, y, 0.65 * h), mat("Tunica%.2f" % tunic[0], tunic), verts=10)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.26 * h, location=(x, y, 1.45 * h), segments=12, ring_count=8)
+    bpy.context.active_object.data.materials.append(mat("Piel", skin))
+
+def build_stat(t):
+    """Íconos de estado de la barra de arriba."""
+    dark = mat("Oscura", (0.13, 0.08, 0.05)); iron = mat("Hierro", (0.55, 0.56, 0.60), rough=0.35)
+    if t == "population":
+        figure(-0.65, 0.2, (0.20, 0.32, 0.50)); figure(0.65, 0.2, (0.55, 0.22, 0.14)); figure(0.0, -0.25, (0.38, 0.45, 0.22), h=1.12)
+    elif t == "houses":
+        bpy.ops.import_scene.gltf(filepath=os.path.join(MODELS, "hut.glb"))
+    elif t == "homeless":
+        cloth = mat("Lona", (0.70, 0.62, 0.46))
+        bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=1.2, radius2=0.0, depth=1.9, location=(-0.3, 0, 0.95))
+        o = bpy.context.active_object; o.rotation_euler = (0, 0, math.radians(45)); o.data.materials.append(cloth)
+        for k in range(5):
+            a = k * math.tau / 5
+            box((0.5, 0.08, 0.08), (0.95 + math.cos(a) * 0.15, 0.4 + math.sin(a) * 0.15, 0.08), dark, rot=(0, 0, a))
+        cone(0.28, 0.75, (0.95, 0.4, 0.42), emissive("Fuego", (1.0, 0.55, 0.12), 4.0), verts=6)
+    elif t == "morale":
+        mug = mat("Jarra", (0.45, 0.28, 0.14))
+        cyl(0.55, 1.1, (0, 0, 0.55), mug, verts=16)
+        for z in (0.2, 0.9): torus(0.56, 0.04, (0, 0, z), dark)
+        torus(0.32, 0.08, (0.6, 0, 0.6), mug, rot=(math.radians(90), 0, 0))
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.56, location=(0, 0, 1.12)); o = bpy.context.active_object
+        o.scale = (1.0, 1.0, 0.45); o.data.materials.append(mat("Espuma", (0.95, 0.92, 0.82)))
+    elif t == "sword":
+        # el escudo de frente a la cámara (vista 3/4 desde el frente-derecha)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.75, depth=0.12, location=(-0.25, 0.15, 0.9), rotation=(math.radians(90), 0, math.radians(-38)))
+        bpy.context.active_object.data.materials.append(mat("Escudo", (0.15, 0.27, 0.42)))
+        torus(0.73, 0.05, (-0.25, 0.10, 0.9), iron, rot=(math.radians(90), 0, math.radians(-38)))
+        box((0.18, 0.04, 1.4), (-0.27, 0.06, 0.9), mat("Franja", (0.80, 0.52, 0.16)), rot=(0, 0, math.radians(-38)))
+        box((0.12, 0.05, 1.8), (0.25, -0.05, 1.05), iron, rot=(0, math.radians(-35), 0))
+        box((0.55, 0.1, 0.1), (0.0, -0.05, 0.55), mat("Guarda", (0.70, 0.52, 0.22)), rot=(0, math.radians(-35), 0))
+        box((0.09, 0.09, 0.4), (-0.15, -0.05, 0.33), dark, rot=(0, math.radians(-35), 0))
+    elif t == "clock":
+        glass = mat("Vidrio", (0.75, 0.85, 0.90), rough=0.1); sand = mat("Arena", (0.90, 0.72, 0.38)); wood = mat("Madera", (0.40, 0.25, 0.12))
+        cone(0.45, 0.8, (0, 0, 1.25), glass, verts=12).rotation_euler = (math.radians(180), 0, 0)
+        cone(0.45, 0.8, (0, 0, 0.55), glass, verts=12)
+        cone(0.32, 0.4, (0, 0, 0.35), sand, verts=12)
+        for z in (0.1, 1.7): cyl(0.6, 0.15, (0, 0, z), wood, verts=12)
+        for k in range(3):
+            a = k * math.tau / 3
+            cyl(0.05, 1.6, (math.cos(a) * 0.52, math.sin(a) * 0.52, 0.9), wood, verts=6)
+    elif t == "season_0":       # primavera: flores en una rama
+        twig = mat("Rama", (0.30, 0.20, 0.12))
+        cyl(0.05, 1.8, (0, 0, 0.9), twig, rot=(0, math.radians(20), 0), verts=6)
+        for i, (x, z) in enumerate([(0.15, 1.6), (-0.3, 1.1), (0.4, 0.8)]):
+            for k in range(5):
+                a = k * math.tau / 5
+                bpy.ops.mesh.primitive_uv_sphere_add(radius=0.16, location=(x + math.cos(a) * 0.16, -0.1, z + math.sin(a) * 0.16))
+                bpy.context.active_object.data.materials.append(mat("Petalo", (0.95, 0.72, 0.80)))
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=0.08, location=(x, -0.2, z)); bpy.context.active_object.data.materials.append(mat("Centro", (0.95, 0.80, 0.25)))
+    elif t == "season_1":       # verano: sol
+        sun = emissive("Sol", (1.0, 0.78, 0.25), 2.5)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.6, location=(0, 0, 1.0)); bpy.context.active_object.data.materials.append(sun)
+        for k in range(10):
+            a = k * math.tau / 10
+            c = cone(0.14, 0.45, (math.cos(a) * 0.95, 0, 1.0 + math.sin(a) * 0.95), sun, verts=4)
+            c.rotation_euler = (0, -a + math.pi / 2, 0)
+    elif t == "season_2":       # otoño: una hoja con nervaduras, naranja rojiza
+        leaf = mat("Hoja", (0.82, 0.32, 0.08)); vein = mat("Nervio", (0.55, 0.18, 0.05))
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.8, location=(0, 0, 1.05), segments=20, ring_count=12)
+        o = bpy.context.active_object; o.scale = (0.62, 0.08, 1.0); o.rotation_euler = (0, math.radians(-25), 0)
+        o.data.materials.append(leaf)
+        box((0.05, 0.05, 1.7), (0.05, -0.08, 1.0), vein, rot=(0, math.radians(-25), 0))
+        for k in range(4):
+            for sgn in (-1, 1):
+                box((0.5, 0.03, 0.03), (0.05 + sgn * 0.18 - k * 0.12 * 0.4, -0.09, 0.55 + k * 0.3), vein, rot=(0, math.radians(-25 + sgn * 35), 0))
+        cyl(0.04, 0.6, (0.45, -0.05, 0.1), mat("Tallo", (0.45, 0.20, 0.08)), rot=(0, math.radians(-25), 0), verts=6)
+    elif t == "season_3":       # invierno: copo de nieve
+        ice = mat("Hielo", (0.78, 0.90, 1.0), rough=0.2)
+        for k in range(3):
+            box((0.12, 0.08, 2.0), (0, 0, 1.0), ice, rot=(0, math.radians(60 * k), 0))
+        for k in range(6):
+            a = math.radians(60 * k)
+            for sgn in (-1, 1):
+                box((0.07, 0.06, 0.45), (math.sin(a) * 0.6 + math.sin(a + sgn * 0.7) * 0.15, 0, 1.0 + math.cos(a) * 0.6 + math.cos(a + sgn * 0.7) * 0.15), ice, rot=(0, a + sgn * math.radians(40), 0))
+
+def build_need(t):
+    """Íconos de las necesidades del aldeano (panel lateral)."""
+    dark = mat("Oscura", (0.13, 0.08, 0.05))
+    if t == "health":
+        red = mat("Corazon", (0.72, 0.12, 0.10), rough=0.4)
+        for x in (-0.38, 0.38):
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=0.55, location=(x, 0, 1.15), segments=20, ring_count=12)
+            bpy.context.active_object.data.materials.append(red)
+        bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=0.88, radius2=0.0, depth=1.25, location=(0, 0, 0.55), rotation=(math.radians(180), 0, 0))
+        o = bpy.context.active_object; o.scale = (1.06, 0.62, 1.0); o.data.materials.append(red)
+    elif t == "energy":
+        # luna creciente (descanso): esfera aplastada menos otra esfera, con dos estrellas
+        moon = emissive("Luna", (0.96, 0.86, 0.52), 0.6)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=1.0, location=(0, 0, 1.0), segments=32, ring_count=16)
+        o = bpy.context.active_object; o.scale = (1.0, 0.32, 1.0); o.data.materials.append(moon)
+        bpy.ops.object.shade_smooth()
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.86, location=(0.46, 0, 1.22), segments=32, ring_count=16)
+        cut = bpy.context.active_object; cut.scale = (1.0, 0.6, 1.0)
+        mod = o.modifiers.new("Corte", "BOOLEAN"); mod.operation = "DIFFERENCE"; mod.object = cut
+        bpy.ops.object.select_all(action="DESELECT")
+        bpy.context.view_layer.objects.active = o; o.select_set(True)
+        bpy.ops.object.modifier_apply(modifier="Corte")
+        bpy.data.objects.remove(cut, do_unlink=True)
+        o.rotation_euler = (0, 0, math.radians(-38))
+        star = emissive("Estrella", (1.0, 0.93, 0.62), 2.0)
+        for (x, z, r) in ((0.78, 1.72, 0.15), (1.02, 1.18, 0.10)):
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=r, location=(x, -0.2, z))
+            bpy.context.active_object.data.materials.append(star)
+    elif t == "hunger":
+        build_resource("bread")
+    elif t == "thirst":
+        # gota de agua: una esfera estirada hacia arriba y afinada en punta
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=1.0, location=(0, 0, 0), segments=32, ring_count=20)
+        o = bpy.context.active_object
+        for v in o.data.vertices:
+            z = v.co.z
+            if z > 0:
+                k = 1.0 - z * 0.62
+                v.co.x *= k; v.co.y *= k; v.co.z = z * 1.75
+        o.location = (0, 0, 1.0)
+        bpy.ops.object.shade_smooth()
+        o.data.materials.append(mat("Agua", (0.16, 0.46, 0.80), rough=0.12))
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.16, location=(-0.42, -0.85, 1.35), segments=12, ring_count=8)
+        h = bpy.context.active_object; h.scale = (0.7, 0.5, 1.3)
+        h.data.materials.append(emissive("Brillo", (0.85, 0.94, 1.0), 1.2))
+    elif t == "happiness":
+        build_stat("morale")
+    elif t == "warmth":
+        bark = mat("Corteza", (0.30, 0.18, 0.09))
+        for k in range(4):
+            a = k * math.tau / 4 + 0.4
+            cyl(0.12, 1.3, (math.cos(a) * 0.15, math.sin(a) * 0.15, 0.25), bark, rot=(math.radians(70), 0, a), verts=8)
+        fire = emissive("Fuego", (1.0, 0.50, 0.10), 4.0); core = emissive("Brasa", (1.0, 0.85, 0.3), 5.0)
+        cone(0.45, 1.2, (0, 0, 0.85), fire, verts=8)
+        cone(0.25, 0.7, (0, -0.1, 0.65), core, verts=8)
+    elif t == "male":
+        figure(0, 0, (0.20, 0.32, 0.55), h=1.3)
+        torus(0.25, 0.05, (0, 0, 0.95), mat("Cinto", (0.30, 0.18, 0.08)))
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.36, location=(0, 0.05, 2.02), segments=12, ring_count=8)
+        o = bpy.context.active_object; o.scale = (1.0, 1.0, 0.55); o.data.materials.append(mat("Gorro", (0.36, 0.22, 0.11)))
+    elif t == "female":
+        bpy.ops.mesh.primitive_cone_add(vertices=14, radius1=0.70, radius2=0.16, depth=1.7, location=(0, 0, 0.85))
+        bpy.context.active_object.data.materials.append(mat("Vestido", (0.66, 0.20, 0.16)))
+        torus(0.26, 0.05, (0, 0, 1.15), mat("Delantal", (0.90, 0.86, 0.76)))
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.34, location=(0, 0, 1.92), segments=12, ring_count=8)
+        bpy.context.active_object.data.materials.append(mat("Piel", (0.78, 0.58, 0.42)))
+        # pañuelo atrás y arriba de la cabeza: la cara queda a la vista
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.38, location=(0.06, 0.16, 2.02), segments=12, ring_count=8)
+        o = bpy.context.active_object; o.scale = (1.0, 0.9, 0.85); o.data.materials.append(mat("Panuelo", (0.95, 0.93, 0.87)))
+
+NEEDS = ["health", "energy", "hunger", "thirst", "happiness", "warmth", "male", "female"]
+
+STATS = ["population", "houses", "homeless", "morale", "sword", "clock", "season_0", "season_1", "season_2", "season_3"]
+
+RESOURCES = ["wood", "stone", "charcoal", "planks", "iron_ore", "gold_ore", "iron_ingot", "gold_ingot",
+             "water", "berries", "apple", "raw_meat", "smoked_meat", "food", "bread", "vegetable", "fish",
+             "stew", "pine_seed", "oak_seed", "birch_seed", "hide", "leather", "tools", "flour",
+             "wheat_grain", "salt", "sal_de_luz", "whale_oil", "herbs", "gold"]
+
+def load_model(t):
+    if t.startswith("need_"):
+        build_need(t[5:]); return
+    if t.startswith("boat_"):
+        bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "assets", "boats", t[5:] + ".glb")); return
+    if t.startswith("stat_"):
+        build_stat(t[5:]); return
+    if t.startswith("res_"):
+        build_resource(t[4:]); return
+    if t.startswith("cat_"):
+        build_category(t); return
+    path = os.path.join(MODELS, t + ".glb")
+    if os.path.exists(path):
+        bpy.ops.import_scene.gltf(filepath=path)
+    else:
+        build_fallback(t)
+
+def bounds():
+    lo = Vector((1e9, 1e9, 1e9)); hi = Vector((-1e9, -1e9, -1e9))
+    for o in bpy.context.scene.objects:
+        if o.type != "MESH": continue
+        for c in o.bound_box:
+            w = o.matrix_world @ Vector(c)
+            lo = Vector((min(lo.x, w.x), min(lo.y, w.y), min(lo.z, w.z)))
+            hi = Vector((max(hi.x, w.x), max(hi.y, w.y), max(hi.z, w.z)))
+    return lo, hi
+
+def setup_render(t):
+    scene = bpy.context.scene
+    lo, hi = bounds()
+    center = (lo + hi) * 0.5
+    # Vista 3/4 desde el frente-derecha y un poco arriba. glTF importa con Y arriba
+    # convertido a Z arriba: el frente de los modelos (−Y en el kit) queda en −Y.
+    az, el = math.radians(-38), math.radians(28)
+    d = Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
+    cam = bpy.data.cameras.new("Cam"); cam.type = "ORTHO"
+    co = bpy.data.objects.new("Cam", cam); scene.collection.objects.link(co)
+    co.location = center + d * 60.0
+    co.rotation_euler = (center - co.location).to_track_quat("-Z", "Y").to_euler()
+    # Encuadre: proyectar las 8 esquinas al plano de la cámara
+    bpy.context.view_layer.update()
+    inv = co.matrix_world.inverted()
+    xs, ys = [], []
+    for x in (lo.x, hi.x):
+        for y in (lo.y, hi.y):
+            for z in (lo.z, hi.z):
+                p = inv @ Vector((x, y, z)); xs.append(p.x); ys.append(p.y)
+    w = max(xs) - min(xs); h = max(ys) - min(ys)
+    cam.ortho_scale = max(w, h) * 1.08
+    co.location += co.matrix_world.to_3x3() @ Vector(((max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2, 0))
+    scene.camera = co
+    # Luz: sol cálido de frente-izquierda, relleno frío del cielo
+    sun = bpy.data.lights.new("Sol", "SUN"); sun.energy = 4.2; sun.angle = math.radians(6)
+    sun.color = (1.0, 0.90, 0.76)
+    so = bpy.data.objects.new("Sol", sun); scene.collection.objects.link(so)
+    so.rotation_euler = (math.radians(50), 0, math.radians(-60))
+    world = bpy.data.worlds.new("W"); scene.world = world; world.use_nodes = True
+    bg = world.node_tree.nodes["Background"]
+    bg.inputs["Color"].default_value = (0.55, 0.60, 0.68, 1); bg.inputs["Strength"].default_value = 0.9
+    for eng in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT"):
+        try:
+            scene.render.engine = eng; break
+        except TypeError:
+            continue
+    try:
+        if t.startswith("res_") or t.startswith("stat_") or t.startswith("need_") or t.startswith("boat_"):
+            # Recursos: color estándar, más saturado (a 20 px el AgX los dejaba pálidos)
+            scene.view_settings.view_transform = "Standard"; scene.view_settings.look = "None"
+            scene.view_settings.exposure = -0.35
+        else:
+            scene.view_settings.view_transform = "AgX"; scene.view_settings.look = "AgX - Medium High Contrast"
+    except Exception:
+        pass
+    scene.render.film_transparent = True
+    scene.render.resolution_x = RENDER; scene.render.resolution_y = RENDER
+    scene.render.image_settings.file_format = "PNG"; scene.render.image_settings.color_mode = "RGBA"
+    # Trazo de tinta (Freestyle)
+    try:
+        scene.render.use_freestyle = True
+        scene.render.line_thickness_mode = "ABSOLUTE"
+        scene.render.line_thickness = 2.0
+        vl = scene.view_layers[0]
+        vl.use_freestyle = True
+        fs = vl.freestyle_settings
+        fs.crease_angle = math.radians(140)
+        ls = fs.linesets[0] if len(fs.linesets) else fs.linesets.new("Tinta")
+        if ls.linestyle is None:
+            ls.linestyle = bpy.data.linestyles.new("Tinta")
+        ls.select_by_visibility = True
+        ls.select_silhouette = True; ls.select_border = True; ls.select_crease = True
+        ls.linestyle.color = (0.10, 0.07, 0.04)
+        ls.linestyle.thickness = 2.0
+        ls.linestyle.alpha = 0.85
+    except Exception as e:
+        print("SIN_FREESTYLE", e)
+
+# ── Composición del medallón (numpy) ────────────────────────────────────────
+
+def load_rgba(path):
+    img = bpy.data.images.load(path)
+    w, h = img.size
+    a = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    bpy.data.images.remove(img)
+    return a   # filas de abajo hacia arriba (como Blender)
+
+def downsample(a, f):
+    h, w, c = a.shape
+    return a.reshape(h // f, f, w // f, f, c).mean(axis=(1, 3))
+
+def blur(a, r):
+    """Desenfoque de caja separable, tres pasadas (casi gaussiano)."""
+    out = a.copy()
+    for _ in range(3):
+        for axis in (0, 1):
+            pad = [(0, 0)] * out.ndim; pad[axis] = (r, r)
+            p = np.pad(out, pad, mode="edge")
+            c = np.cumsum(p, axis=axis)
+            zero_shape = list(c.shape); zero_shape[axis] = 1
+            c = np.concatenate([np.zeros(zero_shape, dtype=c.dtype), c], axis=axis)
+            n = out.shape[axis]
+            hi = np.take(c, np.arange(2 * r + 1, 2 * r + 1 + n), axis=axis)
+            lo = np.take(c, np.arange(0, n), axis=axis)
+            out = (hi - lo) / (2 * r + 1)
+    return out
+
+def noise(shape, scale, seed):
+    rng = np.random.default_rng(seed)
+    n = rng.random((shape[0] // scale + 2, shape[1] // scale + 2)).astype(np.float32)
+    n = np.kron(n, np.ones((scale, scale), dtype=np.float32))[:shape[0], :shape[1]]
+    return blur(n, max(scale // 2, 1))
+
+def medallion(building, seed):
+    S = SIZE
+    yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
+    cx = cy = (S - 1) / 2.0
+    r = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2) / (S / 2.0)
+    out = np.zeros((S, S, 4), dtype=np.float32)
+    # Pergamino: más claro al centro, viñeta hacia el borde, textura de papel
+    paper = noise((S, S), 6, seed) * 0.6 + noise((S, S), 24, seed + 1) * 0.4
+    base = np.array([0.83, 0.75, 0.58]); edge = np.array([0.58, 0.47, 0.32])
+    t = np.clip((r / 0.84) ** 2.2, 0, 1)[..., None]
+    col = base * (1 - t) + edge * t
+    col = col * (0.92 + paper[..., None] * 0.16)
+    inner = (r <= 0.84).astype(np.float32)
+    # Aro de madera oscura con veta y filetes de bronce
+    grain = 0.5 + 0.5 * np.sin(np.arctan2(yy - cy, xx - cx) * 40 + noise((S, S), 8, seed + 2) * 6)
+    wood = np.array([0.23, 0.14, 0.08]) * (0.85 + grain[..., None] * 0.25)
+    ring = ((r > 0.84) & (r <= 0.985)).astype(np.float32)
+    bronze = np.array([0.70, 0.53, 0.27])
+    fil = ((np.abs(r - 0.855) < 0.012) | (np.abs(r - 0.972) < 0.011)).astype(np.float32)
+    rgb = col * inner[..., None] + wood * ring[..., None]
+    rgb = rgb * (1 - fil[..., None]) + bronze * fil[..., None]
+    # Sombra interior del aro sobre el pergamino
+    shade = np.clip((r - 0.70) / 0.14, 0, 1) * inner
+    rgb = rgb * (1 - shade[..., None] * 0.22)
+    alpha = np.clip((0.99 - r) * S / 2.0, 0, 1)        # borde exterior suave
+    # El edificio: ajustado al disco, con sombra suave y llevado un poco al sepia
+    b = building
+    lum = (b[..., 0] * 0.3 + b[..., 1] * 0.59 + b[..., 2] * 0.11)[..., None]
+    sepia = np.concatenate([lum * 1.07, lum * 0.95, lum * 0.78], axis=2)
+    b_rgb = b[..., :3] * 0.82 + sepia * 0.18
+    b_a = b[..., 3:4]
+    # Sombra: el alfa desplazado hacia abajo-derecha y desenfocado
+    sh = blur(np.roll(np.roll(b_a[..., 0], -int(S * 0.025), axis=0), int(S * 0.02), axis=1), 4)[..., None]
+    sh = sh * inner[..., None] * 0.45
+    rgb = rgb * (1 - sh) + np.array([0.22, 0.15, 0.08]) * sh
+    rgb = rgb * (1 - b_a) + b_rgb * b_a
+    out[..., :3] = np.clip(rgb, 0, 1)
+    out[..., 3] = alpha
+    return out
+
+def fit_building(render_rgba):
+    """Achica el render al 76 % del disco y lo centra un poco hacia abajo."""
+    S = SIZE
+    small = downsample(render_rgba, RENDER // S)          # 512 → 256 con promedio (antialias)
+    # premultiplicar para escalar sin halos
+    pm = small.copy(); pm[..., :3] *= pm[..., 3:4]
+    target = int(S * 0.76)
+    idx = (np.arange(target) * (S / target)).astype(int)
+    scaled = pm[idx][:, idx]
+    canvas = np.zeros((S, S, 4), dtype=np.float32)
+    off_x = (S - target) // 2
+    off_y = (S - target) // 2 - int(S * 0.03)              # filas de abajo hacia arriba: − baja
+    canvas[off_y:off_y + target, off_x:off_x + target] = scaled
+    a = canvas[..., 3:4]
+    canvas[..., :3] = np.where(a > 1e-4, canvas[..., :3] / np.maximum(a, 1e-4), 0)
+    return canvas
+
+def item_icon(render_rgba):
+    """Ícono chico de recurso: el objeto al 88 % con una sombra suave, sin fondo."""
+    S = SIZE
+    small = downsample(render_rgba, RENDER // S)
+    pm = small.copy(); pm[..., :3] *= pm[..., 3:4]
+    target = int(S * 0.88)
+    idx = (np.arange(target) * (S / target)).astype(int)
+    scaled = pm[idx][:, idx]
+    canvas = np.zeros((S, S, 4), dtype=np.float32)
+    o = (S - target) // 2
+    canvas[o:o + target, o:o + target] = scaled
+    a = canvas[..., 3]
+    rgb = np.where(a[..., None] > 1e-4, canvas[..., :3] / np.maximum(a[..., None], 1e-4), 0)
+    # Contorno oscuro alrededor (alfa dilatado): se lee sobre cualquier fondo
+    dil = np.clip(blur(a, 3) * 4.0, 0, 1)
+    ring = np.clip(dil - a, 0, 1) * 0.92
+    ink = np.array([0.09, 0.06, 0.035])
+    sh = blur(np.roll(np.roll(dil, -int(S * 0.03), axis=0), int(S * 0.02), axis=1), 3) * 0.45
+    out = np.zeros((S, S, 4), dtype=np.float32)
+    # capas de abajo hacia arriba: sombra, contorno, objeto
+    col = np.zeros((S, S, 3), dtype=np.float32); al = np.zeros((S, S), dtype=np.float32)
+    for layer_rgb, layer_a in ((np.broadcast_to(ink, col.shape), sh), (np.broadcast_to(ink, col.shape), ring), (rgb, a)):
+        col = layer_rgb * layer_a[..., None] + col * (1 - layer_a[..., None])
+        al = layer_a + al * (1 - layer_a)
+    out[..., :3] = np.where(al[..., None] > 1e-4, col / np.maximum(al[..., None], 1e-4), 0)
+    out[..., 3] = al
+    return out
+
+def save_rgba(a, path):
+    S = a.shape[0]
+    img = bpy.data.images.new("icono", S, S, alpha=True)
+    img.pixels[:] = a.astype(np.float32).ravel()
+    img.filepath_raw = path; img.file_format = "PNG"
+    img.save()
+    bpy.data.images.remove(img)
+
+# ── Principal ───────────────────────────────────────────────────────────────
+
+CATS = ["cat_resources", "cat_storage", "cat_defense", "cat_naval"]
+if WHICH == "all": targets = TYPES + CATS
+elif WHICH == "cats": targets = CATS
+elif WHICH == "recursos": targets = ["res_" + r for r in RESOURCES]
+elif WHICH == "estado": targets = ["stat_" + r for r in STATS]
+elif WHICH == "necesidades": targets = ["need_" + r for r in NEEDS]
+elif WHICH == "barcos": targets = ["boat_merchant_boat", "boat_warship"]
+else: targets = [WHICH]
+for i, t in enumerate(targets):
+    reset()
+    load_model(t)
+    setup_render(t)
+    raw = os.path.join(OUT, "_raw_" + t + ".png")
+    bpy.context.scene.render.filepath = raw
+    bpy.ops.render.render(write_still=True)
+    a = load_rgba(raw)
+    os.remove(raw)
+    if t.startswith("res_"):
+        save_rgba(item_icon(a), os.path.join(OUT, "icon_%s_resource.png" % t[4:]))
+    elif t.startswith("stat_"):
+        save_rgba(item_icon(a), os.path.join(OUT, "icon_%s.png" % t[5:]))
+    elif t.startswith("need_") or t.startswith("boat_"):
+        save_rgba(item_icon(a), os.path.join(OUT, "icon_%s.png" % t[5:]))
+    else:
+        icon = medallion(fit_building(a), seed=11 + i)
+        save_rgba(icon, os.path.join(OUT, t + ".png"))
+    print("ICONO", t)
+print("ICONOS_LISTOS")

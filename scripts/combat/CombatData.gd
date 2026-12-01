@@ -31,7 +31,7 @@ const WEAPONS: Dictionary = {
 		"range": 3.5,
 		"knockback": 2.0,
 		"unlock": "barracks",
-		"cost": {"wood": 3, "stone": 1},
+		"cost": {"wood": 3, "iron_ingot": 1},
 	},
 	"sword": {
 		"name": "Espada",
@@ -41,7 +41,7 @@ const WEAPONS: Dictionary = {
 		"range": 2.0,
 		"knockback": 1.0,
 		"unlock": "blacksmith",
-		"cost": {"wood": 1, "stone": 5},
+		"cost": {"iron_ingot": 2, "wood": 1},
 	},
 	## Salmar: acero de sal-de-luz (decreto "Acero de sal" del Consejo).
 	"salt_sword": {
@@ -83,7 +83,7 @@ const ARMORS: Dictionary = {
 		"defense": 3.0,
 		"speed_penalty": 0.05,
 		"unlock": "barracks",
-		"cost": {"wood": 1},
+		"cost": {"leather": 2},
 	},
 	"chainmail": {
 		"name": "Cota de malla",
@@ -91,7 +91,7 @@ const ARMORS: Dictionary = {
 		"defense": 7.0,
 		"speed_penalty": 0.15,
 		"unlock": "blacksmith",
-		"cost": {"stone": 8},
+		"cost": {"iron_ingot": 4},
 	},
 }
 
@@ -182,4 +182,33 @@ static func get_best_armor(built_buildings: Array[String]) -> String:
 		if def > best_def:
 			best_def = def
 			best_id = armor_id
+	return best_id
+
+
+## ── Equipar pagando ─────────────────────────────────────────────────────────
+## Antes el mejor equipo desbloqueado salía gratis: el costo de cada pieza no se
+## cobraba nunca (salvo el acero de sal) y el cuero o los lingotes no servían para
+## defenderse. Ahora el miliciano lleva lo mejor que la aldea PUEDE PAGAR.
+
+## ¿Alcanzan los recursos para este costo?
+static func can_afford(cost: Dictionary, have: Dictionary) -> bool:
+	for k in cost:
+		if int(have.get(k, 0)) < int(cost[k]):
+			return false
+	return true
+
+## La mejor pieza de `table` (WEAPONS o ARMORS) desbloqueada y pagable.
+## `stat` es "damage" o "defense". `fallback` es la que no cuesta nada.
+static func pick_affordable(table: Dictionary, stat: String, unlocked: Array, have: Dictionary, fallback: String) -> String:
+	var best_id := fallback
+	var best := -1.0
+	for id in table:
+		var it: Dictionary = table[id]
+		var unlock: String = it.get("unlock", "")
+		if not unlock.is_empty() and not unlock in unlocked: continue
+		if not can_afford(it.get("cost", {}), have): continue
+		var v: float = float(it.get(stat, 0.0))
+		if v > best:
+			best = v
+			best_id = id
 	return best_id

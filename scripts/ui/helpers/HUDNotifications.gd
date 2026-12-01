@@ -14,6 +14,13 @@ const BG_COLORS: Dictionary = {
 	"info": Color(0.08, 0.08, 0.14, 0.92),
 }
 
+const RIBBON_COLORS: Dictionary = {
+	"success": Color(0.22, 0.45, 0.16),
+	"danger": Color(0.62, 0.12, 0.08),
+	"warning": Color(0.78, 0.50, 0.10),
+	"info": Color(0.20, 0.32, 0.50),
+}
+
 const BORDER_COLORS: Dictionary = {
 	"success": Color(0.2, 0.8, 0.2),
 	"danger": Color(0.9, 0.2, 0.2),
@@ -34,15 +41,24 @@ func show_notification(message: String, type: String) -> void:
 		if message.contains(marker):
 			return
 	"""Crear y mostrar una notificación con animación."""
+	# Una tira de pergamino escrita en tinta, con una cinta del color del tipo
+	# (UIStyle). Antes eran cajas de color con un borde izquierdo.
 	var panel := PanelContainer.new()
-	var style := _create_style(type)
-	panel.add_theme_stylebox_override("panel", style)
-	
+	panel.add_theme_stylebox_override("panel", UIStyle.slip())
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	panel.add_child(row)
+	var ribbon := ColorRect.new()
+	ribbon.color = RIBBON_COLORS.get(type, RIBBON_COLORS["info"])
+	ribbon.custom_minimum_size = Vector2(5, 18)
+	row.add_child(ribbon)
 	var lbl := Label.new()
-	lbl.text = message
+	# Sin emojis: la cinta de color ya dice qué clase de aviso es, y en la tira de
+	# pergamino los emojis de colores desentonaban con la tinta.
+	lbl.text = UIStyle.plain(message)
 	lbl.add_theme_font_size_override("font_size", 12)
-	lbl.add_theme_color_override("font_color", Color(0.92, 0.92, 0.85))
-	panel.add_child(lbl)
+	lbl.add_theme_color_override("font_color", UIStyle.INK_RED if type == "danger" else UIStyle.INK)
+	row.add_child(lbl)
 	
 	var expire_time: float = DANGER_EXPIRE if type == "danger" else DEFAULT_EXPIRE
 	panel.set_meta("expire_time", Time.get_ticks_msec() + int(expire_time * 1000))

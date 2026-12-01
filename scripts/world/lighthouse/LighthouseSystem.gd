@@ -104,12 +104,17 @@ func get_protection() -> float:
 	var p := 0.0
 	for f in faros:
 		if f.state == "encendido":
-			p += 1.0 if f.fuel == "sal" else 0.5
-	return clampf(p / float(TOTAL_FAROS), 0.0, 1.0)
+			p += 1.0 if f.fuel == "sal" else Saberes.charcoal_faro_protection()
+	return clampf(p / float(TOTAL_FAROS) * Saberes.faro_protection_mult(), 0.0, 1.0)
 
 func light_radius(f: Dictionary) -> float:
 	if f.state != "encendido": return 0.0
-	return LIGHT_RADIUS_SAL if f.fuel == "sal" else LIGHT_RADIUS_CARBON
+	# Saber «Haz largo»: un 25 % más de alcance
+	return (LIGHT_RADIUS_SAL if f.fuel == "sal" else LIGHT_RADIUS_CARBON) * Saberes.light_mult()
+
+## Combustible por día con el Saber «Lámpara frugal» (la mitad).
+static func fuel_need(base: int) -> int:
+	return maxi(int(ceil(float(base) * Saberes.fuel_mult() * NereaStory.fuel_mult())), 1)
 
 func is_in_light(pos: Vector3) -> bool:
 	for f in faros:
@@ -352,17 +357,21 @@ func _try_light(i: int) -> void:
 	if sal_de_luz_reserve > 0 or (may_use_stock and _take_global("sal_de_luz", 1) > 0):
 		if sal_de_luz_reserve > 0: sal_de_luz_reserve -= 1
 		_set_lit(i, "sal")
+		SaltCouncil.record_use("faros")
 		return
-	if _take_global("charcoal", CHARCOAL_PER_DAY) >= CHARCOAL_PER_DAY or _take_global("whale_oil", WHALE_OIL_PER_DAY) >= WHALE_OIL_PER_DAY:
+	if _take_global("charcoal", fuel_need(CHARCOAL_PER_DAY)) >= fuel_need(CHARCOAL_PER_DAY) or _take_global("whale_oil", fuel_need(WHALE_OIL_PER_DAY)) >= fuel_need(WHALE_OIL_PER_DAY):
 		f.charcoal_hours = 24
 		_set_lit(i, "carbon")
 		return
 	if not f.get("_warned", false):
 		f["_warned"] = true
-		_notify("🗼 El %s está listo pero apagado: hace falta sal-de-luz o %d de carbón." % [f.name, CHARCOAL_PER_DAY], "warning")
+		_notify("🗼 El %s está listo pero apagado: hace falta sal-de-luz o %d de carbón." % [f.name, fuel_need(CHARCOAL_PER_DAY)], "warning")
 
 func _set_lit(i: int, fuel: String) -> void:
 	var f: Dictionary = faros[i]
+	if not f.get("ever_lit", false):
+		f["ever_lit"] = true
+		IslandRegions.reward("faro", "se encendió el %s por primera vez" % String(f.name))
 	f.state = "encendido"
 	f.fuel = fuel
 	f.erase("_warned")
@@ -385,7 +394,7 @@ func _tick_fuel() -> void:
 		if f.state != "encendido" or f.fuel != "carbon": continue
 		f.charcoal_hours = int(f.charcoal_hours) - 1
 		if f.charcoal_hours > 0: continue
-		if not f.get("remote", false) and (_take_global("charcoal", CHARCOAL_PER_DAY) >= CHARCOAL_PER_DAY or _take_global("whale_oil", WHALE_OIL_PER_DAY) >= WHALE_OIL_PER_DAY):
+		if not f.get("remote", false) and (_take_global("charcoal", fuel_need(CHARCOAL_PER_DAY)) >= fuel_need(CHARCOAL_PER_DAY) or _take_global("whale_oil", fuel_need(WHALE_OIL_PER_DAY)) >= fuel_need(WHALE_OIL_PER_DAY)):
 			f.charcoal_hours = 24
 		else:
 			f.state = "reparado"
@@ -396,6 +405,34 @@ func _tick_fuel() -> void:
 			faro_out.emit(i)
 			_update_fog_uniforms()
 			_notify("🌫️ El %s se apagó: se terminó el carbón." % f.name, "danger")
+
+## Los Saqueadores apagan un faro encendido (RaidPlanner los manda por la luz).
+## Queda reparado pero apagado: se vuelve a encender solo con sal-de-luz o carbón,
+## así que el ataque cuesta combustible y una noche de Bruma.
+func sabotage_at(pos: Vector3) -> bool:
+	for i in faros.size():
+		var f: Dictionary = faros[i]
+		if f.state != "encendido": continue
+		if Vector2(f.pos.x, f.pos.z).distance_to(Vector2(pos.x, pos.z)) > 10.0: continue
+		f.state = "reparado"
+		f.fuel = ""
+		f.charcoal_hours = 0
+		var node := _faro_node(i)
+		if node:
+			LighthouseVisual.set_lit(node, false, 0.0)
+		faro_out.emit(i)
+		_update_fog_uniforms()
+		_notify("🌫️ Los Saqueadores apagaron el %s. La Bruma vuelve a avanzar." % f.name, "danger")
+		Chronicle.write("ataque", "Los Saqueadores apagaron el %s." % f.name)
+		return true
+	return false
+
+## ¿Hay un faro encendido en este lugar? (para elegir el objetivo de una incursión)
+func is_lit_at(pos: Vector3) -> bool:
+	for f in faros:
+		if f.state == "encendido" and Vector2(f.pos.x, f.pos.z).distance_to(Vector2(pos.x, pos.z)) < 10.0:
+			return true
+	return false
 
 func _reveal_neighbor_island(from: Vector3) -> void:
 	var svc = get_node_or_null("/root/Services")
@@ -468,7 +505,8 @@ func _bruma_fever(hour: float) -> void:
 		if v.needs.is_sick: continue
 		var sheltered: bool = v.home_ref != null and v.state == v.State.SLEEPING
 		if sheltered or is_in_light(v.global_position): continue
-		if randf() < FEVER_CHANCE_PER_HOUR:
+		# Con toque de queda la gente está adentro temprano: la fiebre baja a un cuarto.
+		if randf() < FEVER_CHANCE_PER_HOUR * EdictSystem.fever_mult_now() * Saberes.fever_mult() * Presagios.fever_mult():
 			v.needs.is_sick = true
 			v.needs.sickness_type = "fiebre_bruma"
 			v.needs.sickness_timer = randf_range(1.5, 3.0)

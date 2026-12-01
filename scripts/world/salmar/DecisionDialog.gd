@@ -36,22 +36,16 @@ func _build(title: String, text: String, speaker: String) -> void:
 		_gm.game_speed = 0.0
 
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.05, 0.08, 0.55)
+	dim.color = Color(0.05, 0.03, 0.01, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 
+	# Una carta en pergamino, con tinta (UIStyle). Antes era un rectángulo azul marino.
 	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.09, 0.12, 0.97)
-	sb.border_color = Color(0.95, 0.66, 0.23)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
-	sb.content_margin_left = 26; sb.content_margin_right = 26
-	sb.content_margin_top = 20; sb.content_margin_bottom = 22
-	panel.add_theme_stylebox_override("panel", sb)
+	panel.add_theme_stylebox_override("panel", UIStyle.parchment(6))
 	panel.custom_minimum_size = Vector2(620, 0)
 	center.add_child(panel)
 
@@ -62,19 +56,21 @@ func _build(title: String, text: String, speaker: String) -> void:
 	var t := Label.new()
 	t.text = title
 	t.add_theme_font_size_override("font_size", 24)
-	t.add_theme_color_override("font_color", Color(0.95, 0.78, 0.48))
+	t.add_theme_color_override("font_color", UIStyle.INK)
+	var cinzel = load("res://assets/fonts/Cinzel.ttf")
+	if cinzel: t.add_theme_font_override("font", cinzel)
 	vb.add_child(t)
 	if speaker != "":
 		var sp := Label.new()
 		sp.text = speaker
 		sp.add_theme_font_size_override("font_size", 13)
-		sp.add_theme_color_override("font_color", Color(0.47, 0.76, 0.79))
+		sp.add_theme_color_override("font_color", UIStyle.INK_RED)
 		vb.add_child(sp)
 	var body := Label.new()
 	body.text = text
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.custom_minimum_size = Vector2(570, 0)
-	body.add_theme_color_override("font_color", Color(0.87, 0.91, 0.90))
+	body.add_theme_color_override("font_color", UIStyle.INK)
 	vb.add_child(body)
 
 	for i in _options.size():
@@ -84,6 +80,7 @@ func _build(title: String, text: String, speaker: String) -> void:
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(570, 44)
+		UIStyle.style_button(b)
 		var idx := i
 		b.pressed.connect(func(): _choose(idx))
 		vb.add_child(b)

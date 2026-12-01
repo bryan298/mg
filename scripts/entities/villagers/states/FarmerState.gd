@@ -285,7 +285,7 @@ func _on_arrive_at_plot() -> void:
 func _phase_tilling(delta: float) -> VillagerState:
 	"""Arar parcela."""
 	villager.velocity = Vector3.ZERO
-	_action_timer += delta
+	_action_timer += delta * get_efficiency()
 	
 	if _action_timer >= TILL_DURATION:
 		var farm_mgr = _farm_mgr
@@ -299,7 +299,7 @@ func _phase_tilling(delta: float) -> VillagerState:
 func _phase_planting(delta: float) -> VillagerState:
 	"""Sembrar cultivo."""
 	villager.velocity = Vector3.ZERO
-	_action_timer += delta
+	_action_timer += delta * get_efficiency()
 	
 	if _action_timer >= PLANT_DURATION:
 		var farm_mgr = _farm_mgr
@@ -351,7 +351,7 @@ func _phase_walk_to_plot_water(delta: float) -> VillagerState:
 func _phase_watering(delta: float) -> VillagerState:
 	"""Regar parcela."""
 	villager.velocity = Vector3.ZERO
-	_action_timer += delta
+	_action_timer += delta * get_efficiency()
 	
 	if _action_timer >= WATER_DURATION:
 		var farm_mgr = _farm_mgr
@@ -366,7 +366,7 @@ func _phase_watering(delta: float) -> VillagerState:
 func _phase_harvesting(delta: float) -> VillagerState:
 	"""Cosechar parcela."""
 	villager.velocity = Vector3.ZERO
-	_action_timer += delta
+	_action_timer += delta * get_efficiency()
 	
 	if _action_timer >= HARVEST_DURATION:
 		var farm_mgr = _farm_mgr
@@ -469,7 +469,7 @@ func _phase_carry_to_granary(delta: float) -> VillagerState:
 func _phase_clearing(delta: float) -> VillagerState:
 	"""Limpiar parcela podrida."""
 	villager.velocity = Vector3.ZERO
-	_action_timer += delta
+	_action_timer += delta * get_efficiency()
 	
 	if _action_timer >= CLEAR_DURATION:
 		var farm_mgr = _farm_mgr

@@ -57,7 +57,7 @@ func _search_resource() -> bool:
 	return false
 
 func _do_work_action(delta: float) -> Dictionary:
-	_gather_timer += delta
+	_gather_timer += delta * get_efficiency()
 	
 	if _gather_timer >= GATHER_DURATION:
 		var harvested: int = 0

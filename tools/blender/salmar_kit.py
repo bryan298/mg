@@ -23,10 +23,12 @@ PALETTE = {
     "Carbon": (0.09, 0.09, 0.09), "Brasas": (0.95, 0.45, 0.12), "Mineral": (0.42, 0.26, 0.20),
     "Sal": (0.93, 0.92, 0.88), "Salmuera": (0.55, 0.70, 0.72), "Escudo": (0.45, 0.16, 0.12),
     "Estandarte": (0.18, 0.30, 0.42), "Cuerda": (0.60, 0.52, 0.36),
+    "Pescado": (0.60, 0.64, 0.66), "Red": (0.27, 0.25, 0.21), "Corcho": (0.70, 0.52, 0.30),
+    "Guiso": (0.45, 0.27, 0.12), "Ceramica": (0.62, 0.40, 0.26), "Verdura": (0.48, 0.55, 0.20),
 }
 EMISSIVE = {"Brasas": 3.0}
-ROUGH = {"Hierro": 0.45, "Ventana_Oscura": 0.3, "Pizarra": 0.75}
-METAL = {"Hierro": 0.8}
+ROUGH = {"Hierro": 0.45, "Ventana_Oscura": 0.3, "Pizarra": 0.75, "Pescado": 0.35}
+METAL = {"Hierro": 0.8, "Pescado": 0.25}
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -755,6 +757,128 @@ def build_dock():
     cyl(0.07, 2.4, (-W / 2 + 0.2, -L + 0.3, 1.55), "Madera_Oscura", verts=8, name="Poste_Farol")
     box((0.3, 0.3, 0.35), (-W / 2 + 0.2, -L + 0.3, 2.8), "Brasas", name="Farol")
 
+def _fish(x, y, z, rot_z=0.0, scale=1.0, hanging=True):
+    """Un pescado: elipsoide aplastado con cola. Colgado mira hacia abajo."""
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=1.0, location=(x, y, z))
+    o = bpy.context.active_object; o.name = "Pescado"
+    o.scale = (0.045 * scale, 0.025 * scale, 0.17 * scale) if hanging else (0.17 * scale, 0.045 * scale, 0.03 * scale)
+    o.rotation_euler = (0, 0, rot_z)
+    o.data.materials.append(M("Pescado"))
+    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.06 * scale, radius2=0.0, depth=0.08 * scale,
+        location=(x, y, z - 0.19 * scale) if hanging else (x + 0.2 * scale, y, z))
+    t = bpy.context.active_object; t.name = "Cola"
+    if not hanging: t.rotation_euler = (0, math.pi / 2, 0)
+    t.data.materials.append(M("Pescado"))
+
+def _upturned_boat(x, y, z, length=3.4, beam=1.15):
+    """Bote dado vuelta: medio casco (la quilla arriba) con su quilla de madera."""
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=18, ring_count=10, radius=1.0, location=(0, 0, 0))
+    o = bpy.context.active_object; o.name = "Bote"
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.02], context="VERTS")
+    bm.to_mesh(o.data); bm.free()
+    o.scale = (beam / 2, length / 2, 0.42)
+    o.location = (x, y, z)
+    o.data.materials.append(M("Madera_Oscura"))
+    sol = o.modifiers.new("Grosor", "SOLIDIFY"); sol.thickness = 0.05
+    box((0.08, length * 0.96, 0.08), (x, y, z + 0.42), "Madera_Clara", bevel=0.01, name="Quilla")
+    for k in range(4):
+        box((beam * 0.9, 0.04, 0.03), (x, y - length * 0.3 + k * length * 0.2, z + 0.02), "Madera_Clara", bevel=0.0, name="Banco")
+
+def build_fisher_hut():
+    """Cabaña del pescador: casa chica, secadero con pescado, red tendida y un bote
+    dado vuelta sobre caballetes. El agua queda al frente (−Y en Blender)."""
+    random.seed(271)
+    w, d = 3.6, 3.0
+    stone_footing(w, d, 0.4)
+    timber_walls(w, d, 1.9, 0.4, braces=False)
+    thatch_roof(w, d, 2.3, pitch_deg=50, overhang=0.5, layers=4)
+    door(0.6, -d / 2 - 0.06, 0.4, w=0.85, h=1.7)
+    window(-0.8, -d / 2 - 0.06, 1.45, w=0.5, h=0.5, shutters=True)
+    # Secadero: dos caballetes en A y tres varas con pescado colgado
+    rx, ry = w / 2 + 1.5, 0.3
+    for sy in (-1, 1):
+        for sx in (-1, 1):
+            box((0.09, 0.09, 2.1), (rx + sx * 0.35, ry + sy * 1.1, 1.0), "Madera_Oscura", rot=(0, -sx * 0.17, 0), name="Pata_Secadero")
+    for k, zz in enumerate((1.15, 1.5, 1.85)):
+        box((0.05, 2.5, 0.05), (rx + (k - 1) * 0.12, ry, zz), "Madera_Clara", bevel=0.0, name="Vara")
+        for j in range(7):
+            _fish(rx + (k - 1) * 0.12, ry - 1.0 + j * 0.33 + random.uniform(-0.05, 0.05), zz - 0.2, rot_z=random.uniform(-0.4, 0.4), scale=random.uniform(0.85, 1.15))
+    # Red tendida entre dos postes, con corchos arriba
+    nx, ny = -w / 2 - 1.2, 0.9
+    for sy in (-1, 1):
+        box((0.1, 0.1, 2.2), (nx, ny + sy * 1.2, 1.1), "Madera_Oscura", name="Poste_Red")
+    box((0.05, 2.3, 1.6), (nx, ny, 1.25), "Red", bevel=0.0, name="Red")
+    box((0.04, 2.4, 0.04), (nx, ny, 2.05), "Cuerda", bevel=0.0, name="Cabo_Red")
+    for k in range(8):
+        cyl(0.06, 0.1, (nx + 0.03, ny - 1.05 + k * 0.3, 2.0), "Corcho", verts=8, rot=(0, math.pi / 2, 0), name="Corcho")
+    # Bote dado vuelta sobre dos caballetes, al frente
+    bx, by = -1.4, -d / 2 - 2.0
+    for sy in (-1, 1):
+        box((1.3, 0.12, 0.12), (bx, by + sy * 1.0, 0.6), "Madera_Oscura", name="Caballete")
+        for sx in (-1, 1):
+            box((0.08, 0.08, 0.65), (bx + sx * 0.5, by + sy * 1.0, 0.3), "Madera_Oscura", rot=(0, sx * 0.25, 0), name="Pata_Caballete")
+    _upturned_boat(bx, by, 0.66)
+    box((0.06, 2.6, 0.06), (bx + 1.0, by + 0.2, 0.05), "Madera_Clara", rot=(0, 0, 0.12), bevel=0.0, name="Remo")
+    box((0.22, 0.5, 0.03), (bx + 1.05, by + 1.45, 0.05), "Madera_Clara", rot=(0, 0, 0.12), bevel=0.0, name="Pala_Remo")
+    # Barriles y canasto con pescado
+    props_barrel(w / 2 + 0.4, -d / 2 - 0.7)
+    props_barrel(w / 2 + 0.9, -d / 2 - 0.2)
+    cyl(0.36, 0.35, (1.2, -d / 2 - 1.3, 0.18), "Madera_Clara", verts=12, name="Canasto")
+    for j in range(5):
+        _fish(1.2 + random.uniform(-0.18, 0.18), -d / 2 - 1.3 + random.uniform(-0.15, 0.15), 0.38, rot_z=random.uniform(0, 3.1), scale=0.85, hanging=False)
+
+def build_kitchen():
+    """Cocina comunal: cobertizo abierto de paja con fogón de piedra, caldero sobre
+    trípode, mesa larga con cuencos, bancos, barriles y leña."""
+    random.seed(281)
+    w, d = 5.2, 3.6
+    # Piso de lajas
+    box((w + 0.8, d + 0.8, 0.18), (0, 0, 0.09), "Piedra_2", bevel=0.04, name="Piso")
+    for k in range(14):
+        box((random.uniform(0.6, 1.0), random.uniform(0.5, 0.9), 0.04), (random.uniform(-w / 2, w / 2), random.uniform(-d / 2, d / 2), 0.19),
+            random.choice(["Piedra_1", "Piedra_3"]), rot=(0, 0, random.uniform(0, 3.1)), bevel=0.02, name="Laja")
+    open_shed_roof(w, d, 0.18, 2.4, pitch_deg=40)
+    # Fogón: anillo de piedras con brasas, trípode y caldero
+    fx, fy = -1.0, 0.2
+    for k in range(9):
+        a = k * math.tau / 9
+        box((0.32, 0.26, 0.24), (fx + math.cos(a) * 0.62, fy + math.sin(a) * 0.62, 0.32), random.choice(["Piedra_1", "Piedra_2"]),
+            rot=(0, 0, a), bevel=0.05, name="Piedra_Fogon")
+    box((0.8, 0.8, 0.08), (fx, fy, 0.24), "Carbon", bevel=0.02, name="Ceniza")
+    for k in range(5):
+        box((0.12, 0.12, 0.12), (fx + random.uniform(-0.25, 0.25), fy + random.uniform(-0.25, 0.25), 0.3), "Brasas", bevel=0.03, name="Brasa")
+    for k in range(3):
+        a = k * math.tau / 3 + 0.3
+        box((0.07, 0.07, 1.8), (fx + math.cos(a) * 0.45, fy + math.sin(a) * 0.45, 1.05), "Madera_Oscura",
+            rot=(math.sin(a) * 0.25, -math.cos(a) * 0.25, 0), name="Tripode")
+    cyl(0.03, 0.9, (fx, fy, 1.45), "Hierro", verts=6, name="Cadena")
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=0.42, location=(fx, fy, 0.82))
+    o = bpy.context.active_object; o.name = "Caldero"; o.scale = (1.0, 1.0, 0.8); o.data.materials.append(M("Hierro"))
+    cyl(0.36, 0.04, (fx, fy, 1.12), "Guiso", verts=16, name="Guiso")
+    # Mesa larga con cuencos y verduras, y dos bancos
+    tx, ty = 1.3, 0.0
+    box((0.9, 2.6, 0.08), (tx, ty, 0.95), "Madera_Clara", bevel=0.02, name="Tablero")
+    for sy in (-1, 1):
+        box((0.7, 0.1, 0.78), (tx, ty + sy * 1.1, 0.56), "Madera_Oscura", name="Pata_Mesa")
+    for sx in (-1, 1):
+        box((0.3, 2.4, 0.06), (tx + sx * 0.85, ty, 0.5), "Madera_Clara", bevel=0.01, name="Banco")
+        for sy in (-1, 1):
+            box((0.25, 0.08, 0.32), (tx + sx * 0.85, ty + sy * 1.0, 0.33), "Madera_Oscura", name="Pata_Banco")
+    for k in range(5):
+        y = ty - 1.0 + k * 0.5
+        cyl(0.12, 0.08, (tx + random.choice([-0.2, 0.2]), y, 1.03), "Ceramica", verts=10, name="Cuenco")
+        cyl(0.1, 0.02, (tx + random.choice([-0.2, 0.2]), y, 1.08), "Guiso", verts=10, name="Guiso_Cuenco")
+    for k in range(4):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.09, location=(tx + random.uniform(-0.3, 0.3), ty + 1.0 + random.uniform(-0.1, 0.1), 1.07))
+        o = bpy.context.active_object; o.name = "Verdura"; o.data.materials.append(M(random.choice(["Verdura", "Pan"])))
+    # Ristras colgadas de la viga, barriles y leña
+    for k in range(4):
+        box((0.06, 0.06, 0.55), (-w / 2 + 0.6 + k * 0.4, d / 2 - 0.1, 2.15), random.choice(["Hierba", "Tinte", "Pan"]), bevel=0.02, name="Ristra")
+    props_barrel(w / 2 + 0.6, d / 2 - 0.4)
+    props_barrel(w / 2 + 0.6, d / 2 - 1.2)
+    props_woodpile(-w / 2 - 0.9, -0.6)
+
 def build_farm():
     """Casa de campo con granero chico y almiares (el campo lo dibuja FarmManager)."""
     random.seed(261)
@@ -772,6 +896,80 @@ def build_farm():
     for sy in (-1, 1):
         cyl(0.45, 0.1, (-w / 2 - 1.2, -0.9 + sy * 0.45, 0.45), "Madera_Oscura", verts=12, rot=(math.pi / 2, 0, 0), name="Rueda")
 
+def build_tide_temple():
+    """Templo de las mareas: capilla de piedra con techo de pizarra, una espadaña con
+    campana en un extremo y, al frente (−Y), la pila de marea: una pileta de piedra
+    con agua de mar y una estela con la ola tallada."""
+    random.seed(888)
+    w, d = 7.2, 4.6
+    stone_footing(w, d, 0.6)
+    stone_walls(w, d, 3.4, 0.6)
+    rise = slate_roof(w, d, 4.0, pitch_deg=48, overhang=0.35)
+    door(0.0, -d / 2 - 0.06, 0.6, w=1.2, h=2.3)
+    # Ventanas altas y angostas, de a pares
+    for x in (-2.4, -1.5, 1.5, 2.4):
+        window(x, -d / 2 - 0.06, 2.6, w=0.38, h=1.3, shutters=False)
+        window(x, d / 2 + 0.06, 2.6, facing_y=1, w=0.38, h=1.3, shutters=False)
+    # Espadaña: muro que sube por encima del techo en el extremo +X, con un arco y la campana
+    ex = w / 2 + 0.05
+    ztop = 4.0 + rise + 1.7
+    box((0.5, 2.2, ztop - 0.6), (ex, 0, 0.6 + (ztop - 0.6) / 2), "Piedra_2", bevel=0.04, name="Espadana")
+    box((0.62, 2.4, 0.22), (ex, 0, ztop + 0.08), "Piedra_Moldura", bevel=0.03, name="Espadana_Remate")
+    box((0.56, 0.85, 1.05), (ex, 0, ztop - 0.75), "Ventana_Oscura", bevel=0.0, name="Arco")
+    cyl(0.3, 0.55, (ex, 0, ztop - 0.75), "Hierro", verts=12, name="Campana")
+    cyl(0.05, 0.9, (ex, 0, ztop - 0.35), "Madera_Oscura", verts=6, rot=(math.pi / 2, 0, 0), name="Yugo")
+    # Pila de marea al frente: pileta de sillares con agua y una estela con la ola
+    py = -d / 2 - 2.4
+    for sx in (-1, 1):
+        box((0.3, 1.9, 0.55), (sx * 1.0, py, 0.28), "Piedra_1", bevel=0.04, name="Pila")
+    for sy in (-1, 1):
+        box((2.3, 0.3, 0.55), (0, py + sy * 0.8, 0.28), "Piedra_1", bevel=0.04, name="Pila")
+    box((1.75, 1.35, 0.06), (0, py, 0.45), "Salmuera", bevel=0.0, name="Agua_Pila")
+    box((0.5, 0.22, 1.4), (0, py + 1.15, 0.7), "Piedra_2", bevel=0.05, name="Estela")
+    for k in range(3):
+        box((0.32, 0.06, 0.06), (-0.08 + (k % 2) * 0.12, py + 1.04, 0.95 + k * 0.18), "Salmuera", rot=(0, 0.35 if k % 2 else -0.35, 0), bevel=0.0, name="Ola_Tallada")
+    # Dos faroles de piedra junto a la puerta
+    for sx in (-1, 1):
+        box((0.28, 0.28, 1.1), (sx * 1.0, -d / 2 - 0.55, 0.55), "Piedra_3", bevel=0.03, name="Farol")
+        box((0.34, 0.34, 0.26), (sx * 1.0, -d / 2 - 0.55, 1.23), "Brasas", bevel=0.02, name="Farol_Luz")
+
+def build_dike():
+    """Dique: muro de sillares de 10 m que frena la Crecida. La cara del mar (−Y)
+    baja escalonada; la de tierra es recta. Abajo, piedra oscura donde moja la marea,
+    y arriba una hilada de coronación."""
+    random.seed(613)
+    length, courses, ch = 10.0, 4, 0.42
+    box((length + 0.2, 1.9, 0.18), (0, 0.15, 0.09), "Mortero", bevel=0.03, name="Base")
+    for c in range(courses):
+        z = 0.18 + c * ch + ch / 2
+        depth = 1.75 - c * 0.28                 # escalones hacia el mar
+        y_front = 1.0 - depth                   # la cara de tierra queda en y = +1.0
+        x = -length / 2
+        while x < length / 2 - 0.05:
+            bl = min(random.uniform(0.75, 1.35), length / 2 - x)
+            tone = "Piedra_3" if c == 0 else random.choice(["Piedra_1", "Piedra_2", "Piedra_2", "Piedra_3"])
+            box((bl - 0.04, depth, ch - 0.03), (x + bl / 2, y_front + depth / 2, z), tone,
+                rot=(0, 0, random.uniform(-0.01, 0.01)), bevel=0.05, name="Sillar")
+            x += bl
+    # Coronación: losas lisas
+    ztop = 0.18 + courses * ch + 0.08
+    x = -length / 2
+    while x < length / 2 - 0.05:
+        bl = min(random.uniform(0.9, 1.5), length / 2 - x)
+        box((bl - 0.03, 0.95, 0.16), (x + bl / 2, 0.52, ztop), "Piedra_Moldura", bevel=0.03, name="Coronacion")
+        x += bl
+    # Piedras sueltas al pie del lado del mar (escollera)
+    for k in range(14):
+        r = random.uniform(0.22, 0.42)
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=r,
+            location=(random.uniform(-length / 2 + 0.4, length / 2 - 0.4), -0.95 - random.uniform(0.1, 0.6), r * 0.45))
+        o = bpy.context.active_object; o.name = "Escollera"
+        o.scale = (1.0, random.uniform(0.7, 1.1), random.uniform(0.55, 0.8))
+        o.data.materials.append(M("Piedra_3"))
+    # Dos bolardos de madera para amarrar
+    for sx in (-1, 1):
+        cyl(0.13, 0.7, (sx * 3.2, 0.55, ztop + 0.4), "Madera_Oscura", verts=10, name="Bolardo")
+
 BUILDERS = {
     "miner_hut": build_miner_hut, "forager": build_forager, "hunter_hut": build_hunter_hut,
     "tannery": build_tannery, "mill": build_mill, "bakery": build_bakery,
@@ -781,6 +979,8 @@ BUILDERS = {
     "hut": build_hut, "house": build_house, "stone_house": build_stone_house,
     "storehouse": build_storehouse, "granary": build_granary, "well": build_well,
     "lumberjack": build_lumberjack, "smokehouse": build_smokehouse, "blacksmith": build_blacksmith,
+    "fisher_hut": build_fisher_hut, "kitchen": build_kitchen, "dike": build_dike,
+    "tide_temple": build_tide_temple,
 }
 
 PIVOTS = {}   # nodos que el juego anima: prefijo del nombre → pivote

@@ -16,6 +16,8 @@ static var RESOURCE_NAMES: Dictionary = {
 	"pine_seed": "Semilla pino", "oak_seed": "Semilla roble", "birch_seed": "Semilla abedul",
 	"hide": "Piel", "leather": "Cuero", "tools": "Herramientas",
 	"flour": "Harina", "wheat_grain": "Trigo",
+	"salt": "Sal", "sal_de_luz": "Sal-de-luz", "whale_oil": "Aceite de ballena",
+	"herbs": "Hierbas", "gold": "Oro",
 }
 
 static var RESOURCE_ICON_FILES: Dictionary = {
@@ -28,8 +30,14 @@ static var RESOURCE_ICON_FILES: Dictionary = {
 	"bread": "icon_bread_resource.png",
 	"vegetable": "icon_vegetable_resource.png", "fish": "icon_fish_resource.png",
 	"stew": "icon_stew_resource.png",
-	"food": "icon_smoked_meat_resource.png",
-	"pine_seed": "icon_wood_resource.png", "oak_seed": "icon_wood_resource.png", "birch_seed": "icon_wood_resource.png",
+	"food": "icon_food_resource.png",
+	"pine_seed": "icon_pine_seed_resource.png", "oak_seed": "icon_oak_seed_resource.png", "birch_seed": "icon_birch_seed_resource.png",
+	# Íconos pintados (tools/blender/salmar_iconos.py, modo «recursos»)
+	"gold_ore": "icon_gold_ore_resource.png", "gold_ingot": "icon_gold_ingot_resource.png",
+	"hide": "icon_hide_resource.png", "leather": "icon_leather_resource.png", "tools": "icon_tools_resource.png",
+	"flour": "icon_flour_resource.png", "wheat_grain": "icon_wheat_grain_resource.png",
+	"salt": "icon_salt_resource.png", "sal_de_luz": "icon_sal_de_luz_resource.png",
+	"whale_oil": "icon_whale_oil_resource.png", "herbs": "icon_herbs_resource.png", "gold": "icon_gold_resource.png",
 }
 
 static var RESOURCE_EMOJI: Dictionary = {
@@ -95,6 +103,7 @@ func cache_services() -> void:
 	if not _fm: _fm = h.get_node_or_null("/root/Main/FoodManager")
 
 func show_building_info(building) -> void:
+	_tidy_separators.call_deferred()
 	h._selected_villager = null
 	h._selected_building = building
 	h._panel_visible = true
@@ -106,15 +115,22 @@ func show_building_info(building) -> void:
 	if OS.is_debug_build():
 		print("[UI DEBUG] Abriendo ", building.type, " -> Inventory/Stored real: ", building.stored)
 	
-	h.vp_name.text = "%s %s" % [data.get("icon", "🏠"), data.get("name", "Edificio")]
-	h.vp_job.text = "Tipo: %s" % building.type
-	h.vp_trait.text = data.get("description", "") if data.has("description") else ""
+	_set_header(String(data.get("name", "Edificio")), h.building_icon(building.type), String(data.get("icon", "🏠")))
+	# Antes decía "Tipo: storehouse" (la clave interna). Ahora, para qué sirve y
+	# cuántos trabajan; la descripción es la misma del menú de construcción.
+	var max_w: int = int(building.max_workers_override) if building.max_workers_override >= 0 else int(data.get("max_workers", data.get("workers", 0)))
+	_set_line(h.vp_job, ("Trabajadores: %d de %d" % [building.workers.size(), max_w]) if max_w > 0 else "", null)
+	var desc: String = String(data.get("description", ""))
+	if desc == "" and "_build_descriptions" in h: desc = String(h._build_descriptions.get(building.type, ""))
+	h.vp_trait.text = desc
+	h.vp_trait.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hide_empty_lines()
 	
 	var status_parts: Array[String] = []
 	if building.active:
-		status_parts.append("✅ Activo")
+		status_parts.append("En uso")
 	else:
-		status_parts.append("❌ Inactivo")
+		status_parts.append("Sin usar")
 	
 	if is_camp:
 		_build_camp_status(status_parts, building)
@@ -124,6 +140,7 @@ func show_building_info(building) -> void:
 	h.vp_state.text = "\n".join(status_parts)
 	h.vp_sick.visible = false
 	h.vp_pregnant.visible = false
+	_set_family_visible(false)
 	
 	h._bars_container.visible = false
 	h.buffs_container.visible = false
@@ -158,9 +175,9 @@ func refresh_building_info(building) -> void:
 	
 	var status_parts: Array[String] = []
 	if building.active:
-		status_parts.append("✅ Activo")
+		status_parts.append("En uso")
 	else:
-		status_parts.append("❌ Inactivo")
+		status_parts.append("Sin usar")
 	
 	if is_camp:
 		_build_camp_status(status_parts, building)
@@ -189,10 +206,10 @@ func refresh_building_info(building) -> void:
 
 func _build_camp_status(parts: Array[String], _building) -> void:
 	parts.append("")
-	parts.append("━━━ 🏘️ Aldea ━━━")
+	parts.append("LA ALDEA")
 	var vm = _vm
 	if vm:
-		parts.append("  👥 Población: %d" % vm.get_population())
+		parts.append("Población: %d" % vm.get_population())
 		var m_total: float = 0.0
 		var m_count: int = 0
 		for v in vm.villagers:
@@ -200,9 +217,9 @@ func _build_camp_status(parts: Array[String], _building) -> void:
 				m_total += v.needs.happiness
 				m_count += 1
 		var avg_morale: float = m_total / maxf(m_count, 1)
-		parts.append("  😊 Aprobación: %d%%" % int(avg_morale))
+		parts.append("Ánimo: %d %%" % int(avg_morale))
 	var bm_node = _bm
-	if bm_node: parts.append("  🏠 Viviendas: %d" % bm_node.get_housing_cap())
+	if bm_node: parts.append("Lugar en las casas: %d" % bm_node.get_housing_cap())
 
 func _build_other_status(parts: Array[String], building, data: Dictionary) -> void:
 	var occs: Array = building.occupants
@@ -210,7 +227,7 @@ func _build_other_status(parts: Array[String], building, data: Dictionary) -> vo
 		var provides: Dictionary = data.get("provides", {})
 		var max_housing: int = provides.get("housing", 0)
 		if max_housing > 0:
-			parts.append("👥 %d/%d ocupantes" % [occs.size(), max_housing])
+			parts.append("Viven %d de %d" % [occs.size(), max_housing])
 		else:
 			pass # Occupants en edificio sin housing — ignorar
 	
@@ -225,11 +242,12 @@ func _build_other_status(parts: Array[String], building, data: Dictionary) -> vo
 				worker_details.append("%s(job=%s)" % [w.villager_name, w.job])
 			else:
 				worker_details.append("<inválido/muerto>")
-		var job_name: String = data.get("name", "Trabajador")
-		parts.append("🛠️ %d/%d %s" % [valid_w, max_w, job_name])
-		for w in workers:
-			if is_instance_valid(w) and w.is_alive:
-				parts.append("   🪓 %s" % w.villager_name)
+		if valid_w > 0:
+			var names: Array[String] = []
+			for w in workers:
+				if is_instance_valid(w) and w.is_alive:
+					names.append(w.villager_name)
+			parts.append("Trabajan: %s" % ", ".join(names))
 	
 	var btype: String = building.type
 	if btype == "farm":
@@ -247,38 +265,33 @@ func _build_other_status(parts: Array[String], building, data: Dictionary) -> vo
 					continue
 				else:
 					if stored[res] > 0 or storage_data.has(res):
-						var ico: String = RESOURCE_EMOJI.get(res, "📦")
-						var max_cap: int = storage_data.get(res, 99)
-						parts.append("%s %s: %d/%d" % [ico, RESOURCE_NAMES.get(res, res), stored[res], max_cap])
+						# Lo que tiene lugar propio ya está en el inventario con íconos, abajo.
+						if storage_data.has(res): continue
+						parts.append("%s: %d" % [RESOURCE_NAMES.get(res, res), stored[res]])
 	
 	# ── Supply status para edificios de producción ────────────────────
 	var supply_data: Dictionary = data.get("supply", {})
 	if not supply_data.is_empty():
 		var supply_status: String = data.get("supply_status", "empty")
-		var status_icon: String = "🔴"
-		var status_text: String = "VACÍO"
+		var status_text: String = "vacío"
 		if supply_status == "full":
-			status_icon = "🟢"
-			status_text = "COMPLETO"
+			status_text = "completo"
 		elif supply_status == "partial":
-			status_icon = "🟡"
-			status_text = "PARCIAL"
+			status_text = "a medias"
 		elif supply_status == "paused":
-			status_icon = "⏸"
-			status_text = "EN PAUSA: la aldea tiene de sobra"
+			status_text = "en pausa, la aldea tiene de sobra"
 		parts.append("")
-		parts.append("%s Abastecimiento: %s" % [status_icon, status_text])
+		parts.append("Abastecimiento: %s" % status_text)
 		for res_key in supply_data:
 			var target: int = supply_data[res_key]
 			var current: int = stored.get(res_key, 0)
-			var ico: String = RESOURCE_EMOJI.get(res_key, "📦")
 			var res_name: String = RESOURCE_NAMES.get(res_key, res_key)
-			parts.append("   %s %s: %d/%d" % [ico, res_name, current, target])
+			parts.append("· %s: %d de %d" % [res_name, current, target])
 	
 	if data.has("work_radius"):
 		var radius: float = data.get("work_radius", 25.0)
 		parts.append("")
-		parts.append("🎯 Radio de trabajo: %.0f u" % radius)
+		parts.append("Trabaja hasta %.0f m alrededor" % radius)
 		h._selected_building = building
 
 func _add_visual_inventory(building, data: Dictionary) -> void:
@@ -286,7 +299,7 @@ func _add_visual_inventory(building, data: Dictionary) -> void:
 	var stored: Dictionary = building.stored
 	var storage_data: Dictionary = data.get("storage", {})
 	var food_types: Array[String] = ResourceManager.FOOD_TYPES
-	_add_section_header("📦 Inventario")
+	# El título "Inventario" ya está en el panel (InvTitle): antes salía dos veces.
 	
 	var material_keys: Array[String] = []
 	var food_keys: Array[String] = []
@@ -336,7 +349,7 @@ func _add_visual_inventory(building, data: Dictionary) -> void:
 		_add_resource_row("water", water_qty, water_cap)
 	
 	if food_cap > 0 or food_total > 0:
-		_add_section_header("🍽️ Alimentos — %d/%d" % [food_total, food_cap])
+		_add_section_header("Alimentos  ·  %d de %d" % [food_total, food_cap])
 		
 		if food_keys.size() > 0:
 			for ft in food_keys:
@@ -351,25 +364,17 @@ func _add_visual_inventory(building, data: Dictionary) -> void:
 			h._inv_container.add_child(empty_lbl)
 
 func _add_section_header(title: String) -> void:
-	"""Add a styled section header with separator to inv_container."""
-	var sep := HSeparator.new()
-	sep.add_theme_color_override("separator", Color(0.45, 0.38, 0.18, 0.5))
-	sep.add_theme_constant_override("separation", 4)
-	h._inv_container.add_child(sep)
-	
+	"""Encabezado de un grupo del inventario: Cinzel chico y una raya de bronce."""
+	h._inv_container.add_child(UIStyle.rule(0.4))
 	var lbl := Label.new()
-	if title.begins_with("🍽️ Alimentos"):
+	if title.begins_with("Alimentos"):
 		lbl.name = "FoodSectionHeader"
-	lbl.text = title
-	lbl.add_theme_font_size_override("font_size", 12)
-	lbl.add_theme_color_override("font_color", Color(0.92, 0.80, 0.42))
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.text = title.to_upper()
+	var f := UIStyle.title_font()
+	if f: lbl.add_theme_font_override("font", f)
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", Color(0.80, 0.65, 0.38))
 	h._inv_container.add_child(lbl)
-	
-	var line := ColorRect.new()
-	line.custom_minimum_size = Vector2(0, 1)
-	line.color = Color(0.45, 0.38, 0.18, 0.3)
-	h._inv_container.add_child(line)
 
 func _add_resource_row(res_key: String, qty: int, cap: int) -> void:
 	"""Add a resource row with icon texture, name, amount, and optional progress bar."""
@@ -521,7 +526,7 @@ func _refresh_visual_inventory(building, data: Dictionary) -> void:
 	
 	var food_header: Label = h._inv_container.get_node_or_null("FoodSectionHeader")
 	if food_header and (food_cap > 0 or food_total > 0):
-		food_header.text = "🍽️ Alimentos — %d/%d" % [food_total, food_cap]
+		food_header.text = "ALIMENTOS  ·  %d DE %d" % [food_total, food_cap]
 	
 	for child in h._inv_container.get_children():
 		if child.name.begins_with("ResRow_"):
@@ -1038,6 +1043,7 @@ func _build_demolish_button(building) -> void:
 	
 	btn.pressed.connect(_on_demolish_building.bind(building))
 	h._inv_container.add_child(btn)
+	_add_stilts_button(building)
 
 func _on_demolish_building(building) -> void:
 	"""Callback del botón de demoler."""
@@ -1051,7 +1057,91 @@ func _on_demolish_building(building) -> void:
 	h._selected_building = {}
 	h._hide_selection_circle()
 
+## Encabezado del panel: la imagen pintada (medallón del edificio, figura del
+## aldeano) a la izquierda del nombre; sin imagen, el emoji delante como antes.
+func _set_header(text: String, tex: Texture2D, emoji: String) -> void:
+	var icon := _gender_icon_rect()
+	icon.texture = tex
+	icon.visible = tex != null
+	h.vp_name.text = text if tex != null or emoji == "" else "%s %s" % [emoji, text]
+
+## Sin barras ni ánimos (un edificio) quedaban tres rayas seguidas: se esconde la
+## raya que no separa nada (al principio, o pegada a otra).
+func _tidy_separators() -> void:
+	var box: Container = h.vp_vbox
+	if box == null: return
+	var prev_sep := true
+	for c in box.get_children():
+		if c is HSeparator:
+			(c as HSeparator).visible = not prev_sep
+			if (c as HSeparator).visible: prev_sep = true
+			continue
+		if not (c as CanvasItem).visible: continue
+		if c is Container and not (c is ScrollContainer):
+			var any := false
+			for k in c.get_children():
+				if k is CanvasItem and (k as CanvasItem).visible: any = true; break
+			if not any: continue
+		prev_sep = false
+
+## Una línea vacía dejaba un hueco entre el nombre y el estado (el campamento no
+## tiene trabajadores; una obra no tiene descripción).
+func _hide_empty_lines() -> void:
+	for l in [h.vp_job, h.vp_trait]:
+		l.visible = l.text != ""
+		if l.get_parent().name == l.name + "Row":
+			l.get_parent().visible = l.visible
+
+## La primera vez mete el nombre del aldeano en una fila con su figura (hombre o
+## mujer) a la izquierda. Devuelve el TextureRect de la figura.
+func _gender_icon_rect() -> TextureRect:
+	return _label_icon(h.vp_name, 28.0)
+
+## Mete una línea del panel en una fila con un ícono a la izquierda (una sola vez) y
+## devuelve el TextureRect del ícono.
+func _label_icon(lbl: Label, px: float) -> TextureRect:
+	var row := lbl.get_parent()
+	if row.name == lbl.name + "Row":
+		return row.get_node("Icon") as TextureRect
+	var box := row
+	var idx := lbl.get_index()
+	var new_row := HBoxContainer.new()
+	new_row.name = lbl.name + "Row"
+	new_row.add_theme_constant_override("separation", 5)
+	box.add_child(new_row)
+	box.move_child(new_row, idx)
+	box.remove_child(lbl)
+	var icon := TextureRect.new()
+	icon.name = "Icon"
+	icon.custom_minimum_size = Vector2(px, px)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	new_row.add_child(icon)
+	new_row.add_child(lbl)
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return icon
+
+## Texto de una línea con su ícono pintado (o sin ícono si `tex` es null).
+func _set_line(lbl: Label, text: String, tex: Texture2D, px: float = 20.0) -> void:
+	var icon := _label_icon(lbl, px)
+	icon.texture = tex
+	icon.visible = tex != null
+	lbl.text = text
+	lbl.visible = text != ""
+	lbl.get_parent().visible = text != ""
+
+## El edificio de cada oficio, para mostrar su medallón al lado del oficio.
+const JOB_BUILDING := {
+	"lumberjack": "lumberjack", "forager": "forager", "gatherer": "forager", "farmer": "farm",
+	"miner": "miner_hut", "watchman": "watchtower", "charcoal_burner": "charcoal_kiln",
+	"sawyer": "sawmill", "smelter_worker": "smelter", "hunter": "hunter_hut",
+	"blacksmith": "blacksmith", "miller": "mill", "baker": "bakery", "tanner": "tannery",
+	"fisher": "fisher_hut", "cook": "kitchen", "builder": "house",
+}
+
 func refresh_villager_panel() -> void:
+	_tidy_separators.call_deferred()
 	var v = h._selected_villager
 	if not v or not is_instance_valid(v): return
 	
@@ -1063,19 +1153,37 @@ func refresh_villager_panel() -> void:
 	h._bars_container.visible = true
 	h.buffs_container.visible = true
 	
+	# El nombre va con la figura pintada (hombre o mujer); el símbolo ♂/♀ queda solo
+	# si falta la imagen.
 	var gender_tex: Texture2D = h._gender_icons.get(v.gender, null) if h._gender_icons else null
-	if gender_tex:
-		h.vp_name.text = "  %s" % v.villager_name
-		var gender_symbol: String = "♂" if v.gender == "male" else "♀"
-		h.vp_name.text = "%s %s" % [gender_symbol, v.villager_name]
-	else:
-		h.vp_name.text = "%s %s" % ["♂" if v.gender == "male" else "♀", v.villager_name]
+	_set_header(v.villager_name, gender_tex, "♂" if v.gender == "male" else "♀")
 	
-	var job_icons: Dictionary = {"idle": "👤", "lumberjack": "🪓", "forager": "🫐", "farmer": "🌾", "miner": "⛏️", "gatherer": "🧺", "builder": "🔨", "watchman": "🗼", "charcoal_burner": "🔥", "sawyer": "🪚", "smelter_worker": "🫕", "hunter": "🏹", "blacksmith": "⚒️", "miller": "🏭", "baker": "🍞", "tanner": "🧶"}
-	var job_names: Dictionary = {"idle": "Sin oficio", "lumberjack": "Leñador", "forager": "Recolector", "farmer": "Granjero", "miner": "Minero", "gatherer": "Recolector", "builder": "Constructor", "watchman": "Vigía", "charcoal_burner": "Carbonero", "sawyer": "Aserrador", "smelter_worker": "Fundidor", "hunter": "Cazador", "blacksmith": "Herrero", "miller": "Molinero", "baker": "Panadero", "tanner": "Curtidor"}
-	h.vp_job.text = "%s %s" % [job_icons.get(v.job, "❓"), job_names.get(v.job, v.job.capitalize())]
-	var trait_names: Dictionary = {0: "Normal", 1: "Madrugador 🌅", 2: "Noctámbulo 🦉", 3: "Glotón 🍖", 4: "Sociable 🗣️", 5: "Trabajador 💪"}
-	h.vp_trait.text = "✨ %s | 🎂 %d años" % [trait_names.get(v.needs.villager_trait, "?"), int(v.needs.age)]
+	var job_names: Dictionary = {"idle": "Sin oficio", "lumberjack": "Leñador", "forager": "Recolector", "farmer": "Granjero", "miner": "Minero", "gatherer": "Recolector", "builder": "Constructor", "watchman": "Vigía", "charcoal_burner": "Carbonero", "sawyer": "Aserrador", "smelter_worker": "Fundidor", "hunter": "Cazador", "blacksmith": "Herrero", "miller": "Molinero", "baker": "Panadero", "tanner": "Curtidor", "fisher": "Pescador", "cook": "Cocinero"}
+	# El oficio con el medallón de su lugar de trabajo (antes, un emoji por oficio).
+	var job_text: String = String(job_names.get(v.job, v.job.capitalize()))
+	var wp_type: String = ""
+	if v.workplace_ref != null and is_instance_valid(v.workplace_ref):
+		wp_type = String(v.workplace_ref.type)
+	elif JOB_BUILDING.has(v.job):
+		wp_type = String(JOB_BUILDING[v.job])
+	# Eficiencia de trabajo (WorkEfficiency): el número en la línea, el detalle al pasar el mouse
+	if v.is_child():
+		job_text = "%s · todavía no trabaja" % ("Niña" if v.gender == "female" else "Niño")
+		wp_type = ""
+	if v.job != "idle":
+		job_text += "  ·  rinde %d %%" % int(round(WorkEfficiency.of(v, v.job) * 100.0))
+		h.vp_job.tooltip_text = WorkEfficiency.describe(v, v.job)
+		h.vp_job.mouse_filter = Control.MOUSE_FILTER_PASS
+	else:
+		h.vp_job.tooltip_text = ""
+	_set_line(h.vp_job, job_text, h.building_icon(wp_type) if wp_type != "" else null, 22.0)
+	var trait_names: Dictionary = {0: "", 1: "Madrugador", 2: "Noctámbulo", 3: "Glotón", 4: "Sociable", 5: "Trabajador"}
+	if v.gender == "female":
+		trait_names = {0: "", 1: "Madrugadora", 2: "Noctámbula", 3: "Glotona", 4: "Sociable", 5: "Trabajadora"}
+	var trait_name: String = trait_names.get(v.needs.villager_trait, "")
+	h.vp_trait.text = ("%s · %d años" % [trait_name, int(v.needs.age)]) if trait_name != "" else "%d años" % int(v.needs.age)
+	_hide_empty_lines()
+	_update_family(v)
 	
 	h._update_bar("health", v.needs.health, 100.0)
 	h._update_bar("hunger", v.needs.hunger, 100.0)
@@ -1110,19 +1218,20 @@ func refresh_villager_panel() -> void:
 		45: "📦 Abasteciendo taller", 46: "🔥 Produciendo", 47: "🚚 Entregando producto",
 		48: "🔍 Rastreando presas", 49: "🚶 Acechando presa", 
 		50: "🏹 Cazando", 51: "📦 Llevando carne",
+		52: "🔍 Buscando orilla", 53: "🚶 Yendo a pescar", 54: "🎣 Pescando", 55: "📦 Llevando pescado",
 	}
-	h.vp_state.text = state_names.get(v.state, "❓ Estado %d" % v.state)
+	h.vp_state.text = UIStyle.plain(state_names.get(v.state, "Estado %d" % v.state))
 	
 	if v.needs.is_sick:
-		var sick_names: Dictionary = {"cold": "Resfriado 🤧", "food_poisoning": "Intoxicación 🤢", "plague": "Peste 💀", "rabies": "Rabia 🦠"}
-		h.vp_sick.text = "🩺 %s" % sick_names.get(v.needs.sickness_type, "Enfermo")
+		var sick_names: Dictionary = {"cold": "resfriado", "food_poisoning": "intoxicado", "plague": "con peste", "rabies": "con rabia"}
+		h.vp_sick.text = "Enfermo: %s" % sick_names.get(v.needs.sickness_type, "sin saber de qué")
 		h.vp_sick.visible = true
 	else:
 		h.vp_sick.visible = false
 	
 	h.vp_pregnant.visible = v.needs.is_pregnant
 	if v.needs.is_pregnant:
-		h.vp_pregnant.text = "🤰 Embarazada (%.0f días)" % v.needs.pregnancy_timer
+		h.vp_pregnant.text = "Embarazada · faltan %.0f días" % v.needs.pregnancy_timer
 	
 	var buffs: Array = v.needs.mood_buffs
 	while h.buffs_container.get_child_count() < buffs.size():
@@ -1140,7 +1249,7 @@ func refresh_villager_panel() -> void:
 			var buff_color: Color = Color(0.4, 0.9, 0.4) if is_positive else Color(0.9, 0.4, 0.4)
 			lbl.add_theme_color_override("font_color", buff_color)
 			var arrow: String = "▲" if is_positive else "▼"
-			lbl.text = "  %s %s%+.0f" % [arrow, buff.get("name", "?"), amt]
+			lbl.text = "  %s %s %+.0f" % [arrow, MoodLabels.label(String(buff.get("name", "?"))), amt]
 		else:
 			lbl.visible = false
 	
@@ -1153,7 +1262,7 @@ func refresh_villager_panel() -> void:
 			_add_villager_inv_row(key, v.inventory[key])
 	else:
 		var empty_lbl := Label.new()
-		empty_lbl.text = "  (manos vacías)"
+		empty_lbl.text = "Manos vacías."
 		empty_lbl.add_theme_font_size_override("font_size", 10)
 		empty_lbl.add_theme_color_override("font_color", Color(0.45, 0.42, 0.35))
 		h._inv_container.add_child(empty_lbl)
@@ -1215,6 +1324,7 @@ func show_construction_info(site) -> void:
 	h._selected_building = {}
 	h._panel_visible = true
 	h._villager_panel.visible = true
+	_set_family_visible(false)
 	
 	h._bars_container.visible = false
 	h.buffs_container.visible = false
@@ -1254,12 +1364,13 @@ func refresh_construction_info(site) -> void:
 			hint.text = "Máximo 3 constructores  |  0 = pausar"
 
 func _update_construction_texts(site) -> void:
+	_tidy_separators.call_deferred()
 	"""Actualizar textos de nombre, fase, recursos, trabajadores."""
 	var data: Dictionary = site.data
 	var state: String = site.construction_state
 	var max_builders: int = site.max_builders
 	
-	h.vp_name.text = "🏗️ %s (En construcción)" % data.get("name", site.type)
+	_set_header("%s (en obra)" % data.get("name", site.type), h.building_icon(site.type), "🏗️")
 	
 	var phase_text: String = ""
 	match state:
@@ -1268,8 +1379,9 @@ func _update_construction_texts(site) -> void:
 		_: phase_text = state
 	if max_builders == 0:
 		phase_text = "⏸️ Pausado"
-	h.vp_job.text = phase_text
+	_set_line(h.vp_job, phase_text, null)
 	h.vp_trait.text = ""
+	_hide_empty_lines()
 	
 	var status_parts: Array[String] = []
 	
@@ -1317,6 +1429,7 @@ func _update_construction_texts(site) -> void:
 	h.vp_state.text = "\n".join(status_parts)
 	h.vp_sick.visible = false
 	h.vp_pregnant.visible = false
+	_set_family_visible(false)
 
 func _build_construction_controls(site) -> void:
 	"""Crear botones +/- constructores (solo se llama una vez al seleccionar)."""
@@ -1416,12 +1529,14 @@ func show_generic_info(text: String) -> void:
 	h._selected_building = {}
 	h._panel_visible = true
 	h._villager_panel.visible = true
+	_set_family_visible(false)
 	h._bars_container.visible = false
 	h.buffs_container.visible = false
-	h.vp_name.text = ""
-	h.vp_job.text = ""
+	_set_header("", null, "")
+	_set_line(h.vp_job, "", null)
 	h.vp_state.text = ""
 	h.vp_trait.text = ""
+	_hide_empty_lines()
 	h.vp_sick.visible = false
 	h.vp_pregnant.visible = false
 	if is_instance_valid(h._inv_container):
@@ -1504,3 +1619,121 @@ func _on_gate_toggle(building) -> void:
 	
 	if h._selected_building != null:
 		show_building_info(h._selected_building)
+
+# ── Familia e historia del aldeano (Mourning, Chronicle) ───────────────────
+
+var _family_box: VBoxContainer = null
+var _family_lbl: Label = null
+var _history_btn: Button = null
+var _history_for: String = ""
+
+func _ensure_family_box() -> void:
+	if _family_box != null and is_instance_valid(_family_box): return
+	_family_box = VBoxContainer.new()
+	_family_box.add_theme_constant_override("separation", 2)
+	_family_lbl = Label.new()
+	_family_lbl.add_theme_font_size_override("font_size", 11)
+	_family_lbl.add_theme_color_override("font_color", Color(0.85, 0.8, 0.68))
+	_family_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_family_box.add_child(_family_lbl)
+	_history_btn = Button.new()
+	_history_btn.add_theme_font_size_override("font_size", 11)
+	_history_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_history_btn.pressed.connect(func():
+		if Chronicle.current and _history_for != "": Chronicle.current.toggle(_history_for))
+	_family_box.add_child(_history_btn)
+	h.vp_vbox.add_child(_family_box)
+	h.vp_vbox.move_child(_family_box, h.vp_trait.get_index() + 1)
+
+func _set_family_visible(on: bool) -> void:
+	if _family_box != null and is_instance_valid(_family_box):
+		_family_box.visible = on
+
+func _update_family(v) -> void:
+	_ensure_family_box()
+	_family_box.visible = true
+	var people: Array = []
+	var svc = h.get_node_or_null("/root/Services")
+	var vm = svc.villager_manager if svc else null
+	if vm:
+		for w in vm.villagers:
+			if is_instance_valid(w) and w.is_alive:
+				people.append({"name": w.villager_name, "mother": w.mother_name})
+	var fam := Mourning.family_of(v.villager_name, v.mother_name, people)
+	var lines: Array[String] = []
+	var mother_alive := false
+	for p in people:
+		if p.name == fam.mother: mother_alive = true
+	if fam.mother != "": lines.append("Madre: %s%s" % [fam.mother, "" if mother_alive else " †"])
+	elif Legacy.current and Legacy.current.heir_name == v.villager_name:
+		lines.append("Viene de la Salmar que cayó: huyó en el bote de los últimos")
+	else: lines.append("Llegó con el naufragio")
+	if not fam.children.is_empty(): lines.append("Hijos: %s" % ", ".join(fam.children))
+	if not fam.siblings.is_empty(): lines.append("Hermanos: %s" % ", ".join(fam.siblings))
+	var pareja := Bonds.partner_of(v.villager_name)
+	if pareja != "":
+		var viva := false
+		for p in people:
+			if p.name == pareja: viva = true
+		lines.append("Pareja: %s%s" % [pareja, "" if viva else " †"])
+	var peleas := Bonds.rivals_of(v.villager_name)
+	if not peleas.is_empty():
+		lines.append("Peleado con %s" % ", ".join(peleas))
+	if Mourning.refuses_militia(v):
+		lines.append("No quiere tomar las armas: vio morir a alguien de su familia")
+	_family_lbl.text = "\n".join(lines)
+	_history_for = v.villager_name
+	var n := 0
+	if Chronicle.current:
+		n = Chronicle.entries_of(Chronicle.current.entries, v.villager_name).size()
+	_history_btn.text = "Su historia en la Crónica (%d)" % n
+	_history_btn.disabled = n == 0
+
+
+# ── Pilotes contra la Crecida (FloodDefense) ───────────────────────────────
+
+func _add_stilts_button(building) -> void:
+	if building.stilts > 0.0:
+		var done := Label.new()
+		done.text = "🪵 Sobre pilotes (%.1f m)" % building.stilts
+		done.add_theme_font_size_override("font_size", 11)
+		done.add_theme_color_override("font_color", Color(0.75, 0.7, 0.55))
+		h._inv_container.add_child(done)
+		return
+	if not FloodDefense.can_have_stilts(building.type, building.data.get("is_coastal", false)): return
+	var tide = h.get_tree().get_first_node_in_group("tide_system")
+	if tide == null or not tide.has_method("building_floor"): return
+	var floor_h: float = tide.building_floor(building)
+	var next_high: float = tide.get_next_winter_high_level() + TideSystem.SAFE_MARGIN
+	if floor_h >= next_high: return     # el agua no llega: no hace falta
+	var wet_now: bool = floor_h < tide.get_high_tide_level()
+	var warn := Label.new()
+	warn.text = ("🌊 La pleamar ya lo moja: se le pudre la comida." if wet_now
+		else "🌊 La Crecida del próximo invierno lo va a alcanzar.")
+	warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	warn.add_theme_font_size_override("font_size", 11)
+	warn.add_theme_color_override("font_color", Color(0.55, 0.75, 0.95))
+	h._inv_container.add_child(warn)
+	var b := Button.new()
+	b.text = "🪵 Levantar sobre pilotes (+%.1f m · madera %d)" % [FloodDefense.STILT_HEIGHT, int(FloodDefense.stilt_cost().wood)]
+	b.custom_minimum_size = Vector2(0, 30)
+	b.add_theme_font_size_override("font_size", 11)
+	b.pressed.connect(_on_raise_stilts.bind(building))
+	h._inv_container.add_child(b)
+
+func _on_raise_stilts(building) -> void:
+	var gm = h.get_node_or_null("/root/GameManager3D")
+	if gm == null: return
+	if not gm.has_resources(FloodDefense.stilt_cost()):
+		gm.game_notification.emit("🪵 Hacen falta %d de madera para los pilotes." % int(FloodDefense.stilt_cost().wood), "warning")
+		return
+	for r in FloodDefense.stilt_cost():
+		gm.spend_resource(r, int(FloodDefense.stilt_cost()[r]))
+	building.stilts = FloodDefense.STILT_HEIGHT
+	StiltsVisual.apply(building)
+	gm.game_notification.emit("🪵 %s quedó sobre pilotes: %.1f m más alto para el mar." % [building.data.get("name", building.type), building.stilts], "success")
+	Chronicle.write("obra", "Se levantó %s sobre pilotes contra la Crecida." % String(building.data.get("name", building.type)).to_lower())
+	refresh_building_panel_if(building)
+
+func refresh_building_panel_if(building) -> void:
+	show_building_info(building)

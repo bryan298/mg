@@ -69,10 +69,13 @@ func get_state_enum() -> int:
 # ── Helpers disponibles para todos los estados ───────────────────────────
 
 func get_efficiency() -> float:
-	"""Eficiencia de trabajo (0.3 a 1.0) basada en necesidades del aldeano."""
-	if villager.needs and villager.needs.has_method("get_work_efficiency"):
-		return maxf(villager.needs.get_work_efficiency(), 0.3)
-	return 1.0
+	"""Eficiencia de trabajo: estado × oficio × herramientas (WorkEfficiency)."""
+	return WorkEfficiency.of(villager, _efficiency_skill())
+
+## Oficio con el que se mide la eficiencia de este estado (el del aldeano; la obra usa
+## "builder" porque construye cualquiera).
+func _efficiency_skill() -> String:
+	return villager.job
 
 func notify(msg: String, type: String = "info") -> void:
 	"""Envía una notificación al GameManager. Manejo seguro si _gm no existe."""
@@ -90,7 +93,7 @@ func walk_toward(delta: float, timer: float, timeout: float,
 	      func(): phase = Phase.NEXT_A,
 	      func(): phase = Phase.NEXT_B)
 	"""
-	villager._move_toward_target(delta, villager.BASE_SPEED * get_efficiency())
+	villager._move_toward_target(delta, villager.BASE_SPEED)
 	# Pausar timer si el aldeano está descansando en el lugar por agotamiento
 	if not villager._is_resting_in_place:
 		timer += delta

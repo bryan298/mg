@@ -82,10 +82,53 @@ func desirability_of(house) -> int:
 # ── Ciclo diario ───────────────────────────────────────────────────────────
 
 func _on_day_changed(_day: int) -> void:
+	_temple_blessing()
 	_update_houses()
 	_update_approval()
 	_heal_with_herbs()
 	_winter_forecast()
+	_tool_wear()
+
+## Templo de las mareas: mientras haya uno, la aldea anda un poco mejor de ánimo.
+const TEMPLE_MOOD: float = 3.0
+func _temple_blessing() -> void:
+	var bm = _bm()
+	var vm = _vm()
+	if bm == null or vm == null: return
+	var has := false
+	for b in bm.placed_buildings:
+		if b.active and b.type == "tide_temple": has = true; break
+	if not has: return
+	for v in vm.villagers:
+		if is_instance_valid(v) and v.is_alive:
+			v.needs.add_mood_buff("templo", TEMPLE_MOOD, 420.0)
+
+## Las herramientas se gastan: 1 por día cada 12 trabajadores que las usan
+## (WorkEfficiency). Sin herramientas se trabaja igual, pero un 25 % más lento.
+func _tool_wear() -> void:
+	var vm = _vm()
+	if _gm == null or vm == null or not "villagers" in vm: return
+	var users := 0
+	for v in vm.villagers:
+		if is_instance_valid(v) and v.is_alive and WorkEfficiency.uses_tools(v.job):
+			users += 1
+	var wear := WorkEfficiency.daily_wear(users)
+	# Saber «Temple de sal»: duran el doble (la fracción se tira a la suerte, si no
+	# con pocos trabajadores el desgaste de 1 por día no cambiaría nunca)
+	var m := Saberes.tool_wear_mult()
+	if m < 1.0:
+		var exact := float(wear) * m
+		wear = int(exact) + (1 if randf() < exact - floor(exact) else 0)
+	if wear <= 0: return
+	_gm.recalc_resources()
+	var have: int = int(_gm.resources.get("tools", 0))
+	if have <= 0: return
+	var used := mini(wear, have)
+	_gm.spend_resource("tools", used)
+	if have - used <= 0:
+		_gm.game_notification.emit("🔨 Se gastaron las últimas herramientas: se trabaja un 25 % más lento. La herrería las hace con lingotes de hierro y carbón.", "warning")
+	elif have - used <= used * 3:
+		_gm.game_notification.emit("🔨 Quedan %d herramientas (se gastan %d por día)." % [have - used, used], "info")
 
 ## Avisa en otoño e invierno si la comida guardada no alcanza (ver WinterForecast).
 func _winter_forecast() -> void:
@@ -112,6 +155,8 @@ func _update_houses() -> void:
 				v.needs.happiness = clampf(v.needs.happiness + des * 0.6, 0.0, 100.0)
 		var up: Dictionary = UPGRADE.get(b.type, {})
 		if up.is_empty() or des < int(up.min_des): continue
+		# La casa de madera llega con la Aldea; la de piedra, con el Pueblo (SettlementTiers)
+		if not SettlementTiers.can_build(str(up.to)): continue
 		_try_upgrade(bm, b, str(up.to))
 
 func _try_upgrade(bm, b, new_type: String) -> void:
@@ -140,6 +185,7 @@ func _try_upgrade(bm, b, new_type: String) -> void:
 		vis.rotation.y = rot
 		if parent: parent.add_child(vis)
 		b.node = vis
+		StiltsVisual.apply(b)   # si estaba sobre pilotes, el modelo nuevo también
 	house_upgraded.emit(b, new_type)
 	_gm.game_notification.emit("🏡 Los vecinos mejoraron su %s: ahora es %s." % [old_name, new_data.get("name", new_type)], "success")
 
@@ -158,7 +204,7 @@ func _update_approval() -> void:
 		low_approval_days += 1
 	else:
 		low_approval_days = 0
-	if approval >= APPROVAL_ARRIVAL and _free_housing() >= 2 and _rng.randf() < ARRIVAL_CHANCE:
+	if approval >= APPROVAL_ARRIVAL and _free_housing() >= 2 and _rng.randf() < ARRIVAL_CHANCE * SettlementTiers.arrival_mult():
 		_arrival()
 	elif low_approval_days >= 3 and n > 3:
 		low_approval_days = 0

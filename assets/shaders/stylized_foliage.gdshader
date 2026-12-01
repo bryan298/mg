@@ -28,6 +28,11 @@ uniform float desaturate : hint_range(0.0, 1.0) = 0.22;
 uniform float canopy_ao : hint_range(0.0, 1.0) = 0.38;   // oscurecimiento en la base
 uniform float canopy_height = 4.5;                        // altura local donde termina la AO
 uniform float tree_variation : hint_range(0.0, 0.4) = 0.14;
+// Salmar: cerca de la cámara el árbol se vuelve trama y deja ver lo de atrás (como
+// en Manor Lords). Si no, de cerca y en el bosque la cámara quedaba entre las copas.
+uniform float near_fade_start = 3.0;
+uniform float near_fade_end = 6.5;
+uniform float tree_height = 9.0;     // el tronco va del origen a esta altura
 
 varying float v_local_y;
 varying vec3 v_origin;
@@ -58,6 +63,24 @@ float rand(vec2 co){
 }
 
 void fragment() {
+	// Trama cerca de la cámara (en la pasada de sombras la "cámara" es la luz, que
+	// está lejos: las sombras no cambian)
+	// El árbol entero se desvanece parejo según qué tan cerca está su tronco de la
+	// cámara (no punto por punto: eso se veía como estática), con una trama Bayer
+	// ordenada a resolución completa, que se lee como transparencia.
+	vec3 base = v_origin;
+	vec3 top = v_origin + vec3(0.0, tree_height, 0.0);
+	vec3 cam = CAMERA_POSITION_WORLD;
+	float tseg = clamp(dot(cam - base, top - base) / dot(top - base, top - base), 0.0, 1.0);
+	float d_tree = distance(cam, mix(base, top, tseg));
+	float near_fade = 1.0 - smoothstep(near_fade_start, near_fade_end, d_tree);
+	if (near_fade > 0.0) {
+		int bx = int(mod(FRAGCOORD.x, 4.0));
+		int by = int(mod(FRAGCOORD.y, 4.0));
+		int bayer[16] = int[](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+		float thr = (float(bayer[by * 4 + bx]) + 0.5) / 16.0;
+		if (near_fade > thr) discard;
+	}
 	// DITHER FADE OUT PARA INVIERNO
 	// Compara el factor de caída con ruido basado en los píxeles de la pantalla
 	if (leaf_fall_factor > 0.0) {

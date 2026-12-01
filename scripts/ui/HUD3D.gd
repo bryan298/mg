@@ -4,6 +4,7 @@ const _SelectionMgrClass = preload("res://scripts/ui/SelectionManager.gd")
 var _cinzel_font = preload("res://assets/fonts/Cinzel.ttf")
 
 const STAT_ICON_DIR := "res://assets/ui/icons/stats/"
+const BAR_W := 116.0                        ## ancho útil del relleno de las barras de necesidades
 var _stat_icons: Dictionary = {}
 var _gender_icons: Dictionary = {}
 
@@ -58,6 +59,8 @@ var _build_descriptions: Dictionary = {
 	"well": "Pozo de agua. Los aldeanos beben aquí para saciar su sed.",
 	"herbalist": "Curandera. Prepara hierbas con bayas; cada enfermo gasta 1 por día y se cura más rápido.",
 	"latrine": "Letrina. Cada casa necesita una a menos de 30 m o sus habitantes pueden enfermar de disentería.",
+	"kitchen": "Cocina comunal. Hace guiso con verdura y carne o pescado, y leña para el fuego: la comida que más llena y más alegra. Comer variado sube el ánimo.",
+	"fisher_hut": "Cabaña de pescador junto al agua. Pesca con caña en la orilla: más en verano, la mitad en invierno. El pescado fresco dura pocos días: el ahumadero lo convierte en ahumado, que dura dos meses.",
 	"saltworks": "Salinas en la costa. Hierven agua de mar con leña: sal para conservar la comida y, a veces, un cristal de sal-de-luz.",
 	"storehouse": "Almacén central. Guarda madera y piedra extra.",
 	"granary": "Granero. Almacena comida para los aldeanos.",
@@ -74,6 +77,8 @@ var _build_descriptions: Dictionary = {
 	"hunter_hut": "Cabaña del Cazador. Caza ciervos para obtener carne cruda y pieles. Máx 1 cazador.",
 	"barracks": "Cuartel militar. Permite reclutar hasta 6 milicianos.",
 	"watchtower": "Torre de vigilancia. Detección 25u. Activa guardia nocturna.",
+	"tide_temple": "Templo de las mareas: hito para que Salmar sea un Pueblo. Mientras esté en pie, la aldea anda de mejor ánimo (+3).",
+	"dike": "Dique de piedra contra la Crecida: va en la orilla y protege lo que está a menos de 24 m (1,5 m más alto para el mar).",
 	"palisade": "Empalizada defensiva (80 HP). Los bandidos deben destruirla.",
 	"palisade_gate": "Puerta de empalizada (60 HP). Se abre/cierra automáticamente con la alarma.",
 	"road": "Camino de madera. Marca inicio y fin. Costo según distancia.",
@@ -111,10 +116,8 @@ var _hovered_site = null
 var _hover_highlight: MeshInstance3D = null
 var _hover_timer: float = 0.0
 
-var _card_style_normal: StyleBoxFlat = null
-var _build_btn_style: StyleBoxFlat = null
-var _build_btn_hover_style: StyleBoxFlat = null
-var _card_style_hover: StyleBoxFlat = null
+var _card_style_normal: StyleBox = null
+var _card_style_hover: StyleBox = null
 
 var _pause_helper: HUDPauseMenu = null
 var _notif_helper: HUDNotifications = null
@@ -132,16 +135,17 @@ func _ready() -> void:
 	
 	_load_stat_icons()
 	
-	_build_bar("health", "Salud", Color(0.9, 0.2, 0.2), Color(0.3, 0.1, 0.1))
-	_build_bar("energy", "Energía", Color(0.2, 0.7, 0.9), Color(0.1, 0.15, 0.25))
-	_build_bar("hunger", "Hambre", Color(0.8, 0.5, 0.2), Color(0.2, 0.15, 0.05))
-	_build_bar("thirst", "Sed", Color(0.1, 0.5, 0.8), Color(0.05, 0.15, 0.3))
-	_build_bar("happiness", "Felicidad", Color(0.9, 0.8, 0.2), Color(0.25, 0.2, 0.05))
-	_build_bar("warmth", "Calor", Color(0.9, 0.4, 0.1), Color(0.25, 0.1, 0.05))
+	_build_bar("health", "Salud", Color(0.70, 0.20, 0.15), Color(0.3, 0.1, 0.1))
+	_build_bar("energy", "Energía", Color(0.42, 0.58, 0.70), Color(0.1, 0.15, 0.25))
+	_build_bar("hunger", "Comida", Color(0.76, 0.54, 0.24), Color(0.2, 0.15, 0.05))
+	_build_bar("thirst", "Agua", Color(0.22, 0.48, 0.72), Color(0.05, 0.15, 0.3))
+	_build_bar("happiness", "Felicidad", Color(0.78, 0.66, 0.26), Color(0.25, 0.2, 0.05))
+	_build_bar("warmth", "Calor", Color(0.82, 0.44, 0.16), Color(0.25, 0.1, 0.05))
 	
 	_build_speed_buttons()
 	
 	_build_construction_buttons()
+	_apply_painted_resource_icons()
 	
 	_build_combat_panel()
 	
@@ -149,22 +153,7 @@ func _ready() -> void:
 	_close_btn.text = "Cerrar"
 	_close_btn.custom_minimum_size = Vector2(0, 30)
 	_close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var close_style := StyleBoxFlat.new()
-	close_style.bg_color = Color(0.08, 0.07, 0.05, 0.9)
-	close_style.set_corner_radius_all(6)
-	close_style.set_border_width_all(1)
-	close_style.border_color = Color(0.45, 0.38, 0.18, 0.6)
-	close_style.content_margin_left = 8
-	close_style.content_margin_right = 8
-	close_style.content_margin_top = 4
-	close_style.content_margin_bottom = 4
-	_close_btn.add_theme_stylebox_override("normal", close_style)
-	var close_hover := close_style.duplicate()
-	close_hover.bg_color = Color(0.15, 0.12, 0.06, 0.95)
-	close_hover.border_color = Color(0.75, 0.60, 0.22, 0.8)
-	_close_btn.add_theme_stylebox_override("hover", close_hover)
-	_close_btn.add_theme_color_override("font_color", Color(0.70, 0.65, 0.48))
-	_close_btn.add_theme_color_override("font_hover_color", Color(0.95, 0.85, 0.50))
+	UIStyle.style_button(_close_btn)
 	
 	await get_tree().process_frame
 	_svc = get_node_or_null("/root/Services")
@@ -196,28 +185,10 @@ func _ready() -> void:
 		arrows.name = "BanditArrows"
 		add_child(arrows)
 	
-	var _ui = get_node_or_null("/root/UITheme")
-	if _ui:
-		_card_style_normal = _ui.panel_normal
-		_card_style_hover = _ui.panel_hover
-	else:
-		_card_style_normal = StyleBoxFlat.new()
-		_card_style_normal.bg_color = Color(0.10, 0.09, 0.07, 0.85)
-		_card_style_normal.set_corner_radius_all(8)
-		_card_style_normal.set_border_width_all(2)
-		_card_style_normal.border_color = Color(0.45, 0.38, 0.18, 0.6)
-		_card_style_normal.shadow_color = Color(0, 0, 0, 0.4)
-		_card_style_normal.shadow_size = 4
-		_card_style_normal.shadow_offset = Vector2(0, 2)
-		
-		_card_style_hover = StyleBoxFlat.new()
-		_card_style_hover.bg_color = Color(0.18, 0.15, 0.08, 0.95)
-		_card_style_hover.set_corner_radius_all(8)
-		_card_style_hover.set_border_width_all(2)
-		_card_style_hover.border_color = Color(0.85, 0.70, 0.25, 0.9)
-		_card_style_hover.shadow_color = Color(0.6, 0.45, 0.1, 0.3)
-		_card_style_hover.shadow_size = 8
-		_card_style_hover.shadow_offset = Vector2(0, 0)
+	# Madera y bronce (UIStyle): tarjetas del menú de construcción
+	_card_style_normal = UIStyle.section_box(2)
+	_card_style_hover = UIStyle.wood_button("hover")
+	_apply_wood_theme()
 	
 	var el = _svc.event_log if _svc else get_node_or_null("/root/EventLog")
 	if el:
@@ -277,31 +248,96 @@ func _build_speed_buttons() -> void:
 	
 	var lord_btn := Button.new()
 	lord_btn.text = "👁️"
-	lord_btn.tooltip_text = "Modo Lord — Camina por tu aldea"
+	lord_btn.tooltip_text = "Caminar por la aldea en primera persona"
 	lord_btn.custom_minimum_size = Vector2(36, 28)
 	lord_btn.add_theme_font_size_override("font_size", 14)
 	lord_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	
-	var lord_style := StyleBoxFlat.new()
-	lord_style.bg_color = Color(0.06, 0.10, 0.15, 0.85)
-	lord_style.set_corner_radius_all(4)
-	lord_style.set_border_width_all(1)
-	lord_style.border_color = Color(0.25, 0.45, 0.60, 0.5)
-	lord_style.content_margin_left = 5
-	lord_style.content_margin_right = 5
-	lord_style.content_margin_top = 2
-	lord_style.content_margin_bottom = 2
-	lord_btn.add_theme_stylebox_override("normal", lord_style)
-	lord_btn.add_theme_color_override("font_color", Color(0.50, 0.75, 0.90))
-	
-	var lord_hover := lord_style.duplicate()
-	lord_hover.bg_color = Color(0.10, 0.18, 0.25, 0.95)
-	lord_hover.border_color = Color(0.40, 0.70, 0.90, 0.8)
-	lord_btn.add_theme_stylebox_override("hover", lord_hover)
-	lord_btn.add_theme_color_override("font_hover_color", Color(0.70, 0.92, 1.0))
+	# Igual que los botones de velocidad (era el único azul de la barra).
+	if not _speed_buttons.is_empty():
+		for st in ["normal", "hover", "pressed"]:
+			lord_btn.add_theme_stylebox_override(st, _speed_buttons[0].get_theme_stylebox(st))
+	lord_btn.add_theme_color_override("font_color", Color(0.90, 0.80, 0.58))
+	lord_btn.add_theme_color_override("font_hover_color", Color(1.0, 0.92, 0.70))
 	
 	lord_btn.pressed.connect(_on_lord_mode_pressed)
 	_speed_hbox.add_child(lord_btn)
+
+## Paneles de madera con bronce (estilo Farthest Frontier / Manor Lords). Antes eran
+## rectángulos azul marino con borde dorado finito, cada uno con su StyleBoxFlat.
+var _homeless_icon: TextureRect = null
+var _homeless_lbl: Label = null
+func _update_homeless_badge(n: int) -> void:
+	if _homeless_icon == null:
+		var row := get_node_or_null("TopBar/MainHBox/PopSection/PopHBox/PopVBox/PopIconRow")
+		if row == null: return
+		_homeless_icon = TextureRect.new()
+		var hp := "res://assets/ui/hud/icon_homeless.png"
+		if ResourceLoader.exists(hp): _homeless_icon.texture = load(hp)
+		_homeless_icon.custom_minimum_size = Vector2(20, 20)
+		_homeless_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_homeless_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_homeless_icon.tooltip_text = "Sin hogar: duermen a la intemperie"
+		_homeless_lbl = Label.new()
+		_homeless_lbl.add_theme_color_override("font_color", Color(1.0, 0.6, 0.3))
+		_homeless_lbl.add_theme_font_size_override("font_size", _lbl_population.get_theme_font_size("font_size"))
+		var f = _lbl_population.get_theme_font("font")
+		if f: _homeless_lbl.add_theme_font_override("font", f)
+		row.add_child(_homeless_icon)
+		row.add_child(_homeless_lbl)
+	_homeless_icon.visible = n > 0
+	_homeless_lbl.visible = n > 0
+	_homeless_lbl.text = str(n)
+
+func _apply_wood_theme() -> void:
+	# Panel lateral: rayas de bronce en vez de las grises de Godot, y las líneas de
+	# rasgo/descripción en un tono de pergamino (eran celestes: no van con la madera).
+	var vpbox := get_node_or_null("VillagerPanel/VPScroll/VPVBox")
+	if vpbox:
+		for c in vpbox.get_children():
+			if c is HSeparator:
+				var line := StyleBoxLine.new()
+				line.color = Color(0.62, 0.46, 0.24, 0.55)
+				line.thickness = 1
+				(c as HSeparator).add_theme_stylebox_override("separator", line)
+		var tl := vpbox.get_node_or_null("TraitLabel") as Label
+		if tl: tl.add_theme_color_override("font_color", Color(0.82, 0.74, 0.56))
+	var vps := get_node_or_null("VillagerPanel/VPScroll") as ScrollContainer
+	if vps: UIStyle.style_scroll(vps)
+	var top := get_node_or_null("TopBar") as PanelContainer
+	if top:
+		top.add_theme_stylebox_override("panel", UIStyle.beam())
+		var mh := top.get_node_or_null("MainHBox")
+		if mh:
+			for c in mh.get_children():
+				if c is PanelContainer:
+					(c as PanelContainer).add_theme_stylebox_override("panel", UIStyle.section_box(2))
+	var vp := get_node_or_null("VillagerPanel") as PanelContainer
+	if vp: vp.add_theme_stylebox_override("panel", UIStyle.wood_panel(2))
+	# La barra de construcción es baja: con el relleno de un panel se salía de la pantalla
+	var bp := get_node_or_null("BuildPanel") as PanelContainer
+	if bp: bp.add_theme_stylebox_override("panel", UIStyle.wood_panel(-10))
+	if _category_tray: _category_tray.add_theme_stylebox_override("panel", UIStyle.wood_panel(0))
+	if _build_tooltip: _build_tooltip.add_theme_stylebox_override("panel", UIStyle.wood_panel(0))
+	if _combat_panel: _combat_panel.add_theme_stylebox_override("panel", UIStyle.wood_panel(0))
+
+## Barra de arriba con los íconos pintados de los recursos (los mismos de los inventarios).
+func _apply_painted_resource_icons() -> void:
+	# Íconos de estado más grandes (a 20 px el dibujo quedaba en 14 y no se leía) y
+	# las columnas un poco más juntas para que la barra no se desborde.
+	for path in ["PopSection/PopHBox/PopVBox/PopIconRow/PopIcon", "PopSection/PopHBox/HousesVBox/HousesIconRow/HousesIcon",
+			"PopSection/PopHBox/MoraleVBox/MoraleIconRow/MoraleIcon", "PopSection/PopHBox/DefenseVBox/DefenseIconRow/DefenseIcon",
+			"TimeSection/TimeVBox/SeasonRow/SeasonIcon", "TimeSection/TimeVBox/TimeRow/ClockIcon"]:
+		var ic := get_node_or_null("TopBar/MainHBox/" + path) as TextureRect
+		if ic: ic.custom_minimum_size = Vector2(24, 24)
+	var pop_hbox := get_node_or_null("TopBar/MainHBox/PopSection/PopHBox") as HBoxContainer
+	if pop_hbox: pop_hbox.add_theme_constant_override("separation", 8)
+	for pair in [["WoodVBox/WoodIconRow/WoodIcon", "wood"], ["StoneVBox/StoneIconRow/StoneIcon", "stone"], ["FoodVBox/FoodIconRow/FoodIcon", "food"]]:
+		var tr := get_node_or_null("TopBar/MainHBox/ResourceSection/ResHBox/" + pair[0]) as TextureRect
+		var tex: Texture2D = HUDPanelHelper._get_icon(pair[1])
+		if tr and tex:
+			tr.texture = tex
+			tr.custom_minimum_size = Vector2(22, 22)
 
 func _build_construction_buttons() -> void:
 	"""Menú de construcción estilo Manor Lords con categorías."""
@@ -309,20 +345,29 @@ func _build_construction_buttons() -> void:
 	var BD = preload("res://scripts/buildings/BuildingData3D.gd")
 	
 	var categories: Array = [
-		{"id": "housing", "icon": "🏠", "name": "Vivienda", "types": ["hut", "house", "stone_house", "latrine", "herbalist"]},
-		{"id": "resources", "icon": "⛏️", "name": "Recursos", "types": ["lumberjack", "miner_hut", "forager", "hunter_hut", "well"]},
+		{"id": "housing", "icon": "🏠", "name": "Vivienda", "types": ["hut", "house", "stone_house", "latrine", "herbalist", "tide_temple"]},
+		{"id": "resources", "icon": "⛏️", "name": "Recursos", "types": ["lumberjack", "miner_hut", "forager", "hunter_hut", "fisher_hut", "well"]},
 		{"id": "storage", "icon": "📦", "name": "Almacén", "types": ["storehouse", "granary"]},
-		{"id": "production", "icon": "🌾", "name": "Producción", "types": ["farm", "sawmill", "charcoal_kiln", "smokehouse", "mill", "bakery", "smelter", "blacksmith", "tannery", "saltworks"]},
-		{"id": "defense", "icon": "⚔️", "name": "Defensa", "types": ["barracks", "watchtower", "palisade", "palisade_gate"]},
+		{"id": "production", "icon": "🌾", "name": "Producción", "types": ["farm", "sawmill", "charcoal_kiln", "smokehouse", "kitchen", "mill", "bakery", "smelter", "blacksmith", "tannery", "saltworks"]},
+		{"id": "defense", "icon": "⚔️", "name": "Defensa", "types": ["barracks", "watchtower", "palisade", "palisade_gate", "dike"]},
 		{"id": "infra", "icon": "🛤️", "name": "Vías", "types": ["road"]},
 		{"id": "naval", "icon": "⚓", "name": "Naval", "types": ["dock"]},
 	]
 	
+	# Íconos pintados (tools/blender/salmar_iconos.py): cada categoría con un edificio suyo
+	var cat_art := {"housing": "house", "resources": "cat_resources", "storage": "cat_storage",
+		"production": "mill", "defense": "cat_defense", "infra": "road", "naval": "cat_naval"}
 	for cat in categories:
 		var btn := Button.new()
-		btn.text = cat["icon"]
+		var art: Texture2D = building_icon(String(cat_art.get(cat["id"], "")))
+		if art:
+			btn.icon = art
+			btn.expand_icon = true
+			btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		else:
+			btn.text = cat["icon"]
 		btn.tooltip_text = cat["name"]
-		btn.custom_minimum_size = Vector2(50, 50)
+		btn.custom_minimum_size = Vector2(54, 54)
 		btn.add_theme_font_size_override("font_size", 22)
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		
@@ -458,11 +503,21 @@ func _on_category_pressed(cat_id: String, types: Array) -> void:
 		vbox.add_theme_constant_override("separation", 2)
 		card.add_child(vbox)
 		
-		var icon_lbl := Label.new()
-		icon_lbl.text = data.get("icon", "🏠")
-		icon_lbl.add_theme_font_size_override("font_size", 28)
-		icon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vbox.add_child(icon_lbl)
+		var art: Texture2D = building_icon(btype)
+		if art:
+			var tr := TextureRect.new()
+			tr.texture = art
+			tr.custom_minimum_size = Vector2(56, 56)
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			vbox.add_child(tr)
+		else:
+			var icon_lbl := Label.new()
+			icon_lbl.text = data.get("icon", "🏠")
+			icon_lbl.add_theme_font_size_override("font_size", 28)
+			icon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			vbox.add_child(icon_lbl)
 		
 		var name_lbl := Label.new()
 		name_lbl.text = data.get("name", btype)
@@ -485,12 +540,25 @@ func _on_category_pressed(cat_id: String, types: Array) -> void:
 			cost_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			vbox.add_child(cost_lbl)
 		
+		# Nivel del asentamiento (SettlementTiers): bloqueado se ve apagado con el nivel
+		var locked: bool = not SettlementTiers.can_build(btype)
+		if locked:
+			card.modulate = Color(1, 1, 1, 0.5)
+			var lock_lbl := Label.new()
+			lock_lbl.text = "🔒 %s" % SettlementTiers.tier_name(SettlementTiers.tier_of_building(btype))
+			lock_lbl.add_theme_font_size_override("font_size", 8)
+			lock_lbl.add_theme_color_override("font_color", Color(0.95, 0.66, 0.23))
+			lock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			vbox.add_child(lock_lbl)
 		var click_btn := Button.new()
 		click_btn.flat = true
 		click_btn.anchors_preset = Control.PRESET_FULL_RECT
 		click_btn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		click_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		click_btn.pressed.connect(_on_build_pressed.bind(btype))
+		if locked:
+			click_btn.pressed.connect(_on_locked_build.bind(btype))
+		else:
+			click_btn.pressed.connect(_on_build_pressed.bind(btype))
 		click_btn.mouse_entered.connect(_on_build_hover.bind(btype, card))
 		click_btn.mouse_exited.connect(_on_build_unhover.bind(card))
 		card.add_child(click_btn)
@@ -503,6 +571,21 @@ func _on_category_pressed(cat_id: String, types: Array) -> void:
 ## La bandeja toma el tamaño REAL de sus tarjetas (los nombres largos y los costos las
 ## agrandan: con 74 px supuestos se encimaba sobre la barra de categorías) y se apoya
 ## justo encima de la barra.
+## Medallón pintado del edificio (assets/ui/buildings/<tipo>.png), o null si no hay.
+static var _icon_cache: Dictionary = {}
+static func building_icon(btype: String) -> Texture2D:
+	if btype == "": return null
+	if _icon_cache.has(btype): return _icon_cache[btype]
+	var path := "res://assets/ui/buildings/%s.png" % btype
+	var tex: Texture2D = load(path) if ResourceLoader.exists(path) else null
+	_icon_cache[btype] = tex
+	return tex
+
+func _on_locked_build(btype: String) -> void:
+	var t: int = SettlementTiers.tier_of_building(btype)
+	var name: String = String(BuildingData3D.get_building(btype).get("name", btype))
+	if _gm: _gm.game_notification.emit("🔒 %s se construye desde que Salmar sea %s. Pasá el mouse por el nombre de arriba para ver qué falta." % [name, SettlementTiers.tier_name(t).to_lower()], "warning")
+
 func _fit_category_tray() -> void:
 	if _category_tray == null or not _category_tray.visible: return
 	var sz: Vector2 = _category_tray.get_combined_minimum_size()
@@ -517,82 +600,61 @@ func _build_combat_panel() -> void:
 	_combat_panel.name = "CombatPanel"
 	_combat_panel.anchors_preset = Control.PRESET_TOP_LEFT
 	_combat_panel.offset_left = 10
-	_combat_panel.offset_top = 64
-	_combat_panel.offset_right = 220
-	_combat_panel.offset_bottom = 260
+	_combat_panel.offset_top = 88          ## debajo de la barra de arriba (a 64 quedaba tapado)
+	_combat_panel.offset_right = 250
+	_combat_panel.offset_bottom = 300
 	
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.04, 0.02, 0.88)
-	style.set_corner_radius_all(10)
-	style.set_border_width_all(2)
-	style.border_color = Color(0.65, 0.45, 0.15, 0.7)
-	style.shadow_color = Color(0, 0, 0, 0.5)
-	style.shadow_size = 6
-	style.shadow_offset = Vector2(0, 3)
-	style.content_margin_left = 10
-	style.content_margin_right = 10
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
-	_combat_panel.add_theme_stylebox_override("panel", style)
+	_combat_panel.add_theme_stylebox_override("panel", UIStyle.wood_panel(0))
 	
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 4)
 	_combat_panel.add_child(vbox)
 	
-	var title := Label.new()
-	title.text = "⚔️ DEFENSA"
-	title.add_theme_font_size_override("font_size", 14)
-	title.add_theme_color_override("font_color", Color(0.95, 0.80, 0.35))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(title)
-	
-	var sep := HSeparator.new()
-	sep.add_theme_color_override("separator", Color(0.5, 0.4, 0.2, 0.5))
-	vbox.add_child(sep)
+	vbox.add_child(UIStyle.title("Defensa", 16))
+	vbox.add_child(UIStyle.rule(0.5))
 	
 	_combat_alarm_lbl = Label.new()
-	_combat_alarm_lbl.text = "🔕 Sin alarma"
+	_combat_alarm_lbl.text = "Sin alarma"
 	_combat_alarm_lbl.add_theme_font_size_override("font_size", 12)
 	_combat_alarm_lbl.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
 	vbox.add_child(_combat_alarm_lbl)
 	
 	_combat_militia_lbl = Label.new()
-	_combat_militia_lbl.text = "🛡️ Milicia: 0/0"
+	_combat_militia_lbl.text = "Milicia: 0 de 0"
 	_combat_militia_lbl.add_theme_font_size_override("font_size", 11)
 	_combat_militia_lbl.add_theme_color_override("font_color", Color(0.5, 0.8, 0.5))
 	vbox.add_child(_combat_militia_lbl)
 	
 	_combat_bandits_lbl = Label.new()
-	_combat_bandits_lbl.text = "🏴 Bandidos: 0"
+	_combat_bandits_lbl.text = "Saqueadores: 0"
 	_combat_bandits_lbl.add_theme_font_size_override("font_size", 11)
 	_combat_bandits_lbl.add_theme_color_override("font_color", Color(0.8, 0.5, 0.4))
 	vbox.add_child(_combat_bandits_lbl)
 	
 	_combat_wave_lbl = Label.new()
-	_combat_wave_lbl.text = "📊 Oleada: 0"
+	_combat_wave_lbl.text = "Oleada 0"
 	_combat_wave_lbl.add_theme_font_size_override("font_size", 11)
 	_combat_wave_lbl.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
 	vbox.add_child(_combat_wave_lbl)
 	
-	var sep2 := HSeparator.new()
-	sep2.add_theme_color_override("separator", Color(0.5, 0.4, 0.2, 0.3))
-	vbox.add_child(sep2)
+	vbox.add_child(UIStyle.rule(0.4))
 	
 	_combat_alarm_btn = Button.new()
-	_combat_alarm_btn.text = "🔔 Alarma Manual [B]"
+	_combat_alarm_btn.text = "Tocar la alarma  ·  B"
 	_combat_alarm_btn.add_theme_font_size_override("font_size", 10)
-	var btn_style := StyleBoxFlat.new()
-	btn_style.bg_color = Color(0.15, 0.12, 0.05, 0.9)
-	btn_style.set_corner_radius_all(6)
-	btn_style.set_border_width_all(1)
-	btn_style.border_color = Color(0.6, 0.5, 0.2, 0.5)
-	btn_style.content_margin_left = 6
-	btn_style.content_margin_right = 6
-	btn_style.content_margin_top = 4
-	btn_style.content_margin_bottom = 4
-	_combat_alarm_btn.add_theme_stylebox_override("normal", btn_style)
+	UIStyle.style_button(_combat_alarm_btn)
+	_combat_alarm_btn.custom_minimum_size.y = 28
 	_combat_alarm_btn.pressed.connect(_on_alarm_btn_pressed)
 	vbox.add_child(_combat_alarm_btn)
+	
+	var banner_btn := Button.new()
+	banner_btn.text = "Estandarte de reunión  ·  G"
+	banner_btn.tooltip_text = "Clavalo donde tiene que formar la milicia. Clic derecho cancela."
+	banner_btn.add_theme_font_size_override("font_size", 10)
+	UIStyle.style_button(banner_btn)
+	banner_btn.custom_minimum_size.y = 28
+	banner_btn.pressed.connect(_toggle_banner_placing)
+	vbox.add_child(banner_btn)
 	
 	add_child(_combat_panel)
 	_combat_panel.visible = false
@@ -615,35 +677,45 @@ func _refresh_combat_panel(_delta: float) -> void:
 	if is_alarm:
 		_alarm_flash_timer += _delta
 		var alpha: float = 0.7 + sin(_alarm_flash_timer * 6.0) * 0.3
-		_combat_alarm_lbl.text = "🔔 ¡¡ALARMA ACTIVA!!"
+		_combat_alarm_lbl.text = "¡Alarma! Todos al refugio"
 		_combat_alarm_lbl.add_theme_color_override("font_color", Color(1, 0.3, 0.2, alpha))
-		_combat_alarm_btn.text = "🔕 Desactivar Alarma [B]"
+		_combat_alarm_btn.text = "Levantar la alarma  ·  B"
 	else:
 		_alarm_flash_timer = 0.0
-		_combat_alarm_lbl.text = "🔕 Sin alarma"
+		_combat_alarm_lbl.text = "Sin alarma"
 		_combat_alarm_lbl.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
-		_combat_alarm_btn.text = "🔔 Alarma Manual [B]"
+		_combat_alarm_btn.text = "Tocar la alarma  ·  B"
 	
 	var militia_count: int = 0
 	var militia_slots: int = 0
 	if alarm:
 		militia_count = alarm.get_militia_count()
 		militia_slots = alarm.get_militia_slots()
-	_combat_militia_lbl.text = "🛡️ Milicia: %d/%d" % [militia_count, militia_slots]
+	_combat_militia_lbl.text = "Milicia: %d de %d" % [militia_count, militia_slots]
+	var army := Army.current
+	if army and not army.companies.is_empty():
+		# Con compañías, el tope es el del ejército (panel J), no los lugares del cuartel.
+		_combat_militia_lbl.text = "En armas: %d de %d  ·  J" % [militia_count, army.soldiers_of(false) + army.soldiers_of(true)]
 	if militia_count > 0:
 		_combat_militia_lbl.add_theme_color_override("font_color", Color(0.4, 0.9, 0.4))
 	else:
 		_combat_militia_lbl.add_theme_color_override("font_color", Color(0.5, 0.7, 0.5))
 	
 	var bandit_count: int = bdm.get_bandit_count() if bdm else 0
-	_combat_bandits_lbl.text = "🏴 Bandidos: %d" % bandit_count
+	_combat_bandits_lbl.text = "Saqueadores: %d" % bandit_count
 	if bandit_count > 0:
 		_combat_bandits_lbl.add_theme_color_override("font_color", Color(1.0, 0.4, 0.3))
 	else:
 		_combat_bandits_lbl.add_theme_color_override("font_color", Color(0.5, 0.5, 0.5))
 	
 	var wave: int = bdm.wave_count if bdm else 0
-	_combat_wave_lbl.text = "📊 Oleada: %d" % wave
+	_combat_wave_lbl.text = "Oleada %d" % wave
+
+func _toggle_banner_placing() -> void:
+	var rb = RallyBanner.current
+	if rb == null: return
+	if rb.placing: rb.cancel_placing()
+	else: rb.start_placing()
 
 func _on_alarm_btn_pressed() -> void:
 	var alarm = get_node_or_null("/root/Main/AlarmSystem")
@@ -668,44 +740,66 @@ func _on_build_hover(btype: String, card: PanelContainer) -> void:
 	for child in _tooltip_cost_hbox.get_children():
 		child.queue_free()
 	
+	# Costos con los íconos pintados; en rojo lo que no alcanza (antes el cartel no
+	# decía si se podía pagar: se sabía recién al intentar colocarlo).
 	var cost: Dictionary = data.get("cost", {})
 	if cost.is_empty() and btype == "road":
 		var dyn_lbl := Label.new()
-		dyn_lbl.text = "🪵 Costo según distancia (0.5/m)"
+		dyn_lbl.text = "Madera según el largo (0,5 por metro)"
 		dyn_lbl.add_theme_font_size_override("font_size", 11)
-		dyn_lbl.add_theme_color_override("font_color", Color(0.75, 0.55, 0.25))
+		dyn_lbl.add_theme_color_override("font_color", Color(0.86, 0.74, 0.52))
+		_tooltip_cost_hbox.add_child(_cost_icon("wood"))
 		_tooltip_cost_hbox.add_child(dyn_lbl)
 	else:
-		var res_icons: Dictionary = {"wood": "🪵", "stone": "🪨"}
-		var res_colors: Dictionary = {"wood": Color(0.75, 0.55, 0.25), "stone": Color(0.65, 0.65, 0.7)}
 		for res_name in cost:
 			var cost_item := HBoxContainer.new()
-			cost_item.add_theme_constant_override("separation", 4)
-			var icon := Label.new()
-			icon.text = res_icons.get(res_name, res_name)
-			icon.add_theme_font_size_override("font_size", 16)
-			cost_item.add_child(icon)
+			cost_item.add_theme_constant_override("separation", 3)
+			cost_item.add_child(_cost_icon(res_name))
 			var val := Label.new()
 			val.text = str(cost[res_name])
 			val.add_theme_font_size_override("font_size", 14)
-			val.add_theme_color_override("font_color", res_colors.get(res_name, Color(0.9, 0.9, 0.8)))
+			var enough: bool = _gm == null or _gm.has_resources({res_name: cost[res_name]})
+			val.add_theme_color_override("font_color", Color(0.93, 0.86, 0.68) if enough else Color(0.95, 0.42, 0.32))
 			cost_item.add_child(val)
 			_tooltip_cost_hbox.add_child(cost_item)
 	
-	if not _build_btn_style:
-		_build_btn_style = StyleBoxFlat.new()
-		_build_btn_style.bg_color = Color(0.15, 0.25, 0.10, 0.9)
-		_build_btn_style.set_corner_radius_all(6)
-		_build_btn_style.set_border_width_all(1)
-		_build_btn_style.border_color = Color(0.4, 0.6, 0.2, 0.7)
-		_build_btn_hover_style = _build_btn_style.duplicate()
-		_build_btn_hover_style.bg_color = Color(0.2, 0.35, 0.12, 1.0)
-		_build_btn_hover_style.border_color = Color(0.5, 0.8, 0.3, 1.0)
-	_tooltip_build_btn.add_theme_stylebox_override("normal", _build_btn_style)
-	_tooltip_build_btn.add_theme_stylebox_override("hover", _build_btn_hover_style)
-	_tooltip_build_btn.add_theme_color_override("font_color", Color(0.85, 0.95, 0.6))
-	
+	UIStyle.style_button(_tooltip_build_btn, UIStyle.GOLD)
+	_place_build_tooltip(card)
 	_build_tooltip.visible = true
+
+## Ícono pintado de un recurso para el cartel de costos (emoji si falta la imagen).
+func _cost_icon(res_name: String) -> Control:
+	return UIStyle.resource_icon(res_name, 22)
+
+## El cartel va arriba de la bandeja de construcción, centrado sobre la tarjeta.
+## Antes tenía una posición fija: cuando la bandeja creció a dos filas quedó debajo
+## de ella (la bandeja dibuja con z_index 5) y no se veía nunca.
+func _place_build_tooltip(card: Control) -> void:
+	_build_tooltip.z_index = 6
+	_build_tooltip.custom_minimum_size.x = 300.0
+	# Anclas arriba-izquierda: la posición es absoluta.
+	_build_tooltip.anchor_left = 0; _build_tooltip.anchor_right = 0
+	_build_tooltip.anchor_top = 0; _build_tooltip.anchor_bottom = 0
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var cx: float = vp.x * 0.5
+	if card and card.is_inside_tree():
+		cx = card.get_global_rect().get_center().x
+	_build_tooltip.size = Vector2(300.0, 0.0)
+	_build_tooltip.position = Vector2(clampf(cx - 150.0, 8.0, vp.x - 308.0), -2000.0)
+	_build_tooltip.visible = true
+	_fit_build_tooltip.call_deferred()
+
+## El alto se mide un cuadro después: la descripción recién se parte en renglones
+## cuando el cartel ya tiene su ancho (medido antes, salía con un hueco abajo).
+func _fit_build_tooltip() -> void:
+	await get_tree().process_frame
+	if not _build_tooltip.visible: return
+	_build_tooltip.reset_size()
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var top: float = vp.y - 200.0
+	if _category_tray and _category_tray.visible:
+		top = _category_tray.get_global_rect().position.y
+	_build_tooltip.position.y = maxf(top - _build_tooltip.size.y - 6.0, 60.0)
 
 func _on_build_unhover(card: PanelContainer) -> void:
 	card.add_theme_stylebox_override("panel", _card_style_normal)
@@ -751,7 +845,7 @@ func _build_bar(key: String, label_text: String, fill_color: Color, bg_color: Co
 	if icon_tex:
 		var icon_rect := TextureRect.new()
 		icon_rect.texture = icon_tex
-		icon_rect.custom_minimum_size = Vector2(18, 18)
+		icon_rect.custom_minimum_size = Vector2(20, 20)
 		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		hbox.add_child(icon_rect)
@@ -766,70 +860,67 @@ func _build_bar(key: String, label_text: String, fill_color: Color, bg_color: Co
 	var lbl_node := Label.new()
 	lbl_node.text = label_text
 	lbl_node.add_theme_font_size_override("font_size", 10)
-	lbl_node.add_theme_color_override("font_color", Color(0.78, 0.74, 0.60))
+	lbl_node.add_theme_color_override("font_color", Color(0.86, 0.78, 0.58))
 	lbl_node.custom_minimum_size.x = 62
 	hbox.add_child(lbl_node)
 	
 	var bar_panel := PanelContainer.new()
-	bar_panel.custom_minimum_size = Vector2(120, 16)
-	var bar_style := StyleBoxFlat.new()
-	bar_style.bg_color = bg_color.darkened(0.3)
-	bar_style.set_corner_radius_all(4)
-	bar_style.set_border_width_all(1)
-	bar_style.border_color = Color(0.25, 0.22, 0.15, 0.6)
-	bar_style.content_margin_left = 0
-	bar_style.content_margin_right = 0
-	bar_style.content_margin_top = 0
-	bar_style.content_margin_bottom = 0
-	bar_panel.add_theme_stylebox_override("panel", bar_style)
+	bar_panel.custom_minimum_size = Vector2(BAR_W + 4, 14)
+	bar_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar_panel.add_theme_stylebox_override("panel", UIStyle.meter_track())
 	hbox.add_child(bar_panel)
 	
 	var inner := Control.new()
-	inner.custom_minimum_size = Vector2(120, 16)
+	inner.custom_minimum_size = Vector2(BAR_W + 4, 14)
+	inner.clip_contents = true
 	bar_panel.add_child(inner)
 	
-	var bar_fill_panel := PanelContainer.new()
-	bar_fill_panel.position = Vector2(2, 2)
-	bar_fill_panel.size = Vector2(0, 12)
-	var fill_style := StyleBoxFlat.new()
-	fill_style.bg_color = fill_color
-	fill_style.set_corner_radius_all(3)
-	fill_style.content_margin_left = 0
-	fill_style.content_margin_right = 0
-	fill_style.content_margin_top = 0
-	fill_style.content_margin_bottom = 0
-	bar_fill_panel.add_theme_stylebox_override("panel", fill_style)
-	inner.add_child(bar_fill_panel)
+	# Relleno: un degradé blanco teñido con el color de la necesidad (claro arriba,
+	# sombra abajo), como una barra pintada y no un rectángulo plano.
+	var bar_fill := TextureRect.new()
+	bar_fill.texture = UIStyle.meter_sheen()
+	bar_fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bar_fill.stretch_mode = TextureRect.STRETCH_SCALE
+	bar_fill.position = Vector2(2, 2)
+	bar_fill.size = Vector2(0, 10)
+	bar_fill.self_modulate = fill_color
+	bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner.add_child(bar_fill)
+	# Marcas de cuarto: se lee "a la mitad" o "un cuarto" de un vistazo.
+	for q in [0.25, 0.5, 0.75]:
+		var tick := ColorRect.new()
+		tick.color = Color(0, 0, 0, 0.38)
+		tick.position = Vector2(2 + round(BAR_W * q), 2)
+		tick.size = Vector2(1, 10)
+		tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(tick)
 	
 	var val_lbl := Label.new()
 	val_lbl.text = "0"
 	val_lbl.add_theme_font_size_override("font_size", 9)
-	val_lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.95))
-	val_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	val_lbl.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88, 0.95))
+	val_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.95))
 	val_lbl.add_theme_constant_override("shadow_offset_x", 1)
 	val_lbl.add_theme_constant_override("shadow_offset_y", 1)
-	val_lbl.position = Vector2(4, 0)
+	val_lbl.position = Vector2(5, -1)
 	inner.add_child(val_lbl)
 	
-	_bars[key] = {"fill": bar_fill_panel, "fill_style": fill_style, "val_lbl": val_lbl, "container": hbox, "base_color": fill_color}
+	_bars[key] = {"fill": bar_fill, "val_lbl": val_lbl, "container": hbox, "base_color": fill_color}
 
 func _update_bar(key: String, value: float, max_val: float) -> void:
 	if not _bars.has(key): return
 	var data: Dictionary = _bars[key]
 	var pct: float = clampf(value / maxf(max_val, 1.0), 0.0, 1.0)
-	var bar_w: float = clampf(pct * 116.0, 0.0, 116.0)
-	data["fill"].size = Vector2(bar_w, 12)
+	var fill: TextureRect = data["fill"]
+	fill.size = Vector2(round(pct * BAR_W), 10)
 	data["val_lbl"].text = "%d" % int(value)
-	
 	var base_color: Color = data.get("base_color", Color.WHITE)
-	var fill_style: StyleBoxFlat = data.get("fill_style", null)
-	if fill_style:
-		if pct <= 0.2:
-			fill_style.bg_color = Color(0.85, 0.2, 0.15)
-		elif pct <= 0.4:
-			fill_style.bg_color = base_color.lerp(Color(0.9, 0.4, 0.15), 0.5)
-		else:
-			fill_style.bg_color = base_color
+	if pct <= 0.2:
+		fill.self_modulate = Color(0.80, 0.18, 0.12)
+	elif pct <= 0.4:
+		fill.self_modulate = base_color.lerp(Color(0.86, 0.40, 0.14), 0.5)
+	else:
+		fill.self_modulate = base_color
 
 func _on_speed_pressed(spd: float) -> void:
 	var gm = _gm
@@ -1000,6 +1091,11 @@ func _process(delta: float) -> void:
 		_season_shown = int(_gm.season)
 		var season_colors: Array[Color] = [Color(0.4, 0.9, 0.4), Color(0.95, 0.85, 0.3), Color(0.9, 0.6, 0.2), Color(0.6, 0.8, 1.0)]
 		_lbl_season.add_theme_color_override("font_color", season_colors[clampi(_season_shown, 0, 3)])
+		# Ícono pintado de la estación: flor, sol, hoja, copo de nieve
+		var season_icon := get_node_or_null("TopBar/MainHBox/TimeSection/TimeVBox/SeasonRow/SeasonIcon") as TextureRect
+		var sp := "res://assets/ui/hud/icon_season_%d.png" % clampi(_season_shown, 0, 3)
+		if season_icon and ResourceLoader.exists(sp):
+			season_icon.texture = load(sp)
 	
 	_refresh_timer -= delta
 	if _refresh_timer <= 0.0:
@@ -1012,12 +1108,10 @@ func _process(delta: float) -> void:
 			for v in vm.villagers:
 				if is_instance_valid(v) and (v.home_ref == null):
 					homeless += 1
-			if homeless > 0:
-				_lbl_population.text = "%d  🏚️%d" % [pop, homeless]
-				_lbl_population.add_theme_color_override("font_color", Color(1.0, 0.6, 0.3))
-			else:
-				_lbl_population.text = str(pop)
-				_lbl_population.add_theme_color_override("font_color", Color(0.95, 0.92, 0.85))
+			# Los sin hogar con su propio ícono (antes un emoji pegado al número)
+			_lbl_population.text = str(pop)
+			_lbl_population.add_theme_color_override("font_color", Color(0.95, 0.92, 0.85))
+			_update_homeless_badge(homeless)
 			var total_h: float = 0.0
 			var count: int = 0
 			for v in vm.villagers:
@@ -1092,6 +1186,7 @@ func _is_any_placement_active() -> bool:
 		if tool and int(tool.get("state")) != 0: return true
 	var pp = main.get_node_or_null("PlotPlacement")
 	if pp and pp.get("phase") != null and int(pp.get("phase")) != 0: return true
+	if RallyBanner.current and RallyBanner.current.placing: return true
 	return false
 
 func _input(event: InputEvent) -> void:
@@ -1132,6 +1227,9 @@ func _input(event: InputEvent) -> void:
 				return
 			var road_placer = get_node_or_null("/root/Main/RoadPlacement")
 			if road_placer and road_placer.is_active():
+				return
+			# Clavando el estandarte: el clic es del estandarte, no de la selección.
+			if RallyBanner.current and RallyBanner.current.placing:
 				return
 		
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -1201,6 +1299,10 @@ func _input(event: InputEvent) -> void:
 			KEY_L:
 				if not _pause_helper.pause_visible:
 					_pause_helper.toggle_log_panel()
+			KEY_H:
+				if Chronicle.current: Chronicle.current.toggle()
+			KEY_G:
+				_toggle_banner_placing()
 			KEY_K:
 				var _council = get_tree().get_first_node_in_group("salt_council")
 				if _council and _council.has_method("toggle"):

@@ -68,7 +68,8 @@ func _on_day_changed(_day: int) -> void:
 			if qty <= 0: continue
 			var data: Dictionary = _FDB.get_food(food_id)
 			var spoil_days: float = float(data.get("spoil_days_stored", 10))
-			var decay_chance: float = (1.0 / spoil_days) * season_mult * preservation * salt_protection
+			# Saber «Conservas en salmuera»: se pudre a la mitad de velocidad
+			var decay_chance: float = (1.0 / spoil_days) * season_mult * preservation * salt_protection * Saberes.spoil_mult()
 			var spoiled: int = 0
 			for _i in range(qty):
 				if randf() < decay_chance:
@@ -110,7 +111,9 @@ func villager_eat(villager: Node) -> Dictionary:
 	if best_food_id == "" or best_building == null:
 		return {"success": false, "reason": "no_food"}
 	
-	best_building.stored[best_food_id] = best_building.stored.get(best_food_id, 0) - 1
+	# Raciones (edicto): 0, 1 o 2 unidades; nunca más de lo que hay en ese edificio.
+	var units: int = mini(EdictSystem.meal_units_now(), int(best_building.stored.get(best_food_id, 0)))
+	best_building.stored[best_food_id] = best_building.stored.get(best_food_id, 0) - units
 	
 	var data: Dictionary = _FDB.get_food(best_food_id)
 	var nutrition: float = data.get("nutrition", 25.0)

@@ -131,6 +131,7 @@ func _tick_building(entry: Dictionary, delta: float) -> void:
 	var build_time: float = BoatCatalog.get_boat(entry["boat_type"]).get("build_time", 120.0)
 	if build_time <= 0.0:
 		build_time = 120.0
+	build_time *= Saberes.shipyard_time_mult()     # Gradas de los Fareros
 
 	entry["progress"] = minf(entry["progress"] + delta / build_time, 1.0)
 

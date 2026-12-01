@@ -31,6 +31,7 @@ const CLOTH: Dictionary = {
 	"rojizo": Color(0.50, 0.22, 0.15), "glasto": Color(0.26, 0.34, 0.47),
 	"verde": Color(0.29, 0.37, 0.21), "gris": Color(0.42, 0.41, 0.38),
 	"negro": Color(0.17, 0.15, 0.14),
+	"granate": Color(0.44, 0.12, 0.13),   ## Los del Segundo Barco (RivalUnit)
 }
 ## Tono de piel: multiplica la textura de la cara ("piel"). FACE_SKIN es el color medio
 ## de esa textura: con él se pintan, del mismo tono, las manos y el mentón de las mujeres.
@@ -43,6 +44,8 @@ const LEATHER: Array = [Color(0.55, 0.40, 0.19), Color(0.37, 0.26, 0.16), Color(
 const JOB_LOOK: Dictionary = {
 	"farmer":          {"tunic": ["crudo", "ocre", "pardo"], "hat": "straw"},
 	"forager":         {"tunic": ["verde", "crudo"], "hat": "straw"},
+	"fisher":          {"tunic": ["glasto", "gris", "crudo"], "cap": ["gris"]},
+	"cook":            {"tunic": ["lino", "crudo"], "cap": ["lino"]},
 	"salter":          {"tunic": ["lino", "crudo"], "hat": "straw"},
 	"miller":          {"tunic": ["lino", "crudo"], "cap": ["lino"]},
 	"baker":           {"tunic": ["lino", "crudo"], "cap": ["lino"]},
@@ -72,7 +75,7 @@ static var _scene_cache: Dictionary = {}
 static var _hidden: StandardMaterial3D = null
 
 ## Qué viste este aldeano (lógica pura: la usan apply() y los tests).
-static func look_for(job: String, gender: String, seed_text: String, is_militia: bool) -> Dictionary:
+static func look_for(job: String, gender: String, seed_text: String, is_militia: bool, tunic_override: String = "") -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(seed_text)
 	var spec: Dictionary = JOB_LOOK.get(job, {})
@@ -96,6 +99,8 @@ static func look_for(job: String, gender: String, seed_text: String, is_militia:
 	if is_militia:
 		out.hat = "helmet"
 		out.tunic = "glasto"   # los colores de Salmar, los del estandarte del cuartel
+	if tunic_override != "" and CLOTH.has(tunic_override):
+		out.tunic = tunic_override
 	return out
 
 static func _skin_color(tone: float) -> Color:
@@ -106,13 +111,13 @@ static func _pick(rng: RandomNumberGenerator, options: Array) -> String:
 
 ## Viste el modelo instanciado. Se puede llamar de nuevo (cambio de oficio, milicia):
 ## quita lo anterior antes de poner lo nuevo.
-static func apply(model: Node3D, job: String, gender: String, seed_text: String, is_militia: bool = false) -> void:
+static func apply(model: Node3D, job: String, gender: String, seed_text: String, is_militia: bool = false, tunic_override: String = "") -> void:
 	if model == null:
 		return
 	var body := _find_body(model)
 	if body == null or body.mesh == null:
 		return
-	var look := look_for(job, gender, seed_text, is_militia)
+	var look := look_for(job, gender, seed_text, is_militia, tunic_override)
 	var shade: float = look.shade
 	# La aldeana con malla propia trae vestido, delantal y cofia: no lleva la falda
 	# agregada (esa es para una mujer dibujada con el modelo del aldeano).

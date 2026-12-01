@@ -51,7 +51,7 @@ func detect_wolves(delta: float) -> void:
 			if v.state in [v.State.MILITIA_RALLYING, v.State.MILITIA_PATROLLING,
 				v.State.MILITIA_ENGAGING, v.State.MILITIA_FIGHTING, v.State.MILITIA_RETREATING]:
 				return
-			var rally: Vector3 = v._camp_pos
+			var rally: Vector3 = RallyBanner.rally_point_or(v._camp_pos)
 			v._change_state(MilitiaState.new(v, rally, v.weapon, v.armor))
 		else:
 			v._target_pos = v._camp_pos
@@ -85,6 +85,7 @@ func recruit_militia(rally_point: Vector3 = Vector3.ZERO) -> bool:
 			v._gm.game_notification.emit(
 				"🏰 Se necesita un Cuartel para reclutar milicia", "warning")
 		return false
+	total_slots *= EdictSystem.militia_slot_mult_now()   # la leva dobla los lugares
 	
 	if v._vm:
 		for vil in v._vm.villagers:
@@ -109,16 +110,61 @@ func recruit_militia(rally_point: Vector3 = Vector3.ZERO) -> bool:
 	var built: Array[String] = []
 	if v._bm.has_method("get_built_types"):
 		built = v._bm.get_built_types()
-	# Salmar: si hay acero de sal en los almacenes, este miliciano se lleva una espada de sal.
-	if v._gm and v._gm.has_method("spend_resource") and v._gm.spend_resource("salt_steel", 1):
-		built.append("salt_steel")
-	v.weapon = CombatData.get_best_weapon(built)
-	v.armor = CombatData.get_best_armor(built)
+	_equip_paying(built)
 	
-	var rally: Vector3 = rally_point if rally_point != Vector3.ZERO else barracks.position
+	# Forma donde está clavado el estandarte de reunión; sin estandarte, en el cuartel.
+	var rally: Vector3 = rally_point if rally_point != Vector3.ZERO else RallyBanner.rally_point_or(barracks.position)
 	v._change_state(MilitiaState.new(v, rally, v.weapon, v.armor))
 	
 	return true
+
+## Arma y armadura: lo mejor desbloqueado que la aldea puede pagar, y se paga.
+## El miliciano conserva lo que ya tenía de una vez anterior (no lo paga de nuevo).
+func _equip_paying(built: Array[String]) -> void:
+	var gm = v._gm
+	if gm == null:
+		v.weapon = "fists"; v.armor = "none"
+		return
+	gm.recalc_resources()
+	var have: Dictionary = gm.resources.duplicate()
+	var unlocked: Array = built.duplicate()
+	if int(have.get("salt_steel", 0)) > 0:
+		unlocked.append("salt_steel")     # la espada de sal se "desbloquea" teniendo el acero
+	var paid: Array[String] = []
+	var had_w: String = v.weapon if "weapon" in v and v.weapon != "" else "fists"
+	var w := CombatData.pick_affordable(CombatData.WEAPONS, "damage", unlocked, have, "fists")
+	if CombatData.WEAPONS.get(had_w, {}).get("damage", 0.0) >= CombatData.WEAPONS.get(w, {}).get("damage", 0.0):
+		w = had_w
+	else:
+		for k in CombatData.WEAPONS[w].get("cost", {}):
+			var c: int = int(CombatData.WEAPONS[w]["cost"][k])
+			gm.spend_resource(k, c)
+			have[k] = int(have.get(k, 0)) - c
+		paid.append(CombatData.get_weapon_name(w))
+	var had_a: String = v.armor if "armor" in v and v.armor != "" else "none"
+	var a := CombatData.pick_affordable(CombatData.ARMORS, "defense", unlocked, have, "none")
+	if CombatData.ARMORS.get(had_a, {}).get("defense", 0.0) >= CombatData.ARMORS.get(a, {}).get("defense", 0.0):
+		a = had_a
+	else:
+		for k in CombatData.ARMORS[a].get("cost", {}):
+			gm.spend_resource(k, int(CombatData.ARMORS[a]["cost"][k]))
+		paid.append(CombatData.get_armor_name(a))
+	v.weapon = w
+	v.armor = a
+	if not paid.is_empty():
+		gm.game_notification.emit("⚔️ %s se equipa: %s" % [v.villager_name, ", ".join(paid)], "info")
+
+## Entrar a la milicia como miembro de una compañía (Army): sin el tope del
+## cuartel (lo controla la compañía) y con el equipo ya elegido y pagado.
+func enlist(slot: Vector3) -> void:
+	if v.is_militia or not v.needs.is_alive: return
+	v.is_militia = true
+	v.prev_job = v.job
+	v.prev_workplace = v.workplace_ref
+	if v.workplace_ref != null:
+		var wlist: Array = v.workplace_ref.workers
+		if v in wlist: wlist.erase(v)
+	v._change_state(MilitiaState.new(v, slot, v.weapon, v.armor))
 
 func dismiss_militia() -> void:
 	"""Despedir a este aldeano de la milicia. Vuelve a su trabajo."""
@@ -150,11 +196,15 @@ func take_damage(amount: float) -> void:
 	v.needs.health -= final_dmg
 	if v.needs.health <= 0:
 		v.needs.health = 0
+		# Sin causa puesta (bandidos, saqueadores) la muerte salía "desconocida".
+		if v.needs.cause_of_death == "":
+			v.needs.cause_of_death = "herida en un ataque"
 		v.needs.is_alive = false
 		v._die()
 
 func die() -> void:
 	if not v.is_alive: return
+	if Army.current and v.is_militia: Army.current.on_member_death(v)
 	v.is_alive = false
 	v.needs.is_alive = false
 	v.set_physics_process(false)

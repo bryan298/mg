@@ -97,8 +97,15 @@ const PILE_MAX_GAME_HOURS: float = 72.0
 var _rehouse_timer: float = 5.0
 const REHOUSE_INTERVAL: float = 30.0
 
+var _fps_last_us: int = 0
+
 func _process(delta: float) -> void:
-	var real_delta: float = delta / maxf(Engine.time_scale, 0.0001)
+	# Tiempo real con el reloj de pared: dividir delta por time_scale fallaba en el
+	# cuadro en que se pausa (un cuadro normal dividido por 0,0001 contaba como
+	# 160 s) y saltaba "Modo rendimiento (FPS: 0)" cada vez que se abría la pausa.
+	var now_us: int = Time.get_ticks_usec()
+	var real_delta: float = (now_us - _fps_last_us) / 1000000.0 if _fps_last_us > 0 else 0.0
+	_fps_last_us = now_us
 	_fps_accumulator += real_delta
 	_fps_frame_count += 1
 	if _fps_accumulator >= FPS_SAMPLE_WINDOW:
@@ -204,7 +211,7 @@ func _apply_lod(v: CharacterBody3D, new_lod: int) -> void:
 		v.current_anim = ""
 	
 	if old_lod >= 1 and new_lod == 0 and v._model:
-		v._model.scale = Vector3.ONE * Villager3D.MODEL_SCALE
+		v._model.scale = Vector3.ONE * v.body_scale()
 		v._model.rotation.z = 0.0
 		v._model.position.y = 0.0
 		# Limpiar current_anim stale — evita que el bloqueo one-shot
@@ -268,6 +275,8 @@ func _on_day_changed(_day: int) -> void:
 		if not is_instance_valid(v) or not v.is_alive: continue
 		
 		var death_cause: String = v.needs.age_one_day()
+		if v.needs.age < Villager3D.ADULT_AGE + 0.1:
+			v.apply_body_scale()   # los chicos crecen día a día
 		if death_cause != "" and not v.needs.is_alive:
 			if _gm:
 				_gm.game_notification.emit(
@@ -280,7 +289,8 @@ func _on_day_changed(_day: int) -> void:
 		
 		# Sin lugar en su casa no hay embarazo: los bebés nacían sin techo (las llegadas
 		# ya exigían dos lugares libres; los nacimientos no miraban nada).
-		if v.gender == "female" and not v.needs.is_pregnant and _home_has_room(v) and _births_allowed:
+		# Hace falta pareja (Bonds): antes cualquier mujer, sola, quedaba embarazada.
+		if v.gender == "female" and not v.needs.is_pregnant and _home_has_room(v) and _births_allowed and Bonds.has_partner(v):
 			if v.needs.try_pregnancy():
 				if _gm:
 					_gm.game_notification.emit(
@@ -294,6 +304,12 @@ func _on_day_changed(_day: int) -> void:
 		var baby = spawn_villager(baby_pos)
 		if baby:
 			baby.needs.age = 0.5
+			baby.apply_body_scale()
+			baby.mother_name = mother.villager_name
+			var father := Bonds.partner_of(mother.villager_name)
+			Chronicle.write("nacimiento", "Nació %s, %s de %s%s." % [baby.villager_name,
+				"hija" if baby.gender == "female" else "hijo", mother.villager_name, (" y " + father) if father != "" else ""],
+				[baby.villager_name, mother.villager_name] + ([father] if father != "" else []))
 			baby.home_pos = mother.home_pos
 			if mother.home_ref != null and "occupants" in mother.home_ref:
 				# Solo agregar a occupants si es vivienda
@@ -468,6 +484,9 @@ func _get_unique_name(gender: String = "") -> String:
 func _on_villager_before_death(v: CharacterBody3D) -> void:
 	"""Limpieza segura de memoria antes de morir y ser borrado de la escena."""
 	if not is_instance_valid(v): return
+	# Duelo, funeral y Crónica: antes de sacarlo de la lista, mientras se sabe con quién vivía.
+	if Mourning.current and v in villagers:
+		Mourning.current.on_death(v, v.needs.cause_of_death if v.needs else "")
 	if v in villagers:
 		villagers.erase(v)
 		population_changed.emit(villagers.size())

@@ -47,7 +47,7 @@ func start(camp_pos: Vector3) -> void:
 
 func _build_ui() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.05, 0.08, 0.72)
+	dim.color = Color(0.02, 0.03, 0.05, 0.72)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 
@@ -55,70 +55,93 @@ func _build_ui() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 
+	# Una hoja de pergamino (es la primera página de la Crónica) con tres placas de
+	# madera, una por caja. Antes era un panel azul marino con botones planos.
 	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.09, 0.12, 0.96)
-	sb.border_color = Color(0.95, 0.66, 0.23)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
-	sb.content_margin_left = 28; sb.content_margin_right = 28
-	sb.content_margin_top = 22; sb.content_margin_bottom = 24
-	panel.add_theme_stylebox_override("panel", sb)
-	panel.custom_minimum_size = Vector2(760, 0)
+	panel.add_theme_stylebox_override("panel", UIStyle.parchment(14))
+	panel.custom_minimum_size = Vector2(800, 0)
 	center.add_child(panel)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 14)
 	panel.add_child(vb)
 
-	var title := Label.new()
-	title.text = "El naufragio"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 30)
-	title.add_theme_color_override("font_color", Color(0.95, 0.78, 0.48))
+	var title := UIStyle.title("El naufragio", 30)
+	title.add_theme_color_override("font_color", UIStyle.INK)
+	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	vb.add_child(title)
 
 	var intro := Label.new()
 	intro.text = "Noche de tormenta. El barco del Éxodo golpea el arrecife de Salmar y se parte. Ocho personas llegan a la playa. Solo hay tiempo de salvar una caja más antes de que el mar se lleve el resto."
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	intro.add_theme_color_override("font_color", Color(0.85, 0.9, 0.9))
-	intro.custom_minimum_size = Vector2(700, 0)
+	intro.add_theme_color_override("font_color", UIStyle.INK)
+	intro.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	intro.add_theme_font_size_override("font_size", 15)
+	intro.custom_minimum_size = Vector2(720, 0)
 	vb.add_child(intro)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	vb.add_child(row)
 	for c in CHOICES:
-		var card := Button.new()
-		card.custom_minimum_size = Vector2(228, 150)
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.text = "%s\n\n%s" % [c.title, c.text]
-		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		card.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		card.add_theme_font_size_override("font_size", 14)
-		var cs := StyleBoxFlat.new()
-		cs.bg_color = Color(0.09, 0.15, 0.19)
-		cs.border_color = Color(0.30, 0.45, 0.50)
-		cs.set_border_width_all(1)
-		cs.set_corner_radius_all(6)
-		cs.content_margin_left = 12; cs.content_margin_right = 12
-		cs.content_margin_top = 10; cs.content_margin_bottom = 10
-		card.add_theme_stylebox_override("normal", cs)
-		var ch := cs.duplicate()
-		ch.border_color = Color(0.95, 0.66, 0.23)
-		ch.bg_color = Color(0.12, 0.19, 0.23)
-		card.add_theme_stylebox_override("hover", ch)
-		card.add_theme_stylebox_override("focus", ch)
-		var cid: String = c.id
-		card.pressed.connect(func(): _apply(cid))
-		row.add_child(card)
+		row.add_child(_crate_card(c))
 
 	var hint := Label.new()
 	hint.text = "Esta decisión no se puede deshacer."
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_color_override("font_color", Color(0.6, 0.68, 0.7))
+	hint.add_theme_color_override("font_color", UIStyle.INK_RED)
+	hint.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	hint.add_theme_font_size_override("font_size", 12)
 	vb.add_child(hint)
+
+## Lo que trae cada caja, para la placa: [[recurso, texto]].
+static func crate_items(c: Dictionary) -> Array:
+	var items: Array = []
+	for p in c.get("piles", []):
+		items.append([String(p[1]), str(int(p[2]))])
+	var seeds: Dictionary = c.get("seeds", {})
+	if not seeds.is_empty():
+		var wheat: int = int(seeds.get("wheat", 0))
+		var veg := 0
+		for k in seeds:
+			if k != "wheat": veg += int(seeds[k])
+		if wheat > 0: items.append(["wheat_grain", "%d de trigo" % wheat])
+		if veg > 0: items.append(["vegetable", "%d de huerta" % veg])
+	return items
+
+## Una placa de madera por caja: título en Cinzel, qué se salva y lo que trae con
+## los íconos pintados.
+func _crate_card(c: Dictionary) -> Button:
+	var card := Button.new()
+	card.custom_minimum_size = Vector2(248, 176)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIStyle.style_button(card)
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var box := VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 14; box.offset_right = -14; box.offset_top = 12; box.offset_bottom = -12
+	box.add_theme_constant_override("separation", 8)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(box)
+	var t := UIStyle.title(UIStyle.plain(String(c.title)), 18)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	box.add_child(t)
+	var txt := Label.new()
+	txt.text = String(c.text)
+	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	txt.add_theme_font_size_override("font_size", 13)
+	txt.add_theme_color_override("font_color", Color(0.92, 0.85, 0.68))
+	txt.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(txt)
+	var items := crate_items(c)
+	var amounts := UIStyle.amount_row(items, 20, 12)
+	amounts.add_theme_constant_override("separation", 8)
+	box.add_child(amounts)
+	for n in [t, txt, amounts]:
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cid: String = c.id
+	card.pressed.connect(func(): _apply(cid))
+	return card
 
 func _apply(choice_id: String) -> void:
 	if chosen != "": return
@@ -148,5 +171,23 @@ func _apply(choice_id: String) -> void:
 	var el = get_node_or_null("/root/EventLog")
 	if el and el.has_method("log_event"):
 		el.log_event("Naufragio en Salmar: se salvó la caja de %s." % choice_id, "info")
+	_write_arrival(choice_id)
 	crate_chosen.emit(choice_id)
 	queue_free()
+
+## Primera página de la Crónica: quiénes llegaron y qué caja se salvó.
+func _write_arrival(choice_id: String) -> void:
+	var svc = get_node_or_null("/root/Services")
+	var vm = svc.villager_manager if svc else null
+	var names: Array = []
+	if vm:
+		for v in vm.villagers:
+			if is_instance_valid(v): names.append(v.villager_name)
+	var caja := choice_id
+	for c in CHOICES:
+		if c.id == choice_id: caja = String(c.title).substr(String(c.title).find(" ") + 1).to_lower()
+	var gente := "%d personas: %s" % [names.size(), Mourning._join(names)] if not names.is_empty() else "los supervivientes"
+	Chronicle.write("llegada", "El barco del Éxodo se partió en el arrecife de Salmar. Llegaron a la playa %s. Se salvó la caja de %s." % [
+		gente, caja], names)
+	if not Presagios.active.is_empty():
+		Chronicle.write("presagio", "Malos presagios para Salmar: %s." % Presagios.names(Presagios.active))

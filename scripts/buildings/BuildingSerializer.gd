@@ -31,6 +31,8 @@ func serialize() -> Dictionary:
 			bd_entry["gate_open"] = bool(b.get_meta("gate_open", true))
 		if b.night_guard:
 			bd_entry["night_guard"] = true
+		if b.stilts > 0.0:
+			bd_entry["stilts"] = b.stilts
 		if not b.plot_data.is_empty():
 			bd_entry["plot_data"] = _serialize_plot_data(b.plot_data)
 		buildings_data.append(bd_entry)
@@ -134,6 +136,9 @@ func deserialize(data: Dictionary) -> void:
 		
 		if bd.get("night_guard", false):
 			building.night_guard = true
+		if float(bd.get("stilts", 0.0)) > 0.0:
+			building.stilts = float(bd["stilts"])
+			StiltsVisual.apply(building)
 		
 		_bm.placed_buildings.append(building)
 		_bm.building_placed.emit(building)

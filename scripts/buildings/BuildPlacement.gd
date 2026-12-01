@@ -104,8 +104,29 @@ func _process(_delta: float) -> void:
 			_ghost.rotation.y = gate_snap["rotation"]
 			hit = _ghost.global_position
 	
+	# Lo costero (muelle, pescador, dique) mira solo al agua, salvo que se haya girado
+	# con R. El frente de esos modelos es +Z (en Blender, −Y). Antes quedaban como
+	# cayeran y un dique podía quedar perpendicular a la orilla.
+	if not _is_snapped and _ghost_rotation == 0.0 and BuildingData3D.CATALOG.get(current_type, {}).get("is_coastal", false):
+		var wd := water_direction(hit)
+		if wd != Vector2.ZERO:
+			_ghost.rotation.y = atan2(wd.x, wd.y)
+	
 	_ghost_valid = _validate_position(hit)
 	BuildingVisuals.apply_material_to_meshes(_ghost, _mat_valid if _ghost_valid else _mat_invalid)
+
+## Hacia dónde está el agua desde `pos` (promedio de las direcciones con agua a 3–8 m).
+func water_direction(pos: Vector3) -> Vector2:
+	if _world == null or not _world.has_method("is_water_at"): return Vector2.ZERO
+	var acc := Vector2.ZERO
+	for i in 16:
+		var a: float = TAU * float(i) / 16.0
+		var d := Vector2(cos(a), sin(a))
+		for r in [3.0, 5.5, 8.0]:
+			if _world.is_water_at(pos.x + d.x * r, pos.z + d.y * r):
+				acc += d / r
+				break
+	return acc.normalized() if acc.length() > 0.001 else Vector2.ZERO
 
 func _get_terrain_hit() -> Vector3:
 	"""Obtener posición del mouse en el terreno con convergencia iterativa."""
@@ -208,6 +229,9 @@ func _validate_position(pos: Vector3) -> bool:
 		return false
 	
 	if _world.has_method("is_water_at") and _world.is_water_at(pos.x, pos.z):
+		return false
+	# Solo en regiones de Salmar (los caminos, en cualquiera): IslandRegions.
+	if not IslandRegions.can_build_at(current_type, pos):
 		return false
 	
 	var is_coastal: bool = BuildingData3D.CATALOG.get(current_type, {}).get("is_coastal", false)

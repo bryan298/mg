@@ -64,6 +64,11 @@ func ensure_audio_buses() -> void:
 		AudioServer.set_bus_send(i, "Master")
 	apply_audio()
 
+## SILENCIO TEMPORAL: el usuario pidió quitar el sonido del juego por ahora
+## (2026-12-01) y volver a habilitarlo cuando lo diga. Con true el bus Master queda
+## muteado; los volúmenes guardados no se tocan. Poner en false para que vuelva.
+const MUTE_ALL: bool = true
+
 ## Lleva los volúmenes guardados a los buses que existan. SoundScape lo vuelve a
 ## llamar cuando crea los suyos (al arrancar la partida todavía no están).
 func apply_audio() -> void:
@@ -71,7 +76,7 @@ func apply_audio() -> void:
 		var i := AudioServer.get_bus_index(bus_name)
 		if i < 0: continue
 		var v := get_volume(bus_name)
-		AudioServer.set_bus_mute(i, v <= 0.001)
+		AudioServer.set_bus_mute(i, v <= 0.001 or (MUTE_ALL and bus_name == "Master"))
 		AudioServer.set_bus_volume_db(i, float(BUS_BASE_DB[bus_name]) + linear_to_db(maxf(v, 0.001)))
 
 func apply_preset(preset: int) -> void:

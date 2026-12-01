@@ -27,7 +27,7 @@ func _building_accepts(b, res_type: String) -> bool:
 	var btype: String = b.type
 	if not b.active: return false
 	if btype == "camp":
-		return res_type in ["wood", "stone"] or res_type in FOOD_TYPES
+		return res_type in ["wood", "stone", "tools", "iron_ingot"] or res_type in FOOD_TYPES
 	if btype == "storehouse":
 		# Acepta todo lo que su catálogo declara en "storage" (antes una lista fija dejaba
 		# afuera oro, cuero, herramientas y lingotes de oro, que se perdían al depositar).

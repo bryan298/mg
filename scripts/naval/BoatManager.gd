@@ -217,6 +217,35 @@ func order_trade_expedition(boat: BoatInstance, island_id: int, cargo_out: Dicti
 	_log("⛵ %s zarpa hacia isla %s" % [boat.boat_name, island.lord_name])
 	return true
 
+## Compra con oro: el mercante zarpa con el pago y vuelve con un lote de algo que la
+## isla produce (TradePricing). El oro se paga al zarpar.
+func order_purchase(boat: BoatInstance, island_id: int, res: String) -> bool:
+	if not _validate_boat(boat): return false
+	if not boat.data.get("can_trade", false):
+		_notify("⛔ %s no puede comerciar" % boat.boat_name, "warning")
+		return false
+	var island: IslandState = _island_states.get(island_id)
+	if island == null: return false
+	if not TradePricing.can_buy_from(island.relation, island.is_hostile()):
+		_notify("⛔ %s no nos vende nada" % island.lord_name, "warning")
+		return false
+	var factor: float = float(island.trade_profile.get("produces", {}).get(res, 0.0))
+	if factor <= 0.0: return false
+	var amount := TradePricing.lot_size(res)
+	var total := TradePricing.unit_price(res, factor, island.relation, IslandAI.is_ally(island)) * amount
+	if _gm == null or not _gm.spend_resource("gold", total):
+		_notify("🪙 Falta oro: %s pide %d por %d de %s" % [island.lord_name, total, amount, HUDPanelHelper.RESOURCE_NAMES.get(res, res).to_lower()], "warning")
+		return false
+	boat.mission_type = "purchase"
+	boat.target_island_id = island_id
+	boat.mission_reward = {res: amount}     # se pagó: vuelve con esto si no se hunde
+	boat.mission_timer = 0.0
+	boat.mission_duration = _estimate_travel_time(boat, island.world_center)
+	_sail_to(boat, island.world_center)
+	boat.state = BoatInstance.State.SAILING
+	_notify("🪙 %s zarpa a comprar %d de %s a %s (%d de oro)" % [boat.boat_name, amount, HUDPanelHelper.RESOURCE_NAMES.get(res, res).to_lower(), island.lord_name, total], "info")
+	return true
+
 ## Envía un barco de guerra a atacar una isla.
 func order_attack_island(boat: BoatInstance, island_id: int) -> bool:
 	if not _validate_boat(boat): return false
@@ -317,6 +346,7 @@ func order_lost_faro_expedition(boat: BoatInstance, faro_index: int, pos: Vector
 	var fuel: String = ""
 	if (council == null or council.allows_faros()) and _gm.spend_resource("sal_de_luz", 1):
 		fuel = "sal"
+		SaltCouncil.record_use("faros")
 	elif _gm.spend_resource("charcoal", FARO_EXPEDITION_CHARCOAL):
 		fuel = "carbon"
 	else:
@@ -366,6 +396,66 @@ func order_attack_nearest_camp(boat: BoatInstance) -> bool:
 	_notify("⚔️ %s zarpa a cañonear el campamento de los Saqueadores" % boat.boat_name, "info")
 	return true
 
+## Salmar: expedición a la Bruma (BrumaExpeditions, pilar 7). Lleva provisiones del
+## granero o el campamento, navega hasta la niebla y desaparece unos días.
+func order_bruma_expedition(boat: BoatInstance, length: String) -> bool:
+	if not _validate_boat(boat): return false
+	var bex = BrumaExpeditions.current
+	if bex == null or not BrumaExpeditions.LENGTHS.has(length): return false
+	var food: int = int(BrumaExpeditions.LENGTHS[length].food)
+	if not _take_food(food):
+		_notify("⛔ La expedición necesita %d comidas en el granero o el campamento." % food, "warning")
+		return false
+	var point := _bruma_point(boat)
+	boat.mission_type = "bruma"
+	boat.target_island_id = -1
+	boat.mission_timer = 0.0
+	boat.mission_duration = _estimate_travel_time(boat, point)
+	_sail_to(boat, point)
+	boat.state = BoatInstance.State.SAILING
+	bex.begin(boat, length)
+	_notify("🌫 %s zarpa hacia la Bruma (expedición %s, %d comidas)" % [boat.boat_name, length, food], "info")
+	return true
+
+## Gasta comida de los graneros y el campamento (nunca de las casas).
+func _take_food(amount: int) -> bool:
+	if _bm == null: return false
+	var stores: Array = []
+	var have := 0
+	for b in _bm.placed_buildings:
+		if b.active and b.type in ["granary", "camp"]:
+			stores.append(b)
+			for k in b.stored:
+				if k in ResourceManager.FOOD_TYPES: have += int(b.stored[k])
+	if have < amount: return false
+	var left := amount
+	for b in stores:
+		for k in b.stored.keys():
+			if left <= 0: break
+			if not k in ResourceManager.FOOD_TYPES: continue
+			var take: int = mini(int(b.stored[k]), left)
+			b.stored[k] = int(b.stored[k]) - take
+			left -= take
+	if _gm and _gm.has_method("recalc_resources"): _gm.recalc_resources()
+	return true
+
+## Un punto de mar abierto hacia afuera del muelle, lejos de la isla: ahí empieza la niebla.
+func _bruma_point(boat: BoatInstance) -> Vector3:
+	var gs: float = float(_world.get("grid_size")) if _world and "grid_size" in _world else 500.0
+	var c := Vector3(gs * 0.5, BoatPhysics.SEA_LEVEL, gs * 0.5)
+	var dock: Vector3 = boat.home_dock.position if boat.home_dock else c
+	var out_dir := Vector3(dock.x - c.x, 0.0, dock.z - c.z)
+	var base_a: float = atan2(out_dir.z, out_dir.x) if out_dir.length() > 1.0 else randf() * TAU
+	for k in 16:
+		# 0, +1, −1, +2, −2… pasos de 22,5° alrededor de "hacia afuera"
+		var step: int = (k + 1) / 2 * (1 if k % 2 == 1 else -1)
+		var a: float = base_a + float(step) * TAU / 16.0
+		var p := c + Vector3(cos(a), 0.0, sin(a)) * gs * 0.42
+		if _world and _world.has_method("is_water_at") and _world.is_water_at(p.x, p.z):
+			p.y = BoatPhysics.SEA_LEVEL
+			return p
+	return c + Vector3(cos(base_a), 0.0, sin(base_a)) * gs * 0.42
+
 ## Salmar: explorar una isla con cualquier barco libre.
 func order_explore(boat: BoatInstance, island_id: int) -> bool:
 	if not _validate_boat(boat): return false
@@ -397,6 +487,7 @@ func order_faro_expedition(boat: BoatInstance, island_id: int) -> bool:
 	var fuel: String = ""
 	if (council == null or council.allows_faros()) and _gm.spend_resource("sal_de_luz", 1):
 		fuel = "sal"
+		SaltCouncil.record_use("faros")
 	elif _gm.spend_resource("charcoal", FARO_EXPEDITION_CHARCOAL):
 		fuel = "carbon"
 	else:
@@ -522,6 +613,10 @@ func _handle_arrival(boat: BoatInstance) -> void:
 		"lost_faro": _resolve_lost_faro(boat)
 		"gift":     _resolve_gift(boat, island)
 		"patrol":   _resolve_patrol(boat, island)
+		"purchase": _resolve_purchase(boat, island)
+		"bruma":
+			if BrumaExpeditions.current: BrumaExpeditions.current.enter_bruma(boat)
+			boat.state = BoatInstance.State.TRADING
 		_:
 			boat.state = BoatInstance.State.DOCKED
 
@@ -539,10 +634,17 @@ func _resolve_trade(boat: BoatInstance, island: IslandState) -> void:
 		var amount: int = boat.cargo.get(res_type, 0)
 		if amount <= 0:
 			continue
-		var multiplier: float = island.get_demand_multiplier(res_type)
-		var gold_earned: int = int(float(amount) * multiplier)
+		var dkey := TradePricing.demand_key(res_type, island.trade_profile.get("demands", {}))
+		var multiplier: float = island.get_demand_multiplier(dkey)
+		var gold_earned: int = TradePricing.sell_total(res_type, amount, multiplier)
 		reward["gold"] = reward.get("gold", 0) + gold_earned
-		island.record_trade(res_type)
+		island.record_trade(dkey)
+		if res_type == "sal_de_luz":
+			# Con sal se compran alianzas: cada cristal acerca a la isla.
+			island.modify_relation(TradePricing.SALT_RELATION_PER_CRYSTAL * amount)
+			SaltCouncil.record_use("comercio", amount)
+			Chronicle.write("comercio", "Salmar pagó con sal-de-luz a %s: %d cristal%s por %d de oro." % [
+				island.lord_name if island.lord_name != "" else "una isla", amount, "" if amount == 1 else "es", gold_earned])
 		# Pequeño retorno de recursos propios de la isla
 		for prod_res in island.trade_profile.get("produces", {}):
 			reward[prod_res] = reward.get(prod_res, 0) + maxi(int(amount * 0.25), 1)
@@ -554,6 +656,14 @@ func _resolve_trade(boat: BoatInstance, island: IslandState) -> void:
 	# Retornar al muelle
 	boat.state = BoatInstance.State.RETURNING
 	boat.mission_type = "trade_return"
+	if boat.home_dock:
+		_sail_to(boat, boat.home_dock.position)
+
+func _resolve_purchase(boat: BoatInstance, island: IslandState) -> void:
+	if island:
+		island.modify_relation(0.02)       # un buen cliente cae bien
+	boat.state = BoatInstance.State.RETURNING
+	boat.mission_type = "purchase_return"
 	if boat.home_dock:
 		_sail_to(boat, boat.home_dock.position)
 
@@ -729,10 +839,12 @@ func _handle_return_completed(boat: BoatInstance) -> void:
 		mission_completed.emit(boat, reward)
 		var reward_str: String = ""
 		for res in reward:
-			reward_str += " %s×%d" % [res, reward[res]]
+			reward_str += " %s %s×%d" % [HUDPanelHelper.RESOURCE_EMOJI.get(res, "📦"), HUDPanelHelper.RESOURCE_NAMES.get(res, res).to_lower(), reward[res]]
 		_notify("⛵ %s regresó:%s" % [boat.boat_name, reward_str], "success")
 		_log("%s completó misión. Recompensa:%s" % [boat.boat_name, reward_str])
 
+	if boat.mission_type == "bruma_return" and BrumaExpeditions.current:
+		BrumaExpeditions.current.on_returned(boat)
 	boat.mission_reward = {}
 	boat.target_island_id = -1
 	boat.mission_type = ""
@@ -753,23 +865,44 @@ func _sink_boat(boat: BoatInstance) -> void:
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
+## Carga del barco: primero lo que hay en el muelle, después de los almacenes de la
+## aldea (TradePricing.CARGO_SOURCES; nunca las casas). Antes solo del muelle: para
+## vender herramientas o lingotes había que llevarlos a mano al muelle.
+func cargo_stock() -> Dictionary:
+	var stock: Dictionary = {}
+	var bmg = _bm
+	if bmg == null: return stock
+	for b in bmg.placed_buildings:
+		if not b.active or not b.type in TradePricing.CARGO_SOURCES: continue
+		for k in b.stored:
+			if k == "reserved_food": continue
+			stock[k] = int(stock.get(k, 0)) + int(b.stored[k])
+	return stock
+
 func _load_cargo_from_dock(boat: BoatInstance, cargo_request: Dictionary) -> bool:
 	if not boat.home_dock:
 		return false
 	var capacity: int = boat.data.get("cargo_capacity", 150)
-	var total: int = 0
-	var loaded: Dictionary = {}
-	for res_type in cargo_request:
-		var requested: int = cargo_request.get(res_type, 0)
-		var available: int = boat.home_dock.stored.get(res_type, 0)
-		var to_take: int = mini(requested, mini(available, capacity - total))
-		if to_take > 0:
-			boat.home_dock.stored[res_type] = available - to_take
-			loaded[res_type] = to_take
-			total += to_take
+	var loaded := TradePricing.clamp_cargo(cargo_request, cargo_stock(), capacity)
 	if loaded.is_empty():
-		_notify("⛔ El muelle no tiene los recursos solicitados", "warning")
+		_notify("⛔ No hay en los almacenes lo que pediste cargar", "warning")
 		return false
+	var bmg = _bm
+	var sources: Array = [boat.home_dock]
+	for t in TradePricing.CARGO_SOURCES:
+		if t == "dock": continue
+		for b in bmg.placed_buildings:
+			if b.active and b.type == t: sources.append(b)
+	for res in loaded:
+		var need: int = int(loaded[res])
+		for b in sources:
+			if need <= 0: break
+			var have: int = int(b.stored.get(res, 0))
+			if have <= 0: continue
+			var take := mini(have, need)
+			b.stored[res] = have - take
+			need -= take
+	if _gm: _gm.recalc_resources()
 	boat.cargo = loaded
 	return true
 

@@ -26,6 +26,7 @@ enum State {
 	WATCHMAN_CLIMBING, WATCHMAN_GUARDING,
 	CRAFT_FETCHING, CRAFT_WORKING, CRAFT_DELIVERING,
 	HUNTER_SEARCH, HUNTER_WALK, HUNTER_HUNT, HUNTER_RETURN,
+	FISHER_SEARCH, FISHER_WALK, FISHER_FISH, FISHER_RETURN,
 }
 
 @warning_ignore("unused_signal")
@@ -65,11 +66,32 @@ const VILLAGER_MODEL_MALE: String = "res://assets/characters/villager_salmar.glb
 ## Escala del modelo: 0,88 da ~1,68 m (con 0,5 medían 0,95 m, la mitad de una puerta).
 ## La usan VillagerVisual, VillagerManager3D (vuelta de LOD), VillagerMultiMesh y LordMode.
 const MODEL_SCALE: float = 0.88
+## Menores de esta edad no trabajan, no acarrean ni van a la milicia.
+const ADULT_AGE: float = 14.0
+
+## Tamaño del cuerpo según la edad: un bebé mide un poco más de la mitad que un
+## adulto y crece hasta los 14. Antes un recién nacido se veía como un adulto.
+static func age_scale(age: float) -> float:
+	return lerpf(0.55, 1.0, clampf(age / ADULT_AGE, 0.0, 1.0))
+
+func body_scale() -> float:
+	return MODEL_SCALE * age_scale(needs.age if needs else 20.0)
+
+func apply_body_scale() -> void:
+	if _model: _model.scale = Vector3.ONE * body_scale()
+
+## Mira la edad, no age_category: el C++ la recalcula recién al cambiar el día y un
+## recién nacido figuraba como "adult" hasta entonces (salía a acarrear piedra).
+func is_child() -> bool:
+	return needs != null and needs.age < ADULT_AGE
 ## Aldeana con esqueleto propio (tools/blender/aldeana_esqueleto.py): el rig y las siete
 ## animaciones del aldeano, con su malla de vestido, delantal y cofia.
 const VILLAGER_MODEL_FEMALE: String = "res://assets/characters/aldeana_salmar.glb"
 
 var villager_name: String = ""
+## Nombre de la madre (vacío en los que llegaron con el naufragio). Con esto se arman
+## las familias para el duelo y la Crónica (Mourning, Chronicle).
+var mother_name: String = ""
 var gender: String = "male"
 var state: State = State.IDLE
 var state_timer: float = 0.0
@@ -536,6 +558,10 @@ func is_work_done_time() -> bool:
 		work_end = 16.0; wake_h = 5.0
 	elif needs.villager_trait == VillagerNeeds3D.Trait.NIGHT_OWL:
 		work_end = 20.0; wake_h = 9.0
+	# Edictos: la jornada larga suma una hora; el toque de queda manda a casa a las 17.
+	work_end = EdictSystem.work_end_now(work_end)
+	# El día de un funeral presidido se deja el trabajo a las 16.
+	work_end = Mourning.work_end_now(work_end)
 	return h >= work_end or h < wake_h
 
 ## Llamar desde SleepingState.exit() para resetear el flag de recién despertado
@@ -812,6 +838,7 @@ func serialize() -> Dictionary:
 	return {
 		"name": villager_name,
 		"gender": gender,
+		"mother": mother_name,
 		"position": {"x": global_position.x, "y": global_position.y, "z": global_position.z},
 		"home_pos": {"x": home_pos.x, "y": home_pos.y, "z": home_pos.z},
 		"home_building_idx": home_building_idx,
@@ -849,6 +876,7 @@ func serialize() -> Dictionary:
 func deserialize(data: Dictionary) -> void:
 	villager_name = data.get("name", "Aldeano")
 	gender = data.get("gender", "male")
+	mother_name = String(data.get("mother", ""))
 	job = data.get("job", "idle")
 	skills = data.get("skills", {})
 	inventory = data.get("inventory", {})
@@ -865,6 +893,7 @@ func deserialize(data: Dictionary) -> void:
 	needs.happiness = n.get("happiness", 70.0)
 	needs.warmth = n.get("warmth", 80.0)
 	needs.age = n.get("age", 20.0)
+	apply_body_scale()
 	needs.is_alive = n.get("is_alive", true)
 	needs.is_sick = n.get("is_sick", false)
 	needs.sickness_type = n.get("sickness_type", "")
@@ -944,7 +973,7 @@ func deserialize(data: Dictionary) -> void:
 		_change_state(RestingSitState.new(self ))
 	elif saved_state_name in ["MILITIA_RALLYING", "MILITIA_PATROLLING", "MILITIA_ENGAGING",
 			"MILITIA_FIGHTING", "MILITIA_RETREATING"] and is_militia:
-		var rally: Vector3 = _camp_pos
+		var rally: Vector3 = RallyBanner.rally_point_or(_camp_pos)
 		_change_state(MilitiaState.new(self , rally, weapon, armor))
 	elif saved_state_name in ["WATCHMAN_CLIMBING", "WATCHMAN_GUARDING"] and job == "watchman":
 		if workplace_ref != null and workplace_ref.active:

@@ -91,19 +91,7 @@ func _build_panel() -> void:
 	_panel.offset_bottom = 175
 	_panel.z_index = 10
 	
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.05, 0.04, 0.94)
-	style.set_corner_radius_all(12)
-	style.set_border_width_all(2)
-	style.border_color = Color(0.65, 0.50, 0.18, 0.85)
-	style.shadow_color = Color(0, 0, 0, 0.6)
-	style.shadow_size = 12
-	style.shadow_offset = Vector2(0, 4)
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 10
-	style.content_margin_bottom = 10
-	_panel.add_theme_stylebox_override("panel", style)
+	_panel.add_theme_stylebox_override("panel", UIStyle.wood_panel(2))
 	
 	var main_vbox := VBoxContainer.new()
 	main_vbox.add_theme_constant_override("separation", 6)
@@ -113,9 +101,11 @@ func _build_panel() -> void:
 	main_vbox.add_child(title_hbox)
 	
 	_title_lbl = Label.new()
-	_title_lbl.text = "🌾 Granja"
+	_title_lbl.text = "Granja"
 	_title_lbl.add_theme_font_size_override("font_size", 18)
-	_title_lbl.add_theme_color_override("font_color", Color(0.95, 0.85, 0.40))
+	_title_lbl.add_theme_color_override("font_color", UIStyle.GOLD)
+	var tf := UIStyle.title_font()
+	if tf: _title_lbl.add_theme_font_override("font", tf)
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_hbox.add_child(_title_lbl)
 	
@@ -124,20 +114,11 @@ func _build_panel() -> void:
 	close_btn.custom_minimum_size = Vector2(28, 28)
 	close_btn.add_theme_font_size_override("font_size", 14)
 	close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var cb_style := StyleBoxFlat.new()
-	cb_style.bg_color = Color(0.2, 0.08, 0.08, 0.8)
-	cb_style.set_corner_radius_all(6)
-	cb_style.set_border_width_all(1)
-	cb_style.border_color = Color(0.7, 0.3, 0.2, 0.6)
-	close_btn.add_theme_stylebox_override("normal", cb_style)
-	close_btn.add_theme_color_override("font_color", Color(1, 0.5, 0.4))
+	UIStyle.style_button(close_btn, Color(0.95, 0.60, 0.48))
 	close_btn.pressed.connect(func(): hide(); h._panel_visible = false; h._selected_building = null)
 	title_hbox.add_child(close_btn)
 	
-	var sep := HSeparator.new()
-	sep.add_theme_color_override("separator", Color(0.65, 0.50, 0.18, 0.6))
-	sep.add_theme_constant_override("separation", 4)
-	main_vbox.add_child(sep)
+	main_vbox.add_child(UIStyle.rule(0.6))
 	
 	var content_hbox := HBoxContainer.new()
 	content_hbox.add_theme_constant_override("separation", 16)
@@ -167,7 +148,8 @@ func _build_panel() -> void:
 
 func _build_left_column(parent: VBoxContainer) -> void:
 	var field_lbl := Label.new()
-	field_lbl.text = "📐 Estado del Campo"
+	field_lbl.text = "ESTADO DEL CAMPO"
+	_cinzel(field_lbl)
 	field_lbl.add_theme_font_size_override("font_size", 13)
 	field_lbl.add_theme_color_override("font_color", Color(0.85, 0.75, 0.45))
 	parent.add_child(field_lbl)
@@ -185,7 +167,8 @@ func _build_left_column(parent: VBoxContainer) -> void:
 		_plot_cells.append(cell)
 	
 	var stats_lbl := Label.new()
-	stats_lbl.text = "🌍 Condiciones del Suelo"
+	stats_lbl.text = "CONDICIONES DEL SUELO"
+	_cinzel(stats_lbl)
 	stats_lbl.add_theme_font_size_override("font_size", 12)
 	stats_lbl.add_theme_color_override("font_color", Color(0.85, 0.75, 0.45))
 	parent.add_child(stats_lbl)
@@ -195,11 +178,12 @@ func _build_left_column(parent: VBoxContainer) -> void:
 	parent.add_child(moist_hbox)
 	
 	var moist_icon := Label.new()
-	moist_icon.text = "💧"
-	moist_icon.add_theme_font_size_override("font_size", 14)
+	moist_icon.text = "Agua"
+	moist_icon.add_theme_font_size_override("font_size", 11)
+	moist_icon.custom_minimum_size.x = 42
 	moist_hbox.add_child(moist_icon)
 	
-	_moisture_bar = _create_stat_bar(Color(0.2, 0.5, 0.85))
+	_moisture_bar = _create_stat_bar(Color(0.30, 0.50, 0.68))
 	moist_hbox.add_child(_moisture_bar)
 	
 	_moisture_lbl = Label.new()
@@ -214,11 +198,12 @@ func _build_left_column(parent: VBoxContainer) -> void:
 	parent.add_child(fert_hbox)
 	
 	var fert_icon := Label.new()
-	fert_icon.text = "🌿"
-	fert_icon.add_theme_font_size_override("font_size", 14)
+	fert_icon.text = "Abono"
+	fert_icon.add_theme_font_size_override("font_size", 11)
+	fert_icon.custom_minimum_size.x = 42
 	fert_hbox.add_child(fert_icon)
 	
-	_fertility_bar = _create_stat_bar(Color(0.3, 0.7, 0.25))
+	_fertility_bar = _create_stat_bar(Color(0.45, 0.58, 0.28))
 	fert_hbox.add_child(_fertility_bar)
 	
 	_fertility_lbl = Label.new()
@@ -229,13 +214,13 @@ func _build_left_column(parent: VBoxContainer) -> void:
 	fert_hbox.add_child(_fertility_lbl)
 	
 	_weather_lbl = Label.new()
-	_weather_lbl.text = "☀️ Sin lluvia hoy"
+	_weather_lbl.text = "Hoy no llueve"
 	_weather_lbl.add_theme_font_size_override("font_size", 11)
 	_weather_lbl.add_theme_color_override("font_color", Color(0.7, 0.7, 0.8))
 	parent.add_child(_weather_lbl)
 	
 	_workers_lbl = Label.new()
-	_workers_lbl.text = "👷 0/0 granjeros"
+	_workers_lbl.text = "Granjeros 0 de 0"
 	_workers_lbl.add_theme_font_size_override("font_size", 11)
 	_workers_lbl.add_theme_color_override("font_color", Color(0.85, 0.75, 0.55))
 	parent.add_child(_workers_lbl)
@@ -250,22 +235,12 @@ func _build_left_column(parent: VBoxContainer) -> void:
 	btn_minus.custom_minimum_size = Vector2(30, 28)
 	btn_minus.add_theme_font_size_override("font_size", 14)
 	btn_minus.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var ms := StyleBoxFlat.new()
-	ms.bg_color = Color(0.25, 0.08, 0.08, 0.9)
-	ms.set_corner_radius_all(6)
-	ms.set_border_width_all(1)
-	ms.border_color = Color(0.8, 0.3, 0.3, 0.7)
-	btn_minus.add_theme_stylebox_override("normal", ms)
-	var msh := ms.duplicate()
-	msh.bg_color = Color(0.35, 0.1, 0.1, 1.0)
-	msh.border_color = Color(1.0, 0.4, 0.4, 1.0)
-	btn_minus.add_theme_stylebox_override("hover", msh)
-	btn_minus.add_theme_color_override("font_color", Color(1.0, 0.6, 0.6))
+	UIStyle.style_button(btn_minus, Color(0.98, 0.66, 0.55))
 	btn_minus.pressed.connect(_on_worker_change.bind(-1))
 	_worker_container.add_child(btn_minus)
 	
 	_worker_lbl_count = Label.new()
-	_worker_lbl_count.text = "🛠️ 1"
+	_worker_lbl_count.text = "1"
 	_worker_lbl_count.add_theme_font_size_override("font_size", 14)
 	_worker_lbl_count.add_theme_color_override("font_color", Color(0.95, 0.85, 0.5))
 	_worker_lbl_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -277,23 +252,13 @@ func _build_left_column(parent: VBoxContainer) -> void:
 	btn_plus.custom_minimum_size = Vector2(30, 28)
 	btn_plus.add_theme_font_size_override("font_size", 14)
 	btn_plus.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var ps := StyleBoxFlat.new()
-	ps.bg_color = Color(0.08, 0.2, 0.08, 0.9)
-	ps.set_corner_radius_all(6)
-	ps.set_border_width_all(1)
-	ps.border_color = Color(0.3, 0.7, 0.3, 0.7)
-	btn_plus.add_theme_stylebox_override("normal", ps)
-	var psh := ps.duplicate()
-	psh.bg_color = Color(0.1, 0.3, 0.1, 1.0)
-	psh.border_color = Color(0.4, 0.9, 0.4, 1.0)
-	btn_plus.add_theme_stylebox_override("hover", psh)
-	btn_plus.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6))
+	UIStyle.style_button(btn_plus, Color(0.75, 0.92, 0.55))
 	btn_plus.pressed.connect(_on_worker_change.bind(1))
 	_worker_container.add_child(btn_plus)
 
 func _build_right_column(parent: VBoxContainer) -> void:
 	_crop_name_lbl = Label.new()
-	_crop_name_lbl.text = "🌱 Ningún cultivo seleccionado"
+	_crop_name_lbl.text = "Ningún cultivo elegido"
 	_crop_name_lbl.add_theme_font_size_override("font_size", 14)
 	_crop_name_lbl.add_theme_color_override("font_color", Color(0.95, 0.88, 0.50))
 	parent.add_child(_crop_name_lbl)
@@ -309,7 +274,8 @@ func _build_right_column(parent: VBoxContainer) -> void:
 	parent.add_child(sep)
 	
 	var seeds_title := Label.new()
-	seeds_title.text = "🌰 Semillas Disponibles"
+	seeds_title.text = "SEMILLAS EN LA ALDEA"
+	_cinzel(seeds_title)
 	seeds_title.add_theme_font_size_override("font_size", 12)
 	seeds_title.add_theme_color_override("font_color", Color(0.85, 0.75, 0.45))
 	parent.add_child(seeds_title)
@@ -323,7 +289,8 @@ func _build_right_column(parent: VBoxContainer) -> void:
 	parent.add_child(sep2)
 	
 	var crop_title := Label.new()
-	crop_title.text = "🌱 Elegir Cultivo"
+	crop_title.text = "QUÉ SEMBRAR"
+	_cinzel(crop_title)
 	crop_title.add_theme_font_size_override("font_size", 12)
 	crop_title.add_theme_color_override("font_color", Color(0.85, 0.75, 0.45))
 	parent.add_child(crop_title)
@@ -396,7 +363,7 @@ func _refresh_content() -> void:
 	if info.is_empty():
 		return
 	
-	_title_lbl.text = "🌾 Granja — Día %d" % _get_day()
+	_title_lbl.text = "Granja  ·  día %d" % _get_day()
 	
 	var farm = fm.farms[_farm_idx]
 	var plots: Array = farm.plots
@@ -474,16 +441,16 @@ func _refresh_content() -> void:
 		_fertility_lbl.add_theme_color_override("font_color", Color(0.6, 0.9, 0.5))
 	
 	if info["is_raining"]:
-		_weather_lbl.text = "🌧️ ¡Está lloviendo! (+humedad)"
+		_weather_lbl.text = "Está lloviendo: la tierra se humedece"
 		_weather_lbl.add_theme_color_override("font_color", Color(0.5, 0.7, 1.0))
 	else:
 		var rain_hours: Dictionary = info.get("rain_hours", {})
 		if not rain_hours.is_empty():
-			_weather_lbl.text = "🌧️ Lluvia: %02d:00 — %02d:00" % [
+			_weather_lbl.text = "Lluvia de %02d:00 a %02d:00" % [
 				int(rain_hours.get("start", 0)), int(rain_hours.get("end", 0))]
 			_weather_lbl.add_theme_color_override("font_color", Color(0.6, 0.7, 0.9))
 		else:
-			_weather_lbl.text = "☀️ Sin lluvia hoy"
+			_weather_lbl.text = "Hoy no llueve"
 			_weather_lbl.add_theme_color_override("font_color", Color(0.8, 0.75, 0.5))
 	
 	if _building:
@@ -496,13 +463,13 @@ func _refresh_content() -> void:
 			if is_instance_valid(w) and w.is_alive:
 				valid += 1
 				names.append(w.villager_name)
-		_workers_lbl.text = "👷 %d/%d — %s" % [valid, max_w, ", ".join(names) if names.size() > 0 else "Sin asignar"]
+		_workers_lbl.text = "Granjeros %d de %d: %s" % [valid, max_w, ", ".join(names) if names.size() > 0 else "nadie todavía"]
 		if _worker_lbl_count:
 			var bm_node = h._panel_helper._bm if h._panel_helper else null
 			var cur_max: int = max_w
 			if bm_node and bm_node.has_method("get_max_workers"):
 				cur_max = bm_node.get_max_workers(_building)
-			_worker_lbl_count.text = "🛠️ %d" % cur_max
+			_worker_lbl_count.text = "%d" % cur_max
 	
 	var selected_crop: String = farm.selected_crop
 	if selected_crop != "":
@@ -526,7 +493,7 @@ func _refresh_content() -> void:
 			grow_d, yield_min, yield_max, water_need, fert_cost,
 			" ".join(season_names)]
 	else:
-		_crop_name_lbl.text = "🚫 Sin cultivo seleccionado"
+		_crop_name_lbl.text = "Sin cultivo elegido"
 		_crop_info_lbl.text = "Elige un cultivo abajo para empezar"
 	
 	for child in _seeds_container.get_children():
@@ -582,58 +549,46 @@ func _refresh_crop_buttons() -> void:
 		btn.custom_minimum_size = Vector2(0, 30)
 		var icon: String = crop.get("icon", "🌱")
 		var cname: String = crop.get("name", crop_type)
-		var season_mark: String = "✅" if valid else "❌"
-		btn.text = "%s %s %s — 🌰×%d" % [icon, cname, season_mark, seeds_count]
+		# "Trigo · 12 semillas", o por qué no se puede: "fuera de temporada".
+		btn.text = "%s  ·  %d semillas%s" % [cname, seeds_count, "" if valid else "  ·  fuera de temporada"]
+		btn.icon = _crop_icon(crop_type)
+		btn.add_theme_constant_override("icon_max_width", 18)
 		btn.add_theme_font_size_override("font_size", 11)
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		
-		var btn_style := StyleBoxFlat.new()
-		btn_style.set_corner_radius_all(6)
-		btn_style.set_border_width_all(1)
-		btn_style.content_margin_left = 8
-		btn_style.content_margin_right = 8
-		btn_style.content_margin_top = 3
-		btn_style.content_margin_bottom = 3
-		
+		# El cultivo elegido: la placa clara con el borde de bronce encendido.
+		UIStyle.style_button(btn)
 		if is_selected:
-			btn_style.bg_color = Color(0.12, 0.28, 0.08, 0.95)
-			btn_style.border_color = Color(0.5, 0.9, 0.3, 0.9)
-			btn.add_theme_color_override("font_color", Color(0.7, 1.0, 0.5))
-		elif valid and seeds_count > 0:
-			btn_style.bg_color = Color(0.10, 0.12, 0.06, 0.85)
-			btn_style.border_color = Color(0.4, 0.5, 0.2, 0.6)
-			btn.add_theme_color_override("font_color", Color(0.85, 0.85, 0.7))
-		else:
-			btn_style.bg_color = Color(0.08, 0.06, 0.04, 0.7)
-			btn_style.border_color = Color(0.3, 0.25, 0.15, 0.4)
-			btn.add_theme_color_override("font_color", Color(0.5, 0.45, 0.35))
-		
-		btn.add_theme_stylebox_override("normal", btn_style)
-		var hover := btn_style.duplicate()
-		hover.bg_color = btn_style.bg_color.lightened(0.12)
-		hover.border_color = btn_style.border_color.lightened(0.2)
-		btn.add_theme_stylebox_override("hover", hover)
+			btn.add_theme_stylebox_override("normal", UIStyle.wood_button("hover"))
+			btn.add_theme_color_override("font_color", UIStyle.GOLD)
+		elif not (valid and seeds_count > 0):
+			btn.add_theme_color_override("font_color", Color(0.6, 0.54, 0.44))
 		
 		btn.disabled = not valid or seeds_count <= 0
 		btn.pressed.connect(_on_crop_selected.bind(crop_type))
 		_crop_buttons_container.add_child(btn)
 	
 	var btn_none := Button.new()
-	btn_none.text = "🚫 Barbecho (sin cultivo)"
+	btn_none.text = "Barbecho (sin cultivo)"
 	btn_none.custom_minimum_size = Vector2(0, 26)
 	btn_none.add_theme_font_size_override("font_size", 10)
 	btn_none.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var none_style := StyleBoxFlat.new()
-	none_style.bg_color = Color(0.12, 0.08, 0.06, 0.7)
-	none_style.set_corner_radius_all(6)
-	none_style.set_border_width_all(1)
-	none_style.border_color = Color(0.4, 0.3, 0.2, 0.5)
-	none_style.content_margin_left = 8
-	none_style.content_margin_right = 8
-	btn_none.add_theme_stylebox_override("normal", none_style)
-	btn_none.add_theme_color_override("font_color", Color(0.7, 0.5, 0.4))
+	UIStyle.style_button(btn_none, Color(0.85, 0.70, 0.55))
 	btn_none.pressed.connect(_on_crop_selected.bind(""))
 	_crop_buttons_container.add_child(btn_none)
+
+## Encabezado de sección en Cinzel (como el resto de los paneles de madera).
+func _cinzel(l: Label) -> void:
+	var f := UIStyle.title_font()
+	if f: l.add_theme_font_override("font", f)
+	l.add_theme_font_size_override("font_size", 12)
+	l.add_theme_color_override("font_color", Color(0.86, 0.68, 0.38))
+
+## Ícono pintado del cultivo cuando existe (el trigo; la huerta para el resto).
+func _crop_icon(crop_type: String) -> Texture2D:
+	var res := "wheat_grain" if crop_type == "wheat" else "vegetable"
+	var path := "res://assets/ui/icons/resources/icon_%s_resource.png" % res
+	return load(path) if ResourceLoader.exists(path) else null
 
 func _on_crop_selected(crop_type: String) -> void:
 	var fm = get_farm_manager()

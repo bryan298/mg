@@ -25,6 +25,12 @@ const TERRAIN_CLEARANCE: float = 3.0
 const PITCH_NEAR_DEG: float = 16.0
 const PITCH_FAR_DEG: float = 58.0
 const PITCH_CURVE: float = 1.6            ## >1: el ángulo se mantiene bajo más tiempo al alejarse
+## La cámara misma (no solo el centro) tiene que quedar sobre el suelo: de cerca el
+## ángulo es bajo y la cámara queda varios metros atrás; con un cerro detrás se metía
+## adentro y se veía el terreno por dentro.
+const CAMERA_CLEARANCE: float = 1.5
+const PITCH_MAX_DEG: float = 82.0
+var _pitch_deg: float = PITCH_NEAR_DEG
 
 func _ready() -> void:
 	if camera:
@@ -43,6 +49,29 @@ func _ready() -> void:
 		var center: Vector3 = _world.get_center()
 		position.x = center.x
 		position.z = center.z
+
+## El ángulo más bajo, desde `pitch_deg` para arriba, con el que la cámara y el
+## tramo entre ella y el centro quedan sobre el suelo.
+func safe_pitch(pitch_deg: float, dist: float) -> float:
+	if _world == null or not _world.has_method("get_height"): return pitch_deg
+	var back: Vector3 = global_transform.basis.z
+	back.y = 0.0
+	if back.length() < 0.001: return pitch_deg
+	back = back.normalized()
+	var p := pitch_deg
+	while p < PITCH_MAX_DEG:
+		var r := deg_to_rad(p)
+		var rise := dist * sin(r)
+		var run := dist * cos(r)
+		var clear := true
+		for t in [0.4, 0.7, 1.0]:
+			var q: Vector3 = global_position + back * run * t
+			if global_position.y + rise * t < float(_world.get_height(q.x, q.z)) + CAMERA_CLEARANCE:
+				clear = false
+				break
+		if clear: return p
+		p += 4.0
+	return PITCH_MAX_DEG
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
@@ -86,8 +115,12 @@ func _process(delta: float) -> void:
 		camera.position.z = lerp(camera.position.z, _zoom_target, 6.0 * real_delta)
 		var zt: float = clampf((camera.position.z - min_zoom) / (max_zoom - min_zoom), 0.0, 1.0)
 		var pitch: float = lerpf(PITCH_NEAR_DEG, PITCH_FAR_DEG, pow(zt, PITCH_CURVE))
+		pitch = safe_pitch(pitch, camera.position.z)
+		# Sube rápido (que no se vea el cerro por dentro) y baja despacio (sin saltos).
+		var rate: float = 14.0 if pitch > _pitch_deg else 3.0
+		_pitch_deg = lerpf(_pitch_deg, pitch, minf(rate * real_delta, 1.0))
 		if gimbal:
-			gimbal.rotation.x = -deg_to_rad(pitch)
+			gimbal.rotation.x = -deg_to_rad(_pitch_deg)
 
 	# ── Clamp rectangular: cubre todo el mapa incluyendo cayos ──────
 	# Antes: clamp circular radio=170m (solo cubría la isla principal)

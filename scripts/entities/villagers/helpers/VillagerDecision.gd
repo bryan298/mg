@@ -197,7 +197,7 @@ func decide_action() -> void:
 	var gm_home = v._gm
 	var _home_type: String = v.home_ref.type if v.home_ref != null else ""
 	if v.job == "watchman": pass
-	elif gm_home and _home_type in ["hut", "house", "stone_house"]:
+	elif gm_home and _home_type in ["hut", "house", "stone_house"] and not v.is_child():
 		var someone_stocking: bool = false
 		for occ in v.home_ref.occupants:
 			if occ == v: continue
@@ -246,7 +246,7 @@ func decide_action() -> void:
 					return
 	
 	# PRIORIDAD 5: CONSTRUCCIÓN — llevar recursos o construir
-	if v.needs.energy > 30.0 and v.needs.age_category == "adult" and not v.is_bed_time():
+	if v.needs.energy > 30.0 and v.needs.age_category == "adult" and not v.is_child() and not v.is_bed_time():
 		if _bm:
 			var site_res = _bm.get_site_needing_resources()
 			if site_res != null and not site_res.is_empty():
@@ -263,7 +263,7 @@ func decide_action() -> void:
 				return
 	
 	# PRIORIDAD 5.5: Recoger pilas del suelo (DESPUÉS de construcción)
-	var _can_gather: bool = v.job == "idle" or (v.workplace_ref == null) or not v.workplace_ref.active
+	var _can_gather: bool = (v.job == "idle" or (v.workplace_ref == null) or not v.workplace_ref.active) and not v.is_child()
 	if _can_gather:
 		var pile_pos: Vector3 = v._find_nearest_ground_pile()
 		if pile_pos != Vector3.ZERO:

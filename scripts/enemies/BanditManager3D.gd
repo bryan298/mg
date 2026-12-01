@@ -64,7 +64,9 @@ func _process(delta: float) -> void:
 		_warning_sent = true
 		if _gm and _day_count >= GRACE_PERIOD_DAYS:
 			_gm.game_notification.emit("🏴 ¡Exploradores reportan bandidos acercándose!", "danger")
-	if _wave_timer <= 0.0:
+	# Los Saqueadores salen de la Bruma de noche (biblia, pilar 6): una oleada que
+	# vence de día espera a que oscurezca.
+	if _wave_timer <= 0.0 and (_gm == null or _gm.is_night() or _day_count < GRACE_PERIOD_DAYS):
 		if _day_count >= GRACE_PERIOD_DAYS:
 			_spawn_wave()
 		_schedule_next_wave()
@@ -110,6 +112,7 @@ func _spawn_wave() -> void:
 	_last_spawn_edge = spawn_pos
 	
 	var dir_name: String = _get_direction_name(spawn_pos)
+	var target = plan_objective(spawn_pos, "saqueadores")
 	
 	for i in range(count):
 		var bandit := CharacterBody3D.new()
@@ -128,6 +131,7 @@ func _spawn_wave() -> void:
 			bandit.set("armor", "leather")
 		
 		bandit.set("speed", randf_range(1.5, 2.1))
+		bandit.set("objective", target)
 		
 		var offset: Vector3 = Vector3(
 			randf_range(-3.0, 3.0), 0, randf_range(-3.0, 3.0)
@@ -144,9 +148,12 @@ func _spawn_wave() -> void:
 		var danger_level: String = "info"
 		if count >= 4: danger_level = "danger"
 		elif count >= 2: danger_level = "warning"
+		var goal: String = (": vienen por %s" % RaidPlanner.name_of(target.type)) if target != null else ""
 		_gm.game_notification.emit(
-			"⚔️🏴 ¡OLEADA %d! %d bandido(s) desde el %s" % [wave_count, count, _last_spawn_cay_name],
+			"⚔️🏴 ¡OLEADA %d! %d saqueador(es) desde el %s%s" % [wave_count, count, _last_spawn_cay_name, goal],
 			danger_level)
+		Chronicle.write("ataque", "Desembarcaron %d saqueador%s desde el %s%s." % [count, "es" if count > 1 else "", _last_spawn_cay_name,
+			(", y fueron por %s" % RaidPlanner.name_of(target.type)) if target != null else ""])
 		print("[Bandidos] ⚔️ Oleada %d: %d bandidos desde '%s'" % [wave_count, count, _last_spawn_cay_name])
 	
 	if _alarm and not _alarm.is_alarm_active:
@@ -158,6 +165,7 @@ func _spawn_wave() -> void:
 func spawn_landing_party(beach: Vector3, count: int, faction: String) -> void:
 	if beach == Vector3.ZERO: return
 	var weapons: Array = ["sword", "spear", "club"]
+	var target = plan_objective(beach, "isla")
 	for i in range(count):
 		var bandit := CharacterBody3D.new()
 		bandit.set_script(BANDIT_SCRIPT)
@@ -168,6 +176,7 @@ func spawn_landing_party(beach: Vector3, count: int, faction: String) -> void:
 		if randf() < 0.35:
 			bandit.set("armor", "leather")
 		bandit.set("speed", randf_range(1.6, 2.1))
+		bandit.set("objective", target)
 		var pos: Vector3 = beach + Vector3(randf_range(-3.0, 3.0), 0, randf_range(-3.0, 3.0))
 		if _world:
 			pos.y = _world.get_height(pos.x, pos.z)
@@ -176,9 +185,25 @@ func spawn_landing_party(beach: Vector3, count: int, faction: String) -> void:
 		active_bandits.append(bandit)
 	_wave_in_progress = true
 	if _gm:
-		_gm.game_notification.emit("⚔️🏴 ¡Desembarco! %d asaltantes de %s en la playa." % [count, faction], "danger")
+		var goal: String = (": vienen por %s" % RaidPlanner.name_of(target.type)) if target != null else ""
+		_gm.game_notification.emit("⚔️🏴 ¡Desembarco! %d asaltantes de %s en la playa%s." % [count, faction, goal], "danger")
+		Chronicle.write("ataque", "Desembarcaron %d asaltantes de %s%s." % [count, faction,
+			(", y fueron por %s" % RaidPlanner.name_of(target.type)) if target != null else ""])
 	if _alarm and not _alarm.is_alarm_active:
 		_alarm.report_threat(beach)
+
+## El objetivo de una incursión que desembarca en `origin` (RaidPlanner). null si
+## no hay nada que valga la pena (entonces cada uno busca lo suyo, como antes).
+func plan_objective(origin: Vector3, kind: String):
+	if _bm == null: return null
+	var ls = get_tree().get_first_node_in_group("lighthouse_system")
+	var cands: Array = []
+	for b in _bm.placed_buildings:
+		if not b.active or not b.type in RaidPlanner.TARGET_TYPES: continue
+		var lit: bool = b.type == "lighthouse" and ls != null and ls.has_method("is_lit_at") and ls.is_lit_at(b.position)
+		cands.append({"type": b.type, "loot": RaidPlanner.loot_of(b.type, b.stored, lit), "pos": b.position, "ref": b})
+	var best: Dictionary = RaidPlanner.pick(cands, origin, kind)
+	return best.get("ref", null)
 
 func _schedule_next_wave() -> void:
 	"""Programar la siguiente oleada."""
@@ -199,6 +224,7 @@ func _get_spawn_position() -> Vector3:
 		# Seleccionar cayo activo con mayor agresión
 		var best_pos: Vector3 = Vector3.ZERO
 		var best_aggr: float = -1.0
+		var best_id: int = 0
 
 		for cay_data in cay_positions:
 			var cid: int = cay_data["id"]
@@ -211,6 +237,7 @@ func _get_spawn_position() -> Vector3:
 			if aggr > best_aggr:
 				best_aggr = aggr
 				best_pos = cay_data["world_pos"]
+				best_id = cid
 
 		if best_pos != Vector3.ZERO:
 			# ── FIX NAVMESH: spawnar en la PLAYA de la isla principal en dirección al cayo ──
@@ -219,7 +246,7 @@ func _get_spawn_position() -> Vector3:
 			var island_center := _get_island_center()
 			var beach := _find_beach_toward(island_center, best_pos)
 			if beach != Vector3.ZERO:
-				_last_spawn_cay_name = "Cayo agresividad %.0f%%" % [best_aggr * 100.0]
+				_last_spawn_cay_name = cay_name(best_id)
 				return beach
 
 	# ── Fallback: borde del mapa (sin cayos o todos en cooldown) ──
@@ -242,10 +269,17 @@ func _get_spawn_position() -> Vector3:
 			continue
 		pos.y = _world.get_height(pos.x, pos.z)
 		if is_finite(pos.y):
-			_last_spawn_cay_name = "borde del mar"
+			_last_spawn_cay_name = "mar abierto"
 			return pos
 
 	return Vector3(MAP_EDGE_MARGIN, 0, camp.z)
+
+## Nombre de cada cayo de los Saqueadores (se veía "Cayo agresividad 83%").
+const CAY_NAMES: Array[String] = ["Cayo de los Huesos", "Cayo Ceniza", "Cayo del Ahorcado",
+	"Cayo Negro", "Cayo de la Niebla", "Cayo Sal Muerta", "Cayo de las Gaviotas", "Cayo del Naufragio"]
+
+static func cay_name(cay_id: int) -> String:
+	return CAY_NAMES[absi(cay_id) % CAY_NAMES.size()]
 
 func _get_cay_world_positions() -> Array[Dictionary]:
 	"""Lee cay_islands de IslandGenerator y convierte a coordenadas de mundo."""
@@ -269,6 +303,7 @@ func _get_cay_world_positions() -> Array[Dictionary]:
 ## Llamar cuando el jugador destruye el campamento de un cayo.
 ## cay_world_pos: posición 3D del cayo destruido.
 func notify_camp_destroyed(cay_world_pos: Vector3) -> void:
+	IslandRegions.reward("campamento", "un campamento de Saqueadores menos")
 	var cay_positions := _get_cay_world_positions()
 	for cay_data in cay_positions:
 		if cay_data["world_pos"].distance_to(cay_world_pos) < 50.0:

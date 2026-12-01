@@ -51,7 +51,8 @@ func _svc(): return get_node_or_null("/root/Services")
 
 func _on_day_changed(_day: int) -> void:
 	if _gm == null: return
-	var season: int = int(_gm.season)
+	# Presagio «Invierno eterno»: el otoño se vive como invierno
+	var season: int = Presagios.cold_season(int(_gm.season))
 	if season != AUTUMN and season != WINTER: return
 	var svc = _svc()
 	var bm = svc.building_manager if svc else null
@@ -63,7 +64,7 @@ func _on_day_changed(_day: int) -> void:
 		if not b.active or not BURN.has(b.type): continue
 		var occ: Array = b.occupants if b.get("occupants") != null else []
 		if occ.is_empty(): continue
-		var need := wood_per_day(b.type, season)
+		var need := wood_per_day(b.type, season) * Presagios.winter_wood_mult(season)
 		var missing := burn(b.stored, need)
 		burned += need - missing
 		if missing <= 0: continue

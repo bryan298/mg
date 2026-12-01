@@ -38,6 +38,86 @@ var theme: Theme
 func _ready() -> void:
 	_create_styleboxes()
 	_create_theme()
+	_apply_salmar_style()
+	# El tema va a la ventana raíz: todo control sin estilo propio lo hereda (menú,
+	# HUD, diálogos, carteles). Antes solo lo recibía el primer hijo del HUD y lo
+	# demás caía en el gris de Godot.
+	get_tree().root.theme = theme
+
+## Madera, bronce y pergamino (UIStyle) para todo lo que no trae estilo propio:
+## botones, paneles, separadores, barras, casillas, deslizadores, barras de
+## desplazamiento y los carteles de ayuda (tooltips), que pasan a ser tiras de
+## pergamino escritas en tinta, como en Farthest Frontier.
+func _apply_salmar_style() -> void:
+	theme.set_stylebox("normal", "Button", UIStyle.wood_button("normal"))
+	theme.set_stylebox("hover", "Button", UIStyle.wood_button("hover"))
+	theme.set_stylebox("pressed", "Button", UIStyle.wood_button("pressed"))
+	theme.set_stylebox("hover_pressed", "Button", UIStyle.wood_button("pressed"))
+	theme.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	var dis := UIStyle.wood_button("normal").duplicate()
+	if dis is StyleBoxTexture: (dis as StyleBoxTexture).modulate_color = Color(0.6, 0.6, 0.6, 0.7)
+	theme.set_stylebox("disabled", "Button", dis)
+	theme.set_color("font_color", "Button", Color(0.93, 0.86, 0.68))
+	theme.set_color("font_hover_color", "Button", Color(1.0, 0.92, 0.70))
+	theme.set_color("font_pressed_color", "Button", Color(1.0, 0.80, 0.45))
+	theme.set_color("font_disabled_color", "Button", Color(0.62, 0.56, 0.46))
+	for t in ["OptionButton", "MenuButton"]:
+		for st in ["normal", "hover", "pressed"]:
+			theme.set_stylebox(st, t, UIStyle.wood_button(st))
+	theme.set_stylebox("panel", "PanelContainer", UIStyle.section_box(4))
+	theme.set_stylebox("panel", "Panel", UIStyle.section_box(0))
+	theme.set_stylebox("panel", "PopupPanel", UIStyle.wood_panel(0))
+	theme.set_stylebox("panel", "PopupMenu", UIStyle.wood_panel(-8))
+	theme.set_color("font_color", "PopupMenu", Color(0.93, 0.86, 0.68))
+	theme.set_color("font_hover_color", "PopupMenu", Color(1.0, 0.92, 0.70))
+	theme.set_stylebox("hover", "PopupMenu", UIStyle.wood_button("hover"))
+	var line := StyleBoxLine.new()
+	line.color = Color(0.62, 0.46, 0.24, 0.55)
+	line.thickness = 1
+	theme.set_stylebox("separator", "HSeparator", line)
+	var vline := StyleBoxLine.new()
+	vline.color = line.color
+	vline.vertical = true
+	theme.set_stylebox("separator", "VSeparator", vline)
+	# Barras de progreso: canal hundido y relleno de bronce.
+	theme.set_stylebox("background", "ProgressBar", UIStyle.meter_track())
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.62, 0.47, 0.25)
+	fill.set_corner_radius_all(1)
+	theme.set_stylebox("fill", "ProgressBar", fill)
+	theme.set_color("font_color", "ProgressBar", Color(1.0, 0.96, 0.86))
+	# Casillas y llaves de bronce.
+	for t in ["CheckBox", "CheckButton"]:
+		theme.set_icon("checked", t, UIStyle._check_tex(true))
+		theme.set_icon("unchecked", t, UIStyle._check_tex(false))
+		theme.set_icon("checked_disabled", t, UIStyle._check_tex(true))
+		theme.set_icon("unchecked_disabled", t, UIStyle._check_tex(false))
+		theme.set_stylebox("focus", t, StyleBoxEmpty.new())
+		theme.set_color("font_color", t, Color(0.90, 0.83, 0.66))
+	# Deslizadores y barras de desplazamiento.
+	var sl := HSlider.new()
+	UIStyle.style_slider(sl)
+	for item in ["slider", "grabber_area", "grabber_area_highlight"]:
+		theme.set_stylebox(item, "HSlider", sl.get_theme_stylebox(item))
+	theme.set_icon("grabber", "HSlider", UIStyle._knob_tex())
+	theme.set_icon("grabber_highlight", "HSlider", UIStyle._knob_tex())
+	sl.free()
+	var sc := ScrollContainer.new()
+	UIStyle.style_scroll(sc)
+	for bar_t in ["VScrollBar", "HScrollBar"]:
+		var bar: ScrollBar = sc.get_v_scroll_bar() if bar_t == "VScrollBar" else sc.get_h_scroll_bar()
+		for item in ["scroll", "scroll_focus", "grabber", "grabber_highlight", "grabber_pressed"]:
+			theme.set_stylebox(item, bar_t, bar.get_theme_stylebox(item))
+	sc.free()
+	# Carteles de ayuda: tira de pergamino escrita en tinta.
+	theme.set_stylebox("panel", "TooltipPanel", UIStyle.slip())
+	theme.set_color("font_color", "TooltipLabel", UIStyle.INK)
+	theme.set_color("font_shadow_color", "TooltipLabel", Color(0, 0, 0, 0))
+	theme.set_font_size("font_size", "TooltipLabel", 12)
+	# Ventanas (los diálogos de confirmar) en madera.
+	theme.set_stylebox("panel", "AcceptDialog", UIStyle.wood_panel(2))
+	theme.set_stylebox("embedded_border", "Window", UIStyle.wood_panel(-4))
+	theme.set_color("title_color", "Window", UIStyle.GOLD)
 
 func _create_styleboxes() -> void:
 	# Panel general: Muy minimalista, fondo oscuro casi negro traslúcido, borde superior sutil

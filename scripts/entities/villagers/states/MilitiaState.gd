@@ -37,6 +37,37 @@ func _init(v: Villager3D, p_rally: Vector3 = Vector3.ZERO,
 	_weapon_id = p_weapon
 	_armor_id = p_armor
 
+## El estandarte se movió: quien estaba formando o patrullando va al nuevo lugar;
+## quien está peleando termina su pelea y después vuelve ahí.
+func regroup(pos: Vector3) -> void:
+	rally_point = pos
+	if phase == MilitiaPhase.RALLYING or phase == MilitiaPhase.PATROLLING:
+		phase = MilitiaPhase.RALLYING
+		villager.state = (villager.State.MILITIA_RALLYING) as Villager3D.State
+		villager._target_pos = rally_point
+
+# ── Compañías (Army) ───────────────────────────────────────────────────────
+
+func _company() -> Dictionary:
+	return Army.current.company_of(villager.villager_name) if Army.current else {}
+
+func _slot() -> Vector3:
+	return Army.current.slot_of(villager) if Army.current else rally_point
+
+## En "mantener", nadie se aleja de su lugar más que la correa (los arqueros
+## tiran desde su fila).
+func _leash_broken(c: Dictionary) -> bool:
+	if c.is_empty() or String(c.stance) != "mantener": return false
+	var reach: float = Army.HOLD_LEASH
+	if CombatData.is_ranged(_weapon_id): reach = 2.0
+	return villager.global_position.distance_to(_slot()) > reach
+
+func _face_company(c: Dictionary) -> void:
+	var f: Vector2 = c.facing
+	if f.length() > 0.01:
+		# El modelo mira a +Z (como al caminar): look_at lo dejaba de espaldas.
+		villager.rotation.y = atan2(f.x, f.y)
+
 func get_state_name() -> String:
 	match phase:
 		MilitiaPhase.RALLYING: return "MILITIA_RALLYING"
@@ -68,7 +99,8 @@ func enter() -> void:
 	_equip_weapon()
 	
 	var gm = villager._gm
-	if gm:
+	# Los de una compañía no avisan uno por uno: la compañía avisa una vez (Army).
+	if gm and _company().is_empty():
 		var weapon_data: Dictionary = CombatData.WEAPONS.get(_weapon_id, {})
 		var icon: String = weapon_data.get("icon", "👊")
 		gm.game_notification.emit(
@@ -123,7 +155,12 @@ func _update_rallying(delta: float) -> VillagerState:
 		villager.state = (villager.State.MILITIA_PATROLLING) as Villager3D.State
 
 		_patrol_timer = PATROL_WAIT
-		_pick_patrol_point()
+		var c := _company()
+		if c.is_empty():
+			_pick_patrol_point()
+		else:
+			villager._target_pos = _slot()
+			_face_company(c)
 	
 	_scan_timer -= delta
 	if _scan_timer <= 0.0:
@@ -151,6 +188,17 @@ func _update_patrolling(delta: float) -> VillagerState:
 			villager._target_pos = enemy.global_position
 			return null
 	
+	var comp := _company()
+	if not comp.is_empty():
+		# En formación: se queda en su lugar mirando al frente de la compañía; la
+		# compañía la licencia el jugador (o el fin de la alarma, si ella la convocó).
+		villager._target_pos = _slot()
+		if villager.global_position.distance_to(villager._target_pos) > 0.8:
+			villager._move_toward_target(delta, PATROL_SPEED)
+		else:
+			villager.velocity = Vector3.ZERO
+			_face_company(comp)
+		return null
 	if not _is_alarm_active():
 		villager.dismiss_militia()
 		return IdleState.new(villager)
@@ -166,6 +214,9 @@ func _update_patrolling(delta: float) -> VillagerState:
 	return null
 
 func _update_engaging(delta: float) -> VillagerState:
+	if _leash_broken(_company()):
+		_back_to_slot()
+		return null
 	if not _is_target_valid():
 		combat_target = null
 		var enemy: Node = _find_nearest_enemy()
@@ -192,6 +243,12 @@ func _update_engaging(delta: float) -> VillagerState:
 	
 	return null
 
+func _back_to_slot() -> void:
+	combat_target = null
+	phase = MilitiaPhase.RALLYING
+	villager.state = (villager.State.MILITIA_RALLYING) as Villager3D.State
+	villager._target_pos = _slot()
+
 func _update_fighting(delta: float) -> VillagerState:
 	if not _is_target_valid():
 		combat_target = null
@@ -216,7 +273,7 @@ func _update_fighting(delta: float) -> VillagerState:
 	var dir: Vector3 = (combat_target.global_position - villager.global_position)
 	dir.y = 0
 	if dir.length() > 0.1:
-		villager.look_at(villager.global_position + dir, Vector3.UP)
+		villager.rotation.y = atan2(dir.x, dir.z)   # de frente al enemigo (el modelo mira a +Z)
 	
 	var weapon_range: float = CombatData.get_weapon_range(_weapon_id)
 	var dist: float = villager.global_position.distance_to(combat_target.global_position)
@@ -260,6 +317,11 @@ func _do_attack() -> void:
 	
 	var is_crit: bool = randf() < 0.10
 	var damage: float = CombatData.calculate_damage(_weapon_id, target_armor, is_crit)
+	# Flanco: de costado ×1,25, por la espalda ×1,5 (Army.flank_mult).
+	if combat_target is Node3D and not CombatData.is_ranged(_weapon_id):
+		var tf: Vector3 = Army.facing_of(combat_target as Node3D)
+		var to_me: Vector3 = villager.global_position - (combat_target as Node3D).global_position
+		damage *= Army.flank_mult(Vector2(tf.x, tf.z), Vector2(to_me.x, to_me.z))
 	
 	# Arcos: disparo a distancia con ArrowProjectile real
 	if CombatData.is_ranged(_weapon_id):
@@ -275,11 +337,14 @@ func _do_attack() -> void:
 	else:
 		# Armas melee: daño directo
 		if combat_target.has_method("take_damage"):
+			var hit_pos: Vector3 = (combat_target as Node3D).global_position if combat_target is Node3D else villager.global_position
 			combat_target.take_damage(damage)
 			if combat_target.has_method("is_alive") and not combat_target.is_alive:
 				combat_target = null
+				if Army.current: Army.current.on_enemy_down_near(hit_pos)
 			elif "is_alive" in combat_target and not combat_target.is_alive:
 				combat_target = null
+				if Army.current: Army.current.on_enemy_down_near(hit_pos)
 		elif combat_target is Villager3D:
 			pass
 		
@@ -307,11 +372,22 @@ func _find_nearest_enemy() -> Node:
 	var tracker = villager._tracker
 	var best: Node = null
 	var best_dist: float = DETECT_RANGE
+	# Compañías: en "mantener" solo lo que llega a su lugar (los arqueros, a tiro);
+	# en "atacar", lo que esté cerca del estandarte.
+	var comp := _company()
+	var origin: Vector3 = villager.global_position
+	if not comp.is_empty():
+		if String(comp.stance) == "mantener":
+			origin = _slot()
+			best_dist = CombatData.get_weapon_range(_weapon_id) if CombatData.is_ranged(_weapon_id) else Army.HOLD_LEASH
+		else:
+			origin = comp.banner
+			best_dist = Army.ATTACK_REACH
 	
-	for group_name in ["wolves", "bandits"]:
+	for group_name in ["wolves", "bandits", "enemy_soldiers"]:
 		var entities: Array = []
 		if tracker:
-			entities = tracker.get_nearby(villager.global_position, DETECT_RANGE, group_name)
+			entities = tracker.get_nearby(origin, maxf(best_dist, DETECT_RANGE), group_name)
 		else:
 			entities = villager.get_tree().get_nodes_in_group(group_name)
 		
@@ -319,7 +395,7 @@ func _find_nearest_enemy() -> Node:
 			if not is_instance_valid(entity): continue
 			if "is_alive" in entity and not entity.is_alive: continue
 			if entity.global_position.y < -10.0: continue
-			var d: float = villager.global_position.distance_to(entity.global_position)
+			var d: float = origin.distance_to(entity.global_position)
 			if d < best_dist:
 				best = entity
 				best_dist = d

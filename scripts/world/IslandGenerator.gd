@@ -6,8 +6,9 @@ extends RefCounted
 ## Las coordenadas de center están normalizadas (0.0–1.0).
 
 ## Actualmente limitado a 1 — lords IA deshabilitados hasta que el sistema diplomático esté listo.
-## Facciones de Salmar: Los del Segundo Barco, Hermanos de la Salina, Clan de Ceniza
-## y Liga del Manglar. Para activar las 4 IAs,
+## Facciones de Salmar en otras islas (GDD): Los Saqueadores, Hermanos de la Salina,
+## Clan de Ceniza y Liga del Manglar. Los del Segundo Barco ya no viven en una isla:
+## llegaron a la de inicio (RivalLord, SALMAR_GUERRA.md fase 3). Para activar las 4 IAs,
 ## sube este valor a ISLAND_PRESETS.size() y activa su lógica de economía/diplomacia.
 const ISLAND_COUNT: int = 5
 
@@ -31,7 +32,7 @@ const ISLAND_PRESETS: Array = [
 	 "lord": "", "aggression": 0.0, "economy": 0.5, "expansion": 0.5},
 	# id=1 → AI 1 (esquina superior izquierda)
 	{"center": Vector2(0.15, 0.15), "radius": 0.85, "biome": "forest", "type": "ai",
-	 "lord": "Los del Segundo Barco", "aggression": 0.7, "economy": 0.4, "expansion": 0.8},
+	 "lord": "Los Saqueadores", "aggression": 0.7, "economy": 0.4, "expansion": 0.8},
 	# id=2 → AI 2 (esquina superior derecha)
 	{"center": Vector2(0.85, 0.15), "radius": 0.85, "biome": "arid", "type": "ai",
 	 "lord": "Hermanos de la Salina", "aggression": 0.2, "economy": 0.9, "expansion": 0.3},

@@ -35,6 +35,11 @@ var _tracker: Node = null
 var _model: Node3D = null
 var _weapon_node: Node3D = null
 var spawn_edge: Vector3 = Vector3.ZERO
+## Objetivo de toda la incursión (RaidPlanner, lo pone BanditManager3D al desembarcar).
+var objective = null
+var _raid_timer: float = 0.0
+## Un edificio grande no deja llegar a 3 m de su centro: con el objetivo alcanza con esto.
+const OBJECTIVE_REACH: float = 6.0
 
 func _ready() -> void:
 	var svc = get_node_or_null("/root/Services")
@@ -58,6 +63,8 @@ func _ready() -> void:
 	
 	if _bm:
 		_target_pos = _bm.get_camp_pos()
+	if objective != null and objective.active:
+		_target_pos = objective.position
 
 func _build_visual() -> void:
 	_model = Node3D.new()
@@ -222,7 +229,9 @@ func _run_state(delta: float) -> void:
 				return
 			
 			_move_toward(_target_pos, delta, speed)
-			if _arrived():
+			var near_goal: bool = objective != null and Vector2(global_position.x, global_position.z).distance_to(
+				Vector2(_target_pos.x, _target_pos.z)) < OBJECTIVE_REACH + 4.0
+			if _arrived() or near_goal:
 				state = BanditState.RAIDING
 				_find_raid_target()
 			_scan_defender_timer -= delta
@@ -237,8 +246,15 @@ func _run_state(delta: float) -> void:
 			if not _target_building.is_empty():
 				_target_pos = _target_building.position
 				_move_toward(_target_pos, delta, speed * 0.8)
-				if _arrived():
-					_steal_from_building()
+				_raid_timer += delta
+				var reach: float = OBJECTIVE_REACH if _target_building == objective else 3.0
+				if _raid_timer > 25.0: reach = 10.0   # trabado contra el edificio
+				if Vector2(global_position.x, global_position.z).distance_to(Vector2(_target_pos.x, _target_pos.z)) < reach:
+					_raid_timer = 0.0
+					if _target_building.type == "lighthouse":
+						_sabotage_lighthouse()
+					else:
+						_steal_from_building()
 					state = BanditState.FLEEING
 					_flee_target = spawn_edge
 					_target_pos = _flee_target
@@ -312,6 +328,15 @@ func _do_attack() -> void:
 	
 	var is_crit: bool = randf() < 0.08
 	var dmg: float = CombatData.calculate_damage(weapon, target_armor, is_crit)
+	# Flanco (Army): pegarle de costado o por la espalda a un soldado duele más y
+	# le baja la moral a su compañía.
+	if _target is Node3D:
+		var tf: Vector3 = Army.facing_of(_target as Node3D)
+		var to_me: Vector3 = global_position - (_target as Node3D).global_position
+		var fm := Army.flank_mult(Vector2(tf.x, tf.z), Vector2(to_me.x, to_me.z))
+		dmg *= fm
+		if Army.current and _target is Villager3D and _target.is_militia:
+			Army.current.on_member_hit(_target, fm)
 	
 	if _target.has_method("take_damage"):
 		_target.take_damage(dmg)
@@ -382,7 +407,12 @@ func _escape() -> void:
 func _find_raid_target() -> void:
 	"""Buscar edificio con recursos para robar."""
 	_target_building = {}
+	_raid_timer = 0.0
 	if not _bm: return
+	# La incursión trae un objetivo: se va derecho a él mientras siga en pie.
+	if objective != null and objective.active:
+		_target_building = objective
+		return
 	
 	var best = {}
 	var best_dist: float = INF
@@ -415,7 +445,9 @@ func _steal_from_building() -> void:
 	var stolen: int = 0
 	var max_steal: int = 5
 	
-	for res in stored:
+	# Se lleva primero lo más valioso (un cristal de sal-de-luz antes que leña):
+	# antes tomaba en el orden en que estaba guardado.
+	for res in RaidPlanner.by_value(stored.keys()):
 		if stolen >= max_steal: break
 		if str(res).begins_with("reserved"): continue
 		var available: int = stored.get(res, 0)
@@ -440,6 +472,12 @@ func _steal_from_building() -> void:
 		var icon: String = _target_building.data.get("icon", "🏠")
 		_gm.game_notification.emit(
 			"🏴 ¡Bandido robando del %s!" % icon, "danger")
+
+## En un faro no se roba: se apaga. Hay que volver a encenderlo (sal o carbón).
+func _sabotage_lighthouse() -> void:
+	var ls = get_tree().get_first_node_in_group("lighthouse_system")
+	if ls and ls.has_method("sabotage_at"):
+		ls.sabotage_at(_target_building.position)
 
 func _drop_loot() -> void:
 	"""Al morir, soltar lo robado como recursos globales."""

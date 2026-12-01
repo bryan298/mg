@@ -57,7 +57,12 @@ func base_sea_level() -> float:
 	return (_world.sea_level if _world and "sea_level" in _world else 0.0) + crecida
 
 func tide_offset_at(hour: float) -> float:
-	return cos((hour - HIGH_TIDE_HOUR) / TIDE_PERIOD_HOURS * TAU) * TIDE_AMPLITUDE * spring_tide_mult
+	# Presagio «Mareas vivas»: el doble de amplitud
+	return cos((hour - HIGH_TIDE_HOUR) / TIDE_PERIOD_HOURS * TAU) * amplitude()
+
+## Amplitud de la marea de hoy: luna llena (WorldEvents) y el presagio «Mareas vivas».
+func amplitude() -> float:
+	return TIDE_AMPLITUDE * spring_tide_mult * Presagios.tide_amp_mult()
 
 func _now_hour() -> float:
 	if _gm == null: return 12.0
@@ -70,10 +75,10 @@ func get_level() -> float:
 	return base_sea_level() + tide_offset_at(_now_hour())
 
 func get_high_tide_level() -> float:
-	return base_sea_level() + TIDE_AMPLITUDE * spring_tide_mult
+	return base_sea_level() + amplitude()
 
 func get_low_tide_level() -> float:
-	return base_sea_level() - TIDE_AMPLITUDE * spring_tide_mult
+	return base_sea_level() - amplitude()
 
 ## Cuánto subiría el mar el próximo invierno con la protección actual de los faros.
 func next_crecida_estimate() -> float:
@@ -100,12 +105,39 @@ func _terrain_height(x: float, z: float) -> float:
 	return 10.0
 
 func is_flooded_at(x: float, z: float) -> bool:
-	return _terrain_height(x, z) < get_level()
+	return _terrain_height(x, z) + protection_at(x, z) < get_level()
+
+# ── Defensas (FloodDefense): diques y pilotes ──────────────────────────────
+
+var _dikes_cache: Array = []
+var _dikes_key: Vector2i = Vector2i(-1, -1)
+
+## Diques activos. Se recalcula una vez por cuadro, o enseguida si cambió la
+## cantidad de edificios (un dique recién puesto cuenta en el mismo cuadro).
+func _dike_positions() -> Array:
+	var bm = _get_bm()
+	if bm == null: return []
+	var key := Vector2i(Engine.get_process_frames(), bm.placed_buildings.size())
+	if key == _dikes_key: return _dikes_cache
+	_dikes_key = key
+	_dikes_cache = []
+	for b in bm.placed_buildings:
+		if b.active and b.type == "dike": _dikes_cache.append(b.position)
+	return _dikes_cache
+
+## Cuánto más alto está este punto para el mar gracias a un dique cercano.
+func protection_at(x: float, z: float) -> float:
+	return FloodDefense.dike_bonus(Vector3(x, 0.0, z), _dike_positions())
+
+## La altura del piso de un edificio para el mar (terreno + pilotes + dique).
+func building_floor(b) -> float:
+	return FloodDefense.effective_height(_terrain_height(b.position.x, b.position.z),
+		float(b.stilts) if "stilts" in b else 0.0, protection_at(b.position.x, b.position.z))
 
 ## 0 = seguro · 1 = lo alcanzará la Crecida del próximo invierno
 ## 2 = se inunda en pleamar · 3 = bajo el agua aun en bajamar
 func flood_risk_at(x: float, z: float) -> int:
-	var h := _terrain_height(x, z)
+	var h := _terrain_height(x, z) + protection_at(x, z)
 	if h < get_low_tide_level(): return 3
 	if h < get_high_tide_level() + SAFE_MARGIN: return 2
 	if h < get_next_winter_high_level() + SAFE_MARGIN: return 1
@@ -113,7 +145,7 @@ func flood_risk_at(x: float, z: float) -> int:
 
 ## ¿Se puede construir acá sin que la pleamar lo moje?
 func is_buildable_height(x: float, z: float) -> bool:
-	return _terrain_height(x, z) >= get_high_tide_level() + SAFE_MARGIN
+	return _terrain_height(x, z) + protection_at(x, z) >= get_high_tide_level() + SAFE_MARGIN
 
 ## Texto corto para el HUD: "🌊↑ pleamar en 2 h".
 func hud_text() -> String:
@@ -129,8 +161,10 @@ func _crecida_factor() -> float:
 	var protection: float = 0.0
 	var ls = get_tree().get_first_node_in_group("lighthouse_system")
 	if ls and ls.has_method("get_protection"):
-		protection = clampf(ls.get_protection(), 0.0, 1.0)
-	return lerpf(1.0, CRECIDA_MIN_FACTOR, protection)
+		# Presagio «Sin faros»: alumbran pero no frenan la Crecida
+		protection = clampf(ls.get_protection(), 0.0, 1.0) * Presagios.faro_protection_mult()
+	# Saber «Muros de marea»: un 15 % menos
+	return lerpf(1.0, CRECIDA_MIN_FACTOR, protection) * Saberes.crecida_mult()
 
 func _on_season_changed(new_season: int, _old_season: int) -> void:
 	# GameManager3D.Season: SPRING, SUMMER, AUTUMN, WINTER
@@ -170,7 +204,7 @@ func _coastal_risk_count() -> int:
 	var n := 0
 	for b in bm.placed_buildings:
 		if b.active and b.type != "road" and not b.data.get("is_coastal", false):
-			if _terrain_height(b.position.x, b.position.z) < get_high_tide_level():
+			if building_floor(b) < get_high_tide_level():
 				n += 1
 	return n
 
@@ -187,7 +221,7 @@ func _check_coast() -> void:
 		for b in bm.placed_buildings:
 			if not b.active or b.type == "road": continue
 			if b.data.get("is_coastal", false): continue   # muelle: está hecho para el agua
-			var h := _terrain_height(b.position.x, b.position.z)
+			var h := building_floor(b)
 			if h >= level: continue
 			flooded.append(b)
 			_spoil_stored(b)
@@ -218,7 +252,7 @@ func _wash_away_piles(level: float) -> void:
 	var washed := 0
 	for pile in get_tree().get_nodes_in_group("resource_piles"):
 		if not is_instance_valid(pile): continue
-		if pile.global_position.y < level - 0.05 and _terrain_height(pile.global_position.x, pile.global_position.z) < level:
+		if pile.global_position.y < level - 0.05 and _terrain_height(pile.global_position.x, pile.global_position.z) + protection_at(pile.global_position.x, pile.global_position.z) < level:
 			washed += int(pile.get_meta("resource_amount", 0))
 			pile.queue_free()
 	if washed > 0 and _gm:

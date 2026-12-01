@@ -23,6 +23,9 @@ const REGROW_TIME: Dictionary = {
 }
 
 const FALL_DURATION: float = 1.2
+## Un plantín tarda tres días de juego en ser árbol talable (ForestrySystem los planta).
+const SAPLING_GROW_SECONDS: float = 3.0 * 370.0
+const SAPLING_START_SCALE: float = 0.15
 
 var trees: Array[Dictionary] = []
 
@@ -30,6 +33,7 @@ var _world: Node3D = null
 var _stump_scenes: Array[PackedScene] = []
 var _falling_trees: Array[int] = []
 var _regrowing_stumps: Array[int] = []
+var _growing: Array[int] = []      ## plantines creciendo
 var _reserved_trees: Dictionary = {}
 
 const TREE_GRID_CELL: float = 20.0
@@ -229,6 +233,66 @@ func _process(delta: float) -> void:
 	for idx in regrown:
 		_regrowing_stumps.erase(idx)
 		_regrow_tree(idx)
+
+	# Plantines: crecen hasta la escala original y vuelven a ser talables
+	var grown: Array[int] = []
+	for idx in _growing:
+		var t: Dictionary = trees[idx]
+		var g: float = minf(float(t.get("grow", 0.0)) + delta / SAPLING_GROW_SECONDS, 1.0)
+		t["grow"] = g
+		if g - float(t.get("grow_drawn", 0.0)) >= 0.02 or g >= 1.0:
+			t["grow_drawn"] = g
+			_draw_sapling(idx)
+		if g >= 1.0:
+			grown.append(idx)
+	for idx in grown:
+		_growing.erase(idx)
+		var t: Dictionary = trees[idx]
+		t.status = "alive"
+		t.erase("grow"); t.erase("grow_drawn")
+		if is_instance_valid(t.get("mm_node")):
+			t.mm_node.multimesh.set_instance_transform(t.mm_instance, t.original_xform)
+		_update_grid_for_tree(idx, true)
+
+## Semilla de cada especie (la que suelta al talarlo y la que hace falta para plantarlo)
+static func seed_key_for(wood_type: int) -> String:
+	match wood_type:
+		WoodType.PINE: return "pine_seed"
+		WoodType.OAK: return "oak_seed"
+		WoodType.BIRCH: return "birch_seed"
+	return ""
+
+## Claros donde se puede plantar: el tocón ya se pudrió ("dead").
+func dead_spots_near(pos: Vector3, radius: float) -> Array:
+	var out: Array = []
+	var r2 := radius * radius
+	for i in trees.size():
+		var t: Dictionary = trees[i]
+		if t.status != "dead": continue
+		var d2 := Vector2(t.position.x - pos.x, t.position.z - pos.z).length_squared()
+		if d2 <= r2:
+			out.append({"idx": i, "seed": seed_key_for(t.wood_type), "dist": sqrt(d2)})
+	return out
+
+## Plantar un plantín en un claro muerto. Devuelve false si no se puede.
+func plant_tree(idx: int) -> bool:
+	if idx < 0 or idx >= trees.size(): return false
+	var t: Dictionary = trees[idx]
+	if t.status != "dead": return false
+	t.status = "sapling"
+	t["grow"] = 0.0
+	t["grow_drawn"] = 0.0
+	_draw_sapling(idx)
+	if idx not in _growing:
+		_growing.append(idx)
+	return true
+
+func _draw_sapling(idx: int) -> void:
+	var t: Dictionary = trees[idx]
+	if not is_instance_valid(t.get("mm_node")): return
+	var s: float = lerpf(SAPLING_START_SCALE, 1.0, float(t.get("grow", 0.0)))
+	var x: Transform3D = t.original_xform
+	t.mm_node.multimesh.set_instance_transform(t.mm_instance, Transform3D(x.basis.scaled(Vector3.ONE * s), x.origin))
 
 func harvest_tree(tree_index: int) -> Dictionary:
 	"""Iniciar la tala de un árbol. Retorna estimado de recursos."""
@@ -481,6 +545,7 @@ func serialize() -> Dictionary:
 				"pos":          [t.position.x, t.position.z],   ## el índice cambia si cambian los modelos
 				"status":        t.status,
 				"regrow_timer":  t.regrow_timer,
+				"grow":          t.get("grow", 0.0),
 				"rotation_y":    t.get("stump_rotation_y", 0.0),  ## rotación visual del tocón
 			})
 	return {"modified_trees": modified}
@@ -550,6 +615,15 @@ func deserialize(data: Dictionary) -> void:
 				tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, gone_xform)
 			tree.status = "dead"
 			_update_grid_for_tree(idx, false)
+
+		elif saved_status == "sapling":
+			tree.status = "sapling"
+			tree["grow"] = float(entry.get("grow", 0.0))
+			tree["grow_drawn"] = tree["grow"]
+			_update_grid_for_tree(idx, false)
+			_draw_sapling(idx)
+			if idx not in _growing:
+				_growing.append(idx)
 
 		elif saved_status == "falling":
 			var hidden_xform := Transform3D(Basis().scaled(Vector3.ONE * 0.01), tree.position)

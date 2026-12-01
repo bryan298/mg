@@ -64,6 +64,14 @@ const FOODS: Dictionary = {
 		"happiness_bonus": 3, "spoil_days": 15, "spoil_days_stored": 60,
 		"servings": 1, "requires_cooking": true, "cooked_version": "bread", "quality": 2,
 	},
+	# Pescado fresco del pescador (FisherState). Se echa a perder rápido: la sal o el
+	# ahumadero lo conservan.
+	"fish": {
+		"name": "Pescado", "icon": "🐟", "category": CATEGORY_RAW,
+		"nutrition": 32, "energy_bonus": 15, "health_bonus": 3,
+		"happiness_bonus": 2, "spoil_days": 2, "spoil_days_stored": 6,
+		"servings": 1, "requires_cooking": false, "cooked_version": "smoked_meat", "quality": 2,
+	},
 	"pumpkin_food": {
 		"name": "Calabaza", "icon": "🎃", "category": CATEGORY_FORAGED,
 		"nutrition": 40, "energy_bonus": 25, "health_bonus": 5,

@@ -8,6 +8,10 @@ var threats: Array[Node] = []
 var _alarm_timer: float = 0.0
 var _scan_timer: float = 0.0
 var _clear_delay: float = 0.0
+## La tocó el jugador (tecla B): no se apaga sola por no ver enemigos. Antes se
+## apagaba a los 8 s y no servía para formar a la milicia en el estandarte cuando
+## avisan que vienen.
+var _manual_hold: bool = false
 
 const SCAN_INTERVAL: float = 1.0
 const AUTO_DETECT_RANGE: float = 35.0
@@ -61,7 +65,7 @@ func _process(delta: float) -> void:
 	if is_alarm_active:
 		_alarm_timer += delta
 		
-		if threats.is_empty():
+		if threats.is_empty() and not _manual_hold:
 			_clear_delay -= delta
 			if _clear_delay <= 0.0:
 				_deactivate_alarm()
@@ -148,6 +152,7 @@ func _activate_alarm(threat_pos: Vector3) -> void:
 func _deactivate_alarm() -> void:
 	if not is_alarm_active: return
 	is_alarm_active = false
+	_manual_hold = false
 	
 	alarm_cleared.emit()
 	
@@ -164,7 +169,10 @@ func _manual_raise() -> void:
 			_gm.game_notification.emit(
 				"🏰 Construye un Cuartel para usar la alarma", "warning")
 		return
-	_activate_alarm(_camp_pos)
+	_activate_alarm(RallyBanner.rally_point_or(_camp_pos))
+	_manual_hold = true
+	if _gm:
+		_gm.game_notification.emit("🔔 La milicia queda formada hasta que desactives la alarma (B).", "info")
 
 func _manual_clear() -> void:
 	"""Desactivar alarma manualmente."""
@@ -181,6 +189,14 @@ func _auto_recruit_militia() -> void:
 	"""Reclutar aldeanos disponibles hasta llenar los slots del cuartel.
 	Priorizar aldeanos mejor equipados para mayor efectividad."""
 	if not _vm: return
+	# Con compañías (Army), la alarma convoca a las compañías y nadie más: como en
+	# Manor Lords, pelean las unidades que el jugador armó.
+	if Army.current and not Army.current.companies.is_empty():
+		for c in Army.current.companies:
+			if not c.raised and not c.routed:
+				Army.current.raise(int(c.id))
+				c["by_alarm"] = true
+		return
 	
 	var candidates: Array = []
 	for v in _vm.villagers:
@@ -188,6 +204,9 @@ func _auto_recruit_militia() -> void:
 		if v.is_militia: continue
 		if v.state == v.State.SLEEPING: continue
 		if v.job == "watchman": continue
+		# Quien vio morir a un familiar en un ataque no toma las armas (Mourning).
+		if Mourning.refuses_militia(v): continue
+		if v.is_child(): continue
 		candidates.append(v)
 	
 	candidates.sort_custom(func(a, b):
@@ -205,9 +224,16 @@ func _dismiss_all_militia() -> void:
 	"""Despedir a todos los milicianos."""
 	if not _vm: return
 	
+	# Las compañías que convocó la alarma vuelven a sus casas; las que convocó el
+	# jugador siguen formadas hasta que él las licencie.
+	if Army.current:
+		for c in Army.current.companies:
+			if c.get("by_alarm", false):
+				c.erase("by_alarm")
+				Army.current.disband(int(c.id))
 	for v in _vm.villagers:
 		if not is_instance_valid(v) or not v.is_alive: continue
-		if v.is_militia:
+		if v.is_militia and (Army.current == null or Army.current.company_of(v.villager_name).is_empty()):
 			v.dismiss_militia()
 
 func _civilians_flee() -> void:
@@ -248,7 +274,7 @@ func get_militia_slots() -> int:
 	for b in barracks:
 		if b.active:
 			total += b.data.get("provides", {}).get("militia_slots", 6)
-	return total
+	return total * EdictSystem.militia_slot_mult_now()   # la leva dobla los lugares
 
 func get_threat_count() -> int:
 	return threats.size()

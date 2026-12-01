@@ -18,7 +18,26 @@ const JOBS: Dictionary = {
 	"tanner":          { "tool": "none" },
 	"salter":          { "tool": "none" },
 	"herbalist":       { "tool": "none" },
+	"fisher":          { "tool": "none" },   # la caña la pone FisherState solo mientras pesca
+	"cook":            { "tool": "none" },
 }
+
+## Nombre del oficio para los avisos ("Guiomar asignada como Cocinera").
+const NAMES: Dictionary = {
+	"lumberjack": ["Leñador", "Leñadora"], "forager": ["Recolector", "Recolectora"],
+	"farmer": ["Granjero", "Granjera"], "miner": ["Minero", "Minera"],
+	"watchman": ["Vigía", "Vigía"], "charcoal_burner": ["Carbonero", "Carbonera"],
+	"sawyer": ["Aserrador", "Aserradora"], "smelter_worker": ["Fundidor", "Fundidora"],
+	"smoker": ["Ahumador", "Ahumadora"], "blacksmith": ["Herrero", "Herrera"],
+	"hunter": ["Cazador", "Cazadora"], "miller": ["Molinero", "Molinera"],
+	"baker": ["Panadero", "Panadera"], "tanner": ["Curtidor", "Curtidora"],
+	"salter": ["Salinero", "Salinera"], "herbalist": ["Curandero", "Curandera"],
+	"fisher": ["Pescador", "Pescadora"], "cook": ["Cocinero", "Cocinera"],
+}
+
+static func job_name(job: String, female: bool) -> String:
+	var n: Array = NAMES.get(job, [job, job])
+	return n[1] if female else n[0]
 
 const _STATE_PATHS: Dictionary = {
 	"lumberjack":      "res://scripts/entities/villagers/states/LumberjackState.gd",
@@ -37,6 +56,8 @@ const _STATE_PATHS: Dictionary = {
 	"tanner":          "res://scripts/entities/villagers/states/CrafterState.gd",
 	"salter":          "res://scripts/entities/villagers/states/CrafterState.gd",
 	"herbalist":       "res://scripts/entities/villagers/states/CrafterState.gd",
+	"fisher":          "res://scripts/entities/villagers/states/FisherState.gd",
+	"cook":            "res://scripts/entities/villagers/states/CrafterState.gd",
 }
 
 static func create_work_state(job_name: String, villager) -> RefCounted:

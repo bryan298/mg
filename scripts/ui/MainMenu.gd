@@ -24,6 +24,10 @@ var _main_menu_container: Control = null
 var _scene3d: Node3D = null
 var _fade: ColorRect = null
 var _credits_panel: PanelContainer = null
+var _presage_panel: PanelContainer = null
+var _presage_checks: Dictionary = {}
+var _legacy_box: VBoxContainer = null
+var _legacy_check: CheckButton = null
 
 ## Lo que dice Créditos. Solo lo que el juego usa de verdad; se edita acá.
 const CREDITS: Array = [
@@ -236,18 +240,7 @@ func _build_load_panel() -> void:
 	_load_panel.offset_right = 260
 	_load_panel.offset_bottom = 190
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.03, 0.04, 0.92)
-	style.set_corner_radius_all(4)
-	style.set_border_width_all(1)
-	style.border_color = Color(0.55, 0.45, 0.25, 0.4)
-	style.content_margin_left = 24
-	style.content_margin_right = 24
-	style.content_margin_top = 20
-	style.content_margin_bottom = 20
-	style.shadow_color = Color(0.0, 0.0, 0.0, 0.5)
-	style.shadow_size = 12
-	_load_panel.add_theme_stylebox_override("panel", style)
+	_load_panel.add_theme_stylebox_override("panel", UIStyle.wood_panel(12))
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 10)
@@ -262,9 +255,7 @@ func _build_load_panel() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
 
-	var sep := HSeparator.new()
-	sep.add_theme_color_override("separator", Color(0.4, 0.35, 0.20, 0.4))
-	vbox.add_child(sep)
+	vbox.add_child(UIStyle.rule())
 
 	_load_slots_container = VBoxContainer.new()
 	_load_slots_container.add_theme_constant_override("separation", 6)
@@ -298,18 +289,7 @@ func _build_credits_panel() -> void:
 	_credits_panel.offset_bottom = 200
 	_credits_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_credits_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.03, 0.04, 0.92)
-	style.set_corner_radius_all(4)
-	style.set_border_width_all(1)
-	style.border_color = Color(0.55, 0.45, 0.25, 0.4)
-	style.content_margin_left = 32
-	style.content_margin_right = 32
-	style.content_margin_top = 22
-	style.content_margin_bottom = 18
-	style.shadow_color = Color(0, 0, 0, 0.5)
-	style.shadow_size = 12
-	_credits_panel.add_theme_stylebox_override("panel", style)
+	_credits_panel.add_theme_stylebox_override("panel", UIStyle.wood_panel(12))
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 12)
 	_credits_panel.add_child(vbox)
@@ -361,20 +341,10 @@ func _build_options_panel() -> void:
 	_options_panel.offset_right = 260
 	_options_panel.offset_bottom = 280
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.03, 0.04, 0.92)
-	style.set_corner_radius_all(4)
-	style.set_border_width_all(1)
-	style.border_color = Color(0.55, 0.45, 0.25, 0.4)
-	style.content_margin_left = 24
-	style.content_margin_right = 24
-	style.content_margin_top = 20
-	style.content_margin_bottom = 20
-	style.shadow_color = Color(0.0, 0.0, 0.0, 0.5)
-	style.shadow_size = 12
-	_options_panel.add_theme_stylebox_override("panel", style)
+	_options_panel.add_theme_stylebox_override("panel", UIStyle.wood_panel(12))
 
 	var scroll := ScrollContainer.new()
+	UIStyle.style_scroll(scroll)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_options_panel.add_child(scroll)
 
@@ -416,7 +386,7 @@ func _build_options_panel() -> void:
 	_add_separator(vbox)
 
 	var gfx_title := Label.new()
-	gfx_title.text = "⚙  GRÁFICOS"
+	gfx_title.text = "GRÁFICOS"
 	gfx_title.add_theme_font_size_override("font_size", 14)
 	gfx_title.add_theme_color_override("font_color", Color(0.75, 0.65, 0.40, 0.9))
 	if _font:
@@ -453,26 +423,8 @@ func _build_options_panel() -> void:
 			pbtn.add_theme_font_override("font", _font)
 		pbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
-		var normal_s := StyleBoxFlat.new()
-		normal_s.bg_color = Color(0.08, 0.08, 0.06, 0.6)
-		normal_s.set_corner_radius_all(3)
-		normal_s.set_border_width_all(1)
-		normal_s.border_color = Color(0.3, 0.28, 0.18, 0.4)
-		normal_s.content_margin_left = 6
-		normal_s.content_margin_right = 6
-		pbtn.add_theme_stylebox_override("normal", normal_s)
+		UIStyle.style_toggle(pbtn)
 		pbtn.add_theme_color_override("font_color", COLOR_OPTION)
-
-		var pressed_s := normal_s.duplicate()
-		pressed_s.bg_color = Color(0.25, 0.20, 0.10, 0.8)
-		pressed_s.border_color = Color(0.65, 0.55, 0.25, 0.7)
-		pbtn.add_theme_stylebox_override("pressed", pressed_s)
-		pbtn.add_theme_color_override("font_pressed_color", COLOR_HOVER)
-
-		var hover_s := normal_s.duplicate()
-		hover_s.bg_color = Color(0.14, 0.12, 0.08, 0.7)
-		hover_s.border_color = Color(0.5, 0.42, 0.22, 0.5)
-		pbtn.add_theme_stylebox_override("hover", hover_s)
 
 		var preset_idx: int = i
 		pbtn.pressed.connect(func():
@@ -529,7 +481,8 @@ func _build_options_panel() -> void:
 	shadow_option.add_item("Bajas", 1)
 	shadow_option.add_item("Altas", 2)
 	shadow_option.selected = gfx.shadow_quality if gfx else 2
-	shadow_option.custom_minimum_size.x = 140
+	shadow_option.custom_minimum_size = Vector2(140, 30)
+	UIStyle.style_button(shadow_option)
 	shadow_option.add_theme_font_size_override("font_size", 12)
 	if _font:
 		shadow_option.add_theme_font_override("font", _font)
@@ -569,9 +522,7 @@ func _build_options_panel() -> void:
 var _gfx_toggles: Dictionary = {}
 
 func _add_separator(parent: VBoxContainer) -> void:
-	var sep := HSeparator.new()
-	sep.add_theme_color_override("separator", Color(0.4, 0.35, 0.20, 0.4))
-	parent.add_child(sep)
+	parent.add_child(UIStyle.rule())
 
 func _add_option_slider(parent: VBoxContainer, label_text: String,
 		min_val: float, max_val: float, step: float, default: float,
@@ -592,7 +543,9 @@ func _add_option_slider(parent: VBoxContainer, label_text: String,
 	slider.max_value = max_val
 	slider.step = step
 	slider.value = default
-	slider.custom_minimum_size.x = 200
+	slider.custom_minimum_size = Vector2(200, 18)
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UIStyle.style_slider(slider)
 	slider.value_changed.connect(callback)
 	hbox.add_child(slider)
 	return slider
@@ -611,6 +564,7 @@ func _add_option_toggle(parent: VBoxContainer, label_text: String,
 	lbl.custom_minimum_size.x = 260
 	hbox.add_child(lbl)
 	var check := CheckBox.new()
+	UIStyle.style_check(check)
 	check.button_pressed = default
 	check.toggled.connect(callback)
 	hbox.add_child(check)
@@ -633,11 +587,128 @@ func _refresh_graphics_toggles() -> void:
 	if _gfx_toggles.has("shadow") and _gfx_toggles["shadow"]:
 		_gfx_toggles["shadow"].selected = gfx.shadow_quality
 
+## Nueva partida: antes se eligen los Presagios (pueden ser ninguno).
 func _on_new_game() -> void:
+	if _presage_panel == null:
+		_build_presage_panel()
+	_refresh_legacy_box()
+	_presage_panel.visible = true
+	_load_panel.visible = false
+	_options_panel.visible = false
+	if _credits_panel: _credits_panel.visible = false
+
+func _begin_new_game() -> void:
+	var chosen: Array = []
+	for id in _presage_checks:
+		if (_presage_checks[id] as CheckButton).button_pressed: chosen.append(id)
 	var gm := get_node_or_null("/root/GameManager3D")
 	if gm and gm.has_method("reset_for_new_game"):
 		gm.reset_for_new_game()
+	Presagios.active = chosen
+	Legacy.pending = Legacy.available() if _legacy_check != null and _legacy_check.button_pressed else {}
+	_presage_panel.visible = false
 	_start_loading(GAME_SCENE)
+
+func _build_presage_panel() -> void:
+	_presage_panel = PanelContainer.new()
+	_presage_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_presage_panel.custom_minimum_size = Vector2(600, 0)
+	# Corrido a la derecha: centrado tapaba el subtítulo del juego
+	_presage_panel.offset_left = -170
+	_presage_panel.offset_right = 430
+	_presage_panel.offset_top = -230
+	_presage_panel.offset_bottom = 230
+	_presage_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_presage_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_presage_panel.add_theme_stylebox_override("panel", UIStyle.wood_panel(12))
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	_presage_panel.add_child(vbox)
+	var title := Label.new()
+	title.text = "Presagios"
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", COLOR_TITLE)
+	if _font: title.add_theme_font_override("font", _font)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+	var sub := Label.new()
+	sub.text = "Antes de zarpar, las viejas leen las señales. Elegí los presagios de esta partida: ninguno es la travesía de siempre; cada uno la hace más dura y vale más puntaje."
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 13)
+	sub.add_theme_color_override("font_color", COLOR_SUBTITLE)
+	vbox.add_child(sub)
+	_add_separator(vbox)
+	_presage_checks.clear()
+	for p in Presagios.CATALOG:
+		var row := VBoxContainer.new()
+		row.add_theme_constant_override("separation", 2)
+		var chk := CheckButton.new()
+		chk.text = p.name
+		UIStyle.style_check(chk)
+		chk.add_theme_font_size_override("font_size", 15)
+		chk.add_theme_color_override("font_color", COLOR_OPTION)
+		chk.add_theme_color_override("font_hover_color", COLOR_HOVER)
+		chk.add_theme_color_override("font_pressed_color", Color(0.95, 0.66, 0.23))
+		if _font: chk.add_theme_font_override("font", _font)
+		chk.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		row.add_child(chk)
+		var desc := Label.new()
+		desc.text = "%s  Suma un %d %% al puntaje." % [p.text, int(round(float(Score.PRESAGE_WEIGHT.get(p.id, 0.0)) * 100.0))]
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.add_theme_font_size_override("font_size", 12)
+		desc.add_theme_color_override("font_color", Color(0.7, 0.67, 0.6, 0.85))
+		row.add_child(desc)
+		vbox.add_child(row)
+		_presage_checks[p.id] = chk
+	# Legado: si la última aldea cayó, uno de los que huyeron puede venir en este barco.
+	_legacy_box = VBoxContainer.new()
+	_legacy_box.add_theme_constant_override("separation", 2)
+	vbox.add_child(_legacy_box)
+	_add_separator(vbox)
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 40)
+	vbox.add_child(buttons)
+	for spec in [["← Volver", func(): _presage_panel.visible = false], ["Zarpar →", _begin_new_game]]:
+		var b := Button.new()
+		b.text = spec[0]
+		b.flat = true
+		b.add_theme_font_size_override("font_size", 16)
+		b.add_theme_color_override("font_color", COLOR_OPTION if spec[0].begins_with("←") else Color(0.95, 0.78, 0.48))
+		b.add_theme_color_override("font_hover_color", COLOR_HOVER)
+		if _font: b.add_theme_font_override("font", _font)
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.pressed.connect(spec[1])
+		buttons.add_child(b)
+	add_child(_presage_panel)
+
+## El legado que hay para ofrecer (se relee cada vez que se abre Nueva partida).
+func _refresh_legacy_box() -> void:
+	if _legacy_box == null: return
+	for c in _legacy_box.get_children(): c.queue_free()
+	_legacy_check = null
+	var rec := Legacy.available()
+	_legacy_box.visible = not rec.is_empty()
+	if rec.is_empty(): return
+	_legacy_box.add_child(UIStyle.rule(0.5))
+	var chk := CheckButton.new()
+	chk.text = "El bote de los últimos"
+	UIStyle.style_check(chk)
+	chk.button_pressed = true
+	chk.add_theme_font_size_override("font_size", 15)
+	chk.add_theme_color_override("font_color", UIStyle.GOLD)
+	chk.add_theme_color_override("font_pressed_color", UIStyle.GOLD)
+	if _font: chk.add_theme_font_override("font", _font)
+	chk.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_legacy_box.add_child(chk)
+	var desc := Label.new()
+	desc.text = Legacy.offer_text(rec)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.add_theme_font_size_override("font_size", 12)
+	desc.add_theme_color_override("font_color", Color(0.86, 0.78, 0.60))
+	_legacy_box.add_child(desc)
+	_legacy_check = chk
 
 func _on_load_game() -> void:
 	_load_panel.visible = true
@@ -658,6 +729,9 @@ func _on_credits() -> void:
 func _on_quit() -> void:
 	get_tree().quit()
 
+## Cada partida es una tarjeta: la estación pintada, el nombre de la ranura, qué es
+## Salmar (campamento, aldea…), el día y la gente, los presagios y la fecha en que
+## se guardó. Antes era una línea apretada: "[1] Día 2 🌸 Primavera 06:00 | Pop. 3".
 func _refresh_load_slots() -> void:
 	for child in _load_slots_container.get_children():
 		child.queue_free()
@@ -669,79 +743,116 @@ func _refresh_load_slots() -> void:
 	for slot_info in slots:
 		var is_empty: bool = slot_info.has("empty") and slot_info["empty"]
 		var slot_idx: int = slot_info["slot"]
-		var slot_label: String = "Auto" if slot_idx == 0 else ("Rápido" if slot_idx == 5 else str(slot_idx))
 
 		var hbox := HBoxContainer.new()
 		hbox.add_theme_constant_override("separation", 8)
 		_load_slots_container.add_child(hbox)
 
 		var slot_btn := Button.new()
-		if is_empty:
-			slot_btn.text = "  Slot %s — Vacío" % slot_label
-			slot_btn.disabled = true
-		else:
-			var season_str: String = slot_info.get("season", "")
-			var hour_str: String = "%02d:00" % slot_info.get("hour", 0)
-			slot_btn.text = " [%s] Día %d  %s %s | Pop. %d | %s" % [
-				slot_label,
-				slot_info["day"],
-				season_str,
-				hour_str,
-				slot_info["population"],
-				slot_info["date"].substr(0, 10),
-			]
-
-		slot_btn.custom_minimum_size = Vector2(400, 36)
-		slot_btn.add_theme_font_size_override("font_size", 12)
-		if _font:
-			slot_btn.add_theme_font_override("font", _font)
-
-		var slot_style := StyleBoxFlat.new()
-		slot_style.bg_color = Color(0.10, 0.09, 0.07, 0.7) if not is_empty else Color(0.06, 0.06, 0.06, 0.4)
-		slot_style.set_corner_radius_all(3)
-		slot_style.set_border_width_all(1)
-		slot_style.border_color = Color(0.4, 0.35, 0.20, 0.4)
-		slot_style.content_margin_left = 10
-		slot_style.content_margin_right = 10
-		slot_btn.add_theme_stylebox_override("normal", slot_style)
-
-		if not is_empty:
-			slot_btn.add_theme_color_override("font_color", COLOR_OPTION)
-			slot_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			slot_btn.pressed.connect(_on_slot_selected.bind(slot_idx))
-
-			var hover_s := slot_style.duplicate()
-			hover_s.bg_color = Color(0.16, 0.14, 0.10, 0.85)
-			hover_s.border_color = Color(0.65, 0.55, 0.25, 0.7)
-			slot_btn.add_theme_stylebox_override("hover", hover_s)
-		else:
-			slot_btn.add_theme_color_override("font_color", Color(0.4, 0.38, 0.32))
-
+		slot_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UIStyle.style_button(slot_btn)
 		hbox.add_child(slot_btn)
+		if is_empty:
+			slot_btn.text = "%s  ·  vacía" % slot_name(slot_idx)
+			slot_btn.disabled = true
+			slot_btn.custom_minimum_size.y = 32
+			slot_btn.add_theme_font_size_override("font_size", 12)
+			slot_btn.add_theme_color_override("font_disabled_color", Color(0.55, 0.48, 0.38))
+			continue
 
-		if not is_empty:
-			var del_btn := Button.new()
-			del_btn.text = "✕"
-			del_btn.custom_minimum_size = Vector2(36, 36)
-			del_btn.add_theme_font_size_override("font_size", 14)
-			del_btn.tooltip_text = "Borrar slot %s" % slot_label
-			del_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		slot_btn.custom_minimum_size.y = 58
+		slot_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		slot_btn.pressed.connect(_on_slot_selected.bind(slot_idx))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 10; row.offset_right = -12
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot_btn.add_child(row)
+		var season_path := "res://assets/ui/hud/icon_season_%d.png" % int(slot_info.get("season_index", 0))
+		if ResourceLoader.exists(season_path):
+			var ic := TextureRect.new()
+			ic.texture = load(season_path)
+			ic.custom_minimum_size = Vector2(38, 38)
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(ic)
+		var col := VBoxContainer.new()
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 0)
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(col)
+		var name_lbl := Label.new()
+		name_lbl.text = slot_title(slot_info)
+		if _font: name_lbl.add_theme_font_override("font", _font)
+		name_lbl.add_theme_font_size_override("font_size", 15)
+		name_lbl.add_theme_color_override("font_color", UIStyle.GOLD)
+		col.add_child(name_lbl)
+		var det := Label.new()
+		det.text = slot_detail(slot_info)
+		det.add_theme_font_size_override("font_size", 12)
+		det.add_theme_color_override("font_color", Color(0.90, 0.83, 0.66))
+		col.add_child(det)
+		for l in [name_lbl, det]: l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var date_lbl := Label.new()
+		date_lbl.text = slot_date(String(slot_info.get("date", "")))
+		date_lbl.add_theme_font_size_override("font_size", 11)
+		date_lbl.add_theme_color_override("font_color", Color(0.68, 0.60, 0.46))
+		date_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		date_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(date_lbl)
 
-			var del_style := StyleBoxFlat.new()
-			del_style.bg_color = Color(0.12, 0.04, 0.04, 0.7)
-			del_style.set_corner_radius_all(3)
-			del_style.set_border_width_all(1)
-			del_style.border_color = Color(0.5, 0.2, 0.15, 0.5)
-			del_btn.add_theme_stylebox_override("normal", del_style)
-			del_btn.add_theme_color_override("font_color", Color(0.85, 0.35, 0.25))
+		var del_btn := Button.new()
+		del_btn.text = "✕"
+		del_btn.custom_minimum_size = Vector2(38, 58)
+		del_btn.add_theme_font_size_override("font_size", 14)
+		del_btn.tooltip_text = "Borrar %s" % slot_name(slot_idx).to_lower()
+		del_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		UIStyle.style_button(del_btn, Color(0.95, 0.55, 0.42))
+		del_btn.pressed.connect(_on_delete_slot.bind(slot_idx))
+		hbox.add_child(del_btn)
 
-			del_btn.pressed.connect(_on_delete_slot.bind(slot_idx))
-			hbox.add_child(del_btn)
+## "Automático", "Guardado rápido" o "Ranura 2" (los mismos nombres que la pausa).
+static func slot_name(slot_idx: int) -> String:
+	if slot_idx == 0: return "Automático"
+	if slot_idx == 5: return "Guardado rápido"
+	return "Ranura %d" % slot_idx
+
+## "Ranura 1  ·  Aldea", y el final si llegó a uno: "Ranura 1  ·  Villa portuaria  ·  La Luz".
+static func slot_title(info: Dictionary) -> String:
+	var t := "%s  ·  %s" % [slot_name(int(info.get("slot", 1))), SettlementTiers.tier_name(int(info.get("tier", 0)))]
+	var fins: Array = info.get("endings", [])
+	if not fins.is_empty():
+		t += "  ·  " + " y ".join(fins.map(func(e): return Endings.ending_name(String(e))))
+	return t
+
+## "Día 2, primavera, 06:00  ·  3 habitantes  ·  Mareas vivas"
+static func slot_detail(info: Dictionary) -> String:
+	var season: String = UIStyle.plain(String(info.get("season", ""))).to_lower()
+	var parts: Array[String] = ["Día %d, %s, %02d:00" % [int(info.get("day", 0)), season, int(info.get("hour", 0))]]
+	var pop := int(info.get("population", 0))
+	parts.append("%d habitante%s" % [pop, "" if pop == 1 else "s"])
+	var pres: Array = info.get("presages", [])
+	if not pres.is_empty():
+		parts.append(Presagios.names(pres))
+	if int(info.get("score", 0)) > 0:
+		parts.append("%s puntos" % Score.fmt(int(info.score)))
+	return "  ·  ".join(parts)
+
+## "2026-03-30T18:22:10" → "30/03/2026".
+static func slot_date(iso: String) -> String:
+	var d := iso.substr(0, 10).split("-")
+	if d.size() != 3: return iso.substr(0, 10)
+	return "%s/%s/%s" % [d[2], d[1], d[0]]
 
 func _on_slot_selected(slot_idx: int) -> void:
 	var sm = (get_node_or_null("/root/Services").save_manager if get_node_or_null("/root/Services") else get_node_or_null("/root/SaveManager"))
 	if sm:
 		sm.queue_load_after_scene(slot_idx)
+	Legacy.pending = {}          # una partida cargada no recibe al heredero
 	_start_loading(GAME_SCENE)
 
 ## Borrar una partida pide confirmación: no hay papelera ni copia (antes un clic en
@@ -752,40 +863,27 @@ func _on_delete_slot(slot_idx: int) -> void:
 	var detail := ""
 	for info in sm.get_slots():
 		if int(info.get("slot", -1)) == slot_idx and not info.get("empty", false):
-			detail = "\nDía %d · población %d · %s" % [int(info.get("day", 0)), int(info.get("population", 0)), String(info.get("date", "")).substr(0, 10)]
-	var label: String = "Auto" if slot_idx == 0 else ("Rápido" if slot_idx == 5 else str(slot_idx))
+			detail = "\n%s · guardada el %s" % [slot_detail(info), slot_date(String(info.get("date", "")))]
+	var label: String = slot_name(slot_idx).to_lower()
 	var dlg := ConfirmationDialog.new()
 	dlg.title = "Borrar partida"
-	dlg.dialog_text = "¿Borrar la partida del slot %s?%s\n\nNo se puede deshacer." % [label, detail]
+	dlg.dialog_text = "¿Borrar la partida de la %s?%s\n\nNo se puede deshacer." % [label, detail] if slot_idx not in [0, 5] else "¿Borrar el %s?%s\n\nNo se puede deshacer." % [label, detail]
 	dlg.ok_button_text = "Borrar"
 	dlg.cancel_button_text = "Cancelar"
-	# Mismo estilo que los paneles del menú (fondo oscuro, borde dorado)
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.04, 0.04, 0.05, 0.97)
-	st.set_border_width_all(1)
-	st.border_color = Color(0.55, 0.45, 0.25, 0.6)
-	st.set_content_margin_all(14)
-	dlg.add_theme_stylebox_override("panel", st)
+	# Mismo estilo que los paneles del menú: madera con esquineras de bronce
+	dlg.add_theme_stylebox_override("panel", UIStyle.wood_panel(2))
 	var frame := StyleBoxFlat.new()
-	frame.bg_color = Color(0.07, 0.06, 0.05, 1.0)
+	frame.bg_color = Color(0.10, 0.065, 0.035, 1.0)
 	frame.set_border_width_all(1)
-	frame.border_color = Color(0.55, 0.45, 0.25, 0.6)
+	frame.border_color = Color(0.58, 0.43, 0.22, 0.8)
 	frame.expand_margin_top = 28
 	dlg.add_theme_stylebox_override("embedded_border", frame)
-	dlg.add_theme_color_override("title_color", COLOR_TITLE)
+	dlg.add_theme_color_override("title_color", UIStyle.GOLD)
 	add_child(dlg)
-	dlg.get_label().add_theme_color_override("font_color", COLOR_OPTION)
+	dlg.get_label().add_theme_color_override("font_color", Color(0.90, 0.83, 0.66))
 	for b in [dlg.get_ok_button(), dlg.get_cancel_button()]:
-		var bs := StyleBoxFlat.new()
-		bs.bg_color = Color(0.10, 0.09, 0.07, 0.9)
-		bs.set_border_width_all(1)
-		bs.border_color = Color(0.55, 0.45, 0.25, 0.5)
-		bs.set_content_margin_all(8)
-		b.add_theme_stylebox_override("normal", bs)
-		var bh := bs.duplicate()
-		bh.border_color = Color(0.85, 0.7, 0.35, 0.9)
-		b.add_theme_stylebox_override("hover", bh)
-		b.add_theme_color_override("font_color", COLOR_OPTION)
+		UIStyle.style_button(b)
+		b.custom_minimum_size = Vector2(110, 32)
 	dlg.get_ok_button().add_theme_color_override("font_color", Color(0.95, 0.5, 0.4))
 	dlg.confirmed.connect(func():
 		sm.delete_slot(slot_idx)

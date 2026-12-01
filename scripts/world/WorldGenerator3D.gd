@@ -4,6 +4,11 @@ extends Node3D
 signal generation_complete
 
 @export var world_size: int = 700 # grid=1000 × cell_size=1.0 = 1000m de mundo real
+## Escala de la isla de inicio (SALMAR_GUERRA.md, fase 1): al doble, unos 600 × 700 m,
+## para que entren las regiones y la aldea de un señor rival. Las partidas guardadas
+## antes no tienen el dato y se regeneran con 1.0 (su relieve no cambia debajo de sus
+## edificios). Las islas de las facciones y los cayos quedan como estaban.
+@export var home_island_scale: float = 2.0
 @export var render_distance: float = 180.0
 
 @export_group("Terreno")
@@ -109,6 +114,14 @@ func generate_world() -> void:
 	# Insertar nodos de flora/fauna/campamentos que el thread preparó
 	if _populator:
 		_populator.spawn_scene_nodes()
+
+## Si se cierra el juego mientras el mundo se genera, esperar al hilo antes de que
+## el motor libere todo: si no, el Thread se destruye corriendo y el juego revienta
+## (señal 11) en vez de cerrarse. Pasaba al cerrar la ventana durante la carga.
+func _exit_tree() -> void:
+	if _gen_thread != null and _gen_thread.is_started():
+		_gen_thread.wait_to_finish()
+		_gen_thread = null
 
 func _threaded_generate() -> void:
 	"""Corre en Thread de fondo. Nunca toca la SceneTree directamente."""
@@ -282,6 +295,7 @@ var _island_wz_cache: PackedFloat64Array
 var _island_radius_cache: PackedFloat64Array
 var _island_id_cache: PackedInt32Array
 var _island_type_cache: PackedStringArray
+var _island_scale_cache: PackedFloat64Array      ## escala de cada isla (la de inicio, home_island_scale)
 
 func _generate_heightmap() -> PackedFloat32Array:
 	var gs: int = grid_size
@@ -294,12 +308,14 @@ func _generate_heightmap() -> PackedFloat32Array:
 	_island_radius_cache = PackedFloat64Array()
 	_island_id_cache = PackedInt32Array()
 	_island_type_cache = PackedStringArray()
+	_island_scale_cache = PackedFloat64Array()
 	for island in _island_gen.all_land:
 		_island_wx_cache.append(island.center.x * float(gs))
 		_island_wz_cache.append(island.center.y * float(gs))
 		_island_radius_cache.append(island.get("radius", 0.90))
 		_island_id_cache.append(island.get("id", 0))
 		_island_type_cache.append(island.get("type", ""))
+		_island_scale_cache.append(island_scale_of(island))
 	var island_count: int = _island_wx_cache.size()
 
 	_island_masks = PackedFloat32Array()
@@ -321,7 +337,8 @@ func _generate_heightmap() -> PackedFloat32Array:
 			var fx: float = float(x)
 			var any_near := false
 			for i in range(island_count):
-				if absf(fx - _island_wx_cache[i]) < 250.0 and absf(fz - _island_wz_cache[i]) < 250.0:
+				var reach: float = 250.0 * _island_scale_cache[i]
+				if absf(fx - _island_wx_cache[i]) < reach and absf(fz - _island_wz_cache[i]) < reach:
 					any_near = true
 					break
 			if any_near:
@@ -380,6 +397,10 @@ func _compute_height(x: int, z: int) -> float:
 	_compute_height_into(x, z, tmp, 0)
 	return tmp[0]
 
+## Escala de una isla: la del jugador crece con home_island_scale; el resto, 1.
+func island_scale_of(island: Dictionary) -> float:
+	return home_island_scale if String(island.get("type", "")) == "player" else 1.0
+
 func _compute_height_into(x: int, z: int, buf: PackedFloat32Array, idx: int) -> void:
 	"""Escribe altura en buf[idx] y mask en _island_masks."""
 	var gs: int = grid_size
@@ -402,15 +423,17 @@ func _compute_height_into(x: int, z: int, buf: PackedFloat32Array, idx: int) -> 
 	var nearest_island_cz: float = 0.0
 	var nearest_dist_raw: float = 99.0 # dist sin smoothstep de la isla más cercana
 	var nearest_radius_raw: float = 0.0 # radio de la isla más cercana
+	var nearest_scale: float = 1.0
 
 	var island_count: int = _island_wx_cache.size()
 	for i in range(island_count):
 		var cx_world := float(x) - _island_wx_cache[i]
 		var cz_world := float(z) - _island_wz_cache[i]
-		if absf(cx_world) > 250.0 or absf(cz_world) > 250.0:
+		var isc: float = _island_scale_cache[i]
+		if absf(cx_world) > 250.0 * isc or absf(cz_world) > 250.0 * isc:
 			continue
-		var old_cx := cx_world / 350.0
-		var old_cz := cz_world / 350.0
+		var old_cx := cx_world / (350.0 * isc)
+		var old_cz := cz_world / (350.0 * isc)
 		var dist := sqrt(old_cx * old_cx * IslandGenerator.MASK_ELIPSE_X + old_cz * old_cz * IslandGenerator.MASK_ELIPSE_Z) * 2.0
 		var island_radius: float = _island_radius_cache[i] + coast_a + coast_b
 		var mask := clampf((island_radius - dist) / IslandGenerator.MASK_FALLOFF_WIDTH, 0.0, 1.0)
@@ -425,13 +448,14 @@ func _compute_height_into(x: int, z: int, buf: PackedFloat32Array, idx: int) -> 
 			nearest_island_cz = old_cz
 			nearest_dist_raw = dist
 			nearest_radius_raw = island_radius
+			nearest_scale = isc
 
 	var island_mask := max_mask
 
 	if island_mask <= 0.0:
 		# Celda fuera de la isla. Generar zona de coral si está cerca del borde.
 		var edge_dist := nearest_dist_raw - nearest_radius_raw
-		var edge_m := edge_dist * 175.0 # metros aprox desde el borde de la isla
+		var edge_m := edge_dist * 175.0 * nearest_scale # metros aprox desde el borde de la isla
 		if edge_m > 80.0 or nearest_radius_raw < 0.01:
 			buf[idx] = -14.0
 			return

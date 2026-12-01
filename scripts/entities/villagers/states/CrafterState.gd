@@ -910,7 +910,9 @@ func _pick_best_recipe(recipes: Array) -> Dictionary:
 	return allowed_recipes[0] if not allowed_recipes.is_empty() else {}
 
 func _default_sources_for(res_type: String) -> Array:
-	if res_type in ["raw_meat", "smoked_meat", "bread",
+	if res_type == "fish":
+		return ["granary", "camp", "fisher_hut"]
+	if res_type in ["raw_meat", "smoked_meat", "bread", "stew",
 					"berries", "apple", "vegetable", "fish", "wheat_grain"]:
 		return ["granary", "camp"]
 	if res_type == "flour":
@@ -920,7 +922,7 @@ func _default_sources_for(res_type: String) -> Array:
 	return ["storehouse", "camp", "charcoal_kiln"]
 
 func _default_destinations_for(res_type: String) -> Array:
-	if res_type in ["raw_meat", "smoked_meat", "bread",
+	if res_type in ["raw_meat", "smoked_meat", "bread", "stew",
 					"berries", "apple", "vegetable", "fish", "flour"]:
 		return ["granary", "camp"]
 	return ["storehouse"]

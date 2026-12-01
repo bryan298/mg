@@ -22,6 +22,8 @@ func _ready() -> void:
 		var save_size: float = sm.get_save_world_size(sm._pending_load_slot)
 		if save_size > 0.0 and "world_size" in world_generator:
 			world_generator.world_size = int(save_size)
+		if "home_island_scale" in world_generator:
+			world_generator.home_island_scale = sm.get_save_island_scale(sm._pending_load_slot)
 		var save_seed: int = sm.get_save_seed(sm._pending_load_slot)
 		if save_seed > 0:
 			world_generator.master_seed = save_seed
@@ -89,10 +91,82 @@ func _ready() -> void:
 		var hyg := HygieneSystem.new()
 		hyg.name = "HygieneSystem"
 		add_child(hyg)
+	if get_node_or_null("ForestrySystem") == null:
+		var forest := ForestrySystem.new()
+		forest.name = "ForestrySystem"
+		add_child(forest)
 	if get_node_or_null("HeatingSystem") == null:
 		var heat := HeatingSystem.new()
 		heat.name = "HeatingSystem"
 		add_child(heat)
+	if get_node_or_null("EdictSystem") == null:
+		var edicts := EdictSystem.new()
+		edicts.name = "EdictSystem"
+		add_child(edicts)
+	if get_node_or_null("Chronicle") == null:
+		var chron := Chronicle.new()
+		chron.name = "Chronicle"
+		add_child(chron)
+	if get_node_or_null("Mourning") == null:
+		var mourn := Mourning.new()
+		mourn.name = "Mourning"
+		add_child(mourn)
+	if get_node_or_null("SettlementTiers") == null:
+		var tiers := SettlementTiers.new()
+		tiers.name = "SettlementTiers"
+		add_child(tiers)
+	if get_node_or_null("Presagios") == null:
+		var pres := Presagios.new()
+		pres.name = "Presagios"
+		add_child(pres)
+	if get_node_or_null("Legacy") == null:
+		var leg := Legacy.new()
+		leg.name = "Legacy"
+		add_child(leg)
+	if get_node_or_null("Endings") == null:
+		var fin := Endings.new()
+		fin.name = "Endings"
+		add_child(fin)
+	if get_node_or_null("NereaStory") == null:
+		var ner := NereaStory.new()
+		ner.name = "NereaStory"
+		add_child(ner)
+	if get_node_or_null("IslandRegions") == null:
+		var reg := IslandRegions.new()
+		reg.name = "IslandRegions"
+		add_child(reg)
+	if get_node_or_null("RegionsPanel") == null:
+		var regp := RegionsPanel.new()
+		regp.name = "RegionsPanel"
+		add_child(regp)
+	if get_node_or_null("Army") == null:
+		var army := Army.new()
+		army.name = "Army"
+		add_child(army)
+	if get_node_or_null("RivalLord") == null:
+		var rival := RivalLord.new()
+		rival.name = "RivalLord"
+		add_child(rival)
+	if get_node_or_null("ArmyPanel") == null:
+		var armp := ArmyPanel.new()
+		armp.name = "ArmyPanel"
+		add_child(armp)
+	if get_node_or_null("Bonds") == null:
+		var bonds := Bonds.new()
+		bonds.name = "Bonds"
+		add_child(bonds)
+	if get_node_or_null("Saberes") == null:
+		var sab := Saberes.new()
+		sab.name = "Saberes"
+		add_child(sab)
+	if get_node_or_null("BrumaExpeditions") == null:
+		var bex := BrumaExpeditions.new()
+		bex.name = "BrumaExpeditions"
+		add_child(bex)
+	if get_node_or_null("RallyBanner") == null:
+		var banner := RallyBanner.new()
+		banner.name = "RallyBanner"
+		add_child(banner)
 	var lighthouses = get_node_or_null("LighthouseSystem")
 	if not lighthouses:
 		lighthouses = LighthouseSystem.new()
@@ -124,6 +198,14 @@ func _ready() -> void:
 	print("[PERF] SeasonVisuals: %d ms" % (Time.get_ticks_msec() - _t_season))
 	
 	var bm = get_node_or_null("BuildingManager")
+	
+	# Regiones de la isla (SALMAR_GUERRA.md): se arman con el mundo ya generado y
+	# antes de cargar una partida, que después pisa los dueños y la influencia.
+	var _t_reg := Time.get_ticks_msec()
+	var regions_node = get_node_or_null("IslandRegions")
+	if regions_node and world_generator:
+		regions_node.build(world_generator.get_center())
+	print("[PERF] Regiones: %d ms" % (Time.get_ticks_msec() - _t_reg))
 	
 	if is_loading_save:
 		if bm and bm.has_method("initialize_world_ref"):
@@ -236,6 +318,12 @@ func _ready() -> void:
 		gd.name = "GroundDetail"
 		world_generator.add_child(gd)
 		gd.initialize(world_generator)
+
+	# Los del Segundo Barco (SALMAR_GUERRA.md, fase 3): con el mundo, las regiones, la
+	# partida y el pasto listos, funda su aldea si todavía no existe y despeja el suelo.
+	var rival_node = get_node_or_null("RivalLord")
+	if rival_node and rival_node.has_method("ensure_founded"):
+		rival_node.ensure_founded()
 
 	print("[PERF] ══ TOTAL Main._ready(): %d ms ══" % (Time.get_ticks_msec() - _main_start))
 
