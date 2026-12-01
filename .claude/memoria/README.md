@@ -27,7 +27,7 @@ Actualizado el 1 de diciembre de 2026. Empezar por acá en cada sesión nueva (y
   - los aldeanos sin el gorro de lana, con tocados de época y contextura propia; quedará obsoleto con los modelos nuevos;
   - el claro del campamento de 14 m y el texto del naufragio.
 - **Suite:** 496 pruebas GUT, todas pasando. Compila entero (225 scripts).
-- **Último commit subido:** `d435002`. Lo de después (reclamos del rival, tocados, inicio, `CLAUDE.md`, esta memoria, `docs/`, `tools/sondas/`) está **sin commitear**: solo si el usuario lo pide.
+- **Último commit subido:** `e60a176` (1-dic), con todo lo de arriba (personajes, animales, armaduras, armas, animaciones, reclamos del rival, esta memoria). Commitear y subir solo cuando el usuario lo pida.
 
 ## Lo que sigue, en orden
 1. **Arte nuevo:** `arte-nuevo.md`.
