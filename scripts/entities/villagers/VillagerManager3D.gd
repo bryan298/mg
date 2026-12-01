@@ -247,9 +247,22 @@ func _update_performance_mode() -> void:
 		var gm_ref = _gm
 		if gm_ref:
 			gm_ref.game_notification.emit( "✅ Rendimiento restaurado (FPS: %d)" % int(_fps_average), "success")
+func _home_has_room(v) -> bool:
+	var h = v.home_ref
+	if h == null or not "occupants" in h: return false
+	if h.type not in ["hut", "house", "stone_house"]: return false
+	var cap: int = h.data.get("provides", {}).get("housing", 4)
+	return h.occupants.size() < cap
+
 func _on_day_changed(_day: int) -> void:
 	"""Procesar envejecimiento, embarazos y nacimientos diarios."""
 	var births_pending: Array = []
+	# En hambruna no hay embarazos (WinterForecast.births_allowed: 3 días de comida por
+	# persona). Sin esto la aldea se llenaba de bocas que tardan 14 años en trabajar.
+	var _births_allowed: bool = true
+	if _gm:
+		_gm.recalc_resources()
+		_births_allowed = WinterForecast.births_allowed(int(_gm.resources.get("food", 0)), villagers.size())
 	
 	for v in villagers:
 		if not is_instance_valid(v) or not v.is_alive: continue
@@ -265,7 +278,9 @@ func _on_day_changed(_day: int) -> void:
 			v.needs.gave_birth = false
 			births_pending.append(v)
 		
-		if v.gender == "female" and not v.needs.is_pregnant:
+		# Sin lugar en su casa no hay embarazo: los bebés nacían sin techo (las llegadas
+		# ya exigían dos lugares libres; los nacimientos no miraban nada).
+		if v.gender == "female" and not v.needs.is_pregnant and _home_has_room(v) and _births_allowed:
 			if v.needs.try_pregnancy():
 				if _gm:
 					_gm.game_notification.emit(

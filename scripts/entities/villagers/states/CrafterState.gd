@@ -32,6 +32,16 @@ enum Phase {
 }
 
 var phase: Phase = Phase.SEARCH
+
+## Tope de producción: con esto en la aldea el taller deja de traer insumos y espera.
+## Sin tope, la carbonera convertía hasta 1500 maderas en 500 carbones y el aserradero
+## llenaba 800 tablas aunque nadie las usara: la madera se acababa sola. La comida
+## (pan, carne ahumada) no tiene tope: siempre sirve.
+const STOCK_TARGET: Dictionary = {
+	"charcoal": 60, "planks": 80, "salt": 60, "iron_ingot": 40, "gold_ingot": 20,
+	"tools": 30, "leather": 30, "flour": 40, "herbs": 30,
+}
+var _paused_for_stock: bool = false
 var _craft_timer: float = 0.0
 var _idle_timer: float = 0.0
 var _walk_timer: float = 0.0
@@ -269,6 +279,19 @@ func _phase_search() -> VillagerState:
 		else:
 			_log_critical("📦 PRIORIDAD 1 — threshold alcanzado (%d≥%d) pero SIN destino → continúa" % [
 				_total_output_count(), _deliver_threshold])
+
+	# ── Tope: si la aldea ya tiene de sobra, no traer más insumos ──────────
+	if _village_has_enough():
+		if not _paused_for_stock:
+			_log_critical("⏸ Hay de sobra de %s (%d ≥ %d) → en pausa" % [
+				_output.get("type", ""), _village_stock(), STOCK_TARGET.get(_output.get("type", ""), 0)])
+		_paused_for_stock = true
+		if villager.workplace_ref:
+			villager.workplace_ref.data["supply_status"] = "paused"
+			villager._target_pos = villager.workplace_ref.position
+		phase = Phase.IDLE
+		return null
+	_paused_for_stock = false
 
 	# ── PRIORIDAD 2: reabastecer si stored < supply ───────────────────────
 	var supply_idx: int = _first_undersupplied_input_idx()
@@ -705,6 +728,14 @@ func _phase_idle(delta: float) -> VillagerState:
 				villager._target_pos = villager.workplace_ref.position
 				return null
 
+		# En pausa por tope: cuando la aldea gasta y baja del tope, vuelve a trabajar
+		if _paused_for_stock:
+			if not _village_has_enough():
+				_paused_for_stock = false
+				_disconnect_resource_signal()
+				phase = Phase.SEARCH
+			return null
+
 		# Si hay inputs y output no al cap, craftear
 		if _building_has_all_inputs() and not _output_at_storage_cap():
 			_log_critical("💡 IDLE → hay inputs disponibles → CRAFTING")
@@ -937,6 +968,16 @@ func _output_threshold_reached() -> bool:
 	if out_type == "" or _deliver_threshold <= 0: return false
 	return _total_output_count() >= _deliver_threshold
 
+func _village_stock() -> int:
+	var gm = villager._gm
+	if gm == null or not "resources" in gm: return 0
+	return int(gm.resources.get(_output.get("type", ""), 0))
+
+func _village_has_enough() -> bool:
+	var target: int = int(STOCK_TARGET.get(_output.get("type", ""), -1))
+	if target < 0: return false
+	return _village_stock() >= target
+
 func _output_at_storage_cap() -> bool:
 	## FIX BUG-E: verifica si el almacén de output está lleno
 	if villager.workplace_ref == null: return false
@@ -1003,6 +1044,9 @@ func _consume_inputs() -> void:
 func _update_supply_status() -> void:
 	var building = villager.workplace_ref
 	if building == null: return
+	if _paused_for_stock:
+		building.data["supply_status"] = "paused"
+		return
 
 	var s: Dictionary = building.stored
 	var all_full: bool = true

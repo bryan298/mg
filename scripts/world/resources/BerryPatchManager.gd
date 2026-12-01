@@ -16,7 +16,7 @@ const SEASON_NAMES: Dictionary = {
 }
 
 const SEASON_YIELD: Dictionary = {
-	Season.SPRING: 0.25,
+	Season.SPRING: 0.50,     # 0,25 dejaba la primavera sin comida al salir del invierno
 	Season.SUMMER: 1.0,
 	Season.FALL: 0.60,
 	Season.WINTER: 0.0

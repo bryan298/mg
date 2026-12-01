@@ -85,6 +85,16 @@ func _on_day_changed(_day: int) -> void:
 	_update_houses()
 	_update_approval()
 	_heal_with_herbs()
+	_winter_forecast()
+
+## Avisa en otoño e invierno si la comida guardada no alcanza (ver WinterForecast).
+func _winter_forecast() -> void:
+	if _gm == null: return
+	_gm.recalc_resources()
+	var food: int = int(_gm.resources.get("food", 0))
+	var msg := WinterForecast.message(food, int(_gm.population), int(_gm.season), int(_gm.day))
+	if msg != "":
+		_gm.game_notification.emit(msg, "warning")
 
 func _update_houses() -> void:
 	var bm = _bm()

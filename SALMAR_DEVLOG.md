@@ -411,12 +411,39 @@ El menú tenía de fondo una imagen fija de una aldea soleada que venía del pro
   - a los 9 s entra primavera;
   - 3,5 s después del aviso de velas negras suena el bucle a 0 dB y la pieza anterior ya se apagó.
 
+### Economía: errores abiertos y equilibrio de partidas largas (1 de diciembre)
+- **Primero, saber qué estaba abierto de verdad.** De ~45 puntos sin marcar de la auditoría, la mitad ya estaba arreglada en el código: autoguardado, carga, parcelas, oleadas, árboles que revivían, pozos secos. Ahora quedan marcados (✔).
+- **Arreglados hoy (GDScript):**
+  - El estado restaurado ya no se pisa al cargar: los que dormían quedaban invisibles.
+  - La ración reservada se libera siempre; la casa terminaba "toda reservada" y nadie comía de ella.
+  - Calabaza y trigo se comen del granero.
+  - Los bonos de cada comida por fin se aplican: se leían con `energy` en vez de `energy_bonus`.
+  - El cazador ya no se queda mirando a un lobo, y los aldeanos lejanos también huyen de los lobos.
+  - La fogata calienta en la escala del frío del C++: 2,2/s contra 0,001/s, y los que no tenían casa morían junto al fuego.
+  - La velocidad calculada se aplica: los caminos dan +30 %, y el cansancio y la vejez frenan.
+  - Una parcela en obra se guarda con su valla, y el campamento carga con su modelo.
+  - Un clic en la barra de arriba no cierra paneles, y el panel de edificio ya no parpadea.
+  - Ya no se duplican postes de empalizada sobre una obra.
+  - Probado guardando y cargando en el juego.
+- **`tools/balance/simular_economia.py`:** simulación día por día con las constantes reales (cada una con su referencia) y una política de jugador razonable. Compara las reglas de antes y las de ahora.
+  - **Antes:** la aldea pierde gente en todas las primaveras y termina con 12 personas y 53 muertos. La madera queda en 0 desde el día 36: la carbonera la quema hasta llenar 500 carbones.
+  - **Después:** llega a 30–40 personas estables; el hambre vuelve solo si se expande justo antes del invierno.
+- **Cambios de equilibrio:**
+  - **Tope de producción en los talleres** (`CrafterState.STOCK_TARGET`): con 60 carbones, 80 tablas o 60 de sal en la aldea, el taller deja de traer insumos y el panel dice "⏸ EN PAUSA". La comida no tiene tope.
+  - **Bayas:** 6 arbustos en vez de 2, y la primavera rinde 50 % en vez de 25 %.
+  - **Topes de edificios:** leñería 2 → 4, mina 2 → 3, recolector 2 → 3, granja 3 → 4. Una aldea de 30 no se sostenía con dos leñerías.
+  - **Nacimientos:** solo con lugar en la casa de la madre y con despensa para 3 días por persona. Antes nacían sin techo y en plena hambruna: bocas que tardan 14 años en trabajar.
+  - **`WinterForecast`:** desde el primer día del otoño avisa cuántas comidas faltan para los 7 días de invierno (1,3 por persona por día, derivado del hambre del C++). Tiene 5 pruebas GUT.
+- **Sigue pendiente**, porque es C++ y `godot-cpp` no está en esta máquina para recompilar:
+  - `get_work_efficiency` (la habilidad no acelera el trabajo);
+  - los estados que el C++ no conoce (granjero y minero no gastan como "trabajando").
+
 ### Pendiente de calidad visual
 - Los cerros de la isla son conos geométricos perfectos: es la forma que da el generador, no el shader.
 - Política de reembolso al cancelar o demoler (100 % al cancelar al 95 %, 50 % al demoler): decisión de diseño pendiente.
 
 ## Lo que sigue
 
-1. Pasada de equilibrio de la economía con partidas largas.
-2. Más piezas por estación (hoy hay una por estación más el tema): con la rotación, en una estación larga se repiten.
+1. Leña para calentar las casas en invierno: hoy la leña de una casa nunca se gasta y la madera no tiene destino en una partida larga (la simulación termina con miles).
+2. Recompilar la GDExtension (traer godot-cpp) para cerrar lo que es C++: eficiencia por habilidad y estados que no cuentan como trabajo.
 3. El nombre del proyecto en `project.godot` sigue siendo "Medieval Village 3D". Cambiarlo mueve la carpeta `user://` (partidas y ajustes), así que va con `config/use_custom_user_dir` y una migración.

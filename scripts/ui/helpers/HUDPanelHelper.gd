@@ -263,6 +263,9 @@ func _build_other_status(parts: Array[String], building, data: Dictionary) -> vo
 		elif supply_status == "partial":
 			status_icon = "🟡"
 			status_text = "PARCIAL"
+		elif supply_status == "paused":
+			status_icon = "⏸"
+			status_text = "EN PAUSA: la aldea tiene de sobra"
 		parts.append("")
 		parts.append("%s Abastecimiento: %s" % [status_icon, status_text])
 		for res_key in supply_data:

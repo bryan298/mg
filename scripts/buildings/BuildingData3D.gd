@@ -24,13 +24,13 @@ const CATALOG: Dictionary = {
 	"lumberjack": {
 		"name": "Leñador", "icon": "🪓", "cost": {"wood": 8},
 		"provides": {}, "storage": {"wood": 50, "pine_seed": 50, "oak_seed": 50, "birch_seed": 50},
-		"color": Color(0.5, 0.3, 0.1), "workers": 1, "max_workers": 2, "max_count": 2,
+		"color": Color(0.5, 0.3, 0.1), "workers": 1, "max_workers": 2, "max_count": 4,
 		"work_radius": 16.0, "job_type": "lumberjack",
 	},
 	"miner_hut": {
 		"name": "Minero", "icon": "⛏️", "cost": {"wood": 10, "stone": 5},
 		"provides": {}, "storage": {"stone": 30, "iron_ore": 15, "gold_ore": 10},
-		"color": Color(0.45, 0.42, 0.48), "workers": 1, "max_workers": 2, "max_count": 2,
+		"color": Color(0.45, 0.42, 0.48), "workers": 1, "max_workers": 2, "max_count": 3,
 		"work_radius": 18.0, "job_type": "miner",
 	},
 	"well": {
@@ -51,13 +51,13 @@ const CATALOG: Dictionary = {
 	"forager": {
 		"name": "Recolector", "icon": "🫐", "cost": {"wood": 6, "stone": 2},
 		"provides": {}, "storage": {"berries": 30},
-		"color": Color(0.35, 0.55, 0.25), "workers": 1, "max_workers": 2, "max_count": 2,
+		"color": Color(0.35, 0.55, 0.25), "workers": 1, "max_workers": 2, "max_count": 3,
 		"work_radius": 20.0, "job_type": "forager",
 	},
 	"farm": {
 		"name": "Granja", "icon": "🌾", "cost": {"wood": 12, "stone": 4},
 		"provides": {}, "storage": {"food": 40},
-		"color": Color(0.55, 0.4, 0.15), "workers": 1, "max_workers": 3, "max_count": 3,
+		"color": Color(0.55, 0.4, 0.15), "workers": 1, "max_workers": 3, "max_count": 4,
 		"work_radius": 10.0, "job_type": "farmer",
 		"farm_size_x": 4, "farm_size_z": 4,
 	},

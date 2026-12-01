@@ -138,7 +138,9 @@ func place_berry_bushes() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _world._actual_seed + 888001
 
-	var target_patches: int = 2
+	# Seis arbustos (eran 2): con dos, el recolector vaciaba la isla en una estación y
+	# la comida silvestre no alcanzaba ni para la primera primavera.
+	var target_patches: int = 6
 	var origin_x: float = _world._island_gen.islands[0].center.x * float(gs)
 	var origin_z: float = _world._island_gen.islands[0].center.y * float(gs)
 	var search_range: float = 160.0

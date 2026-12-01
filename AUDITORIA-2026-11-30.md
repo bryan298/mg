@@ -43,23 +43,23 @@
 | 1.4 ✔ | **No se puede reclutar milicia.** `var barracks: Dictionary` recibe un `BuildingInstance`: error de ejecución antes de `is_militia = true`. | `helpers/VillagerCombat.gd:67`, `:81` | `var barracks: BuildingInstance = null`. |
 | 1.5 ✔ | **Las empalizadas no defienden y la oleada no termina.** `_attack_palisade(wall: Dictionary)` recibe un `BuildingInstance`. El bandido queda trabado y nunca muere, así que no hay recompensa y la alarma no se apaga. Además, al terminar una muralla no se copia `wall_hp`, que queda en -1. | `enemies/Bandit3D.gd:532`; `buildings/ConstructionManager.gd:149-160` | Tipar `BuildingInstance`, usar `wall.wall_hp` y copiar `wall_hp` al completar la obra. |
 | 1.6 ✔ | **Los barcos que vuelven quedan trabados y el comercio destruye recursos.** Nadie llama a `_handle_return_completed`: la carga ya se descontó y la recompensa no llega nunca. | `naval/BoatManager.gd:350` | Si el barco está en `RETURNING` y llegó, llamar a `_handle_return_completed(boat)`. |
-| 1.7 | **El autoguardado pisa el slot 0 con una partida vacía.** Corre también en el menú principal: 10 minutos ahí y se pierde tu guardado. F5, la pausa y el autoguardado usan el mismo slot. | `autoload/SaveManager.gd:31-35` | Autoguardar solo si existe `/root/Main`, y en un slot propio. |
-| 1.8 | **Dos caminos de carga compiten.** El temporizador de 3 s de SaveManager puede cargar antes de que termine de generarse el mundo (tarda ~3.2 s): edificios a altura 0, ciervos duplicados, islas pisadas. | `SaveManager.gd:8`, `:22-29`; `Main.gd:14-27` | Que la carga la dispare solo `Main.gd` cuando el mundo esté listo. |
+| 1.7 ✔ | **El autoguardado pisa el slot 0 con una partida vacía.** Corre también en el menú principal: 10 minutos ahí y se pierde tu guardado. F5, la pausa y el autoguardado usan el mismo slot. | `autoload/SaveManager.gd:31-35` | Autoguardar solo si existe `/root/Main`, y en un slot propio. |
+| 1.8 ✔ | **Dos caminos de carga compiten.** El temporizador de 3 s de SaveManager puede cargar antes de que termine de generarse el mundo (tarda ~3.2 s): edificios a altura 0, ciervos duplicados, islas pisadas. | `SaveManager.gd:8`, `:22-29`; `Main.gd:14-27` | Que la carga la dispare solo `Main.gd` cuando el mundo esté listo. |
 
 ## 2. Aldeanos
 
 **ALTO**
 - ✔ **El contagio no funciona nunca.** `try_contagion` se llama sobre el aldeano sano, y el C++ sale enseguida porque ese no está enfermo (`VillagerManager3D.gd:470`). Además, el filtro por frame deja elegible solo a ~1/60 de los enfermos.
-- **Los aldeanos lejos de la cámara (LOD2) caminan a 1/8 de velocidad.** La posición avanza un frame de cada 8, pero los temporizadores corren con `ai_delta`, así que se les acaba el tiempo antes de llegar. Tampoco huyen de lobos (`Villager3D.gd:283-286`). Arreglo: integrar la posición con `ai_delta`.
+- ✔ **Los aldeanos lejos de la cámara (LOD2) caminan a 1/8 de velocidad.** La posición avanza un frame de cada 8, pero los temporizadores corren con `ai_delta`, así que se les acaba el tiempo antes de llegar. Tampoco huyen de lobos (`Villager3D.gd:283-286`). Arreglo: integrar la posición con `ai_delta`.
 - **El C++ solo conoce los estados 0–24.** Granjero, minero, recolector, cazador, artesano, milicia y vigía no gastan energía (`villager_needs.h:83-106`, más un `state == 7` escrito a mano en `.cpp:105`). Arreglo: pasarle una categoría en vez del enum.
-- **Las velocidades calculadas se tiran.** `_run_state(delta, _speed)` no usa `_speed`. Los caminos no dan bonus, y la vejez y la enfermedad no ralentizan. `get_work_efficiency()` no existe en C++, así que la eficiencia siempre es 1.0 (`Villager3D.gd:322-326`, `VillagerState.gd:73`).
-- **Las raciones reservadas no se liberan.** `try_eat` no descuenta `reserved_food`. Con el tiempo la reserva siempre falla y el aldeano come de su casa a distancia (`VillagerFood.gd:30`, `FetchingFoodState.gd:15-17`).
-- **La calabaza y el trigo en grano no se comen.** No están en las listas de comida, pero sí cuentan como comida disponible: el aldeano viaja al granero, no toma nada y repite (`VillagerFood.gd:19`, `FoodManager3D.gd:8`, `FetchingHomeState.gd:76`).
-- **Los aldeanos sin casa mueren de frío.** El frío del C++ (0.8–2.0/s) contra la fogata (0.001/s) son escalas distintas. Los 3 aldeanos iniciales arrancan sin casa (`villager_needs.cpp:131-135`, `HomelessRestingState.gd:21`).
-- **Los dormidos quedan invisibles al cargar partida.** `_ready` pisa el `SleepingState` restaurado con un `IdleState` sin llamar a `exit()` (`Villager3D.gd:236`).
-- **El artesano pierde los insumos si lo interrumpen.** Los consume al empezar y `exit()` no los devuelve (`CrafterState.gd:711-713`).
-- **Al depositar se pierden recursos.** `inventory.clear()` se ejecuta aunque el almacén esté lleno. `hide` y `gold_ore` no los acepta ningún edificio (`WorkerState.gd:395-414`).
-- **El cazador se queda mirando un lobo para siempre.** `pending_damage` solo se descuenta en los ciervos (`HunterState.gd:295-303`, `Wolf3D.gd:550`).
+- ◐ **Las velocidades calculadas se tiran.** `_run_state(delta, _speed)` no usa `_speed`. Los caminos no dan bonus, y la vejez y la enfermedad no ralentizan. `get_work_efficiency()` no existe en C++, así que la eficiencia siempre es 1.0 (`Villager3D.gd:322-326`, `VillagerState.gd:73`). *(los caminos y el multiplicador de las necesidades ya se aplican; `get_work_efficiency` sigue faltando en el C++)*
+- ✔ **Las raciones reservadas no se liberan.** `try_eat` no descuenta `reserved_food`. Con el tiempo la reserva siempre falla y el aldeano come de su casa a distancia (`VillagerFood.gd:30`, `FetchingFoodState.gd:15-17`).
+- ✔ **La calabaza y el trigo en grano no se comen.** No están en las listas de comida, pero sí cuentan como comida disponible: el aldeano viaja al granero, no toma nada y repite (`VillagerFood.gd:19`, `FoodManager3D.gd:8`, `FetchingHomeState.gd:76`).
+- ✔ **Los aldeanos sin casa mueren de frío.** El frío del C++ (0.8–2.0/s) contra la fogata (0.001/s) son escalas distintas. Los 3 aldeanos iniciales arrancan sin casa (`villager_needs.cpp:131-135`, `HomelessRestingState.gd:21`).
+- ✔ **Los dormidos quedan invisibles al cargar partida.** `_ready` pisa el `SleepingState` restaurado con un `IdleState` sin llamar a `exit()` (`Villager3D.gd:236`).
+- ✔ **El artesano pierde los insumos si lo interrumpen.** Los consume al empezar y `exit()` no los devuelve (`CrafterState.gd:711-713`).
+- ✔ **Al depositar se pierden recursos.** `inventory.clear()` se ejecuta aunque el almacén esté lleno. `hide` y `gold_ore` no los acepta ningún edificio (`WorkerState.gd:395-414`).
+- ✔ **El cazador se queda mirando un lobo para siempre.** `pending_damage` solo se descuenta en los ciervos (`HunterState.gd:295-303`, `Wolf3D.gd:550`).
 
 **MEDIO**
 - ✔ **Con casa, el viaje al granero es en vano** (`VillagerDecision.gd:147-153`).
@@ -74,12 +74,12 @@
 ## 3. Edificios y construcción
 
 **ALTO**
-- **Las parcelas no se validan.** Se pueden marcar en el mar, encima de edificios o con área cero, y quedan como obra eterna (`PlotPlacement.gd:179-212`).
-- **Las empalizadas ignoran lo construido.** Atraviesan casas, y repetir un trazo duplica postes (`PalisadePlacement.gd:522-542`).
-- **Hacer un plano transparente cambia materiales compartidos.** Al colocar un plano, los techos de todos los edificios terminados quedan al 25 % (`BuildingVisuals.gd:799-810`). El hover rojo del HUD tiene el mismo problema (`HUD3D.gd:1442-1463`). Arreglo: duplicar el material por instancia o usar `material_overlay`.
-- **Guardar y cargar pierde estado.** Una parcela a medio hacer vuelve como casa suelta y el campamento carga sin modelo visual (`BuildingSerializer.gd:37-50`, `:103`, `:146-164`).
-- **El muelle no puede ir en la costa:** se rechaza cualquier agua a menos de 2 m (`BuildPlacement.gd:194-197`).
-- **Las casas de los aldeanos se desordenan al cargar.** El índice de la casa cuenta los caminos, que el serializador descarta (`Villager3D.gd:762-766`).
+- ✔ **Las parcelas no se validan.** Se pueden marcar en el mar, encima de edificios o con área cero, y quedan como obra eterna (`PlotPlacement.gd:179-212`).
+- ✔ **Las empalizadas ignoran lo construido.** Atraviesan casas, y repetir un trazo duplica postes (`PalisadePlacement.gd:522-542`).
+- ✔ **Hacer un plano transparente cambia materiales compartidos.** Al colocar un plano, los techos de todos los edificios terminados quedan al 25 % (`BuildingVisuals.gd:799-810`). El hover rojo del HUD tiene el mismo problema (`HUD3D.gd:1442-1463`). Arreglo: duplicar el material por instancia o usar `material_overlay`.
+- ✔ **Guardar y cargar pierde estado.** Una parcela a medio hacer vuelve como casa suelta y el campamento carga sin modelo visual (`BuildingSerializer.gd:37-50`, `:103`, `:146-164`).
+- ✔ **El muelle no puede ir en la costa:** se rechaza cualquier agua a menos de 2 m (`BuildPlacement.gd:194-197`).
+- ✔ **Las casas de los aldeanos se desordenan al cargar.** El índice de la casa cuenta los caminos, que el serializador descarta (`Villager3D.gd:762-766`).
 
 **MEDIO**
 - ✔ **`building_destroyed` nunca se emite.** Al demoler, la granja deja su campo, el muelle su cola y los artesanos siguen entregando a un almacén que ya no existe (`BuildingManager3D.gd:353-436`).
@@ -94,10 +94,10 @@
 **ALTO**
 - ✔ **La armadura se resta dos veces:** en `CombatData.calculate_damage` y otra vez en cada `take_damage`. Con cota de malla, casi todo golpe queda en 1 (`CombatData.gd:99`, `Bandit3D.gd:335`, `VillagerCombat.gd:145`).
 - ✔ **No hay lobos al jugar desde el editor:** `_create_dens()` sale si es un build de debug (`WolfManager3D.gd:65-66`).
-- **Hacer clic en un barco da error:** el callback recibe 2 argumentos y acepta 1 (`BoatManager.gd:227`, `:460`).
-- **Cargar una partida rompe la parte naval.** No se guarda el muelle de cada barco, las colas se guardan pero no se restauran y `deserialize` no limpia la lista (`BoatInstance.gd:79-105`, `BoatManager.gd:523-553`).
-- **Las oleadas llegan ~3 veces más seguido de lo pensado.** Se supone un día de 120 s y el día real dura 370 s (`BanditManager3D.gd:24`). Arreglo: contar por `day_changed`.
-- **Los campamentos de bandidos no se pueden destruir:** nadie llama a su `take_damage` (`BanditCamp3D.gd:186`).
+- ✔ **Hacer clic en un barco da error:** el callback recibe 2 argumentos y acepta 1 (`BoatManager.gd:227`, `:460`).
+- ✔ **Cargar una partida rompe la parte naval.** No se guarda el muelle de cada barco, las colas se guardan pero no se restauran y `deserialize` no limpia la lista (`BoatInstance.gd:79-105`, `BoatManager.gd:523-553`).
+- ✔ **Las oleadas llegan ~3 veces más seguido de lo pensado.** Se supone un día de 120 s y el día real dura 370 s (`BanditManager3D.gd:24`). Arreglo: contar por `day_changed`.
+- ✔ **Los campamentos de bandidos no se pueden destruir:** nadie llama a su `take_damage` (`BanditCamp3D.gd:186`).
 
 **MEDIO**
 - ✔ **El ataque del lobo a un aldeano entra por la rama del ciervo.** La rabia y la causa de muerte "lobo" son código muerto (`WolfCombat.gd:171-180`).
@@ -110,8 +110,8 @@
 
 ## 5. Mundo
 
-- **ALTO: los árboles talados reviven al cargar.** `deserialize()` no restaura el estado `"dead"`, y además TreeManager se inicializa después de cargar (`TreeManager.gd:421-459`, `Main.gd:93`, `:166`).
-- **ALTO: los aldeanos van a beber a pozos secos.** El relleno de microlagos nunca corre: `is_lake_at` cuenta hoyos sin agua (`WaterClassifier.gd:194-203`).
+- ✔ **ALTO: los árboles talados reviven al cargar.** `deserialize()` no restaura el estado `"dead"`, y además TreeManager se inicializa después de cargar (`TreeManager.gd:421-459`, `Main.gd:93`, `:166`).
+- ✔ **ALTO: los aldeanos van a beber a pozos secos.** El relleno de microlagos nunca corre: `is_lake_at` cuenta hoyos sin agua (`WaterClassifier.gd:194-203`).
 - **MEDIO:**
   - ✔ **Partidas viejas:** el tamaño del mapa pasó de 500 a 700 sin subir `SAVE_VERSION`. Los slots 1 y 4 probablemente regeneran otra isla.
   - ✔ **El tipo de árbol y la calidad de las bayas se sortean de nuevo al cargar** (`TreeManager.gd:132`, `BerryPatchManager.gd:272`).
@@ -127,13 +127,13 @@
 - **BAJO:**
   - El C++ `world_gen` no se usa y está desactualizado.
   - No existe código que use `user://world_cache`: sus 5 archivos de marzo son basura.
-  - Solo hay 2 parches de bayas en todo el mundo.
+  - ✔ Solo hay 2 parches de bayas en todo el mundo.
   - Los árboles de los cayos no se pueden talar.
   - La niebla de guerra entera es código muerto.
 
 ## 6. Granjas y fauna
 
-- **ALTO: las parcelas se agotan para siempre.** Se aran apenas entran en barbecho y nunca recuperan fertilidad (`FarmManager.gd:509-529`).
+- ✔ **ALTO: las parcelas se agotan para siempre.** Se aran apenas entran en barbecho y nunca recuperan fertilidad (`FarmManager.gd:509-529`).
 - **MEDIO:**
   - ✔ **Los ciervos reciclados quedan lisiados:** `reset()` no reinicia la velocidad por herida.
   - ✔ **Los ciervos no detectan cazadores:** leen `current_job`, que no existe.
@@ -144,11 +144,11 @@
 ## 7. Interfaz
 
 - **ALTO:**
-  - **Los clics en el panel del muelle se pierden:** `_input` lo cierra antes de que el botón actúe. La barra de velocidad también cierra paneles (`HUD3D.gd:1084-1117`). Arreglo: salir si `gui_get_hovered_control()` no es null.
-  - **El panel del muelle nunca se refresca** (`HUD3D.gd:1036-1039`).
-  - **El contador "Casas" siempre marca 0:** llama a `get_buildings()`, que no existe (`HUD3D.gd:1004`).
-  - **El panel de edificio se reconstruye entero cada 0.5 s:** parpadea y borra "Reubicar zona" (`HUDPanelHelper.gd:306`, `:523-531`).
-  - **F9 con el juego en pausa congela la partida ~8 horas** (`HUD3D.gd:813`, `:1141`).
+  - ✔ **Los clics en el panel del muelle se pierden:** `_input` lo cierra antes de que el botón actúe. La barra de velocidad también cierra paneles (`HUD3D.gd:1084-1117`). Arreglo: salir si `gui_get_hovered_control()` no es null.
+  - ✔ **El panel del muelle nunca se refresca** (`HUD3D.gd:1036-1039`).
+  - ✔ **El contador "Casas" siempre marca 0:** llama a `get_buildings()`, que no existe (`HUD3D.gd:1004`).
+  - ✔ **El panel de edificio se reconstruye entero cada 0.5 s:** parpadea y borra "Reubicar zona" (`HUDPanelHelper.gd:306`, `:523-531`).
+  - ✔ **F9 con el juego en pausa congela la partida ~8 horas** (`HUD3D.gd:813`, `:1141`).
 - **MEDIO:**
   - ✔ **La pausa por `time_scale` congela las notificaciones:** "Partida guardada" nunca aparece.
   - ✔ **Los clics atraviesan el menú de pausa.**
@@ -157,7 +157,7 @@
   - ✔ **"Cargar partida" de la pausa solo carga el slot 0.**
   - ✔ **GameManager3D no se reinicia en una partida nueva:** después de un Game Over, el tiempo arranca congelado.
 - **BAJO:**
-  - Se muestra "45%%".
+  - ✔ Se muestra "45%%".
   - ✔ **"Créditos" no hace nada:** ahora abre un panel con lo que el juego usa de verdad (Godot, Cinzel, Kenney, GUT; modelos y sonido hechos para el juego).
   - Borrar un slot no pide confirmación.
   - ✔ **El volumen no se guarda:** ahora hay General, Ambiente y Efectos, en Ajustes y en la pausa, guardados en `user://graphics_config.cfg` (sección `[audio]`).

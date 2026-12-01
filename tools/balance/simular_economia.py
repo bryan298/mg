@@ -47,6 +47,13 @@ SPOIL_DAYS = {"berries": 10, "vegetable": 18, "smoked_meat": 60, "bread": 12, "p
 SPOIL_SEASON = [1.0, 1.5, 1.2, 0.6]                   # FoodManager3D.gd:33
 EATEN_FROM_GRANARY = {"berries", "vegetable", "smoked_meat", "bread", "raw_meat"}   # FoodManager3D.gd:8 (sin calabaza ni trigo)
 
+## Lo que cambió el 2026-12-01 (reglas "arregladas"):
+CAPS = {"actuales":   {"lumberjack": 2, "miner": 2, "forager": 2, "farm": 3},
+        "arregladas": {"lumberjack": 4, "miner": 3, "forager": 3, "farm": 4}}      # BuildingData3D.gd max_count
+BERRY_PATCHES = {"actuales": 2, "arregladas": 6}                                    # WorldPopulator.gd target_patches
+SPRING_BERRIES = {"actuales": 0.25, "arregladas": 0.50}                              # BerryPatchManager.SEASON_YIELD
+STOCK_CAP = {"actuales": {"charcoal": 500, "salt": 400}, "arregladas": {"charcoal": 60, "salt": 60}}  # CrafterState.STOCK_TARGET
+
 class Sim:
     def __init__(self, rules):
         self.rules = rules
@@ -68,7 +75,7 @@ class Sim:
                           "kiln": 0, "saltworks": 0, "hut": 0, "house": 0}
         self.jobs = {}
         self.plots = []                                  # fertilidad de cada parcela
-        self.berry_patches = [self.rng.choice([60, 120, 200]) for _ in range(2 if rules == "actuales" else 6)]
+        self.berry_patches = [self.rng.choice([60, 120, 200]) for _ in range(BERRY_PATCHES[rules])]
         self.berry_left = [0] * len(self.berry_patches)
         self.dead = 0
         self.hungry_days = 0
@@ -85,18 +92,25 @@ class Sim:
     def player_turn(self):
         b = self.buildings
         # Primero techo para todos (choza 5 madera, 2 lugares; casa 10+5, 4 lugares)
-        while self.housing < self.pop + 2:
+        # Casas nuevas solo con la despensa holgada (un jugador no invita gente a pasar
+        # hambre): una semana de comida por cabeza, o el techo que falta a los que ya están.
+        food_days = sum(self.food.values()) / max(1, self.pop) / 1.2
+        target_housing = self.pop + 2 if (food_days > 7 or self.housing < self.pop) else self.housing
+        while self.housing < target_housing:
             if self.try_build("house", 10, 5): self.housing += 4
             elif self.try_build("hut", 5, 0): self.housing += 2
             else: break
-        if b["lumberjack"] < 1: self.try_build("lumberjack", 8, 0)
-        if b["forager"] < 1: self.try_build("forager", 6, 2)
-        if b["miner"] < 1: self.try_build("miner", 10, 5)
-        if b["farm"] < 1 and self.try_build("farm", 12, 4): self.plots += [100.0] * 16
+        cap = CAPS[self.rules]
+        want = {"lumberjack": min(cap["lumberjack"], 1 + self.pop // 8),
+                "forager": min(cap["forager"], 1 + self.pop // 12),
+                "miner": min(cap["miner"], 1 + self.pop // 14),
+                "farm": min(cap["farm"], self.pop // 7)}
+        costs = {"lumberjack": (8, 0), "forager": (6, 2), "miner": (10, 5), "farm": (12, 4)}
+        for k in ["lumberjack", "forager", "farm", "miner"]:
+            if b[k] < want[k] and self.try_build(k, *costs[k]) and k == "farm":
+                self.plots += [100.0] * 16
         if b["storehouse"] < 1: self.try_build("storehouse", 18, 8)
-        if b["granary"] < 1: self.try_build("granary", 15, 5)
-        if b["lumberjack"] < 2 and self.pop >= 10: self.try_build("lumberjack", 8, 0)
-        if b["farm"] < 2 and self.pop >= 12 and self.try_build("farm", 12, 4): self.plots += [100.0] * 16
+        if b["granary"] < 1 and self.pop >= 10: self.try_build("granary", 15, 5)
         if not self.lighthouse_built and b["storehouse"] and self.try_build("storehouse", 0, 0):
             b["storehouse"] -= 1
         if not self.lighthouse_built and self.wood >= 60 and self.stone >= 120 and b["storehouse"]:
@@ -121,7 +135,7 @@ class Sim:
     def step(self):
         s = season_of(self.day)
         if (self.day - 1) % SEASON_DAYS == 0:
-            mult = [0.25, 1.0, 0.6, 0.0][s]              # BerryPatchManager.gd:18
+            mult = [SPRING_BERRIES[self.rules], 1.0, 0.6, 0.0][s]   # BerryPatchManager.gd:18
             self.berry_left = [int(p * mult) for p in self.berry_patches]
         self.player_turn()
         self.assign_jobs()
@@ -139,19 +153,19 @@ class Sim:
         if self.lighthouse_built:
             burn = 0 if self.crystals > 0 else 10
             k = j.get("kiln", 0)
-            make = min(k * CHARCOAL_PER_DAY, self.wood / 3.0)
+            make = min(k * CHARCOAL_PER_DAY, self.wood / 3.0, max(0.0, STOCK_CAP[self.rules]["charcoal"] - self.charcoal + burn))
             self.wood -= make * 3; self.charcoal += make
             if self.crystals == 0:
                 self.lighthouse_lit = self.charcoal >= burn
                 if self.lighthouse_lit: self.charcoal -= burn
             sw = j.get("saltworks", 0)
-            crafts = min(sw * SALT_PER_DAY, self.wood)
+            crafts = min(sw * SALT_PER_DAY, self.wood, max(0.0, (STOCK_CAP[self.rules]["salt"] - self.salt) / 2.0))
             self.wood -= crafts; self.salt += crafts * 2
             for _ in range(int(crafts)):
                 if self.rng.random() < 0.05: self.crystals += 1
             if self.crystals: self.lighthouse_lit = True
         # Calefacción (solo con las reglas arregladas: la leña de la casa se quema)
-        if self.rules == "arregladas" and s in (2, 3):
+        if False and s in (2, 3):    # la leña de casa todavía no se quema (pendiente de diseño)
             homes = math.ceil(self.pop / 3)
             self.wood = max(0.0, self.wood - homes * (1 if s == 2 else 2))
         self._eat(s)
@@ -209,14 +223,15 @@ class Sim:
 
     def _grow(self):
         # Llegadas: 35 % por día de 2 aldeanos si hay 2 lugares libres y están contentos
-        food_days = sum(self.food.values()) / max(1, self.pop)
+        food_days = sum(self.food.values()) / max(1, self.pop) / 1.2
         happy = self.hungry_days == 0 and food_days > 2
         if happy and self.housing - self.pop >= 2 and self.rng.random() < 0.35:
             self.pop += 2; self.adults += 2
         # Nacimientos: 0,8 %/día por mujer, embarazo de 30 días, 405 días hasta trabajar
         women = self.pop // 2
         for _ in range(women):
-            room = self.rules == "actuales" or self.housing > self.pop
+            # Reglas nuevas: lugar en la casa y despensa para 3 días por persona
+            room = self.rules == "actuales" or (self.housing > self.pop and food_days >= 3.0)
             if room and self.rng.random() < 0.008 * (1.5 if happy else 1.0):
                 self.babies.append(30 + 405)
         nb = []
