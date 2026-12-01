@@ -165,9 +165,12 @@ class Sim:
                 if self.rng.random() < 0.05: self.crystals += 1
             if self.crystals: self.lighthouse_lit = True
         # Calefacción (solo con las reglas arregladas: la leña de la casa se quema)
-        if False and s in (2, 3):    # la leña de casa todavía no se quema (pendiente de diseño)
-            homes = math.ceil(self.pop / 3)
-            self.wood = max(0.0, self.wood - homes * (1 if s == 2 else 2))
+        # Calefacción (HeatingSystem): otoño 1, invierno 3 de leña por casa ocupada y día
+        if self.rules == "arregladas" and s in (2, 3):
+            homes = math.ceil(self.pop / 4)
+            need = homes * (1 if s == 2 else 3)
+            self.cold_homes = max(0, need - int(self.wood)) // max(1, (1 if s == 2 else 3))
+            self.wood = max(0.0, self.wood - need)
         self._eat(s)
         self._spoil(s)
         self._grow()

@@ -438,12 +438,22 @@ El menú tenía de fondo una imagen fija de una aldea soleada que venía del pro
   - `get_work_efficiency` (la habilidad no acelera el trabajo);
   - los estados que el C++ no conoce (granjero y minero no gastan como "trabajando").
 
+### Leña para el invierno (1 de diciembre)
+- **`HeatingSystem`** (como `HygieneSystem`): una vez por día, en otoño e invierno, cada casa ocupada quema leña de su depósito.
+  - Cantidades: 1 por día en otoño; en invierno, 2 la choza y 3 la casa o la casa de piedra.
+  - La reposición ya existía: los vecinos traen leña del almacén cuando baja de la mitad.
+  - Si falta, la casa queda fría y cada habitante puede resfriarse (12 % por día en invierno, 4 % en otoño). Sale un aviso.
+  - El frío del C++ no se tocó: adentro siempre se entibia. Una casa sin leña cuesta salud, no la vida.
+- **`WinterForecast.firewood_message`:** en otoño avisa cuánta leña va a hacer falta (3 por casa y día, una casa cada 4 personas).
+- 3 pruebas GUT nuevas, 304 en total.
+- Probado en el juego en pleno invierno: la casa pasó de 10 a 7 de leña, la choza de 1 a 0 y quedó fría, con su aviso.
+- En la simulación, la calefacción se lleva un cuarto del excedente de madera. El primer invierno baja la madera a ~94: hay tensión, pero no rompe la partida.
+
 ### Pendiente de calidad visual
 - Los cerros de la isla son conos geométricos perfectos: es la forma que da el generador, no el shader.
 - Política de reembolso al cancelar o demoler (100 % al cancelar al 95 %, 50 % al demoler): decisión de diseño pendiente.
 
 ## Lo que sigue
 
-1. Leña para calentar las casas en invierno: hoy la leña de una casa nunca se gasta y la madera no tiene destino en una partida larga (la simulación termina con miles).
-2. Recompilar la GDExtension (traer godot-cpp) para cerrar lo que es C++: eficiencia por habilidad y estados que no cuentan como trabajo.
+1. Recompilar la GDExtension (traer godot-cpp) para cerrar lo que es C++: eficiencia por habilidad y estados que no cuentan como trabajo.
 3. El nombre del proyecto en `project.godot` sigue siendo "Medieval Village 3D". Cambiarlo mueve la carpeta `user://` (partidas y ajustes), así que va con `config/use_custom_user_dir` y una migración.

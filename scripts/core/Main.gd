@@ -89,6 +89,10 @@ func _ready() -> void:
 		var hyg := HygieneSystem.new()
 		hyg.name = "HygieneSystem"
 		add_child(hyg)
+	if get_node_or_null("HeatingSystem") == null:
+		var heat := HeatingSystem.new()
+		heat.name = "HeatingSystem"
+		add_child(heat)
 	var lighthouses = get_node_or_null("LighthouseSystem")
 	if not lighthouses:
 		lighthouses = LighthouseSystem.new()

@@ -46,6 +46,22 @@ static func food_days(food: int, pop: int) -> float:
 	if pop <= 0: return 999.0
 	return float(food) / float(pop) / MEALS_PER_DAY
 
+## Leña que van a quemar las casas ocupadas en lo que queda del invierno
+## (HeatingSystem: ~3 por casa y día de invierno; se cuenta una casa cada 4 personas).
+static func firewood_needed(pop: int, season: int, day: int) -> int:
+	var winter_days_left: int = WINTER_DAYS
+	if season == WINTER:
+		winter_days_left = SEASON_DAYS - ((day - 1) % SEASON_DAYS)
+	var homes: int = int(ceil(float(pop) / 4.0))
+	return homes * 3 * winter_days_left
+
+## Aviso de leña, o "" si alcanza. Solo en otoño.
+static func firewood_message(wood: int, pop: int, season: int, day: int) -> String:
+	if pop <= 0 or season != AUTUMN: return ""
+	var need := firewood_needed(pop, season, day)
+	if wood >= need: return ""
+	return "🪵 Para calentar las casas en invierno hacen falta ~%d de leña (hay %d)." % [need, wood]
+
 ## ¿Puede la aldea tener un hijo? No en hambruna.
 static func births_allowed(food: int, pop: int) -> bool:
 	return food_days(food, pop) >= BIRTH_MIN_FOOD_DAYS

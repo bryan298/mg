@@ -95,6 +95,9 @@ func _winter_forecast() -> void:
 	var msg := WinterForecast.message(food, int(_gm.population), int(_gm.season), int(_gm.day))
 	if msg != "":
 		_gm.game_notification.emit(msg, "warning")
+	var wood_msg := WinterForecast.firewood_message(int(_gm.resources.get("wood", 0)), int(_gm.population), int(_gm.season), int(_gm.day))
+	if wood_msg != "":
+		_gm.game_notification.emit(wood_msg, "warning")
 
 func _update_houses() -> void:
 	var bm = _bm()
