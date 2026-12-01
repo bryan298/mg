@@ -64,7 +64,7 @@ func recruit_militia(rally_point: Vector3 = Vector3.ZERO) -> bool:
 	if v.state == v.State.SLEEPING: return false
 	
 	if not v._bm: return false
-	var barracks: Dictionary = {}
+	var barracks: BuildingInstance = null
 	var total_slots: int = 0
 	var current_militia: int = 0
 	
@@ -77,10 +77,10 @@ func recruit_militia(rally_point: Vector3 = Vector3.ZERO) -> bool:
 	for b in barracks_list:
 		if b.active:
 			total_slots += b.data.get("provides", {}).get("militia_slots", 6)
-			if barracks.is_empty():
+			if barracks == null:
 				barracks = b
 	
-	if barracks.is_empty():
+	if barracks == null:
 		if v._gm:
 			v._gm.game_notification.emit(
 				"🏰 Se necesita un Cuartel para reclutar milicia", "warning")
@@ -109,6 +109,9 @@ func recruit_militia(rally_point: Vector3 = Vector3.ZERO) -> bool:
 	var built: Array[String] = []
 	if v._bm.has_method("get_built_types"):
 		built = v._bm.get_built_types()
+	# Salmar: si hay acero de sal en los almacenes, este miliciano se lleva una espada de sal.
+	if v._gm and v._gm.has_method("spend_resource") and v._gm.spend_resource("salt_steel", 1):
+		built.append("salt_steel")
 	v.weapon = CombatData.get_best_weapon(built)
 	v.armor = CombatData.get_best_armor(built)
 	

@@ -211,8 +211,8 @@ func _physics_process(delta: float) -> void:
 func _run_state(delta: float) -> void:
 	match state:
 		BanditState.APPROACHING:
-			var wall = _find_palisade_blocking()
-			if not wall.is_empty():
+			var wall: BuildingInstance = _find_palisade_blocking()
+			if wall != null:
 				_target_pos = wall.position
 				_move_toward(_target_pos, delta, speed)
 				if global_position.distance_to(_target_pos) < attack_range:
@@ -512,30 +512,32 @@ func _arrived() -> bool:
 	return Vector2(global_position.x, global_position.z).distance_to(
 		Vector2(_target_pos.x, _target_pos.z)) < 3.0
 
-func _find_palisade_blocking():
-	"""Buscar empalizada cercana en la dirección de movimiento.
-	OPT-3: usa distancia cuadrática para evitar sqrt por cada edificio."""
-	if not _bm: return {}
+func _find_palisade_blocking() -> BuildingInstance:
+	"""Buscar empalizada, poste o puerta cercana en la dirección de movimiento.
+	Usa el índice por tipo del BuildingManager y distancia cuadrática."""
+	if not _bm: return null
 	var px: float = global_position.x
 	var pz: float = global_position.z
 	var detect_sq: float = 36.0
-	for b in _bm.placed_buildings:
-		if b.type != "palisade" and b.type != "palisade_post": continue
-		if not b.active: continue
-		var bpos: Vector3 = b.position
-		var dx: float = bpos.x - px
-		var dz: float = bpos.z - pz
-		if dx * dx + dz * dz < detect_sq:
-			return b
-	return {}
+	for wall_type in ["palisade", "palisade_post", "palisade_gate"]:
+		var lista: Array = _bm.get_buildings_of_type(wall_type) if _bm.has_method("get_buildings_of_type") else []
+		for b in lista:
+			if b == null or not b.active: continue
+			var bpos: Vector3 = b.position
+			var dx: float = bpos.x - px
+			var dz: float = bpos.z - pz
+			if dx * dx + dz * dz < detect_sq:
+				return b
+	return null
 
-func _attack_palisade(wall: Dictionary) -> void:
-	"""Atacar empalizada — reducir su HP."""
-	var wall_hp: float = wall.get("wall_hp", 80.0)
+func _attack_palisade(wall: BuildingInstance) -> void:
+	"""Atacar empalizada — reducir su HP. Las murallas viejas sin HP toman el del catálogo."""
+	if wall == null or not wall.active: return
+	if wall.wall_hp < 0:
+		wall.wall_hp = int(wall.data.get("provides", {}).get("wall_hp", 80))
 	var weapon_dmg: float = CombatData.WEAPONS.get(weapon, {}).get("damage", 5)
-	wall_hp -= weapon_dmg
-	wall["wall_hp"] = wall_hp
-	
+	wall.wall_hp = maxi(wall.wall_hp - int(ceil(weapon_dmg)), 0)
+
 	if _weapon_node:
 		var hit_tween := create_tween()
 		if hit_tween:
@@ -543,21 +545,23 @@ func _attack_palisade(wall: Dictionary) -> void:
 				Vector3.ONE * 1.3, 0.1)
 			hit_tween.tween_property(_weapon_node, "scale",
 				Vector3.ONE * 0.7, 0.2)
-	
-	if wall_hp <= 0:
-		wall["active"] = false
-		var wall_node = wall.get("node")
+
+	if wall.wall_hp <= 0:
+		wall.active = false
+		var wall_node = wall.node
 		if wall_node and is_instance_valid(wall_node):
 			var collapse_tween = wall_node.create_tween()
 			collapse_tween.tween_property(wall_node, "rotation:z", PI * 0.4, 0.5)
 			collapse_tween.tween_property(wall_node, "scale", Vector3.ONE * 0.01, 0.8)
 			collapse_tween.tween_callback(func(): wall_node.queue_free())
-		
+
 		if _bm:
 			if _bm.has_method("_index_remove"):
 				_bm._index_remove(wall)
 			_bm.placed_buildings.erase(wall)
-		
+			if _bm.has_signal("building_destroyed"):
+				_bm.building_destroyed.emit(wall)
+
 		if _gm:
 			_gm.game_notification.emit(
 				"🪵💥 ¡Empalizada destruida por bandidos!", "danger")

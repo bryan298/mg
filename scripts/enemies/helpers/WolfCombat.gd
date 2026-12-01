@@ -168,7 +168,9 @@ func do_attack() -> void:
 	if gm and gm.season == 3: actual_damage *= 1.3
 	if w.wolf_type == "alpha": actual_damage *= 1.2
 	
-	if v.has_method("take_damage"):
+	# Presa que no es aldeano (ciervo). Los aldeanos también tienen take_damage: antes
+	# entraban por acá y la rabia y la muerte "por lobo" de abajo nunca ocurrían.
+	if v.has_method("take_damage") and not (v is Villager3D):
 		v.take_damage(actual_damage)
 		if w._attack_cooldown <= 0.1 and gm:
 			gm.game_notification.emit("🐺 ¡Lobo cazando un ciervo!", "warning")

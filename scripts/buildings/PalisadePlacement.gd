@@ -525,8 +525,15 @@ func _validate_terrain(pos: Vector3) -> bool:
 	var ws: float = _world.world_size * 2.0
 	if pos.x < 5 or pos.x > ws - 5 or pos.z < 5 or pos.z > ws - 5:
 		return false
-	if _world.has_method("is_water_at") and _world.is_water_at(pos.x, pos.z):
+	if not PlacementRules.is_dry_land(get_tree(), _world, pos):
 		return false
+	if _bm:
+		# No atravesar casas ni talleres, y no duplicar postes sobre una muralla existente.
+		if PlacementRules.near_building(_bm, pos, 2.2, PlacementRules.WALL_TYPES):
+			return false
+		for b in _bm.placed_buildings:
+			if b.active and b.type in PlacementRules.WALL_TYPES and Vector2(b.position.x, b.position.z).distance_to(Vector2(pos.x, pos.z)) < 0.8:
+				return false
 
 	var h_center: float = _world.get_height(pos.x, pos.z)
 	for offset in [Vector3(1,0,0), Vector3(-1,0,0), Vector3(0,0,1), Vector3(0,0,-1)]:

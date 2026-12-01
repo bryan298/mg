@@ -233,8 +233,14 @@ func deposit_inventory() -> void:
 		var leftover_amount: int = overflow[res_id]
 		if leftover_amount > 0:
 			spawn_resource_pile(v.global_position, res_id, leftover_amount)
-			if gm: gm.game_notification.emit(
-				"⚠️ Todo lleno: %d %s quedaron en el suelo" % [leftover_amount, res_id], "warning")
+			# Un aviso por recurso cada 60 s reales como máximo (antes salía en cada viaje).
+			if gm:
+				var key: String = "last_full_warn_" + res_id
+				var now: float = Time.get_ticks_msec() / 1000.0
+				if now - float(gm.get_meta(key, -999.0)) >= 60.0:
+					gm.set_meta(key, now)
+					gm.game_notification.emit(
+						"⚠️ No hay lugar para %s: construí un almacén. Quedó en el suelo." % res_id, "warning")
 
 func _has_storage_space(res_type: String) -> bool:
 	"""¿Hay espacio en ALGÚN edificio para este recurso?"""

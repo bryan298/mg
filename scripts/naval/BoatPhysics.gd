@@ -16,6 +16,16 @@ const ARRIVAL_THRESHOLD: float = 1.5  ## metros para considerar "llegó"
 
 # ── Estado interno ─────────────────────────────────────────────────────────────
 var _time: float = 0.0
+var _tide: Node = null
+
+## Nivel del mar de hoy: el que mueve TideSystem (marea y Crecida). Con el 0,05 fijo
+## los barcos flotaban sobre la bajamar o quedaban bajo el agua en la pleamar.
+func _sea_level() -> float:
+	if _tide == null or not is_instance_valid(_tide):
+		_tide = owner_node.get_node_or_null("/root/Main/TideSystem") if is_instance_valid(owner_node) else null
+	if _tide and _tide.has_method("get_level"):
+		return float(_tide.get_level()) + SEA_LEVEL
+	return SEA_LEVEL
 
 # ── Referencia al nodo Boat3D ──────────────────────────────────────────────────
 ## Se asigna en Boat3D._ready()
@@ -45,7 +55,7 @@ func _apply_buoyancy(boat: BoatInstance) -> void:
 	var wave_y: float = sin(_time * WAVE_FREQ_A + pos.x * 0.03) * WAVE_HEIGHT \
 					  + sin(_time * WAVE_FREQ_B + pos.z * 0.04) * (WAVE_HEIGHT * 0.5)
 
-	owner_node.position.y = SEA_LEVEL + wave_y
+	owner_node.position.y = _sea_level() + wave_y
 
 	# Balanceo proporcional al HP del barco (barco dañado se hunde ligeramente)
 	var hp_ratio: float = float(boat.hp) / float(maxi(boat.max_hp, 1))

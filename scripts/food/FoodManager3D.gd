@@ -32,6 +32,22 @@ func _on_day_changed(_day: int) -> void:
 	var season: int = _gm.season if _gm else 0
 	var season_spoil: Dictionary = {0: 1.0, 1: 1.5, 2: 1.2, 3: 0.6}
 	var season_mult: float = season_spoil.get(season, 1.0)
+
+	# Salmar: la sal de las salinas conserva. Se gasta 1 de sal cada 20 de comida
+	# guardada; con toda la sal necesaria, la comida se pudre un 70 % menos.
+	var total_food: int = 0
+	for b in _bm.placed_buildings:
+		if not b.active: continue
+		for food_id in FOOD_TYPES:
+			total_food += int(b.stored.get(food_id, 0))
+	var salt_needed: int = int(ceil(float(total_food) / 20.0))
+	var salt_used: int = 0
+	if salt_needed > 0 and _gm and _gm.has_method("spend_resource"):
+		for amount in [salt_needed, salt_needed / 2, salt_needed / 4, 1]:
+			if amount > 0 and _gm.spend_resource("salt", amount):
+				salt_used = amount
+				break
+	var salt_protection: float = 1.0 - 0.7 * (float(salt_used) / float(maxi(salt_needed, 1)))
 	
 	for b in _bm.placed_buildings:
 		if not b.active: continue
@@ -49,7 +65,7 @@ func _on_day_changed(_day: int) -> void:
 			if qty <= 0: continue
 			var data: Dictionary = _FDB.get_food(food_id)
 			var spoil_days: float = float(data.get("spoil_days_stored", 10))
-			var decay_chance: float = (1.0 / spoil_days) * season_mult * preservation
+			var decay_chance: float = (1.0 / spoil_days) * season_mult * preservation * salt_protection
 			var spoiled: int = 0
 			for _i in range(qty):
 				if randf() < decay_chance:
@@ -65,7 +81,7 @@ func _on_day_changed(_day: int) -> void:
 	if total_spoiled_today > 0:
 		if _gm:
 			_gm.game_notification.emit(
-				"🗑️ %d alimentos se estropearon" % total_spoiled_today, "warning")
+				"🗑️ %d alimentos se estropearon%s" % [total_spoiled_today, "" if salt_used > 0 else " (la sal de las salinas los conserva)"], "warning")
 			_gm.recalc_resources()
 
 func villager_eat(villager: Node) -> Dictionary:

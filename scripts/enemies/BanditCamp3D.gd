@@ -30,6 +30,8 @@ const ARROW_SHOOTER = preload("res://scripts/combat/ArrowShooter.gd")
 # ── Estado ───────────────────────────────────────────────────────────────────
 var health: float = 0.0
 var is_active: bool = true
+## Para la milicia y los barcos: un campamento destruido deja de ser objetivo.
+var is_alive: bool = true
 var _world: Node3D = null
 var _bandit_manager: Node = null
 var _residents: Array[CharacterBody3D] = []
@@ -50,6 +52,7 @@ signal camp_destroyed(camp: Node3D)
 # ─────────────────────────────────────────────────────────────────────────────
 
 func _ready() -> void:
+	add_to_group("bandit_camps")
 	health = max_health
 	# Escalonar scan_timer para que no todos los campamentos procesen en el mismo frame
 	_scan_timer = randf_range(0.0, 2.0)
@@ -194,6 +197,11 @@ func take_damage(damage: float, _attacker: Node = null) -> void:
 func _destroy() -> void:
 	"""Destruye el campamento: notifica al BanditManager y desactiva el nodo."""
 	is_active = false
+	is_alive = false
+	remove_from_group("bandit_camps")
+	var gm = get_node_or_null("/root/GameManager3D")
+	if gm:
+		gm.game_notification.emit("🔥 ¡Campamento de los Saqueadores destruido! Ese cayo queda en calma unos días.", "success")
 
 	# Notificar al BanditManager para poner el cayo en cooldown
 	if is_instance_valid(_bandit_manager) and _bandit_manager.has_method("notify_camp_destroyed"):

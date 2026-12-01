@@ -212,6 +212,11 @@ func reset(new_type: String) -> void:
 	is_alive = true
 	state = DeerState.IDLE
 	visible = true
+	# Un ciervo reciclado del pool no hereda la herida ni la manada del anterior.
+	_wound_speed_mult = 1.0
+	_herd_leader = null
+	if "pending_damage" in self:
+		set("pending_damage", 0.0)
 	scale = Vector3.ONE
 	collision_layer = 8
 	set_physics_process(true)
@@ -428,7 +433,7 @@ func _detect_threat() -> Node:
 		# Cazadores detectados a 8u, otros aldeanos solo a 3u
 		var villager = tracker.get_nearest(global_position, 8.0, "villagers", self)
 		if villager and is_instance_valid(villager) and villager.is_alive:
-			var v_job: String = str(villager.get("current_job")) if villager.get("current_job") != null else ""
+			var v_job: String = str(villager.get("job")) if villager.get("job") != null else ""
 			if v_job == "hunter":
 				return villager  # cazador detectado a 8u
 			# aldeano normal — solo a 3u

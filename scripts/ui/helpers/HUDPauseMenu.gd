@@ -132,6 +132,9 @@ func build_pause_menu() -> void:
 	center.offset_right = 170
 	center.offset_top = -220
 	center.offset_bottom = 220
+	# Crece hacia los dos lados: con más filas sigue centrado y no se sale por abajo.
+	center.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	center.grow_vertical = Control.GROW_DIRECTION_BOTH
 	
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.06, 0.06, 0.08, 0.95)
@@ -173,12 +176,18 @@ func build_pause_menu() -> void:
 		var sm = h.get_node_or_null("/root/SaveManager")
 		if sm:
 			if gm: gm.game_notification.emit("💾 Guardando partida...", "info")
-			sm.save_game(0)
-			if gm: gm.game_notification.emit("✅ Partida guardada (Slot 0)", "success")
+			sm.save_game(sm.QUICKSAVE_SLOT)
+			if gm: gm.game_notification.emit("✅ Guardado rápido", "success")
 	)
 	
+	# Los cuatro slots en una grilla de 2×2: el menú entra en 720 px de alto.
+	var slots := GridContainer.new()
+	slots.columns = 2
+	slots.add_theme_constant_override("h_separation", 8)
+	slots.add_theme_constant_override("v_separation", 8)
+	vbox.add_child(slots)
 	for i in range(1, 5):
-		_make_btn(vbox, "📁  Guardar en Slot %d" % i, Color(0.1, 0.12, 0.15), Color(0.35, 0.45, 0.6), func():
+		_make_btn(slots, "📁  Slot %d" % i, Color(0.1, 0.12, 0.15), Color(0.35, 0.45, 0.6), func():
 			var slot_idx: int = i
 			var sm_s = h.get_node_or_null("/root/SaveManager")
 			if sm_s:
@@ -191,16 +200,30 @@ func build_pause_menu() -> void:
 	sep3.add_theme_color_override("separator", Color(0.3, 0.25, 0.15, 0.3))
 	vbox.add_child(sep3)
 	
-	_make_btn(vbox, "📂  Cargar Partida (F9)", Color(0.15, 0.12, 0.08), Color(0.6, 0.5, 0.3), func():
+	_make_btn(vbox, "📂  Cargar Guardado Rápido (F9)", Color(0.15, 0.12, 0.08), Color(0.6, 0.5, 0.3), func():
 		var sm = h.get_node_or_null("/root/SaveManager")
 		if sm:
-			sm.reload_and_load_game(0)
+			sm.reload_and_load_game(sm.QUICKSAVE_SLOT)
 			toggle_pause_menu()
 	)
+	# Los slots que se guardan desde esta pausa también se cargan desde acá (antes solo
+	# se podía cargar el guardado rápido). La lista se lee al abrirla: siempre al día.
+	var load_list := VBoxContainer.new()
+	load_list.visible = false
+	_make_btn(vbox, "📂  Cargar otra partida…", Color(0.13, 0.11, 0.08), Color(0.55, 0.45, 0.28), func():
+		load_list.visible = not load_list.visible
+		if load_list.visible:
+			_fill_load_list(load_list)
+	)
+	vbox.add_child(load_list)
 	
 	var sep4 := HSeparator.new()
 	sep4.add_theme_color_override("separator", Color(0.3, 0.25, 0.15, 0.3))
 	vbox.add_child(sep4)
+	_add_volume_sliders(vbox)
+	var sep5 := HSeparator.new()
+	sep5.add_theme_color_override("separator", Color(0.3, 0.25, 0.15, 0.3))
+	vbox.add_child(sep5)
 	
 	_make_btn(vbox, "🚪  Salir al Menú Principal", Color(0.2, 0.08, 0.08), Color(0.8, 0.3, 0.3), func():
 		toggle_pause_menu()
@@ -210,7 +233,33 @@ func build_pause_menu() -> void:
 	
 	h.add_child(pause_menu)
 
-func _make_btn(parent: VBoxContainer, text: String, bg_col: Color, border_col: Color, callback: Callable) -> void:
+## Los mismos tres volúmenes que en Ajustes del menú principal, sin salir de la partida.
+func _add_volume_sliders(parent: VBoxContainer) -> void:
+	var cfg = h.get_node_or_null("/root/GraphicsConfig")
+	if cfg == null: return
+	for pair in [["🔊 General", "Master"], ["🌊 Ambiente", "Ambiente"], ["🔨 Efectos", "Efectos"]]:
+		var bus_name: String = pair[1]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var lbl := Label.new()
+		lbl.text = pair[0]
+		lbl.custom_minimum_size.x = 96
+		lbl.add_theme_font_size_override("font_size", 13)
+		lbl.add_theme_color_override("font_color", Color(0.85, 0.8, 0.65))
+		row.add_child(lbl)
+		var sl := HSlider.new()
+		sl.min_value = 0.0
+		sl.max_value = 1.0
+		sl.step = 0.05
+		sl.value = cfg.get_volume(bus_name)
+		sl.custom_minimum_size.x = 150
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sl.value_changed.connect(func(v: float): cfg.set_volume(bus_name, v))
+		row.add_child(sl)
+		parent.add_child(row)
+
+func _make_btn(parent: Container, text: String, bg_col: Color, border_col: Color, callback: Callable) -> void:
 	"""Crear botón estilizado para el menú de pausa."""
 	var btn := Button.new()
 	btn.text = text
@@ -241,6 +290,7 @@ func _make_btn(parent: VBoxContainer, text: String, bg_col: Color, border_col: C
 	
 	btn.add_theme_color_override("font_color", Color(0.9, 0.88, 0.75))
 	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.8))
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.pressed.connect(callback)
 	parent.add_child(btn)
 
@@ -259,3 +309,27 @@ func toggle_pause_menu() -> void:
 		Engine.time_scale = restored_speed
 		if gm: gm.game_speed = restored_speed
 		h._highlight_speed_button(restored_speed)
+
+func _fill_load_list(list: VBoxContainer) -> void:
+	for c in list.get_children():
+		c.queue_free()
+	var sm = h.get_node_or_null("/root/SaveManager")
+	if sm == null: return
+	var any := false
+	for info in sm.get_slots():
+		if info.get("empty", false): continue
+		any = true
+		var slot: int = info.slot
+		var name := "Rápido" if slot == sm.QUICKSAVE_SLOT else ("Auto" if slot == 0 else "Slot %d" % slot)
+		var label := "   %s · Día %d · %s · 👥 %d" % [name, info.day, info.season, info.population]
+		_make_btn(list, label, Color(0.11, 0.10, 0.08), Color(0.5, 0.42, 0.28), func():
+			var sm2 = h.get_node_or_null("/root/SaveManager")
+			if sm2:
+				sm2.reload_and_load_game(slot)
+				toggle_pause_menu()
+		)
+	if not any:
+		var lbl := Label.new()
+		lbl.text = "   (no hay partidas guardadas)"
+		lbl.add_theme_color_override("font_color", Color(0.6, 0.55, 0.45))
+		list.add_child(lbl)

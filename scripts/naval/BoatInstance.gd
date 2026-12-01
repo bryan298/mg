@@ -47,6 +47,13 @@ var node: Node3D = null   ## Boat3D instanciado en la escena
 # ── Movimiento ───────────────────────────────────────────────────────────────
 ## Destino de movimiento en coordenadas mundo. Vector3.ZERO = sin destino.
 var move_target: Vector3 = Vector3.ZERO
+## Puntos de la ruta por agua que faltan después de move_target (NavalRoutes).
+var waypoints: Array[Vector3] = []
+## Barco de una facción (incursión): no es del jugador, no aparece en el muelle.
+var enemy: bool = false
+var faction_island_id: int = -1
+## Combate: segundos hasta la próxima salva.
+var volley_timer: float = 0.0
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -102,6 +109,8 @@ func serialize() -> Dictionary:
 		"mission_reward": mission_reward.duplicate(),
 		"move_target": {"x": move_target.x, "y": move_target.y, "z": move_target.z},
 		"position": {"x": node_pos.x, "y": node_pos.y, "z": node_pos.z},
+		## Muelle de origen por posición: BoatManager lo vuelve a enlazar al cargar.
+		"home_dock_pos": ({"x": home_dock.position.x, "z": home_dock.position.z} if home_dock else {}),
 	}
 
 static func deserialize(d: Dictionary) -> BoatInstance:

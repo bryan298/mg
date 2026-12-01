@@ -3,9 +3,12 @@ extends CanvasLayer
 const FONT_PATH: String = "res://assets/fonts/Cinzel.ttf"
 
 const BG_PATHS: Array[String] = [
-	"res://assets/ui/loading_bg_1.png",
-	"res://assets/ui/loading_bg_2.png",
-	"res://assets/ui/loading_bg_3.png",
+	# Renderizados desde el cabo del menú (tools/render/fondos_carga.gd): el paso del
+	# menú a la partida no cambia de mundo. Los loading_bg_* viejos (la aldea soleada
+	# del proyecto anterior) quedan en la carpeta pero ya no se usan.
+	"res://assets/ui/carga_faro_1.png",
+	"res://assets/ui/carga_faro_2.png",
+	"res://assets/ui/carga_faro_3.png",
 ]
 
 const TIPS: Array[String] = [
@@ -94,13 +97,11 @@ func _update_progress(phase: String, percent: float) -> void:
 	if _percent_lbl: _percent_lbl.text = "%d%%" % int(percent * 100)
 	if _bar_fill:
 		var target_w: float = clampf(percent, 0.0, 1.0) * _bar_max_width
-		# Animar la barra suavemente al nuevo valor (sin demoras — solo visual)
+		# Directo, sin tween: mientras se genera el mundo pasan pocos cuadros y una
+		# animación de 0,35 s quedaba a medio camino (la barra vacía con "15 %").
 		if _bar_tween and _bar_tween.is_valid():
 			_bar_tween.kill()
-		_bar_tween = create_tween()
-		_bar_tween.set_ease(Tween.EASE_OUT)
-		_bar_tween.set_trans(Tween.TRANS_CUBIC)
-		_bar_tween.tween_property(_bar_fill, "size:x", target_w, 0.35)
+		_bar_fill.size.x = target_w
 
 func _randomize_background() -> void:
 	if not _bg_texture: return
@@ -113,13 +114,16 @@ func _build_ui() -> void:
 	_bg_texture.anchors_preset = Control.PRESET_FULL_RECT
 	_bg_texture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_bg_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	# Sin esto el TextureRect toma el tamaño de la imagen (1920×1080) como mínimo y en
+	# pantallas más chicas se veía solo una esquina, ampliada.
+	_bg_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_bg_texture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_bg_texture)
 
 	var dark_overlay := ColorRect.new()
 	dark_overlay.anchors_preset = Control.PRESET_FULL_RECT
 	dark_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dark_overlay.color = Color(0.0, 0.0, 0.0, 0.45)
+	dark_overlay.color = Color(0.0, 0.0, 0.0, 0.22)     # los fondos del faro ya son de ocaso
 	dark_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dark_overlay)
 
@@ -167,7 +171,9 @@ func _build_ui() -> void:
 	_left_ornament.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar_container.add_child(_left_ornament)
 
-	_bar_bg = PanelContainer.new()
+	# Panel y no PanelContainer: un contenedor estira a sus hijos a todo el ancho y la
+	# barra se veía siempre llena, dijera el porcentaje lo que dijera.
+	_bar_bg = Panel.new()
 	_bar_bg.position = Vector2(20, 4)
 	_bar_bg.size = Vector2(_bar_max_width + 8, 20)
 	var bar_style := StyleBoxFlat.new()
@@ -241,7 +247,7 @@ func _build_ui() -> void:
 	bottom_container.add_child(title_container)
 
 	var title_lbl := Label.new()
-	title_lbl.text = "MEDIEVAL VILLAGE"
+	title_lbl.text = "SALMAR"
 	title_lbl.add_theme_font_size_override("font_size", 28)
 	title_lbl.add_theme_color_override("font_color", COLOR_TITLE)
 	if _font:

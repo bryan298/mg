@@ -86,6 +86,18 @@ func _validate_walk_target() -> bool: return true
 
 func is_schedule_protected() -> bool: return false
 func is_long_duration() -> bool: return true
+const _PILE_ICONS: Dictionary = {"wood": "🪵", "logs": "🪵", "stone": "🪨", "berries": "🫐", "raw_meat": "🥩",
+	"hide": "🦌", "herbs": "🌿", "fish": "🐟", "iron_ore": "⛏️", "gold_ore": "✨", "vegetable": "🥕"}
+
+## Lo que excede la carga (5) queda en el suelo como pila: antes se perdía (un roble
+## grande da 6 troncos y uno desaparecía). Los acarreadores levantan las pilas.
+func _drop_surplus(key: String, surplus: int) -> void:
+	if surplus <= 0: return
+	var main := villager.get_tree().current_scene
+	if main and main.has_method("create_pile"):
+		var p: Vector3 = villager.global_position + Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8))
+		main.create_pile(_PILE_ICONS.get(key, "📦"), key, surplus, p)
+
 func needs_road_routing() -> bool: return phase in [Phase.WALK, Phase.CARRY_TO_HUT, Phase.CARRY_TO_STORAGE]
 
 func get_state_name() -> String:
@@ -298,6 +310,7 @@ func _phase_action(delta: float) -> VillagerState:
 	var actual_amount: int = mini(amount, can_take)
 	if actual_amount > 0:
 		villager.inventory[key] = current_total + actual_amount
+	_drop_surplus(key, amount - actual_amount)
 	
 	var extras: Dictionary = result.get("extras", {})
 	for e_key in extras:
@@ -337,8 +350,11 @@ func _phase_carry_to_hut(delta: float) -> VillagerState:
 						_handle_overflow(leftover)
 					else:
 						var gm = villager._gm
-						if gm: gm.add_resource(inv_key, leftover)
+						var no_cupo: int = gm.add_resource(inv_key, leftover) if gm else leftover
+						if no_cupo > 0:
+							_sin_lugar[inv_key] = _sin_lugar.get(inv_key, 0) + no_cupo
 		villager.inventory.clear()
+		_soltar_lo_que_no_cupo()
 		
 		var gm_ref = villager._gm
 		if gm_ref:
@@ -371,6 +387,7 @@ func _phase_carry_to_storage(delta: float) -> VillagerState:
 	if villager._arrived():
 		var total_deposited: int = 0
 		var bm = get_bm()
+		_sin_lugar.clear()
 		
 		# Depositar CADA recurso del inventario en su storage correcto
 		# (ej: raw_meat → granary, hide → storehouse)
@@ -392,11 +409,15 @@ func _phase_carry_to_storage(delta: float) -> VillagerState:
 			else:
 				has_storage = (storage != null)
 			
+			if not (has_storage and "stored" in storage):
+				_sin_lugar[inv_key] = _sin_lugar.get(inv_key, 0) + carried
 			if has_storage and "stored" in storage:
 				var s_stored: Dictionary = storage.stored
 				var s_max: int = storage.data.get("storage", {}).get(inv_key, 50)
 				var can_fit: int = s_max - s_stored.get(inv_key, 0)
-				var deposit: int = mini(carried, can_fit)
+				var deposit: int = maxi(mini(carried, can_fit), 0)
+				if carried - deposit > 0:
+					_sin_lugar[inv_key] = _sin_lugar.get(inv_key, 0) + (carried - deposit)
 				if deposit > 0:
 					s_stored[inv_key] = s_stored.get(inv_key, 0) + deposit
 					storage.stored = s_stored
@@ -412,6 +433,7 @@ func _phase_carry_to_storage(delta: float) -> VillagerState:
 			gm.game_notification.emit(_get_storage_deposit_msg(total_deposited), "success")
 		
 		villager.inventory.clear()
+		_soltar_lo_que_no_cupo()
 		phase = Phase.SEARCH
 		villager.state = (_get_search_enum()) as Villager3D.State
 
@@ -475,3 +497,18 @@ func _start_storage_transport(storage) -> VillagerState:
 
 	_alert_sent = false
 	return null
+
+
+# ── Lo que no cupo no se borra ──────────────────────────────────────────────
+# Antes se hacía inventory.clear() aunque el almacén estuviera lleno o no aceptara
+# el recurso (cuero, mineral de oro): se esfumaba sin aviso. Ahora se intenta en
+# cualquier edificio y lo que sobra queda en el suelo como pila, como hace
+# VillagerWork.deposit_inventory().
+var _sin_lugar: Dictionary = {}
+
+func _soltar_lo_que_no_cupo() -> void:
+	if _sin_lugar.is_empty(): return
+	villager.inventory = _sin_lugar.duplicate()
+	_sin_lugar.clear()
+	if villager._work:
+		villager._work.deposit_inventory()

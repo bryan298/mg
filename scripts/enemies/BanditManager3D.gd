@@ -21,7 +21,9 @@ var _last_spawn_cay_name: String = "el mar"
 const GRACE_PERIOD_DAYS: int = 5
 const WARNING_TIME: float = 30.0
 const MAP_EDGE_MARGIN: float = 15.0
-const DAY_LENGTH_SECONDS: float = 120.0
+## Un día real dura 14 h × 20 s + 10 h × 9 s = 370 s (GameManager3D). Con 120 s
+## las oleadas llegaban ~3 veces más seguido de lo diseñado.
+const DAY_LENGTH_SECONDS: float = 14.0 * 20.0 + 10.0 * 9.0
 const CAY_COOLDOWN_DAYS: int = 5        ## Días de pausa tras destruir un campamento
 
 ## Estado de cada cayo: id → {"active": bool, "cooldown_days": int}
@@ -150,6 +152,34 @@ func _spawn_wave() -> void:
 	if _alarm and not _alarm.is_alarm_active:
 		_alarm.report_threat(spawn_pos)
 	
+## Desembarco de una facción (BoatManager, incursión de IslandAI): los asaltantes
+## bajan en la playa y atacan como una oleada. Más duros que los bandidos de los
+## cayos: vienen armados por una isla entera.
+func spawn_landing_party(beach: Vector3, count: int, faction: String) -> void:
+	if beach == Vector3.ZERO: return
+	var weapons: Array = ["sword", "spear", "club"]
+	for i in range(count):
+		var bandit := CharacterBody3D.new()
+		bandit.set_script(BANDIT_SCRIPT)
+		bandit.set("weapon", weapons[randi() % weapons.size()])
+		bandit.set("spawn_edge", beach)
+		bandit.set("health", 70.0 + _day_count * 1.5)
+		bandit.set("max_health", 70.0 + _day_count * 1.5)
+		if randf() < 0.35:
+			bandit.set("armor", "leather")
+		bandit.set("speed", randf_range(1.6, 2.1))
+		var pos: Vector3 = beach + Vector3(randf_range(-3.0, 3.0), 0, randf_range(-3.0, 3.0))
+		if _world:
+			pos.y = _world.get_height(pos.x, pos.z)
+		add_child(bandit)
+		bandit.global_position = pos
+		active_bandits.append(bandit)
+	_wave_in_progress = true
+	if _gm:
+		_gm.game_notification.emit("⚔️🏴 ¡Desembarco! %d asaltantes de %s en la playa." % [count, faction], "danger")
+	if _alarm and not _alarm.is_alarm_active:
+		_alarm.report_threat(beach)
+
 func _schedule_next_wave() -> void:
 	"""Programar la siguiente oleada."""
 	var config: Dictionary = _get_current_config()
@@ -404,5 +434,10 @@ func deserialize(data: Dictionary) -> void:
 		bandit.global_position = Vector3(
 			bd.get("px", 0), bd.get("py", 0), bd.get("pz", 0)
 		)
+		# Si huía, huye hacia su borde de llegada: _flee_target no se guarda y quedaba
+		# en (0,0,0), así que corría a la esquina del mapa.
+		if int(bd.get("state", 0)) == 3 or str(bd.get("state", "")) == "FLEEING":
+			bandit.set("_flee_target", bandit.get("spawn_edge"))
+			bandit.set("_target_pos", bandit.get("spawn_edge"))
 		active_bandits.append(bandit)
 	

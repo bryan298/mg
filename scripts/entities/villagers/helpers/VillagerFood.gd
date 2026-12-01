@@ -6,6 +6,22 @@ var v: Villager3D
 func _init(villager: Villager3D) -> void:
 	v = villager
 
+## Categoría de una comida para la variedad de la dieta. El C++ (register_meal)
+## compara el plato favorito de cada rasgo con "meat", "fruit", "bread" y "vegetable",
+## y cuenta como variedad las categorías distintas de las últimas 6 comidas. Antes se
+## registraba siempre "home_food": ni favorito ni variedad funcionaban.
+static func meal_category(food_id: String) -> String:
+	match food_id:
+		"smoked_meat", "raw_meat", "fish": return "meat"
+		"berries", "apple": return "fruit"
+		"bread": return "bread"
+		"vegetable", "pumpkin_food": return "vegetable"
+		"stew": return "stew"
+	return food_id
+
+## Más lejos que esto, se va a casa a comer en vez de comer "a distancia".
+const HOME_EAT_RANGE: float = 8.0
+
 func try_eat() -> VillagerState:
 	v.last_food_name = ""
 	v.last_food_icon = ""
@@ -18,14 +34,19 @@ func try_eat() -> VillagerState:
 		var best_food_id: String = ""
 		var food_priority: Array[String] = [
 			"stew", "bread", "smoked_meat",
-			"vegetable", "apple", "berries", "fish",
-			"raw_meat", "raw_meat"
+			"vegetable", "pumpkin_food", "apple", "berries", "fish",
+			"raw_meat"
 		]
 		for fid in food_priority:
 			if stored.get(fid, 0) > 0:
 				best_food_id = fid
 				break
 		
+		if best_food_id != "" and v.global_position.distance_to(v.home_ref.position) > HOME_EAT_RANGE:
+			# La comida está en casa: se camina hasta ahí (WalkingHomeState vuelve a
+			# llamar a try_eat al llegar, ya de cerca). Antes se comía desde el bosque.
+			v._target_pos = v.home_ref.position
+			return WalkingHomeState.new(v)
 		if best_food_id != "":
 			stored[best_food_id] = stored.get(best_food_id, 0) - 1
 				
@@ -36,15 +57,16 @@ func try_eat() -> VillagerState:
 			v.needs.feed(feed_amount)
 			v.last_food_name = "comida de casa"
 			v.last_food_icon = "🏠"
-			v.last_food_id = "home_food"
-			v.needs.register_meal("home_food")
+			v.last_food_id = best_food_id
+			v.needs.register_meal(meal_category(best_food_id))
 			v.state_timer = 2.5
 			if v.AI_DEBUG:
 				v._vlog("🍽️ Comió %s de CASA | hambre: %.0f → %.0f" % [
 					best_food_id, v.get_meta("hunger_before_eating"), v.needs.hunger])
 			return EatingState.new(v)
 	
-	if (v.home_ref == null) or _home_type == "camp":
+	# Sin casa, casa-campamento o casa sin comida: se come del granero/almacén del pueblo.
+	if true:
 		var fm = v.fm
 		if fm and fm.has_method("villager_eat"):
 			v.set_meta("hunger_before_eating", v.needs.hunger)
@@ -53,6 +75,7 @@ func try_eat() -> VillagerState:
 				v.last_food_name = result.get("food_name", "comida")
 				v.last_food_icon = result.get("food_icon", "🍖")
 				v.last_food_id = result.get("food_id", "generic")
+				v.needs.register_meal(meal_category(v.last_food_id))
 				v.state_timer = 2.5
 				if v.AI_DEBUG:
 					v._vlog("🍽️ Comió %s del PUEBLO | hambre: %.0f → %.0f" % [

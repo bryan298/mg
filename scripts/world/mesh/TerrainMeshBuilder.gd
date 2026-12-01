@@ -15,12 +15,23 @@ func build() -> void:
 	var step: int = 3
 	@warning_ignore("integer_division")
 	var cells_per_chunk: int = gs / chunk_count
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 1.0
-	mat.metallic = 0.0
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Shader de terreno propio (assets/shaders/terrain.gdshader). Si faltara,
+	# vuelve al material plano de antes.
+	var mat: Material
+	var shader: Shader = load("res://assets/shaders/terrain.gdshader") if ResourceLoader.exists("res://assets/shaders/terrain.gdshader") else null
+	if shader:
+		var sm := ShaderMaterial.new()
+		sm.shader = shader
+		sm.set_shader_parameter("sea_level", _world.sea_level)
+		mat = sm
+		_world.set_meta("terrain_material", sm)
+	else:
+		var flat := StandardMaterial3D.new()
+		flat.vertex_color_use_as_albedo = true
+		flat.roughness = 1.0
+		flat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		flat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat = flat
 	var pending: Array = []
 	var om_size: int = _world._ocean_mask.size()
 	for chunk_z in range(chunk_count):
@@ -31,7 +42,9 @@ func build() -> void:
 			var end_z: int = mini(start_z + cells_per_chunk, gs)
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			st.set_smooth_group(-1)
+			# Normales suaves: antes cada triángulo tenía su propia normal y color y las
+			# colinas se veían facetadas en manchones.
+			st.set_smooth_group(0)
 			var has_land: bool = false
 			var w_om: int = gs + 1
 			for lz in range(start_z, end_z, step):
@@ -54,16 +67,17 @@ func build() -> void:
 					var v1 := Vector3(fx + fs, h10, fz)
 					var v2 := Vector3(fx, h01, fz + fs)
 					var v3 := Vector3(fx + fs, h11, fz + fs)
-					var avg1 := (h00 + h01 + h10) / 3.0
-					var c1: Color = _world._biome_color(avg1, lx, lz, is_ocean)
-					st.set_color(c1); st.add_vertex(v0)
-					st.set_color(c1); st.add_vertex(v2)
-					st.set_color(c1); st.add_vertex(v1)
-					var avg2 := (h10 + h01 + h11) / 3.0
-					var c2: Color = _world._biome_color(avg2, lx, lz, is_ocean)
-					st.set_color(c2); st.add_vertex(v1)
-					st.set_color(c2); st.add_vertex(v2)
-					st.set_color(c2); st.add_vertex(v3)
+					# Color por VÉRTICE (no por triángulo): el shader interpola sin escalones.
+					var c00: Color = _world._biome_color(h00, lx, lz, is_ocean)
+					var c10: Color = _world._biome_color(h10, rx, lz, is_ocean)
+					var c01: Color = _world._biome_color(h01, lx, rz, is_ocean)
+					var c11: Color = _world._biome_color(h11, rx, rz, is_ocean)
+					st.set_color(c00); st.add_vertex(v0)
+					st.set_color(c01); st.add_vertex(v2)
+					st.set_color(c10); st.add_vertex(v1)
+					st.set_color(c10); st.add_vertex(v1)
+					st.set_color(c01); st.add_vertex(v2)
+					st.set_color(c11); st.add_vertex(v3)
 			if not has_land:
 				continue
 			st.generate_normals()

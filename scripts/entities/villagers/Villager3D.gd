@@ -56,15 +56,26 @@ var _road_waypoints: Array = []
 var final_target: Vector3 = Vector3.ZERO
 const MIN_ROAD_DIST: float = 5.0
 
-const VILLAGER_MODEL_MALE: String = "res://assets/characters/medieval_villager.glb"
-const VILLAGER_MODEL_FEMALE: String = "res://assets/characters/medieval_villager_female.glb"
+const VILLAGER_MODEL_MALE: String = "res://assets/characters/villager_salmar.glb"
+## Escala del modelo: 0,88 da ~1,68 m (con 0,5 medían 0,95 m, la mitad de una puerta).
+## La usan VillagerVisual, VillagerManager3D (vuelta de LOD), VillagerMultiMesh y LordMode.
+const MODEL_SCALE: float = 0.88
+## Aldeana con esqueleto propio (tools/blender/aldeana_esqueleto.py): el rig y las siete
+## animaciones del aldeano, con su malla de vestido, delantal y cofia.
+const VILLAGER_MODEL_FEMALE: String = "res://assets/characters/aldeana_salmar.glb"
 
 var villager_name: String = ""
 var gender: String = "male"
 var state: State = State.IDLE
 var state_timer: float = 0.0
 var _target_pos: Vector3 = Vector3.ZERO
-var job: String = "idle"
+var job: String = "idle":
+	set(value):
+		if job == value:
+			return
+		job = value
+		if _visual:
+			_visual.refresh_outfit()   # el leñador se pone su gorro, el campesino el de paja
 var workplace_ref = null
 var skills: Dictionary = {}
 
@@ -97,7 +108,13 @@ var _eat_cooldown: float = 0.0
 var _drink_cooldown: float = 0.0
 var is_alive: bool = true
 
-var is_militia: bool = false
+var is_militia: bool = false:
+	set(value):
+		if is_militia == value:
+			return
+		is_militia = value
+		if _visual:
+			_visual.refresh_outfit()   # capacete y túnica de Salmar mientras sirve
 var weapon: String = "fists"
 var armor: String = "none"
 var prev_job: String = ""
@@ -200,7 +217,7 @@ func _ready() -> void:
 	var traits = VillagerNeeds3D.Trait.values()
 	needs.villager_trait = traits[randi() % traits.size()]
 	needs.age = randf_range(18.0, 35.0)
-	gender = "male" # TODO: restaurar género aleatorio cuando el modelo femenino esté listo
+	gender = str(get_meta("gender_preset")) if has_meta("gender_preset") else ("female" if randf() < 0.5 else "male")
 	_build_visual()
 
 	await get_tree().process_frame
@@ -273,17 +290,18 @@ func _physics_process(delta: float) -> void:
 			_build_needs_context_into_cache(gm)
 			var tick_state: int = State.RESTING_SIT if (_is_resting_in_place or state == State.HOMELESS_RESTING) else state
 			needs.tick(tick_state, ai_delta, _needs_ctx.is_night, _needs_ctx.season,
-				_needs_ctx.has_home, job != "idle", _needs_ctx.has_firewood,
+				_needs_ctx.has_home and not _rests_outdoors(), job != "idle", _needs_ctx.has_firewood,
 				_needs_ctx.hq, _needs_ctx.pop, _needs_ctx.rain)
 			_check_schedule_lod2()
 			if current_state:
 				var result: VillagerState = current_state.physics_update(ai_delta)
 				if result:
 					_change_state(result)
-			# FIX B1: integración de posición con delta REAL, no ai_delta
+			# En LOD2 este bloque corre 1 de cada 8 cuadros: la posición avanza con
+			# ai_delta (el mismo tiempo que usan los estados), si no caminaban a 1/8.
 			var spd: float = Vector2(velocity.x, velocity.z).length()
 			if spd > 0.1:
-				global_position += Vector3(velocity.x, 0, velocity.z) * delta
+				global_position += Vector3(velocity.x, 0, velocity.z) * ai_delta
 				if not is_elevated and _world and _world.has_method("get_height_cached"):
 					var ty: float = _world.get_height_cached(global_position.x, global_position.z)
 					if is_finite(ty):
@@ -303,7 +321,7 @@ func _physics_process(delta: float) -> void:
 		_build_needs_context_into_cache(gm)
 		var tick_state: int = State.RESTING_SIT if (_is_resting_in_place or state == State.HOMELESS_RESTING) else state
 		needs.tick(tick_state, ai_delta, _needs_ctx.is_night, _needs_ctx.season,
-			_needs_ctx.has_home, job != "idle", _needs_ctx.has_firewood,
+			_needs_ctx.has_home and not _rests_outdoors(), job != "idle", _needs_ctx.has_firewood,
 			_needs_ctx.hq, _needs_ctx.pop, _needs_ctx.rain)
 
 		_detect_wolves(ai_delta)
@@ -646,6 +664,14 @@ func take_damage(amount: float) -> void:
 	_combat.take_damage(amount)
 
 func _try_eat() -> VillagerState: return _food.try_eat()
+
+## Descansa donde se desplomó (o sin casa): a la intemperie. El C++ cuenta
+## RESTING_SIT con casa como "adentro" (paredes y leña), aunque esté en la nieve; acá
+## se le dice que no tiene casa mientras descansa afuera. La energía se recupera igual.
+func _rests_outdoors() -> bool:
+	if _is_resting_in_place or state == State.HOMELESS_RESTING:
+		return home_ref == null or global_position.distance_to(home_ref.position) > 6.0
+	return false
 func _try_reserve_ration(r: Dictionary) -> void: _food.try_reserve_ration(r)
 func _consume_food() -> void: _food.consume_food()
 
@@ -775,6 +801,9 @@ func serialize() -> Dictionary:
 		"position": {"x": global_position.x, "y": global_position.y, "z": global_position.z},
 		"home_pos": {"x": home_pos.x, "y": home_pos.y, "z": home_pos.z},
 		"home_building_idx": home_building_idx,
+		# La casa se ubica por POSICIÓN al cargar: el índice se corre porque los caminos
+		# viven en placed_buildings y el serializador de edificios los descarta.
+		"home_building_pos": ({"x": home_ref.position.x, "y": home_ref.position.y, "z": home_ref.position.z} if home_ref != null else {}),
 		"job": job,
 		"skills": skills.duplicate(),
 		"inventory": inventory.duplicate(),
@@ -842,6 +871,14 @@ func deserialize(data: Dictionary) -> void:
 		home_pos = Vector3(hp.get("x", _camp_pos.x), hp.get("y", 0), hp.get("z", _camp_pos.z))
 
 	var home_idx: int = data.get("home_building_idx", -1)
+	var hbp: Dictionary = data.get("home_building_pos", {})
+	if not hbp.is_empty() and _bm and "placed_buildings" in _bm:
+		var want := Vector3(hbp.get("x", 0.0), hbp.get("y", 0.0), hbp.get("z", 0.0))
+		for i in range(_bm.placed_buildings.size()):
+			var cand = _bm.placed_buildings[i]
+			if cand.type in ["camp", "hut", "house", "stone_house"] and Vector2(cand.position.x, cand.position.z).distance_to(Vector2(want.x, want.z)) < 1.0:
+				home_idx = i
+				break
 	if home_idx >= 0 and _bm and "placed_buildings" in _bm:
 		if home_idx < _bm.placed_buildings.size():
 			var building = _bm.placed_buildings[home_idx]

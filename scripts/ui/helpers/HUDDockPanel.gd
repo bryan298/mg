@@ -64,10 +64,19 @@ func show(building) -> void:
 	_building = building
 	if not _panel:
 		_build_panel()
+	# Las islas cambian solas (IA diaria, combate, incursiones): el panel abierto se
+	# rehace cuando una cambia, no solo al abrirlo.
+	var bm := _get_boat_manager()
+	if bm and bm.has_signal("island_state_changed") and not bm.island_state_changed.is_connected(_on_island_changed):
+		bm.island_state_changed.connect(_on_island_changed)
 	_active_tab = Tab.SHIPYARD
 	_switch_tab(Tab.SHIPYARD)
 	_refresh()
 	_panel.visible = true
+
+func _on_island_changed(_id: int) -> void:
+	if is_visible() and _active_tab == Tab.ISLANDS:
+		_refresh()
 
 func hide() -> void:
 	if _panel:
@@ -201,6 +210,14 @@ func _build_shipyard_tab() -> Control:
 		Color(0.28, 0.08, 0.06), Color(0.70, 0.22, 0.18))
 	_btn_order_warship.pressed.connect(_on_order_warship)
 	vbox.add_child(_btn_order_warship)
+
+	# Salmar: mandar un barco de guerra a cañonear el campamento de bandidos más cercano.
+	var btn_camp := _make_order_button(
+		"🔥  Atacar campamento bandido",
+		"Un barco de guerra libre cañonea el campamento de los Saqueadores más cercano (2 viajes lo destruyen).",
+		Color(0.30, 0.10, 0.04), Color(0.85, 0.40, 0.15))
+	btn_camp.pressed.connect(_on_attack_camp)
+	vbox.add_child(btn_camp)
 
 	# Costes informativos
 	var cost_lbl := Label.new()
@@ -409,7 +426,7 @@ func _build_boat_card(boat: BoatInstance) -> PanelContainer:
 	var name_hbox := HBoxContainer.new()
 	vbox.add_child(name_hbox)
 
-	var type_icon := boat.data.get("icon", "⛵")
+	var type_icon: String = str(boat.data.get("icon", "⛵"))
 	var name_lbl := Label.new()
 	name_lbl.text = "%s %s" % [type_icon, boat.boat_name]
 	name_lbl.add_theme_font_size_override("font_size", 13)
@@ -495,6 +512,8 @@ func _build_island_card(island: IslandState) -> PanelContainer:
 	var is_discovered: bool = island.is_discovered
 	var card_border_color := C_RED.lerp(C_GREEN, (island.relation + 1.0) * 0.5) \
 		if is_discovered else Color(0.35, 0.35, 0.40, 0.5)
+	if is_discovered and island.is_conquered:
+		card_border_color = C_GOLD
 
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", _make_panel_style(
@@ -532,13 +551,26 @@ func _build_island_card(island: IslandState) -> PanelContainer:
 	var rel_lbl := Label.new()
 	rel_lbl.text = island.get_relation_label()
 	rel_lbl.add_theme_font_size_override("font_size", 10)
-	rel_lbl.add_theme_color_override("font_color", C_GREEN if island.is_friendly() else (C_RED if island.is_hostile() else C_DIM))
+	rel_lbl.add_theme_color_override("font_color", C_GOLD if island.is_conquered else (C_GREEN if island.is_friendly() else (C_RED if island.is_hostile() else C_DIM)))
 	header_hbox.add_child(rel_lbl)
+
+	# Lo que hace la facción (IslandAI): intención, flota, riqueza
+	var ai_lbl := Label.new()
+	var ai_txt := IslandAI.intent_label(IslandAI.intent_of(island))   # en vivo: la relación cambia entre días
+	if not island.is_conquered:
+		ai_txt += "\n⚓ Flota: %d barco%s de guerra" % [island.fleet, "" if island.fleet == 1 else "s"]
+		if island.faro_bonus_applied:
+			ai_txt += "  ·  🗼 su faro arde"
+	ai_lbl.text = ai_txt
+	ai_lbl.add_theme_font_size_override("font_size", 10)
+	var ai_col: Color = C_RED if island.intent in ["incursion", "hostil"] else (C_GREEN if island.intent == "comercio" else C_DIM)
+	ai_lbl.add_theme_color_override("font_color", ai_col)
+	vbox.add_child(ai_lbl)
 
 	# Economía
 	if not island.trade_profile.is_empty():
-		var produces := island.trade_profile.get("produces", {})
-		var demands  := island.trade_profile.get("demands", {})
+		var produces: Dictionary = island.trade_profile.get("produces", {})
+		var demands: Dictionary = island.trade_profile.get("demands", {})
 		var econ_lbl := Label.new()
 		var p_str: String = ", ".join(produces.keys()) if not produces.is_empty() else "−"
 		var d_str: String = ", ".join(demands.keys()) if not demands.is_empty() else "−"
@@ -553,10 +585,26 @@ func _build_island_card(island: IslandState) -> PanelContainer:
 		for res in island.tribute:
 			trib_parts.append("%s×%d" % [res, island.tribute[res]])
 		var trib_lbl := Label.new()
-		trib_lbl.text = "🏆 Conquistada — Tributo: %s /día" % " ".join(trib_parts)
+		var f := IslandAI.tribute_factor(island)
+		var trib_estado: String = "" if f >= 1.0 else ("  (a la mitad)" if f > 0.0 else "  (no paga)")
+		trib_lbl.text = "🏆 Conquistada — Tributo: %s /día%s" % [" ".join(trib_parts), trib_estado]
 		trib_lbl.add_theme_font_size_override("font_size", 11)
-		trib_lbl.add_theme_color_override("font_color", C_GREEN)
+		trib_lbl.add_theme_color_override("font_color", C_GREEN if f >= 1.0 else C_GOLD)
 		vbox.add_child(trib_lbl)
+		# Lealtad de la guarnición
+		var loy_bar := ProgressBar.new()
+		loy_bar.custom_minimum_size = Vector2(180, 10)
+		loy_bar.min_value = 0.0; loy_bar.max_value = 1.0
+		loy_bar.value = island.loyalty
+		loy_bar.show_percentage = false
+		loy_bar.add_theme_stylebox_override("background", _make_bar_bg(Color(0.10, 0.08, 0.04)))
+		loy_bar.add_theme_stylebox_override("fill", _make_bar_fill(C_RED.lerp(C_GOLD, island.loyalty)))
+		vbox.add_child(loy_bar)
+		var loy_lbl := Label.new()
+		loy_lbl.text = "⚖️ Lealtad: %d%%  ·  baja cada día; una patrulla o un presente la restauran" % int(island.loyalty * 100)
+		loy_lbl.add_theme_font_size_override("font_size", 10)
+		loy_lbl.add_theme_color_override("font_color", C_DIM)
+		vbox.add_child(loy_lbl)
 	else:
 		# Defensa
 		var def_ratio: float = float(island.defense_hp) / float(maxi(island.max_defense_hp, 1))
@@ -586,11 +634,50 @@ func _build_island_card(island: IslandState) -> PanelContainer:
 	btn_trade.pressed.connect(_on_send_trade.bind(island.island_id))
 	btn_hbox.add_child(btn_trade)
 
+	if island.is_conquered:
+		var btn_patrol := _make_action_button("⚓ Patrullar",
+			Color(0.10, 0.14, 0.22), Color(0.35, 0.55, 0.85))
+		btn_patrol.tooltip_text = "Un barco de guerra pasa por la isla: la lealtad vuelve al 100 %."
+		btn_patrol.pressed.connect(_on_send_patrol.bind(island.island_id))
+		btn_hbox.add_child(btn_patrol)
+		var btn_gift_c := _make_action_button("🎁 Presente",
+			Color(0.10, 0.18, 0.10), Color(0.40, 0.70, 0.35))
+		btn_gift_c.tooltip_text = "Un mercante lleva recursos a la isla sometida: sube la lealtad."
+		btn_gift_c.pressed.connect(_on_send_gift.bind(island.island_id))
+		btn_hbox.add_child(btn_gift_c)
 	if not island.is_conquered:
+		var btn_gift := _make_action_button("🎁 Presente",
+			Color(0.10, 0.18, 0.10), Color(0.40, 0.70, 0.35))
+		btn_gift.tooltip_text = "Un mercante lleva madera, piedra o comida del muelle. Mejora la relación según lo que vale."
+		btn_gift.pressed.connect(_on_send_gift.bind(island.island_id))
+		btn_hbox.add_child(btn_gift)
 		var btn_attack := _make_action_button("⚔️ Atacar",
 			Color(0.25, 0.06, 0.04), Color(0.70, 0.20, 0.15))
 		btn_attack.pressed.connect(_on_send_attack.bind(island.island_id))
 		btn_hbox.add_child(btn_attack)
+
+	# Salmar: el faro de esta isla
+	var ls = h.get_tree().get_first_node_in_group("lighthouse_system") if h else null
+	if ls and ls.has_method("faro_status_for_island"):
+		var st: String = ls.faro_status_for_island(island.island_id)
+		if st == "sin_ubicar":
+			var btn_exp := _make_action_button("🔭 Explorar",
+				Color(0.10, 0.16, 0.18), Color(0.40, 0.65, 0.65))
+			btn_exp.tooltip_text = "Un barco recorre la isla y busca su faro de los Fareros."
+			btn_exp.pressed.connect(_on_send_explore.bind(island.island_id))
+			btn_hbox.add_child(btn_exp)
+		elif st == "ruina" or st == "reparado":
+			var btn_faro := _make_action_button("🗼 Restaurar faro",
+				Color(0.22, 0.16, 0.06), Color(0.95, 0.66, 0.23))
+			btn_faro.tooltip_text = "Un mercante lleva 50 de madera, 90 de piedra y combustible (sal-de-luz o 10 de carbón) y enciende el faro."
+			btn_faro.pressed.connect(_on_send_faro.bind(island.island_id))
+			btn_hbox.add_child(btn_faro)
+		elif st == "encendido":
+			var lit_lbl := Label.new()
+			lit_lbl.text = "🗼 Faro encendido"
+			lit_lbl.add_theme_font_size_override("font_size", 11)
+			lit_lbl.add_theme_color_override("font_color", Color(0.95, 0.78, 0.48))
+			btn_hbox.add_child(lit_lbl)
 
 	return card
 
@@ -668,6 +755,90 @@ func _on_send_trade(island_id: int) -> void:
 				cargo[res] = mini(amt, 30)
 	bm.order_trade_expedition(merchant, island_id, cargo)
 
+## Presente diplomático: lo que haya en el muelle de lo que esa isla demanda, si no,
+## madera, piedra y comida (hasta 120 en total).
+func _on_send_gift(island_id: int) -> void:
+	var bm := _get_boat_manager()
+	if not bm or not _building: return
+	var merchant := _first_free_boat(true)
+	var gm = h.get_node_or_null("/root/GameManager3D") if h else null
+	if merchant == null:
+		if gm: gm.game_notification.emit("⛵ No hay barcos mercantes disponibles para el presente", "warning")
+		return
+	var island = bm.get_island(island_id)
+	var wanted: Array = []
+	if island:
+		wanted.append_array(island.trade_profile.get("demands", {}).keys())
+	wanted.append_array(["wood", "stone", "smoked_meat", "bread", "planks"])
+	var cargo: Dictionary = {}
+	var total := 0
+	for res in wanted:
+		if total >= 120: break
+		var amt: int = int(_building.stored.get(res, 0))
+		if amt > 0 and not cargo.has(res):
+			var take := mini(amt, 120 - total)
+			cargo[res] = take
+			total += take
+	if cargo.is_empty():
+		if gm: gm.game_notification.emit("🎁 El muelle no tiene nada para regalar: llevá madera, piedra o comida al muelle.", "warning")
+		return
+	bm.order_gift(merchant, island_id, cargo)
+
+func _on_send_patrol(island_id: int) -> void:
+	var bm := _get_boat_manager()
+	if not bm or not _building: return
+	var warship: BoatInstance = null
+	for b in bm.get_boats_at_dock(_building):
+		if b.is_available() and b.data.get("can_fight", false):
+			warship = b
+			break
+	if warship == null:
+		var gm = h.get_node_or_null("/root/GameManager3D") if h else null
+		if gm: gm.game_notification.emit("⚓ No hay barcos de guerra disponibles para patrullar", "warning")
+		return
+	bm.order_patrol(warship, island_id)
+
+func _first_free_boat(need_cargo: bool) -> BoatInstance:
+	var bm := _get_boat_manager()
+	if not bm or not _building: return null
+	for b in bm.get_boats_at_dock(_building):
+		if b.is_available() and (not need_cargo or b.data.get("can_trade", false)):
+			return b
+	return null
+
+func _on_attack_camp() -> void:
+	var bm := _get_boat_manager()
+	if not bm or not _building: return
+	var warship: BoatInstance = null
+	for b in bm.get_boats_at_dock(_building):
+		if b.is_available() and b.data.get("can_fight", false):
+			warship = b
+			break
+	if not warship:
+		var gm = h.get_node_or_null("/root/GameManager3D") if h else null
+		if gm: gm.game_notification.emit("⚔️ No hay barcos de guerra libres en este muelle", "warning")
+		return
+	bm.order_attack_nearest_camp(warship)
+	refresh()
+
+func _on_send_explore(island_id: int) -> void:
+	var boat := _first_free_boat(false)
+	if not boat:
+		var gm = h.get_node_or_null("/root/GameManager3D") if h else null
+		if gm: gm.game_notification.emit("⛵ No hay barcos libres en este muelle", "warning")
+		return
+	_get_boat_manager().order_explore(boat, island_id)
+	refresh()
+
+func _on_send_faro(island_id: int) -> void:
+	var boat := _first_free_boat(true)
+	if not boat:
+		var gm = h.get_node_or_null("/root/GameManager3D") if h else null
+		if gm: gm.game_notification.emit("⛵ Hace falta un barco mercante libre para llevar los materiales", "warning")
+		return
+	_get_boat_manager().order_faro_expedition(boat, island_id)
+	refresh()
+
 func _on_send_attack(island_id: int) -> void:
 	var bm := _get_boat_manager()
 	if not bm or not _building:
@@ -744,9 +915,10 @@ func _make_tab_button(label: String) -> Button:
 	btn.add_theme_color_override("font_color", C_DIM)
 	return btn
 
-func _make_order_button(label: String, bg: Color, border: Color) -> Button:
+func _make_order_button(label: String, desc: String, bg: Color, border: Color) -> Button:
 	var btn := Button.new()
 	btn.text = label
+	btn.tooltip_text = desc
 	btn.custom_minimum_size = Vector2(0, 36)
 	btn.add_theme_font_size_override("font_size", 13)
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND

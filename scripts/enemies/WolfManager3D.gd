@@ -62,7 +62,9 @@ func _ready() -> void:
 		_create_dens()
 
 func _create_dens() -> void:
-	if OS.is_debug_build():
+	# Antes los lobos se apagaban en TODO build de debug (nunca se veían desde el editor).
+	# Ahora es una opción explícita: Proyecto > Configuración > game/debug/disable_wolves.
+	if ProjectSettings.get_setting("game/debug/disable_wolves", false):
 		return
 	
 	var bm = _bm

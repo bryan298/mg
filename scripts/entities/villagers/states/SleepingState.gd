@@ -49,7 +49,7 @@ func physics_update(_delta: float) -> VillagerState:
 func exit() -> void:
 	villager._set_visible(true)
 	# ── L1: Marcar que acaba de despertar para proteger primer ciclo ──
-	villager._just_woke_up = true
+	villager.on_wake_up()
 	# El inventario se PRESERVA al despertar — el aldeano sigue con lo que tenía
 
 func _try_eat_in_bed() -> bool:
@@ -69,7 +69,7 @@ func _try_eat_in_bed() -> bool:
 		if best_id != "":
 			stored[best_id] = stored.get(best_id, 0) - 1
 			villager.needs.feed(25.0)
-			villager.needs.register_meal("home_food")
+			villager.needs.register_meal(VillagerFood.meal_category(best_id))
 			return true
 	
 	var fm = villager.fm
@@ -78,7 +78,7 @@ func _try_eat_in_bed() -> bool:
 		if result.get("success", false):
 			if not result.get("fed", false):
 				villager.needs.feed(result.get("nutrition", 25.0))
-			villager.needs.register_meal(result.get("food_id", "generic"))
+			villager.needs.register_meal(VillagerFood.meal_category(result.get("food_id", "generic")))
 			return true
 	
 	return false

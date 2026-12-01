@@ -254,7 +254,10 @@ func _generate_peaks() -> void:
 			var pz := 0.45 + rng.randf() * 0.45
 			var height := rng.randf_range(max_height * 0.5, max_height) * relief_scale
 			var radius := rng.randf_range(0.07, 0.16)
-			island_peaks.append([px, pz, height, radius])
+			# Cada cerro es una loma con su orientación y su alargamiento (antes un cono redondo)
+			var angle := rng.randf() * PI
+			var stretch := rng.randf_range(1.2, 2.3)
+			island_peaks.append([px, pz, height, radius * sqrt(stretch), angle, stretch])
 		_peaks[island.id] = island_peaks
 
 func _generate_river_paths() -> void:
@@ -478,14 +481,27 @@ func _compute_height_into(x: int, z: int, buf: PackedFloat32Array, idx: int) -> 
 		for p in _peaks[nearest_id]:
 			var dx := local_nx - float(p[0])
 			var dz := local_nz - float(p[1])
-			var peak_dist := sqrt(dx * dx + dz * dz)
+			# Loma: distancia rotada y estirada a lo largo de su eje (p[4] ángulo, p[5] estiramiento)
+			var ang: float = float(p[4]) if p.size() > 4 else 0.0
+			var st: float = float(p[5]) if p.size() > 5 else 1.0
+			var ca := cos(ang)
+			var sa := sin(ang)
+			var ax := dx * ca + dz * sa
+			var az := (-dx * sa + dz * ca) * st
+			# Planta irregular: el ruido deforma la distancia (no un círculo perfecto)
+			var warp := _mountain_noise.get_noise_2d(xw * 1.3 + 77.0, zw * 1.3 - 41.0) * 0.28
+			var peak_dist := sqrt(ax * ax + az * az) * (1.0 + warp)
 			var peak_radius: float = p[3]
 			if peak_dist < peak_radius:
 				var t := 1.0 - peak_dist / peak_radius
-				var tt := pow(t, 1.8)
-				var mn := (_mountain_noise.get_noise_2d(xw * 4.0, zw * 4.0) + 1.0) * 0.5
-				var roughness := lerpf(0.65 + mn * 0.35, 1.0, tt)
-				h += tt * float(p[2]) * roughness * island_mask
+				# Perfil en S (laderas que arrancan suaves y cima redondeada) en vez de la
+				# potencia que dibujaba un cono con punta.
+				var dome := t * t * (3.0 - 2.0 * t)
+				# Crestas y quebradas: ruido "ridged" (1 − |n|), más fuerte a media ladera
+				var ridged := 1.0 - absf(_mountain_noise.get_noise_2d(xw * 5.5, zw * 5.5))
+				ridged *= ridged
+				var rough := lerpf(0.55 + ridged * 0.45, 1.0, dome * dome * dome)
+				h += pow(dome, 1.25) * float(p[2]) * rough * island_mask
 
 	var erosion := (_erosion_noise.get_noise_2d(xw * 2.5, zw * 2.5) + 1.0) * 0.5
 	if not is_cay:

@@ -43,6 +43,17 @@ const WEAPONS: Dictionary = {
 		"unlock": "blacksmith",
 		"cost": {"wood": 1, "stone": 5},
 	},
+	## Salmar: acero de sal-de-luz (decreto "Acero de sal" del Consejo).
+	"salt_sword": {
+		"name": "Espada de sal",
+		"icon": "✨",
+		"damage": 22.0,
+		"attack_speed": 1.0,
+		"range": 2.0,
+		"knockback": 1.4,
+		"unlock": "salt_steel",
+		"cost": {"salt_steel": 1},
+	},
 	"bow": {
 		"name": "Arco",
 		"icon": "🏹",
@@ -85,9 +96,10 @@ const ARMORS: Dictionary = {
 }
 
 static func calculate_damage(weapon_id: String, armor_id: String, is_critical: bool = false) -> float:
-	"""Calcular daño final considerando arma del atacante y armadura del defensor."""
+	"""Daño BRUTO del arma. La armadura del defensor la resta su take_damage() una sola vez
+	(restarla también acá dejaba casi todo golpe en 1)."""
 	var weapon: Dictionary = WEAPONS.get(weapon_id, WEAPONS["fists"])
-	var armor: Dictionary = ARMORS.get(armor_id, ARMORS["none"])
+	var _armor_id_unused: String = armor_id
 	
 	var base_damage: float = weapon["damage"]
 	
@@ -96,7 +108,7 @@ static func calculate_damage(weapon_id: String, armor_id: String, is_critical: b
 	if is_critical:
 		base_damage *= 2.0
 	
-	var final_damage: float = maxf(base_damage - armor["defense"], 1.0)
+	var final_damage: float = maxf(base_damage, 1.0)
 	
 	return final_damage
 

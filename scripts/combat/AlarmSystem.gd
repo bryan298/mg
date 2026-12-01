@@ -123,6 +123,8 @@ func report_threat(threat_pos: Vector3) -> void:
 		_activate_alarm(threat_pos)
 
 func _activate_alarm(threat_pos: Vector3) -> void:
+	var cam := get_viewport().get_camera_3d()
+	SoundScape.at(self, "campana", cam.global_position if cam else threat_pos, 0.0)
 	if is_alarm_active: return
 	is_alarm_active = true
 	_alarm_timer = 0.0

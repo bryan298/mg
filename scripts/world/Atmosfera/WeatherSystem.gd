@@ -258,7 +258,7 @@ func _apply_rain_intensity(intensity: float) -> void:
 				_particles.emitting = true
 			if _particles.process_material:
 				var mat: ParticleProcessMaterial = _particles.process_material
-				_particles.amount = int(RAIN_PARTICLE_COUNT * intensity)
+				_particles.amount_ratio = clampf(intensity, 0.0, 1.0)
 				mat.color = Color(0.7, 0.75, 0.85, intensity * 0.5)
 	
 	if _splash_particles:
@@ -269,7 +269,7 @@ func _apply_rain_intensity(intensity: float) -> void:
 				_splash_particles.emitting = true
 			if _splash_particles.process_material:
 				var smat: ParticleProcessMaterial = _splash_particles.process_material
-				_splash_particles.amount = int(150 * intensity)
+				_splash_particles.amount_ratio = clampf(intensity, 0.0, 1.0)
 				smat.color = Color(0.8, 0.85, 0.9, intensity * 0.3)
 	
 	if _env and _env.environment:
@@ -277,9 +277,9 @@ func _apply_rain_intensity(intensity: float) -> void:
 		var base_fog: float = _original_fog_density if _saved_env else 0.0
 		env.fog_density = base_fog + intensity * 0.003
 		
-		if _saved_env:
-			env.ambient_light_energy = lerpf(_original_ambient_energy,
-				_original_ambient_energy * 0.65, intensity)
+		var dn = get_node_or_null("/root/Main/DayNightCycle")
+		if dn and "weather_ambient_mult" in dn:
+			dn.weather_ambient_mult = lerpf(1.0, 0.65, intensity)
 
 	# ── Océano en tormenta ───────────────────────────────────────────
 	var ocean_mat := _get_ocean_material()
@@ -532,21 +532,26 @@ func _apply_snow_intensity(intensity: float) -> void:
 			_snow_particles.emitting = false
 		else:
 			_snow_particles.emitting = true
-			_snow_particles.amount = int(SNOW_PARTICLE_COUNT * intensity)
+			_snow_particles.amount_ratio = clampf(intensity, 0.0, 1.0)
 	
 	if _env and _env.environment and _saved_env:
 		var env: Environment = _env.environment
-		var snow_fog := Color(0.75, 0.78, 0.82)
-		env.fog_light_color = env.fog_light_color.lerp(snow_fog, intensity * 0.5)
 		env.fog_density = lerpf(_original_fog_density, _original_fog_density + 0.008, intensity)
-		
-		env.ambient_light_energy = lerpf(_original_ambient_energy, _original_ambient_energy + 0.15, intensity)
-		var snow_ambient := Color(0.7, 0.72, 0.78)
-		env.ambient_light_color = env.ambient_light_color.lerp(snow_ambient, intensity * 0.3)
+		var dn = get_node_or_null("/root/Main/DayNightCycle")
+		if dn and "weather_fog_tint" in dn:
+			dn.weather_fog_tint = Color(0.75, 0.78, 0.82)
+			dn.weather_fog_tint_weight = intensity * 0.5
+			dn.weather_ambient_mult = lerpf(1.0, 1.12, intensity)
+			dn.weather_ambient_tint = Color(0.7, 0.72, 0.78)
+			dn.weather_ambient_tint_weight = intensity * 0.3
 	
 	if intensity <= 0.01 and _saved_env and _env and _env.environment:
 		_env.environment.fog_density = _original_fog_density
-		_env.environment.ambient_light_energy = _original_ambient_energy
+		var dn = get_node_or_null("/root/Main/DayNightCycle")
+		if dn and "weather_ambient_mult" in dn:
+			dn.weather_ambient_mult = 1.0
+			dn.weather_fog_tint_weight = 0.0
+			dn.weather_ambient_tint_weight = 0.0
 		if not is_raining:
 			_saved_env = false
 

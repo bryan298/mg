@@ -25,15 +25,20 @@ var _performance_mode: bool = false
 
 var _villager_mm: Node = null
 
-const INITIAL_VILLAGERS: int = 3
-const NAMES: Array[String] = [
-	"Aldric", "Brunhild", "Conrad", "Dagmar", "Erika",
-	"Falk", "Greta", "Hans", "Ingrid", "Klaus",
-	"Liesel", "Moritz", "Nora", "Otto", "Petra",
-	"Rupert", "Sigrid", "Wilhelm", "Helga", "Fritz",
-	"Ansel", "Bertha", "Dieter", "Elke", "Gerhard",
-	"Heinrich", "Frieda", "Ludwig", "Mathilde", "Werner"
+## Salmar: ocho supervivientes del naufragio.
+const INITIAL_VILLAGERS: int = 8
+## Nombres valdoreses (Salmar), separados por género para que concuerden.
+const NAMES_FEMALE: Array[String] = [
+	"Brisa", "Delfina", "Fermina", "Hortensia", "Jimena", "Marina", "Olalla",
+	"Quiteria", "Sancha", "Urraca", "Ximena", "Zoila", "Benita", "Dorotea",
+	"Guiomar", "Leonor", "Aldonza", "Mencía", "Elvira", "Teresa",
 ]
+const NAMES_MALE: Array[String] = [
+	"Aldo", "Caetano", "Elio", "Gaspar", "Íñigo", "Leandro", "Nuño",
+	"Pelayo", "Rodrigo", "Tirso", "Velasco", "Yago", "Ciriaco", "Fabián",
+	"Lope", "Bermudo", "Ordoño", "Sancho", "Martín", "Fruela",
+]
+var NAMES: Array[String] = NAMES_FEMALE + NAMES_MALE
 
 var villagers: Array[CharacterBody3D] = []
 var resources: Dictionary = {"wood": 0, "stone": 0, "berries": 0}
@@ -84,7 +89,10 @@ func initialize() -> void:
 
 var _pile_cleanup_timer: float = 0.0
 const PILE_CLEANUP_INTERVAL: float = 30.0
-const PILE_MAX_AGE: float = 300.0
+const PILE_MAX_AGE: float = 300.0  ## (ya no se usa: ver PILE_MAX_GAME_HOURS)
+## Una pila abandonada se lleva sola al almacén recién después de 3 días de juego,
+## y solo si cabe. Antes eran 300 s reales, también con el juego en pausa.
+const PILE_MAX_GAME_HOURS: float = 72.0
 
 var _rehouse_timer: float = 5.0
 const REHOUSE_INTERVAL: float = 30.0
@@ -121,17 +129,23 @@ func _process(delta: float) -> void:
 
 func _cleanup_old_piles() -> void:
 	"""Eliminar pilas de recursos huérfanas después de PILE_MAX_AGE segundos."""
-	var now: float = Time.get_ticks_msec() / 1000.0
+	if _gm == null or _gm.game_speed <= 0.0: return
+	var now: float = float(_gm.day) * 24.0 + float(_gm.hour)
 	var piles = get_tree().get_nodes_in_group("resource_piles")
 	var cleaned: int = 0
 	for pile in piles:
 		if not is_instance_valid(pile): continue
-		var age: float = now - pile.get_meta("spawn_time", now)
-		if age > PILE_MAX_AGE:
+		if not pile.has_meta("spawn_game_hour"):
+			pile.set_meta("spawn_game_hour", now)
+			continue
+		var age: float = now - float(pile.get_meta("spawn_game_hour"))
+		if age > PILE_MAX_GAME_HOURS:
 			var res_type: String = pile.get_meta("resource_type", "wood")
 			var amount: int = pile.get_meta("resource_amount", 0)
-			if amount > 0 and _gm:
-				_gm.add_resource(res_type, amount)
+			var left: int = _gm.add_resource(res_type, amount) if amount > 0 else 0
+			if left > 0:
+				pile.set_meta("resource_amount", left)
+				continue
 			pile.queue_free()
 			cleaned += 1
 	if cleaned > 0 and _gm:
@@ -190,7 +204,7 @@ func _apply_lod(v: CharacterBody3D, new_lod: int) -> void:
 		v.current_anim = ""
 	
 	if old_lod >= 1 and new_lod == 0 and v._model:
-		v._model.scale = Vector3.ONE * 0.5
+		v._model.scale = Vector3.ONE * Villager3D.MODEL_SCALE
 		v._model.rotation.z = 0.0
 		v._model.position.y = 0.0
 		# Limpiar current_anim stale — evita que el bloqueo one-shot
@@ -396,7 +410,9 @@ func spawn_villager(pos: Vector3) -> CharacterBody3D:
 	"""Crear un nuevo aldeano en la posición dada."""
 	var villager := CharacterBody3D.new()
 	villager.set_script(_villager_script)
-	villager.villager_name = _get_unique_name()
+	var g: String = "female" if randf() < 0.5 else "male"
+	villager.set_meta("gender_preset", g)
+	villager.villager_name = _get_unique_name(g)
 	villager.connect("before_death", _on_villager_before_death)
 	
 	villager._camp_pos = _camp_pos
@@ -413,19 +429,20 @@ func spawn_villager(pos: Vector3) -> CharacterBody3D:
 	
 	return villager
 
-func _get_unique_name() -> String:
+func _get_unique_name(gender: String = "") -> String:
 	"""Obtener un nombre no repetido, con sufijo numérico si se agotan."""
+	var pool: Array[String] = NAMES_FEMALE if gender == "female" else (NAMES_MALE if gender == "male" else NAMES)
 	var available: Array[String] = []
-	for n in NAMES:
+	for n in pool:
 		if n not in _used_names:
 			available.append(n)
 	
 	var vname: String = ""
 	if available.is_empty():
-		var suffix_num: int = int(float(_used_names.size()) / float(NAMES.size())) + 1
+		var suffix_num: int = int(float(_used_names.size()) / float(pool.size())) + 1
 		var suffixes: Array[String] = ["II", "III", "IV", "V", "VI", "VII", "VIII"]
 		var suffix: String = suffixes[mini(suffix_num - 1, suffixes.size() - 1)]
-		var base_name: String = NAMES[randi() % NAMES.size()]
+		var base_name: String = pool[randi() % pool.size()]
 		vname = "%s %s" % [base_name, suffix]
 	else:
 		vname = available[randi() % available.size()]
@@ -460,14 +477,12 @@ func _process_contagion() -> void:
 		if not is_instance_valid(v) or not v.is_alive: continue
 		if not v.needs.is_sick or not v.needs.is_contagious: continue
 		
-		var my_offset: int = v.get_instance_id() % 300
-		if (frame % 300) == my_offset:
-			var nearby: Array = tracker.get_nearby(v.global_position, 5.0, "villagers")
-			for other in nearby:
-				if other == v: continue
-				if not is_instance_valid(other) or not other.is_alive: continue
-				if other.needs.is_sick: continue
-				other.needs.try_contagion(other.global_position, tracker)
+		# _process_contagion corre cada 60 cuadros: cada enfermo intenta contagiar
+		# una vez cada 5 llamadas (~5 s), repartidos por id para no hacerlo todos juntos.
+		var my_offset: int = v.get_instance_id() % 5
+		if ((frame / 60) % 5) == my_offset:
+			# El enfermo contagia a los sanos cercanos (el C++ recorre los vecinos).
+			v.needs.try_contagion(v.global_position, tracker)
 
 func add_resource(type: String, amount: int) -> void:
 	resources[type] = resources.get(type, 0) + amount

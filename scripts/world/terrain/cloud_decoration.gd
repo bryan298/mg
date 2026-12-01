@@ -2,8 +2,8 @@ extends Node3D
 
 @export_group("Nubes")
 @export_range(8, 50) var cloud_count: int = 22
-@export var cloud_altitude_min: float = 40.0
-@export var cloud_altitude_max: float = 58.0
+@export var cloud_altitude_min: float = 115.0  ## por encima de la cámara más alejada (~88 m)
+@export var cloud_altitude_max: float = 150.0
 @export var cloud_area: float = 300.0
 @export_range(0.5, 8.0) var drift_speed: float = 2.5
 

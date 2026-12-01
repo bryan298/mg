@@ -78,6 +78,11 @@ func initialize() -> void:
 	if gm:
 		current_season = gm.season as Season
 		gm.connect("season_changed", _on_global_season_changed)
+	# Una partida cargada antes de que existieran los parches se aplica ahora.
+	if not _pending_save.is_empty():
+		var pend := _pending_save
+		_pending_save = []
+		deserialize(pend)
 
 func _initialize_patches() -> void:
 	"""Tomar datos del WorldGenerator y agregar calidad + bayas visuales."""
@@ -315,15 +320,25 @@ func serialize() -> Array:
 	"""Guardar bayas actuales de cada parche."""
 	var result: Array = []
 	for p in _patches:
-		result.append({"berries": p["berries"]})
+		result.append({"berries": p["berries"], "quality": p.get("quality", 1)})
 	return result
+
+var _pending_save: Array = []
 
 func deserialize(data: Array) -> void:
 	"""Restaurar bayas desde save y actualizar visuales."""
-	if not _initialized: return
+	# La partida puede cargarse antes de que existan los parches: se guarda y se aplica
+	# al inicializar (antes se descartaba y las matas recolectadas volvían llenas).
+	if not _initialized:
+		_pending_save = data.duplicate(true)
+		return
 	var count: int = mini(data.size(), _patches.size())
 	for i in count:
 		var entry: Dictionary = data[i]
+		# La calidad se guarda: antes se sorteaba de nuevo en cada carga.
+		if entry.has("quality") and QUALITY_MAX_BERRIES.has(int(entry["quality"])):
+			_patches[i]["quality"] = int(entry["quality"])
+			_patches[i]["max_berries"] = QUALITY_MAX_BERRIES[int(entry["quality"])]
 		_patches[i]["berries"] = entry.get("berries", _patches[i]["berries"])
 	_update_all_berry_visuals()
 	if OS.is_debug_build():

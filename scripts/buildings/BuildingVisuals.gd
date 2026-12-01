@@ -8,6 +8,10 @@ const MODEL_STOREHOUSE: String = "res://assets/buildings/storehouse.glb"
 const MODEL_GRANARY: String = "res://assets/buildings/granary.glb"
 const MODEL_FORAGER: String = "res://assets/buildings/forager_hut.glb"
 const MODEL_HUT: String = "res://assets/buildings/hut.glb"
+## Kit de Salmar (tools/blender/salmar_kit.py): misma paleta y escala real en metros.
+const MODEL_SALMAR_HUT: String = "res://assets/buildings/salmar/hut.glb"
+const MODEL_SALMAR_HOUSE: String = "res://assets/buildings/salmar/house.glb"
+const MODEL_SALMAR_STONE_HOUSE: String = "res://assets/buildings/salmar/stone_house.glb"
 const MODEL_MINER_HUT: String = "res://assets/buildings/miner_hut.glb"
 const MODEL_PALISADE: String = "res://assets/buildings/palisade.glb"
 const MODEL_PALISADE_DESTROYED: String = "res://assets/buildings/palisade_destroyed.glb"
@@ -16,22 +20,39 @@ const MODEL_PALISADE_GATE: String = "res://assets/buildings/palisade_gate.glb"
 const MODEL_CAMP_TENT: String = "res://assets/kenney/tent_detailedOpen.glb"
 const MODEL_CAMP_FIRE: String = "res://assets/kenney/campfire_stones.glb"
 
+## Kit de Salmar: si existe assets/buildings/salmar/<tipo>.glb se usa ese modelo
+## (tools/blender/salmar_kit.py). Faro y campamento tienen su propia lógica.
+const SALMAR_DIR: String = "res://assets/buildings/salmar/"
+const SALMAR_SKIP: Array[String] = ["lighthouse", "lighthouse_ruin", "camp"]
+
 static func create_building_visual(btype: String, pos: Vector3, data: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.position = pos
 	root.name = "Building_%s" % btype
+	if not btype in SALMAR_SKIP and ResourceLoader.exists(SALMAR_DIR + btype + ".glb"):
+		_try_load_model(root, SALMAR_DIR + btype + ".glb", 1.0)
+		if root.get_child_count() > 0:
+			_attach_kit_animation(root)
+			_add_building_label(root, btype, data)
+			return root
 	
 	match btype:
 		"hut":
-			_try_load_model(root, MODEL_HUT, 0.75)
+			_try_load_model(root, MODEL_SALMAR_HUT, 1.0)
+			if root.get_child_count() == 0:
+				_try_load_model(root, MODEL_HUT, 0.75)
 			if root.get_child_count() == 0:
 				make_cabin(root, Color(0.65, 0.5, 0.3))
 		"house":
-			_try_load_model(root, MODEL_HOUSE, 0.8)
+			_try_load_model(root, MODEL_SALMAR_HOUSE, 1.0)
+			if root.get_child_count() == 0:
+				_try_load_model(root, MODEL_HOUSE, 0.8)
 			if root.get_child_count() == 0:
 				make_house(root, Color(0.85, 0.7, 0.4))
 		"stone_house":
-			_try_load_model(root, MODEL_HOUSE, 0.9)
+			_try_load_model(root, MODEL_SALMAR_STONE_HOUSE, 1.0)
+			if root.get_child_count() == 0:
+				_try_load_model(root, MODEL_HOUSE, 0.9)
 			if root.get_child_count() == 0:
 				make_house(root, Color(0.75, 0.72, 0.68))
 		"lumberjack":
@@ -89,6 +110,14 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 			make_bakery(root)
 		"tannery":
 			make_tannery(root)
+		"lighthouse":
+			LighthouseVisual.build(root, false)
+		"saltworks":
+			SalmarVisuals.make_saltworks(root)
+		"latrine":
+			SalmarVisuals.make_latrine(root)
+		"herbalist":
+			SalmarVisuals.make_herbalist(root)
 		"dock":
 			make_dock(root)
 		"camp":
@@ -109,6 +138,19 @@ static func create_building_visual(btype: String, pos: Vector3, data: Dictionary
 	
 	return root
 
+
+## Etiqueta de los modelos del kit (más altos que los procedurales).
+static func _add_building_label(root: Node3D, btype: String, data: Dictionary) -> void:
+	var lbl := Label3D.new()
+	lbl.text = "%s %s" % [data.get("icon", "🏠"), data.get("name", btype)]
+	lbl.position.y = 7.0
+	lbl.font_size = 22
+	lbl.pixel_size = 0.004
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.modulate = Color(1, 1, 1, 0.8)
+	lbl.name = "Label"
+	root.add_child(lbl)
 
 static func make_dock(parent: Node3D) -> void:
 	## Muelle medieval procedural:
@@ -346,6 +388,17 @@ static func _create_smoke_scale_curve() -> CurveTexture:
 	return tex
 
 static var _model_cache: Dictionary = {}
+
+## Piezas animadas del kit: el script de Blender las deja como nodos propios
+## con el pivote en su eje (hoy, las aspas del molino).
+static func _attach_kit_animation(root: Node3D) -> void:
+	var aspas := root.find_child("Aspas", true, false) as Node3D
+	if aspas:
+		var spin = load("res://scripts/buildings/SpinningPart.gd").new()
+		spin.name = "GiroAspas"
+		spin.target = aspas
+		spin.axis = Vector3.FORWARD
+		root.add_child(spin)
 
 static func _try_load_model(parent: Node3D, model_path: String, model_scale: float = 1.0) -> void:
 	"""Intentar cargar modelo 3D desde .glb (con caché)."""
@@ -797,15 +850,12 @@ static func set_transparency(node: Node3D, alpha: float) -> void:
 	_set_transparency_recursive(node, alpha)
 
 static func _set_transparency_recursive(node: Node, alpha: float) -> void:
-	if node is MeshInstance3D:
-		var mat: StandardMaterial3D = node.material_override
-		if mat:
-			if alpha >= 0.99:
-				mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-				mat.albedo_color.a = 1.0
-			else:
-				mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				mat.albedo_color.a = alpha
+	# Se usa la transparencia de la INSTANCIA (GeometryInstance3D.transparency), no la
+	# del material: los materiales están cacheados y compartidos entre edificios, y
+	# cambiarles el alfa dejaba translúcidos los techos de todos los edificios
+	# terminados. Además así funciona con los modelos .glb, que no tienen override.
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).transparency = clampf(1.0 - alpha, 0.0, 1.0) if alpha < 0.99 else 0.0
 	for child in node.get_children():
 		_set_transparency_recursive(child, alpha)
 
@@ -1381,6 +1431,23 @@ static func make_tannery(parent: Node3D) -> void:
 	tub.material_override = t_mat
 	parent.add_child(tub)
 
+## La carpa del modelo Kenney es rosa: se recolorea como lona de vela cruda,
+## que es lo que se rescató del barco. Solo cambia las superficies rojizas.
+static func _recolor_canvas(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node
+		for i in mi.mesh.get_surface_count() if mi.mesh else 0:
+			var m: Material = mi.get_active_material(i)
+			if m is StandardMaterial3D:
+				var c: Color = (m as StandardMaterial3D).albedo_color
+				if c.r > c.g * 1.25 and c.r > c.b * 1.25:
+					var canvas := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
+					canvas.albedo_color = Color(0.80, 0.74, 0.62)
+					canvas.roughness = 0.95
+					mi.set_surface_override_material(i, canvas)
+	for ch in node.get_children():
+		_recolor_canvas(ch)
+
 static func _make_camp_visual(parent: Node3D) -> void:
 	"""Campamento inicial: tienda Kenney + fogata Kenney + partículas de fuego."""
 	# Tienda (escalada grande para que se vea como campamento principal)
@@ -1391,6 +1458,7 @@ static func _make_camp_visual(parent: Node3D) -> void:
 	if tent:
 		tent.position = Vector3(-3.0, 0, 0)
 		tent.rotation.y = PI * 0.25
+		_recolor_canvas(tent)
 	
 	# Fogata
 	var fire_container := Node3D.new()

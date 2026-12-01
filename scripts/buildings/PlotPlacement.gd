@@ -191,6 +191,14 @@ func _confirm_plot() -> void:
 	house_pos += perp * 1.5
 	if _world: house_pos.y = _world.get_height(house_pos.x, house_pos.z)
 	
+	var motivo: String = PlacementRules.validate_plot(get_tree(), _world, _bm, corners, house_pos)
+	if motivo != "":
+		var gm_plot = get_node_or_null("/root/GameManager3D")
+		if gm_plot:
+			gm_plot.game_notification.emit("⛔ " + motivo, "warning")
+		cancel()
+		return
+
 	var cost: Dictionary = _calc_cost(corners)
 	var perim: float = _perimeter(corners)
 	

@@ -15,9 +15,9 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="Medieval Village 3D"
-config/description="Medieval village simulation in 3D — Manor Lords inspired"
+config/description="Salmar: Los Faros de la Bruma — city-builder de supervivencia en un archipiélago que se hunde (inspirado en Manor Lords y Farthest Frontier). El nombre interno se conserva para no mover la carpeta de partidas (user://)."
 run/main_scene="res://scenes/MainMenu.tscn"
-config/features=PackedStringArray("4.6")
+config/features=PackedStringArray("4.7")
 
 [autoload]
 
@@ -84,6 +84,8 @@ select={
 3d/warnings/navmesh_cell_size_mismatch=false
 
 [rendering]
+
+mesh_lod/lod_change/threshold_pixels=2.0
 
 anti_aliasing/quality/msaa_3d=2
 environment/defaults/default_clear_color=Color(0.15, 0.2, 0.25, 1)

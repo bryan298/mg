@@ -3,7 +3,7 @@ class_name BuildingData3D
 const CATALOG: Dictionary = {
 	"camp": {
 		"name": "Campamento", "icon": "⛺", "cost": {},
-		"provides": {}, "storage": {"wood": 40, "stone": 40, "food": 40},
+		"provides": {}, "storage": {"wood": 80, "stone": 80, "food": 60},
 		"color": Color(0.6, 0.4, 0.2), "workers": 0,
 	},
 	"hut": {
@@ -40,7 +40,7 @@ const CATALOG: Dictionary = {
 	},
 	"storehouse": {
 		"name": "Almacén", "icon": "🏪", "cost": {"wood": 18, "stone": 8},
-		"provides": {"storage": 100}, "storage": {"wood": 1500, "stone": 1500, "charcoal": 500, "planks": 800, "iron_ore": 300, "gold_ore": 100, "iron_ingot": 200, "gold_ingot": 50, "tools": 200, "hide": 200, "leather": 200},
+		"provides": {"storage": 100}, "storage": {"wood": 1500, "stone": 1500, "charcoal": 500, "planks": 800, "iron_ore": 300, "gold_ore": 100, "iron_ingot": 200, "gold_ingot": 50, "tools": 200, "hide": 200, "leather": 200, "gold": 2000, "salt": 400, "sal_de_luz": 20, "salt_steel": 60, "herbs": 100, "whale_oil": 60},
 		"color": Color(0.7, 0.5, 0.3), "workers": 0, "max_count": 2,
 	},
 	"granary": {
@@ -171,6 +171,44 @@ const CATALOG: Dictionary = {
 		"input": {"hide": 2}, "output": {"leather": 1}, "craft_time": 12.0,
 		"deliver_threshold": 4,
 		"supply": {"hide": 8},
+	},
+	## Salmar (higiene, inspirado en Farthest Frontier): una letrina a menos de
+	## 30 m de cada casa evita la disentería (HygieneSystem).
+	"latrine": {
+		"name": "Letrina", "icon": "🚽", "cost": {"wood": 8},
+		"provides": {"sanitation_radius": 30}, "storage": {},
+		"color": Color(0.5, 0.38, 0.25), "workers": 0, "max_count": 20,
+	},
+	## Salmar: la curandera prepara hierbas con bayas; cada enfermo gasta 1 por día
+	## y se cura más rápido (SettlementSystem).
+	"herbalist": {
+		"name": "Curandera", "icon": "🌿", "cost": {"wood": 12, "stone": 4},
+		"provides": {}, "storage": {"berries": 10, "herbs": 30},
+		"color": Color(0.35, 0.55, 0.30), "workers": 1, "max_workers": 1, "max_count": 3,
+		"job_type": "herbalist", "skill": "herbalist",
+		"input": {"berries": 1}, "output": {"herbs": 2}, "craft_time": 20.0,
+		"deliver_threshold": 30,
+		"supply": {"berries": 6},
+	},
+	## Salmar: salinas en la costa. El agua de mar se hierve con leña (como en las
+	## salinas de fuego históricas) y a veces deja un cristal de sal-de-luz.
+	"saltworks": {
+		"name": "Salinas", "icon": "🧂", "cost": {"wood": 20, "stone": 6},
+		"provides": {}, "storage": {"wood": 10, "salt": 40, "sal_de_luz": 5},
+		"color": Color(0.92, 0.92, 0.88), "workers": 1, "max_workers": 2, "max_count": 4,
+		"job_type": "salter", "skill": "salter",
+		"input": {"wood": 1}, "output": {"salt": 2}, "craft_time": 25.0,
+		"deliver_threshold": 6,
+		"supply": {"wood": 6},
+		"bonus_output": {"sal_de_luz": 0.05},
+		"is_coastal": true,
+	},
+	## Salmar: no se construye desde la barra. Solo se restaura sobre una ruina
+	## (LighthouseSystem crea la obra). La linterna y el combustible los maneja ese sistema.
+	"lighthouse": {
+		"name": "Faro", "icon": "🗼", "cost": {"wood": 60, "stone": 120},
+		"provides": {}, "storage": {"charcoal": 60},
+		"color": Color(0.62, 0.60, 0.55), "workers": 0, "max_count": 7,
 	},
 	"dock": {
 		"name": "Muelle / Astillero", "icon": "⚓",

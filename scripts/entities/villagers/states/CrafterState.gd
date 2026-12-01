@@ -151,8 +151,20 @@ func enter() -> void:
 
 	_log_critical("ENTER → fase inicial: %s" % get_state_name())
 
+## Insumos que se consumieron al empezar el crafteo en curso. Si el artesano es
+## interrumpido (sed, hambre, lobo, agenda) se devuelven al edificio en exit():
+## antes se perdían y al volver los consumía de nuevo.
+var _consumed: Dictionary = {}
+
 func exit() -> void:
 	_log_critical("EXIT — fase:%s | inv:%s | bld:%s" % [get_state_name(), _inv_str(), _building_stored_str()])
+	if phase == Phase.CRAFTING and not _consumed.is_empty():
+		var b = villager.workplace_ref
+		if b != null and b.active:
+			for t in _consumed:
+				b.stored[t] = b.stored.get(t, 0) + int(_consumed[t])
+			_log_critical("↩️ crafteo interrumpido — devolvió insumos %s" % str(_consumed))
+		_consumed = {}
 	_unreserve_supply()
 	_disconnect_resource_signal()
 	_target_source = null
@@ -476,6 +488,7 @@ func _phase_craft(delta: float) -> VillagerState:
 		return null
 
 	# ── Producción ──────────────────────────────────────────────────────
+	_consumed = {}
 	var out_type: String = _output.get("type", "")
 	var out_amount: int = _output.get("amount", 1)
 	var building = villager.workplace_ref
@@ -487,6 +500,14 @@ func _phase_craft(delta: float) -> VillagerState:
 		building.stored[out_type] = new_total
 
 		var actually_produced: int = new_total - before
+		var bonus: Dictionary = building.data.get("bonus_output", {})
+		for extra in bonus:
+			if randf() < float(bonus[extra]):
+				var cap_extra: int = building.data.get("storage", {}).get(extra, 9999)
+				var had: int = building.stored.get(extra, 0)
+				if had < cap_extra:
+					building.stored[extra] = had + 1
+					notify("✨ %s encontró un cristal de %s en %s" % [villager.villager_name, extra.replace("_", " "), building.data.get("name", building.type)], "success")
 		if actually_produced > 0:
 			villager.gain_skill_xp(_skill, 1.0)
 			var gm = villager._gm
@@ -968,12 +989,14 @@ func _unreserve_supply() -> void:
 func _consume_inputs() -> void:
 	var building = villager.workplace_ref
 	if building == null: return
+	_consumed = {}
 	var log_parts: Array = []
 	for inp: Dictionary in _inputs:
 		var t: String = inp.get("type", "")
 		var a: int = inp.get("amount", 1)
 		var before: int = building.stored.get(t, 0)
 		building.stored[t] = maxi(before - a, 0)
+		_consumed[t] = _consumed.get(t, 0) + (before - building.stored[t])
 		log_parts.append("%d×%s (era:%d)" % [a, t, before])
 	_log_critical("🔥 _consume_inputs — consumió: %s" % ", ".join(log_parts))
 

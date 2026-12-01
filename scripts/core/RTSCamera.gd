@@ -19,6 +19,13 @@ var _cam_margin:   float      = 30.0     ## metros de margen en los bordes del m
 var _world:        Node       = null
 const TERRAIN_CLEARANCE: float = 3.0
 
+## Ángulo de la cámara según el zoom (estilo Manor Lords): de cerca baja casi a la
+## altura de los ojos y se ve el horizonte; de lejos sube para leer el mapa.
+## Antes era fijo en 50° y la escena se veía como un plano visto desde arriba.
+const PITCH_NEAR_DEG: float = 16.0
+const PITCH_FAR_DEG: float = 58.0
+const PITCH_CURVE: float = 1.6            ## >1: el ángulo se mantiene bajo más tiempo al alejarse
+
 func _ready() -> void:
 	if camera:
 		_zoom_target = camera.position.z
@@ -77,6 +84,10 @@ func _process(delta: float) -> void:
 
 	if camera:
 		camera.position.z = lerp(camera.position.z, _zoom_target, 6.0 * real_delta)
+		var zt: float = clampf((camera.position.z - min_zoom) / (max_zoom - min_zoom), 0.0, 1.0)
+		var pitch: float = lerpf(PITCH_NEAR_DEG, PITCH_FAR_DEG, pow(zt, PITCH_CURVE))
+		if gimbal:
+			gimbal.rotation.x = -deg_to_rad(pitch)
 
 	# ── Clamp rectangular: cubre todo el mapa incluyendo cayos ──────
 	# Antes: clamp circular radio=170m (solo cubría la isla principal)

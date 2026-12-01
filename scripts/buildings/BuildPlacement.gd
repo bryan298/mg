@@ -26,6 +26,25 @@ var _mat_valid: StandardMaterial3D
 var _mat_invalid: StandardMaterial3D
 
 const MIN_DIST_BUILDINGS: float = 4.0
+## Radio de huella por tipo (de las medidas de los modelos del kit). Dos edificios no
+## se pisan si la distancia entre centros supera la suma de sus radios. Antes era 4 m
+## fijos entre centros: dos cuarteles de 8 m se encimaban y una letrina no entraba
+## junto a una casa.
+const FOOTPRINT: Dictionary = {
+	"hut": 2.6, "house": 3.0, "stone_house": 3.2, "storehouse": 3.8, "granary": 3.3,
+	"well": 1.4, "lumberjack": 3.3, "smokehouse": 3.0, "blacksmith": 3.4, "miner_hut": 4.0,
+	"forager": 3.0, "hunter_hut": 3.2, "tannery": 3.4, "mill": 2.8, "bakery": 3.8,
+	"charcoal_kiln": 3.4, "smelter": 3.6, "sawmill": 4.2, "saltworks": 4.0, "latrine": 1.0,
+	"herbalist": 3.5, "barracks": 4.8, "watchtower": 1.8, "dock": 2.0, "farm": 3.2,
+	"lighthouse": 4.0, "camp": 4.0, "palisade": 1.2, "palisade_post": 0.6, "palisade_gate": 1.3,
+}
+
+static func footprint(btype: String) -> float:
+	return float(FOOTPRINT.get(btype, 3.0))
+
+## Distancia mínima entre dos edificios: la suma de sus huellas, con 0,4 m de holgura.
+static func min_distance(a: String, b: String) -> float:
+	return maxf(footprint(a) + footprint(b) - 0.4, 1.0)
 const MIN_DIST_WATER: float = 3.0
 const MAX_SLOPE: float = 3.0
 # MAX_BUILD_DIST eliminado — se puede construir en toda la isla
@@ -191,9 +210,30 @@ func _validate_position(pos: Vector3) -> bool:
 	if _world.has_method("is_water_at") and _world.is_water_at(pos.x, pos.z):
 		return false
 	
-	for offset in [Vector3(2,0,0), Vector3(-2,0,0), Vector3(0,0,2), Vector3(0,0,-2)]:
-		var check: Vector3 = pos + offset
-		if _world.has_method("is_water_at") and _world.is_water_at(check.x, check.z):
+	var is_coastal: bool = BuildingData3D.CATALOG.get(current_type, {}).get("is_coastal", false)
+	var tide = get_tree().get_first_node_in_group("tide_system")
+	if is_coastal:
+		# El muelle va EN la costa: exige agua a menos de 6 m (antes se prohibía
+		# cualquier agua a 2 m y el muelle no se podía construir en ningún lado).
+		var near_water := false
+		for i in range(8):
+			var ang: float = TAU * i / 8.0
+			for r in [3.0, 6.0]:
+				var cx: float = pos.x + cos(ang) * r
+				var cz: float = pos.z + sin(ang) * r
+				if _world.is_water_at(cx, cz):
+					near_water = true
+					break
+			if near_water: break
+		if not near_water:
+			return false
+	else:
+		for offset in [Vector3(2,0,0), Vector3(-2,0,0), Vector3(0,0,2), Vector3(0,0,-2)]:
+			var check: Vector3 = pos + offset
+			if _world.has_method("is_water_at") and _world.is_water_at(check.x, check.z):
+				return false
+		# Marea: nada que no sea costero se construye donde llega la pleamar.
+		if tide and not tide.is_buildable_height(pos.x, pos.z):
 			return false
 	
 	var h_center: float = _world.get_height(pos.x, pos.z)
@@ -211,7 +251,7 @@ func _validate_position(pos: Vector3) -> bool:
 			if b.type == "road": continue
 			var d: float = Vector2(pos.x, pos.z).distance_to(
 				Vector2(b.position.x, b.position.z))
-			var min_d: float = MIN_DIST_BUILDINGS
+			var min_d: float = min_distance(current_type, b.type)
 			if is_gate and b.data.get("is_wall", false):
 				min_d = 1.0
 			elif b.type == "palisade_gate" and current_type in ["palisade", "palisade_post"]:
@@ -221,7 +261,7 @@ func _validate_position(pos: Vector3) -> bool:
 		for site in _bm.construction_sites:
 			var d: float = Vector2(pos.x, pos.z).distance_to(
 				Vector2(site.position.x, site.position.z))
-			if d < MIN_DIST_BUILDINGS:
+			if d < min_distance(current_type, site.type):
 				return false
 	
 	if _road_placer and _is_position_on_road(pos):

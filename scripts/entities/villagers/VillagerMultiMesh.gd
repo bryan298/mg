@@ -5,12 +5,14 @@ var _mm_female: MultiMeshInstance3D
 var _mesh_male: Mesh = null
 var _mesh_female: Mesh = null
 
-const VILLAGER_SCALE: float = 0.5
+const VILLAGER_SCALE: float = Villager3D.MODEL_SCALE
 const MAX_INSTANCES: int = 500
 
 func _ready() -> void:
-	_mesh_male = _extract_mesh("res://assets/characters/medieval_villager.glb")
-	_mesh_female = _extract_mesh("res://assets/characters/medieval_villager_female.glb")
+	# Mallas estáticas en Idle (tools/blender/aldeano_estatico.py): la del rig es la pose
+	# de reposo, casi arrodillada, y de lejos los aldeanos parecían agachados.
+	_mesh_male = _extract_mesh("res://assets/characters/aldeano_estatico.glb")
+	_mesh_female = _extract_mesh("res://assets/characters/aldeana_estatica.glb")
 	
 	_mm_male = _create_mm_instance(_mesh_male, "MMI_Male")
 	_mm_female = _create_mm_instance(_mesh_female, "MMI_Female")
@@ -86,7 +88,7 @@ func _update_mm(mmi: MultiMeshInstance3D, vlist: Array) -> void:
 		t = t.scaled(Vector3.ONE * VILLAGER_SCALE)
 		var dir_flat := Vector3(v.velocity.x, 0, v.velocity.z)
 		if dir_flat.length_squared() > 0.01:
-			t.basis = Basis.looking_at(dir_flat.normalized(), Vector3.UP).scaled(Vector3.ONE * VILLAGER_SCALE)
+			t.basis = Basis.looking_at(dir_flat.normalized(), Vector3.UP, true).scaled(Vector3.ONE * VILLAGER_SCALE)   # el modelo mira a +Z: sin use_model_front caminaban de espaldas
 		else:
 			var rot_y: float = v.rotation.y if is_finite(v.rotation.y) else 0.0
 			t.basis = Basis(Vector3.UP, rot_y).scaled(Vector3.ONE * VILLAGER_SCALE)

@@ -5,6 +5,23 @@ var _env: WorldEnvironment = null
 var _gm: Node = null
 var _sky_mat: ProceduralSkyMaterial = null
 
+## ── Modificadores de luz ─────────────────────────────────────────────
+## Este nodo es el ÚNICO que escribe la luz del entorno. El clima y la estación
+## ya no escriben el Environment directo (se pisaban cada 4 cuadros): dejan acá
+## multiplicadores y tintes, y se aplican sobre el ciclo día/noche.
+var weather_ambient_mult: float = 1.0
+var weather_ambient_tint: Color = Color.WHITE
+var weather_ambient_tint_weight: float = 0.0
+var weather_fog_tint: Color = Color.WHITE
+var weather_fog_tint_weight: float = 0.0
+var season_sun_tint: Color = Color.WHITE
+var season_sun_mult: float = 1.0
+var season_ambient_tint: Color = Color.WHITE
+var season_ambient_tint_weight: float = 0.0
+var season_fog_tint: Color = Color.WHITE
+var season_fog_tint_weight: float = 0.0
+var season_vfog_density: float = -1.0       ## < 0: sin cambio
+
 const DAWN: float = 5.5
 const SUNRISE: float = 7.0
 const NOON: float = 12.0
@@ -15,24 +32,24 @@ const MIDNIGHT: float = 0.0
 
 const SUN_COLORS: Dictionary = {
 	"pre_dawn":  Color(0.30, 0.20, 0.42),
-	"dawn":      Color(1.00, 0.65, 0.35),
-	"morning":   Color(1.00, 0.92, 0.78),
-	"noon":      Color(1.00, 0.97, 0.92),
-	"afternoon": Color(1.00, 0.94, 0.82),
-	"sunset":    Color(1.00, 0.78, 0.55),
+	"dawn":      Color(1.00, 0.62, 0.36),
+	"morning":   Color(1.00, 0.88, 0.70),
+	"noon":      Color(1.00, 0.95, 0.86),
+	"afternoon": Color(1.00, 0.88, 0.70),
+	"sunset":    Color(1.00, 0.66, 0.40),
 	"dusk":      Color(0.45, 0.30, 0.48),
 	"night":     Color(0.20, 0.25, 0.45),
 }
 
 const SUN_ENERGY: Dictionary = {
-	"pre_dawn":  0.08,
-	"dawn":      1.2,
-	"morning":   2.2,
-	"noon":      2.8,
-	"afternoon": 2.2,
-	"sunset":    1.0,
+	"pre_dawn":  0.45,   ## sigue la luna: con 0,08 la madrugada se oscurecía de golpe
+	"dawn":      1.3,
+	"morning":   2.6,
+	"noon":      3.1,
+	"afternoon": 2.7,
+	"sunset":    1.6,
 	"dusk":      0.4,
-	"night":     0.15,
+	"night":     0.85,   ## luna: la noche se lee, azulada
 }
 
 const SKY_TOP: Dictionary = {
@@ -84,22 +101,22 @@ const GROUND_BOTTOM: Dictionary = {
 }
 
 const AMBIENT_COLORS: Dictionary = {
-	"pre_dawn":  Color(0.18, 0.16, 0.28),
-	"dawn":      Color(0.55, 0.45, 0.38),
-	"day":       Color(0.80, 0.78, 0.70),
-	"afternoon": Color(0.78, 0.72, 0.62),
-	"sunset":    Color(0.72, 0.65, 0.55),
-	"dusk":      Color(0.28, 0.25, 0.38),
-	"night":     Color(0.22, 0.25, 0.40),
+	"pre_dawn":  Color(0.20, 0.20, 0.34),
+	"dawn":      Color(0.52, 0.50, 0.58),
+	"day":       Color(0.60, 0.68, 0.82),
+	"afternoon": Color(0.62, 0.66, 0.78),
+	"sunset":    Color(0.58, 0.52, 0.62),
+	"dusk":      Color(0.26, 0.25, 0.40),
+	"night":     Color(0.20, 0.24, 0.40),
 }
 const AMBIENT_ENERGY: Dictionary = {
-	"pre_dawn":  0.20,
-	"dawn":      0.60,
-	"day":       1.20,
-	"afternoon": 1.10,
-	"sunset":    0.75,
-	"dusk":      0.40,
-	"night":     0.45,
+	"pre_dawn":  0.45,
+	"dawn":      0.38,
+	"day":       0.55,
+	"afternoon": 0.52,
+	"sunset":    0.40,
+	"dusk":      0.34,
+	"night":     0.70,
 }
 
 const FOG_COLORS: Dictionary = {
@@ -177,23 +194,23 @@ const SUN_DISK_ENERGY: Dictionary = {
 }
 
 const TONEMAP_EXPOSURE: Dictionary = {
-	"pre_dawn":  0.85,
-	"dawn":      0.92,
-	"day":       0.95,
-	"afternoon": 0.95,
-	"sunset":    0.92,
-	"dusk":      0.88,
-	"night":     0.88,
+	"pre_dawn":  0.90,
+	"dawn":      1.00,
+	"day":       1.00,
+	"afternoon": 1.00,
+	"sunset":    1.02,
+	"dusk":      1.0,
+	"night":     1.2,
 }
 
 const SATURATION: Dictionary = {
-	"pre_dawn":  0.92,
-	"dawn":      1.12,
-	"day":       1.08,
-	"afternoon": 1.10,
-	"sunset":    1.10,
-	"dusk":      1.02,
-	"night":     0.95,
+	"pre_dawn":  0.88,
+	"dawn":      1.02,
+	"day":       0.94,
+	"afternoon": 0.96,
+	"sunset":    1.04,
+	"dusk":      0.95,
+	"night":     0.90,
 }
 
 func _ready() -> void:
@@ -293,12 +310,20 @@ func _update_cycle(h: float) -> void:
 		get_tree().call_group("group_fires", "extinguish")
 
 	if _sun:
-		_sun.light_color = _lerp_color_from_dict(SUN_COLORS, from_key, to_key, st)
-		_sun.light_energy = _lerp_float_from_dict(SUN_ENERGY, from_key, to_key, st)
+		_sun.light_color = _lerp_color_from_dict(SUN_COLORS, from_key, to_key, st) * season_sun_tint
+		_sun.light_energy = _lerp_float_from_dict(SUN_ENERGY, from_key, to_key, st) * season_sun_mult * lerpf(1.0, weather_ambient_mult, 0.6)
 
+		# Con el sol bajo el horizonte esta luz es la LUNA: alta y del otro lado. Antes
+		# seguía al sol por debajo del horizonte, iluminaba desde abajo y la noche
+		# quedaba negra aunque la "luna" tuviera energía.
+		var light_angle: float = sun_angle
+		var light_y: float = sun_y_rotation
+		if sun_angle < 0.0:
+			light_angle = 38.0
+			light_y = sun_y_rotation + 160.0
 		var sun_rot: Vector3 = _sun.rotation_degrees
-		sun_rot.x = -sun_angle
-		sun_rot.y = sun_y_rotation
+		sun_rot.x = -light_angle
+		sun_rot.y = light_y
 		_sun.rotation_degrees = sun_rot
 
 		var energy_ratio: float = clampf(_sun.light_energy / 2.5, 0.0, 1.0)
@@ -317,12 +342,21 @@ func _update_cycle(h: float) -> void:
 	if _env and _env.environment:
 		var env: Environment = _env.environment
 
-		env.ambient_light_color = _lerp_ambient_color(from_key, to_key, st)
-		env.ambient_light_energy = _lerp_ambient_energy(from_key, to_key, st)
+		var amb_col: Color = _lerp_ambient_color(from_key, to_key, st)
+		amb_col = amb_col.lerp(amb_col * season_ambient_tint, season_ambient_tint_weight)
+		amb_col = amb_col.lerp(weather_ambient_tint, weather_ambient_tint_weight)
+		env.ambient_light_color = amb_col
+		env.ambient_light_energy = _lerp_ambient_energy(from_key, to_key, st) * weather_ambient_mult
 
-		env.fog_light_color = _lerp_color_from_dict(FOG_COLORS, from_key, to_key, st)
+		var fog_col: Color = _lerp_color_from_dict(FOG_COLORS, from_key, to_key, st)
+		fog_col = fog_col.lerp(season_fog_tint, season_fog_tint_weight)
+		fog_col = fog_col.lerp(weather_fog_tint, weather_fog_tint_weight)
+		env.fog_light_color = fog_col
 
-		env.volumetric_fog_density = _lerp_float_from_dict(VFOG_DENSITY, from_key, to_key, st)
+		var vfog: float = _lerp_float_from_dict(VFOG_DENSITY, from_key, to_key, st)
+		if season_vfog_density >= 0.0:
+			vfog = lerpf(vfog, season_vfog_density, 0.5)
+		env.volumetric_fog_density = vfog
 		env.volumetric_fog_anisotropy = _lerp_float_from_dict(VFOG_ANISOTROPY, from_key, to_key, st)
 		env.volumetric_fog_albedo = _lerp_color_from_dict(VFOG_ALBEDO, from_key, to_key, st)
 
@@ -465,11 +499,16 @@ func _update_ocean(sun_angle_deg: float, sun_y_rot_deg: float,
 		mat.set_shader_parameter("horizon_color", _sky_mat.sky_horizon_color)
 
 	# ── Marea semidiurna (2 ciclos por día) ──
-	var tide_phase: float = hour / TIDE_PERIOD_HOURS * TAU
-	var tide_offset: float = sin(tide_phase) * TIDE_AMPLITUDE
-	var world = get_tree().get_first_node_in_group("world")
-	if world and "sea_level" in world:
-		ocean.position.y = world.sea_level + 0.05 + tide_offset
+	# La marea la calcula TideSystem (lógica y visual usan el mismo nivel).
+	var tide = get_tree().get_first_node_in_group("tide_system")
+	if tide:
+		ocean.position.y = tide.get_level() + 0.05
+	else:
+		var tide_phase: float = hour / TIDE_PERIOD_HOURS * TAU
+		var tide_offset: float = sin(tide_phase) * TIDE_AMPLITUDE
+		var world = get_tree().get_first_node_in_group("world")
+		if world and "sea_level" in world:
+			ocean.position.y = world.sea_level + 0.05 + tide_offset
 
 var _ocean_cache: MeshInstance3D = null
 

@@ -36,6 +36,8 @@ signal clicked(boat_node: Boat3D)
 func _ready() -> void:
 	_physics = BoatPhysics.new(self)
 	_build_mesh()
+	if is_instance_valid(boat) and boat.enemy:
+		_paint_enemy(self)
 	_build_selection_circle()
 	_build_wake_particles()
 	add_to_group("boats")
@@ -130,9 +132,11 @@ func _build_procedural_mesh() -> void:
 func _build_selection_circle() -> void:
 	_selection_circle = MeshInstance3D.new()
 	var torus := TorusMesh.new()
-	torus.inner_radius = 2.8
-	torus.outer_radius = 3.0
-	torus.ring_sections = 24
+	# Del tamaño del barco (tools/blender/salmar_barcos.py: coca de 11 m y de guerra de 15 m)
+	var rad: float = 8.5 if is_instance_valid(boat) and boat.boat_type == "warship" else 6.5
+	torus.inner_radius = rad - 0.25
+	torus.outer_radius = rad
+	torus.ring_segments = 24   # en Godot 4 es ring_segments: con ring_sections fallaba al crear cada barco
 	torus.rings = 8
 	_selection_circle.mesh = torus
 
@@ -216,3 +220,29 @@ func _tick_sinking(delta: float) -> void:
 func _update_selection_visual() -> void:
 	if is_instance_valid(_selection_circle):
 		_selection_circle.visible = is_selected
+
+## Velas negras: un barco de incursión se reconoce de lejos. Oscurece todo lo claro
+## (velas, cuerdas) y deja el casco algo más negro.
+func _paint_enemy(n: Node) -> void:
+	if n is MeshInstance3D:
+		var mi: MeshInstance3D = n
+		if mi.material_override is StandardMaterial3D:
+			# Barco provisorio (sin modelo): todo es material_override
+			var om := (mi.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+			om.albedo_color = Color(0.08, 0.07, 0.07) if om.albedo_color.v > 0.55 else om.albedo_color.darkened(0.45)
+			mi.material_override = om
+		elif mi.mesh:
+			for i in mi.mesh.get_surface_count():
+				var m := mi.get_active_material(i) as StandardMaterial3D
+				if m == null: continue
+				var dm := m.duplicate() as StandardMaterial3D
+				var nm := m.resource_name
+				if nm.begins_with("Vela"):
+					dm.albedo_color = Color(0.07, 0.06, 0.06)          # velas negras
+				elif nm.begins_with("Estandarte"):
+					dm.albedo_color = Color(0.45, 0.06, 0.05)          # estandarte rojo sangre
+				else:
+					dm.albedo_color = dm.albedo_color.darkened(0.35)
+				mi.set_surface_override_material(i, dm)
+	for ch in n.get_children():
+		_paint_enemy(ch)

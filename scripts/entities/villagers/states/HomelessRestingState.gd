@@ -43,13 +43,19 @@ func enter() -> void:
 	_entry_thirst = villager.needs.thirst
 	var gm = villager._gm
 	_entry_time = gm.hour if gm else 0.0
+	# Un solo aviso por noche para toda la aldea (antes, uno por aldeano: 8 seguidos).
 	var current_day: int = gm.day if gm else -1
-	var last_notified_day: int = villager.get_meta("homeless_notif_day", -1)
-	if current_day != last_notified_day:
-		villager.set_meta("homeless_notif_day", current_day)
-		if gm and gm.has_signal("game_notification"):
+	if gm and int(gm.get_meta("homeless_notif_day", -1)) != current_day:
+		gm.set_meta("homeless_notif_day", current_day)
+		var sin_casa := 0
+		var vm = villager._vm
+		if vm and "villagers" in vm:
+			for other in vm.villagers:
+				if is_instance_valid(other) and other.is_alive and other.home_ref == null:
+					sin_casa += 1
+		if gm.has_signal("game_notification"):
 			gm.game_notification.emit(
-				"🏚️ %s no tiene hogar — ¡necesita una vivienda!" % villager.villager_name,
+				"🏚️ %d aldeanos duermen a la intemperie: construí chozas antes del frío." % maxi(sin_casa, 1),
 				"danger")
 
 func exit() -> void:

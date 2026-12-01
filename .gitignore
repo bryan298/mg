@@ -5,8 +5,8 @@
 # Godot cache & editor data
 .godot/
 
-# Archivos importados (se regeneran automáticamente)
-*.import
+# Los *.import SÍ van al repo: en Godot 4 guardan cómo se importa cada modelo,
+# sonido y textura. Sin ellos, en otra máquina todo se reimporta con valores por defecto.
 *.translation
 
 # Exportaciones
@@ -65,3 +65,15 @@ Desktop.ini
 *.tmp
 *.bak
 *.swp
+
+# ═══════════════════════════════════════════════════════════
+#  GDExtension (C++): restos de compilación
+#  Las bibliotecas de bin/ (.dylib, .dll) sí se suben: el juego corre sin compilar.
+# ═══════════════════════════════════════════════════════════
+.sconsign.dblite
+*.o
+*.os
+*.obj
+bin/*.exp
+bin/*.lib
+bin/~*

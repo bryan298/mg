@@ -5,8 +5,8 @@ extends Node3D
 @export var decoration_seed: int = 0
 
 @export_group("Palmeras")
-@export_range(10, 800) var palm_count: int = 350
-@export var palm_spacing: float = 3.0
+@export_range(10, 800) var palm_count: int = 140
+@export var palm_spacing: float = 6.0
 @export var max_beach_height: float = 4.0
 @export var max_slope: float = 1.2
 
@@ -19,11 +19,16 @@ extends Node3D
 @export_group("Streaming")
 @export var stream_distance: float = 400.0
 
-const PALM_A := "res://assets/kenney/tree_palmTall.glb"
-const PALM_B := "res://assets/kenney/tree_palmDetailedTall.glb"
-const BEACH_ROCK_A := "res://assets/kenney/stone_smallA.glb"
-const BEACH_ROCK_B := "res://assets/kenney/stone_smallB.glb"
-const BEACH_LOG := "res://assets/kenney/log.glb"
+## Pinos costeros (antes palmeras de Kenney, que no van en una costa atlántica con
+## bruma y faros). Los nombres de los MultiMesh siguen diciendo "Palms" por compatibilidad.
+const PALM_A := "res://assets/trees/salmar/pine_small.glb"
+const PALM_B := "res://assets/trees/salmar/pine_medium.glb"
+const COAST_PINE_SCALE := 0.5   ## modelo de 2,8–3,6 m × 2,5–4,5 → pinos de 3,5 a 8 m
+## Piedras propias (las de Kenney eran casi celestes), mismo tamaño.
+const BEACH_ROCK_A := "res://assets/ground/salmar/piedra_chica_a.glb"
+const BEACH_ROCK_B := "res://assets/ground/salmar/piedra_chica_b.glb"
+## Tronco de deriva propio (el log de Kenney era rosado: 0,89/0,51/0,34), mismo tamaño.
+const BEACH_LOG := "res://assets/ground/salmar/tronco_deriva.glb"
 
 var _terrain: Node
 var _rng: RandomNumberGenerator
@@ -362,7 +367,8 @@ func _create_multimesh(group_name: String, mesh: Mesh,
 	for i in range(filtered.size()):
 		var data: Dictionary = filtered[i]
 		var t := Transform3D()
-		t = t.scaled(Vector3(data["scale"], data["scale"], data["scale"]))
+		var sc: float = data["scale"] * (COAST_PINE_SCALE if group_name.contains("Palms") else 1.0)
+		t = t.scaled(Vector3(sc, sc, sc))
 		t = t.rotated(Vector3.UP, data["rot_y"])
 		t.origin = data["pos"]
 		mm.set_instance_transform(i, t)

@@ -5,11 +5,10 @@ enum WolfState {
 	CHASING, ATTACKING, EATING, FLEEING, RETURNING_TO_DEN
 }
 
-const WOLF_MODELS: Dictionary = {
-	"pup": "res://assets/characters/wolf_pup.glb",
-	"normal": "res://assets/characters/wolf_normal.glb",
-	"alpha": "res://assets/characters/wolf_alpha.glb",
-}
+## Hay un solo modelo de lobo en el proyecto (los .glb por edad nunca se agregaron):
+## la edad se distingue por escala.
+const WOLF_MODEL: String = "res://assets/characters/wolf.glb"
+const WOLF_SCALE: Dictionary = {"pup": 0.55, "normal": 0.8, "alpha": 0.95}
 
 var wolf_type: String = "normal"
 
@@ -96,11 +95,11 @@ func _ready() -> void:
 	_update_village_center()
 
 func _build_visual() -> void:
-	var model_path: String = WOLF_MODELS.get(wolf_type, WOLF_MODELS["normal"])
-	var packed = load(model_path)
+	var model_path: String = WOLF_MODEL
+	var packed = load(model_path) if ResourceLoader.exists(model_path) else null
 	if packed:
 		_model = packed.instantiate()
-		_model.scale = Vector3.ONE * 0.8
+		_model.scale = Vector3.ONE * float(WOLF_SCALE.get(wolf_type, 0.8))
 		add_child(_model)
 		_anim_player = _find_anim_player(_model)
 		if _anim_player:
@@ -213,6 +212,7 @@ func _physics_process(delta: float) -> void:
 			velocity.x = -dir_z * spd_h
 			velocity.z = dir_x * spd_h
 	
+	_slide_on_walls(delta)
 	global_position.x += velocity.x * delta
 	global_position.z += velocity.z * delta
 	
@@ -676,3 +676,24 @@ func _is_target_valid() -> bool:
 				if ht in ["hut", "house", "stone_house"]:
 					return false
 	return true
+
+## Empalizadas y puertas cerradas frenan al lobo. Se mueve asignando la posición (no
+## move_and_slide), así que antes las atravesaba. Un rayo hacia donde va, solo contra
+## cuerpos estáticos de la capa 4 (las paredes); si pega, la velocidad se desliza a lo
+## largo de la pared.
+func _slide_on_walls(delta: float) -> void:
+	var motion := Vector3(velocity.x, 0.0, velocity.z) * delta
+	var dist := motion.length()
+	if dist < 0.001 or not is_inside_tree(): return
+	var from := global_position + Vector3(0, 0.6, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, from + motion / dist * (dist + 0.45), 4, [get_rid()])
+	q.collide_with_areas = false
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or not (hit.collider is StaticBody3D): return
+	var n: Vector3 = hit.normal
+	n.y = 0.0
+	if n.length_squared() < 0.0001: return
+	n = n.normalized()
+	var into := velocity.dot(n)
+	if into < 0.0:
+		velocity -= n * into

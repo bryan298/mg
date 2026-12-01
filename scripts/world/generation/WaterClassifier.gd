@@ -191,12 +191,16 @@ func _detect_lakes(heights: PackedFloat32Array, hw: int, gs: int,
 				lake_cells[Vector2i(li % w, li / w)] = true
 
 	# Elevar terreno en micro-lagos eliminados para que no queden hoyos visibles
+	# (Antes la condición era "not visited", pero el BFS marca como visitadas TODAS
+	# las celdas de lago, así que esto nunca corría y los micro-lagos quedaban como
+	# hoyos secos que is_lake_at daba por agua dulce: los aldeanos iban a beber ahí.)
 	for idx in range(w * w):
-		if is_lake_raw[idx] == 1 and not visited[idx]:
-			# Celda era lago pero su cluster fue eliminado — no está en lake_cells
+		if is_lake_raw[idx] == 1:
 			@warning_ignore("integer_division")
 			var cx: int = idx % w
+			@warning_ignore("integer_division")
 			var cz: int = idx / w
+			if lake_cells.has(Vector2i(cx, cz)): continue
 			var cidx: int = cz * hw + cx
 			if cidx >= 0 and cidx < heights.size():
 				if heights[cidx] < sea_level:

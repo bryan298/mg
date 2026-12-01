@@ -17,9 +17,10 @@ extends Node3D
 @export_group("Streaming")
 @export var stream_distance: float = 400.0
 
-const ROCK_A := "res://assets/kenney/stone_smallA.glb"
-const ROCK_B := "res://assets/kenney/stone_smallB.glb"
-const ROCK_C := "res://assets/kenney/stone_largeA.glb"
+## Piedras propias (las de Kenney eran casi celestes: 0,72/0,89/0,91), mismo tamaño.
+const ROCK_A := "res://assets/ground/salmar/piedra_chica_a.glb"
+const ROCK_B := "res://assets/ground/salmar/piedra_chica_b.glb"
+const ROCK_C := "res://assets/ground/salmar/piedra_grande.glb"
 const GRASS_SMALL := "res://assets/kenney/grass.glb"
 const GRASS_LARGE := "res://assets/kenney/grass_leafsLarge.glb"
 const GRASS_LEAFS := "res://assets/kenney/plant_flatTall.glb"
@@ -87,6 +88,11 @@ func _initialize() -> void:
 	_grass_meshes.append(_extract_mesh(GRASS_SMALL))
 	_grass_meshes.append(_extract_mesh(GRASS_LARGE))
 	_grass_meshes.append(_extract_mesh(GRASS_LEAFS))
+
+	# El pasto de Kenney es turquesa (como sus piedras y pinos): se lleva al verde de
+	# la orilla de Salmar. Se duplica el material: el original lo comparten otras escenas.
+	for m in _grass_meshes:
+		if m: _salmar_green(m)
 
 	for m in _rock_meshes:
 		if m == null:
@@ -354,6 +360,18 @@ func _create_multimesh(group_name: String, mesh: Mesh,
 	mmi.multimesh = mm
 	add_child(mmi)
 	return mmi
+
+const SHORE_GREEN := Color(0.30, 0.41, 0.17)
+
+func _salmar_green(mesh: Mesh) -> void:
+	for i in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(i) as StandardMaterial3D
+		if mat == null: continue
+		var c := mat.albedo_color
+		if c.g > c.r and c.b > c.r * 0.9:   # verde azulado o turquesa
+			var nm := mat.duplicate() as StandardMaterial3D
+			nm.albedo_color = SHORE_GREEN.lerp(SHORE_GREEN * 1.25, clampf(c.v - 0.5, 0.0, 1.0))
+			mesh.surface_set_material(i, nm)
 
 func _extract_mesh(scene_path: String) -> Mesh:
 	var packed := load(scene_path) as PackedScene

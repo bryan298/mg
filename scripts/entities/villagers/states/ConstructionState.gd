@@ -279,6 +279,8 @@ func physics_update(delta: float) -> VillagerState:
 				villager._state_time = 0.0
 				if _bm.has_method("add_build_progress"):
 					_bm.add_build_progress(_site, BUILD_PROGRESS_PER_TICK)
+				# El martillo de la obra (se oye desde donde está el constructor)
+				SoundScape.at(villager, "martillo", villager.global_position + Vector3(0, 1.0, 0), -6.0)
 				_clog("🔨 Progreso: %.0f%%" % (_site.build_progress * 100.0))
 				if _site.build_progress >= 0.99:
 					_clog("🏠 ¡Construcción COMPLETADA (100%%)! → IDLE")

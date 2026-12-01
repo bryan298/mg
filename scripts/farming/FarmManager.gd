@@ -64,6 +64,8 @@ func initialize() -> void:
 	var bm = svc.building_manager if svc else get_node_or_null("/root/Main/BuildingManager")
 	if bm:
 		bm.connect("building_placed", _on_building_placed)
+		if bm.has_signal("building_destroyed") and not bm.building_destroyed.is_connected(_on_building_destroyed):
+			bm.building_destroyed.connect(_on_building_destroyed)
 	
 func _process(delta: float) -> void:
 	if farms.is_empty(): return
@@ -81,6 +83,9 @@ func _on_day_changed(_day: int) -> void:
 	var current_season: int = _gm.season
 	
 	var is_raining: bool = false
+	if _ws == null:
+		# El clima se crea después de inicializar las granjas: se busca acá.
+		_ws = get_node_or_null("/root/Main/WeatherSystem")
 	if _ws and _ws.has_method("will_rain_today"):
 		is_raining = _ws.will_rain_today()
 	else:
@@ -268,6 +273,17 @@ func _on_building_placed(building) -> void:
 	if get_farm_for_building(building) >= 0: return
 	
 	create_farm(building)
+
+## Al demoler la granja se retira su campo. La entrada queda (los índices de las
+## demás granjas no se corren) pero sin edificio: nadie la trabaja y no se guarda.
+func _on_building_destroyed(building) -> void:
+	if building == null or building.type != "farm": return
+	var idx := get_farm_for_building(building)
+	if idx < 0: return
+	var farm = farms[idx]
+	if is_instance_valid(farm.node):
+		farm.node.queue_free()
+	farm.building_ref = null
 
 func create_farm(building) -> int:
 	"""Crear una granja nueva asociada a un edificio.
@@ -511,7 +527,11 @@ func get_plot_needing_till(farm_idx: int) -> int:
 	if farm_idx < 0 or farm_idx >= farms.size(): return -1
 	var plots: Array = farms[farm_idx].plots
 	for i in plots.size():
-		if plots[i].state == PlotState.FALLOW and not _is_reserved(farm_idx, i):
+		# Una parcela en barbecho solo se ara cuando ya recuperó fertilidad: si se
+		# araba enseguida, quedaba TILLED con fertilidad baja para siempre (solo el
+		# barbecho la recupera) y nunca se podía volver a sembrar.
+		if plots[i].state == PlotState.FALLOW and plots[i].fertility >= MIN_FERTILITY_TO_PLANT \
+				and not _is_reserved(farm_idx, i):
 			return i
 	return -1
 
@@ -530,6 +550,9 @@ func get_plot_needing_plant(farm_idx: int) -> int:
 		if plots[i].state == PlotState.TILLED:
 			if plots[i].fertility >= MIN_FERTILITY_TO_PLANT and not _is_reserved(farm_idx, i):
 				return i
+			elif plots[i].fertility < MIN_FERTILITY_TO_PLANT and not _is_reserved(farm_idx, i):
+				# Arada pero agotada (partidas viejas): vuelve a barbecho para recuperarse.
+				plots[i].state = PlotState.FALLOW
 	return -1
 
 func get_plot_needing_clear(farm_idx: int) -> int:
@@ -698,6 +721,7 @@ func _get_plot(farm_idx: int, plot_idx: int):
 func serialize() -> Dictionary:
 	var farms_data: Array = []
 	for farm in farms:
+		if farm.building_ref == null: continue   # granja demolida
 		var plots_data: Array = []
 		for p in farm.plots:
 			plots_data.append({
@@ -713,6 +737,9 @@ func serialize() -> Dictionary:
 				"planted_day": p.planted_day,
 				"last_watered_day": p.last_watered_day,
 				"last_crop_category": p.last_crop_category,
+				# Sin esto, cargar borraba el castigo por monocultivo y la sequía acumulada.
+				"monoculture_count": p.monoculture_count,
+				"drought_days": p.drought_days,
 			})
 		farms_data.append({
 			"position": {"x": farm.position.x, "y": farm.position.y, "z": farm.position.z},
@@ -800,6 +827,8 @@ func deserialize(data: Dictionary) -> void:
 			plot.planted_day = pd.get("planted_day", -1)
 			plot.last_watered_day = pd.get("last_watered_day", -1)
 			plot.last_crop_category = pd.get("last_crop_category", "")
+			plot.monoculture_count = int(pd.get("monoculture_count", 0))
+			plot.drought_days = int(pd.get("drought_days", 0))
 			plot.dirty = true
 			
 			if plot.crop_type != "" and plot.state == PlotState.FALLOW:

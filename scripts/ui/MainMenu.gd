@@ -10,8 +10,8 @@ const COLOR_HOVER: Color = Color(1.0, 0.95, 0.75, 1.0)
 const COLOR_VERSION: Color = Color(0.5, 0.48, 0.42, 0.6)
 const COLOR_SUBTITLE: Color = Color(0.65, 0.60, 0.48, 0.7)
 
-const TITLE_SIZE_LINE1: int = 52
-const TITLE_SIZE_LINE2: int = 48
+const TITLE_SIZE_LINE1: int = 64
+const TITLE_SIZE_LINE2: int = 24
 const OPTION_SIZE: int = 22
 const VERSION_SIZE: int = 11
 
@@ -21,24 +21,63 @@ var _load_slots_container: VBoxContainer = null
 var _load_panel: PanelContainer = null
 var _options_panel: PanelContainer = null
 var _main_menu_container: Control = null
+var _scene3d: Node3D = null
+var _fade: ColorRect = null
+var _credits_panel: PanelContainer = null
+
+## Lo que dice Créditos. Solo lo que el juego usa de verdad; se edita acá.
+const CREDITS: Array = [
+	["Salmar: Los Faros de la Bruma", ""],
+	["Motor", "Godot Engine 4 · licencia MIT"],
+	["Tipografía", "Cinzel, de Natanael Gama · SIL Open Font License"],
+	["Modelos, relieve y vestuario", "hechos para el juego con Blender (tools/blender)"],
+	["Sonido", "sintetizado para el juego (tools/audio/salmar_sonidos.py)"],
+	["Algunos detalles del suelo", "Kenney · CC0"],
+	["Pruebas", "GUT (Godot Unit Test) · licencia MIT"],
+]
 
 func _ready() -> void:
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_title("Salmar: Los Faros de la Bruma")
 	_load_font()
 	_build_menu()
+	_fade_in()
+
+## Entra desde negro: el cabo aparece de a poco y el menú detrás.
+func _fade_in() -> void:
+	_fade = ColorRect.new()
+	_fade.color = Color.BLACK
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_fade)
+	var tw := create_tween()
+	tw.tween_property(_fade, "color:a", 0.0, 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(_fade.hide)
+	_main_menu_container.modulate.a = 0.0
+	var tw2 := create_tween()
+	tw2.tween_interval(0.9)
+	tw2.tween_property(_main_menu_container, "modulate:a", 1.0, 1.4).set_trans(Tween.TRANS_SINE)
 
 func _load_font() -> void:
 	if ResourceLoader.exists(FONT_PATH):
 		_font = load(FONT_PATH)
 
 func _build_menu() -> void:
-	var bg_tex := TextureRect.new()
-	bg_tex.anchors_preset = Control.PRESET_FULL_RECT
-	bg_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	bg_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if ResourceLoader.exists(BG_PATH):
-		bg_tex.texture = load(BG_PATH)
-	add_child(bg_tex)
+	# Fondo: el cabo del faro en 3D (MenuFaroScene). La imagen fija queda solo de
+	# respaldo si la escena no se puede crear.
+	var scene_script := load("res://scripts/ui/MenuFaroScene.gd") as GDScript
+	if scene_script:
+		_scene3d = scene_script.new()
+		_scene3d.name = "FondoFaro"
+		add_child(_scene3d)
+	else:
+		var bg_tex := TextureRect.new()
+		bg_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bg_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if ResourceLoader.exists(BG_PATH):
+			bg_tex.texture = load(BG_PATH)
+		add_child(bg_tex)
 
 	var vignette := _create_left_vignette()
 	add_child(vignette)
@@ -63,7 +102,7 @@ func _build_menu() -> void:
 	_main_menu_container.add_child(menu_vbox)
 
 	var title_line1 := Label.new()
-	title_line1.text = "MEDIEVAL"
+	title_line1.text = "SALMAR"
 	title_line1.uppercase = true
 	title_line1.add_theme_font_size_override("font_size", TITLE_SIZE_LINE1)
 	title_line1.add_theme_color_override("font_color", COLOR_TITLE)
@@ -74,7 +113,7 @@ func _build_menu() -> void:
 	menu_vbox.add_child(title_line1)
 
 	var title_line2 := Label.new()
-	title_line2.text = "VILLAGE"
+	title_line2.text = "LOS FAROS DE LA BRUMA"
 	title_line2.uppercase = true
 	title_line2.add_theme_font_size_override("font_size", TITLE_SIZE_LINE2)
 	title_line2.add_theme_color_override("font_color", COLOR_TITLE)
@@ -106,7 +145,7 @@ func _build_menu() -> void:
 	_build_options_panel()
 
 	var ver_lbl := Label.new()
-	ver_lbl.text = "Medieval Village 3D (Versión 0.1.0)"
+	ver_lbl.text = "Salmar: Los Faros de la Bruma (versión 0.2.0)"
 	ver_lbl.add_theme_font_size_override("font_size", VERSION_SIZE)
 	ver_lbl.add_theme_color_override("font_color", COLOR_VERSION)
 	if _font:
@@ -125,12 +164,12 @@ func _build_menu() -> void:
 
 func _create_left_vignette() -> TextureRect:
 	var gradient := Gradient.new()
-	gradient.set_color(0, Color(0.0, 0.0, 0.0, 0.95))
+	# Lo justo para leer el menú: el cabo del fondo tiene que verse entero.
+	gradient.set_color(0, Color(0.0, 0.0, 0.0, 0.78))
 	gradient.set_color(1, Color(0.0, 0.0, 0.0, 0.0))
-	gradient.add_point(0.25, Color(0.0, 0.0, 0.0, 0.92))
-	gradient.add_point(0.40, Color(0.0, 0.0, 0.0, 0.70))
-	gradient.add_point(0.55, Color(0.0, 0.0, 0.0, 0.35))
-	gradient.add_point(0.70, Color(0.0, 0.0, 0.0, 0.10))
+	gradient.add_point(0.20, Color(0.0, 0.0, 0.0, 0.66))
+	gradient.add_point(0.36, Color(0.0, 0.0, 0.0, 0.34))
+	gradient.add_point(0.50, Color(0.0, 0.0, 0.0, 0.08))
 
 	var grad_tex := GradientTexture2D.new()
 	grad_tex.gradient = gradient
@@ -249,6 +288,68 @@ func _build_load_panel() -> void:
 
 	add_child(_load_panel)
 
+func _build_credits_panel() -> void:
+	_credits_panel = PanelContainer.new()
+	_credits_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_credits_panel.custom_minimum_size = Vector2(560, 0)
+	_credits_panel.offset_left = -280
+	_credits_panel.offset_right = 280
+	_credits_panel.offset_top = -200
+	_credits_panel.offset_bottom = 200
+	_credits_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_credits_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.03, 0.03, 0.04, 0.92)
+	style.set_corner_radius_all(4)
+	style.set_border_width_all(1)
+	style.border_color = Color(0.55, 0.45, 0.25, 0.4)
+	style.content_margin_left = 32
+	style.content_margin_right = 32
+	style.content_margin_top = 22
+	style.content_margin_bottom = 18
+	style.shadow_color = Color(0, 0, 0, 0.5)
+	style.shadow_size = 12
+	_credits_panel.add_theme_stylebox_override("panel", style)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 12)
+	_credits_panel.add_child(vbox)
+	var title := Label.new()
+	title.text = "Créditos"
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", COLOR_TITLE)
+	if _font: title.add_theme_font_override("font", _font)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+	_add_separator(vbox)
+	for row in CREDITS:
+		var head := Label.new()
+		head.text = row[0]
+		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		head.add_theme_font_size_override("font_size", 15 if row[1] != "" else 17)
+		head.add_theme_color_override("font_color", Color(0.85, 0.74, 0.48) if row[1] != "" else COLOR_TITLE)
+		if _font: head.add_theme_font_override("font", _font)
+		vbox.add_child(head)
+		if row[1] != "":
+			var body := Label.new()
+			body.text = row[1]
+			body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			body.add_theme_font_size_override("font_size", 13)
+			body.add_theme_color_override("font_color", COLOR_OPTION)
+			vbox.add_child(body)
+	_add_separator(vbox)
+	var back_btn := Button.new()
+	back_btn.text = "← Volver"
+	back_btn.flat = true
+	back_btn.add_theme_font_size_override("font_size", 14)
+	back_btn.add_theme_color_override("font_color", COLOR_OPTION)
+	back_btn.add_theme_color_override("font_hover_color", COLOR_HOVER)
+	if _font: back_btn.add_theme_font_override("font", _font)
+	back_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	back_btn.pressed.connect(func(): _credits_panel.visible = false)
+	vbox.add_child(back_btn)
+	add_child(_credits_panel)
+
 func _build_options_panel() -> void:
 	_options_panel = PanelContainer.new()
 	_options_panel.visible = false
@@ -293,9 +394,15 @@ func _build_options_panel() -> void:
 
 	_add_separator(vbox)
 
-	_add_option_slider(vbox, "Volumen", 0.0, 1.0, 0.05, 0.8, func(val: float):
-		AudioServer.set_bus_volume_db(0, linear_to_db(val))
-	)
+	# Volumen por bus, guardado en GraphicsConfig (antes no se recordaba).
+	var audio_cfg = get_node_or_null("/root/GraphicsConfig")
+	for pair in [["Volumen general", "Master"], ["Ambiente", "Ambiente"], ["Efectos", "Efectos"]]:
+		var bus_name: String = pair[1]
+		var start: float = audio_cfg.get_volume(bus_name) if audio_cfg else 0.8
+		_add_option_slider(vbox, pair[0], 0.0, 1.0, 0.05, start, func(val: float):
+			if audio_cfg: audio_cfg.set_volume(bus_name, val)
+			else: AudioServer.set_bus_volume_db(0, linear_to_db(val))
+		)
 
 	_add_option_toggle(vbox, "Pantalla completa",
 		DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN,
@@ -527,6 +634,9 @@ func _refresh_graphics_toggles() -> void:
 		_gfx_toggles["shadow"].selected = gfx.shadow_quality
 
 func _on_new_game() -> void:
+	var gm := get_node_or_null("/root/GameManager3D")
+	if gm and gm.has_method("reset_for_new_game"):
+		gm.reset_for_new_game()
 	_start_loading(GAME_SCENE)
 
 func _on_load_game() -> void:
@@ -539,7 +649,11 @@ func _on_options() -> void:
 	_load_panel.visible = false
 
 func _on_credits() -> void:
-	pass
+	if _credits_panel == null:
+		_build_credits_panel()
+	_credits_panel.visible = true
+	_load_panel.visible = false
+	_options_panel.visible = false
 
 func _on_quit() -> void:
 	get_tree().quit()
@@ -555,7 +669,7 @@ func _refresh_load_slots() -> void:
 	for slot_info in slots:
 		var is_empty: bool = slot_info.has("empty") and slot_info["empty"]
 		var slot_idx: int = slot_info["slot"]
-		var slot_label: String = "Auto" if slot_idx == 0 else str(slot_idx)
+		var slot_label: String = "Auto" if slot_idx == 0 else ("Rápido" if slot_idx == 5 else str(slot_idx))
 
 		var hbox := HBoxContainer.new()
 		hbox.add_theme_constant_override("separation", 8)

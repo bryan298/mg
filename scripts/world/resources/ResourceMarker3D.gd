@@ -11,7 +11,7 @@ signal marker_hovered(marker: ResourceMarker3D, is_hovering: bool)
 # ── Configuración ─────────────────────────────────────────────────────────────
 
 const REF_DIST: float = 30.0
-const BASE_PIXEL_SIZE: float = 0.004
+const BASE_PIXEL_SIZE: float = 0.0024  ## antes 0.004: tapaban el paisaje
 
 ## El ícono empieza a desvanecerse cuando mide menos de estos píxeles en pantalla
 const FADE_START_PX: float = 32.0
@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 		return
 
 	# ── Pixel size escalado con distancia (con tope) ──────────────────────────
-	var scale_factor: float = minf(dist / REF_DIST, 3.0)
+	var scale_factor: float = minf(dist / REF_DIST, 1.8)
 	var scaled_ps: float = _base_pixel_size * scale_factor
 
 	# ── Hover interpolado ─────────────────────────────────────────────────────

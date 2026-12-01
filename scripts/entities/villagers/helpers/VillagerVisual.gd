@@ -1,6 +1,8 @@
 class_name VillagerVisual
 extends RefCounted
 
+const FEMALE_MODEL_RIGGED: bool = true
+
 var v: Villager3D
 
 const _RESOURCE_ICONS: Dictionary = {"wood": "🪵", "stone": "🪨", "berries": "🫐", "food": "🍖"}
@@ -37,25 +39,18 @@ func build_visual() -> void:
 	if old_col:
 		old_col.queue_free()
 	
-	var model_path: String = v.VILLAGER_MODEL_FEMALE if v.gender == "female" else v.VILLAGER_MODEL_MALE
+	# Aldeanas y aldeanos comparten esqueleto y animaciones; cambia la malla.
+	var model_path: String = v.VILLAGER_MODEL_FEMALE if (v.gender == "female" and FEMALE_MODEL_RIGGED) else v.VILLAGER_MODEL_MALE
 	if not _model_cache.has(model_path):
 		_model_cache[model_path] = load(model_path)
 	var packed = _model_cache[model_path]
 	if packed:
 		v._model = packed.instantiate()
-		v._model.scale = Vector3.ONE * 0.5
+		v._model.scale = Vector3.ONE * Villager3D.MODEL_SCALE
 		v._model.position.y = 0.0
 		
-		# Activar Vertex Colors para female (por si no se exportó desde Blender)
-		if v.gender == "female":
-			var mat := StandardMaterial3D.new()
-			mat.vertex_color_use_as_albedo = true
-			mat.roughness = 1.0
-			mat.metallic = 0.0
-			mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-			_enable_vertex_colors(v._model, mat)
-		
 		v.add_child(v._model)
+		refresh_outfit()
 		v.anim_player = _find_anim_player(v._model)
 		if v.anim_player:
 			var anim_lib: AnimationLibrary = null
@@ -89,6 +84,12 @@ func build_visual() -> void:
 		v._model.add_child(mesh_inst)
 	
 	_add_label_and_collision()
+
+## Ropa por oficio y género (VillagerOutfit). Se vuelve a llamar al cambiar de
+## oficio o al entrar/salir de la milicia.
+func refresh_outfit() -> void:
+	if v._model and is_instance_valid(v._model):
+		VillagerOutfit.apply(v._model, v.job, v.gender, v.villager_name, v.is_militia)
 
 func _enable_vertex_colors(node: Node, mat: Material) -> void:
 	if node is MeshInstance3D:
@@ -155,16 +156,16 @@ func _play_animation(anim_name: String) -> void:
 func _add_label_and_collision() -> void:
 	var col := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
-	shape.radius = 0.2
-	shape.height = 0.6
+	shape.radius = 0.32
+	shape.height = 1.6
 	col.shape = shape
-	col.position.y = 0.3
+	col.position.y = 0.8
 	v.add_child(col)
 	
 	var lbl := Label3D.new()
 	lbl.name = "NameLabel"
 	lbl.text = v.villager_name
-	lbl.position.y = 0.75
+	lbl.position.y = 1.95
 	lbl.font_size = 18
 	lbl.pixel_size = 0.004
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -175,46 +176,76 @@ func _add_label_and_collision() -> void:
 	v.add_child(lbl)
 	v.name_label = lbl
 
-func attach_axe() -> void:
-	"""Crear hacha procedural y adjuntarla al modelo del leñador."""
+## Herramientas en la mano: cuelgan del hueso con BoneAttachment3D y siguen cada
+## animación. Medido en Idle_3: en las manos de este rig el eje Y va por los dedos,
+## X es la normal de la palma y Z cruza los nudillos, que es por donde pasa un mango
+## agarrado. Unidades del modelo (antes de MODEL_SCALE). Antes colgaban del modelo a
+## la altura de la rodilla.
+const BONE_RIGHT_HAND := "mixamorigRightHand"
+const BONE_LEFT_HAND := "mixamorigLeftHand"
+
+static var _tool_mats: Dictionary = {}
+
+static func _tool_mat(col: Color, metal: float = 0.0) -> StandardMaterial3D:
+	var key := "%s|%.1f" % [col.to_html(false), metal]
+	if not _tool_mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.metallic = metal
+		m.roughness = 0.45 if metal > 0.0 else 0.85
+		_tool_mats[key] = m
+	return _tool_mats[key]
+
+func _hand_attachment(bone: String, node_name: String) -> BoneAttachment3D:
+	if not v._model: return null
+	if v._model.find_child(node_name, true, false): return null
+	var sks := v._model.find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty(): return null
+	var sk: Skeleton3D = sks[0]
+	if sk.find_bone(bone) < 0: return null
+	var ba := BoneAttachment3D.new()
+	ba.name = node_name
+	ba.bone_name = bone
+	sk.add_child(ba)
+	return ba
+
+func _remove_tool(node_name: String) -> void:
 	if not v._model: return
-	if v._model.get_node_or_null("LumberjackAxe"): return
-	
-	var axe := Node3D.new()
-	axe.name = "LumberjackAxe"
-	
-	var handle := MeshInstance3D.new()
-	var h_mesh := CylinderMesh.new()
-	h_mesh.top_radius = 0.008
-	h_mesh.bottom_radius = 0.01
-	h_mesh.height = 0.35
-	handle.mesh = h_mesh
-	var h_mat := StandardMaterial3D.new()
-	h_mat.albedo_color = Color(0.5, 0.35, 0.2)
-	handle.material_override = h_mat
-	axe.add_child(handle)
-	
-	var blade := MeshInstance3D.new()
-	var b_mesh := BoxMesh.new()
-	b_mesh.size = Vector3(0.1, 0.08, 0.02)
-	blade.mesh = b_mesh
-	blade.position.y = 0.15
-	var b_mat := StandardMaterial3D.new()
-	b_mat.albedo_color = Color(0.65, 0.65, 0.7)
-	b_mat.metallic = 0.6
-	blade.material_override = b_mat
-	axe.add_child(blade)
-	
-	axe.position = Vector3(0.15, 0.35, 0.0)
-	axe.rotation.z = -0.3
-	v._model.add_child(axe)
+	var n := v._model.find_child(node_name, true, false)
+	if n:
+		n.get_parent().remove_child(n)
+		n.queue_free()
+
+func attach_axe() -> void:
+	"""Hacha de leñador en la mano derecha: cabo de madera y cuña de hierro."""
+	var ba := _hand_attachment(BONE_RIGHT_HAND, "LumberjackAxe")
+	if ba == null: return
+	var grip := Node3D.new()
+	grip.position = Vector3(0.0, 0.07, 0.0)     # el puño, no la muñeca
+	ba.add_child(grip)
+	var haft := MeshInstance3D.new()
+	var hm := CylinderMesh.new()
+	hm.top_radius = 0.022
+	hm.bottom_radius = 0.026
+	hm.height = 0.78
+	hm.radial_segments = 7
+	haft.mesh = hm
+	haft.material_override = _tool_mat(Color(0.47, 0.33, 0.19))
+	haft.rotation.x = PI / 2                     # el cilindro va en Y: se acuesta sobre Z
+	haft.position.z = -0.22                      # el puño agarra el tercio de abajo
+	grip.add_child(haft)
+	var head := MeshInstance3D.new()
+	var bm := PrismMesh.new()                    # cuña: filo afuera
+	bm.size = Vector3(0.05, 0.2, 0.16)
+	head.mesh = bm
+	head.material_override = _tool_mat(Color(0.55, 0.56, 0.58), 0.7)
+	head.position = Vector3(0.0, -0.1, -0.56)
+	head.rotation.x = PI
+	grip.add_child(head)
 
 func detach_axe() -> void:
 	"""Quitar el hacha si cambió de trabajo."""
-	if not v._model: return
-	var axe = v._model.get_node_or_null("LumberjackAxe")
-	if axe:
-		axe.queue_free()
+	_remove_tool("LumberjackAxe")
 
 func play_shot_arrow(on_fire: Callable) -> void:
 	"""Reproduce la animación shot_arrow y llama on_fire() en el momento del disparo.
@@ -250,55 +281,73 @@ func play_shot_arrow(on_fire: Callable) -> void:
 	# Disparar la flecha al 85% de la animación (momento en que la mano suelta la cuerda)
 	var fire_delay: float = duration * 0.85
 
+	_bow_to(true)
 	var tween: Tween = v.create_tween()
 	tween.tween_interval(fire_delay)
 	tween.tween_callback(on_fire)
+	tween.tween_interval(maxf(duration - fire_delay, 0.05))
+	tween.tween_callback(_bow_to.bind(false))
 	# _ONE_SHOT_ANIMS limpia current_anim automáticamente al terminar la animación
 
+## El arco viaja cruzado en la espalda y pasa a la mano izquierda solo mientras dura
+## shot_arrow. Medido: con el brazo colgando, el eje del puño izquierdo queda horizontal
+## (al caminar apunta hacia adelante) y el arco se veía como un palito; al disparar
+## sube (0,78 en Y) y el arco queda en su lugar. En Spine2, Y sube por la columna y Z
+## mira al frente.
+const BONE_BACK := "mixamorigSpine2"
+const BOW_ON_BACK := Transform3D(Basis(Vector3(0, 0, 1), 0.55) * Basis(Vector3(1, 0, 0), -PI / 2), Vector3(0.0, 0.08, -0.2))
+const BOW_IN_HAND := Transform3D(Basis.IDENTITY, Vector3(0.0, 0.07, 0.0))
+
 func attach_bow() -> void:
-	"""Crear arco procedural y adjuntarlo al modelo del vigía."""
-	if not v._model: return
-	if v._model.get_node_or_null("WatchmanBow"): return
-	
-	var bow := Node3D.new()
-	bow.name = "WatchmanBow"
-	
-	var bow_body := MeshInstance3D.new()
-	var b_mesh := CylinderMesh.new()
-	b_mesh.top_radius = 0.008
-	b_mesh.bottom_radius = 0.008
-	b_mesh.height = 0.4
-	b_mesh.radial_segments = 6
-	bow_body.mesh = b_mesh
-	var b_mat := StandardMaterial3D.new()
-	b_mat.albedo_color = Color(0.5, 0.35, 0.18)
-	bow_body.material_override = b_mat
-	bow_body.rotation.z = 0.15
-	bow.add_child(bow_body)
-	
+	"""Arco largo: dos palas curvadas y la cuerda, cruzado en la espalda."""
+	var back := _hand_attachment(BONE_BACK, "WatchmanBow")
+	if back == null: return
+	_hand_attachment(BONE_LEFT_HAND, "WatchmanBowHand")
+	var rig := Node3D.new()
+	rig.name = "BowRig"
+	rig.transform = BOW_ON_BACK
+	back.add_child(rig)
+	var wood := _tool_mat(Color(0.42, 0.28, 0.15))
+	for side in [-1.0, 1.0]:
+		var limb := MeshInstance3D.new()
+		var lm := CylinderMesh.new()
+		lm.top_radius = 0.016
+		lm.bottom_radius = 0.026
+		lm.height = 0.62
+		lm.radial_segments = 6
+		limb.mesh = lm
+		limb.material_override = wood
+		# Cada pala sale del puño hacia un extremo y se curva hacia atrás (−X)
+		limb.rotation.x = PI / 2 if side > 0.0 else -PI / 2
+		limb.rotation.y = 0.18 * side
+		limb.position = Vector3(-0.03, 0.0, 0.3 * side)
+		rig.add_child(limb)
 	var string := MeshInstance3D.new()
-	var s_mesh := CylinderMesh.new()
-	s_mesh.top_radius = 0.002
-	s_mesh.bottom_radius = 0.002
-	s_mesh.height = 0.38
-	s_mesh.radial_segments = 3
-	string.mesh = s_mesh
-	var s_mat := StandardMaterial3D.new()
-	s_mat.albedo_color = Color(0.85, 0.8, 0.7)
-	string.material_override = s_mat
-	string.position.z = -0.02
-	bow.add_child(string)
-	
-	bow.position = Vector3(-0.15, 0.4, 0.05)
-	bow.rotation.z = 0.3
-	v._model.add_child(bow)
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.005
+	sm.bottom_radius = 0.005
+	sm.height = 1.22
+	sm.radial_segments = 3
+	string.mesh = sm
+	string.material_override = _tool_mat(Color(0.86, 0.82, 0.72))
+	string.rotation.x = PI / 2
+	string.position.x = -0.13
+	rig.add_child(string)
+
+## Pasa el arco de la espalda a la mano (o al revés).
+func _bow_to(in_hand: bool) -> void:
+	if not v._model: return
+	var rig := v._model.find_child("BowRig", true, false) as Node3D
+	var dest := v._model.find_child("WatchmanBowHand" if in_hand else "WatchmanBow", true, false)
+	if rig == null or dest == null or rig.get_parent() == dest: return
+	rig.get_parent().remove_child(rig)
+	dest.add_child(rig)
+	rig.transform = BOW_IN_HAND if in_hand else BOW_ON_BACK
 
 func detach_bow() -> void:
 	"""Quitar el arco."""
-	if not v._model: return
-	var bow = v._model.get_node_or_null("WatchmanBow")
-	if bow:
-		bow.queue_free()
+	_remove_tool("WatchmanBow")
+	_remove_tool("WatchmanBowHand")
 
 func update_animation(delta: float) -> void:
 	if not v._model: return

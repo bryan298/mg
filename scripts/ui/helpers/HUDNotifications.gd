@@ -25,7 +25,14 @@ func _init(hud: CanvasLayer, container: VBoxContainer) -> void:
 	_hud = hud
 	_container = container
 
+## Avisos de rutina (un aldeano que deposita) no se muestran en pantalla: tapaban
+## lo importante. Siguen en el registro de eventos (tecla L).
+const ROUTINE_MARKERS: Array[String] = [" depositó", " se mudó a una nueva casa"]
+
 func show_notification(message: String, type: String) -> void:
+	for marker in ROUTINE_MARKERS:
+		if message.contains(marker):
+			return
 	"""Crear y mostrar una notificación con animación."""
 	var panel := PanelContainer.new()
 	var style := _create_style(type)
@@ -43,7 +50,7 @@ func show_notification(message: String, type: String) -> void:
 	
 	panel.modulate.a = 0.0
 	panel.position.x = 20.0
-	var tween = _hud.create_tween().set_parallel(true).set_trans(Tween.TRANS_SPRING)
+	var tween = _hud.create_tween().set_ignore_time_scale(true).set_parallel(true).set_trans(Tween.TRANS_SPRING)
 	tween.tween_property(panel, "modulate:a", 1.0, 0.3)
 	tween.tween_property(panel, "position:x", 0.0, 0.4)
 	
@@ -56,7 +63,7 @@ func process_expirations() -> void:
 		if child.has_meta("expire_time") and msec > child.get_meta("expire_time"):
 			if not child.has_meta("fading"):
 				child.set_meta("fading", true)
-				var tween = _hud.create_tween()
+				var tween = _hud.create_tween().set_ignore_time_scale(true)
 				tween.tween_property(child, "modulate:a", 0.0, 0.5)
 				tween.tween_callback(child.queue_free)
 

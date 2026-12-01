@@ -71,7 +71,9 @@ func _register_camp(pos: Vector3) -> void:
 	var building := BuildingInstance.new()
 	building.type = "camp"
 	building.position = pos
-	building.data = bdata
+	# Copia propia: CrafterState escribe supply_status (y otros) en data; con el
+	# diccionario del catálogo, el estado de un taller aparecía en todos los del tipo.
+	building.data = bdata.duplicate(true)
 	building.active = true
 	building.stored = {"wood": 0, "stone": 0, "food": 0}
 	
@@ -247,7 +249,9 @@ func _register_building(btype: String, pos: Vector3) -> BuildingInstance:
 	var building := BuildingInstance.new()
 	building.type = btype
 	building.position = pos
-	building.data = bdata
+	# Copia propia: CrafterState escribe supply_status (y otros) en data; con el
+	# diccionario del catálogo, el estado de un taller aparecía en todos los del tipo.
+	building.data = bdata.duplicate(true)
 	building.active = true
 	building.stored = initial_stored
 
@@ -417,6 +421,7 @@ func demolish_building(building) -> bool:
 	building.active = false
 	_index_remove(building)
 	placed_buildings.erase(building)
+	building_destroyed.emit(building)
 	
 	if gm:
 		gm.recalc_resources()

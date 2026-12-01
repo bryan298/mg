@@ -88,7 +88,11 @@ func cancel_road() -> void:
 	_destroy_cursor_indicator()
 	road_cancelled.emit()
 
+var _wet_timer: float = 0.0
+var _wetness: float = 0.0
+
 func _process(delta: float) -> void:
+	_update_wetness(delta)
 	if state == RoadState.IDLE: return
 	
 	_camera = get_viewport().get_camera_3d()
@@ -445,36 +449,60 @@ func _generate_smooth_path(pts: Array[Vector3], step_size: float = MESH_STEP) ->
 	
 	return result
 
+## Ancho que se VE (el lógico, ROAD_WIDTH, sigue mandando para colocar y enganchar).
+const VISUAL_WIDTH: float = 2.6
+const ROAD_SHADER := preload("res://assets/shaders/camino.gdshader")
+static var _road_mat: ShaderMaterial = null
+
+## Barro: los caminos se oscurecen y brillan con la lluvia y se secan despacio.
+func _update_wetness(delta: float) -> void:
+	if _road_mat == null: return
+	_wet_timer -= delta
+	if _wet_timer > 0.0: return
+	_wet_timer = 0.5
+	var w = get_node_or_null("/root/Main/WeatherSystem")
+	var target := 0.0
+	if w and "_rain_intensity" in w:
+		target = clampf(float(w._rain_intensity), 0.0, 1.0)
+	# moja rápido, seca lento
+	_wetness = move_toward(_wetness, target, 0.25 if target > _wetness else 0.02)
+	_road_mat.set_shader_parameter("wetness", _wetness)
+
 func _create_road_mesh_from_path(path_pts: Array[Vector3], width: float, is_preview: bool) -> Node3D:
-	"""Crear malla ribbon continua a partir de puntos de camino."""
+	"""Cinta continua a partir de los puntos del camino.
+	Cada vértice toma la altura del terreno en SU punto (antes todos los de una fila
+	tomaban la del centro: en las laderas un borde se enterraba y el otro flotaba)."""
 	var road_parent := Node3D.new()
 	road_parent.name = "Road_%d" % (randi() % 99999)
-	
 	if path_pts.size() < 2: return road_parent
-	
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.95
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	
+
+	var mat: Material
 	if is_preview:
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	
+		var pm := StandardMaterial3D.new()
+		pm.vertex_color_use_as_albedo = true
+		pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat = pm
+	else:
+		if _road_mat == null:
+			_road_mat = ShaderMaterial.new()
+			_road_mat.shader = ROAD_SHADER
+		mat = _road_mat
+		width = maxf(width, VISUAL_WIDTH)
+
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	
 	var hw: float = width / 2.0
-	
+	const COLS := 7
 	var cum_dist: Array[float] = [0.0]
 	for i in range(1, path_pts.size()):
 		cum_dist.append(cum_dist[i - 1] + path_pts[i].distance_to(path_pts[i - 1]))
 	var path_total_len: float = cum_dist[cum_dist.size() - 1]
-	var fade_dist: float = 0.8
-	
+	var fade_dist: float = 1.2
+
 	for i in range(path_pts.size()):
 		var pos: Vector3 = path_pts[i]
-		
 		var dir: Vector2
 		if i == 0:
 			dir = Vector2(path_pts[1].x - pos.x, path_pts[1].z - pos.z).normalized()
@@ -484,66 +512,43 @@ func _create_road_mesh_from_path(path_pts: Array[Vector3], width: float, is_prev
 			var d1 = Vector2(pos.x - path_pts[i - 1].x, pos.z - path_pts[i - 1].z).normalized()
 			var d2 = Vector2(path_pts[i + 1].x - pos.x, path_pts[i + 1].z - pos.z).normalized()
 			dir = ((d1 + d2) / 2.0).normalized()
-		
 		var perp: Vector2 = Vector2(-dir.y, dir.x)
 		var total_len: float = cum_dist[i]
-		var v_coord: float = total_len / 2.0
-		
 		var fade: float = 1.0
 		if total_len < fade_dist:
 			fade = smoothstep(0.0, fade_dist, total_len)
 		elif (path_total_len - total_len) < fade_dist:
 			fade = smoothstep(0.0, fade_dist, path_total_len - total_len)
-		
-		var center_y: float = pos.y + 0.04
-		if _world:
-			center_y = _world.get_height(pos.x, pos.z) + 0.04
-		
-		for j in range(5):
-			var u: float = float(j) / 4.0
+		for j in range(COLS):
+			var u: float = float(j) / float(COLS - 1)
 			var offset: float = lerpf(-hw, hw, u)
 			var vx: float = pos.x + perp.x * offset
 			var vz: float = pos.z + perp.y * offset
-			var vy: float = center_y
-			
+			var vy: float = (_world.get_height(vx, vz) if _world else pos.y) + 0.05
 			var color: Color
 			if is_preview:
 				color = Color(0.25, 0.8, 0.35, 0.5 * fade)
-				if j == 0 or j == 4: color.a = 0.0
+				if j == 0 or j == COLS - 1: color.a = 0.0
 			else:
-				color = Color(0.42, 0.35, 0.24, 0.92 * fade)
-				if j == 0 or j == 4:
-					color.a = 0.0
-				elif j == 1 or j == 3:
-					color = Color(0.44, 0.37, 0.26, 0.7 * fade)
-			
-			st.set_uv(Vector2(u, v_coord))
+				color = Color(1, 1, 1, fade)   # el shader pone el color; COLOR.a funde los extremos
+			st.set_uv(Vector2(u, total_len))
 			st.set_color(color)
 			st.add_vertex(Vector3(vx, vy, vz))
-		
 		if i > 0:
-			for j in range(4):
-				var curr: int = i * 5 + j
-				var prev: int = (i - 1) * 5 + j
-				
-				st.add_index(prev)
-				st.add_index(prev + 1)
-				st.add_index(curr)
-				
-				st.add_index(curr)
-				st.add_index(prev + 1)
-				st.add_index(curr + 1)
-	
+			for j in range(COLS - 1):
+				var curr: int = i * COLS + j
+				var prev: int = (i - 1) * COLS + j
+				st.add_index(prev); st.add_index(prev + 1); st.add_index(curr)
+				st.add_index(curr); st.add_index(prev + 1); st.add_index(curr + 1)
+
 	st.generate_normals()
-	
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	road_parent.add_child(mi)
-	
 	if not is_preview:
 		_add_road_decorations(road_parent, path_pts, hw)
-	
 	return road_parent
 
 func _get_path_pos_and_dir(path_pts: Array[Vector3], target_dist: float, _total_len: float) -> Array:
@@ -563,93 +568,58 @@ func _get_path_pos_and_dir(path_pts: Array[Vector3], target_dist: float, _total_
 	
 	return [pos, dir]
 
+static var _deco_meshes: Dictionary = {}
+
+static func _deco_mesh(path: String) -> Mesh:
+	if not _deco_meshes.has(path):
+		var m: Mesh = null
+		if ResourceLoader.exists(path):
+			var inst := (load(path) as PackedScene).instantiate()
+			var found := inst.find_children("*", "MeshInstance3D", true, false)
+			if not found.is_empty(): m = (found[0] as MeshInstance3D).mesh
+			inst.free()
+		_deco_meshes[path] = m
+	return _deco_meshes[path]
+
 func _add_road_decorations(parent: Node3D, path_pts: Array[Vector3], hw: float) -> void:
-	"""Añadir piedras planas, guijarros y mechones de césped en los bordes."""
+	"""Piedras chicas y alguna mata al borde, en DOS MultiMesh por camino. Antes era un
+	nodo por guijarro y por hoja de pasto (~540 cada 100 m); los guijarros y el pasto
+	del borde ahora los dibuja el shader del camino."""
 	var total_len: float = 0.0
 	for i in range(1, path_pts.size()):
 		total_len += path_pts[i].distance_to(path_pts[i - 1])
-	if total_len < 1.0: return
-	
-	var mat_stone := StandardMaterial3D.new()
-	mat_stone.albedo_color = Color(0.52, 0.48, 0.42)
-	mat_stone.roughness = 0.9
-	
-	var mat_dark_stone := StandardMaterial3D.new()
-	mat_dark_stone.albedo_color = Color(0.38, 0.34, 0.28)
-	mat_dark_stone.roughness = 0.95
-	
-	var mat_grass := StandardMaterial3D.new()
-	mat_grass.albedo_color = Color(0.35, 0.50, 0.22)
-	mat_grass.roughness = 0.85
-	mat_grass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	
-	var num_flat_stones: int = int(total_len / 1.5) + 2
-	for i in range(num_flat_stones):
-		var data: Array = _get_path_pos_and_dir(path_pts, randf() * total_len, total_len)
-		var pos: Vector3 = data[0]
-		var _dir: Vector2 = data[1]
-		pos.x += randf_range(-hw * 0.5, hw * 0.5)
-		pos.z += randf_range(-hw * 0.5, hw * 0.5)
-		if _world: pos.y = _world.get_height(pos.x, pos.z)
-		
-		var stone := MeshInstance3D.new()
-		var s_mesh := CylinderMesh.new()
-		var s_rad: float = randf_range(0.04, 0.1)
-		s_mesh.top_radius = s_rad
-		s_mesh.bottom_radius = s_rad * 1.1
-		s_mesh.height = 0.02
-		s_mesh.radial_segments = 5
-		stone.mesh = s_mesh
-		stone.position = pos + Vector3(0, 0.01, 0)
-		stone.rotation.y = randf() * TAU
-		stone.material_override = mat_dark_stone if randf() > 0.5 else mat_stone
-		parent.add_child(stone)
-	
-	var num_pebbles: int = int(total_len / 1.0) + 2
-	for i in range(num_pebbles):
-		var data: Array = _get_path_pos_and_dir(path_pts, randf() * total_len, total_len)
-		var pos: Vector3 = data[0]
-		var dir: Vector2 = data[1]
-		var perp: Vector2 = Vector2(-dir.y, dir.x)
-		var side: float = hw * randf_range(0.6, 1.1) * (1 if randf() > 0.5 else -1)
-		pos.x += perp.x * side
-		pos.z += perp.y * side
-		if _world: pos.y = _world.get_height(pos.x, pos.z)
-		
-		var pebble := MeshInstance3D.new()
-		var p_mesh := SphereMesh.new()
-		var p_size: float = randf_range(0.02, 0.06)
-		p_mesh.radius = p_size
-		p_mesh.height = p_size * 0.6
-		p_mesh.radial_segments = 4
-		p_mesh.rings = 2
-		pebble.mesh = p_mesh
-		pebble.position = pos + Vector3(0, p_size * 0.2, 0)
-		pebble.material_override = mat_stone
-		parent.add_child(pebble)
-	
-	var num_grass: int = int(total_len / 0.8) + 3
-	for i in range(num_grass):
-		var data: Array = _get_path_pos_and_dir(path_pts, randf() * total_len, total_len)
-		var pos: Vector3 = data[0]
-		var dir: Vector2 = data[1]
-		var perp: Vector2 = Vector2(-dir.y, dir.x)
-		var side: float = hw * randf_range(0.85, 1.3) * (1 if randf() > 0.5 else -1)
-		pos.x += perp.x * side
-		pos.z += perp.y * side
-		if _world: pos.y = _world.get_height(pos.x, pos.z)
-		
-		for _blade in range(randi_range(2, 4)):
-			var grass := MeshInstance3D.new()
-			var g_mesh := PrismMesh.new()
-			var g_h: float = randf_range(0.06, 0.14)
-			g_mesh.size = Vector3(0.02, g_h, 0.005)
-			grass.mesh = g_mesh
-			grass.position = pos + Vector3(randf_range(-0.04, 0.04), g_h * 0.5, randf_range(-0.04, 0.04))
-			grass.rotation.y = randf() * TAU
-			grass.rotation.x = randf_range(-0.2, 0.2)
-			grass.material_override = mat_grass
-			parent.add_child(grass)
+	if total_len < 2.0: return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector2i(int(path_pts[0].x * 10.0), int(path_pts[0].z * 10.0)))
+	var kinds := [
+		["res://assets/ground/salmar/piedra_chica_a.glb", 3.5, 0.9, 1.4, 0.75, 1.05],
+		["res://assets/ground/salmar/mata_b.glb", 11.0, 0.45, 0.75, 1.0, 1.35],
+	]
+	for k in kinds:
+		var mesh := _deco_mesh(k[0])
+		if mesh == null: continue
+		var count: int = int(total_len / float(k[1])) + 1
+		var xs: Array[Transform3D] = []
+		for n in count:
+			var data: Array = _get_path_pos_and_dir(path_pts, rng.randf() * total_len, total_len)
+			var pos: Vector3 = data[0]
+			var dir: Vector2 = data[1]
+			var perp := Vector2(-dir.y, dir.x)
+			var side: float = hw * rng.randf_range(k[4], k[5]) * (1.0 if rng.randf() > 0.5 else -1.0)
+			pos.x += perp.x * side
+			pos.z += perp.y * side
+			if _world: pos.y = _world.get_height(pos.x, pos.z) - 0.02
+			var sc: float = rng.randf_range(k[2], k[3])
+			xs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), pos))
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = xs.size()
+		for n in xs.size(): mm.set_instance_transform(n, xs[n])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.visibility_range_end = 220.0
+		parent.add_child(mmi)
 
 func _create_road_visual(start: Vector3, end: Vector3) -> Node3D:
 	"""Compatibilidad: crear camino entre 2 puntos."""
@@ -1003,6 +973,11 @@ func deserialize(data: Array) -> void:
 			_bm.placed_buildings.append(road_building)
 	
 	_rebuild_road_grid()
+	# Los caminos de una partida cargada llegan después del reparto del detalle del suelo.
+	var gd = get_node_or_null("/root/Main/WorldGenerator/GroundDetail")
+	if gd and gd.has_method("_clear_roads"):
+		gd._clear_roads(self)
+
 func _rebuild_road_grid() -> void:
 	"""Reconstruir grid espacial de caminos. Llamar cuando se añade/quita un camino."""
 	if placed_roads.is_empty():

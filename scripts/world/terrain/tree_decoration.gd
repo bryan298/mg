@@ -18,6 +18,8 @@ extends Node3D
 
 @export_group("Proporción")
 @export_range(0.0, 1.0) var pine_ratio: float = 0.65
+## De los árboles de hoja ancha, qué parte son abedules (el resto, robles)
+@export_range(0.0, 1.0) var birch_ratio: float = 0.35
 
 @export_group("Bosquecillos Densos")
 @export_range(0, 40) var grove_count: int = 20
@@ -29,12 +31,19 @@ extends Node3D
 @export_group("Streaming")
 @export var stream_distance: float = 400.0
 
-const PINE_SMALL := "res://assets/resources/lowpoly_pine_small.glb"
-const PINE_MEDIUM := "res://assets/resources/lowpoly_pine_medium.glb"
-const PINE_LARGE := "res://assets/resources/lowpoly_pine_large.glb"
-const TREE_SMALL := "res://assets/resources/lowpoly_oak_small.glb"
-const TREE_MEDIUM := "res://assets/resources/lowpoly_oak_medium.glb"
-const TREE_LARGE := "res://assets/resources/lowpoly_oak_large.glb"
+## Árboles propios de Salmar (tools/blender/salmar_arboles.py): tres especies,
+## tres tamaños. La especie de cada MultiMesh va en su nombre (_P_ pino, _T_ roble,
+## _B_ abedul): de ahí TreeManager saca la madera y SeasonVisuals el color de otoño.
+const TREE_DIR := "res://assets/trees/salmar/"
+const PINE_SMALL := TREE_DIR + "pine_small.glb"
+const PINE_MEDIUM := TREE_DIR + "pine_medium.glb"
+const PINE_LARGE := TREE_DIR + "pine_large.glb"
+const TREE_SMALL := TREE_DIR + "oak_small.glb"
+const TREE_MEDIUM := TREE_DIR + "oak_medium.glb"
+const TREE_LARGE := TREE_DIR + "oak_large.glb"
+const BIRCH_SMALL := TREE_DIR + "birch_small.glb"
+const BIRCH_MEDIUM := TREE_DIR + "birch_medium.glb"
+const BIRCH_LARGE := TREE_DIR + "birch_large.glb"
 
 var _terrain: Node
 var _cluster_noise: FastNoiseLite
@@ -51,6 +60,7 @@ var _cay_data: Dictionary = {}
 
 var _pine_meshes: Array[Mesh] = []
 var _tree_meshes: Array[Mesh] = []
+var _birch_meshes: Array[Mesh] = []
 
 var _stream_timer: float = 0.0
 const STREAM_CHECK_INTERVAL: float = 1.0
@@ -117,12 +127,16 @@ func _initialize() -> void:
 	_tree_meshes.append(_extract_mesh(TREE_SMALL))
 	_tree_meshes.append(_extract_mesh(TREE_MEDIUM))
 	_tree_meshes.append(_extract_mesh(TREE_LARGE))
+	_birch_meshes.clear()
+	_birch_meshes.append(_extract_mesh(BIRCH_SMALL))
+	_birch_meshes.append(_extract_mesh(BIRCH_MEDIUM))
+	_birch_meshes.append(_extract_mesh(BIRCH_LARGE))
 
 	for m in _pine_meshes:
 		if m == null:
 			push_warning("TreeDecoration: No se pudo cargar algún mesh de pino")
 			return
-	for m in _tree_meshes:
+	for m in _tree_meshes + _birch_meshes:
 		if m == null:
 			push_warning("TreeDecoration: No se pudo cargar algún mesh de árbol")
 			return
@@ -589,6 +603,7 @@ func _load_island_visuals(island_id: int) -> void:
 
 	var pine_positions: Array[Dictionary] = []
 	var tree_positions: Array[Dictionary] = []
+	var birch_positions: Array[Dictionary] = []
 
 	# Use deterministic split (not _rng which changes state)
 	var split_rng := RandomNumberGenerator.new()
@@ -597,16 +612,21 @@ func _load_island_visuals(island_id: int) -> void:
 	for pos_data in positions:
 		if split_rng.randf() < pine_ratio:
 			pine_positions.append(pos_data)
+		elif split_rng.randf() < birch_ratio:
+			birch_positions.append(pos_data)
 		else:
 			tree_positions.append(pos_data)
 
 	var visuals: Array[MultiMeshInstance3D] = []
-	visuals.append(_create_multimesh("I%d_P_S" % island_id, _pine_meshes[0], pine_positions, 0))
-	visuals.append(_create_multimesh("I%d_P_M" % island_id, _pine_meshes[1], pine_positions, 1))
-	visuals.append(_create_multimesh("I%d_P_L" % island_id, _pine_meshes[2], pine_positions, 2))
-	visuals.append(_create_multimesh("I%d_T_S" % island_id, _tree_meshes[0], tree_positions, 0))
-	visuals.append(_create_multimesh("I%d_T_M" % island_id, _tree_meshes[1], tree_positions, 1))
-	visuals.append(_create_multimesh("I%d_T_L" % island_id, _tree_meshes[2], tree_positions, 2))
+	visuals.append_array(_create_chunked("I%d_P_S" % island_id, _pine_meshes[0], pine_positions, 0))
+	visuals.append_array(_create_chunked("I%d_P_M" % island_id, _pine_meshes[1], pine_positions, 1))
+	visuals.append_array(_create_chunked("I%d_P_L" % island_id, _pine_meshes[2], pine_positions, 2))
+	visuals.append_array(_create_chunked("I%d_T_S" % island_id, _tree_meshes[0], tree_positions, 0))
+	visuals.append_array(_create_chunked("I%d_T_M" % island_id, _tree_meshes[1], tree_positions, 1))
+	visuals.append_array(_create_chunked("I%d_T_L" % island_id, _tree_meshes[2], tree_positions, 2))
+	visuals.append_array(_create_chunked("I%d_B_S" % island_id, _birch_meshes[0], birch_positions, 0))
+	visuals.append_array(_create_chunked("I%d_B_M" % island_id, _birch_meshes[1], birch_positions, 1))
+	visuals.append_array(_create_chunked("I%d_B_L" % island_id, _birch_meshes[2], birch_positions, 2))
 
 	var valid: Array[MultiMeshInstance3D] = []
 	for v in visuals:
@@ -626,6 +646,28 @@ func _unload_island_visuals(island_id: int) -> void:
 			node.queue_free()
 	_island_visuals.erase(island_id)
 	_loaded_islands.erase(island_id)
+
+## El bosque va en trozos de TREE_CHUNK metros: Godot elige el LOD de un MultiMesh por
+## la caja de TODAS sus instancias, y con un MultiMesh por especie para toda la isla
+## esa caja siempre estaba "cerca" y los ~3.900 árboles se dibujaban completos. Por
+## trozo, lo lejano baja a su LOD (un pino a 23 triángulos). El nombre conserva _P_ /
+## _T_ / _B_, que es lo que leen TreeManager y SeasonVisuals.
+const TREE_CHUNK: float = 96.0
+
+func _create_chunked(group_name: String, mesh: Mesh, all_positions: Array[Dictionary], size_filter: int) -> Array[MultiMeshInstance3D]:
+	var by_chunk := {}
+	for p in all_positions:
+		if p["size"] != size_filter: continue
+		var pos: Vector3 = p["pos"]
+		var key := Vector2i(floori(pos.x / TREE_CHUNK), floori(pos.z / TREE_CHUNK))
+		if not by_chunk.has(key):
+			by_chunk[key] = [] as Array[Dictionary]
+		by_chunk[key].append(p)
+	var out: Array[MultiMeshInstance3D] = []
+	for key in by_chunk:
+		var mmi := _create_multimesh("%s_%d_%d" % [group_name, key.x, key.y], mesh, by_chunk[key], size_filter)
+		if mmi: out.append(mmi)
+	return out
 
 func _create_multimesh(group_name: String, mesh: Mesh,
 		all_positions: Array[Dictionary], size_filter: int) -> MultiMeshInstance3D:

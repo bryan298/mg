@@ -12,8 +12,16 @@ func _ready() -> void:
 	
 	var sm = get_node_or_null("/root/SaveManager")
 	var is_loading_save: bool = sm != null and sm._pending_load_slot >= 0
+	if is_loading_save:
+		# Main se hace cargo de la carga cuando el mundo esté generado: se apaga el
+		# temporizador de respaldo de SaveManager, que a veces ganaba la carrera y
+		# cargaba sobre un mundo sin alturas.
+		sm._pending_load_timer = -1.0
 	
 	if is_loading_save and world_generator:
+		var save_size: float = sm.get_save_world_size(sm._pending_load_slot)
+		if save_size > 0.0 and "world_size" in world_generator:
+			world_generator.world_size = int(save_size)
 		var save_seed: int = sm.get_save_seed(sm._pending_load_slot)
 		if save_seed > 0:
 			world_generator.master_seed = save_seed
@@ -28,8 +36,9 @@ func _ready() -> void:
 		var center: Vector3 = world_generator.get_center()
 		camera_rig.position = Vector3(center.x, 0, center.z)
 	
-	if has_node("/root/Services"):
-		Services.refresh()
+	var _svc := get_node_or_null("/root/Services")
+	if _svc:
+		_svc.refresh()
 
 	# ── Actualizar barra: fase post-generación ──────────────────────
 	var _lo_main = get_node_or_null("/root/LoadingOverlay")
@@ -55,6 +64,37 @@ func _ready() -> void:
 		boat_mgr.initialize()
 	print("[PERF] Managers (berry/deer/rock/farm/boat): %d ms" % (Time.get_ticks_msec() - _t_mgrs))
 	
+	var tide = get_node_or_null("TideSystem")
+	if not tide:
+		tide = TideSystem.new()
+		tide.name = "TideSystem"
+		add_child(tide)
+	if get_node_or_null("StoryDirector") == null:
+		var story := StoryDirector.new()
+		story.name = "StoryDirector"
+		add_child(story)
+	if get_node_or_null("WorldEvents") == null:
+		var we := WorldEvents.new()
+		we.name = "WorldEvents"
+		add_child(we)
+	if get_node_or_null("SettlementSystem") == null:
+		var settle := SettlementSystem.new()
+		settle.name = "SettlementSystem"
+		add_child(settle)
+	if get_node_or_null("SaltCouncil") == null:
+		var council := SaltCouncil.new()
+		council.name = "SaltCouncil"
+		add_child(council)
+	if get_node_or_null("HygieneSystem") == null:
+		var hyg := HygieneSystem.new()
+		hyg.name = "HygieneSystem"
+		add_child(hyg)
+	var lighthouses = get_node_or_null("LighthouseSystem")
+	if not lighthouses:
+		lighthouses = LighthouseSystem.new()
+		lighthouses.name = "LighthouseSystem"
+		add_child(lighthouses)
+
 	var _t_weather := Time.get_ticks_msec()
 	var weather = get_node_or_null("WeatherSystem")
 	if not weather:
@@ -103,6 +143,10 @@ func _ready() -> void:
 		_reset_global_resources()
 		print("[PERF] Village + Pilas: %d ms" % (Time.get_ticks_msec() - _t_village))
 	
+	var _faros = get_node_or_null("LighthouseSystem")
+	if _faros and _faros.has_method("initialize"):
+		_faros.initialize(is_loading_save)
+
 	if _lo_main and _lo_main.has_method("update_phase"):
 		_lo_main.update_phase("Generando malla de navegación...", 0.98)
 	await get_tree().process_frame
@@ -166,6 +210,22 @@ func _ready() -> void:
 		tm.initialize()
 	print("[PERF] TreeManager: %d ms" % (Time.get_ticks_msec() - _t_tm))
 
+	# Paisaje sonoro (ambientes y efectos sintetizados: tools/audio/salmar_sonidos.py)
+	if not has_node("SoundScape"):
+		var ss := Node.new()
+		ss.set_script(load("res://scripts/audio/SoundScape.gd"))
+		ss.name = "SoundScape"
+		add_child(ss)
+
+	# Detalle del suelo (matas, helechos, flores, rocas): después de los árboles,
+	# porque se reparte según dónde hay bosque, borde o claro.
+	if world_generator and not world_generator.has_node("GroundDetail"):
+		var gd := Node3D.new()
+		gd.set_script(load("res://scripts/world/terrain/ground_detail.gd"))
+		gd.name = "GroundDetail"
+		world_generator.add_child(gd)
+		gd.initialize(world_generator)
+
 	print("[PERF] ══ TOTAL Main._ready(): %d ms ══" % (Time.get_ticks_msec() - _main_start))
 
 
@@ -187,6 +247,10 @@ func _reset_global_resources() -> void:
 	gm.resources["gold"] = 0
 	gm.resources["berries"] = 0
 	gm.resources["water"] = 0
+	# Los recursos globales se calculan de lo guardado en edificios: sin recalcular,
+	# el HUD mostraba 0 aunque el almacén inicial tuviera 300 de madera y piedra.
+	if gm.has_method("recalc_resources"):
+		gm.recalc_resources()
 	gm.resources_changed.emit(gm.resources)
 	if OS.is_debug_build():
 		print("[Main] 💰 Camp vacío — todo en pilas en el suelo")
@@ -197,9 +261,10 @@ func _spawn_starting_piles() -> void:
 	var camp_pos: Vector3 = world_generator.get_center()
 	camp_pos.y = world_generator.get_height(camp_pos.x, camp_pos.z)
 	
-	# ── TESTING: Almacén pre-construido con recursos ──────────────
 	var bm = get_node_or_null("BuildingManager")
-	if bm:
+	var gm = get_node_or_null("/root/GameManager3D")
+	# Atajo de desarrollo (antes siempre activo): almacén con 300 de todo y muelle.
+	if ProjectSettings.get_setting("game/debug/testing_start", false) and bm:
 		var store_pos := camp_pos + Vector3(8.0, 0, 0)
 		store_pos.y = world_generator.get_height(store_pos.x, store_pos.z)
 		var store_building = bm._register_building("storehouse", store_pos)
@@ -207,35 +272,26 @@ func _spawn_starting_piles() -> void:
 		store_building.stored["stone"] = 300
 		store_building.stored["iron_ore"] = 300
 		store_building.stored["gold_ore"] = 100
-		var gm = get_node_or_null("/root/GameManager3D")
-		if gm:
-			gm.recalc_resources()
-		print("[Main] 🧪 TESTING — Almacén pre-construido: 🪵300 🪨300 ⛏️300 ✨100")
-
-		# ── TESTING: Muelle pre-construido en la playa ─────────────
 		var dock_pos := _find_nearest_beach(camp_pos)
 		if dock_pos != Vector3.ZERO:
 			var dock_building = bm._register_building("dock", dock_pos)
 			dock_building.stored["planks"] = 100
 			dock_building.stored["iron_ingot"] = 30
 			dock_building.stored["tools"] = 15
-			dock_building.stored["wood"] = 20
-			dock_building.stored["stone"] = 10
-			if gm:
-				gm.recalc_resources()
-			print("[Main] 🧪 TESTING — Muelle pre-construido en playa: (%.0f, %.0f, %.0f)" \
-				% [dock_pos.x, dock_pos.y, dock_pos.z])
-		else:
-			push_warning("[Main] No se encontró playa cercana para el muelle de prueba")
-	# ── FIN TESTING ───────────────────────────────────────────────
+		if gm:
+			gm.recalc_resources()
 
-	
-	# Solo comida en el suelo para que la recojan
-	create_pile("🍖", "smoked_meat", 20, camp_pos + Vector3(3.0, 0, -3.5))
-	create_pile("🍞", "bread",       20, camp_pos + Vector3(2.0, 0, -5.5))
-	
-	if OS.is_debug_build():
-		print("[Main] 📦 Pilas iniciales — 🍖20 🍞20 (materiales en almacén)")
+	# Salmar: lo que se rescató del naufragio, en el suelo junto a la fogata.
+	create_pile("🪵", "wood",        60, camp_pos + Vector3(4.0, 0, 3.0))
+	create_pile("🪨", "stone",       40, camp_pos + Vector3(-4.0, 0, 3.5))
+	create_pile("🍖", "smoked_meat", 25, camp_pos + Vector3(3.0, 0, -3.5))
+	create_pile("🍞", "bread",       25, camp_pos + Vector3(2.0, 0, -5.5))
+
+	# La caja que el jugador elige salvar (OpeningScenario).
+	var opening := OpeningScenario.new()
+	opening.name = "OpeningScenario"
+	add_child(opening)
+	opening.start(camp_pos)
 
 func create_pile(icon: String, res_type: String, amount: int, pos: Vector3) -> void:
 	"""Crear una pila de recursos visible en el mundo. Usado por Main y SaveManager."""

@@ -47,7 +47,7 @@ var _svc: Node = null
 var _hovered_building: String = ""
 var _active_category: String = ""
 var _category_tray: PanelContainer = null
-var _category_tray_hbox: HBoxContainer = null
+var _category_tray_hbox: GridContainer = null   ## grilla: con >5 edificios, 2 filas (antes HBox: una sola fila apretada)
 var _category_buttons: Dictionary = {}
 var _build_descriptions: Dictionary = {
 	"hut": "Choza básica para 2 aldeanos. Construcción rápida y económica.",
@@ -56,6 +56,9 @@ var _build_descriptions: Dictionary = {
 	"miner_hut": "Cabaña de minero. Asigna un trabajador para extraer piedra.",
 	"lumberjack": "Taller de leñador. Asigna un trabajador para talar árboles.",
 	"well": "Pozo de agua. Los aldeanos beben aquí para saciar su sed.",
+	"herbalist": "Curandera. Prepara hierbas con bayas; cada enfermo gasta 1 por día y se cura más rápido.",
+	"latrine": "Letrina. Cada casa necesita una a menos de 30 m o sus habitantes pueden enfermar de disentería.",
+	"saltworks": "Salinas en la costa. Hierven agua de mar con leña: sal para conservar la comida y, a veces, un cristal de sal-de-luz.",
 	"storehouse": "Almacén central. Guarda madera y piedra extra.",
 	"granary": "Granero. Almacena comida para los aldeanos.",
 	"forager": "Choza de recolector. Recolecta bayas del bosque.",
@@ -306,10 +309,10 @@ func _build_construction_buttons() -> void:
 	var BD = preload("res://scripts/buildings/BuildingData3D.gd")
 	
 	var categories: Array = [
-		{"id": "housing", "icon": "🏠", "name": "Vivienda", "types": ["hut", "house", "stone_house"]},
+		{"id": "housing", "icon": "🏠", "name": "Vivienda", "types": ["hut", "house", "stone_house", "latrine", "herbalist"]},
 		{"id": "resources", "icon": "⛏️", "name": "Recursos", "types": ["lumberjack", "miner_hut", "forager", "hunter_hut", "well"]},
 		{"id": "storage", "icon": "📦", "name": "Almacén", "types": ["storehouse", "granary"]},
-		{"id": "production", "icon": "🌾", "name": "Producción", "types": ["farm", "sawmill", "charcoal_kiln", "smokehouse", "mill", "bakery", "smelter", "blacksmith", "tannery"]},
+		{"id": "production", "icon": "🌾", "name": "Producción", "types": ["farm", "sawmill", "charcoal_kiln", "smokehouse", "mill", "bakery", "smelter", "blacksmith", "tannery", "saltworks"]},
 		{"id": "defense", "icon": "⚔️", "name": "Defensa", "types": ["barracks", "watchtower", "palisade", "palisade_gate"]},
 		{"id": "infra", "icon": "🛤️", "name": "Vías", "types": ["road"]},
 		{"id": "naval", "icon": "⚓", "name": "Naval", "types": ["dock"]},
@@ -396,15 +399,20 @@ func _build_construction_buttons() -> void:
 	tray_style.content_margin_bottom = 10
 	_category_tray.add_theme_stylebox_override("panel", tray_style)
 	
-	_category_tray_hbox = HBoxContainer.new()
-	_category_tray_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	_category_tray_hbox.add_theme_constant_override("separation", 10)
+	_category_tray_hbox = GridContainer.new()
+	_category_tray_hbox.add_theme_constant_override("h_separation", 10)
+	_category_tray_hbox.add_theme_constant_override("v_separation", 10)
 	_category_tray.add_child(_category_tray_hbox)
 	
 	add_child(_category_tray)
 	_category_tray.z_index = 5
 	
 	_tooltip_build_btn.pressed.connect(func(): if _hovered_building != "": _on_build_pressed(_hovered_building))
+	_build_tooltip.mouse_filter = Control.MOUSE_FILTER_STOP
+	_build_tooltip.mouse_exited.connect(func():
+		if not _build_tooltip.get_global_rect().has_point(get_viewport().get_mouse_position()):
+			_hovered_building = ""
+			_build_tooltip.visible = false)
 
 func _on_category_pressed(cat_id: String, types: Array) -> void:
 	"""Abrir/cerrar bandeja de edificios de una categoría."""
@@ -418,6 +426,7 @@ func _on_category_pressed(cat_id: String, types: Array) -> void:
 	_build_tooltip.visible = false
 	
 	for child in _category_tray_hbox.get_children():
+		_category_tray_hbox.remove_child(child)   # fuera YA: si no, cuentan en el tamaño mínimo
 		child.queue_free()
 	
 	# Layout dinámico: 1 fila si ≤5 items, 2 filas si >5
@@ -431,7 +440,9 @@ func _on_category_pressed(cat_id: String, types: Array) -> void:
 	var tray_h: float = rows * card_sz + (rows - 1) * sep + margin
 	_category_tray.offset_top = -(tray_h + 90.0)
 	_category_tray.offset_bottom = -90.0
-	_category_tray_hbox.add_theme_constant_override("separation", int(sep))
+	_category_tray_hbox.columns = cols
+	_category_tray_hbox.add_theme_constant_override("h_separation", int(sep))
+	_category_tray_hbox.add_theme_constant_override("v_separation", int(sep))
 	
 	var BD = preload("res://scripts/buildings/BuildingData3D.gd")
 	for btype in types:
@@ -464,7 +475,8 @@ func _on_category_pressed(cat_id: String, types: Array) -> void:
 		if not cost.is_empty():
 			var cost_lbl := Label.new()
 			var cost_parts: Array = []
-			var icons_map: Dictionary = {"wood": "🪵", "stone": "🪨"}
+			var icons_map: Dictionary = {"wood": "🪵", "stone": "🪨", "planks": "🪚", "iron": "⛓️",
+				"iron_bar": "⛓️", "tools": "🔨", "gold": "🪙", "salt": "🧂", "hide": "🦌", "leather": "🟫"}
 			for r in cost:
 				cost_parts.append("%s%d" % [icons_map.get(r, r), cost[r]])
 			cost_lbl.text = " ".join(cost_parts)
@@ -485,11 +497,19 @@ func _on_category_pressed(cat_id: String, types: Array) -> void:
 		
 		_category_tray_hbox.add_child(card)
 	
-	var tray_width: float = cols * card_sz + (cols - 1) * sep + margin
-	_category_tray.offset_left = -tray_width * 0.5
-	_category_tray.offset_right = tray_width * 0.5
-	
 	_category_tray.visible = true
+	_fit_category_tray.call_deferred()
+
+## La bandeja toma el tamaño REAL de sus tarjetas (los nombres largos y los costos las
+## agrandan: con 74 px supuestos se encimaba sobre la barra de categorías) y se apoya
+## justo encima de la barra.
+func _fit_category_tray() -> void:
+	if _category_tray == null or not _category_tray.visible: return
+	var sz: Vector2 = _category_tray.get_combined_minimum_size()
+	_category_tray.offset_bottom = -96.0
+	_category_tray.offset_top = -96.0 - sz.y
+	_category_tray.offset_left = -sz.x * 0.5
+	_category_tray.offset_right = sz.x * 0.5
 
 func _build_combat_panel() -> void:
 	"""Panel de combate — esquina superior izquierda."""
@@ -688,9 +708,17 @@ func _on_build_hover(btype: String, card: PanelContainer) -> void:
 	_build_tooltip.visible = true
 
 func _on_build_unhover(card: PanelContainer) -> void:
-	_hovered_building = ""
 	card.add_theme_stylebox_override("panel", _card_style_normal)
-	_build_tooltip.visible = false
+	# Un respiro antes de esconder el cartel: si el mouse llega a él, su botón
+	# "Construir" se puede usar (antes se escondía al salir de la tarjeta y nunca se
+	# llegaba al botón). Al salir del cartel se esconde.
+	var was: String = _hovered_building
+	get_tree().create_timer(0.25, true, false, true).timeout.connect(func():
+		if _hovered_building != was: return          # ya se pasó a otra tarjeta
+		if _build_tooltip.visible and _build_tooltip.get_global_rect().has_point(get_viewport().get_mouse_position()):
+			return
+		_hovered_building = ""
+		_build_tooltip.visible = false)
 
 func _load_stat_icons() -> void:
 	"""Pre-load all stat icon textures."""
@@ -867,6 +895,7 @@ func _highlight_speed_button(active_speed: float) -> void:
 
 func _on_build_pressed(btype: String) -> void:
 	"""Iniciar modo de colocación estilo Manor Lords."""
+	SoundScape.ui(self, "clic")
 	_build_tooltip.visible = false
 	if _category_tray:
 		_category_tray.visible = false
@@ -960,6 +989,9 @@ func _process(delta: float) -> void:
 	
 	_lbl_time.text = _gm.get_time_string()
 	_lbl_season.text = _gm.get_season_name()
+	var _tide = get_tree().get_first_node_in_group("tide_system")
+	if _tide:
+		_lbl_season.text += "  ·  " + _tide.hud_text()
 	match _gm.season:
 		0: _lbl_season.add_theme_color_override("font_color", Color(0.4, 0.9, 0.4))
 		1: _lbl_season.add_theme_color_override("font_color", Color(0.95, 0.85, 0.3))
@@ -1001,7 +1033,7 @@ func _process(delta: float) -> void:
 		var bm = _panel_helper._bm
 		if bm and bm.has_method("get_built_types"):
 			var housing_count: int = 0
-			var all_buildings = bm.get_buildings() if bm.has_method("get_buildings") else []
+			var all_buildings = bm.get_all_buildings() if bm.has_method("get_all_buildings") else []
 			for b in all_buildings:
 				if is_instance_valid(b) and b.type in ["hut", "house", "stone_house"]:
 					housing_count += 1
@@ -1035,6 +1067,8 @@ func _process(delta: float) -> void:
 			elif _selected_building != null:
 				if _farm_panel and _farm_panel.is_visible():
 					_farm_panel.refresh()
+				elif _dock_panel and _dock_panel.is_visible():
+					_dock_panel.refresh()
 				else:
 					_panel_helper.refresh_building_info(_selected_building)
 		
@@ -1045,7 +1079,23 @@ func _process(delta: float) -> void:
 	_update_tracking_threads()
 	_process_construction_hover(delta)
 
+func _is_any_placement_active() -> bool:
+	var main := get_tree().current_scene
+	if main == null: return false
+	var bp = main.get_node_or_null("BuildPlacement")
+	if bp and bp.get("is_placing"): return true
+	for n in ["RoadPlacement", "PalisadePlacement"]:
+		var tool = main.get_node_or_null(n)
+		if tool and int(tool.get("state")) != 0: return true
+	var pp = main.get_node_or_null("PlotPlacement")
+	if pp and pp.get("phase") != null and int(pp.get("phase")) != 0: return true
+	return false
+
 func _input(event: InputEvent) -> void:
+	# Con el menú de pausa abierto, los clics no llegan al mundo (antes un clic
+	# derecho detrás del menú cancelaba una obra).
+	if event is InputEventMouseButton and _pause_helper and _pause_helper.pause_visible:
+		return
 	if event is InputEventMouseButton:
 		if event.pressed and _relocating_work_zone:
 			if event.button_index == MOUSE_BUTTON_LEFT:
@@ -1100,6 +1150,10 @@ func _input(event: InputEvent) -> void:
 						return
 				if _farm_panel and _farm_panel.is_visible() and _farm_panel._panel.get_global_rect().has_point(mouse):
 					return
+				# El panel del muelle también: si no, el clic en sus botones lo cerraba
+				# antes de que el botón actuara y la orden se perdía.
+				if _dock_panel and _dock_panel.is_visible() and _dock_panel._panel and _dock_panel._panel.get_global_rect().has_point(mouse):
+					return
 				if _pause_helper.log_panel and _pause_helper.log_panel.visible and _pause_helper.log_panel.get_global_rect().has_point(mouse):
 					return
 				_left_pressed = true
@@ -1125,6 +1179,13 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_ESCAPE:
+				# Esc cancela primero lo que está en curso; recién sin nada abre la pausa
+				# (antes cancelar una colocación también abría el menú).
+				if _relocating_work_zone:
+					_relocating_work_zone = false
+					return
+				if _is_any_placement_active():
+					return
 				if _selection_mgr and not _selection_mgr.selected_villagers.is_empty():
 					_selection_mgr.deselect_all()
 				else:
@@ -1132,15 +1193,23 @@ func _input(event: InputEvent) -> void:
 			KEY_L:
 				if not _pause_helper.pause_visible:
 					_pause_helper.toggle_log_panel()
+			KEY_K:
+				var _council = get_tree().get_first_node_in_group("salt_council")
+				if _council and _council.has_method("toggle"):
+					_council.toggle()
+			KEY_F:
+				var _tide_sys = get_tree().get_first_node_in_group("tide_system")
+				if _tide_sys and _tide_sys.has_method("toggle_flood_overlay"):
+					_tide_sys.toggle_flood_overlay()
 			KEY_F5:
 				var sm = get_node_or_null("/root/SaveManager")
 				if sm:
 					if _gm: _gm.game_notification.emit("💾 Guardando partida...", "info")
-					sm.save_game(0)
-					if _gm: _gm.game_notification.emit("✅ Partida guardada (Slot 0)", "success")
+					sm.save_game(sm.QUICKSAVE_SLOT)
+					if _gm: _gm.game_notification.emit("✅ Guardado rápido", "success")
 			KEY_F9:
 				var sm = get_node_or_null("/root/SaveManager")
-				if sm: sm.reload_and_load_game(0)
+				if sm: sm.reload_and_load_game(sm.QUICKSAVE_SLOT)
 
 func _try_select() -> void:
 	var camera: Camera3D = get_viewport().get_camera_3d()
@@ -1439,26 +1508,26 @@ func _process_construction_hover(delta: float) -> void:
 	if site.node and is_instance_valid(site.node):
 		_apply_hover_tint(site.node)
 
+## Tinte rojo con material_overlay (una capa encima): no toca los materiales, que
+## están compartidos entre edificios. Antes el rojo quedaba pegado en otros edificios.
+static var _hover_overlay: StandardMaterial3D = null
+
 func _apply_hover_tint(node: Node3D) -> void:
-	"""Aplicar tinte rojo a todos los MeshInstance3D de un nodo (recursivo)."""
+	if _hover_overlay == null:
+		_hover_overlay = StandardMaterial3D.new()
+		_hover_overlay.albedo_color = Color(1.0, 0.15, 0.1, 0.35)
+		_hover_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_hover_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	for child in node.get_children():
-		if child is MeshInstance3D:
-			var mi: MeshInstance3D = child
-			if mi.material_override and not mi.has_meta("hover_orig_color"):
-				mi.set_meta("hover_orig_color", mi.material_override.albedo_color)
-				var c: Color = mi.material_override.albedo_color
-				mi.material_override.albedo_color = c.lerp(Color(1.0, 0.15, 0.1), 0.4)
+		if child is GeometryInstance3D:
+			(child as GeometryInstance3D).material_overlay = _hover_overlay
 		if child.get_child_count() > 0:
 			_apply_hover_tint(child)
 
 func _remove_hover_tint(node: Node3D) -> void:
-	"""Restaurar colores originales después del hover."""
 	for child in node.get_children():
-		if child is MeshInstance3D:
-			var mi: MeshInstance3D = child
-			if mi.has_meta("hover_orig_color") and mi.material_override:
-				mi.material_override.albedo_color = mi.get_meta("hover_orig_color")
-				mi.remove_meta("hover_orig_color")
+		if child is GeometryInstance3D and (child as GeometryInstance3D).material_overlay == _hover_overlay:
+			(child as GeometryInstance3D).material_overlay = null
 		if child.get_child_count() > 0:
 			_remove_hover_tint(child)
 
@@ -1766,7 +1835,7 @@ func _show_deposit_info(info: Dictionary, _world_pos: Vector3) -> void:
 	for _s in quality: stars += "*"
 	var text: String = icon + " Yacimiento de " + type_name + "\n"
 	text += stars + " " + quality_name + "\n\n"
-	text += "Recursos: " + str(remaining) + " / " + str(max_cap) + " (" + str(pct) + "%%)\n"
+	text += "Recursos: " + str(remaining) + " / " + str(max_cap) + " (" + str(pct) + "%)\n"
 	text += "\nConstruye una Mina cerca\npara extraer recursos"
 	if _panel_helper and _panel_helper.has_method("show_generic_info"):
 		_panel_helper.show_generic_info(text)
@@ -1787,8 +1856,8 @@ func _show_berry_info(info: Dictionary, _world_pos: Vector3) -> void:
 	if season_max <= 0:
 		text += "Bayas: 0 / 0 — sin producción ❄️\n"
 	else:
-		text += "Bayas: " + str(berries) + " / " + str(season_max) + " (" + str(fill) + "%%)\n"
-	text += "Estación: " + season + " (" + str(season_yield) + "%% producción)\n"
+		text += "Bayas: " + str(berries) + " / " + str(season_max) + " (" + str(fill) + "%)\n"
+	text += "Estación: " + season + " (" + str(season_yield) + "% producción)\n"
 	text += "\nConstruye una Choza de Recolector\ncerca para recolectar"
 	if _panel_helper and _panel_helper.has_method("show_generic_info"):
 		_panel_helper.show_generic_info(text)

@@ -86,6 +86,11 @@ func initialize() -> void:
 		if not found:
 			pass
 		_initialize_tree_data()
+		if not _pending_save_data.is_empty():
+			var pending: Dictionary = _pending_save_data
+			_pending_save_data = {}
+			deserialize(pending)
+		_connect_clearing()
 
 func _load_stump_assets() -> void:
 	var kp: String = "res://assets/kenney/"
@@ -128,7 +133,11 @@ func _initialize_tree_data() -> void:
 			var n: String = child.name
 			if "Pines" in n or "_P_" in n:
 				wood_type = WoodType.PINE
-			elif "Trees" in n or "_T_" in n:
+			elif "_B_" in n:
+				wood_type = WoodType.BIRCH
+			elif "_T_" in n:
+				wood_type = WoodType.OAK
+			elif "Trees" in n:
 				wood_type = WoodType.OAK if randf() > 0.3 else WoodType.BIRCH
 			else:
 				wood_type = [WoodType.OAK, WoodType.PINE, WoodType.BIRCH][randi() % 3]
@@ -397,6 +406,63 @@ func get_tree_position(tree_index: int) -> Vector3:
 	if tree_index < 0 or tree_index >= trees.size(): return Vector3.ZERO
 	return trees[tree_index].position
 
+# ── Desmonte al construir ──────────────────────────────────────────────────
+# Antes construir no talaba: las casas quedaban atravesadas por árboles. Ahora la
+# planta de cada obra se desmonta al planificarla y la madera queda en el suelo.
+const CLEAR_RADIUS: Dictionary = {
+	"camp": 6.0, "hut": 3.0, "house": 4.0, "stone_house": 4.5, "storehouse": 5.0,
+	"granary": 4.5, "lighthouse": 6.5, "farm": 5.0, "barracks": 5.0, "saltworks": 5.0,
+	"palisade": 1.2, "palisade_post": 1.0, "palisade_gate": 1.6, "latrine": 1.6,
+	"road": 0.0, "dock": 0.0,
+}
+const WOOD_PER_CLEARED_TREE: int = 3
+
+## Tala (sin tocón) los árboles vivos dentro del radio. Devuelve cuántos.
+func clear_area(center: Vector3, radius: float) -> int:
+	if radius <= 0.0 or trees.is_empty(): return 0
+	var n := 0
+	for i in get_trees_in_area(center, radius):
+		var t: Dictionary = trees[i]
+		if is_instance_valid(t.get("mm_node")):
+			t.mm_node.multimesh.set_instance_transform(t.mm_instance, Transform3D(Basis().scaled(Vector3.ONE * 0.01), t.position))
+		t.status = "dead"
+		_reserved_trees.erase(i)
+		_update_grid_for_tree(i, false)
+		n += 1
+	return n
+
+func _clear_for(btype: String, pos: Vector3, give_wood: bool) -> void:
+	var r: float = float(CLEAR_RADIUS.get(btype, 3.5))
+	var n := clear_area(pos, r)
+	if n <= 0 or not give_wood: return
+	var main := get_tree().current_scene
+	if main and main.has_method("create_pile"):
+		main.create_pile("🪵", "wood", n * WOOD_PER_CLEARED_TREE, pos + Vector3(r + 1.5, 0, 0))
+	var gm = get_node_or_null("/root/GameManager3D")
+	if gm:
+		gm.game_notification.emit("🪓 Se desmontaron %d árboles para la obra: %d de madera en el suelo." % [n, n * WOOD_PER_CLEARED_TREE], "info")
+
+func _connect_clearing() -> void:
+	var svc = get_node_or_null("/root/Services")
+	var bm = svc.building_manager if svc else get_node_or_null("/root/Main/BuildingManager")
+	if bm == null: return
+	if bm.has_signal("construction_started") and not bm.construction_started.is_connected(_on_site_started):
+		bm.construction_started.connect(_on_site_started)
+	if bm.has_signal("building_placed") and not bm.building_placed.is_connected(_on_building_placed_clear):
+		bm.building_placed.connect(_on_building_placed_clear)
+	# Lo que ya existe al cargar el mundo (campamento, almacén inicial, obras).
+	for b in bm.placed_buildings:
+		_clear_for(b.type, b.position, false)
+	if "construction_sites" in bm:
+		for s in bm.construction_sites:
+			_clear_for(s.type, s.position, false)
+
+func _on_site_started(site) -> void:
+	if site: _clear_for(site.type, site.position, true)
+
+func _on_building_placed_clear(b) -> void:
+	if b: _clear_for(b.type, b.position, false)
+
 func remove_tree(tree_index: int) -> void:
 	## Alias de harvest_tree() expuesto para Villager3D.
 	## API canónica: harvest_tree(). Este alias existe para no romper el call-site en Villager3D.
@@ -412,18 +478,47 @@ func serialize() -> Dictionary:
 		if t.status != "alive":
 			modified.append({
 				"idx":          i,
+				"pos":          [t.position.x, t.position.z],   ## el índice cambia si cambian los modelos
 				"status":        t.status,
 				"regrow_timer":  t.regrow_timer,
 				"rotation_y":    t.get("stump_rotation_y", 0.0),  ## rotación visual del tocón
 			})
 	return {"modified_trees": modified}
 
+var _pending_save_data: Dictionary = {}
+
+## Un guardado viejo (o hecho con otro reparto de especies) apunta a otro árbol con el
+## mismo índice: si la posición guardada no coincide, se busca el árbol que está ahí.
+func _resolve_saved_index(entry: Dictionary) -> int:
+	var idx: int = entry.get("idx", -1)
+	var saved = entry.get("pos", null)
+	if not (saved is Array) or saved.size() < 2:
+		return idx
+	var p := Vector2(float(saved[0]), float(saved[1]))
+	if idx >= 0 and idx < trees.size():
+		var tp: Vector3 = trees[idx].position
+		if Vector2(tp.x, tp.z).distance_to(p) < 0.5:
+			return idx
+	var best := -1
+	var best_d := 0.6
+	for i in trees.size():
+		var q: Vector3 = trees[i].position
+		var d := Vector2(q.x, q.z).distance_to(p)
+		if d < best_d:
+			best_d = d; best = i
+	return best
+
 func deserialize(data: Dictionary) -> void:
-	"""Restaurar árboles talados/tocones desde save."""
-	if not _initialized: return
+	"""Restaurar árboles talados/tocones desde save.
+	La partida se carga ANTES de que initialize() termine de leer los MultiMesh: en ese
+	caso los datos se guardan y se aplican al final de initialize(). Antes se descartaban
+	y todo bosque talado volvía a aparecer entero al cargar."""
+	if not _initialized or trees.is_empty():
+		_pending_save_data = data
+		return
 	var modified: Array = data.get("modified_trees", [])
 	for entry in modified:
-		var idx: int = entry.get("idx", -1)
+		var idx: int = _resolve_saved_index(entry)
 		if idx < 0 or idx >= trees.size(): continue
 		var tree: Dictionary = trees[idx]
 		var saved_status: String = entry.get("status", "alive")
@@ -449,6 +544,13 @@ func deserialize(data: Dictionary) -> void:
 			if idx not in _regrowing_stumps:
 				_regrowing_stumps.append(idx)
 		
+		elif saved_status == "dead":
+			var gone_xform := Transform3D(Basis().scaled(Vector3.ONE * 0.01), tree.position)
+			if is_instance_valid(tree.get("mm_node")):
+				tree.mm_node.multimesh.set_instance_transform(tree.mm_instance, gone_xform)
+			tree.status = "dead"
+			_update_grid_for_tree(idx, false)
+
 		elif saved_status == "falling":
 			var hidden_xform := Transform3D(Basis().scaled(Vector3.ONE * 0.01), tree.position)
 			if is_instance_valid(tree.get("mm_node")):

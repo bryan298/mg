@@ -126,7 +126,11 @@ func place_berry_bushes() -> void:
 	berry_patches.clear()
 	var gs: int = _world.grid_size
 	var bush_scene: PackedScene = null
-	if ResourceLoader.exists("res://assets/kenney/plant_bushDetailed.glb"):
+	# Mata de bayas propia (frutos rojos a la vista): no se confunde con las matas
+	# decorativas del borde del bosque (ground_detail.gd). Kenney queda de respaldo.
+	if ResourceLoader.exists("res://assets/ground/salmar/mata_bayas.glb"):
+		bush_scene = load("res://assets/ground/salmar/mata_bayas.glb")
+	elif ResourceLoader.exists("res://assets/kenney/plant_bushDetailed.glb"):
 		bush_scene = load("res://assets/kenney/plant_bushDetailed.glb")
 	elif ResourceLoader.exists("res://assets/kenney/plant_bush.glb"):
 		bush_scene = load("res://assets/kenney/plant_bush.glb")

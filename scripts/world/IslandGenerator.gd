@@ -6,7 +6,8 @@ extends RefCounted
 ## Las coordenadas de center están normalizadas (0.0–1.0).
 
 ## Actualmente limitado a 1 — lords IA deshabilitados hasta que el sistema diplomático esté listo.
-## Para activar las 4 IAs (Lord Aldric, Lady Isolde, Count Reynard, Duchess Brunhild),
+## Facciones de Salmar: Los del Segundo Barco, Hermanos de la Salina, Clan de Ceniza
+## y Liga del Manglar. Para activar las 4 IAs,
 ## sube este valor a ISLAND_PRESETS.size() y activa su lógica de economía/diplomacia.
 const ISLAND_COUNT: int = 5
 
@@ -30,16 +31,16 @@ const ISLAND_PRESETS: Array = [
 	 "lord": "", "aggression": 0.0, "economy": 0.5, "expansion": 0.5},
 	# id=1 → AI 1 (esquina superior izquierda)
 	{"center": Vector2(0.15, 0.15), "radius": 0.85, "biome": "forest", "type": "ai",
-	 "lord": "Lord Aldric", "aggression": 0.7, "economy": 0.4, "expansion": 0.8},
+	 "lord": "Los del Segundo Barco", "aggression": 0.7, "economy": 0.4, "expansion": 0.8},
 	# id=2 → AI 2 (esquina superior derecha)
 	{"center": Vector2(0.85, 0.15), "radius": 0.85, "biome": "arid", "type": "ai",
-	 "lord": "Lady Isolde", "aggression": 0.2, "economy": 0.9, "expansion": 0.3},
+	 "lord": "Hermanos de la Salina", "aggression": 0.2, "economy": 0.9, "expansion": 0.3},
 	# id=3 → AI 3 (esquina inferior izquierda)
 	{"center": Vector2(0.15, 0.85), "radius": 0.85, "biome": "highland", "type": "ai",
-	 "lord": "Count Reynard", "aggression": 0.5, "economy": 0.5, "expansion": 0.5},
+	 "lord": "Clan de Ceniza", "aggression": 0.5, "economy": 0.5, "expansion": 0.5},
 	# id=4 → AI 4 (esquina inferior derecha)
 	{"center": Vector2(0.85, 0.85), "radius": 0.88, "biome": "swamp", "type": "ai",
-	 "lord": "Duchess Brunhild", "aggression": 0.9, "economy": 0.3, "expansion": 0.9},
+	 "lord": "Liga del Manglar", "aggression": 0.3, "economy": 0.8, "expansion": 0.5},
 ]
 
 var islands: Array[Dictionary] = []      ## Islas principales (jugador + IA futura)

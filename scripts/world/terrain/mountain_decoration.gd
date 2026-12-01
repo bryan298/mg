@@ -26,8 +26,12 @@ extends Node3D
 @export_group("Streaming")
 @export var stream_distance: float = 400.0
 
-const PINE_A := "res://assets/kenney/tree_pineSmallA.glb"
-const PINE_B := "res://assets/kenney/tree_pineSmallC.glb"
+## Pinos propios de Salmar (antes los de Kenney: 1 m de alto y hojas turquesa, que en
+## las laderas se veían como arbolitos celestes). El modelo mide 2,8–3,6 m: con la
+## escala de abajo quedan pinos achaparrados de 1,5 a 6 m.
+const PINE_A := "res://assets/trees/salmar/pine_small.glb"
+const PINE_B := "res://assets/trees/salmar/pine_medium.glb"
+const PINE_MODEL_SCALE := 0.55
 
 var _terrain: Node
 var _spawned := false
@@ -302,7 +306,8 @@ func _make_rock_mm(nm: String, mesh: Mesh, positions: Array) -> MultiMeshInstanc
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _base_seed + 8888 + positions.size()
 
-	var high_snow_zone := _max_height_cache * _relief_scale_cache * 0.42
+	# Nieve solo en cumbres altas de verdad (con 0,42 nevaba en cerros de 12 m en primavera)
+	var high_snow_zone := _max_height_cache * _relief_scale_cache * 0.9
 
 	for i in range(positions.size()):
 		var d: Dictionary = positions[i]
@@ -321,8 +326,9 @@ func _make_rock_mm(nm: String, mesh: Mesh, positions: Array) -> MultiMeshInstanc
 
 		var color: Color
 		var alt: float = d["pos"].y
-		var base_bright: float = rng.randf_range(0.40, 0.58)
-		var base_color := Color(base_bright, base_bright * 0.98, base_bright * 0.95)
+		# Gris cálido de piedra (con 0,40–0,58 se veían casi blancas al sol)
+		var base_bright: float = rng.randf_range(0.27, 0.40)
+		var base_color := Color(base_bright, base_bright * 0.96, base_bright * 0.90)
 
 		# Integrar nieve si están muy altas en la montaña
 		if alt > high_snow_zone:
@@ -362,7 +368,7 @@ func _make_pine_mm(nm: String, mesh: Mesh, positions: Array) -> MultiMeshInstanc
 	for i in range(positions.size()):
 		var d: Dictionary = positions[i]
 		# Escala mejorada para pinos majestuosos, algo achaparrados por la montaña
-		var s: float = d["s"] * rng.randf_range(0.5, 0.8) 
+		var s: float = d["s"] * rng.randf_range(0.5, 0.8) * PINE_MODEL_SCALE * 1.8
 		var t := Transform3D()
 		t = t.scaled(Vector3(s, s * rng.randf_range(0.9, 1.15), s))
 		

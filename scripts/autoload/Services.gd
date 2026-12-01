@@ -18,6 +18,8 @@ var tree_manager: Node = null
 var rock_manager: Node = null
 var construction_manager: Node = null
 var boat_manager: Node = null
+var tide_system: Node = null
+var lighthouse_system: Node = null
 
 var game_manager: Node = null
 var entity_tracker: Node = null
@@ -76,6 +78,8 @@ func refresh() -> void:
 	rock_manager = main.get_node_or_null("RockManager")
 
 	boat_manager = main.get_node_or_null("BoatManager")
+	tide_system = main.get_node_or_null("TideSystem")
+	lighthouse_system = main.get_node_or_null("LighthouseSystem")
 
 	world_generator = get_tree().get_first_node_in_group("world")
 	if not world_generator:

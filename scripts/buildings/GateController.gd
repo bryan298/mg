@@ -17,7 +17,15 @@ func _ready() -> void:
 	if not _gm:
 		_gm = get_node_or_null("/root/GameManager3D")
 	
-	call_deferred("_open_all_gates")
+	# Cada puerta toma el estado que trae (de la partida guardada o abierta por
+	# defecto). Antes se abrían todas: una puerta cerrada aparecía abierta al cargar.
+	call_deferred("_apply_current_states")
+
+func _apply_current_states() -> void:
+	if not _bm: return
+	for b in _bm.placed_buildings:
+		if b.type == "palisade_gate" and b.active:
+			_set_gate_state(b, bool(b.get_meta("gate_open", true)))
 
 func toggle_gate(building) -> void:
 	var is_open: bool = building.get_meta("gate_open", true)
@@ -105,6 +113,7 @@ func serialize() -> Dictionary:
 			if b.type == "palisade_gate" and b.active:
 				gate_states.append({
 					"idx": i,
+					"pos": [b.position.x, b.position.z],   # el índice se corre: los caminos no se guardan
 					"open": b.get_meta("gate_open", true)
 				})
 	return {"gate_states": gate_states}
@@ -123,8 +132,26 @@ func deserialize(data: Dictionary) -> void:
 func _restore_gate_states(states: Array) -> void:
 	if not _bm: return
 	for entry in states:
-		var idx: int = entry.get("idx", -1)
-		if idx >= 0 and idx < _bm.placed_buildings.size():
-			var b = _bm.placed_buildings[idx]
-			if b.type == "palisade_gate" and b.active:
-				_set_gate_state(b, entry.get("open", true))
+		var b = _gate_for(entry)
+		if b != null:
+			_set_gate_state(b, entry.get("open", true))
+
+## La puerta guardada: por posición si la hay (los índices cambian al cargar, porque
+## los caminos no se guardan como edificios); si no, por índice (partidas viejas).
+func _gate_for(entry: Dictionary):
+	var pos = entry.get("pos", null)
+	if pos is Array and pos.size() >= 2:
+		var best = null
+		var best_d := 0.6
+		for b in _bm.placed_buildings:
+			if b.type != "palisade_gate" or not b.active: continue
+			var d := Vector2(b.position.x - float(pos[0]), b.position.z - float(pos[1])).length()
+			if d < best_d:
+				best_d = d; best = b
+		return best
+	var idx: int = entry.get("idx", -1)
+	if idx >= 0 and idx < _bm.placed_buildings.size():
+		var b = _bm.placed_buildings[idx]
+		if b.type == "palisade_gate" and b.active:
+			return b
+	return null

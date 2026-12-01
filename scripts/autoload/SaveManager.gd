@@ -12,6 +12,10 @@ const COMPATIBLE_VERSIONS: Array[int] = [1, 2, 3]
 
 const AUTOSAVE_INTERVAL: float = 600.0
 const AUTOSAVE_SLOT: int = 0
+## Guardado rápido (F5/F9 y menú de pausa). Antes compartía el slot 0 con el
+## autoguardado, que lo pisaba cada 10 minutos.
+const QUICKSAVE_SLOT: int = 5
+const SLOT_COUNT: int = 6
 var _autosave_timer: float = AUTOSAVE_INTERVAL
 
 func _ready() -> void:
@@ -35,7 +39,12 @@ func _process(delta: float) -> void:
 		_do_autosave()
 
 func _do_autosave() -> void:
+	# Solo con una partida en curso: en el menú principal no hay mundo y se
+	# guardaba una partida vacía encima del slot 0.
+	if get_node_or_null("/root/Main") == null: return
+	if _pending_load_slot >= 0: return
 	if not _gm: _gm = get_node_or_null("/root/GameManager3D")
+	if _gm and "is_game_over" in _gm and _gm.is_game_over: return
 	if _gm:
 		_gm.game_notification.emit("💾 Guardando partida...", "info")
 	
@@ -67,6 +76,9 @@ func reload_and_load_game(slot: int) -> void:
 		lo.show_loading()
 	
 	queue_load_after_scene(slot)
+	# Con la partida en pausa time_scale vale 0.0001: la espera de la carga se
+	# volvía horas reales. Se recarga siempre a velocidad normal.
+	Engine.time_scale = 1.0
 	
 	await get_tree().process_frame
 	get_tree().change_scene_to_file("res://scenes/Main.tscn")
@@ -149,7 +161,7 @@ func load_game(slot: int = 0) -> bool:
 func get_slots() -> Array[Dictionary]:
 	"""Listar slots disponibles con metadata."""
 	var slots: Array[Dictionary] = []
-	for i in range(5):
+	for i in range(SLOT_COUNT):
 		var path: String = SAVE_DIR + "slot_%d.json" % i
 		if FileAccess.file_exists(path):
 			var file = FileAccess.open(path, FileAccess.READ)
@@ -183,6 +195,16 @@ func delete_slot(slot: int) -> void:
 	var path: String = SAVE_DIR + "slot_%d.json" % slot
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
+
+## Tamaño del mundo con el que se guardó la partida (0 = partida vieja, sin el dato).
+func get_save_world_size(slot: int) -> float:
+	var path: String = SAVE_DIR + "slot_%d.json" % slot
+	if not FileAccess.file_exists(path): return 0.0
+	var file = FileAccess.open(path, FileAccess.READ)
+	if not file: return 0.0
+	var json = JSON.new()
+	if json.parse(file.get_as_text()) != OK: return 0.0
+	return float(json.data.get("world_size", 0.0)) if json.data is Dictionary else 0.0
 
 func get_save_seed(slot: int) -> int:
 	"""Leer solo el seed del mundo de un save (rápido, sin cargar todo)."""
@@ -223,6 +245,8 @@ func _collect_game_state() -> Dictionary:
 	var world = _get_world()
 	if world and "master_seed" in world:
 		data["world_seed"] = world.master_seed
+		if "world_size" in world:
+			data["world_size"] = world.world_size
 		data["world_center"] = {"x": world._center.x, "y": world._center.y, "z": world._center.z}
 	else:
 		data["world_seed"] = 0
@@ -258,6 +282,13 @@ func _collect_game_state() -> Dictionary:
 		["bandits",       svc.bandit_manager if svc else null,        "BanditManager"],
 		["season_visuals", null,                                      "SeasonVisuals"],
 		["boat_manager",  svc.boat_manager if svc else null,          "BoatManager"],
+		["tide",          svc.tide_system if svc else null,           "TideSystem"],
+		["lighthouses",   svc.lighthouse_system if svc else null,     "LighthouseSystem"],
+		["salt_council",  null,                                       "SaltCouncil"],
+		["settlement",    null,                                       "SettlementSystem"],
+		["world_events",  null,                                       "WorldEvents"],
+		["story",         null,                                       "StoryDirector"],
+		["gates",         null,                                       "GateController"],   # estado de las puertas (auditoría: se abrían todas)
 	]
 	for entry in _managers:
 		var key: String = entry[0]
@@ -312,6 +343,13 @@ func _restore_game_state(data: Dictionary) -> void:
 		["bandits",       svc.bandit_manager if svc else null,        "BanditManager"],
 		["season_visuals", null,                                      "SeasonVisuals"],
 		["boat_manager",  svc.boat_manager if svc else null,          "BoatManager"],
+		["tide",          svc.tide_system if svc else null,           "TideSystem"],
+		["lighthouses",   svc.lighthouse_system if svc else null,     "LighthouseSystem"],
+		["salt_council",  null,                                       "SaltCouncil"],
+		["settlement",    null,                                       "SettlementSystem"],
+		["world_events",  null,                                       "WorldEvents"],
+		["story",         null,                                       "StoryDirector"],
+		["gates",         null,                                       "GateController"],   # estado de las puertas (auditoría: se abrían todas)
 	]
 	for entry in _restore_list:
 		var key: String = entry[0]

@@ -76,8 +76,13 @@ func _validate_walk_target() -> bool:
 			return false
 	return true
 
+const STROKE_EVERY: float = 0.9   ## un hachazo cada tanto mientras tala
+
 func _do_work_action(delta: float) -> Dictionary:
+	var before: float = villager.chop_timer
 	villager.chop_timer += delta
+	if int(before / STROKE_EVERY) != int(villager.chop_timer / STROKE_EVERY):
+		SoundScape.at(villager, "hacha", villager.global_position + Vector3(0, 1.0, 0), -9.0)
 	
 	if villager.chop_timer >= villager.CHOP_DURATION:
 		var amount: int = 1
@@ -85,6 +90,7 @@ func _do_work_action(delta: float) -> Dictionary:
 		var tm = villager.tm
 		if tm and villager.target_tree_idx >= 0:
 			var yield_data: Dictionary = tm.harvest_tree(villager.target_tree_idx)
+			SoundScape.at(villager, "arbol_cae", villager.global_position + Vector3(0, 1.5, 0), -4.0)
 			amount = maxi(yield_data.get("logs", 1), 1)
 			if yield_data.has("seed_type") and yield_data.has("seeds"):
 				extras[yield_data["seed_type"]] = yield_data["seeds"]

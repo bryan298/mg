@@ -188,10 +188,10 @@ func _create_lord() -> void:
 	col.position.y = 0.6
 	_lord_body.add_child(col)
 
-	var model_scene = load("res://assets/characters/medieval_villager.glb")
+	var model_scene = load("res://assets/characters/villager_salmar.glb")
 	if model_scene:
 		_lord_model = model_scene.instantiate()
-		_lord_model.scale = Vector3(0.5, 0.5, 0.5)
+		_lord_model.scale = Vector3.ONE * Villager3D.MODEL_SCALE
 		_lord_body.add_child(_lord_model)
 	else:
 		_lord_model = MeshInstance3D.new()

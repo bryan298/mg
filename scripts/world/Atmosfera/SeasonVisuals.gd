@@ -23,6 +23,15 @@ const FOLIAGE_COLORS: Dictionary = {
 	3: [Color(0.40, 0.35, 0.28), Color(0.50, 0.45, 0.35)],
 }
 
+## Multiplicador del follaje por especie y estación (primavera, verano, otoño, invierno).
+## El uniform es source_color: Godot lo pasa a lineal (≈ ^2,2), así que 2,05 en rojo
+## lleva el verde del roble a cobre y 1,75 el del abedul a oro viejo (más alto, pastel).
+const LEAF_MULT: Dictionary = {
+	"oak":   [Color(0.96, 1.07, 0.92), Color(1, 1, 1), Color(2.05, 0.66, 0.42), Color(1.5, 0.8, 0.6)],
+	"birch": [Color(1.0, 1.08, 0.86), Color(1, 1, 1), Color(1.75, 1.0, 0.42), Color(1.4, 0.95, 0.55)],
+	"pine":  [Color(1.0, 1.04, 1.0), Color(1, 1, 1), Color(1.05, 0.97, 0.94), Color(0.92, 0.94, 1.02)],
+}
+
 const PINE_TINTS: Dictionary = {
 	0: Color(0.35, 0.55, 0.30),
 	1: Color(0.25, 0.50, 0.22),
@@ -122,6 +131,9 @@ func _process(delta: float) -> void:
 	if absf(_visual_mix - _target_mix) > 0.001:
 		_visual_mix = move_toward(_visual_mix, _target_mix, delta * TRANSITION_SPEED)
 		_apply_visual_transition(_visual_mix)
+	elif _target_mix >= 4.0:
+		_target_mix -= 4.0
+		_visual_mix -= 4.0
 
 	if absf(_snow_coverage - _target_snow) > 0.001:
 		_snow_coverage = move_toward(_snow_coverage, _target_snow, delta * SNOW_TRANSITION_SPEED)
@@ -134,6 +146,10 @@ func _process(delta: float) -> void:
 func _on_season_changed(new_season: int, _old_season: int) -> void:
 	_current_season = new_season
 	_target_mix = float(new_season)
+	# Invierno (3) → primavera (0): se avanza a 4 (= primavera) en vez de volver
+	# de 3 a 0 pasando por otoño y verano. Al llegar se normaliza a 0.
+	if _target_mix < _visual_mix - 0.5:
+		_target_mix += 4.0
 
 	match new_season:
 		3:
@@ -176,12 +192,24 @@ func _update_season_progress() -> void:
 
 ## ── Aplicar transición visual (lerp entre estaciones) ────────
 
+## Terreno: pasto más seco en verano y otoño, nieve en invierno.
+const TERRAIN_DRYNESS: Array[float] = [0.15, 0.55, 0.75, 0.35]
+
+func _apply_terrain(season_a: int, season_b: int, t: float) -> void:
+	var world = get_tree().get_first_node_in_group("world")
+	if world == null or not world.has_meta("terrain_material"): return
+	var tm: ShaderMaterial = world.get_meta("terrain_material")
+	tm.set_shader_parameter("dryness", lerpf(TERRAIN_DRYNESS[season_a], TERRAIN_DRYNESS[season_b], t))
+	tm.set_shader_parameter("snow_amount", _snow_coverage)
+
 func _apply_visual_transition(mix: float) -> void:
-	var season_a: int = clampi(int(mix), 0, 3)
-	var season_b: int = clampi(season_a + 1, 0, 3)
-	var t: float = mix - float(season_a)
+	var m: float = fposmod(mix, 4.0)
+	var season_a: int = int(floor(m)) % 4
+	var season_b: int = (season_a + 1) % 4
+	var t: float = m - floor(m)
 
 	_apply_foliage_colors(season_a, season_b, t)
+	_apply_terrain(season_a, season_b, t)
 	_apply_season_lighting(season_a, season_b, t)
 	_apply_grass_tint(season_a, season_b, t)
 
@@ -212,6 +240,13 @@ func _apply_foliage_colors(from_s: int, to_s: int, t: float) -> void:
 	var pine_to: Color = PINE_TINTS[to_s]
 	var pine_col: Color = pine_from.lerp(pine_to, t)
 
+	# Los modelos de Salmar ya traen el verde de verano en su material: el tinte es un
+	# MULTIPLICADOR por especie (verano = 1). Los colores absolutos de FOLIAGE_COLORS
+	# oscurecían el follaje, y como proporción la primavera salía caqui.
+	var oak_tint := (LEAF_MULT["oak"][from_s] as Color).lerp(LEAF_MULT["oak"][to_s], t)
+	var birch_tint := (LEAF_MULT["birch"][from_s] as Color).lerp(LEAF_MULT["birch"][to_s], t)
+	var pine_tint := (LEAF_MULT["pine"][from_s] as Color).lerp(LEAF_MULT["pine"][to_s], t)
+
 	for island_id in _tree_deco._island_visuals:
 		var visuals: Array = _tree_deco._island_visuals[island_id]
 		for mmi in visuals:
@@ -220,9 +255,13 @@ func _apply_foliage_colors(from_s: int, to_s: int, t: float) -> void:
 			var nm: String = mmi_node.name
 
 			if nm.contains("_T_"):
-				_tint_multimesh_material(mmi_node, col_a.lerp(col_b, 0.5), false)
+				_tint_multimesh_material(mmi_node, oak_tint, false)
+			elif nm.contains("_B_"):
+				_tint_multimesh_material(mmi_node, birch_tint, false)
 			elif nm.contains("_P_"):
-				_tint_multimesh_material(mmi_node, pine_col, true)
+				_tint_multimesh_material(mmi_node, pine_tint, true)
+
+
 
 func _tint_multimesh_material(mmi: MultiMeshInstance3D, tint: Color, is_pine: bool) -> void:
 	"""Aplicar tinte y cambiar a ShaderMaterial en caliente si es la primera vez."""
@@ -236,7 +275,7 @@ func _tint_multimesh_material(mmi: MultiMeshInstance3D, tint: Color, is_pine: bo
 		if mat is StandardMaterial3D:
 			var smat: StandardMaterial3D = mat
 			var orig: Color = smat.albedo_color
-			var is_leaf: bool = _is_foliage_color(orig)
+			var is_leaf: bool = _is_foliage_material(smat)
 			
 			var shmat = ShaderMaterial.new()
 			if _foliage_shader:
@@ -264,13 +303,23 @@ func _apply_leaf_fall(fall: float) -> void:
 		var visuals: Array = _tree_deco._island_visuals[island_id]
 		for mmi in visuals:
 			if not is_instance_valid(mmi): continue
-			if mmi.name.contains("_T_"):
+			if mmi.name.contains("_T_") or mmi.name.contains("_B_"):
 				if mmi.multimesh and mmi.multimesh.mesh:
 					var mesh: Mesh = mmi.multimesh.mesh
 					for s in range(mesh.get_surface_count()):
 						var mat = mesh.surface_get_material(s)
 						if mat is ShaderMaterial and mat.get_shader_parameter("season_mix") > 0.5:
 							mat.set_shader_parameter("leaf_fall_factor", fall)
+
+## Los árboles propios nombran su follaje "Hojas_*"; la corteza marrón (g > 0,2)
+## pasaba por hoja con la regla de color y se teñía de naranja en otoño.
+func _is_foliage_material(m: StandardMaterial3D) -> bool:
+	var n := m.resource_name.to_lower()
+	if n.begins_with("hojas") or n.contains("leaf"):
+		return true
+	if n.begins_with("corteza") or n.contains("trunk"):
+		return false
+	return _is_foliage_color(m.albedo_color)
 
 func _is_foliage_color(c: Color) -> bool:
 	"""Detectar si un color es follaje (verde, naranja, etc.)."""
@@ -279,12 +328,18 @@ func _is_foliage_color(c: Color) -> bool:
 ## ── Iluminación estacional ───────────────────────────────────
 
 func _apply_season_lighting(from_s: int, to_s: int, t: float) -> void:
-	if _env and _env.environment:
-		var env: Environment = _env.environment
-		var fog_col: Color = SEASON_FOG_TINT[from_s].lerp(SEASON_FOG_TINT[to_s], t)
-		var fog_den: float = lerpf(SEASON_FOG_DENSITY[from_s], SEASON_FOG_DENSITY[to_s], t)
-		env.fog_light_color = env.fog_light_color.lerp(fog_col, 0.1)
-		env.volumetric_fog_density = lerpf(env.volumetric_fog_density, fog_den, 0.1)
+	# La aplica DayNightCycle3D (único escritor de la luz); acá solo se pasan los
+	# tintes. Antes SUN_TINT, SUN_ENERGY_MULT y AMBIENT_TINT no se usaban: el
+	# invierno no era más oscuro.
+	var dn = get_node_or_null("/root/Main/DayNightCycle")
+	if dn and "season_sun_tint" in dn:
+		dn.season_sun_tint = (SEASON_SUN_TINT[from_s] as Color).lerp(SEASON_SUN_TINT[to_s], t)
+		dn.season_sun_mult = lerpf(SEASON_SUN_ENERGY_MULT[from_s], SEASON_SUN_ENERGY_MULT[to_s], t)
+		dn.season_ambient_tint = (SEASON_AMBIENT_TINT[from_s] as Color).lerp(SEASON_AMBIENT_TINT[to_s], t)
+		dn.season_ambient_tint_weight = 0.35
+		dn.season_fog_tint = (SEASON_FOG_TINT[from_s] as Color).lerp(SEASON_FOG_TINT[to_s], t)
+		dn.season_fog_tint_weight = 0.4
+		dn.season_vfog_density = lerpf(SEASON_FOG_DENSITY[from_s], SEASON_FOG_DENSITY[to_s], t)
 
 ## ── Tinte del terreno (pasto/suelo) ──────────────────────────
 
@@ -310,6 +365,9 @@ func _apply_grass_tint(from_s: int, to_s: int, t: float) -> void:
 
 func _apply_snow_coverage(coverage: float) -> void:
 	"""Mezclar terreno con blanco según cobertura de nieve."""
+	var world = get_tree().get_first_node_in_group("world")
+	if world and world.has_meta("terrain_material"):
+		(world.get_meta("terrain_material") as ShaderMaterial).set_shader_parameter("snow_amount", coverage)
 	if not _tree_deco: return
 
 	var snow_white := Color(0.92, 0.93, 0.96)

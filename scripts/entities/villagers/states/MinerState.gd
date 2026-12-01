@@ -98,8 +98,13 @@ func _validate_walk_target() -> bool:
 			return false
 	return true
 
+const STROKE_EVERY: float = 1.1   ## un golpe de pico cada tanto mientras pica
+
 func _do_work_action(delta: float) -> Dictionary:
+	var before: float = villager.mine_timer
 	villager.mine_timer += delta
+	if int(before / STROKE_EVERY) != int(villager.mine_timer / STROKE_EVERY):
+		SoundScape.at(villager, "pico", villager.global_position + Vector3(0, 0.8, 0), -10.0)
 	
 	if villager.mine_timer >= _get_mine_duration():
 		var rm = villager.rm

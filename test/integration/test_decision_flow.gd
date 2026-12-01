@@ -123,6 +123,9 @@ func before_each() -> void:
 	_villager._is_resting_in_place = false
 	_villager.global_position = Vector3(10, 0, 10)
 	_villager.idle_time = 0.0
+	# El rasgo se sortea al crear el aldeano: se fija para que los horarios
+	# (hora de dormir, fin de jornada) no dependan del azar.
+	_villager.needs.villager_trait = VillagerNeeds3D.Trait.NORMAL  # fijo
 	_villager._just_woke_up = false
 
 	# VillagerDecision se crea en _ready(), pero necesitamos reasignar _bm

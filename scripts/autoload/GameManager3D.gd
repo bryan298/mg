@@ -46,6 +46,23 @@ func _ready() -> void:
 	_init_village_data()
 	_init_resource_manager()
 
+func reset_for_new_game() -> void:
+	"""Deja el reloj y el estado global como al arrancar el juego.
+	GameManager3D es un autoload: sobrevive al cambio de escena, así que una partida
+	nueva heredaba el día, la estación y game_speed = 0 de un Game Over anterior."""
+	resources = {"wood": 0, "stone": 0, "gold": 0, "food": 0, "berries": 0, "water": 0}
+	day = 1
+	hour = 9.0
+	season = Season.SPRING
+	_time_acc = 0.0
+	population = 0
+	max_population = 0
+	villagers_died = 0
+	game_speed = 1.0
+	is_game_over = false
+	Engine.time_scale = 1.0
+	_init_village_data()
+
 func _process(delta: float) -> void:
 	if game_speed <= 0.0: return
 	_time_acc += delta
@@ -112,9 +129,12 @@ func get_season_name() -> String:
 	return SEASON_NAMES.get(season, "???")
 
 func get_precise_hour() -> float:
-	var sph: float = day_duration / 24.0
+	# El mismo divisor que usa el reloj en _process: de noche las horas duran
+	# NIGHT_SECONDS_PER_HOUR. Con el promedio del día, de noche llegaba a +0,58 y
+	# saltaba a la hora siguiente: el cielo daba un tirón cada hora.
+	var sph: float = NIGHT_SECONDS_PER_HOUR if not is_daytime() else DAY_SECONDS_PER_HOUR
 	if sph <= 0.0: return hour
-	return hour + _time_acc / sph
+	return hour + clampf(_time_acc / sph, 0.0, 0.999)
 
 var FOOD_TYPES: Array[String]:
 	get: return ResourceManager.FOOD_TYPES

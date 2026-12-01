@@ -1,8 +1,8 @@
 class_name IslandState
 extends RefCounted
-## Estado runtime de una isla AI.
-## Inicializada desde IslandGenerator.ISLAND_PRESETS.
-## Preparada para recibir lógica de IA en una fase posterior.
+## Estado runtime de una isla AI (una facción de Salmar).
+## Inicializada desde IslandGenerator.ISLAND_PRESETS. La IA que la mueve día a día
+## vive en IslandAI (lógica pura); acá solo están los datos.
 
 # ── Identidad (desde IslandGenerator) ───────────────────────────────────────
 var island_id: int = -1
@@ -28,6 +28,26 @@ var defense_hp: int = 500
 var max_defense_hp: int = 500
 var garrison_size: int = 20     ## Soldados de defensa (afecta daño de contraataque)
 
+# ── IA (IslandAI.daily_tick) ─────────────────────────────────────────────────
+## Riqueza acumulada por su economía: con ella construye barcos de guerra.
+var wealth: float = 0.0
+## Barcos de guerra propios: defienden la isla en combate y salen de incursión.
+var fleet: int = 0
+## Daño acumulado sobre el barco de la flota que está peleando (se hunde a FLEET_SHIP_HP).
+var fleet_damage: int = 0
+## "comercio" | "recelo" | "hostil" | "incursion" | "sometida" — lo que muestra el muelle.
+var intent: String = "recelo"
+## Avisó la incursión hoy: mañana zarpa.
+var raid_prepared: bool = false
+var raid_cooldown: int = 0
+var tribute_demand_cooldown: int = 0
+## El jugador restauró el faro de esta isla (una vez: +relación permanente).
+var faro_bonus_applied: bool = false
+## Sometida: lealtad 0..1. Baja cada día; una patrulla o un presente la restauran.
+## Decide cuánto tributo paga y, en cero, se rebela.
+var loyalty: float = 1.0
+var unrest_warned: bool = false
+
 # ── Conquista ─────────────────────────────────────────────────────────────────
 var is_conquered: bool = false
 ## Recursos que la isla paga al jugador cada día al estar conquistada.
@@ -46,7 +66,7 @@ var trade_history: Dictionary = {}
 # ── Perfiles de comercio por bioma ───────────────────────────────────────────
 ## "produces": recursos que da bien (el jugador recibe más al obtenerlos de aquí)
 ## "demands": recursos que el jugador puede vender con mejor precio
-static const TRADE_PROFILES: Dictionary = {
+const TRADE_PROFILES: Dictionary = {
 	"forest":    {
 		"produces": {"wood": 1.0, "hide": 0.8},
 		"demands":  {"stone": 1.5, "iron_ore": 1.4},
@@ -70,7 +90,7 @@ static const TRADE_PROFILES: Dictionary = {
 }
 
 ## Tributo diario según bioma (al conquistar la isla).
-static const TRIBUTE_BY_BIOME: Dictionary = {
+const TRIBUTE_BY_BIOME: Dictionary = {
 	"forest":    {"wood": 20},
 	"arid":      {"gold_ore": 10},
 	"highland":  {"iron_ore": 15},
@@ -139,6 +159,11 @@ func apply_combat_damage(damage: int) -> void:
 func _on_conquered() -> void:
 	is_conquered = true
 	relation = -1.0
+	fleet = 0
+	raid_prepared = false
+	intent = "sometida"
+	loyalty = 0.8          # recién conquistada: leal, pero no del todo
+	unrest_warned = false
 	island_conquered.emit(island_id)
 
 ## El jugador llega por primera vez a esta isla.
@@ -163,6 +188,14 @@ func get_demand_multiplier(res_type: String) -> float:
 func record_trade(res_type: String) -> void:
 	trade_history[res_type] = trade_history.get(res_type, 0) + 1
 
+## El mercado se recupera: cada llamada descuenta un envío de saturación por recurso.
+## Antes la penalización solo subía y vender a una isla dejaba de convenir para siempre.
+func recover_demand() -> void:
+	for k in trade_history.keys():
+		trade_history[k] = maxi(int(trade_history[k]) - 1, 0)
+		if trade_history[k] == 0:
+			trade_history.erase(k)
+
 # ── Serialización ─────────────────────────────────────────────────────────────
 
 func serialize() -> Dictionary:
@@ -181,6 +214,16 @@ func serialize() -> Dictionary:
 		"is_conquered":   is_conquered,
 		"tribute":        tribute.duplicate(),
 		"trade_history":  trade_history.duplicate(),
+		"wealth":         wealth,
+		"fleet":          fleet,
+		"fleet_damage":   fleet_damage,
+		"intent":         intent,
+		"raid_prepared":  raid_prepared,
+		"raid_cooldown":  raid_cooldown,
+		"tribute_demand_cooldown": tribute_demand_cooldown,
+		"faro_bonus_applied": faro_bonus_applied,
+		"loyalty":        loyalty,
+		"unrest_warned":  unrest_warned,
 		"world_center":   {"x": world_center.x, "y": world_center.y, "z": world_center.z},
 	}
 
@@ -201,6 +244,16 @@ static func deserialize(d: Dictionary) -> IslandState:
 	s.tribute        = d.get("tribute", {}).duplicate()
 	s.trade_history  = d.get("trade_history", {}).duplicate()
 	s.trade_profile  = IslandState.TRADE_PROFILES.get(s.biome, {}).duplicate(true)
+	s.wealth         = float(d.get("wealth", 0.0))
+	s.fleet          = int(d.get("fleet", 0))
+	s.fleet_damage   = int(d.get("fleet_damage", 0))
+	s.intent         = str(d.get("intent", "recelo"))
+	s.raid_prepared  = bool(d.get("raid_prepared", false))
+	s.raid_cooldown  = int(d.get("raid_cooldown", 0))
+	s.tribute_demand_cooldown = int(d.get("tribute_demand_cooldown", 0))
+	s.faro_bonus_applied = bool(d.get("faro_bonus_applied", false))
+	s.loyalty        = float(d.get("loyalty", 1.0))
+	s.unrest_warned  = bool(d.get("unrest_warned", false))
 	var wc: Dictionary = d.get("world_center", {})
 	s.world_center   = Vector3(wc.get("x", 0), wc.get("y", 0), wc.get("z", 0))
 	return s
@@ -212,6 +265,7 @@ func is_friendly() -> bool:
 	return relation > 0.3
 
 func get_relation_label() -> String:
+	if is_conquered: return "Sometida 🏳️"   # la relación queda en −1 al conquistarla: no es "enemiga"
 	if relation > 0.6: return "Aliado 🤝"
 	if relation > 0.3: return "Amigable 😊"
 	if relation > -0.2: return "Neutral 😐"

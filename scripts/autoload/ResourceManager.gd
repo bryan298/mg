@@ -29,7 +29,9 @@ func _building_accepts(b, res_type: String) -> bool:
 	if btype == "camp":
 		return res_type in ["wood", "stone"] or res_type in FOOD_TYPES
 	if btype == "storehouse":
-		return res_type in ["wood", "stone", "charcoal", "planks", "iron_ore", "iron_ingot"]
+		# Acepta todo lo que su catálogo declara en "storage" (antes una lista fija dejaba
+		# afuera oro, cuero, herramientas y lingotes de oro, que se perdían al depositar).
+		return b.data.get("storage", {}).has(res_type)
 	if btype == "granary":
 		return res_type in FOOD_TYPES or res_type.ends_with("_seed")
 	return false
@@ -95,6 +97,9 @@ func recalc_resources() -> void:
 
 func add_resource(type: String, amount: int) -> int:
 	"""Depositar recurso en edificios. Retorna lo que NO cupo."""
+	# "food" genérico (cosechas viejas, recompensas) no lo guardaba ningún edificio.
+	if type == "food":
+		type = "vegetable"
 	var bm = _get_bm()
 	if not bm: return amount
 	var remaining: int = amount

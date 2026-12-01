@@ -87,7 +87,7 @@ func physics_update(delta: float) -> VillagerState:
 		return IdleState.new(villager)
 	
 	if villager.needs.hunger < 10.0 or villager.needs.energy < 10.0:
-		villager.is_militia = false
+		villager.dismiss_militia()
 		return IdleState.new(villager)
 	
 	if villager.needs.health < RETREAT_THRESHOLD and phase != MilitiaPhase.RETREATING:
@@ -152,7 +152,7 @@ func _update_patrolling(delta: float) -> VillagerState:
 			return null
 	
 	if not _is_alarm_active():
-		villager.is_militia = false
+		villager.dismiss_militia()
 		return IdleState.new(villager)
 	
 	villager._move_toward_target(delta, PATROL_SPEED)
@@ -240,7 +240,7 @@ func _update_retreating(delta: float) -> VillagerState:
 	villager._move_toward_target(delta, RETREAT_SPEED)
 	
 	if villager._arrived():
-		villager.is_militia = false
+		villager.dismiss_militia()
 		return IdleState.new(villager)
 	
 	if villager.needs.health > RETREAT_THRESHOLD + 20.0:
@@ -324,6 +324,14 @@ func _find_nearest_enemy() -> Node:
 				best = entity
 				best_dist = d
 	
+	# Salmar: los campamentos de bandidos también son objetivo (antes nadie los atacaba).
+	if best == null:
+		for camp in villager.get_tree().get_nodes_in_group("bandit_camps"):
+			if not is_instance_valid(camp) or not camp.is_alive: continue
+			var dc: float = villager.global_position.distance_to(camp.global_position)
+			if dc < best_dist:
+				best = camp
+				best_dist = dc
 	return best
 
 func _is_target_valid() -> bool:

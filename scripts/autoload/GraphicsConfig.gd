@@ -11,6 +11,12 @@ var volumetric_fog_enabled: bool = true
 var shadow_quality: int = 2
 var adjustment_enabled: bool = true
 
+## ── Sonido (se guarda en el mismo archivo, sección [audio]) ──────────────
+## Volúmenes lineales 0–1 por bus. Ambiente y Efectos son los buses de SoundScape;
+## cada uno tiene su nivel de mezcla (BUS_BASE_DB) y el deslizador lo escala.
+const BUS_BASE_DB: Dictionary = {"Master": 0.0, "Ambiente": -4.0, "Efectos": -2.0}
+var volumes: Dictionary = {"Master": 0.8, "Ambiente": 1.0, "Efectos": 1.0}
+
 enum Preset { LOW, MEDIUM, HIGH, ULTRA }
 
 const PRESET_VALUES: Dictionary = {
@@ -36,6 +42,37 @@ const PRESET_NAMES: Array[String] = ["Bajo", "Medio", "Alto", "Ultra"]
 
 func _ready() -> void:
 	load_config()
+	apply_audio()
+
+func get_volume(bus_name: String) -> float:
+	return float(volumes.get(bus_name, 1.0))
+
+## Cambia el volumen de un bus, lo aplica y lo guarda.
+func set_volume(bus_name: String, value: float) -> void:
+	volumes[bus_name] = clampf(value, 0.0, 1.0)
+	apply_audio()
+	save_config()
+
+## Crea Ambiente y Efectos (bajo Master) si no existen y les aplica el volumen.
+## Los usan SoundScape en la partida y el fondo del menú principal.
+func ensure_audio_buses() -> void:
+	for bus_name in ["Ambiente", "Efectos"]:
+		if AudioServer.get_bus_index(bus_name) >= 0: continue
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, bus_name)
+		AudioServer.set_bus_send(i, "Master")
+	apply_audio()
+
+## Lleva los volúmenes guardados a los buses que existan. SoundScape lo vuelve a
+## llamar cuando crea los suyos (al arrancar la partida todavía no están).
+func apply_audio() -> void:
+	for bus_name in BUS_BASE_DB:
+		var i := AudioServer.get_bus_index(bus_name)
+		if i < 0: continue
+		var v := get_volume(bus_name)
+		AudioServer.set_bus_mute(i, v <= 0.001)
+		AudioServer.set_bus_volume_db(i, float(BUS_BASE_DB[bus_name]) + linear_to_db(maxf(v, 0.001)))
 
 func apply_preset(preset: int) -> void:
 	"""Aplicar un preset de gráficos."""
@@ -101,6 +138,8 @@ func save_config() -> void:
 	cfg.set_value("graphics", "volumetric_fog", volumetric_fog_enabled)
 	cfg.set_value("graphics", "shadow_quality", shadow_quality)
 	cfg.set_value("graphics", "adjustment", adjustment_enabled)
+	for bus_name in volumes:
+		cfg.set_value("audio", bus_name, volumes[bus_name])
 	cfg.save(SAVE_PATH)
 
 func load_config() -> void:
@@ -113,6 +152,8 @@ func load_config() -> void:
 	volumetric_fog_enabled = cfg.get_value("graphics", "volumetric_fog", true)
 	shadow_quality = cfg.get_value("graphics", "shadow_quality", 2)
 	adjustment_enabled = cfg.get_value("graphics", "adjustment", true)
+	for bus_name in volumes.keys():
+		volumes[bus_name] = clampf(float(cfg.get_value("audio", bus_name, volumes[bus_name])), 0.0, 1.0)
 
 func _find_world_environment() -> WorldEnvironment:
 	var main = get_node_or_null("/root/Main")

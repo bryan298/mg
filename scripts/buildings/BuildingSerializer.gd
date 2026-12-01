@@ -27,6 +27,8 @@ func serialize() -> Dictionary:
 			bd_entry["max_workers_override"] = b.max_workers_override
 		if b.wall_hp >= 0:
 			bd_entry["wall_hp"] = b.wall_hp
+		if b.type == "palisade_gate":
+			bd_entry["gate_open"] = bool(b.get_meta("gate_open", true))
 		if b.night_guard:
 			bd_entry["night_guard"] = true
 		if not b.plot_data.is_empty():
@@ -122,6 +124,8 @@ func deserialize(data: Dictionary) -> void:
 		
 		if bd.has("wall_hp"):
 			building.wall_hp = bd["wall_hp"]
+		if bd.has("gate_open"):
+			building.set_meta("gate_open", bool(bd["gate_open"]))
 		
 		if bd.get("night_guard", false):
 			building.night_guard = true

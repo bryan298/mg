@@ -39,6 +39,9 @@ func place_blueprint(btype: String, pos: Vector3, rot_y: float = 0.0) -> Constru
 	node.rotation.y = rot_y
 	bm.add_child(node)
 	BuildingVisuals.set_transparency(node, 0.25)
+	# Un plano no bloquea: con la colisión de la pared puesta, los constructores no
+	# llegaban al punto y la obra de empalizada no terminaba nunca.
+	_set_wall_collision(node, false)
 	
 	var site := ConstructionSite.new()
 	site.type = btype
@@ -121,6 +124,15 @@ func add_build_progress(site, amount: float) -> void:
 	if site.build_progress >= 0.99:
 		_complete_construction(site)
 
+static func _set_wall_collision(node: Node3D, enabled: bool) -> void:
+	if node == null: return
+	for body_name in ["PalisadeCollision", "GateCollision"]:
+		var body := node.get_node_or_null(body_name) as StaticBody3D
+		if body == null: continue
+		body.collision_layer = 4 if enabled else 0
+		for sh in body.get_children():
+			if sh is CollisionShape3D: (sh as CollisionShape3D).disabled = not enabled
+
 func _complete_construction(site) -> void:
 	"""Convertir sitio de construcción en edificio funcional."""
 	site.construction_state = "complete"
@@ -132,6 +144,9 @@ func _complete_construction(site) -> void:
 		if progress_ui:
 			progress_ui.queue_free()
 	_set_alpha(vis_node, 1.0)
+	_set_wall_collision(vis_node, true)
+	if site.type == "palisade_gate" and vis_node:
+		BuildingVisuals.set_gate_collision_enabled(vis_node, false)   # la puerta nace abierta
 	
 	var final_data: Dictionary = site.data.duplicate(true)
 	if site.housing_total > 0:
@@ -158,6 +173,9 @@ func _complete_construction(site) -> void:
 		building.housing_total = site.housing_total
 	if site.is_plot and not site.plot_data.is_empty():
 		building.plot_data = site.plot_data.duplicate(true)
+	var whp: int = int(final_data.get("provides", {}).get("wall_hp", 0))
+	if whp > 0:
+		building.wall_hp = whp
 	bm.placed_buildings.append(building)
 	bm._index_add(building)
 	bm.building_placed.emit(building)
@@ -209,11 +227,16 @@ func cancel_construction(site) -> void:
 	
 	var gm = _gm
 	
+	# Lo que no cabe en los almacenes queda en el suelo como pila (antes se perdía
+	# aunque el aviso dijera "recursos devueltos").
 	var delivered: Dictionary = site.resources_delivered
+	var main := bm.get_tree().current_scene if bm.is_inside_tree() else null
 	for res in delivered:
 		var amount: int = delivered.get(res, 0)
-		if amount > 0 and gm:
-			gm.add_resource(res, amount)
+		if amount <= 0 or gm == null: continue
+		var left: int = gm.add_resource(res, amount)
+		if left > 0 and main and main.has_method("create_pile"):
+			main.create_pile("📦", res, left, site.position)
 	
 	var idle_state_class = _IdleStateClass
 	for worker_list in [site.builders.duplicate(), site.haulers.duplicate()]:
@@ -521,12 +544,18 @@ func auto_assign_worker(building) -> void:
 		return
 	
 	var gm_warn = _gm
+	# Un solo reintento pendiente por edificio: antes cada llamada abría otra cadena
+	# de timers de 30 s y el aviso se repetía para siempre.
+	if building.has_meta("assign_retry_pending"):
+		return
 	if gm_warn:
 		gm_warn.game_notification.emit("⚠️ No hay aldeanos disponibles para %s" % building_name, "warning")
 	
 	if bm.is_inside_tree():
+		building.set_meta("assign_retry_pending", true)
 		var retry_building = building
 		bm.get_tree().create_timer(30.0).timeout.connect(func():
+			retry_building.remove_meta("assign_retry_pending")
 			if retry_building.active and retry_building in bm.placed_buildings:
 				if OS.is_debug_build():
 					print("[🔧 AutoAssign] ⏰ RETRY TIMER disparado para %s" % retry_building.data.get("name", retry_building.type))

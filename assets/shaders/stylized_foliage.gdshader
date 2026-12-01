@@ -22,8 +22,20 @@ global uniform vec3  global_wind_dir;
 uniform float wind_speed = 1.0;
 uniform float base_stiffness = 2.0;
 
+group_uniforms Aspecto;
+// Salmar: menos saturado, más oscuro abajo de la copa y distinto en cada árbol.
+uniform float desaturate : hint_range(0.0, 1.0) = 0.22;
+uniform float canopy_ao : hint_range(0.0, 1.0) = 0.38;   // oscurecimiento en la base
+uniform float canopy_height = 4.5;                        // altura local donde termina la AO
+uniform float tree_variation : hint_range(0.0, 0.4) = 0.14;
+
+varying float v_local_y;
+varying vec3 v_origin;
+
 
 void vertex() {
+	v_local_y = VERTEX.y;
+	v_origin = MODEL_MATRIX[3].xyz;   // origen de la instancia (MultiMesh) o del nodo
 	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float height_mask = max(0.0, VERTEX.y / base_stiffness);
 	float time = TIME * wind_speed + (world_pos.x * 0.1) + (world_pos.z * 0.1);
@@ -59,7 +71,19 @@ void fragment() {
 	vec3 base_color = albedo_color.rgb * tex_color.rgb;
 	
 	vec3 tinted_color = mix(base_color, base_color * season_tint.rgb, season_mix);
-	
+
+	// Desaturar hacia la luminancia
+	float l = dot(tinted_color, vec3(0.299, 0.587, 0.114));
+	tinted_color = mix(tinted_color, vec3(l), desaturate);
+	// Oclusión de copa: abajo más oscuro y apenas más frío
+	float ao = mix(1.0 - canopy_ao, 1.05, clamp(v_local_y / canopy_height, 0.0, 1.0));
+	tinted_color *= ao;
+	// Variación por árbol (hash de su posición): valor y un toque de matiz
+	float h = rand(floor(v_origin.xz * 0.7));
+	float h2 = rand(floor(v_origin.zx * 1.3) + 7.0);
+	tinted_color *= 1.0 + (h - 0.5) * tree_variation * 2.0;
+	tinted_color = mix(tinted_color, tinted_color * vec3(1.06, 1.0, 0.86), h2 * 0.5);
+
 	ALBEDO = tinted_color;
 	ROUGHNESS = 0.95;
 }

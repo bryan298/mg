@@ -71,7 +71,9 @@ func exit() -> void:
 			villager.global_position.x, villager.global_position.z)
 	else:
 		villager.global_position.y = _original_y
-	if villager.workplace_ref != null and is_instance_valid(villager.workplace_ref):
+	# Bajar de la torre: solo si llegó a subir (antes lo teletransportaba a la torre
+	# aunque hubiera salido a mitad de camino).
+	if phase == Phase.GUARDING and villager.workplace_ref != null and is_instance_valid(villager.workplace_ref):
 		villager.global_position.x = villager.workplace_ref.position.x + 1.5
 		villager.global_position.z = villager.workplace_ref.position.z + 1.5
 	if villager._visual:
@@ -104,6 +106,10 @@ func _phase_climbing(delta: float) -> VillagerState:
 	_climb_timer += delta
 	var close_enough: bool = flat_dist < 3.0
 	var timed_out: bool = _climb_timer > 15.0 and flat_dist < 8.0
+	# Trabado lejos de la torre (antes subía para siempre): se rinde y vuelve a decidir.
+	if _climb_timer > 45.0 and flat_dist >= 8.0:
+		_wlog("no llega a la torre: se rinde")
+		return IdleState.new(villager)
 	
 	if villager._arrived() or close_enough or timed_out:
 		var base_y: float = _original_y
