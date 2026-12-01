@@ -216,6 +216,13 @@ func _ready() -> void:
 		ss.set_script(load("res://scripts/audio/SoundScape.gd"))
 		ss.name = "SoundScape"
 		add_child(ss)
+	# Música: una pieza por estación con silencios largos entre medio, y el bucle de
+	# velas negras cuando hay amenaza (tools/audio/salmar_musica.py)
+	if not has_node("MusicManager"):
+		var mm := Node.new()
+		mm.set_script(load("res://scripts/audio/MusicManager.gd"))
+		mm.name = "MusicManager"
+		add_child(mm)
 
 	# Detalle del suelo (matas, helechos, flores, rocas): después de los árboles,
 	# porque se reparte según dónde hay bosque, borde o claro.

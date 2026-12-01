@@ -380,12 +380,43 @@ El menú tenía de fondo una imagen fija de una aldea soleada que venía del pro
 - **"Créditos"** (pendiente BAJO de la auditoría) abre un panel con lo que el juego usa de verdad.
 - Los buses Ambiente y Efectos ahora los crea `GraphicsConfig.ensure_audio_buses()`, porque el menú los necesita antes de que exista `SoundScape`.
 
+### Música (1 de diciembre)
+- **`tools/audio/salmar_musica.py`: un compositor chico y determinista**, con biblioteca estándar y ffmpeg. Cada pieza es data: tonalidad, modo, tempo, compás, progresión y secciones (intro, A, B, A').
+  - La melodía va por frases de 4 compases con **curva**: sube a un punto alto y baja a la cadencia.
+  - En los tiempos fuertes van notas del acorde (14 de 15 a 16 de 16 según la pieza); en los débiles, pasos de escala que siguen de largo, sin rebotar en trinos.
+  - La segunda frase repite el comienzo de la primera y cierra en la tónica.
+  - Instrumentos propios: arpa (Karplus-Strong), flauta aditiva con soplo y vibrato, cuerdas (sierras desafinadas), campana y bodhrán.
+  - La sala es una convolución (`afir`) con una respuesta al impulso sintetizada.
+  - Seis piezas:
+    - `tema` (menú, Re dórico, 94 s);
+    - `primavera` (Sol mixolidio, 6/8);
+    - `verano` (Re mixolidio, giga con bodhrán);
+    - `otono` (La eólico, cuerdas);
+    - `invierno` (Mi eólico, campanas y bordón);
+    - `velas_negras` (Do frigio, bucle de 22 s).
+- **Lo que se corrigió escuchando con números** (sin oídos, revisando notas, espectrogramas y muestras):
+  - **El VI de Re dórico es disminuido** (Si-Re-Fa): el tema lo tenía donde iba un Si bemol. Se reemplazó por el III (Fa). En velas negras el disminuido queda a propósito.
+  - **Las melodías caminaban en una cuarta.** Se arreglaron con la curva por frase y la nota de paso que sigue en su dirección.
+  - **`loudnorm` dinámico cambiaba la ganancia en el tiempo.** Ahora va ganancia fija en dos pasadas, a −21 LUFS: las seis piezas quedan iguales y con su dinámica.
+  - **El bucle saltaba en la unión** (amplitud 0,1 contra 0,009 de paso normal). Se renderiza tres veces, se queda la vuelta del medio y se funden 30 ms sobre el comienzo. El Vorbis de ffmpeg le agregaba 12 muestras de relleno al final, así que el bucle va en **WAV** y Godot lo repite justo en la muestra (`loop_end`).
+- **`MusicDirector`** (lógica pura, 6 pruebas GUT) y **`MusicManager`** (dos reproductores con fundido cruzado, bus `Musica`):
+  - una pieza y después un silencio de 50 a 110 s;
+  - rotación estación → tema → estación → estación vecina, sin repetir;
+  - con velas negras avisadas (4 minutos), barcos enemigos o la alarma de la aldea, la pieza se apaga en 2,5 s y entra el bucle;
+  - la tensión se va recién 12 s después de terminada la amenaza (un bandido que aparece y desaparece no la corta) y sigue un silencio de 25 s.
+  - Los fundidos ignoran la pausa (`time_scale`).
+- **Volumen de Música** guardado como los demás, con deslizador en Ajustes y en la pausa.
+- **El menú toca el tema** a los 2 s y lo repite después de 25 s de mar y viento.
+- Medido en el juego:
+  - a los 9 s entra primavera;
+  - 3,5 s después del aviso de velas negras suena el bucle a 0 dB y la pieza anterior ya se apagó.
+
 ### Pendiente de calidad visual
 - Los cerros de la isla son conos geométricos perfectos: es la forma que da el generador, no el shader.
 - Política de reembolso al cancelar o demoler (100 % al cancelar al 95 %, 50 % al demoler): decisión de diseño pendiente.
 
 ## Lo que sigue
 
-1. Música: temas por estación y una tensión cuando hay velas negras.
-2. Pasada de equilibrio de la economía con partidas largas.
+1. Pasada de equilibrio de la economía con partidas largas.
+2. Más piezas por estación (hoy hay una por estación más el tema): con la rotación, en una estación larga se repiten.
 3. El nombre del proyecto en `project.godot` sigue siendo "Medieval Village 3D". Cambiarlo mueve la carpeta `user://` (partidas y ajustes), así que va con `config/use_custom_user_dir` y una migración.

@@ -233,11 +233,11 @@ func build_pause_menu() -> void:
 	
 	h.add_child(pause_menu)
 
-## Los mismos tres volúmenes que en Ajustes del menú principal, sin salir de la partida.
+## Los mismos cuatro volúmenes que en Ajustes del menú principal, sin salir de la partida.
 func _add_volume_sliders(parent: VBoxContainer) -> void:
 	var cfg = h.get_node_or_null("/root/GraphicsConfig")
 	if cfg == null: return
-	for pair in [["🔊 General", "Master"], ["🌊 Ambiente", "Ambiente"], ["🔨 Efectos", "Efectos"]]:
+	for pair in [["🔊 General", "Master"], ["🎵 Música", "Musica"], ["🌊 Ambiente", "Ambiente"], ["🔨 Efectos", "Efectos"]]:
 		var bus_name: String = pair[1]
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)

@@ -396,7 +396,7 @@ func _build_options_panel() -> void:
 
 	# Volumen por bus, guardado en GraphicsConfig (antes no se recordaba).
 	var audio_cfg = get_node_or_null("/root/GraphicsConfig")
-	for pair in [["Volumen general", "Master"], ["Ambiente", "Ambiente"], ["Efectos", "Efectos"]]:
+	for pair in [["Volumen general", "Master"], ["Música", "Musica"], ["Ambiente", "Ambiente"], ["Efectos", "Efectos"]]:
 		var bus_name: String = pair[1]
 		var start: float = audio_cfg.get_volume(bus_name) if audio_cfg else 0.8
 		_add_option_slider(vbox, pair[0], 0.0, 1.0, 0.05, start, func(val: float):

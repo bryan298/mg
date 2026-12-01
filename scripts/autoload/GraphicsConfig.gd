@@ -14,8 +14,8 @@ var adjustment_enabled: bool = true
 ## ── Sonido (se guarda en el mismo archivo, sección [audio]) ──────────────
 ## Volúmenes lineales 0–1 por bus. Ambiente y Efectos son los buses de SoundScape;
 ## cada uno tiene su nivel de mezcla (BUS_BASE_DB) y el deslizador lo escala.
-const BUS_BASE_DB: Dictionary = {"Master": 0.0, "Ambiente": -4.0, "Efectos": -2.0}
-var volumes: Dictionary = {"Master": 0.8, "Ambiente": 1.0, "Efectos": 1.0}
+const BUS_BASE_DB: Dictionary = {"Master": 0.0, "Ambiente": -4.0, "Efectos": -2.0, "Musica": -5.0}
+var volumes: Dictionary = {"Master": 0.8, "Ambiente": 1.0, "Efectos": 1.0, "Musica": 0.8}
 
 enum Preset { LOW, MEDIUM, HIGH, ULTRA }
 
@@ -53,10 +53,10 @@ func set_volume(bus_name: String, value: float) -> void:
 	apply_audio()
 	save_config()
 
-## Crea Ambiente y Efectos (bajo Master) si no existen y les aplica el volumen.
+## Crea Ambiente, Efectos y Musica (bajo Master) si no existen y les aplica el volumen.
 ## Los usan SoundScape en la partida y el fondo del menú principal.
 func ensure_audio_buses() -> void:
-	for bus_name in ["Ambiente", "Efectos"]:
+	for bus_name in ["Ambiente", "Efectos", "Musica"]:
 		if AudioServer.get_bus_index(bus_name) >= 0: continue
 		AudioServer.add_bus()
 		var i := AudioServer.bus_count - 1

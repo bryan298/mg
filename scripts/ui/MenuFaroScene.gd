@@ -81,6 +81,25 @@ func _build_sound() -> void:
 		add_child(p)
 		p.play()
 		create_tween().tween_property(p, "volume_db", float(pair[1]), 3.0).set_trans(Tween.TRANS_SINE)
+	_build_music()
+
+## El tema de Salmar en el menú: entra a los 2 s y, cuando termina, vuelve después
+## de 25 s de mar y viento.
+var _music: AudioStreamPlayer = null
+func _build_music() -> void:
+	var path := "res://assets/audio/salmar/musica/tema.ogg"
+	if not ResourceLoader.exists(path): return
+	var st := (load(path) as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
+	st.loop = false
+	_music = AudioStreamPlayer.new()
+	_music.name = "Musica"
+	_music.stream = st
+	_music.bus = "Musica" if AudioServer.get_bus_index("Musica") >= 0 else "Master"
+	add_child(_music)
+	_music.finished.connect(func():
+		if is_inside_tree():
+			get_tree().create_timer(25.0).timeout.connect(func(): if is_instance_valid(_music): _music.play()))
+	get_tree().create_timer(2.0).timeout.connect(func(): if is_instance_valid(_music): _music.play())
 
 # ── Forma del cabo ──────────────────────────────────────────────────────────
 
