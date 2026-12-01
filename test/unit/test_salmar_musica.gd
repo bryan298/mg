@@ -31,13 +31,13 @@ func test_despues_de_cada_pieza_hay_un_silencio_largo() -> void:
 	assert_between(d.silence_left, MusicDirector.SILENCE_MIN, MusicDirector.SILENCE_MAX)
 	assert_eq(_correr(d, MusicDirector.SILENCE_MIN - 1.0, 0, false).size(), 0, "nada suena durante el silencio")
 
-func test_rota_estacion_tema_y_estacion_vecina_sin_repetir() -> void:
+func test_rota_las_dos_de_la_estacion_el_tema_y_la_vecina() -> void:
 	var d := _dir()
 	var pistas: Array[String] = []
 	for i in 6:
 		pistas.append(d.next_calm_track(1))     # verano
 		d.current = pistas[-1]
-	assert_eq(pistas, ["verano", "tema", "verano", "primavera", "verano", "tema"] as Array[String])
+	assert_eq(pistas, ["verano", "tema", "verano_b", "primavera", "verano", "tema"] as Array[String])
 	for i in range(1, pistas.size()):
 		assert_ne(pistas[i], pistas[i - 1], "no suena dos veces seguidas la misma")
 

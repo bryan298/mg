@@ -269,7 +269,8 @@ def compose_melody(rng, prog, units, lo, hi, start):
 # ── Piezas ─────────────────────────────────────────────────────────────────
 
 ## Cuánto sube la curva de cada frase (en grados de escala), por pieza.
-PEAK_RANGE = {"tema": [4, 5, 6], "otono": [4, 5, 6], "invierno": [4, 5, 6], "primavera": [3, 4, 5], "verano": [3, 4, 5]}
+PEAK_RANGE = {"tema": [4, 5, 6], "otono": [4, 5, 6], "invierno": [4, 5, 6], "primavera": [3, 4, 5], "verano": [3, 4, 5],
+              "primavera_b": [4, 5], "verano_b": [3, 4], "otono_b": [4, 5, 6], "invierno_b": [4, 5, 6]}
 _current_piece = [""]
 
 def render_piece(spec):
@@ -487,6 +488,36 @@ PIECES = {
         dict(name="A", prog=[0, 5, 3, 4, 0, 5, 6, 0], lead="bell", harp_step=2, pad=True, pad_gain=0.9, drone=True),
         dict(name="B", prog=[3, 0, 5, 4, 3, 0, 4, 0], lead="flute", lead_oct=-1, harp_step=2, pad=True, pad_gain=0.7),
         dict(name="A2", melody="A", prog=[0, 5, 3, 4, 0, 5, 6, 0], lead="bell", harp_step=2, drone=True, bells=True),
+    ]),
+    # ── Segundas piezas: más variedad en estaciones largas ──────────────────
+    # Primavera B, "Brotes": Do jónico a 4/4, flauta y arpa que cambia de figura.
+    "primavera_b": dict(seed=29, root=60, mode="ionian", bpm=92, units=8, lo=0, hi=9, start=4, sections=[
+        dict(name="intro", prog=[0, 3, 4, 0], harp_vary=True),
+        dict(name="A", prog=[0, 5, 3, 4, 0, 5, 3, 0], lead="flute", harp_vary=True),
+        dict(name="B", prog=[3, 4, 2, 5, 3, 4, 4, 0], lead="strings", pad=True, pad_gain=0.6),
+        dict(name="A2", melody="A", prog=[0, 5, 3, 4, 0, 5, 3, 0], lead="flute", pad=True, pad_gain=0.4),
+    ]),
+    # Verano B, "Redes al sol": Sol mixolidio, reel a 4/4 con bodhrán.
+    "verano_b": dict(seed=43, root=67, mode="mixolydian", bpm=124, units=8, lo=-1, hi=8, start=2,
+        drum_pattern=[(0, True, 0.5), (2, False, 0.22), (4, True, 0.42), (6, False, 0.22)], sections=[
+        dict(name="intro", prog=[0, 6, 0, 4], drum=True, drum_gain=0.6),
+        dict(name="A", prog=[0, 6, 3, 0, 0, 6, 4, 0], lead="flute", drum=True),
+        dict(name="B", prog=[3, 0, 6, 4, 3, 0, 4, 0], lead="flute", drum=True, pad=True, pad_gain=0.5, harp_vary=True),
+        dict(name="A2", melody="A", prog=[0, 6, 3, 0, 0, 6, 4, 0], lead="flute", drum=True, harp_vary=True),
+    ]),
+    # Otoño B, "Humo de turba": Re eólico a 6/8 lento, las cuerdas solas y la flauta en B.
+    "otono_b": dict(seed=47, root=62, mode="aeolian", bpm=66, units=6, lo=-1, hi=8, start=2, sections=[
+        dict(name="intro", prog=[0, 5, 6, 0], pad=True, pad_gain=0.7, drone=True),
+        dict(name="A", prog=[0, 5, 2, 6, 0, 3, 6, 0], lead="strings", drone=True),
+        dict(name="B", prog=[2, 6, 5, 4, 2, 6, 4, 0], lead="flute", pad=True, pad_gain=0.6, harp_vary=True),
+        dict(name="A2", melody="A", prog=[0, 5, 2, 6, 0, 3, 6, 0], lead="strings", pad=True, pad_gain=0.4),
+    ]),
+    # Invierno B, "Hielo en el puerto": Si eólico, el arpa canta sola sobre el bordón.
+    "invierno_b": dict(seed=59, root=59, mode="aeolian", bpm=54, units=8, lo=0, hi=9, start=4, sections=[
+        dict(name="intro", prog=[0, 3, 5, 0], harp_step=4, drone=True, bells=True),
+        dict(name="A", prog=[0, 3, 5, 6, 0, 3, 4, 0], lead="harp", harp_step=4, harp_gain=0.6, drone=True, pad=True, pad_gain=0.6),
+        dict(name="B", prog=[5, 2, 3, 4, 5, 2, 4, 0], lead="bell", harp_step=2, pad=True, pad_gain=0.8),
+        dict(name="A2", melody="A", prog=[0, 3, 5, 6, 0, 3, 4, 0], lead="harp", harp_step=4, harp_gain=0.6, drone=True, bells=True),
     ]),
 }
 

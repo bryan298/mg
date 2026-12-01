@@ -16,6 +16,8 @@ extends RefCounted
 enum State { SILENCE, CALM, TENSION }
 
 const SEASON_TRACKS: Array[String] = ["primavera", "verano", "otono", "invierno"]
+## La segunda pieza de cada estación ("" = no hay: se usa la primera).
+const SEASON_TRACKS_B: Array[String] = ["primavera_b", "verano_b", "otono_b", "invierno_b"]
 const THEME := "tema"
 const TENSION := "velas_negras"
 const FIRST_SILENCE := 6.0
@@ -40,11 +42,12 @@ func _init(rng: RandomNumberGenerator = null) -> void:
 ## Estación vecina (mismo clima): primavera ↔ verano, otoño ↔ invierno.
 const NEIGHBOR: Array[int] = [1, 0, 3, 2]
 
-## La pieza de calma que toca ahora. Rotación de cuatro: la de la estación, el tema,
-## otra vez la de la estación y la de la estación vecina. Nunca la misma dos veces seguidas.
+## La pieza de calma que toca ahora. Rotación de cuatro: la primera de la estación, el
+## tema, la segunda de la estación y la de la estación vecina. Nunca la misma dos veces seguidas.
 func next_calm_track(season: int) -> String:
 	var s := clampi(season, 0, 3)
-	var rot: Array[String] = [SEASON_TRACKS[s], THEME, SEASON_TRACKS[s], SEASON_TRACKS[NEIGHBOR[s]]]
+	var b := SEASON_TRACKS_B[s] if SEASON_TRACKS_B[s] != "" else SEASON_TRACKS[s]
+	var rot: Array[String] = [SEASON_TRACKS[s], THEME, b, SEASON_TRACKS[NEIGHBOR[s]]]
 	var t := rot[calm_count % 4]
 	calm_count += 1
 	if t == current:
