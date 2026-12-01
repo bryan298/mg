@@ -744,11 +744,54 @@ func _on_slot_selected(slot_idx: int) -> void:
 		sm.queue_load_after_scene(slot_idx)
 	_start_loading(GAME_SCENE)
 
+## Borrar una partida pide confirmación: no hay papelera ni copia (antes un clic en
+## la ✕ la borraba sin más).
 func _on_delete_slot(slot_idx: int) -> void:
 	var sm = (get_node_or_null("/root/Services").save_manager if get_node_or_null("/root/Services") else get_node_or_null("/root/SaveManager"))
-	if sm:
+	if sm == null: return
+	var detail := ""
+	for info in sm.get_slots():
+		if int(info.get("slot", -1)) == slot_idx and not info.get("empty", false):
+			detail = "\nDía %d · población %d · %s" % [int(info.get("day", 0)), int(info.get("population", 0)), String(info.get("date", "")).substr(0, 10)]
+	var label: String = "Auto" if slot_idx == 0 else ("Rápido" if slot_idx == 5 else str(slot_idx))
+	var dlg := ConfirmationDialog.new()
+	dlg.title = "Borrar partida"
+	dlg.dialog_text = "¿Borrar la partida del slot %s?%s\n\nNo se puede deshacer." % [label, detail]
+	dlg.ok_button_text = "Borrar"
+	dlg.cancel_button_text = "Cancelar"
+	# Mismo estilo que los paneles del menú (fondo oscuro, borde dorado)
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.04, 0.04, 0.05, 0.97)
+	st.set_border_width_all(1)
+	st.border_color = Color(0.55, 0.45, 0.25, 0.6)
+	st.set_content_margin_all(14)
+	dlg.add_theme_stylebox_override("panel", st)
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color(0.07, 0.06, 0.05, 1.0)
+	frame.set_border_width_all(1)
+	frame.border_color = Color(0.55, 0.45, 0.25, 0.6)
+	frame.expand_margin_top = 28
+	dlg.add_theme_stylebox_override("embedded_border", frame)
+	dlg.add_theme_color_override("title_color", COLOR_TITLE)
+	add_child(dlg)
+	dlg.get_label().add_theme_color_override("font_color", COLOR_OPTION)
+	for b in [dlg.get_ok_button(), dlg.get_cancel_button()]:
+		var bs := StyleBoxFlat.new()
+		bs.bg_color = Color(0.10, 0.09, 0.07, 0.9)
+		bs.set_border_width_all(1)
+		bs.border_color = Color(0.55, 0.45, 0.25, 0.5)
+		bs.set_content_margin_all(8)
+		b.add_theme_stylebox_override("normal", bs)
+		var bh := bs.duplicate()
+		bh.border_color = Color(0.85, 0.7, 0.35, 0.9)
+		b.add_theme_stylebox_override("hover", bh)
+		b.add_theme_color_override("font_color", COLOR_OPTION)
+	dlg.get_ok_button().add_theme_color_override("font_color", Color(0.95, 0.5, 0.4))
+	dlg.confirmed.connect(func():
 		sm.delete_slot(slot_idx)
-	_refresh_load_slots()
+		_refresh_load_slots())
+	dlg.visibility_changed.connect(func(): if not dlg.visible: dlg.queue_free())
+	dlg.popup_centered()
 
 func _start_loading(scene_path: String) -> void:
 	var lo = get_node_or_null("/root/LoadingOverlay")

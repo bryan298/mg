@@ -45,7 +45,10 @@ const THIRST_URGENT: float = 20.0 # states internos interrumpen para beber
 const HUNGER_CRITICAL: float = 20.0 # _check_schedule fuerza EatingState
 const HUNGER_URGENT: float = 25.0 # states internos interrumpen para comer
 
-var AI_DEBUG: bool = OS.is_debug_build()
+## Logs de IA de los aldeanos. Apagados por defecto: con OS.is_debug_build() el editor
+## imprimía cada decisión de cada aldeano. Se prenden con el ajuste de proyecto
+## game/debug/ai_logs = true.
+var AI_DEBUG: bool = bool(ProjectSettings.get_setting("game/debug/ai_logs", false))
 
 const WOLF_DETECT_RANGE: float = 4.0
 const WOLF_DETECT_INTERVAL: float = 0.5

@@ -974,29 +974,32 @@ func _on_palisade_done(_count: int) -> void:
 func _on_placement_cancelled() -> void:
 	pass
 
+var _fps_band: int = -1
+var _season_shown: int = -1
+var _tide_node: Node = null
+
 func _process(delta: float) -> void:
 	var real_delta: float = delta / maxf(Engine.time_scale, 0.0001)
 	var fps: int = int(1.0 / maxf(real_delta, 0.0001))
 	_lbl_fps.text = "FPS: %d" % fps
-	if fps >= 55:
-		_lbl_fps.add_theme_color_override("font_color", Color(0.5, 0.9, 0.4, 0.7))
-	elif fps >= 30:
-		_lbl_fps.add_theme_color_override("font_color", Color(0.95, 0.85, 0.3, 0.8))
-	else:
-		_lbl_fps.add_theme_color_override("font_color", Color(0.95, 0.3, 0.3, 0.9))
+	# Los colores se cambian solo cuando cambia el tramo (antes, un override por cuadro).
+	var fps_band: int = 2 if fps >= 55 else (1 if fps >= 30 else 0)
+	if fps_band != _fps_band:
+		_fps_band = fps_band
+		_lbl_fps.add_theme_color_override("font_color", [Color(0.95, 0.3, 0.3, 0.9), Color(0.95, 0.85, 0.3, 0.8), Color(0.5, 0.9, 0.4, 0.7)][fps_band])
 	
 	if not _gm: return
 	
 	_lbl_time.text = _gm.get_time_string()
 	_lbl_season.text = _gm.get_season_name()
-	var _tide = get_tree().get_first_node_in_group("tide_system")
-	if _tide:
-		_lbl_season.text += "  ·  " + _tide.hud_text()
-	match _gm.season:
-		0: _lbl_season.add_theme_color_override("font_color", Color(0.4, 0.9, 0.4))
-		1: _lbl_season.add_theme_color_override("font_color", Color(0.95, 0.85, 0.3))
-		2: _lbl_season.add_theme_color_override("font_color", Color(0.9, 0.6, 0.2))
-		3: _lbl_season.add_theme_color_override("font_color", Color(0.6, 0.8, 1.0))
+	if _tide_node == null or not is_instance_valid(_tide_node):
+		_tide_node = get_tree().get_first_node_in_group("tide_system")
+	if _tide_node:
+		_lbl_season.text += "  ·  " + _tide_node.hud_text()
+	if int(_gm.season) != _season_shown:
+		_season_shown = int(_gm.season)
+		var season_colors: Array[Color] = [Color(0.4, 0.9, 0.4), Color(0.95, 0.85, 0.3), Color(0.9, 0.6, 0.2), Color(0.6, 0.8, 1.0)]
+		_lbl_season.add_theme_color_override("font_color", season_colors[clampi(_season_shown, 0, 3)])
 	
 	_refresh_timer -= delta
 	if _refresh_timer <= 0.0:

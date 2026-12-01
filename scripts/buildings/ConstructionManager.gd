@@ -221,6 +221,12 @@ func _complete_construction(site) -> void:
 				site.data.get("name", site.type), workers_needed, final_data.get("job_type", "?")])
 		auto_assign_worker(building)
 
+## Qué parte de lo entregado vuelve al cancelar: todo con la obra sin empezar, y
+## baja hasta la mitad con la obra terminada (lo mismo que devuelve demoler). Antes,
+## cancelar al 95 % devolvía el 100 %: convenía cancelar en vez de demoler.
+static func refund_factor(progress: float) -> float:
+	return lerpf(1.0, 0.5, clampf(progress, 0.0, 1.0))
+
 func cancel_construction(site) -> void:
 	"""Cancelar construcción y devolver recursos entregados."""
 	if site.is_empty(): return
@@ -231,8 +237,9 @@ func cancel_construction(site) -> void:
 	# aunque el aviso dijera "recursos devueltos").
 	var delivered: Dictionary = site.resources_delivered
 	var main := bm.get_tree().current_scene if bm.is_inside_tree() else null
+	var factor: float = refund_factor(site.build_progress)
 	for res in delivered:
-		var amount: int = delivered.get(res, 0)
+		var amount: int = int(round(float(delivered.get(res, 0)) * factor))
 		if amount <= 0 or gm == null: continue
 		var left: int = gm.add_resource(res, amount)
 		if left > 0 and main and main.has_method("create_pile"):
@@ -259,7 +266,8 @@ func cancel_construction(site) -> void:
 	bm.construction_sites.erase(site)
 	
 	if gm:
-		gm.game_notification.emit("🚫 %s cancelado — recursos devueltos" % site.data.get("name", site.type), "warning")
+		gm.game_notification.emit("🚫 %s cancelado — se devuelve el %d %% de lo entregado" % [
+			site.data.get("name", site.type), int(round(factor * 100.0))], "warning")
 
 func get_site_needing_resources():
 	"""Encuentra el MEJOR sitio para entregar recursos.

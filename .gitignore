@@ -77,3 +77,4 @@ Desktop.ini
 bin/*.exp
 bin/*.lib
 bin/~*
+*.obj.import

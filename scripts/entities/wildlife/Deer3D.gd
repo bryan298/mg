@@ -4,6 +4,8 @@ enum DeerState {
 	IDLE, GRAZING, WALKING, FLEEING, DEAD
 }
 
+## Lo pone DeerManager3D según la distancia a la cámara (ver _physics_process).
+var far_lod: bool = false
 var deer_type: String = "doe"
 
 var state: DeerState = DeerState.IDLE
@@ -236,7 +238,10 @@ func _physics_process(delta: float) -> void:
 	if _gm and _gm.game_speed <= 0.0: return
 	
 	var frame: int = Engine.get_physics_frames()
-	var is_ai_frame: bool = (frame % 2) == (get_instance_id() % 2)
+	# Lejos de la cámara (DeerManager3D marca far_lod) la IA corre cada 8 cuadros con
+	# el tiempo acumulado; cerca, cada 2.
+	var every: int = 8 if far_lod else 2
+	var is_ai_frame: bool = (frame % every) == (get_instance_id() % every)
 	_accumulated_delta += delta
 	
 	if is_ai_frame:
@@ -270,12 +275,13 @@ func _physics_process(delta: float) -> void:
 	if not velocity.is_finite():
 		velocity = Vector3.ZERO
 	
-	if is_ai_frame:
+	# La velocidad que decidió la IA vale también en los cuadros intermedios: antes se
+	# ponía en cero y todos los ciervos andaban a media velocidad.
+	if is_ai_frame or not far_lod:
 		move_and_slide()
 	else:
-		velocity.x = 0
-		velocity.z = 0
-		move_and_slide()
+		# Lejos e invisible: se desliza sin colisiones; la altura la corrige el cuadro de IA.
+		global_position += Vector3(velocity.x, 0.0, velocity.z) * delta
 
 func _run_state(delta: float) -> void:
 	match state:

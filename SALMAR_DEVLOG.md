@@ -449,6 +449,19 @@ El menú tenía de fondo una imagen fija de una aldea soleada que venía del pro
 - Probado en el juego en pleno invierno: la casa pasó de 10 a 7 de leña, la choza de 1 a 0 y quedó fría, con su aviso.
 - En la simulación, la calefacción se lleva un cuarto del excedente de madera. El primer invierno baja la madera a ~94: hay tensión, pero no rompe la partida.
 
+### Ciervos, obras, partidas y limpieza (1 de diciembre)
+- **Ciervos:** en los cuadros sin IA se ponía la velocidad en cero, así que andaban a media velocidad. Además, los lejanos se congelaban segundos enteros, porque se les apagaba el proceso físico y se revisaba una vez por segundo.
+  - Ahora `far_lod` espacia su IA cada 8 cuadros y entre medio se deslizan sin colisiones.
+  - Medido en el juego: el recorrido es el **100 %** de lo que indica la velocidad, cerca y lejos.
+- **Cancelar una obra** devuelve todo al 0 % y baja hasta el 50 % con la obra terminada, lo mismo que demoler. Antes, cancelar al 95 % devolvía el 100 %.
+- **Borrar una partida** pide confirmación, con el día y la población del slot y el mismo estilo que los paneles.
+- **Logs de IA apagados por defecto** (`game/debug/ai_logs`): con `OS.is_debug_build()` el editor imprimía cada decisión de cada aldeano.
+- **Menos trabajo por cuadro:**
+  - el HUD cambia los colores solo cuando cambia el tramo y busca las mareas una sola vez;
+  - el lobo consulta "¿hay un grupo que me haga huir?" cada 0,25 s.
+- Salen de git los `.obj` de compilación de Windows.
+- **Una sonda mía de guardado borró un `slot_4.json` que ya existía.** Desde entonces las sondas usan el slot 9, que el juego no usa, y nunca borran lo que no crearon.
+
 ### Pendiente de calidad visual
 - Los cerros de la isla son conos geométricos perfectos: es la forma que da el generador, no el shader.
 - Política de reembolso al cancelar o demoler (100 % al cancelar al 95 %, 50 % al demoler): decisión de diseño pendiente.

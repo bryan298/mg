@@ -42,7 +42,7 @@ func _init(villager: Villager3D) -> void:
 func decide_action() -> void:
 	if not v.is_alive: return
 	var _tag: String = "[🧠 %s]" % v.villager_name
-	if OS.is_debug_build():
+	if v.AI_DEBUG:     # con OS.is_debug_build() imprimía cada decisión de cada aldeano en el editor
 		print("%s decide_action() job=%s sed=%.0f hambre=%.0f energia=%.0f state=%s" % [
 			_tag, v.job, v.needs.thirst, v.needs.hunger, v.needs.energy,
 			v.current_state.get_state_name() if v.current_state else "NULL"])

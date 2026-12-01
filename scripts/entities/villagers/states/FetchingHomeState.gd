@@ -2,6 +2,7 @@ class_name FetchingHomeState
 extends VillagerState
 
 func _log(msg: String) -> void:
+	if not villager.AI_DEBUG: return     # salía también en release: 14 prints por viaje
 	var v = villager
 	print("[🏠 %s] %s | hun:%d | thr:%d | en:%d | inv:%s" % [
 		v.villager_name, msg, v.needs.hunger, v.needs.thirst, v.needs.energy, str(v.inventory)])

@@ -10,6 +10,7 @@ enum WolfState {
 const WOLF_MODEL: String = "res://assets/characters/wolf.glb"
 const WOLF_SCALE: Dictionary = {"pup": 0.55, "normal": 0.8, "alpha": 0.95}
 
+var _flee_check_t: float = 0.0
 var wolf_type: String = "normal"
 
 var state: WolfState = WolfState.IDLE_AT_DEN
@@ -187,9 +188,13 @@ func _physics_process(delta: float) -> void:
 	_lunge_timer -= delta
 	_bite_retreat_timer -= delta
 	
-	if state != WolfState.FLEEING and _should_flee_from_group():
-		_flee_to_den()
-		return
+	# La consulta espacial de "¿hay un grupo que me haga huir?" cada 0,25 s, no por cuadro
+	_flee_check_t -= delta
+	if state != WolfState.FLEEING and _flee_check_t <= 0.0:
+		_flee_check_t = 0.25
+		if _should_flee_from_group():
+			_flee_to_den()
+			return
 	
 	_run_state(delta)
 	

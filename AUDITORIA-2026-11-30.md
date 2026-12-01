@@ -83,7 +83,7 @@
 
 **MEDIO**
 - ✔ **`building_destroyed` nunca se emite.** Al demoler, la granja deja su campo, el muelle su cola y los artesanos siguen entregando a un almacén que ya no existe (`BuildingManager3D.gd:353-436`).
-- **Cancelar una obra puede perder materiales** si el depósito está lleno. Además, cancelar al 95 % devuelve el 100 % y demoler devuelve el 50 % (`ConstructionManager.gd:213-216`).
+- ✔ **Cancelar una obra puede perder materiales** si el depósito está lleno. Además, cancelar al 95 % devuelve el 100 % y demoler devuelve el 50 % (`ConstructionManager.gd:213-216`).
 - ✔ **Los reintentos se encadenan sin fin.** Cada fallo crea otro timer de 30 s, y el aviso "No hay aldeanos" se repite para siempre (`ConstructionManager.gd:527-547`).
 - ✔ **El plano de una empalizada ya tiene colisión:** los constructores no llegan al punto y la obra no termina (`BuildingVisuals.gd:71`, `:76`).
 - ✔ **La superposición se mide solo entre centros a 4 m.** No mira el tamaño del edificio, ni los campos, ni los árboles (`BuildPlacement.gd:207-225`).
@@ -128,7 +128,7 @@
   - El C++ `world_gen` no se usa y está desactualizado.
   - No existe código que use `user://world_cache`: sus 5 archivos de marzo son basura.
   - ✔ Solo hay 2 parches de bayas en todo el mundo.
-  - Los árboles de los cayos no se pueden talar.
+  - — Los árboles de los cayos no se pueden talar. *(no aplica: a los cayos no se llega a pie; si algún día se llega en barco, registrar sus árboles al cargarse la isla)*
   - La niebla de guerra entera es código muerto.
 
 ## 6. Granjas y fauna
@@ -137,7 +137,7 @@
 - **MEDIO:**
   - ✔ **Los ciervos reciclados quedan lisiados:** `reset()` no reinicia la velocidad por herida.
   - ✔ **Los ciervos no detectan cazadores:** leen `current_job`, que no existe.
-  - **Los ciervos lejanos se congelan segundos enteros y todos van a media velocidad.**
+  - ✔ **Los ciervos lejanos se congelan segundos enteros y todos van a media velocidad.**
   - ✔ **`supply_status` se escribe en el diccionario compartido del catálogo** (`CrafterState.gd:1009`).
   - ✔ **El guardado de granjas no incluye el monocultivo ni la sequía**, y dos granjas cercanas pueden quedar ligadas al mismo edificio.
 
@@ -159,17 +159,17 @@
 - **BAJO:**
   - ✔ Se muestra "45%%".
   - ✔ **"Créditos" no hace nada:** ahora abre un panel con lo que el juego usa de verdad (Godot, Cinzel, Kenney, GUT; modelos y sonido hechos para el juego).
-  - Borrar un slot no pide confirmación.
+  - ✔ Borrar un slot no pide confirmación.
   - ✔ **El volumen no se guarda:** ahora hay General, Ambiente y Efectos, en Ajustes y en la pausa, guardados en `user://graphics_config.cfg` (sección `[audio]`).
   - Hay callbacks vacíos y helpers duplicados.
 
 ## 8. Rendimiento y limpieza
 
-- **`print` en cada decisión de cada aldeano en debug** (`VillagerDecision.gd:45`) y logs que también salen en release (`FetchingHomeState._log`).
+- ✔ **`print` en cada decisión de cada aldeano en debug** (`VillagerDecision.gd:45`) y logs que también salen en release (`FetchingHomeState._log`).
 - **Búsquedas por frame:**
   - empalizada que bloquea, por bandido (`Bandit3D.gd:522`);
-  - consulta espacial por lobo (`Wolf3D.gd:191`);
-  - `add_theme_color_override` en cada frame (`HUD3D.gd:952-967`).
+  - ✔ consulta espacial por lobo (`Wolf3D.gd:191`);
+  - ✔ `add_theme_color_override` en cada frame (`HUD3D.gd:952-967`).
 - **`wait_to_finish()` en el hilo principal al cargar decoraciones:** tirón al acercarse a dos islas.
 - **EntityTracker conserva en su grilla a los ciervos muertos del pool.**
 - **Código muerto:**

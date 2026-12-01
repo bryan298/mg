@@ -317,19 +317,22 @@ func _update_deer_lod() -> void:
 	if not cam: return
 	var cam_pos: Vector3 = cam.global_position
 	var lod_dist_sq: float = DEER_LOD_DIST * DEER_LOD_DIST
-	var frame: int = Engine.get_frames_drawn()
 
 	for d in deer:
 		if not is_instance_valid(d) or not d.is_alive: continue
 		var dist_sq: float = cam_pos.distance_squared_to(d.global_position)
 
+		# Antes se apagaba el proceso físico de los lejanos y se revisaba una vez por
+		# segundo: quedaban congelados segundos enteros. Ahora siguen procesando y el
+		# propio ciervo espacia su IA (far_lod).
+		if not d.is_physics_processing():
+			d.set_physics_process(true)
 		if dist_sq > lod_dist_sq:
 			if d.visible: d.visible = false
-			d.set_physics_process(frame % 4 == (d.get_instance_id() % 4))
+			d.far_lod = true
 		else:
 			if not d.visible: d.visible = true
-			if not d.is_physics_processing():
-				d.set_physics_process(true)
+			d.far_lod = false
 
 # ══════════════════════════════════════════════════════════════════
 # ESTACIONES
