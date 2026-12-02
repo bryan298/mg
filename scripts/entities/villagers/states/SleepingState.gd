@@ -62,7 +62,7 @@ func _try_eat_in_bed() -> bool:
 	if home_type in ["hut", "house", "stone_house"]:
 		var stored: Dictionary = villager.home_ref.stored
 		var best_id: String = ""
-		for fid in ["stew", "bread", "smoked_meat", "vegetable", "apple", "berries", "fish", "raw_meat", "raw_meat"]:
+		for fid in ["stew", "bread", "smoked_meat", "vegetable", "pumpkin_food", "apple", "berries", "milk", "egg", "fish", "raw_meat"]:
 			if stored.get(fid, 0) > 0:
 				best_id = fid
 				break

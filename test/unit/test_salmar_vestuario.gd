@@ -138,3 +138,18 @@ func test_pelea_segun_el_arma() -> void:
 	assert_eq(VillagerVisual.melee_anim("spear"), "estocada")
 	assert_eq(VillagerVisual.melee_anim("sword"), "tajo")
 	assert_eq(VillagerVisual.melee_anim("club"), "tajo")
+
+func test_el_senor_tiene_su_modelo() -> void:
+	assert_true(ResourceLoader.exists("res://assets/characters/senor_bloques.glb"), "el señor de bloques")
+	var m: Node = (load("res://assets/characters/senor_bloques.glb") as PackedScene).instantiate()
+	var ap := RivalUnit._find_anim(m)
+	for a in ["Idle_3", "Walking_4", "Run_5"]:
+		assert_true(ap.has_animation(a), "el señor camina con " + a)
+	m.free()
+
+func test_sombreros_de_bloques() -> void:
+	for k in VillagerOutfit.BLOCK_HATS:
+		assert_true(ResourceLoader.exists(VillagerOutfit.BLOCK_HATS[k]), k)
+	# Todo tocado que no es pelo al aire tiene su sombrero de bloques.
+	for h in VillagerOutfit.HEADWEAR:
+		if h != "pelo": assert_true(VillagerOutfit.BLOCK_HATS.has(h), h)

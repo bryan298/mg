@@ -39,6 +39,12 @@ func _get_storage_deposit_msg(deposited: int) -> String:
 func _worker_exit_cleanup() -> void:
 	villager.target_deposit_idx = -1
 
+func _nearest_resource_far(from: Vector3, radius: float) -> Vector3:
+	var rm = villager.rm
+	if not rm: return Vector3.ZERO
+	var idx: int = rm.get_nearest_deposit(from, rm.MineralType.STONE, radius)
+	return rm.deposits[idx].position if idx >= 0 else Vector3.ZERO
+
 func _search_resource() -> bool:
 	var work_pos: Vector3 = _get_work_center()
 	var rm = villager.rm

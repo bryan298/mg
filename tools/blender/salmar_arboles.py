@@ -21,13 +21,16 @@ WHICH = argv[1] if len(argv) > 1 else "all"
 RENDER = len(argv) > 2 and argv[2] == "render"
 
 # Paleta en sRGB (se pasa a lineal al crear el material, como en el kit).
+# Arte nuevo (2-dic, docs/referencias/): copas facetadas color salvia, más claras
+# que el verde oscuro de antes, y troncos marrones simples.
 PALETTE = {
-    "Hojas_Pino": (0.15, 0.25, 0.14), "Hojas_Pino_Claro": (0.20, 0.31, 0.16),
-    "Hojas_Roble": (0.29, 0.41, 0.15), "Hojas_Roble_Claro": (0.36, 0.47, 0.18),
-    "Hojas_Abedul": (0.44, 0.54, 0.21),
-    "Corteza_Pino": (0.32, 0.21, 0.14), "Corteza_Roble": (0.26, 0.19, 0.13),
-    "Corteza_Abedul": (0.85, 0.83, 0.77), "Corteza_Marcas": (0.13, 0.12, 0.11),
+    "Hojas_Pino": (0.27, 0.40, 0.24), "Hojas_Pino_Claro": (0.33, 0.47, 0.28),
+    "Hojas_Roble": (0.50, 0.60, 0.33), "Hojas_Roble_Claro": (0.58, 0.67, 0.38),
+    "Hojas_Abedul": (0.62, 0.70, 0.40),
+    "Corteza_Pino": (0.42, 0.29, 0.19), "Corteza_Roble": (0.45, 0.32, 0.20),
+    "Corteza_Abedul": (0.88, 0.86, 0.80), "Corteza_Marcas": (0.16, 0.14, 0.13),
 }
+FACETED = True   # caras planas, como las referencias (antes, sombreado suave y ruido)
 
 MATS = {}
 _NOISE = {}
@@ -129,13 +132,63 @@ def birch(H, seed):
     _clumps(Vector((lean * 0.62 * H, 0, 0.62 * H)), (0.15 * H, 0.14 * H, 0.30 * H), 16,
             ["Hojas_Abedul"], H, rng_scale=(1, 1, 1.2), clump=(0.09, 0.13), strength=0.04, low=-0.8)
 
+# ── Arte nuevo: copas facetadas "de bloques" (docs/referencias/) ────────────
+def ico(r, loc, mat, scale=(1, 1, 1), rot=None):
+    # 80 caras: redonda pero facetada (con 20, un dado; con más, se pierde la faceta).
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=r, location=loc)
+    o = bpy.context.active_object; o.scale = scale
+    o.rotation_euler = rot if rot else (random.uniform(0, 3), random.uniform(0, 3), random.uniform(0, 3))
+    o.data.materials.append(M(mat)); return o
+
+def oak2(H, seed):
+    """Roble: tronco marrón que se abre en dos ramas y una copa de tres o cuatro
+    esferas facetadas, como los árboles redondos de las referencias."""
+    random.seed(seed)
+    trunk_h = 0.46 * H
+    cone(0.075 * H, 0.05 * H, trunk_h, (0, 0, trunk_h / 2), "Corteza_Roble", verts=6)
+    for sx in (1, -1):
+        branch(Vector((0, 0, trunk_h * 0.82)), (sx * 0.7, random.uniform(-0.3, 0.3), 1.0), 0.22 * H, 0.03 * H, "Corteza_Roble")
+    ico(0.32 * H, (0, 0, 0.68 * H), "Hojas_Roble", scale=(1, 1, 0.92))
+    for k in range(random.choice((2, 3))):
+        a = k * math.pi * 2 / 3 + random.uniform(-0.4, 0.4)
+        ico(random.uniform(0.18, 0.23) * H, (math.cos(a) * 0.24 * H, math.sin(a) * 0.22 * H, random.uniform(0.54, 0.66) * H),
+            random.choice(["Hojas_Roble", "Hojas_Roble_Claro"]))
+    ico(0.17 * H, (random.uniform(-0.06, 0.06) * H, 0, 0.9 * H), "Hojas_Roble_Claro")
+
+def pine2(H, seed):
+    """Pino: tronco recto y tres o cuatro pisos de conos facetados que se achican."""
+    random.seed(seed)
+    cone(0.04 * H, 0.025 * H, 0.42 * H, (0, 0, 0.21 * H), "Corteza_Pino", verts=6)
+    tiers = random.choice((3, 4))
+    for k in range(tiers):
+        f = k / max(tiers - 1, 1)
+        r = (0.3 - 0.17 * f) * H
+        h = (0.34 - 0.08 * f) * H
+        z = 0.24 * H + f * 0.56 * H + h / 2
+        cone(r, r * 0.05, h, (0, 0, z), "Hojas_Pino" if k % 2 == 0 else "Hojas_Pino_Claro", verts=7,
+             rot=(0, 0, random.uniform(0, math.pi)))
+
+def birch2(H, seed):
+    """Abedul: tronco fino y blanco con marcas, copa redonda y clara en dos esferas."""
+    random.seed(seed)
+    trunk_h = 0.7 * H
+    cone(0.03 * H, 0.02 * H, trunk_h, (0, 0, trunk_h / 2), "Corteza_Abedul", verts=6)
+    for k in range(6):
+        z = random.uniform(0.08, 0.6) * H
+        a = random.uniform(0, math.pi * 2)
+        r = 0.028 * H
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(math.cos(a) * r, math.sin(a) * r, z), rotation=(0, 0, a))
+        o = bpy.context.active_object; o.scale = (0.01 * H, 0.03 * H, 0.012 * H); o.data.materials.append(M("Corteza_Marcas"))
+    ico(0.2 * H, (0, 0, 0.66 * H), "Hojas_Abedul", scale=(1, 1, 1.1))
+    ico(0.15 * H, (random.uniform(-0.05, 0.05) * H, 0, 0.86 * H), "Hojas_Abedul", scale=(1, 1, 1.1))
+
 # Altura del modelo (el juego lo multiplica por 1,6–3,4)
 SPECIES = {
     # ×1,6–3,4 en el juego: pino 5–15 m, roble 4–12 m, abedul 4,5–13 m.
     # (Con un 20 % más el bosque tapaba la aldea en la vista media.)
-    "pine":  (pine,  {"small": 2.8, "medium": 3.6, "large": 4.4}),
-    "oak":   (oak,   {"small": 2.3, "medium": 2.95, "large": 3.6}),
-    "birch": (birch, {"small": 2.6, "medium": 3.3, "large": 3.9}),
+    "pine":  (pine2,  {"small": 2.8, "medium": 3.6, "large": 4.4}),
+    "oak":   (oak2,   {"small": 2.3, "medium": 2.95, "large": 3.6}),
+    "birch": (birch2, {"small": 2.6, "medium": 3.3, "large": 3.9}),
 }
 
 BUDGET = {"pine": 420, "oak": 680, "birch": 480}   # triángulos: ~3.000 árboles en la isla
@@ -154,8 +207,11 @@ def finalize(name):
     bpy.ops.object.join()
     tree = bpy.context.active_object
     tree.name = name
-    # Copa con facetas suaves: sombreado suave por ángulo (el look "pintado", no de origami).
-    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(50))
+    if FACETED:
+        for p in tree.data.polygons: p.use_smooth = False   # caras planas, como las referencias
+    else:
+        # Copa con facetas suaves: sombreado suave por ángulo (el look "pintado", no de origami).
+        bpy.ops.object.shade_smooth_by_angle(angle=math.radians(50))
     tris = sum(len(p.vertices) - 2 for p in tree.data.polygons)
     budget = BUDGET[name.split("_")[0]]
     if tris > budget:

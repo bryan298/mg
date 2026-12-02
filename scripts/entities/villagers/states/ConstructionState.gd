@@ -17,6 +17,43 @@ const BUILD_TIME_PER_TICK: float = 2.0
 const BUILD_PROGRESS_PER_TICK: float = 0.05
 const STUCK_CHECK_INTERVAL: float = 10.0
 const STUCK_MIN_DISTANCE: float = 1.0
+## El que camina pero no se acerca (va y viene por la orilla de un lago, contra un
+## tronco): si en NO_PROGRESS_CHECKS controles seguidos no se acercó a la meta al menos
+## un metro, deja el viaje. El control de arriba solo veía al que estaba quieto.
+const NO_PROGRESS_CHECKS: int = 3
+var _best_dist: float = INF
+var _best_phase: int = -1
+var _no_progress: int = 0
+
+## Tres acarreadores que no llegan: la obra se saltea un día y se avisa una vez.
+const UNREACHABLE_STRIKES: int = 3
+func _mark_unreachable() -> void:
+	if _site == null: return
+	var n: int = int(_site.get_meta("sin_camino", 0)) + 1
+	_site.set_meta("sin_camino", n)
+	if n < UNREACHABLE_STRIKES: return
+	_site.set_meta("sin_camino", 0)
+	var gm = villager._gm
+	var day: int = int(gm.day) if gm else 0
+	_site.set_meta("sin_camino_hasta", day + 1)
+	if not _site.has_meta("sin_camino_avisado") and gm:
+		_site.set_meta("sin_camino_avisado", true)
+		gm.game_notification.emit("🚧 Nadie llega a la obra de %s: puede estar sin camino o demasiado lejos. Movela o cancelala." % _site.data.get("name", _site.type), "warning")
+
+## true si lleva demasiado sin acercarse a `_target_pos` (se llama en cada control).
+func _not_getting_closer() -> bool:
+	if _best_phase != phase:
+		_best_phase = phase
+		_best_dist = INF
+		_no_progress = 0
+	var d := Vector2(villager.global_position.x, villager.global_position.z).distance_to(
+		Vector2(villager._target_pos.x, villager._target_pos.z))
+	if d < _best_dist - 1.0:
+		_best_dist = d
+		_no_progress = 0
+		return false
+	_no_progress += 1
+	return _no_progress >= NO_PROGRESS_CHECKS
 const CARRY_MAX: int = 5
 
 
@@ -152,8 +189,9 @@ func physics_update(delta: float) -> VillagerState:
 				_walk_timer += delta
 			if _walk_timer >= STUCK_CHECK_INTERVAL:
 				_walk_timer = 0.0
-				if villager.global_position.distance_to(_last_check_pos) < STUCK_MIN_DISTANCE:
+				if villager.global_position.distance_to(_last_check_pos) < STUCK_MIN_DISTANCE or _not_getting_closer():
 					_clog("→ IDLE (stuck en WALK_TO_PICKUP)")
+					_abandon_delivery()
 					return IdleState.new(villager)
 				_last_check_pos = villager.global_position
 			if villager._arrived():
@@ -196,8 +234,10 @@ func physics_update(delta: float) -> VillagerState:
 				_walk_timer += delta
 			if _walk_timer >= STUCK_CHECK_INTERVAL:
 				_walk_timer = 0.0
-				if villager.global_position.distance_to(_last_check_pos) < STUCK_MIN_DISTANCE:
+				if villager.global_position.distance_to(_last_check_pos) < STUCK_MIN_DISTANCE or _not_getting_closer():
 					_clog("→ IDLE (stuck en WALK_TO_SITE)")
+					_abandon_delivery()
+					_mark_unreachable()
 					return IdleState.new(villager)
 				_last_check_pos = villager.global_position
 			if villager._arrived():

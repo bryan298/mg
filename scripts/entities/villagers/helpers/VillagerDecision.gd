@@ -245,19 +245,22 @@ func decide_action() -> void:
 					v.idle_time = 0.0
 					return
 	
-	# PRIORIDAD 5: CONSTRUCCIÓN — llevar recursos o construir
+	# PRIORIDAD 5: CONSTRUCCIÓN — primero levantar lo que ya tiene los materiales, después
+	# acarrear. Al revés (como era), la obra del faro del día 1 (120 de piedra) se llevaba
+	# a todos los desocupados acarreando y una choza con todo entregado esperó 10 días
+	# a que alguien la armara (partida emulada del 2-dic).
 	if v.needs.energy > 30.0 and v.needs.age_category == "adult" and not v.is_child() and not v.is_bed_time():
 		if _bm:
-			var site_res = _bm.get_site_needing_resources()
-			if site_res != null and not site_res.is_empty():
-				var cs := ConstructionState.new(v, site_res)
+			var site_build = _bm.get_site_needing_builders()
+			if site_build != null and not site_build.is_empty():
+				var cs := ConstructionState.new(v, site_build)
 				v._change_state(cs)
 				v.idle_time = 0.0
 				return
 			
-			var site_build = _bm.get_site_needing_builders()
-			if site_build != null and not site_build.is_empty():
-				var cs := ConstructionState.new(v, site_build)
+			var site_res = _bm.get_site_needing_resources()
+			if site_res != null and not site_res.is_empty():
+				var cs := ConstructionState.new(v, site_res)
 				v._change_state(cs)
 				v.idle_time = 0.0
 				return

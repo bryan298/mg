@@ -494,10 +494,12 @@ func clear_rotten(farm_idx: int, plot_idx: int) -> bool:
 	plot.dirty = true
 	return true
 
-func set_farm_crop(farm_idx: int, crop_type: String) -> void:
-	"""Elegir qué cultivo se siembra en esta granja (decisión del jugador)."""
+func set_farm_crop(farm_idx: int, crop_type: String, by_player: bool = true) -> void:
+	"""Elegir qué cultivo se siembra en esta granja (decisión del jugador; el granjero
+	elige solo si nadie lo hizo, y eso queda marcado como `crop_auto`)."""
 	if farm_idx < 0 or farm_idx >= farms.size(): return
 	farms[farm_idx].selected_crop = crop_type
+	farms[farm_idx].crop_auto = not by_player
 	
 func get_plot_needing_harvest(farm_idx: int) -> int:
 	"""Encontrar parcela lista para cosechar. Retorna plot_idx o -1."""
@@ -746,6 +748,7 @@ func serialize() -> Dictionary:
 			"size_x": farm.size_x,
 			"size_z": farm.size_z,
 			"selected_crop": farm.selected_crop,
+			"crop_auto": farm.crop_auto,
 			"last_rotation_category": farm.last_rotation_category,
 			"plots": plots_data,
 		})
@@ -781,6 +784,7 @@ func deserialize(data: Dictionary) -> void:
 		farm.size_z = size_z
 		farm.spacing = PLOT_SPACING
 		farm.selected_crop = fd.get("selected_crop", "")
+		farm.crop_auto = bool(fd.get("crop_auto", false))
 		farm.last_rotation_category = fd.get("last_rotation_category", "")
 		farm.farm_idx = farm_idx
 		

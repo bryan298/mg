@@ -249,9 +249,22 @@ func _phase_search() -> VillagerState:
 		_flog("SEARCH → SEMBRAR parcela #%d" % plant_idx)
 		return null
 	
-	if not _alert_sent and farm_mgr.farms[_current_farm_idx].selected_crop == "":
-		_send_alert("🌾 Selecciona un cultivo para la granja")
-		_alert_sent = true
+	var farm_now = farm_mgr.farms[_current_farm_idx]
+	var season: int = int(villager._gm.season) if villager._gm else 0
+	var sel: String = farm_now.selected_crop
+	# Nadie eligió, o lo eligió el juego y ya no sirve (sin semillas o fuera de estación):
+	# se siembra lo que convenga (CropDatabase.default_crop) y se avisa.
+	var stale: bool = sel != "" and farm_now.crop_auto and (int(farm_mgr.seeds.get(sel, 0)) <= 0 \
+			or not CropDatabase.is_valid_season(sel, season))
+	if sel == "" or stale:
+		var crop := CropDatabase.default_crop(farm_mgr.seeds, season)
+		if crop != "" and crop != sel:
+			farm_mgr.set_farm_crop(_current_farm_idx, crop, false)
+			notify("🌾 La granja siembra %s (lo eligió el granjero; se cambia en la granja)." % CropDatabase.get_crop_name(crop).to_lower(), "info")
+			return null
+		if not _alert_sent:
+			_send_alert("🌾 Selecciona un cultivo para la granja")
+			_alert_sent = true
 	
 	_flog("SEARCH → IDLE_AT_HUT (sin tareas)")
 	phase = Phase.IDLE_AT_HUT

@@ -27,8 +27,10 @@ MUJER = "mujer" in args[2:]        ## la aldeana: sin barba, cofia, vestido larg
 NINO = "nino" in args[2:]          ## niño o niña: cabeza más grande (el juego lo achica por edad)
 ANCIANO = "anciano" in args[2:]    ## anciano o anciana: barba larga o chal, y bastón
 ARMOR = next((a for a in ("cuero", "cota", "placas") if a in args[2:]), "")   ## armadura (milicia y séquito)
+SENOR = "senor" in args[2:]        ## el señor de Salmar (LordMode): corona, túnica púrpura y oro, capa
 NAME = ("aldeana" if MUJER else "aldeano") + ("_nino" if NINO else "_anciano" if ANCIANO else "") \
     + ("_" + ARMOR if ARMOR else "") + "_bloques"
+if SENOR: NAME = "senor_bloques"
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=RIG)
@@ -57,7 +59,13 @@ PALETTE = {
     "chal": (0.36, 0.30, 0.24), "baston": (0.42, 0.30, 0.18),
     "cuero": (0.46, 0.31, 0.18), "malla": (0.52, 0.53, 0.55), "acero": (0.70, 0.72, 0.75),
     "remache": (0.36, 0.34, 0.32), "visera": (0.08, 0.08, 0.09),
+    "oro": (0.86, 0.67, 0.22), "capa": (0.45, 0.13, 0.12), "gema": (0.72, 0.1, 0.12),
 }
+if SENOR:
+    # LordMode no tiñe la ropa (no pasa por VillagerOutfit): los colores del señor van
+    # en el modelo, los de las referencias (púrpura y oro).
+    PALETTE["tunica"] = (0.42, 0.2, 0.47)
+    PALETTE["pantalon"] = (0.3, 0.22, 0.16)
 MATS = {}
 def mat(n):
     if n in MATS: return MATS[n]
@@ -227,6 +235,29 @@ if ANCIANO:
     if MUJER:
         # Chal de lana sobre los hombros.
         block("chal", "Spine2", head("Spine2") + (head("Neck") - head("Spine2")) * 0.35, head("Neck") + Vector((0, 0, 0.02)), 0.5, 0.32, "chal", 0.015, ext=0.0)
+
+if SENOR:
+    # Túnica larga hasta la rodilla, con ribetes de oro: ruedo, franja del pecho,
+    # cuello y puños; manto y capa granate a la espalda; corona de oro con gema.
+    block("tunica_larga", "Hips", head("Hips") - sp * 0.02, head("Hips") - sp * 0.42, 0.43, 0.31, "tunica", 0.015, flare=1.18, ext=0.0)
+    block("ruedo_oro", "Hips", head("Hips") - sp * 0.40, head("Hips") - sp * 0.44, 0.51, 0.37, "oro", 0.006, ext=0.0)
+    frs = frame_of(sp)
+    if frs[2].dot(FRONT) < 0: frs = (-frs[0], frs[1], -frs[2])
+    cube_at("franja_pecho", "Spine2", head("Spine2"), frs, (0, 0.04, 0.152), (0.09, 0.42, 0.015), "oro", 0.004)
+    cube_at("franja_falda", "Hips", head("Hips"), frs, (0, -0.2, 0.172), (0.09, 0.38, 0.015), "oro", 0.004)
+    ng = head("Neck")
+    block("cuello_oro", "Spine2", ng - (ng - head("Spine2")).normalized() * 0.05, ng + Vector((0, 0, 0.02)), 0.3, 0.3, "oro", 0.008, ext=0.0)
+    for side in ("Left", "Right"):
+        f0, f1 = head(side + "ForeArm"), tail(side + "ForeArm")
+        block("puno_oro", side + "ForeArm", f0.lerp(f1, 0.82), f1, 0.15, 0.15, "oro", 0.006, ext=0.0)
+    s2 = head("Spine2")
+    block("manto", "Spine2", s2 + (ng - s2) * 0.55, ng + Vector((0, 0, 0.03)), 0.54, 0.36, "capa", 0.015, ext=0.0)
+    cube_at("capa_arriba", "Spine2", s2, frs, (0, 0.0, -0.165), (0.48, 0.44, 0.03), "capa", 0.006)
+    cube_at("capa_abajo", "Hips", head("Hips"), frs, (0, -0.26, -0.2), (0.5, 0.56, 0.03), "capa", 0.006)
+    hcube("corona", "oro", (0, 0.205, -0.01), (0.395, 0.065, 0.375), 0.006)
+    for (px, pz) in ((-0.16, 0.17), (0.0, 0.17), (0.16, 0.17), (-0.16, -0.19), (0.16, -0.19), (0.0, -0.19), (-0.18, -0.01), (0.18, -0.01)):
+        hcube("punta", "oro", (px, 0.255, pz), (0.055, 0.06, 0.035), 0.005)
+    hcube("gema", "gema", (0, 0.205, 0.19), (0.05, 0.035, 0.02), 0.004)
 
 # ── Armaduras (como en Farthest Frontier: cuero, cota de malla, placas) ────
 # Piezas apenas más grandes que la ropa, rígidas a los mismos huesos. El tabardo

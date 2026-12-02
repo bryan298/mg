@@ -205,10 +205,31 @@ func _update_approval() -> void:
 	else:
 		low_approval_days = 0
 	if approval >= APPROVAL_ARRIVAL and _free_housing() >= 2 and _rng.randf() < ARRIVAL_CHANCE * SettlementTiers.arrival_mult():
-		_arrival()
+		var food := _food_total()
+		if arrivals_fed(food, n, int(_gm.season)):
+			_arrival()
+		elif _gm.season != _arrivals_blocked_season:
+			_arrivals_blocked_season = int(_gm.season)
+			_gm.game_notification.emit("⛵ Un bote de náufragos ve la aldea sin reservas de comida y sigue de largo. Guardá comida para recibir gente.", "warning")
 	elif low_approval_days >= 3 and n > 3:
 		low_approval_days = 0
 		_departure(vm)
+
+## Llegan náufragos solo si hay comida guardada para unos días por persona (más días
+## cuanto más cerca está el invierno). Partida emulada del 2-dic: la aldea pasó de 8 a
+## 30 con 50 de comida guardada y el invierno la vació.
+const FOOD_DAYS_TO_RECEIVE: Array[float] = [4.0, 5.0, 8.0, 10.0]   ## primavera, verano, otoño, invierno
+const MEALS_PER_DAY: float = 1.3   ## lo que estima WinterForecast (~255 comidas para 28 personas en 7 días)
+var _arrivals_blocked_season: int = -1
+
+static func arrivals_fed(food: int, pop: int, season: int) -> bool:
+	var days: float = FOOD_DAYS_TO_RECEIVE[clampi(season, 0, 3)]
+	return float(food) >= float(pop + 2) * MEALS_PER_DAY * days
+
+func _food_total() -> int:
+	var n := 0
+	for f in ResourceManager.FOOD_TYPES: n += int(_gm.resources.get(f, 0))
+	return n
 
 func _free_housing() -> int:
 	var bm = _bm()

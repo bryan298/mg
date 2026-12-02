@@ -1,14 +1,17 @@
 class_name FarmAnimals
 extends Node3D
-## Los animales de la aldea (arte nuevo): cuántos hay de cada especie sale de lo
-## construido, y cada uno pasea cerca del edificio que lo justifica.
+## Los animales de la aldea. Lo construido da el LUGAR de cada especie (`wanted`) y
+## el ganado se compra en el muelle (Livestock: llega en barco, se cría y produce);
+## el perro y el gato vienen solos. Cada uno pasea cerca del edificio que lo justifica.
+## Lugar que da cada edificio:
 ##   campamento → perro, gato y tres gallinas
 ##   cada granja → dos ovejas, una vaca y una cabra
 ##   cada casa o choza → una gallina; cada tres → un cerdo
 ##   depósito o granero → un gato
 ##   cuartel → un caballo
 ##   leñador o aserradero → un buey con su carro
-## No se guardan: se rearman de los edificios al cargar (`wanted` es pura, con tests).
+## Se guardan lo comprado y lo pedido (`serialize`); los animales en sí se rearman
+## al cargar. `wanted` y todo Livestock son puros, con tests.
 
 static var current: FarmAnimals = null
 
@@ -19,13 +22,17 @@ var _animals: Dictionary = {}    ## especie → [FarmAnimal]
 var _carts: Array = []
 var _bm: Node = null
 var _pending := false
+## Cabezas compradas (o criadas) por especie; las del naufragio, al empezar.
+var owned: Dictionary = Livestock.START.duplicate()
+## Pedidos en camino: [{species, count, day}] (el día en que llega el barco).
+var orders: Array = []
 
 func _ready() -> void:
 	current = self
 	add_to_group("farm_animals_manager")
 	var gm = get_node_or_null("/root/GameManager3D")
 	if gm and gm.has_signal("day_changed"):
-		gm.day_changed.connect(func(_d): sync())
+		gm.day_changed.connect(_on_day)
 
 func _exit_tree() -> void:
 	if current == self: current = null
@@ -83,7 +90,7 @@ func sync() -> void:
 		built[b.type] = int(built.get(b.type, 0)) + 1
 		if not by_type.has(b.type): by_type[b.type] = []
 		by_type[b.type].append(b.position)
-	var w := wanted(built)
+	var w := Livestock.shown(owned, wanted(built))
 	for sp in w:
 		var list: Array = (_animals.get(sp, []) as Array).filter(func(a): return is_instance_valid(a))
 		var homes: Array = []
@@ -125,6 +132,84 @@ func _sync_carts(by_type: Dictionary) -> void:
 		c.rotation.y = 0.6
 		add_child(c)
 		_carts.append(c)
+
+# ── El ganado: comprar, llegar, criarse y producir ─────────────────────────
+
+func _gm():
+	return get_node_or_null("/root/GameManager3D")
+
+## Lugar de cada especie según lo construido hoy.
+func capacity() -> Dictionary:
+	var bm = _bm_node()
+	var built := {}
+	if bm:
+		for b in bm.placed_buildings:
+			if b == null or not b.active: continue
+			built[b.type] = int(built.get(b.type, 0)) + 1
+	return wanted(built)
+
+func has_dock() -> bool:
+	var bm = _bm_node()
+	if bm == null: return false
+	for b in bm.placed_buildings:
+		if b != null and b.active and b.type == "dock": return true
+	return false
+
+func today() -> int:
+	var gm = _gm()
+	return int(gm.day) if gm and "day" in gm else 0
+
+## Por qué no se puede comprar una cabeza ("" si se puede).
+func why_not(sp: String) -> String:
+	var gm = _gm()
+	var price: int = int(Livestock.PRICE.get(sp, 0))
+	var gold: int = price if gm and gm.has_resources({"gold": price}) else 0
+	return Livestock.why_not(sp, owned, Livestock.pending(orders, today()), capacity(), gold, has_dock())
+
+## Comprar una cabeza: se paga ahora y llega en barco a los ARRIVAL_DAYS.
+func buy(sp: String) -> String:
+	var why := why_not(sp)
+	if why != "": return why
+	var gm = _gm()
+	if not gm.spend_resource("gold", int(Livestock.PRICE[sp])): return "Falta oro."
+	orders.append({"species": sp, "count": 1, "day": today() + Livestock.ARRIVAL_DAYS})
+	gm.game_notification.emit("%s Pedido al muelle: %s. Llega en barco en %d días." % [
+		Livestock.ICONS.get(sp, ""), Livestock.NAMES.get(sp, sp).to_lower(), Livestock.ARRIVAL_DAYS], "info")
+	return ""
+
+func _on_day(day: int) -> void:
+	var gm = _gm()
+	# Llegan los barcos
+	var arrived := Livestock.arrivals(orders, day)
+	if not arrived.is_empty():
+		orders = orders.filter(func(o): return int(o.day) > day)
+		var parts: Array[String] = []
+		for sp in arrived:
+			owned[sp] = int(owned.get(sp, 0)) + int(arrived[sp])
+			parts.append("%s %s" % [Livestock.ICONS.get(sp, ""), Livestock.count_text(sp, int(arrived[sp]))])
+		if gm: gm.game_notification.emit("⛵ Llegó el barco con el ganado: %s." % ", ".join(parts), "success")
+	var cap := capacity()
+	var season: int = int(gm.season) if gm else 0
+	# Crías
+	var born := Livestock.births(owned, cap, season, day)
+	for sp in born:
+		owned[sp] = int(owned.get(sp, 0)) + int(born[sp])
+	if born.has("oveja") or born.has("vaca") or born.has("cabra"):
+		if gm: gm.game_notification.emit("🐣 Nacieron crías en la granja.", "info")
+	# Producción
+	if gm:
+		var made := Livestock.produce(Livestock.shown(owned, cap), season, day)
+		for res in made:
+			gm.add_resource(res, int(made[res]))
+	sync()
+
+func serialize() -> Dictionary:
+	return {"owned": owned.duplicate(), "orders": orders.duplicate(true)}
+
+func deserialize(d: Dictionary) -> void:
+	owned = (d.get("owned", Livestock.START) as Dictionary).duplicate()
+	orders = (d.get("orders", []) as Array).duplicate(true)
+	call_deferred("sync")
 
 func count(sp: String) -> int:
 	return (_animals.get(sp, []) as Array).filter(func(a): return is_instance_valid(a)).size()

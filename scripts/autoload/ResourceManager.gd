@@ -4,7 +4,7 @@ extends RefCounted
 const FOOD_TYPES: Array[String] = [
 	"berries", "apple", "vegetable", "bread",
 	"raw_meat", "fish", "stew", "smoked_meat",
-	"pumpkin_food", "wheat_grain"
+	"pumpkin_food", "wheat_grain", "egg", "milk"
 ]
 
 var _gm: Node = null

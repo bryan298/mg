@@ -36,3 +36,14 @@ func test_modelos_y_animaciones() -> void:
 	var perro: Node = (load(FarmAnimal.DIR + "perro.glb") as PackedScene).instantiate()
 	assert_true(RivalUnit._find_anim(perro).has_animation("sentarse"), "el perro se sienta")
 	perro.free()
+
+func test_salvajes_de_bloques() -> void:
+	for sp in ["ciervo", "cierva", "lobo"]:
+		assert_true(ResourceLoader.exists(FarmAnimal.DIR + sp + ".glb"), sp)
+		var m: Node = (load(FarmAnimal.DIR + sp + ".glb") as PackedScene).instantiate()
+		var ap := RivalUnit._find_anim(m)
+		for a in ["quieto", "caminar", "correr", "comer", "morir"]:
+			assert_true(ap.has_animation(a), "%s tiene %s" % [sp, a])
+		m.free()
+	var lobo_cfg: Dictionary = load("res://scripts/enemies/Wolf3D.gd").get_script_constant_map()
+	assert_eq(lobo_cfg.WOLF_MODEL, "res://assets/animales/lobo.glb", "el lobo usa el modelo nuevo")

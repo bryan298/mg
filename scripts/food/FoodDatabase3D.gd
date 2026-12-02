@@ -78,6 +78,20 @@ const FOODS: Dictionary = {
 		"happiness_bonus": 6, "spoil_days": 12, "spoil_days_stored": 30,
 		"servings": 2, "requires_cooking": false, "cooked_version": "stew", "quality": 3,
 	},
+	# Del ganado (Livestock): huevos de las gallinas y leche de vacas y cabras. La leche
+	# dura poco: hay que tomarla o perderla.
+	"egg": {
+		"name": "Huevos", "icon": "🥚", "category": CATEGORY_FORAGED,
+		"nutrition": 24, "energy_bonus": 12, "health_bonus": 4,
+		"happiness_bonus": 4, "spoil_days": 8, "spoil_days_stored": 20,
+		"servings": 1, "requires_cooking": false, "cooked_version": "stew", "quality": 2,
+	},
+	"milk": {
+		"name": "Leche", "icon": "🥛", "category": CATEGORY_FORAGED,
+		"nutrition": 20, "energy_bonus": 10, "health_bonus": 5,
+		"happiness_bonus": 5, "spoil_days": 2, "spoil_days_stored": 5,
+		"servings": 1, "requires_cooking": false, "cooked_version": "", "quality": 2,
+	},
 }
 
 static func get_food(food_id: String) -> Dictionary:

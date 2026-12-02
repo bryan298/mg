@@ -76,7 +76,7 @@ func physics_update(delta: float) -> VillagerState:
 					if bm:
 						var priority: Array[String] = [   # misma lista que FoodManager3D.FOOD_PRIORITY
 							"stew", "bread", "smoked_meat",
-							"vegetable", "pumpkin_food", "apple", "berries", "fish",
+							"vegetable", "pumpkin_food", "apple", "berries", "milk", "egg", "fish",
 							"raw_meat", "wheat_grain"
 						]
 						for food_id in priority:

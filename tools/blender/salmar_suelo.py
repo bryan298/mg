@@ -15,11 +15,13 @@ argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = argv[0] if argv else "/tmp"
 RENDER = len(argv) > 1 and argv[1] == "render"
 
+# Arte nuevo (2-dic, docs/referencias/): grises de piedra más claros y verdes salvia
+# como los árboles nuevos.
 PALETTE = {
-    "Roca": (0.40, 0.38, 0.34), "Roca_Oscura": (0.31, 0.30, 0.28), "Musgo": (0.29, 0.35, 0.16),
-    "Hojas_Mata": (0.23, 0.33, 0.14), "Hojas_Mata_Clara": (0.31, 0.41, 0.17),
-    "Helecho": (0.27, 0.41, 0.15), "Tallo": (0.30, 0.40, 0.17),
-    "Flor_Amarilla": (0.93, 0.76, 0.20), "Flor_Blanca": (0.93, 0.92, 0.86), "Flor_Violeta": (0.58, 0.42, 0.72),
+    "Roca": (0.58, 0.57, 0.54), "Roca_Oscura": (0.45, 0.44, 0.42), "Musgo": (0.50, 0.55, 0.36),
+    "Hojas_Mata": (0.44, 0.55, 0.29), "Hojas_Mata_Clara": (0.53, 0.63, 0.35),
+    "Helecho": (0.42, 0.56, 0.27), "Tallo": (0.40, 0.50, 0.25),
+    "Flor_Amarilla": (0.95, 0.72, 0.12), "Flor_Blanca": (0.93, 0.92, 0.86), "Flor_Violeta": (0.55, 0.34, 0.76),
     "Centro_Flor": (0.85, 0.62, 0.15), "Baya": (0.66, 0.09, 0.15),
     "Madera_Deriva": (0.60, 0.56, 0.50), "Madera_Deriva_Corte": (0.74, 0.70, 0.62),
 }
@@ -167,24 +169,91 @@ def flowers(seed, color):
         bpy.ops.mesh.primitive_plane_add(size=1, location=(math.cos(a) * 0.06, math.sin(a) * 0.06, 0.04), rotation=(0.9, 0, a))
         l = act(); l.scale = (0.05, 0.13, 1); l.data.materials.append(M("Tallo"))
 
+# ── Arte nuevo: piedras y matas facetadas (docs/referencias/) ─────────────
+def rock2(seed, w, d, h):
+    """Piedra facetada: icoesfera de 80 caras con los vértices corridos al azar, base
+    plana y un poco enterrada, gris clara con la base más oscura y algo de musgo arriba."""
+    random.seed(seed)
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=0.5, location=(0, 0, 0))
+    o = act(); o.scale = (w, d, h)
+    o.data.materials.append(M("Roca")); o.data.materials.append(M("Roca_Oscura")); o.data.materials.append(M("Musgo"))
+    bpy.ops.object.transform_apply(scale=True)
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    for v in bm.verts:
+        v.co += Vector((random.uniform(-1, 1), random.uniform(-1, 1), random.uniform(-0.6, 0.6))) * 0.07 * max(w, d)
+    zmin = min(v.co.z for v in bm.verts)
+    for v in bm.verts:
+        v.co.z -= zmin + h * 0.15
+        if v.co.z < 0: v.co.z *= 0.2
+    bm.normal_update()
+    for f in bm.faces:
+        n = f.normal
+        if n.z > 0.9 and random.random() < 0.22: f.material_index = 2   # pocas manchas de musgo
+        elif n.z < 0.15: f.material_index = 1
+    bm.to_mesh(o.data); bm.free()
+
+def bush2(seed, w, h, berries=False):
+    """Mata redonda: una esfera facetada grande al centro y 3 o 4 menores alrededor, muy
+    solapadas (como las copas de los árboles nuevos); la de bayas, con frutos rojos."""
+    random.seed(seed)
+    centers = [(Vector((0, 0, h * 0.5)), w * 0.36)]
+    n = random.choice((3, 4))
+    a0 = random.uniform(0, math.pi * 2)
+    for k in range(n):
+        a = a0 + k * math.pi * 2 / n + random.uniform(-0.35, 0.35)
+        r = w * random.uniform(0.17, 0.22)
+        centers.append((Vector((math.cos(a) * r, math.sin(a) * r, h * random.uniform(0.34, 0.46))), w * random.uniform(0.24, 0.29)))
+    for c, rad in centers:
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=rad, location=c)
+        o = act(); o.scale = (1, 1, 0.82); o.rotation_euler = (0, 0, random.uniform(0, 3))
+        tone = "Hojas_Mata" if (berries or c.z > h * 0.48) else random.choice(["Hojas_Mata", "Hojas_Mata_Clara"])
+        o.data.materials.append(M(tone))
+    if berries:
+        for k in range(26):
+            c, rad = random.choice(centers)
+            d = Vector((random.uniform(-1, 1), random.uniform(-1, 1), random.uniform(0.0, 1))).normalized()
+            p = c + Vector((d.x * rad, d.y * rad, d.z * rad * 0.82)) * 0.98
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=0, radius=0.04 * w, location=p)
+            act().data.materials.append(M("Baya"))
+
+def flowers2(seed, color):
+    """Matita florida facetada: un cojín de hojas bajo con flores de cinco pétalos que
+    apenas asoman (de lejos se lee como pasto con puntos de color, no como hongos)."""
+    random.seed(seed)
+    for k in range(3):   # cojín de hojas
+        a = k * math.pi * 2 / 3 + random.uniform(-0.4, 0.4); r = 0.0 if k == 0 else random.uniform(0.06, 0.09)
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=random.uniform(0.08, 0.1), location=(math.cos(a) * r, math.sin(a) * r, 0.04))
+        o = act(); o.scale = (1.25, 1.25, 0.6); o.data.materials.append(M("Tallo"))
+    for k in range(8):
+        a = random.uniform(0, math.pi * 2); r = random.uniform(0.02, 0.15)
+        x, y = math.cos(a) * r, math.sin(a) * r
+        h = random.uniform(0.1, 0.19)
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(x, y, h / 2))
+        o = act(); o.scale = (0.012, 0.012, h); o.data.materials.append(M("Tallo"))
+        # corola: un icosaedro chato (20 caras); de cerca se lee como pétalos facetados
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=0, radius=0.034, location=(x, y, h))
+        pe = act(); pe.scale = (1, 1, 0.38); pe.rotation_euler = (0, 0, random.uniform(0, math.pi)); pe.data.materials.append(M(color))
+        bpy.ops.mesh.primitive_cube_add(size=0.016, location=(x, y, h + 0.01))
+        act().data.materials.append(M("Centro_Flor"))
+
 PIECES = {
-    "roca_a": lambda: rock(1, 1.1, 0.9, 0.7),
-    "roca_b": lambda: rock(2, 1.6, 1.1, 0.8),
-    "roca_c": lambda: rock(3, 0.7, 0.6, 0.55),
+    "roca_a": lambda: rock2(1, 1.1, 0.9, 0.7),
+    "roca_b": lambda: rock2(2, 1.6, 1.1, 0.8),
+    "roca_c": lambda: rock2(3, 0.7, 0.6, 0.55),
     # Del tamaño de las piedras de Kenney que reemplazan en lagos y playas
-    "piedra_chica_a": lambda: rock(4, 0.42, 0.40, 0.22),
-    "piedra_chica_b": lambda: rock(5, 0.38, 0.34, 0.20),
-    "piedra_grande": lambda: rock(6, 0.85, 1.0, 0.34),
-    "mata_a": lambda: bush(11, 1.3, 0.9),
-    "mata_b": lambda: bush(12, 0.9, 0.7),
-    "mata_bayas": lambda: berry_bush(13, 1.1, 0.8),
+    "piedra_chica_a": lambda: rock2(4, 0.42, 0.40, 0.22),
+    "piedra_chica_b": lambda: rock2(5, 0.38, 0.34, 0.20),
+    "piedra_grande": lambda: rock2(6, 0.85, 1.0, 0.34),
+    "mata_a": lambda: bush2(11, 1.3, 0.9),
+    "mata_b": lambda: bush2(12, 0.9, 0.7),
+    "mata_bayas": lambda: bush2(13, 1.1, 0.8, berries=True),
     "helecho": lambda: fern(21, 0.6),
     "tronco_deriva": lambda: driftwood(41, 0.7, 0.1),
-    "flores_amarillas": lambda: flowers(31, "Flor_Amarilla"),
-    "flores_blancas": lambda: flowers(32, "Flor_Blanca"),
-    "flores_violetas": lambda: flowers(33, "Flor_Violeta"),
+    "flores_amarillas": lambda: flowers2(31, "Flor_Amarilla"),
+    "flores_blancas": lambda: flowers2(32, "Flor_Blanca"),
+    "flores_violetas": lambda: flowers2(33, "Flor_Violeta"),
 }
-BUDGET = {"tronco": 260, "roca": 420, "piedra": 200, "mata": 900, "helecho": 120, "flores": 260}
+BUDGET = {"tronco": 260, "roca": 420, "piedra": 200, "mata": 1100, "helecho": 120, "flores": 620}
 
 def finalize(name):
     obs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
@@ -197,10 +266,7 @@ def finalize(name):
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     if len(obs) > 1: bpy.ops.object.join()
     p = act(); p.name = name
-    if name.startswith("roca"):
-        bpy.ops.object.shade_flat()           # facetas de piedra partida
-    else:
-        bpy.ops.object.shade_smooth_by_angle(angle=math.radians(55))
+    bpy.ops.object.shade_flat()               # todo facetado, como las referencias
     tris = sum(len(f.vertices) - 2 for f in p.data.polygons)
     budget = BUDGET[name.split("_")[0]]
     if tris > budget:
@@ -211,24 +277,26 @@ def finalize(name):
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), export_format="GLB", export_yup=True)
 
 def render_sheet():
+    """Hoja de estudio: las piezas en una grilla de 5 columnas sobre pasto."""
     reset()
-    x = 0.0
-    for n in PIECES:
+    cols, step = 5, 1.9
+    for idx, n in enumerate(PIECES):
         bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, n + ".glb"))
-        for o in bpy.context.selected_objects: o.location.x = x
-        x += 1.7
-    bpy.ops.mesh.primitive_plane_add(size=60, location=(x / 2, 0, 0))
+        for o in bpy.context.selected_objects:
+            o.location.x = (idx % cols) * step; o.location.y = (idx // cols) * step
+    cx, cy = (cols - 1) * step / 2, step
+    bpy.ops.mesh.primitive_plane_add(size=60, location=(cx, cy, 0))
     g = act(); gm = bpy.data.materials.new("P"); gm.use_nodes = True
-    gm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.10, 0.17, 0.05, 1); g.data.materials.append(gm)
+    gm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.16, 0.24, 0.08, 1); g.data.materials.append(gm)
     sc = bpy.context.scene
     sun = bpy.data.lights.new("S", "SUN"); sun.energy = 3.5; so = bpy.data.objects.new("S", sun); so.rotation_euler = (0.85, 0.1, -0.6); sc.collection.objects.link(so)
     w = bpy.data.worlds.new("W"); sc.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs["Color"].default_value = (0.52, 0.64, 0.8, 1)
-    cam = bpy.data.cameras.new("C"); cam.lens = 40; co = bpy.data.objects.new("C", cam); sc.collection.objects.link(co)
-    co.location = (x / 2 - 0.85, -13.0, 3.2); co.rotation_euler = (Vector((x / 2 - 0.95, 0, 0.3)) - co.location).to_track_quat("-Z", "Y").to_euler(); sc.camera = co
+    cam = bpy.data.cameras.new("C"); cam.lens = 50; co = bpy.data.objects.new("C", cam); sc.collection.objects.link(co)
+    co.location = (cx, cy - 10.5, 6.5); co.rotation_euler = (Vector((cx, cy, 0.2)) - co.location).to_track_quat("-Z", "Y").to_euler(); sc.camera = co
     sc.render.engine = "BLENDER_EEVEE"
     try: sc.view_settings.view_transform = "AgX"; sc.view_settings.exposure = -0.3
     except Exception: pass
-    sc.render.resolution_x = 1800; sc.render.resolution_y = 500
+    sc.render.resolution_x = 1600; sc.render.resolution_y = 1000
     sc.render.filepath = os.path.join(OUT, "suelo_render.png"); bpy.ops.render.render(write_still=True)
 
 for n, fn in PIECES.items():

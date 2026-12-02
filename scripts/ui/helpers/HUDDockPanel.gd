@@ -14,7 +14,7 @@ var _building = null    ## BuildingInstance del muelle activo
 var _boat_mgr: Node = null
 
 # ── Pestaña activa ─────────────────────────────────────────────────────────────
-enum Tab { SHIPYARD, MY_BOATS, ISLANDS }
+enum Tab { SHIPYARD, MY_BOATS, ISLANDS, LIVESTOCK }
 var _active_tab: Tab = Tab.SHIPYARD
 
 # ── Nodos internos de la UI ───────────────────────────────────────────────────
@@ -145,6 +145,7 @@ func _build_panel() -> void:
 		{"name": "Astillero", "tab": Tab.SHIPYARD},
 		{"name": "Barcos", "tab": Tab.MY_BOATS},
 		{"name": "Islas", "tab": Tab.ISLANDS},
+		{"name": "Ganado", "tab": Tab.LIVESTOCK},
 	]
 	for td in tab_defs:
 		var tb := _make_tab_button(td["name"])
@@ -166,6 +167,10 @@ func _build_panel() -> void:
 	var islands_panel := _build_islands_tab()
 	root_vbox.add_child(islands_panel)
 	_content_stack.append(islands_panel)
+
+	var livestock_panel := _build_livestock_tab()
+	root_vbox.add_child(livestock_panel)
+	_content_stack.append(livestock_panel)
 
 	h.add_child(_panel)
 	_panel.visible = false
@@ -284,6 +289,69 @@ func _build_islands_tab() -> Control:
 
 	return scroll
 
+# ── Pestaña 4 — Ganado (Livestock) ────────────────────────────────────────────
+# Como en Manor Lords y Farthest Frontier: se compra con oro y llega en barco, siempre
+# que haya dónde tenerlo (granja, casas, cuartel, leñador).
+
+var _livestock_container: VBoxContainer = null
+
+func _build_livestock_tab() -> Control:
+	var scroll := ScrollContainer.new()
+	UIStyle.style_scroll(scroll)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.y = 200
+	_livestock_container = VBoxContainer.new()
+	_livestock_container.add_theme_constant_override("separation", 6)
+	_livestock_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_livestock_container)
+	return scroll
+
+func _refresh_livestock() -> void:
+	if _livestock_container == null: return
+	for c in _livestock_container.get_children(): c.queue_free()
+	var fa: FarmAnimals = FarmAnimals.current
+	if fa == null: return
+	var gm = h.get_node_or_null("/root/GameManager3D")
+	var gold: int = int(gm.resources.get("gold", 0)) if gm else 0
+	var intro := Label.new()
+	intro.text = "Los animales llegan en barco a los %d días y se pagan con oro (hay %d). Primero, dónde tenerlos." % [Livestock.ARRIVAL_DAYS, gold]
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.add_theme_color_override("font_color", C_PARCH)
+	intro.add_theme_font_size_override("font_size", 12)
+	_livestock_container.add_child(intro)
+	var cap := fa.capacity()
+	var vis := Livestock.shown(fa.owned, cap)
+	var pend := Livestock.pending(fa.orders, fa.today())
+	for sp in Livestock.BUYABLE:
+		var card := VBoxContainer.new()
+		card.add_theme_constant_override("separation", 2)
+		var row := HBoxContainer.new()
+		var name_lbl := Label.new()
+		var txt := "%s %s   %d / %d" % [Livestock.ICONS[sp], Livestock.NAMES[sp], int(vis.get(sp, 0)), int(cap.get(sp, 0))]
+		if int(pend.get(sp, 0)) > 0: txt += "   (+%d en camino)" % int(pend[sp])
+		name_lbl.text = txt
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.add_theme_color_override("font_color", UIStyle.GOLD)
+		row.add_child(name_lbl)
+		var btn := _make_action_button("Comprar · %d oro" % int(Livestock.PRICE[sp]), C_BG, C_BORDER)
+		var why := fa.why_not(sp)
+		btn.disabled = why != ""
+		btn.tooltip_text = why if why != "" else Livestock.USE[sp]
+		btn.pressed.connect(func():
+			var r := fa.buy(sp)
+			if r != "" and gm: gm.game_notification.emit(r, "warning")
+			_refresh_livestock())
+		row.add_child(btn)
+		card.add_child(row)
+		var use_lbl := Label.new()
+		use_lbl.text = Livestock.USE[sp] if why == "" else why
+		use_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		use_lbl.add_theme_font_size_override("font_size", 11)
+		use_lbl.add_theme_color_override("font_color", C_DIM if why == "" else C_RED)
+		card.add_child(use_lbl)
+		_livestock_container.add_child(card)
+		_livestock_container.add_child(_make_separator())
+
 # ── Actualización de contenido ─────────────────────────────────────────────────
 
 func _refresh() -> void:
@@ -291,6 +359,7 @@ func _refresh() -> void:
 		Tab.SHIPYARD: _refresh_shipyard()
 		Tab.MY_BOATS: _refresh_my_boats()
 		Tab.ISLANDS:  _refresh_islands()
+		Tab.LIVESTOCK: _refresh_livestock()
 
 func _refresh_shipyard() -> void:
 	if not _building or not _queue_container:

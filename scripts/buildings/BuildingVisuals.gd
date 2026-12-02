@@ -19,6 +19,10 @@ const MODEL_PALISADE_POST: String = "res://assets/buildings/palisade_post.glb"
 const MODEL_PALISADE_GATE: String = "res://assets/buildings/palisade_gate.glb"
 const MODEL_CAMP_TENT: String = "res://assets/kenney/tent_detailedOpen.glb"
 const MODEL_CAMP_FIRE: String = "res://assets/kenney/campfire_stones.glb"
+## Campamento del naufragio en el estilo nuevo (salmar_kit.py: la vela sobre un remo y la
+## fogata con trípode). Si faltan, quedan la carpa y la fogata de Kenney.
+const MODEL_SALMAR_CAMP_TENT: String = "res://assets/buildings/salmar/camp_tent.glb"
+const MODEL_SALMAR_CAMP_FIRE: String = "res://assets/buildings/salmar/camp_fire.glb"
 
 ## Kit de Salmar: si existe assets/buildings/salmar/<tipo>.glb se usa ese modelo
 ## (tools/blender/salmar_kit.py). Faro y campamento tienen su propia lógica.
@@ -1449,23 +1453,32 @@ static func _recolor_canvas(node: Node) -> void:
 		_recolor_canvas(ch)
 
 static func _make_camp_visual(parent: Node3D) -> void:
-	"""Campamento inicial: tienda Kenney + fogata Kenney + partículas de fuego."""
-	# Tienda (escalada grande para que se vea como campamento principal)
-	_try_load_model(parent, MODEL_CAMP_TENT, 2.5)
+	"""Campamento inicial: la carpa y la fogata (del kit, o las de Kenney si faltan) más
+	las partículas y la luz del fuego."""
+	var kit_tent := ResourceLoader.exists(MODEL_SALMAR_CAMP_TENT)
+	if kit_tent:
+		_try_load_model(parent, MODEL_SALMAR_CAMP_TENT, 1.0)
+	else:
+		# Tienda Kenney (escalada grande para que se vea como campamento principal)
+		_try_load_model(parent, MODEL_CAMP_TENT, 2.5)
 	var tent: Node3D = null
 	for child in parent.get_children():
 		tent = child
 	if tent:
 		tent.position = Vector3(-3.0, 0, 0)
 		tent.rotation.y = PI * 0.25
-		_recolor_canvas(tent)
+		if not kit_tent:
+			_recolor_canvas(tent)
 	
 	# Fogata
 	var fire_container := Node3D.new()
 	fire_container.name = "Campfire"
 	fire_container.position = Vector3(1.5, 0, 1.5)
 	parent.add_child(fire_container)
-	_try_load_model(fire_container, MODEL_CAMP_FIRE, 2.0)
+	if ResourceLoader.exists(MODEL_SALMAR_CAMP_FIRE):
+		_try_load_model(fire_container, MODEL_SALMAR_CAMP_FIRE, 1.0)
+	else:
+		_try_load_model(fire_container, MODEL_CAMP_FIRE, 2.0)
 	
 	# Partículas de fuego
 	var particles := GPUParticles3D.new()

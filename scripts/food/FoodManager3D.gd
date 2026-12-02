@@ -10,7 +10,7 @@ var FOOD_TYPES: Array[String]:
 ## el aldeano iba al granero, no tomaba nada y repetía.
 const FOOD_PRIORITY: Array[String] = [
 	"stew", "bread", "smoked_meat",
-	"vegetable", "pumpkin_food", "apple", "berries", "fish",
+	"vegetable", "pumpkin_food", "apple", "berries", "milk", "egg", "fish",
 	"raw_meat", "wheat_grain"
 ]
 

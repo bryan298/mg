@@ -96,7 +96,10 @@ func _apply_type_stats() -> void:
 
 func _build_visual() -> void:
 	if not _model:
-		var scene_path: String = "res://assets/characters/deer.glb"
+		# Arte nuevo (tools/blender/salmar_animales.py): el ciervo con astas, la cierva sin.
+		var nuevo: String = "res://assets/animales/%s.glb" % ("ciervo" if deer_type == "buck" else "cierva")
+		var es_nuevo := ResourceLoader.exists(nuevo)
+		var scene_path: String = nuevo if es_nuevo else "res://assets/characters/deer.glb"
 		var packed = load(scene_path) if ResourceLoader.exists(scene_path) else null
 		if packed:
 			# El ciervo .glb que estás usando tiene los ejes intercambiados y su tamaño de exportación es gigantesco
@@ -109,7 +112,7 @@ func _build_visual() -> void:
 			pivot.add_child(inner_model)
 			
 			# Escala del modelo re-exportado desde Blender
-			inner_model.scale = Vector3.ONE * 0.5
+			inner_model.scale = Vector3.ONE * (1.0 if es_nuevo else 0.5)   # el nuevo ya está en metros
 			
 			_anim_player = _find_anim_player(inner_model)
 			if _anim_player:
@@ -119,7 +122,7 @@ func _build_visual() -> void:
 					if lib:
 						for anim_name in lib.get_animation_list():
 							var anim: Animation = lib.get_animation(anim_name)
-							if anim_name in ["Walk", "Run", "Bark"]:
+							if anim_name in ["Walk", "Run", "Bark", "quieto", "caminar", "correr", "comer"]:
 								anim.loop_mode = Animation.LOOP_LINEAR
 							else:
 								anim.loop_mode = Animation.LOOP_NONE
@@ -166,6 +169,13 @@ func _play_anim(anim_name: String) -> void:
 	if not _anim_player: return
 	
 	# Mapeo de nombres de animación del modelo
+	# Los animales de bloques nombran en castellano: primero el nombre exacto.
+	var es: String = {"Idle": "quieto", "Walk": "caminar", "Run": "correr", "Eat": "comer", "Death": "morir"}.get(anim_name, "")
+	if es != "" and _anim_player.has_animation(es):
+		if _current_anim != es:
+			_anim_player.play(es, 0.2)
+			_current_anim = es
+		return
 	var dict: Dictionary = {
 		"Idle": ["idle", "bark", "reposo", "comer", "eat"],
 		"Eat": ["eat", "comer", "pastar", "bark"],

@@ -139,6 +139,14 @@ func _ready() -> void:
 		var regp := RegionsPanel.new()
 		regp.name = "RegionsPanel"
 		add_child(regp)
+	if get_node_or_null("ControlsPanel") == null:
+		var ctl := ControlsPanel.new()
+		ctl.name = "ControlsPanel"
+		add_child(ctl)
+	if get_node_or_null("FirstStepsPanel") == null:
+		var fsp := FirstStepsPanel.new()
+		fsp.name = "FirstStepsPanel"
+		add_child(fsp)
 	if get_node_or_null("Army") == null:
 		var army := Army.new()
 		army.name = "Army"

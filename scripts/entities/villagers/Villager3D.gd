@@ -507,6 +507,15 @@ func _check_schedule() -> VillagerState:
 				return eat_st
 			_eat_cooldown = 10.0
 
+	# ── 2.5. Frío: en otoño e invierno, el que se queda sin calor vuelve a casa a
+	# calentarse (WarmingState). Sin esto, una jornada de invierno al aire libre mataba.
+	if not _survival_blocked and not (current_state is WarmingState) \
+			and state not in [State.SLEEPING, State.RESTING_SIT, State.EATING, State.WALKING_HOME]:
+		var season_now: int = Presagios.cold_season(int(_gm.season)) if _gm else 0
+		if WarmingState.should_seek(needs.warmth, season_now, home_ref != null and home_ref.active):
+			_is_resting_in_place = false
+			return WarmingState.new(self)
+
 	# ── 3. Descanso por agotamiento ──
 	var coll_threshold: float = 12.0 if needs.villager_trait == VillagerNeeds3D.Trait.HARD_WORKER else 20.0
 	if needs.energy <= coll_threshold and state != State.RESTING_SIT and state != State.SLEEPING:

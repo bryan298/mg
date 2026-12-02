@@ -329,7 +329,11 @@ func _place_restoration_site(idx: int) -> void:
 	var site = bm.place_blueprint("lighthouse", faros[idx].pos, 0.0)
 	if site:
 		faros[idx].state = "en_obra"
-		_notify("🗼 Restaurar el %s: necesita madera y piedra. Los constructores ya pueden empezar." % faros[idx].name, "info")
+		# Un solo acarreador al principio: con tres (lo de cualquier obra) se llevaba a
+		# todos los desocupados días enteros y el almacén o las chozas no se terminaban
+		# (partidas emuladas del 2-dic). Desde la obra se pueden sumar más.
+		site.max_builders = 1
+		_notify("🗼 Restaurar el %s: necesita madera y piedra. Lo empieza un acarreador; desde la obra se pueden sumar más." % faros[idx].name, "info")
 
 func _on_building_placed(building) -> void:
 	if building == null or building.type != "lighthouse": return

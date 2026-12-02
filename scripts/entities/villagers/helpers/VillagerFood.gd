@@ -16,6 +16,7 @@ static func meal_category(food_id: String) -> String:
 		"berries", "apple": return "fruit"
 		"bread": return "bread"
 		"vegetable", "pumpkin_food": return "vegetable"
+		"egg", "milk": return "farm"   # lo del ganado cuenta como una categoría más de la dieta
 		"stew": return "stew"
 	return food_id
 
@@ -34,7 +35,7 @@ func try_eat() -> VillagerState:
 		var best_food_id: String = ""
 		var food_priority: Array[String] = [
 			"stew", "bread", "smoked_meat",
-			"vegetable", "pumpkin_food", "apple", "berries", "fish",
+			"vegetable", "pumpkin_food", "apple", "berries", "milk", "egg", "fish",
 			"raw_meat"
 		]
 		for fid in food_priority:

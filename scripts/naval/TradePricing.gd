@@ -14,6 +14,7 @@ const BASE_VALUE: Dictionary = {
 	"vegetable": 1.5, "smoked_meat": 2.5, "bread": 2.0, "fish": 1.5,
 	"gold_ingot": 14.0, "charcoal": 1.5, "salt": 1.5, "flour": 1.5, "herbs": 2.0,
 	"raw_meat": 1.5, "berries": 1.0, "wheat_grain": 1.0, "pumpkin_food": 1.5,
+	"egg": 1.5, "milk": 1.2,
 	# La moneda más fuerte del archipiélago (GDD: el cuarto uso de la sal-de-luz). Solo
 	# se vende con el decreto de Comercio del Consejo (`can_sell`).
 	"sal_de_luz": 120.0,
@@ -28,7 +29,7 @@ static func can_sell(res: String, salt_policy: String) -> bool:
 ## La isla te compra por menos de lo que te vende (es un mercader).
 const SELL_SPREAD: float = 0.7
 const FOOD_KEYS: Array[String] = ["raw_meat", "fish", "stew", "smoked_meat", "bread", "berries",
-	"apple", "vegetable", "wheat_grain", "pumpkin_food"]
+	"apple", "vegetable", "wheat_grain", "pumpkin_food", "egg", "milk"]
 ## Cuánto se compra por viaje (lo caro, de a poco).
 const LOT_SIZE: Dictionary = {"tools": 10, "iron_ingot": 15, "leather": 20}
 const DEFAULT_LOT: int = 30

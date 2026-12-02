@@ -31,14 +31,19 @@ Pedido del usuario del 1-dic. Las referencias están en `docs/referencias/`:
   - **Armas:** `tools/blender/salmar_armas.py` genera `assets/armas/` (lanza, espada, espada de sal, garrote, escudo con blasón). `WeaponMeshes.attach_blocky` las cuelga de la mano.
   - **Animaciones de la gente:** 6 nuevas (talar, cavar, comer, sentado, tajo, estocada), más las 7 del rig, en los 12 modelos. `VillagerVisual` las elige por estado y arma.
   - **Sondas:** `sonda_animales.gd`, `sonda_animaciones.gd` y `sonda_ejercito.gd` (con armaduras).
+- **2-dic, el señor:** variante `senor` (corona, túnica púrpura y oro, capa) en `assets/characters/senor_bloques.glb`. `LordMode` la usa con sus animaciones. Sonda: `tools/sondas/sonda_senor.gd`.
+- **2-dic, sombreros de oficio:** `tools/blender/salmar_sombreros_bloques.py` genera `assets/characters/accesorios/*_bloques.glb`. Los usa `VillagerOutfit.BLOCK_HATS` en los modelos de bloques sin armadura. Sonda: `tools/sondas/sonda_sombreros.gd`.
+- **2-dic, salvajes:** ciervo, cierva y lobo de bloques en `assets/animales/`. Los usan `Deer3D` y `Wolf3D` (traducen los nombres de animación). El oso y el jabalí no existen como entidades en el juego. Sonda: `tools/sondas/sonda_salvajes.gd`. Para hojas de fotos: `tools/sondas/hoja.py`.
+- **2-dic, árboles:** `salmar_arboles.py` (`oak2`, `pine2`, `birch2`, `FACETED`) con copas facetadas color salvia. Mismo contrato de archivos y materiales.
+- **2-dic, suelo:** `salmar_suelo.py` (`rock2`, `bush2`, `flowers2`, todo con caras planas). Mismos 14 archivos en `assets/ground/salmar/`. Sonda: `tools/sondas/sonda_suelo.gd`, con cámara propia (`_mirar`).
+- **2-dic, caminos y pasto:** `camino.gdshader` empedrado (Voronoi con bisel por normal falsa, borde transparente); `terrain.gdshader` y `grass_blade.gdshader` en oliva suave. Sonda: `tools/sondas/sonda_caminos.gd` (`_sin_lluvia` fija el clima).
+- **2-dic, casas:** `salmar_kit.py` con revoque crema (`Adobe`), ventanas con marco y cruz, puertas de tablas, barril panzón, `props_crate`, yunque con forma y pozo de dos hiladas con tejadillo (estaba girado al revés). Sonda: `tools/sondas/sonda_casas.gd`. El campamento (`camp`) sigue con la carpa y la fogata de Kenney (`BuildingVisuals.MODEL_CAMP_*`).
+- **2-dic, campamento y capucha:** `camp_tent` y `camp_fire` en el kit (la vela sobre un remo, la fogata con trípode), que usa `BuildingVisuals._make_camp_visual`. La capucha de bloques, escalonada para que no parezca una caja. Sondas: `sonda_campamento.gd` y `sonda_sombreros.gd`.
 - **Lo que sigue en personas:**
   - **Encorvar a los ancianos:** hoy caminan derechos; haría falta una pose aditiva o animaciones propias.
-  - **El señor (rey):** corona, capa y túnica púrpura y oro, para `LordMode`.
-  - **Sombreros de bloques para oficios** (paja, fieltro, capucha): los tocados viejos no le calzan a esta cabeza. Los cascos de la milicia ya están en las armaduras.
   - **Más animaciones:** pescar, dormir, cargar; el ciclo de los animales salvajes.
-  - **Animales salvajes de bloques:** ciervo, lobo, oso y jabalí. Hoy siguen los viejos (`deer.glb`, `wolf.glb`).
   - **El buey que arrastra el carro** caminando (hoy el carro queda quieto junto al leñador).
-  - **LOD lejano:** sigue con `aldeano_estatico.glb` (el modelo viejo, que de lejos se ve distinto). Hay que regenerarlo desde los de bloques.
+  - **LOD lejano (2-dic):** los impostores del LOD 2 están APAGADOS en `VillagerManager3D`, así que la gente a más de 60 m desaparece. Las mallas estáticas ya se regeneraron desde los de bloques (`sonda_lod.gd`). Falta que el usuario decida si se encienden.
   - **Variedad:** peinados y barbas con varias formas, no solo colores.
 
 ## Qué se ve en las referencias (guía de estilo)

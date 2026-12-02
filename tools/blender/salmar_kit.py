@@ -14,7 +14,8 @@ PALETTE = {
     "Piedra_3": (0.36, 0.34, 0.30), "Piedra_Moldura": (0.24, 0.23, 0.21),
     "Mortero": (0.20, 0.19, 0.17),
     "Madera_Oscura": (0.22, 0.15, 0.10), "Madera_Clara": (0.42, 0.30, 0.19),
-    "Adobe": (0.57, 0.50, 0.39), "Paja": (0.48, 0.39, 0.24), "Paja_Oscura": (0.41, 0.33, 0.20),
+    "Adobe": (0.84, 0.74, 0.56),   # revoque crema, como docs/referencias/ (antes 0.57/0.50/0.39)
+    "Paja": (0.48, 0.39, 0.24), "Paja_Oscura": (0.41, 0.33, 0.20),
     "Pizarra": (0.22, 0.24, 0.27), "Hierro": (0.10, 0.10, 0.11),
     "Ventana_Oscura": (0.05, 0.05, 0.06), "Tela": (0.62, 0.55, 0.42),
     "Baya": (0.45, 0.08, 0.16), "Hierba": (0.30, 0.42, 0.18), "Hierba_Clara": (0.46, 0.56, 0.26),
@@ -24,6 +25,7 @@ PALETTE = {
     "Sal": (0.93, 0.92, 0.88), "Salmuera": (0.55, 0.70, 0.72), "Escudo": (0.45, 0.16, 0.12),
     "Estandarte": (0.18, 0.30, 0.42), "Cuerda": (0.60, 0.52, 0.36),
     "Pescado": (0.60, 0.64, 0.66), "Red": (0.27, 0.25, 0.21), "Corcho": (0.70, 0.52, 0.30),
+    "Vela": (0.83, 0.78, 0.66), "Vela_Remiendo": (0.64, 0.53, 0.40),
     "Guiso": (0.45, 0.27, 0.12), "Ceramica": (0.62, 0.40, 0.26), "Verdura": (0.48, 0.55, 0.20),
 }
 EMISSIVE = {"Brasas": 3.0}
@@ -224,6 +226,10 @@ def chimney(x, y, z_base, top, w=0.7):
 
 def door(x, y, z0, facing_y=-1, w=0.95, h=1.95):
     box((w, 0.12, h), (x, y + facing_y * 0.02, z0 + h / 2), "Madera_Clara", bevel=0.02, name="Puerta")
+    for k in (-1, 0, 1):   # juntas de las tablas
+        box((0.03, 0.03, h * 0.96), (x + k * w / 4, y + facing_y * 0.085, z0 + h / 2), "Madera_Oscura", bevel=0.0, name="Tabla")
+    for sx in (-1, 1):     # jambas
+        box((0.12, 0.2, h + 0.1), (x + sx * (w / 2 + 0.06), y + facing_y * 0.03, z0 + h / 2), "Madera_Oscura", name="Jamba")
     for k in range(3):
         box((w * 0.98, 0.05, 0.07), (x, y + facing_y * 0.09, z0 + 0.3 + k * 0.65), "Hierro", bevel=0.0, name="Herraje")
     box((w + 0.3, 0.22, 0.2), (x, y + facing_y * 0.05, z0 + h + 0.1), "Madera_Oscura", name="Dintel")
@@ -233,9 +239,14 @@ def window(x, y, z, facing_y=-1, w=0.7, h=0.8, shutters=True):
     box((w, 0.1, h), (x, y + facing_y * 0.02, z), "Ventana_Oscura", bevel=0.0, name="Ventana")
     box((w + 0.16, 0.16, 0.1), (x, y + facing_y * 0.06, z + h / 2 + 0.04), "Madera_Oscura", name="Marco")
     box((w + 0.2, 0.22, 0.09), (x, y + facing_y * 0.08, z - h / 2 - 0.04), "Madera_Oscura", name="Alfeizar")
+    for sx in (-1, 1):     # jambas: el marco cierra los cuatro lados
+        box((0.09, 0.15, h + 0.08), (x + sx * (w / 2 + 0.035), y + facing_y * 0.06, z), "Madera_Oscura", name="Jamba")
+    # Parteluz y travesaño: cuatro vidrios, como las ventanas de las referencias.
+    box((0.05, 0.05, h), (x, y + facing_y * 0.08, z), "Madera_Oscura", bevel=0.0, name="Parteluz")
+    box((w, 0.05, 0.05), (x, y + facing_y * 0.08, z), "Madera_Oscura", bevel=0.0, name="Travesano")
     if shutters:
         for sx in (-1, 1):
-            box((w * 0.5, 0.06, h), (x + sx * (w * 0.75 + 0.02), y + facing_y * 0.07, z), "Madera_Clara",
+            box((w * 0.5, 0.06, h), (x + sx * (w * 0.75 + 0.07), y + facing_y * 0.07, z), "Madera_Clara",
                 rot=(0, 0, sx * 0.25), bevel=0.01, name="Postigo")
 
 def props_woodpile(x, y, z0=0.0):
@@ -244,9 +255,38 @@ def props_woodpile(x, y, z0=0.0):
         cyl(0.14, 1.1, (x + c * 0.3 - 0.3, y, z0 + 0.15 + r * 0.26), "Madera_Clara", verts=7, rot=(0, math.pi / 2, 0), name="Lena")
 
 def props_barrel(x, y, z0=0.0):
-    cyl(0.32, 0.8, (x, y, z0 + 0.4), "Madera_Clara", verts=12, name="Barril")
-    for zz in (0.12, 0.68):
-        cyl(0.335, 0.06, (x, y, z0 + zz), "Hierro", verts=12, name="Aro")
+    """Barril panzón en tres tramos (el del medio más ancho), con aros en los cambios
+    de tramo y tapa más oscura."""
+    cyl(0.3, 0.27, (x, y, z0 + 0.135), "Madera_Clara", verts=12, name="Barril")
+    cyl(0.335, 0.28, (x, y, z0 + 0.41), "Madera_Clara", verts=12, name="Barril")
+    cyl(0.3, 0.27, (x, y, z0 + 0.685), "Madera_Clara", verts=12, name="Barril")
+    for zz in (0.27, 0.55):
+        cyl(0.345, 0.05, (x, y, z0 + zz), "Hierro", verts=12, name="Aro")
+    cyl(0.25, 0.03, (x, y, z0 + 0.82), "Madera_Oscura", verts=12, name="Tapa")
+
+def props_crate(x, y, z0=0.0, s=0.7, rot=0.0):
+    """Cajón de tablas claras con el canto y una diagonal en madera oscura por cara
+    (como los cajones de las referencias). Se arma en el origen y se gira entero."""
+    made = []
+    def keep(o): made.append(o)
+    keep(box((s * 0.96, s * 0.96, s * 0.96), (0, 0, s / 2), "Madera_Clara", bevel=0.02, name="Cajon"))
+    t, e = 0.07, s / 2
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            keep(box((t, t, s), (sx * (e - t / 2), sy * (e - t / 2), s / 2), "Madera_Oscura", bevel=0.01, name="Canto"))
+    for zz in (t / 2, s - t / 2):
+        for sy in (-1, 1):
+            keep(box((s, t, t), (0, sy * (e - t / 2), zz), "Madera_Oscura", bevel=0.01, name="Canto"))
+            keep(box((t, s, t), (sy * (e - t / 2), 0, zz), "Madera_Oscura", bevel=0.01, name="Canto"))
+    diag = (s - 2 * t) * 1.38
+    for sy in (-1, 1):
+        keep(box((diag, 0.04, 0.06), (0, sy * e, s / 2), "Madera_Oscura", rot=(0, sy * math.pi / 4, 0), bevel=0.0, name="Diagonal"))
+        keep(box((0.04, diag, 0.06), (sy * e, 0, s / 2), "Madera_Oscura", rot=(sy * math.pi / 4, 0, 0), bevel=0.0, name="Diagonal"))
+    cz, sz = math.cos(rot), math.sin(rot)
+    for o in made:
+        lx, ly, lz = o.location
+        o.location = (x + lx * cz - ly * sz, y + lx * sz + ly * cz, z0 + lz)
+        o.rotation_euler = (o.rotation_euler[0], o.rotation_euler[1], o.rotation_euler[2] + rot)
 
 # ── Edificios ──────────────────────────────────────────────────────────────
 
@@ -314,7 +354,8 @@ def build_storehouse():
     # Rampa y carga en la puerta
     box((2.4, 1.2, 0.18), (0, -d / 2 - 0.65, 0.35), "Madera_Clara", rot=(0.2, 0, 0), name="Rampa")
     for k in range(3):
-        box((0.7, 0.7, 0.7), (-w / 2 + 0.4 + k * 0.75, -d / 2 - 1.0, 0.35), "Madera_Clara", rot=(0, 0, random.uniform(-0.2, 0.2)), bevel=0.04, name="Cajon")
+        props_crate(-w / 2 + 0.4 + k * 0.75, -d / 2 - 1.0, rot=random.uniform(-0.2, 0.2))
+    props_crate(-w / 2 + 0.78, -d / 2 - 1.02, z0=0.7, s=0.6, rot=0.15)   # uno encima
     for k in range(2):
         props_barrel(w / 2 + 0.6, -0.8 + k * 0.75)
     for k in range(4):
@@ -352,11 +393,17 @@ def build_granary():
 
 def build_well():
     random.seed(71)
-    # Brocal de piedra circular
-    for k in range(12):
-        a = 2 * math.pi * k / 12
-        box((0.55, 0.32, 0.8), (math.cos(a) * 0.85, math.sin(a) * 0.85, 0.4), random.choice(["Piedra_1", "Piedra_2"]),
-            rot=(0, 0, a + math.pi / 2), bevel=0.04, name="Brocal")
+    # Brocal de piedra: dos hiladas trabadas (la de arriba corrida media piedra) y un
+    # remate de lajas más ancho, como el pozo de las referencias.
+    for row in range(2):
+        for k in range(12):
+            a = 2 * math.pi * (k + 0.5 * row) / 12
+            box((0.5, 0.34, 0.36), (math.cos(a) * 0.85, math.sin(a) * 0.85, 0.19 + row * 0.38),
+                random.choice(["Piedra_1", "Piedra_2", "Piedra_3"]), rot=(0, 0, a + math.pi / 2), bevel=0.05, name="Brocal")
+    for k in range(10):
+        a = 2 * math.pi * k / 10
+        box((0.6, 0.42, 0.1), (math.cos(a) * 0.86, math.sin(a) * 0.86, 0.8), "Piedra_1",
+            rot=(0, 0, a + math.pi / 2), bevel=0.03, name="Remate")
     cyl(0.72, 0.1, (0, 0, 0.62), "Ventana_Oscura", verts=16, name="Agua")
     # Postes, torno y techito
     for sx in (-1, 1):
@@ -364,8 +411,16 @@ def build_well():
     cyl(0.12, 2.1, (0, 0, 1.55), "Madera_Clara", verts=8, rot=(0, math.pi / 2, 0), name="Torno")
     box((0.08, 0.5, 0.08), (1.1, 0.22, 1.55), "Hierro", name="Manivela")
     cyl(0.18, 0.3, (0, 0, 1.05), "Madera_Clara", verts=10, name="Balde")
+    slope = math.tan(0.6)
     for side in (-1, 1):
-        box((2.4, 0.9, 0.1), (0, side * 0.38, 2.25), "Madera_Clara", rot=(side * 0.6, 0, 0), bevel=0.01, name="Tejadillo")
+        # El faldón baja hacia afuera: girar con -side (con +side quedaba abierto en V).
+        box((2.4, 0.9, 0.06), (0, side * 0.38, 2.22), "Madera_Oscura", rot=(-side * 0.6, 0, 0), bevel=0.0, name="Tejadillo")
+        for k in range(3):   # tres hileras de tablillas apoyadas en el tablero, escalonadas
+            r = 0.13 + k * 0.26
+            z = 2.22 + (0.38 - r) * slope + 0.05 + k * 0.025
+            box((2.5, 0.34, 0.05), (0, side * r, z), "Madera_Clara" if k % 2 == 0 else "Paja_Oscura",
+                rot=(-side * 0.6, 0, 0), bevel=0.01, name="Tablilla")
+    box((2.55, 0.16, 0.16), (0, 0, 2.53), "Madera_Oscura", rot=(math.pi / 4, 0, 0), name="Cumbrera")
 
 def build_lumberjack():
     random.seed(81)
@@ -411,9 +466,18 @@ def build_blacksmith():
     box((0.9, 0.7, 0.1), (-w / 2 + 1.0, d / 2 - 0.8, 1.34), "Ventana_Oscura", name="Brasas")
     chimney(-w / 2 + 1.0, d / 2 - 0.6, 1.3, 2.8 + rise + 0.8, w=0.9)
     # Yunque sobre tocón
-    cyl(0.32, 0.6, (0.3, -0.3, 0.6), "Madera_Clara", verts=10, name="Tocon_Yunque")
-    box((0.6, 0.25, 0.25), (0.3, -0.3, 1.02), "Hierro", bevel=0.03, name="Yunque")
-    box((0.22, 0.12, 0.12), (0.68, -0.3, 1.05), "Hierro", bevel=0.02, name="Cuerno")
+    # Yunque: pie ancho, cintura, mesa, talón y cuerno, sobre un tocón (como el de las referencias)
+    ax, ay = 0.3, -0.3
+    cyl(0.34, 0.6, (ax, ay, 0.6), "Madera_Clara", verts=10, name="Tocon_Yunque")
+    box((0.42, 0.34, 0.1), (ax, ay, 0.95), "Hierro", bevel=0.02, name="Yunque")
+    box((0.2, 0.18, 0.16), (ax, ay, 1.08), "Hierro", bevel=0.02, name="Yunque")
+    box((0.62, 0.26, 0.13), (ax, ay, 1.225), "Hierro", bevel=0.02, name="Yunque")
+    box((0.14, 0.18, 0.1), (ax - 0.37, ay, 1.24), "Hierro", bevel=0.02, name="Yunque")
+    bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.12, radius2=0.01, depth=0.34,
+                                    location=(ax + 0.47, ay, 1.24), rotation=(0, math.pi / 2, 0))
+    bpy.context.active_object.name = "Cuerno"; bpy.context.active_object.data.materials.append(M("Hierro"))
+    box((0.05, 0.38, 0.05), (ax + 0.05, ay + 0.12, 1.32), "Madera_Clara", rot=(0, 0, 0.5), bevel=0.0, name="Mango")
+    box((0.16, 0.08, 0.08), (ax - 0.04, ay - 0.04, 1.33), "Hierro", rot=(0, 0, 0.5), bevel=0.01, name="Martillo")
     # Tina de agua, fuelle y herramientas
     cyl(0.45, 0.6, (1.6, 0.9, 0.6), "Madera_Clara", verts=12, name="Tina")
     box((0.9, 0.5, 0.25), (-w / 2 + 2.1, d / 2 - 0.8, 1.1), "Madera_Oscura", rot=(0, 0.3, 0), bevel=0.06, name="Fuelle")
@@ -933,6 +997,96 @@ def build_tide_temple():
         box((0.28, 0.28, 1.1), (sx * 1.0, -d / 2 - 0.55, 0.55), "Piedra_3", bevel=0.03, name="Farol")
         box((0.34, 0.34, 0.26), (sx * 1.0, -d / 2 - 0.55, 1.23), "Brasas", bevel=0.02, name="Farol_Luz")
 
+# ── Campamento del naufragio (el arranque de la partida) ───────────────────
+# "Ocho personas llegan a la playa y suben hasta el primer claro con lo poco que el
+# mar devolvió" (OpeningScenario). Dos piezas sueltas, porque BuildingVisuals las
+# acomoda por separado: la carpa y la fogata (la fogata con el fuego en el origen,
+# donde el juego pone las partículas y la luz).
+
+def _tri_prism(pts2d, y0, y1, mat, name):
+    """Prisma de sección triangular (x, z) entre y0 e y1: el fondo cerrado de la carpa."""
+    bm = bmesh.new()
+    a = [bm.verts.new((x, y0, z)) for x, z in pts2d]
+    b = [bm.verts.new((x, y1, z)) for x, z in pts2d]
+    bm.faces.new(a[::-1]); bm.faces.new(b)
+    for i in range(3):
+        j = (i + 1) % 3
+        bm.faces.new((a[i], a[j], b[j], b[i]))
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
+    o.data.materials.append(M(mat))
+    return o
+
+def build_camp_tent():
+    """La vela del barco tendida sobre un remo: carpa a dos aguas con el frente abierto,
+    remiendos, vientos con estacas y lo rescatado alrededor."""
+    random.seed(131)
+    L, half_w, top = 3.6, 1.55, 2.15
+    ang = math.atan2(top, half_w)
+    slope_len = math.hypot(top, half_w)
+    for sx in (-1, 1):   # faldones de lona
+        box((0.06, L, slope_len), (sx * half_w / 2, 0, top / 2), "Vela",
+            rot=(0, -sx * (math.pi / 2 - ang), 0), bevel=0.0, name="Lona")
+        for k in range(2):   # remiendos de otra tela
+            u = random.uniform(0.3, 0.7); v = random.uniform(-0.3, 0.3)
+            box((0.07, random.uniform(0.5, 0.8), random.uniform(0.35, 0.55)),
+                (sx * half_w * (1 - u) + sx * 0.02, v * L, top * u), "Vela_Remiendo",
+                rot=(0, -sx * (math.pi / 2 - ang), 0), bevel=0.0, name="Remiendo")
+    # fondo cerrado; el frente (-Y) queda abierto
+    _tri_prism([(-half_w, 0.0), (half_w, 0.0), (0.0, top)], L / 2 - 0.06, L / 2, "Vela", "Lona_Fondo")
+    # el remo hace de cumbrera, sobre dos horquillas
+    cyl(0.07, L + 1.1, (0, -0.25, top + 0.05), "Madera_Clara", verts=8, rot=(math.pi / 2, 0, 0), name="Remo")
+    box((0.22, 0.6, 0.05), (0, -L / 2 - 0.95, top + 0.05), "Madera_Clara", bevel=0.01, name="Pala_Remo")
+    for y in (-L / 2 - 0.05, L / 2 + 0.05):
+        box((0.1, 0.1, top + 0.1), (0, y, (top + 0.1) / 2), "Madera_Oscura", bevel=0.01, name="Horquilla")
+    # vientos y estacas
+    for sx in (-1, 1):
+        for y in (-L / 2 + 0.3, L / 2 - 0.3):
+            gx = sx * (half_w + 0.9)
+            box((0.06, 0.06, 0.35), (gx, y, 0.12), "Madera_Oscura", rot=(0, sx * 0.3, 0), bevel=0.0, name="Estaca")
+            mid = Vector(((sx * half_w * 0.55 + gx) / 2, y, (top * 0.45) / 2 + 0.1))
+            d = Vector((gx - sx * half_w * 0.55, 0, 0.2 - top * 0.45))
+            box((d.length, 0.025, 0.025), mid, "Cuerda", rot=(0, -math.atan2(d.z, d.x), 0), bevel=0.0, name="Viento")
+    # adentro: dos petates
+    for x in (-0.6, 0.6):
+        box((0.7, 1.8, 0.12), (x, 0.3, 0.06), random.choice(["Tela", "Cuero_Crudo"]), bevel=0.04, name="Petate")
+    # lo que devolvió el mar
+    props_crate(half_w + 0.9, -1.2, rot=0.35)
+    props_crate(half_w + 1.05, -0.5, z0=0.0, s=0.55, rot=-0.2)
+    props_barrel(-half_w - 0.8, -1.3)
+    for k in range(3):   # tablas del casco, apiladas
+        box((1.8, 0.28, 0.06), (-half_w - 0.9, 0.4, 0.04 + k * 0.07), "Madera_Oscura" if k % 2 else "Madera_Clara",
+            rot=(0, 0, 1.4 + random.uniform(-0.15, 0.15)), bevel=0.01, name="Tabla_Casco")
+    for k in range(3):   # rollo de cabo
+        cyl(0.3 - k * 0.07, 0.07, (-half_w - 0.5, 1.4, 0.04 + k * 0.07), "Cuerda", verts=12, name="Cabo")
+
+def build_camp_fire():
+    """Fogata del claro: anillo de piedras, leña en pirámide sobre brasas, trípode con
+    caldero y dos troncos de asiento. El fuego queda en el origen."""
+    random.seed(137)
+    for k in range(9):
+        a = 2 * math.pi * k / 9 + random.uniform(-0.1, 0.1)
+        box((0.34, 0.26, 0.22), (math.cos(a) * 0.62, math.sin(a) * 0.62, 0.1),
+            random.choice(["Piedra_1", "Piedra_2", "Piedra_3"]), rot=(0, 0, a + random.uniform(-0.3, 0.3)), bevel=0.06, name="Piedra_Fogata")
+    cyl(0.48, 0.06, (0, 0, 0.03), "Tierra_Quemada", verts=10, name="Ceniza")
+    box((0.5, 0.5, 0.1), (0, 0, 0.08), "Brasas", rot=(0, 0, 0.4), bevel=0.04, name="Brasas")
+    # Un palo inclinado con la punta hacia el centro: rot = (k·sen a, −k·cos a, 0)
+    # (con el signo al revés se abren hacia arriba, como un ramo).
+    for k in range(5):   # leña apoyada en pirámide
+        a = 2 * math.pi * k / 5
+        box((0.09, 0.09, 0.72), (math.cos(a) * 0.17, math.sin(a) * 0.17, 0.3), "Madera_Oscura",
+            rot=(math.sin(a) * 0.5, -math.cos(a) * 0.5, 0), bevel=0.01, name="Lena_Fogata")
+    for k in range(3):   # trípode (las patas se juntan arriba, a 1,66 m) y caldero
+        a = 2 * math.pi * k / 3 + 0.3
+        box((0.06, 0.06, 1.75), (math.cos(a) * 0.27, math.sin(a) * 0.27, 0.82), "Madera_Clara",
+            rot=(math.sin(a) * 0.3, -math.cos(a) * 0.3, 0), bevel=0.0, name="Tripode")
+    box((0.02, 0.02, 0.5), (0, 0, 1.41), "Hierro", bevel=0.0, name="Cadena")
+    cyl(0.24, 0.3, (0, 0, 1.0), "Hierro", verts=10, name="Caldero")
+    cyl(0.2, 0.02, (0, 0, 1.15), "Guiso", verts=10, name="Guiso")
+    for a in (0.5, 0.5 + math.pi * 0.95):   # troncos para sentarse
+        cyl(0.2, 1.3, (math.cos(a) * 1.55, math.sin(a) * 1.55, 0.2), "Madera_Clara", verts=8,
+            rot=(0, math.pi / 2, a + math.pi / 2), name="Asiento")
+
 def build_dike():
     """Dique: muro de sillares de 10 m que frena la Crecida. La cara del mar (−Y)
     baja escalonada; la de tierra es recta. Abajo, piedra oscura donde moja la marea,
@@ -981,6 +1135,7 @@ BUILDERS = {
     "lumberjack": build_lumberjack, "smokehouse": build_smokehouse, "blacksmith": build_blacksmith,
     "fisher_hut": build_fisher_hut, "kitchen": build_kitchen, "dike": build_dike,
     "tide_temple": build_tide_temple,
+    "camp_tent": build_camp_tent, "camp_fire": build_camp_fire,
 }
 
 PIVOTS = {}   # nodos que el juego anima: prefijo del nombre → pivote
@@ -1018,7 +1173,9 @@ def finalize_and_export(name):
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), export_format="GLB", export_apply=True, export_yup=True)
 
 CAMS = {"mill": ((15.0, -19.0, 9.0), 5.0), "watchtower": ((10.5, -13.0, 7.5), 3.2),
-        "dock": ((10.0, -4.0, 8.0), 0.5), "barracks": ((12.0, -14.0, 7.5), 2.0)}
+        "dock": ((10.0, -4.0, 8.0), 0.5), "barracks": ((12.0, -14.0, 7.5), 2.0),
+        "well": ((4.2, -5.0, 3.2), 1.2), "camp_fire": ((3.6, -4.2, 2.6), 0.5),
+        "camp_tent": ((6.5, -8.0, 4.0), 1.0)}
 
 def render_preview(name):
     scene = bpy.context.scene

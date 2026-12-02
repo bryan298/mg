@@ -28,6 +28,14 @@ const FELT := "res://assets/characters/accesorios/sombrero_fieltro.glb"
 ## Qué se pone en la cabeza cada uno: pelo al aire, cofia, capucha con esclavina,
 ## fieltro, paja o capacete. Bajo los sombreros y el capacete se ve el pelo.
 const HEADWEAR := ["pelo", "cofia", "capucha", "fieltro", "straw", "helmet"]
+## Los mismos tocados para la cabeza de bloques (tools/blender/salmar_sombreros_bloques.py).
+const BLOCK_HATS := {
+	"straw": "res://assets/characters/accesorios/paja_bloques.glb",
+	"capucha": "res://assets/characters/accesorios/capucha_bloques.glb",
+	"fieltro": "res://assets/characters/accesorios/fieltro_bloques.glb",
+	"cofia": "res://assets/characters/accesorios/cofia_bloques.glb",
+	"helmet": "res://assets/characters/accesorios/capacete_bloques.glb",
+}
 const ANY_HEAD: Array = ["pelo", "pelo", "capucha", "cofia", "fieltro"]
 ## Colores de pelo (sRGB); la barba va del mismo, un poco más oscura.
 const HAIR_COLORS: Dictionary = {
@@ -163,9 +171,11 @@ static func apply(model: Node3D, job: String, gender: String, seed_text: String,
 	# El modelo de bloques (arte nuevo) trae pelo, piel y botas como piezas propias,
 	# sin textura: los tocados viejos no le calzan a su cabeza.
 	var blocky := false
+	var armored := false    # con armadura, el casco ya viene en el modelo
 	for i in body.mesh.get_surface_count():
 		var mb := body.mesh.surface_get_material(i)
 		if mb and mb.resource_name == "pelo": blocky = true
+		if mb and mb.resource_name in ["cuero", "malla", "acero"]: armored = true
 	var shade: float = look.shade
 	# La aldeana con malla propia trae vestido, delantal y cofia: no lleva la falda
 	# agregada (esa es para una mujer dibujada con el modelo del aldeano).
@@ -214,7 +224,17 @@ static func apply(model: Node3D, job: String, gender: String, seed_text: String,
 			body.set_surface_override_material(i, _tinted(base, surf, col))
 	_clear_accessories(model)
 	var sk := _find_skeleton(model)
-	if sk == null or blocky:
+	if sk == null:
+		return
+	if blocky:
+		# Cabeza de bloques: su sombrero de bloques (el pelo ya es parte del modelo).
+		if armored or not BLOCK_HATS.has(look.hat): return
+		var tint = null
+		match look.hat:
+			"capucha": tint = (CLOTH[look.hood] as Color) * shade
+			"fieltro": tint = CLOTH[look.felt]
+			"cofia": tint = CLOTH["lino" if float(look.shade) >= 1.0 else "crudo"]
+		_attach(sk, BONE_HEAD, BLOCK_HATS[look.hat], "Outfit_Hat", tint)
 		return
 	var hair_col: Color = HAIR_COLORS[look.hair]
 	match look.hat:

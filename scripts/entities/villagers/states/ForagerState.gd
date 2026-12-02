@@ -31,6 +31,11 @@ func _get_storage_deposit_msg(deposited: int) -> String:
 func _worker_exit_cleanup() -> void:
 	pass
 
+func _nearest_resource_far(from: Vector3, radius: float) -> Vector3:
+	var bpm = villager.bpm
+	if not bpm: return Vector3.ZERO
+	return bpm.get_nearest_patch_pos(from, radius)
+
 func _search_resource() -> bool:
 	var work_pos: Vector3 = _get_work_center()
 	

@@ -148,9 +148,11 @@ func unreserve_resource(site, res_type: String, amount: int = 1) -> void:
 func set_max_builders(site, new_max: int) -> void:
 	_construction.set_max_builders(site, new_max)
 
-func set_max_workers(building, new_max: int) -> void:
-	"""Ajustar el número máximo de trabajadores de un edificio productivo."""
+func set_max_workers(building, new_max: int, by_player: bool = true) -> void:
+	"""Ajustar el número máximo de trabajadores de un edificio productivo. Lo que
+	decide el jugador queda marcado: JobFill no lo vuelve a subir."""
 	var data: Dictionary = building.data
+	if by_player: building.set_meta("workers_by_player", true)
 	var absolute_max: int = data.get("max_workers", data.get("workers", 0))
 	new_max = clampi(new_max, 0, absolute_max)
 	building["max_workers_override"] = new_max
@@ -171,7 +173,7 @@ func set_max_workers(building, new_max: int) -> void:
 		_try_assign_worker_to_building(building)
 	
 	var gm_node = _gm
-	if gm_node:
+	if gm_node and by_player:
 		var icon: String = data.get("icon", "🏠")
 		var name_str: String = data.get("name", "Edificio")
 		if new_max == 0:

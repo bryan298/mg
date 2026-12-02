@@ -118,15 +118,20 @@ func _process(delta: float) -> void:
 	if _lod_timer <= 0.0:
 		_lod_timer = LOD_UPDATE_INTERVAL
 		_update_lod_levels()
-		# MultiMesh impostors desactivados — sin animación se ven como
-		# figuras estáticas teleportándose. Los aldeanos LOD 2 simplemente desaparecen.
-		#if _villager_mm and _villager_mm.has_method("update_instances"):
-		#	_villager_mm.update_instances(villagers)
+		# La gente lejana (LOD 2) la dibuja VillagerMultiMesh: camina en cuadros horneados
+		# y con la posición suavizada (antes, estatuas que saltaban, y se habían apagado:
+		# con la cámara alta la aldea quedaba vacía).
+		if _villager_mm and _villager_mm.has_method("update_instances"):
+			_villager_mm.update_instances(villagers)
 	
 	_pile_cleanup_timer -= delta
 	if _pile_cleanup_timer <= 0.0:
 		_pile_cleanup_timer = PILE_CLEANUP_INTERVAL
 		_cleanup_old_piles()
+	_jobfill_timer -= delta
+	if _jobfill_timer <= 0.0:
+		_jobfill_timer = JOBFILL_INTERVAL
+		_fill_jobs()
 	_rehouse_timer -= delta
 	if _rehouse_timer <= 0.0:
 		_rehouse_timer = REHOUSE_INTERVAL
@@ -157,6 +162,31 @@ func _cleanup_old_piles() -> void:
 			cleaned += 1
 	if cleaned > 0 and _gm:
 		_gm.add_resource("wood", 0)  # trigger recalc
+
+## Los desocupados se suman solos a los oficios con lugar (JobFill).
+const JOBFILL_INTERVAL: float = 20.0
+var _jobfill_timer: float = JOBFILL_INTERVAL
+
+func _fill_jobs() -> void:
+	var bm = get_node_or_null("/root/Main/BuildingManager")
+	if bm == null: return
+	var idle := 0
+	for v in villagers:
+		if is_instance_valid(v) and v.is_alive and v.job == "idle" and not v.is_child() \
+				and v.needs.age_category == "adult" and v.workplace_ref == null:
+			idle += 1
+	if idle <= JobFill.RESERVE: return
+	var bs: Array = []
+	var cands: Array = []
+	for b in bm.placed_buildings:
+		if b == null or not b.active: continue
+		var mx: int = int(b.data.get("max_workers", 0))
+		if mx <= 1 or b.data.get("job_type", "") == "": continue
+		bs.append(b)
+		cands.append({"type": b.type, "cap": bm.get_max_workers(b), "max": mx, "by_player": b.has_meta("workers_by_player")})
+	for i in JobFill.plan(cands, idle):
+		var b = bs[i]
+		bm.set_max_workers(b, bm.get_max_workers(b) + 1, false)
 
 func _update_lod_levels() -> void:
 	"""ESC-E1: Asignar LOD en batches (round-robin) para distribuir el costo."""

@@ -10,9 +10,10 @@ render_mode cull_disabled;
 //  de nieve según la estación. Todo procedural: no usa texturas.
 // ═══════════════════════════════════════════════════════════════════════════
 
-uniform vec3 grass_lush : source_color = vec3(0.345, 0.505, 0.175);
-uniform vec3 grass_dry : source_color = vec3(0.560, 0.530, 0.290);
-uniform vec3 grass_dark : source_color = vec3(0.215, 0.335, 0.120);
+// Arte nuevo (docs/referencias/): oliva suave, menos saturado; el camino usa el mismo verde.
+uniform vec3 grass_lush : source_color = vec3(0.400, 0.500, 0.230);
+uniform vec3 grass_dry : source_color = vec3(0.580, 0.560, 0.330);
+uniform vec3 grass_dark : source_color = vec3(0.290, 0.390, 0.170);
 uniform vec3 soil : source_color = vec3(0.330, 0.255, 0.170);
 uniform vec3 rock_a : source_color = vec3(0.360, 0.345, 0.315);
 uniform vec3 rock_b : source_color = vec3(0.255, 0.245, 0.225);

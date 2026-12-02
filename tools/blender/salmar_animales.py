@@ -366,6 +366,42 @@ SPECIES = {
                  colors=dict(body=(0.56, 0.5, 0.44), head=(0.6, 0.54, 0.47), snout=(0.85, 0.8, 0.74), hoof=(0.5, 0.45, 0.4))),
 }
 
+# ── Salvajes: ciervo, cierva, lobo ─────────────────────────────────────────
+def astas(rig, sp, v):
+    hc, hl, hh = v["hc"], sp["head"][0], sp["head"][2]
+    antler = (0.8, 0.72, 0.58)
+    for s_ in (1, -1):
+        base = hc + Vector((s_ * 0.06, hl * 0.2, hh * 0.5))
+        top = base + Vector((s_ * 0.16, 0.12, 0.34))
+        rig.seg("cabeza", base, top, 0.035, 0.035, antler, 0.005)
+        for t, d in ((0.35, (0.0, -0.12, 0.1)), (0.7, (s_ * 0.05, -0.1, 0.12)), (1.0, (s_ * 0.1, 0.04, 0.1))):
+            p0 = base.lerp(top, t)
+            rig.seg("cabeza", p0, p0 + Vector(d), 0.026, 0.026, antler, 0.004)
+
+def lobo_extra(rig, sp, v):
+    L, H, zc = sp["body"][0], sp["body"][1], sp["zc"]
+    rig.box("cuerpo", (0, 0.0, zc + H * 0.5), (sp["body"][2] * 0.5, L * 0.8, 0.03), (0.32, 0.31, 0.3), 0.004)   # lomo oscuro
+    n0, n1 = v["n0"], v["n1"]
+    rig.box("cuello", n0.lerp(n1, 0.4), (sp["neck"][1] * 1.35, sp["neck"][1] * 1.2, sp["neck"][1] * 1.2), (0.56, 0.55, 0.52), 0.02)   # gorguera
+
+SPECIES.update({
+    "ciervo": dict(body=(1.1, 0.55, 0.42), legs=(0.45, 0.42, 0.08), neck=(0.42, 0.17, 62), head=(0.32, 0.16, 0.18),
+                   snout=(0.1, 0.12, 0.11), ears=(0.1, 0.03, 0.06, 40), tail=(0.1, 0.06, -25), chest=True, graze=72,
+                   swing=26, bend=40, bob=0.03, hoof=0.04,
+                   colors=dict(body=(0.58, 0.4, 0.24), belly=(0.86, 0.8, 0.7), head=(0.6, 0.42, 0.26), snout=(0.36, 0.26, 0.18),
+                               tail=(0.92, 0.9, 0.86), hoof=(0.2, 0.15, 0.12)), extra=astas),
+    "cierva": dict(body=(1.0, 0.5, 0.38), legs=(0.42, 0.4, 0.075), neck=(0.4, 0.15, 62), head=(0.3, 0.15, 0.17),
+                   snout=(0.1, 0.11, 0.1), ears=(0.11, 0.03, 0.065, 40), tail=(0.1, 0.06, -25), chest=True, graze=72,
+                   swing=26, bend=40, bob=0.03, hoof=0.04,
+                   colors=dict(body=(0.64, 0.46, 0.28), belly=(0.88, 0.82, 0.72), head=(0.66, 0.48, 0.3), snout=(0.38, 0.28, 0.2),
+                               tail=(0.92, 0.9, 0.86), hoof=(0.2, 0.15, 0.12))),
+    "lobo": dict(body=(0.95, 0.42, 0.34), legs=(0.3, 0.28, 0.08), neck=(0.2, 0.2, 35), head=(0.26, 0.2, 0.2),
+                 snout=(0.18, 0.11, 0.09), ears=(0.07, 0.03, 0.13, 0), tail=(0.42, 0.1, 30), tail_flare=1.4, chest=True,
+                 graze=50, swing=30, bend=38, hoof=0.035,
+                 colors=dict(body=(0.48, 0.47, 0.45), belly=(0.72, 0.7, 0.66), head=(0.5, 0.49, 0.47), snout=(0.56, 0.55, 0.53),
+                             tail=(0.42, 0.41, 0.4), hoof=(0.25, 0.24, 0.23)), extra=lobo_extra),
+})
+
 # ── Gallina ────────────────────────────────────────────────────────────────
 def gallina():
     rig = Rig("gallina")
@@ -502,7 +538,7 @@ def photo(rig, size):
     print("FOTO", sc.render.filepath)
 
 ALL = list(SPECIES.keys()) + ["gallina", "carro"]
-SIZE = {"vaca": 2.2, "buey": 2.4, "caballo": 2.5, "oveja": 1.4, "cabra": 1.4, "cerdo": 1.2, "perro": 1.0, "gato": 0.62, "gallina": 0.55, "carro": 2.6}
+SIZE = {"ciervo": 2.0, "cierva": 1.9, "lobo": 1.5, "vaca": 2.2, "buey": 2.4, "caballo": 2.5, "oveja": 1.4, "cabra": 1.4, "cerdo": 1.2, "perro": 1.0, "gato": 0.62, "gallina": 0.55, "carro": 2.6}
 for name in (ONLY or ALL):
     reset()
     if name == "gallina": rig = gallina()

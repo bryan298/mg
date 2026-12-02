@@ -108,6 +108,16 @@ const STARTING_SEEDS: Dictionary = {
 	"pumpkin": 4,
 }
 
+## Qué sembrar si nadie eligió (partida emulada del 2-dic: la granja quedó sin cultivo
+## y la aldea se murió de hambre). Primero lo que se come directo; el trigo, último
+## (hay que molerlo y hornearlo). "" si no hay semilla para esta estación.
+const DEFAULT_CROP_ORDER: Array[String] = ["carrot", "cabbage", "pumpkin", "wheat"]
+static func default_crop(seeds: Dictionary, season: int) -> String:
+	for c in DEFAULT_CROP_ORDER:
+		if CROPS.has(c) and season in CROPS[c]["seasons"] and int(seeds.get(c, 0)) > 0:
+			return c
+	return ""
+
 static func get_crop(crop_id: String) -> Dictionary:
 	return CROPS.get(crop_id, {})
 

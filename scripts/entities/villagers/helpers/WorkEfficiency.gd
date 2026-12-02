@@ -51,7 +51,11 @@ static func of(v: Node, skill: String) -> float:
 		tools = int(v._gm.resources.get("tools", 0)) > 0
 	# Saberes de los Fareros: cimientos (constructor), redes (pescador), salmuera (salinero)
 	# …y Bonds: trabajar al lado de alguien con quien se peleó rinde un 15 % menos
-	return combine(nf, sb, tools) * Saberes.work_bonus(skill) * Bonds.rival_factor(v)
+	# …y el buey (Livestock): leñadores y aserradores rinden más con uno en la aldea
+	return combine(nf, sb, tools) * Saberes.work_bonus(skill) * Bonds.rival_factor(v) * Livestock.ox_factor(skill, _oxen())
+
+static func _oxen() -> int:
+	return FarmAnimals.current.count("buey") if FarmAnimals.current else 0
 
 ## Texto para el panel del aldeano: "Eficiencia 132 % (oficio +12 %, herramientas +25 %)".
 static func describe(v: Node, skill: String) -> String:
@@ -67,6 +71,7 @@ static func describe(v: Node, skill: String) -> String:
 	if nf < 0.999: parts.append("cansancio o salud −%d %%" % int(round((1.0 - nf) * 100.0)))
 	var sab := Saberes.work_bonus(skill)
 	if sab > 1.001: parts.append("Saber de los Fareros +%d %%" % int(round((sab - 1.0) * 100.0)))
+	if Livestock.ox_factor(skill, _oxen()) > 1.001: parts.append("buey +%d %%" % int(round(Livestock.OX_BONUS * 100.0)))
 	var riv := Bonds.rival_factor(v)
 	if riv < 0.999: parts.append("peleado con un compañero −%d %%" % int(round((1.0 - riv) * 100.0)))
 	var txt := "⚙ Eficiencia %d %%" % int(round(combine(nf, sb, tools) * sab * riv * 100.0))

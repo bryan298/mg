@@ -28,7 +28,7 @@ const SAFE_MARGIN: float = 0.15            ## margen sobre la pleamar para poder
 
 const PERISHABLE: Array[String] = [
 	"berries", "apple", "vegetable", "bread", "raw_meat", "fish", "stew",
-	"smoked_meat", "pumpkin_food", "wheat_grain", "flour", "hide",
+	"smoked_meat", "pumpkin_food", "wheat_grain", "flour", "hide", "egg", "milk",
 ]
 
 var crecida: float = 0.0                   ## metros acumulados sobre el nivel original

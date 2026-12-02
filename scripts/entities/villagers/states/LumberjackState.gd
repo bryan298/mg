@@ -49,6 +49,12 @@ func physics_update(delta: float) -> VillagerState:
 			villager._visual.detach_axe()
 	return super.physics_update(delta)
 
+func _nearest_resource_far(from: Vector3, radius: float) -> Vector3:
+	var tm = villager.tm
+	if not tm: return Vector3.ZERO
+	var idx: int = tm.get_nearest_tree(from, radius)
+	return tm.get_tree_position(idx) if idx >= 0 else Vector3.ZERO
+
 func _search_resource() -> bool:
 	var work_pos: Vector3 = _get_work_center()
 	var tm = villager.tm

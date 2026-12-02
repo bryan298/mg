@@ -282,6 +282,9 @@ func get_site_needing_resources():
 		if site.construction_state != "delivering": continue
 		var max_w: int = site.max_builders
 		if max_w <= 0: continue
+		# A una obra que dejaron tres acarreadores sin poder llegar no se manda a nadie
+		# hasta el día siguiente (ConstructionState._mark_unreachable).
+		if site.has_meta("sin_camino_hasta") and int(gm.day) < int(site.get_meta("sin_camino_hasta")): continue
 		
 		var haulers: Array = site.haulers
 		var valid_haulers: Array = []

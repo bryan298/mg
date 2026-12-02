@@ -7,7 +7,9 @@ enum WolfState {
 
 ## Hay un solo modelo de lobo en el proyecto (los .glb por edad nunca se agregaron):
 ## la edad se distingue por escala.
-const WOLF_MODEL: String = "res://assets/characters/wolf.glb"
+## Arte nuevo (tools/blender/salmar_animales.py); el viejo queda de respaldo.
+const WOLF_MODEL: String = "res://assets/animales/lobo.glb"
+const WOLF_MODEL_OLD: String = "res://assets/characters/wolf.glb"
 const WOLF_SCALE: Dictionary = {"pup": 0.55, "normal": 0.8, "alpha": 0.95}
 
 var _flee_check_t: float = 0.0
@@ -96,7 +98,7 @@ func _ready() -> void:
 	_update_village_center()
 
 func _build_visual() -> void:
-	var model_path: String = WOLF_MODEL
+	var model_path: String = WOLF_MODEL if ResourceLoader.exists(WOLF_MODEL) else WOLF_MODEL_OLD
 	var packed = load(model_path) if ResourceLoader.exists(model_path) else null
 	if packed:
 		_model = packed.instantiate()
@@ -109,7 +111,7 @@ func _build_visual() -> void:
 				if anim_lib:
 					for anim_name in anim_lib.get_animation_list():
 						var anim: Animation = anim_lib.get_animation(anim_name)
-						if anim_name in ["Walk", "Idle", "Run"]:
+						if anim_name in ["Walk", "Idle", "Run", "quieto", "caminar", "correr", "comer"]:
 							anim.loop_mode = Animation.LOOP_LINEAR
 						else:
 							anim.loop_mode = Animation.LOOP_NONE
@@ -159,6 +161,9 @@ func _find_anim_player(node: Node) -> AnimationPlayer:
 
 func _play_anim(anim_name: String) -> void:
 	if not _anim_player: return
+	# El lobo de bloques nombra en castellano.
+	anim_name = {"Idle": "quieto", "Walk": "caminar", "Run": "correr", "Eat": "comer", "Death": "morir"}.get(anim_name, anim_name) \
+		if not _anim_player.has_animation(anim_name) else anim_name
 	if _current_anim == anim_name: return
 	if _anim_player.has_animation(anim_name):
 		_anim_player.play(anim_name)

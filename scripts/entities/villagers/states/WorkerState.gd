@@ -125,6 +125,29 @@ func _get_hut_pos() -> Vector3:
 		return villager.workplace_ref.position
 	return villager._camp_pos
 
+## Hasta dónde se busca un área nueva cuando la de siempre se quedó sin recursos.
+const AUTO_ZONE_RADIUS: float = 60.0
+
+## El recurso más cercano a `from` dentro de `radius` (Vector3.ZERO si no hay). Lo
+## implementan los oficios que pueden mudar su área (leñador, recolector).
+func _nearest_resource_far(_from: Vector3, _radius: float) -> Vector3:
+	return Vector3.ZERO
+
+## Una vez por día y por edificio: mueve el área de trabajo al recurso más cercano.
+func _try_move_work_zone() -> bool:
+	var wp = villager.workplace_ref
+	if wp == null: return false
+	var day: int = int(villager._gm.day) if villager._gm else 0
+	if wp.has_meta("zona_auto_dia") and int(wp.get_meta("zona_auto_dia")) == day: return false
+	wp.set_meta("zona_auto_dia", day)
+	var p: Vector3 = _nearest_resource_far(wp.position, AUTO_ZONE_RADIUS)
+	if p == Vector3.ZERO: return false
+	wp.work_center = p
+	var dist := int(Vector2(p.x, p.z).distance_to(Vector2(wp.position.x, wp.position.z)))
+	notify("🎯 %s: no quedaba nada cerca; el área de trabajo se movió a lo más cercano, a %d m." % [
+		wp.data.get("name", wp.type), dist], "info")
+	return true
+
 func _get_work_center() -> Vector3:
 	"""Centro de trabajo (reubicable). Por defecto = posición de la choza."""
 	if villager.workplace_ref != null:
@@ -270,6 +293,14 @@ func _phase_search() -> VillagerState:
 
 		return null
 	
+	# Sin nada cerca: busca solo el bosque o los arbustos más cercanos y mueve ahí el
+	# área de trabajo (antes solo avisaba "reubica el área" y quien no sabía hacerlo se
+	# quedaba sin madera ni comida: partida emulada del 2-dic).
+	if _try_move_work_zone() and _search_resource():
+		phase = Phase.WALK
+		_walk_timer = 0.0
+		villager.state = (_get_walk_enum()) as Villager3D.State
+		return null
 	_wlog("SEARCH → IDLE (sin recurso en radio)")
 	if not _alert_sent:
 		_send_alert(_get_no_resource_alert())

@@ -8,9 +8,9 @@ render_mode cull_disabled;
 // ═══════════════════════════════════════════════════════════
 
 // ── Colores (coinciden con BIOME_GRASS del terreno) ──────────
-uniform vec4 color_root  : source_color = vec4(0.38, 0.58, 0.22, 1.0);  // Base = terreno iluminado
-uniform vec4 color_mid   : source_color = vec4(0.48, 0.68, 0.28, 1.0);  // Medio = verde lime
-uniform vec4 color_tip   : source_color = vec4(0.55, 0.75, 0.32, 1.0);  // Punta = lima brillante
+uniform vec4 color_root  : source_color = vec4(0.40, 0.52, 0.24, 1.0);  // Base = terreno iluminado
+uniform vec4 color_mid   : source_color = vec4(0.46, 0.58, 0.28, 1.0);  // Medio = verde lime
+uniform vec4 color_tip   : source_color = vec4(0.53, 0.64, 0.33, 1.0);  // Punta = lima brillante
 
 // ── Viento (controlado globalmente por WeatherSystem) ───────────
 global uniform float global_wind_strength;

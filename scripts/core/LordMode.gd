@@ -23,6 +23,10 @@ var _pitch: float = 0.3
 var _yaw: float = 0.0
 var _anim_time: float = 0.0
 var _lord_created: bool = false
+var _anim: AnimationPlayer = null
+## El señor de bloques (tools/blender/salmar_personaje_bloques.py "senor"): corona,
+## túnica púrpura y oro, capa; con las animaciones del rig de los aldeanos.
+const LORD_MODEL := "res://assets/characters/senor_bloques.glb"
 
 func _ready() -> void:
 	await get_tree().process_frame
@@ -87,7 +91,13 @@ func _physics_process(delta: float) -> void:
 		_lord_model.rotation.y = lerp_angle(_lord_model.rotation.y, target_angle, 10.0 * delta)
 
 	_anim_time += delta
-	if _lord_model:
+	if _anim:
+		# Animaciones de verdad: quieto, caminar o correr.
+		var want := "Idle_3"
+		if move_dir.length() > 0.1: want = "Run_5" if is_running else "Walking_4"
+		if _anim.has_animation(want) and _anim.current_animation != want:
+			_anim.play(want, 0.2)
+	elif _lord_model:
 		if move_dir.length() > 0.1:
 			var walk_freq: float = 8.0 if is_running else 5.0
 			_lord_model.position.y = abs(sin(_anim_time * walk_freq)) * 0.04
@@ -188,11 +198,21 @@ func _create_lord() -> void:
 	col.position.y = 0.6
 	_lord_body.add_child(col)
 
-	var model_scene = load("res://assets/characters/villager_salmar.glb")
+	var path := LORD_MODEL if ResourceLoader.exists(LORD_MODEL) else "res://assets/characters/villager_salmar.glb"
+	var model_scene = load(path)
 	if model_scene:
 		_lord_model = model_scene.instantiate()
 		_lord_model.scale = Vector3.ONE * Villager3D.MODEL_SCALE
 		_lord_body.add_child(_lord_model)
+		_anim = RivalUnit._find_anim(_lord_model)
+		if _anim:
+			for lib_name in _anim.get_animation_library_list():
+				var lib := _anim.get_animation_library(lib_name)
+				for an in lib.get_animation_list():
+					var a := lib.get_animation(an)
+					a.loop_mode = Animation.LOOP_LINEAR if an in ["Idle_3", "Walking_4", "Run_5"] else Animation.LOOP_NONE
+					RivalUnit._strip_root_motion(a)
+			_anim.play("Idle_3")
 	else:
 		_lord_model = MeshInstance3D.new()
 		var box := BoxMesh.new()

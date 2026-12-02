@@ -1574,6 +1574,295 @@ Pedido del usuario: "crea de un solo los animales como te los mandé, las armadu
 - `test_salmar_animales`: cuántos animales hay, modelos y animaciones;
 - en `test_salmar_vestuario`: modelo por armadura, las 13 animaciones en cada modelo y la pelea según el arma.
 
+### Arte nuevo: el señor de Salmar (2 de diciembre)
+- **El modelo:** variante `senor` de `salmar_personaje_bloques.py`, como el rey de las referencias.
+  - **Cabeza:** corona de oro con ocho puntas y una gema roja.
+  - **Ropa:** túnica púrpura hasta la rodilla con ribetes de oro (ruedo, franja del pecho y de la falda, cuello y puños), manto y capa granate.
+  - **Colores:** van fijos en el modelo, porque `LordMode` no pasa por `VillagerOutfit`.
+- **`LordMode`:** carga `senor_bloques.glb` y usa sus animaciones (quieto, caminar, correr, sin el avance del hueso raíz). Antes cargaba el modelo viejo y lo hacía "caminar" balanceándolo a mano.
+- **Verificado en el juego:** el modo señor en tercera persona, junto al campamento.
+- **Suite:** 497 pruebas.
+
+### Arte nuevo: sombreros de oficio de bloques (2 de diciembre)
+- **El problema:** la cabeza de bloques no llevaba ningún sombrero, porque los viejos no le calzaban.
+- **Las piezas** (`tools/blender/salmar_sombreros_bloques.py`): paja de ala ancha, capucha con esclavina y pico, fieltro, cofia de lino y capacete de acero.
+  - **Cómo se modelan:** en el espacio del hueso de la cabeza, a la medida de la cabeza ×1,18. Las piezas se definen en (lateral, arriba, frente) y se pasan a Blender con `G()`.
+- **`VillagerOutfit.BLOCK_HATS`:** los cuelga según el tocado del oficio (`JOB_LOOK`).
+  - **Colores:** la capucha y el fieltro con la tela de cada uno, la cofia de lino.
+  - **Con armadura:** no le pone nada, porque el casco ya viene en el modelo.
+- **Verificado en el juego:** con oficios distintos a los ocho del arranque, el vigía con capacete y el leñador con capucha.
+- **Suite:** 498 pruebas.
+
+### Arte nuevo: ciervos y lobos de bloques (2 de diciembre)
+- **Las especies** (`salmar_animales.py`): ciervo con astas ramificadas, cierva y lobo gris (lomo oscuro, gorguera y cola tupida). Mismas animaciones que los de granja: quieto, caminar, correr, comer y morir.
+- **`Deer3D`:** carga el ciervo para los machos y la cierva para hembras y crías, con el tamaño de cada tipo. El modelo nuevo está en metros, a escala 1; el viejo iba a 0,5.
+- **`Wolf3D`:** usa el lobo nuevo. El viejo queda de respaldo.
+- **Nombres de animación:** los dos traducen Idle, Walk, Run, Eat y Death a los nombres en castellano.
+- **Verificado en el juego:** 2 ciervos y 7 a 9 lobos usan los modelos nuevos con sus animaciones. Para la foto se los lleva al claro del campamento, porque en el bosque los árboles decorativos los tapan.
+- **De paso:** `tools/sondas/hoja.py` junta fotos en una hoja con Blender (estaba en `/tmp` y se había perdido).
+- **Suite:** 499 pruebas.
+
+### Arte nuevo: árboles facetados (2 de diciembre)
+- **El cambio:** `salmar_arboles.py` arma el estilo de las referencias en lugar de las copas "pintadas" con ruido.
+  - **Roble:** tronco que se abre en dos ramas y una copa de tres a cinco esferas facetadas de 80 caras. Con 20 caras parecían dados.
+  - **Pino:** tres o cuatro pisos de conos de 7 lados.
+  - **Abedul:** tronco blanco con marcas y una copa redonda en dos esferas.
+  - **Color:** salvia más claro, con caras planas (`FACETED`).
+- **Lo que no cambia (el contrato con el juego):**
+  - los mismos nueve archivos (`assets/trees/salmar/{pine,oak,birch}_{small,medium,large}.glb`);
+  - el origen en la base;
+  - los mismos materiales `Hojas_*` y `Corteza_*`, así que las estaciones siguen tiñendo y haciendo caer las hojas.
+- **Peso:** de 92 a 460 triángulos, menos que antes.
+- **Verificado en el juego:** el bosque nuevo alrededor de la aldea, a unos 105 FPS. El mundo sigue armándose en 5,1 s.
+- **Suite:** 499 pruebas.
+
+### Arte nuevo: matas, flores y rocas facetadas (2 de diciembre)
+- **El cambio:** `salmar_suelo.py` arma las piezas del suelo en el estilo de las referencias, todas con caras planas.
+  - **Rocas y piedras** (`rock2`): una icoesfera de 80 caras con los vértices corridos al azar, la base plana y algo enterrada. Gris piedra claro, más oscuro abajo y pocas manchas de musgo arriba.
+  - **Matas** (`bush2`): una esfera facetada grande al centro y tres o cuatro menores alrededor, muy solapadas, en los verdes salvia de los árboles. La de bayas lleva frutos rojos facetados.
+  - **Flores** (`flowers2`): un cojín de hojas bajo con corolas chatas que apenas asoman. Con tallos altos y corolas de cinco pétalos, de lejos parecían hongos.
+  - **Helecho y tronco de deriva:** la misma forma de antes, ahora con caras planas.
+- **Lo que no cambia (el contrato con `ground_detail.gd`):** los mismos 14 archivos en `assets/ground/salmar/`, una malla por archivo, el origen en la base y el tamaño en metros.
+- **Peso:** rocas de 80 triángulos, matas de 400, la de bayas 920 y las flores 412.
+- **Hoja de estudio:** `render` arma ahora una grilla de 5 columnas.
+- **Verificado en el juego** con `tools/sondas/sonda_suelo.gd`: una fila de muestra junto al campamento con la luz del juego, de cerca, y el borde del bosque tal como lo reparte `GroundDetail`. La sonda usa una cámara propia, así el encuadre se repite. Unos 144 FPS.
+- **Suite:** 499 pruebas.
+
+### Arte nuevo: caminos empedrados y pasto oliva (2 de diciembre)
+- **Caminos** (`assets/shaders/camino.gdshader`): de tierra con surcos a empedrado, como la plaza de las referencias.
+  - **Adoquines:** Voronoi en coordenadas del mundo, con la distancia exacta al borde de cada celda (método de Íñigo Quílez). Mide unos 0,37 m.
+  - **Tono:** cada adoquín tiene el suyo (gris claro, gris oscuro o algo cálido).
+  - **Bisel:** una normal falsa inclina la piedra hacia la junta más cercana, así se lee el relieve sin geometría.
+  - **Juntas:** de tierra, finas.
+  - **Bordes:** faltan piedras de a una (el umbral depende de la celda) y el camino se vuelve transparente, así se ve el pasto del terreno.
+    - Antes el camino pintaba su propio pasto. Como el terreno se ilumina con otro modelo de luz, quedaba un halo más claro alrededor.
+  - **Lluvia:** `wetness` sigue oscureciendo la piedra, igual que antes.
+- **Pasto:** el terreno (`terrain.gdshader`) y las hojas de pasto (`grass_blade.gdshader`) pasan del verde lima a un oliva suave, el de las referencias y las matas.
+- **Verificado en el juego** con `tools/sondas/sonda_caminos.gd`:
+  - dos caminos que se cruzan junto al campamento;
+  - de cerca, a media distancia y desde arriba, y mojados;
+  - con el cielo despejado a la fuerza (`_sin_lluvia`), porque el clima sale al azar y las fotos no se podían comparar;
+  - unos 100 FPS.
+
+### Arte nuevo: casas pulidas y objetos (2 de diciembre)
+- **El pedido:** las casas son lo único del arte viejo que le gusta al usuario ("les falta pulirlas"). Se tocaron las piezas compartidas de `salmar_kit.py`, así que mejoran todos los edificios a la vez sin cambiar sus formas ni sus medidas.
+- **Muros:** el revoque del entramado (`Adobe`) pasa a un crema cálido, como en las referencias. El de antes era un ocre apagado.
+- **Ventanas:** marco en los cuatro lados (dintel, jambas y alféizar), con parteluz y travesaño (cuatro vidrios). Los postigos se corren para no pisar las jambas.
+- **Puertas:** juntas de tablas y jambas.
+- **Objetos:**
+  - **Barril:** panzón en tres tramos, con aros en los cambios de tramo y tapa.
+  - **Cajón** (`props_crate`): tablas claras con el canto y una diagonal en madera oscura. Se arma en el origen y se gira entero. El almacén tiene cuatro, uno encima de otro.
+  - **Yunque:** pie, cintura, mesa, talón y cuerno, con un martillo encima. Antes eran dos cajas.
+  - **Pozo:**
+    - brocal de dos hiladas trabadas con un remate de lajas;
+    - tejadillo de tablillas con cumbrera;
+    - el tejadillo de antes estaba girado al revés y quedaba abierto en V.
+- **Contrato con el juego sin cambios:** el juego no lee los nombres de material del kit, solo los nombres de nodo que anima (las aspas del molino).
+- **Verificado en el juego** con `tools/sondas/sonda_casas.gd`:
+  - una calle de muestra con ocho edificios y un camino empedrado, de cerca y desde arriba;
+  - la toma alta va desde el lado del campamento, porque los árboles decorativos no los saca `clear_area`;
+  - unos 120 a 144 FPS.
+- **Suite:** 499 pruebas.
+
+### Arte nuevo: el campamento del naufragio y la capucha (2 de diciembre)
+- **Campamento:** era la carpa y la fogata de Kenney. Ahora son dos piezas del kit que cuentan el naufragio ("con lo poco que el mar devolvió", `OpeningScenario`):
+  - **`camp_tent`:**
+    - la vela del barco tendida sobre un remo, que hace de cumbrera, con su pala asomando;
+    - dos horquillas, remiendos de otra tela y el fondo cerrado;
+    - vientos con estacas y dos petates;
+    - alrededor, lo rescatado: dos cajones, un barril, tablas del casco y un rollo de cabo.
+  - **`camp_fire`:**
+    - anillo de piedras, ceniza y brasas;
+    - leña en pirámide;
+    - trípode con caldero y guiso;
+    - dos troncos para sentarse.
+    - El fuego queda en el origen, donde `BuildingVisuals` pone las partículas y la luz.
+  - **En el juego:** `_make_camp_visual` usa las piezas del kit si existen (`MODEL_SALMAR_CAMP_*`). Si faltan, vuelve a las de Kenney.
+  - **De paso, una regla para los palos inclinados hacia el centro:** `rot = (k·sen a, −k·cos a, 0)`. Con el signo al revés, el trípode y la leña se abrían hacia arriba.
+- **Capucha de bloques:** de espaldas parecía una caja de cartón.
+  - Ahora queda justa sobre el pelo, con la silueta escalonada (la nuca en dos tramos, la coronilla más angosta que los lados y un escalón final).
+  - La esclavina baja en dos escalones y el pico cuelga por la espalda.
+  - Se sacó el ribete del costado de la cara, que la enmarcaba como un televisor.
+- **Verificado en el juego:**
+  - con `tools/sondas/sonda_campamento.gd`, de cerca y con la cámara de juego;
+  - con `sonda_sombreros.gd`, de frente y de espaldas.
+- **Suite:** 499 pruebas.
+
+### Arte nuevo: el LOD lejano de la gente (2 de diciembre)
+- **Lo que se creía:** de lejos, la gente cambiaba al modelo viejo con gorro (`aldeano_estatico.glb`).
+- **Lo que pasa de verdad:** los impostores del LOD 2 están apagados a propósito en `VillagerManager3D` ("sin animación se ven como figuras estáticas teleportándose"). Por eso la gente a más de 60 m de la cámara (`LOD1_DIST_DEFAULT`) desaparece y el modelo viejo nunca se ve.
+- **Lo que se hizo:**
+  - las mallas estáticas (`aldeano_estatico.glb`, `aldeana_estatica.glb`) se regeneraron desde los modelos de bloques, con `aldeano_estatico.py` y un tope de 4.000 triángulos para que no decime los bloques. Salen de 1.672 y 1.760 triángulos;
+  - si algún día se encienden los impostores, ya hacen juego.
+- **Verificado** con `tools/sondas/sonda_lod.gd`, que fuerza el LOD 2 a corta distancia y dibuja el MultiMesh a mano.
+- **Pendiente de decidir:** con la cámara a más de 60 m (el zoom llega a 100), ¿la gente debe verse? Encender los impostores muestra figuras quietas que se deslizan; dejarlos apagados deja la aldea vacía de lejos.
+
+### La gente lejana camina (2 de diciembre)
+- **El problema:** los impostores del LOD 2 estaban apagados ("estatuas que se teletransportan"). Con la cámara alta, a más de 60 m (el zoom llega a 100), la aldea quedaba vacía.
+- **Ahora** (pedido del usuario):
+  - `tools/blender/aldeano_lod.py` hornea, de los modelos de bloques, la pose quieta y 6 cuadros de la caminata (`assets/characters/aldeano_lod.glb`, `aldeana_lod.glb`).
+  - `VillagerMultiMesh` tiene un MultiMesh por pose y por género. Elige el cuadro por la hora con un desfase propio de cada aldeano, para que no pisen todos a la vez.
+  - La posición se suaviza entre los saltos de la simulación de LOD 2, que avanza 1 de cada 8 cuadros.
+  - No se dibuja a nadie mientras duerme o se esconde.
+  - `VillagerManager3D` lo vuelve a encender.
+- **Pruebas:** `test_salmar_gente_lejana.gd` (3).
+- **Verificado:** `tools/sondas/sonda_lod.gd`, con la cámara de juego al máximo (102 m): los 8 se ven.
+- **Sobre Manor Lords:** no se encontró una explicación del desarrollador sobre cómo dibuja a la gente lejana. Sus notas de parche hablan de LOD por GPU para lo instanciado y de bajar la frecuencia de las actualizaciones lejos de la cámara: la misma idea.
+
+### El ganado se compra, llega en barco, se cría y produce (2 de diciembre)
+- **El pedido del usuario:** "los animales domésticos se compran como Manor Lords o Farthest Frontier".
+  - **Cómo lo hacen ellos:**
+    - en Manor Lords, con riqueza regional, en el puesto de ganado o el establo; las ovejas necesitan pastura y se crían con una mejora; los bueyes acarrean troncos;
+    - en Farthest Frontier, primero el granero o el gallinero, después se le compran al comerciante con oro, y hay que alimentarlos.
+  - **En Salmar, que es una isla, se juntan:** `Livestock.gd` (puro) y `FarmAnimals`.
+- **La compra:**
+  - **Dónde:** en la pestaña **Ganado** del muelle (`HUDDockPanel`), con oro (gallina 3, cerdo 10, cabra 14, oveja 16, vaca 28, buey 32, caballo 45).
+  - **Cuándo llegan:** en barco, a los 3 días.
+  - **El lugar:** sale de lo construido, como antes (`wanted`). Lo que viene en camino ya lo ocupa. Si no hay lugar, el muelle dice qué construir.
+- **Las crías:** en primavera, cada 7 días, con dos y lugar libre. Las gallinas, cada 5 días en primavera y verano.
+- **La producción:**
+  - **Huevos y leche:** dos comidas nuevas (`egg`, `milk`), en los ocho registros de comida (base de datos, tipos, prioridades, pila de la marea, comercio). La leche dura poco.
+  - **Vellón:** cuero crudo para la curtiduría, cada 4 días.
+  - **Carne de cerdo:** cada 5 días.
+  - **El buey:** +20 % a leñadores y aserradores (`WorkEfficiency`).
+- **Lo que no se compra:** el perro y el gato. Al empezar hay 3 gallinas, las que sobrevivieron al naufragio.
+- **Guardado:** lo comprado y lo pedido (`SaveManager`, clave "ganado").
+  - Una partida vieja sin esa clave arranca con las 3 gallinas: los animales que tenía eran gratis.
+- **Pruebas:** `test_salmar_ganado.gd` (8).
+- **Verificado:** `tools/sondas/sonda_ganado.gd`.
+  - Se compraron vaca, ovejas, buey, gallinas y cabra, y el caballo se rechazó (sin cuartel).
+  - El barco llegó al tercer día y los animales pasearon en la granja.
+  - En un día salieron huevos, leche y vellón.
+- **Falta:** alimentarlos en invierno (Farthest Frontier) y que el mercader de paso a veces traiga animales.
+
+### Partida emulada 1: la aldea se murió de hambre el día 24 (2 de diciembre)
+- **El pedido:** "¿ya jugaste una partida entera probando todo?". No: hasta ahora se probaba pieza por pieza.
+- **El jugador emulado** (`tools/sondas/partida_emulada.gd`) juega con las reglas del jugador:
+  - planos que hay que construir, en lugares válidos (`BuildPlacement._validate_position`), y parcelas de casa;
+  - un orden de obra razonable, sin más de dos obras abiertas;
+  - las decisiones, respondidas con la primera opción;
+  - velocidad ×8;
+  - cada día anota en `/tmp/salmar_sondas/partida/registro.md` gente, vivienda, muertes, comida, recursos, desocupados, obras trabadas, FPS y avisos, y saca fotos de los días hito.
+- **Resultado 1:** Game Over el día 24 (invierno), con un pico de 12 personas y 13 muertes. Sin errores de script y a unos 100 FPS.
+  - Madera en 0 desde el día 5 y comida en 0 desde el día 10; el día 15 murieron 8.
+  - **Tres trampas en las que cae también alguien que juega por primera vez:**
+    1. **El leñador y el recolector, pegados al campamento:** en el claro no hay árboles ni bayas. El juego solo decía "reubica el área de trabajo" (108 y 119 veces).
+    2. **La granja nunca sembró:** nadie eligió cultivo ("Selecciona un cultivo", 50 veces).
+    3. **10 de 12 desocupados:** cada oficio arranca con un trabajador y el cupo se sube a mano.
+  - Los avisos de "No hay aldeanos disponibles" empezaron recién después de las muertes: la asignación anda (`tools/sondas/sonda_oficios.gd`).
+- **Arreglos en el juego:**
+  - **Área de trabajo que se muda sola** (`WorkerState._try_move_work_zone`, `_nearest_resource_far` en leñador y recolector):
+    - si no queda nada en el área, una vez por día y por edificio, se mueve al recurso más cercano (hasta 60 m) y avisa a cuántos metros.
+  - **Cultivo por defecto** (`CropDatabase.default_crop`, en `FarmerState`):
+    - si nadie eligió, se siembra lo que se come directo (zanahoria, repollo, calabaza; el trigo, último) según la estación y las semillas;
+    - avisa que se puede cambiar.
+  - **Los desocupados se suman solos** (`JobFill`, cada 20 s de juego en `VillagerManager3D`):
+    - con más de 2 adultos desocupados, se abre un lugar más en los oficios que lo admiten, primero los de comida;
+    - quedan siempre 2 libres para construir y acarrear;
+    - `set_max_workers(by_player)` marca el cupo que fija el jugador y ese no se toca.
+  - **El jugador emulado:** pone el leñador junto a árboles y el recolector junto a arbustos, como haría una persona.
+- **Pruebas:** `test_salmar_oficios.gd` (3).
+
+### Partida emulada 2: Game Over el día 22, ahora por la prioridad de las obras (2 de diciembre)
+- **Lo que mejoró:**
+  - el leñador y el recolector rindieron: 111 de madera el día 4 contra 0 en la partida 1;
+  - los cupos se abrieron solos.
+- **Lo que salió:**
+  - una choza con los materiales entregados quedó 10 días en "building" con gente desocupada;
+  - la piedra bajó de 111 a 0 sin que se terminara nada.
+- **La causa** (`tools/sondas/sonda_obras.gd`):
+  - la historia pone el día 1 la obra de restauración del faro (`LighthouseSystem._place_restoration_site`: 60 de madera y 120 de piedra);
+  - en `VillagerDecision` (prioridad 5) se buscaba primero una obra que necesitara materiales y recién después una que necesitara constructores;
+  - con hasta 3 acarreadores por obra, el faro se llevaba a todos los desocupados.
+  - No era la energía: quien duerme afuera también la recupera.
+- **El arreglo:** primero se levanta lo que ya tiene los materiales; después se acarrea.
+- **El jugador emulado:** no cuenta el faro de la historia entre sus dos obras abiertas.
+
+### Partida emulada 3: 30 habitantes y el invierno los vació (2 de diciembre)
+- **Lo que mejoró:**
+  - la aldea llegó a 30 personas el día 21, a nivel Aldea;
+  - tenía granja, pesca, cocina, granero, letrina y 5 casas;
+  - lo de las obras quedó resuelto.
+- **Lo que salió:** Game Over el día 27. En el invierno murieron 13 de hambre, 3 de hipotermia y 2 por causa desconocida.
+  - El aviso de invierno llegó a tiempo ("faltan ~205 comidas, hay 50"), pero el jugador emulado no reaccionó.
+  - **Del juego:**
+    - siguieron llegando náufragos aunque la aldea no tenía reservas;
+    - el minero no tenía depósitos en su zona (207 avisos) y no mudaba el área;
+    - la granja se quedó en zanahoria sin semillas.
+- **Arreglos:**
+  - **Llegadas según la comida** (`SettlementSystem.arrivals_fed`, con tests):
+    - llegan solo si hay comida guardada para 4, 5, 8 o 10 días por persona, según la estación;
+    - si no, el bote sigue de largo y el juego lo avisa una vez por estación.
+  - **El minero muda su área** al depósito de piedra más cercano (`MinerState._nearest_resource_far`).
+  - **La granja cambia de cultivo** (`FarmInstance.crop_auto`, que se guarda):
+    - si el cultivo lo eligió el granjero y se acabaron las semillas o no es su estación, pasa a otro;
+    - lo que elige el jugador no se toca (`set_farm_crop(by_player)`).
+  - **El jugador emulado:** en verano y otoño, si la comida no alcanza para una semana, suma otro oficio de comida.
+
+### Partida emulada 4: la obra del faro se lleva a los acarreadores (2 de diciembre)
+- **Lo que salió:**
+  - la aldea quedó en 8 personas: los náufragos ya no llegan sin comida, como corresponde;
+  - el almacén estuvo 18 días en "delivering" con 116 de madera y 80 de piedra en la aldea;
+  - el invierno se llevó a 5 por hipotermia.
+- **La causa** (`tools/sondas/sonda_acarreo.gd`, que sigue a los acarreadores hora por hora):
+  - **El faro:**
+    - la obra de restauración está a 85–100 m y algo más arriba;
+    - pide 180 de materiales a 5 por viaje: decenas de viajes de varias horas;
+    - como cualquier obra, admitía 3 acarreadores: con pocos desocupados eran todos, y lo demás no recibía nada.
+  - **El acarreador que no llega:** una que iba y venía cerca de la cámara (LOD 0, con física) no se acercaba nunca. El control de atasco solo detectaba al que estaba quieto.
+- **Arreglos:**
+  - la obra del faro de la historia arranca con 1 acarreador (`site.max_builders = 1`), y el aviso dice que se pueden sumar más;
+  - `ConstructionState._not_getting_closer`: el que no se acerca un metro a su meta en tres controles seguidos (30 s) deja el viaje (`_abandon_delivery`) y queda libre.
+- **Pendiente:** el movimiento va en línea recta y esquiva el agua girando. Con lagos entre el aldeano y la meta puede ir y venir por la orilla. Usar el `NavigationAgent` que ya tiene cada aldeano es el arreglo de fondo, más grande.
+
+### Partida emulada 5: sin granero no hay reservas (2 de diciembre)
+- **Lo que salió:**
+  - 8 personas hasta el invierno; Game Over el día 24 (4 de hambre, 3 de hipotermia);
+  - la comida nunca pasó de 64;
+  - dos pescadores a 110 m, en la costa, quedaron 16 días sin recibir nada;
+  - los FPS cayeron a 12 el día 18 y a 18–24 desde el día 21. En la partida 3, el mismo invierno con 30 personas corría a 105.
+- **Las causas:**
+  - **Sin granero, el campamento guarda solo 60 de comida.**
+    - El jugador emulado lo tenía 12.º en el orden y los pescadores trabados le ocupaban las obras.
+    - En los primeros pasos, "juntá 150 de comida" iba antes que "construí un granero", y sin granero es imposible.
+  - **Una obra a la que nadie llega** se seguía eligiendo: los acarreadores iban, no llegaban, volvían y la elegían otra vez.
+- **Arreglos:**
+  - **Primeros pasos:** el granero va antes que las reservas, y su texto explica lo de los 60 (con test).
+  - **Obras sin camino:**
+    - cuando tres acarreadores dejan una obra por no poder acercarse (`ConstructionState._mark_unreachable`), se saltea hasta el día siguiente (`get_site_needing_resources`);
+    - se avisa una vez: "Nadie llega a la obra de…: movela o cancelala".
+  - **El jugador emulado:**
+    - el granero va después del almacén;
+    - cancela la obra que en 4 días no recibió nada, como haría una persona;
+    - el registro anota nodos, llamadas de dibujo, objetos en cuadro, lobos y pilas, para encontrar la caída de FPS.
+
+### Partida emulada 6: el invierno mataba por frío aunque hubiera leña y casas (2 de diciembre)
+- **Lo que salió:** entre el día 22 y el 24 murieron 6 de hipotermia, con 225 de madera, 74 de comida y lugar en casa para 20 (eran 8).
+- **La causa** (`gdextension/src/villager_needs.cpp`):
+  - en invierno, afuera y de día, el calor baja 0,8 por segundo de juego, y trabajar devuelve apenas 0,3;
+  - a las ~6 horas de jornada llega a 0 y la salud cae 1,5 por segundo;
+  - adentro (sentado o durmiendo en casa) se recupera ~4,5 por segundo con leña;
+  - pero nadie volvía a calentarse: en todo el GDScript, el calor solo se miraba para el que no tiene casa.
+- **El arreglo:** `WarmingState` (`should_seek`, con test).
+  - En otoño e invierno, con menos de 40 de calor y casa, deja lo que hace y vuelve a casa.
+  - Adentro cuenta como sentado bajo techo para el C++. Sale con 75, o a los 90 s de juego como mucho.
+  - Lo dispara `Villager3D._check_schedule` (sección 2.5), después de la sed y el hambre críticas. Eso cubre también al que está lejos (LOD 2).
+- **Sobre los FPS de las partidas emuladas:**
+  - el mismo número de llamadas de dibujo (~790) daba 143 FPS un día y 22 otro;
+  - la caída viene de correr a ×8 (480 pasos de física por segundo), no del dibujo;
+  - para medir el juego a ×1 hace falta otra sonda.
+
+### Para jugar sin manual: primeros pasos y controles (2 de diciembre)
+- **Primeros pasos** (`FirstSteps.gd`, puro, y `FirstStepsPanel.gd`):
+  - un pergamino arriba a la izquierda con las próximas 3 metas, con su porqué: leñador, comida, techo para todos, pozo, almacén, 150 de comida antes del invierno, granero, 20 habitantes y faro;
+  - las tacha y avisa al cumplirlas, y cuando están todas muestra la meta del nivel siguiente;
+  - se pliega y se guarda.
+  - **Por qué:** antes la única meta visible era el nivel siguiente, escondida en el cartel del nombre.
+  - **Pruebas:** `test_salmar_primeros_pasos.gd` (4).
+- **Controles** (`ControlsPanel.gd`, F1):
+  - los atajos estaban repartidos en seis scripts y no había dónde verlos;
+  - al empezar, un aviso dice que existe.
+
 ## Lo que sigue
 
 1. **Arte nuevo, todo en el estilo de `docs/referencias/`** (pedido del 1 de diciembre): personas, niños, ancianos, animales de granja y salvajes, vegetación, terreno y props. Las casas se conservan y se pulen. Ver `.claude/memoria/arte-nuevo.md`. El primer intento de gráficos sigue en `_pendiente_graficos/`.
