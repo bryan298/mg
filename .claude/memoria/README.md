@@ -1,6 +1,38 @@
 # Memoria de Salmar: dónde quedamos
 
-Actualizado el 1 de diciembre de 2026. Empezar por acá en cada sesión nueva (y leer `../../CLAUDE.md`).
+Actualizado el 2 de diciembre de 2026. Empezar por acá en cada sesión nueva (y leer `../../CLAUDE.md` y `../../docs/ARQUITECTURA.md`).
+
+## REINICIO DESDE CERO (2-dic): PRIORIDAD 1
+- **El pedido del usuario:** "reiniciar la programación desde cero, con calidad de producción, inspirado en Manor Lords y Farthest Frontier":
+  - mover el código a `legacy_reference/` y conservar assets, sonidos y referencias;
+  - arquitectura modular, implementada módulo por módulo, compilando, ejecutando y probando cada uno antes del siguiente;
+  - "buenos gráficos desde el inicio";
+  - IA de aldeanos, enemigos y lobos pulida;
+  - cinemáticas.
+- **Se trabaja en la rama `reinicio`.** El juego viejo está en `main` (`0f9ae7e`) y en `legacy_reference/` (Godot lo ignora).
+- **Módulo 1 (hecho, 2-dic):** base y mundo. Detalle en el devlog, sección "Reinicio".
+  - reloj, eventos y registro;
+  - isla procedural;
+  - terreno con shader;
+  - mar;
+  - cielo, día y noche;
+  - cámara RTS con tilt-shift;
+  - vegetación (árboles, matas, rocas, flores, pasto);
+  - navegación horneada por teselas.
+  - **Números:** 19 pruebas, de 72 a 96 FPS a 1600×900, el mundo se arma en ~1,5 s y la navegación en 0,6 s.
+- **Sigue:** el módulo 7 de `docs/ARQUITECTURA.md`, un aldeano que camina bien (con el navmesh, 100 a la vez). Después necesidades, tareas, economía, invierno, amenazas, interfaz y cinemáticas.
+- **Lecciones de las 6 partidas emuladas del juego viejo:** las tiene que resolver el diseño nuevo desde el principio (devlog, "Partida emulada 1…6"):
+  - el área de trabajo vacía;
+  - el cultivo por defecto;
+  - los cupos de trabajadores;
+  - primero levantar lo que ya tiene materiales;
+  - las llegadas según la comida;
+  - las obras sin camino;
+  - volver a casa a calentarse;
+  - el granero antes de las reservas.
+
+---
+(Lo que sigue es del juego viejo, para consultar.)
 
 ## PEDIDO ABIERTO DEL USUARIO (1-dic): PRIORIDAD 1
 > "crea unos buenos modelos 3d, bien detallados y sus animaciones… y los niños? y ancianos, caballos, vacas, gallinas… bien hechos los quiero" · "mira así" (las 3 imágenes de `docs/referencias/`) · "quiero todo hecho de nuevo, todo, porque el low poly que tenemos es muy feo; solo las casitas me gustan y les falta pulirlas".

@@ -1863,8 +1863,66 @@ Pedido del usuario: "crea de un solo los animales como te los mandé, las armadu
   - los atajos estaban repartidos en seis scripts y no había dónde verlos;
   - al empezar, un aviso dice que existe.
 
+## REINICIO DESDE CERO (rama `reinicio`, 2 de diciembre)
+
+El usuario pidió rehacer el juego desde cero con calidad de producción, inspirado en Manor Lords y Farthest Frontier, y con buenos gráficos desde el inicio.
+- **El juego viejo:** quedó en `main` (`0f9ae7e`) y en `legacy_reference/`, solo para consultar.
+- **Lo que se conserva:** assets, el pipeline de Blender y las referencias.
+- **Reglas y orden de los módulos:** `docs/ARQUITECTURA.md`.
+
+### Módulo 1: base y mundo (2 de diciembre)
+- **Núcleo (`src/core/`):**
+  - `Clock` (clase `GameClock`): hora, día, estaciones de 7 días y velocidad con `Engine.time_scale`. Las horas de luz duran 20 s y las de noche 9 s; un día a ×1 son 370 s;
+  - `Events`: bus de señales;
+  - `Game`: el registro de lo vivo, en lugar de rutas de escena.
+- **Isla** (`IslandGenerator` → `TerrainData`, pura y determinista por semilla): 1024 m con celdas de 2 m.
+  - costa irregular con bahías, playas suaves y tramos de acantilado;
+  - llanuras onduladas y colinas con crestas;
+  - la colina del faro cerca de la costa, con la cima aplanada a 21 m;
+  - el claro del campamento del lado opuesto, llano;
+  - una plataforma submarina que baja a −9 m.
+- **Terreno** (`TerrainView` + `shaders/terrain.gdshader`):
+  - **Mallas:** trozos de 64 m sin costuras y colisión `HeightMapShape3D`. Esta forma solo escala parejo: paso `cell` y alturas divididas por `cell`.
+  - **Colores:** pasto oliva con manchones a tres escalas y grano, tierra en manchas y pendientes medias, roca con estratos en las pendientes y arena seca y mojada.
+  - **Relieve fino:** una normal perturbada con ruido, para que la luz rasante marque el pasto y la roca.
+- **Mar** (`Water` + `shaders/water.gdshader`):
+  - el color sale del espesor real del agua (profundidad de la escena detrás), celeste en la orilla y azul profundo lejos;
+  - espuma de orilla con bandas que avanzan;
+  - dos mapas de normales cruzados.
+- **Cielo y luz** (`Atmosphere`):
+  - el sol sale al este a las 6 y se pone a las 20, dorado al amanecer y al atardecer;
+  - luna azul de noche, oscura pero legible;
+  - niebla de distancia liviana;
+  - SSAO, brillo, AgX y algo más de saturación;
+  - la nieve del terreno sigue a la estación.
+- **Cámara** (`RtsCamera`):
+  - se mueve con WASD, gira con Q/E o el botón del medio y hace zoom con la rueda;
+  - el ángulo va de 24° de cerca (a ras, como Manor Lords) a 64° de lejos;
+  - sigue el relieve sin meterse bajo tierra, usa tiempo real y tiene tilt-shift según el zoom.
+- **Vegetación** (`VegetationPlanner`, puro, → `VegetationView` y `GrassView`):
+  - **Reparto:** bosques en manchones con claros, pinos en las alturas, robles en el llano y abedules en los bordes. Matas en el borde del bosque, helechos adentro, flores en manchones, rocas en las laderas y piedras y troncos de deriva en la playa.
+  - **Lo que queda libre:** el claro del campamento, la cima del faro y las pendientes.
+  - **Escala:** los modelos de árbol miden 2,5–4,7 m y se escalan ×2,1–3,0, a 8–12 m, como en el juego viejo.
+  - **Pasto:** unas 170.000 matas de 5 hojas, con viento, que toman el color del terreno en la raíz. Ese color se calcula por vértice (por píxel bajaba a 37 FPS). Se ven hasta 80 m.
+  - **Corrección de iluminación:** la normal del pasto apunta hacia arriba también en la cara de atrás. Con caras dobles, Godot la daba vuelta y las hojas se veían negras.
+- **Navegación** (`NavBuilder`, `src/nav/`):
+  - **Horneado:** teselas de 128 m en hilos aparte (0,6 s). Solo la tierra arriba del mar es caminable, y se recortan los troncos y las rocas.
+  - **El error que salió con la sonda:** horneando solo la tesela, `border_size` se comía el borde hacia adentro y quedaban franjas de 6 m sin piso entre teselas. Los caminos se cortaban a los 100 m. Ahora se hornea la tesela más el borde.
+  - **El orden de los vértices** es el mismo que el de la malla visible (con test). Al revés, el piso queda boca abajo.
+  - **Resultado:** 11 de 11 caminos desde el campamento llegan, sin pisar agua, con un largo de 1,01–1,09 veces la recta.
+- **Verificado:**
+  - `tools/sondas/sonda_mundo.gd`: campamento a la mañana y a la tarde, colina del faro, costa, isla desde arriba y noche;
+  - `sonda_navegacion.gd`: caminos dibujados; con `--debug-navigation`, el navmesh.
+  - **Rendimiento:** de 72 a 96 FPS a 1600×900, y el mundo se arma en ~1,5 s.
+- **Pruebas:** 19 (isla, reloj, vegetación, navegación).
+- **Regla nueva de las sondas:**
+  - con `-s`, el script se compila antes de que existan los autoloads;
+  - si nombra un tipo del juego que los usa, esa clase queda rota toda la ejecución;
+  - por eso las sondas usan variables sin tipo y `root.get_node("/root/Game")`.
+
 ## Lo que sigue
 
-1. **Arte nuevo, todo en el estilo de `docs/referencias/`** (pedido del 1 de diciembre): personas, niños, ancianos, animales de granja y salvajes, vegetación, terreno y props. Las casas se conservan y se pulen. Ver `.claude/memoria/arte-nuevo.md`. El primer intento de gráficos sigue en `_pendiente_graficos/`.
+1. **Reinicio, módulo 7:** un aldeano que camina bien, con el navmesh y 100 a la vez (`docs/ARQUITECTURA.md`).
+2. **Arte nuevo, todo en el estilo de `docs/referencias/`** (pedido del 1 de diciembre): personas, niños, ancianos, animales de granja y salvajes, vegetación, terreno y props. Las casas se conservan y se pulen. Ver `.claude/memoria/arte-nuevo.md`. El primer intento de gráficos sigue en `_pendiente_graficos/`.
 2. Recompilar la GDExtension (traer godot-cpp) para cerrar lo que es C++: eficiencia por habilidad y estados que no cuentan como trabajo.
 3. El nombre del proyecto en `project.godot` sigue siendo "Medieval Village 3D". Cambiarlo mueve la carpeta `user://` (partidas y ajustes), así que va con `config/use_custom_user_dir` y una migración.
