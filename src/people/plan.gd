@@ -12,6 +12,7 @@ extends RefCounted
 ##   {"k": "comer", "s", "que"}                    comer la ración que lleva (8.1)
 ##   {"k": "beber", "s", "mx", "mz", "que"}        tomar agua del pozo o de un lago (8.1)
 ##   {"k": "dormir", "que"}                        dormir en su carpa hasta que sea de día (8.1)
+##   {"k": "abrigarse", "s", "que"}                calentarse adentro de su choza o su carpa (8.2)
 ##   {"k": "trabajar", "nodo", "s", "anim", "mx", "mz", "que", ["oficio"]}  talar, picar o juntar lo
 ##                                                 marcado (9.1); con "oficio" (el id de su puesto,
 ##                                                 9.3), lo de la zona de su edificio, marcado o no
@@ -21,7 +22,7 @@ extends RefCounted
 ## `que` es lo que se le cuenta al jugador ("pasea", "come queso"). `mx`/`mz`: hacia dónde
 ## mira mientras lo hace (la pila, el pozo).
 
-const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir"]
+const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse"]
 
 static func go_to(p: Vector3, what: String) -> Dictionary:
 	return {"k": "ir", "x": snappedf(p.x, 0.01), "z": snappedf(p.z, 0.01), "que": what}
@@ -40,6 +41,9 @@ static func drink(look_at: Vector3, what: String) -> Dictionary:
 
 static func sleep(what: String) -> Dictionary:
 	return {"k": "dormir", "que": what}
+
+static func warm_up(seconds: float, what: String) -> Dictionary:
+	return {"k": "abrigarse", "s": snappedf(maxf(seconds, 0.0), 0.01), "que": what}
 
 static func work(node: int, seconds: float, anim: String, look_at: Vector3, what: String, job: int = -1) -> Dictionary:
 	var st := {"k": "trabajar", "nodo": node, "s": snappedf(seconds, 0.01), "anim": anim, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
@@ -82,6 +86,7 @@ static func sanitize(raw) -> Array:
 			"comer": out.append(eat(SaveGame.text(st, "que", "come")))
 			"beber": out.append(drink(face, SaveGame.text(st, "que", "toma agua")))
 			"dormir": out.append(sleep(SaveGame.text(st, "que", "duerme")))
+			"abrigarse": out.append(warm_up(SaveGame.num(st, "s", PeopleBalance.WARM_UP_MAX_S), SaveGame.text(st, "que", "se calienta")))
 			"trabajar":
 				var anim := SaveGame.text(st, "anim", "talar")
 				out.append(work(SaveGame.whole(st, "nodo", -1), SaveGame.num(st, "s", 10.0), anim if anim in ["talar", "Take_2"] else "talar", face, SaveGame.text(st, "que", "trabaja"), SaveGame.whole(st, "oficio", -1)))

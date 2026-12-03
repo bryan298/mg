@@ -209,6 +209,74 @@ def sack(loc, m, scale=(1.0, 0.9, 1.15)):
     torus(0.3, 0.05, (loc[0], loc[1], loc[2] + 1.55), mat("Cuerda", (0.50, 0.38, 0.20)))
     return o
 
+def cloud(loc, m, k=1.0):
+    """Una nube de bolas facetadas, chata abajo."""
+    import random; random.seed(3)
+    for (dx, dz, r) in [(-0.7, 0.0, 0.55), (0.0, 0.25, 0.75), (0.75, 0.05, 0.55), (0.35, -0.12, 0.5), (-0.3, -0.12, 0.5)]:
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=r * k, location=(loc[0] + dx * k, loc[1], loc[2] + dz * k))
+        o = bpy.context.active_object; o.scale = (1.0, 0.7, 0.85); o.data.materials.append(m)
+
+def weather_icon(w):
+    """El clima en un objeto (paso 8.2): sol, lluvia, tormenta, nevada, niebla, helada, vendaval
+    y sequía, todos del mismo tamaño para la barra de arriba."""
+    sun = mat("Sol", (0.98, 0.72, 0.18)); white = mat("Nube", (0.88, 0.89, 0.92)); grey = mat("NubeGris", (0.50, 0.52, 0.58))
+    blue = mat("Gota", (0.30, 0.55, 0.90)); ice = mat("Hielo", (0.70, 0.88, 1.0)); bolt = mat("Rayo", (1.0, 0.86, 0.22))
+    if w in ("despejado", "sequia"):
+        cyl(0.62, 0.22, (0, 0, 1.3), sun, verts=12, rot=(math.radians(90), 0, 0))
+        for k in range(10):
+            a = k * math.tau / 10
+            bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.16, radius2=0.0, depth=0.42, location=(math.cos(a) * 0.95, 0, 1.3 + math.sin(a) * 0.95),
+                rotation=(0, math.pi / 2 - a, 0))
+            bpy.context.active_object.data.materials.append(sun)
+        if w == "sequia":   # la tierra partida abajo
+            crack = mat("Tierra", (0.62, 0.40, 0.20))
+            for k in range(4):
+                box((0.55, 0.3, 0.12), (-0.85 + k * 0.57, 0, 0.12 + (k % 2) * 0.04), crack, rot=(0, 0, 0.08 * k))
+    elif w in ("lluvia", "tormenta"):
+        cloud((0, 0, 1.75), grey if w == "tormenta" else white)
+        if w == "tormenta":
+            for (a, b) in [((0.15, 1.2), (-0.15, 0.75)), ((-0.15, 0.75), (0.2, 0.7)), ((0.2, 0.7), (-0.1, 0.1))]:
+                d = Vector((b[0] - a[0], 0, b[1] - a[1]))
+                bpy.ops.mesh.primitive_cube_add(size=1, location=((a[0] + b[0]) / 2, -0.1, (a[1] + b[1]) / 2))
+                o = bpy.context.active_object; o.scale = (0.14, 0.1, d.length); o.rotation_euler = (0, math.atan2(d.x, d.z), 0)
+                o.data.materials.append(bolt)
+        else:
+            for (x, z) in [(-0.6, 0.9), (0.0, 0.7), (0.6, 0.9), (-0.3, 0.3), (0.3, 0.35)]:
+                bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.12, radius2=0.0, depth=0.32, location=(x, 0, z + 0.15))
+                bpy.context.active_object.data.materials.append(blue)
+                bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.12, location=(x, 0, z))
+                bpy.context.active_object.data.materials.append(blue)
+    elif w == "nevada":
+        for k in range(3):   # el copo: tres brazos que se cruzan, con sus ramitas
+            a = k * math.pi / 3
+            bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 1.3)); o = bpy.context.active_object
+            o.scale = (0.12, 0.08, 2.2); o.rotation_euler = (0, a, 0); o.data.materials.append(ice)
+            for sgn in (1, -1):
+                for t in (0.55, 0.85):
+                    cx, cz = math.sin(a) * t * sgn, math.cos(a) * t * sgn
+                    for dv in (0.6, -0.6):
+                        bpy.ops.mesh.primitive_cube_add(size=1, location=(cx, 0, 1.3 + cz)); b = bpy.context.active_object
+                        b.scale = (0.07, 0.06, 0.32); b.rotation_euler = (0, a + dv, 0); b.data.materials.append(ice)
+    elif w == "niebla":
+        for k in range(4):
+            box((2.0 - (k % 2) * 0.5, 0.15, 0.2), ((k % 2) * 0.25, 0, 0.5 + k * 0.45), white)
+    elif w == "helada":
+        for k in range(6):   # un cristal de hielo: un prisma con puntas
+            a = k * math.tau / 6
+            bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.2, radius2=0.0, depth=0.9, location=(math.cos(a) * 0.45, 0, 1.2 + math.sin(a) * 0.45),
+                rotation=(0, math.pi / 2 - a, 0))
+            bpy.context.active_object.data.materials.append(ice)
+        cyl(0.42, 0.3, (0, 0, 1.2), ice, verts=6, rot=(math.radians(90), 0, 0))
+    elif w == "vendaval":
+        for k, (r, z) in enumerate([(0.7, 1.75), (0.95, 1.15), (0.6, 0.55)]):
+            bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=0.08, location=(0.3 - k * 0.2, 0, z), rotation=(math.radians(90), 0, 0))
+            o = bpy.context.active_object; o.data.materials.append(white)
+            bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="DESELECT"); bpy.ops.object.mode_set(mode="OBJECT")
+            for v in o.data.vertices:
+                if v.co.x > 0.1 or v.co.y < -0.2: v.select = True   # media vuelta: el remolino del viento
+            bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.delete(type="VERT"); bpy.ops.object.mode_set(mode="OBJECT")
+            box((1.3, 0.08, 0.14), (-0.3 - k * 0.2 + 1.0, 0, z + r - 0.02), white)
+
 def build_resource(t):
     """Objetos de los recursos (íconos chicos, sin medallón)."""
     import random; random.seed(7)
@@ -259,6 +327,8 @@ def build_resource(t):
         bpy.context.active_object.data.materials.append(cloth)            # la boca, fruncida y abierta
         torus(0.22, 0.07, (0, 0, 1.68), rope)                             # el atado
         box((0.08, 0.05, 0.45), (0.22, -0.1, 1.45), rope, rot=(0.2, 0.4, 0))   # la punta de la cuerda
+    elif t.startswith("w_"):   # los íconos del clima (paso 8.2): la barra de arriba
+        weather_icon(t[2:])
     elif t == "stone":
         for i, (x, y, z, r) in enumerate([(-0.5, 0, 0.35, 0.55), (0.45, 0.1, 0.32, 0.5), (0.0, -0.1, 0.85, 0.48), (0.1, 0.5, 0.3, 0.4)]):
             rock(r, (x, y, z), stone, squash=0.8, seed=i + 1)
@@ -533,6 +603,7 @@ NEEDS = ["health", "energy", "hunger", "thirst", "happiness", "warmth", "male", 
 
 STATS = ["population", "houses", "homeless", "morale", "sword", "clock", "season_0", "season_1", "season_2", "season_3"]
 
+WEATHER = ["w_despejado", "w_lluvia", "w_tormenta", "w_nevada", "w_niebla", "w_helada", "w_vendaval", "w_sequia"]
 RESOURCES = ["axe", "hammer", "pine", "basket", "sack", "wood", "stone", "charcoal", "planks", "iron_ore", "gold_ore", "iron_ingot", "gold_ingot",
              "water", "berries", "apple", "raw_meat", "smoked_meat", "food", "bread", "vegetable", "fish",
              "stew", "pine_seed", "oak_seed", "birch_seed", "hide", "leather", "tools", "flour",
@@ -768,6 +839,7 @@ CATS = ["cat_resources", "cat_storage", "cat_defense", "cat_naval"]
 if WHICH == "all": targets = TYPES + CATS
 elif WHICH == "cats": targets = CATS
 elif WHICH == "recursos": targets = ["res_" + r for r in RESOURCES]
+elif WHICH == "clima": targets = ["res_" + r for r in WEATHER]
 elif WHICH == "estado": targets = ["stat_" + r for r in STATS]
 elif WHICH == "necesidades": targets = ["need_" + r for r in NEEDS]
 elif WHICH == "barcos": targets = ["boat_merchant_boat", "boat_warship"]

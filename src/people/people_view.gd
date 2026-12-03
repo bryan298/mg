@@ -33,6 +33,7 @@ const CARRY_COLORS := {"madera": Color("6b4a2e"), "piedra": Color("c7bda9"), "ba
 const NEAR_IN: float = 38.0        ## a menos de esto de la cámara, pasa a la capa de cerca
 const NEAR_OUT: float = 46.0       ## y vuelve a la de lejos recién pasado esto (que no parpadee)
 const TURN_RATE: float = 8.0       ## qué tan rápido gira hacia donde camina (por segundo)
+const SHIVER_M: float = 0.018      ## cuánto tiembla el que tirita de frío (paso 8.2)
 ## En qué parte del golpe pega el hacha, el pico o el martillo (medido en "talar": la mano baja
 ## de 1,7 a 0,8 m entre los 0,35 y los 0,55 s de su segundo). Ahí saltan las astillas.
 const HIT_AT: float = 0.52
@@ -157,7 +158,7 @@ func _process(delta: float) -> void:
 			var f := Plan.facing(cur)   # mira la pila o el pozo mientras agarra o toma
 			if f != Vector2.INF and Vector2(f.x - p.position.x, f.y - p.position.z).length() > 0.2:
 				st.yaw = lerp_angle(st.yaw, atan2(f.x - p.position.x, f.y - p.position.z), clampf(delta * TURN_RATE * 0.6, 0.0, 1.0))
-		st.hidden = not walking and cur.get("k") == "dormir"
+		st.hidden = not walking and cur.get("k") in ["dormir", "abrigarse"]
 		st.looped = want != ANIM_TAKE
 		var pos: Vector3 = p.position
 		if absf(pos.x - st.px) > 0.005 or absf(pos.z - st.pz) > 0.005:
@@ -415,7 +416,11 @@ func _stone_mesh() -> Mesh:
 
 func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 	var st: Pose = _state[p.id]
-	(body.node as Node3D).transform = _transform(p, st)
+	var xf := _transform(p, st)
+	if not p.walking and Needs.value(p, Needs.WARMTH) < PeopleBalance.COLD:   # tirita (paso 8.2)
+		var k := float(Time.get_ticks_msec()) * 0.001 * 47.0 + float(p.id)
+		xf.origin += xf.basis.x.normalized() * sin(k) * SHIVER_M
+	(body.node as Node3D).transform = xf
 	var cur := p.current_step() if not p.walking else {}
 	var tool := ""
 	if cur.get("k") == "trabajar" and cur.get("anim") == ANIM_CHOP:

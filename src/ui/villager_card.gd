@@ -14,7 +14,7 @@ const WOOD := Color(0.36, 0.24, 0.14)
 const INK := Color(0.22, 0.15, 0.09)
 const FADED := Color(0.42, 0.33, 0.24)
 const NEED_COLORS := {"saciedad": Color(0.85, 0.55, 0.2), "hidratacion": Color(0.25, 0.55, 0.85), "descanso": Color(0.55, 0.45, 0.7),
-	"vida": Color(0.75, 0.2, 0.15), "animo": Color(0.85, 0.7, 0.2)}
+	"calor": Color(0.9, 0.42, 0.18), "vida": Color(0.75, 0.2, 0.15), "animo": Color(0.85, 0.7, 0.2)}
 
 var people: People = null
 var terrain: TerrainData = null
@@ -213,8 +213,8 @@ func _build() -> void:
 	_job.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_job)
 	box.add_child(_rule())
-	for k in ["saciedad", "hidratacion", "descanso", "vida", "animo"]:
-		box.add_child(_bar_row(k, {"saciedad": "Comida", "hidratacion": "Agua", "descanso": "Descanso", "vida": "Vida", "animo": "Ánimo"}[k]))
+	for k in ["saciedad", "hidratacion", "descanso", "calor", "vida", "animo"]:
+		box.add_child(_bar_row(k, {"saciedad": "Comida", "hidratacion": "Agua", "descanso": "Descanso", "calor": "Calor", "vida": "Vida", "animo": "Ánimo"}[k]))
 	box.add_child(_rule())
 	_doing = _label("", 15, INK)
 	_doing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

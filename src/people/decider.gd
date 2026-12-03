@@ -23,7 +23,8 @@ extends RefCounted
 ## puede (no queda comida, no hay carpa ni agua) no entra.
 const OPTION_NAMES := {"comer": "comer", "beber": "tomar agua", "dormir": "dormir", "cosechar": "cosechar lo marcado",
 	"acarrear": "llevar material a una obra", "construir": "construir una obra", "campamento": "esperar en el campamento",
-	"oficio": "trabajar en su puesto", "puesto": "esperar en su puesto: no queda nada en su zona"}
+	"oficio": "trabajar en su puesto", "puesto": "esperar en su puesto: no queda nada en su zona",
+	"abrigarse": "calentarse adentro"}
 const JOB_SCORE: float = 0.6       ## su puesto: antes que los trabajos de peón, después del hambre o la sed fuertes
 const JOB_IDLE_SCORE: float = 0.42 ## sin nada en su zona: espera en su puesto (no se va a hacer de peón)
 const HAUL_SCORE: float = 0.56     ## llevar material: un poco antes que cosechar
@@ -50,6 +51,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		"comer": eat_score(p, hour) if food != "" else 0.0,
 		"beber": drink_score(p, hour) if not water.is_empty() else 0.0,
 		"dormir": sleep_score(p, hour) if tent != Vector3.INF else 0.0,
+		"abrigarse": warm_score(p) if tent != Vector3.INF else 0.0,
 	}
 	var harvest: Harvest = ctx.get("harvest")
 	var day: int = ctx.get("day", 1)
@@ -119,6 +121,9 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		"dormir":
 			var bed: String = ctx.get("bed", "su carpa")
 			plan = [Plan.go_to(tent, "va a " + bed), Plan.sleep("duerme en " + bed)]
+		"abrigarse":   # con frío: a su choza o a su carpa, hasta entrar en calor (paso 8.2)
+			var bed: String = ctx.get("bed", "su carpa")
+			plan = [Plan.go_to(tent, "tiene frío: va a " + bed), Plan.warm_up(PeopleBalance.WARM_UP_MAX_S, "se calienta en " + bed)]
 		"cosechar":
 			reserve_node = node
 			var n: Dictionary = harvest.nodes[node]
@@ -154,6 +159,13 @@ static func _spots_around(sites: Sites, id: int, from: Vector3, rng: RandomNumbe
 	var out: Array = []
 	for k in 5: out.append(sites.stand_point(id, from + Vector3(rng.randf_range(-6, 6), 0, rng.randf_range(-6, 6))))
 	return out
+
+## Las ganas de calentarse (puro): nada abrigado; sube con el frío. Con 30 de calor ya le gana
+## a su puesto (0,6); helado, casi a todo.
+static func warm_score(p: Person) -> float:
+	var w := Needs.value(p, Needs.WARMTH)
+	if w >= PeopleBalance.FIND_WARMTH: return 0.0
+	return 0.45 + (PeopleBalance.FIND_WARMTH - w) / PeopleBalance.FIND_WARMTH * 0.55
 
 ## Las ganas de comer (puro): nada lleno; sube con el hambre; a la hora de comer, más. De
 ## noche, solo si es tanta que lo despertaría (si no, a dormir y se come de mañana).

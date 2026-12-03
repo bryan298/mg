@@ -73,6 +73,8 @@ func _process(_d: float) -> bool:
 		m.weather.force_now("" if auto else "despejado")
 		t0 = Time.get_ticks_msec(); fase = 1
 	elif Time.get_ticks_msec() - t0 > 3500:
+		for c in m.get_children():   # la regresión mira el mundo: sin la interfaz (barra de arriba, botones, avisos)
+			if c is CanvasLayer: c.visible = false
 		RenderingServer.force_draw(true, 0.0)
 		root.get_viewport().get_texture().get_image().save_png(OUT + FOTOS[i][0] + ".png")
 		var a = m.weather.state

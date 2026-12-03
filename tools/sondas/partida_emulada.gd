@@ -66,7 +66,7 @@ func _process(delta: float) -> bool:
 			deaths.append([clock.day, n, c, m.stocks.total()])
 			if c in ["hambre", "sed"] and m.stocks.total() > 0 and c == "hambre": _fail("%s murió de hambre con %d raciones en las pilas" % [n, m.stocks.total()])
 			if c == "sed": _fail("%s murió de sed con el pozo a %s" % [n, "mano" if not m.people_sim.water.is_empty() else "ninguna parte"]))
-		log.append("| Día | Gente | Qué hacen (al cambiar el día) | Raciones | Comidas | Tragos | Cosechado (bayas / troncos) | Comida / agua / descanso (prom.) | Decisiones | Caminos (ms c/u) | No llegaron | En el agua | Cuadros/s | s de juego por s real |")
+		log.append("| Día | Gente | Qué hacen (al cambiar el día) | Raciones | Comidas | Tragos | Cosechado (bayas / troncos) | Comida / agua / descanso / calor (prom.) | Decisiones | Caminos (ms c/u) | No llegaron | En el agua | Cuadros/s | s de juego por s real |")
 		log.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 		return false
 	day_frames += 1
@@ -156,11 +156,12 @@ func _write_day() -> void:
 	var parts := PackedStringArray()
 	for k in doing: parts.append("%s %d" % [k, doing[k]])
 	var secs := (Time.get_ticks_msec() - day_t0) / 1000.0
-	var avg := [0.0, 0.0, 0.0]
+	var avg := [0.0, 0.0, 0.0, 0.0]
 	for p in m.people.all():
 		avg[0] += p.needs.get("saciedad", 100.0)
 		avg[1] += p.needs.get("hidratacion", 100.0)
 		avg[2] += p.needs.get("descanso", 100.0)
+		avg[3] += p.needs.get("calor", 100.0)
 	var n := maxi(m.people.count(), 1)
 	var carried := 0
 	for p in m.people.all():
@@ -168,8 +169,8 @@ func _write_day() -> void:
 	var food: int = m.stocks.total()
 	if food + m.stocks.eaten_total() + carried != start_food + m.stocks.produced_food(): _fail("las raciones no cuadran: %d + %d comidas + %d en la mano ≠ %d + %d cosechadas" % [food, m.stocks.eaten_total(), carried, start_food, m.stocks.produced_food()])
 	if food == 0 and empty_day < 0: empty_day = last_day
-	log.append("| %d | %d | %s | %d | %d | %d | %d / %d | %.0f / %.0f / %.0f | %d | %d (%.2f) | %d | %d de %d | %.0f | %.1f |" % [last_day, m.people.count(), ", ".join(parts),
-		food, s.meals - prev_stats.get("meals", 0), s.drinks - prev_stats.get("drinks", 0), m.stocks.produced.get("bayas", 0), m.stocks.produced.get("madera", 0), avg[0] / n, avg[1] / n, avg[2] / n, s.decisions, s.paths,
+	log.append("| %d (%.0f°) | %d | %s | %d | %d | %d | %d / %d | %.0f / %.0f / %.0f / %.0f | %d | %d (%.2f) | %d | %d de %d | %.0f | %.1f |" % [last_day, m.people_sim.air_c, m.people.count(), ", ".join(parts),
+		food, s.meals - prev_stats.get("meals", 0), s.drinks - prev_stats.get("drinks", 0), m.stocks.produced.get("bayas", 0), m.stocks.produced.get("madera", 0), avg[0] / n, avg[1] / n, avg[2] / n, avg[3] / n, s.decisions, s.paths,
 		s.path_us / 1000.0 / maxf(s.paths, 1), s.unreachable, s.wet, s.samples, day_frames / maxf(secs, 0.001), 370.0 / maxf(secs, 0.001)])
 	prev_stats = {"meals": s.meals, "drinks": s.drinks}
 	if s.wet > 0: _fail("%d muestras de gente en el agua" % s.wet)

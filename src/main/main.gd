@@ -28,6 +28,10 @@ var harvest_tool: HarvestTool = null
 var felling: FellingView = null
 var professions: ProfessionsWindow = null
 var villager_card_faces: Portraits = null
+var top_bar: TopBar = null
+var graphics: GraphicsSettings = null
+var cold_fx: ColdFx = null
+var notices: Notices = null
 var sites: Sites = null
 var sites_view: SitesView = null
 var build_tool: BuildTool = null
@@ -203,6 +207,7 @@ func _ready() -> void:
 	people_sim.tents = camp.carpas.map(func(c): return c.puerta)
 	people_sim.harvest = harvest
 	people_sim.sites = sites
+	people_sim.weather_state = weather.state   # el frío de verdad (paso 8.2)
 	sites.changed.connect(func(_id: int): people_sim.jobs_dirty = true)
 	sites.removed.connect(func(_id: int): people_sim.jobs_dirty = true)
 	people_sim.jobs_changed.connect(_on_jobs_changed)
@@ -215,6 +220,10 @@ func _ready() -> void:
 	add_child(felling)
 	felling.setup(harvest, vegetation, people, sites, t)
 	people_view.hit.connect(felling.on_hit)
+	cold_fx = ColdFx.new()   # el aliento que se ve con frío (paso 8.2)
+	cold_fx.name = "Aliento"
+	add_child(cold_fx)
+	cold_fx.setup(people, people_view, people_sim)
 	health_bars = HealthBars.new()   # la barrita de vida de los heridos (F3 cambia)
 	health_bars.name = "BarrasDeVida"
 	add_child(health_bars)
@@ -254,6 +263,21 @@ func _ready() -> void:
 	toolbar = Toolbar.new()   # los botones redondos de abajo a la derecha (hacha, mazo y su menú)
 	toolbar.name = "BarraDeHerramientas"
 	add_child(toolbar)
+	top_bar = TopBar.new()   # la barra de arriba: fecha, clima y temperatura, lo que hay, la gente y la velocidad (paso 8.2)
+	top_bar.name = "BarraDeArriba"
+	add_child(top_bar)
+	top_bar.setup(stocks, people, people_sim, weather.state)
+	graphics = GraphicsSettings.new()   # calidad y tope de cuadros (que la placa no trabaje al 100 % de gusto)
+	graphics.name = "AjustesGraficos"
+	add_child(graphics)
+	graphics.atmosphere = atmosphere
+	graphics.camera_rig = camera_rig
+	graphics.load_settings()
+	graphics.apply()
+	top_bar.settings = graphics
+	notices = Notices.new()   # los avisos a la vista (antes solo en el panel F8)
+	notices.name = "Avisos"
+	add_child(notices)
 	professions = ProfessionsWindow.new()   # la ventana de oficios (P), paso 9.3
 	professions.name = "VentanaOficios"
 	add_child(professions)

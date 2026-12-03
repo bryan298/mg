@@ -111,7 +111,7 @@ func _process(_d: float) -> bool:
 			_next()
 		3:
 			if _wait(600): return false
-			_check("el fantasma va al lugar y se puede", m.build_tool.valid and m.build_tool.ghost_pos.distance_to(spot) < 1.0, m.build_tool.why_not)
+			_check("el fantasma va al lugar y se puede", m.build_tool.valid and m.build_tool.ghost_pos.distance_to(spot) < 1.0, "%s · fantasma en %s, lugar %s, pantalla %s" % [m.build_tool.why_not, str(m.build_tool.ghost_pos), str(spot), str(_screen(spot))])
 			_shot("obra_01_fantasma.png")
 			_click(_screen(spot))
 			_next()

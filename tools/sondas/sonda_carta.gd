@@ -85,7 +85,7 @@ func _process(_d: float) -> bool:
 			_check("el teclado corta el seguimiento", not m.camera_rig.follow.is_valid() and not card._follow.button_pressed)
 			clock.set_speed(1.0)
 			# Un clic lejos de todos la cierra
-			var far := Vector2(40, 40)
+			var far := Vector2(800, 140)   # lejos de todos y fuera de la barra de arriba
 			_click(far)
 			_next()
 		5:

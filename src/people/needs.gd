@@ -1,8 +1,8 @@
 class_name Needs
 extends RefCounted
 ## Las necesidades de una persona (paso 8.1 de docs/ALDEANOS.md; puro, con tests): saciedad
-## (hambre), hidratación (sed) y descanso, de 0 a 100, en Person.needs. El calor, con el clima,
-## llega en el 8.2. Acá solo están las cuentas; quién las corre es PeopleSim y quién decide con
+## (hambre), hidratación (sed), descanso y calor (paso 8.2, con el clima: Climate), de 0 a 100,
+## en Person.needs. Acá solo están las cuentas; quién las corre es PeopleSim y quién decide con
 ## ellas, Decider. Los números, en PeopleBalance.
 ##
 ## Como en Farthest Frontier: bajan con las horas (más rápido caminando), sin comer o sin tomar
@@ -12,8 +12,9 @@ extends RefCounted
 const SATIETY := "saciedad"
 const THIRST := "hidratacion"
 const REST := "descanso"
-const KEYS := [SATIETY, THIRST, REST]
-const NAMES := {SATIETY: "Comida", THIRST: "Agua", REST: "Descanso"}   ## en la carta: llena = bien
+const WARMTH := "calor"
+const KEYS := [SATIETY, THIRST, REST, WARMTH]
+const NAMES := {SATIETY: "Comida", THIRST: "Agua", REST: "Descanso", WARMTH: "Calor"}   ## en la carta: llena = bien
 
 ## El valor de una necesidad (sin dato: llena; así una persona recién creada no tiene hambre).
 static func value(p: Person, key: String) -> float:
@@ -37,22 +38,32 @@ static func tick(p: Person, hours: float, walking: bool, sleeping: bool) -> void
 	var tire := PeopleBalance.TIRE_PER_HOUR * (0.85 if "trabajador" in p.traits else 1.0)
 	set_value(p, REST, value(p, REST) + (PeopleBalance.REST_PER_HOUR if sleeping else -tire) * hours)
 
-## La vida que se pierde en `hours` horas por hambre y por sed: {"hambre": x, "sed": y}.
+## Pasan `hours` horas con `rate` (Climate.warmth_rate: lo que sube o baja el calor por hora
+## con lo que siente).
+static func warm(p: Person, hours: float, rate: float) -> void:
+	if hours <= 0.0: return
+	set_value(p, WARMTH, value(p, WARMTH) + rate * hours)
+
+## La vida que se pierde en `hours` horas por hambre, por sed y por frío.
 static func harm(p: Person, hours: float) -> Dictionary:
 	var out := {}
 	if value(p, SATIETY) <= 0.0: out["hambre"] = PeopleBalance.STARVE_PER_HOUR * hours
 	if value(p, THIRST) <= 0.0: out["sed"] = PeopleBalance.DEHYDRATE_PER_HOUR * hours
+	if value(p, WARMTH) <= 0.0: out["frío"] = PeopleBalance.FREEZE_PER_HOUR * hours * (1.3 if "friolento" in p.traits else 1.0)
 	return out
 
 ## Cuánta vida vuelve por hora: nada si tiene hambre o sed; el doble durmiendo.
 static func heal_per_hour(p: Person, sleeping: bool) -> float:
 	if value(p, SATIETY) < PeopleBalance.HEAL_NEEDS_MIN or value(p, THIRST) < PeopleBalance.HEAL_NEEDS_MIN: return 0.0
+	if value(p, WARMTH) < PeopleBalance.COLD: return 0.0   # helado (tiritando) no se cura
 	var robust := 1.25 if "robusto" in p.traits else 1.0
 	return PeopleBalance.HEAL_PER_HOUR * robust * (PeopleBalance.HEAL_SLEEP_FACTOR if sleeping else 1.0)
 
-## Cansado camina más lento.
+## Cansado camina más lento; con mucho frío, también (tirita).
 static func speed_factor(p: Person) -> float:
-	return PeopleBalance.TIRED_SPEED if value(p, REST) < PeopleBalance.TIRED else 1.0
+	var f := PeopleBalance.TIRED_SPEED if value(p, REST) < PeopleBalance.TIRED else 1.0
+	if value(p, WARMTH) < PeopleBalance.COLD: f *= PeopleBalance.COLD_SPEED
+	return f
 
 ## Come una ración de `kind` (PeopleBalance.FOODS): sacia, cambia la sed y queda en sus
 ## últimas comidas (para la variedad).
@@ -98,7 +109,8 @@ static func preferred_food(meals: Array, available: Array, amounts: Dictionary =
 ## carta; el trabajo y la lealtad lo usan desde el paso 9.
 static func mood(p: Person) -> float:
 	var base := value(p, SATIETY) * 0.35 + value(p, THIRST) * 0.35 + value(p, REST) * 0.15
-	return clampf(base + variety(p.meals) * 15.0 - (100.0 - p.health) * 0.2, 0.0, 100.0)
+	var cold := maxf(50.0 - value(p, WARMTH), 0.0) * 0.3   # pasar frío baja el ánimo
+	return clampf(base + variety(p.meals) * 15.0 - (100.0 - p.health) * 0.2 - cold, 0.0, 100.0)
 
 ## Cómo se dice una necesidad para la carta ("con hambre", "muerto de sed").
 static func describe(key: String, v: float) -> String:
@@ -117,4 +129,10 @@ static func describe(key: String, v: float) -> String:
 			if v < PeopleBalance.TIRED: return "agotado"
 			if v < 55.0: return "cansado"
 			return "descansado"
+		WARMTH:
+			if v <= 0.0: return "congelándose"
+			if v < PeopleBalance.COLD: return "helado, tirita"
+			if v < 55.0: return "con frío"
+			if v < 80.0: return "fresco"
+			return "abrigado"
 	return ""

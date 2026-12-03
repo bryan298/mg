@@ -24,6 +24,8 @@ func _process(_d: float) -> bool:
 		m.atmosphere.apply_hour(10.0)
 		views = [[t.spawn, 55.0, 0.6, "campamento"], [t.spawn, 20.0, 2.2, "cerca"], [t.landmarks["faro"], 90.0, 1.0, "faro_lejos"]]
 		tests = ["todo", "sin_pasto", "sin_vegetacion", "sin_agua", "sin_ssao", "sin_dof", "sin_sombras", "terreno_simple"]
+		if "calidades" in OS.get_cmdline_user_args():   # las calidades de los ajustes gráficos (sin guardarlas)
+			tests = ["calidad_alta", "calidad_media", "calidad_baja", "tope_60"]
 		_set_view(0)
 		fase = 1
 		t0 = Time.get_ticks_msec()
@@ -54,6 +56,13 @@ func _set_view(i: int) -> void:
 	m.camera_rig.yaw = v[2]
 	m.camera_rig.focus(v[0], v[1])
 func _apply(test: String, on: bool) -> void:
+	if test.begins_with("calidad_"):
+		m.graphics.quality = test.trim_prefix("calidad_") if on else "alta"
+		m.graphics.apply()
+		return
+	if test == "tope_60":
+		Engine.max_fps = 60 if on else 0
+		return
 	match test:
 		"sin_pasto": m.grass.visible = not on
 		"sin_vegetacion": m.vegetation.visible = not on

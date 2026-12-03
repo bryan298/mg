@@ -41,6 +41,9 @@ var water: Array = []
 var tents: Array = []
 var harvest: Harvest = null        ## lo que marcó el jugador para cosechar (paso 9.1)
 var sites: Sites = null            ## las obras que puso el jugador (paso 9.2)
+var weather_state = null           ## el clima de verdad (WeatherState), para el frío (paso 8.2)
+var air_c: float = 15.0            ## la temperatura del aire ahora (Climate.air), para la barra de arriba
+var _weather := {}
 var frame: int = 0
 var stats := {"decisions": 0, "paths": 0, "path_us": 0, "unreachable": 0, "wet": 0, "samples": 0, "step_us": 0, "steps": 0, "interrupts": 0, "stale": 0, "hurt": 0, "deaths": 0, "meals": 0, "drinks": 0, "sleeps": 0, "urgent": 0, "harvested": 0, "delivered": 0, "hauled": 0, "built": 0}
 var unreachable_log: Array = []    ## los últimos que no llegaron: {id, adonde, quedo} (para avisar)
@@ -77,6 +80,8 @@ func step(delta: float) -> void:
 		if p and asked == _key(p): _on_path(p, r[1])
 		else: stats.stale += 1
 	var cam := camera.global_position if camera else Vector3.INF
+	_weather = Climate.weather_of(weather_state)
+	air_c = Climate.air(Clock.day, Clock.hour, _weather)
 	_jobs_t += delta
 	if sites and (jobs_dirty or _jobs_t >= JOBS_EVERY):   # los puestos (paso 9.3): los cupos y quién va
 		jobs_dirty = false
@@ -140,6 +145,7 @@ func think(p: Person, dt: float) -> void:
 		p.need_t = 0.0
 		var sleeping := p.hidden()
 		Needs.tick(p, hours, p.walking, sleeping)
+		Needs.warm(p, hours, Climate.warmth_rate(felt_of(p)))   # el frío (paso 8.2)
 		var harm := Needs.harm(p, hours)
 		for cause in harm:
 			hurt(p, harm[cause], cause)
@@ -278,6 +284,12 @@ func _run(p: Person, t: float) -> float:
 			if sites and sites.work(SaveGame.whole(st, "obra", -1), SaveGame.num(st, "s"), p.id): stats.built += 1
 			_next(p)
 			return t - need
+		"abrigarse":   # adentro hasta entrar en calor (o el rato máximo: después decide de nuevo)
+			p.step_t += t
+			if Needs.value(p, Needs.WARMTH) >= PeopleBalance.WARM_ENOUGH or p.step_t >= SaveGame.num(st, "s", PeopleBalance.WARM_UP_MAX_S):
+				stats["warmed"] = stats.get("warmed", 0) + 1
+				_next(p)
+			return 0.0
 		"dormir":   # adentro de la carpa hasta que sea de día y esté descansado (o la sed lo despierte)
 			p.step_t += t
 			if Decider.wakes(p, Clock.hour, stocks != null and not stocks.available().is_empty(), not water.is_empty()):
@@ -304,6 +316,7 @@ func _urgent(p: Person) -> bool:
 		if st.get("k") != "ir" and st.get("k") != "esperar": return false
 	if not tents.is_empty() and Decider.sleep_score(p, Clock.hour) >= 0.9: return true
 	if not water.is_empty() and Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT: return true
+	if not tents.is_empty() and Needs.value(p, Needs.WARMTH) < PeopleBalance.COLD: return true   # helado: deja de esperar y va a calentarse
 	return stocks != null and Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT and not stocks.available().is_empty()
 
 func _next(p: Person) -> void:
@@ -335,6 +348,17 @@ func tent_of(p: Person) -> Vector3:
 	if not home.is_empty(): return Sites.door_of(home)
 	if tents.is_empty(): return Vector3.INF
 	return tents[(maxi(p.id, 1) - 1) % tents.size()]
+
+## Lo que siente ahora (paso 8.2): el aire, adentro de su choza o su carpa o afuera, el
+## viento y la lluvia, sus rasgos y si se mueve. Durmiendo, además, las mantas.
+func felt_of(p: Person) -> float:
+	var shelter := "afuera"
+	if p.hidden(): shelter = "casa" if not _home_of(p).is_empty() else "carpa"
+	var st := p.current_step()
+	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar"]
+	var t := Climate.felt(air_c, shelter, _weather, p.traits, active)
+	if st.get("k") == "dormir": t += Climate.BLANKETS_C
+	return t
 
 ## Su puesto: el edificio de oficio terminado donde trabaja (paso 9.3), o {} si es peón.
 func job_site(p: Person) -> Dictionary:

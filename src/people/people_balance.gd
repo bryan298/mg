@@ -121,7 +121,15 @@ const WALK_NEED_FACTOR: float = 1.3     ## caminando, hambre y sed bajan más r�
 const SLEEP_NEED_FACTOR: float = 0.5    ## durmiendo, más despacio
 const DRINK: float = 45.0               ## lo que da un trago del pozo o del lago
 ## Al llegar a la isla: recién salidos del mar, con sed y cansados.
-const START_NEEDS := {"saciedad": 70.0, "hidratacion": 55.0, "descanso": 80.0}
+const START_NEEDS := {"saciedad": 70.0, "hidratacion": 55.0, "descanso": 80.0, "calor": 75.0}
+## El calor (paso 8.2): lo cambia lo que siente cada uno (Climate); con mucho frío tirita y camina
+## más lento, y en cero se pierde vida (como el hambre). Con FIND_WARMTH va a calentarse.
+const COLD: float = 30.0
+const COLD_SPEED: float = 0.85
+const FREEZE_PER_HOUR: float = 6.0
+const FIND_WARMTH: float = 40.0    ## por debajo, calentarse empieza a pesar en el puntaje
+const WARM_ENOUGH: float = 85.0    ## se queda adentro hasta tener esto (o hasta WARM_UP_MAX_S)
+const WARM_UP_MAX_S: float = 50.0  ## s de juego como mucho adentro calentándose
 ## Sin comer o sin tomar se pierde vida por hora (sin barrita: se ve en la carta). Con ~0 de
 ## hidratación se muere en un día; con 0 de saciedad, en dos.
 const STARVE_PER_HOUR: float = 2.0

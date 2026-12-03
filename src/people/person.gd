@@ -97,7 +97,7 @@ func current_step() -> Dictionary:
 
 ## ¿Está adentro de su carpa durmiendo? (no se dibuja ni se puede elegir)
 func hidden() -> bool:
-	return step >= 0 and step < plan.size() and plan[step].get("k") == "dormir"
+	return step >= 0 and step < plan.size() and plan[step].get("k") in ["dormir", "abrigarse"]   # adentro: no se lo ve
 
 # ── Guardar y cargar ───────────────────────────────────────────────────────
 
