@@ -1,6 +1,6 @@
 extends SceneTree
 func _initialize() -> void:
-	for d in ["res://assets/trees/salmar/", "res://assets/ground/salmar/"]:
+	for d in ["res://assets/trees/salmar/", "res://assets/ground/salmar/", "res://assets/buildings/salmar/", "res://assets/boats/"]:
 		for f in DirAccess.get_files_at(d):
 			if not f.ends_with(".glb"): continue
 			var n: Node3D = load(d + f).instantiate()

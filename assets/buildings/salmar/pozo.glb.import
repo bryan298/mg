@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dsyjh72py7ujl"
-path="res://.godot/imported/flores_violetas.glb-f3ad965c934a328c3c2937d63d8e34da.scn"
+uid="uid://c7xjffh015k0w"
+path="res://.godot/imported/pozo.glb-9819fa1cd76c23b4c34fb75102de54e7.scn"
 
 [deps]
 
-source_file="res://assets/ground/salmar/flores_violetas.glb"
-dest_files=["res://.godot/imported/flores_violetas.glb-f3ad965c934a328c3c2937d63d8e34da.scn"]
+source_file="res://assets/buildings/salmar/pozo.glb"
+dest_files=["res://.godot/imported/pozo.glb-9819fa1cd76c23b4c34fb75102de54e7.scn"]
 
 [params]
 

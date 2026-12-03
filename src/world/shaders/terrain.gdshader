@@ -1,113 +1,92 @@
 shader_type spatial;
 // ═══════════════════════════════════════════════════════════════════════════
-//  Terreno de Salmar (reinicio). Todo procedural, sin texturas.
-//  - Pasto oliva suave (docs/referencias/) con manchones a tres escalas:
-//    macro (pasto seco y húmedo), meso (matas más oscuras) y grano fino.
-//  - Tierra desnuda en manchas chicas y en las pendientes medias.
-//  - Roca gris cálida en las pendientes fuertes y los acantilados, con estratos.
-//  - Arena seca arriba de la orilla, mojada en la línea del agua, y fondo marino
-//    que se oscurece con la profundidad.
-//  - Nieve según la estación (snow_amount, lo pone Atmosphere).
+//  Terreno de Salmar, estilo facetado (referencias de la fase 0, 2-dic).
+//  Cada triángulo trae su color plano (COLOR, ya en lineal: TerrainPalette) y su normal
+//  de cara: acá solo se suman la nieve de la estación, las sombras de nubes y lo mojado
+//  de la lluvia (global_wetness): más oscuro y con brillo, y charcos en lo plano que
+//  reflejan el cielo (referencia docs/referencias/fase0/lluvia.jpg).
 // ═══════════════════════════════════════════════════════════════════════════
+render_mode cull_back;
 
 uniform float sea_level = 0.0;
-uniform float snow_amount : hint_range(0.0, 1.0) = 0.0;
-uniform float dryness : hint_range(0.0, 1.0) = 0.25;
-
-uniform vec3 grass_lush : source_color = vec3(0.43, 0.53, 0.24);
-uniform vec3 grass_dry : source_color = vec3(0.62, 0.59, 0.34);
-uniform vec3 grass_dark : source_color = vec3(0.30, 0.41, 0.18);
-uniform vec3 dirt : source_color = vec3(0.47, 0.38, 0.26);
-uniform vec3 rock_a : source_color = vec3(0.56, 0.53, 0.48);
-uniform vec3 rock_b : source_color = vec3(0.41, 0.39, 0.36);
-uniform vec3 sand_dry : source_color = vec3(0.86, 0.78, 0.60);
-uniform vec3 sand_wet : source_color = vec3(0.60, 0.52, 0.40);
-uniform vec3 seabed : source_color = vec3(0.42, 0.46, 0.40);
-uniform vec3 snow_col : source_color = vec3(0.93, 0.94, 0.97);
+uniform vec2 cloud_offset = vec2(0.0);
+uniform float cloud_shadow : hint_range(0.0, 1.0) = 0.22;
+uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+// Nieve blanca azulada (paleta de invierno del GDD #E7EEF2), un poco menos que blanca: con
+// 0.93/0.94/0.97 se quemaba a blanco parejo y se perdían las facetas
+uniform vec3 snow_col : source_color = vec3(0.86, 0.9, 0.95);
+uniform vec3 slate_col : source_color = vec3(0.36, 0.48, 0.55);   // pizarra mojada del invierno (#5D7C8C)
+global uniform float global_wetness;
+global uniform float global_rain;
+// Las capas del suelo (SoilView): fertilidad o agua de abajo pintadas sobre el terreno
+global uniform sampler2D global_soil_tex;
+global uniform vec2 global_soil_map;
+global uniform float global_soil_view;
+#include "res://src/world/shaders/soil.gdshaderinc"
+#include "res://src/world/shaders/season.gdshaderinc"
 
 varying vec3 w_pos;
 varying vec3 w_nrm;
-
-float hash2(vec2 p) {
-	p = fract(p * vec2(123.34, 456.21));
-	p += dot(p, p + 45.32);
-	return fract(p.x * p.y);
-}
-float vnoise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),
-	           mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-float fbm(vec2 p) {
-	float v = 0.0;
-	float a = 0.5;
-	for (int i = 0; i < 4; i++) {
-		v += a * vnoise(p);
-		p = p * 2.03 + vec2(17.1, 9.2);
-		a *= 0.5;
-	}
-	return v;
-}
+varying vec2 face_xz;   // el centro de la cara (UV2): la nieve, por cara
 
 void vertex() {
 	w_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	w_nrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	face_xz = UV2;
 }
 
 void fragment() {
+	vec3 col = COLOR.rgb;
 	float h = w_pos.y - sea_level;
-	float slope = 1.0 - clamp(w_nrm.y, 0.0, 1.0);   // 0 llano … 1 vertical
-
-	float macro = clamp((fbm(w_pos.xz * 0.010) - 0.5) * 1.7 + 0.5, 0.0, 1.0);
-	float meso = fbm(w_pos.xz * 0.085 + 31.0);
-	float micro = vnoise(w_pos.xz * 1.6);
-
-	// Pasto
-	float dry_amt = smoothstep(0.55, 0.92, macro) * (0.35 + dryness * 0.8);
-	vec3 grass = mix(grass_lush, grass_dry, clamp(dry_amt, 0.0, 1.0));
-	grass = mix(grass, grass_dark, smoothstep(0.58, 0.86, meso) * 0.45);
-	grass *= 0.95 + micro * 0.09;
-	// Tierra: manchas chicas y pendientes medias
-	float bare = smoothstep(0.80, 0.93, meso) * 0.55 + smoothstep(0.16, 0.30, slope) * 0.6;
-	vec3 col = mix(grass, dirt * (0.92 + micro * 0.12), clamp(bare, 0.0, 1.0));
-
-	// Roca en pendiente fuerte, con estratos ondulados
-	float strata = 0.5 + 0.5 * sin(w_pos.y * 1.9 + fbm(w_pos.xz * 0.05) * 6.0);
-	vec3 rock = mix(rock_a, rock_b, clamp(fbm(w_pos.xz * 0.12) * 1.3 - 0.15, 0.0, 1.0)) * (0.84 + strata * 0.24);
-	float rock_mask = smoothstep(0.28, 0.42, slope + (meso - 0.5) * 0.08);
-	col = mix(col, rock, rock_mask);
-
-	// Orilla: arena seca y mojada (los acantilados quedan de roca)
-	float sand_mask = (1.0 - smoothstep(0.9, 1.8, h + (meso - 0.5) * 0.6)) * (1.0 - rock_mask);
-	vec3 sand = sand_dry * (0.95 + micro * 0.08);
-	sand = mix(sand, sand_wet, 1.0 - smoothstep(0.05, 0.45, h));
-	col = mix(col, sand, clamp(sand_mask, 0.0, 1.0));
-
-	// Fondo marino: arena mojada que se apaga con la profundidad
-	float under = clamp(-h / 8.0, 0.0, 1.0);
-	col = mix(col, mix(sand_wet, seabed, under) * (1.0 - under * 0.35), smoothstep(0.0, 0.6, -h));
-
-	// Nieve sobre lo llano, por manchas
-	float snow = snow_amount * smoothstep(0.75, 0.9, 1.0 - slope) * smoothstep(0.15, 0.55, macro + snow_amount * 0.6) * step(0.4, h);
-	col = mix(col, snow_col, clamp(snow, 0.0, 1.0));
-
-	// Relieve fino: la normal se perturba con ruido (más en la roca), así la luz rasante
-	// marca matas de pasto y grietas sin geometría.
-	float e = 0.35;
-	vec2 q = w_pos.xz * 0.9;
-	float b0 = vnoise(q) + vnoise(q * 2.7) * 0.5;
-	float bx = vnoise(q + vec2(e, 0.0)) + vnoise((q + vec2(e, 0.0)) * 2.7) * 0.5;
-	float bz = vnoise(q + vec2(0.0, e)) + vnoise((q + vec2(0.0, e)) * 2.7) * 0.5;
-	float bump_k = mix(0.55, 1.6, rock_mask) * (1.0 - smoothstep(0.0, 0.6, -h));
-	vec3 n_w = normalize(w_nrm + vec3(b0 - bx, 0.0, b0 - bz) * bump_k);
-	NORMAL = normalize((VIEW_MATRIX * vec4(n_w, 0.0)).xyz);
-	// Pasto con grano: manchitas claras y oscuras chicas (de cerca se lee como pasto)
-	float speck = vnoise(w_pos.xz * 4.5);
-	col *= mix(1.0, 0.9 + speck * 0.2, (1.0 - rock_mask) * (1.0 - clamp(sand_mask, 0.0, 1.0)));
-
+	// Nieve: en las caras que miran al cielo, en manchones que crecen con el invierno
+	float macro = texture(noise_tex, w_pos.xz / 900.0).r;
+	// En manchones (pareja dejaba todo blanco y al usuario no le gustó): crecen con el
+	// invierno pero dejan pasto a la vista; un poco más en lo alto
+	// La estación en el pasto (verde fresco, trigo, paja, hojarasca, dormido): sobre el
+	// agua; por la cara, para que cada faceta cambie entera
+	float sn = texture(noise_tex, face_xz / 180.0 + vec2(0.23, 0.61)).r;
+	if (h > 0.4) col = season_grass(col, sn, COLOR.a);
+	// La helada: el pasto de lo plano amanece blanquecino (el bosque abriga: menos)
+	float grassy0 = smoothstep(0.006, 0.028, COLOR.g - max(COLOR.r, COLOR.b));
+	col = mix(col, snow_shade(FROST) * (0.8 + 0.4 * macro), global_frost * 0.28 * grassy0 * (1.0 - COLOR.a * 0.7) * smoothstep(0.7, 0.9, w_nrm.y) * step(0.4, h));
+	// La nieve que cayó: en las caras que miran al cielo, en manchones
+	float cover = snow_cover(vec3(face_xz.x, w_pos.y, face_xz.y), global_snow, noise_tex);
+	float fr = fract(sin(dot(floor(face_xz * 4.0), vec2(12.99, 78.23))) * 43758.5);
+	float snow = smoothstep(0.82, 0.94, w_nrm.y) * max(cover, snow_dust(global_snow, fr)) * step(0.4, h);
+	col = mix(col, snow_shade(snow_col), clamp(snow, 0.0, 1.0));
+	// Las caras empinadas en invierno: pizarra mojada
+	col = mix(col, slate_col * (0.8 + 0.4 * macro), global_season.w * (1.0 - smoothstep(0.6, 0.85, w_nrm.y)) * 0.55);
+	// Sombras de nubes: manchas grandes que cruzan despacio
+	float cloud = smoothstep(0.52, 0.72, texture(noise_tex, (w_pos.xz + cloud_offset) / 700.0).r);
+	col *= 1.0 - cloud * cloud_shadow;
+	// Mojado: más oscuro y con brillo; en las caras planas, charcos donde el ruido es alto
+	float wet = global_wetness;
+	// Mojado: más oscuro y tirando a pardo oliva (la referencia), no verde oscuro
+	col *= mix(vec3(1.0), vec3(0.74, 0.7, 0.56), wet);
+	// Pocos charcos y chicos (con muchos se veía feo): solo en lo muy llano donde coinciden
+	// un manchón chico y una zona baja del ruido grande, y recién con todo empapado
+	float pa = texture(noise_tex, w_pos.xz / 36.0 + vec2(0.37, 0.71)).r;
+	float pb = texture(noise_tex, w_pos.xz / 210.0 + vec2(0.11, 0.53)).r;
+	float pud = smoothstep(0.69, 0.73, pa) * smoothstep(0.52, 0.6, pb);
+	float puddle = smoothstep(0.55, 1.0, wet) * pud * smoothstep(0.985, 0.998, w_nrm.y) * step(0.6, h);
+	col = mix(col, vec3(0.045, 0.06, 0.075), puddle * 0.9);
+	// Las gotas en los charcos: anillos que crecen y se borran
+	if (puddle > 0.01 && global_rain > 0.01) {
+		vec2 cell = floor(w_pos.xz / 0.9);
+		float hh = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5);
+		float tt = fract(TIME * 1.1 + hh);
+		vec2 ctr = (cell + 0.25 + 0.5 * vec2(hh, fract(hh * 7.13))) * 0.9;
+		float ring = 1.0 - smoothstep(0.0, 0.035, abs(length(w_pos.xz - ctr) - tt * 0.38));
+		col = mix(col, vec3(0.5, 0.55, 0.6), ring * (1.0 - tt) * puddle * global_rain * 0.7);
+	}
+	// La capa del suelo, por cara (se lee facetada como el terreno)
+	float soil_k = 0.0;
+	if (global_soil_view > 0.5) {
+		vec3 soil = texture(global_soil_tex, face_xz * global_soil_map.x + global_soil_map.y).rgb;
+		col = mix(col, soil_overlay(soil, global_soil_view), 0.85);
+		soil_k = 1.0;
+	}
 	ALBEDO = col;
-	ROUGHNESS = mix(0.95, 0.55, (1.0 - smoothstep(0.0, 0.4, h)) * (1.0 - step(h, -0.05)) * sand_mask);
-	SPECULAR = 0.3;
+	ROUGHNESS = mix(mix(mix(0.92, 0.45, wet), 0.03, puddle), 0.95, soil_k);
+	SPECULAR = mix(mix(0.25, 0.45, wet), 0.7, puddle);
 }

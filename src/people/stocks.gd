@@ -1,0 +1,254 @@
+class_name Stocks
+extends RefCounted
+## Lo que hay en el campamento (pasos 8.1 y 9.1 de docs/ALDEANOS.md; datos con su guardado,
+## sección "provisiones"): las pilas, con lo que tiene cada una contado. Las de comida (lo
+## salvado del naufragio y las bayas) y las de lo cosechado (troncos, piedras).
+##   - La ración se RESERVA al decidir comer: así dos que salen a la vez no van por la misma.
+##   - Se SACA de la pila al llegar (Stocks.take); la persona la lleva en la mano (Person.carry)
+##     hasta comerla.
+##   - Si se interrumpe yendo, la reserva se suelta; si se interrumpe con la ración en la mano,
+##     vuelve a la pila (put_back). Nada se crea ni se pierde: lo que hay + lo que está en las
+##     manos + lo comido = lo del principio + lo cosechado (las pruebas lo cuentan).
+## Las reservas no se guardan: al cargar nadie tiene; quien iba a una pila agarra al llegar si
+## queda (Stocks.take sin reserva).
+
+signal changed(pile: int)          ## una pila cambió de tamaño (para dibujarla)
+
+## [{tipo, uso: Vector3, centro: Vector3, n: int, inicial: int, lleno: int}] en el orden de
+## CampPlanner (el índice es su id). `uso`: donde se para quien agarra o deja; `centro`: la pila
+## (hacia donde mira); `lleno`: con cuánto se ve entera.
+var piles: Array = []
+var eaten := {}                    ## tipo → raciones comidas desde el arranque
+var produced := {}                 ## tipo → lo que se cosechó y llegó a las pilas
+var _held := {}                    ## persona → pila reservada
+var _reserved: Array[int] = []     ## pila → cuántas reservadas
+
+## Arma las pilas del campamento (CampPlanner.plan(...).pilas), llenas.
+func setup(camp_piles: Array) -> void:
+	piles.clear()
+	_held.clear()
+	_reserved.clear()
+	eaten.clear()
+	produced.clear()
+	for c in camp_piles:
+		var kind: String = c.tipo
+		var info: Dictionary = catalog(kind)
+		var full: int = int(info.get("inicial", 0))
+		var xf: Transform3D = c.get("xf", Transform3D(Basis(), c.uso))
+		piles.append({"tipo": kind, "uso": c.uso, "centro": xf.origin, "n": full, "inicial": full, "lleno": maxi(full, int(info.get("lleno", 1)))})
+		_reserved.append(0)
+
+## Lo que se sabe de un tipo (PeopleBalance.FOODS o ITEMS); {} si no existe.
+static func catalog(kind: String) -> Dictionary:
+	return PeopleBalance.FOODS.get(kind, PeopleBalance.ITEMS.get(kind, {}))
+
+static func is_food(kind: String) -> bool:
+	return PeopleBalance.FOODS.has(kind)
+
+## Las raciones de una pila que nadie reservó.
+func free_of(pile: int) -> int:
+	if pile < 0 or pile >= piles.size(): return 0
+	return maxi(int(piles[pile].n) - _reserved[pile], 0)
+
+## Los tipos de comida que tienen raciones libres.
+func available() -> Array:
+	var out: Array = []
+	for i in piles.size():
+		if is_food(piles[i].tipo) and free_of(i) > 0 and not piles[i].tipo in out: out.append(piles[i].tipo)
+	return out
+
+## Cualquier cosa → libres (todas sus pilas): lo que se puede llevar a una obra.
+func free_all() -> Dictionary:
+	var out := {}
+	for i in piles.size(): out[piles[i].tipo] = int(out.get(piles[i].tipo, 0)) + free_of(i)
+	return out
+
+## Comida → raciones libres (todas sus pilas).
+func free_by_kind() -> Dictionary:
+	var out := {}
+	for i in piles.size():
+		if is_food(piles[i].tipo): out[piles[i].tipo] = int(out.get(piles[i].tipo, 0)) + free_of(i)
+	return out
+
+## La pila con raciones libres de `kind` más cerca de `from` (-1 si no hay).
+func pile_of(kind: String, from: Vector3) -> int:
+	var best := -1
+	var best_d := INF
+	for i in piles.size():
+		if piles[i].tipo != kind or free_of(i) <= 0: continue
+		var d: float = from.distance_to(piles[i].uso)
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
+
+## Reserva una ración de `pile` para `who` (suelta la que tuviera). false si no queda libre.
+func reserve(pile: int, who: int) -> bool:
+	release(who)
+	if free_of(pile) <= 0: return false
+	_held[who] = pile
+	_reserved[pile] += 1
+	return true
+
+func release(who: int) -> void:
+	if not _held.has(who): return
+	var pile: int = _held[who]
+	_held.erase(who)
+	if pile >= 0 and pile < _reserved.size(): _reserved[pile] = maxi(_reserved[pile] - 1, 0)
+
+func reserved_by(who: int) -> int:
+	return _held.get(who, -1)
+
+## `who` saca una ración de `pile` (la suya si la reservó ahí; si no, una libre). Devuelve el
+## tipo, o "" si no quedaba.
+func take(pile: int, who: int) -> String:
+	if pile < 0 or pile >= piles.size(): return ""
+	if _held.get(who, -1) == pile:
+		release(who)
+	elif free_of(pile) <= 0:
+		return ""
+	if int(piles[pile].n) <= 0: return ""
+	piles[pile].n = int(piles[pile].n) - 1
+	changed.emit(pile)
+	return piles[pile].tipo
+
+## Lo que estaba en la mano vuelve a una pila de su tipo (la primera; si no hay, a la primera
+## pila). Nada se pierde.
+func put_back(kind: String, n: int = 1) -> void:
+	if piles.is_empty() or kind == "" or n <= 0: return
+	var to := maxi(pile_for(kind), 0)
+	piles[to].n = int(piles[to].n) + n
+	changed.emit(to)
+
+## Una pila nueva (las de un depósito terminado: paso 9.2). Devuelve su índice.
+func add_pile(kind: String, xf: Transform3D, use: Vector3, owner: int = -1) -> int:
+	var info: Dictionary = catalog(kind)
+	piles.append({"tipo": kind, "uso": use, "centro": xf.origin, "n": 0, "inicial": 0, "lleno": maxi(int(info.get("lleno", 1)), 1), "xf": xf, "obra": owner})
+	_reserved.append(0)
+	changed.emit(piles.size() - 1)
+	return piles.size() - 1
+
+## La pila de `kind` más cerca de `near`, aunque esté vacía (adonde se lleva lo cosechado).
+func drop_pile(kind: String, near: Vector3) -> int:
+	var best := -1
+	var best_d := INF
+	for i in piles.size():
+		if piles[i].tipo != kind: continue
+		var d: float = near.distance_squared_to(piles[i].uso)
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
+
+## La pila donde se deja `kind` (-1 si no hay ninguna de ese tipo).
+func pile_for(kind: String) -> int:
+	for i in piles.size():
+		if piles[i].tipo == kind: return i
+	return -1
+
+## Se cosechó algo (paso 9.1): entra en la cuenta de lo producido en el momento de cosecharlo
+## (después viaja en la mano hasta la pila: así la cuenta cierra aunque interrumpan al que lo lleva).
+func harvested(kind: String, n: int) -> void:
+	if n > 0: produced[kind] = int(produced.get(kind, 0)) + n
+
+## Llega lo que traía a una pila en particular (la más cerca, si es de su tipo).
+func deposit_at(pile: int, kind: String, n: int) -> bool:
+	if pile < 0 or pile >= piles.size() or piles[pile].tipo != kind or n <= 0: return deposit(kind, n)
+	piles[pile].n = int(piles[pile].n) + n
+	changed.emit(pile)
+	return true
+
+## Llega lo que traía a su pila.
+func deposit(kind: String, n: int) -> bool:
+	var to := pile_for(kind)
+	if to < 0 or n <= 0: return false
+	piles[to].n = int(piles[to].n) + n
+	changed.emit(to)
+	return true
+
+## Cuánto hay de un tipo en las pilas.
+func amount(kind: String) -> int:
+	var n := 0
+	for p in piles:
+		if p.tipo == kind: n += int(p.n)
+	return n
+
+## Se comió una ración (lleva la cuenta para el balance).
+func mark_eaten(kind: String) -> void:
+	eaten[kind] = int(eaten.get(kind, 0)) + 1
+
+## Las raciones de comida que hay (lo salvado y las bayas; no los troncos ni las piedras).
+func total() -> int:
+	var n := 0
+	for p in piles:
+		if is_food(p.tipo): n += int(p.n)
+	return n
+
+## La comida que se cosechó (bayas): para la cuenta de la conservación.
+func produced_food() -> int:
+	var n := 0
+	for k in produced:
+		if is_food(k): n += int(produced[k])
+	return n
+
+func initial_total() -> int:
+	var n := 0
+	for p in piles: n += int(p.inicial)
+	return n
+
+func eaten_total() -> int:
+	var n := 0
+	for k in eaten: n += int(eaten[k])
+	return n
+
+## Para cuántos días alcanza lo que queda, con `people` personas (puro: comidas por día de las
+## cuentas de PeopleBalance).
+func days_left(people: int) -> float:
+	if people <= 0: return INF
+	var per_day := PeopleBalance.SATIETY_PER_HOUR * 24.0 / 37.0   # una ración sacia ~37 en promedio
+	return float(total()) / (per_day * people)
+
+## El aviso del día (puro): "" si alcanza para más de tres días; si no, cuánto queda; y cuando
+## se acaba, que se acabó (conseguir comida llega con el paso 9: recolectar, cazar, pescar).
+func warning(people: int) -> String:
+	if piles.is_empty() or people <= 0: return ""
+	if total() == 0: return "Se acabó lo que se salvó del naufragio: ya no queda nada para comer."
+	var d := days_left(people)
+	if d >= 3.0: return ""
+	return "Queda comida para %s: %d raciones." % ["menos de un día" if d < 1.0 else "unos %d días" % roundi(d), total()]
+
+# ── Guardar y cargar (sección "provisiones") ─────────────────────────────────
+
+func save_state() -> Dictionary:
+	return {"pilas": piles.map(func(p): return {"tipo": p.tipo, "n": p.n, "obra": p.get("obra", -1)}), "comido": eaten.duplicate(), "cosechado": produced.duplicate()}
+
+func load_state(d: Dictionary) -> void:
+	_held.clear()
+	for i in _reserved.size(): _reserved[i] = 0
+	var saved = d.get("pilas", [])
+	if saved is Array:
+		for i in saved.size():
+			var sp = saved[i]
+			if not sp is Dictionary: continue
+			# Las del campamento van por su lugar en la lista; las de un depósito, por su obra (los
+			# depósitos pueden terminarse en otro orden que el de la lista de obras)
+			var owner := SaveGame.whole(sp, "obra", -1)
+			var at := -1
+			if owner < 0:
+				at = i if i < piles.size() and int(piles[i].get("obra", -1)) < 0 else -1
+			else:
+				for j in piles.size():
+					if int(piles[j].get("obra", -1)) == owner and piles[j].tipo == SaveGame.text(sp, "tipo"): at = j
+			if at >= 0 and SaveGame.text(sp, "tipo") == piles[at].tipo:
+				piles[at].n = clampi(SaveGame.whole(sp, "n", piles[at].n), 0, 100000)
+	eaten.clear()
+	var e = d.get("comido", {})
+	if e is Dictionary:
+		for k in e:
+			if PeopleBalance.FOODS.has(k): eaten[k] = maxi(int(e[k]), 0)
+	produced.clear()
+	var pr = d.get("cosechado", {})
+	if pr is Dictionary:
+		for k in pr:
+			if not catalog(k).is_empty(): produced[k] = maxi(int(pr[k]), 0)
+	for i in piles.size(): changed.emit(i)

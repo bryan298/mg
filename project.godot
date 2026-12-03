@@ -79,6 +79,7 @@ select={
 3d/default_cell_size=0.5
 3d/default_cell_height=0.25
 3d/default_edge_connection_margin=1.0
+3d/merge_rasterizer_cell_scale=0.01
 3d/warnings/navmesh_cell_size_mismatch=false
 
 [rendering]
@@ -103,4 +104,48 @@ global_wind_strength={
 global_wind_dir={
 "type": "vec3",
 "value": Vector3(0.8, 0, 0.6)
+}
+global_rain={
+"type": "float",
+"value": 0.0
+}
+global_wetness={
+"type": "float",
+"value": 0.0
+}
+global_snow={
+"type": "float",
+"value": 0.0
+}
+global_season={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+global_bloom={
+"type": "float",
+"value": 0.0
+}
+global_night={
+"type": "float",
+"value": 0.0
+}
+global_frost={
+"type": "float",
+"value": 0.0
+}
+global_drought={
+"type": "float",
+"value": 0.0
+}
+global_soil_tex={
+"type": "sampler2D",
+"value": ""
+}
+global_soil_map={
+"type": "vec2",
+"value": Vector2(0.001, 0)
+}
+global_soil_view={
+"type": "float",
+"value": 0.0
 }

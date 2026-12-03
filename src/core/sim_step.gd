@@ -1,0 +1,45 @@
+class_name SimStep
+extends RefCounted
+## El tiempo de la simulación (puro, con tests). Ver docs/ARQUITECTURA.md, "El tiempo".
+##
+## Hay un solo tiempo de juego: el `delta` de `_process`, que ya viene multiplicado por la
+## velocidad (Engine.time_scale). Lo que simula avanza con él y nunca pierde ni duplica
+## tiempo, aunque se actualice cada tantos cuadros (lo lejano) o el cuadro sea largo (×5,
+## un tirón). Dos herramientas:
+##   - `split`: parte un cuadro largo en pasos de hasta MAX_STEP segundos de juego, para que
+##     una decisión (llegar, doblar una esquina, comer) no se saltee;
+##   - `Lod`: lo lejano piensa cada `every` cuadros, pero con TODO el tiempo juntado desde la
+##     última vez. (En el juego viejo lo lejano avanzaba un cuadro de cada 8 con el delta de
+##     un cuadro: caminaba a 1/8 de la velocidad y se le acababan los tiempos antes de llegar.)
+
+const MAX_STEP: float = 0.25   ## segundos de juego por paso, como mucho
+
+## Los pasos en que se parte `delta` (todos iguales, ninguno mayor que `max_step`; suman
+## exactamente `delta`). Sin tiempo, ninguno.
+static func split(delta: float, max_step: float = MAX_STEP) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	if delta <= 0.0: return out
+	var n := maxi(1, int(ceil(delta / max_step - 0.000001)))
+	var s := delta / n
+	for i in n - 1: out.append(s)
+	out.append(delta - s * (n - 1))
+	return out
+
+## ¿A esta entidad le toca pensar en este cuadro? Las entidades se reparten por `slot`, así
+## no piensan todas en el mismo cuadro.
+static func due(frame: int, slot: int, every: int) -> bool:
+	return every <= 1 or posmod(frame + slot, every) == 0
+
+## El tiempo juntado de una entidad que piensa cada tantos cuadros.
+class Lod extends RefCounted:
+	var acc: float = 0.0    ## tiempo de juego que todavía no gastó
+	var slot: int = 0
+	func _init(p_slot: int = 0) -> void:
+		slot = p_slot
+	## Suma el cuadro y, si le toca, devuelve todo lo juntado (y lo vacía); si no, 0.
+	func take(delta: float, frame: int, every: int) -> float:
+		acc += delta
+		if not SimStep.due(frame, slot, every): return 0.0
+		var dt := acc
+		acc = 0.0
+		return dt

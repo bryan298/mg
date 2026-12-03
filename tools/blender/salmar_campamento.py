@@ -1,0 +1,313 @@
+# ═══════════════════════════════════════════════════════════════════════════
+#  Salmar · el campamento del arranque (paso 8.1 de docs/ALDEANOS.md, 2-dic)
+# ═══════════════════════════════════════════════════════════════════════════
+#  Uso:  Blender -b --python tools/blender/salmar_campamento.py -- <carpeta_salida> [render]
+#
+#  Como en Manor Lords: los náufragos llegan sin casa, arman CARPAS y dejan lo que salvaron en
+#  PILAS en el suelo; el agua sale de un POZO.
+#  - carpa:          a dos aguas, de lona de vela, con la entrada abierta mirando a +Z (Godot)
+#  - pila_galleta:   sacos de galleta de barco sobre una lona
+#  - pila_pescado:   pescado salado tendido sobre la lona y colgado de un palo
+#  - pila_queso:     hormas de queso apiladas
+#  - pila_manzanas:  un montón de manzanas y un canasto
+#  - pozo:           pozo viejo de piedra (de los Fareros), con armazón, manivela y balde
+#  Todo facetado (flat), origen en la base, metros reales. Colores en sRGB → lineal. El frente
+#  de cada pieza va hacia −Y de Blender (= +Z en Godot, como la gente).
+# ═══════════════════════════════════════════════════════════════════════════
+import bpy, bmesh, math, random, os, sys
+from mathutils import Vector
+
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+OUT = argv[0] if argv else "/tmp"
+RENDER = "render" in argv
+
+PALETTE = {
+    "Lona": (0.80, 0.74, 0.60), "Lona_Sombra": (0.69, 0.62, 0.49), "Lona_Remiendo": (0.62, 0.51, 0.37),
+    "Lona_Suelo": (0.56, 0.48, 0.36),
+    "Hueco": (0.10, 0.08, 0.07), "Madera": (0.50, 0.35, 0.21), "Madera_Osc": (0.34, 0.23, 0.14),
+    "Soga": (0.62, 0.52, 0.36), "Saco": (0.66, 0.54, 0.36), "Saco_Osc": (0.55, 0.44, 0.28),
+    "Galleta": (0.86, 0.72, 0.47), "Pescado": (0.66, 0.68, 0.66), "Pescado_Lomo": (0.40, 0.45, 0.46),
+    "Queso": (0.93, 0.76, 0.36), "Queso_Corteza": (0.74, 0.50, 0.21), "Manzana": (0.74, 0.18, 0.14),
+    "Manzana_Verde": (0.55, 0.66, 0.22), "Canasto": (0.58, 0.43, 0.24),
+    "Piedra": (0.78, 0.72, 0.62), "Piedra_Osc": (0.64, 0.58, 0.50), "Agua": (0.12, 0.22, 0.24),
+    "Hierro": (0.25, 0.24, 0.24), "Corteza": (0.42, 0.29, 0.18), "Tronco_Corte": (0.80, 0.64, 0.42),
+    "Baya": (0.55, 0.12, 0.22), "Baya_Clara": (0.30, 0.18, 0.45), "Hoja": (0.34, 0.48, 0.20),
+}
+DOUBLE_SIDED = {"Lona", "Lona_Sombra", "Lona_Remiendo", "Lona_Suelo"}
+MATS = {}
+
+def M(n):
+    if n in MATS: return MATS[n]
+    m = bpy.data.materials.new(n); m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*[pow(c, 2.2) for c in PALETTE[n]], 1)
+    b.inputs["Roughness"].default_value = 0.9
+    m.use_backface_culling = n not in DOUBLE_SIDED
+    MATS[n] = m
+    return m
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True); MATS.clear()
+
+def act(): return bpy.context.active_object
+
+def box(size, loc, mat, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc, rotation=rot)
+    o = act(); o.scale = size; o.data.materials.append(M(mat))
+    return o
+
+def cyl(r, depth, loc, mat, verts=8, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=depth, location=loc, rotation=rot)
+    o = act(); o.data.materials.append(M(mat))
+    return o
+
+def ico(r, loc, mat, sub=1):
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=sub, radius=r, location=loc)
+    o = act(); o.data.materials.append(M(mat))
+    return o
+
+def mesh_obj(name, verts, faces, mat):
+    me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.update()
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
+    o.data.materials.append(M(mat))
+    return o
+
+def cloth(w, d, loc=(0, 0, 0), mat="Lona_Suelo", seed=1):
+    """Una lona tirada en el suelo, con las puntas un poco levantadas."""
+    rnd = random.Random(seed)
+    x, y, z = loc
+    vs = [(x - w / 2 + rnd.uniform(-0.06, 0.06), y - d / 2 + rnd.uniform(-0.06, 0.06), z + 0.03 + rnd.uniform(0, 0.04)),
+          (x + w / 2 + rnd.uniform(-0.06, 0.06), y - d / 2 + rnd.uniform(-0.06, 0.06), z + 0.03 + rnd.uniform(0, 0.04)),
+          (x + w / 2 + rnd.uniform(-0.06, 0.06), y + d / 2 + rnd.uniform(-0.06, 0.06), z + 0.03 + rnd.uniform(0, 0.04)),
+          (x - w / 2 + rnd.uniform(-0.06, 0.06), y + d / 2 + rnd.uniform(-0.06, 0.06), z + 0.03 + rnd.uniform(0, 0.04)),
+          (x, y, z + 0.02)]
+    return mesh_obj("lona", vs, [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], mat)
+
+# ── La carpa ─────────────────────────────────────────────────────────────
+def tent():
+    W, L, H = 2.5, 3.0, 1.75
+    f, b = -L / 2, L / 2          # frente (−Y) y fondo (+Y)
+    # Las dos aguas y el fondo cerrado
+    mesh_obj("techo_izq", [(-W / 2, f, 0), (0, f, H), (0, b, H), (-W / 2, b, 0)], [(0, 1, 2, 3)], "Lona")
+    mesh_obj("techo_der", [(W / 2, f, 0), (W / 2, b, 0), (0, b, H), (0, f, H)], [(0, 1, 2, 3)], "Lona_Sombra")
+    mesh_obj("fondo", [(-W / 2, b, 0), (0, b, H), (W / 2, b, 0)], [(0, 1, 2)], "Lona_Sombra")
+    # Adentro, oscuro: se ve la entrada abierta
+    mesh_obj("adentro", [(-W / 2 + 0.25, f + 0.35, 0.01), (0, f + 0.35, H - 0.2), (W / 2 - 0.25, f + 0.35, 0.01)], [(0, 1, 2)], "Hueco")
+    # Las dos solapas de la entrada, abiertas hacia afuera
+    mesh_obj("solapa_izq", [(-W / 2, f, 0), (0, f, H), (-0.55, f - 0.55, 0.05)], [(0, 1, 2)], "Lona")
+    mesh_obj("solapa_der", [(W / 2, f, 0), (0.55, f - 0.55, 0.05), (0, f, H)], [(0, 1, 2)], "Lona")
+    # Un remiendo en el agua de la izquierda (es lona de una vela)
+    mesh_obj("remiendo", [(-W / 2 * 0.72, 0.1, H * 0.29), (-W / 2 * 0.42, 0.1, H * 0.59), (-W / 2 * 0.42, 0.8, H * 0.59), (-W / 2 * 0.72, 0.8, H * 0.29)], [(0, 1, 2, 3)], "Lona_Remiendo")
+    # Palos y cumbrera
+    for y in (f - 0.02, b + 0.02):
+        box((0.08, 0.08, H + 0.15), (0, y, (H + 0.15) / 2), "Madera")
+    box((0.07, L + 0.3, 0.07), (0, 0, H + 0.03), "Madera_Osc")
+    # Vientos y estacas
+    for (x, y) in ((-W / 2 - 0.5, f - 0.35), (W / 2 + 0.5, f - 0.35), (-W / 2 - 0.5, b + 0.35), (W / 2 + 0.5, b + 0.35)):
+        box((0.06, 0.06, 0.25), (x, y, 0.1), "Madera_Osc")
+    for (x0, y0, x1, y1) in ((0, f - 0.02, 0, f - 0.9), (0, b + 0.02, 0, b + 0.9)):
+        a = Vector((x0, y0, H + 0.1)); c = Vector((x1, y1, 0.05)); m = (a + c) / 2; d = c - a
+        bpy.ops.mesh.primitive_cylinder_add(vertices=4, radius=0.015, depth=d.length, location=m)
+        o = act(); o.rotation_mode = "QUATERNION"; o.rotation_quaternion = d.to_track_quat("Z", "Y"); o.data.materials.append(M("Soga"))
+        box((0.06, 0.06, 0.25), (x1, y1, 0.1), "Madera_Osc")
+
+# ── Las pilas de lo salvado ──────────────────────────────────────────────
+def sack(loc, rot, s=1.0, mat="Saco"):
+    o = box((0.55 * s, 0.38 * s, 0.32 * s), loc, mat, rot=rot)
+    bpy.ops.object.modifier_add(type="BEVEL"); o.modifiers[-1].width = 0.08 * s; o.modifiers[-1].segments = 1
+    bpy.ops.object.modifier_apply(modifier=o.modifiers[-1].name)
+    box((0.12 * s, 0.12 * s, 0.1 * s), (loc[0] + 0.3 * s * math.cos(rot[2]), loc[1] + 0.3 * s * math.sin(rot[2]), loc[2]), "Soga", rot=rot)   # la boca atada
+    return o
+
+def pile_biscuit():
+    cloth(1.7, 1.5, seed=3)
+    for (x, y, z, r) in ((-0.35, -0.2, 0.2, 0.2), (0.3, -0.25, 0.2, -0.3), (0.0, 0.3, 0.2, 1.4), (-0.05, -0.02, 0.48, 0.6)):
+        sack((x, y, z), (0, 0, r), mat="Saco" if z < 0.3 else "Saco_Osc")
+    # Un saco abierto, con galleta a la vista
+    sack((0.55, 0.35, 0.18), (0, 0, 2.2), 0.9)
+    for k in range(5):
+        box((0.12, 0.12, 0.03), (0.72 + 0.06 * k, 0.05 + 0.04 * (k % 2), 0.06 + 0.02 * k), "Galleta", rot=(0.2, 0.1, k))
+
+def fish(loc, yaw, s=1.4, hang=False):
+    """Un pescado salado, abierto y chato: un rombo largo con la cola en V."""
+    x, y, z = loc
+    L, W, T = 0.36 * s, 0.11 * s, 0.025 * s
+    vs = [(-L / 2, 0, 0), (0, -W / 2, 0), (L * 0.32, 0, 0), (0, W / 2, 0), (0, 0, T), (0, 0, -T * 0.4),
+          (L * 0.32, 0, 0), (L / 2 + 0.03 * s, -W * 0.45, 0), (L / 2 + 0.03 * s, W * 0.45, 0)]
+    faces = [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (1, 0, 5), (2, 1, 5), (3, 2, 5), (0, 3, 5), (6, 7, 8)]
+    o = mesh_obj("pez", vs, faces, "Pescado")
+    o.data.polygons[0].material_index = 0
+    o.data.materials.append(M("Pescado_Lomo"))
+    for k in (1, 2):
+        o.data.polygons[k].material_index = 1   # el lomo, más oscuro
+    if hang:
+        o.rotation_euler = (math.pi / 2, math.pi / 2, yaw)
+    else:
+        o.rotation_euler = (0, 0, yaw)
+    o.location = (x, y, z)
+    return o
+
+def pile_fish():
+    cloth(1.6, 1.4, seed=5)
+    rnd = random.Random(11)
+    for i in range(4):
+        for j in range(2):
+            fish((-0.45 + i * 0.3, -0.32 + j * 0.5, 0.06), math.pi / 2 + rnd.uniform(-0.25, 0.25))
+    # Un palo donde se secan colgados
+    for x in (-0.6, 0.6):
+        box((0.06, 0.06, 1.1), (x, 0.55, 0.55), "Madera")
+    box((1.35, 0.06, 0.06), (0, 0.55, 1.08), "Madera_Osc")
+    for k in range(4):
+        fish((-0.42 + k * 0.28, 0.55, 0.86), 0.0, hang=True)
+    # Un montón de sal gruesa
+    ico(0.18, (0.55, -0.45, 0.06), "Lona", 1).scale = (1.0, 1.0, 0.45)
+
+def pile_cheese():
+    cloth(1.5, 1.4, seed=7)
+    for (x, y, n) in ((-0.3, -0.15, 3), (0.32, 0.1, 2), (-0.1, 0.42, 1)):
+        for k in range(n):
+            cyl(0.24, 0.13, (x + 0.02 * k, y, 0.1 + k * 0.14), "Queso_Corteza", verts=10)
+            cyl(0.2, 0.135, (x + 0.02 * k, y, 0.1 + k * 0.14), "Queso", verts=10)
+    # Una horma cortada
+    cyl(0.2, 0.13, (0.45, -0.38, 0.09), "Queso", verts=10)
+
+def pile_apples():
+    cloth(1.5, 1.5, seed=9)
+    rnd = random.Random(4)
+    for k in range(34):
+        a = rnd.uniform(0, math.tau); r = rnd.uniform(0, 0.42) * (1.0 - k / 60)
+        z = 0.08 + (0.42 - r) * 0.55
+        ico(0.075, (r * math.cos(a) - 0.12, r * math.sin(a), z), "Manzana" if rnd.random() < 0.75 else "Manzana_Verde", 1)
+    # Un canasto lleno
+    cyl(0.25, 0.32, (0.5, 0.42, 0.17), "Canasto", verts=8)
+    for k in range(6):
+        ico(0.07, (0.42 + 0.06 * (k % 3), 0.38 + 0.07 * (k // 3), 0.36), "Manzana", 1)
+
+# ── El pozo viejo ────────────────────────────────────────────────────────
+def well():
+    rnd = random.Random(2)
+    R_out, R_in, H = 0.78, 0.5, 0.72
+    n = 10
+    for i in range(n):
+        if i == 7: continue   # le falta una piedra: es viejo
+        a0 = i * math.tau / n; a1 = (i + 1) * math.tau / n
+        h = H + rnd.uniform(-0.08, 0.06)
+        vs = []
+        for (r, z) in ((R_in, 0), (R_out, 0), (R_out, h), (R_in, h)):
+            vs += [(r * math.cos(a0 + 0.02), r * math.sin(a0 + 0.02), z), (r * math.cos(a1 - 0.02), r * math.sin(a1 - 0.02), z)]
+        faces = [(0, 1, 3, 2), (2, 3, 5, 4), (4, 5, 7, 6), (6, 7, 1, 0), (0, 2, 4, 6), (1, 7, 5, 3)]
+        mesh_obj("piedra", vs, faces, "Piedra" if i % 2 == 0 else "Piedra_Osc")
+    box((0.3, 0.22, 0.2), (R_out + 0.25, -0.2, 0.1), "Piedra_Osc", rot=(0.2, 0.1, 0.7))   # la piedra caída
+    cyl(R_in, 0.04, (0, 0, 0.35), "Agua", verts=10)    # el agua, abajo
+    # Armazón, manivela, soga y balde
+    for x in (-0.62, 0.62):
+        box((0.1, 0.1, 1.7), (x, 0, 0.85), "Madera")
+    cyl(0.06, 1.3, (0, 0, 1.55), "Madera_Osc", verts=6, rot=(0, math.pi / 2, 0))
+    box((0.05, 0.05, 0.3), (0.72, 0.12, 1.55), "Hierro", rot=(0.6, 0, 0))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=4, radius=0.012, depth=0.9, location=(0, 0, 1.1))
+    act().data.materials.append(M("Soga"))
+    cyl(0.12, 0.2, (0.0, 0.0, 0.62), "Madera", verts=8)
+    cyl(0.125, 0.03, (0.0, 0.0, 0.66), "Hierro", verts=8)
+    # Un techito de tablas, medio roto
+    box((1.5, 0.55, 0.05), (0, -0.22, 1.82), "Madera_Osc", rot=(0.45, 0, 0))
+    box((1.1, 0.45, 0.05), (0.15, 0.25, 1.8), "Madera", rot=(-0.5, 0.06, 0))
+
+# ── Lo que se cosecha (paso 9.1): troncos, piedras y bayas ────────────────────
+def log(loc, length, r, yaw):
+    o = cyl(r, length, loc, "Corteza", verts=7, rot=(math.pi / 2, 0, yaw))
+    for sgn in (-1, 1):   # las caras cortadas, claras
+        d = Vector((math.cos(yaw + math.pi / 2), math.sin(yaw + math.pi / 2), 0)) * 0
+        end = Vector(loc) + Vector((-math.sin(yaw), math.cos(yaw), 0)) * (length / 2 + 0.005) * sgn
+        cyl(r * 0.92, 0.02, tuple(end), "Tronco_Corte", verts=7, rot=(math.pi / 2, 0, yaw))
+    return o
+
+def pile_logs():
+    # Dos travesaños en el suelo y los troncos encima, en pirámide (de lado, mirando a +Z)
+    for x in (-0.55, 0.55):
+        box((0.14, 1.5, 0.12), (x, 0, 0.06), "Madera_Osc")
+    rows = [(4, 0.0), (3, 0.0), (2, 0.0)]
+    r = 0.16
+    for k, (n, _) in enumerate(rows):
+        for i in range(n):
+            x = (i - (n - 1) / 2) * (2 * r + 0.02)
+            log((x, 0, 0.12 + r + k * (2 * r - 0.04)), 1.9, r * (0.92 + 0.08 * ((i + k) % 2)), math.pi / 2)
+    box((0.06, 0.06, 0.9), (0.95, 0.25, 0.45), "Madera", rot=(0.0, 0.25, 0))   # un hacha apoyada
+    box((0.06, 0.22, 0.14), (1.05, 0.25, 0.86), "Hierro", rot=(0.0, 0.25, 0))
+
+def pile_stones():
+    rnd = random.Random(21)
+    cloth(1.6, 1.4, seed=13)
+    for k in range(9):
+        a = rnd.uniform(0, math.tau); rr = rnd.uniform(0, 0.45)
+        z = 0.14 if k < 6 else 0.36
+        o = box((rnd.uniform(0.3, 0.45), rnd.uniform(0.25, 0.38), rnd.uniform(0.2, 0.28)), (rr * math.cos(a), rr * math.sin(a), z),
+                "Piedra" if k % 3 else "Piedra_Osc", rot=(rnd.uniform(-0.15, 0.15), rnd.uniform(-0.15, 0.15), rnd.uniform(0, 3)))
+    box((0.05, 0.05, 0.8), (0.7, -0.4, 0.35), "Madera", rot=(0.4, 0.2, 0))   # un pico apoyado
+    box((0.42, 0.05, 0.06), (0.75, -0.42, 0.72), "Hierro", rot=(0.4, 0.2, 0.3))
+
+def pile_berries():
+    cloth(1.4, 1.3, seed=17)
+    rnd = random.Random(8)
+    for (x, y) in ((-0.3, -0.15), (0.32, 0.12)):
+        cyl(0.27, 0.3, (x, y, 0.16), "Canasto", verts=8)
+        for k in range(9):
+            a = rnd.uniform(0, math.tau); rr = rnd.uniform(0, 0.2)
+            ico(0.05, (x + rr * math.cos(a), y + rr * math.sin(a), 0.32 + rnd.uniform(0, 0.05)), "Baya" if k % 3 else "Baya_Clara", 1)
+    for k in range(10):   # unas sueltas y hojas sobre la lona
+        a = rnd.uniform(0, math.tau); rr = rnd.uniform(0.35, 0.6)
+        ico(0.045, (rr * math.cos(a), rr * math.sin(a), 0.07), "Baya", 1)
+    for k in range(4):
+        box((0.14, 0.07, 0.01), (rnd.uniform(-0.5, 0.5), rnd.uniform(-0.45, 0.45), 0.06), "Hoja", rot=(0, 0, rnd.uniform(0, 3)))
+
+# Las obras (el depósito, la choza, el armazón y la obra marcada) están en salmar_obras.py.
+
+PIECES = {
+    "carpa": tent,
+    "pila_galleta": pile_biscuit,
+    "pila_pescado": pile_fish,
+    "pila_queso": pile_cheese,
+    "pila_manzanas": pile_apples,
+    "pozo": well,
+    "pila_madera": pile_logs,
+    "pila_piedra": pile_stones,
+    "pila_bayas": pile_berries,
+}
+
+def finalize(name):
+    obs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in obs: o.select_set(True)
+    bpy.context.view_layer.objects.active = obs[0]
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    if len(obs) > 1: bpy.ops.object.join()
+    p = act(); p.name = name
+    bpy.ops.object.shade_flat()
+    tris = sum(len(f.vertices) - 2 for f in p.data.polygons)
+    print("CAMPAMENTO", name, "triangulos", tris, "tamaño %.2f x %.2f x %.2f" % tuple(p.dimensions))
+    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), export_format="GLB", export_yup=True)
+
+def render_sheet():
+    reset()
+    xs = {"carpa": (0, 0), "pozo": (4.2, 0), "pila_galleta": (-1.5, -3.6), "pila_pescado": (0.6, -3.6), "pila_queso": (2.6, -3.6), "pila_manzanas": (4.6, -3.6),
+          "pila_madera": (-1.5, -6.4), "pila_piedra": (1.2, -6.4), "pila_bayas": (3.6, -6.4)}
+    for n, (x, y) in xs.items():
+        bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, n + ".glb"))
+        for o in bpy.context.selected_objects:
+            o.location.x += x; o.location.y += y
+    bpy.ops.mesh.primitive_plane_add(size=60, location=(2, -1, 0))
+    g = act(); gm = bpy.data.materials.new("P"); gm.use_nodes = True
+    gm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.32, 0.42, 0.15, 1); g.data.materials.append(gm)
+    sc = bpy.context.scene
+    sun = bpy.data.lights.new("S", "SUN"); sun.energy = 4.0; so = bpy.data.objects.new("S", sun); so.rotation_euler = (0.95, 0.15, -0.7); sc.collection.objects.link(so)
+    w = bpy.data.worlds.new("W"); sc.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs["Color"].default_value = (0.6, 0.65, 0.75, 1)
+    cam = bpy.data.cameras.new("C"); cam.lens = 35; co = bpy.data.objects.new("C", cam); sc.collection.objects.link(co)
+    co.location = (4.0, -19.5, 9.5); co.rotation_euler = (Vector((3.8, -3.0, 0.6)) - co.location).to_track_quat("-Z", "Y").to_euler(); sc.camera = co
+    sc.render.engine = "BLENDER_EEVEE"
+    try: sc.view_settings.view_transform = "AgX"
+    except Exception: pass
+    sc.render.resolution_x = 1600; sc.render.resolution_y = 1000
+    sc.render.filepath = os.path.join(OUT, "campamento_render.png"); bpy.ops.render.render(write_still=True)
+
+for n, fn in PIECES.items():
+    reset(); fn(); finalize(n)
+if RENDER: render_sheet()

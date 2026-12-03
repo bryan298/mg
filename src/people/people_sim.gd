@@ -1,0 +1,528 @@
+class_name PeopleSim
+extends Node
+## El bucle de la gente (docs/ALDEANOS.md, 3.1 y 3.3; regla 11 de ARQUITECTURA): UN recorrido
+## por todas las personas, con el tiempo de juego del cuadro.
+##   - Cada uno ejecuta su plan paso a paso (Plan); al terminarlo, decide otro (Decider).
+##   - Caminar: el camino se pide con presupuesto (PathQueue) y se anda gastando distancia
+##     (PathWalk). Sin física; la altura la pone quien dibuja.
+##   - Lejos de la cámara PIENSA cada FAR_EVERY cuadros (decidir, esperar), con todo el tiempo
+##     juntado (SimStep.Lod). CAMINAR, en cambio, avanza en todos los cuadros para todos: si
+##     no, de lejos se veían a tirones (quietos 7 cuadros y un salto). Lo que sobra al llegar
+##     se guarda para cuando piense: mismo resultado que cerca.
+## Los caminos no se guardan: al cargar, quien estaba yendo a algún lado lo vuelve a pedir.
+## Cada camino queda atado al plan y al paso que lo pidió (`_key`): uno que llega tarde de la
+## fila, o el de un plan que ya cambió, se descarta. Cambiar el plan de alguien desde afuera
+## pasa por `interrupt`, que limpia lo que estaba haciendo (docs/ALDEANOS.md, 3.3).
+
+const PATH_BUDGET_US: int = 2000
+const FAR_DIST: float = 90.0       ## más lejos que esto de la cámara, piensa menos seguido
+const FAR_EVERY: int = 8           ## cada cuántos cuadros piensa lo lejano (GDD)
+const ARRIVE_SLACK: float = 3.0    ## un camino que termina más lejos que esto del destino no llega
+const NEED_STEP: float = 0.5       ## cada cuántos s de juego se aplican las necesidades
+const JOBS_EVERY: float = 6.0      ## cada cuántos s de juego se revisan los puestos (y en el acto si algo cambió)
+
+signal jobs_changed(changes: Array)   ## [[persona, puesto viejo, puesto nuevo]] (Jobs.assign)
+
+var people: People = null
+var terrain: TerrainData = null
+var nav: NavBuilder = null         ## quien busca los caminos (find_path, por teselas)
+var map := RID()
+var camp := Vector3.ZERO
+var running := false               ## arranca cuando la malla de navegación está lista
+var queue := PathQueue.new()
+## Cómo se piden los caminos: (desde, hasta) → puntos. Las pruebas ponen uno propio.
+var query: Callable
+var sync_paths := false            ## las pruebas: el camino llega en el acto (sin la fila)
+var camera: Node3D = null          ## para el LOD; sin cámara, todos cerca
+## El campamento (paso 8.1): las pilas, el agua ([{uso, mira, nombre}]) y las entradas de las
+## carpas. Sin campamento (las pruebas viejas), nadie come, toma ni duerme en carpa.
+var stocks: Stocks = null
+var water: Array = []
+var tents: Array = []
+var harvest: Harvest = null        ## lo que marcó el jugador para cosechar (paso 9.1)
+var sites: Sites = null            ## las obras que puso el jugador (paso 9.2)
+var frame: int = 0
+var stats := {"decisions": 0, "paths": 0, "path_us": 0, "unreachable": 0, "wet": 0, "samples": 0, "step_us": 0, "steps": 0, "interrupts": 0, "stale": 0, "hurt": 0, "deaths": 0, "meals": 0, "drinks": 0, "sleeps": 0, "urgent": 0, "harvested": 0, "delivered": 0, "hauled": 0, "built": 0}
+var unreachable_log: Array = []    ## los últimos que no llegaron: {id, adonde, quedo} (para avisar)
+var _walks := {}                   ## id → {key, walk}: el camino del paso "ir" de ahora
+var _waiting := {}                 ## id → la clave del paso que pidió el camino que está en la fila
+var _serial := {}                  ## id → cuántos planes lleva (la mitad de la clave)
+var _lods := {}                    ## id → SimStep.Lod
+var _speed_day: int = -1           ## el día en que se calcularon las velocidades
+var _fails := {}                   ## id → destinos seguidos a los que el camino no llegaba
+var jobs_dirty := true             ## algo cambió (una obra terminada, un cupo): repartir los puestos ya
+var _jobs_t := 0.0
+
+func setup(p_people: People, p_terrain: TerrainData, p_map: RID, p_camp: Vector3) -> void:
+	people = p_people
+	terrain = p_terrain
+	map = p_map
+	camp = p_camp
+	if not query.is_valid(): query = _nav_query
+	people.changed.connect(_forget)
+	people.changed.connect(func(): _speed_day = -1)
+	people.removed.connect(_forget_one)
+
+func _process(delta: float) -> void:
+	if running: step(delta)
+
+## Avanza `delta` segundos de juego.
+func step(delta: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	frame += 1
+	for r in queue.process(PATH_BUDGET_US, query, frame):
+		var p := people.get_person(r[0])
+		var asked: String = _waiting.get(r[0], "")
+		_waiting.erase(r[0])
+		if p and asked == _key(p): _on_path(p, r[1])
+		else: stats.stale += 1
+	var cam := camera.global_position if camera else Vector3.INF
+	_jobs_t += delta
+	if sites and (jobs_dirty or _jobs_t >= JOBS_EVERY):   # los puestos (paso 9.3): los cupos y quién va
+		jobs_dirty = false
+		_jobs_t = 0.0
+		var ch := Jobs.assign(people.all(), sites, float(Clock.day))
+		if not ch.is_empty(): jobs_changed.emit(ch)
+	if Clock.day != _speed_day:   # la velocidad cambia con la edad: una vez por día alcanza
+		_speed_day = Clock.day
+		for p in people.all(): p.speed = p.walk_speed(Clock.day)
+	for p in people.all().duplicate():   # una copia: alguien puede morir en el medio
+		if p.health <= 0.0: continue
+		var every := 1
+		if cam != Vector3.INF and Vector2(p.position.x, p.position.z).distance_to(Vector2(cam.x, cam.z)) > FAR_DIST:
+			every = FAR_EVERY
+		var lod: SimStep.Lod = _lods.get(p.id)
+		if lod == null:
+			lod = SimStep.Lod.new(p.id)
+			_lods[p.id] = lod
+		if every == 1:
+			think(p, lod.take(delta, frame, 1))
+		else:
+			lod.acc += delta - _walk_only(p, delta)
+			if SimStep.due(frame, lod.slot, every):
+				var dt := lod.acc
+				lod.acc = 0.0
+				think(p, dt)
+	stats.step_us += Time.get_ticks_usec() - t0
+	stats.steps += 1
+
+## Gasta el tiempo juntado de los que piensan cada tantos cuadros (las pruebas).
+func flush() -> void:
+	for p in people.all():
+		var lod: SimStep.Lod = _lods.get(p.id)
+		if lod:
+			think(p, lod.acc)
+			lod.acc = 0.0
+
+## Solo caminar (los que piensan cada tantos cuadros): avanza su camino `delta` segundos y
+## devuelve cuánto tiempo gastó en eso (lo que no gastó lo junta para cuando piense).
+func _walk_only(p: Person, delta: float) -> float:
+	if not p.walking or delta <= 0.0: return 0.0
+	var w := _walk_of(p)
+	if w == null or w.done(): return 0.0
+	var rest := w.advance(p.speed * delta)
+	p.position = w.position
+	p.walking = not w.done()
+	if p.walking: p.heading = w.heading()
+	return delta - rest / p.speed
+
+## La persona gasta `dt` segundos de juego en su plan (y decide otro cuando lo termina).
+func think(p: Person, dt: float) -> void:
+	if dt <= 0.0 or p.health <= 0.0: return
+	if p.combat_left > 0.0: p.combat_left = maxf(p.combat_left - dt, 0.0)
+	# Las necesidades (paso 8.1): pasan las horas; sin comer o sin tomar se pierde vida (sin
+	# barrita: es hambre, no un enemigo) y la vida vuelve solo comido y tomado. Cambian despacio:
+	# se aplican cada NEED_STEP s de juego con el tiempo juntado (el total es el mismo; hacerlo
+	# en cada cuadro costaba ~1 ms por cuadro con 300 personas)
+	p.need_t += dt
+	if p.need_t >= NEED_STEP:
+		var hours := p.need_t / GameClock.seconds_per_hour(Clock.hour)
+		p.need_t = 0.0
+		var sleeping := p.hidden()
+		Needs.tick(p, hours, p.walking, sleeping)
+		var harm := Needs.harm(p, hours)
+		for cause in harm:
+			hurt(p, harm[cause], cause)
+			if p.health <= 0.0: return
+		if p.health < PeopleBalance.HEALTH_MAX:
+			p.health = minf(p.health + Needs.heal_per_hour(p, sleeping) * hours, PeopleBalance.HEALTH_MAX)
+		p.speed = p.walk_speed(Clock.day) * Needs.speed_factor(p)   # cansado, más lento
+		if _urgent(p):
+			stats.urgent += 1
+			interrupt(p)
+	for s in SimStep.split(dt):
+		var left := s
+		var guard := 0
+		while left > 0.0 and guard < 8:   # un paso puede terminar a mitad del tiempo: sigue con el próximo
+			guard += 1
+			left = _run(p, left)
+	if (frame + p.id) % 8 == 0:   # el control de "nadie en el agua", cada 8 cuadros por persona
+		stats.samples += 1
+		if terrain and terrain.is_water(p.position.x, p.position.z): stats.wet += 1
+
+## Corre el paso de ahora con `t` segundos; devuelve lo que sobró si lo terminó.
+func _run(p: Person, t: float) -> float:
+	if p.step >= p.plan.size():
+		_decide(p)
+		return t
+	var st: Dictionary = p.plan[p.step]
+	match st.k:
+		"ir":
+			var w := _walk_of(p)
+			if w == null:
+				if _waiting.get(p.id, "") != _key(p): _ask_path(p, st)
+				w = _walk_of(p)
+				if w == null: return 0.0   # esperando el camino: el tiempo pasa parado
+			var rest := w.advance(p.speed * t)
+			p.position = w.position
+			p.walking = not w.done()
+			if p.walking:
+				p.heading = w.heading()
+				return 0.0
+			_walks.erase(p.id)
+			if Vector2(p.position.x, p.position.z).distance_to(Plan.target(st)) > ARRIVE_SLACK:
+				stats.unreachable += 1
+				unreachable_log.append({"id": p.id, "adonde": Plan.target(st), "quedo": Vector2(p.position.x, p.position.z), "puntos": w.points.size()})
+				if unreachable_log.size() > 20: unreachable_log.pop_front()
+			_next(p)
+			return rest / p.speed
+		"esperar":
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			_next(p)
+			return t - need
+		"tomar":   # agarra la ración (la suya si la reservó; si no, una libre)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var kind := stocks.take(SaveGame.whole(st, "pila", -1), p.id) if stocks else ""
+			if kind == "":   # no quedaba: decide otra cosa
+				_fail(p)
+				return t - need
+			p.carry = kind
+			p.carry_n = 1
+			_next(p)
+			return t - need
+		"comer":
+			if p.carry == "":
+				_next(p)
+				return t
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			Needs.eat(p, p.carry)
+			stats.meals += 1
+			if stocks: stocks.mark_eaten(p.carry)
+			p.carry = ""
+			p.carry_n = 0
+			_next(p)
+			return t - need
+		"beber":
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			Needs.drink(p)
+			stats.drinks += 1
+			_next(p)
+			return t - need
+		"trabajar":   # tala, pica o junta lo marcado (9.1); al terminar se lo lleva
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var got := harvest.take(SaveGame.whole(st, "nodo", -1), p.id, Clock.day, st.has("oficio")) if harvest else {}
+			if got.is_empty():   # otro llegó antes o lo desmarcaron
+				_fail(p)
+				return t - need
+			p.carry = got.da
+			p.carry_n = got.n
+			stocks.harvested(got.da, got.n)
+			stats.harvested += 1
+			_next(p)
+			return t - need
+		"dejar":
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			if p.carry != "" and stocks and stocks.deposit_at(stocks.drop_pile(p.carry, p.position), p.carry, p.carry_n):
+				stats.delivered += 1
+				p.carry = ""
+				p.carry_n = 0
+			_next(p)
+			return t - need
+		"entregar":   # deja el material en la obra (9.2)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			if p.carry != "" and sites and sites.deliver(SaveGame.whole(st, "obra", -1), p.carry, p.carry_n, p.id):
+				stats.hauled += 1
+				p.carry = ""
+				p.carry_n = 0
+			else:   # la obra ya no lo necesitaba: vuelve a la pila (en _drop) y decide otra cosa
+				_fail(p)
+				return t - need
+			_next(p)
+			return t - need
+		"construir":
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			if sites and sites.work(SaveGame.whole(st, "obra", -1), SaveGame.num(st, "s"), p.id): stats.built += 1
+			_next(p)
+			return t - need
+		"dormir":   # adentro de la carpa hasta que sea de día y esté descansado (o la sed lo despierte)
+			p.step_t += t
+			if Decider.wakes(p, Clock.hour, stocks != null and not stocks.available().is_empty(), not water.is_empty()):
+				stats.sleeps += 1
+				_next(p)
+			return 0.0
+	_next(p)   # un paso que no se entiende se saltea
+	return t
+
+## El paso no se pudo hacer (la pila se vació): deja el plan y decide de nuevo.
+func _fail(p: Person) -> void:
+	_drop(p)
+	p.plan = []
+	p.step = 0
+	p.step_t = 0.0
+
+## ¿Tiene que dejar lo que hace? Si lo que hace no importa (esperar en el campamento): con mucha hambre
+## o sed (y con qué remediarlo), o llegada la hora de acostarse (de noche, caminar cuesta el
+## doble de horas: un rato empezado un minuto antes terminaba pasadas las 22). Lo importante
+## corta lo que no importa.
+func _urgent(p: Person) -> bool:
+	if p.plan.is_empty(): return false
+	for st in p.plan:
+		if st.get("k") != "ir" and st.get("k") != "esperar": return false
+	if not tents.is_empty() and Decider.sleep_score(p, Clock.hour) >= 0.9: return true
+	if not water.is_empty() and Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT: return true
+	return stocks != null and Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT and not stocks.available().is_empty()
+
+func _next(p: Person) -> void:
+	_walks.erase(p.id)
+	p.walking = false
+	p.step += 1
+	p.step_t = 0.0
+
+func _decide(p: Person) -> void:
+	_drop(p)
+	var d := Decider.choose(p, {"hour": Clock.hour, "camp": camp, "from": p.position, "taken": _taken_near(p),
+		"stocks": stocks, "water": water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites,
+		"day": Clock.day, "now": now_hours(), "job": job_site(p)})
+	_serial[p.id] = _serial.get(p.id, 0) + 1
+	p.plan = d.plan
+	p.why = d.why
+	p.step = 0
+	p.step_t = 0.0
+	if d.reserve >= 0 and stocks: stocks.reserve(d.reserve, p.id)
+	if d.get("reserve_node", -1) >= 0 and harvest: harvest.reserve(d.reserve_node, p.id, d.get("reserve_job", false))
+	if sites and not d.get("reserve_haul", []).is_empty(): sites.reserve_haul(d.reserve_haul[0], d.reserve_haul[1], p.id)
+	if sites and d.get("reserve_build", -1) >= 0: sites.reserve_build(d.reserve_build, p.id)
+	stats.decisions += 1
+
+## Dónde duerme: la puerta de su casa (una choza terminada, paso 9.2) o, si no tiene, la entrada
+## de su carpa (de a tres por carpa, por llegada). Vector3.INF si no hay ni una ni otra.
+func tent_of(p: Person) -> Vector3:
+	var home := _home_of(p)
+	if not home.is_empty(): return Sites.door_of(home)
+	if tents.is_empty(): return Vector3.INF
+	return tents[(maxi(p.id, 1) - 1) % tents.size()]
+
+## Su puesto: el edificio de oficio terminado donde trabaja (paso 9.3), o {} si es peón.
+func job_site(p: Person) -> Dictionary:
+	if p.job < 0 or sites == null: return {}
+	var s := sites.get_site(p.job)
+	return s if not s.is_empty() and s.estado == "lista" and int(Sites.BUILDINGS[s.tipo].get("puestos", 0)) > 0 else {}
+
+func bed_name(p: Person) -> String:
+	return "su " + String(Sites.BUILDINGS[_home_of(p).tipo].nombre) if not _home_of(p).is_empty() else "su carpa"
+
+func _home_of(p: Person) -> Dictionary:
+	if p.home < 0 or sites == null: return {}
+	var s := sites.get_site(p.home)
+	return s if not s.is_empty() and s.estado == "lista" and Sites.BUILDINGS[s.tipo].has("camas") else {}
+
+## La hora de juego en horas corridas (día × 24 + hora): para lo que se deja de lado un rato.
+func now_hours() -> float:
+	return float(Clock.day) * 24.0 + Clock.hour
+
+## Los lugares de los demás cerca de `p` (a menos de 40 m): adonde van los que caminan y
+## donde están los que no. Para que nadie elija pararse metido en otro.
+func _taken_near(p: Person) -> Array:
+	var out: Array = []
+	for o in people.all():
+		if o == p or o.hidden() or absf(o.position.x - p.position.x) > 40.0 or absf(o.position.z - p.position.z) > 40.0: continue
+		var st: Dictionary = o.current_step()
+		if st.get("k") == "ir":
+			var tg := Plan.target(st)
+			out.append(Vector3(tg.x, 0.0, tg.y))
+		else:
+			out.append(o.position)
+	return out
+
+## Corta lo que está haciendo (una urgencia, un ataque, la campana, una prueba): limpia su
+## paso y en el próximo cuadro decide de nuevo. Lo que se agregue después (soltar reservas,
+## dejar la carga en una pila) va en `_drop`.
+func interrupt(p: Person) -> void:
+	_drop(p)
+	p.plan = []
+	p.step = 0
+	p.step_t = 0.0
+	stats.interrupts += 1
+
+## Algo lastima a alguien (`cause`: "lobos", "hambre", "frío"…). Si es un ENEMIGO (lobos,
+## saqueadores), aparece su barrita de vida, como en Farthest Frontier; el hambre o el frío no
+## la muestran (se ven en la carta del aldeano). En 0, muere.
+func hurt(p: Person, amount: float, cause: String, by_enemy: bool = false) -> void:
+	if amount <= 0.0 or people.get_person(p.id) == null: return
+	p.health = maxf(p.health - amount, 0.0)
+	if by_enemy: p.combat_left = PeopleBalance.COMBAT_SHOW
+	stats.hurt += 1
+	if p.health <= 0.0: die(p, cause)
+
+## Muere: sale del registro (y de quien simula y dibuja), con su aviso. La Crónica y el
+## funeral lo escuchan por Events.person_died (paso 11.5).
+func die(p: Person, cause: String) -> void:
+	if people.get_person(p.id) == null: return
+	_drop(p)   # suelta lo reservado y devuelve lo que tenía en la mano
+	stats.deaths += 1
+	var who := p.name
+	var id := p.id
+	people.remove(id)
+	Events.person_died.emit(id, who, cause)
+	Events.say("%s murió (%s)." % [who, cause], "danger")
+
+## Le da un plan ya armado (un evento, una huida, una prueba): corta lo que hacía y sigue este.
+func assign(p: Person, plan: Array, why: Array = []) -> void:
+	interrupt(p)
+	_serial[p.id] = _serial.get(p.id, 0) + 1
+	p.plan = Plan.sanitize(plan)
+	p.why = why
+
+func _drop(p: Person) -> void:
+	_walks.erase(p.id)
+	p.walking = false
+	if harvest: harvest.release(p.id)
+	if sites: sites.release(p.id)
+	if stocks:
+		stocks.release(p.id)
+		if p.carry != "":   # interrumpido con algo en la mano (una ración, lo cosechado): vuelve a su pila
+			stocks.put_back(p.carry, maxi(p.carry_n, 1))
+			p.carry = ""
+			p.carry_n = 0
+	if _waiting.has(p.id):
+		_waiting.erase(p.id)
+		queue.cancel(p.id)
+
+## La clave del paso de ahora: a qué plan y a qué paso pertenece un camino.
+func _key(p: Person) -> String:
+	return "%d:%d" % [_serial.get(p.id, 0), p.step]
+
+func _walk_of(p: Person) -> PathWalk:
+	var e: Dictionary = _walks.get(p.id, {})
+	if e.is_empty(): return null
+	if e.key != _key(p):
+		_walks.erase(p.id)
+		stats.stale += 1
+		return null
+	return e.walk
+
+func _ask_path(p: Person, st: Dictionary) -> void:
+	var tg := Plan.target(st)
+	var to := Vector3(tg.x, terrain.get_height(tg.x, tg.y) if terrain else 0.0, tg.y)
+	if sync_paths:
+		_on_path(p, query.call(p.position, to))
+	else:
+		_waiting[p.id] = _key(p)
+		queue.request(p.id, p.position, to, frame)
+
+func _on_path(p: Person, path: PackedVector3Array) -> void:
+	var st := p.current_step()
+	if st.get("k") != "ir": return   # ya no iba a ningún lado
+	# ¿Llega? Un destino en el agua o encerrado no se camina "hasta donde dé": se elige otro
+	# (hasta TARGET_TRIES seguidos; después va lo más cerca que puede y queda anotado)
+	var tg := Plan.target(st)
+	var end: Vector3 = path[path.size() - 1] if path.size() > 0 else p.position
+	var reached := Vector2(end.x, end.z).distance_to(tg) <= ARRIVE_SLACK
+	if not reached and _unreachable_work(p):   # una obra o algo marcado al que no se llega: de lado un rato
+		_fail(p)
+		return
+	if not reached and _fails.get(p.id, 0) < PeopleBalance.TARGET_TRIES:
+		_fails[p.id] = _fails.get(p.id, 0) + 1
+		stats.retargets = stats.get("retargets", 0) + 1
+		_drop(p)
+		p.plan = []
+		p.step = 0
+		p.step_t = 0.0
+		return
+	_fails.erase(p.id)
+	if path.size() < 2: path = PackedVector3Array([p.position, p.position])
+	else: path[0] = p.position
+	_walks[p.id] = {"key": _key(p), "walk": PathWalk.new(path)}
+
+## El camino a una obra o a algo marcado no llega: eso se deja de lado UNREACHABLE_HOURS y se
+## avisa una sola vez, con dónde está (lo que más se critica de Farthest Frontier: la gente que
+## no hace algo sin que se sepa por qué). true si era eso.
+func _unreachable_work(p: Person) -> bool:
+	var until := now_hours() + Sites.UNREACHABLE_HOURS
+	for i in range(p.step, p.plan.size()):
+		var st: Dictionary = p.plan[i]
+		match st.get("k"):
+			"trabajar":
+				var id := SaveGame.whole(st, "nodo", -1)
+				if harvest and harvest.mark_unreachable(id, until):
+					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
+					Events.say("No llegan a algo marcado para cosechar (cerca de %d, %d): queda de lado un rato." % [int(harvest.nodes[id].pos.x), int(harvest.nodes[id].pos.z)], "warning")
+				return true
+			"entregar", "construir":
+				var id := SaveGame.whole(st, "obra", -1)
+				if sites and sites.mark_unreachable(id, until):
+					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
+					var s := sites.get_site(id)
+					Events.say("No llegan a la obra %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
+				return true
+			"ir": continue
+		return false
+	return false
+
+func _nav_query(from: Vector3, to: Vector3) -> PackedVector3Array:
+	var t0 := Time.get_ticks_usec()
+	var p := nav.find_path(from, to) if nav else NavigationServer3D.map_get_path(map, from, to, true)
+	stats.path_us += Time.get_ticks_usec() - t0
+	stats.paths += 1
+	return p
+
+## ¿Está caminando ahora? (para la animación; lo mismo que Person.walking)
+func is_walking(id: int) -> bool:
+	var p := people.get_person(id)
+	return p != null and p.walking
+
+## Hacia dónde mira (para el dibujo); Vector3.ZERO si no camina.
+func heading(id: int) -> Vector3:
+	var p := people.get_person(id)
+	return p.heading if p and p.walking else Vector3.ZERO
+
+func _forget_one(id: int) -> void:
+	_fails.erase(id)
+	_walks.erase(id)
+	if _waiting.has(id):
+		_waiting.erase(id)
+		queue.cancel(id)
+	_serial.erase(id)
+	_lods.erase(id)
+
+func _forget() -> void:
+	_fails.clear()
+	_walks.clear()
+	_waiting.clear()
+	_serial.clear()
+	_lods.clear()
+	queue = PathQueue.new()

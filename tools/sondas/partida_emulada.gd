@@ -1,0 +1,210 @@
+extends SceneTree
+## El jugador emulado (regla 9 de docs/ARQUITECTURA.md): juega la partida sin ventana y
+## acelerado, días enteros, y anota cada día en un registro lo que pasó. Crece con el juego:
+## cada paso de docs/ALDEANOS.md le suma lo que haría una persona (hoy no hay nada que
+## ordenar todavía: la gente come, toma y duerme en el campamento) y las reglas que tiene que vigilar.
+##
+## Desde el 9.1 hace lo que haría el jugador: el primer día marca para cosechar las matas de
+## bayas y unos árboles cerca del campamento, y cada mañana vuelve a marcar las matas que ya
+## dieron otra vez (lo hace por la herramienta, Harvest.mark: lo mismo que el recuadro). Y
+## desde el 9.2, el primer día pone un depósito rumbo al bosque (BuildTool.place_at, lo mismo
+## que el clic), como haría quien ve que los troncos viajan 50 m.
+## Uso: Godot --headless --path . --audio-driver Dummy -s tools/sondas/partida_emulada.gd -- semilla=1234 dias=3 velocidad=30
+## Registro: /tmp/salmar_sondas/reinicio/partida/registro.md
+## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
+const OUT := "/tmp/salmar_sondas/reinicio/partida/"
+var days := 3
+var speed := 30.0
+var m = null
+var clock = null
+var t = null
+var start_day := 1
+var last_day := -1
+var day_t0 := 0
+var day_frames := 0
+var fails: Array = []
+var idle_since := {}          ## id → segundos de juego sin plan
+var log := PackedStringArray()
+var real_t0 := 0
+var start_food := 0
+var prev_stats := {}
+var deaths: Array = []        ## [día, nombre, causa, raciones que quedaban]
+var empty_day := -1           ## el día en que se acabó la comida
+var site := -1                ## el depósito que pone el jugador el primer día
+var jobs_sites := {}           ## paso 9.3: "recolectora" y "lenador" → la obra que puso el jugador
+
+func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("dias="): days = maxi(int(a.get_slice("=", 1)), 1)
+		if a.begins_with("velocidad="): speed = maxf(float(a.get_slice("=", 1)), 1.0)
+	DirAccess.make_dir_recursive_absolute(OUT)
+	change_scene_to_file("res://src/main/main.tscn")
+
+func _fail(what: String) -> void:
+	if fails.size() < 30: fails.append("día %d %s: %s" % [clock.day, _hhmm(clock.hour), what])
+
+func _hhmm(h: float) -> String:
+	var mm := int(round(h * 60.0)) % (24 * 60)
+	return "%02d:%02d" % [mm / 60, mm % 60]
+
+func _process(delta: float) -> bool:
+	if m == null:
+		var cs = current_scene
+		if cs == null or not "people_sim" in cs or cs.people_sim == null or not cs.people_sim.running: return false
+		m = cs
+		clock = root.get_node("/root/Clock")
+		t = root.get_node("/root/Game").terrain
+		start_day = clock.day
+		last_day = clock.day
+		clock.set_speed(speed)   # más rápido que el ×5 del jugador: la regla 11 dice que da igual
+		real_t0 = Time.get_ticks_msec()
+		day_t0 = real_t0
+		log.append("# Partida emulada · semilla %d · %d días a ×%d\n" % [root.get_node("/root/Game").seed, days, int(speed)])
+		start_food = m.stocks.total()
+		_play_harvest(true)
+		root.get_node("/root/Events").person_died.connect(func(id, n, c):
+			deaths.append([clock.day, n, c, m.stocks.total()])
+			if c in ["hambre", "sed"] and m.stocks.total() > 0 and c == "hambre": _fail("%s murió de hambre con %d raciones en las pilas" % [n, m.stocks.total()])
+			if c == "sed": _fail("%s murió de sed con el pozo a %s" % [n, "mano" if not m.people_sim.water.is_empty() else "ninguna parte"]))
+		log.append("| Día | Gente | Qué hacen (al cambiar el día) | Raciones | Comidas | Tragos | Cosechado (bayas / troncos) | Comida / agua / descanso (prom.) | Decisiones | Caminos (ms c/u) | No llegaron | En el agua | Cuadros/s | s de juego por s real |")
+		log.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+		return false
+	day_frames += 1
+	_watch(delta)
+	if clock.day != last_day:
+		_write_day()
+		last_day = clock.day
+		if clock.day - start_day >= days: _finish()
+		else: _play_harvest(false)
+	return false
+
+## Las reglas que se vigilan todo el tiempo.
+func _watch(delta: float) -> void:
+	var game_dt: float = delta   # el delta de este script también viene escalado
+	var w: float = t.world_size()
+	for p in m.people.all():
+		if p.plan.is_empty():
+			idle_since[p.id] = idle_since.get(p.id, 0.0) + game_dt
+			if idle_since[p.id] > 5.0:
+				_fail("%s lleva %.0f s de juego sin nada que hacer" % [p.name, idle_since[p.id]])
+				idle_since[p.id] = -1000.0
+		else:
+			idle_since[p.id] = 0.0
+		var pos: Vector3 = p.position
+		if pos.x < 0.0 or pos.z < 0.0 or pos.x > w or pos.z > w: _fail("%s salió de la isla" % p.name)
+
+## Lo que marcaría el jugador: las matas de bayas a menos de BERRY_REACH m del campamento que
+## ya dieron otra vez y, el primer día, los TREES árboles más cerca.
+const BERRY_REACH: float = 160.0
+const TREES: int = 12
+func _play_harvest(first: bool) -> void:
+	var h = m.harvest
+	var c := Vector2(t.spawn.x, t.spawn.z)
+	var bushes: Array = []
+	var trees: Array = []
+	for i in h.nodes.size():
+		var d := Vector2(h.nodes[i].pos.x, h.nodes[i].pos.z).distance_to(c)
+		if h.nodes[i].tipo == "bayas" and d < BERRY_REACH and h.ready(i, clock.day): bushes.append(i)
+		elif h.nodes[i].tipo == "arbol" and first: trees.append([d, i])
+	trees.sort_custom(func(a, b): return a[0] < b[0])
+	var n: int = h.mark(bushes, true)
+	if first:
+		n += h.mark(trees.slice(0, TREES).map(func(e): return e[1]), true)
+		var tree: Vector3 = h.nodes[trees[0][1]].pos
+		for k in 40:
+			var q: Vector3 = t.spawn.lerp(tree, 0.62 - k * 0.012) + Vector3(sin(k) * 3.0, 0, cos(k) * 3.0)
+			if m.build_tool.check(q) == "":
+				site = m.build_tool.place_at(q)
+				break
+		log.append("<!-- día %d: el jugador puso un depósito (obra %d) -->" % [clock.day, site])
+	log.append("<!-- día %d: el jugador marcó %d (%d matas listas a menos de %d m) -->" % [clock.day, n, bushes.size(), int(BERRY_REACH)])
+	# Paso 9.3: el segundo día pone la choza de la recolectora junto a matas; el tercero, la
+	# cabaña del leñador en el borde del bosque (los puestos se llenan solos)
+	for e in [[2, "recolectora", "bayas", 3], [3, "lenador", "arbol", 8]]:
+		if clock.day >= int(e[0]) and not jobs_sites.has(e[1]):
+			var at := _job_spot(String(e[1]), String(e[2]), int(e[3]))
+			if at == Vector3.INF: continue
+			var keep: String = m.build_tool.tipo
+			m.build_tool.tipo = e[1]
+			jobs_sites[e[1]] = m.build_tool.place_at(at)
+			m.build_tool.tipo = keep
+			log.append("<!-- día %d: el jugador puso la %s (obra %d) -->" % [clock.day, m.sites.BUILDINGS[e[1]].nombre, jobs_sites[e[1]]])
+
+## Un lugar para un edificio de oficio con al menos `need` cosas de `what` en su zona, lo más
+## cerca del campamento.
+func _job_spot(tipo: String, what: String, need: int) -> Vector3:
+	var zona: float = m.sites.BUILDINGS[tipo].zona
+	var keep: String = m.build_tool.tipo
+	m.build_tool.tipo = tipo
+	var out := Vector3.INF
+	for ring in range(10, 90, 3):
+		for k in 24:
+			var q: Vector3 = t.spawn + Vector3(cos(k * TAU / 24.0), 0, sin(k * TAU / 24.0)) * float(ring)
+			if m.build_tool.check(q) == "" and m.harvest.left_in(q, zona * 0.8, what, clock.day) >= need:
+				out = q
+				break
+		if out != Vector3.INF: break
+	m.build_tool.tipo = keep
+	return out
+
+func _write_day() -> void:
+	var s: Dictionary = m.people_sim.stats
+	var doing := {}
+	for p in m.people.all():
+		var what: String = p.plan[p.step].que if p.step < p.plan.size() else "pensando"
+		doing[what] = doing.get(what, 0) + 1
+	var parts := PackedStringArray()
+	for k in doing: parts.append("%s %d" % [k, doing[k]])
+	var secs := (Time.get_ticks_msec() - day_t0) / 1000.0
+	var avg := [0.0, 0.0, 0.0]
+	for p in m.people.all():
+		avg[0] += p.needs.get("saciedad", 100.0)
+		avg[1] += p.needs.get("hidratacion", 100.0)
+		avg[2] += p.needs.get("descanso", 100.0)
+	var n := maxi(m.people.count(), 1)
+	var carried := 0
+	for p in m.people.all():
+		if m.stocks.is_food(p.carry): carried += p.carry_n
+	var food: int = m.stocks.total()
+	if food + m.stocks.eaten_total() + carried != start_food + m.stocks.produced_food(): _fail("las raciones no cuadran: %d + %d comidas + %d en la mano ≠ %d + %d cosechadas" % [food, m.stocks.eaten_total(), carried, start_food, m.stocks.produced_food()])
+	if food == 0 and empty_day < 0: empty_day = last_day
+	log.append("| %d | %d | %s | %d | %d | %d | %d / %d | %.0f / %.0f / %.0f | %d | %d (%.2f) | %d | %d de %d | %.0f | %.1f |" % [last_day, m.people.count(), ", ".join(parts),
+		food, s.meals - prev_stats.get("meals", 0), s.drinks - prev_stats.get("drinks", 0), m.stocks.produced.get("bayas", 0), m.stocks.produced.get("madera", 0), avg[0] / n, avg[1] / n, avg[2] / n, s.decisions, s.paths,
+		s.path_us / 1000.0 / maxf(s.paths, 1), s.unreachable, s.wet, s.samples, day_frames / maxf(secs, 0.001), 370.0 / maxf(secs, 0.001)])
+	prev_stats = {"meals": s.meals, "drinks": s.drinks}
+	if s.wet > 0: _fail("%d muestras de gente en el agua" % s.wet)
+	if s.unreachable > 0: _fail("%d caminos no llegaron" % s.unreachable)
+	print("DÍA %d · %s" % [last_day, ", ".join(parts)])
+	day_t0 = Time.get_ticks_msec()
+	day_frames = 0
+
+func _finish() -> void:
+	var auto := FileAccess.file_exists("user://salmar/sondas/auto.json")
+	if not auto: _fail("no hubo autoguardado al cambiar el día")
+	log.append("\n**%d días en %.0f s reales.** Autoguardado: %s.\n" % [days, (Time.get_ticks_msec() - real_t0) / 1000.0, "sí" if auto else "NO"])
+	log.append("## Lo salvado del naufragio\n%d raciones al llegar; %s.\n" % [start_food, "se acabaron el día %d" % empty_day if empty_day > 0 else "quedan %d" % m.stocks.total()])
+	var sd = m.sites.get_site(site)
+	log.append("## El depósito\n%s\n" % ("no se pudo poner" if sd.is_empty() else "%s (%.0f %%), %d troncos guardados en él" % [sd.estado, m.sites.progress(site) * 100.0,
+		m.stocks.piles.filter(func(p): return int(p.get("obra", -1)) == site and p.tipo == "madera").reduce(func(a, p): return a + int(p.n), 0)]))
+	if sd.is_empty() or sd.estado != "lista": _fail("el depósito no se terminó")
+	# Los oficios (paso 9.3): las obras terminadas, quién trabaja y lo que juntaron en su pila
+	var lines: PackedStringArray = []
+	for tipo in jobs_sites:
+		var js = m.sites.get_site(jobs_sites[tipo])
+		if js.is_empty(): continue
+		var who: Array = m.people.all().filter(func(p): return p.job == js.id).map(func(p): return p.name.get_slice(" ", 0))
+		var got: int = m.stocks.piles.filter(func(pl): return int(pl.get("obra", -1)) == js.id).reduce(func(a, pl): return a + int(pl.n), 0)
+		lines.append("- %s: %s (%.0f %%), trabajan %s, en su pila %d" % [m.sites.BUILDINGS[tipo].nombre, js.estado, m.sites.progress(js.id) * 100.0, ", ".join(who) if not who.is_empty() else "nadie", got])
+		if days >= 5 and js.estado != "lista": _fail("la %s no se terminó" % m.sites.BUILDINGS[tipo].nombre)
+		if days >= 5 and js.estado == "lista" and who.is_empty(): _fail("la %s no tiene a nadie" % m.sites.BUILDINGS[tipo].nombre)
+	log.append("## Los oficios\n" + ("ninguno" if lines.is_empty() else "\n".join(lines)) + "\n")
+	log.append("## Muertes\n" + ("ninguna" if deaths.is_empty() else "\n".join(deaths.map(func(d): return "- día %d: %s, de %s (quedaban %d raciones)" % d))) + "\n")
+	log.append("## Reglas vigiladas\nNadie en el agua · nadie más de 5 s de juego sin nada que hacer · nadie fuera de la isla · todos los caminos llegan · autoguardado cada día · las raciones cuadran · nadie muere de hambre con comida en las pilas ni de sed con el pozo.\n")
+	log.append("## Fallas\n" + ("ninguna" if fails.is_empty() else "\n".join(fails.map(func(f): return "- " + f))))
+	var f := FileAccess.open(OUT + "registro.md", FileAccess.WRITE)
+	f.store_string("\n".join(log) + "\n")
+	f.close()
+	print("PARTIDA: %d días · %s · registro en %sregistro.md" % [days, "todo bien" if fails.is_empty() else "%d fallas" % fails.size(), OUT])
+	for x in fails: print("   ", x)
+	clock.set_speed(1.0)
+	quit()

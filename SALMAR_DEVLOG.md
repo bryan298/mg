@@ -1920,9 +1920,759 @@ El usuario pidió rehacer el juego desde cero con calidad de producción, inspir
   - si nombra un tipo del juego que los usa, esa clase queda rota toda la ejecución;
   - por eso las sondas usan variables sin tipo y `root.get_node("/root/Game")`.
 
+### Módulo 1, pulido: más que árboles y rocas (2 de diciembre, noche)
+- **Piezas nuevas** (`tools/blender/salmar_suelo.py`, con `solo=a,b` para no rehacer las demás):
+  - del bosque: tocón, tronco caído con musgo y hongos pardos y rojos;
+  - de la costa y el prado: pasto de duna, pasto alto con espigas y alga varada;
+  - de las cimas: brezo lila (dos tamaños);
+  - el menhir.
+- **Reparto** (`VegetationPlanner`):
+  - **Bosque:** tocones, troncos caídos y hongos.
+  - **Costa:** alga en la línea del agua y duna donde la arena sube al prado.
+  - **Cimas ventosas** (capa de acantilado y altura): brezo y pasto alto, con un cuarto de los árboles. El suelo de bosque también se ralea ahí, en la colina del faro y sobre la arena.
+  - **Pared del acantilado:** bloques grandes incrustados que rompen los triángulos de la grilla.
+- **Hitos** (`LandmarkPlanner`, puro, → `LandmarksView`):
+  - **La ruina del faro** en su colina.
+  - **Un barco naufragado:** escorado en una playa (no al pie de un acantilado), sin vela ni mástil y con tablas alrededor.
+  - **Dos círculos de nueve menhires:** uno caído y una piedra chata al centro, en llano, en lo alto y lejos del campamento.
+  - **Zonas libres:** cada hito deja una zona sin vegetación y sin suelo de bosque. Los obstáculos de los hitos entran al navmesh.
+- **Mar y acantilados:**
+  - **El fondo:** lejos de la costa baja a −22 m y el agua toma ese espesor como tope. Antes se veía el borde cuadrado de los trozos del fondo que no se dibujan.
+  - **Los acantilados son más a pique:** la caída va de d 0,92 a 0,942.
+  - **La pared:** el ruido y el relieve fino se toman a lo largo de ella (antes se estiraban en vetas) y los estratos son bandas suaves.
+- **Rendimiento:**
+  - la vegetación va en trozos de 512/256 m, con 2 cortes de sombra y alcance de sombras según el zoom;
+  - el terreno va en trozos de 128 m;
+  - las llamadas de dibujo bajaron de 1.142 a 382 y el campamento sigue en ~90 FPS a 1600×900, porque lo caro es la GPU, no las llamadas.
+- **Pruebas:** 29 (`test_hitos.gd` nuevo; vegetación con suelo de bosque, alga, duna y zonas libres). `sonda_mundo` suma las fotos 10 a 13: círculo, naufragio, ruina y borde del bosque.
+- **El usuario mandó las referencias de cómo tiene que verse la fase 0**, low-poly facetado:
+  - suelo y agua en triángulos grandes de color plano;
+  - manchas oliva, verde claro y ocre;
+  - cinta de espuma blanca dentada en la orilla;
+  - acantilados de columnas de roca prismáticas;
+  - arena cálida con una franja mojada marrón;
+  - luz dorada baja, bruma y tilt-shift;
+  - ruina clara con almenas rotas y galeón naufragado con vela rota y restos.
+  - **Lo que sigue** es llevar el mundo a eso.
+
+### Módulo 1: el estilo de las referencias (2 de diciembre, noche)
+El usuario pidió que la fase 0 quede igual a sus referencias antes de avanzar.
+- **Terreno facetado** (`TerrainView` + `TerrainPalette`, pura, con 3 tests):
+  - **La malla:** triángulos de 6,4 m con los vértices corridos (sin grilla a la vista) y 0,35 m de relieve fino en la tierra, cada uno con su normal de cara y su color plano.
+  - **El color de cada triángulo:** parejo por zona (oliva a verde claro según manchas grandes) y ocre neto donde el ruido seco es alto. Además, arena, franja mojada marrón, suelo oscuro de bosque, roca gris lila en las caras de acantilado (más de 30°) o en las paredes (más de 50°), y fondo arenoso bajo el agua.
+  - **Colisión y navegación** siguen en la grilla fina de 2 m.
+  - **El shader** quedó en nieve y sombras de nubes.
+- **Mar facetado** (`Water`):
+  - **La malla:** triángulos de 6,4 m cerca de la isla y cada vez más grandes afuera, con el color por la profundidad del fondo bajo cada uno (turquesa, teal, azul, azul hondo) en mosaico.
+  - **El sombreado:** normal de cara con ondas en los vértices.
+  - **La espuma:** sale de la **distancia a la costa** (transformada de distancia en dos pasadas sobre una grilla de 4 m, por vértice). Son dos cintas blancas: la pegada a la orilla, de 5 m, que sube y baja, y otra a 8,5 m que respira. Dentro de cada triángulo la distancia es lineal, así que el borde sale en zigzag por las facetas.
+- **Acantilados:** columnas de roca prismáticas (`columna_roca_a/b/c`, 10 m, en `salmar_suelo.py`), estiradas desde 3 m bajo el agua hasta el borde de arriba y anchas para tapar la cara facetada de atrás.
+- **Luz** (`Atmosphere`):
+  - **Sol:** bajo todo el día (40° al mediodía) y cálido.
+  - **Tonos:** ACES en vez de AgX (que dejaba todo lavado), con ambiente bajo, más color y contraste y brillo para los destellos.
+  - **Bruma:** crema en el horizonte.
+  - **Noche:** azul, con la luna más fuerte y el color apagado.
+  - **Desenfoque:** más marcado, de diorama.
+- **Color de las hojas y la roca:** se pisa al cargar los modelos (`VegetationView.FOLIAGE`), en oliva profundo, verde pino y gris lila. Con el sol nuevo, los tonos salvia de los `.glb` se quemaban.
+- **Sin matitas de pasto:** el suelo limpio de las referencias. Quedan flores, pasto alto, duna y brezo.
+- **Hitos nuevos** (`tools/blender/salmar_hitos.py`):
+  - **`ruina_faro`:** torre de 16 lados por hiladas, punta escalonada con almenas y un mordisco, puerta, ventanas y bloques caídos. Las caras sueltas van con su orden de vértices, porque `recalc_face_normals` daba vuelta algunas.
+  - **`naufragio`:** galeón con casco tablado, castillo de popa, mástil roto, vela rota y trinquete caído.
+  - **Restos:** `barril`, `caja` y `tabla` alrededor del casco.
+- **Verificado:**
+  - `sonda_mundo` suma los encuadres 20 y 21, como las referencias;
+  - `sonda_noche` hace las fotos 30 y 31;
+  - hay una hoja en `docs/referencias/fase0_juego/`.
+  - **Rendimiento:** 95–106 FPS a 1600×900. Sin las 176 mil matitas, el campamento subió.
+- **Pruebas:** 32.
+- **Falta para que quede igual:**
+  - la noche, más azul y con estrellas;
+  - brillos del sol en el agua;
+  - la franja de bruma en el horizonte;
+  - el galeón más entero y más arriba de la arena.
+
+### Módulo 1: la noche, el mar lejano y el galeón (2 de diciembre, mañana)
+
+Los cuatro faltantes de la pasada anterior, cada uno verificado con fotos (semilla 1234: las sondas toman la semilla con `-- semilla=N`; sin ella cada corrida es otra isla y las fotos no se comparan).
+
+- **La cámara no mostraba nunca el cielo.** Con FOV 45 e inclinación mínima de 24°, el borde de arriba quedaba 1,5° bajo el horizonte: no había dónde ver estrellas ni bruma.
+  - `PITCH_NEAR` pasó a 13°: acercándose aparece el horizonte, como en Manor Lords.
+  - Con el zoom de juego (60 o más) se sigue viendo solo la isla.
+  - `RtsCamera.sky_above_horizon(zoom)` lo fija con un test.
+- **Noche azul** (`NightGrade`, pura, con tests):
+  - **Por qué no alcanzaba con más luz:** la noche salía verde porque el pasto casi no refleja azul (0,20 sRGB ≈ 0,03 lineal), y ninguna luna lo vuelve azul.
+  - **Cómo se resolvió:** como la "noche americana" del cine, con un LUT 3D en `adjustment_color_correction`, que actúa después del tonemap:
+    - la luminancia se reparte en azul sobre un piso azul marino;
+    - se conserva un poco del color propio, para que bosque, pasto y arena se distingan;
+    - las luces fuertes y saturadas, como ventanas y fuego, siguen cálidas.
+  - **El umbral de "luz":** con un umbral bajo, la arena ocre a la luz de la luna quedaba parda. Hay un test para eso.
+  - **Los LUT:** se arman 16 de antemano, de 17³ cada uno, y la hora elige cuál usar. El Environment no tiene "fuerza" de LUT.
+  - **La luna:** más neutra y más fuerte (1,5). El azul lo pone el LUT; con la luna azul y débil, la isla de noche se veía negra.
+- **Estrellas:**
+  - Son un panorama equirectangular (`NightGrade.star_image`) en `sky_cover`: unas 2.600 repartidas parejo por la esfera, un tercio en la franja de la galaxia, con tinte azul o cálido.
+  - Se apagan solo en los últimos grados, donde está la bruma.
+  - Aparecen pasado el crepúsculo (`light_at().stars`).
+- **El mar lejano ya no es leche ni gris** (`water.gdshader`):
+  - **`SPECULAR` de 0,55 a 0,18.** Godot escala el reflejo rasante con `50·f0` y `f0 = 0,16·SPECULAR²`. Con 0,55, el mar reflejaba el cielo crema casi entero.
+  - **`fog_disabled` en el agua.** La niebla crema sobre el azul profundo daba gris violeta, porque son casi complementarios.
+  - **La bruma va en dos pasos, por el ángulo del rayo bajo el horizonte** (no por la distancia), así tiene el mismo grosor en pantalla. Primero el mar se aclara a celeste (`haze_deg` 9°) y después, pegado al horizonte, se vuelve el color del horizonte del cielo con su misma energía (`mist_deg` 2,2°). Se funde sin costura.
+  - **El cielo debajo del horizonte** es la misma bruma (antes era 35 % más oscura y hacía una franja gris).
+  - **`fog_sky_affect` de 0,5 a 0,2:** el cielo de arriba queda azul.
+- **Destellos** del sol, y de la luna de noche:
+  - Cada cara inclina su normal un poco al azar (UV.y) y se prende como emisión cuando refleja la luz hacia la cámara. El brillo es gradual y titila.
+  - `Atmosphere` pasa la dirección, el color y la fuerza de la luz que manda a esa hora.
+  - **El primer intento:** con corte seco y fuerza 3, desde arriba el mar se llenaba de triángulos blancos, como papelitos.
+- **Galeón nuevo** (`salmar_hitos.py`):
+  - **El barco:** 21 m de eslora, con:
+    - un boquete en el costado de arriba que deja ver las costillas;
+    - castillo de popa de dos pisos con ventanas y espejo inclinado (antes, desde atrás, era un cajón);
+    - castillo de proa y portas;
+    - el mayor roto con astillas, la verga y la vela rota;
+    - la mesana tronchada y el trinquete caído.
+  - **Dónde va** (`LandmarkPlanner`):
+    - casi paralelo a la orilla, solo donde el casco entero cae sobre la arena (`hull_ground`);
+    - tumbado 20–26°;
+    - la quilla enterrada 0,8 m en el punto más bajo (antes iba 0,35 m bajo el suelo del centro y casi todo el casco quedaba enterrado).
+  - **Alrededor:** tres obstáculos de navegación a lo largo de la quilla, y los restos desparramados fuera del casco.
+- **Ajustes de color:**
+  - arena mojada solo hasta 0,28 m (las playas planas se llenaban de manchas marrones);
+  - columnas un tono más oscuras;
+  - el ocre menos naranja.
+- **Verificado:**
+  - **`sonda_noche`:** fotos 30 a 34 (noche y atardecer desde el faro, el mar de noche y de día desde la orilla, destellos hacia el sol).
+  - **Hoja:** `docs/referencias/fase0_juego/hoja_2dic_noche_mar.png`.
+  - **Rendimiento:** 96–99 FPS a 1600×900, con todo.
+  - **Pruebas:** 43; 31 scripts compilan.
+
+### Módulo 1: el atardecer dorado y los pozos de mar encerrados (2 de diciembre, mañana)
+
+- **Atardecer dorado** (`Atmosphere.light_at`, con tests):
+  - **Cuándo es dorado:** la hora dorada empieza hacia las 18 (antes, a las 19). Con el corte en 0,38 duraba unos 20 s reales por día, y a las 18:36 se veía una tarde cualquiera.
+  - **Colores:** el sol, naranja (1,0 / 0,56 / 0,28); el cielo, lila arriba y durazno en el horizonte; el sol, un 30 % más fuerte, porque la luz rasante dejaba el atardecer barroso.
+  - **La noche azul (`NightGrade`)** entra recién con el sol abajo (`night` por elevación, de −0,12 a 0,02). Atada a `day`, empezaba con el sol a 15° y le pasaba azul encima al dorado. La luna y las estrellas siguen a la misma noche.
+  - **Sombras frías:** el ambiente es mitad cielo y mitad un color frío por hora (`ambient_light_sky_contribution` 0,55), lila al atardecer. Con solo el cielo durazno, las sombras salían pardas.
+- **Pozos de mar encerrados** (`IslandGenerator.fill_enclosed_sea`, con tests):
+  - **El problema:** donde el tramo de acantilado y el de playa se cruzan, el ruido de la costa dejaba a veces un pozo cavado hasta `CLIFF_BASE` sin salida al mar. El agua lo llenaba y quedaba un charco con espuma rodeado de un anillo de columnas: con la semilla 1234, 540 m² a −5,5 m; con la 42, un charco de playa.
+  - **Cómo se encuentran:** se recorre el mar desde el borde del mundo (`open_sea`). Lo que queda bajo el agua sin conectar es un pozo, y un *priority-flood* local (de la celda más baja a la más alta hasta tocar el mar) da su extensión.
+  - **Cómo se arreglan:** se **deshace lo que la costa hundió**. Cada celda vuelve a la altura que tendría si no fuera costa (`inland`, que se guarda en el bucle principal), y también las paredes hundidas alrededor (hasta 6 celdas, sin tocar el mar abierto).
+  - **Lo que no funcionó:**
+    - **Rellenar hasta el nivel de desborde:** dejaba un cráter con paredes de 10 m y una arboleda adentro. En la semilla 42, además, aplanaba toda una hondonada de 60 × 30 m.
+    - **Limitar el ruido `d` a la franja conectada al mar:** no sirve, porque el pozo sí está conectado por `d`; lo cierra un tramo de playa más alto.
+  - **El test del foso:** fija que, al subir el fondo, las paredes no queden más bajas.
+- **Alga en matas** de 2–3 sobre la línea de marea: de a una, en la isla chica de prueba quedaban pocas.
+- **Luna:** se dejó como está. Está fija a 38°, la cámara muestra hasta ~9° de cielo y las referencias no la piden.
+- **Verificado:**
+  - fotos 31 y 35 (atardecer) en `sonda_noche`;
+  - la costa (`04`) ya no cae en el anillo;
+  - hoja `docs/referencias/fase0_juego/hoja_2dic_atardecer_costa.png`.
+  - **Pruebas:** 48; 31 scripts compilan.
+  - **Rendimiento:** 85–117 FPS.
+  - **Costo del arreglo:** la isla tarda ~480 ms en generarse (antes ~330); la diferencia es el arreglo de los pozos.
+
+### Módulo 1: pradera con pasto, viento y líneas de viento (2 de diciembre, tarde)
+
+El usuario mandó tres referencias nuevas, que quedaron guardadas en `docs/referencias/fase0/`: `pradera_viento.jpg`, `lago_arroyo.jpg` y `lluvia.jpg`. Esta pasada es la primera; la comparación está en `docs/referencias/fase0_juego/comparacion_pradera.png`, hecha con `sonda_referencias.gd`, que elige el lugar sin azar.
+
+- **Matas de pasto** (`GrassView` + `grass.gdshader`, `VegetationPlanner.grass_plan`):
+  - **La mata:** un manojo de 26 hojas anchas y curvas que se abren hacia afuera, de 3 triángulos cada una; las de afuera, más bajas.
+  - **El reparto:** en manchones (una mata cada ~1,2 m² dentro, casi nada fuera), sin arena, roca, bosque ni zonas libres; ~94 mil en la isla.
+  - **El color:** cada mata lleva el de la faceta donde nace (`TerrainPalette.ground_color` con el mismo ruido que el terreno, `TerrainPalette.noises`) por `INSTANCE_CUSTOM`: oliva en el pasto, dorado en las manchas secas.
+  - **Las hojas se iluminan como el suelo plano**, con un facetado leve según miren o no al sol. Con su propia normal salían más oscuras y azuladas que el suelo, al revés que en la referencia.
+  - **Contraluz dorado en las puntas** (`sun_glow`, lo pone `Atmosphere`; de noche, 0).
+  - **Sombras de nubes y nieve**, como el terreno.
+- **Viento** (`Atmosphere.wind_at`, puro, con tests):
+  - **Cómo sopla:** brisa de 0,12 con ráfagas de 0,04 a 0,34, y la dirección gira ±25° alrededor del oeste.
+  - **Cómo llega a los shaders:** por los uniformes globales `global_wind_strength` y `global_wind_dir`.
+  - **En el pasto:** se inclina (peinado) y las ráfagas lo cruzan como una onda.
+  - **En árboles y plantas:** `foliage.gdshader`; `VegetationView` pasa sus materiales a ese shader con un viento por especie (`WIND`): el pie queda quieto y la copa se balancea.
+  - **Verificado** con `tools/sondas/diferencia.py`: dos fotos con 3 s de diferencia, y se mueve el 16,5 % de la imagen.
+- **Líneas de viento** (`WindStreaks` + `wind_streak.gdshader`):
+  - **Por qué:** el usuario prefirió trazos blancos ondulados "tenues y de vez en cuando" a las hojas en partículas, que se veían como polvo dorado sobre el mar. Las partículas se borraron.
+  - **Cómo son:** una cinta que el shader ondula y gira hacia la cámara; una franja corre por ella (aparece la punta, se dibuja, se borra la cola).
+  - **Cuántas y cuándo:** hay 6 en total; sale una cada 0,7–3,2 s según el viento; de noche casi no se ven y con el zoom de lejos no salen.
+- **Flores:** grupitos de margaritas (`daisies` en `salmar_suelo.py`: pétalos sueltos y centro amarillo, cabezas de 13 cm), blancas, amarillas y rosadas mezcladas. Antes las corolas medían 3 cm y de lejos solo se veía el cojín de hojas.
+- **Menos de lo que sobraba:** la mitad de brezo (de lejos eran bultos rosados) y pocas espigas de `pasto_alto` (se veían como palitos amarillos).
+- **Pinos oliva**, como la referencia.
+- **Rendimiento:**
+  - **El fundido por distancia (`FADE_SELF`) era el costo escondido:** dibuja cada trozo de la franja de transición como transparente. Con el pasto en dos niveles de detalle (26 hojas hasta 45 m, 9 hasta 100 m) bajaba de 103 a 61 FPS. Sin fundido el pasto cuesta ~6 FPS: 100 contra 107.
+  - **El viento en el espacio de la malla** va con la transpuesta y no con `inverse()` por vértice.
+- **Herramientas:**
+  - `hoja.py` escala las fotos al tamaño de la primera (para poner las referencias al lado);
+  - `sonda_referencias.gd` hace las fotos 40–43.
+- **Pruebas:** 53; 34 scripts compilan.
+- **Pendiente:** el lago (`lago_arroyo.jpg`) y la lluvia (`lluvia.jpg`).
+
+### Módulo 1: la tormenta (2 de diciembre, tarde)
+
+Referencia `docs/referencias/fase0/lluvia.jpg`, con la vista del jugador. La comparación está en `docs/referencias/fase0_juego/comparacion_lluvia.png` (`sonda_referencias`, fotos 44 a 46).
+
+- **El clima en `Atmosphere`:**
+  - **Las dos variables:** `rain` (0 … 1) sigue a `rain_target` en 18 s; `wetness` sigue a la lluvia, se moja en 20 s y se seca en 90.
+  - **Cómo llegan a los shaders:** por los uniformes globales nuevos `global_rain` y `global_wetness` (`project.godot`).
+  - **Cómo se prende:** `set_rain(r, instant)` y `toggle_storm()`. **F7 prende y apaga la tormenta en el juego** (`main.gd`), mientras no haya clima propio.
+  - **El viento** sopla hasta 2,6 veces más fuerte (tope 0,7): el pasto se acuesta y los árboles se doblan.
+- **La luz** (`Atmosphere.storm_mix`, puro, con tests):
+  - sin sol directo (×0,18): sombras apenas;
+  - cielo gris medio que conserva el brillo de la hora (de noche sigue oscuro);
+  - ambiente frío y parejo;
+  - color −22 %, contraste 1,03;
+  - niebla más espesa (+0,0016), que pesa a lo lejos;
+  - sin destellos ni estrellas.
+  - **El primer intento:** con +0,0045 de niebla, más ambiente y el gris claro del horizonte, todo quedaba lavado en blanco. En la referencia el suelo cercano sigue oscuro.
+- **La lluvia** (`RainView`, GPUParticles3D):
+  - 7.000 trazos de 1,5 m, dos cintas cruzadas, claros y semitransparentes;
+  - alineados con la caída (inclinados por el viento);
+  - en una caja sobre el pivote de la cámara que crece con el zoom;
+  - la cantidad sigue a `rain` (`amount_ratio`).
+- **Lo mojado:**
+  - **El terreno:** más oscuro y con brillo, y charcos en las caras planas donde el ruido es alto (casi negros, espejados).
+  - **El pasto y las hojas:** más oscuros.
+  - **Las rocas:** `VegetationView.set_wetness` (materiales estándar, que no leen uniformes globales), con la señal `wetness_changed`.
+- **Mar de tormenta** (`water.gdshader`):
+  - gris verdoso;
+  - olas 2,8 veces más altas;
+  - anillos de gotas cerca de la cámara;
+  - su propia niebla de lluvia (el agua no usa la del motor).
+  - **La espuma es un encaje que sale del ruido `foam_noise`**, ancho junto a la costa y más ralo hacia afuera. Hecha por caras daba triángulos blancos gigantes, porque mar adentro las caras miden hasta 90 m.
+- **Rendimiento:** 106 → 99 FPS con la tormenta.
+- **Pruebas:** 54; 35 scripts compilan.
+- **Falta:**
+  - un clima propio (frentes de lluvia que llegan del oeste, según el GDD);
+  - relámpagos;
+  - el sonido.
+
+### Módulo 1: lagos de agua dulce y la tormenta pulida (2 de diciembre, noche)
+
+El usuario pidió lagos "que no sean los mismos círculos feos, con formas y bonitos", con la referencia `lago_arroyo.jpg`, y pulir más la tormenta. Comparaciones: `docs/referencias/fase0_juego/comparacion_lago.png` y `comparacion_lluvia.png` (`sonda_referencias`, fotos 47 a 50).
+
+- **Lagos** (`LakePlanner`, puro, con 6 tests):
+  - **Dónde:** de uno a tres por isla, en hondonadas parejas de tierra adentro (la diferencia de altura del borde, como mucho 7 m), lejos del campamento, del faro y del mar.
+  - **La forma**, cada lago con su semilla:
+    - un borde que ondula con ruido periódico en el ángulo (bahías y puntas);
+    - estiramiento con giro;
+    - curvatura (medialuna o riñón);
+    - a veces un islote, que se levanta como montículo.
+  - **El nivel del agua** es el punto más bajo del borde exterior de la orilla, y la orilla baja en rampa suave hasta el agua (nunca por debajo). Al nivel se llegó en tres intentos:
+    1. con el cuarto más bajo del borde había que levantar bordos de varios metros, pintados de roca lila;
+    2. sin rampa, el lado alto caía a pique;
+    3. con el nivel tan bajo, el fondo quedaba bajo el mar y el plano del mar asomaba en el medio con su espuma. Ahora un lago queda a 1,5 m o más sobre el mar y su fondo nunca baja del mar.
+  - **Las capas de `TerrainData`:**
+    - `water_level`: el nivel del agua sobre cada vértice, del mar o del lago;
+    - `lake`: el lago y su orilla.
+    - `is_water`, `is_lake` y `water_level_at` las usan, y **la navegación no pisa los lagos**.
+- **El agua de los lagos** (`LakeView` + `lake.gdshader`):
+  - facetada, quieta, verde azulada, más oscura en lo hondo;
+  - un reflejo del cielo que crece con la mirada rasante;
+  - con lluvia, anillos de gotas y un gris que no llega a pálido.
+  - **El orden de los vértices** tiene que ser horario visto desde arriba, como el terreno: al revés, Godot descartaba el agua y el lago parecía suelo. Hay un test para eso.
+- **Orilla:**
+  - fondo verde pardo y anillo de barro oscuro (`TerrainPalette`, `LAKE_BED` y `MUD`);
+  - juncos con totoras, que el viento mece;
+  - nenúfares con flor, flotando solo sobre agua de lago;
+  - un muelle de tablas por lago, en la orilla de afuera que mira al campamento (`jetty_xf`). Los tres modelos salen de `salmar_suelo.py`.
+  - Ni árboles ni pasto en el agua ni en el barro.
+- **Más tormenta:**
+  - **Relámpagos** (`Atmosphere.lightning_flash`, puro): golpe y segundo parpadeo, cada 7–22 s con tormenta fuerte. Aclaran la luz ambiente y el cielo.
+  - **Nubes** que corren 3,5 veces más rápido y sombras más oscuras.
+  - **Charcos con anillos de gotas.**
+  - **Suelo mojado pardo oliva**, como la referencia, en vez de verde oscuro.
+  - **Neblina baja (`fog_height`) solo sobre el mar:** a 6 m de altura cubría los lagos y la costa como leche.
+- **Otros:**
+  - **El detector de pozos de mar encerrados** ya no cuenta como mar el fondo de un lago.
+  - **El alga** queda siempre en la línea del agua.
+- **Rendimiento:** 107 FPS sin lluvia y 101 con lluvia.
+- **Pruebas:** 62; 38 scripts compilan.
+
+### Módulo 1: pasada de pulido con todas las fotos (2 de diciembre, noche)
+
+El usuario pidió no sumar nada y pulir lo que hay. Se miraron todas las fotos de `sonda_mundo`, `sonda_noche` y `sonda_referencias`, y se corrigió lo que peor se veía. La hoja final está en `docs/referencias/fase0_juego/hoja_2dic_pulido.png`.
+
+- **El prado del campamento era un verde lima parejo.**
+  - Pasto más oliva y amarillento: `GRASS_LIGHT` 0,53/0,58/0,27 y `GRASS_OLIVE` 0,41/0,47/0,21.
+  - Saturación de día 1,07 (antes 1,12).
+- **El ocre** de frente al sol se veía naranja (0,71/0,57/0,35) y **la arena** tiraba a damasco (crema 0,90/0,83/0,66).
+- **Las columnas del acantilado** salían violeta de cerca: ahora son gris con un toque lila.
+- **El brezo** ya no es violeta saturado (de lejos eran bultos): es lila suave.
+- **El lago:**
+  - refleja el azul de arriba del cielo y menos (de costado salía celeste pálido);
+  - el barro va solo en la orilla tendida (menos de 26°): en una cara empinada quedaba una pared marrón.
+- **El pasto de noche:** las puntas ya no se aclaran (con la corrección azul parecían nieve).
+- **Los destellos del agua** solo aparecen a más de ~45–110 m de la cámara: de cerca una cara mide metros y salía un triángulo blanco enorme.
+- **El atardecer:** la exposición sube con la hora dorada (+0,12); desde arriba quedaba barroso.
+- **Pruebas:** 62; 38 scripts compilan.
+
+### Módulo 1: pulido de situaciones (2 de diciembre, noche)
+
+Se revisaron las situaciones que las sondas de siempre no cubrían: tormenta de noche, invierno, amanecer, la isla entera y atardecer con lluvia. La hoja está en `docs/referencias/fase0_juego/hoja_2dic_pulido2.png`.
+
+- **La lluvia de noche** ya no es celeste brillante, que saturaba la imagen: los trazos se apagan con la noche (`RainView`, color de día → de noche).
+- **Invierno** (uniforme global nuevo `global_snow`, lo pone `Atmosphere`):
+  - nieve blanca azulada (#E7EEF2 del GDD) y un poco menos que blanca: quemaba a blanco parejo y se perdían las facetas;
+  - las caras empinadas en pizarra mojada (#5D7C8C);
+  - nieve sobre las copas y los pisos de los pinos, y el verde de las hojas apagado (`foliage.gdshader`);
+  - el pasto tapado en la base, con las puntas asomando;
+  - el mar más oscuro, hacia el mar de invierno (#173A4D);
+  - un poco menos de exposición con nieve.
+- **Amanecer y atardecer:**
+  - para iluminar, el sol no baja de 8° (`SUN_MIN_LIGHT_ALT`): a 5° todo quedaba en la sombra de las lomas, pardo oscuro;
+  - más luz de relleno y exposición en la hora dorada;
+  - el sol dorado es amarillo y no naranja (1,0/0,67/0,38): naranja sobre el verde daba marrón. Con eso, la pradera a las 18:36 queda como la referencia.
+- **Rendimiento:** 107 FPS sin lluvia, 101 con lluvia.
+- **Pruebas:** 62; 38 scripts compilan.
+
+### Módulo 1: menos charcos y nieve en manchones (2 de diciembre, noche)
+
+El usuario: "¿por qué tantos charcos? se ve feo" y "mucha nieve en el suelo, todo se ve blanco y no es así". La hoja está en `docs/referencias/fase0_juego/hoja_2dic_charcos_nieve.png`.
+
+- **Charcos:**
+  - **Qué pasaba:** en un prado llano cubrían medio prado.
+  - **Dónde van ahora:** solo en lo muy llano (normal.y > 0,985), donde coinciden un manchón chico (ruido a 36 m) y una zona baja del ruido grande (210 m).
+  - **Cuándo:** recién con el suelo empapado (`wetness` > 0,55).
+  - **Cuántos:** pocos y chicos.
+- **Nieve:**
+  - **En manchones** que crecen con el invierno, un poco más en lo alto, con pasto a la vista entre ellos.
+  - **Por cara:** se decide en el centro de cada triángulo, que `TerrainView` pasa en UV2. Así los bordes siguen las facetas; una mancha redonda cortaba los triángulos.
+  - **El pasto** usa la misma regla, evaluada en la raíz de cada mata.
+  - **El pasto sin nieve se ve dormido** (entre oliva y pajizo): verde de primavera junto a la nieve no pegaba.
+  - **Las copas**, apenas nevadas.
+- **Pruebas:** 62.
+
+### Módulo 1: las estaciones de a poco y el clima propio (2 de diciembre, noche)
+
+El usuario: "la transición entre estaciones: que no aparezca el mapa lleno de nieve, que se note con la tormenta de nieve". La hoja del año está en `docs/referencias/fase0_juego/estaciones_ano.png`. Arriba, la pradera en primavera, verano y otoño. En el medio, la primera nevada empezando, a la mitad y el invierno ya asentado. Abajo, el bosque en flor, el bosque en otoño y el lago helado.
+
+- **El calendario** (`Seasons.look`, puro):
+  - cada rasgo sube y baja en rampas de días: la flor (mitad de la primavera), el pasto fresco, lo seco (fin de verano y otoño), el otoño de las hojas y el invierno;
+  - el último día del invierno se deshiela: el día 1 de primavera ya está verde;
+  - llega a los shaders por dos uniformes globales nuevos, `global_season` (vec4) y `global_bloom`.
+- **El clima de cada día** (`WeatherPlanner`, puro y determinista por semilla):
+  - probabilidad de que llegue un frente: 35 % en primavera, 22 % en verano, 45 % en otoño y 50 % en invierno;
+  - cada frente tiene hora, duración (2,5 a 6,5 h) y fuerza, y entra y sale en una hora;
+  - en invierno lo que cae es nieve;
+  - el primer día del juego está despejado;
+  - **el primer día del invierno nieva siempre**, de día y durante 5,5 a 7 h: el invierno entra con su tormenta.
+  - `Atmosphere` sigue al frente del día. F7 fuerza una tormenta, o la corta, y otro F7 vuelve al clima automático.
+- **La nieve se junta mientras cae** (`WeatherPlanner.snow_step`):
+  - 4 horas de nevada fuerte cubren el suelo; se derrite en 7 h cuando el invierno se va, y más rápido con lluvia;
+  - `Atmosphere` la sigue cuadro a cuadro con las horas de juego que pasaron;
+  - si el reloj salta (cargar una partida, las sondas), `snow_at` repasa el invierno en pasos de 15 minutos;
+  - en tiempo real (×5) la primera nevada cubre en unos 20 s, que a ×1 son unos 100 s.
+- **En el suelo** (`season.gdshaderinc`, compartido por el terreno y el pasto):
+  - mientras nieva, primero todo se blanquea apenas (`snow_dust`); sin eso aparecían triángulos blancos sueltos sobre el verde;
+  - después la nieve se junta en manchones por cara, con dos tamaños de ruido: con uno solo grande quedaba media isla blanca y media pelada, partidas por una raya;
+  - con nieve plena cubre alrededor de la mitad.
+- **La nevada** (`SnowView`):
+  - 6000 copos hexagonales de 15 cm, con el borde que se desvanece; el rombo de 22 cm parecía papel picado;
+  - bajan despacio, con turbulencia y de costado con el viento;
+  - la nevada tapa el sol algo menos que la lluvia (0,8) y blanquea la distancia.
+- **El pasto según la estación:**
+  - verde fresco en primavera (#7FBF6A), trigo a fin de verano (#C9B458), paja en otoño y dormido en invierno;
+  - cada color es un tinte multiplicado por el brillo propio, así no se pierden las facetas;
+  - el cambio llega primero a unos manchones y nunca entero a todos lados: con el campo parejo el otoño parecía un desierto;
+  - la hojarasca naranja va en el suelo del bosque: el terreno pasa cuánto es bosque en el alfa del color, porque por el color solo las caras de pasto en sombra salían naranjas.
+- **Los árboles** (`foliage.gdshader`, con `leaf`/`deciduous`/`herb`/`annual` por material desde `VegetationView`):
+  - en primavera, hojas verde claro y uno de cada cuatro robles o abedules en flor rosada;
+  - en otoño, cada árbol con su color (dorado, naranja #C8662E o rojizo) y a su tiempo;
+  - en invierno, las hojas secas y grises y la nieve sobre las copas solo después de nevar;
+  - el pino siempre verde, apagado en invierno;
+  - las hierbas se secan a paja;
+  - las flores y los nenúfares se achican en otoño, no están en invierno y vuelven en primavera.
+- **El lago helado:**
+  - se congela de a poco, desde la orilla baja hacia lo hondo;
+  - hielo celeste, más oscuro sobre lo hondo, con grietas finas (Voronoi) y nieve junta contra la orilla;
+  - sin olas ni anillos de gotas.
+- **Rendimiento:** 92–95 FPS nevando, 100–105 sin nevar.
+- **Pruebas:** 72 (10 nuevas en `test_estaciones.gd`); 42 scripts compilan. Sonda: `tools/sondas/sonda_estaciones.gd`.
+- **Pendiente visto en las fotos:** al sol de la mañana, mirando hacia el este, los destellos del mar lejano salen como triángulos blancos grandes. No es de las estaciones.
+
+### Módulo 1: pulido de las estaciones (2 de diciembre, noche)
+
+Situaciones nuevas en fotos: lluvia de otoño y de primavera, noche nevada, invierno de cerca, amanecer de invierno, el lago helado de cerca y el atardecer de otoño. La hoja está en `docs/referencias/fase0_juego/hoja_2dic_estaciones_pulido.png`.
+
+- **Hojas y pétalos que caen** (`LeafView`):
+  - en otoño, hojas doradas, naranjas y rojizas; en primavera, pétalos rosados, y solo de los árboles en flor;
+  - salen del borde de abajo de las copas cercanas a la cámara, cinco puntos por copa (de uno solo salían en racimo), y el viento las lleva;
+  - con lluvia o nieve no se vuelan;
+  - el azar de cada planta lo calcula la CPU (`VegetationView.plant_hash`) y viaja en el dato por instancia del MultiMesh. Así un árbol rosado suelta pétalos y uno verde no. Antes el shader lo sacaba con sin() de números grandes, que da distinto en cada GPU;
+  - **son `CPUParticles3D`:** un `GPUParticles3D` costaba ~0,5 ms fijos por sí solo, aun oculto o con 100 partículas (88 → 84 FPS frente al bosque). Con 400 hojas en la CPU no se nota (88 → 89);
+  - el color de la partícula llega lineal al shader: en sRGB salían casi blancas.
+- **Nieve sobre lo quieto:**
+  - rocas, columnas del acantilado, troncos caídos y el muelle pasan al shader de la vegetación, quietos, y juntan nieve arriba (`snow_hold` 0,9);
+  - el pino la junta también en sus pisos inclinados, pero en algunas caras sí y en otras no: cada cara tiene su azar por la normal. Entero blanco parecía de yeso;
+  - las rocas se mojan con el mismo shader: se fue el camino viejo de `set_wetness` con materiales estándar.
+- **De noche la nieve se apaga un 30 %** (uniforme global nuevo `global_night`): con la luna era lo más brillante de la imagen, celeste eléctrico.
+- **Los destellos del mar:** la cara encendida brilla en chispas chicas (un rombo por celda de 2,4 m) y ya no entera. Con el sol bajo se ve un camino de chispas y no triángulos blancos grandes. Muy lejos vuelve a brillar la cara entera, porque la celda ya mide menos que un píxel.
+- **Rendimiento:** 94–101 FPS en las tres vistas fijas; frente al bosque en otoño, 88–89 con hojas.
+- **Pruebas:** 74 (2 nuevas, de las hojas y los pétalos); 44 scripts compilan.
+
+### Módulo 1: los climas del GDD, el sol de cada estación y la luna (2 de diciembre, noche)
+
+El GDD nombra los climas: niebla matinal, lluvia, tormenta eléctrica, sequía, helada, nevada, vendaval y marea viva (luna llena). También dice que "la posición del sol depende de la estación". La hoja está en `docs/referencias/fase0_juego/hoja_2dic_clima.png`: niebla en la pradera y en el lago, helada, rayo, y el sol de verano contra el de invierno.
+
+- **Tipos de frente** (`WeatherPlanner.front` ahora trae `kind`; `weather_at` devuelve `precip`, `gale` y `electric`):
+  - **lluvia** (en invierno, nevada);
+  - **tormenta** eléctrica: lluvia con rayos. Es la mitad de los frentes de verano; en invierno no hay;
+  - **vendaval**: viento fuerte sin lluvia. Es el 35 % de los frentes de otoño. El viento sube hasta 0,75, las nubes corren y las líneas de viento salen más seguido.
+  - Solo la tormenta eléctrica trae relámpagos (antes los traía toda lluvia fuerte). F7 sigue forzando una tormenta, con rayos.
+- **Niebla matinal** (`mist_at`):
+  - de madrugada, en lo bajo (niebla de altura hasta 5 m) y bruma de lejos, blanca y apenas teñida por la hora;
+  - se levanta con el sol y se va a las 9:30;
+  - más seguido en otoño (55 %), nunca los días que amanecen lloviendo;
+  - **el primer día del juego siempre**: la isla aparece entre la neblina y se despeja en el primer medio minuto;
+  - con 0,12 de densidad hasta 7 m el lago quedaba tapado, opaco como barro.
+- **Helada** (`frost_at`):
+  - las mañanas despejadas de la segunda mitad del otoño y del invierno;
+  - escarcha blanca azulada en las puntas del pasto y apenas en el suelo plano (el bosque abriga);
+  - se deshiela a las 10 y no aparece si llovió de noche;
+  - uniforme global nuevo `global_frost`.
+- **Rayos visibles** (`LightningView`):
+  - una línea quebrada con dos a cuatro ramas, de la nube al suelo, delante de la cámara a 50–130 m;
+  - dura lo que el destello (un golpe y un segundo parpadeo);
+  - cada tramo es una cinta de frente a la cámara, aditiva y sin niebla;
+  - el zigzag combina un desvío que se suma y un quiebre propio de cada tramo: con solo el desvío, de lejos se veía una barra recta, como un láser;
+  - `Atmosphere` avisa con la señal `bolt_struck`.
+- **El sol según la estación** (`Atmosphere.sun_max_alt`): sube a 48° a mitad del verano y a 32° a mitad del invierno. El invierno tiene sombras largas y azules.
+- **La luna con fases** (`moon_phase`, `moon_light`):
+  - un ciclo de 8 días y el juego empieza con luna llena;
+  - con luna nueva la noche ilumina el 60 %, para que se siga leyendo;
+  - el camino de chispas de la luna en el mar también sigue la fase;
+  - el GDD ata la marea viva a la luna llena (fase 1).
+- **Rendimiento:** 95–104 FPS en las tres vistas fijas.
+- **Pruebas:** 81 (7 nuevas); 45 scripts compilan.
+- **No hecho de la lista del GDD:** la sequía y el cielo físico con nubes visibles. La cámara mira casi siempre hacia abajo y el cielo apenas se ve.
+
+### Módulo 1: el código ordenado, el panel de pruebas y la sequía (2 de diciembre, noche)
+
+El usuario pidió dejar el módulo 1 bien hecho antes de pasar a los aldeanos: revisar que el código sea entendible y escalable, hacer las mejoras propuestas y borrar el código muerto.
+
+- **El clima, separado del cielo:**
+  - `WeatherState` (RefCounted, puro, con tests) tiene todo el estado del clima: lluvia, lo mojado, la nieve que cae y la del suelo, la niebla, la helada, el vendaval, la sequía, los rayos y el viento;
+  - se puede forzar un clima (`force`, `settle`) y avisa por señales;
+  - el nodo `Weather` lo avanza cada cuadro, lo registra en **`Game.weather`** (de ahí lo va a leer el juego: necesidades, tareas), pasa sus avisos a **`Events.weather_changed`** y **`Events.lightning_struck`** y publica los uniformes globales;
+  - `Atmosphere` quedó solo con la luz, el cielo y la niebla: bajó de 437 a 298 líneas;
+  - `WeatherFx` junta la lluvia, la nevada, las hojas, los rayos y las líneas de viento: `main.gd` arma un solo nodo.
+  - Al separarlo apareció un error: la nevada pisaba la bruma lejana de la niebla matinal.
+- **Código muerto borrado:** la señal `wetness_changed` y `set_wetness` con los materiales de roca (ahora las rocas usan el shader de la vegetación), `_snow_target`, `VegetationPlanner.SIZES` y `TerrainData.point`.
+- **Documentado:** en `docs/ARQUITECTURA.md`, "El clima": las tres capas y la tabla de los 10 uniformes globales (qué es cada uno, quién lo escribe y quién lo lee).
+- **Panel de pruebas (F8, `DebugPanel`):**
+  - día con atajos a cada estación, hora y velocidad;
+  - los 9 climas forzables más el automático, y "Rayo ahora";
+  - los números del clima en vivo y los últimos cambios.
+  - Pasa por las mismas vías que el juego (Clock, `Weather.force_now`, Events).
+- **Sequía** (`WeatherPlanner.drought_at`, uniforme `global_drought`): en verano, después de 2 días sin lluvia, el pasto se agosta y a los 6 días queda paja ocre; la primera lluvia la corta. El GDD la nombra, y en los veranos secos un rayo podrá encender un incendio.
+- **Fotos de referencia que avisan solas:**
+  - `tools/sondas/regresion.sh` corre la sonda de estaciones y compara sus 14 fotos con la base de `tools/sondas/base/` (400 × 225) con `regresion.py` (Blender);
+  - avisa REVISAR si cambió más del 6 % y deja la imagen de la diferencia;
+  - `regresion.sh guardar` rehace la base después de un cambio buscado;
+  - la primera corrida dio 0 para revisar (las nevadas cambian ~1 % por los copos).
+- **Rendimiento:** 99–105 FPS en las tres vistas fijas.
+- **Pruebas:** nuevas en `test_clima_estado.gd`, de la sequía y del panel.
+
+### Módulo 1: la navegación sin avisos (2 de diciembre, noche)
+
+Antes de los aldeanos, la malla de navegación tiene que estar limpia. Cada horneado dejaba 42 avisos de precisión y 4 de aristas, y uno de los 11 caminos de la sonda no llegaba.
+
+- **Agente en la grilla:** radio 0,5 m y alto 1,75 m, múltiplos exactos de la celda (0,5 × 0,25). Con 0,4 y 1,7 Godot igual los redondeaba hacia arriba y avisaba 42 veces ("agent_radius is ceiled to cell_size").
+- **Las aristas que chocaban** ("More than 2 edges tried to occupy the same map rasterization space"). El servidor junta las aristas de polígonos vecinos por su lugar; donde caen más de dos, las deja sin conectar. Se midieron con una sonda que rasteriza las aristas igual que el servidor. Había tres causas:
+  - **la celda de juntar era de 0,5 m:** dos aristas distintas caían en la misma (151 lugares). Ahora `navigation/3d/merge_rasterizer_cell_scale = 0.01` da 5 mm;
+  - **`edge_max_error` 1,3:** al simplificar, los contornos de regiones vecinas se cruzaban y quedaban triángulos encimados. Ahora es 1,0, lo que pide Godot para teselas;
+  - **el detalle de alturas cada 3 m** dejaba triángulos torcidos en las laderas. Ahora va cada 6 m (`detail_sample_distance` 12 celdas): un 12 % menos de polígonos (33.003 → 29.190 en la semilla 1234).
+- **Lo que no se probó del todo:** igual quedaban 0 a 2 lugares según la semilla, en la costa. Particionar por capas (`SAMPLE_PARTITION_LAYERS`) lo empeoró: de 5 a 11 lugares, y se descartó.
+- **La limpieza (`NavBuilder.drop_overlaps`):** al terminar cada tesela se buscan las aristas con más de dos polígonos. De cada lado se queda el de más área; los demás (astillas de centímetros) se van. Es pura y con tests: `overlapping_polygons`, con el caso real de la semilla 99.
+  - El log del mundo dice cuántos sacó. En la semilla 99 fueron 2; en la 1234 y la 7, ninguno.
+- **El faro de la sonda:** el camino terminaba a 5,4 m porque el faro es la ruina, un obstáculo de 6 m. La sonda ahora camina hasta el borde (`map_get_closest_point`) y además cuenta lo que queda encimado.
+- **Resultado:** semillas 1234, 7 y 99 sin un solo aviso de navegación. **11 de 11 caminos buenos** en las tres (proporción 1,03–1,14, ningún punto mojado). Horneado: 1,34 s en hilos (antes 1,2 s; la limpieza suma ~0,1 s en el hilo principal, repartidos en las 42 teselas).
+- **Para el módulo 7:** quien camine toma la altura del terreno, no la de la malla (con el detalle cada 6 m puede apartarse unos centímetros).
+- **Pruebas:** 3 nuevas en `test_navegacion.gd` (95 en total). La regresión de fotos dio 0 de 14 para revisar.
+
+### Módulo 1: el suelo, la fertilidad y el agua de pozo (2 de diciembre, noche)
+
+Comparado con Manor Lords y Farthest Frontier, lo que le faltaba a esta fase era el suelo. Los dos tienen la fertilidad como un mapa del terreno: Farthest Frontier la muestra con la tecla F, para cultivos, frutales y pastoreo. Y los dos marcan dónde cavar un pozo (en Farthest Frontier, con la tecla I). Lo demás que tienen (yacimientos, fauna, sonido) es de otras fases.
+
+- **`SoilPlanner`** (puro, con tests) arma tres capas al final de la isla:
+  - **sal:** plena junto al mar y nada a 65 m. Es la de la historia: la sal que hundió el reino quema la costa. Un pozo con sal da agua salobre;
+  - **agua de abajo:** alta en lo bajo, en las hondonadas y alrededor de los lagos; poca en lomas, cumbres y roca;
+  - **fertilidad:** lo llano, bajo y húmedo es lo mejor (las vegas que bajan de las lomas); ladera, cumbre, roca y sal la bajan. Tiene manchones, para que no sea una regla que se lee de un vistazo.
+  - Se calcula cada 4 m y se agranda a la grilla del terreno. Cuesta 0,23 s al armar la isla.
+- **Cómo queda en la semilla 1234:**
+  - el campamento cae en "Tierra buena (63 %) · agua cerca (56 %) · dulce";
+  - el cerro del faro, en "Tierra pobre (17 %) · sin agua de pozo";
+  - cerca de un tercio de la tierra es buena (31 %) y otro tercio pobre (34 %: la costa salada, que es un cuarto de la isla, las lomas y el faro); hay agua de pozo en buena parte del centro. En las semillas 7 y 99 sale parecido (buena 38 % y 29 %).
+  - En las semillas 1234, 7 y 99 hay tierra buena y un pozo de agua dulce a menos de 200 m del campamento; una prueba lo exige.
+- **Verlas (`SoilView`):** el panel F8 tiene una fila "Suelo" con Nada, Fertilidad y Agua de pozo. La capa pinta el terreno, por cara (facetada como el resto) y también el pasto. El agua salobre sale violeta. El panel dice además cómo es el suelo en el centro de la pantalla. Va por tres uniformes globales nuevos (ver `docs/ARQUITECTURA.md`, "El suelo").
+- **Sin costo:** 120 FPS con la capa y sin ella. Con la capa apagada el juego se ve igual que antes: la regresión dio 0 de 14 para revisar, y las diferencias de 1–3 % son copos y sombras de nubes, porque la isla tarda 0,3 s más en armarse.
+- **Lo que no es de esta fase:** que el cultivo gaste la tierra, la rotación y los pozos que se contaminan son del juego (economía, higiene). Las teclas de las capas, de la interfaz. La tecla F queda para el mapa de inundación del GDD.
+- **Pruebas:** `test_suelo.gd` (11; 106 en total). Sonda `sonda_suelo.gd`: la isla desde arriba con cada capa, el campamento con cada capa y sin ninguna, y los FPS.
+
+### Módulo 1: guardar y cargar, desde la base (2 de diciembre, noche)
+
+Lo prometido el día del reinicio ("Base: reloj, eventos, guardado mínimo y pruebas") se había caído de la lista de `ARQUITECTURA.md`. Ahora está hecho entero, pensando en cada error que la auditoría encontró en el juego viejo.
+
+- **El formato (`SaveGame`, puro):**
+  - JSON legible con versión, un resumen para la lista de partidas ("Día 23 · Invierno (año 1) · 15:15 · semilla 1234") y una sección por sistema;
+  - migraciones de a una versión por vez; una partida de un juego más nuevo no se carga;
+  - cada lectura con tipo y valor por defecto: una sección vieja, incompleta o tocada a mano no rompe nada;
+  - el estado del azar (64 bits) va como texto, porque JSON perdería los últimos dígitos.
+- **El mundo no se guarda:** se guardan la semilla, la versión del generador (`IslandGenerator.VERSION`) y dos huellas, de la isla y de la vegetación. Si al cargar la isla sale distinta, avisa.
+- **Los archivos (`SaveStore`):**
+  - escribe a un temporal, lo relee, deja la partida anterior como `.bak` y recién ahí la reemplaza;
+  - si la principal está dañada, carga el respaldo y avisa;
+  - nombres de ranura seguros;
+  - **carpetas separadas solas:** lo que corre con `-s` (sondas y pruebas) guarda en `user://salmar/sondas/`. Una sonda no puede pisar una partida tuya aunque se olvide, como pasó con el `slot_4` el 1 de diciembre. Las partidas del juego viejo (`user://saves/`) no se tocan.
+- **Un solo camino de carga (`SaveFlow` + `main.gd`):** cargar recarga la escena, que se arma con la semilla guardada; ya armado todo, cada sistema toma lo suyo. Nada se carga en caliente ni con temporizadores: eso era lo que en el juego viejo cargaba antes de que el mundo existiera.
+- **Lo que se guarda hoy:**
+  - el reloj: día, hora y velocidad;
+  - el clima: lo forzado, la lluvia, lo mojado, la nieve del suelo y la que cae, la niebla, la helada, el vendaval, la sequía, las ráfagas, la espera del próximo rayo y su azar;
+  - la cámara.
+  - El clima guarda además la hora de juego, para que el primer paso después de cargar no recalcule la nieve desde cero: es el mismo tipo de error que dejaba a los dormidos invisibles.
+- **Teclas y autoguardado:** F5 guarda, F9 carga; el panel F8 tiene "Guardar" y "Cargar", y muestra el último aviso. El autoguardado va a su propia ranura, al empezar cada día, solo con el mundo listo y el reloj andando.
+- **La regla para lo que viene** (`docs/ARQUITECTURA.md`, regla 10 y "Guardar y cargar"): cada sistema con estado nace con `save_state` / `load_state`, su prueba de ida y vuelta y su línea en la sonda. El aldeano va a nacer sabiendo guardarse.
+- **Pruebas:** `test_guardado.gd`, 16 pruebas (122 en total):
+  - el formato de ida y vuelta, partidas rotas, de otro juego o más nuevas, y migraciones en orden;
+  - lecturas con valor por defecto, las huellas;
+  - archivos, respaldo con la principal cortada a la mitad, nombres peligrosos y la lista de partidas;
+  - las carpetas separadas, el reloj, el autoguardado;
+  - y el clima: vuelve igual, el paso siguiente no lo recalcula y los rayos siguen el mismo azar.
+- **Sonda `sonda_guardado.gd`, en el juego de verdad (17 comprobaciones, todas bien):**
+  - guarda un día de invierno con nevada forzada, nieve en el suelo y la cámara en el faro; prueba F5;
+  - carga recargando la escena y compara valor por valor: semilla, día, hora, pausa, clima, nieve, cámara;
+  - la foto de antes y la de después difieren 0,07 de 255;
+  - daña la partida a propósito y comprueba que carga el respaldo y avisa;
+  - comprueba que la carpeta de partidas del jugador no se tocó.
+
+### Módulo 1: la regla del tiempo y el agente de prueba (2 de diciembre, noche)
+
+Lo que dejaron las partidas emuladas y la auditoría sobre la velocidad del juego, convertido en regla, con código que la cumple y una prueba en el juego. De paso quedó hecho el "agente de prueba" que pedía el módulo 6 y nunca se había hecho.
+
+- **Primero, medir. El juego viejo se equivocaba:** creía que a ×8 corrían 480 pasos de física por segundo. En Godot 4.7.2 son 60 a cualquier velocidad; lo que crece es cada paso (0,083 s de juego a ×5). Lo que cuesta acelerar es que pasan más cosas por segundo real. Y la física con pasos grandes pierde precisión.
+- **La regla** (`docs/ARQUITECTURA.md`, regla 11 y "El tiempo"):
+  - un solo tiempo de juego (el `delta` de `_process`);
+  - la gente y los animales sin física;
+  - mover gastando distancia;
+  - partir los cuadros largos;
+  - lo lejano piensa menos, pero con todo el tiempo juntado;
+  - lo que pasa más seguido a ×5 va con presupuesto de tiempo por cuadro;
+  - un bucle por tipo de entidad y MultiMesh.
+- **Las piezas, puras y con tests:**
+  - `SimStep.split` (pasos de hasta 0,25 s que suman exacto) y `SimStep.Lod` (piensa cada N cuadros, repartidos, sin perder tiempo);
+  - `PathWalk` (caminar gastando distancia);
+  - `PathQueue` (caminos con presupuesto de 2 ms por cuadro, en orden, sin duplicar pedidos).
+- **Un error que encontró la sonda:** caminando a 600 m del origen, sumar un pedacito por cuadro acumulaba redondeo (los Vector3 son de 32 bits). 2.400 cuadros a ×1 terminaban 3 cm lejos de 460 cuadros a ×5. Ahora la posición se calcula desde la esquina del tramo y los metros andados en él: 0,0000 m de diferencia.
+- **Otro que encontró la sonda:** cada camino cuesta 1,7–3,3 ms en la malla de la isla. Con un presupuesto de doce caminos por cuadro, el arranque de 100 hacía cuadros de 21 ms. Ahora el presupuesto es de tiempo.
+- **El agente de prueba (`NavWalkers`):** 100 caminantes sin física, en un bucle, dibujados con un MultiMesh. Es la base del aldeano.
+- **Sonda `sonda_tiempo.gd`, con 100 caminantes:**
+  - **mismo resultado:** 20 s de juego a ×1 (2.816 cuadros), a ×5 (559) y a ×5 pensando cada 4 terminan en el mismo lugar (0,0000 m);
+  - **costo:** 144 FPS con ellos y 154 sin ellos; el bucle, 0,9 ms por cuadro; el peor cuadro, 4,8 ms; a ×5, 57 llegadas y 7 caminos por segundo sin trabar nada;
+  - nadie pisó el agua en 230.000 muestras, y siguen 60 pasos de física por segundo real a ×1 y a ×5.
+- **Para el módulo 7:** el costo grande son los caminos (hasta 3,3 ms cada uno). Con 300 aldeanos a ×5 conviene acortarlos o reusarlos; el presupuesto ya evita los tirones.
+- **Pruebas:** `test_tiempo.gd`, 8 (130 en total).
+
+### Módulo 7, paso 7.1: los ocho náufragos (2 de diciembre, noche)
+
+Primer paso de la hoja de ruta de la gente (`docs/ALDEANOS.md`, aprobada hoy con las decisiones A, B y C: trabajo por persona, un año de juego son 5 años de vida, los cupos se llenan solos).
+- **La persona es datos (`Person`), no un nodo:** identidad, edad, rasgos, contextura, posición, el plan con el paso en que va y el porqué de su última decisión. Ya tiene su lugar lo que llega después (necesidades, puesto, recuerdos, vínculos), así la forma de los datos no cambia.
+- **El registro (`People`):** ids estables que nunca se reusan; se guarda en la sección `gente`.
+- **Los ocho del naufragio:** Ilda Corvo (61, cartógrafa), Teodric Vane (46, contramaestre) y Nerea (9), más cinco que salen de la semilla con los nombres valdoreses del juego viejo y dos rasgos cada uno. Los rasgos son diez, con su forma masculina y femenina; lo que hacen entra en el paso 8.
+- **Decide y hace (`Decider` y `Plan`, puros):** puntúa sus opciones y guarda el porqué. Hoy hay dos opciones (pasear de día, el campamento de noche; los sociables también un rato de día), hasta que lleguen las necesidades. El plan es una lista de pasos que se guarda a mitad de camino.
+- **Un bucle (`PeopleSim`), con la regla del tiempo:** caminos con presupuesto, caminar gastando distancia, y lo lejano piensa cada 8 cuadros con todo el tiempo juntado. Cambiar el plan de alguien desde afuera pasa por `interrupt`, que limpia lo que estaba haciendo.
+- **El dibujo (`PeopleView`), mínimo hasta el paso 7.2:** el modelo de bloques de su edad y sexo (chico, adulto o anciano), caminando o quieto con el paso acompasado a la velocidad, y su nombre con oficio y rasgos arriba cuando la cámara está cerca.
+- **Tres errores que encontraron las sondas, arreglados:**
+  - **Un camino viejo pegado a un plan nuevo:** al cambiar el plan, seguía andando el camino anterior, y un camino que llegaba tarde de la fila podía quedar pegado al plan nuevo. Ahora cada camino queda atado al plan y al paso que lo pidió (`_key`), y lo viejo se descarta.
+  - **El mundo "listo" sin malla en el mapa:** Godot arma el mapa y las regiones en hilos aparte, y su primera iteración trae las regiones vacías. Los primeros 8 caminos volvían vacíos y nadie se movía. Ahora `world_ready` sale cuando el campamento tiene malla en el mapa (cuadro ~55 contra ~3). Las sondas viejas lo tapaban esperando 1,5 s.
+  - **La sonda de guardado buscaba un texto que ya no existía** en el aviso del respaldo.
+- **El jugador emulado (`tools/sondas/partida_emulada.gd`), mínimo:**
+  - juega sin ventana a ×30 y anota cada día en `/tmp/salmar_sondas/reinicio/partida/registro.md`;
+  - vigila: nadie en el agua, nadie más de 5 s sin nada que hacer, nadie fuera de la isla, todos los caminos llegan, autoguardado cada día;
+  - 3 días en 34 s reales, sin fallas.
+  - Cada paso le va a sumar lo que haría una persona.
+- **Comprobado:**
+  - `sonda_gente.gd`: los 8 con nombres sin repetir; todos se mueven y tienen algo que hacer; de noche, los 8 en el campamento; nadie en el agua en 23.000 muestras; 21 de 21 caminos llegan; 102 FPS; el bucle, 0,15 ms por cuadro.
+  - `sonda_guardado.gd`: las 8 personas vuelven a 0,000 m de donde estaban y en el mismo paso de su plan.
+  - Las sondas del tiempo y de las estaciones siguen bien.
+- **Pruebas:** `test_gente.gd`, 12, entre ellas que lejos de la cámara terminan en el mismo lugar (1 cm) y que un camino viejo no se usa. Son 142 en total.
+
+### Módulo 7, paso 7.2: la gente por distancia, y "caminan y retroceden" (2 de diciembre, noche)
+
+- **Cómo se dibujan:**
+  - **Cerca:** los 24 más cercanos a la cámara (a menos de 38 m) con esqueleto de verdad. Es lo que después lleva los pies sobre el terreno y las capas de cansancio y frío.
+  - **Lejos:** un MultiMesh por modelo (chico, adulto o anciano, por sexo).
+  - **Mismo tiempo de animación por persona en las dos capas:** al pasar de una a otra no salta la pose.
+- **La textura de huesos (`BoneBake`), en vez de VAT:**
+  - Los modelos de bloques tienen cada vértice pegado al 100 % a UN hueso, así que no hace falta guardar cada vértice en cada cuadro: alcanza con la matriz de cada hueso. Se hornea al cargar (0,9 ms por modelo).
+  - Las 8 superficies van fundidas en una, con el color de su material en el vértice.
+  - El shader (`people_far.gdshader`) mueve cada vértice con su hueso y tiñe pelo, piel y ropa por persona.
+  - **Medido** con el juego en pausa, todos de cerca y todos de lejos: la misma foto (0,2 a 0,4 de 255 de diferencia; solo cambian los nombres, que van cerca).
+- **Cada uno con su aspecto:** pelo (seis colores y canoso de grande), tono de piel y color de ropa de época. Es fijo desde que llega, se guarda y es igual de cerca que de lejos.
+- **300 personas, medido una corrida detrás de otra:**
+  - con capas, 101/103/107 FPS (cerca, media, lejos);
+  - con esqueleto para todos, 90/82/71;
+  - llamadas de dibujo, ~800 contra 2.200–4.900; CPU del dibujo, 0,4 ms contra 1,3–2,5.
+  - Los números cambian entre corridas según lo que haga la máquina: una vez los esqueletos dieron 145. Esta Mac (Metal) no informa el tiempo de GPU.
+  - Pendiente para Steam Deck: el MultiMesh no se recorta por persona, así que dibuja el doble de triángulos (sombras incluidas). Si hace falta, se parte por zonas.
+- **Lo que vio el usuario: "caminan todo laggeados, caminan y se regresan".** Tres causas:
+  1. **La animación de caminar traía el avance de la cadera** (Mixamo, *root motion*): 1,52 m por ciclo de 0,79 s. El cuerpo dibujado se adelantaba hasta 1,37 m de la persona y en cada paso volvía de golpe. `BoneBake.in_place` lo saca de la animación y deja el balanceo; ese avance da además la velocidad real del modelo (1,69 m/s a su escala, no los 1,56 estimados), así que el paso acompaña sin patinar. **Mis mediciones no lo vieron porque miraban la posición de la persona y no la del cuerpo dibujado:** lo encontraron las capturas cuadro por cuadro que sugirió el usuario (`sonda_cuadros.gd`). Ahora la cadera queda a 0,02 m.
+  2. **Lejos de la cámara caminaban a tirones:** pensaban Y caminaban cada 8 cuadros (3,2 % de cuadros quietos y un salto). Ahora caminar avanza en todos los cuadros y solo pensar va cada 8; sigue terminando igual que de cerca.
+  3. **El paseo iba y volvía:** cada paseo elegía un punto al azar alrededor del campamento, y entre el 21 % y el 83 % volvían por donde habían venido. Ahora sigue para adelante (±70°, nunca más de 115°) y cerca del borde dobla de a poco hacia el campamento (`Decider.stroll_target`). Medido: 0 de 40 vuelven.
+- **Sondas nuevas:**
+  - `sonda_multitud.gd`: 300 personas, FPS y tiempos de cada forma de dibujar;
+  - `sonda_capas.gd`: cerca contra lejos, la misma foto;
+  - `sonda_paso.gd`: tirones, saltos, cuerpo de espaldas y vueltas, más el dibujo de los recorridos desde arriba;
+  - `sonda_cuadros.gd`: cuadro por cuadro, siguiendo a uno de costado.
+- **Pruebas:** `test_dibujo_gente.gd` (7) y 2 nuevas en `test_gente.gd`; 151 en total.
+
+### Módulo 7, pulido de la base (2 de diciembre, noche)
+
+El usuario preguntó si los aldeanos estaban terminados. Revisado midiendo, no lo estaban. Pidió arreglarlo todo, una IA sólida, la barrita de vida al recibir daño como en Farthest Frontier y sacar los nombres de arriba.
+- **Los pies, en el suelo que se ve:**
+  - El terreno se dibuja facetado (triángulos de 6,4 m, vértices corridos y relieve fino), pero todo se apoyaba en la grilla lisa de 2 m. Medido contra las facetas: 15 cm de media, un tercio flotando y un tercio hundidos, hasta 5,5 m en los acantilados. Y no solo la gente: árboles, rocas, pasto, el muelle, la ruina del faro y el naufragio.
+  - **Una primera medición dio "perfecto" y estaba mal:** el rayo chocaba contra la colisión, que era la grilla lisa.
+  - Ahora `TerrainFacets` (puro, con tests) es la única verdad del suelo: de ella salen el dibujo, la colisión (los mismos triángulos) y `ground_height` / `ground_normal`, que usa todo lo que se apoya. Es la regla 12 de `ARQUITECTURA.md`.
+  - Medido con un rayo contra la colisión nueva: 0,000 m. La regresión cambió 9 de 14 fotos porque la cámara también apoya en el suelo que se ve (todo el encuadre se corrió unos centímetros); revisadas y guardadas como base nueva.
+- **Caminos 18 veces más baratos:**
+  - Godot recorre la malla entera (29.000 polígonos) para ubicar inicio y destino; yo encima pedía antes el punto más cercano (otra vuelta entera).
+  - `NavBuilder.find_path` consulta solo las teselas entre los dos (el mismo camino, 25 veces más rápido) y, si no llega, la malla entera.
+  - Con 300 a ×5: 0,10 ms por camino (antes 1,77), la fila espera como mucho 7 cuadros (antes 140, unos 6 s de juego parados) y la simulación bajó de 2,7 a 1,2 ms por cuadro.
+- **Cada uno a su paso:** adulto 1,5 m/s, chico 1,3, anciano con bastón 1,1. El paso de la animación acompaña la velocidad de cada uno.
+- **La vida, como en Farthest Frontier:**
+  - `Person.health` (0–100), que se guarda.
+  - `PeopleSim.hurt` / `die`: quien muere sale del registro, del bucle y del dibujo, avisa por `Events.person_died` (para la Crónica y el funeral, paso 11.5) y su id no se reusa.
+  - La vida vuelve sola, despacio (4 por hora de juego), hasta que el paso 8 la ate a comer, abrigarse y la curandera.
+  - **Barritas** (`HealthBars`, un MultiMesh mirando a la cámara): verde, amarilla y roja; por defecto solo sobre los heridos (el "normal" de Farthest Frontier, que cambia con F3), y F3 pasa a todos y a ninguna.
+  - El panel F8 tiene "Herir a uno" y "Herir a todos" para probarlas.
+- **Sin nombres arriba:** el nombre, los rasgos y el porqué van en la carta del aldeano (paso 8.1).
+- **Una IA que no hace cosas raras:**
+  - si el camino a un destino no llega (agua, un lugar encerrado), elige otro; después de 3 intentos va lo más cerca que puede y queda anotado;
+  - al pasear o al quedarse en el campamento, nadie elige pararse a menos de 1,3 m de donde está o adonde va otro (`Decider.free_spot`). De noche, la menor distancia entre dos pasó de 1,41 a 1,57 m;
+  - la regla del tiempo quedó escrita con su límite: para una persona sola lejos de la cámara el resultado es exacto; entre varias, quien piensa unos cuadros después ve a los demás en otro lugar y puede decidir distinto.
+- **Comprobado:**
+  - pasan las 163 pruebas, 13 nuevas en `test_base_aldeano.gd`;
+  - las sondas de capas (0,04 de 255), paso, gente, vida (13 comprobaciones), guardado, tiempo y navegación (11 de 11) dan bien;
+  - 300 a ~100 FPS, la partida emulada sin fallas, la regresión 0 de 14.
+- **Lo que queda abierto y va en su paso:**
+  - el esquive entre personas al cruzarse (hoy se atraviesan caminando, como bastante en Farthest Frontier y Manor Lords);
+  - la animación de cargar (9.1);
+  - medir el dibujo en Steam Deck.
+
+## Módulo 8, paso 8.1: el campamento como Manor Lords y las necesidades (2–3 de diciembre)
+El usuario no quiso la fogata ni la despensa: pidió que el inicio sea como Manor Lords, que el agua salga de un pozo, que haya muchas comidas y que la barrita de vida aparezca solo cuando ataca un enemigo. Se revisaron los dos juegos (`docs/ALDEANOS.md`, 5.1).
+- **El campamento (`CampPlanner`, `CampView`; arte en `tools/blender/salmar_campamento.py`):**
+  - tres carpas a dos aguas, de lona de vela con un remiendo, mirando al centro;
+  - una pila por cada comida salvada del barco, sobre su lona: sacos de galleta, pescado salado tendido y colgado, hormas de queso, manzanas con un canasto. Se achican al comerlas y vacías desaparecen;
+  - el pozo viejo de los Fareros (piedras sueltas, una caída, techito roto, balde), en el lugar del claro con más agua subterránea DULCE (la capa del módulo 1). El `well.glb` del juego viejo es un pozo construido: queda para cuando el jugador haga pozos (9.3);
+  - todo es zona libre (sin árboles ni pasto) y obstáculo de la navegación.
+- **150 raciones (`Stocks`):** galleta 50, pescado 40, queso 30, manzanas 30. Cada comida sacia distinto; el pescado salado da sed y las manzanas tienen agua. La ración se reserva al decidir, se saca al llegar y queda en la mano hasta comerla; si se interrumpe, vuelve a la pila. Cada uno elige la que menos comió (y si empatan, la de la pila más llena): la variedad suma ánimo.
+- **Las necesidades (`Needs`):** comida, agua y descanso. Bajan con las horas (más caminando, menos durmiendo); sin comer o sin tomar se pierde vida, sin barrita; la vida vuelve solo comido y tomado, el doble durmiendo; cansado camina más lento.
+- **Lo que deciden (`Decider`):** comer, tomar agua, dormir, pasear o quedarse en el campamento, cada uno con su curva. Comer da más ganas a la hora de comer; antes de acostarse toman agua; lo urgente corta lo que no importa.
+- **Pasos nuevos:** agarrar de la pila (la animación entera, se agacha y se levanta), comer, tomar del pozo (sube el balde y toma) y dormir adentro de la carpa (no se ve). Mira la pila o el pozo mientras lo hace.
+- **La carta del aldeano (`VillagerCard`):** clic sobre alguien: nombre, edad, lo que era, rasgos, cinco barras (comida, agua, descanso, vida, ánimo), qué hace y POR QUÉ (las tres opciones con su puntaje) y lo último que comió. Un anillo marca al elegido; "Seguir" lleva la cámara con él y el teclado lo corta; Esc o un clic en el vacío la cierran. Los íconos del juego viejo no se usaron: cada uno tiene otro estilo.
+- **Lo que encontraron las sondas, una cosa por vez:**
+  1. **El pozo a 68 m** (en el bosque): con una hora de día de 20 s, ir y volver costaba 4 horas de juego y casi nadie llegaba a dormir. Ahora va a 12–32 m, en el claro.
+  2. **De noche todo dura el doble de horas** (la hora de noche es de 9 s): Teodric decidió cenar a las 19:58 y se acostó a las 02:45. Ahora se cena antes de que oscurezca, se acuestan a las 19:30, de noche solo comen o toman si los despertaría, y la hora de dormir corta los paseos. Quedó escrito en `ARQUITECTURA.md` ("El tiempo").
+  3. **El madrugador se acostaba y se levantaba en el acto** entre las 5 y las 6 (91 vueltas en una noche): dormir y despertar usaban reglas distintas. Ahora es una sola (`Decider.rested`), con un test que recorre todas las horas, rasgos y cansancios.
+  4. **Nerea fue por galleta y se paró en la lona del pescado:** el lugar de al lado la corría 1,8 m y las pilas están a 2,3. Ahora nunca más de 0,8 m de costado.
+  5. **Las necesidades en cada cuadro costaban ~1 ms con 300 personas.** Se aplican cada 0,5 s de juego con el tiempo juntado (el total es el mismo): el bucle bajó de 2,19 a 1,40 ms.
+  6. **La regresión movió árboles lejos del campamento:** los árboles salían de una sola secuencia de azar y cada zona libre corría todos los de después. Ahora cada celda tiene su azar (`VegetationPlanner.cell_seed`; regla 13). Esto re-sorteó el bosque una vez (misma densidad y especies; el azar medido parejo y sin parecido entre celdas vecinas) y la base de la regresión se guardó de nuevo.
+- **Medido:**
+  - un día a ×5: 2,1 comidas y 2,1 tragos por persona; en la carpa entre las 20 y las 21 (la noctámbula a las 23); a las 2, los 8 adentro; a las 8:30, los 8 afuera y descansados; 0 caminos sin llegar, nadie en el agua, ~91 FPS;
+  - la partida emulada de 12 días: las raciones cuadran todos los días; lo salvado se acaba el día 10 y el hambre mata el día 12 (como estaba previsto: conseguir comida es el paso 9); nadie muere de sed;
+  - avisos: al cambiar el día, si queda comida para menos de tres días y cuando se acaba;
+  - el campamento cuesta 0,4 FPS. Con 300 personas, 77–80 FPS en esta corrida; medido en la misma corrida con y sin cada parte, la diferencia con los ~100 de antes es la máquina (el editor del usuario abierto), no el 8.1.
+- **Comprobado:** 190 pruebas (27 nuevas en `test_campamento.gd` y una de vegetación); sondas `sonda_campamento.gd` (un día entero, fotos y cuadros de agarrar) y `sonda_carta.gd` (clic de verdad, seguir, cerrar); las de guardado (ahora con pilas, necesidades y lo que lleva en la mano), gente, vida y navegación dan bien; la regresión, 0 de 14 con la base nueva.
+- **Queda para después, en su paso:** conseguir más comida (recolectar, cazar, pescar: 9.x), que se pudra con la lluvia (10), el calor con el clima (8.2) y comer sentado (hace falta algo donde sentarse).
+
+## El jugador manda, y el paso 9.1: Cosechar (3 de diciembre, de madrugada)
+El usuario marcó que me estaba yendo "muy allá": en Manor Lords y Farthest Frontier **el jugador le indica a la gente qué hacer**, y pidió investigar bien en internet cómo lo hacen. Lo investigado quedó en `docs/ALDEANOS.md` (sección 1, con fuentes):
+- **En ninguno de los dos se le da una orden directa a un aldeano.** Se manda con cuatro herramientas: marcar recursos (la herramienta Cosechar de Farthest Frontier, tecla H, o la zona de trabajo de Manor Lords), poner obras, cupos con "+" y "−" en cada edificio, y prioridades.
+- **La gente sola solo cuida lo suyo:** el que tiene hambre va a la comida más cercana, toma agua del pozo y vuelve a casa por leña. Eso del 8.1 estaba bien.
+- **El que no tiene puesto no pasea:** es el peón disponible (acarrea, construye, junta lo marcado); sin nada que hacer, espera. **Yo los había hecho pasear solos: se sacó.** Ahora esperan en el claro del campamento.
+- **La hoja de ruta cambió de orden:** primero lo que manda el jugador (9.1 cosechar, 9.2 obras, 9.3 puestos) y después la rutina y el clima (8.2).
+- A su pregunta de los obstáculos: los caminos rodean todo lo fijo (troncos, rocas, carpas, pilas, el pozo, la ruina y el naufragio están recortados de la malla), no pisan el agua, y si un destino no se alcanza eligen otro (11 de 11 caminos de prueba llegan, 0 en el agua en 12 días emulados). Entre ellos todavía se atraviesan.
+
+**El paso 9.1, la primera orden del jugador (como la herramienta Cosechar de Farthest Frontier):**
+- **La herramienta (`HarvestTool`):** el botón "Cosechar (H)" o la tecla H; se arrastra un recuadro sobre árboles, rocas o matas de bayas y quedan marcados, con un ícono redondo encima (verde con un pino, gris con un bloque, rojo con bayas) que se ve aunque lo tape la copa. Mayús desmarca, un clic solo marca lo de abajo, clic derecho o Esc la apagan.
+- **Lo cosechable (`Harvest`):** sale del reparto de la vegetación, con un id estable por semilla. Árboles y rocas desaparecen al cosecharlos (`VegetationView.hide_instance`); la mata de bayas queda y vuelve a dar a los 7 días, salvo en invierno. Se guarda en la sección "cosecha" (lo marcado, lo cosechado y cuándo vuelve cada mata).
+- **Los peones** (adultos y ancianos; los chicos no trabajan) toman lo marcado más cercano, lo reservan al decidir (nadie va a lo de otro), van, trabajan **con el hacha o el pico en la mano** (talar, picar) o juntan bayas, y lo llevan a su pila: **el tronco y la piedra al hombro, la canasta en la mano.** Interrumpidos, lo que traen vuelve a la pila y la reserva se suelta.
+- **Pilas nuevas** (`salmar_campamento.py`): troncos sobre travesaños con un hacha apoyada, piedras con un pico, canastas de bayas. Las de comida en un arco; troncos y piedras del otro lado del claro. Las bayas son comida: suman a la variedad.
+- **Conservación:** lo que hay en las pilas + lo que está en las manos + lo comido = lo salvado + lo cosechado. Lo cosechado se cuenta al cosecharlo (no al dejarlo), así cierra aunque interrumpan al que lo trae.
+- **Medido:**
+  - con input de verdad (H y un recuadro arrastrado con el mouse sobre el borde del bosque, a 54 m del campamento): 11 marcados, los 11 talados, desaparecidos y en la pila al atardecer; 86 FPS;
+  - 12 días emulados con el "jugador" marcando matas y árboles: nadie muere y la comida sube de 150 a 223 raciones (272 bayas juntadas). Sin marcar nada, como antes, se acaba el día 10;
+  - el viaje bosque–pila (54 m, casi 2 horas de juego) es lo que más tarda: lo resuelve un almacén cerca del bosque (las obras, 9.2).
+- **Comprobado:** 197 pruebas (10 nuevas en `test_cosecha.gd`); sonda `sonda_cosecha.gd`; las de campamento, carta, gente, vida y guardado (ahora con lo marcado y lo talado) dan bien; la regresión, 0 de 14.
+- **Queda para después:** el tocón y el árbol que cae, Despejar (sacar también las matas), las bayas por estación con el balance del paso 11, y volver a hornear la malla donde se taló (hoy queda el hueco del tronco).
+
+## El paso 9.2: las obras, empezando por el depósito (3 de diciembre, de madrugada)
+- **Construir (`BuildTool`, tecla B o el botón "Depósito (B)"):** un fantasma del depósito sigue al mouse, verde donde se puede y rojo donde no (agua, pendiente, árboles o rocas encima, el campamento u otra obra); R lo gira; clic pone la obra.
+- **La obra (`Sites`, sección "obras", guardada antes que las provisiones):** pide 4 troncos. Los peones los llevan de la pila más cercana, de a uno y reservados (nadie lleva de más), y con todo entregado la levantan entre tres como mucho, con un mazo en la mano. Interrumpido el que lleva un tronco, vuelve a la pila y la obra lo pide de nuevo.
+- **Se ve (`SitesView`, arte en `salmar_campamento.py`):** estacas con una soga y tablas en el suelo; el material que llega, apilado al lado; el corral subiendo a medida que avanza; terminado, el depósito: un corral de troncos abierto adelante con un alero atrás y un tocón con un hacha.
+- **El depósito terminado** trae sus pilas de troncos y piedras adentro (`Stocks.add_pile`, que al cargar vuelven a su depósito aunque se hayan terminado en otro orden) y su cerca se recorta de la malla (la de atrás y los costados; el frente queda abierto). **Lo cosechado va a la pila de su tipo más cercana:** un depósito junto al bosque ahorra el viaje de 54 m.
+- **La malla se vuelve a hornear sola** donde algo cambia (`NavBuilder.remove_obstacles_at` / `add_obstacle`), solo en la tesela tocada y en otro hilo: donde se taló ahora se camina (0,08 m del centro del tronco) y la cerca se rodea.
+- **Medido:** la sonda `sonda_obra.gd` con mouse de verdad (B, el fantasma, el clic): la obra se termina a media tarde, los 6 troncos cuadran (2 en la pila, 4 en la obra), el depósito trae sus pilas, la cerca se rodea y 3 árboles talados cerca van a la pila del depósito. 12 días emulados con el "jugador" poniendo el depósito: terminado, con troncos, nadie muere. Guardar y cargar devuelve las obras y las pilas de cada depósito. 207 pruebas (10 en `test_obras.gd`), la regresión 0 de 14.
+- **Los FPS de las últimas sondas (17–21) no son del juego:** la Mac estaba con la batería al 1 %; una escena vacía daba 123 FPS. Hay que volver a medir enchufada.
+- **Queda:** el pasto que crece adentro de la obra, ajustar el arte con la imagen de referencias (`docs/referencias/prompt_9.2_obras.md`), el panel del edificio con sus "+" y "−" (9.3) y más edificios (choza).
+
+## El paso 9.2, segunda parte: la choza, el panel de la obra y lo inalcanzable (3 de diciembre)
+- **La choza (tecla V o el botón "Choza (V)"):** la primera casa, con el modelo del juego viejo (`hut.glb`). Pide 6 troncos; terminada, se mudan los que todavía duermen en carpa (hasta 4) y de noche duermen en ella. La carta dice "duerme en su choza".
+- **El panel de la obra (`SiteCard`):** con un clic sobre una obra se ve el material que llegó y el que viene en camino ("Troncos 2 de 6 · 1 en camino"), el avance, cuántos construyen, la **prioridad** (alta: los peones van primero ahí, como en Farthest Frontier) y **cancelar** (lo que ya le llevaron vuelve a la pila más cerca; quien venía en camino lo devuelve él). Un anillo dorado marca la obra. Si el clic no cae sobre una persona, la carta del aldeano lo deja pasar al panel; abrir uno cierra el otro.
+- **Lo inalcanzable se avisa:** si el camino a una obra o a algo marcado no llega (del otro lado del agua, encerrado), queda de lado 6 horas de juego, se avisa una sola vez con qué es y dónde, y la persona decide otra cosa. Antes reintentaba tres veces y después dejaba el tronco donde había llegado.
+- **El pasto de adentro de una obra desaparece** al ponerla (`GrassView.clear_circle`), también al cargar una partida.
+- **Medido:**
+  - con input de verdad (`sonda_choza.gd`): V y clic ponen la choza, adentro no queda pasto, el clic abre su panel y la prioridad sube, se termina a las 14:20, se mudan cuatro y a medianoche están los cuatro en la choza y los otros cuatro en las carpas; cancelar devuelve el tronco;
+  - **los FPS, enchufada:** 87 con todo en la vista del campamento (92 sin la gente ni el campamento); con 300 personas, 76–80, con el bucle en 1,39 ms y los caminos en 0,27 ms (los 17–21 de antes eran la batería al 1 %; una escena vacía da 125);
+  - 212 pruebas (5 más en `test_obras.gd`); las sondas de obra, cosecha, guardado, campamento, carta, gente y vida dan bien; 12 días emulados sin fallas (la comida sube a 233, el depósito terminado); la regresión, 0 de 14.
+- **Queda:** el arte con la imagen de referencias del usuario (el depósito, una choza de náufragos más simple, el panel con iconos), y el 9.3: los puestos con "+" y "−" en cada edificio.
+
+## El paso 9.2: el arte con la referencia del usuario (3 de diciembre)
+El usuario generó la imagen con el prompt (`docs/referencias/prompt_9.2_obras.md`; la imagen, en `docs/referencias/fase9/obras_9.2.jpg`). Lo que cambió para parecerse:
+- **Modelos nuevos (`tools/blender/salmar_obras.py`):**
+  - la choza de troncos: paredes macizas con las esquinas cruzadas (en cada hilada un tronco por pared, los de los costados medio tronco más arriba), hastial de troncos, techo de paja en hileras escalonadas, puerta de tablas, ventanita y chimenea de piedra con humo (`SitesView._smoke`);
+  - el armazón con la escalera (la etapa b de la referencia), que se ve mientras la levantan;
+  - el depósito: un corral de troncos apilados sin techo, abierto en el medio del frente (la cerca de la malla también cubre el frente, salvo la entrada);
+  - la obra marcada: estacas con la soga colgando.
+- **Íconos del pipeline propio (`salmar_iconos.py`, el del juego viejo):** los medallones de la choza y del depósito salen de sus modelos; se sumaron el hacha, el mazo y el pino.
+- **La interfaz, con el estilo de madera, bronce y pergamino del juego viejo (`UIStyle`, traído a `src/ui/ui_style.gd`):**
+  - la barra de herramientas (`Toolbar`): botones redondos con ícono abajo a la derecha (el hacha verde para cosechar, el mazo para construir); el mazo abre un menú de pergamino con cada edificio, su medallón, lo que pide y su tecla;
+  - el panel de la obra: el nombre en una viga de madera, el cuerpo de pergamino con el medallón, los materiales con su ícono y "4/6" (en rojo lo que falta), la barra verde, quiénes construyen, la prioridad y el botón redondo rojo para cancelar;
+  - la carta del aldeano, en el mismo pergamino;
+  - los medallones sobre lo marcado: disco de color con borde, el ícono (pino, piedra, bayas) y una línea de puntos hasta lo marcado;
+  - el fantasma con un contorno que brilla y la huella del edificio en el suelo.
+- **Comprobado:** las sondas de choza (ahora con clics de verdad en el mazo y en el menú), obra y cosecha, con fotos de cada etapa; guardado, campamento, carta, gente y vida dan bien; 212 pruebas; 6 días emulados; la regresión, 0 de 14.
+
+## El pulido de los aldeanos: lo que se ve al trabajar (3 de diciembre)
+El usuario pidió pulir lo hecho con los aldeanos antes de seguir. Se miró a un peón de cerca, cuadro por cuadro, en el ciclo entero: caminar, talar o picar, levantar, traer, dejar y construir (sonda nueva `sonda_aldeano_cerca.gd`, que sigue a uno y recorta la foto alrededor de él; `tipo=arbol|roca|obra`, `completo` para el cuadro entero). Lo que se vio y cómo quedó:
+- **El árbol desaparecía de golpe.** Ahora **cae** hacia el lado contrario del que lo talaba (acelerando, pega, rebota apenas), queda un momento en el suelo y se hunde; en su lugar queda un **tocón** del tamaño de su tronco (el abedul fino, el roble grueso). En cada hachazo saltan **astillas** y el árbol se sacude (`FellingView`, nuevo; el golpe sale de `PeopleView.hit`, en el 52 % de la animación de talar, medido sobre la mano: baja de 1,7 a 0,8 m entre los 0,35 y los 0,55 s).
+- **La roca se picaba desde casi 2 m, golpeando el aire**, porque se la trataba como un círculo de 1,1 × escala (una roca de 1,7 × 1,2 m a escala 2 quedaba a 1,3–2 m del borde). Ahora cada roca tiene **su forma** (la huella del modelo, medida por `VegetationView.footprint`, en elipse girada): el que pica se para al borde de la piedra y la malla la rodea con la misma forma más 0,3 m (antes, un círculo que dejaba hasta 2 m de pasto libre alrededor de las rocas grandes). Mientras la pican **se va achicando**, al final se parte en una nube de polvo y quedan **piedritas**.
+- **La piedra al hombro no se veía:** era una caja del color de la piel metida adentro de la cabeza (el hueso del hombro queda debajo de la cabezota del modelo). Ahora es una piedra de verdad (la del suelo), gris, afuera del hombro derecho.
+- **La obra crecía aplastada:** el armazón subía estirándose en alto, y el techo aparecía chato en el suelo. Ahora **se levanta de abajo hacia arriba** (`rise.gdshader`): con el primer golpe las soleras, después los postes y el techo del armazón; en la segunda mitad la choza se va llenando adentro del armazón, primero las paredes de troncos y después la paja. El filo de lo recién puesto es más claro, como madera recién cortada. El depósito sube igual.
+- **La choza terminada se atravesaba por las esquinas:** se recortaba de la malla con un círculo de 2,4 m y mide 5,6 × 4,5. Ahora se recorta con su planta (un rectángulo girado, `NavBuilder.shape_of` "caja") más 0,5 m: medido, la malla redondea el contorno a celdas de 0,5 m y simplifica las esquinas hasta 0,5 m para adentro. La sonda de la choza ahora pide un camino de un costado al otro: la rodea sin entrar.
+- **Los que llevan material a una obra se paraban todos en el mismo punto.** Ahora eligen un lugar libre al borde, como los que construyen.
+- **La mata de bayas juntada seguía con las bayas.** Ahora se queda verde hasta el día en que vuelve a dar (`FellingView.fruit_on`; el sombreado de la vegetación esconde la superficie "Baya" de esa planta, y la de todas en invierno, como `Harvest.ready`).
+- **A la mañana iban los ocho al pozo y se encimaban del mismo lado** (había cinco lugares, todos de un costado). Ahora se ponen en ronda alrededor del pozo (`Decider.around`: ocho lugares a 1,9 m, a 1,45 m uno de otro, empezando por el de adelante); en las pilas y en la orilla del lago hay dos filas (nueve lugares).
+- **Lo que no cambia, a propósito:** la gente se cruza al caminar sin esquivarse (también en Farthest Frontier); quedarse parados en el mismo lugar ya lo evitan (`free_spot`).
+- **Tocones y piedritas no se guardan aparte:** salen de lo talado (`FellingView.leftovers`, de los datos y no del azar), así al cargar quedan igual. Lo que queda debajo de una obra no se dibuja.
+- **Comprobado:** 219 pruebas (7 nuevas: la forma de la roca y dónde se para, tocones y piedritas, la caída, la obra que sube, la planta de la choza, las bayas que vuelven, la ronda del pozo); la sonda de cosecha ahora también mira los tocones y las matas sin bayas; las sondas de choza (con el camino que rodea la casa), obra, cosecha, guardado, campamento, carta, gente y vida dan bien; 6 días emulados sin fallas; 92 FPS con todo en el campamento (antes 87); la regresión, 0 de 14. Hoja: `docs/capturas/pulido_aldeanos/hoja_pulido.png`.
+
+## El paso 9.3: los puestos y los primeros oficios (3 de diciembre)
+Lo investigado antes de empezar: en Farthest Frontier cada edificio que junta tiene una zona de trabajo, centrada en el edificio y movible ("Retarget Building Work Radius"), y el trabajador no sale de ella; lo más criticado es que la zona se agota rápido sin que el juego lo diga. En Manor Lords el campamento tala dentro de su zona y guarda los troncos ahí; la queja es la gente quieta cuando la zona se vació. Con el prompt de referencias (`docs/referencias/prompt_9.3_puestos.md`) el usuario generó la imagen (`docs/referencias/fase9/puestos_9.3.jpg`).
+- **Dos edificios nuevos (`Sites.BUILDINGS`):** la **cabaña del leñador** (L; pide 5 troncos, 2 puestos, zona de 24 m, tala árboles) y la **choza de la recolectora** (G; 3 troncos, 2 puestos, zona de 30 m, junta bayas). Cada uno con su pila al costado, donde se deja lo que se junta; los peones y las obras sacan de ahí como de cualquier pila.
+- **Los puestos (`Jobs`, puro):** cada edificio tiene un **cupo**. En **automático** (lo de entrada, decisión C) el juego lo llena solo con los adultos sin puesto, primero la comida y dejando siempre **dos peones libres** (los guías de Manor Lords aconsejan eso). Con "+" o "−" el jugador lo fija y el juego no lo vuelve a tocar; "Automático" lo devuelve. Va el adulto libre más cerca; los chicos y los ancianos no tienen puesto. Se revisa cada 6 s de juego y en el acto cuando algo cambia, y se avisa ("Nuevo puesto en la cabaña del leñador: Ciriaco (leñador), Zoila (leñadora)").
+- **Qué hace el que tiene puesto (`Decider`, opción "oficio"):** junta lo más cerca de **su zona** (marcado o no, como en Farthest Frontier: el leñador tala sin que nadie marque) y lo lleva a la pila de su edificio. No hace trabajos de peón. Si en su zona **no queda nada**, espera en su puesto y lo dice, en la carta ("esperar en su puesto: no queda nada en su zona") y en el panel ("No queda nada en su zona: ponela en otro lado o mové la zona").
+- **El panel del edificio terminado (`SiteCard`), como el de la referencia:** los **retratos** de los que trabajan (dibujados desde su propio modelo con su pelo, piel y ropa: `Portraits`, un SubViewport aparte), la silueta oscura en el puesto vacío, "−" y "+", "Automático", cuánto queda en su zona, lo que hay en su pila y **"Mover la zona de trabajo"** (la zona sigue al mouse y el clic la deja ahí, hasta 60 m del edificio; clic sobre el edificio la devuelve). Ya no muestra los materiales ni la barra de la obra.
+- **La zona en el suelo (`ZoneRing`):** un disco dorado que sigue el relieve, con el borde claro y una hachita (o una canasta) sobre cada cosa que va a juntar. Se ve al ubicar el edificio (con el fantasma), al elegirlo y al moverla.
+- **La ventana de oficios (P, o el botón de la bolsa; `ProfessionsWindow`):** los peones libres arriba, y una fila por oficio con su ícono, "2/2" y "+" y "−" (sube o baja el cupo del edificio de ese oficio que tenga lugar); abajo, cuántos construyen y acarrean.
+- **La carta del aldeano** tiene su retrato y su oficio ("Oficio: leñadora, en la cabaña del leñador" o "Peón: acarrea, construye y junta lo que marcás").
+- **El arte (`salmar_obras.py`, con la referencia):** la cabaña del leñador de troncos con techo de paja en hileras, un alero de paja al costado con leña partida, el tocón de partir con el hacha clavada y un caballete; la choza de la recolectora redonda, de varas tejidas, con techo cónico de paja, canastas de bayas, hongos y hierbas y un secadero con hierbas y flores. Los medallones salen de sus modelos (`salmar_iconos.py`); íconos nuevos: la canasta y la bolsa del peón. **Cada edificio está sobre su parche de tierra pisada** (un decal que pinta solo el suelo: `TerrainView.GROUND_LAYER`).
+- **Los textos dicen el artículo de cada edificio** (`Sites.named`: "construye la cabaña", "lleva troncos al depósito").
+- **Se guarda:** el cupo, el automático y la zona movida de cada edificio (sección "obras"), y el puesto de cada persona (sección "gente").
+- **Comprobado:**
+  - con input de verdad (`sonda_puestos.gd`): el menú pone las dos con la zona a la vista; se levantan; el automático pone 2 recolectores y 2 leñadores y deja 2 peones; el panel abre con los retratos y la zona; "−" deja uno y lo fija; "Automático" lo vuelve a llenar; "Mover la zona" la lleva 30 m al bosque y vuelve; la bolsa abre la ventana de oficios ("2/2", "Peones libres: 3") y P la cierra; el leñador tala en su zona (18 → 14 árboles, 3 troncos en su pila) y la recolectora junta bayas en su choza, sin que nadie marque nada;
+  - 8 días emulados con el jugador que pone la recolectora el día 2 y la cabaña el día 3: las dos terminadas, con sus trabajadores, 69 bayas y 16 troncos en sus pilas, la comida cuadra y nadie muere;
+  - 230 pruebas (12 en `test_puestos.gd`); las sondas de cosecha, obra, choza, guardado, campamento, carta, gente y vida dan bien; 92 FPS; la regresión, 0 de 14. Hoja: `docs/capturas/puestos_9.3/hoja_9.3.png`.
+- **Queda:** que los peones lleven lo de las pilas de los oficios al depósito (con capacidad en las pilas: 10), elegir a mano quién ocupa un puesto (desde la carta), demoler, y más oficios (cantero, cazador, pescador).
+
 ## Lo que sigue
 
-1. **Reinicio, módulo 7:** un aldeano que camina bien, con el navmesh y 100 a la vez (`docs/ARQUITECTURA.md`).
+1. **Paso 8.2:** la rutina del día y el clima de verdad (el 9.3 quedó hecho el 3-dic). Antes de su arte, el prompt de referencias.
 2. **Arte nuevo, todo en el estilo de `docs/referencias/`** (pedido del 1 de diciembre): personas, niños, ancianos, animales de granja y salvajes, vegetación, terreno y props. Las casas se conservan y se pulen. Ver `.claude/memoria/arte-nuevo.md`. El primer intento de gráficos sigue en `_pendiente_graficos/`.
-2. Recompilar la GDExtension (traer godot-cpp) para cerrar lo que es C++: eficiencia por habilidad y estados que no cuentan como trabajo.
-3. El nombre del proyecto en `project.godot` sigue siendo "Medieval Village 3D". Cambiarlo mueve la carpeta `user://` (partidas y ajustes), así que va con `config/use_custom_user_dir` y una migración.
+3. Recompilar la GDExtension (traer godot-cpp) para cerrar lo que es C++: eficiencia por habilidad y estados que no cuentan como trabajo.
+4. El nombre del proyecto en `project.godot` sigue siendo "Medieval Village 3D". Cambiarlo mueve la carpeta `user://` (partidas y ajustes), así que va con `config/use_custom_user_dir` y una migración.

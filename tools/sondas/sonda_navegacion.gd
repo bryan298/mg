@@ -31,7 +31,8 @@ func _process(_d: float) -> bool:
 			if _wait(1500): return false   # el mapa de navegación se sincroniza en el cuadro siguiente
 			var map: RID = m.get_world_3d().navigation_map
 			var from: Vector3 = t.spawn
-			var targets: Array = [t.landmarks["faro"]]
+			# El faro es la ruina, un obstáculo de 6 m: se camina hasta su borde.
+			var targets: Array = [NavigationServer3D.map_get_closest_point(map, t.landmarks["faro"])]
 			for a in 10:
 				for r in [380.0, 300.0, 220.0, 150.0]:
 					var p: Vector3 = t.spawn + Vector3(cos(a * TAU / 10.0), 0, sin(a * TAU / 10.0)) * r
@@ -54,6 +55,15 @@ func _process(_d: float) -> bool:
 				if reached and wet == 0 and length / maxf(straight, 1.0) < 2.0: ok += 1
 				paths.append(path)
 			print("CAMINOS BUENOS %d de %d" % [ok, targets.size()])
+			# Ninguna arista compartida por más de dos polígonos (lo que el servidor avisa)
+			var left := 0
+			for r in m.nav.get_children():
+				if r.navigation_mesh == null: continue
+				var nm: NavigationMesh = r.navigation_mesh
+				var polys: Array = []
+				for i in nm.get_polygon_count(): polys.append(nm.get_polygon(i))
+				left += m.nav.overlapping_polygons(nm.get_vertices(), polys, m.nav.merge_key_size()).size()
+			print("ENCIMADOS fuera %d · quedan %d" % [m.nav.dropped, left])
 			_draw_paths(m)
 			var cam = m.camera_rig
 			cam.dof_enabled = false

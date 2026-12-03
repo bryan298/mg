@@ -218,6 +218,47 @@ def build_resource(t):
     if t == "wood":
         for i, (x, z) in enumerate([(-0.45, 0.32), (0.45, 0.32), (0.0, 0.95)]):
             log(0.34, 2.0, (x, 0, z), (math.radians(90), 0, math.radians(-12)), bark, ring)
+    elif t == "axe":       # el hacha de Cosechar (paso 9.2): mango en diagonal, hoja de hierro
+        handle = mat("Mango", (0.50, 0.33, 0.17)); iron = mat("Hierro", (0.42, 0.43, 0.46), rough=0.45)
+        edge = mat("Filo", (0.70, 0.71, 0.73), rough=0.35)
+        box((0.16, 0.16, 2.5), (0, 0, 1.25), handle)                    # el mango, parado
+        box((0.62, 0.14, 0.42), (0.36, 0, 2.15), iron)                  # la hoja, de costado
+        box((0.14, 0.15, 0.68), (0.70, 0, 2.15), edge)                  # el filo, más ancho
+    elif t == "hammer":    # el mazo de Construir
+        handle = mat("Mango", (0.50, 0.33, 0.17)); head = mat("Cabeza", (0.36, 0.24, 0.13))
+        box((0.15, 0.15, 2.2), (0, 0, 1.1), handle, rot=(0, math.radians(-35), 0))
+        box((0.55, 0.55, 1.0), (-0.62, 0, 2.0), head, rot=(0, math.radians(55), 0))
+    elif t == "pine":      # un pino chico: el medallón de los árboles marcados
+        green = mat("Pino", (0.10, 0.30, 0.12)); trunk = mat("Tronco", (0.42, 0.26, 0.13))
+        cyl(0.16, 0.6, (0, 0, 0.3), trunk)
+        for i, (r, z) in enumerate([(1.0, 0.95), (0.78, 1.6), (0.52, 2.2)]):
+            cone(r, 1.0, (0, 0, z), green, verts=7)
+    elif t == "basket":    # la canasta de la recolectora (paso 9.3): mimbre con bayas
+        wick = mat("Mimbre", (0.50, 0.34, 0.16)); rim = mat("Borde", (0.34, 0.22, 0.10))
+        berry = mat("Baya", (0.62, 0.06, 0.07)); leaf = mat("Hoja", (0.16, 0.36, 0.12))
+        cyl(0.95, 0.9, (0, 0, 0.45), wick, verts=16)
+        torus(0.95, 0.09, (0, 0, 0.9), rim)
+        for k in range(5):   # el tejido: bandas un poco más oscuras
+            torus(0.97, 0.035, (0, 0, 0.16 + k * 0.16), rim)
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.72, minor_radius=0.07, location=(0, 0, 0.95), rotation=(math.radians(90), 0, 0))
+        bpy.context.active_object.data.materials.append(rim)   # el asa
+        for k in range(16):
+            a = k * 2.4; rr = 0.15 + 0.6 * ((k * 37) % 10) / 10
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.2, location=(math.cos(a) * rr, math.sin(a) * rr, 0.98 + 0.08 * (k % 3)))
+            bpy.context.active_object.data.materials.append(berry)
+        for k in range(3):
+            box((0.35, 0.12, 0.05), (-0.4 + k * 0.4, 0.3 - k * 0.25, 1.12), leaf, rot=(0.3, 0, k * 1.3))
+    elif t == "sack":      # la bolsa del peón (paso 9.3): arpillera llena, la boca fruncida y atada
+        cloth = mat("Arpillera", (0.55, 0.40, 0.22)); rope = mat("Cuerda", (0.30, 0.20, 0.09))
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.85, location=(0, 0, 0.78), segments=14, ring_count=9)
+        o = bpy.context.active_object; o.scale = (1.0, 0.92, 0.95); o.data.materials.append(cloth)
+        for v in o.data.vertices:   # el fondo, apoyado y chato
+            if v.co.z < -0.55: v.co.z = -0.55
+        cone(0.2, 0.42, (0, 0, 1.62), cloth, verts=10)                    # el cuello
+        bpy.ops.mesh.primitive_cone_add(vertices=10, radius1=0.18, radius2=0.42, depth=0.32, location=(0, 0, 1.95))
+        bpy.context.active_object.data.materials.append(cloth)            # la boca, fruncida y abierta
+        torus(0.22, 0.07, (0, 0, 1.68), rope)                             # el atado
+        box((0.08, 0.05, 0.45), (0.22, -0.1, 1.45), rope, rot=(0.2, 0.4, 0))   # la punta de la cuerda
     elif t == "stone":
         for i, (x, y, z, r) in enumerate([(-0.5, 0, 0.35, 0.55), (0.45, 0.1, 0.32, 0.5), (0.0, -0.1, 0.85, 0.48), (0.1, 0.5, 0.3, 0.4)]):
             rock(r, (x, y, z), stone, squash=0.8, seed=i + 1)
@@ -492,7 +533,7 @@ NEEDS = ["health", "energy", "hunger", "thirst", "happiness", "warmth", "male", 
 
 STATS = ["population", "houses", "homeless", "morale", "sword", "clock", "season_0", "season_1", "season_2", "season_3"]
 
-RESOURCES = ["wood", "stone", "charcoal", "planks", "iron_ore", "gold_ore", "iron_ingot", "gold_ingot",
+RESOURCES = ["axe", "hammer", "pine", "basket", "sack", "wood", "stone", "charcoal", "planks", "iron_ore", "gold_ore", "iron_ingot", "gold_ingot",
              "water", "berries", "apple", "raw_meat", "smoked_meat", "food", "bread", "vegetable", "fish",
              "stew", "pine_seed", "oak_seed", "birch_seed", "hide", "leather", "tools", "flour",
              "wheat_grain", "salt", "sal_de_luz", "whale_oil", "herbs", "gold"]

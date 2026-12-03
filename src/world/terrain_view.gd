@@ -1,109 +1,167 @@
 class_name TerrainView
 extends Node3D
-## Dibuja la isla de un TerrainData: una malla por trozo de CHUNK celdas (64 m con
-## celdas de 2 m), con normales calculadas sobre la grilla entera (sin costuras entre
-## trozos), el shader del terreno y la colisión para el ratón y las físicas.
-## Los trozos que quedan del todo bajo el fondo del mar no se arman.
+## Dibuja la isla de un TerrainData en estilo facetado (referencias de la fase 0): una
+## malla de triángulos grandes (FACET m, con los vértices corridos al azar para que no se
+## lea la grilla), cada uno con su normal de cara y su color plano (TerrainPalette).
+## Va en trozos de CHUNK_FACETS × CHUNK_FACETS para que Godot descarte lo que no está en
+## cámara; los trozos del mar hondo no se arman. Las facetas son las de TerrainFacets (la
+## misma malla donde se apoya todo), y la colisión se arma con esos mismos triángulos: el
+## ratón y las físicas tocan el suelo que se ve.
 
-const CHUNK: int = 32
+## La capa visual del suelo: lo que pintan los decals (SitesView: la tierra pisada) y nada más.
+const GROUND_LAYER: int = 1 << 9
+
+const FACET: float = TerrainFacets.FACET
+const CHUNK_FACETS: int = 20        ## 128 m por trozo
 const SHADER := preload("res://src/world/shaders/terrain.gdshader")
 
 var data: TerrainData = null
 var material: ShaderMaterial = null
 var chunk_count: int = 0
 var triangle_count: int = 0
+var _patch: FastNoiseLite
+var _dry: FastNoiseLite
+var _n: int = 0                     ## facetas por lado
+var _collision: StaticBody3D = null ## la colisión: los mismos triángulos que se ven
 
-func build(t: TerrainData) -> void:
+func build(t: TerrainData, seed: int = 0) -> void:
 	data = t
 	for c in get_children(): c.queue_free()
 	material = ShaderMaterial.new()
 	material.shader = SHADER
 	material.set_shader_parameter("sea_level", t.sea_level)
-	var chunks := int(ceil(float(t.size) / CHUNK))
-	var normals := _grid_normals(t)
+	material.set_shader_parameter("noise_tex", noise_texture(101, false))
+	var nz := TerrainPalette.noises(seed)   # el mismo ruido que el pasto
+	_patch = nz[0]
+	_dry = nz[1]
+	if t.facets == null: t.facets = TerrainFacets.build(t)
+	_n = t.facets.n
+	_collision = StaticBody3D.new()
+	_collision.name = "ColisionTerreno"
+	_collision.collision_layer = 1
+	var chunks := int(ceil(float(_n) / CHUNK_FACETS))
 	for cz in chunks:
 		for cx in chunks:
-			var mi := _chunk_mesh(t, normals, cx * CHUNK, cz * CHUNK)
+			var mi := _chunk_mesh(t, cx * CHUNK_FACETS, cz * CHUNK_FACETS)
 			if mi: add_child(mi)
-	_build_collision(t)
+	add_child(_collision)
 
-## Normales de toda la grilla (diferencias centrales), una vez.
-func _grid_normals(t: TerrainData) -> PackedVector3Array:
-	var n := t.size + 1
-	var out := PackedVector3Array()
-	out.resize(n * n)
-	var e := t.cell
-	for iz in n:
-		for ix in n:
-			var dx := t.h_at(ix + 1, iz) - t.h_at(ix - 1, iz)
-			var dz := t.h_at(ix, iz + 1) - t.h_at(ix, iz - 1)
-			out[iz * n + ix] = Vector3(-dx, 2.0 * e, -dz).normalized()
-	return out
+## Vértice (i, j) de la malla facetada (TerrainFacets).
+func vertex_at(i: int, j: int) -> Vector3:
+	return data.facets.vertex(i, j)
 
-func _chunk_mesh(t: TerrainData, normals: PackedVector3Array, x0: int, z0: int) -> MeshInstance3D:
-	var n := t.size + 1
-	var x1 := mini(x0 + CHUNK, t.size)
-	var z1 := mini(z0 + CHUNK, t.size)
-	var w := x1 - x0 + 1
+static func _hash(i: int, j: int, k: int) -> float:
+	return TerrainFacets.hash01(i, j, k)
+
+func _chunk_mesh(t: TerrainData, i0: int, j0: int) -> MeshInstance3D:
+	var i1 := mini(i0 + CHUNK_FACETS, _n)
+	var j1 := mini(j0 + CHUNK_FACETS, _n)
+	# Vértices del trozo (con un anillo de más para leer los vecinos)
+	var w := i1 - i0 + 1
+	var pts: Array[Vector3] = []
+	pts.resize(w * (j1 - j0 + 1))
 	var hmax := -INF
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var v := vertex_at(i, j)
+			pts[(j - j0) * w + (i - i0)] = v
+			hmax = maxf(hmax, v.y)
+	if hmax < IslandGenerator.DEEP_FLOOR + 0.5:
+		return null   # mar hondo y parejo: el agua lo pinta igual sin fondo (ver water.gdshader)
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	for iz in range(z0, z1 + 1):
-		for ix in range(x0, x1 + 1):
-			var h := t.heights[iz * n + ix]
-			hmax = maxf(hmax, h)
-			verts.append(Vector3(ix * t.cell, h, iz * t.cell))
-			norms.append(normals[iz * n + ix])
-			uvs.append(Vector2(ix, iz) / float(t.size))
-	if hmax < IslandGenerator.SEA_FLOOR + 0.5:
-		return null   # fondo del mar parejo: no se ve ni hace falta
-	var idx := PackedInt32Array()
-	for iz in range(z1 - z0):
-		for ix in range(x1 - x0):
-			var a := iz * w + ix
-			var b := a + 1
-			var c := a + w
-			var d := c + 1
+	var cols := PackedColorArray()
+	for j in range(j1 - j0):
+		for i in range(i1 - i0):
+			var a := pts[j * w + i]
+			var b := pts[j * w + i + 1]
+			var c := pts[(j + 1) * w + i]
+			var d := pts[(j + 1) * w + i + 1]
 			# Diagonal alternada: el relieve no se ve "peinado" en una dirección
-			if (ix + iz) % 2 == 0:
-				idx.append_array([a, b, d, a, d, c])
+			if (i + i0 + j + j0) % 2 == 0:
+				_tri(t, verts, norms, cols, a, b, d, i + i0, j + j0, 0)
+				_tri(t, verts, norms, cols, a, d, c, i + i0, j + j0, 1)
 			else:
-				idx.append_array([a, b, c, b, d, c])
+				_tri(t, verts, norms, cols, a, b, c, i + i0, j + j0, 0)
+				_tri(t, verts, norms, cols, b, d, c, i + i0, j + j0, 1)
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
 	arr[Mesh.ARRAY_NORMAL] = norms
-	arr[Mesh.ARRAY_TEX_UV] = uvs
-	arr[Mesh.ARRAY_INDEX] = idx
+	arr[Mesh.ARRAY_COLOR] = cols
+	# El centro de cada cara (en UV2): la nieve se decide por cara, así sus bordes siguen las
+	# facetas (una mancha redonda cortaba los triángulos)
+	var uv2 := PackedVector2Array()
+	uv2.resize(verts.size())
+	for k in range(0, verts.size(), 3):
+		var c := (verts[k] + verts[k + 1] + verts[k + 2]) / 3.0
+		uv2[k] = Vector2(c.x, c.z)
+		uv2[k + 1] = uv2[k]
+		uv2[k + 2] = uv2[k]
+	arr[Mesh.ARRAY_TEX_UV2] = uv2
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	mesh.surface_set_material(0, material)
-	var mi := MeshInstance3D.new()
-	mi.name = "Trozo_%d_%d" % [x0 / CHUNK, z0 / CHUNK]
-	mi.mesh = mesh
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	chunk_count += 1
-	triangle_count += idx.size() / 3
-	return mi
-
-## Colisión: un HeightMapShape3D de toda la isla. La forma va centrada y con paso 1,
-## así que se escala parejo por `cell` y las alturas se dividen por `cell`.
-func _build_collision(t: TerrainData) -> void:
-	var body := StaticBody3D.new()
-	body.name = "ColisionTerreno"
-	body.collision_layer = 1
-	var shape := HeightMapShape3D.new()
-	shape.map_width = t.size + 1
-	shape.map_depth = t.size + 1
-	var scaled := PackedFloat32Array()
-	scaled.resize(t.heights.size())
-	for i in t.heights.size():
-		scaled[i] = t.heights[i] / t.cell
-	shape.map_data = scaled
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(verts)
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
-	cs.scale = Vector3.ONE * t.cell
-	body.add_child(cs)
-	body.position = Vector3(t.world_size() * 0.5, 0.0, t.world_size() * 0.5)
-	add_child(body)
+	_collision.add_child(cs)
+	mesh.surface_set_material(0, material)
+	var mi := MeshInstance3D.new()
+	mi.name = "Trozo_%d_%d" % [i0 / CHUNK_FACETS, j0 / CHUNK_FACETS]
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mi.layers = 1 | GROUND_LAYER   # los decals del suelo (la tierra pisada de los edificios) pintan solo esta capa
+	chunk_count += 1
+	triangle_count += verts.size() / 3
+	return mi
+
+## Un triángulo con su normal de cara y su color plano. El orden de los vértices es el
+## que Godot toma como cara de frente (horario visto desde arriba).
+func _tri(t: TerrainData, verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray,
+		a: Vector3, b: Vector3, c: Vector3, i: int, j: int, k: int) -> void:
+	var n := (c - a).cross(b - a).normalized()
+	if n.y < 0.0: n = -n
+	var m := (a + b + c) / 3.0
+	var slope := rad_to_deg(acos(clampf(n.y, -1.0, 1.0)))
+	var lake := t.layer_at("lake", m.x, m.z)
+	var col := TerrainPalette.face_color(m.y - t.sea_level, slope,
+		t.layer_at("forest", m.x, m.z), t.layer_at("cliff", m.x, m.z), VegetationPlanner.BEACH_H,
+		_patch.get_noise_2d(m.x, m.z), _dry.get_noise_2d(m.x, m.z), _hash(i, j, 3 + k),
+		lake, t.water_level_at(m.x, m.z) - m.y if lake > 0.0 else -99.0)
+	var lin := col.srgb_to_linear()
+	# En el alfa, cuánto es bosque (el shader lo usa para la hojarasca del otoño: por el color
+	# solo, las caras oscuras de pasto en sombra salían naranjas)
+	lin.a = smoothstep(0.35, 0.75, t.layer_at("forest", m.x, m.z))
+	for v in [a, b, c]:
+		verts.append(v)
+		norms.append(n)
+		cols.append(lin)
+
+static func _noise(s: int, freq: float) -> FastNoiseLite:
+	var nz := FastNoiseLite.new()
+	nz.seed = s
+	nz.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	nz.frequency = freq
+	nz.fractal_octaves = 3
+	return nz
+
+## Textura de ruido sin costuras (fbm de 5 octavas) para el shader; con `normal`, como
+## mapa de normales para el relieve fino.
+static func noise_texture(s: int, normal: bool) -> NoiseTexture2D:
+	var nzl := FastNoiseLite.new()
+	nzl.seed = s
+	nzl.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	nzl.frequency = 0.004 if not normal else 0.02
+	nzl.fractal_octaves = 5
+	var tex := NoiseTexture2D.new()
+	tex.width = 1024
+	tex.height = 1024
+	tex.seamless = true
+	tex.generate_mipmaps = true
+	tex.noise = nzl
+	if normal:
+		tex.as_normal_map = true
+		tex.bump_strength = 4.0
+	return tex
+

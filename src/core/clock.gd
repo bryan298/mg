@@ -51,6 +51,19 @@ func reset(start_day: int = 1, start_hour: float = 8.0) -> void:
 	hour = start_hour
 	set_speed(1.0)
 
+# ── Guardar y cargar (SaveFlow, sección "reloj") ────────────────────────────
+
+func save_state() -> Dictionary:
+	return {"dia": day, "hora": hour, "velocidad": speed}
+
+## Pone el reloj como se guardó. Sin emitir day_changed: no es un día nuevo.
+func load_state(d: Dictionary) -> void:
+	day = maxi(SaveGame.whole(d, "dia", 1), 1)
+	hour = clampf(SaveGame.num(d, "hora", 8.0), 0.0, 23.999)
+	var s := SaveGame.num(d, "velocidad", 1.0)
+	set_speed(s if s in SPEEDS else 1.0)
+	running = true
+
 func season() -> int: return season_of(day)
 func year() -> int: return year_of(day)
 func is_night() -> bool: return is_night_hour(hour)

@@ -1,72 +1,94 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_lambert, specular_disabled;
+render_mode cull_disabled, specular_disabled;
 // ═══════════════════════════════════════════════════════════════════════════
-//  Pasto (matas de GrassView). El color de la base sale del MISMO cálculo que el
-//  terreno en ese punto (manchones de pasto seco y oscuro): la mata no se despega
-//  del suelo. La punta, más clara y cálida. Viento con los uniformes globales.
-//  La normal apunta hacia arriba (toda la mata se ilumina como el suelo).
+//  Matas de pasto (GrassView; referencia docs/referencias/fase0/pradera_viento.jpg).
+//  - El color es el del suelo donde nace la mata (INSTANCE_CUSTOM.rgb, lineal): oliva en
+//    el pasto, dorado en las manchas secas. La base, oscura (la sombra del manojo); la
+//    punta, clara y cálida.
+//  - Viento con los uniformes globales (los mueve Atmosphere): una inclinación fija, el
+//    pasto "peinado" de la referencia, más ráfagas: una onda que cruza el prado en la
+//    dirección del viento (depende de dónde está la mata: se ve avanzar sobre el campo)
+//    y un temblor chico por mata.
+//  - Sombras de las nubes y nieve, como el terreno (los pone Atmosphere).
 // ═══════════════════════════════════════════════════════════════════════════
 
 global uniform float global_wind_strength;
 global uniform vec3 global_wind_dir;
+global uniform float global_wetness;
+#include "res://src/world/shaders/season.gdshaderinc"
+// Las capas del suelo (SoilView): con una prendida, el pasto toma el color del suelo donde nace
+global uniform sampler2D global_soil_tex;
+global uniform vec2 global_soil_map;
+global uniform float global_soil_view;
+#include "res://src/world/shaders/soil.gdshaderinc"
 
-uniform vec3 grass_lush : source_color = vec3(0.43, 0.53, 0.24);
-uniform vec3 grass_dry : source_color = vec3(0.62, 0.59, 0.34);
-uniform vec3 grass_dark : source_color = vec3(0.30, 0.41, 0.18);
-uniform vec3 tip_tint : source_color = vec3(0.70, 0.72, 0.40);
-uniform float dryness : hint_range(0.0, 1.0) = 0.25;
-uniform float snow_amount : hint_range(0.0, 1.0) = 0.0;
+uniform float lean = 0.26;          // m que se inclina la punta con viento normal (peinado)
+uniform float sway = 0.22;          // m que suman las ráfagas en la punta
+uniform vec2 cloud_offset = vec2(0.0);
+uniform float cloud_shadow : hint_range(0.0, 1.0) = 0.22;
+uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+// La luz que atraviesa las hojas (lo pone Atmosphere: color y fuerza del sol; de noche, 0):
+// la punta dorada encendida de la referencia, que además compensa lo que el SSAO oscurece
+// una geometría tan tupida
+uniform vec3 sun_glow : source_color = vec3(0.0);
+uniform float glow_strength = 3.0;
+uniform float night = 0.0;                   // 0 de día … 1 de noche (lo pone Atmosphere)
+uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);   // hacia el sol, en el mundo (lo pone Atmosphere)
 
 varying float v_h;
-varying vec3 v_base;   // color del suelo en la raíz (por vértice: es parejo en toda la mata)
-
-float hash2(vec2 p) {
-	p = fract(p * vec2(123.34, 456.21));
-	p += dot(p, p + 45.32);
-	return fract(p.x * p.y);
-}
-float vnoise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),
-	           mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-float fbm(vec2 p) {
-	float v = 0.0;
-	float a = 0.5;
-	for (int i = 0; i < 4; i++) {
-		v += a * vnoise(p);
-		p = p * 2.03 + vec2(17.1, 9.2);
-		a *= 0.5;
-	}
-	return v;
-}
+varying vec3 v_col;
+varying vec3 w_pos;
+varying float v_shade;
+varying vec3 v_root;   // la raíz de la mata (la nieve se decide por mata)
 
 void vertex() {
 	v_h = UV.y;
-	vec3 root_p = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	float macro = clamp((fbm(root_p.xz * 0.010) - 0.5) * 1.7 + 0.5, 0.0, 1.0);
-	float meso = fbm(root_p.xz * 0.085 + 31.0);
-	float dry_amt = smoothstep(0.55, 0.92, macro) * (0.35 + dryness * 0.8);
-	v_base = mix(grass_lush, grass_dry, clamp(dry_amt, 0.0, 1.0));
-	v_base = mix(v_base, grass_dark, smoothstep(0.58, 0.86, meso) * 0.45);
-	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vec2 wdir = normalize(global_wind_dir.xz + vec2(0.0001));
-	float wave = sin(dot(wp.xz * 0.09, wdir) * 6.28 + TIME * 1.3) * 0.6 + vnoise(wp.xz * 0.15 + TIME * 0.25) * 0.4;
-	float bend = wave * (0.25 + global_wind_strength * 2.0) * v_h * v_h * 0.35;
-	vec3 local_wind = (inverse(MODEL_MATRIX) * vec4(wdir.x, 0.0, wdir.y, 0.0)).xyz;
-	VERTEX += local_wind * bend;
-	NORMAL = (inverse(MODEL_MATRIX) * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+	float rnd = INSTANCE_CUSTOM.a;
+	vec3 root = MODEL_MATRIX[3].xyz;
+	// La estación, como el suelo donde nace (el mismo ruido, en la raíz de la mata)
+	v_col = season_grass(INSTANCE_CUSTOM.rgb, texture(noise_tex, root.xz / 180.0 + vec2(0.23, 0.61)).r, 0.0);
+	v_root = root;
+	vec2 wd = normalize(global_wind_dir.xz + vec2(0.0001));
+	float s = global_wind_strength;
+	float gust = sin(dot(root.xz, wd) * 0.11 - TIME * 2.1) * 0.5 + 0.5;
+	gust *= gust;
+	float flutter = sin(TIME * 3.7 + rnd * 40.0 + VERTEX.x * 4.0 + VERTEX.z * 3.0);
+	float bend = lean * (0.5 + s * 3.0) + sway * (0.4 + s * 3.5) * (gust + flutter * 0.18);
+	bend *= v_h * v_h;
+	// El viento en el espacio de la malla: con giro y escala pareja, la transpuesta hace
+	// de inversa (normalizada). inverse() de una 4×4 por vértice costaba ~40 FPS.
+	vec3 lw = normalize(transpose(mat3(MODEL_MATRIX)) * vec3(wd.x, 0.0, wd.y));
+	VERTEX += lw * bend;
+	VERTEX.y -= bend * 0.35 * v_h;     // al doblarse, la punta baja (la hoja no se estira)
+	w_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// Facetado de las hojas: la que mira al sol (de frente o de espaldas: deja pasar luz) un
+	// poco más clara, la de canto más oscura
+	vec3 fn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_shade = 0.8 + 0.34 * abs(dot(fn, normalize(sun_dir)));
 }
 
 void fragment() {
-	vec3 base = v_base;
-	vec3 col = mix(base * 0.92, mix(base, tip_tint, 0.3) * 1.08, v_h);
-	col = mix(col, vec3(0.92, 0.94, 0.97), snow_amount * v_h * 0.8);
-	// La normal, arriba en el mundo también en la cara de atrás (si no, Godot la da
-	// vuelta y la hoja queda negra).
+	// Base sombreada y punta clara y dorada (la luz de la tarde en las puntas, como la referencia)
+	vec3 tip = v_col * mix(1.5, 1.08, night) + vec3(0.07, 0.06, 0.0) * (1.0 - night);
+	vec3 col = mix(v_col * 0.82, tip, smoothstep(0.0, 1.0, v_h));
+	// La nieve (la misma regla que el terreno): tapa la base y asoman las puntas; con mucha,
+	// la mata entera
+	float cover = max(snow_cover(v_root, global_snow, noise_tex), snow_dust(global_snow, 0.5));
+	col = mix(col, snow_shade(vec3(0.84, 0.88, 0.93)), cover * (1.0 - smoothstep(global_snow * 0.9, global_snow * 0.9 + 0.5, v_h)) * 0.95);
+	// La helada: las puntas blancas de escarcha (la base, a la sombra del manojo, menos)
+	col = mix(col, snow_shade(FROST), global_frost * smoothstep(0.25, 0.9, v_h) * 0.8);
+	float cloud = smoothstep(0.52, 0.72, texture(noise_tex, (w_pos.xz + cloud_offset) / 700.0).r);
+	col *= 1.0 - cloud * cloud_shadow;
+	col *= 1.0 - 0.28 * global_wetness;     // mojado, más oscuro
+	if (global_soil_view > 0.5) {
+		vec3 soil = texture(global_soil_tex, v_root.xz * global_soil_map.x + global_soil_map.y).rgb;
+		col = mix(col, soil_overlay(soil, global_soil_view) * mix(0.8, 1.15, v_h), 0.85);
+	}
+	ALBEDO = col * v_shade;
+	EMISSION = col * sun_glow * glow_strength * v_h * v_h * (1.0 - cloud * 0.8) * (1.0 - global_wetness * 0.7) * (1.0 - global_frost * 0.6);
+	// Cada hoja se ilumina como el suelo plano donde nace: con su propia normal las caras
+	// de canto y de espaldas quedaban más oscuras y azuladas que el suelo (al revés de la
+	// referencia, donde el pasto es más claro). El facetado lo da v_shade.
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-	ALBEDO = col;
-	ROUGHNESS = 0.9;
+	ROUGHNESS = 0.85;
 }

@@ -1,0 +1,147 @@
+class_name Person
+extends RefCounted
+## Una persona de la aldea: DATOS, no un nodo (docs/ALDEANOS.md, 3.1 y 3.2). La simula
+## PeopleSim, la dibuja PeopleView y la guarda People (save_state / load_state).
+##
+## Lo que todavía no usa nadie (necesidades, puesto, recuerdos, vínculos) ya tiene su lugar,
+## así cada paso de la hoja de ruta agrega lógica sin cambiar la forma de los datos.
+
+var id: int = 0                    ## estable: nunca se reusa
+var name: String = ""
+var sex: String = "m"              ## "m" o "f"
+var born: float = 1.0              ## día de juego en que nació (puede ser negativo)
+var role: String = ""              ## lo que era antes del naufragio ("cartógrafa"), si se sabe
+var traits: Array[String] = []     ## dos claves de PeopleBalance.TRAITS
+var family: int = -1               ## id de su familia (paso 11.5)
+var home: int = -1                 ## id de su casa (paso 10)
+var build := Vector2.ONE           ## contextura: alto y ancho (fija, sale de la semilla)
+var look := {"pelo": 1, "piel": 1, "ropa": 0}   ## índices de PeopleBalance.HAIR / SKIN / CLOTHES
+var position := Vector3.ZERO       ## en la malla de navegación (la altura la pone quien dibuja)
+var health: float = PeopleBalance.HEALTH_MAX   ## la vida (ver PeopleBalance); en 0, muere
+var combat_left: float = 0.0       ## s de juego desde que lo atacó un enemigo (para la barrita; no se guarda)
+var needs := {}                    ## paso 8: saciedad, hidratacion, descanso (0 … 100; ver Needs)
+var meals: Array[String] = []      ## las últimas comidas (tipos de PeopleBalance.FOODS), para la variedad
+var carry: String = ""             ## lo que tiene en la mano: una ración que está por comer, o lo cosechado (FOODS o ITEMS)
+var carry_n: int = 0               ## cuánto lleva (una ración: 1; bayas: las de una mata)
+var job: int = -1                  ## paso 9.4: el edificio de su puesto
+var memories: Array = []           ## paso 11.5: los últimos 10 hechos
+var bonds := {}                    ## paso 11.5: id → valor
+## Lo que hace: un plan de pasos (ver Plan) y en cuál va. Datos puros: se guardan y se retoman.
+var plan: Array = []
+var step: int = 0
+var step_t: float = 0.0            ## segundos de juego en el paso de ahora
+var why: Array = []                ## el porqué de la última decisión: [[opción, puntaje], …]
+var rng := RandomNumberGenerator.new()
+## Lo que hace AHORA, para quien dibuja (lo pone PeopleSim; no se guarda: sale del plan)
+var walking := false
+var heading := Vector3.ZERO
+var speed: float = PeopleBalance.WALK_SPEED   ## m/s de hoy (lo pone PeopleSim: la edad y el cansancio)
+var need_t: float = 0.0            ## s de juego juntados para las necesidades (PeopleSim; no se guarda)
+
+## Edad en años de vida el día `day` (decisión B: un año de juego = 5 años de vida).
+func age(day: float) -> float:
+	return age_between(born, day)
+
+static func age_between(born_day: float, day: float) -> float:
+	var game_years := (day - born_day) / float(GameClock.DAYS_PER_SEASON * 4)
+	return maxf(game_years * PeopleBalance.LIFE_YEARS_PER_GAME_YEAR, 0.0)
+
+## El día en que nació alguien que el día `day` tiene `years` años.
+static func born_for(years: float, day: float) -> float:
+	return day - years / PeopleBalance.LIFE_YEARS_PER_GAME_YEAR * float(GameClock.DAYS_PER_SEASON * 4)
+
+## A qué velocidad camina el día `day` (m/s), según la edad.
+func walk_speed(day: float) -> float:
+	match stage(day):
+		"nino": return PeopleBalance.WALK_SPEED_CHILD
+		"anciano": return PeopleBalance.WALK_SPEED_ELDER
+	return PeopleBalance.WALK_SPEED
+
+## "nino", "adulto" o "anciano".
+func stage(day: float) -> String:
+	var a := age(day)
+	if a < PeopleBalance.ADULT_AGE: return "nino"
+	if a >= PeopleBalance.ELDER_AGE: return "anciano"
+	return "adulto"
+
+## Los rasgos como se dicen de esta persona ("madrugadora, curiosa").
+func trait_text() -> String:
+	var parts: PackedStringArray = []
+	for t in traits:
+		var names: Array = PeopleBalance.TRAITS.get(t, [t, t, ""])
+		parts.append(names[1] if sex == "f" else names[0])
+	return ", ".join(parts)
+
+## Un aspecto al azar (con el azar de quien llega).
+static func random_look(rng: RandomNumberGenerator) -> Dictionary:
+	var total := 0
+	for w in PeopleBalance.HAIR_WEIGHTS: total += w
+	var r := rng.randi() % total
+	var hair := 0
+	while r >= PeopleBalance.HAIR_WEIGHTS[hair]:
+		r -= PeopleBalance.HAIR_WEIGHTS[hair]
+		hair += 1
+	return {"pelo": hair, "piel": rng.randi() % PeopleBalance.SKIN_COUNT, "ropa": rng.randi() % PeopleBalance.CLOTHES.size()}
+
+## El aspecto como se dibuja hoy: [pelo, piel, ropa] (de grande, canoso).
+func look_now(day: float) -> Array:
+	var hair: int = PeopleBalance.HAIR_GREY if stage(day) == "anciano" else clampi(int(look.get("pelo", 1)), 0, 7)
+	return [hair, clampi(int(look.get("piel", 1)), 0, 7), clampi(int(look.get("ropa", 0)), 0, 7)]
+
+## Escala del modelo por la edad: un bebé mide un poco más de la mitad que un adulto.
+static func age_scale(years: float) -> float:
+	return lerpf(0.55, 1.0, clampf(years / PeopleBalance.ADULT_AGE, 0.0, 1.0))
+
+func current_step() -> Dictionary:
+	return plan[step] if step >= 0 and step < plan.size() else {}
+
+## ¿Está adentro de su carpa durmiendo? (no se dibuja ni se puede elegir)
+func hidden() -> bool:
+	return step >= 0 and step < plan.size() and plan[step].get("k") == "dormir"
+
+# ── Guardar y cargar ───────────────────────────────────────────────────────
+
+func save_state() -> Dictionary:
+	return {"id": id, "nombre": name, "sexo": sex, "nacio": born, "rol": role, "rasgos": traits.duplicate(),
+		"familia": family, "casa": home, "contextura": [build.x, build.y], "aspecto": look.duplicate(), "pos": [position.x, position.y, position.z],
+		"salud": snappedf(health, 0.01), "necesidades": needs.duplicate(true), "comidas": meals.duplicate(), "lleva": carry, "lleva_n": carry_n, "puesto": job, "recuerdos": memories.duplicate(true), "vinculos": bonds.duplicate(true),
+		"plan": plan.duplicate(true), "paso": step, "paso_t": step_t, "azar": SaveGame.big(rng.state)}
+
+func load_state(d: Dictionary) -> void:
+	id = SaveGame.whole(d, "id", id)
+	name = SaveGame.text(d, "nombre", name)
+	sex = "f" if SaveGame.text(d, "sexo") == "f" else "m"
+	born = SaveGame.num(d, "nacio", born)
+	role = SaveGame.text(d, "rol")
+	traits.clear()
+	for t in d.get("rasgos", []):
+		if t is String and PeopleBalance.TRAITS.has(t): traits.append(t)
+	family = SaveGame.whole(d, "familia", -1)
+	home = SaveGame.whole(d, "casa", -1)
+	build = SaveGame.vec2(d, "contextura", Vector2.ONE)
+	var lk = d.get("aspecto", {})
+	look = {"pelo": clampi(SaveGame.whole(lk, "pelo", 1), 0, 7), "piel": clampi(SaveGame.whole(lk, "piel", 1), 0, 7), "ropa": clampi(SaveGame.whole(lk, "ropa", 0), 0, 7)}
+	var p = d.get("pos")
+	if p is Array and p.size() == 3: position = Vector3(float(p[0]), float(p[1]), float(p[2]))
+	health = clampf(SaveGame.num(d, "salud", PeopleBalance.HEALTH_MAX), 0.01, PeopleBalance.HEALTH_MAX)
+	needs = {}
+	var nd = d.get("necesidades", {})
+	if nd is Dictionary:
+		for k in nd:
+			if k is String and (nd[k] is float or nd[k] is int): needs[k] = clampf(float(nd[k]), 0.0, PeopleBalance.NEED_MAX)
+	meals.clear()
+	for m in d.get("comidas", []):
+		if m is String and PeopleBalance.FOODS.has(m): meals.append(m)
+	while meals.size() > PeopleBalance.MEALS_REMEMBERED: meals.pop_front()
+	carry = SaveGame.text(d, "lleva")
+	carry_n = clampi(SaveGame.whole(d, "lleva_n", 1), 1, 100)
+	if not PeopleBalance.FOODS.has(carry) and not PeopleBalance.ITEMS.has(carry): carry = ""
+	if carry == "": carry_n = 0
+	job = SaveGame.whole(d, "puesto", -1)
+	memories = d.get("recuerdos", []) if d.get("recuerdos") is Array else []
+	bonds = d.get("vinculos", {}) if d.get("vinculos") is Dictionary else {}
+	plan = Plan.sanitize(d.get("plan", []))
+	step = clampi(SaveGame.whole(d, "paso", 0), 0, maxi(plan.size(), 0))
+	step_t = maxf(SaveGame.num(d, "paso_t", 0.0), 0.0)
+	var st := SaveGame.text(d, "azar")
+	if st.is_valid_int(): rng.state = st.to_int()

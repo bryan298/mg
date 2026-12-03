@@ -1,16 +1,43 @@
 extends Node3D
 ## La partida: arma el mundo en orden y avisa cuando está listo.
-## (El menú, la carga y la cinemática del inicio llegan en sus módulos.)
+## Una partida nueva sale de la semilla; una cargada (Game.pending_load, la deja SaveFlow)
+## se arma con la semilla guardada y, ya armado todo, cada sistema toma lo suyo. Es el único
+## camino de carga. (El menú y la cinemática del inicio llegan en sus módulos.)
 
 @export var world_seed: int = 0   ## 0 = al azar
 
 var terrain_view: TerrainView = null
 var water: Water = null
 var atmosphere: Atmosphere = null
+var weather: Weather = null
+var weather_fx: WeatherFx = null
 var camera_rig: RtsCamera = null
 var vegetation: VegetationView = null
+var landmarks: LandmarksView = null
 var grass: GrassView = null
 var nav: NavBuilder = null
+var partidas: SaveFlow = null
+var people: People = null
+var people_sim: PeopleSim = null
+var people_view: PeopleView = null
+var health_bars: HealthBars = null
+var camp_view: CampView = null
+var villager_card: VillagerCard = null
+var harvest: Harvest = null
+var harvest_tool: HarvestTool = null
+var felling: FellingView = null
+var professions: ProfessionsWindow = null
+var villager_card_faces: Portraits = null
+var sites: Sites = null
+var sites_view: SitesView = null
+var build_tool: BuildTool = null
+var site_card: SiteCard = null
+var toolbar: Toolbar = null
+var _site_done := {}               ## obras terminadas a las que ya se les pusieron pilas y cerca
+var _restoring := false            ## cargando una partida: lo que ya estaba no se anuncia
+var _site_cleared := {}            ## obras a las que ya se les sacó el pasto de adentro
+var stocks: Stocks = null
+var _nav_baked := false            ## se horneó; falta que el mapa tenga la malla (ver _process)
 var build_ms: Dictionary = {}
 
 ## "semilla=N" en los argumentos (después de "--"): reproduce una isla.
@@ -20,20 +47,42 @@ static func seed_from_args() -> int:
 	return 0
 
 func _ready() -> void:
+	var pending := Game.take_pending_load()
 	Game.reset()
 	Game.world = self
-	Game.seed = world_seed if world_seed != 0 else seed_from_args()
-	if Game.seed == 0: Game.seed = randi() % 1_000_000 + 1
+	if pending.is_empty():
+		Game.seed = world_seed if world_seed != 0 else seed_from_args()
+		if Game.seed == 0: Game.seed = randi() % 1_000_000 + 1
+		Clock.reset()
+	else:
+		Game.seed = SaveGame.seed_of(pending.data)
+	# Guardar y cargar: cada sistema con estado se anota acá al armarse (ver SaveFlow)
+	partidas = SaveFlow.new()
+	partidas.name = "Partidas"
+	add_child(partidas)
+	partidas.add("reloj", Clock)
 	var t0 := Time.get_ticks_msec()
 	var t := IslandGenerator.generate(Game.seed)
 	Game.terrain = t
+	SoilView.publish(t)   # las capas del suelo, para pintarlas sobre el terreno (F8)
 	build_ms["isla"] = Time.get_ticks_msec() - t0
 
+	t.layers["forest"] = VegetationPlanner.forest_layer(t, Game.seed)
+	var hitos := LandmarkPlanner.plan(t, Game.seed)
+	# El campamento del arranque (paso 8.1): carpas, pilas de lo salvado y el pozo viejo. Sus
+	# lugares quedan sin vegetación y la gente los rodea, como a los hitos.
+	var camp := CampPlanner.plan(t, Game.seed)
+	Game.camp = camp
+	hitos["clear"] = hitos["clear"] + camp.clear
+	VegetationPlanner.clear_forest_layer(t, hitos["clear"])
+	for i in hitos["circulos"].size(): t.landmarks["circulo_%d" % i] = hitos["circulos"][i]
+	if hitos.has("naufragio"): t.landmarks["naufragio"] = (hitos["naufragio"] as Transform3D).origin
+	build_ms["capas"] = Time.get_ticks_msec() - t0
 	t0 = Time.get_ticks_msec()
 	terrain_view = TerrainView.new()
 	terrain_view.name = "Terreno"
 	add_child(terrain_view)
-	terrain_view.build(t)
+	terrain_view.build(t, Game.seed)
 	build_ms["terreno"] = Time.get_ticks_msec() - t0
 
 	t0 = Time.get_ticks_msec()
@@ -41,15 +90,30 @@ func _ready() -> void:
 	water.name = "Agua"
 	add_child(water)
 	water.build(t)
+	var lakes := LakeView.new()   # el agua de los lagos de agua dulce
+	lakes.name = "Lagos"
+	add_child(lakes)
+	lakes.build(t)
+	weather = Weather.new()   # el clima (Game.weather); corre antes que el cielo y los efectos
+	weather.name = "Clima"
+	add_child(weather)
+	weather.setup(Game.seed)
+	partidas.add("clima", weather.state)
 	atmosphere = Atmosphere.new()
 	atmosphere.name = "Atmosfera"
 	add_child(atmosphere)
 	atmosphere.build()
+	atmosphere.weather = weather.state
 	atmosphere.terrain_material = terrain_view.material
+	atmosphere.water_material = water.material
+	atmosphere.lake_material = lakes.material
 	build_ms["agua_cielo"] = Time.get_ticks_msec() - t0
 
 	t0 = Time.get_ticks_msec()
-	var plan := VegetationPlanner.plan(t, Game.seed)
+	# Con las matas de pasto en manchones (referencia pradera_viento.jpg)
+	var plan := VegetationPlanner.plan(t, Game.seed, true, hitos["clear"])
+	for k in hitos["veg"]:   # menhires y piedras de los círculos: se dibujan con la vegetación
+		plan[k] = plan.get(k, []) + hitos["veg"][k]
 	build_ms["reparto_vegetacion"] = Time.get_ticks_msec() - t0
 	t0 = Time.get_ticks_msec()
 	vegetation = VegetationView.new()
@@ -59,21 +123,246 @@ func _ready() -> void:
 	grass = GrassView.new()
 	grass.name = "Pasto"
 	add_child(grass)
-	grass.build(plan.get("grass", []))
+	grass.build(plan.get("grass", {}), terrain_view.material.get_shader_parameter("noise_tex"))
+	atmosphere.grass_material = grass.material
+	# Lo que se puede cosechar (paso 9.1): sale del reparto; lo talado se esconde y se guarda
+	harvest = Harvest.new()
+	var rock_shapes := vegetation.footprints(plan)   # la forma de cada roca: dónde se para el que pica y por dónde se camina
+	harvest.build(plan, rock_shapes)
+	Game.harvest = harvest
+	harvest.changed.connect(func(id: int):
+		if harvest.gone.has(id): vegetation.hide_instance(harvest.nodes[id].kind, harvest.nodes[id].idx))
+	partidas.add("cosecha", harvest)
+	landmarks = LandmarksView.new()
+	landmarks.name = "Hitos"
+	add_child(landmarks)
+	landmarks.build(hitos)
+	# Las obras (paso 9.2): se guardan ANTES que las provisiones, así al cargar ya existen las pilas
+	# de los depósitos terminados cuando se leen sus cantidades
+	sites = Sites.new()
+	Game.sites = sites
+	partidas.add("obras", sites)
+	stocks = Stocks.new()   # lo que hay para comer: se guarda en "provisiones"
+	stocks.setup(camp.pilas)
+	Game.stocks = stocks
+	partidas.add("provisiones", stocks)
+	Clock.day_changed.connect(func(_d: int):   # avisa cuando la comida se está por acabar
+		var w := stocks.warning(people.count() if people else 0)
+		if w != "": Events.say(w, "warning"))
+	camp_view = CampView.new()
+	camp_view.name = "Campamento"
+	add_child(camp_view)
+	camp_view.build(camp, stocks)
+	sites_view = SitesView.new()
+	sites_view.name = "Obras"
+	add_child(sites_view)
+	sites_view.setup(sites)
+	sites.changed.connect(_on_site_changed)
 	build_ms["vegetacion"] = Time.get_ticks_msec() - t0
 	print("[Mundo] vegetación: %d objetos en %d nodos, %d matas de pasto" % [vegetation.instance_count, vegetation.node_count, grass.instance_count])
 
 	camera_rig = RtsCamera.new()
 	camera_rig.name = "CamaraRTS"
 	camera_rig.terrain = t
+	camera_rig.atmosphere = atmosphere
 	add_child(camera_rig)
+	partidas.add("camara", camera_rig)
+	# La gente (docs/ALDEANOS.md): datos en People, un bucle en PeopleSim, el dibujo en PeopleView
+	people = People.new()
+	Game.people = people
+	if pending.is_empty(): people.create_survivors(Game.seed, t.spawn, t, Clock.day)
+	partidas.add("gente", people)
+	weather_fx = WeatherFx.new()   # lluvia, nevada, hojas, rayos y líneas de viento
+	weather_fx.name = "EfectosDelClima"
+	add_child(weather_fx)
+	weather_fx.setup(weather.state, atmosphere, camera_rig, t, VegetationView.deciduous_crowns(plan))
+	var panel := DebugPanel.new()   # F8: el panel de pruebas (día, hora, clima)
+	panel.name = "PanelDePruebas"
+	add_child(panel)
+	panel.setup(weather, t, camera_rig, partidas)
 	camera_rig.focus(t.spawn, 55.0)
+	partidas.set_world(SaveGame.world_info(Game.seed, t, plan))
+	if not pending.is_empty():
+		_restoring = true
+		var r := partidas.restore(pending)
+		_restoring = false
+		weather.publish()
+		for w in r.warnings:
+			push_warning(w)
+			Events.say(w, "warning")
+		print("[Partidas] cargada '%s' · %s%s" % [pending.slot, SaveGame.summary(pending.data),
+			"" if r.missing.is_empty() else " · sin datos de: " + ", ".join(r.missing)])
+		Events.game_loaded.emit(pending.slot)
+	people_sim = PeopleSim.new()
+	people_sim.name = "Gente"
+	add_child(people_sim)
+	people_sim.setup(people, t, get_world_3d().navigation_map, t.spawn)
+	people_sim.camera = camera_rig.camera
+	people_sim.stocks = stocks
+	people_sim.water = water_sources(camp)
+	people_sim.tents = camp.carpas.map(func(c): return c.puerta)
+	people_sim.harvest = harvest
+	people_sim.sites = sites
+	sites.changed.connect(func(_id: int): people_sim.jobs_dirty = true)
+	sites.removed.connect(func(_id: int): people_sim.jobs_dirty = true)
+	people_sim.jobs_changed.connect(_on_jobs_changed)
+	people_view = PeopleView.new()
+	people_view.name = "GenteDibujo"
+	add_child(people_view)
+	people_view.setup(people, people_sim, t)
+	felling = FellingView.new()   # el árbol que cae, la roca que se parte, tocones y astillas
+	felling.name = "LoQueSeCosecha"
+	add_child(felling)
+	felling.setup(harvest, vegetation, people, sites, t)
+	people_view.hit.connect(felling.on_hit)
+	health_bars = HealthBars.new()   # la barrita de vida de los heridos (F3 cambia)
+	health_bars.name = "BarrasDeVida"
+	add_child(health_bars)
+	health_bars.setup(people, t)
+	panel.people_sim = people_sim
+	site_card = SiteCard.new()   # el panel de una obra: va antes que la carta, así recibe el clic que la carta deja pasar
+	site_card.name = "PanelDeObra"
+	add_child(site_card)
+	site_card.setup(sites, t, self)
+	site_card.people = people
+	site_card.harvest = harvest
+	site_card.stocks = stocks
+	var faces := Portraits.new()   # las caras de la gente, para los paneles (paso 9.3)
+	faces.name = "Retratos"
+	add_child(faces)
+	site_card.portraits = faces
+	villager_card_faces = faces
+	site_card.cancelled.connect(_on_site_cancelled)
+	var card := VillagerCard.new()   # la carta del aldeano: clic sobre alguien
+	card.name = "CartaDelAldeano"
+	add_child(card)
+	card.setup(people, t, camera_rig)
+	card.sites = sites
+	card.portraits = villager_card_faces
+	villager_card = card
+	harvest_tool = HarvestTool.new()   # la herramienta Cosechar (H), como la de Farthest Frontier
+	harvest_tool.name = "HerramientaCosechar"
+	add_child(harvest_tool)
+	harvest_tool.setup(harvest, t, self)
+	build_tool = BuildTool.new()   # poner obras (B): el depósito
+	build_tool.name = "HerramientaConstruir"
+	add_child(build_tool)
+	build_tool.setup(sites, harvest, t, camp.obstacles, self)
+	build_tool.others = [harvest_tool]
+	harvest_tool.others = [build_tool]
+	card.tools = [harvest_tool, build_tool]
+	toolbar = Toolbar.new()   # los botones redondos de abajo a la derecha (hacha, mazo y su menú)
+	toolbar.name = "BarraDeHerramientas"
+	add_child(toolbar)
+	professions = ProfessionsWindow.new()   # la ventana de oficios (P), paso 9.3
+	professions.name = "VentanaOficios"
+	add_child(professions)
+	professions.setup(sites, people)
+	toolbar.setup(harvest_tool, build_tool, professions)
+	card.opened.connect(site_card.close)
+	site_card.opened.connect(card.close)
 	print("[Mundo] semilla %d · %s · %d trozos, %d triángulos" % [Game.seed, str(build_ms), terrain_view.chunk_count, terrain_view.triangle_count])
 	# La navegación se hornea en hilos aparte; el mundo está listo cuando termina.
 	nav = NavBuilder.new()
+	nav.footprints = rock_shapes
 	nav.name = "Navegacion"
 	add_child(nav)
+	people_sim.nav = nav
+	# El mundo está listo cuando el MAPA de navegación ya tiene la malla, no cuando terminó el
+	# horneado: Godot arma el mapa y cada región en hilos aparte, y su primera iteración trae
+	# las regiones vacías (un camino pedido ahí vuelve vacío). Lo mira _process.
 	nav.baked.connect(func():
-		print("[Mundo] navegación: %d teselas en %d ms" % [nav.tiles, nav.bake_ms])
-		Events.world_ready.emit())
-	nav.build(t, plan)
+		print("[Mundo] navegación: %d teselas en %d ms · %d polígonos encimados fuera" % [nav.tiles, nav.bake_ms, nav.dropped])
+		_nav_baked = true)
+	# Lo talado de una partida cargada no se recorta; lo que se tale después se vuelve a hornear
+	var felled: Array = harvest.gone.keys().map(func(id): return harvest.nodes[id].pos)
+	var fences: Array = []
+	for s in sites.sites:
+		if s.estado == "lista": fences += Sites.fence_obstacles(s)
+	nav.build(t, plan, hitos["obstacles"] + camp.obstacles + fences, felled)
+	harvest.changed.connect(func(id: int):
+		if harvest.gone.has(id): nav.remove_obstacles_at(harvest.nodes[id].pos))
+
+func _process(_delta: float) -> void:
+	if _nav_baked and nav_has_mesh_at(Game.terrain.spawn):
+		_nav_baked = false
+		people_sim.running = true   # la gente camina recién con la malla en el mapa
+		Events.world_ready.emit()
+
+## Una obra cambió: al aparecer, se saca el pasto de adentro; si quedó terminada (o se cargó
+## terminada), sus pilas y su cerca, una vez.
+func _on_site_changed(id: int) -> void:
+	var s := sites.get_site(id)
+	if s.is_empty(): return
+	if not _site_cleared.has(id):
+		_site_cleared[id] = true
+		grass.clear_circle(Vector2(s.pos.x, s.pos.z), float(Sites.BUILDINGS[s.tipo].radio) + 0.8)
+	if s.estado != "lista" or _site_done.has(id): return
+	_site_done[id] = true
+	for e in Sites.yard_piles(s):
+		var i := stocks.add_pile(e[0], e[1], e[2], id)
+		camp_view.add_pile(i, e[0], e[1])
+	if nav and nav.tiles > 0:
+		for ob in Sites.fence_obstacles(s): nav.add_obstacle_entry(ob)
+	if _restoring: return   # lo que ya estaba (sus vecinos vienen en la sección de la gente)
+	Events.say("Se terminó %s." % Sites.named(s.tipo), "info")
+	var beds: int = int(Sites.BUILDINGS[s.tipo].get("camas", 0))
+	if beds > 0:   # una casa: se mudan los que todavía duermen en las carpas
+		var moved: PackedStringArray = []
+		for p in people.all():
+			if moved.size() >= beds: break
+			if p.home >= 0 and not sites.get_site(p.home).is_empty(): continue
+			p.home = id
+			moved.append(p.name.get_slice(" ", 0))
+		if not moved.is_empty(): Events.say("Se mudan %s: %s." % [Sites.named(s.tipo, "a"), ", ".join(moved)], "info")
+
+## Los puestos cambiaron (paso 9.3): se avisa quién empieza en cada edificio y quién vuelve a peón.
+func _on_jobs_changed(changes: Array) -> void:
+	if _restoring: return
+	var started := {}   # obra → ["Ciriaco (leñador)", …]
+	var back: PackedStringArray = []
+	for c in changes:
+		var p := people.get_person(c[0])
+		if p == null: continue
+		var first: String = p.name.get_slice(" ", 0)
+		if int(c[2]) >= 0:
+			var s := sites.get_site(c[2])
+			if s.is_empty(): continue
+			if not started.has(s.id): started[s.id] = []
+			started[s.id].append("%s (%s)" % [first, Jobs.title(s.tipo, p.sex)])
+		elif int(c[1]) >= 0:
+			back.append(first)
+	for id in started:
+		Events.say("Nuevo puesto en %s: %s." % [Sites.named(sites.get_site(id).tipo), ", ".join(started[id])], "info")
+	if not back.is_empty():
+		Events.say("%s %s a peón." % [", ".join(back), "vuelven" if back.size() > 1 else "vuelve"], "info")
+
+## Una obra cancelada: lo que ya le habían llevado vuelve a la pila más cerca.
+func _on_site_cancelled(back: Dictionary, at: Vector3) -> void:
+	for k in back:
+		stocks.deposit_at(stocks.drop_pile(k, at), k, int(back[k]))
+
+## De dónde se toma agua (paso 8.1): el pozo viejo y, de reserva, las orillas de los lagos de
+## agua dulce. Del mar no (es salado).
+static func water_sources(camp: Dictionary) -> Array:
+	var out: Array = []
+	if not camp.get("pozo", {}).is_empty():
+		out.append({"uso": camp.pozo.uso, "mira": camp.pozo.xf.origin, "nombre": "del pozo"})
+	for l in camp.get("lagos", []):
+		out.append({"uso": l.uso, "mira": l.mira, "nombre": "del lago"})
+	return out
+
+## ¿El mapa de navegación ya tiene malla en ese punto? (lo que de verdad hace falta)
+func nav_has_mesh_at(p: Vector3) -> bool:
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) == 0: return false   # sin sincronizar, ni preguntar
+	var c := NavigationServer3D.map_get_closest_point(map, p)
+	return Vector2(c.x, c.z).distance_to(Vector2(p.x, p.z)) < 3.0
+
+## F7 fuerza una tormenta (lluvia, o nevada en invierno) o la corta; otro F7 vuelve al
+## clima automático (WeatherPlanner).
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F7:
+		if weather:
+			weather.state.toggle_storm()
+			print("[Clima] ", "automático" if weather.state.forced == "" else weather.state.forced + " forzado")
