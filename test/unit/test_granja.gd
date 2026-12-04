@@ -231,12 +231,10 @@ func test_sin_modelo_no_se_rompe() -> void:
 	assert_eq(n.get_parent(), holder)
 	assert_true(String(n.name).begins_with("SinModelo"))
 
-func test_el_panel_de_la_granja_dice_semillas_y_gavillas() -> void:
-	var text := SiteCard.farm_text({"trigo": 3.7, "nabo": 10.0}, 0)
-	assert_string_contains(text, "trigo 3")   # se cuenta lo entero: 3,7 semillas no siembran 4
-	assert_string_contains(text, "lino 0")    # el cultivo sin semilla también sale
-	assert_false(text.contains("Gavillas"), "sin gavillas no se nombran")
-	assert_string_contains(SiteCard.farm_text({}, 12), "Gavillas por trillar: 12")
+func test_el_panel_de_la_granja_dice_sus_campos() -> void:
+	assert_string_contains(SiteCard.farm_fields_text(0), "Sin campos")
+	assert_string_contains(SiteCard.farm_fields_text(1), "un campo")
+	assert_string_contains(SiteCard.farm_fields_text(3), "3 campos")
 
 func test_las_pilas_de_la_granja_caen_fuera_de_la_casa() -> void:
 	# El modelo (siembra, parte 3): la casa ocupa `solido` centrada; las pilas van afuera, y la era

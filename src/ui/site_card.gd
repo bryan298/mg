@@ -22,6 +22,14 @@ var _granary_rows: VBoxContainer = null   ## el granero (10c, panel 7 de la refe
 var _granary_n := {}                ## tipo → el Label con "8 / 10"
 ## El ícono de cada comida del granero (10c)
 const FOOD_ICON := {"galleta": "biscuit", "pescado": "salted_fish", "queso": "cheese", "manzanas": "apple", "bayas": "berries", "pescado_fresco": "fish", "nabo": "turnip", "habas": "bean_pod", "grano": "grain_sack", "gavilla": "sheaf", "lino": "flax"}
+## La granja (la siembra, panel 3 de docs/referencias/fase11/siembra_6_interfaz.jpg): las semillas
+## guardadas, una fila por cultivo con su ícono; las gavillas que esperan la era; trazar un campo.
+const SEED_ICON := {"trigo": "sheaf", "nabo": "turnip", "habas": "bean_pod", "lino": "flax"}
+var _farm_box: VBoxContainer = null
+var _seed_n := {}                  ## cultivo → el Label con lo que hay
+var _sheaf_n: Label = null
+var field_tool = null              ## la herramienta de trazar campos (FieldTool): la prende el botón
+var fields: Fields = null          ## los campos (cuántos trabaja la granja)
 var _mats: Label = null            ## lo mismo que los íconos, en texto (para las sondas)
 var _mat_row: HBoxContainer = null
 var _portrait: TextureRect = null
@@ -291,6 +299,7 @@ func _build(world: Node3D) -> void:
 		if UIStyle.title_font(): n.add_theme_font_override("font", UIStyle.title_font())
 		r.add_child(n)
 		_granary_n[kind] = n
+	_build_farm(box)
 	_store = _label("", 13, UIStyle.INK_SOFT)
 	_store.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_store.custom_minimum_size = Vector2(290, 0)
@@ -405,13 +414,13 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		var left := Sites.salt_for_fish(s)
 		_zone_text.text = salt_house_text(left, fresh, Decider.salt_wait(fresh > 0, left, salt_piles > 0))
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if fresh <= 0 or (left <= 0 and salt_piles <= 0) else UIStyle.INK_SOFT)
-	elif info.has("granja"):   # la granja (siembra): las semillas guardadas y las gavillas que esperan la era
-		var sheaves := 0
-		if stocks:
-			for p in stocks.piles:
-				if int(p.get("obra", -1)) == int(s.id) and String(p.tipo) == "gavilla": sheaves += int(p.n)
-		_zone_text.text = farm_text(stocks.seeds if stocks else {}, sheaves)
-		_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
+	elif info.has("granja"):   # la granja (siembra): cuántos campos trabaja (las semillas van en sus filas)
+		var n := 0
+		if fields:
+			for f in fields.fields:
+				if Vector2(f.pos.x - s.pos.x, f.pos.z - s.pos.z).length() <= float(info.area): n += 1
+		_zone_text.text = farm_fields_text(n)
+		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if n == 0 else UIStyle.INK_SOFT)
 	elif info.has("parte"):
 		var from: String = String(info.parte.de)
 		var name_of: String = String(Stocks.catalog(from).get("nombre", from))
@@ -454,6 +463,14 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 
 ## El granero y el pozo terminados (10c): lo que guarda y lo que viene; a quién le da agua.
 func _refresh_store(s: Dictionary, info: Dictionary, done: bool) -> void:
+	_farm_box.visible = done and info.get("granja", false)
+	if _farm_box.visible:
+		for crop in _seed_n: (_seed_n[crop] as Label).text = "%d" % int(floor(float(stocks.seeds.get(crop, 0.0)))) if stocks else "0"
+		var sheaves := 0
+		if stocks:
+			for p in stocks.piles:
+				if int(p.get("obra", -1)) == int(s.id) and String(p.tipo) == "gavilla": sheaves += int(p.n)
+		_sheaf_n.text = "%d" % sheaves
 	_store.visible = done and (info.get("granero", false) or info.get("pozo", false))
 	_granary_rows.visible = done and info.get("granero", false)
 	if not _store.visible: return
@@ -501,15 +518,11 @@ static func salt_house_text(salt_left: int, fresh: int, wait: String) -> String:
 	if wait != "": return salt + " Espera: " + wait + "."
 	return salt + " Pescado fresco para salar: %d." % fresh
 
-## Lo que dice el panel de la granja (puro, siembra): las semillas guardadas por cultivo y las
-## gavillas que esperan la era.
-static func farm_text(seeds: Dictionary, sheaves: int) -> String:
-	var parts: PackedStringArray = []
-	for crop in PeopleBalance.CROPS:
-		parts.append("%s %d" % [String(PeopleBalance.CROPS[crop].nombre), int(floor(float(seeds.get(crop, 0.0))))])
-	var text := "Semillas: " + " · ".join(parts) + "."
-	if sheaves > 0: text += " Gavillas por trillar: %d." % sheaves
-	return text
+## Lo que dice el panel de la granja de sus campos (puro, siembra): cuántos trabaja, o que trace uno.
+static func farm_fields_text(n: int) -> String:
+	var reach := int(Sites.BUILDINGS.granja.area)
+	if n <= 0: return "Sin campos: trazá uno a menos de %d m (C)." % reach
+	return "Trabaja %s a menos de %d m." % ["un campo" if n == 1 else "%d campos" % n, reach]
 
 ## Lo que hay en la despensa, dicho (puro, 10a): "3 galletas, 2 quesos y un pescado" o "Vacía".
 static func pantry_words(pantry: Dictionary) -> String:
@@ -772,6 +785,61 @@ func _build_work(box: VBoxContainer) -> void:
 	UIStyle.style_button(_move_btn)
 	_move_btn.toggled.connect(func(on: bool): set_moving(on))
 	zrow.add_child(_move_btn)
+
+## La sección de la granja: las semillas guardadas (una fila por cultivo), las gavillas por
+## trillar y el botón para trazar un campo.
+func _build_farm(box: VBoxContainer) -> void:
+	_farm_box = VBoxContainer.new()
+	_farm_box.name = "Granja"
+	_farm_box.add_theme_constant_override("separation", 4)
+	_farm_box.visible = false
+	box.add_child(_farm_box)
+	_farm_box.add_child(_label("SEMILLAS GUARDADAS", 13, UIStyle.INK_SOFT))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 2)
+	_farm_box.add_child(grid)
+	for crop in PeopleBalance.CROPS:
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 6)
+		r.custom_minimum_size = Vector2(150, 0)
+		r.tooltip_text = "Semilla de %s: se aparta una parte de cada cosecha" % String(PeopleBalance.CROPS[crop].nombre)
+		r.mouse_filter = Control.MOUSE_FILTER_PASS
+		grid.add_child(r)
+		var ic := UIStyle.resource_icon(String(SEED_ICON.get(crop, "seed_bag")), 26)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		r.add_child(ic)
+		var nm := _label(String(PeopleBalance.CROPS[crop].nombre), 14, UIStyle.INK)
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(nm)
+		var n := _label("", 15, UIStyle.INK)
+		if UIStyle.title_font(): n.add_theme_font_override("font", UIStyle.title_font())
+		r.add_child(n)
+		_seed_n[crop] = n
+	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 6)
+	_farm_box.add_child(srow)
+	srow.add_child(_label("Gavillas esperando la era:", 14, UIStyle.INK))
+	_sheaf_n = _label("", 15, UIStyle.INK)
+	if UIStyle.title_font(): _sheaf_n.add_theme_font_override("font", UIStyle.title_font())
+	srow.add_child(_sheaf_n)
+	var ic2 := UIStyle.resource_icon("flail", 24)
+	ic2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	srow.add_child(ic2)
+	var brow := HBoxContainer.new()
+	brow.alignment = BoxContainer.ALIGNMENT_CENTER
+	_farm_box.add_child(brow)
+	var b := Button.new()
+	b.name = "TrazarCampo"
+	b.text = "  Trazar un campo (C)  "
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = "Arrastrá de esquina a esquina, a menos de %d m de la granja" % int(Sites.BUILDINGS.granja.area)
+	UIStyle.style_button(b)
+	b.pressed.connect(func():
+		close()
+		if field_tool: field_tool.set_active(true))
+	brow.add_child(b)
 
 ## Un botón redondo chico con un signo (como los de la referencia).
 func _sign_button(sign: String, tip: String) -> Button:

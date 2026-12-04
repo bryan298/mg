@@ -34,6 +34,25 @@ func remove(id: int) -> void:
 			changed.emit(id)
 			return
 
+## Cambia el cultivo de un año de la rotación (el panel del campo). "" si se pudo; si no, por qué.
+func set_plan(id: int, slot: int, crop: String) -> String:
+	var f := get_field(id)
+	if f.is_empty(): return "no hay tal campo"
+	if crop != "barbecho" and not PeopleBalance.CROPS.has(crop): return "no se conoce ese cultivo"
+	var why := Farming.why_not_change_plan(f, slot)
+	if why != "": return why
+	var plan: Array = f.plan
+	plan[slot % plan.size()] = crop
+	changed.emit(id)
+	return ""
+
+## La prioridad de un campo (0 normal, 1 alta: los labradores van primero).
+func set_priority(id: int, p: int) -> void:
+	var f := get_field(id)
+	if f.is_empty(): return
+	f.prioridad = clampi(p, 0, 1)
+	changed.emit(id)
+
 func get_field(id: int) -> Dictionary:
 	for f in fields:
 		if int(f.id) == id: return f
@@ -202,7 +221,7 @@ func save_state() -> Dictionary:
 		"id": f.id, "pos": [f.pos.x, f.pos.y, f.pos.z], "giro": f.yaw, "w": f.w, "h": f.h, "plan": (f.plan as Array).duplicate(),
 		"slot": f.slot, "cultivo": f.crop, "etapa": f.stage, "trabajo": snappedf(float(f.work), 0.0001), "crecido": snappedf(float(f.grown), 0.001),
 		"salud": snappedf(float(f.health), 0.001), "maduro": snappedf(float(f.ripe_at), 0.001), "historia": (f.history as Array).duplicate(),
-		"prioridad": f.get("prioridad", 0), "descansa": f.get("rest", false)})}
+		"prioridad": f.get("prioridad", 0), "descansa": f.get("rest", false), "temprano": f.get("early", 1.0)})}
 
 func load_state(d: Dictionary) -> void:
 	fields.clear()
@@ -230,5 +249,7 @@ func load_state(d: Dictionary) -> void:
 		f.history = (fd.get("historia", []) as Array).map(func(x): return String(x))
 		f.prioridad = clampi(SaveGame.whole(fd, "prioridad", 0), 0, 1)
 		f.rest = bool(fd.get("descansa", false))
+		var early := clampf(SaveGame.num(fd, "temprano", 1.0), 0.0, 1.0)
+		if early < 0.999: f.early = early
 		fields.append(f)
 		next_id = maxi(next_id, int(f.id) + 1)

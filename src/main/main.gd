@@ -35,6 +35,9 @@ var notices: Notices = null
 var sites: Sites = null
 var fields: Fields = null          ## los campos de cultivo (la siembra)
 var fields_view: FieldsView = null  ## y su dibujo (la siembra, parte 3)
+var field_card: FieldCard = null    ## el panel de un campo (clic sobre él)
+var field_tool: FieldTool = null    ## trazar un campo (C, o desde el panel de la granja)
+var _seed_warned := {}              ## "cultivo|estación" ya avisados por falta de semilla
 var sites_view: SitesView = null
 var build_tool: BuildTool = null
 var site_card: SiteCard = null
@@ -173,6 +176,12 @@ func _ready() -> void:
 			if cw != "": Events.say(cw, "warning")
 		var ww := Farming.winter_warning(fields.fields, Clock.day) if fields else ""   # lo que el invierno va a helar (la siembra)
 		if ww != "" and not _restoring: Events.say(ww, "warning")
+		if fields and not _restoring:   # la semilla que no alcanza para lo que toca sembrar (una vez por cultivo y estación)
+			for e in Farming.seed_shortage(fields.fields, stocks.seeds, GameClock.season_of(Clock.day)):
+				var wkey := "%s|%d" % [e[0], (Clock.day - 1) / GameClock.DAYS_PER_SEASON]
+				if _seed_warned.has(wkey): continue
+				_seed_warned[wkey] = true
+				Events.say("Falta semilla de %s para sembrar: hay %d de %d. Se aparta una parte de cada cosecha." % [String(PeopleBalance.CROPS[e[0]].nombre), int(floor(float(e[1]))), int(ceil(float(e[2])))], "warning")
 		var news := stocks.take_rot_news()   # y lo que se pudrió el día que pasó (11c)
 		var r := Stocks.rot_words(news)
 		var lost := 0
@@ -267,6 +276,14 @@ func _ready() -> void:
 	add_child(health_bars)
 	health_bars.setup(people, t)
 	panel.people_sim = people_sim
+	field_card = FieldCard.new()   # el panel de un campo: va antes que el de la obra, así recibe el clic que la obra deja pasar
+	field_card.name = "PanelDeCampo"
+	add_child(field_card)
+	field_card.setup(fields)
+	field_card.people = people
+	field_card.stocks = stocks
+	field_card.ceiling_of = people_sim.soil_ceiling
+	field_card.now_days = func() -> float: return float(Clock.day) + Clock.hour / 24.0
 	site_card = SiteCard.new()   # el panel de una obra: va antes que la carta, así recibe el clic que la carta deja pasar
 	site_card.name = "PanelDeObra"
 	add_child(site_card)
@@ -278,6 +295,8 @@ func _ready() -> void:
 	faces.name = "Retratos"
 	add_child(faces)
 	site_card.portraits = faces
+	field_card.portraits = faces
+	site_card.fields = fields
 	site_card.air_now = func() -> float: return people_sim.air_c
 	site_card.wet_now = func() -> float: return weather.state.wetness
 	site_card.weather_now = func() -> Dictionary: return Climate.weather_of(weather.state)
@@ -306,9 +325,15 @@ func _ready() -> void:
 	# Lo que no se pisa: lo del campamento y la plaza del medio (al atardecer se juntan ahí; con una
 	# choza encima la ronda quedaba adentro de las paredes: lo encontró el revisor)
 	build_tool.setup(sites, harvest, t, camp.obstacles + [[camp.centro, PeopleBalance.PLAZA_FREE, "la plaza"]], self)
-	build_tool.others = [harvest_tool]
-	harvest_tool.others = [build_tool]
-	card.tools = [harvest_tool, build_tool]
+	field_tool = FieldTool.new()   # trazar un campo (la siembra, parte 3)
+	field_tool.name = "HerramientaCampo"
+	add_child(field_tool)
+	field_tool.setup(fields, sites, harvest, t, camp.obstacles + [[camp.centro, PeopleBalance.PLAZA_FREE, "la plaza"]], people_sim.soil_ceiling, self)
+	site_card.field_tool = field_tool
+	build_tool.others = [harvest_tool, field_tool]
+	harvest_tool.others = [build_tool, field_tool]
+	field_tool.others = [build_tool, harvest_tool]
+	card.tools = [harvest_tool, build_tool, field_tool]
 	toolbar = Toolbar.new()   # los botones redondos de abajo a la derecha (hacha, mazo y su menú)
 	toolbar.name = "BarraDeHerramientas"
 	add_child(toolbar)
@@ -334,6 +359,10 @@ func _ready() -> void:
 	toolbar.setup(harvest_tool, build_tool, professions)
 	card.opened.connect(site_card.close)
 	site_card.opened.connect(card.close)
+	card.opened.connect(field_card.close)   # un panel a la vez: el del campo, el de la obra o la carta
+	site_card.opened.connect(field_card.close)
+	field_card.opened.connect(site_card.close)
+	field_card.opened.connect(card.close)
 	print("[Mundo] semilla %d · %s · %d trozos, %d triángulos" % [Game.seed, str(build_ms), terrain_view.chunk_count, terrain_view.triangle_count])
 	# La navegación se hornea en hilos aparte; el mundo está listo cuando termina.
 	nav = NavBuilder.new()

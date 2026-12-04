@@ -157,6 +157,8 @@ static func expected_yield(f: Dictionary, soil: float, now: float) -> Dictionary
 	if float(f.get("health", 1.0)) < 0.999: reasons.append(["clima", float(f.health)])
 	var g := grace(f, now)
 	if g < 0.999: reasons.append(["tarde", g])
+	var early := float(f.get("early", 1.0))   # "Cosechar ya": lo que alcanzó a crecer
+	if early < 0.999: reasons.append(["temprano", early])
 	var k := 1.0
 	for r in reasons: k *= float(r[1])
 	return {"previsto": int(round(base * k)), "base": int(round(base)), "razones": reasons, "cultivo": crop}
@@ -172,6 +174,7 @@ static func finish_year(f: Dictionary, what: String) -> void:
 	f.grown = 0.0
 	f.health = 1.0
 	f.ripe_at = -1.0
+	f.erase("early")
 	f.rest = true   # el que sigue espera a la primavera
 
 ## Cosecha `cells` celdas (puro): cuánto sale de esa franja (su parte del rinde previsto, con todo lo
@@ -206,4 +209,73 @@ static func world_cells(f: Dictionary) -> Array:
 			var local := Vector3((i - int(f.w) * 0.5 + 0.5) * cm, 0.0, (j - int(f.h) * 0.5 + 0.5) * cm)
 			var c := FieldSoil.cell_of(Vector3(f.pos) + b * local)
 			if not c in out: out.append(c)
+	return out
+
+## ¿Se puede "Cosechar ya"? (el panel del campo, como en Manor Lords: levantar lo que está
+## creciendo antes de tiempo, con lo que alcanzó a crecer) "" si se puede; si no, por qué.
+static func why_not_harvest_now(f: Dictionary) -> String:
+	if String(f.stage) == "maduro": return "ya está maduro: lo cosechan solos"
+	var c: Dictionary = PeopleBalance.CROPS.get(String(f.crop), {})
+	if String(f.stage) != "creciendo" or c.is_empty(): return "no hay nada sembrado"
+	if float(f.grown) / maxf(float(c.dias), 0.001) < PeopleBalance.EARLY_MIN: return "todavía está muy verde: no daría nada"
+	return ""
+
+## Cosechar ya: lo que crece se da por maduro ahora; rinde la parte que alcanzó a crecer (`early`,
+## una razón más del rinde previsto). Devuelve false si no se puede.
+static func harvest_now(f: Dictionary, now: float) -> bool:
+	if why_not_harvest_now(f) != "": return false
+	var c: Dictionary = PeopleBalance.CROPS[String(f.crop)]
+	f.early = clampf(float(f.grown) / float(c.dias), 0.0, 1.0)
+	f.stage = "maduro"
+	f.ripe_at = now
+	return true
+
+## El calendario de un cultivo en el año (puro, para la línea del año del panel): el día del año
+## (0 … 27) en que se empieza a arar, se siembra y se cosecha. Se ara en la estación anterior a la
+## siembra, salvo que sea invierno (la tierra está helada: entonces en la misma); el invierno no
+## cuenta para crecer (el trigo duerme), así que su cosecha cae al año siguiente (un día menor que
+## la siembra). {} para el barbecho.
+static func calendar(crop: String) -> Dictionary:
+	var c: Dictionary = PeopleBalance.CROPS.get(crop, {})
+	if c.is_empty(): return {}
+	var L := GameClock.DAYS_PER_SEASON
+	var year := L * 4
+	var sow := int(c.siembra)
+	var before := (sow + 3) % 4
+	var plow := before * L if before != 3 else sow * L
+	var d := sow * L
+	var left := float(c.dias)
+	var guard := 0
+	while left > 0.0 and guard < year * 3:
+		if (d % year) / L != 3: left -= 1.0
+		d += 1
+		guard += 1
+	return {"arar": plow, "sembrar": sow * L, "cosechar": d % year}
+
+## El día del año (0 … 27) de un día corrido (el 1 es el primero de la primavera).
+static func day_of_year(day: int) -> int:
+	return (maxi(day, 1) - 1) % (GameClock.DAYS_PER_SEASON * 4)
+
+## ¿Se puede cambiar el cultivo de ese año de la rotación? (puro, el panel del campo) "" si se puede;
+## si no, por qué: el año en marcha (arado, sembrado o creciendo) ya no se cambia.
+static func why_not_change_plan(f: Dictionary, slot: int) -> String:
+	if slot == int(f.slot) and (String(f.stage) != "vacio" or float(f.work) > 0.0) and not f.get("rest", false):
+		return "ya está en marcha: cambiá los años que siguen"
+	return ""
+
+## Lo que no se va a poder sembrar por falta de semilla (puro, para el aviso): los cultivos que toca
+## sembrar esta estación en algún campo (por arar, arado o a medio sembrar) y para los que no alcanza
+## la semilla guardada. [[cultivo, hay, hace falta], …].
+static func seed_shortage(fields: Array, seeds: Dictionary, season: int) -> Array:
+	var need := {}
+	for f in fields:
+		if f.get("rest", false): continue
+		var crop := planned(f)
+		if not can_sow(crop, season) or not String(f.stage) in ["vacio", "arado"]: continue
+		var done := float(f.work) if String(f.stage) == "arado" else 0.0
+		need[crop] = float(need.get(crop, 0.0)) + seed_need(f, crop) * (1.0 - done)
+	var out: Array = []
+	for crop in need:
+		var have := float(seeds.get(crop, 0.0))
+		if have < float(need[crop]) - 0.001: out.append([crop, have, float(need[crop])])
 	return out

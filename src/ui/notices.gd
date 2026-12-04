@@ -75,6 +75,12 @@ const RES_ICON := "res://assets/ui/icons/resources/icon_%s_resource.png"
 static func icon_for(text: String, kind: String) -> String:
 	var t := text.to_lower()
 	if "murió" in t: return RES_ICON % "warning"
+	# La siembra (panel 4 de docs/referencias/fase11/siembra_6_interfaz.jpg): antes que "cosechar" y "puesto"
+	if "helar" in t or "heló" in t: return RES_ICON % "frost_leaf"
+	if "semilla" in t: return RES_ICON % "seed_bag"
+	if "la era" in t or "trill" in t: return RES_ICON % "flail"
+	if "gavilla" in t: return RES_ICON % "sheaf"
+	if _word(t, "campo") or "cosechar ya" in t: return RES_ICON % "plowed"
 	if "se mudan" in t or "se muda" in t or "mudó" in t: return HUD_ICON % "houses"   # antes que el puesto o el lugar: "…cerca de su puesto en la salina"
 	if "pudri" in t: return RES_ICON % "rot"
 	if _word(t, "leña") or "frío" in t: return RES_ICON % "firewood"   # la palabra entera: "leñador" no
