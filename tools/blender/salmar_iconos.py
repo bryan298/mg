@@ -14,7 +14,7 @@ Todo local: numpy de Blender, sin servicios externos.
 """
 import bpy, os, sys, math
 import numpy as np
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = argv[0] if argv else "/tmp/iconos"
@@ -318,7 +318,7 @@ def facing_camera(objs, extra_z=0.0):
     return j
 
 LOGISTICS = ["limit_stop", "limit_resume"]
-LIFE = ["cross"]   ## la vida (11.5; panel 6 de docs/referencias/fase11/vida_8_cronica.jpg)
+LIFE = ["cross", "boat"]   ## la vida (11.5; panel 6 de docs/referencias/fase11/vida_8_cronica.jpg)
 
 def build_logistics(t):
     """Los íconos de la logística (paso 10·1, panel 6 de docs/referencias/fase10/logistica_4_interfaz.jpg)."""
@@ -360,6 +360,35 @@ def build_life(t):
         parts.append(box((1.45, 0.26, 0.32), (0, 0, 0.42), wood))
         parts.append(box((0.4, 0.3, 0.1), (0, 0, 0.42), dark))   # el atado donde se cruzan
         parts.append(box((0.9, 0.5, 0.2), (0, 0, -1.2), mat("Tierra", (0.36, 0.25, 0.14))))   # el montículo
+    elif t == "boat":   # el bote de remos de los que llegan por mar (11.5·2): el casco, el banco, dos remos y el agua
+        wood = mat("Casco", (0.52, 0.32, 0.15)); dark = mat("Casco_Osc", (0.30, 0.18, 0.08))
+        # el casco: secciones en U a lo largo (x, media manga, puntal, borda), unidas en caras
+        st = [(-1.30, 0.04, 0.22, 0.66), (-0.95, 0.40, 0.46, 0.50), (0.0, 0.52, 0.56, 0.42), (0.95, 0.38, 0.46, 0.50), (1.40, 0.03, 0.20, 0.74)]
+        vs = []
+        for x, w, d, z in st:
+            vs += [(x, -w, z), (x, -w * 0.62, z - d * 0.8), (x, 0.0, z - d), (x, w * 0.62, z - d * 0.8), (x, w, z)]
+        fs = []
+        for i in range(len(st) - 1):
+            for k in range(4):
+                a = i * 5 + k; b = (i + 1) * 5 + k
+                fs.append((a, b, b + 1, a + 1))
+        fs.append((0, 1, 2, 3, 4)); n = (len(st) - 1) * 5; fs.append((n + 4, n + 3, n + 2, n + 1, n))
+        me = bpy.data.meshes.new("Casco"); me.from_pydata(vs, [], fs); me.update()
+        ob = bpy.data.objects.new("Casco", me); bpy.context.scene.collection.objects.link(ob); ob.data.materials.append(wood)
+        sol = ob.modifiers.new("Grosor", "SOLIDIFY"); sol.thickness = 0.06
+        bpy.context.view_layer.objects.active = ob; bpy.ops.object.modifier_apply(modifier="Grosor")
+        parts.append(ob)
+        parts.append(box((0.22, 0.96, 0.07), (0.15, 0, 0.30), dark))   # el banco
+        for sgn in (-1, 1):   # los remos, apoyados en la borda y abiertos hacia afuera
+            parts.append(rod((0.55, sgn * 0.20, 0.55), (-0.35, sgn * 1.25, -0.05), 0.05, dark, verts=6))
+            parts.append(box((0.42, 0.06, 0.16), (-0.48, sgn * 1.42, -0.12), dark, rot=(0, 0, sgn * math.radians(55))))
+        j = facing_camera(parts)
+        # Acostado y apenas en diagonal, inclinado hacia la cámara (de frente-izquierda, 28° arriba) sobre
+        # el eje horizontal que ella ve de costado: se ve adentro, el banco y los dos remos
+        side = Vector((math.cos(math.radians(-38)), math.sin(math.radians(-38)), 0.0))
+        j.rotation_mode = "QUATERNION"
+        j.rotation_quaternion = (Matrix.Rotation(math.radians(30), 4, side) @ Matrix.Rotation(math.radians(-14), 4, "Z")).to_quaternion()
+        return
     facing_camera(parts)
 
 def build_resource(t):

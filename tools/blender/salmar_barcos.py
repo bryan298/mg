@@ -1,7 +1,8 @@
 # ═══════════════════════════════════════════════════════════════════════════
 #  Salmar · barcos: coca mercante y coca de guerra
 # ═══════════════════════════════════════════════════════════════════════════
-#  Uso:  Blender -b --python tools/blender/salmar_barcos.py -- <carpeta_salida> [render]
+#  Uso:  Blender -b --python tools/blender/salmar_barcos.py -- <carpeta_salida> [render] [nombre…]
+#         (con nombres, solo esos: "bote" es el de los que llegan por mar, paso 11.5·2)
 #
 #  Contrato con el juego (Boat3D / BoatPhysics):
 #   - el origen está en la LÍNEA DE FLOTACIÓN (z = 0), en el centro del barco;
@@ -217,9 +218,42 @@ def cog(L, W, H, draft, warship=False):
             for sy in (-1, 1):
                 cyl(0.06, 1.5, (sx * W * 0.32, L * 0.36 + sy * L * 0.07, top(0.86) + 0.55), "Madera_Mastil", verts=6)
 
+def stick(a, b, r, mat, verts=6):
+    """Un palo de `a` a `b` (los remos)."""
+    a, b = Vector(a), Vector(b)
+    d = b - a
+    o = cyl(r, d.length, (a + b) / 2, mat, verts=verts)
+    o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+    return o
+
+def rowboat(L=4.6, W=1.55, H=0.55, draft=0.22):
+    """El bote de remos de los que llegan por mar (paso 11.5·2; panel 4 de
+    docs/referencias/fase11/vida_6_familias.jpg): casco de tracas, dos bancadas, dos remos
+    apoyados en la borda con las palas afuera, y un bulto atado en el fondo."""
+    width, top = hull(L, W, H, draft, sheer=0.38)
+    N = 14   # el piso: tablones de punta a punta, apenas ARRIBA de la flotación (sin él, o debajo, el mar se veía adentro)
+    for i in range(N):
+        t0, t1 = 0.06 + i / N * 0.88, 0.06 + (i + 1) / N * 0.88
+        tm = (t0 + t1) / 2
+        box((max(width(tm) * 1.2, 0.1), (t1 - t0) * L * 1.02, 0.06), (0, -L * 0.5 + tm * L, 0.07), "Cubierta")
+    for t in (0.36, 0.64):   # las bancadas, de borda a borda
+        y = -L * 0.5 + t * L
+        box(((width(t) - 0.06) * 2.0, 0.28, 0.07), (0, y, top(t) - 0.16), "Cubierta")
+    box((0.5, 0.32, 0.06), (0, -L * 0.5 + 0.86 * L, top(0.86) - 0.2), "Cubierta")   # el asiento de popa
+    for sx in (-1, 1):       # los remos: el mango adentro, la pala afuera
+        handle = Vector((sx * 0.18, -0.15, top(0.5) - 0.02))
+        blade = Vector((sx * (W * 0.5 + 1.35), 0.55, 0.02))
+        stick(handle, blade, 0.035, "Madera_Mastil")
+        tip = handle + (blade - handle) * 0.92
+        box((0.12, 0.5, 0.03), (tip.x, tip.y, tip.z), "Madera_Mastil", rot=(0, 0, (blade - handle).to_track_quat("Y", "Z").to_euler().z))
+        cyl(0.05, 0.12, (sx * (W * 0.5 - 0.04), 0.05, top(0.5) + 0.04), "Hierro", verts=6)   # el tolete
+    box((0.55, 0.45, 0.32), (0.1, L * 0.18, top(0.5) - 0.38), "Carga")   # lo que traen
+    rope((0.36, L * 0.18 - 0.2, top(0.5) - 0.22), (-0.16, L * 0.18 + 0.2, top(0.5) - 0.22))
+
 BOATS = {
     "merchant_boat": lambda: cog(11.0, 3.6, 1.55, 0.9, warship=False),
     "warship": lambda: cog(15.0, 4.6, 1.9, 1.1, warship=True),
+    "bote": lambda: rowboat(),
 }
 BUDGET = 6000
 
@@ -276,7 +310,8 @@ def render(names):
     sc.render.resolution_x = 1600; sc.render.resolution_y = 700
     sc.render.filepath = os.path.join(OUT, "barcos_render.png"); bpy.ops.render.render(write_still=True)
 
-for n, fn in BOATS.items():
-    reset(); fn(); finalize(n)
-if RENDER: render(list(BOATS))
+ONLY = [a for a in argv[1:] if a in BOATS] or list(BOATS)
+for n in ONLY:
+    reset(); BOATS[n](); finalize(n)
+if RENDER: render(ONLY)
 print("BARCOS_LISTO")

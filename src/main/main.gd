@@ -47,6 +47,8 @@ var _site_done := {}               ## obras terminadas a las que ya se les pusie
 var _restoring := false            ## cargando una partida: lo que ya estaba no se anuncia
 var _site_cleared := {}            ## obras a las que ya se les sacó el pasto de adentro
 var stocks: Stocks = null
+var arrivals: Arrivals = null        ## los que llegan por mar (11.5·2): lo que se guarda
+var arrivals_run: ArrivalsRun = null ## y lo que pasa en el juego (el aviso, el bote, la familia)
 var _nav_baked := false            ## se horneó; falta que el mapa tenga la malla (ver _process)
 var build_ms: Dictionary = {}
 
@@ -223,6 +225,8 @@ func _ready() -> void:
 	Game.people = people
 	if pending.is_empty(): people.create_survivors(Game.seed, t.spawn, t, Clock.day)
 	partidas.add("gente", people)
+	arrivals = Arrivals.new()   # los que llegan por mar (11.5·2): lo que viene y los botes en la arena
+	partidas.add("llegadas", arrivals)
 	weather_fx = WeatherFx.new()   # lluvia, nevada, hojas, rayos y líneas de viento
 	weather_fx.name = "EfectosDelClima"
 	add_child(weather_fx)
@@ -268,6 +272,10 @@ func _ready() -> void:
 	people_view.name = "GenteDibujo"
 	add_child(people_view)
 	people_view.setup(people, people_sim, t)
+	arrivals_run = ArrivalsRun.new()   # el aviso de la mañana, el bote y la familia que camina hasta la aldea
+	arrivals_run.name = "Llegadas"
+	add_child(arrivals_run)
+	arrivals_run.setup(arrivals, people, people_sim, sites, stocks, t)
 	felling = FellingView.new()   # el árbol que cae, la roca que se parte, tocones y astillas
 	felling.name = "LoQueSeCosecha"
 	add_child(felling)

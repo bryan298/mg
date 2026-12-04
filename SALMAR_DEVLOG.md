@@ -3032,6 +3032,22 @@ Lo decidió el usuario el 4 de diciembre (`docs/ALDEANOS.md` 5.14; referencia `d
 
   También revisa con números que el pecho se encorve y la mano del bastón no gire. `test_edades.gd`.
 
+## Llegan por mar (paso 11.5·2) (4 de diciembre, tarde)
+
+Como lo pidió el usuario: simple, sin escándalo, sin aceptar ni rechazar (panel 4 de `docs/referencias/fase11/vida_6_familias.jpg`).
+- **Cuándo**: cada mañana a las 9 se mira si hay al menos dos camas libres en casas terminadas y comida guardada para cinco días contando a los que llegarían. Desde el verano del primer año, con un 35 % de chance por día y a lo sumo una vez por estación, sale el aviso con el ícono del bote: "Se ve un bote a lo lejos: mañana llega una familia de 3." La tirada sale de la semilla de la isla y del día: guardar y cargar la mañana no la repite.
+- **La llegada**: al día siguiente un bote de remos sale de 45 m mar adentro y llega a las 10 a la playa más cerca del campamento. La playa tiene que ser baja (no un acantilado), con mar abierto hasta donde sale el bote, adentro del mapa y adonde se llega caminando. Baja una familia (una pareja de 20 a 40 años y hasta dos hijos de 2 a 12, lo que entra en las camas), con nombres que no se repiten y el mismo número de familia. Vienen de viaje, no como los náufragos: comidos y descansados. Caminan hasta la aldea: esa caminata no la corta el puesto ni la casa que les toca al bajar. El bote queda varado en la arena. El aviso: "Llegó un bote con Elio, Teresa y Marina. Caminan hasta la aldea."
+- **Se guarda** (sección "llegadas"): la estación que ya trajo a alguien, lo que viene en camino y los botes en la arena. Si se guarda con el bote navegando, al cargar vuelve a salir; la familia llega una sola vez.
+- El bote de remos es nuevo en `salmar_barcos.py` (casco, tablas del piso, bancos, remos y un atado). El ícono del bote, en el grupo "vida" de `salmar_iconos.py`.
+- **El revisor** confirmó el guardado, que no llega dos veces y el tiempo con la velocidad del juego. Marcó y se arregló:
+  - el puesto o la casa que les tocaba al bajar cortaba la caminata;
+  - la tirada del día se repetía al cargar;
+  - la playa podía caer en un acantilado, en el borde del mapa, del otro lado de una península o donde no se llega caminando;
+  - la comida se medía para dos y no para la familia entera;
+  - código muerto;
+  - huecos de la sonda.
+- Sonda nueva `sonda_llegadas.gd`, con fotos del bote navegando, la familia bajando junto al bote varado y la caminata. También revisa el aviso por la señal de las 9, una sola llegada por estación, la playa y el guardado con el bote navegando y ya varado. `test_llegadas.gd`; 427 pruebas.
+
 ## Lo que sigue
 
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.

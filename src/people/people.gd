@@ -101,6 +101,44 @@ func add_arrivals(count: int, seed: int, center: Vector3, radius: float, t: Terr
 	changed.emit()
 	return out
 
+## Una familia que llega por mar (paso 11.5·2, Arrivals): una pareja de 20 a 40 años y, si
+## `size` da para más, hijos de 2 a 12, con el mismo número de familia, nombres que no se repiten
+## en la aldea y parados en la arena alrededor de `at` (nunca en el agua). Devuelve las personas:
+## primero la pareja.
+const ARRIVAL_NEEDS: float = 80.0   ## cómo bajan del bote los que llegan por mar (comidos, con agua, descansados)
+
+func add_family(size: int, seed: int, at: Vector3, t: TerrainData, day: float) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed * 7349 + next_id
+	var used: Array[String] = []
+	var fam := 0
+	for p in all():
+		used.append(p.name.get_slice(" ", 0))   # el nombre de pila (los náufragos tienen apellido)
+		fam = maxi(fam, p.family + 1)
+	var out: Array = []
+	for i in maxi(size, 1):
+		var p := Person.new()
+		p.rng.seed = seed * 104729 + next_id * 7907 + 3
+		p.sex = ("m" if i == 0 else "f") if i < 2 else ("f" if rng.randf() < 0.5 else "m")
+		p.name = _new_name(p.sex, used, rng)
+		used.append(p.name)
+		p.born = Person.born_for(rng.randf_range(20.0, 40.0) if i < 2 else rng.randf_range(2.0, 12.0), day)
+		p.traits = _two_traits(rng)
+		p.family = fam
+		p.build = Vector2(rng.randf_range(0.94, 1.06), rng.randf_range(0.92, 1.10))
+		p.look = Person.random_look(rng)
+		p.position = at
+		for attempt in 30:
+			var a := rng.randf() * TAU
+			var q := at + Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(0.8, 2.2 + attempt * 0.2)
+			if t == null or not t.is_water(q.x, q.z):
+				p.position = Vector3(q.x, t.get_height(q.x, q.z) if t else at.y, q.z)
+				break
+		for k in Needs.KEYS: Needs.set_value(p, k, ARRIVAL_NEEDS)   # vienen de viaje, con provisiones: no como los náufragos
+		out.append(add(p))
+	changed.emit()
+	return out
+
 static func _new_name(sex: String, used: Array[String], rng: RandomNumberGenerator) -> String:
 	var pool: Array[String] = PeopleBalance.NAMES_F if sex == "f" else PeopleBalance.NAMES_M
 	var free := pool.filter(func(n): return not n in used)

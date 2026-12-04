@@ -697,10 +697,12 @@ func _taken_near(p: Person) -> Array:
 ## la puerta de su puesto) deciden de nuevo. Con un puesto nuevo, a trabajar: si no, el que
 ## eligió el campamento un minuto antes de que le dieran el puesto caminaba hasta allá y esperaba
 ## horas (lo encontró sonda_puestos: el recolector, de 9 a 15). Con una casa nueva, desde ella (10c).
+## Los que recién llegan por mar caminan hasta la aldea primero (la caminata va marcada "llegada",
+## ArrivalsRun; si no, el puesto o la casa que les tocaba al bajar del bote la cortaba: el revisor).
 func _rethink_idle(changes: Array) -> void:
 	for c in changes:
 		var p := people.get_person(c[0])
-		if p and not p.hidden() and not p.plan.is_empty() and p.plan.all(func(st): return st.get("k") in ["ir", "esperar"]): interrupt(p)
+		if p and not p.hidden() and not p.plan.is_empty() and p.plan.all(func(st): return st.get("k") in ["ir", "esperar"] and not st.get("llegada", false)): interrupt(p)
 
 ## Un edificio que vuelve a trabajar por su meta (10·1): los suyos que esperaban en su puesto dejan
 ## la espera ya (si no, la cumplían entera: 20 a 40 s; el revisor).

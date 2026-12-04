@@ -501,7 +501,7 @@ Con las ocho referencias del usuario (`docs/referencias/fase10/logistica_1..4_*.
 |---|---|---|---|
 | 1 | **10·1 Metas por edificio** ✔ (4-dic) | mínimo y máximo en el pescador, la recolectora, la salina, el saladero y el leñador (paran al llegar al máximo y vuelven bajo el mínimo); el panel ("Parar en / Volver bajo", la barra, automático), el aviso y sus íconos | logística 4, paneles 1, 5 y 6 |
 | 2 | **11.5·1 Las edades a la vista** ✔ (4-dic) | niño, adolescente, adulto, anciano encorvado con bastón, por sexo; Nerea que crece; los chicos trabajan desde los 16; los ancianos se lastiman más y mueren de viejos (el bebé en brazos va con la pieza 5, cuando nacen) | vida 5 |
-| 3 | **11.5·2 Llegan por mar** | el aviso, el bote, bajan y caminan a la aldea | vida 6, paneles 4 |
+| 3 | **11.5·2 Llegan por mar** ✔ (4-dic) | con camas libres y comida, una vez por estación: el aviso, el bote de remos que llega a la playa más cerca, baja una familia (una pareja y hasta dos hijos) y camina a la aldea; el bote queda varado | vida 6, paneles 4 |
 | 4 | **10·2 La carretilla** | dos en el depósito y dos en el granero; quien sale con una lleva 4; empujarla, cargada o vacía, y estacionada | logística 2 y 4 (panel 3) |
 | 5 | **11.5·3 Parejas y bebés** | la pareja que se muda, la cuna, la familia en la carta, los avisos | vida 6 y 8 |
 | 6 | **10·3 Los bueyes**, en tres partes | (a) el buey y su corral; (b) arrastrar troncos y piedra con su guía; (c) el panel y el aviso de "sin guía" | logística 1 y 4 (panel 2) |

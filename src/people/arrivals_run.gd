@@ -1,0 +1,131 @@
+class_name ArrivalsRun
+extends Node
+## Los que llegan por mar, en el juego (paso 11.5·2; las reglas puras y lo que se guarda, en
+## Arrivals): cada mañana mira si hay camas libres y comida; si toca, avisa que se ve un bote; al
+## día siguiente el bote sale de mar adentro y llega a la playa más cerca del campamento; baja la
+## familia y camina hasta la aldea. El bote queda varado en la arena.
+##
+## Se arma después de cargar la partida (main): los botes varados salen de lo cargado y lo que
+## venía en camino llega a su hora. La revisión de las 9 la dispara `hour_changed`, que la carga
+## no emite.
+
+const CHECK_HOUR: int = 9     ## a qué hora se mira (el aviso, de día)
+const WALK_FROM := 3.0        ## adónde caminan: a tantos metros del centro del campamento…
+const WALK_TO := 6.0          ## … hasta tantos
+
+var arrivals: Arrivals = null
+var people: People = null
+var people_sim: PeopleSim = null
+var sites: Sites = null
+var stocks: Stocks = null
+var terrain: TerrainData = null
+
+var boats_view: ArrivalBoatView = null
+var _landing := {}            ## la playa (se busca hasta encontrarla: el terreno no cambia)
+var _landing_done := false
+
+func setup(p_arrivals: Arrivals, p_people: People, p_sim: PeopleSim, p_sites: Sites, p_stocks: Stocks, t: TerrainData) -> void:
+	arrivals = p_arrivals
+	people = p_people
+	people_sim = p_sim
+	sites = p_sites
+	stocks = p_stocks
+	terrain = t
+	boats_view = ArrivalBoatView.new()
+	boats_view.name = "Botes"
+	boats_view.sea_y = t.sea_level
+	add_child(boats_view)
+	boats_view.landed.connect(_on_landed)
+	for b in arrivals.boats: boats_view.place(b.pos, b.yaw)   # los que ya estaban en la arena
+	Clock.hour_changed.connect(_on_hour)
+
+## Las camas libres: las de las casas terminadas menos la gente (los que duermen en las carpas
+## también esperan una cama).
+func free_beds() -> int:
+	var beds := 0
+	for s in sites.sites:
+		if Sites.is_home(s): beds += int(Sites.BUILDINGS[s.tipo].camas)
+	return beds - people.count()
+
+## Para cuántos días alcanza la comida guardada (pilas y despensas) con `extra` personas más.
+func food_days(extra: int) -> float:
+	return stocks.days_left(people.count() + extra, sites.stored_food())
+
+## La playa: baja, con mar abierto y adonde se llega caminando desde el campamento.
+func landing() -> Dictionary:
+	if not _landing_done:
+		_landing = Arrivals.landing(terrain, people_sim.camp, _reachable)
+		_landing_done = not _landing.is_empty()   # vacía se vuelve a buscar (la malla de caminos recién cargada todavía no llega)
+	return _landing
+
+func _reachable(beach: Vector3) -> bool:
+	var path: PackedVector3Array = people_sim.query.call(people_sim.camp, beach)
+	if path.is_empty(): return false
+	var last := path[path.size() - 1]
+	return Vector2(last.x - beach.x, last.z - beach.z).length() < 3.0
+
+## La tirada de un día (sale de la semilla de la isla y del día: guardar y cargar no la repite).
+static func day_rng(world_seed: int, day: int) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([world_seed, day, "llegadas"])
+	return rng
+
+func _on_hour(h: int) -> void:
+	if h == CHECK_HOUR and arrivals.pending.is_empty(): _maybe_announce()
+
+## La revisión de la mañana: si toca, el aviso y lo que viene (con su semilla: la familia sale igual
+## aunque se cargue la partida en el medio).
+func _maybe_announce() -> void:
+	var rng := day_rng(Game.seed, Clock.day)
+	var roll := rng.randf()
+	var beds := free_beds()
+	var size := Arrivals.family_size(beds, rng.randf())
+	var season_n := int(floor((Clock.day - 1) / float(GameClock.DAYS_PER_SEASON)))
+	if not Arrivals.should_announce(Clock.day, season_n, arrivals.last_season, beds, food_days(size), roll): return
+	if landing().is_empty(): return
+	arrivals.pending = {"day": Clock.day + 1, "size": size, "seed": rng.randi_range(1, 1 << 30)}
+	arrivals.last_season = season_n
+	Events.say(Arrivals.announce_text(size), "info")
+
+func _process(_delta: float) -> void:
+	if arrivals == null or arrivals.pending.is_empty() or boats_view.sailing() or not Clock.running: return
+	var due := float(arrivals.pending.day) + (Arrivals.ARRIVE_HOUR - Arrivals.SAIL_S / GameClock.SECONDS_PER_DAY_HOUR) / 24.0
+	if float(Clock.day) + Clock.hour / 24.0 < due: return
+	var l := landing()
+	if l.is_empty():   # sin playa (no debería pasar: no se avisa sin ella)
+		arrivals.pending = {}
+		return
+	boats_view.sail(l.sea, shore(l), Arrivals.SAIL_S)
+
+## Dónde queda el bote: un poco adentro del agua, frente a la arena.
+func shore(l: Dictionary) -> Vector3:
+	var b: Vector3 = l.beach
+	var dir := (Vector3(l.sea.x, 0.0, l.sea.z) - Vector3(b.x, 0.0, b.z)).normalized()
+	var p := b + dir * 1.6
+	return Vector3(p.x, maxf(terrain.sea_level, terrain.ground_height(p.x, p.z)), p.z)
+
+## Tocó la arena: el bote queda varado, baja la familia y camina hasta la aldea. La caminata va
+## marcada ("llegada"): un puesto o una casa que les toquen enseguida no la cortan (PeopleSim).
+func _on_landed() -> void:
+	var l := landing()
+	var v := arrivals.pending
+	arrivals.pending = {}
+	if l.is_empty() or v.is_empty(): return
+	var at := shore(l)
+	boats_view.place(at, float(l.yaw))
+	arrivals.boats.append({"pos": at, "yaw": float(l.yaw)})
+	var fam := people.add_family(int(v.size), int(v.seed), l.beach, terrain, float(Clock.day) + Clock.hour / 24.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(v.seed) + 11
+	var names: Array = []
+	for p in fam:
+		names.append(p.name)
+		var a := rng.randf() * TAU
+		var walk := Plan.go_to(people_sim.camp + Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(WALK_FROM, WALK_TO), "camina hasta la aldea")
+		walk["llegada"] = true
+		p.plan = [walk]
+		p.step = 0
+		p.step_t = 0.0
+	people_sim.jobs_dirty = true
+	people_sim.homes_dirty = true
+	Events.say(Arrivals.arrive_text(names), "info")
