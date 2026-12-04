@@ -70,11 +70,14 @@ static func warmth_rate(felt_c: float) -> float:
 	return 2.0
 
 ## Lo que quema una casa por hora de juego con ese aire, en atados (puro): con templado nada; con
-## frío, más (en invierno ~3 por día). Paso 11a.
+## frío, más (en invierno ~1,4 por día). Paso 11a; la mitad desde el paso 11 (el usuario, 4-dic:
+## calentar una casa un invierno costaba más troncos que construirla, docs/ALDEANOS.md 5.12).
 const BURN_FROM: float = 15.0
+const BURN_PER_DEGREE_DAY: float = 1.0 / 12.0   ## atados por día por cada grado bajo BURN_FROM
+const BURN_MAX_DAY: float = 2.0                  ## tope por día (con helada fuerte)
 static func burn_rate(air_c: float) -> float:
 	if air_c >= BURN_FROM: return 0.0
-	return clampf((BURN_FROM - air_c) / 6.0, 0.2, 4.0) / 24.0
+	return clampf((BURN_FROM - air_c) * BURN_PER_DEGREE_DAY, 0.1, BURN_MAX_DAY) / 24.0
 
 ## La temperatura en palabras (para la barra de arriba y la carta).
 static func words(t: float) -> String:

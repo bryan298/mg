@@ -288,7 +288,7 @@ Cada paso termina con:
 | **11d** ✔ (3-dic, con el arte de la referencia del usuario) | Las salinas en la orilla del mar: el sol seca los estanques, el salinero rastrilla la sal; con lluvia no da | Hay sal para conservar |
 | **11e** ✔ (3-dic, con el arte de la referencia del usuario) | El saladero: trae la sal de a una bolsa y la guarda adentro, sala el pescado fresco en la mesa y deja pescado salado, que dura 80 veces más | El pescado de hoy sirve para el invierno |
 | **11f** (3-dic, en curso; diseño en `docs/SIEMBRA.md`) | La siembra y la cosecha: la granja con su área y su cupo que sigue a la estación, campos que se trazan, arar, sembrar, crecer, cosechar de a franjas, la semilla apartada, la trilla en invierno, el suelo que se gasta y se repone, el cansancio, el clima por cultivo. Hecho: la lógica pura (`Farming`, `FieldSoil`, `Fields`, el catálogo `CROPS`), la granja con los campos en la simulación (los labradores de a franjas, la semilla, la trilla, el cupo por estación) y, con las siete referencias del usuario (4-dic), el arte y la interfaz: la granja con su obra y sus pilas (J), los campos y los cultivos en cada etapa con el clima (`FieldsView`), trazar un campo (C), el panel del campo y el de la granja, los avisos con ícono, «Cosechar ya» y los gestos del trabajo; con pruebas y sondas. Queda: pasar el primer invierno (paso 11, la leña) | La aldea siembra lo que va a comer en invierno |
-| **11** | Estaciones e invierno: la comida de invierno | Se pasa (o no) el primer invierno |
+| **11** (4-dic, en curso; decidido con el usuario, sección 5.12) | El primer invierno: la leñera tala en su zona y parte en el lugar (como el leñador de Manor Lords), una casa quema la mitad, la leñera con una meta que se para al llegar (los límites de Farthest Frontier), la leña arriba con «alcanza para N días» (el barril de Manor Lords) y el aviso de otoño | Se pasa (o no) el primer invierno |
 | **11.5** | Vida y ánimo: recuerdos, vínculos, parejas, hijos, Nerea que crece, vejez, funerales, la Crónica | Aldeanos con alma |
 | **12** | Amenazas: huir y refugiarse, milicia | Los lobos y los saqueadores |
 
@@ -447,6 +447,18 @@ El pescado fresco dura 2 días; el salado, 160. El saladero (tecla U, 4 troncos,
 - **La cuenta de la comida:** salar no es comida nueva. `Stocks.produced_food` resta lo que se volvió otra comida (`used` de tipos de comida), así la conservación de todas las sondas sigue cerrando; la sal que entra al saladero cuenta como gastada (`Stocks.consumed`).
 - **Lo que se ve:** la bolsa de sal al hombro (también la de los salineros, 11d), salar en la mesa, el panel ("Sal para 6 pescados. Pescado fresco para salar: 5.") y la fila de los saladeros en la ventana de oficios.
 - **Medido** (`sonda_saladero.gd`, con una pila de 20 pescados frescos y 3 bolsas de sal cerca): el saladero trajo 2 bolsas y saló 10 pescados; la gente se comió 9 de los frescos (lo que antes se pudre se come primero); ni el pescado ni la sal se perdieron.
+
+## 5.12 El paso 11: el primer invierno (decidido con el usuario el 4 de diciembre)
+
+**Por qué morían.** El año emulado con la siembra (`partida_emulada.gd semilla=1234 dias=28 siembra=1`) alimenta a los 8, pero 5 a 8 mueren de frío entre el día 23 y el 26. En 28 días se talan 39 troncos: unos 27 van a las obras y solo 7 se parten en leña. Cuatro causas: una choza quemaba ~2,8 atados por día de invierno (calentarla un invierno costaba 9–10 troncos, más que construirla: 6); un árbol da un tronco; la leña pasaba por cinco manos (talar, llevar, apilar, partir, llevar a la casa) y la leñera cedía los troncos a cualquier obra trabada; con 6 adultos y cinco puestos no quedaba ningún peón.
+
+**Cómo lo hacen los dos juegos.** En Manor Lords la cabaña del leñador saca leña directo de los árboles (aparte del campamento maderero, que da tablones), una casa quema ~1 por mes (el doble en invierno) y un barril arriba dice para cuántos meses alcanzan la comida y la leña; pasar gente de los campos a la leña lo hace el jugador. En Farthest Frontier la leña sale de partir troncos y cada producto tiene un mínimo y un máximo: el edificio se para al llegar al máximo y vuelve debajo del mínimo; los puestos también los mueve el jugador. Ninguno mueve gente solo.
+
+**Lo que decidió el usuario:**
+1. **La leñera tala sola:** tiene su zona (como el leñador), tala ahí y parte en el lugar; lleva los atados a su pila. Los troncos de las pilas quedan para las obras.
+2. **Una casa quema la mitad:** ~1,4 atados por día de invierno; un invierno, unos 4 troncos por casa.
+3. **Prepararse para el invierno, como los dos juegos, sin mover gente solo:** la leña arriba con «alcanza para N días» (el barril de Manor Lords); la leñera con una meta, sugerida por lo que piden las casas que hay y que se cambia con − y +, que se para al llegar y vuelve cuando baja (los límites de Farthest Frontier; además evita pelar el bosque); y un aviso en otoño si lo guardado no alcanza.
+4. **Arrancan sin leña.** Se mide con el año emulado; si el primer invierno sigue muy justo, unos atados de las tablas del naufragio son la palanca más simple, a proponer con los números.
 
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 

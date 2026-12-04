@@ -61,7 +61,8 @@ func test_quema_segun_el_frio_de_afuera() -> void:
 	assert_eq(Climate.burn_rate(Climate.BURN_FROM), 0.0, "templado: el fuego no hace falta")
 	assert_eq(Climate.burn_rate(25.0), 0.0)
 	assert_true(Climate.burn_rate(-5.0) > Climate.burn_rate(5.0) and Climate.burn_rate(5.0) > 0.0, "más frío, más leña")
-	assert_true(Climate.burn_rate(-60.0) <= 4.0 / 24.0 + 0.0001, "con tope (cuatro atados por día)")
+	assert_true(Climate.burn_rate(-60.0) <= Climate.BURN_MAX_DAY / 24.0 + 0.0001, "con tope (dos atados por día)")
+	assert_almost_eq(Climate.burn_rate(-2.0) * 24.0, 17.0 / 12.0, 0.001, "un día de invierno: ~1,4 atados (la mitad, paso 11)")
 	var s := Sites.new()
 	var hut := _built(s, "choza", Vector3(10, 0, 10))
 	s.store_firewood(hut, 8)
@@ -222,12 +223,12 @@ func test_el_panel_de_la_casa_dice_su_leña() -> void:
 	assert_false(SiteCard.home_firewood(0.0, 18.0).aviso, "sin leña pero templado: no hace falta avisar")
 	var full := SiteCard.home_firewood(8.0, -2.0)
 	assert_eq(full.cantidad, "8 / 8")
-	assert_string_contains(full.alcanza, "alcanza 2 días", "ocho atados con helada")
+	assert_string_contains(full.alcanza, "alcanza 5 días", "ocho atados con helada (a −2 °C se queman 1,4 por día: paso 11)")
 	assert_true(full.fuego)
 	assert_eq(SiteCard.home_firewood(0.3, -2.0).cantidad, "1 / 8", "un resto ya es fuego: se redondea para arriba")
 	assert_eq(SiteCard.home_firewood(0.3, -2.0).alcanza, "alcanza menos de un día")
 	assert_eq(SiteCard.home_firewood(5.0, 20.0).alcanza, "no hace falta: templado")
-	assert_eq(SiteCard.home_firewood(2.0, 5.0).alcanza, "alcanza 1 día", "a 5 °C se queman 1,67 por día: dos atados, un día y algo")
+	assert_eq(SiteCard.home_firewood(2.0, 5.0).alcanza, "alcanza 2 días", "a 5 °C se queman 0,83 por día: dos atados, dos días y algo")
 
 ## La escarcha de la casa fría llega y se va de a poco, y solo con frío y sin leña.
 func test_la_escarcha_de_la_casa_fria() -> void:
