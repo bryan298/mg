@@ -26,6 +26,7 @@ var _sky_icon: TextureRect = null
 var _temp: Label = null
 var _temp_word: Label = null       ## "fresco", debajo de los grados (la referencia)
 var _food_days: Label = null       ## "8 días", al lado de las raciones
+var _firewood_days: Label = null   ## y al lado de la leña, para cuántos días de invierno alcanza (paso 11)
 var _food_icon: Control = null     ## el soporte del ícono de la comida (las moscas van encima)
 const BAR_H: float = 74.0          ## el alto de la barra (paso 8.2, panel 1 de la referencia)
 const MEDAL: float = 64.0          ## las medallas de la estación y el clima
@@ -104,7 +105,17 @@ func _refresh() -> void:
 	if stocks:
 		_wood.text = str(stocks.amount("madera"))
 		_stone.text = str(stocks.amount("piedra"))
-		_firewood.text = str(stocks.amount("leña"))
+		# La leña: la de las pilas y la guardada en las casas, y para cuántos días de invierno alcanza
+		# (paso 11, el barril de Manor Lords)
+		var homes: int = sim.sites.homes_count() if sim and sim.sites else 0
+		var wood_have: float = sim.sites.firewood_total(stocks) if sim and sim.sites else float(stocks.amount("leña"))
+		var wd := Sites.winter_days(wood_have, homes)
+		_firewood.text = str(int(floor(wood_have)))
+		_firewood_days.text = "" if homes <= 0 else (("%d días" % int(wd)) if wd < 99.0 else "de sobra")
+		var short: bool = homes > 0 and wd < float(GameClock.DAYS_PER_SEASON)
+		_firewood.add_theme_color_override("font_color", Color(0.95, 0.45, 0.32) if short else UIStyle.GOLD)
+		_firewood_days.add_theme_color_override("font_color", Color(0.95, 0.55, 0.40) if short else Color(0.86, 0.80, 0.66))
+		(_firewood.get_parent().get_parent() as Control).tooltip_text = "Leña: en las pilas y en las casas" + ("" if homes <= 0 else "\nCon %d %s, alcanza para %s de invierno (el invierno dura %d)." % [homes, "casa" if homes == 1 else "casas", ("%d días" % int(wd)) if wd < 99.0 else "mucho", GameClock.DAYS_PER_SEASON])
 		_salt.text = str(stocks.amount("sal"))
 		var n: int = people.count() if people else 0
 		var stored: int = sim.sites.stored_food() if sim and sim.sites else 0   # las despensas de las casas (10a)
@@ -158,7 +169,8 @@ func _build() -> void:
 	_rule(row)
 	_stone = _resource(row, "stone", "Piedras")
 	_rule(row)
-	_firewood = _resource(row, "firewood", "Leña (en atados, en las pilas)")
+	_firewood = _resource(row, "firewood", "Leña: en las pilas y en las casas")
+	_firewood_days = _text(_firewood.get_parent(), 12, false)   # "6 días" de invierno, al lado del número (paso 11)
 	_rule(row)
 	_salt = _resource(row, "salt_sack", "Sal (en sacos, en las pilas de las salinas)")
 	_rule(row)

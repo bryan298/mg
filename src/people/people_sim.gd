@@ -290,7 +290,7 @@ func _run(p: Person, t: float) -> float:
 			p.carry_n = 1
 			_next(p)
 			return t - need
-		"partir":   # parte en el tajo el tronco que trae; la leña queda en la pila de la leñera (11a)
+		"partir":   # parte ahí mismo el tronco que acaba de talar: la leña queda en la mano y la lleva a su pila (paso 11)
 			var need: float = SaveGame.num(st, "s") - p.step_t
 			if t < need:
 				p.step_t += t
@@ -299,13 +299,9 @@ func _run(p: Person, t: float) -> float:
 			if p.carry != "madera" or sites == null or sites.get_site(site_id).is_empty():
 				_fail(p)
 				return t - need
-			var own := -1
-			for i in stocks.piles.size():
-				if int(stocks.piles[i].get("obra", -1)) == site_id and stocks.piles[i].tipo == "leña": own = i
 			stocks.converted("madera", 1, "leña", PeopleBalance.SPLIT_GIVES)
-			stocks.deposit_at(own, "leña", PeopleBalance.SPLIT_GIVES)
-			p.carry = ""
-			p.carry_n = 0
+			p.carry = "leña"
+			p.carry_n = PeopleBalance.SPLIT_GIVES
 			stats["split"] = stats.get("split", 0) + 1
 			_next(p)
 			return t - need
@@ -502,7 +498,10 @@ func _run(p: Person, t: float) -> float:
 			return t - need
 		"abrigarse":   # adentro hasta entrar en calor (o el rato máximo: después decide de nuevo)
 			p.step_t += t
-			if Needs.value(p, Needs.WARMTH) >= PeopleBalance.WARM_ENOUGH or p.step_t >= SaveGame.num(st, "s", PeopleBalance.WARM_UP_MAX_S):
+			# En su casa fría y sin leña abriga poco: si apareció leña en alguna pila, sale a buscarla
+			# en vez de seguir el rato entero (paso 11: la leñera tala lejos y la leña llega a media tarde)
+			var futile := p.step_t >= PeopleBalance.WARM_RECHECK_S and _cold_home_with_wood_out(p)
+			if futile or Needs.value(p, Needs.WARMTH) >= PeopleBalance.WARM_ENOUGH or p.step_t >= SaveGame.num(st, "s", PeopleBalance.WARM_UP_MAX_S):
 				stats["warmed"] = stats.get("warmed", 0) + 1
 				_next(p)
 			return 0.0
@@ -514,6 +513,13 @@ func _run(p: Person, t: float) -> float:
 			return 0.0
 	_next(p)   # un paso que no se entiende se saltea
 	return t
+
+## ¿Se calienta en su casa sin leña, con frío, mientras hay leña libre en alguna pila? (paso 11)
+func _cold_home_with_wood_out(p: Person) -> bool:
+	if sites == null or stocks == null or p.home < 0 or air_c >= PeopleBalance.HOME_COLD_C: return false
+	var s := sites.get_site(p.home)
+	if not Sites.is_home(s) or Sites.firewood_of(s) + float(sites.firewood_coming(p.home)) > 0.0: return false
+	return stocks.pile_of("leña", p.position) >= 0
 
 ## El paso no se pudo hacer (la pila se vació): deja el plan y decide de nuevo.
 func _fail(p: Person) -> void:
@@ -786,14 +792,12 @@ func _unreachable_work(p: Person) -> bool:
 					var f := fields.get_field(id)
 					Events.say("No llegan al campo%s: queda de lado un rato." % ("" if f.is_empty() else " (cerca de %d, %d)" % [int(f.pos.x), int(f.pos.z)]), "warning")
 				return true
-			"entregar", "construir", "partir", "rastrillar", "salar", "guardar_sal", "trillar":   # partir: no llegan al tajo de la leñera; rastrillar: a los estanques; salar: a la mesa del saladero
+			"entregar", "construir", "rastrillar", "salar", "guardar_sal", "trillar":   # rastrillar: no llegan a los estanques; salar: a la mesa del saladero (partir es al lado del árbol recién talado: paso 11)
 				var id := SaveGame.whole(st, "obra", -1)
 				if sites and sites.mark_unreachable(id, until):
 					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
 					var s := sites.get_site(id)
-					if st.get("k") == "partir":   # la leñera ya está hecha: lo que no se alcanza es su tajo
-						Events.say("No llegan al tajo %s: está encerrado o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
-					elif st.get("k") == "rastrillar":
+					if st.get("k") == "rastrillar":
 						Events.say("No llegan a los estanques %s: están encerrados o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					elif st.get("k") == "trillar":   # la era de la granja (la siembra)
 						Events.say("No llegan a la era %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")

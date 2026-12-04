@@ -59,6 +59,9 @@ var _zone: ZoneRing = null
 var moving_zone := false           ## "mover zona": el próximo clic pone la zona de trabajo
 var _zone_aim := Vector3.INF
 var _move_btn: Button = null
+var _goal_row: HBoxContainer = null   ## la meta de la leñera (paso 11): − la meta +, y volver a la sugerida
+var _goal_n: Label = null
+var _goal_auto: Button = null
 var _slots_key := ""
 var _home: VBoxContainer = null      ## la casa (11a): quiénes viven, la leña, cuánto alcanza y el calor
 var _pantry_n: Label = null        ## la despensa (10a): "7 / 12" …
@@ -421,18 +424,6 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 				if Vector2(f.pos.x - s.pos.x, f.pos.z - s.pos.z).length() <= float(info.area): n += 1
 		_zone_text.text = farm_fields_text(n)
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if n == 0 else UIStyle.INK_SOFT)
-	elif info.has("parte"):
-		var from: String = String(info.parte.de)
-		var name_of: String = String(Stocks.catalog(from).get("nombre", from))
-		var have: int = stocks.amount(from) if stocks else 0
-		var now := float(Clock.day) * 24.0 + Clock.hour   # como PeopleSim.now_hours
-		var air: float = air_now.call() if air_now.is_valid() else 15.0
-		var wait := Decider.split_wait(stocks, sites, from, String(info.parte.a), now, air) if stocks else ""
-		if sites.blocked(int(s.id), now): wait = "no llegan al tajo"
-		if have <= 0: _zone_text.text = "No hay %s para partir: que talen." % name_of
-		elif wait != "": _zone_text.text = "Esperan: %s." % wait
-		else: _zone_text.text = "Para partir: %d %s en las pilas." % [have, name_of]
-		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if have <= 0 else UIStyle.INK_SOFT)
 	else:
 		var tipo: String = String(info.cosecha)
 		var left: int = harvest.left_in(Sites.zone_center(s), float(info.zona), tipo, Clock.day) if harvest else 0
@@ -447,6 +438,15 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		else:
 			_zone_text.text = "En su zona: %d %s." % [left, what[0] if left == 1 else what[1]]
 			_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
+	# La leñera (paso 11): su meta, como los límites de Farthest Frontier
+	_goal_row.visible = info.has("convierte")
+	if info.has("convierte") and stocks:
+		var homes := sites.homes_count()
+		var goal := Sites.firewood_goal(s, homes)
+		var fixed: bool = int(s.get("meta", -1)) >= 0
+		_goal_n.text = str(goal)
+		_goal_auto.visible = fixed
+		_zone_text.text += "\n" + firewood_goal_text(sites.firewood_total(stocks), goal, homes, fixed)
 	var parts: PackedStringArray = []
 	var rotting := 0.0
 	if stocks:
@@ -517,6 +517,15 @@ static func salt_house_text(salt_left: int, fresh: int, wait: String) -> String:
 	var salt := "Sal para %s." % ("un pescado" if salt_left == 1 else "%d pescados" % salt_left) if salt_left > 0 else "Sin sal guardada."
 	if wait != "": return salt + " Espera: " + wait + "."
 	return salt + " Pescado fresco para salar: %d." % fresh
+
+const GOAL_STEP: int = 5   ## de a cuánto cambia la meta de la leñera
+
+## Lo que dice el panel de la leñera de su meta (puro, paso 11): cuánta leña hay (en las pilas y en
+## las casas), la meta y de dónde sale; llegada la meta, que espera.
+static func firewood_goal_text(have: float, goal: int, homes: int, fixed: bool) -> String:
+	var why := "la fijaste vos" if fixed else ("sugerida: la reserva" if homes <= 0 else "sugerida: lo que %s en invierno, más una reserva" % ("pide la casa" if homes == 1 else "piden las %d casas" % homes))
+	if have >= float(goal): return "Hay %d atados: llegó a la meta (%d, %s). Espera a que baje." % [int(floor(have)), goal, why]
+	return "Leña: %d de %d (%s)." % [int(floor(have)), goal, why]
 
 ## Lo que dice el panel de la granja de sus campos (puro, siembra): cuántos trabaja, o que trace uno.
 static func farm_fields_text(n: int) -> String:
@@ -773,6 +782,37 @@ func _build_work(box: VBoxContainer) -> void:
 	prow.add_child(_rot_icon)
 	_pile_text = _label("", 13, UIStyle.INK_SOFT)
 	prow.add_child(_pile_text)
+	# La meta de la leñera (paso 11): de a 5, y volver a la sugerida por las casas
+	_goal_row = HBoxContainer.new()
+	_goal_row.name = "MetaLena"
+	_goal_row.add_theme_constant_override("separation", 8)
+	_goal_row.visible = false
+	_work.add_child(_goal_row)
+	_goal_row.add_child(_label("META DE LEÑA", 13, UIStyle.INK))
+	var gsp := Control.new()
+	gsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_goal_row.add_child(gsp)
+	var gminus := _sign_button("−", "Menos leña guardada (la fija: deja de seguir a las casas)")
+	gminus.name = "MetaMenos"
+	gminus.pressed.connect(func(): sites.set_firewood_goal(selected, maxi(Sites.firewood_goal(sites.get_site(selected), sites.homes_count()) - GOAL_STEP, 0)))
+	_goal_row.add_child(gminus)
+	_goal_n = _label("", 17, UIStyle.INK)
+	_goal_n.custom_minimum_size = Vector2(40, 0)
+	_goal_n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if UIStyle.title_font(): _goal_n.add_theme_font_override("font", UIStyle.title_font())
+	_goal_row.add_child(_goal_n)
+	var gplus := _sign_button("+", "Más leña guardada (la fija: deja de seguir a las casas)")
+	gplus.name = "MetaMas"
+	gplus.pressed.connect(func(): sites.set_firewood_goal(selected, Sites.firewood_goal(sites.get_site(selected), sites.homes_count()) + GOAL_STEP))
+	_goal_row.add_child(gplus)
+	_goal_auto = Button.new()
+	_goal_auto.name = "MetaSugerida"
+	_goal_auto.text = " Sugerida "
+	_goal_auto.focus_mode = Control.FOCUS_NONE
+	_goal_auto.tooltip_text = "Que siga a las casas: lo que piden en invierno, más una reserva"
+	UIStyle.style_button(_goal_auto)
+	_goal_auto.pressed.connect(func(): sites.set_firewood_goal(selected, -1))
+	_goal_row.add_child(_goal_auto)
 	var zrow := HBoxContainer.new()   # "zona de trabajo" (la de la referencia): moverla
 	zrow.alignment = BoxContainer.ALIGNMENT_CENTER
 	_work.add_child(zrow)

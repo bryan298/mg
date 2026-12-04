@@ -180,7 +180,7 @@ func _play_harvest(first: bool) -> void:
 	# leñera (11a), cerca del campamento
 	# (el pescador, cuando ya hay leñador: los 12 troncos de la tala del primer día alcanzan justo
 	# para el depósito, la recolectora y el leñador; puesto antes, se los llevaba y no se hacía nada)
-	for e in [[2, "recolectora", "bayas", 3], [3, "lenador", "arbol", 8], [4, "lenera", "", 0], [5, "pescador", "pesca", 2]]:
+	for e in [[2, "recolectora", "bayas", 3], [3, "lenador", "arbol", 8], [4, "lenera", "arbol", 8], [5, "pescador", "pesca", 2]]:   # la leñera tala en su zona (paso 11): junto al bosque, como el leñador
 		if clock.day >= int(e[0]) and not jobs_sites.has(e[1]):
 			var at := _job_spot(String(e[1]), String(e[2]), int(e[3]))
 			if at == Vector3.INF: continue

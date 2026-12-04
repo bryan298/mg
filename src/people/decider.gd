@@ -90,7 +90,6 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var job_site: Dictionary = ctx.get("job", {})   # su puesto (un edificio de oficio terminado), o nada
 	var peon := laborer and job_site.is_empty()       # los peones: los que trabajan y no tienen puesto
 	var job_node := -1
-	var job_pile := -1   # el oficio que transforma (la leñera): la pila de donde saca
 	var job_rake := -1   # la salina (11d) donde hay sal para rastrillar
 	var job_salt := -1   # el saladero (11e): la pila de donde traer una bolsa de sal
 	var job_fish := -1   # el saladero (11e): la pila de donde traer pescado fresco para salar
@@ -130,22 +129,16 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				if salt_left <= 0: job_salt = salt_pile   # primero, una bolsa de sal
 				else: job_fish = fish_pile
 			scores["oficio" if idle_why == "" else "puesto"] = JOB_SCORE if idle_why == "" else JOB_IDLE_SCORE
-		elif info.has("parte"):   # la leñera: parte mientras haga falta leña y sobren troncos
-			idle_why = split_wait(stocks, ctx_sites, String(info.parte.de), String(info.parte.a), now, float(ctx.get("air", 15.0)))
-			if idle_why == "" and ctx_sites and ctx_sites.blocked(int(job_site.id), now): idle_why = "no llegan al tajo"
-			if idle_why == "":
-				job_pile = stocks.pile_of(String(info.parte.de), job_site.pos)
-				if job_pile < 0: idle_why = "no hay troncos para partir"
-			scores["oficio" if job_pile >= 0 else "puesto"] = JOB_SCORE if job_pile >= 0 else JOB_IDLE_SCORE
 		elif harvest:
-			job_node = harvest.nearest_in(Sites.zone_center(job_site), float(info.zona), String(info.cosecha), from, day, now)
+			# La leñera (paso 11): tala en su zona y parte ahí mismo, hasta su meta (como los límites de
+			# Farthest Frontier: llegada la meta, espera; vuelve cuando la leña baja)
+			idle_why = ""
+			if info.has("convierte") and ctx_sites:
+				idle_why = firewood_wait(ctx_sites.firewood_total(stocks), Sites.firewood_goal(job_site, ctx_sites.homes_count()))
+			if idle_why == "":
+				job_node = harvest.nearest_in(Sites.zone_center(job_site), float(info.zona), String(info.cosecha), from, day, now)
+				if job_node < 0: idle_why = zone_why(harvest, job_site, info, day, now)
 			scores["oficio" if job_node >= 0 else "puesto"] = JOB_SCORE if job_node >= 0 else JOB_IDLE_SCORE
-			if job_node < 0:   # por qué espera, dicho como corresponde (11b)
-				var fishing := String(info.cosecha) == "pesca"
-				idle_why = {"ocupado": "los demás ya están en lo que queda", "descansa": "los peces se espantaron: vuelven en un rato",
-					"lejos": "no llegan a la orilla de su zona" if fishing else "no llegan a lo que queda en su zona",
-					"helado": "el lago está helado: en invierno se pesca en el mar", "nada": "no queda nada en su zona"}.get(
-					harvest.why_none(Sites.zone_center(job_site), float(info.zona), String(info.cosecha), day, now), "no queda nada en su zona")
 	# Su casa (11a): con poca leña, a buscar
 	var wood_pile := -1
 	if laborer and stocks and Sites.is_home(home):
@@ -292,15 +285,6 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				Plan.take(job_fish, pile.centro, "agarra pescado fresco", n),
 				Plan.go_to(free_spot(around(table, 0.9, from, 6), taken), "lleva el pescado a la mesa del saladero"),
 				Plan.salt_fish(int(job_site.id), table, "sala el pescado")]
-		"oficio" when job_pile >= 0:   # la leñera: un tronco de la pila más cerca, al tajo, a partirlo
-			reserve = job_pile
-			var pile: Dictionary = stocks.piles[job_pile]
-			var block := Sites.block_of(job_site)
-			var side := (Vector3(block.x - job_site.pos.x, 0.0, block.z - job_site.pos.z)).normalized()
-			plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar un tronco para partir"),
-				Plan.take(job_pile, pile.centro, "agarra un tronco"),
-				Plan.go_to(block + side * 0.9, "lleva el tronco a la leñera"),
-				Plan.split(int(job_site.id), block, "parte leña")]
 		"abastecer":   # a la pila de leña, de a dos atados, y a guardarla en su casa
 			reserve = wood_pile
 			reserve_firewood = [int(home.id), PeopleBalance.FIREWOOD_CARRY]   # los demás vecinos ya la cuentan
@@ -322,8 +306,13 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			if n.tipo == "pesca":   # pescar: cuánto tarda en picar es de cada vez; en invierno, más (11b)
 				secs *= p.rng.randf_range(0.75, 1.3) * (PeopleBalance.FISH_WINTER if GameClock.season_of(day) == 3 else 1.0)
 			plan = [Plan.go_to(harvest.stand_point(job_node, from), "va a trabajar de " + Jobs.title(job_site.tipo, p.sex)),
-				Plan.work(job_node, secs, h.anim, n.get("mira", n.get("c", n.pos)), h.que, int(job_site.id)),
-				Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "lleva " + item + " " + Sites.named(job_site.tipo, "a")),
+				Plan.work(job_node, secs, h.anim, n.get("mira", n.get("c", n.pos)), h.que, int(job_site.id))]
+			if info.has("convierte"):   # la leñera (paso 11): parte el tronco ahí mismo y lleva la leña a su pila
+				var to := String(info.convierte.a)
+				pile = stocks.piles[maxi(stocks.drop_pile(to, job_site.pos), 0)]
+				item = Stocks.catalog(to).get("nombre", to)
+				plan.append(Plan.split(int(job_site.id), n.get("c", n.pos), "parte el tronco en leña"))
+			plan += [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "lleva " + item + " " + Sites.named(job_site.tipo, "a")),
 				Plan.drop(pile.centro, "deja " + item + " en la pila")]
 		"puesto":   # en su zona no queda nada: espera en la puerta de su edificio
 			var stay := p.rng.randf_range(20.0, 40.0)
@@ -449,11 +438,6 @@ static func _spots_around(sites: Sites, id: int, from: Vector3, rng: RandomNumbe
 	for k in 5: out.append(sites.stand_point(id, from + Vector3(rng.randf_range(-6, 6), 0, rng.randf_range(-6, 6))))
 	return out
 
-## Por qué el hachero no parte (puro; "" si parte): con leña de sobra en las pilas (SPLIT_PER_HOME
-## por casa más SPLIT_RESERVE) o si los troncos libres son los que esperan las obras (las que se
-## alcanzan: `now`, horas de juego). Sin esto partía todo lo que entraba y las obras se quedaban
-## sin troncos (lo encontró el revisor). Pero con frío (`air_c` bajo HOME_COLD_C) y una casa con
-## gente y poca leña, la leña va antes que las obras: si no, en invierno las casas se vaciaban.
 ## Por qué espera la granja (la siembra): sin campos en su área, la estación que no es, o sin semilla.
 static func farm_wait(fields: Fields, farm: Dictionary, season: int, stocks: Stocks) -> String:
 	if fields == null: return "no hay campos en su área"
@@ -474,21 +458,19 @@ static func salt_wait(has_fish: bool, salt_left: int, has_salt_pile: bool) -> St
 	if salt_left <= 0 and not has_salt_pile: return "no hay sal: que rastrillen en la salina"
 	return ""
 
-static func split_wait(stocks: Stocks, sites: Sites, from_kind: String = "madera", to_kind: String = "leña", now: float = -1.0, air_c: float = 15.0) -> String:
-	var homes := 0
-	var for_sites := 0
-	var short_home := false
-	if sites:
-		for s in sites.sites:
-			if Sites.is_home(s):
-				homes += 1
-				if sites.lived(int(s.id)) and Sites.firewood_of(s) + float(sites.firewood_coming(int(s.id))) <= PeopleBalance.FIREWOOD_LOW: short_home = true
-			elif s.estado == "obra" and not (now >= 0.0 and sites.blocked(int(s.id), now)):
-				for_sites += maxi(sites.missing(int(s.id), from_kind), 0)
-	if stocks.amount(to_kind) >= PeopleBalance.SPLIT_PER_HOME * homes + PeopleBalance.SPLIT_RESERVE: return "hay leña de sobra"
-	if short_home and air_c < PeopleBalance.HOME_COLD_C: return ""
-	if for_sites > 0 and int(stocks.free_all().get(from_kind, 0)) <= for_sites: return "los troncos son para las obras"
+## Por qué la leñera espera (puro, paso 11; "" si trabaja): llegó a su meta. Cuenta la leña de las
+## pilas y la guardada en las casas: la que hay para el invierno.
+static func firewood_wait(have: float, goal: int) -> String:
+	if have >= float(goal): return "hay leña para el invierno (%d de %d)" % [int(floor(have)), goal]
 	return ""
+
+## Por qué un puesto con zona no tiene qué hacer, dicho como corresponde (puro con los datos, 11b).
+static func zone_why(harvest: Harvest, site: Dictionary, info: Dictionary, day: int, now: float) -> String:
+	var fishing := String(info.cosecha) == "pesca"
+	return {"ocupado": "los demás ya están en lo que queda", "descansa": "los peces se espantaron: vuelven en un rato",
+		"lejos": "no llegan a la orilla de su zona" if fishing else "no llegan a lo que queda en su zona",
+		"helado": "el lago está helado: en invierno se pesca en el mar", "nada": "no queda nada en su zona"}.get(
+		harvest.why_none(Sites.zone_center(site), float(info.zona), String(info.cosecha), day, now), "no queda nada en su zona")
 
 ## Las ganas de llevar leña a su casa (puro): con la mitad o más, nada; con menos, sube (0,4 …
 ## 0,55, por debajo del puesto); vacía y con frío, le gana a su puesto (0,67). Templada, una casa

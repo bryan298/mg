@@ -41,11 +41,14 @@ const BUILDINGS := {
 	"pescador": {"nombre": "choza del pescador", "fem": true, "pide": {"madera": 4}, "trabajo": 50.0, "radio": 2.3, "constructores": 2,
 		"puestos": 2, "oficio": ["pescador", "pescadora"], "oficios": "pescadores", "zona": 22.0, "cosecha": "pesca", "costa": 2,
 		"pilas": [["pescado_fresco", Vector3(2.7, 0.0, -0.2)]], "solido": [3.0, 2.6]},
-	## La leñera (paso 11a, el Firewood Splitter de Farthest Frontier): el hachero trae un tronco
-	## de la pila más cerca, lo parte en el tajo (`tajo`, local) y deja la leña en su pila.
+	## La leñera (paso 11a; desde el paso 11 como la cabaña del leñador de Manor Lords, decisión del
+	## usuario, docs/ALDEANOS.md 5.12): el hachero tala un árbol de su zona, lo parte ahí mismo
+	## (`convierte`: el tronco, en SPLIT_GIVES atados) y lleva la leña a su pila. Los troncos de las
+	## pilas quedan para las obras. Trabaja hasta su meta (`meta`, o la sugerida por las casas que hay:
+	## `firewood_goal`) y vuelve cuando baja, como los límites de Farthest Frontier.
 	"lenera": {"nombre": "leñera", "fem": true, "pide": {"madera": 3}, "trabajo": 40.0, "radio": 2.0, "constructores": 2,
-		"puestos": 2, "oficio": ["hachero", "hachera"], "oficios": "hacheros",
-		"parte": {"de": "madera", "a": "leña"}, "tajo": Vector3(-0.6, 0.0, 1.9),
+		"puestos": 2, "oficio": ["hachero", "hachera"], "oficios": "hacheros", "zona": 24.0, "cosecha": "arbol",
+		"convierte": {"de": "madera", "a": "leña"},
 		"pilas": [["leña", Vector3(2.5, 0.0, -0.2)]], "solido": [2.8, 2.2]},
 	## La salina (paso 11d): estanques de agua de mar en la orilla, casi al nivel del agua (`mar`:
 	## lo comprueba ShorePlanner.salt_site). El sol los seca (Sites.evaporate) y el salinero rastrilla
@@ -195,6 +198,54 @@ static func firewood_of(s: Dictionary) -> float:
 	return float(s.get("lena", 0.0))
 
 ## ¿Es una casa terminada (tiene camas)?
+## La meta de leña de una leñera (paso 11): la que fijó el jugador (`meta`) o, si no, la sugerida
+## por las casas que hay (lo que pide un invierno cada una, más la reserva).
+static func firewood_goal(s: Dictionary, homes: int) -> int:
+	if int(s.get("meta", -1)) >= 0: return int(s.meta)
+	return suggested_firewood(homes)
+
+## La meta sugerida (puro): FIREWOOD_WINTER_PER_HOME por casa, más FIREWOOD_RESERVE.
+static func suggested_firewood(homes: int) -> int:
+	return maxi(homes, 0) * PeopleBalance.FIREWOOD_WINTER_PER_HOME + PeopleBalance.FIREWOOD_RESERVE
+
+## Para cuántos días de invierno alcanza la leña (puro, paso 11; el barril de Manor Lords): con las
+## casas que hay quemando al frío de un invierno (Climate.SEASON_C). INF sin casas.
+static func winter_days(have: float, homes: int) -> float:
+	if homes <= 0: return INF
+	return have / (float(homes) * Climate.burn_rate(float(Climate.SEASON_C[3])) * 24.0)
+
+## El aviso del otoño (puro, paso 11): si lo que hay no alcanza para el invierno, cuántos días alcanza
+## y qué hacer; "" si alcanza, si no es otoño o si no hay casas.
+static func winter_firewood_warning(have: float, homes: int, season: int) -> String:
+	if season != 2 or homes <= 0: return ""
+	var days := winter_days(have, homes)
+	if days >= float(GameClock.DAYS_PER_SEASON): return ""
+	if have < 1.0: return "Se viene el invierno y no hay leña guardada: la leñera tala y parte hasta su meta."
+	return "Se viene el invierno: la leña alcanza para %s de los %d de invierno. La leñera tala y parte hasta su meta." % [
+		"un día" if int(days) <= 1 else "%d días" % int(days), GameClock.DAYS_PER_SEASON]
+
+## Las casas de la aldea (las que queman leña).
+func homes_count() -> int:
+	var n := 0
+	for s in sites:
+		if is_home(s): n += 1
+	return n
+
+## La leña que hay: en las pilas y guardada en las casas (lo que cuenta para el invierno).
+func firewood_total(stocks: Stocks) -> float:
+	var n := float(stocks.amount("leña")) if stocks else 0.0
+	for s in sites:
+		if is_home(s): n += firewood_of(s)
+	return n
+
+## La meta de leña de una leñera, la cambia el jugador (− y + del panel). -1 vuelve a la sugerida.
+func set_firewood_goal(id: int, goal: int) -> void:
+	var s := get_site(id)
+	if s.is_empty(): return
+	if goal < 0: s.erase("meta")
+	else: s.meta = clampi(goal, 0, PeopleBalance.FIREWOOD_GOAL_MAX)
+	changed.emit(id)
+
 static func is_home(s: Dictionary) -> bool:
 	return not s.is_empty() and s.estado == "lista" and BUILDINGS[s.tipo].has("camas")
 
@@ -533,10 +584,6 @@ static func rake_look(s: Dictionary, k: int = 0) -> Vector3:
 	var at: Vector3 = spots[clampi(k, 0, spots.size() - 1)]
 	return s.pos + Basis(Vector3.UP, float(s.yaw)) * Vector3(at.x, 0.0, float(BUILDINGS[s.tipo].get("mira_z", 0.0)))
 
-## El lugar donde trabaja quien parte leña: al lado del tajo, mirándolo.
-static func block_of(s: Dictionary) -> Vector3:
-	return s.pos + Basis(Vector3.UP, float(s.yaw)) * Vector3(BUILDINGS[s.tipo].get("tajo", Vector3.ZERO))
-
 ## El modelo que la dibuja (el nombre del .glb).
 static func model_of(tipo: String) -> String:
 	return BUILDINGS[tipo].get("modelo", tipo)
@@ -793,7 +840,7 @@ func save_state() -> Dictionary:
 	return {"siguiente": next_id, "obras": sites.map(func(s): return {"id": s.id, "tipo": s.tipo, "pos": [s.pos.x, s.pos.y, s.pos.z],
 		"giro": s.yaw, "llego": s.llego.duplicate(), "trabajo": s.trabajo, "estado": s.estado, "prioridad": s.get("prioridad", 0),
 		"cupo": s.get("cupo", 0), "auto": s.get("auto", true), "zona": ([s.zona_c.x, s.zona_c.y, s.zona_c.z] if s.has("zona_c") else null),
-		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s)}), "quemado": snappedf(burned, 0.001)}
+		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "meta": int(s.get("meta", -1))}), "quemado": snappedf(burned, 0.001)}
 
 func load_state(d: Dictionary) -> void:
 	sites.clear()
@@ -830,6 +877,8 @@ func load_state(d: Dictionary) -> void:
 			"estado": "lista" if SaveGame.text(sd, "estado") == "lista" else "obra", "prioridad": clampi(SaveGame.whole(sd, "prioridad", 0), 0, 1),
 			"cupo": clampi(SaveGame.whole(sd, "cupo", 0), 0, int(BUILDINGS[tipo].get("puestos", 0))), "auto": sd.get("auto", true) != false})
 		sites[sites.size() - 1]["lena"] = clampf(SaveGame.num(sd, "lena", 0.0), 0.0, PeopleBalance.HOME_FIREWOOD)
+		var goal := SaveGame.whole(sd, "meta", -1)   # la meta de la leñera (paso 11); -1: la sugerida
+		if goal >= 0: sites[sites.size() - 1]["meta"] = clampi(goal, 0, PeopleBalance.FIREWOOD_GOAL_MAX)
 		sites[sites.size() - 1]["sal"] = clampf(SaveGame.num(sd, "sal", 0.0), 0.0, PeopleBalance.SALT_CAP)
 		if BUILDINGS[tipo].has("camas"): sites[sites.size() - 1]["agua"] = clampi(SaveGame.whole(sd, "agua", 0), 0, PeopleBalance.HOME_WATER)
 		var pantry = sd.get("despensa", {})

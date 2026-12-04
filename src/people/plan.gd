@@ -13,7 +13,7 @@ extends RefCounted
 ##   {"k": "beber", "s", "mx", "mz", "que"}        tomar agua del pozo o de un lago (8.1)
 ##   {"k": "dormir", "que"}                        dormir en su carpa hasta que sea de día (8.1)
 ##   {"k": "abrigarse", "s", "que"}                calentarse adentro de su choza o su carpa (8.2)
-##   {"k": "partir", "obra", "s", "mx", "mz", "que"} partir en el tajo el tronco que trae (11a)
+##   {"k": "partir", "obra", "s", "mx", "mz", "que"} partir ahí mismo el tronco que acaba de talar: la leña queda en la mano (11a; paso 11)
 ##   {"k": "guardar", "casa", "s", "mx", "mz", "que"} guardar en su casa la leña que trae (11a)
 ##   {"k": "rastrillar", "obra", "s", "mx", "mz", "que"} rastrillar un saco de sal de los estanques (11d)
 ##   {"k": "despensa", "casa", "tipo", "s", "mx", "mz", "que"} sacar una ración de la despensa de su casa (10a)

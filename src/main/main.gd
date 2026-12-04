@@ -176,6 +176,9 @@ func _ready() -> void:
 			if cw != "": Events.say(cw, "warning")
 		var ww := Farming.winter_warning(fields.fields, Clock.day) if fields else ""   # lo que el invierno va a helar (la siembra)
 		if ww != "" and not _restoring: Events.say(ww, "warning")
+		if sites and not _restoring and Clock.day % 2 == 0:   # el otoño sin leña para el invierno (paso 11), día por medio
+			var fw := Sites.winter_firewood_warning(sites.firewood_total(stocks), sites.homes_count(), GameClock.season_of(Clock.day))
+			if fw != "": Events.say(fw, "warning")
 		if fields and not _restoring:   # la semilla que no alcanza para lo que toca sembrar (una vez por cultivo y estación)
 			for e in Farming.seed_shortage(fields.fields, stocks.seeds, GameClock.season_of(Clock.day)):
 				var wkey := "%s|%d" % [e[0], (Clock.day - 1) / GameClock.DAYS_PER_SEASON]

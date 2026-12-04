@@ -267,8 +267,11 @@ const HOME_REACH: float = 60.0
 const NEIGHBOR_M: float = 60.0
 const SPLIT_S: float = 12.0        ## lo que tarda en partir un tronco
 const SPLIT_GIVES: int = 3         ## los atados de leña que da un tronco
-const SPLIT_PER_HOME: int = 12      ## el hachero parte hasta tener esto por casa en las pilas (más SPLIT_RESERVE): no se come los troncos de las obras
-const SPLIT_RESERVE: int = 6
+## La meta de la leñera (paso 11): lo que pide un invierno por casa. Con Climate.burn_rate, 7 días a
+## −2 °C son ~10 atados y el final del otoño ~3 más.
+const FIREWOOD_WINTER_PER_HOME: int = 13
+const FIREWOOD_RESERVE: int = 6
+const FIREWOOD_GOAL_MAX: int = 400
 
 ## Cosechar (paso 9.1, la herramienta de Farthest Frontier): qué da cada cosa marcada, cuánto
 ## tarda (s de juego), con qué animación y cómo se dice. Los árboles y las rocas desaparecen;
@@ -304,6 +307,7 @@ const FREEZE_PER_HOUR: float = 6.0
 const FIND_WARMTH: float = 40.0    ## por debajo, calentarse empieza a pesar en el puntaje
 const WARM_ENOUGH: float = 85.0    ## se queda adentro hasta tener esto (o hasta WARM_UP_MAX_S)
 const WARM_UP_MAX_S: float = 50.0  ## s de juego como mucho adentro calentándose
+const WARM_RECHECK_S: float = 3.0  ## en su casa fría sin leña, desde acá deja de calentarse si apareció leña (paso 11)
 ## Sin comer o sin tomar se pierde vida por hora (sin barrita: se ve en la carta). Con ~0 de
 ## hidratación se muere en un día; con 0 de saciedad, en dos.
 const STARVE_PER_HOUR: float = 2.0
