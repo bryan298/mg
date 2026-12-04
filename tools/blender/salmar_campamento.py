@@ -36,6 +36,9 @@ PALETTE = {
     "Baya": (0.55, 0.12, 0.22), "Baya_Clara": (0.30, 0.18, 0.45), "Hoja": (0.34, 0.48, 0.20),
     "Lena_Corte": (0.86, 0.72, 0.50), "Lena_Cara": (0.76, 0.56, 0.33), "Corteza_Osc": (0.33, 0.21, 0.12),
     "Sal": (0.95, 0.96, 0.94), "Sal_Sombra": (0.82, 0.87, 0.90), "Arpillera": (0.70, 0.58, 0.40), "Arpillera_Osc": (0.58, 0.46, 0.30),
+    "Nabo": (0.93, 0.90, 0.86), "Nabo_Morado": (0.56, 0.20, 0.48), "Hoja_Nabo": (0.30, 0.52, 0.18), "Habas": (0.26, 0.16, 0.10),
+    "Gavilla": (0.86, 0.64, 0.24), "Espiga": (0.93, 0.72, 0.26), "Grano": (0.86, 0.68, 0.32),
+    "Lino": (0.60, 0.66, 0.56), "Lino_Osc": (0.50, 0.57, 0.47), "Lino_Cabeza": (0.62, 0.55, 0.34),
 }
 DOUBLE_SIDED = {"Lona", "Lona_Sombra", "Lona_Remiendo", "Lona_Suelo"}
 MATS = {}
@@ -348,6 +351,143 @@ def pile_salt():
     salt_heap(-0.35, 0.0, 0.04, 0.4, 0.42, rnd, "Capa_02")
     salt_sack(-1.05, 0.25, rnd, "Capa_03", open_top=True); salt_sack(-1.1, -0.25, rnd, "Capa_03", s=0.85); salt_sack(0.05, 0.62, rnd, "Capa_03", s=0.95)
 
+# ── Las pilas de la granja (la siembra, parte 3: panel 4 de docs/referencias/fase11/siembra_1_granja.jpg) ──
+# Todas en capas (Capa_00 …): el juego muestra tantas como corresponda a lo que hay, como la leña.
+
+def joined(objs, name, loc=(0, 0, 0), rot=(0, 0, 0)):
+    """Junta piezas armadas alrededor del origen en un objeto `name`, puesto en `loc` y girado `rot`."""
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs: o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    if len(objs) > 1: bpy.ops.object.join()
+    j = act(); j.name = name; j.location = loc; j.rotation_euler = rot
+    return j
+
+def frustum(r1, r2, h, z0, mat, verts=7):
+    bpy.ops.mesh.primitive_cone_add(vertices=verts, radius1=r1, radius2=r2, depth=h, location=(0, 0, z0 + h / 2))
+    o = act(); o.data.materials.append(M(mat)); return o
+
+def turnip(x, y, z, rnd, name):
+    """Un nabo: blanco abajo, morado arriba, y dos hojas."""
+    o = ico(0.11, (x, y, z + 0.1), "Nabo"); o.data.materials.append(M("Nabo_Morado"))
+    o.scale = (1.0, 1.0, 0.9); o.rotation_euler = (rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), 0)
+    for p in o.data.polygons: p.material_index = 1 if p.center.z > 0.01 else 0
+    o.name = name
+    for k in range(2):
+        a = rnd.uniform(0, math.tau)
+        box((0.07, 0.02, 0.2), (x + math.cos(a) * 0.04, y + math.sin(a) * 0.04, z + 0.26), "Hoja_Nabo", rot=(math.sin(a) * 0.6, -math.cos(a) * 0.6, a)).name = name
+
+def crate(cx, cy, w, d, h):
+    for x in (cx - w / 2, cx + w / 2):
+        box((0.05, d, h), (x, cy, h / 2), "Madera")
+    for y in (cy - d / 2, cy + d / 2):
+        box((w + 0.05, 0.05, h - 0.04), (cx, y, (h - 0.04) / 2), "Madera_Osc")
+    box((w, d, 0.04), (cx, cy, 0.02), "Madera_Osc")
+
+def pile_turnips():
+    """Los nabos: un cajón bajo de tablas que se va llenando y, lleno, el montón desborda."""
+    rnd = random.Random(71)
+    crate(0.0, 0.0, 1.0, 0.7, 0.3)
+    for name, z, n, spread in (("Capa_00", 0.04, 6, 0.36), ("Capa_01", 0.14, 7, 0.34), ("Capa_02", 0.24, 6, 0.25)):
+        for k in range(n):
+            turnip(rnd.uniform(-spread, spread), rnd.uniform(-0.22, 0.22) * spread / 0.36, z + (0.05 if name == "Capa_02" and abs(k - 2.5) < 1.5 else 0), rnd, name)
+    for (x, y) in ((0.62, -0.35), (-0.55, -0.45)):
+        turnip(x, y, -0.04, rnd, "Capa_02")
+
+def bean_sack(x, y, rnd, name, s=1.0, open_top=True):
+    """Una bolsa de arpillera parada, abierta con las habas oscuras a la vista (o atada)."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.22 * s, depth=0.52 * s, location=(x, y, 0.26 * s + 0.08))
+    o = act(); o.data.materials.append(M("Arpillera" if rnd.random() < 0.6 else "Arpillera_Osc")); o.name = name
+    for v in o.data.vertices:
+        if v.co.z < 0: v.co.x *= 1.12; v.co.y *= 1.12
+        else: v.co.x *= 0.9; v.co.y *= 0.9
+    if open_top:
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.2 * s, minor_radius=0.05 * s, major_segments=8, minor_segments=4, location=(x, y, 0.53 * s + 0.08))
+        o = act(); o.data.materials.append(M("Arpillera_Osc")); o.name = name
+        g = ico(0.18 * s, (x, y, 0.5 * s + 0.08), "Habas"); g.scale = (1.0, 1.0, 0.45); g.name = name
+    else:
+        bpy.ops.mesh.primitive_cone_add(vertices=7, radius1=0.13 * s, radius2=0.03 * s, depth=0.18 * s, location=(x, y, 0.6 * s + 0.08))
+        g = act(); g.data.materials.append(M("Arpillera_Osc")); g.name = name
+        box((0.2 * s, 0.2 * s, 0.03 * s), (x, y, 0.53 * s + 0.08), "Soga").name = name
+
+def pallet(w, d):
+    for k in range(5):
+        box((w, d / 5 - 0.03, 0.04), (0, -d / 2 + (k + 0.5) * d / 5, 0.07), "Madera" if k % 2 else "Madera_Osc")
+    for x in (-w / 2 + 0.08, 0.0, w / 2 - 0.08):
+        box((0.1, d, 0.05), (x, 0, 0.025), "Madera_Osc")
+
+def pile_beans():
+    """Las habas: bolsas de arpillera abiertas sobre una tarima, y unas habas desparramadas."""
+    rnd = random.Random(73)
+    pallet(1.2, 0.9)
+    bean_sack(-0.3, -0.15, rnd, "Capa_00")
+    bean_sack(0.28, -0.2, rnd, "Capa_01", s=0.95); bean_sack(0.0, 0.25, rnd, "Capa_01", s=1.05, open_top=False)
+    bean_sack(-0.38, 0.28, rnd, "Capa_02", s=1.0, open_top=False); bean_sack(0.38, 0.25, rnd, "Capa_02", s=0.9)
+    for k in range(6):
+        a = rnd.uniform(-1.2, 1.2)
+        g = ico(0.035, (0.5 + math.cos(a) * 0.25, -0.55 + math.sin(a) * 0.1, 0.02), "Habas"); g.scale = (1.3, 1.0, 0.6); g.name = "Capa_02"
+
+def sheaf_objs(rnd, h=1.0):
+    """Una gavilla de pie: abajo los tallos cortados, ceñida al medio, arriba las espigas abiertas."""
+    out = [frustum(0.1 * h, 0.06 * h, 0.34 * h, 0.0, "Gavilla"), frustum(0.06 * h, 0.15 * h, 0.34 * h, 0.34 * h, "Gavilla"),
+           frustum(0.16 * h, 0.04 * h, 0.16 * h, 0.66 * h, "Espiga")]
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.068 * h, minor_radius=0.022 * h, major_segments=8, minor_segments=4, location=(0, 0, 0.34 * h))
+    o = act(); o.data.materials.append(M("Soga")); out.append(o)
+    for k in range(5):   # espigas sueltas que sobresalen
+        a = k * 1.26 + rnd.uniform(-0.2, 0.2)
+        e = box((0.03, 0.03, 0.16 * h), (math.cos(a) * 0.12 * h, math.sin(a) * 0.12 * h, 0.78 * h), "Espiga", rot=(-math.sin(a) * 0.5, math.cos(a) * 0.5, 0))
+        out.append(e)
+    return out
+
+def stook(cx, cy, rnd, name):
+    """Una parva de gavillas: cuatro apoyadas entre sí alrededor de una parada."""
+    joined(sheaf_objs(rnd, 1.05), name, (cx, cy, 0.0))
+    for k in range(4):
+        a = k * math.pi / 2 + 0.4 + rnd.uniform(-0.15, 0.15)
+        joined(sheaf_objs(rnd, rnd.uniform(0.9, 1.0)), name, (cx + math.cos(a) * 0.17, cy + math.sin(a) * 0.17, 0.0), (-math.sin(a) * 0.28, math.cos(a) * 0.28, 0.0))
+
+def pile_sheaves():
+    """Las gavillas de trigo: parvas de pie en el suelo, una por capa (panel 4, "wheat")."""
+    rnd = random.Random(75)
+    for name, (x, y) in (("Capa_00", (-0.3, 0.25)), ("Capa_01", (0.35, 0.3)), ("Capa_02", (-0.32, -0.3)), ("Capa_03", (0.38, -0.28))):
+        stook(x, y, rnd, name)
+
+def pile_grain():
+    """El grano trillado: bolsas de arpillera sobre una tarima con un caballete atrás (panel 4)."""
+    rnd = random.Random(77)
+    pallet(1.2, 0.85)
+    for x in (-0.55, 0.55):
+        box((0.06, 0.06, 0.9), (x, 0.48, 0.45), "Madera_Osc")
+    box((1.2, 0.06, 0.06), (0, 0.48, 0.85), "Madera_Osc")
+    bean_sack(-0.32, -0.12, rnd, "Capa_00", s=0.95)
+    o = act()
+    for name, items in (("Capa_01", ((0.0, 0.18, 0.25, 0.05), (0.3, -0.2, 0.25, -0.1))), ("Capa_02", ((-0.22, 0.15, 0.57, 0.1), (0.2, 0.12, 0.57, -0.06))), ("Capa_03", ((0.0, 0.1, 0.88, 0.0),))):
+        for (x, y, z, r) in items:
+            sack((x, y, z), (0, 0, r), 1.0, "Saco" if rnd.random() < 0.5 else "Saco_Osc").name = name
+            for ob in bpy.context.scene.objects:
+                if ob.name.startswith("Cube") and ob.data.materials and ob.data.materials[0].name.startswith("Soga"): ob.name = name
+    # el grano de la bolsa abierta (Capa_00) es grano, no habas
+    for ob in bpy.context.scene.objects:
+        if ob.name.startswith("Capa_00") and ob.data.materials and ob.data.materials[0].name.startswith("Habas"):
+            ob.data.materials[0] = M("Grano")
+
+def flax_objs(rnd):
+    out = [frustum(0.075, 0.05, 0.5, 0.0, "Lino"), frustum(0.05, 0.1, 0.55, 0.5, "Lino_Osc"), frustum(0.1, 0.02, 0.12, 1.05, "Lino_Cabeza", verts=6)]
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.058, minor_radius=0.02, major_segments=8, minor_segments=4, location=(0, 0, 0.5))
+    o = act(); o.data.materials.append(M("Soga")); out.append(o)
+    return out
+
+def pile_flax():
+    """El lino: atados largos verde ceniza apoyados contra un caballete (panel 4)."""
+    rnd = random.Random(79)
+    for x in (-0.55, 0.55):
+        box((0.06, 0.06, 0.95), (x, 0.3, 0.47), "Madera_Osc")
+    box((1.25, 0.06, 0.06), (0, 0.3, 0.9), "Madera_Osc")
+    for name, xs, y, tilt in (("Capa_00", (-0.3, -0.1), 0.05, 0.28), ("Capa_01", (0.1, 0.3, 0.45), 0.05, 0.28), ("Capa_02", (-0.4, -0.15, 0.15, 0.4), -0.22, 0.42)):
+        for x in xs:
+            joined(flax_objs(rnd), name, (x + rnd.uniform(-0.03, 0.03), y, 0.0), (tilt, rnd.uniform(-0.08, 0.08), rnd.uniform(0, 1)))
+
 # Las obras (el depósito, la choza, el armazón y la obra marcada) están en salmar_obras.py.
 
 PIECES = {
@@ -363,6 +503,7 @@ PIECES = {
     "pila_lena": pile_firewood,
     "pila_pescado_fresco": pile_fresh_fish,
     "pila_sal": pile_salt,
+    "pila_nabo": pile_turnips, "pila_habas": pile_beans, "pila_gavilla": pile_sheaves, "pila_grano": pile_grain, "pila_lino": pile_flax,
 }
 
 # Los materiales de comida (paso 11c): sus piezas van en su propia malla, "Comida", para que el
@@ -414,6 +555,8 @@ def render_sheet():
     sc.render.resolution_x = 1600; sc.render.resolution_y = 1000
     sc.render.filepath = os.path.join(OUT, "campamento_render.png"); bpy.ops.render.render(write_still=True)
 
+ONLY = [a for a in argv[1:] if a in PIECES]   # sólo esas piezas (p. ej. "pila_nabo pila_habas")
 for n, fn in PIECES.items():
+    if ONLY and n not in ONLY: continue
     reset(); fn(); finalize(n)
 if RENDER: render_sheet()

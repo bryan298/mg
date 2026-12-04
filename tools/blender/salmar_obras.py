@@ -2,7 +2,7 @@
 #  Salmar · las obras (paso 9.2 de docs/ALDEANOS.md), según la referencia del usuario
 #  (docs/referencias/fase9/obras_9.2.jpg, 3-dic)
 # ═══════════════════════════════════════════════════════════════════════════
-#  Uso:  Blender -b --python tools/blender/salmar_obras.py -- <carpeta_salida> [render]
+#  Uso:  Blender -b --python tools/blender/salmar_obras.py -- <carpeta_salida> [render] [pieza …]
 #
 #  - choza:          la primera casa de los náufragos: troncos apilados con las esquinas
 #                    cruzadas, techo de paja, puerta de tablas, una ventanita y chimenea de
@@ -31,6 +31,10 @@
 #                    la izquierda con pescados abiertos bajo sal gruesa (Sites "mesa") y el secadero
 #                    en A al costado izquierdo con pescados colgados; la pila de pescado salado la
 #                    pone el juego a la derecha
+#  - granja:         la granja (la siembra, parte 3, docs/referencias/fase11/siembra_1_granja.jpg):
+#                    casa de troncos con techo de paja en hileras, el alero abierto a la izquierda
+#                    con la era (Sites "era") y las herramientas, el pajar atrás y el barril de
+#                    lluvia; las pilas de la cosecha las pone el juego (Sites "granja")
 #  Facetado, origen en la base, metros reales, como tools/blender/salmar_campamento.py.
 # ═══════════════════════════════════════════════════════════════════════════
 import bpy, math, random, os, sys
@@ -55,7 +59,7 @@ PALETTE = {
     "Pez": (0.66, 0.70, 0.72), "Pez_Lomo": (0.28, 0.37, 0.44), "Red": (0.30, 0.26, 0.20), "Bote": (0.44, 0.30, 0.18),
     "Ladrillo": (0.62, 0.33, 0.24), "Ladrillo_Osc": (0.50, 0.26, 0.19), "Barro_Fondo": (0.66, 0.56, 0.42),
     "Salmuera": (0.15, 0.44, 0.45), "Salmuera_Clara": (0.47, 0.74, 0.68), "Sal": (0.95, 0.96, 0.94), "Sal_Sombra": (0.84, 0.88, 0.90),
-    "Arpillera": (0.70, 0.58, 0.40), "Agua": (0.30, 0.58, 0.78), "Pez_Salado": (0.90, 0.64, 0.50), "Pez_Piel": (0.52, 0.55, 0.56),
+    "Arpillera": (0.70, 0.58, 0.40), "Agua": (0.30, 0.58, 0.78), "Era": (0.60, 0.46, 0.30), "Pez_Salado": (0.90, 0.64, 0.50), "Pez_Piel": (0.52, 0.55, 0.56),
 }
 MATS = {}
 GLOW = {"Ventana_Luz": 2.5}
@@ -972,9 +976,210 @@ def salt_works():
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.17, location=(sx + 0.3, sy - sd / 2 - 0.45, 0.42))
     o = act(); o.scale = (1.0, 1.0, 0.5); o.data.materials.append(M("Sal"))
 
+# ── La granja (la siembra, parte 3: panel 1 y 3 de docs/referencias/fase11/siembra_1_granja.jpg) ──
+def thatch_gable(W, D, top, pitch_deg, rnd, rows=6, eave_out=0.5, over=0.45):
+    """El techo de paja a dos aguas de las casas grandes: hileras escalonadas como tejas, cada
+    una con su fleco más oscuro abajo, el borde del alero desparejo y la cumbrera."""
+    pitch = math.radians(pitch_deg)
+    over_y = D / 2 + over
+    ridge = top + (W / 2) * math.tan(pitch) + 0.12
+    run = (W / 2 + eave_out) / math.cos(pitch)
+    for sgn in (-1, 1):
+        for k in range(rows):
+            t0 = k / rows; t1 = (k + 1.25) / rows; mid = (t0 + t1) / 2
+            x = sgn * mid * run * math.cos(pitch)
+            z = ridge - mid * run * math.sin(pitch) + 0.06 * (k % 2)
+            nb = 16   # la hilera, en manojos un poco desparejos: se lee paja y no tablas
+            for b in range(nb):
+                y = -over_y + (b + 0.5) * (2 * over_y / nb)
+                dl = rnd.uniform(-0.06, 0.08)
+                box(((t1 - t0) * run + dl, 2 * over_y / nb + 0.03, 0.2 + rnd.uniform(-0.03, 0.04)), (x + sgn * dl * 0.5 * math.cos(pitch), y, z + rnd.uniform(-0.025, 0.025) - dl * 0.5 * math.sin(pitch)),
+                    "Paja" if (k + (b % 7 == 3)) % 2 == 0 else "Paja_Osc", rot=(rnd.uniform(-0.03, 0.03), sgn * pitch, rnd.uniform(-0.02, 0.02)))
+            if k < rows - 1:   # el fleco de la hilera: manojos de largo desparejo
+                te = t1 - 0.02
+                for b in range(14):
+                    y = -over_y + (b + 0.5) * (2 * over_y / 14)
+                    box((0.14, 2 * over_y / 14 + 0.01, 0.07), (sgn * te * run * math.cos(pitch), y, ridge - te * run * math.sin(pitch) + 0.06 * (k % 2) + 0.12 + rnd.uniform(-0.02, 0.02)),
+                        "Paja_Lomo", rot=(0, sgn * pitch, 0))
+        for k in range(14):   # el borde del alero, cortado desparejo
+            y = -over_y + (k + 0.5) * (2 * over_y / 14)
+            xe = sgn * (W / 2 + eave_out - 0.05)
+            ze = ridge - run * math.sin(pitch) + 0.02 + rnd.uniform(-0.04, 0.04)
+            box((0.3, 2 * over_y / 14 + 0.02, 0.16), (xe, y, ze), "Paja_Lomo", rot=(0, sgn * pitch, 0))
+    box((0.42, 2 * over_y + 0.1, 0.26), (0, 0, ridge + 0.1), "Paja_Lomo")
+    return ridge, ridge - run * math.sin(pitch)
+
+def log_gables(W, D, top, r, rnd, pitch_deg=40, inset=0.25):
+    """Los hastiales de troncos cada vez más cortos, adelante y atrás."""
+    pitch = math.radians(pitch_deg); step = 2 * r - 0.02; j = 0
+    while True:
+        h = r + j * step
+        half = W / 2 - h / math.tan(pitch)
+        if half < inset: break
+        for y in (-D / 2, D / 2): log_x(-half, half, y, top + h, r, rnd)
+        j += 1
+
+def log_gables_x(W, D, top, r, rnd, pitch_deg=40, inset=0.25):
+    """Los hastiales a los costados (±X), para una casa con la cumbrera a lo largo del frente."""
+    pitch = math.radians(pitch_deg); step = 2 * r - 0.02; j = 0
+    while True:
+        h = r + j * step
+        half = D / 2 - h / math.tan(pitch)
+        if half < inset: break
+        for x in (-W / 2, W / 2): log_y(-half, half, x, top + step * 0.5 + h, r, rnd)
+        j += 1
+
+def turned(fn, *args, **kw):
+    """Arma algo con `fn` y lo gira 90° sobre Z alrededor del origen (lo que está a lo largo de
+    Y pasa a ir a lo largo de X). Devuelve lo que devuelva `fn`."""
+    import mathutils
+    before = set(bpy.context.scene.objects)
+    out = fn(*args, **kw)
+    bpy.context.view_layer.update()
+    R = mathutils.Matrix.Rotation(math.pi / 2, 4, "Z")
+    for o in set(bpy.context.scene.objects) - before:
+        o.matrix_world = R @ o.matrix_world
+    return out
+
+def hanging_sickle(x, y, z):
+    """Una hoz colgada de la pared (la hoja en media luna y el mango hacia abajo)."""
+    pts = [(x + 0.2 * math.cos(math.radians(a)), y, z + 0.2 * math.sin(math.radians(a))) for a in (-20, 30, 80, 130, 180, 215)]
+    for a, b in zip(pts, pts[1:]): beam(a, b, 0.022, "Hierro", 4)
+    beam(pts[0], (pts[0][0] + 0.04, y, pts[0][2] - 0.3), 0.03, "Madera", 5)
+
+def farmhouse_lean_to(W, D, rnd, roof=True):
+    """El alero de la era, pegado a la pared izquierda (−X): postes, la pared de tablas atrás con
+    las herramientas colgadas y, con `roof`, el techo de paja que cae hacia afuera."""
+    x_in, x_out = -W / 2, -W / 2 - 2.3
+    zin, zout = 1.98, 1.62
+    for y in (-D / 2 + 0.05, 0.0, D / 2 - 0.05):
+        beam((x_out + 0.12, y, 0.0), (x_out + 0.12, y, zout), 0.08, "Corteza", 6)
+    beam((x_out + 0.12, -D / 2 - 0.1, zout), (x_out + 0.12, D / 2 + 0.1, zout), 0.07, "Madera_Osc", 6)
+    beam((x_out + 0.12, -D / 2 + 0.05, 0.9), (x_out + 0.55, -D / 2 + 0.05, zout - 0.02), 0.045, "Madera_Osc", 5)   # el pie de amigo
+    if not roof: return
+    for k in range(5):   # los cabios
+        y = -D / 2 - 0.1 + k * (D + 0.2) / 4
+        beam((x_in, y, zin), (x_out - 0.2, y, zout - 0.04), 0.05, "Madera", 5)
+    # La pared de atrás, de tablas paradas, del suelo al techo
+    n = 9
+    for i in range(n):
+        x = x_out + 0.15 + (i + 0.5) * ((x_in - x_out - 0.15) / n)
+        h = zout + (zin - zout) * ((x - x_out) / (x_in - x_out))
+        box(((x_in - x_out - 0.15) / n - 0.015, 0.06, h), (x, D / 2 - 0.03, h / 2), "Tablilla" if i % 2 else "Madera")
+    # Las herramientas colgadas: dos hoces, un mayal y un rastrillo (panel 1)
+    yw = D / 2 - 0.1
+    hanging_sickle(-2.7, yw, 1.45); hanging_sickle(-3.1, yw, 1.45)
+    beam((-3.55, yw, 1.55), (-3.62, yw, 0.55), 0.03, "Madera", 5); beam((-3.72, yw, 1.55), (-3.85, yw, 0.95), 0.035, "Madera_Osc", 5)
+    beam((-4.0, yw, 1.45), (-4.0, yw, 0.25), 0.025, "Madera", 5)
+    box((0.42, 0.05, 0.05), (-4.0, yw, 0.28), "Madera_Osc")
+    for k in range(6): box((0.025, 0.025, 0.12), (-4.18 + k * 0.072, yw, 0.2), "Madera_Osc")
+    # El techo de paja: cuatro hileras que bajan hacia afuera (debajo del alero del hastial)
+    over_y = D / 2 + 0.2
+    run = math.hypot(x_in - (x_out - 0.25), zin - zout)
+    tilt = math.atan2(zin - zout, x_in - (x_out - 0.25))
+    rows = 4
+    for k in range(rows):
+        t0 = k / rows; t1 = (k + 1.3) / rows; mid = (t0 + t1) / 2
+        x = x_in - (x_in - (x_out - 0.25)) * mid
+        z = zin + 0.12 - (zin - zout) * mid + 0.04 * (k % 2)
+        for b in range(12):
+            y = -over_y + (b + 0.5) * (2 * over_y / 12)
+            box(((t1 - t0) * run + rnd.uniform(-0.05, 0.06), 2 * over_y / 12 + 0.03, 0.16 + rnd.uniform(-0.03, 0.03)), (x, y, z + rnd.uniform(-0.02, 0.02)),
+                "Paja" if (k + (b % 6 == 2)) % 2 == 0 else "Paja_Osc", rot=(rnd.uniform(-0.03, 0.03), tilt, rnd.uniform(-0.02, 0.02)))
+    for k in range(12):
+        y = -over_y + (k + 0.5) * (2 * over_y / 12)
+        box((0.24, 2 * over_y / 12 + 0.02, 0.14), (x_out - 0.2, y, zout + 0.07 + rnd.uniform(-0.03, 0.03)), "Paja_Lomo", rot=(0, tilt, 0))
+    for sgn in (-1, 1):
+        box((run, 0.16, 0.16), ((x_in + x_out - 0.25) / 2, sgn * over_y, (zin + zout) / 2 + 0.14), "Paja_Lomo", rot=(0, tilt, 0))
+
+def threshing_floor(cx, cy, rnd, straw=True):
+    """La era: tierra apisonada, chata, con paja desparramada (panel 1)."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=1.0, depth=0.05, location=(cx, cy, 0.02))
+    o = act(); o.scale = (1.05, 1.45, 1.0); o.data.materials.append(M("Era"))
+    for v in o.data.vertices:
+        if v.co.z > 0: v.co.x *= rnd.uniform(0.92, 1.05); v.co.y *= rnd.uniform(0.92, 1.05)
+    if straw:
+        for k in range(14):
+            a = rnd.uniform(0, math.tau); d = rnd.uniform(0.1, 0.8)
+            box((rnd.uniform(0.25, 0.5), 0.05, 0.03), (cx + math.cos(a) * d, cy + math.sin(a) * d * 1.3, 0.06), "Paja" if k % 2 else "Paja_Osc", rot=(0, 0, rnd.uniform(0, math.pi)))
+
+def farmhouse():
+    """La granja (panel 1): casa de troncos de 4,2 × 3,4 m con la cumbrera a lo largo del frente
+    y el techo de paja en hileras; la puerta ancha de tablas a la izquierda, bajo el alero, y una
+    ventanita a la derecha; pegado al hastial izquierdo el alero abierto con la era (Sites "era")
+    y las herramientas colgadas; en el hastial derecho el pajar abierto y atrás el barril de
+    lluvia con la canaleta. Las pilas las pone el juego (Sites "granja")."""
+    rnd = random.Random(61)
+    W, D, r = 4.2, 3.4, 0.14
+    door = (-0.95, -0.15)
+    top = log_walls(W, D, 8, r, rnd, front_gap=lambda k: door if k < 6 else None)
+    log_gables_x(W, D, top - (2 * r - 0.02) * 0.5, r, rnd)
+    ridge, eave_z = turned(thatch_gable, D, W, top, 40, rnd)
+    # La puerta (tablas con dos travesaños), el dintel y el escalón de piedra
+    for i in range(3):
+        box((0.26, 0.06, 1.6), (door[0] + 0.14 + i * 0.26, -D / 2 + 0.06, 0.8), "Puerta" if i != 1 else "Madera_Osc")
+    for z in (0.35, 1.25): box((0.8, 0.04, 0.09), ((door[0] + door[1]) / 2, -D / 2 + 0.02, z), "Madera_Osc")
+    box((1.1, 0.2, 0.18), ((door[0] + door[1]) / 2, -D / 2, 1.68), "Madera_Osc")
+    box((0.9, 0.5, 0.1), ((door[0] + door[1]) / 2, -D / 2 - 0.35, 0.05), "Piedra_Osc", rot=(0, 0, 0.05))
+    # La ventanita con su marco y la cruz
+    wx = 1.15
+    box((0.66, 0.08, 0.6), (wx, -D / 2 - 0.1, 1.3), "Madera_Osc")
+    box((0.5, 0.05, 0.44), (wx, -D / 2 - 0.13, 1.3), "Hueco")
+    box((0.04, 0.05, 0.44), (wx, -D / 2 - 0.16, 1.3), "Madera")
+    box((0.5, 0.05, 0.04), (wx, -D / 2 - 0.16, 1.3), "Madera")
+    # En el hastial derecho: el pajar abierto, con el heno asomando
+    box((0.08, 0.8, 0.6), (W / 2 + 0.13, 0.0, top + 0.5), "Hueco")
+    for k in range(7):
+        box((0.3, rnd.uniform(0.25, 0.45), 0.08), (W / 2 + 0.24, rnd.uniform(-0.28, 0.28), top + 0.27 + rnd.uniform(0, 0.25)), "Paja" if k % 2 else "Paja_Osc", rot=(0, rnd.uniform(-0.3, 0.3), rnd.uniform(-0.6, 0.6)))
+    # Atrás a la derecha, el barril de lluvia con la canaleta del alero de atrás y el caño
+    bx, by = W / 2 - 0.25, D / 2 + 0.55
+    cyl(0.3, 0.75, (bx, by, 0.375), "Madera_Osc", verts=10)
+    for z in (0.15, 0.6): cyl(0.31, 0.05, (bx, by, z), "Hierro", verts=10)
+    cyl(0.27, 0.02, (bx, by, 0.75), "Agua", verts=10)
+    beam((-W / 2 - 0.4, D / 2 + 0.52, eave_z - 0.18), (W / 2 + 0.4, D / 2 + 0.52, eave_z - 0.12), 0.05, "Madera_Osc", 6)
+    beam((bx, by, eave_z - 0.16), (bx, by, 0.8), 0.04, "Madera_Osc", 5)
+    # Un rastrillo apoyado al lado de la puerta y un balde
+    beam((0.15, -D / 2 - 0.35, 0.0), (0.25, -D / 2 - 0.05, 1.5), 0.025, "Madera", 5)
+    box((0.42, 0.05, 0.05), (0.25, -D / 2 - 0.05, 1.5), "Madera_Osc")
+    cyl(0.17, 0.26, (2.45, -D / 2 - 0.45, 0.13), "Madera", verts=9)
+    cyl(0.18, 0.03, (2.45, -D / 2 - 0.45, 0.2), "Hierro", verts=9)
+    # Piedras de base en las esquinas
+    for x in (-W / 2, W / 2):
+        for y in (-D / 2, D / 2):
+            box((0.45, 0.45, 0.16), (x, y, 0.05), "Piedra_Osc", rot=(0, 0, rnd.uniform(0, 1)))
+    # El alero de la era, a la izquierda, y la era (Sites "era" = (−3,3, 0, 0,5) → y = −0,5 acá)
+    farmhouse_lean_to(W, D, rnd)
+    threshing_floor(-3.3, -0.35, rnd)
+
+def farmhouse_frame():
+    """La granja a medio hacer (panel 3, pasos 2 y 3): dos hiladas de troncos, los postes, las
+    soleras de arriba, los cabios en A con la cumbrera, los postes del alero, la escalera apoyada
+    y troncos al costado."""
+    rnd = random.Random(62)
+    W, D, H = 4.2, 3.4, 2.1
+    pitch = math.radians(40)
+    log_walls(W, D, 3, 0.14, rnd, front_gap=lambda k: (-0.95, -0.15))
+    posts = [(-W / 2, -D / 2), (W / 2, -D / 2), (W / 2, D / 2), (-W / 2, D / 2), (-1.05, -D / 2), (-0.05, -D / 2), (-W / 2, 0), (W / 2, 0), (0, D / 2)]
+    for (x, y) in posts:
+        beam((x, y, 0.0), (x, y, H), 0.075, "Madera", 6)
+    for (a, b) in [((-W / 2, -D / 2), (W / 2, -D / 2)), ((-W / 2, D / 2), (W / 2, D / 2)), ((-W / 2, -D / 2), (-W / 2, D / 2)), ((W / 2, -D / 2), (W / 2, D / 2))]:
+        beam((a[0], a[1], H), (b[0], b[1], H), 0.08, "Madera_Osc", 6)
+    ridge = H + (D / 2) * math.tan(pitch)
+    for k in range(5):
+        x = -W / 2 + k * W / 4
+        beam((x, -D / 2 - 0.2, H - 0.15), (x, 0, ridge), 0.06, "Madera", 6)
+        beam((x, D / 2 + 0.2, H - 0.15), (x, 0, ridge), 0.06, "Madera", 6)
+    beam((-W / 2 - 0.25, 0, ridge), (W / 2 + 0.25, 0, ridge), 0.07, "Madera_Osc", 6)
+    farmhouse_lean_to(W, D, rnd, roof=False)
+    threshing_floor(-3.3, -0.35, rnd, straw=False)
+    ladder((1.3, -D / 2 - 0.85, 0.0), (1.3, -D / 2 - 0.08, H + 0.25), 0.44, 6)
+    for k, (x, z) in enumerate(((0.0, 0.13), (0.27, 0.13), (0.54, 0.13), (0.13, 0.36), (0.4, 0.36))):
+        log_y(-1.0, 1.0, W / 2 + 0.7 + x, z, 0.13, rnd)
+
 PIECES = {"choza": hut, "armazon_choza": hut_frame, "deposito": storage_yard, "obra": site_marker,
     "lenador": woodcutter, "recolectora": forager, "lenera": firewood_shed, "pescador": fisher_hut, "muelle": pier, "salina": salt_works,
-    "granero": granary, "armazon_granero": granary_frame, "pozo_aldea": village_well, "armazon_pozo": well_frame, "saladero": salting_house}
+    "granero": granary, "armazon_granero": granary_frame, "pozo_aldea": village_well, "armazon_pozo": well_frame, "saladero": salting_house,
+    "granja": farmhouse, "armazon_granja": farmhouse_frame}
 
 def finalize(name):
     """Junta todo en una malla, salvo lo que el juego prende y apaga por su nombre ("Luz")."""
@@ -1017,6 +1222,8 @@ def render_sheet():
     sc.render.resolution_x = 1800; sc.render.resolution_y = 800
     sc.render.filepath = os.path.join(OUT, "obras_render.png"); bpy.ops.render.render(write_still=True)
 
+ONLY = [a for a in argv[1:] if a in PIECES]   # sólo esas piezas (p. ej. "granja armazon_granja")
 for n, fn in PIECES.items():
+    if ONLY and n not in ONLY: continue
     reset(); fn(); finalize(n)
 if RENDER: render_sheet()

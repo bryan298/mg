@@ -230,3 +230,25 @@ func test_sin_modelo_no_se_rompe() -> void:
 	assert_not_null(n)
 	assert_eq(n.get_parent(), holder)
 	assert_true(String(n.name).begins_with("SinModelo"))
+
+func test_el_panel_de_la_granja_dice_semillas_y_gavillas() -> void:
+	var text := SiteCard.farm_text({"trigo": 3.7, "nabo": 10.0}, 0)
+	assert_string_contains(text, "trigo 3")   # se cuenta lo entero: 3,7 semillas no siembran 4
+	assert_string_contains(text, "lino 0")    # el cultivo sin semilla también sale
+	assert_false(text.contains("Gavillas"), "sin gavillas no se nombran")
+	assert_string_contains(SiteCard.farm_text({}, 12), "Gavillas por trillar: 12")
+
+func test_las_pilas_de_la_granja_caen_fuera_de_la_casa() -> void:
+	# El modelo (siembra, parte 3): la casa ocupa `solido` centrada; las pilas van afuera, y la era
+	# bajo el alero, a la izquierda de la casa.
+	var info: Dictionary = Sites.BUILDINGS["granja"]
+	var hx: float = float(info.solido[0]) * 0.5
+	var hz: float = float(info.solido[1]) * 0.5
+	for e in info.pilas:
+		var p: Vector3 = e[1]
+		assert_true(absf(p.x) > hx or absf(p.z) > hz, "la pila de %s cae dentro de la casa" % e[0])
+	assert_true(float(info.era.x) < -hx, "la era va bajo el alero, a la izquierda")
+	var models := ["granja", "armazon_granja"]
+	for e in info.pilas: models.append("pila_" + String(e[0]))
+	for mdl in models:
+		assert_true(ResourceLoader.exists(SitesView.MODELS % mdl), "falta el modelo %s" % mdl)

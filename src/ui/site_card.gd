@@ -405,6 +405,13 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		var left := Sites.salt_for_fish(s)
 		_zone_text.text = salt_house_text(left, fresh, Decider.salt_wait(fresh > 0, left, salt_piles > 0))
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if fresh <= 0 or (left <= 0 and salt_piles <= 0) else UIStyle.INK_SOFT)
+	elif info.has("granja"):   # la granja (siembra): las semillas guardadas y las gavillas que esperan la era
+		var sheaves := 0
+		if stocks:
+			for p in stocks.piles:
+				if int(p.get("obra", -1)) == int(s.id) and String(p.tipo) == "gavilla": sheaves += int(p.n)
+		_zone_text.text = farm_text(stocks.seeds if stocks else {}, sheaves)
+		_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
 	elif info.has("parte"):
 		var from: String = String(info.parte.de)
 		var name_of: String = String(Stocks.catalog(from).get("nombre", from))
@@ -493,6 +500,16 @@ static func salt_house_text(salt_left: int, fresh: int, wait: String) -> String:
 	var salt := "Sal para %s." % ("un pescado" if salt_left == 1 else "%d pescados" % salt_left) if salt_left > 0 else "Sin sal guardada."
 	if wait != "": return salt + " Espera: " + wait + "."
 	return salt + " Pescado fresco para salar: %d." % fresh
+
+## Lo que dice el panel de la granja (puro, siembra): las semillas guardadas por cultivo y las
+## gavillas que esperan la era.
+static func farm_text(seeds: Dictionary, sheaves: int) -> String:
+	var parts: PackedStringArray = []
+	for crop in PeopleBalance.CROPS:
+		parts.append("%s %d" % [String(PeopleBalance.CROPS[crop].nombre), int(floor(float(seeds.get(crop, 0.0))))])
+	var text := "Semillas: " + " · ".join(parts) + "."
+	if sheaves > 0: text += " Gavillas por trillar: %d." % sheaves
+	return text
 
 ## Lo que hay en la despensa, dicho (puro, 10a): "3 galletas, 2 quesos y un pescado" o "Vacía".
 static func pantry_words(pantry: Dictionary) -> String:

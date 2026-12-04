@@ -62,9 +62,14 @@ const BUILDINGS := {
 	## La granja (la siembra, docs/SIEMBRA.md): el puesto de los labradores, que atienden los campos de
 	## su área (`area`, m), el de más prioridad primero; guarda lo cosechado en sus pilas y trilla el
 	## trigo en su era (`era`, local). En invierno el automático deja solo WINTER_FARMERS (decisión 3).
-	"granja": {"nombre": "granja", "fem": true, "pide": {"madera": 6}, "trabajo": 90.0, "radio": 2.6, "constructores": 3,
-		"puestos": 4, "oficio": ["labrador", "labradora"], "oficios": "labradores", "granja": true, "area": 45.0, "era": Vector3(-2.4, 0.0, 1.6),
-		"pilas": [["nabo", Vector3(3.0, 0.0, -1.2)], ["habas", Vector3(3.0, 0.0, 0.4)], ["gavilla", Vector3(3.0, 0.0, 2.0)], ["grano", Vector3(-3.2, 0.0, -1.0)], ["lino", Vector3(-3.2, 0.0, -2.6)]],
+	## El modelo (siembra, parte 3, docs/referencias/fase11/siembra_1_granja.jpg): la casa de 4,2 ×
+	## 3,4 m con la cumbrera a lo largo del frente y, pegado al hastial izquierdo, el alero abierto
+	## con la era (`era`, donde se trilla) y el grano bajo techo atrás; adelante los nabos y las
+	## habas, las gavillas esperando junto al alero y el lino contra la pared derecha.
+	"granja": {"nombre": "granja", "fem": true, "pide": {"madera": 6}, "trabajo": 90.0, "radio": 3.6, "constructores": 3,
+		"puestos": 4, "oficio": ["labrador", "labradora"], "oficios": "labradores", "granja": true, "area": 45.0, "era": Vector3(-3.3, 0.0, 0.5),
+		"armazon": "armazon_granja",
+		"pilas": [["nabo", Vector3(0.8, 0.0, 2.9)], ["habas", Vector3(2.3, 0.0, 2.9)], ["gavilla", Vector3(-3.4, 0.0, 2.9)], ["grano", Vector3(-3.6, 0.0, -0.9)], ["lino", Vector3(3.3, 0.0, 0.2)]],
 		"solido": [4.2, 3.4]},
 	## El saladero (11e, panel 5 de la referencia de la sal): un galpón abierto cerca de la orilla. El
 	## saladero trae la sal de a una bolsa y la guarda adentro (en "sal", como los estanques de la
