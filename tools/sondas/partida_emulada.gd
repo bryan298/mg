@@ -132,7 +132,7 @@ func _watch(delta: float) -> void:
 	for p in m.people.all():
 		# Helado, con un refugio que calienta, va a calentarse (abrigarse, dormir o la leña a su casa) en
 		# poco tiempo; si no, la decisión o el corte fallaron (el invierno del año emulado, 4-dic)
-		var frozen := float(p.needs.get("calor", 100.0)) < 15.0 and not p.plan.any(func(x): return String(x.get("k", "")) in ["abrigarse", "dormir", "guardar"]) \
+		var frozen: bool = float(p.needs.get("calor", 100.0)) < 15.0 and not p.plan.any(func(x): return String(x.get("k", "")) in ["abrigarse", "dormir", "guardar"]) \
 			and m.people_sim.tent_of(p) != Vector3.INF and load("res://src/people/decider.gd").warms_there(m.people_sim.air_c, m.people_sim._home_of(p), {}, p.traits)
 		freezing_since[p.id] = (float(freezing_since.get(p.id, 0.0)) + game_dt) if frozen else 0.0
 		if float(freezing_since[p.id]) > 15.0:
