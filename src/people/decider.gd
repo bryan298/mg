@@ -86,7 +86,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var day: int = ctx.get("day", 1)
 	var now: float = ctx.get("now", 0.0)   # horas de juego: lo que no se alcanza queda de lado un rato
 	var node := -1
-	var laborer := not night and p.stage(float(day)) != "nino"   # los que trabajan: adultos y ancianos, de día
+	var laborer := is_laborer(p, hour, day)   # los que trabajan: adultos y ancianos, de día
 	var job_site: Dictionary = ctx.get("job", {})   # su puesto (un edificio de oficio terminado), o nada
 	var peon := laborer and job_site.is_empty()       # los peones: los que trabajan y no tienen puesto
 	var job_node := -1
@@ -457,6 +457,11 @@ static func salt_wait(has_fish: bool, salt_left: int, has_salt_pile: bool) -> St
 	if not has_fish: return "no hay pescado fresco para salar"
 	if salt_left <= 0 and not has_salt_pile: return "no hay sal: que rastrillen en la salina"
 	return ""
+
+## ¿Trabaja a esta hora? (adultos y ancianos, de día): los que van a buscar leña, cosechan y
+## construyen. Los niños, y todos de noche, no salen (por eso no se los saca de abrigarse: el revisor).
+static func is_laborer(p: Person, hour: float, day: int) -> bool:
+	return not GameClock.is_night_hour(hour) and p.stage(float(day)) != "nino"
 
 ## Por qué la leñera espera (puro, paso 11; "" si trabaja): llegó a su meta. Cuenta la leña de las
 ## pilas y la guardada en las casas: la que hay para el invierno.

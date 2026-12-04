@@ -406,7 +406,7 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 	_minus.disabled = cupo <= 0
 	_plus.disabled = cupo >= max_n
 	_auto.set_pressed_no_signal(bool(s.get("auto", true)))
-	_move_btn.get_parent().visible = info.has("zona")   # la leñera no tiene zona: parte lo de las pilas
+	_move_btn.get_parent().visible = info.has("zona")   # solo los oficios que trabajan en una zona
 	if info.has("salina"):   # las salinas (11d): lo que hay en los estanques y lo que dan con este tiempo
 		_zone_text.text = salt_text(Sites.salt_in(s), not GameClock.is_night_hour(Clock.hour), air_now.call() if air_now.is_valid() else 15.0,
 			weather_now.call() if weather_now.is_valid() else {}, float(terrain.soil_at(s.pos.x, s.pos.z).get("salt", 1.0)) if terrain else 1.0)

@@ -35,6 +35,8 @@ var real_t0 := 0
 var start_food := 0
 var prev_stats := {}
 var deaths: Array = []        ## [día, nombre, causa, raciones que quedaban]
+var last_seen := {}            ## id → cómo estaba la última vez que se lo vio (para explicar una muerte de frío)
+var zone_news := false         ## llegó el aviso de una zona agotada: el jugador la mueve (paso 11)
 var empty_day := -1           ## el día en que se acabó la comida
 var site := -1                ## el depósito que pone el jugador el primer día
 var jobs_sites := {}           ## paso 9.3: "recolectora" y "lenador" → la obra que puso el jugador
@@ -77,15 +79,19 @@ func _process(delta: float) -> bool:
 		start_food = m.stocks.total()
 		_play_harvest(true)
 		if farming: _play_farming()
+		root.get_node("/root/Events").notify.connect(func(text, _k): if "en su zona" in String(text): zone_news = true)
 		root.get_node("/root/Events").person_died.connect(func(id, n, c):
-			deaths.append([clock.day, n, c, m.stocks.total()])
+			deaths.append([clock.day, n, c, m.stocks.total(), String(last_seen.get(id, ""))])
 			if c in ["hambre", "sed"] and m.stocks.total() > 0 and c == "hambre": _fail("%s murió de hambre con %d raciones en las pilas" % [n, m.stocks.total()])
 			if c == "sed": _fail("%s murió de sed con el pozo a %s" % [n, "mano" if not m.people_sim.water.is_empty() else "ninguna parte"]))
-		log.append("| Día | Gente | Qué hacen (al cambiar el día) | Raciones | Comidas | Tragos | Cosechado (bayas / troncos) | Comida / agua / descanso / calor (prom.) | Decisiones | Caminos (ms c/u) | No llegaron | En el agua | Cuadros/s | s de juego por s real |")
-		log.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+		log.append("| Día | Gente | Qué hacen (al cambiar el día) | Raciones | Comidas | Tragos | Cosechado (bayas / troncos) | Comida / agua / descanso / calor (prom.) | Decisiones | Caminos (ms c/u) | No llegaron | En el agua | Cuadros/s | s de juego por s real | Leña: pilas / casas / quemada · alcanza (días) · sin casa |")
+		log.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 		return false
 	day_frames += 1
 	_watch(delta)
+	if zone_news:
+		zone_news = false
+		_move_zones()
 	if photos and clock.hour >= 12.0 and clock.day != last_photo and clock.day % 2 == 1: _photo()
 	if clock.day != last_day:
 		_write_day()
@@ -129,6 +135,11 @@ func _watch(delta: float) -> void:
 				idle_since[p.id] = -1000.0
 		else:
 			idle_since[p.id] = 0.0
+		var home: Dictionary = m.people_sim._home_of(p)
+		var st: Dictionary = p.current_step()
+		last_seen[p.id] = "%s, %s, en %s (leña adentro %.1f), calor %.0f, siente %.0f°, %.0f° afuera" % [String(st.get("que", "pensando")), "adentro" if p.hidden() else "afuera",
+			"su carpa" if home.is_empty() else String(m.sites.BUILDINGS[home.tipo].nombre) + " " + str(home.id), m.sites.firewood_of(home) if not home.is_empty() else 0.0,
+			p.needs.get("calor", 100.0), m.people_sim.felt_of(p), m.people_sim.air_c]
 		var pos: Vector3 = p.position
 		if pos.x < 0.0 or pos.z < 0.0 or pos.x > w or pos.z > w: _fail("%s salió de la isla" % p.name)
 
@@ -196,6 +207,28 @@ func _play_harvest(first: bool) -> void:
 					if jobs_sites.has(k) and int(jobs_sites[k]) >= 0: m.sites.set_cupo(jobs_sites[k], 1)
 			log.append("<!-- día %d: el jugador puso la %s (obra %d) a %d m del campamento -->" % [clock.day, m.sites.BUILDINGS[e[1]].nombre, jobs_sites[e[1]], roundi(Vector2(at.x - t.spawn.x, at.z - t.spawn.z).length())])
 
+## El jugador lee el aviso de la zona agotada (paso 11) y la lleva al lugar más cerca del edificio
+## donde quede de lo suyo, como haría con el botón Mover zona.
+func _move_zones() -> void:
+	for sd in m.sites.sites:
+		var info: Dictionary = m.sites.BUILDINGS[sd.tipo]
+		if not info.has("zona") or sd.estado != "lista" or int(sd.get("cupo", 0)) <= 0: continue
+		var zc: Vector3 = sd.get("zona_c", sd.pos)
+		if not m.harvest.exhausted(zc, float(info.zona), String(info.cosecha)): continue
+		var best := Vector3.INF
+		for ring in range(6, int(m.sites.ZONE_MOVE_MAX) + 1, 6):
+			for k in 16:
+				var q: Vector3 = sd.pos + Vector3(cos(k * TAU / 16.0), 0, sin(k * TAU / 16.0)) * float(ring)
+				if m.harvest.left_in(q, float(info.zona) * 0.8, String(info.cosecha), clock.day) >= 4:
+					best = q
+					break
+			if best != Vector3.INF: break
+		if best == Vector3.INF:
+			log.append("<!-- día %d: la zona de %s se agotó y no queda nada a menos de %d m -->" % [clock.day, m.sites.BUILDINGS[sd.tipo].nombre, int(m.sites.ZONE_MOVE_MAX)])
+			continue
+		m.sites.set_zone(int(sd.id), best)
+		log.append("<!-- día %d %s: la zona de %s se agotó: el jugador la movió %d m -->" % [clock.day, _hhmm(clock.hour), m.sites.BUILDINGS[sd.tipo].nombre, roundi(Vector2(best.x - sd.pos.x, best.z - sd.pos.z).length())])
+
 ## La siembra (siembra=1): la granja el día 2 y, terminada, tres campos cerca; el jugador le pasa a la
 ## granja la gente de la recolectora (las bayas no alcanzan para un invierno).
 func _play_farming() -> void:
@@ -224,9 +257,10 @@ func _play_farming() -> void:
 		log.append("<!-- día %d: el jugador trazó un campo de %s (campo %d) a %d m de la granja -->" % [clock.day, plans[k][0], id, roundi(Vector2(q.x - farm.pos.x, q.z - farm.pos.z).length())])
 
 ## El otoño de un jugador que piensa en el invierno (siembra=1): con el trigo sembrado, la granja baja
-## a un labrador (la trilla) y la gente pasa al leñador y a la leñera; y marca árboles para que haya
-## leña (la tercera corrida murió de frío con las chozas hechas: 37 de 39 troncos del año se fueron
-## en obras y solo se partieron 2).
+## a un labrador (la trilla) y la leñera pasa a dos hacheros, que talan en su zona hasta la meta (paso
+## 11). El leñador se queda con uno y no se marcan árboles: con 11a el jugador subía el leñador y
+## marcaba árboles para partirlos, y así no quedaba ningún peón que llevara los troncos a las obras
+## (la choza del pescador quedaba en el 20 % con 24 troncos en la pila del leñador: el año emulado).
 func _play_autumn() -> void:
 	if GameClock_season(clock.day) < 2: return
 	var farm_id: int = int(jobs_sites.get("granja", -1))
@@ -235,20 +269,9 @@ func _play_autumn() -> void:
 		var f: Dictionary = m.fields.get_field(id)
 		if Farming_planned(f) == "trigo" and String(f.stage) != "creciendo": trigo_sown = false
 	if farm_id >= 0 and trigo_sown: m.sites.set_cupo(farm_id, 1)
-	for k in ["lenador", "lenera"]:
-		if jobs_sites.has(k) and int(jobs_sites[k]) >= 0: m.sites.set_cupo(jobs_sites[k], 2)
-	var have: int = int(m.stocks.free_by_kind().get("madera", 0)) + m.stocks.amount("leña") / 3
-	var marked := 0
-	for id in m.harvest.marked: if m.harvest.nodes[id].tipo == "arbol": marked += 1
-	if have + marked < 24:
-		var c := Vector2(t.spawn.x, t.spawn.z)
-		var near: Array = []
-		for i in m.harvest.nodes.size():
-			if m.harvest.nodes[i].tipo == "arbol" and not m.harvest.gone.has(i) and not m.harvest.marked.has(i):
-				near.append([Vector2(m.harvest.nodes[i].pos.x, m.harvest.nodes[i].pos.z).distance_to(c), i])
-		near.sort_custom(func(a, b): return a[0] < b[0])
-		var got: int = m.harvest.mark(near.slice(0, 24 - have - marked).map(func(e): return e[1]), true)
-		log.append("<!-- día %d: otoño: %d troncos y leña, el jugador marcó %d árboles para el invierno -->" % [clock.day, have, got])
+	if jobs_sites.has("lenera") and int(jobs_sites.lenera) >= 0 and int(m.sites.get_site(jobs_sites.lenera).get("cupo", 0)) < 2:
+		m.sites.set_cupo(jobs_sites.lenera, 2)
+		log.append("<!-- día %d: otoño: la leñera pasa a dos hacheros (leña %d de %d) -->" % [clock.day, int(m.sites.firewood_total(m.stocks)), m.sites.suggested_firewood(m.sites.homes_count())])
 
 ## Sin tipos del juego (regla 8): la estación de un día y lo que toca sembrar en un campo.
 static func GameClock_season(d: int) -> int:
@@ -341,15 +364,25 @@ func _write_day() -> void:
 	if wood_now != int(m.stocks.produced.get("madera", 0)): _fail("los troncos no cuadran: %d contra %d talados" % [wood_now, int(m.stocks.produced.get("madera", 0))])
 	var fire_now: float = float(m.stocks.amount("leña") + hands["leña"]) + homes + m.sites.burned
 	if absf(fire_now - float(m.stocks.produced.get("leña", 0))) > 0.01: _fail("la leña no cuadra: %.2f contra %d partidos" % [fire_now, int(m.stocks.produced.get("leña", 0))])
-	log.append("| %d (%.0f°) | %d | %s | %d | %d | %d | %d / %d | %.0f / %.0f / %.0f / %.0f | %d | %d (%.2f) | %d | %d de %d | %.0f | %.1f |" % [last_day, m.people_sim.air_c, m.people.count(), ", ".join(parts),
+	log.append("| %d (%.0f°) | %d | %s | %d | %d | %d | %d / %d | %.0f / %.0f / %.0f / %.0f | %d | %d (%.2f) | %d | %d de %d | %.0f | %.1f | %s |" % [last_day, m.people_sim.air_c, m.people.count(), ", ".join(parts),
 		food, s.meals - prev_stats.get("meals", 0), s.drinks - prev_stats.get("drinks", 0), m.stocks.produced.get("bayas", 0), m.stocks.produced.get("madera", 0), avg[0] / n, avg[1] / n, avg[2] / n, avg[3] / n, s.decisions, s.paths,
-		s.path_us / 1000.0 / maxf(s.paths, 1), s.unreachable, s.wet, s.samples, day_frames / maxf(secs, 0.001), 370.0 / maxf(secs, 0.001)])
+		s.path_us / 1000.0 / maxf(s.paths, 1), s.unreachable, s.wet, s.samples, day_frames / maxf(secs, 0.001), 370.0 / maxf(secs, 0.001), _firewood_cell(homes)])
 	prev_stats = {"meals": s.meals, "drinks": s.drinks}
 	if s.wet > 0: _fail("%d muestras de gente en el agua" % s.wet)
 	if s.unreachable > 0: _fail("%d caminos no llegaron" % s.unreachable)
 	print("DÍA %d · %s" % [last_day, ", ".join(parts)])
 	day_t0 = Time.get_ticks_msec()
 	day_frames = 0
+
+## La leña del día (paso 11): en las pilas, adentro de las casas, la quemada, para cuántos días de
+## invierno alcanza (lo que dice la barra de arriba) y cuántos duermen sin casa.
+func _firewood_cell(homes: float) -> String:
+	var n_homes: int = m.sites.homes_count()
+	var have: float = m.sites.firewood_total(m.stocks)
+	var homeless := 0
+	for p in m.people.all():
+		if m.people_sim._home_of(p).is_empty(): homeless += 1
+	return "%d / %.1f / %.1f · %s · %d" % [m.stocks.amount("leña"), homes, m.sites.burned, "%.0f" % m.sites.winter_days(have, n_homes) if n_homes > 0 else "-", homeless]
 
 func _finish() -> void:
 	var auto := FileAccess.file_exists("user://salmar/sondas/auto.json")
@@ -384,7 +417,7 @@ func _finish() -> void:
 		if farm_fields.is_empty(): _fail("no se trazó ningún campo")
 		log.append("Chozas para el invierno: %s\n" % (", ".join(houses.map(func(h): return "%s (%.0f %%)" % [m.sites.get_site(h).get("estado", "?"), m.sites.progress(h) * 100.0])) if not houses.is_empty() else "ninguna"))
 	log.append("## Lo cosechado, lo comido y lo podrido\nCosechado: %s · comido: %s · partido: %s · podrido (11c): %s\n" % [str(m.stocks.produced), str(m.stocks.eaten), str(m.stocks.used), str(m.stocks.spoiled)])
-	log.append("## Muertes\n" + ("ninguna" if deaths.is_empty() else "\n".join(deaths.map(func(d): return "- día %d: %s, de %s (quedaban %d raciones)" % d))) + "\n")
+	log.append("## Muertes\n" + ("ninguna" if deaths.is_empty() else "\n".join(deaths.map(func(d): return ("- día %d: %s, de %s (quedaban %d raciones)" % d.slice(0, 4)) + ("" if String(d[4]) == "" else " · lo último: " + String(d[4]))))) + "\n")
 	log.append("## Reglas vigiladas\nNadie en el agua · nadie más de 5 s de juego sin nada que hacer · nadie fuera de la isla · todos los caminos llegan · autoguardado cada día · las raciones cuadran · nadie muere de hambre con comida en las pilas ni de sed con el pozo.\n")
 	log.append("## Fallas\n" + ("ninguna" if fails.is_empty() else "\n".join(fails.map(func(f): return "- " + f))))
 	var f := FileAccess.open(OUT + "registro.md", FileAccess.WRITE)

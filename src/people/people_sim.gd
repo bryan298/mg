@@ -92,9 +92,12 @@ func step(delta: float) -> void:
 	air_c = Climate.air(Clock.day, Clock.hour, _weather)
 	if sites:   # la leña de las casas (11a): solo queman las que tienen gente
 		var lived := {}
+		var homeless := 0
 		for p in people.all():
 			if p.home >= 0: lived[p.home] = true
+			else: homeless += 1
 		sites.occupied = lived
+		sites.homeless = homeless
 		sites.burn(delta / GameClock.seconds_per_hour(Clock.hour), air_c)
 	if sites:   # las salinas (11d): el sol seca los estanques; la lluvia disuelve la sal
 		var day_now := not GameClock.is_night_hour(Clock.hour)
@@ -299,9 +302,10 @@ func _run(p: Person, t: float) -> float:
 			if p.carry != "madera" or sites == null or sites.get_site(site_id).is_empty():
 				_fail(p)
 				return t - need
-			stocks.converted("madera", 1, "leña", PeopleBalance.SPLIT_GIVES)
+			var logs := maxi(p.carry_n, 1)   # lo que trae en la mano (hoy un árbol da un tronco: el revisor)
+			stocks.converted("madera", logs, "leña", PeopleBalance.SPLIT_GIVES * logs)
 			p.carry = "leña"
-			p.carry_n = PeopleBalance.SPLIT_GIVES
+			p.carry_n = PeopleBalance.SPLIT_GIVES * logs
 			stats["split"] = stats.get("split", 0) + 1
 			_next(p)
 			return t - need
@@ -514,9 +518,11 @@ func _run(p: Person, t: float) -> float:
 	_next(p)   # un paso que no se entiende se saltea
 	return t
 
-## ¿Se calienta en su casa sin leña, con frío, mientras hay leña libre en alguna pila? (paso 11)
+## ¿Se calienta en su casa sin leña, con frío, mientras hay leña libre en alguna pila y puede salir a
+## buscarla? (paso 11)
 func _cold_home_with_wood_out(p: Person) -> bool:
 	if sites == null or stocks == null or p.home < 0 or air_c >= PeopleBalance.HOME_COLD_C: return false
+	if not Decider.is_laborer(p, Clock.hour, Clock.day): return false   # el niño, y todos de noche, no salen a buscarla
 	var s := sites.get_site(p.home)
 	if not Sites.is_home(s) or Sites.firewood_of(s) + float(sites.firewood_coming(p.home)) > 0.0: return false
 	return stocks.pile_of("leña", p.position) >= 0

@@ -6,12 +6,15 @@ extends GutTest
 ## guardado y lo quemado cierran con lo que había.
 
 var _day := 1
+var _hour := 12.0
 
 func before_each() -> void:
 	_day = Clock.day
+	_hour = Clock.hour
 
 func after_each() -> void:
 	Clock.day = _day
+	Clock.hour = _hour
 
 func _adult(pp: People, at: Vector3) -> Person:
 	var p := pp.add(Person.new())
@@ -419,6 +422,18 @@ func test_cuanto_alcanza_para_el_invierno_y_el_aviso_del_otoño() -> void:
 	assert_string_contains(Sites.winter_firewood_warning(0.0, 2, 2), "no hay leña guardada")
 	assert_string_contains(Sites.winter_firewood_warning(per_day * 2.0 * 3.0, 2, 2), "alcanza para 3 días de los 7")
 	assert_string_contains(Sites.winter_firewood_warning(per_day * 2.0 * 3.0, 2, 2), "leña", "el aviso lleva el ícono de la leña")
+	# El consejo dice lo que de verdad frena a la leñera (el revisor)
+	assert_string_contains(Sites.winter_firewood_warning(0.0, 2, 2, Sites.firewood_advice({}, 32, false)), "Poné una leñera")
+	var le := {"tipo": "lenera", "estado": "obra", "cupo": 0}
+	assert_string_contains(Sites.firewood_advice(le, 32, true), "no está terminada")
+	le.estado = "lista"
+	assert_string_contains(Sites.firewood_advice(le, 32, true), "no tiene hacheros")
+	le.cupo = 2
+	assert_string_contains(Sites.firewood_advice(le, 32, false), "no le quedan árboles")
+	le.meta = 10
+	assert_string_contains(Sites.firewood_advice(le, 32, true), "La meta de la leñera (10) es menos de lo que pide el invierno (32)")
+	le.meta = 40
+	assert_eq(Sites.firewood_advice(le, 32, true), Sites.ADVICE_OK, "anda bien: tala hasta su meta")
 	assert_string_contains(SiteCard.firewood_goal_text(10.0, 32, 2, false), "Leña: 10 de 32 (sugerida: lo que piden las 2 casas")
 	assert_string_contains(SiteCard.firewood_goal_text(40.0, 32, 2, true), "llegó a la meta (32, la fijaste vos)")
 
@@ -435,6 +450,7 @@ func test_deja_de_calentarse_en_la_casa_fria_si_aparece_leña() -> void:
 	p.home = hut
 	var sim := _sim(pp, st, s, camp)
 	sim.air_c = -3.0
+	Clock.hour = 11.0
 	p.plan = [Plan.warm_up(PeopleBalance.WARM_UP_MAX_S, "se calienta en su choza")]
 	p.step = 0
 	Needs.set_value(p, Needs.WARMTH, 10.0)
@@ -443,4 +459,72 @@ func test_deja_de_calentarse_en_la_casa_fria_si_aparece_leña() -> void:
 	st.piles[_pile(st, "leña")].n = 6
 	sim.step(1.0 / 30.0)
 	sim.step(1.0 / 30.0)
-	assert_ne(String(p.current_step().get("k", "")), "abrigarse", "apareció leña: sale a buscarla")
+	var kinds: Array = p.plan.map(func(x): return String(x.k))
+	assert_true("tomar" in kinds and "guardar" in kinds, "apareció leña: sale a buscarla y la guarda en su casa: %s" % str(kinds))
+
+## El niño (y todos de noche) no sale a buscar leña: se queda calentándose el rato entero en vez de
+## salir y volver a entrar cada 3 s (el revisor).
+func test_el_niño_se_queda_calentándose_aunque_haya_leña_afuera() -> void:
+	_winter()
+	var camp := Vector3.ZERO
+	var st := _stocks(camp)
+	var s := Sites.new()
+	var hut := _built(s, "choza", Vector3(20, 0, 0))
+	var pp := People.new()
+	var kid := _adult(pp, Vector3(20, 0, 2))
+	kid.born = Person.born_for(7.0, Clock.day)
+	kid.home = hut
+	var night := _adult(pp, Vector3(20, 0, 3))
+	night.home = hut
+	var sim := _sim(pp, st, s, camp)
+	sim.air_c = -3.0
+	st.piles[_pile(st, "leña")].n = 6
+	for who in [kid, night]:
+		who.plan = [Plan.warm_up(PeopleBalance.WARM_UP_MAX_S, "se calienta en su choza")]
+		who.step = 0
+		Needs.set_value(who, Needs.WARMTH, 10.0)
+	Clock.hour = 11.0
+	night.plan = []   # el adulto, solo de noche
+	for f in 150: sim.step(1.0 / 30.0)
+	assert_eq(String(kid.current_step().get("k", "")), "abrigarse", "el niño de 7 años no sale a buscar leña: sigue adentro")
+	kid.plan = []
+	night.plan = [Plan.warm_up(PeopleBalance.WARM_UP_MAX_S, "se calienta en su choza")]
+	night.step = 0
+	Needs.set_value(night, Needs.WARMTH, 10.0)
+	Clock.hour = 22.0
+	for f in 150: sim.step(1.0 / 30.0)
+	assert_eq(String(night.current_step().get("k", "")), "abrigarse", "de noche tampoco sale el adulto")
+
+## Las casas que cuentan para la leña del invierno (paso 11): las que tienen gente y, mientras haya
+## quien duerma sin casa, las que se levantan para ellos; una de más no (el revisor y el año emulado).
+func test_las_casas_que_cuentan_para_el_invierno() -> void:
+	var s := Sites.new()
+	var lived_hut := _built(s, "choza", Vector3(10, 0, 0))
+	var empty_hut := _built(s, "choza", Vector3(20, 0, 0))
+	var in_works := s.place("choza", Vector3(30, 0, 0))
+	s.occupied = {lived_hut: true}
+	s.homeless = 0
+	assert_eq(s.homes_count(), 1, "todos tienen casa: la vacía y la obra no queman")
+	s.homeless = 3
+	assert_eq(s.homes_count(), 2, "3 sin casa caben en la vacía (4 camas): la obra no hace falta")
+	s.homeless = 6
+	assert_eq(s.homes_count(), 3, "6 sin casa: la vacía y la que se levanta")
+	s.occupied = {}
+	s.homeless = 8
+	assert_eq(s.homes_count(), 2, "las dos chozas en obra del año emulado ya piden leña (no la reserva sola)")
+	assert_eq(Sites.firewood_goal(s.get_site(_built(s, "lenera", Vector3(0, 0, 40))), s.homes_count()), Sites.suggested_firewood(2))
+	assert_true(empty_hut > 0 and in_works > 0)
+
+## La zona agotada (paso 11): un árbol talado no vuelve; avisa con su texto y su ícono.
+func test_el_aviso_de_la_zona_agotada() -> void:
+	var h := _trees([Vector3(5, 0, 0)])
+	assert_false(h.exhausted(Vector3.ZERO, 24.0, "arbol"), "queda un árbol")
+	assert_true(h.exhausted(Vector3(100, 0, 0), 24.0, "arbol"), "lejos no hay nada")
+	h.gone[0] = true
+	assert_true(h.exhausted(Vector3.ZERO, 24.0, "arbol"), "talado: se agotó")
+	var w := Sites.zone_empty_warning("lenador")
+	assert_eq(w, "La cabaña del leñador no tiene más árboles en su zona: llevá la zona a otro lado (Mover zona).")
+	assert_eq(Notices.icon_for(w, "warning").get_file(), "icon_axe_resource.png")
+	assert_eq(Notices.icon_for(Sites.zone_empty_warning("recolectora"), "warning").get_file(), "icon_basket_resource.png")
+	assert_eq(Notices.icon_for(Sites.zone_empty_warning("pescador"), "warning").get_file(), "icon_fish_resource.png")
+	assert_eq(Sites.zone_empty_warning("granja"), "", "la granja no trabaja en una zona")

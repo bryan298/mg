@@ -227,6 +227,15 @@ func left_in(center: Vector3, radius: float, tipo: String, day: int) -> int:
 		if Vector2(node.pos.x - center.x, node.pos.z - center.z).length() <= radius: n += 1
 	return n
 
+## ¿Se acabó lo de ese tipo en la zona? (paso 11: el aviso de la zona agotada) Solo cuenta lo que no
+## vuelve: un árbol talado; una mata recogida o un pez espantado vuelven, no la agotan.
+func exhausted(center: Vector3, radius: float, tipo: String) -> bool:
+	for id in nodes.size():
+		var node: Dictionary = nodes[id]
+		if node.tipo != tipo or gone.has(id) or covered.has(id): continue
+		if Vector2(node.pos.x - center.x, node.pos.z - center.z).length() <= radius: return false
+	return true
+
 ## ¿Hay algo marcado para hacer hoy?
 func has_work(day: int, now: float = 0.0) -> bool:
 	for id in marked:

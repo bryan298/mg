@@ -83,6 +83,7 @@ static func icon_for(text: String, kind: String) -> String:
 	if _word(t, "campo") or "cosechar ya" in t: return RES_ICON % "plowed"
 	if "se mudan" in t or "se muda" in t or "mudó" in t: return HUD_ICON % "houses"   # antes que el puesto o el lugar: "…cerca de su puesto en la salina"
 	if "pudri" in t: return RES_ICON % "rot"
+	if "en su zona" in t: return RES_ICON % ("fish" if "peces" in t else ("basket" if "matas" in t else "axe"))   # la zona agotada (paso 11)
 	if _word(t, "leña") or "frío" in t: return RES_ICON % "firewood"   # la palabra entera: "leñador" no
 	if "se terminó" in t:   # una obra terminada: la casa si es una choza para vivir, el martillo si es un edificio de oficio
 		return HUD_ICON % "houses" if ("choza" in t and not "choza de" in t and not "choza del" in t) else RES_ICON % "hammer"

@@ -38,6 +38,7 @@ var fields_view: FieldsView = null  ## y su dibujo (la siembra, parte 3)
 var field_card: FieldCard = null    ## el panel de un campo (clic sobre él)
 var field_tool: FieldTool = null    ## trazar un campo (C, o desde el panel de la granja)
 var _seed_warned := {}              ## "cultivo|estación" ya avisados por falta de semilla
+var _zone_warned := {}              ## obra → true: ya se avisó que su zona se agotó (se borra al moverla o si vuelve a haber)
 var sites_view: SitesView = null
 var build_tool: BuildTool = null
 var site_card: SiteCard = null
@@ -164,6 +165,7 @@ func _ready() -> void:
 	partidas.add("campos", fields)
 	fields.lost.connect(func(_id: int, crop: String):
 		if not _restoring: Events.say("El invierno heló %s que no se cosecharon." % String(PeopleBalance.CROPS.get(crop, {}).get("nombre", crop)), "warning"))
+	Clock.hour_changed.connect(func(_h: int): _check_zones())   # la zona agotada (paso 11), de hora en hora
 	Clock.day_changed.connect(func(_d: int):   # avisa cuando la comida se está por acabar
 		var w := stocks.warning(people.count() if people else 0, sites.stored_food() if sites else 0)   # con lo de las despensas (10a)
 		if w != "": Events.say(w, "warning")
@@ -177,7 +179,8 @@ func _ready() -> void:
 		var ww := Farming.winter_warning(fields.fields, Clock.day) if fields else ""   # lo que el invierno va a helar (la siembra)
 		if ww != "" and not _restoring: Events.say(ww, "warning")
 		if sites and not _restoring and Clock.day % 2 == 0:   # el otoño sin leña para el invierno (paso 11), día por medio
-			var fw := Sites.winter_firewood_warning(sites.firewood_total(stocks), sites.homes_count(), GameClock.season_of(Clock.day))
+			var fw := Sites.winter_firewood_warning(sites.firewood_total(stocks), sites.homes_count(), GameClock.season_of(Clock.day),
+				sites.firewood_advice_now(harvest, Clock.day, people_sim.now_hours() if people_sim else 0.0))
 			if fw != "": Events.say(fw, "warning")
 		if fields and not _restoring:   # la semilla que no alcanza para lo que toca sembrar (una vez por cultivo y estación)
 			for e in Farming.seed_shortage(fields.fields, stocks.seeds, GameClock.season_of(Clock.day)):
@@ -482,3 +485,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		if weather:
 			weather.state.toggle_storm()
 			print("[Clima] ", "automático" if weather.state.forced == "" else weather.state.forced + " forzado")
+
+## Avisa una vez cuando a un oficio con gente se le agota la zona (paso 11; Farthest Frontier avisa "no
+## hay árboles en el área"): sin el aviso, el leñador se quedaba en su puesto sin talar y las chozas
+## del invierno no se terminaban (el año emulado). La leñera que llegó a su meta no avisa: espera.
+func _check_zones() -> void:
+	if sites == null or harvest == null or _restoring: return
+	for s in sites.sites:
+		var info: Dictionary = Sites.BUILDINGS[s.tipo]
+		if not info.has("zona") or String(s.estado) != "lista" or int(s.get("cupo", 0)) <= 0:
+			_zone_warned.erase(int(s.id))
+			continue
+		var empty := harvest.exhausted(Sites.zone_center(s), float(info.zona), String(info.cosecha))
+		if not empty:
+			_zone_warned.erase(int(s.id))
+			continue
+		if info.has("convierte") and Decider.firewood_wait(sites.firewood_total(stocks), Sites.firewood_goal(s, sites.homes_count())) != "": continue
+		if _zone_warned.has(int(s.id)): continue
+		_zone_warned[int(s.id)] = true
+		Events.say(Sites.zone_empty_warning(String(s.tipo)), "warning")

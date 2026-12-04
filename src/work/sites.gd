@@ -128,6 +128,9 @@ signal pantry_changed(id: int)
 ## Las casas donde vive alguien (casa → true), lo pone PeopleSim cada paso: una casa vacía no
 ## quema leña ni avisa. null: no se sabe (las pruebas sueltas), queman todas.
 var occupied = null
+## Cuántos duermen sin casa (lo pone PeopleSim): las casas que se levantan para ellos cuentan para la
+## leña del invierno (paso 11).
+var homeless := 0
 
 signal out_of_firewood(id: int)    ## una casa se quedó sin leña (para avisar)
 
@@ -197,7 +200,6 @@ static func named(tipo: String, prep: String = "") -> String:
 static func firewood_of(s: Dictionary) -> float:
 	return float(s.get("lena", 0.0))
 
-## ¿Es una casa terminada (tiene camas)?
 ## La meta de leña de una leñera (paso 11): la que fijó el jugador (`meta`) o, si no, la sugerida
 ## por las casas que hay (lo que pide un invierno cada una, más la reserva).
 static func firewood_goal(s: Dictionary, homes: int) -> int:
@@ -214,21 +216,66 @@ static func winter_days(have: float, homes: int) -> float:
 	if homes <= 0: return INF
 	return have / (float(homes) * Climate.burn_rate(float(Climate.SEASON_C[3])) * 24.0)
 
+## El aviso de una zona agotada (puro, paso 11; el "no hay árboles en la zona" de Farthest Frontier):
+## "" si el edificio no trabaja en una zona.
+static func zone_empty_warning(tipo: String) -> String:
+	var info: Dictionary = BUILDINGS.get(tipo, {})
+	if not info.has("zona"): return ""
+	var what: String = {"arbol": "árboles", "bayas": "matas de bayas", "pesca": "peces"}.get(String(info.cosecha), "nada")
+	var who := named(tipo)
+	return "%s%s no tiene más %s en su zona: llevá la zona a otro lado (Mover zona)." % [who.substr(0, 1).to_upper(), who.substr(1), what]
+
 ## El aviso del otoño (puro, paso 11): si lo que hay no alcanza para el invierno, cuántos días alcanza
-## y qué hacer; "" si alcanza, si no es otoño o si no hay casas.
-static func winter_firewood_warning(have: float, homes: int, season: int) -> String:
+## y qué hacer (`advice`, de firewood_advice); "" si alcanza, si no es otoño o si no hay casas.
+static func winter_firewood_warning(have: float, homes: int, season: int, advice: String = ADVICE_OK) -> String:
 	if season != 2 or homes <= 0: return ""
 	var days := winter_days(have, homes)
 	if days >= float(GameClock.DAYS_PER_SEASON): return ""
-	if have < 1.0: return "Se viene el invierno y no hay leña guardada: la leñera tala y parte hasta su meta."
-	return "Se viene el invierno: la leña alcanza para %s de los %d de invierno. La leñera tala y parte hasta su meta." % [
-		"un día" if int(days) <= 1 else "%d días" % int(days), GameClock.DAYS_PER_SEASON]
+	if have < 1.0: return "Se viene el invierno y no hay leña guardada. " + advice
+	return "Se viene el invierno: la leña alcanza para %s de los %d de invierno. %s" % [
+		"un día" if int(days) <= 1 else "%d días" % int(days), GameClock.DAYS_PER_SEASON, advice]
 
-## Las casas de la aldea (las que queman leña).
+const ADVICE_OK := "La leñera tala y parte hasta su meta."
+
+## Qué hacer para que haya leña (puro, paso 11; el revisor: el aviso decía "la leñera tala" aunque
+## no la hubiera). `lenera` es la mejor leñera de la aldea ({} si no hay), `suggested` la meta que
+## pide el invierno y `trees` si le quedan árboles en su zona.
+static func firewood_advice(lenera: Dictionary, suggested: int, trees: bool) -> String:
+	if lenera.is_empty(): return "Poné una leñera junto al bosque."
+	if String(lenera.get("estado", "")) != "lista": return "La leñera todavía no está terminada."
+	if int(lenera.get("cupo", 0)) <= 0: return "La leñera no tiene hacheros."
+	if not trees: return "A la leñera no le quedan árboles en su zona: llevala más adentro del bosque."
+	if int(lenera.get("meta", -1)) >= 0 and int(lenera.meta) < suggested: return "La meta de la leñera (%d) es menos de lo que pide el invierno (%d)." % [int(lenera.meta), suggested]
+	return ADVICE_OK
+
+## El consejo para la aldea de hoy: el de la leñera que mejor anda (si una tala hasta su meta, no hay
+## nada que decir). `harvest` dice si quedan árboles en la zona de cada una.
+func firewood_advice_now(harvest, day: int, now: float) -> String:
+	var suggested := suggested_firewood(homes_count())
+	var best := ""
+	for s in sites:
+		if String(s.tipo) != "lenera": continue
+		var info: Dictionary = BUILDINGS.lenera
+		var trees: bool = harvest == null or harvest.nearest_in(zone_center(s), float(info.zona), String(info.cosecha), s.pos, day, now) >= 0
+		var a := firewood_advice(s, suggested, trees)
+		if a == ADVICE_OK: return a
+		if best == "" or String(s.estado) == "lista": best = a
+	return best if best != "" else firewood_advice({}, suggested, false)
+
+## Las casas que van a quemar leña este invierno (la meta de la leñera, los días que alcanza y el
+## aviso del otoño; paso 11): las que tienen gente y, mientras haya quien duerma sin casa, las vacías
+## y las que se están levantando para ellos (una cada `camas`). Una casa de más no cuenta: vacía no
+## quema (el revisor); y la que está en obra sí, o la leñera paraba en la reserva mientras se
+## levantaban las chozas (el año emulado del paso 11).
 func homes_count() -> int:
 	var n := 0
+	var beds := homeless
 	for s in sites:
-		if is_home(s): n += 1
+		if not BUILDINGS[s.tipo].has("camas"): continue
+		if is_home(s) and lived(int(s.id)): n += 1
+		elif beds > 0:
+			n += 1
+			beds -= int(BUILDINGS[s.tipo].camas)
 	return n
 
 ## La leña que hay: en las pilas y guardada en las casas (lo que cuenta para el invierno).
@@ -246,6 +293,7 @@ func set_firewood_goal(id: int, goal: int) -> void:
 	else: s.meta = clampi(goal, 0, PeopleBalance.FIREWOOD_GOAL_MAX)
 	changed.emit(id)
 
+## ¿Es una casa terminada (tiene camas)?
 static func is_home(s: Dictionary) -> bool:
 	return not s.is_empty() and s.estado == "lista" and BUILDINGS[s.tipo].has("camas")
 
