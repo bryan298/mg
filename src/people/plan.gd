@@ -52,9 +52,9 @@ static func split(site: int, look_at: Vector3, what: String) -> Dictionary:
 
 ## La siembra (docs/SIEMBRA.md): trabajar una franja de un campo (arar, sembrar o cosechar `cells`
 ## celdas), y trillar en la era una gavilla que trae.
-static func farm(field: int, task: String, cells: int, look_at: Vector3, what: String) -> Dictionary:
+static func farm(field: int, task: String, cells: int, look_at: Vector3, what: String, crop: String = "") -> Dictionary:
 	return {"k": "campo", "campo": field, "tarea": task, "celdas": cells, "s": snappedf(float(PeopleBalance.FIELD_S.get(task, 4.0)) * cells, 0.01),
-		"mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+		"mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what, "cultivo": crop}   # el cultivo: qué gesto (la hoz o arrancar) y qué herramienta
 
 static func thresh(site: int, look_at: Vector3, what: String) -> Dictionary:
 	return {"k": "trillar", "obra": site, "s": PeopleBalance.THRESH_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
@@ -140,7 +140,7 @@ static func sanitize(raw) -> Array:
 			"salar": out.append(salt_fish(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "sala el pescado")))
 			"campo":
 				var task := SaveGame.text(st, "tarea")
-				if task in PeopleBalance.FIELD_S: out.append(farm(SaveGame.whole(st, "campo", -1), task, clampi(SaveGame.whole(st, "celdas", 1), 1, 100), face, SaveGame.text(st, "que", "trabaja el campo")))
+				if task in PeopleBalance.FIELD_S: out.append(farm(SaveGame.whole(st, "campo", -1), task, clampi(SaveGame.whole(st, "celdas", 1), 1, 100), face, SaveGame.text(st, "que", "trabaja el campo"), SaveGame.text(st, "cultivo", "")))
 			"trillar": out.append(thresh(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "trilla")))
 			"despensa":
 				var kind := SaveGame.text(st, "tipo")

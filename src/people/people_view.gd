@@ -24,11 +24,19 @@ const ANIM_CHOP := "talar"         ## talar y picar (9.1)
 const ANIM_FISH := "pescar"        ## con la caña tendida, esperando que pique (11b)
 const ANIM_REEL := "sacar"         ## el tirón al sacar el pez (11b)
 const ANIM_RAKE := "rastrillar"    ## tirar la sal con el rastrillo en los estanques (11d)
+## La siembra (parte 3, docs/referencias/fase11/siembra_4_trabajo.jpg): arar con la azada (panel 2),
+## tirar la semilla al voleo (3), la hoz agachado (4) y arrancar en cuclillas (6). Trillar es el golpe
+## de talar con el mayal (8).
+const ANIM_DIG := "cavar"
+const ANIM_SOW := "sembrar"
+const ANIM_REAP := "cosechar"
+const ANIM_PULL := "arrancar"
+const REAPED := ["trigo", "lino"]   ## los que se cortan con la hoz; los demás se arrancan
 const RAKE_LEN: float = 1.55       ## el rastrillo: del puño a la cabeza (baja hasta el fondo del estanque: _show_rake)
 const REEL_S: float = 0.6          ## al final de pescar, el tirón
 const ROD_LEN: float = 2.1         ## la caña, desde el puño
 const ROD_TILT: float = 0.62       ## cuánto sube la caña hacia adelante (rad)
-const ANIMS := [ANIM_WALK, ANIM_IDLE, ANIM_TAKE, ANIM_EAT, ANIM_CHOP, ANIM_FISH, ANIM_REEL, ANIM_RAKE]
+const ANIMS := [ANIM_WALK, ANIM_IDLE, ANIM_TAKE, ANIM_EAT, ANIM_CHOP, ANIM_FISH, ANIM_REEL, ANIM_RAKE, ANIM_DIG, ANIM_SOW, ANIM_REAP, ANIM_PULL]
 const LOOPED := [ANIM_WALK, ANIM_IDLE, ANIM_EAT, ANIM_CHOP]   ## agarrar se hace una vez
 const NEAR_MAX: int = 24           ## cuántos con esqueleto, como mucho
 ## Lo que llevan (9.1), de cerca: el tronco o la piedra al hombro, la canasta o la ración en la
@@ -119,9 +127,26 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 				return ANIM_REEL if step_t > SaveGame.num(st, "s") - REEL_S else ANIM_FISH
 			return ANIM_TAKE if st.get("anim") == ANIM_TAKE else ANIM_CHOP
 		"dejar", "entregar", "guardar", "guardar_sal": return ANIM_TAKE
-		"construir", "partir", "salar", "campo", "trillar": return ANIM_CHOP   # la siembra: arar, sembrar, cosechar y trillar, con el golpe de trabajo (hasta su arte)   # salar (11e): el golpe de trabajo que se repite, con las manos vacías (el revisor: con agarrar se quedaba agachado quieto)
+		"campo":   # la siembra (parte 3): cada tarea con su gesto
+			match String(st.get("tarea", "")):
+				"arar": return ANIM_DIG
+				"sembrar": return ANIM_SOW
+				"cosechar": return ANIM_REAP if String(st.get("cultivo", "")) in REAPED else ANIM_PULL
+			return ANIM_CHOP
+		"construir", "partir", "salar", "trillar": return ANIM_CHOP   # trillar: el golpe por arriba, con el mayal   # salar (11e): el golpe de trabajo que se repite, con las manos vacías (el revisor: con agarrar se quedaba agachado quieto)
 		"rastrillar": return ANIM_RAKE
 	return ANIM_IDLE
+
+## La herramienta del trabajo del campo (puro): la azada para arar, la hoz para cortar el trigo y el
+## lino, el mayal para trillar; nada para sembrar (la bolsa va al hombro) ni para arrancar.
+static func farm_tool(st: Dictionary) -> String:
+	match String(st.get("k", "")):
+		"trillar": return "mayal"
+		"campo":
+			match String(st.get("tarea", "")):
+				"arar": return "azada"
+				"cosechar": return "hoz" if String(st.get("cultivo", "")) in REAPED else ""
+	return ""
 
 ## Qué modelo le toca: sexo y etapa ("f_nino").
 static func model_key(p: Person, day: float) -> String:
@@ -315,7 +340,7 @@ func _show_carry(body: Dictionary, kind: String, n: int, tool: String = "") -> v
 	sh.visible = on_sh != ""
 	hd.visible = kind != "" and not sh.visible
 	if sh.visible: sh.mesh = _carry_mesh(on_sh)
-	if hd.visible: hd.mesh = _tool_mesh(kind) if kind in ["hacha", "pico", "martillo", "caña", "rastrillo"] else _carry_mesh(carried_as(kind, n))   # el pescado, en su canasta; el agua, en el balde
+	if hd.visible: hd.mesh = _tool_mesh(kind) if kind in ["hacha", "pico", "martillo", "caña", "rastrillo", "azada", "hoz", "mayal"] else _carry_mesh(carried_as(kind, n))   # el pescado, en su canasta; el agua, en el balde
 
 ## El hacha o el pico (9.1): el mango sale del puño hacia adelante y la cabeza va en la punta.
 func _tool_mesh(kind: String) -> Mesh:
@@ -335,9 +360,21 @@ func _tool_mesh(kind: String) -> Mesh:
 		_box_into(st, Vector3(0.0, 0.02, RAKE_LEN), Vector3(0.5, 0.05, 0.06), dark)   # el travesaño
 		for k in 7:
 			_box_along(st, Vector3(-0.21 + k * 0.07, 0.0, RAKE_LEN), Vector3(-0.21 + k * 0.07, -0.12, RAKE_LEN + 0.02), 0.018, dark)
+	elif kind == "azada":   # la azada de arar (la siembra, panel 2): mango largo y la hoja para abajo en la punta
+		_box_along(st, Vector3(0.0, 0.0, -0.25), Vector3(0.0, 0.0, 1.02), 0.034, wood)
+		_box_into(st, Vector3(0.0, -0.1, 1.02), Vector3(0.18, 0.22, 0.03), iron)
+	elif kind == "hoz":     # la hoz (panel 4): el mango corto y la hoja en media luna hacia arriba
+		var steel := Color("8c8f94").srgb_to_linear()
+		_box_along(st, Vector3(0.0, 0.0, -0.08), Vector3(0.0, 0.0, 0.24), 0.034, Color("4a3220").srgb_to_linear())
+		var arc := [Vector3(0.0, 0.0, 0.24), Vector3(0.0, 0.06, 0.38), Vector3(0.0, 0.17, 0.45), Vector3(0.0, 0.28, 0.4), Vector3(0.0, 0.33, 0.28), Vector3(0.0, 0.3, 0.17)]
+		for k in arc.size() - 1: _box_along(st, arc[k], arc[k + 1], 0.024 - 0.002 * k, steel)
+	elif kind == "mayal":   # el mayal (panel 8): el mango largo y el palo corto atado en la punta, colgando
+		_box_along(st, Vector3(0.0, 0.0, -0.3), Vector3(0.0, 0.0, 0.86), 0.034, wood)
+		_box_into(st, Vector3(0.0, 0.0, 0.89), Vector3(0.05, 0.05, 0.06), iron)
+		_box_along(st, Vector3(0.0, 0.0, 0.92), Vector3(0.0, -0.3, 1.26), 0.045, Color("5a3e24").srgb_to_linear())
 	else:
 		_box_into(st, Vector3(0.0, 0.0, 0.32), Vector3(0.045, 0.045, 0.78), wood)   # el mango, de 0.78 m
-	if kind in ["caña", "rastrillo"]: pass
+	if kind in ["caña", "rastrillo", "azada", "hoz", "mayal"]: pass
 	elif kind == "hacha":
 		_box_into(st, Vector3(0.0, -0.08, 0.66), Vector3(0.035, 0.2, 0.14), iron)   # la hoja, para abajo
 	elif kind == "martillo":
@@ -498,6 +535,10 @@ func _carry_mesh(kind: String) -> Mesh:
 		var sack := _sack_mesh()
 		_carry_meshes[kind] = sack
 		return sack
+	if kind in ["gavilla", "lino", "semillas"]:   # la siembra (panel 3 y 7 de siembra_4_trabajo.jpg)
+		var fm := _bundle_mesh(kind)
+		_carry_meshes[kind] = fm
+		return fm
 	if kind == "canasta_pescado":   # la canasta de mimbre con pescados (11b, panel 5 de la referencia)
 		var fb := _fish_basket_mesh()
 		_carry_meshes[kind] = fb
@@ -605,7 +646,8 @@ static func _split_into(st: SurfaceTool, c: Vector3, size: Vector3, bark: Color,
 ## (10c: GRANARY_CARRY raciones o más), en un saco de arpillera. Las manzanas van en canasta, en la
 ## mano (la referencia). "" si va en la mano.
 static func shoulder_kind(kind: String, n: int) -> String:
-	if kind in ["madera", "piedra", "leña"]: return kind
+	if kind in ["madera", "piedra", "leña", "gavilla", "lino", "semillas"]: return kind   # la siembra: la gavilla y el lino al hombro, la bolsa de semillas al sembrar
+	if kind == "grano": return "saco"   # el grano trillado, en su bolsa
 	if kind == "sal": return "saco"   # la bolsa de sal al hombro (11d y 11e, panel 3 de la referencia de la sal)
 	if Stocks.is_food(kind) and n >= PeopleBalance.GRANARY_CARRY and kind != "manzanas": return "saco"
 	return ""
@@ -625,6 +667,42 @@ func _sack_mesh() -> Mesh:
 	_box_into(st, Vector3(cx, cy + 0.02, 0.24), Vector3(0.14, 0.12, 0.12), jute_d)     # el cuello, adelante
 	_box_into(st, Vector3(cx, cy + 0.02, 0.21), Vector3(0.16, 0.14, 0.035), rope)      # la soga
 	_box_into(st, Vector3(cx, cy + 0.03, 0.32), Vector3(0.18, 0.09, 0.05), jute)       # la boca, abierta
+	st.generate_normals()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.95
+	st.set_material(mat)
+	return st.commit()
+
+## Lo que se lleva al hombro de la siembra: la gavilla (los tallos dorados con las espigas adelante y
+## la atadura al medio), el atado de lino (más largo y fino, verde ceniza) y la bolsa de semillas
+## (chica, colgando del hombro). Sobre el hombro derecho y afuera de la cabeza, como la leña.
+func _bundle_mesh(kind: String) -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rope := Color("7d6644").srgb_to_linear()
+	var cx := -0.3
+	if kind == "semillas":
+		var cloth := Color("a8987c").srgb_to_linear()
+		_box_into(st, Vector3(cx, -0.16, 0.02), Vector3(0.2, 0.22, 0.2), cloth)            # la bolsa, colgando
+		_box_into(st, Vector3(cx, -0.03, 0.02), Vector3(0.1, 0.06, 0.1), Color("8a7a60").srgb_to_linear())   # la boca
+		_box_into(st, Vector3(cx + 0.06, 0.08, 0.0), Vector3(0.03, 0.22, 0.03), rope)      # la correa
+	else:
+		var stalk := Color("d9b25a").srgb_to_linear() if kind == "gavilla" else Color("9aa88a").srgb_to_linear()
+		var stalk_d := Color("c49a44").srgb_to_linear() if kind == "gavilla" else Color("84937a").srgb_to_linear()
+		var ear := Color("e8b84a").srgb_to_linear() if kind == "gavilla" else Color("8f7a4e").srgb_to_linear()
+		var length := 0.9 if kind == "gavilla" else 1.05
+		var thick := 0.045 if kind == "gavilla" else 0.032
+		var zf := 0.14 + length * 0.5   # los cortes, adelante del hombro …
+		var zb := 0.14 - length * 0.5   # … y las espigas atrás, por arriba (panel 7): no le tapan la cara
+		var ring := [Vector2(0, 0), Vector2(1, 0), Vector2(-1, 0), Vector2(0.5, 0.87), Vector2(-0.5, 0.87), Vector2(0.5, -0.87), Vector2(-0.5, -0.87)]
+		for i in ring.size():   # los tallos, juntos en los cortes y abiertos hacia las espigas
+			var o: Vector2 = ring[i]
+			var front := Vector3(cx + o.x * thick, o.y * thick, zf)
+			var back := Vector3(cx + o.x * thick * 2.4, o.y * thick * 2.4 + 0.03, zb)
+			_box_along(st, front, back, thick, stalk if i % 2 == 0 else stalk_d)
+			_box_along(st, back, back + (back - front).normalized() * 0.15 + Vector3(o.x, o.y + 0.4, 0.0) * 0.05, thick * 1.7, ear)   # la espiga (o la cápsula)
+		_box_into(st, Vector3(cx, 0.0, zf - 0.22), Vector3(thick * 4.2, thick * 4.0, 0.05), rope)   # la atadura, cerca de los cortes
 	st.generate_normals()
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
@@ -743,7 +821,10 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 		tool = "hacha"
 	elif cur.get("k") == "rastrillar":
 		tool = "rastrillo"
+	elif cur.get("k") in ["campo", "trillar"]:   # la siembra: la azada, la hoz o el mayal
+		tool = farm_tool(cur)
 	if cur.get("k") == "salar": _show_carry(body, "", 0)   # el pescado ya está en la mesa (11e): sala con las manos
+	elif cur.get("k") == "campo" and String(cur.get("tarea", "")) == "sembrar": _show_carry(body, "semillas", 1)   # la bolsa de semillas al hombro
 	else: _show_carry(body, p.carry, p.carry_n, "" if tool in ["caña", "rastrillo"] else tool)   # la caña y el rastrillo no van en la mano: se apuntan en el mundo
 	_show_line(body, cur if tool == "caña" else {})
 	_show_rake(body, cur if tool == "rastrillo" else {})

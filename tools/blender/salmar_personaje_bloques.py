@@ -460,6 +460,28 @@ RAS0 = {"RightArm": [(XW, -72), (ZW, 26)], "RightForeArm": R(-18), "LeftArm": [(
 RAS1 = {"RightArm": [(XW, -28), (ZW, 26)], "RightForeArm": R(-62), "LeftArm": [(XW, -18), (ZW, -30)], "LeftForeArm": R(-66),
         "Spine2": R(10), "Spine": [(ZW, -4)], "Head": R(8)}
 make_action("rastrillar", [(0, RAS0), (11, RAS1), (16, RAS1), (26, RAS0)])
+# La siembra (parte 3, panel 3, 4 y 6 de docs/referencias/fase11/siembra_4_trabajo.jpg). Arar es
+# "cavar" con la azada (panel 2) y trillar es "talar" con el mayal: esas ya estaban.
+# Sembrar: la bolsa al hombro izquierdo, la mano izquierda en la correa; la derecha mete la mano en
+# la bolsa y tira la semilla al voleo, adelante y hacia afuera
+SEM0 = {"RightArm": [(XW, -18), (ZW, 24)], "RightForeArm": R(-48), "LeftArm": [(XW, -20), (ZW, -26)], "LeftForeArm": R(-72),
+        "Spine2": R(6), "Head": R(4)}
+SEM1 = {"RightArm": [(XW, -78), (ZW, -38)], "RightForeArm": R(-8), "LeftArm": [(XW, -20), (ZW, -26)], "LeftForeArm": R(-72),
+        "Spine2": R(2), "Spine": [(ZW, -12)], "Head": R(0)}
+make_action("sembrar", [(0, SEM0), (9, SEM1), (13, SEM1), (22, SEM0)])
+# Cosechar con la hoz (panel 4): agachado, la izquierda junta un manojo abajo y la derecha pasa la
+# hoz a ras del suelo, de afuera hacia adentro
+COS0 = {"Spine2": R(30), "Spine": R(10), "Head": R(-12), "LeftArm": [(XW, -62), (ZW, -8)], "LeftForeArm": R(-18),
+        "RightArm": [(XW, -50), (ZW, -42)], "RightForeArm": R(-22), "LeftUpLeg": R(-18), "RightUpLeg": R(-18), "LeftLeg": R(24), "RightLeg": R(24)}
+COS1 = {"Spine2": R(32), "Spine": [(XW, 10), (ZW, 14)], "Head": R(-12), "LeftArm": [(XW, -58), (ZW, -8)], "LeftForeArm": R(-26),
+        "RightArm": [(XW, -60), (ZW, 34)], "RightForeArm": R(-38), "LeftUpLeg": R(-18), "RightUpLeg": R(-18), "LeftLeg": R(24), "RightLeg": R(24)}
+make_action("cosechar", [(0, COS0), (7, COS1), (11, COS1), (20, COS0)], drop=0.07)
+# Arrancar nabos (panel 6): en cuclillas, las dos manos abajo agarran las hojas y tiran para arriba
+ARR0 = {"LeftUpLeg": R(-62), "RightUpLeg": R(-62), "LeftLeg": R(84), "RightLeg": R(84), "Spine2": R(26), "Spine": R(12),
+        "LeftArm": [(XW, -58), (ZW, -14)], "RightArm": [(XW, -58), (ZW, 14)], "LeftForeArm": R(-8), "RightForeArm": R(-8), "Head": R(-8)}
+ARR1 = {"LeftUpLeg": R(-50), "RightUpLeg": R(-50), "LeftLeg": R(66), "RightLeg": R(66), "Spine2": R(10), "Spine": R(4),
+        "LeftArm": [(XW, -80), (ZW, -14)], "RightArm": [(XW, -80), (ZW, 14)], "LeftForeArm": R(-58), "RightForeArm": R(-58), "Head": R(0)}
+make_action("arrancar", [(0, ARR0), (8, ARR0), (14, ARR1), (19, ARR1), (28, ARR0)], drop=0.2)
 SEN = {"LeftUpLeg": R(-88), "RightUpLeg": R(-88), "LeftLeg": R(85), "RightLeg": R(85), "Spine": R(-4),
        "LeftArm": R(-20), "RightArm": R(-20), "LeftForeArm": R(-40), "RightForeArm": R(-40)}
 SEN2 = dict(SEN); SEN2["Spine2"] = R(3)
@@ -497,7 +519,10 @@ if RENDER:
                   ("comer", 8, "pose_comer.png"), ("sentado", 12, "pose_sentado.png"), ("tajo", 6, "pose_tajo_arriba.png"),
                   ("tajo", 10, "pose_tajo_golpe.png"), ("estocada", 9, "pose_estocada.png"),
                   ("pescar", 0, "pose_pescar.png"), ("pescar", 18, "pose_pescar_tirón.png"), ("sacar", 5, "pose_sacar.png"),
-                  ("rastrillar", 0, "pose_rastrillar_estira.png"), ("rastrillar", 13, "pose_rastrillar_tira.png")]
+                  ("rastrillar", 0, "pose_rastrillar_estira.png"), ("rastrillar", 13, "pose_rastrillar_tira.png"),
+                  ("sembrar", 0, "pose_sembrar_mete.png"), ("sembrar", 11, "pose_sembrar_tira.png"),
+                  ("cosechar", 0, "pose_cosechar_afuera.png"), ("cosechar", 9, "pose_cosechar_corta.png"),
+                  ("arrancar", 4, "pose_arrancar_agarra.png"), ("arrancar", 16, "pose_arrancar_tira.png")]
     for act, fr, name in shots:
         set_action(act, fr)
         sc.render.filepath = os.path.join(OUT, name)

@@ -259,7 +259,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var what: String = {"arar": "ara el campo para " + name, "sembrar": "siembra " + name, "cosechar": "cosecha " + name}[task]
 			reserve_field = [int(farm_job.campo), task, int(farm_job.celdas)]
 			plan = [Plan.go_to(free_spot(around(spot, 0.8, from, 6), taken), "va al campo"),
-				Plan.farm(int(farm_job.campo), task, int(farm_job.celdas), spot + Vector3(0, 0, 1), what)]
+				Plan.farm(int(farm_job.campo), task, int(farm_job.celdas), spot + Vector3(0, 0, 1), what, crop)]
 			if task == "cosechar":   # lo cosechado va a la pila de la granja (el trigo, en gavillas)
 				var da := String(PeopleBalance.CROPS[crop].da)
 				var to := stocks.drop_pile(da, job_site.pos)

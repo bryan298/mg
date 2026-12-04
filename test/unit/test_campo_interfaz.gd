@@ -177,3 +177,35 @@ func test_los_avisos_de_la_siembra_con_su_icono() -> void:
 	assert_string_contains(Notices.icon_for("No llegan al campo (cerca de 1, 2): queda de lado un rato.", "warning"), "plowed")
 	assert_string_contains(Notices.icon_for("No llegan a la era de la granja: está encerrada.", "warning"), "flail")
 	assert_string_contains(Notices.icon_for("Marcadas 3 para cosechar.", "info"), "basket", "lo de cosechar de siempre no cambia")
+
+# ── El trabajo del campo, a la vista ────────────────────────────────────────
+
+func test_cada_tarea_con_su_gesto_y_su_herramienta() -> void:
+	var at := Vector3(0, 0, 4)
+	var arar := Plan.farm(1, "arar", 4, at, "ara", "nabo")
+	var sembrar := Plan.farm(1, "sembrar", 4, at, "siembra", "nabo")
+	var hoz := Plan.farm(1, "cosechar", 4, at, "cosecha", "trigo")
+	var arrancar := Plan.farm(1, "cosechar", 4, at, "cosecha", "habas")
+	assert_eq(PeopleView.anim_for(false, arar, 0.0), PeopleView.ANIM_DIG)
+	assert_eq(PeopleView.anim_for(false, sembrar, 0.0), PeopleView.ANIM_SOW)
+	assert_eq(PeopleView.anim_for(false, hoz, 0.0), PeopleView.ANIM_REAP)
+	assert_eq(PeopleView.anim_for(false, arrancar, 0.0), PeopleView.ANIM_PULL)
+	assert_eq(PeopleView.anim_for(true, arar, 0.0), PeopleView.ANIM_WALK, "caminando, camina")
+	assert_eq(PeopleView.farm_tool(arar), "azada")
+	assert_eq(PeopleView.farm_tool(hoz), "hoz")
+	assert_eq(PeopleView.farm_tool(arrancar), "", "se arranca con las manos")
+	assert_eq(PeopleView.farm_tool(Plan.thresh(1, at, "trilla")), "mayal")
+	for a in [PeopleView.ANIM_DIG, PeopleView.ANIM_SOW, PeopleView.ANIM_REAP, PeopleView.ANIM_PULL]:
+		assert_true(a in PeopleView.ANIMS, "%s se hornea" % a)
+
+func test_el_cultivo_del_paso_sobrevive_al_guardar() -> void:
+	var st := Plan.farm(3, "cosechar", 4, Vector3(1, 0, 2), "cosecha trigo", "trigo")
+	var back: Array = Plan.sanitize(JSON.parse_string(JSON.stringify([st])))
+	assert_eq(back.size(), 1)
+	assert_eq(String(back[0].cultivo), "trigo")
+
+func test_lo_que_se_lleva_al_hombro() -> void:
+	assert_eq(PeopleView.shoulder_kind("gavilla", 1), "gavilla")
+	assert_eq(PeopleView.shoulder_kind("lino", 3), "lino")
+	assert_eq(PeopleView.shoulder_kind("grano", 2), "saco", "el grano va en su bolsa, aunque sea poco")
+	assert_eq(PeopleView.shoulder_kind("semillas", 1), "semillas")
