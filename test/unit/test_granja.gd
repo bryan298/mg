@@ -199,3 +199,23 @@ func test_un_campo_al_que_no_se_llega() -> void:
 	assert_true(fs.blocked(id, sim.now_hours()), "queda de lado")
 	assert_almost_eq(float(fs.get_field(id).work), 0.0, 0.001, "nadie lo aró desde la orilla")
 	assert_false(p.plan.is_empty() and not p.walking, "no quedó trabado")
+
+## Las gavillas al aire se pudren (más con lluvia); bajo techo, la mitad y sin lluvia. Van en su propia
+## cuenta: la de la comida no se toca. Trillarlas las conserva.
+func test_las_gavillas_se_pudren() -> void:
+	var st := _stocks(Vector3.ZERO)
+	var s := Sites.new()
+	var farm := _farm(s, st, Vector3(20, 0, 0))
+	var pile := _own_pile(st, farm, "gavilla")
+	st.piles[pile].n = 20
+	var dry := st.rot_rate(pile, 15.0, 0.0)
+	assert_gt(dry, 0.0, "al aire se pudren")
+	assert_gt(st.rot_rate(pile, 15.0, 1.0), dry, "con lluvia, más")
+	st.rot(24.0 * 3.0, 15.0, 1.0)   # tres días de lluvia
+	assert_lt(int(st.piles[pile].n), 20)
+	assert_eq(int(st.spoiled_items.get("gavilla", 0)), 20 - int(st.piles[pile].n), "en su cuenta")
+	assert_false(st.spoiled.has("gavilla"), "la de la comida no las cuenta")
+	var back := Stocks.new()
+	back.setup([])
+	back.load_state(JSON.parse_string(JSON.stringify(st.save_state())))
+	assert_eq(int(back.spoiled_items.get("gavilla", 0)), int(st.spoiled_items.get("gavilla", 0)), "se guarda")

@@ -22,6 +22,7 @@ var eaten := {}                    ## tipo → raciones comidas desde el arranqu
 var produced := {}                 ## tipo → lo que se cosechó y llegó a las pilas
 var used := {}                     ## tipo → lo que se gastó haciendo otra cosa (el tronco que se partió en leña)
 var spoiled := {}                  ## tipo → raciones que se pudrieron (paso 11c)
+var spoiled_items := {}            ## tipo → lo que se pudrió que no es comida (las gavillas): aparte, para no tocar la cuenta de la comida
 var seeds := {}                    ## cultivo → semilla (la siembra): las del naufragio y lo que la granja aparta de cada cosecha
 var _rot_news := {}                ## tipo → las que se pudrieron desde el último aviso (se guarda: el aviso de esa noche las cuenta)
 var _held := {}                    ## persona → pila reservada
@@ -36,6 +37,7 @@ func setup(camp_piles: Array) -> void:
 	produced.clear()
 	used.clear()
 	spoiled.clear()
+	spoiled_items.clear()
 	_rot_news.clear()
 	seeds = PeopleBalance.SEEDS_START.duplicate()
 	for c in camp_piles:
@@ -257,7 +259,7 @@ func rot(hours: float, air_c: float, wet: float = 0.0) -> void:
 	if hours <= 0.0: return
 	for i in piles.size():
 		var pile: Dictionary = piles[i]
-		if not is_food(pile.tipo): continue
+		if not is_food(pile.tipo) and not catalog(pile.tipo).has("vida"): continue   # las gavillas también (la siembra)
 		var free := free_of(i)
 		if free <= 0:
 			pile["podre"] = minf(float(pile.get("podre", 0.0)), 0.999)   # nada que se pudra ahora: no junta
@@ -271,7 +273,8 @@ func rot(hours: float, air_c: float, wet: float = 0.0) -> void:
 			gone += 1
 		pile["podre"] = minf(acc, 0.999)
 		if gone > 0:
-			spoiled[pile.tipo] = int(spoiled.get(pile.tipo, 0)) + gone
+			if is_food(pile.tipo): spoiled[pile.tipo] = int(spoiled.get(pile.tipo, 0)) + gone
+			else: spoiled_items[pile.tipo] = int(spoiled_items.get(pile.tipo, 0)) + gone
 			_rot_news[pile.tipo] = int(_rot_news.get(pile.tipo, 0)) + gone
 			changed.emit(i)
 
@@ -349,7 +352,7 @@ func warning(people: int, stored: int = 0) -> String:
 func save_state() -> Dictionary:
 	return {"pilas": piles.map(func(p): return {"tipo": p.tipo, "n": p.n, "obra": p.get("obra", -1), "podre": snappedf(float(p.get("podre", 0.0)), 0.0001)}),
 		"comido": eaten.duplicate(), "cosechado": produced.duplicate(), "usado": used.duplicate(), "podrido": spoiled.duplicate(), "podrido_hoy": _rot_news.duplicate(),
-		"semillas": seeds.duplicate()}
+		"semillas": seeds.duplicate(), "podrido_cosas": spoiled_items.duplicate()}
 
 func load_state(d: Dictionary) -> void:
 	_held.clear()
@@ -382,6 +385,11 @@ func load_state(d: Dictionary) -> void:
 	if pr is Dictionary:
 		for k in pr:
 			if not catalog(k).is_empty(): produced[k] = maxi(int(pr[k]), 0)
+	spoiled_items.clear()
+	var si = d.get("podrido_cosas", {})
+	if si is Dictionary:
+		for k in si:
+			if PeopleBalance.ITEMS.has(k): spoiled_items[k] = maxi(int(si[k]), 0)
 	if d.has("semillas"):   # las partidas de antes de la siembra arrancan con las del naufragio
 		seeds.clear()
 		var sd = d.get("semillas", {})

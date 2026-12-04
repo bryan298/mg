@@ -123,7 +123,7 @@ static func _rot_warm(t: float) -> float:
 
 ## Cuántas de `n` raciones de `kind` se pudren por día con este aire (puro; 0 si no se pudre).
 static func rot_per_day(kind: String, n: int, air_c: float, wet: float = 0.0) -> float:
-	var life: float = float(FOODS.get(kind, {}).get("vida", 0.0))
+	var life: float = float(FOODS.get(kind, ITEMS.get(kind, {})).get("vida", 0.0))   # también las gavillas (la siembra)
 	if life <= 0.0 or n <= 0: return 0.0
 	return float(n) * log(2.0) / life * rot_factor(air_c, wet)
 
@@ -144,7 +144,7 @@ const ITEMS := {
 	"leña": {"nombre": "atados de leña", "uno": "un atado de leña", "lleno": 18, "campamento": false},   ## paso 11a: sale de la leñera (su pila es la de ella) y se quema en las casas
 	"sal": {"nombre": "sal", "uno": "un saco de sal", "varios": "sacos de sal", "lleno": 16, "campamento": false},
 	"agua": {"nombre": "agua", "uno": "un balde de agua", "varios": "tragos de agua", "campamento": false, "sin_pila": true},
-	"gavilla": {"nombre": "gavillas de trigo", "uno": "una gavilla", "varios": "gavillas de trigo", "lleno": 16, "campamento": false},   ## la siembra: el trigo cosechado, sin trillar
+	"gavilla": {"nombre": "gavillas de trigo", "uno": "una gavilla", "varios": "gavillas de trigo", "lleno": 16, "campamento": false, "vida": 10.0},   ## la siembra: el trigo cosechado, sin trillar; al aire se pudre (la lluvia, el doble): trillarlo lo conserva
 	"lino": {"nombre": "lino", "uno": "un atado de lino", "varios": "atados de lino", "lleno": 16, "campamento": false},   ## la siembra: no es comida (cuerda y redes, más adelante)   ## paso 10b: en el balde, del pozo a la casa (no tiene pila: interrumpido, se tira)   ## paso 11d: de las salinas (su pila es la de ellas); conserva la comida (11e)
 }
 
