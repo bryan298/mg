@@ -59,6 +59,13 @@ const BUILDINGS := {
 		"puestos": 2, "oficio": ["salinero", "salinera"], "oficios": "salineros", "salina": true, "mar": true,
 		"rastrillos": [Vector3(-2.2, 0.0, 2.25), Vector3(-0.6, 0.0, 2.25), Vector3(1.0, 0.0, 2.25)], "mira_z": 0.75,
 		"pilas": [["sal", Vector3(2.9, 0.0, 2.3)]], "solido": [6.6, 3.4]},
+	## La granja (la siembra, docs/SIEMBRA.md): el puesto de los labradores, que atienden los campos de
+	## su área (`area`, m), el de más prioridad primero; guarda lo cosechado en sus pilas y trilla el
+	## trigo en su era (`era`, local). En invierno el automático deja solo WINTER_FARMERS (decisión 3).
+	"granja": {"nombre": "granja", "fem": true, "pide": {"madera": 6}, "trabajo": 90.0, "radio": 2.6, "constructores": 3,
+		"puestos": 4, "oficio": ["labrador", "labradora"], "oficios": "labradores", "granja": true, "area": 45.0, "era": Vector3(-2.4, 0.0, 1.6),
+		"pilas": [["nabo", Vector3(3.0, 0.0, -1.2)], ["habas", Vector3(3.0, 0.0, 0.4)], ["gavilla", Vector3(3.0, 0.0, 2.0)], ["grano", Vector3(-3.2, 0.0, -1.0)], ["lino", Vector3(-3.2, 0.0, -2.6)]],
+		"solido": [4.2, 3.4]},
 	## El saladero (11e, panel 5 de la referencia de la sal): un galpón abierto cerca de la orilla. El
 	## saladero trae la sal de a una bolsa y la guarda adentro (en "sal", como los estanques de la
 	## salina), y sala en la mesa (`mesa`, local) el pescado fresco de la pila más cerca; el pescado
@@ -407,6 +414,10 @@ func water_coming(home: int) -> int:
 	return int(_water_coming.get(home, 0))
 
 # ── El saladero (11e) ───────────────────────────────────────────────────────
+
+## Dónde está la era de trillar de la granja, en el mundo.
+static func floor_of(s: Dictionary) -> Vector3:
+	return s.pos + Basis(Vector3.UP, float(s.yaw)) * Vector3(BUILDINGS[s.tipo].get("era", Vector3.ZERO))
 
 ## Dónde está la mesa de salar del saladero, en el mundo.
 static func table_of(s: Dictionary) -> Vector3:

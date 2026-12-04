@@ -33,6 +33,7 @@ var graphics: GraphicsSettings = null
 var cold_fx: ColdFx = null
 var notices: Notices = null
 var sites: Sites = null
+var fields: Fields = null          ## los campos de cultivo (la siembra)
 var sites_view: SitesView = null
 var build_tool: BuildTool = null
 var site_card: SiteCard = null
@@ -154,6 +155,11 @@ func _ready() -> void:
 	stocks.setup(camp.pilas)
 	Game.stocks = stocks
 	partidas.add("provisiones", stocks)
+	# Los campos de cultivo (la siembra, docs/SIEMBRA.md): se guardan en "campos" con el suelo cultivado
+	fields = Fields.new()
+	partidas.add("campos", fields)
+	fields.lost.connect(func(_id: int, crop: String):
+		if not _restoring: Events.say("El invierno heló %s que no se cosecharon." % String(PeopleBalance.CROPS.get(crop, {}).get("nombre", crop)), "warning"))
 	Clock.day_changed.connect(func(_d: int):   # avisa cuando la comida se está por acabar
 		var w := stocks.warning(people.count() if people else 0, sites.stored_food() if sites else 0)   # con lo de las despensas (10a)
 		if w != "": Events.say(w, "warning")
@@ -164,6 +170,8 @@ func _ready() -> void:
 					if p.home < 0 or not Sites.is_home(sites.get_site(p.home)): campers += 1
 			var cw := Stocks.camp_warning(stocks.days_left(campers), campers, sites.stored_food())
 			if cw != "": Events.say(cw, "warning")
+		var ww := Farming.winter_warning(fields.fields, Clock.day) if fields else ""   # lo que el invierno va a helar (la siembra)
+		if ww != "" and not _restoring: Events.say(ww, "warning")
 		var news := stocks.take_rot_news()   # y lo que se pudrió el día que pasó (11c)
 		var r := Stocks.rot_words(news)
 		var lost := 0
@@ -225,6 +233,7 @@ func _ready() -> void:
 	people_sim.tents = camp.carpas.map(func(c): return c.puerta)
 	people_sim.harvest = harvest
 	people_sim.sites = sites
+	people_sim.fields = fields
 	people_sim.weather_state = weather.state   # el frío de verdad (paso 8.2)
 	sites.changed.connect(func(_id: int): people_sim.jobs_dirty = true)
 	sites.removed.connect(func(_id: int):

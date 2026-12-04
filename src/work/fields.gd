@@ -17,6 +17,7 @@ var fields: Array = []          ## [Farming.new_field(...)]
 var soil := FieldSoil.new()
 var next_id := 1
 var _strips := {}               ## persona → [campo, tarea, celdas]
+var _blocked := {}              ## campo → hora corrida hasta la que no se llega (del otro lado del agua: el revisor)
 var _season := -1
 
 func add(pos: Vector3, yaw: float, w: int, h: int) -> int:
@@ -65,15 +66,24 @@ func taken(id: int, task: String) -> int:
 ## El próximo trabajo para un labrador de la granja `farm` (en `from`): {campo, tarea, celdas} o {}.
 ## `seeds` → semillas por cultivo (Stocks.seeds). Los campos de su área, el de más prioridad primero
 ## y después el más cerca; una franja que nadie tomó.
-func next_job(farm: Dictionary, from: Vector3, season: int, seeds: Dictionary) -> Dictionary:
+func next_job(farm: Dictionary, from: Vector3, season: int, seeds: Dictionary, now: float = -1.0) -> Dictionary:
 	var reach := float(Sites.BUILDINGS.get(String(farm.get("tipo", "")), {}).get("area", 40.0))
+	# La semilla que todavía piden los campos que ya se empezaron a sembrar: un campo nuevo se empieza
+	# solo si alcanza para él entero (el revisor: con semilla para uno, se sembraban dos a medias)
+	var committed := {}
+	for f in fields:
+		if String(f.stage) == "arado" and float(f.work) > 0.0 and not f.get("rest", false):
+			var c := Farming.planned(f)
+			committed[c] = float(committed.get(c, 0.0)) + Farming.seed_need(f, c) * (1.0 - float(f.work))
 	var best := {}
 	var best_key := Vector2(-INF, 0.0)
 	for f in fields:
 		if Vector2(f.pos.x - farm.pos.x, f.pos.z - farm.pos.z).length() > reach: continue
+		if now >= 0.0 and blocked(int(f.id), now): continue
 		var crop := Farming.planned(f)
 		var task := Farming.next_task(f, season, float(seeds.get(crop, 0.0)))
 		if task == "": continue
+		if task == "sembrar" and float(f.work) <= 0.0 and float(seeds.get(crop, 0.0)) - float(committed.get(crop, 0.0)) < Farming.seed_need(f, crop) - 0.001: continue
 		var left := int(round((1.0 - float(f.work)) * Farming.cell_count(f))) - taken(int(f.id), task)
 		if left <= 0: continue
 		var key := Vector2(float(f.get("prioridad", 0)), -from.distance_to(f.pos))
@@ -88,6 +98,19 @@ func reserve(id: int, task: String, cells: int, who: int) -> void:
 
 func release(who: int) -> void:
 	_strips.erase(who)
+
+## Un campo al que no se llega queda de lado un rato (como las obras); true la primera vez (para avisar una).
+func mark_unreachable(id: int, until: float) -> bool:
+	var first: bool = not _blocked.has(id)
+	_blocked[id] = until
+	return first
+
+func blocked(id: int, now: float) -> bool:
+	if not _blocked.has(id): return false
+	if now >= float(_blocked[id]):
+		_blocked.erase(id)
+		return false
+	return true
 
 ## Dónde se para un labrador para trabajar su franja: un punto adentro del campo, en la franja que
 ## sigue a lo ya hecho (así se ve avanzar de un borde al otro).
@@ -119,6 +142,61 @@ func tick(days: float, day: int, season: int, frost: float, drought: float, wate
 		Farming.grow(f, days, season, frost, drought, float(water_of.call(f)), now)
 		if String(f.stage) != before: changed.emit(int(f.id))
 
+# ── Dónde se puede trazar un campo (para la herramienta de trazar, parte 3) ──
+
+## Las cuatro esquinas de un rectángulo de `w` × `h` celdas centrado en `c` y girado `yaw`.
+static func corners(c: Vector3, yaw: float, w: int, h: int) -> Array:
+	var b := Basis(Vector3.UP, yaw)
+	var hx := w * PeopleBalance.CELL_M * 0.5
+	var hz := h * PeopleBalance.CELL_M * 0.5
+	return [c + b * Vector3(-hx, 0, -hz), c + b * Vector3(hx, 0, -hz), c + b * Vector3(hx, 0, hz), c + b * Vector3(-hx, 0, hz)]
+
+## ¿Se pisan dos rectángulos girados? (ejes separadores, en el plano: puro)
+static func overlap(a: Array, b: Array) -> bool:
+	for poly in [a, b]:
+		for i in 4:
+			var p0: Vector3 = poly[i]
+			var p1: Vector3 = poly[(i + 1) % 4]
+			var n := Vector2(-(p1.z - p0.z), p1.x - p0.x)
+			var amin := INF
+			var amax := -INF
+			for q in a:
+				var d := n.dot(Vector2(q.x, q.z))
+				amin = minf(amin, d)
+				amax = maxf(amax, d)
+			var bmin := INF
+			var bmax := -INF
+			for q in b:
+				var d := n.dot(Vector2(q.x, q.z))
+				bmin = minf(bmin, d)
+				bmax = maxf(bmax, d)
+			if amax <= bmin or bmax <= amin: return false
+	return true
+
+## ¿Se puede trazar un campo ahí? "" si se puede; si no, por qué, dicho para el jugador. `ground(p)`
+## → "" si el suelo de ese punto sirve o el motivo ("hay agua", "mucha pendiente"); `blockers` →
+## [[centro, radio, qué]] de lo que no puede quedar adentro (obras, árboles, rocas, el campamento).
+func check(c: Vector3, yaw: float, w: int, h: int, ground: Callable, blockers: Array) -> String:
+	if w < PeopleBalance.FIELD_MIN or h < PeopleBalance.FIELD_MIN: return "muy chico: por lo menos %d × %d celdas" % [PeopleBalance.FIELD_MIN, PeopleBalance.FIELD_MIN]
+	if w > PeopleBalance.FIELD_MAX or h > PeopleBalance.FIELD_MAX: return "muy grande: no llegarían a cosecharlo a tiempo"
+	var mine := corners(c, yaw, w, h)
+	for f in fields:
+		if overlap(mine, corners(f.pos, float(f.yaw), int(f.w), int(f.h))): return "pisa otro campo"
+	var b := Basis(Vector3.UP, yaw)
+	var cm := PeopleBalance.CELL_M
+	for i in w + 1:   # el suelo, en las esquinas de cada celda
+		for j in h + 1:
+			var p := c + b * Vector3((i - w * 0.5) * cm, 0.0, (j - h * 0.5) * cm)
+			var why := String(ground.call(p))
+			if why != "": return why
+	var inv := b.inverse()
+	for blk in blockers:   # lo que quedaría adentro (su círculo contra el rectángulo, en el campo)
+		var local: Vector3 = inv * (Vector3(blk[0]) - c)
+		var dx := maxf(absf(local.x) - w * cm * 0.5, 0.0)
+		var dz := maxf(absf(local.z) - h * cm * 0.5, 0.0)
+		if Vector2(dx, dz).length() < float(blk[1]): return "pisa " + String(blk[2])
+	return ""
+
 func save_state() -> Dictionary:
 	return {"siguiente": next_id, "estacion": _season, "suelo": soil.save_state(), "campos": fields.map(func(f): return {
 		"id": f.id, "pos": [f.pos.x, f.pos.y, f.pos.z], "giro": f.yaw, "w": f.w, "h": f.h, "plan": (f.plan as Array).duplicate(),
@@ -129,6 +207,7 @@ func save_state() -> Dictionary:
 func load_state(d: Dictionary) -> void:
 	fields.clear()
 	_strips.clear()
+	_blocked.clear()
 	next_id = SaveGame.whole(d, "siguiente", 1)
 	_season = SaveGame.whole(d, "estacion", -1)
 	soil.load_state(d.get("suelo", {}))

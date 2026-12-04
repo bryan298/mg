@@ -119,7 +119,7 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 				return ANIM_REEL if step_t > SaveGame.num(st, "s") - REEL_S else ANIM_FISH
 			return ANIM_TAKE if st.get("anim") == ANIM_TAKE else ANIM_CHOP
 		"dejar", "entregar", "guardar", "guardar_sal": return ANIM_TAKE
-		"construir", "partir", "salar": return ANIM_CHOP   # salar (11e): el golpe de trabajo que se repite, con las manos vacías (el revisor: con agarrar se quedaba agachado quieto)
+		"construir", "partir", "salar", "campo", "trillar": return ANIM_CHOP   # la siembra: arar, sembrar, cosechar y trillar, con el golpe de trabajo (hasta su arte)   # salar (11e): el golpe de trabajo que se repite, con las manos vacías (el revisor: con agarrar se quedaba agachado quieto)
 		"rastrillar": return ANIM_RAKE
 	return ANIM_IDLE
 

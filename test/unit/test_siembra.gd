@@ -208,3 +208,19 @@ func test_tres_anos() -> void:
 	var rot: Array = run.call(["nabo", "habas", "barbecho"], FieldSoil.new())
 	assert_eq(rot.size(), 2, "dos cosechas y un año de barbecho")
 	assert_true(int(rot[1]) > 0)
+
+## El aviso del día antes del invierno (decisión 6).
+func test_el_aviso_antes_del_invierno() -> void:
+	var a := _field()
+	a.stage = "maduro"
+	a.crop = "habas"
+	var b := _field()
+	b.stage = "creciendo"
+	b.crop = "nabo"
+	var w := _field()
+	w.stage = "creciendo"
+	w.crop = "trigo"
+	var last_autumn := 3 * GameClock.DAYS_PER_SEASON
+	assert_eq(Farming.winter_warning([a, b, w], last_autumn), "Mañana entra el invierno: habas y nabos sin cosechar se van a helar.", "el trigo pasa el invierno: no se nombra")
+	assert_eq(Farming.winter_warning([a], last_autumn - 1), "", "solo el día antes")
+	assert_eq(Farming.winter_warning([w], last_autumn), "", "si solo hay trigo, nada")

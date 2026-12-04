@@ -95,6 +95,8 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var job_salt := -1   # el saladero (11e): la pila de donde traer una bolsa de sal
 	var job_fish := -1   # el saladero (11e): la pila de donde traer pescado fresco para salar
 	var salt_left := 0   # el saladero (11e): para cuántos pescados alcanza la sal guardada
+	var farm_job := {}   # la granja (la siembra): {campo, tarea, celdas} de un campo de su área
+	var thresh_pile := -1   # la granja: la pila de gavillas para trillar
 	var idle_why := "no queda nada en su zona"   # por qué espera en su puesto (lo dice el plan)
 	var ctx_sites: Sites = ctx.get("sites")
 	if laborer and not job_site.is_empty() and stocks:
@@ -109,6 +111,15 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			idle_why = why
 			if why == "": job_rake = int(job_site.id)
 			scores["oficio" if job_rake >= 0 else "puesto"] = JOB_SCORE if job_rake >= 0 else JOB_IDLE_SCORE
+		elif info.get("granja", false):   # la granja (la siembra): los campos de su área; si no hay, trillar
+			var fields: Fields = ctx.get("fields")
+			var season := GameClock.season_of(day)
+			if fields: farm_job = fields.next_job(job_site, from, season, stocks.seeds, now)
+			if farm_job.is_empty():
+				thresh_pile = stocks.pile_of("gavilla", job_site.pos)
+				if thresh_pile >= 0 and ctx_sites and ctx_sites.blocked(int(job_site.id), now): thresh_pile = -1
+			idle_why = "" if not farm_job.is_empty() or thresh_pile >= 0 else farm_wait(fields, job_site, season, stocks)
+			scores["oficio" if idle_why == "" else "puesto"] = JOB_SCORE if idle_why == "" else JOB_IDLE_SCORE
 		elif info.has("sala"):   # el saladero (11e): sala el pescado fresco con la sal que guarda adentro
 			salt_left = Sites.salt_for_fish(job_site)
 			var fish_pile := stocks.pile_of(String(info.sala.de), job_site.pos)
@@ -220,6 +231,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var reserve_drink := -1
 	var reserve_water_home: Array = []
 	var reserve_granary: Array = []
+	var reserve_field: Array = []
 	match best:
 		"oficio" when job_rake >= 0:   # la salina (11d): al borde de un estanque, rastrilla un saco y a su pila
 			reserve_rake = job_rake
@@ -237,6 +249,32 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				Plan.rake(job_rake, Sites.rake_look(job_site, col), "rastrilla sal"),
 				Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "lleva la sal a su pila"),
 				Plan.drop(pile.centro, "deja un saco de sal en la pila")]
+		"oficio" when not farm_job.is_empty():   # la granja: a su franja del campo; si es cosechar, lo lleva a la granja
+			var fields: Fields = ctx.get("fields")
+			var f: Dictionary = fields.get_field(int(farm_job.campo))
+			var spot := fields.strip_spot(f, fields.taken(int(farm_job.campo), String(farm_job.tarea)))
+			var task := String(farm_job.tarea)
+			var crop := String(f.crop) if task == "cosechar" else Farming.planned(f)
+			var name := String(PeopleBalance.CROPS[crop].nombre)
+			var what: String = {"arar": "ara el campo para " + name, "sembrar": "siembra " + name, "cosechar": "cosecha " + name}[task]
+			reserve_field = [int(farm_job.campo), task, int(farm_job.celdas)]
+			plan = [Plan.go_to(free_spot(around(spot, 0.8, from, 6), taken), "va al campo"),
+				Plan.farm(int(farm_job.campo), task, int(farm_job.celdas), spot + Vector3(0, 0, 1), what)]
+			if task == "cosechar":   # lo cosechado va a la pila de la granja (el trigo, en gavillas)
+				var da := String(PeopleBalance.CROPS[crop].da)
+				var to := stocks.drop_pile(da, job_site.pos)
+				if to >= 0:
+					var pile: Dictionary = stocks.piles[to]
+					plan.append(Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "lleva " + String(Stocks.catalog(da).get("nombre", da)) + " a la granja"))
+					plan.append(Plan.drop(pile.centro, "deja la cosecha en la granja"))
+		"oficio" when thresh_pile >= 0:   # la granja: una gavilla de la pila, a la era, a trillarla
+			reserve = thresh_pile
+			var pile: Dictionary = stocks.piles[thresh_pile]
+			var era := Sites.floor_of(job_site)
+			plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar una gavilla para trillar"),
+				Plan.take(thresh_pile, pile.centro, "agarra una gavilla"),
+				Plan.go_to(free_spot(around(era, 0.9, from, 6), taken), "lleva la gavilla a la era"),
+				Plan.thresh(int(job_site.id), era, "trilla el trigo")]
 		"oficio" when job_salt >= 0:   # el saladero (11e): una bolsa de sal de la pila más cerca, a guardarla adentro
 			reserve = job_salt
 			var pile: Dictionary = stocks.piles[job_salt]
@@ -402,7 +440,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			plan = [Plan.go_to(free_spot(_spots_around(sites, site_build, from, p.rng), taken), "va a construir"),
 				Plan.build(site_build, Sites.BUILD_CHUNK, site.pos, "construye " + Sites.named(site.tipo))]
 	return {"plan": plan, "why": ranked(scores), "reserve": reserve, "reserve_node": reserve_node, "reserve_haul": reserve_haul, "reserve_build": reserve_build, "reserve_job": reserve_job, "reserve_firewood": reserve_firewood, "reserve_rake": reserve_rake, "reserve_pantry": reserve_pantry, "reserve_food": reserve_food,
-		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home, "reserve_granary": reserve_granary}
+		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home, "reserve_granary": reserve_granary, "reserve_field": reserve_field}
 
 ## Lugares al borde de una obra, del lado de `from` y un poco corridos (así dos que llegan
 ## juntos no quedan uno encima del otro: free_spot elige el libre).
@@ -416,6 +454,19 @@ static func _spots_around(sites: Sites, id: int, from: Vector3, rng: RandomNumbe
 ## alcanzan: `now`, horas de juego). Sin esto partía todo lo que entraba y las obras se quedaban
 ## sin troncos (lo encontró el revisor). Pero con frío (`air_c` bajo HOME_COLD_C) y una casa con
 ## gente y poca leña, la leña va antes que las obras: si no, en invierno las casas se vaciaban.
+## Por qué espera la granja (la siembra): sin campos en su área, la estación que no es, o sin semilla.
+static func farm_wait(fields: Fields, farm: Dictionary, season: int, stocks: Stocks) -> String:
+	if fields == null: return "no hay campos en su área"
+	var reach := float(Sites.BUILDINGS[farm.tipo].get("area", 40.0))
+	var mine := fields.fields.filter(func(f): return Vector2(f.pos.x - farm.pos.x, f.pos.z - farm.pos.z).length() <= reach)
+	if mine.is_empty(): return "no hay campos en su área: trazá uno cerca"
+	for f in mine:
+		var crop := Farming.planned(f)
+		if crop != "barbecho" and not f.get("rest", false) and String(f.stage) == "arado" and Farming.can_sow(crop, season) and stocks.seed_of(crop) < Farming.seed_need(f, crop) * (1.0 - float(f.work)) - 0.001:
+			return "falta semilla de " + String(PeopleBalance.CROPS[crop].nombre)
+	if season == 3: return "es invierno: la tierra está helada"
+	return "los campos esperan su estación"
+
 ## Por qué espera el saladero (puro, 11e): "" si puede trabajar. Sin pescado fresco no hay qué salar;
 ## sin sal guardada ni en las pilas, no hay con qué.
 static func salt_wait(has_fish: bool, salt_left: int, has_salt_pile: bool) -> String:

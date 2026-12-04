@@ -43,6 +43,7 @@ var water: Array = []
 var tents: Array = []
 var harvest: Harvest = null        ## lo que marcó el jugador para cosechar (paso 9.1)
 var sites: Sites = null            ## las obras que puso el jugador (paso 9.2)
+var fields: Fields = null          ## los campos de cultivo (la siembra, docs/SIEMBRA.md)
 var weather_state = null           ## el clima de verdad (WeatherState), para el frío (paso 8.2)
 var air_c: float = 15.0            ## la temperatura del aire ahora (Climate.air), para la barra de arriba
 var _weather := {}
@@ -106,6 +107,13 @@ func step(delta: float) -> void:
 		var rot_h := delta / GameClock.seconds_per_hour(Clock.hour)
 		stocks.rot(rot_h, air_c, float(weather_state.wetness) if weather_state else 0.0)
 		if sites: sites.rot_pantries(rot_h, air_c, stocks.spoil_elsewhere)
+	if fields:   # los campos (la siembra): crecen, la helada y la sequía, el cambio de estación
+		var ter = terrain
+		var ws = weather_state
+		fields.tick(delta / GameClock.seconds_per_hour(Clock.hour) / 24.0, Clock.day, GameClock.season_of(Clock.day),
+			float(ws.frost) if ws else 0.0, float(ws.drought) if ws else 0.0,
+			func(f: Dictionary) -> float: return float(ter.soil_at(f.pos.x, f.pos.z).get("groundwater", 0.0)) if ter else 0.0,
+			soil_ceiling, now_hours() / 24.0)
 	_jobs_t += delta
 	if sites and (jobs_dirty or _jobs_t >= JOBS_EVERY):   # los puestos (paso 9.3): los cupos y quién va
 		jobs_dirty = false
@@ -299,6 +307,56 @@ func _run(p: Person, t: float) -> float:
 			p.carry = ""
 			p.carry_n = 0
 			stats["split"] = stats.get("split", 0) + 1
+			_next(p)
+			return t - need
+		"campo":   # trabaja su franja: arar, sembrar o cosechar (la siembra; lo cosechado queda en la mano)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var f: Dictionary = fields.get_field(SaveGame.whole(st, "campo", -1)) if fields else {}
+			var task := SaveGame.text(st, "tarea")
+			var cells := SaveGame.whole(st, "celdas", 1)
+			if fields: fields.release(p.id)
+			if f.is_empty() or Farming.next_task(f, GameClock.season_of(Clock.day), stocks.seed_of(Farming.planned(f)) if stocks else 0.0) != task:
+				_fail(p)   # el campo ya no pide eso (lo terminó otro, cambió la estación, se acabó la semilla)
+				return t - need
+			if task == "sembrar" and stocks:
+				stocks.take_seed(Farming.planned(f), Farming.seed_need(f, Farming.planned(f)) * float(cells) / float(Farming.cell_count(f)))
+			if task == "cosechar":
+				var soil: float = float(fields.soil_of(f, soil_ceiling).valor)
+				var h := Farming.harvest_cells(f, cells, soil, now_hours() / 24.0)
+				var keep: int = mini(int(h.semilla), int(h.n))
+				if stocks: stocks.add_seed(String(h.cultivo), float(keep))
+				if int(h.n) - keep > 0:
+					p.carry = String(h.da)
+					p.carry_n = int(h.n) - keep
+					if stocks: stocks.harvested(p.carry, p.carry_n)
+				if h.terminado: fields.soil_add(f, float(h.suelo), soil_ceiling)
+				stats["harvested_field"] = stats.get("harvested_field", 0) + int(h.n)
+			else:
+				Farming.work_on(f, task, cells)
+			fields.changed.emit(int(f.id))
+			stats["field_" + task] = stats.get("field_" + task, 0) + cells
+			_next(p)
+			return t - need
+		"trillar":   # trilla en la era la gavilla que trae: queda grano en la pila de la granja (la siembra)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var site_id := SaveGame.whole(st, "obra", -1)
+			if p.carry != "gavilla" or sites == null or sites.get_site(site_id).is_empty():
+				_fail(p)
+				return t - need
+			var own := -1
+			for i in stocks.piles.size():
+				if int(stocks.piles[i].get("obra", -1)) == site_id and stocks.piles[i].tipo == "grano": own = i
+			stocks.converted("gavilla", p.carry_n, "grano", PeopleBalance.THRESH_GIVES * p.carry_n)
+			stocks.deposit_at(own, "grano", PeopleBalance.THRESH_GIVES * p.carry_n)
+			stats["threshed"] = stats.get("threshed", 0) + p.carry_n
+			p.carry = ""
+			p.carry_n = 0
 			_next(p)
 			return t - need
 		"guardar_sal":   # deja la bolsa de sal adentro del saladero (11e)
@@ -497,7 +555,7 @@ func _decide(p: Person) -> void:
 	_drop(p)
 	# El agua: el pozo viejo, los lagos y los pozos que puso el jugador (10c)
 	var d := Decider.choose(p, {"hour": Clock.hour, "camp": camp, "from": p.position, "taken": _taken_near(p),
-		"stocks": stocks, "water": water + sites.water_points() if sites else water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites,
+		"stocks": stocks, "water": water + sites.water_points() if sites else water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites, "fields": fields,
 		"day": Clock.day, "now": now_hours(), "job": job_site(p), "home": _home_of(p), "air": air_c, "weather": _weather})
 	_serial[p.id] = _serial.get(p.id, 0) + 1
 	p.plan = d.plan
@@ -515,6 +573,7 @@ func _decide(p: Person) -> void:
 	if sites and not d.get("reserve_water", []).is_empty(): sites.expect_water(d.reserve_water[0], d.reserve_water[1], p.id)
 	if sites and not d.get("reserve_food", []).is_empty(): sites.expect_food(d.reserve_food[0], d.reserve_food[1], p.id, String(d.reserve_food[2]) if d.reserve_food.size() > 2 else "")
 	if sites and not d.get("reserve_granary", []).is_empty(): sites.expect_granary(d.reserve_granary[0], d.reserve_granary[1], d.reserve_granary[2], p.id)
+	if fields and not d.get("reserve_field", []).is_empty(): fields.reserve(d.reserve_field[0], d.reserve_field[1], d.reserve_field[2], p.id)
 	stats.decisions += 1
 
 ## Dónde duerme: la puerta de su casa (una choza terminada, paso 9.2) o, si no tiene, la entrada
@@ -553,7 +612,7 @@ func felt_of(p: Person) -> float:
 		if not home.is_empty() and tent != Vector3.INF and p.position.distance_to(tent) < p.position.distance_to(Sites.door_of(home)): home = {}
 		shelter = "carpa" if home.is_empty() else ("casa" if Sites.firewood_of(home) > 0.0 else "casa_fria")
 	var st := p.current_step()
-	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal"]
+	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal", "campo", "trillar"]
 	var t := Climate.felt(air_c, shelter, _weather, p.traits, active)
 	if st.get("k") == "dormir": t += Climate.BLANKETS_C
 	return t
@@ -569,6 +628,12 @@ func bed_name(p: Person) -> String:
 
 func _home_of(p: Person) -> Dictionary:
 	return Homes.home_of(p, sites)
+
+## El techo de la fertilidad de una celda del mundo (la siembra): el mapa de SoilPlanner ahí.
+func soil_ceiling(c: Vector2i) -> float:
+	if terrain == null: return 1.0
+	var p := FieldSoil.center_of(c)
+	return float(terrain.soil_at(p.x, p.z).get("fertility", 1.0))
 
 ## La hora de juego en horas corridas (día × 24 + hora): para lo que se deja de lado un rato.
 func now_hours() -> float:
@@ -641,6 +706,7 @@ func _drop(p: Person) -> void:
 	p.walking = false
 	if harvest: harvest.release(p.id)
 	if sites: sites.release(p.id)
+	if fields: fields.release(p.id)
 	if stocks:
 		stocks.release(p.id)
 		if p.carry != "":   # interrumpido con algo en la mano (una ración, lo cosechado): vuelve a su pila
@@ -713,7 +779,14 @@ func _unreachable_work(p: Person) -> bool:
 					var where := "a un lugar de pesca" if harvest.nodes[id].tipo == "pesca" else "a algo marcado para cosechar"
 					Events.say("No llegan %s (cerca de %d, %d): queda de lado un rato." % [where, int(harvest.nodes[id].pos.x), int(harvest.nodes[id].pos.z)], "warning")
 				return true
-			"entregar", "construir", "partir", "rastrillar", "salar", "guardar_sal":   # partir: no llegan al tajo de la leñera; rastrillar: a los estanques; salar: a la mesa del saladero
+			"campo":   # un campo del otro lado del agua (la siembra; el revisor: se trabajaba desde la orilla)
+				var id := SaveGame.whole(st, "campo", -1)
+				if fields and fields.mark_unreachable(id, until):
+					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
+					var f := fields.get_field(id)
+					Events.say("No llegan al campo%s: queda de lado un rato." % ("" if f.is_empty() else " (cerca de %d, %d)" % [int(f.pos.x), int(f.pos.z)]), "warning")
+				return true
+			"entregar", "construir", "partir", "rastrillar", "salar", "guardar_sal", "trillar":   # partir: no llegan al tajo de la leñera; rastrillar: a los estanques; salar: a la mesa del saladero
 				var id := SaveGame.whole(st, "obra", -1)
 				if sites and sites.mark_unreachable(id, until):
 					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
@@ -722,6 +795,8 @@ func _unreachable_work(p: Person) -> bool:
 						Events.say("No llegan al tajo %s: está encerrado o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					elif st.get("k") == "rastrillar":
 						Events.say("No llegan a los estanques %s: están encerrados o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
+					elif st.get("k") == "trillar":   # la era de la granja (la siembra)
+						Events.say("No llegan a la era %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					elif st.get("k") in ["salar", "guardar_sal"]:   # el saladero (11e; el revisor: no quedaba de lado nunca)
 						Events.say("No llegan a la mesa %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					else:

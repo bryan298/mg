@@ -226,6 +226,12 @@ const SEED_KEEP: float = 0.15      ## de cada cosecha, la granja aparta esto par
 const THRESH_GIVES: int = 2        ## una gavilla trillada da esto de grano
 const DROUGHT_WATER: float = 0.6   ## con el agua de abajo a 1, la sequía pega esto menos
 const FIELD_ROTATION := ["nabo", "habas", "barbecho"]   ## la plantilla que trae un campo nuevo (se cambia en su panel)
+## Las semillas que salvaron del naufragio (el GDD: la caja de semillas; sin elegirla, lo de un bolsillo)
+const SEEDS_START := {"trigo": 10.0, "nabo": 10.0, "habas": 10.0, "lino": 6.0}
+## Cuánto tarda un labrador por celda (s de juego): arar, sembrar, cosechar; y trillar una gavilla
+const FIELD_S := {"arar": 5.0, "sembrar": 3.0, "cosechar": 4.0}
+const THRESH_S: float = 10.0
+const WINTER_FARMERS: int = 1      ## en invierno el automático deja en la granja solo esto (la trilla); el resto va a otros puestos
 
 ## El saladero (paso 11e, panel 5 de la referencia de la sal): el pescado fresco (dura 2 días) se
 ## sala y queda pescado salado (dura 160). Un pescado fresco da uno salado; una bolsa de sal sala

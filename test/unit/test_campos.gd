@@ -90,3 +90,44 @@ func test_donde_se_trabaja() -> void:
 	var later := fs.strip_spot(f)
 	assert_gt(first.distance_to(later), 1.0, "la franja avanza con el trabajo")
 	assert_lt(Vector2(first.x - 100.0, first.z - 100.0).length(), 4 * PeopleBalance.CELL_M, "adentro del campo")
+
+## Lo del revisor: la semilla de un campo empezado se respeta, y un campo al que no se llega queda de lado.
+func test_lo_del_revisor() -> void:
+	var fs := Fields.new()
+	var a := fs.add(Vector3(10, 0, 0), 0.0, 4, 4)   # 16 celdas: 4 de semilla
+	var b := fs.add(Vector3(10, 0, 30), 0.0, 4, 4)
+	fs.get_field(a).stage = "arado"
+	fs.get_field(b).stage = "arado"
+	var farm := _farm(Vector3.ZERO)
+	var seeds := {"nabo": 5.0}   # alcanza para uno entero
+	var first := fs.next_job(farm, Vector3.ZERO, 0, seeds)
+	assert_eq(String(first.tarea), "sembrar")
+	var started := fs.get_field(int(first.campo))
+	started.work = 0.25
+	seeds.nabo = 5.0 - 1.0
+	var other := int(b) if int(first.campo) == a else int(a)
+	fs.reserve(int(first.campo), "sembrar", 12, 1)   # el resto del empezado, tomado
+	assert_true(fs.next_job(farm, Vector3.ZERO, 0, seeds).is_empty(), "el otro campo no se empieza: la semilla es del que ya se empezó")
+	seeds.nabo = 20.0
+	assert_eq(int(fs.next_job(farm, Vector3.ZERO, 0, seeds).campo), other, "con semilla para los dos, sí")
+	# Un campo al que no se llega
+	assert_true(fs.mark_unreachable(other, 10.0))
+	assert_false(fs.mark_unreachable(other, 10.0), "avisa una vez")
+	assert_true(fs.next_job(farm, Vector3.ZERO, 0, seeds, 5.0).is_empty(), "de lado")
+	assert_false(fs.next_job(farm, Vector3.ZERO, 0, seeds, 11.0).is_empty(), "pasado el rato, vuelve")
+
+## Dónde se puede trazar un campo (para la herramienta de trazar).
+func test_donde_se_traza() -> void:
+	var fs := Fields.new()
+	var ok := func(_p: Vector3) -> String: return ""
+	assert_eq(fs.check(Vector3(50, 0, 50), 0.0, 4, 4, ok, []), "")
+	assert_true(fs.check(Vector3(50, 0, 50), 0.0, 2, 4, ok, []).begins_with("muy chico"))
+	assert_true(fs.check(Vector3(50, 0, 50), 0.0, 4, 11, ok, []).begins_with("muy grande"))
+	var wet := func(p: Vector3) -> String: return "hay agua" if p.x > 55.0 else ""
+	assert_eq(fs.check(Vector3(50, 0, 50), 0.0, 4, 4, wet, []), "hay agua", "una esquina en el agua")
+	assert_eq(fs.check(Vector3(50, 0, 50), 0.0, 4, 4, ok, [[Vector3(52, 0, 52), 1.0, "un árbol: cosechalo primero"]]), "pisa un árbol: cosechalo primero")
+	assert_eq(fs.check(Vector3(50, 0, 50), 0.0, 4, 4, ok, [[Vector3(70, 0, 70), 1.0, "un árbol"]]), "", "lo de afuera no molesta")
+	fs.add(Vector3(50, 0, 50), 0.0, 4, 4)
+	assert_eq(fs.check(Vector3(60, 0, 50), 0.0, 4, 4, ok, []), "pisa otro campo")
+	assert_eq(fs.check(Vector3(67, 0, 50), 0.0, 4, 4, ok, []), "", "pegado al lado, sí (16 m de ancho cada uno)")
+	assert_eq(fs.check(Vector3(66, 0, 50), PI / 4.0, 4, 4, ok, []), "pisa otro campo", "girado, la esquina entra")

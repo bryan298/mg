@@ -29,7 +29,7 @@ extends RefCounted
 ## `que` es lo que se le cuenta al jugador ("pasea", "come queso"). `mx`/`mz`: hacia dónde
 ## mira mientras lo hace (la pila, el pozo).
 
-const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar"]
+const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar"]
 
 static func go_to(p: Vector3, what: String) -> Dictionary:
 	return {"k": "ir", "x": snappedf(p.x, 0.01), "z": snappedf(p.z, 0.01), "que": what}
@@ -49,6 +49,15 @@ static func take(pile: int, look_at: Vector3, what: String, n: int = 1) -> Dicti
 
 static func split(site: int, look_at: Vector3, what: String) -> Dictionary:
 	return {"k": "partir", "obra": site, "s": PeopleBalance.SPLIT_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
+## La siembra (docs/SIEMBRA.md): trabajar una franja de un campo (arar, sembrar o cosechar `cells`
+## celdas), y trillar en la era una gavilla que trae.
+static func farm(field: int, task: String, cells: int, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "campo", "campo": field, "tarea": task, "celdas": cells, "s": snappedf(float(PeopleBalance.FIELD_S.get(task, 4.0)) * cells, 0.01),
+		"mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
+static func thresh(site: int, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "trillar", "obra": site, "s": PeopleBalance.THRESH_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
 ## El saladero (11e): deja la bolsa de sal adentro, y sala en la mesa el pescado fresco que trae.
 static func store_salt(site: int, look_at: Vector3, what: String) -> Dictionary:
@@ -129,6 +138,10 @@ static func sanitize(raw) -> Array:
 			"rastrillar": out.append(rake(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "rastrilla sal")))
 			"guardar_sal": out.append(store_salt(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "guarda la sal")))
 			"salar": out.append(salt_fish(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "sala el pescado")))
+			"campo":
+				var task := SaveGame.text(st, "tarea")
+				if task in PeopleBalance.FIELD_S: out.append(farm(SaveGame.whole(st, "campo", -1), task, clampi(SaveGame.whole(st, "celdas", 1), 1, 100), face, SaveGame.text(st, "que", "trabaja el campo")))
+			"trillar": out.append(thresh(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "trilla")))
 			"despensa":
 				var kind := SaveGame.text(st, "tipo")
 				if PeopleBalance.FOODS.has(kind): out.append(take_home(SaveGame.whole(st, "casa", -1), kind, face, SaveGame.text(st, "que", "agarra comida de la despensa")))

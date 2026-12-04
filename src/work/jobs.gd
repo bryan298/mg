@@ -15,7 +15,7 @@ extends RefCounted
 
 const KEEP_FREE: int = 2
 ## Qué oficios van primero cuando el automático reparte (la comida, como en Farthest Frontier).
-const FIRST := ["recolectora", "pescador"]
+const FIRST := ["recolectora", "pescador", "granja"]
 
 ## Los edificios con puestos y terminados, en el orden en que el automático los llena: primero
 ## la comida, después por antigüedad (el id).
@@ -32,7 +32,7 @@ static func workplaces(sites: Sites) -> Array:
 
 ## Cuántos quiere cada edificio (puro): los fijados, lo que fijó el jugador; los automáticos, lo
 ## que alcance de los `adults` dejando KEEP_FREE libres, en el orden de `workplaces`.
-static func cupos(places: Array, adults: int) -> Dictionary:
+static func cupos(places: Array, adults: int, season: int = -1) -> Dictionary:
 	var out := {}
 	var budget := adults - KEEP_FREE
 	for s in places:
@@ -42,7 +42,9 @@ static func cupos(places: Array, adults: int) -> Dictionary:
 			budget -= c
 	for s in places:
 		if bool(s.get("auto", true)):
-			var c := clampi(budget, 0, int(Sites.BUILDINGS[s.tipo].puestos))
+			var top := int(Sites.BUILDINGS[s.tipo].puestos)
+			if season == 3 and Sites.BUILDINGS[s.tipo].get("granja", false): top = mini(top, PeopleBalance.WINTER_FARMERS)   # en invierno, solo la trilla (decisión 3)
+			var c := clampi(budget, 0, top)
 			out[s.id] = c
 			budget -= c
 	return out
@@ -65,7 +67,7 @@ static func assign(people: Array, sites: Sites, day: float) -> Array:
 		if p.job >= 0 and (not valid.has(p.job) or not can_work(p, day)):
 			changes.append([p.id, p.job, -1])
 			p.job = -1
-	var want := cupos(places, adults.size())
+	var want := cupos(places, adults.size(), GameClock.season_of(int(day)))
 	for s in places:
 		s["cupo"] = int(want[s.id])
 	# Los que sobran en un edificio: se van los más lejos de él

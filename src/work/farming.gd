@@ -116,6 +116,20 @@ static func winter_kill(f: Dictionary) -> String:
 	finish_year(f, lost)
 	return lost
 
+## El aviso del día antes del invierno (puro, decisión 6: nada se pierde sin aviso): qué se va a helar
+## si no se cosecha. `fields` → los campos; `day` → hoy. "" si nada o si mañana no empieza el invierno.
+static func winter_warning(fields: Array, day: int) -> String:
+	if GameClock.season_of(day + 1) != 3 or GameClock.season_of(day) == 3: return ""
+	var crops: PackedStringArray = []
+	for f in fields:
+		var c: Dictionary = PeopleBalance.CROPS.get(String(f.crop), {})
+		if c.is_empty() or c.get("invierno", false) or not String(f.stage) in ["creciendo", "maduro"]: continue
+		var name := String(c.nombre)
+		if not name in crops: crops.append(name)
+	if crops.is_empty(): return ""
+	var what := crops[0] if crops.size() == 1 else ", ".join(crops.slice(0, crops.size() - 1)) + " y " + crops[crops.size() - 1]
+	return "Mañana entra el invierno: %s sin cosechar se van a helar." % what
+
 ## La gracia de lo maduro: entero GRACE_DAYS y después pierde LOSS_PER_DAY por día.
 static func grace(f: Dictionary, now: float) -> float:
 	if String(f.stage) != "maduro" or float(f.ripe_at) < 0.0: return 1.0
