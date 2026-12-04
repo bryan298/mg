@@ -479,10 +479,26 @@ El pescado fresco dura 2 días; el salado, 160. El saladero (tecla U, 4 troncos,
 **Lo que se investigó:** Manor Lords no tiene nacimientos ni edades: llegan familias por la aprobación y las casas libres; cuando muere alguien la familia hace 30 días de luto y los cuerpos sin enterrar bajan la aprobación. Farthest Frontier tiene nacimientos (gente sana, feliz y con casa de sobra) e inmigración (los grupos grandes se aceptan o no), los niños trabajan desde la adolescencia y los ancianos se lastiman y enferman más y mueren de viejos; el cementerio guarda 4 por casilla y sin lugar los cuerpos traen ratas. Banished: una pareja se forma solo si hay una casa vacía, y la familia de un muerto queda triste unos años, menos si hay tumba. **Ninguno tiene personas con historia** (Manor Lords: nombres sin rasgos; Farthest Frontier: un informe anual de números): la Crónica es de Salmar.
 
 **Lo que decidió el usuario:**
-1. **Nacen y llegan por mar:** hijos, y cada tanto un bote con náufragos o pescadores perdidos, que el jugador recibe o no.
+1. **Nacen y llegan por mar:** hijos, y cada tanto una familia en bote. **Simple, sin escándalo** (pedido del usuario al ver la referencia): un aviso dice que va a llegar una familia en barco; el bote llega a la orilla, bajan y caminan hasta la aldea, y listo. Sin aceptar ni rechazar.
 2. **Parejas automáticas al haber casa, como Banished:** dos adultos sin pareja se juntan apenas hay una casa con lugar; con lugar en la casa, comida y ánimo, tienen hijos.
 3. **Edades como Farthest Frontier** (con la decisión B: 1 año de juego son 5 de vida): los niños no trabajan hasta los 16; los ancianos trabajan igual pero se lastiman más, y pueden morir de viejos.
 4. **Cementerio, funeral y luto:** tumbas que se ven; cuando alguien muere, los suyos lo llevan y hay un funeral corto con los cercanos; la familia queda de luto (menos si tiene tumba); sin cementerio el luto dura más y baja el ánimo de toda la aldea. Todo queda en la Crónica.
+
+## 5.15 El orden del 10 y el 11.5: de lo fácil a lo difícil (pedido del usuario, 4 de diciembre)
+
+Con las ocho referencias del usuario (`docs/referencias/fase10/logistica_1..4_*.jpg`, `docs/referencias/fase11/vida_5..8_*.jpg`). El usuario pidió empezar por lo más fácil y partir lo complicado en piezas chicas, trabajadas con calma; **el mercado es extenso e importante y va bien trabajado**. Cada pieza, terminada y verificada en el juego, con su revisor y su commit:
+
+| # | Pieza | Qué | Referencia |
+|---|---|---|---|
+| 1 | **10·1 Metas por edificio** | mínimo y máximo en el pescador, la recolectora, la salina, el saladero y el leñador (paran al llegar al máximo y vuelven bajo el mínimo); el panel ("Parar en / Volver bajo", la barra, automático), el aviso y sus íconos | logística 4, paneles 1, 5 y 6 |
+| 2 | **11.5·1 Las edades a la vista** | bebé en brazos, niño, adolescente, adulto, anciano con bastón, por sexo; Nerea que crece; los ancianos se lastiman más y mueren de viejos | vida 5 |
+| 3 | **11.5·2 Llegan por mar** | el aviso, el bote, bajan y caminan a la aldea | vida 6, paneles 4 |
+| 4 | **10·2 La carretilla** | dos en el depósito y dos en el granero; quien sale con una lleva 4; empujarla, cargada o vacía, y estacionada | logística 2 y 4 (panel 3) |
+| 5 | **11.5·3 Parejas y bebés** | la pareja que se muda, la cuna, la familia en la carta, los avisos | vida 6 y 8 |
+| 6 | **10·3 Los bueyes**, en tres partes | (a) el buey y su corral; (b) arrastrar troncos y piedra con su guía; (c) el panel y el aviso de "sin guía" | logística 1 y 4 (panel 2) |
+| 7 | **11.5·4 La muerte**, en partes (con la investigación del cementerio de Farthest Frontier) | la muerte de vejez y el cuerpo; el cementerio que se traza y se construye; llevarlo y el cortejo; el luto | vida 7 |
+| 8 | **10·4 El mercado**, en partes y con calma | (a) los puestos con su obra y el mercader que los llena desde el depósito; (b) el reparto a las casas de su radio (despensa, leña, agua) y que los vecinos dejen de ir solos; (c) el radio a la vista, el panel y los avisos; (d) medirlo con el año emulado | logística 3 y 4 (panel 4) |
+| 9 | **11.5·5 La Crónica** | el libro, la página de cada uno con su familia | vida 8 |
 
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 
