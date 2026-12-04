@@ -105,7 +105,8 @@ const SOLID_PAD: float = 0.5
 var sites: Array = []
 var next_id: int = 1
 var _incoming := {}                ## id → {kind: n} reservado en camino
-var _haulers := {}                 ## persona → [id, kind]
+var _haulers := {}                 ## persona → [id, kind, n]
+var barrows := Barrows.new()       ## las carretillas del depósito y el granero (10·2): quién tiene cada una
 var _builders := {}                ## id → {persona: true}
 var _building := {}                ## persona → id
 var _blocked := {}                 ## id → hora de juego (día × 24 + hora) hasta la que no se llega
@@ -756,13 +757,18 @@ func next_haul(from: Vector3, available: Dictionary, now: float = 0.0) -> Array:
 				best = [s.id, k]
 	return best
 
-func reserve_haul(id: int, kind: String, who: int) -> bool:
+## Reserva `n` de `kind` en camino a la obra (`n` > 1 con la carretilla, 10·2: lo que falta como mucho).
+func reserve_haul(id: int, kind: String, who: int, n: int = 1) -> bool:
 	release(who)
-	if missing(id, kind) <= 0: return false
+	var k := mini(maxi(n, 1), missing(id, kind))
+	if k <= 0: return false
 	if not _incoming.has(id): _incoming[id] = {}
-	_incoming[id][kind] = int(_incoming[id].get(kind, 0)) + 1
-	_haulers[who] = [id, kind]
+	_incoming[id][kind] = int(_incoming[id].get(kind, 0)) + k
+	_haulers[who] = [id, kind, k]
 	return true
+
+## Cuánto recibió la obra en la última entrega (con la carretilla puede sobrar: vuelve a la pila).
+var last_taken := 0
 
 ## Llega el material a la obra. false si ya no lo necesitaba (se canceló, se completó).
 func deliver(id: int, kind: String, n: int, who: int) -> bool:
@@ -771,8 +777,10 @@ func deliver(id: int, kind: String, n: int, who: int) -> bool:
 	var s := get_site(id)
 	if s.is_empty() or s.estado != "obra": return false
 	var want: int = int(BUILDINGS[s.tipo].pide.get(kind, 0))
-	if int(s.llego.get(kind, 0)) + n > want and not (had.size() == 2 and had[0] == id): return false
-	s.llego[kind] = mini(int(s.llego.get(kind, 0)) + n, want)
+	if int(s.llego.get(kind, 0)) + n > want and not (had.size() >= 2 and had[0] == id): return false
+	last_taken = mini(n, want - int(s.llego.get(kind, 0)))
+	if last_taken <= 0: return false
+	s.llego[kind] = int(s.llego.get(kind, 0)) + last_taken
 	changed.emit(id)
 	return true
 
@@ -841,7 +849,7 @@ func release(who: int) -> void:
 		var h: Array = _haulers[who]
 		_haulers.erase(who)
 		var inc: Dictionary = _incoming.get(h[0], {})
-		inc[h[1]] = maxi(int(inc.get(h[1], 0)) - 1, 0)
+		inc[h[1]] = maxi(int(inc.get(h[1], 0)) - (int(h[2]) if h.size() > 2 else 1), 0)
 	if _building.has(who):
 		var id: int = _building[who]
 		_building.erase(who)
@@ -945,6 +953,7 @@ func load_state(d: Dictionary) -> void:
 	sites.clear()
 	_incoming.clear()
 	_haulers.clear()
+	barrows.clear()
 	_firewood_coming.clear()
 	_firewood_carriers.clear()
 	_rakers.clear()

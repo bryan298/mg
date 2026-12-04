@@ -80,6 +80,7 @@ static func overlay_for(text: String) -> String:
 	return RES_ICON % "limit_stop" if " paró: " in text.to_lower() else ""
 static func icon_for(text: String, kind: String) -> String:
 	var t := text.to_lower()
+	if "carretilla" in t: return RES_ICON % "barrow"   # el depósito o el granero con sus carretillas (10·2)
 	if " bote " in t: return RES_ICON % "boat"   # los que llegan por mar (11.5·2): "Se ve un bote", "Llegó un bote con…"
 	if "murió de viej" in t: return RES_ICON % "cross"   # de viejo: la cruz, tranquila (11.5·1, como Farthest Frontier 1.0)
 	if "murió" in t: return RES_ICON % "warning"

@@ -50,7 +50,7 @@ var _weather := {}
 var frame: int = 0
 const LIMIT_EVERY: float = 0.25    ## cada cuánto se revisan las metas por edificio (el margen tapa la demora)
 var _limit_t := 0.0
-var stats := {"decisions": 0, "paths": 0, "path_us": 0, "unreachable": 0, "wet": 0, "samples": 0, "step_us": 0, "steps": 0, "interrupts": 0, "stale": 0, "hurt": 0, "deaths": 0, "meals": 0, "drinks": 0, "sleeps": 0, "urgent": 0, "harvested": 0, "delivered": 0, "hauled": 0, "built": 0}
+var stats := {"decisions": 0, "paths": 0, "path_us": 0, "unreachable": 0, "wet": 0, "samples": 0, "step_us": 0, "steps": 0, "interrupts": 0, "stale": 0, "hurt": 0, "deaths": 0, "meals": 0, "drinks": 0, "sleeps": 0, "urgent": 0, "harvested": 0, "delivered": 0, "hauled": 0, "built": 0, "barrows": 0}
 var unreachable_log: Array = []    ## los últimos que no llegaron: {id, adonde, quedo} (para avisar)
 var _walks := {}                   ## id → {key, walk}: el camino del paso "ir" de ahora
 var _waiting := {}                 ## id → la clave del paso que pidió el camino que está en la fila
@@ -61,6 +61,7 @@ var _age_day: int = -1             ## el último día que tiró la vejez (aparte
 var _fails := {}                   ## id → destinos seguidos a los que el camino no llegaba
 var jobs_dirty := true             ## algo cambió (una obra terminada, un cupo): repartir los puestos ya
 var _jobs_t := 0.0
+var _barrows_synced := false        ## las carretillas en la mano, anotadas en Sites (10·2): al cargar, o si cambia la gente
 var homes_dirty := true            ## cambiaron los puestos o la gente: revisar quién vive dónde ya (10c)
 var _homes_t := 0.0
 
@@ -73,7 +74,8 @@ func setup(p_people: People, p_terrain: TerrainData, p_map: RID, p_camp: Vector3
 	people.changed.connect(_forget)
 	people.changed.connect(func():
 		_speed_day = -1
-		homes_dirty = true)
+		homes_dirty = true
+		_barrows_synced = false)
 	people.removed.connect(_forget_one)
 	people.removed.connect(func(_id: int): homes_dirty = true)   # quedó una cama libre
 
@@ -84,6 +86,7 @@ func _process(delta: float) -> void:
 func step(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	frame += 1
+	if not _barrows_synced and sites: _sync_barrows()
 	for r in queue.process(PATH_BUDGET_US, query, frame):
 		var p := people.get_person(r[0])
 		var asked: String = _waiting.get(r[0], "")
@@ -506,11 +509,30 @@ func _run(p: Person, t: float) -> float:
 				return 0.0
 			if p.carry != "" and sites and sites.deliver(SaveGame.whole(st, "obra", -1), p.carry, p.carry_n, p.id):
 				stats.hauled += 1
+				var left := p.carry_n - sites.last_taken   # con la carretilla puede sobrar (la obra ya tenía casi todo): vuelve a su pila
+				if left > 0 and stocks: stocks.put_back(p.carry, left, p.position)
 				p.carry = ""
 				p.carry_n = 0
 			else:   # la obra ya no lo necesitaba: vuelve a la pila (en _drop) y decide otra cosa
 				_fail(p)
 				return t - need
+			_next(p)
+			return t - need
+		"carretilla":   # saca o deja la carretilla del depósito o el granero (10·2)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var bs: Dictionary = sites.get_site(SaveGame.whole(st, "obra", -1)) if sites else {}
+			if SaveGame.text(st, "accion") == "tomar":
+				if bs.is_empty() or not sites.barrows.take(bs, p.id):   # no quedaba (se la llevó otro, o se canceló): decide otra cosa
+					_fail(p)
+					return t - need
+				p.barrow = int(bs.id)
+				stats.barrows += 1
+			else:
+				if sites: sites.barrows.give_back(p.id)
+				p.barrow = -1
 			_next(p)
 			return t - need
 		"construir":
@@ -599,9 +621,9 @@ func _decide(p: Person) -> void:
 	p.why = d.why
 	p.step = 0
 	p.step_t = 0.0
-	if d.reserve >= 0 and stocks: stocks.reserve(d.reserve, p.id)
+	if d.reserve >= 0 and stocks: stocks.reserve(d.reserve, p.id, int(d.get("reserve_n", 1)))
 	if d.get("reserve_node", -1) >= 0 and harvest: harvest.reserve(d.reserve_node, p.id, d.get("reserve_job", false))
-	if sites and not d.get("reserve_haul", []).is_empty(): sites.reserve_haul(d.reserve_haul[0], d.reserve_haul[1], p.id)
+	if sites and not d.get("reserve_haul", []).is_empty(): sites.reserve_haul(d.reserve_haul[0], d.reserve_haul[1], p.id, int(d.reserve_haul[2]) if d.reserve_haul.size() > 2 else 1)
 	if sites and d.get("reserve_build", -1) >= 0: sites.reserve_build(d.reserve_build, p.id)
 	if sites and not d.get("reserve_firewood", []).is_empty(): sites.expect_firewood(d.reserve_firewood[0], d.reserve_firewood[1], p.id)
 	if sites and d.get("reserve_rake", -1) >= 0: sites.reserve_rake(d.reserve_rake, p.id)
@@ -611,6 +633,7 @@ func _decide(p: Person) -> void:
 	if sites and not d.get("reserve_food", []).is_empty(): sites.expect_food(d.reserve_food[0], d.reserve_food[1], p.id, String(d.reserve_food[2]) if d.reserve_food.size() > 2 else "")
 	if sites and not d.get("reserve_granary", []).is_empty(): sites.expect_granary(d.reserve_granary[0], d.reserve_granary[1], d.reserve_granary[2], p.id)
 	if fields and not d.get("reserve_field", []).is_empty(): fields.reserve(d.reserve_field[0], d.reserve_field[1], d.reserve_field[2], p.id)
+	if sites and d.get("reserve_barrow", -1) >= 0: sites.barrows.claim(sites.get_site(d.reserve_barrow), p.id)   # al final: las otras reservas sueltan lo suyo
 	stats.decisions += 1
 
 ## Dónde duerme: la puerta de su casa (una choza terminada, paso 9.2) o, si no tiene, la entrada
@@ -765,7 +788,10 @@ func _drop(p: Person) -> void:
 	_walks.erase(p.id)
 	p.walking = false
 	if harvest: harvest.release(p.id)
-	if sites: sites.release(p.id)
+	if sites:
+		sites.release(p.id)
+		sites.barrows.give_back(p.id)   # la carretilla vuelve a su lugar (10·2)
+	p.barrow = -1
 	if fields: fields.release(p.id)
 	if stocks:
 		stocks.release(p.id)
@@ -889,6 +915,16 @@ func _forget_one(id: int) -> void:
 		queue.cancel(id)
 	_serial.erase(id)
 	_lods.erase(id)
+
+## Las carretillas que la gente tiene en la mano (Person.barrow, que se guarda) se anotan en Sites,
+## que no las guarda (10·2): al cargar una partida o si cambia la gente. Una de un edificio que ya no
+## está (o lleno: no debería) se suelta.
+func _sync_barrows() -> void:
+	_barrows_synced = true
+	for p in people.all():
+		if p.barrow < 0 or sites.barrows.holding(p.id) == p.barrow: continue
+		var bs := sites.get_site(p.barrow)
+		if bs.is_empty() or not sites.barrows.take(bs, p.id): p.barrow = -1
 
 func _forget() -> void:
 	_fails.clear()

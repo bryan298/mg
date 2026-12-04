@@ -23,6 +23,7 @@ var needs := {}                    ## paso 8: saciedad, hidratacion, descanso (0
 var meals: Array[String] = []      ## las últimas comidas (tipos de PeopleBalance.FOODS), para la variedad
 var carry: String = ""             ## lo que tiene en la mano: una ración que está por comer, o lo cosechado (FOODS o ITEMS)
 var carry_n: int = 0               ## cuánto lleva (una ración: 1; bayas: las de una mata)
+var barrow: int = -1               ## la carretilla que empuja: el edificio de donde es (10·2; -1: ninguna)
 var job: int = -1                  ## paso 9.4: el edificio de su puesto
 var memories: Array = []           ## paso 11.5: los últimos 10 hechos
 var bonds := {}                    ## paso 11.5: id → valor
@@ -120,7 +121,7 @@ func hidden() -> bool:
 func save_state() -> Dictionary:
 	return {"id": id, "nombre": name, "sexo": sex, "nacio": born, "rol": role, "rasgos": traits.duplicate(),
 		"familia": family, "casa": home, "contextura": [build.x, build.y], "aspecto": look.duplicate(), "pos": [position.x, position.y, position.z],
-		"salud": snappedf(health, 0.01), "necesidades": needs.duplicate(true), "comidas": meals.duplicate(), "lleva": carry, "lleva_n": carry_n, "puesto": job, "recuerdos": memories.duplicate(true), "vinculos": bonds.duplicate(true),
+		"salud": snappedf(health, 0.01), "necesidades": needs.duplicate(true), "comidas": meals.duplicate(), "lleva": carry, "lleva_n": carry_n, "carretilla": barrow, "puesto": job, "recuerdos": memories.duplicate(true), "vinculos": bonds.duplicate(true),
 		"plan": plan.duplicate(true), "paso": step, "paso_t": step_t, "azar": SaveGame.big(rng.state)}
 
 func load_state(d: Dictionary) -> void:
@@ -153,6 +154,7 @@ func load_state(d: Dictionary) -> void:
 	carry_n = clampi(SaveGame.whole(d, "lleva_n", 1), 1, 100)
 	if not PeopleBalance.FOODS.has(carry) and not PeopleBalance.ITEMS.has(carry): carry = ""
 	if carry == "": carry_n = 0
+	barrow = SaveGame.whole(d, "carretilla", -1)
 	job = SaveGame.whole(d, "puesto", -1)
 	memories = d.get("recuerdos", []) if d.get("recuerdos") is Array else []
 	bonds = d.get("vinculos", {}) if d.get("vinculos") is Dictionary else {}

@@ -18,6 +18,7 @@ var _panel: Control = null
 var _name: Label = null
 var _state: Label = null
 var _store: Label = null            ## el granero y el pozo (10c): qué viene o por qué no, a quién le sirve
+var _barrow_row: HBoxContainer = null   ## las carretillas del depósito y el granero (10·2): en uso o estacionadas
 var _granary_rows: VBoxContainer = null   ## el granero (10c, panel 7 de la referencia): una fila por comida, "8 / 10"
 var _granary_n := {}                ## tipo → el Label con "8 / 10"
 ## El ícono de cada comida del granero (10c)
@@ -220,6 +221,7 @@ func _refresh() -> void:
 	_refresh_work(s, info, done)
 	_refresh_home(s, info, done)
 	_refresh_store(s, info, done)
+	_refresh_barrows(s)
 	_ring.position = Vector3(s.pos.x, (terrain.ground_height(s.pos.x, s.pos.z) if terrain else s.pos.y) + 0.06, s.pos.z)
 	var r: float = info.radio + 0.6
 	_ring.scale = Vector3(r, 0.2, r)
@@ -314,6 +316,11 @@ func _build(world: Node3D) -> void:
 	_store.custom_minimum_size = Vector2(290, 0)
 	_store.visible = false
 	box.add_child(_store)
+	_barrow_row = HBoxContainer.new()   # las carretillas (10·2, panel 3 de la referencia de la interfaz)
+	_barrow_row.name = "Carretillas"
+	_barrow_row.add_theme_constant_override("separation", 10)
+	_barrow_row.visible = false
+	box.add_child(_barrow_row)
 	_bar = ProgressBar.new()
 	_bar.show_percentage = false
 	_bar.custom_minimum_size = Vector2(0, 14)
@@ -497,6 +504,40 @@ func _refresh_store(s: Dictionary, info: Dictionary, done: bool) -> void:
 	for k in _granary_n: (_granary_n[k] as Label).text = "%d / %d" % [int(have.get(k, 0)), PeopleBalance.GRANARY_KEEP]
 	_store.text = granary_note(have, coming, fed)
 	_store.add_theme_color_override("font_color", UIStyle.INK_SOFT if fed or coming > 0 else UIStyle.INK_RED)
+
+## Las carretillas del depósito o el granero (10·2): una medalla por cada una, la que está en la
+## mano de alguien cargada ("En uso") y la otra vacía ("Estacionada"). Se rehace solo si cambió.
+func _refresh_barrows(s: Dictionary) -> void:
+	var cap := Barrows.capacity_of(s)
+	_barrow_row.visible = cap > 0
+	if cap <= 0: return
+	var used := sites.barrows.held(int(s.id))
+	var want: Array = []
+	for i in cap: want.append(i < used)
+	if _barrow_row.get_meta("estado", []) == want: return
+	_barrow_row.set_meta("estado", want)
+	for c in _barrow_row.get_children(): c.queue_free()
+	for in_use in want:
+		var f := PanelContainer.new()
+		f.add_theme_stylebox_override("panel", UIStyle.field(4.0))
+		f.tooltip_text = barrow_tip(in_use)
+		_barrow_row.add_child(f)
+		var v := VBoxContainer.new()
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		f.add_child(v)
+		var ic := UIStyle.resource_icon("barrow_full" if in_use else "barrow", 46)
+		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(ic)
+		var l := _label(barrow_words(in_use), 14, UIStyle.INK if in_use else UIStyle.INK_SOFT)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+
+## Lo que dice cada medalla de carretilla (puro).
+static func barrow_words(in_use: bool) -> String:
+	return "En uso" if in_use else "Estacionada"
+
+static func barrow_tip(in_use: bool) -> String:
+	return "Alguien la está usando: lleva lo de cuatro viajes a mano y la trae de vuelta." if in_use else "Lista para el próximo viaje largo: la saca el que tiene que llevar dos cargas o más."
 
 ## Lo que dice el panel de un granero (puro, 10c): lo que guarda, lo que viene y, si nadie le
 ## puede traer nada (está al lado de las pilas o no queda qué traer), por qué.

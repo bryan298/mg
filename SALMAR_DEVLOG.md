@@ -3048,6 +3048,26 @@ Como lo pidió el usuario: simple, sin escándalo, sin aceptar ni rechazar (pane
   - huecos de la sonda.
 - Sonda nueva `sonda_llegadas.gd`, con fotos del bote navegando, la familia bajando junto al bote varado y la caminata. También revisa el aviso por la señal de las 9, una sola llegada por estación, la playa y el guardado con el bote navegando y ya varado. `test_llegadas.gd`; 427 pruebas.
 
+## La carretilla, como Manor Lords (paso 10·2) (4 de diciembre, tarde)
+
+Lo decidió el usuario el 4 de diciembre (`docs/ALDEANOS.md` 5.13). Referencias: `docs/referencias/fase10/logistica_2_carretilla.jpg` y el panel 3 de `logistica_4_interfaz.jpg`.
+- **Cuántas y quién**: el depósito y el granero terminados tienen dos carretillas cada uno. El aviso lo dice: "Se terminó el depósito, con dos carretillas." Quien sale con una lleva lo de cuatro viajes a mano: 4 troncos o piedras a una obra, o lo que falta en el granero (guarda 10 de cada comida: un viaje en vez de dos). Después la devuelve a su lugar.
+- **Cuándo se va a buscar una**: si a mano serían dos viajes o más. La del depósito, si el depósito queda a 40 m o menos de la pila de donde se carga. La del granero, si el que decide está a 40 m o menos de ella. Las del granero están en el granero, que es adonde se lleva: desde el campamento, ir a buscarla y volver costaba más que dos viajes a mano; de vuelta de un viaje, en el granero, sí conviene. Con las dos en uso, o con un solo tronco que falta, se va a mano como siempre. La pila le reserva lo que va a cargar, no una sola.
+- **El plan**: va a buscarla, la saca, carga en la pila, la empuja hasta la obra (o el granero), descarga todo de una vez, vuelve y la deja. Si se corta en el medio (una urgencia, la muerte), la carretilla vuelve sola a su lugar y la carga a su pila. Si la obra ya tenía casi todo, lo que sobra vuelve a la pila. La que está en la mano se guarda con la persona; al cargar se vuelve a anotar.
+- **Se ve**: el modelo es nuevo (`tools/blender/salmar_carretilla.py`): caja, bastidor con manijas, patas, la rueda con aro de hierro que gira al andar y cuatro cargas (troncos, piedras, sacos, leña). Empujándola, los brazos van estirados a las manijas (`BarrowPush`, un modificador del esqueleto como el encorvado). Quieta, mientras se carga o descarga, queda apoyada en sus patas adelante. Las estacionadas van apoyadas contra la cerca del depósito o la pared del granero (`BarrowsView`). De lejos, los que se dibujan con MultiMesh no la llevan.
+- **El panel** del depósito y del granero tiene una medalla por carretilla: cargada y "En uso", o vacía y "Estacionada". Los dos íconos salen del modelo (grupo "logistica" de `salmar_iconos.py`).
+- **El revisor** no encontró nada que pierda o duplique troncos o carretillas. Marcó y se arregló:
+  - las manijas quedaban en la cadera y las manos más adelante: el eje va a 1,5 m de los pies;
+  - el viaje al granero con carretilla no contaba el desvío para la hora de acostarse;
+  - la pila reservaba una sola unidad y el segundo volvía con uno;
+  - los dos que iban a buscar las dos se paraban en el mismo lugar;
+  - textos;
+  - rehacer las mallas de la mano en cada cuadro;
+  - la prueba del granero, que era frágil;
+  - faltaban pruebas en el bucle: seis troncos en dos viajes sin perder uno, morir empujándola, volver a anotarla al cargar;
+  - faltaba la línea en `sonda_guardado`. Se sumó también la de lo que viene por mar, que faltaba desde la pieza 3.
+- Sonda nueva `sonda_carretilla.gd`: el aviso, las dos estacionadas, el panel, la carga de cuatro troncos y los brazos, que los seis troncos de una choza llegan en dos viajes y no en seis sin perder ninguno, el guardado y la devolución. `test_carretilla.gd`. La prueba del granero ahora espera la carretilla solo de vuelta en el granero.
+
 ## Lo que sigue
 
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.

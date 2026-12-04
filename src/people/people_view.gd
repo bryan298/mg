@@ -829,9 +829,11 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 		tool = farm_tool(cur)
 	if cur.get("k") == "salar": _show_carry(body, "", 0)   # el pescado ya está en la mesa (11e): sala con las manos
 	elif cur.get("k") == "campo" and String(cur.get("tarea", "")) == "sembrar": _show_carry(body, "semillas", 1)   # la bolsa de semillas al hombro
+	elif p.barrow >= 0: _show_carry(body, "", 0)   # con la carretilla (10·2), lo que lleva va en la caja
 	else: _show_carry(body, p.carry, p.carry_n, "" if tool in ["caña", "rastrillo"] else tool)   # la caña y el rastrillo no van en la mano: se apuntan en el mundo
 	_show_line(body, cur if tool == "caña" else {})
 	_show_rake(body, cur if tool == "rastrillo" else {})
+	_show_barrow(body, p, xf)   # la carretilla (10·2)
 	var ap: AnimationPlayer = body.anim
 	if ap.current_animation != st.anim:
 		ap.play(st.anim, 0.2)
@@ -953,3 +955,41 @@ func _make_far(key: String) -> MultiMeshInstance3D:
 	add_child(mmi)
 	_mm[key] = mmi
 	return mmi
+
+# ── La carretilla (paso 10·2) ───────────────────────────────────────────────
+
+## Quien tiene una carretilla: caminando la empuja (los brazos a las manijas: BarrowPush), y quieto
+## (cargando, descargando, sacándola o dejándola) la apoya en sus patas adelante y usa las manos.
+## Lo que lleva va en la caja, no en la mano (_place_near). La carretilla es hija del cuerpo: el pool
+## la esconde con él.
+func _show_barrow(body: Dictionary, p: Person, xf: Transform3D) -> void:
+	var has := p.barrow >= 0
+	var n: Node3D = body.get("barrow")
+	if not has and n == null: return
+	var push: BarrowPush = body.get("push")
+	if n == null:
+		n = BarrowLook.make(body.node)
+		body["barrow"] = n
+		var sks: Array = (body.node as Node).find_children("*", "Skeleton3D", true, false)
+		if not sks.is_empty():
+			push = BarrowPush.new()
+			(sks[0] as Skeleton3D).add_child(push)
+			body["push"] = push
+		body["barrow_prev"] = xf.origin
+		body["barrow_spin"] = 0.0
+	n.visible = has
+	if push: push.active = has and p.walking
+	if not has: return
+	BarrowLook.show_load(n, p.carry)   # lo que lleva va en la caja (_place_near no lo pone en la mano)
+	var fwd := xf.basis.z
+	var feet := xf.origin
+	var ahead := feet + Vector3(fwd.x, 0.0, fwd.z).normalized() * BarrowLook.PUSH_AHEAD
+	var gy := terrain.ground_height(ahead.x, ahead.z) if terrain else feet.y
+	var world := BarrowLook.pushed(feet, fwd, gy)
+	if not p.walking: world = BarrowLook.resting(feet, fwd, gy)
+	var moved := Vector2(feet.x - body.barrow_prev.x, feet.z - body.barrow_prev.z).length()
+	body.barrow_prev = feet
+	if p.walking and moved < 2.0: body.barrow_spin = float(body.barrow_spin) + moved / BarrowLook.WHEEL_R
+	BarrowLook.spin(n, body.barrow_spin)
+	n.transform = xf.affine_inverse() * world   # hija del cuerpo, que ya lleva la escala y el giro de la persona
+

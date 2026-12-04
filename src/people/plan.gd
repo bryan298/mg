@@ -26,10 +26,14 @@ extends RefCounted
 ##   {"k": "dejar", "s", "mx", "mz", "que"}        dejar lo que trae en su pila (9.1)
 ##   {"k": "entregar", "obra", "s", "mx", "mz", "que"}  dejar el material en una obra (9.2)
 ##   {"k": "construir", "obra", "s", "mx", "mz", "que"} trabajar en una obra (9.2)
+##   {"k": "carretilla", "obra", "accion", "s", "mx", "mz", "que"} sacar ("tomar") o dejar
+##                                                 ("dejar") la carretilla del depósito o el granero (10·2)
+## "ir" puede llevar "llegada": la caminata de los que llegan por mar, que no se corta (11.5·2).
 ## `que` es lo que se le cuenta al jugador ("pasea", "come queso"). `mx`/`mz`: hacia dónde
 ## mira mientras lo hace (la pila, el pozo).
 
-const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar"]
+const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla"]
+const BARROW_S: float = 1.2   ## sacar o dejar la carretilla en su lugar (s de juego)
 
 static func go_to(p: Vector3, what: String) -> Dictionary:
 	return {"k": "ir", "x": snappedf(p.x, 0.01), "z": snappedf(p.z, 0.01), "que": what}
@@ -107,6 +111,10 @@ static func drop(look_at: Vector3, what: String) -> Dictionary:
 static func hand_over(site: int, look_at: Vector3, what: String) -> Dictionary:
 	return {"k": "entregar", "obra": site, "s": PeopleBalance.DROP_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
+## Sacar ("tomar") o dejar ("dejar") la carretilla del edificio `site` (10·2).
+static func barrow(site: int, action: String, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "carretilla", "obra": site, "accion": action, "s": BARROW_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
 static func build(site: int, seconds: float, look_at: Vector3, what: String) -> Dictionary:
 	return {"k": "construir", "obra": site, "s": snappedf(seconds, 0.01), "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
@@ -131,9 +139,12 @@ static func sanitize(raw) -> Array:
 		if not st is Dictionary or not SaveGame.text(st, "k") in KINDS: continue
 		var face := Vector3(SaveGame.num(st, "mx"), 0.0, SaveGame.num(st, "mz"))
 		match st.k:
-			"ir": out.append(go_to(Vector3(SaveGame.num(st, "x"), 0.0, SaveGame.num(st, "z")), SaveGame.text(st, "que", "camina")))
+			"ir":
+				var g := go_to(Vector3(SaveGame.num(st, "x"), 0.0, SaveGame.num(st, "z")), SaveGame.text(st, "que", "camina"))
+				if st.get("llegada", false) == true: g["llegada"] = true   # la caminata de los que llegan por mar (11.5·2)
+				out.append(g)
 			"esperar": out.append(wait(SaveGame.num(st, "s"), SaveGame.text(st, "que", "espera"), face if st.has("mx") else Vector3.INF))
-			"tomar": out.append(take(SaveGame.whole(st, "pila", -1), face, SaveGame.text(st, "que", "agarra comida"), clampi(SaveGame.whole(st, "n", 1), 1, 10)))
+			"tomar": out.append(take(SaveGame.whole(st, "pila", -1), face, SaveGame.text(st, "que", "agarra comida"), clampi(SaveGame.whole(st, "n", 1), 1, 40)))   # con la carretilla, hasta 24
 			"partir": out.append(split(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "parte leña")))
 			"rastrillar": out.append(rake(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "rastrilla sal")))
 			"guardar_sal": out.append(store_salt(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "guarda la sal")))
@@ -158,4 +169,7 @@ static func sanitize(raw) -> Array:
 			"dejar": out.append(drop(face, SaveGame.text(st, "que", "deja lo que trae")))
 			"entregar": out.append(hand_over(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "deja material en la obra")))
 			"construir": out.append(build(SaveGame.whole(st, "obra", -1), SaveGame.num(st, "s", Sites.BUILD_CHUNK), face, SaveGame.text(st, "que", "construye")))
+			"carretilla":
+				var action := SaveGame.text(st, "accion")
+				if action in ["tomar", "dejar"]: out.append(barrow(SaveGame.whole(st, "obra", -1), action, face, SaveGame.text(st, "que", "la carretilla")))
 	return out

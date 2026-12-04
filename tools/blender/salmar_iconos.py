@@ -317,12 +317,20 @@ def facing_camera(objs, extra_z=0.0):
     j.rotation_euler = (math.radians(-22), 0, math.radians(-38) + extra_z)
     return j
 
-LOGISTICS = ["limit_stop", "limit_resume"]
+LOGISTICS = ["limit_stop", "limit_resume", "barrow", "barrow_full"]
 LIFE = ["cross", "boat"]   ## la vida (11.5; panel 6 de docs/referencias/fase11/vida_8_cronica.jpg)
 
 def build_logistics(t):
     """Los íconos de la logística (paso 10·1, panel 6 de docs/referencias/fase10/logistica_4_interfaz.jpg)."""
     parts = []
+    if t in ("barrow", "barrow_full"):   # la carretilla del juego (10·2, tools/blender/salmar_carretilla.py): vacía (estacionada) o con troncos (en uso)
+        bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "assets", "props", "carretilla.glb"))
+        for o in list(bpy.context.scene.objects):
+            if o.type == "MESH" and o.name.startswith("Carga_") and not (t == "barrow_full" and o.name == "Carga_madera"):
+                bpy.data.objects.remove(o, do_unlink=True)
+        for o in bpy.context.scene.objects:
+            if o.parent is None: o.rotation_euler.z = math.radians(-60)   # de costado, la rueda a la izquierda
+        return
     if t == "limit_stop":       # parar: el aro rojo tachado (también va encima del producto en el aviso)
         red = mat("Rojo", (0.80, 0.13, 0.10), rough=0.45); dark = mat("Rojo_Osc", (0.45, 0.06, 0.05), rough=0.5)
         bpy.ops.mesh.primitive_torus_add(major_radius=1.0, minor_radius=0.16, major_segments=28, minor_segments=8, location=(0, 0, 0), rotation=(math.radians(90), 0, 0))

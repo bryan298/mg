@@ -26,12 +26,14 @@ var spoiled_items := {}            ## tipo → lo que se pudrió que no es comid
 var seeds := {}                    ## cultivo → semilla (la siembra): las del naufragio y lo que la granja aparta de cada cosecha
 var _rot_news := {}                ## tipo → las que se pudrieron desde el último aviso (se guarda: el aviso de esa noche las cuenta)
 var _held := {}                    ## persona → pila reservada
+var _held_n := {}                  ## persona → cuántas reservó ahí (varias con la carretilla, 10·2; si no, 1)
 var _reserved: Array[int] = []     ## pila → cuántas reservadas
 
 ## Arma las pilas del campamento (CampPlanner.plan(...).pilas), llenas.
 func setup(camp_piles: Array) -> void:
 	piles.clear()
 	_held.clear()
+	_held_n.clear()
 	_reserved.clear()
 	eaten.clear()
 	produced.clear()
@@ -93,18 +95,24 @@ func pile_of(kind: String, from: Vector3) -> int:
 	return best
 
 ## Reserva una ración de `pile` para `who` (suelta la que tuviera). false si no queda libre.
-func reserve(pile: int, who: int) -> bool:
+## Reserva `n` de `pile` para `who` (las que haya libres, hasta `n`; con la carretilla, varias: si no,
+## el segundo que llegaba a una pila corta volvía de un viaje "carga 4" con uno solo, el revisor).
+func reserve(pile: int, who: int, n: int = 1) -> bool:
 	release(who)
-	if free_of(pile) <= 0: return false
+	var k := mini(maxi(n, 1), free_of(pile))
+	if k <= 0: return false
 	_held[who] = pile
-	_reserved[pile] += 1
+	_held_n[who] = k
+	_reserved[pile] += k
 	return true
 
 func release(who: int) -> void:
 	if not _held.has(who): return
 	var pile: int = _held[who]
+	var k: int = int(_held_n.get(who, 1))
 	_held.erase(who)
-	if pile >= 0 and pile < _reserved.size(): _reserved[pile] = maxi(_reserved[pile] - 1, 0)
+	_held_n.erase(who)
+	if pile >= 0 and pile < _reserved.size(): _reserved[pile] = maxi(_reserved[pile] - k, 0)
 
 func reserved_by(who: int) -> int:
 	return _held.get(who, -1)
@@ -122,7 +130,8 @@ func take(pile: int, who: int) -> String:
 	changed.emit(pile)
 	return piles[pile].tipo
 
-## Saca hasta `n` de `pile` (la reservada cuenta como una). Devuelve cuántas sacó (0 si nada).
+## Saca hasta `n` de `pile` (lo reservado se suelta al sacar la primera y entra en las siguientes).
+## Devuelve cuántas sacó (0 si nada).
 func take_n(pile: int, who: int, n: int) -> int:
 	if take(pile, who) == "": return 0
 	var got := 1
@@ -356,6 +365,7 @@ func save_state() -> Dictionary:
 
 func load_state(d: Dictionary) -> void:
 	_held.clear()
+	_held_n.clear()
 	for i in _reserved.size(): _reserved[i] = 0
 	var saved = d.get("pilas", [])
 	if saved is Array:

@@ -112,6 +112,17 @@ func _process(_d: float) -> bool:
 					fish_id = i
 					break
 			hv.rested[fish_id] = 123.5
+			# El 10·2: alguien empuja una carretilla del depósito terminado, a mitad de su plan
+			var plan_gd = load("res://src/people/plan.gd")
+			var pusher = m.people.all()[1]
+			pusher.barrow = done_id
+			pusher.plan = [plan_gd.wait(600.0, "espera con la carretilla"), plan_gd.barrow(done_id, "dejar", sp, "la deja")]
+			pusher.step = 0
+			sv.barrows.take(sv.get_site(done_id), pusher.id)
+			# El 11.5·2: una familia que viene por mar y un bote varado
+			m.arrivals.last_season = 1
+			m.arrivals.pending = {"day": clock.day + 1, "size": 3, "seed": 77}
+			m.arrivals.boats = [{"pos": sp + Vector3(5, 0, 5), "yaw": 0.4}]
 			expected = {"seed": root.get_node("/root/Game").seed, "day": clock.day, "hour": clock.hour, "speed": clock.speed,
 				"forced": s.forced, "snow": s.snow, "wetness": s.wetness, "mist": s.mist,
 				"cam": Vector2(m.camera_rig.position.x, m.camera_rig.position.z), "yaw": m.camera_rig.yaw, "zoom": m.camera_rig.target_zoom,
@@ -121,7 +132,8 @@ func _process(_d: float) -> bool:
 				"marcadas": m.harvest.marked.keys(), "cosechadas": m.harvest.gone.keys(),
 				"obras": m.sites.sites.map(func(s): return [s.id, s.estado, s.llego.duplicate()]),
 				"pilas_obra": m.stocks.piles.filter(func(p): return int(p.get("obra", -1)) >= 0).map(func(p): return [p.tipo, p.obra, p.n]),
-				"lena": [hut_id, 5.5], "despensa": {"queso": 3, "galleta": 2}, "quemado": 2.25, "usado": m.stocks.used.duplicate(), "pesca": [fish_id, 123.5]}
+				"lena": [hut_id, 5.5], "despensa": {"queso": 3, "galleta": 2}, "quemado": 2.25, "usado": m.stocks.used.duplicate(), "pesca": [fish_id, 123.5],
+				"carretilla": [pusher.id, done_id], "viene": m.arrivals.pending.duplicate(), "botes": 1}
 			var r = m.partidas.save_to(SLOT)
 			_check("guarda", r.ok, r.error)
 			_check("en la carpeta de las sondas", FileAccess.file_exists(PROBE_DIR.path_join(SLOT + ".json")))
@@ -178,6 +190,9 @@ func _process(_d: float) -> bool:
 			_check("la choza vuelve con su leña", absf(float(m.sites.get_site(expected.lena[0]).get("lena", -1.0)) - float(expected.lena[1])) < 0.01, str(m.sites.get_site(expected.lena[0]).get("lena", "nada")))
 			_check("y lo quemado y lo partido (la conservación de la leña)", absf(m.sites.burned - expected.quemado) < 0.01 and m.stocks.used == expected.usado, "%.2f · %s" % [m.sites.burned, str(m.stocks.used)])
 			_check("el lugar de pesca vuelve descansando", absf(float(m.harvest.rested.get(expected.pesca[0], -1.0)) - float(expected.pesca[1])) < 0.02, str(m.harvest.rested.get(expected.pesca[0], "nada")))
+			var bp = m.people.get_person(int(expected.carretilla[0]))
+			_check("la carretilla en la mano vuelve con su dueño (10·2)", bp != null and int(bp.barrow) == int(expected.carretilla[1]) and m.sites.barrows.holding(bp.id) == int(expected.carretilla[1]), "%d" % (bp.barrow if bp else -9))
+			_check("lo que viene por mar y el bote varado (11.5·2)", m.arrivals.pending == expected.viene and m.arrivals.boats.size() == expected.botes and m.arrivals.last_season == 1, str(m.arrivals.pending))
 			_check("y el depósito, con sus pilas y lo que tenían", m.stocks.piles.filter(func(p): return int(p.get("obra", -1)) >= 0).map(func(p): return [p.tipo, p.obra, p.n]) == expected.pilas_obra, str(expected.pilas_obra))
 			var met: Dictionary = shot_a.compute_image_metrics(shot_b, true)
 			print("FOTO antes vs después: diferencia media %.2f / 255 (rms %.2f)" % [met.mean, met.root_mean_squared])

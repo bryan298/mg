@@ -11,6 +11,8 @@ extends RefCounted
 
 ## El próximo viaje al granero, o {} si no hay: {granero, origen, destino, tipo, n}.
 ## `from`: desde dónde decide el peón (desempata entre graneros con la misma falta).
+## El viaje dice también lo que falta ("falta") y lo libre en la pila de donde sale ("libres"): con
+## la carretilla (10·2) el Decider lleva más de una vez.
 static func next_haul(stocks: Stocks, sites: Sites, from: Vector3) -> Dictionary:
 	if stocks == null or sites == null: return {}
 	var granaries := ids_of(sites)
@@ -31,7 +33,7 @@ static func next_haul(stocks: Stocks, sites: Sites, from: Vector3) -> Dictionary
 			var key := Vector2(float(missing), -from.distance_to(pile.uso))
 			if key.x > best_key.x or (key.x == best_key.x and key.y > best_key.y):
 				best_key = key
-				best = {"granero": int(s.id), "origen": src, "destino": dest, "tipo": kind, "n": n}
+				best = {"granero": int(s.id), "origen": src, "destino": dest, "tipo": kind, "n": n, "falta": missing, "libres": stocks.free_of(src)}
 	return best
 
 ## De qué pila se trae `kind` a un granero cuya pila está en `to` (-1 si no hay): la más cerca con

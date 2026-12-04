@@ -227,6 +227,8 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var reserve_drink := -1
 	var reserve_water_home: Array = []
 	var reserve_granary: Array = []
+	var reserve_barrow := -1         ## la carretilla que va a buscar: el edificio (10·2)
+	var reserve_n := 1               ## cuántas reserva de la pila `reserve` (con la carretilla, varias)
 	var reserve_field: Array = []
 	match best:
 		"oficio" when job_rake >= 0:   # la salina (11d): al borde de un estanque, rastrilla un saco y a su pila
@@ -352,14 +354,38 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 					Plan.eat("come " + name)]
 		"granero":   # a la pila del campamento, de a GRANARY_CARRY, y al granero (10c)
 			reserve = int(granary.origen)
-			reserve_granary = [int(granary.granero), String(granary.tipo), int(granary.n)]   # los demás ya las cuentan
 			var src: Dictionary = stocks.piles[granary.origen]
 			var dst: Dictionary = stocks.piles[granary.destino]
 			var what: String = String(PeopleBalance.FOODS[granary.tipo].get("varios", PeopleBalance.FOODS[granary.tipo].nombre))
-			plan = [Plan.go_to(free_spot(beside(src.uso, src.centro), taken), "va a buscar " + what + " para el granero"),
-				Plan.take(int(granary.origen), src.centro, "agarra " + what, int(granary.n)),
-				Plan.go_to(free_spot(beside(dst.uso, dst.centro), taken), "lleva " + what + " al granero"),
-				Plan.drop(dst.centro, "deja " + what + " en el granero")]
+			# Con una carretilla libre del granero, lo de cuatro viajes de una vez (10·2), si mueve por lo menos
+			# dos y si el que decide está cerca de ellas (las carretillas están en el granero, que es adonde se
+			# lleva: desde el campamento, ir a buscarla y volver costaba más que dos viajes a mano; de vuelta
+			# de un viaje, en el granero, sí conviene)
+			var gs: Dictionary = sites.get_site(int(granary.granero))
+			var nb: int = mini(mini(Barrows.load_for(PeopleBalance.GRANARY_CARRY), int(granary.get("falta", 0))), int(granary.get("libres", 0)))
+			var park := Barrows.stand_point(gs)
+			# Con la carretilla el mandado pasa antes por ella y vuelve a dejarla: un viaje que no vuelve antes de acostarse no se empieza (el revisor)
+			var long := _errand_m(from, park, src.uso) + _errand_m(src.uso, dst.uso, park)
+			var near_barrows := Vector2(park.x - from.x, park.z - from.z).length() <= Barrows.PICKUP_M
+			if near_barrows and sites.barrows.free_of(gs) > 0 and Barrows.worth(float(nb) / PeopleBalance.GRANARY_CARRY) and not too_late(hour, long, p.speed):
+				park = free_spot(_beside_barrows(park), taken)
+				reserve_barrow = int(gs.id)
+				reserve_n = nb
+				reserve_granary = [int(granary.granero), String(granary.tipo), nb]
+				plan = [Plan.go_to(park, "va a buscar la carretilla del granero"),
+					Plan.barrow(int(gs.id), "tomar", gs.pos, "saca la carretilla"),
+					Plan.go_to(free_spot(beside(src.uso, src.centro), taken), "va con la carretilla a buscar " + what),
+					Plan.take(int(granary.origen), src.centro, "carga %d %s" % [nb, what], nb),
+					Plan.go_to(free_spot(beside(dst.uso, dst.centro), taken), "lleva " + what + " al granero"),
+					Plan.drop(dst.centro, "descarga " + what + " en el granero"),
+					Plan.go_to(park, "devuelve la carretilla"),
+					Plan.barrow(int(gs.id), "dejar", gs.pos, "deja la carretilla en su lugar")]
+			else:
+				reserve_granary = [int(granary.granero), String(granary.tipo), int(granary.n)]   # los demás ya las cuentan
+				plan = [Plan.go_to(free_spot(beside(src.uso, src.centro), taken), "va a buscar " + what + " para el granero"),
+					Plan.take(int(granary.origen), src.centro, "agarra " + what, int(granary.n)),
+					Plan.go_to(free_spot(beside(dst.uso, dst.centro), taken), "lleva " + what + " al granero"),
+					Plan.drop(dst.centro, "deja " + what + " en el granero")]
 		"despensa":   # a la pila, de a FOOD_CARRY raciones de lo que menos tiene la casa, a guardarlas (10a)
 			reserve = pantry_pile
 			reserve_food = [int(home.id), PeopleBalance.FOOD_CARRY, pantry_kind]   # los demás de la casa ya las cuentan (y qué trae)
@@ -422,17 +448,35 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var site: Dictionary = sites.get_site(haul[0])
 			var item: String = Stocks.catalog(kind).get("nombre", kind)
 			var bname: String = Sites.named(site.tipo)
-			plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar " + item + " para " + bname),
-				Plan.take(reserve, pile.centro, "agarra " + item),
-				Plan.go_to(free_spot(_spots_around(sites, haul[0], pile.uso, p.rng), taken), "lleva " + item + " " + Sites.named(site.tipo, "a")),
-				Plan.hand_over(haul[0], site.pos, "deja " + item + " en " + bname)]
+			# Con una carretilla libre de un depósito cerca de la pila, lo de cuatro viajes de una vez (10·2)
+			var loads: int = mini(sites.missing(haul[0], kind), stocks.free_of(reserve))
+			var depot: Dictionary = sites.barrows.near_free(sites, "deposito", pile.uso) if Barrows.worth(float(loads)) else {}
+			if not depot.is_empty():
+				var n: int = mini(Barrows.load_for(1), loads)
+				var park := free_spot(_beside_barrows(Barrows.stand_point(depot)), taken)   # dos que van a buscar las dos no se paran en el mismo lugar
+				reserve_haul = [haul[0], kind, n]
+				reserve_barrow = int(depot.id)
+				reserve_n = n
+				plan = [Plan.go_to(park, "va a buscar la carretilla del depósito"),
+					Plan.barrow(int(depot.id), "tomar", depot.pos, "saca la carretilla"),
+					Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va con la carretilla a buscar " + item + " para " + bname),
+					Plan.take(reserve, pile.centro, "carga %d %s" % [n, item], n),
+					Plan.go_to(free_spot(_spots_around(sites, haul[0], pile.uso, p.rng), taken), "lleva %d %s %s" % [n, item, Sites.named(site.tipo, "a")]),
+					Plan.hand_over(haul[0], site.pos, "descarga " + item + " en " + bname),
+					Plan.go_to(park, "devuelve la carretilla"),
+					Plan.barrow(int(depot.id), "dejar", depot.pos, "deja la carretilla en su lugar")]
+			else:
+				plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar " + item + " para " + bname),
+					Plan.take(reserve, pile.centro, "agarra " + item),
+					Plan.go_to(free_spot(_spots_around(sites, haul[0], pile.uso, p.rng), taken), "lleva " + item + " " + Sites.named(site.tipo, "a")),
+					Plan.hand_over(haul[0], site.pos, "deja " + item + " en " + bname)]
 		"construir":
 			reserve_build = site_build
 			var site: Dictionary = sites.get_site(site_build)
 			plan = [Plan.go_to(free_spot(_spots_around(sites, site_build, from, p.rng), taken), "va a construir"),
 				Plan.build(site_build, Sites.BUILD_CHUNK, site.pos, "construye " + Sites.named(site.tipo))]
 	return {"plan": plan, "why": ranked(scores), "reserve": reserve, "reserve_node": reserve_node, "reserve_haul": reserve_haul, "reserve_build": reserve_build, "reserve_job": reserve_job, "reserve_firewood": reserve_firewood, "reserve_rake": reserve_rake, "reserve_pantry": reserve_pantry, "reserve_food": reserve_food,
-		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home, "reserve_granary": reserve_granary, "reserve_field": reserve_field}
+		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home, "reserve_granary": reserve_granary, "reserve_field": reserve_field, "reserve_barrow": reserve_barrow, "reserve_n": reserve_n}
 
 ## Lugares al borde de una obra, del lado de `from` y un poco corridos (así dos que llegan
 ## juntos no quedan uno encima del otro: free_spot elige el libre).
@@ -539,6 +583,10 @@ static func too_late(hour: float, meters: float, speed: float) -> bool:
 	return hour + h > PeopleBalance.BEDTIME
 
 ## Lo que se camina en un mandado: de donde está hasta donde se busca, y de ahí a la casa.
+## Dónde pararse a buscar o dejar una carretilla (10·2): frente a las dos, o un poco al costado.
+static func _beside_barrows(stand: Vector3) -> Array:
+	return [stand, stand + Vector3(0.8, 0.0, 0.0), stand - Vector3(0.8, 0.0, 0.0), stand + Vector3(0.0, 0.0, 0.8)]
+
 static func _errand_m(from: Vector3, source: Vector3, door: Vector3) -> float:
 	return Vector2(source.x - from.x, source.z - from.z).length() + Vector2(door.x - source.x, door.z - source.z).length()
 

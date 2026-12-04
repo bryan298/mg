@@ -40,6 +40,7 @@ var field_tool: FieldTool = null    ## trazar un campo (C, o desde el panel de l
 var _seed_warned := {}              ## "cultivo|estación" ya avisados por falta de semilla
 var _zone_warned := {}              ## obra → true: ya se avisó que su zona se agotó (se borra al moverla o si vuelve a haber)
 var sites_view: SitesView = null
+var barrows_view: BarrowsView = null  ## las carretillas estacionadas (10·2)
 var build_tool: BuildTool = null
 var site_card: SiteCard = null
 var toolbar: Toolbar = null
@@ -206,6 +207,10 @@ func _ready() -> void:
 	sites_view.terrain = t
 	sites_view.setup(sites)
 	sites.changed.connect(_on_site_changed)
+	barrows_view = BarrowsView.new()   # las carretillas del depósito y el granero, estacionadas (10·2)
+	barrows_view.name = "Carretillas"
+	add_child(barrows_view)
+	barrows_view.setup(sites, t)
 	# Los campos dibujados (la siembra, parte 3): el suelo, las matas y lo que les hace el clima
 	fields_view = FieldsView.new()
 	fields_view.name = "Campos"
@@ -427,7 +432,8 @@ func _on_site_changed(id: int) -> void:
 	if nav and nav.tiles > 0:
 		for ob in Sites.fence_obstacles(s): nav.add_obstacle_entry(ob)
 	if _restoring: return   # lo que ya estaba (sus vecinos vienen en la sección de la gente)
-	Events.say("Se terminó %s." % Sites.named(s.tipo), "info")
+	var nb := Barrows.capacity_of(s)   # el depósito y el granero vienen con sus carretillas (10·2)
+	Events.say("Se terminó %s%s." % [Sites.named(s.tipo), "" if nb <= 0 else (", con una carretilla" if nb == 1 else ", con %s carretillas" % ("dos" if nb == 2 else str(nb)))], "info")
 	# Una casa: se mudan en el acto los de las carpas a los que les sirve, y el que trabaja lejos se
 	# acerca a su trabajo (10c, Homes; el aviso sale de homes_changed)
 	if int(Sites.BUILDINGS[s.tipo].get("camas", 0)) > 0 and people_sim: people_sim.rehouse()

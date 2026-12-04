@@ -140,9 +140,26 @@ func test_el_peon_libre_lleva_comida_al_granero() -> void:
 	var ctx := {"hour": 9.0, "camp": Vector3.ZERO, "from": p.position, "stocks": st, "sites": s, "day": Clock.day, "air": 15.0}
 	var d := Decider.choose(p, ctx)
 	assert_eq(d.why[0][0], "granero")
-	assert_eq(d.plan.map(func(x): return x.k), ["ir", "tomar", "ir", "dejar"])
+	assert_eq(d.plan.map(func(x): return x.k), ["ir", "tomar", "ir", "dejar"], "desde el campamento, a mano: las carretillas están en el granero, lejos")
 	assert_eq(int(d.plan[1].n), PeopleBalance.GRANARY_CARRY)
 	assert_eq(int(d.reserve_granary[0]), g)
+	assert_eq(d.reserve_barrow, -1)
+	# De vuelta en el granero, con la carretilla (10·2): las 10 que faltan en un viaje, en vez de dos a mano
+	var near := ctx.duplicate()
+	near["from"] = Barrows.stand_point(s.get_site(g))
+	d = Decider.choose(p, near)
+	assert_eq(d.plan.map(func(x): return x.k), ["ir", "carretilla", "ir", "tomar", "ir", "dejar", "ir", "carretilla"])
+	assert_eq(int(d.plan[3].n), PeopleBalance.GRANARY_KEEP)
+	assert_eq(int(d.reserve_granary[2]), PeopleBalance.GRANARY_KEEP)
+	assert_eq(d.reserve_barrow, g)
+	assert_eq(int(d.reserve_n), PeopleBalance.GRANARY_KEEP, "reserva las 10 de la pila")
+	# Con las dos en uso, a mano, de a GRANARY_CARRY
+	s.barrows.claim(s.get_site(g), 101)
+	s.barrows.claim(s.get_site(g), 102)
+	d = Decider.choose(p, near)
+	assert_eq(d.plan.map(func(x): return x.k), ["ir", "tomar", "ir", "dejar"])
+	assert_eq(int(d.plan[1].n), PeopleBalance.GRANARY_CARRY)
+	s.barrows.clear()
 	# Con algo marcado para construir, primero lo que pidió el jugador
 	var hut := s.place("choza", Vector3(10, 0, 0))
 	s.get_site(hut).llego = Sites.BUILDINGS.choza.pide.duplicate()
@@ -184,7 +201,7 @@ func test_en_el_bucle_sin_perder_una_racion() -> void:
 		var n := 0
 		for k in ["galleta", "pescado", "queso", "manzanas"]: n += s.granary_coming(g, k)
 		return n
-	assert_lte(coming.call(), PeopleBalance.GRANARY_CARRY, "en camino, a lo sumo su viaje")
+	assert_lte(coming.call(), PeopleBalance.GRANARY_KEEP, "en camino, a lo sumo su viaje (con la carretilla, lo que falta: hasta GRANARY_KEEP)")
 	# Interrumpido (con lo que traiga en la mano), lo en camino se suelta y la comida vuelve a una pila
 	for p in pp.all(): sim.interrupt(p)
 	assert_eq(coming.call(), 0, "interrumpido, ya no viene")
