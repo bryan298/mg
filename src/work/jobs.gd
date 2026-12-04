@@ -49,9 +49,9 @@ static func cupos(places: Array, adults: int, season: int = -1) -> Dictionary:
 			budget -= c
 	return out
 
-## ¿Puede tener un puesto? Los adultos (los chicos no trabajan; los ancianos, solo de peones).
+## ¿Puede tener un puesto? Los adultos y los ancianos (los chicos no trabajan hasta los 16).
 static func can_work(p: Person, day: float) -> bool:
-	return p.stage(day) == "adulto"
+	return p.stage(day) in ["adulto", "anciano"]   # los ancianos conservan su oficio (como Farthest Frontier: el usuario, 4-dic)
 
 ## Reparte los puestos (puro con los datos): saca a los que sobran y a los de un edificio que ya
 ## no está, y llena lo que falta con el adulto libre más cerca. Escribe `p.job` y el cupo de

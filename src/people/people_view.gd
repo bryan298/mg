@@ -89,6 +89,7 @@ var _pool := {}                    ## clave de modelo → cuerpos libres
 var _scenes := {}
 var _travel := {}                  ## clave de modelo → m/s (en unidades del modelo) a los que camina sin patinar
 var _bakes := {}                   ## clave de modelo → BoneBake.bake(...)
+var _model_h := {}                 ## clave de modelo → su alto (para igualar chico y adulto)
 var _mm := {}                      ## clave de modelo → MultiMeshInstance3D
 var _mats := {}                    ## "clave|aspecto" → materiales teñidos de cada superficie
 var _bufs := {}                    ## clave de modelo → los números del MultiMesh (se reusan)
@@ -177,8 +178,8 @@ func _process(delta: float) -> void:
 			st.key = model_key(p, day)
 			st.code = look_code(p.look_now(day))
 			var a := Person.age_scale(p.age(day))
-			st.s = PeopleBalance.MODEL_SCALE * a
 			_scene(st.key)
+			st.s = PeopleBalance.MODEL_SCALE * a * height_fix(st.key)
 			# El paso acompaña la velocidad: el modelo, a su tamaño, camina a `_travel` × escala
 			# (por m/s: la velocidad de cada cuadro la pone p.speed, que baja cansado)
 			st.rate = 1.0 / maxf(_travel[st.key] * st.s * p.build.x, 0.1)
@@ -295,6 +296,9 @@ func _release(id: int) -> void:
 func _new_body(key: String) -> Dictionary:
 	var node: Node3D = _scene(key).instantiate()
 	add_child(node)
+	if key.ends_with("_anciano"):   # el anciano encorvado, sobre cualquier animación (11.5·1)
+		var sks: Array = node.find_children("*", "Skeleton3D", true, false)
+		if not sks.is_empty(): (sks[0] as Skeleton3D).add_child(Stoop.new())
 	var body := {"node": node, "anim": node.find_children("*", "AnimationPlayer", true, false)[0],
 		"mesh": node.find_children("*", "MeshInstance3D", true, false)[0], "key": key, "code": -1, "carry": ""}
 	_add_carry_slots(body)
@@ -856,6 +860,13 @@ func _tint(body: Dictionary, key: String, code: int) -> void:
 	var list: Array = _mats[ck]
 	for i in list.size(): mi.set_surface_override_material(i, list[i])
 
+## Lo que hay que escalar un modelo para que mida lo que el adulto de su sexo (el de chico es un
+## 3,5 % más alto por la cabeza: sin esto, a los 16 se achicaba de golpe; el revisor).
+func height_fix(key: String) -> float:
+	var adult := key.substr(0, 2) + "adulto"
+	if not _model_h.has(key) or not _model_h.has(adult): _scene(adult)
+	return float(_model_h.get(adult, 1.0)) / maxf(float(_model_h.get(key, 1.0)), 0.001)
+
 func _scene(key: String) -> PackedScene:
 	if not _scenes.has(key):
 		var sc: PackedScene = load(MODELS[key])
@@ -863,6 +874,8 @@ func _scene(key: String) -> PackedScene:
 		# lugar (BoneBake.in_place): el avance lo pone la persona, no la animación
 		var probe: Node = sc.instantiate()
 		_travel[key] = 1.0
+		var mis: Array = probe.find_children("*", "MeshInstance3D", true, false)
+		_model_h[key] = (mis[0] as MeshInstance3D).mesh.get_aabb().size.y if not mis.is_empty() else 1.0
 		for ap in probe.find_children("*", "AnimationPlayer", true, false):
 			for a in ANIMS:
 				if not (ap as AnimationPlayer).has_animation(a): continue
@@ -918,7 +931,7 @@ func _draw_far(key: String, list: Array) -> void:
 
 func _make_far(key: String) -> MultiMeshInstance3D:
 	var t0 := Time.get_ticks_msec()
-	var bake := BoneBake.bake(_scene(key), ANIMS, self)
+	var bake := BoneBake.bake(_scene(key), ANIMS, self, Stoop.ANGLE if key.ends_with("_anciano") else 0.0)
 	stats.bake_ms += Time.get_ticks_msec() - t0
 	_bakes[key] = bake
 	var mm := MultiMesh.new()

@@ -3002,6 +3002,36 @@ El usuario eligió hacer nosotros la logística (paso 10) y la vida (11.5), y qu
 - **El revisor** confirmó la histéresis, qué cuenta, la obra y la carga, que con la meta apagada nada cambia, y el panel. Marcó y se arregló: subir el tope de uno parado no lo hacía volver; lo que va en la mano no contaba; el chequeo de cada cuadro; el aviso de un edificio sin gente; las despensas de las casas vacías; la gente que tardaba en volver; los números de la barra que se pisaban, la letra y los botones en el límite; los valores sugeridos de cada edificio al cargar.
 - Sonda nueva `sonda_metas.gd` (con los botones del panel); `test_metas.gd`; 416 pruebas.
 
+**Las sondas, en gráficos bajos** (pedido del usuario el 4 de diciembre, para que las sesiones no calienten la PC): bajo sonda la calidad es "baja" y el tope 30 FPS, salvo con `SALMAR_GRAFICOS=alta`, que usan solo la regresión y el rendimiento.
+
+## Las edades, como Farthest Frontier (paso 11.5·1) (4 de diciembre, tarde)
+
+Lo decidió el usuario el 4 de diciembre (`docs/ALDEANOS.md` 5.14; referencia `docs/referencias/fase11/vida_5_edades.jpg`). Una vida avanza 5 años por año de juego.
+- **Los chicos no trabajan hasta los 16** y van creciendo de a poco: del 42 % del alto al nacer al tamaño de adulto a los 16. El modelo de chico es más alto que el de adulto (la cabeza grande), así que cada modelo se lleva a la altura del adulto de su sexo y a los 16 no hay salto (2,044 → 2,051 m en la sonda).
+- **Los ancianos siguen trabajando**, encorvados y con el bastón. El encorvado es un modificador del esqueleto (`Stoop`) que se suma después de cualquier animación, en la espalda, y el cuello devuelve una parte para que miren adelante. Los de lejos lo llevan horneado. El brazo del bastón conserva su giro en el mundo: si no, el bastón se inclinaba con la espalda.
+- **Se lastiman más**: en lo pesado (talar, picar, construir), un 4 % de las veces pierden 25 de vida (la mitad de chance si son robustos). El aviso "le duele, pero sigue" sale solo si sigue vivo.
+- **Mueren de viejos**: desde los 65, la chance crece un 15 % por año de vida (3 % a los 65, ~12 % a los 75, ~49 % a los 85). Se tira una vez por día. El aviso es tranquilo, con la cruz de madera de las tumbas: "Anselmo murió de viejo, a los 95 años." El ícono de la cruz es el primero del grupo "vida" de `salmar_iconos.py`.
+- **El revisor** confirmó las curvas, las etapas y el horneado. Marcó y se arregló:
+  - el que moría en medio de un paso seguía el plan;
+  - la vida no quedaba en cero al morir;
+  - el aviso de "se lastimó" salía aunque muriera;
+  - la tirada se gastaba con los que no podían morir;
+  - el día de la vejez compartía contador con otro cálculo;
+  - el salto de altura a los 16;
+  - los ancianos quedaban sin puesto;
+  - el robusto no contaba;
+  - se lastimaban construyendo sin haber trabajado;
+  - un chequeo de la sonda;
+  - el bastón inclinado.
+- Sonda nueva `sonda_edades.gd`, con fotos:
+  - una fila de 6 a 70 años;
+  - los ancianos de costado y el bastón de cerca;
+  - Nerea a los 9, 13, 16 y 20;
+  - todos de lejos;
+  - un anciano de 95 que muere al cambiar el día.
+
+  También revisa con números que el pecho se encorve y la mano del bastón no gire. `test_edades.gd`.
+
 ## Lo que sigue
 
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.

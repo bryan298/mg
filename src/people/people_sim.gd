@@ -57,6 +57,7 @@ var _waiting := {}                 ## id → la clave del paso que pidió el cam
 var _serial := {}                  ## id → cuántos planes lleva (la mitad de la clave)
 var _lods := {}                    ## id → SimStep.Lod
 var _speed_day: int = -1           ## el día en que se calcularon las velocidades
+var _age_day: int = -1             ## el último día que tiró la vejez (aparte: `people.changed` reinicia el de arriba)
 var _fails := {}                   ## id → destinos seguidos a los que el camino no llegaba
 var jobs_dirty := true             ## algo cambió (una obra terminada, un cupo): repartir los puestos ya
 var _jobs_t := 0.0
@@ -141,6 +142,13 @@ func step(delta: float) -> void:
 	if Clock.day != _speed_day:   # la velocidad cambia con la edad: una vez por día alcanza
 		_speed_day = Clock.day
 		for p in people.all(): p.speed = p.walk_speed(Clock.day)
+	if _age_day < 0: _age_day = Clock.day   # al arrancar o al cargar: desde hoy
+	elif Clock.day != _age_day:   # la vejez (11.5·1): a cada anciano su tirada por los días que pasaron
+		var days := clampi(Clock.day - _age_day, 1, GameClock.DAYS_PER_SEASON * 4)
+		_age_day = Clock.day
+		for p in people.all().duplicate():
+			var c := Person.old_age_chance(p.age(float(Clock.day)), float(days))
+			if c > 0.0 and p.rng.randf() < c: die(p, "vejez")   # solo tira el que puede (no corre el azar de los demás)
 	for p in people.all().duplicate():   # una copia: alguien puede morir en el medio
 		if p.health <= 0.0: continue
 		var every := 1
@@ -209,9 +217,10 @@ func think(p: Person, dt: float) -> void:
 	for s in SimStep.split(dt):
 		var left := s
 		var guard := 0
-		while left > 0.0 and guard < 8:   # un paso puede terminar a mitad del tiempo: sigue con el próximo
+		while left > 0.0 and guard < 8 and p.health > 0.0:   # un paso puede terminar a mitad del tiempo: sigue con el próximo (un muerto no: el revisor)
 			guard += 1
 			left = _run(p, left)
+		if p.health <= 0.0: return
 	if (frame + p.id) % 8 == 0:   # el control de "nadie en el agua", cada 8 cuadros por persona
 		stats.samples += 1
 		if terrain and terrain.is_water(p.position.x, p.position.z): stats.wet += 1
@@ -474,6 +483,8 @@ func _run(p: Person, t: float) -> float:
 			p.carry_n = got.n
 			stocks.harvested(got.da, got.n)
 			stats.harvested += 1
+			_maybe_hurt(p, String(got.da))
+			if p.health <= 0.0: return 0.0   # la herida lo mató: no sigue con su plan (el revisor)
 			_next(p)
 			return t - need
 		"dejar":
@@ -507,7 +518,10 @@ func _run(p: Person, t: float) -> float:
 			if t < need:
 				p.step_t += t
 				return 0.0
-			if sites and sites.work(SaveGame.whole(st, "obra", -1), SaveGame.num(st, "s"), p.id): stats.built += 1
+			if sites and sites.work(SaveGame.whole(st, "obra", -1), SaveGame.num(st, "s"), p.id):
+				stats.built += 1
+				_maybe_hurt(p, "")   # solo si de verdad construyó (el revisor)
+				if p.health <= 0.0: return 0.0
 			_next(p)
 			return t - need
 		"abrigarse":   # adentro hasta entrar en calor (o el rato máximo: después decide de nuevo)
@@ -574,6 +588,7 @@ func _next(p: Person) -> void:
 	p.step_t = 0.0
 
 func _decide(p: Person) -> void:
+	if people.get_person(p.id) == null: return   # ya no está (murió en este cuadro): no decide ni reserva nada
 	_drop(p)
 	# El agua: el pozo viejo, los lagos y los pozos que puso el jugador (10c)
 	var d := Decider.choose(p, {"hour": Clock.hour, "camp": camp, "from": p.position, "taken": _taken_near(p),
@@ -710,6 +725,15 @@ func hurt(p: Person, amount: float, cause: String, by_enemy: bool = false) -> vo
 	stats.hurt += 1
 	if p.health <= 0.0: die(p, cause)
 
+## Un anciano que terminó algo pesado puede lastimarse (11.5·1; `what`: lo que juntó, "" al construir).
+func _maybe_hurt(p: Person, what: String) -> void:
+	var stage_now := p.stage(float(Clock.day))
+	if not Person.elder_hurts(stage_now, what, 0.0): return   # ni anciano ni pesado: no gasta el azar (el revisor)
+	if not Person.elder_hurts(stage_now, what, p.rng.randf(), "robusto" in p.traits): return
+	hurt(p, PeopleBalance.ELDER_HURT, "una herida")
+	if p.health > 0.0:   # si la herida lo mató, el aviso es el de su muerte (el revisor)
+		Events.say("%s se lastimó %s: le duele, pero sigue." % [p.name, {"madera": "talando", "piedra": "picando piedra"}.get(what, "construyendo")], "warning")
+
 ## Muere: sale del registro (y de quien simula y dibuja), con su aviso. La Crónica y el
 ## funeral lo escuchan por Events.person_died (paso 11.5).
 func die(p: Person, cause: String) -> void:
@@ -718,9 +742,15 @@ func die(p: Person, cause: String) -> void:
 	stats.deaths += 1
 	var who := p.name
 	var id := p.id
+	var years := int(p.age(float(Clock.day)))
+	var old := "vieja" if p.sex == "f" else "viejo"
+	p.health = 0.0   # muerto también para quien tenga una referencia vieja (la Crónica, el funeral: el revisor)
 	people.remove(id)
 	Events.person_died.emit(id, who, cause)
-	Events.say("%s murió (%s)." % [who, cause], "danger")
+	if cause == "vejez":   # como Farthest Frontier 1.0: el de vejez va aparte, menos alarmante (11.5·1)
+		Events.say("%s murió de %s, a los %d años." % [who, old, years], "info")
+	else:
+		Events.say("%s murió (%s)." % [who, cause], "danger")
 
 ## Le da un plan ya armado (un evento, una huida, una prueba): corta lo que hacía y sigue este.
 func assign(p: Person, plan: Array, why: Array = []) -> void:

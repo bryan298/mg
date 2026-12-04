@@ -80,6 +80,7 @@ static func overlay_for(text: String) -> String:
 	return RES_ICON % "limit_stop" if " paró: " in text.to_lower() else ""
 static func icon_for(text: String, kind: String) -> String:
 	var t := text.to_lower()
+	if "murió de viej" in t: return RES_ICON % "cross"   # de viejo: la cruz, tranquila (11.5·1, como Farthest Frontier 1.0)
 	if "murió" in t: return RES_ICON % "warning"
 	if " paró: " in t:   # una meta por edificio (10·1): el producto, con el aro tachado encima (overlay_for)
 		for k in LIMIT_ICONS:

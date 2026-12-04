@@ -65,7 +65,8 @@ func test_lo_que_fija_el_jugador_no_se_toca() -> void:
 
 # ── Quién va ────────────────────────────────────────────────────────────────
 
-func test_va_el_adulto_libre_mas_cerca_y_nunca_un_chico_ni_un_anciano() -> void:
+## Los ancianos conservan su oficio (11.5·1, como Farthest Frontier: decidido con el usuario el 4-dic).
+func test_va_el_adulto_libre_mas_cerca_y_nunca_un_chico() -> void:
 	var s := Sites.new()
 	var wood := _built(s, "lenador", Vector3(0, 0, 0))
 	var pp := People.new()
@@ -77,22 +78,22 @@ func test_va_el_adulto_libre_mas_cerca_y_nunca_un_chico_ni_un_anciano() -> void:
 	var old := _adult(pp, Vector3(2, 0, 0), 70.0)
 	var ch := Jobs.assign(pp.all(), s, float(Clock.day))
 	assert_eq(near.job, wood)
-	assert_eq(mid.job, wood, "los dos más cerca")
-	assert_eq(far.job, -1, "los demás, de peones")
+	assert_eq(old.job, wood, "los dos más cerca: un anciano también tiene oficio")
+	assert_eq(mid.job, -1, "los demás, de peones")
+	assert_eq(far.job, -1)
 	assert_eq(farther.job, -1)
 	assert_eq(kid.job, -1, "los chicos no trabajan")
-	assert_eq(old.job, -1, "los ancianos, solo de peones")
 	assert_eq(ch.size(), 2, "dos cambios")
 	assert_eq(Jobs.title("lenador", "f"), "leñadora")
 	# El jugador baja a uno: se va el más lejos
 	s.set_cupo(wood, 1)
 	Jobs.assign(pp.all(), s, float(Clock.day))
-	assert_eq(near.job, wood)
-	assert_eq(mid.job, -1, "bajó el cupo: el más lejos vuelve a peón")
+	assert_eq(old.job, wood)
+	assert_eq(near.job, -1, "bajó el cupo: el más lejos vuelve a peón")
 	# Sin el edificio (cuando exista demoler), sin puesto
 	s.sites.erase(s.get_site(wood))
 	Jobs.assign(pp.all(), s, float(Clock.day))
-	assert_eq(near.job, -1)
+	assert_eq(old.job, -1)
 
 func test_una_obra_sin_terminar_no_tiene_puestos() -> void:
 	var s := Sites.new()

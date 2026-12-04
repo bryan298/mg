@@ -68,7 +68,7 @@ static func frame_rows(info: Array, t: float) -> Array:
 
 ## Hornea un modelo: {texture, rows, mesh, bones}. `host`: un nodo en el árbol (el esqueleto
 ## tiene que estar en la escena para que la animación lo mueva).
-static func bake(scene: PackedScene, anims: Array, host: Node) -> Dictionary:
+static func bake(scene: PackedScene, anims: Array, host: Node, stoop: float = 0.0) -> Dictionary:
 	var inst: Node3D = scene.instantiate()
 	inst.visible = false
 	host.add_child(inst)
@@ -90,11 +90,14 @@ static func bake(scene: PackedScene, anims: Array, host: Node) -> Dictionary:
 		ap.play(a)
 		for k in count:
 			ap.seek(k / FPS, true)
+			var kept := Stoop.keep(sk) if stoop > 0.0 else {}
+			if stoop > 0.0: Stoop.apply(sk, stoop)   # el anciano encorvado también de lejos (11.5·1)
 			for i in binds:
 				var m: Transform3D = sk.get_bone_global_pose(bind_bone[i]) * skin.get_bind_pose(i)
 				data.append_array([m.basis.x.x, m.basis.y.x, m.basis.z.x, m.origin.x,
 					m.basis.x.y, m.basis.y.y, m.basis.z.y, m.origin.y,
 					m.basis.x.z, m.basis.y.z, m.basis.z.z, m.origin.z])
+			if not kept.is_empty(): Stoop.restore(sk, kept)   # sin depender de que el próximo seek los reescriba (el revisor)
 		rows[a] = [row, count, FPS]
 		row += count
 	ap.stop()

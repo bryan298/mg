@@ -88,9 +88,25 @@ func look_now(day: float) -> Array:
 	var hair: int = PeopleBalance.HAIR_GREY if stage(day) == "anciano" else clampi(int(look.get("pelo", 1)), 0, 7)
 	return [hair, clampi(int(look.get("piel", 1)), 0, 7), clampi(int(look.get("ropa", 0)), 0, 7)]
 
-## Escala del modelo por la edad: un bebé mide un poco más de la mitad que un adulto.
+## El tamaño por la edad (PeopleView iguala además la altura de cada modelo: el de chico es un 3,5 %
+## más alto que el de adulto): un chico de 6 años, dos tercios de un adulto; uno de 12, el 85 %;
+## adulto a los 16, sin saltos (docs/referencias/fase11/vida_5_edades.jpg; antes el de 6 años
+## parecía de 10). Los bebés (0 a 2) van en brazos o en la cuna: 11.5·3.
 static func age_scale(years: float) -> float:
-	return lerpf(0.55, 1.0, clampf(years / PeopleBalance.ADULT_AGE, 0.0, 1.0))
+	return lerpf(0.42, 1.0, clampf(years / PeopleBalance.ADULT_AGE, 0.0, 1.0))
+
+## La chance de morir de viejo en `days` días de juego a esta edad (puro; paso 11.5·1).
+static func old_age_chance(years: float, days: float) -> float:
+	if years < PeopleBalance.OLD_AGE_FROM or days <= 0.0: return 0.0
+	var q := minf(PeopleBalance.OLD_AGE_RATE * pow(PeopleBalance.OLD_AGE_GROWTH, years - PeopleBalance.OLD_AGE_FROM), 1.0)
+	var life := days * PeopleBalance.LIFE_YEARS_PER_GAME_YEAR / float(GameClock.DAYS_PER_SEASON * 4)
+	return 1.0 - pow(1.0 - q, life)
+
+## ¿Se lastima haciendo esto? (puro) Solo los ancianos, en lo pesado: talar ("madera"), picar
+## ("piedra") y construir (""): `roll` es su tirada de 0 a 1.
+static func elder_hurts(stage_now: String, what: String, roll: float, robust: bool = false) -> bool:
+	var chance := PeopleBalance.ELDER_HURT_CHANCE * (0.5 if robust else 1.0)   # el robusto "aguanta las heridas"
+	return stage_now == "anciano" and what in ["madera", "piedra", ""] and roll < chance
 
 func current_step() -> Dictionary:
 	return plan[step] if step >= 0 and step < plan.size() else {}

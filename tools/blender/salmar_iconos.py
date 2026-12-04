@@ -318,6 +318,7 @@ def facing_camera(objs, extra_z=0.0):
     return j
 
 LOGISTICS = ["limit_stop", "limit_resume"]
+LIFE = ["cross"]   ## la vida (11.5; panel 6 de docs/referencias/fase11/vida_8_cronica.jpg)
 
 def build_logistics(t):
     """Los íconos de la logística (paso 10·1, panel 6 de docs/referencias/fase10/logistica_4_interfaz.jpg)."""
@@ -350,12 +351,25 @@ def build_logistics(t):
             parts.append(ob)
     facing_camera(parts)
 
+def build_life(t):
+    """Los íconos de la vida (11.5)."""
+    parts = []
+    if t == "cross":   # la cruz de madera de las tumbas: el aviso de quien murió de viejo, tranquilo
+        wood = mat("Madera_Cruz", (0.50, 0.33, 0.17)); dark = mat("Madera_Cruz_Osc", (0.30, 0.19, 0.09))
+        parts.append(box((0.34, 0.26, 2.3), (0, 0, 0), wood))
+        parts.append(box((1.45, 0.26, 0.32), (0, 0, 0.42), wood))
+        parts.append(box((0.4, 0.3, 0.1), (0, 0, 0.42), dark))   # el atado donde se cruzan
+        parts.append(box((0.9, 0.5, 0.2), (0, 0, -1.2), mat("Tierra", (0.36, 0.25, 0.14))))   # el montículo
+    facing_camera(parts)
+
 def build_resource(t):
     """Objetos de los recursos (íconos chicos, sin medallón)."""
     if t in FARMING:
         build_farming(t); return
     if t in LOGISTICS:
         build_logistics(t); return
+    if t in LIFE:
+        build_life(t); return
     import random; random.seed(7)
     bark = mat("Corteza", (0.24, 0.14, 0.07)); ring = mat("Anillos", (0.62, 0.45, 0.25))
     stone = mat("Piedra", (0.46, 0.44, 0.40)); dark = mat("Oscura", (0.13, 0.08, 0.05))
@@ -1418,9 +1432,10 @@ def save_rgba(a, path):
 CATS = ["cat_resources", "cat_storage", "cat_defense", "cat_naval"]
 if WHICH == "all": targets = TYPES + CATS
 elif WHICH == "cats": targets = CATS
-elif WHICH == "recursos": targets = ["res_" + r for r in RESOURCES + FARMING + LOGISTICS]
+elif WHICH == "recursos": targets = ["res_" + r for r in RESOURCES + FARMING + LOGISTICS + LIFE]
 elif WHICH == "siembra": targets = ["res_" + r for r in FARMING]
 elif WHICH == "logistica": targets = ["res_" + r for r in LOGISTICS]
+elif WHICH == "vida": targets = ["res_" + r for r in LIFE]
 elif WHICH == "clima": targets = ["res_" + r for r in WEATHER]
 elif WHICH == "estado": targets = ["stat_" + r for r in STATS]
 elif WHICH == "necesidades": targets = ["need_" + r for r in NEEDS]

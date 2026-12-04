@@ -6,8 +6,16 @@ extends RefCounted
 ## Edad (decisión B, aprobada el 2-dic): un año de juego (28 días) son 5 años de vida, así
 ## un chico se hace adulto dentro de una partida.
 const LIFE_YEARS_PER_GAME_YEAR: float = 5.0
-const ADULT_AGE: float = 14.0      ## desde acá trabaja, acarrea y puede ir a la milicia
+const ADULT_AGE: float = 16.0      ## desde acá trabaja, acarrea y puede ir a la milicia (como Farthest Frontier: el usuario, 4-dic)
 const ELDER_AGE: float = 55.0      ## desde acá, el modelo de anciano
+## La vejez (paso 11.5·1, como Farthest Frontier: los ancianos trabajan, pero se lastiman más y
+## pueden morir de viejos): la chance de morir por año de vida desde OLD_AGE_FROM, que crece
+## OLD_AGE_GROWTH por año (a los 65, 3 %; a los 75, ~12 %; a los 85, ~49 %; a los 90, casi todos).
+const OLD_AGE_FROM: float = 65.0
+const OLD_AGE_RATE: float = 0.03
+const OLD_AGE_GROWTH: float = 1.15
+const ELDER_HURT_CHANCE: float = 0.04   ## un anciano se lastima en una tarea pesada (talar, picar, construir) …
+const ELDER_HURT: float = 25.0          ## … y pierde esto de vida (se repone comiendo y durmiendo)
 
 const WALK_SPEED: float = 1.5      ## m/s al paso de un adulto
 ## Al paso según la edad: los chicos dan pasos más cortos; los ancianos van con bastón. Lo que
