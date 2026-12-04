@@ -398,6 +398,14 @@ func _smoke(parent: Node3D) -> CPUParticles3D:
 	return p
 
 func _load(model: String, parent: Node3D) -> Node3D:
+	# Un edificio cuyo modelo todavía no existe (su arte espera la referencia del usuario) no rompe la
+	# partida: se avisa en el registro y queda vacío (el revisor, la siembra)
+	if not ResourceLoader.exists(MODELS % model):
+		push_warning("[Obras] falta el modelo %s" % (MODELS % model))
+		var empty := Node3D.new()
+		empty.name = "SinModelo_" + model
+		parent.add_child(empty)
+		return empty
 	var n: Node3D = (load(MODELS % model) as PackedScene).instantiate()
 	parent.add_child(n)
 	return n

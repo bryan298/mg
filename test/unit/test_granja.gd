@@ -219,3 +219,14 @@ func test_las_gavillas_se_pudren() -> void:
 	back.setup([])
 	back.load_state(JSON.parse_string(JSON.stringify(st.save_state())))
 	assert_eq(int(back.spoiled_items.get("gavilla", 0)), int(st.spoiled_items.get("gavilla", 0)), "se guarda")
+
+## Lo del revisor: un edificio sin su modelo todavía (la granja, hasta su arte) no rompe el dibujo.
+func test_sin_modelo_no_se_rompe() -> void:
+	var view := SitesView.new()
+	add_child_autofree(view)
+	var holder := Node3D.new()
+	view.add_child(holder)
+	var n := view._load("no_existe_todavia", holder)
+	assert_not_null(n)
+	assert_eq(n.get_parent(), holder)
+	assert_true(String(n.name).begins_with("SinModelo"))
