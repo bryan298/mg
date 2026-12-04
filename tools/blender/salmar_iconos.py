@@ -319,6 +319,8 @@ def facing_camera(objs, extra_z=0.0):
 
 def build_resource(t):
     """Objetos de los recursos (íconos chicos, sin medallón)."""
+    if t in FARMING:
+        build_farming(t); return
     import random; random.seed(7)
     bark = mat("Corteza", (0.24, 0.14, 0.07)); ring = mat("Anillos", (0.62, 0.45, 0.25))
     stone = mat("Piedra", (0.46, 0.44, 0.40)); dark = mat("Oscura", (0.13, 0.08, 0.05))
@@ -687,6 +689,316 @@ def build_resource(t):
         coin = mat("Moneda", (0.92, 0.70, 0.20), rough=0.3)
         for k in range(6): cyl(0.5, 0.1, (random.uniform(-0.04, 0.04), random.uniform(-0.04, 0.04), 0.05 + k * 0.11), coin, verts=20)
         for k in range(4): cyl(0.5, 0.1, (0.9 + random.uniform(-0.04, 0.04), 0.2, 0.05 + k * 0.11), coin, verts=20)
+
+# ── La siembra (parte 3, docs/referencias/fase11/siembra_7_iconos.jpg) ──────
+
+FARMING = ["sheaf", "grain_sack", "turnip", "bean_pod", "flax", "seed_bag", "sickle", "plow", "flail",
+           "fallow", "plowed", "frost_leaf", "dry_soil", "rotting_sheaf", "calendar"]
+
+def rod(a, b, r, m, verts=6, r2=None):
+    """Un palo de `a` a `b` con radio `r` (y `r2` en la punta, si se da: cónico)."""
+    a, b = Vector(a), Vector(b); d = b - a
+    if r2 is None:
+        bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=d.length, location=(a + b) / 2)
+    else:
+        bpy.ops.mesh.primitive_cone_add(vertices=verts, radius1=r, radius2=r2, depth=d.length, location=(a + b) / 2)
+    o = bpy.context.active_object
+    o.rotation_euler = d.to_track_quat("Z", "Y").to_euler(); o.data.materials.append(m); return o
+
+def blob(r, loc, m, scale=(1, 1, 1), axis=None, seg=8, rings=5):
+    """Una bola facetada, estirada con `scale` y apuntada a lo largo de `axis`."""
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=loc, segments=seg, ring_count=rings)
+    o = bpy.context.active_object; o.scale = scale
+    if axis is not None:
+        o.rotation_euler = Vector(axis).normalized().to_track_quat("Z", "Y").to_euler()
+    o.data.materials.append(m); return o
+
+def plate(pts, y0, y1, m, name="Placa"):
+    """Un polígono del plano XZ (`pts` = [(x, z)…]) con espesor de y0 a y1."""
+    n = len(pts)
+    vs = [(x, y0, z) for x, z in pts] + [(x, y1, z) for x, z in pts]
+    fs = [list(range(n))[::-1], [n + i for i in range(n)]]
+    for i in range(n):
+        j = (i + 1) % n
+        fs.append([i, j, n + j, n + i])
+    me = bpy.data.meshes.new(name); me.from_pydata(vs, [], fs); me.update(); me.materials.append(m)
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o); return o
+
+def prism_up(pts, z0, z1, m, name="Losa"):
+    """Un polígono del plano XY (`pts` = [(x, y)…]) parado de z0 a z1."""
+    n = len(pts)
+    vs = [(x, y, z0) for x, y in pts] + [(x, y, z1) for x, y in pts]
+    fs = [list(range(n))[::-1], [n + i for i in range(n)]]
+    for i in range(n):
+        j = (i + 1) % n
+        fs.append([i, j, n + j, n + i])
+    me = bpy.data.meshes.new(name); me.from_pydata(vs, [], fs); me.update(); me.materials.append(m)
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o); return o
+
+def spin_all(deg):
+    """Gira toda la escena alrededor del eje Z (los terrones se ven como rombo)."""
+    import mathutils
+    R = mathutils.Matrix.Rotation(math.radians(deg), 4, "Z")
+    bpy.context.view_layer.update()   # si no, el último objeto hecho con bpy.ops trae la matriz vieja (identidad) y queda un cubo suelto
+    for o in bpy.context.scene.objects:
+        o.matrix_world = R @ o.matrix_world
+
+def sheaf(stalk_c, ear_c, tie_c, droop=0.0, mold=None, seed=3):
+    """La gavilla (panel 1 de la referencia): tallos en abanico, ceñidos al medio con una
+    torzal de paja, las espigas arriba. `droop` las vence (la gavilla podrida) y `mold`
+    le pone manchas de moho."""
+    import random as _r
+    rnd = _r.Random(seed)
+    stalk = mat("Tallo", stalk_c); ear = mat("Espiga", ear_c); tie = mat("Atadura", tie_c)
+    cut = mat("Corte", tuple(min(1.0, c * 1.12) for c in stalk_c))
+    for i in range(40):
+        a = i * 2.39996; k = (i % 7) / 6.0
+        ca, sa = math.cos(a), math.sin(a)
+        base = Vector((ca * (0.2 + 0.24 * k), sa * (0.2 + 0.24 * k), 0.0))
+        waist = Vector((ca * (0.1 + 0.09 * k), sa * (0.1 + 0.09 * k), 0.82))
+        top = Vector((ca * (0.28 + 0.5 * k), sa * (0.28 + 0.5 * k), 1.85 + 0.25 * rnd.random() - 0.3 * k))
+        rod(base, waist, 0.06, stalk, 5); rod(waist, top, 0.06, stalk, 5)
+        cyl(0.05, 0.02, base, cut, verts=6)
+        d = (top - waist).normalized()
+        d = (d + Vector((ca, sa, 0)) * (0.25 + droop * (0.6 + k))).normalized()
+        d.z -= droop * (1.0 + k)
+        d = d.normalized()
+        blob(0.13, top + d * 0.3, ear, scale=(0.8, 0.8, 2.6), axis=d, seg=6, rings=4)
+    torus(0.2, 0.07, (0, 0, 0.82), tie)
+    torus(0.21, 0.05, (0, 0, 0.94), tie, rot=(math.radians(10), 0, 0))
+    if mold:
+        mm = mat("Moho", mold)
+        for i in range(9):
+            a = rnd.uniform(0, math.tau); z = rnd.uniform(0.25, 1.6)
+            rr = 0.16 + 0.22 * (abs(z - 0.82) / 0.8)
+            blob(rnd.uniform(0.09, 0.15), (math.cos(a) * rr, math.sin(a) * rr, z), mm, scale=(1.0, 1.0, 1.4))
+
+def open_sack(cloth_c, rim_c, fill_c, seeds_c, small=False):
+    """La bolsa abierta (el grano, las semillas): panzona, chata abajo, el borde doblado y lo
+    que lleva asomando en montoncito; unos granos sueltos al pie."""
+    cloth = mat("Arpillera", cloth_c); rim = mat("Borde", rim_c); fill = mat("Relleno", fill_c)
+    k = 0.8 if small else 1.0
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.9 * k, location=(0, 0, 0.82 * k), segments=12, ring_count=8)
+    o = bpy.context.active_object; o.scale = (1.0, 0.95, 1.08); o.data.materials.append(cloth)
+    for v in o.data.vertices:
+        if v.co.z < -0.55 * k: v.co.z = -0.55 * k + (v.co.z + 0.55 * k) * 0.3
+        if v.co.z > 0.62 * k: v.co.z = 0.62 * k
+    if small:   # la bolsa de semillas: el cuello fruncido, atado con un cordel
+        rod((0, 0, 1.3 * k), (0, 0, 1.62 * k), 0.4 * k, cloth, 10, r2=0.22 * k)
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.34 * k, minor_radius=0.12 * k, major_segments=10, minor_segments=5, location=(0, 0, 1.76 * k))
+        o = bpy.context.active_object; o.data.materials.append(cloth)   # la boca, el borde de tela fruncido
+        for v in o.data.vertices: v.co.z += 0.06 * math.sin(v.co.x * 9.0 + v.co.y * 7.0)
+        torus(0.24 * k, 0.06, (0, 0, 1.6 * k), rim)
+        rod((0.26 * k, -0.12, 1.58 * k), (0.42 * k, -0.2, 1.2 * k), 0.035, rim, 5)
+        rod((0.2 * k, -0.18, 1.58 * k), (0.12 * k, -0.34, 1.18 * k), 0.035, rim, 5)
+        top = 1.74 * k; cone_r = 0.3 * k
+    else:
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.68, minor_radius=0.13, major_segments=12, minor_segments=5, location=(0, 0, 1.42))
+        o = bpy.context.active_object; o.data.materials.append(rim)
+        for v in o.data.vertices: v.co.z += 0.05 * math.sin(v.co.x * 7.0 + v.co.y * 5.0)
+        top = 1.5; cone_r = 0.66
+    bpy.ops.mesh.primitive_cone_add(vertices=10, radius1=cone_r, radius2=0.0, depth=0.42 * k, location=(0, 0, top + 0.1 * k))
+    bpy.context.active_object.data.materials.append(fill)
+    seed = mat("Grano", seeds_c)
+    for (x, y, z) in ((-0.18, -0.2, top + 0.2), (0.15, -0.25, top + 0.14), (0.02, 0.1, top + 0.25), (-0.25, 0.12, top + 0.12)):
+        blob(0.07, (x * k, y * k, z), seed, scale=(1.0, 0.8, 0.7))
+    for (x, y) in ((0.9, -0.65), (1.08, -0.42), (0.78, -0.9), (1.15, -0.78), (0.6, -1.0)):
+        blob(0.075, (x * k, y * k, 0.05), seed, scale=(1.0, 0.75, 0.6))
+
+def soil_block(top_c, side_c, h=0.42):
+    """El terrón cuadrado de los íconos del campo; arriba en z = 0."""
+    box((2.4, 2.4, h), (0, 0, -h / 2), mat("Tierra_Lado", side_c))
+    return mat("Tierra_Arriba", top_c)
+
+def build_farming(t):
+    import random as _r
+    rnd = _r.Random(17)
+    wood = mat("Madera", (0.52, 0.34, 0.17)); wood_d = mat("Madera_Osc", (0.36, 0.22, 0.11))
+    iron = mat("Hierro", (0.42, 0.44, 0.47), rough=0.35); iron_d = mat("Hierro_Osc", (0.26, 0.27, 0.29), rough=0.4)
+    if t == "sheaf":            # la gavilla de trigo: dorada
+        sheaf((0.86, 0.58, 0.12), (0.95, 0.64, 0.10), (0.58, 0.36, 0.12))
+    elif t == "rotting_sheaf":  # la gavilla mojada: oliva y gris, las espigas vencidas, con moho
+        sheaf((0.38, 0.36, 0.18), (0.42, 0.38, 0.17), (0.30, 0.24, 0.12), droop=0.55, mold=(0.20, 0.24, 0.18))
+    elif t == "grain_sack":     # el grano trillado: la bolsa de arpillera abierta, llena
+        open_sack((0.62, 0.48, 0.30), (0.46, 0.34, 0.20), (0.86, 0.64, 0.24), (0.80, 0.58, 0.20))
+    elif t == "seed_bag":       # las semillas: la bolsa de tela chica, atada, con semillas pardas
+        open_sack((0.58, 0.52, 0.42), (0.36, 0.24, 0.12), (0.40, 0.25, 0.12), (0.44, 0.28, 0.13), small=True)
+    elif t == "turnip":         # el nabo: blanco abajo, morado arriba, la colita y tres hojas
+        white = mat("Nabo_Blanco", (0.94, 0.91, 0.88)); purple = mat("Nabo_Morado", (0.56, 0.17, 0.48))
+        leaf = mat("Hoja", (0.22, 0.50, 0.16)); leaf2 = mat("Hoja_Clara", (0.34, 0.60, 0.20)); stem = mat("Tallo_Nabo", (0.50, 0.64, 0.30))
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.85, location=(0, 0, 0.95), segments=14, ring_count=9)
+        o = bpy.context.active_object; o.scale = (1.0, 1.0, 0.92)
+        for v in o.data.vertices:
+            if v.co.z < -0.25:
+                f = (-v.co.z - 0.25) / 0.6
+                v.co.x *= 1 - 0.5 * f; v.co.y *= 1 - 0.5 * f; v.co.z -= 0.22 * f
+        o.data.materials.append(white); o.data.materials.append(purple)
+        for p in o.data.polygons:
+            ang = math.atan2(p.center.y, p.center.x)
+            p.material_index = 1 if p.center.z > 0.02 + 0.12 * math.sin(ang * 3) else 0
+        rod((0, 0, 0.12), (0.06, 0, -0.45), 0.07, white, 6, r2=0.0)
+        for d, m in (((-0.55, 0.1, 1.0), leaf), ((0.62, -0.12, 1.0), leaf2), ((0.08, 0.55, 1.0), leaf), ((0.0, -0.3, 1.0), leaf2)):
+            dv = Vector(d).normalized(); base = Vector((0, 0, 1.68))
+            rod(base, base + dv * 0.5, 0.05, stem, 5)
+            blob(0.5, base + dv * 1.0, m, scale=(0.55, 0.12, 1.0), axis=dv, seg=8, rings=6)
+    elif t == "bean_pod":       # las habas: tres vainas gordas en abanico (verde, parda y oliva) con el bulto de cada grano
+        parts = []
+        for (x0, z0, ang, col, ln) in ((-0.62, -0.55, 60, (0.38, 0.50, 0.16), 1.9), (0.0, -0.72, 72, (0.32, 0.22, 0.12), 2.1), (0.6, -0.5, 84, (0.48, 0.48, 0.20), 1.8)):
+            m = mat("Vaina%d" % int(ang), col); a = math.radians(ang)
+            u = Vector((math.cos(a), 0, math.sin(a))); n = Vector((-u.z, 0, u.x))
+            mid = Vector((x0, 0, z0)) + u * (ln * 0.5) + n * 0.12
+            parts.append(blob(0.24, mid, m, scale=(1.0, 0.8, ln / 0.48 * 0.92), axis=u, seg=10, rings=8))   # la vaina
+            for s_ in (0.22, 0.42, 0.62, 0.8):   # los granos, abultando
+                p = Vector((x0, 0, z0)) + u * (ln * s_) + n * (0.12 + 0.06 * math.sin(math.pi * s_))
+                parts.append(blob(0.24, p + Vector((0, -0.04, 0)), m, scale=(1.0, 0.85, 1.15), axis=u, seg=8, rings=6))
+            tip = Vector((x0, 0, z0)) + u * (ln * 1.02) + n * 0.08
+            parts.append(rod(tip - u * 0.12, tip + u * 0.22, 0.1, m, 6, r2=0.0))
+            parts.append(rod(Vector((x0, 0, z0)) + n * 0.1, Vector((x0, 0, z0)) - u * 0.25 + n * 0.02, 0.05, mat("Pezon", (0.30, 0.34, 0.14)), 5))
+        facing_camera(parts)
+    elif t == "flax":           # el lino: tallos finos verde plata atados, con las flores celestes arriba
+        stem = mat("Lino", (0.56, 0.66, 0.50)); stem2 = mat("Lino_Osc", (0.44, 0.54, 0.40))
+        petal = mat("Petalo", (0.56, 0.66, 0.94)); eye = mat("Ojo_Flor", (0.95, 0.85, 0.40)); cord = mat("Cordel", (0.55, 0.38, 0.20))
+        lean = Vector((0.35, 0.0, 0.0))
+        for i in range(18):
+            a = i * 2.39996; k = (i % 6) / 5.0
+            ca, sa = math.cos(a), math.sin(a)
+            base = Vector((ca * 0.18 * (0.5 + k), sa * 0.18 * (0.5 + k), 0.0))
+            waist = Vector((ca * 0.07, sa * 0.07, 0.7)) + lean * 0.7
+            h = 2.1 + 0.35 * rnd.random()
+            top = Vector((ca * (0.25 + 0.45 * k), sa * (0.25 + 0.45 * k), h)) + lean * h
+            m = stem if i % 3 else stem2
+            rod(base, waist, 0.03, m, 4); rod(waist, top, 0.03, m, 4)
+            if i % 3 != 2:   # la flor: cinco pétalos y el ojo
+                for p in range(5):
+                    b = p * math.tau / 5
+                    blob(0.1, top + Vector((math.cos(b) * 0.12, math.sin(b) * 0.12, 0.02)), petal, scale=(1.0, 1.0, 0.45))
+                blob(0.04, top + Vector((0, 0, 0.05)), eye)
+            else:            # un capullo
+                blob(0.06, top + Vector((0, 0, 0.04)), stem2, scale=(1.0, 1.0, 1.6))
+        torus(0.13, 0.05, tuple(Vector((0, 0, 0.7)) + lean * 0.7), cord)
+        torus(0.14, 0.04, tuple(Vector((0, 0, 0.8)) + lean * 0.8), cord, rot=(math.radians(12), 0, 0))
+    elif t == "sickle":         # la hoz: la hoja en media luna y el mango de madera
+        parts = []
+        C = Vector((-0.1, 0, 0.55)); R = 0.95; n = 18
+        th0, th1 = math.radians(-28), math.radians(205)
+        outer, inner = [], []
+        for i in range(n + 1):
+            s = i / n; th = th0 + (th1 - th0) * s
+            w = 0.24 * (1 - s) ** 0.7 + 0.015
+            dv = Vector((math.cos(th), 0, math.sin(th)))
+            outer.append(C + dv * R); inner.append(C + dv * (R - w))
+        pts = [(p.x, p.z) for p in outer] + [(p.x, p.z) for p in reversed(inner)]
+        parts.append(plate(pts, -0.035, 0.035, iron, "Hoja"))
+        sp = [(p.x, p.z) for p in outer[:-3]] + [(p.x, p.z) for p in reversed([C + (q - C) * 0.985 for q in outer[:-3]])]
+        parts.append(plate(sp, -0.05, 0.05, iron_d, "Lomo"))
+        ed = [(p.x, p.z) for p in inner[:-2]] + [(p.x, p.z) for p in reversed([C + (q - C) * 1.035 for q in inner[:-2]])]
+        parts.append(plate(ed, -0.045, 0.045, mat("Filo", (0.80, 0.82, 0.84), rough=0.3), "Filo"))
+        base = outer[0] * 0.5 + inner[0] * 0.5
+        parts.append(rod(base, base + Vector((0.08, 0, -0.18)), 0.09, iron_d, 8))
+        parts.append(rod(base + Vector((0.08, 0, -0.16)), base + Vector((0.36, 0, -1.3)), 0.12, wood, 8, r2=0.1))
+        facing_camera(parts)
+    elif t == "plow":           # el arado de mano (ard): la viga, la reja de hierro, la esteva con su manija
+        parts = []
+        parts.append(rod((-1.05, 0, 1.0), (0.35, 0, 0.18), 0.11, wood, 8))                  # la viga
+        parts.append(rod((-0.25, 0, 0.0), (0.95, 0, 0.0), 0.11, wood_d, 6))                 # el dental (la suela)
+        parts.append(plate([(-0.25, -0.1), (-0.25, 0.12), (-0.85, -0.12)], -0.09, 0.09, iron, "Reja"))
+        parts.append(rod((0.75, 0, 0.0), (1.05, 0, 1.35), 0.09, wood, 8))                   # la esteva
+        parts.append(rod((0.9, 0, 1.3), (1.32, 0, 1.18), 0.07, wood_d, 6))                  # la manija
+        parts.append(rod((-0.05, 0, 0.55), (0.05, 0, 0.02), 0.07, wood_d, 6))               # el puntal
+        parts.append(rod((-1.05, 0, 1.0), (-1.22, 0, 1.12), 0.08, wood_d, 6))               # la punta, para el tiro
+        facing_camera(parts)
+    elif t == "flail":          # el mayal: el mango largo y el palo corto, unidos por dos argollas
+        parts = []
+        parts.append(rod((-0.85, 0, -1.1), (-0.12, 0, 0.98), 0.11, wood, 8, r2=0.095))
+        parts.append(rod((0.82, 0, -0.9), (0.26, 0, 0.9), 0.13, wood_d, 8, r2=0.11))
+        parts.append(cyl(0.12, 0.12, (-0.1, 0, 1.0), iron_d, rot=(0, math.radians(-20), 0), verts=8))
+        parts.append(cyl(0.14, 0.12, (0.25, 0, 0.92), iron_d, rot=(0, math.radians(17), 0), verts=8))
+        for x in (-0.03, 0.15):
+            parts.append(torus(0.1, 0.03, (x, 0, 1.12), iron, rot=(math.radians(90), 0, 0)))
+        facing_camera(parts)
+    elif t == "fallow":         # el barbecho: el terrón con pasto bajo, trébol y florcitas
+        top = soil_block((0.34, 0.50, 0.20), (0.40, 0.27, 0.15))
+        box((2.4, 2.4, 0.08), (0, 0, 0.04), top)
+        greens = [mat("Pasto%d" % i, c) for i, c in enumerate(((0.26, 0.48, 0.16), (0.40, 0.58, 0.22), (0.20, 0.40, 0.14)))]
+        for i in range(48):
+            x, y = rnd.uniform(-1.1, 1.1), rnd.uniform(-1.1, 1.1)
+            c = cone(rnd.uniform(0.07, 0.12), rnd.uniform(0.22, 0.48), (x, y, 0.16 + 0.1 * rnd.random()), greens[i % 3], verts=4)
+            c.rotation_euler = (rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), rnd.uniform(0, 3))
+        clover = mat("Trebol", (0.22, 0.52, 0.18))
+        for i in range(10):
+            x, y = rnd.uniform(-1.0, 1.0), rnd.uniform(-1.0, 1.0)
+            for k in range(3):
+                b = k * math.tau / 3
+                blob(0.08, (x + math.cos(b) * 0.08, y + math.sin(b) * 0.08, 0.12), clover, scale=(1.0, 1.0, 0.3))
+        for i, c in enumerate(((0.96, 0.95, 0.90), (0.96, 0.84, 0.26), (0.96, 0.95, 0.90), (0.72, 0.52, 0.86))):
+            fm = mat("Flor%d" % i, c)
+            for k in range(3):
+                blob(0.08, (rnd.uniform(-1.05, 1.05), rnd.uniform(-1.05, 1.05), 0.36), fm, scale=(1.0, 1.0, 0.6))
+        spin_all(7)
+    elif t == "plowed":         # el campo arado: el terrón con los surcos paralelos
+        soil_block((0.40, 0.25, 0.13), (0.30, 0.19, 0.10))
+        ridge = mat("Surco", (0.46, 0.29, 0.15)); deep = mat("Surco_Fondo", (0.26, 0.16, 0.08))
+        box((2.4, 2.4, 0.02), (0, 0, 0.0), deep)
+        for i in range(6):
+            box((2.4, 0.29, 0.29), (0, -1.0 + i * 0.4, 0.0), ridge, rot=(math.radians(45), 0, 0))
+        spin_all(7)
+    elif t == "dry_soil":       # la sequía: el terrón pálido, partido en placas
+        soil_block((0.0, 0.0, 0.0), (0.50, 0.36, 0.20))
+        box((2.4, 2.4, 0.02), (0, 0, 0.0), mat("Grieta", (0.30, 0.20, 0.10)))
+        N = 4; S = 2.4 / N
+        grid = [[Vector((-1.2 + i * S + (rnd.uniform(-0.18, 0.18) if 0 < i < N else 0), -1.2 + j * S + (rnd.uniform(-0.18, 0.18) if 0 < j < N else 0), 0)) for j in range(N + 1)] for i in range(N + 1)]
+        for i in range(N):
+            for j in range(N):
+                q = [grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]]
+                c = sum(q, Vector()) / 4
+                q = [c + (p - c) * 0.9 for p in q]
+                tone = 0.92 + 0.08 * rnd.random()
+                prism_up([(p.x, p.y) for p in q], 0.0, 0.1 + 0.04 * rnd.random(), mat("Placa%d%d" % (i, j), (0.90 * tone, 0.74 * tone, 0.44 * tone)))
+        spin_all(7)
+    elif t == "frost_leaf":     # la helada: una hoja escarchada con carámbanos colgando
+        parts = []
+        leaf = mat("Hoja_Escarcha", (0.46, 0.60, 0.76), rough=0.4); rib = mat("Nervio", (0.84, 0.90, 0.97), rough=0.3)
+        ice = mat("Carambano", (0.70, 0.84, 0.96), rough=0.2)
+        B = Vector((-0.75, 0, -0.9)); T = Vector((0.85, 0, 1.15))
+        u = (T - B).normalized(); L = (T - B).length; nrm = Vector((-u.z, 0, u.x))
+        left, right = [], []
+        for i in range(17):
+            s = i / 16; w = 0.78 * math.sin(math.pi * s) ** 0.75 * (1.0 + (0.1 if i % 2 else -0.04))
+            left.append(B + u * (L * s) + nrm * w); right.append(B + u * (L * s) - nrm * w)
+        pts = [(p.x, p.z) for p in left] + [(p.x, p.z) for p in reversed(right[1:-1])]
+        parts.append(plate(pts, -0.03, 0.03, leaf, "Hoja"))
+        parts.append(rod(B - u * 0.45, T - u * 0.1, 0.045, rib, 5))
+        for s in (0.25, 0.45, 0.65):
+            p = B + u * (L * s)
+            for sg in (1, -1):
+                parts.append(rod(p + Vector((0, -0.04, 0)), p + (u * 0.35 + nrm * sg * 0.55) + Vector((0, -0.04, 0)), 0.025, rib, 4))
+        for i in (4, 6, 8, 10, 12):   # carámbanos del borde de abajo
+            p = right[i]
+            parts.append(rod(p, p + Vector((0, 0, -0.22 - 0.16 * (i % 3))), 0.07, ice, 5, r2=0.0))
+        for i in range(10):
+            s = rnd.uniform(0.15, 0.85); p = B + u * (L * s) + nrm * rnd.uniform(-0.5, 0.5)
+            parts.append(box((0.07, 0.04, 0.07), tuple(p + Vector((0, -0.06, 0))), rib, rot=(0, rnd.uniform(0, 1.5), 0)))
+        facing_camera(parts)
+    elif t == "calendar":       # la rueda del año: cuatro estaciones, el aro de madera y la aguja de hoy
+        parts = []
+        cols = ((0.40, 0.64, 0.20), (0.94, 0.74, 0.18), (0.84, 0.42, 0.12), (0.56, 0.72, 0.90))
+        R = 1.05
+        for q in range(4):   # primavera arriba a la derecha y en el sentido del reloj
+            a0 = math.radians(90 - q * 90); a1 = math.radians(90 - (q + 1) * 90)
+            pts = [(0.0, 0.0)] + [(math.cos(a0 + (a1 - a0) * s / 8) * R, math.sin(a0 + (a1 - a0) * s / 8) * R) for s in range(9)]
+            parts.append(plate(pts, -0.03, 0.03, mat("Estacion%d" % q, cols[q]), "Cuarto"))
+        bpy.ops.mesh.primitive_torus_add(major_radius=1.13, minor_radius=0.11, major_segments=28, minor_segments=6, location=(0, 0, 0), rotation=(math.radians(90), 0, 0))
+        o = bpy.context.active_object; o.data.materials.append(wood); parts.append(o)
+        for k in range(4):
+            a = math.radians(k * 90)
+            parts.append(rod((0, -0.05, 0), (math.cos(a) * 1.05, -0.05, math.sin(a) * 1.05), 0.035, wood_d, 5))
+        bronze = mat("Bronce", (0.78, 0.55, 0.22), rough=0.35)
+        a = math.radians(20)
+        tip = Vector((math.cos(a) * 0.9, -0.1, math.sin(a) * 0.9))
+        parts.append(rod((0, -0.1, 0), tip, 0.045, bronze, 5))
+        parts.append(rod(tip, tip + Vector((math.cos(a) * 0.18, 0, math.sin(a) * 0.18)), 0.1, bronze, 4, r2=0.0))
+        parts.append(cyl(0.16, 0.12, (0, -0.1, 0), bronze, rot=(math.radians(90), 0, 0), verts=10))
+        facing_camera(parts)
 
 def figure(x, y, tunic, skin=(0.78, 0.58, 0.42), h=1.0):
     cone(0.42 * h, 1.3 * h, (x, y, 0.65 * h), mat("Tunica%.2f" % tunic[0], tunic), verts=10)
@@ -1071,7 +1383,8 @@ def save_rgba(a, path):
 CATS = ["cat_resources", "cat_storage", "cat_defense", "cat_naval"]
 if WHICH == "all": targets = TYPES + CATS
 elif WHICH == "cats": targets = CATS
-elif WHICH == "recursos": targets = ["res_" + r for r in RESOURCES]
+elif WHICH == "recursos": targets = ["res_" + r for r in RESOURCES + FARMING]
+elif WHICH == "siembra": targets = ["res_" + r for r in FARMING]
 elif WHICH == "clima": targets = ["res_" + r for r in WEATHER]
 elif WHICH == "estado": targets = ["stat_" + r for r in STATS]
 elif WHICH == "necesidades": targets = ["need_" + r for r in NEEDS]

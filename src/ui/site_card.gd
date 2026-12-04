@@ -21,7 +21,7 @@ var _store: Label = null            ## el granero y el pozo (10c): qué viene o 
 var _granary_rows: VBoxContainer = null   ## el granero (10c, panel 7 de la referencia): una fila por comida, "8 / 10"
 var _granary_n := {}                ## tipo → el Label con "8 / 10"
 ## El ícono de cada comida del granero (10c)
-const FOOD_ICON := {"galleta": "biscuit", "pescado": "salted_fish", "queso": "cheese", "manzanas": "apple", "bayas": "berries", "pescado_fresco": "fish"}
+const FOOD_ICON := {"galleta": "biscuit", "pescado": "salted_fish", "queso": "cheese", "manzanas": "apple", "bayas": "berries", "pescado_fresco": "fish", "nabo": "turnip", "habas": "bean_pod", "grano": "grain_sack", "gavilla": "sheaf", "lino": "flax"}
 var _mats: Label = null            ## lo mismo que los íconos, en texto (para las sondas)
 var _mat_row: HBoxContainer = null
 var _portrait: TextureRect = null
