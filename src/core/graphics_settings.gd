@@ -53,12 +53,20 @@ func set_fps_cap(f: int) -> void:
 	apply()
 	save_settings()
 
-## Aplica todo: el tope y la calidad. Corriendo una sonda (tools/sondas), sin tope: miden los
-## cuadros por segundo de verdad.
+## Aplica todo: el tope y la calidad. Corriendo una sonda (tools/sondas), calidad baja y tope de
+## PROBE_FPS (pedido del usuario el 4-dic: varias sesiones corren sondas a la vez y la máquina se
+## saturaba y se calentaba); con SALMAR_GRAFICOS=alta, la calidad que se pida y sin tope: lo usan
+## la regresión de fotos (su base es de calidad alta) y la sonda de rendimiento (mide los cuadros).
 func apply() -> void:
-	Engine.max_fps = 0 if under_probe() else fps_cap
+	var q := quality
+	var cap := fps_cap
+	if under_probe():
+		var full := probe_full()
+		q = quality if full else "baja"
+		cap = 0 if full else PROBE_FPS
+	Engine.max_fps = cap
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
-	var p: Dictionary = PRESETS[quality]
+	var p: Dictionary = PRESETS[q]
 	RenderingServer.directional_shadow_atlas_set_size(int(p.sombras), true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(int(p.filtro))
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM, bool(p.ssao_medio), 0.5, 2, 50.0, 300.0)
@@ -69,6 +77,12 @@ func apply() -> void:
 		atmosphere.env.glow_enabled = bool(p.brillo)
 	if camera_rig: camera_rig.dof_enabled = bool(p.dof)
 	changed.emit()
+
+const PROBE_FPS: int = 30   ## el tope de las sondas (salvo SALMAR_GRAFICOS=alta)
+
+## ¿Una sonda que pidió los gráficos de verdad? (SALMAR_GRAFICOS=alta)
+static func probe_full() -> bool:
+	return OS.get_environment("SALMAR_GRAFICOS").to_lower() in ["alta", "alto"]
 
 ## ¿Lo está corriendo una sonda? (`-s tools/sondas/…`)
 static func under_probe() -> bool:

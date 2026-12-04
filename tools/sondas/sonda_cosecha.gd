@@ -214,7 +214,8 @@ func _process(d: float) -> bool:
 			_check("la comida cuadra", m.stocks.total() + m.stocks.eaten_total() + m.stocks.spoiled_total() + m.sites.stored_food() + carried == start_food + m.stocks.produced_food())
 			_check("nadie en el agua ni sin llegar", st.wet == 0 and st.unreachable == 0, "agua %d, no llegaron %d" % [st.wet, st.unreachable])
 			fps.sort()
-			_check("FPS", fps[fps.size() / 2] > 50, "mediana %.0f" % fps[fps.size() / 2])
+			# Con los gráficos de las sondas (baja y tope de 30) no se mide si sobra: que llegue al tope
+			_check("FPS", fps[fps.size() / 2] > (50 if OS.get_environment("SALMAR_GRAFICOS").to_lower() in ["alta", "alto"] else 27), "mediana %.0f" % fps[fps.size() / 2])
 			print("COSECHA: %s" % ("todo bien" if fails == 0 else "%d fallas" % fails))
 			quit()
 	return false

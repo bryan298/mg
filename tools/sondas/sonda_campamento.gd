@@ -192,7 +192,8 @@ func _process(d: float) -> bool:
 				"quedan %d, comidas %d" % [m.stocks.total(), m.stocks.eaten_total()])
 			_check("nadie en el agua", st.wet == 0)
 			fps.sort()
-			_check("FPS", fps[fps.size() / 2] > 50, "mediana %.0f, peor 5%% %.0f" % [fps[fps.size() / 2], fps[fps.size() / 20]])
+			# Con los gráficos de las sondas (baja y tope de 30) no se mide si sobra: que llegue al tope
+			_check("FPS", fps[fps.size() / 2] > (50 if OS.get_environment("SALMAR_GRAFICOS").to_lower() in ["alta", "alto"] else 27), "mediana %.0f, peor 5%% %.0f" % [fps[fps.size() / 2], fps[fps.size() / 20]])
 			print("CAMPAMENTO: %s" % ("todo bien" if fails == 0 else "%d fallas" % fails))
 			quit()
 	return false
