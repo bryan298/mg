@@ -128,6 +128,7 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 				return ANIM_REEL if step_t > SaveGame.num(st, "s") - REEL_S else ANIM_FISH
 			return ANIM_TAKE if st.get("anim") == ANIM_TAKE else ANIM_CHOP
 		"dejar", "entregar", "guardar", "guardar_sal": return ANIM_TAKE
+		"buey": return ANIM_TAKE   # le pone o le saca el yugo y engancha la rastra (10·3b)
 		"campo":   # la siembra (parte 3): cada tarea con su gesto
 			match String(st.get("tarea", "")):
 				"arar": return ANIM_DIG
@@ -829,7 +830,7 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 		tool = farm_tool(cur)
 	if cur.get("k") == "salar": _show_carry(body, "", 0)   # el pescado ya está en la mesa (11e): sala con las manos
 	elif cur.get("k") == "campo" and String(cur.get("tarea", "")) == "sembrar": _show_carry(body, "semillas", 1)   # la bolsa de semillas al hombro
-	elif p.barrow >= 0: _show_carry(body, "", 0)   # con la carretilla (10·2), lo que lleva va en la caja
+	elif p.barrow >= 0 or p.ox >= 0: _show_carry(body, "", 0)   # con la carretilla (10·2) o el buey (10·3b), lo que lleva va en la caja o en la rastra
 	else: _show_carry(body, p.carry, p.carry_n, "" if tool in ["caña", "rastrillo"] else tool)   # la caña y el rastrillo no van en la mano: se apuntan en el mundo
 	_show_line(body, cur if tool == "caña" else {})
 	_show_rake(body, cur if tool == "rastrillo" else {})

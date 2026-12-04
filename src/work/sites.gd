@@ -97,7 +97,8 @@ const BUILDINGS := {
 	## bebedero (tools/blender/salmar_obras.py). Dos lugares (Oxen): al terminarlo, los bueyes de la
 	## estaca del campamento se mudan. La cerca se recorta de la malla como la del depósito.
 	"corral": {"nombre": "corral", "fem": false, "pide": {"madera": 8}, "trabajo": 70.0, "radio": 3.0, "constructores": 3,
-		"corral": true, "armazon": "armazon_corral", "ancho": 6.4, "fondo": 5.2, "abierto": 1.8},
+		"corral": true, "armazon": "armazon_corral", "ancho": 6.4, "fondo": 5.2, "abierto": 1.8,
+		"puestos": 2, "oficio": ["boyero", "boyera"], "oficios": "boyeros"},   # un boyero por buey (10·3b): sin nada que arrastrar, ayuda como peón
 }
 const UNREACHABLE_HOURS: float = 6.0   ## una obra a la que no se llega se deja de lado este rato
 const BUILD_CHUNK: float = 10.0    ## cada cuánto el constructor vuelve a decidir (s de juego)
@@ -751,13 +752,14 @@ func supplied(id: int) -> bool:
 ## El viaje de material que toca: [obra, kind] de una obra a la que le falte algo que hay libre
 ## en las pilas (`available`: kind → libres); las de prioridad alta primero, después la más
 ## cerca de `from`. Las que no se alcanzan (`now`: horas de juego) quedan de lado. [] si no hay.
-func next_haul(from: Vector3, available: Dictionary, now: float = 0.0) -> Array:
+## `held`: lo que esperan los bueyes ({obra: {kind: n}}, Oxen.hold, 10·3b), que no se lleva a mano.
+func next_haul(from: Vector3, available: Dictionary, now: float = 0.0, held: Dictionary = {}) -> Array:
 	var best: Array = []
 	var best_d := INF
 	for s in sites:
 		if s.estado != "obra" or blocked(s.id, now): continue
 		for k in BUILDINGS[s.tipo].pide:
-			if missing(s.id, k) <= 0 or int(available.get(k, 0)) <= 0: continue
+			if missing(s.id, k) - int(held.get(int(s.id), {}).get(k, 0)) <= 0 or int(available.get(k, 0)) <= 0: continue
 			var d: float = from.distance_squared_to(s.pos) - float(s.get("prioridad", 0)) * 1.0e8
 			if d < best_d:
 				best_d = d

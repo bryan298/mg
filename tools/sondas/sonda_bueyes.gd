@@ -1,8 +1,11 @@
 extends SceneTree
-## Los bueyes, parte a, en el juego (paso 10·3; docs/referencias/fase10/logistica_1_bueyes.jpg, paneles 1
-## y 2): al empezar, los dos del naufragio atados a la estaca al lado del campamento, con la soga, pastan
-## y miran; se termina un corral (el aviso con el buey); caminan solos hasta él y viven adentro; de
-## noche se echan; y se guarda.
+## Los bueyes en el juego (paso 10·3; docs/referencias/fase10/logistica_1_bueyes.jpg). Parte a
+## (paneles 1 y 2): al empezar, los dos del naufragio atados a la estaca al lado del campamento, con la
+## soga, pastan y miran; se termina un corral (el aviso con el buey); caminan solos hasta él y entran por
+## la tranquera; de noche se echan; y se guarda. Parte b (panel 3): con una choza en obra y troncos en
+## la pila, el boyero va al corral, le pone el yugo, lo lleva a la pila, carga la rastra, la arrastra a la
+## obra (él adelante con la soga, el buey atrás), descarga y lo devuelve; los peones no llevan esos
+## troncos a mano.
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_bueyes.gd -- semilla=1234
 var OUT: String = _fotos() + "/salmar_sondas/reinicio/bueyes/"
@@ -16,6 +19,16 @@ var pen := -1
 var crossed := 0        ## veces que un buey entró al corral por la cerca y no por la tranquera
 var was_in := {}        ## buey → si estaba adentro del corral en el cuadro anterior
 var started := false
+var hut := -1
+var boy = null           ## el boyero
+var ox_id := -1
+var hand_haul := 0       ## cuadros en que un peón llevó troncos a la choza a mano
+var fast := 0.0          ## lo más rápido que caminó el boyero con el buey
+var shots := {}
+var gone_out := false    ## el buey salió del corral
+var sledge_in := 0       ## cuadros en que la rastra quedó adentro de la cerca al enganchar
+var logs_before := 0
+var towed := 0           ## cuadros en que el buey volvió solo arrastrando la rastra
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -48,7 +61,7 @@ func _said(part: String) -> String:
 	return ""
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 240000: print("TIMEOUT"); quit(); return false
+	if Time.get_ticks_msec() > 600000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -150,9 +163,183 @@ func _process(_d: float) -> bool:
 			var back = load("res://src/work/oxen.gd").new()
 			back.load_state(JSON.parse_string(JSON.stringify(m.oxen.save_state())))
 			_check("se guarda", back.oxen.size() == 2 and back.oxen.all(func(x): return int(x.corral) == pen) and back.stake == m.oxen.stake)
+			# Parte b: a la mañana, una choza en obra y troncos en la pila
+			clock.hour = 7.5
+			var hq := _spot("choza", m.sites.get_site(pen).pos, 18, 60)
+			_check("hay lugar para la choza", hq != Vector3.INF)
+			m.build_tool.tipo = "choza"
+			hut = m.build_tool.place_at(hq)
+			m.stocks.deposit("madera", 14)
+			m.stocks.harvested("madera", 14)
+			m.sites.set_cupo(pen, 1)   # un boyero
+			m.people_sim.jobs_dirty = true
+			_next()
+		5:
+			# Espera a que el boyero salga a buscar al buey (la cámara en el corral)
+			var sp = m.sites.get_site(pen)
+			_focus_on(sp.pos, 13.0)
+			_hand_haul()
+			for ox in m.oxen.oxen:
+				var who: int = m.oxen.guide_of(int(ox.id))
+				if who >= 0:
+					boy = m.people.get_person(who)
+					ox_id = int(ox.id)
+			if boy == null:
+				if _wait(60000): return false
+				_check("un boyero va a buscar al buey", false, "lo que esperan los bueyes: %s" % str(m.people_sim._ox_hold()))
+				quit()
+				return false
+			_check("un boyero va a buscar al buey", boy.job == pen, boy.name)
+			clock.set_speed(2.0)
+			_next()
+		6:
+			# Le pone el yugo en la tranquera
+			var sp = m.sites.get_site(pen)
+			_hand_haul()
+			if boy.ox < 0:
+				if _wait(60000): return false
+				_check("le pone el yugo", false, _doing(boy))
+				quit()
+				return false
+			_check("le pone el yugo", m.oxen_run.led(ox_id))
+			clock.set_speed(1.0)
+			m.camera_rig.yaw = float(sp.yaw) + 0.5   # de afuera, mirando la tranquera
+			_focus_on(_gate(sp), 11.0)
+			_next()
+		7:
+			# La rastra no se tira por la cerca mientras el buey sale
+			var sl: Dictionary = m.oxen_view._sledges.get(ox_id, {})
+			var sp = m.sites.get_site(pen)
+			if not sl.is_empty() and (_in_pen(sp, sl.front) or _in_pen(sp, sl.back)): sledge_in += 1
+			if _wait(5000): return false
+			_shot("bueyes_04_yugo.png")
+			_check("la rastra no cruza la cerca al enganchar", sledge_in == 0, "%d cuadros adentro" % sledge_in)
+			clock.set_speed(3.0)
+			_next()
+		8:
+			# Va a la pila, carga y arrastra (el panel 3: él adelante con la soga, el buey, la rastra cargada)
+			var ox = m.oxen.get_ox(ox_id)
+			_focus_on(ox.pos, 11.0)
+			fast = maxf(fast, boy.speed)
+			if not _in_pen(m.sites.get_site(pen), ox.pos): gone_out = true
+			_hand_haul()
+			var loaded: bool = boy.carry == "madera" and boy.carry_n >= 6 and boy.ox >= 0
+			# Ya cargado y en camino derecho: el boyero adelante, en la dirección del buey (no en la vuelta en U de la pila)
+			var ahead := false
+			if loaded and m.oxen_run.walking(ox_id):
+				var hd: Vector3 = m.oxen_run.heading(ox_id)
+				var to_boy := Vector3(boy.position.x - ox.pos.x, 0.0, boy.position.z - ox.pos.z)
+				ahead = to_boy.length() > 2.0 and hd.dot(to_boy.normalized()) > 0.9
+			if not ahead:
+				if _wait(150000): return false
+				_check("carga la rastra y arrastra", false, _doing(boy))
+				quit()
+				return false
+			var sl: Dictionary = m.oxen_view._sledges.get(ox_id, {})
+			_check("carga la rastra", true, "%d troncos" % boy.carry_n)
+			_check("los troncos van en la rastra", not sl.is_empty() and sl.cargas.madera != null and (sl.cargas.madera as Node3D).visible and not (sl.cargas.piedra as Node3D).visible)
+			_check("con la soga y los tiros", m.oxen_view._lead.has(ox_id) and (m.oxen_view._lead[ox_id] as Node3D).visible and m.oxen_view._traces[ox_id].all(func(r): return r.visible))
+			var behind: float = _flat(boy.position, ox.pos)
+			_check("el buey va detrás del boyero", behind > 1.6 and behind < 3.6, "%.1f m" % behind)
+			var sl2: Dictionary = m.oxen_view._sledges.get(ox_id, {})
+			var hd2: Vector3 = m.oxen_run.heading(ox_id)
+			var back_dir := (Vector3(ox.pos.x, 0, ox.pos.z) - Vector3(sl2.front.x, 0, sl2.front.z))
+			var yaw_fwd := Vector3(sin(float(m.oxen_view._bodies[ox_id].yaw)), 0, cos(float(m.oxen_view._bodies[ox_id].yaw)))
+			_check("y la rastra detrás del buey", yaw_fwd.dot(back_dir.normalized()) > 0.7, "rumbo·rastra %.2f, cuerpo·rastra %.2f, %.1f m" % [hd2.dot(back_dir.normalized()), yaw_fwd.dot(back_dir.normalized()), back_dir.length()])
+			clock.set_speed(1.0)
+			m.camera_rig.yaw = atan2(hd2.x, hd2.z) + 1.9   # de costado, como el panel 3
+			_focus_on(ox.pos, 13.0)
+			_next()
+		9:
+			if _wait(1500): return false
+			_shot("bueyes_05_arrastra.png")
+			clock.set_speed(3.0)
+			_next()
+		10:
+			# Descarga en la choza y lo devuelve
+			var ox = m.oxen.get_ox(ox_id)
+			_focus_on(ox.pos, 12.0)
+			fast = maxf(fast, boy.speed)
+			_hand_haul()
+			var got := int(m.sites.get_site(hut).llego.get("madera", 0))
+			if not shots.has("descarga") and got >= 6:
+				shots["descarga"] = true
+				_check("le llegaron los troncos a la choza", got >= 6, "%d" % got)
+				_check("los peones no los llevaron a mano", hand_haul == 0, "%d cuadros" % hand_haul)
+				_check("con el buey, a su paso", fast <= _lead_speed() + 0.01, "%.2f m/s" % fast)
+				_check("el buey salió del corral", gone_out)
+				var sl: Dictionary = m.oxen_view._sledges.get(ox_id, {})
+				_check("la rastra quedó vacía", not (sl.cargas.madera as Node3D).visible)
+				_shot("bueyes_06_descarga.png")
+			if boy.ox >= 0 or m.oxen.holding(boy.id) >= 0 or m.oxen_run.led(ox_id) or m.oxen_run.walking(ox_id) or not m.oxen_run._walks.is_empty():   # suelto del todo y quieto (el revisor: un cuadro antes, OxenRun todavía no lo mandaba a su lugar)
+				if _wait(200000): return false
+				_check("lo devuelve al corral", false, _doing(boy))
+				quit()
+				return false
+			var sp = m.sites.get_site(pen)
+			_check("lo devuelve al corral y entra solo", _in_pen(sp, ox.pos), "%.1f m del corral" % _flat(ox.pos, sp.pos))
+			# Otra choza: esta vez al boyero lo interrumpen a mitad del arrastre (el revisor)
+			clock.hour = 7.5   # a la mañana: a la tarde el viaje no vuelve antes de acostarse y no sale (bien)
+			var hq := _spot("choza", sp.pos, 18, 60)
+			m.build_tool.tipo = "choza"
+			hut = m.build_tool.place_at(hq)
+			logs_before = m.stocks.amount("madera")
+			_next()
+		11:
+			var ox = m.oxen.get_ox(ox_id)
+			_focus_on(ox.pos, 14.0)
+			var sp = m.sites.get_site(pen)
+			# Cargado y ya lejos de la tranquera
+			if not (boy.ox >= 0 and boy.carry == "madera" and _flat(ox.pos, _gate(sp)) > 12.0):
+				if _wait(200000): return false
+				_check("sale otra vez", false, _doing(boy))
+				quit()
+				return false
+			m.people_sim.interrupt(boy)
+			_check("interrumpido, suelta al buey", boy.ox < 0 and m.oxen.holding(boy.id) < 0)
+			_check("y los troncos vuelven a la pila", m.stocks.amount("madera") == logs_before, "%d de %d" % [m.stocks.amount("madera"), logs_before])
+			m.oxen.claim(ox_id, 999)   # que nadie lo vuelva a sacar mientras vuelve (para mirar solo la vuelta)
+			_next()
+		12:
+			var ox = m.oxen.get_ox(ox_id)
+			_focus_on(ox.pos, 14.0)
+			var sl: Dictionary = m.oxen_view._sledges.get(ox_id, {})
+			if m.oxen_run.walking(ox_id) or not m.oxen_run._walks.is_empty():
+				if (m.oxen_view._traces.get(ox_id, []) as Array).any(func(r): return r.visible): towed += 1
+				if _wait(200000): return false
+				_check("vuelve solo al corral", false)
+				quit()
+				return false
+			var sp = m.sites.get_site(pen)
+			_check("vuelve solo al corral", _in_pen(sp, ox.pos))
+			_check("arrastrando la rastra", towed > 30, "%d cuadros" % towed)
+			var near: float = _flat(sl.front, _gate(sp))
+			_check("la rastra queda junto al corral, afuera", near < 8.0 and not _in_pen(sp, sl.front) and not _in_pen(sp, sl.back), "%.1f m de la tranquera" % near)
+			_check("vacía", not (sl.cargas.madera as Node3D).visible)
+			m.oxen.give_back(999)
+			m.camera_rig.yaw = float(sp.yaw) + 0.5   # de frente a la tranquera, con las dos rastras
+			_focus_on(_gate(sp), 12.0)
+			_next()
+		13:
+			if _wait(1500): return false
+			_shot("bueyes_07_vuelve_solo.png")
 			print("SONDA_BUEYES ", "OK" if fails == 0 else "%d FALLAS" % fails)
 			quit()
 	return false
+
+## Los peones que llevan troncos a la choza a mano (no debería haber: son del buey).
+func _hand_haul() -> void:
+	for p in m.people.all():
+		if p.ox < 0 and m.oxen.holding(p.id) < 0 and p.carry == "madera" and p.step < p.plan.size() and String(p.plan[p.step].get("que", "")).contains("choza"): hand_haul += 1
+
+func _doing(p) -> String:
+	return String(p.plan[p.step].get("que", "")) if p.step < p.plan.size() else "sin plan"
+func _gate(sp) -> Vector3:
+	return load("res://src/work/oxen.gd").gate_points(sp)[0]
+func _in_pen(sp, p: Vector3) -> bool:
+	return load("res://src/work/oxen.gd").inside_pen(sp, p)
+func _lead_speed() -> float:
+	return load("res://src/work/oxen_run.gd").LEAD_SPEED
 
 static func _fotos() -> String:
 	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

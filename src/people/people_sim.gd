@@ -50,7 +50,7 @@ var _weather := {}
 var frame: int = 0
 const LIMIT_EVERY: float = 0.25    ## cada cuánto se revisan las metas por edificio (el margen tapa la demora)
 var _limit_t := 0.0
-var stats := {"decisions": 0, "paths": 0, "path_us": 0, "unreachable": 0, "wet": 0, "samples": 0, "step_us": 0, "steps": 0, "interrupts": 0, "stale": 0, "hurt": 0, "deaths": 0, "meals": 0, "drinks": 0, "sleeps": 0, "urgent": 0, "harvested": 0, "delivered": 0, "hauled": 0, "built": 0, "barrows": 0}
+var stats := {"decisions": 0, "paths": 0, "path_us": 0, "unreachable": 0, "wet": 0, "samples": 0, "step_us": 0, "steps": 0, "interrupts": 0, "stale": 0, "hurt": 0, "deaths": 0, "meals": 0, "drinks": 0, "sleeps": 0, "urgent": 0, "harvested": 0, "delivered": 0, "hauled": 0, "built": 0, "barrows": 0, "oxen": 0}
 var unreachable_log: Array = []    ## los últimos que no llegaron: {id, adonde, quedo} (para avisar)
 var _walks := {}                   ## id → {key, walk}: el camino del paso "ir" de ahora
 var _waiting := {}                 ## id → la clave del paso que pidió el camino que está en la fila
@@ -62,6 +62,10 @@ var _fails := {}                   ## id → destinos seguidos a los que el cami
 var jobs_dirty := true             ## algo cambió (una obra terminada, un cupo): repartir los puestos ya
 var _jobs_t := 0.0
 var _barrows_synced := false        ## las carretillas en la mano, anotadas en Sites (10·2): al cargar, o si cambia la gente
+var oxen: Oxen = null              ## los bueyes (10·3b): quién lleva a cuál
+var _oxen_synced := false          ## los bueyes con el yugo puesto, anotados en Oxen: al cargar, o si cambia la gente
+var _hold_frame := -1              ## lo que esperan los bueyes (Oxen.hold), calculado una vez por cuadro
+var _hold := {}
 var homes_dirty := true            ## cambiaron los puestos o la gente: revisar quién vive dónde ya (10c)
 var _homes_t := 0.0
 
@@ -77,7 +81,8 @@ func setup(p_people: People, p_terrain: TerrainData, p_map: RID, p_camp: Vector3
 	people.changed.connect(func():
 		_speed_day = -1
 		homes_dirty = true
-		_barrows_synced = false)
+		_barrows_synced = false
+		_oxen_synced = false)
 	people.removed.connect(_forget_one)
 	people.removed.connect(func(_id: int): homes_dirty = true)   # quedó una cama libre
 
@@ -89,6 +94,7 @@ func step(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	frame += 1
 	if not _barrows_synced and sites: _sync_barrows()
+	if not _oxen_synced and oxen: _sync_oxen()
 	for r in queue.process(PATH_BUDGET_US, query, frame):
 		var p := people.get_person(r[0])
 		var asked: String = _waiting.get(r[0], "")
@@ -146,7 +152,7 @@ func step(delta: float) -> void:
 	if sites and (homes_dirty or _homes_t >= HOMES_EVERY): rehouse()   # quién vive dónde (10c)
 	if Clock.day != _speed_day:   # la velocidad cambia con la edad: una vez por día alcanza
 		_speed_day = Clock.day
-		for p in people.all(): p.speed = p.walk_speed(Clock.day)
+		for p in people.all(): p.speed = _paced(p, p.walk_speed(Clock.day))
 	if _age_day < 0: _age_day = Clock.day   # al arrancar o al cargar: desde hoy
 	elif Clock.day != _age_day:   # la vejez (11.5·1): a cada anciano su tirada por los días que pasaron
 		var days := clampi(Clock.day - _age_day, 1, GameClock.DAYS_PER_SEASON * 4)
@@ -227,7 +233,7 @@ func think(p: Person, dt: float) -> void:
 			if p.health <= 0.0: return
 		if p.health < PeopleBalance.HEALTH_MAX:
 			p.health = minf(p.health + Needs.heal_per_hour(p, sleeping) * hours, PeopleBalance.HEALTH_MAX)
-		p.speed = p.walk_speed(Clock.day) * Needs.speed_factor(p)   # cansado, más lento
+		p.speed = _paced(p, p.walk_speed(Clock.day) * Needs.speed_factor(p))   # cansado, más lento
 		if _urgent(p):
 			stats.urgent += 1
 			interrupt(p)
@@ -549,6 +555,24 @@ func _run(p: Person, t: float) -> float:
 				p.barrow = -1
 			_next(p)
 			return t - need
+		"buey":   # le pone o le saca el yugo a un buey del corral (10·3b)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var ox_id := SaveGame.whole(st, "buey", -1)
+			if SaveGame.text(st, "accion") == "tomar":
+				if oxen == null or not oxen.take(ox_id, p.id):   # ya no estaba (se lo llevó otro, se canceló): decide otra cosa
+					_fail(p)
+					return t - need
+				p.ox = ox_id
+				stats.oxen += 1
+			else:
+				if oxen: oxen.give_back(p.id)
+				p.ox = -1
+			p.speed = _paced(p, p.walk_speed(Clock.day) * Needs.speed_factor(p))   # con el buey, a su paso
+			_next(p)
+			return t - need
 		"construir":
 			var need: float = SaveGame.num(st, "s") - p.step_t
 			if t < need:
@@ -638,7 +662,7 @@ func _decide(p: Person) -> void:
 	_drop(p)
 	# El agua: el pozo viejo, los lagos y los pozos que puso el jugador (10c)
 	var d := Decider.choose(p, {"hour": Clock.hour, "camp": camp, "from": p.position, "taken": _taken_near(p),
-		"stocks": stocks, "water": water + sites.water_points() if sites else water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites, "fields": fields,
+		"stocks": stocks, "water": water + sites.water_points() if sites else water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites, "fields": fields, "oxen": oxen, "ox_hold": _ox_hold() if Decider.is_laborer(p, Clock.hour, Clock.day) else {},
 		"day": Clock.day, "now": now_hours(), "job": job_site(p), "home": _home_of(p), "air": air_c, "weather": _weather})
 	_serial[p.id] = _serial.get(p.id, 0) + 1
 	p.plan = d.plan
@@ -658,6 +682,8 @@ func _decide(p: Person) -> void:
 	if sites and not d.get("reserve_granary", []).is_empty(): sites.expect_granary(d.reserve_granary[0], d.reserve_granary[1], d.reserve_granary[2], p.id)
 	if fields and not d.get("reserve_field", []).is_empty(): fields.reserve(d.reserve_field[0], d.reserve_field[1], d.reserve_field[2], p.id)
 	if sites and d.get("reserve_barrow", -1) >= 0: sites.barrows.claim(sites.get_site(d.reserve_barrow), p.id)   # al final: las otras reservas sueltan lo suyo
+	if oxen and d.get("reserve_ox", -1) >= 0: oxen.claim(int(d.reserve_ox), p.id)
+	if not d.get("reserve_haul", []).is_empty() or d.get("reserve_ox", -1) >= 0: _hold_frame = -1   # cambió lo que falta o quién lleva a cuál: lo que esperan los bueyes se vuelve a calcular
 	stats.decisions += 1
 
 ## Dónde duerme: la puerta de su casa (una choza terminada, paso 9.2) o, si no tiene, la entrada
@@ -818,6 +844,10 @@ func _drop(p: Person) -> void:
 		sites.release(p.id)
 		sites.barrows.give_back(p.id)   # la carretilla vuelve a su lugar (10·2)
 	p.barrow = -1
+	if oxen: oxen.give_back(p.id)   # el buey vuelve solo a su corral (10·3b)
+	if p.ox >= 0:
+		p.ox = -1
+		p.speed = _paced(p, p.walk_speed(Clock.day) * Needs.speed_factor(p))
 	if fields: fields.release(p.id)
 	if stocks:
 		stocks.release(p.id)
@@ -951,6 +981,41 @@ func _sync_barrows() -> void:
 		if p.barrow < 0 or sites.barrows.holding(p.id) == p.barrow: continue
 		var bs := sites.get_site(p.barrow)
 		if bs.is_empty() or not sites.barrows.take(bs, p.id): p.barrow = -1
+
+## Los bueyes con el yugo puesto (Person.ox, que se guarda) se anotan en Oxen, que no lo guarda
+## (10·3b): al cargar una partida o si cambia la gente. Uno que ya no está (o lo lleva otro) se suelta.
+func _sync_oxen() -> void:
+	_oxen_synced = true
+	for p in people.all():
+		if p.ox < 0 or oxen.led_by(p.id) == p.ox: continue
+		if not oxen.take(p.ox, p.id): p.ox = -1
+
+## A qué paso camina: con el buey, al del buey (10·3b).
+static func _paced(p: Person, speed: float) -> float:
+	return minf(speed, OxenRun.LEAD_SPEED) if p.ox >= 0 else speed
+
+## Lo que esperan los bueyes (Oxen.hold, 10·3b): una vez por cuadro (y otra si alguien reservó un
+## acarreo o un buey). Cuenta, por corral, los boyeros que pueden trabajar ahora y no llevan ni van a
+## buscar un buey, y solo los que saldrían (el mismo `too_late` del Decider). A la tarde, nada: el
+## boyero prefiere la plaza y lo pesado lo llevan los peones.
+func _ox_hold() -> Dictionary:
+	if oxen == null or sites == null or stocks == null: return {}
+	if _hold_frame == frame: return _hold
+	_hold_frame = frame
+	_hold = {}
+	if Decider.is_evening(Clock.hour) or not oxen.oxen.any(func(ox): return int(ox.corral) >= 0): return _hold
+	var boyeros := {}
+	for p in people.all():
+		if p.job < 0 or oxen.holding(p.id) >= 0 or not Decider.is_laborer(p, Clock.hour, Clock.day): continue
+		var s := sites.get_site(p.job)
+		if s.is_empty() or String(s.estado) != "lista" or not Sites.BUILDINGS[s.tipo].get("corral", false): continue
+		if not boyeros.has(p.job): boyeros[p.job] = []
+		boyeros[p.job].append(p.position)
+	if boyeros.is_empty(): return _hold
+	var hour := Clock.hour
+	_hold = oxen.hold(sites, stocks, boyeros, now_hours(), func(from: Vector3, pen: Dictionary, job: Dictionary) -> bool:
+		return Decider.drag_fits(hour, from, pen, job, stocks, sites))
+	return _hold
 
 ## Los bebés en su cuna (11.5·3): `in_cradle` no se guarda; al cargar (o si cambia la gente) se
 ## recalcula ya, antes del primer paso (si no, se veían caminando hasta pensar; el revisor).

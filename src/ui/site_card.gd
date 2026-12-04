@@ -430,6 +430,9 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		var left := Sites.salt_for_fish(s)
 		_zone_text.text = salt_house_text(left, fresh, Decider.salt_wait(fresh > 0, left, salt_piles > 0))
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if fresh <= 0 or (left <= 0 and salt_piles <= 0) else UIStyle.INK_SOFT)
+	elif info.get("corral", false):   # el corral (10·3b): qué hacen los boyeros (cada buey con su guía, en la parte c)
+		_zone_text.text = "Los boyeros llevan a los bueyes: arrastran troncos y piedras a las obras grandes. Sin nada que arrastrar, ayudan como peones."
+		_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
 	elif info.has("granja"):   # la granja (siembra): cuántos campos trabaja (las semillas van en sus filas)
 		var n := 0
 		if fields:

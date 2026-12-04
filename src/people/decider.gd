@@ -97,6 +97,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var farm_job := {}   # la granja (la siembra): {campo, tarea, celdas} de un campo de su área
 	var thresh_pile := -1   # la granja: la pila de gavillas para trillar
 	var idle_why := "no queda nada en su zona"   # por qué espera en su puesto (lo dice el plan)
+	var ox_drag := {}    # el boyero (10·3b): {buey, obra, que, pila, n}, lo que arrastra con el buey
 	var ctx_sites: Sites = ctx.get("sites")
 	if laborer and not job_site.is_empty() and stocks:
 		var info: Dictionary = Sites.BUILDINGS[job_site.tipo]
@@ -132,6 +133,15 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				if salt_left <= 0: job_salt = salt_pile   # primero, una bolsa de sal
 				else: job_fish = fish_pile
 			scores["oficio" if idle_why == "" else "puesto"] = JOB_SCORE if idle_why == "" else JOB_IDLE_SCORE
+		elif info.get("corral", false):   # el boyero (10·3b): con algo pesado que arrastrar, va a buscar al buey
+			var ctx_oxen: Oxen = ctx.get("oxen")
+			var free: Array = ctx_oxen.free_in(job_site) if ctx_oxen else []
+			if not free.is_empty() and ctx_sites:
+				ox_drag = Oxen.drag_for(job_site, ctx_sites, stocks, now)
+				if not ox_drag.is_empty(): ox_drag["buey"] = int(free[0].id)
+			if not ox_drag.is_empty() and not drag_fits(hour, from, job_site, ox_drag, stocks, ctx_sites): ox_drag = {}
+			if ox_drag.is_empty(): peon = laborer   # sin nada que arrastrar, ayuda como peón (no espera parado)
+			else: scores["oficio"] = JOB_SCORE
 		elif harvest:
 			# La leñera (paso 11): tala en su zona y parte ahí mismo, hasta su meta (como los límites de
 			# Farthest Frontier: llegada la meta, espera; vuelve cuando la leña baja)
@@ -192,7 +202,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var haul: Array = []
 	var site_build := -1
 	if sites and stocks and peon:
-		haul = sites.next_haul(from, stocks.free_all(), now)
+		haul = sites.next_haul(from, stocks.free_all(), now, ctx.get("ox_hold", {}))   # lo que esperan los bueyes no se lleva a mano (10·3b)
 		if not haul.is_empty(): scores["acarrear"] = HAUL_SCORE + 0.03 * float(sites.get_site(haul[0]).get("prioridad", 0))
 		site_build = sites.next_build(from, now)
 		if site_build >= 0: scores["construir"] = BUILD_SCORE + 0.03 * float(sites.get_site(site_build).get("prioridad", 0))
@@ -230,7 +240,30 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var reserve_barrow := -1         ## la carretilla que va a buscar: el edificio (10·2)
 	var reserve_n := 1               ## cuántas reserva de la pila `reserve` (con la carretilla, varias)
 	var reserve_field: Array = []
+	var reserve_ox := -1             ## el buey que va a buscar (10·3b)
 	match best:
+		"oficio" when not ox_drag.is_empty():   # el boyero (10·3b): al corral, el yugo, a la pila, carga la rastra, a la obra, y de vuelta
+			var pen: Dictionary = job_site
+			var ox: Dictionary = (ctx.get("oxen") as Oxen).get_ox(int(ox_drag.buey))
+			var obra: Dictionary = ctx_sites.get_site(int(ox_drag.obra))
+			var pile: Dictionary = stocks.piles[int(ox_drag.pila)]
+			var n := int(ox_drag.n)
+			var kind := String(ox_drag.que)
+			var gate: Vector3 = Oxen.gate_points(pen)[0]
+			var heavy := Oxen.load_words(kind, n)
+			var bname := Sites.named(obra.tipo)
+			reserve = int(ox_drag.pila)
+			reserve_n = n
+			reserve_haul = [int(ox_drag.obra), kind, n]
+			reserve_ox = int(ox.id)
+			plan = [Plan.go_to(gate, "va al corral a buscar a " + String(ox.nombre)),
+				Plan.ox(int(ox.id), "tomar", ox.pos, "le pone el yugo a %s y le engancha la rastra" % String(ox.nombre)),
+				Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "lleva a %s a la pila" % String(ox.nombre)),
+				Plan.take(int(ox_drag.pila), pile.centro, "carga %s en la rastra" % heavy, n),
+				Plan.go_to(free_spot(_spots_around(ctx_sites, int(ox_drag.obra), pile.uso, p.rng), taken), "arrastra %s %s" % [heavy, Sites.named(obra.tipo, "a")]),
+				Plan.hand_over(int(ox_drag.obra), obra.pos, "descarga %s en %s" % [heavy, bname]),
+				Plan.go_to(gate, "devuelve a %s al corral" % String(ox.nombre)),
+				Plan.ox(int(ox.id), "dejar", pen.pos, "le saca el yugo a " + String(ox.nombre))]
 		"oficio" when job_rake >= 0:   # la salina (11d): al borde de un estanque, rastrilla un saco y a su pila
 			reserve_rake = job_rake
 			var pile: Dictionary = stocks.piles[maxi(stocks.drop_pile("sal", job_site.pos), 0)]
@@ -449,7 +482,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var item: String = Stocks.catalog(kind).get("nombre", kind)
 			var bname: String = Sites.named(site.tipo)
 			# Con una carretilla libre de un depósito cerca de la pila, lo de cuatro viajes de una vez (10·2)
-			var loads: int = mini(sites.missing(haul[0], kind), stocks.free_of(reserve))
+			var loads: int = mini(sites.missing(haul[0], kind) - int(ctx.get("ox_hold", {}).get(int(haul[0]), {}).get(kind, 0)), stocks.free_of(reserve))
 			var depot: Dictionary = sites.barrows.near_free(sites, "deposito", pile.uso) if Barrows.worth(float(loads)) else {}
 			if not depot.is_empty():
 				var n: int = mini(Barrows.load_for(1), loads)
@@ -476,7 +509,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			plan = [Plan.go_to(free_spot(_spots_around(sites, site_build, from, p.rng), taken), "va a construir"),
 				Plan.build(site_build, Sites.BUILD_CHUNK, site.pos, "construye " + Sites.named(site.tipo))]
 	return {"plan": plan, "why": ranked(scores), "reserve": reserve, "reserve_node": reserve_node, "reserve_haul": reserve_haul, "reserve_build": reserve_build, "reserve_job": reserve_job, "reserve_firewood": reserve_firewood, "reserve_rake": reserve_rake, "reserve_pantry": reserve_pantry, "reserve_food": reserve_food,
-		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home, "reserve_granary": reserve_granary, "reserve_field": reserve_field, "reserve_barrow": reserve_barrow, "reserve_n": reserve_n}
+		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home, "reserve_granary": reserve_granary, "reserve_field": reserve_field, "reserve_barrow": reserve_barrow, "reserve_n": reserve_n, "reserve_ox": reserve_ox}
 
 ## Lugares al borde de una obra, del lado de `from` y un poco corridos (así dos que llegan
 ## juntos no quedan uno encima del otro: free_spot elige el libre).
@@ -577,6 +610,11 @@ static func eat_at_home(from: Vector3, door: Vector3, pile_at: Vector3) -> bool:
 ## lo de una pila lejos (un granero, la choza de un oficio) se come al lado.
 static func eats_at_camp(pile_use: Vector3, camp: Vector3) -> bool:
 	return Vector2(pile_use.x - camp.x, pile_use.z - camp.z).length() <= PeopleBalance.NEIGHBOR_M
+
+## ¿Sale el boyero a este arrastre? (puro con los datos, 10·3b) El viaje entero a paso de buey tiene
+## que volver antes de acostarse. Lo usa también lo que esperan los bueyes (PeopleSim._ox_hold).
+static func drag_fits(hour: float, from: Vector3, pen: Dictionary, job: Dictionary, stocks: Stocks, sites: Sites) -> bool:
+	return not too_late(hour, Oxen.trip_m(from, pen, job, stocks, sites), OxenRun.LEAD_SPEED)
 
 static func too_late(hour: float, meters: float, speed: float) -> bool:
 	var h := meters / maxf(speed, 0.1) / GameClock.SECONDS_PER_DAY_HOUR

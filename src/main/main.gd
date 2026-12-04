@@ -271,6 +271,7 @@ func _ready() -> void:
 	people_sim.harvest = harvest
 	people_sim.sites = sites
 	people_sim.fields = fields
+	people_sim.oxen = oxen   # quién lleva a cada buey (10·3b)
 	people_sim.weather_state = weather.state   # el frío de verdad (paso 8.2)
 	sites.changed.connect(func(_id: int): people_sim.jobs_dirty = true)
 	sites.removed.connect(func(_id: int):

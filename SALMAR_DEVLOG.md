@@ -3133,6 +3133,42 @@ Lo decidió el usuario el 4 de diciembre (`docs/ALDEANOS.md` 5.13: "como Manor L
   - La estaca busca suelo seco, parejo y en el claro (como el pozo del campamento). Los bueyes se apoyan en el suelo al cargar. Un corral terminado los recibe también al cargar.
   - La sonda ahora mira por dónde entra cada buey, y `sonda_guardado` mira dónde quedó el que se corrió.
 
+## Los bueyes, parte b: arrastrar con su guía (paso 10·3b) (4 de diciembre, noche)
+
+Como Manor Lords: los troncos de una obra los lleva el buey con su guía (`docs/ALDEANOS.md` 5.17; referencia `logistica_1_bueyes.jpg`, panel 3).
+- **El boyero.** El corral tiene dos puestos, uno por buey. Cuando a una obra le faltan 6 o más troncos o piedras y una pila tiene 6 o más libres, el boyero:
+  - va a la tranquera y le pone el yugo;
+  - lo lleva a la pila y carga la rastra (hasta 8);
+  - la arrastra hasta la obra y descarga;
+  - lo devuelve al corral y le saca el yugo.
+  Con el buey camina a su paso (0,85 m/s). Un viaje que no vuelve antes de acostarse no se empieza. Sin nada que arrastrar, ayuda como peón: no se queda parado en el corral.
+- **Los peones le dejan lo pesado.** Los peones deciden mucho más seguido que el boyero, y se llevaban la madera de una choza de a uno antes de que él saliera. Ahora, mientras haya un equipo libre (un buey sin guía y un boyero que puede trabajar), lo que le tocaría al buey no se lleva a mano (`Oxen.hold`). Lo que sobra (por ejemplo, 2 de 10) sí se lleva a mano o con la carretilla.
+- **El buey va detrás de su guía** por donde pasó él (un rastro de sus pasos, 2,4 m atrás): dobla donde dobló el boyero y no corta camino por una cerca. Sale y entra por el medio de la tranquera. Al soltarlo, o si interrumpen al boyero, vuelve solo a su lugar.
+- **La rastra** (`tools/blender/salmar_rastra.py`, facetada como la referencia):
+  - patines con la punta levantada, tablas y estacas;
+  - los troncos atados con dos sogas, o las piedras.
+  - Es una cosa del mundo: cada buey del corral tiene la suya, echada delante de la cerca.
+  - Al engancharla se tensa de a poco, y recién cuando el buey salió del corral (si no, se la tiraba por la cerca). Después la arrastra como un acoplado.
+  - Queda donde la sueltan.
+  - Se ven la soga del boyero al buey y los dos tiros por los costados.
+  - Lo que lleva el boyero va en la rastra, no en la mano.
+- La ventana de oficios tiene la fila de los boyeros (el buey). El panel del corral dice qué hacen (la parte c le pone a cada buey su guía).
+- Se guarda: el boyero con el yugo puesto conserva su buey (`Person.ox`, "buey") y al cargar se vuelve a anotar, como la carretilla.
+- **Pruebas:**
+  - `test_bueyes` suma qué se arrastra, quién lleva a cuál, lo que esperan los peones, el plan del boyero (y que no salga tarde), el rastro y la rastra, y el guardado.
+  - En el bucle de PeopleSim, un boyero y un peón con una choza: llegan los seis troncos en un solo viaje con el buey, ninguno a mano, sin perder ni crear un tronco.
+- **Sonda:** `sonda_bueyes` suma la parte b, con fotos del yugo en la tranquera, del arrastre (el panel 3) y de la descarga en la choza. `sonda_guardado` suma el boyero con su buey.
+- **Lo que encontró el revisor, arreglado:**
+  - **A la tarde una obra se quedaba sin troncos.** Lo que esperan los bueyes contaba al boyero aunque él no fuera a salir (el viaje no volvía antes de acostarse), y entonces nadie los llevaba, ni él como peón. Ahora la espera usa la misma regla que el boyero (`Decider.drag_fits`), y al atardecer no espera nada.
+  - Al buey que volvía solo de lejos se le podía poner el yugo a 40 m de la tranquera. Ahora está libre recién cuando entra al corral.
+  - Lo que esperan los bueyes se calculaba en cada decisión. Ahora se calcula una vez por cuadro, otra vez solo si alguien reservó un acarreo o un buey, y nunca para el que no trabaja.
+  - **La rastra ya no salta.** Si interrumpen al boyero lejos, el buey vuelve solo arrastrándola hasta la tranquera. En una partida cargada a mitad de un arrastre, aparece detrás del buey.
+  - **Las pruebas:**
+    - El peón decide primero. Con el boyero primero, la prueba pasaba aunque no existiera la espera: se probó apagándola.
+    - Nuevas: interrumpirlo con la rastra cargada y volver a anotar al boyero al cargar.
+    - `sonda_guardado` mira que Oxen lo sepa.
+    - `sonda_bueyes` suma la interrupción (foto: las dos rastras junto al corral) y espera a que el buey esté suelto del todo antes del último chequeo.
+
 ## Lo que sigue
 
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.

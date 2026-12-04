@@ -28,12 +28,15 @@ extends RefCounted
 ##   {"k": "construir", "obra", "s", "mx", "mz", "que"} trabajar en una obra (9.2)
 ##   {"k": "carretilla", "obra", "accion", "s", "mx", "mz", "que"} sacar ("tomar") o dejar
 ##                                                 ("dejar") la carretilla del depósito o el granero (10·2)
+##   {"k": "buey", "buey", "accion", "s", "mx", "mz", "que"} ponerle ("tomar") o sacarle ("dejar")
+##                                                 el yugo a un buey del corral (10·3b)
 ## "ir" puede llevar "llegada": la caminata de los que llegan por mar, que no se corta (11.5·2).
 ## `que` es lo que se le cuenta al jugador ("pasea", "come queso"). `mx`/`mz`: hacia dónde
 ## mira mientras lo hace (la pila, el pozo).
 
-const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla"]
+const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey"]
 const BARROW_S: float = 1.2   ## sacar o dejar la carretilla en su lugar (s de juego)
+const OX_S: float = 3.0       ## ponerle o sacarle el yugo al buey y engancharle la rastra (s de juego)
 
 static func go_to(p: Vector3, what: String) -> Dictionary:
 	return {"k": "ir", "x": snappedf(p.x, 0.01), "z": snappedf(p.z, 0.01), "que": what}
@@ -115,6 +118,10 @@ static func hand_over(site: int, look_at: Vector3, what: String) -> Dictionary:
 static func barrow(site: int, action: String, look_at: Vector3, what: String) -> Dictionary:
 	return {"k": "carretilla", "obra": site, "accion": action, "s": BARROW_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
+## Ponerle ("tomar") o sacarle ("dejar") el yugo al buey `ox` (10·3b).
+static func ox(ox_id: int, action: String, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "buey", "buey": ox_id, "accion": action, "s": OX_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
 static func build(site: int, seconds: float, look_at: Vector3, what: String) -> Dictionary:
 	return {"k": "construir", "obra": site, "s": snappedf(seconds, 0.01), "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
@@ -172,4 +179,7 @@ static func sanitize(raw) -> Array:
 			"carretilla":
 				var action := SaveGame.text(st, "accion")
 				if action in ["tomar", "dejar"]: out.append(barrow(SaveGame.whole(st, "obra", -1), action, face, SaveGame.text(st, "que", "la carretilla")))
+			"buey":
+				var action := SaveGame.text(st, "accion")
+				if action in ["tomar", "dejar"]: out.append(ox(SaveGame.whole(st, "buey", -1), action, face, SaveGame.text(st, "que", "el buey")))
 	return out

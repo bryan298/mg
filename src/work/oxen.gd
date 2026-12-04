@@ -3,10 +3,17 @@ extends RefCounted
 ## Los bueyes (paso 10·3, como Manor Lords; decidido con el usuario el 4-dic, docs/ALDEANOS.md 5.13 y
 ## 5.17; referencia docs/referencias/fase10/logistica_1_bueyes.jpg). Del naufragio se salvan dos,
 ## atados a una estaca al lado del campamento; cuando se termina un corral (dos lugares) se mudan ahí.
-## Quietos, pastan, se echan y miran (no comen de las pilas: el campo les alcanza). Arrastrar con su
-## guía es la parte 6b.
+## Quietos, pastan, se echan y miran (no comen de las pilas: el campo les alcanza).
+##
+## Arrastrar con su guía (6b): el corral tiene un puesto de boyero por buey. Cuando una obra necesita
+## DRAG_MIN o más troncos o piedras, el boyero va al corral, le pone el yugo, lo lleva a la pila,
+## carga la rastra (hasta DRAG_LOAD), la arrastra hasta la obra, descarga y lo devuelve. Mientras haya
+## un buey y un boyero libres para una obra así, los peones no la llevan a mano (`hold`): si no, los
+## peones, que deciden más seguido, se llevaban todo de a uno y el buey nunca salía.
 ##
 ## Lo que vive acá: cada buey (nombre, dónde vive, dónde está) y la estaca. Se guarda en "bueyes".
+## Quién lleva a cada buey no se guarda: lo guarda la persona (`Person.ox`) y PeopleSim lo vuelve a
+## anotar al cargar, como las carretillas.
 
 const START: int = 2                  ## los que se salvan del naufragio
 const PEN_PLACES: int = 2             ## lugares de un corral
@@ -17,10 +24,14 @@ const PEN_SPOTS := [Vector3(-0.6, 0.0, 1.0), Vector3(0.8, 0.0, 0.6)]
 const STAKE_SPOTS := [Vector3(1.6, 0.0, 0.4), Vector3(-1.2, 0.0, 1.3)]
 const GATE_OUT: float = 1.6           ## el punto de afuera de la tranquera, a tanto del frente
 const GATE_IN: float = 1.0            ## y el de adentro
+const DRAG_MIN: int = 6               ## el buey sale si a una obra le faltan por lo menos tantos troncos o piedras
+const DRAG_LOAD: int = 8              ## lo que lleva la rastra
+const DRAG_KINDS := ["madera", "piedra"]   ## lo pesado: lo demás se lleva a mano o con la carretilla
 
 var oxen: Array = []                  ## [{id, nombre, corral: int (-1: la estaca), pos: Vector3}]
 var stake := Vector3.INF              ## la estaca del campamento
 var next_id: int = 1
+var _guides := {}                     ## persona → {buey, en_mano}: reservado (va a buscarlo) o con el yugo puesto
 
 signal changed                        ## se mudó alguno (el dibujo y el panel)
 
@@ -41,6 +52,124 @@ func get_ox(id: int) -> Dictionary:
 	for ox in oxen:
 		if int(ox.id) == id: return ox
 	return {}
+
+# ── Quién lleva a cada buey (6b) ─────────────────────────────────────────────
+
+## `who` va a buscar al buey `ox_id` (suelta el que tuviera).
+func claim(ox_id: int, who: int) -> void:
+	give_back(who)
+	if guide_of(ox_id) < 0: _guides[who] = {"buey": ox_id, "en_mano": false}
+
+## Le pone el yugo: false si el buey no está (o lo lleva otro).
+func take(ox_id: int, who: int) -> bool:
+	var g := guide_of(ox_id)
+	if (g >= 0 and g != who) or get_ox(ox_id).is_empty(): return false
+	_guides[who] = {"buey": ox_id, "en_mano": true}
+	return true
+
+## Lo suelta (vuelve solo a su lugar). Devuelve el buey, o -1 si no tenía.
+func give_back(who: int) -> int:
+	if not _guides.has(who): return -1
+	var id := int(_guides[who].buey)
+	_guides.erase(who)
+	return id
+
+## Quién va a buscarlo o lo lleva (-1: nadie).
+func guide_of(ox_id: int) -> int:
+	for who in _guides:
+		if int(_guides[who].buey) == ox_id: return int(who)
+	return -1
+
+## Quién lo lleva con el yugo puesto (-1: nadie).
+func leader_of(ox_id: int) -> int:
+	var g := guide_of(ox_id)
+	return g if g >= 0 and bool(_guides[g].en_mano) else -1
+
+## El buey que lleva `who` con el yugo puesto (-1: ninguno).
+func led_by(who: int) -> int:
+	return int(_guides[who].buey) if _guides.has(who) and bool(_guides[who].en_mano) else -1
+
+## El buey que `who` reservó o lleva (-1: ninguno).
+func holding(who: int) -> int:
+	return int(_guides[who].buey) if _guides.has(who) else -1
+
+func clear_guides() -> void:
+	_guides.clear()
+
+## Los bueyes de un corral que nadie lleva ni va a buscar, y que están adentro (el que vuelve solo
+## de un arrastre interrumpido todavía no: si no, se le ponía el yugo a 40 m de la tranquera; el revisor).
+func free_in(pen: Dictionary) -> Array:
+	if pen.is_empty(): return []
+	return in_pen(int(pen.id)).filter(func(ox): return guide_of(int(ox.id)) < 0 and inside_pen(pen, ox.pos))
+
+# ── Qué arrastrar (6b) ───────────────────────────────────────────────────────
+
+## El arrastre que toca para un buey del corral `pen` (puro con los datos): la obra a la que le
+## faltan DRAG_MIN o más de algo pesado y una pila con tanto libre; las de prioridad alta primero,
+## después el viaje más corto (corral → pila → obra). `held`: lo que ya se quedó otro equipo
+## ({obra: {kind: n}}). {obra, que, pila, n} o {} si no hay.
+static func drag_for(pen: Dictionary, sites: Sites, stocks: Stocks, now: float, held: Dictionary = {}) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	for s in sites.sites:
+		if String(s.estado) != "obra" or sites.blocked(int(s.id), now): continue
+		for k in Sites.BUILDINGS[s.tipo].pide:
+			if not k in DRAG_KINDS: continue
+			var miss: int = sites.missing(int(s.id), k) - int(held.get(int(s.id), {}).get(k, 0))
+			if miss < DRAG_MIN: continue
+			var pile := -1
+			var pile_d := INF
+			for i in stocks.piles.size():
+				if stocks.piles[i].tipo != k or stocks.free_of(i) < DRAG_MIN: continue
+				var d: float = (stocks.piles[i].uso as Vector3).distance_to(s.pos)
+				if d < pile_d:
+					pile_d = d
+					pile = i
+			if pile < 0: continue
+			var trip: float = (pen.pos as Vector3).distance_to(stocks.piles[pile].uso) + pile_d - float(s.get("prioridad", 0)) * 1.0e6
+			if trip < best_d:
+				best_d = trip
+				best = {"obra": int(s.id), "que": k, "pila": pile, "n": mini(DRAG_LOAD, mini(miss, stocks.free_of(pile)))}
+	return best
+
+## Lo que esperan los bueyes (puro con los datos): cada equipo libre de cada corral (un buey sin guía
+## y un boyero de ese corral que puede trabajar ahora, `boyeros`: {corral: cuántos}) se queda con el
+## arrastre que le tocaría. Los peones no llevan eso a mano mientras tanto. {obra: {kind: n}}.
+##
+## `boyeros`: {corral: [dónde está cada boyero libre]}. `fits(desde, corral, arrastre) -> bool` dice si
+## ese boyero saldría a hacerlo (el mismo `too_late` del Decider): un boyero que no va a salir no
+## reserva nada (si no, a la tarde la obra se quedaba sin que nadie le llevara los troncos; el revisor).
+func hold(sites: Sites, stocks: Stocks, boyeros: Dictionary, now: float, fits: Callable = Callable()) -> Dictionary:
+	var held := {}
+	for pen_id in boyeros:
+		var pen := sites.get_site(int(pen_id))
+		if pen.is_empty(): continue
+		var oxen_left := free_in(pen).size()
+		for from in boyeros[pen_id]:
+			if oxen_left <= 0: break
+			var job := drag_for(pen, sites, stocks, now, held)
+			if job.is_empty(): break
+			if fits.is_valid() and not bool(fits.call(from, pen, job)): continue
+			oxen_left -= 1
+			if not held.has(job.obra): held[job.obra] = {}
+			held[job.obra][job.que] = int(held[job.obra].get(job.que, 0)) + int(job.n)
+	return held
+
+## Lo que camina el boyero en un arrastre (puro con los datos): de donde está a la tranquera, a la pila,
+## a la obra y de vuelta a la tranquera.
+static func trip_m(from: Vector3, pen: Dictionary, job: Dictionary, stocks: Stocks, sites: Sites) -> float:
+	var gate: Vector3 = gate_points(pen)[0]
+	var pile: Vector3 = stocks.piles[int(job.pila)].uso
+	var obra: Vector3 = sites.get_site(int(job.obra)).pos
+	return _flat(from, gate) + _flat(gate, pile) + _flat(pile, obra) + _flat(obra, gate)
+
+static func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+## El aviso de lo que arrastra (puro): "arrastra 8 troncos" / "arrastra 6 piedras".
+static func load_words(kind: String, n: int) -> String:
+	var name: String = {"madera": "troncos", "piedra": "piedras"}.get(kind, kind)
+	return "%d %s" % [n, name]
 
 ## Los que viven en un corral.
 func in_pen(pen_id: int) -> Array:
@@ -110,6 +239,7 @@ func save_state() -> Dictionary:
 
 func load_state(d: Dictionary) -> void:
 	next_id = maxi(SaveGame.whole(d, "siguiente", 1), 1)
+	_guides.clear()   # quién los lleva lo vuelve a anotar PeopleSim (Person.ox)
 	var e = d.get("estaca")
 	if e is Array and (e as Array).size() == 3: stake = Vector3(float(e[0]), float(e[1]), float(e[2]))
 	oxen.clear()
