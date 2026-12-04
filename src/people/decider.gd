@@ -79,7 +79,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		"comer": eat_score(p, hour) if food != "" else 0.0,
 		"beber": drink_score(p, hour) if not water.is_empty() or drink_home else 0.0,
 		"dormir": sleep_score(p, hour) if tent != Vector3.INF else 0.0,
-		"abrigarse": warm_score(p) if tent != Vector3.INF else 0.0,
+		"abrigarse": warm_score(p, warms_there(float(ctx.get("air", 15.0)), home, ctx.get("weather", {}), p.traits)) if tent != Vector3.INF else 0.0,
 	}
 	scores["casa" if apart else "campamento"] = 0.25 if night else 0.4
 	var harvest: Harvest = ctx.get("harvest")
@@ -600,11 +600,25 @@ static func is_evening(hour: float) -> bool:
 	return hour >= PeopleBalance.EVENING[0] and hour < PeopleBalance.EVENING[1]
 
 ## Las ganas de calentarse (puro): nada abrigado; sube con el frío. Con 30 de calor ya le gana
-## a su puesto (0,6); helado, casi a todo.
-static func warm_score(p: Person) -> float:
+## a su puesto (0,6). Helado (debajo de FREEZING), le gana también a comer y a tomar: el frío quita
+## vida tres veces más rápido que el hambre y más que la sed, y afuera, con helada, el calor baja
+## ~17 por hora. Sin esto, con todo apretando, salía al pozo con el calor en cero y moría en el camino
+## con comida en las pilas y leña en su casa (el año emulado del 4-dic, en las dos sesiones).
+## `warms`: si su refugio de verdad le sube el calor (warms_there). La emergencia es solo entonces: en
+## una carpa con helada, o en su casa sin leña, abrigarse no sube el calor y le ganaba siempre a comer,
+## tomar y dormir (el revisor).
+static func warm_score(p: Person, warms: bool = true) -> float:
 	var w := Needs.value(p, Needs.WARMTH)
 	if w >= PeopleBalance.FIND_WARMTH: return 0.0
-	return 0.45 + (PeopleBalance.FIND_WARMTH - w) / PeopleBalance.FIND_WARMTH * 0.55
+	var v := 0.45 + (PeopleBalance.FIND_WARMTH - w) / PeopleBalance.FIND_WARMTH * 0.55
+	if warms and w < PeopleBalance.FREEZING: v = PeopleBalance.FREEZING_SCORE + 0.1 * (1.0 - w / PeopleBalance.FREEZING)   # siempre arriba de comer y tomar: si no, PeopleSim._urgent lo cortaba y volvía a elegir comer, sin fin
+	return v
+
+## ¿Su refugio le sube el calor? (puro) Su casa con leña, su casa sin leña (las paredes solas) o su
+## carpa, con este aire y este tiempo.
+static func warms_there(air: float, home: Dictionary, weather: Dictionary, traits: Array) -> bool:
+	var shelter := "carpa" if home.is_empty() or not Sites.is_home(home) else ("casa" if Sites.firewood_of(home) > 0.0 else "casa_fria")
+	return Climate.warmth_rate(Climate.felt(air, shelter, weather, traits, false)) > 0.0
 
 ## Las ganas de comer (puro): nada lleno; sube con el hambre; a la hora de comer, más. De
 ## noche, solo si es tanta que lo despertaría (si no, a dormir y se come de mañana).

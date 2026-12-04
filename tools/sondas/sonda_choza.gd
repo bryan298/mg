@@ -169,11 +169,14 @@ func _process(_d: float) -> bool:
 			_next()
 		8:
 			if clock.hour < 23.5 and clock.hour > 6.0: return false
-			var awake = m.people.all().filter(func(p): return p.home == hut and not p.hidden())
-			if not awake.is_empty() and (clock.hour >= 23.5 or clock.hour < 2.0): return false   # alguien se levantó a comer: que vuelva a acostarse
-			clock.set_speed(1.0)
 			var s = m.sites.get_site(hut)
 			var door: Vector3 = s.pos + Basis(Vector3.UP, float(s.yaw)) * Vector3(0, 0, 2.4 + 0.7)
+			var awake = m.people.all().filter(func(p): return p.home == hut and not p.hidden())
+			# Alguien se levantó a comer, o se estaba calentando en su carpa desde antes de mudarse (el reloj
+			# salta de las 14 a las 20:30 y el rato de calentarse sigue): que llegue a la choza, hasta las 4
+			var away = m.people.all().filter(func(p): return p.home == hut and p.hidden() and Vector2(p.position.x - door.x, p.position.z - door.z).length() >= 2.0)
+			if (not awake.is_empty() or not away.is_empty()) and (clock.hour >= 23.5 or clock.hour < 4.0): return false
+			clock.set_speed(1.0)
 			var inside = m.people.all().filter(func(p): return p.home == hut and p.hidden() and Vector2(p.position.x - door.x, p.position.z - door.z).length() < 2.0)
 			var detail := []
 			for p in m.people.all().filter(func(p): return p.home == hut):

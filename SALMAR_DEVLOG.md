@@ -3068,6 +3068,22 @@ Lo decidió el usuario el 4 de diciembre (`docs/ALDEANOS.md` 5.13). Referencias:
   - faltaba la línea en `sonda_guardado`. Se sumó también la de lo que viene por mar, que faltaba desde la pieza 3.
 - Sonda nueva `sonda_carretilla.gd`: el aviso, las dos estacionadas, el panel, la carga de cuatro troncos y los brazos, que los seis troncos de una choza llegan en dos viajes y no en seis sin perder ninguno, el guardado y la devolución. `test_carretilla.gd`. La prueba del granero ahora espera la carretilla solo de vuelta en el granero.
 
+## El invierno: nadie muere de frío al lado del fuego (4 de diciembre, tarde)
+
+El año emulado (semilla 1234, 28 días con la siembra), corrido en esta sesión y en la que pule la cosecha, mostraba muertes que no tenían que pasar:
+- Con −9° a −11° afuera, al final del invierno, se morían de frío **adentro de su choza con leña**. El fuego sumaba 20° al aire y adentro se sentían 9° a 11°, debajo del confort.
+- Con hambre, sed y frío a la vez, **la helada iba al pozo**, porque tomar le ganaba a abrigarse, y moría en el camino con 51 raciones en las pilas.
+- El que **llevaba troncos** no paraba aunque se congelara: la urgencia solo cortaba la espera.
+
+El arreglo:
+- Con leña, adentro de la casa nunca se siente menos de 20° (el friolento, 17), haga el frío que haga. La leña se sigue quemando más cuanto más frío hace, así que calentar no quedó gratis.
+- **Helado** (calor por debajo de 15) y con un refugio que de verdad calienta, abrigarse le gana a comer y a tomar, y corta lo que esté haciendo, salvo dormir, calentarse o llevar leña a su casa fría. En la carpa con helada, o en su casa sin leña, no hay emergencia: abrigarse ahí no sube el calor y, si ganara, se quedaba abrigándose hasta morir de hambre.
+- La partida emulada vigila dos reglas nuevas: nadie muere de frío adentro de su choza con leña, y nadie pasa más de 15 s helado sin ir a calentarse teniendo dónde.
+
+Con el arreglo, el año dio **0 muertes de frío** (antes 2 o 3) y 351 cosechas. Siguen 2 muertes de hambre el día 28, porque la comida se acaba el día 26: eso es el equilibrio del primer invierno, que decide el usuario.
+- **El revisor** encontró que la primera versión daba la emergencia también en la carpa y en la casa sin leña: la gente quedaba atrapada abrigándose sin poder calentarse. También que el friolento casi no entraba en calor con 18°. Se arregló: la emergencia solo con un refugio que calienta, y el fuego sube a 20°.
+- `sonda_choza` contaba quién dormía en la choza justo después de saltar el reloj de las 14 a las 20:30. El que se estaba calentando en su carpa desde antes de mudarse todavía no había llegado, y pasaba una vez sí y otra no. Ahora espera hasta las 4.
+
 ## Lo que sigue
 
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.

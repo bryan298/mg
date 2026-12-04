@@ -63,6 +63,85 @@ func test_con_frio_va_a_calentarse_y_le_gana_al_puesto() -> void:
 	var saved := Plan.sanitize(SaveGame.parse(SaveGame.to_text(SaveGame.build({"p": {"plan": d.plan}}, {"semilla": 1}, 1, 8.0, 0.0))).data.secciones.p.plan)
 	assert_eq(saved[1].k, "abrigarse", "el paso se guarda")
 
+## El invierno del año emulado (4-dic): con −9° a −11° afuera se morían de frío al lado del fuego, y con
+## todo apretando salían al pozo helados y morían en el camino con comida en las pilas.
+func test_con_helada_la_choza_con_fuego_calienta_y_primero_abrigarse() -> void:
+	for air in [-11.0, -15.0, -25.0]:
+		var felt := Climate.felt(air, "casa", {}, [], false)
+		assert_eq(felt, Climate.HEARTH_C, "con leña, adentro no baja de %.0f° (afuera %.0f°)" % [Climate.HEARTH_C, air])
+		assert_true(Climate.warmth_rate(felt) > 0.0, "y adentro se entra en calor")
+		assert_true(Climate.warmth_rate(Climate.felt(air, "casa", {}, ["friolento"], false)) > 0.0, "también el friolento")
+	assert_eq(Climate.felt(5.0, "casa", {}, [], false), 25.0, "con templado, lo de siempre")
+	assert_true(Climate.felt(-11.0, "casa_fria", {}, [], false) < Climate.COMFORT_LOW, "sin leña, las paredes solas no alcanzan")
+	var pp := People.new()
+	var p := _adult(pp, Vector3.ZERO)
+	Needs.set_value(p, Needs.SATIETY, 0.0)
+	Needs.set_value(p, Needs.THIRST, 0.0)
+	Needs.set_value(p, Needs.WARMTH, 0.0)
+	var hungry := Decider.eat_score(p, 8.0)    # con la hora de comer
+	var thirsty := Decider.drink_score(p, 19.0)   # con la hora de acostarse
+	assert_true(Decider.warm_score(p) > hungry and Decider.warm_score(p) > thirsty, "helado, abrigarse le gana a comer y a tomar: %.2f contra %.2f y %.2f" % [Decider.warm_score(p), hungry, thirsty])
+	Needs.set_value(p, Needs.WARMTH, PeopleBalance.FREEZING - 0.1)
+	assert_true(Decider.warm_score(p) > hungry and Decider.warm_score(p) > thirsty, "apenas helado, también (si no, se cortaba y volvía a elegir comer)")
+	Needs.set_value(p, Needs.WARMTH, PeopleBalance.FREEZING + 1.0)
+	assert_true(Decider.warm_score(p) < thirsty, "con frío pero no helado, la sed sigue primero")
+
+## Helado, deja lo que esté haciendo (no solo la espera): el que llevaba troncos con el calor en cero
+## seguía hasta morir (el año emulado del 4-dic). Lo que ya calienta no se corta.
+func test_helado_deja_el_trabajo_y_va_a_calentarse() -> void:
+	var s := Sites.new()
+	var hut := s.place("choza", Vector3(40, 0, 40))
+	s.get_site(hut).estado = "lista"
+	s.store_firewood(hut, 8)
+	var pp := People.new()
+	var p := _adult(pp, Vector3(30, 0, 30))
+	p.home = hut
+	var sim := PeopleSim.new()
+	sim.query = func(a: Vector3, b: Vector3) -> PackedVector3Array: return PackedVector3Array([a, Vector3(b.x, a.y, b.z)])
+	sim.sync_paths = true
+	sim.setup(pp, null, RID(), Vector3(20, 0, 20))
+	sim.sites = s
+	sim.tents = [Vector3(21, 0, 21)]
+	add_child_autofree(sim)
+	Clock.hour = 11.0
+	p.plan = [Plan.go_to(Vector3(80, 0, 80), "lleva troncos"), Plan.hand_over(hut, Vector3(80, 0, 80), "deja troncos")]
+	p.step = 0
+	assert_false(sim._urgent(p), "con calor, sigue")
+	Needs.set_value(p, Needs.WARMTH, 5.0)
+	assert_true(sim._urgent(p), "helado, deja de llevar troncos")
+	p.plan = [Plan.go_to(Vector3(40, 0, 40), "tiene frío: va a su choza"), Plan.warm_up(30.0, "se calienta")]
+	assert_false(sim._urgent(p), "yendo a calentarse, no se corta")
+	var d := Decider.choose(p, {"hour": 11.0, "camp": Vector3(20, 0, 20), "from": p.position, "tent": Sites.door_of(s.get_site(hut)), "bed": "su choza", "home": s.get_site(hut), "sites": s})
+	assert_eq(d.why[0][0], "abrigarse", "y al decidir, gana calentarse")
+
+## En la carpa con helada (o en su casa sin leña) abrigarse no sube el calor: no es emergencia, comer y
+## tomar le ganan y no se corta el trabajo; si no, se quedaba abrigándose hasta morir de hambre (el revisor).
+func test_donde_no_se_calienta_no_hay_emergencia() -> void:
+	assert_false(Decider.warms_there(-5.0, {}, {}, []), "la carpa con −5° no calienta")
+	assert_true(Decider.warms_there(10.0, {}, {}, []), "con 10°, sí")
+	var s := Sites.new()
+	var hut := s.place("choza", Vector3(40, 0, 40))
+	s.get_site(hut).estado = "lista"
+	assert_false(Decider.warms_there(-5.0, s.get_site(hut), {}, []), "la choza sin leña con −5°, tampoco")
+	s.store_firewood(hut, 4)
+	assert_true(Decider.warms_there(-25.0, s.get_site(hut), {}, ["friolento"]), "con leña, sí, aun con −25° y friolento")
+	var pp := People.new()
+	var p := _adult(pp, Vector3(30, 0, 30))
+	Needs.set_value(p, Needs.WARMTH, 0.0)
+	Needs.set_value(p, Needs.SATIETY, 0.0)
+	Needs.set_value(p, Needs.THIRST, 0.0)
+	var d := Decider.choose(p, {"hour": 12.0, "camp": Vector3(20, 0, 20), "from": p.position, "tent": Vector3(21, 0, 21), "bed": "su carpa", "air": -5.0,
+		"stocks": null, "water": [{"uso": Vector3(25, 0, 25), "mira": Vector3(26, 0, 26), "nombre": "del pozo"}]})
+	assert_ne(d.why[0][0], "abrigarse", "en la carpa con helada, primero tomar: %s" % str(d.why.slice(0, 3)))
+	var sim := PeopleSim.new()
+	sim.query = func(a: Vector3, b: Vector3) -> PackedVector3Array: return PackedVector3Array([a, Vector3(b.x, a.y, b.z)])
+	sim.setup(pp, null, RID(), Vector3(20, 0, 20))
+	sim.tents = [Vector3(21, 0, 21)]
+	sim.air_c = -5.0
+	add_child_autofree(sim)
+	p.plan = [Plan.go_to(Vector3(80, 0, 80), "lleva troncos"), Plan.hand_over(hut, Vector3(80, 0, 80), "deja troncos")]
+	assert_false(sim._urgent(p), "y no le corta el trabajo: en la carpa no se calentaría")
+
 ## En el bucle: con frío y una choza terminada, va, entra (no se lo ve), entra en calor y sale.
 func test_entra_en_calor_en_su_choza() -> void:
 	var s := Sites.new()

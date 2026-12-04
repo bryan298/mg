@@ -591,6 +591,16 @@ func _urgent(p: Person) -> bool:
 	if GameClock.is_night_hour(Clock.hour):
 		for i in range(p.step, p.plan.size()):
 			if p.plan[i].get("k") == "trabajar" and p.plan[i].get("anim") == "pescar": return true
+	# Helado corta cualquier trabajo (no solo la espera): el frío quita vida rápido y afuera, con helada,
+	# el calor baja ~17 por hora (el año emulado del 4-dic: se moría llevando troncos con el calor en
+	# cero). No corta lo que ya calienta (abrigarse, dormir) ni el viaje de leña a su casa fría
+	# (guardar); con FREEZING_SCORE, al decidir de nuevo gana abrigarse y no vuelve a cortarse. Solo si
+	# su refugio de verdad calienta: en la carpa con helada no sirve y no trabajaría nunca (el revisor).
+	if Needs.value(p, Needs.WARMTH) < PeopleBalance.FREEZING and tent_of(p) != Vector3.INF and Decider.warms_there(air_c, _home_of(p), _weather, p.traits):
+		var warming := false
+		for st in p.plan:
+			if st.get("k") in ["abrigarse", "dormir", "guardar"]: warming = true
+		if not warming: return true
 	for st in p.plan:
 		if st.get("k") != "ir" and st.get("k") != "esperar": return false
 	if not tents.is_empty() and Decider.sleep_score(p, Clock.hour) >= 0.9: return true

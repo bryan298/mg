@@ -30,6 +30,7 @@ var day_t0 := 0
 var day_frames := 0
 var fails: Array = []
 var idle_since := {}          ## id → segundos de juego sin plan
+var freezing_since := {}   ## persona → s de juego helada sin ir a calentarse (el invierno, 4-dic)
 var log := PackedStringArray()
 var real_t0 := 0
 var start_food := 0
@@ -83,7 +84,8 @@ func _process(delta: float) -> bool:
 		root.get_node("/root/Events").person_died.connect(func(id, n, c):
 			deaths.append([clock.day, n, c, m.stocks.total(), String(last_seen.get(id, ""))])
 			if c in ["hambre", "sed"] and m.stocks.total() > 0 and c == "hambre": _fail("%s murió de hambre con %d raciones en las pilas" % [n, m.stocks.total()])
-			if c == "sed": _fail("%s murió de sed con el pozo a %s" % [n, "mano" if not m.people_sim.water.is_empty() else "ninguna parte"]))
+			if c == "sed": _fail("%s murió de sed con el pozo a %s" % [n, "mano" if not m.people_sim.water.is_empty() else "ninguna parte"])
+			if c == "frío" and "se calienta en su choza, adentro" in String(last_seen.get(id, "")) and not "(leña adentro 0.0)" in String(last_seen.get(id, "")): _fail("%s murió de frío adentro de su choza, con leña" % n))
 		log.append("| Día | Gente | Qué hacen (al cambiar el día) | Raciones | Comidas | Tragos | Cosechado (bayas / troncos) | Comida / agua / descanso / calor (prom.) | Decisiones | Caminos (ms c/u) | No llegaron | En el agua | Cuadros/s | s de juego por s real | Leña: pilas / casas / quemada · alcanza (días) · sin casa |")
 		log.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 		return false
@@ -128,6 +130,14 @@ func _watch(delta: float) -> void:
 	var game_dt: float = delta   # el delta de este script también viene escalado
 	var w: float = t.world_size()
 	for p in m.people.all():
+		# Helado, con un refugio que calienta, va a calentarse (abrigarse, dormir o la leña a su casa) en
+		# poco tiempo; si no, la decisión o el corte fallaron (el invierno del año emulado, 4-dic)
+		var frozen := float(p.needs.get("calor", 100.0)) < 15.0 and not p.plan.any(func(x): return String(x.get("k", "")) in ["abrigarse", "dormir", "guardar"]) \
+			and m.people_sim.tent_of(p) != Vector3.INF and load("res://src/people/decider.gd").warms_there(m.people_sim.air_c, m.people_sim._home_of(p), {}, p.traits)
+		freezing_since[p.id] = (float(freezing_since.get(p.id, 0.0)) + game_dt) if frozen else 0.0
+		if float(freezing_since[p.id]) > 15.0:
+			_fail("%s lleva %.0f s de juego helado sin ir a calentarse (%s)" % [p.name, freezing_since[p.id], String(p.current_step().get("que", "pensando"))])
+			freezing_since[p.id] = -100000.0
 		if p.plan.is_empty():
 			idle_since[p.id] = idle_since.get(p.id, 0.0) + game_dt
 			if idle_since[p.id] > 5.0:
@@ -418,7 +428,7 @@ func _finish() -> void:
 		log.append("Chozas para el invierno: %s\n" % (", ".join(houses.map(func(h): return "%s (%.0f %%)" % [m.sites.get_site(h).get("estado", "?"), m.sites.progress(h) * 100.0])) if not houses.is_empty() else "ninguna"))
 	log.append("## Lo cosechado, lo comido y lo podrido\nCosechado: %s · comido: %s · partido: %s · podrido (11c): %s\n" % [str(m.stocks.produced), str(m.stocks.eaten), str(m.stocks.used), str(m.stocks.spoiled)])
 	log.append("## Muertes\n" + ("ninguna" if deaths.is_empty() else "\n".join(deaths.map(func(d): return ("- día %d: %s, de %s (quedaban %d raciones)" % d.slice(0, 4)) + ("" if String(d[4]) == "" else " · lo último: " + String(d[4]))))) + "\n")
-	log.append("## Reglas vigiladas\nNadie en el agua · nadie más de 5 s de juego sin nada que hacer · nadie fuera de la isla · todos los caminos llegan · autoguardado cada día · las raciones cuadran · nadie muere de hambre con comida en las pilas ni de sed con el pozo.\n")
+	log.append("## Reglas vigiladas\nNadie en el agua · nadie más de 5 s de juego sin nada que hacer · nadie fuera de la isla · todos los caminos llegan · autoguardado cada día · las raciones cuadran · nadie muere de hambre con comida en las pilas ni de sed con el pozo ni de frío adentro de su choza con leña · nadie helado más de 15 s sin ir a calentarse teniendo dónde.\n")
 	log.append("## Fallas\n" + ("ninguna" if fails.is_empty() else "\n".join(fails.map(func(f): return "- " + f))))
 	var f := FileAccess.open(OUT + "registro.md", FileAccess.WRITE)
 	f.store_string("\n".join(log) + "\n")
