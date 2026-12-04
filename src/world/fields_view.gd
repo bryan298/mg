@@ -12,7 +12,7 @@ extends Node3D
 ##   cosechado, las flores del barbecho.
 ## Cada celda sale de `cell_states` (puro), en el orden en que se trabaja (Fields.strip_spot): así el
 ## campo a medio arar o a medio cosechar se ve tal cual. El pasto del terreno se saca de las celdas
-## que dejan de ser pasto (GrassView.clear_where).
+## que dejan de ser pasto (contadas una vez por campo con GrassView.instances_in) y vuelve si se quita el campo.
 
 const CROPS_SCENE := "res://assets/fields/cultivos.glb"
 const CROP_SHADER := preload("res://src/world/shaders/crop.gdshader")
@@ -45,6 +45,8 @@ var grass: GrassView = null
 var now_days: Callable = Callable()    ## el día corrido (día + hora/24), para lo maduro tardío
 var _nodes := {}                       ## campo → {root, key, crops}
 var _cleared := {}                     ## campo → {celda: true}: donde ya se sacó el pasto
+var _grass := {}                       ## campo → {celda: [[MultiMesh, i, Transform3D]]}: sus matas, contadas una vez
+var _hcache := {}                      ## campo (con su lugar y tamaño) → las alturas de su grilla
 var _dead := {}                        ## campo → {crop, until}: lo que mató el invierno, tirado
 var _t := 0.0
 var _crop_mat: ShaderMaterial = null
@@ -85,8 +87,11 @@ func _process(delta: float) -> void:
 	_t = TICK
 	refresh()
 
-## Rehace lo que cambió (un campo nuevo, una franja más trabajada, otra etapa) y pone al día lo que
-## va por instancia (lo que creció, la salud, lo tardío).
+## Rehace lo que cambió y pone al día lo que va por instancia. El suelo (con el rastrojo, las parvas,
+## las flores y las estacas) se rehace con cada franja; las matas, solo al cambiar el cultivo o su
+## etapa: cosechar una franja nada más achica cuántas se muestran (las del campo van en orden inverso
+## de celdas, así lo que queda en pie son las primeras; el revisor: rehacer 2.400 matas por franja
+## costaba 44 ms).
 func refresh() -> void:
 	if fields == null: return
 	var now := _now()
@@ -98,19 +103,38 @@ func refresh() -> void:
 		if not dead.is_empty() and now > float(dead.until):
 			_dead.erase(id)
 			dead = {}
-		var key := visual_key(f, not dead.is_empty())
 		var e: Dictionary = _nodes.get(id, {})
-		if e.is_empty() or String(e.key) != key:
-			_rebuild(f, key, dead)
-			e = _nodes[id]
-		var mmi: GeometryInstance3D = e.get("crops")
+		if e.is_empty():
+			var root := Node3D.new()
+			root.name = "Campo_%d" % id
+			add_child(root)
+			e = {"root": root, "gkey": "", "ckey": "", "ground": null, "crops": null, "count_ge": PackedInt32Array()}
+			_nodes[id] = e
+		var gkey := visual_key(f, not dead.is_empty())
+		if String(e.gkey) != gkey:
+			var states := cell_states(f)
+			_rebuild_ground(f, states, e)
+			e.gkey = gkey
+			_clear_grass(f, states)
+		var ckey := crop_key(f, String(dead.get("crop", "")))
+		if String(e.ckey) != ckey:
+			_rebuild_crops(f, e, String(dead.get("crop", "")))
+			e.ckey = ckey
+		var mmi: MultiMeshInstance3D = e.get("crops")
 		if mmi and is_instance_valid(mmi):
+			mmi.multimesh.visible_instance_count = visible_crops(f, e.count_ge, not dead.is_empty())
 			var u := crop_uniforms(f, now, not dead.is_empty())
 			for k in u: mmi.set_instance_shader_parameter(k, u[k])
 	for id in _nodes.keys():
-		if not alive.has(id):
+		if not alive.has(id):   # un campo quitado: su dibujo se va y su pasto vuelve (el revisor)
 			(_nodes[id].root as Node).queue_free()
 			_nodes.erase(id)
+			for n in _cleared.get(id, {}): GrassView.hide_list(_grass.get(id, {}).get(n, []), true)
+			_cleared.erase(id)
+			_grass.erase(id)
+			_dead.erase(id)
+			for hk in _hcache.keys():
+				if String(hk).begins_with("%d|" % id): _hcache.erase(hk)
 
 # ── Lo puro ─────────────────────────────────────────────────────────────────
 
@@ -164,6 +188,21 @@ static func visual_key(f: Dictionary, dead: bool = false) -> String:
 	var hist: Array = f.get("history", [])
 	return "%s|%s|%d|%d|%s|%s|%d|%d|%d|%s" % [f.stage, f.crop, k, int(crop_stage(f).x), str(f.get("rest", false)), Farming.planned(f), hist.size(), int(f.w), int(f.h), str(dead)]
 
+## Lo que hace rehacer las matas (puro): el cultivo y su etapa (o lo que mató el invierno); "" si
+## no hay matas. Las franjas cosechadas no la cambian (achican lo que se muestra: `visible_crops`).
+static func crop_key(f: Dictionary, dead_crop: String = "") -> String:
+	if dead_crop != "": return "muerto|%s|%d|%d" % [dead_crop, int(f.w), int(f.h)]
+	if not String(f.stage) in ["creciendo", "maduro"] or String(f.crop) == "": return ""
+	return "%s_%d|%d|%d" % [String(f.crop), int(crop_stage(f).x), int(f.w), int(f.h)]
+
+## Cuántas matas se muestran (puro): todas, salvo lo cosechado del campo maduro. `count_ge[n]` = las
+## matas de las celdas n en adelante (van en orden inverso: lo que queda en pie son las primeras).
+static func visible_crops(f: Dictionary, count_ge: PackedInt32Array, dead: bool = false) -> int:
+	if dead or String(f.stage) != "maduro" or count_ge.is_empty(): return -1
+	var total := Farming.cell_count(f)
+	var k := clampi(int(round(float(f.work) * total)), 0, total)
+	return count_ge[mini(k, count_ge.size() - 1)]
+
 ## Lo que va por instancia en las matas (puro): {grow, health, lodge, dead}.
 static func crop_uniforms(f: Dictionary, now: float, dead: bool = false) -> Dictionary:
 	if dead: return {"grow": 1.0, "health": 0.0, "lodge": 0.8, "dead": 1.0}
@@ -192,35 +231,83 @@ static func mesh(name: String) -> Mesh:
 func _height(x: float, z: float) -> float:
 	return terrain.ground_height(x, z) if terrain else 0.0
 
-func _rebuild(f: Dictionary, key: String, dead: Dictionary) -> void:
-	var id := int(f.id)
-	if _nodes.has(id): (_nodes[id].root as Node).queue_free()
-	var root := Node3D.new()
-	root.name = "Campo_%d" % id
-	add_child(root)
-	var states := cell_states(f)
-	var crops := _build_ground(f, states, root, dead)
-	_nodes[id] = {"root": root, "key": key, "crops": crops}
-	_clear_grass(f, states)
+## El suelo y lo que queda encima (rastrojo, parvas, flores, estacas): se rehace con cada franja.
+func _rebuild_ground(f: Dictionary, states: Array, e: Dictionary) -> void:
+	if e.ground and is_instance_valid(e.ground): (e.ground as Node).queue_free()
+	var holder := Node3D.new()
+	holder.name = "Suelo"
+	(e.root as Node3D).add_child(holder)
+	e.ground = holder
+	_build_ground(f, states, holder)
 
-## El suelo y lo que crece encima. Devuelve el MultiMesh de las matas (o null).
-func _build_ground(f: Dictionary, states: Array, root: Node3D, dead: Dictionary) -> GeometryInstance3D:
+## Las matas del cultivo (o lo que mató el invierno, tirado), en orden inverso de celdas, con la cuenta
+## de cuántas hay de cada celda en adelante (`count_ge`).
+func _rebuild_crops(f: Dictionary, e: Dictionary, dead_crop: String) -> void:
+	if e.crops and is_instance_valid(e.crops): (e.crops as Node).queue_free()
+	e.crops = null
+	e.count_ge = PackedInt32Array()
+	var name := ""
+	if dead_crop != "": name = "%s_1" % dead_crop
+	elif String(f.stage) in ["creciendo", "maduro"] and String(f.crop) != "": name = "%s_%d" % [String(f.crop), int(crop_stage(f).x)]
+	var m := mesh(name) if name != "" else null
+	if m == null: return
+	var w := int(f.w)
+	var total := Farming.cell_count(f)
+	var cm := PeopleBalance.CELL_M
+	var b := Basis(Vector3.UP, float(f.yaw))
+	var pos := Vector3(f.pos)
+	var ridge := RIDGE_H * float(GROUND["cultivo"][2])
+	var rng := RandomNumberGenerator.new()
+	var placed := {}
+	var count_ge := PackedInt32Array()
+	count_ge.resize(total + 1)
+	count_ge[total] = 0
+	for n in range(total - 1, -1, -1):
+		var i := n % w
+		var j := n / w
+		var x0 := (i - w * 0.5) * cm
+		var z0 := (j - int(f.h) * 0.5) * cm
+		rng.seed = hash(Vector3i(int(f.id), i, j)) + 7
+		for r in RIDGES:
+			var zz := z0 + rng.randf_range(0.05, 0.3)
+			while zz < z0 + cm - 0.1:
+				var lp := Vector3(x0 + (r + 0.5) * cm / RIDGES + rng.randf_range(-0.08, 0.08), 0.0, zz)
+				_put(placed, name, pos + b * lp, ridge, rng, b)
+				zz += PLANT_STEP * rng.randf_range(0.85, 1.15)
+		count_ge[n] = (placed.get(name, []) as Array).size()
+	var xfs: Array = placed.get(name, [])
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = m
+	mm.instance_count = xfs.size()
+	for k in xfs.size():
+		mm.set_instance_transform(k, xfs[k][0])
+		mm.set_instance_custom_data(k, Color(float(xfs[k][1]), 0, 0, 0))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Matas_" + name
+	mmi.multimesh = mm
+	mmi.material_override = _crop_mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = VIEW_DIST
+	(e.root as Node3D).add_child(mmi)
+	e.crops = mmi
+	e.count_ge = count_ge
+
+## El suelo de las celdas que no son pasto y lo que queda encima (no las matas del cultivo).
+func _build_ground(f: Dictionary, states: Array, root: Node3D) -> void:
 	var w := int(f.w)
 	var h := int(f.h)
 	var cm := PeopleBalance.CELL_M
 	var b := Basis(Vector3.UP, float(f.yaw))
 	var pos := Vector3(f.pos)
 	var rng := RandomNumberGenerator.new()
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(-1)
+	var ga := GroundArrays.new()
 	var any_ground := false
 	var placed := {}   # malla → [Transform3D]
-	var crop_name := ""
-	var cs := crop_stage(f)
-	if not dead.is_empty(): crop_name = "%s_1" % String(dead.crop)
-	elif String(f.crop) != "": crop_name = "%s_%d" % [String(f.crop), int(cs.x)]
 	var step_cells := 2 * RIDGES   # medio surco de ancho: lomo y fondo
+	var hs := _heights_of(f)   # las alturas del terreno en la grilla del campo, una vez por campo
+	var gw := w * step_cells + 1
 	for j in h:
 		for i in w:
 			var state := String(states[j * w + i])
@@ -232,14 +319,14 @@ func _build_ground(f: Dictionary, states: Array, root: Node3D, dead: Dictionary)
 			var ridge := RIDGE_H * float(g[2])
 			var x0 := (i - w * 0.5) * cm
 			var z0 := (j - h * 0.5) * cm
-			# Los alturas de la grilla de la celda: x cada medio metro (fondo, lomo, fondo…), z cada metro
+			# La grilla de la celda: x cada medio metro (fondo, lomo, fondo…), z cada metro
 			var grid := []
 			for xi in step_cells + 1:
 				var col := []
 				for zi in RIDGES + 1:
 					var lp := Vector3(x0 + xi * cm / step_cells, 0.0, z0 + zi * cm / RIDGES)
 					var wp := pos + b * lp
-					col.append(Vector3(wp.x, _height(wp.x, wp.z) + LIFT + (ridge if xi % 2 == 1 else 0.0), wp.z))
+					col.append(Vector3(wp.x, hs[(j * RIDGES + zi) * gw + i * step_cells + xi] + LIFT + (ridge if xi % 2 == 1 else 0.0), wp.z))
 				grid.append(col)
 			for xi in step_cells:
 				for zi in RIDGES:
@@ -249,7 +336,7 @@ func _build_ground(f: Dictionary, states: Array, root: Node3D, dead: Dictionary)
 					var d: Vector3 = grid[xi][zi + 1]
 					var ca := top_c if xi % 2 == 1 else low_c
 					var cb := top_c if (xi + 1) % 2 == 1 else low_c
-					_quad(st, a, bb, c, d, ca, cb, cb, ca)
+					ga.quad(a, bb, c, d, ca, cb, cb, ca)
 			# El borde del terrón donde la celda da al pasto o termina el campo
 			for side in 4:
 				var ni: int = i + [0, 1, 0, -1][side]
@@ -265,16 +352,14 @@ func _build_ground(f: Dictionary, states: Array, root: Node3D, dead: Dictionary)
 				for n in edge.size() - 1:
 					var p0: Vector3 = edge[n]
 					var p1: Vector3 = edge[n + 1]
-					var q0 := Vector3(p0.x, _height(p0.x, p0.z) - SKIRT, p0.z)
-					var q1 := Vector3(p1.x, _height(p1.x, p1.z) - SKIRT, p1.z)
-					_quad(st, p0, p1, q1, q0, EDGE, EDGE, EDGE, EDGE)
+					var q0 := Vector3(p0.x, p0.y - LIFT - RIDGE_H - SKIRT, p0.z)   # abajo del terreno aunque el punto sea un lomo
+					var q1 := Vector3(p1.x, p1.y - LIFT - RIDGE_H - SKIRT, p1.z)
+					ga.quad(p0, p1, q1, q0, EDGE, EDGE, EDGE, EDGE)
 			# Lo que crece o queda encima, a lo largo de los lomos
 			rng.seed = hash(Vector3i(int(f.id), i, j))
 			var plants := ""
 			var step := PLANT_STEP
 			match state:
-				"cultivo": plants = crop_name
-				"tierra": if not dead.is_empty(): plants = crop_name
 				"cosechado":
 					plants = "rastrojo"
 					step = 0.9
@@ -297,13 +382,11 @@ func _build_ground(f: Dictionary, states: Array, root: Node3D, dead: Dictionary)
 	if any_ground:
 		var gm := MeshInstance3D.new()
 		gm.name = "Suelo"
-		st.generate_normals()   # facetadas (grupo -1): la nieve y la luz saben qué cara mira al cielo
-		gm.mesh = st.commit()
+		gm.mesh = ga.commit()   # con su normal por cara: la nieve y la luz saben qué cara mira al cielo
 		gm.material_override = _ground_mat
 		gm.visibility_range_end = VIEW_DIST * 1.6
 		root.add_child(gm)
 		SnowCover.dress(root)   # la nieve encima del campo en invierno (el trigo de invierno asoma)
-	var crops: GeometryInstance3D = null
 	for name in placed:
 		var m := mesh(String(name))
 		if m == null: continue
@@ -323,11 +406,9 @@ func _build_ground(f: Dictionary, states: Array, root: Node3D, dead: Dictionary)
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.visibility_range_end = VIEW_DIST
 		root.add_child(mmi)
-		if String(name) == crop_name: crops = mmi
 	# Las estacas y la soga del campo recién trazado (panel 1 de la referencia)
 	if String(f.stage) == "vacio" and (f.get("history", []) as Array).is_empty() and not f.get("rest", false):
 		_stakes(f, root)
-	return crops
 
 func _put(placed: Dictionary, name: String, wp: Vector3, ridge: float, rng: RandomNumberGenerator, _b: Basis, k: float = 1.0) -> void:
 	var y := _height(wp.x, wp.z) + LIFT + ridge
@@ -336,10 +417,53 @@ func _put(placed: Dictionary, name: String, wp: Vector3, ridge: float, rng: Rand
 	if not placed.has(name): placed[name] = []
 	placed[name].append([xf, rng.randf()])
 
-static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, ca: Color, cb: Color, cc: Color, cd: Color) -> void:
-	for v in [[a, ca], [b, cb], [c, cc], [a, ca], [c, cc], [d, cd]]:
-		st.set_color(v[1])
-		st.add_vertex(v[0])
+## Las alturas del terreno en la grilla del campo (x cada medio metro, z cada metro), calculadas una
+## vez por campo: el suelo se rehace con cada franja y el terreno no cambia (el revisor: 33 ms por franja).
+func _heights_of(f: Dictionary) -> PackedFloat32Array:
+	var key := "%d|%s|%.3f|%d|%d" % [int(f.id), str(Vector3(f.pos)), float(f.yaw), int(f.w), int(f.h)]
+	if _hcache.has(key): return _hcache[key]
+	var w := int(f.w) * 2 * RIDGES
+	var h := int(f.h) * RIDGES
+	var cm := PeopleBalance.CELL_M
+	var b := Basis(Vector3.UP, float(f.yaw))
+	var pos := Vector3(f.pos)
+	var out := PackedFloat32Array()
+	out.resize((w + 1) * (h + 1))
+	for zi in h + 1:
+		for xi in w + 1:
+			var wp := pos + b * Vector3(-int(f.w) * cm * 0.5 + xi * cm / (2 * RIDGES), 0.0, -int(f.h) * cm * 0.5 + zi * cm / RIDGES)
+			out[zi * (w + 1) + xi] = _height(wp.x, wp.z)
+	_hcache[key] = out
+	return out
+
+## Los arreglos del suelo, armados de a cuadrado con su normal por cara (facetado), sin SurfaceTool.
+class GroundArrays:
+	var v := PackedVector3Array()
+	var c := PackedColorArray()
+	var n := PackedVector3Array()
+
+	func quad(a: Vector3, b: Vector3, cc: Vector3, d: Vector3, ca: Color, cb: Color, ccc: Color, cd: Color) -> void:
+		_tri(a, b, cc, ca, cb, ccc)
+		_tri(a, cc, d, ca, ccc, cd)
+
+	func _tri(a: Vector3, b: Vector3, cc: Vector3, ca: Color, cb: Color, ccc: Color) -> void:
+		var nn := (b - a).cross(cc - a)
+		if nn.length_squared() < 1e-12: return
+		nn = nn.normalized()
+		if nn.y < 0.0: nn = -nn   # mirando al cielo (o, en el borde del terrón, para afuera)
+		v.append_array([a, b, cc])   # el mismo orden que daba SurfaceTool: de frente vista desde arriba (la capa de la nieve, cull_back, solo dibuja esas)
+		c.append_array([ca, cb, ccc])
+		n.append_array([nn, nn, nn])
+
+	func commit() -> ArrayMesh:
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = v
+		arr[Mesh.ARRAY_COLOR] = c
+		arr[Mesh.ARRAY_NORMAL] = n
+		var m := ArrayMesh.new()
+		if not v.is_empty(): m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		return m
 
 func _stakes(f: Dictionary, root: Node3D) -> void:
 	var cs := Fields.corners(Vector3(f.pos), float(f.yaw), int(f.w), int(f.h))
@@ -372,21 +496,30 @@ func _stakes(f: Dictionary, root: Node3D) -> void:
 			root.add_child(mi)
 			mi.global_transform = Transform3D(Basis.looking_at(q1 - q0, Vector3.UP), (q0 + q1) * 0.5)
 
-## Saca el pasto del terreno de las celdas que dejaron de ser pasto (una vez por celda).
+## Saca el pasto del terreno de las celdas que dejaron de ser pasto (una vez por celda). Las matas
+## del campo se cuentan una sola vez, por celda (recorrer los trozos del pasto en cada franja costaba;
+## el revisor), y quedan anotadas para devolverlas si se quita el campo.
 func _clear_grass(f: Dictionary, states: Array) -> void:
 	if grass == null: return
 	var id := int(f.id)
 	var done: Dictionary = _cleared.get(id, {})
-	var todo := {}
-	var w := int(f.w)
+	var todo: Array = []
 	for n in states.size():
-		if String(states[n]) != "pasto" and not done.has(n): todo[n] = true
+		if String(states[n]) != "pasto" and not done.has(n): todo.append(n)
 	if todo.is_empty(): return
-	for n in todo: done[n] = true
+	if not _grass.has(id):
+		var by_cell := {}
+		var cm := PeopleBalance.CELL_M
+		var pos := Vector3(f.pos)
+		var w := int(f.w)
+		for e in grass.instances_in(Vector2(pos.x, pos.z), Vector2(int(f.w), int(f.h)).length() * cm * 0.5 + 1.0):
+			var c := cell_at(f, (e[2] as Transform3D).origin)
+			if c.x < 0: continue
+			var n := c.y * w + c.x
+			if not by_cell.has(n): by_cell[n] = []
+			by_cell[n].append(e)
+		_grass[id] = by_cell
+	for n in todo:
+		done[n] = true
+		GrassView.hide_list(_grass[id].get(n, []))
 	_cleared[id] = done
-	var cm := PeopleBalance.CELL_M
-	var r := Vector2(int(f.w), int(f.h)).length() * cm * 0.5 + 1.0
-	var pos := Vector3(f.pos)
-	grass.clear_where(Vector2(pos.x, pos.z), r, func(p: Vector3) -> bool:
-		var c := cell_at(f, p)
-		return c.x >= 0 and todo.has(c.y * w + c.x))

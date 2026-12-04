@@ -42,12 +42,15 @@ var farming := false           ## siembra=1: pone la granja y los campos
 var farm_fields: Array = []    ## los campos que trazó (ids)
 var houses: Array = []         ## las chozas que puso para el invierno (siembra=1)
 var food_by_day: Array = []    ## [día, raciones en las pilas, en la granja]
+var photos := false            ## fotos=1 (con pantalla): la granja y sus campos a mediodía, día por medio
+var last_photo := -1
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("dias="): days = maxi(int(a.get_slice("=", 1)), 1)
 		if a.begins_with("velocidad="): speed = maxf(float(a.get_slice("=", 1)), 1.0)
 		if a == "siembra=1": farming = true
+		if a == "fotos=1": photos = true
 	DirAccess.make_dir_recursive_absolute(OUT)
 	change_scene_to_file("res://src/main/main.tscn")
 
@@ -83,6 +86,7 @@ func _process(delta: float) -> bool:
 		return false
 	day_frames += 1
 	_watch(delta)
+	if photos and clock.hour >= 12.0 and clock.day != last_photo and clock.day % 2 == 1: _photo()
 	if clock.day != last_day:
 		_write_day()
 		last_day = clock.day
@@ -91,6 +95,27 @@ func _process(delta: float) -> bool:
 			_play_harvest(false)
 			if farming: _play_farming()
 	return false
+
+## La foto del día (fotos=1): la granja y sus campos desde arriba, a mediodía, para ver el año entero.
+func _photo() -> void:
+	last_photo = clock.day
+	var pts: Array = []
+	for st in m.sites.sites:
+		if m.sites.BUILDINGS[st.tipo].get("granja", false): pts.append(st.pos)
+	for id in farm_fields:
+		var f: Dictionary = m.fields.get_field(id)
+		if not f.is_empty(): pts.append(Vector3(f.pos))
+	if pts.is_empty(): return
+	var c := Vector3.ZERO
+	for p in pts: c += p
+	c /= float(pts.size())
+	m.camera_rig.yaw = 0.4
+	m.camera_rig.focus(Vector3(c.x, t.ground_height(c.x, c.z), c.z), 85.0)
+	await process_frame
+	await process_frame
+	RenderingServer.force_draw(true, 0.0)
+	DirAccess.make_dir_recursive_absolute(OUT + "anio/")
+	root.get_viewport().get_texture().get_image().save_png(OUT + "anio/dia_%02d.png" % clock.day)
 
 ## Las reglas que se vigilan todo el tiempo.
 func _watch(delta: float) -> void:

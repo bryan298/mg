@@ -34,6 +34,7 @@ var _ghost: Node3D = null
 var _ok_mat: StandardMaterial3D = null
 var _bad_mat: StandardMaterial3D = null
 var others: Array = []             ## las otras herramientas (se apagan al prender esta)
+var fields: Fields = null          ## los campos (la siembra): una obra no va encima de uno (el revisor)
 var _footprint: MeshInstance3D = null   ## la huella en el suelo (como en la referencia)
 var _foot_ok: StandardMaterial3D = null
 var _foot_bad: StandardMaterial3D = null
@@ -139,6 +140,7 @@ func check(pos: Vector3) -> String:
 	for s in sites.sites:
 		var rr: float = Sites.BUILDINGS[s.tipo].radio
 		if Vector2(s.pos.x - pos.x, s.pos.z - pos.z).length() < r + rr + GAP_SITES: return "pisa otra obra"
+	if fields and on_field(fields.fields, pos, r): return "pisa un campo"
 	if Sites.piles_on_water({"tipo": tipo, "pos": pos, "yaw": yaw}, terrain): return "su pila cae en el agua"
 	var info: Dictionary = Sites.BUILDINGS[tipo]
 	if info.has("costa") and harvest:   # la choza del pescador: su zona tiene que tener orilla (sin contar lo que ella misma tapa)
@@ -159,6 +161,17 @@ func check(pos: Vector3) -> String:
 			if absf(c.x - pos.x) > r + 2.0 or absf(c.z - pos.z) > r + 2.0: continue
 			if Vector2(c.x - pos.x, c.z - pos.z).length() < r + float(harvest.nodes[i].r): return "hay árboles o rocas: cosechalos primero"
 	return ""
+
+## ¿Una obra de radio `r` en `pos` pisa algún campo? (puro; el revisor: se construía encima) El
+## rectángulo de cada campo contra el círculo de la obra, como Fields.check con lo que estorba.
+static func on_field(list: Array, pos: Vector3, r: float) -> bool:
+	var cm := PeopleBalance.CELL_M
+	for f in list:
+		var local: Vector3 = Basis(Vector3.UP, float(f.yaw)).inverse() * (pos - Vector3(f.pos))
+		var dx := maxf(absf(local.x) - int(f.w) * cm * 0.5, 0.0)
+		var dz := maxf(absf(local.z) - int(f.h) * cm * 0.5, 0.0)
+		if Vector2(dx, dz).length() < r + 0.5: return true
+	return false
 
 ## La salina (11d) se gira sola: la compuerta (atrás, −Z local) hacia el mar más cerca, como en
 ## la referencia; la casilla y el rastrillo quedan del lado de tierra.
@@ -208,7 +221,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not active: return
 	if event is InputEventMouseMotion:
 		ghost_pos = _ground_under_mouse(event.position)
-	elif event is InputEventMouseButton and event.pressed:
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:   # la rueda sigue siendo de la cámara (el revisor)
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			set_active(false)
 		elif event.button_index == MOUSE_BUTTON_LEFT:

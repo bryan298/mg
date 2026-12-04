@@ -181,9 +181,10 @@ func _refresh() -> void:
 		var crop := String(plan[k % plan.size()])
 		(b.get_node("Icono") as TextureRect).texture = _icon_tex(ICON.get(crop, "fallow"))
 		var here: bool = k == int(f.slot) and not f.get("rest", false)
-		var sb := (b.get_theme_stylebox("normal") as StyleBoxFlat)
-		sb.border_color = UIStyle.GOLD if here else Color(0.55, 0.40, 0.22)
-		sb.set_border_width_all(4 if here else 3)
+		for state in ["normal", "hover", "pressed", "disabled"]:   # también el deshabilitado: el año en marcha no se cambia y es el que se resalta (el revisor)
+			var sb := (b.get_theme_stylebox(state) as StyleBoxFlat)
+			sb.border_color = UIStyle.GOLD if here else Color(0.55, 0.40, 0.22)
+			sb.set_border_width_all(4 if here else 3)
 		var why := Farming.why_not_change_plan(f, k)
 		b.disabled = why != ""
 		var cname := "barbecho" if crop == "barbecho" else String(PeopleBalance.CROPS.get(crop, {}).get("nombre", crop))

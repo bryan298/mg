@@ -91,24 +91,26 @@ func clear_circle(center: Vector2, r: float) -> int:
 					if lod == 0: n += 1
 	return n
 
-## Saca el pasto del círculo que además cumple `inside(origen)` (los campos: solo las celdas que
-## dejaron de ser pasto, FieldsView). Devuelve cuántas sacó.
-func clear_where(center: Vector2, r: float, inside: Callable) -> int:
-	var n := 0
+## Las matas que hay en un círculo (las dos capas de detalle), para sacarlas y devolverlas después
+## (los campos, FieldsView): [[MultiMesh, índice, Transform3D], …]. Las ya sacadas no cuentan.
+func instances_in(center: Vector2, r: float) -> Array:
+	var out: Array = []
 	var k0 := Vector2i(int((center.x - r) / CHUNK), int((center.y - r) / CHUNK))
 	var k1 := Vector2i(int((center.x + r) / CHUNK), int((center.y + r) / CHUNK))
 	for kx in range(k0.x, k1.x + 1):
 		for kz in range(k0.y, k1.y + 1):
-			var pair: Array = _chunks.get(Vector2i(kx, kz), [])
-			for lod in pair.size():
-				var mm: MultiMesh = pair[lod]
-				for i in mm.instance_count:
-					var xf := mm.get_instance_transform(i)
+			for mm in _chunks.get(Vector2i(kx, kz), []):
+				for i in (mm as MultiMesh).instance_count:
+					var xf := (mm as MultiMesh).get_instance_transform(i)
 					if Vector2(xf.origin.x, xf.origin.z).distance_to(center) > r or xf.basis.get_scale().x < 0.001: continue
-					if not inside.call(xf.origin): continue
-					mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), xf.origin))
-					if lod == 0: n += 1
-	return n
+					out.append([mm, i, xf])
+	return out
+
+## Esconde (o devuelve, con `back`) las matas de `list` (de `instances_in`).
+static func hide_list(list: Array, back: bool = false) -> void:
+	for e in list:
+		var xf: Transform3D = e[2]
+		(e[0] as MultiMesh).set_instance_transform(int(e[1]), xf if back else Transform3D(Basis.from_scale(Vector3.ZERO), xf.origin))
 
 ## ¿Queda pasto en ese círculo? (para las pruebas y las sondas)
 func grass_in(center: Vector2, r: float) -> int:

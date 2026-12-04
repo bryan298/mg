@@ -16,6 +16,7 @@ var fails := 0
 var farm := -1
 var field := -1
 var spot := Vector3.INF
+var zoom0 := 0.0
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -118,10 +119,27 @@ func _process(_d: float) -> bool:
 			m.field_tool.anchor = Vector3.INF
 			m.field_tool.aim = wet
 			_focus_on(wet, 46.0)
+			# La rueda sigue haciendo zoom con la herramienta prendida (el revisor)
+			zoom0 = m.camera_rig.target_zoom
+			var ev := InputEventMouseButton.new()
+			ev.button_index = MOUSE_BUTTON_WHEEL_DOWN
+			ev.pressed = true
+			ev.position = Vector2(800, 450)
+			Input.parse_input_event(ev)
 			_next()
 		3:
 			if _wait(1800): return false
+			_check("con la herramienta prendida, la rueda aleja la cámara", m.camera_rig.target_zoom > zoom0 + 0.01, "%.1f → %.1f" % [zoom0, m.camera_rig.target_zoom])
 			_check("contra el agua sale rojo y dice por qué", not m.field_tool.valid and m.field_tool.why_not != "", m.field_tool.why_not)
+			# Sobre una mata de bayas tampoco (el revisor: quedaban entre los surcos)
+			var bush := Vector3.INF
+			for i in m.harvest.nodes.size():
+				if m.harvest.nodes[i].tipo == "bayas" and not m.harvest.gone.has(i) and Vector2(m.harvest.nodes[i].pos.x - q_of_farm().x, m.harvest.nodes[i].pos.z - q_of_farm().z).length() < 40.0:
+					bush = m.harvest.nodes[i].pos
+					break
+			if bush != Vector3.INF:
+				var whyb: String = m.field_tool.check(bush, 3, 3)
+				_check("encima de una mata de bayas no se traza", whyb != "", whyb)
 			_shot("ui_03_trazar_mal.png")
 			# Lejos de la granja: también rojo
 			var far: Vector3 = q_of_farm() + Vector3(120, 0, 0)
@@ -147,6 +165,9 @@ func _process(_d: float) -> bool:
 			_check("y qué está pasando", "Creciendo" in fc._status.text, fc._status.text)
 			_check("se puede cosechar ya", not fc._now_btn.disabled, fc._now_btn.tooltip_text)
 			_check("el año en marcha no se cambia", fc._slots[0].disabled and not fc._slots[1].disabled)
+			var lit: Color = (fc._slots[0].get_theme_stylebox("disabled") as StyleBoxFlat).border_color
+			var dim: Color = (fc._slots[1].get_theme_stylebox("normal") as StyleBoxFlat).border_color
+			_check("y se ve resaltado aunque esté deshabilitado", lit != dim, "%s / %s" % [str(lit), str(dim)])
 			_shot("ui_04_panel_campo.png")
 			# El año que viene, de habas a trigo; la prioridad; cosechar ya
 			fc._change(1)

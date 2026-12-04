@@ -25,6 +25,7 @@ var others: Array = []             ## las otras herramientas (se apagan al prend
 var active := false
 var yaw: float = 0.0
 var anchor := Vector3.INF          ## la esquina donde se apretó
+var _dragging := false             ## el arrastre empezó con el mouse (no lo pusieron las sondas)
 var aim := Vector3.INF             ## el suelo bajo el mouse
 var why_not := ""
 var valid := false
@@ -148,10 +149,14 @@ func check(c: Vector3, w: int, h: int) -> String:
 	for s in sites.sites: blockers.append([s.pos, float(Sites.BUILDINGS[s.tipo].radio) + 1.0, "una obra"])
 	if harvest:
 		for i in harvest.nodes.size():
-			if harvest.gone.has(i) or harvest.nodes[i].tipo in ["bayas", "pesca"]: continue
+			if harvest.gone.has(i): continue
 			var hp: Vector3 = harvest.nodes[i].pos
 			if absf(hp.x - c.x) > r + 3.0 or absf(hp.z - c.z) > r + 3.0: continue
-			blockers.append([hp, float(harvest.nodes[i].get("r", 0.5)), "árboles o rocas: cosechalos primero"])
+			var what := "árboles o rocas: cosechalos primero"   # las matas de bayas y los lugares de pesca, también (el revisor: quedaban entre los surcos)
+			match String(harvest.nodes[i].tipo):
+				"bayas": what = "matas de bayas"
+				"pesca": what = "un lugar de pesca"
+			blockers.append([hp, float(harvest.nodes[i].get("r", 0.5)), what])
 	var why := fields.check(c, yaw, w, h, ground, blockers)
 	if why != "": return why
 	if not farm_reaches(sites.sites, c): return "lejos de una granja: tiene que estar a menos de %d m de una" % int(Sites.BUILDINGS.granja.area)
@@ -201,16 +206,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not active: return
 	if event is InputEventMouseMotion:
 		aim = _ground_under_mouse(event.position)
-	elif event is InputEventMouseButton:
+	elif event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:   # la rueda sigue siendo de la cámara (el revisor)
 		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			set_active(false)
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			aim = _ground_under_mouse(event.position)
 			if event.pressed:
 				anchor = aim
+				_dragging = true
 			else:
 				var r := current()
 				anchor = Vector3.INF
+				_dragging = false
 				if not r.is_empty():
 					if place(r.c, int(r.w), int(r.h)) >= 0: set_active(false)
 					else: Events.say("Acá no se puede trazar: " + why_not + ".", "warning")
@@ -223,6 +230,9 @@ func _has_farm() -> bool:
 
 func _process(_delta: float) -> void:
 	if not active: return
+	if _dragging and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_dragging = false   # se soltó encima de un panel (lo tomó la interfaz): el arrastre se corta (el revisor)
+		anchor = Vector3.INF
 	plan = current()
 	if plan.is_empty():
 		_ghost.visible = false

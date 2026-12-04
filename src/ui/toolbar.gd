@@ -121,6 +121,13 @@ func _build_menu() -> void:
 	t.add_theme_font_size_override("font_size", 20)
 	t.add_theme_color_override("font_color", UIStyle.INK)
 	box.add_child(t)
+	# En dos columnas: con la granja (la siembra) eran 11 de 78 px y en una pantalla de 900 px el menú
+	# se salía por arriba (lo encontró sonda_choza: la entrada de la choza quedaba afuera)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	box.add_child(grid)
 	for o in BuildTool.OPTIONS:
 		var tipo: String = o[0]
 		var b := Button.new()
@@ -170,4 +177,4 @@ func _build_menu() -> void:
 			build_tool.set_active(true, tipo)
 			_menu.visible = false
 			_build_btn.set_pressed_no_signal(false))
-		box.add_child(b)
+		grid.add_child(b)

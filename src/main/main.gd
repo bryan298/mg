@@ -325,6 +325,7 @@ func _ready() -> void:
 	# Lo que no se pisa: lo del campamento y la plaza del medio (al atardecer se juntan ahí; con una
 	# choza encima la ronda quedaba adentro de las paredes: lo encontró el revisor)
 	build_tool.setup(sites, harvest, t, camp.obstacles + [[camp.centro, PeopleBalance.PLAZA_FREE, "la plaza"]], self)
+	build_tool.fields = fields   # una obra no va encima de un campo (el revisor)
 	field_tool = FieldTool.new()   # trazar un campo (la siembra, parte 3)
 	field_tool.name = "HerramientaCampo"
 	add_child(field_tool)

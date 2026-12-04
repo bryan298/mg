@@ -162,6 +162,52 @@ func _process(_d: float) -> bool:
 			shot_i += 1
 			fase = 2
 		4:
+			# Lo del revisor: no se construye encima de un campo, y al quitarlo vuelve el pasto
+			var pf: Dictionary = m.fields.get_field(made[1][1])
+			var done_cells := int(round(float(pf.work) * 25.0))
+			m.build_tool.tipo = "choza"
+			var why: String = m.build_tool.check(Vector3(pf.pos))
+			_check("no se construye encima de un campo", "campo" in why, why)
+			m.fields.remove(made[1][1])
+			m.fields_view.refresh()
+			var back := 0
+			for n in done_cells:
+				var c: Vector3 = m.fields.strip_spot(pf, n - done_cells)
+				back += m.grass.grass_in(Vector2(c.x, c.z), 1.8)
+			_check("quitado el campo, el pasto vuelve a lo que estaba arado", back > 0, "%d matas" % back)
+			# Lo que cuesta rehacer un campo grande en cada franja (la sospecha del revisor): uno de 10 × 10
+			# que se ara de a 4 celdas
+			var big_at := _field_spot(Vector3(m.fields.get_field(made[0][1]).pos), 10, 10)
+			if big_at != Vector3.INF:
+				var bid: int = m.fields.add(big_at, 0.0, 10, 10)
+				var bf: Dictionary = m.fields.get_field(bid)
+				var worst := 0.0
+				var total := 0.0
+				for step in 8:
+					bf.work = float(step * 4) / 100.0
+					var t1 := Time.get_ticks_usec()
+					m.fields_view.refresh()
+					var ms := float(Time.get_ticks_usec() - t1) / 1000.0
+					worst = maxf(worst, ms)
+					total += ms
+				bf.stage = "creciendo"; bf.crop = "trigo"; bf.work = 0.0; bf.grown = 5.0
+				var t2 := Time.get_ticks_usec()
+				m.fields_view.refresh()
+				var grown_ms := float(Time.get_ticks_usec() - t2) / 1000.0
+				bf.stage = "maduro"; bf.ripe_at = float(root.get_node("/root/Clock").day)
+				m.fields_view.refresh()
+				var reap_worst := 0.0
+				for step in 6:   # cosechar de a franjas: solo el suelo (las matas achican lo que muestran)
+					bf.work = float((step + 1) * 4) / 100.0
+					var t3 := Time.get_ticks_usec()
+					m.fields_view.refresh()
+					reap_worst = maxf(reap_worst, float(Time.get_ticks_usec() - t3) / 1000.0)
+				var shown: int = m.fields_view._nodes[bid].crops.multimesh.visible_instance_count
+				var all_n: int = m.fields_view._nodes[bid].crops.multimesh.instance_count
+				print("REHACER un campo de 10 × 10: arando, peor %.1f ms (promedio %.1f) · al cambiar la mata (2.400) %.1f ms · cosechando una franja, peor %.1f ms (%d de %d en pie)" % [worst, total / 8.0, grown_ms, reap_worst, shown, all_n])
+				_check("arar y cosechar de a franjas cuesta poco", worst < 25.0 and reap_worst < 25.0, "%.1f / %.1f ms" % [worst, reap_worst])
+				_check("lo cosechado deja de verse", shown > 0 and shown < all_n and absf(float(shown) / all_n - 0.76) < 0.05, "%d de %d" % [shown, all_n])
+				m.fields.remove(bid)
 			# El invierno: todo bajo la nieve y el trigo de invierno asomando
 			var f: Dictionary = m.fields.get_field(made[3][1])
 			f.grown = 2.4

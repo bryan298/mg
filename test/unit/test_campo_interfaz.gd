@@ -209,3 +209,20 @@ func test_lo_que_se_lleva_al_hombro() -> void:
 	assert_eq(PeopleView.shoulder_kind("lino", 3), "lino")
 	assert_eq(PeopleView.shoulder_kind("grano", 2), "saco", "el grano va en su bolsa, aunque sea poco")
 	assert_eq(PeopleView.shoulder_kind("semillas", 1), "semillas")
+
+# ── Lo del revisor ──────────────────────────────────────────────────────────
+
+func test_una_obra_no_va_encima_de_un_campo() -> void:
+	var f := Farming.new_field(1, Vector3(100, 0, 100), 0.5, 6, 6)   # 24 × 24 m, girado
+	assert_true(BuildTool.on_field([f], Vector3(100, 0, 100), 2.4), "en el medio")
+	assert_true(BuildTool.on_field([f], Vector3(100, 0, 100) + Basis(Vector3.UP, 0.5) * Vector3(13.5, 0, 0), 2.4), "pegada al borde")
+	assert_false(BuildTool.on_field([f], Vector3(100, 0, 100) + Basis(Vector3.UP, 0.5) * Vector3(17.0, 0, 0), 2.4), "afuera")
+
+func test_quitar_un_campo_suelta_sus_franjas() -> void:
+	var fl := Fields.new()
+	var id := fl.add(Vector3.ZERO, 0.0, 4, 4)
+	fl.reserve(id, "arar", 4, 7)
+	fl.mark_unreachable(id, 99.0)
+	fl.remove(id)
+	assert_eq(fl.taken(id, "arar"), 0)
+	assert_false(fl.blocked(id, 1.0))

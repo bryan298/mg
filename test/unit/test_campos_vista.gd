@@ -116,7 +116,7 @@ func test_las_gavillas_se_pudren_a_la_vista_y_sin_moscas() -> void:
 	assert_false(CampView.rots("madera"))
 	assert_true(CampView.ROT_COLOR.has("gavilla"))
 
-# El pasto que se saca (GrassView.clear_where) lo mira sonda_campos.gd: sin pantalla, el MultiMesh no
+# El pasto que se saca y vuelve (GrassView.instances_in / hide_list) lo mira sonda_campos.gd: sin pantalla, el MultiMesh no
 # guarda las posiciones de las matas y no hay qué contar.
 
 func test_las_mallas_de_los_cultivos_existen() -> void:
@@ -125,3 +125,22 @@ func test_las_mallas_de_los_cultivos_existen() -> void:
 			assert_not_null(FieldsView.mesh("%s_%d" % [crop, st]), "%s_%d" % [crop, st])
 	for extra in ["rastrojo", "parva", "flor_0", "flor_1"]:
 		assert_not_null(FieldsView.mesh(extra), extra)
+
+func test_cosechar_una_franja_no_rehace_las_matas() -> void:
+	var f := _field()
+	f.crop = "trigo"
+	f.stage = "maduro"
+	var ck := FieldsView.crop_key(f)
+	var gk := FieldsView.visual_key(f)
+	f.work = 3.0 / 9.0
+	assert_eq(FieldsView.crop_key(f), ck, "las matas quedan (el revisor: rehacerlas costaba 44 ms por franja)")
+	assert_ne(FieldsView.visual_key(f), gk, "el suelo sí: el rastrojo de lo cosechado")
+	# 9 celdas, 10 matas cada una, en orden inverso: count_ge[n] = las matas de la celda n en adelante
+	var count_ge := PackedInt32Array()
+	for n in 10: count_ge.append((9 - n) * 10)
+	assert_eq(FieldsView.visible_crops(f, count_ge), 60, "quedan en pie las de las 6 celdas sin cosechar")
+	f.stage = "creciendo"
+	assert_eq(FieldsView.visible_crops(f, count_ge), -1, "creciendo, todas")
+	assert_eq(FieldsView.crop_key(f, "habas").begins_with("muerto"), true)
+	f.stage = "arado"
+	assert_eq(FieldsView.crop_key(f), "", "sin matas")

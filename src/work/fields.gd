@@ -31,6 +31,9 @@ func remove(id: int) -> void:
 	for i in fields.size():
 		if int(fields[i].id) == id:
 			fields.remove_at(i)
+			for who in _strips.keys():   # sus franjas reservadas y su "no se llega" (el revisor)
+				if int(_strips[who][0]) == id: _strips.erase(who)
+			_blocked.erase(id)
 			changed.emit(id)
 			return
 
