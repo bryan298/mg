@@ -20,12 +20,21 @@ var _strips := {}               ## persona → [campo, tarea, celdas]
 var _blocked := {}              ## campo → hora corrida hasta la que no se llega (del otro lado del agua: el revisor)
 var _season := -1
 
-func add(pos: Vector3, yaw: float, w: int, h: int) -> int:
-	var f := Farming.new_field(next_id, pos, yaw, w, h)
+## Un campo de cuatro esquinas (FieldTool; en cualquier orden: Farming.new_quad las ordena).
+func add_quad(pts: Array) -> int:
+	var f := Farming.new_quad(next_id, pts)
 	next_id += 1
 	fields.append(f)
 	changed.emit(int(f.id))
 	return int(f.id)
+
+## Un campo rectangular de `w` × `h` celdas (las sondas y el jugador emulado).
+func add(pos: Vector3, yaw: float, w: int, h: int) -> int:
+	return add_quad(Farming.new_field(0, pos, yaw, w, h).pts)
+
+## Las cuatro esquinas de un campo, en su orden.
+static func outline(f: Dictionary) -> Array:
+	return f.pts
 
 func remove(id: int) -> void:
 	for i in fields.size():
@@ -139,13 +148,8 @@ func blocked(id: int, now: float) -> bool:
 func strip_spot(f: Dictionary, extra: int = 0) -> Vector3:
 	var total := Farming.cell_count(f)
 	var done := clampi(int(round(float(f.work) * total)) + extra, 0, total - 1)
-	var w := int(f.w)
-	var i := done % w
-	var j := done / w
-	var b := Basis(Vector3.UP, float(f.yaw))
-	var cm := PeopleBalance.CELL_M
-	var local := Vector3((i - w * 0.5 + 0.5) * cm, 0.0, (j - int(f.h) * 0.5 + 0.5) * cm)
-	return Vector3(f.pos) + b * local
+	var at := Farming.cell_center(f, done)
+	return Vector3(at.x, float(f.pos.y), at.z)
 
 ## Pasan `days` días con este clima: crecen, y al cambiar la estación lo sembrado a medias crece en
 ## lo sembrado, el invierno se lleva lo que no lo pasa (señal `lost`) y el barbecho repone el suelo.
@@ -168,60 +172,56 @@ func tick(days: float, day: int, season: int, frost: float, drought: float, wate
 
 ## Las cuatro esquinas de un rectángulo de `w` × `h` celdas centrado en `c` y girado `yaw`.
 static func corners(c: Vector3, yaw: float, w: int, h: int) -> Array:
-	var b := Basis(Vector3.UP, yaw)
-	var hx := w * PeopleBalance.CELL_M * 0.5
-	var hz := h * PeopleBalance.CELL_M * 0.5
-	return [c + b * Vector3(-hx, 0, -hz), c + b * Vector3(hx, 0, -hz), c + b * Vector3(hx, 0, hz), c + b * Vector3(-hx, 0, hz)]
+	return FieldShape.rect(c, yaw, w, h)
 
-## ¿Se pisan dos rectángulos girados? (ejes separadores, en el plano: puro)
-static func overlap(a: Array, b: Array) -> bool:
-	for poly in [a, b]:
-		for i in 4:
-			var p0: Vector3 = poly[i]
-			var p1: Vector3 = poly[(i + 1) % 4]
-			var n := Vector2(-(p1.z - p0.z), p1.x - p0.x)
-			var amin := INF
-			var amax := -INF
-			for q in a:
-				var d := n.dot(Vector2(q.x, q.z))
-				amin = minf(amin, d)
-				amax = maxf(amax, d)
-			var bmin := INF
-			var bmax := -INF
-			for q in b:
-				var d := n.dot(Vector2(q.x, q.z))
-				bmin = minf(bmin, d)
-				bmax = maxf(bmax, d)
-			if amax <= bmin or bmax <= amin: return false
-	return true
+## ¿Se puede trazar un campo de esas cuatro esquinas? "" si se puede; si no, por qué, dicho para el
+## jugador. `ground(p)` → "" si el suelo de ese punto sirve o el motivo ("hay agua", "mucha
+## pendiente"); `blockers` → [[centro, radio, qué]] de lo que no puede quedar adentro (obras, árboles,
+## rocas, el campamento).
+func check_quad(pts: Array, ground: Callable, blockers: Array) -> String:
+	var why := FieldShape.why_bad(pts)
+	if why != "": return why
+	var mine := FieldShape.canonical(pts)
+	var poly := FieldShape.local_poly(mine)
+	var shape := FieldShape.cells_of(poly)
+	var n: int = (shape.cells as Array).size()
+	var least := PeopleBalance.FIELD_MIN * PeopleBalance.FIELD_MIN
+	var most := PeopleBalance.FIELD_MAX * PeopleBalance.FIELD_MAX
+	if n < least: return "muy chico: por lo menos %d celdas" % least
+	if n > most: return "muy grande: hasta %d celdas, o no llegarían a cosecharlo a tiempo" % most
+	for f in fields:
+		if FieldShape.overlap(mine, f.pts): return "pisa otro campo"
+	# El suelo: en las esquinas, en el medio de cada lado y en las esquinas de cada celda que caen adentro
+	var b := Basis(Vector3.UP, FieldShape.yaw_of(mine[0], mine[1]))
+	var origin: Vector3 = mine[0]
+	var cm := PeopleBalance.CELL_M
+	var probes: Array = []
+	for i in 4:   # cada lado, cada 4 m o menos (un lado torcido no sigue la grilla: el revisor)
+		var a := Vector3(mine[i])
+		var bb := Vector3(mine[(i + 1) % 4])
+		var steps := maxi(1, int(ceil(a.distance_to(bb) / cm)))
+		for k in steps: probes.append(a.lerp(bb, float(k) / steps))
+	for c in shape.cells: probes.append(origin + b * Vector3((c.x + 0.5) * cm, 0.0, (c.y + 0.5) * cm))
+	var box: Rect2i = shape.box
+	for i in range(box.position.x, box.end.x + 1):
+		for j in range(box.position.y, box.end.y + 1):
+			if FieldShape.contains(poly, Vector2(i * cm, j * cm)): probes.append(origin + b * Vector3(i * cm, 0.0, j * cm))
+	for p in probes:
+		why = String(ground.call(p))
+		if why != "": return why
+	for blk in blockers:   # lo que quedaría adentro (su círculo contra la figura)
+		if FieldShape.distance_to(mine, Vector3(blk[0])) < float(blk[1]): return "pisa " + String(blk[2])
+	return ""
 
-## ¿Se puede trazar un campo ahí? "" si se puede; si no, por qué, dicho para el jugador. `ground(p)`
-## → "" si el suelo de ese punto sirve o el motivo ("hay agua", "mucha pendiente"); `blockers` →
-## [[centro, radio, qué]] de lo que no puede quedar adentro (obras, árboles, rocas, el campamento).
+## El rectángulo de `w` × `h` celdas: lo mismo, con el tamaño dicho por lado (las sondas y el arrastre).
 func check(c: Vector3, yaw: float, w: int, h: int, ground: Callable, blockers: Array) -> String:
 	if w < PeopleBalance.FIELD_MIN or h < PeopleBalance.FIELD_MIN: return "muy chico: por lo menos %d × %d celdas" % [PeopleBalance.FIELD_MIN, PeopleBalance.FIELD_MIN]
 	if w > PeopleBalance.FIELD_MAX or h > PeopleBalance.FIELD_MAX: return "muy grande: no llegarían a cosecharlo a tiempo"
-	var mine := corners(c, yaw, w, h)
-	for f in fields:
-		if overlap(mine, corners(f.pos, float(f.yaw), int(f.w), int(f.h))): return "pisa otro campo"
-	var b := Basis(Vector3.UP, yaw)
-	var cm := PeopleBalance.CELL_M
-	for i in w + 1:   # el suelo, en las esquinas de cada celda
-		for j in h + 1:
-			var p := c + b * Vector3((i - w * 0.5) * cm, 0.0, (j - h * 0.5) * cm)
-			var why := String(ground.call(p))
-			if why != "": return why
-	var inv := b.inverse()
-	for blk in blockers:   # lo que quedaría adentro (su círculo contra el rectángulo, en el campo)
-		var local: Vector3 = inv * (Vector3(blk[0]) - c)
-		var dx := maxf(absf(local.x) - w * cm * 0.5, 0.0)
-		var dz := maxf(absf(local.z) - h * cm * 0.5, 0.0)
-		if Vector2(dx, dz).length() < float(blk[1]): return "pisa " + String(blk[2])
-	return ""
+	return check_quad(FieldShape.rect(c, yaw, w, h), ground, blockers)
 
 func save_state() -> Dictionary:
 	return {"siguiente": next_id, "estacion": _season, "suelo": soil.save_state(), "campos": fields.map(func(f): return {
-		"id": f.id, "pos": [f.pos.x, f.pos.y, f.pos.z], "giro": f.yaw, "w": f.w, "h": f.h, "plan": (f.plan as Array).duplicate(),
+		"id": f.id, "puntos": (f.pts as Array).map(func(p): return [snappedf(p.x, 0.001), snappedf(p.y, 0.001), snappedf(p.z, 0.001)]), "plan": (f.plan as Array).duplicate(),
 		"slot": f.slot, "cultivo": f.crop, "etapa": f.stage, "trabajo": snappedf(float(f.work), 0.0001), "crecido": snappedf(float(f.grown), 0.001),
 		"salud": snappedf(float(f.health), 0.001), "maduro": snappedf(float(f.ripe_at), 0.001), "historia": (f.history as Array).duplicate(),
 		"prioridad": f.get("prioridad", 0), "descansa": f.get("rest", false), "temprano": f.get("early", 1.0)})}
@@ -235,8 +235,8 @@ func load_state(d: Dictionary) -> void:
 	soil.load_state(d.get("suelo", {}))
 	for fd in d.get("campos", []):
 		if not fd is Dictionary: continue
-		var p = fd.get("pos", [0, 0, 0])
-		var f := Farming.new_field(SaveGame.whole(fd, "id", 0), Vector3(float(p[0]), float(p[1]), float(p[2])), SaveGame.num(fd, "giro"), SaveGame.whole(fd, "w", 3), SaveGame.whole(fd, "h", 3))
+		var f := _field_from_save(fd)
+		if f.is_empty(): continue
 		var plan: Array = fd.get("plan", []).filter(func(x): return String(x) == "barbecho" or PeopleBalance.CROPS.has(String(x)))
 		if plan.size() == 3: f.plan = plan.map(func(x): return String(x))
 		f.slot = clampi(SaveGame.whole(fd, "slot", 0), 0, 2)
@@ -256,3 +256,21 @@ func load_state(d: Dictionary) -> void:
 		if early < 0.999: f.early = early
 		fields.append(f)
 		next_id = maxi(next_id, int(f.id) + 1)
+
+## Un campo guardado: con sus cuatro esquinas ("puntos") o, de antes de los cuatro puntos, el
+## rectángulo (centro, giro y celdas por lado). {} si no se entiende o la figura no sirve.
+static func _field_from_save(fd: Dictionary) -> Dictionary:
+	var id := SaveGame.whole(fd, "id", 0)
+	var raw = fd.get("puntos", null)
+	if raw is Array and (raw as Array).size() == 4:
+		var pts: Array = []
+		for q in raw:
+			if not (q is Array and (q as Array).size() == 3): return {}
+			pts.append(Vector3(float(q[0]), float(q[1]), float(q[2])))
+		if not FieldShape.loadable(pts):
+			push_warning("[campos] el campo %d guardado no tiene una figura que sirva: no se carga" % id)
+			return {}
+		return Farming.new_quad(id, pts)
+	var p = fd.get("pos", [0, 0, 0])
+	if not (p is Array and (p as Array).size() == 3): return {}
+	return Farming.new_field(id, Vector3(float(p[0]), float(p[1]), float(p[2])), SaveGame.num(fd, "giro"), SaveGame.whole(fd, "w", 3), SaveGame.whole(fd, "h", 3))

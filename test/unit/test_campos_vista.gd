@@ -106,9 +106,8 @@ func test_la_celda_de_un_punto_sigue_el_orden_del_trabajo() -> void:
 	for n in 12:
 		f.work = float(n) / 12.0
 		var p := fl.strip_spot(f)
-		var c := FieldsView.cell_at(f, p)
-		assert_eq(c.y * 4 + c.x, n, "la franja %d" % n)
-	assert_eq(FieldsView.cell_at(f, Vector3(f.pos) + Vector3(100, 0, 0)), Vector2i(-1, -1))
+		assert_eq(FieldsView.cell_at(f, p), n, "la franja %d" % n)
+	assert_eq(FieldsView.cell_at(f, Vector3(f.pos) + Vector3(100, 0, 0)), -1)
 
 func test_las_gavillas_se_pudren_a_la_vista_y_sin_moscas() -> void:
 	assert_true(CampView.rots("gavilla"))

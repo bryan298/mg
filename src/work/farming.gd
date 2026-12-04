@@ -15,15 +15,46 @@ extends RefCounted
 
 const STAGES := ["vacio", "arado", "creciendo", "maduro"]
 
-## Un campo nuevo con la plantilla de rotación (decisión 5: siempre activa, con una buena de entrada).
-static func new_field(id: int, pos: Vector3, yaw: float, w: int, h: int) -> Dictionary:
-	return {"id": id, "pos": pos, "yaw": yaw, "w": clampi(w, PeopleBalance.FIELD_MIN, PeopleBalance.FIELD_MAX),
-		"h": clampi(h, PeopleBalance.FIELD_MIN, PeopleBalance.FIELD_MAX), "plan": PeopleBalance.FIELD_ROTATION.duplicate(),
+## Un campo nuevo de cuatro esquinas (como en Manor Lords: FieldShape) con la plantilla de rotación
+## (decisión 5: siempre activa, con una buena de entrada). `pts` va en el orden del campo
+## (FieldShape.canonical): el frente es pts[0] → pts[1]. `pos` (el centro) y `yaw` (el del frente)
+## salen de las esquinas: sirven para medir distancias y girar lo que se dibuja.
+static func new_quad(id: int, pts: Array) -> Dictionary:
+	var c := FieldShape.canonical(pts)
+	return {"id": id, "pts": c, "pos": FieldShape.center(c), "yaw": FieldShape.yaw_of(c[0], c[1]), "plan": PeopleBalance.FIELD_ROTATION.duplicate(),
 		"slot": 0, "crop": "", "stage": "vacio", "work": 0.0, "grown": 0.0, "health": 1.0, "ripe_at": -1.0,
 		"history": [], "prioridad": 0, "rest": false}
 
+## Un campo rectangular de `w` × `h` celdas (de FIELD_MIN a FIELD_MAX por lado) centrado en `pos` y
+## girado `yaw`: los campos de antes de los cuatro puntos y el arrastre de esquina a esquina.
+static func new_field(id: int, pos: Vector3, yaw: float, w: int, h: int) -> Dictionary:
+	return new_quad(id, FieldShape.rect(pos, yaw, clampi(w, PeopleBalance.FIELD_MIN, PeopleBalance.FIELD_MAX), clampi(h, PeopleBalance.FIELD_MIN, PeopleBalance.FIELD_MAX)))
+
+## La forma del campo, calculada una vez (no se guarda: sale de las esquinas, que no cambian):
+## FieldShape.cells_of más "poly" (las esquinas en el plano local), "origin" y "basis" (de lo local al mundo).
+static func shape(f: Dictionary) -> Dictionary:
+	if f.has("_forma"): return f._forma
+	var pts: Array = f.pts
+	var s := FieldShape.cells_of(FieldShape.local_poly(pts))
+	s["poly"] = FieldShape.local_poly(pts)
+	s["origin"] = Vector3(pts[0])
+	s["basis"] = Basis(Vector3.UP, FieldShape.yaw_of(pts[0], pts[1]))
+	f["_forma"] = s
+	return s
+
 static func cell_count(f: Dictionary) -> int:
-	return int(f.w) * int(f.h)
+	return (shape(f).cells as Array).size()
+
+## Del plano local del campo al mundo (y = 0).
+static func to_world(f: Dictionary, local: Vector2) -> Vector3:
+	var s := shape(f)
+	return Vector3(s.origin) + Basis(s.basis) * Vector3(local.x, 0.0, local.y)
+
+## El centro de la celda `n` del campo (en el orden del trabajo), en el mundo.
+static func cell_center(f: Dictionary, n: int) -> Vector3:
+	var c: Vector2i = shape(f).cells[n]
+	var cm := PeopleBalance.CELL_M
+	return to_world(f, Vector2((c.x + 0.5) * cm, (c.y + 0.5) * cm))
 
 ## Lo que toca sembrar este año de la rotación ("barbecho": nada).
 static func planned(f: Dictionary) -> String:
@@ -202,13 +233,9 @@ static func fallow_done(f: Dictionary) -> bool:
 ## Las celdas del mundo que ocupa el campo (FieldSoil), una por celda del campo (girado).
 static func world_cells(f: Dictionary) -> Array:
 	var out: Array = []
-	var b := Basis(Vector3.UP, float(f.yaw))
-	var cm := PeopleBalance.CELL_M
-	for i in int(f.w):
-		for j in int(f.h):
-			var local := Vector3((i - int(f.w) * 0.5 + 0.5) * cm, 0.0, (j - int(f.h) * 0.5 + 0.5) * cm)
-			var c := FieldSoil.cell_of(Vector3(f.pos) + b * local)
-			if not c in out: out.append(c)
+	for n in cell_count(f):
+		var c := FieldSoil.cell_of(cell_center(f, n))
+		if not c in out: out.append(c)
 	return out
 
 ## ¿Se puede "Cosechar ya"? (el panel del campo, como en Manor Lords: levantar lo que está

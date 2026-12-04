@@ -24,7 +24,8 @@ func test_se_guarda() -> void:
 	assert_eq(String(g.crop), "nabo")
 	assert_almost_eq(float(g.grown), 2.5, 0.01)
 	assert_eq(g.history, ["habas"])
-	assert_eq(int(g.w), 5)
+	assert_eq(Farming.cell_count(g), Farming.cell_count(fs.get_field(id)), "las mismas celdas")
+	assert_almost_eq(Vector3(g.pts[2]).distance_to(Vector3(fs.get_field(id).pts[2])), 0.0, 0.01, "y las mismas esquinas")
 	assert_almost_eq(back.soil.value(Vector2i(2, 2), 0.8), 0.6, 0.01, "el suelo cultivado también")
 	assert_eq(back.add(Vector3.ZERO, 0.0, 3, 3), id + 1, "los ids siguen")
 	# Lo que no se entiende no rompe la carga

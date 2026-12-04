@@ -1,9 +1,11 @@
 extends SceneTree
 ## La interfaz de la siembra en el juego (siembra, parte 3: docs/referencias/fase11/siembra_6_interfaz.jpg):
-## el panel de la granja (semillas, gavillas, trazar un campo), la herramienta de trazar (verde con la
-## fertilidad pintada, roja en el agua y lejos de una granja), un campo trazado de verdad, el panel del
-## campo (rotación, línea del año, fertilidad, rinde con su porqué, prioridad, "Cosechar ya") y los
-## avisos con sus íconos.
+## el panel de la granja (semillas, gavillas, trazar un campo), la herramienta de trazar de cuatro
+## esquinas (docs/SIEMBRA.md, sección 8: el frente, el paralelogramo hacia el mouse, la figura con sus
+## esquinas para arrastrar, verde con la fertilidad pintada, roja si una esquina queda hacia adentro, en
+## el agua o lejos de una granja, la esquina que se pega a otro campo, el clic derecho que borra la
+## última), un campo torcido trazado de verdad, el panel del campo (rotación, línea del año,
+## fertilidad, rinde con su porqué, prioridad, "Cosechar ya") y los avisos con sus íconos.
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_campo_ui.gd -- semilla=1234
 var OUT := _fotos() + "/salmar_sondas/reinicio/campo_ui/"
@@ -15,8 +17,11 @@ var clock = null
 var fails := 0
 var farm := -1
 var field := -1
-var spot := Vector3.INF
+var quad: Array = []
 var zoom0 := 0.0
+
+## Un trapecio torcido (las esquinas alrededor del centro, el frente primero).
+const QUAD := [Vector2(-14, -11), Vector2(13, -14), Vector2(15, 12), Vector2(-11, 13)]
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -42,13 +47,19 @@ func _spot(tipo: String, center: Vector3, r0: int, r1: int) -> Vector3:
 			if m.build_tool.check(q) == "": return q
 	return Vector3.INF
 
-## Un lugar donde la herramienta deja trazar un campo de w × h, cerca de la granja.
-func _field_spot(near: Vector3, w: int, h: int) -> Vector3:
-	for ring in range(12, 44, 2):
+## Un lugar donde la herramienta deja trazar el trapecio torcido, cerca de la granja: sus esquinas.
+func _quad_spot(near: Vector3) -> Array:
+	for ring in range(14, 44, 2):
 		for k in 32:
 			var q := near + Vector3(cos(k * TAU / 32.0), 0, sin(k * TAU / 32.0)) * float(ring)
-			if m.field_tool.check(q, w, h) == "": return q
-	return Vector3.INF
+			var pts: Array = QUAD.map(func(v): return q + Vector3(v.x, 0.0, v.y))
+			if m.field_tool.check_quad(pts) == "": return pts
+	return []
+
+func _center(pts: Array) -> Vector3:
+	var c := Vector3.ZERO
+	for p in pts: c += Vector3(p)
+	return c / 4.0
 
 func _process(_d: float) -> bool:
 	if Time.get_ticks_msec() > 300000: print("TIMEOUT"); quit(); return false
@@ -92,22 +103,44 @@ func _process(_d: float) -> bool:
 			var btn: Button = m.site_card._farm_box.find_child("TrazarCampo", true, false)
 			btn.pressed.emit()
 			_check("el botón prende la herramienta de trazar", m.field_tool.active and not m.site_card._panel.visible)
-			spot = _field_spot(q_of_farm(), 7, 7)
-			_check("hay lugar para un campo de 7 × 7", spot != Vector3.INF)
-			# Un arrastre de esquina a esquina: de la esquina de atrás a la izquierda a la de adelante a la derecha
-			m.field_tool.yaw = 0.0
-			m.field_tool.anchor = spot - Vector3(14, 0, 14)
-			m.field_tool.aim = spot + Vector3(14, 0, 14)
-			_focus_on(spot, 46.0)
+			_check("y la ayuda pide la primera esquina del frente", "primera esquina del frente" in m.field_tool._hint.text, m.field_tool._hint.text)
+			quad = _quad_spot(q_of_farm())
+			_check("hay lugar para un campo torcido", not quad.is_empty())
+			# Dos esquinas (el frente) y el mouse hacia adentro: el paralelogramo
+			m.field_tool.mark(quad[0])
+			m.field_tool.mark(quad[1])
+			m.field_tool.aim = quad[2]
+			_focus_on(_center(quad), 50.0)
 			_next()
 		2:
 			if _wait(1800): return false
-			var p: Dictionary = m.field_tool.plan
-			_check("el arrastre da un campo de 7 × 7", int(p.get("w", 0)) == 7 and int(p.get("h", 0)) == 7, str(p))
+			var p: Array = m.field_tool.plan
+			_check("con dos esquinas se ve el paralelogramo hacia el mouse", p.size() == 4 and Vector3(p[3]).distance_to(Vector3(quad[0]) + Vector3(quad[2]) - Vector3(quad[1])) < 0.01, str(p.size()))
+			_check("y pide la tercera", "tercera esquina" in m.field_tool._hint.text, m.field_tool._hint.text)
+			_shot("ui_02a_dos_esquinas.png")
+			m.field_tool.mark(quad[2])
+			m.field_tool.mark(quad[3])
+			_next()
+		3:
+			if _wait(1800): return false
+			var p: Array = m.field_tool.plan
+			_check("con las cuatro queda la figura para ajustar", m.field_tool.pts.size() == 4 and p.size() == 4)
 			_check("verde donde se puede", m.field_tool.valid, m.field_tool.why_not)
-			_check("y dice el tamaño", m.field_tool._size.visible and m.field_tool._size.text == "7 × 7", m.field_tool._size.text)
+			_check("dice las celdas en el medio", m.field_tool._size.visible and m.field_tool._size.text.ends_with("celdas"), m.field_tool._size.text)
+			_check("las cuatro esquinas se ven para arrastrarlas", m.field_tool._handles.multimesh.visible_instance_count == 4)
+			_check("y la ayuda dice cómo trazarlo", "Enter o clic adentro" in m.field_tool._hint.text, m.field_tool._hint.text)
 			_shot("ui_02_trazar_bien.png")
-			# Contra el agua: rojo y dice por qué
+			# Una esquina arrastrada hacia adentro: rojo y dice por qué
+			m.field_tool.pts[2] = _center(quad).lerp(quad[0], 0.5)   # pasada la diagonal: la esquina queda hacia adentro
+			m.field_tool._key = ""
+			_next()
+		4:
+			if _wait(1500): return false
+			_check("una esquina hacia adentro sale roja y dice por qué", not m.field_tool.valid and "hacia adentro" in m.field_tool.why_not, m.field_tool.why_not)
+			_shot("ui_02b_esquina_adentro.png")
+			m.field_tool.pts[2] = quad[2]
+			m.field_tool._key = ""
+			# Contra el agua: no se traza y dice por qué
 			var wet := Vector3.INF
 			for r in range(10, 400, 4):
 				for k in 24:
@@ -116,9 +149,9 @@ func _process(_d: float) -> bool:
 						wet = w
 						break
 				if wet != Vector3.INF: break
-			m.field_tool.anchor = Vector3.INF
-			m.field_tool.aim = wet
-			_focus_on(wet, 46.0)
+			var wet_quad: Array = QUAD.map(func(v): return wet + Vector3(v.x, 0.0, v.y))
+			var why_wet: String = m.field_tool.check_quad(wet_quad)
+			_check("contra el agua no se traza y dice por qué", why_wet != "", why_wet)
 			# La rueda sigue haciendo zoom con la herramienta prendida (el revisor)
 			zoom0 = m.camera_rig.target_zoom
 			var ev := InputEventMouseButton.new()
@@ -127,10 +160,9 @@ func _process(_d: float) -> bool:
 			ev.position = Vector2(800, 450)
 			Input.parse_input_event(ev)
 			_next()
-		3:
-			if _wait(1800): return false
+		5:
+			if _wait(1500): return false
 			_check("con la herramienta prendida, la rueda aleja la cámara", m.camera_rig.target_zoom > zoom0 + 0.01, "%.1f → %.1f" % [zoom0, m.camera_rig.target_zoom])
-			_check("contra el agua sale rojo y dice por qué", not m.field_tool.valid and m.field_tool.why_not != "", m.field_tool.why_not)
 			# Sobre una mata de bayas tampoco (el revisor: quedaban entre los surcos)
 			var bush := Vector3.INF
 			for i in m.harvest.nodes.size():
@@ -140,14 +172,31 @@ func _process(_d: float) -> bool:
 			if bush != Vector3.INF:
 				var whyb: String = m.field_tool.check(bush, 3, 3)
 				_check("encima de una mata de bayas no se traza", whyb != "", whyb)
-			_shot("ui_03_trazar_mal.png")
-			# Lejos de la granja: también rojo
-			var far: Vector3 = q_of_farm() + Vector3(120, 0, 0)
-			var why: String = m.field_tool.check(far, 6, 6)
+			# Lejos de la granja: tampoco
+			var why: String = m.field_tool.check(q_of_farm() + Vector3(120, 0, 0), 6, 6)
 			_check("lejos de una granja no se puede", why != "", why)
-			# Lo traza de verdad
-			field = m.field_tool.place(spot, 7, 7)
-			_check("el campo queda trazado", field >= 0 and not m.fields.get_field(field).is_empty(), m.field_tool.why_not)
+			# El clic derecho borra la última esquina; se la vuelve a poner y se traza con Enter
+			var rc := InputEventMouseButton.new()
+			rc.button_index = MOUSE_BUTTON_RIGHT
+			rc.pressed = true
+			m.field_tool._handle = 3   # arrastrando la cuarta esquina, el clic derecho la suelta y no la borra (el revisor)
+			m.field_tool._unhandled_input(rc)
+			_check("clic derecho mientras se arrastra una esquina: la suelta y no la borra", m.field_tool._handle == -1 and m.field_tool.pts.size() == 4, "%d esquinas" % m.field_tool.pts.size())
+			m.field_tool._unhandled_input(rc)
+			_check("el clic derecho borra la última esquina", m.field_tool.pts.size() == 3 and m.field_tool.active, "%d" % m.field_tool.pts.size())
+			m.field_tool.mark(quad[3])
+			var enter := InputEventKey.new()
+			enter.keycode = KEY_ENTER
+			enter.pressed = true
+			m.field_tool._unhandled_input(enter)
+			field = int(m.fields.fields[m.fields.fields.size() - 1].id) if not m.fields.fields.is_empty() else -1
+			_check("Enter traza el campo y apaga la herramienta", field >= 0 and not m.field_tool.active, m.field_tool.why_not)
+			# Una esquina nueva cerca de la del campo se pega a ella
+			m.field_tool.set_active(true)
+			var corner: Vector3 = m.fields.get_field(field).pts[1]
+			m.field_tool.mark(corner + Vector3(1.6, 0, -1.2))
+			var stuck: Vector3 = m.field_tool.pts[0]
+			_check("una esquina cerca de otro campo se pega a la suya", Vector2(stuck.x - corner.x, stuck.z - corner.z).length() < 0.01, "%.2f m" % Vector2(stuck.x - corner.x, stuck.z - corner.z).length())
 			m.field_tool.set_active(false)
 			# El panel del campo: nabos creciendo, que ya se sembraron el año anterior (cansancio)
 			var f: Dictionary = m.fields.get_field(field)
@@ -156,7 +205,7 @@ func _process(_d: float) -> bool:
 			m.field_card.select(field)
 			_focus_on(Vector3(f.pos), 40.0)
 			_next()
-		4:
+		6:
 			if _wait(2000): return false
 			var fc = m.field_card
 			_check("el panel del campo se abre", fc._panel.visible)
@@ -179,7 +228,7 @@ func _process(_d: float) -> bool:
 			fc._now_btn.pressed.emit()
 			_check("cosechar ya lo da por maduro", String(f.stage) == "maduro" and float(f.get("early", 1.0)) < 1.0, "%s, %.2f" % [f.stage, float(f.get("early", 1.0))])
 			_next()
-		5:
+		7:
 			if _wait(1200): return false
 			_shot("ui_05_panel_cosechar_ya.png")
 			m.field_card.close()
@@ -193,7 +242,7 @@ func _process(_d: float) -> bool:
 				icons.append(m.notices.icon_for(txt, "warning").get_file())
 			_check("cada aviso con su ícono", icons == ["icon_frost_leaf_resource.png", "icon_seed_bag_resource.png", "icon_plowed_resource.png"], str(icons))
 			_next()
-		6:
+		8:
 			if _wait(1500): return false
 			_shot("ui_06_avisos.png")
 			print("SONDA_CAMPO_UI ", "OK" if fails == 0 else "%d FALLAS" % fails)

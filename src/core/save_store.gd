@@ -22,9 +22,12 @@ static func base_dir() -> String:
 	return dir_for(OS.get_cmdline_args())
 
 ## La carpeta según los argumentos de la línea de comandos (puro): con `-s` / `--script`
-## (sondas y pruebas), la de las sondas.
-static func dir_for(args: PackedStringArray) -> String:
-	return PROBE_DIR if ("-s" in args or "--script" in args) else GAME_DIR
+## (sondas y pruebas), la de las sondas. Con `SALMAR_SONDAS=nombre` en el entorno, la de las sondas
+## lleva ese nombre (`user://salmar/sondas_nombre`): dos sesiones que corren sondas a la vez en la
+## misma máquina no se pisan las partidas.
+static func dir_for(args: PackedStringArray, tag: String = OS.get_environment("SALMAR_SONDAS")) -> String:
+	if not ("-s" in args or "--script" in args): return GAME_DIR
+	return PROBE_DIR + ("_" + tag if valid_slot(tag) else "")
 
 static func valid_slot(slot: String) -> bool:
 	if slot.length() < 1 or slot.length() > 32: return false

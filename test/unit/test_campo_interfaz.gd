@@ -154,8 +154,49 @@ func test_lo_alcanza_una_granja() -> void:
 	assert_true(FieldTool.farm_reaches([farm], Vector3(area - 1.0, 0, 0)))
 	assert_false(FieldTool.farm_reaches([farm], Vector3(area + 5.0, 0, 0)))
 	assert_false(FieldTool.farm_reaches([{"id": 2, "tipo": "choza", "pos": Vector3.ZERO}], Vector3(1, 0, 0)), "una choza no trabaja campos")
-	assert_string_contains(FieldTool.hint_text(7, 5, ""), "7 × 5 celdas (28 × 20 m)")
-	assert_string_contains(FieldTool.hint_text(7, 5, "hay agua"), "NO: hay agua")
+	assert_string_contains(FieldTool.hint_text(0, 0, ""), "primera esquina del frente")
+	assert_string_contains(FieldTool.hint_text(2, 0, ""), "tercera esquina")
+	assert_string_contains(FieldTool.hint_text(4, 35, ""), "Campo de 35 celdas (560 m²)")
+	assert_string_contains(FieldTool.hint_text(4, 35, ""), "Enter o clic adentro")
+	assert_string_contains(FieldTool.hint_text(4, 35, "hay agua"), "NO: hay agua")
+	assert_string_contains(FieldTool.hint_text(-1, 35, ""), "soltá y después ajustá las esquinas", "arrastrando un rectángulo")
+
+# ── Los cuatro puntos ───────────────────────────────────────────────────────
+
+func test_lo_que_se_ve_mientras_se_marcan_las_esquinas() -> void:
+	var a := Vector3(0, 0, 0)
+	var b := Vector3(20, 0, 0)
+	var m := Vector3(24, 0, 16)
+	assert_eq(FieldTool.preview_of([], m), [], "sin esquinas, nada")
+	assert_eq(FieldTool.preview_of([a], m), [a, m], "con una, el frente que se tira")
+	assert_eq(FieldTool.preview_of([a, b], m), [a, b, m, a + (m - b)], "con dos, el paralelogramo hacia el mouse")
+	assert_eq(FieldTool.preview_of([a, b, m], Vector3(-4, 0, 18)), [a, b, m, Vector3(-4, 0, 18)], "con tres, el mouse es la cuarta")
+
+func test_las_esquinas_se_pegan_a_los_otros_campos() -> void:
+	var other := [[Vector3(0, 0, 0), Vector3(20, 0, 0), Vector3(20, 0, 20), Vector3(0, 0, 20)]]
+	assert_eq(FieldTool.snap(Vector3(21.5, 3, 1), other), Vector3(20, 3, 0), "a la esquina de al lado")
+	assert_eq(FieldTool.snap(Vector3(21.5, 0, 10), other), Vector3(20, 0, 10), "al borde")
+	assert_eq(FieldTool.snap(Vector3(30, 0, 10), other), Vector3(30, 0, 10), "lejos, donde está")
+
+func test_un_campo_torcido_se_guarda_y_se_trabaja() -> void:
+	var fs := Fields.new()
+	var ok := func(_p: Vector3) -> String: return ""
+	var quad := [Vector3(100, 0, 100), Vector3(128, 0, 96), Vector3(134, 0, 120), Vector3(98, 0, 124)]
+	assert_eq(fs.check_quad(quad, ok, []), "", "un trapecio torcido se puede trazar")
+	var id := fs.add_quad(quad)
+	var f := fs.get_field(id)
+	var n := Farming.cell_count(f)
+	assert_true(n >= 40 and n <= 60, "las celdas siguen al área (%d)" % n)
+	for k in n:
+		f.work = float(k) / float(n)
+		assert_eq(FieldsView.cell_at(f, fs.strip_spot(f)), k, "la franja %d cae en su celda" % k)
+	assert_eq(fs.check_quad([Vector3(110, 0, 105), Vector3(140, 0, 105), Vector3(140, 0, 130), Vector3(110, 0, 130)], ok, []), "pisa otro campo")
+	assert_eq(fs.check_quad([Vector3(128, 0, 96), Vector3(160, 0, 96), Vector3(160, 0, 120), Vector3(134, 0, 120)], ok, []), "", "pegado a su lado, sí")
+	var back := Fields.new()
+	back.load_state(JSON.parse_string(JSON.stringify(fs.save_state())))
+	assert_eq(Farming.cell_count(back.get_field(id)), n, "se guarda con sus cuatro esquinas")
+	assert_true(BuildTool.on_field([f], Vector3(115, 0, 110), 2.4), "no se construye encima")
+	assert_false(BuildTool.on_field([f], Vector3(150, 0, 110), 2.4))
 
 # ── Los avisos ──────────────────────────────────────────────────────────────
 

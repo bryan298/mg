@@ -8,7 +8,7 @@ extends SceneTree
 ## partidas del jugador no se toca, y la sonda lo comprueba.
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 var OUT: String = _fotos() + "/salmar_sondas/reinicio/"
-const PROBE_DIR := "user://salmar/sondas"
+var PROBE_DIR: String = load("res://src/core/save_store.gd").base_dir()   # con SALMAR_SONDAS, la de esa sesión
 const GAME_DIR := "user://salmar/partidas"
 const SLOT := "prueba_sonda"
 var fase := 0

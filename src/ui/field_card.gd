@@ -67,7 +67,7 @@ func close() -> void:
 ## El campo bajo el clic (puro con los datos): el que tiene ese punto adentro. -1 si ninguno.
 static func pick(list: Array, ground: Vector3) -> int:
 	for f in list:
-		if FieldsView.cell_at(f, ground).x >= 0: return int(f.id)
+		if FieldsView.cell_at(f, ground) >= 0: return int(f.id)
 	return -1
 
 func _unhandled_input(event: InputEvent) -> void:

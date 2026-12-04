@@ -3,7 +3,8 @@ extends SceneTree
 ## siembra_3_cultivos.jpg y siembra_5_clima.jpg): una granja y doce campos, cada uno en un estado
 ## (trazado, a medio arar, sembrando, los cuatro cultivos en sus etapas, a medio cosechar, barbecho,
 ## seco, tardío y lo que mató el invierno), de cerca uno por uno, y después todo bajo la nieve con el
-## trigo de invierno asomando.
+## trigo de invierno asomando. Los campos son de cuatro puntos (docs/SIEMBRA.md, sección 8): un
+## rectángulo, un trapecio, un romboide y uno torcido, girados, para ver el borde recortado.
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_campos.gd -- semilla=1234
 var OUT := _fotos() + "/salmar_sondas/reinicio/campos/"
@@ -18,6 +19,13 @@ var made: Array = []   # [nombre, id]
 var shot_i := 0
 var snow := -1.0
 
+## Las figuras de los campos (las esquinas alrededor del centro, en metros, el frente primero).
+const SHAPES := [
+	[Vector2(-10, -10), Vector2(10, -10), Vector2(10, 10), Vector2(-10, 10)],
+	[Vector2(-13, -9), Vector2(13, -9), Vector2(7, 9), Vector2(-7, 9)],
+	[Vector2(-13, -8), Vector2(7, -8), Vector2(13, 8), Vector2(-7, 8)],
+	[Vector2(-10, -11), Vector2(12, -7), Vector2(9, 11), Vector2(-12, 8)],
+]
 const CASES := ["trazado", "medio_arado", "sembrando", "trigo_joven", "habas_flor", "trigo_cosechando", "nabo_maduro", "lino_flor", "barbecho", "seco", "tardio", "muerto"]
 
 func _initialize() -> void:
@@ -43,6 +51,57 @@ func _spot(tipo: String, center: Vector3, r0: int, r1: int) -> Vector3:
 			var q: Vector3 = center + Vector3(cos(a), 0, sin(a)) * float(ring)
 			if m.build_tool.check(q) == "": return q
 	return Vector3.INF
+
+func _cells(f: Dictionary) -> int:
+	return int(load("res://src/work/farming.gd").cell_count(f))
+
+## Un lugar para la figura `k` (girada `ang`) cerca de `near`: sus cuatro esquinas, o [] si no hay.
+func _quad_spot(near: Vector3, k: int, ang: float, scale: float = 1.0) -> Array:
+	var ground := func(p: Vector3) -> String:
+		if t.is_water(p.x, p.z) or t.layer_at("lake", p.x, p.z) > 0.2: return "hay agua"
+		if t.slope_deg(p.x, p.z) > 10.0: return "mucha pendiente"
+		return ""
+	var blockers: Array = [[t.spawn, 16.0, "el campamento"]]
+	for s in m.sites.sites: blockers.append([s.pos, float(m.sites.BUILDINGS[s.tipo].radio) + 1.5, "una obra"])
+	for i in m.harvest.nodes.size():   # árboles, rocas y matas, como la herramienta de trazar
+		if not m.harvest.gone.has(i) and Vector2(m.harvest.nodes[i].pos.x - near.x, m.harvest.nodes[i].pos.z - near.z).length() < 180.0:
+			blockers.append([m.harvest.nodes[i].pos, float(m.harvest.nodes[i].get("r", 0.5)) + 0.5, "lo que se cosecha"])
+	var b := Basis(Vector3.UP, ang)
+	for ring in range(14, 140, 3):
+		for j in 32:
+			var q := near + Vector3(cos(j * TAU / 32.0), 0, sin(j * TAU / 32.0)) * float(ring)
+			var pts: Array = (SHAPES[k] as Array).map(func(v): return q + b * Vector3(v.x, 0.0, v.y) * scale)
+			if m.fields.check_quad(pts, ground, blockers) == "": return pts
+	return []
+
+## Lo que cuesta rehacer un campo en cada franja: [peor y promedio arando de a 4 celdas, al cambiar la
+## mata, peor cosechando, matas en pie, matas en total].
+func _measure(id: int) -> Array:
+	var bf: Dictionary = m.fields.get_field(id)
+	var n := _cells(bf)
+	var worst := 0.0
+	var total := 0.0
+	for step in 8:
+		bf.work = float(step * 4) / float(n)
+		var t1 := Time.get_ticks_usec()
+		m.fields_view.refresh()
+		var ms := float(Time.get_ticks_usec() - t1) / 1000.0
+		worst = maxf(worst, ms)
+		total += ms
+	bf.stage = "creciendo"; bf.crop = "trigo"; bf.work = 0.0; bf.grown = 5.0
+	var t2 := Time.get_ticks_usec()
+	m.fields_view.refresh()
+	var grown_ms := float(Time.get_ticks_usec() - t2) / 1000.0
+	bf.stage = "maduro"; bf.ripe_at = float(root.get_node("/root/Clock").day)
+	m.fields_view.refresh()
+	var reap_worst := 0.0
+	for step in 6:   # cosechar de a franjas: solo el suelo (las matas achican lo que muestran)
+		bf.work = float((step + 1) * 4) / float(n)
+		var t3 := Time.get_ticks_usec()
+		m.fields_view.refresh()
+		reap_worst = maxf(reap_worst, float(Time.get_ticks_usec() - t3) / 1000.0)
+	var mm: MultiMesh = m.fields_view._nodes[id].crops.multimesh
+	return [worst, total / 8.0, grown_ms, reap_worst, mm.visible_instance_count, mm.instance_count]
 
 func _field_spot(near: Vector3, w: int, h: int) -> Vector3:
 	var ground := func(p: Vector3) -> String:
@@ -112,9 +171,10 @@ func _process(_d: float) -> bool:
 			m.sites.changed.emit(farm)
 			var now: float = float(clock.day) + clock.hour / 24.0
 			for name in CASES:
-				var at := _field_spot(q, 5, 5)
-				if at == Vector3.INF: break
-				var id: int = m.fields.add(at, 0.0, 5, 5)
+				var k: int = made.size()
+				var pts := _quad_spot(q, k % SHAPES.size(), 0.35 * k)
+				if pts.is_empty(): break
+				var id: int = m.fields.add_quad(pts.map(func(p): return Vector3(p.x, t.ground_height(p.x, p.z), p.z)))
 				var f: Dictionary = m.fields.get_field(id)
 				_setup(name, f, now)
 				made.append([name, id])
@@ -128,10 +188,13 @@ func _process(_d: float) -> bool:
 			_shot("campos_00_todos.png")
 			# El pasto se saca de lo arado y queda en lo trazado
 			var plowed: Dictionary = m.fields.get_field(made[1][1])   # a medio arar: en lo arado no queda pasto; en lo que falta, sí
-			var done_cells := int(round(float(plowed.work) * 25.0))
+			var cells_n := _cells(plowed)
+			var done_cells := int(round(float(plowed.work) * cells_n))
 			var on_plowed := 0
 			var on_meadow := 0
-			for n in 25:
+			var sh: Dictionary = load("res://src/work/farming.gd").shape(plowed)
+			for n in cells_n:
+				if (sh.partial as Dictionary).has(sh.cells[n]): continue   # la que corta el borde: el círculo sale al pasto de afuera
 				var c: Vector3 = m.fields.strip_spot(plowed, n - done_cells)
 				var g: int = m.grass.grass_in(Vector2(c.x, c.z), 1.8)
 				if n < done_cells: on_plowed += g
@@ -164,7 +227,7 @@ func _process(_d: float) -> bool:
 		4:
 			# Lo del revisor: no se construye encima de un campo, y al quitarlo vuelve el pasto
 			var pf: Dictionary = m.fields.get_field(made[1][1])
-			var done_cells := int(round(float(pf.work) * 25.0))
+			var done_cells := int(round(float(pf.work) * _cells(pf)))
 			m.build_tool.tipo = "choza"
 			var why: String = m.build_tool.check(Vector3(pf.pos))
 			_check("no se construye encima de un campo", "campo" in why, why)
@@ -180,34 +243,20 @@ func _process(_d: float) -> bool:
 			var big_at := _field_spot(Vector3(m.fields.get_field(made[0][1]).pos), 10, 10)
 			if big_at != Vector3.INF:
 				var bid: int = m.fields.add(big_at, 0.0, 10, 10)
-				var bf: Dictionary = m.fields.get_field(bid)
-				var worst := 0.0
-				var total := 0.0
-				for step in 8:
-					bf.work = float(step * 4) / 100.0
-					var t1 := Time.get_ticks_usec()
-					m.fields_view.refresh()
-					var ms := float(Time.get_ticks_usec() - t1) / 1000.0
-					worst = maxf(worst, ms)
-					total += ms
-				bf.stage = "creciendo"; bf.crop = "trigo"; bf.work = 0.0; bf.grown = 5.0
-				var t2 := Time.get_ticks_usec()
-				m.fields_view.refresh()
-				var grown_ms := float(Time.get_ticks_usec() - t2) / 1000.0
-				bf.stage = "maduro"; bf.ripe_at = float(root.get_node("/root/Clock").day)
-				m.fields_view.refresh()
-				var reap_worst := 0.0
-				for step in 6:   # cosechar de a franjas: solo el suelo (las matas achican lo que muestran)
-					bf.work = float((step + 1) * 4) / 100.0
-					var t3 := Time.get_ticks_usec()
-					m.fields_view.refresh()
-					reap_worst = maxf(reap_worst, float(Time.get_ticks_usec() - t3) / 1000.0)
-				var shown: int = m.fields_view._nodes[bid].crops.multimesh.visible_instance_count
-				var all_n: int = m.fields_view._nodes[bid].crops.multimesh.instance_count
-				print("REHACER un campo de 10 × 10: arando, peor %.1f ms (promedio %.1f) · al cambiar la mata (2.400) %.1f ms · cosechando una franja, peor %.1f ms (%d de %d en pie)" % [worst, total / 8.0, grown_ms, reap_worst, shown, all_n])
-				_check("arar y cosechar de a franjas cuesta poco", worst < 25.0 and reap_worst < 25.0, "%.1f / %.1f ms" % [worst, reap_worst])
-				_check("lo cosechado deja de verse", shown > 0 and shown < all_n and absf(float(shown) / all_n - 0.76) < 0.05, "%d de %d" % [shown, all_n])
+				var r: Array = _measure(bid)
+				print("REHACER un campo de 10 × 10: arando, peor %.1f ms (promedio %.1f) · al cambiar la mata (2.400) %.1f ms · cosechando una franja, peor %.1f ms (%d de %d en pie)" % r)
+				_check("arar y cosechar de a franjas cuesta poco", float(r[0]) < 25.0 and float(r[3]) < 25.0, "%.1f / %.1f ms" % [r[0], r[3]])
+				_check("lo cosechado deja de verse", int(r[4]) > 0 and int(r[4]) < int(r[5]) and absf(float(r[4]) / int(r[5]) - 0.76) < 0.05, "%d de %d" % [r[4], r[5]])
 				m.fields.remove(bid)
+			# Y uno torcido del mismo tamaño, con sus celdas cortadas por el borde (el revisor)
+			var big_quad := _quad_spot(Vector3(m.fields.get_field(made[0][1]).pos), 3, 0.5, 1.85)
+			if not big_quad.is_empty():
+				var qid: int = m.fields.add_quad(big_quad.map(func(p): return Vector3(p.x, t.ground_height(p.x, p.z), p.z)))
+				var qf: Dictionary = m.fields.get_field(qid)
+				var r2: Array = _measure(qid)
+				print("REHACER un campo torcido de %d celdas (%d cortadas por el borde): arando, peor %.1f ms (promedio %.1f) · al cambiar la mata %.1f ms · cosechando una franja, peor %.1f ms" % ([_cells(qf), (load("res://src/work/farming.gd").shape(qf).partial as Dictionary).size()] + r2.slice(0, 4)))
+				_check("el torcido también cuesta poco", float(r2[0]) < 25.0 and float(r2[3]) < 25.0, "%.1f / %.1f ms" % [r2[0], r2[3]])
+				m.fields.remove(qid)
 			# El invierno: todo bajo la nieve y el trigo de invierno asomando
 			var f: Dictionary = m.fields.get_field(made[3][1])
 			f.grown = 2.4

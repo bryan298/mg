@@ -2,7 +2,8 @@ class_name FieldsView
 extends Node3D
 ## Los campos dibujados (la siembra, parte 3: docs/referencias/fase11/siembra_2_campos.jpg,
 ## siembra_3_cultivos.jpg y siembra_5_clima.jpg). Por campo, tres capas:
-## - el suelo: surcos de verdad (geometría facetada) en las celdas que no son pasto, con el color
+## - el suelo: surcos de verdad (geometría facetada) a lo largo del frente del campo (sus dos primeras
+##   esquinas: FieldShape) en las celdas que no son pasto, con el color
 ##   de lo que pasa en cada una (arada, sembrada, cosechada, tierra vieja, barbecho) y un borde que
 ##   baja al terreno, como el terrón de la referencia;
 ## - las matas: un MultiMesh por campo con la mata de su cultivo y su etapa, a lo largo de los
@@ -186,14 +187,14 @@ static func visual_key(f: Dictionary, dead: bool = false) -> String:
 	var total := Farming.cell_count(f)
 	var k := clampi(int(round(float(f.work) * total)), 0, total)
 	var hist: Array = f.get("history", [])
-	return "%s|%s|%d|%d|%s|%s|%d|%d|%d|%s" % [f.stage, f.crop, k, int(crop_stage(f).x), str(f.get("rest", false)), Farming.planned(f), hist.size(), int(f.w), int(f.h), str(dead)]
+	return "%s|%s|%d|%d|%s|%s|%d|%d|%s" % [f.stage, f.crop, k, int(crop_stage(f).x), str(f.get("rest", false)), Farming.planned(f), hist.size(), total, str(dead)]
 
 ## Lo que hace rehacer las matas (puro): el cultivo y su etapa (o lo que mató el invierno); "" si
 ## no hay matas. Las franjas cosechadas no la cambian (achican lo que se muestra: `visible_crops`).
 static func crop_key(f: Dictionary, dead_crop: String = "") -> String:
-	if dead_crop != "": return "muerto|%s|%d|%d" % [dead_crop, int(f.w), int(f.h)]
+	if dead_crop != "": return "muerto|%s|%d" % [dead_crop, Farming.cell_count(f)]
 	if not String(f.stage) in ["creciendo", "maduro"] or String(f.crop) == "": return ""
-	return "%s_%d|%d|%d" % [String(f.crop), int(crop_stage(f).x), int(f.w), int(f.h)]
+	return "%s_%d|%d" % [String(f.crop), int(crop_stage(f).x), Farming.cell_count(f)]
 
 ## Cuántas matas se muestran (puro): todas, salvo lo cosechado del campo maduro. `count_ge[n]` = las
 ## matas de las celdas n en adelante (van en orden inverso: lo que queda en pie son las primeras).
@@ -209,14 +210,23 @@ static func crop_uniforms(f: Dictionary, now: float, dead: bool = false) -> Dict
 	var st := crop_stage(f)
 	return {"grow": st.y, "health": float(f.get("health", 1.0)), "lodge": 1.0 - Farming.grace(f, now), "dead": 0.0}
 
-## La celda del campo (i, j) donde cae `p` (puro), o Vector2i(-1, -1) si cae afuera.
-static func cell_at(f: Dictionary, p: Vector3) -> Vector2i:
-	var local := Basis(Vector3.UP, float(f.yaw)).inverse() * (p - Vector3(f.pos))
+## La celda del campo donde cae `p` (puro): su lugar en el orden del trabajo (la que la dibuja, si
+## cae en una punta del borde), o -1 si cae afuera de la figura.
+static func cell_at(f: Dictionary, p: Vector3) -> int:
+	var sh := Farming.shape(f)
+	var l := Basis(sh.basis).inverse() * (p - Vector3(sh.origin))
+	var at := Vector2(l.x, l.z)
+	if not FieldShape.contains(sh.poly, at): return -1
 	var cm := PeopleBalance.CELL_M
-	var i := int(floor(local.x / cm + int(f.w) * 0.5))
-	var j := int(floor(local.z / cm + int(f.h) * 0.5))
-	if i < 0 or j < 0 or i >= int(f.w) or j >= int(f.h): return Vector2i(-1, -1)
-	return Vector2i(i, j)
+	return int((sh.owner as Dictionary).get(Vector2i(int(floor(at.x / cm)), int(floor(at.y / cm))), -1))
+
+## Las celdas que toca la figura agrupadas por la que las dibuja (puro): dueña → [celda, …].
+static func by_owner(f: Dictionary) -> Dictionary:
+	var out := {}
+	for e in Farming.shape(f).draw:
+		if not out.has(int(e[1])): out[int(e[1])] = []
+		out[int(e[1])].append(e[0])
+	return out
 
 # ── El dibujo ───────────────────────────────────────────────────────────────
 
@@ -251,11 +261,13 @@ func _rebuild_crops(f: Dictionary, e: Dictionary, dead_crop: String) -> void:
 	elif String(f.stage) in ["creciendo", "maduro"] and String(f.crop) != "": name = "%s_%d" % [String(f.crop), int(crop_stage(f).x)]
 	var m := mesh(name) if name != "" else null
 	if m == null: return
-	var w := int(f.w)
 	var total := Farming.cell_count(f)
 	var cm := PeopleBalance.CELL_M
-	var b := Basis(Vector3.UP, float(f.yaw))
-	var pos := Vector3(f.pos)
+	var sh := Farming.shape(f)
+	var b := Basis(sh.basis)
+	var origin := Vector3(sh.origin)
+	var poly: PackedVector2Array = sh.poly
+	var owners := by_owner(f)
 	var ridge := RIDGE_H * float(GROUND["cultivo"][2])
 	var rng := RandomNumberGenerator.new()
 	var placed := {}
@@ -263,17 +275,17 @@ func _rebuild_crops(f: Dictionary, e: Dictionary, dead_crop: String) -> void:
 	count_ge.resize(total + 1)
 	count_ge[total] = 0
 	for n in range(total - 1, -1, -1):
-		var i := n % w
-		var j := n / w
-		var x0 := (i - w * 0.5) * cm
-		var z0 := (j - int(f.h) * 0.5) * cm
-		rng.seed = hash(Vector3i(int(f.id), i, j)) + 7
-		for r in RIDGES:
-			var zz := z0 + rng.randf_range(0.05, 0.3)
-			while zz < z0 + cm - 0.1:
-				var lp := Vector3(x0 + (r + 0.5) * cm / RIDGES + rng.randf_range(-0.08, 0.08), 0.0, zz)
-				_put(placed, name, pos + b * lp, ridge, rng, b)
-				zz += PLANT_STEP * rng.randf_range(0.85, 1.15)
+		for cell in owners.get(n, []):   # la celda y las puntas del borde que dibuja
+			var x0: float = cell.x * cm
+			var z0: float = cell.y * cm
+			var whole: bool = not (sh.partial as Dictionary).has(cell)
+			rng.seed = hash(Vector3i(int(f.id), cell.x, cell.y)) + 7
+			for r in RIDGES:   # a lo largo de cada lomo (paralelo al frente)
+				var xx := x0 + rng.randf_range(0.05, 0.3)
+				while xx < x0 + cm - 0.1:
+					var lp := Vector2(xx, z0 + (r + 0.5) * cm / RIDGES + rng.randf_range(-0.08, 0.08))
+					if whole or FieldShape.contains(poly, lp): _put(placed, name, origin + b * Vector3(lp.x, 0.0, lp.y), ridge, rng, b)
+					xx += PLANT_STEP * rng.randf_range(0.85, 1.15)
 		count_ge[n] = (placed.get(name, []) as Array).size()
 	var xfs: Array = placed.get(name, [])
 	var mm := MultiMesh.new()
@@ -294,91 +306,125 @@ func _rebuild_crops(f: Dictionary, e: Dictionary, dead_crop: String) -> void:
 	e.crops = mmi
 	e.count_ge = count_ge
 
-## El suelo de las celdas que no son pasto y lo que queda encima (no las matas del cultivo).
+## El suelo de las celdas que no son pasto y lo que queda encima (no las matas del cultivo). Cada
+## celda que toca la figura se dibuja con el estado de su dueña, recortada al borde: así el borde se
+## ve liso y no en escalones (los campos de cuatro puntos).
 func _build_ground(f: Dictionary, states: Array, root: Node3D) -> void:
-	var w := int(f.w)
-	var h := int(f.h)
 	var cm := PeopleBalance.CELL_M
-	var b := Basis(Vector3.UP, float(f.yaw))
-	var pos := Vector3(f.pos)
+	var sh := Farming.shape(f)
+	var b := Basis(sh.basis)
+	var origin := Vector3(sh.origin)
+	var poly: PackedVector2Array = sh.poly
 	var rng := RandomNumberGenerator.new()
 	var ga := GroundArrays.new()
 	var any_ground := false
 	var placed := {}   # malla → [Transform3D]
 	var step_cells := 2 * RIDGES   # medio surco de ancho: lomo y fondo
-	var hs := _heights_of(f)   # las alturas del terreno en la grilla del campo, una vez por campo
-	var gw := w * step_cells + 1
-	for j in h:
-		for i in w:
-			var state := String(states[j * w + i])
-			if state == "pasto": continue
-			any_ground = true
-			var g: Array = GROUND[state]
-			var top_c: Color = g[0]
-			var low_c: Color = g[1]
-			var ridge := RIDGE_H * float(g[2])
-			var x0 := (i - w * 0.5) * cm
-			var z0 := (j - h * 0.5) * cm
-			# La grilla de la celda: x cada medio metro (fondo, lomo, fondo…), z cada metro
-			var grid := []
-			for xi in step_cells + 1:
-				var col := []
-				for zi in RIDGES + 1:
-					var lp := Vector3(x0 + xi * cm / step_cells, 0.0, z0 + zi * cm / RIDGES)
-					var wp := pos + b * lp
-					col.append(Vector3(wp.x, hs[(j * RIDGES + zi) * gw + i * step_cells + xi] + LIFT + (ridge if xi % 2 == 1 else 0.0), wp.z))
-				grid.append(col)
-			for xi in step_cells:
-				for zi in RIDGES:
+	var hg := _heights_of(f)   # las alturas del terreno en la grilla del campo, una vez por campo
+	var state_of := {}   # celda → estado (el de su dueña)
+	for e in sh.draw: state_of[e[0]] = String(states[int(e[1])])
+	for e in sh.draw:
+		var cell: Vector2i = e[0]
+		var state := String(state_of[cell])
+		if state == "pasto": continue
+		any_ground = true
+		var g: Array = GROUND[state]
+		var top_c: Color = g[0]
+		var low_c: Color = g[1]
+		var ridge := RIDGE_H * float(g[2])
+		var x0 := cell.x * cm
+		var z0 := cell.y * cm
+		var whole: bool = not (sh.partial as Dictionary).has(cell)   # ¿la celda entera adentro? (casi todas: van sin recortar)
+		# La grilla de la celda: los surcos corren a lo largo del frente (la x local): z cada medio metro
+		# (fondo, lomo, fondo…), x cada metro
+		var grid := []
+		var hs: PackedFloat32Array = hg.h
+		var gw: int = (hg.box as Rect2i).size.x * RIDGES + 1
+		var base: int = (cell.y - (hg.box as Rect2i).position.y) * step_cells * gw + (cell.x - (hg.box as Rect2i).position.x) * RIDGES
+		var c0 := origin + b * Vector3(x0, 0.0, z0)
+		var dx := b * Vector3(cm / RIDGES, 0.0, 0.0)
+		var dz := b * Vector3(0.0, 0.0, cm / step_cells)
+		for xi in RIDGES + 1:
+			var col := []
+			for zi in step_cells + 1:
+				var wp := c0 + dx * xi + dz * zi
+				col.append(Vector3(wp.x, hs[base + zi * gw + xi] + LIFT + (ridge if zi % 2 == 1 else 0.0), wp.z))
+			grid.append(col)
+		for xi in RIDGES:
+			for zi in step_cells:
+				var ca := top_c if zi % 2 == 1 else low_c
+				var cb := top_c if (zi + 1) % 2 == 1 else low_c
+				if whole:
+					ga.quad(grid[xi][zi], grid[xi + 1][zi], grid[xi + 1][zi + 1], grid[xi][zi + 1], ca, ca, cb, cb)
+					continue
+				var lx0 := x0 + xi * cm / RIDGES
+				var lx1 := x0 + (xi + 1) * cm / RIDGES
+				var lz0 := z0 + zi * cm / step_cells
+				var lz1 := z0 + (zi + 1) * cm / step_cells
+				var sq := PackedVector2Array([Vector2(lx0, lz0), Vector2(lx1, lz0), Vector2(lx1, lz1), Vector2(lx0, lz1)])
+				var inside := 0
+				for v in sq:
+					if FieldShape.contains(poly, v): inside += 1
+				if inside == 4:   # el cuadrito entero adentro: sin recortar (el revisor: recortarlos todos costaba)
+					ga.quad(grid[xi][zi], grid[xi + 1][zi], grid[xi + 1][zi + 1], grid[xi][zi + 1], ca, ca, cb, cb)
+					continue
+				var piece := FieldShape.clip(sq, poly)
+				if piece.size() < 3: continue
+				var verts: Array = []
+				var cols: Array = []
+				for v in piece:   # cada punto del recorte, en el plano del cuadrito (alto y color, interpolados)
+					var u := clampf((v.x - lx0) / (lx1 - lx0), 0.0, 1.0)
+					var t := clampf((v.y - lz0) / (lz1 - lz0), 0.0, 1.0)
 					var a: Vector3 = grid[xi][zi]
 					var bb: Vector3 = grid[xi + 1][zi]
 					var c: Vector3 = grid[xi + 1][zi + 1]
 					var d: Vector3 = grid[xi][zi + 1]
-					var ca := top_c if xi % 2 == 1 else low_c
-					var cb := top_c if (xi + 1) % 2 == 1 else low_c
-					ga.quad(a, bb, c, d, ca, cb, cb, ca)
-			# El borde del terrón donde la celda da al pasto o termina el campo
-			for side in 4:
-				var ni: int = i + [0, 1, 0, -1][side]
-				var nj: int = j + [-1, 0, 1, 0][side]
-				var open: bool = ni < 0 or nj < 0 or ni >= w or nj >= h or String(states[nj * w + ni]) == "pasto"
-				if not open: continue
-				var edge: Array = []
-				match side:
-					0: for xi in step_cells + 1: edge.append(grid[xi][0])
-					1: for zi in RIDGES + 1: edge.append(grid[step_cells][zi])
-					2: for xi in step_cells + 1: edge.append(grid[step_cells - xi][RIDGES])
-					3: for zi in RIDGES + 1: edge.append(grid[0][RIDGES - zi])
-				for n in edge.size() - 1:
-					var p0: Vector3 = edge[n]
-					var p1: Vector3 = edge[n + 1]
-					var q0 := Vector3(p0.x, p0.y - LIFT - RIDGE_H - SKIRT, p0.z)   # abajo del terreno aunque el punto sea un lomo
-					var q1 := Vector3(p1.x, p1.y - LIFT - RIDGE_H - SKIRT, p1.z)
-					ga.quad(p0, p1, q1, q0, EDGE, EDGE, EDGE, EDGE)
-			# Lo que crece o queda encima, a lo largo de los lomos
-			rng.seed = hash(Vector3i(int(f.id), i, j))
-			var plants := ""
-			var step := PLANT_STEP
-			match state:
-				"cosechado":
-					plants = "rastrojo"
-					step = 0.9
-				"rastrojo":
-					plants = "rastrojo"
-					step = 1.3
-			if plants != "":
-				for r in RIDGES:
-					var zz := z0 + rng.randf_range(0.05, 0.3)
-					while zz < z0 + cm - 0.1:
-						var lp := Vector3(x0 + (r + 0.5) * cm / RIDGES + rng.randf_range(-0.08, 0.08), 0.0, zz)
-						_put(placed, plants, pos + b * lp, ridge, rng, b)
-						zz += step * rng.randf_range(0.85, 1.15)
-			if state == "cosechado" and String(f.crop) == "trigo":   # las parvas que esperan que las lleven
-				_put(placed, "parva", pos + b * Vector3(x0 + cm * rng.randf_range(0.3, 0.7), 0.0, z0 + cm * rng.randf_range(0.3, 0.7)), ridge * 0.5, rng, b)
-			if state == "barbecho":   # el trébol con flores, salpicado
-				for n in 12:
-					var lp := Vector3(x0 + rng.randf_range(0.2, cm - 0.2), 0.0, z0 + rng.randf_range(0.2, cm - 0.2))
-					_put(placed, "flor_%d" % (n % 2), pos + b * lp, ridge * 0.5, rng, b, 1.5)
+					var y := lerpf(lerpf(a.y, bb.y, u), lerpf(d.y, c.y, u), t)
+					var wp := origin + b * Vector3(v.x, 0.0, v.y)
+					verts.append(Vector3(wp.x, y, wp.z))
+					cols.append(ca.lerp(cb, t))
+				for k in range(1, verts.size() - 1):
+					ga.tri(verts[0], verts[k], verts[k + 1], cols[0], cols[k], cols[k + 1])
+		# El borde del terrón donde la celda da al pasto o termina el campo (también el lado recortado)
+		var outline: PackedVector2Array = FieldShape.cell_poly(cell) if whole else sh.partial[cell]
+		for k in outline.size():
+			var p0: Vector2 = outline[k]
+			var p1: Vector2 = outline[(k + 1) % outline.size()]
+			if not _open_side(p0, p1, cell, state_of): continue
+			var segs := maxi(1, int(ceil(p0.distance_to(p1) / (cm / step_cells))))
+			for n in segs:
+				var a2 := p0.lerp(p1, float(n) / segs)
+				var b2 := p0.lerp(p1, float(n + 1) / segs)
+				var pa := _surface(hg, cell, a2, ridge, origin, b)
+				var pb := _surface(hg, cell, b2, ridge, origin, b)
+				var qa := Vector3(pa.x, pa.y - LIFT - RIDGE_H - SKIRT, pa.z)   # abajo del terreno aunque el punto sea un lomo
+				var qb := Vector3(pb.x, pb.y - LIFT - RIDGE_H - SKIRT, pb.z)
+				ga.quad(pa, pb, qb, qa, EDGE, EDGE, EDGE, EDGE)
+		# Lo que crece o queda encima, a lo largo de los lomos
+		rng.seed = hash(Vector3i(int(f.id), cell.x, cell.y))
+		var plants := ""
+		var step := PLANT_STEP
+		match state:
+			"cosechado":
+				plants = "rastrojo"
+				step = 0.9
+			"rastrojo":
+				plants = "rastrojo"
+				step = 1.3
+		if plants != "":
+			for r in RIDGES:
+				var xx := x0 + rng.randf_range(0.05, 0.3)
+				while xx < x0 + cm - 0.1:
+					var lp := Vector2(xx, z0 + (r + 0.5) * cm / RIDGES + rng.randf_range(-0.08, 0.08))
+					if whole or FieldShape.contains(poly, lp): _put(placed, plants, origin + b * Vector3(lp.x, 0.0, lp.y), ridge, rng, b)
+					xx += step * rng.randf_range(0.85, 1.15)
+		if state == "cosechado" and String(f.crop) == "trigo":   # las parvas que esperan que las lleven
+			var lp := Vector2(x0 + cm * rng.randf_range(0.3, 0.7), z0 + cm * rng.randf_range(0.3, 0.7))
+			if FieldShape.contains(poly, lp): _put(placed, "parva", origin + b * Vector3(lp.x, 0.0, lp.y), ridge * 0.5, rng, b)
+		if state == "barbecho":   # el trébol con flores, salpicado
+			for n in 12:
+				var lp := Vector2(x0 + rng.randf_range(0.2, cm - 0.2), z0 + rng.randf_range(0.2, cm - 0.2))
+				if FieldShape.contains(poly, lp): _put(placed, "flor_%d" % (n % 2), origin + b * Vector3(lp.x, 0.0, lp.y), ridge * 0.5, rng, b, 1.5)
 	if any_ground:
 		var gm := MeshInstance3D.new()
 		gm.name = "Suelo"
@@ -410,6 +456,44 @@ func _build_ground(f: Dictionary, states: Array, root: Node3D) -> void:
 	if String(f.stage) == "vacio" and (f.get("history", []) as Array).is_empty() and not f.get("rest", false):
 		_stakes(f, root)
 
+## ¿Ese lado del recorte de una celda da al pasto o al borde del campo? (puro) Un lado sobre el borde
+## de la celda mira a la vecina: abierto si la vecina no se dibuja o es pasto; uno que no está sobre
+## el borde de la celda es el borde del campo.
+static func _open_side(p0: Vector2, p1: Vector2, cell: Vector2i, state_of: Dictionary) -> bool:
+	var cm := PeopleBalance.CELL_M
+	var x0 := cell.x * cm
+	var z0 := cell.y * cm
+	var e := 0.001
+	var n := Vector2i(-99999, -99999)
+	if absf(p0.y - z0) < e and absf(p1.y - z0) < e: n = Vector2i(cell.x, cell.y - 1)
+	elif absf(p0.x - (x0 + cm)) < e and absf(p1.x - (x0 + cm)) < e: n = Vector2i(cell.x + 1, cell.y)
+	elif absf(p0.y - (z0 + cm)) < e and absf(p1.y - (z0 + cm)) < e: n = Vector2i(cell.x, cell.y + 1)
+	elif absf(p0.x - x0) < e and absf(p1.x - x0) < e: n = Vector2i(cell.x - 1, cell.y)
+	else: return true
+	return not state_of.has(n) or String(state_of[n]) == "pasto"
+
+## La altura del terreno en un punto de la grilla de una celda (x cada metro, z cada medio surco).
+func _grid_h(hg: Dictionary, cell: Vector2i, xi: int, zi: int) -> float:
+	var box: Rect2i = hg.box
+	var gw: int = box.size.x * RIDGES + 1
+	return float((hg.h as PackedFloat32Array)[((cell.y - box.position.y) * 2 * RIDGES + zi) * gw + (cell.x - box.position.x) * RIDGES + xi])
+
+## Un punto del suelo del campo (el plano local `p`, dentro de `cell`): con el alto del terreno y el
+## lomo del surco, interpolados en la grilla.
+func _surface(hg: Dictionary, cell: Vector2i, p: Vector2, ridge: float, origin: Vector3, b: Basis) -> Vector3:
+	var cm := PeopleBalance.CELL_M
+	var step_cells := 2 * RIDGES
+	var gx := clampf((p.x - cell.x * cm) / (cm / RIDGES), 0.0, float(RIDGES))
+	var gz := clampf((p.y - cell.y * cm) / (cm / step_cells), 0.0, float(step_cells))
+	var xi := mini(int(floor(gx)), RIDGES - 1)
+	var zi := mini(int(floor(gz)), step_cells - 1)
+	var u := gx - xi
+	var t := gz - zi
+	var h := lerpf(lerpf(_grid_h(hg, cell, xi, zi), _grid_h(hg, cell, xi + 1, zi), u), lerpf(_grid_h(hg, cell, xi, zi + 1), _grid_h(hg, cell, xi + 1, zi + 1), u), t)
+	var lomo := lerpf(ridge if zi % 2 == 1 else 0.0, ridge if (zi + 1) % 2 == 1 else 0.0, t)
+	var wp := origin + b * Vector3(p.x, 0.0, p.y)
+	return Vector3(wp.x, h + LIFT + lomo, wp.z)
+
 func _put(placed: Dictionary, name: String, wp: Vector3, ridge: float, rng: RandomNumberGenerator, _b: Basis, k: float = 1.0) -> void:
 	var y := _height(wp.x, wp.z) + LIFT + ridge
 	var s := rng.randf_range(0.85, 1.15) * k
@@ -417,24 +501,28 @@ func _put(placed: Dictionary, name: String, wp: Vector3, ridge: float, rng: Rand
 	if not placed.has(name): placed[name] = []
 	placed[name].append([xf, rng.randf()])
 
-## Las alturas del terreno en la grilla del campo (x cada medio metro, z cada metro), calculadas una
-## vez por campo: el suelo se rehace con cada franja y el terreno no cambia (el revisor: 33 ms por franja).
-func _heights_of(f: Dictionary) -> PackedFloat32Array:
-	var key := "%d|%s|%.3f|%d|%d" % [int(f.id), str(Vector3(f.pos)), float(f.yaw), int(f.w), int(f.h)]
+## Las alturas del terreno en la grilla del campo (x cada metro, z cada medio metro) sobre las celdas
+## que toca la figura, calculadas una vez por campo: el suelo se rehace con cada franja y el terreno no
+## cambia (el revisor: 33 ms por franja). {box, h}
+func _heights_of(f: Dictionary) -> Dictionary:
+	var key := "%d|%s" % [int(f.id), str(f.pts)]
 	if _hcache.has(key): return _hcache[key]
-	var w := int(f.w) * 2 * RIDGES
-	var h := int(f.h) * RIDGES
+	var sh := Farming.shape(f)
+	var box: Rect2i = sh.box
+	var w := box.size.x * RIDGES
+	var h := box.size.y * 2 * RIDGES
 	var cm := PeopleBalance.CELL_M
-	var b := Basis(Vector3.UP, float(f.yaw))
-	var pos := Vector3(f.pos)
+	var b := Basis(sh.basis)
+	var origin := Vector3(sh.origin)
 	var out := PackedFloat32Array()
 	out.resize((w + 1) * (h + 1))
 	for zi in h + 1:
 		for xi in w + 1:
-			var wp := pos + b * Vector3(-int(f.w) * cm * 0.5 + xi * cm / (2 * RIDGES), 0.0, -int(f.h) * cm * 0.5 + zi * cm / RIDGES)
+			var wp := origin + b * Vector3(box.position.x * cm + xi * cm / RIDGES, 0.0, box.position.y * cm + zi * cm / (2 * RIDGES))
 			out[zi * (w + 1) + xi] = _height(wp.x, wp.z)
-	_hcache[key] = out
-	return out
+	var hg := {"box": box, "h": out}
+	_hcache[key] = hg
+	return hg
 
 ## Los arreglos del suelo, armados de a cuadrado con su normal por cara (facetado), sin SurfaceTool.
 class GroundArrays:
@@ -443,10 +531,10 @@ class GroundArrays:
 	var n := PackedVector3Array()
 
 	func quad(a: Vector3, b: Vector3, cc: Vector3, d: Vector3, ca: Color, cb: Color, ccc: Color, cd: Color) -> void:
-		_tri(a, b, cc, ca, cb, ccc)
-		_tri(a, cc, d, ca, ccc, cd)
+		tri(a, b, cc, ca, cb, ccc)
+		tri(a, cc, d, ca, ccc, cd)
 
-	func _tri(a: Vector3, b: Vector3, cc: Vector3, ca: Color, cb: Color, ccc: Color) -> void:
+	func tri(a: Vector3, b: Vector3, cc: Vector3, ca: Color, cb: Color, ccc: Color) -> void:
 		var nn := (b - a).cross(cc - a)
 		if nn.length_squared() < 1e-12: return
 		nn = nn.normalized()
@@ -466,7 +554,7 @@ class GroundArrays:
 		return m
 
 func _stakes(f: Dictionary, root: Node3D) -> void:
-	var cs := Fields.corners(Vector3(f.pos), float(f.yaw), int(f.w), int(f.h))
+	var cs := Fields.outline(f)
 	var stake := BoxMesh.new()
 	stake.size = Vector3(0.1, 0.75, 0.1)
 	for c in cs:
@@ -509,13 +597,12 @@ func _clear_grass(f: Dictionary, states: Array) -> void:
 	if todo.is_empty(): return
 	if not _grass.has(id):
 		var by_cell := {}
-		var cm := PeopleBalance.CELL_M
 		var pos := Vector3(f.pos)
-		var w := int(f.w)
-		for e in grass.instances_in(Vector2(pos.x, pos.z), Vector2(int(f.w), int(f.h)).length() * cm * 0.5 + 1.0):
-			var c := cell_at(f, (e[2] as Transform3D).origin)
-			if c.x < 0: continue
-			var n := c.y * w + c.x
+		var reach := 0.0
+		for q in Fields.outline(f): reach = maxf(reach, Vector2(q.x - pos.x, q.z - pos.z).length())
+		for e in grass.instances_in(Vector2(pos.x, pos.z), reach + 1.0):
+			var n := cell_at(f, (e[2] as Transform3D).origin)
+			if n < 0: continue
 			if not by_cell.has(n): by_cell[n] = []
 			by_cell[n].append(e)
 		_grass[id] = by_cell

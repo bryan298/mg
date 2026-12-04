@@ -142,7 +142,10 @@ func test_las_sondas_y_las_pruebas_guardan_aparte() -> void:
 	assert_eq(SaveStore.dir_for(PackedStringArray(["--path", ".", "-s", "tools/sondas/x.gd"])), SaveStore.PROBE_DIR)
 	assert_eq(SaveStore.dir_for(PackedStringArray(["--script", "y.gd"])), SaveStore.PROBE_DIR)
 	assert_eq(SaveStore.dir_for(PackedStringArray(["--path", "."])), SaveStore.GAME_DIR, "el juego, en la suya")
-	assert_eq(SaveStore.base_dir(), SaveStore.PROBE_DIR, "estas pruebas corren con -s")
+	assert_true(SaveStore.base_dir().begins_with(SaveStore.PROBE_DIR), "estas pruebas corren con -s")
+	assert_eq(SaveStore.dir_for(PackedStringArray(["-s", "x.gd"]), "cosecha"), SaveStore.PROBE_DIR + "_cosecha", "otra sesión, su carpeta (SALMAR_SONDAS)")
+	assert_eq(SaveStore.dir_for(PackedStringArray(["-s", "x.gd"]), "../afuera"), SaveStore.PROBE_DIR, "un nombre raro no saca la carpeta de su lugar")
+	assert_eq(SaveStore.dir_for(PackedStringArray(["--path", "."]), "cosecha"), SaveStore.GAME_DIR, "el juego no cambia de carpeta")
 	assert_ne(SaveStore.GAME_DIR, "user://saves", "ni las partidas del juego viejo")
 
 # ── Las secciones de cada sistema ────────────────────────────────────────────

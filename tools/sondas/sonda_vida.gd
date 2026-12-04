@@ -94,10 +94,10 @@ func _process(_d: float) -> bool:
 			_check("el bucle lo soltó", not m.people_sim._lods.has(vid) and not m.people_sim._walks.has(vid))
 			_check("el dibujo lo soltó", not m.people_view._state.has(vid) and not m.people_view._near.has(vid))
 			var r = m.partidas.save_to("prueba_vida")
-			var txt := FileAccess.get_file_as_string("user://salmar/sondas/prueba_vida.json")
+			var txt := FileAccess.get_file_as_string(String(load("res://src/core/save_store.gd").base_dir()).path_join("prueba_vida.json"))
 			_check("se guarda sin él", r.ok and not ('"id": %d,' % vid) in txt)
 			_check("la vida de los heridos se guarda", '"salud"' in txt)
-			DirAccess.remove_absolute("user://salmar/sondas/prueba_vida.json")
+			DirAccess.remove_absolute(String(load("res://src/core/save_store.gd").base_dir()).path_join("prueba_vida.json"))
 			print("VIDA: %s" % ("todo bien" if fails == 0 else "%d fallas" % fails))
 			quit()
 	return false

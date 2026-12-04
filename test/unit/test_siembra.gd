@@ -8,8 +8,7 @@ func _field(w := 4, h := 4) -> Dictionary:
 
 func test_un_campo_nuevo() -> void:
 	var f := _field(2, 30)
-	assert_eq(int(f.w), PeopleBalance.FIELD_MIN, "ni más chico que el mínimo")
-	assert_eq(int(f.h), PeopleBalance.FIELD_MAX, "ni más grande que el máximo (la trampa de Manor Lords)")
+	assert_eq(Farming.cell_count(f), PeopleBalance.FIELD_MIN * PeopleBalance.FIELD_MAX, "ni más chico que el mínimo ni más grande que el máximo (la trampa de Manor Lords)")
 	assert_eq(f.plan, PeopleBalance.FIELD_ROTATION, "trae la rotación buena de entrada")
 	assert_eq(Farming.planned(f), "nabo")
 	assert_eq(String(f.stage), "vacio")

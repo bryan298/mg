@@ -162,15 +162,11 @@ func check(pos: Vector3) -> String:
 			if Vector2(c.x - pos.x, c.z - pos.z).length() < r + float(harvest.nodes[i].r): return "hay árboles o rocas: cosechalos primero"
 	return ""
 
-## ¿Una obra de radio `r` en `pos` pisa algún campo? (puro; el revisor: se construía encima) El
-## rectángulo de cada campo contra el círculo de la obra, como Fields.check con lo que estorba.
+## ¿Una obra de radio `r` en `pos` pisa algún campo? (puro; el revisor: se construía encima) La
+## figura de cada campo contra el círculo de la obra, como Fields.check_quad con lo que estorba.
 static func on_field(list: Array, pos: Vector3, r: float) -> bool:
-	var cm := PeopleBalance.CELL_M
 	for f in list:
-		var local: Vector3 = Basis(Vector3.UP, float(f.yaw)).inverse() * (pos - Vector3(f.pos))
-		var dx := maxf(absf(local.x) - int(f.w) * cm * 0.5, 0.0)
-		var dz := maxf(absf(local.z) - int(f.h) * cm * 0.5, 0.0)
-		if Vector2(dx, dz).length() < r + 0.5: return true
+		if FieldShape.distance_to(Fields.outline(f), pos) < r + 0.5: return true
 	return false
 
 ## La salina (11d) se gira sola: la compuerta (atrás, −Z local) hacia el mar más cerca, como en
