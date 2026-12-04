@@ -48,6 +48,8 @@ var weather_state = null           ## el clima de verdad (WeatherState), para el
 var air_c: float = 15.0            ## la temperatura del aire ahora (Climate.air), para la barra de arriba
 var _weather := {}
 var frame: int = 0
+const LIMIT_EVERY: float = 0.25    ## cada cuánto se revisan las metas por edificio (el margen tapa la demora)
+var _limit_t := 0.0
 var stats := {"decisions": 0, "paths": 0, "path_us": 0, "unreachable": 0, "wet": 0, "samples": 0, "step_us": 0, "steps": 0, "interrupts": 0, "stale": 0, "hurt": 0, "deaths": 0, "meals": 0, "drinks": 0, "sleeps": 0, "urgent": 0, "harvested": 0, "delivered": 0, "hauled": 0, "built": 0}
 var unreachable_log: Array = []    ## los últimos que no llegaron: {id, adonde, quedo} (para avisar)
 var _walks := {}                   ## id → {key, walk}: el camino del paso "ir" de ahora
@@ -99,6 +101,14 @@ func step(delta: float) -> void:
 		sites.occupied = lived
 		sites.homeless = homeless
 		sites.burn(delta / GameClock.seconds_per_hour(Clock.hour), air_c)
+		_limit_t += delta
+		if _limit_t >= LIMIT_EVERY:   # las metas por edificio (10·1): paran al llegar al tope, vuelven bajo el mínimo
+			_limit_t = 0.0
+			var hands := {}
+			for p in people.all():
+				if p.carry != "": hands[p.carry] = int(hands.get(p.carry, 0)) + p.carry_n
+			for c in sites.check_limits(stocks, hands):
+				if not c[1]: _back_to_work(int(c[0]))
 	if sites:   # las salinas (11d): el sol seca los estanques; la lluvia disuelve la sal
 		var day_now := not GameClock.is_night_hour(Clock.hour)
 		var w: Dictionary = _weather
@@ -676,6 +686,12 @@ func _rethink_idle(changes: Array) -> void:
 	for c in changes:
 		var p := people.get_person(c[0])
 		if p and not p.hidden() and not p.plan.is_empty() and p.plan.all(func(st): return st.get("k") in ["ir", "esperar"]): interrupt(p)
+
+## Un edificio que vuelve a trabajar por su meta (10·1): los suyos que esperaban en su puesto dejan
+## la espera ya (si no, la cumplían entera: 20 a 40 s; el revisor).
+func _back_to_work(site_id: int) -> void:
+	for p in people.all():
+		if int(p.job) == site_id and not p.hidden() and not p.plan.is_empty() and p.plan.all(func(st): return st.get("k") in ["ir", "esperar"]): interrupt(p)
 
 func interrupt(p: Person) -> void:
 	_drop(p)

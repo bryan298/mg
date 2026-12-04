@@ -62,6 +62,12 @@ var _move_btn: Button = null
 var _goal_row: HBoxContainer = null   ## la meta de la leñera (paso 11): − la meta +, y volver a la sugerida
 var _goal_n: Label = null
 var _goal_auto: Button = null
+var _limit_box: VBoxContainer = null   ## la meta de un edificio que produce (10·1): parar en, volver bajo, la barra, automático
+var _limit_top: Label = null
+var _limit_low: Label = null
+var _limit_bar: LimitBar = null
+var _limit_on: CheckButton = null
+var _limit_btns := {}   ## "tope-"/"tope+"/"min-"/"min+" → su botón (se apagan en el límite)
 var _slots_key := ""
 var _home: VBoxContainer = null      ## la casa (11a): quiénes viven, la leña, cuánto alcanza y el calor
 var _pantry_n: Label = null        ## la despensa (10a): "7 / 12" …
@@ -447,6 +453,7 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		_goal_n.text = str(goal)
 		_goal_auto.visible = fixed
 		_zone_text.text += "\n" + firewood_goal_text(sites.firewood_total(stocks), goal, homes, fixed)
+	_refresh_limits(s)
 	var parts: PackedStringArray = []
 	var rotting := 0.0
 	if stocks:
@@ -813,6 +820,7 @@ func _build_work(box: VBoxContainer) -> void:
 	UIStyle.style_button(_goal_auto)
 	_goal_auto.pressed.connect(func(): sites.set_firewood_goal(selected, -1))
 	_goal_row.add_child(_goal_auto)
+	_build_limits()
 	var zrow := HBoxContainer.new()   # "zona de trabajo" (la de la referencia): moverla
 	zrow.alignment = BoxContainer.ALIGNMENT_CENTER
 	_work.add_child(zrow)
@@ -825,6 +833,148 @@ func _build_work(box: VBoxContainer) -> void:
 	UIStyle.style_button(_move_btn)
 	_move_btn.toggled.connect(func(on: bool): set_moving(on))
 	zrow.add_child(_move_btn)
+
+# ── La meta de un edificio que produce (10·1; panel 1 de docs/referencias/fase10/logistica_4_interfaz.jpg) ──
+
+func _build_limits() -> void:
+	_limit_box = VBoxContainer.new()
+	_limit_box.name = "MetaEdificio"
+	_limit_box.add_theme_constant_override("separation", 4)
+	_limit_box.visible = false
+	_work.add_child(_limit_box)
+	_limit_top = _limit_row("PARAR EN", "limit_stop", "tope", "Cuánto guardar antes de parar", func(d: int):
+		var lim := Limits.of(sites.get_site(selected))
+		sites.set_limit(selected, bool(lim.on), int(lim.tope) + d, int(lim.minimo)))
+	_limit_low = _limit_row("VOLVER BAJO", "limit_resume", "min", "Cuando lo guardado baja de esto, vuelven a trabajar", func(d: int):
+		var lim := Limits.of(sites.get_site(selected))
+		sites.set_limit(selected, bool(lim.on), int(lim.tope), int(lim.minimo) + d))
+	_limit_bar = LimitBar.new()
+	_limit_bar.name = "MetaBarra"
+	_limit_bar.custom_minimum_size = Vector2(0, 34)
+	_limit_box.add_child(_limit_bar)
+	# Prendida o no, como la fila "AUTOMÁTICO" de los puestos (el nombre distinto: son cosas distintas)
+	var arow := HBoxContainer.new()
+	_limit_box.add_child(arow)
+	_limit_box.move_child(arow, 0)
+	arow.add_child(_label("PARAR Y VOLVER SOLO", 13, UIStyle.INK))
+	var asp := Control.new()
+	asp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	arow.add_child(asp)
+	_limit_on = CheckButton.new()
+	_limit_on.name = "MetaAutomatica"
+	_limit_on.focus_mode = Control.FOCUS_NONE
+	_limit_on.tooltip_text = "Prendida: para al llegar a lo de \"Parar en\" y vuelve cuando baja de lo de \"Volver bajo\". Apagada: trabaja siempre."
+	UIStyle.style_check_paper(_limit_on)
+	_limit_on.toggled.connect(func(on: bool):
+		var lim := Limits.of(sites.get_site(selected))
+		sites.set_limit(selected, on, int(lim.tope), int(lim.minimo)))
+	arow.add_child(_limit_on)
+
+## Una fila "[ícono] QUÉ  −  N  +" de la meta (los íconos del panel 6 de la referencia: el aro tachado
+## y las flechas); `change(±STEP)` la cambia; `key` nombra sus botones en `_limit_btns`.
+func _limit_row(title: String, icon: String, key: String, tip: String, change: Callable) -> Label:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	_limit_box.add_child(row)
+	var ic := TextureRect.new()
+	var path := "res://assets/ui/icons/resources/icon_%s_resource.png" % icon
+	if ResourceLoader.exists(path): ic.texture = load(path)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(20, 20)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(ic)
+	row.add_child(_label(title, 13, UIStyle.INK))
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(sp)
+	var minus := _sign_button("−", tip)
+	minus.name = "Meta" + title.replace(" ", "").capitalize() + "Menos"
+	minus.pressed.connect(func(): change.call(-Limits.STEP))
+	row.add_child(minus)
+	_limit_btns[key + "-"] = minus
+	var n := _label("", 17, UIStyle.INK)
+	n.custom_minimum_size = Vector2(40, 0)
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if UIStyle.title_font(): n.add_theme_font_override("font", UIStyle.title_font())
+	row.add_child(n)
+	var plus := _sign_button("+", tip)
+	plus.name = "Meta" + title.replace(" ", "").capitalize() + "Mas"
+	plus.pressed.connect(func(): change.call(Limits.STEP))
+	row.add_child(plus)
+	_limit_btns[key + "+"] = plus
+	return n
+
+func _refresh_limits(s: Dictionary) -> void:
+	var tipo := String(s.get("tipo", ""))
+	_limit_box.visible = Limits.has_limit(tipo) and String(s.get("estado", "")) == "lista"
+	if not _limit_box.visible: return
+	var lim := Limits.of(s)
+	var have := sites.product_total(Limits.product_of(tipo), stocks) if stocks else 0.0
+	_limit_top.text = str(int(lim.tope))
+	_limit_low.text = str(int(lim.minimo))
+	_limit_on.set_pressed_no_signal(bool(lim.on))
+	# En el límite, el botón no hace nada: apagado (el revisor)
+	(_limit_btns["tope-"] as Button).disabled = int(lim.tope) <= 1 + Limits.STEP
+	(_limit_btns["tope+"] as Button).disabled = int(lim.tope) >= Limits.MAX
+	(_limit_btns["min-"] as Button).disabled = int(lim.minimo) <= 1
+	(_limit_btns["min+"] as Button).disabled = int(lim.minimo) >= int(lim.tope) - Limits.STEP
+	_limit_bar.show_values(have, int(lim.tope), int(lim.minimo), bool(lim.on))
+	var line := limit_text(have, lim, Sites.stopped(s), tipo)
+	if line != "":
+		_zone_text.text += ("\n" if _zone_text.text != "" else "") + line
+		if Sites.stopped(s): _zone_text.add_theme_color_override("font_color", UIStyle.INK_RED)
+
+## Lo que dice el panel de la meta (puro): parado y hasta cuándo, o cuánto falta para parar.
+static func limit_text(have: float, lim: Dictionary, stopped: bool, tipo: String) -> String:
+	if not bool(lim.on): return ""
+	if stopped: return "Parado: hay %d %s; vuelve cuando baje de %d." % [int(have), Limits.product_name(tipo), int(lim.minimo)]
+	return "Para al llegar a %d (hay %d)." % [int(lim.tope), int(have)]
+
+## La barra de la meta (puro de dibujo): lo que hay, con las marcas de "volver bajo" y "parar en".
+class LimitBar extends Control:
+	var have := 0.0
+	var top := 40
+	var low := 20
+	var on := false
+
+	func show_values(p_have: float, p_top: int, p_low: int, p_on: bool) -> void:
+		if is_equal_approx(p_have, have) and p_top == top and p_low == low and p_on == on: return
+		have = p_have
+		top = p_top
+		low = p_low
+		on = p_on
+		queue_redraw()
+
+	func _draw() -> void:
+		var w := size.x
+		var y0 := 4.0
+		var h := 14.0
+		var span := maxf(float(top) * 1.25, 1.0)   # el tope queda a los cuatro quintos
+		draw_rect(Rect2(0, y0, w, h), Color(0.22, 0.15, 0.09))
+		var fill := clampf(have / span, 0.0, 1.0) * w
+		var col := Color(0.80, 0.64, 0.40) if on else Color(0.58, 0.53, 0.45)   # la madera clara de la referencia
+		draw_rect(Rect2(1, y0 + 1, maxf(fill - 2.0, 0.0), h - 2), col)
+		var font: Font = get_theme_default_font()   # la letra del juego (la del tema), no la de respaldo (el revisor)
+		var xs: Array = []
+		for e in [[low, false], [top, true]]:
+			var x := clampf(float(e[0]) / span, 0.0, 1.0) * w
+			xs.append(x)
+			draw_line(Vector2(x, y0 - 2), Vector2(x, y0 + h + 2), UIStyle.INK, 2.0)
+			if e[1]:   # la punta de "parar en", como el triángulo de la referencia
+				draw_colored_polygon(PackedVector2Array([Vector2(x - 5, y0 - 4), Vector2(x + 5, y0 - 4), Vector2(x, y0 + 2)]), UIStyle.INK)
+		# Los números debajo de las marcas, sin salirse ni pisarse (con las marcas juntas, cada uno a su lado)
+		var lx: float = xs[0]
+		var tx2: float = xs[1]
+		var close := tx2 - lx < 30.0
+		var low_at := clampf(lx - (24.0 if close else 12.0), 0.0, w - 24.0)
+		var top_at := clampf(tx2 - (0.0 if close else 12.0), 0.0, w - 24.0)
+		draw_string(font, Vector2(low_at, y0 + h + 14), str(low), HORIZONTAL_ALIGNMENT_CENTER, 24, 11, UIStyle.INK_SOFT)
+		draw_string(font, Vector2(top_at, y0 + h + 14), str(top), HORIZONTAL_ALIGNMENT_CENTER, 24, 11, UIStyle.INK_SOFT)
+		# Lo que hay, al final del relleno (adentro si entra; si no, a la derecha, en claro)
+		var inside := fill > 30.0
+		var tx := (fill - 28.0) if inside else (fill + 4.0)
+		draw_string(font, Vector2(clampf(tx, 2.0, w - 26.0), y0 + h - 3), str(int(have)), HORIZONTAL_ALIGNMENT_CENTER, 24, 11, UIStyle.INK if inside else Color(0.96, 0.90, 0.76))
 
 ## La sección de la granja: las semillas guardadas (una fila por cultivo), las gavillas por
 ## trillar y el botón para trazar un campo.

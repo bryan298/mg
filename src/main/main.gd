@@ -312,6 +312,9 @@ func _ready() -> void:
 	camp_view.wet_now = func() -> float: return weather.state.wetness
 	camp_view.night_now = sites_view.night_now
 	sites.out_of_firewood.connect(_on_out_of_firewood)
+	sites.limit_changed.connect(func(id: int, stopped: bool, have: float):   # las metas por edificio (10·1): solo al parar
+		var sd := sites.get_site(id)
+		if stopped and not sd.is_empty() and int(sd.get("cupo", 0)) > 0 and not _restoring: Events.say(Limits.stop_text(String(sd.tipo), have), "info"))   # sin nadie trabajando, nada paró (el revisor)
 	villager_card_faces = faces
 	site_card.cancelled.connect(_on_site_cancelled)
 	var card := VillagerCard.new()   # la carta del aldeano: clic sobre alguien
@@ -501,6 +504,7 @@ func _check_zones() -> void:
 			_zone_warned.erase(int(s.id))
 			continue
 		if info.has("convierte") and Decider.firewood_wait(sites.firewood_total(stocks), Sites.firewood_goal(s, sites.homes_count())) != "": continue
+		if Sites.stopped(s): continue   # parado por su meta (10·1): espera, no busca
 		if _zone_warned.has(int(s.id)): continue
 		_zone_warned[int(s.id)] = true
 		Events.say(Sites.zone_empty_warning(String(s.tipo)), "warning")

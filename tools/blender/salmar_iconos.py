@@ -317,10 +317,45 @@ def facing_camera(objs, extra_z=0.0):
     j.rotation_euler = (math.radians(-22), 0, math.radians(-38) + extra_z)
     return j
 
+LOGISTICS = ["limit_stop", "limit_resume"]
+
+def build_logistics(t):
+    """Los íconos de la logística (paso 10·1, panel 6 de docs/referencias/fase10/logistica_4_interfaz.jpg)."""
+    parts = []
+    if t == "limit_stop":       # parar: el aro rojo tachado (también va encima del producto en el aviso)
+        red = mat("Rojo", (0.80, 0.13, 0.10), rough=0.45); dark = mat("Rojo_Osc", (0.45, 0.06, 0.05), rough=0.5)
+        bpy.ops.mesh.primitive_torus_add(major_radius=1.0, minor_radius=0.16, major_segments=28, minor_segments=8, location=(0, 0, 0), rotation=(math.radians(90), 0, 0))
+        o = bpy.context.active_object; o.data.materials.append(red); parts.append(o)
+        bpy.ops.mesh.primitive_torus_add(major_radius=1.17, minor_radius=0.05, major_segments=28, minor_segments=6, location=(0, 0.04, 0), rotation=(math.radians(90), 0, 0))
+        o = bpy.context.active_object; o.data.materials.append(dark); parts.append(o)
+        o = box((1.95, 0.22, 0.27), (0, 0, 0), red, rot=(0, math.radians(45), 0)); parts.append(o)   # de arriba a la izquierda hacia abajo a la derecha
+    elif t == "limit_resume":   # volver: dos flechas verdes en rueda
+        green = mat("Verde", (0.20, 0.58, 0.22), rough=0.45); dark = mat("Verde_Osc", (0.10, 0.32, 0.12), rough=0.5)
+        R = 0.92
+        for a0, a1 in ((25.0, 155.0), (205.0, 335.0)):
+            n = 9
+            pts = [(R * math.cos(math.radians(a0 + (a1 - a0) * k / n)), 0.0, R * math.sin(math.radians(a0 + (a1 - a0) * k / n))) for k in range(n + 1)]
+            for k in range(n):
+                parts.append(rod(pts[k], pts[k + 1], 0.15, green, verts=8))
+            # la punta: un triángulo con espesor, siguiendo la tangente al final del arco
+            ang = math.radians(a1)
+            tip = Vector((R * math.cos(ang), 0.0, R * math.sin(ang)))
+            tan = Vector((-math.sin(ang), 0.0, math.cos(ang)))
+            nor = Vector((math.cos(ang), 0.0, math.sin(ang)))
+            ps = [tip + tan * 0.42, tip - nor * 0.36, tip + nor * 0.36]
+            vs = [(p.x, 0.17, p.z) for p in ps] + [(p.x, -0.17, p.z) for p in ps]
+            fs = [(0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)]
+            me = bpy.data.meshes.new("Punta"); me.from_pydata(vs, [], fs); me.update()
+            ob = bpy.data.objects.new("Punta", me); bpy.context.scene.collection.objects.link(ob); ob.data.materials.append(dark)
+            parts.append(ob)
+    facing_camera(parts)
+
 def build_resource(t):
     """Objetos de los recursos (íconos chicos, sin medallón)."""
     if t in FARMING:
         build_farming(t); return
+    if t in LOGISTICS:
+        build_logistics(t); return
     import random; random.seed(7)
     bark = mat("Corteza", (0.24, 0.14, 0.07)); ring = mat("Anillos", (0.62, 0.45, 0.25))
     stone = mat("Piedra", (0.46, 0.44, 0.40)); dark = mat("Oscura", (0.13, 0.08, 0.05))
@@ -1383,8 +1418,9 @@ def save_rgba(a, path):
 CATS = ["cat_resources", "cat_storage", "cat_defense", "cat_naval"]
 if WHICH == "all": targets = TYPES + CATS
 elif WHICH == "cats": targets = CATS
-elif WHICH == "recursos": targets = ["res_" + r for r in RESOURCES + FARMING]
+elif WHICH == "recursos": targets = ["res_" + r for r in RESOURCES + FARMING + LOGISTICS]
 elif WHICH == "siembra": targets = ["res_" + r for r in FARMING]
+elif WHICH == "logistica": targets = ["res_" + r for r in LOGISTICS]
 elif WHICH == "clima": targets = ["res_" + r for r in WEATHER]
 elif WHICH == "estado": targets = ["stat_" + r for r in STATS]
 elif WHICH == "necesidades": targets = ["need_" + r for r in NEEDS]

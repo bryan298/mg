@@ -133,6 +133,7 @@ var occupied = null
 var homeless := 0
 
 signal out_of_firewood(id: int)    ## una casa se quedó sin leña (para avisar)
+signal limit_changed(id: int, stopped: bool, have: float)   ## un edificio paró o volvió por su meta (10·1, para avisar)
 
 func get_site(id: int) -> Dictionary:
 	for s in sites:
@@ -277,6 +278,56 @@ func homes_count() -> int:
 			n += 1
 			beds -= int(BUILDINGS[s.tipo].camas)
 	return n
+
+## Cuánto hay de algo en toda la aldea (las metas por edificio, 10·1): en las pilas, en las despensas
+## de las casas con gente (lo de una casa vacía no lo come nadie: el revisor) y, con `hands`
+## ({tipo: n}), lo que va en la mano (si no, el que sacaba para su despensa lo hacía arrancar).
+func product_total(kind: String, stocks: Stocks, hands: Dictionary = {}) -> float:
+	var n := float(stocks.amount(kind)) if stocks else 0.0
+	for s in sites:
+		if is_home(s) and lived(int(s.id)): n += float(pantry_of(s).get(kind, 0))
+	return n + float(hands.get(kind, 0))
+
+## La meta de un edificio (10·1): prenderla o apagarla y fijar "parar en" y "volver bajo".
+func set_limit(id: int, on: bool, tope: int, minimo: int) -> void:
+	var s := get_site(id)
+	if s.is_empty() or not Limits.has_limit(String(s.tipo)): return
+	var pair := Limits.clamp_pair(tope, minimo)
+	var old_top := int(Limits.of(s).tope)
+	s["limite"] = {"on": on, "tope": int(pair[0]), "minimo": int(pair[1])}
+	# Apagada, o con el tope más alto, vuelve a trabajar (si ya se pasa del nuevo, check_limits lo
+	# para otra vez; el revisor: subir el tope de uno parado lo dejaba esperando hasta el mínimo)
+	if not on or int(pair[0]) > old_top: s.erase("parado")
+	changed.emit(id)
+
+## ¿Está parado por su meta?
+static func stopped(s: Dictionary) -> bool:
+	return bool(s.get("parado", false))
+
+## Revisa las metas (PeopleSim, cada LIMIT_EVERY s): para el que llegó al tope y vuelve el que bajó
+## del mínimo; avisa con `limit_changed` y devuelve los cambios [[obra, parado], …]. `hands`: lo que
+## va en la mano, por tipo. Cada producto se suma una vez.
+func check_limits(stocks: Stocks, hands: Dictionary = {}) -> Array:
+	var out: Array = []
+	var totals := {}
+	for s in sites:
+		if not s.has("limite") or String(s.estado) != "lista": continue
+		var lim := Limits.of(s)
+		var was := stopped(s)
+		if not bool(lim.on):
+			if was: s.erase("parado")
+			continue
+		var kind := Limits.product_of(String(s.tipo))
+		if not totals.has(kind): totals[kind] = product_total(kind, stocks, hands)
+		var have: float = totals[kind]
+		var now := Limits.stays_stopped(have, int(lim.tope), int(lim.minimo), was)
+		if now == was: continue
+		if now: s["parado"] = true
+		else: s.erase("parado")
+		changed.emit(int(s.id))
+		limit_changed.emit(int(s.id), now, have)
+		out.append([int(s.id), now])
+	return out
 
 ## La leña que hay: en las pilas y guardada en las casas (lo que cuenta para el invierno).
 func firewood_total(stocks: Stocks) -> float:
@@ -888,7 +939,7 @@ func save_state() -> Dictionary:
 	return {"siguiente": next_id, "obras": sites.map(func(s): return {"id": s.id, "tipo": s.tipo, "pos": [s.pos.x, s.pos.y, s.pos.z],
 		"giro": s.yaw, "llego": s.llego.duplicate(), "trabajo": s.trabajo, "estado": s.estado, "prioridad": s.get("prioridad", 0),
 		"cupo": s.get("cupo", 0), "auto": s.get("auto", true), "zona": ([s.zona_c.x, s.zona_c.y, s.zona_c.z] if s.has("zona_c") else null),
-		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "meta": int(s.get("meta", -1))}), "quemado": snappedf(burned, 0.001)}
+		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s)}), "quemado": snappedf(burned, 0.001)}
 
 func load_state(d: Dictionary) -> void:
 	sites.clear()
@@ -927,6 +978,12 @@ func load_state(d: Dictionary) -> void:
 		sites[sites.size() - 1]["lena"] = clampf(SaveGame.num(sd, "lena", 0.0), 0.0, PeopleBalance.HOME_FIREWOOD)
 		var goal := SaveGame.whole(sd, "meta", -1)   # la meta de la leñera (paso 11); -1: la sugerida
 		if goal >= 0: sites[sites.size() - 1]["meta"] = clampi(goal, 0, PeopleBalance.FIREWOOD_GOAL_MAX)
+		var lim = sd.get("limite", {})   # la meta de un edificio que produce (10·1)
+		if lim is Dictionary and not (lim as Dictionary).is_empty() and Limits.has_limit(tipo):
+			var dflt: Array = Limits.DEFAULT.get(tipo, [40, 20])   # lo sugerido de cada edificio si falta (el revisor)
+			var pair := Limits.clamp_pair(SaveGame.whole(lim, "tope", int(dflt[0])), SaveGame.whole(lim, "minimo", int(dflt[1])))
+			sites[sites.size() - 1]["limite"] = {"on": lim.get("on", false) == true, "tope": int(pair[0]), "minimo": int(pair[1])}
+			if sd.get("parado", false) == true and lim.get("on", false) == true: sites[sites.size() - 1]["parado"] = true
 		sites[sites.size() - 1]["sal"] = clampf(SaveGame.num(sd, "sal", 0.0), 0.0, PeopleBalance.SALT_CAP)
 		if BUILDINGS[tipo].has("camas"): sites[sites.size() - 1]["agua"] = clampi(SaveGame.whole(sd, "agua", 0), 0, PeopleBalance.HOME_WATER)
 		var pantry = sd.get("despensa", {})

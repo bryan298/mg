@@ -2991,6 +2991,17 @@ El usuario marcó que en Manor Lords los campos no son cuadrados: el jugador les
 - **Medido y el lote:** un campo torcido de 87 celdas (27 cortadas por el borde) cuesta 6 ms por franja arada y 18 ms en el peor caso al cosechar; el lote completo en verde (25 sondas, las dos partidas, la regresión 0 de 14, el rendimiento).
 - **Para trabajar en paralelo:** con `SALMAR_SONDAS=nombre` las partidas de las sondas van a `user://salmar/sondas_nombre`, así dos sesiones con sondas a la vez no se pisan.
 
+## La logística y la vida: las decisiones, las referencias y las metas por edificio (paso 10·1) (4 de diciembre, tarde)
+
+El usuario eligió hacer nosotros la logística (paso 10) y la vida (11.5), y que otra sesión pula la cosecha en su rama (`pulido-cosecha`). Se investigó cómo lo hacen Manor Lords y Farthest Frontier (y el cementerio de Farthest Frontier a fondo), el usuario decidió (`docs/ALDEANOS.md` 5.13 y 5.14), mandó las ocho referencias (`docs/referencias/fase10/logistica_*.jpg`, `fase11/vida_*.jpg`) y pidió ir de lo fácil a lo difícil, con el mercado y la muerte partidos en piezas y trabajados con calma (5.15). La llegada por mar, simple: un aviso, el bote, caminan a la aldea.
+
+**10·1 Las metas por edificio** (como los límites de producción de Farthest Frontier; panel 1, 5 y 6 de la referencia de la interfaz):
+- La recolectora, el pescador, la salina, el saladero y el leñador tienen en su panel "Parar y volver solo", "Parar en" y "Volver bajo" (− y +, con el aro tachado y las flechas de la referencia) y una barra con lo que hay y las dos marcas. Al llegar al tope el edificio para y su gente espera en su puesto con el porqué ("hay 12 puñados de bayas: para hasta que baje de 5"); cuando baja, vuelve sola y dejan la espera enseguida. El aviso: "La choza de la recolectora paró: hay 12 puñados de bayas guardados", con el producto y el aro tachado encima (las medallas de los avisos ahora aceptan algo encima).
+- Cuenta lo que hay en la aldea: las pilas, las despensas de las casas con gente y lo que va en la mano. Entre las dos marcas hay por lo menos 5 de margen (con 1, cada vecino que sacaba para su despensa lo hacía arrancar y parar) y "volver bajo" es de 1 para arriba (con 0 no volvía nunca: lo encontró la sonda). Se revisa cada 0,25 s, sumando cada producto una vez. Se guarda.
+- Dos íconos nuevos en `salmar_iconos.py` (grupo "logistica"): parar y volver.
+- **El revisor** confirmó la histéresis, qué cuenta, la obra y la carga, que con la meta apagada nada cambia, y el panel. Marcó y se arregló: subir el tope de uno parado no lo hacía volver; lo que va en la mano no contaba; el chequeo de cada cuadro; el aviso de un edificio sin gente; las despensas de las casas vacías; la gente que tardaba en volver; los números de la barra que se pisaban, la letra y los botones en el límite; los valores sugeridos de cada edificio al cargar.
+- Sonda nueva `sonda_metas.gd` (con los botones del panel); `test_metas.gd`; 416 pruebas.
+
 ## Lo que sigue
 
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.

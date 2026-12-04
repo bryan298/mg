@@ -484,13 +484,22 @@ El pescado fresco dura 2 días; el salado, 160. El saladero (tecla U, 4 troncos,
 3. **Edades como Farthest Frontier** (con la decisión B: 1 año de juego son 5 de vida): los niños no trabajan hasta los 16; los ancianos trabajan igual pero se lastiman más, y pueden morir de viejos.
 4. **Cementerio, funeral y luto:** tumbas que se ven; cuando alguien muere, los suyos lo llevan y hay un funeral corto con los cercanos; la familia queda de luto (menos si tiene tumba); sin cementerio el luto dura más y baja el ánimo de toda la aldea. Todo queda en la Crónica.
 
+**El cementerio de Farthest Frontier, a fondo (investigado el 4-dic, a pedido del usuario; versiones 1.0 a 1.1.1):**
+- **El edificio:** se traza como un campo (de 3×3 a 10×10 casillas), 4 muertos por casilla (36 a 400); lo levantan los constructores (12,5 de trabajo por casilla, de 10 a 100 de piedra según el tamaño); sin trabajadores, sin mantenimiento ni mejoras; atractivo neutral para las casas de al lado; no da espiritualidad. Las tumbas no se liberan nunca y no muestran el nombre (los jugadores lo piden); se puede reubicar pagando oro. La cripta (nivel 4) guarda cientos en 9 casillas.
+- **El trabajo:** no hay sepulturero: llevan los cuerpos los peones, y el entierro va al final de la fila (con pocos peones, puede tardar un año). No levantan cuerpos con una amenaza cerca. No hay cortejo ni funeral visible.
+- **Sin enterrar:** el cuerpo queda años, atrae ratas (peste), depredadores y enfermedad; no hay aviso propio.
+- **El luto:** "los que pierden a los suyos guardan luto; un cementerio ayuda a sobrellevarlo" (la necesidad "Familia"); ni la duración ni el peso están publicados. Confirmado en el parche 1.0: el duelo lleva a la taberna y la bebida a peleas.
+- **Avisos:** la muerte dice el motivo; desde la 1.0 "Murió de vejez" va aparte, menos alarmante. El informe anual separa las causas.
+- **Lo que piden los jugadores:** tumbas que se borren con los años (como Banished), nombres en las lápidas, sepulturero, fosa común. **Banished:** la familia sufre menos si había tumba libre; vivir cerca alegra un poco; las lápidas se borran en una generación. **Manor Lords:** la familia de la iglesia hace de sepulturera; 30 días de luto en la casa del muerto (no suma familia), con ícono y contador; cuerpos sin enterrar bajan la aprobación.
+- **Para la pieza 7 (a decidir con el usuario al llegar):** quién lleva el cuerpo (peones como Farthest Frontier, o los suyos con un cortejo corto como pidió la decisión 4), si las tumbas se borran con los años y si llevan el nombre (lo que piden los jugadores de Farthest Frontier, y la Crónica lo puede guardar), y cuánto dura el luto.
+
 ## 5.15 El orden del 10 y el 11.5: de lo fácil a lo difícil (pedido del usuario, 4 de diciembre)
 
 Con las ocho referencias del usuario (`docs/referencias/fase10/logistica_1..4_*.jpg`, `docs/referencias/fase11/vida_5..8_*.jpg`). El usuario pidió empezar por lo más fácil y partir lo complicado en piezas chicas, trabajadas con calma; **el mercado es extenso e importante y va bien trabajado**. Cada pieza, terminada y verificada en el juego, con su revisor y su commit:
 
 | # | Pieza | Qué | Referencia |
 |---|---|---|---|
-| 1 | **10·1 Metas por edificio** | mínimo y máximo en el pescador, la recolectora, la salina, el saladero y el leñador (paran al llegar al máximo y vuelven bajo el mínimo); el panel ("Parar en / Volver bajo", la barra, automático), el aviso y sus íconos | logística 4, paneles 1, 5 y 6 |
+| 1 | **10·1 Metas por edificio** ✔ (4-dic) | mínimo y máximo en el pescador, la recolectora, la salina, el saladero y el leñador (paran al llegar al máximo y vuelven bajo el mínimo); el panel ("Parar en / Volver bajo", la barra, automático), el aviso y sus íconos | logística 4, paneles 1, 5 y 6 |
 | 2 | **11.5·1 Las edades a la vista** | bebé en brazos, niño, adolescente, adulto, anciano con bastón, por sexo; Nerea que crece; los ancianos se lastiman más y mueren de viejos | vida 5 |
 | 3 | **11.5·2 Llegan por mar** | el aviso, el bote, bajan y caminan a la aldea | vida 6, paneles 4 |
 | 4 | **10·2 La carretilla** | dos en el depósito y dos en el granero; quien sale con una lleva 4; empujarla, cargada o vacía, y estacionada | logística 2 y 4 (panel 3) |

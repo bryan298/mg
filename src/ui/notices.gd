@@ -48,7 +48,7 @@ func add(text: String, kind: String = "info") -> void:
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	slip.add_child(row)
-	row.add_child(_medal(icon_for(text, kind), kind))   # la medalla con su ícono (paso 8.2, panel 3 de la referencia)
+	row.add_child(_medal(icon_for(text, kind), kind, overlay_for(text)))   # la medalla con su ícono (paso 8.2, panel 3 de la referencia)
 	var l := Label.new()
 	l.text = UIStyle.plain(text)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -72,9 +72,19 @@ func add(text: String, kind: String = "info") -> void:
 ## de los que avisan tiene que acordarse de elegirlo.
 const HUD_ICON := "res://assets/ui/hud/icon_%s.png"
 const RES_ICON := "res://assets/ui/icons/resources/icon_%s_resource.png"
+## El producto de cada meta por edificio en el texto del aviso (10·1) → su ícono.
+const LIMIT_ICONS := {"pescados frescos": "fish", "pescados salados": "salted_fish", "bayas": "berries", "sacos de sal": "salt_sack", "troncos": "wood"}
+
+## Lo que va encima del ícono (puro): el aro tachado de "paró" (10·1, panel 5 de la referencia); "" si nada.
+static func overlay_for(text: String) -> String:
+	return RES_ICON % "limit_stop" if " paró: " in text.to_lower() else ""
 static func icon_for(text: String, kind: String) -> String:
 	var t := text.to_lower()
 	if "murió" in t: return RES_ICON % "warning"
+	if " paró: " in t:   # una meta por edificio (10·1): el producto, con el aro tachado encima (overlay_for)
+		for k in LIMIT_ICONS:
+			if k in t: return RES_ICON % LIMIT_ICONS[k]
+		return RES_ICON % "limit_stop"
 	# La siembra (panel 4 de docs/referencias/fase11/siembra_6_interfaz.jpg): antes que "cosechar" y "puesto"
 	if "helar" in t or "heló" in t: return RES_ICON % "frost_leaf"
 	if "semilla" in t: return RES_ICON % "seed_bag"
@@ -106,7 +116,7 @@ static func _word(t: String, w: String) -> bool:
 	return false
 
 ## La medalla redonda del aviso: el disco de pergamino con borde de bronce (rojizo si advierte) y el ícono.
-func _medal(path: String, kind: String) -> Control:
+func _medal(path: String, kind: String, over: String = "") -> Control:
 	var frame := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.80, 0.71, 0.52)
@@ -125,6 +135,14 @@ func _medal(path: String, kind: String) -> Control:
 	tr.custom_minimum_size = Vector2(28, 28)
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(tr)
+	if over != "" and ResourceLoader.exists(over):   # encima, del mismo tamaño (el contenedor los apila)
+		var ov := TextureRect.new()
+		ov.texture = load(over)
+		ov.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ov.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ov.custom_minimum_size = Vector2(28, 28)
+		ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_child(ov)
 	return frame
 
 func _process(_delta: float) -> void:

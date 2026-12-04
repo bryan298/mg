@@ -100,7 +100,10 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var ctx_sites: Sites = ctx.get("sites")
 	if laborer and not job_site.is_empty() and stocks:
 		var info: Dictionary = Sites.BUILDINGS[job_site.tipo]
-		if info.has("salina"):   # la salina (11d): rastrilla cuando los estanques tienen sal
+		if Sites.stopped(job_site) and ctx_sites:   # parado por su meta (10·1): espera en su puesto hasta que baje del mínimo
+			idle_why = Limits.wait_why(ctx_sites.product_total(Limits.product_of(String(job_site.tipo)), stocks), Limits.of(job_site), String(job_site.tipo))
+			scores["puesto"] = JOB_IDLE_SCORE
+		elif info.has("salina"):   # la salina (11d): rastrilla cuando los estanques tienen sal
 			var why := ""
 			if ctx_sites and ctx_sites.rake_free(int(job_site.id)) > 0:
 				if ctx_sites.blocked(int(job_site.id), now): why = "no llegan a los estanques"
