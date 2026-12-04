@@ -130,7 +130,7 @@ func _process(_d: float) -> bool:
 			if clock.hour < t_start_h + 5.0: return false
 			print("AIRE %.1f°  · %s" % [m.people_sim.air_c, m.top_bar._temp.text])
 			_check("en invierno con nevada hace frío", m.people_sim.air_c < 0.0, "%.1f°" % m.people_sim.air_c)
-			_check("la barra lo dice", "frío" in m.top_bar._temp.text or "helado" in m.top_bar._temp.text, m.top_bar._temp.text)
+			_check("la barra lo dice", "frío" in m.top_bar._temp_word.text or "helado" in m.top_bar._temp_word.text, m.top_bar._temp.text + " " + m.top_bar._temp_word.text)
 			_check("se ve el aliento", m.cold_fx.stats.puffs > 0, "%d bocanadas" % m.cold_fx.stats.puffs)
 			_check("alguien tiritó", not shivered.is_empty(), "%d" % shivered.size())
 			_check("fueron a calentarse", warmed_people.size() >= 2, "%d" % warmed_people.size())

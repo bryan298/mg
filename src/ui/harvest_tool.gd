@@ -128,7 +128,7 @@ func _build() -> void:
 	_hint.anchor_right = 0.5
 	_hint.offset_left = -360.0
 	_hint.offset_right = 360.0
-	_hint.offset_top = 16.0
+	_hint.offset_top = TopBar.BAR_H + 18.0   # debajo de la barra de arriba (la tapaba: el revisor, 8.2)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.add_theme_font_size_override("font_size", 15)
 	_hint.add_theme_color_override("font_color", VillagerCard.INK)

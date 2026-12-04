@@ -6,7 +6,9 @@ extends SceneTree
 ##   2. se termina una choza al lado de la salina: se mudan los dos salineros (y ningún peón: les
 ##      quedaría a medio día), con su aviso; la carta dice dónde viven y a cuánto de su puesto; el
 ##      panel de la casa tiene sus caras;
-##   3. cuatro días viviendo al lado (el primero llenan la despensa y el agua): los mismos números;
+##   3. con la choza, el pozo y el granero del barrio (lo que cerró el 10c: el jugador los pone,
+##      el pozo donde hay agua dulce debajo, y los peones llenan el granero desde el campamento);
+##   4. cuatro días viviendo al lado (el primero llenan la despensa y el agua): los mismos números;
 ##      al atardecer no van a la plaza y de noche duermen en la choza nueva.
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_mudanza.gd -- semilla=1234
@@ -37,6 +39,9 @@ var after_day := 0
 var night_seen := {}       # fase → ya se miró su noche
 var shot_day := false
 var notices: Array = []
+var well := -1
+var granary := -1
+var granary_max := 0       # lo más que llegó a tener el granero (lo llenan los peones)
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -94,7 +99,9 @@ func _account() -> void:
 		walked[phase_name][what] = float(walked[phase_name].get(what, 0.0)) + _flat(lp, p.position)
 		hours[phase_name][what] = float(hours[phase_name].get(what, 0.0)) + dh
 		if what.begins_with("plaza"): plaza_seen += 1
-		if hut >= 0 and phase_name.begins_with("al lado") and p.current_step().get("k", "") == "dormir" and p.hidden():
+		# Desde el día 2: el día de la mudanza el granero y la despensa arrancan vacíos y van a comer al
+		# campamento (como la sal, que también se cuenta desde el día 2)
+		if hut >= 0 and phase_name.begins_with("al lado") and after_day >= 2 and p.current_step().get("k", "") == "dormir" and p.hidden():
 			sleep_samples += 1
 			if _flat(p.position, m.sites.door_of(m.sites.get_site(hut))) < 3.5: sleep_ok += 1
 
@@ -176,12 +183,27 @@ func _process(_d: float) -> bool:
 			_finish(hut)
 			var door: Vector3 = m.sites.door_of(m.sites.get_site(hut))
 			print("CHOZA a %d m de la salina y %d m del campamento" % [roundi(_flat(door, sp)), roundi(_flat(door, t.spawn))])
+			# El granero y el pozo del barrio (10c), al lado de la choza
+			var gq := _spot("granero", door, 8, 45)
+			_check("hay lugar para un granero al lado de la choza", gq != Vector3.INF)
+			if gq != Vector3.INF:
+				m.build_tool.tipo = "granero"
+				granary = m.build_tool.place_at(gq)
+				_finish(granary)
+			var wq := _spot("pozo", door, 5, 120)
+			m.build_tool.tipo = "pozo"
+			_check("hay lugar para un pozo con agua dulce", wq != Vector3.INF, "cerca de la choza: " + m.build_tool.check(door + (door - sp).normalized() * 6.0))
+			if wq != Vector3.INF:
+				well = m.build_tool.place_at(wq)
+				_finish(well)
+			var soil = t.soil_at(wq.x, wq.z) if wq != Vector3.INF else {}
+			print("GRANERO a %d m de la choza · POZO a %d m de la choza (agua de abajo %.2f, sal %.2f)" % [roundi(_flat(door, gq)) if gq != Vector3.INF else -1, roundi(_flat(door, wq)) if wq != Vector3.INF else -1, float(soil.get("groundwater", 0.0)), float(soil.get("salt", 0.0))])
 			var water_d := INF
-			for w in m.people_sim.water: water_d = minf(water_d, _flat(door, w.uso))
+			for w in m.people_sim.water + m.sites.water_points(): water_d = minf(water_d, _flat(door, w.uso))
 			var food_d := INF
 			for pile in m.stocks.piles:
 				if m.stocks.is_food(pile.tipo) and int(pile.n) > 0: food_d = minf(food_d, _flat(door, pile.uso))
-			print("DESDE LA CHOZA: el agua dulce más cerca a %d m, la comida más cerca a %d m" % [roundi(water_d), roundi(food_d)])
+			print("DESDE LA CHOZA: el agua dulce más cerca a %d m, la comida más cerca a %d m (el granero arranca vacío)" % [roundi(water_d), roundi(food_d)])
 			var residents: Array = m.people.all().filter(func(p): return p.home == hut)
 			_check("se mudan los dos salineros", workers.all(func(p): return p.home == hut), ", ".join(residents.map(func(p): return p.name)))
 			_check("y ningún peón (les quedaría a medio día del campamento)", residents.size() == 2, "%d" % residents.size())
@@ -239,6 +261,8 @@ func _process(_d: float) -> bool:
 			var after := float(later) / float(AFTER_DAYS - 1)
 			print("SAL POR DÍA: viviendo en el campamento %d · viviendo al lado, día por día: %s (del día 2 en adelante, %.1f por día)" % [before, ", ".join(days), after])
 			_check("viviendo al lado rinde más", after > float(before) * 2.0, "%.1f contra %d" % [after, before])
+			print("GRANERO: llegó a tener %d raciones" % granary_max)
+			_check("los peones llenan el granero desde el campamento", granary_max >= PeopleBalance_GRANARY_CARRY(), "%d raciones" % granary_max)
 			_check("al atardecer no van a la plaza", plaza_seen == 0, "%d muestras" % plaza_seen)
 			_check("duermen en la choza nueva, nunca en una carpa", sleep_samples > 0 and sleep_ok == sleep_samples, "%d de %d" % [sleep_ok, sleep_samples])
 			var camp_h := 0.0
@@ -250,12 +274,33 @@ func _process(_d: float) -> bool:
 			_check("siguen viviendo ahí (nadie va y viene)", workers.all(func(p): return p.home == hut))
 			var st: Dictionary = m.people_sim.stats
 			_check("nadie en el agua ni sin llegar", st.wet == 0 and st.unreachable == 0, "agua %d, no llegaron %d" % [st.wet, st.unreachable])
+			if granary < 0:
+				print("MUDANZA: %s" % ("todo bien" if fails == 0 else "%d fallas" % fails))
+				quit()
+				return false
+			m.site_card.select(granary)   # el panel del granero: qué guarda y quién se lo trae
+			_focus_on(m.sites.get_site(granary).pos, 14.0)
+			_next()
+		8:
+			if _wait(1200): return false
+			var txt: String = m.site_card._store.text
+			print("PANEL DEL GRANERO: " + txt.replace("\n", " / "))
+			var rows: PackedStringArray = []
+			for k in m.site_card._granary_n: rows.append("%s %s" % [k, m.site_card._granary_n[k].text])
+			print("FILAS DEL GRANERO: " + ", ".join(rows))
+			_check("el panel del granero tiene una fila por comida con lo que guarda", m.site_card._granary_rows.visible and rows.size() == 4 and rows[0].ends_with("/ 10"), ", ".join(rows))
+			_check("y dice quién se lo llena", m.site_card._store.visible and txt != "", txt)
+			_shot("mudanza_04_granero.png")
 			print("MUDANZA: %s" % ("todo bien" if fails == 0 else "%d fallas" % fails))
 			quit()
 	return false
 
 ## Mientras viven al lado: la foto de día con los dos trabajando, y de noche, dónde duermen.
 func _watch() -> void:
+	if granary >= 0:
+		var n := 0
+		for pile in m.stocks.piles: if int(pile.get("obra", -1)) == granary: n += int(pile.n)
+		granary_max = maxi(granary_max, n)
 	if not shot_day and clock.hour > 10.0 and clock.hour < 15.0:
 		for p in workers:
 			if p.current_step().get("k", "") == "rastrillar":
@@ -276,6 +321,10 @@ func _watch() -> void:
 		var door: Vector3 = m.sites.door_of(m.sites.get_site(hut))
 		for p in workers:
 			print("  23 h · %s · %s · a %.1f m de la puerta" % [p.name, p.current_step().get("que", "?"), _flat(p.position, door)])
+
+## Lo que lleva un peón al granero por viaje (sin el tipo: regla 8 de ARQUITECTURA).
+func PeopleBalance_GRANARY_CARRY() -> int:
+	return int(load("res://src/people/people_balance.gd").GRANARY_CARRY)
 
 ## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
 static func _fotos() -> String:

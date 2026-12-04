@@ -59,6 +59,16 @@ const BUILDINGS := {
 		"puestos": 2, "oficio": ["salinero", "salinera"], "oficios": "salineros", "salina": true, "mar": true,
 		"rastrillos": [Vector3(-2.2, 0.0, 2.25), Vector3(-0.6, 0.0, 2.25), Vector3(1.0, 0.0, 2.25)], "mira_z": 0.75,
 		"pilas": [["sal", Vector3(2.9, 0.0, 2.3)]], "solido": [6.6, 3.4]},
+	## El pozo (10c, como el de Manor Lords): donde hay agua dulce debajo (`well_why_not`); terminado,
+	## toman y llenan el balde ahí como en el pozo viejo del campamento (`water_points`).
+	"pozo": {"nombre": "pozo", "fem": false, "pide": {"piedra": 4, "madera": 1}, "trabajo": 50.0, "radio": 1.3, "constructores": 2,
+		"pozo": true, "modelo": "pozo_aldea", "armazon": "armazon_pozo"},   # el del barrio, no el viejo del campamento (docs/referencias/fase10)
+	## El granero (10c): una pila por cada comida que dura, adelante; los peones lo llenan desde el
+	## campamento (Granary) y los vecinos llenan ahí su despensa. Bajo techo (`techo` en sus pilas).
+	"granero": {"nombre": "granero", "fem": false, "pide": {"madera": 6, "piedra": 2}, "trabajo": 80.0, "radio": 2.3, "constructores": 3,
+		"granero": true, "techo": true, "armazon": "armazon_granero",
+		"pilas": [["galleta", Vector3(-2.7, 0.0, 2.7)], ["pescado", Vector3(-1.35, 0.0, 2.7)], ["queso", Vector3(1.35, 0.0, 2.7)], ["manzanas", Vector3(2.7, 0.0, 2.7)]],   # de a dos, con la escalerita en el medio
+		"solido": [3.6, 3.0]},
 }
 const UNREACHABLE_HOURS: float = 6.0   ## una obra a la que no se llega se deja de lado este rato
 const BUILD_CHUNK: float = 10.0    ## cada cuánto el constructor vuelve a decidir (s de juego)
@@ -87,6 +97,7 @@ var _pantry_rot_h := 0.0           ## horas juntadas para lo que se pudre en las
 var _water_held := {}              ## persona → casa donde va a tomar un trago (10b)
 var _water_coming := {}            ## casa → tragos que vienen en camino
 var _water_carriers := {}          ## persona → [casa, tragos]
+var _granary_carriers := {}        ## persona → [granero, tipo, raciones] que trae del campamento (10c)
 const PANTRY_ROT_EVERY: float = 0.25
 ## Cambió la despensa de una casa (10a). Aparte de `changed`, que rehace los puestos y el dibujo:
 ## comer en casa pasa a cada rato.
@@ -387,6 +398,37 @@ func expect_water(home: int, n: int, who: int) -> void:
 func water_coming(home: int) -> int:
 	return int(_water_coming.get(home, 0))
 
+# ── El pozo y el granero (10c) ──────────────────────────────────────────────
+
+## ¿Se puede cavar un pozo con este suelo? (puro) "" si sí; si no, por qué, dicho para el jugador.
+static func well_why_not(soil: Dictionary) -> String:
+	if float(soil.get("salt", 0.0)) > SoilPlanner.BRACKISH: return "el agua sale salobre: más lejos del mar"
+	if float(soil.get("groundwater", 0.0)) < PeopleBalance.WELL_MIN_WATER: return "no hay agua debajo"
+	return ""
+
+## Donde se toma agua además del pozo viejo y los lagos: los pozos terminados, con el mismo
+## formato que Main.water_sources ({uso, mira, nombre}).
+func water_points() -> Array:
+	var out: Array = []
+	for s in sites:
+		if s.estado != "lista" or not BUILDINGS[s.tipo].get("pozo", false): continue
+		var front := Basis(Vector3.UP, float(s.yaw)) * Vector3(0.0, 0.0, float(BUILDINGS[s.tipo].radio) + 0.6)
+		out.append({"uso": s.pos + front, "mira": s.pos, "nombre": "del pozo", "obra": int(s.id)})
+	return out
+
+## Un peón sale a llevar `n` raciones de `kind` al granero `id`: los demás ya las cuentan.
+func expect_granary(id: int, kind: String, n: int, who: int) -> void:
+	release(who)
+	_granary_carriers[who] = [id, kind, n]
+
+## Lo que viene en camino al granero `id` de `kind`.
+func granary_coming(id: int, kind: String) -> int:
+	var n := 0
+	for who in _granary_carriers:
+		var g: Array = _granary_carriers[who]
+		if int(g[0]) == id and String(g[1]) == kind: n += int(g[2])
+	return n
+
 # ── Las salinas (11d) ────────────────────────────────────────────────────────
 
 ## Los sacos de sal sin rastrillar en los estanques de una salina.
@@ -590,6 +632,7 @@ func release(who: int) -> void:
 		var w: Array = _water_carriers[who]
 		_water_carriers.erase(who)
 		_water_coming[w[0]] = maxi(int(_water_coming.get(w[0], 0)) - int(w[1]), 0)
+	_granary_carriers.erase(who)
 	if _food_carriers.has(who):
 		var f: Array = _food_carriers[who]
 		_food_carriers.erase(who)
@@ -635,7 +678,8 @@ static func piles_on_water(s: Dictionary, t: TerrainData) -> bool:
 		if t.is_water(c.x, c.z) or t.is_water(u.x, u.z): return true
 	return false
 
-## Las pilas que agrega un edificio terminado: [[kind, xf, uso]] (el uso, adelante de cada pila).
+## Las pilas que agrega un edificio terminado: [[kind, xf, uso, techo]] (el uso, adelante de cada
+## pila; `techo`: bajo techo, como las del granero, se pudren a HOME_ROT).
 static func yard_piles(s: Dictionary) -> Array:
 	var out: Array = []
 	var b := Basis(Vector3.UP, float(s.yaw))
@@ -643,7 +687,7 @@ static func yard_piles(s: Dictionary) -> Array:
 		var local: Vector3 = e[1]
 		var c: Vector3 = s.pos + b * local
 		var use: Vector3 = s.pos + b * (local + Vector3(0.0, 0.0, 1.7))
-		out.append([e[0], Transform3D(b, c), use])
+		out.append([e[0], Transform3D(b, c), use, bool(BUILDINGS[s.tipo].get("techo", false))])
 	return out
 
 ## La cerca de un edificio terminado, en círculos para recortarla de la malla: atrás y a los
@@ -714,6 +758,7 @@ func load_state(d: Dictionary) -> void:
 	_water_held.clear()
 	_water_coming.clear()
 	_water_carriers.clear()
+	_granary_carriers.clear()
 	_builders.clear()
 	_building.clear()
 	_blocked.clear()

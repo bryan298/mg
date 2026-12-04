@@ -131,3 +131,53 @@ func test_textos_del_panel() -> void:
 	w.force("sequia")
 	w.settle()
 	assert_eq(w.condition(), "sequia")
+
+## El ícono de cada aviso (paso 8.2, panel 3 de docs/referencias/fase8/clima_8.2.jpg): por el tema del
+## texto; si no se sabe, la advertencia o la campanita según el tipo.
+func test_el_icono_de_los_avisos() -> void:
+	assert_string_contains(Notices.icon_for("Se terminó la leña en la choza: adentro hace frío.", "warning"), "firewood", "la leña antes que la choza")
+	assert_string_contains(Notices.icon_for("Se mudan a la choza: Ilda, Teodric.", "info"), "houses")
+	assert_string_contains(Notices.icon_for("Nuevo puesto en la cabaña del leñador: Sancho.", "info"), "axe")
+	assert_string_contains(Notices.icon_for("Obra puesta: choza. Los peones le van a llevar 6 troncos.", "info"), "hammer")
+	assert_string_contains(Notices.icon_for("Se pudrieron 5 pescados frescos.", "warning"), "rot")
+	assert_string_contains(Notices.icon_for("Partida guardada.", "success"), "bell")
+	assert_string_contains(Notices.icon_for("No se pudo guardar la partida: disco lleno.", "danger"), "warning")
+	assert_string_contains(Notices.icon_for("Teodric murió (de hambre).", "danger"), "warning")
+	# Lo que encontró el revisor: las mudanzas cerca del puesto son mudanzas; lo terminado, casa u obra; "comer"
+	assert_string_contains(Notices.icon_for("Se mudan a la choza: Ana y Juan, cerca de su puesto en la salina.", "info"), "houses")
+	assert_string_contains(Notices.icon_for("Se muda a la choza: Ana, cerca de su puesto en la cabaña del leñador.", "info"), "houses")
+	assert_string_contains(Notices.icon_for("Se terminó la choza de la recolectora.", "info"), "hammer")
+	assert_string_contains(Notices.icon_for("Se terminó la cabaña del leñador.", "info"), "hammer")
+	assert_string_contains(Notices.icon_for("Se terminó la choza.", "info"), "houses")
+	assert_string_contains(Notices.icon_for("Se acabó lo que se salvó del naufragio: ya no queda nada para comer.", "warning"), "food")
+	for k in ["firewood", "houses", "axe", "hammer", "rot", "bell", "warning", "food", "salt_sack", "fish", "basket"]:
+		var path: String = (Notices.HUD_ICON if k == "houses" else Notices.RES_ICON) % k
+		assert_true(ResourceLoader.exists(path), "existe el ícono %s" % path)
+	assert_eq(TopBar.day_text(4), "Día 4 de primavera")
+
+## Con una carta abierta abajo, los avisos llegan hasta su borde (8.2: le tapaban el título y la cruz).
+func test_los_avisos_no_tapan_la_carta() -> void:
+	assert_eq(Notices.fit([40, 40, 40], 92.0, 1000.0), 3, "sin carta, todos")
+	assert_eq(Notices.fit([40, 40, 40], 92.0, 92.0 + 40 + Notices.SEP + 40), 2, "el que no entra queda escondido")
+	assert_eq(Notices.fit([40, 60, 20], 92.0, 92.0 + 40 + Notices.SEP + 50), 1, "uno alto no deja pasar a los viejos de abajo")
+	assert_eq(Notices.fit([40], 92.0, 100.0), 0, "ni el primero, si la carta llega arriba")
+	assert_eq(Notices.fit([], 92.0, 100.0), 0)
+
+## Los avisos que esperan escondidos no gastan su tiempo, y uno repetido sube arriba (el revisor, 8.2).
+func test_los_avisos_que_esperan() -> void:
+	var nt := Notices.new()
+	add_child_autofree(nt)
+	nt.add("Se terminó la choza.")
+	nt.add("Se terminó la leña en la choza: adentro hace frío.", "warning")
+	nt.add("Nadie trabaja en la cabaña del leñador: faltan peones.", "warning")
+	var old: Dictionary = nt.shown[2]
+	(old.node as Control).visible = false   # como si una carta abierta no lo dejara entrar
+	nt.tick(5.0)
+	assert_eq(float(old.t), 0.0, "escondido, no gasta su tiempo")
+	assert_eq(float(nt.shown[0].t), 5.0, "a la vista, sí")
+	assert_true((old.node as Control).visible, "sin carta abierta vuelve a verse")
+	nt.add("Se terminó la choza.")
+	assert_eq(String(nt.shown[0].text), "Se terminó la choza.", "repetido, sube arriba")
+	assert_eq(float(nt.shown[0].t), 0.0, "y con su tiempo renovado")
+	assert_eq(nt.shown.size(), 3, "no se repite")
+	assert_eq(nt._box.get_child(0), nt.shown[0].node, "la pila de la pantalla va en el mismo orden")

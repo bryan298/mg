@@ -192,6 +192,16 @@ const HOME_FOOD_LOW: int = 5
 const FOOD_CARRY: int = 4
 const HOME_EAT_SLACK: float = 25.0
 const HOME_ROT: float = 0.5
+## El granero del barrio (paso 10c, como el de Manor Lords y los depósitos de Farthest Frontier):
+## guarda GRANARY_KEEP raciones de cada comida que dura (las bayas y el pescado fresco se pudrirían
+## en el camino) y lo llenan los peones libres de a GRANARY_CARRY desde las pilas que quedan a
+## GRANARY_MIN_M m o más (más cerca no vale el viaje). Bajo techo, como la despensa (HOME_ROT).
+const GRANARY_KEEP: int = 10
+const GRANARY_CARRY: int = 6
+const GRANARY_MIN_M: float = 40.0
+## El pozo que pone el jugador (paso 10c): solo donde el agua de abajo (SoilPlanner, "groundwater")
+## llega a WELL_MIN_WATER y no es salobre (SoilPlanner.BRACKISH).
+const WELL_MIN_WATER: float = 0.3
 ## El agua de la casa (paso 10b): hasta HOME_WATER tragos; con HOME_WATER_LOW o menos, uno de la
 ## casa trae un balde (WATER_CARRY tragos) del pozo o de un lago dulce; llenarlo tarda FILL_S.
 const HOME_WATER: int = 6

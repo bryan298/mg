@@ -68,6 +68,7 @@ func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	var t := IslandGenerator.generate(Game.seed)
 	Game.terrain = t
+	if SoilView.view == SoilView.WELL: SoilView.view = SoilView.NONE   # cargada con el pozo en la mano (el revisor, 10c)
 	SoilView.publish(t)   # las capas del suelo, para pintarlas sobre el terreno (F8)
 	build_ms["isla"] = Time.get_ticks_msec() - t0
 
@@ -359,7 +360,7 @@ func _on_site_changed(id: int) -> void:
 	_site_done[id] = true
 	if Sites.BUILDINGS[s.tipo].get("cosecha", "") == "pesca": sites_view.place_piers()   # su muelle (11b)
 	for e in Sites.yard_piles(s):
-		var i := stocks.add_pile(e[0], e[1], e[2], id)
+		var i := stocks.add_pile(e[0], e[1], e[2], id, e[3])
 		camp_view.add_pile(i, e[0], e[1])
 	if nav and nav.tiles > 0:
 		for ob in Sites.fence_obstacles(s): nav.add_obstacle_entry(ob)

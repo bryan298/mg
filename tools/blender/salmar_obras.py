@@ -22,6 +22,10 @@
 #  - recolectora:    la choza de la recolectora (paso 9.3): redonda, de varas tejidas, techo
 #                    cónico de paja, canastas con bayas, hongos y hierbas y un secadero; la
 #                    pila de bayas la pone el juego a la derecha
+#  - granero:        el granero del barrio (paso 10c): de troncos como la choza, sobre pilotes de
+#                    piedra con sombrero (para que no suban los ratones), piso de tablas, techo de
+#                    paja, puerta con escalerita y sacos al costado; las pilas de comida las pone el
+#                    juego adelante, en fila (Sites "granero")
 #  Facetado, origen en la base, metros reales, como tools/blender/salmar_campamento.py.
 # ═══════════════════════════════════════════════════════════════════════════
 import bpy, math, random, os, sys
@@ -46,7 +50,7 @@ PALETTE = {
     "Pez": (0.66, 0.70, 0.72), "Pez_Lomo": (0.28, 0.37, 0.44), "Red": (0.30, 0.26, 0.20), "Bote": (0.44, 0.30, 0.18),
     "Ladrillo": (0.62, 0.33, 0.24), "Ladrillo_Osc": (0.50, 0.26, 0.19), "Barro_Fondo": (0.66, 0.56, 0.42),
     "Salmuera": (0.15, 0.44, 0.45), "Salmuera_Clara": (0.47, 0.74, 0.68), "Sal": (0.95, 0.96, 0.94), "Sal_Sombra": (0.84, 0.88, 0.90),
-    "Arpillera": (0.70, 0.58, 0.40),
+    "Arpillera": (0.70, 0.58, 0.40), "Agua": (0.30, 0.58, 0.78),
 }
 MATS = {}
 GLOW = {"Ventana_Luz": 2.5}
@@ -637,6 +641,162 @@ def pier():
         for sgn in (-1, 1):
             beam((sgn * (Wp / 2 - 0.02), y, 0.22), (sgn * (Wp / 2 - 0.02), y, -2.6), 0.07, "Corteza", 6)
 
+# ── El granero (10c, docs/referencias/fase10/pozo_granero_10c.jpg, paneles 4 y 5) ──
+def staddles(W, D, rnd):
+    """Los pilotes de piedra del granero: un bloque redondo y su tapa un poco más ancha."""
+    for x in (-W / 2 + 0.2, 0.0, W / 2 - 0.2):
+        for y in (-D / 2 + 0.2, D / 2 - 0.2):
+            cyl(0.2, 0.44, (x, y, 0.22), "Piedra_Osc" if rnd.random() < 0.5 else "Piedra", verts=8, rot=(0, 0, rnd.uniform(0, 1)))
+            cyl(0.25, 0.1, (x, y, 0.48), "Piedra", verts=8, rot=(0, 0, rnd.uniform(0, 1)))
+
+def plank_floor(W, D, lift):
+    for i in range(9):
+        y = -D / 2 - 0.1 + (i + 0.5) * ((D + 0.2) / 9)
+        box((W + 0.3, (D + 0.2) / 9 - 0.015, 0.08), (0.0, y, lift - 0.06), "Tablilla" if i % 2 else "Madera")
+
+def ladder(foot, top, width, rungs):
+    """Una escalera de mano: dos largueros y sus peldaños, de `foot` a `top` (puntos en el suelo y arriba)."""
+    fx, fy, fz = foot; tx, ty, tz = top
+    for dx in (-width / 2, width / 2):
+        beam((fx + dx, fy, fz), (tx + dx, ty, tz), 0.04, "Madera_Osc", 6)
+    for k in range(1, rungs + 1):
+        t = k / (rungs + 1)
+        y = fy + (ty - fy) * t; z = fz + (tz - fz) * t
+        beam((fx - width / 2, y, z), (fx + width / 2, y, z), 0.03, "Madera", 6)
+
+def granary():
+    rnd = random.Random(21)
+    W, D, r = 3.2, 2.6, 0.12
+    lift = 0.62   # el piso, arriba de los pilotes (para que no suban los ratones)
+    staddles(W, D, rnd)
+    plank_floor(W, D, lift)
+    # Las paredes de troncos, arriba del piso (log_walls arma desde el suelo: se suben después)
+    before = set(bpy.context.scene.objects)
+    door = (-0.36, 0.36)
+    top = log_walls(W, D, 6, r, rnd, front_gap=lambda k: door if k < 5 else None, over=0.2)
+    pitch = math.radians(40)
+    step = 2 * r - 0.02
+    j = 0
+    while True:   # los hastiales, como los de la choza
+        h = r + j * step
+        half = W / 2 - h / math.tan(pitch)
+        if half < 0.22: break
+        for y in (-D / 2, D / 2): log_x(-half, half, y, top + h, r, rnd)
+        j += 1
+    for o in set(bpy.context.scene.objects) - before: o.location.z += lift
+    top += lift
+    gable_roof(0.0, 0.0, W, D, top, 40, rnd, eave=0.45, rows=4)
+    # La puerta de tablas con su dintel y la escalera de mano apoyada en el umbral (la referencia)
+    for i in range(3):
+        box((0.24, 0.06, 1.1), (-0.24 + i * 0.24, -D / 2 + 0.05, lift + 0.56), "Puerta" if i != 1 else "Madera_Osc")
+    box((0.92, 0.18, 0.16), (0.0, -D / 2, lift + 1.17), "Madera_Osc")
+    ladder((0.0, -D / 2 - 0.75, 0.0), (0.0, -D / 2 - 0.05, lift + 0.02), 0.5, 3)
+    # Los sacos de harina a la derecha (+X, el costado que se ve) y un canasto
+    for dy, dz, sc in ((-0.6, 0.0, 1.0), (-0.05, 0.0, 0.95), (0.5, 0.0, 1.05), (-0.32, 0.48, 0.9)):
+        cx = W / 2 + 0.55
+        cyl(0.27 * sc, 0.5 * sc, (cx, dy, 0.25 * sc + dz), "Arpillera", verts=7, rot=(0.0, rnd.uniform(-0.15, 0.15), rnd.uniform(0, 1)))
+        cyl(0.09 * sc, 0.1 * sc, (cx, dy, 0.53 * sc + dz), "Soga", verts=6)   # el atado de arriba
+    cyl(0.24, 0.32, (W / 2 + 0.5, 1.05, 0.16), "Mimbre", verts=8)
+    cyl(0.21, 0.05, (W / 2 + 0.5, 1.05, 0.31), "Mimbre_Osc", verts=8)
+
+def granary_frame():
+    """El granero a medio hacer (panel 5): los pilotes, el piso, cuatro hiladas sin techo, la
+    escalera apoyada y troncos al costado."""
+    rnd = random.Random(22)
+    W, D, r = 3.2, 2.6, 0.12
+    lift = 0.62
+    staddles(W, D, rnd)
+    plank_floor(W, D, lift)
+    before = set(bpy.context.scene.objects)
+    log_walls(W, D, 4, r, rnd, front_gap=lambda k: (-0.36, 0.36), over=0.2)
+    for o in set(bpy.context.scene.objects) - before: o.location.z += lift
+    ladder((-0.9, -D / 2 - 0.8, 0.0), (-0.9, -D / 2 - 0.08, lift + 1.0), 0.45, 5)
+    for k, (x, z) in enumerate(((0.0, 0.13), (0.27, 0.13), (0.54, 0.13), (0.13, 0.36), (0.4, 0.36))):
+        log_y(-0.9, 0.9, W / 2 + 0.6 + x, z, 0.13, rnd)
+
+# ── El pozo del barrio (10c, paneles 1 y 2) ─────────────────────────────
+def stone_ring(R, courses, rnd, n=11, h=0.25, skip=()):
+    """Un aro de piedras de campo en hiladas trabadas (cada hilada corrida media piedra)."""
+    for k in range(courses):
+        for i in range(n):
+            if (k, i) in skip: continue
+            a = (i + 0.5 * (k % 2)) * math.tau / n
+            w = 2 * math.pi * R / n * rnd.uniform(0.86, 0.96)
+            box((0.3, w, h * rnd.uniform(0.9, 1.05)), (R * math.cos(a), R * math.sin(a), h * 0.5 + k * h),
+                "Piedra" if (i + k) % 3 else "Piedra_Osc", rot=(0, 0, a + rnd.uniform(-0.05, 0.05)))
+
+def bucket(loc, rnd, water=True):
+    x, y, z = loc
+    cyl(0.14, 0.24, (x, y, z + 0.12), "Madera", verts=8)
+    for dz in (0.05, 0.19):
+        cyl(0.145, 0.03, (x, y, z + dz), "Hierro", verts=8)
+    if water: cyl(0.12, 0.02, (x, y, z + 0.23), "Agua", verts=8)
+    beam((x - 0.13, y, z + 0.24), (x, y, z + 0.38), 0.012, "Hierro", 4)
+    beam((x, y, z + 0.38), (x + 0.13, y, z + 0.24), 0.012, "Hierro", 4)
+
+def village_well():
+    rnd = random.Random(31)
+    R = 0.62
+    # El empedrado redondo alrededor (la referencia): lajas apretadas en dos anillos sobre un piso oscuro
+    cyl(R + 0.98, 0.05, (0, 0, 0.025), "Piedra_Osc", verts=14)
+    for ring, (d, n) in enumerate(((R + 0.33, 11), (R + 0.75, 16))):
+        for i in range(n):
+            a = (i + 0.5 * ring) * math.tau / n + rnd.uniform(-0.04, 0.04)
+            cyl(d * math.pi / n * rnd.uniform(0.92, 1.02), 0.07, (d * math.cos(a), d * math.sin(a), 0.05), "Piedra" if (i + ring) % 4 else "Piedra_Osc",
+                verts=rnd.choice((5, 6)), rot=(0, 0, rnd.uniform(0, 1)))
+    stone_ring(R, 3, rnd)
+    cyl(R - 0.16, 0.04, (0, 0, 0.74), "Hueco", verts=11)   # lo hondo, oscuro
+    cyl(R - 0.17, 0.02, (0, 0, 0.45), "Agua", verts=11)
+    # Los dos postes a los costados, la viga de arriba y el torno con su manivela (el eje en X)
+    for x in (-0.85, 0.85):
+        box((0.13, 0.13, 1.95), (x, 0, 0.98), "Madera")
+        beam((x, 0.0, 0.05), (x * 0.75, 0.3, 0.02), 0.05, "Madera_Osc", 6)   # el tornapunta
+    cyl(0.09, 1.62, (0, 0, 1.25), "Madera_Osc", verts=7, rot=(0, math.pi / 2, 0))
+    for k in range(5):   # la soga enrollada
+        cyl(0.11, 0.05, (-0.25 + k * 0.08, 0, 1.25), "Soga", verts=7, rot=(0, math.pi / 2, 0))
+    beam((0.93, 0.0, 1.25), (0.98, 0.0, 1.25), 0.03, "Hierro", 5)
+    beam((0.98, 0.0, 1.25), (0.98, -0.2, 1.05), 0.025, "Hierro", 5)
+    beam((0.98, -0.2, 1.05), (1.08, -0.2, 1.05), 0.03, "Madera_Osc", 5)
+    beam((0.0, 0.0, 1.15), (0.0, 0.0, 0.95), 0.012, "Soga", 4)
+    bucket((0.0, 0.0, 0.7), rnd)
+    bucket((0.55, -R - 0.5, 0.08), rnd)   # uno lleno en el suelo, adelante a la derecha
+    # El techo de paja empinado, con la cumbrera a lo largo del torno (X), gruesa y en hileras
+    pitch = math.radians(55)
+    half = 0.6                        # medio ancho del techo en Y, hasta el alero
+    run = half / math.cos(pitch)
+    ridge = 1.9 + half * math.tan(pitch) * 0.7
+    over_x = 0.98
+    rows = 5
+    for sgn in (-1, 1):
+        for k in range(rows):
+            t0 = k / rows; t1 = (k + 1.35) / rows; mid = (t0 + t1) / 2
+            box((2 * over_x, (t1 - t0) * run, 0.13), (0.0, sgn * mid * run * math.cos(pitch), ridge - mid * run * math.sin(pitch) + 0.035 * (k % 2)),
+                "Paja" if k % 2 == 0 else "Paja_Osc", rot=(-sgn * pitch, 0, 0))
+        for k in range(7):   # el borde del alero, cortado desparejo
+            x = -over_x + (k + 0.5) * (2 * over_x / 7)
+            box((2 * over_x / 7 + 0.02, 0.18, 0.11), (x, sgn * (run * math.cos(pitch) - 0.04), ridge - run * math.sin(pitch) + rnd.uniform(-0.03, 0.03)),
+                "Paja_Lomo", rot=(-sgn * pitch, 0, 0))
+    box((2 * over_x + 0.06, 0.22, 0.16), (0.0, 0.0, ridge + 0.05), "Paja_Lomo")
+    box((1.8, 0.1, 0.1), (0.0, 0.0, 1.9), "Madera_Osc")   # la viga de arriba, entre los postes
+    # El abrevadero de piedra adelante a la izquierda (se ve desde la cámara), con agua
+    tx, ty = -R - 0.55, -R - 0.55
+    box((1.15, 0.5, 0.34), (tx, ty, 0.17), "Piedra_Osc", rot=(0, 0, 0.8))
+    box((1.0, 0.36, 0.06), (tx, ty, 0.31), "Agua", rot=(0, 0, 0.8))
+
+def well_frame():
+    """El pozo a medio hacer (panel 2): una hilada y media del aro, piedras sueltas y la soga en rollo."""
+    rnd = random.Random(32)
+    R = 0.62
+    cyl(R + 0.3, 0.05, (0, 0, 0.025), "Piedra_Osc", verts=12)
+    stone_ring(R, 2, rnd, skip={(1, i) for i in range(5, 11)})
+    cyl(R - 0.16, 0.03, (0, 0, 0.03), "Hueco", verts=11)
+    for k in range(9):   # las piedras que faltan, apiladas al costado
+        a = 2.4 + rnd.uniform(-0.5, 0.5); d = R + 0.75 + rnd.uniform(0, 0.4)
+        box((0.3, 0.24, 0.2), (d * math.cos(a), d * math.sin(a), 0.1 + (0.2 if k > 5 else 0.0)), "Piedra" if k % 2 else "Piedra_Osc", rot=(0, 0, rnd.uniform(0, 3)))
+    for k in range(4):   # la soga en rollo
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.22 - k * 0.012, minor_radius=0.025, major_segments=10, minor_segments=4, location=(R + 0.7, -0.7, 0.03 + k * 0.035))
+        act().data.materials.append(M("Soga"))
+
 def gable_roof(cx, cy, w, d, wall_top, pitch_deg, rnd, eave=0.3, rows=3):
     """Un techo de paja a dos aguas (cumbrera a lo largo de Y), en hileras, para casillas chicas."""
     pitch = math.radians(pitch_deg)
@@ -737,7 +897,8 @@ def salt_works():
     o = act(); o.scale = (1.0, 1.0, 0.5); o.data.materials.append(M("Sal"))
 
 PIECES = {"choza": hut, "armazon_choza": hut_frame, "deposito": storage_yard, "obra": site_marker,
-    "lenador": woodcutter, "recolectora": forager, "lenera": firewood_shed, "pescador": fisher_hut, "muelle": pier, "salina": salt_works}
+    "lenador": woodcutter, "recolectora": forager, "lenera": firewood_shed, "pescador": fisher_hut, "muelle": pier, "salina": salt_works,
+    "granero": granary, "armazon_granero": granary_frame, "pozo_aldea": village_well, "armazon_pozo": well_frame}
 
 def finalize(name):
     """Junta todo en una malla, salvo lo que el juego prende y apaga por su nombre ("Luz")."""
@@ -763,7 +924,7 @@ def finalize(name):
 
 def render_sheet():
     reset()
-    xs = {"obra": (-6.5, 0), "armazon_choza": (0, 0), "choza": (6.0, 0), "deposito": (12.5, 0), "lenador": (19.5, 0), "recolectora": (25.5, 0), "lenera": (31.0, 0)}
+    xs = {"obra": (-6.5, 0), "armazon_choza": (0, 0), "choza": (6.0, 0), "deposito": (12.5, 0), "lenador": (19.5, 0), "recolectora": (25.5, 0), "lenera": (31.0, 0), "granero": (37.0, 0), "pozo_aldea": (42.0, 0)}
     for n, (x, y) in xs.items():
         bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, n + ".glb"))
         for o in bpy.context.selected_objects:

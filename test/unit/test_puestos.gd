@@ -184,6 +184,29 @@ func test_el_leñador_entero_en_el_bucle_sin_perder_un_tronco() -> void:
 	assert_eq(w.st.amount("madera"), 1, "y no apareció otro")
 	assert_eq(sim.stats.harvested, 1)
 
+## El que iba a esperar al campamento y en el camino le dan un puesto va a trabajar, no a esperar
+## (sonda_puestos: el recolector caminó y esperó en el campamento de 9 a 15).
+func test_con_puesto_nuevo_deja_de_ir_a_esperar() -> void:
+	var w := _zone_world()
+	var pp := People.new()
+	var p := _adult(pp, w.lodge + Vector3(0, 0, 4))
+	w.s.set_cupo(w.id, 1)
+	var sim := PeopleSim.new()
+	sim.query = func(a: Vector3, b: Vector3) -> PackedVector3Array: return PackedVector3Array([a, Vector3(b.x, a.y, b.z)])
+	sim.sync_paths = true
+	sim.setup(pp, null, RID(), w.lodge + Vector3(-60, 0, 0))
+	sim.stocks = w.st
+	sim.harvest = w.h
+	sim.sites = w.s
+	add_child_autofree(sim)
+	Clock.hour = 9.0
+	p.plan = [Plan.go_to(w.lodge + Vector3(-60, 0, 0), "va al campamento"), Plan.wait(40.0, "espera en el campamento")]
+	sim.jobs_dirty = true
+	for f in 10: sim.step(1.0 / 30.0)
+	assert_eq(p.job, w.id, "le dieron el puesto")
+	assert_true(p.plan.any(func(st): return st.get("k") == "trabajar"), "y va a trabajar: %s" % str(p.plan.map(func(x): return x.get("que"))))
+	assert_eq(sim.stats.interrupts, 1, "cortó la espera una vez")
+
 # ── Guardar ─────────────────────────────────────────────────────────────────
 
 func test_los_cupos_y_los_puestos_se_guardan() -> void:

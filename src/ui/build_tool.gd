@@ -10,7 +10,8 @@ extends CanvasLayer
 ## y la choza (la primera casa).
 const OPTIONS := [["deposito", "Depósito (B)", KEY_B], ["choza", "Choza (V)", KEY_V],
 	["lenador", "Cabaña del leñador (L)", KEY_L], ["recolectora", "Choza de la recolectora (G)", KEY_G],
-	["lenera", "Leñera (F)", KEY_F], ["pescador", "Choza del pescador (K)", KEY_K], ["salina", "Salina (N)", KEY_N]]
+	["lenera", "Leñera (F)", KEY_F], ["pescador", "Choza del pescador (K)", KEY_K], ["salina", "Salina (N)", KEY_N],
+	["pozo", "Pozo (Z)", KEY_Z], ["granero", "Granero (O)", KEY_O]]   # 10c: el barrio lejos se abastece cerca
 const MAX_SLOPE: float = 10.0
 const GAP_SITES: float = 2.0       ## entre obras, además de los radios
 
@@ -26,6 +27,7 @@ var why_not := ""
 var tipo := "deposito"
 var _buttons := {}
 var _ghosts := {}
+var _soil_before := -1              ## la capa del suelo que se veía antes de poner un pozo (10c; -1: no la cambiamos)
 var _hint: Label = null
 var _ghost: Node3D = null
 var _ok_mat: StandardMaterial3D = null
@@ -103,6 +105,24 @@ func set_active(on: bool, what: String = "") -> void:
 	if on:
 		for t in others:
 			if t.get("active"): t.set_active(false)
+	_sync_soil(on)
+
+## El pozo (10c, panel 3 de docs/referencias/fase10): mientras se pone, el agua de abajo pintada en
+## el suelo, como la fertilidad de Manor Lords (azul: hay agua; violeta: salobre). Al salir, vuelve
+## lo que se veía.
+func _sync_soil(on: bool) -> void:
+	var water_view: bool = on and bool(Sites.BUILDINGS[tipo].get("pozo", false))
+	if water_view and _soil_before < 0:
+		_soil_before = SoilView.view
+		SoilView.show(SoilView.WELL)
+	elif not water_view and _soil_before >= 0:
+		if SoilView.view == SoilView.WELL: SoilView.show(_soil_before)   # si eligieron otra en F8, queda esa
+		_soil_before = -1
+
+## Al irse (se carga otra partida con el pozo en la mano): el suelo no queda pintado (el revisor).
+func _exit_tree() -> void:
+	if _soil_before >= 0 and SoilView.view == SoilView.WELL: SoilView.show(_soil_before)
+	_soil_before = -1
 
 ## ¿Se puede poner la obra ahí? (puro con los datos del mundo) "" si se puede; si no, por qué.
 func check(pos: Vector3) -> String:
@@ -124,6 +144,9 @@ func check(pos: Vector3) -> String:
 		var cover := Sites.cover_radius(tipo)
 		var usable := harvest.ids_in(pos, float(info.zona), "pesca", Clock.day).filter(func(id): return Vector2(harvest.nodes[id].pos.x - pos.x, harvest.nodes[id].pos.z - pos.z).length() >= cover)
 		if usable.size() < int(info.costa): return "lejos del agua: va en la costa"
+	if info.get("pozo", false):   # el pozo (10c): donde hay agua dulce debajo
+		var why := Sites.well_why_not(terrain.soil_at(pos.x, pos.z))
+		if why != "": return why
 	if info.get("mar", false):   # la salina (11d): en la orilla del mar, casi al nivel del agua
 		var sea := ShorePlanner.salt_site(terrain, pos, r)
 		if sea != "": return sea
@@ -223,6 +246,7 @@ func _process(_delta: float) -> void:
 		_zone.show_at(c, float(info.zona), terrain, valid, marks)
 	else: _zone.hide_ring()
 	var turn := "se gira sola hacia el mar" if Sites.BUILDINGS[tipo].get("mar", false) else "R gira"   # la salina (11d): la compuerta, siempre al agua
+	if Sites.BUILDINGS[tipo].get("pozo", false): turn = "azul: hay agua debajo · violeta: salobre · " + turn   # 10c
 	_hint.text = "%s (pide %s) · %s · clic pone la obra · clic derecho sale%s" % [String(Sites.BUILDINGS[tipo].nombre).capitalize(), _needs_text(), turn, "" if valid else " · NO: " + why_not]
 
 func _build() -> void:
@@ -233,7 +257,7 @@ func _build() -> void:
 	_hint.anchor_right = 0.5
 	_hint.offset_left = -380.0
 	_hint.offset_right = 380.0
-	_hint.offset_top = 16.0
+	_hint.offset_top = TopBar.BAR_H + 18.0   # debajo de la barra de arriba (la tapaba: el revisor, 8.2)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.add_theme_font_size_override("font_size", 15)
 	_hint.add_theme_color_override("font_color", VillagerCard.INK)

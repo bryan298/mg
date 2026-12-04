@@ -268,7 +268,12 @@ func _process(_d: float) -> bool:
 					var dist := -1.0
 					if node >= 0: dist = Vector2(p.position.x - m.harvest.nodes[node].pos.x, p.position.z - m.harvest.nodes[node].pos.z).length()
 					var pl: Array = p.plan.map(func(x): return x.get("k"))
-					print("H%.1f %s · %s · %s · mata %d a %.1f m · plan %s paso %d" % [clock.hour, p.name.get_slice(" ", 0), "camina" if p.walking else "quieto", str(p.current_step().get("que", "")), node, dist, str(pl), p.step])
+					# Con el porqué de lo que eligió y, si en su zona no hay qué juntar, el motivo (para
+					# entender una corrida en la que la pila quedó vacía)
+					var js: Dictionary = m.sites.get_site(p.job)
+					var inf: Dictionary = m.sites.BUILDINGS[js.tipo]
+					var none: String = m.harvest.why_none(m.sites.zone_center(js), float(inf.zona), String(inf.cosecha), clock.day, m.people_sim.now_hours())
+					print("H%.1f %s · %s · %s · mata %d a %.1f m · plan %s paso %d · por qué %s%s" % [clock.hour, p.name.get_slice(" ", 0), "camina" if p.walking else "quieto", str(p.current_step().get("que", "")), node, dist, str(pl), p.step, str(p.why.slice(0, 2)), "" if none == "" else " · sin mata: " + none])
 			if clock.hour < minf(float(get_meta("desde")) + 7.0, 17.0): return false
 			var wood: int = int(m.stocks.piles[wood_pile].n)
 			var berries: int = int(m.stocks.piles[berry_pile].n)

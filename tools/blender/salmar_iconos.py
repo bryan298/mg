@@ -473,6 +473,39 @@ def build_resource(t):
         bpy.ops.mesh.primitive_uv_sphere_add(radius=0.9, location=(0, 0, 0.45), segments=20, ring_count=12)
         o = bpy.context.active_object; o.scale = (1.3, 0.8, 0.55); o.data.materials.append(mat("Pan", (0.72, 0.45, 0.18)))
         for k in range(3): box((0.08, 0.7, 0.06), (-0.45 + k * 0.45, 0, 0.93), mat("Corte", (0.90, 0.75, 0.48)), rot=(0, 0, math.radians(30)))
+    elif t == "biscuit":   # la galleta de barco (10c, panel 7 de docs/referencias/fase10): redonda, chata, con sus agujeritos
+        crust = mat("Galleta", (0.78, 0.58, 0.32)); top = mat("Galleta_Clara", (0.88, 0.72, 0.45))
+        cyl(0.95, 0.34, (0, 0, 0.17), crust, verts=16)
+        cyl(0.86, 0.06, (0, 0, 0.36), top, verts=16)
+        for i in range(3):
+            for j in range(3):
+                cyl(0.07, 0.04, (-0.42 + i * 0.42, -0.42 + j * 0.42, 0.4), mat("Agujero", (0.50, 0.33, 0.16)), verts=6)
+    elif t == "cheese":    # el queso (10c): la rueda con la cáscara más oscura y una cuña cortada adelante
+        paste = mat("Queso", (0.96, 0.80, 0.30)); rind = mat("Cascara", (0.86, 0.62, 0.18))
+        cyl(0.92, 0.62, (0, 0, 0.31), rind, verts=18)
+        cyl(0.88, 0.04, (0, 0, 0.63), paste, verts=18)
+        def prism(pts, h, z0, m):   # una cuña: el triángulo de `pts` (x, y) parado de z0 a z0 + h
+            vs = [(x, y, z0) for x, y in pts] + [(x, y, z0 + h) for x, y in pts]
+            me = bpy.data.meshes.new("cuna"); me.from_pydata(vs, [], [(0, 2, 1), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)]); me.update()
+            ob = bpy.data.objects.new("cuna", me); bpy.context.scene.collection.objects.link(ob); ob.data.materials.append(m)
+        prism([(0.05, -0.05), (1.25, -0.55), (1.25, 0.35)], 0.6, 0.0, paste)   # la cuña, afuera de la rueda
+        for k in range(3):   # los ojos del queso en la cuña
+            cyl(0.06, 0.02, (0.75 + k * 0.15, -0.1 + (k % 2) * 0.2, 0.61), mat("Ojo", (0.80, 0.60, 0.16)), verts=6)
+    elif t == "salted_fish":   # el pescado salado (10c): abierto y chato, pálido, con granos de sal encima
+        flesh = mat("Salado", (0.92, 0.66, 0.50), rough=0.6); skin = mat("Piel", (0.42, 0.42, 0.40), rough=0.6)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.8, location=(0.15, 0, 0.32), segments=14, ring_count=8)
+        o = bpy.context.active_object; o.scale = (1.45, 1.0, 0.36); o.data.materials.append(skin)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.74, location=(0.17, 0, 0.42), segments=14, ring_count=8)
+        o = bpy.context.active_object; o.scale = (1.36, 0.88, 0.3); o.data.materials.append(flesh)
+        box((1.7, 0.09, 0.06), (0.2, 0, 0.64), mat("Espina", (0.80, 0.55, 0.40)))   # la espina, al medio
+        for k in range(5):   # las costillas
+            box((0.05, 1.1, 0.04), (-0.4 + k * 0.28, 0, 0.62), mat("Espina", (0.80, 0.55, 0.40)))
+        c = cone(0.55, 0.8, (-1.15, 0, 0.36), skin, verts=4)   # la cola, pegada al cuerpo
+        c.rotation_euler = (0, math.radians(-90), 0); c.scale = (0.45, 1.0, 1.0)
+        salt = mat("Sal", (0.97, 0.97, 0.95), rough=0.3)
+        random.seed(11)
+        for k in range(16):
+            box((0.09, 0.09, 0.06), (random.uniform(-0.75, 1.05), random.uniform(-0.45, 0.45), 0.68), salt, rot=(0, 0, random.uniform(0, 1)))
     elif t == "vegetable":
         for i, x in enumerate((-0.35, 0.35)):
             c = cone(0.25, 1.6, (x, 0, 0.3), mat("Zanahoria", (0.90, 0.42, 0.08)), verts=10)
@@ -525,6 +558,48 @@ def build_resource(t):
                 bpy.ops.mesh.primitive_uv_sphere_add(radius=0.2 * k, location=(x - 0.08 * k, sgn * 0.2 * k, z + 0.12 * k), segments=8, ring_count=4)
                 o = bpy.context.active_object; o.scale = (1.25, 0.6, 0.12); o.rotation_euler = (0, 0, math.radians(sgn * -30))
                 o.data.materials.append(wing)
+    elif t == "warning":   # la advertencia de los avisos (paso 8.2, panel 3 de la referencia): triángulo amarillo con el signo
+        plate = mat("Placa", (0.93, 0.70, 0.18), rough=0.5); rim = mat("Borde", (0.45, 0.30, 0.12)); ink = mat("Tinta", (0.10, 0.07, 0.05))
+        parts = []
+        def prism(r, y0, y1, m):   # un triángulo de frente (plano XZ), la punta arriba, con espesor en Y
+            pts = [(0.0, r), (-r * 0.866, -r * 0.5), (r * 0.866, -r * 0.5)]
+            vs = [(x, y0, z) for (x, z) in pts] + [(x, y1, z) for (x, z) in pts]
+            fs = [(0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)]
+            me = bpy.data.meshes.new("tri"); me.from_pydata(vs, [], fs); me.update()
+            ob = bpy.data.objects.new("tri", me); bpy.context.scene.collection.objects.link(ob); ob.data.materials.append(m)
+            return ob
+        parts.append(prism(1.3, 0.1, -0.1, rim))
+        parts.append(prism(1.08, 0.05, -0.15, plate))
+        parts.append(box((0.19, 0.08, 0.66), (0, -0.2, 0.12), ink))   # el signo: el trazo …
+        parts.append(box((0.19, 0.08, 0.19), (0, -0.2, -0.42), ink))  # … y el punto
+        facing_camera(parts)
+    elif t == "bed":       # el descanso de la carta (paso 8.2, panel 6): una cama de madera con su manta y la almohada
+        wood = mat("Madera", (0.52, 0.34, 0.17)); blanket = mat("Manta", (0.62, 0.20, 0.16)); pillow = mat("Almohada", (0.92, 0.88, 0.78))
+        box((2.2, 1.2, 0.35), (0, 0, 0.45), wood)                 # el bastidor
+        box((0.2, 1.3, 1.0), (-1.1, 0, 0.6), wood)                # la cabecera
+        box((0.18, 1.3, 0.55), (1.1, 0, 0.42), wood)              # los pies
+        box((1.7, 1.15, 0.22), (0.18, 0, 0.72), blanket)          # la manta
+        box((0.5, 0.9, 0.22), (-0.72, 0, 0.78), pillow)           # la almohada
+        for x in (-1.05, 1.05):
+            for y in (-0.5, 0.5):
+                box((0.16, 0.16, 0.3), (x, y, 0.15), wood)        # las patas
+    elif t == "heart":     # la vida de la carta (paso 8.2, panel 6): un corazón rojo facetado
+        red = mat("Corazon", (0.78, 0.14, 0.12), rough=0.4)
+        for x in (-0.42, 0.42):
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=0.62, location=(x, 0, 1.05), segments=12, ring_count=8)
+            o = bpy.context.active_object; o.scale = (1.0, 0.55, 1.0); o.data.materials.append(red)
+        bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=1.02, radius2=0.0, depth=1.25, location=(0, 0, 0.42), rotation=(math.radians(180), 0, 0))
+        o = bpy.context.active_object; o.scale = (1.0, 0.55, 1.0); o.data.materials.append(red)
+    elif t == "bell":      # la campanita de los avisos (paso 8.2): bronce, con el badajo y el asa
+        bronze = mat("Bronce", (0.78, 0.55, 0.22), rough=0.35); dark = mat("Oscuro", (0.30, 0.20, 0.10))
+        bpy.ops.mesh.primitive_cone_add(vertices=14, radius1=0.95, radius2=0.42, depth=1.2, location=(0, 0, 0.75))
+        bpy.context.active_object.data.materials.append(bronze)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.43, location=(0, 0, 1.33), segments=14, ring_count=7)
+        bpy.context.active_object.data.materials.append(bronze)
+        torus(0.96, 0.08, (0, 0, 0.16), bronze)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.17, location=(0, 0, 0.0), segments=8, ring_count=5)
+        bpy.context.active_object.data.materials.append(dark)
+        torus(0.2, 0.06, (0, 0, 1.82), dark, rot=(math.radians(90), 0, 0))
     elif t == "stew":
         bowl(0.9, (0, 0, 0), mat("Ceramica", (0.55, 0.32, 0.18)))
         cyl(0.8, 0.05, (0, 0, 0.42), mat("Guiso", (0.50, 0.28, 0.10)), verts=20)
@@ -762,8 +837,8 @@ NEEDS = ["health", "energy", "hunger", "thirst", "happiness", "warmth", "male", 
 STATS = ["population", "houses", "homeless", "morale", "sword", "clock", "season_0", "season_1", "season_2", "season_3"]
 
 WEATHER = ["w_despejado", "w_lluvia", "w_tormenta", "w_nevada", "w_niebla", "w_helada", "w_vendaval", "w_sequia"]
-RESOURCES = ["axe", "hammer", "pine", "basket", "sack", "firewood", "fire", "cold", "rod", "rot", "salt_sack", "rake", "wood", "stone", "charcoal", "planks", "iron_ore", "gold_ore", "iron_ingot", "gold_ingot",
-             "water", "berries", "apple", "raw_meat", "smoked_meat", "food", "bread", "vegetable", "fish",
+RESOURCES = ["axe", "hammer", "pine", "basket", "sack", "firewood", "fire", "cold", "rod", "rot", "salt_sack", "rake", "warning", "bell", "bed", "heart", "wood", "stone", "charcoal", "planks", "iron_ore", "gold_ore", "iron_ingot", "gold_ingot",
+             "water", "berries", "apple", "raw_meat", "smoked_meat", "food", "bread", "vegetable", "fish", "biscuit", "cheese", "salted_fish",
              "stew", "pine_seed", "oak_seed", "birch_seed", "hide", "leather", "tools", "flour",
              "wheat_grain", "salt", "sal_de_luz", "whale_oil", "herbs", "gold"]
 

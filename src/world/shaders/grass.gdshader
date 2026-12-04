@@ -82,7 +82,7 @@ void fragment() {
 	col *= 1.0 - 0.28 * global_wetness;     // mojado, más oscuro
 	if (global_soil_view > 0.5) {
 		vec3 soil = texture(global_soil_tex, v_root.xz * global_soil_map.x + global_soil_map.y).rgb;
-		col = mix(col, soil_overlay(soil, global_soil_view) * mix(0.8, 1.15, v_h), 0.85);
+		col = mix(col, soil_overlay(soil, global_soil_view) * mix(0.8, 1.15, v_h), soil_alpha(soil, global_soil_view));
 	}
 	ALBEDO = col * v_shade;
 	EMISSION = col * sun_glow * glow_strength * v_h * v_h * (1.0 - cloud * 0.8) * (1.0 - global_wetness * 0.7) * (1.0 - global_frost * 0.6);

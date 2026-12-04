@@ -17,6 +17,11 @@ var selected: int = -1
 var _panel: Control = null
 var _name: Label = null
 var _state: Label = null
+var _store: Label = null            ## el granero y el pozo (10c): qué viene o por qué no, a quién le sirve
+var _granary_rows: VBoxContainer = null   ## el granero (10c, panel 7 de la referencia): una fila por comida, "8 / 10"
+var _granary_n := {}                ## tipo → el Label con "8 / 10"
+## El ícono de cada comida del granero (10c)
+const FOOD_ICON := {"galleta": "biscuit", "pescado": "salted_fish", "queso": "cheese", "manzanas": "apple", "bayas": "berries", "pescado_fresco": "fish"}
 var _mats: Label = null            ## lo mismo que los íconos, en texto (para las sondas)
 var _mat_row: HBoxContainer = null
 var _portrait: TextureRect = null
@@ -197,6 +202,7 @@ func _refresh() -> void:
 	_prio.set_pressed_no_signal(int(s.get("prioridad", 0)) == 1)
 	_refresh_work(s, info, done)
 	_refresh_home(s, info, done)
+	_refresh_store(s, info, done)
 	_ring.position = Vector3(s.pos.x, (terrain.ground_height(s.pos.x, s.pos.z) if terrain else s.pos.y) + 0.06, s.pos.z)
 	var r: float = info.radio + 0.6
 	_ring.scale = Vector3(r, 0.2, r)
@@ -216,6 +222,7 @@ func _build(world: Node3D) -> void:
 	holder.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	holder.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel = holder
+	holder.add_to_group(Notices.BELOW)   # los avisos no bajan hasta acá (el título y la cruz a la vista)
 	add_child(holder)
 	var head := PanelContainer.new()
 	head.add_theme_stylebox_override("panel", UIStyle.beam())
@@ -260,6 +267,35 @@ func _build(world: Node3D) -> void:
 	col.add_child(_mats)
 	_state = _label("", 14, UIStyle.INK)
 	box.add_child(_state)
+	_granary_rows = VBoxContainer.new()
+	_granary_rows.name = "Granero"
+	_granary_rows.add_theme_constant_override("separation", 5)
+	_granary_rows.visible = false
+	box.add_child(_granary_rows)
+	for e in Sites.BUILDINGS.granero.pilas:   # "[galleta] Galletas de barco   8 / 10"
+		var kind: String = e[0]
+		var f := PanelContainer.new()
+		f.add_theme_stylebox_override("panel", UIStyle.field(4.0))
+		_granary_rows.add_child(f)
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 8)
+		f.add_child(r)
+		var ic := UIStyle.resource_icon(String(FOOD_ICON.get(kind, "food")), 30)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		r.add_child(ic)
+		var nm := String(Stocks.catalog(kind).get("varios", Stocks.catalog(kind).get("nombre", kind)))
+		var l := _label(nm.left(1).to_upper() + nm.substr(1), 15, UIStyle.INK)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(l)
+		var n := _label("", 17, UIStyle.INK)
+		if UIStyle.title_font(): n.add_theme_font_override("font", UIStyle.title_font())
+		r.add_child(n)
+		_granary_n[kind] = n
+	_store = _label("", 13, UIStyle.INK_SOFT)
+	_store.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_store.custom_minimum_size = Vector2(290, 0)
+	_store.visible = false
+	box.add_child(_store)
 	_bar = ProgressBar.new()
 	_bar.show_percentage = false
 	_bar.custom_minimum_size = Vector2(0, 14)
@@ -403,6 +439,48 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 	_pile_text.add_theme_color_override("font_color", UIStyle.INK_RED if rotting >= 3.0 else UIStyle.INK_SOFT)
 	_rot_icon.visible = rotting >= 1.0
 
+## El granero y el pozo terminados (10c): lo que guarda y lo que viene; a quién le da agua.
+func _refresh_store(s: Dictionary, info: Dictionary, done: bool) -> void:
+	_store.visible = done and (info.get("granero", false) or info.get("pozo", false))
+	_granary_rows.visible = done and info.get("granero", false)
+	if not _store.visible: return
+	if info.get("pozo", false):
+		_store.text = "Agua dulce: acá toman y llenan el balde los que viven cerca."
+		_store.add_theme_color_override("font_color", UIStyle.INK_SOFT)
+		return
+	var have := {}
+	var coming := 0
+	var fed := false   # ¿hay de dónde traerle algo? (las pilas a GRANARY_MIN_M m o más)
+	for i in stocks.piles.size():
+		var pile: Dictionary = stocks.piles[i]
+		if int(pile.get("obra", -1)) != int(s.id): continue
+		have[pile.tipo] = int(pile.n)
+		coming += sites.granary_coming(int(s.id), pile.tipo)
+		if Granary.source_for(stocks, sites, pile.tipo, pile.uso) >= 0: fed = true
+	for k in _granary_n: (_granary_n[k] as Label).text = "%d / %d" % [int(have.get(k, 0)), PeopleBalance.GRANARY_KEEP]
+	_store.text = granary_note(have, coming, fed)
+	_store.add_theme_color_override("font_color", UIStyle.INK_SOFT if fed or coming > 0 else UIStyle.INK_RED)
+
+## Lo que dice el panel de un granero (puro, 10c): lo que guarda, lo que viene y, si nadie le
+## puede traer nada (está al lado de las pilas o no queda qué traer), por qué.
+static func granary_words(have: Dictionary, coming: int, fed: bool) -> String:
+	var parts: PackedStringArray = []
+	for k in have:
+		if int(have[k]) > 0: parts.append(Stocks.count_words(k, int(have[k])))
+	var listed := "nada todavía"
+	if parts.size() == 1: listed = parts[0]
+	elif parts.size() > 1: listed = ", ".join(parts.slice(0, parts.size() - 1)) + " y " + parts[parts.size() - 1]
+	return "Guarda " + listed + " (hasta %d de cada una).\n" % PeopleBalance.GRANARY_KEEP + granary_note(have, coming, fed)
+
+## La línea de abajo del panel del granero (puro): quién se lo llena o, si nadie, por qué.
+static func granary_note(have: Dictionary, coming: int, fed: bool) -> String:
+	var total := 0
+	for k in have: total += int(have[k])
+	if coming > 0: return "Los peones le traen %d más." % coming
+	if not fed and total < PeopleBalance.GRANARY_KEEP * have.size():
+		return "Nadie le trae nada: o está al lado de las pilas del campamento (los vecinos van a las pilas) o no queda comida que dure."
+	return "Lo llenan los peones desde el campamento; los vecinos llenan ahí su despensa."
+
 ## Lo que hay en la despensa, dicho (puro, 10a): "3 galletas, 2 quesos y un pescado" o "Vacía".
 static func pantry_words(pantry: Dictionary) -> String:
 	var parts: PackedStringArray = []
@@ -521,13 +599,13 @@ func _build_home(box: VBoxContainer) -> void:
 	var wrow := HBoxContainer.new()
 	wrow.add_theme_constant_override("separation", 8)
 	wood.add_child(wrow)
+	var wi := UIStyle.resource_icon("firewood", 36)   # el ícono grande a la izquierda (panel 7 de la referencia)
+	wi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wrow.add_child(wi)
 	var wl := _label("Leña", 16, UIStyle.INK)
 	if UIStyle.title_font(): wl.add_theme_font_override("font", UIStyle.title_font())
 	wl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	wrow.add_child(wl)
-	var wi := UIStyle.resource_icon("firewood", 30)
-	wi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	wrow.add_child(wi)
 	_wood_n = _label("", 18, UIStyle.INK)
 	if UIStyle.title_font(): _wood_n.add_theme_font_override("font", UIStyle.title_font())
 	wrow.add_child(_wood_n)
@@ -539,13 +617,13 @@ func _build_home(box: VBoxContainer) -> void:
 	var prow2 := HBoxContainer.new()
 	prow2.add_theme_constant_override("separation", 8)
 	pantry.add_child(prow2)
+	var pi := UIStyle.resource_icon("food", 36)
+	pi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	prow2.add_child(pi)
 	var pl := _label("Despensa", 16, UIStyle.INK)
 	if UIStyle.title_font(): pl.add_theme_font_override("font", UIStyle.title_font())
 	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	prow2.add_child(pl)
-	var pi := UIStyle.resource_icon("food", 28)
-	pi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	prow2.add_child(pi)
 	_pantry_n = _label("", 18, UIStyle.INK)
 	if UIStyle.title_font(): _pantry_n.add_theme_font_override("font", UIStyle.title_font())
 	prow2.add_child(_pantry_n)
@@ -561,13 +639,13 @@ func _build_home(box: VBoxContainer) -> void:
 	var wr := HBoxContainer.new()
 	wr.add_theme_constant_override("separation", 8)
 	water.add_child(wr)
+	var wic := UIStyle.resource_icon("water", 36)
+	wic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wr.add_child(wic)
 	var wlb := _label("Agua", 16, UIStyle.INK)
 	if UIStyle.title_font(): wlb.add_theme_font_override("font", UIStyle.title_font())
 	wlb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	wr.add_child(wlb)
-	var wic := UIStyle.resource_icon("water", 28)
-	wic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	wr.add_child(wic)
 	_water_n = _label("", 18, UIStyle.INK)
 	if UIStyle.title_font(): _water_n.add_theme_font_override("font", UIStyle.title_font())
 	wr.add_child(_water_n)

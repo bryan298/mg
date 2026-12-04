@@ -51,6 +51,34 @@ static func section_box(pad: float = 0.0) -> StyleBox:
 static func beam() -> StyleBox:
 	return _box("ui_viga.png", 6.0, Vector4(12, 3, 12, 5), true, Color(0.08, 0.05, 0.03, 0.95))
 
+## La barra de arriba (paso 8.2, panel 1 de docs/referencias/fase8/clima_8.2.jpg): madera con marco de
+## hierro, filete de bronce y remaches en las esquinas.
+static func bar_box() -> StyleBox:
+	return _box("ui_barra.png", 16.0, Vector4(16, 6, 16, 6), true, Color(0.09, 0.06, 0.03, 0.97))
+
+## Una textura del tema (los aros de las medallas, el divisor, el engranaje). null si falta.
+static func theme_tex(file: String) -> Texture2D:
+	return _tex(file)
+
+## Botón redondo de aro de bronce (la velocidad, panel 1): el activo se prende naranja.
+static func style_round(b: Button) -> void:
+	var states := {"normal": "ui_boton_redondo.png", "hover": "ui_boton_redondo_encima.png", "pressed": "ui_boton_redondo_activo.png",
+		"hover_pressed": "ui_boton_redondo_activo.png", "disabled": "ui_boton_redondo.png"}
+	for st in states:
+		var t := _tex(states[st])
+		if t == null:
+			style_toggle(b)
+			return
+		var sb := StyleBoxTexture.new()
+		sb.texture = t
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_color_override("font_color", Color(0.93, 0.84, 0.62))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 0.92, 0.70))
+	b.add_theme_color_override("font_pressed_color", Color(1.0, 0.96, 0.82))
+	b.add_theme_color_override("font_hover_pressed_color", Color(1.0, 0.96, 0.82))
+	if title_font(): b.add_theme_font_override("font", title_font())
+
 ## Placa de madera para botones: "normal", "hover" o "pressed".
 static func wood_button(state: String = "normal") -> StyleBox:
 	var file: String = {"normal": "ui_boton.png", "hover": "ui_boton_encima.png", "pressed": "ui_boton_apretado.png"}.get(state, "ui_boton.png")
@@ -70,11 +98,14 @@ static func style_toggle(b: Button) -> void:
 ## Casilla sobre el pergamino (paso 11a, panel 5 de docs/referencias/fase11/lena_11a.jpg): un
 ## recuadro un poco más claro con borde de tinta, para un dato con su ícono ("Leña 5 / 8").
 static func field(pad: float = 6.0) -> StyleBox:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.95, 0.89, 0.74, 0.55)
+	var sb := StyleBoxFlat.new()   # el marco de bronce de las filas del panel 7 de la referencia del 8.2
+	sb.bg_color = Color(0.93, 0.86, 0.70, 0.6)
 	sb.set_border_width_all(2)
-	sb.border_color = Color(0.52, 0.38, 0.22, 0.75)
-	sb.set_corner_radius_all(4)
+	sb.border_color = Color(0.66, 0.48, 0.22, 0.95)
+	sb.set_corner_radius_all(6)
+	sb.shadow_color = Color(0.25, 0.16, 0.07, 0.35)
+	sb.shadow_size = 2
+	sb.shadow_offset = Vector2(1, 2)
 	sb.content_margin_left = pad + 4.0
 	sb.content_margin_right = pad + 4.0
 	sb.content_margin_top = pad

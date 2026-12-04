@@ -1,7 +1,8 @@
 class_name TopBar
 extends CanvasLayer
-## La barra de arriba (paso 8.2, como la de Farthest Frontier y la del prompt de referencias
-## docs/referencias/prompt_8.2_clima.md): una viga de madera a lo ancho con
+## La barra de arriba (paso 8.2, como la de Farthest Frontier; el arte, con la referencia del usuario
+## docs/referencias/fase8/clima_8.2.jpg, panel 1): madera con marco de hierro y remaches, en tres
+## grupos separados por divisores de bronce, con
 ##   - la estación (su medallón), el día y la hora;
 ##   - el clima (su ícono) y la temperatura del aire, en grados y en palabras;
 ##   - lo que hay: troncos, piedras y raciones (con los días que alcanzan);
@@ -23,6 +24,13 @@ var _date: Label = null
 var _hour: Label = null
 var _sky_icon: TextureRect = null
 var _temp: Label = null
+var _temp_word: Label = null       ## "fresco", debajo de los grados (la referencia)
+var _food_days: Label = null       ## "8 días", al lado de las raciones
+var _food_icon: Control = null     ## el soporte del ícono de la comida (las moscas van encima)
+const BAR_H: float = 74.0          ## el alto de la barra (paso 8.2, panel 1 de la referencia)
+const MEDAL: float = 64.0          ## las medallas de la estación y el clima
+const RES_ICON: float = 44.0       ## los íconos de lo que hay
+const ROUND_BTN: float = 44.0      ## los botones redondos de la velocidad
 var _wood: Label = null
 var _stone: Label = null
 var _firewood: Label = null
@@ -63,6 +71,11 @@ static func date_text(day: int) -> String:
 	var in_season := (maxi(day, 1) - 1) % n + 1
 	return "Día %d de %s · año %d" % [in_season, String(GameClock.SEASON_NAMES[GameClock.season_of(day)]).to_lower(), GameClock.year_of(day)]
 
+## El día en palabras (puro): "Día 4 de primavera" (el año va con la hora, debajo).
+static func day_text(day: int) -> String:
+	var n := GameClock.DAYS_PER_SEASON
+	return "Día %d de %s" % [(maxi(day, 1) - 1) % n + 1, String(GameClock.SEASON_NAMES[GameClock.season_of(day)]).to_lower()]
+
 ## La hora como en un reloj (puro): "07:30".
 static func hour_text(h: float) -> String:
 	var hh := int(floor(fposmod(h, 24.0)))
@@ -71,8 +84,8 @@ static func hour_text(h: float) -> String:
 
 func _refresh() -> void:
 	var day: int = Clock.day
-	_date.text = date_text(day)
-	_hour.text = hour_text(Clock.hour)
+	_date.text = day_text(day)
+	_hour.text = "%s · año %d" % [hour_text(Clock.hour), GameClock.year_of(day)]
 	var s := GameClock.season_of(day)
 	if s != _season_shown:
 		_season_shown = s
@@ -85,7 +98,8 @@ func _refresh() -> void:
 		if ResourceLoader.exists(path): _sky_icon.texture = load(path)
 		_sky_icon.tooltip_text = String(WEATHER_WORDS.get(sky, sky)).capitalize()
 	var air: float = sim.air_c if sim else 15.0
-	_temp.text = "%d° %s" % [roundi(air), Climate.words(air)]
+	_temp.text = "%d°" % roundi(air)
+	_temp_word.text = Climate.words(air)
 	_temp.add_theme_color_override("font_color", Color(0.72, 0.86, 1.0) if air < 4.0 else (Color(1.0, 0.78, 0.5) if air > 24.0 else UIStyle.GOLD))
 	if stocks:
 		_wood.text = str(stocks.amount("madera"))
@@ -95,10 +109,13 @@ func _refresh() -> void:
 		var n: int = people.count() if people else 0
 		var stored: int = sim.sites.stored_food() if sim and sim.sites else 0   # las despensas de las casas (10a)
 		var days := stocks.days_left(n, stored)
-		_food.text = "%d · %s" % [stocks.total() + stored, ("%d días" % int(days)) if days < 99.0 else "de sobra"]
+		_food.text = str(stocks.total() + stored)
+		_food_days.text = ("%d días" % int(days)) if days < 99.0 else "de sobra"
 		_food.add_theme_color_override("font_color", Color(0.95, 0.45, 0.32) if days < 3.0 else UIStyle.GOLD)
+		_food_days.add_theme_color_override("font_color", Color(0.95, 0.55, 0.40) if days < 3.0 else Color(0.86, 0.80, 0.66))
 		var rot := stocks.rot_rate_all(sim.air_c if sim else 15.0, float(weather_state.wetness) if weather_state else 0.0)
-		(_food.get_parent() as Control).tooltip_text = "Raciones (y cuántos días alcanzan)" + ("" if rot < 0.5 else "\nCon este tiempo se pudren %s por día." % ("una" if rot < 1.5 else "unas %d" % roundi(rot)))
+		# El globo va en la celda entera: también sobre el ícono y las moscas (el revisor, 8.2)
+		(_food.get_parent().get_parent() as Control).tooltip_text = "Raciones (y cuántos días alcanzan)" + ("" if rot < 0.5 else "\nCon este tiempo se pudren %s por día." % ("una" if rot < 1.5 else "unas %d" % roundi(rot)))
 		_rot.visible = rot >= ROT_SHOWN
 	if people: _pop.text = str(people.count())
 	for sp in _speed_btns:
@@ -109,77 +126,96 @@ func _refresh() -> void:
 func _build() -> void:
 	var bar := PanelContainer.new()
 	bar.name = "BarraDeArriba"
-	bar.add_theme_stylebox_override("panel", UIStyle.beam())
+	bar.add_theme_stylebox_override("panel", UIStyle.bar_box())
 	bar.anchor_right = 1.0
-	bar.offset_left = 12.0
-	bar.offset_right = -12.0
-	bar.offset_top = 8.0
-	bar.custom_minimum_size = Vector2(0, 52)
+	bar.offset_left = 10.0
+	bar.offset_right = -10.0
+	bar.offset_top = 6.0
+	bar.custom_minimum_size = Vector2(0, BAR_H)
 	bar.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(bar)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 10)
 	bar.add_child(row)
-	# La estación, el día y la hora
-	var when := _section(row)
-	_season_icon = _medallion(when, "")
+	# 1. La estación, el día y la hora; el clima y la temperatura (medallas grandes, como la referencia)
+	_season_icon = _ring_medallion(row, "ui_aro_bronce.png", MEDAL)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", -2)
-	when.add_child(col)
-	_date = _text(col, 15, true)
-	_hour = _text(col, 13, false)
-	# El clima y la temperatura
-	var sky := _section(row)
-	_sky_icon = _medallion(sky, "")
-	_temp = _text(sky, 16, true)
-	# Lo que hay
-	var have := _section(row)
-	_wood = _resource(have, "wood", "Troncos")
-	_stone = _resource(have, "stone", "Piedras")
-	_firewood = _resource(have, "firewood", "Leña (en atados, en las pilas)")
-	_salt = _resource(have, "salt_sack", "Sal (en sacos, en las pilas de las salinas)")
-	_food = _resource(have, "food", "Raciones (y cuántos días alcanzan)")
-	_rot = UIStyle.resource_icon("rot", 22)   # pegado a las raciones: el globo es el de ellas
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(col)
+	_date = _text(col, 18, true)
+	_hour = _text(col, 14, false)
+	_sky_icon = _ring_medallion(row, "ui_aro_acero.png", MEDAL)
+	var tcol := VBoxContainer.new()
+	tcol.add_theme_constant_override("separation", -4)
+	tcol.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(tcol)
+	_temp = _text(tcol, 22, true)
+	_temp_word = _text(tcol, 13, false)
+	_divider(row)
+	# 2. Lo que hay y la gente: el ícono grande arriba y el número abajo
+	_wood = _resource(row, "wood", "Troncos")
+	_rule(row)
+	_stone = _resource(row, "stone", "Piedras")
+	_rule(row)
+	_firewood = _resource(row, "firewood", "Leña (en atados, en las pilas)")
+	_rule(row)
+	_salt = _resource(row, "salt_sack", "Sal (en sacos, en las pilas de las salinas)")
+	_rule(row)
+	_food = _resource(row, "food", "Raciones (y cuántos días alcanzan)")
+	_food_days = _text(_food.get_parent(), 12, false)   # "8 días", al lado del número
+	_rot = UIStyle.resource_icon("rot", 20)   # las moscas, arriba a la derecha de la comida (la referencia)
 	_rot.visible = false
-	_food.get_parent().add_child(_rot)
-	# La gente
-	var pop := _section(row)
-	var pi := TextureRect.new()
-	var pp := HUD % "icon_population"
-	if ResourceLoader.exists(pp): pi.texture = load(pp)
-	pi.custom_minimum_size = Vector2(28, 28)
-	pi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	pi.tooltip_text = "La gente de la aldea"
-	pop.add_child(pi)
-	_pop = _text(pop, 16, true)
+	_rot.position = Vector2(RES_ICON * 0.72, -4.0)
+	_food_icon.add_child(_rot)
+	_rule(row)
+	_pop = _resource(row, "", "La gente de la aldea", HUD % "icon_population")
+	_divider(row)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(sp)
-	# La velocidad
-	var speed := _section(row)
+	_divider(row)
+	# 3. La velocidad: botones redondos, el elegido prendido; y los ajustes (el engranaje)
+	var speed := HBoxContainer.new()
+	speed.add_theme_constant_override("separation", 6)
+	speed.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(speed)
 	for v in GameClock.SPEEDS:
 		var b := Button.new()
 		b.name = "Velocidad_%s" % ("pausa" if v == 0.0 else str(int(v)))
-		b.text = "II" if v == 0.0 else "×%d" % int(v)
+		b.text = "II" if v == 0.0 else "%dx" % int(v)
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(40, 32)
+		b.custom_minimum_size = Vector2(ROUND_BTN, ROUND_BTN)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.add_theme_font_size_override("font_size", 15)
 		b.tooltip_text = "Pausa" if v == 0.0 else "Velocidad ×%d" % int(v)
-		UIStyle.style_toggle(b)
+		UIStyle.style_round(b)
+		b.remove_theme_font_override("font")   # "1x" como la referencia (la letra de los títulos va en versalitas)
 		var speed_v: float = v
 		b.pressed.connect(func(): Clock.set_speed(speed_v))
 		speed.add_child(b)
 		_speed_btns[v] = b
-	_settings_btn = Button.new()   # los ajustes gráficos
+	_settings_btn = Button.new()   # los ajustes gráficos: el engranaje con su nombre abajo (la referencia)
 	_settings_btn.name = "Ajustes"
 	_settings_btn.text = "Ajustes"
+	_settings_btn.icon = UIStyle.theme_tex("ui_engranaje.png")
+	_settings_btn.expand_icon = true
+	_settings_btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	_settings_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_settings_btn.toggle_mode = true
 	_settings_btn.focus_mode = Control.FOCUS_NONE
-	_settings_btn.custom_minimum_size = Vector2(0, 32)
+	_settings_btn.custom_minimum_size = Vector2(62, BAR_H - 14)
+	_settings_btn.add_theme_font_size_override("font_size", 12)
+	_settings_btn.add_theme_constant_override("icon_max_width", 34)
 	_settings_btn.tooltip_text = "Calidad gráfica y cuadros por segundo"
-	UIStyle.style_toggle(_settings_btn)
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]: _settings_btn.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	_settings_btn.add_theme_color_override("font_color", Color(0.93, 0.84, 0.62))
+	_settings_btn.add_theme_color_override("font_hover_color", Color(1.0, 0.92, 0.70))
+	_settings_btn.add_theme_color_override("font_pressed_color", Color(1.0, 0.75, 0.35))
+	_settings_btn.add_theme_color_override("icon_pressed_color", Color(1.0, 0.8, 0.45))
+	_settings_btn.add_theme_color_override("icon_hover_color", Color(1.15, 1.05, 0.9))
 	_settings_btn.toggled.connect(func(on: bool):
 		_settings_panel.visible = on
 		if on: _refresh_settings())
@@ -195,7 +231,7 @@ func _build_settings() -> void:
 	_settings_panel.anchor_right = 1.0
 	_settings_panel.offset_left = -380.0
 	_settings_panel.offset_right = -14.0
-	_settings_panel.offset_top = 66.0
+	_settings_panel.offset_top = BAR_H + 20.0   # con margen: el alto real de la barra depende de la letra
 	_settings_panel.visible = false
 	_settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_settings_panel)
@@ -290,13 +326,95 @@ func _medallion(parent: Control, icon: String) -> TextureRect:
 	if icon != "" and ResourceLoader.exists(Toolbar.ICONS % icon): tr.texture = load(Toolbar.ICONS % icon)
 	return tr
 
-func _resource(parent: Control, icon: String, tip: String) -> Label:
-	var cell := HBoxContainer.new()
-	cell.add_theme_constant_override("separation", 4)
+## Un recurso como en la referencia: el ícono grande arriba y el número abajo (`hud`: un ícono del
+## HUD en vez de uno de recursos). Devuelve el número (en una fila, para sumarle algo al lado).
+func _resource(parent: Control, icon: String, tip: String, hud: String = "") -> Label:
+	var cell := VBoxContainer.new()
+	cell.add_theme_constant_override("separation", -2)
+	cell.alignment = BoxContainer.ALIGNMENT_CENTER
 	cell.tooltip_text = tip
+	cell.mouse_filter = Control.MOUSE_FILTER_STOP
 	parent.add_child(cell)
-	cell.add_child(UIStyle.resource_icon(icon, 24))
-	return _text(cell, 15, true)
+	var holder := Control.new()   # el ícono va en un soporte: encima se le pueden poner cosas (las moscas)
+	holder.custom_minimum_size = Vector2(RES_ICON, RES_ICON)
+	holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(holder)
+	var ic: Control
+	if hud != "":
+		var tr := TextureRect.new()
+		if ResourceLoader.exists(hud): tr.texture = load(hud)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic = tr
+	else:
+		ic = UIStyle.resource_icon(icon, RES_ICON)
+	ic.custom_minimum_size = Vector2(RES_ICON, RES_ICON)
+	ic.size = Vector2(RES_ICON, RES_ICON)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(ic)
+	if icon == "food": _food_icon = holder
+	var nums := HBoxContainer.new()
+	nums.add_theme_constant_override("separation", 5)
+	nums.alignment = BoxContainer.ALIGNMENT_CENTER
+	nums.mouse_filter = Control.MOUSE_FILTER_PASS
+	cell.add_child(nums)
+	return _text(nums, 18, true)
+
+## La raya fina entre un recurso y otro (la referencia).
+func _rule(parent: Control) -> void:
+	var r := ColorRect.new()
+	r.color = Color(0.05, 0.03, 0.02, 0.55)
+	r.custom_minimum_size = Vector2(1, BAR_H - 26)
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(r)
+
+## El divisor de bronce entre grupos (las volutas de las uniones de la referencia).
+func _divider(parent: Control) -> void:
+	var tr := TextureRect.new()
+	tr.texture = UIStyle.theme_tex("ui_divisor.png")
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.custom_minimum_size = Vector2(18, BAR_H - 8)
+	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(tr)
+
+## Una medalla grande: el disco de pergamino, el ícono y el aro encima (bronce con estrella para la
+## estación, acero con remaches para el clima). Devuelve el ícono.
+func _ring_medallion(parent: Control, ring: String, size: float) -> TextureRect:
+	var box := Control.new()
+	box.custom_minimum_size = Vector2(size, size)
+	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	parent.add_child(box)
+	var disk := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.88, 0.81, 0.64)
+	sb.set_corner_radius_all(int(size * 0.4))
+	disk.add_theme_stylebox_override("panel", sb)
+	var inset := size * 0.14
+	disk.position = Vector2(inset, inset)
+	disk.size = Vector2(size - 2.0 * inset, size - 2.0 * inset)
+	disk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(disk)
+	var tr := TextureRect.new()
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var ii := size * 0.1   # el ícono llena la medalla (traen su propio margen)
+	tr.position = Vector2(ii, ii)
+	tr.size = Vector2(size - 2.0 * ii, size - 2.0 * ii)
+	tr.mouse_filter = Control.MOUSE_FILTER_PASS
+	box.add_child(tr)
+	var rr := TextureRect.new()
+	rr.texture = UIStyle.theme_tex(ring)
+	rr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rr.stretch_mode = TextureRect.STRETCH_SCALE
+	rr.position = Vector2.ZERO
+	rr.size = Vector2(size, size)
+	rr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(rr)
+	return tr
 
 func _text(parent: Control, size: int, title: bool) -> Label:
 	var l := Label.new()

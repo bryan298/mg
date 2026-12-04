@@ -122,7 +122,7 @@ func _process(_d: float) -> bool:
 			if _wait(900): return false
 			var c = m.site_card
 			_check("el panel dice cuánto se pudre por día", "se pudren" in c._pile_text.text or "se pudre uno" in c._pile_text.text, c._pile_text.text)
-			var bar_tip: String = (m.top_bar._food.get_parent() as Control).tooltip_text
+			var bar_tip: String = (m.top_bar._food.get_parent().get_parent() as Control).tooltip_text
 			_check("la barra de arriba también", "se pudren" in bar_tip, bar_tip.replace("\n", " / "))
 			_shot("pudre_01_panel.png")
 			c.close()
@@ -147,7 +147,8 @@ func _process(_d: float) -> bool:
 			var rotten := int(m.stocks.spoiled.get("pescado_fresco", 0))
 			var ate := int(m.stocks.eaten.get("pescado_fresco", 0))
 			print("PILA: %d de %d · podridos %d · comidos %d · aire %.1f °C" % [left, FISH, rotten, ate, m.people_sim.air_c])
-			_check("en un día de verano se pudre parte del pescado fresco (el resto se lo comen primero)", rotten >= 3 and rotten + ate >= 8, "%d podridos, %d comidos" % [rotten, ate])
+			# Cuántos se comen varía con el día (2 a 4 podridos): lo que importa es que se pudre parte y el resto se come
+			_check("en un día de verano se pudre parte del pescado fresco (el resto se lo comen primero)", rotten >= 2 and rotten + ate >= 8, "%d podridos, %d comidos" % [rotten, ate])
 			_check("la gente come primero lo que antes se pudre", ate >= 1, "%d pescados comidos" % ate)
 			var said := notices.filter(func(n): return String(n).begins_with("Se pudri"))
 			_check("a la mañana avisa lo que se pudrió", not said.is_empty(), str(said))

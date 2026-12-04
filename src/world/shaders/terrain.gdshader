@@ -83,7 +83,7 @@ void fragment() {
 	float soil_k = 0.0;
 	if (global_soil_view > 0.5) {
 		vec3 soil = texture(global_soil_tex, face_xz * global_soil_map.x + global_soil_map.y).rgb;
-		col = mix(col, soil_overlay(soil, global_soil_view), 0.85);
+		col = mix(col, soil_overlay(soil, global_soil_view), soil_alpha(soil, global_soil_view));
 		soil_k = 1.0;
 	}
 	ALBEDO = col;

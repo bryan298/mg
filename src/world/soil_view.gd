@@ -8,8 +8,9 @@ extends RefCounted
 ## verde = agua de abajo, azul = sal; una muestra cada 4 m), `global_soil_map` (de metros a
 ## coordenadas de la textura) y `global_soil_view` (qué se pinta: NONE, FERTILITY, WATER).
 
-enum { NONE, FERTILITY, WATER }
-const NAMES := {NONE: "Nada", FERTILITY: "Fertilidad", WATER: "Agua de pozo"}
+enum { NONE, FERTILITY, WATER, WELL }
+## WELL (10c): la de poner un pozo, suave: solo se tiñe donde hay agua (y violeta lo salobre)
+const NAMES := {NONE: "Nada", FERTILITY: "Fertilidad", WATER: "Agua de pozo", WELL: "Dónde cavar un pozo"}
 const STRIDE_M: float = 4.0   ## metros entre muestras de la textura
 
 static var view: int = NONE   ## lo que se ve ahora

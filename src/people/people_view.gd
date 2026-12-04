@@ -305,15 +305,16 @@ func _show_carry(body: Dictionary, kind: String, n: int, tool: String = "") -> v
 	if tool != "":
 		kind = tool
 		n = 1
-	var want := "%s:%d:%s" % [kind, mini(n, 2), tool]
+	var want := "%s:%s:%s:%s" % [kind, shoulder_kind(kind, n), carried_as(kind, n), tool]   # lo que se dibuja (el revisor: 4 y 6 daban la misma)
 	if body.get("carry", "") == want: return
 	body.carry = want
 	var sh: MeshInstance3D = body.get("hombro")
 	var hd: MeshInstance3D = body.get("mano")
 	if sh == null or hd == null: return
-	sh.visible = kind in ["madera", "piedra", "leña"]
+	var on_sh := shoulder_kind(kind, n)
+	sh.visible = on_sh != ""
 	hd.visible = kind != "" and not sh.visible
-	if sh.visible: sh.mesh = _carry_mesh(kind)
+	if sh.visible: sh.mesh = _carry_mesh(on_sh)
 	if hd.visible: hd.mesh = _tool_mesh(kind) if kind in ["hacha", "pico", "martillo", "caña", "rastrillo"] else _carry_mesh(carried_as(kind, n))   # el pescado, en su canasta; el agua, en el balde
 
 ## El hacha o el pico (9.1): el mango sale del puño hacia adelante y la cabeza va en la punta.
@@ -493,6 +494,10 @@ func _carry_mesh(kind: String) -> Mesh:
 		var bk := _bucket_mesh()
 		_carry_meshes[kind] = bk
 		return bk
+	if kind == "saco":   # el saco de comida al hombro (10c, panel 6 de docs/referencias/fase10)
+		var sack := _sack_mesh()
+		_carry_meshes[kind] = sack
+		return sack
 	if kind == "canasta_pescado":   # la canasta de mimbre con pescados (11b, panel 5 de la referencia)
 		var fb := _fish_basket_mesh()
 		_carry_meshes[kind] = fb
@@ -596,6 +601,36 @@ static func _split_into(st: SurfaceTool, c: Vector3, size: Vector3, bark: Color,
 ## el fondo y el borde, y tres pescados plateados de lomo oscuro asomando con las colas afuera.
 ## Cómo se lleva en la mano (puro): el pescado en su canasta, el agua en el balde, varias cosas en
 ## una canasta, una sola como es.
+## Lo que va al hombro (puro): el tronco, la piedra y la leña; y la comida que se lleva al granero
+## (10c: GRANARY_CARRY raciones o más), en un saco de arpillera. Las manzanas van en canasta, en la
+## mano (la referencia). "" si va en la mano.
+static func shoulder_kind(kind: String, n: int) -> String:
+	if kind in ["madera", "piedra", "leña"]: return kind
+	if Stocks.is_food(kind) and n >= PeopleBalance.GRANARY_CARRY and kind != "manzanas": return "saco"
+	return ""
+
+## El saco de arpillera al hombro (10c): panzón abajo, atado arriba con una vuelta de soga, sobre el
+## hombro derecho y afuera de la cabeza, como el atado de leña.
+func _sack_mesh() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var jute := Color("b39466").srgb_to_linear()
+	var jute_d := Color("957a52").srgb_to_linear()
+	var rope := Color("7d6644").srgb_to_linear()
+	var cx := -0.33           # afuera de la cabeza (un cubo grande), como el atado de leña
+	var cy := 0.04
+	_box_into(st, Vector3(cx, cy, -0.06), Vector3(0.36, 0.32, 0.58), jute)             # el cuerpo, cruzado sobre el hombro: pesado
+	_box_into(st, Vector3(cx, cy - 0.04, -0.4), Vector3(0.32, 0.28, 0.18), jute_d)     # la panza, colgando atrás
+	_box_into(st, Vector3(cx, cy + 0.02, 0.24), Vector3(0.14, 0.12, 0.12), jute_d)     # el cuello, adelante
+	_box_into(st, Vector3(cx, cy + 0.02, 0.21), Vector3(0.16, 0.14, 0.035), rope)      # la soga
+	_box_into(st, Vector3(cx, cy + 0.03, 0.32), Vector3(0.18, 0.09, 0.05), jute)       # la boca, abierta
+	st.generate_normals()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.95
+	st.set_material(mat)
+	return st.commit()
+
 static func carried_as(kind: String, n: int) -> String:
 	if kind == "pescado_fresco": return "canasta_pescado"
 	if kind == "agua": return "balde"

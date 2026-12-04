@@ -8,6 +8,12 @@ extends CanvasLayer
 const MAX: int = 5
 const LIFE_S: float = 9.0          ## s reales que se ve cada uno (las advertencias, el doble)
 const FADE_S: float = 1.2
+const SEP: float = 6.0
+## El grupo de las cartas que se abren abajo a la izquierda (la de la obra o la casa, la del
+## aldeano): con una abierta, los avisos llegan solo hasta su borde de arriba. Los que no entran
+## (los más viejos, abajo) esperan escondidos SIN descontar su tiempo: en una ventana baja con una
+## carta alta no entra ninguno, y una muerte no puede vencer sin que se vea (el revisor, 8.2).
+const BELOW := "debajo_de_los_avisos"
 
 var _box: VBoxContainer = null
 var _last_us: int = 0              ## tiempo real: a ×5 o en pausa los avisos duran lo mismo
@@ -17,9 +23,9 @@ func _ready() -> void:
 	layer = 43
 	_box = VBoxContainer.new()
 	_box.name = "Avisos"
-	_box.add_theme_constant_override("separation", 6)
+	_box.add_theme_constant_override("separation", int(SEP))
 	_box.offset_left = 16.0
-	_box.offset_top = 74.0
+	_box.offset_top = 92.0   # debajo de la barra de arriba (74 de alto desde el 8.2)
 	_box.custom_minimum_size = Vector2(380, 0)
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_box)
@@ -27,9 +33,12 @@ func _ready() -> void:
 
 func add(text: String, kind: String = "info") -> void:
 	if text.strip_edges() == "": return
-	for e in shown:   # el mismo aviso otra vez: se renueva, no se repite
+	for e in shown:   # el mismo aviso otra vez: se renueva y sube arriba, no se repite
 		if e.text == text:
 			e.t = 0.0
+			shown.erase(e)
+			shown.push_front(e)   # si esperaba escondido abajo, ahora se ve (el revisor, 8.2)
+			_box.move_child(e.node, 0)
 			return
 	var slip := PanelContainer.new()
 	slip.add_theme_stylebox_override("panel", UIStyle.parchment(-14.0))
@@ -39,12 +48,7 @@ func add(text: String, kind: String = "info") -> void:
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	slip.add_child(row)
-	var dot := Label.new()   # la marca: un rombo de color (azul: aviso; rojo: advertencia)
-	dot.text = "◆"
-	dot.add_theme_font_size_override("font_size", 14)
-	dot.add_theme_color_override("font_color", UIStyle.INK_RED if kind != "info" else Color(0.22, 0.36, 0.52))
-	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(dot)
+	row.add_child(_medal(icon_for(text, kind), kind))   # la medalla con su ícono (paso 8.2, panel 3 de la referencia)
 	var l := Label.new()
 	l.text = UIStyle.plain(text)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -63,15 +67,101 @@ func add(text: String, kind: String = "info") -> void:
 		var old: Dictionary = shown.pop_back()
 		(old.node as Node).queue_free()
 
+## El ícono de un aviso (puro, paso 8.2): de qué se trata, por el texto (la casa, la leña, la obra,
+## el puesto, la comida…); si no se sabe, la advertencia o la campanita según el tipo. Así ninguno
+## de los que avisan tiene que acordarse de elegirlo.
+const HUD_ICON := "res://assets/ui/hud/icon_%s.png"
+const RES_ICON := "res://assets/ui/icons/resources/icon_%s_resource.png"
+static func icon_for(text: String, kind: String) -> String:
+	var t := text.to_lower()
+	if "murió" in t: return RES_ICON % "warning"
+	if "se mudan" in t or "se muda" in t or "mudó" in t: return HUD_ICON % "houses"   # antes que el puesto o el lugar: "…cerca de su puesto en la salina"
+	if "pudri" in t: return RES_ICON % "rot"
+	if _word(t, "leña") or "frío" in t: return RES_ICON % "firewood"   # la palabra entera: "leñador" no
+	if "se terminó" in t:   # una obra terminada: la casa si es una choza para vivir, el martillo si es un edificio de oficio
+		return HUD_ICON % "houses" if ("choza" in t and not "choza de" in t and not "choza del" in t) else RES_ICON % "hammer"
+	if "comida" in t or "raciones" in t or "comer" in t or "pilas se están acabando" in t: return RES_ICON % "food"
+	if "estanques" in t or "salina" in t: return RES_ICON % "salt_sack"
+	if "pesca" in t: return RES_ICON % "fish"
+	if "obra" in t: return RES_ICON % "hammer"   # antes que la choza y los peones: "Obra puesta: choza. Los peones le van a llevar…"
+	if "puesto" in t or "peón" in t or "peones" in t: return RES_ICON % "axe"
+	if "mudan" in t or "mudó" in t or "casa" in t or "choza" in t: return HUD_ICON % "houses"
+	if "marcadas" in t or "cosechar" in t: return RES_ICON % "basket"
+	return RES_ICON % ("warning" if kind in ["warning", "danger"] else "bell")
+
+## ¿Está `w` como palabra entera en `t`? (que la siga algo que no sea una letra)
+static func _word(t: String, w: String) -> bool:
+	var at := t.find(w)
+	while at >= 0:
+		var after := t.substr(at + w.length(), 1)
+		if after == "" or not after.to_lower() in "abcdefghijklmnñopqrstuvwxyzáéíóúü": return true
+		at = t.find(w, at + 1)
+	return false
+
+## La medalla redonda del aviso: el disco de pergamino con borde de bronce (rojizo si advierte) y el ícono.
+func _medal(path: String, kind: String) -> Control:
+	var frame := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.80, 0.71, 0.52)
+	sb.set_border_width_all(2)
+	sb.border_color = Color(0.62, 0.22, 0.14) if kind in ["warning", "danger"] else Color(0.62, 0.45, 0.20)
+	sb.set_corner_radius_all(17)
+	sb.set_content_margin_all(2)
+	frame.add_theme_stylebox_override("panel", sb)
+	frame.custom_minimum_size = Vector2(34, 34)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tr := TextureRect.new()
+	if ResourceLoader.exists(path): tr.texture = load(path)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(28, 28)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(tr)
+	return frame
+
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var delta := 0.0 if _last_us == 0 else clampf((now - _last_us) / 1_000_000.0, 0.0, 0.25)
 	_last_us = now
+	tick(delta)
+
+## Un paso del tiempo real (aparte para las pruebas): envejecen los que se ven, se van los vencidos
+## y se decide cuáles entran arriba de la carta abierta.
+func tick(delta: float) -> void:
 	for e in shown.duplicate():
-		e.t += delta
+		if (e.node as Control).visible: e.t += delta   # el que espera escondido no gasta su tiempo
 		var node: Control = e.node
 		var left: float = float(e.life) - float(e.t)
 		node.modulate.a = clampf(left / FADE_S, 0.0, 1.0)
 		if left <= 0.0:
 			shown.erase(e)
 			node.queue_free()
+	# Con una carta abierta debajo, solo los que entran arriba de ella (el 8.2: con la barra nueva
+	# los cinco bajaban hasta el título de la carta de la casa y le tapaban la cruz)
+	var heights: Array = []
+	for e in shown: heights.append((e.node as Control).get_combined_minimum_size().y)
+	var n := fit(heights, _box.offset_top, _floor())
+	for i in shown.size(): (shown[i].node as Control).visible = i < n
+
+## Cuántos avisos entran (puro): los más nuevos primero, apilados desde `top` con su separación,
+## sin pasar de `floor_y`. Cuando uno no entra, tampoco los más viejos: el orden no se salta.
+static func fit(heights: Array, top: float, floor_y: float) -> int:
+	var y := top
+	for i in heights.size():
+		y += float(heights[i])
+		if y > floor_y: return i
+		y += SEP
+	return heights.size()
+
+## El borde de arriba de la carta abierta más alta que cae debajo de los avisos (o el piso de la
+## pantalla), con un respiro.
+func _floor() -> float:
+	var y := get_viewport().get_visible_rect().size.y
+	for c in get_tree().get_nodes_in_group(BELOW):
+		var card := c as Control
+		if card == null or not card.is_visible_in_tree(): continue
+		var r := card.get_global_rect()
+		if r.position.x < _box.offset_left + _box.size.x and r.end.x > _box.offset_left:
+			y = minf(y, r.position.y - 10.0)
+	return y

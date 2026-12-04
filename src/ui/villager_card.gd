@@ -177,6 +177,7 @@ func _build() -> void:
 	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel.add_theme_stylebox_override("panel", UIStyle.parchment(0.0))   # el mismo pergamino que el panel de la obra
+	_panel.add_to_group(Notices.BELOW)   # los avisos no bajan hasta acá (el título y la cruz a la vista)
 	add_child(_panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 5)
@@ -184,20 +185,7 @@ func _build() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	box.add_child(head)
-	var frame := PanelContainer.new()   # su retrato, como en el panel del edificio
-	var fs := StyleBoxFlat.new()
-	fs.bg_color = Color(0.29, 0.21, 0.14)
-	fs.set_border_width_all(3)
-	fs.border_color = Color(0.72, 0.53, 0.25)
-	fs.set_corner_radius_all(4)
-	fs.set_content_margin_all(2)
-	frame.add_theme_stylebox_override("panel", fs)
-	head.add_child(frame)
-	_face = TextureRect.new()
-	_face.custom_minimum_size = Vector2(46, 46)
-	_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	frame.add_child(_face)
+	head.add_child(_portrait_medal(PORTRAIT))   # su retrato en una medalla redonda (paso 8.2, panel 6 de la referencia)
 	_name = _label("", 22, INK)
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if ResourceLoader.exists("res://assets/fonts/Cinzel.ttf"):
@@ -258,11 +246,55 @@ func _followed() -> Vector3:
 	var q := people.get_person(selected)
 	return q.position if q else Vector3.INF
 
+## El retrato en una medalla: un disco que recorta la cara (clip_children) y el aro de bronce encima.
+func _portrait_medal(size: float) -> Control:
+	var box := Control.new()
+	box.custom_minimum_size = Vector2(size, size)
+	var disk := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.29, 0.21, 0.14)
+	sb.set_corner_radius_all(int(size * 0.5))
+	disk.add_theme_stylebox_override("panel", sb)
+	disk.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	var inset := size * 0.08
+	disk.position = Vector2(inset, inset)
+	disk.size = Vector2(size - 2.0 * inset, size - 2.0 * inset)
+	disk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(disk)
+	_face = TextureRect.new()
+	_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_face.position = Vector2(0, size * 0.02)
+	_face.size = disk.size
+	_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	disk.add_child(_face)
+	var ring := TextureRect.new()
+	ring.texture = UIStyle.theme_tex("ui_aro_liso.png")
+	ring.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ring.stretch_mode = TextureRect.STRETCH_SCALE
+	ring.size = Vector2(size, size)
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(ring)
+	return box
+
+## El ícono de cada necesidad (paso 8.2, panel 6): la comida, el agua, la cama, la llama, el corazón y el ánimo.
+const NEED_ICONS := {"saciedad": "res://assets/ui/icons/resources/icon_food_resource.png", "hidratacion": "res://assets/ui/icons/resources/icon_water_resource.png",
+	"descanso": "res://assets/ui/icons/resources/icon_bed_resource.png", "calor": "res://assets/ui/icons/resources/icon_fire_resource.png",
+	"vida": "res://assets/ui/icons/resources/icon_heart_resource.png", "animo": "res://assets/ui/hud/icon_morale.png"}
+const PORTRAIT: float = 66.0
+
 func _bar_row(key: String, title: String) -> Control:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 6)
+	var ic := TextureRect.new()
+	if ResourceLoader.exists(NEED_ICONS.get(key, "")): ic.texture = load(NEED_ICONS[key])
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(22, 22)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(ic)
 	var t := _label(title, 13, INK)
-	t.custom_minimum_size = Vector2(70, 0)
+	t.custom_minimum_size = Vector2(62, 0)
 	row.add_child(t)
 	var bar := ProgressBar.new()
 	bar.min_value = 0.0

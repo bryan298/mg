@@ -113,6 +113,7 @@ func step(delta: float) -> void:
 		var ch := Jobs.assign(people.all(), sites, float(Clock.day))
 		if not ch.is_empty():
 			homes_dirty = true
+			_rethink_idle(ch)
 			jobs_changed.emit(ch)
 	_homes_t += delta
 	if sites and (homes_dirty or _homes_t >= HOMES_EVERY): rehouse()   # quién vive dónde (10c)
@@ -371,6 +372,7 @@ func _run(p: Person, t: float) -> float:
 			if t < need:
 				p.step_t += t
 				return 0.0
+			if sites: sites.release(p.id)   # lo que traía al granero (10c) ya llegó
 			if p.carry != "" and stocks and stocks.deposit_at(stocks.drop_pile(p.carry, p.position), p.carry, p.carry_n):
 				stats.delivered += 1
 				p.carry = ""
@@ -407,7 +409,7 @@ func _run(p: Person, t: float) -> float:
 			return 0.0
 		"dormir":   # adentro de la carpa hasta que sea de día y esté descansado (o la sed lo despierte)
 			p.step_t += t
-			if Decider.wakes(p, Clock.hour, stocks != null and not stocks.available().is_empty(), not water.is_empty()):
+			if Decider.wakes(p, Clock.hour, stocks != null and not stocks.available().is_empty(), has_water()):
 				stats.sleeps += 1
 				_next(p)
 			return 0.0
@@ -435,9 +437,14 @@ func _urgent(p: Person) -> bool:
 	for st in p.plan:
 		if st.get("k") != "ir" and st.get("k") != "esperar": return false
 	if not tents.is_empty() and Decider.sleep_score(p, Clock.hour) >= 0.9: return true
-	if not water.is_empty() and Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT: return true
+	if has_water() and Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT: return true
 	if not tents.is_empty() and Needs.value(p, Needs.WARMTH) < PeopleBalance.COLD: return true   # helado: deja de esperar y va a calentarse
 	return stocks != null and Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT and not stocks.available().is_empty()
+
+## ¿Hay de dónde tomar agua? El pozo viejo y los lagos, o un pozo que puso el jugador (10c; el
+## revisor: sin esto, en un mapa sin pozo viejo la sed no despertaba ni cortaba el ocio).
+func has_water() -> bool:
+	return not water.is_empty() or (sites != null and not sites.water_points().is_empty())
 
 func _next(p: Person) -> void:
 	_walks.erase(p.id)
@@ -447,8 +454,9 @@ func _next(p: Person) -> void:
 
 func _decide(p: Person) -> void:
 	_drop(p)
+	# El agua: el pozo viejo, los lagos y los pozos que puso el jugador (10c)
 	var d := Decider.choose(p, {"hour": Clock.hour, "camp": camp, "from": p.position, "taken": _taken_near(p),
-		"stocks": stocks, "water": water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites,
+		"stocks": stocks, "water": water + sites.water_points() if sites else water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites,
 		"day": Clock.day, "now": now_hours(), "job": job_site(p), "home": _home_of(p), "air": air_c, "weather": _weather})
 	_serial[p.id] = _serial.get(p.id, 0) + 1
 	p.plan = d.plan
@@ -465,6 +473,7 @@ func _decide(p: Person) -> void:
 	if sites and d.get("reserve_drink", -1) >= 0: sites.reserve_water(d.reserve_drink, p.id)
 	if sites and not d.get("reserve_water", []).is_empty(): sites.expect_water(d.reserve_water[0], d.reserve_water[1], p.id)
 	if sites and not d.get("reserve_food", []).is_empty(): sites.expect_food(d.reserve_food[0], d.reserve_food[1], p.id, String(d.reserve_food[2]) if d.reserve_food.size() > 2 else "")
+	if sites and not d.get("reserve_granary", []).is_empty(): sites.expect_granary(d.reserve_granary[0], d.reserve_granary[1], d.reserve_granary[2], p.id)
 	stats.decisions += 1
 
 ## Dónde duerme: la puerta de su casa (una choza terminada, paso 9.2) o, si no tiene, la entrada
@@ -483,9 +492,7 @@ func rehouse() -> Array:
 	if sites == null: return []
 	var ch := Homes.plan(people.all(), sites, camp, tents, _movable)
 	if ch.is_empty(): return ch
-	for c in ch:   # el que solo iba a esperar a algún lado (el campamento, la plaza) decide de nuevo desde su casa nueva
-		var p := people.get_person(c[0])
-		if p and not p.hidden() and not p.plan.is_empty() and p.plan.all(func(st): return st.get("k") in ["ir", "esperar"]): interrupt(p)
+	_rethink_idle(ch)   # desde su casa nueva
 	homes_changed.emit(ch)
 	return ch
 
@@ -543,6 +550,15 @@ func _taken_near(p: Person) -> Array:
 ## Corta lo que está haciendo (una urgencia, un ataque, la campana, una prueba): limpia su
 ## paso y en el próximo cuadro decide de nuevo. Lo que se agregue después (soltar reservas,
 ## dejar la carga en una pila) va en `_drop`.
+## Los de `changes` ([[persona, …]]) que solo iban a esperar a algún lado (el campamento, la plaza,
+## la puerta de su puesto) deciden de nuevo. Con un puesto nuevo, a trabajar: si no, el que
+## eligió el campamento un minuto antes de que le dieran el puesto caminaba hasta allá y esperaba
+## horas (lo encontró sonda_puestos: el recolector, de 9 a 15). Con una casa nueva, desde ella (10c).
+func _rethink_idle(changes: Array) -> void:
+	for c in changes:
+		var p := people.get_person(c[0])
+		if p and not p.hidden() and not p.plan.is_empty() and p.plan.all(func(st): return st.get("k") in ["ir", "esperar"]): interrupt(p)
+
 func interrupt(p: Person) -> void:
 	_drop(p)
 	p.plan = []

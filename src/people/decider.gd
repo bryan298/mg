@@ -30,12 +30,14 @@ const OPTION_NAMES := {"comer": "comer", "beber": "tomar agua", "dormir": "dormi
 	"acarrear": "llevar material a una obra", "construir": "construir una obra", "campamento": "esperar en el campamento",
 	"oficio": "trabajar en su puesto", "puesto": "esperar en su puesto",
 	"abrigarse": "calentarse adentro", "plaza": "juntarse en la plaza", "abastecer": "llevar leña a su casa",
-	"despensa": "llenar la despensa de su casa", "agua": "traer agua a su casa", "casa": "esperar en su casa"}
+	"despensa": "llenar la despensa de su casa", "agua": "traer agua a su casa", "casa": "esperar en su casa",
+	"granero": "llevar comida al granero"}
 const JOB_SCORE: float = 0.6       ## su puesto: antes que los trabajos de peón, después del hambre o la sed fuertes
 const JOB_IDLE_SCORE: float = 0.42 ## sin nada en su zona: espera en su puesto (no se va a hacer de peón)
 const HAUL_SCORE: float = 0.56     ## llevar material: un poco antes que cosechar
 const BUILD_SCORE: float = 0.57    ## construir lo que ya tiene todo: antes que llevar más
 const HARVEST_SCORE: float = 0.55  ## cosechar: por encima de esperar, por debajo del hambre o la sed fuertes
+const GRANARY_SCORE: float = 0.53  ## llenar el granero (10c): lo que hace el peón libre, después de lo que pidió el jugador
 
 ## {plan, why, reserve}. `ctx`: {hour, camp, from (dónde está), taken (los lugares de los
 ## demás: donde están parados o adonde van), stocks (las pilas), water ([{uso, mira, nombre}]:
@@ -174,6 +176,16 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		if not haul.is_empty(): scores["acarrear"] = HAUL_SCORE + 0.03 * float(sites.get_site(haul[0]).get("prioridad", 0))
 		site_build = sites.next_build(from, now)
 		if site_build >= 0: scores["construir"] = BUILD_SCORE + 0.03 * float(sites.get_site(site_build).get("prioridad", 0))
+	# El granero (10c): el peón libre lleva comida del campamento al granero del barrio lejos; un
+	# viaje que no vuelve antes de acostarse no se empieza
+	var granary := {}
+	if sites and stocks and peon:
+		granary = Granary.next_haul(stocks, sites, from)
+		if not granary.is_empty():
+			var src: Vector3 = stocks.piles[granary.origen].uso
+			var dst: Vector3 = stocks.piles[granary.destino].uso
+			if too_late(hour, _errand_m(from, src, dst), p.speed): granary = {}
+		if not granary.is_empty(): scores["granero"] = GRANARY_SCORE
 	# El atardecer (8.2): el trabajo pesa menos y la plaza llama, salvo al trabajador
 	if is_evening(hour) and not night:   # también los chicos: no trabajan, pero se juntan
 		if laborer and not "trabajador" in p.traits:
@@ -194,6 +206,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var reserve_food: Array = []
 	var reserve_drink := -1
 	var reserve_water_home: Array = []
+	var reserve_granary: Array = []
 	match best:
 		"oficio" when job_rake >= 0:   # la salina (11d): al borde de un estanque, rastrilla un saco y a su pila
 			reserve_rake = job_rake
@@ -269,10 +282,24 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			else:
 				reserve = stocks.pile_of(food, from)
 				var pile: Dictionary = stocks.piles[reserve]
+				# Se sienta en el campamento si la pila es de ahí; si es de un granero o de una choza
+				# lejos (10c), al lado de la pila: si no, sacaba la comida a 8 m de su casa y caminaba
+				# 276 m al campamento para comerla (lo encontró la sonda de la mudanza)
+				var seats: Array = camp_spots(camp, p.rng) if eats_at_camp(pile.uso, camp) else around(pile.uso, 2.2, from, 8)
 				plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar " + name),
 					Plan.take(reserve, pile.centro, "agarra " + name),
-					Plan.go_to(free_spot(camp_spots(camp, p.rng), taken), "se sienta a comer"),
+					Plan.go_to(free_spot(seats, taken), "se sienta a comer"),
 					Plan.eat("come " + name)]
+		"granero":   # a la pila del campamento, de a GRANARY_CARRY, y al granero (10c)
+			reserve = int(granary.origen)
+			reserve_granary = [int(granary.granero), String(granary.tipo), int(granary.n)]   # los demás ya las cuentan
+			var src: Dictionary = stocks.piles[granary.origen]
+			var dst: Dictionary = stocks.piles[granary.destino]
+			var what: String = String(PeopleBalance.FOODS[granary.tipo].get("varios", PeopleBalance.FOODS[granary.tipo].nombre))
+			plan = [Plan.go_to(free_spot(beside(src.uso, src.centro), taken), "va a buscar " + what + " para el granero"),
+				Plan.take(int(granary.origen), src.centro, "agarra " + what, int(granary.n)),
+				Plan.go_to(free_spot(beside(dst.uso, dst.centro), taken), "lleva " + what + " al granero"),
+				Plan.drop(dst.centro, "deja " + what + " en el granero")]
 		"despensa":   # a la pila, de a FOOD_CARRY raciones de lo que menos tiene la casa, a guardarlas (10a)
 			reserve = pantry_pile
 			reserve_food = [int(home.id), PeopleBalance.FOOD_CARRY, pantry_kind]   # los demás de la casa ya las cuentan (y qué trae)
@@ -345,7 +372,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			plan = [Plan.go_to(free_spot(_spots_around(sites, site_build, from, p.rng), taken), "va a construir"),
 				Plan.build(site_build, Sites.BUILD_CHUNK, site.pos, "construye " + Sites.named(site.tipo))]
 	return {"plan": plan, "why": ranked(scores), "reserve": reserve, "reserve_node": reserve_node, "reserve_haul": reserve_haul, "reserve_build": reserve_build, "reserve_job": reserve_job, "reserve_firewood": reserve_firewood, "reserve_rake": reserve_rake, "reserve_pantry": reserve_pantry, "reserve_food": reserve_food,
-		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home}
+		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home, "reserve_granary": reserve_granary}
 
 ## Lugares al borde de una obra, del lado de `from` y un poco corridos (así dos que llegan
 ## juntos no quedan uno encima del otro: free_spot elige el libre).
@@ -424,6 +451,11 @@ static func eat_at_home(from: Vector3, door: Vector3, pile_at: Vector3) -> bool:
 
 ## ¿Un mandado de `meters` m empezado a `hour` termina después de la hora de acostarse? (puro, 10c)
 ## A `speed` m/s, con las horas de día (20 s de juego): de noche caminar cuesta el doble de horas.
+## ¿Se come en el campamento lo de esta pila? (puro, 10c) Si queda a NEIGHBOR_M m o menos de él;
+## lo de una pila lejos (un granero, la choza de un oficio) se come al lado.
+static func eats_at_camp(pile_use: Vector3, camp: Vector3) -> bool:
+	return Vector2(pile_use.x - camp.x, pile_use.z - camp.z).length() <= PeopleBalance.NEIGHBOR_M
+
 static func too_late(hour: float, meters: float, speed: float) -> bool:
 	var h := meters / maxf(speed, 0.1) / GameClock.SECONDS_PER_DAY_HOUR
 	return hour + h > PeopleBalance.BEDTIME

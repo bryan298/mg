@@ -144,10 +144,11 @@ func put_back(kind: String, n: int = 1, near: Vector3 = Vector3.INF) -> void:
 	piles[to].n = int(piles[to].n) + n
 	changed.emit(to)
 
-## Una pila nueva (las de un depósito terminado: paso 9.2). Devuelve su índice.
-func add_pile(kind: String, xf: Transform3D, use: Vector3, owner: int = -1) -> int:
+## Una pila nueva (las de un depósito terminado: paso 9.2). Devuelve su índice. `roof`: bajo techo
+## (las del granero, 10c): se pudre a HOME_ROT, como la despensa.
+func add_pile(kind: String, xf: Transform3D, use: Vector3, owner: int = -1, roof: bool = false) -> int:
 	var info: Dictionary = catalog(kind)
-	piles.append({"tipo": kind, "uso": use, "centro": xf.origin, "n": 0, "inicial": 0, "lleno": maxi(int(info.get("lleno", 1)), 1), "xf": xf, "obra": owner})
+	piles.append({"tipo": kind, "uso": use, "centro": xf.origin, "n": 0, "inicial": 0, "lleno": maxi(int(info.get("lleno", 1)), 1), "xf": xf, "obra": owner, "techo": roof})
 	_reserved.append(0)
 	changed.emit(piles.size() - 1)
 	return piles.size() - 1
@@ -239,7 +240,8 @@ func rot(hours: float, air_c: float, wet: float = 0.0) -> void:
 		if free <= 0:
 			pile["podre"] = minf(float(pile.get("podre", 0.0)), 0.999)   # nada que se pudra ahora: no junta
 			continue
-		var acc: float = float(pile.get("podre", 0.0)) + PeopleBalance.rot_per_day(pile.tipo, free, air_c, wet) * hours / 24.0
+		var under := PeopleBalance.HOME_ROT if pile.get("techo", false) else 1.0   # el granero (10c): bajo techo, como la despensa
+		var acc: float = float(pile.get("podre", 0.0)) + PeopleBalance.rot_per_day(pile.tipo, free, air_c, 0.0 if pile.get("techo", false) else wet) * under * hours / 24.0
 		var gone := 0
 		while acc >= 1.0 and free_of(i) > 0:
 			acc -= 1.0
@@ -254,6 +256,7 @@ func rot(hours: float, air_c: float, wet: float = 0.0) -> void:
 ## Cuántas raciones de esta pila se pudren por día con este aire (para los paneles).
 func rot_rate(pile: int, air_c: float, wet: float = 0.0) -> float:
 	if pile < 0 or pile >= piles.size(): return 0.0
+	if piles[pile].get("techo", false): return PeopleBalance.rot_per_day(piles[pile].tipo, free_of(pile), air_c, 0.0) * PeopleBalance.HOME_ROT
 	return PeopleBalance.rot_per_day(piles[pile].tipo, free_of(pile), air_c, wet)
 
 ## Las de todas las pilas, por día.
