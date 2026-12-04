@@ -91,6 +91,10 @@ const FOODS := {
 	"manzanas": {"nombre": "manzanas", "uno": "una manzana", "sacia": 25.0, "inicial": 30, "sed": 6.0, "vida": 24.0},
 	"bayas": {"nombre": "bayas", "uno": "un puñado de bayas", "varios": "puñados de bayas", "sacia": 22.0, "inicial": 0, "sed": 4.0, "lleno": 24, "vida": 6.0},   ## las que se cosechan (9.1)
 	"pescado_fresco": {"nombre": "pescado fresco", "uno": "un pescado", "varios": "pescados frescos", "sacia": 40.0, "inicial": 0, "sed": 0.0, "lleno": 24, "campamento": false, "vida": 2.0},   ## paso 11b: de la choza del pescador (su pila es la de ella), todo el año
+	## La siembra (docs/SIEMBRA.md): lo que dan los campos (sus pilas son las de la granja)
+	"nabo": {"nombre": "nabos", "uno": "un nabo", "varios": "nabos", "sacia": 25.0, "inicial": 0, "sed": 2.0, "lleno": 24, "campamento": false, "vida": 30.0},   ## raíz rápida: salva el primer año
+	"habas": {"nombre": "habas", "uno": "un puñado de habas", "varios": "puñados de habas", "sacia": 35.0, "inicial": 0, "sed": -2.0, "lleno": 24, "campamento": false, "vida": 120.0},   ## secas, duran
+	"grano": {"nombre": "grano", "uno": "una ración de grano", "varios": "raciones de grano", "sacia": 40.0, "inicial": 0, "sed": -4.0, "lleno": 24, "campamento": false, "vida": 200.0},   ## el trigo trillado, cocido en gachas (el pan, con el molino y la panadería, después)
 }
 
 ## Lo que se pudre (paso 11c, como en Farthest Frontier): `vida` en FOODS = en cuántos días se
@@ -139,7 +143,9 @@ const ITEMS := {
 	"piedra": {"nombre": "piedras", "uno": "una piedra", "lleno": 12},
 	"leña": {"nombre": "atados de leña", "uno": "un atado de leña", "lleno": 18, "campamento": false},   ## paso 11a: sale de la leñera (su pila es la de ella) y se quema en las casas
 	"sal": {"nombre": "sal", "uno": "un saco de sal", "varios": "sacos de sal", "lleno": 16, "campamento": false},
-	"agua": {"nombre": "agua", "uno": "un balde de agua", "varios": "tragos de agua", "campamento": false, "sin_pila": true},   ## paso 10b: en el balde, del pozo a la casa (no tiene pila: interrumpido, se tira)   ## paso 11d: de las salinas (su pila es la de ellas); conserva la comida (11e)
+	"agua": {"nombre": "agua", "uno": "un balde de agua", "varios": "tragos de agua", "campamento": false, "sin_pila": true},
+	"gavilla": {"nombre": "gavillas de trigo", "uno": "una gavilla", "varios": "gavillas de trigo", "lleno": 16, "campamento": false},   ## la siembra: el trigo cosechado, sin trillar
+	"lino": {"nombre": "lino", "uno": "un atado de lino", "varios": "atados de lino", "lleno": 16, "campamento": false},   ## la siembra: no es comida (cuerda y redes, más adelante)   ## paso 10b: en el balde, del pozo a la casa (no tiene pila: interrumpido, se tira)   ## paso 11d: de las salinas (su pila es la de ellas); conserva la comida (11e)
 }
 
 ## Las salinas (paso 11d; el GDD: "salinas en la franja de marea → sal común"): el sol y el
@@ -196,6 +202,38 @@ const HOME_ROT: float = 0.5
 ## guarda GRANARY_KEEP raciones de cada comida que dura (las bayas y el pescado fresco se pudrirían
 ## en el camino) y lo llenan los peones libres de a GRANARY_CARRY desde las pilas que quedan a
 ## GRANARY_MIN_M m o más (más cerca no vale el viaje). Bajo techo, como la despensa (HOME_ROT).
+## La siembra y la cosecha (docs/SIEMBRA.md, decidido el 3-dic con la investigación de Manor Lords y
+## Farthest Frontier). Cada cultivo: en qué estación se siembra (0 primavera … 3 invierno), cuántos
+## días de crecer (el invierno no cuenta: duerme), qué da y cuánto por celda (de CELL_M m) con el
+## suelo a 1, cuánto gasta (−) o repone (+) el suelo cada cosecha, cuánto le saca un día entero de
+## helada o de sequía (la tolerancia de Farthest Frontier), cuánta semilla pide cada celda y si pasa
+## el invierno sembrado (el trigo, como en Manor Lords).
+const CROPS := {
+	"trigo": {"nombre": "trigo", "siembra": 2, "dias": 10.0, "da": "gavilla", "rinde": 2.5, "suelo": -0.08, "helada": 0.2, "sequia": 0.4, "semilla": 0.25, "invierno": true},
+	"nabo": {"nombre": "nabos", "siembra": 0, "dias": 6.0, "da": "nabo", "rinde": 4.0, "suelo": -0.03, "helada": 0.0, "sequia": 0.4, "semilla": 0.25},
+	"habas": {"nombre": "habas", "siembra": 0, "dias": 8.0, "da": "habas", "rinde": 3.0, "suelo": 0.02, "helada": 0.8, "sequia": 0.3, "semilla": 0.25},
+	"lino": {"nombre": "lino", "siembra": 0, "dias": 9.0, "da": "lino", "rinde": 2.0, "suelo": -0.05, "helada": 0.0, "sequia": 0.0, "semilla": 0.25},
+}
+const CELL_M: float = 4.0          ## el lado de una celda de campo (y de la grilla del suelo)
+const FIELD_MIN: int = 3           ## celdas por lado de un campo: de 3 × 3 (12 m) …
+const FIELD_MAX: int = 10          ## … a 10 × 10 (40 m): más grande no se termina a tiempo (la trampa de Manor Lords)
+const GRACE_DAYS: float = 2.0      ## maduro, el rinde espera entero estos días …
+const LOSS_PER_DAY: float = 0.25   ## … y después se pierde esto por día (nada se borra de golpe)
+const TIRE_PER_REPEAT: float = 0.2 ## el cansancio: cada año seguido con el mismo cultivo rinde esto menos …
+const TIRE_MAX: float = 0.6        ## … hasta este tope
+const FALLOW_GAIN: float = 0.08    ## un año de barbecho le devuelve esto a cada celda (sin pasar el techo)
+const SEED_KEEP: float = 0.15      ## de cada cosecha, la granja aparta esto para sembrar el año que viene
+const THRESH_GIVES: int = 2        ## una gavilla trillada da esto de grano
+const DROUGHT_WATER: float = 0.6   ## con el agua de abajo a 1, la sequía pega esto menos
+const FIELD_ROTATION := ["nabo", "habas", "barbecho"]   ## la plantilla que trae un campo nuevo (se cambia en su panel)
+
+## El saladero (paso 11e, panel 5 de la referencia de la sal): el pescado fresco (dura 2 días) se
+## sala y queda pescado salado (dura 160). Un pescado fresco da uno salado; una bolsa de sal sala
+## SALT_FISH_PER_SACK pescados. El saladero lleva la sal adentro de a una bolsa y sala de a
+## SALT_BATCH pescados, SALT_S cada tanda (frotarlos con sal gruesa y apilarlos en la mesa).
+const SALT_FISH_PER_SACK: int = 6
+const SALT_BATCH: int = 4
+const SALT_S: float = 14.0
 const GRANARY_KEEP: int = 10
 const GRANARY_CARRY: int = 6
 const GRANARY_MIN_M: float = 40.0

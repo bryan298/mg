@@ -301,6 +301,47 @@ func _run(p: Person, t: float) -> float:
 			stats["split"] = stats.get("split", 0) + 1
 			_next(p)
 			return t - need
+		"guardar_sal":   # deja la bolsa de sal adentro del saladero (11e)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var site_id := SaveGame.whole(st, "obra", -1)
+			if p.carry != "sal" or sites == null or sites.get_site(site_id).is_empty():
+				_fail(p)
+				return t - need
+			sites.store_salt(site_id, p.carry_n)
+			stocks.consumed("sal", p.carry_n)
+			stats["salt_stored"] = stats.get("salt_stored", 0) + p.carry_n
+			p.carry = ""
+			p.carry_n = 0
+			_next(p)
+			return t - need
+		"salar":   # sala en la mesa el pescado fresco que trae: queda pescado salado en la pila del saladero (11e)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var site_id := SaveGame.whole(st, "obra", -1)
+			var s := sites.get_site(site_id) if sites else {}
+			if p.carry != "pescado_fresco" or s.is_empty():
+				_fail(p)
+				return t - need
+			var cfg: Dictionary = Sites.BUILDINGS[s.tipo].get("sala", {})
+			var n := sites.use_salt(site_id, p.carry_n)
+			if n > 0:
+				var own := -1
+				for i in stocks.piles.size():
+					if int(stocks.piles[i].get("obra", -1)) == site_id and stocks.piles[i].tipo == String(cfg.get("a", "pescado")): own = i
+				stocks.converted("pescado_fresco", n, String(cfg.get("a", "pescado")), n)
+				stocks.deposit_at(own, String(cfg.get("a", "pescado")), n)
+				stats["salted"] = stats.get("salted", 0) + n
+			var left := p.carry_n - n
+			p.carry = ""
+			p.carry_n = 0
+			if left > 0: stocks.put_back("pescado_fresco", left, p.position)   # si otro gastó la sal: lo que no se saló vuelve
+			_next(p)
+			return t - need
 		"guardar":   # guarda en su casa la leña que trae; lo que no entra vuelve a la pila (11a)
 			var need: float = SaveGame.num(st, "s") - p.step_t
 			if t < need:
@@ -512,7 +553,7 @@ func felt_of(p: Person) -> float:
 		if not home.is_empty() and tent != Vector3.INF and p.position.distance_to(tent) < p.position.distance_to(Sites.door_of(home)): home = {}
 		shelter = "carpa" if home.is_empty() else ("casa" if Sites.firewood_of(home) > 0.0 else "casa_fria")
 	var st := p.current_step()
-	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar"]
+	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal"]
 	var t := Climate.felt(air_c, shelter, _weather, p.traits, active)
 	if st.get("k") == "dormir": t += Climate.BLANKETS_C
 	return t
@@ -672,7 +713,7 @@ func _unreachable_work(p: Person) -> bool:
 					var where := "a un lugar de pesca" if harvest.nodes[id].tipo == "pesca" else "a algo marcado para cosechar"
 					Events.say("No llegan %s (cerca de %d, %d): queda de lado un rato." % [where, int(harvest.nodes[id].pos.x), int(harvest.nodes[id].pos.z)], "warning")
 				return true
-			"entregar", "construir", "partir", "rastrillar":   # partir: no llegan al tajo de la leñera; rastrillar: a los estanques
+			"entregar", "construir", "partir", "rastrillar", "salar", "guardar_sal":   # partir: no llegan al tajo de la leñera; rastrillar: a los estanques; salar: a la mesa del saladero
 				var id := SaveGame.whole(st, "obra", -1)
 				if sites and sites.mark_unreachable(id, until):
 					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
@@ -681,6 +722,8 @@ func _unreachable_work(p: Person) -> bool:
 						Events.say("No llegan al tajo %s: está encerrado o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					elif st.get("k") == "rastrillar":
 						Events.say("No llegan a los estanques %s: están encerrados o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
+					elif st.get("k") in ["salar", "guardar_sal"]:   # el saladero (11e; el revisor: no quedaba de lado nunca)
+						Events.say("No llegan a la mesa %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					else:
 						Events.say("No llegan a la obra %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 				return true

@@ -13,7 +13,8 @@ const MIN_HEIGHT: float = 0.35     ## casi vacía, la pila queda a este alto
 ## se pudren rápido. Sale de cuánto se pudre por día con el aire y la lluvia de ahora, no de la
 ## edad de la pila: lo que se ve es "esto se está echando a perder", lo que dicen los paneles.
 const ROT_COLOR := {"pescado_fresco": Color(0.42, 0.47, 0.13), "pescado": Color(0.46, 0.42, 0.18), "manzanas": Color(0.32, 0.15, 0.05),
-	"bayas": Color(0.22, 0.09, 0.15), "queso": Color(0.30, 0.55, 0.48), "galleta": Color(0.44, 0.34, 0.16)}
+	"bayas": Color(0.22, 0.09, 0.15), "queso": Color(0.30, 0.55, 0.48), "galleta": Color(0.44, 0.34, 0.16),
+	"nabo": Color(0.36, 0.27, 0.20), "habas": Color(0.20, 0.24, 0.16), "grano": Color(0.38, 0.40, 0.30)}   # la siembra: nabo pardo, habas con moho, grano húmedo
 const ROT_LOOK_FULL: float = 0.5   ## con la mitad de la pila perdiéndose por día, se ve podrida del todo
 const FLIES_FEW: float = 0.12      ## desde acá, unas moscas …
 const FLIES_MANY: float = 0.45     ## … y desde acá, la nube (panel 1)

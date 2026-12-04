@@ -59,6 +59,14 @@ const BUILDINGS := {
 		"puestos": 2, "oficio": ["salinero", "salinera"], "oficios": "salineros", "salina": true, "mar": true,
 		"rastrillos": [Vector3(-2.2, 0.0, 2.25), Vector3(-0.6, 0.0, 2.25), Vector3(1.0, 0.0, 2.25)], "mira_z": 0.75,
 		"pilas": [["sal", Vector3(2.9, 0.0, 2.3)]], "solido": [6.6, 3.4]},
+	## El saladero (11e, panel 5 de la referencia de la sal): un galpón abierto cerca de la orilla. El
+	## saladero trae la sal de a una bolsa y la guarda adentro (en "sal", como los estanques de la
+	## salina), y sala en la mesa (`mesa`, local) el pescado fresco de la pila más cerca; el pescado
+	## salado queda en su pila.
+	"saladero": {"nombre": "saladero", "fem": false, "pide": {"madera": 4}, "trabajo": 55.0, "radio": 2.3, "constructores": 2,
+		"puestos": 1, "oficio": ["saladero", "saladera"], "oficios": "saladeros",
+		"sala": {"de": "pescado_fresco", "a": "pescado", "con": "sal"}, "mesa": Vector3(-0.7, 0.0, 2.0),
+		"pilas": [["pescado", Vector3(2.8, 0.0, -0.2)]], "solido": [3.6, 2.8]},
 	## El pozo (10c, como el de Manor Lords): donde hay agua dulce debajo (`well_why_not`); terminado,
 	## toman y llenan el balde ahí como en el pozo viejo del campamento (`water_points`).
 	"pozo": {"nombre": "pozo", "fem": false, "pide": {"piedra": 4, "madera": 1}, "trabajo": 50.0, "radio": 1.3, "constructores": 2,
@@ -397,6 +405,32 @@ func expect_water(home: int, n: int, who: int) -> void:
 
 func water_coming(home: int) -> int:
 	return int(_water_coming.get(home, 0))
+
+# ── El saladero (11e) ───────────────────────────────────────────────────────
+
+## Dónde está la mesa de salar del saladero, en el mundo.
+static func table_of(s: Dictionary) -> Vector3:
+	return s.pos + Basis(Vector3.UP, float(s.yaw)) * Vector3(BUILDINGS[s.tipo].get("mesa", Vector3.ZERO))
+
+## Para cuántos pescados alcanza la sal guardada en el saladero (las bolsas, en "sal").
+static func salt_for_fish(s: Dictionary) -> int:
+	return floori(salt_in(s) * PeopleBalance.SALT_FISH_PER_SACK + 0.0001)
+
+## El saladero guarda `sacks` bolsas de sal.
+func store_salt(id: int, sacks: int) -> void:
+	var s := get_site(id)
+	if s.is_empty() or sacks <= 0: return
+	s["sal"] = salt_in(s) + float(sacks)
+	changed.emit(id)
+
+## Gasta la sal de `fish` pescados (o de los que alcance); devuelve cuántos se salan.
+func use_salt(id: int, fish: int) -> int:
+	var s := get_site(id)
+	if s.is_empty() or fish <= 0: return 0
+	var n := mini(fish, salt_for_fish(s))
+	s["sal"] = maxf(salt_in(s) - float(n) / float(PeopleBalance.SALT_FISH_PER_SACK), 0.0)
+	if n > 0: changed.emit(id)
+	return n
 
 # ── El pozo y el granero (10c) ──────────────────────────────────────────────
 

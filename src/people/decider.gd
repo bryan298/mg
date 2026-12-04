@@ -92,6 +92,9 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var job_node := -1
 	var job_pile := -1   # el oficio que transforma (la leñera): la pila de donde saca
 	var job_rake := -1   # la salina (11d) donde hay sal para rastrillar
+	var job_salt := -1   # el saladero (11e): la pila de donde traer una bolsa de sal
+	var job_fish := -1   # el saladero (11e): la pila de donde traer pescado fresco para salar
+	var salt_left := 0   # el saladero (11e): para cuántos pescados alcanza la sal guardada
 	var idle_why := "no queda nada en su zona"   # por qué espera en su puesto (lo dice el plan)
 	var ctx_sites: Sites = ctx.get("sites")
 	if laborer and not job_site.is_empty() and stocks:
@@ -106,6 +109,16 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			idle_why = why
 			if why == "": job_rake = int(job_site.id)
 			scores["oficio" if job_rake >= 0 else "puesto"] = JOB_SCORE if job_rake >= 0 else JOB_IDLE_SCORE
+		elif info.has("sala"):   # el saladero (11e): sala el pescado fresco con la sal que guarda adentro
+			salt_left = Sites.salt_for_fish(job_site)
+			var fish_pile := stocks.pile_of(String(info.sala.de), job_site.pos)
+			var salt_pile := stocks.pile_of(String(info.sala.con), job_site.pos)
+			idle_why = salt_wait(fish_pile >= 0, salt_left, salt_pile >= 0)
+			if idle_why == "" and ctx_sites and ctx_sites.blocked(int(job_site.id), now): idle_why = "no llegan al saladero"
+			if idle_why == "":
+				if salt_left <= 0: job_salt = salt_pile   # primero, una bolsa de sal
+				else: job_fish = fish_pile
+			scores["oficio" if idle_why == "" else "puesto"] = JOB_SCORE if idle_why == "" else JOB_IDLE_SCORE
 		elif info.has("parte"):   # la leñera: parte mientras haga falta leña y sobren troncos
 			idle_why = split_wait(stocks, ctx_sites, String(info.parte.de), String(info.parte.a), now, float(ctx.get("air", 15.0)))
 			if idle_why == "" and ctx_sites and ctx_sites.blocked(int(job_site.id), now): idle_why = "no llegan al tajo"
@@ -224,6 +237,23 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				Plan.rake(job_rake, Sites.rake_look(job_site, col), "rastrilla sal"),
 				Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "lleva la sal a su pila"),
 				Plan.drop(pile.centro, "deja un saco de sal en la pila")]
+		"oficio" when job_salt >= 0:   # el saladero (11e): una bolsa de sal de la pila más cerca, a guardarla adentro
+			reserve = job_salt
+			var pile: Dictionary = stocks.piles[job_salt]
+			var table := Sites.table_of(job_site)
+			plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar sal para el saladero"),
+				Plan.take(job_salt, pile.centro, "agarra una bolsa de sal"),
+				Plan.go_to(free_spot(around(table, 0.9, from, 6), taken), "lleva la sal al saladero"),
+				Plan.store_salt(int(job_site.id), table, "guarda la sal en el saladero")]
+		"oficio" when job_fish >= 0:   # el saladero (11e): pescado fresco de la pila más cerca, a la mesa, a salarlo
+			reserve = job_fish
+			var pile: Dictionary = stocks.piles[job_fish]
+			var table := Sites.table_of(job_site)
+			var n := mini(PeopleBalance.SALT_BATCH, mini(maxi(stocks.free_of(job_fish), 1), salt_left))
+			plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar pescado fresco para salar"),
+				Plan.take(job_fish, pile.centro, "agarra pescado fresco", n),
+				Plan.go_to(free_spot(around(table, 0.9, from, 6), taken), "lleva el pescado a la mesa del saladero"),
+				Plan.salt_fish(int(job_site.id), table, "sala el pescado")]
 		"oficio" when job_pile >= 0:   # la leñera: un tronco de la pila más cerca, al tajo, a partirlo
 			reserve = job_pile
 			var pile: Dictionary = stocks.piles[job_pile]
@@ -386,6 +416,13 @@ static func _spots_around(sites: Sites, id: int, from: Vector3, rng: RandomNumbe
 ## alcanzan: `now`, horas de juego). Sin esto partía todo lo que entraba y las obras se quedaban
 ## sin troncos (lo encontró el revisor). Pero con frío (`air_c` bajo HOME_COLD_C) y una casa con
 ## gente y poca leña, la leña va antes que las obras: si no, en invierno las casas se vaciaban.
+## Por qué espera el saladero (puro, 11e): "" si puede trabajar. Sin pescado fresco no hay qué salar;
+## sin sal guardada ni en las pilas, no hay con qué.
+static func salt_wait(has_fish: bool, salt_left: int, has_salt_pile: bool) -> String:
+	if not has_fish: return "no hay pescado fresco para salar"
+	if salt_left <= 0 and not has_salt_pile: return "no hay sal: que rastrillen en la salina"
+	return ""
+
 static func split_wait(stocks: Stocks, sites: Sites, from_kind: String = "madera", to_kind: String = "leña", now: float = -1.0, air_c: float = 15.0) -> String:
 	var homes := 0
 	var for_sites := 0

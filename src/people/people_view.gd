@@ -118,8 +118,8 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 			if st.get("anim") == ANIM_FISH:   # pescar: esperando con la caña y, al final, el tirón
 				return ANIM_REEL if step_t > SaveGame.num(st, "s") - REEL_S else ANIM_FISH
 			return ANIM_TAKE if st.get("anim") == ANIM_TAKE else ANIM_CHOP
-		"dejar", "entregar", "guardar": return ANIM_TAKE
-		"construir", "partir": return ANIM_CHOP
+		"dejar", "entregar", "guardar", "guardar_sal": return ANIM_TAKE
+		"construir", "partir", "salar": return ANIM_CHOP   # salar (11e): el golpe de trabajo que se repite, con las manos vacías (el revisor: con agarrar se quedaba agachado quieto)
 		"rastrillar": return ANIM_RAKE
 	return ANIM_IDLE
 
@@ -165,7 +165,7 @@ func _process(delta: float) -> void:
 			st.t = 0.0
 		# Agarrar se hace una vez, sin volver a empezar, y entera en lo que dura el paso (de la
 		# pila es más rápido que subir el balde): se agacha Y se levanta
-		st.play = _take_end / maxf(SaveGame.num(cur, "s", _take_end), 0.5) if want == ANIM_TAKE and cur.get("k") in ["tomar", "dejar", "trabajar", "guardar", "entregar", "despensa", "llenar"] else 1.0
+		st.play = _take_end / maxf(SaveGame.num(cur, "s", _take_end), 0.5) if want == ANIM_TAKE and cur.get("k") in ["tomar", "dejar", "trabajar", "guardar", "entregar", "despensa", "llenar", "guardar_sal"] else 1.0
 		if want == ANIM_TAKE: st.t = minf(st.t + delta * st.play, _take_end)
 		else: st.t += delta * (st.rate * p.speed if walking else 1.0)
 		if walking and p.heading != Vector3.ZERO:
@@ -601,11 +601,12 @@ static func _split_into(st: SurfaceTool, c: Vector3, size: Vector3, bark: Color,
 ## el fondo y el borde, y tres pescados plateados de lomo oscuro asomando con las colas afuera.
 ## Cómo se lleva en la mano (puro): el pescado en su canasta, el agua en el balde, varias cosas en
 ## una canasta, una sola como es.
-## Lo que va al hombro (puro): el tronco, la piedra y la leña; y la comida que se lleva al granero
+## Lo que va al hombro (puro): el tronco, la piedra, la leña y la bolsa de sal; y la comida que se lleva al granero
 ## (10c: GRANARY_CARRY raciones o más), en un saco de arpillera. Las manzanas van en canasta, en la
 ## mano (la referencia). "" si va en la mano.
 static func shoulder_kind(kind: String, n: int) -> String:
 	if kind in ["madera", "piedra", "leña"]: return kind
+	if kind == "sal": return "saco"   # la bolsa de sal al hombro (11d y 11e, panel 3 de la referencia de la sal)
 	if Stocks.is_food(kind) and n >= PeopleBalance.GRANARY_CARRY and kind != "manzanas": return "saco"
 	return ""
 
@@ -742,7 +743,8 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 		tool = "hacha"
 	elif cur.get("k") == "rastrillar":
 		tool = "rastrillo"
-	_show_carry(body, p.carry, p.carry_n, "" if tool in ["caña", "rastrillo"] else tool)   # la caña y el rastrillo no van en la mano: se apuntan en el mundo
+	if cur.get("k") == "salar": _show_carry(body, "", 0)   # el pescado ya está en la mesa (11e): sala con las manos
+	else: _show_carry(body, p.carry, p.carry_n, "" if tool in ["caña", "rastrillo"] else tool)   # la caña y el rastrillo no van en la mano: se apuntan en el mundo
 	_show_line(body, cur if tool == "caña" else {})
 	_show_rake(body, cur if tool == "rastrillo" else {})
 	var ap: AnimationPlayer = body.anim

@@ -26,6 +26,11 @@
 #                    piedra con sombrero (para que no suban los ratones), piso de tablas, techo de
 #                    paja, puerta con escalerita y sacos al costado; las pilas de comida las pone el
 #                    juego adelante, en fila (Sites "granero")
+#  - saladero:       el saladero (paso 11e, panel 5 de la referencia de la sal): galpón abierto de
+#                    tablas con techo de paja, barriles y bolsas de sal adentro, la mesa adelante a
+#                    la izquierda con pescados abiertos bajo sal gruesa (Sites "mesa") y el secadero
+#                    en A al costado izquierdo con pescados colgados; la pila de pescado salado la
+#                    pone el juego a la derecha
 #  Facetado, origen en la base, metros reales, como tools/blender/salmar_campamento.py.
 # ═══════════════════════════════════════════════════════════════════════════
 import bpy, math, random, os, sys
@@ -50,7 +55,7 @@ PALETTE = {
     "Pez": (0.66, 0.70, 0.72), "Pez_Lomo": (0.28, 0.37, 0.44), "Red": (0.30, 0.26, 0.20), "Bote": (0.44, 0.30, 0.18),
     "Ladrillo": (0.62, 0.33, 0.24), "Ladrillo_Osc": (0.50, 0.26, 0.19), "Barro_Fondo": (0.66, 0.56, 0.42),
     "Salmuera": (0.15, 0.44, 0.45), "Salmuera_Clara": (0.47, 0.74, 0.68), "Sal": (0.95, 0.96, 0.94), "Sal_Sombra": (0.84, 0.88, 0.90),
-    "Arpillera": (0.70, 0.58, 0.40), "Agua": (0.30, 0.58, 0.78),
+    "Arpillera": (0.70, 0.58, 0.40), "Agua": (0.30, 0.58, 0.78), "Pez_Salado": (0.90, 0.64, 0.50), "Pez_Piel": (0.52, 0.55, 0.56),
 }
 MATS = {}
 GLOW = {"Ventana_Luz": 2.5}
@@ -714,6 +719,77 @@ def granary_frame():
     for k, (x, z) in enumerate(((0.0, 0.13), (0.27, 0.13), (0.54, 0.13), (0.13, 0.36), (0.4, 0.36))):
         log_y(-0.9, 0.9, W / 2 + 0.6 + x, z, 0.13, rnd)
 
+# ── El saladero (11e, panel 5 de la referencia de la sal) ─────────────────
+def split_fish(loc, yaw, rnd, salted=True, hang=False):
+    """Un pescado abierto: la piel gris por abajo, la carne rosada arriba y, salado, granos de sal."""
+    x, y, z = loc
+    if hang:   # colgado de la cola: parado, de canto
+        cyl(0.11, 0.42, (x, y, z), "Pez_Piel", verts=6, rot=(0, 0, yaw)).scale = (1.0, 0.3, 1.0)
+        cyl(0.095, 0.36, (x, y - 0.03, z - 0.01), "Pez_Salado", verts=6, rot=(0, 0, yaw)).scale = (1.0, 0.25, 1.0)
+        return
+    o = cyl(0.13, 0.05, (x, y, z), "Pez_Piel", verts=7, rot=(0, 0, yaw)); o.scale = (2.0, 1.0, 1.0)
+    o = cyl(0.11, 0.03, (x, y, z + 0.035), "Pez_Salado", verts=7, rot=(0, 0, yaw)); o.scale = (1.9, 0.9, 1.0)
+    if salted:
+        for k in range(5):
+            box((0.035, 0.035, 0.03), (x + rnd.uniform(-0.18, 0.18), y + rnd.uniform(-0.07, 0.07), z + 0.06), "Sal", rot=(0, 0, rnd.uniform(0, 1)))
+
+def barrel(loc, rnd, r=0.27, h=0.62, salt=True):
+    x, y, z = loc
+    cyl(r, h, (x, y, z + h / 2), "Madera_Osc", verts=10)
+    for dz in (0.1, h - 0.1):
+        cyl(r + 0.012, 0.04, (x, y, z + dz), "Hierro", verts=10)
+    if salt: cyl(r - 0.04, 0.03, (x, y, z + h - 0.01), "Sal", verts=10)
+
+def salting_house():
+    rnd = random.Random(41)
+    W, D = 3.6, 2.8
+    H = 2.05
+    # Los postes: cuatro esquinas y dos al medio de atrás
+    for x, y in ((-W / 2, -D / 2), (W / 2, -D / 2), (-W / 2, D / 2), (W / 2, D / 2), (0.0, D / 2)):
+        box((0.14, 0.14, H), (x, y, H / 2), "Madera")
+    for y in (-D / 2, D / 2):   # las soleras de arriba
+        box((W + 0.2, 0.12, 0.12), (0, y, H - 0.04), "Madera_Osc")
+    for x in (-W / 2, W / 2):
+        box((0.12, D + 0.2, 0.12), (x, 0, H - 0.04), "Madera_Osc")
+    # La pared de atrás de tablas paradas y medias paredes a los costados (el frente, abierto)
+    n = 12
+    for i in range(n):
+        x = -W / 2 + (i + 0.5) * W / n
+        box((W / n - 0.02, 0.06, H - 0.1 + rnd.uniform(-0.05, 0.03)), (x, D / 2 + 0.02, (H - 0.1) / 2), "Tablilla" if i % 2 else "Madera")
+    for x in (-W / 2, W / 2):
+        for i in range(8):
+            y = -D / 2 + (i + 0.5) * D / 8
+            box((0.06, D / 8 - 0.02, 0.95), (x + (0.02 if x > 0 else -0.02), y, 0.475), "Madera" if i % 2 else "Tablilla")
+    gable_roof(0.0, 0.0, W, D, H, 36, rnd, eave=0.4, rows=4)
+    # Adentro: barriles con sal, bolsas de sal abiertas y un barril de pescado salado
+    barrel((-1.15, 0.85, 0.0), rnd)
+    barrel((-0.55, 0.95, 0.0), rnd, r=0.24, h=0.55)
+    barrel((1.25, 0.9, 0.0), rnd, salt=False)
+    for k, (bx, by) in enumerate(((0.25, 0.95), (0.7, 0.75), (0.45, 0.35))):
+        cyl(0.24, 0.5, (bx, by, 0.25), "Arpillera", verts=8, rot=(0, 0, rnd.uniform(0, 1)))
+        cyl(0.2, 0.06, (bx, by, 0.5), "Sal", verts=8)
+    for k in range(3):   # pescados salados apilados en el barril de la derecha
+        split_fish((1.25 + rnd.uniform(-0.06, 0.06), 0.9 + rnd.uniform(-0.06, 0.06), 0.64 + k * 0.05), rnd.uniform(0, 3), rnd)
+    # La mesa de salar adelante a la izquierda (Sites "mesa": Godot (−0.7, 0, 2.0) = aquí (−0.7, −2.0))
+    tx, ty = -0.7, -2.0
+    box((1.3, 0.62, 0.07), (tx, ty, 0.82), "Tablilla")
+    for dx in (-0.55, 0.55):
+        for dy in (-0.24, 0.24):
+            box((0.07, 0.07, 0.8), (tx + dx, ty + dy, 0.4), "Madera_Osc")
+    for k in range(4):
+        split_fish((tx - 0.42 + k * 0.28, ty + rnd.uniform(-0.1, 0.1), 0.88), math.pi / 2 + rnd.uniform(-0.2, 0.2), rnd)
+    cyl(0.16, 0.09, (tx + 0.5, ty + 0.12, 0.9), "Sal", verts=7)   # el montoncito de sal gruesa
+    # El secadero en A al costado izquierdo, con pescados colgados
+    rx = -W / 2 - 0.75
+    for y in (-0.75, 0.75):
+        beam((rx - 0.45, y, 0.0), (rx, y, 1.55), 0.045, "Madera", 6)
+        beam((rx + 0.45, y, 0.0), (rx, y, 1.55), 0.045, "Madera", 6)
+    beam((rx, -0.85, 1.5), (rx, 0.85, 1.5), 0.04, "Madera_Osc", 6)
+    for k in range(6):
+        y = -0.6 + k * 0.24
+        beam((rx, y, 1.48), (rx, y, 1.36), 0.008, "Soga", 4)
+        split_fish((rx, y, 1.14), 0.0, rnd, hang=True)
+
 # ── El pozo del barrio (10c, paneles 1 y 2) ─────────────────────────────
 def stone_ring(R, courses, rnd, n=11, h=0.25, skip=()):
     """Un aro de piedras de campo en hiladas trabadas (cada hilada corrida media piedra)."""
@@ -898,7 +974,7 @@ def salt_works():
 
 PIECES = {"choza": hut, "armazon_choza": hut_frame, "deposito": storage_yard, "obra": site_marker,
     "lenador": woodcutter, "recolectora": forager, "lenera": firewood_shed, "pescador": fisher_hut, "muelle": pier, "salina": salt_works,
-    "granero": granary, "armazon_granero": granary_frame, "pozo_aldea": village_well, "armazon_pozo": well_frame}
+    "granero": granary, "armazon_granero": granary_frame, "pozo_aldea": village_well, "armazon_pozo": well_frame, "saladero": salting_house}
 
 def finalize(name):
     """Junta todo en una malla, salvo lo que el juego prende y apaga por su nombre ("Luz")."""

@@ -214,7 +214,13 @@ func produced_food() -> int:
 	var n := 0
 	for k in produced:
 		if is_food(k): n += int(produced[k])
+	for k in used:   # lo que se volvió otra comida no es comida nueva (11e: el pescado fresco que se sala)
+		if is_food(k): n -= int(used[k])
 	return n
+
+## Se gastó `n` de `kind` sin que salga otra cosa a una pila (11e: la sal que se guarda en el saladero).
+func consumed(kind: String, n: int) -> void:
+	if n > 0: used[kind] = int(used.get(kind, 0)) + n
 
 func initial_total() -> int:
 	var n := 0

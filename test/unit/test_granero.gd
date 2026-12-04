@@ -259,6 +259,7 @@ func test_el_saco_al_hombro() -> void:
 	assert_eq(PeopleView.shoulder_kind("madera", 1), "madera")
 	assert_eq(PeopleView.shoulder_kind("leña", 2), "leña")
 	assert_eq(PeopleView.shoulder_kind("", 0), "")
+	assert_eq(PeopleView.shoulder_kind("sal", 1), "saco", "la bolsa de sal, al hombro (11e)")
 
 ## Lo del revisor del arte: la herramienta no deja el suelo pintado y respeta lo que eligieron en F8.
 func test_la_capa_del_pozo_vuelve() -> void:

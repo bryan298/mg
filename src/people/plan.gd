@@ -29,7 +29,7 @@ extends RefCounted
 ## `que` es lo que se le cuenta al jugador ("pasea", "come queso"). `mx`/`mz`: hacia dónde
 ## mira mientras lo hace (la pila, el pozo).
 
-const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar"]
+const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar"]
 
 static func go_to(p: Vector3, what: String) -> Dictionary:
 	return {"k": "ir", "x": snappedf(p.x, 0.01), "z": snappedf(p.z, 0.01), "que": what}
@@ -49,6 +49,13 @@ static func take(pile: int, look_at: Vector3, what: String, n: int = 1) -> Dicti
 
 static func split(site: int, look_at: Vector3, what: String) -> Dictionary:
 	return {"k": "partir", "obra": site, "s": PeopleBalance.SPLIT_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
+## El saladero (11e): deja la bolsa de sal adentro, y sala en la mesa el pescado fresco que trae.
+static func store_salt(site: int, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "guardar_sal", "obra": site, "s": PeopleBalance.DROP_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
+static func salt_fish(site: int, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "salar", "obra": site, "s": PeopleBalance.SALT_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
 static func rake(site: int, look_at: Vector3, what: String) -> Dictionary:
 	return {"k": "rastrillar", "obra": site, "s": PeopleBalance.RAKE_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
@@ -120,6 +127,8 @@ static func sanitize(raw) -> Array:
 			"tomar": out.append(take(SaveGame.whole(st, "pila", -1), face, SaveGame.text(st, "que", "agarra comida"), clampi(SaveGame.whole(st, "n", 1), 1, 10)))
 			"partir": out.append(split(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "parte leña")))
 			"rastrillar": out.append(rake(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "rastrilla sal")))
+			"guardar_sal": out.append(store_salt(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "guarda la sal")))
+			"salar": out.append(salt_fish(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "sala el pescado")))
 			"despensa":
 				var kind := SaveGame.text(st, "tipo")
 				if PeopleBalance.FOODS.has(kind): out.append(take_home(SaveGame.whole(st, "casa", -1), kind, face, SaveGame.text(st, "que", "agarra comida de la despensa")))

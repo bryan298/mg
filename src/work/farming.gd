@@ -1,0 +1,195 @@
+class_name Farming
+extends RefCounted
+## La siembra y la cosecha, puras (docs/SIEMBRA.md): el calendario de cada campo, cuánto crece,
+## la gracia de lo maduro, el cansancio por repetir el cultivo, el rinde previsto con su porqué y
+## lo que la cosecha le hace al suelo. Sin escena ni autoloads: las pruebas y la simulación le
+## pasan el día, la estación, el clima y la fertilidad.
+##
+## Un campo es un diccionario: {id, pos, yaw, w, h (celdas), plan: [3 cultivos o "barbecho"],
+## slot (el año de la rotación), crop (lo sembrado), stage, work (0 … 1 de la tarea), grown (días
+## de crecer), health (0 … 1: lo que se llevaron la helada y la sequía), ripe_at (el día corrido en
+## que maduró), history (lo de los años anteriores, para el cansancio), prioridad, rest (cerró su año
+## de la rotación: espera a la primavera; así un campo da un cultivo por año, decisión 5)}.
+## Las etapas: "vacio" → "arado" → "creciendo" → "maduro" → (cosechado) "vacio" con el plan en el
+## año siguiente. El trabajo de arar, sembrar y cosechar se hace de a franjas (`work`).
+
+const STAGES := ["vacio", "arado", "creciendo", "maduro"]
+
+## Un campo nuevo con la plantilla de rotación (decisión 5: siempre activa, con una buena de entrada).
+static func new_field(id: int, pos: Vector3, yaw: float, w: int, h: int) -> Dictionary:
+	return {"id": id, "pos": pos, "yaw": yaw, "w": clampi(w, PeopleBalance.FIELD_MIN, PeopleBalance.FIELD_MAX),
+		"h": clampi(h, PeopleBalance.FIELD_MIN, PeopleBalance.FIELD_MAX), "plan": PeopleBalance.FIELD_ROTATION.duplicate(),
+		"slot": 0, "crop": "", "stage": "vacio", "work": 0.0, "grown": 0.0, "health": 1.0, "ripe_at": -1.0,
+		"history": [], "prioridad": 0, "rest": false}
+
+static func cell_count(f: Dictionary) -> int:
+	return int(f.w) * int(f.h)
+
+## Lo que toca sembrar este año de la rotación ("barbecho": nada).
+static func planned(f: Dictionary) -> String:
+	var plan: Array = f.get("plan", [])
+	return String(plan[int(f.get("slot", 0)) % plan.size()]) if not plan.is_empty() else "barbecho"
+
+## ¿Se puede arar ahora para lo que viene? En la estación de su siembra o en la anterior (para
+## llegar), nunca en invierno (la tierra está helada).
+static func can_plow(crop: String, season: int) -> bool:
+	if season == 3 or not PeopleBalance.CROPS.has(crop): return false
+	var sow := int(PeopleBalance.CROPS[crop].siembra)
+	return season == sow or season == (sow + 3) % 4
+
+## ¿Se puede sembrar ahora? Solo en su estación.
+static func can_sow(crop: String, season: int) -> bool:
+	return PeopleBalance.CROPS.has(crop) and season == int(PeopleBalance.CROPS[crop].siembra)
+
+## Qué trabajo pide el campo ahora: "arar", "sembrar", "cosechar" o "" (nada, o espera su estación,
+## o falta semilla: `seeds` → semillas que hay del cultivo que toca).
+static func next_task(f: Dictionary, season: int, seeds: float) -> String:
+	var stage := String(f.stage)
+	if stage == "maduro": return "cosechar"
+	if f.get("rest", false): return ""   # ya dio su cultivo este año
+	var crop := planned(f)
+	if crop == "barbecho": return ""
+	if stage == "vacio" and can_plow(crop, season): return "arar"
+	if stage == "arado" and can_sow(crop, season) and seeds >= seed_need(f, crop) * (1.0 - float(f.work)) - 0.001: return "sembrar"
+	return ""
+
+## La semilla que pide sembrar todo el campo.
+static func seed_need(f: Dictionary, crop: String) -> float:
+	return float(cell_count(f)) * float(PeopleBalance.CROPS.get(crop, {}).get("semilla", 0.0))
+
+## Avanza arar o sembrar en `cells` celdas; devuelve true si terminó la tarea entera (la cosecha va
+## por `harvest_cells`, que además dice cuánto sale de cada franja).
+static func work_on(f: Dictionary, task: String, cells: int) -> bool:
+	f.work = minf(float(f.work) + float(cells) / float(cell_count(f)), 1.0)
+	if float(f.work) < 0.9999: return false
+	f.work = 0.0
+	match task:
+		"arar": f.stage = "arado"
+		"sembrar":
+			f.crop = planned(f)
+			f.stage = "creciendo"
+			f.grown = 0.0
+			f.health = 1.0
+	return true
+
+## Cambió la estación: lo sembrado a medias crece en lo que se sembró (lo demás no); al llegar el
+## invierno se pierde lo que no lo pasa; al llegar la primavera termina el año de barbecho.
+## Devuelve {perdido: cultivo o "", barbecho: bool}.
+static func season_change(f: Dictionary, season: int) -> Dictionary:
+	var out := {"perdido": "", "barbecho": false}
+	var crop := planned(f)
+	if String(f.stage) == "arado" and float(f.work) > 0.0 and not can_sow(crop, season):
+		f.crop = crop
+		f.stage = "creciendo"
+		f.grown = 0.0
+		f.health = float(f.work)   # solo crece lo que se llegó a sembrar
+		f.work = 0.0
+	if season == 3: out.perdido = winter_kill(f)
+	if season == 0:   # empieza el año: el barbecho que duró todo el año anterior termina; lo que descansaba arranca
+		if not f.get("rest", false): out.barbecho = fallow_done(f)
+		f.rest = false
+	return out
+
+## Pasan `days` días (fracción) con este clima: crece si no es invierno (el trigo duerme en invierno;
+## lo demás no llega: lo mata `winter_kill`); la helada y la sequía le sacan según su tolerancia (el
+## agua de abajo amortigua la sequía). `now` es el día corrido (para la gracia de lo maduro).
+static func grow(f: Dictionary, days: float, season: int, frost: float, drought: float, groundwater: float, now: float) -> void:
+	if String(f.stage) != "creciendo" and String(f.stage) != "maduro": return
+	var c: Dictionary = PeopleBalance.CROPS.get(String(f.crop), {})
+	if c.is_empty(): return
+	if String(f.stage) == "creciendo":
+		var hit := float(c.helada) * frost + float(c.sequia) * drought * (1.0 - PeopleBalance.DROUGHT_WATER * clampf(groundwater, 0.0, 1.0))
+		f.health = clampf(float(f.health) * (1.0 - clampf(hit, 0.0, 1.0) * days), 0.0, 1.0)
+		if season != 3:
+			f.grown = float(f.grown) + days
+			if float(f.grown) >= float(c.dias):
+				f.stage = "maduro"
+				f.ripe_at = now
+
+## Al llegar el invierno: lo que no pasa el invierno y no se cosechó se pierde (con aviso antes, decisión 6).
+## Devuelve lo que se perdió ("" si nada).
+static func winter_kill(f: Dictionary) -> String:
+	var c: Dictionary = PeopleBalance.CROPS.get(String(f.crop), {})
+	if c.is_empty() or c.get("invierno", false): return ""
+	if String(f.stage) != "creciendo" and String(f.stage) != "maduro": return ""
+	var lost := String(f.crop)
+	finish_year(f, lost)
+	return lost
+
+## La gracia de lo maduro: entero GRACE_DAYS y después pierde LOSS_PER_DAY por día.
+static func grace(f: Dictionary, now: float) -> float:
+	if String(f.stage) != "maduro" or float(f.ripe_at) < 0.0: return 1.0
+	var over := now - float(f.ripe_at) - PeopleBalance.GRACE_DAYS
+	return clampf(1.0 - maxf(over, 0.0) * PeopleBalance.LOSS_PER_DAY, 0.0, 1.0)
+
+## El cansancio (decisión 8): cuántos años seguidos se repitió este cultivo justo antes.
+static func tire(history: Array, crop: String) -> float:
+	var k := 0
+	for i in range(history.size() - 1, -1, -1):
+		if String(history[i]) != crop: break
+		k += 1
+	return minf(k * PeopleBalance.TIRE_PER_REPEAT, PeopleBalance.TIRE_MAX)
+
+## El rinde previsto (decisión 16: "previsto / base" con su porqué, como Farthest Frontier). `soil`
+## es la fertilidad media de sus celdas. Devuelve {previsto, base, razones: [[qué, factor], …]}.
+static func expected_yield(f: Dictionary, soil: float, now: float) -> Dictionary:
+	var crop := String(f.crop) if String(f.crop) != "" and String(f.stage) in ["creciendo", "maduro"] else planned(f)
+	var c: Dictionary = PeopleBalance.CROPS.get(crop, {})
+	if c.is_empty(): return {"previsto": 0, "base": 0, "razones": []}
+	var base := float(cell_count(f)) * float(c.rinde)
+	var reasons: Array = [["suelo", clampf(soil, 0.0, 1.0)]]
+	var t := tire(f.get("history", []), crop)
+	if t > 0.0: reasons.append(["cansancio", 1.0 - t])
+	if float(f.get("health", 1.0)) < 0.999: reasons.append(["clima", float(f.health)])
+	var g := grace(f, now)
+	if g < 0.999: reasons.append(["tarde", g])
+	var k := 1.0
+	for r in reasons: k *= float(r[1])
+	return {"previsto": int(round(base * k)), "base": int(round(base)), "razones": reasons, "cultivo": crop}
+
+## Cierra el año de la rotación: anota lo que hubo (para el cansancio) y pasa al año siguiente.
+static func finish_year(f: Dictionary, what: String) -> void:
+	(f.history as Array).append(what)
+	while (f.history as Array).size() > 6: (f.history as Array).pop_front()
+	f.slot = (int(f.slot) + 1) % maxi((f.plan as Array).size(), 1)
+	f.crop = ""
+	f.stage = "vacio"
+	f.work = 0.0
+	f.grown = 0.0
+	f.health = 1.0
+	f.ripe_at = -1.0
+	f.rest = true   # el que sigue espera a la primavera
+
+## Cosecha `cells` celdas (puro): cuánto sale de esa franja (su parte del rinde previsto, con todo lo
+## que le pasó), cuánto se aparta para semilla y, si con esta franja se terminó, cierra el año.
+## Devuelve {cultivo, da, n, semilla, terminado, suelo (lo que la cosecha le hace a cada celda)}.
+static func harvest_cells(f: Dictionary, cells: int, soil: float, now: float) -> Dictionary:
+	var crop := String(f.crop)
+	var c: Dictionary = PeopleBalance.CROPS.get(crop, {})
+	var total := float(expected_yield(f, soil, now).previsto)
+	var before := float(f.work)
+	f.work = minf(before + float(cells) / float(cell_count(f)), 1.0)
+	# Lo que sale de la franja: lo acumulado hasta ahora menos lo de antes (así la suma da el total justo)
+	var n := int(round(total * float(f.work))) - int(round(total * before))
+	var seed := mini(int(round(float(n) * PeopleBalance.SEED_KEEP)), n)
+	var done := float(f.work) >= 0.9999
+	if done: finish_year(f, crop)
+	return {"cultivo": crop, "da": String(c.get("da", "")), "n": n, "semilla": seed, "terminado": done, "suelo": float(c.get("suelo", 0.0))}
+
+## Un año de barbecho termina (al empezar la primavera): el suelo se repone y la rotación avanza.
+static func fallow_done(f: Dictionary) -> bool:
+	if planned(f) != "barbecho" or String(f.stage) != "vacio": return false
+	finish_year(f, "barbecho")
+	return true
+
+## Las celdas del mundo que ocupa el campo (FieldSoil), una por celda del campo (girado).
+static func world_cells(f: Dictionary) -> Array:
+	var out: Array = []
+	var b := Basis(Vector3.UP, float(f.yaw))
+	var cm := PeopleBalance.CELL_M
+	for i in int(f.w):
+		for j in int(f.h):
+			var local := Vector3((i - int(f.w) * 0.5 + 0.5) * cm, 0.0, (j - int(f.h) * 0.5 + 0.5) * cm)
+			var c := FieldSoil.cell_of(Vector3(f.pos) + b * local)
+			if not c in out: out.append(c)
+	return out

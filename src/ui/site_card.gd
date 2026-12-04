@@ -399,6 +399,12 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		_zone_text.text = salt_text(Sites.salt_in(s), not GameClock.is_night_hour(Clock.hour), air_now.call() if air_now.is_valid() else 15.0,
 			weather_now.call() if weather_now.is_valid() else {}, float(terrain.soil_at(s.pos.x, s.pos.z).get("salt", 1.0)) if terrain else 1.0)
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if _zone_text.text.contains("no da") else UIStyle.INK_SOFT)
+	elif info.has("sala"):   # el saladero (11e): la sal guardada y el pescado fresco que hay para salar
+		var fresh: int = int(stocks.free_by_kind().get(String(info.sala.de), 0)) if stocks else 0
+		var salt_piles: int = int(stocks.free_all().get(String(info.sala.con), 0)) if stocks else 0
+		var left := Sites.salt_for_fish(s)
+		_zone_text.text = salt_house_text(left, fresh, Decider.salt_wait(fresh > 0, left, salt_piles > 0))
+		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if fresh <= 0 or (left <= 0 and salt_piles <= 0) else UIStyle.INK_SOFT)
 	elif info.has("parte"):
 		var from: String = String(info.parte.de)
 		var name_of: String = String(Stocks.catalog(from).get("nombre", from))
@@ -480,6 +486,13 @@ static func granary_note(have: Dictionary, coming: int, fed: bool) -> String:
 	if not fed and total < PeopleBalance.GRANARY_KEEP * have.size():
 		return "Nadie le trae nada: o está al lado de las pilas del campamento (los vecinos van a las pilas) o no queda comida que dure."
 	return "Lo llenan los peones desde el campamento; los vecinos llenan ahí su despensa."
+
+## Lo que dice el panel del saladero (puro, 11e): para cuántos pescados alcanza la sal guardada, cuánto
+## pescado fresco hay y, si espera, por qué.
+static func salt_house_text(salt_left: int, fresh: int, wait: String) -> String:
+	var salt := "Sal para %s." % ("un pescado" if salt_left == 1 else "%d pescados" % salt_left) if salt_left > 0 else "Sin sal guardada."
+	if wait != "": return salt + " Espera: " + wait + "."
+	return salt + " Pescado fresco para salar: %d." % fresh
 
 ## Lo que hay en la despensa, dicho (puro, 10a): "3 galletas, 2 quesos y un pescado" o "Vacía".
 static func pantry_words(pantry: Dictionary) -> String:
