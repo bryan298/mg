@@ -94,6 +94,24 @@ func _process(_d: float) -> bool:
 			sv.deliver(half_id, "madera", 1, 300)
 			for p in m.stocks.piles:
 				if int(p.get("obra", -1)) == done_id and p.tipo == "madera": p.n = 3
+			# El 11a: una choza terminada con su leña, lo quemado y lo partido
+			var hut_id: int = sv.place("choza", sp + Vector3(-30, 0, -30), 0.0)
+			var hs = sv.get_site(hut_id)
+			hs.llego = {"madera": 6}
+			hs.trabajo = 90.0
+			hs.estado = "lista"
+			hs["lena"] = 5.5
+			hs["despensa"] = {"queso": 3, "galleta": 2}   # la despensa (10a)
+			sv.burned = 2.25
+			m.stocks.converted("madera", 3, "leña", 9)
+			sv.changed.emit(hut_id)
+			# El 11b: un lugar de pesca descansando
+			var fish_id := -1
+			for i in hv.nodes.size():
+				if hv.nodes[i].tipo == "pesca":
+					fish_id = i
+					break
+			hv.rested[fish_id] = 123.5
 			expected = {"seed": root.get_node("/root/Game").seed, "day": clock.day, "hour": clock.hour, "speed": clock.speed,
 				"forced": s.forced, "snow": s.snow, "wetness": s.wetness, "mist": s.mist,
 				"cam": Vector2(m.camera_rig.position.x, m.camera_rig.position.z), "yaw": m.camera_rig.yaw, "zoom": m.camera_rig.target_zoom,
@@ -102,7 +120,8 @@ func _process(_d: float) -> bool:
 				"needs": m.people.all().map(func(p): return [p.needs.duplicate(), p.meals.duplicate(), p.carry]),
 				"marcadas": m.harvest.marked.keys(), "cosechadas": m.harvest.gone.keys(),
 				"obras": m.sites.sites.map(func(s): return [s.id, s.estado, s.llego.duplicate()]),
-				"pilas_obra": m.stocks.piles.filter(func(p): return int(p.get("obra", -1)) >= 0).map(func(p): return [p.tipo, p.obra, p.n])}
+				"pilas_obra": m.stocks.piles.filter(func(p): return int(p.get("obra", -1)) >= 0).map(func(p): return [p.tipo, p.obra, p.n]),
+				"lena": [hut_id, 5.5], "despensa": {"queso": 3, "galleta": 2}, "quemado": 2.25, "usado": m.stocks.used.duplicate(), "pesca": [fish_id, 123.5]}
 			var r = m.partidas.save_to(SLOT)
 			_check("guarda", r.ok, r.error)
 			_check("en la carpeta de las sondas", FileAccess.file_exists(PROBE_DIR.path_join(SLOT + ".json")))
@@ -155,6 +174,10 @@ func _process(_d: float) -> bool:
 			_check("lo marcado y lo talado vuelven igual", m.harvest.marked.keys() == expected.marcadas and m.harvest.gone.keys() == expected.cosechadas, "%d marcadas, %d taladas" % [m.harvest.marked.size(), m.harvest.gone.size()])
 			_check("lo talado no se ve al cargar", gone_ok and not expected.cosechadas.is_empty())
 			_check("las obras vuelven igual", m.sites.sites.map(func(s): return [s.id, s.estado, s.llego]) == expected.obras, str(m.sites.sites.map(func(s): return [s.id, s.estado])))
+			_check("y con su despensa (10a)", m.sites.get_site(expected.lena[0]).get("despensa", {}) == expected.despensa, str(m.sites.get_site(expected.lena[0]).get("despensa", "nada")))
+			_check("la choza vuelve con su leña", absf(float(m.sites.get_site(expected.lena[0]).get("lena", -1.0)) - float(expected.lena[1])) < 0.01, str(m.sites.get_site(expected.lena[0]).get("lena", "nada")))
+			_check("y lo quemado y lo partido (la conservación de la leña)", absf(m.sites.burned - expected.quemado) < 0.01 and m.stocks.used == expected.usado, "%.2f · %s" % [m.sites.burned, str(m.stocks.used)])
+			_check("el lugar de pesca vuelve descansando", absf(float(m.harvest.rested.get(expected.pesca[0], -1.0)) - float(expected.pesca[1])) < 0.02, str(m.harvest.rested.get(expected.pesca[0], "nada")))
 			_check("y el depósito, con sus pilas y lo que tenían", m.stocks.piles.filter(func(p): return int(p.get("obra", -1)) >= 0).map(func(p): return [p.tipo, p.obra, p.n]) == expected.pilas_obra, str(expected.pilas_obra))
 			var met: Dictionary = shot_a.compute_image_metrics(shot_b, true)
 			print("FOTO antes vs después: diferencia media %.2f / 255 (rms %.2f)" % [met.mean, met.root_mean_squared])

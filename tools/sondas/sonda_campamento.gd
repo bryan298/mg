@@ -76,7 +76,7 @@ func _process(d: float) -> bool:
 			print("CAMPAMENTO carpas=%d pilas=%d pozo=%s a %.0f m (agua %.2f, sal %.2f) lagos=%d" % [camp.carpas.size(), camp.pilas.size(),
 				str(not camp.pozo.is_empty()), Vector2(camp.pozo.xf.origin.x, camp.pozo.xf.origin.z).distance_to(Vector2(t.spawn.x, t.spawn.z)),
 				camp.pozo.agua, camp.pozo.sal, camp.lagos.size()])
-			_check("tres carpas, siete pilas (cinco de comida, troncos y piedras) y el pozo", camp.carpas.size() == 3 and camp.pilas.size() == 7 and not camp.pozo.is_empty())
+			_check("tres carpas, siete pilas (cinco de comida, troncos y piedras: la leña va en la leñera) y el pozo", camp.carpas.size() == 3 and camp.pilas.size() == 7 and not camp.pozo.is_empty())
 			_check("el pozo, a una caminata", m.people_sim.water.size() >= 1)
 			start_food = m.stocks.total()
 			m.camera_rig.yaw = 0.9
@@ -162,7 +162,11 @@ func _process(d: float) -> bool:
 			if hidden_2 < 0 and clock.day == start_day + 1 and h >= 2.0 and h < 5.0:
 				hidden_2 = m.people.all().filter(func(p): return p.hidden()).size()
 			if out_8 < 0 and clock.day == start_day + 1 and h >= 8.5:
-				out_8 = m.people.all().filter(func(p): return not p.hidden()).size()
+				# Despiertos: afuera, o adentro sin dormir (el friolento que se calienta en la carpa una
+				# mañana fría está despierto: es el frío del 8.2, no quedarse dormido)
+				out_8 = m.people.all().filter(func(p): return not p.hidden() or p.current_step().get("k", "") != "dormir").size()
+				for p in m.people.all():
+					if p.hidden(): print("ADENTRO 8:30 %-14s %s · %s · hambre %.0f sed %.0f descanso %.0f · %s" % [p.name, p.trait_text(), p.current_step().get("que", ""), p.needs.get("saciedad", 0), p.needs.get("hidratacion", 0), p.needs.get("descanso", 0), str(p.why.slice(0, 3))])
 				_shot("camp_08_manana.png")
 			if clock.day == start_day + 1 and h >= 9.0:
 				clock.set_speed(1.0)
@@ -181,10 +185,10 @@ func _process(d: float) -> bool:
 			_check("dos o tres tragos por día", per_drinks >= 1.8 and per_drinks <= 4.0, "%.1f" % per_drinks)
 			_check("de noche, todos en la carpa", hidden_2 == n, "%d de %d a las 2" % [hidden_2, n])
 			_check("a las 22:30, casi todos (el noctámbulo se acuesta a las 22)", hidden_22 >= n - 1, "%d de %d" % [hidden_22, n])
-			_check("de mañana, todos afuera", out_8 == n, "%d de %d" % [out_8, n])
+			_check("de mañana, nadie sigue durmiendo", out_8 == n, "%d de %d" % [out_8, n])
 			_check("cada uno durmió", slept.size() == n, str(slept.size()))
 			_check("nadie murió", st.deaths == 0)
-			_check("las raciones cuadran", m.stocks.total() + m.stocks.eaten_total() + m.people.all().filter(func(p): return p.carry != "").size() == start_food,
+			_check("las raciones cuadran", m.stocks.total() + m.stocks.eaten_total() + m.stocks.spoiled_total() + m.sites.stored_food() + m.people.all().filter(func(p): return p.carry != "").size() == start_food,
 				"quedan %d, comidas %d" % [m.stocks.total(), m.stocks.eaten_total()])
 			_check("nadie en el agua", st.wet == 0)
 			fps.sort()

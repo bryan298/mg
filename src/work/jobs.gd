@@ -14,7 +14,7 @@ extends RefCounted
 
 const KEEP_FREE: int = 2
 ## Qué oficios van primero cuando el automático reparte (la comida, como en Farthest Frontier).
-const FIRST := ["recolectora"]
+const FIRST := ["recolectora", "pescador"]
 
 ## Los edificios con puestos y terminados, en el orden en que el automático los llena: primero
 ## la comida, después por antigüedad (el id).

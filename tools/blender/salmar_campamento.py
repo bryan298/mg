@@ -15,6 +15,8 @@
 #  de cada pieza va hacia −Y de Blender (= +Z en Godot, como la gente).
 # ═══════════════════════════════════════════════════════════════════════════
 import bpy, bmesh, math, random, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import salmar_lena   # la leña partida (paso 11a): la comparte con salmar_obras.py
 from mathutils import Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -32,6 +34,8 @@ PALETTE = {
     "Piedra": (0.78, 0.72, 0.62), "Piedra_Osc": (0.64, 0.58, 0.50), "Agua": (0.12, 0.22, 0.24),
     "Hierro": (0.25, 0.24, 0.24), "Corteza": (0.42, 0.29, 0.18), "Tronco_Corte": (0.80, 0.64, 0.42),
     "Baya": (0.55, 0.12, 0.22), "Baya_Clara": (0.30, 0.18, 0.45), "Hoja": (0.34, 0.48, 0.20),
+    "Lena_Corte": (0.86, 0.72, 0.50), "Lena_Cara": (0.76, 0.56, 0.33), "Corteza_Osc": (0.33, 0.21, 0.12),
+    "Sal": (0.95, 0.96, 0.94), "Sal_Sombra": (0.82, 0.87, 0.90), "Arpillera": (0.70, 0.58, 0.40), "Arpillera_Osc": (0.58, 0.46, 0.30),
 }
 DOUBLE_SIDED = {"Lona", "Lona_Sombra", "Lona_Remiendo", "Lona_Suelo"}
 MATS = {}
@@ -259,6 +263,91 @@ def pile_berries():
     for k in range(4):
         box((0.14, 0.07, 0.01), (rnd.uniform(-0.5, 0.5), rnd.uniform(-0.45, 0.45), 0.06), "Hoja", rot=(0, 0, rnd.uniform(0, 3)))
 
+def pile_firewood():
+    """La leña (paso 11a, panel 2 de docs/referencias/fase11/lena_11a.jpg): cuñas partidas en
+    siete capas cruzadas, un cuadro de 0,95 m, sobre dos travesaños para que no tome la humedad
+    del suelo. Cada capa sale como su propio nodo (Capa_00 … Capa_06): el juego muestra tantas
+    como atados haya (chica, a medias, llena), en vez de aplastar la pila."""
+    rnd = random.Random(31)
+    for x in (-0.33, 0.33):
+        box((0.11, 0.98, 0.09), (x, 0, 0.045), "Madera_Osc")
+    salmar_lena.crisscross(M, rnd, layers=7, size=0.95, per_layer=6, z0=0.2)
+
+def pile_fresh_fish():
+    """El pescado fresco (paso 11b, la referencia del usuario, panel 4): un cajón de tablas y, al
+    lado, una canasta de mimbre. Los pescados van en capas (Capa_00 … Capa_03): el juego muestra
+    tantas como corresponda a lo que hay (chica, a medias, llena), como la leña."""
+    rnd = random.Random(41)
+    for x in (-0.45, 0.45):   # el cajón: los lados, el frente y el fondo
+        box((0.06, 0.9, 0.32), (x - 0.2, 0, 0.16), "Madera")
+    for y in (-0.42, 0.42):
+        box((0.84, 0.06, 0.3), (-0.2, y, 0.15), "Madera_Osc")
+    box((0.84, 0.86, 0.05), (-0.2, 0, 0.03), "Madera_Osc")
+    # La canasta, a la derecha: un cilindro abierto de mimbre con su borde
+    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.3, depth=0.36, location=(0.62, 0.05, 0.18), end_fill_type="NOTHING")
+    o = act(); o.data.materials.append(M("Canasto"))
+    for v in o.data.vertices:   # más ancha arriba
+        if v.co.z > 0: v.co.x *= 1.15; v.co.y *= 1.15
+    cyl(0.33, 0.05, (0.62, 0.05, 0.36), "Madera_Osc", verts=12)
+    cyl(0.27, 0.03, (0.62, 0.05, 0.03), "Canasto", verts=12)
+    def layer_fish(name, items):
+        for (x, y, z, yaw) in items:
+            f = fish((x, y, z), yaw, s=1.9)
+            f.scale = (1.0, 1.0, 2.6)
+            f.name = name
+    caps = []
+    for layer in range(3):   # en el cajón, tres capas
+        items = []
+        for k in range(4):
+            items.append((-0.47 + k * 0.18 + rnd.uniform(-0.02, 0.02), rnd.uniform(-0.1, 0.1), 0.13 + layer * 0.075,
+                          math.pi / 2 + rnd.uniform(-0.15, 0.15) + (math.pi if (k + layer) % 2 else 0)))
+        caps.append(items)
+    # y la canasta llena, encima de todo (la cuarta capa), con las colas para afuera
+    caps.append([(0.62 + math.cos(a) * 0.1, 0.05 + math.sin(a) * 0.1, 0.36, a + rnd.uniform(-0.3, 0.3)) for a in (0.3, 1.9, 3.5, 5.0)])
+    for k, items in enumerate(caps):
+        layer_fish("Capa_%02d" % k, items)
+
+def salt_heap(x, y, z, r, h, rnd, name):
+    """Un montón de sal (panel 3 de la referencia): un cono facetado blanco, con la punta un poco corrida."""
+    bpy.ops.mesh.primitive_cone_add(vertices=9, radius1=r, radius2=0.0, depth=h, location=(x, y, z + h / 2))
+    o = act(); o.data.materials.append(M("Sal"))
+    for v in o.data.vertices:
+        if v.co.z > 0: v.co.x += rnd.uniform(-0.04, 0.04); v.co.y += rnd.uniform(-0.04, 0.04)
+        else: v.co.x *= rnd.uniform(0.9, 1.08); v.co.y *= rnd.uniform(0.9, 1.08)
+    o.name = name
+    for k in range(5):   # granos sueltos alrededor
+        a = rnd.uniform(0, math.tau)
+        g = box((0.05, 0.05, 0.02), (x + math.cos(a) * r * 1.05, y + math.sin(a) * r * 1.05, z + 0.01), "Sal_Sombra", rot=(0, 0, a))
+        g.name = name
+
+def salt_sack(x, y, rnd, name, open_top=False, s=1.0):
+    """Una bolsa de arpillera de pie (panel 3): atada arriba, o abierta con la sal asomando."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.2 * s, depth=0.5 * s, location=(x, y, 0.25 * s))
+    o = act(); o.data.materials.append(M("Arpillera" if rnd.random() < 0.6 else "Arpillera_Osc")); o.name = name
+    for v in o.data.vertices:   # panzona abajo, más angosta arriba
+        if v.co.z < 0: v.co.x *= 1.12; v.co.y *= 1.12
+        else: v.co.x *= 0.88; v.co.y *= 0.88
+    if open_top:
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.17 * s, location=(x, y, 0.5 * s))
+        g = act(); g.scale = (1.0, 1.0, 0.45); g.data.materials.append(M("Sal")); g.name = name
+    else:
+        bpy.ops.mesh.primitive_cone_add(vertices=7, radius1=0.12 * s, radius2=0.03 * s, depth=0.16 * s, location=(x, y, 0.56 * s))
+        g = act(); g.data.materials.append(M("Arpillera_Osc")); g.name = name
+        box((0.2 * s, 0.2 * s, 0.03 * s), (x, y, 0.5 * s), "Soga").name = name
+
+def pile_salt():
+    """La sal (paso 11d, panel 3 de la referencia del usuario): dos tablas en el suelo y, en capas que
+    se suman (Capa_00 … Capa_03, como la leña), un montón chico, dos bolsas, un montón grande y
+    tres bolsas más, una abierta."""
+    rnd = random.Random(51)
+    for (x, w) in ((-0.35, 0.9), (0.42, 0.62)):   # las tablas
+        for k in range(3):
+            box((w, 0.2, 0.04), (x, -0.22 + k * 0.21, 0.02), "Madera" if k % 2 else "Madera_Osc")
+    salt_heap(0.42, -0.02, 0.04, 0.26, 0.26, rnd, "Capa_00")
+    salt_sack(0.95, 0.35, rnd, "Capa_01"); salt_sack(1.05, -0.1, rnd, "Capa_01", s=0.9)
+    salt_heap(-0.35, 0.0, 0.04, 0.4, 0.42, rnd, "Capa_02")
+    salt_sack(-1.05, 0.25, rnd, "Capa_03", open_top=True); salt_sack(-1.1, -0.25, rnd, "Capa_03", s=0.85); salt_sack(0.05, 0.62, rnd, "Capa_03", s=0.95)
+
 # Las obras (el depósito, la choza, el armazón y la obra marcada) están en salmar_obras.py.
 
 PIECES = {
@@ -271,25 +360,42 @@ PIECES = {
     "pila_madera": pile_logs,
     "pila_piedra": pile_stones,
     "pila_bayas": pile_berries,
+    "pila_lena": pile_firewood,
+    "pila_pescado_fresco": pile_fresh_fish,
+    "pila_sal": pile_salt,
 }
 
+# Los materiales de comida (paso 11c): sus piezas van en su propia malla, "Comida", para que el
+# juego les pinte las manchas de lo podrido sin tocar la lona, el cajón ni el canasto.
+FOOD_MATS = {"Galleta", "Pescado", "Pescado_Lomo", "Queso", "Queso_Corteza", "Manzana", "Manzana_Verde", "Baya", "Baya_Clara"}
+
 def finalize(name):
+    """Junta todo en una malla; si hay capas (objetos "Capa_NN", la pila de leña), una malla por
+    capa con ese nombre; la comida (FOOD_MATS) en "Comida"; y el resto en "Base"."""
     obs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in obs: o.select_set(True)
-    bpy.context.view_layer.objects.active = obs[0]
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    if len(obs) > 1: bpy.ops.object.join()
-    p = act(); p.name = name
-    bpy.ops.object.shade_flat()
-    tris = sum(len(f.vertices) - 2 for f in p.data.polygons)
-    print("CAMPAMENTO", name, "triangulos", tris, "tamaño %.2f x %.2f x %.2f" % tuple(p.dimensions))
+    groups = {}
+    for o in obs:
+        if o.name.startswith("Capa_"): key = o.name.split(".")[0]
+        elif o.data.materials and o.data.materials[0] and o.data.materials[0].name.split(".")[0] in FOOD_MATS: key = "Comida"
+        else: key = name
+        groups.setdefault(key, []).append(o)
+    tris = 0
+    for key, members in groups.items():
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in members: o.select_set(True)
+        bpy.context.view_layer.objects.active = members[0]
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        if len(members) > 1: bpy.ops.object.join()
+        p = act(); p.name = "Base" if (key == name and len(groups) > 1) else key
+        bpy.ops.object.shade_flat()
+        tris += sum(len(f.vertices) - 2 for f in p.data.polygons)
+    print("CAMPAMENTO", name, "triangulos", tris, "capas", sum(1 for k in groups if k.startswith("Capa_")), "comida" if "Comida" in groups else "")
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), export_format="GLB", export_yup=True)
 
 def render_sheet():
     reset()
     xs = {"carpa": (0, 0), "pozo": (4.2, 0), "pila_galleta": (-1.5, -3.6), "pila_pescado": (0.6, -3.6), "pila_queso": (2.6, -3.6), "pila_manzanas": (4.6, -3.6),
-          "pila_madera": (-1.5, -6.4), "pila_piedra": (1.2, -6.4), "pila_bayas": (3.6, -6.4)}
+          "pila_madera": (-1.5, -6.4), "pila_piedra": (1.2, -6.4), "pila_bayas": (3.6, -6.4), "pila_lena": (6.0, -6.4)}
     for n, (x, y) in xs.items():
         bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, n + ".glb"))
         for o in bpy.context.selected_objects:

@@ -280,9 +280,13 @@ Cada paso termina con:
 | **9.2** ✔ (3-dic, con el arte de la referencia del usuario) | Obras: el jugador pone una obra (choza, almacén); los peones llevan el material y construyen; prioridad de obra y tope de constructores; inalcanzable avisado | Se construye lo que el jugador pone |
 | **9 pulido** ✔ (3-dic) | Lo que se ve al trabajar, mirado de cerca: el árbol cae y deja tocón, astillas en cada golpe, la roca con su forma (se pica desde el borde y se rodea), se achica y se parte en piedritas, la piedra al hombro que se ve, la obra que se levanta de abajo hacia arriba, la choza que se rodea con su planta, la mata juntada sin bayas, la ronda del pozo | El ciclo entero, cuadro por cuadro (`sonda_aldeano_cerca.gd`) |
 | **9.3** ✔ (3-dic, con el arte de la referencia del usuario) | Puestos: "+" y "−" en cada edificio (por persona) y la ventana de oficios; los cupos se llenan solos como ayuda (decisión C) sin tocar lo que fija el jugador; recolectora y leñador con su zona de trabajo (como Manor Lords) | Los primeros oficios |
-| **8.2** (en curso, 3-dic: el frío, la barra de arriba, los avisos y los ajustes gráficos hechos) | La rutina del día y el clima de verdad: la hora, los rasgos, el frío según la helada, la nieve y la lluvia. **Va después del 9** (3-dic): primero lo que manda el jugador | El día típico del GDD |
+| **8.2** (3-dic: el frío, la barra de arriba, los avisos, los ajustes gráficos y la plaza al atardecer; falta su arte con la referencia del usuario) | La rutina del día y el clima de verdad: la hora, los rasgos, el frío según la helada, la nieve y la lluvia. **Va después del 9** (3-dic): primero lo que manda el jugador | El día típico del GDD |
 | **10** | Economía: casas que se abastecen, granero, intendente de reservas, carretilla; después bueyes y mercado | La aldea guarda para el invierno |
-| **11** | Estaciones e invierno: siembra, cosecha, leña | Se pasa (o no) el primer invierno |
+| **11a** ✔ (3-dic, con el arte de la referencia del usuario) | La leñera parte troncos; cada casa guarda y quema leña según el frío; sin leña no abriga, avisa y muestra el copo; los vecinos la van a buscar | Las casas abrigan en invierno |
+| **11b** ✔ (3-dic, con el arte de la referencia del usuario) | La pesca: lugares de pesca en la orilla, la choza del pescador, pescar con caña, el pescado fresco | Hay comida en invierno |
+| **11c** ✔ (3-dic, con el arte de la referencia del usuario) | La comida se pudre según cuánto dura, el calor y la lluvia; se come primero lo que antes se pudre; el aviso de la mañana y los paneles lo dicen | Juntar no alcanza: hay que conservar |
+| **11d** ✔ (3-dic, con el arte de la referencia del usuario) | Las salinas en la orilla del mar: el sol seca los estanques, el salinero rastrilla la sal; con lluvia no da | Hay sal para conservar |
+| **11** | Estaciones e invierno: salar el pescado (11e), siembra, cosecha y la comida de invierno | Se pasa (o no) el primer invierno |
 | **11.5** | Vida y ánimo: recuerdos, vínculos, parejas, hijos, Nerea que crece, vejez, funerales, la Crónica | Aldeanos con alma |
 | **12** | Amenazas: huir y refugiarse, milicia | Los lobos y los saqueadores |
 
@@ -346,6 +350,65 @@ Como la herramienta Cosechar de Farthest Frontier (ver la sección 1):
 - **El trabajo:** el que tiene puesto junta lo de su zona, marcado o no, y lo deja en la pila de su edificio; no hace de peón. Con la zona vacía espera en su puesto y lo dice. La zona se puede mover hasta 60 m del edificio (el "retarget" de Farthest Frontier).
 - **Lo que se ve:** el panel del edificio con los retratos, "+" y "−", automático, lo que queda en la zona, su pila y mover la zona; la zona en el suelo con hachitas o canastas sobre lo que va a juntar; la ventana de oficios (P); la carta del aldeano con su retrato y su oficio.
 - **Queda para después:** que los peones lleven lo de las pilas de los oficios al depósito, elegir a mano quién va a un puesto, demoler, más oficios.
+
+## 5.4 El paso 11a: la leña (3 de diciembre)
+
+- **La leñera** (F, 3 troncos, 2 puestos de hachero o hachera): sin zona; toma un tronco de la pila más cerca, lo parte en el tajo y deja 3 atados en su pila (la leña no tiene pila en el campamento). Espera en su puesto sin troncos, con leña de sobra (12 por casa más 6 en las pilas) o si los troncos libres son los que les faltan a las obras.
+- **La casa:** guarda hasta 8 atados y los quema según el aire de afuera (nada a 15 °C o más; 2,5 por día a 0 °C; hasta 4 con helada fuerte). Con leña abriga +20 °C y humea; sin leña, +9 (las paredes solas), no humea, avisa arriba y, con frío, muestra el medallón del copo encima.
+- **Abastecer:** los que viven ahí, con 4 atados o menos (contando los que ya traen otros vecinos), van a la pila de leña más cerca y traen 2; vacía y con frío (bajo 8 °C) le gana a su puesto, y con la casa fría va antes que calentarse adentro, que ahí no sirve. Lo que no entra vuelve a la pila más cerca. Una casa sin gente no quema ni avisa.
+- **Conservación:** pilas + manos + guardado en las casas + quemado = lo partido; y cada tronco partido se cuenta como gastado.
+- **Queda para después:** que el intendente suba sola la prioridad de la leña antes del invierno (10), que el mercado la reparta, la ropa, el fuego de la plaza.
+
+## 5.5 El paso 11b: la pesca (diseño, 3 de diciembre)
+
+En invierno no hay bayas: la pesca es la comida que sigue entrando sin sembrar (en Farthest Frontier se pesca todo el año). Como el leñador y la recolectora, va por un edificio de oficio con su zona.
+- **Los lugares de pesca** (`ShorePlanner`, puro): tierra firme al borde del agua (mar o lago) desde donde se ve agua honda a un lance (hasta 6 m); uno cada 5 m. Son una cosa más de `Harvest` (tipo "pesca"), AGREGADOS AL FINAL de sus nodos (se guardan por índice: intercalarlos corría lo talado de las partidas guardadas). Se mide cuánto tarda en recorrer la isla al armarla.
+- **La choza del pescador** (tecla, 4 troncos, 2 puestos de pescador o pescadora, zona de ~22 m): solo en la costa (su zona tiene que tener lugares de pesca). Su pila de pescado al costado.
+- **Pescar:** el pescador va a un lugar de su zona, se para mirando al agua con la caña (animación "pescar"), espera un rato (20–35 s de juego; en invierno más) y saca un pez (animación "sacar"). El lugar descansa unas horas (los peces se espantan). Lleva el pescado en la canasta a la pila de la choza.
+- **El pescado fresco:** una comida nueva (sacia 40, sin sed), sin pila en el campamento (la suya es la de la choza). Suma a la variedad. (Que se pudra es del 11c: sección 5.6.)
+- **Lo que se ve:** la caña con su línea hasta el agua y la boya; el panel de la choza con "En su zona: N lugares de pesca"; la zona dorada con medallones de pez sobre el agua; el pescado en su pila; el arte, con la referencia del usuario (`docs/referencias/prompt_11b_pesca.md`).
+- **Se comprueba:** la conservación (pilas + manos + comido = lo salvado + lo cosechado, ahora con pescado), guardar y cargar (los lugares descansando, lo que lleva), la sonda de la pesca con fotos de cerca, la partida emulada con una choza de pescador, y el revisor independiente antes de cerrar.
+
+## 5.6 El paso 11c: la comida que se pudre (3 de diciembre)
+
+El GDD ("comida que se pudre según el edificio y la estación; la sal común conserva") y Farthest Frontier: lo que se junta no dura para siempre, y por eso importan la sal, el ahumadero y el granero. Este paso es el primero: que se pudra y que se note. La sal (salinas, salar el pescado) y los edificios que guardan mejor vienen después.
+- **Cada comida tiene su vida** (`PeopleBalance.FOODS[k].vida`): en cuántos días se pudre la mitad de una pila al aire a 15 °C. Pescado fresco 2, bayas 6, manzanas 24, queso 60, pescado salado 160 (la sal lo conserva), galleta de barco 240.
+- **El tiempo la apura o la frena** (`PeopleBalance.rot_factor`): cada 10 °C más, el doble de rápido (y la mitad con 10 menos), entre ×0,25 y ×3; helado (≤ 0 °C) casi nada (×0,08), con un deshielo parejo hasta 3 °C; mojado por la lluvia, hasta un 60 % más (todas las pilas están al aire).
+- **De a una ración entera** (`Stocks.rot`, cada paso del bucle con el aire y lo mojado): cada pila junta en fracciones lo que le toca (`podre`, se guarda) y pierde de a una, siempre de las libres. Lo que alguien reservó para comer no se pudre en el camino.
+- **La cuenta:** lo podrido se lleva aparte (`Stocks.spoiled`, se guarda). La conservación es ahora pilas + manos + comido + podrido = lo salvado + lo cosechado.
+- **Comen primero lo que antes se pudre:** a igual variedad (lo que menos comió), el pescado fresco antes que la galleta; si siguen empatadas, la pila más llena.
+- **Lo que se ve:** el aviso de cada mañana ("Se pudrieron 5 pescados frescos y 2 bayas.", en rojo desde 4); el panel de la obra dice cuánto se pudre de su pila por día (en rojo desde 3); la barra de arriba lo dice en el globo de las raciones. Las cantidades se dicen contadas ("un pescado", "5 pescados frescos": `Stocks.count_words`).
+- **El arte** con la referencia del usuario (`docs/referencias/fase11/pudre_11c.jpg`): las manchas de su color en la comida de cada pila (en el overlay de la nieve, solo sobre la malla "Comida"), las moscas sobre las que se pudren rápido (nunca de noche ni con helada) y el ícono del pescado podrido con moscas en el panel y arriba. El pescado salado, la bolsa de sal y tapar las pilas con la lluvia van con el paso de la sal.
+
+## 5.7 El paso 11d: las salinas (3 de diciembre)
+
+El GDD: "Salinas (en la franja de marea) → sal común: conservar comida". La sal es lo que va a hacer que la pesca y lo que se pudre tengan salida (el saladero es el 11e). Como la referencia del usuario (`docs/referencias/fase11/sal_11d_descripcion.md`).
+- **La salina** (tecla N, 3 troncos y 2 piedras: el primer uso de la piedra; 2 puestos de salinero o salinera): seis estanques con bordes de ladrillo y la compuerta hacia el mar, y la casilla de paja a un costado. Va en la orilla del MAR (un lago no sirve), a menos de 6 m del agua y casi a su nivel (`ShorePlanner.salt_site`); se gira sola con la compuerta hacia el agua (`ShorePlanner.sea_dir`).
+- **El sol la seca** (`PeopleBalance.salt_rate`, `Sites.evaporate`): de día, con calor (nada con 4 °C o menos, todo a 20 °C, hasta ×1,4 con más), menos con niebla y algo más con viento, según la sal del suelo de la costa (`SoilPlanner`). Nada con lluvia, nieve o helada, y la lluvia disuelve lo que había. Los estanques guardan hasta 8 sacos.
+- **Rastrillar** (paso "rastrillar"): el salinero va al borde de los estanques, frente a la costra, la tira con el rastrillo (animación "rastrillar"), se lleva el saco a la pila de la salina. Reserva el saco al decidir (dos no van por el mismo); si la lluvia lo disolvió en el camino, no hay y vuelve a decidir. Sin sal espera y dice por qué ("con lluvia no se seca y la sal se disuelve", "con frío no evapora", "los estanques se están secando").
+- **Lo que se ve:** cada estanque con agua, a medio secar o con la costra según la sal que hay (`SitesView.pond_state`); con escarcha en invierno (el overlay de la nieve); el panel ("En los estanques: 3 sacos de sal para rastrillar. Con este tiempo, unos 7 sacos por día." o "Ahora no da sal: …"); la sal arriba, con su bolsa; los salineros en la ventana de oficios con el rastrillo.
+- **Lo que se midió:** en las cuatro semillas probadas (1234, 7, 99, 42) la primera orilla de mar plana queda a 230–270 m del campamento, que va tierra adentro junto al agua dulce. Caminar eso es medio día de juego, y la gente vuelve al campamento a comer, tomar y dormir: la salina anda pero no rinde hasta que se pueda vivir y comer cerca del trabajo (las casas que se abastecen, paso 10).
+
+## 5.8 El paso 10a: la despensa de la casa (3 de diciembre)
+
+Por qué ahora: el 11d midió que los oficios lejos del campamento (la salina, a ~250 m del pozo y las pilas) no rinden, porque la gente vuelve al campamento a cada comida. Farthest Frontier lo resuelve con la casa: cada una guarda comida y la familia come ahí. La sección 3.6 ya lo pedía ("comer lo más cercano accesible").
+- **La despensa** (`Sites`, como la leña): cada casa guarda hasta HOME_FOOD raciones, por tipo (así cuenta la variedad). Se guarda.
+- **Llenarla** (opción "abastecer", la misma de la leña): con la despensa por debajo de HOME_FOOD_LOW, uno de la casa va a la pila con comida más cercana, toma FOOD_CARRY raciones de lo que menos tiene la casa y las guarda. Lo que ya traen los vecinos cuenta (no salen todos a la vez).
+- **Comer:** primero DÓNDE y después QUÉ: con hambre, de la despensa de su casa si tiene y no queda más de HOME_EAT_SLACK m más lejos que la pila; ahí, lo que menos comió de lo que hay. Si no, de la pila. Mismo plan: ir, agarrar y comer (en la puerta de la casa).
+- **Lo que se pudre** en la casa, bajo techo, a la mitad (HOME_ROT).
+- **La cuenta:** pilas + manos + despensas + comido + podrido = lo salvado + lo cosechado. Todas las sondas y pruebas suman las despensas.
+- **Lo que se ve:** el panel de la casa con la despensa ("8 / 12" y qué hay).
+- **Después (10b y 10c):** el agua en casa (baldes) y mudarse cerca del trabajo.
+
+## 5.9 El paso 10b: el agua en casa (3 de diciembre)
+
+La otra mitad de lo que hace volver a la gente al campamento: la sed aprieta antes que el hambre. En Farthest Frontier cada casa guarda agua que la familia trae del pozo.
+- **El agua de la casa** (`Sites`, como la leña y la despensa): hasta HOME_WATER tragos; se guarda con la partida. No se pudre (en invierno, tampoco se congela: por ahora).
+- **Traerla** (opción "agua"): con HOME_WATER_LOW o menos (contando la que viene en camino), uno de la casa va al agua más cercana (el pozo o un lago dulce; nunca el mar), llena el balde (paso "llenar", la misma animación de sacar agua) y trae WATER_CARRY tragos; "guardar" los deja en la casa. Lo que no entra se tira (es agua).
+- **Tomar:** primero DÓNDE: si la casa tiene agua y no queda más de HOME_EAT_SLACK m más lejos que el agua más cercana, toma en casa (paso "beber" con la casa: saca un trago reservado, como la despensa).
+- **Se lleva** el balde de madera en la mano (arte nuevo, chico, procedural como la canasta).
+- **El panel de la casa:** "Agua [balde] 3 / 6".
+- **Con 10a y 10b,** el que vive en una choza lejos del pozo hace un viaje por el agua y otro por la comida cada tanto, en vez de volver a cada trago y a cada comida.
 
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 

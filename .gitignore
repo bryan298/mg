@@ -78,3 +78,6 @@ bin/*.exp
 bin/*.lib
 bin/~*
 *.obj.import
+
+# Los scripts de Blender que se importan entre sí (salmar_lena.py) dejan esto
+__pycache__/

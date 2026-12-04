@@ -32,6 +32,7 @@ var _ate: Label = null
 var _follow: Button = null
 var _ring: MeshInstance3D = null
 var _tick := 0.0
+var _rt := RealTime.new()
 var sites: Sites = null                    ## para decir su oficio (paso 9.3)
 var portraits: Portraits = null            ## su retrato
 var _face: TextureRect = null
@@ -112,7 +113,7 @@ func _process(delta: float) -> void:
 		return
 	_ring.visible = not p.hidden()
 	_ring.position = Vector3(p.position.x, _ground(p.position) + 0.05, p.position.z)
-	_tick -= delta
+	_tick -= _rt.step()   # tiempo de verdad: en pausa también se refresca
 	if _tick <= 0.0:
 		_tick = 0.25
 		_refresh()
@@ -144,7 +145,7 @@ func _refresh() -> void:
 	var ate: PackedStringArray = []
 	for i in range(p.meals.size() - 1, maxi(p.meals.size() - 4, 0) - 1, -1):
 		ate.append(PeopleBalance.FOODS[p.meals[i]].nombre)
-	_ate.text = ("Lleva %s%s. " % ["" if p.carry_n <= 1 else "%d " % p.carry_n, Stocks.catalog(p.carry).get("nombre", p.carry)] if p.carry != "" else "") + \
+	_ate.text = ("Lleva %s. " % carry_words(p.carry, p.carry_n) if p.carry != "" else "") + \
 		("Comió: " + ", ".join(ate) if not ate.is_empty() else "Todavía no comió en la isla.")
 
 ## Su oficio en palabras (puro): el puesto y dónde, o peón, o que es chico.
@@ -309,3 +310,9 @@ func _button(text: String, toggle: bool) -> Button:
 	b.add_theme_color_override("font_pressed_color", Color(1.0, 0.85, 0.45))
 	b.add_theme_color_override("font_hover_pressed_color", Color(1.0, 0.85, 0.45))
 	return b
+
+## Cómo se dice lo que lleva (puro): "un tronco", "2 atados de leña", "galleta de barco".
+static func carry_words(kind: String, n: int) -> String:
+	var info: Dictionary = Stocks.catalog(kind)
+	if n <= 1: return String(info.get("uno", info.get("nombre", kind)))
+	return Stocks.count_words(kind, n)

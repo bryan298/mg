@@ -6,7 +6,7 @@ extends CanvasLayer
 ## bajan el cupo del edificio de ese oficio que tenga lugar (y lo fijan: dejan de ser automáticos).
 ## Lee la gente y las obras; las órdenes van por Sites.
 
-const ROWS := [["lenador", "axe", "Leñadores"], ["recolectora", "basket", "Recolectores"]]
+const ROWS := [["lenador", "axe", "Leñadores"], ["recolectora", "basket", "Recolectores"], ["lenera", "firewood", "Hacheros"], ["pescador", "rod", "Pescadores"], ["salina", "rake", "Salineros"]]   ## todo edificio con puestos (lo vigila test_lena)
 
 var sites: Sites = null
 var people: People = null
@@ -15,6 +15,7 @@ var _idle: Label = null
 var _rows := {}                    ## tipo → {count: Label, minus: Button, plus: Button}
 var _busy: Label = null
 var _tick := 0.0
+var _rt := RealTime.new()
 
 func setup(p_sites: Sites, p_people: People) -> void:
 	sites = p_sites
@@ -75,7 +76,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	if not _panel.visible: return
-	_tick -= delta
+	_tick -= _rt.step()   # tiempo de verdad: en pausa también se refresca
 	if _tick > 0.0: return
 	_tick = 0.3
 	_refresh()

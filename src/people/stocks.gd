@@ -8,7 +8,7 @@ extends RefCounted
 ##     hasta comerla.
 ##   - Si se interrumpe yendo, la reserva se suelta; si se interrumpe con la ración en la mano,
 ##     vuelve a la pila (put_back). Nada se crea ni se pierde: lo que hay + lo que está en las
-##     manos + lo comido = lo del principio + lo cosechado (las pruebas lo cuentan).
+##     manos + lo comido + lo podrido = lo del principio + lo cosechado (las pruebas lo cuentan).
 ## Las reservas no se guardan: al cargar nadie tiene; quien iba a una pila agarra al llegar si
 ## queda (Stocks.take sin reserva).
 
@@ -20,6 +20,9 @@ signal changed(pile: int)          ## una pila cambió de tamaño (para dibujarl
 var piles: Array = []
 var eaten := {}                    ## tipo → raciones comidas desde el arranque
 var produced := {}                 ## tipo → lo que se cosechó y llegó a las pilas
+var used := {}                     ## tipo → lo que se gastó haciendo otra cosa (el tronco que se partió en leña)
+var spoiled := {}                  ## tipo → raciones que se pudrieron (paso 11c)
+var _rot_news := {}                ## tipo → las que se pudrieron desde el último aviso (se guarda: el aviso de esa noche las cuenta)
 var _held := {}                    ## persona → pila reservada
 var _reserved: Array[int] = []     ## pila → cuántas reservadas
 
@@ -30,6 +33,9 @@ func setup(camp_piles: Array) -> void:
 	_reserved.clear()
 	eaten.clear()
 	produced.clear()
+	used.clear()
+	spoiled.clear()
+	_rot_news.clear()
 	for c in camp_piles:
 		var kind: String = c.tipo
 		var info: Dictionary = catalog(kind)
@@ -112,11 +118,29 @@ func take(pile: int, who: int) -> String:
 	changed.emit(pile)
 	return piles[pile].tipo
 
-## Lo que estaba en la mano vuelve a una pila de su tipo (la primera; si no hay, a la primera
-## pila). Nada se pierde.
-func put_back(kind: String, n: int = 1) -> void:
+## Saca hasta `n` de `pile` (la reservada cuenta como una). Devuelve cuántas sacó (0 si nada).
+func take_n(pile: int, who: int, n: int) -> int:
+	if take(pile, who) == "": return 0
+	var got := 1
+	while got < n and free_of(pile) > 0 and int(piles[pile].n) > 0:
+		piles[pile].n = int(piles[pile].n) - 1
+		got += 1
+	if got > 1: changed.emit(pile)
+	return got
+
+## Algo se hizo con otra cosa (paso 11a: un tronco partido en tres atados de leña): lo que se
+## gastó va a `used` y lo que salió a `produced` (la conservación cierra con las dos).
+func converted(from_kind: String, n_from: int, to_kind: String, n_to: int) -> void:
+	if n_from > 0: used[from_kind] = int(used.get(from_kind, 0)) + n_from
+	harvested(to_kind, n_to)
+
+## Lo que estaba en la mano vuelve a una pila de su tipo: la más cerca de `near` si se sabe dónde
+## está (si no, la primera de su tipo; si no hay ninguna, la primera pila). Nada se pierde. Antes
+## volvía siempre a la primera: la leña que no entraba en una casa saltaba al campamento.
+func put_back(kind: String, n: int = 1, near: Vector3 = Vector3.INF) -> void:
 	if piles.is_empty() or kind == "" or n <= 0: return
-	var to := maxi(pile_for(kind), 0)
+	var to := drop_pile(kind, near) if near != Vector3.INF else -1
+	if to < 0: to = maxi(pile_for(kind), 0)
 	piles[to].n = int(piles[to].n) + n
 	changed.emit(to)
 
@@ -201,26 +225,105 @@ func eaten_total() -> int:
 	for k in eaten: n += int(eaten[k])
 	return n
 
+# ── Lo que se pudre (paso 11c) ───────────────────────────────────────────────
+
+## Pasan `hours` con este aire y esta lluvia: cada pila de comida pierde lo que le toca
+## (PeopleBalance.rot_per_day). Se lleva la cuenta en fracciones por pila (`podre`) y se saca de a
+## una ración entera, siempre de las libres: lo que alguien reservó no se pudre en el camino.
+func rot(hours: float, air_c: float, wet: float = 0.0) -> void:
+	if hours <= 0.0: return
+	for i in piles.size():
+		var pile: Dictionary = piles[i]
+		if not is_food(pile.tipo): continue
+		var free := free_of(i)
+		if free <= 0:
+			pile["podre"] = minf(float(pile.get("podre", 0.0)), 0.999)   # nada que se pudra ahora: no junta
+			continue
+		var acc: float = float(pile.get("podre", 0.0)) + PeopleBalance.rot_per_day(pile.tipo, free, air_c, wet) * hours / 24.0
+		var gone := 0
+		while acc >= 1.0 and free_of(i) > 0:
+			acc -= 1.0
+			pile.n = int(pile.n) - 1
+			gone += 1
+		pile["podre"] = minf(acc, 0.999)
+		if gone > 0:
+			spoiled[pile.tipo] = int(spoiled.get(pile.tipo, 0)) + gone
+			_rot_news[pile.tipo] = int(_rot_news.get(pile.tipo, 0)) + gone
+			changed.emit(i)
+
+## Cuántas raciones de esta pila se pudren por día con este aire (para los paneles).
+func rot_rate(pile: int, air_c: float, wet: float = 0.0) -> float:
+	if pile < 0 or pile >= piles.size(): return 0.0
+	return PeopleBalance.rot_per_day(piles[pile].tipo, free_of(pile), air_c, wet)
+
+## Las de todas las pilas, por día.
+func rot_rate_all(air_c: float, wet: float = 0.0) -> float:
+	var r := 0.0
+	for i in piles.size(): r += rot_rate(i, air_c, wet)
+	return r
+
+## Lo que se pudrió desde la última vez que se preguntó (para el aviso del día); lo vacía.
+func take_rot_news() -> Dictionary:
+	var out := _rot_news.duplicate()
+	_rot_news.clear()
+	return out
+
+## Se pudrió comida fuera de las pilas (la despensa de una casa, 10a): cuenta igual.
+func spoil_elsewhere(kind: String, n: int) -> void:
+	if n <= 0: return
+	spoiled[kind] = int(spoiled.get(kind, 0)) + n
+	_rot_news[kind] = int(_rot_news.get(kind, 0)) + n
+
+func spoiled_total() -> int:
+	var n := 0
+	for k in spoiled: n += int(spoiled[k])
+	return n
+
+## Cómo se dice una cantidad de algo (puro): "un pescado", "5 pescados frescos", "3 troncos".
+static func count_words(kind: String, n: int) -> String:
+	var info: Dictionary = catalog(kind)
+	if n == 1: return String(info.get("uno", "1 " + String(info.get("nombre", kind))))
+	return "%d %s" % [n, String(info.get("varios", info.get("nombre", kind)))]
+
+## El aviso de lo que se pudrió (puro): "Se pudrieron 5 pescados frescos y 2 bayas." ("" si nada).
+static func rot_words(news: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	var n := 0
+	for k in news:
+		if int(news[k]) <= 0: continue
+		n += int(news[k])
+		parts.append(count_words(k, int(news[k])))
+	if parts.is_empty(): return ""
+	var list := parts[0] if parts.size() == 1 else ", ".join(parts.slice(0, parts.size() - 1)) + " y " + parts[parts.size() - 1]
+	return "Se %s %s." % ["pudrió" if n == 1 else "pudrieron", list]
+
+## El aviso para los que no tienen casa (puro, 10a): la comida guardada es de cada casa, así que
+## con las pilas por acabarse los de las carpas pasan hambre aunque las despensas estén llenas.
+static func camp_warning(days_piles: float, campers: int, stored: int) -> String:
+	if campers <= 0 or days_piles >= 1.5 or stored <= 0: return ""
+	return "Las pilas se están acabando: %s en las carpas no %s de las despensas de las casas." % ["los %d que duermen" % campers if campers > 1 else "el que duerme", "comen" if campers > 1 else "come"]
+
 ## Para cuántos días alcanza lo que queda, con `people` personas (puro: comidas por día de las
-## cuentas de PeopleBalance).
-func days_left(people: int) -> float:
+## cuentas de PeopleBalance). `stored`: lo que hay en las despensas de las casas (10a).
+func days_left(people: int, stored: int = 0) -> float:
 	if people <= 0: return INF
 	var per_day := PeopleBalance.SATIETY_PER_HOUR * 24.0 / 37.0   # una ración sacia ~37 en promedio
-	return float(total()) / (per_day * people)
+	return float(total() + stored) / (per_day * people)
 
 ## El aviso del día (puro): "" si alcanza para más de tres días; si no, cuánto queda; y cuando
 ## se acaba, que se acabó (conseguir comida llega con el paso 9: recolectar, cazar, pescar).
-func warning(people: int) -> String:
+func warning(people: int, stored: int = 0) -> String:
 	if piles.is_empty() or people <= 0: return ""
-	if total() == 0: return "Se acabó lo que se salvó del naufragio: ya no queda nada para comer."
-	var d := days_left(people)
+	if total() + stored == 0: return "Se acabó lo que se salvó del naufragio: ya no queda nada para comer."
+	var d := days_left(people, stored)
 	if d >= 3.0: return ""
-	return "Queda comida para %s: %d raciones." % ["menos de un día" if d < 1.0 else "unos %d días" % roundi(d), total()]
+	return "Queda comida para %s: %d raciones." % ["menos de un día" if d < 1.0 else "unos %d días" % roundi(d), total() + stored]
 
 # ── Guardar y cargar (sección "provisiones") ─────────────────────────────────
 
 func save_state() -> Dictionary:
-	return {"pilas": piles.map(func(p): return {"tipo": p.tipo, "n": p.n, "obra": p.get("obra", -1)}), "comido": eaten.duplicate(), "cosechado": produced.duplicate()}
+	return {"pilas": piles.map(func(p): return {"tipo": p.tipo, "n": p.n, "obra": p.get("obra", -1), "podre": snappedf(float(p.get("podre", 0.0)), 0.0001)}),
+		"comido": eaten.duplicate(), "cosechado": produced.duplicate(), "usado": used.duplicate(), "podrido": spoiled.duplicate(), "podrido_hoy": _rot_news.duplicate()}
 
 func load_state(d: Dictionary) -> void:
 	_held.clear()
@@ -241,6 +344,8 @@ func load_state(d: Dictionary) -> void:
 					if int(piles[j].get("obra", -1)) == owner and piles[j].tipo == SaveGame.text(sp, "tipo"): at = j
 			if at >= 0 and SaveGame.text(sp, "tipo") == piles[at].tipo:
 				piles[at].n = clampi(SaveGame.whole(sp, "n", piles[at].n), 0, 100000)
+				var acc = sp.get("podre", 0.0)
+				piles[at]["podre"] = clampf(float(acc), 0.0, 0.999) if (acc is float or acc is int) else 0.0
 	eaten.clear()
 	var e = d.get("comido", {})
 	if e is Dictionary:
@@ -251,4 +356,19 @@ func load_state(d: Dictionary) -> void:
 	if pr is Dictionary:
 		for k in pr:
 			if not catalog(k).is_empty(): produced[k] = maxi(int(pr[k]), 0)
+	used.clear()
+	var us = d.get("usado", {})
+	if us is Dictionary:
+		for k in us:
+			if not catalog(k).is_empty(): used[k] = maxi(int(us[k]), 0)
+	spoiled.clear()
+	_rot_news.clear()
+	var sp_ = d.get("podrido", {})
+	if sp_ is Dictionary:
+		for k in sp_:
+			if PeopleBalance.FOODS.has(k): spoiled[k] = maxi(int(sp_[k]), 0)
+	var today = d.get("podrido_hoy", {})
+	if today is Dictionary:
+		for k in today:
+			if PeopleBalance.FOODS.has(k): _rot_news[k] = maxi(int(today[k]), 0)
 	for i in piles.size(): changed.emit(i)

@@ -1,0 +1,398 @@
+extends GutTest
+## El paso 11a (docs/ALDEANOS.md): la leña. La leñera parte un tronco en tres atados; cada casa
+## guarda hasta ocho y los quema según el frío de afuera; sin leña abriga como paredes solas; los
+## que viven ahí van a buscar cuando les queda poca. Y nada se crea ni se pierde: lo partido, lo
+## guardado y lo quemado cierran con lo que había.
+
+var _day := 1
+
+func before_each() -> void:
+	_day = Clock.day
+
+func after_each() -> void:
+	Clock.day = _day
+
+func _adult(pp: People, at: Vector3) -> Person:
+	var p := pp.add(Person.new())
+	p.born = Person.born_for(30.0, Clock.day)
+	p.position = at
+	p.needs = {"saciedad": 100.0, "hidratacion": 100.0, "descanso": 100.0, "calor": 100.0}
+	return p
+
+func _built(s: Sites, tipo: String, at: Vector3) -> int:
+	var id := s.place(tipo, at)
+	s.get_site(id).estado = "lista"
+	return id
+
+## Una pila de cada cosa (comida y cosas, la leña incluida), llenas.
+func _stocks(center: Vector3) -> Stocks:
+	var piles: Array = []
+	var k := 0
+	for kind in PeopleBalance.FOODS.keys() + PeopleBalance.ITEMS.keys():
+		var c := center + Vector3(6.0, 0.0, -6.0 + k * 2.0)
+		piles.append({"tipo": kind, "uso": c + Vector3(-1.5, 0, 0), "xf": Transform3D(Basis(), c)})
+		k += 1
+	var st := Stocks.new()
+	st.setup(piles)
+	return st
+
+func _pile(st: Stocks, kind: String, owner: int = -1) -> int:
+	for i in st.piles.size():
+		if st.piles[i].tipo == kind and int(st.piles[i].get("obra", -1)) == owner: return i
+	return -1
+
+func _sim(pp: People, st: Stocks, s: Sites, camp: Vector3) -> PeopleSim:
+	var sim := PeopleSim.new()
+	sim.query = func(a: Vector3, b: Vector3) -> PackedVector3Array: return PackedVector3Array([a, Vector3(b.x, a.y, b.z)])
+	sim.sync_paths = true
+	sim.setup(pp, null, RID(), camp)
+	sim.stocks = st
+	sim.sites = s
+	add_child_autofree(sim)
+	return sim
+
+## Un día de invierno: hace frío de verdad.
+func _winter() -> void:
+	Clock.day = GameClock.DAYS_PER_SEASON * 3 + 3
+
+# ── Lo puro ─────────────────────────────────────────────────────────────────
+
+func test_quema_segun_el_frio_de_afuera() -> void:
+	assert_eq(Climate.burn_rate(Climate.BURN_FROM), 0.0, "templado: el fuego no hace falta")
+	assert_eq(Climate.burn_rate(25.0), 0.0)
+	assert_true(Climate.burn_rate(-5.0) > Climate.burn_rate(5.0) and Climate.burn_rate(5.0) > 0.0, "más frío, más leña")
+	assert_true(Climate.burn_rate(-60.0) <= 4.0 / 24.0 + 0.0001, "con tope (cuatro atados por día)")
+	var s := Sites.new()
+	var hut := _built(s, "choza", Vector3(10, 0, 10))
+	s.store_firewood(hut, 8)
+	assert_eq(Sites.firewood_days(s.get_site(hut), 20.0), INF, "templado: alcanza siempre")
+	var cold_days := Sites.firewood_days(s.get_site(hut), -2.0)
+	assert_true(cold_days > 1.0 and cold_days < 8.0, "ocho atados con helada: unos días (%.1f)" % cold_days)
+	assert_true(Climate.felt(2.0, "casa", {}, [], false) > Climate.felt(2.0, "casa_fria", {}, [], false) + 8.0,
+		"sin leña, la casa abriga mucho menos")
+	assert_true(Climate.felt(2.0, "casa_fria", {}, [], false) > Climate.felt(2.0, "carpa", {}, [], false), "pero más que la carpa")
+
+func test_la_casa_guarda_hasta_ocho_y_avisa_cuando_se_termina() -> void:
+	var s := Sites.new()
+	var hut := _built(s, "choza", Vector3(10, 0, 10))
+	var half := s.place("choza", Vector3(30, 0, 10))
+	assert_eq(s.store_firewood(half, 2), 0, "a una casa a medio hacer no se le guarda")
+	assert_eq(s.store_firewood(hut, 5), 5)
+	assert_eq(s.store_firewood(hut, 5), 3, "entran tres más: el resto vuelve a la pila")
+	assert_eq(Sites.firewood_of(s.get_site(hut)), PeopleBalance.HOME_FIREWOOD)
+	watch_signals(s)
+	s.burn(24.0 * 30.0, -10.0)   # un mes de helada
+	assert_eq(Sites.firewood_of(s.get_site(hut)), 0.0)
+	assert_signal_emitted_with_parameters(s, "out_of_firewood", [hut])
+	assert_almost_eq(s.burned, PeopleBalance.HOME_FIREWOOD, 0.001, "lo quemado es lo que tenía")
+	s.burn(24.0, -10.0)
+	assert_signal_emit_count(s, "out_of_firewood", 1, "avisa una vez, no cada hora")
+	# Se guarda y se lee
+	s.store_firewood(hut, 3)
+	var back := Sites.new()
+	back.load_state(SaveGame.parse(SaveGame.to_text(SaveGame.build({"s": s.save_state()}, {"semilla": 1}, 1, 8.0, 0.0))).data.secciones.s)
+	assert_almost_eq(Sites.firewood_of(back.get_site(hut)), 3.0, 0.001)
+	assert_almost_eq(back.burned, PeopleBalance.HOME_FIREWOOD, 0.001)
+
+func test_agarrar_varios_y_convertir() -> void:
+	var st := _stocks(Vector3.ZERO)
+	var wood := _pile(st, "leña")
+	st.piles[wood].n = 10   # el campamento arranca sin leña: se la prepara con la leñera
+	var full := int(st.piles[wood].n)
+	assert_eq(st.take_n(wood, 1, 2), 2, "agarra dos atados")
+	assert_eq(int(st.piles[wood].n), full - 2)
+	st.piles[wood].n = 1
+	assert_eq(st.take_n(wood, 2, 2), 1, "si queda uno, se lleva uno")
+	assert_eq(st.take_n(wood, 3, 2), 0, "vacía: nada")
+	st.converted("madera", 1, "leña", PeopleBalance.SPLIT_GIVES)
+	assert_eq(int(st.used.get("madera", 0)), 1)
+	assert_eq(int(st.produced.get("leña", 0)), PeopleBalance.SPLIT_GIVES)
+
+func test_con_poca_leña_va_a_buscar_y_el_leñero_parte() -> void:
+	assert_eq(Decider.firewood_score(PeopleBalance.HOME_FIREWOOD, -5.0), 0.0, "llena: nada")
+	assert_eq(Decider.firewood_score(PeopleBalance.FIREWOOD_LOW + 1.0, -5.0), 0.0, "con más de la mitad, tampoco")
+	assert_true(Decider.firewood_score(0.0, -5.0) > Decider.firewood_score(3.0, -5.0), "vacía, más ganas")
+	assert_true(Decider.firewood_score(0.0, -5.0) > Decider.JOB_SCORE, "vacía y con frío le gana a su puesto")
+	var camp := Vector3(0, 0, 0)
+	var st := _stocks(camp)
+	assert_eq(st.amount("leña"), 0, "el campamento arranca sin leña")
+	st.piles[_pile(st, "leña")].n = 10
+	st.piles[_pile(st, "madera")].n = 4
+	var s := Sites.new()
+	var hut := _built(s, "choza", Vector3(20, 0, 0))
+	var pp := People.new()
+	var p := _adult(pp, Vector3(5, 0, 5))
+	p.home = hut
+	var ctx := {"hour": 10.0, "camp": camp, "from": p.position, "stocks": st, "sites": s, "day": Clock.day,
+		"home": s.get_site(hut), "air": 2.0, "bed": "su choza"}
+	var d := Decider.choose(p, ctx)
+	assert_eq(d.why[0][0], "abastecer")
+	assert_eq(d.plan.map(func(x): return x.k), ["ir", "tomar", "ir", "guardar"])
+	assert_eq(int(d.plan[1].n), PeopleBalance.FIREWOOD_CARRY, "de a dos atados")
+	assert_string_contains(Plan.describe(d.plan[0]), "leña")
+	# La leñera: su puesto es partir troncos
+	var yard := _built(s, "lenera", Vector3(-20, 0, 0))
+	for e in Sites.yard_piles(s.get_site(yard)): st.add_pile(e[0], e[1], e[2], yard)
+	var q := _adult(pp, Vector3(-15, 0, 0))
+	q.job = yard
+	var dq := Decider.choose(q, {"hour": 10.0, "camp": camp, "from": q.position, "stocks": st, "sites": s, "day": Clock.day,
+		"job": s.get_site(yard)})
+	assert_eq(dq.why[0][0], "oficio")
+	assert_eq(dq.plan.map(func(x): return x.k), ["ir", "tomar", "ir", "partir"])
+	# Sin troncos en ninguna pila, espera en su puesto
+	st.piles[_pile(st, "madera")].n = 0
+	var idle := Decider.choose(q, {"hour": 10.0, "camp": camp, "from": q.position, "stocks": st, "sites": s, "day": Clock.day,
+		"job": s.get_site(yard)})
+	assert_eq(idle.why[0][0], "puesto")
+
+## En el bucle: la leñera parte troncos y la leña queda en su pila; nada aparece de la nada.
+func test_la_leñera_entera_en_el_bucle() -> void:
+	var camp := Vector3(0, 0, 0)
+	var st := _stocks(camp)
+	var s := Sites.new()
+	var yard := _built(s, "lenera", Vector3(-20, 0, 0))
+	for e in Sites.yard_piles(s.get_site(yard)): st.add_pile(e[0], e[1], e[2], yard)
+	s.set_cupo(yard, 1)
+	st.piles[_pile(st, "madera")].n = 3
+	var own := _pile(st, "leña", yard)
+	assert_true(own >= 0, "la leñera tiene su pila de leña")
+	var pp := People.new()
+	var p := _adult(pp, Vector3(-15, 0, 3))
+	var sim := _sim(pp, st, s, camp)
+	Clock.hour = 9.0
+	var wood0 := st.amount("madera")
+	var fire0 := st.amount("leña")
+	for f in 4800:
+		sim.step(1.0 / 30.0)
+		if int(st.piles[own].n) >= PeopleBalance.SPLIT_GIVES: break
+	assert_eq(p.job, yard, "el reparto lo puso de leñero")
+	assert_eq(int(st.piles[own].n), PeopleBalance.SPLIT_GIVES, "un tronco, tres atados en la pila de la leñera")
+	assert_eq(int(sim.stats.get("split", 0)), 1)
+	var hand_wood := 1 if p.carry == "madera" else 0
+	assert_eq(st.amount("madera") + hand_wood + int(st.used.get("madera", 0)), wood0, "el tronco se gastó, no se perdió")
+	assert_eq(st.amount("leña"), fire0 + int(st.produced.get("leña", 0)), "la leña salió del tronco")
+
+## En el bucle: con frío y la choza sin leña, el que vive ahí va a buscar a la pila y la guarda.
+func test_lleva_leña_a_su_casa_sin_perder_un_atado() -> void:
+	_winter()
+	var camp := Vector3(0, 0, 0)
+	var st := _stocks(camp)
+	var s := Sites.new()
+	var hut := _built(s, "choza", Vector3(25, 0, 0))
+	st.piles[_pile(st, "leña")].n = 10
+	var pp := People.new()
+	var p := _adult(pp, Vector3(4, 0, 4))
+	p.home = hut
+	var sim := _sim(pp, st, s, camp)
+	Clock.hour = 11.0
+	var fire0 := st.amount("leña")
+	for f in 4800:
+		sim.step(1.0 / 30.0)
+		if int(sim.stats.get("stocked", 0)) >= PeopleBalance.FIREWOOD_CARRY: break
+	assert_true(sim.air_c < 8.0, "es invierno (%.1f °C)" % sim.air_c)
+	assert_eq(int(sim.stats.get("stocked", 0)), PeopleBalance.FIREWOOD_CARRY, "guardó dos atados")
+	for f in 90: sim.step(1.0 / 30.0)   # un rato más: la choza ya quema lo suyo
+	var hand := p.carry_n if p.carry == "leña" else 0
+	assert_almost_eq(st.amount("leña") + hand + Sites.firewood_of(s.get_site(hut)) + s.burned, float(fire0), 0.001,
+		"pila + mano + casa + quemado = lo que había")
+	assert_true(s.burned > 0.0, "y con el frío ya empezó a quemar")
+
+# ── El arte del 11a (docs/referencias/fase11/lena_11a.jpg) ──────────────────
+
+## La pila de leña se ve en capas enteras que se suman (chica, a medias, llena), no aplastada.
+func test_la_pila_de_leña_muestra_capas_enteras() -> void:
+	assert_eq(CampView.layers_shown(0, 18, 7), 0, "vacía: solo los travesaños")
+	assert_eq(CampView.layers_shown(1, 18, 7), 1, "con un atado ya se ve la primera capa")
+	assert_eq(CampView.layers_shown(9, 18, 7), 4, "a medias, la mitad de las capas (para arriba)")
+	assert_eq(CampView.layers_shown(18, 18, 7), 7, "llena, todas")
+	assert_eq(CampView.layers_shown(40, 18, 7), 7, "más que llena, todas")
+	var prev := 0
+	for n in range(0, 19):
+		var k := CampView.layers_shown(n, 18, 7)
+		assert_true(k >= prev, "nunca baja al sumar (%d atados)" % n)
+		prev = k
+
+## Lo que dice el panel de la casa de su leña (panel 5 de la referencia).
+func test_el_panel_de_la_casa_dice_su_leña() -> void:
+	var cold := SiteCard.home_firewood(0.0, -2.0)
+	assert_eq(cold.cantidad, "0 / 8")
+	assert_eq(cold.alcanza, "sin leña")
+	assert_false(cold.fuego)
+	assert_true(cold.aviso, "sin leña y con frío: en rojo")
+	assert_false(SiteCard.home_firewood(0.0, 18.0).aviso, "sin leña pero templado: no hace falta avisar")
+	var full := SiteCard.home_firewood(8.0, -2.0)
+	assert_eq(full.cantidad, "8 / 8")
+	assert_string_contains(full.alcanza, "alcanza 2 días", "ocho atados con helada")
+	assert_true(full.fuego)
+	assert_eq(SiteCard.home_firewood(0.3, -2.0).cantidad, "1 / 8", "un resto ya es fuego: se redondea para arriba")
+	assert_eq(SiteCard.home_firewood(0.3, -2.0).alcanza, "alcanza menos de un día")
+	assert_eq(SiteCard.home_firewood(5.0, 20.0).alcanza, "no hace falta: templado")
+	assert_eq(SiteCard.home_firewood(2.0, 5.0).alcanza, "alcanza 1 día", "a 5 °C se queman 1,67 por día: dos atados, un día y algo")
+
+## La escarcha de la casa fría llega y se va de a poco, y solo con frío y sin leña.
+func test_la_escarcha_de_la_casa_fria() -> void:
+	assert_eq(SnowCover.cold_toward(0.0, true, -3.0, 8.0, 0.5), 0.5, "sin leña y con frío: sube")
+	assert_eq(SnowCover.cold_toward(0.5, true, -3.0, 8.0, 0.5), 1.0)
+	assert_eq(SnowCover.cold_toward(1.0, false, -3.0, 8.0, 0.5), 0.5, "con fuego: se va")
+	assert_eq(SnowCover.cold_toward(1.0, true, 12.0, 8.0, 0.5), 0.5, "templado: no hay escarcha aunque no tenga leña")
+	assert_eq(SnowCover.material(), SnowCover.material(), "un solo material para todo lo construido")
+
+## Todo edificio con puestos tiene su fila en la ventana de oficios (la leñera había quedado
+## afuera: los hacheros no se veían ni se podían subir con la P).
+func test_la_ventana_de_oficios_tiene_a_los_hacheros() -> void:
+	var listed: Array = ProfessionsWindow.ROWS.map(func(r): return r[0])
+	for tipo in Sites.BUILDINGS:
+		if int(Sites.BUILDINGS[tipo].get("puestos", 0)) > 0:
+			assert_true(tipo in listed, "%s tiene su fila" % tipo)
+	var s := Sites.new()
+	var yard := _built(s, "lenera", Vector3(10, 0, 10))
+	var pp := People.new()
+	var p := _adult(pp, Vector3(12, 0, 10))
+	p.job = yard
+	var sm := ProfessionsWindow.summary(pp.all(), s, float(Clock.day))
+	assert_eq(int(sm.oficios.lenera.trabajan), 1)
+	assert_eq(int(sm.oficios.lenera.puestos), 2)
+	assert_true(ProfessionsWindow.raise(s, "lenera"), "con la P se sube el cupo de la leñera")
+
+## Lo partido se guarda con la partida (la conservación lo necesita al volver a cargar).
+func test_lo_partido_se_guarda() -> void:
+	var st := _stocks(Vector3.ZERO)
+	st.converted("madera", 2, "leña", 6)
+	var back := _stocks(Vector3.ZERO)
+	back.load_state(SaveGame.parse(SaveGame.to_text(SaveGame.build({"st": st.save_state()}, {"semilla": 1}, 1, 8.0, 0.0))).data.secciones.st)
+	assert_eq(int(back.used.get("madera", 0)), 2)
+	assert_eq(int(back.produced.get("leña", 0)), 6)
+
+## Cómo se dice lo que lleva y lo que hay en una pila (con uno solo, en singular).
+func test_cómo_se_dice_lo_que_lleva() -> void:
+	assert_eq(VillagerCard.carry_words("leña", 1), "un atado de leña")
+	assert_eq(VillagerCard.carry_words("leña", 2), "2 atados de leña")
+	assert_eq(VillagerCard.carry_words("madera", 1), "un tronco")
+	assert_eq(VillagerCard.carry_words("piedra", 1), "una piedra")
+	assert_eq(VillagerCard.carry_words("galleta", 1), "una galleta", "la comida, contada (11c)")
+
+# ── Lo que encontró el revisor (3-dic) ──────────────────────────────────────
+
+## Con frío y la casa sin leña, calentarse adentro no sirve (abriga como paredes solas): primero
+## va a buscar leña si hay en alguna pila. Antes elegía encerrarse en la casa fría, una y otra
+## vez, hasta morir de frío con la pila llena.
+func test_con_la_casa_fria_va_por_leña_antes_que_a_encerrarse() -> void:
+	var camp := Vector3.ZERO
+	var st := _stocks(camp)
+	st.piles[_pile(st, "leña")].n = 10
+	var s := Sites.new()
+	var hut := _built(s, "choza", Vector3(20, 0, 0))
+	var pp := People.new()
+	var p := _adult(pp, Vector3(5, 0, 5))
+	p.home = hut
+	for w in [30.0, 15.0, 5.0]:
+		Needs.set_value(p, Needs.WARMTH, w)
+		var d := Decider.choose(p, {"hour": 9.0, "camp": camp, "from": p.position, "stocks": st, "sites": s, "day": Clock.day,
+			"home": s.get_site(hut), "air": -3.0, "bed": "su choza", "tent": Vector3(2, 0, 2)})
+		assert_eq(d.why[0][0], "abastecer", "con %d de calor y la casa fría, primero la leña" % int(w))
+	# Con leña en casa, calentarse adentro sí sirve
+	s.store_firewood(hut, 4)
+	Needs.set_value(p, Needs.WARMTH, 15.0)
+	var dw := Decider.choose(p, {"hour": 9.0, "camp": camp, "from": p.position, "stocks": st, "sites": s, "day": Clock.day,
+		"home": s.get_site(hut), "air": -3.0, "bed": "su choza", "tent": Vector3(2, 0, 2)})
+	assert_eq(dw.why[0][0], "abrigarse", "con fuego en casa, a calentarse")
+
+## Templado, una casa vacía no le gana al puesto (la documentación decía "vacía y con frío").
+func test_en_verano_la_casa_vacía_no_le_gana_al_puesto() -> void:
+	assert_true(Decider.firewood_score(0.0, 20.0) < Decider.JOB_SCORE, "vacía pero templado: después del puesto")
+	assert_true(Decider.firewood_score(0.0, -2.0) > Decider.JOB_SCORE, "vacía y con frío: antes")
+
+## La leña que ya traen los vecinos cuenta: no salen todos a la vez a buscarla.
+func test_la_leña_en_camino_cuenta() -> void:
+	var camp := Vector3.ZERO
+	var st := _stocks(camp)
+	st.piles[_pile(st, "leña")].n = 10
+	var s := Sites.new()
+	var hut := _built(s, "choza", Vector3(20, 0, 0))
+	s.store_firewood(hut, 3)
+	s.store_food(hut, "galleta", PeopleBalance.HOME_FOOD)   # la despensa llena (10a): la prueba es de la leña
+	var pp := People.new()
+	var a := _adult(pp, Vector3(5, 0, 5))
+	var b := _adult(pp, Vector3(6, 0, 5))
+	a.home = hut
+	b.home = hut
+	var ctx := func(p: Person) -> Dictionary: return {"hour": 9.0, "camp": camp, "from": p.position, "stocks": st, "sites": s,
+		"day": Clock.day, "home": s.get_site(hut), "air": -3.0, "bed": "su choza"}
+	var da := Decider.choose(a, ctx.call(a))
+	assert_eq(da.why[0][0], "abastecer")
+	assert_eq(da.reserve_firewood, [hut, PeopleBalance.FIREWOOD_CARRY], "anota lo que va a traer")
+	s.expect_firewood(hut, PeopleBalance.FIREWOOD_CARRY, a.id)
+	assert_eq(s.firewood_coming(hut), 2)
+	assert_false(Decider.choose(b, ctx.call(b)).why.any(func(x): return x[0] == "abastecer"), "con 3 en casa y 2 en camino, el otro no va")
+	s.release(a.id)
+	assert_eq(s.firewood_coming(hut), 0, "si se interrumpe, se borra")
+
+## Una casa donde no vive nadie no quema leña (y no avisa).
+func test_la_casa_sin_gente_no_quema() -> void:
+	var s := Sites.new()
+	var hut := _built(s, "choza", Vector3(10, 0, 10))
+	s.store_firewood(hut, 4)
+	s.occupied = {}
+	s.burn(24.0, -10.0)
+	assert_eq(Sites.firewood_of(s.get_site(hut)), 4.0, "vacía: no la prende nadie")
+	assert_false(s.lived(hut))
+	s.occupied = {hut: true}
+	s.burn(24.0, -10.0)
+	assert_true(Sites.firewood_of(s.get_site(hut)) < 4.0, "con gente, quema")
+
+## Lo que se devuelve va a la pila de su tipo más cerca de donde está (no a la primera).
+func test_lo_que_sobra_vuelve_a_la_pila_más_cerca() -> void:
+	var st := _stocks(Vector3.ZERO)
+	var far := st.add_pile("leña", Transform3D(Basis(), Vector3(200, 0, 0)), Vector3(198, 0, 0))
+	var camp_wood := _pile(st, "leña")
+	st.put_back("leña", 2, Vector3(195, 0, 0))
+	assert_eq(int(st.piles[far].n), 2, "a la pila de al lado")
+	assert_eq(int(st.piles[camp_wood].n), 0, "no a la primera")
+
+## El hachero para cuando sobra leña y no se come los troncos de las obras.
+func test_el_hachero_tiene_tope() -> void:
+	var st := _stocks(Vector3.ZERO)
+	var s := Sites.new()
+	st.piles[_pile(st, "madera")].n = 5
+	assert_eq(Decider.split_wait(st, s), "", "sin casas ni obras: parte hasta la reserva")
+	st.piles[_pile(st, "leña")].n = PeopleBalance.SPLIT_RESERVE
+	assert_eq(Decider.split_wait(st, s), "hay leña de sobra")
+	_built(s, "choza", Vector3(30, 0, 0))
+	assert_eq(Decider.split_wait(st, s), "", "con una casa, hace falta más")
+	s.place("deposito", Vector3(60, 0, 0))   # pide 4 troncos
+	st.piles[_pile(st, "madera")].n = 4
+	assert_eq(Decider.split_wait(st, s), "los troncos son para las obras")
+	st.piles[_pile(st, "madera")].n = 6
+	assert_eq(Decider.split_wait(st, s), "", "sobran dos: esos sí se parten")
+
+## El campamento no tiene pila de leña (como antes del 11a: las partidas guardadas cargan igual).
+func test_el_campamento_no_tiene_pila_de_leña() -> void:
+	var kinds := PeopleBalance.camp_kinds(PeopleBalance.ITEMS)
+	assert_false("leña" in kinds)
+	assert_eq(kinds, ["madera", "piedra"], "las mismas y en el mismo orden que antes")
+	assert_eq(PeopleBalance.camp_kinds(PeopleBalance.FOODS), ["galleta", "pescado", "queso", "manzanas", "bayas"], "las comidas de siempre (el pescado fresco va en su choza)")
+
+## Segunda mirada del revisor: el tope del hachero no cuenta obras a las que no se llega, y con
+## frío y una casa con gente y poca leña, la leña va antes que las obras.
+func test_el_tope_del_hachero_en_invierno_y_con_obras_lejos() -> void:
+	var st := _stocks(Vector3.ZERO)
+	var s := Sites.new()
+	var hut := _built(s, "choza", Vector3(30, 0, 0))
+	s.occupied = {hut: true}
+	var dep := s.place("deposito", Vector3(60, 0, 0))   # pide 4 troncos
+	st.piles[_pile(st, "madera")].n = 4
+	assert_eq(Decider.split_wait(st, s, "madera", "leña", 10.0, 15.0), "los troncos son para las obras", "templado: las obras primero")
+	assert_eq(Decider.split_wait(st, s, "madera", "leña", 10.0, -3.0), "", "con frío y la casa sin leña: la leña primero")
+	s.store_firewood(hut, 8)
+	assert_eq(Decider.split_wait(st, s, "madera", "leña", 10.0, -3.0), "los troncos son para las obras", "la casa llena: otra vez las obras")
+	s.mark_unreachable(dep, 20.0)
+	assert_eq(Decider.split_wait(st, s, "madera", "leña", 10.0, 15.0), "", "a esa obra no se llega: sus troncos no se guardan")
+	assert_eq(Decider.split_wait(st, s, "madera", "leña", 25.0, 15.0), "los troncos son para las obras", "pasado el rato, cuenta de nuevo")
+
+## Una casa vacía no tiene fuego: el panel no dice cuánto le alcanza ni avisa.
+func test_el_panel_de_una_casa_vacía() -> void:
+	var w := SiteCard.home_firewood(5.0, -3.0, false)
+	assert_eq(w.alcanza, "nadie vive acá")
+	assert_false(w.fuego)
+	assert_false(w.aviso)
+	assert_false(SiteCard.home_firewood(0.0, -3.0, false).aviso, "vacía y sin leña: tampoco")

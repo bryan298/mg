@@ -67,6 +67,20 @@ static func style_toggle(b: Button) -> void:
 	b.add_theme_stylebox_override("hover_pressed", wood_button("hover"))
 	b.add_theme_color_override("font_pressed_color", Color(1.0, 0.85, 0.50))
 
+## Casilla sobre el pergamino (paso 11a, panel 5 de docs/referencias/fase11/lena_11a.jpg): un
+## recuadro un poco más claro con borde de tinta, para un dato con su ícono ("Leña 5 / 8").
+static func field(pad: float = 6.0) -> StyleBox:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.95, 0.89, 0.74, 0.55)
+	sb.set_border_width_all(2)
+	sb.border_color = Color(0.52, 0.38, 0.22, 0.75)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = pad + 4.0
+	sb.content_margin_right = pad + 4.0
+	sb.content_margin_top = pad
+	sb.content_margin_bottom = pad
+	return sb
+
 ## Tira de pergamino para avisos (bordes finos).
 static func slip() -> StyleBox:
 	return _box("ui_tira.png", 10.0, Vector4(8, 5, 12, 5), false, Color(0.84, 0.77, 0.60, 0.95))
@@ -269,6 +283,46 @@ static func style_check(b: Button) -> void:
 		b.add_theme_icon_override(k, _check_tex(true))
 	for k in ["unchecked", "radio_unchecked"]:
 		b.add_theme_icon_override(k, _check_tex(false))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+static var _paper_on: ImageTexture = null
+static var _paper_off: ImageTexture = null
+
+## La casilla sobre el pergamino (11a): la de bronce es para la madera oscura; sobre el pergamino
+## el filete no se veía y quedaba un cuadrado negro. Esta tiene borde de tinta, el fondo apenas
+## más oscuro que el papel y, prendida, una tilde de tinta.
+static func _paper_tex(on: bool) -> ImageTexture:
+	if on and _paper_on: return _paper_on
+	if not on and _paper_off: return _paper_off
+	var n := 20
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var ink := Color(0.30, 0.20, 0.11)
+	for y in n:
+		for x in n:
+			var d: int = mini(mini(x, n - 1 - x), mini(y, n - 1 - y))
+			var col := Color(0.86, 0.78, 0.60)                    # el hueco, un poco más oscuro que el papel
+			if d <= 1: col = ink                                  # el borde de tinta
+			elif d == 2: col = Color(0.74, 0.64, 0.46)           # la sombra de adentro
+			img.set_pixel(x, y, col)
+	if on:   # la tilde: dos trazos de 2 px, de (5,10) a (8,14) y de ahí a (15,5)
+		var pts: Array = []
+		for t in 13: pts.append(Vector2(5, 10).lerp(Vector2(8, 14), t / 12.0))
+		for t in 21: pts.append(Vector2(8, 14).lerp(Vector2(15, 5), t / 20.0))
+		for p in pts:
+			for dx in [0, 1]:
+				for dy in [0, 1]:
+					img.set_pixel(clampi(int(p.x) + dx, 0, n - 1), clampi(int(p.y) + dy, 0, n - 1), Color(0.22, 0.30, 0.12))
+	var t := ImageTexture.create_from_image(img)
+	if on: _paper_on = t
+	else: _paper_off = t
+	return t
+
+## Las casillas de los paneles de pergamino (el panel de obra).
+static func style_check_paper(b: Button) -> void:
+	for k in ["checked", "radio_checked"]:
+		b.add_theme_icon_override(k, _paper_tex(true))
+	for k in ["unchecked", "radio_unchecked"]:
+		b.add_theme_icon_override(k, _paper_tex(false))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 ## Barra de desplazamiento fina: canal hundido y agarradera de bronce (la gris de

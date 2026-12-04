@@ -61,7 +61,7 @@ static func plan(t: TerrainData, seed: int) -> Dictionary:
 	# baja de un bote: todo en un mismo lugar); las de lo cosechado (troncos, piedras), del otro
 	# lado, entre la segunda y la tercera (paso 9.1)
 	var step_a := PILE_GAP / PILE_RING
-	var groups := [[PeopleBalance.FOODS.keys(), a0 + TAU * 0.5 / tents], [PeopleBalance.ITEMS.keys(), a0 + TAU * 1.5 / tents]]
+	var groups := [[PeopleBalance.camp_kinds(PeopleBalance.FOODS), a0 + TAU * 0.5 / tents], [PeopleBalance.camp_kinds(PeopleBalance.ITEMS), a0 + TAU * 1.5 / tents]]
 	for g in groups:
 		var kinds: Array = g[0]
 		for k in kinds.size():

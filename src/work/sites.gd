@@ -36,6 +36,29 @@ const BUILDINGS := {
 	"recolectora": {"nombre": "choza de la recolectora", "fem": true, "pide": {"madera": 3}, "trabajo": 45.0, "radio": 1.9, "constructores": 2,
 		"puestos": 2, "oficio": ["recolector", "recolectora"], "oficios": "recolectores", "zona": 30.0, "cosecha": "bayas",
 		"pilas": [["bayas", Vector3(2.6, 0.0, -0.3)]], "solido": [3.0, 3.0]},
+	## La choza del pescador (paso 11b): su zona tiene que tener costa (lugares de pesca: `costa`);
+	## el pescador pesca con caña en la orilla y deja el pescado en su pila. Todo el año.
+	"pescador": {"nombre": "choza del pescador", "fem": true, "pide": {"madera": 4}, "trabajo": 50.0, "radio": 2.3, "constructores": 2,
+		"puestos": 2, "oficio": ["pescador", "pescadora"], "oficios": "pescadores", "zona": 22.0, "cosecha": "pesca", "costa": 2,
+		"pilas": [["pescado_fresco", Vector3(2.7, 0.0, -0.2)]], "solido": [3.0, 2.6]},
+	## La leñera (paso 11a, el Firewood Splitter de Farthest Frontier): el hachero trae un tronco
+	## de la pila más cerca, lo parte en el tajo (`tajo`, local) y deja la leña en su pila.
+	"lenera": {"nombre": "leñera", "fem": true, "pide": {"madera": 3}, "trabajo": 40.0, "radio": 2.0, "constructores": 2,
+		"puestos": 2, "oficio": ["hachero", "hachera"], "oficios": "hacheros",
+		"parte": {"de": "madera", "a": "leña"}, "tajo": Vector3(-0.6, 0.0, 1.9),
+		"pilas": [["leña", Vector3(2.5, 0.0, -0.2)]], "solido": [2.8, 2.2]},
+	## La salina (paso 11d): estanques de agua de mar en la orilla, casi al nivel del agua (`mar`:
+	## lo comprueba ShorePlanner.salt_site). El sol los seca (Sites.evaporate) y el salinero rastrilla
+	## la costra de sal desde el borde (`rastrillo`, mirando a `mira`, local) y la lleva a su pila.
+	## La piedra, para los bordes de los estanques: su primer uso.
+	## Como la referencia del usuario (docs/referencias/fase11/sal_11d_descripcion.md): seis
+	## estanques en grilla de 2 × 3 con la compuerta hacia el mar (atrás, −Z local: BuildTool la
+	## gira sola hacia el agua) y la casilla a un costado. Se rastrilla desde el lado de tierra,
+	## frente a cada columna (`rastrillos`), mirando al estanque de adelante.
+	"salina": {"nombre": "salina", "fem": true, "pide": {"madera": 3, "piedra": 2}, "trabajo": 60.0, "radio": 3.3, "constructores": 2,
+		"puestos": 2, "oficio": ["salinero", "salinera"], "oficios": "salineros", "salina": true, "mar": true,
+		"rastrillos": [Vector3(-2.2, 0.0, 2.25), Vector3(-0.6, 0.0, 2.25), Vector3(1.0, 0.0, 2.25)], "mira_z": 0.75,
+		"pilas": [["sal", Vector3(2.9, 0.0, 2.3)]], "solido": [6.6, 3.4]},
 }
 const UNREACHABLE_HOURS: float = 6.0   ## una obra a la que no se llega se deja de lado este rato
 const BUILD_CHUNK: float = 10.0    ## cada cuánto el constructor vuelve a decidir (s de juego)
@@ -53,6 +76,26 @@ var _haulers := {}                 ## persona → [id, kind]
 var _builders := {}                ## id → {persona: true}
 var _building := {}                ## persona → id
 var _blocked := {}                 ## id → hora de juego (día × 24 + hora) hasta la que no se llega
+var burned: float = 0.0            ## la leña quemada en las casas desde el arranque (la conservación)
+var _firewood_coming := {}         ## casa → atados que vienen en camino (11a: que no salgan todos los vecinos a la vez)
+var _firewood_carriers := {}       ## persona → [casa, atados]
+var _rakers := {}                  ## persona → salina adonde va a rastrillar un saco (11d)
+var _food_coming := {}             ## casa → raciones que vienen en camino a su despensa (10a)
+var _food_carriers := {}           ## persona → [casa, raciones]
+var _pantry_held := {}             ## persona → [casa, tipo]: la ración de la despensa que va a comer
+var _pantry_rot_h := 0.0           ## horas juntadas para lo que se pudre en las despensas
+var _water_held := {}              ## persona → casa donde va a tomar un trago (10b)
+var _water_coming := {}            ## casa → tragos que vienen en camino
+var _water_carriers := {}          ## persona → [casa, tragos]
+const PANTRY_ROT_EVERY: float = 0.25
+## Cambió la despensa de una casa (10a). Aparte de `changed`, que rehace los puestos y el dibujo:
+## comer en casa pasa a cada rato.
+signal pantry_changed(id: int)
+## Las casas donde vive alguien (casa → true), lo pone PeopleSim cada paso: una casa vacía no
+## quema leña ni avisa. null: no se sabe (las pruebas sueltas), queman todas.
+var occupied = null
+
+signal out_of_firewood(id: int)    ## una casa se quedó sin leña (para avisar)
 
 func get_site(id: int) -> Dictionary:
 	for s in sites:
@@ -115,6 +158,292 @@ static func named(tipo: String, prep: String = "") -> String:
 	if prep == "a": art = "a la" if fem else "al"
 	elif prep == "de": art = "de la" if fem else "del"
 	return "%s %s" % [art, info.nombre]
+
+## La leña de una casa (paso 11a): cuánta tiene (0 si no es casa).
+static func firewood_of(s: Dictionary) -> float:
+	return float(s.get("lena", 0.0))
+
+## ¿Es una casa terminada (tiene camas)?
+static func is_home(s: Dictionary) -> bool:
+	return not s.is_empty() and s.estado == "lista" and BUILDINGS[s.tipo].has("camas")
+
+## Guarda leña en una casa, hasta HOME_FIREWOOD. Devuelve cuánta entró (lo que no, vuelve a la pila).
+func store_firewood(id: int, n: int) -> int:
+	var s := get_site(id)
+	if not is_home(s) or n <= 0: return 0
+	var room := int(floor(PeopleBalance.HOME_FIREWOOD - firewood_of(s)))
+	var put := clampi(n, 0, maxi(room, 0))
+	s["lena"] = firewood_of(s) + put
+	changed.emit(id)
+	return put
+
+## Pasan `hours` horas con ese aire: cada casa quema lo suyo (Climate.burn_rate). Avisa cuando una
+## se queda sin leña.
+func burn(hours: float, air_c: float) -> void:
+	var rate := Climate.burn_rate(air_c) * hours
+	if rate <= 0.0: return
+	for s in sites:
+		if not is_home(s): continue
+		if occupied is Dictionary and not (occupied as Dictionary).has(int(s.id)): continue   # vacía: no la prende nadie
+		var had := firewood_of(s)
+		if had <= 0.0: continue
+		var used: float = minf(had, rate)
+		s["lena"] = had - used
+		burned += used
+		if s.lena <= 0.0001:
+			s["lena"] = 0.0
+			out_of_firewood.emit(int(s.id))
+			changed.emit(int(s.id))
+
+## `who` sale a buscar `n` atados para su casa: los demás vecinos ya los cuentan (se borra al
+## guardarlos o si se interrumpe: release).
+func expect_firewood(home: int, n: int, who: int) -> void:
+	release(who)
+	_firewood_coming[home] = int(_firewood_coming.get(home, 0)) + n
+	_firewood_carriers[who] = [home, n]
+
+## Los atados que vienen en camino a una casa.
+func firewood_coming(home: int) -> int:
+	return int(_firewood_coming.get(home, 0))
+
+## ¿Vive alguien en esta casa? (si no se sabe, sí)
+func lived(id: int) -> bool:
+	return not (occupied is Dictionary) or (occupied as Dictionary).has(id)
+
+## Cuántos días alcanza la leña de una casa con ese aire (INF si no quema).
+static func firewood_days(s: Dictionary, air_c: float) -> float:
+	var r := Climate.burn_rate(air_c) * 24.0
+	return INF if r <= 0.0 else firewood_of(s) / r
+
+# ── La despensa de la casa (10a) ──────────────────────────────────────────────
+
+## Lo que hay en la despensa de una casa: tipo → raciones.
+static func pantry_of(s: Dictionary) -> Dictionary:
+	return s.get("despensa", {})
+
+static func pantry_total(s: Dictionary) -> int:
+	var n := 0
+	var d := pantry_of(s)
+	for k in d: n += int(d[k])
+	return n
+
+## Las raciones de `kind` que nadie fue a buscar todavía para comer.
+func pantry_free(id: int, kind: String) -> int:
+	var s := get_site(id)
+	if s.is_empty(): return 0
+	var held := 0
+	for who in _pantry_held:
+		if int(_pantry_held[who][0]) == id and String(_pantry_held[who][1]) == kind: held += 1
+	return maxi(int(pantry_of(s).get(kind, 0)) - held, 0)
+
+## Tipo → raciones libres de la despensa (para elegir qué comer).
+func pantry_free_all(id: int) -> Dictionary:
+	var out := {}
+	var s := get_site(id)
+	for k in pantry_of(s):
+		var n := pantry_free(id, k)
+		if n > 0: out[k] = n
+	return out
+
+## Guarda comida en la despensa, hasta HOME_FOOD. Devuelve cuánta entró.
+func store_food(id: int, kind: String, n: int) -> int:
+	var s := get_site(id)
+	if not is_home(s) or n <= 0 or not PeopleBalance.FOODS.has(kind): return 0
+	var put := clampi(n, 0, maxi(PeopleBalance.HOME_FOOD - pantry_total(s), 0))
+	if put <= 0: return 0
+	var d: Dictionary = pantry_of(s).duplicate()
+	d[kind] = int(d.get(kind, 0)) + put
+	s["despensa"] = d
+	pantry_changed.emit(id)
+	return put
+
+## `who` va a comer una ración de `kind` de la despensa (la suelta `release`).
+func reserve_pantry(id: int, kind: String, who: int) -> bool:
+	release(who)
+	if pantry_free(id, kind) <= 0: return false
+	_pantry_held[who] = [id, kind]
+	return true
+
+## Saca una ración de la despensa. false si ya no hay.
+func take_food(id: int, kind: String, who: int) -> bool:
+	_pantry_held.erase(who)
+	var s := get_site(id)
+	var d: Dictionary = pantry_of(s).duplicate()
+	if s.is_empty() or int(d.get(kind, 0)) <= 0: return false
+	d[kind] = int(d[kind]) - 1
+	if int(d[kind]) <= 0: d.erase(kind)
+	s["despensa"] = d
+	pantry_changed.emit(id)
+	return true
+
+## `who` sale a buscar `n` raciones de `kind` para la despensa de su casa: los demás ya las
+## cuentan (y lo que trae: así el otro trae otra cosa).
+func expect_food(home: int, n: int, who: int, kind: String = "") -> void:
+	release(who)
+	_food_coming[home] = int(_food_coming.get(home, 0)) + n
+	_food_carriers[who] = [home, n, kind]
+
+## La despensa como va a quedar: lo que hay más lo que viene en camino, por tipo.
+func pantry_with_coming(home: int) -> Dictionary:
+	var out: Dictionary = pantry_of(get_site(home)).duplicate()
+	for who in _food_carriers:
+		var f: Array = _food_carriers[who]
+		if int(f[0]) == home and f.size() > 2 and String(f[2]) != "": out[f[2]] = int(out.get(f[2], 0)) + int(f[1])
+	return out
+
+func food_coming(home: int) -> int:
+	return int(_food_coming.get(home, 0))
+
+## Toda la comida guardada en las despensas (para la cuenta de la conservación y los días que alcanza).
+func stored_food() -> int:
+	var n := 0
+	for s in sites: n += pantry_total(s)
+	return n
+
+## Lo que se pudre en las despensas: como al aire (PeopleBalance.rot_per_day) por HOME_ROT, de a una
+## ración entera; `spoil` (tipo, n) lo cuenta (Stocks.spoil_elsewhere). Lo que alguien fue a buscar no.
+## Se junta el tiempo y se cuenta cada PANTRY_ROT_EVERY horas (no en cada cuadro: el revisor).
+func rot_pantries(hours: float, air_c: float, spoil: Callable) -> void:
+	if hours <= 0.0: return
+	_pantry_rot_h += hours
+	if _pantry_rot_h < PANTRY_ROT_EVERY: return
+	hours = _pantry_rot_h
+	_pantry_rot_h = 0.0
+	var held := {}   # casa → tipo → raciones que alguien fue a buscar (una vez, no por cada tipo)
+	for who in _pantry_held:
+		var h: Array = _pantry_held[who]
+		if not held.has(h[0]): held[h[0]] = {}
+		held[h[0]][h[1]] = int(held[h[0]].get(h[1], 0)) + 1
+	for s in sites:
+		var d: Dictionary = pantry_of(s)
+		if d.is_empty(): continue
+		var acc: Dictionary = s.get("podre", {})
+		var changed_any := false
+		var mine: Dictionary = held.get(int(s.id), {})
+		for k in d.keys():
+			var free := maxi(int(d[k]) - int(mine.get(k, 0)), 0)
+			var a: float = float(acc.get(k, 0.0)) + PeopleBalance.rot_per_day(k, free, air_c) * PeopleBalance.HOME_ROT * hours / 24.0
+			var gone := 0
+			while a >= 1.0 and gone < free:
+				a -= 1.0
+				gone += 1
+			acc[k] = minf(a, 0.999)
+			if gone > 0:
+				d[k] = int(d[k]) - gone
+				if int(d[k]) <= 0: d.erase(k)
+				spoil.call(k, gone)
+				changed_any = true
+		s["podre"] = acc
+		if changed_any:
+			s["despensa"] = d
+			pantry_changed.emit(int(s.id))
+
+# ── El agua de la casa (10b) ───────────────────────────────────────────────────
+
+static func water_of(s: Dictionary) -> int:
+	return int(s.get("agua", 0))
+
+## Los tragos que nadie fue a buscar todavía.
+func water_free(id: int) -> int:
+	var s := get_site(id)
+	if s.is_empty(): return 0
+	var held := 0
+	for who in _water_held:
+		if int(_water_held[who]) == id: held += 1
+	return maxi(water_of(s) - held, 0)
+
+## Guarda agua en la casa, hasta HOME_WATER. Devuelve cuánta entró (la que no, se tira: es agua).
+func store_water(id: int, n: int) -> int:
+	var s := get_site(id)
+	if not is_home(s) or n <= 0: return 0
+	var put := clampi(n, 0, maxi(PeopleBalance.HOME_WATER - water_of(s), 0))
+	if put <= 0: return 0
+	s["agua"] = water_of(s) + put
+	pantry_changed.emit(id)
+	return put
+
+## `who` va a tomar un trago en su casa (lo suelta `release`).
+func reserve_water(id: int, who: int) -> bool:
+	release(who)
+	if water_free(id) <= 0: return false
+	_water_held[who] = id
+	return true
+
+## Saca un trago. false si ya no hay.
+func take_water(id: int, who: int) -> bool:
+	_water_held.erase(who)
+	var s := get_site(id)
+	if s.is_empty() or water_of(s) <= 0: return false
+	s["agua"] = water_of(s) - 1
+	pantry_changed.emit(id)
+	return true
+
+## `who` sale a llenar el balde para su casa: los demás de la casa ya lo cuentan.
+func expect_water(home: int, n: int, who: int) -> void:
+	release(who)
+	_water_coming[home] = int(_water_coming.get(home, 0)) + n
+	_water_carriers[who] = [home, n]
+
+func water_coming(home: int) -> int:
+	return int(_water_coming.get(home, 0))
+
+# ── Las salinas (11d) ────────────────────────────────────────────────────────
+
+## Los sacos de sal sin rastrillar en los estanques de una salina.
+static func salt_in(s: Dictionary) -> float:
+	return float(s.get("sal", 0.0))
+
+## Pasan `hours` horas: los estanques de cada salina terminada juntan sal (`rate_of`: salina →
+## sacos por hora; PeopleBalance.salt_rate) y la lluvia (`wash`, 0 … 1) disuelve lo que había.
+func evaporate(hours: float, rate_of: Callable, wash: float = 0.0) -> void:
+	if hours <= 0.0: return
+	for s in sites:
+		if s.estado != "lista" or not BUILDINGS[s.tipo].has("salina"): continue
+		var before := salt_in(s)
+		var now_s := before + float(rate_of.call(s)) * hours
+		if wash > 0.0: now_s *= maxf(1.0 - PeopleBalance.SALT_WASH * clampf(wash, 0.0, 1.0) * hours, 0.0)
+		s["sal"] = clampf(now_s, 0.0, PeopleBalance.SALT_CAP)
+		if floori(before) != floori(float(s.sal)): changed.emit(int(s.id))
+
+## Los sacos que se pueden ir a rastrillar (enteros, sin los que ya va a buscar alguien).
+func rake_free(id: int) -> int:
+	var s := get_site(id)
+	if s.is_empty(): return 0
+	var going := 0
+	for who in _rakers:
+		if int(_rakers[who]) == id: going += 1
+	return maxi(floori(salt_in(s)) - going, 0)
+
+## `who` va a rastrillar un saco a esa salina (lo suelta `release`).
+func reserve_rake(id: int, who: int) -> bool:
+	release(who)
+	if rake_free(id) <= 0: return false
+	_rakers[who] = id
+	return true
+
+## Rastrilla un saco: sale de los estanques. false si no queda (la lluvia lo disolvió).
+func rake(id: int, who: int) -> bool:
+	_rakers.erase(who)
+	var s := get_site(id)
+	if s.is_empty() or salt_in(s) < 1.0: return false
+	s["sal"] = salt_in(s) - 1.0
+	changed.emit(id)
+	return true
+
+## Dónde se para el salinero (al borde de los estanques, frente a la columna `k`) y adónde mira.
+static func rake_count(s: Dictionary) -> int:
+	return maxi((BUILDINGS[s.tipo].get("rastrillos", []) as Array).size(), 1)
+static func rake_spot(s: Dictionary, k: int = 0) -> Vector3:
+	var spots: Array = BUILDINGS[s.tipo].get("rastrillos", [Vector3.ZERO])
+	return s.pos + Basis(Vector3.UP, float(s.yaw)) * Vector3(spots[clampi(k, 0, spots.size() - 1)])
+static func rake_look(s: Dictionary, k: int = 0) -> Vector3:
+	var spots: Array = BUILDINGS[s.tipo].get("rastrillos", [Vector3.ZERO])
+	var at: Vector3 = spots[clampi(k, 0, spots.size() - 1)]
+	return s.pos + Basis(Vector3.UP, float(s.yaw)) * Vector3(at.x, 0.0, float(BUILDINGS[s.tipo].get("mira_z", 0.0)))
+
+## El lugar donde trabaja quien parte leña: al lado del tajo, mirándolo.
+static func block_of(s: Dictionary) -> Vector3:
+	return s.pos + Basis(Vector3.UP, float(s.yaw)) * Vector3(BUILDINGS[s.tipo].get("tajo", Vector3.ZERO))
 
 ## El modelo que la dibuja (el nombre del .glb).
 static func model_of(tipo: String) -> String:
@@ -254,6 +583,21 @@ func progress(id: int) -> float:
 	return clampf(float(s.trabajo) / float(BUILDINGS[s.tipo].trabajo), 0.0, 1.0)
 
 func release(who: int) -> void:
+	_rakers.erase(who)
+	_pantry_held.erase(who)
+	_water_held.erase(who)
+	if _water_carriers.has(who):
+		var w: Array = _water_carriers[who]
+		_water_carriers.erase(who)
+		_water_coming[w[0]] = maxi(int(_water_coming.get(w[0], 0)) - int(w[1]), 0)
+	if _food_carriers.has(who):
+		var f: Array = _food_carriers[who]
+		_food_carriers.erase(who)
+		_food_coming[f[0]] = maxi(int(_food_coming.get(f[0], 0)) - int(f[1]), 0)
+	if _firewood_carriers.has(who):
+		var f: Array = _firewood_carriers[who]
+		_firewood_carriers.erase(who)
+		_firewood_coming[f[0]] = maxi(int(_firewood_coming.get(f[0], 0)) - int(f[1]), 0)
 	if _haulers.has(who):
 		var h: Array = _haulers[who]
 		_haulers.erase(who)
@@ -271,6 +615,25 @@ func stand_point(id: int, from: Vector3) -> Vector3:
 	var d := Vector3(from.x - c.x, 0.0, from.z - c.z)
 	d = d.normalized() if d.length() > 0.01 else Vector3.BACK
 	return c + d * (float(BUILDINGS[s.tipo].radio) + REACH)
+
+## Hasta dónde tapa una obra los lugares de pesca (puro): el círculo que contiene su planta con
+## el margen de la malla (la media diagonal: un círculo del radio dejaba lugares adentro de las
+## paredes en las esquinas, lo encontró el revisor); sin planta (el depósito, con su cerca), 1,5
+## veces el radio.
+static func cover_radius(tipo: String) -> float:
+	var info: Dictionary = BUILDINGS[tipo]
+	if info.has("solido"):
+		return Vector2(float(info.solido[0]) * 0.5 + SOLID_PAD, float(info.solido[1]) * 0.5 + SOLID_PAD).length() + 0.3
+	return float(info.radio) * 1.5 + 0.6
+
+## ¿Alguna pila del edificio (o el lugar desde donde se usa) cae en el agua? (puro) `s`: {tipo,
+## pos, yaw}. La pila del pescador queda a 2,7 m y el control del radio de la obra no la veía.
+static func piles_on_water(s: Dictionary, t: TerrainData) -> bool:
+	for e in yard_piles(s):
+		var c: Vector3 = (e[1] as Transform3D).origin
+		var u: Vector3 = e[2]
+		if t.is_water(c.x, c.z) or t.is_water(u.x, u.z): return true
+	return false
 
 ## Las pilas que agrega un edificio terminado: [[kind, xf, uso]] (el uso, adelante de cada pila).
 static func yard_piles(s: Dictionary) -> Array:
@@ -335,16 +698,27 @@ func delivered(kind: String) -> int:
 func save_state() -> Dictionary:
 	return {"siguiente": next_id, "obras": sites.map(func(s): return {"id": s.id, "tipo": s.tipo, "pos": [s.pos.x, s.pos.y, s.pos.z],
 		"giro": s.yaw, "llego": s.llego.duplicate(), "trabajo": s.trabajo, "estado": s.estado, "prioridad": s.get("prioridad", 0),
-		"cupo": s.get("cupo", 0), "auto": s.get("auto", true), "zona": ([s.zona_c.x, s.zona_c.y, s.zona_c.z] if s.has("zona_c") else null)})}
+		"cupo": s.get("cupo", 0), "auto": s.get("auto", true), "zona": ([s.zona_c.x, s.zona_c.y, s.zona_c.z] if s.has("zona_c") else null),
+		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s)}), "quemado": snappedf(burned, 0.001)}
 
 func load_state(d: Dictionary) -> void:
 	sites.clear()
 	_incoming.clear()
 	_haulers.clear()
+	_firewood_coming.clear()
+	_firewood_carriers.clear()
+	_rakers.clear()
+	_food_coming.clear()
+	_food_carriers.clear()
+	_pantry_held.clear()
+	_water_held.clear()
+	_water_coming.clear()
+	_water_carriers.clear()
 	_builders.clear()
 	_building.clear()
 	_blocked.clear()
 	next_id = maxi(SaveGame.whole(d, "siguiente", 1), 1)
+	burned = maxf(SaveGame.num(d, "quemado", 0.0), 0.0)
 	for sd in d.get("obras", []):
 		if not sd is Dictionary or not BUILDINGS.has(SaveGame.text(sd, "tipo")): continue
 		var p = sd.get("pos")
@@ -360,6 +734,26 @@ func load_state(d: Dictionary) -> void:
 			"llego": llego, "trabajo": clampf(SaveGame.num(sd, "trabajo"), 0.0, float(BUILDINGS[tipo].trabajo)),
 			"estado": "lista" if SaveGame.text(sd, "estado") == "lista" else "obra", "prioridad": clampi(SaveGame.whole(sd, "prioridad", 0), 0, 1),
 			"cupo": clampi(SaveGame.whole(sd, "cupo", 0), 0, int(BUILDINGS[tipo].get("puestos", 0))), "auto": sd.get("auto", true) != false})
+		sites[sites.size() - 1]["lena"] = clampf(SaveGame.num(sd, "lena", 0.0), 0.0, PeopleBalance.HOME_FIREWOOD)
+		sites[sites.size() - 1]["sal"] = clampf(SaveGame.num(sd, "sal", 0.0), 0.0, PeopleBalance.SALT_CAP)
+		if BUILDINGS[tipo].has("camas"): sites[sites.size() - 1]["agua"] = clampi(SaveGame.whole(sd, "agua", 0), 0, PeopleBalance.HOME_WATER)
+		var pantry = sd.get("despensa", {})
+		if pantry is Dictionary and BUILDINGS[tipo].has("camas"):
+			var food := {}
+			var room := PeopleBalance.HOME_FOOD
+			for k in pantry:
+				if not PeopleBalance.FOODS.has(k): continue
+				var n := clampi(int(pantry[k]), 0, room)
+				if n > 0:
+					food[k] = n
+					room -= n
+			sites[sites.size() - 1]["despensa"] = food
+			var acc = sd.get("podre", {})
+			if acc is Dictionary:
+				var a := {}
+				for k in acc:
+					if food.has(k): a[k] = clampf(float(acc[k]), 0.0, 0.999)
+				sites[sites.size() - 1]["podre"] = a
 		var zc = sd.get("zona")
 		if zc is Array and zc.size() == 3 and BUILDINGS[tipo].has("zona"): sites[sites.size() - 1]["zona_c"] = Vector3(float(zc[0]), float(zc[1]), float(zc[2]))
 		next_id = maxi(next_id, id + 1)

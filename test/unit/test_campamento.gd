@@ -60,7 +60,8 @@ func test_carpas_y_pilas_en_tierra_mirando_al_centro() -> void:
 		assert_false(t.is_water(o.x, o.z), "carpa en tierra")
 		assert_lt(Vector2(tent.puerta.x, tent.puerta.z).distance_to(center), Vector2(o.x, o.z).distance_to(center), "la entrada mira al centro")
 		assert_gt((tent.xf.basis.z as Vector3).dot((t.spawn - o).normalized()), 0.8, "el frente del modelo (+Z) mira al centro")
-	assert_eq(c.pilas.size(), PeopleBalance.FOODS.size() + PeopleBalance.ITEMS.size(), "una pila por comida y por cosa")
+	assert_eq(c.pilas.size(), PeopleBalance.camp_kinds(PeopleBalance.FOODS).size() + PeopleBalance.camp_kinds(PeopleBalance.ITEMS).size(), "una pila por comida y por cosa (las que van al campamento)")
+	assert_eq(c.pilas.size(), 7, "las siete de siempre: las partidas guardadas cargan el mismo campamento")
 	for pl in c.pilas:
 		var o: Vector3 = pl.xf.origin
 		assert_lt(Vector2(pl.uso.x, pl.uso.z).distance_to(center), Vector2(o.x, o.z).distance_to(center))
@@ -104,7 +105,7 @@ func test_nada_se_crea_ni_se_pierde() -> void:
 	assert_eq(st.total(), start, "lo que vuelve a la pila")
 	st.take(1, 2)
 	st.mark_eaten(st.piles[1].tipo)
-	assert_eq(st.total() + st.eaten_total(), start)
+	assert_eq(st.total() + st.eaten_total() + st.spoiled_total(), start)
 
 func test_avisa_cuando_se_acaba_la_comida() -> void:
 	var st := Stocks.new()
@@ -166,7 +167,8 @@ func test_elige_la_que_menos_comio() -> void:
 	assert_eq(Needs.preferred_food(["galleta", "galleta", "pescado"], ["galleta", "pescado", "queso"]), "queso")
 	assert_eq(Needs.preferred_food(["queso"], ["queso"]), "queso", "si es lo único, eso")
 	assert_eq(Needs.preferred_food([], []), "")
-	assert_eq(Needs.preferred_food([], ["galleta", "queso"], {"galleta": 3, "queso": 20}), "queso", "si empatan, la pila más llena")
+	assert_eq(Needs.preferred_food([], ["galleta", "queso"], {"galleta": 30, "queso": 2}), "queso", "si empatan, la que antes se pudre (11c)")
+	assert_eq(Needs.preferred_food([], ["galleta", "pescado_fresco"], {"galleta": 30, "pescado_fresco": 1}), "pescado_fresco", "el pescado fresco antes que la galleta")
 	assert_gt(Needs.variety(["galleta", "pescado", "queso", "manzanas"]), Needs.variety(["galleta", "galleta", "galleta", "galleta"]))
 	var p := Person.new()
 	p.meals.assign(["galleta", "pescado", "queso", "manzanas"])
@@ -271,11 +273,12 @@ func test_va_agarra_y_come_sin_perder_nada() -> void:
 	var start := s.stocks.total()
 	for f in 900:   # 30 s: ir, agarrar, sentarse y comer
 		s.step(1.0 / 30.0)
-		assert_eq(s.stocks.total() + s.stocks.eaten_total() + _carried(pp), start, "nada se crea ni se pierde")
+		assert_eq(s.stocks.total() + s.stocks.eaten_total() + s.stocks.spoiled_total() + (s.sites.stored_food() if s.sites else 0) + _carried(pp), start, "nada se crea ni se pierde")
 		if s.stocks.eaten_total() > 0: break
 	assert_eq(s.stocks.eaten_total(), 1, "comió una ración")
-	assert_gt(Needs.value(p, Needs.SATIETY), 45.0)
 	assert_eq(p.meals.size(), 1)
+	assert_eq(p.meals[0], "manzanas", "a igual variedad, lo que antes se pudre (11c)")
+	assert_gt(Needs.value(p, Needs.SATIETY), 20.0 + float(PeopleBalance.FOODS[p.meals[0]].sacia) - 8.0, "lo que sacia lo que comió (menos lo que bajó caminando)")
 	assert_eq(p.carry, "")
 
 func test_interrumpido_con_la_racion_vuelve_a_la_pila() -> void:

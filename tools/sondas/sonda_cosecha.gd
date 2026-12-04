@@ -211,7 +211,7 @@ func _process(d: float) -> bool:
 			_check("las matas juntadas quedaron sin bayas", bare == bushes, "%d de %d" % [bare, bushes])
 			_check("quedaron los tocones", m.felling.stats.stumps == trees, "%d de %d" % [m.felling.stats.stumps, trees])
 			var carried: int = m.people.all().filter(func(p): return m.stocks.is_food(p.carry)).size()
-			_check("la comida cuadra", m.stocks.total() + m.stocks.eaten_total() + carried == start_food + m.stocks.produced_food())
+			_check("la comida cuadra", m.stocks.total() + m.stocks.eaten_total() + m.stocks.spoiled_total() + m.sites.stored_food() + carried == start_food + m.stocks.produced_food())
 			_check("nadie en el agua ni sin llegar", st.wet == 0 and st.unreachable == 0, "agua %d, no llegaron %d" % [st.wet, st.unreachable])
 			fps.sort()
 			_check("FPS", fps[fps.size() / 2] > 50, "mediana %.0f" % fps[fps.size() / 2])

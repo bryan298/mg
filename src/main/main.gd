@@ -133,6 +133,9 @@ func _ready() -> void:
 	harvest = Harvest.new()
 	var rock_shapes := vegetation.footprints(plan)   # la forma de cada roca: dónde se para el que pica y por dónde se camina
 	harvest.build(plan, rock_shapes)
+	var t_fish := Time.get_ticks_msec()
+	harvest.add_fishing(ShorePlanner.fishing_spots(t))   # los lugares de pesca (11b): al final, para no correr los ids guardados
+	print("[Mundo] pesca: %d lugares en la orilla en %d ms" % [harvest.nodes.filter(func(n): return n.tipo == "pesca").size(), Time.get_ticks_msec() - t_fish])
 	Game.harvest = harvest
 	harvest.changed.connect(func(id: int):
 		if harvest.gone.has(id): vegetation.hide_instance(harvest.nodes[id].kind, harvest.nodes[id].idx))
@@ -151,8 +154,20 @@ func _ready() -> void:
 	Game.stocks = stocks
 	partidas.add("provisiones", stocks)
 	Clock.day_changed.connect(func(_d: int):   # avisa cuando la comida se está por acabar
-		var w := stocks.warning(people.count() if people else 0)
-		if w != "": Events.say(w, "warning"))
+		var w := stocks.warning(people.count() if people else 0, sites.stored_food() if sites else 0)   # con lo de las despensas (10a)
+		if w != "": Events.say(w, "warning")
+		else:   # lo guardado es de cada casa: los que duermen en las carpas comen solo de las pilas (el revisor)
+			var campers := 0
+			if people:
+				for p in people.all():
+					if p.home < 0 or not Sites.is_home(sites.get_site(p.home)): campers += 1
+			var cw := Stocks.camp_warning(stocks.days_left(campers), campers, sites.stored_food())
+			if cw != "": Events.say(cw, "warning")
+		var news := stocks.take_rot_news()   # y lo que se pudrió el día que pasó (11c)
+		var r := Stocks.rot_words(news)
+		var lost := 0
+		for k in news: lost += int(news[k])
+		if r != "" and not _restoring: Events.say(r, "warning" if lost >= 4 else "info"))
 	camp_view = CampView.new()
 	camp_view.name = "Campamento"
 	add_child(camp_view)
@@ -160,6 +175,8 @@ func _ready() -> void:
 	sites_view = SitesView.new()
 	sites_view.name = "Obras"
 	add_child(sites_view)
+	sites_view.harvest = harvest   # el muelle del pescador (11b): antes de cargar, así lo arma con las obras de la partida
+	sites_view.terrain = t
 	sites_view.setup(sites)
 	sites.changed.connect(_on_site_changed)
 	build_ms["vegetacion"] = Time.get_ticks_msec() - t0
@@ -209,7 +226,9 @@ func _ready() -> void:
 	people_sim.sites = sites
 	people_sim.weather_state = weather.state   # el frío de verdad (paso 8.2)
 	sites.changed.connect(func(_id: int): people_sim.jobs_dirty = true)
-	sites.removed.connect(func(_id: int): people_sim.jobs_dirty = true)
+	sites.removed.connect(func(_id: int):
+		people_sim.jobs_dirty = true
+		_cover_fishing())   # una obra cancelada destapa los lugares de pesca que tapaba
 	people_sim.jobs_changed.connect(_on_jobs_changed)
 	people_view = PeopleView.new()
 	people_view.name = "GenteDibujo"
@@ -240,6 +259,15 @@ func _ready() -> void:
 	faces.name = "Retratos"
 	add_child(faces)
 	site_card.portraits = faces
+	site_card.air_now = func() -> float: return people_sim.air_c
+	site_card.wet_now = func() -> float: return weather.state.wetness
+	site_card.weather_now = func() -> Dictionary: return Climate.weather_of(weather.state)
+	sites_view.air_now = func() -> float: return people_sim.air_c
+	sites_view.night_now = func() -> float: return atmosphere.night_amount if atmosphere else 0.0
+	camp_view.air_now = func() -> float: return people_sim.air_c   # lo que se pudre en las pilas (11c)
+	camp_view.wet_now = func() -> float: return weather.state.wetness
+	camp_view.night_now = sites_view.night_now
+	sites.out_of_firewood.connect(_on_out_of_firewood)
 	villager_card_faces = faces
 	site_card.cancelled.connect(_on_site_cancelled)
 	var card := VillagerCard.new()   # la carta del aldeano: clic sobre alguien
@@ -256,7 +284,9 @@ func _ready() -> void:
 	build_tool = BuildTool.new()   # poner obras (B): el depósito
 	build_tool.name = "HerramientaConstruir"
 	add_child(build_tool)
-	build_tool.setup(sites, harvest, t, camp.obstacles, self)
+	# Lo que no se pisa: lo del campamento y la plaza del medio (al atardecer se juntan ahí; con una
+	# choza encima la ronda quedaba adentro de las paredes: lo encontró el revisor)
+	build_tool.setup(sites, harvest, t, camp.obstacles + [[camp.centro, PeopleBalance.PLAZA_FREE, "la plaza"]], self)
 	build_tool.others = [harvest_tool]
 	harvest_tool.others = [build_tool]
 	card.tools = [harvest_tool, build_tool]
@@ -321,8 +351,10 @@ func _on_site_changed(id: int) -> void:
 	if not _site_cleared.has(id):
 		_site_cleared[id] = true
 		grass.clear_circle(Vector2(s.pos.x, s.pos.z), float(Sites.BUILDINGS[s.tipo].radio) + 0.8)
+		_cover_fishing()
 	if s.estado != "lista" or _site_done.has(id): return
 	_site_done[id] = true
+	if Sites.BUILDINGS[s.tipo].get("cosecha", "") == "pesca": sites_view.place_piers()   # su muelle (11b)
 	for e in Sites.yard_piles(s):
 		var i := stocks.add_pile(e[0], e[1], e[2], id)
 		camp_view.add_pile(i, e[0], e[1])
@@ -360,6 +392,20 @@ func _on_jobs_changed(changes: Array) -> void:
 		Events.say("Nuevo puesto en %s: %s." % [Sites.named(sites.get_site(id).tipo), ", ".join(started[id])], "info")
 	if not back.is_empty():
 		Events.say("%s %s a peón." % [", ".join(back), "vuelven" if back.size() > 1 else "vuelve"], "info")
+
+## Los lugares de pesca que tapan las obras (11b): nadie pesca adentro de una choza.
+func _cover_fishing() -> void:
+	harvest.cover_with(sites.sites.map(func(s): return [s.pos, Sites.cover_radius(s.tipo)]))
+	sites_view.place_piers()   # un muelle que quedó tapado se corre a otro lugar
+
+## Una casa se quedó sin leña (11a): si hace frío, se avisa quiénes viven ahí.
+func _on_out_of_firewood(id: int) -> void:
+	if _restoring or people_sim.air_c >= PeopleBalance.HOME_COLD_C: return
+	var who: PackedStringArray = []
+	for p in people.all():
+		if p.home == id: who.append(p.name.get_slice(" ", 0))
+	if who.is_empty(): return   # una casa sin gente no avisa (tampoco quema: Sites.occupied)
+	Events.say("Se terminó la leña en %s%s: adentro hace frío." % [Sites.named(sites.get_site(id).tipo), (" de " + ", ".join(who)) if not who.is_empty() else ""], "warning")
 
 ## Una obra cancelada: lo que ya le habían llevado vuelve a la pila más cerca.
 func _on_site_cancelled(back: Dictionary, at: Vector3) -> void:

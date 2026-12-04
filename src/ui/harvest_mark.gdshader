@@ -4,7 +4,8 @@ shader_type spatial;
 //  del usuario (docs/referencias/fase9/obras_9.2.jpg, panel 6): un disco de color con borde
 //  oscuro y aro claro, el ícono de lo que es (pino, piedra, bayas: los del pipeline de íconos)
 //  y una línea de puntos que baja hasta lo marcado. Siempre a la vista (aunque lo tape la
-//  copa) y más grande de lejos. INSTANCE_CUSTOM.x = 0 árbol, 1 roca, 2 bayas.
+//  copa) y más grande de lejos. INSTANCE_CUSTOM.x = 0 árbol, 1 roca, 2 bayas, 3 la casa sin
+//  leña (SitesView, paso 11a).
 //  El quad mide 1 × 2,4: arriba el medallón (centrado en el origen), abajo la línea.
 // ═══════════════════════════════════════════════════════════════════════════
 render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled, fog_disabled;
@@ -15,6 +16,8 @@ uniform float grow_max = 3.5;
 uniform sampler2D tex_tree : source_color, filter_linear_mipmap;
 uniform sampler2D tex_rock : source_color, filter_linear_mipmap;
 uniform sampler2D tex_berry : source_color, filter_linear_mipmap;
+uniform sampler2D tex_cold : source_color, filter_linear_mipmap;   // 3: la casa sin leña (azul, el copo)
+uniform sampler2D tex_fish : source_color, filter_linear_mipmap;   // 4: un lugar de pesca (sobre el agua, 11b)
 const float BADGE = 1.0 / 2.4;   // qué parte del alto es el medallón
 
 varying vec2 v_uv;
@@ -41,14 +44,17 @@ void fragment() {
 		vec2 q = vec2(v_uv.x * 2.0 - 1.0, v_uv.y / BADGE * 2.0 - 1.0);
 		float r = length(q);
 		if (r > 1.0) discard;
-		vec3 disc = v_kind < 0.5 ? vec3(0.22, 0.50, 0.20) : (v_kind < 1.5 ? vec3(0.52, 0.52, 0.53) : vec3(0.66, 0.12, 0.12));
+		bool cold = v_kind > 2.5 && v_kind < 3.5;
+		// La casa sin leña (3), como el panel 4 de docs/referencias/fase11/lena_11a.jpg: fondo
+		// celeste pálido con el copo y aro de bronce; los demás, su color con el aro claro
+		vec3 disc = v_kind < 0.5 ? vec3(0.22, 0.50, 0.20) : (v_kind < 1.5 ? vec3(0.52, 0.52, 0.53) : (v_kind < 2.5 ? vec3(0.66, 0.12, 0.12) : (v_kind < 3.5 ? vec3(0.80, 0.88, 0.95) : vec3(0.15, 0.42, 0.52))));
 		// Un poco de relieve: más claro arriba, más oscuro abajo
 		vec3 col = disc * (1.08 - q.y * 0.18);
-		if (r > 0.80) col = mix(disc * 1.45, vec3(0.97, 0.92, 0.80), 0.35);   // el aro claro
+		if (r > 0.78) col = cold ? mix(vec3(0.78, 0.55, 0.26), vec3(0.98, 0.84, 0.55), clamp(0.5 - q.y * 0.5, 0.0, 1.0)) : mix(disc * 1.45, vec3(0.97, 0.92, 0.80), 0.35);   // el aro (de bronce, el de la casa fría)
 		if (r > 0.90) col = vec3(0.14, 0.09, 0.05);                            // el borde oscuro
-		vec2 iuv = q * 0.62 * 0.5 + 0.5;                                       // el ícono, adentro
+		vec2 iuv = q * (cold ? 0.56 : 0.62) * 0.5 + 0.5;                         // el ícono, adentro (el copo, un poco más grande)
 		if (r < 0.80 && all(greaterThanEqual(iuv, vec2(0.0))) && all(lessThanEqual(iuv, vec2(1.0)))) {
-			vec4 ic = v_kind < 0.5 ? texture(tex_tree, iuv) : (v_kind < 1.5 ? texture(tex_rock, iuv) : texture(tex_berry, iuv));
+			vec4 ic = v_kind < 0.5 ? texture(tex_tree, iuv) : (v_kind < 1.5 ? texture(tex_rock, iuv) : (v_kind < 2.5 ? texture(tex_berry, iuv) : (v_kind < 3.5 ? texture(tex_cold, iuv) : texture(tex_fish, iuv))));
 			col = mix(col, ic.rgb * 1.1, ic.a);
 		}
 		ALBEDO = col;

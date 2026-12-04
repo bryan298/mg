@@ -439,6 +439,27 @@ make_action("cavar", [
 COM0 = {"RightArm": R(-25), "RightForeArm": R(-80)}
 COM1 = {"RightArm": R(-35), "RightForeArm": R(-135), "Head": R(6)}
 make_action("comer", [(0, COM0), (8, COM1), (16, COM0), (24, COM1), (32, COM0)])
+# Pescar (paso 11b): la caña tendida adelante con las dos manos, el cuerpo apenas inclinado, y
+# cada tanto un tironcito de la punta (la mano derecha arriba, la izquierda más abajo en el mango)
+# (los brazos se levantan hacia adelante sobre X y se cierran hacia el medio sobre Z: las dos manos
+# juntas al frente; la derecha, más alta, adelante en el mango)
+PES0 = {"RightArm": [(XW, -55), (ZW, 30)], "RightForeArm": R(-38), "LeftArm": [(XW, -42), (ZW, -34)], "LeftForeArm": R(-52),
+        "Spine2": R(6), "Head": R(6)}
+PES1 = {"RightArm": [(XW, -61), (ZW, 30)], "RightForeArm": R(-34), "LeftArm": [(XW, -46), (ZW, -34)], "LeftForeArm": R(-50),
+        "Spine2": R(5), "Head": R(6)}
+make_action("pescar", [(0, PES0), (14, PES0), (18, PES1), (22, PES0), (40, PES0)])
+# Sacar el pez: un tirón hacia arriba y atrás, y vuelve
+make_action("sacar", [(0, PES0),
+    (5, {"RightArm": [(XW, -118), (ZW, 22)], "RightForeArm": R(-24), "LeftArm": [(XW, -100), (ZW, -26)], "LeftForeArm": R(-34), "Spine2": R(-10), "Head": R(-6)}),
+    (9, {"RightArm": [(XW, -108), (ZW, 24)], "RightForeArm": R(-30), "LeftArm": [(XW, -92), (ZW, -28)], "LeftForeArm": R(-40), "Spine2": R(-6)}),
+    (16, PES0)])
+# Rastrillar (paso 11d, panel 2 de la referencia de la sal): el rastrillo largo adelante y abajo con
+# las dos manos, el cuerpo inclinado; estira los brazos y tira la sal hacia sí, y otra vez
+RAS0 = {"RightArm": [(XW, -72), (ZW, 26)], "RightForeArm": R(-18), "LeftArm": [(XW, -58), (ZW, -30)], "LeftForeArm": R(-26),
+        "Spine2": R(24), "Spine": [(ZW, 6)], "Head": R(10)}
+RAS1 = {"RightArm": [(XW, -28), (ZW, 26)], "RightForeArm": R(-62), "LeftArm": [(XW, -18), (ZW, -30)], "LeftForeArm": R(-66),
+        "Spine2": R(10), "Spine": [(ZW, -4)], "Head": R(8)}
+make_action("rastrillar", [(0, RAS0), (11, RAS1), (16, RAS1), (26, RAS0)])
 SEN = {"LeftUpLeg": R(-88), "RightUpLeg": R(-88), "LeftLeg": R(85), "RightLeg": R(85), "Spine": R(-4),
        "LeftArm": R(-20), "RightArm": R(-20), "LeftForeArm": R(-40), "RightForeArm": R(-40)}
 SEN2 = dict(SEN); SEN2["Spine2"] = R(3)
@@ -474,7 +495,9 @@ if RENDER:
     if "poses" in args[2:]:
         shots += [("talar", 8, "pose_talar_arriba.png"), ("talar", 13, "pose_talar_golpe.png"), ("cavar", 13, "pose_cavar.png"),
                   ("comer", 8, "pose_comer.png"), ("sentado", 12, "pose_sentado.png"), ("tajo", 6, "pose_tajo_arriba.png"),
-                  ("tajo", 10, "pose_tajo_golpe.png"), ("estocada", 9, "pose_estocada.png")]
+                  ("tajo", 10, "pose_tajo_golpe.png"), ("estocada", 9, "pose_estocada.png"),
+                  ("pescar", 0, "pose_pescar.png"), ("pescar", 18, "pose_pescar_tirón.png"), ("sacar", 5, "pose_sacar.png"),
+                  ("rastrillar", 0, "pose_rastrillar_estira.png"), ("rastrillar", 13, "pose_rastrillar_tira.png")]
     for act, fr, name in shots:
         set_action(act, fr)
         sc.render.filepath = os.path.join(OUT, name)

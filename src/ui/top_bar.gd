@@ -25,7 +25,11 @@ var _sky_icon: TextureRect = null
 var _temp: Label = null
 var _wood: Label = null
 var _stone: Label = null
+var _firewood: Label = null
 var _food: Label = null
+var _salt: Label = null            ## los sacos de sal (11d)
+var _rot: Control = null           ## las moscas junto a las raciones (11c): se pudre rápido
+const ROT_SHOWN: float = 3.0        ## desde cuántas raciones podridas por día se ven
 var _pop: Label = null
 var _speed_btns := {}               ## velocidad → Button
 var settings: GraphicsSettings = null
@@ -34,6 +38,7 @@ var _settings_panel: PanelContainer = null
 var _quality_btns := {}
 var _cap_btns := {}
 var _tick := 0.0
+var _rt := RealTime.new()
 var _season_shown := -1
 var _sky_shown := ""
 
@@ -47,7 +52,7 @@ func setup(p_stocks: Stocks, p_people: People, p_sim: PeopleSim, p_weather) -> v
 	_refresh()
 
 func _process(delta: float) -> void:
-	_tick -= delta
+	_tick -= _rt.step()   # tiempo de verdad: en pausa también se refresca
 	if _tick > 0.0: return
 	_tick = 0.25
 	_refresh()
@@ -85,10 +90,16 @@ func _refresh() -> void:
 	if stocks:
 		_wood.text = str(stocks.amount("madera"))
 		_stone.text = str(stocks.amount("piedra"))
+		_firewood.text = str(stocks.amount("leña"))
+		_salt.text = str(stocks.amount("sal"))
 		var n: int = people.count() if people else 0
-		var days := stocks.days_left(n)
-		_food.text = "%d · %s" % [stocks.total(), ("%d días" % int(days)) if days < 99.0 else "de sobra"]
+		var stored: int = sim.sites.stored_food() if sim and sim.sites else 0   # las despensas de las casas (10a)
+		var days := stocks.days_left(n, stored)
+		_food.text = "%d · %s" % [stocks.total() + stored, ("%d días" % int(days)) if days < 99.0 else "de sobra"]
 		_food.add_theme_color_override("font_color", Color(0.95, 0.45, 0.32) if days < 3.0 else UIStyle.GOLD)
+		var rot := stocks.rot_rate_all(sim.air_c if sim else 15.0, float(weather_state.wetness) if weather_state else 0.0)
+		(_food.get_parent() as Control).tooltip_text = "Raciones (y cuántos días alcanzan)" + ("" if rot < 0.5 else "\nCon este tiempo se pudren %s por día." % ("una" if rot < 1.5 else "unas %d" % roundi(rot)))
+		_rot.visible = rot >= ROT_SHOWN
 	if people: _pop.text = str(people.count())
 	for sp in _speed_btns:
 		(_speed_btns[sp] as Button).set_pressed_no_signal(is_equal_approx(Clock.speed, float(sp)))
@@ -125,7 +136,12 @@ func _build() -> void:
 	var have := _section(row)
 	_wood = _resource(have, "wood", "Troncos")
 	_stone = _resource(have, "stone", "Piedras")
+	_firewood = _resource(have, "firewood", "Leña (en atados, en las pilas)")
+	_salt = _resource(have, "salt_sack", "Sal (en sacos, en las pilas de las salinas)")
 	_food = _resource(have, "food", "Raciones (y cuántos días alcanzan)")
+	_rot = UIStyle.resource_icon("rot", 22)   # pegado a las raciones: el globo es el de ellas
+	_rot.visible = false
+	_food.get_parent().add_child(_rot)
 	# La gente
 	var pop := _section(row)
 	var pi := TextureRect.new()

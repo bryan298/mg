@@ -26,8 +26,12 @@ var _prio: CheckButton = null
 var _cancel: Button = null
 var _ring: MeshInstance3D = null
 var _tick := 0.0
+var _rt := RealTime.new()
 var people: People = null          ## para los puestos (paso 9.3)
 var portraits: Portraits = null    ## las caras de los que trabajan
+var air_now: Callable = Callable() ## la temperatura del aire (para cuánto le alcanza la leña a una casa)
+var wet_now: Callable = Callable() ## qué tan mojado está todo (para lo que se pudre en su pila, 11c)
+var weather_now: Callable = Callable() ## el clima en cuentas (Climate.weather_of): lo que dan las salinas (11d)
 var harvest: Harvest = null
 var stocks: Stocks = null
 var _work: VBoxContainer = null    ## la sección de los puestos
@@ -37,11 +41,22 @@ var _plus: Button = null
 var _auto: CheckButton = null
 var _zone_text: Label = null
 var _pile_text: Label = null
+var _rot_icon: Control = null      ## el pescado con moscas (11c): su pila se está pudriendo
 var _zone: ZoneRing = null
 var moving_zone := false           ## "mover zona": el próximo clic pone la zona de trabajo
 var _zone_aim := Vector3.INF
 var _move_btn: Button = null
 var _slots_key := ""
+var _home: VBoxContainer = null      ## la casa (11a): quiénes viven, la leña, cuánto alcanza y el calor
+var _pantry_n: Label = null        ## la despensa (10a): "7 / 12" …
+var _pantry_text: Label = null     ## … y qué hay
+var _water_n: Label = null         ## el agua de la casa (10b): "3 / 6"
+var _beds: HBoxContainer = null
+var _beds_key := ""
+var _wood_n: Label = null
+var _lasts: Label = null
+var _warm_icon: Control = null
+var _warm_box: PanelContainer = null
 
 func setup(p_sites: Sites, p_terrain: TerrainData, world: Node3D) -> void:
 	sites = p_sites
@@ -132,7 +147,7 @@ func _ground(at: Vector2) -> Vector3:
 
 func _process(delta: float) -> void:
 	if selected < 0: return
-	_tick -= delta
+	_tick -= _rt.step()   # tiempo de verdad: en pausa también se refresca
 	if _tick > 0.0: return
 	_tick = 0.25
 	_refresh()
@@ -181,6 +196,7 @@ func _refresh() -> void:
 	_cancel.visible = not done
 	_prio.set_pressed_no_signal(int(s.get("prioridad", 0)) == 1)
 	_refresh_work(s, info, done)
+	_refresh_home(s, info, done)
 	_ring.position = Vector3(s.pos.x, (terrain.ground_height(s.pos.x, s.pos.z) if terrain else s.pos.y) + 0.06, s.pos.z)
 	var r: float = info.radio + 0.6
 	_ring.scale = Vector3(r, 0.2, r)
@@ -256,6 +272,7 @@ func _build(world: Node3D) -> void:
 	_builders = _label("", 13, UIStyle.INK_SOFT)
 	box.add_child(_builders)
 	_build_work(box)
+	_build_home(box)
 	var prow := HBoxContainer.new()
 	box.add_child(prow)
 	prow.add_child(_label("PRIORIDAD ALTA", 13, UIStyle.INK))
@@ -264,7 +281,7 @@ func _build(world: Node3D) -> void:
 	prow.add_child(spacer)
 	_prio = CheckButton.new()
 	_prio.focus_mode = Control.FOCUS_NONE
-	UIStyle.style_check(_prio)
+	UIStyle.style_check_paper(_prio)
 	_prio.toggled.connect(func(on: bool): sites.set_priority(selected, 1 if on else 0))
 	prow.add_child(_prio)
 	var brow := HBoxContainer.new()
@@ -320,7 +337,7 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 			ok = Vector2(c.x - s.pos.x, c.z - s.pos.z).length() <= Sites.ZONE_MOVE_MAX
 		var marks: Array = []
 		if harvest:
-			for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day): marks.append([harvest.nodes[id].pos, harvest.nodes[id].tipo])
+			for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day): marks.append([harvest.mark_pos(id), harvest.nodes[id].tipo])
 		_zone.show_at(c, float(info.zona), terrain, ok, marks)
 	else: _zone.hide_ring()
 	if not has_jobs: return
@@ -341,26 +358,81 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 	_minus.disabled = cupo <= 0
 	_plus.disabled = cupo >= max_n
 	_auto.set_pressed_no_signal(bool(s.get("auto", true)))
-	var tipo: String = String(info.cosecha)
-	var left: int = harvest.left_in(Sites.zone_center(s), float(info.zona), tipo, Clock.day) if harvest else 0
-	var what: Array = {"arbol": ["árbol", "árboles"], "bayas": ["mata con bayas", "matas con bayas"], "roca": ["roca", "rocas"]}.get(tipo, [tipo, tipo])
-	if left == 0:
-		_zone_text.text = "No queda nada en su zona: ponela en otro lado o mové la zona."
-		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED)
+	_move_btn.get_parent().visible = info.has("zona")   # la leñera no tiene zona: parte lo de las pilas
+	if info.has("salina"):   # las salinas (11d): lo que hay en los estanques y lo que dan con este tiempo
+		_zone_text.text = salt_text(Sites.salt_in(s), not GameClock.is_night_hour(Clock.hour), air_now.call() if air_now.is_valid() else 15.0,
+			weather_now.call() if weather_now.is_valid() else {}, float(terrain.soil_at(s.pos.x, s.pos.z).get("salt", 1.0)) if terrain else 1.0)
+		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if _zone_text.text.contains("no da") else UIStyle.INK_SOFT)
+	elif info.has("parte"):
+		var from: String = String(info.parte.de)
+		var name_of: String = String(Stocks.catalog(from).get("nombre", from))
+		var have: int = stocks.amount(from) if stocks else 0
+		var now := float(Clock.day) * 24.0 + Clock.hour   # como PeopleSim.now_hours
+		var air: float = air_now.call() if air_now.is_valid() else 15.0
+		var wait := Decider.split_wait(stocks, sites, from, String(info.parte.a), now, air) if stocks else ""
+		if sites.blocked(int(s.id), now): wait = "no llegan al tajo"
+		if have <= 0: _zone_text.text = "No hay %s para partir: que talen." % name_of
+		elif wait != "": _zone_text.text = "Esperan: %s." % wait
+		else: _zone_text.text = "Para partir: %d %s en las pilas." % [have, name_of]
+		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if have <= 0 else UIStyle.INK_SOFT)
 	else:
-		_zone_text.text = "En su zona: %d %s." % [left, what[0] if left == 1 else what[1]]
-		_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
+		var tipo: String = String(info.cosecha)
+		var left: int = harvest.left_in(Sites.zone_center(s), float(info.zona), tipo, Clock.day) if harvest else 0
+		var what: Array = {"arbol": ["árbol", "árboles"], "bayas": ["mata con bayas", "matas con bayas"], "roca": ["roca", "rocas"], "pesca": ["lugar de pesca", "lugares de pesca"]}.get(tipo, [tipo, tipo])
+		var frozen: bool = left == 0 and tipo == "pesca" and harvest and harvest.why_none(Sites.zone_center(s), float(info.zona), "pesca", Clock.day, -1.0) == "helado"
+		if frozen:   # el lago, helado en invierno (11b): no es que no haya peces
+			_zone_text.text = "El lago está helado: en invierno se pesca en el mar."
+			_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED)
+		elif left == 0:
+			_zone_text.text = "No queda nada en su zona: ponela en otro lado o mové la zona."
+			_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED)
+		else:
+			_zone_text.text = "En su zona: %d %s." % [left, what[0] if left == 1 else what[1]]
+			_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
 	var parts: PackedStringArray = []
+	var rotting := 0.0
 	if stocks:
+		var air: float = air_now.call() if air_now.is_valid() else 15.0
+		var wet: float = wet_now.call() if wet_now.is_valid() else 0.0
 		for i in stocks.piles.size():
 			var pile: Dictionary = stocks.piles[i]
 			if int(pile.get("obra", -1)) == int(s.id):
-				parts.append("%d %s" % [int(pile.n), String(Stocks.catalog(pile.tipo).get("nombre", pile.tipo))])
-	_pile_text.text = "En su pila: " + (", ".join(parts) if not parts.is_empty() else "nada")
+				parts.append(Stocks.count_words(pile.tipo, int(pile.n)))
+				rotting += stocks.rot_rate(i, air, wet)
+	_pile_text.text = "En su pila: " + (", ".join(parts) if not parts.is_empty() else "nada") + rot_note(rotting)
+	_pile_text.add_theme_color_override("font_color", UIStyle.INK_RED if rotting >= 3.0 else UIStyle.INK_SOFT)
+	_rot_icon.visible = rotting >= 1.0
+
+## Lo que hay en la despensa, dicho (puro, 10a): "3 galletas, 2 quesos y un pescado" o "Vacía".
+static func pantry_words(pantry: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	for k in pantry:
+		if int(pantry[k]) > 0: parts.append(Stocks.count_words(k, int(pantry[k])))
+	if parts.is_empty(): return "Vacía: que traigan de las pilas."
+	var text := parts[0] if parts.size() == 1 else ", ".join(parts.slice(0, parts.size() - 1)) + " y " + parts[parts.size() - 1]
+	return text.substr(0, 1).to_upper() + text.substr(1) + "."
+
+## Lo que dicen los estanques de una salina (puro, 11d): cuánta sal hay para rastrillar y cuánto
+## dan con este tiempo, o por qué ahora no dan.
+static func salt_text(ready: float, day: bool, air_c: float, w: Dictionary, soil_salt: float) -> String:
+	var n := floori(ready)
+	var first := "En los estanques: %s para rastrillar." % Stocks.count_words("sal", n) if n >= 1 else "Los estanques se están secando."
+	var why := PeopleBalance.salt_why_not(day, air_c, w)
+	if why != "" and why != "de noche no evapora": return first + " Ahora no da sal: %s." % why
+	var per_day := PeopleBalance.salt_rate(true, air_c, w, soil_salt) * PeopleBalance.SALT_DAY_HOURS
+	if per_day < 0.5: return first + " Con este tiempo casi no da."
+	if per_day < 1.5: return first + " Con este tiempo, un saco por día."
+	return first + " Con este tiempo, unos %d sacos por día." % roundi(per_day)
+
+## Lo que se pudre de una pila, dicho (puro, 11c): "" si casi nada; si no, cuánto por día.
+static func rot_note(per_day: float) -> String:
+	if per_day < 0.5: return ""
+	if per_day < 1.5: return " · se pudre uno por día"
+	return " · se pudren unos %d por día" % roundi(per_day)
 
 ## El retrato de un trabajador (como los de la referencia): su cara, dibujada desde su modelo
 ## (Portraits). Un puesto vacío que el cupo pide, la silueta oscura; uno que no pide, apagado.
-func _face(p: Person, wanted: bool, tipo: String) -> Control:
+func _face(p: Person, wanted: bool, tipo: String, tip: String = "") -> Control:
 	var frame := PanelContainer.new()
 	frame.custom_minimum_size = Vector2(46, 46)
 	var sb := StyleBoxFlat.new()
@@ -380,8 +452,154 @@ func _face(p: Person, wanted: bool, tipo: String) -> Control:
 	tr.custom_minimum_size = Vector2(40, 40)
 	frame.add_child(tr)
 	if not p and not wanted: frame.modulate = Color(1, 1, 1, 0.45)
-	frame.tooltip_text = ("%s, %s" % [p.name, Jobs.title(tipo, p.sex)]) if p else ("Puesto libre" if wanted else "Puesto sin pedir: subilo con +")
+	frame.tooltip_text = tip if tip != "" else (("%s, %s" % [p.name, Jobs.title(tipo, p.sex)]) if p else ("Puesto libre" if wanted else "Puesto sin pedir: subilo con +"))
 	return frame
+
+## Lo que dice una casa de su leña (puro): la cantidad ("5 / 8", redondeada para arriba: con un
+## resto ya hay fuego), cuánto alcanza con el aire de afuera, si hay fuego y si hay que avisar.
+static func home_firewood(have: float, air_c: float, lived: bool = true) -> Dictionary:
+	if not lived:   # sin gente no se prende el fuego: no quema ni hace falta avisar
+		return {"cantidad": "%d / %d" % [int(ceil(have)), int(PeopleBalance.HOME_FIREWOOD)], "alcanza": "nadie vive acá",
+			"fuego": false, "aviso": false}
+	var days := Climate.burn_rate(air_c) * 24.0
+	var lasts := INF if days <= 0.0 else have / days
+	var text := "sin leña"
+	if have > 0.0:
+		if lasts == INF: text = "no hace falta: templado"
+		elif lasts >= 1.0: text = "alcanza %d %s" % [int(floor(lasts)), "día" if int(floor(lasts)) == 1 else "días"]
+		else: text = "alcanza menos de un día"
+	return {"cantidad": "%d / %d" % [int(ceil(have)), int(PeopleBalance.HOME_FIREWOOD)], "alcanza": text,
+		"fuego": have > 0.0, "aviso": have <= 0.0 and air_c < PeopleBalance.HOME_COLD_C}
+
+## La casa terminada (11a, panel 5 de la referencia): las caras de los que viven ahí (y las
+## camas libres), la leña con su ícono, cuánto alcanza y el calor (la llama, gris sin fuego).
+func _refresh_home(s: Dictionary, info: Dictionary, done: bool) -> void:
+	var is_home: bool = done and info.has("camas")
+	_home.visible = is_home
+	if not is_home: return
+	var residents: Array = people.all().filter(func(p): return p.home == int(s.id)) if people else []
+	var beds := int(info.camas)
+	var ready: Array = residents.map(func(p): return portraits != null and portraits.get_for(p) != null)
+	ready.append(portraits != null and portraits.silhouette() != null)
+	var key := "%s|%d|%s" % [str(residents.map(func(p): return p.id)), beds, str(ready)]
+	if key != _beds_key:
+		_beds_key = key
+		for c in _beds.get_children(): c.queue_free()
+		for k in beds:
+			var p: Person = residents[k] if k < residents.size() else null
+			_beds.add_child(_face(p, true, String(s.tipo), p.name if p else "Cama libre"))
+	var air: float = air_now.call() if air_now.is_valid() else 15.0
+	var w := home_firewood(Sites.firewood_of(s), air, sites.lived(int(s.id)))
+	_wood_n.text = String(w.cantidad)
+	_wood_n.add_theme_color_override("font_color", UIStyle.INK_RED if bool(w.aviso) else UIStyle.INK)
+	_lasts.text = String(w.alcanza)
+	_lasts.add_theme_color_override("font_color", UIStyle.INK_RED if bool(w.aviso) else UIStyle.INK)
+	_warm_icon.modulate = Color.WHITE if bool(w.fuego) else Color(0.32, 0.30, 0.28, 0.55)
+	_warm_box.tooltip_text = "El fuego prendido: adentro abriga mucho." if bool(w.fuego) else "Sin fuego: abrigan las paredes solas. Que traigan leña."
+	var stored := Sites.pantry_total(s)
+	_pantry_n.text = "%d / %d" % [stored, PeopleBalance.HOME_FOOD]
+	_pantry_n.add_theme_color_override("font_color", UIStyle.INK_RED if stored <= 0 and sites.lived(int(s.id)) else UIStyle.INK)
+	_pantry_text.text = pantry_words(Sites.pantry_of(s))
+	_water_n.text = "%d / %d" % [Sites.water_of(s), PeopleBalance.HOME_WATER]
+	_water_n.add_theme_color_override("font_color", UIStyle.INK_RED if Sites.water_of(s) <= 0 and sites.lived(int(s.id)) else UIStyle.INK)
+
+func _build_home(box: VBoxContainer) -> void:
+	_home = VBoxContainer.new()
+	_home.name = "Casa"
+	_home.add_theme_constant_override("separation", 6)
+	_home.visible = false
+	box.add_child(_home)
+	_home.add_child(_label("VIVEN", 13, UIStyle.INK_SOFT))
+	_beds = HBoxContainer.new()
+	_beds.add_theme_constant_override("separation", 4)
+	_beds.alignment = BoxContainer.ALIGNMENT_CENTER
+	_home.add_child(_beds)
+	var wood := PanelContainer.new()   # "Leña  [atado] 5 / 8"
+	wood.name = "Lena"
+	wood.add_theme_stylebox_override("panel", UIStyle.field())
+	_home.add_child(wood)
+	var wrow := HBoxContainer.new()
+	wrow.add_theme_constant_override("separation", 8)
+	wood.add_child(wrow)
+	var wl := _label("Leña", 16, UIStyle.INK)
+	if UIStyle.title_font(): wl.add_theme_font_override("font", UIStyle.title_font())
+	wl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wrow.add_child(wl)
+	var wi := UIStyle.resource_icon("firewood", 30)
+	wi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wrow.add_child(wi)
+	_wood_n = _label("", 18, UIStyle.INK)
+	if UIStyle.title_font(): _wood_n.add_theme_font_override("font", UIStyle.title_font())
+	wrow.add_child(_wood_n)
+	var pantry := PanelContainer.new()   # "Despensa  [comida] 7 / 12" (10a)
+	pantry.name = "Despensa"
+	pantry.add_theme_stylebox_override("panel", UIStyle.field())
+	pantry.tooltip_text = "La comida guardada en la casa: comen de acá y la llenan de las pilas más cerca"
+	_home.add_child(pantry)
+	var prow2 := HBoxContainer.new()
+	prow2.add_theme_constant_override("separation", 8)
+	pantry.add_child(prow2)
+	var pl := _label("Despensa", 16, UIStyle.INK)
+	if UIStyle.title_font(): pl.add_theme_font_override("font", UIStyle.title_font())
+	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prow2.add_child(pl)
+	var pi := UIStyle.resource_icon("food", 28)
+	pi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	prow2.add_child(pi)
+	_pantry_n = _label("", 18, UIStyle.INK)
+	if UIStyle.title_font(): _pantry_n.add_theme_font_override("font", UIStyle.title_font())
+	prow2.add_child(_pantry_n)
+	_pantry_text = _label("", 13, UIStyle.INK_SOFT)
+	_pantry_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pantry_text.custom_minimum_size = Vector2(290, 0)
+	_home.add_child(_pantry_text)
+	var water := PanelContainer.new()   # "Agua  [balde] 3 / 6" (10b)
+	water.name = "Agua"
+	water.add_theme_stylebox_override("panel", UIStyle.field())
+	water.tooltip_text = "El agua de la casa: toman de acá y la traen en el balde del pozo o del lago"
+	_home.add_child(water)
+	var wr := HBoxContainer.new()
+	wr.add_theme_constant_override("separation", 8)
+	water.add_child(wr)
+	var wlb := _label("Agua", 16, UIStyle.INK)
+	if UIStyle.title_font(): wlb.add_theme_font_override("font", UIStyle.title_font())
+	wlb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wr.add_child(wlb)
+	var wic := UIStyle.resource_icon("water", 28)
+	wic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wr.add_child(wic)
+	_water_n = _label("", 18, UIStyle.INK)
+	if UIStyle.title_font(): _water_n.add_theme_font_override("font", UIStyle.title_font())
+	wr.add_child(_water_n)
+	var two := HBoxContainer.new()   # "[reloj] alcanza 2 días"  y  "Calor [llama]"
+	two.add_theme_constant_override("separation", 6)
+	_home.add_child(two)
+	var lb := PanelContainer.new()
+	lb.add_theme_stylebox_override("panel", UIStyle.field(4.0))
+	lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	two.add_child(lb)
+	var lrow := HBoxContainer.new()
+	lrow.add_theme_constant_override("separation", 5)
+	lb.add_child(lrow)
+	var clock := TextureRect.new()
+	clock.texture = load("res://assets/ui/hud/icon_clock.png") if ResourceLoader.exists("res://assets/ui/hud/icon_clock.png") else null
+	clock.custom_minimum_size = Vector2(22, 22)
+	clock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	clock.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	clock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lrow.add_child(clock)
+	_lasts = _label("", 14, UIStyle.INK)
+	lrow.add_child(_lasts)
+	_warm_box = PanelContainer.new()
+	_warm_box.add_theme_stylebox_override("panel", UIStyle.field(4.0))
+	two.add_child(_warm_box)
+	var crow := HBoxContainer.new()
+	crow.add_theme_constant_override("separation", 5)
+	_warm_box.add_child(crow)
+	crow.add_child(_label("Calor", 14, UIStyle.INK))
+	_warm_icon = UIStyle.resource_icon("fire", 24)
+	_warm_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	crow.add_child(_warm_icon)
 
 ## La sección de los puestos: "TRABAJAN", las caritas entre "−" y "+", automático, lo que queda
 ## en la zona y lo que hay en su pila.
@@ -417,15 +635,23 @@ func _build_work(box: VBoxContainer) -> void:
 	_auto.name = "Automatico"
 	_auto.focus_mode = Control.FOCUS_NONE
 	_auto.tooltip_text = "El juego lo llena solo con los peones, dejando siempre dos libres para construir"
-	UIStyle.style_check(_auto)
+	UIStyle.style_check_paper(_auto)
 	_auto.toggled.connect(func(on: bool): sites.set_auto(selected, on))
 	arow.add_child(_auto)
 	_zone_text = _label("", 13, UIStyle.INK_SOFT)
 	_zone_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_zone_text.custom_minimum_size = Vector2(290, 0)
 	_work.add_child(_zone_text)
+	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 4)
+	_work.add_child(prow)
+	_rot_icon = UIStyle.resource_icon("rot", 22)
+	_rot_icon.tooltip_text = "Se está pudriendo: con calor y lluvia, más rápido"
+	_rot_icon.mouse_filter = Control.MOUSE_FILTER_PASS
+	_rot_icon.visible = false
+	prow.add_child(_rot_icon)
 	_pile_text = _label("", 13, UIStyle.INK_SOFT)
-	_work.add_child(_pile_text)
+	prow.add_child(_pile_text)
 	var zrow := HBoxContainer.new()   # "zona de trabajo" (la de la referencia): moverla
 	zrow.alignment = BoxContainer.ALIGNMENT_CENTER
 	_work.add_child(zrow)

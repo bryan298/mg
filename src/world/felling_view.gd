@@ -227,6 +227,8 @@ func on_hit(p: Person) -> void:
 				_burst(Vector3(c.x, 0.0, c.z) - dir * e + Vector3.UP * (_ground(c) + 0.25), "roca", back, 1)
 		"construir":
 			_burst(p.position + dir * 0.9 + Vector3.UP * 0.5, "obra", back, 1)
+		"partir":   # el tronco en el tajo (11a)
+			_burst(Vector3(look.x, 0.0, look.y) + Vector3.UP * (_ground(p.position) + 0.55), "arbol", back, 1)
 
 func _ground(at: Vector3) -> float:
 	return terrain.ground_height(at.x, at.z) if terrain else at.y

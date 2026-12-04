@@ -9,14 +9,15 @@ extends CanvasLayer
 ## Lo que se puede poner, con su botón y su tecla: el depósito (el Stockyard de Farthest Frontier)
 ## y la choza (la primera casa).
 const OPTIONS := [["deposito", "Depósito (B)", KEY_B], ["choza", "Choza (V)", KEY_V],
-	["lenador", "Cabaña del leñador (L)", KEY_L], ["recolectora", "Choza de la recolectora (G)", KEY_G]]
+	["lenador", "Cabaña del leñador (L)", KEY_L], ["recolectora", "Choza de la recolectora (G)", KEY_G],
+	["lenera", "Leñera (F)", KEY_F], ["pescador", "Choza del pescador (K)", KEY_K], ["salina", "Salina (N)", KEY_N]]
 const MAX_SLOPE: float = 10.0
 const GAP_SITES: float = 2.0       ## entre obras, además de los radios
 
 var sites: Sites = null
 var harvest: Harvest = null
 var terrain: TerrainData = null
-var blocked: Array = []            ## [centro, radio] que no se pueden pisar (el campamento)
+var blocked: Array = []            ## [centro, radio, (qué es)] que no se pueden pisar: el campamento y la plaza
 var active := false
 var yaw: float = 0.0
 var valid := false
@@ -113,20 +114,38 @@ func check(pos: Vector3) -> String:
 		if terrain.slope_deg(q.x, q.z) > MAX_SLOPE: return "mucha pendiente"
 	for b in blocked:
 		var c: Vector3 = b[0]
-		if Vector2(c.x - pos.x, c.z - pos.z).length() < r + float(b[1]) + 0.5: return "pisa el campamento"
+		if Vector2(c.x - pos.x, c.z - pos.z).length() < r + float(b[1]) + 0.5: return "pisa " + (String(b[2]) if b.size() > 2 else "el campamento")
 	for s in sites.sites:
 		var rr: float = Sites.BUILDINGS[s.tipo].radio
 		if Vector2(s.pos.x - pos.x, s.pos.z - pos.z).length() < r + rr + GAP_SITES: return "pisa otra obra"
+	if Sites.piles_on_water({"tipo": tipo, "pos": pos, "yaw": yaw}, terrain): return "su pila cae en el agua"
+	var info: Dictionary = Sites.BUILDINGS[tipo]
+	if info.has("costa") and harvest:   # la choza del pescador: su zona tiene que tener orilla (sin contar lo que ella misma tapa)
+		var cover := Sites.cover_radius(tipo)
+		var usable := harvest.ids_in(pos, float(info.zona), "pesca", Clock.day).filter(func(id): return Vector2(harvest.nodes[id].pos.x - pos.x, harvest.nodes[id].pos.z - pos.z).length() >= cover)
+		if usable.size() < int(info.costa): return "lejos del agua: va en la costa"
+	if info.get("mar", false):   # la salina (11d): en la orilla del mar, casi al nivel del agua
+		var sea := ShorePlanner.salt_site(terrain, pos, r)
+		if sea != "": return sea
+		if ShorePlanner.sea_dir(terrain, pos, r) == Vector3.ZERO: return "con el mar de los dos lados: va en una orilla"   # no se sabe adónde va la compuerta
 	if harvest:
 		for i in harvest.nodes.size():
-			if harvest.gone.has(i) or harvest.nodes[i].tipo == "bayas": continue
+			if harvest.gone.has(i) or harvest.nodes[i].tipo in ["bayas", "pesca"]: continue
 			var c: Vector3 = harvest.nodes[i].pos
 			if absf(c.x - pos.x) > r + 2.0 or absf(c.z - pos.z) > r + 2.0: continue
 			if Vector2(c.x - pos.x, c.z - pos.z).length() < r + float(harvest.nodes[i].r): return "hay árboles o rocas: cosechalos primero"
 	return ""
 
+## La salina (11d) se gira sola: la compuerta (atrás, −Z local) hacia el mar más cerca, como en
+## la referencia; la casilla y el rastrillo quedan del lado de tierra.
+func _face_sea(pos: Vector3) -> void:
+	if not Sites.BUILDINGS[tipo].get("mar", false): return
+	var to_sea := ShorePlanner.sea_dir(terrain, pos, float(Sites.BUILDINGS[tipo].radio))
+	if to_sea != Vector3.ZERO: yaw = atan2(-to_sea.x, -to_sea.z)
+
 ## Pone la obra en `pos` si se puede (lo usan el mouse y las sondas). Devuelve su id o -1.
 func place_at(pos: Vector3) -> int:
+	_face_sea(pos)
 	why_not = check(pos)
 	if why_not != "": return -1
 	var id := sites.place(tipo, Vector3(pos.x, terrain.ground_height(pos.x, pos.z), pos.z), yaw)
@@ -182,6 +201,7 @@ func _process(_delta: float) -> void:
 		_footprint.visible = false
 		_zone.hide_ring()
 		return
+	_face_sea(ghost_pos)
 	why_not = check(ghost_pos)
 	valid = why_not == ""
 	_ghost.visible = true
@@ -199,10 +219,11 @@ func _process(_delta: float) -> void:
 		var c := ghost_pos.snapped(Vector3.ONE * 0.5)
 		var marks: Array = []
 		if harvest:
-			for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day): marks.append([harvest.nodes[id].pos, harvest.nodes[id].tipo])
+			for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day): marks.append([harvest.mark_pos(id), harvest.nodes[id].tipo])
 		_zone.show_at(c, float(info.zona), terrain, valid, marks)
 	else: _zone.hide_ring()
-	_hint.text = "%s (pide %s) · R gira · clic pone la obra · clic derecho sale%s" % [String(Sites.BUILDINGS[tipo].nombre).capitalize(), _needs_text(), "" if valid else " · NO: " + why_not]
+	var turn := "se gira sola hacia el mar" if Sites.BUILDINGS[tipo].get("mar", false) else "R gira"   # la salina (11d): la compuerta, siempre al agua
+	_hint.text = "%s (pide %s) · %s · clic pone la obra · clic derecho sale%s" % [String(Sites.BUILDINGS[tipo].nombre).capitalize(), _needs_text(), turn, "" if valid else " · NO: " + why_not]
 
 func _build() -> void:
 	# Los botones los pone la barra de herramientas (Toolbar: el mazo y su menú); acá, la ayuda

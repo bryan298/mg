@@ -99,6 +99,7 @@ func _process(_d: float) -> bool:
 			s.llego = {"madera": 6}
 			s.trabajo = 90.0
 			s.estado = "lista"
+			s["lena"] = 8.0   # con el fuego prendido (11a): sin leña abriga como paredes solas
 			m.sites.changed.emit(hut)
 			var n := 0
 			for p in m.people.all():   # los primeros cuatro se mudan; todos arrancan con poco calor

@@ -158,7 +158,7 @@ func test_las_bayas_se_juntan_y_se_comen() -> void:
 	s.interrupt(p)
 	for f in 1200: s.step(1.0 / 30.0)
 	assert_gt(p.meals.count("bayas"), 0, "y se comen")
-	assert_eq(s.stocks.total() + s.stocks.eaten_total() + (1 if PeopleBalance.FOODS.has(p.carry) else 0), s.stocks.produced_food(), "nada se pierde")
+	assert_eq(s.stocks.total() + s.stocks.eaten_total() + s.stocks.spoiled_total() + (s.sites.stored_food() if s.sites else 0) + (1 if PeopleBalance.FOODS.has(p.carry) else 0), s.stocks.produced_food(), "nada se pierde")
 
 func test_interrumpido_con_la_carga_vuelve_a_la_pila() -> void:
 	var h := _harvest()

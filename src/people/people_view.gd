@@ -21,14 +21,21 @@ const ANIM_IDLE := "Idle_3"
 const ANIM_TAKE := "Take_2"        ## agarrar de la pila, subir el balde (paso 8.1)
 const ANIM_EAT := "comer"          ## comer, tomar
 const ANIM_CHOP := "talar"         ## talar y picar (9.1)
-const ANIMS := [ANIM_WALK, ANIM_IDLE, ANIM_TAKE, ANIM_EAT, ANIM_CHOP]
+const ANIM_FISH := "pescar"        ## con la caña tendida, esperando que pique (11b)
+const ANIM_REEL := "sacar"         ## el tirón al sacar el pez (11b)
+const ANIM_RAKE := "rastrillar"    ## tirar la sal con el rastrillo en los estanques (11d)
+const RAKE_LEN: float = 1.55       ## el rastrillo: del puño a la cabeza (baja hasta el fondo del estanque: _show_rake)
+const REEL_S: float = 0.6          ## al final de pescar, el tirón
+const ROD_LEN: float = 2.1         ## la caña, desde el puño
+const ROD_TILT: float = 0.62       ## cuánto sube la caña hacia adelante (rad)
+const ANIMS := [ANIM_WALK, ANIM_IDLE, ANIM_TAKE, ANIM_EAT, ANIM_CHOP, ANIM_FISH, ANIM_REEL, ANIM_RAKE]
 const LOOPED := [ANIM_WALK, ANIM_IDLE, ANIM_EAT, ANIM_CHOP]   ## agarrar se hace una vez
 const NEAR_MAX: int = 24           ## cuántos con esqueleto, como mucho
 ## Lo que llevan (9.1), de cerca: el tronco o la piedra al hombro, la canasta o la ración en la
 ## mano. Colgado del hueso, así sigue al cuerpo; el ajuste se calcula sobre la pose de caminar.
 const SHOULDER_BONE := "mixamorigRightShoulder"
 const HAND_BONE := "mixamorigRightHand"
-const CARRY_COLORS := {"madera": Color("6b4a2e"), "piedra": Color("c7bda9"), "bayas": Color("94603a"),
+const CARRY_COLORS := {"madera": Color("6b4a2e"), "leña": Color("c9a46b"), "piedra": Color("c7bda9"), "bayas": Color("94603a"),
 	"galleta": Color("dcb878"), "pescado": Color("a9aeab"), "queso": Color("eec35c"), "manzanas": Color("b8312a")}
 const NEAR_IN: float = 38.0        ## a menos de esto de la cámara, pasa a la capa de cerca
 const NEAR_OUT: float = 46.0       ## y vuelve a la de lejos recién pasado esto (que no parpadee)
@@ -69,6 +76,7 @@ class Pose extends RefCounted:
 var _take_end: float = 4.7         ## dónde termina "agarrar" (el largo de la animación)
 var _chop_len: float = 1.0         ## lo que dura un golpe ("talar")
 var _near := {}                    ## id → cuerpo {node, anim, mesh, key, code}
+var _game_t := 0.0                 ## el tiempo del juego (s): la boya, la onda y tiritar se quedan quietos en pausa (el revisor, 10b)
 var _pool := {}                    ## clave de modelo → cuerpos libres
 var _scenes := {}
 var _travel := {}                  ## clave de modelo → m/s (en unidades del modelo) a los que camina sin patinar
@@ -100,12 +108,19 @@ static func harvest_type(st: Dictionary) -> String:
 static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 	if walking: return ANIM_WALK
 	match st.get("k", ""):
-		"tomar": return ANIM_TAKE
+		"tomar", "despensa": return ANIM_TAKE
 		"comer": return ANIM_EAT
-		"beber": return ANIM_TAKE if step_t < PeopleBalance.PULL_S else ANIM_EAT
-		"trabajar": return ANIM_TAKE if st.get("anim") == ANIM_TAKE else ANIM_CHOP
-		"dejar", "entregar": return ANIM_TAKE
-		"construir": return ANIM_CHOP
+		"beber":
+			if st.has("casa"): return ANIM_EAT   # en casa (10b): solo el trago, no hay balde que subir
+			return ANIM_TAKE if step_t < PeopleBalance.PULL_S else ANIM_EAT
+		"llenar": return ANIM_TAKE   # sube el balde del pozo o lo hunde en el lago (10b)
+		"trabajar":
+			if st.get("anim") == ANIM_FISH:   # pescar: esperando con la caña y, al final, el tirón
+				return ANIM_REEL if step_t > SaveGame.num(st, "s") - REEL_S else ANIM_FISH
+			return ANIM_TAKE if st.get("anim") == ANIM_TAKE else ANIM_CHOP
+		"dejar", "entregar", "guardar": return ANIM_TAKE
+		"construir", "partir": return ANIM_CHOP
+		"rastrillar": return ANIM_RAKE
 	return ANIM_IDLE
 
 ## Qué modelo le toca: sexo y etapa ("f_nino").
@@ -117,6 +132,7 @@ static func look_code(look: Array) -> int:
 	return int(look[0]) * 64 + int(look[1]) * 8 + int(look[2])
 
 func _process(delta: float) -> void:
+	_game_t += delta
 	var t0 := Time.get_ticks_usec()
 	var cam := get_viewport().get_camera_3d()
 	var cam_pos := cam.global_position if cam else Vector3.INF
@@ -149,7 +165,7 @@ func _process(delta: float) -> void:
 			st.t = 0.0
 		# Agarrar se hace una vez, sin volver a empezar, y entera en lo que dura el paso (de la
 		# pila es más rápido que subir el balde): se agacha Y se levanta
-		st.play = _take_end / maxf(SaveGame.num(cur, "s", _take_end), 0.5) if want == ANIM_TAKE and cur.get("k") in ["tomar", "dejar", "trabajar"] else 1.0
+		st.play = _take_end / maxf(SaveGame.num(cur, "s", _take_end), 0.5) if want == ANIM_TAKE and cur.get("k") in ["tomar", "dejar", "trabajar", "guardar", "entregar", "despensa", "llenar"] else 1.0
 		if want == ANIM_TAKE: st.t = minf(st.t + delta * st.play, _take_end)
 		else: st.t += delta * (st.rate * p.speed if walking else 1.0)
 		if walking and p.heading != Vector3.ZERO:
@@ -246,6 +262,8 @@ func _release(id: int) -> void:
 	var ap: AnimationPlayer = body.anim
 	if st != null and ap.current_animation == st.anim: st.t = ap.current_animation_position
 	(body.node as Node3D).visible = false
+	if body.get("linea") != null: (body.linea as Node3D).visible = false   # la línea de pescar se va con él
+	if body.get("rastrillo") != null: (body.rastrillo as Node3D).visible = false   # y el rastrillo (11d)
 	if not _pool.has(body.key): _pool[body.key] = []
 	_pool[body.key].append(body)
 
@@ -293,10 +311,10 @@ func _show_carry(body: Dictionary, kind: String, n: int, tool: String = "") -> v
 	var sh: MeshInstance3D = body.get("hombro")
 	var hd: MeshInstance3D = body.get("mano")
 	if sh == null or hd == null: return
-	sh.visible = kind in ["madera", "piedra"]
+	sh.visible = kind in ["madera", "piedra", "leña"]
 	hd.visible = kind != "" and not sh.visible
 	if sh.visible: sh.mesh = _carry_mesh(kind)
-	if hd.visible: hd.mesh = _tool_mesh(kind) if kind in ["hacha", "pico", "martillo"] else _carry_mesh("canasta" if n > 1 else kind)
+	if hd.visible: hd.mesh = _tool_mesh(kind) if kind in ["hacha", "pico", "martillo", "caña", "rastrillo"] else _carry_mesh(carried_as(kind, n))   # el pescado, en su canasta; el agua, en el balde
 
 ## El hacha o el pico (9.1): el mango sale del puño hacia adelante y la cabeza va en la punta.
 func _tool_mesh(kind: String) -> Mesh:
@@ -305,8 +323,21 @@ func _tool_mesh(kind: String) -> Mesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var wood := Color("7a5634").srgb_to_linear()
 	var iron := Color("5b5b5e").srgb_to_linear()
-	_box_into(st, Vector3(0.0, 0.0, 0.32), Vector3(0.045, 0.045, 0.78), wood)   # el mango, de 0.78 m
-	if kind == "hacha":
+	if kind == "caña":   # la caña de pescar (11b): un palo largo y fino que sube hacia adelante, más fino en la punta
+		var dir := Vector3(0.0, sin(ROD_TILT), cos(ROD_TILT))
+		for k in 4:
+			_box_along(st, dir * (ROD_LEN * k / 4.0 - 0.25), dir * (ROD_LEN * (k + 1) / 4.0 - 0.25), 0.034 - 0.006 * k, wood)
+		_box_along(st, dir * -0.25, dir * 0.12, 0.05, Color("4a3220").srgb_to_linear())   # el mango, más oscuro
+	elif kind == "rastrillo":   # el rastrillo del salinero (11d): recto a lo largo de +z (lo apunta _show_rake), el peine con dientes
+		var dark := Color("5a3e24").srgb_to_linear()
+		_box_along(st, Vector3(0.0, 0.0, -0.3), Vector3(0.0, 0.0, RAKE_LEN), 0.032, wood)
+		_box_into(st, Vector3(0.0, 0.02, RAKE_LEN), Vector3(0.5, 0.05, 0.06), dark)   # el travesaño
+		for k in 7:
+			_box_along(st, Vector3(-0.21 + k * 0.07, 0.0, RAKE_LEN), Vector3(-0.21 + k * 0.07, -0.12, RAKE_LEN + 0.02), 0.018, dark)
+	else:
+		_box_into(st, Vector3(0.0, 0.0, 0.32), Vector3(0.045, 0.045, 0.78), wood)   # el mango, de 0.78 m
+	if kind in ["caña", "rastrillo"]: pass
+	elif kind == "hacha":
 		_box_into(st, Vector3(0.0, -0.08, 0.66), Vector3(0.035, 0.2, 0.14), iron)   # la hoja, para abajo
 	elif kind == "martillo":
 		_box_into(st, Vector3(0.0, 0.0, 0.7), Vector3(0.09, 0.16, 0.09), wood)       # un mazo de madera
@@ -320,6 +351,125 @@ func _tool_mesh(kind: String) -> Mesh:
 	var m := st.commit()
 	_carry_meshes[kind] = m
 	return m
+
+## Una caja fina de `a` a `b` (un tramo de la caña).
+static func _box_along(st: SurfaceTool, a: Vector3, b: Vector3, w: float, col: Color) -> void:
+	var d := b - a
+	var basis := Basis.looking_at(d.normalized(), Vector3.UP if absf(d.normalized().y) < 0.99 else Vector3.RIGHT)
+	var h := Vector3(w, w, d.length()) * 0.5
+	var c := (a + b) * 0.5
+	var faces := [
+		[Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(1, 1, 1), Vector3(-1, 1, 1)], [Vector3(1, -1, -1), Vector3(-1, -1, -1), Vector3(-1, 1, -1), Vector3(1, 1, -1)],
+		[Vector3(1, -1, 1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(1, 1, 1)], [Vector3(-1, -1, -1), Vector3(-1, -1, 1), Vector3(-1, 1, 1), Vector3(-1, 1, -1)],
+		[Vector3(-1, 1, 1), Vector3(1, 1, 1), Vector3(1, 1, -1), Vector3(-1, 1, -1)], [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, -1, 1), Vector3(-1, -1, 1)]]
+	for f in faces:
+		for k in [0, 1, 2, 0, 2, 3]:
+			st.set_color(col)
+			st.add_vertex(c + basis * ((f[k] as Vector3) * h))
+
+## La caña y la línea de pescar (11b). La caña va en el mundo, en el puño, apuntando hacia el
+## agua que mira y levantada ROD_TILT: puesta en el hueso de la mano quedaba para atrás (la mano
+## gira mucho al levantar los brazos). La línea baja con una curva desde la punta hasta la boya.
+## `st` es el paso de pescar (sin él, se esconde). Una por cuerpo de cerca.
+## El rastrillo del salinero (11d): como la caña, se pone en el mundo y no en la mano (la mano de
+## la animación lo apuntaba al cielo): desde el puño hasta el fondo del estanque de adelante, así
+## sigue a los brazos cuando estiran y tiran la sal.
+func _show_rake(body: Dictionary, st: Dictionary) -> void:
+	var rk: MeshInstance3D = body.get("rastrillo")
+	if st.is_empty():
+		if rk: rk.visible = false
+		return
+	var hd: MeshInstance3D = body.get("mano")
+	if hd == null: return
+	if rk == null:
+		rk = MeshInstance3D.new()
+		rk.name = "Rastrillo"
+		rk.mesh = _tool_mesh("rastrillo")
+		add_child(rk)
+		body["rastrillo"] = rk
+	rk.visible = true
+	var hand: Vector3 = hd.global_transform.origin
+	var to := Vector3(SaveGame.num(st, "mx"), 0.0, SaveGame.num(st, "mz"))
+	var fwd := Vector3(to.x - hand.x, 0.0, to.z - hand.z)
+	fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD
+	var floor_y: float = (terrain.ground_height(hand.x, hand.z) if terrain else hand.y - 1.0) + 0.1   # el fondo de los estanques
+	var tilt := asin(clampf((hand.y - floor_y) / RAKE_LEN, 0.15, 0.95))
+	var dir := (fwd * cos(tilt) + Vector3.DOWN * sin(tilt)).normalized()
+	rk.global_transform = Transform3D(Basis.looking_at(-dir, Vector3.UP), hand)   # su +z, hacia el estanque
+
+func _show_line(body: Dictionary, st: Dictionary) -> void:
+	var line: MeshInstance3D = body.get("linea")
+	if st.is_empty():
+		if line: line.visible = false
+		return
+	var hd: MeshInstance3D = body.get("mano")
+	if hd == null: return
+	if line == null:
+		line = MeshInstance3D.new()
+		line.name = "LineaDePescar"
+		line.mesh = ImmediateMesh.new()
+		line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.vertex_color_use_as_albedo = true
+		line.material_override = m
+		add_child(line)
+		body["linea"] = line
+		var bob := MeshInstance3D.new()   # la boya: roja arriba, blanca abajo
+		var sph := SphereMesh.new()
+		sph.radius = 0.06
+		sph.height = 0.12
+		sph.radial_segments = 8
+		sph.rings = 4
+		var bm := StandardMaterial3D.new()
+		bm.albedo_color = Color("c8352a")
+		bm.roughness = 0.6
+		sph.material = bm
+		bob.mesh = sph
+		bob.name = "Boya"
+		line.add_child(bob)
+		var rod := MeshInstance3D.new()   # la caña
+		rod.name = "Cana"
+		rod.mesh = _tool_mesh("caña")
+		line.add_child(rod)
+		var ring := MeshInstance3D.new()   # el anillo en el agua donde cae la línea (la referencia)
+		ring.name = "Onda"
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.16
+		tm.outer_radius = 0.19
+		tm.rings = 16
+		tm.ring_segments = 3
+		var rm := StandardMaterial3D.new()
+		rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rm.albedo_color = Color(0.9, 0.95, 1.0, 0.55)
+		rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		tm.material = rm
+		ring.mesh = tm
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		line.add_child(ring)
+	line.visible = true
+	var to := Vector3(SaveGame.num(st, "mx"), 0.0, SaveGame.num(st, "mz"))
+	var hand: Vector3 = hd.global_transform.origin
+	to.y = maxf(terrain.water_level_at(to.x, to.z), terrain.ground_height(to.x, to.z)) if terrain else hand.y - 1.5
+	var fwd := Vector3(to.x - hand.x, 0.0, to.z - hand.z)
+	fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD
+	var rod_node := line.get_child(1) as Node3D
+	rod_node.global_transform = Transform3D(Basis.looking_at(-fwd, Vector3.UP), hand)   # su +z mira al agua
+	var tip: Vector3 = rod_node.global_transform * (Vector3(0.0, sin(ROD_TILT), cos(ROD_TILT)) * (ROD_LEN - 0.25))
+	var im := line.mesh as ImmediateMesh
+	im.clear_surfaces()
+	im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
+	for k in 9:   # cae con una curva
+		var f := k / 8.0
+		var q := tip.lerp(to, f)
+		q.y -= sin(f * PI) * 0.35
+		im.surface_set_color(Color(0.12, 0.10, 0.08))
+		im.surface_add_vertex(q)
+	im.surface_end()
+	(line.get_child(0) as Node3D).global_position = to + Vector3(0.0, 0.02 + sin(_game_t * 4.0) * 0.015, 0.0)
+	var ring := line.get_child(2) as Node3D   # se abre despacio y vuelve a empezar
+	var k := fmod(_game_t * 0.7, 1.0)
+	ring.global_transform = Transform3D(Basis.from_scale(Vector3.ONE * (0.6 + k * 1.6)), to + Vector3(0.0, 0.01, 0.0))
 
 static func _box_into(st: SurfaceTool, c: Vector3, size: Vector3, col: Color) -> void:
 	var h := size * 0.5
@@ -335,6 +485,18 @@ static func _box_into(st: SurfaceTool, c: Vector3, size: Vector3, col: Color) ->
 var _carry_meshes := {}
 func _carry_mesh(kind: String) -> Mesh:
 	if _carry_meshes.has(kind): return _carry_meshes[kind]
+	if kind == "leña":   # un atado de leña partida al hombro, atado con soga (11a)
+		var bundle := _firewood_mesh()
+		_carry_meshes[kind] = bundle
+		return bundle
+	if kind == "balde":   # el balde de agua (10b): duelas de madera, dos aros y el agua arriba
+		var bk := _bucket_mesh()
+		_carry_meshes[kind] = bk
+		return bk
+	if kind == "canasta_pescado":   # la canasta de mimbre con pescados (11b, panel 5 de la referencia)
+		var fb := _fish_basket_mesh()
+		_carry_meshes[kind] = fb
+		return fb
 	if kind == "piedra":   # una piedra de verdad (la del suelo, gris), no una caja del color de la piel
 		var stone := _stone_mesh()
 		if stone:
@@ -385,6 +547,118 @@ func _carry_mesh(kind: String) -> Mesh:
 	_carry_meshes[kind] = m
 	return m
 
+## El atado de leña al hombro (panel 3 de docs/referencias/fase11/lena_11a.jpg): seis leños
+## partidos en pirámide, a lo largo del cuerpo como el tronco, con la corteza a los costados, las
+## puntas claras y dos vueltas de soga. Sobre el hombro derecho y AFUERA de la cabeza (que en
+## estos aldeanos es un cubo grande: el punto del hombro queda adentro de ella). El tronco se ve
+## porque es largo y asoma; el atado de antes, chico y centrado ahí, no se veía nunca.
+func _firewood_mesh() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cut := Color("dcbb86").srgb_to_linear()
+	var face := Color("b98a52").srgb_to_linear()
+	var barks := [Color("6b4a2e").srgb_to_linear(), Color("57391f").srgb_to_linear()]
+	var rope := Color("9a8158").srgb_to_linear()
+	var w := 0.085
+	var cx := -0.28            # el derecho es −x (el modelo mira a +z); afuera de la cabeza
+	var cy := -0.04            # apoyado sobre el hombro
+	var rows := [[-1.0, 0.0, 1.0], [-0.5, 0.5], [0.0]]
+	var k := 0
+	for r in rows.size():
+		for x in rows[r]:
+			var c := Vector3(cx + float(x) * w * 1.02, cy + float(r) * w * 0.92, (0.035 if k % 2 else -0.035))
+			_split_into(st, c, Vector3(w, w * 0.9, 0.72), barks[k % 2], face if r == 2 else barks[(k + 1) % 2], cut)
+			k += 1
+	for z in [-0.17, 0.17]:   # la soga: una vuelta alrededor de todo el atado
+		_box_into(st, Vector3(cx, cy + w * 0.92, z), Vector3(w * 3.25, w * 2.95, 0.035), rope)
+	st.generate_normals()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.9
+	st.set_material(mat)
+	return st.commit()
+
+## Un leño partido como caja: las dos puntas (±z) del color del corte, arriba `top` (la cara
+## partida o la corteza) y los costados y abajo de corteza.
+static func _split_into(st: SurfaceTool, c: Vector3, size: Vector3, bark: Color, top: Color, cut: Color) -> void:
+	var h := size * 0.5
+	var faces := [
+		[Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(1, 1, 1), Vector3(-1, 1, 1)], [Vector3(1, -1, -1), Vector3(-1, -1, -1), Vector3(-1, 1, -1), Vector3(1, 1, -1)],
+		[Vector3(1, -1, 1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(1, 1, 1)], [Vector3(-1, -1, -1), Vector3(-1, -1, 1), Vector3(-1, 1, 1), Vector3(-1, 1, -1)],
+		[Vector3(-1, 1, 1), Vector3(1, 1, 1), Vector3(1, 1, -1), Vector3(-1, 1, -1)], [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, -1, 1), Vector3(-1, -1, 1)]]
+	var cols := [cut, cut, bark, bark, top, bark]
+	for i in faces.size():
+		for q in [0, 1, 2, 0, 2, 3]:
+			st.set_color(cols[i])
+			st.add_vertex(c + (faces[i][q] as Vector3) * h)
+
+## La canasta de mimbre con pescados, en la mano a la cadera (11b): tablitas de mimbre en ronda,
+## el fondo y el borde, y tres pescados plateados de lomo oscuro asomando con las colas afuera.
+## Cómo se lleva en la mano (puro): el pescado en su canasta, el agua en el balde, varias cosas en
+## una canasta, una sola como es.
+static func carried_as(kind: String, n: int) -> String:
+	if kind == "pescado_fresco": return "canasta_pescado"
+	if kind == "agua": return "balde"
+	return "canasta" if n > 1 else kind
+
+func _bucket_mesh() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wood := Color("8a6038").srgb_to_linear()
+	var wood_d := Color("6a4626").srgb_to_linear()
+	var iron := Color("3c3a38").srgb_to_linear()
+	var water := Color("3f7f8c").srgb_to_linear()
+	var c := Vector3(0.0, -0.2, 0.05)
+	for k in 10:   # las duelas, un poco más anchas arriba
+		var a := k * TAU / 10.0
+		var p0 := c + Vector3(cos(a) * 0.105, -0.11, sin(a) * 0.105)
+		var p1 := c + Vector3(cos(a) * 0.125, 0.1, sin(a) * 0.125)
+		_box_along(st, p0, p1, 0.045, wood if k % 2 else wood_d)
+	_box_into(st, c + Vector3(0, -0.11, 0), Vector3(0.2, 0.02, 0.2), wood_d)   # el fondo
+	for y in [-0.06, 0.06]:   # los dos aros de hierro
+		for k in 10:
+			var a0 := k * TAU / 10.0
+			var a1 := (k + 1) * TAU / 10.0
+			var r: float = 0.118 + y * 0.09
+			_box_along(st, c + Vector3(cos(a0) * r, y, sin(a0) * r), c + Vector3(cos(a1) * r, y, sin(a1) * r), 0.014, iron)
+	_box_into(st, c + Vector3(0, 0.08, 0), Vector3(0.21, 0.015, 0.21), water)   # el agua
+	_box_along(st, c + Vector3(-0.12, 0.1, 0), c + Vector3(0.0, 0.2, 0), 0.016, wood_d)   # el asa, hasta la mano
+	_box_along(st, c + Vector3(0.0, 0.2, 0), c + Vector3(0.12, 0.1, 0), 0.016, wood_d)
+	st.generate_normals()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.8
+	st.set_material(mat)
+	return st.commit()
+
+func _fish_basket_mesh() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wicker := Color("a8824e").srgb_to_linear()
+	var wicker_d := Color("7a5a32").srgb_to_linear()
+	var silver := Color("b8c0c6").srgb_to_linear()
+	var back := Color("4a5c6a").srgb_to_linear()
+	var c := Vector3(0.0, -0.12, 0.06)
+	for k in 10:   # las paredes
+		var a := k * TAU / 10.0
+		var r := 0.14
+		var p := c + Vector3(cos(a) * r, 0.0, sin(a) * r)
+		_box_along(st, p + Vector3(0, -0.08, 0), p + Vector3(cos(a) * 0.025, 0.09, sin(a) * 0.025), 0.06, wicker if k % 2 else wicker_d)
+	_box_into(st, c + Vector3(0, -0.085, 0), Vector3(0.24, 0.02, 0.24), wicker_d)   # el fondo
+	for k in 3:   # los pescados
+		var a := k * 2.1 + 0.4
+		var p := c + Vector3(cos(a) * 0.04, 0.09, sin(a) * 0.04)
+		var d := Vector3(cos(a + 1.2), 0.35, sin(a + 1.2)).normalized()
+		_box_along(st, p - d * 0.12, p + d * 0.12, 0.05, silver)
+		_box_along(st, p - d * 0.1 + Vector3(0, 0.02, 0), p + d * 0.1 + Vector3(0, 0.02, 0), 0.03, back)
+		_box_into(st, p + d * 0.15, Vector3(0.05, 0.05, 0.02), back)   # la cola
+	st.generate_normals()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.85
+	st.set_material(mat)
+	return st.commit()
+
 ## La piedra que se lleva al hombro: la piedrita del suelo (piedra_chica_a) agrandada, con su
 ## material de roca. Se mira contra la cabeza: tiene que leerse gris, no piel.
 func _stone_mesh() -> Mesh:
@@ -418,16 +692,24 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 	var st: Pose = _state[p.id]
 	var xf := _transform(p, st)
 	if not p.walking and Needs.value(p, Needs.WARMTH) < PeopleBalance.COLD:   # tirita (paso 8.2)
-		var k := float(Time.get_ticks_msec()) * 0.001 * 47.0 + float(p.id)
+		var k := _game_t * 47.0 + float(p.id)
 		xf.origin += xf.basis.x.normalized() * sin(k) * SHIVER_M
 	(body.node as Node3D).transform = xf
 	var cur := p.current_step() if not p.walking else {}
 	var tool := ""
 	if cur.get("k") == "trabajar" and cur.get("anim") == ANIM_CHOP:
 		tool = "pico" if harvest_type(cur) == "roca" else "hacha"
+	elif cur.get("k") == "trabajar" and cur.get("anim") == ANIM_FISH:
+		tool = "caña"
 	elif cur.get("k") == "construir":
 		tool = "martillo"
-	_show_carry(body, p.carry, p.carry_n, tool)
+	elif cur.get("k") == "partir":
+		tool = "hacha"
+	elif cur.get("k") == "rastrillar":
+		tool = "rastrillo"
+	_show_carry(body, p.carry, p.carry_n, "" if tool in ["caña", "rastrillo"] else tool)   # la caña y el rastrillo no van en la mano: se apuntan en el mundo
+	_show_line(body, cur if tool == "caña" else {})
+	_show_rake(body, cur if tool == "rastrillo" else {})
 	var ap: AnimationPlayer = body.anim
 	if ap.current_animation != st.anim:
 		ap.play(st.anim, 0.2)

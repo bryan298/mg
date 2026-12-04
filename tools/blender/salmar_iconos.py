@@ -277,6 +277,46 @@ def weather_icon(w):
             bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.delete(type="VERT"); bpy.ops.object.mode_set(mode="OBJECT")
             box((1.3, 0.08, 0.14), (-0.3 - k * 0.2 + 1.0, 0, z + r - 0.02), white)
 
+FLAME = [(0.0, 0.0), (0.42, 0.06), (0.62, 0.3), (0.6, 0.58), (0.74, 0.9), (0.46, 0.78), (0.36, 1.12),
+         (0.16, 0.96), (0.02, 1.5), (-0.16, 1.02), (-0.36, 1.22), (-0.42, 0.86), (-0.66, 0.7), (-0.62, 0.34), (-0.42, 0.06)]
+
+def flame_layer(k, lift, depth, m, x=0.0, z=0.0, thick=0.16):
+    """Una capa de la llama: la silueta FLAME (tres lenguas, la del medio más alta) escalada a
+    `k`, con espesor, en el plano XZ y adelantada `depth` hacia −Y (hacia la cámara)."""
+    pts = [(x + px * k, z + lift + py * k) for px, py in FLAME]
+    n = len(pts)
+    verts = [(px, -depth - thick / 2, pz) for px, pz in pts] + [(px, -depth + thick / 2, pz) for px, pz in pts]
+    faces = [list(range(n))[::-1], [n + i for i in range(n)]]
+    for i in range(n):
+        j = (i + 1) % n
+        faces.append([i, j, n + j, n + i])
+    me = bpy.data.meshes.new("Llama"); me.from_pydata(verts, [], faces); me.update()
+    me.materials.append(m)
+    o = bpy.data.objects.new("Llama", me); bpy.context.scene.collection.objects.link(o)
+    return o
+
+def flame(x, y, z, k=1.0):
+    """La llama del fuego (paso 11a, panel 6 de docs/referencias/fase11/lena_11a.jpg): un emblema
+    de tres capas, roja afuera, naranja y amarilla adentro y adelante, con poca emisión para que
+    el color no se lave (el cono emisivo de antes salía amarillo pálido; las esferas superpuestas
+    dejaban un enrejado de trazos)."""
+    out = []
+    for col, sc, lift, depth in (((0.86, 0.20, 0.05), 1.0, 0.0, 0.0), ((1.0, 0.50, 0.08), 0.68, 0.06, 0.12), ((1.0, 0.86, 0.32), 0.38, 0.1, 0.24)):
+        out.append(flame_layer(k * sc, lift * k, depth, emissive("Llama_%d" % int(sc * 100), col, 0.6), x, z))
+    return out
+
+def facing_camera(objs, extra_z=0.0):
+    """Gira un grupo armado en el plano XZ para que mire a la cámara de los íconos."""
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs: o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)   # el giro de cada pieza, adentro (si no, el de la primera se pisaba)
+    bpy.ops.object.join()
+    j = bpy.context.active_object
+    bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
+    j.rotation_euler = (math.radians(-22), 0, math.radians(-38) + extra_z)
+    return j
+
 def build_resource(t):
     """Objetos de los recursos (íconos chicos, sin medallón)."""
     import random; random.seed(7)
@@ -316,6 +356,60 @@ def build_resource(t):
             bpy.context.active_object.data.materials.append(berry)
         for k in range(3):
             box((0.35, 0.12, 0.05), (-0.4 + k * 0.4, 0.3 - k * 0.25, 1.12), leaf, rot=(0.3, 0, k * 1.3))
+    elif t == "firewood":  # el atado de leña (paso 11a, panel 6 de la referencia): las mismas cuñas partidas del juego, en pirámide, con dos sogas
+        import random as _random
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import salmar_lena
+        cols = {"Corteza": (0.30, 0.17, 0.08), "Corteza_Osc": (0.22, 0.12, 0.06), "Lena_Cara": (0.66, 0.44, 0.22), "Lena_Corte": (0.88, 0.68, 0.42)}
+        made = {}
+        def M(n):
+            if n not in made: made[n] = mat(n, cols[n])
+            return made[n]
+        rnd = _random.Random(5)
+        rope = mat("Cuerda", (0.46, 0.34, 0.17))
+        for (y, z) in [(-0.56, 0.33), (0.0, 0.33), (0.56, 0.33), (-0.28, 0.85), (0.28, 0.85), (0.0, 1.37)]:
+            ang = rnd.uniform(1.4, 1.7)
+            salmar_lena.wedge(M, (0.0, y, z), math.pi / 2, 1.5, 0.38, math.pi / 2 - ang / 2 + rnd.uniform(-0.4, 0.4), rnd, ang=ang)
+        for xx in (-0.38, 0.38):
+            torus(0.8, 0.07, (xx, 0, 0.8), rope, rot=(0, math.radians(90), 0))
+    elif t == "fire":      # el fuego del hogar (paso 11a): dos leños cruzados y la llama encima
+        bark = mat("Corteza", (0.30, 0.17, 0.08)); ring = mat("Anillos", (0.80, 0.58, 0.32))
+        log(0.2, 1.7, (0, 0, 0.2), (math.radians(90), 0, math.radians(-40)), bark, ring)
+        log(0.2, 1.7, (0, 0, 0.34), (math.radians(90), 0, math.radians(40)), bark, ring)
+        facing_camera(flame(0, 0, 0.3, 1.15))
+    elif t == "rod":       # la caña de pescar (paso 11b, la referencia): curvada, con el carrete, la línea y el anzuelo
+        wood = mat("Cana", (0.45, 0.28, 0.13)); grip = mat("Puno", (0.24, 0.14, 0.07)); metal = mat("Metal", (0.55, 0.56, 0.58), rough=0.35)
+        line_m = mat("Linea", (0.92, 0.88, 0.78))
+        pts = [(-1.0, 0, 0.05), (-0.4, 0, 0.55), (0.25, 0, 1.0), (0.85, 0, 1.25), (1.35, 0, 1.3)]   # curvada hacia la punta
+        parts = []
+        for k in range(len(pts) - 1):
+            a, b = Vector(pts[k]), Vector(pts[k + 1])
+            d = b - a
+            bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.07 - 0.012 * k, depth=d.length, location=(a + b) / 2)
+            o = bpy.context.active_object; o.rotation_euler = d.to_track_quat("Z", "Y").to_euler(); o.data.materials.append(wood if k else grip); parts.append(o)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.17, depth=0.1, location=(-0.55, -0.12, 0.32), rotation=(math.pi / 2, 0, 0))
+        o = bpy.context.active_object; o.data.materials.append(metal); parts.append(o)   # el carrete
+        bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.012, depth=1.25, location=(1.36, 0, 0.68))
+        o = bpy.context.active_object; o.data.materials.append(line_m); parts.append(o)   # la línea que cae
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.09, minor_radius=0.018, location=(1.42, 0, 0.02), rotation=(math.pi / 2, 0, 0))
+        o = bpy.context.active_object; o.data.materials.append(metal); parts.append(o)   # el anzuelo
+        facing_camera(parts)
+    elif t == "cold":      # la casa sin leña (paso 11a): un copo grueso, celeste, con sus ramitas
+        ice = mat("Hielo", (0.60, 0.80, 0.96), rough=0.35); core = mat("Hielo_Claro", (0.86, 0.94, 1.0), rough=0.3)
+        parts = []
+        for k in range(6):
+            a = k * math.pi / 3
+            ca, sa = math.cos(a), math.sin(a)
+            parts.append(box((0.24, 0.16, 1.9), (ca * 0.95, 0, sa * 0.95), ice, rot=(0, math.pi / 2 - a, 0)))
+            for d, ln in ((0.85, 0.6), (1.35, 0.42)):   # las ramitas, en V hacia afuera
+                for sg in (-1, 1):
+                    b = a + sg * math.radians(48)
+                    cx, cz = ca * d + math.cos(b) * ln / 2, sa * d + math.sin(b) * ln / 2
+                    parts.append(box((0.17, 0.15, ln), (cx, 0, cz), ice, rot=(0, math.pi / 2 - b, 0)))
+            parts.append(box((0.2, 0.17, 0.2), (ca * 1.9, 0, sa * 1.9), core, rot=(0, math.pi / 4 - a, 0)))   # la punta, un rombo
+        bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.42, depth=0.2, location=(0, 0, 0), rotation=(math.pi / 2, 0, 0))
+        o = bpy.context.active_object; o.data.materials.append(core); parts.append(o)
+        facing_camera(parts)
     elif t == "sack":      # la bolsa del peón (paso 9.3): arpillera llena, la boca fruncida y atada
         cloth = mat("Arpillera", (0.55, 0.40, 0.22)); rope = mat("Cuerda", (0.30, 0.20, 0.09))
         bpy.ops.mesh.primitive_uv_sphere_add(radius=0.85, location=(0, 0, 0.78), segments=14, ring_count=9)
@@ -385,11 +479,52 @@ def build_resource(t):
             c.rotation_euler = (0, math.radians(-75 + i * 12), math.radians(i * 25))
             for k in range(3): cone(0.08, 0.6, (x + 0.75 * (1 if i else 1), (k - 1) * 0.1, 0.45 + i * 0.05), mat("Hojas", (0.22, 0.48, 0.12)), verts=6).rotation_euler = (0, math.radians(70), math.radians((k - 1) * 25))
         bpy.ops.mesh.primitive_uv_sphere_add(radius=0.55, location=(0, 0.6, 0.5)); bpy.context.active_object.data.materials.append(mat("Repollo", (0.45, 0.62, 0.25)))
-    elif t == "fish":
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.6, location=(0, 0, 0.5), segments=16, ring_count=10)
-        o = bpy.context.active_object; o.scale = (1.8, 0.45, 0.65); o.data.materials.append(mat("Pescado", (0.50, 0.58, 0.64), rough=0.35))
-        c = cone(0.45, 0.6, (-1.25, 0, 0.5), mat("Cola", (0.42, 0.50, 0.56)), verts=4); c.rotation_euler = (0, math.radians(90), 0); c.scale = (1, 0.25, 1)
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.08, location=(0.8, -0.24, 0.62)); bpy.context.active_object.data.materials.append(dark)
+    elif t == "fish":      # el pescado fresco (paso 11b): panza plateada, lomo azul grisáceo, aletas y cola en V, el ojo
+        belly = mat("Panza", (0.72, 0.76, 0.78), rough=0.35); back = mat("Lomo", (0.20, 0.30, 0.38), rough=0.4)
+        fin = mat("Aleta", (0.30, 0.40, 0.46), rough=0.5)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.6, location=(0, 0, 0.5), segments=12, ring_count=7)
+        o = bpy.context.active_object; o.scale = (1.7, 0.44, 0.62); o.data.materials.append(belly)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.6, location=(0.05, 0, 0.64), segments=12, ring_count=7)
+        o = bpy.context.active_object; o.scale = (1.55, 0.46, 0.42); o.data.materials.append(back)
+        def tri(pts, m):
+            me = bpy.data.meshes.new("tri"); me.from_pydata(pts, [], [(0, 1, 2), (2, 1, 0)]); me.update()
+            ob = bpy.data.objects.new("tri", me); bpy.context.scene.collection.objects.link(ob); ob.data.materials.append(m)
+        tri([(-0.3, 0, 0.98), (0.45, 0, 0.98), (-0.05, 0, 1.38)], fin)            # la aleta de arriba
+        tri([(-0.95, 0, 0.5), (-1.55, 0, 1.05), (-1.4, 0, 0.5)], fin)              # la cola, en V
+        tri([(-0.95, 0, 0.5), (-1.4, 0, 0.5), (-1.55, 0, -0.02)], fin)
+        tri([(0.2, -0.1, 0.18), (0.55, -0.1, 0.2), (0.35, -0.12, -0.05)], fin)    # la aleta de abajo
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.1, location=(0.78, -0.25, 0.62), segments=8, ring_count=5)
+        bpy.context.active_object.data.materials.append(dark)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.035, location=(0.8, -0.33, 0.66), segments=6, ring_count=4)
+        bpy.context.active_object.data.materials.append(mat("Brillo", (0.95, 0.95, 0.95)))
+    elif t == "rot":       # lo que se pudre (paso 11c, panel 6 de la referencia): el pescado oliva, sin brillo, con dos moscas encima
+        belly = mat("Panza", (0.42, 0.44, 0.20), rough=0.9); back = mat("Lomo", (0.24, 0.26, 0.10), rough=0.9)
+        fin = mat("Aleta", (0.30, 0.30, 0.14), rough=0.9); spot = mat("Mancha", (0.18, 0.15, 0.07), rough=0.95)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.6, location=(0, 0, 0.42), segments=12, ring_count=7)
+        o = bpy.context.active_object; o.scale = (1.7, 0.44, 0.58); o.data.materials.append(belly)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.6, location=(0.05, 0, 0.55), segments=12, ring_count=7)
+        o = bpy.context.active_object; o.scale = (1.55, 0.46, 0.4); o.data.materials.append(back)
+        def tri(pts, m):
+            me = bpy.data.meshes.new("tri"); me.from_pydata(pts, [], [(0, 1, 2), (2, 1, 0)]); me.update()
+            ob = bpy.data.objects.new("tri", me); bpy.context.scene.collection.objects.link(ob); ob.data.materials.append(m)
+        tri([(-0.3, 0, 0.88), (0.45, 0, 0.88), (-0.05, 0, 1.2)], fin)             # la aleta, caída
+        tri([(-0.95, 0, 0.42), (-1.5, 0, 0.9), (-1.38, 0, 0.42)], fin)              # la cola
+        tri([(-0.95, 0, 0.42), (-1.38, 0, 0.42), (-1.5, 0, -0.02)], fin)
+        for (x, z, r) in ((-0.35, 0.62, 0.16), (0.3, 0.5, 0.13), (0.62, 0.6, 0.1)):   # las manchas oscuras
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=(x, -0.2, z), segments=8, ring_count=5)
+            o = bpy.context.active_object; o.scale = (1.0, 0.5, 0.8); o.data.materials.append(spot)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.1, location=(0.78, -0.25, 0.55), segments=8, ring_count=5)
+        bpy.context.active_object.data.materials.append(mat("Ojo", (0.30, 0.30, 0.22)))   # el ojo, opaco
+        black = mat("Mosca", (0.05, 0.05, 0.06), rough=0.4); wing = mat("Ala", (0.80, 0.84, 0.90), rough=0.15)
+        for (x, z, k) in ((-0.6, 1.55, 1.0), (0.5, 1.95, 0.85)):   # dos moscas: cuerpo, cabeza y las dos alas abiertas, planas
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=0.14 * k, location=(x, 0, z), segments=8, ring_count=5)
+            o = bpy.context.active_object; o.scale = (1.5, 1.0, 0.9); o.data.materials.append(black)
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=0.09 * k, location=(x + 0.22 * k, 0, z + 0.02), segments=6, ring_count=4)
+            bpy.context.active_object.data.materials.append(black)
+            for sgn in (-1, 1):
+                bpy.ops.mesh.primitive_uv_sphere_add(radius=0.2 * k, location=(x - 0.08 * k, sgn * 0.2 * k, z + 0.12 * k), segments=8, ring_count=4)
+                o = bpy.context.active_object; o.scale = (1.25, 0.6, 0.12); o.rotation_euler = (0, 0, math.radians(sgn * -30))
+                o.data.materials.append(wing)
     elif t == "stew":
         bowl(0.9, (0, 0, 0), mat("Ceramica", (0.55, 0.32, 0.18)))
         cyl(0.8, 0.05, (0, 0, 0.42), mat("Guiso", (0.50, 0.28, 0.10)), verts=20)
@@ -424,10 +559,39 @@ def build_resource(t):
             bpy.ops.mesh.primitive_uv_sphere_add(radius=0.12, location=(a * 3 + math.sin(a) * 1.0, 0, 2.05)); o = bpy.context.active_object
             o.scale = (0.7, 0.7, 2.0); o.data.materials.append(mat("Espiga", (0.88, 0.70, 0.30)))
         torus(0.2, 0.05, (0, 0, 0.9), mat("Atadura", (0.45, 0.30, 0.15)))
-    elif t == "salt":
-        bowl(0.85, (0, 0, 0), mat("Madera", (0.40, 0.26, 0.14)))
-        bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=0.75, radius2=0.0, depth=0.6, location=(0, 0, 0.75))
-        bpy.context.active_object.data.materials.append(mat("Sal", (0.95, 0.94, 0.90)))
+    elif t == "salt":      # la sal (paso 11d, panel 6 de la referencia): un montón blanco facetado
+        salt_m = mat("Sal", (0.95, 0.96, 0.94), rough=0.6); shade = mat("Sal_Sombra", (0.80, 0.86, 0.90), rough=0.6)
+        bpy.ops.mesh.primitive_cone_add(vertices=10, radius1=1.15, radius2=0.0, depth=1.25, location=(0, 0, 0.62))
+        o = bpy.context.active_object; o.data.materials.append(salt_m)
+        for v in o.data.vertices:
+            if v.co.z > 0: v.co.x += 0.06
+        for k in range(9):   # granos sueltos al pie
+            a = k * 0.7; rr = 1.2 + 0.1 * (k % 3)
+            box((0.1, 0.1, 0.05), (math.cos(a) * rr, math.sin(a) * rr, 0.03), shade if k % 2 else salt_m, rot=(0, 0, a))
+    elif t == "salt_sack":   # la bolsa de sal abierta (panel 6): arpillera panzona, el borde doblado y la sal asomando
+        jute = mat("Arpillera", (0.70, 0.58, 0.40)); jute_d = mat("Arpillera_Osc", (0.52, 0.40, 0.25))
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.9, location=(0, 0, 0.82), segments=12, ring_count=8)
+        o = bpy.context.active_object; o.scale = (1.0, 0.95, 0.95); o.data.materials.append(jute)
+        for v in o.data.vertices:   # chata abajo (apoyada) y abierta arriba
+            if v.co.z < -0.55: v.co.z = -0.55 + (v.co.z + 0.55) * 0.3
+            if v.co.z > 0.62: v.co.z = 0.62
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.68, minor_radius=0.13, major_segments=12, minor_segments=5, location=(0, 0, 1.42))
+        o = bpy.context.active_object; o.data.materials.append(jute_d)   # el borde de la tela, doblado para afuera
+        for v in o.data.vertices: v.co.z += 0.05 * math.sin(v.co.x * 7.0 + v.co.y * 5.0)
+        bpy.ops.mesh.primitive_cone_add(vertices=10, radius1=0.68, radius2=0.0, depth=0.5, location=(0, 0, 1.62))
+        bpy.context.active_object.data.materials.append(mat("Sal", (0.95, 0.96, 0.94), rough=0.6))
+    elif t == "rake":      # el rastrillo del salinero (panel 6): mango largo en diagonal y el peine de dientes abajo
+        handle = mat("Mango", (0.58, 0.39, 0.20)); head = mat("Cabeza", (0.42, 0.27, 0.13))
+        ang = math.radians(-38)
+        d = Vector((math.sin(ang), 0, math.cos(ang)))        # a lo largo del mango (hacia arriba a la izquierda)
+        across = Vector((math.cos(ang), 0, -math.sin(ang)))   # atravesado al mango
+        c = Vector((0, 0, 1.45))
+        box((0.13, 0.13, 2.9), tuple(c), handle, rot=(0, ang, 0))
+        foot = c - d * 1.45                                    # la punta de abajo del mango
+        box((1.25, 0.16, 0.16), tuple(foot), head, rot=(0, ang, 0))
+        for k in range(7):
+            p = foot + across * ((k - 3) * 0.19) - d * 0.2
+            box((0.07, 0.07, 0.3), tuple(p), head, rot=(0, ang, 0))
     elif t == "sal_de_luz":
         glow = emissive("Luz", (1.0, 0.72, 0.30), 3.5)
         for i, (x, h, tilt) in enumerate([(0, 1.8, 0), (-0.4, 1.2, -18), (0.38, 1.0, 20)]):
@@ -576,14 +740,8 @@ def build_need(t):
         h.data.materials.append(emissive("Brillo", (0.85, 0.94, 1.0), 1.2))
     elif t == "happiness":
         build_stat("morale")
-    elif t == "warmth":
-        bark = mat("Corteza", (0.30, 0.18, 0.09))
-        for k in range(4):
-            a = k * math.tau / 4 + 0.4
-            cyl(0.12, 1.3, (math.cos(a) * 0.15, math.sin(a) * 0.15, 0.25), bark, rot=(math.radians(70), 0, a), verts=8)
-        fire = emissive("Fuego", (1.0, 0.50, 0.10), 4.0); core = emissive("Brasa", (1.0, 0.85, 0.3), 5.0)
-        cone(0.45, 1.2, (0, 0, 0.85), fire, verts=8)
-        cone(0.25, 0.7, (0, -0.1, 0.65), core, verts=8)
+    elif t == "warmth":    # el calor: el mismo fuego del hogar (11a); antes un cono emisivo que salía pálido
+        build_resource("fire")
     elif t == "male":
         figure(0, 0, (0.20, 0.32, 0.55), h=1.3)
         torus(0.25, 0.05, (0, 0, 0.95), mat("Cinto", (0.30, 0.18, 0.08)))
@@ -604,7 +762,7 @@ NEEDS = ["health", "energy", "hunger", "thirst", "happiness", "warmth", "male", 
 STATS = ["population", "houses", "homeless", "morale", "sword", "clock", "season_0", "season_1", "season_2", "season_3"]
 
 WEATHER = ["w_despejado", "w_lluvia", "w_tormenta", "w_nevada", "w_niebla", "w_helada", "w_vendaval", "w_sequia"]
-RESOURCES = ["axe", "hammer", "pine", "basket", "sack", "wood", "stone", "charcoal", "planks", "iron_ore", "gold_ore", "iron_ingot", "gold_ingot",
+RESOURCES = ["axe", "hammer", "pine", "basket", "sack", "firewood", "fire", "cold", "rod", "rot", "salt_sack", "rake", "wood", "stone", "charcoal", "planks", "iron_ore", "gold_ore", "iron_ingot", "gold_ingot",
              "water", "berries", "apple", "raw_meat", "smoked_meat", "food", "bread", "vegetable", "fish",
              "stew", "pine_seed", "oak_seed", "birch_seed", "hide", "leather", "tools", "flour",
              "wheat_grain", "salt", "sal_de_luz", "whale_oil", "herbs", "gold"]

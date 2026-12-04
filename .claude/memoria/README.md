@@ -1,6 +1,24 @@
 # Memoria de Salmar: dónde quedamos
 
-Actualizado el 2 de diciembre de 2026. Empezar por acá en cada sesión nueva (y leer `../../CLAUDE.md` y `../../docs/ARQUITECTURA.md`).
+Actualizado el 3 de diciembre de 2026, al pasar de la Mac a la PC con Windows. Empezar por acá en cada sesión nueva (y leer `../../CLAUDE.md`, `../../docs/ARQUITECTURA.md`, `../../docs/ALDEANOS.md` y el final de `../../SALMAR_DEVLOG.md`, sección "Lo que sigue").
+
+## ESTADO AL 3-DIC (noche): seguir desde acá
+- **Rama `reinicio`.** Hecho y verificado (cada paso con pruebas GUT, sonda con fotos, partida emulada de 8 días, regresión de fotos y el revisor independiente): 8.1, 9.1–9.3, 8.2 (frío, barra de arriba, avisos, ajustes gráficos, la plaza), 11a la leña, 11b la pesca, 11c la comida que se pudre, 11d las salinas, 10a la despensa de la casa y 10b el agua de la casa (más: la interfaz se refresca con tiempo real en pausa, `RealTime`). 301 pruebas.
+- **Sigue (devlog, "Lo que sigue"):** el 10c, mudarse cerca del trabajo (el que trabaja lejos vive en la casa más cerca de su puesto: la salina queda a ~250 m del campamento en todas las semillas probadas y sin esto no rinde). Después el 11e (el saladero: pescado fresco + sal = pescado salado; su referencia ya llegó, panel 5 de la de la sal, descrita en `docs/referencias/fase11/sal_11d_descripcion.md`), la siembra y la cosecha; el arte del 8.2 cuando llegue su imagen (`docs/referencias/prompt_8.2_clima.md`).
+- **Las sondas** (`tools/sondas/*.gd`, se corren con `Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/<sonda>.gd -- semilla=1234`): sonda_despensa, sonda_sal, sonda_pudre, sonda_pesca, sonda_guardado, sonda_lena, sonda_noche_choza, sonda_carga, sonda_frio, sonda_campamento, sonda_gente, sonda_puestos, sonda_choza, sonda_cosecha, sonda_obra, sonda_plaza, sonda_carta; `partida_emulada.gd -- semilla=1234 dias=8 velocidad=30`; `regresion.sh`; `sonda_rendimiento.gd`. Una clase nueva (`class_name`) necesita `Godot --path . --headless --import` antes de correr las pruebas.
+- **En la Mac** los programas estaban en `~/Documents/React/herramientas_salmar/Godot.app` (Godot 4.7.2) y `/Applications/Blender.app`. En Windows, usar el Godot 4.7.2 y el Blender de la PC (los scripts de `tools/blender/` se corren con `blender -b --python <script> -- <carpeta_salida> ...`; `regresion.sh` es de bash).
+
+## LAS REGLAS DE TRABAJO (las fijó el usuario)
+- **Sin commits ni push** salvo que el usuario lo pida explícitamente (2026-12-01: "deja de hacer commit"). El repo sube a `github.com/bryan298/mg`.
+- **El jugador manda** (como Manor Lords y Farthest Frontier): obras, marcas, cupos +/−, prioridades. La gente sola solo cuida lo suyo (comer, tomar, dormir, abrigarse); nunca pasea.
+- **Antes de hacer el arte de un paso, darle al usuario un prompt** (en inglés, en un bloque) para generar UNA imagen de referencias en el estilo del juego; él la genera y la manda; el arte se hace con ella (`docs/referencias/prompt_*.md`, las imágenes en `docs/referencias/fase*/`). Nada de arte provisorio.
+- **Revisor independiente al cerrar cada paso:** un agente que lee el código del paso (sin mis conclusiones) y reporta solo bugs verificados con archivo:línea y el escenario; cada hallazgo se verifica y se arregla con su prueba.
+- **Verificar lo que se dibuja**, no solo los datos (fotos de las sondas, cuadro por cuadro si es movimiento).
+- **Las sondas no pisan las partidas del jugador:** con `-s` el guardado va a `user://salmar/sondas/` (SaveStore lo decide solo); usar solo el slot de prueba.
+- **Sondas sin sonido** (`--audio-driver Dummy`); el juego está silenciado (`MUTE_ALL`) hasta que lo pida.
+- **La PC con Windows (RTX 3060 Ti) se apagó jugando el 3-dic:** el juego arranca con tope de 60 FPS y calidad alta, "Ajustes" en la barra de arriba la baja. Si vuelve a pasar con tope de 60, es el equipo (fuente, temperaturas).
+- **Sin ríos ni cascadas** (los hizo borrar); estilo de las referencias de `docs/referencias/` (suelo facetado, luz dorada, aldeanos de bloques).
+- **Una cosa por vez, terminada y verificada**, anotada en el devlog; el usuario habla en español.
 
 ## REINICIO DESDE CERO (2-dic): PRIORIDAD 1
 - **El pedido del usuario:** "reiniciar la programación desde cero, con calidad de producción, inspirado en Manor Lords y Farthest Frontier":

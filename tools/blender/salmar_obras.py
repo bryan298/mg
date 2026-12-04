@@ -15,6 +15,10 @@
 #  - lenador:        la cabaña del leñador (paso 9.3): troncos, techo de paja en hileras, un alero
 #                    de paja abierto al costado con leña partida, el tocón de partir con el hacha
 #                    clavada y un caballete; la pila de troncos la pone el juego a la derecha
+#  - lenera:         la leñera (paso 11a, docs/referencias/fase11/lena_11a.jpg): un alero de paja
+#                    en hileras con dos huecos llenos de leña partida, el tajo con un leño a medio
+#                    partir adelante a la izquierda (Sites "tajo") y un caballete con un tronco; la
+#                    pila de leña la pone el juego a la derecha
 #  - recolectora:    la choza de la recolectora (paso 9.3): redonda, de varas tejidas, techo
 #                    cónico de paja, canastas con bayas, hongos y hierbas y un secadero; la
 #                    pila de bayas la pone el juego a la derecha
@@ -22,6 +26,8 @@
 # ═══════════════════════════════════════════════════════════════════════════
 import bpy, math, random, os, sys
 from mathutils import Vector
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import salmar_lena   # la leña partida (paso 11a): la comparte con salmar_campamento.py
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = argv[0] if argv else "/tmp"
@@ -35,9 +41,15 @@ PALETTE = {
     "Soga": (0.62, 0.52, 0.36), "Hierro": (0.25, 0.24, 0.24),
     "Mimbre": (0.68, 0.53, 0.32), "Mimbre_Osc": (0.46, 0.34, 0.19), "Baya": (0.72, 0.12, 0.13),
     "Hongo": (0.88, 0.80, 0.64), "Hongo_Sombrero": (0.62, 0.38, 0.22), "Hierba": (0.36, 0.52, 0.20),
-    "Hierba_Seca": (0.56, 0.58, 0.28), "Tablilla": (0.55, 0.40, 0.24),
+    "Hierba_Seca": (0.56, 0.58, 0.28), "Tablilla": (0.55, 0.40, 0.24), "Lena_Corte": (0.86, 0.72, 0.50), "Lena_Cara": (0.76, 0.56, 0.33),
+    "Ventana_Luz": (1.0, 0.62, 0.26),
+    "Pez": (0.66, 0.70, 0.72), "Pez_Lomo": (0.28, 0.37, 0.44), "Red": (0.30, 0.26, 0.20), "Bote": (0.44, 0.30, 0.18),
+    "Ladrillo": (0.62, 0.33, 0.24), "Ladrillo_Osc": (0.50, 0.26, 0.19), "Barro_Fondo": (0.66, 0.56, 0.42),
+    "Salmuera": (0.15, 0.44, 0.45), "Salmuera_Clara": (0.47, 0.74, 0.68), "Sal": (0.95, 0.96, 0.94), "Sal_Sombra": (0.84, 0.88, 0.90),
+    "Arpillera": (0.70, 0.58, 0.40),
 }
 MATS = {}
+GLOW = {"Ventana_Luz": 2.5}
 
 def M(n):
     if n in MATS: return MATS[n]
@@ -45,6 +57,9 @@ def M(n):
     b = m.node_tree.nodes["Principled BSDF"]
     b.inputs["Base Color"].default_value = (*[pow(c, 2.2) for c in PALETTE[n]], 1)
     b.inputs["Roughness"].default_value = 0.9
+    if n in GLOW:   # la luz del fuego en la ventana (11a): la prende y la apaga el juego
+        b.inputs["Emission Color"].default_value = (*[pow(c, 2.2) for c in PALETTE[n]], 1)
+        b.inputs["Emission Strength"].default_value = GLOW[n]
     MATS[n] = m
     return m
 
@@ -130,6 +145,10 @@ def hut():
         box((0.3, 0.06, 1.55), (-0.3 + i * 0.3, -D / 2 + 0.06, 0.78), "Puerta" if i != 1 else "Madera_Osc")
     box((1.2, 0.2, 0.18), (0.0, -D / 2, 1.62), "Madera_Osc")
     box((0.05, 0.6, 0.55), (W / 2 + 0.02, 0.0, 1.15), "Hueco")
+    # El fuego visto por la ventana (11a, panel 4 de la referencia): su propio nodo, "Luz", que el
+    # juego muestra solo cuando la casa tiene leña
+    box((0.03, 0.5, 0.45), (W / 2 + 0.05, 0.0, 1.15), "Ventana_Luz")
+    act().name = "Luz"
     box((0.06, 0.32, 0.6), (W / 2 + 0.16, -0.5, 1.15), "Madera", rot=(0, 0, 0.6))
     # Los hastiales: troncos cada vez más cortos, adelante y atrás (como en la referencia)
     pitch = math.radians(40)
@@ -382,25 +401,369 @@ def forager():
         if in_door(a): continue
         box((0.3, 0.25, 0.12), (math.cos(a) * (R + 0.05), math.sin(a) * (R + 0.05), 0.04), "Piedra_Osc", rot=(0, 0, a))
 
+# ── La leñera (paso 11a) ─────────────────────────────────────────────────
+def firewood_shed():
+    """La leñera según el panel 1 de docs/referencias/fase11/lena_11a.jpg: un alero de paja en
+    hileras que cae hacia adelante, con dos huecos llenos de leña partida (las puntas a la vista)
+    contra una pared de troncos; adelante a la izquierda el tajo con un leño a medio partir y
+    astillas; a la derecha el caballete con su tronco. La pila de leña la pone el juego a la
+    derecha (Sites "pilas") y el que parte se para junto al tajo (Sites "tajo")."""
+    rnd = random.Random(23)
+    W, D = 3.0, 1.5
+    zf, zb = 2.25, 1.85                       # alto adelante, bajo atrás: la lluvia cae detrás y el frente queda a la vista
+    # La pared de atrás, de troncos, y los postes
+    k = 0
+    while 0.13 + k * 0.24 < zb - 0.05:
+        log_x(-W / 2 - 0.12, W / 2 + 0.12, D / 2 + 0.06, 0.13 + k * 0.24, 0.12, rnd)
+        k += 1
+    for x in (-W / 2, 0.0, W / 2):
+        beam((x, -D / 2, 0.0), (x, -D / 2, zf), 0.075, "Corteza", 6)
+        beam((x, D / 2 - 0.08, 0.0), (x, D / 2 - 0.08, zb), 0.075, "Corteza", 6)
+    for y, z in ((-D / 2, zf), (D / 2 - 0.08, zb)):
+        beam((-W / 2 - 0.12, y, z), (W / 2 + 0.12, y, z), 0.065, "Madera_Osc", 6)
+    for x in (-W / 2, W / 2):   # los largueros de los costados, que sostienen el techo
+        beam((x, -D / 2 - 0.1, zf), (x, D / 2, zb), 0.06, "Madera_Osc", 6)
+    # La leña estibada en los dos huecos, sobre dos travesaños, hasta casi el techo de atrás
+    for x0, x1 in ((-W / 2 + 0.09, -0.09), (0.09, W / 2 - 0.09)):
+        for y in (-D / 2 + 0.3, D / 2 - 0.35):
+            box((x1 - x0, 0.1, 0.08), ((x0 + x1) / 2, y, 0.04), "Madera_Osc")
+        salmar_lena.stack(M, rnd, x0, x1, -D / 2 + 0.06, D / 2 - 0.16, 0.08, zb - 0.12, r=0.105)
+    # El techo de paja en hileras, de adelante (alto) hacia atrás (bajo); cada hilera de manojos
+    # del mismo tono, con un fleco más oscuro abajo (así se lee paja y no tablas)
+    yf, yb = -D / 2 - 0.35, D / 2 + 0.3
+    zrf, zrb = zf + 0.14, zb - 0.02
+    run = math.hypot(yb - yf, zrf - zrb)
+    tilt = -math.atan2(zrf - zrb, yb - yf)          # baja hacia +Y (atrás)
+    rows, bundles = 6, 13
+    over_x = W / 2 + 0.3
+    for kk in range(rows):
+        t0 = kk / rows
+        t1 = (kk + 1.35) / rows
+        mid = (t0 + t1) / 2
+        y = yf + (yb - yf) * mid
+        z = zrf + (zrb - zrf) * mid + 0.045 * (kk % 2)
+        col = "Paja" if kk % 2 == 0 else "Paja_Osc"
+        for b in range(bundles):
+            x = -over_x + (b + 0.5) * (2 * over_x / bundles)
+            box((2 * over_x / bundles + 0.03, (t1 - t0) * run, 0.16), (x, y, z + rnd.uniform(-0.025, 0.025)), col, rot=(tilt, rnd.uniform(-0.03, 0.03), rnd.uniform(-0.02, 0.02)))
+        ye = yf + (yb - yf) * t1 - 0.03                # el fleco del borde de abajo de la hilera
+        ze = zrf + (zrb - zrf) * t1 + 0.045 * (kk % 2) + 0.07
+        if kk < rows - 1:
+            for b in range(bundles + 3):
+                x = -over_x + (b + 0.5) * (2 * over_x / (bundles + 3))
+                box((2 * over_x / (bundles + 3) + 0.01, 0.12, 0.06), (x, ye, ze + rnd.uniform(-0.02, 0.02)), "Paja_Lomo", rot=(tilt, 0, rnd.uniform(-0.05, 0.05)))
+    for b in range(15):   # el borde del alero de adelante, cortado desparejo y más oscuro
+        x = -over_x + (b + 0.5) * (2 * over_x / 15)
+        box((2 * over_x / 15 + 0.02, 0.24, 0.17), (x, yf - 0.02, zrf + rnd.uniform(-0.03, 0.03)), "Paja_Lomo", rot=(tilt, 0, rnd.uniform(-0.04, 0.04)))
+    for sgn in (-1, 1):   # los cantos de los costados, gruesos
+        box((0.2, run + 0.1, 0.2), (sgn * (over_x - 0.05), (yf + yb) / 2, (zrf + zrb) / 2 + 0.03), "Paja_Lomo", rot=(tilt, 0, 0))
+    # El tajo (adelante a la izquierda: Sites "tajo" = (-0.6, 0, 1.9) → −Y acá) con un leño a medio
+    # partir parado encima: las dos mitades abiertas, como en la referencia
+    bx, by = -0.6, -1.9
+    cyl(0.32, 0.5, (bx, by, 0.25), "Corteza_Osc", verts=9)
+    cyl(0.29, 0.03, (bx, by, 0.51), "Tronco_Corte", verts=9)
+    for sgn in (-1, 1):   # medio tronco a cada lado, parado, la cara partida hacia adentro y abiertos en V
+        # acostado a lo largo de Y con la corteza del lado de afuera (roll ±π/2), se lo para
+        # girándolo 90° sobre X y se lo inclina hacia afuera sobre Y
+        o = salmar_lena.wedge(M, (0.0, 0.0, 0.0), 0.0, 0.42, 0.15, (math.pi / 2 if sgn < 0 else -math.pi / 2), rnd, ang=math.pi)
+        o.rotation_euler = (math.pi / 2, sgn * 0.3, 0.0)
+        o.location = (bx + sgn * 0.12, by, 0.53 + 0.2)
+    for kk in range(9):   # astillas desparramadas alrededor del tajo
+        a = kk * 0.8 + rnd.uniform(-0.2, 0.2)
+        d = rnd.uniform(0.45, 0.8)
+        box((rnd.uniform(0.12, 0.24), 0.05, 0.04), (bx + math.cos(a) * d, by + math.sin(a) * d, 0.025), "Lena_Corte", rot=(0, 0, a * 1.7))
+    # El caballete con un tronco esperando, adelante a la derecha
+    sx, sy = 0.95, -1.6
+    for dx in (-0.4, 0.4):
+        beam((sx + dx - 0.18, sy - 0.16, 0.0), (sx + dx + 0.1, sy + 0.1, 0.65), 0.035, "Madera_Osc", 5)
+        beam((sx + dx + 0.18, sy - 0.16, 0.0), (sx + dx - 0.1, sy + 0.1, 0.65), 0.035, "Madera_Osc", 5)
+    log_x(sx - 0.65, sx + 0.65, sy, 0.72, 0.12, rnd)
+    # Un tocón atrás a la izquierda, donde nadie pasa
+    cyl(0.24, 0.3, (-W / 2 - 0.35, D / 2 + 0.45, 0.15), "Corteza_Osc", verts=8)
+    cyl(0.21, 0.03, (-W / 2 - 0.35, D / 2 + 0.45, 0.31), "Tronco_Corte", verts=8)
+
+def fish(loc, yaw, k=1.0, hang=False):
+    """Un pez facetado: el cuerpo plateado con el lomo oscuro y la cola (11b)."""
+    x, y, z = loc
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=0.1 * k, location=(x, y, z))
+    o = act(); o.scale = (2.2, 0.55, 0.75) if not hang else (0.75, 0.55, 2.2); o.rotation_euler = (0, 0, yaw)
+    o.data.materials.append(M("Pez"))
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=4, radius=0.06 * k, location=(x, y, z + (0.05 * k if not hang else 0.0)))
+    o2 = act(); o2.scale = (2.6, 0.5, 0.5) if not hang else (0.6, 0.5, 2.6); o2.rotation_euler = (0, 0, yaw)
+    o2.data.materials.append(M("Pez_Lomo"))
+    if hang:
+        box((0.04, 0.12 * k, 0.1 * k), (x, y, z - 0.26 * k), "Pez_Lomo", rot=(0, 0, yaw))
+    else:
+        d = (math.cos(yaw) * 0.24 * k, math.sin(yaw) * 0.24 * k)
+        box((0.08 * k, 0.03, 0.14 * k), (x - d[0], y - d[1], z), "Pez_Lomo", rot=(0, 0, yaw))
+
+def fisher_hut():
+    """La choza del pescador (paso 11b, según docs/referencias/prompt_11b_pesca.md hasta que llegue
+    la imagen): troncos, techo de paja en hileras, un secadero con pescados colgados a la
+    izquierda, la red tendida entre dos palos atrás, un barril y una canasta con pescado en la
+    puerta y un bote chico dado vuelta. La pila de pescado la pone el juego a la derecha."""
+    rnd = random.Random(31)
+    W, D, r = 3.0, 2.6, 0.13
+    door = (-0.42, 0.42)
+    top = log_walls(W, D, 6, r, rnd, front_gap=lambda k: door if k < 5 else None)
+    for i in range(3):
+        box((0.27, 0.06, 1.25), (-0.27 + i * 0.27, -D / 2 + 0.06, 0.63), "Puerta" if i != 1 else "Madera_Osc")
+    box((1.05, 0.2, 0.16), (0.0, -D / 2, 1.32), "Madera_Osc")
+    pitch = math.radians(38)
+    step = 2 * r - 0.02
+    j = 0
+    while True:   # los hastiales de troncos
+        h = r + j * step
+        half = W / 2 - h / math.tan(pitch)
+        if half < 0.22: break
+        for y in (-D / 2, D / 2):
+            log_x(-half, half, y, top + h, r, rnd)
+        j += 1
+    eave_out = 0.42
+    over_y = D / 2 + 0.38
+    ridge = top + (W / 2) * math.tan(pitch) + 0.12
+    run = (W / 2 + eave_out) / math.cos(pitch)
+    rows = 5
+    for sgn in (-1, 1):   # el techo de paja en hileras, como la cabaña del leñador
+        for k in range(rows):
+            t0 = k / rows
+            t1 = (k + 1.3) / rows
+            mid = (t0 + t1) / 2
+            x = sgn * mid * run * math.cos(pitch)
+            z = ridge - mid * run * math.sin(pitch) + 0.05 * (k % 2)
+            length = (t1 - t0) * run
+            for b in range(10):
+                y = -over_y + (b + 0.5) * (2 * over_y / 10)
+                box((length, 2 * over_y / 10 + 0.03, 0.17), (x, y, z + rnd.uniform(-0.025, 0.025)), "Paja" if k % 2 == 0 else "Paja_Osc", rot=(0, sgn * pitch, rnd.uniform(-0.03, 0.03)))
+            if k < rows - 1:   # el fleco de la hilera, más oscuro (así se lee paja y no tejas)
+                xf = sgn * t1 * run * math.cos(pitch)
+                zf = ridge - t1 * run * math.sin(pitch) + 0.05 * (k % 2) + 0.07
+                for b in range(13):
+                    y = -over_y + (b + 0.5) * (2 * over_y / 13)
+                    box((0.1, 2 * over_y / 13 + 0.01, 0.06), (xf, y, zf + rnd.uniform(-0.02, 0.02)), "Paja_Lomo", rot=(0, sgn * pitch, rnd.uniform(-0.05, 0.05)))
+        for k in range(9):
+            y = -over_y + (k + 0.5) * (2 * over_y / 9)
+            xe = sgn * (W / 2 + eave_out - 0.05)
+            ze = ridge - run * math.sin(pitch) + 0.03 + rnd.uniform(-0.03, 0.03)
+            box((0.26, 2 * over_y / 9 + 0.02, 0.14), (xe, y, ze), "Paja_Lomo", rot=(0, sgn * pitch, 0))
+    box((0.36, 2 * over_y + 0.08, 0.22), (0, 0, ridge + 0.1), "Paja_Lomo")
+    # El secadero, a la izquierda: dos caballetes y un palo con pescados colgados
+    sx = -W / 2 - 1.0
+    for y in (-0.9, 0.9):
+        beam((sx - 0.25, y, 0.0), (sx, y, 1.55), 0.035, "Madera_Osc", 5)
+        beam((sx + 0.25, y, 0.0), (sx, y, 1.55), 0.035, "Madera_Osc", 5)
+    beam((sx, -1.05, 1.52), (sx, 1.05, 1.52), 0.035, "Madera", 5)
+    for k in range(6):
+        y = -0.75 + k * 0.3
+        beam((sx, y, 1.52), (sx, y, 1.38), 0.008, "Soga", 4)
+        fish((sx, y, 1.15), math.pi / 2, k=0.8, hang=True)
+    # La red colgada en diagonal desde un palo hasta la esquina de la choza (como la referencia):
+    # una malla de hilos cruzados que cae con una curva
+    px, py = W / 2 + 1.1, -0.2
+    beam((px, py, 0.0), (px, py, 1.9), 0.045, "Madera_Osc", 5)
+    top_a, top_b = Vector((px, py, 1.85)), Vector((W / 2 + 0.05, D / 2 - 0.1, 1.55))
+    for k in range(7):   # los hilos a lo largo, colgando
+        f = k / 6.0
+        a = top_a.lerp(top_b, f)
+        sag = 0.9 + 0.35 * math.sin(f * math.pi)
+        beam((a.x, a.y, a.z), (a.x + 0.12, a.y + 0.05, a.z - sag), 0.009, "Red", 4)
+    for j in range(5):   # los hilos cruzados
+        h = 0.18 + j * 0.18
+        pts = []
+        for k in range(7):
+            f = k / 6.0
+            a = top_a.lerp(top_b, f)
+            sag = 0.9 + 0.35 * math.sin(f * math.pi)
+            t = h / 1.0
+            pts.append((a.x + 0.12 * t, a.y + 0.05 * t, a.z - sag * min(t, 1.0)))
+        for k in range(6):
+            beam(pts[k], pts[k + 1], 0.008, "Red", 4)
+    for k in range(3):   # los corchos de la red
+        a = top_a.lerp(top_b, (k + 0.5) / 3.0)
+        cyl(0.05, 0.08, (a.x, a.y, a.z - 0.02), "Tablilla", verts=6)
+    # Tres barriles juntos y la canasta con pescado, en la puerta (como la referencia)
+    for bx_, by_ in ((0.85, -D / 2 - 0.45), (1.42, -D / 2 - 0.35), (1.12, -D / 2 - 0.95)):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.27, depth=0.62, location=(bx_, by_, 0.31))
+        act().data.materials.append(M("Madera"))
+        for zz in (0.12, 0.5):
+            cyl(0.285, 0.05, (bx_, by_, zz), "Hierro", verts=10)
+        cyl(0.25, 0.03, (bx_, by_, 0.62), "Madera_Osc", verts=10)
+    cyl(0.3, 0.26, (-0.95, -D / 2 - 0.5, 0.13), "Mimbre", verts=10)
+    for k in range(4):
+        fish((-0.95 + (k % 2 - 0.5) * 0.18, -D / 2 - 0.5 + (k // 2 - 0.5) * 0.14, 0.27 + 0.03 * k), rnd.uniform(0, 3), k=0.8)
+    # El bote de remos, derecho en la arena (como la referencia): el casco abierto, la borda, dos
+    # bancos y los dos remos adentro
+    bx, by = W / 2 + 0.95, D / 2 + 0.4
+    L, Wb, Hb = 2.3, 0.86, 0.4
+    secs, arc = 9, 8
+    verts, faces = [], []
+    for i in range(secs):
+        t = i / (secs - 1) * 2.0 - 1.0
+        taper = 1.0 - abs(t) ** 2.4 * 0.88
+        for j in range(arc + 1):
+            a = math.pi + math.pi * j / arc   # el arco de abajo: el casco con la boca para arriba
+            verts.append((t * L / 2, math.cos(a) * Wb / 2 * taper, Hb + math.sin(a) * Hb * (0.45 + 0.55 * taper)))
+    for i in range(secs - 1):
+        for j in range(arc):
+            a0 = i * (arc + 1) + j
+            faces.append((a0, a0 + arc + 1, a0 + arc + 2, a0 + 1))
+    hull = mesh_obj("Bote", verts, faces, "Bote")
+    hull.location = (bx, by, 0.02)
+    hull.rotation_euler = (0, 0, 0.12)
+    rot = (0, 0, 0.12)
+    c, s_ = math.cos(0.12), math.sin(0.12)
+    def local(x, y, z): return (bx + x * c - y * s_, by + x * s_ + y * c, z)
+    for sgn in (-1, 1):   # la borda
+        box((L * 0.86, 0.05, 0.06), local(0, sgn * Wb * 0.47, Hb + 0.03), "Madera_Osc", rot=rot)
+    for x in (-0.35, 0.4):   # los bancos
+        box((0.18, Wb * 0.82, 0.04), local(x, 0, Hb - 0.08), "Madera", rot=rot)
+    for sgn in (-1, 1):   # los remos, cruzados adentro
+        beam(local(-0.9, sgn * 0.12, Hb - 0.02), local(0.9, -sgn * 0.12, Hb + 0.06), 0.025, "Madera", 5)
+        box((0.32, 0.12, 0.02), local(0.9 + 0.16, -sgn * 0.14, Hb + 0.07), "Madera", rot=(0, 0, 0.12 - sgn * 0.13))
+
+def pier():
+    """El muelle del pescador (paso 11b, la referencia del usuario): tablas sobre pilotes largos.
+    El juego lo pone en el lugar de pesca más cerca de la choza, con el origen en la orilla (la
+    punta de tierra, arriba de la cubierta) y avanzando hacia el agua por −Y (+Z en Godot); los
+    pilotes bajan 2,6 m: llegan al fondo aunque la orilla sea alta."""
+    rnd = random.Random(47)
+    Lp, Wp = 3.6, 1.15
+    for k in range(13):   # las tablas, apenas desparejas
+        y = -0.15 - k * (Lp / 13)
+        box((Wp + rnd.uniform(-0.05, 0.05), Lp / 13 - 0.02, 0.07), (rnd.uniform(-0.03, 0.03), y, -0.035), "Madera" if k % 3 else "Madera_Osc", rot=(0, 0, rnd.uniform(-0.03, 0.03)))
+    for sgn in (-1, 1):   # las vigas de abajo
+        box((0.1, Lp, 0.12), (sgn * (Wp / 2 - 0.12), -Lp / 2 - 0.1, -0.13), "Madera_Osc")
+    for y in (-0.3, -1.5, -2.7, -Lp + 0.05):   # los pilotes, de a pares
+        for sgn in (-1, 1):
+            beam((sgn * (Wp / 2 - 0.02), y, 0.22), (sgn * (Wp / 2 - 0.02), y, -2.6), 0.07, "Corteza", 6)
+
+def gable_roof(cx, cy, w, d, wall_top, pitch_deg, rnd, eave=0.3, rows=3):
+    """Un techo de paja a dos aguas (cumbrera a lo largo de Y), en hileras, para casillas chicas."""
+    pitch = math.radians(pitch_deg)
+    ridge = wall_top + (w / 2) * math.tan(pitch) + 0.08
+    run = (w / 2 + eave) / math.cos(pitch)
+    over_y = d / 2 + 0.25
+    for sgn in (-1, 1):
+        for k in range(rows):
+            t0 = k / rows; t1 = (k + 1.3) / rows; mid = (t0 + t1) / 2
+            box(((t1 - t0) * run, 2 * over_y, 0.14), (cx + sgn * mid * run * math.cos(pitch), cy, ridge - mid * run * math.sin(pitch) + 0.04 * (k % 2)),
+                "Paja" if k % 2 == 0 else "Paja_Osc", rot=(0, sgn * pitch, 0))
+        for k in range(5):
+            y = cy - over_y + (k + 0.5) * (2 * over_y / 5)
+            box((0.2, 2 * over_y / 5 + 0.02, 0.12), (cx + sgn * (w / 2 + eave - 0.04), y, ridge - run * math.sin(pitch) + rnd.uniform(-0.03, 0.03)),
+                "Paja_Lomo", rot=(0, sgn * pitch, 0))
+    box((0.26, 2 * over_y + 0.06, 0.18), (cx, cy, ridge + 0.06), "Paja_Lomo")
+
+def salt_works():
+    """La salina (paso 11d, la referencia del usuario: docs/referencias/fase11/sal_11d_descripcion.md):
+    seis estanques en grilla de 3 × 2 con bordes de ladrillo, el canal de tablas que trae el agua
+    del mar por atrás (+Y de Blender = −Z de Godot: BuildTool la gira hacia el agua) y la casilla de
+    troncos con paja a un costado. Cada estanque trae sus tres caras, cada una su propio nodo:
+    "Estanque_<i>_Agua", "_Medio" (a medio secar) y "_Sal" (la costra lista); el juego muestra una
+    según la sal que hay. Se rastrilla desde adelante (−Y), frente a cada columna."""
+    rnd = random.Random(23)
+    cols = [-2.2, -0.6, 1.0]      # el centro de cada columna (X), como Sites "rastrillos"
+    rows = [-0.75, 0.75]          # adelante (tierra) y atrás (mar)
+    pw, pd, rim, rh = 1.6, 1.5, 0.17, 0.17
+    x0, x1 = cols[0] - pw / 2, cols[-1] + pw / 2
+    y0, y1 = rows[0] - pd / 2, rows[-1] + pd / 2
+    # El fondo de barro, apenas sobre la arena
+    box((x1 - x0, y1 - y0, 0.05), ((x0 + x1) / 2, (y0 + y1) / 2, 0.025), "Barro_Fondo")
+    # Los bordes de ladrillo: el de afuera y los tabiques, en tramos de dos tonos (como ladrillos)
+    def rim_x(xa, xb, y):
+        n = max(int((xb - xa) / 0.42), 1)
+        for k in range(n):
+            a = xa + (xb - xa) * k / n; b = xa + (xb - xa) * (k + 1) / n
+            box((b - a - 0.015, rim, rh + rnd.uniform(-0.015, 0.015)), ((a + b) / 2, y, rh / 2), "Ladrillo" if (k + int(y * 10)) % 2 else "Ladrillo_Osc")
+    def rim_y(ya, yb, x):
+        n = max(int((yb - ya) / 0.42), 1)
+        for k in range(n):
+            a = ya + (yb - ya) * k / n; b = ya + (yb - ya) * (k + 1) / n
+            box((rim, b - a - 0.015, rh + rnd.uniform(-0.015, 0.015)), (x, (a + b) / 2, rh / 2), "Ladrillo" if (k + int(x * 10)) % 2 else "Ladrillo_Osc")
+    for y in (y0, (y0 + y1) / 2, y1): rim_x(x0 - rim / 2, x1 + rim / 2, y)
+    for x in [x0] + [c + pw / 2 for c in cols]: rim_y(y0, y1, x)
+    # Las tres caras de cada estanque (adelante primero, de izquierda a derecha: así los llena el juego)
+    i = 0
+    for yc in rows:
+        for xc in cols:
+            iw, idp = pw - rim - 0.02, pd - rim - 0.02
+            box((iw, idp, 0.03), (xc, yc, 0.075), "Salmuera"); act().name = "Estanque_%d_Agua" % i
+            parts = [act()]
+            box((iw, idp, 0.03), (xc, yc, 0.075), "Salmuera_Clara")   # a medio secar: turquesa claro con manchas
+            parts = [act()]
+            for k in range(5):
+                box((rnd.uniform(0.25, 0.5), rnd.uniform(0.2, 0.4), 0.02), (xc + rnd.uniform(-0.4, 0.4), yc + rnd.uniform(-0.35, 0.35), 0.095), "Sal", rot=(0, 0, rnd.uniform(0, 3)))
+                parts.append(act())
+            for o in parts: o.name = "Estanque_%d_Medio" % i
+            box((iw, idp, 0.04), (xc, yc, 0.08), "Sal")   # la costra: blanca, con terrones
+            parts = [act()]
+            for k in range(6):
+                bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=rnd.uniform(0.08, 0.14), location=(xc + rnd.uniform(-0.5, 0.5), yc + rnd.uniform(-0.45, 0.45), 0.1))
+                o = act(); o.scale = (1.0, 1.0, 0.35); o.data.materials.append(M("Sal" if k % 2 else "Sal_Sombra")); parts.append(o)
+            for o in parts: o.name = "Estanque_%d_Sal" % i
+            i += 1
+    # El canal: dos tablas que traen el agua del mar a la esquina de atrás a la izquierda, con su compuerta
+    for xx in (x0 + 0.12, x0 + 0.52):
+        box((0.08, 1.7, 0.2), (xx, y1 + 0.85, 0.06), "Madera_Osc", rot=(0, 0, rnd.uniform(-0.03, 0.03)))
+    box((0.5, 0.06, 0.32), (x0 + 0.32, y1 + 0.12, 0.16), "Madera")
+    box((0.06, 0.06, 0.5), (x0 + 0.08, y1 + 0.12, 0.25), "Madera_Osc"); box((0.06, 0.06, 0.5), (x0 + 0.56, y1 + 0.12, 0.25), "Madera_Osc")
+    # La casilla de troncos con paja, a un costado (la puerta adelante, oscura)
+    sx, sy, sw, sd = 2.75, 0.25, 1.15, 1.1
+    for k in range(5):   # troncos apilados, cruzados en las esquinas
+        z = 0.09 + k * 0.16
+        for y in (sy - sd / 2, sy + sd / 2):
+            if not (y < sy and k < 4):
+                log_x(sx - sw / 2 - 0.12, sx + sw / 2 + 0.12, y, z, 0.09, rnd)
+            else:   # el frente con la puerta en el medio
+                log_x(sx - sw / 2 - 0.12, sx - 0.2, y, z, 0.09, rnd)
+                log_x(sx + 0.2, sx + sw / 2 + 0.12, y, z, 0.09, rnd)
+        for x in (sx - sw / 2, sx + sw / 2):
+            log_y(sy - sd / 2 - 0.12, sy + sd / 2 + 0.12, x, z + 0.08, 0.09, rnd)
+    box((0.4, 0.05, 0.64), (sx, sy - sd / 2 + 0.03, 0.32), "Hueco")
+    gable_roof(sx, sy, sw, sd, 0.92, 38, rnd)
+    # Junto a la casilla: el rastrillo apoyado, la pala y una bolsa de sal abierta
+    rx, ry = sx - sw / 2 + 0.05, sy - sd / 2 - 0.13   # contra la pared del frente, a la izquierda de la puerta
+    beam((rx, ry - 0.3, 0.0), (rx, ry, 0.82), 0.025, "Madera")
+    box((0.46, 0.05, 0.06), (rx, ry, 0.84), "Madera_Osc")
+    for k in range(6):
+        box((0.02, 0.02, 0.09), (rx - 0.2 + k * 0.08, ry - 0.02, 0.77), "Madera_Osc")
+    beam((sx + sw / 2 + 0.15, sy - sd / 2 - 0.2, 0.0), (sx + sw / 2 + 0.05, sy - sd / 2 + 0.05, 1.1), 0.022, "Madera")
+    box((0.2, 0.04, 0.26), (sx + sw / 2 + 0.16, sy - sd / 2 - 0.22, 0.12), "Hierro", rot=(0.3, 0, 0))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.2, depth=0.42, location=(sx + 0.3, sy - sd / 2 - 0.45, 0.21))
+    o = act(); o.data.materials.append(M("Arpillera"))
+    for v in o.data.vertices:
+        if v.co.z < 0: v.co.x *= 1.15; v.co.y *= 1.15
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.17, location=(sx + 0.3, sy - sd / 2 - 0.45, 0.42))
+    o = act(); o.scale = (1.0, 1.0, 0.5); o.data.materials.append(M("Sal"))
+
 PIECES = {"choza": hut, "armazon_choza": hut_frame, "deposito": storage_yard, "obra": site_marker,
-    "lenador": woodcutter, "recolectora": forager}
+    "lenador": woodcutter, "recolectora": forager, "lenera": firewood_shed, "pescador": fisher_hut, "muelle": pier, "salina": salt_works}
 
 def finalize(name):
+    """Junta todo en una malla, salvo lo que el juego prende y apaga por su nombre ("Luz")."""
     obs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in obs: o.select_set(True)
-    bpy.context.view_layer.objects.active = obs[0]
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    if len(obs) > 1: bpy.ops.object.join()
-    p = act(); p.name = name
-    bpy.ops.object.shade_flat()
-    tris = sum(len(f.vertices) - 2 for f in p.data.polygons)
-    print("OBRAS", name, "triangulos", tris, "tamaño %.2f x %.2f x %.2f" % tuple(p.dimensions))
+    groups = {}
+    for o in obs:   # lo que el juego prende y apaga: la ventana ("Luz") y las caras de los estanques
+        key = "Luz" if o.name.startswith("Luz") else (o.name.split(".")[0] if o.name.startswith("Estanque_") else name)
+        groups.setdefault(key, []).append(o)
+    tris = 0
+    dims = (0, 0, 0)
+    for key, members in groups.items():
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in members: o.select_set(True)
+        bpy.context.view_layer.objects.active = members[0]
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        if len(members) > 1: bpy.ops.object.join()
+        p = act(); p.name = key
+        bpy.ops.object.shade_flat()
+        tris += sum(len(f.vertices) - 2 for f in p.data.polygons)
+        if key == name: dims = tuple(p.dimensions)
+    print("OBRAS", name, "triangulos", tris, "tamaño %.2f x %.2f x %.2f" % dims)
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), export_format="GLB", export_yup=True)
 
 def render_sheet():
     reset()
-    xs = {"obra": (-6.5, 0), "armazon_choza": (0, 0), "choza": (6.0, 0), "deposito": (12.5, 0), "lenador": (19.5, 0), "recolectora": (25.5, 0)}
+    xs = {"obra": (-6.5, 0), "armazon_choza": (0, 0), "choza": (6.0, 0), "deposito": (12.5, 0), "lenador": (19.5, 0), "recolectora": (25.5, 0), "lenera": (31.0, 0)}
     for n, (x, y) in xs.items():
         bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, n + ".glb"))
         for o in bpy.context.selected_objects:
@@ -412,7 +775,7 @@ def render_sheet():
     sun = bpy.data.lights.new("S", "SUN"); sun.energy = 4.0; so = bpy.data.objects.new("S", sun); so.rotation_euler = (0.95, 0.15, -0.7); sc.collection.objects.link(so)
     w = bpy.data.worlds.new("W"); sc.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs["Color"].default_value = (0.6, 0.65, 0.75, 1)
     cam = bpy.data.cameras.new("C"); cam.lens = 30; co = bpy.data.objects.new("C", cam); sc.collection.objects.link(co)
-    co.location = (9.5, -27.0, 14.0); co.rotation_euler = (Vector((9.5, 0.0, 1.0)) - co.location).to_track_quat("-Z", "Y").to_euler(); sc.camera = co
+    co.location = (12.5, -31.0, 15.0); co.rotation_euler = (Vector((12.5, 0.0, 1.0)) - co.location).to_track_quat("-Z", "Y").to_euler(); sc.camera = co
     sc.render.engine = "BLENDER_EEVEE"
     sc.render.resolution_x = 1800; sc.render.resolution_y = 800
     sc.render.filepath = os.path.join(OUT, "obras_render.png"); bpy.ops.render.render(write_still=True)

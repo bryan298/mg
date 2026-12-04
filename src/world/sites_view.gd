@@ -13,6 +13,21 @@ const FRAME_UNTIL: float = 0.5     ## con armazón: hasta acá sube el armazón;
 
 var sites: Sites = null
 var _nodes := {}                   ## id → {marker, building, stack}
+var air_now: Callable = Callable() ## la temperatura del aire (PeopleSim), para el aviso de frío
+var _cold: MultiMeshInstance3D = null   ## el medallón azul con el copo sobre la casa sin leña (GDD)
+var _cold_t := 0.0
+var cold_shown: Array = []          ## los ids que lo tienen (para las sondas)
+const COLD_BELOW: float = PeopleBalance.HOME_COLD_C   ## con el aire bajo esto, la casa sin leña lo muestra (el mismo umbral que el aviso y el panel)
+const COLD_AT: float = 5.3          ## la altura del medallón: apenas arriba de la cumbrera (la línea de puntos baja al techo)
+var night_now: Callable = Callable()   ## cuánto es de noche (0 … 1: Atmosphere.night_amount), para la ventana y su luz
+var harvest: Harvest = null         ## los lugares de pesca (para el muelle de la choza del pescador, 11b)
+var terrain: TerrainData = null
+var _piers := {}                    ## choza del pescador → {node, spot}: su muelle (place_piers)
+const WINDOW_LIGHT := Vector3(3.5, 0.95, 0.0)   ## la luz del fuego que sale por la ventana (la choza la tiene en +X): afuera y baja, para que caiga en la nieve (pegada a la pared solo encendía los troncos)
+const FIRE_LIGHT: float = 3.2       ## su fuerza de noche: la noche azul (NightGrade) solo deja cálido lo brillante y saturado; con más, el centro se quemaba a blanco y quedaba un anillo
+const FIRE_COLOR := Color(1.0, 0.45, 0.14)   ## naranja de fuego, saturado (uno pálido salía celeste de noche)
+const GLOW_DAY: float = 0.5         ## el brillo de la ventana encendida de día …
+const GLOW_NIGHT: float = 2.4       ## … y de noche: brillante y naranja (blanco quemado, la noche lo teñía de celeste)
 
 func setup(p_sites: Sites) -> void:
 	sites = p_sites
@@ -22,6 +37,65 @@ func setup(p_sites: Sites) -> void:
 			(_nodes[id].root as Node).queue_free()
 			_nodes.erase(id))
 	for s in sites.sites: refresh(s.id)
+	_cold = MultiMeshInstance3D.new()
+	_cold.name = "CasasSinLena"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.1, 2.4)
+	quad.center_offset = Vector3(0.0, -0.7, 0.0)
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://src/ui/harvest_mark.gdshader")
+	if ResourceLoader.exists(Toolbar.ICONS % "cold"): sm.set_shader_parameter("tex_cold", load(Toolbar.ICONS % "cold"))   # el copo grueso de la referencia
+	quad.material = sm
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = quad
+	_cold.multimesh = mm
+	_cold.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cold.custom_aabb = AABB(Vector3(-10, -50, -10), Vector3(4000, 300, 4000))
+	add_child(_cold)
+
+## El aviso de frío sobre cada casa terminada sin leña, cuando hace frío (cada medio segundo).
+func _process(delta: float) -> void:
+	_cold_t -= delta
+	if _cold_t > 0.0 or _cold == null: return
+	_cold_t = 0.5
+	var air: float = air_now.call() if air_now.is_valid() else 15.0
+	cold_shown.clear()
+	if air < COLD_BELOW:
+		for s in sites.sites:
+			if Sites.is_home(s) and Sites.firewood_of(s) <= 0.0 and sites.lived(int(s.id)): cold_shown.append(s.id)
+	var mm := _cold.multimesh
+	mm.instance_count = cold_shown.size()
+	for i in cold_shown.size():
+		var s := sites.get_site(cold_shown[i])
+		mm.set_instance_transform(i, Transform3D(Basis(), s.pos + Vector3.UP * COLD_AT))
+		mm.set_instance_custom_data(i, Color(3.0, 0, 0, 0))
+	# Cada casa (panel 4 de la referencia): la escarcha de la fría, la ventana y la luz de la que tiene fuego
+	var night: float = night_now.call() if night_now.is_valid() else 0.0
+	for id in _nodes:
+		var e: Dictionary = _nodes[id]
+		var s := sites.get_site(id)
+		if e.has("ponds"): _show_ponds(e.ponds, s)   # las salinas (11d): cada estanque según la sal
+		if not Sites.is_home(s): continue
+		var lived := sites.lived(int(id))
+		var lit := Sites.firewood_of(s) > 0.0 and lived   # una casa vacía no prende el fuego (tampoco quema)
+		var c := SnowCover.cold_toward(float(e.get("cold", 0.0)), Sites.firewood_of(s) <= 0.0 and lived, air, COLD_BELOW, 0.5)
+		if c != float(e.get("cold", 0.0)):
+			e["cold"] = c
+			SnowCover.set_cold(e.get("snowed", []), c)
+		if e.get("luz") != null:
+			(e.luz as Node3D).visible = lit
+			var mi := e.luz as MeshInstance3D
+			var mat := mi.get_active_material(0) as BaseMaterial3D
+			if mat:   # compartido: lo mismo en todas
+				mat.emission = FIRE_COLOR
+				mat.albedo_color = FIRE_COLOR
+				mat.emission_energy_multiplier = lerpf(GLOW_DAY, GLOW_NIGHT, night)
+		if e.get("light") != null:
+			(e.light as OmniLight3D).visible = lit and night > 0.05
+			(e.light as OmniLight3D).light_energy = FIRE_LIGHT * night
+		if e.has("smoke"): (e.smoke as CPUParticles3D).emitting = lit
 
 func refresh(id: int) -> void:
 	var s := sites.get_site(id)
@@ -34,6 +108,9 @@ func refresh(id: int) -> void:
 		_nodes[id] = {"root": root, "marker": _load("obra", root), "building": _load(Sites.model_of(s.tipo), root), "stack": _load("pila_madera", root),
 			"frame": _load(frame_model, root) if frame_model != "" else null, "dirt": _dirt(root, s.tipo)}
 	var e: Dictionary = _nodes[id]
+	if not e.has("luz"):   # la ventana encendida (solo las casas la tienen): apagada desde el principio, también mientras se levanta
+		e["luz"] = (e.building as Node3D).find_child("Luz", true, false) if e.building else null
+		if e.luz != null: (e.luz as Node3D).visible = false
 	var root: Node3D = e.root
 	root.transform = Transform3D(Basis(Vector3.UP, float(s.yaw)), s.pos)
 	var p := sites.progress(id)
@@ -55,11 +132,134 @@ func refresh(id: int) -> void:
 	var want: int = int(Sites.BUILDINGS[s.tipo].pide.get("madera", 0))
 	var got: int = int(s.llego.get("madera", 0))
 	var left := 0.0 if done or want == 0 else float(got) / float(want) * (1.0 - p)
+	if Sites.BUILDINGS[s.tipo].has("salina") and not e.has("ponds"):   # los estanques de la salina (11d)
+		e["ponds"] = pond_faces(b)
+	if e.has("ponds"): _show_ponds(e.ponds, s)
+	if done and not e.has("snowed"):   # terminado: la nieve encima (11a), menos a la luz de la ventana
+		e["snowed"] = SnowCover.dress(b, PackedStringArray(["Luz"]))
+		for pond in e.get("ponds", []):   # los estanques se congelan, no se nievan (11d)
+			for k in pond: (pond[k] as GeometryInstance3D).set_instance_shader_parameter("ice", 1.0)
+	if done and Sites.BUILDINGS[s.tipo].has("camas") and not e.has("light"):   # la casa: la luz del fuego de noche
+		var l := OmniLight3D.new()
+		l.name = "LuzDelFuego"
+		l.position = WINDOW_LIGHT
+		l.light_color = FIRE_COLOR
+		l.omni_range = 4.2
+		l.omni_attenuation = 1.1
+		l.shadow_enabled = false
+		l.visible = false
+		root.add_child(l)
+		e["light"] = l
+	if e.get("luz") != null: (e.luz as Node3D).visible = done and Sites.firewood_of(s) > 0.0
 	if done and Sites.BUILDINGS[s.tipo].has("camas") and not e.has("smoke"):
 		e["smoke"] = _smoke(root)
+	if e.has("smoke"):   # la chimenea humea solo si hay fuego: leña y gente (GDD: el estado de una casa se lee sin abrir un panel)
+		(e.smoke as CPUParticles3D).emitting = Sites.firewood_of(s) > 0.0 and sites.lived(int(id))
 	var st: Node3D = e.stack
 	st.visible = left > 0.01
 	st.transform = Transform3D(Basis.from_scale(Vector3(0.6, maxf(left, 0.05), 0.6)), Vector3(0.0, 0.0, 3.4))
+
+## Las caras de los estanques de una salina (salmar_obras.py: "Estanque_<i>_Agua|Medio|Sal"):
+## [{"Agua": nodo, "Medio": nodo, "Sal": nodo}] por estanque, en orden (los de adelante primero).
+static func pond_faces(model: Node3D) -> Array:
+	var out: Array = []
+	if model == null: return out
+	for n in model.find_children("Estanque_*", "Node3D", true, false):
+		var parts := String(n.name).split("_")
+		if parts.size() < 3: continue
+		var i := int(parts[1])
+		while out.size() <= i: out.append({})
+		out[i][parts[2]] = n
+	return out
+
+## Qué muestra el estanque `i` de `count` con `ready` sacos de sal sin rastrillar (puro): los
+## primeros, la costra ("Sal"); el que sigue, a medio secar ("Medio") si ya pasó un tercio; el
+## resto, agua ("Agua"). Sin terminar, nada (el fondo de barro).
+static func pond_state(i: int, count: int, ready: float, done: bool) -> String:
+	if not done: return ""
+	var per := PeopleBalance.SALT_CAP / float(maxi(count, 1))
+	var full := floori(ready / per + 0.0001)
+	if i < full: return "Sal"
+	if i == full and fmod(ready, per) / per >= 0.35: return "Medio"
+	return "Agua"
+
+func _show_ponds(ponds: Array, s: Dictionary) -> void:
+	var done: bool = s.get("estado", "") == "lista"
+	for i in ponds.size():
+		var want := pond_state(i, ponds.size(), Sites.salt_in(s), done)
+		for k in ponds[i]: (ponds[i][k] as Node3D).visible = k == want
+
+## Los muelles de las chozas del pescador (11b, la referencia del usuario). Es solo de adorno:
+## nadie camina por él; sale de la cosecha y del terreno, no se guarda. Se rearman todos juntos
+## cada vez que cambia lo que tapan las obras (main llama acá después de `_cover_fishing` y al
+## terminar una choza), así: al cargar una partida aparecen (las obras llegan antes que esto),
+## una obra nueva encima de un muelle lo corre a otro lugar y dos chozas vecinas no comparten uno.
+func place_piers() -> void:
+	if harvest == null or sites == null: return
+	var huts: Array = []
+	for s in sites.sites:
+		if s.estado == "lista" and Sites.BUILDINGS[s.tipo].get("cosecha", "") == "pesca": huts.append([int(s.id), s.pos])
+	var now := {}
+	for id in _piers: now[id] = int(_piers[id].spot)
+	var want := assign_piers(harvest, huts, now, float(Sites.BUILDINGS["pescador"].zona))
+	for id in _piers.keys():
+		if want.get(id, -1) != int(_piers[id].spot):
+			if is_instance_valid(_piers[id].node): (_piers[id].node as Node).queue_free()
+			_piers.erase(id)
+	for id in want:
+		if _piers.has(id): continue
+		var n := _make_pier(int(id), int(want[id]))
+		if n: _piers[id] = {"node": n, "spot": int(want[id])}
+
+## El muelle de una choza (null si no tiene).
+func pier_of(id: int) -> Node3D:
+	return _piers[id].node if _piers.has(id) else null
+
+## En el lugar de pesca `at`, saliendo hacia el agua que mira, con la cubierta apenas sobre el
+## agua (o sobre la orilla, si es alta).
+func _make_pier(id: int, at: int) -> Node3D:
+	var n := _load("muelle", self)
+	if n == null: return null
+	n.name = "Muelle_%d" % id
+	var p: Vector3 = harvest.nodes[at].pos
+	var to: Vector3 = harvest.nodes[at].mira
+	var deck: float = p.y
+	if terrain: deck = maxf(terrain.ground_height(p.x, p.z), terrain.water_level_at(to.x, to.z) + 0.4)
+	n.transform = Transform3D(Basis(Vector3.UP, atan2(to.x - p.x, to.z - p.z)), Vector3(p.x, deck, p.z))
+	SnowCover.dress(n)
+	return n
+
+## A qué lugar de pesca va el muelle de cada choza (puro). `huts` = [[id, pos], …] de las chozas
+## terminadas; `now` = id → lugar de los muelles que ya están. El que está se queda si su lugar
+## sigue sin tapar y nadie más lo usa (no salta de un lado a otro cuando se construye algo lejos);
+## los que faltan toman el lugar sin tapar más cerca de su choza que no tenga ya muelle, dentro
+## de `reach` (la zona de la choza: no salta a otra costa). Una choza sin lugar libre a esa
+## distancia no tiene muelle.
+static func assign_piers(h: Harvest, huts: Array, now: Dictionary, reach: float = INF) -> Dictionary:
+	var out := {}
+	var taken := {}
+	for hut in huts:
+		var id: int = hut[0]
+		var at: int = int(now.get(id, -1))
+		if at >= 0 and at < h.nodes.size() and h.nodes[at].tipo == "pesca" and not h.covered.has(at) and not taken.has(at) \
+				and Vector2(h.nodes[at].pos.x - hut[1].x, h.nodes[at].pos.z - hut[1].z).length() <= reach:
+			out[id] = at
+			taken[at] = true
+	for hut in huts:
+		var id: int = hut[0]
+		if out.has(id): continue
+		var best := -1
+		var best_d := reach
+		for i in h.nodes.size():
+			if h.nodes[i].tipo != "pesca" or h.covered.has(i) or taken.has(i): continue
+			var d: float = Vector2(h.nodes[i].pos.x - hut[1].x, h.nodes[i].pos.z - hut[1].z).length()
+			if d < best_d or (best < 0 and d <= best_d):
+				best_d = d
+				best = i
+		if best >= 0:
+			out[id] = best
+			taken[best] = true
+	return out
 
 ## Qué parte del alto se ve (puro): con el primer golpe ya están las soleras (el 12 %) y llega
 ## entero al final de su tramo.

@@ -10,8 +10,8 @@ const SEGMENTS: int = 96
 const RINGS: int = 8               ## anillos del disco (para seguir el suelo)
 const EDGE: float = 0.3            ## el ancho del borde
 const LIFT: float = 0.16           ## sobre el suelo (que no lo tape el pasto bajo)
-const MARK_LIFT := {"arbol": 3.6, "bayas": 2.0, "roca": 2.2}
-const MARK_KIND := {"arbol": 0.0, "roca": 1.0, "bayas": 2.0}
+const MARK_LIFT := {"arbol": 3.6, "bayas": 2.0, "roca": 2.2, "pesca": 1.3}
+const MARK_KIND := {"arbol": 0.0, "roca": 1.0, "bayas": 2.0, "pesca": 4.0}   ## 4: el pez, sobre el agua (11b)
 
 var _key := ""
 var _marks: MultiMeshInstance3D = null
@@ -34,7 +34,7 @@ func _init() -> void:
 	quad.center_offset = Vector3(0.0, -0.52, 0.0)
 	var sm := ShaderMaterial.new()
 	sm.shader = preload("res://src/ui/harvest_mark.gdshader")
-	for e in [["tex_tree", "axe"], ["tex_rock", "stone"], ["tex_berry", "basket"]]:
+	for e in [["tex_tree", "axe"], ["tex_rock", "stone"], ["tex_berry", "basket"], ["tex_fish", "fish"]]:
 		var path := Toolbar.ICONS % e[1]
 		if ResourceLoader.exists(path): sm.set_shader_parameter(e[0], load(path))
 	quad.material = sm
@@ -58,7 +58,7 @@ func show_at(center: Vector3, radius: float, terrain: TerrainData, ok: bool = tr
 	mm.instance_count = marks.size()
 	for i in marks.size():
 		var q: Vector3 = marks[i][0]
-		var y: float = (terrain.ground_height(q.x, q.z) if terrain else q.y) + float(MARK_LIFT.get(marks[i][1], 2.0))
+		var y: float = (_surface(terrain, q.x, q.z) if terrain else q.y) + float(MARK_LIFT.get(marks[i][1], 2.0))
 		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(q.x, y, q.z)))
 		mm.set_instance_custom_data(i, Color(float(MARK_KIND.get(marks[i][1], 0.0)), 0, 0, 0))
 	_marks.custom_aabb = AABB(Vector3(center.x - radius - 2, -60, center.z - radius - 2), Vector3(radius * 2 + 4, 200, radius * 2 + 4))
@@ -88,8 +88,13 @@ static func build(center: Vector3, radius: float, terrain: TerrainData, ok: bool
 			for e in [[a0, ro], [a1, ro], [a1, ri], [a0, ri]]:
 				var x: float = center.x + cos(e[0]) * e[1]
 				var z: float = center.z + sin(e[0]) * e[1]
-				p.append(Vector3(x, (terrain.ground_height(x, z) if terrain else center.y) + LIFT, z))
+				p.append(Vector3(x, (_surface(terrain, x, z) if terrain else center.y) + LIFT, z))
 			for v in [[p[0], co], [p[1], co], [p[2], ci], [p[0], co], [p[2], ci], [p[3], ci]]:
 				st.set_color(v[1])
 				st.add_vertex(v[0])
 	return st.commit()
+
+## La altura donde se ve la zona: el suelo, o el agua si está encima (la zona del pescador cae
+## sobre el agua: siguiendo el fondo quedaba hundida).
+static func _surface(terrain: TerrainData, x: float, z: float) -> float:
+	return maxf(terrain.ground_height(x, z), terrain.water_level_at(x, z))

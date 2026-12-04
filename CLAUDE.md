@@ -6,8 +6,10 @@ City-builder medieval de supervivencia al estilo Manor Lords / Farthest Frontier
 - **Ramas:** el juego se reescribe en la rama `reinicio`. El juego viejo está en `main` (commit `0f9ae7e`) y en la carpeta `legacy_reference/`, que Godot ignora (`.gdignore`). Esa carpeta es solo para consultar.
 - **Leer primero:**
   - `docs/ARQUITECTURA.md`: reglas, estructura y orden de los módulos;
-  - `.claude/memoria/README.md`: dónde quedamos;
-  - `SALMAR_DEVLOG.md`: qué se hizo y cómo se verificó.
+  - `.claude/memoria/README.md`: dónde quedamos y las reglas de trabajo (actualizado al pasar a Windows, 3-dic);
+  - `SALMAR_DEVLOG.md`: qué se hizo y cómo se verificó; al final, "Lo que sigue": el próximo paso;
+  - `docs/ALDEANOS.md`: la hoja de ruta de la gente y la economía (sección 5, la tabla de pasos con ✔ en lo hecho) y el diseño de cada paso (5.1 en adelante): de ahí sale qué hacer y en qué orden;
+  - `docs/SALMAR_GDD.txt`: el diseño del juego entero.
 - **Qué se conserva:** `assets/` (modelos, texturas, sonidos, shaders viejos), `tools/blender/` (el pipeline del arte) y `docs/referencias/` (el estilo visual pedido por el usuario).
 - **Pedido del usuario:**
   - "buenos gráficos desde el inicio";
@@ -34,6 +36,10 @@ City-builder medieval de supervivencia al estilo Manor Lords / Farthest Frontier
 - **Idioma:** responder en español.
 
 ## Herramientas
+En la PC con Windows (desde el 3-dic): Godot 4.7.2 y Blender de la PC; los comandos son los mismos con su ruta
+(`Godot_v4.7.2.exe --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/<sonda>.gd -- semilla=1234`;
+`blender -b --python tools/blender/<script>.py -- <carpeta_salida> ...`). `tools/sondas/regresion.sh` es de bash
+(Git Bash). La lista de sondas y cómo cerrar un paso está en `.claude/memoria/README.md`. En la Mac:
 ```bash
 G=~/Documents/React/herramientas_salmar/Godot.app/Contents/MacOS/Godot   # Godot 4.7.2, copia para sondas
 cd ~/Documents/React/medieval_village3d

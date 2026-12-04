@@ -82,6 +82,23 @@ func step(delta: float) -> void:
 	var cam := camera.global_position if camera else Vector3.INF
 	_weather = Climate.weather_of(weather_state)
 	air_c = Climate.air(Clock.day, Clock.hour, _weather)
+	if sites:   # la leña de las casas (11a): solo queman las que tienen gente
+		var lived := {}
+		for p in people.all():
+			if p.home >= 0: lived[p.home] = true
+		sites.occupied = lived
+		sites.burn(delta / GameClock.seconds_per_hour(Clock.hour), air_c)
+	if sites:   # las salinas (11d): el sol seca los estanques; la lluvia disuelve la sal
+		var day_now := not GameClock.is_night_hour(Clock.hour)
+		var w: Dictionary = _weather
+		var ter = terrain
+		sites.evaporate(delta / GameClock.seconds_per_hour(Clock.hour),
+			func(s: Dictionary) -> float: return PeopleBalance.salt_rate(day_now, air_c, w, float(ter.soil_at(s.pos.x, s.pos.z).get("salt", 1.0)) if ter else 1.0),
+			maxf(float(w.get("rain", 0.0)), float(w.get("snowfall", 0.0))))
+	if stocks:   # la comida que se pudre (11c): con el calor y la lluvia; bajo techo, la mitad (10a)
+		var rot_h := delta / GameClock.seconds_per_hour(Clock.hour)
+		stocks.rot(rot_h, air_c, float(weather_state.wetness) if weather_state else 0.0)
+		if sites: sites.rot_pantries(rot_h, air_c, stocks.spoil_elsewhere)
 	_jobs_t += delta
 	if sites and (jobs_dirty or _jobs_t >= JOBS_EVERY):   # los puestos (paso 9.3): los cupos y quién va
 		jobs_dirty = false
@@ -204,12 +221,96 @@ func _run(p: Person, t: float) -> float:
 			if t < need:
 				p.step_t += t
 				return 0.0
-			var kind := stocks.take(SaveGame.whole(st, "pila", -1), p.id) if stocks else ""
-			if kind == "":   # no quedaba: decide otra cosa
+			var pile := SaveGame.whole(st, "pila", -1)
+			var want := SaveGame.whole(st, "n", 1)
+			var kind: String = stocks.piles[pile].tipo if stocks and pile >= 0 and pile < stocks.piles.size() else ""
+			var got := stocks.take_n(pile, p.id, want) if kind != "" else 0
+			if got <= 0:   # no quedaba: decide otra cosa
 				_fail(p)
 				return t - need
 			p.carry = kind
+			p.carry_n = got
+			_next(p)
+			return t - need
+		"llenar":   # llena el balde en el pozo o en el lago para su casa (10b)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			if p.carry != "":
+				_fail(p)
+				return t - need
+			p.carry = "agua"
+			p.carry_n = PeopleBalance.WATER_CARRY
+			_next(p)
+			return t - need
+		"despensa":   # saca una ración de la despensa de su casa para comerla (10a)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var kind := SaveGame.text(st, "tipo")
+			if p.carry != "" or sites == null or not sites.take_food(SaveGame.whole(st, "casa", -1), kind, p.id):
+				_fail(p)   # ya no quedaba: decide otra cosa
+				return t - need
+			p.carry = kind
 			p.carry_n = 1
+			_next(p)
+			return t - need
+		"rastrillar":   # rastrilla un saco de sal de los estanques y lo lleva en la mano (11d)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			if p.carry != "" or sites == null or not sites.rake(SaveGame.whole(st, "obra", -1), p.id):
+				_fail(p)   # la lluvia la disolvió, o la salina ya no está
+				return t - need
+			stocks.harvested("sal", 1)
+			p.carry = "sal"
+			p.carry_n = 1
+			_next(p)
+			return t - need
+		"partir":   # parte en el tajo el tronco que trae; la leña queda en la pila de la leñera (11a)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var site_id := SaveGame.whole(st, "obra", -1)
+			if p.carry != "madera" or sites == null or sites.get_site(site_id).is_empty():
+				_fail(p)
+				return t - need
+			var own := -1
+			for i in stocks.piles.size():
+				if int(stocks.piles[i].get("obra", -1)) == site_id and stocks.piles[i].tipo == "leña": own = i
+			stocks.converted("madera", 1, "leña", PeopleBalance.SPLIT_GIVES)
+			stocks.deposit_at(own, "leña", PeopleBalance.SPLIT_GIVES)
+			p.carry = ""
+			p.carry_n = 0
+			stats["split"] = stats.get("split", 0) + 1
+			_next(p)
+			return t - need
+		"guardar":   # guarda en su casa la leña que trae; lo que no entra vuelve a la pila (11a)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			if sites: sites.release(p.id)   # ya no viene en camino
+			if p.carry == "leña" and sites:
+				var put := sites.store_firewood(SaveGame.whole(st, "casa", -1), p.carry_n)
+				if put < p.carry_n: stocks.put_back("leña", p.carry_n - put, p.position)   # a la pila más cerca, no a la primera
+				stats["stocked"] = stats.get("stocked", 0) + put
+				p.carry = ""
+				p.carry_n = 0
+			elif p.carry == "agua" and sites:   # el agua (10b): lo que no entra se tira
+				stats["water"] = stats.get("water", 0) + sites.store_water(SaveGame.whole(st, "casa", -1), p.carry_n)
+				p.carry = ""
+				p.carry_n = 0
+			elif stocks and stocks.is_food(p.carry) and sites:   # la despensa (10a): lo que no entra vuelve a la pila más cerca
+				var put := sites.store_food(SaveGame.whole(st, "casa", -1), p.carry, p.carry_n)
+				if put < p.carry_n: stocks.put_back(p.carry, p.carry_n - put, p.position)
+				stats["pantry"] = stats.get("pantry", 0) + put
+				p.carry = ""
+				p.carry_n = 0
 			_next(p)
 			return t - need
 		"comer":
@@ -232,6 +333,9 @@ func _run(p: Person, t: float) -> float:
 			if t < need:
 				p.step_t += t
 				return 0.0
+			if st.has("casa") and (sites == null or not sites.take_water(SaveGame.whole(st, "casa", -1), p.id)):   # el agua de su casa (10b): ya no quedaba
+				_fail(p)
+				return t - need
 			Needs.drink(p)
 			stats.drinks += 1
 			_next(p)
@@ -241,7 +345,7 @@ func _run(p: Person, t: float) -> float:
 			if t < need:
 				p.step_t += t
 				return 0.0
-			var got := harvest.take(SaveGame.whole(st, "nodo", -1), p.id, Clock.day, st.has("oficio")) if harvest else {}
+			var got := harvest.take(SaveGame.whole(st, "nodo", -1), p.id, Clock.day, st.has("oficio"), now_hours()) if harvest else {}
 			if got.is_empty():   # otro llegó antes o lo desmarcaron
 				_fail(p)
 				return t - need
@@ -312,6 +416,11 @@ func _fail(p: Person) -> void:
 ## corta lo que no importa.
 func _urgent(p: Person) -> bool:
 	if p.plan.is_empty(): return false
+	# De noche no se pesca (recoge la caña: el pez no picó, no se pierde nada), esté cansado o no.
+	# Si ya lo sacó, el plan que queda es llevarlo y eso sigue (11b, lo encontró el revisor)
+	if GameClock.is_night_hour(Clock.hour):
+		for i in range(p.step, p.plan.size()):
+			if p.plan[i].get("k") == "trabajar" and p.plan[i].get("anim") == "pescar": return true
 	for st in p.plan:
 		if st.get("k") != "ir" and st.get("k") != "esperar": return false
 	if not tents.is_empty() and Decider.sleep_score(p, Clock.hour) >= 0.9: return true
@@ -329,7 +438,7 @@ func _decide(p: Person) -> void:
 	_drop(p)
 	var d := Decider.choose(p, {"hour": Clock.hour, "camp": camp, "from": p.position, "taken": _taken_near(p),
 		"stocks": stocks, "water": water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites,
-		"day": Clock.day, "now": now_hours(), "job": job_site(p)})
+		"day": Clock.day, "now": now_hours(), "job": job_site(p), "home": _home_of(p), "air": air_c, "weather": _weather})
 	_serial[p.id] = _serial.get(p.id, 0) + 1
 	p.plan = d.plan
 	p.why = d.why
@@ -339,6 +448,12 @@ func _decide(p: Person) -> void:
 	if d.get("reserve_node", -1) >= 0 and harvest: harvest.reserve(d.reserve_node, p.id, d.get("reserve_job", false))
 	if sites and not d.get("reserve_haul", []).is_empty(): sites.reserve_haul(d.reserve_haul[0], d.reserve_haul[1], p.id)
 	if sites and d.get("reserve_build", -1) >= 0: sites.reserve_build(d.reserve_build, p.id)
+	if sites and not d.get("reserve_firewood", []).is_empty(): sites.expect_firewood(d.reserve_firewood[0], d.reserve_firewood[1], p.id)
+	if sites and d.get("reserve_rake", -1) >= 0: sites.reserve_rake(d.reserve_rake, p.id)
+	if sites and not d.get("reserve_pantry", []).is_empty(): sites.reserve_pantry(d.reserve_pantry[0], d.reserve_pantry[1], p.id)
+	if sites and d.get("reserve_drink", -1) >= 0: sites.reserve_water(d.reserve_drink, p.id)
+	if sites and not d.get("reserve_water", []).is_empty(): sites.expect_water(d.reserve_water[0], d.reserve_water[1], p.id)
+	if sites and not d.get("reserve_food", []).is_empty(): sites.expect_food(d.reserve_food[0], d.reserve_food[1], p.id, String(d.reserve_food[2]) if d.reserve_food.size() > 2 else "")
 	stats.decisions += 1
 
 ## Dónde duerme: la puerta de su casa (una choza terminada, paso 9.2) o, si no tiene, la entrada
@@ -353,9 +468,11 @@ func tent_of(p: Person) -> Vector3:
 ## viento y la lluvia, sus rasgos y si se mueve. Durmiendo, además, las mantas.
 func felt_of(p: Person) -> float:
 	var shelter := "afuera"
-	if p.hidden(): shelter = "casa" if not _home_of(p).is_empty() else "carpa"
+	if p.hidden():
+		var home := _home_of(p)
+		shelter = "carpa" if home.is_empty() else ("casa" if Sites.firewood_of(home) > 0.0 else "casa_fria")
 	var st := p.current_step()
-	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar"]
+	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar"]
 	var t := Climate.felt(air_c, shelter, _weather, p.traits, active)
 	if st.get("k") == "dormir": t += Climate.BLANKETS_C
 	return t
@@ -439,7 +556,8 @@ func _drop(p: Person) -> void:
 	if stocks:
 		stocks.release(p.id)
 		if p.carry != "":   # interrumpido con algo en la mano (una ración, lo cosechado): vuelve a su pila
-			stocks.put_back(p.carry, maxi(p.carry_n, 1))
+			if not bool(Stocks.catalog(p.carry).get("sin_pila", false)):   # el balde de agua (10b) se tira: no tiene pila
+				stocks.put_back(p.carry, maxi(p.carry_n, 1), p.position)
 			p.carry = ""
 			p.carry_n = 0
 	if _waiting.has(p.id):
@@ -504,14 +622,20 @@ func _unreachable_work(p: Person) -> bool:
 				var id := SaveGame.whole(st, "nodo", -1)
 				if harvest and harvest.mark_unreachable(id, until):
 					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
-					Events.say("No llegan a algo marcado para cosechar (cerca de %d, %d): queda de lado un rato." % [int(harvest.nodes[id].pos.x), int(harvest.nodes[id].pos.z)], "warning")
+					var where := "a un lugar de pesca" if harvest.nodes[id].tipo == "pesca" else "a algo marcado para cosechar"
+					Events.say("No llegan %s (cerca de %d, %d): queda de lado un rato." % [where, int(harvest.nodes[id].pos.x), int(harvest.nodes[id].pos.z)], "warning")
 				return true
-			"entregar", "construir":
+			"entregar", "construir", "partir", "rastrillar":   # partir: no llegan al tajo de la leñera; rastrillar: a los estanques
 				var id := SaveGame.whole(st, "obra", -1)
 				if sites and sites.mark_unreachable(id, until):
 					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
 					var s := sites.get_site(id)
-					Events.say("No llegan a la obra %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
+					if st.get("k") == "partir":   # la leñera ya está hecha: lo que no se alcanza es su tajo
+						Events.say("No llegan al tajo %s: está encerrado o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
+					elif st.get("k") == "rastrillar":
+						Events.say("No llegan a los estanques %s: están encerrados o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
+					else:
+						Events.say("No llegan a la obra %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 				return true
 			"ir": continue
 		return false

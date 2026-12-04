@@ -88,19 +88,23 @@ static func variety(meals: Array) -> float:
 	return clampf(float(kinds.size() - 1) / float(maxi(could - 1, 1)), 0.0, 1.0)
 
 ## La comida que le toca (puro): de las que hay, la que menos comió últimamente; si empatan, la
-## de la pila más llena (así no comen todos lo mismo y las pilas bajan parejas). `available`:
-## los tipos con raciones libres; `amounts`: tipo → raciones libres. "" si no hay ninguna.
+## que antes se pudre (11c: el pescado fresco antes que la galleta), y si siguen empatadas, la de
+## la pila más llena (así no comen todos lo mismo y las pilas bajan parejas). `available`: los
+## tipos con raciones libres; `amounts`: tipo → raciones libres. "" si no hay ninguna.
 static func preferred_food(meals: Array, available: Array, amounts: Dictionary = {}) -> String:
 	var best := ""
 	var best_n := 1 << 30
+	var best_life := INF
 	var best_left := -1
 	for k in available:
 		var n := 0
 		for i in meals.size():
 			if meals[i] == k: n += 1 + (1 if i >= meals.size() - 2 else 0)   # lo último cuenta doble
+		var life: float = float(PeopleBalance.FOODS.get(k, {}).get("vida", INF))
 		var left: int = int(amounts.get(k, 0))
-		if n < best_n or (n == best_n and left > best_left):
+		if n < best_n or (n == best_n and (life < best_life or (life == best_life and left > best_left))):
 			best_n = n
+			best_life = life
 			best_left = left
 			best = k
 	return best

@@ -149,15 +149,14 @@ func _process(_d: float) -> bool:
 			# entera: saltearla deja a la gente agotada y duerme de día)
 			if (a.estado != "lista" or b.estado != "lista") and (clock.day == int(get_meta("dia0")) or clock.hour < 18.0): return false
 			_check("se levantaron las dos", a.estado == "lista" and b.estado == "lista", "día %d, a las %.1f" % [clock.day - int(get_meta("dia0")) + 1, clock.hour])
-			if clock.hour > 11.0:   # que quede tiempo de verlos trabajar
-				clock.hour = 8.0
-				m.atmosphere.apply_hour(8.0)
+			# Que quede tiempo de verlos trabajar: si terminaron tarde, se espera a la mañana
+			# siguiente (rebobinar la hora deja a la gente con dos horas de sueño y duerme hasta la tarde)
 			set_meta("esperar_manana", true)
 			m.people_sim.jobs_dirty = true
-			clock.set_speed(1.0)
 			_next()
 		8:
 			if has_meta("esperar_manana") and (clock.hour < 8.0 or clock.hour > 11.5): return false   # terminadas de noche: a la mañana
+			if has_meta("esperar_manana"): clock.set_speed(1.0)
 			remove_meta("esperar_manana")
 			if _wait(800): return false
 			var people: Array = m.people.all()
@@ -264,7 +263,7 @@ func _process(_d: float) -> bool:
 			if not has_meta("desde"): set_meta("desde", clock.hour)
 			if int(clock.hour) != int(get_meta("ult_h", -1)):
 				set_meta("ult_h", int(clock.hour))
-				for p in m.people.all().filter(func(q): return q.job == hut):
+				for p in m.people.all().filter(func(q): return q.job == hut or q.job == lodge):
 					var node: int = m.harvest.reserved_by(p.id)
 					var dist := -1.0
 					if node >= 0: dist = Vector2(p.position.x - m.harvest.nodes[node].pos.x, p.position.z - m.harvest.nodes[node].pos.z).length()
@@ -279,7 +278,11 @@ func _process(_d: float) -> bool:
 			for p in m.people.all().filter(func(q): return q.job == hut):
 				print("RECOLECTOR %s · %s · paso %s · por qué %s" % [p.name, "camina" if p.walking else "quieto", str(p.current_step().get("que", "")), str(p.why.slice(0, 3))])
 			print("MATAS en la zona: %d" % m.harvest.left_in(m.sites.get_site(hut).pos, 30.0, "bayas", clock.day))
-			_check("la recolectora juntó bayas en su choza", berries > 0, "%d" % berries)
+			# Lo que llegó a su pila: lo que hay, más lo que ya se comieron (desde el 11c las bayas, que se
+			# pudren antes, se comen primero: la pila de la choza se vacía apenas llegan) y lo podrido
+			var ate: int = int(m.stocks.eaten.get("bayas", 0))
+			var rot: int = int(m.stocks.spoiled.get("bayas", 0))
+			_check("la recolectora juntó bayas en su choza", berries + ate + rot > 0, "%d en la pila, %d comidas, %d podridas" % [berries, ate, rot])
 			var marked: int = m.harvest.marked.size()
 			_check("nadie marcó nada: lo hicieron por su puesto", marked == 0)
 			var st: Dictionary = m.people_sim.stats

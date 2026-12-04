@@ -18,7 +18,7 @@ const WARMEST_H: float = 15.0
 ## Cuánto baja el aire cada clima, a pleno (0 … 1 en WeatherState)
 const WEATHER_C := {"rain": 3.0, "snowfall": 4.0, "frost": 5.0, "gale": 2.0, "mist": 1.0}
 ## Lo que abriga cada lugar (°C sobre el aire)
-const SHELTER_C := {"afuera": 0.0, "carpa": 8.0, "casa": 20.0}
+const SHELTER_C := {"afuera": 0.0, "carpa": 8.0, "casa": 20.0, "casa_fria": 9.0}   ## casa_fria: sin leña, las paredes solas
 const WIND_CHILL: float = 4.0      ## afuera, con vendaval a pleno
 const WET_CHILL: float = 3.0       ## afuera, bajo la lluvia a pleno
 const ACTIVE_C: float = 2.0        ## caminando o trabajando
@@ -68,6 +68,13 @@ static func warmth_rate(felt_c: float) -> float:
 	if felt_c < COMFORT_LOW: return -(COMFORT_LOW - felt_c) * COLD_PER_DEGREE
 	if felt_c > COMFORT_HIGH: return minf((felt_c - COMFORT_HIGH) * WARM_PER_DEGREE + 4.0, WARM_MAX_RATE)
 	return 2.0
+
+## Lo que quema una casa por hora de juego con ese aire, en atados (puro): con templado nada; con
+## frío, más (en invierno ~3 por día). Paso 11a.
+const BURN_FROM: float = 15.0
+static func burn_rate(air_c: float) -> float:
+	if air_c >= BURN_FROM: return 0.0
+	return clampf((BURN_FROM - air_c) / 6.0, 0.2, 4.0) / 24.0
 
 ## La temperatura en palabras (para la barra de arriba y la carta).
 static func words(t: float) -> String:

@@ -28,6 +28,9 @@ var nodes: Array = []
 var marked := {}                   ## id → true
 var gone := {}                     ## id → true: talado o picado
 var picked := {}                   ## id → día en que la mata vuelve a dar
+var rested := {}                   ## id → hora de juego hasta la que el lugar de pesca descansa (11b)
+var covered := {}                  ## id → true: un lugar de pesca que tapa una obra (no se guarda: sale de las obras)
+var _first_fish := -1               ## el primer lugar de pesca (están todos al final)
 var _held := {}                    ## id → persona que va
 var _by_person := {}               ## persona → id
 var _blocked := {}                 ## id → hora de juego hasta la que no se llega (no se guarda)
@@ -40,14 +43,60 @@ static func type_of(kind: String) -> String:
 	if kind == BERRIES: return "bayas"
 	return ""
 
+## Los lugares de pesca (paso 11b, ShorePlanner.fishing_spots): se agregan AL FINAL, después de
+## lo del reparto, para que los ids de lo talado de las partidas guardadas no se corran. Cada uno
+## con `mira` (el agua a la que mira el que pesca) y `agua` (mar o lago).
+func add_fishing(spots: Array) -> void:
+	if _first_fish < 0: _first_fish = nodes.size()
+	for k in spots.size():
+		var s: Dictionary = spots[k]
+		nodes.append({"tipo": "pesca", "kind": "pesca", "idx": k, "pos": s.pos, "r": 0.2, "mira": s.mira, "agua": s.agua})
+
+## Dónde va el medallón de algo (sobre el agua, el de un lugar de pesca).
+func mark_pos(id: int) -> Vector3:
+	return nodes[id].get("mira", nodes[id].pos)
+
+## Los lugares de pesca que tapan las obras (cada una, su centro y su radio): se rehace entero
+## cuando se pone o se cancela una obra, y al cargar.
+func cover_with(circles: Array) -> void:
+	covered.clear()
+	if _first_fish < 0: return
+	for id in range(_first_fish, nodes.size()):   # solo la pesca, que está al final (se llama al poner cada obra)
+		var p: Vector3 = nodes[id].pos
+		for c in circles:
+			var at: Vector3 = c[0]
+			if Vector2(p.x - at.x, p.z - at.z).length() < float(c[1]):
+				covered[id] = true
+				break
+
+## Por qué un oficio no tiene nada para hacer en su zona ("" si tiene): "ocupado" (los demás ya
+## están en lo que queda), "descansa" (los peces se espantaron), "lejos" (no se llega), "helado"
+## (el lago, en invierno) o "nada".
+func why_none(center: Vector3, radius: float, tipo: String, day: int, now: float) -> String:
+	var why := {}
+	for id in nodes.size():
+		var n: Dictionary = nodes[id]
+		if n.tipo != tipo or gone.has(id) or covered.has(id): continue
+		if Vector2(n.pos.x - center.x, n.pos.z - center.z).length() > radius: continue
+		if tipo == "pesca" and n.get("agua", "mar") == "lago" and GameClock.season_of(day) == 3: why["helado"] = true
+		elif now >= 0.0 and rested.has(id) and now < float(rested[id]): why["descansa"] = true
+		elif blocked(id, now): why["lejos"] = true
+		elif _held.has(id): why["ocupado"] = true
+		elif ready(id, day, now): return ""
+	for k in ["ocupado", "descansa", "lejos", "helado"]:
+		if why.has(k): return k
+	return "nada"
+
 ## Arma la lista desde el reparto de la vegetación (VegetationPlanner.plan). `footprints`:
 ## la huella de cada modelo de roca a escala 1 (VegetationView.footprints); sin ella, un
 ## círculo como antes.
 func build(plan: Dictionary, footprints: Dictionary = {}) -> void:
 	nodes.clear()
+	_first_fish = -1
 	marked.clear()
 	gone.clear()
 	picked.clear()
+	rested.clear()
 	_held.clear()
 	_by_person.clear()
 	var kinds: Array = plan.keys()
@@ -87,16 +136,20 @@ static func edge(node: Dictionary, dir: Vector3) -> float:
 
 ## ¿Se puede cosechar hoy? (no se taló; la mata, si ya volvió a dar y no es invierno: las bayas
 ## son de estación, como en Farthest Frontier)
-func ready(id: int, day: int) -> bool:
+func ready(id: int, day: int, now: float = -1.0) -> bool:
 	if id < 0 or id >= nodes.size() or gone.has(id): return false
 	if nodes[id].tipo == "bayas" and GameClock.season_of(day) == 3: return false
+	if nodes[id].tipo == "pesca":
+		if covered.has(id): return false   # tapado por una obra
+		if nodes[id].get("agua", "mar") == "lago" and GameClock.season_of(day) == 3: return false   # el lago, helado en invierno (el mar no)
+	if now >= 0.0 and rested.has(id) and now < float(rested[id]): return false   # el lugar de pesca descansa
 	return not picked.has(id) or day >= int(picked[id])
 
 ## Marca (o desmarca) estas cosas. Devuelve cuántas cambiaron.
 func mark(ids: Array, on: bool) -> int:
 	var n := 0
 	for id in ids:
-		if id < 0 or id >= nodes.size() or gone.has(id): continue
+		if id < 0 or id >= nodes.size() or gone.has(id) or nodes[id].tipo == "pesca": continue   # la pesca es del pescador
 		if on and not marked.has(id):
 			marked[id] = true
 			n += 1
@@ -147,7 +200,7 @@ func nearest_in(center: Vector3, radius: float, tipo: String, from: Vector3, day
 		var c: Vector3 = n.pos
 		if absf(c.x - center.x) > radius or absf(c.z - center.z) > radius: continue
 		if Vector2(c.x - center.x, c.z - center.z).length_squared() > r2: continue
-		if _held.has(id) or not ready(id, day) or blocked(id, now): continue
+		if _held.has(id) or not ready(id, day, now) or blocked(id, now): continue
 		var d: float = from.distance_squared_to(c)
 		if d < best_d:
 			best_d = d
@@ -203,14 +256,15 @@ func _drop_hold(id: int) -> void:
 
 ## `who` termina de trabajar `id`: lo cosecha. Devuelve {da, n} (lo que da) o {} si ya no se
 ## podía (otro llegó antes, se desmarcó, la mata no volvió a dar).
-func take(id: int, who: int, day: int, job: bool = false) -> Dictionary:
-	if not ready(id, day) or (not job and not marked.has(id)): return {}
+func take(id: int, who: int, day: int, job: bool = false, now: float = -1.0) -> Dictionary:
+	if not ready(id, day, now) or (not job and not marked.has(id)): return {}
 	if _held.has(id) and _held[id] != who: return {}
 	release(who)
 	_drop_hold(id)
 	marked.erase(id)
 	var tp: String = nodes[id].tipo
 	if tp == "bayas": picked[id] = day + PeopleBalance.BERRY_REGROW_DAYS
+	elif tp == "pesca": rested[id] = maxf(now, 0.0) + PeopleBalance.FISH_REST_H   # el lugar queda; descansa unas horas
 	else: gone[id] = true
 	changed.emit(id)
 	var h: Dictionary = PeopleBalance.HARVEST[tp]
@@ -220,6 +274,7 @@ func take(id: int, who: int, day: int, job: bool = false) -> Dictionary:
 ## forma: antes era un círculo de 1,1 × escala y quedaba a casi 2 m de la piedra, picando el aire).
 func stand_point(id: int, from: Vector3) -> Vector3:
 	var node: Dictionary = nodes[id]
+	if node.tipo == "pesca": return node.pos   # el lugar de pesca ya es donde se para, en la orilla
 	var c: Vector3 = node.get("c", node.pos)
 	var d := Vector3(from.x - c.x, 0.0, from.z - c.z)
 	d = d.normalized() if d.length() > 0.01 else Vector3.BACK
@@ -231,7 +286,7 @@ func stand_point(id: int, from: Vector3) -> Vector3:
 func in_rect(rect: Rect2, project: Callable) -> Array:
 	var out: Array = []
 	for id in nodes.size():
-		if gone.has(id): continue
+		if gone.has(id) or nodes[id].tipo == "pesca": continue   # la pesca no se marca: es del pescador
 		var sp: Vector2 = project.call(nodes[id].pos)
 		if sp != Vector2.INF and rect.has_point(sp): out.append(id)
 	return out
@@ -241,12 +296,15 @@ func in_rect(rect: Rect2, project: Callable) -> Array:
 func save_state() -> Dictionary:
 	var pk := {}
 	for id in picked: pk[str(id)] = picked[id]
-	return {"marcadas": marked.keys(), "cosechadas": gone.keys(), "matas": pk}
+	var rs := {}
+	for id in rested: rs[str(id)] = snappedf(float(rested[id]), 0.01)
+	return {"marcadas": marked.keys(), "cosechadas": gone.keys(), "matas": pk, "pesca": rs}
 
 func load_state(d: Dictionary) -> void:
 	marked.clear()
 	gone.clear()
 	picked.clear()
+	rested.clear()
 	_held.clear()
 	_by_person.clear()
 	for id in d.get("cosechadas", []):
@@ -260,5 +318,10 @@ func load_state(d: Dictionary) -> void:
 		for k in pk:
 			var i := int(k)
 			if i >= 0 and i < nodes.size(): picked[i] = int(pk[k])
+	var rs = d.get("pesca", {})
+	if rs is Dictionary:
+		for k in rs:
+			var i := int(k)
+			if i >= 0 and i < nodes.size() and nodes[i].tipo == "pesca": rested[i] = float(rs[k])
 	for i in nodes.size():
 		if gone.has(i) or marked.has(i): changed.emit(i)

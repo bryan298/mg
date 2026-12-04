@@ -85,19 +85,123 @@ const CAMP_TENTS: int = 3          ## carpas del arranque (los ocho, de a tres p
 ## Lo que se salvó del naufragio, una pila por comida: [nombre, cuánto sacia, raciones al llegar,
 ## cuánto cambia la sed (el pescado salado da sed; las manzanas tienen agua)].
 const FOODS := {
-	"galleta": {"nombre": "galleta de barco", "sacia": 35.0, "inicial": 50, "sed": 0.0},
-	"pescado": {"nombre": "pescado salado", "sacia": 45.0, "inicial": 40, "sed": -8.0},
-	"queso": {"nombre": "queso", "sacia": 40.0, "inicial": 30, "sed": 0.0},
-	"manzanas": {"nombre": "manzanas", "sacia": 25.0, "inicial": 30, "sed": 6.0},
-	"bayas": {"nombre": "bayas", "sacia": 22.0, "inicial": 0, "sed": 4.0, "lleno": 24},   ## las que se cosechan (9.1)
+	"galleta": {"nombre": "galleta de barco", "uno": "una galleta", "varios": "galletas de barco", "sacia": 35.0, "inicial": 50, "sed": 0.0, "vida": 240.0},
+	"pescado": {"nombre": "pescado salado", "uno": "un pescado salado", "varios": "pescados salados", "sacia": 45.0, "inicial": 40, "sed": -8.0, "vida": 160.0},   ## la sal lo conserva
+	"queso": {"nombre": "queso", "uno": "un queso", "varios": "quesos", "sacia": 40.0, "inicial": 30, "sed": 0.0, "vida": 60.0},
+	"manzanas": {"nombre": "manzanas", "uno": "una manzana", "sacia": 25.0, "inicial": 30, "sed": 6.0, "vida": 24.0},
+	"bayas": {"nombre": "bayas", "uno": "un puñado de bayas", "varios": "puñados de bayas", "sacia": 22.0, "inicial": 0, "sed": 4.0, "lleno": 24, "vida": 6.0},   ## las que se cosechan (9.1)
+	"pescado_fresco": {"nombre": "pescado fresco", "uno": "un pescado", "varios": "pescados frescos", "sacia": 40.0, "inicial": 0, "sed": 0.0, "lleno": 24, "campamento": false, "vida": 2.0},   ## paso 11b: de la choza del pescador (su pila es la de ella), todo el año
 }
 
+## Lo que se pudre (paso 11c, como en Farthest Frontier): `vida` en FOODS = en cuántos días se
+## pudre la mitad de una pila al aire a ROT_REF_C. Cada ROT_DOUBLE_C más de calor va el doble de
+## rápido (y la mitad con menos), entre ROT_MIN y ROT_MAX; helado (≤ 0 °C) casi no se pudre
+## (ROT_FROZEN), con un deshielo parejo hasta ROT_THAW_C; mojado por la lluvia, ROT_WET más.
+## Lo salado y la galleta duran meses; el pescado fresco, un par de días: comerlo primero o salarlo.
+const ROT_REF_C: float = 15.0
+const ROT_DOUBLE_C: float = 10.0
+const ROT_MIN: float = 0.25
+const ROT_MAX: float = 3.0
+const ROT_FROZEN: float = 0.08
+const ROT_THAW_C: float = 3.0
+const ROT_WET: float = 0.6
+
+## Cuánto más rápido (o más lento) que a ROT_REF_C se pudre con este aire (puro). `wet`: 0 … 1.
+static func rot_factor(air_c: float, wet: float = 0.0) -> float:
+	var f: float
+	if air_c <= 0.0: f = ROT_FROZEN
+	elif air_c < ROT_THAW_C: f = lerpf(ROT_FROZEN, _rot_warm(ROT_THAW_C), air_c / ROT_THAW_C)
+	else: f = _rot_warm(air_c)
+	return f * (1.0 + ROT_WET * clampf(wet, 0.0, 1.0))
+
+static func _rot_warm(t: float) -> float:
+	return clampf(pow(2.0, (t - ROT_REF_C) / ROT_DOUBLE_C), ROT_MIN, ROT_MAX)
+
+## Cuántas de `n` raciones de `kind` se pudren por día con este aire (puro; 0 si no se pudre).
+static func rot_per_day(kind: String, n: int, air_c: float, wet: float = 0.0) -> float:
+	var life: float = float(FOODS.get(kind, {}).get("vida", 0.0))
+	if life <= 0.0 or n <= 0: return 0.0
+	return float(n) * log(2.0) / life * rot_factor(air_c, wet)
+
+## Los tipos que tienen pila en el campamento (puro), en el orden de siempre.
+static func camp_kinds(catalog: Dictionary) -> Array:
+	return catalog.keys().filter(func(k): return bool(catalog[k].get("campamento", true)))
+
+## En las comidas, `uno` y `varios` dicen una sola y varias contadas ("un pescado", "5 pescados
+## frescos": Stocks.count_words); `nombre` es el de la pila ("pescado fresco").
 ## Lo que no se come (paso 9.1): lo que se cosecha y se guarda en su pila del campamento.
-## `lleno`: con cuántas la pila se ve entera (las que arrancan vacías crecen hasta ese tamaño).
+## `lleno`: con cuántas la pila se ve entera (las que arrancan vacías crecen hasta ese tamaño);
+## `uno`: cómo se dice uno solo ("Lleva un tronco", no "Lleva troncos"); `campamento`: false si
+## no tiene pila en el campamento (la leña: sumarla corría las demás pilas y cambiaba el
+## campamento de las partidas ya guardadas).
 const ITEMS := {
-	"madera": {"nombre": "troncos", "lleno": 12},
-	"piedra": {"nombre": "piedras", "lleno": 12},
+	"madera": {"nombre": "troncos", "uno": "un tronco", "lleno": 12},
+	"piedra": {"nombre": "piedras", "uno": "una piedra", "lleno": 12},
+	"leña": {"nombre": "atados de leña", "uno": "un atado de leña", "lleno": 18, "campamento": false},   ## paso 11a: sale de la leñera (su pila es la de ella) y se quema en las casas
+	"sal": {"nombre": "sal", "uno": "un saco de sal", "varios": "sacos de sal", "lleno": 16, "campamento": false},
+	"agua": {"nombre": "agua", "uno": "un balde de agua", "varios": "tragos de agua", "campamento": false, "sin_pila": true},   ## paso 10b: en el balde, del pozo a la casa (no tiene pila: interrumpido, se tira)   ## paso 11d: de las salinas (su pila es la de ellas); conserva la comida (11e)
 }
+
+## Las salinas (paso 11d; el GDD: "salinas en la franja de marea → sal común"): el sol y el
+## calor secan el agua de mar de los estanques y dejan una costra de sal que el salinero
+## rastrilla, de a un saco. Sale de día, con sol y calor: SALT_PER_HOUR sacos por hora a 20 °C
+## despejado (con la sal del suelo plena); nada de noche, con menos de SALT_COLD_C ni con lluvia,
+## nieve o helada. La lluvia además disuelve lo que había (SALT_WASH por hora con lluvia plena).
+## Los estanques guardan hasta SALT_CAP sacos sin rastrillar.
+const SALT_PER_HOUR: float = 0.45
+const SALT_COLD_C: float = 4.0
+const SALT_FULL_C: float = 20.0
+const SALT_HOT_MAX: float = 1.4    ## con mucho calor, hasta esto más
+const SALT_WASH: float = 0.35
+const SALT_CAP: float = 8.0
+const SALT_SOIL_MIN: float = 0.6   ## con poca sal en el suelo de la costa (SoilPlanner), da esto
+const RAKE_S: float = 9.0          ## rastrillar un saco de sal
+const SALT_SEA_REACH: float = 6.0  ## la salina va a esto del mar, como mucho
+const SALT_DAY_HOURS: float = 12.0 ## las horas de sol de un día (para decir cuánto da por día)
+const SALT_MAX_ABOVE: float = 1.8  ## y casi al nivel del agua: los estanques se llenan con la marea
+
+## Cuántos sacos de sal por hora dan los estanques de una salina (puro). `day`: hay sol (no es de
+## noche); `w`: Climate.weather_of (rain, snowfall, frost, gale, mist); `soil_salt`: 0 … 1.
+static func salt_rate(day: bool, air_c: float, w: Dictionary, soil_salt: float = 1.0) -> float:
+	if not day or air_c <= SALT_COLD_C: return 0.0
+	var wet := maxf(float(w.get("rain", 0.0)), float(w.get("snowfall", 0.0)))
+	if wet > 0.05 or float(w.get("frost", 0.0)) > 0.3: return 0.0
+	var heat := clampf((air_c - SALT_COLD_C) / (SALT_FULL_C - SALT_COLD_C), 0.0, SALT_HOT_MAX)
+	var sky := 1.0 - 0.7 * clampf(float(w.get("mist", 0.0)), 0.0, 1.0) + 0.15 * clampf(float(w.get("gale", 0.0)), 0.0, 1.0)   # la niebla tapa el sol; el viento ayuda a secar
+	return SALT_PER_HOUR * heat * sky * lerpf(SALT_SOIL_MIN, 1.0, clampf(soil_salt, 0.0, 1.0))
+
+## Por qué los estanques no dan sal ahora (puro): "" si dan; si no, lo que dice el panel y el salinero.
+static func salt_why_not(day: bool, air_c: float, w: Dictionary) -> String:
+	if maxf(float(w.get("rain", 0.0)), float(w.get("snowfall", 0.0))) > 0.05: return "con lluvia no se seca y la sal se disuelve"
+	if air_c <= SALT_COLD_C or float(w.get("frost", 0.0)) > 0.3: return "con frío no evapora"
+	if not day: return "de noche no evapora"
+	return ""
+## La leña (paso 11a): cada choza guarda hasta HOME_FIREWOOD atados y quema según el frío
+## (Climate.burn_rate); sin leña abriga como paredes solas. Los que viven ahí la van a buscar
+## cuando les queda FIREWOOD_LOW o menos, de a FIREWOOD_CARRY.
+const HOME_FIREWOOD: float = 8.0
+const HOME_COLD_C: float = 8.0      ## con el aire por debajo, una casa sin leña es un problema: copo, escarcha, aviso, panel en rojo, y buscar leña le gana a calentarse adentro (un solo umbral para todo)
+const FIREWOOD_LOW: float = 4.0
+const FIREWOOD_CARRY: int = 2
+## La despensa de la casa (paso 10a, como Farthest Frontier): cada casa guarda hasta HOME_FOOD
+## raciones; con HOME_FOOD_LOW o menos, uno de la casa va a la pila más cerca y trae FOOD_CARRY.
+## Se come de la despensa si la casa no queda más de HOME_EAT_SLACK m más lejos que la pila.
+## Bajo techo se pudre a HOME_ROT de lo que se pudre al aire.
+const HOME_FOOD: int = 12
+const HOME_FOOD_LOW: int = 5
+const FOOD_CARRY: int = 4
+const HOME_EAT_SLACK: float = 25.0
+const HOME_ROT: float = 0.5
+## El agua de la casa (paso 10b): hasta HOME_WATER tragos; con HOME_WATER_LOW o menos, uno de la
+## casa trae un balde (WATER_CARRY tragos) del pozo o de un lago dulce; llenarlo tarda FILL_S.
+const HOME_WATER: int = 6
+const HOME_WATER_LOW: int = 2
+const WATER_CARRY: int = 4
+const FILL_S: float = 5.4
+const SPLIT_S: float = 12.0        ## lo que tarda en partir un tronco
+const SPLIT_GIVES: int = 3         ## los atados de leña que da un tronco
+const SPLIT_PER_HOME: int = 12      ## el hachero parte hasta tener esto por casa en las pilas (más SPLIT_RESERVE): no se come los troncos de las obras
+const SPLIT_RESERVE: int = 6
 
 ## Cosechar (paso 9.1, la herramienta de Farthest Frontier): qué da cada cosa marcada, cuánto
 ## tarda (s de juego), con qué animación y cómo se dice. Los árboles y las rocas desaparecen;
@@ -106,7 +210,10 @@ const HARVEST := {
 	"arbol": {"da": "madera", "n": 1, "s": 14.0, "anim": "talar", "que": "tala un árbol"},
 	"roca": {"da": "piedra", "n": 1, "s": 12.0, "anim": "talar", "que": "pica una roca"},
 	"bayas": {"da": "bayas", "n": 4, "s": 4.8, "anim": "Take_2", "que": "junta bayas"},
+	"pesca": {"da": "pescado_fresco", "n": 1, "s": 26.0, "anim": "pescar", "que": "pesca"},   ## paso 11b: con la caña, mirando al agua
 }
+const FISH_REST_H: float = 4.0      ## el lugar de pesca descansa estas horas después de sacar un pez (se espantan)
+const FISH_WINTER: float = 1.35     ## en invierno pican menos: se espera más
 const BERRY_REGROW_DAYS: int = 7   ## una estación
 const DROP_S: float = 2.4          ## dejar lo que trae en la pila
 const MEALS_REMEMBERED: int = 6    ## las últimas comidas que cuentan para la variedad
@@ -151,6 +258,12 @@ const SIP_S: float = 3.0                ## tomar
 ## juego son 9 s y no 20, así que todo lo que se hace de noche dura el doble de horas (una cena
 ## que empezaba a las 20 terminaba a las 23; la sonda del 2-dic).
 const MEAL_HOURS := [[6.5, 8.0], [12.0, 13.5], [17.5, 19.0]]
-const EVENING := [17.5, 19.5]           ## antes de acostarse, también toman agua
+const EVENING := [17.5, 19.5]           ## antes de acostarse, también toman agua; y es la hora de la plaza (8.2)
+const PLAZA_RING: float = 2.4           ## la ronda de la plaza, alrededor del centro del campamento
+const PLAZA_RING_OUT: float = 3.8       ## la segunda ronda (de 16), cuando son más de diez
+const PLAZA_FREE: float = 4.8           ## hasta acá no se construye: la plaza queda libre
+const PLAZA_SCORE: float = 0.45         ## juntarse al atardecer: le gana a esperar
+const PLAZA_SOCIABLE: float = 0.14      ## el sociable, más
+const EVENING_WORK: float = 0.7         ## al atardecer el trabajo pesa menos (salvo al trabajador)
 const BEDTIME: float = 19.5             ## a la carpa con la última luz (caminar de noche cuesta el doble de horas)
 const BEDTIME_LATE: float = 22.0        ## el noctámbulo

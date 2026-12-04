@@ -10,7 +10,7 @@ const ICONS := "res://assets/ui/icons/resources/icon_%s_resource.png"
 const BUILDING_ICONS := "res://assets/ui/buildings/%s.png"
 const SIZE: float = 66.0
 ## Qué icono de recurso tiene cada cosa del juego (los íconos son del pipeline viejo)
-const ITEM_ICON := {"madera": "wood", "piedra": "stone", "bayas": "berries"}
+const ITEM_ICON := {"madera": "wood", "piedra": "stone", "bayas": "berries", "leña": "firewood", "pescado_fresco": "fish", "sal": "salt_sack"}
 
 var harvest_tool: HarvestTool = null
 var build_tool: BuildTool = null
@@ -126,7 +126,7 @@ func _build_menu() -> void:
 		var b := Button.new()
 		b.name = "Construir_" + tipo
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(250, 72)
+		b.custom_minimum_size = Vector2(330, 72)   # los nombres largos ("Choza de la recolectora") entran enteros
 		UIStyle.style_button(b)
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -149,12 +149,23 @@ func _build_menu() -> void:
 		col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(col)
 		var name := Label.new()
-		name.text = "%s  (%s)" % [String(Sites.BUILDINGS[tipo].nombre).capitalize(), OS.get_keycode_string(o[2])]
+		var nombre := String(Sites.BUILDINGS[tipo].nombre)
+		name.text = nombre.left(1).to_upper() + nombre.substr(1)   # "Cabaña del leñador", no "Cabaña Del Leñador"
 		if UIStyle.title_font(): name.add_theme_font_override("font", UIStyle.title_font())
 		name.add_theme_font_size_override("font_size", 16)
 		name.add_theme_color_override("font_color", UIStyle.GOLD)
 		col.add_child(name)
-		col.add_child(UIStyle.amount_row(cost_items(tipo), 20, 14))
+		var cost := HBoxContainer.new()   # lo que cuesta y, al costado, su tecla
+		cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cost.add_theme_constant_override("separation", 14)
+		cost.add_child(UIStyle.amount_row(cost_items(tipo), 20, 14))
+		var key := Label.new()
+		key.text = "tecla %s" % OS.get_keycode_string(o[2])
+		key.add_theme_font_size_override("font_size", 13)
+		key.add_theme_color_override("font_color", Color(0.80, 0.70, 0.50))
+		key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		cost.add_child(key)
+		col.add_child(cost)
 		b.pressed.connect(func():
 			build_tool.set_active(true, tipo)
 			_menu.visible = false

@@ -13,6 +13,13 @@ extends RefCounted
 ##   {"k": "beber", "s", "mx", "mz", "que"}        tomar agua del pozo o de un lago (8.1)
 ##   {"k": "dormir", "que"}                        dormir en su carpa hasta que sea de día (8.1)
 ##   {"k": "abrigarse", "s", "que"}                calentarse adentro de su choza o su carpa (8.2)
+##   {"k": "partir", "obra", "s", "mx", "mz", "que"} partir en el tajo el tronco que trae (11a)
+##   {"k": "guardar", "casa", "s", "mx", "mz", "que"} guardar en su casa la leña que trae (11a)
+##   {"k": "rastrillar", "obra", "s", "mx", "mz", "que"} rastrillar un saco de sal de los estanques (11d)
+##   {"k": "despensa", "casa", "tipo", "s", "mx", "mz", "que"} sacar una ración de la despensa de su casa (10a)
+##   {"k": "llenar", "s", "mx", "mz", "que"}       llenar el balde en el pozo o el lago para la casa (10b)
+##   ("beber" con "casa": un trago del agua de su casa, 10b)
+## "tomar" puede llevar "n": cuántos saca de una vez (la leña, de a dos).
 ##   {"k": "trabajar", "nodo", "s", "anim", "mx", "mz", "que", ["oficio"]}  talar, picar o juntar lo
 ##                                                 marcado (9.1); con "oficio" (el id de su puesto,
 ##                                                 9.3), lo de la zona de su edificio, marcado o no
@@ -22,22 +29,50 @@ extends RefCounted
 ## `que` es lo que se le cuenta al jugador ("pasea", "come queso"). `mx`/`mz`: hacia dónde
 ## mira mientras lo hace (la pila, el pozo).
 
-const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse"]
+const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar"]
 
 static func go_to(p: Vector3, what: String) -> Dictionary:
 	return {"k": "ir", "x": snappedf(p.x, 0.01), "z": snappedf(p.z, 0.01), "que": what}
 
-static func wait(seconds: float, what: String) -> Dictionary:
-	return {"k": "esperar", "s": snappedf(maxf(seconds, 0.0), 0.01), "que": what}
+## `look_at`: hacia dónde mira mientras espera (la ronda de la plaza mira al medio); INF, a ningún lado.
+static func wait(seconds: float, what: String, look_at: Vector3 = Vector3.INF) -> Dictionary:
+	var st := {"k": "esperar", "s": snappedf(maxf(seconds, 0.0), 0.01), "que": what}
+	if look_at != Vector3.INF:
+		st["mx"] = snappedf(look_at.x, 0.01)
+		st["mz"] = snappedf(look_at.z, 0.01)
+	return st
 
-static func take(pile: int, look_at: Vector3, what: String) -> Dictionary:
-	return {"k": "tomar", "pila": pile, "s": PeopleBalance.TAKE_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+static func take(pile: int, look_at: Vector3, what: String, n: int = 1) -> Dictionary:
+	var st := {"k": "tomar", "pila": pile, "s": PeopleBalance.TAKE_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+	if n > 1: st["n"] = n
+	return st
+
+static func split(site: int, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "partir", "obra": site, "s": PeopleBalance.SPLIT_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
+static func rake(site: int, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "rastrillar", "obra": site, "s": PeopleBalance.RAKE_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
+static func take_home(home: int, kind: String, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "despensa", "casa": home, "tipo": kind, "s": PeopleBalance.TAKE_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
+static func store_home(home: int, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "guardar", "casa": home, "s": PeopleBalance.DROP_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
 static func eat(what: String) -> Dictionary:
 	return {"k": "comer", "s": PeopleBalance.EAT_S, "que": what}
 
-static func drink(look_at: Vector3, what: String) -> Dictionary:
-	return {"k": "beber", "s": PeopleBalance.PULL_S + PeopleBalance.SIP_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+## `home` >= 0: toma un trago del agua de su casa (10b; solo tomar, no hay balde que subir).
+static func drink(look_at: Vector3, what: String, home: int = -1) -> Dictionary:
+	var st := {"k": "beber", "s": PeopleBalance.PULL_S + PeopleBalance.SIP_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+	if home >= 0:
+		st["casa"] = home
+		st["s"] = PeopleBalance.SIP_S
+	return st
+
+## Llenar el balde en el pozo o en el lago para la casa (10b).
+static func fill(look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "llenar", "s": PeopleBalance.FILL_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
 static func sleep(what: String) -> Dictionary:
 	return {"k": "dormir", "que": what}
@@ -81,15 +116,23 @@ static func sanitize(raw) -> Array:
 		var face := Vector3(SaveGame.num(st, "mx"), 0.0, SaveGame.num(st, "mz"))
 		match st.k:
 			"ir": out.append(go_to(Vector3(SaveGame.num(st, "x"), 0.0, SaveGame.num(st, "z")), SaveGame.text(st, "que", "camina")))
-			"esperar": out.append(wait(SaveGame.num(st, "s"), SaveGame.text(st, "que", "espera")))
-			"tomar": out.append(take(SaveGame.whole(st, "pila", -1), face, SaveGame.text(st, "que", "agarra comida")))
+			"esperar": out.append(wait(SaveGame.num(st, "s"), SaveGame.text(st, "que", "espera"), face if st.has("mx") else Vector3.INF))
+			"tomar": out.append(take(SaveGame.whole(st, "pila", -1), face, SaveGame.text(st, "que", "agarra comida"), clampi(SaveGame.whole(st, "n", 1), 1, 10)))
+			"partir": out.append(split(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "parte leña")))
+			"rastrillar": out.append(rake(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "rastrilla sal")))
+			"despensa":
+				var kind := SaveGame.text(st, "tipo")
+				if PeopleBalance.FOODS.has(kind): out.append(take_home(SaveGame.whole(st, "casa", -1), kind, face, SaveGame.text(st, "que", "agarra comida de la despensa")))
+			"guardar": out.append(store_home(SaveGame.whole(st, "casa", -1), face, SaveGame.text(st, "que", "guarda leña")))
 			"comer": out.append(eat(SaveGame.text(st, "que", "come")))
-			"beber": out.append(drink(face, SaveGame.text(st, "que", "toma agua")))
+			"beber": out.append(drink(face, SaveGame.text(st, "que", "toma agua"), SaveGame.whole(st, "casa", -1)))
+			"llenar": out.append(fill(face, SaveGame.text(st, "que", "llena el balde")))
 			"dormir": out.append(sleep(SaveGame.text(st, "que", "duerme")))
 			"abrigarse": out.append(warm_up(SaveGame.num(st, "s", PeopleBalance.WARM_UP_MAX_S), SaveGame.text(st, "que", "se calienta")))
 			"trabajar":
 				var anim := SaveGame.text(st, "anim", "talar")
-				out.append(work(SaveGame.whole(st, "nodo", -1), SaveGame.num(st, "s", 10.0), anim if anim in ["talar", "Take_2"] else "talar", face, SaveGame.text(st, "que", "trabaja"), SaveGame.whole(st, "oficio", -1)))
+				var known: Array = PeopleBalance.HARVEST.values().map(func(h): return String(h.anim))   # talar, juntar, pescar…: lo que se cosecha
+				out.append(work(SaveGame.whole(st, "nodo", -1), SaveGame.num(st, "s", 10.0), anim if anim in known else "talar", face, SaveGame.text(st, "que", "trabaja"), SaveGame.whole(st, "oficio", -1)))
 			"dejar": out.append(drop(face, SaveGame.text(st, "que", "deja lo que trae")))
 			"entregar": out.append(hand_over(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "deja material en la obra")))
 			"construir": out.append(build(SaveGame.whole(st, "obra", -1), SaveGame.num(st, "s", Sites.BUILD_CHUNK), face, SaveGame.text(st, "que", "construye")))

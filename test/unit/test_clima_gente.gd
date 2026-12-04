@@ -68,6 +68,7 @@ func test_entra_en_calor_en_su_choza() -> void:
 	var s := Sites.new()
 	var hut := s.place("choza", Vector3(40, 0, 40))
 	s.get_site(hut).estado = "lista"
+	s.store_firewood(hut, 8)   # con el fuego prendido (11a): sin leña abriga como paredes solas
 	var pp := People.new()
 	var p := _adult(pp, Vector3(30, 0, 30))
 	p.home = hut
@@ -100,3 +101,33 @@ func test_los_ajustes_graficos() -> void:
 	var g := GraphicsSettings.new()
 	assert_eq(g.fps_cap, 60, "arranca con tope de 60")
 	g.free()
+
+## La plaza (8.2, "atardecer: plaza" del día típico): al atardecer el que terminó se junta en
+## ronda en el medio del campamento, mirando al medio; el sociable, más; el trabajador sigue con lo
+## suyo; a la mañana nadie va a la plaza.
+func test_al_atardecer_se_juntan_en_la_plaza() -> void:
+	var pp := People.new()
+	var p := _adult(pp, Vector3(10, 0, 10))
+	var camp := Vector3.ZERO
+	var ctx := {"hour": 18.0, "camp": camp, "from": p.position}
+	var d := Decider.choose(p, ctx)
+	assert_eq(d.why[0][0], "plaza")
+	var spot := Plan.target(d.plan[0])
+	assert_almost_eq(Vector2(spot.x, spot.y).length(), PeopleBalance.PLAZA_RING, 0.05, "en la ronda")
+	assert_eq(Plan.facing(d.plan[1]), Vector2.ZERO, "mirando al medio")
+	ctx.hour = 10.0
+	assert_false(Decider.choose(p, ctx).why.any(func(x): return x[0] == "plaza"), "a la mañana no hay plaza")
+	# El sociable la quiere más; el trabajador con puesto sigue trabajando
+	var s := _adult(pp, Vector3(12, 0, 10))
+	s.traits = ["sociable"]
+	ctx.hour = 18.0
+	var ds := Decider.choose(s, ctx)
+	var score_of := func(why: Array, k: String) -> float:
+		for e in why:
+			if e[0] == k: return float(e[1])
+		return 0.0
+	assert_true(score_of.call(ds.why, "plaza") > score_of.call(d.why, "plaza"))
+	# Dos que deciden juntos no quedan en el mismo lugar de la ronda
+	var other := Decider.choose(s, {"hour": 18.0, "camp": camp, "from": s.position, "taken": [Vector3(spot.x, 0, spot.y)]})
+	var spot2 := Plan.target(other.plan[0])
+	assert_true(spot.distance_to(spot2) > 1.0)
