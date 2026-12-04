@@ -14,7 +14,8 @@ const MIN_HEIGHT: float = 0.35     ## casi vacía, la pila queda a este alto
 ## edad de la pila: lo que se ve es "esto se está echando a perder", lo que dicen los paneles.
 const ROT_COLOR := {"pescado_fresco": Color(0.42, 0.47, 0.13), "pescado": Color(0.46, 0.42, 0.18), "manzanas": Color(0.32, 0.15, 0.05),
 	"bayas": Color(0.22, 0.09, 0.15), "queso": Color(0.30, 0.55, 0.48), "galleta": Color(0.44, 0.34, 0.16),
-	"nabo": Color(0.36, 0.27, 0.20), "habas": Color(0.20, 0.24, 0.16), "grano": Color(0.38, 0.40, 0.30)}   # la siembra: nabo pardo, habas con moho, grano húmedo
+	"nabo": Color(0.36, 0.27, 0.20), "habas": Color(0.20, 0.24, 0.16), "grano": Color(0.38, 0.40, 0.30),   # la siembra: nabo pardo, habas con moho, grano húmedo
+	"gavilla": Color(0.24, 0.25, 0.18)}   # las gavillas mojadas: gris verdoso de moho (siembra_5_clima.jpg, panel 3)
 const ROT_LOOK_FULL: float = 0.5   ## con la mitad de la pila perdiéndose por día, se ve podrida del todo
 const FLIES_FEW: float = 0.12      ## desde acá, unas moscas …
 const FLIES_MANY: float = 0.45     ## … y desde acá, la nube (panel 1)
@@ -90,7 +91,7 @@ func add_pile(i: int, kind: String, xf: Transform3D) -> void:
 
 func _entry(node: Node3D, xf: Transform3D, kind: String) -> Dictionary:
 	var food: Array = []
-	if node and Stocks.is_food(kind):   # las mallas de la comida: "Comida", o las capas de pescado
+	if node and rots(kind):   # las mallas de lo que se pudre: "Comida", o las capas (pescado, gavillas)
 		for mi in node.find_children("*", "MeshInstance3D", true, false):
 			if String(mi.name) == "Comida" or String(mi.name).begins_with("Capa_"): food.append(mi)
 	var top := 0.6
@@ -106,6 +107,10 @@ func _entry(node: Node3D, xf: Transform3D, kind: String) -> Dictionary:
 static func rot_look(kind: String, air_c: float, wet: float) -> float:
 	return clampf(PeopleBalance.rot_per_day(kind, 1, air_c, wet) / ROT_LOOK_FULL, 0.0, 1.0)
 
+## ¿Se pudre lo de esta pila? (puro): la comida y lo que tiene `vida` (las gavillas, la siembra).
+static func rots(kind: String) -> bool:
+	return Stocks.is_food(kind) or Stocks.catalog(kind).has("vida")
+
 ## Cuántas moscas (puro): ninguna de noche, con poco podrido o la pila vacía; unas pocas o la nube.
 static func flies_for(look: float, night: float, n: int) -> int:
 	if n <= 0 or night > 0.6 or look < FLIES_FEW: return 0
@@ -120,7 +125,7 @@ func _process(delta: float) -> void:
 	var night: float = night_now.call() if night_now.is_valid() else 0.0
 	for i in mini(_piles.size(), stocks.piles.size()):
 		var e: Dictionary = _piles[i]
-		if e.node == null or not Stocks.is_food(stocks.piles[i].tipo): continue
+		if e.node == null or not rots(stocks.piles[i].tipo): continue
 		var kind: String = stocks.piles[i].tipo
 		var n := int(stocks.piles[i].n)
 		var want := rot_look(kind, air, wet) if n > 0 else 0.0
@@ -131,7 +136,7 @@ func _process(delta: float) -> void:
 			var c: Color = ROT_COLOR.get(kind, Color(0.4, 0.4, 0.2))
 			for mi in e.comida:
 				if is_instance_valid(mi): (mi as GeometryInstance3D).set_instance_shader_parameter("rot", Color(c.r, c.g, c.b, look))
-		var tier := flies_for(look, night, n)
+		var tier := flies_for(look, night, n) if Stocks.is_food(kind) else 0   # sobre la paja podrida no van moscas
 		if tier != int(e.tier):
 			e.tier = tier
 			_set_flies(e, tier)

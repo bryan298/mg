@@ -34,6 +34,7 @@ var cold_fx: ColdFx = null
 var notices: Notices = null
 var sites: Sites = null
 var fields: Fields = null          ## los campos de cultivo (la siembra)
+var fields_view: FieldsView = null  ## y su dibujo (la siembra, parte 3)
 var sites_view: SitesView = null
 var build_tool: BuildTool = null
 var site_card: SiteCard = null
@@ -188,6 +189,11 @@ func _ready() -> void:
 	sites_view.terrain = t
 	sites_view.setup(sites)
 	sites.changed.connect(_on_site_changed)
+	# Los campos dibujados (la siembra, parte 3): el suelo, las matas y lo que les hace el clima
+	fields_view = FieldsView.new()
+	fields_view.name = "Campos"
+	add_child(fields_view)
+	fields_view.setup(fields, t, grass, func() -> float: return float(Clock.day) + Clock.hour / 24.0)
 	build_ms["vegetacion"] = Time.get_ticks_msec() - t0
 	print("[Mundo] vegetación: %d objetos en %d nodos, %d matas de pasto" % [vegetation.instance_count, vegetation.node_count, grass.instance_count])
 

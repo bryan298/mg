@@ -1,0 +1,180 @@
+extends SceneTree
+## Los campos dibujados (siembra, parte 3: docs/referencias/fase11/siembra_2_campos.jpg,
+## siembra_3_cultivos.jpg y siembra_5_clima.jpg): una granja y doce campos, cada uno en un estado
+## (trazado, a medio arar, sembrando, los cuatro cultivos en sus etapas, a medio cosechar, barbecho,
+## seco, tardío y lo que mató el invierno), de cerca uno por uno, y después todo bajo la nieve con el
+## trigo de invierno asomando.
+## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
+## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_campos.gd -- semilla=1234
+var OUT := _fotos() + "/salmar_sondas/reinicio/campos/"
+var fase := 0
+var t0 := 0
+var m = null
+var t = null
+var clock = null
+var fails := 0
+var farm := -1
+var made: Array = []   # [nombre, id]
+var shot_i := 0
+var snow := -1.0
+
+const CASES := ["trazado", "medio_arado", "sembrando", "trigo_joven", "habas_flor", "trigo_cosechando", "nabo_maduro", "lino_flor", "barbecho", "seco", "tardio", "muerto"]
+
+func _initialize() -> void:
+	DirAccess.make_dir_recursive_absolute(OUT)
+	change_scene_to_file("res://src/main/main.tscn")
+func _shot(n: String) -> void:
+	RenderingServer.force_draw(true, 0.0)
+	root.get_viewport().get_texture().get_image().save_png(OUT + n)
+	print("FOTO ", OUT + n)
+func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
+func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _check(what: String, ok: bool, detail := "") -> void:
+	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
+	if not ok: fails += 1
+func _focus_on(pos: Vector3, zoom: float) -> void:
+	m.camera_rig.focus(Vector3(pos.x, t.ground_height(pos.x, pos.z), pos.z), zoom)
+
+func _spot(tipo: String, center: Vector3, r0: int, r1: int) -> Vector3:
+	m.build_tool.tipo = tipo
+	for ring in range(r0, r1, 3):
+		for k in 32:
+			var a := k * TAU / 32.0
+			var q: Vector3 = center + Vector3(cos(a), 0, sin(a)) * float(ring)
+			if m.build_tool.check(q) == "": return q
+	return Vector3.INF
+
+func _field_spot(near: Vector3, w: int, h: int) -> Vector3:
+	var ground := func(p: Vector3) -> String:
+		if t.is_water(p.x, p.z) or t.layer_at("lake", p.x, p.z) > 0.2: return "hay agua"
+		if t.slope_deg(p.x, p.z) > 10.0: return "mucha pendiente"
+		return ""
+	var blockers: Array = [[t.spawn, 16.0, "el campamento"]]
+	for s in m.sites.sites: blockers.append([s.pos, float(m.sites.BUILDINGS[s.tipo].radio) + 1.5, "una obra"])
+	for ring in range(14, 140, 3):
+		for k in 32:
+			var q := near + Vector3(cos(k * TAU / 32.0), 0, sin(k * TAU / 32.0)) * float(ring)
+			if m.fields.check(q, 0.0, w, h, ground, blockers) == "": return q
+	return Vector3.INF
+
+## Pone el campo `f` en el estado del caso (a mano, como lo dejaría la simulación).
+func _setup(name: String, f: Dictionary, now: float) -> void:
+	match name:
+		"medio_arado": f.work = 0.5
+		"sembrando":
+			f.stage = "arado"
+			f.work = 0.45
+		"trigo_joven":
+			f.crop = "trigo"; f.stage = "creciendo"; f.grown = 1.6
+		"habas_flor":
+			f.crop = "habas"; f.stage = "creciendo"; f.grown = 5.0
+		"trigo_cosechando":
+			f.crop = "trigo"; f.stage = "maduro"; f.ripe_at = now; f.work = 0.5
+		"nabo_maduro":
+			f.crop = "nabo"; f.stage = "maduro"; f.ripe_at = now
+		"lino_flor":
+			f.crop = "lino"; f.stage = "creciendo"; f.grown = 5.0
+		"barbecho":
+			f.plan = ["barbecho", "nabo", "habas"]; f.history = ["nabo"]
+		"seco":
+			f.crop = "trigo"; f.stage = "creciendo"; f.grown = 6.0; f.health = 0.3
+		"tardio":
+			f.crop = "trigo"; f.stage = "maduro"; f.ripe_at = now - 5.0
+		"muerto":
+			f.history = ["habas"]; f.rest = true
+
+func _process(_d: float) -> bool:
+	if Time.get_ticks_msec() > 300000: print("TIMEOUT"); quit(); return false
+	if snow >= 0.0:   # la nieve, a mano: el clima la recalcula cada cuadro
+		m.weather.state.snow = snow
+		m.weather.publish()
+	match fase:
+		0:
+			m = current_scene
+			if m == null or not "fields_view" in m or m.people_sim == null or not m.people_sim.running: return false
+			t = root.get_node("/root/Game").terrain
+			clock = root.get_node("/root/Clock")
+			clock.running = false
+			clock.hour = 11.0
+			m.weather.force_now("despejado")
+			m.atmosphere.apply_hour(11.0)
+			var q := _spot("granja", t.spawn, 30, 120)
+			_check("hay lugar para una granja", q != Vector3.INF)
+			if q == Vector3.INF:
+				quit()
+				return false
+			m.build_tool.tipo = "granja"
+			farm = m.build_tool.place_at(q)
+			var s = m.sites.get_site(farm)
+			s.llego = m.sites.BUILDINGS["granja"].pide.duplicate()
+			s.trabajo = float(m.sites.BUILDINGS["granja"].trabajo)
+			s.estado = "lista"
+			m.sites.changed.emit(farm)
+			var now: float = float(clock.day) + clock.hour / 24.0
+			for name in CASES:
+				var at := _field_spot(q, 5, 5)
+				if at == Vector3.INF: break
+				var id: int = m.fields.add(at, 0.0, 5, 5)
+				var f: Dictionary = m.fields.get_field(id)
+				_setup(name, f, now)
+				made.append([name, id])
+				if name == "muerto": m.fields.lost.emit(id, "habas")
+			_check("los doce campos tienen lugar", made.size() == CASES.size(), "%d" % made.size())
+			m.fields_view.refresh()
+			_focus_on(q, 70.0)
+			_next()
+		1:
+			if _wait(3000): return false
+			_shot("campos_00_todos.png")
+			# El pasto se saca de lo arado y queda en lo trazado
+			var plowed: Dictionary = m.fields.get_field(made[1][1])   # a medio arar: en lo arado no queda pasto; en lo que falta, sí
+			var done_cells := int(round(float(plowed.work) * 25.0))
+			var on_plowed := 0
+			var on_meadow := 0
+			for n in 25:
+				var c: Vector3 = m.fields.strip_spot(plowed, n - done_cells)
+				var g: int = m.grass.grass_in(Vector2(c.x, c.z), 1.8)
+				if n < done_cells: on_plowed += g
+				else: on_meadow += g
+			_check("el pasto se sacó de lo arado y quedó en lo que falta arar", on_plowed == 0 and on_meadow > 0, "matas en lo arado %d · en lo que falta %d" % [on_plowed, on_meadow])
+			var nodes := 0
+			for c in m.fields_view.get_children(): nodes += 1
+			_check("cada campo tiene su dibujo", nodes == made.size(), "%d" % nodes)
+			var crops := 0
+			for c in m.fields_view.find_children("Matas_*", "MultiMeshInstance3D", true, false):
+				crops += (c as MultiMeshInstance3D).multimesh.instance_count
+			_check("hay matas en los campos sembrados", crops > 1000, "%d" % crops)
+			print("FPS con los doce campos: %d" % Engine.get_frames_per_second())
+			shot_i = 0
+			_next()
+		2:
+			if shot_i >= made.size():
+				fase = 4
+				return false
+			var f: Dictionary = m.fields.get_field(made[shot_i][1])
+			m.camera_rig.yaw = 0.35
+			_focus_on(Vector3(f.pos), 24.0)
+			t0 = Time.get_ticks_msec()
+			fase = 3
+		3:
+			if _wait(1600): return false
+			_shot("campos_%02d_%s.png" % [shot_i + 1, made[shot_i][0]])
+			shot_i += 1
+			fase = 2
+		4:
+			# El invierno: todo bajo la nieve y el trigo de invierno asomando
+			var f: Dictionary = m.fields.get_field(made[3][1])
+			f.grown = 2.4
+			snow = 0.75
+			m.fields_view.refresh()
+			_focus_on(Vector3(f.pos), 22.0)
+			_next()
+		5:
+			if _wait(2500): return false
+			_shot("campos_20_trigo_bajo_la_nieve.png")
+			print("SONDA_CAMPOS ", "OK" if fails == 0 else "%d FALLAS" % fails)
+			quit()
+	return false
+
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"
