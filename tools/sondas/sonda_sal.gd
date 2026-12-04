@@ -6,7 +6,7 @@ extends SceneTree
 ## da; con lluvia no da, la sal se disuelve y el panel lo dice; y la sal cuadra.
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_sal.gd -- semilla=1234
-const OUT := "/tmp/salmar_sondas/reinicio/sal/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/sal/"
 var fase := 0
 var t0 := 0
 var m = null
@@ -301,3 +301,7 @@ func _watch() -> void:
 			var rake = body.get("rastrillo")
 			_check("rastrilla con el rastrillo, que baja hasta el estanque", rake != null and rake.visible and rake.global_position.y > (rake.global_transform * Vector3(0, 0, 1.5)).y + 0.3)
 			_shot("sal_02_rastrillando.png")
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

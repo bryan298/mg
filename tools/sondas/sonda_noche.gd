@@ -1,7 +1,7 @@
 extends SceneTree
 ## Sonda corta de la luz: la isla de noche y al atardecer desde el faro, y de cerca
 ## mirando al mar (ahí se ve el cielo: estrellas, luna y la bruma del horizonte).
-const OUT := "/tmp/salmar_sondas/reinicio/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/"
 ## [nombre, hora, zoom, a dónde mira: "faro" | "mar" (desde la orilla) | "sol" (hacia el sol)]
 const FOTOS := [
 	["30_noche_faro", 23.0, 120.0, "faro"],
@@ -62,3 +62,7 @@ func _process(_d: float) -> bool:
 		print("FOTO ", FOTOS[i][0])
 		i += 1; fase = 0
 	return false
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

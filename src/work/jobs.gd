@@ -8,8 +8,9 @@ extends RefCounted
 ##     (los guías de Manor Lords aconsejan dejar una o dos familias libres).
 ##   - Con "+" o "−" el jugador lo fija y el juego no lo vuelve a tocar (decisión C: lo que fija el
 ##     jugador no se toca). Puede volverlo a automático.
-##   - Quién ocupa un puesto: el adulto sin puesto más cerca del edificio (después pesarán la
-##     experiencia, los rasgos y los recuerdos: 11.5). Los chicos y los ancianos no tienen puesto.
+##   - Quién ocupa un puesto: el adulto sin puesto que VIVE más cerca del edificio (paso 10c, como
+##     Manor Lords: la puerta de su casa; el que duerme en carpa, desde donde está). Después pesarán
+##     la experiencia, los rasgos y los recuerdos (11.5). Los chicos y los ancianos no tienen puesto.
 ## Puro: lee personas y obras y devuelve los cambios; no camina ni dibuja nada.
 
 const KEEP_FREE: int = 2
@@ -72,23 +73,32 @@ static func assign(people: Array, sites: Sites, day: float) -> Array:
 		var here := adults.filter(func(p): return p.job == s.id)
 		var extra: int = here.size() - int(want[s.id])
 		if extra <= 0: continue
-		here.sort_custom(func(a, b): return _d2(a, s) > _d2(b, s))
+		here.sort_custom(func(a, b): return _d2(a, s, sites) > _d2(b, s, sites))
 		for k in extra:
 			changes.append([here[k].id, s.id, -1])
 			here[k].job = -1
-	# Lo que falta: el adulto libre más cerca
+	# Lo que falta: el adulto libre que vive más cerca (el empate, por llegada)
 	for s in places:
 		var missing: int = int(want[s.id]) - adults.filter(func(p): return p.job == s.id).size()
 		if missing <= 0: continue
 		var free := adults.filter(func(p): return p.job < 0)
-		free.sort_custom(func(a, b): return _d2(a, s) < _d2(b, s))
+		free.sort_custom(func(a, b):
+			var da := _d2(a, s, sites)
+			var db := _d2(b, s, sites)
+			return da < db or (da == db and a.id < b.id))
 		for k in mini(missing, free.size()):
 			changes.append([free[k].id, -1, s.id])
 			free[k].job = s.id
 	return changes
 
-static func _d2(p: Person, s: Dictionary) -> float:
-	return Vector2(p.position.x - s.pos.x, p.position.z - s.pos.z).length_squared()
+## De dónde sale cada día (paso 10c): la puerta de su casa; sin casa, donde está.
+static func base_of(p: Person, sites: Sites) -> Vector3:
+	var h := Homes.home_of(p, sites)
+	return Sites.door_of(h) if not h.is_empty() else p.position
+
+static func _d2(p: Person, s: Dictionary, sites: Sites = null) -> float:
+	var at := base_of(p, sites)
+	return Vector2(at.x - s.pos.x, at.z - s.pos.z).length_squared()
 
 ## Cómo se llama su oficio ("leñadora"); "" si el edificio no tiene puestos.
 static func title(tipo: String, sex: String) -> String:

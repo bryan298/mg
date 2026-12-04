@@ -3,7 +3,7 @@ extends SceneTree
 ## noche se juntan en él. Fotos de cerca (con nombres y rasgos), de lejos y de noche; y que
 ## nadie pise el agua, que todos se muevan, que todos tengan algo que hacer y los FPS.
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
-const OUT := "/tmp/salmar_sondas/reinicio/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/"
 var fase := 0
 var t0 := 0
 var m = null
@@ -94,3 +94,7 @@ func _process(_d: float) -> bool:
 			print("GENTE: %s" % ("todo bien" if fails == 0 else "%d fallas" % fails))
 			quit()
 	return false
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

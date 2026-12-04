@@ -7,7 +7,7 @@ extends SceneTree
 ## Todo va a user://salmar/sondas/ (SaveStore lo decide solo con -s): la carpeta de las
 ## partidas del jugador no se toca, y la sonda lo comprueba.
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
-const OUT := "/tmp/salmar_sondas/reinicio/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/"
 const PROBE_DIR := "user://salmar/sondas"
 const GAME_DIR := "user://salmar/partidas"
 const SLOT := "prueba_sonda"
@@ -206,3 +206,7 @@ func _process(_d: float) -> bool:
 			root.get_node("/root/Clock").set_speed(1.0)
 			quit()
 	return false
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

@@ -20,8 +20,10 @@ const FAR_EVERY: int = 8           ## cada cuántos cuadros piensa lo lejano (GD
 const ARRIVE_SLACK: float = 3.0    ## un camino que termina más lejos que esto del destino no llega
 const NEED_STEP: float = 0.5       ## cada cuántos s de juego se aplican las necesidades
 const JOBS_EVERY: float = 6.0      ## cada cuántos s de juego se revisan los puestos (y en el acto si algo cambió)
+const HOMES_EVERY: float = 30.0    ## cada cuántos s de juego se revisa quién vive dónde (10c; y cuando cambian los puestos o la gente)
 
 signal jobs_changed(changes: Array)   ## [[persona, puesto viejo, puesto nuevo]] (Jobs.assign)
+signal homes_changed(changes: Array)  ## [[persona, casa vieja, casa nueva]] (Homes.plan; -1: la carpa)
 
 var people: People = null
 var terrain: TerrainData = null
@@ -55,6 +57,8 @@ var _speed_day: int = -1           ## el día en que se calcularon las velocidad
 var _fails := {}                   ## id → destinos seguidos a los que el camino no llegaba
 var jobs_dirty := true             ## algo cambió (una obra terminada, un cupo): repartir los puestos ya
 var _jobs_t := 0.0
+var homes_dirty := true            ## cambiaron los puestos o la gente: revisar quién vive dónde ya (10c)
+var _homes_t := 0.0
 
 func setup(p_people: People, p_terrain: TerrainData, p_map: RID, p_camp: Vector3) -> void:
 	people = p_people
@@ -63,8 +67,11 @@ func setup(p_people: People, p_terrain: TerrainData, p_map: RID, p_camp: Vector3
 	camp = p_camp
 	if not query.is_valid(): query = _nav_query
 	people.changed.connect(_forget)
-	people.changed.connect(func(): _speed_day = -1)
+	people.changed.connect(func():
+		_speed_day = -1
+		homes_dirty = true)
 	people.removed.connect(_forget_one)
+	people.removed.connect(func(_id: int): homes_dirty = true)   # quedó una cama libre
 
 func _process(delta: float) -> void:
 	if running: step(delta)
@@ -104,7 +111,11 @@ func step(delta: float) -> void:
 		jobs_dirty = false
 		_jobs_t = 0.0
 		var ch := Jobs.assign(people.all(), sites, float(Clock.day))
-		if not ch.is_empty(): jobs_changed.emit(ch)
+		if not ch.is_empty():
+			homes_dirty = true
+			jobs_changed.emit(ch)
+	_homes_t += delta
+	if sites and (homes_dirty or _homes_t >= HOMES_EVERY): rehouse()   # quién vive dónde (10c)
 	if Clock.day != _speed_day:   # la velocidad cambia con la edad: una vez por día alcanza
 		_speed_day = Clock.day
 		for p in people.all(): p.speed = p.walk_speed(Clock.day)
@@ -461,8 +472,27 @@ func _decide(p: Person) -> void:
 func tent_of(p: Person) -> Vector3:
 	var home := _home_of(p)
 	if not home.is_empty(): return Sites.door_of(home)
-	if tents.is_empty(): return Vector3.INF
-	return tents[(maxi(p.id, 1) - 1) % tents.size()]
+	return Homes.tent_for(p, tents)
+
+## Revisa quién vive dónde (paso 10c, Homes): el que trabaja lejos se muda cerca de su trabajo.
+## Lo llama el bucle (cuando cambian los puestos o la gente, y cada HOMES_EVERY s) y main al
+## terminarse una casa (en el acto). Devuelve los cambios (y los avisa por `homes_changed`).
+func rehouse() -> Array:
+	homes_dirty = false
+	_homes_t = 0.0
+	if sites == null: return []
+	var ch := Homes.plan(people.all(), sites, camp, tents, _movable)
+	if ch.is_empty(): return ch
+	for c in ch:   # el que solo iba a esperar a algún lado (el campamento, la plaza) decide de nuevo desde su casa nueva
+		var p := people.get_person(c[0])
+		if p and not p.hidden() and not p.plan.is_empty() and p.plan.all(func(st): return st.get("k") in ["ir", "esperar"]): interrupt(p)
+	homes_changed.emit(ch)
+	return ch
+
+## ¿Se puede mudar ahora? El que está adentro de su casa (durmiendo o calentándose) no: se muda al
+## salir. El que duerme en una carpa sí (al despertarse va a la casa nueva).
+func _movable(p: Person) -> bool:
+	return _home_of(p).is_empty() or not p.hidden()
 
 ## Lo que siente ahora (paso 8.2): el aire, adentro de su choza o su carpa o afuera, el
 ## viento y la lluvia, sus rasgos y si se mueve. Durmiendo, además, las mantas.
@@ -470,6 +500,9 @@ func felt_of(p: Person) -> float:
 	var shelter := "afuera"
 	if p.hidden():
 		var home := _home_of(p)
+		# Adentro de lo que está más cerca: el que se mudó durmiendo en la carpa sigue en la carpa (10c)
+		var tent := Homes.tent_for(p, tents)
+		if not home.is_empty() and tent != Vector3.INF and p.position.distance_to(tent) < p.position.distance_to(Sites.door_of(home)): home = {}
 		shelter = "carpa" if home.is_empty() else ("casa" if Sites.firewood_of(home) > 0.0 else "casa_fria")
 	var st := p.current_step()
 	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar"]
@@ -487,9 +520,7 @@ func bed_name(p: Person) -> String:
 	return "su " + String(Sites.BUILDINGS[_home_of(p).tipo].nombre) if not _home_of(p).is_empty() else "su carpa"
 
 func _home_of(p: Person) -> Dictionary:
-	if p.home < 0 or sites == null: return {}
-	var s := sites.get_site(p.home)
-	return s if not s.is_empty() and s.estado == "lista" and Sites.BUILDINGS[s.tipo].has("camas") else {}
+	return Homes.home_of(p, sites)
 
 ## La hora de juego en horas corridas (día × 24 + hora): para lo que se deja de lado un rato.
 func now_hours() -> float:

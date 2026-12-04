@@ -5,7 +5,7 @@ extends SceneTree
 ## saltar para atrás en cada paso. Guarda 16 cuadros (uno cada 3 del juego) y mide cuánto se
 ## corre el cuerpo en la foto. Uso: … -s tools/sondas/sonda_cuadros.gd -- semilla=1234 nombre=antes
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
-const OUT := "/tmp/salmar_sondas/reinicio/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/"
 var fase := 0
 var t0 := 0
 var m = null
@@ -78,3 +78,7 @@ func _follow() -> void:
 	var y: float = t.get_height(who.position.x, who.position.z)
 	var at := Vector3(who.position.x, y + 1.0, who.position.z)
 	cam_node.global_transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 1.2, 6.5)).looking_at(at)
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

@@ -3,7 +3,7 @@ extends SceneTree
 ## puntos repartidos por la isla. Controla que no pisen agua y que no sean absurdamente
 ## largos, los dibuja en naranja y saca fotos.
 ## (Sin tipos del juego ni autoloads directos: ver docs/ARQUITECTURA.md, regla 8.)
-const OUT := "/tmp/salmar_sondas/reinicio/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/"
 var fase := 0
 var t0 := 0
 var ready := false
@@ -99,3 +99,7 @@ func _draw_paths(m) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = im
 	m.add_child(mi)
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

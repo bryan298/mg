@@ -7,7 +7,7 @@ extends SceneTree
 ## obra encima del muelle lo corre a otro lugar, y al guardar y cargar vuelve en el mismo.
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_pesca.gd -- semilla=1234
-const OUT := "/tmp/salmar_sondas/reinicio/pesca/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/pesca/"
 var fase := 0
 var t0 := 0
 var m = null
@@ -252,3 +252,7 @@ func _watch() -> void:
 		if shot_fishing and not shot_reel and p.step_t > need - 0.55:   # el tirón dura 0,6 s (con la máquina cargada, un cuadro puede saltar 0,3)
 			shot_reel = true
 			_shot("pesca_03_sacando.png")
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

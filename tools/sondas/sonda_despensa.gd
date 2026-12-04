@@ -5,7 +5,7 @@ extends SceneTree
 ## de la casa lo muestra; y la comida cuadra (lo de la despensa cuenta).
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_despensa.gd -- semilla=1234
-const OUT := "/tmp/salmar_sondas/reinicio/despensa/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/despensa/"
 var fase := 0
 var t0 := 0
 var m = null
@@ -164,3 +164,7 @@ func _watch() -> void:
 			ate_home[p.name] = true
 			if ate_home.size() == 1:
 				_focus_on(p.position, 8.0)
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

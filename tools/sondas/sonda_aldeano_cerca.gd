@@ -4,7 +4,7 @@ extends SceneTree
 ## para MIRAR lo que se dibuja (no para medir reglas): cada foto lleva en el nombre lo que hace.
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1280x720 -s tools/sondas/sonda_aldeano_cerca.gd -- semilla=1234 [cada=0.35] [hasta=90]
-const OUT := "/tmp/salmar_sondas/reinicio/cerca/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/cerca/"
 var fase := 0
 var t0 := 0
 var m = null
@@ -135,3 +135,7 @@ func _process(d: float) -> bool:
 				FileAccess.open(OUT + "registro.txt", FileAccess.WRITE).store_string("\n".join(log_lines))
 				quit()
 	return false
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

@@ -30,7 +30,7 @@ const OPTION_NAMES := {"comer": "comer", "beber": "tomar agua", "dormir": "dormi
 	"acarrear": "llevar material a una obra", "construir": "construir una obra", "campamento": "esperar en el campamento",
 	"oficio": "trabajar en su puesto", "puesto": "esperar en su puesto",
 	"abrigarse": "calentarse adentro", "plaza": "juntarse en la plaza", "abastecer": "llevar leña a su casa",
-	"despensa": "llenar la despensa de su casa", "agua": "traer agua a su casa"}
+	"despensa": "llenar la despensa de su casa", "agua": "traer agua a su casa", "casa": "esperar en su casa"}
 const JOB_SCORE: float = 0.6       ## su puesto: antes que los trabajos de peón, después del hambre o la sed fuertes
 const JOB_IDLE_SCORE: float = 0.42 ## sin nada en su zona: espera en su puesto (no se va a hacer de peón)
 const HAUL_SCORE: float = 0.56     ## llevar material: un poco antes que cosechar
@@ -70,13 +70,16 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	if home_water > 0:
 		var w0: Dictionary = nearest_water(water, from) if not water.is_empty() else {}
 		drink_home = w0.is_empty() or eat_at_home(from, Sites.door_of(home), w0.uso)
+	# El que vive aparte (10c: su casa a más de NEIGHBOR_M del campamento, cerca de su trabajo lejos)
+	# espera en su casa y no va a la plaza: si no, caminaba medio día para no hacer nada
+	var apart := lives_apart(tent, camp) and Sites.is_home(home)
 	var scores := {
-		"campamento": 0.25 if night else 0.4,
 		"comer": eat_score(p, hour) if food != "" else 0.0,
 		"beber": drink_score(p, hour) if not water.is_empty() or drink_home else 0.0,
 		"dormir": sleep_score(p, hour) if tent != Vector3.INF else 0.0,
 		"abrigarse": warm_score(p) if tent != Vector3.INF else 0.0,
 	}
+	scores["casa" if apart else "campamento"] = 0.25 if night else 0.4
 	var harvest: Harvest = ctx.get("harvest")
 	var day: int = ctx.get("day", 1)
 	var now: float = ctx.get("now", 0.0)   # horas de juego: lo que no se alcanza queda de lado un rato
@@ -127,6 +130,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		var a := firewood_score(have, air)
 		if a > 0.0:
 			wood_pile = stocks.pile_of("leña", from)
+			if wood_pile >= 0 and have > 0.0 and too_late(hour, _errand_m(from, stocks.piles[wood_pile].uso, Sites.door_of(home)), p.speed): wood_pile = -1
 			if wood_pile >= 0:
 				scores["abastecer"] = a
 				# Con la casa sin leña y frío, calentarse adentro no sirve (abriga como paredes solas):
@@ -148,10 +152,16 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				if pi >= 0: near[k] = Vector2(stocks.piles[pi].uso.x - door.x, stocks.piles[pi].uso.z - door.z).length()
 			pantry_kind = pantry_pick(ctx_s.pantry_with_coming(int(home.id)), stocks.free_by_kind(), near)
 			if pantry_kind != "": pantry_pile = stocks.pile_of(pantry_kind, door)
+			# Un mandado largo (10c: el que vive aparte) no se empieza si no vuelve antes de acostarse;
+			# con la despensa vacía, igual (lo encontró la sonda de la mudanza: salía a la tarde y caminaba de noche)
+			if pantry_pile >= 0 and have_food > 0 and too_late(hour, _errand_m(from, stocks.piles[pantry_pile].uso, door), p.speed): pantry_pile = -1
 			if pantry_pile >= 0: scores["despensa"] = ps
 	# El agua de la casa (10b): con poca, uno de la casa llena el balde en el agua más cerca
 	if laborer and ctx_s and Sites.is_home(home) and not water.is_empty():
-		var ws := water_score(Sites.water_of(home) + ctx_s.water_coming(int(home.id)))
+		var have_w := Sites.water_of(home) + ctx_s.water_coming(int(home.id))
+		var ws := water_score(have_w)
+		var door_w := Sites.door_of(home)
+		if ws > 0.0 and have_w > 0 and too_late(hour, _errand_m(from, nearest_water(water, door_w).uso, door_w), p.speed): ws = 0.0
 		if ws > 0.0: scores["agua"] = ws
 	if harvest and stocks and peon and harvest.has_work(day, now):
 		node = harvest.nearest_free(from, day, now)
@@ -169,7 +179,8 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		if laborer and not "trabajador" in p.traits:
 			for k in ["cosechar", "acarrear", "construir", "oficio", "puesto"]:
 				if scores.has(k): scores[k] = float(scores[k]) * PeopleBalance.EVENING_WORK
-		scores["plaza"] = PeopleBalance.PLAZA_SCORE + (PeopleBalance.PLAZA_SOCIABLE if "sociable" in p.traits else 0.0)
+		if not lives_apart(tent, camp):   # la plaza es de los vecinos (10c)
+			scores["plaza"] = PeopleBalance.PLAZA_SCORE + (PeopleBalance.PLAZA_SOCIABLE if "sociable" in p.traits else 0.0)
 	var best := _best(scores, p.rng)
 	var plan: Array = []
 	var reserve := -1
@@ -240,6 +251,11 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		"campamento":   # sin nada que hacer: espera en el claro. De noche, un rato corto (una hora de noche son 9 s y no 20)
 			var stay := p.rng.randf_range(5.0, 10.0) if night else p.rng.randf_range(20.0, 45.0)
 			plan = [Plan.go_to(free_spot(camp_spots(camp, p.rng), taken), "va al campamento"), Plan.wait(stay, "espera en el campamento")]
+		"casa":   # vive aparte (10c): espera en la puerta de su casa
+			var stay := p.rng.randf_range(5.0, 10.0) if night else p.rng.randf_range(20.0, 45.0)
+			var door := Sites.door_of(home)
+			var bed: String = ctx.get("bed", "su casa")
+			plan = [Plan.go_to(free_spot(around(door, 1.6, from, 8), taken), "va a " + bed), Plan.wait(stay, "espera en " + bed)]
 		"comer":
 			var name: String = PeopleBalance.FOODS[food].nombre
 			if eat_home:   # de la despensa de su casa (10a)
@@ -405,6 +421,21 @@ static func eat_at_home(from: Vector3, door: Vector3, pile_at: Vector3) -> bool:
 	var d_home := Vector2(door.x - from.x, door.z - from.z).length()
 	var d_pile := Vector2(pile_at.x - from.x, pile_at.z - from.z).length()
 	return d_home <= d_pile + PeopleBalance.HOME_EAT_SLACK
+
+## ¿Un mandado de `meters` m empezado a `hour` termina después de la hora de acostarse? (puro, 10c)
+## A `speed` m/s, con las horas de día (20 s de juego): de noche caminar cuesta el doble de horas.
+static func too_late(hour: float, meters: float, speed: float) -> bool:
+	var h := meters / maxf(speed, 0.1) / GameClock.SECONDS_PER_DAY_HOUR
+	return hour + h > PeopleBalance.BEDTIME
+
+## Lo que se camina en un mandado: de donde está hasta donde se busca, y de ahí a la casa.
+static func _errand_m(from: Vector3, source: Vector3, door: Vector3) -> float:
+	return Vector2(source.x - from.x, source.z - from.z).length() + Vector2(door.x - source.x, door.z - source.z).length()
+
+## ¿Vive aparte? (puro, 10c) Su cama (la puerta de su casa o su carpa) a más de NEIGHBOR_M m del
+## campamento: no va a la plaza y espera en su casa.
+static func lives_apart(bed: Vector3, camp: Vector3) -> bool:
+	return bed != Vector3.INF and Vector2(bed.x - camp.x, bed.z - camp.z).length() > PeopleBalance.NEIGHBOR_M
 
 ## ¿Es la hora de la plaza? (el atardecer)
 static func is_evening(hour: float) -> bool:

@@ -11,7 +11,7 @@ extends SceneTree
 ## El lugar se elige sin azar (recorrido fijo): el borde de acantilado con el prado más
 ## denso (ruido de manchones del pasto) y el mar a menos de 18 m.
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_referencias.gd -- semilla=1234
-const OUT := "/tmp/salmar_sondas/reinicio/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/"
 ## [nombre, zoom, hora, giro respecto de mirar al mar]
 const FOTOS := [
 	["40_ref_pradera", 34.0, 18.6, -0.75],
@@ -109,3 +109,7 @@ func _elegir(t, seed: int) -> void:
 	punto.y = t.get_height(punto.x, punto.z)
 	punto -= al_mar * 4.0
 	print("PRADERA en ", punto, " puntaje ", mejor)
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

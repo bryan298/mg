@@ -1,0 +1,184 @@
+class_name Homes
+extends RefCounted
+## Quién vive dónde (paso 10c de docs/ALDEANOS.md, sección 5.10): el que trabaja lejos vive en la
+## casa más cerca de su trabajo. Farthest Frontier no lo tiene (sus jugadores desalojan casas para
+## que se reacomoden); Manor Lords lo resuelve con casas al lado del trabajo. Acá se hace solo:
+##   - cada uno tiene su LUGAR de todos los días (`anchor`): su puesto, o el campamento;
+##   - de la carpa a una cama libre, la más cerca de su lugar, si no le suma más de HOME_REACH m
+##     comparado con su carpa (primero los que más cerca quedan);
+##   - de casa en casa, a una cama libre o cambiando con otro, solo si ahorra MOVE_GAIN m o más
+##     (entre los dos, si cambian): con menos no vale el trastorno, y así nadie va y viene;
+##   - nunca de una casa a una carpa.
+## Puro: lee personas y obras y devuelve los cambios [[persona, casa vieja, casa nueva]] (-1: la
+## carpa); escribe `p.home`. No camina ni dibuja nada.
+
+## Su lugar de todos los días: el edificio de su puesto (terminado), o el campamento.
+static func anchor(p: Person, sites: Sites, camp: Vector3) -> Vector3:
+	if p.job >= 0 and sites:
+		var s := sites.get_site(p.job)
+		if not s.is_empty() and s.estado == "lista" and int(Sites.BUILDINGS[s.tipo].get("puestos", 0)) > 0: return s.pos
+	return camp
+
+## La carpa de alguien sin casa (de a tres por carpa, por llegada). Vector3.INF si no hay carpas.
+static func tent_for(p: Person, tents: Array) -> Vector3:
+	if tents.is_empty(): return Vector3.INF
+	return tents[(maxi(p.id, 1) - 1) % tents.size()]
+
+## La casa donde vive (terminada y con camas), o {}.
+static func home_of(p: Person, sites: Sites) -> Dictionary:
+	if p.home < 0 or sites == null: return {}
+	var s := sites.get_site(p.home)
+	return s if Sites.is_home(s) else {}
+
+## Donde duerme: la puerta de su casa, o su carpa (Vector3.INF si ninguna).
+static func bed_of(p: Person, sites: Sites, tents: Array) -> Vector3:
+	var h := home_of(p, sites)
+	return Sites.door_of(h) if not h.is_empty() else tent_for(p, tents)
+
+static func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+## Reparte las camas (ver arriba). `movable` (persona → bool): quién se puede mudar ahora (el que
+## está adentro de su casa durmiendo o calentándose, no: se muda al salir); sin él, todos.
+static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movable: Callable = Callable()) -> Array:
+	var changes: Array = []
+	if sites == null: return changes
+	var homes: Array = sites.sites.filter(func(s): return Sites.is_home(s))
+	if homes.is_empty(): return changes
+	homes.sort_custom(func(a, b): return int(a.id) < int(b.id))
+	var free := {}    # casa → camas libres
+	var door := {}    # casa → su puerta
+	for h in homes:
+		free[h.id] = int(Sites.BUILDINGS[h.tipo].camas)
+		door[h.id] = Sites.door_of(h)
+	var lives := {}   # persona → casa (solo las que valen)
+	for p in people:
+		if free.has(p.home):
+			lives[p.id] = p.home
+			free[p.home] = int(free[p.home]) - 1
+	var anchors := {}
+	for p in people: anchors[p.id] = anchor(p, sites, camp)
+	# 1. De la carpa a una casa: todos los pares (persona, casa que le sirve), del más cerca al más lejos
+	var pairs: Array = []
+	for p in people:
+		if lives.has(p.id): continue
+		if movable.is_valid() and not bool(movable.call(p)): continue
+		var a: Vector3 = anchors[p.id]
+		var tent := tent_for(p, tents)
+		var reach: float = (_flat(tent, a) + PeopleBalance.HOME_REACH) if tent != Vector3.INF else INF
+		for h in homes:
+			var c := _flat(door[h.id], a)
+			if c <= reach: pairs.append([c, p.id, int(h.id), p])
+	pairs.sort_custom(func(x, y):
+		if not is_equal_approx(x[0], y[0]): return x[0] < y[0]
+		if x[1] != y[1]: return x[1] < y[1]
+		return x[2] < y[2])
+	for e in pairs:
+		var p: Person = e[3]
+		if lives.has(p.id) or int(free[e[2]]) <= 0: continue
+		changes.append([p.id, p.home if p.home >= 0 and free.has(p.home) else -1, e[2]])
+		p.home = e[2]
+		lives[p.id] = e[2]
+		free[e[2]] = int(free[e[2]]) - 1
+	# 2. De casa en casa: la mejora más grande primero, hasta que ninguna ahorre MOVE_GAIN
+	var housed: Array = people.filter(func(p): return lives.has(p.id) and (not movable.is_valid() or bool(movable.call(p))))
+	var guard := 0
+	while guard < people.size() + 1:
+		guard += 1
+		var best_gain := PeopleBalance.MOVE_GAIN - 0.001
+		var best: Array = []   # [p, casa nueva] o [p, q] (cambian)
+		for p in housed:
+			var a: Vector3 = anchors[p.id]
+			var c_now := _flat(door[p.home], a)
+			if c_now < PeopleBalance.MOVE_GAIN * 0.5: continue   # ni cambiando ahorra tanto: el otro tendría que poner el resto
+			for h in homes:   # una cama libre
+				if int(h.id) == p.home or int(free[h.id]) <= 0: continue
+				var g := c_now - _flat(door[h.id], a)
+				if g > best_gain:
+					best_gain = g
+					best = [p, int(h.id)]
+			for q in housed:   # cambiar con otro
+				if q == p or q.home == p.home: continue
+				var g: float = c_now + _flat(door[q.home], anchors[q.id]) - _flat(door[q.home], a) - _flat(door[p.home], anchors[q.id])
+				if g > best_gain:
+					best_gain = g
+					best = [p, q]
+		if best.is_empty(): break
+		var p: Person = best[0]
+		if best[1] is Person:
+			var q: Person = best[1]
+			var hp := p.home
+			changes.append([p.id, hp, q.home])
+			changes.append([q.id, q.home, hp])
+			p.home = q.home
+			q.home = hp
+		else:
+			changes.append([p.id, p.home, best[1]])
+			free[p.home] = int(free[p.home]) + 1
+			free[best[1]] = int(free[best[1]]) - 1
+			p.home = best[1]
+		lives[p.id] = p.home
+	return changes
+
+## Los avisos de una mudanza (puro): por casa nueva, los que llegan de las carpas y los que cambian
+## de casa, con cuánto les queda (o les ahorra) de camino. `changes`: los de `plan`.
+static func news(changes: Array, people: People, sites: Sites, camp: Vector3, tents: Array) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var by_home := {}   # casa nueva → [[persona, casa vieja]]
+	var order: Array = []
+	for c in changes:
+		var to := int(c[2])
+		if not by_home.has(to):
+			by_home[to] = []
+			order.append(to)
+		by_home[to].append(c)
+	for to in order:
+		var h := sites.get_site(to)
+		if h.is_empty(): continue
+		var arrived: Array = []   # de las carpas
+		var moved: Array = []     # de otra casa
+		for c in by_home[to]:
+			var p := people.get_person(c[0])
+			if p == null: continue
+			(arrived if int(c[1]) < 0 else moved).append([p, int(c[1])])
+		var door := Sites.door_of(h)
+		if not arrived.is_empty():
+			var names: PackedStringArray = []
+			for e in arrived: names.append((e[0] as Person).name.get_slice(" ", 0))
+			out.append("%s %s: %s%s." % ["Se mudan" if names.size() > 1 else "Se muda", Sites.named(h.tipo, "a"), _and(names), _near_work(arrived.map(func(e): return e[0]), sites, door, camp)])
+		for e in moved:
+			var p: Person = e[0]
+			var a := anchor(p, sites, camp)
+			var before := sites.get_site(e[1])
+			var saved := _flat(Sites.door_of(before), a) - _flat(door, a) if not before.is_empty() else 0.0
+			var place := "cerca del campamento" if a == camp else "cerca " + Sites.named(sites.get_site(p.job).tipo, "de")
+			out.append("%s se muda a %s %s, %s: le ahorra unos %d m de camino." % [p.name.get_slice(" ", 0), "otra" if bool(Sites.BUILDINGS[h.tipo].get("fem", false)) else "otro",
+				String(Sites.BUILDINGS[h.tipo].nombre), place, int(snappedf(maxf(saved, 0.0), 10.0))])
+	return out
+
+## ", cerca de su puesto en la salina" si todos los que llegan trabajan en el mismo edificio y la
+## casa les queda cerca (a menos de NEIGHBOR_M); si no, nada.
+static func _near_work(who: Array, sites: Sites, door: Vector3, camp: Vector3) -> String:
+	var job := -2
+	for p in who:
+		if job == -2: job = p.job
+		elif p.job != job: return ""
+	if job < 0: return ""
+	var s := sites.get_site(job)
+	if s.is_empty() or _flat(door, anchor(who[0], sites, camp)) > PeopleBalance.NEIGHBOR_M: return ""
+	return ", cerca de su puesto en %s" % Sites.named(s.tipo)
+
+static func _and(names: PackedStringArray) -> String:
+	if names.size() <= 1: return "".join(names)
+	return ", ".join(names.slice(0, names.size() - 1)) + " y " + names[names.size() - 1]
+
+## Dónde vive, en palabras (para la carta del aldeano): la casa y a cuánto de su lugar de todos
+## los días, o la carpa.
+static func where_text(p: Person, sites: Sites, camp: Vector3) -> String:
+	var h := home_of(p, sites)
+	if h.is_empty(): return "Duerme en una carpa del campamento."
+	var a := anchor(p, sites, camp)
+	var d := roundi(_flat(Sites.door_of(h), a))
+	var to := "del campamento" if a == camp else "de su puesto"
+	if d < 10: return "Vive en %s, al lado %s." % [Sites.named(h.tipo), to]
+	return "Vive en %s, a %d m %s." % [Sites.named(h.tipo), d, to]

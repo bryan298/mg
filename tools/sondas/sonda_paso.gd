@@ -128,7 +128,7 @@ func _draw_trails() -> void:
 					img.set_pixelv(Vector2i(q2), cols[ci % cols.size()])
 					img.set_pixelv(Vector2i(q2) + Vector2i(1, 0), cols[ci % cols.size()])
 		ci += 1
-	img.save_png("/tmp/salmar_sondas/reinicio/paso_recorridos.png")
+	img.save_png(_fotos() + "/salmar_sondas/reinicio/paso_recorridos.png")
 	print("FOTO paso_recorridos.png")
 
 func _report() -> void:
@@ -142,3 +142,7 @@ func _report() -> void:
 	for p in m.people.all():
 		if Vector2(p.position.x, p.position.z).distance_to(Vector2(cam.x, cam.z)) > m.people_sim.FAR_DIST: far += 1
 	print("   lejos de la cámara (piensan cada %d cuadros): %d de %d · capa de cerca %d" % [m.people_sim.FAR_EVERY, far, m.people.count(), m.people_view.stats.near])
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

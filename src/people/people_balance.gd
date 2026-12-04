@@ -198,6 +198,14 @@ const HOME_WATER: int = 6
 const HOME_WATER_LOW: int = 2
 const WATER_CARRY: int = 4
 const FILL_S: float = 5.4
+## Vivir cerca del trabajo (paso 10c; Homes): de casa en casa se muda solo si le ahorra MOVE_GAIN m
+## de camino a su lugar de todos los días (o si, cambiando con otro, entre los dos ahorran eso); de
+## la carpa a una casa, si la casa no le suma más de HOME_REACH m comparado con su carpa (30 m son una
+## hora de camino de día). El que duerme a más de NEIGHBOR_M m del campamento vive aparte: no va a
+## la plaza y espera en su casa.
+const MOVE_GAIN: float = 40.0
+const HOME_REACH: float = 60.0
+const NEIGHBOR_M: float = 60.0
 const SPLIT_S: float = 12.0        ## lo que tarda en partir un tronco
 const SPLIT_GIVES: int = 3         ## los atados de leña que da un tronco
 const SPLIT_PER_HOME: int = 12      ## el hachero parte hasta tener esto por casa en las pilas (más SPLIT_RESERVE): no se come los troncos de las obras

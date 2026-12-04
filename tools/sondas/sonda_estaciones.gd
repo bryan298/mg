@@ -4,7 +4,7 @@ extends SceneTree
 ## del invierno (empezando, a la mitad y al final: la nieve se junta mientras cae), lo
 ## hondo del invierno con el lago helado y el deshielo.
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_estaciones.gd -- semilla=1234
-const OUT := "/tmp/salmar_sondas/reinicio/estaciones/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/estaciones/"
 ## [nombre, día, hora (−1 = durante la nevada del día 22, en la fracción `extra`), vista, extra]
 const FOTOS := [
 	["70_primavera", 4, 15.0, "pradera", 0.0],
@@ -117,3 +117,7 @@ func _elegir(t, seed: int) -> void:
 	punto -= al_mar * 4.0
 	bosque.y = t.get_height(bosque.x, bosque.z)
 	print("PRADERA en ", punto, " BOSQUE en ", bosque)
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

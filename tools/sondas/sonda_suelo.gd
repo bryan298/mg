@@ -3,7 +3,7 @@ extends SceneTree
 ## entera desde arriba con cada capa, el campamento de cerca con cada capa y sin ninguna,
 ## y lo que cuesta (FPS en la vista del campamento, con la capa apagada y prendida).
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
-const OUT := "/tmp/salmar_sondas/reinicio/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/"
 var fase := 0
 var t0 := 0
 var m = null
@@ -96,3 +96,7 @@ func _process(_d: float) -> bool:
 				_view(0)
 				quit()
 	return false
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

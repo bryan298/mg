@@ -7,7 +7,7 @@ extends SceneTree
 ##      FPS, pasos de física, caminos pedidos por segundo y su costo, espera en la fila,
 ##      llegadas, y que nadie pise el agua. Y una foto.
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
-const OUT := "/tmp/salmar_sondas/reinicio/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/"
 const COUNT := 100
 const GAME_S := 20.0
 var fase := 0
@@ -143,3 +143,7 @@ func _report(speed: float) -> void:
 	_check("×%d: ningún cuadro se traba por los caminos (peor < 6 ms)" % speed, st.step_us_max < 6000, "%.2f ms" % (st.step_us_max / 1000.0))
 	_check("×%d: el tiempo de juego va a la velocidad elegida" % speed, absf((walkers.game_time - _m0.game) / s - speed) < 0.25 * speed)
 	_check("×%d: 60 pasos de física por segundo real (no se multiplican)" % speed, absf(counter.n / s - 60.0) < 6.0)
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

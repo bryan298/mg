@@ -5,7 +5,7 @@ extends SceneTree
 ## El mundo del reinicio: isla, terreno, mar, cielo y cámara. Fotos desde el campamento
 ## a distintas horas, la colina del faro, la costa y la isla entera desde lo alto.
 ## Uso: Godot --audio-driver Dummy --resolution 1600x900 --path . -s tools/sondas/sonda_mundo.gd [-- semilla=N]
-const OUT := "/tmp/salmar_sondas/reinicio/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/"
 var fase := 0
 var t0 := 0
 var m: Node = null
@@ -144,3 +144,7 @@ func _process(_d: float) -> bool:
 			_shot("21_ref_isla.png")
 			quit()
 	return false
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

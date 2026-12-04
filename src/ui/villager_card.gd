@@ -37,6 +37,7 @@ var sites: Sites = null                    ## para decir su oficio (paso 9.3)
 var portraits: Portraits = null            ## su retrato
 var _face: TextureRect = null
 var _job: Label = null
+var _home: Label = null                    ## dónde vive y a cuánto de su trabajo (paso 10c)
 
 func setup(p_people: People, p_terrain: TerrainData, p_rig: RtsCamera) -> void:
 	people = p_people
@@ -131,6 +132,7 @@ func _refresh() -> void:
 		var tex := portraits.get_for(p)
 		if tex: _face.texture = tex
 	_job.text = job_text(p, sites, day)
+	_home.text = Homes.where_text(p, sites, terrain.spawn if terrain else Vector3.ZERO)
 	for k in Needs.KEYS:
 		var v := Needs.value(p, k)
 		_set_bar(k, v, Needs.describe(k, v))
@@ -213,6 +215,9 @@ func _build() -> void:
 	_job = _label("", 14, INK)
 	_job.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_job)
+	_home = _label("", 13, FADED)
+	_home.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_home)
 	box.add_child(_rule())
 	for k in ["saciedad", "hidratacion", "descanso", "calor", "vida", "animo"]:
 		box.add_child(_bar_row(k, {"saciedad": "Comida", "hidratacion": "Agua", "descanso": "Descanso", "calor": "Calor", "vida": "Vida", "animo": "Ánimo"}[k]))

@@ -2836,9 +2836,37 @@ La otra mitad de lo que hacía volver a la gente al campamento: la sed aprieta a
 - **El revisor** no encontró fallas en el agua de la casa. Arreglado lo que marcó: un retrato que nunca sale se pedía otra vez cada 0,25 s mientras el panel estuviera abierto (ahora se intenta un número fijo de veces: `Portraits._ask`), y la boya, la onda de la pesca y el tiritar se movían en pausa con el reloj de verdad (ahora van con el tiempo del juego: `PeopleView._game_t`).
 - **Verificado:** `sonda_despensa.gd` ahora también mira el agua (en un día llegaron 8 tragos, tres tomaron en casa, se vio el balde en la mano, el panel) y las caras con el juego en pausa (espera hasta 4 s a que se dibujen: la primera carga de los modelos a veces tarda más que 900 ms); todas las sondas, la partida emulada de 8 días sin fallas, la regresión de fotos 0 de 14 y 91–97 FPS; 301 pruebas (`test_agua_casa.gd`, 5 nuevas).
 
+## El paso 10c: vivir cerca del trabajo (3 de diciembre, en la PC; sin cerrar)
+
+El que trabaja lejos vive en la casa más cerca de su puesto. Diseño en `docs/ALDEANOS.md` 5.10. Es lo primero hecho en la PC con Windows.
+- **Mudarse** (`src/work/homes.gd`, `Homes`, puro): el lugar de cada uno es su edificio si tiene puesto y el campamento si no. Los de las carpas van a la cama libre más cerca de su lugar, si no les suma más de 60 m de camino (`HOME_REACH`: el peón no se va a vivir a 250 m). Entre casas se cambian solo si ahorran 40 m o más (`MOVE_GAIN`), a una cama libre o cambiando con otro. Nunca de una casa a la carpa. El que está adentro se muda al salir.
+- **`PeopleSim.rehouse()`:** se revisa al terminarse una casa, cuando cambian los puestos o la gente, y cada 30 s. Al que se muda y estaba yendo a esperar se le corta el plan. Reemplaza el "los primeros N sin casa se mudan" de `main.gd`.
+- **El puesto lo toma el que vive más cerca** (`Jobs.base_of`: la puerta de su casa; el de la carpa, desde donde está).
+- **El que vive aparte** (más de 60 m del campamento) no va a la plaza y espera en su casa (opción "casa").
+- **Los mandados de la casa no se empiezan si no llegan antes de la hora de dormir** (`Decider.too_late`), salvo que la casa esté vacía de eso. Lo encontró la sonda: la salinera salía de noche a buscar comida a 270 m.
+- **Lo que se ve:** el aviso ("Se mudan a la choza: Leonor y Zoila, cerca de su puesto en la salina.") y la carta del aldeano ("Vive en la choza, a 12 m de su puesto." o "Duerme en una carpa del campamento.").
+- **Las sondas en Windows:** las fotos iban a `/tmp`, que Godot en Windows no puede usar. Ahora todas usan `_fotos()`: `/tmp` en la Mac y la carpeta TEMP en Windows, que en Git Bash también es `/tmp`.
+- **Verificado:** 311 pruebas (`test_mudanza.gd`, 10 nuevas), 141 scripts compilan.
+- **Lo que mostró `sonda_mudanza.gd` (semilla 1234), y por qué no está cerrado.** La salina queda a 283 m del campamento y la choza a 12 m de la salina. La mudanza anda bien:
+  - se mudan los dos salineros y ningún peón;
+  - el aviso, la carta y las caras en el panel están;
+  - no van a la plaza ni a esperar al campamento.
+
+  Pero desde la choza el agua dulce más cerca queda a 163 m y la comida a 276 m.
+
+  | | Sacos por día | Caminando |
+  |---|---|---|
+  | Viviendo en el campamento | 3 | 86 % del día |
+  | Al lado, día 1 | 0 | se va en llenar la despensa y el agua |
+  | Al lado, día 2 | 8 | 39 % |
+  | Al lado, días 3 y 4 | 1 y 0 | más del 80 %, otra vez a buscar comida y agua |
+
+  En promedio rinde lo mismo que antes. Algunas noches los agarra lejos y no duermen en la choza (la sonda marca 2 fallas: "rinde más" y "duermen en la choza"). Falta que la casa lejos se abastezca cerca: un pozo que el jugador pone y un granero que llenan los peones (ALDEANOS 5.10).
+- **Falta además para cerrar:** el resto de las sondas, la partida emulada, la regresión de fotos, los FPS a ×1 y el revisor independiente.
+
 ## Lo que sigue
 
-1. **El resto del paso 10:** mudarse cerca del trabajo (10c: el que trabaja lejos vive en la casa más cerca de su puesto); con eso los oficios lejos (la salina a ~250 m) rinden. Después el 11e (el saladero: pescado fresco + sal = pescado salado, con la referencia que ya llegó, panel 5), la siembra y la cosecha. El arte del 8.2 cuando llegue su imagen (`docs/referencias/prompt_8.2_clima.md`).
+1. **Cerrar el 10c:** decidir con el usuario cómo se abastece la casa lejos (recomendado: el pozo que pone el jugador y un granero que llenan los peones, como Farthest Frontier y Manor Lords; ver ALDEANOS 5.10). Después correr `sonda_mudanza.gd` con el pozo y el granero al lado de la choza hasta que la salina rinda, el resto de las sondas, la partida emulada, la regresión, los FPS y el revisor. Después el 11e (el saladero: pescado fresco + sal = pescado salado, con la referencia que ya llegó, panel 5), la siembra y la cosecha. El arte del 8.2 cuando llegue su imagen (`docs/referencias/prompt_8.2_clima.md`).
 2. **Arte nuevo, todo en el estilo de `docs/referencias/`** (pedido del 1 de diciembre): personas, niños, ancianos, animales de granja y salvajes, vegetación, terreno y props. Las casas se conservan y se pulen. Ver `.claude/memoria/arte-nuevo.md`. El primer intento de gráficos sigue en `_pendiente_graficos/`.
 3. Recompilar la GDExtension (traer godot-cpp) para cerrar lo que es C++: eficiencia por habilidad y estados que no cuentan como trabajo.
 4. El nombre del proyecto en `project.godot` sigue siendo "Medieval Village 3D". Cambiarlo mueve la carpeta `user://` (partidas y ajustes), así que va con `config/use_custom_user_dir` y una migración.

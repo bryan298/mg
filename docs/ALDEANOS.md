@@ -281,7 +281,7 @@ Cada paso termina con:
 | **9 pulido** ✔ (3-dic) | Lo que se ve al trabajar, mirado de cerca: el árbol cae y deja tocón, astillas en cada golpe, la roca con su forma (se pica desde el borde y se rodea), se achica y se parte en piedritas, la piedra al hombro que se ve, la obra que se levanta de abajo hacia arriba, la choza que se rodea con su planta, la mata juntada sin bayas, la ronda del pozo | El ciclo entero, cuadro por cuadro (`sonda_aldeano_cerca.gd`) |
 | **9.3** ✔ (3-dic, con el arte de la referencia del usuario) | Puestos: "+" y "−" en cada edificio (por persona) y la ventana de oficios; los cupos se llenan solos como ayuda (decisión C) sin tocar lo que fija el jugador; recolectora y leñador con su zona de trabajo (como Manor Lords) | Los primeros oficios |
 | **8.2** (3-dic: el frío, la barra de arriba, los avisos, los ajustes gráficos y la plaza al atardecer; falta su arte con la referencia del usuario) | La rutina del día y el clima de verdad: la hora, los rasgos, el frío según la helada, la nieve y la lluvia. **Va después del 9** (3-dic): primero lo que manda el jugador | El día típico del GDD |
-| **10** | Economía: casas que se abastecen, granero, intendente de reservas, carretilla; después bueyes y mercado | La aldea guarda para el invierno |
+| **10** (10a la despensa y 10b el agua ✔, 3-dic; 10c vivir cerca del trabajo: la mudanza hecha, falta abastecer las casas lejos) | Economía: casas que se abastecen, granero, intendente de reservas, carretilla; después bueyes y mercado | La aldea guarda para el invierno |
 | **11a** ✔ (3-dic, con el arte de la referencia del usuario) | La leñera parte troncos; cada casa guarda y quema leña según el frío; sin leña no abriga, avisa y muestra el copo; los vecinos la van a buscar | Las casas abrigan en invierno |
 | **11b** ✔ (3-dic, con el arte de la referencia del usuario) | La pesca: lugares de pesca en la orilla, la choza del pescador, pescar con caña, el pescado fresco | Hay comida en invierno |
 | **11c** ✔ (3-dic, con el arte de la referencia del usuario) | La comida se pudre según cuánto dura, el calor y la lluvia; se come primero lo que antes se pudre; el aviso de la mañana y los paneles lo dicen | Juntar no alcanza: hay que conservar |
@@ -409,6 +409,29 @@ La otra mitad de lo que hace volver a la gente al campamento: la sed aprieta ant
 - **Se lleva** el balde de madera en la mano (arte nuevo, chico, procedural como la canasta).
 - **El panel de la casa:** "Agua [balde] 3 / 6".
 - **Con 10a y 10b,** el que vive en una choza lejos del pozo hace un viaje por el agua y otro por la comida cada tanto, en vez de volver a cada trago y a cada comida.
+
+## 5.10 El paso 10c: vivir cerca del trabajo (3 de diciembre)
+
+Lo que falta para que un oficio lejos rinda: que el que trabaja ahí duerma ahí. Investigado:
+- **Farthest Frontier no lo tiene.** No hay manera de que la gente viva cerca de su trabajo y en sus foros es una queja de siempre: hay jugadores que desalojan las casas una vez por año para que se reacomoden.
+- **Manor Lords lo resuelve al revés:** para un trabajo lejos se levantan casas al lado y se pone a trabajar ahí a las familias que viven ahí.
+
+Acá van las dos cosas, solas (el jugador no tiene que desalojar a nadie):
+- **Cada uno tiene su lugar de todos los días** (`Homes.anchor`): el que tiene puesto, su edificio; el peón, los chicos y los ancianos, el campamento (las pilas, el pozo, la plaza). Lo que importa es la distancia de su cama (la puerta de su casa o su carpa) a ese lugar.
+- **El puesto lo toma el que vive más cerca** (`Jobs`, como Manor Lords y como ya pedía la sección 3.4): el adulto libre cuya casa queda más cerca del edificio; el que duerme en carpa cuenta desde donde está. Así, una salina al lado de una choza con gente se llena con los vecinos.
+- **Mudarse** (`Homes.plan`, puro):
+  - **De la carpa a una casa:** a una cama libre, la más cerca de su lugar, si no le suma más de HOME_REACH m de camino comparado con su carpa (un peón no se va a vivir a 250 m del campamento: le costaría medio día por día). Primero los que más cerca quedan.
+  - **De casa en casa:** a una cama libre que le ahorre MOVE_GAIN m o más, o cambiando de casa con otro si entre los dos ahorran MOVE_GAIN m o más. Con menos no vale el trastorno, y así nadie se muda de acá para allá.
+  - Nunca de una casa a una carpa.
+  - Lo que hay en la casa (leña, despensa, agua) es de la casa: queda para los que viven ahí.
+  - No se muda el que está adentro durmiendo o calentándose en su casa: se muda al salir. El que duerme en una carpa sí, al terminarse una casa (se despierta y va a la nueva); mientras tanto, abriga lo que abriga la carpa donde está.
+  - Se revisa al terminarse una casa (en el acto), cuando cambian los puestos o la gente, y cada tanto.
+- **El que vive aparte** (su cama a más de NEIGHBOR_M m del campamento) no va a la plaza al atardecer (llegaba de noche y volvía de madrugada) y, sin nada que hacer, espera en su casa y no en el campamento.
+- **Lo que se ve:** el aviso ("Se mudan a la choza: Zoila y Ciriaco, cerca de su puesto en la salina." o "Zoila se muda a otra choza, cerca de la salina: le ahorra unos 250 m de camino."); la carta del aldeano dice dónde vive y a cuánto de su trabajo ("Vive en la choza, a 14 m de su puesto."); el panel de la casa ya tiene las caras de los que viven ahí.
+- **Después (11.5):** las familias se mudan juntas; el lugar de una familia es el de los que trabajan.
+- **Se comprueba:** pruebas puras de `Homes` (de la carpa a la casa, el que no se va lejos, mudarse, cambiar, no ir y venir, el que está adentro), el puesto para el vecino, la plaza y la espera del que vive aparte; la sonda `sonda_mudanza.gd` con la salina en la costa: un día viviendo en el campamento y cuatro viviendo al lado, contando los sacos de sal y en qué se les va el día.
+- **Lo que mostró la sonda (3-dic): mudarse sola no alcanza.** Semilla 1234: la salina a 283 m del campamento y la choza a 12 m de la salina, pero el agua dulce más cerca de la choza queda a 163 m y la comida a 276 m. Caminando a 30 m por hora de juego, llenar la despensa (4 raciones por viaje, 550 m ida y vuelta) les lleva más de medio día cada vez. Sacos por día: viviendo en el campamento, 3; viviendo al lado, 0, 8, 1 y 0 (el 84 % del día caminando a buscar comida y agua). En promedio rinde lo mismo, y alguna noche los agarra lejos y no duermen en la choza (9567 de 11103 muestras).
+- **Lo que falta para cerrar el 10c (decidir con el usuario):** que la casa lejos se abastezca cerca, como en Farthest Frontier (las casas toman del depósito o del mercado más cercano y los peones llevan las cosas hasta ahí) y en Manor Lords (el pozo y el granero del barrio). Es lo que la fila 10 ya pedía: un **pozo** que el jugador pone (hoy solo existe el pozo viejo del campamento) y un **granero** o depósito de comida que los peones llenan (hoy el depósito guarda solo madera y piedra). Con eso la sonda tiene que poner el pozo y el granero al lado de la choza y medir otra vez.
 
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 

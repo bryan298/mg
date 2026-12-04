@@ -4,7 +4,7 @@ extends SceneTree
 ## hasta 160 m del campamento, y se les manda caminar lejos para que haya de todo en pantalla.
 ## Con "modo=esqueletos" el dibujo usa esqueleto para todos (la base de comparación).
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
-const OUT := "/tmp/salmar_sondas/reinicio/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/"
 var fase := 0
 var t0 := 0
 var m = null
@@ -95,3 +95,7 @@ func _process(_d: float) -> bool:
 func _view(i: int) -> void:
 	m.camera_rig.yaw = views[i][2]
 	m.camera_rig.focus(views[i][0], views[i][1])
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

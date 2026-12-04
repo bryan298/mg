@@ -12,7 +12,7 @@ extends SceneTree
 ## Uso: Godot --headless --path . --audio-driver Dummy -s tools/sondas/partida_emulada.gd -- semilla=1234 dias=3 velocidad=30
 ## Registro: /tmp/salmar_sondas/reinicio/partida/registro.md
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
-const OUT := "/tmp/salmar_sondas/reinicio/partida/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/partida/"
 var days := 3
 var speed := 30.0
 var m = null
@@ -251,3 +251,7 @@ func _finish() -> void:
 	for x in fails: print("   ", x)
 	clock.set_speed(1.0)
 	quit()
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

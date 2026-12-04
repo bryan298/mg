@@ -230,6 +230,9 @@ func _ready() -> void:
 		people_sim.jobs_dirty = true
 		_cover_fishing())   # una obra cancelada destapa los lugares de pesca que tapaba
 	people_sim.jobs_changed.connect(_on_jobs_changed)
+	people_sim.homes_changed.connect(func(ch: Array):   # quién se mudó y adónde (10c)
+		if _restoring: return
+		for line in Homes.news(ch, people, sites, people_sim.camp, people_sim.tents): Events.say(line, "info"))
 	people_view = PeopleView.new()
 	people_view.name = "GenteDibujo"
 	add_child(people_view)
@@ -362,15 +365,9 @@ func _on_site_changed(id: int) -> void:
 		for ob in Sites.fence_obstacles(s): nav.add_obstacle_entry(ob)
 	if _restoring: return   # lo que ya estaba (sus vecinos vienen en la sección de la gente)
 	Events.say("Se terminó %s." % Sites.named(s.tipo), "info")
-	var beds: int = int(Sites.BUILDINGS[s.tipo].get("camas", 0))
-	if beds > 0:   # una casa: se mudan los que todavía duermen en las carpas
-		var moved: PackedStringArray = []
-		for p in people.all():
-			if moved.size() >= beds: break
-			if p.home >= 0 and not sites.get_site(p.home).is_empty(): continue
-			p.home = id
-			moved.append(p.name.get_slice(" ", 0))
-		if not moved.is_empty(): Events.say("Se mudan %s: %s." % [Sites.named(s.tipo, "a"), ", ".join(moved)], "info")
+	# Una casa: se mudan en el acto los de las carpas a los que les sirve, y el que trabaja lejos se
+	# acerca a su trabajo (10c, Homes; el aviso sale de homes_changed)
+	if int(Sites.BUILDINGS[s.tipo].get("camas", 0)) > 0 and people_sim: people_sim.rehouse()
 
 ## Los puestos cambiaron (paso 9.3): se avisa quién empieza en cada edificio y quién vuelve a peón.
 func _on_jobs_changed(changes: Array) -> void:

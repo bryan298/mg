@@ -3,7 +3,7 @@ extends SceneTree
 ## ronda en el medio del campamento, mirando al medio, sin encimarse; y con la última luz se van a
 ## dormir. (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_plaza.gd -- semilla=1234
-const OUT := "/tmp/salmar_sondas/reinicio/plaza/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/plaza/"
 var fase := 0
 var t0 := 0
 var m = null
@@ -71,3 +71,7 @@ func _process(_d: float) -> bool:
 			print("PLAZA: %s" % ("todo bien" if fails == 0 else "%d fallas" % fails))
 			quit()
 	return false
+
+## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
+static func _fotos() -> String:
+	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"
