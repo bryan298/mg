@@ -503,11 +503,20 @@ Con las ocho referencias del usuario (`docs/referencias/fase10/logistica_1..4_*.
 | 2 | **11.5·1 Las edades a la vista** ✔ (4-dic) | niño, adolescente, adulto, anciano encorvado con bastón, por sexo; Nerea que crece; los chicos trabajan desde los 16; los ancianos se lastiman más y mueren de viejos (el bebé en brazos va con la pieza 5, cuando nacen) | vida 5 |
 | 3 | **11.5·2 Llegan por mar** ✔ (4-dic) | con camas libres y comida, una vez por estación: el aviso, el bote de remos que llega a la playa más cerca, baja una familia (una pareja y hasta dos hijos) y camina a la aldea; el bote queda varado | vida 6, paneles 4 |
 | 4 | **10·2 La carretilla** ✔ (4-dic) | dos en el depósito y dos en el granero; quien sale con una lleva lo de cuatro viajes a mano (si a mano serían dos o más); empujarla, cargada o vacía, y estacionada; el panel y el aviso | logística 2 y 4 (panel 3) |
-| 5 | **11.5·3 Parejas y bebés** | la pareja que se muda, la cuna, la familia en la carta, los avisos | vida 6 y 8 |
+| 5 | **11.5·3 Parejas y bebés** ✔ (4-dic) | la pareja que se junta y se muda, la familia que vive junta, los hijos, la cuna a la puerta, la familia en la carta, los avisos (5.16) | vida 6 y 8 |
 | 6 | **10·3 Los bueyes**, en tres partes | (a) el buey y su corral; (b) arrastrar troncos y piedra con su guía; (c) el panel y el aviso de "sin guía" | logística 1 y 4 (panel 2) |
 | 7 | **11.5·4 La muerte**, en partes (con la investigación del cementerio de Farthest Frontier) | la muerte de vejez y el cuerpo; el cementerio que se traza y se construye; llevarlo y el cortejo; el luto | vida 7 |
 | 8 | **10·4 El mercado**, en partes y con calma | (a) los puestos con su obra y el mercader que los llena desde el depósito; (b) el reparto a las casas de su radio (despensa, leña, agua) y que los vecinos dejen de ir solos; (c) el radio a la vista, el panel y los avisos; (d) medirlo con el año emulado | logística 3 y 4 (panel 4) |
 | 9 | **11.5·5 La Crónica** | el libro, la página de cada uno con su familia | vida 8 |
+
+## 5.16 La pieza 5, parejas y bebés: cómo se arma (4 de diciembre)
+
+Dentro de lo que decidió el usuario (5.14, punto 2: "dos adultos sin pareja se juntan apenas hay una casa con lugar; con lugar en la casa, comida y ánimo, tienen hijos"; referencia `vida_6_familias.jpg`, paneles 1 a 3). Los números son propuestos y se ajustan al medirlos con el año emulado:
+- **Quiénes se juntan:** un hombre y una mujer adultos sin pareja, de 18 a 50 años, con no más de 15 de diferencia (con 12, de los ocho náufragos de la semilla 1234 no se juntaba nadie), que no sean de la misma familia (padres e hijos, hermanos). Cada mañana, a lo sumo una pareja por día (la aldea cambia de a poco), y solo si hay una casa con lugar para los dos: una terminada con dos camas libres, o la de uno de ellos con una cama libre (el otro se muda). Aviso con el corazón: "Ana y Bruno se juntaron: viven en la choza junto al pozo."
+- **La familia vive junta:** la pareja y sus hijos comparten un número de familia, y el reparto de camas (`Homes`) los muda juntos: una familia entra a una casa solo si caben todos, y no se separa para ahorrar camino. Los solteros siguen como hasta ahora. Las familias que llegan por mar (pieza 3) también: llegan solo si hay una casa donde quepan juntas.
+- **Los hijos:** una pareja que vive en la misma casa, con una cama libre en ella, la mujer de 18 a 42, comida guardada para cinco días contando uno más y el ánimo de los dos de 50 para arriba: cada mañana una chance (12 %), como mucho uno por estación, hasta cuatro hijos en la casa. Aviso con el bebé: "Nació Lucía, hija de Ana y Bruno."
+- **El bebé:** hasta los 2 años (unos 11 días de juego) está en su cuna, que aparece a la puerta de la casa con él adentro (panel 2). No camina, no se elige, ocupa una cama y no tiene necesidades propias (lo cuidan los suyos). A los 2 empieza a caminar como chico.
+- **La carta:** la pareja, los hijos con su edad y, en el chico, de quién es hijo.
 
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 

@@ -12,7 +12,10 @@ var sex: String = "m"              ## "m" o "f"
 var born: float = 1.0              ## día de juego en que nació (puede ser negativo)
 var role: String = ""              ## lo que era antes del naufragio ("cartógrafa"), si se sabe
 var traits: Array[String] = []     ## dos claves de PeopleBalance.TRAITS
-var family: int = -1               ## id de su familia (paso 11.5)
+var family: int = -1               ## id de su familia (paso 11.5): la pareja y sus hijos comparten uno y viven juntos
+var partner: int = -1              ## su pareja (11.5·3; -1: ninguna)
+var parents: Array = []            ## los ids de su madre y su padre (11.5·3; los que nacieron en la isla)
+var in_cradle := false             ## bebé en su cuna (11.5·3; lo pone PeopleSim según la edad: no se guarda)
 var home: int = -1                 ## id de su casa (paso 10)
 var build := Vector2.ONE           ## contextura: alto y ancho (fija, sale de la semilla)
 var look := {"pelo": 1, "piel": 1, "ropa": 0}   ## índices de PeopleBalance.HAIR / SKIN / CLOTHES
@@ -114,13 +117,14 @@ func current_step() -> Dictionary:
 
 ## ¿Está adentro de su carpa durmiendo? (no se dibuja ni se puede elegir)
 func hidden() -> bool:
+	if in_cradle: return true   # el bebé, en su cuna (11.5·3: la cuna se ve a la puerta)
 	return step >= 0 and step < plan.size() and plan[step].get("k") in ["dormir", "abrigarse"]   # adentro: no se lo ve
 
 # ── Guardar y cargar ───────────────────────────────────────────────────────
 
 func save_state() -> Dictionary:
 	return {"id": id, "nombre": name, "sexo": sex, "nacio": born, "rol": role, "rasgos": traits.duplicate(),
-		"familia": family, "casa": home, "contextura": [build.x, build.y], "aspecto": look.duplicate(), "pos": [position.x, position.y, position.z],
+		"familia": family, "pareja": partner, "padres": parents.duplicate(), "casa": home, "contextura": [build.x, build.y], "aspecto": look.duplicate(), "pos": [position.x, position.y, position.z],
 		"salud": snappedf(health, 0.01), "necesidades": needs.duplicate(true), "comidas": meals.duplicate(), "lleva": carry, "lleva_n": carry_n, "carretilla": barrow, "puesto": job, "recuerdos": memories.duplicate(true), "vinculos": bonds.duplicate(true),
 		"plan": plan.duplicate(true), "paso": step, "paso_t": step_t, "azar": SaveGame.big(rng.state)}
 
@@ -134,6 +138,12 @@ func load_state(d: Dictionary) -> void:
 	for t in d.get("rasgos", []):
 		if t is String and PeopleBalance.TRAITS.has(t): traits.append(t)
 	family = SaveGame.whole(d, "familia", -1)
+	partner = SaveGame.whole(d, "pareja", -1)
+	parents = []
+	var ps = d.get("padres", [])
+	if ps is Array:
+		for x in ps:
+			if (x is int or x is float) and int(x) >= 0 and parents.size() < 2: parents.append(int(x))
 	home = SaveGame.whole(d, "casa", -1)
 	build = SaveGame.vec2(d, "contextura", Vector2.ONE)
 	var lk = d.get("aspecto", {})

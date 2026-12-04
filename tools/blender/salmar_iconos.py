@@ -318,7 +318,7 @@ def facing_camera(objs, extra_z=0.0):
     return j
 
 LOGISTICS = ["limit_stop", "limit_resume", "barrow", "barrow_full"]
-LIFE = ["cross", "boat"]   ## la vida (11.5; panel 6 de docs/referencias/fase11/vida_8_cronica.jpg)
+LIFE = ["cross", "boat", "couple", "baby"]   ## la vida (11.5; panel 6 de docs/referencias/fase11/vida_8_cronica.jpg)
 
 def build_logistics(t):
     """Los íconos de la logística (paso 10·1, panel 6 de docs/referencias/fase10/logistica_4_interfaz.jpg)."""
@@ -368,6 +368,38 @@ def build_life(t):
         parts.append(box((1.45, 0.26, 0.32), (0, 0, 0.42), wood))
         parts.append(box((0.4, 0.3, 0.1), (0, 0, 0.42), dark))   # el atado donde se cruzan
         parts.append(box((0.9, 0.5, 0.2), (0, 0, -1.2), mat("Tierra", (0.36, 0.25, 0.14))))   # el montículo
+    elif t == "couple":   # la pareja que se junta (11.5·3; panel 1 de vida_6_familias.jpg): un corazón rojo con brillo
+        red = mat("Corazon", (0.46, 0.0, 0.02), rough=0.55); shine = mat("Corazon_Brillo", (1.0, 0.55, 0.55), rough=0.3)
+        n = 40
+        pts = []
+        for k in range(n):   # la curva del corazón, en el plano XZ
+            a = k * 2 * math.pi / n
+            x = 16 * math.sin(a) ** 3
+            z = 13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a)
+            pts.append((x / 16.0, z / 16.0))
+        vs = [(x, 0.18, z) for x, z in pts] + [(x, -0.18, z) for x, z in pts]
+        fs = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)]
+        me = bpy.data.meshes.new("Corazon"); me.from_pydata(vs, [], fs); me.update()
+        ob = bpy.data.objects.new("Corazon", me); bpy.context.scene.collection.objects.link(ob); ob.data.materials.append(red)
+        bev = ob.modifiers.new("Borde", "BEVEL"); bev.width = 0.08; bev.segments = 2
+        bpy.context.view_layer.objects.active = ob; bpy.ops.object.modifier_apply(modifier="Borde")
+        parts.append(ob)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=0.13, location=(-0.42, -0.2, 0.42))
+        o = bpy.context.active_object; o.scale = (1.0, 0.4, 0.7); o.data.materials.append(shine); parts.append(o)   # el brillo
+    elif t == "baby":   # el bebé que nace (11.5·3; panel 2 de vida_6_familias.jpg): envuelto en su manta, la cara asomando
+        cloth = mat("Manta", (0.93, 0.90, 0.82), rough=0.8); fold = mat("Manta_Pliegue", (0.78, 0.74, 0.66)); skin = mat("Piel_Bebe", (0.94, 0.74, 0.58))
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=8, radius=0.62, location=(0, 0, -0.15))
+        o = bpy.context.active_object; o.scale = (0.85, 0.75, 1.35); o.data.materials.append(cloth); parts.append(o)   # el cuerpo envuelto
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=8, radius=0.45, location=(0, 0.02, 0.78))
+        o = bpy.context.active_object; o.data.materials.append(fold); parts.append(o)   # la capucha
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=0.37, location=(0, -0.22, 0.72))
+        o = bpy.context.active_object; o.scale = (1.0, 0.7, 0.95); o.data.materials.append(skin); parts.append(o)   # la cara
+        for sx in (-1, 1):   # los ojitos cerrados y las mejillas
+            parts.append(box((0.12, 0.04, 0.03), (sx * 0.14, -0.48, 0.8), mat("Ojo_Bebe", (0.25, 0.15, 0.1))))
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=0.08, location=(sx * 0.2, -0.46, 0.64))
+            o = bpy.context.active_object; o.scale = (1.0, 0.4, 0.7); o.data.materials.append(mat("Mejilla", (0.95, 0.55, 0.5))); parts.append(o)
+        for k in range(3):   # las vueltas de la manta
+            parts.append(box((1.0, 0.85, 0.06), (0, 0, -0.6 + k * 0.32), fold, rot=(0, math.radians(18 - k * 18), 0)))
     elif t == "boat":   # el bote de remos de los que llegan por mar (11.5·2): el casco, el banco, dos remos y el agua
         wood = mat("Casco", (0.52, 0.32, 0.15)); dark = mat("Casco_Osc", (0.30, 0.18, 0.08))
         # el casco: secciones en U a lo largo (x, media manga, puntal, borda), unidas en caras

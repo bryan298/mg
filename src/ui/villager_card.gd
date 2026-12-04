@@ -38,6 +38,7 @@ var portraits: Portraits = null            ## su retrato
 var _face: TextureRect = null
 var _job: Label = null
 var _home: Label = null                    ## dónde vive y a cuánto de su trabajo (paso 10c)
+var _family: Label = null   ## su pareja, sus hijos y de quién es hijo (11.5·3)
 
 func setup(p_people: People, p_terrain: TerrainData, p_rig: RtsCamera) -> void:
 	people = p_people
@@ -133,6 +134,8 @@ func _refresh() -> void:
 		if tex: _face.texture = tex
 	_job.text = job_text(p, sites, day)
 	_home.text = Homes.where_text(p, sites, terrain.spawn if terrain else Vector3.ZERO)
+	_family.text = family_text(p, people, day + Clock.hour / 24.0)   # con la hora, como la cuna (PeopleSim)
+	_family.visible = _family.text != ""
 	for k in Needs.KEYS:
 		var v := Needs.value(p, k)
 		_set_bar(k, v, Needs.describe(k, v))
@@ -149,6 +152,27 @@ func _refresh() -> void:
 		ate.append(PeopleBalance.FOODS[p.meals[i]].nombre)
 	_ate.text = ("Lleva %s. " % carry_words(p.carry, p.carry_n) if p.carry != "" else "") + \
 		("Comió: " + ", ".join(ate) if not ate.is_empty() else "Todavía no comió en la isla.")
+
+## Su familia en palabras (puro, 11.5·3): "Pareja de Bruno · hijos: Lucía (en la cuna) y Tomás (5 años)"
+## y, si nació en la isla o llegó con sus padres, "Hija de Ana y Bruno". "" si nada.
+static func family_text(p: Person, ppl: People, day: float) -> String:
+	var parts: PackedStringArray = []
+	var partner := ppl.get_person(p.partner) if p.partner >= 0 else null
+	if partner: parts.append("Pareja de " + partner.name.get_slice(" ", 0))
+	var kids: PackedStringArray = []
+	for q in ppl.all():
+		if p.id in q.parents:
+			kids.append("%s (%s)" % [q.name.get_slice(" ", 0), "en la cuna" if Families.is_baby(q, day) else "%d años" % int(q.age(day))])
+	if not kids.is_empty():
+		var listed := kids[0] if kids.size() == 1 else ", ".join(kids.slice(0, kids.size() - 1)) + " y " + kids[kids.size() - 1]
+		parts.append(("hijos: " if parts.size() > 0 else "Hijos: ") + listed)
+	var names: PackedStringArray = []
+	for id in p.parents:
+		var q := ppl.get_person(int(id))
+		if q: names.append(q.name.get_slice(" ", 0))
+	if not names.is_empty():
+		parts.append(("hija de " if p.sex == "f" else "hijo de ") + " y ".join(names) if parts.size() > 0 else ("Hija de " if p.sex == "f" else "Hijo de ") + " y ".join(names))
+	return " · ".join(parts)
 
 ## Su oficio en palabras (puro): el puesto y dónde, o peón, o que es chico.
 static func job_text(p: Person, s: Sites, day: float) -> String:
@@ -206,6 +230,9 @@ func _build() -> void:
 	_home = _label("", 13, FADED)
 	_home.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_home)
+	_family = _label("", 13, INK)
+	_family.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_family)
 	box.add_child(_rule())
 	for k in ["saciedad", "hidratacion", "descanso", "calor", "vida", "animo"]:
 		box.add_child(_bar_row(k, {"saciedad": "Comida", "hidratacion": "Agua", "descanso": "Descanso", "calor": "Calor", "vida": "Vida", "animo": "Ánimo"}[k]))

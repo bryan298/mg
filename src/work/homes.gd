@@ -8,7 +8,9 @@ extends RefCounted
 ##     comparado con su carpa (primero los que más cerca quedan);
 ##   - de casa en casa, a una cama libre o cambiando con otro, solo si ahorra MOVE_GAIN m o más
 ##     (entre los dos, si cambian): con menos no vale el trastorno, y así nadie va y viene;
-##   - nunca de una casa a una carpa.
+##   - nunca de una casa a una carpa;
+##   - una familia (11.5·3: la pareja y sus hijos, o los que llegaron juntos por mar) vive junta: entra
+##     a una casa solo si caben todos, se reúne apenas hay lugar y no se separa para ahorrar camino.
 ## Puro: lee personas y obras y devuelve los cambios [[persona, casa vieja, casa nueva]] (-1: la
 ## carpa); escribe `p.home`. No camina ni dibuja nada.
 
@@ -58,15 +60,47 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 			free[p.home] = int(free[p.home]) - 1
 	var anchors := {}
 	for p in people: anchors[p.id] = anchor(p, sites, camp)
+	# 0. Las familias (11.5·3): juntas, a la casa más cerca de su lugar donde quepan todas (contando las
+	# camas que ya ocupan ahí). Si ninguna alcanza, esperan como están (nunca de una casa a la carpa).
+	var in_family := family_members(people)
+	for members in families(people):
+		var h0: int = int(lives.get(members[0].id, -1))
+		if h0 >= 0 and members.all(func(q): return int(lives.get(q.id, -1)) == h0): continue   # ya viven juntos
+		if movable.is_valid() and not members.all(func(q): return bool(movable.call(q))): continue   # se mudan cuando salen todos
+		var a := family_anchor(members, anchors)
+		var best := -1
+		var best_d := INF
+		for h in homes:
+			var here: int = members.filter(func(q): return int(lives.get(q.id, -1)) == int(h.id)).size()
+			if int(free[h.id]) + here < members.size(): continue
+			var d := _flat(door[h.id], a)
+			if d < best_d:
+				best_d = d
+				best = int(h.id)
+		if best < 0: continue
+		for q in members:
+			var old: int = int(lives.get(q.id, -1))
+			if old == best: continue
+			changes.append([q.id, old, best])
+			if old >= 0: free[old] = int(free[old]) + 1
+			free[best] = int(free[best]) - 1
+			q.home = best
+			lives[q.id] = best
+	# A la casa de una familia no entran solteros nuevos (como Banished: una casa, una familia; si no,
+	# las camas de los hijos se llenaban con vecinos). Los que ya vivían ahí pueden quedarse.
+	var family_house := {}
+	for q in people:
+		if in_family.has(q.id) and lives.has(q.id): family_house[lives[q.id]] = true
 	# 1. De la carpa a una casa: todos los pares (persona, casa que le sirve), del más cerca al más lejos
 	var pairs: Array = []
 	for p in people:
-		if lives.has(p.id): continue
+		if lives.has(p.id) or in_family.has(p.id): continue
 		if movable.is_valid() and not bool(movable.call(p)): continue
 		var a: Vector3 = anchors[p.id]
 		var tent := tent_for(p, tents)
 		var reach: float = (_flat(tent, a) + PeopleBalance.HOME_REACH) if tent != Vector3.INF else INF
 		for h in homes:
+			if family_house.has(int(h.id)): continue
 			var c := _flat(door[h.id], a)
 			if c <= reach: pairs.append([c, p.id, int(h.id), p])
 	pairs.sort_custom(func(x, y):
@@ -81,7 +115,7 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 		lives[p.id] = e[2]
 		free[e[2]] = int(free[e[2]]) - 1
 	# 2. De casa en casa: la mejora más grande primero, hasta que ninguna ahorre MOVE_GAIN
-	var housed: Array = people.filter(func(p): return lives.has(p.id) and (not movable.is_valid() or bool(movable.call(p))))
+	var housed: Array = people.filter(func(p): return lives.has(p.id) and not in_family.has(p.id) and (not movable.is_valid() or bool(movable.call(p))))
 	var guard := 0
 	while guard < people.size() + 1:
 		guard += 1
@@ -91,14 +125,14 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 			var a: Vector3 = anchors[p.id]
 			var c_now := _flat(door[p.home], a)
 			if c_now < PeopleBalance.MOVE_GAIN * 0.5: continue   # ni cambiando ahorra tanto: el otro tendría que poner el resto
-			for h in homes:   # una cama libre
-				if int(h.id) == p.home or int(free[h.id]) <= 0: continue
+			for h in homes:   # una cama libre (no en la casa de una familia)
+				if int(h.id) == p.home or int(free[h.id]) <= 0 or family_house.has(int(h.id)): continue
 				var g := c_now - _flat(door[h.id], a)
 				if g > best_gain:
 					best_gain = g
 					best = [p, int(h.id)]
-			for q in housed:   # cambiar con otro
-				if q == p or q.home == p.home: continue
+			for q in housed:   # cambiar con otro (no con alguien de la casa de una familia)
+				if q == p or q.home == p.home or family_house.has(q.home) or family_house.has(p.home): continue
 				var g: float = c_now + _flat(door[q.home], anchors[q.id]) - _flat(door[q.home], a) - _flat(door[p.home], anchors[q.id])
 				if g > best_gain:
 					best_gain = g
@@ -119,6 +153,37 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 			p.home = best[1]
 		lives[p.id] = p.home
 	return changes
+
+## Las familias de dos o más (puro, 11.5·3): [[personas…], …], por número de familia.
+static func families(people: Array) -> Array:
+	var by := {}
+	for p in people:
+		if p.family < 0: continue
+		if not by.has(p.family): by[p.family] = []
+		by[p.family].append(p)
+	var keys := by.keys()
+	keys.sort()
+	var out: Array = []
+	for k in keys:
+		if (by[k] as Array).size() >= 2: out.append(by[k])
+	return out
+
+## Quiénes viven en familia (persona → true): no se mudan solos.
+static func family_members(people: Array) -> Dictionary:
+	var out := {}
+	for members in families(people):
+		for q in members: out[q.id] = true
+	return out
+
+## El lugar de una familia (puro): el promedio del lugar de los que tienen puesto; si nadie, el del primero.
+static func family_anchor(members: Array, anchors: Dictionary) -> Vector3:
+	var sum := Vector3.ZERO
+	var n := 0
+	for q in members:
+		if q.job >= 0:
+			sum += anchors[q.id]
+			n += 1
+	return sum / n if n > 0 else anchors[members[0].id]
 
 ## Los avisos de una mudanza (puro): por casa nueva, los que llegan de las carpas y los que cambian
 ## de casa, con cuánto les queda (o les ahorra) de camino. `changes`: los de `plan`.
@@ -146,8 +211,17 @@ static func news(changes: Array, people: People, sites: Sites, camp: Vector3, te
 			var names: PackedStringArray = []
 			for e in arrived: names.append((e[0] as Person).name.get_slice(" ", 0))
 			out.append("%s %s: %s%s." % ["Se mudan" if names.size() > 1 else "Se muda", Sites.named(h.tipo, "a"), _and(names), _near_work(arrived.map(func(e): return e[0]), sites, door, camp)])
+		var fam_moved := {}   # familia → nombres (11.5·3: una línea por familia, no una por cada uno)
+		for e in moved:
+			var fp: Person = e[0]
+			if fp.family >= 0 and moved.filter(func(x): return (x[0] as Person).family == fp.family).size() >= 2:
+				if not fam_moved.has(fp.family): fam_moved[fp.family] = []
+				fam_moved[fp.family].append(fp.name.get_slice(" ", 0))
+		for f in fam_moved:
+			out.append("La familia de %s se muda %s." % [fam_moved[f][0], Sites.named(h.tipo, "a")])
 		for e in moved:
 			var p: Person = e[0]
+			if fam_moved.has(p.family): continue
 			var a := anchor(p, sites, camp)
 			var before := sites.get_site(e[1])
 			var saved := _flat(Sites.door_of(before), a) - _flat(door, a) if not before.is_empty() else 0.0

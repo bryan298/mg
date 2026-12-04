@@ -3084,6 +3084,38 @@ Con el arreglo, el año dio **0 muertes de frío** (antes 2 o 3) y 351 cosechas.
 - **El revisor** encontró que la primera versión daba la emergencia también en la carpa y en la casa sin leña: la gente quedaba atrapada abrigándose sin poder calentarse. También que el friolento casi no entraba en calor con 18°. Se arregló: la emergencia solo con un refugio que calienta, y el fuego sube a 20°.
 - `sonda_choza` contaba quién dormía en la choza justo después de saltar el reloj de las 14 a las 20:30. El que se estaba calentando en su carpa desde antes de mudarse todavía no había llegado, y pasaba una vez sí y otra no. Ahora espera hasta las 4.
 
+## Parejas y bebés, como Banished (paso 11.5·3) (4 de diciembre, tarde)
+
+Lo decidió el usuario el 4 de diciembre (`docs/ALDEANOS.md` 5.14, punto 2; cómo se arma, en 5.16). Referencia: `docs/referencias/fase11/vida_6_familias.jpg`, paneles 1 a 3.
+- **Las parejas**: cada mañana a las 8 se juntan un hombre y una mujer adultos sin pareja, de 18 a 50 años, con no más de 15 de diferencia y que no sean parientes, si hay una casa donde quepan los dos y quede una cama libre para un hijo. A lo sumo una pareja por día. Con 12 años de tope, de los ocho náufragos de la semilla 1234 no se juntaba nadie.
+  - Viven en esa casa: la de uno de ellos si alcanza; si no, se mudan a otra.
+  - Aviso con el corazón: "Leonor y Ciriaco se juntaron: viven en la choza."
+- **La familia vive junta**: la pareja y sus hijos comparten un número de familia.
+  - El reparto de camas los muda enteros a una casa donde quepan todos, y no los separa para ahorrar camino.
+  - A la casa de una familia no entran solteros nuevos, como en Banished: si no, las camas de los hijos se llenaban con vecinos.
+  - Los náufragos solteros se reparten como siempre.
+  - La familia que llega por mar ahora es pareja con hijos, y llega solo si hay una casa donde entre junta.
+- **Los hijos**: una pareja que vive junta, con una cama libre, la madre de 18 a 42 años, comida para cinco días contando al que nace y el ánimo de los dos de 50 para arriba, tiene un 12 % de chance cada mañana. Como mucho uno por estación y hasta cuatro en la casa. La tirada sale de la semilla y del día. Aviso con el bebé: "Nació Nuño, hijo de Leonor y Ciriaco."
+- **El bebé**: hasta los 2 años (unos 11 días de juego) está en su cuna. La cuna aparece al costado de la puerta, con él adentro, meciéndose (`tools/blender/salmar_cuna.py`, `CradlesView`). No camina, no se elige y no tiene necesidades propias. A los 2 sale de la cuna y camina.
+- **La carta** dice la familia: "Pareja de Ciriaco · hijos: Nuño (en la cuna)"; en el chico, "Hijo de Leonor y Ciriaco".
+- Dos íconos nuevos en el grupo "vida": la pareja (`couple`) y el bebé. El corazón de la vida en la carta (`heart`) es otro y no se tocó.
+- **El revisor** confirmó el reparto de camas: los solteros quedan igual, no hay casas llenas de más ni mudanzas repetidas. Marcó y se arregló:
+  - el bebé se dibujaba parado junto a su cuna (la vista no miraba la cuna), y la sonda daba un falso OK porque miraba el dato y no el dibujo;
+  - quien enviudaba quedaba con la pareja muerta y nunca volvía a juntarse;
+  - cada nacimiento rearmaba a todo el pueblo: los caminos, la carta abierta y los cuerpos;
+  - el bebé no estaba en la cuna hasta su primer paso, ni al cargar;
+  - el bebé no se mudaba con la familia;
+  - el costo de buscar casa para la pareja;
+  - el que dormía adentro cambiaba de casa sin salir;
+  - un cambio entre solteros podía meter a uno en la casa de una familia;
+  - el aviso de mudanza salía una vez por cada miembro de la familia.
+
+  Quedan como opinión y anotados:
+  - la casa de una familia queda cerrada a los solteros aunque ya no vaya a tener más hijos;
+  - los solteros no se reacomodan para juntar camas libres para una pareja;
+  - los bebés cuentan como comensales en los días de comida, lo que es conservador.
+- Sonda nueva `sonda_familias.gd`, con fotos de la pareja, la cuna a la puerta y la carta. También revisa el dibujo, el guardado y que a los 2 años camina. `test_familias.gd`. Una línea nueva en `sonda_guardado`.
+
 ## Lo que sigue
 
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.

@@ -6,6 +6,7 @@ extends RefCounted
 
 signal changed   ## se rearmó entero (una partida cargada): quien dibuja vuelve a armarse
 signal removed(id: int)   ## alguien dejó la aldea (murió, se fue): quien simula o dibuja lo suelta
+signal added(id: int)     ## nació alguien (11.5·3): sin rearmar a todos (los caminos, la carta abierta y los cuerpos siguen)
 
 var next_id: int = 1
 var _by_id := {}
@@ -136,8 +137,39 @@ func add_family(size: int, seed: int, at: Vector3, t: TerrainData, day: float) -
 				break
 		for k in Needs.KEYS: Needs.set_value(p, k, ARRIVAL_NEEDS)   # vienen de viaje, con provisiones: no como los náufragos
 		out.append(add(p))
+	# Una pareja con sus hijos (11.5·3): la carta y el reparto de camas los tratan como familia
+	if out.size() >= 2:
+		out[0].partner = out[1].id
+		out[1].partner = out[0].id
+		for k in range(2, out.size()): out[k].parents = [out[1].id, out[0].id]
 	changed.emit()
 	return out
+
+## Nace un bebé (11.5·3, Families): de `mother` y `father`, en su casa (`at`: la puerta), con su
+## número de familia, un nombre que no está en la aldea y su aspecto. Hasta los 2 años está en la cuna
+## (PeopleSim). Devuelve la persona.
+func add_baby(mother: Person, father: Person, day: float, seed: int, at: Vector3, t: TerrainData) -> Person:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed * 7741 + next_id
+	var used: Array[String] = []
+	for q in all(): used.append(q.name.get_slice(" ", 0))
+	var p := Person.new()
+	p.rng.seed = seed * 104729 + next_id * 7907 + 5
+	p.sex = "f" if rng.randf() < 0.5 else "m"
+	p.name = _new_name(p.sex, used, rng)
+	p.born = day
+	p.traits = _two_traits(rng)
+	p.family = mother.family
+	p.parents = [mother.id, father.id]
+	p.home = mother.home
+	p.build = Vector2(rng.randf_range(0.94, 1.06), rng.randf_range(0.92, 1.10))
+	p.look = Person.random_look(rng)
+	p.position = Vector3(at.x, t.get_height(at.x, at.z) if t else at.y, at.z)
+	for k in Needs.KEYS: Needs.set_value(p, k, 100.0)
+	p.in_cradle = true   # desde el primer cuadro (si no, se veía hasta su primer paso; el revisor)
+	add(p)
+	added.emit(p.id)   # no `changed`: rearmaba a todo el pueblo en cada nacimiento (el revisor)
+	return p
 
 static func _new_name(sex: String, used: Array[String], rng: RandomNumberGenerator) -> String:
 	var pool: Array[String] = PeopleBalance.NAMES_F if sex == "f" else PeopleBalance.NAMES_M

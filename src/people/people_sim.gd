@@ -72,6 +72,8 @@ func setup(p_people: People, p_terrain: TerrainData, p_map: RID, p_camp: Vector3
 	camp = p_camp
 	if not query.is_valid(): query = _nav_query
 	people.changed.connect(_forget)
+	people.changed.connect(_cradles_now)
+	_cradles_now()
 	people.changed.connect(func():
 		_speed_day = -1
 		homes_dirty = true
@@ -196,6 +198,18 @@ func _walk_only(p: Person, delta: float) -> float:
 func think(p: Person, dt: float) -> void:
 	if dt <= 0.0 or p.health <= 0.0: return
 	if p.combat_left > 0.0: p.combat_left = maxf(p.combat_left - dt, 0.0)
+	# El bebé (11.5·3): hasta los 2 años está en su cuna, en su casa; no camina ni necesita nada (lo
+	# cuidan los suyos). Su plan es quedarse ahí (así nadie lo cuenta como ocioso). A los 2, camina.
+	p.in_cradle = Families.is_baby(p, float(Clock.day) + Clock.hour / 24.0)
+	if p.in_cradle:
+		if p.current_step().get("k") != "esperar":
+			p.plan = [Plan.wait(600.0, "duerme en su cuna")]
+			p.step = 0
+		p.step_t = 0.0
+		p.walking = false
+		var home := _home_of(p)   # con los suyos: si la familia se muda, la cuna y él van a la casa nueva
+		if not home.is_empty(): p.position = Sites.door_of(home)
+		return
 	# Las necesidades (paso 8.1): pasan las horas; sin comer o sin tomar se pierde vida (sin
 	# barrita: es hambre, no un enemigo) y la vida vuelve solo comido y tomado. Cambian despacio:
 	# se aplican cada NEED_STEP s de juego con el tiempo juntado (el total es el mismo; hacerlo
@@ -669,7 +683,7 @@ func rehouse() -> Array:
 ## ¿Se puede mudar ahora? El que está adentro de su casa (durmiendo o calentándose) no: se muda al
 ## salir. El que duerme en una carpa sí (al despertarse va a la casa nueva).
 func _movable(p: Person) -> bool:
-	return _home_of(p).is_empty() or not p.hidden()
+	return _home_of(p).is_empty() or not p.hidden() or p.in_cradle   # el bebé se muda con los suyos
 
 ## Lo que siente ahora (paso 8.2): el aire, adentro de su choza o su carpa o afuera, el
 ## viento y la lluvia, sus rasgos y si se mueve. Durmiendo, además, las mantas.
@@ -780,6 +794,8 @@ func die(p: Person, cause: String) -> void:
 	var years := int(p.age(float(Clock.day)))
 	var old := "vieja" if p.sex == "f" else "viejo"
 	p.health = 0.0   # muerto también para quien tenga una referencia vieja (la Crónica, el funeral: el revisor)
+	for q in people.all():   # quien enviuda queda sin pareja (11.5·3: si no, nunca volvía a juntarse; el revisor)
+		if q.partner == id: q.partner = -1
 	people.remove(id)
 	Events.person_died.emit(id, who, cause)
 	if cause == "vejez":   # como Farthest Frontier 1.0: el de vejez va aparte, menos alarmante (11.5·1)
@@ -935,6 +951,12 @@ func _sync_barrows() -> void:
 		if p.barrow < 0 or sites.barrows.holding(p.id) == p.barrow: continue
 		var bs := sites.get_site(p.barrow)
 		if bs.is_empty() or not sites.barrows.take(bs, p.id): p.barrow = -1
+
+## Los bebés en su cuna (11.5·3): `in_cradle` no se guarda; al cargar (o si cambia la gente) se
+## recalcula ya, antes del primer paso (si no, se veían caminando hasta pensar; el revisor).
+func _cradles_now() -> void:
+	var day := float(Clock.day) + Clock.hour / 24.0
+	for p in people.all(): p.in_cradle = Families.is_baby(p, day)
 
 func _forget() -> void:
 	_fails.clear()

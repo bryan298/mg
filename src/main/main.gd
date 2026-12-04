@@ -50,6 +50,8 @@ var _site_cleared := {}            ## obras a las que ya se les sacó el pasto d
 var stocks: Stocks = null
 var arrivals: Arrivals = null        ## los que llegan por mar (11.5·2): lo que se guarda
 var arrivals_run: ArrivalsRun = null ## y lo que pasa en el juego (el aviso, el bote, la familia)
+var families_run: FamiliesRun = null ## las parejas y los hijos (11.5·3)
+var cradles_view: CradlesView = null ## las cunas a la puerta de las casas con un bebé (11.5·3)
 var _nav_baked := false            ## se horneó; falta que el mapa tenga la malla (ver _process)
 var build_ms: Dictionary = {}
 
@@ -281,6 +283,14 @@ func _ready() -> void:
 	arrivals_run.name = "Llegadas"
 	add_child(arrivals_run)
 	arrivals_run.setup(arrivals, people, people_sim, sites, stocks, t)
+	families_run = FamiliesRun.new()   # cada mañana: la pareja que se junta y los hijos que nacen (11.5·3)
+	families_run.name = "Familias"
+	add_child(families_run)
+	families_run.setup(people, people_sim, sites, stocks, t)
+	cradles_view = CradlesView.new()
+	cradles_view.name = "Cunas"
+	add_child(cradles_view)
+	cradles_view.setup(people, sites, t)
 	felling = FellingView.new()   # el árbol que cae, la roca que se parte, tocones y astillas
 	felling.name = "LoQueSeCosecha"
 	add_child(felling)

@@ -39,13 +39,19 @@ func setup(p_arrivals: Arrivals, p_people: People, p_sim: PeopleSim, p_sites: Si
 	for b in arrivals.boats: boats_view.place(b.pos, b.yaw)   # los que ya estaban en la arena
 	Clock.hour_changed.connect(_on_hour)
 
-## Las camas libres: las de las casas terminadas menos la gente (los que duermen en las carpas
-## también esperan una cama).
+## Las camas libres donde entra la familia junta (11.5·3: vive en una sola casa): las de la casa con
+## más lugar, sin pasar las de toda la aldea (los que duermen en las carpas también esperan una cama).
 func free_beds() -> int:
 	var beds := 0
+	var res := {}
+	for p in people.all():
+		if p.home >= 0: res[p.home] = int(res.get(p.home, 0)) + 1
+	var best := 0
 	for s in sites.sites:
-		if Sites.is_home(s): beds += int(Sites.BUILDINGS[s.tipo].camas)
-	return beds - people.count()
+		if not Sites.is_home(s): continue
+		beds += int(Sites.BUILDINGS[s.tipo].camas)
+		best = maxi(best, int(Sites.BUILDINGS[s.tipo].camas) - int(res.get(int(s.id), 0)))
+	return mini(best, beds - people.count())
 
 ## Para cuántos días alcanza la comida guardada (pilas y despensas) con `extra` personas más.
 func food_days(extra: int) -> float:

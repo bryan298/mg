@@ -119,6 +119,14 @@ func _process(_d: float) -> bool:
 			pusher.plan = [plan_gd.wait(600.0, "espera con la carretilla"), plan_gd.barrow(done_id, "dejar", sp, "la deja")]
 			pusher.step = 0
 			sv.barrows.take(sv.get_site(done_id), pusher.id)
+			# El 11.5·3: una pareja con un hijo (la pareja, los padres y el número de familia)
+			var mom = m.people.all()[3]
+			var dad = m.people.all()[4]
+			var son = m.people.all()[2]
+			mom.partner = dad.id
+			dad.partner = mom.id
+			for q in [mom, dad, son]: q.family = 5
+			son.parents = [mom.id, dad.id]
 			# El 11.5·2: una familia que viene por mar y un bote varado
 			m.arrivals.last_season = 1
 			m.arrivals.pending = {"day": clock.day + 1, "size": 3, "seed": 77}
@@ -133,7 +141,8 @@ func _process(_d: float) -> bool:
 				"obras": m.sites.sites.map(func(s): return [s.id, s.estado, s.llego.duplicate()]),
 				"pilas_obra": m.stocks.piles.filter(func(p): return int(p.get("obra", -1)) >= 0).map(func(p): return [p.tipo, p.obra, p.n]),
 				"lena": [hut_id, 5.5], "despensa": {"queso": 3, "galleta": 2}, "quemado": 2.25, "usado": m.stocks.used.duplicate(), "pesca": [fish_id, 123.5],
-				"carretilla": [pusher.id, done_id], "viene": m.arrivals.pending.duplicate(), "botes": 1}
+				"carretilla": [pusher.id, done_id], "viene": m.arrivals.pending.duplicate(), "botes": 1,
+				"familia": [mom.id, dad.id, son.id]}
 			var r = m.partidas.save_to(SLOT)
 			_check("guarda", r.ok, r.error)
 			_check("en la carpeta de las sondas", FileAccess.file_exists(PROBE_DIR.path_join(SLOT + ".json")))
@@ -192,6 +201,10 @@ func _process(_d: float) -> bool:
 			_check("el lugar de pesca vuelve descansando", absf(float(m.harvest.rested.get(expected.pesca[0], -1.0)) - float(expected.pesca[1])) < 0.02, str(m.harvest.rested.get(expected.pesca[0], "nada")))
 			var bp = m.people.get_person(int(expected.carretilla[0]))
 			_check("la carretilla en la mano vuelve con su dueño (10·2)", bp != null and int(bp.barrow) == int(expected.carretilla[1]) and m.sites.barrows.holding(bp.id) == int(expected.carretilla[1]), "%d" % (bp.barrow if bp else -9))
+			var fm = m.people.get_person(int(expected.familia[0]))
+			var fd = m.people.get_person(int(expected.familia[1]))
+			var fs = m.people.get_person(int(expected.familia[2]))
+			_check("la pareja, los padres y la familia (11.5·3)", fm != null and fd != null and fs != null and fm.partner == fd.id and fd.partner == fm.id and fs.parents == [fm.id, fd.id] and fs.family == 5 and fm.family == 5)
 			_check("lo que viene por mar y el bote varado (11.5·2)", m.arrivals.pending == expected.viene and m.arrivals.boats.size() == expected.botes and m.arrivals.last_season == 1, str(m.arrivals.pending))
 			_check("y el depósito, con sus pilas y lo que tenían", m.stocks.piles.filter(func(p): return int(p.get("obra", -1)) >= 0).map(func(p): return [p.tipo, p.obra, p.n]) == expected.pilas_obra, str(expected.pilas_obra))
 			var met: Dictionary = shot_a.compute_image_metrics(shot_b, true)

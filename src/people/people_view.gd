@@ -200,7 +200,7 @@ func _process(delta: float) -> void:
 			var f := Plan.facing(cur)   # mira la pila o el pozo mientras agarra o toma
 			if f != Vector2.INF and Vector2(f.x - p.position.x, f.y - p.position.z).length() > 0.2:
 				st.yaw = lerp_angle(st.yaw, atan2(f.x - p.position.x, f.y - p.position.z), clampf(delta * TURN_RATE * 0.6, 0.0, 1.0))
-		st.hidden = not walking and cur.get("k") in ["dormir", "abrigarse"]
+		st.hidden = p.in_cradle or (not walking and cur.get("k") in ["dormir", "abrigarse"])   # el bebé, en su cuna (11.5·3)
 		st.looped = want != ANIM_TAKE
 		var pos: Vector3 = p.position
 		if absf(pos.x - st.px) > 0.005 or absf(pos.z - st.pz) > 0.005:
