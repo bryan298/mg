@@ -209,10 +209,10 @@ const HOME_ROT: float = 0.5
 ## helada o de sequía (la tolerancia de Farthest Frontier), cuánta semilla pide cada celda y si pasa
 ## el invierno sembrado (el trigo, como en Manor Lords).
 const CROPS := {
-	"trigo": {"nombre": "trigo", "siembra": 2, "dias": 10.0, "da": "gavilla", "rinde": 2.5, "suelo": -0.08, "helada": 0.2, "sequia": 0.4, "semilla": 0.25, "invierno": true},
-	"nabo": {"nombre": "nabos", "siembra": 0, "dias": 6.0, "da": "nabo", "rinde": 4.0, "suelo": -0.03, "helada": 0.0, "sequia": 0.4, "semilla": 0.25},
-	"habas": {"nombre": "habas", "siembra": 0, "dias": 8.0, "da": "habas", "rinde": 3.0, "suelo": 0.02, "helada": 0.8, "sequia": 0.3, "semilla": 0.25},
-	"lino": {"nombre": "lino", "siembra": 0, "dias": 9.0, "da": "lino", "rinde": 2.0, "suelo": -0.05, "helada": 0.0, "sequia": 0.0, "semilla": 0.25},
+	"trigo": {"nombre": "trigo", "siembra": 2, "dias": 10.0, "da": "gavilla", "rinde": 4.0, "suelo": -0.08, "helada": 0.2, "sequia": 0.4, "semilla": 0.2, "invierno": true},
+	"nabo": {"nombre": "nabos", "siembra": 0, "dias": 6.0, "da": "nabo", "rinde": 6.0, "suelo": -0.03, "helada": 0.0, "sequia": 0.4, "semilla": 0.15},
+	"habas": {"nombre": "habas", "siembra": 0, "dias": 8.0, "da": "habas", "rinde": 4.5, "suelo": 0.02, "helada": 0.8, "sequia": 0.3, "semilla": 0.15},
+	"lino": {"nombre": "lino", "siembra": 0, "dias": 9.0, "da": "lino", "rinde": 3.0, "suelo": -0.05, "helada": 0.0, "sequia": 0.0, "semilla": 0.15},
 }
 const CELL_M: float = 4.0          ## el lado de una celda de campo (y de la grilla del suelo)
 const FIELD_MIN: int = 3           ## celdas por lado de un campo: de 3 × 3 (12 m) …
@@ -225,6 +225,10 @@ const FALLOW_GAIN: float = 0.08    ## un año de barbecho le devuelve esto a cad
 const SEED_KEEP: float = 0.15      ## de cada cosecha, la granja aparta esto para sembrar el año que viene
 const THRESH_GIVES: int = 2        ## una gavilla trillada da esto de grano
 const DROUGHT_WATER: float = 0.6   ## con el agua de abajo a 1, la sequía pega esto menos
+## Lo que le saca al cultivo un día entero de helada o sequía plena, por su tolerancia (`helada`,
+## `sequia`: lo que pierde en un evento típico de unos días, como en Farthest Frontier). La primera
+## partida emulada de un año lo aplicaba entero cada día: tres días de sequía se llevaban el 80 %.
+const CLIMATE_HIT: float = 0.15
 const FIELD_ROTATION := ["nabo", "habas", "barbecho"]   ## la plantilla que trae un campo nuevo (se cambia en su panel)
 ## Las semillas que salvaron del naufragio (el GDD: la caja de semillas; sin elegirla, lo de un bolsillo)
 const SEEDS_START := {"trigo": 10.0, "nabo": 10.0, "habas": 10.0, "lino": 6.0}

@@ -98,7 +98,7 @@ static func grow(f: Dictionary, days: float, season: int, frost: float, drought:
 	var c: Dictionary = PeopleBalance.CROPS.get(String(f.crop), {})
 	if c.is_empty(): return
 	if String(f.stage) == "creciendo":
-		var hit := float(c.helada) * frost + float(c.sequia) * drought * (1.0 - PeopleBalance.DROUGHT_WATER * clampf(groundwater, 0.0, 1.0))
+		var hit := (float(c.helada) * frost + float(c.sequia) * drought * (1.0 - PeopleBalance.DROUGHT_WATER * clampf(groundwater, 0.0, 1.0))) * PeopleBalance.CLIMATE_HIT
 		f.health = clampf(float(f.health) * (1.0 - clampf(hit, 0.0, 1.0) * days), 0.0, 1.0)
 		if season != 3:
 			f.grown = float(f.grown) + days

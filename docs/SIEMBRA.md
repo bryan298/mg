@@ -31,6 +31,8 @@ La lectura de fondo: **ML tiene la mejor forma de jugarlo** (campos a mano, la g
 - **Lino:** primavera, 9 días; no es comida.
 - **Trigo:** se siembra en otoño, pasa el invierno dormido y madura a los 10 días de crecer (en verano del año siguiente); la helada le pega poco (−20 %); hay que trillarlo.
 
+**Calibrado con la partida emulada de un año (4-dic):** los rindes del primer diseño (nabo 4, habas 3, trigo 2,5 por celda) daban 57 raciones al año con dos campos chicos y el clima pegaba entero cada día; quedaron nabo 6, habas 4,5, trigo 4 gavillas (8 de grano), lino 3, semilla 0,15 por celda (trigo 0,2) y el clima saca por día CLIMATE_HIT (0,15) de su tolerancia. Con tres campos de 7 × 7 y una estrategia razonable dan ~320 por año y nadie pasa hambre (el invierno lo frenan la madera y la leña: ver el devlog).
+
 **El orden de trabajo** (una cosa por vez, terminada y verificada):
 1. **La lógica pura** (sin escena): el catálogo de cultivos, el calendario, la fertilidad de cada celda, el cansancio y el rinde. Pruebas GUT.
 2. **Los campos y la granja en la simulación**: arar, sembrar, crecer, cosechar, las gavillas, la semilla apartada, la trilla, el cupo por estación. Pruebas GUT con el bucle entero.

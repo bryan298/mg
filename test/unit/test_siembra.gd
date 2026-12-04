@@ -55,7 +55,12 @@ func test_crece_y_el_clima() -> void:
 	h.stage = "creciendo"
 	h.crop = "habas"
 	Farming.grow(h, 0.5, 0, 1.0, 0.0, 0.0, 0.5)
-	assert_lt(float(h.health), 0.7, "medio día de helada fuerte: las habas pierden")
+	assert_lt(float(h.health), 0.97, "medio día de helada fuerte: las habas pierden")
+	var hh := _field()
+	hh.stage = "creciendo"
+	hh.crop = "habas"
+	for d in 3: Farming.grow(hh, 1.0, 0, 1.0, 0.0, 0.0, float(d))
+	assert_almost_eq(float(hh.health), pow(1.0 - 0.8 * PeopleBalance.CLIMATE_HIT, 3), 0.01, "tres días de helada: cerca de lo que dice su tolerancia, no todo")
 	var n := _field()
 	n.stage = "creciendo"
 	n.crop = "nabo"
@@ -128,15 +133,16 @@ func test_la_gracia_y_el_cansancio() -> void:
 
 func test_el_rinde_con_su_porque() -> void:
 	var f := _field()   # 16 celdas
+	var r: float = float(PeopleBalance.CROPS.nabo.rinde)
 	var y := Farming.expected_yield(f, 1.0, 0.0)
-	assert_eq(int(y.base), 16 * 4, "16 celdas de nabo a 4")
-	assert_eq(int(y.previsto), 64)
+	assert_eq(int(y.base), int(round(16 * r)), "16 celdas de nabo")
+	assert_eq(int(y.previsto), int(round(16 * r)))
 	f.history = ["nabo"]
 	f.stage = "creciendo"
 	f.crop = "nabo"
 	f.health = 0.5
 	var z := Farming.expected_yield(f, 0.5, 0.0)
-	assert_eq(int(z.previsto), int(round(64 * 0.5 * 0.8 * 0.5)))
+	assert_eq(int(z.previsto), int(round(16 * r * 0.5 * 0.8 * 0.5)))
 	var whats: Array = z.razones.map(func(r): return r[0])
 	assert_eq(whats, ["suelo", "cansancio", "clima"], "y dice por qué")
 
