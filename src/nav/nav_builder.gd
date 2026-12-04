@@ -52,6 +52,7 @@ var footprints := {}           ## la huella de cada modelo de roca (VegetationVi
 var _regions := {}             ## Vector2i (tesela) → su NavigationRegion3D
 var _dirty := {}               ## tesela → s que faltan para volver a hornearla
 var _baking := {}              ## tesela → true mientras se hornea de nuevo
+var _synced_after := -1        ## la iteración del mapa en que se puso la última malla horneada: el mapa la toma en la siguiente
 var rebakes: int = 0           ## cuántas veces se volvió a hornear una tesela (sondas)
 const REBAKE_DELAY: float = 1.5
 
@@ -334,6 +335,13 @@ func add_obstacle_entry(ob: Array) -> void:
 	_obstacles.append(ob)
 	_mark_dirty(ob[0])
 
+## ¿Sin recortes pendientes? (lo que se agregó o se taló ya está en la malla: los bueyes lo esperan
+## para pedir el camino al corral recién terminado, 10·3). La malla nueva se pone en la región, pero
+## el mapa la toma recién en su siguiente iteración: hasta entonces un camino sale con la vieja.
+func idle() -> bool:
+	if not _dirty.is_empty() or not _baking.is_empty(): return false
+	return _synced_after < 0 or NavigationServer3D.map_get_iteration_id(get_world_3d().navigation_map) > _synced_after
+
 func _mark_dirty(pos: Vector3) -> void:
 	# La tesela del lugar y, si queda cerca del borde, la vecina (las teselas se hornean con borde)
 	for dx in [-BORDER - 4.0, 0.0, BORDER + 4.0]:
@@ -366,6 +374,7 @@ func _rebake(k: Vector2i) -> void:
 		dropped += drop_overlaps(nm, merge_key_size())
 		var region: NavigationRegion3D = _regions.get(k)
 		if region: region.navigation_mesh = nm
+		_synced_after = NavigationServer3D.map_get_iteration_id(get_world_3d().navigation_map)
 		_baking.erase(k)
 		rebakes += 1)
 

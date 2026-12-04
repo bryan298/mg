@@ -317,12 +317,19 @@ def facing_camera(objs, extra_z=0.0):
     j.rotation_euler = (math.radians(-22), 0, math.radians(-38) + extra_z)
     return j
 
-LOGISTICS = ["limit_stop", "limit_resume", "barrow", "barrow_full"]
+LOGISTICS = ["limit_stop", "limit_resume", "barrow", "barrow_full", "ox"]
 LIFE = ["cross", "boat", "couple", "baby"]   ## la vida (11.5; panel 6 de docs/referencias/fase11/vida_8_cronica.jpg)
 
 def build_logistics(t):
     """Los íconos de la logística (paso 10·1, panel 6 de docs/referencias/fase10/logistica_4_interfaz.jpg)."""
     parts = []
+    if t == "ox":   # el buey del juego (10·3, tools/blender/salmar_buey.py), de costado y 3/4
+        bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "assets", "animals", "buey.glb"))
+        for o in bpy.context.scene.objects:
+            if o.parent is None:
+                o.rotation_mode = "XYZ"   # el glTF viene en cuaternión: si no, girar no hacía nada
+                o.rotation_euler = (0.0, 0.0, math.radians(-70))   # la cara hacia la cámara
+        return
     if t in ("barrow", "barrow_full"):   # la carretilla del juego (10·2, tools/blender/salmar_carretilla.py): vacía (estacionada) o con troncos (en uso)
         bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "assets", "props", "carretilla.glb"))
         for o in list(bpy.context.scene.objects):

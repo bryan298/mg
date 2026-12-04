@@ -3116,6 +3116,23 @@ Lo decidió el usuario el 4 de diciembre (`docs/ALDEANOS.md` 5.14, punto 2; cóm
   - los bebés cuentan como comensales en los días de comida, lo que es conservador.
 - Sonda nueva `sonda_familias.gd`, con fotos de la pareja, la cuna a la puerta y la carta. También revisa el dibujo, el guardado y que a los 2 años camina. `test_familias.gd`. Una línea nueva en `sonda_guardado`.
 
+## Los bueyes, parte a: el buey y su corral (paso 10·3a) (4 de diciembre, tarde)
+
+Lo decidió el usuario el 4 de diciembre (`docs/ALDEANOS.md` 5.13: "como Manor Lords, con guía; uno o dos salvados del naufragio"; cómo se arma, en 5.17). Referencia: `docs/referencias/fase10/logistica_1_bueyes.jpg`, paneles 1 y 2.
+- **El buey nuevo** (`tools/blender/salmar_buey.py`) es facetado como la referencia: el cuerpo por secciones con la giba en la cruz, la cara y el lomo crema, los cuernos que se curvan para arriba, el yugo de madera, las patas gruesas y las pezuñas oscuras. El de `salmar_animales.py` era un ladrillo. Tiene cuatro animaciones: quieto, caminar, pastar y echado.
+- **Del naufragio se salvan dos**, Lucero y Barroso, atados a una estaca al lado del campamento (a 9 m, afuera de las pilas y las carpas), con la soga al yugo. Pastan y miran, cada uno a su tiempo. No comen de las pilas: el campo les alcanza.
+- **El corral** es un edificio nuevo (tecla Y; `salmar_obras.py`): la cerca de travesaños con la tranquera al frente, el cobertizo de paja atrás, el montón de pasto, el bebedero y la tierra pisada. En obra se ven los postes con la soga. Tiene dos lugares. Al terminarlo, los de la estaca caminan solos hasta él por la malla de caminos y viven adentro. Aviso con el buey: "Los bueyes Lucero y Barroso se van a vivir al corral." De noche se echan bajo el cobertizo.
+- Se guarda (sección "bueyes"): quién es cada uno, dónde vive, dónde está y la estaca. Si se guarda a mitad de camino, al cargar sigue hasta su lugar.
+- Íconos nuevos: el buey (grupo "logistica") y el corral para el menú.
+- Sonda nueva `sonda_bueyes.gd`, con fotos de la estaca, el corral de día y de noche. `test_bueyes.gd` y una línea nueva en `sonda_guardado`.
+- **Lo que encontró el revisor, arreglado:**
+  - La soga salía corta: `Basis.scaled` estira en los ejes del mundo, no en los del cilindro.
+  - Los bueyes caminaban al corral antes de que la malla tuviera la cerca y la cruzaban. Ahora esperan a que se vuelva a hornear (`NavBuilder.idle()`), y también a que el MAPA tome la malla nueva, que entra recién en su siguiente iteración: la sonda lo agarró pidiendo el camino un cuadro antes. Al cargar, esperan a que el mundo esté listo.
+  - **La cerca dejaba pasar.** Eran postes de 0,45 m cada 0,9 m, y la malla los recorta sin el radio del agente: entre dos quedaba una celda caminable, y los bueyes entraban por la cerca al lado de la tranquera. Ahora cada tramo es un rectángulo de 1 m de ancho (dos celdas: con una sola, el contorno simplificado casi la dejaba pasar). El frente se arma desde el hueco hacia las esquinas, así la tranquera queda centrada, y vale igual para la cerca del depósito.
+  - Para entrar al corral y salir, el buey pasa por el medio de la tranquera y no rozando el poste.
+  - La estaca busca suelo seco, parejo y en el claro (como el pozo del campamento). Los bueyes se apoyan en el suelo al cargar. Un corral terminado los recibe también al cargar.
+  - La sonda ahora mira por dónde entra cada buey, y `sonda_guardado` mira dónde quedó el que se corrió.
+
 ## Lo que sigue
 
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.

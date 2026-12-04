@@ -52,6 +52,9 @@ var arrivals: Arrivals = null        ## los que llegan por mar (11.5·2): lo que
 var arrivals_run: ArrivalsRun = null ## y lo que pasa en el juego (el aviso, el bote, la familia)
 var families_run: FamiliesRun = null ## las parejas y los hijos (11.5·3)
 var cradles_view: CradlesView = null ## las cunas a la puerta de las casas con un bebé (11.5·3)
+var oxen: Oxen = null                ## los bueyes (10·3): lo que se guarda
+var oxen_run: OxenRun = null         ## la estaca, la mudanza al corral y el paso
+var oxen_view: OxenView = null       ## y su dibujo
 var _nav_baked := false            ## se horneó; falta que el mapa tenga la malla (ver _process)
 var build_ms: Dictionary = {}
 
@@ -234,6 +237,8 @@ func _ready() -> void:
 	partidas.add("gente", people)
 	arrivals = Arrivals.new()   # los que llegan por mar (11.5·2): lo que viene y los botes en la arena
 	partidas.add("llegadas", arrivals)
+	oxen = Oxen.new()   # los bueyes (10·3): los del naufragio, la estaca y quién vive en qué corral
+	partidas.add("bueyes", oxen)
 	weather_fx = WeatherFx.new()   # lluvia, nevada, hojas, rayos y líneas de viento
 	weather_fx.name = "EfectosDelClima"
 	add_child(weather_fx)
@@ -291,6 +296,14 @@ func _ready() -> void:
 	cradles_view.name = "Cunas"
 	add_child(cradles_view)
 	cradles_view.setup(people, sites, t)
+	oxen_run = OxenRun.new()   # los bueyes del naufragio en su estaca, y al corral cuando se termina (10·3)
+	oxen_run.name = "Bueyes"
+	add_child(oxen_run)
+	oxen_run.setup(oxen, sites, t, people_sim, camp)
+	oxen_view = OxenView.new()
+	oxen_view.name = "BueyesDibujo"
+	add_child(oxen_view)
+	oxen_view.setup(oxen, oxen_run)
 	felling = FellingView.new()   # el árbol que cae, la roca que se parte, tocones y astillas
 	felling.name = "LoQueSeCosecha"
 	add_child(felling)

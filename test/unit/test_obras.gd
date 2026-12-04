@@ -159,10 +159,27 @@ func test_el_deposito_trae_sus_pilas_y_su_cerca() -> void:
 	for e in piles:
 		assert_lt(Vector2((e[1] as Transform3D).origin.x - 50, (e[1] as Transform3D).origin.z - 50).length(), 2.0, "adentro del corral")
 	var fence := Sites.fence_obstacles(site)
-	assert_gt(fence.size(), 10)
-	# Girado 90°: el frente abierto mira a +X; ningún tramo de cerca del lado de adelante
-	for ob in fence:
-		assert_lt((ob[0] as Vector3).x - 50.0, 2.2, "el frente queda abierto")
+	assert_eq(fence.size(), 5, "atrás, los costados y el frente a los dos lados del hueco")
+	# Girado 90°: el frente mira a +X; el hueco del medio (abierto: 2,1 m) queda sin cerca y lo demás, cerrado
+	var gap: float = float(Sites.BUILDINGS.deposito.abierto) * 0.5
+	var inside := func(q: Vector3) -> bool:
+		for ob in fence:
+			var ring := NavBuilder.shape_of(ob)
+			var lo := Vector2(INF, INF)
+			var hi := Vector2(-INF, -INF)
+			for v in ring:
+				lo = Vector2(minf(lo.x, v.x), minf(lo.y, v.z))
+				hi = Vector2(maxf(hi.x, v.x), maxf(hi.y, v.z))
+			if q.x >= lo.x and q.x <= hi.x and q.z >= lo.y and q.z <= hi.y: return true
+		return false
+	var d: float = float(Sites.BUILDINGS.deposito.fondo) * 0.5
+	var w: float = float(Sites.BUILDINGS.deposito.ancho) * 0.5
+	assert_false(inside.call(Vector3(50 + d, 0, 50)), "el medio del frente, abierto")
+	assert_false(inside.call(Vector3(50 + d, 0, 50 + gap - 0.05)), "todo el hueco")
+	assert_true(inside.call(Vector3(50 + d, 0, 50 + gap + 0.3)), "al lado del hueco, cerca")
+	assert_true(inside.call(Vector3(50 - d, 0, 50 + 1.0)), "atrás, cerca")
+	assert_true(inside.call(Vector3(50, 0, 50 + w)), "el costado, cerca")
+	assert_false(inside.call(Vector3(50, 0, 50)), "adentro, libre")
 
 func test_al_cargar_cada_pila_vuelve_a_su_deposito() -> void:
 	var st := Stocks.new()

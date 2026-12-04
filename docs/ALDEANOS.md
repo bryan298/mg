@@ -504,7 +504,7 @@ Con las ocho referencias del usuario (`docs/referencias/fase10/logistica_1..4_*.
 | 3 | **11.5·2 Llegan por mar** ✔ (4-dic) | con camas libres y comida, una vez por estación: el aviso, el bote de remos que llega a la playa más cerca, baja una familia (una pareja y hasta dos hijos) y camina a la aldea; el bote queda varado | vida 6, paneles 4 |
 | 4 | **10·2 La carretilla** ✔ (4-dic) | dos en el depósito y dos en el granero; quien sale con una lleva lo de cuatro viajes a mano (si a mano serían dos o más); empujarla, cargada o vacía, y estacionada; el panel y el aviso | logística 2 y 4 (panel 3) |
 | 5 | **11.5·3 Parejas y bebés** ✔ (4-dic) | la pareja que se junta y se muda, la familia que vive junta, los hijos, la cuna a la puerta, la familia en la carta, los avisos (5.16) | vida 6 y 8 |
-| 6 | **10·3 Los bueyes**, en tres partes | (a) el buey y su corral; (b) arrastrar troncos y piedra con su guía; (c) el panel y el aviso de "sin guía" | logística 1 y 4 (panel 2) |
+| 6 | **10·3 Los bueyes**, en tres partes (a ✔ 4-dic) | (a) el buey y su corral; (b) arrastrar troncos y piedra con su guía; (c) el panel y el aviso de "sin guía" | logística 1 y 4 (panel 2) |
 | 7 | **11.5·4 La muerte**, en partes (con la investigación del cementerio de Farthest Frontier) | la muerte de vejez y el cuerpo; el cementerio que se traza y se construye; llevarlo y el cortejo; el luto | vida 7 |
 | 8 | **10·4 El mercado**, en partes y con calma | (a) los puestos con su obra y el mercader que los llena desde el depósito; (b) el reparto a las casas de su radio (despensa, leña, agua) y que los vecinos dejen de ir solos; (c) el radio a la vista, el panel y los avisos; (d) medirlo con el año emulado | logística 3 y 4 (panel 4) |
 | 9 | **11.5·5 La Crónica** | el libro, la página de cada uno con su familia | vida 8 |
@@ -517,6 +517,22 @@ Dentro de lo que decidió el usuario (5.14, punto 2: "dos adultos sin pareja se 
 - **Los hijos:** una pareja que vive en la misma casa, con una cama libre en ella, la mujer de 18 a 42, comida guardada para cinco días contando uno más y el ánimo de los dos de 50 para arriba: cada mañana una chance (12 %), como mucho uno por estación, hasta cuatro hijos en la casa. Aviso con el bebé: "Nació Lucía, hija de Ana y Bruno."
 - **El bebé:** hasta los 2 años (unos 11 días de juego) está en su cuna, que aparece a la puerta de la casa con él adentro (panel 2). No camina, no se elige, ocupa una cama y no tiene necesidades propias (lo cuidan los suyos). A los 2 empieza a caminar como chico.
 - **La carta:** la pareja, los hijos con su edad y, en el chico, de quién es hijo.
+
+## 5.17 La pieza 6, los bueyes: cómo se arma (4 de diciembre)
+
+Dentro de lo que decidió el usuario (5.13, punto 1: "como Manor Lords, con guía; uno o dos salvados del naufragio"; referencias `logistica_1_bueyes.jpg` y el panel 2 de `logistica_4_interfaz.jpg`). En Manor Lords los troncos de una obra los llevan los bueyes, cada uno con un guía. Acá, en tres partes:
+- **6a El buey y su corral:**
+  - Del naufragio se salvan dos bueyes, atados a una estaca al lado del campamento.
+  - El corral es un edificio nuevo: pide madera, tiene una cerca, un cobertizo con techo de paja, el pasto y el bebedero, y dos lugares. Al terminarlo, los bueyes van a vivir ahí.
+  - Quietos, pastan, se echan y miran. No comen de las pilas ni se enferman: el campo les alcanza.
+  - El buey nuevo se arma en `tools/blender/salmar_buey.py`, facetado como la referencia (el de `salmar_animales.py` era de cajas).
+- **6b Arrastrar con su guía:**
+  - El corral tiene un puesto de boyero por buey.
+  - Cuando una obra necesita 6 troncos o piedras o más, el boyero va al buey, lo lleva a la pila, carga la rastra (hasta 8), la arrastra hasta la obra, descarga y lo devuelve. El guía camina adelante con la soga y el buey atrás tirando de la rastra cargada, como en el panel 3.
+  - A mano o con la carretilla se sigue llevando lo chico.
+- **6c El panel y el aviso:**
+  - En el panel del corral, cada buey con su guía: "Arrastrando troncos" o "Sin guía", y el cupo para asignar o liberar.
+  - Si una obra espera material y hay un buey sin guía, sale el aviso con el buey y el signo: "El buey no tiene guía".
 
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 

@@ -39,6 +39,9 @@ func _check(what: String, ok: bool, detail := "") -> void:
 func _ready_world() -> bool:
 	return current_scene != null and "nav" in current_scene and current_scene.nav != null and current_scene.nav.pending == 0 and current_scene.nav.tiles > 0
 
+static func _flat_d(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
 func _process(_d: float) -> bool:
 	if Time.get_ticks_msec() > 300000: print("TIMEOUT"); quit(); return false
 	match fase:
@@ -127,6 +130,8 @@ func _process(_d: float) -> bool:
 			dad.partner = mom.id
 			for q in [mom, dad, son]: q.family = 5
 			son.parents = [mom.id, dad.id]
+			# El 10·3: los bueyes, uno corrido de su lugar
+			m.oxen.oxen[1].pos += Vector3(3, 0, 1)
 			# El 11.5·2: una familia que viene por mar y un bote varado
 			m.arrivals.last_season = 1
 			m.arrivals.pending = {"day": clock.day + 1, "size": 3, "seed": 77}
@@ -142,7 +147,8 @@ func _process(_d: float) -> bool:
 				"pilas_obra": m.stocks.piles.filter(func(p): return int(p.get("obra", -1)) >= 0).map(func(p): return [p.tipo, p.obra, p.n]),
 				"lena": [hut_id, 5.5], "despensa": {"queso": 3, "galleta": 2}, "quemado": 2.25, "usado": m.stocks.used.duplicate(), "pesca": [fish_id, 123.5],
 				"carretilla": [pusher.id, done_id], "viene": m.arrivals.pending.duplicate(), "botes": 1,
-				"familia": [mom.id, dad.id, son.id]}
+				"familia": [mom.id, dad.id, son.id],
+				"bueyes": m.oxen.oxen.map(func(o): return [o.id, o.nombre, o.corral]), "estaca": m.oxen.stake, "buey_pos": m.oxen.oxen[1].pos}
 			var r = m.partidas.save_to(SLOT)
 			_check("guarda", r.ok, r.error)
 			_check("en la carpeta de las sondas", FileAccess.file_exists(PROBE_DIR.path_join(SLOT + ".json")))
@@ -205,6 +211,12 @@ func _process(_d: float) -> bool:
 			var fd = m.people.get_person(int(expected.familia[1]))
 			var fs = m.people.get_person(int(expected.familia[2]))
 			_check("la pareja, los padres y la familia (11.5·3)", fm != null and fd != null and fs != null and fm.partner == fd.id and fd.partner == fm.id and fs.parents == [fm.id, fd.id] and fs.family == 5 and fm.family == 5)
+			_check("los bueyes y su estaca (10·3)", m.oxen.oxen.map(func(o): return [o.id, o.nombre, o.corral]) == expected.bueyes and m.oxen.stake.distance_to(expected.estaca) < 0.01, str(m.oxen.oxen.map(func(o): return o.nombre)))
+			# El corrido sigue donde estaba, o camina de vuelta desde ahí (si su lugar se perdiera, arrancaría de la estaca)
+			var ox1 = m.oxen.oxen[1]
+			var walk: Dictionary = m.oxen_run._walks.get(int(ox1.id), {})
+			var from: Vector3 = walk.pts[0] if not walk.is_empty() else ox1.pos
+			_check("el buey corrido, desde donde quedó (10·3)", _flat_d(from, expected.buey_pos) < 1.0, "%.2f m" % _flat_d(from, expected.buey_pos))
 			_check("lo que viene por mar y el bote varado (11.5·2)", m.arrivals.pending == expected.viene and m.arrivals.boats.size() == expected.botes and m.arrivals.last_season == 1, str(m.arrivals.pending))
 			_check("y el depósito, con sus pilas y lo que tenían", m.stocks.piles.filter(func(p): return int(p.get("obra", -1)) >= 0).map(func(p): return [p.tipo, p.obra, p.n]) == expected.pilas_obra, str(expected.pilas_obra))
 			var met: Dictionary = shot_a.compute_image_metrics(shot_b, true)

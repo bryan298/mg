@@ -1176,10 +1176,90 @@ def farmhouse_frame():
     for k, (x, z) in enumerate(((0.0, 0.13), (0.27, 0.13), (0.54, 0.13), (0.13, 0.36), (0.4, 0.36))):
         log_y(-1.0, 1.0, W / 2 + 0.7 + x, z, 0.13, rnd)
 
+# ── El corral de los bueyes (10·3, panel 2 de docs/referencias/fase10/logistica_1_bueyes.jpg) ──
+CORRAL_W, CORRAL_D = 6.4, 5.2   # como Sites.BUILDINGS["corral"]: el frente (−Y acá, +Z en Godot) tiene la tranquera
+
+def rail_fence(W, D, rnd, gate=(-0.9, 0.9), rails=(0.45, 0.85), post_h=1.15):
+    """La cerca de postes y dos travesaños, con la tranquera abierta al medio del frente."""
+    def side(a, b, skip=None):
+        n = max(2, int(round((b - a).length / 1.3)))
+        pts = [a.lerp(b, k / n) for k in range(n + 1)]
+        for p in pts:
+            if skip and skip[0] < p.x < skip[1] and abs(p.y + D / 2) < 0.01: continue
+            box((0.12, 0.12, post_h), (p.x, p.y, post_h / 2), "Madera_Osc", rot=(rnd.uniform(-0.03, 0.03), rnd.uniform(-0.03, 0.03), rnd.uniform(0, 0.4)))
+        for z in rails:
+            if skip:   # el frente, en dos tramos a los lados de la tranquera
+                for (x0, x1) in ((a.x, skip[0]), (skip[1], b.x)):
+                    beam((x0, a.y, z), (x1, a.y, z + rnd.uniform(-0.03, 0.03)), 0.045, "Madera", 6)
+            else:
+                beam((a.x, a.y, z), (b.x, b.y, z + rnd.uniform(-0.03, 0.03)), 0.045, "Madera", 6)
+    c = [Vector((-W / 2, -D / 2, 0)), Vector((W / 2, -D / 2, 0)), Vector((W / 2, D / 2, 0)), Vector((-W / 2, D / 2, 0))]
+    side(c[0], c[1], skip=gate)
+    side(c[1], c[2]); side(c[2], c[3]); side(c[3], c[0])
+
+def ox_pen():
+    rnd = random.Random(31)
+    W, D = CORRAL_W, CORRAL_D
+    box((W - 0.2, D - 0.2, 0.04), (0, 0, 0.02), "Era")   # la tierra pisada
+    rail_fence(W, D, rnd)
+    # El cobertizo atrás: cuatro postes y el techo de paja a dos aguas, abierto adelante
+    sw, sd, top = 3.6, 2.2, 1.9
+    y0 = D / 2 - sd / 2 - 0.25
+    for (x, y) in ((-sw / 2, y0 - sd / 2), (sw / 2, y0 - sd / 2), (-sw / 2, y0 + sd / 2), (sw / 2, y0 + sd / 2)):
+        box((0.16, 0.16, top), (x, y, top / 2), "Madera_Osc", rot=(0, 0, rnd.uniform(0, 0.3)))
+    for y in (y0 - sd / 2, y0 + sd / 2):
+        beam((-sw / 2, y, top), (sw / 2, y, top), 0.07, "Madera", 6)
+    before = set(bpy.context.scene.objects)
+    thatch_gable(sw, sd, top, 32, rnd, rows=4, eave_out=0.35, over=0.35)
+    for o in set(bpy.context.scene.objects) - before: o.location.y += y0
+    # La pared de atrás del cobertizo: tablas
+    for i in range(6):
+        box((sw / 6 - 0.02, 0.06, top - 0.2), (-sw / 2 + (i + 0.5) * sw / 6, y0 + sd / 2 - 0.02, (top - 0.2) / 2), "Madera" if i % 2 else "Madera_Osc")
+    # El montón de pasto a la izquierda, adelante del cobertizo
+    for k, (x, y, s) in enumerate(((-1.9, -0.2, 0.75), (-1.55, 0.25, 0.55), (-2.15, 0.35, 0.5))):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=s, location=(x, y, s * 0.35))
+        o = act(); o.scale = (1.2, 1.0, 0.75); o.data.materials.append(M("Paja" if k % 2 == 0 else "Paja_Osc"))
+    # El bebedero a la derecha: una batea de tablas con agua
+    bx, by = 2.15, -0.1
+    for (sx, sy, dx, dy) in ((1.5, 0.08, 0, -0.28), (1.5, 0.08, 0, 0.28), (0.08, 0.6, -0.75, 0), (0.08, 0.6, 0.75, 0)):
+        box((sx, sy, 0.38), (bx + dx, by + dy, 0.24), "Madera_Osc")
+    box((1.44, 0.5, 0.05), (bx, by, 0.36), "Agua")
+    for dx in (-0.6, 0.6):
+        box((0.1, 0.6, 0.1), (bx + dx, by, 0.05), "Madera")
+    # Pasto suelto en el suelo
+    for k in range(10):
+        box((rnd.uniform(0.25, 0.5), rnd.uniform(0.15, 0.3), 0.04), (rnd.uniform(-2.5, 1.0), rnd.uniform(-1.8, 1.0), 0.05), "Paja", rot=(0, 0, rnd.uniform(0, 3)))
+
+def ox_pen_frame():
+    """El corral en obra (panel 2, "under construction"): los postes clavados y la soga, la tierra
+    removida y troncos al costado."""
+    rnd = random.Random(32)
+    W, D = CORRAL_W, CORRAL_D
+    box((W - 0.4, D - 0.4, 0.03), (0, 0, 0.015), "Era")
+    c = [(-W / 2, -D / 2), (W / 2, -D / 2), (W / 2, D / 2), (-W / 2, D / 2)]
+    posts = []
+    for i in range(4):
+        a, b = Vector(c[i] + (0,)), Vector(c[(i + 1) % 4] + (0,))
+        n = 4
+        for k in range(n):
+            p = a.lerp(b, k / n)
+            if i == 0 and -0.9 < p.x < 0.9: continue
+            h = rnd.uniform(0.9, 1.15)
+            box((0.12, 0.12, h), (p.x, p.y, h / 2), "Madera_Osc", rot=(rnd.uniform(-0.05, 0.05), rnd.uniform(-0.05, 0.05), rnd.uniform(0, 0.4)))
+            posts.append((p.x, p.y, h))
+    for i in range(len(posts) - 1):   # la soga que marca, colgando entre poste y poste
+        a, b = posts[i], posts[i + 1]
+        if (Vector(a[:2]) - Vector(b[:2])).length > 2.5: continue
+        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, min(a[2], b[2]) - 0.25)
+        beam((a[0], a[1], a[2] - 0.12), mid, 0.014, "Soga", 4)
+        beam(mid, (b[0], b[1], b[2] - 0.12), 0.014, "Soga", 4)
+    for k, (x, z) in enumerate(((0.0, 0.13), (0.27, 0.13), (0.13, 0.36))):
+        log_y(-1.0, 1.0, W / 2 + 0.6 + x, z, 0.13, rnd)
+
 PIECES = {"choza": hut, "armazon_choza": hut_frame, "deposito": storage_yard, "obra": site_marker,
     "lenador": woodcutter, "recolectora": forager, "lenera": firewood_shed, "pescador": fisher_hut, "muelle": pier, "salina": salt_works,
     "granero": granary, "armazon_granero": granary_frame, "pozo_aldea": village_well, "armazon_pozo": well_frame, "saladero": salting_house,
-    "granja": farmhouse, "armazon_granja": farmhouse_frame}
+    "granja": farmhouse, "armazon_granja": farmhouse_frame, "corral": ox_pen, "armazon_corral": ox_pen_frame}
 
 def finalize(name):
     """Junta todo en una malla, salvo lo que el juego prende y apaga por su nombre ("Luz")."""

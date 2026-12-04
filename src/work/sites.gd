@@ -92,6 +92,12 @@ const BUILDINGS := {
 		"granero": true, "techo": true, "armazon": "armazon_granero",
 		"pilas": [["galleta", Vector3(-2.7, 0.0, 2.7)], ["pescado", Vector3(-1.35, 0.0, 2.7)], ["queso", Vector3(1.35, 0.0, 2.7)], ["manzanas", Vector3(2.7, 0.0, 2.7)]],   # de a dos, con la escalerita en el medio
 		"solido": [3.6, 3.0]},
+	## El corral de los bueyes (10·3, panel 2 de docs/referencias/fase10/logistica_1_bueyes.jpg): una
+	## cerca de travesaños con la tranquera al frente, el cobertizo de paja atrás, el pasto y el
+	## bebedero (tools/blender/salmar_obras.py). Dos lugares (Oxen): al terminarlo, los bueyes de la
+	## estaca del campamento se mudan. La cerca se recorta de la malla como la del depósito.
+	"corral": {"nombre": "corral", "fem": false, "pide": {"madera": 8}, "trabajo": 70.0, "radio": 3.0, "constructores": 3,
+		"corral": true, "armazon": "armazon_corral", "ancho": 6.4, "fondo": 5.2, "abierto": 1.8},
 }
 const UNREACHABLE_HOURS: float = 6.0   ## una obra a la que no se llega se deja de lado este rato
 const BUILD_CHUNK: float = 10.0    ## cada cuánto el constructor vuelve a decidir (s de juego)
@@ -99,6 +105,7 @@ const REACH: float = 0.7
 ## Lo que se agranda la planta de una casa al recortarla: la malla redondea el contorno a celdas
 ## de 0,5 m y simplifica las esquinas (medido: hasta 0,5 m para adentro en la choza). Con esto
 ## el camino no roza la pared.
+const FENCE_T: float = 1.0   ## el ancho de un tramo de cerca para la malla (dos celdas: con una sola, el contorno simplificado la dejaba casi pasar)
 const SOLID_PAD: float = 0.5
 
 ## [{id, tipo, pos: Vector3, yaw: float, llego: {kind: n}, trabajo: float, estado: "obra"|"lista"}]
@@ -894,8 +901,12 @@ static func yard_piles(s: Dictionary) -> Array:
 		out.append([e[0], Transform3D(b, c), use, bool(BUILDINGS[s.tipo].get("techo", false))])
 	return out
 
-## La cerca de un edificio terminado, en círculos para recortarla de la malla: atrás y a los
-## costados (el frente queda abierto para entrar a las pilas).
+## La cerca de un edificio terminado, para recortarla de la malla: atrás, a los costados y el frente
+## a los dos lados del hueco por donde se entra (las pilas del depósito, los bueyes del corral).
+## Cada tramo es un rectángulo girado como el edificio (NavBuilder.shape_of, "caja") de FENCE_T de
+## ancho: más que una celda de la malla (0,5 m), así ningún camino lo atraviesa. Antes eran postes
+## de 0,45 m cada 0,9 m y la malla, que los recorta sin el radio del agente, dejaba pasar entre dos:
+## los bueyes entraban al corral por la cerca, al lado de la tranquera (sonda_bueyes, 4-dic).
 static func fence_obstacles(s: Dictionary) -> Array:
 	var info: Dictionary = BUILDINGS[s.tipo]
 	if info.has("solido"):   # una casa: su planta, girada como el edificio (NavBuilder.shape_of, "caja")
@@ -906,22 +917,18 @@ static func fence_obstacles(s: Dictionary) -> Array:
 	var b := Basis(Vector3.UP, float(s.yaw))
 	var w: float = info.ancho * 0.5
 	var d: float = info.fondo * 0.5
-	var pts: Array = []
-	var x := -w
-	while x <= w + 0.01:
-		pts.append(Vector3(x, 0.0, -d))
-		x += 0.9
-	var z := -d + 0.9
-	while z <= d + 0.01:
-		pts.append(Vector3(-w, 0.0, z))
-		pts.append(Vector3(w, 0.0, z))
-		z += 0.9
-	var gap: float = info.get("abierto", 0.0) * 0.5   # el frente, con el hueco del medio para entrar
-	x = -w + 0.9
-	while x <= w - 0.9 + 0.01:
-		if absf(x) > gap + 0.45: pts.append(Vector3(x, 0.0, d))
-		x += 0.9
-	return pts.map(func(q): return [s.pos + b * q, 0.45])   # como un tronco: con menos de una celda (0,5 m) la malla no lo recorta
+	var t := FENCE_T * 0.5
+	var gap: float = info.get("abierto", 0.0) * 0.5
+	var out: Array = []
+	# [centro en coordenadas del edificio, medio largo en x, medio largo en z]
+	var parts: Array = [[Vector3(0, 0, -d), w + t, t], [Vector3(-w, 0, 0), t, d + t], [Vector3(w, 0, 0), t, d + t]]
+	var half_front := (w + t - gap) * 0.5
+	if half_front > 0.0:
+		for sgn in [-1.0, 1.0]: parts.append([Vector3(sgn * (gap + half_front), 0, d), half_front, t])
+	for e in parts:
+		var c: Vector3 = s.pos + b * (e[0] as Vector3)
+		out.append([c, Vector2(float(e[1]), float(e[2])).length(), c, float(e[1]), float(e[2]), float(s.yaw), "caja"])
+	return out
 
 ## Cuántos trabajan ahora en la obra (para el panel).
 func builders_of(id: int) -> int:
