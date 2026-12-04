@@ -462,6 +462,28 @@ El pescado fresco dura 2 días; el salado, 160. El saladero (tecla U, 4 troncos,
 
 **Cómo quedó (4 de diciembre, tarde).** Las casas que cuentan para la leña (`Sites.homes_count`: la meta, los días de la barra y el aviso) son las que tienen gente y, mientras alguien duerma sin casa, las vacías y las que están en obra para ellos; sin las de obra, la leñera se paraba en la reserva mientras se levantaban las chozas. Cuando a un oficio con gente se le agota la zona (lo que no vuelve: un árbol talado) hay un aviso, una vez por edificio, con el botón Mover zona (`Sites.zone_empty_warning`, `Harvest.exhausted`); sin él, el leñador se quedaba en su puesto y las chozas no se terminaban. El aviso de otoño dice lo que de verdad frena a la leñera (`Sites.firewood_advice`): que no hay, que no está terminada, que no tiene hacheros, que no le quedan árboles o que su meta es menos de lo que pide el invierno. Con eso el año emulado pasa el invierno **sin muertes de frío** (23 a 30 atados en la pila todo el invierno, se queman 23,5). Lo que se acaba ahora es la comida, el día 26: queda para decidir con el usuario (sin tocar todavía la leña del naufragio, que no hizo falta).
 
+## 5.13 El paso 10: la logística (decidido con el usuario el 4 de diciembre)
+
+**Lo que se investigó** (Manor Lords 0.8.117 y Farthest Frontier 1.1, notas de parche y guías oficiales): ninguno de los dos tiene un intendente que decida solo; los dos fueron sumando, parche a parche, transportistas dedicados y topes automáticos por edificio. Y en los dos la queja más repetida es la misma: la gente pierde el tiempo caminando y deja el trabajo para llevar comida y leña a su casa.
+- **Manor Lords:** los troncos solo los mueven bueyes, y cada buey necesita un guía humano (un peón libre, o alguien del edificio al que está asignado; aviso de "no hay guía"). Se compran para un corral (un lugar por buey; un buey sin lugar se escapa) y la carreta de buey lleva varios troncos por viaje. El almacén y el granero tienen lugares de carretilla (2, y 6 al mejorarlos): quien sale de ahí carga varias cosas. Los puestos del mercado los arman las familias del almacén y del granero. Límite de producción y reserva por taller.
+- **Farthest Frontier:** no hay bueyes; un taller de carros arma carros con carretero que llevan lo pesado y lejano. El mercado tiene vendedores que llevan comida y leña a las casas de su radio (~13 casillas) y les da atractivo. Mínimo y máximo de producción por edificio (la guía oficial lo recomienda para la leña del invierno) y por depósito.
+
+**Lo que decidió el usuario:**
+1. **Bueyes como Manor Lords:** un corral; uno o dos bueyes salvados del naufragio; un peón (o alguien del edificio) guía al buey, que arrastra varios troncos o piedras por viaje. A mano se sigue pudiendo, de a uno.
+2. **La carretilla del depósito, como Manor Lords:** el depósito y el granero tienen 2 carretillas; el peón que sale con una lleva 4 cosas por viaje y la devuelve.
+3. **Mercado con repartidores, como Farthest Frontier:** 1–2 puestos de mercader que llevan comida, leña y agua a las despensas de las casas de su radio; los vecinos dejan de ir solos. Sin dinero todavía: es reparto.
+4. **Metas por edificio, como Farthest Frontier, en vez de intendente:** se generaliza la meta de la leñera a mínimo y máximo en los que producen (pescador, recolectora, salina, saladero, leñador): paran al llegar al máximo y vuelven bajo el mínimo.
+
+## 5.14 El paso 11.5: la vida (decidido con el usuario el 4 de diciembre)
+
+**Lo que se investigó:** Manor Lords no tiene nacimientos ni edades: llegan familias por la aprobación y las casas libres; cuando muere alguien la familia hace 30 días de luto y los cuerpos sin enterrar bajan la aprobación. Farthest Frontier tiene nacimientos (gente sana, feliz y con casa de sobra) e inmigración (los grupos grandes se aceptan o no), los niños trabajan desde la adolescencia y los ancianos se lastiman y enferman más y mueren de viejos; el cementerio guarda 4 por casilla y sin lugar los cuerpos traen ratas. Banished: una pareja se forma solo si hay una casa vacía, y la familia de un muerto queda triste unos años, menos si hay tumba. **Ninguno tiene personas con historia** (Manor Lords: nombres sin rasgos; Farthest Frontier: un informe anual de números): la Crónica es de Salmar.
+
+**Lo que decidió el usuario:**
+1. **Nacen y llegan por mar:** hijos, y cada tanto un bote con náufragos o pescadores perdidos, que el jugador recibe o no.
+2. **Parejas automáticas al haber casa, como Banished:** dos adultos sin pareja se juntan apenas hay una casa con lugar; con lugar en la casa, comida y ánimo, tienen hijos.
+3. **Edades como Farthest Frontier** (con la decisión B: 1 año de juego son 5 de vida): los niños no trabajan hasta los 16; los ancianos trabajan igual pero se lastiman más, y pueden morir de viejos.
+4. **Cementerio, funeral y luto:** tumbas que se ven; cuando alguien muere, los suyos lo llevan y hay un funeral corto con los cercanos; la familia queda de luto (menos si tiene tumba); sin cementerio el luto dura más y baja el ánimo de toda la aldea. Todo queda en la Crónica.
+
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 
 **Quedó así:** A, trabajo por persona; B, 1 año de juego son 5 años de vida; C, los cupos se llenan solos y lo que fija el jugador no se toca.
