@@ -3196,6 +3196,60 @@ Referencia: `logistica_4_interfaz.jpg`, paneles 2 y 5.
     - Ahora cuenta los avisos de verdad. Los avisos iguales se juntan en pantalla, y "una sola vez" pasaba aunque avisara diez.
     - Prueba que con uno todavía sin guía no repite, que con los dos guiados se olvida, que "Liberar" suelta al de su fila y que, con otra obra esperando, vuelve a avisar.
 
+## Los bueyes, parte d: el buey pulido (el modelo, las animaciones y el paso) (4 de diciembre, noche)
+
+El usuario lo vio en el juego: el buey "va como lagueado", y pidió pulirlo entero, "hasta acostarse o comer". Después, con la primera prueba del modelo: "sigue estando feo ese buey, fijate bien la referencia". Referencia: `logistica_1_bueyes.jpg`, panel 1 (y el 3, el arrastre).
+- **Por qué iba a los tirones (medido cuadro por cuadro).** `sonda_bueyes` ahora guarda cada cuadro del buey (posición, rumbo, animación, el boyero) en `paso_<tramo>.csv`. Detrás del boyero, a ×3:
+  - caminaba dos cuadros y se paraba uno, todo el viaje: el rastro crecía de a 0,25 m y el buey lo alcanzaba a 1,4 m/s, se frenaba y esperaba el punto siguiente;
+  - en cada freno la vista le ponía la animación de quieto, y como vive en el corral a veces la de **echado**. Fueron 574 cambios de animación en 1479 cuadros, con 282 tirones;
+  - en cada esquina del camino daba un latigazo de hasta 858°/s y caminaba de costado hasta 143°.
+- **El paso nuevo** (`OxenRun`), como un animal pesado:
+  - tiene velocidad, que sube y baja de a poco (0,9 m/s² al arrancar, 1,4 al frenar), y rumbo propio;
+  - mira 0,9 m adelante por su camino y dobla en curva hacia ahí, con un giro que también arranca y frena de a poco (hasta 86°/s); siempre camina para donde mira, y si tiene que darse vuelta gira casi en el lugar, dando pasos;
+  - detrás del boyero, la punta del rastro sigue al boyero cuadro a cuadro (`track`), y el buey va a su paso (suavizado) más lo que le falta; nunca va más rápido de lo que puede frenar antes de llegar a `LEAD_M` (`follow_speed`);
+  - solo, hacia el corral, llega frenando.
+  Medido en la misma sonda: **0 tirones**, 10 cambios de animación en todo el arrastre (antes 574), a lo sumo 1,4 m/s², 86°/s, 0° de costado. Entra por el medio de la tranquera, a 0,1 m del centro.
+- **La animación va al paso.** `OxenView` elige con histéresis: arranca a caminar a 0,2 m/s y deja de caminar por debajo de 0,08, así que no parpadea. La caminata se reproduce a la velocidad a la que se mueve: medido, los cascos patinan 0,01 m/s. Girando en el lugar, da pasos cortos. Entre animaciones mezcla (0,35 s para caminar, 0,8 s entre las de quieto). La vista avanza el AnimationPlayer a mano, así las sogas leen el hueso ya movido.
+- **Se echa y se levanta de verdad** (la postura, en `OxenRun`: de pie, echándose, echado, levantándose):
+  - en su corral, de noche y un rato de día, se echa si está quieto y nadie lo necesita;
+  - se levanta para caminar, a la mañana, o cuando su boyero viene a buscarlo y está a 12 m;
+  - mientras se echa o se levanta no camina: el boyero lo espera un momento y después lo alcanza.
+- **El modelo nuevo** (`tools/blender/salmar_buey.py`), medido contra la referencia en píxeles. Después el usuario pidió "hacelo idéntico", y se comparó lado a lado con la referencia, de costado y de tres cuartos, en el render de Blender y en el juego (`comparar_*.png`, `sonda_buey_anim`). Quedó así:
+  - un cajón hondo: la panza a 0,47 m, las patas el 36 % del alto como en la referencia, el anca plana sobre las patas;
+  - las patas cortas y gruesas, con la pezuña oscura;
+  - casi sin cuello, y la cabeza grande, en bloque y alta;
+  - los cuernos gruesos, que se abren y suben con la punta hacia adelante;
+  - la giba crema en la cruz, la cara blanca con los cachetes colorados, el pecho crema por delante y la panza crema, que se angosta hacia el anca;
+  - la cola con su borla y el yugo con dos clavijas redondas y el arco ancho de madera;
+  - la paleta y la cadera se abren arriba y se meten abajo, así la luz arma los planos en diagonal del dibujo.
+  Son 1596 triángulos de planos grandes y 26 huesos (cuatro por pata, dos del cuello, la quijada, las orejas, tres de la cola). Las juntas se doblan con el peso repartido, sin grietas.
+- **El color.** El pelo terracota de la referencia (`#a35a37`) puesto tal cual salía en el juego **naranja zanahoria** (`#e86a34`): la luz dorada y el AgX suben el rojo. Uno más oscuro salía bordó. Se calibró con cinco bueyes iguales de pelo distinto, bajo la misma luz, comparados con la referencia. Ahora es terracota al sol y la crema sale amarillenta (`#f1d493`). Sin tonos distintos por cara: se veía a cuadros, y la referencia no los tiene.
+- **Las animaciones** (las patas con IK: en cada cuadro se dice dónde está el casco y cuánto se dobla el carpo o el corvejón, y se calcula el resto):
+  - *caminar:* las cuatro patas de a una (atrás-izq, adelante-izq, atrás-der, adelante-der); apoyado, el casco va para atrás justo a la velocidad del cuerpo (0,85 m/s, el paso del boyero); en el aire se dobla y sube; el lomo sube y baja, se mece y cabecea con cada mano;
+  - *quieto* (8 s): respira, mueve las orejas, espanta moscas con la cola, mira a un lado y al otro;
+  - *pastar:* el hocico en el pasto (el cuello se resuelve con IK para llegar), arranca un bocado de un tirón, mastica y corre la cabeza;
+  - *rumiar:* de pie, la quijada muele de costado;
+  - *echarse:* huele el suelo, dobla las manos y se arrodilla, después baja el anca con las patas dobladas a un costado y se acomoda;
+  - *echado* (8 s): respira, rumia, mira, las orejas y la cola;
+  - *levantarse*, como el vacuno: cabecea para tomar impulso, levanta el anca primero y después las manos, una y otra.
+  El script informa lo que le falta a una pata para llegar (≤ 2 cm) y cuánto se hunde algo en el suelo (≤ 5 cm, el borde de un casco, un instante).
+- **Las sogas siguen al buey:** la de la estaca y los tiros salen del yugo y la del boyero sale de entre los cuernos, todos llevados por los huesos (cabecean, pastan, se echan). Se sacó el bozal, que la referencia no tiene.
+- **Pruebas** (`test_bueyes`):
+  - detrás del boyero no se frena a tirones, y cuando el boyero se para frena sin pasarse;
+  - la punta del rastro; el giro sin latigazos, que no se pasa y va por el lado corto;
+  - arrancar y frenar de a poco; dónde va por el camino;
+  - las posturas; que la animación no parpadee;
+  - que el modelo tenga las siete animaciones, con la duración que espera `OxenRun`, y los huesos de las sogas.
+- **Sondas:**
+  - `sonda_bueyes` mide el paso por tramo (al corral, con el guía, la vuelta) y lo exige: sin tirones, sin patinar, sin caminar de costado, sin parpadear. Suma la foto de los bueyes echándose y una tira de 8 cuadros del arrastre (`arrastre_*.png`).
+  - `sonda_buey_anim.gd` es nueva: pone un buey por animación en el pasto del juego y saca 8 cuadros de cada una (`tira_<animación>_*.png`), más fotos de cerca.
+  - `sonda_bueyes` ahora deja troncos en la pila antes del aviso del buey sin guía: los peones llevaban algunos a mano mientras el buey volvía, y que quedaran 6 dependía de cuánto tardaba.
+- **El revisor** no encontró bugs verificados. De sus dudas se arreglaron dos:
+  - si al modelo le faltara una animación, la vista podía pedir reproducir "nada";
+  - la reserva de un boyero que ya no existe dejaba al buey de pie para siempre.
+  También, la animación de una vez que terminó ya no se vuelve a empezar por un cuadro: se compara la animación asignada, no la que suena.
+- **Medido:** las 485 pruebas pasan, `sonda_bueyes` y `sonda_guardado` pasan, y da 116 a 120 FPS a ×1 (gráficos altos, sin tope), como antes.
+
 ## El mercado, parte a: el puesto y su mercader (paso 10·4a) (4 de diciembre, noche)
 
 Como Farthest Frontier, decidido con el usuario el 4 de diciembre (`docs/ALDEANOS.md` 5.13 punto 3; cómo se arma, en 5.18, escrito antes de empezar porque el usuario pidió el mercado "bien trabajado"). Referencia: `logistica_3_mercado.jpg`, paneles 1 a 3.

@@ -10,18 +10,31 @@ extends Node3D
 ## del mundo: queda donde la sueltan y, al engancharla, se tensa de a poco (no salta).
 
 const MODEL := "res://assets/animals/buey.glb"
-const TURN_RATE: float = 3.0
-const IDLE_CYCLE: float = 70.0   ## s de juego: un rato pasta, un rato mira
+const IDLE_CYCLE: float = 70.0   ## s de juego: de pie y quieto, un rato pasta, un rato mira y un rato rumia
+const WALK_V: float = 0.849      ## m/s a los que "caminar" no patina (salmar_buey.py: WALK_V, un paso de STRIDE_M cada ciclo)
+const WALK_START: float = 0.2    ## m/s: desde acá camina (y deja de caminar por debajo de WALK_STOP: sin parpadeos)
+const WALK_STOP: float = 0.08
+const TURN_STEP: float = 0.55    ## girando en el lugar, da pasos como si caminara a tanto por cada rad/s
 const SLEDGE := "res://assets/props/rastra.glb"
 const SLEDGE_L: float = 2.1      ## de la punta (el origen del modelo) a la cola
 const HITCH_BACK: float = 1.5    ## de dónde tiran los tiros: tanto detrás del centro del buey
 const ROPE_MIN: float = 0.3      ## la soga tensa: la punta de la rastra queda a tanto de ahí
 const SLACK_TAKE: float = 1.2    ## al engancharla, la soga se tensa a tanto por s (con menos, el buey le pasaba por encima al salir)
-const YOKE := Vector3(0, 1.25, 0.98)   ## el yugo, en coordenadas del buey (+Z adelante)
+## Dónde se atan las sogas, en el buey en reposo (+Z adelante; los imprime salmar_buey.py) y los huesos que
+## los llevan (con su peso, como la malla): así siguen al yugo y a la cabeza cuando pasta o cabecea.
+const YOKE_BONES := [["cuello", 0.45], ["nuca", 0.55]]           ## el yugo se mueve como el cuello de abajo (YOKE_W)
+const YOKE := Vector3(0, 1.50, 0.91)                             ## el medio del yugo (la soga a la estaca)
+const TRACES := [Vector3(0.40, 1.53, 0.91), Vector3(-0.40, 1.53, 0.91)]   ## las puntas del yugo (los tiros)
+const NOSE_BONES := [["cabeza", 1.0]]
+const NOSE := Vector3(0, 1.41, 1.056)                            ## el nudo entre los cuernos (la soga del boyero)
+## Cuánto tarda en pasar de una animación a otra (s): las de quieto, despacio; las de caminar, al paso.
+const BLEND := {"caminar": 0.35, "echarse": 0.4, "echado": 0.2, "levantarse": 0.3}
+const BLEND_IDLE: float = 0.8
+const ONE_SHOT := ["echarse", "levantarse"]
 
 var oxen: Oxen = null
 var run: OxenRun = null
-var _bodies := {}                ## buey → {node, anim, yaw}
+var _bodies := {}                ## buey → {node, anim, skel, bones: nombre → índice, yaw, walking}
 var _stake: Node3D = null
 var _ropes := {}                 ## buey → MeshInstance3D (la soga a la estaca)
 var _sledges := {}               ## buey → {node, front, back, slack, hooked, cargas: {madera, piedra}}
@@ -46,16 +59,11 @@ func _process(delta: float) -> void:
 			b = _make(id)
 			_bodies[id] = b
 		var node: Node3D = b.node
-		var walk := run != null and run.walking(id)
-		var head := run.heading(id) if run else Vector3.ZERO
-		if walk and head.length() > 0.01:
-			b.yaw = lerp_angle(float(b.yaw), atan2(head.x, head.z), clampf(delta * TURN_RATE, 0.0, 1.0))
+		b.yaw = run.yaw(id) if run else float(b.yaw)
 		node.position = ox.pos
 		node.rotation.y = float(b.yaw)
-		var ap: AnimationPlayer = b.anim
-		var want := "caminar" if walk else idle_anim(id, _t, int(ox.corral) >= 0, Clock.hour)
-		if ap and ap.current_animation != want and ap.has_animation(want): ap.play(want, 0.4)
-		_rope(id, ox, walk)
+		_animate(id, b, delta)
+		_rope(id, ox)
 		_sledge(id, ox, delta)
 	for id in _bodies.keys():
 		if not alive.has(id):
@@ -66,13 +74,44 @@ func _process(delta: float) -> void:
 			(_sledges[id].node as Node).queue_free()
 			_sledges.erase(id)
 
-## Qué hace quieto (puro): en el corral de noche, echado; si no, un rato pasta y un rato mira
-## (cada uno a su tiempo).
-static func idle_anim(id: int, t: float, in_pen: bool, hour: float) -> String:
-	if in_pen and (hour >= 20.0 or hour < 6.0): return "echado"
+## La animación de cada cuadro: la de la postura (echarse, echado, levantarse); de pie, caminar al paso
+## que va (y al girar en el lugar, pasos cortos), o lo que hace quieto. Pasa de una a otra mezclando.
+func _animate(id: int, b: Dictionary, delta: float) -> void:
+	var ap: AnimationPlayer = b.anim
+	if ap == null: return
+	var v := run.speed(id) if run else 0.0
+	var w := absf(run.turn_rate(id)) if run else 0.0
+	var want := anim_for(run.posture(id) if run else "pie", v, w, bool(b.walking), idle_anim(id, _t))
+	b.walking = want == "caminar"
+	if not ap.has_animation(want): want = _fallback(ap, want)
+	if want != "" and ap.assigned_animation != want:   # (una de una vez que ya terminó queda asignada: no se vuelve a empezar)
+		ap.play(want, float(BLEND.get(want, BLEND_IDLE)))
+	# La caminata, al paso que se mueve: los cascos no patinan
+	ap.speed_scale = clampf(maxf(v, w * TURN_STEP) / WALK_V, 0.3, 1.7) if want == "caminar" else 1.0
+	ap.advance(delta)
+
+## Qué animación (pura): la de la postura; de pie, caminar si se mueve (arranca a WALK_START y frena
+## debajo de WALK_STOP, así no parpadea entre caminar y quieto) o gira en el lugar; si no, `idle`.
+static func anim_for(posture: String, v: float, w: float, was_walking: bool, idle: String) -> String:
+	match posture:
+		"echandose": return "echarse"
+		"echado": return "echado"
+		"levantandose": return "levantarse"
+	var moving := v > (WALK_STOP if was_walking else WALK_START) or w * TURN_STEP > (WALK_STOP if was_walking else WALK_START)
+	return "caminar" if moving else idle
+
+## Lo que hace de pie y quieto (puro): un rato pasta, un rato mira y un rato rumia (cada uno a su tiempo).
+static func idle_anim(id: int, t: float) -> String:
 	var k := fposmod(t + float(id) * 23.0, IDLE_CYCLE) / IDLE_CYCLE
-	if in_pen and k > 0.8: return "echado"
-	return "pastar" if k < 0.55 else "quieto"
+	if k < 0.45: return "pastar"
+	if k < 0.65: return "quieto"
+	if k < 0.85: return "rumiar"
+	return "quieto"
+
+func _fallback(ap: AnimationPlayer, want: String) -> String:
+	for a in {"echarse": ["echado"], "levantarse": ["quieto"], "rumiar": ["quieto"]}.get(want, []):
+		if ap.has_animation(a): return a
+	return ap.assigned_animation if ap.assigned_animation != "" else (ap.get_animation_list()[0] if not ap.get_animation_list().is_empty() else "")
 
 func _make(id: int) -> Dictionary:
 	var n: Node3D = (load(MODEL) as PackedScene).instantiate() if ResourceLoader.exists(MODEL) else Node3D.new()
@@ -80,8 +119,33 @@ func _make(id: int) -> Dictionary:
 	var aps: Array = n.find_children("*", "AnimationPlayer", true, false)
 	var ap: AnimationPlayer = aps[0] if not aps.is_empty() else null
 	if ap:
-		for a in ap.get_animation_list(): ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
-	return {"node": n, "anim": ap, "yaw": float(id) * 1.7}
+		for a in ap.get_animation_list(): ap.get_animation(a).loop_mode = Animation.LOOP_NONE if a in ONE_SHOT else Animation.LOOP_LINEAR
+		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL   # lo avanza _animate: las sogas leen el hueso ya movido
+	var sks: Array = n.find_children("*", "Skeleton3D", true, false)
+	var sk: Skeleton3D = sks[0] if not sks.is_empty() else null
+	var bones := {}
+	if sk:
+		for i in sk.get_bone_count(): bones[sk.get_bone_name(i)] = i
+	return {"node": n, "anim": ap, "skel": sk, "bones": bones, "yaw": float(id) * 1.7, "walking": false}
+
+## Un punto del buey en reposo (en su espacio: +Z adelante) llevado por sus huesos ([[nombre, peso], …],
+## como la piel de la malla) según la pose de este cuadro, en el mundo.
+func _bone_point(id: int, bones: Array, at: Vector3) -> Vector3:
+	var b: Dictionary = _bodies[id]
+	var node: Node3D = b.node
+	var rest: Vector3 = node.global_transform * at
+	var sk: Skeleton3D = b.skel
+	if sk == null: return rest
+	var sg := sk.global_transform
+	var local := sg.affine_inverse() * rest
+	var out := Vector3.ZERO
+	var total := 0.0
+	for bw in bones:
+		var i: int = int(b.bones.get(bw[0], -1))
+		if i < 0: continue
+		out += (sk.get_bone_global_pose(i) * sk.get_bone_global_rest(i).affine_inverse() * local) * float(bw[1])
+		total += float(bw[1])
+	return sg * (out / total) if total > 0.0 else rest
 
 ## La estaca del campamento (mientras haya alguno atado).
 func _draw_stake() -> void:
@@ -106,8 +170,8 @@ func _draw_stake() -> void:
 	_stake.position = oxen.stake + Vector3(0, 0.5, 0)
 
 ## La soga de la estaca al yugo, para el que vive atado ahí y está quieto.
-func _rope(id: int, ox: Dictionary, walk: bool) -> void:
-	var on := int(ox.corral) < 0 and not walk and oxen.stake != Vector3.INF
+func _rope(id: int, ox: Dictionary) -> void:
+	var on := int(ox.corral) < 0 and not (run != null and run.walking(id)) and oxen.stake != Vector3.INF
 	var r: MeshInstance3D = _ropes.get(id)
 	if not on:
 		if r: r.visible = false
@@ -116,8 +180,7 @@ func _rope(id: int, ox: Dictionary, walk: bool) -> void:
 		r = _new_rope(0.015)
 		_ropes[id] = r
 	r.visible = true
-	var b: Dictionary = _bodies[id]
-	_stretch(r, ox.pos + Basis(Vector3.UP, float(b.yaw)) * YOKE, oxen.stake + Vector3(0, 0.95, 0))
+	_stretch(r, _bone_point(id, YOKE_BONES, YOKE), oxen.stake + Vector3(0, 0.95, 0))
 
 func _new_rope(radius: float) -> MeshInstance3D:
 	var r := MeshInstance3D.new()
@@ -178,7 +241,7 @@ func _sledge(id: int, ox: Dictionary, delta: float) -> void:
 		var pen: Dictionary = run.sites.get_site(int(ox.corral)) if run and run.sites else {}
 		if pen.is_empty(): return
 		var rest := rest_of(pen, oxen.in_pen(int(ox.corral)).find(ox))
-		if run.led(id): rest = _behind(ox, float(_bodies[id].yaw))   # cargada a mitad de un arrastre: ya detrás del buey
+		if run.led(id): rest = _behind(ox, run.yaw(id))   # cargada a mitad de un arrastre: ya detrás del buey
 		var n: Node3D = (load(SLEDGE) as PackedScene).instantiate() if ResourceLoader.exists(SLEDGE) else Node3D.new()
 		add_child(n)
 		sl = {"node": n, "front": rest[0], "back": rest[1], "slack": ROPE_MIN, "hooked": false,
@@ -187,8 +250,8 @@ func _sledge(id: int, ox: Dictionary, delta: float) -> void:
 	var node: Node3D = sl.node
 	node.visible = true
 	var led := run != null and run.led(id)
-	var b: Dictionary = _bodies[id]
-	var ob := Basis(Vector3.UP, float(b.yaw))
+	var yaw := run.yaw(id) if run else 0.0
+	var ob := Basis(Vector3.UP, yaw)
 	var pen: Dictionary = run.sites.get_site(int(ox.corral)) if run and run.sites else {}
 	# Suelto lejos de su corral (interrumpieron al boyero), vuelve arrastrándola hasta la tranquera: así la
 	# rastra siempre queda junto al corral y no aparece de golpe en el próximo viaje (el revisor)
@@ -201,7 +264,7 @@ func _sledge(id: int, ox: Dictionary, delta: float) -> void:
 			sl.hooked = true
 			sl.slack = clampf(far, ROPE_MIN, 8.0)
 			if far > 8.0:   # quedó lejos (una partida cargada): aparece detrás del buey, no a 8 m de un salto
-				var bh := _behind(ox, float(b.yaw))
+				var bh := _behind(ox, yaw)
 				sl.front = bh[0]
 				sl.back = bh[1]
 				sl.slack = ROPE_MIN
@@ -249,10 +312,10 @@ func _draw_hitch(id: int, ox: Dictionary, ob: Basis, sl: Dictionary, guide: Pers
 	if not on: return
 	var sb := Basis.looking_at(-(sl.front - sl.back).normalized(), Vector3.UP) if (sl.front - sl.back).length() > 0.01 else Basis()
 	for i in 2:
-		var side := -1.0 if i == 0 else 1.0
-		_stretch(tr[i], ox.pos + ob * Vector3(side * 0.52, 0.95, 0.8), (sl.front as Vector3) + sb * Vector3(side * 0.45, 0.22, -0.18))   # por los costados del buey, no a través
+		var side := 1.0 if i == 0 else -1.0
+		_stretch(tr[i], _bone_point(id, YOKE_BONES, TRACES[i]), (sl.front as Vector3) + sb * Vector3(side * 0.45, 0.22, -0.18))   # de las puntas del yugo, por los costados del buey
 	if guide == null: return
-	var nose: Vector3 = ox.pos + ob * Vector3(0, 1.15, 1.25)
+	var nose := _bone_point(id, NOSE_BONES, NOSE)
 	var away := Vector3(guide.position.x - nose.x, 0.0, guide.position.z - nose.z)
 	var back_dir := -away.normalized() if away.length() > 0.05 else -(ob * Vector3.BACK)
 	var hand: Vector3 = guide.position + Vector3(0, 0.95, 0) + back_dir * 0.25   # la mano de atrás, con la soga
