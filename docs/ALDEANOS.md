@@ -626,6 +626,58 @@ Pedido del usuario el 4 de diciembre a la noche ("que el ánimo tenga consecuenc
 - **Lo que se ve:** el medallón arriba, al lado de la gente, con la cara (contenta, neutra o triste) y la banda; su globo dice el ánimo, las razones con su signo y lo que causa ("Llegan náufragos por mar antes", "Los desanimados trabajan más lento", "Una familia puede irse"). La carta dice la banda y "piensa en irse de la isla".
 - Los números son propuestos y se miden con el año emulado (el registro anota el ánimo de días promedio y el mínimo de cada día).
 
+## 5.21 El paso 12: la fauna, la caza, las amenazas y la salud (5 de diciembre, madrugada)
+
+Pedido del usuario el 4 de diciembre a la noche: "las amenazas podemos comenzar como Farthest Frontier, que usa lobos o cerdos agresivos", "cazar para obtener piel y carne, para crear ropa", "cómo es el enfrentamiento entre un aldeano y un lobo, o un puesto de cazador contra un lobo, y si recibe daño o se enferma quién lo cura", "bien pulido y exacto, como el buey". Investigación: `docs/investigacion/caza_pieles_ropa.md` y `docs/investigacion/amenazas_salud.md`. Referencias: `docs/referencias/fase12/` (1 el cazador, 2 el cuero y la ropa, 3 los lobos, 4 el curandero, 5 la interfaz).
+
+**La idea en una línea:** una sola fauna con lugares fijos en el mapa (manchones de ciervos, guaridas de jabalíes y de lobos), cada lugar con su población que crece sola hasta un tope; el cazador la caza con arco desde su cabaña y trae carne y pieles; los lobos y los jabalíes defienden su lugar y lastiman al que se acerca; el herido cae, alguien lo rescata y lo cura.
+
+**Lo que se toma y lo que no:**
+- De Farthest Frontier: las guaridas visibles que reponen, el jabalí que no ataca salvo que lo provoquen, el cazador como primera defensa, el arco a distancia, el cadáver que se lleva a la cabaña y se carnea ahí, la piel que va a la ropa que abriga, el herido que cae y se rescata.
+- De Manor Lords: la manada con tope y crecimiento logístico (sin crías por debajo de 2) y el límite de caza que deja una reserva, respetado por cada cazador que reserva su presa.
+- No: los lobos que reaparecen sin fin, los heridos que quedan en el suelo mientras otros pasan de largo, el recurso que solo sirve para vender, la caja negra (todo se ve: la manada, el tope, el límite, la cuenta regresiva del caído).
+
+### En partes, cada una terminada en el juego antes de la siguiente
+
+**12a La fauna** (la base de todo lo demás; esta parte solo trae los lugares, la población y el ciervo: el lobo y el jabalí se suman en la 12c sobre la misma base):
+- **Los lugares** salen de la semilla y del terreno, con su propio azar (regla 13: no gastan el de nadie, así el bosque y `regresion.sh` no se mueven) y no se guardan: se recalculan igual al cargar. Manchones de ciervos en los claros al borde del bosque, guaridas de jabalí en el bosque espeso, guaridas de lobos lejos (entre las rocas o el bosque más hondo). Ninguno cerca del campamento del arranque: los ciervos desde 60 m, las guaridas más allá de donde trabaja hoy el jugador emulado (hasta 160 m para el pescador).
+- **Cada lugar tiene su población**: arranca con algunos, crece sola cada día hasta su tope (crías por día = r × N × (1 − N/tope); sin crías con menos de 2) y se ve en el mapa.
+- **Cómo andan:**
+  - El ciervo pasta y camina dentro de su manchón; se alerta cuando alguien se acerca (cabeza alta) y huye corriendo si se acerca más, o si cae uno de la manada; después vuelve despacio.
+  - El jabalí hoza cerca de su guarida; no ataca, salvo al que se le acerca demasiado (gruñe primero) o lo hiere.
+  - El lobo: de día echado junto a la guarida; al atardecer y de noche recorre su territorio; ataca al que entra.
+  - Caminan por la malla de caminos (no atraviesan casas ni el agua) y apoyan las patas en el suelo que se ve.
+- **Los modelos nuevos**, al nivel del buey (facetados, esqueleto, patas con IK sin patinar): ciervo, cierva, jabalí y lobo, con sus animaciones (pastar, alerta, huir, hozar, acechar, gruñir, atacar, aullar, echado, morir, muerto, cargado). La guarida de lobos es una cueva de rocas facetadas con huesos (panel WOLF DEN).
+
+**12b El cazador:**
+- **La cabaña del cazador**: pide madera, tiene un puesto de cazador y su zona de caza (el círculo, panel HUNTING GROUND). Se levanta por etapas (el armazón, la cabaña con las astas, el secadero de carne con su fuego, la mesa y las pieles apiladas).
+- **Caza:** elige un ciervo de su zona cuya manada esté por encima del límite (deja una reserva para que se recupere) y lo reserva. Camina hasta acercarse; el último tramo va agachado y despacio (acechar); a tiro, tensa el arco, apunta y suelta (la flecha se ve volar). Acierta más cuanto más cerca. Si erra, la manada huye y él espera y vuelve a intentar (pocas veces); si acierta, la manada huye y el ciervo cae.
+- **Lo trae:** se lo carga sobre los hombros, lo lleva a la cabaña, lo carnea en la mesa y queda carne en su pila y la piel apilada.
+- **La carne fresca** se pudre en días, como el pescado fresco; el saladero también la sala.
+- **El jabalí** solo si se lo pide en el panel (como Farthest Frontier): da más carne y dos pieles, pero se defiende.
+- **El panel:** la manada de cada manchón de su zona (cuántos, el tope y el límite), lo que tiene guardado y si caza jabalíes.
+
+**12c Los lobos atacan** (y el jabalí, sobre la misma base):
+- **El ataque:** el lobo que ve a alguien en su territorio lo acecha y lo ataca; los de la manada se suman. Muerde cada tanto: aparece la barrita de vida (ya existe, `HealthBars`).
+- **El aldeano:** suelta lo que hace y corre a la casa más cercana (refugio). Si lo alcanzan y tiene herramienta en la mano (el hacha, el pico), se defiende a golpes. Los lobos no lo siguen más allá de su territorio.
+- **El cazador defiende:** si un lobo ataca a alguien cerca de su zona, deja lo que hace y le tira. Un lobo muerto da piel y poca carne.
+- **El herido:** con poca vida camina más lento; si queda en el suelo (caído), arranca una cuenta regresiva visible. El más cercano que esté libre y fuera de peligro lo levanta y lo lleva a su casa a reponerse.
+- **La campana** (panel ALARM de la referencia 3): un poste con la campana; tocarla manda a todos a sus casas y el cazador sale. Va en una parte propia, después del ataque.
+
+**12d La curandera, las hierbas y la enfermedad** (después de ver el 12c en el juego).
+**12e La curtiduría y la ropa** (la piel → el abrigo que abriga de verdad; después).
+
+**Los números son propuestos** y se miden con el año emulado (cuántos ataques, heridos y muertos por año, con la aldea quieta y creciendo hacia las guaridas).
+
+### Lo que hay que resolver antes del 12b y el 12c (anotado el 5 de diciembre)
+
+- **El enfrentamiento sale de la aritmética, no de un azar suelto.** Un lobo corre a unos 5,5 m/s y un aldeano a 1,5 (no hay animación de correr): corriendo no escapa nadie. Lo que decide es: el lobo primero acecha despacio (da tiempo a huir si se lo ve a tiempo); no persigue más allá de su territorio (más un margen); muerde cada tanto con una chance de acertar; y **suelta al caído** (gana y se vuelve). Así "herido o caído, casi nunca muerto en el acto" sale de la cadencia, del daño y de la regla de soltar. Va en una función pura con su semilla y una prueba de distribución (mil peleas: con hacha contra un lobo, desarmado contra uno, contra tres).
+- **El peligro filtra los destinos, no solo hace huir.** Si no, la cosecha marcada, el acarreo, el entierro, el rescate y el cazador mismo mandan gente al territorio una y otra vez. Una sola consulta (como `blocked`), que el Decider usa al elegir adónde ir.
+- **El lobo muerto:** 5.19 dice que la fosa común es para los enemigos. Propuesta: el lobo muerto lo despelleja el cazador (la piel) y no va a la fosa; la fosa queda para los asaltantes, que son gente. **A confirmar con el usuario.**
+- **Las animaciones del cazador** (acechar agachado, tensar y soltar el arco, carnear) no van al script de los personajes: ese script ya está en conflicto entre dos ramas (el luto y la cosecha). Van como un modificador del esqueleto, como `Stoop` (el anciano encorvado), y hay que verificar que `BoneBake` (los de lejos) lo tome.
+- **El rendimiento:** la población es la verdad; los animales que se dibujan y caminan uno por uno tienen tope. `sonda_rendimiento` con todo al tope antes de cerrar.
+- **La regla del tiempo (11):** las decisiones y las mordidas van en segundos de juego con sub-pasos: a velocidad 30, un cuadro no puede saltearse la alerta ni dar tres mordidas juntas.
+
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 
 **Quedó así:** A, trabajo por persona; B, 1 año de juego son 5 años de vida; C, los cupos se llenan solos y lo que fija el jugador no se toca.

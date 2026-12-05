@@ -3566,6 +3566,7 @@ Lo pidió el usuario el 4 de diciembre a la noche. Diseño en `docs/ALDEANOS.md`
 
 ## Lo que sigue
 
+0. **La noche del 4 al 5 de diciembre** (pedido del usuario): el resto del mercado (medir el 8d con la máquina quieta), y el paso 12, la fauna, la caza, las amenazas y la salud, en partes (`docs/ALDEANOS.md` 5.21): 12a la fauna (lugares, población, ciervo), 12b el cazador (carne y pieles), 12c los lobos y el jabalí que atacan, el herido y el rescate, la campana; después la curandera y la curtiduría. Revisar también por qué Ilda murió de sed con el pozo a mano en el año emulado (falla de una regla vigilada, día 28).
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.
 2. **La logística (paso 10) y la vida (paso 11.5)**, decididos con el usuario el 4 de diciembre (`docs/ALDEANOS.md`, 5.13 y 5.14): bueyes con guía como Manor Lords, la carretilla del depósito, el mercado con repartidores como Farthest Frontier y metas por edificio; nacimientos y gente que llega por mar, parejas al haber casa, edades como Farthest Frontier, cementerio, funeral y luto. Las referencias, pedidas (`docs/referencias/prompt_10_11.5.md`).
 3. **El primer invierno, la comida** (a decidir con el usuario): con la leña resuelta, la comida se acaba dos o tres días antes de la primavera.
