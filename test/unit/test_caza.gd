@@ -160,3 +160,46 @@ func test_interrumpido_con_el_ciervo_al_hombro() -> void:
 	w.carcasses[id].por = p.id
 	sim.restore_hunts()
 	assert_eq(int(w.carcasses[id].por), -1)
+
+## Sale comido (las reglas vigiladas, 5-dic): con la comida en 40 primero come y después caza. Antes salía, la
+## caza duraba medio día y el hambre la cortaba antes del tiro (o se moría carneando de noche).
+func test_sale_a_cazar_comido() -> void:
+	var keep := [Clock.day, Clock.hour]
+	Clock.day = 10
+	Clock.hour = 8.0
+	var flat := _flat()
+	var s := Sites.new()
+	var lodge_id := s.place("cazador", Vector3(20, 5, 80))
+	var lodge := s.get_site(lodge_id)
+	lodge.estado = "lista"
+	lodge.auto = false
+	lodge.cupo = 1
+	var w := _wild(6, Vector3(62, 5, 80))
+	var pp := People.new()
+	var hunter := pp.add(Person.new())
+	hunter.born = Person.born_for(30.0, 10.0)
+	hunter.position = lodge.pos + Vector3(0, 0, 3)
+	hunter.job = lodge_id
+	hunter.needs = {"saciedad": 40.0, "hidratacion": 100.0, "descanso": 100.0, "calor": 100.0}
+	var sim := PeopleSim.new()
+	sim.query = func(a: Vector3, b: Vector3) -> PackedVector3Array: return PackedVector3Array([a, Vector3(b.x, a.y, b.z)])
+	sim.sync_paths = true
+	sim.setup(pp, flat, RID(), Vector3.ZERO)
+	sim.sites = s
+	sim.stocks = _stocks(lodge.pos)
+	sim.wildlife = w
+	var run := WildlifeRun.new()
+	run.setup(w, flat, sim)
+	sim.wildlife_run = run
+	add_child_autofree(sim)
+	autofree(run)
+	var order: Array = []
+	for f in 3000:
+		sim.step(0.1)
+		run.tick(0.1)
+		var k := String(hunter.current_step().get("k", ""))
+		if k in ["comer", "cazar"] and (order.is_empty() or order[-1] != k): order.append(k)
+		if order.has("cazar"): break
+	assert_eq(order.slice(0, 2), ["comer", "cazar"], "primero come, después caza: %s" % str(order))
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])

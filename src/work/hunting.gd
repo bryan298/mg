@@ -22,6 +22,7 @@ const MAX_SHOTS: int = 3           ## erra tres veces y vuelve
 const WAIT_S: float = 14.0         ## después de errar, agachado, espera que la manada se calme
 const MAX_APPROACH: int = 10       ## tramos de acercarse sin llegar a tiro: la presa se le escapa, vuelve
 const LIFT_S: float = 3.0          ## cargarse el ciervo al hombro
+const FED_TO_HUNT: float = 45.0   ## a cazar sale comido y tomado: una caza es medio día de juego, y con hambre la cortaba el hambre antes del tiro (las reglas vigiladas, 5-dic)
 const BUTCHER_S: float = 45.0      ## carnearlo en la mesa
 const ARROW_V: float = 32.0        ## m/s de la flecha (para el dibujo y para cuándo cae la presa)
 const CARRY_SLOW: float = 0.72     ## con el ciervo al hombro camina a tanto de su paso

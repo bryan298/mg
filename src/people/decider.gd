@@ -121,6 +121,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var stall_fill := {}   # el mercader (10·4a): {que, tipo, pila | agua, n}, lo que lleva al puesto
 	var hunt_prey := -1      # el cazador (12b): el animal que va a cazar
 	var hunt_carcass := -1   # o el cazado que tiene que traer y carnear
+	var hunt_unfed := false  # el cazador espera a comer antes de salir (la caza es larga)
 	var care_patient: Person = null   # la curandera (12d): a quién cura
 	var care_garden := false          # o junta hierbas de su huerta
 	var stall_deliver := {}   # el mercader (10·4b): {casa, que, tipo, n}, lo que lleva del puesto a una casa
@@ -202,8 +203,13 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 					if hunt_prey >= 0:   # que vuelva antes de acostarse: ir, acecharla y traerla a paso de cargado
 						var far: float = Vector2(wild.animals[hunt_prey].pos.x - from.x, wild.animals[hunt_prey].pos.z - from.z).length()
 						if too_late(hour, far + (far + 20.0) / Hunting.carry_slow(String(wild.animals[hunt_prey].especie)), p.speed, 30.0 + Hunting.BUTCHER_S): hunt_prey = -1
+					# Sale comido y tomado (la traza del 5-dic: salía con la comida en 40, la caza duraba medio día y
+					# el hambre la cortaba antes del tiro; antes de cortarla, se moría carneando de noche)
+					if hunt_prey >= 0 and ((Needs.value(p, Needs.SATIETY) < Hunting.FED_TO_HUNT and food != "") or (Needs.value(p, Needs.THIRST) < Hunting.FED_TO_HUNT and (not water.is_empty() or drink_home))):
+						hunt_prey = -1
+						hunt_unfed = true
 			var busy := hunt_carcass >= 0 or hunt_prey >= 0
-			idle_why = "no llegan a la cabaña" if cut_off else ("" if busy else ("es de noche" if night else (Hunting.wait_why(zc, zr, wild, bool(job_site.get("jabali", false))) if wild else "no hay presas")))
+			idle_why = "no llegan a la cabaña" if cut_off else ("" if busy else ("es de noche" if night else ("come antes de salir a cazar" if hunt_unfed else (Hunting.wait_why(zc, zr, wild, bool(job_site.get("jabali", false))) if wild else "no hay presas"))))
 			scores["oficio" if busy else "puesto"] = JOB_SCORE if busy else JOB_IDLE_SCORE
 		elif info.get("cura", false):   # la curandera (12d): primero el que espera que lo cure; si no, su huerta
 			var patients: Array = ctx.get("patients_of", func(_h): return []).call(int(job_site.id))

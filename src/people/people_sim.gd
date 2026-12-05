@@ -1039,6 +1039,13 @@ func _urgent(p: Person) -> bool:
 			if st.get("k") in ["abrigarse", "dormir"]: warming = true
 			elif st.get("k") == "guardar" and SaveGame.whole(st, "casa", -2) == mine: warming = true   # la leña a SU casa; la del mercader al puesto no (el revisor del 10·4a)
 		if not warming: return true
+	# Con hambre o sed fuertes corta también el TRABAJO (el año emulado: la cazadora cazó, cargó y carneó una
+	# cierva trece horas de juego con la comida y el agua bajando hasta cero, y se murió con raciones en las
+	# pilas). No corta lo que ya come o toma ni lo que no se suelta (URGENT_KEEP); una vez por hora de juego
+	# como mucho, por si lo que hay para comer no se alcanza (si no, cortaba y volvía al trabajo cada paso)
+	if _starving(p) and not p.plan.any(func(x): return String(x.get("k", "")) in URGENT_KEEP) and now_hours() - float(_urgent_cut.get(p.id, -99.0)) >= 1.0:
+		_urgent_cut[p.id] = now_hours()
+		return true
 	# En cama (enfermo, 12f, o herido): con hambre o sed fuertes se levanta. Solo eso: el frío o el sueño no
 	# lo sacan de la cama (ya está acostado). El año emulado: uno se resfrió la primera noche, con la sed del
 	# naufragio, y se secó en la carpa (no cortaba más que ir y esperar)
@@ -1052,6 +1059,17 @@ func _urgent(p: Person) -> bool:
 	if has_water() and Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT: return true
 	if not tents.is_empty() and Needs.value(p, Needs.WARMTH) < PeopleBalance.COLD: return true   # helado: deja de esperar y va a calentarse
 	return Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT and _food_left()
+
+## Lo que el hambre o la sed fuertes no cortan: lo que ya come o toma, el sueño, el calor, la cama (la corta
+## su propia regla), y lo que no se suelta a mitad (un herido al hombro, una pelea, el refugio, la campana,
+## la curandera curando o el que espera que lo curen, un muerto que se lleva a enterrar).
+const URGENT_KEEP := ["comer", "beber", "despensa", "dormir", "abrigarse", "reposar", "paciente", "curarse", "curar", "rescatar", "acostar", "caido",
+	"pelear", "refugiarse", "tocar_campana", "levantar", "enterrar"]
+var _urgent_cut := {}   ## id → cuándo lo cortó el hambre o la sed por última vez (horas de juego; no se guarda)
+
+## ¿Tiene hambre o sed fuertes, con qué comer o tomar? (lo que corta el trabajo)
+func _starving(p: Person) -> bool:
+	return (has_water() and Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT) or (Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT and _food_left())
 
 ## ¿Hay comida para ir a comer? En las pilas o, si no, en un puesto de mercado al que se llega (10·4: el
 ## revisor del pulido; si no, el hambre no cortaba la espera ni despertaba con el puesto lleno).
