@@ -107,6 +107,15 @@ const BUILDINGS := {
 	"puesto": {"nombre": "puesto de mercado", "fem": false, "pide": {"madera": 5}, "trabajo": 45.0, "radio": 1.8, "constructores": 2,
 		"mercado": true, "armazon": "armazon_puesto", "solido": [2.3, 0.6], "solido_c": [0.0, 0.55],
 		"puestos": 1, "oficio": ["mercader", "mercadera"], "oficios": "mercaderes"},
+	# El cementerio (11.5·4b; docs/ALDEANOS.md 5.19): se traza del tamaño que quiera el jugador
+	# (CemeteryTool, Cemetery.spec): lo que pide, el trabajo, el radio, el ancho y el fondo van en la obra.
+	# Lo de acá es lo de uno de 6 × 2 tumbas, para el menú. Lo arma CemeteryView (el muro por tramos).
+	"cementerio": {"nombre": "cementerio", "fem": false, "pide": {"piedra": 17, "madera": 2}, "trabajo": 113.0, "radio": 5.995, "constructores": 4,
+		"cementerio": true, "modelo": "", "ancho": 9.24, "fondo": 7.64, "abierto": 1.6},
+	# La fosa común (11.5·4b', pedido del usuario el 4-dic): el pozo cercado por tres lados donde van los
+	# cuerpos que no son de la aldea, sin nombre ni luto. Se llena a la vista y lleno se tapa.
+	"fosa": {"nombre": "fosa común", "fem": true, "pide": {"madera": 3}, "trabajo": 40.0, "radio": 2.6, "constructores": 2,
+		"fosa": true, "modelo": "fosa_comun", "ancho": 4.0, "fondo": 3.0, "abierto": 4.0},
 }
 const UNREACHABLE_HOURS: float = 6.0   ## una obra a la que no se llega se deja de lado este rato
 const BUILD_CHUNK: float = 10.0    ## cada cuánto el constructor vuelve a decidir (s de juego)
@@ -114,6 +123,7 @@ const REACH: float = 0.7
 ## Lo que se agranda la planta de una casa al recortarla: la malla redondea el contorno a celdas
 ## de 0,5 m y simplifica las esquinas (medido: hasta 0,5 m para adentro en la choza). Con esto
 ## el camino no roza la pared.
+const FOSA_CAP: int = 24          ## los cuerpos que entran en una fosa común (11.5·4b'); llena, se tapa
 const FENCE_T: float = 1.0   ## el ancho de un tramo de cerca para la malla (dos celdas: con una sola, el contorno simplificado la dejaba casi pasar)
 const SOLID_PAD: float = 0.5
 
@@ -642,7 +652,7 @@ func water_points() -> Array:
 	var out: Array = []
 	for s in sites:
 		if s.estado != "lista" or not BUILDINGS[s.tipo].get("pozo", false): continue
-		var front := Basis(Vector3.UP, float(s.yaw)) * Vector3(0.0, 0.0, float(BUILDINGS[s.tipo].radio) + 0.6)
+		var front := Basis(Vector3.UP, float(s.yaw)) * Vector3(0.0, 0.0, radius_of(s) + 0.6)
 		out.append({"uso": s.pos + front, "mira": s.pos, "nombre": "del pozo", "obra": int(s.id)})
 	return out
 
@@ -717,6 +727,25 @@ static func rake_look(s: Dictionary, k: int = 0) -> Vector3:
 static func model_of(tipo: String) -> String:
 	return BUILDINGS[tipo].get("modelo", tipo)
 
+## Lo de cada obra que puede cambiar de una a otra: el cementerio se traza del tamaño que quiera el
+## jugador (11.5·4b), y lo que pide, el trabajo, el radio, el ancho y el fondo van en su obra. Si la obra
+## no lo tiene, lo de su tipo.
+static func radius_of(s: Dictionary) -> float:
+	return float(s.get("radio", BUILDINGS[s.tipo].radio))
+static func pide_of(s: Dictionary) -> Dictionary:
+	return s.get("pide", BUILDINGS[s.tipo].pide)
+static func work_of(s: Dictionary) -> float:
+	return float(s.get("obra_trabajo", BUILDINGS[s.tipo].trabajo))
+
+## Pone un cementerio de `cols` × `rows` tumbas (11.5·4b). Devuelve su id.
+func place_cemetery(pos: Vector3, yaw: float, cols: int, rows: int) -> int:
+	var id := place("cementerio", pos, yaw)
+	var s := get_site(id)
+	for k in Cemetery.spec(cols, rows): s[k] = Cemetery.spec(cols, rows)[k]
+	s["tumbas"] = {}
+	changed.emit(id)
+	return id
+
 ## Prioridad: 0 normal, 1 alta (van primero, como en Farthest Frontier).
 func set_priority(id: int, p: int) -> void:
 	var s := get_site(id)
@@ -759,15 +788,15 @@ func blocked(id: int, now: float) -> bool:
 func missing(id: int, kind: String) -> int:
 	var s := get_site(id)
 	if s.is_empty() or s.estado != "obra": return 0
-	var want: int = int(BUILDINGS[s.tipo].pide.get(kind, 0))
+	var want: int = int(pide_of(s).get(kind, 0))
 	return want - int(s.llego.get(kind, 0)) - int(_incoming.get(id, {}).get(kind, 0))
 
 ## ¿Tiene todo lo que pide? (ya se puede levantar)
 func supplied(id: int) -> bool:
 	var s := get_site(id)
 	if s.is_empty() or s.estado != "obra": return false
-	for k in BUILDINGS[s.tipo].pide:
-		if int(s.llego.get(k, 0)) < int(BUILDINGS[s.tipo].pide[k]): return false
+	for k in pide_of(s):
+		if int(s.llego.get(k, 0)) < int(pide_of(s)[k]): return false
 	return true
 
 ## El viaje de material que toca: [obra, kind] de una obra a la que le falte algo que hay libre
@@ -779,7 +808,7 @@ func next_haul(from: Vector3, available: Dictionary, now: float = 0.0, held: Dic
 	var best_d := INF
 	for s in sites:
 		if s.estado != "obra" or blocked(s.id, now): continue
-		for k in BUILDINGS[s.tipo].pide:
+		for k in pide_of(s):
 			if missing(s.id, k) - int(held.get(int(s.id), {}).get(k, 0)) <= 0 or int(available.get(k, 0)) <= 0: continue
 			var d: float = from.distance_squared_to(s.pos) - float(s.get("prioridad", 0)) * 1.0e8
 			if d < best_d:
@@ -806,7 +835,7 @@ func deliver(id: int, kind: String, n: int, who: int) -> bool:
 	release(who)
 	var s := get_site(id)
 	if s.is_empty() or s.estado != "obra": return false
-	var want: int = int(BUILDINGS[s.tipo].pide.get(kind, 0))
+	var want: int = int(pide_of(s).get(kind, 0))
 	if int(s.llego.get(kind, 0)) + n > want and not (had.size() >= 2 and had[0] == id): return false
 	last_taken = mini(n, want - int(s.llego.get(kind, 0)))
 	if last_taken <= 0: return false
@@ -843,8 +872,8 @@ func work(id: int, seconds: float, who: int) -> bool:
 	release(who)
 	var s := get_site(id)
 	if s.is_empty() or not supplied(id): return false
-	s.trabajo = minf(float(s.trabajo) + seconds, float(BUILDINGS[s.tipo].trabajo))
-	var done: bool = s.trabajo >= float(BUILDINGS[s.tipo].trabajo) - 0.001
+	s.trabajo = minf(float(s.trabajo) + seconds, work_of(s))
+	var done: bool = s.trabajo >= work_of(s) - 0.001
 	if done:   # primero el estado y después el aviso: quien escucha ve la obra ya lista
 		s.estado = "lista"
 		_builders.erase(id)
@@ -856,7 +885,7 @@ func work(id: int, seconds: float, who: int) -> bool:
 func progress(id: int) -> float:
 	var s := get_site(id)
 	if s.is_empty(): return 0.0
-	return clampf(float(s.trabajo) / float(BUILDINGS[s.tipo].trabajo), 0.0, 1.0)
+	return clampf(float(s.trabajo) / work_of(s), 0.0, 1.0)
 
 func release(who: int) -> void:
 	_rakers.erase(who)
@@ -891,14 +920,15 @@ func stand_point(id: int, from: Vector3) -> Vector3:
 	var c: Vector3 = s.pos
 	var d := Vector3(from.x - c.x, 0.0, from.z - c.z)
 	d = d.normalized() if d.length() > 0.01 else Vector3.BACK
-	return c + d * (float(BUILDINGS[s.tipo].radio) + REACH)
+	return c + d * (radius_of(s) + REACH)
 
 ## Hasta dónde tapa una obra los lugares de pesca (puro): el círculo que contiene su planta con
 ## el margen de la malla (la media diagonal: un círculo del radio dejaba lugares adentro de las
 ## paredes en las esquinas, lo encontró el revisor); sin planta (el depósito, con su cerca), 1,5
-## veces el radio.
-static func cover_radius(tipo: String) -> float:
+## veces el radio. El cementerio, del tamaño que se trazó (`s`): su media diagonal y el margen.
+static func cover_radius(tipo: String, s: Dictionary = {}) -> float:
 	var info: Dictionary = BUILDINGS[tipo]
+	if info.get("cementerio", false): return (radius_of(s) if not s.is_empty() else float(info.radio)) + 0.6
 	if info.has("solido"):
 		return Vector2(float(info.solido[0]) * 0.5 + SOLID_PAD, float(info.solido[1]) * 0.5 + SOLID_PAD).length() + 0.3 + solid_center(info).length()
 	return float(info.radio) * 1.5 + 0.6
@@ -943,10 +973,10 @@ static func fence_obstacles(s: Dictionary) -> Array:
 		var hz: float = float(info.solido[1]) * 0.5 + SOLID_PAD
 		var c: Vector3 = s.pos + Basis(Vector3.UP, float(s.yaw)) * solid_center(info)   # el mostrador del puesto va adelante (10·4)
 		return [[c, Vector2(hx, hz).length(), c, hx, hz, float(s.yaw), "caja"]]
-	if not info.has("ancho"): return [[s.pos, float(info.radio)]]
+	if not info.has("ancho"): return [[s.pos, radius_of(s)]]
 	var b := Basis(Vector3.UP, float(s.yaw))
-	var w: float = info.ancho * 0.5
-	var d: float = info.fondo * 0.5
+	var w: float = float(s.get("ancho", info.ancho)) * 0.5   # el cementerio, del tamaño que se trazó
+	var d: float = float(s.get("fondo", info.fondo)) * 0.5
 	var t := FENCE_T * 0.5
 	var gap: float = info.get("abierto", 0.0) * 0.5
 	var out: Array = []
@@ -970,7 +1000,7 @@ func incoming(id: int, kind: String) -> int:
 
 ## Dónde se duerme en una casa terminada: la puerta (adelante, +Z del modelo).
 static func door_of(s: Dictionary) -> Vector3:
-	return s.pos + Basis(Vector3.UP, float(s.yaw)) * Vector3(0.0, 0.0, float(BUILDINGS[s.tipo].radio) + 0.7)
+	return s.pos + Basis(Vector3.UP, float(s.yaw)) * Vector3(0.0, 0.0, radius_of(s) + 0.7)
 
 ## Lo que quedó entregado en las obras (para la conservación).
 func delivered(kind: String) -> int:
@@ -984,7 +1014,7 @@ func save_state() -> Dictionary:
 	return {"siguiente": next_id, "obras": sites.map(func(s): return {"id": s.id, "tipo": s.tipo, "pos": [s.pos.x, s.pos.y, s.pos.z],
 		"giro": s.yaw, "llego": s.llego.duplicate(), "trabajo": s.trabajo, "estado": s.estado, "prioridad": s.get("prioridad", 0),
 		"cupo": s.get("cupo", 0), "auto": s.get("auto", true), "zona": ([s.zona_c.x, s.zona_c.y, s.zona_c.z] if s.has("zona_c") else null),
-		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s)}), "quemado": snappedf(burned, 0.001)}
+		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0))}), "quemado": snappedf(burned, 0.001)}
 
 func load_state(d: Dictionary) -> void:
 	sites.clear()
@@ -1011,17 +1041,31 @@ func load_state(d: Dictionary) -> void:
 		var p = sd.get("pos")
 		if not (p is Array and p.size() == 3): continue
 		var tipo := SaveGame.text(sd, "tipo")
+		var inst := {}   # el cementerio (11.5·4b): lo que depende de su tamaño sale de columnas × filas
+		if bool(BUILDINGS[tipo].get("cementerio", false)):
+			inst = Cemetery.spec(clampi(SaveGame.whole(sd, "columnas", Cemetery.COLS.x), Cemetery.COLS.x, Cemetery.COLS.y), clampi(SaveGame.whole(sd, "filas", Cemetery.ROWS.x), Cemetery.ROWS.x, Cemetery.ROWS.y))
+		var pide: Dictionary = inst.get("pide", BUILDINGS[tipo].pide)
 		var llego := {}
 		var l = sd.get("llego", {})
 		if l is Dictionary:
 			for k in l:
-				if BUILDINGS[tipo].pide.has(k): llego[k] = clampi(int(l[k]), 0, int(BUILDINGS[tipo].pide[k]))
+				if pide.has(k): llego[k] = clampi(int(l[k]), 0, int(pide[k]))
 		var id := SaveGame.whole(sd, "id", next_id)
 		sites.append({"id": id, "tipo": tipo, "pos": Vector3(float(p[0]), float(p[1]), float(p[2])), "yaw": SaveGame.num(sd, "giro"),
-			"llego": llego, "trabajo": clampf(SaveGame.num(sd, "trabajo"), 0.0, float(BUILDINGS[tipo].trabajo)),
+			"llego": llego, "trabajo": clampf(SaveGame.num(sd, "trabajo"), 0.0, float(inst.get("obra_trabajo", BUILDINGS[tipo].trabajo))),
 			"estado": "lista" if SaveGame.text(sd, "estado") == "lista" else "obra", "prioridad": clampi(SaveGame.whole(sd, "prioridad", 0), 0, 1),
 			"cupo": clampi(SaveGame.whole(sd, "cupo", 0), 0, int(BUILDINGS[tipo].get("puestos", 0))), "auto": sd.get("auto", true) != false})
 		sites[sites.size() - 1]["lena"] = clampf(SaveGame.num(sd, "lena", 0.0), 0.0, firewood_cap(tipo))
+		for k in inst: sites[sites.size() - 1][k] = inst[k]
+		if not inst.is_empty():   # las tumbas: lugar → muerto (los lugares fuera de la grilla, no)
+			var graves := {}
+			var t = sd.get("tumbas", {})
+			if t is Dictionary:
+				for k in t:
+					var i := int(str(k).to_int())
+					if i >= 0 and i < Cemetery.capacity(int(inst.columnas), int(inst.filas)): graves[i] = int(t[k])
+			sites[sites.size() - 1]["tumbas"] = graves
+		if bool(BUILDINGS[tipo].get("fosa", false)): sites[sites.size() - 1]["cuerpos"] = clampi(SaveGame.whole(sd, "cuerpos", 0), 0, FOSA_CAP)
 		var goal := SaveGame.whole(sd, "meta", -1)   # la meta de la leñera (paso 11); -1: la sugerida
 		if goal >= 0: sites[sites.size() - 1]["meta"] = clampi(goal, 0, PeopleBalance.FIREWOOD_GOAL_MAX)
 		var lim = sd.get("limite", {})   # la meta de un edificio que produce (10·1)

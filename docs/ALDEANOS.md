@@ -593,6 +593,11 @@ Con lo que decidió el usuario (5.14): llevan el cuerpo los peones, las tumbas q
   - Lo levantan los constructores: primero las estacas con la soga y después el muro de piedra bajo con su tranquera (panel 2). Pide piedra según el perímetro.
   - Adentro, lugares de tumba de 1,2×2,4 m en filas.
   - Uno lleno muestra el aviso "El cementerio está lleno: trazá otro".
+- **7b' La fosa común, para los enemigos** (pedido del usuario el 4 de diciembre, noche: "la fosa para los cadáveres de los enemigos, que es otro edificio, como Farthest Frontier"):
+  - En Farthest Frontier no hay un edificio así. Según sus jugadores, los asaltantes muertos no se entierran: desaparecen cuando termina el ataque. Acá va como idea propia.
+  - Es un edificio aparte: un pozo cercado de 4×3 m donde los peones echan los cuerpos que no son de la aldea, sin nombre ni lápida y sin luto. Se va llenando a la vista (la tierra sube) y cuando está lleno se tapa; para seguir, se cava otra.
+  - El registro distingue al enemigo del aldeano: el aldeano va al cementerio y el enemigo a la fosa, nunca al revés.
+  - Hoy no hay enemigos en el juego: los lobos y los asaltantes son solo la causa de un daño. Cuando lleguen los ataques, sus muertos ya tienen adónde ir.
 - **7c El entierro:**
   - Llevar un cuerpo es una tarea de peón, al final de la fila como en Farthest Frontier: después de acarrear y construir, antes de esperar.
   - El peón va al cuerpo, lo carga al hombro, lo lleva al primer lugar libre del cementerio más cerca, cava (la fosa con la pala, panel 3), lo baja y lo tapa.

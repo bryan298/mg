@@ -3320,6 +3320,45 @@ El usuario decidió la pieza 7 esta noche (`docs/ALDEANOS.md` 5.14): llevan el c
   - Al cargar, los registros sin id se descartan.
   - Las sondas ya no tienen falsos OK.
 
+## La muerte, parte b: el cementerio y la fosa común (paso 11.5·4b) (4 de diciembre, noche)
+
+El usuario pidió el cementerio "bien hecho y pulido" y, aparte, la fosa común para los cadáveres de los enemigos (`docs/ALDEANOS.md` 5.19). Referencia: `vida_7_cementerio.jpg`, paneles 1 a 3.
+- **El cementerio se traza** (tecla X): se aprieta en una esquina, se arrastra y se suelta.
+  - R lo gira de a 15°. Un clic sin arrastrar pone uno de 6 × 2.
+  - Se ajusta a la grilla de tumbas, de 3 a 11 columnas y de 1 a 5 filas (de unos 6 × 6 a 16 × 16 m), y se ven los lugares de tumba en el suelo.
+  - El cartel dice el tamaño, las tumbas y lo que pide: la piedra por metro de muro y dos de madera para la tranquera. El trabajo también sale del muro.
+  - Se revisa todo el rectángulo: agua, pendiente, el campamento, otras obras, los campos, árboles y rocas.
+- **Cada obra puede tener su tamaño.** El radio, lo que pide y el trabajo pueden ser de la obra y no de su tipo (`Sites.radius_of`, `pide_of`, `work_of`): se cambiaron todos los lugares que los leían. Al cargar, lo del cementerio se rehace con su tamaño.
+- **El arte** (`tools/blender/salmar_cementerio.py`):
+  - el muro de piedra seca en tramos de 1 m;
+  - la esquina, y la tranquera de tablas entre dos pilares, abierta hacia adentro;
+  - la estaca con la soga;
+  - la tumba en tres estados: la fosa abierta con la tierra y la pala; fresca, con el montículo, la cruz y flores; asentada, con pasto y la lápida de piedra con el nombre.
+  - **La fosa común:** un pozo con el borde alto de tierra, la cerca por tres lados, el montón y la pala, que se va llenando y se tapa.
+  - Íconos nuevos para el menú.
+- **Cómo se ve** (`CemeteryView`): el cementerio se arma por tramos.
+  - En obra, primero las estacas con la soga, y después el muro tramo a tramo con el avance (panel 2).
+  - Terminado, el muro entero, las cuatro esquinas y la tranquera.
+  - Las tumbas, frescas los primeros 4 días y después asentadas.
+  - Adentro queda el pasto.
+- **La fosa común** (tecla T, 3 de madera): para los que no son de la aldea, sin nombre ni luto. Entran 24 cuerpos; la tierra sube y, llena, se tapa. En Farthest Frontier no hay un edificio así (según sus jugadores, los asaltantes muertos desaparecen al terminar el ataque): acá va como idea propia. Hoy no hay enemigos en el juego; cuando lleguen los ataques, sus muertos ya tienen adónde ir.
+- El panel dice cuántas tumbas quedan ("3 de 12 tumbas ocupadas"; lleno, "trazá otro") y cuántos cuerpos tiene la fosa.
+- Pruebas en `test_cementerio`:
+  - la grilla, lo que pide y que las tumbas queden adentro del muro y fuera del paso de la tranquera;
+  - el tamaño en Sites y el guardado;
+  - las etapas de la obra y que el muro cierre justo;
+  - el trazado y el panel.
+- Sonda nueva `sonda_cementerio`, con fotos de las estacas, el muro a medias, el cementerio terminado, las tumbas, la fosa a medias y la fosa tapada.
+- **Lo que arregló el revisor independiente:**
+  - El trazado revisaba en cada cuadro todos los árboles y rocas del mapa, girando cada uno. Ahora descarta primero los lejanos y solo vuelve a revisar cuando cambian el rectángulo, el giro o las obras.
+  - Un trazado rechazado quedaba clavado donde se soltó: ahora vuelve a seguir al mouse.
+  - El menú decía 19 piedras, un número que no correspondía a ningún tamaño. Ahora muestra lo de uno de 6 × 2 (17 piedras, 113 s), y una prueba lo compara con `Cemetery.spec(6, 2)`.
+  - Lo que tapa de los lugares de pesca sale del tamaño trazado y no del tipo (`Sites.cover_radius(tipo, obra)`). Se vuelve a tapar cuando el cementerio recibe su tamaño, que llega después de `place()`.
+  - Una tumba cuyo muerto no está en la partida se ve asentada; antes quedaba como fosa abierta para siempre. Las tumbas se asientan por días enteros, a la mañana del cuarto día.
+  - Las estacas de cada lado se van cuando su muro se cierra.
+  - La pila de madera y el cartel de obra quedan afuera, junto a la tranquera; antes caían entre las tumbas.
+  - Pruebas nuevas: el cementerio girado (el trazado, las tumbas y lo que tapa), una partida vieja sin columnas, cómo se ve cada tumba y lo del menú. La sonda cuenta el TIMEOUT como falla, y el lote corre ahora también las sondas del mercado y del cementerio.
+
 ## Lo que sigue
 
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.

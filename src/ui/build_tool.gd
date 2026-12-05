@@ -12,7 +12,8 @@ const OPTIONS := [["deposito", "Depósito (B)", KEY_B], ["choza", "Choza (V)", K
 	["lenador", "Cabaña del leñador (L)", KEY_L], ["recolectora", "Choza de la recolectora (G)", KEY_G],
 	["lenera", "Leñera (F)", KEY_F], ["pescador", "Choza del pescador (K)", KEY_K], ["salina", "Salina (N)", KEY_N],
 	["pozo", "Pozo (Z)", KEY_Z], ["granero", "Granero (O)", KEY_O], ["saladero", "Saladero (U)", KEY_U],   # 11e   # 10c: el barrio lejos se abastece cerca
-	["granja", "Granja (J)", KEY_J], ["corral", "Corral (Y)", KEY_Y], ["puesto", "Puesto de mercado (M)", KEY_M]]   # la siembra · los bueyes (10·3) · el mercado (10·4)
+	["granja", "Granja (J)", KEY_J], ["corral", "Corral (Y)", KEY_Y], ["puesto", "Puesto de mercado (M)", KEY_M],
+	["cementerio", "Cementerio (X)", KEY_X], ["fosa", "Fosa común (T)", KEY_T]]   # la siembra · los bueyes (10·3) · el mercado (10·4) · la muerte (11.5·4)
 const MAX_SLOPE: float = 10.0
 const GAP_SITES: float = 2.0       ## entre obras, además de los radios
 
@@ -39,6 +40,12 @@ var _footprint: MeshInstance3D = null   ## la huella en el suelo (como en la ref
 var _foot_ok: StandardMaterial3D = null
 var _foot_bad: StandardMaterial3D = null
 var _zone: ZoneRing = null         ## la zona de trabajo de un edificio de oficio, al ubicarlo (paso 9.3)
+## El cementerio (11.5·4b) se traza: se aprieta en una esquina, se arrastra y se suelta (como el
+## rectángulo de un campo); R lo gira. Se ajusta a la grilla de tumbas (Cemetery.grid_for).
+var trace_anchor := Vector3.INF
+var trace := {}                    ## {centro, columnas, filas, ancho, fondo}: lo que se trazó hasta ahora
+var _trace_key := ""               ## lo último que se revisó (check_trace se repite solo si cambia)
+var _plots: MeshInstance3D = null   ## los lugares de tumba, dibujados en el suelo
 
 func setup(p_sites: Sites, p_harvest: Harvest, p_terrain: TerrainData, p_blocked: Array, world: Node3D) -> void:
 	sites = p_sites
@@ -59,7 +66,18 @@ func setup(p_sites: Sites, p_harvest: Harvest, p_terrain: TerrainData, p_blocked
 	world.add_child(_footprint)
 	_zone = ZoneRing.new()
 	world.add_child(_zone)
+	_plots = MeshInstance3D.new()
+	_plots.name = "LugaresDeTumba"
+	_plots.mesh = ImmediateMesh.new()
+	_plots.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_plots.visible = false
+	world.add_child(_plots)
 	for o in OPTIONS:
+		if Sites.model_of(o[0]) == "":   # el cementerio se traza: su fantasma es el rectángulo (trace)
+			var none := Node3D.new()
+			world.add_child(none)
+			_ghosts[o[0]] = none
+			continue
 		var g: Node3D = (load(SitesView.MODELS % Sites.model_of(o[0])) as PackedScene).instantiate()
 		g.name = "Fantasma_" + String(o[0])
 		for mi in g.find_children("*", "MeshInstance3D", true, false):
@@ -104,6 +122,9 @@ func set_active(on: bool, what: String = "") -> void:
 	_ghost = _ghosts.get(tipo)
 	if _footprint: _footprint.visible = false
 	if _zone: _zone.hide_ring()
+	if _plots: _plots.visible = false
+	trace_anchor = Vector3.INF
+	trace = {}
 	if on:
 		for t in others:
 			if t.get("active"): t.set_active(false)
@@ -138,7 +159,7 @@ func check(pos: Vector3) -> String:
 		var c: Vector3 = b[0]
 		if Vector2(c.x - pos.x, c.z - pos.z).length() < r + float(b[1]) + 0.5: return "pisa " + (String(b[2]) if b.size() > 2 else "el campamento")
 	for s in sites.sites:
-		var rr: float = Sites.BUILDINGS[s.tipo].radio
+		var rr: float = Sites.radius_of(s)
 		if Vector2(s.pos.x - pos.x, s.pos.z - pos.z).length() < r + rr + GAP_SITES: return "pisa otra obra"
 	if fields and on_field(fields.fields, pos, r): return "pisa un campo"
 	if Sites.piles_on_water({"tipo": tipo, "pos": pos, "yaw": yaw}, terrain): return "su pila cae en el agua"
@@ -161,6 +182,104 @@ func check(pos: Vector3) -> String:
 			if absf(c.x - pos.x) > r + 2.0 or absf(c.z - pos.z) > r + 2.0: continue
 			if Vector2(c.x - pos.x, c.z - pos.z).length() < r + float(harvest.nodes[i].r): return "hay árboles o rocas: cosechalos primero"
 	return ""
+
+# ── El cementerio, trazado (11.5·4b) ──────────────────────────────────────────
+
+func _tracing_kind() -> bool:
+	return bool(Sites.BUILDINGS.get(tipo, {}).get("cementerio", false))
+
+## El rectángulo de `a` a `b` girado `p_yaw` (puro), ajustado a la grilla de tumbas: {centro, columnas,
+## filas, ancho, fondo}. Sin arrastrar (`a` y `b` casi iguales), uno de 6 × 2 con centro en `a`. El
+## frente (la tranquera) mira a +Z del giro.
+static func trace_from(a: Vector3, b: Vector3, p_yaw: float) -> Dictionary:
+	var basis := Basis(Vector3.UP, p_yaw)
+	var local := basis.inverse() * (b - a)
+	var grid := Cemetery.grid_for(absf(local.x), absf(local.z)) if Vector2(local.x, local.z).length() > 1.5 else Vector2i(6, 2)
+	var size := Cemetery.size_of(grid.x, grid.y)
+	var center := a
+	if Vector2(local.x, local.z).length() > 1.5:
+		center = a + basis * Vector3(signf(local.x if local.x != 0.0 else 1.0) * size.x * 0.5, 0.0, signf(local.z if local.z != 0.0 else 1.0) * size.y * 0.5)
+	return {"centro": center, "columnas": grid.x, "filas": grid.y, "ancho": size.x, "fondo": size.y}
+
+## ¿Se puede trazar ahí? "" si se puede; si no, por qué. Se revisan puntos cada 1,5 m adentro y en el borde.
+func check_trace(t: Dictionary) -> String:
+	if t.is_empty(): return "falta trazarlo"
+	var c: Vector3 = t.centro
+	var basis := Basis(Vector3.UP, yaw)
+	var hw: float = float(t.ancho) * 0.5
+	var hd: float = float(t.fondo) * 0.5
+	var pts: Array = []
+	var nx := int(ceil(float(t.ancho) / 1.5))
+	var nz := int(ceil(float(t.fondo) / 1.5))
+	for i in nx + 1:
+		for j in nz + 1:
+			pts.append(c + basis * Vector3(-hw + float(t.ancho) * i / nx, 0.0, -hd + float(t.fondo) * j / nz))
+	for q in pts:
+		if terrain.is_water(q.x, q.z) or terrain.layer_at("lake", q.x, q.z) > 0.2: return "hay agua"
+		if terrain.slope_deg(q.x, q.z) > MAX_SLOPE: return "mucha pendiente"
+		for bl in blocked:
+			var bc: Vector3 = bl[0]
+			if Vector2(bc.x - q.x, bc.z - q.z).length() < float(bl[1]) + 0.5: return "pisa " + (String(bl[2]) if bl.size() > 2 else "el campamento")
+		for st in sites.sites:
+			if Vector2(st.pos.x - q.x, st.pos.z - q.z).length() < Sites.radius_of(st) + 1.0: return "pisa otra obra"
+		if fields and on_field(fields.fields, q, 0.5): return "pisa un campo"
+	if harvest:
+		var inv := basis.inverse()
+		var reach := Vector2(hw, hd).length()
+		for i in harvest.nodes.size():
+			var np: Vector3 = harvest.nodes[i].pos
+			if absf(np.x - c.x) > reach + 2.0 or absf(np.z - c.z) > reach + 2.0: continue   # lejos: ni se gira (son miles, en cada cuadro)
+			if harvest.gone.has(i) or harvest.nodes[i].tipo in ["bayas", "pesca"]: continue
+			var loc: Vector3 = inv * (np - c)
+			var r := float(harvest.nodes[i].r)
+			if absf(loc.x) < hw + r and absf(loc.z) < hd + r: return "hay árboles o rocas: cosechalos primero"
+	return ""
+
+## Pone el cementerio trazado (lo usan el mouse y las sondas). Devuelve su id o -1.
+func place_trace() -> int:
+	why_not = check_trace(trace)
+	if why_not != "": return -1
+	var c: Vector3 = trace.centro
+	var id := sites.place_cemetery(Vector3(c.x, terrain.ground_height(c.x, c.z), c.z), yaw, int(trace.columnas), int(trace.filas))
+	var pide := Sites.pide_of(sites.get_site(id))
+	Events.say("Obra puesta: cementerio de %d tumbas. Los peones le van a llevar %d piedras y %d de madera." % [Cemetery.capacity(int(trace.columnas), int(trace.filas)), int(pide.piedra), int(pide.madera)], "info")
+	return id
+
+func _trace_process() -> void:
+	var t: Dictionary = trace
+	if t.is_empty() and ghost_pos != Vector3.INF: t = trace_from(ghost_pos, ghost_pos, yaw)   # sin apretar: uno chico bajo el mouse
+	if t.is_empty():
+		_footprint.visible = false
+		_plots.visible = false
+		return
+	var key := "%s|%.2f|%.2f|%.3f|%d" % [str(t.centro), float(t.ancho), float(t.fondo), yaw, sites.sites.size()]
+	if key != _trace_key:   # revisarlo en cada cuadro costaba milisegundos con el mouse quieto
+		_trace_key = key
+		why_not = check_trace(t)
+	valid = why_not == ""
+	var c: Vector3 = t.centro
+	var y := terrain.ground_height(c.x, c.z)
+	(_footprint.mesh as PlaneMesh).size = Vector2(float(t.ancho), float(t.fondo))
+	_footprint.material_override = _foot_ok if valid else _foot_bad
+	_footprint.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(c.x, y + 0.05, c.z))
+	_footprint.visible = true
+	# Los lugares de tumba: un rectángulo por cada uno
+	var im := _plots.mesh as ImmediateMesh
+	im.clear_surfaces()
+	im.surface_begin(Mesh.PRIMITIVE_LINES, _foot_ok if valid else _foot_bad)
+	var basis := Basis(Vector3.UP, yaw)
+	for i in Cemetery.capacity(int(t.columnas), int(t.filas)):
+		var pc := Cemetery.plot_local(int(t.columnas), int(t.filas), i)
+		var hw := Cemetery.PLOT_W * 0.4
+		var hd := Cemetery.PLOT_D * 0.42
+		var corners := [Vector3(-hw, 0, -hd), Vector3(hw, 0, -hd), Vector3(hw, 0, hd), Vector3(-hw, 0, hd)]
+		for k in 4:
+			for q in [corners[k], corners[(k + 1) % 4]]:
+				var w: Vector3 = c + basis * (pc + q)
+				im.surface_add_vertex(Vector3(w.x, terrain.ground_height(w.x, w.z) + 0.08, w.z))
+	im.surface_end()
+	_plots.visible = true
+	_hint.text = "%s · arrastrá para el tamaño · R gira · soltá para trazarlo · clic derecho sale%s" % [Cemetery.plan_text(int(t.columnas), int(t.filas)), "" if valid else " · NO: " + why_not]
 
 ## ¿Una obra de radio `r` en `pos` pisa algún campo? (puro; el revisor: se construía encima) La
 ## figura de cada campo contra el círculo de la obra, como Fields.check_quad con lo que estorba.
@@ -208,15 +327,30 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 		if active and event.keycode == KEY_R:
-			yaw = fposmod(yaw + PI * 0.5, TAU)
+			yaw = fposmod(yaw + (PI / 12.0 if _tracing_kind() else PI * 0.5), TAU)   # el cementerio, de a 15°
 			get_viewport().set_input_as_handled()
 		elif active and event.keycode == KEY_ESCAPE:
 			set_active(false)
 			get_viewport().set_input_as_handled()
 		return
 	if not active: return
+	if _tracing_kind() and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:   # el cementerio: apretar, arrastrar, soltar
+		var p := _ground_under_mouse(event.position)
+		if event.pressed:
+			trace_anchor = p
+			trace = trace_from(trace_anchor, p, yaw) if p != Vector3.INF else {}
+		elif trace_anchor != Vector3.INF:
+			if p != Vector3.INF: trace = trace_from(trace_anchor, p, yaw)
+			if place_trace() >= 0: set_active(false)
+			else: Events.say("Acá no se puede: " + why_not + ".", "warning")
+			trace_anchor = Vector3.INF
+			trace = {}   # el rectángulo vuelve a seguir al mouse (quedaba clavado donde se soltó: el revisor)
+			_trace_key = ""
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseMotion:
 		ghost_pos = _ground_under_mouse(event.position)
+		if trace_anchor != Vector3.INF and ghost_pos != Vector3.INF: trace = trace_from(trace_anchor, ghost_pos, yaw)
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:   # la rueda sigue siendo de la cámara (el revisor)
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			set_active(false)
@@ -228,6 +362,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _process(_delta: float) -> void:
+	if active and _tracing_kind():
+		_trace_process()
+		return
 	if not active or _ghost == null: return
 	if ghost_pos == Vector3.INF:
 		_ghost.visible = false

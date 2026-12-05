@@ -1043,7 +1043,7 @@ func _body_obstacles() -> Array:
 		for pile in stocks.piles: out.append([pile.get("centro", pile.uso), BODY_CLEAR_M])
 	if sites:
 		for s in sites.sites:
-			out.append([s.pos, float(Sites.BUILDINGS[s.tipo].radio) + 0.4])
+			out.append([s.pos, Sites.radius_of(s) + 0.4])
 			if Sites.is_home(s): out.append([Sites.door_of(s), 1.0])
 	if deaths:
 		for d in deaths.unburied(): out.append([d.pos, BODY_APART_M])

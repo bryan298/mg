@@ -131,7 +131,7 @@ func refresh(id: int) -> void:
 		b.visible = done or p > 0.0
 		if b.visible: _cut(b, e, "rise_building", 1.0 if done else rise_height(p))
 	# El material que ya llegó, apilado adelante (se va gastando a medida que se levanta)
-	var want: int = int(Sites.BUILDINGS[s.tipo].pide.get("madera", 0))
+	var want: int = int(Sites.pide_of(s).get("madera", 0))
 	var got: int = int(s.llego.get("madera", 0))
 	var left := 0.0 if done or want == 0 else float(got) / float(want) * (1.0 - p)
 	if Sites.BUILDINGS[s.tipo].has("salina") and not e.has("ponds"):   # los estanques de la salina (11d)
@@ -157,6 +157,14 @@ func refresh(id: int) -> void:
 		e["smoke"] = _smoke(root)
 	if e.has("smoke"):   # la chimenea humea solo si hay fuego: leña y gente (GDD: el estado de una casa se lee sin abrir un panel)
 		(e.smoke as CPUParticles3D).emitting = Sites.firewood_of(s) > 0.0 and sites.lived(int(id))
+	if bool(Sites.BUILDINGS[s.tipo].get("fosa", false)) and b:   # la fosa común (11.5·4b'): la tierra sube con los cuerpos; llena, tapada
+		var lv := Market.level(int(s.get("cuerpos", 0)), Sites.FOSA_CAP) if done else 0
+		var full: bool = done and int(s.get("cuerpos", 0)) >= Sites.FOSA_CAP
+		for k in 3:
+			var n: Node3D = b.find_child("Lleno_%d" % (k + 1), true, false)
+			if n: n.visible = k < lv and not full
+		var cover: Node3D = b.find_child("Tapada", true, false)
+		if cover: cover.visible = full
 	if bool(Sites.BUILDINGS[s.tipo].get("mercado", false)):   # el puesto: casi vacío, a medias o lleno, cada cosa (panel 1 de la referencia)
 		if not e.has("niveles"): e["niveles"] = stall_levels(b)
 		show_levels(e.niveles, Market.have(s) if done else {}, Market.caps(s))   # en obra, sin nada (se levantaba con la mercadería puesta)
@@ -164,7 +172,12 @@ func refresh(id: int) -> void:
 	for n in e.andamio: (n as Node3D).visible = not done   # la escalera y las tablas sueltas, solo mientras se levanta (salmar_obras.py "Andamio": el paso 3 del panel 2 del puesto)
 	var st: Node3D = e.stack
 	st.visible = left > 0.01
-	st.transform = Transform3D(Basis.from_scale(Vector3(0.6, maxf(left, 0.05), 0.6)), Vector3(0.0, 0.0, 3.4))
+	var stack_at := Vector3(0.0, 0.0, 3.4)
+	if bool(Sites.BUILDINGS[s.tipo].get("cementerio", false)):   # afuera, a los costados de la tranquera: adentro caían entre las tumbas
+		var front := float(s.get("fondo", Sites.BUILDINGS.cementerio.fondo)) * 0.5 + 1.1
+		stack_at = Vector3(Cemetery.GATE_W * 0.5 + 1.4, 0.0, front)
+		(e.marker as Node3D).position = Vector3(-Cemetery.GATE_W * 0.5 - 1.2, 0.0, front)
+	st.transform = Transform3D(Basis.from_scale(Vector3(0.6, maxf(left, 0.05), 0.6)), stack_at)
 
 ## Las partes del puesto que se prenden según lo que guarda (salmar_obras.py: "Nivel_<cosa>_<1..3>"):
 ## {"comida": [n1, n2, n3], "lena": …, "agua": …}.
@@ -341,6 +354,7 @@ const DIRT_SEED: int = 31
 static var _dirt_tex: ImageTexture = null
 func _dirt(parent: Node3D, tipo: String) -> Decal:
 	var info: Dictionary = Sites.BUILDINGS[tipo]
+	if info.get("cementerio", false): return null   # el cementerio es pasto adentro (la referencia), sin tierra pisada
 	var w: float = float(info.get("ancho", info.get("solido", [info.radio * 2.0])[0])) + 2.6
 	var d: float = float(info.get("fondo", info.get("solido", [0.0, info.radio * 2.0])[1])) + 2.6
 	var dc := Decal.new()
@@ -429,6 +443,10 @@ func _smoke(parent: Node3D) -> CPUParticles3D:
 	return p
 
 func _load(model: String, parent: Node3D) -> Node3D:
+	if model == "":   # sin modelo propio: lo dibuja otro (el cementerio, CemeteryView, por tramos)
+		var none := Node3D.new()
+		parent.add_child(none)
+		return none
 	# Un edificio cuyo modelo todavía no existe (su arte espera la referencia del usuario) no rompe la
 	# partida: se avisa en el registro y queda vacío (el revisor, la siembra)
 	if not ResourceLoader.exists(MODELS % model):

@@ -113,7 +113,7 @@ static func drag_for(pen: Dictionary, sites: Sites, stocks: Stocks, now: float, 
 	var best_d := INF
 	for s in sites.sites:
 		if String(s.estado) != "obra" or sites.blocked(int(s.id), now): continue
-		for k in Sites.BUILDINGS[s.tipo].pide:
+		for k in Sites.pide_of(s):
 			if not k in DRAG_KINDS: continue
 			var miss: int = sites.missing(int(s.id), k) - int(held.get(int(s.id), {}).get(k, 0))
 			if miss < DRAG_MIN: continue
