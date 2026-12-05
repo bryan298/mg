@@ -513,7 +513,7 @@ Con las ocho referencias del usuario (`docs/referencias/fase10/logistica_1..4_*.
 | 8 | **10·4 El mercado**, en partes y con calma (a ✔ 4-dic; b y c ✔ 5-dic) | (a) los puestos con su obra y el mercader que los llena desde el depósito; (b) el reparto a las casas de su radio (despensa, leña, agua) y que los vecinos dejen de ir solos; (c) el radio a la vista, el panel y los avisos; (d) medirlo con el año emulado | logística 3 y 4 (panel 4) |
 | 9 | ~~**11.5·5 La Crónica**~~ **descartada por el usuario (4-dic, noche)** | ni el libro ni una página por aldeano: "Manor Lords y Farthest Frontier no tienen eso" | — |
 | 10 | **11.5·6 Que el ánimo tenga consecuencias** ✔ (5-dic; pedido del usuario el 4-dic a la noche) | el ánimo de días, el trabajo un poco más lento en los extremos, las llegadas por mar según el ánimo de la aldea, la familia desesperada que avisa y se va; el medallón arriba con sus razones (5.20) | fase 12, interfaz 5 ("Village mood") |
-| 11 | **12 La fauna, la caza, las amenazas y la salud** (pedido del usuario el 4-dic a la noche), en partes (a, b y c ✔ 5-dic) | ver 5.21: (a) la fauna; (b) el cazador; (c) los lobos, el caído y el rescate; después la campana, el jabalí, la curandera y la curtiduría | fase 12, 1 a 5 |
+| 11 | **12 La fauna, la caza, las amenazas y la salud** (pedido del usuario el 4-dic a la noche), en partes (a, b, c y d ✔ 5-dic) | ver 5.21: (a) la fauna; (b) el cazador; (c) los lobos, el caído y el rescate; (d) la curandera, las hierbas y curar heridas; después la enfermedad, la campana, el jabalí y la curtiduría | fase 12, 1 a 5 |
 
 ## 5.16 La pieza 5, parejas y bebés: cómo se arma (4 de diciembre)
 
@@ -671,6 +671,7 @@ Pedido del usuario el 4 de diciembre a la noche: "las amenazas podemos comenzar 
 
 ### Cómo quedó (5 de diciembre, madrugada; el detalle en el devlog)
 
+- **12d, hecho:** la choza de la curandera con su huerta de hierbas (de primavera a otoño), la cura a su mesa (con una hierba, más rápido) y sus dos camas para los caídos (reservadas); la venda en el antebrazo; la carta dice la herida. Lo que cura es la rapidez con que se repone: con hambre, sed o frío no se cura nadie. La enfermedad va aparte (es una causa nueva de bajas en un invierno que ya mata).
 - **12a, 12b y 12c, hechos.** La fauna (cuatro manchones de ciervos, dos guaridas de lobos en claros del bosque), el cazador con su cabaña, su gesto de arquero y la carne y la piel, y los lobos: el acecho, la huida a una casa, la pelea con el hacha, el caído que se desangra y el rescate al hombro a la cama más cerca; el cazador sale a defender.
 - **Para decidir con el usuario:**
   1. **El lobo muerto:** hoy el cazador lo trae y le saca la piel y algo de carne (no va a la fosa común, que queda para los asaltantes).

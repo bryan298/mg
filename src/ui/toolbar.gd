@@ -10,7 +10,7 @@ const ICONS := "res://assets/ui/icons/resources/icon_%s_resource.png"
 const BUILDING_ICONS := "res://assets/ui/buildings/%s.png"
 const SIZE: float = 66.0
 ## Qué icono de recurso tiene cada cosa del juego (los íconos son del pipeline viejo)
-const ITEM_ICON := {"madera": "wood", "piedra": "stone", "bayas": "berries", "leña": "firewood", "pescado_fresco": "fish", "sal": "salt_sack", "carne": "raw_meat", "piel": "hide"}
+const ITEM_ICON := {"madera": "wood", "piedra": "stone", "bayas": "berries", "leña": "firewood", "pescado_fresco": "fish", "sal": "salt_sack", "carne": "raw_meat", "piel": "hide", "hierbas": "herbs"}
 
 var harvest_tool: HarvestTool = null
 var build_tool: BuildTool = null

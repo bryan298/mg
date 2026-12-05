@@ -274,7 +274,9 @@ func think(p: Person, dt: float) -> void:
 			hurt(p, harm[cause], cause)
 			if p.health <= 0.0: return
 		if p.health < PeopleBalance.HEALTH_MAX:
-			p.health = minf(p.health + Needs.heal_per_hour(p, sleeping) * hours, PeopleBalance.HEALTH_MAX)
+			var care := Healing.heal_factor(p.treated_until, p.treated_herbs, float(Clock.day) + Clock.hour / 24.0, String(p.current_step().get("k", "")) == "paciente")   # la curandera (12d)
+			p.health = minf(p.health + Needs.heal_per_hour(p, sleeping) * hours * care, PeopleBalance.HEALTH_MAX)
+		if p.wounded and p.health >= 95.0: p.wounded = false   # sanó
 		p.speed = _paced(p, p.walk_speed(Clock.day) * Needs.speed_factor(p))   # cansado, más lento
 		if _urgent(p):
 			stats.urgent += 1
@@ -623,6 +625,66 @@ func _run(p: Person, t: float) -> float:
 				return 0.0
 			_next(p)
 			return t - need
+		"curarse":   # sentado a la mesa de la curandera, espera que lo cure (12d)
+			if p.treated_until > float(Clock.day) + Clock.hour / 24.0 or Clock.hour >= Healing.CARE_UNTIL + 1.5:   # ya lo curó, o se hace de noche y ella no viene (el revisor: quedaba sentado hasta la madrugada)
+				_next(p)
+				return t
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			_next(p)   # no vino: se va (y volverá a decidir)
+			return t - need
+		"paciente":   # en una cama de la curandera (12d): se repone cuidado; adentro
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			_next(p)
+			return t - need
+		"curar":   # la curandera cura la herida (12d): con una hierba si tiene
+			var who := people.get_person(SaveGame.whole(st, "paciente", -1))
+			var hut_id := SaveGame.whole(st, "obra", -1)
+			var hut: Dictionary = sites.get_site(hut_id) if sites else {}
+			if who == null or hut.is_empty() or not String(who.current_step().get("k", "")) in ["curarse", "paciente"] or SaveGame.whole(who.current_step(), "obra", -2) != hut_id:
+				_fail(p)   # se fue o ya no está
+				return t
+			if p.step_t == 0.0 and Vector2(who.position.x - p.position.x, who.position.z - p.position.z).length() > 4.5:
+				_fail(p)   # su camino no llegó: desde lejos no se cura (el revisor)
+				return t
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var herbs := 0
+			if stocks:
+				var pile := stocks.drop_pile("hierbas", hut.pos)
+				if pile >= 0 and int(stocks.piles[pile].n) > 0:
+					herbs = stocks.take_n(pile, p.id, 1)
+					if herbs > 0: stocks.consumed("hierbas", herbs)
+			who.treated_until = float(Clock.day) + Clock.hour / 24.0 + Healing.TREATED_DAYS
+			who.treated_herbs = herbs > 0
+			stats["curados"] = int(stats.get("curados", 0)) + 1
+			_next(p)
+			return t - need
+		"huerta":   # junta un atado de hierbas de su huerta (12d)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				# Si alguien se sienta a su mesa, deja la huerta (mira cada segundo: no recorre la gente en cada cuadro)
+				if floorf(p.step_t + t) > floorf(p.step_t) and not _patients_of(SaveGame.whole(st, "obra", -1)).is_empty():
+					_next(p)
+					return t
+				p.step_t += t
+				return 0.0
+			var hut: Dictionary = sites.get_site(SaveGame.whole(st, "obra", -1)) if sites else {}
+			if not hut.is_empty() and stocks:
+				var pile := stocks.drop_pile("hierbas", hut.pos)
+				if pile >= 0:
+					stocks.deposit_at(pile, "hierbas", 1)
+					stocks.harvested("hierbas", 1)
+					stats["hierbas"] = int(stats.get("hierbas", 0)) + 1
+			_next(p)
+			return t - need
 		"rescatar":   # levanta al caído y se lo carga al hombro (12c)
 			var need: float = SaveGame.num(st, "s") - p.step_t
 			if t < need:
@@ -651,7 +713,12 @@ func _run(p: Person, t: float) -> float:
 			who.carried_by = -1
 			who.fallen = -1.0
 			who.position = p.position
-			_set_plan(who, [Plan.rest(REST_S, "repone sus heridas en " + bed_name(who))])
+			var hut_id := SaveGame.whole(st, "casa", -1)
+			var hut: Dictionary = sites.get_site(hut_id) if sites and hut_id >= 0 else {}
+			if not hut.is_empty() and bool(Sites.BUILDINGS[hut.tipo].get("cura", false)) and SaveGame.whole(st, "cama", -1) >= 0:   # en una cama de la curandera (12d)
+				_set_plan(who, [Plan.patient(hut_id, SaveGame.whole(st, "cama", 0), REST_S, "se repone en la choza de la curandera")])
+			else:
+				_set_plan(who, [Plan.rest(REST_S, "repone sus heridas en " + bed_name(who))])
 			p.carry = ""
 			p.carry_n = 0
 			p.speed = _paced(p, p.walk_speed(Clock.day) * Needs.speed_factor(p))
@@ -892,7 +959,8 @@ func _decide(p: Person) -> void:
 	var d := Decider.choose(p, {"hour": Clock.hour, "camp": camp, "from": p.position, "taken": _taken_near(p),
 		"stocks": stocks, "water": water + sites.water_points() if sites else water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites, "fields": fields, "oxen": oxen, "ox_hold": _ox_hold() if Decider.is_laborer(p, Clock.hour, Clock.day) else {},
 		"day": Clock.day, "now": now_hours(), "job": job_site(p), "home": _home_of(p), "air": air_c, "weather": _weather, "deaths": deaths, "burials": burials, "wildlife": wildlife, "hunts": hunts() if _is_hunter(p) else {}, "wild_state": _wild_state,
-		"danger": _danger, "fallen": fallen, "rescues": rescues() if not fallen.is_empty() else {}, "wolf_near": _wolf_near, "bed_of": _bed_of, "bed_near": _bed_near})
+		"danger": _danger, "fallen": fallen, "rescues": rescues() if not fallen.is_empty() else {}, "wolf_near": _wolf_near, "bed_of": _bed_of, "bed_near": _bed_near,
+		"care_hut": _care_hut, "care_bed": func(pos: Vector3) -> Array: return _care_bed(pos, p), "patients_of": _patients_of})
 	_serial[p.id] = _serial.get(p.id, 0) + 1
 	p.plan = d.plan
 	p.why = d.why
@@ -1041,6 +1109,75 @@ func _bed_near(pos: Vector3) -> Array:
 			best_d = d
 			best = [door, -1]
 	return best
+
+# ── La curandera (12d) ──────────────────────────────────────────────────────
+
+## Las chozas de la curandera terminadas y con una curandera que pueda atender: adulta, de pie, sin estar
+## ella misma en cama (el revisor: contaba la que estaba tendida o reponiéndose en su propia choza).
+func _healer_huts() -> Array:
+	if sites == null: return []
+	var ok := {}
+	for q in people.all():
+		if q.job < 0 or q.fallen >= 0.0 or q.health < Decider.REST_BELOW or q.age(float(Clock.day)) < PeopleBalance.ADULT_AGE: continue
+		if String(q.current_step().get("k", "")) in ["paciente", "reposar", "curarse"]: continue
+		ok[q.job] = true
+	return sites.sites.filter(func(s): return bool(Sites.BUILDINGS[s.tipo].get("cura", false)) and String(s.estado) == "lista" and ok.has(int(s.id)))
+
+## Las camas ocupadas o reservadas de la choza `hut`: las de los pacientes y las de los que traen a alguien.
+func _care_taken(hut: int) -> Array:
+	var out: Array = []
+	for q in people.all():
+		for i in range(q.step, q.plan.size()):
+			var st: Dictionary = q.plan[i]
+			if (String(st.get("k", "")) == "paciente" and SaveGame.whole(st, "obra", -1) == hut) or (String(st.get("k", "")) == "acostar" and SaveGame.whole(st, "casa", -1) == hut and st.has("cama")):
+				out.append(SaveGame.whole(st, "cama", -1))
+	return out
+
+## La choza de la curandera para el herido que camina (la más cerca, a menos de Healing.REACH_M), o {}.
+## No la suya, si es la curandera.
+func _care_hut(q: Person) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := Healing.REACH_M
+	for s in _healer_huts():
+		if int(s.id) == q.job: continue
+		var d := Vector2(s.pos.x - q.position.x, s.pos.z - q.position.z).length()
+		if d < best_d:
+			best_d = d
+			best = s
+	return best
+
+## Una cama libre de la curandera para el caído en `pos`, si no queda mucho más lejos que la cama más cerca:
+## [la puerta, la choza, la cama], o [].
+func _care_bed(pos: Vector3, who: Person = null) -> Array:
+	var near: Array = _bed_near(pos)
+	var near_d := Vector2(near[0].x - pos.x, near[0].z - pos.z).length()
+	var best: Array = []
+	var best_d := INF
+	for s in _healer_huts():
+		if who != null and int(s.id) == who.job: continue   # la curandera no se acuesta en su propia choza
+		var door := Sites.door_of(s)
+		var d := Vector2(door.x - pos.x, door.z - pos.z).length()
+		if d > near_d + Healing.BED_DETOUR_M or d >= best_d: continue
+		var bed := Healing.free_bed(s, _care_taken(int(s.id)))
+		if bed >= 0:
+			best = [door, int(s.id), bed]
+			best_d = d
+	return best
+
+## A quién tiene que curar la curandera de la choza `hut` (12d): los que esperan sentados a su mesa y los
+## de sus camas que no tienen una cura que les dure, el que espera hace más primero.
+func _patients_of(hut: int) -> Array:
+	var now := float(Clock.day) + Clock.hour / 24.0
+	var out: Array = []
+	for q in people.all():
+		var st: Dictionary = q.current_step()
+		if not String(st.get("k", "")) in ["curarse", "paciente"] or SaveGame.whole(st, "obra", -1) != hut: continue
+		if q.job == hut: continue   # la curandera no se cura a sí misma
+		if String(st.k) == "curarse" and (q.walking or Vector2(q.position.x - SaveGame.num(st, "mx"), q.position.z - SaveGame.num(st, "mz")).length() > 4.5): continue   # todavía llegando (el asiento está a 1,4 m de la mesa)
+		if q.treated_until > now: continue
+		out.append(q)
+	out.sort_custom(func(a, b): return a.step_t > b.step_t)
+	return out
 
 ## Dónde se acuesta `q` (12c): [la puerta, la casa (-1: su carpa)].
 func _bed_of(q: Person) -> Array:
@@ -1296,7 +1433,7 @@ func _send_rescuer(p: Person) -> void:
 		if q.id == p.id or q.fallen >= 0.0 or q.in_cradle or q.age(float(Clock.day)) < PeopleBalance.ADULT_AGE: continue
 		if q.health < Decider.REST_BELOW: continue   # herido él también
 		var st: Dictionary = q.current_step()
-		if String(st.get("k", "")) in ["pelear", "refugiarse", "rescatar", "acostar", "reposar"] or st.get("huye", false) == true or q.carry == "herido": continue
+		if String(st.get("k", "")) in ["pelear", "refugiarse", "rescatar", "acostar", "reposar", "paciente"] or st.get("huye", false) == true or q.carry == "herido": continue
 		if now - float(_rescue_sent.get(q.id, -100.0)) < 0.5: continue   # ya se lo mandó hace poco y eligió otra cosa (el revisor: lo despertaba toda la noche)
 		var d := Vector2(q.position.x - p.position.x, q.position.z - p.position.z).length()
 		if d < best_d and d < RESCUE_SEND_M:
@@ -1466,6 +1603,7 @@ func felt_of(p: Person) -> float:
 		shelter = "carpa" if home.is_empty() else ("casa" if Sites.firewood_of(home) > 0.0 else "casa_fria")
 	var st := p.current_step()
 	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal", "campo", "trillar"]
+	if String(st.get("k", "")) == "paciente": shelter = "casa"   # en la choza de la curandera: ella tiene el fuego prendido (el revisor: se helaba en la cama)
 	var t := Climate.felt(air_c, shelter, _weather, p.traits, active)
 	if st.get("k") == "dormir": t += Climate.BLANKETS_C
 	return t
@@ -1540,6 +1678,7 @@ func hurt(p: Person, amount: float, cause: String, by_enemy: bool = false) -> vo
 	if amount <= 0.0 or people.get_person(p.id) == null: return
 	p.health = maxf(p.health - amount, 0.0)
 	if by_enemy: p.combat_left = PeopleBalance.COMBAT_SHOW
+	if by_enemy or cause == "una herida": p.wounded = true   # una herida que se cura (12d): no el hambre ni el frío
 	stats.hurt += 1
 	if p.health <= 0.0: die(p, cause)
 

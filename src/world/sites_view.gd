@@ -20,7 +20,7 @@ var cold_shown: Array = []          ## los ids que lo tienen (para las sondas)
 const COLD_BELOW: float = PeopleBalance.HOME_COLD_C   ## con el aire bajo esto, la casa sin leña lo muestra (el mismo umbral que el aviso y el panel)
 const COLD_AT: float = 5.3          ## la altura del medallón: apenas arriba de la cumbrera (la línea de puntos baja al techo)
 var night_now: Callable = Callable()   ## cuánto es de noche (0 … 1: Atmosphere.night_amount), para la ventana y su luz
-var meat_of: Callable = Callable()  ## la carne en la pila de una cabaña del cazador (12b): el secadero se llena con ella
+var pile_of: Callable = Callable()  ## (obra, tipo) → cuánto hay en su pila: el secadero del cazador (12b) se llena con la carne, la huerta de la curandera (12d) con las hierbas
 var harvest: Harvest = null         ## los lugares de pesca (para el muelle de la choza del pescador, 11b)
 var terrain: TerrainData = null
 var _piers := {}                    ## choza del pescador → {node, spot}: su muelle (place_piers)
@@ -80,10 +80,14 @@ func _process(delta: float) -> void:
 		var e: Dictionary = _nodes[id]
 		var s := sites.get_site(id)
 		if e.has("ponds"): _show_ponds(e.ponds, s)   # las salinas (11d): cada estanque según la sal
-		if bool(Sites.BUILDINGS[s.tipo].get("caza", false)) and e.get("building") != null:   # el secadero del cazador (12b): las tiras según la carne de su pila
+		var info_s: Dictionary = Sites.BUILDINGS[s.tipo]
+		var shown_kind := "carne" if bool(info_s.get("caza", false)) else ("hierbas" if bool(info_s.get("cura", false)) else "")
+		if shown_kind != "" and e.get("building") != null:   # el secadero del cazador (12b) y la huerta de la curandera (12d), según su pila
 			if not e.has("niveles"): e["niveles"] = stall_levels(e.building)
-			var meat: int = int(meat_of.call(s)) if meat_of.is_valid() and String(s.estado) == "lista" else 0
-			show_levels(e.niveles, {"carne": meat}, {"carne": int(PeopleBalance.FOODS.carne.lleno)})
+			var have: int = int(pile_of.call(s, shown_kind)) if pile_of.is_valid() and String(s.estado) == "lista" else 0
+			var full: int = int(Stocks.catalog(shown_kind).get("lleno", 12))
+			if shown_kind == "hierbas" and String(s.estado) == "lista": have = maxi(have, 1) if Healing.herbs_grow(GameClock.season_of(Clock.day)) else 0   # la huerta crece aunque la pila esté vacía; en invierno, pelada (aunque haya hierbas guardadas: el revisor)
+			show_levels(e.niveles, {shown_kind: have}, {shown_kind: full})
 		if not Sites.is_home(s): continue
 		var lived := sites.lived(int(id))
 		var lit := Sites.firewood_of(s) > 0.0 and lived   # una casa vacía no prende el fuego (tampoco quema)

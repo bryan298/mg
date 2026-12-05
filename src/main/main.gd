@@ -323,7 +323,9 @@ func _ready() -> void:
 	add_child(oxen_view)
 	oxen_view.setup(oxen, oxen_run)
 	var trees := WildlifePlanner.point_grid(harvest.nodes.filter(func(n): return n.tipo == "arbol").map(func(n): return n.pos))   # la guarida, en un hueco del bosque (no se tala nada)
-	wildlife.setup(WildlifePlanner.places(t, Game.seed, t.spawn, func(q: Vector3) -> bool: return WildlifePlanner.near_point(trees, q, WildlifePlanner.DEN_CLEAR)), Game.seed, Clock.day)   # partida nueva o vieja sin fauna: la población inicial
+	var wild_places := WildlifePlanner.places(t, Game.seed, t.spawn, func(q: Vector3) -> bool: return WildlifePlanner.near_point(trees, q, WildlifePlanner.DEN_CLEAR))
+	if OS.get_environment("SALMAR_SIN_FAUNA") != "": wild_places = []   # para medir el año sin la fauna (la comparación A/B del 12)
+	wildlife.setup(wild_places, Game.seed, Clock.day)   # partida nueva o vieja sin fauna: la población inicial
 	wildlife_run = WildlifeRun.new()   # cómo anda la fauna: pastan, se alertan y huyen (12a)
 	wildlife_run.name = "Fauna"
 	add_child(wildlife_run)
@@ -339,8 +341,8 @@ func _ready() -> void:
 	people_sim.wildlife = wildlife   # la caza (12b): las presas y sus cuerpos
 	people_sim.wildlife_run = wildlife_run
 	people_sim.restore_hunts()   # una partida cargada con un ciervo "al hombro" de alguien que ya no lo lleva
-	sites_view.meat_of = func(s: Dictionary) -> int:   # el secadero de la cabaña del cazador se llena con su carne (12b)
-		var i := stocks.drop_pile("carne", s.pos)
+	sites_view.pile_of = func(s: Dictionary, kind: String) -> int:   # el secadero del cazador (12b) y la huerta de la curandera (12d), según su pila
+		var i := stocks.drop_pile(kind, s.pos)
 		return int(stocks.piles[i].n) if i >= 0 else 0
 	var arrows := ArrowsView.new()   # las flechas del cazador (12b)
 	arrows.name = "Flechas"

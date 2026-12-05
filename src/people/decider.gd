@@ -114,6 +114,8 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var stall_fill := {}   # el mercader (10·4a): {que, tipo, pila | agua, n}, lo que lleva al puesto
 	var hunt_prey := -1      # el cazador (12b): el animal que va a cazar
 	var hunt_carcass := -1   # o el cazado que tiene que traer y carnear
+	var care_patient: Person = null   # la curandera (12d): a quién cura
+	var care_garden := false          # o junta hierbas de su huerta
 	var stall_deliver := {}   # el mercader (10·4b): {casa, que, tipo, n}, lo que lleva del puesto a una casa
 	var ctx_sites: Sites = ctx.get("sites")
 	if laborer and not job_site.is_empty() and stocks:
@@ -180,6 +182,18 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 						if too_late(hour, far + (far + 20.0) / Hunting.CARRY_SLOW, p.speed, 30.0 + Hunting.BUTCHER_S): hunt_prey = -1
 			var busy := hunt_carcass >= 0 or hunt_prey >= 0
 			idle_why = "no llegan a la cabaña" if cut_off else ("" if busy else ("es de noche" if night else (Hunting.wait_why(zc, zr, wild) if wild else "no hay presas")))
+			scores["oficio" if busy else "puesto"] = JOB_SCORE if busy else JOB_IDLE_SCORE
+		elif info.get("cura", false):   # la curandera (12d): primero el que espera que lo cure; si no, su huerta
+			var patients: Array = ctx.get("patients_of", func(_h): return []).call(int(job_site.id))
+			if not patients.is_empty(): care_patient = patients[0]
+			var herbs := 0
+			if stocks:
+				var hp := stocks.drop_pile("hierbas", job_site.pos)
+				if hp >= 0: herbs = int(stocks.piles[hp].n)
+			var grows := Healing.herbs_grow(GameClock.season_of(day))
+			if care_patient == null and grows and herbs < Healing.HERBS_CAP and not night: care_garden = true
+			var busy := care_patient != null or care_garden
+			idle_why = "" if busy else ("es de noche" if night else ("la huerta descansa en invierno" if not grows else "tiene todas las hierbas que entran (%d)" % Healing.HERBS_CAP))
 			scores["oficio" if busy else "puesto"] = JOB_SCORE if busy else JOB_IDLE_SCORE
 		elif info.get("corral", false):   # el boyero (10·3b): con algo pesado que arrastrar, va a buscar al buey
 			var ctx_oxen: Oxen = ctx.get("oxen")
@@ -306,6 +320,15 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	# A la cama solo si ahí se cura: con hambre, sed o frío la vida no vuelve (Needs.heal_per_hour) y la cama
 	# le ganaba a ir a comer (el año emulado del 5-dic: Leonor "reponía sus heridas" muriéndose de hambre)
 	if p.health < REST_BELOW and not p.in_cradle and Needs.heal_per_hour(p, true) > 0.0: scores["reposar"] = REST_SCORE
+	# La curandera (12d): el herido que camina va a su mesa a que le cure la herida (de día)
+	var care_site: Dictionary = {}
+	var now_days := float(day) + hour / 24.0
+	if not night and hour < Healing.CARE_UNTIL and not p.in_cradle and Healing.needs_care(p.wounded, p.health, p.treated_until, now_days) and p.carry == "":
+		care_site = ctx.get("care_hut", func(_x): return {}).call(p)
+		if not care_site.is_empty():
+			scores["curarse"] = Healing.SCORE
+			# Grave y sin cama libre de ella: a la mesa igual, antes que a su casa (el revisor: no se curaba nunca)
+			if scores.has("reposar") and (ctx.get("care_bed", func(_x): return []).call(from) as Array).is_empty(): scores["curarse"] = REST_SCORE + 0.01
 	# El luto (11.5·4d): a veces, de día, el que está de luto va a arrodillarse un rato a la tumba. Se
 	# tira una vez por día (el día que no le toca, no va); la referencia, panel 5
 	var visit := {}
@@ -482,15 +505,32 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				Plan.store_home(int(home.id), home.pos, "guarda leña en " + bed)]
 		"rescatar":   # al caído (12c): lo levanta, se lo carga al hombro y lo lleva a su cama
 			var q := rescue_of
-			var bed: Array = ctx.get("bed_near", func(_x): return [camp, -1]).call(q.position)   # la cama más cerca: cargado se camina despacio
+			var bed: Array = ctx.get("care_bed", func(_x): return []).call(q.position)   # una cama de la curandera si hay y no queda mucho más lejos (12d)
+			if bed.is_empty(): bed = ctx.get("bed_near", func(_x): return [camp, -1]).call(q.position)   # si no, la cama más cerca: cargado se camina despacio
 			var who := q.name.get_slice(" ", 0)
 			plan = [Plan.go_to(Hunting.stalk_point(q.position, from, 0.9), "corre a levantar a " + who),
 				Plan.rescue(q.id, q.position, "levanta a " + who),
-				Plan.go_to(bed[0], "lleva a %s a la cama más cerca" % who),
-				Plan.lay_down(q.id, int(bed[1]), "acuesta a " + who)]
-		"reposar":   # herido (12c): a su cama a reponerse
-			var bed: Array = ctx.get("bed_of", func(_x): return [camp, -1]).call(p)
-			plan = [Plan.go_to(bed[0], "va a acostarse: está herido"), Plan.rest(PeopleSim.REST_S, "repone sus heridas en " + String(ctx.get("bed", "su cama")))]
+				Plan.go_to(bed[0], ("lleva a %s a la choza de la curandera" if bed.size() > 2 else "lleva a %s a la cama más cerca") % who),
+				Plan.lay_down(q.id, int(bed[1]), "acuesta a " + who, int(bed[2]) if bed.size() > 2 else -1)]
+		"reposar":   # herido (12c): a una cama de la curandera si hay libre (12d); si no, a la suya
+			var care: Array = ctx.get("care_bed", func(_x): return []).call(from) if p.wounded else []
+			if not care.is_empty():
+				plan = [Plan.go_to(care[0], "va a la choza de la curandera: está %s" % ("herida" if p.sex == "f" else "herido")), Plan.patient(int(care[1]), int(care[2]), PeopleSim.REST_S, "se repone en la choza de la curandera")]
+			else:
+				var bed: Array = ctx.get("bed_of", func(_x): return [camp, -1]).call(p)
+				plan = [Plan.go_to(bed[0], "va a acostarse: está %s" % ("herida" if p.sex == "f" else "herido")), Plan.rest(PeopleSim.REST_S, "repone sus heridas en " + String(ctx.get("bed", "su cama")))]
+		"curarse":   # a la mesa de la curandera, a que le cure la herida (12d)
+			var seat := Healing.patient_spot(care_site)
+			plan = [Plan.go_to(free_spot([seat, seat + Vector3(0.9, 0, 0.3), seat + Vector3(-0.9, 0, 0.3)], taken), "va a que le curen la herida"),
+				Plan.await_care(int(care_site.id), care_site.pos + Basis(Vector3.UP, float(care_site.yaw)) * Vector3(Sites.BUILDINGS[care_site.tipo].get("mesa", Vector3.ZERO)), Healing.WAIT_S, "espera sentada que le curen la herida" if p.sex == "f" else "espera sentado que le curen la herida")]
+		"oficio" when care_patient != null:   # la curandera (12d): le cura la herida, a su mesa o en la cama
+			var in_bed := String(care_patient.current_step().get("k", "")) == "paciente"
+			var who := care_patient.name.get_slice(" ", 0)
+			plan = [Plan.go_to(Sites.door_of(job_site) if in_bed else Healing.healer_spot(job_site), "va a curar a " + who),
+				Plan.treat(care_patient.id, int(job_site.id), job_site.pos if in_bed else care_patient.position, "le cura la herida a " + who)]   # al de la cama, mirando a la choza
+		"oficio" when care_garden:   # la curandera (12d): un atado de hierbas de su huerta
+			var g := Healing.garden_spot(job_site)
+			plan = [Plan.go_to(g, "va a su huerta"), Plan.garden(int(job_site.id), g + Vector3(0.0, 0.0, 0.01), "junta hierbas en su huerta")]
 		"oficio" when hunt_carcass >= 0:   # el cazador (12b): trae lo cazado y lo carnea en su mesa
 			var wild: Wildlife = ctx.get("wildlife")
 			var c: Dictionary = wild.carcasses[hunt_carcass]

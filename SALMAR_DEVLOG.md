@@ -3679,6 +3679,56 @@ Lo pidió el usuario el 4 de diciembre a la noche. Diseño en `docs/ALDEANOS.md`
   - las cabañas y obras no miran los árboles al ponerse (la sonda de la caza tuvo que buscar un lugar sin árboles);
   - del revisor: si el nodo más cerca de una zona está en peligro, toda la zona dice "hay lobos cerca" aunque haya nodos seguros (habría que buscar el siguiente); el estado de cada animal (qué hace, su azar) no se guarda: al cargar, un lobo que atacaba vuelve a estar echado;
   - el año emulado todavía no pone la cabaña del cazador ni se acerca a las guaridas: "sin muertes por lobos" no prueba nada hasta medirlo con `caza=1`.
+- **¿La fauna empeoró el año?** Una corrida de 5222869 perdió a los 8 en la semilla 1234. Para saberlo, el mismo año con fauna y sin fauna (`SALMAR_SIN_FAUNA=1` vacía los lugares), dos veces cada uno, sobre una copia quieta del árbol:
+
+  | | corrida 1 | corrida 2 |
+  |---|---|---|
+  | con fauna | 1 muerte, todo bien | 2 muertes, 1 falla |
+  | sin fauna | 6 muertes, 5 fallas | 4 muertes, 2 fallas |
+
+  Todas las muertes de las cuatro corridas son de hambre en los últimos cuatro días del invierno (días 24 a 28), con las raciones en cero; ningún lobo atacó. La fauna no es la causa: el año es caótico (el presupuesto de caminos va por tiempo de reloj) y lo que mata es la comida que se acaba antes de la primavera (decisión pendiente del usuario, "El primer invierno, la comida").
+
+## La curandera (paso 12d) (5 de diciembre, de madrugada)
+
+Lo que el usuario preguntó: "si recibe daño o se enferma, ¿quién lo cura?". Diseño en `docs/ALDEANOS.md` 5.21; referencia `salud_4_curandero.jpg`. Primero solo las heridas; la enfermedad va aparte, porque es una causa nueva de bajas en un invierno que ya mata.
+- **`Healing`** (puro):
+  - la herida es de verdad (una mordida, un golpe; `Person.wounded`), no la vida que baja por hambre o frío;
+  - lo que cura es la rapidez con que se repone: curado con hierbas, 2,5 veces; sin hierbas, 1,6; en una cama de ella, 1,3 más. La cura dura un día;
+  - con hambre, sed o frío no se repone nadie, curado o no.
+- **La choza de la curandera** (`Sites` "curandera", tecla 8, modelo de `salmar_curandera.py`):
+  - tiene una curandera, dos camas para pacientes (`camas_cura`: "camas" a secas la hacía una casa) y su huerta;
+  - la huerta se ve más llena según las hierbas que tiene y queda pelada en invierno.
+- **Ella:**
+  - primero cura a quien espera sentado a su mesa o está en una de sus camas sin una cura que le dure, con una hierba si tiene;
+  - si no, junta hierbas de su huerta (con el cuchillo) de primavera a otoño, hasta 12.
+- **El herido que camina** (con menos de 70 de vida) va a su mesa, se sienta y espera. Curado, sale con la venda en el antebrazo, que se ve mientras le dura la cura (en la canilla la tapaba la falda de las mujeres).
+- **El caído:**
+  - lo llevan a una cama de la curandera si hay libre y no queda más de 60 m más lejos que la cama más cerca;
+  - las camas se reservan sin tocar el guardado de las obras: quién ocupa cada una sale de los planes (como la caza), así dos rescatadores no van a la misma;
+  - el paciente está adentro, igual que el que repone en su casa. Cada estadía dura 160 s de juego y después vuelve a decidir: si tiene hambre o sed sale a comer o a tomar, y si sigue grave vuelve a una cama;
+  - grave y sin cama libre de ella, va igual a su mesa antes que a su casa.
+- **La carta** dice "herida: la curaron con hierbas", "herido: tiene que curarse", "tendida: le quedan unas 5 horas si no la levantan" o "débil", cuando la vida baja sin herida.
+- Pruebas en `test_curandera` (11):
+  - las reglas y el guardado;
+  - la cura a la mesa con hierba; la huerta y el invierno;
+  - dos caídos a las dos camas y el tercero a la cama más cerca;
+  - la herida se marca con una mordida o un golpe y no con el hambre, y se cierra a los 95 de vida;
+  - curado se repone 2,5 veces más rápido;
+  - grave, a una cama de ella, y ella lo cura ahí; sin cama libre, a la mesa;
+  - a la tarde ya no va a la mesa, y ella no se atiende a sí misma;
+  - la carta.
+- Sondas `sonda_curandera` (la huerta, la espera sentada, la cura, la venda, el caído a su cama y la cura ahí; fotos) y `sonda_venda` (que la venda se ve, va en el antebrazo y se saca al sanar; fotos de cerca).
+
+### Lo que arregló el revisor
+- **La espera a la mesa no se cortaba**: a la tarde ella deja de atender y el herido quedaba sentado hasta la madrugada. Ahora a la mesa se va hasta las 17 h y la espera se corta a las 18:30.
+- **Una choza contaba como disponible con la curandera tendida o en cama** (en su propia choza). Ahora cuenta solo con una curandera adulta, de pie y con vida para trabajar.
+- **El grave sin cama libre no se curaba nunca**: la cama de su casa le ganaba a la mesa. Ahora va a la mesa.
+- **Desde lejos**: ella curaba aunque su camino no hubiera llegado a la mesa. Ahora, a más de 4,5 m, no cura; y el que todavía llega no cuenta como esperando (el asiento está a 1,4 m de la mesa).
+- **Se helaba en la cama**: el paciente contaba como a la intemperie. La choza de ella tiene fuego: cuenta como una casa.
+- **El rescate despertaba a los pacientes** para mandarlos a levantar a otro. Ya no.
+- **La huerta en invierno** se veía con hojas si había hierbas guardadas. Ahora queda pelada.
+- **La choza para el caído** era la primera de la lista, no la más cerca, y la curandera podía acostarse en la suya. Ahora es la más cerca y nunca la propia.
+- Textos: "va a que le curen la herida", "espera sentada" o "sentado", "herida" o "herido" según quién.
 
 ## Lo que sigue
 

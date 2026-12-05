@@ -36,16 +36,17 @@ const RAKE_LEN: float = 1.55       ## el rastrillo: del puño a la cabeza (baja 
 const REEL_S: float = 0.6          ## al final de pescar, el tirón
 const ROD_LEN: float = 2.1         ## la caña, desde el puño
 const ROD_TILT: float = 0.62       ## cuánto sube la caña hacia adelante (rad)
+const ANIM_SIT := "sentado"         ## el herido sentado a la mesa de la curandera (12d)
 const ANIM_GRIEF := "duelo"         ## arrodillado junto a la tumba (11.5·4d; si el modelo no la trae, quieto)
-const ANIMS := [ANIM_WALK, ANIM_IDLE, ANIM_TAKE, ANIM_EAT, ANIM_CHOP, ANIM_FISH, ANIM_REEL, ANIM_RAKE, ANIM_DIG, ANIM_SOW, ANIM_REAP, ANIM_PULL, ANIM_GRIEF]
-const LOOPED := [ANIM_WALK, ANIM_IDLE, ANIM_EAT, ANIM_CHOP, ANIM_GRIEF]   ## agarrar se hace una vez
+const ANIMS := [ANIM_WALK, ANIM_IDLE, ANIM_TAKE, ANIM_EAT, ANIM_CHOP, ANIM_FISH, ANIM_REEL, ANIM_RAKE, ANIM_DIG, ANIM_SOW, ANIM_REAP, ANIM_PULL, ANIM_GRIEF, ANIM_SIT]
+const LOOPED := [ANIM_WALK, ANIM_IDLE, ANIM_EAT, ANIM_CHOP, ANIM_GRIEF, ANIM_SIT]   ## agarrar se hace una vez
 const NEAR_MAX: int = 24           ## cuántos con esqueleto, como mucho
 ## Lo que llevan (9.1), de cerca: el tronco o la piedra al hombro, la canasta o la ración en la
 ## mano. Colgado del hueso, así sigue al cuerpo; el ajuste se calcula sobre la pose de caminar.
 const SHOULDER_BONE := "mixamorigRightShoulder"
 const HAND_BONE := "mixamorigRightHand"
 const CARRY_COLORS := {"madera": Color("6b4a2e"), "leña": Color("c9a46b"), "piedra": Color("c7bda9"), "bayas": Color("94603a"),
-	"galleta": Color("dcb878"), "pescado": Color("a9aeab"), "queso": Color("eec35c"), "manzanas": Color("b8312a"), "carne": Color("a33b32"), "piel": Color("8a6440")}
+	"galleta": Color("dcb878"), "pescado": Color("a9aeab"), "queso": Color("eec35c"), "manzanas": Color("b8312a"), "carne": Color("a33b32"), "piel": Color("8a6440"), "hierbas": Color("6f8a3a")}
 const NEAR_IN: float = 38.0        ## a menos de esto de la cámara, pasa a la capa de cerca
 const NEAR_OUT: float = 46.0       ## y vuelve a la de lejos recién pasado esto (que no parpadee)
 const TURN_RATE: float = 8.0       ## qué tan rápido gira hacia donde camina (por segundo)
@@ -138,6 +139,8 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 		"cazar": return ANIM_IDLE   # la caza (12b): agachado y con el arco, lo pone Archer sobre el quieto
 		"pelear": return ANIM_CHOP   # se defiende del lobo a golpes (12c)
 		"rescatar", "acostar": return ANIM_TAKE   # levanta al caído, lo acuesta
+		"curarse": return ANIM_SIT   # sentado a la mesa de la curandera (12d)
+		"curar", "huerta": return ANIM_REAP   # agachada: le venda la herida; junta hierbas
 		"cargar_presa": return ANIM_TAKE   # se carga el ciervo al hombro
 		"carnear": return ANIM_CHOP   # el cuchillo sobre la mesa
 		"enterrar": return ANIM_DIG if int(st.get("lugar", -1)) >= 0 else ANIM_TAKE   # cava con la pala; en la fosa común, lo echa
@@ -372,7 +375,49 @@ func _add_carry_slots(body: Dictionary) -> void:
 		mi.visible = false
 		body[slot[0]] = mi
 	_add_hunter_gear(body, sk)
+	_add_bandage(body, sk)
 	_add_apron(body, sk)
+
+## La venda (12d; panel WOUNDED de docs/referencias/fase12/salud_4_curandero.jpg): blanca, en el antebrazo
+## izquierdo (en la canilla la tapaba la falda de las mujeres), mientras le dure la cura y no haya sanado.
+const BANDAGE_BONE := "mixamorigLeftForeArm"
+func _add_bandage(body: Dictionary, sk: Skeleton3D) -> void:
+	var bi := sk.find_bone(BANDAGE_BONE)
+	if bi < 0: return
+	var att := BoneAttachment3D.new()
+	att.bone_name = BANDAGE_BONE
+	sk.add_child(att)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _bandage_mesh()
+	mi.visible = false
+	att.add_child(mi)
+	# A medio antebrazo: el largo del hueso es el origen de la mano (Mixamo: va a lo largo de su +Y), en las unidades del esqueleto
+	var fore := sk.get_bone_rest(sk.find_bone("mixamorigLeftHand")).origin.length() if sk.find_bone("mixamorigLeftHand") >= 0 else 0.28
+	mi.position = Vector3(0.0, fore * 0.5, 0.0)   # a media muñeca y codo (el hueso va a lo largo de su +Y)
+	mi.scale = Vector3.ONE * (fore / 0.28) * 0.72
+	body["venda"] = mi
+
+func _show_bandage(body: Dictionary, p: Person) -> void:
+	var mi: MeshInstance3D = body.get("venda")
+	if mi == null: return
+	mi.visible = p.wounded and p.treated_until > float(Clock.day) + Clock.hour / 24.0 and p.health < 95.0
+
+func _bandage_mesh() -> Mesh:
+	if _carry_meshes.has("venda"): return _carry_meshes.venda
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var white := Color("efeae0").srgb_to_linear()
+	var fold := Color("d9d2c3").srgb_to_linear()
+	_box_along(st, Vector3(0.0, -0.09, 0.0), Vector3(0.0, 0.09, 0.0), 0.235, white)   # la venda, alrededor del antebrazo (más ancha que el brazo de bloques)
+	_box_along(st, Vector3(0.0, -0.025, 0.0), Vector3(0.0, 0.025, 0.0), 0.245, fold)   # una vuelta marcada
+	st.generate_normals()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.95
+	st.set_material(mat)
+	var m := st.commit()
+	_carry_meshes["venda"] = m
+	return m
 
 ## Dónde va lo que `id` lleva sobre los hombros (12b: el ciervo cargado lo dibuja WildlifeView ahí): en el
 ## medio de los dos hombros, apenas detrás de la nuca (salmar_fauna.py lo probó a 1,42 m y 0,16 m atrás),
@@ -1286,6 +1331,8 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 		tool = "pala"
 	elif cur.get("k") == "carnear":   # carnea en la mesa (12b)
 		tool = "cuchillo"
+	elif cur.get("k") == "huerta":   # corta las hierbas con el cuchillo (12d, panel THE HEALER)
+		tool = "cuchillo"
 	elif cur.get("k") == "pelear":   # se defiende del lobo con lo que tenía en la mano (12c)
 		tool = String(cur.get("herramienta", "hacha"))
 	var merchant := _is_merchant(p)
@@ -1299,6 +1346,7 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 	_show_rake(body, cur if tool == "rastrillo" else {})
 	_show_barrow(body, p, xf)   # la carretilla (10·2)
 	_show_hunter(body, p, _game_delta)   # el arco, el carcaj y el gesto del cazador (12b)
+	_show_bandage(body, p)   # la venda del curado (12d)
 	var ap: AnimationPlayer = body.anim
 	if ap.current_animation != st.anim:
 		ap.play(st.anim, 0.2)

@@ -154,6 +154,7 @@ const ITEMS := {
 	"sal": {"nombre": "sal", "uno": "un saco de sal", "varios": "sacos de sal", "lleno": 16, "campamento": false},
 	"agua": {"nombre": "agua", "uno": "un balde de agua", "varios": "tragos de agua", "campamento": false, "sin_pila": true},
 	"gavilla": {"nombre": "gavillas de trigo", "uno": "una gavilla", "varios": "gavillas de trigo", "lleno": 16, "campamento": false, "vida": 10.0},   ## la siembra: el trigo cosechado, sin trillar; al aire se pudre (la lluvia, el doble): trillarlo lo conserva
+	"hierbas": {"nombre": "hierbas", "uno": "un atado de hierbas", "varios": "atados de hierbas", "lleno": 12, "campamento": false},   ## 12d: de la huerta de la curandera (su pila es la de la choza), secas: no se pudren
 	"piel": {"nombre": "pieles", "uno": "una piel", "varios": "pieles", "lleno": 8, "campamento": false},   ## 12b: del cazador (su pila es la de la cabaña); la curtiduría la hace abrigo (12e)
 	"lino": {"nombre": "lino", "uno": "un atado de lino", "varios": "atados de lino", "lleno": 16, "campamento": false},   ## la siembra: no es comida (cuerda y redes, más adelante)   ## paso 10b: en el balde, del pozo a la casa (no tiene pila: interrumpido, se tira)   ## paso 11d: de las salinas (su pila es la de ellas); conserva la comida (11e)
 }

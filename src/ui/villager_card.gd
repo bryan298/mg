@@ -139,7 +139,7 @@ func _refresh() -> void:
 	for k in Needs.KEYS:
 		var v := Needs.value(p, k)
 		_set_bar(k, v, Needs.describe(k, v))
-	_set_bar("vida", p.health, "herido" if p.health < 60.0 else ("golpeado" if p.health < 95.0 else "sano"))
+	_set_bar("vida", p.health, health_words(p, float(Clock.day) + Clock.hour / 24.0))
 	var mood := Needs.mood(p)
 	_set_bar("animo", mood, mood_words(p, mood, day + Clock.hour / 24.0))
 	_doing.text = "Ahora: " + Plan.describe(p.current_step())
@@ -161,6 +161,18 @@ static func mood_words(p: Person, mood: float, now: float) -> String:
 	var base := Mood.band(p.mood_avg if p.mood_avg >= 0.0 else mood)   # la banda del ánimo de días (11.5·6)
 	if p.leave_warned: base += ": piensa en irse de la isla"
 	return base + (", con muertos sin enterrar" if p.gloom else "")
+
+## La vida en palabras (puro; 12c-d): caído con lo que le queda, herido y si lo curó la curandera, golpeado,
+## enfermo de hambre o frío (la vida baja sin herida) o sano.
+static func health_words(p: Person, now: float) -> String:
+	var f := p.sex == "f"
+	if p.fallen >= 0.0: return "%s: le quedan unas %d horas si no %s levantan" % ["tendida" if f else "tendido", int(ceil(p.health / PeopleSim.BLEED_PER_HOUR)), "la" if f else "lo"]
+	if p.wounded and p.health < 95.0:
+		var w := "herida" if f else "herido"
+		if p.treated_until > now: return "%s: %s curaron%s" % [w, "la" if f else "lo", " con hierbas" if p.treated_herbs else ""]
+		return w + (": tiene que curarse" if p.health < Healing.TREAT_BELOW else "")
+	if p.health < 60.0: return "débil"   # la vida baja sin herida: hambre, sed o frío
+	return "golpead" + ("a" if f else "o") if p.health < 95.0 else ("sana" if f else "sano")
 
 ## Su familia en palabras (puro, 11.5·3): "Pareja de Bruno · hijos: Lucía (en la cuna) y Tomás (5 años)"
 ## y, si nació en la isla o llegó con sus padres, "Hija de Ana y Bruno". "" si nada.

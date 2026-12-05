@@ -43,6 +43,13 @@ const BUILDINGS := {
 	"cazador": {"nombre": "cabaña del cazador", "fem": true, "pide": {"madera": 8}, "trabajo": 55.0, "radio": 2.6, "constructores": 2,
 		"puestos": 1, "oficio": ["cazador", "cazadora"], "oficios": "cazadores", "zona": 55.0, "caza": true, "mesa": Vector3(2.25, 0.0, 1.45),
 		"pilas": [["carne", Vector3(-2.55, 0.0, 0.55)], ["piel", Vector3(3.75, 0.0, 3.0)]], "solido": [3.3, 3.7], "armazon": "armazon_cazador"},   # tools/blender/salmar_caza.py: la mesa bajo el alero (a la derecha), el secadero adelante; bajo el alero se camina
+	## La choza de la curandera (paso 12d; docs/referencias/fase12/salud_4_curandero.jpg): cura a los heridos
+	## a su mesa (`mesa`) o en sus camas (`camas_cura`, adentro: `camas_pos`), y junta hierbas de su huerta
+	## (`huerta`) de primavera a otoño. `cura`: su oficio (Healing). `camas_cura`: las de los pacientes ("camas" a secas la haría una casa). Los lugares, del modelo (salmar_curandera.py).
+	"curandera": {"nombre": "choza de la curandera", "fem": true, "pide": {"madera": 8}, "trabajo": 60.0, "radio": 2.6, "constructores": 2,
+		"puestos": 1, "oficio": ["curandero", "curandera"], "oficios": "curanderos", "cura": true, "camas_cura": 2,
+		"camas_pos": [Vector3(-1.3, 0.0, -0.5), Vector3(0.95, 0.0, -0.5)], "mesa": Vector3(1.05, 0.0, 3.32), "huerta": Vector3(-3.95, 0.0, 0.9),
+		"pilas": [["hierbas", Vector3(-2.5, 0.0, 2.95)]], "solido": [4.48, 3.98], "armazon": "armazon_curandera"},   # salmar_curandera.py: la mesa adelante a la derecha, la huerta cercada a la izquierda
 	## La choza del pescador (paso 11b): su zona tiene que tener costa (lugares de pesca: `costa`);
 	## el pescador pesca con caña en la orilla y deja el pescado en su pila. Todo el año.
 	"pescador": {"nombre": "choza del pescador", "fem": true, "pide": {"madera": 4}, "trabajo": 50.0, "radio": 2.3, "constructores": 2,

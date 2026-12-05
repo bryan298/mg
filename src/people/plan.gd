@@ -37,7 +37,7 @@ extends RefCounted
 ## `que` es lo que se le cuenta al jugador ("pasea", "come queso"). `mx`/`mz`: hacia dónde
 ## mira mientras lo hace (la pila, el pozo).
 
-const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar", "cazar", "cargar_presa", "carnear", "pelear", "refugiarse", "caido", "rescatar", "acostar", "reposar"]
+const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar", "cazar", "cargar_presa", "carnear", "pelear", "refugiarse", "caido", "rescatar", "acostar", "reposar", "curarse", "curar", "huerta", "paciente"]
 const BARROW_S: float = 1.2   ## sacar o dejar la carretilla en su lugar (s de juego)
 const OX_S: float = 3.0       ## ponerle o sacarle el yugo al buey y engancharle la rastra (s de juego)
 
@@ -186,8 +186,26 @@ static func rescue(who: int, look_at: Vector3, what: String) -> Dictionary:
 	return {"k": "rescatar", "herido": who, "s": 3.0, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
 ## Acostarlo en la casa `home` (-1: la carpa) para que se reponga.
-static func lay_down(who: int, home: int, what: String) -> Dictionary:
-	return {"k": "acostar", "herido": who, "casa": home, "s": 3.0, "que": what}
+static func lay_down(who: int, home: int, what: String, bed: int = -1) -> Dictionary:
+	var st := {"k": "acostar", "herido": who, "casa": home, "s": 3.0, "que": what}
+	if bed >= 0: st["cama"] = bed   # una cama de la curandera (12d)
+	return st
+
+## La curandera (12d). El herido, sentado a la mesa de la choza `site`, espera que lo curen (a lo sumo `seconds`).
+static func await_care(site: int, look_at: Vector3, seconds: float, what: String) -> Dictionary:
+	return {"k": "curarse", "obra": site, "s": snappedf(seconds, 0.01), "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
+## La curandera le cura la herida a `who` (sentado a su mesa o en una de sus camas).
+static func treat(who: int, site: int, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "curar", "paciente": who, "obra": site, "s": Healing.TREAT_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
+## Junta un atado de hierbas de la huerta de su choza.
+static func garden(site: int, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "huerta", "obra": site, "s": Healing.HERB_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
+## En la cama `bed` de la choza de la curandera: se repone cuidado (adentro: no se lo ve).
+static func patient(site: int, bed: int, seconds: float, what: String) -> Dictionary:
+	return {"k": "paciente", "obra": site, "cama": bed, "s": snappedf(seconds, 0.01), "que": what}
 
 ## En cama, herido: se repone más rápido que caminando (no se lo ve).
 static func rest(seconds: float, what: String) -> Dictionary:
@@ -274,8 +292,12 @@ static func sanitize(raw) -> Array:
 			"pelear": out.append(fight(SaveGame.whole(st, "lobo", -1), SaveGame.text(st, "herramienta", "hacha"), SaveGame.text(st, "que", "se defiende")))
 			"caido": out.append(fallen(SaveGame.text(st, "que", "está tendido, malherido")))
 			"rescatar": out.append(rescue(SaveGame.whole(st, "herido", -1), face, SaveGame.text(st, "que", "levanta a un herido")))
-			"acostar": out.append(lay_down(SaveGame.whole(st, "herido", -1), SaveGame.whole(st, "casa", -1), SaveGame.text(st, "que", "lo acuesta")))
+			"acostar": out.append(lay_down(SaveGame.whole(st, "herido", -1), SaveGame.whole(st, "casa", -1), SaveGame.text(st, "que", "lo acuesta"), SaveGame.whole(st, "cama", -1)))
 			"reposar": out.append(rest(SaveGame.num(st, "s", 60.0), SaveGame.text(st, "que", "repone sus heridas")))
+			"curarse": out.append(await_care(SaveGame.whole(st, "obra", -1), face, SaveGame.num(st, "s", Healing.WAIT_S), SaveGame.text(st, "que", "espera a la curandera")))
+			"curar": out.append(treat(SaveGame.whole(st, "paciente", -1), SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "cura una herida")))
+			"huerta": out.append(garden(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "junta hierbas")))
+			"paciente": out.append(patient(SaveGame.whole(st, "obra", -1), clampi(SaveGame.whole(st, "cama", 0), 0, 9), SaveGame.num(st, "s", 60.0), SaveGame.text(st, "que", "se repone en la choza de la curandera")))
 			"cargar_presa": out.append(lift_prey(SaveGame.whole(st, "presa", -1), face, SaveGame.text(st, "que", "carga la presa")))
 			"carnear": out.append(butcher(SaveGame.whole(st, "obra", -1), SaveGame.whole(st, "presa", -1), face, SaveGame.text(st, "que", "carnea")))
 			"construir": out.append(build(SaveGame.whole(st, "obra", -1), SaveGame.num(st, "s", Sites.BUILD_CHUNK), face, SaveGame.text(st, "que", "construye")))
