@@ -292,3 +292,35 @@ func test_a_la_tarde_no_va_ni_ella_se_cura_sola() -> void:
 	assert_false(hers.has("curarse"), "no se atiende a sí misma: %s" % str(hers.keys()))
 	Clock.day = int(keep[0])
 	Clock.hour = float(keep[1])
+
+func test_deja_la_huerta_si_alguien_se_sienta() -> void:
+	var keep := [Clock.day, Clock.hour]
+	Clock.day = 10
+	Clock.hour = 10.0
+	var pp := People.new()
+	var x := _world(pp, 0)
+	var sim: PeopleSim = x[0]
+	var hut: Dictionary = x[1]
+	var healer: Person = x[2]
+	var hp: int = x[3]
+	for i in 600:   # hasta que esté juntando hierbas
+		sim.step(0.1)
+		if String(healer.current_step().get("k", "")) == "huerta" and healer.step_t > 2.0: break
+	assert_eq(String(healer.current_step().get("k", "")), "huerta", "juntando hierbas")
+	var before: int = int(sim.stocks.piles[hp].n)
+	# Alguien ya sentado a su mesa, esperando
+	var ana := pp.add(_person(Healing.patient_spot(hut)))
+	ana.wounded = true
+	ana.health = 50.0
+	var mesa: Vector3 = hut.pos + Basis(Vector3.UP, float(hut.yaw)) * Vector3(Sites.BUILDINGS[hut.tipo].mesa)
+	ana.plan = [Plan.await_care(int(hut.id), mesa, Healing.WAIT_S, "espera")]
+	ana.step = 0
+	for i in 15: sim.step(0.1)
+	assert_ne(String(healer.current_step().get("k", "")), "huerta", "deja la huerta")
+	assert_eq(int(sim.stocks.piles[hp].n), before, "y el atado a medias no cuenta")
+	for i in 1500:
+		sim.step(0.1)
+		if ana.treated_until > 10.0: break
+	assert_gt(ana.treated_until, 10.0, "la cura")
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])

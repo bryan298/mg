@@ -3699,7 +3699,7 @@ Lo que el usuario preguntó: "si recibe daño o se enferma, ¿quién lo cura?". 
   - tiene una curandera, dos camas para pacientes (`camas_cura`: "camas" a secas la hacía una casa) y su huerta;
   - la huerta se ve más llena según las hierbas que tiene y queda pelada en invierno.
 - **Ella:**
-  - primero cura a quien espera sentado a su mesa o está en una de sus camas sin una cura que le dure, con una hierba si tiene;
+  - primero cura a quien espera sentado a su mesa o está en una de sus camas sin una cura que le dure, con una hierba si tiene; si alguien se sienta mientras junta hierbas, deja la huerta (la sonda la encontró juntando y después almorzando mientras la herida esperaba);
   - si no, junta hierbas de su huerta (con el cuchillo) de primavera a otoño, hasta 12.
 - **El herido que camina** (con menos de 70 de vida) va a su mesa, se sienta y espera. Curado, sale con la venda en el antebrazo, que se ve mientras le dura la cura (en la canilla la tapaba la falda de las mujeres).
 - **El caído:**
@@ -3708,7 +3708,7 @@ Lo que el usuario preguntó: "si recibe daño o se enferma, ¿quién lo cura?". 
   - el paciente está adentro, igual que el que repone en su casa. Cada estadía dura 160 s de juego y después vuelve a decidir: si tiene hambre o sed sale a comer o a tomar, y si sigue grave vuelve a una cama;
   - grave y sin cama libre de ella, va igual a su mesa antes que a su casa.
 - **La carta** dice "herida: la curaron con hierbas", "herido: tiene que curarse", "tendida: le quedan unas 5 horas si no la levantan" o "débil", cuando la vida baja sin herida.
-- Pruebas en `test_curandera` (11):
+- Pruebas en `test_curandera` (12):
   - las reglas y el guardado;
   - la cura a la mesa con hierba; la huerta y el invierno;
   - dos caídos a las dos camas y el tercero a la cama más cerca;
@@ -3716,7 +3716,8 @@ Lo que el usuario preguntó: "si recibe daño o se enferma, ¿quién lo cura?". 
   - curado se repone 2,5 veces más rápido;
   - grave, a una cama de ella, y ella lo cura ahí; sin cama libre, a la mesa;
   - a la tarde ya no va a la mesa, y ella no se atiende a sí misma;
-  - la carta.
+  - la carta;
+  - deja la huerta cuando alguien se sienta a su mesa (y el atado a medias no cuenta).
 - Sondas `sonda_curandera` (la huerta, la espera sentada, la cura, la venda, el caído a su cama y la cura ahí; fotos) y `sonda_venda` (que la venda se ve, va en el antebrazo y se saca al sanar; fotos de cerca).
 
 ### Lo que arregló el revisor
@@ -3733,9 +3734,8 @@ Lo que el usuario preguntó: "si recibe daño o se enferma, ¿quién lo cura?". 
 ## Lo que sigue
 
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):
-   - 12a, 12b y 12c, hechos (5222869);
-   - **12d, la curandera:** la choza, las hierbas de su huerta y curar a los heridos (con camas reservadas y sin que el paciente se muera de hambre en la cama). La enfermedad va aparte, después;
-   - después: la campana, el jabalí, la curtiduría y la ropa;
+   - 12a, 12b y 12c, hechos (5222869); 12d, la curandera, hecho (ee75085);
+   - después, en este orden: el jabalí (los "cerdos agresivos" del pedido y más pieles), la campana, la curtiduría y el abrigo; la enfermedad, aparte;
    - medir el año con `caza=1` y con la máquina quieta, y correr el lote completo sobre 5222869;
    - el 8d del mercado, con una medición que sirva;
    - reproducir con la máquina quieta las fallas de reglas vigiladas de la medición del mercado (hambre con raciones en las pilas, sed con el pozo a mano).
