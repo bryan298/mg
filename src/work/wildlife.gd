@@ -24,6 +24,10 @@ const SPECIES := {
 	## allá de su territorio que persigue antes de soltar (de día defiende la guarida y no va lejos).
 	"lobo": {"nombre": "lobo", "plural": "lobos", "camina": 1.1, "trota": 2.4, "corre": 5.5, "acecha": 0.6, "ve_dia": 16.0, "ve_noche": 28.0,
 		"suelta": 22.0, "suelta_dia": 10.0, "lejos": 30.0, "repone": 1.0, "machos": 0.5, "vida": 50.0},
+	## El jabalí (12c-2): la piara crece como la manada de ciervos (pare varias crías por año) en su guarida
+	## del bosque espeso; `suelta`: m más allá de su territorio que carga antes de volverse (corto: defiende
+	## su lugar, no caza); `lejos`: m que corre al huir.
+	"jabali": {"nombre": "jabalí", "plural": "jabalíes", "camina": 0.8, "trota": 2.6, "corre": 4.0, "suelta": 6.0, "lejos": 26.0, "r": 0.05, "machos": 0.4, "vida": 90.0},
 }
 
 ## Las crías según la estación (primavera, verano, otoño, invierno): en promedio, 1.
@@ -50,7 +54,13 @@ func setup(p_places: Array, p_seed: int, day: int) -> void:
 	if loaded:
 		# Lo guardado de un lugar que ya no existe (otra versión del planificador) se va
 		for id in animals.keys():
-			if int(animals[id].lugar) >= places.size(): animals.erase(id)
+			if int(animals[id].lugar) >= places.size() or String(places[int(animals[id].lugar)].especie) != String(animals[id].especie): animals.erase(id)
+		# Un lugar nuevo (una especie que la partida guardada no tenía: el jabalí en una partida del 12c)
+		# arranca con su población inicial
+		for pl in places:
+			if herds.has(int(pl.i)): continue
+			herds[int(pl.i)] = {"cria": 0.0, "nacidos": 0}
+			for k in int(pl.inicial): _spawn(pl)
 		return
 	animals.clear()
 	herds.clear()
@@ -117,7 +127,7 @@ func _spawn(pl: Dictionary) -> int:
 	animals[id] = {"id": id, "especie": String(pl.especie), "lugar": i,
 		"macho": males < maxi(1, roundi(float(pl.tope) * float(sp.machos))) and rng.randf() < 0.5,
 		"pos": Vector3(c.x + cos(a) * r, c.y, c.z + sin(a) * r), "yaw": rng.randf() * TAU - PI}
-	if sp.has("vida"): animals[id]["vida"] = float(sp.vida)   # el lobo (12c) se lastima de a poco
+	if sp.has("vida"): animals[id]["vida"] = float(sp.vida)   # el lobo (12c) y el jabalí se lastiman de a poco
 	return id
 
 ## El lugar `i` (la guarida o el manchón).

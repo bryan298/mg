@@ -768,8 +768,11 @@ func _run(p: Person, t: float) -> float:
 				wildlife.butchered(cid)
 				if stocks:
 					for kind in ["carne", "piel"]:
+						var n := int(got.get(kind, 0))
+						if n <= 0: continue
 						var pile := stocks.drop_pile(kind, s.pos) if not s.is_empty() else -1
-						if pile >= 0 and int(got.get(kind, 0)) > 0: stocks.deposit_at(pile, kind, int(got[kind]))
+						stocks.deposit_at(pile, kind, n)   # sin pila en la cabaña, a la más cerca (no se pierde)
+						stocks.harvested(kind, n)   # la carne es comida nueva: entra en la cuenta de las raciones (el año emulado: "no cuadran")
 				stats["carneados"] = int(stats.get("carneados", 0)) + 1
 			_next(p)
 			return t - need
@@ -959,7 +962,7 @@ func _decide(p: Person) -> void:
 	var d := Decider.choose(p, {"hour": Clock.hour, "camp": camp, "from": p.position, "taken": _taken_near(p),
 		"stocks": stocks, "water": water + sites.water_points() if sites else water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites, "fields": fields, "oxen": oxen, "ox_hold": _ox_hold() if Decider.is_laborer(p, Clock.hour, Clock.day) else {},
 		"day": Clock.day, "now": now_hours(), "job": job_site(p), "home": _home_of(p), "air": air_c, "weather": _weather, "deaths": deaths, "burials": burials, "wildlife": wildlife, "hunts": hunts() if _is_hunter(p) else {}, "wild_state": _wild_state,
-		"danger": _danger, "fallen": fallen, "rescues": rescues() if not fallen.is_empty() else {}, "wolf_near": _wolf_near, "bed_of": _bed_of, "bed_near": _bed_near,
+		"danger": _danger, "wolf_danger": func(pos: Vector3) -> bool: return wildlife_run != null and wildlife_run.danger_at(pos, 8.0, ["lobo"]), "fallen": fallen, "rescues": rescues() if not fallen.is_empty() else {}, "wolf_near": _wolf_near, "bed_of": _bed_of, "bed_near": _bed_near,
 		"care_hut": _care_hut, "care_bed": func(pos: Vector3) -> Array: return _care_bed(pos, p), "patients_of": _patients_of})
 	_serial[p.id] = _serial.get(p.id, 0) + 1
 	p.plan = d.plan
@@ -1082,12 +1085,13 @@ func hunts() -> Dictionary:
 func _danger(pos: Vector3) -> bool:
 	return wildlife_run != null and wildlife_run.danger_at(pos)
 
-## ¿Hay un lobo despierto a menos de `r` m? (12c: el rescate espera que se vayan)
+## ¿Hay un lobo despierto, o un jabalí enojado, a menos de `r` m? (12c: el rescate espera que se vayan)
 func _wolf_near(pos: Vector3, r: float) -> bool:
 	if wildlife == null or wildlife_run == null: return false
 	for id in wildlife.animals:
 		var a: Dictionary = wildlife.animals[id]
-		if String(a.especie) == "lobo" and wildlife_run.state(id) != "echado" and Vector2(a.pos.x - pos.x, a.pos.z - pos.z).length() < r: return true
+		var angry := (String(a.especie) == "lobo" and wildlife_run.state(id) != "echado") or (String(a.especie) == "jabali" and wildlife_run.state(id) in ["carga", "grune"])
+		if angry and Vector2(a.pos.x - pos.x, a.pos.z - pos.z).length() < r: return true
 	return false
 
 ## La cama más cerca de `pos` (12c: al caído lo llevan ahí, no a la suya si queda lejos): [la puerta, la
@@ -1211,6 +1215,12 @@ func _hunt(p: Person, st: Dictionary, t: float) -> float:
 		return t
 	var a: Dictionary = wildlife.animals[id]
 	var d := Vector2(a.pos.x - p.position.x, a.pos.z - p.position.z).length()
+	# El jabalí herido carga contra él (12c-2): encima, retrocede y le sigue tirando de cerca
+	var close: bool = String(a.especie) == "jabali" and d < Hunting.CLOSE_M and wildlife_run != null and wildlife_run.state(id) == "carga"
+	if close and String(st.get("fase", "")) != "apuntar":
+		st.fase = "apuntar"
+		p.step_t = 0.0
+		p.walking = false
 	match String(st.get("fase", "")):
 		"apuntar":
 			p.heading = Vector3(a.pos.x - p.position.x, 0.0, a.pos.z - p.position.z).normalized()
@@ -1220,12 +1230,16 @@ func _hunt(p: Person, st: Dictionary, t: float) -> float:
 				st.fase = "esperar"
 				p.step_t = 0.0
 				return t
-			var need: float = Hunting.DRAW_S - p.step_t
+			var need: float = (Hunting.CLOSE_DRAW_S if close else Hunting.DRAW_S) - p.step_t
 			if t < need:
+				if close:   # retrocede de a poco mientras tensa (sin salir corriendo: le daría la espalda)
+					var back := Vector3(p.position.x - a.pos.x, 0.0, p.position.z - a.pos.z).normalized() * 0.6 * t
+					var np := p.position + back
+					if terrain == null or WildlifePlanner.ground_ok(terrain, np.x, np.z): p.position = Vector3(np.x, terrain.ground_height(np.x, np.z) if terrain else p.position.y, np.z)
 				p.step_t += t
 				return 0.0
 			st.tiros = int(st.get("tiros", 0)) + 1
-			var hit: bool = p.rng.randf() < Hunting.hit_chance(d)
+			var hit: bool = p.rng.randf() < (Hunting.CLOSE_HIT if close else Hunting.hit_chance(d))
 			var head := p.position + Vector3.UP * 1.45
 			var aim: Vector3 = a.pos + Vector3.UP * 0.9
 			if not hit:   # la flecha pasa cerca y se clava en el suelo, más allá
@@ -1234,15 +1248,18 @@ func _hunt(p: Person, st: Dictionary, t: float) -> float:
 				aim.y = terrain.ground_height(aim.x, aim.z) if terrain else a.pos.y
 			arrow_shot.emit(head, aim, hit, d / Hunting.ARROW_V)
 			stats["flechas"] = int(stats.get("flechas", 0)) + 1
-			if hit and String(a.especie) == "lobo" and wildlife_run:   # el lobo (12c): una flecha no alcanza
+			if hit and String(a.especie) in ["lobo", "jabali"] and wildlife_run:   # el lobo (12c) y el jabalí (12c-2): una flecha no alcanza
 				wildlife_run.damage(id, Fight.ARROW_DMG, p.position, p.id)
 				if wildlife.animals.has(id):
 					if wildlife_run.state(id) == "huye":   # herido, se va a su guarida: no lo sigue
 						_next(p)
 						return t - need
-					p.step_t = 0.0   # tensa otra vez
+					p.step_t = 0.0   # tensa otra vez (el jabalí viene cargando: otra flecha antes de que llegue)
 					return t - need
 				st.mato = true
+				if String(a.especie) == "jabali":
+					stats["cazados"] = int(stats.get("cazados", 0)) + 1
+					Events.say("%s cazó un jabalí." % p.name.get_slice(" ", 0), "info")
 				_next(p)
 				return t - need
 			if hit:
@@ -1251,10 +1268,10 @@ func _hunt(p: Person, st: Dictionary, t: float) -> float:
 				stats["cazados"] = int(stats.get("cazados", 0)) + 1
 				var c: Dictionary = wildlife.carcasses[id]
 				if wildlife_run: wildlife_run.scare_place(int(a.lugar), p.position)
-				p.plan.insert(p.step + 1, Plan.go_to(Hunting.stalk_point(c.pos, p.position, 1.1), "va a buscar el ciervo"))
+				p.plan.insert(p.step + 1, Plan.go_to(Hunting.stalk_point(c.pos, p.position, 1.1), "va a buscar " + String(Hunting.prey_words(String(c.especie), bool(c.macho))[0])))
 				_next(p)
 				return t - need
-			if wildlife_run and String(a.especie) != "lobo": wildlife_run.scare(id, p.position)   # al lobo la flecha no lo espanta (el revisor: rompía)
+			if wildlife_run and not String(a.especie) in ["lobo", "jabali"]: wildlife_run.scare(id, p.position)   # al lobo la flecha no lo espanta (el revisor: rompía); el jabalí ni se mueve (no sabe de dónde vino)
 			st.fase = "esperar"
 			p.step_t = 0.0
 			return t - need
@@ -1273,7 +1290,8 @@ func _hunt(p: Person, st: Dictionary, t: float) -> float:
 		st.fase = "esperar"
 		p.step_t = 0.0
 		return t
-	if d <= Hunting.SHOOT_M and d >= Hunting.SHOOT_MIN:
+	var shoot_m := Hunting.shoot_m(String(a.especie))
+	if d <= shoot_m and d >= Hunting.SHOOT_MIN:
 		st.fase = "apuntar"
 		p.step_t = 0.0
 		p.walking = false
@@ -1284,8 +1302,8 @@ func _hunt(p: Person, st: Dictionary, t: float) -> float:
 		return t
 	var crouch: bool = d <= Hunting.STALK_FROM + 4.0 and st.get("defensa", false) != true   # defendiendo, va derecho
 	var defending: bool = st.get("defensa", false) == true
-	var to := Hunting.stalk_point(a.pos, p.position, Hunting.SHOOT_M - 2.5 if crouch or defending or d < Hunting.SHOOT_MIN else Hunting.STALK_FROM)   # defendiendo, derecho a tiro (el revisor: se paraba a 32 m)
-	p.plan.insert(p.step, Plan.stalk(to, id, a.pos, crouch, "acecha al ciervo" if crouch else "va a cazar"))
+	var to := Hunting.stalk_point(a.pos, p.position, shoot_m - 2.5 if crouch or defending or d < Hunting.SHOOT_MIN else maxf(Hunting.STALK_FROM, shoot_m + 6.0))   # defendiendo, derecho a tiro (el revisor: se paraba a 32 m)
+	p.plan.insert(p.step, Plan.stalk(to, id, a.pos, crouch, ("acecha a " + String(Hunting.prey_words(String(a.especie), bool(a.macho))[0])).replace("a el ", "al ") if crouch else "va a cazar"))
 	p.step_t = 0.0
 	return t
 
@@ -1411,6 +1429,76 @@ func _is_hunter(q: Person) -> bool:
 	var s := sites.get_site(q.job)
 	return not s.is_empty() and bool(Sites.BUILDINGS.get(String(s.tipo), {}).get("caza", false))
 
+# ── El jabalí (12c-2; Fight, WildlifeRun._think_boar) ───────────────────────
+var _boar_said := {}   ## guarida → cuándo se avisó (horas de juego)
+
+## Un jabalí le gruñe a `p`: se aleja a paso ligero para el otro lado (no es una huida: el jabalí avisa).
+## El cazador que lo está cazando no; el que lleva a un herido o una presa al hombro sigue (ya se aleja
+## despacio, y soltarlo sería peor).
+func boar_grunt(p: Person, boar: int) -> void:
+	if people.get_person(p.id) == null or p.fallen >= 0.0 or p.hidden() or wildlife == null or not wildlife.animals.has(boar): return
+	var st := p.current_step()
+	if st.get("aleja", false) == true or st.get("huye", false) == true or String(st.get("k", "")) in ["pelear", "caido", "refugiarse"]: return
+	if p.carry == "herido" or p.carry.begins_with("presa_") or _hunting(p, boar): return
+	if p.plan.slice(p.step).any(func(x): return String(x.get("k", "")) in ["rescatar", "acostar"]): return   # va a levantar a un caído: sigue (si se da vuelta, el caído se desangra: el revisor)
+	var a: Dictionary = wildlife.animals[boar]
+	_set_plan(p, [Plan.back_off(_away_from(a.pos, p.position, Fight.GRUNT_M + 8.0), "se aleja: un jabalí le gruñe")])
+	stats["alejados"] = int(stats.get("alejados", 0)) + 1
+	_say_boar(int(a.lugar), "Un jabalí le gruñó a %s: se aleja de su revolcadero." % p.name.get_slice(" ", 0), "warning")
+
+## Un jabalí carga contra `p`: corre para afuera de su lugar (el jabalí no lo sigue más allá). El cazador
+## que lo hirió no corre: le sigue tirando y, si lo alcanza, saca el cuchillo (PeopleSim._hunt).
+func boar_charge(p: Person, boar: int) -> void:
+	if people.get_person(p.id) == null or p.fallen >= 0.0 or wildlife == null or not wildlife.animals.has(boar): return
+	var a: Dictionary = wildlife.animals[boar]
+	_say_boar(int(a.lugar), "¡Un jabalí carga contra %s!" % p.name.get_slice(" ", 0), "danger")
+	if _hunting(p, boar) or String(p.current_step().get("k", "")) == "pelear": return
+	if p.carry == "herido" or p.carry.begins_with("presa_"): return   # con un herido o una presa al hombro sigue a su paso: soltarlos en el revolcadero sería peor (el revisor)
+	_boar_flee(p, a)
+
+## Un colmillazo: duele; con poca vida, cae (y el jabalí lo suelta); si no, sigue corriendo.
+func boar_gore(p: Person, boar: int, dmg: float) -> void:
+	if people.get_person(p.id) == null or p.fallen >= 0.0: return
+	if dmg > 0.0: hurt(p, dmg, "los colmillos de un jabalí", true)
+	if p.health <= 0.0: return
+	if p.health <= Fight.FALLEN:
+		fall(p)
+		return
+	if wildlife and wildlife.animals.has(boar) and not _hunting(p, boar) and String(p.current_step().get("k", "")) != "pelear" and p.current_step().get("huye", false) != true and p.carry != "herido" and not p.carry.begins_with("presa_"):
+		_boar_flee(p, wildlife.animals[boar])
+
+func _boar_flee(p: Person, a: Dictionary) -> void:
+	var pl: Dictionary = wildlife.place(int(a.lugar))
+	var den: Vector3 = pl.get("centro", a.pos)
+	var out_m: float = float(pl.get("radio", 14.0)) + float(Wildlife.SPECIES.jabali.suelta) + 6.0
+	var from: Vector3 = den if Vector2(p.position.x - den.x, p.position.z - den.z).length() > 1.0 else a.pos
+	stats["huidas"] = int(stats.get("huidas", 0)) + 1
+	_set_plan(p, [Plan.flee(_away_from(from, p.position, out_m - Vector2(p.position.x - from.x, p.position.z - from.z).length() + 2.0), "huye del jabalí")])
+
+## ¿Está cazando al animal `id`? (su plan lo nombra)
+func _hunting(p: Person, id: int) -> bool:
+	for i in range(p.step, p.plan.size()):
+		var st: Dictionary = p.plan[i]
+		if SaveGame.whole(st, "presa", -1) == id or (String(st.get("k", "")) == "pelear" and SaveGame.whole(st, "lobo", -1) == id): return true
+	return false
+
+## Un punto `dist` m más allá de `pos`, para el lado contrario de `from`, donde se pueda caminar.
+func _away_from(from: Vector3, pos: Vector3, dist: float) -> Vector3:
+	var dir := Vector2(pos.x - from.x, pos.z - from.z)
+	if dir.length() < 0.01: dir = Vector2(1, 0)
+	dir = dir.normalized()
+	for k in [0.0, 0.5, -0.5, 1.0, -1.0]:
+		var q := Vector2(pos.x, pos.z) + dir.rotated(k) * maxf(dist, 3.0)
+		if terrain == null or WildlifePlanner.ground_ok(terrain, q.x, q.y): return Vector3(q.x, terrain.ground_height(q.x, q.y) if terrain else pos.y, q.y)
+	return pos
+
+func _say_boar(den: int, text: String, level: String) -> void:
+	var now := now_hours()
+	var key := "%d·%s" % [den, level]
+	if now - float(_boar_said.get(key, -100.0)) < 1.0: return
+	_boar_said[key] = now
+	Events.say(text, level)
+
 ## Cae (12c): tendido, malherido; se desangra hasta que lo levanten. Se manda a levantarlo al libre más
 ## cerca que no esté en peligro.
 func fall(p: Person) -> void:
@@ -1472,7 +1560,7 @@ func _bleed(p: Person, dt: float) -> void:
 	p.plan[0]["que"] = (("la" if f else "lo") + " llevan a una cama") if carrier else "está %s, malherid%s: le quedan %d horas si nadie %s levanta" % ["tendida" if f else "tendido", "a" if f else "o", int(ceil(maxf(p.health, 0.0) / BLEED_PER_HOUR)), "la" if f else "lo"]
 	if p.health <= 0.0:
 		p.health = 0.01
-		die(p, "las heridas de los lobos")
+		die(p, "sus heridas" if p.wound_cause == "" else "las heridas: " + p.wound_cause)
 		return
 	# Mientras nadie va: cada tanto se manda al libre más cerca (si los lobos ya se fueron) y, cada dos
 	# horas, se recuerda que sigue tendido
@@ -1490,9 +1578,10 @@ func _bleed(p: Person, dt: float) -> void:
 ## El paso "pelear" (12c): de frente al lobo, un golpe cada Fight.SWING_S si lo alcanza. Termina cuando
 ## ya ningún lobo lo ataca (se fue, huyó o murió); si el suyo murió y otro lo ataca, sigue con ese.
 func _fight(p: Person, st: Dictionary, t: float) -> float:
-	var wolf := SaveGame.whole(st, "lobo", -1)
+	var wolf := SaveGame.whole(st, "lobo", -1)   # el animal (lobo o jabalí: la clave quedó del 12c)
 	if wildlife == null or not wildlife.animals.has(wolf):
 		wolf = _wolf_after(p.id)
+		if wolf < 0 and wildlife_run: wolf = wildlife_run.boar_after(p.id)
 		if wolf < 0:
 			_next(p)
 			return t
@@ -1510,11 +1599,14 @@ func _fight(p: Person, st: Dictionary, t: float) -> float:
 	if float(st.golpe) <= 0.0:
 		st.golpe = float(st.golpe) + Fight.SWING_S
 		if dir.length() <= Fight.REACH + 0.6 and wildlife_run:
+			var tool := String(st.get("herramienta", "hacha"))
 			var dmg := Fight.swing(p.rng)
+			var kind := String(a.especie)
 			stats["golpes"] = int(stats.get("golpes", 0)) + 1
 			wildlife_run.damage(wolf, dmg, p.position, p.id)
 			if not wildlife.animals.has(wolf):
-				Events.say("%s mató un lobo %s." % [p.name.get_slice(" ", 0), {"pico": "a golpes de pico", "pala": "a palazos", "martillo": "a martillazos"}.get(String(st.get("herramienta", "hacha")), "a hachazos")], "info")
+				Events.say("%s mató %s %s." % [p.name.get_slice(" ", 0), "un jabalí" if kind == "jabali" else "un lobo", {"pico": "a golpes de pico", "pala": "a palazos", "martillo": "a martillazos"}.get(tool, "a hachazos")], "info")
+				if kind == "jabali": stats["cazados"] = int(stats.get("cazados", 0)) + 1
 	if p.step_t > 60.0: _next(p)
 	return 0.0
 
@@ -1679,6 +1771,7 @@ func hurt(p: Person, amount: float, cause: String, by_enemy: bool = false) -> vo
 	p.health = maxf(p.health - amount, 0.0)
 	if by_enemy: p.combat_left = PeopleBalance.COMBAT_SHOW
 	if by_enemy or cause == "una herida": p.wounded = true   # una herida que se cura (12d): no el hambre ni el frío
+	if by_enemy: p.wound_cause = cause   # de qué se desangra si cae (el revisor: decía "los lobos" también del jabalí)
 	stats.hurt += 1
 	if p.health <= 0.0: die(p, cause)
 
@@ -1984,7 +2077,7 @@ const BODY_CLEAR_M: float = 1.9   ## a tanto del centro de una pila (la de la co
 
 ## A qué paso camina: con el buey, al del buey (10·3b).
 static func _paced(p: Person, speed: float) -> float:
-	if p.carry.begins_with("presa_") or p.carry == "herido": speed *= Hunting.CARRY_SLOW   # con el ciervo (12b) o un herido (12c) al hombro
+	if p.carry.begins_with("presa_") or p.carry == "herido": speed *= Hunting.carry_slow(p.carry.trim_prefix("presa_"))   # con el ciervo (12b), el jabalí (12c-2) o un herido (12c) al hombro
 	return minf(speed, OxenRun.LEAD_SPEED) if p.ox >= 0 else speed
 
 ## Lo que esperan los bueyes (Oxen.hold, 10·3b): una vez por cuadro (y otra si alguien reservó un

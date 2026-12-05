@@ -26,6 +26,10 @@
 #  - pila_piel:        pieles dobladas apiladas sobre dos tablitas (Capa_00 … 05)
 #  - guarida_lobo:     la guarida (panel WOLF DEN): rocas grises facetadas con la boca negra mirando
 #                      a −Y, huesos y piedritas en la tierra pisada; "Boca" (vacío) en la entrada
+#  - revolcadero:      el lugar del jabalí (12c-2, panel BOAR de la referencia 3): el barro con un charco
+#                      en el medio, la tierra hozada alrededor en terrones, la cama de ramas y hojas secas
+#                      atrás (+Y) y un tronco caído al costado con la corteza pelada y embarrada donde se
+#                      rascan. Bajo, casi a ras del suelo: entre los árboles se ve el barro, no un edificio
 #  - arco / arco_tenso: el arco del cazador, el agarre en el origen, a lo largo de Z, la cuerda
 #                      hacia −Y (en reposo y tirada 0,5 m hacia atrás: mismas palas, más curvadas)
 #  - carcaj:           el carcaj de cuero con siete flechas; el origen arriba (la boca), cuelga hacia −Z
@@ -66,10 +70,14 @@ PALETTE = {
     "Arco": (0.56, 0.36, 0.18), "Arco_Osc": (0.40, 0.25, 0.12), "Cuerda": (0.90, 0.86, 0.74),
     "Pluma": (0.93, 0.91, 0.86), "Pluma_Roja": (0.72, 0.24, 0.16), "Pluma_Gris": (0.52, 0.52, 0.54),
     "Punta": (0.42, 0.42, 0.44), "Acero": (0.72, 0.74, 0.78), "Filo": (0.88, 0.89, 0.91),
+    # el revolcadero (12c-2)
+    "Barro": (0.25, 0.19, 0.14), "Barro_Mojado": (0.17, 0.13, 0.10), "Charco": (0.22, 0.20, 0.16),
+    "Hojarasca": (0.62, 0.43, 0.20), "Hojarasca_Osc": (0.45, 0.30, 0.14), "Rama_Seca": (0.50, 0.38, 0.25),
 }
 # (aspereza, metal): lo que no está acá va con 0,9 y sin metal, como en salmar_obras.py
 FINISH = {"Acero": (0.35, 0.8), "Filo": (0.3, 0.8), "Punta": (0.5, 0.6), "Hierro": (0.6, 0.5),
-          "Carne": (0.6, 0.0), "Carne_Osc": (0.6, 0.0), "Grasa": (0.6, 0.0), "Boca": (1.0, 0.0)}
+          "Carne": (0.6, 0.0), "Carne_Osc": (0.6, 0.0), "Grasa": (0.6, 0.0), "Boca": (1.0, 0.0),
+          "Barro_Mojado": (0.45, 0.0), "Charco": (0.12, 0.0)}
 GLOW = {"Brasa": 1.6}
 MATS = {}
 
@@ -744,6 +752,56 @@ def wolf_den():
         pebble((math.cos(a) * d * 1.1, -2.0 + math.sin(a) * d * 0.7, 0.03), rnd.uniform(0.035, 0.08), rnd, "Roca" if k % 3 else "Roca_Clara")
     empty("Boca", (0.0, yf - 0.1, 0.0))
 
+# ── El revolcadero del jabalí (12c-2) ───────────────────────────────────────
+def _blob(cx, cy, rx, ry, z, mat, rnd, n=14, wobble=0.14, name="mancha"):
+    """Una mancha plana e irregular (un abanico de triángulos) a la altura `z`."""
+    ring = []
+    for i in range(n):
+        a = i * math.tau / n
+        rr = 1.0 + rnd.uniform(-wobble, wobble)
+        ring.append((cx + math.cos(a) * rx * rr, cy + math.sin(a) * ry * rr, z + rnd.uniform(0.0, 0.006)))
+    vs = [(cx, cy, z + 0.004)] + ring
+    return mesh_obj(name, vs, [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)], mat)
+
+def wallow():
+    rnd = random.Random(53)
+    # La tierra hozada: un anillo grande y desparejo, el barro adentro y el charco en el medio
+    _blob(0.0, -0.1, 2.3, 1.9, 0.010, "Tierra_Osc", rnd, n=18, wobble=0.18, name="hozado")
+    _blob(-0.15, -0.25, 1.45, 1.15, 0.020, "Barro", rnd, n=16, wobble=0.16, name="barro")
+    _blob(-0.25, -0.35, 0.95, 0.7, 0.028, "Barro_Mojado", rnd, n=14, wobble=0.2, name="barro_mojado")
+    _blob(-0.3, -0.4, 0.5, 0.36, 0.034, "Charco", rnd, n=12, wobble=0.22, name="charco")
+    # Terrones dados vuelta alrededor (lo que el hocico levantó)
+    for k in range(34):
+        a = rnd.uniform(0, math.tau); d = rnd.uniform(1.25, 2.45)
+        x, y = math.cos(a) * d * 1.05, -0.1 + math.sin(a) * d * 0.86
+        if y > 1.0 and abs(x) < 1.1: continue   # ahí va la cama
+        c = box((rnd.uniform(0.09, 0.2), rnd.uniform(0.07, 0.16), rnd.uniform(0.05, 0.1)), (x, y, 0.03), "Tierra" if k % 3 else "Tierra_Osc",
+            rot=(rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), rnd.uniform(0, math.pi)))
+    # La cama: un nido bajo de ramas quebradas y hojas secas, atrás
+    _blob(0.0, 1.55, 0.95, 0.7, 0.03, "Hojarasca_Osc", rnd, n=14, wobble=0.12, name="cama")
+    for k in range(46):   # las hojas: plaquitas inclinadas, de dos tonos
+        a = rnd.uniform(0, math.tau); d = math.sqrt(rnd.random())
+        x, y = math.cos(a) * d * 0.9, 1.55 + math.sin(a) * d * 0.65
+        z = 0.05 + 0.08 * (1.0 - d) + rnd.uniform(0, 0.03)
+        box((rnd.uniform(0.07, 0.11), rnd.uniform(0.05, 0.08), 0.012), (x, y, z), "Hojarasca" if k % 2 else "Hojarasca_Osc",
+            rot=(rnd.uniform(-0.5, 0.5), rnd.uniform(-0.5, 0.5), rnd.uniform(0, math.pi)))
+    for k in range(16):   # las ramas del borde del nido, cruzadas
+        a = k * math.tau / 16 + rnd.uniform(-0.15, 0.15)
+        x0, y0 = math.cos(a) * 0.95, 1.55 + math.sin(a) * 0.68
+        L = rnd.uniform(0.45, 0.8); b = a + math.pi * 0.5 + rnd.uniform(-0.6, 0.6)
+        tube([(x0 - math.cos(b) * L * 0.5, y0 - math.sin(b) * L * 0.5, 0.06 + rnd.uniform(0, 0.05)),
+              (x0 + math.cos(b) * L * 0.5, y0 + math.sin(b) * L * 0.5, 0.04 + rnd.uniform(0, 0.05))],
+             [rnd.uniform(0.016, 0.026), 0.01], "Rama_Seca", sides=5)
+    # El tronco caído al costado: la corteza, un tramo pelado y embarrado donde se rascan, el corte
+    log_pts = [(-2.05, -1.25, 0.2), (-1.95, 0.05, 0.22), (-1.75, 1.45, 0.19)]
+    tube(log_pts, [0.22, 0.21, 0.18], "Corteza", sides=8)
+    tube([(-1.97, -0.45, 0.22), (-1.94, 0.45, 0.225)], [0.226, 0.224], "Barro", sides=8)   # embarrado a la altura del lomo
+    tube([(-2.05, -1.27, 0.2), (-2.05, -1.32, 0.2)], 0.2, "Tronco_Corte", sides=8)
+    tube([(-1.75, 1.45, 0.19), (-1.95, 1.95, 0.32), (-1.98, 2.15, 0.46)], [0.07, 0.05, 0.02], "Corteza_Osc", sides=5)   # una rama quebrada
+    for k in range(5):   # piedritas y raíces al aire en el borde
+        a = rnd.uniform(0, math.tau); d = rnd.uniform(1.6, 2.2)
+        pebble((math.cos(a) * d, -0.1 + math.sin(a) * d * 0.8, 0.03), rnd.uniform(0.04, 0.07), rnd, "Piedra" if k % 2 else "Piedra_Osc")
+
 # ── El arco, el carcaj, la flecha y el cuchillo ────────────────────────────
 BOW_HALF = 0.69          # en reposo: las puntas a ±0,69 en Z (1,38 m de punta a punta)
 BOW_BRACE = 0.18         # cuánto vienen las puntas hacia la cuerda (−Y), en reposo
@@ -860,7 +918,7 @@ def knife_on_table():
 
 # ── Juntar, exportar ────────────────────────────────────────────────────────
 PIECES = {"cazador": hunter_lodge, "armazon_cazador": hunter_lodge_frame, "pila_carne": pile_meat, "pila_piel": pile_hides,
-          "guarida_lobo": wolf_den, "arco": bow, "arco_tenso": bow_tense, "carcaj": quiver, "flecha": arrow, "cuchillo": knife}
+          "guarida_lobo": wolf_den, "revolcadero": wallow, "arco": bow, "arco_tenso": bow_tense, "carcaj": quiver, "flecha": arrow, "cuchillo": knife}
 KEEP = ("Mesa", "Secadero", "Nivel_", "Capa_")   # lo que va en su propio nodo
 
 def finalize(name):

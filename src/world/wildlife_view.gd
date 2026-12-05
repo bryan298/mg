@@ -5,8 +5,9 @@ extends Node3D
 ## alerta (la cabeza alta), caminar y correr al paso que va (las patas no patinan). Lejos de la cámara
 ## no se dibuja ni se anima. Solo lee: lo que hacen lo decide WildlifeRun.
 
-const MODELS := {"ciervo": "res://assets/animals/ciervo.glb", "cierva": "res://assets/animals/cierva.glb", "lobo": "res://assets/animals/lobo.glb"}
+const MODELS := {"ciervo": "res://assets/animals/ciervo.glb", "cierva": "res://assets/animals/cierva.glb", "lobo": "res://assets/animals/lobo.glb", "jabali": "res://assets/animals/jabali.glb"}
 const DEN := "res://assets/buildings/salmar/guarida_lobo.glb"   ## la guarida (12c; salmar_caza.py), la boca a +Z
+const WALLOW := "res://assets/buildings/salmar/revolcadero.glb"  ## el revolcadero del jabalí (12c-2; salmar_caza.py): el barro, la tierra hozada y la cama de ramas
 
 ## m/s a los que "caminar" y "correr" no patinan (salmar_fauna.py: zancada / ciclo de cada animación)
 ## (salmar_fauna.py: zancada / ciclo; medidos al cerrar el modelado, 5-dic)
@@ -160,18 +161,22 @@ static func idle_for(state: String) -> String:
 		"alerta": return "alerta"
 		"echado": return "echado"
 		"acecha", "ataca": return "grunir"   # el lobo parado frente a su presa: el lomo erizado
+		"hoza": return "hozar"               # el jabalí (12c-2): con el hocico en la tierra
+		"grune", "carga": return "grunir"    # plantado, la crin erizada (cargando y frenado: igual)
 	return "quieto"
 
 ## La mordida (WildlifeRun.bit): la animación de atacar, una vez.
 func on_bite(wolf: int, _person: int, _dmg: float) -> void:
 	_bite[wolf] = 0.6
 
-## Las guaridas de lobos (12c), una vez por lugar: la cueva de rocas con la boca hacia el campamento.
+## Las guaridas de lobos (12c), una vez por lugar: la cueva de rocas con la boca hacia el campamento; y los
+## revolcaderos de jabalí (12c-2).
 func _draw_dens() -> void:
 	if not _dens.is_empty() or wildlife.places.is_empty(): return
 	for pl in wildlife.places:
-		if String(pl.especie) != "lobo": continue
-		var n: Node3D = (load(DEN) as PackedScene).instantiate() if ResourceLoader.exists(DEN) else Node3D.new()
+		if not String(pl.especie) in ["lobo", "jabali"]: continue
+		var path := DEN if String(pl.especie) == "lobo" else WALLOW
+		var n: Node3D = (load(path) as PackedScene).instantiate() if ResourceLoader.exists(path) else Node3D.new()
 		add_child(n)
 		var c: Vector3 = pl.centro
 		n.transform = Transform3D(Basis(Vector3.UP, float(pl.get("giro", 0.0))), Vector3(c.x, terrain.ground_height(c.x, c.z), c.z))
@@ -179,7 +184,7 @@ func _draw_dens() -> void:
 
 func _fallback(ap: AnimationPlayer, want: String) -> String:
 	for a in {"pastar": ["comer", "quieto"], "alerta": ["quieto"], "correr": ["caminar"], "trotar": ["correr", "caminar"], "acechar": ["caminar"],
-			"echado": ["quieto"], "grunir": ["quieto"], "atacar": ["grunir", "quieto"]}.get(want, []):
+			"echado": ["quieto"], "grunir": ["quieto"], "atacar": ["grunir", "quieto"], "hozar": ["pastar", "quieto"]}.get(want, []):
 		if ap.has_animation(a): return a
 	return ap.assigned_animation if ap.assigned_animation != "" else (ap.get_animation_list()[0] if not ap.get_animation_list().is_empty() else "")
 

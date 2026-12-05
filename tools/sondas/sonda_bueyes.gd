@@ -381,7 +381,7 @@ func _process(_d: float) -> bool:
 			hut = m.build_tool.place_at(hq)
 			_next()
 		14:
-			if _wait(1500): return false
+			if _wait(300): return false   # enseguida: en 1,5 s un peón a veces llevaba un tronco a mano y con 5 faltantes ya no hay arrastre (DRAG_MIN: sin aviso, bien)
 			m._check_oxen()
 			var said := _said("no tiene guía")
 			_check("el aviso del buey sin guía", said.begins_with("El buey ") and said.contains("la choza espera troncos"), said)

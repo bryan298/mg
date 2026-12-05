@@ -1619,6 +1619,46 @@ def jabali_anims(sp):
         (17, stand0, {"del_izq": (0.1, 0.9), "del_der": (0.0, 0.8)}, lift_front),
     ])
 
+    # Gruñir (12c-2, panel BOAR de la referencia 3): la advertencia. Plantado de frente, la cabeza baja con
+    # los colmillos adelante, la crin erizada, las quijadas que castañetean, las orejas atrás, la cola
+    # tiesa; resopla dando un tirón con la cabeza y escarba la tierra con una mano.
+    def grunir(t):
+        p = standing(Pose(), math.sin(2 * math.pi * 6 * t), 0.0)
+        p.pitch = 3.0; p.off += Vector((0, 0.02, -0.03))
+        neck_to(p, (-0.90, 0.24), 38)
+        huff = pulse(t, 0.3, 0.06) + pulse(t, 0.8, 0.06)
+        p.head[0] -= 7 * huff; p.nape[0] -= 3 * huff
+        p.head[1] = 0; p.head[2] = 0
+        p.jaw = [3 + 9 * abs(math.sin(2 * math.pi * 6 * t)), 0]
+        p.ears = [[-6, -14, 30], [-6, -14, 30]]
+        p.crin = 0.045
+        p.tail = [[62, 0], [12, 0], [0, 0]]
+        scrape = pulse(t, 0.55, 0.14)
+        g0, dp0, a0 = rest_leg("del_der")[1:]
+        p.legs["del_der"] = ("G", g0 + Vector((0, 0.07 * scrape, 0.07 * pulse(t, 0.5, 0.08))), dp0, a0 + math.radians(18 * scrape))
+        return p
+    loop("grunir", 48, grunir)
+
+    # Echado (12c-2): de noche en el revolcadero, la panza en el suelo, las manos dobladas debajo del pecho,
+    # las patas de atrás recogidas al costado, el hocico apoyado adelante; respira.
+    def lying(t):
+        p = Pose()
+        br = math.sin(2 * math.pi * 3 * t)
+        p.off = Vector((0, 0.02, -0.215 + 0.004 * br)); p.pitch = -1.0; p.roll = 5
+        for leg in ("del_izq", "del_der"):
+            sx = side_x(leg)
+            p.legs[leg] = ("K", Vector((0.10 * sx, -0.30, 0.035)), Vector((0, 1, 0.05)), Vector((0, 1, -0.15)))
+        for leg in ("tra_izq", "tra_der"):
+            sx = side_x(leg)
+            p.legs[leg] = ("K", Vector((0.15 * sx, 0.30, 0.04)), Vector((0.02 * sx, -1, 0.0)), Vector((0.04 * sx, -1, 0.0)))
+        neck_to(p, (-0.90, 0.09), 26)
+        p.head[1] = 0; p.head[2] = 0
+        el = 24 * pulse(t, 0.3, 0.02); er = 22 * pulse(t, 0.78, 0.02)
+        p.ears = [[8, 6 + el, 4], [8, 6 + er, 4]]
+        p.tail = [[-10, 18], [-10, 14], [-4, 8]]
+        return p
+    loop("echado", 144, lying)
+
     dead = dead_pose()
     still("muerto", dead)
     still("cargado", carried_pose())

@@ -164,6 +164,14 @@ static func flee(door: Vector3, what: String) -> Dictionary:
 	g["huye"] = true
 	return g
 
+## Se aleja a paso ligero de un jabalí que le gruñe (12c-2): no corre (no es una huida), pero no se queda.
+const BACK_OFF_PACE: float = 1.3
+static func back_off(to: Vector3, what: String) -> Dictionary:
+	var g := go_to(to, what)
+	g["corre"] = BACK_OFF_PACE
+	g["aleja"] = true
+	return g
+
 ## Adentro de la casa `home` (-1: su carpa) hasta que los lobos se vayan: no se lo ve. `door`: la puerta
 ## (si no llegó hasta ahí, no se esconde).
 static func shelter(home: int, seconds: float, what: String, door: Vector3 = Vector3.INF) -> Dictionary:
@@ -247,6 +255,7 @@ static func sanitize(raw) -> Array:
 				var g := go_to(Vector3(SaveGame.num(st, "x"), 0.0, SaveGame.num(st, "z")), SaveGame.text(st, "que", "camina"))
 				if st.get("llegada", false) == true: g["llegada"] = true   # la caminata de los que llegan por mar (11.5·2)
 				if st.get("huye", false) == true: g = flee(Vector3(g.x, 0.0, g.z), String(g.que))   # huyendo de los lobos (12c)
+				elif st.get("aleja", false) == true: g = back_off(Vector3(g.x, 0.0, g.z), String(g.que))   # alejándose de un jabalí (12c-2)
 				if st.has("presa"):   # un tramo de la caza (12b)
 					g = stalk(Vector3(g.x, 0.0, g.z), SaveGame.whole(st, "presa", -1), Vector3(SaveGame.num(st, "ax"), 0.0, SaveGame.num(st, "az")), st.has("lento"), String(g.que))
 				out.append(g)

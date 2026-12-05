@@ -95,7 +95,9 @@ func _process(_d: float) -> bool:
 			_check("el dibujo lo soltó", not m.people_view._state.has(vid) and not m.people_view._near.has(vid))
 			var r = m.partidas.save_to("prueba_vida")
 			var txt := FileAccess.get_file_as_string(String(load("res://src/core/save_store.gd").base_dir()).path_join("prueba_vida.json"))
-			_check("se guarda sin él", r.ok and not ('"id": %d,' % vid) in txt)
+			var data = JSON.parse_string(txt)
+			var people_txt := JSON.stringify(_section(data, "gente"))   # solo la gente: los animales (12a) también guardan "id" y los números coinciden
+			_check("se guarda sin él", r.ok and people_txt != "null" and not ('"id":%d,' % vid) in people_txt, "%d caracteres de gente" % people_txt.length())
 			_check("la vida de los heridos se guarda", '"salud"' in txt)
 			DirAccess.remove_absolute(String(load("res://src/core/save_store.gd").base_dir()).path_join("prueba_vida.json"))
 			print("VIDA: %s" % ("todo bien" if fails == 0 else "%d fallas" % fails))
@@ -105,3 +107,12 @@ func _process(_d: float) -> bool:
 ## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
 static func _fotos() -> String:
 	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"
+
+## La sección `name` de una partida guardada, esté donde esté (la busca en el árbol).
+func _section(d, name: String):
+	if d is Dictionary:
+		if d.has(name): return d[name]
+		for k in d:
+			var r = _section(d[k], name)
+			if r != null: return r
+	return null

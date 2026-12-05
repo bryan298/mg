@@ -664,6 +664,30 @@ Pedido del usuario el 4 de diciembre a la noche: "las amenazas podemos comenzar 
 - **El herido:** con poca vida camina más lento; si queda en el suelo (caído), arranca una cuenta regresiva visible. El más cercano que esté libre y fuera de peligro lo levanta y lo lleva a su casa a reponerse.
 - **La campana** (panel ALARM de la referencia 3): un poste con la campana; tocarla manda a todos a sus casas y el cazador sale. Va en una parte propia, después del ataque.
 
+**12c-2 El jabalí** (5 de diciembre, de madrugada; los "cerdos agresivos" del pedido):
+- **El revolcadero** en el bosque espeso (bosque ahí y alrededor), a 110–300 m del campamento y a más de 45 m de los ciervos y los lobos: el barro con su charco, la tierra hozada, la cama de ramas y hojas y un tronco embarrado donde se rascan. La piara crece como la de ciervos (pare varias crías por año), hasta 6.
+- **Cómo anda:** de día hoza con el hocico en la tierra y se mueve de a pocos metros; de noche se echa en el revolcadero.
+- **No ataca de entrada** (Farthest Frontier desde la 0.9.6: "non-hostile by default"):
+  - al que se le acerca a 12 m le GRUÑE (plantado de frente, la crin erizada, castañeteando), y los de su piara también;
+  - el que lo oye se aleja a paso ligero, sin correr;
+  - si se le sigue acercando (6 m) o no se va (6 s), carga; el que carga corre detrás hasta 6 m afuera de su lugar y da colmillazos;
+  - el cargado huye corriendo para afuera; con poca vida cae, y el jabalí lo suelta.
+- **Nadie lo pelea con el hacha:** un jabalí tiene casi el doble de vida que un lobo y pega más fuerte y más lento (Farthest Frontier: 210 y 45 cada 0,8 s contra 80–135 y 28 cada 0,6 s del lobo). La prueba de distribución lo dice: plantado con el hacha, cae una de cada dos veces; corriendo, casi nunca.
+- **El peligro filtra los destinos:** nadie va a trabajar a su lugar; el leñador elige el árbol seguro más cerca en vez de quedarse parado.
+- **El cazador lo caza solo si se lo piden** (la casilla "Cazar jabalíes" de su cabaña, como Farthest Frontier). Deja 2 por guarida. Le tira desde 22 m; herido, el jabalí carga contra él: le sigue tirando mientras viene y, si lo alcanza, retrocede tirándole de cerca (más lento y acertando menos). Da 30 de carne y 2 pieles, y al hombro pesa más (camina a 0,6 de su paso).
+- Los números son PROPUESTOS.
+
+**12c-3 La campana** (5 de diciembre, de madrugada; panel ALARM de la referencia 3):
+- **El poste de la campana:** una obra chica (4 de madera): un poste de tronco sobre un pie de piedras, el brazo con su riostra, la campana de bronce y la soga hasta la mano (`salmar_campana.py`).
+- **Tocarla** es del jugador, con el botón de su ficha ("Tocar la campana" / "Ya pasó"), como la campana de Farthest Frontier:
+  - el adulto libre más cerca corre a la soga y la toca: la campana se balancea mientras suena;
+  - todos se meten en la casa o la carpa más cerca, como ante los lobos, y se quedan adentro mientras suene; los que están cuidando a un caído o peleando, no;
+  - el cazador no se esconde: sale a defender el lugar donde hay lobos o un jabalí cargando, como cuando muerden a alguien;
+  - con "Ya pasó", todos vuelven a lo suyo.
+- **El aviso:** cuando los lobos acechan a alguien o un jabalí carga, y hay campana, el aviso dice "tocá la campana".
+- Se guarda si está sonando.
+- Los números son PROPUESTOS.
+
 **12d La curandera, las hierbas y la enfermedad** (después de ver el 12c en el juego).
 **12e La curtiduría y la ropa** (la piel → el abrigo que abriga de verdad; después).
 

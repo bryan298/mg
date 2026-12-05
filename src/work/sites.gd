@@ -346,6 +346,13 @@ func set_limit(id: int, on: bool, tope: int, minimo: int) -> void:
 	changed.emit(id)
 
 ## ¿Está parado por su meta?
+## La cabaña del cazador caza jabalíes (12c-2; como Farthest Frontier, solo si se lo pide el jugador).
+func set_boar_hunt(id: int, on: bool) -> void:
+	var s := get_site(id)
+	if s.is_empty() or not BUILDINGS[s.tipo].get("caza", false): return
+	s["jabali"] = on
+	changed.emit(id)
+
 static func stopped(s: Dictionary) -> bool:
 	return bool(s.get("parado", false))
 
@@ -1086,7 +1093,7 @@ func save_state() -> Dictionary:
 	return {"siguiente": next_id, "obras": sites.map(func(s): return {"id": s.id, "tipo": s.tipo, "pos": [s.pos.x, s.pos.y, s.pos.z],
 		"giro": s.yaw, "llego": s.llego.duplicate(), "trabajo": s.trabajo, "estado": s.estado, "prioridad": s.get("prioridad", 0),
 		"cupo": s.get("cupo", 0), "auto": s.get("auto", true), "zona": ([s.zona_c.x, s.zona_c.y, s.zona_c.z] if s.has("zona_c") else null),
-		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0))}), "quemado": snappedf(burned, 0.001)}
+		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0)), "jabali": bool(s.get("jabali", false))}), "quemado": snappedf(burned, 0.001)}
 
 func load_state(d: Dictionary) -> void:
 	sites.clear()
@@ -1138,6 +1145,7 @@ func load_state(d: Dictionary) -> void:
 					if i >= 0 and i < Cemetery.capacity(int(inst.columnas), int(inst.filas)): graves[i] = int(t[k])
 			sites[sites.size() - 1]["tumbas"] = graves
 		if bool(BUILDINGS[tipo].get("fosa", false)): sites[sites.size() - 1]["cuerpos"] = clampi(SaveGame.whole(sd, "cuerpos", 0), 0, FOSA_CAP)
+		if bool(BUILDINGS[tipo].get("caza", false)) and sd.get("jabali", false) == true: sites[sites.size() - 1]["jabali"] = true   # caza jabalíes (12c-2)
 		var goal := SaveGame.whole(sd, "meta", -1)   # la meta de la leñera (paso 11); -1: la sugerida
 		if goal >= 0: sites[sites.size() - 1]["meta"] = clampi(goal, 0, PeopleBalance.FIREWOOD_GOAL_MAX)
 		var lim = sd.get("limite", {})   # la meta de un edificio que produce (10·1)

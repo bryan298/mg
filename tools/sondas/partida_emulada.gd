@@ -230,7 +230,7 @@ func _play_harvest(first: bool) -> void:
 func _move_zones() -> void:
 	for sd in m.sites.sites:
 		var info: Dictionary = m.sites.BUILDINGS[sd.tipo]
-		if not info.has("zona") or sd.estado != "lista" or int(sd.get("cupo", 0)) <= 0: continue
+		if not info.has("zona") or not info.has("cosecha") or sd.estado != "lista" or int(sd.get("cupo", 0)) <= 0: continue   # la zona del cazador no se agota (12b: su presa es la fauna)
 		var zc: Vector3 = sd.get("zona_c", sd.pos)
 		if not m.harvest.exhausted(zc, float(info.zona), String(info.cosecha)): continue
 		var best := Vector3.INF

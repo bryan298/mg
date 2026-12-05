@@ -323,7 +323,8 @@ func _ready() -> void:
 	add_child(oxen_view)
 	oxen_view.setup(oxen, oxen_run)
 	var trees := WildlifePlanner.point_grid(harvest.nodes.filter(func(n): return n.tipo == "arbol").map(func(n): return n.pos))   # la guarida, en un hueco del bosque (no se tala nada)
-	var wild_places := WildlifePlanner.places(t, Game.seed, t.spawn, func(q: Vector3) -> bool: return WildlifePlanner.near_point(trees, q, WildlifePlanner.DEN_CLEAR))
+	var rocks := WildlifePlanner.point_grid(harvest.nodes.filter(func(n): return n.tipo == "roca").map(func(n): return n.pos))   # el revolcadero, sin una roca encima (12c-2)
+	var wild_places := WildlifePlanner.places(t, Game.seed, t.spawn, func(q: Vector3, r: float) -> bool: return WildlifePlanner.near_point(trees, q, r), func(q: Vector3, r: float) -> bool: return WildlifePlanner.near_point(rocks, q, r))
 	if OS.get_environment("SALMAR_SIN_FAUNA") != "": wild_places = []   # para medir el año sin la fauna (la comparación A/B del 12)
 	wildlife.setup(wild_places, Game.seed, Clock.day)   # partida nueva o vieja sin fauna: la población inicial
 	wildlife_run = WildlifeRun.new()   # cómo anda la fauna: pastan, se alertan y huyen (12a)

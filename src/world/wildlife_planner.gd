@@ -14,6 +14,9 @@ extends RefCounted
 const SALT: int = 0x51CE7A   ## el azar de la fauna (cell_seed con la semilla mezclada con esto)
 const STEP: float = 8.0      ## m entre los lugares que se prueban
 const DEN_CLEAR: float = 9.0 ## la guarida va en un claro: ningún árbol a menos de esto (la cueva y la tierra pisada de adelante se ven)
+const WALLOW_CLEAR: float = 3.2 ## el revolcadero del jabalí, entre los árboles: ninguno a menos de esto (el barro y la cama se ven)
+const WALLOW_ROCK: float = 4.5  ## ni una roca de la isla a menos de esto (la sonda: una roca grande tapaba todo el barro)
+const WALLOW_FLAT: float = 0.3  ## el suelo del revolcadero, casi plano: a lo sumo tanto de desnivel en 2,4 m (la mancha de barro es plana; en pendiente flotaba)
 
 ## Lo que vive en cada clase de lugar (los números son PROPUESTOS y se miden con el año emulado).
 ##  cuantos: lugares en la isla; desde / hasta: m del campamento del arranque; aparte: m entre dos
@@ -23,12 +26,15 @@ const KINDS := {
 	## La guarida de lobos (12c): en lo hondo del bosque, más allá de donde trabaja hoy el jugador emulado
 	## (el pescador llega a 160 m). `radio`: su territorio (al que entra, lo atacan).
 	"lobo": {"cuantos": 2, "desde": 175.0, "hasta": 340.0, "aparte": 140.0, "radio": 26.0, "tope": 4, "inicial": 3},
+	## La guarida del jabalí (12c-2): el revolcadero en el bosque espeso, como las de Farthest Frontier desde
+	## la 0.9.6; más cerca que los lobos (no ataca de entrada). `radio`: por donde hoza (al que entra, le gruñe).
+	"jabali": {"cuantos": 2, "desde": 110.0, "hasta": 300.0, "aparte": 110.0, "radio": 14.0, "tope": 6, "inicial": 3},
 }
 
-## Todos los lugares de la isla (puro). `spawn`: el centro del campamento del arranque. `tree_at`: si hay
-## un árbol a menos de unos metros de un punto (la guarida va en un hueco del bosque: no se tala nada para
-## ponerla, así el bosque no cambia); sin él, no se mira.
-static func places(t: TerrainData, seed: int, spawn: Vector3, tree_at: Callable = Callable()) -> Array:
+## Todos los lugares de la isla (puro). `spawn`: el centro del campamento del arranque. `tree_at(q, r)`: si
+## hay un árbol a menos de `r` m de `q` (la guarida va en un hueco del bosque: no se tala nada para ponerla,
+## así el bosque no cambia); sin él, no se mira.
+static func places(t: TerrainData, seed: int, spawn: Vector3, tree_at: Callable = Callable(), rock_at: Callable = Callable()) -> Array:
 	var out: Array = []
 	for especie in KINDS:
 		var k: Dictionary = KINDS[especie]
@@ -39,12 +45,18 @@ static func places(t: TerrainData, seed: int, spawn: Vector3, tree_at: Callable 
 			if taken.size() >= int(k.cuantos): break
 			var p: Vector3 = c[1]
 			if taken.any(func(q): return Vector2(q.x - p.x, q.z - p.z).length() < float(k.aparte)): continue
-			if especie == "lobo" and tree_at.is_valid() and bool(tree_at.call(p)): continue   # la cueva, en un claro (sin árboles a menos de DEN_CLEAR)
+			if especie == "lobo" and tree_at.is_valid() and bool(tree_at.call(p, DEN_CLEAR)): continue   # la cueva, en un claro (sin árboles a menos de DEN_CLEAR)
+			if especie == "jabali" and tree_at.is_valid() and bool(tree_at.call(p, WALLOW_CLEAR)): continue   # el revolcadero, en un hueco chico entre los árboles
+			if especie == "jabali" and rock_at.is_valid() and bool(rock_at.call(p, WALLOW_ROCK)): continue   # y sin una roca encima
+			if especie != "lobo" and taken_all(out).any(func(q): return Vector2(q.x - p.x, q.z - p.z).length() < 45.0): continue   # no encima de otro lugar (el jabalí junto a un manchón de ciervos)
 			taken.append(p)
 		for p in taken:
 			var giro := atan2(spawn.x - p.x, spawn.z - p.z)   # la boca de la guarida, hacia el campamento
 			out.append({"i": out.size(), "especie": especie, "centro": p, "radio": float(k.radio), "tope": int(k.tope), "inicial": int(k.inicial), "giro": giro})
 	return out
+
+static func taken_all(out: Array) -> Array:
+	return out.map(func(pl): return pl.centro)
 
 ## Los lugares que sirven para `especie`, con su puntaje: [puntaje, Vector3].
 static func _candidates(t: TerrainData, seed: int, spawn: Vector3, especie: String, k: Dictionary) -> Array:
@@ -99,6 +111,27 @@ static func _score(t: TerrainData, x: float, z: float, especie: String) -> float
 			around /= 16.0
 			if around < 0.45: return 0.0
 			return around
+		"jabali":
+			# El bosque espeso (panel BOAR de la referencia 3): bosque ahí mismo y alrededor, a 8-16 m; el
+			# hueco del revolcadero lo asegura `tree_at`
+			var here := t.layer_at("forest", x, z)
+			if here < 0.4: return 0.0
+			var h0 := t.ground_height(x, z)
+			for a in 8:   # casi plano (la mancha de barro no se dobla con el suelo)
+				var ang := a * TAU / 8.0
+				if absf(t.ground_height(x + cos(ang) * 2.4, z + sin(ang) * 2.4) - h0) > WALLOW_FLAT: return 0.0
+			var around := 0.0
+			var ok := 0
+			for a in 8:
+				var ang := a * TAU / 8.0
+				for r in [8.0, 16.0]:
+					var px: float = x + cos(ang) * r
+					var pz: float = z + sin(ang) * r
+					around += t.layer_at("forest", px, pz)
+					if ground_ok(t, px, pz): ok += 1
+			around /= 16.0
+			if around < 0.5 or ok < 13: return 0.0   # espeso, y que se pueda andar alrededor (hoza por ahí)
+			return around + here * 0.5
 	return 0.0
 
 ## Una grilla de puntos (los árboles) para preguntar rápido si hay uno cerca (pura).

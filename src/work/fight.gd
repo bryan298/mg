@@ -14,6 +14,13 @@ extends RefCounted
 ##     Por eso casi nadie muere en el acto: queda caído, y muere solo si nadie lo levanta (PeopleSim).
 ## El que tiene el hacha (o el pico, o la pala) en la mano se defiende a golpes; el lobo que queda con poca
 ## vida (WOLF_FLEE) huye a su guarida. Los números son PROPUESTOS y se miden con el año emulado.
+##
+## El jabalí (12c-2): casi el doble de vida que un lobo y un colmillazo más fuerte y más lento (Farthest
+## Frontier: 210 de vida y 45 cada 0,8 s, contra 80–135 y 28 cada 0,6 s del lobo; acá, escalado como el
+## lobo). No ataca de entrada: GRUÑE primero (GRUNT_M) y carga solo si el otro se le sigue acercando
+## (CHARGE_M) o no se va (GRUNT_S); no persigue más allá de su territorio y suelta al caído. Contra un
+## jabalí nadie se planta con el hacha: se aleja (la prueba de distribución, test_jabali: plantado, cae la mitad de las veces);
+## pelearlo es cosa del cazador, con el arco desde lejos y, si lo alcanza, de cerca retrocediendo (Hunting.CLOSE_*).
 
 const WOLF_HP: float = 50.0
 const WOLF_FLEE: float = 18.0      ## con tanta vida o menos, el lobo huye a su guarida
@@ -29,6 +36,28 @@ const SWING_MAX: float = 19.0
 const ARROW_DMG: float = 30.0      ## una flecha del cazador (dos voltean a un lobo)
 const FALLEN: float = 22.0         ## con tanta vida o menos, cae: no puede más (y los lobos lo sueltan)
 const REACH: float = 1.4           ## m: a esta distancia muerde (y lo alcanzan los golpes)
+
+const BOAR_HP: float = 90.0
+const BOAR_FLEE: float = 20.0      ## con tanta vida o menos, el jabalí huye a su guarida
+const TUSK_S: float = 1.8          ## s entre colmillazo y colmillazo
+const TUSK_HIT: float = 0.65
+const TUSK_HIT_RUN: float = 0.5
+const TUSK_MIN: float = 14.0
+const TUSK_MAX: float = 20.0
+const GRUNT_M: float = 12.0        ## a esta distancia gruñe al que se acerca (la advertencia)
+const CHARGE_M: float = 6.0        ## más cerca que esto, carga
+const GRUNT_S: float = 6.0         ## gruñendo tanto sin que el otro se vaya, carga
+
+## La vida de cada especie que pelea, y con cuánta huye (puro).
+static func hp_of(especie: String) -> float:
+	return BOAR_HP if especie == "jabali" else WOLF_HP
+static func flee_hp(especie: String) -> float:
+	return BOAR_FLEE if especie == "jabali" else WOLF_FLEE
+
+## Un colmillazo (puro con su azar): el daño, 0 si erró.
+static func tusk(rng: RandomNumberGenerator, running: bool = false) -> float:
+	if rng.randf() >= (TUSK_HIT_RUN if running else TUSK_HIT): return 0.0
+	return rng.randf_range(TUSK_MIN, TUSK_MAX)
 
 ## Una mordida (pura con su azar): el daño, 0 si erró.
 static func bite(rng: RandomNumberGenerator, running: bool = false) -> float:
@@ -50,14 +79,19 @@ static func armed_step(st: Dictionary) -> bool:
 		"pelear": return true
 	return false
 
-## Una pelea entera de `wolves` lobos con una persona (pura con su azar), para la prueba de distribución.
-## `armed`: si se defiende; `chase_s`: cuántos s la persiguen antes de llegar a donde la sueltan (el borde
-## del territorio o la puerta de una casa) si huye. Devuelve {vida, caido, lobos_heridos, lobos_muertos, s}.
-static func simulate(wolves: int, armed: bool, chase_s: float, rng: RandomNumberGenerator, health := 100.0) -> Dictionary:
+## Una pelea entera de `wolves` lobos (o jabalíes, con `especie`) con una persona (pura con su azar), para
+## la prueba de distribución. `armed`: si se defiende; `chase_s`: cuántos s la persiguen antes de llegar a
+## donde la sueltan (el borde del territorio o la puerta de una casa) si huye. Devuelve {vida, caido,
+## lobos_heridos, lobos_muertos, s} (los "lobos" son los animales, de la especie que sean).
+static func simulate(wolves: int, armed: bool, chase_s: float, rng: RandomNumberGenerator, health := 100.0, especie := "lobo") -> Dictionary:
+	var boar := especie == "jabali"
+	var full := hp_of(especie)
+	var flee := flee_hp(especie)
+	var every := TUSK_S if boar else BITE_S
 	var hp: Array = []
-	for i in wolves: hp.append(WOLF_HP)
+	for i in wolves: hp.append(full)
 	var next_bite: Array = []
-	for i in wolves: next_bite.append(rng.randf_range(0.0, BITE_S))   # no muerden todos a la vez
+	for i in wolves: next_bite.append(rng.randf_range(0.0, every))   # no muerden todos a la vez
 	var next_swing := SWING_S * 0.5
 	var t := 0.0
 	var dt := 0.1
@@ -66,18 +100,18 @@ static func simulate(wolves: int, armed: bool, chase_s: float, rng: RandomNumber
 		t += dt
 		var active := 0
 		for i in wolves:
-			if float(hp[i]) <= WOLF_FLEE: continue   # huyó
+			if float(hp[i]) <= flee: continue   # huyó
 			active += 1
 			if t >= float(next_bite[i]):
-				next_bite[i] = float(next_bite[i]) + BITE_S
-				health -= bite(rng, not armed)   # el desarmado corre: le cuesta más morder
-				if health <= FALLEN: return {"vida": maxf(health, 0.0), "caido": true, "lobos_heridos": hp.filter(func(h): return float(h) < WOLF_HP).size(), "lobos_muertos": hp.filter(func(h): return float(h) <= 0.0).size(), "s": t}
+				next_bite[i] = float(next_bite[i]) + every
+				health -= tusk(rng, not armed) if boar else bite(rng, not armed)   # el desarmado corre: le cuesta más morder
+				if health <= FALLEN: return {"vida": maxf(health, 0.0), "caido": true, "lobos_heridos": hp.filter(func(h): return float(h) < full).size(), "lobos_muertos": hp.filter(func(h): return float(h) <= 0.0).size(), "s": t}
 		if active == 0: break
 		if armed and t >= next_swing:
 			next_swing += SWING_S
 			# Le pega al lobo que está más entero de los que siguen peleando
 			var best := -1
 			for i in wolves:
-				if float(hp[i]) > WOLF_FLEE and (best < 0 or float(hp[i]) > float(hp[best])): best = i
+				if float(hp[i]) > flee and (best < 0 or float(hp[i]) > float(hp[best])): best = i
 			if best >= 0: hp[best] = float(hp[best]) - swing(rng)
-	return {"vida": health, "caido": health <= FALLEN, "lobos_heridos": hp.filter(func(h): return float(h) < WOLF_HP).size(), "lobos_muertos": hp.filter(func(h): return float(h) <= 0.0).size(), "s": t}
+	return {"vida": health, "caido": health <= FALLEN, "lobos_heridos": hp.filter(func(h): return float(h) < full).size(), "lobos_muertos": hp.filter(func(h): return float(h) <= 0.0).size(), "s": t}

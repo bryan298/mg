@@ -65,6 +65,7 @@ var moving_zone := false           ## "mover zona": el próximo clic pone la zon
 var _zone_aim := Vector3.INF
 var _move_btn: Button = null
 var _goal_row: HBoxContainer = null   ## la meta de la leñera (paso 11): − la meta +, y volver a la sugerida
+var _boar_btn: CheckButton = null     ## la cabaña del cazador (12c-2): si caza jabalíes
 var _goal_n: Label = null
 var _goal_auto: Button = null
 var _limit_box: VBoxContainer = null   ## la meta de un edificio que produce (10·1): parar en, volver bajo, la barra, automático
@@ -402,7 +403,7 @@ func _build(world: Node3D) -> void:
 static func prey_marks(wild: Wildlife, c: Vector3, r: float) -> Array:
 	var out: Array = []
 	for a in wild.animals.values():
-		if Hunting.LIMIT.has(String(a.especie)) and Vector2(a.pos.x - c.x, a.pos.z - c.z).length() <= r: out.append([a.pos, "ciervo"])
+		if Hunting.LIMIT.has(String(a.especie)) and Vector2(a.pos.x - c.x, a.pos.z - c.z).length() <= r: out.append([a.pos, "jabali" if String(a.especie) == "jabali" else "ciervo"])
 	return out
 
 ## Lo que dice el panel de la cabaña del cazador (puro con la fauna, 12b): cada manchón de su zona con
@@ -410,11 +411,16 @@ static func prey_marks(wild: Wildlife, c: Vector3, r: float) -> Array:
 static func hunt_text(wild: Wildlife, c: Vector3, r: float) -> String:
 	var parts: PackedStringArray = []
 	for pl in wild.places:
-		if not Hunting.LIMIT.has(String(pl.especie)): continue
+		if not String(pl.especie) in Hunting.ALWAYS: continue   # los manchones de ciervos (las guaridas de jabalí van aparte: el revisor)
 		if Vector2(pl.centro.x - c.x, pl.centro.z - c.z).length() > r + float(pl.radio): continue
 		parts.append("%d de %d" % [wild.count(int(pl.i)), int(pl.tope)])
-	if parts.is_empty(): return "No hay ciervos en su zona: mové la zona hacia un manchón."
-	return "En su zona: %s con ciervos (%s). Deja %d en cada uno para que la manada crezca." % ["un manchón" if parts.size() == 1 else "%d manchones" % parts.size(), ", ".join(parts), int(Hunting.LIMIT.ciervo)]
+	var boars: PackedStringArray = []   # las guaridas de jabalí de la zona (12c-2): las caza solo si se lo pide
+	for pl in wild.places:
+		if String(pl.especie) != "jabali" or Vector2(pl.centro.x - c.x, pl.centro.z - c.z).length() > r + float(pl.radio): continue
+		boars.append("%d de %d" % [wild.count(int(pl.i)), int(pl.tope)])
+	var boar_txt := "" if boars.is_empty() else " Jabalíes: %s (deja %d por guarida)." % [", ".join(boars), int(Hunting.LIMIT.jabali)]
+	if parts.is_empty(): return "No hay ciervos en su zona: mové la zona hacia un manchón." + boar_txt
+	return "En su zona: %s con ciervos (%s). Deja %d en cada uno para que la manada crezca.%s" % ["un manchón" if parts.size() == 1 else "%d manchones" % parts.size(), ", ".join(parts), int(Hunting.LIMIT.ciervo), boar_txt]
 
 func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 	var has_jobs: bool = done and int(info.get("puestos", 0)) > 0
@@ -493,6 +499,9 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		else:
 			_zone_text.text = "En su zona: %d %s." % [left, what[0] if left == 1 else what[1]]
 			_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
+	# La cabaña del cazador (12c-2): si caza jabalíes
+	_boar_btn.visible = done and info.get("caza", false)
+	if _boar_btn.visible: _boar_btn.set_pressed_no_signal(bool(s.get("jabali", false)))
 	# La leñera (paso 11): su meta, como los límites de Farthest Frontier
 	_goal_row.visible = info.has("convierte")
 	if info.has("convierte") and stocks:
@@ -1035,6 +1044,17 @@ func _build_work(box: VBoxContainer) -> void:
 	_goal_auto.pressed.connect(func(): sites.set_firewood_goal(selected, -1))
 	_goal_row.add_child(_goal_auto)
 	_build_limits()
+	_boar_btn = CheckButton.new()   # el cazador (12c-2): el jabalí da más carne y dos pieles, pero se defiende
+	_boar_btn.name = "CazarJabalies"
+	_boar_btn.text = "Cazar jabalíes"
+	_boar_btn.focus_mode = Control.FOCUS_NONE
+	_boar_btn.tooltip_text = "El jabalí da mucha carne y dos pieles, pero herido carga contra el cazador"
+	_boar_btn.add_theme_color_override("font_color", UIStyle.INK)
+	_boar_btn.add_theme_color_override("font_pressed_color", UIStyle.INK)
+	_boar_btn.add_theme_color_override("font_hover_color", UIStyle.INK)
+	_boar_btn.visible = false
+	_boar_btn.toggled.connect(func(on: bool): sites.set_boar_hunt(selected, on))
+	_work.add_child(_boar_btn)
 	var zrow := HBoxContainer.new()   # "zona de trabajo" (la de la referencia): moverla
 	zrow.alignment = BoxContainer.ALIGNMENT_CENTER
 	_work.add_child(zrow)

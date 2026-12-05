@@ -176,21 +176,24 @@ func blocked(id: int, now: float) -> bool:
 	return true
 
 ## Lo marcado más cerca de `from` que nadie reservó y se puede cosechar hoy (-1 si nada).
-func nearest_free(from: Vector3, day: int, now: float = 0.0) -> int:
+func nearest_free(from: Vector3, day: int, now: float = 0.0, skip: Callable = Callable()) -> int:
 	var best := -1
 	var best_d := INF
 	for id in marked:
 		if _held.has(id) or not ready(id, day) or blocked(id, now): continue
 		var d: float = from.distance_squared_to(nodes[id].pos)
 		if d < best_d:
+			if skip.is_valid() and bool(skip.call(nodes[id].pos)): continue   # en peligro (12c-2), como nearest_in
 			best_d = d
 			best = id
 	return best
 
 ## Lo más cerca de `from` de un tipo, adentro de la zona de un oficio (centro y radio), que
 ## nadie reservó y se puede cosechar hoy (paso 9.3: el leñador tala lo de su zona aunque no esté
-## marcado, como en Farthest Frontier; no sale de ahí). -1 si no queda nada.
-func nearest_in(center: Vector3, radius: float, tipo: String, from: Vector3, day: int, now: float = 0.0) -> int:
+## marcado, como en Farthest Frontier; no sale de ahí). -1 si no queda nada. `skip(pos)`: lo que no
+## sirve aunque esté (12c-2: en el territorio de los lobos o el revolcadero del jabalí); se pregunta
+## solo por el que va ganando, así cuesta poco.
+func nearest_in(center: Vector3, radius: float, tipo: String, from: Vector3, day: int, now: float = 0.0, skip: Callable = Callable()) -> int:
 	var best := -1
 	var best_d := INF
 	var r2 := radius * radius
@@ -203,6 +206,7 @@ func nearest_in(center: Vector3, radius: float, tipo: String, from: Vector3, day
 		if _held.has(id) or not ready(id, day, now) or blocked(id, now): continue
 		var d: float = from.distance_squared_to(c)
 		if d < best_d:
+			if skip.is_valid() and bool(skip.call(c)): continue
 			best_d = d
 			best = id
 	return best

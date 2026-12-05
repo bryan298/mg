@@ -3731,6 +3731,68 @@ Lo que el usuario preguntó: "si recibe daño o se enferma, ¿quién lo cura?". 
 - **La choza para el caído** era la primera de la lista, no la más cerca, y la curandera podía acostarse en la suya. Ahora es la más cerca y nunca la propia.
 - Textos: "va a que le curen la herida", "espera sentada" o "sentado", "herida" o "herido" según quién.
 
+## El jabalí (paso 12c-2) (5 de diciembre, de madrugada)
+
+Los "cerdos agresivos" del pedido del usuario. Diseño en `docs/ALDEANOS.md` 5.21 ("12c-2 El jabalí"); como Farthest Frontier desde la 0.9.6, donde los jabalíes salen de guaridas y son "non-hostile by default".
+- **El revolcadero** (`WildlifePlanner`, "jabali"):
+  - va en el bosque espeso, a 110–300 m del campamento y a más de 45 m de los ciervos y los lobos;
+  - en un hueco chico entre los árboles, sin una roca encima y casi plano (la mancha de barro no se dobla con el suelo). La primera sonda lo encontró debajo de una roca grande, y en pendiente flotaba;
+  - el modelo (`salmar_caza.py`, "revolcadero"): el barro con su charco, la tierra hozada en terrones, la cama de ramas y hojas secas, y un tronco caído embarrado donde se rascan.
+- **La piara** crece como la de ciervos, hasta 6. Una partida guardada antes del jabalí recibe su piara al cargar.
+- **Cómo anda** (`WildlifeRun._think_boar`):
+  - de día hoza con el hocico en la tierra y se mueve de a pocos metros; de noche se echa en el revolcadero;
+  - al que se le acerca a 12 m le gruñe, plantado de frente, y los de su piara también;
+  - si se le sigue acercando (6 m) o no se va (6 s), carga y da colmillazos; lo suelta afuera de su lugar (radio + 6 m) o si cae;
+  - herido, se echa a reponerse hasta curarse (si no, se levantaba y volvía a huir sin fin).
+- **La gente** (`PeopleSim.boar_grunt / boar_charge / boar_gore`):
+  - el que oye el gruñido se aleja a paso ligero, sin correr, y el aviso dice "Un jabalí le gruñó a Ilda: se aleja de su revolcadero";
+  - al que le carga, huye corriendo para afuera de su lugar;
+  - nadie lo pelea con el hacha. La prueba de distribución (mil peleas) lo justifica: plantado con el hacha cae la mitad de las veces; corriendo, casi nunca; nunca muerto en el acto.
+- **El cazador lo caza solo si se lo piden** (la casilla "Cazar jabalíes" de su cabaña, como Farthest Frontier):
+  - deja 2 por guarida;
+  - le tira desde 22 m (al ciervo, desde 15), así le entran unas cuatro flechas mientras viene cargando;
+  - si lo alcanza, retrocede y le sigue tirando de cerca (2,4 s para tensar, 70 % de acierto). Con el cuchillo perdía: 4 de daño por segundo contra 6 del jabalí, y caía en 2 de cada 12 cazas;
+  - da 30 de carne y 2 pieles, y al hombro pesa más (camina a 0,6 de su paso).
+
+  En 24 cazas con 24 semillas: 24 jabalíes, ningún cazador caído; en 14 el jabalí lo alcanzó y lo dejó con 45 a 84 de vida (herido: va a la curandera).
+- **Los textos** nombran a la presa: "acecha al jabalí", "caza un jabalí", "carnea el jabalí" (antes decía "caza una cierva" también para el jabalí).
+- **El modelo** suma dos animaciones (`salmar_fauna.py`):
+  - gruñir: la cabeza baja con los colmillos adelante, la crin erizada, las quijadas castañeteando, un tirón al resoplar y escarbando con una mano;
+  - echado: la panza en el suelo, las manos dobladas debajo y el hocico apoyado.
+- **Lo que arregló de paso:**
+  - **el leñador ya no se queda parado** si el árbol más cerca está en peligro: elige el árbol seguro más cerca (`Harvest.nearest_in` con `skip`). Lo había anotado el revisor del 12c, y con el jabalí en el bosque espeso pasaba siempre;
+  - **la carne del cazador entra en la cuenta de las raciones:** el año con `caza=1` daba "las raciones no cuadran" todos los días (25 fallas en la semilla 77);
+  - **`partida_emulada` con la cabaña del cazador** daba un SCRIPT ERROR: movía zonas suponiendo que toda obra con zona cosecha nodos;
+  - **`sonda_bueyes`** fallaba a veces: en la espera de 1,5 s un peón alcanzaba a llevar un tronco a mano, y con 5 faltantes ya no hay arrastre (sin aviso, que está bien). Ahora el chequeo es enseguida.
+- Pruebas en `test_jabali` (9): el revolcadero y su lugar, la piara y la partida vieja, la pelea, el gruñido sin carga, la carga y la suelta, la noche, el pedido del cazador, una caza entera y lo que arregló el revisor. Sonda `sonda_jabali`, con fotos: el revolcadero con la piara hozando, el gruñido, la carga, la carga contra el cazador, el jabalí al hombro y la noche.
+
+### Lo que arregló el revisor
+- **El jabalí herido soltaba al cazador enseguida:** la correa se medía con la posición del cazador, que tira desde 22 m (afuera de su lugar). Al que lo hirió ahora lo persigue hasta 20 m más allá, medido con el jabalí.
+- **El panel del cazador contaba la guarida de jabalí como "un manchón con ciervos".**
+- **El que iba a levantar a un caído junto al revolcadero se daba vuelta** con el gruñido, y el caído se desangraba: ahora sigue.
+- **El que lleva a un herido o una presa al hombro** soltaba la carga en el revolcadero si el jabalí le cargaba: ahora sigue a su paso (el jabalí lo suelta a los 20 m).
+- **El gruñido levantaba al jabalí herido** que se reponía echado.
+- **Al desangrarse, la causa decía siempre "los lobos":** ahora nombra lo que lo lastimó (se guarda).
+- **El peón que cosecha lo marcado** se quedaba sin nada por un solo árbol junto al jabalí: ahora toma el marcado seguro más cerca.
+- **El jabalí volvía a su lugar al paso de caminar** (0,8 m/s): ahora al trote.
+- **De noche no se rescataba a nadie junto al revolcadero:** eso era para los lobos, que rondan de noche; el jabalí duerme.
+
+### El lote sobre 8c10ad3 (12a–d) y el año con el cazador
+- **El año con `caza=1`** (tres semillas, sin el arreglo de la carne):
+
+  | Semilla | Muertes | Ciervos cazados | Ataques de lobos |
+  |---|---|---|---|
+  | 1234 | 2 | 1 | 0 |
+  | 77 | 8 | 5 | 0 |
+  | 4242 | 8 | 1 | 0 |
+
+  Todas las muertes son de hambre (y una de frío) entre los días 23 y 28, el mismo problema de la comida al final del invierno. Una más: "Olalla murió de sed con el pozo a mano", la falla vigilada que ya había aparecido; queda para reproducirla.
+- **El lote** (46 sondas sobre una copia quieta de 8c10ad3, la partida de 8 días, la regresión y el rendimiento):
+  - en verde salvo dos sondas, y ninguna de las dos era un bug del juego:
+    - **`sonda_bueyes`** daba el aviso del buey sin guía solo a veces (la espera; arreglada arriba);
+    - **`sonda_vida`**, "se guarda sin él", buscaba el número del muerto en todo el guardado, y desde la fauna (12a) los animales también guardan "id" con números que coinciden con los de la gente. Ahora mira solo la sección de la gente;
+  - la partida de 8 días: todo bien. La regresión: 0 de 14 fotos para revisar. El rendimiento: 120 FPS.
+
 ## Lo que sigue
 
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):

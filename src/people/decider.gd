@@ -173,15 +173,19 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var cut_off: bool = ctx_sites != null and ctx_sites.blocked(int(job_site.id), now)
 			if wild and not cut_off:
 				hunt_carcass = Hunting.carcass_for(job_site, zc, zr, wild, hunts)
-				if hunt_carcass >= 0 and int(wild.carcasses[hunt_carcass].get("mesa", -1)) != int(job_site.id) and (night or _dangerous(ctx, wild.carcasses[hunt_carcass].pos)): hunt_carcass = -1   # a buscar cuerpos, de día y fuera del territorio de los lobos (el revisor)
+				var wolf_danger_c: Callable = ctx.get("wolf_danger", ctx.get("danger", Callable()))
+				if hunt_carcass >= 0 and int(wild.carcasses[hunt_carcass].get("mesa", -1)) != int(job_site.id) and (night or (wolf_danger_c.is_valid() and bool(wolf_danger_c.call(wild.carcasses[hunt_carcass].pos)))): hunt_carcass = -1   # a buscar cuerpos, de día y fuera del territorio de los lobos (el revisor); el revolcadero del jabalí, sí (el jabalí avisa antes)
 				if hunt_carcass < 0 and not night:
-					hunt_prey = Hunting.pick_prey(zc, zr, from, wild, hunts, ctx.get("wild_state", func(_id): return "pasta"))
-					if hunt_prey >= 0 and _dangerous(ctx, wild.animals[hunt_prey].pos): hunt_prey = -1   # los lobos (12c): a cazar no se va a su territorio
+					hunt_prey = Hunting.pick_prey(zc, zr, from, wild, hunts, ctx.get("wild_state", func(_id): return "pasta"), bool(job_site.get("jabali", false)))
+					if hunt_prey >= 0:   # los lobos (12c): a cazar no se va a su territorio (al jabalí sí se va: es la presa)
+						var prey_boar := String(wild.animals[hunt_prey].especie) == "jabali"
+						var wolf_danger: Callable = ctx.get("wolf_danger", Callable())
+						if (wolf_danger.is_valid() and bool(wolf_danger.call(wild.animals[hunt_prey].pos))) if prey_boar else _dangerous(ctx, wild.animals[hunt_prey].pos): hunt_prey = -1
 					if hunt_prey >= 0:   # que vuelva antes de acostarse: ir, acecharla y traerla a paso de cargado
 						var far: float = Vector2(wild.animals[hunt_prey].pos.x - from.x, wild.animals[hunt_prey].pos.z - from.z).length()
-						if too_late(hour, far + (far + 20.0) / Hunting.CARRY_SLOW, p.speed, 30.0 + Hunting.BUTCHER_S): hunt_prey = -1
+						if too_late(hour, far + (far + 20.0) / Hunting.carry_slow(String(wild.animals[hunt_prey].especie)), p.speed, 30.0 + Hunting.BUTCHER_S): hunt_prey = -1
 			var busy := hunt_carcass >= 0 or hunt_prey >= 0
-			idle_why = "no llegan a la cabaña" if cut_off else ("" if busy else ("es de noche" if night else (Hunting.wait_why(zc, zr, wild) if wild else "no hay presas")))
+			idle_why = "no llegan a la cabaña" if cut_off else ("" if busy else ("es de noche" if night else (Hunting.wait_why(zc, zr, wild, bool(job_site.get("jabali", false))) if wild else "no hay presas")))
 			scores["oficio" if busy else "puesto"] = JOB_SCORE if busy else JOB_IDLE_SCORE
 		elif info.get("cura", false):   # la curandera (12d): primero el que espera que lo cure; si no, su huerta
 			var patients: Array = ctx.get("patients_of", func(_h): return []).call(int(job_site.id))
@@ -211,11 +215,12 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			if info.has("convierte") and ctx_sites:
 				idle_why = firewood_wait(ctx_sites.firewood_total(stocks), Sites.firewood_goal(job_site, ctx_sites.homes_count()))
 			if idle_why == "":
-				job_node = harvest.nearest_in(Sites.zone_center(job_site), float(info.zona), String(info.cosecha), from, day, now)
-				if job_node < 0: idle_why = zone_why(harvest, job_site, info, day, now)
-				elif _dangerous(ctx, harvest.nodes[job_node].pos):   # los lobos (12c): no se va a su territorio
-					job_node = -1
-					idle_why = "hay lobos cerca de su zona"
+				# Lo más cerca que no esté en el territorio de los lobos ni en el revolcadero del jabalí (12c; el
+				# revisor: con el más cerca en peligro, toda la zona esperaba)
+				job_node = harvest.nearest_in(Sites.zone_center(job_site), float(info.zona), String(info.cosecha), from, day, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))
+				if job_node < 0:
+					if harvest.nearest_in(Sites.zone_center(job_site), float(info.zona), String(info.cosecha), from, day, now) >= 0: idle_why = "lo que queda en su zona está junto a los lobos o al jabalí"
+					else: idle_why = zone_why(harvest, job_site, info, day, now)
 			scores["oficio" if job_node >= 0 else "puesto"] = JOB_SCORE if job_node >= 0 else JOB_IDLE_SCORE
 	# Su casa (11a): con poca leña, a buscar
 	var wood_pile := -1
@@ -266,8 +271,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		if ws > 0.0 and have_w > 0 and too_late(hour, _errand_m(from, nearest_water(water, door_w).uso, door_w), p.speed): ws = 0.0
 		if ws > 0.0: scores["agua"] = ws
 	if harvest and stocks and peon and harvest.has_work(day, now):
-		node = harvest.nearest_free(from, day, now)
-		if node >= 0 and _dangerous(ctx, harvest.nodes[node].pos): node = -1   # lo marcado en el territorio de los lobos (12c) espera
+		node = harvest.nearest_free(from, day, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))   # lo marcado junto a los lobos o al jabalí espera; lo demás no (el revisor)
 		if node >= 0: scores["cosechar"] = HARVEST_SCORE
 	var sites: Sites = ctx.get("sites")
 	var haul: Array = []
@@ -311,7 +315,8 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		for q in ctx.get("fallen", []):
 			if q.id == p.id or taken_r.has(q.id): continue
 			if near_wolf.is_valid() and bool(near_wolf.call(q.position, RESCUE_CLEAR)): continue
-			if night and _dangerous(ctx, q.position): continue   # de noche los lobos rondan su territorio: se espera a la mañana (el revisor: entraba, huía y volvía)
+			var wolf_d: Callable = ctx.get("wolf_danger", ctx.get("danger", Callable()))
+			if night and wolf_d.is_valid() and bool(wolf_d.call(q.position)): continue   # de noche los lobos rondan su territorio: se espera a la mañana (el revisor: entraba, huía y volvía); el jabalí de noche duerme
 			var dr := Vector2(q.position.x - from.x, q.position.z - from.z).length()
 			if dr < best_r:
 				best_r = dr
@@ -535,7 +540,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var wild: Wildlife = ctx.get("wildlife")
 			var c: Dictionary = wild.carcasses[hunt_carcass]
 			var table := Sites.table_of(job_site)
-			var name := ("el ciervo" if bool(c.macho) else "la cierva") if String(c.especie) == "ciervo" else "el " + String(c.especie)
+			var name: String = Hunting.prey_words(String(c.especie), bool(c.macho))[0]
 			if int(c.get("mesa", -1)) == int(job_site.id):
 				plan = [Plan.go_to(Hunting.butcher_spot(job_site), "va a la mesa de carnear"), Plan.butcher(int(job_site.id), hunt_carcass, table, "carnea " + name)]
 			else:
@@ -547,8 +552,9 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var wild: Wildlife = ctx.get("wildlife")
 			var a: Dictionary = wild.animals[hunt_prey]
 			var table := Sites.table_of(job_site)
-			var la := "el ciervo" if bool(a.macho) else "la cierva"   # (el revisor: "el ciervo" también a la cierva)
-			plan = [Plan.hunt(hunt_prey, int(job_site.id), a.pos, "caza " + ("un ciervo" if bool(a.macho) else "una cierva")),
+			var words: Array = Hunting.prey_words(String(a.especie), bool(a.macho))   # (el revisor: "el ciervo" también a la cierva; 12c-2: y al jabalí)
+			var la: String = words[0]
+			plan = [Plan.hunt(hunt_prey, int(job_site.id), a.pos, "caza " + String(words[1])),
 				Plan.lift_prey(hunt_prey, a.pos, "se carga %s al hombro" % la),
 				Plan.go_to(Hunting.butcher_spot(job_site), "lleva %s a la cabaña" % la),
 				Plan.butcher(int(job_site.id), hunt_prey, table, "carnea " + la)]
