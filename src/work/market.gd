@@ -24,6 +24,12 @@ const PILE_FLOOR_FIREWOOD: int = 6
 ## Lo que se pudre rápido no va al puesto (las bayas, el pescado fresco: como el granero, 10c).
 const MIN_SHELF_DAYS: float = 10.0
 
+## El reparto (10·4b, como Farthest Frontier): el puesto abastece las casas cuya puerta queda a menos de
+## RADIUS m (propuesto, docs/ALDEANOS.md 5.18) y que no tienen otro puesto más cerca. Cuando una de esas
+## casas queda con poco (las mismas marcas con que hoy sale uno de la casa a buscar), el mercader le lleva
+## desde el puesto; y esa casa no manda a nadie a buscar mientras al puesto le quede.
+const RADIUS: float = 30.0
+
 static func is_stall(s: Dictionary) -> bool:
 	return not s.is_empty() and String(s.get("estado", "")) == "lista" and bool(Sites.BUILDINGS[s.tipo].get("mercado", false))
 
@@ -98,6 +104,120 @@ static func _job_for(k: String, s: Dictionary, w: Dictionary, stocks: Stocks, wa
 			if fits.is_valid() and not bool(fits.call(spot.uso)): return {}
 			return {"que": "agua", "tipo": "agua", "agua": spot, "n": PeopleBalance.WATER_CARRY}
 	return {}
+
+## El puesto que abastece a una casa (puro con los datos): el terminado más cerca de su puerta, dentro
+## de RADIUS, al que se llega (`now` >= 0: sin los que quedaron de lado); {} si ninguno.
+static func stall_of_home(sites: Sites, home: Dictionary, now: float = -1.0) -> Dictionary:
+	if sites == null or home.is_empty(): return {}
+	var door := Sites.door_of(home)
+	var best := {}
+	var best_d := RADIUS
+	for s in sites.sites:
+		if not is_stall(s): continue
+		if now >= 0.0 and sites.blocked(int(s.id), now): continue
+		var d := Vector2(float(s.pos.x) - door.x, float(s.pos.z) - door.z).length()
+		if d <= best_d:
+			best_d = d
+			best = s
+	return best
+
+## El aviso al terminar el puesto (puro, 10·4c; panel 5 de la referencia de la interfaz).
+static func opened_text(homes: int) -> String:
+	if homes <= 0: return "El puesto de mercado no tiene casas a menos de %d m: todavía no abastece a nadie." % int(RADIUS)
+	return "El mercado abastece %s." % ("una casa" if homes == 1 else "%d casas" % homes)
+
+## Lo que le falta al puesto y no hay en las pilas para traerle (puro con los datos): "comida", "leña" o
+## "" si nada. Solo cuando le queda menos de la cuarta parte: es para avisar (10·4c).
+static func short_of(s: Dictionary, sites: Sites, stocks: Stocks) -> String:
+	if not is_stall(s) or stocks == null or not staffed(sites, s) or homes_of(s, sites).is_empty(): return ""   # sin casas o sin mercader, no hay a quién repartir: no avisa
+	var h := have(s)
+	var c := caps(s)
+	var granaries := Granary.ids_of(sites)
+	if int(h["leña"]) * 4 < int(c["leña"]) and source_pile(stocks, "leña", s.pos, PILE_FLOOR_FIREWOOD, granaries, 1 << 20, 1) < 0: return "leña"
+	if int(h.comida) * 4 < int(c.comida) and food_choices(s, stocks, granaries).is_empty(): return "comida"
+	return ""
+
+## El aviso de lo que le falta (puro).
+static func short_text(what: String) -> String:
+	return "Al puesto de mercado le falta %s: en las pilas no hay para llevarle." % what
+
+## Las casas que quedarían en el radio de un puesto en `at` (puro con los datos): para el fantasma al
+## ubicarlo (10·4c). Sin mirar si otro puesto les queda más cerca.
+static func homes_near(sites: Sites, at: Vector3) -> Array:
+	var out: Array = []
+	if sites == null: return out
+	for h in sites.sites:
+		if not Sites.is_home(h): continue
+		var door := Sites.door_of(h)
+		if Vector2(at.x - door.x, at.z - door.z).length() <= RADIUS: out.append(h)
+	return out
+
+## Las casas que abastece un puesto (puro con los datos): terminadas y con este como su puesto.
+static func homes_of(stall: Dictionary, sites: Sites, now: float = -1.0) -> Array:
+	var out: Array = []
+	if not is_stall(stall) or sites == null: return out
+	for h in sites.sites:
+		if not Sites.is_home(h): continue
+		if int(stall_of_home(sites, h, now).get("id", -1)) == int(stall.id): out.append(h)
+	return out
+
+## ¿El puesto de la casa le cubre `what` ("comida", "leña" o "agua")? (puro con los datos) Sí si tiene
+## puesto y al puesto le queda de eso: entonces la casa no manda a nadie a buscarlo.
+static func covers(sites: Sites, home: Dictionary, what: String, now: float = -1.0) -> bool:
+	var s := stall_of_home(sites, home, now)
+	if s.is_empty() or not staffed(sites, s): return false   # sin mercader que reparta no cubre a nadie (el revisor)
+	match what:
+		"comida": return not sites.pantry_free_all(int(s.id)).is_empty()
+		"leña": return Sites.firewood_of(s) >= 1.0
+		"agua": return sites.water_free(int(s.id)) > 0
+	return false
+
+## ¿Tiene el puesto un mercader que pueda trabajar? (lo pone PeopleSim en `Sites.staffed`; si no se sabe, sí)
+static func staffed(sites: Sites, s: Dictionary) -> bool:
+	return not (sites.staffed is Dictionary) or int((sites.staffed as Dictionary).get(int(s.id), 0)) > 0
+
+## El próximo reparto del mercader (puro con los datos), o {}: {casa, que, tipo, n}. Entre las casas que
+## abastece (con gente), lo que más falta en proporción entre lo que está bajo la marca de la casa
+## (HOME_FOOD_LOW, FIREWOOD_LOW, HOME_WATER_LOW, contando lo que ya viene en camino) y el puesto tiene;
+## la leña de una casa vacía va primero si hace frío (`air`: sin leña la casa no abriga). La comida, la que menos
+## tiene la casa de lo que tiene el puesto (así come variado). Lleva un canasto, un atado o un balde.
+static func delivery_job(stall: Dictionary, sites: Sites, now: float = -1.0, air: float = 15.0) -> Dictionary:
+	if not is_stall(stall) or sites == null: return {}
+	var sid := int(stall.id)
+	var food_free := sites.pantry_free_all(sid)
+	var food_total := 0
+	for k in food_free: food_total += int(food_free[k])
+	var wood := int(floor(Sites.firewood_of(stall)))
+	var water := sites.water_free(sid)
+	var best := {}
+	var best_need := 0.0
+	for h in homes_of(stall, sites, now):
+		var hid := int(h.id)
+		if not sites.lived(hid): continue
+		var cands: Array = []
+		var f := Sites.pantry_total(h) + sites.food_coming(hid)
+		if f <= PeopleBalance.HOME_FOOD_LOW and food_total > 0:
+			var kind := Decider.pantry_pick(sites.pantry_with_coming(hid), food_free)
+			if kind != "":
+				var n := mini(mini(PeopleBalance.MARKET_FOOD_CARRY, PeopleBalance.HOME_FOOD - f), int(food_free[kind]))
+				cands.append(["comida", kind, n, 1.0 - float(f) / float(PeopleBalance.HOME_FOOD)])
+		var w := Sites.firewood_of(h) + float(sites.firewood_coming(hid))
+		if w <= PeopleBalance.FIREWOOD_LOW and wood > 0:
+			var n := mini(mini(PeopleBalance.MARKET_FIREWOOD_CARRY, int(floor(PeopleBalance.HOME_FIREWOOD - w))), wood)
+			# Con frío la leña pesa entera y la casa vacía va primero; templado (la casa casi no quema) pesa la
+			# mitad: no le gana a una casa con hambre (el revisor)
+			var cold := air < PeopleBalance.HOME_COLD_C
+			cands.append(["leña", "leña", n, (1.0 - w / PeopleBalance.HOME_FIREWOOD) * (1.0 if cold else 0.5) + (0.5 if cold and w <= 0.0 else 0.0)])
+		var a := Sites.water_of(h) + sites.water_coming(hid)
+		if a <= PeopleBalance.HOME_WATER_LOW and water > 0:
+			var n := mini(mini(PeopleBalance.WATER_CARRY, PeopleBalance.HOME_WATER - a), water)
+			cands.append(["agua", "agua", n, 1.0 - float(a) / float(PeopleBalance.HOME_WATER)])
+		for c in cands:
+			if int(c[2]) <= 0: continue
+			if float(c[3]) > best_need:
+				best_need = float(c[3])
+				best = {"casa": hid, "que": String(c[0]), "tipo": String(c[1]), "n": int(c[2])}
+	return best
 
 ## De qué pila se trae `kind` al puesto en `at` (-1 si no hay): de las que no son de un granero y
 ## tienen más de `floor` libres (se lleva lo que sobra arriba de eso, hasta `want`, y por lo menos

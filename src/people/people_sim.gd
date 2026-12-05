@@ -67,6 +67,11 @@ var deaths: Deaths = null          ## los muertos (11.5·4): el cuerpo queda don
 var burials := Burials.new()       ## quién lleva a qué muerto y qué lugar del cementerio se está cavando (11.5·4c; no se guarda)
 var _gloom := false                ## la aldea con muertos sin enterrar y sin cementerio (11.5·4d; Mourning.village_gloom)
 var _gloom_t := 0.0
+var _stall_t := 0.0
+var _stall_warned := {}            ## "puesto:lo que falta" → el día que se avisó (una vez por día)
+var _stall_primed := false         ## ya pasó la primera vuelta (la de cargar la partida, que no avisa)
+var _woken := {}                   ## mercader → el plan con que se lo despertó (no se lo vuelve a cortar con el mismo plan)
+const STALL_EVERY: float = 2.0     ## cada cuánto se mira si una casa de un puesto quedó baja (10·4b)
 var _oxen_synced := false          ## los bueyes con el yugo puesto, anotados en Oxen: al cargar, o si cambia la gente
 var _hold_frame := -1              ## lo que esperan los bueyes (Oxen.hold), calculado una vez por cuadro
 var _hold := {}
@@ -111,10 +116,13 @@ func step(delta: float) -> void:
 	if sites:   # la leña de las casas (11a): solo queman las que tienen gente
 		var lived := {}
 		var homeless := 0
+		var staffed := {}
 		for p in people.all():
 			if p.home >= 0: lived[p.home] = true
 			else: homeless += 1
+			if p.job >= 0 and Decider.is_laborer(p, 12.0, Clock.day): staffed[p.job] = int(staffed.get(p.job, 0)) + 1   # quién puede trabajar cada puesto (el reparto, 10·4b)
 		sites.occupied = lived
+		sites.staffed = staffed
 		sites.homeless = homeless
 		sites.burn(delta / GameClock.seconds_per_hour(Clock.hour), air_c)
 		_limit_t += delta
@@ -154,6 +162,18 @@ func step(delta: float) -> void:
 			jobs_changed.emit(ch)
 	_homes_t += delta
 	_gloom_t += delta
+	_stall_t += delta
+	if sites and _stall_t >= STALL_EVERY:   # el mercader que atiende sale cuando una casa de su radio queda baja (10·4b): no espera a terminar de atender
+		_stall_t = 0.0
+		wake_merchants()
+		for s in sites.sites:
+			if not Market.is_stall(s): continue
+			var short := Market.short_of(s, sites, stocks)   # al puesto le falta algo que no hay en las pilas: una vez por día (10·4c)
+			var key := "%d:%s" % [int(s.id), short]
+			if short != "" and int(_stall_warned.get(key, -1)) != Clock.day:
+				_stall_warned[key] = Clock.day
+				if _stall_primed: Events.say(Market.short_text(short), "warning")   # la primera vuelta (al cargar) solo anota: no avisa de golpe
+		_stall_primed = true
 	if _gloom_t >= 1.0:   # cada segundo: hay muertos de la aldea sin enterrar y ningún cementerio (11.5·4d)
 		_gloom_t = 0.0
 		var gloom := Mourning.village_gloom(deaths, sites)
@@ -328,6 +348,15 @@ func _run(p: Person, t: float) -> float:
 				p.step_t += t
 				return 0.0
 			var kind := SaveGame.text(st, "tipo")
+			if st.has("n"):   # el mercader carga del puesto lo que lleva a una casa (10·4b)
+				var got := sites.withdraw(SaveGame.whole(st, "casa", -1), kind, SaveGame.whole(st, "n", 1)) if sites and p.carry == "" else 0
+				if got <= 0:
+					_fail(p)   # al puesto ya no le quedaba: decide otra cosa
+					return t - need
+				p.carry = kind
+				p.carry_n = got
+				_next(p)
+				return t - need
 			if p.carry != "" or sites == null or not sites.take_food(SaveGame.whole(st, "casa", -1), kind, p.id):
 				_fail(p)   # ya no quedaba: decide otra cosa
 				return t - need
@@ -739,6 +768,8 @@ func _decide(p: Person) -> void:
 	_serial[p.id] = _serial.get(p.id, 0) + 1
 	p.plan = d.plan
 	p.why = d.why
+	if not d.why.is_empty() and d.why[0][0] in ["despensa", "abastecer", "agua"] and not d.plan.is_empty(): stats["errands"] = stats.get("errands", 0) + 1   # los mandados de las casas (10·4d)
+	if not d.plan.is_empty() and String(d.plan[0].get("que", "")).begins_with("va al puesto a cargar"): stats["deliveries"] = stats.get("deliveries", 0) + 1
 	p.step = 0
 	p.step_t = 0.0
 	if d.reserve >= 0 and stocks: stocks.reserve(d.reserve, p.id, int(d.get("reserve_n", 1)))
@@ -758,6 +789,34 @@ func _decide(p: Person) -> void:
 	if not d.get("reserve_burial", []).is_empty(): burials.claim(int(d.reserve_burial[0]), p.id, int(d.reserve_burial[1]), int(d.reserve_burial[2]))
 	if not d.get("reserve_haul", []).is_empty() or d.get("reserve_ox", -1) >= 0: _hold_frame = -1   # cambió lo que falta o quién lleva a cuál: lo que esperan los bueyes se vuelve a calcular
 	stats.decisions += 1
+
+## ¿Lo que lleva lo cargó en su puesto? (el plan del reparto: un paso "despensa" con "n" sobre su puesto, ya hecho)
+func _from_stall(p: Person) -> bool:
+	if p.job < 0: return false
+	for i in mini(p.step, p.plan.size()):
+		var st: Dictionary = p.plan[i]
+		if st.get("k") == "despensa" and st.has("n") and SaveGame.whole(st, "casa", -1) == p.job: return true
+	return false
+
+## El mercader que atiende detrás del mostrador sale cuando una casa de su radio queda baja (10·4b),
+## con las mismas compuertas que el Decider: no al puesto al que no se llega, no de noche ni al
+## atardecer, no si el mandado no vuelve antes de acostarse. Solo al que está atendiendo (el que va a la
+## plaza, no), y una vez por plan: si el Decider igual no se lo da, no queda cortándose cada 2 s (el revisor).
+func wake_merchants() -> void:
+	if sites == null or GameClock.is_night_hour(Clock.hour) or Decider.is_evening(Clock.hour): return
+	var now := now_hours()
+	for s in sites.sites:
+		if not Market.is_stall(s) or sites.blocked(int(s.id), now): continue
+		var job := Market.delivery_job(s, sites, now, air_c)
+		if job.is_empty(): continue
+		var door := Sites.door_of(sites.get_site(int(job.casa)))
+		var counter := Market.counter_spot(s)
+		for p in people.all():
+			if p.job != int(s.id) or not String(p.current_step().get("que", "")).begins_with("atiende el puesto"): continue
+			if int(_woken.get(p.id, -1)) == int(_serial.get(p.id, 0)): continue
+			if Decider.too_late(Clock.hour, Decider._errand_m(p.position, counter, door), p.speed): continue
+			_woken[p.id] = int(_serial.get(p.id, 0))
+			interrupt(p)
 
 ## El luto de `p` ahora (11.5·4d): por quién (el que termina más tarde) y si la aldea está triste.
 func refresh_grief(p: Person) -> void:
@@ -975,6 +1034,16 @@ func _drop(p: Person) -> void:
 	if p.carry == "cuerpo":
 		p.carry = ""
 		p.carry_n = 0
+	if p.carry != "" and sites and _from_stall(p):   # lo que el mercader cargó en su puesto vuelve al puesto, no a una pila (10·4b)
+		var back := 0
+		match p.carry:
+			"leña": back = sites.store_firewood(p.job, p.carry_n)
+			"agua": back = sites.store_water(p.job, p.carry_n)
+			_: back = sites.store_food(p.job, p.carry, p.carry_n)
+		p.carry_n -= back
+		if p.carry_n <= 0:
+			p.carry = ""
+			p.carry_n = 0
 	if stocks:
 		stocks.release(p.id)
 		if p.carry != "":   # interrumpido con algo en la mano (una ración, lo cosechado): vuelve a su pila

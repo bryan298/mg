@@ -107,6 +107,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var idle_why := "no queda nada en su zona"   # por qué espera en su puesto (lo dice el plan)
 	var ox_drag := {}    # el boyero (10·3b): {buey, obra, que, pila, n}, lo que arrastra con el buey
 	var stall_fill := {}   # el mercader (10·4a): {que, tipo, pila | agua, n}, lo que lleva al puesto
+	var stall_deliver := {}   # el mercader (10·4b): {casa, que, tipo, n}, lo que lleva del puesto a una casa
 	var ctx_sites: Sites = ctx.get("sites")
 	if laborer and not job_site.is_empty() and stocks:
 		var info: Dictionary = Sites.BUILDINGS[job_site.tipo]
@@ -147,9 +148,14 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var speed := p.speed
 			var fits := func(src: Vector3) -> bool: return not too_late(hour, _errand_m(from, src, counter), speed)   # que vuelva antes de acostarse
 			var cut_off: bool = ctx_sites != null and ctx_sites.blocked(int(job_site.id), now)   # no se llega al mostrador (PeopleSim._unreachable_work): no va y viene con el canasto
-			if ctx_sites and not cut_off: stall_fill = Market.fill_job(job_site, ctx_sites, stocks, water, fits)
-			idle_why = "no llegan al puesto" if cut_off else ("" if not stall_fill.is_empty() else Market.wait_why(job_site, ctx_sites, stocks, water, fits) if ctx_sites else "el puesto está lleno")
-			scores["oficio" if not stall_fill.is_empty() else "puesto"] = JOB_SCORE if not stall_fill.is_empty() else JOB_IDLE_SCORE
+			if ctx_sites and not cut_off:
+				# Primero el reparto (10·4b): lo que le falta a una casa de su radio, desde el puesto; si no, llenarlo
+				stall_deliver = Market.delivery_job(job_site, ctx_sites, now, float(ctx.get("air", 15.0)))
+				if not stall_deliver.is_empty() and too_late(hour, _errand_m(from, counter, Sites.door_of(ctx_sites.get_site(int(stall_deliver.casa)))), speed): stall_deliver = {}
+				if stall_deliver.is_empty(): stall_fill = Market.fill_job(job_site, ctx_sites, stocks, water, fits)
+			var busy := not stall_fill.is_empty() or not stall_deliver.is_empty()
+			idle_why = "no llegan al puesto" if cut_off else ("" if busy else Market.wait_why(job_site, ctx_sites, stocks, water, fits) if ctx_sites else "el puesto está lleno")
+			scores["oficio" if busy else "puesto"] = JOB_SCORE if busy else JOB_IDLE_SCORE
 		elif info.get("corral", false):   # el boyero (10·3b): con algo pesado que arrastrar, va a buscar al buey
 			var ctx_oxen: Oxen = ctx.get("oxen")
 			var free: Array = ctx_oxen.free_in(job_site) if ctx_oxen else []
@@ -177,6 +183,9 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		# que no entraba volvía a la pila: lo encontró el revisor)
 		var have := Sites.firewood_of(home) + float(ctx_sites.firewood_coming(int(home.id)) if ctx_sites else 0)
 		var a := firewood_score(have, air)
+		# Se la lleva el mercader (10·4b). La red de seguridad de la investigación (lo más criticado de
+		# Farthest Frontier, gente que se congela con leña en el almacén): con frío y casi sin leña, va igual
+		if a > 0.0 and Market.covers(ctx_sites, home, "leña", now) and not (have < PeopleBalance.MARKET_COLD_SELF and air < PeopleBalance.HOME_COLD_C): a = 0.0
 		if a > 0.0:
 			wood_pile = stocks.pile_of("leña", from)
 			if wood_pile >= 0 and have > 0.0 and too_late(hour, _errand_m(from, stocks.piles[wood_pile].uso, Sites.door_of(home)), p.speed): wood_pile = -1
@@ -193,6 +202,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	if laborer and stocks and ctx_s and Sites.is_home(home):
 		var have_food := Sites.pantry_total(home) + ctx_s.food_coming(int(home.id))
 		var ps := pantry_score(have_food)
+		if ps > 0.0 and have_food > 0 and Market.covers(ctx_s, home, "comida", now): ps = 0.0   # se la lleva el mercader (10·4b)
 		if ps > 0.0:
 			var door := Sites.door_of(home)
 			var near := {}   # tipo → qué tan lejos está su pila más cerca, desde la casa
@@ -209,6 +219,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	if laborer and ctx_s and Sites.is_home(home) and not water.is_empty():
 		var have_w := Sites.water_of(home) + ctx_s.water_coming(int(home.id))
 		var ws := water_score(have_w)
+		if ws > 0.0 and have_w > 0 and Market.covers(ctx_s, home, "agua", now): ws = 0.0   # se la lleva el mercader (10·4b)
 		var door_w := Sites.door_of(home)
 		if ws > 0.0 and have_w > 0 and too_late(hour, _errand_m(from, nearest_water(water, door_w).uso, door_w), p.speed): ws = 0.0
 		if ws > 0.0: scores["agua"] = ws
@@ -285,6 +296,19 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var reserve_field: Array = []
 	var reserve_ox := -1             ## el buey que va a buscar (10·3b)
 	match best:
+		"oficio" when not stall_deliver.is_empty():   # el mercader (10·4b): carga en el puesto y lo lleva a la despensa de la casa
+			var house: Dictionary = ctx.get("sites").get_site(int(stall_deliver.casa))
+			var n := int(stall_deliver.n)
+			var kind := String(stall_deliver.tipo)
+			var what := "agua" if kind == "agua" else ("leña" if kind == "leña" else String(PeopleBalance.FOODS[kind].get("varios", PeopleBalance.FOODS[kind].nombre)))
+			match String(stall_deliver.que):
+				"comida": reserve_food = [int(house.id), n, kind]
+				"leña": reserve_firewood = [int(house.id), n]
+				"agua": reserve_water_home = [int(house.id), n]
+			plan = [Plan.go_to(Market.counter_spot(job_site), "va al puesto a cargar " + what),
+				Plan.take_home(int(job_site.id), kind, Market.look_point(job_site), ("carga %s en el canasto" % what) if String(stall_deliver.que) == "comida" else ("ata la leña" if kind == "leña" else "llena el balde"), n, true),
+				Plan.go_to(Sites.door_of(house), "le lleva %s a una casa" % what),
+				Plan.store_home(int(house.id), house.pos, "deja %s en la casa" % what)]
 		"oficio" when not stall_fill.is_empty():   # el mercader (10·4a): a la pila (o al agua), y de vuelta al mostrador a acomodarlo
 			var counter := Market.counter_spot(job_site)
 			var n := int(stall_fill.n)

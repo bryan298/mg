@@ -410,6 +410,8 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		if harvest:
 			for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day): marks.append([harvest.mark_pos(id), harvest.nodes[id].tipo])
 		_zone.show_at(c, float(info.zona), terrain, ok, marks)
+	elif info.get("mercado", false):   # el puesto (10·4c): su radio, con un canasto sobre cada casa que abastece
+		_zone.show_at(s.pos, Market.RADIUS, terrain, true, Market.homes_of(s, sites).map(func(h): return [h.pos, "casa"]) if done else Market.homes_near(sites, s.pos).map(func(h): return [h.pos, "casa"]))
 	else: _zone.hide_ring()
 	if not has_jobs: return
 	var max_n: int = int(info.puestos)
@@ -441,7 +443,7 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		_zone_text.text = salt_house_text(left, fresh, Decider.salt_wait(fresh > 0, left, salt_piles > 0))
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if fresh <= 0 or (left <= 0 and salt_piles <= 0) else UIStyle.INK_SOFT)
 	elif info.get("mercado", false):   # el puesto de mercado (10·4a): lo que guarda (el panel con el reparto, en la parte c)
-		_zone_text.text = stall_text(Market.have(s), Market.caps(s))
+		_zone_text.text = stall_text(Market.have(s), Market.caps(s), Market.homes_of(s, sites).size() if done else -1)
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
 	elif info.get("corral", false):   # el corral (10·3b): qué hacen los boyeros (cada buey con su guía, en la parte c)
 		_zone_text.text = "Arrastran troncos y piedras a las obras grandes. Sin nada que arrastrar, los boyeros ayudan como peones."
@@ -664,9 +666,16 @@ static func _burial_head(s: Dictionary) -> String:
 	if used >= cap: return "Lleno: %d tumbas. Trazá otro para los que vengan." % cap
 	return "%d de %d tumbas ocupadas." % [used, cap]
 
-## Lo que guarda el puesto de mercado (puro, 10·4a).
-static func stall_text(have: Dictionary, caps: Dictionary) -> String:
-	return "Guarda %d de %d raciones, %d de %d atados de leña y %d de %d tragos de agua." % [int(have.comida), int(caps.comida), int(have["leña"]), int(caps["leña"]), int(have.agua), int(caps.agua)]
+## Lo que guarda el puesto de mercado (puro, 10·4a) y, terminado, cuántas casas abastece (10·4c).
+static func stall_text(have: Dictionary, caps: Dictionary, homes: int = -1) -> String:
+	var t := "Guarda %d de %d raciones, %d de %d atados de leña y %d de %d tragos de agua." % [int(have.comida), int(caps.comida), int(have["leña"]), int(caps["leña"]), int(have.agua), int(caps.agua)]
+	if homes < 0: return t
+	return t + "\n" + homes_words(homes)
+
+## Cuántas casas abastece el puesto, en palabras (puro, 10·4c).
+static func homes_words(n: int) -> String:
+	if n <= 0: return "No abastece ninguna casa: no hay casas a menos de %d m." % int(Market.RADIUS)
+	return "Abastece %s: les lleva comida, leña y agua." % ("una casa" if n == 1 else "%d casas" % n)
 
 ## El botón de cada buey (puro).
 static func ox_button_words(has_guide: bool) -> String:

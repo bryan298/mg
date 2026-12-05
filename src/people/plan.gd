@@ -79,8 +79,12 @@ static func salt_fish(site: int, look_at: Vector3, what: String) -> Dictionary:
 static func rake(site: int, look_at: Vector3, what: String) -> Dictionary:
 	return {"k": "rastrillar", "obra": site, "s": PeopleBalance.RAKE_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
-static func take_home(home: int, kind: String, look_at: Vector3, what: String) -> Dictionary:
-	return {"k": "despensa", "casa": home, "tipo": kind, "s": PeopleBalance.TAKE_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+## `n` > 1 (o `kind` "leña" o "agua"): el mercader carga del puesto lo que lleva a una casa (10·4b).
+## `load`: es la carga del mercader (lleva "n" aunque sea una; así no toma la ración que otro reservó).
+static func take_home(home: int, kind: String, look_at: Vector3, what: String, n: int = 1, load: bool = false) -> Dictionary:
+	var st := {"k": "despensa", "casa": home, "tipo": kind, "s": PeopleBalance.TAKE_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+	if load or n > 1 or kind in ["leña", "agua"]: st["n"] = maxi(n, 1)
+	return st
 
 static func store_home(home: int, look_at: Vector3, what: String) -> Dictionary:
 	return {"k": "guardar", "casa": home, "s": PeopleBalance.DROP_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
@@ -177,7 +181,8 @@ static func sanitize(raw) -> Array:
 			"trillar": out.append(thresh(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "trilla")))
 			"despensa":
 				var kind := SaveGame.text(st, "tipo")
-				if PeopleBalance.FOODS.has(kind): out.append(take_home(SaveGame.whole(st, "casa", -1), kind, face, SaveGame.text(st, "que", "agarra comida de la despensa")))
+				if PeopleBalance.FOODS.has(kind) or kind in ["leña", "agua"]:
+					out.append(take_home(SaveGame.whole(st, "casa", -1), kind, face, SaveGame.text(st, "que", "agarra comida de la despensa"), clampi(SaveGame.whole(st, "n", 1), 1, 24), st.has("n")))
 			"guardar": out.append(store_home(SaveGame.whole(st, "casa", -1), face, SaveGame.text(st, "que", "guarda leña")))
 			"comer": out.append(eat(SaveGame.text(st, "que", "come")))
 			"beber": out.append(drink(face, SaveGame.text(st, "que", "toma agua"), SaveGame.whole(st, "casa", -1)))

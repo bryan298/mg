@@ -212,6 +212,7 @@ const MARKET_FOOD: int = 24
 const MARKET_FIREWOOD: int = 12
 const MARKET_WATER: int = 12
 const MARKET_FOOD_CARRY: int = 6      ## un canasto
+const MARKET_COLD_SELF: float = 1.0   ## con frío y menos de esta leña en casa, va a buscarla aunque la cubra el puesto (10·4b, la red de seguridad)
 const MARKET_FIREWOOD_CARRY: int = 4  ## un atado a la espalda
 const HOME_ROT: float = 0.5
 ## El granero del barrio (paso 10c, como el de Manor Lords y los depósitos de Farthest Frontier):

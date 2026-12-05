@@ -3506,6 +3506,45 @@ Como decidió el usuario (`docs/ALDEANOS.md` 5.14 y 5.19). Referencia: `vida_7_c
   - Hay que medir el equilibrio con la máquina quieta, o con varias semillas.
 
 
+## El mercado, partes b y c: el reparto a las casas (paso 10·4b–c) (5 de diciembre, madrugada)
+
+Lo pidió el usuario el 4 de diciembre a la noche ("el resto del mercado"), con la investigación de cómo lo hacen Farthest Frontier y Manor Lords (`docs/investigacion/animo_mercado.md`). Diseño en `docs/ALDEANOS.md` 5.18. Referencias: `logistica_3_mercado.jpg`, paneles 4 y 5, y `logistica_4_interfaz.jpg`, paneles 4 y 5.
+- **El radio:** el puesto abastece las casas cuya puerta queda a menos de 30 m (`Market.RADIUS`, propuesto) y que no tienen otro puesto más cerca.
+- **El reparto:**
+  - Cuando una de esas casas queda baja de comida, leña o agua (las mismas marcas con que hoy sale uno a buscar, contando lo que viene en camino), el mercader carga en el puesto y se lo lleva: un canasto de 6, un atado de 4 o un balde de 4.
+  - Va primero la que más le falta. La leña de una casa vacía va primero con frío; templado, pesa la mitad.
+  - La comida es la que menos tiene la casa: así come variado.
+  - El reparto le gana a llenar el puesto.
+- **Los vecinos dejan de ir solos:** una casa cubierta (con puesto, con mercader que pueda trabajar y con eso en el puesto) no manda a nadie. Sale igual en tres casos:
+  - si no tiene nada ni le viene nada (nadie espera al mercader con la casa vacía);
+  - si al puesto se le acabó;
+  - si hace frío y le queda menos de un atado. Es la red de seguridad: lo más criticado de Farthest Frontier es la gente que se congela con leña en el almacén.
+- **El mercader que atiende detrás del mostrador sale** cuando una casa queda baja, con las mismas compuertas que el Decider: no al puesto al que no se llega, no de noche ni al atardecer, no si no vuelve antes de acostarse. Solo al que atiende, y una vez por plan.
+- **Interrumpido con la carga:** lo que sacó del puesto vuelve al puesto, agua incluida, y lo que traía de una pila vuelve a la pila.
+- **Lo que se ve:**
+  - el radio al ubicar el puesto y al elegirlo: el disco dorado de las zonas de trabajo, con un canasto sobre cada casa que abastece;
+  - el panel: "Abastece 3 casas: les lleva comida, leña y agua";
+  - el aviso al terminarlo: "El mercado abastece 3 casas";
+  - una vez por día, "Al puesto de mercado le falta leña: en las pilas no hay para llevarle", solo si tiene casas y mercader, y no al cargar la partida.
+- **Lo que arregló el revisor independiente:**
+  - el mercader se cortaba cada 2 s aunque no fuera a repartir;
+  - la leña de una casa vacía le ganaba al hambre sin frío;
+  - un puesto sin mercader "cubría" casas;
+  - la carga de una sola ración le quitaba la ración reservada a otro, también al cargar la partida;
+  - el agua del puesto se tiraba al interrumpirlo;
+  - avisos al cargar o de puestos sin casas;
+  - pruebas y sonda con falsos OK.
+- **Pendiente, anotado:**
+  - el canasto del radio se cachea por cuántas casas son, no por cuáles;
+  - `homes_of` recorre todas las obras por cada casa cada 2 s, que es barato con decenas y conviene cachear con cientos.
+- Pruebas en `test_reparto` (10). Sonda nueva `sonda_reparto`:
+  - el aviso;
+  - el canasto en camino (foto);
+  - dos casas abastecidas y ninguna salida de sus vecinos;
+  - el puesto que se ve menos lleno;
+  - nada a la casa de afuera;
+  - el panel y el radio (foto).
+
 ## Lo que sigue
 
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.

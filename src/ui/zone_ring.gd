@@ -10,8 +10,8 @@ const SEGMENTS: int = 96
 const RINGS: int = 8               ## anillos del disco (para seguir el suelo)
 const EDGE: float = 0.3            ## el ancho del borde
 const LIFT: float = 0.16           ## sobre el suelo (que no lo tape el pasto bajo)
-const MARK_LIFT := {"arbol": 3.6, "bayas": 2.0, "roca": 2.2, "pesca": 1.3}
-const MARK_KIND := {"arbol": 0.0, "roca": 1.0, "bayas": 2.0, "pesca": 4.0}   ## 4: el pez, sobre el agua (11b)
+const MARK_LIFT := {"arbol": 3.6, "bayas": 2.0, "roca": 2.2, "pesca": 1.3, "casa": 5.8}
+const MARK_KIND := {"arbol": 0.0, "roca": 1.0, "bayas": 2.0, "pesca": 4.0, "casa": 2.0}   ## 4: el pez, sobre el agua (11b); "casa": el canasto del mercader sobre cada casa que abastece el puesto (10·4c)
 
 var _key := ""
 var _marks: MultiMeshInstance3D = null

@@ -152,6 +152,9 @@ const PANTRY_ROT_EVERY: float = 0.25
 ## Cambió la despensa de una casa (10a). Aparte de `changed`, que rehace los puestos y el dibujo:
 ## comer en casa pasa a cada rato.
 signal pantry_changed(id: int)
+## Los puestos con quien pueda trabajarlos ahora: obra → cuántos (lo pone PeopleSim cada cuadro, como
+## `occupied`; null: no se sabe, y se toma como que sí). El reparto del mercado mira esto (10·4b).
+var staffed = null
 ## Las casas donde vive alguien (casa → true), lo pone PeopleSim cada paso: una casa vacía no
 ## quema leña ni avisa. null: no se sabe (las pruebas sueltas), queman todas.
 var occupied = null
@@ -496,6 +499,30 @@ func take_food(id: int, kind: String, who: int) -> bool:
 	s["despensa"] = d
 	pantry_changed.emit(id)
 	return true
+
+## Saca hasta `n` de `kind` (un tipo de comida, "leña" o "agua") de una despensa: lo que el mercader
+## carga para llevar a una casa (10·4b). Devuelve cuánto sacó (la comida que otro reservó para comer no
+## se toca).
+func withdraw(id: int, kind: String, n: int) -> int:
+	var s := get_site(id)
+	if s.is_empty() or n <= 0: return 0
+	var got := 0
+	match kind:
+		"leña":
+			got = mini(n, int(floor(firewood_of(s))))
+			if got > 0: s["lena"] = firewood_of(s) - got
+		"agua":
+			got = mini(n, water_free(id))
+			if got > 0: s["agua"] = water_of(s) - got
+		_:
+			got = mini(n, pantry_free(id, kind))
+			if got > 0:
+				var d: Dictionary = pantry_of(s).duplicate()
+				d[kind] = int(d[kind]) - got
+				if int(d[kind]) <= 0: d.erase(kind)
+				s["despensa"] = d
+	if got > 0: pantry_changed.emit(id)
+	return got
 
 ## `who` sale a buscar `n` raciones de `kind` para la despensa de su casa: los demás ya las
 ## cuentan (y lo que trae: así el otro trae otra cosa).

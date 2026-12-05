@@ -44,6 +44,8 @@ var jobs_sites := {}           ## paso 9.3: "recolectora" y "lenador" → la obr
 var farming := false           ## siembra=1: pone la granja y los campos
 var farm_fields: Array = []    ## los campos que trazó (ids)
 var houses: Array = []         ## las chozas que puso para el invierno (siembra=1)
+var market := false            ## mercado=1 (10·4d): con las chozas terminadas, pone un puesto de mercado entre ellas
+var stall := -1
 var food_by_day: Array = []    ## [día, raciones en las pilas, en la granja]
 var photos := false            ## fotos=1 (con pantalla): la granja y sus campos a mediodía, día por medio
 var last_photo := -1
@@ -53,6 +55,7 @@ func _initialize() -> void:
 		if a.begins_with("dias="): days = maxi(int(a.get_slice("=", 1)), 1)
 		if a.begins_with("velocidad="): speed = maxf(float(a.get_slice("=", 1)), 1.0)
 		if a == "siembra=1": farming = true
+		if a == "mercado=1": market = true
 		if a == "fotos=1": photos = true
 	DirAccess.make_dir_recursive_absolute(OUT)
 	change_scene_to_file("res://src/main/main.tscn")
@@ -254,6 +257,7 @@ func _play_farming() -> void:
 	if not jobs_sites.has("granja") or int(jobs_sites.granja) < 0: return
 	var farm = m.sites.get_site(jobs_sites.granja)
 	_play_houses()
+	if market: _play_market()
 	if farm.is_empty() or farm.estado != "lista" or farm_fields.size() >= 3: return
 	m.sites.set_cupo(int(farm.id), 3)
 	if jobs_sites.has("recolectora") and int(jobs_sites.recolectora) >= 0: m.sites.set_cupo(jobs_sites.recolectora, 0)
@@ -302,6 +306,23 @@ func _play_houses() -> void:
 		if id < 0: break
 		houses.append(id)
 		log.append("<!-- día %d: el jugador puso una choza para el invierno (obra %d) -->" % [clock.day, id])
+
+## El puesto de mercado (mercado=1, 10·4d): con las dos chozas terminadas, uno entre ellas (en su radio).
+func _play_market() -> void:
+	if stall >= 0 or houses.size() < 2: return
+	for h in houses:
+		if String(m.sites.get_site(h).get("estado", "")) != "lista": return
+	var a: Vector3 = m.sites.get_site(houses[0]).pos
+	var b: Vector3 = m.sites.get_site(houses[1]).pos
+	var mid := (a + b) * 0.5
+	var keep: String = m.build_tool.tipo
+	m.build_tool.tipo = "puesto"
+	for ring in range(4, 26, 2):
+		for k in 16:
+			var q: Vector3 = mid + Vector3(cos(k * TAU / 16.0), 0, sin(k * TAU / 16.0)) * float(ring)
+			if stall < 0 and m.build_tool.check(q) == "": stall = m.build_tool.place_at(q)
+	m.build_tool.tipo = keep
+	if stall >= 0: log.append("<!-- día %d: el jugador puso un puesto de mercado entre las chozas (obra %d) -->" % [clock.day, stall])
 
 ## Un lugar para un campo de `w` × `h` celdas cerca de `near` (Fields.check, como la herramienta de trazar).
 func _field_spot(near: Vector3, w: int, h: int) -> Vector3:
@@ -426,6 +447,8 @@ func _finish() -> void:
 			str(m.stocks.piles.filter(func(pl): return jobs_sites.has("granja") and int(pl.get("obra", -1)) == int(jobs_sites.granja)).map(func(pl): return "%s %d" % [pl.tipo, int(pl.n)]))])
 		if farm_fields.is_empty(): _fail("no se trazó ningún campo")
 		log.append("Chozas para el invierno: %s\n" % (", ".join(houses.map(func(h): return "%s (%.0f %%)" % [m.sites.get_site(h).get("estado", "?"), m.sites.progress(h) * 100.0])) if not houses.is_empty() else "ninguna"))
+	log.append("## Los mandados de las casas (10·4d)\nMandados de la gente para su casa (despensa, leña, agua): %d · repartos del mercader: %d%s\n" % [int(m.people_sim.stats.get("errands", 0)), int(m.people_sim.stats.get("deliveries", 0)), (" · con puesto de mercado (obra %d)" % stall) if stall >= 0 else " · sin puesto de mercado"])
+	print("MERCADO: mandados=%d repartos=%d puesto=%d" % [int(m.people_sim.stats.get("errands", 0)), int(m.people_sim.stats.get("deliveries", 0)), stall])
 	log.append("## Lo cosechado, lo comido y lo podrido\nCosechado: %s · comido: %s · partido: %s · podrido (11c): %s\n" % [str(m.stocks.produced), str(m.stocks.eaten), str(m.stocks.used), str(m.stocks.spoiled)])
 	log.append("## Muertes\n" + ("ninguna" if deaths.is_empty() else "\n".join(deaths.map(func(d): return ("- día %d: %s, de %s (quedaban %d raciones)" % d.slice(0, 4)) + ("" if String(d[4]) == "" else " · lo último: " + String(d[4]))))) + "\n")
 	log.append("## Reglas vigiladas\nNadie en el agua · nadie más de 5 s de juego sin nada que hacer · nadie fuera de la isla · todos los caminos llegan · autoguardado cada día · las raciones cuadran · nadie muere de hambre con comida en las pilas ni de sed con el pozo ni de frío adentro de su choza con leña · nadie helado más de 15 s sin ir a calentarse teniendo dónde.\n")

@@ -489,6 +489,8 @@ func _on_site_changed(id: int) -> void:
 	if _restoring: return   # lo que ya estaba (sus vecinos vienen en la sección de la gente)
 	var nb := Barrows.capacity_of(s)   # el depósito y el granero vienen con sus carretillas (10·2)
 	Events.say("Se terminó %s%s." % [Sites.named(s.tipo), "" if nb <= 0 else (", con una carretilla" if nb == 1 else ", con %s carretillas" % ("dos" if nb == 2 else str(nb)))], "info")
+	if bool(Sites.BUILDINGS[s.tipo].get("mercado", false)):   # el reparto (10·4c): a cuántas casas les va a llevar
+		Events.say(Market.opened_text(Market.homes_of(s, sites).size()), "info")
 	# Una casa: se mudan en el acto los de las carpas a los que les sirve, y el que trabaja lejos se
 	# acerca a su trabajo (10c, Homes; el aviso sale de homes_changed)
 	if int(Sites.BUILDINGS[s.tipo].get("camas", 0)) > 0 and people_sim: people_sim.rehouse()

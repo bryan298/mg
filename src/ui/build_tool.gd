@@ -391,6 +391,9 @@ func _process(_delta: float) -> void:
 		if harvest:
 			for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day): marks.append([harvest.mark_pos(id), harvest.nodes[id].tipo])
 		_zone.show_at(c, float(info.zona), terrain, valid, marks)
+	elif info.get("mercado", false):   # el puesto (10·4c): su radio y un canasto sobre cada casa que va a abastecer
+		var c := ghost_pos.snapped(Vector3.ONE * 0.5)
+		_zone.show_at(c, Market.RADIUS, terrain, valid, Market.homes_near(sites, c).map(func(h): return [h.pos, "casa"]))
 	else: _zone.hide_ring()
 	var turn := "se gira sola hacia el mar" if Sites.BUILDINGS[tipo].get("mar", false) else "R gira"   # la salina (11d): la compuerta, siempre al agua
 	if Sites.BUILDINGS[tipo].get("pozo", false): turn = "azul: hay agua debajo · violeta: salobre · " + turn   # 10c
