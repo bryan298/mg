@@ -130,6 +130,11 @@ func _process(_d: float) -> bool:
 			dad.partner = mom.id
 			for q in [mom, dad, son]: q.family = 5
 			son.parents = [mom.id, dad.id]
+			# El 11.5·4: uno que murió, con el cuerpo donde quedó
+			var gone = m.people.all().back()
+			var gone_id: int = gone.id
+			m.people_sim.die(gone, "hambre")
+			var gone_at: Vector3 = m.deaths.get_dead(gone_id).pos   # donde quedó el cuerpo (puede correrse de una pila: el revisor)
 			# El 10·3: los bueyes, uno corrido de su lugar, y el otro con el yugo puesto (6b)
 			m.oxen.oxen[1].pos += Vector3(3, 0, 1)
 			var guide = m.people.all()[3]
@@ -151,7 +156,7 @@ func _process(_d: float) -> bool:
 				"lena": [hut_id, 5.5], "despensa": {"queso": 3, "galleta": 2}, "quemado": 2.25, "usado": m.stocks.used.duplicate(), "pesca": [fish_id, 123.5],
 				"carretilla": [pusher.id, done_id], "viene": m.arrivals.pending.duplicate(), "botes": 1,
 				"familia": [mom.id, dad.id, son.id],
-				"bueyes": m.oxen.oxen.map(func(o): return [o.id, o.nombre, o.corral]), "estaca": m.oxen.stake, "buey_pos": m.oxen.oxen[1].pos, "boyero": [m.people.all()[3].id, int(m.oxen.oxen[0].id)]}
+				"bueyes": m.oxen.oxen.map(func(o): return [o.id, o.nombre, o.corral]), "estaca": m.oxen.stake, "buey_pos": m.oxen.oxen[1].pos, "boyero": [m.people.all()[3].id, int(m.oxen.oxen[0].id)], "muerto": [gone_id, gone_at]}
 			var r = m.partidas.save_to(SLOT)
 			_check("guarda", r.ok, r.error)
 			_check("en la carpeta de las sondas", FileAccess.file_exists(PROBE_DIR.path_join(SLOT + ".json")))
@@ -223,6 +228,8 @@ func _process(_d: float) -> bool:
 			var g = m.people.get_person(int(expected.boyero[0]))
 			_check("el boyero con su buey (10·3b)", g != null and g.ox == int(expected.boyero[1]), str(g.ox) if g else "no está")
 			m.people_sim.step(0.0)   # el primer paso de la gente vuelve a anotar quién lleva a cada buey
+			var rec: Dictionary = m.deaths.get_dead(int(expected.muerto[0]))
+			_check("el muerto y su cuerpo (11.5·4)", not rec.is_empty() and Vector3(rec.pos).distance_to(expected.muerto[1]) < 0.01 and m.bodies_view.body_of(int(expected.muerto[0])) != null, String(rec.get("nombre", "no está")))
 			_check("y Oxen lo sabe (10·3b)", g != null and m.oxen.led_by(g.id) == int(expected.boyero[1]), str(m.oxen.led_by(g.id)) if g else "")
 			_check("lo que viene por mar y el bote varado (11.5·2)", m.arrivals.pending == expected.viene and m.arrivals.boats.size() == expected.botes and m.arrivals.last_season == 1, str(m.arrivals.pending))
 			_check("y el depósito, con sus pilas y lo que tenían", m.stocks.piles.filter(func(p): return int(p.get("obra", -1)) >= 0).map(func(p): return [p.tipo, p.obra, p.n]) == expected.pilas_obra, str(expected.pilas_obra))

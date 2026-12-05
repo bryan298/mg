@@ -3242,6 +3242,19 @@ Como Farthest Frontier, decidido con el usuario el 4 de diciembre (`docs/ALDEANO
     - interrumpido con el canasto, todo vuelve.
   - La sonda cuenta solo lo que lleva al puesto (no lo que come ni la leña de su casa).
 
+## La muerte, parte a: el cuerpo y el registro (paso 11.5·4a) (4 de diciembre, noche)
+
+El usuario decidió la pieza 7 esta noche (`docs/ALDEANOS.md` 5.14): llevan el cuerpo los peones (sin cortejo), las tumbas quedan para siempre, la lápida lleva el nombre y los años, y el luto dura 3 días con tumba y 6 sin ella. Cómo se arma, en 5.19. Referencia: `vida_7_cementerio.jpg`.
+- **El cuerpo queda donde murió**, envuelto en su mortaja (`tools/blender/salmar_mortaja.py`: el lino crema, facetado, con la cabeza, los hombros y los pies, y tres ataduras de soga). Es del tamaño de su edad: el de un chico, más chico.
+- Si cae encima de una pila (el que muere de hambre se cae junto a la comida), queda en el lugar más cerca que esté afuera de todas. Las del campamento están pegadas: corrido de una, quedaba encima de la de al lado.
+- **El registro de los muertos** (`Deaths`, sección "muertos"): el nombre, el sexo, cuándo nació, cuándo murió y de qué, la edad, dónde está el cuerpo y su tumba. Es lo que va a decir la lápida ("Ilda Corvo · 71 años · de vejez") y lo que va a leer la Crónica.
+- Pruebas en `test_muerte`. Sonda nueva `sonda_muerte`, con fotos del cuerpo de un adulto y el de un chico. `sonda_guardado` mira que el muerto y su cuerpo vuelvan al cargar.
+- **Lo que encontró el revisor, arreglado:**
+  - El cuerpo tampoco queda en el agua (el pescador que muere vadeando quedaba bajo el agua), adentro de una obra, en la puerta de una casa (el bebé de la cuna la tapaba) ni encima de otro cuerpo.
+  - `Deaths.bury` entierra y avisa al dibujo, para la parte c.
+  - Al cargar, los registros sin id se descartan.
+  - Las sondas ya no tienen falsos OK.
+
 ## Lo que sigue
 
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.

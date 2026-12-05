@@ -56,6 +56,8 @@ var cradles_view: CradlesView = null ## las cunas a la puerta de las casas con u
 var oxen: Oxen = null                ## los bueyes (10·3): lo que se guarda
 var oxen_run: OxenRun = null         ## la estaca, la mudanza al corral y el paso
 var oxen_view: OxenView = null       ## y su dibujo
+var deaths: Deaths = null            ## los muertos (11.5·4): lo que se guarda
+var bodies_view: BodiesView = null   ## los cuerpos sin enterrar
 var _nav_baked := false            ## se horneó; falta que el mapa tenga la malla (ver _process)
 var build_ms: Dictionary = {}
 
@@ -241,6 +243,8 @@ func _ready() -> void:
 	partidas.add("llegadas", arrivals)
 	oxen = Oxen.new()   # los bueyes (10·3): los del naufragio, la estaca y quién vive en qué corral
 	partidas.add("bueyes", oxen)
+	deaths = Deaths.new()   # los muertos (11.5·4): el cuerpo donde murió y lo que va a decir su lápida
+	partidas.add("muertos", deaths)
 	weather_fx = WeatherFx.new()   # lluvia, nevada, hojas, rayos y líneas de viento
 	weather_fx.name = "EfectosDelClima"
 	add_child(weather_fx)
@@ -275,6 +279,7 @@ func _ready() -> void:
 	people_sim.sites = sites
 	people_sim.fields = fields
 	people_sim.oxen = oxen   # quién lleva a cada buey (10·3b)
+	people_sim.deaths = deaths
 	people_sim.weather_state = weather.state   # el frío de verdad (paso 8.2)
 	sites.changed.connect(func(_id: int): people_sim.jobs_dirty = true)
 	sites.removed.connect(func(_id: int):
@@ -308,6 +313,10 @@ func _ready() -> void:
 	oxen_view.name = "BueyesDibujo"
 	add_child(oxen_view)
 	oxen_view.setup(oxen, oxen_run)
+	bodies_view = BodiesView.new()   # los cuerpos sin enterrar, en su mortaja (11.5·4a)
+	bodies_view.name = "Cuerpos"
+	add_child(bodies_view)
+	bodies_view.setup(deaths, t)
 	felling = FellingView.new()   # el árbol que cae, la roca que se parte, tocones y astillas
 	felling.name = "LoQueSeCosecha"
 	add_child(felling)

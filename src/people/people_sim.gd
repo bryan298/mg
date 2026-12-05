@@ -63,6 +63,7 @@ var jobs_dirty := true             ## algo cambió (una obra terminada, un cupo)
 var _jobs_t := 0.0
 var _barrows_synced := false        ## las carretillas en la mano, anotadas en Sites (10·2): al cargar, o si cambia la gente
 var oxen: Oxen = null              ## los bueyes (10·3b): quién lleva a cuál
+var deaths: Deaths = null          ## los muertos (11.5·4): el cuerpo queda donde murió, hasta que lo entierran
 var _oxen_synced := false          ## los bueyes con el yugo puesto, anotados en Oxen: al cargar, o si cambia la gente
 var _hold_frame := -1              ## lo que esperan los bueyes (Oxen.hold), calculado una vez por cuadro
 var _hold := {}
@@ -824,6 +825,10 @@ func die(p: Person, cause: String) -> void:
 	p.health = 0.0   # muerto también para quien tenga una referencia vieja (la Crónica, el funeral: el revisor)
 	for q in people.all():   # quien enviuda queda sin pareja (11.5·3: si no, nunca volvía a juntarse; el revisor)
 		if q.partner == id: q.partner = -1
+	if deaths:   # el cuerpo queda donde murió, en su mortaja (11.5·4a)
+		var face := heading(id)
+		var yaw := atan2(face.x, face.z) if face.length() > 0.01 else p.rng.randf() * TAU
+		deaths.add(p, cause, float(Clock.day) + Clock.hour / 24.0, body_spot(p.position, _body_obstacles(), _on_dry_land), yaw)
 	people.remove(id)
 	Events.person_died.emit(id, who, cause)
 	if cause == "vejez":   # como Farthest Frontier 1.0: el de vejez va aparte, menos alarmante (11.5·1)
@@ -995,6 +1000,47 @@ func _sync_oxen() -> void:
 ## ¿Ya se anotó quién lleva a cada buey? (al cargar, en el primer paso; el aviso lo espera)
 func oxen_synced() -> bool:
 	return _oxen_synced
+
+## Dónde queda el cuerpo (puro): donde murió, salvo que haya caído encima de algo (`obstacles`:
+## [[centro, radio], …]: las pilas, las obras, las puertas de las casas, los otros cuerpos) o en el agua
+## (`dry(q) -> bool`): ahí, el lugar más cerca que quede libre. El que muere de hambre se cae junto a la
+## comida (las pilas del campamento están pegadas: correrlo de una lo dejaba encima de la de al lado),
+## el pescador en el agua (y la mortaja quedaba bajo el agua, el revisor), el bebé en la puerta.
+static func body_spot(at: Vector3, obstacles: Array, dry: Callable = Callable()) -> Vector3:
+	if _body_fits(at, obstacles, dry): return at
+	for r in [0.8, 1.4, 2.0, 2.6, 3.2, 4.0, 5.0, 6.5, 8.0, 10.0]:
+		for k in 12:
+			var a := k * TAU / 12.0
+			var q := at + Vector3(cos(a), 0.0, sin(a)) * float(r)
+			if _body_fits(q, obstacles, dry): return q
+	return at
+
+static func _body_fits(q: Vector3, obstacles: Array, dry: Callable) -> bool:
+	if dry.is_valid() and not bool(dry.call(q)): return false
+	for o in obstacles:
+		var c: Vector3 = o[0]
+		if Vector2(q.x - c.x, q.z - c.z).length() < float(o[1]): return false
+	return true
+
+## Lo que un cuerpo no pisa: las pilas, las obras (por su radio), las puertas de las casas y los otros
+## cuerpos sin enterrar.
+func _body_obstacles() -> Array:
+	var out: Array = []
+	if stocks:
+		for pile in stocks.piles: out.append([pile.get("centro", pile.uso), BODY_CLEAR_M])
+	if sites:
+		for s in sites.sites:
+			out.append([s.pos, float(Sites.BUILDINGS[s.tipo].radio) + 0.4])
+			if Sites.is_home(s): out.append([Sites.door_of(s), 1.0])
+	if deaths:
+		for d in deaths.unburied(): out.append([d.pos, BODY_APART_M])
+	return out
+
+func _on_dry_land(q: Vector3) -> bool:
+	return terrain == null or not terrain.is_water(q.x, q.z)
+
+const BODY_APART_M: float = 0.9   ## dos cuerpos, por lo menos a tanto (si no, quedaban encimados)
+const BODY_CLEAR_M: float = 1.9   ## a tanto del centro de una pila (la de la comida mide ~1,5 m)
 
 ## A qué paso camina: con el buey, al del buey (10·3b).
 static func _paced(p: Person, speed: float) -> float:

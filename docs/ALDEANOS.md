@@ -564,6 +564,31 @@ Dentro de lo que decidió el usuario (5.13, punto 3: "mercado con repartidores, 
   - **Los avisos:** "El mercado abastece 5 casas" al terminarlo; "Al puesto le falta leña" cuando no hay de dónde llenarlo.
 - **8d Medirlo:** el año emulado pone un puesto junto a las casas, y se compara cuánto camina la gente por mandados y cuánto trabaja, con y sin mercado.
 
+## 5.19 La pieza 7, la muerte: cómo se arma (4 de diciembre, noche)
+
+Con lo que decidió el usuario (5.14): llevan el cuerpo los peones, las tumbas quedan para siempre, la lápida lleva el nombre y los años, y el luto dura 3 días con tumba y 6 sin ella. Referencia `vida_7_cementerio.jpg`; el cortejo (panel 4) no va, porque el usuario eligió los peones. En cuatro partes:
+- **7a El cuerpo y el registro:**
+  - Al morir, el cuerpo queda donde murió, envuelto en su mortaja (modelo nuevo). El aviso de siempre (la cruz si fue de viejo).
+  - Cada muerto queda en un registro, la sección "muertos", que guarda nombre, sexo, nacimiento, día y causa de la muerte, dónde está el cuerpo y su tumba. Es lo que después lee la Crónica.
+  - Mientras no tenga tumba, el cuerpo se ve donde quedó.
+- **7b El cementerio:**
+  - Se traza como un campo: un rectángulo de 6×6 a 16×16 m.
+  - Lo levantan los constructores: primero las estacas con la soga y después el muro de piedra bajo con su tranquera (panel 2). Pide piedra según el perímetro.
+  - Adentro, lugares de tumba de 1,2×2,4 m en filas.
+  - Uno lleno muestra el aviso "El cementerio está lleno: trazá otro".
+- **7c El entierro:**
+  - Llevar un cuerpo es una tarea de peón, al final de la fila como en Farthest Frontier: después de acarrear y construir, antes de esperar.
+  - El peón va al cuerpo, lo carga al hombro, lo lleva al primer lugar libre del cementerio más cerca, cava (la fosa con la pala, panel 3), lo baja y lo tapa.
+  - Queda el montículo con la cruz de madera y flores; con los días se asienta y crece el pasto.
+  - Al pasar el mouse por la tumba se ve: "Ilda Corvo · 23–71 años · de vejez", con los años de vida que da la decisión B.
+- **7d El luto:**
+  - La familia (pareja, hijos y padres) queda de luto 3 días si el muerto tiene tumba, y 6 si no.
+  - De luto, el ánimo baja 15 y caminan un 10 % más lento.
+  - En la casa, la cinta negra en la puerta y la gota arriba (panel 5). En la carta, "de luto por X (2 días más)".
+  - A veces, el de luto va a sentarse un rato a la tumba.
+  - Sin cementerio, mientras haya cuerpos sin enterrar, toda la aldea tiene 5 menos de ánimo.
+  - Los números son propuestos y se miden con el año emulado.
+
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 
 **Quedó así:** A, trabajo por persona; B, 1 año de juego son 5 años de vida; C, los cupos se llenan solos y lo que fija el jugador no se toca.
