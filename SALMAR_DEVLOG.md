@@ -3928,6 +3928,13 @@ El punto 2 de la cola: nadie muere de hambre con raciones en las pilas ni de sed
 - **El año con todo eso** (seis semillas, sin ventana, a ×30, en paralelo): 21 muertos en total, casi todos los días 25 a 28 y con 0 raciones o casi. Quedan cinco fallas de las reglas vigiladas (tres de hambre con raciones, dos de sed con el pozo), todas al final de una hambruna: con la comida y el agua en cero van primero a buscar la poca comida que queda, lejos, y se secan en el camino. El fondo es la comida del final del invierno (decisión del usuario pendiente). El cazador caza menos que antes de cortar el trabajo por hambre (8 presas en seis semillas): una caza dura medio día y la sed baja 5 por hora caminando; queda para mirar.
 - **Cómo se mide ahora el año emulado** (el usuario, 5-dic: "hay que mejorar cómo lo pruebas, perdemos mucho tiempo"): sin ventana (`--headless`), a ×30 y las semillas en paralelo (la máquina tiene 12 núcleos): seis años en seis minutos, contra cuatro en 28 con ventana y de a uno. **A ×120 no sirve:** el mismo código y las mismas seis semillas dieron 39 muertos (días 13 a 25) contra 21 a ×30 (días 25 a 28). Algo de la simulación depende de cuánto juego pasa por cuadro, y la regla 11 dice que no debería: queda anotado para buscarlo.
 
+## La velocidad ya no cambia lo que pasa (5 de diciembre)
+
+El cierre que pidió el usuario ("que quede todo perfecto antes de seguir"), primero lo que mide todo lo demás. A ×120 el mismo código daba 39 muertos (días 13 a 25) contra 21 a ×30, y la regla 11 dice que la velocidad no cambia nada.
+- **La causa:** el camino que se pide en un cuadro llega en el siguiente (`PathQueue`), y mientras tanto la persona queda parada. Esa espera se contaba en CUADROS: a ×30 un cuadro es 1 s de juego y a ×120 son 4; con unos 40 caminos por día, la gente quedaba parada el 8 % del día a ×30 y un tercio a ×120 (a ×5, lo del jugador, poco más del 1 %). Las mediciones a ×30 eran un poco más duras que el juego de verdad.
+- **El arreglo** (`PeopleSim._sim_t`, `_asked_at`, `_path_credit`): lo que esperó su camino en la fila se le devuelve al plan cuando el camino llega (hasta 12 s; no a las necesidades, que ya corrieron). `test_velocidad`: diez idas y vueltas con la fila de verdad, a ×3 y a ×120, tardan lo mismo (sin el arreglo, 124 s contra 85).
+- **Seis años a cada velocidad, mismo código:** ×120, 25 muertos; ×30, 17, los dos entre los días 24 y 28. Lo que queda de diferencia es el azar del año (la misma semilla 1234 dio 4 y 0 a ×120; la 314 y la 4242 se invierten entre las dos velocidades). A ×30, tres de seis semillas sin ningún muerto.
+
 ## Lo que sigue
 
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):

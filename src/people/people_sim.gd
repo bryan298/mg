@@ -15,6 +15,11 @@ extends Node
 ## pasa por `interrupt`, que limpia lo que estaba haciendo (docs/ALDEANOS.md, 3.3).
 
 const PATH_BUDGET_US: int = 2000
+## El rato que esperó su camino en la fila se le devuelve al plan cuando llega, hasta tanto (s de juego).
+## Sin esto la espera se contaba en CUADROS: a ×30 un cuadro es 1 s de juego y a ×120 son 4, y con unos
+## 40 caminos por día la gente quedaba parada el 8 % del día a ×30 y un tercio a ×120 (el mismo código dio
+## 21 muertos a ×30 y 39 a ×120, 5-dic; la regla 11 dice que la velocidad no cambia nada)
+const PATH_CREDIT_MAX: float = 12.0
 const FAR_DIST: float = 90.0       ## más lejos que esto de la cámara, piensa menos seguido
 const FAR_EVERY: int = 8           ## cada cuántos cuadros piensa lo lejano (GDD)
 const ARRIVE_SLACK: float = 3.0    ## un camino que termina más lejos que esto del destino no llega
@@ -36,6 +41,9 @@ var queue := PathQueue.new()
 ## Cómo se piden los caminos: (desde, hasta) → puntos. Las pruebas ponen uno propio.
 var query: Callable
 var sync_paths := false            ## las pruebas: el camino llega en el acto (sin la fila)
+var _sim_t: float = 0.0            ## los segundos de juego que lleva esta simulación (no se guarda: solo mide esperas)
+var _asked_at := {}                ## id → _sim_t de cuando pidió su camino
+var _path_credit := {}             ## id → s de juego que esperó su camino y se le devuelven al plan (PATH_CREDIT_MAX)
 var camera: Node3D = null          ## para el LOD; sin cámara, todos cerca
 ## El campamento (paso 8.1): las pilas, el agua ([{uso, mira, nombre}]) y las entradas de las
 ## carpas. Sin campamento (las pruebas viejas), nadie come, toma ni duerme en carpa.
@@ -106,13 +114,18 @@ func _process(delta: float) -> void:
 func step(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	frame += 1
+	_sim_t += delta
 	if not _barrows_synced and sites: _sync_barrows()
 	if not _oxen_synced and oxen: _sync_oxen()
 	for r in queue.process(PATH_BUDGET_US, query, frame):
 		var p := people.get_person(r[0])
 		var asked: String = _waiting.get(r[0], "")
 		_waiting.erase(r[0])
-		if p and asked == _key(p): _on_path(p, r[1])
+		var waited: float = _sim_t - float(_asked_at.get(r[0], _sim_t))
+		_asked_at.erase(r[0])
+		if p and asked == _key(p):
+			_on_path(p, r[1])
+			if waited > 0.0 and _walks.has(p.id): _path_credit[p.id] = minf(float(_path_credit.get(p.id, 0.0)) + waited, PATH_CREDIT_MAX)
 		else: stats.stale += 1
 	var cam := camera.global_position if camera else Vector3.INF
 	_weather = Climate.weather_of(weather_state)
@@ -286,7 +299,10 @@ func think(p: Person, dt: float) -> void:
 		if _urgent(p):
 			stats.urgent += 1
 			interrupt(p)
-	for s in SimStep.split(dt):
+	# Lo que esperó su camino en la fila, se lo devuelve al plan (no a las necesidades: esas ya corrieron)
+	var credit: float = float(_path_credit.get(p.id, 0.0))
+	if credit > 0.0: _path_credit.erase(p.id)
+	for s in SimStep.split(dt + credit):
 		var left := s
 		var guard := 0
 		while left > 0.0 and guard < 8 and p.health > 0.0:   # un paso puede terminar a mitad del tiempo: sigue con el próximo (un muerto no: el revisor)
@@ -2205,6 +2221,7 @@ func _ask_path(p: Person, st: Dictionary) -> void:
 		_on_path(p, query.call(p.position, to))
 	else:
 		_waiting[p.id] = _key(p)
+		if not _asked_at.has(p.id): _asked_at[p.id] = _sim_t   # el primer pedido: uno que lo reemplaza conserva su lugar en la fila (PathQueue) y su espera
 		queue.request(p.id, p.position, to, frame)
 
 func _on_path(p: Person, path: PackedVector3Array) -> void:
@@ -2317,6 +2334,8 @@ func _forget_one(id: int) -> void:
 		queue.cancel(id)
 	_serial.erase(id)
 	_lods.erase(id)
+	_asked_at.erase(id)
+	_path_credit.erase(id)
 
 ## Las carretillas que la gente tiene en la mano (Person.barrow, que se guarda) se anotan en Sites,
 ## que no las guarda (10·2): al cargar una partida o si cambia la gente. Una de un edificio que ya no
