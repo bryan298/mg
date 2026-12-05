@@ -46,6 +46,8 @@ var farm_fields: Array = []    ## los campos que trazó (ids)
 var houses: Array = []         ## las chozas que puso para el invierno (siembra=1)
 var market := false            ## mercado=1 (10·4d): con las chozas terminadas, pone un puesto de mercado entre ellas
 var stall := -1
+var hunt := false              ## caza=1 (12b): el día 3, la cabaña del cazador al borde del manchón de ciervos más cerca
+var lodge := -1
 var food_by_day: Array = []    ## [día, raciones en las pilas, en la granja]
 var photos := false            ## fotos=1 (con pantalla): la granja y sus campos a mediodía, día por medio
 var last_photo := -1
@@ -56,6 +58,7 @@ func _initialize() -> void:
 		if a.begins_with("velocidad="): speed = maxf(float(a.get_slice("=", 1)), 1.0)
 		if a == "siembra=1": farming = true
 		if a == "mercado=1": market = true
+		if a == "caza=1": hunt = true
 		if a == "fotos=1": photos = true
 	DirAccess.make_dir_recursive_absolute(OUT)
 	change_scene_to_file("res://src/main/main.tscn")
@@ -82,6 +85,7 @@ func _process(delta: float) -> bool:
 		log.append("# Partida emulada · semilla %d · %d días a ×%d\n" % [root.get_node("/root/Game").seed, days, int(speed)])
 		start_food = m.stocks.total()
 		_play_harvest(true)
+		if hunt: _play_hunt()   # la caza (12b): con o sin la siembra
 		if farming: _play_farming()
 		root.get_node("/root/Events").notify.connect(func(text, _k): if "en su zona" in String(text): zone_news = true)
 		root.get_node("/root/Events").person_died.connect(func(id, n, c):
@@ -104,6 +108,7 @@ func _process(delta: float) -> bool:
 		if clock.day - start_day >= days: _finish()
 		else:
 			_play_harvest(false)
+			if hunt: _play_hunt()   # la caza (12b): con o sin la siembra
 			if farming: _play_farming()
 	return false
 
@@ -306,6 +311,39 @@ func _play_houses() -> void:
 		if id < 0: break
 		houses.append(id)
 		log.append("<!-- día %d: el jugador puso una choza para el invierno (obra %d) -->" % [clock.day, id])
+
+## La cabaña del cazador (caza=1, 12b): el día 3, del lado del campamento del manchón de ciervos más cerca,
+## a 35-55 m de él (su zona lo alcanza), donde no haya árboles encima; con un cazador.
+func _play_hunt() -> void:
+	if lodge >= 0 or clock.day < 3 or not "wildlife" in m or m.wildlife == null: return
+	var best := INF
+	var c := Vector3.INF
+	for pl in m.wildlife.places:
+		if pl.especie != "ciervo": continue
+		var d: float = Vector2(pl.centro.x - t.spawn.x, pl.centro.z - t.spawn.z).length()
+		if d < best:
+			best = d
+			c = pl.centro
+	if c == Vector3.INF: return
+	var dir := Vector3(t.spawn.x - c.x, 0, t.spawn.z - c.z).normalized()
+	var keep: String = m.build_tool.tipo
+	m.build_tool.tipo = "cazador"
+	var why := {}
+	for r in range(28, 70, 3):
+		for k in 15:
+			var q: Vector3 = c + dir.rotated(Vector3.UP, (k - 7) * 0.13) * float(r)
+			if lodge >= 0: break
+			var w: String = m.build_tool.check(q)
+			if w == "" and not m.harvest.ids_in(q, 4.0, "arbol", clock.day).is_empty(): w = "árboles encima"
+			if w == "": lodge = m.build_tool.place_at(q)
+			else: why[w] = int(why.get(w, 0)) + 1
+	if lodge < 0 and clock.day == 3 and not bool(get_meta("caza_dijo", false)):
+		set_meta("caza_dijo", true)
+		log.append("<!-- día %d: no hubo lugar para la cabaña del cazador: %s -->" % [clock.day, str(why)])
+	m.build_tool.tipo = keep
+	if lodge >= 0:
+		m.sites.set_cupo(lodge, 1)
+		log.append("<!-- día %d: el jugador puso la cabaña del cazador a %.0f m del manchón de ciervos más cerca (obra %d) -->" % [clock.day, Vector2(m.sites.get_site(lodge).pos.x - c.x, m.sites.get_site(lodge).pos.z - c.z).length(), lodge])
 
 ## El puesto de mercado (mercado=1, 10·4d): con las dos chozas terminadas, uno entre ellas (en su radio).
 func _play_market() -> void:

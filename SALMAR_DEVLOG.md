@@ -3572,8 +3572,9 @@ El año emulado con la siembra, 28 días, sin y con puesto, en las semillas 1234
   - mandados de la gente para su casa, sin puesto / con puesto: 0 / 117, 58 / 65, 71 / 37.
 - **Por qué no mide nada todavía:**
   - el jugador emulado pone el puesto recién cuando tiene dos chozas terminadas, y eso pasa los días 18 y 19, ya en invierno;
-  - en los nueve días que quedan el puesto no llega a levantarse ni a tener mercader, y los mandados de una corrida a otra cambian por otras cosas (en la 1234 sin puesto ni siquiera hubo chozas).
-- **Las muertes de esas corridas no sirven:** corrieron con la máquina cargada (dos modelados en Blender y las sondas a la vez), y el año depende de la carga.
+  - en los nueve días que quedan el puesto no llega a levantarse ni a tener mercader, y los mandados de una corrida a otra cambian por otras cosas (los 0 mandados de la 1234 sin puesto no están explicados: el año del lote, con la misma semilla y el mismo código, tuvo 114).
+- **Las muertes de esas corridas no se pueden comparar:** corrieron con la máquina cargada (dos modelados en Blender y las sondas a la vez), y el año depende de la carga. Muertes contadas en su sección: sin puesto 8, 8 y 8 (la aldea entera); con puesto 1, 8 y 5.
+- **Sí son fallas de reglas vigiladas, no ruido:** "murió de hambre con raciones en las pilas" (Ilda y Zoila en la 1234 sin puesto; Ilda y Caetano en la 314 sin puesto; Ximena en la 314 con puesto) y "murió de sed con el pozo a mano" (Ilda en la 314 con puesto). Las sondas de la comida y el agua pasan; hay que reproducirlas con la máquina quieta.
 - **El mecanismo funciona** (`sonda_reparto`: el mercader reparte y los vecinos no salen). Lo que falta es medirlo bien:
   - que el jugador emulado levante las chozas y el puesto a mitad del verano;
   - o una medición controlada de varios días, con tres chozas y el puesto contra las mismas sin puesto.
@@ -3584,7 +3585,7 @@ El año emulado con la siembra, 28 días, sin y con puesto, en las semillas 1234
 El año con la siembra sobre 454aa54 (el ánimo con sus consecuencias, antes de la fauna), semillas 1234, 7 y 314.
 - **Se fueron de la isla:** nadie, en ninguna de las tres.
 - **El ánimo de días de la aldea** fue de 57 a 48 a lo largo del año (semilla 1234) y terminó entre 29 y 33 en las tres.
-- **Las muertes** son las del invierno sin comida, la decisión pendiente del usuario: 2 en la 1234 y 13 en la 7 y en la 314, por hambre y frío. Son como las de antes del ánimo; también corrieron con la máquina cargada.
+- **Las muertes** son las del invierno sin comida, la decisión pendiente del usuario: 2 en la 1234 y 8 (la aldea entera) en la 7 y en la 314, por hambre y frío. Antes del ánimo (sin puesto) fueron 8, 8 y 8. También corrieron con la máquina cargada. Sin fallas de reglas vigiladas en las tres.
 - `sonda_animo` OK sobre ese código.
 
 ## La fauna (paso 12a) (5 de diciembre, madrugada)
@@ -3675,11 +3676,19 @@ Lo pidió el usuario el 4 de diciembre a la noche. Diseño en `docs/ALDEANOS.md`
   - la campana (panel ALARM), que manda a todos adentro;
   - destruir una guarida;
   - el jabalí, que tiene el modelo pero todavía no su lugar ni su conducta;
-  - las cabañas y obras no miran los árboles al ponerse (la sonda de la caza tuvo que buscar un lugar sin árboles).
+  - las cabañas y obras no miran los árboles al ponerse (la sonda de la caza tuvo que buscar un lugar sin árboles);
+  - del revisor: si el nodo más cerca de una zona está en peligro, toda la zona dice "hay lobos cerca" aunque haya nodos seguros (habría que buscar el siguiente); el estado de cada animal (qué hace, su azar) no se guarda: al cargar, un lobo que atacaba vuelve a estar echado;
+  - el año emulado todavía no pone la cabaña del cazador ni se acerca a las guaridas: "sin muertes por lobos" no prueba nada hasta medirlo con `caza=1`.
 
 ## Lo que sigue
 
-0. **La noche del 4 al 5 de diciembre** (pedido del usuario): el resto del mercado (medir el 8d con la máquina quieta), y el paso 12, la fauna, la caza, las amenazas y la salud, en partes (`docs/ALDEANOS.md` 5.21): 12a la fauna (lugares, población, ciervo), 12b el cazador (carne y pieles), 12c los lobos y el jabalí que atacan, el herido y el rescate, la campana; después la curandera y la curtiduría. Revisar también por qué Ilda murió de sed con el pozo a mano en el año emulado (falla de una regla vigilada, día 28).
+0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):
+   - 12a, 12b y 12c, hechos (5222869);
+   - **12d, la curandera:** la choza, las hierbas de su huerta y curar a los heridos (con camas reservadas y sin que el paciente se muera de hambre en la cama). La enfermedad va aparte, después;
+   - después: la campana, el jabalí, la curtiduría y la ropa;
+   - medir el año con `caza=1` y con la máquina quieta, y correr el lote completo sobre 5222869;
+   - el 8d del mercado, con una medición que sirva;
+   - reproducir con la máquina quieta las fallas de reglas vigiladas de la medición del mercado (hambre con raciones en las pilas, sed con el pozo a mano).
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.
 2. **La logística (paso 10) y la vida (paso 11.5)**, decididos con el usuario el 4 de diciembre (`docs/ALDEANOS.md`, 5.13 y 5.14): bueyes con guía como Manor Lords, la carretilla del depósito, el mercado con repartidores como Farthest Frontier y metas por edificio; nacimientos y gente que llega por mar, parejas al haber casa, edades como Farthest Frontier, cementerio, funeral y luto. Las referencias, pedidas (`docs/referencias/prompt_10_11.5.md`).
 3. **El primer invierno, la comida** (a decidir con el usuario): con la leña resuelta, la comida se acaba dos o tres días antes de la primavera.
