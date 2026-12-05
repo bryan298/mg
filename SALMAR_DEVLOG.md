@@ -3242,6 +3242,71 @@ Como Farthest Frontier, decidido con el usuario el 4 de diciembre (`docs/ALDEANO
     - interrumpido con el canasto, todo vuelve.
   - La sonda cuenta solo lo que lleva al puesto (no lo que come ni la leña de su casa).
 
+## El mercado, parte a: el pulido (paso 10·4a) (4 de diciembre, noche)
+
+Lo pidió el usuario en una sesión aparte (rama `claude/pulido-mercado`): revisar a fondo la parte a, mejorar los gráficos y dejar el puesto como la referencia (`logistica_3_mercado.jpg`, paneles 1 a 3). Las partes b, c y d siguen en la sesión principal; lo que les toca quedó anotado en `docs/ALDEANOS.md` 5.18 ("Notas del pulido").
+- **Bugs que encontró la revisión, arreglados con su prueba:**
+  - **Hambre con el puesto lleno.** Hasta el reparto (parte b) lo del puesto no lo comía nadie. Con las pilas vacías, la gente pasaba hambre al lado de 24 raciones. Ahora, sin comida libre en ninguna pila, se come del puesto más cerca (`Market.stall_to_eat`): se para adelante del mostrador (`Market.FRONT`), saca la ración como de una despensa y come ahí.
+  - **La comida variada no era variada.** La regla era "lo que más sobra menos 3 por cada una del puesto"; con 200 galletas y 20 quesos nunca traía queso. Ahora trae lo que menos tiene el puesto, como la despensa de la casa, y si empatan, lo que más sobra. No se mueve lo que sobra por debajo de un viaje (3).
+  - **La pila:** se elige la que da más por metro caminado. Antes era la más cerca a secas, y mandaba a buscar una sola ración con otra pila llena a cinco metros.
+  - **El puesto al que no se llega:** el paso "guardar" en un puesto ahora queda en `_unreachable_work`, y la rama del mercader mira `blocked` ("no llegan al puesto"). Antes el mercader iba y volvía con el canasto para siempre: el camino fallaba, el canasto volvía a la pila y decidía lo mismo.
+  - **El canasto se dibujaba como saco al hombro.** El mercader lleva 6, y `shoulder_kind` pasaba la comida de 6 o más al saco, el de la comida que va al granero.
+- **Falsos OK, arreglados:**
+  - La sonda daba "a medias se ve" con una sola parte de cada cosa; ahora compara cada cosa con `Market.level`.
+  - Las fotos del canasto salían con la cámara metida en el toldo o con un poste adelante.
+  - No había foto del balde ni se miraba que no se perdiera comida.
+  - La prueba de que el puesto no quema leña ponía la choza después de quemar: no probaba que la casa sí quemara.
+  - El último control de la comida variada pasaba siempre.
+  Dos de las pruebas nuevas se corrieron contra el código viejo, y fallan.
+- **El puesto nuevo** (`salmar_obras.py`, panel 1):
+  - **El toldo:** lona en ocho franjas rojo ladrillo y crema, con la panza entre las varas, la costura y la caída de adelante en ondas, una lengüeta redonda por franja. Antes eran cajas planas.
+  - **La estructura:** postes sobre piedras, jabalcones y varas, y las vigas un poco más abajo para que la lona no las deje asomar.
+  - **El mostrador va adelante**, entre los postes, como en la referencia. En el medio lo tapaba el toldo desde la cámara. Se recorta de la malla corrido (`Sites` "solido_c") y el mercader atiende en z −0,5.
+  - **Lo de siempre:** la balanza de bronce, la mesa del fondo, el banquito y un canasto vacío.
+  - **La mercadería**, en los mismos tres niveles y más rica:
+    - casi vacío: un canasto con tres nabos y dos sueltos;
+    - a medias: manzanas, un queso, dos pescados colgados, nabos al pie del mostrador, un cajón en el fondo y habas;
+    - lleno: quesos apilados, pan, galletas, más pescado, canastos al pie, bolsas de arpillera con manzanas y habas, y el fondo cargado;
+    - la leña en atados, uno, tres o seis;
+    - el agua en baldes, uno, dos, o el barril con otro balde.
+  - **Los materiales:** madera en tres tonos, la tapa gastada más clara, la lona más mate, la manzana con brillo y el bronce.
+- **La obra en tres pasos** (panel 2):
+  - el armazón con el mostrador a medio entablar, la lona enrollada a rayas y la madera en el suelo;
+  - el puesto que sube con la escalera apoyada adelante;
+  - las tablas que sobran: van en el modelo como "Andamio" y `SitesView` las muestra solo mientras se levanta. El ícono no las dibuja.
+- **El mercader** (panel 3):
+  - el canasto grande de mimbre en la mano, con lo que lleva a la vista (nabos con la hoja, quesos, manzanas, galletas, pescado, habas o grano);
+  - el atado grande de leña a la espalda, con sus correas;
+  - el balde;
+  - el delantal pardo, en el varón: la aldeana ya lo tiene en su modelo;
+  - detrás del mostrador, cada tanto se agacha a acomodar la mercadería.
+  Va en `PeopleView`, sin tocar los modelos de la gente.
+- **El ícono** del menú, rehecho desde el modelo nuevo.
+- **El rendimiento:** `fill_job` tarda 0,5 ms con 600 pilas y 61 obras, y unos 0,1 ms con 150. Lo llama solo el mercader al decidir, cada 10 a 40 s de juego: no pesa. `wait_why` con el puesto lleno tarda 4 µs.
+- **Lo que encontró el revisor, arreglado:**
+  - **Se comía de un puesto al que no se llega,** desde la otra orilla: la ración se saca sin mirar la distancia. Ahora `stall_to_eat` saltea los puestos que quedaron de lado, y el paso "despensa" sobre un puesto entra en `_unreachable_work`.
+  - **Un tipo escaso y lejos frenaba toda la comida a la tarde,** con otra al lado: si la pila de ese tipo quedaba lejos para la hora, no se traía nada. Ahora el viaje prueba el tipo que sigue (`food_choices` da la lista en orden). Como en la despensa de la casa, no cuentan los tipos que quedan más de HOME_EAT_SLACK m más lejos que el más cerca.
+  - **Seguían saliendo viajes de una ración:** el mínimo de un viaje se pedía a la suma de las pilas. Ahora se pide a una sola (`source_pile` con `least`).
+  - **El hambre no cortaba la espera ni despertaba** si la comida estaba solo en el puesto. Ahora `PeopleSim._food_left` mira también el puesto.
+  - **Con el puesto de lado,** el mercader espera donde está; antes iba al mostrador al que no llegaba y hacía el gesto de acomodar lejos de él.
+  - **El delantal:** la mercadera también lleva el pardo, que tapa el crema de su modelo (antes no se la distinguía). La sonda mira las dos partes dibujadas, no la marca.
+  - El pescado fresco que el mercader lleva a su casa va en la canasta del pescador; las bayas, en el canasto con bayas. Antes salían granos pardos.
+  - **Queda así:** la malla recorta solo el mostrador. La mesa del fondo, las bolsas, la leña y los baldes se atraviesan, como las pilas del campamento.
+- **Pruebas:** `test_mercado` pasa de 13 a 25 pruebas. Las nuevas cubren:
+  - la comida variada aunque sobre mucho de una, y la pila que da más;
+  - el hambre con las pilas vacías, en el bucle;
+  - el puesto al que no se llega: puro, en el bucle y para comer;
+  - el tipo lejos a la tarde y el viaje de una ración;
+  - cómo lleva las cosas el mercader y cuándo acomoda.
+  La suite completa da 496 de 496.
+- **Sonda** `sonda_mercado`, ahora con 19 controles:
+  - la escalera en la obra, y sin escalera terminado;
+  - lo que se dibuja en la mano y la espalda;
+  - el delantal del mercader varón;
+  - los niveles iguales a `Market.level`;
+  - que la comida cuadre.
+  Fotos: la obra en tres pasos, vacío, con el canasto, el atado y el balde, a medias, lleno, atendiendo de cerca y el delantal.
+
 ## La muerte, parte a: el cuerpo y el registro (paso 11.5·4a) (4 de diciembre, noche)
 
 El usuario decidió la pieza 7 esta noche (`docs/ALDEANOS.md` 5.14): llevan el cuerpo los peones (sin cortejo), las tumbas quedan para siempre, la lápida lleva el nombre y los años, y el luto dura 3 días con tumba y 6 sin ella. Cómo se arma, en 5.19. Referencia: `vida_7_cementerio.jpg`.

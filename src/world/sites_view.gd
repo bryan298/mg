@@ -168,6 +168,8 @@ func refresh(id: int) -> void:
 	if bool(Sites.BUILDINGS[s.tipo].get("mercado", false)):   # el puesto: casi vacío, a medias o lleno, cada cosa (panel 1 de la referencia)
 		if not e.has("niveles"): e["niveles"] = stall_levels(b)
 		show_levels(e.niveles, Market.have(s) if done else {}, Market.caps(s))   # en obra, sin nada (se levantaba con la mercadería puesta)
+	if not e.has("andamio"): e["andamio"] = b.find_children("Andamio*", "Node3D", true, false) if b else []
+	for n in e.andamio: (n as Node3D).visible = not done   # la escalera y las tablas sueltas, solo mientras se levanta (salmar_obras.py "Andamio": el paso 3 del panel 2 del puesto)
 	var st: Node3D = e.stack
 	st.visible = left > 0.01
 	var stack_at := Vector3(0.0, 0.0, 3.4)

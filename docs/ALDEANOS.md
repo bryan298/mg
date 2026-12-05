@@ -564,6 +564,23 @@ Dentro de lo que decidió el usuario (5.13, punto 3: "mercado con repartidores, 
   - **Los avisos:** "El mercado abastece 5 casas" al terminarlo; "Al puesto le falta leña" cuando no hay de dónde llenarlo.
 - **8d Medirlo:** el año emulado pone un puesto junto a las casas, y se compara cuánto camina la gente por mandados y cuánto trabaja, con y sin mercado.
 
+**Notas del pulido de la parte a (4 de diciembre, noche; rama `claude/pulido-mercado`):**
+- **Ya está, para la parte b:**
+  - **Con las pilas sin comida libre, se come del puesto** (`Market.stall_to_eat`; en el Decider, el plan "comer" con `take_home` sobre el puesto). No vale para un puesto que quedó de lado (`blocked`), y el hambre corta la espera y despierta también por lo del puesto (`PeopleSim._food_left`). Sin eso se pasaba hambre al lado del puesto lleno. Vale también con la parte b: los que duermen en carpa y las casas fuera del radio no reciben reparto.
+  - **Adelante del mostrador** hay lugares para pararse (`Market.FRONT`, `front_spots`): los usa el que viene a comer, y los puede usar el reparto.
+  - **El mostrador va adelante** (`Sites` "solido_c"; el mercader atiende en `Market.COUNTER`, z −0,5). En el medio lo tapaba el toldo desde la cámara.
+  - **El puesto al que no se llega queda de lado** (`PeopleSim._unreachable_work`, paso "guardar" en un puesto; el Decider mira `blocked`). Antes el mercader iba y volvía con el canasto para siempre.
+  - **La comida variada:** `Market.food_choices` da la lista en orden. Primero va lo que menos tiene el puesto, como `pantry_pick`, sin los tipos que quedan más de HOME_EAT_SLACK m más lejos que el más cerca; si empatan, lo que más sobra. Si el primero queda lejos para la hora, se prueba el que sigue. Con la regla vieja, con 200 galletas y 20 quesos nunca traía queso.
+  - **La pila:** la que da más por metro caminado, no la más cerca a secas. La más cerca mandaba a buscar una sola ración.
+  - **Cómo se ve:** el canasto en la mano con lo que trae (antes salía el saco al hombro), el atado grande a la espalda, el balde y el delantal del mercader. Detrás del mostrador, cada tanto se agacha a acomodar.
+- **Para decidir con el usuario (parte b o d):**
+  - **La leña:** con las pilas vacías, la del puesto no la saca nadie. La comida ya tiene arreglo; la leña necesita un paso nuevo, "sacar leña del puesto", o que el reparto la cubra. Sin eso, una casa fuera del radio se queda fría con 12 atados en el puesto.
+  - **Bayas y pescado fresco:** no van al puesto porque se pudren en días. Al principio, que es cuando más se junta eso, el puesto queda casi vacío. Hay dos salidas: dejarlo así, o que el reparto lleve lo fresco directo de la pila a la casa, sin pasar por el puesto.
+  - **El mínimo de 6 por pila** no crece con la gente: con 30 aldeanos no alcanza para los que van solos. Una opción es que el mínimo sea lo que comen en un día los que el puesto no cubre.
+  - **Los tiempos:** con el puesto lleno espera entre 20 y 40 s antes de volver a mirar. Para el reparto conviene que lo despierte una casa que queda baja, como hace `_back_to_work` con las metas.
+  - **El aviso de comida** (`Stocks.camp_warning`) cuenta lo del puesto como "despensas de las casas". El texto tendría que nombrarlo.
+  - **La malla recorta solo el mostrador:** la mesa del fondo, las bolsas, la leña y los baldes se atraviesan. Si molesta al mirarlo, hacen falta varios rectángulos por edificio (`Sites.fence_obstacles`).
+
 ## 5.19 La pieza 7, la muerte: cómo se arma (4 de diciembre, noche)
 
 Con lo que decidió el usuario (5.14): llevan el cuerpo los peones, las tumbas quedan para siempre, la lápida lleva el nombre y los años, y el luto dura 3 días con tumba y 6 sin ella. Referencia `vida_7_cementerio.jpg`; el cortejo (panel 4) no va, porque el usuario eligió los peones. En cuatro partes:

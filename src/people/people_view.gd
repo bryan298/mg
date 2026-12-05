@@ -49,6 +49,8 @@ const NEAR_IN: float = 38.0        ## a menos de esto de la cámara, pasa a la c
 const NEAR_OUT: float = 46.0       ## y vuelve a la de lejos recién pasado esto (que no parpadee)
 const TURN_RATE: float = 8.0       ## qué tan rápido gira hacia donde camina (por segundo)
 const SHIVER_M: float = 0.018      ## cuánto tiembla el que tirita de frío (paso 8.2)
+const STALL_TIDY_EVERY: float = 11.0   ## el mercader que atiende (10·4): cada tanto se agacha a acomodar …
+const STALL_TIDY_S: float = 4.7        ## … lo que dura agarrar entero (se agacha y se levanta)
 ## En qué parte del golpe pega el hacha, el pico o el martillo (medido en "talar": la mano baja
 ## de 1,7 a 0,8 m entre los 0,35 y los 0,55 s de su segundo). Ahí saltan las astillas.
 const HIT_AT: float = 0.52
@@ -139,6 +141,8 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 			return ANIM_CHOP
 		"construir", "partir", "salar", "trillar": return ANIM_CHOP   # trillar: el golpe por arriba, con el mayal   # salar (11e): el golpe de trabajo que se repite, con las manos vacías (el revisor: con agarrar se quedaba agachado quieto)
 		"rastrillar": return ANIM_RAKE
+		"esperar":   # el mercader detrás del mostrador (10·4, panel 3): cada tanto acomoda la mercadería
+			if String(st.get("que", "")).begins_with("atiende el puesto") and fmod(step_t, STALL_TIDY_EVERY) >= STALL_TIDY_EVERY - STALL_TIDY_S: return ANIM_TAKE
 	return ANIM_IDLE
 
 ## La herramienta del trabajo del campo (puro): la azada para arar, la hoz para cortar el trigo y el
@@ -330,6 +334,66 @@ func _add_carry_slots(body: Dictionary) -> void:
 		mi.transform = pose.affine_inverse() * want
 		mi.visible = false
 		body[slot[0]] = mi
+	_add_apron(body, sk)
+
+## El delantal oscuro del mercader (10·4, panel 3 de logistica_3_mercado.jpg): como el de la aldeana
+## del modelo (salmar_personaje_bloques.py, "delantal" en la cadera y "delantal_pecho"), pegado a los
+## mismos huesos, y solo a la vista en quien atiende un puesto (_place_near), sea él o ella.
+func _add_apron(body: Dictionary, sk: Skeleton3D) -> void:
+	var parts: Array = []
+	for piece in [["mixamorigHips", Vector3(0.0, -0.19, 0.205), Vector3(0.32, 0.33, 0.03)], ["mixamorigSpine2", Vector3(0.0, 0.06, 0.168), Vector3(0.24, 0.18, 0.025)]]:   # apenas adelante y más grande que el de la aldeana, que queda tapado
+		var bi := sk.find_bone(piece[0])
+		if bi < 0: continue
+		var att := BoneAttachment3D.new()
+		att.bone_name = piece[0]
+		sk.add_child(att)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = piece[2]
+		bm.material = _apron_mat()
+		mi.mesh = bm
+		var pose := sk.get_bone_global_pose(bi)
+		mi.transform = pose.affine_inverse() * Transform3D(Basis(), pose.origin + (piece[1] as Vector3))
+		mi.visible = false
+		att.add_child(mi)
+		parts.append(mi)
+	body["delantal"] = parts
+	body["con_delantal"] = false
+
+var _apron_material: StandardMaterial3D = null
+func _apron_mat() -> StandardMaterial3D:
+	if _apron_material == null:
+		_apron_material = StandardMaterial3D.new()
+		_apron_material.albedo_color = Color("4a3f36").srgb_to_linear()   # el pardo oscuro de la referencia
+		_apron_material.roughness = 0.95
+	return _apron_material
+
+func _show_apron(body: Dictionary, on: bool) -> void:
+	if bool(body.get("con_delantal", false)) == on: return
+	body["con_delantal"] = on
+	for mi in body.get("delantal", []): (mi as MeshInstance3D).visible = on
+
+## ¿Atiende un puesto de mercado? (su puesto de trabajo es uno; 10·4). Los puestos se cuentan una vez
+## por segundo, no por persona y por cuadro (get_site recorre todas las obras).
+var _stall_ids := {}
+var _stall_t := -INF
+func _is_merchant(p: Person) -> bool:
+	if p.job < 0 or sim == null or sim.sites == null: return false
+	if absf(_game_t - _stall_t) > 1.0:
+		_stall_t = _game_t
+		_stall_ids.clear()
+		for s in sim.sites.sites:
+			if Market.is_stall(s): _stall_ids[int(s.id)] = true
+	return _stall_ids.has(int(p.job))
+
+## Cómo lleva el mercader lo suyo (puro; panel 3 de logistica_3_mercado.jpg): la comida, en el canasto
+## grande colgado de la mano, con lo que trae a la vista ("canasto:<comida>"); la leña, el atado grande a
+## la espalda; el agua, en el balde como todos. Lo demás, como cualquiera.
+static func stall_carry(kind: String, n: int = 2) -> String:
+	if kind == "pescado_fresco": return kind   # el fresco (a su casa) va en su canasta de pescador
+	if Stocks.is_food(kind) and n >= 2: return "canasto:" + kind   # una sola ración (la que va a comer) va en la mano, como cualquiera
+	if kind == "leña": return "atado_espalda"
+	return kind
 
 ## Muestra lo que lleva (o nada): tronco o piedra al hombro, canasta o ración en la mano; y
 ## mientras tala o pica, el hacha o el pico en la mano.
@@ -559,6 +623,14 @@ func _carry_mesh(kind: String) -> Mesh:
 		var fb := _fish_basket_mesh()
 		_carry_meshes[kind] = fb
 		return fb
+	if kind.begins_with("canasto:"):   # el canasto del mercader con lo que lleva al puesto (10·4, panel 3)
+		var mb := _market_basket_mesh(kind.substr(8))
+		_carry_meshes[kind] = mb
+		return mb
+	if kind == "atado_espalda":   # el atado grande de leña del mercader, a la espalda (10·4, panel 3)
+		var bb := _back_bundle_mesh()
+		_carry_meshes[kind] = bb
+		return bb
 	if kind == "piedra":   # una piedra de verdad (la del suelo, gris), no una caja del color de la piel
 		var stone := _stone_mesh()
 		if stone:
@@ -663,7 +735,8 @@ static func _split_into(st: SurfaceTool, c: Vector3, size: Vector3, bark: Color,
 ## mano (la referencia). "" si va en la mano.
 static func shoulder_kind(kind: String, n: int) -> String:
 	if kind == "cuerpo": return "cuerpo_%d" % clampi(int(round(float(n) / 10.0)) * 10, 40, 100)   # el muerto al hombro (11.5·4c); `n`: su tamaño en %
-	if kind in ["madera", "piedra", "leña", "gavilla", "lino", "semillas"]: return kind   # la siembra: la gavilla y el lino al hombro, la bolsa de semillas al sembrar
+	if kind in ["madera", "piedra", "leña", "gavilla", "lino", "semillas", "atado_espalda"]: return kind   # la siembra: la gavilla y el lino al hombro, la bolsa de semillas al sembrar; el atado grande del mercader (10·4)
+	if kind.begins_with("canasto:"): return ""   # el canasto del mercader va en la mano (10·4)
 	if kind == "grano": return "saco"   # el grano trillado, en su bolsa
 	if kind == "sal": return "saco"   # la bolsa de sal al hombro (11d y 11e, panel 3 de la referencia de la sal)
 	if Stocks.is_food(kind) and n >= PeopleBalance.GRANARY_CARRY and kind != "manzanas": return "saco"
@@ -750,6 +823,7 @@ func _bundle_mesh(kind: String) -> Mesh:
 static func carried_as(kind: String, n: int) -> String:
 	if kind == "pescado_fresco": return "canasta_pescado"
 	if kind == "agua": return "balde"
+	if kind.begins_with("canasto:"): return kind   # el canasto del mercader, con lo que trae (10·4)
 	return "canasta" if n > 1 else kind
 
 func _bucket_mesh() -> Mesh:
@@ -781,6 +855,138 @@ func _bucket_mesh() -> Mesh:
 	mat.roughness = 0.8
 	st.set_material(mat)
 	return st.commit()
+
+## El canasto del mercader (10·4, panel 3 de logistica_3_mercado.jpg): colgado de la mano como el
+## balde, más grande que la canasta de cualquiera, de mimbre en dos tonos con dos aros trenzados y el asa
+## en arco, y arriba, en montón, lo que lleva: nabos morados con la hoja, quesos en rueda, manzanas,
+## galletas, pescados salados, habas o grano.
+func _market_basket_mesh(food: String) -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wicker := Color("b08a52").srgb_to_linear()
+	var wicker_d := Color("80602f").srgb_to_linear()
+	var band := Color("6a4c26").srgb_to_linear()
+	var c := Vector3(-0.05, -0.25, 0.04)   # afuera de la pierna derecha (el derecho es −x)
+	var h := 0.2
+	for k in 12:   # las varas, más abierto arriba
+		var a := k * TAU / 12.0
+		var p0 := c + Vector3(cos(a) * 0.13, -h * 0.5, sin(a) * 0.13)
+		var p1 := c + Vector3(cos(a) * 0.165, h * 0.5, sin(a) * 0.165)
+		_box_along(st, p0, p1, 0.05, wicker if k % 2 else wicker_d)
+	_box_into(st, c + Vector3(0, -h * 0.5, 0), Vector3(0.24, 0.025, 0.24), wicker_d)   # el fondo
+	for y in [-0.03, h * 0.5]:   # los aros trenzados: el del medio y el borde
+		for k in 12:
+			var a0 := k * TAU / 12.0
+			var a1 := (k + 1) * TAU / 12.0
+			var r: float = 0.148 + (y + 0.03) * 0.17 + 0.012
+			_box_along(st, c + Vector3(cos(a0) * r, y, sin(a0) * r), c + Vector3(cos(a1) * r, y, sin(a1) * r), 0.024, band)
+	var arc := [Vector3(-0.165, h * 0.5, 0.0), Vector3(-0.13, h * 0.5 + 0.12, 0.0), Vector3(-0.05, h * 0.5 + 0.2, 0.0), Vector3(0.05, h * 0.5 + 0.2, 0.0), Vector3(0.13, h * 0.5 + 0.12, 0.0), Vector3(0.165, h * 0.5, 0.0)]
+	for k in arc.size() - 1: _box_along(st, c + arc[k], c + arc[k + 1], 0.026, wicker_d)   # el asa, de donde lo agarra
+	var top := c + Vector3(0, h * 0.5, 0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(food)
+	match food:
+		"nabo":
+			for k in 6:
+				var a := k * TAU / 6.0 + 0.3
+				var q := top + Vector3(cos(a) * 0.08, 0.02 + (k % 2) * 0.03, sin(a) * 0.08)
+				_gem(st, q, 0.055, Color("7c3a78").srgb_to_linear(), Color("efe5d0").srgb_to_linear())
+				_box_along(st, q + Vector3(0, 0.04, 0), q + Vector3(cos(a) * 0.03, 0.14, sin(a) * 0.03), 0.025, Color("4d8a2e").srgb_to_linear())   # la hoja
+		"queso":
+			for k in 3:   # tres ruedas, la de arriba corrida
+				var q := top + Vector3(-0.04 + k * 0.04, 0.03 + k * 0.05, -0.03 + (k % 2) * 0.06)
+				_box_into(st, q, Vector3(0.15, 0.06, 0.15), Color("e8b445").srgb_to_linear())
+				_box_into(st, q, Vector3(0.1, 0.058, 0.19), Color("d9a238").srgb_to_linear())   # la rueda, octogonal
+				_box_into(st, q, Vector3(0.19, 0.058, 0.1), Color("d9a238").srgb_to_linear())
+		"manzanas":
+			for k in 9:
+				var a := k * 2.4
+				var r := 0.03 + 0.03 * (k % 3)
+				_gem(st, top + Vector3(cos(a) * r * 1.6, 0.03 + floorf(k / 4.0) * 0.035, sin(a) * r * 1.6), 0.04, Color("b8312a").srgb_to_linear(), Color("8e2420").srgb_to_linear())
+		"galleta":
+			for k in 7:
+				var a := k * 1.9
+				_box_into(st, top + Vector3(cos(a) * 0.06, 0.02 + k * 0.018, sin(a) * 0.06), Vector3(0.09, 0.022, 0.09), Color("d9b46e").srgb_to_linear() if k % 2 else Color("c49a52").srgb_to_linear())
+		"pescado":
+			for k in 3:
+				var a := k * 2.1 + 0.4
+				var q := top + Vector3(cos(a) * 0.04, 0.04 + k * 0.02, sin(a) * 0.04)
+				var d := Vector3(cos(a + 1.2), 0.25, sin(a + 1.2)).normalized()
+				_box_along(st, q - d * 0.13, q + d * 0.13, 0.05, Color("d7a27a").srgb_to_linear())   # abierto y salado
+				_box_into(st, q + d * 0.16, Vector3(0.05, 0.05, 0.02), Color("8c8f8c").srgb_to_linear())   # la cola
+		"bayas":   # las bayas que lleva a su casa (al puesto no van: se pudren)
+			for k in 12:
+				var a := rng.randf() * TAU
+				var r := rng.randf() * 0.1
+				_gem(st, top + Vector3(cos(a) * r, 0.02 + (0.1 - r) * 0.4, sin(a) * r), 0.032, Color("8e1c2a").srgb_to_linear(), Color("5c1220").srgb_to_linear())
+		_:   # habas, grano y lo demás: un montón de granos
+			var col := Color("7d8a3c") if food == "habas" else (Color("d8b453") if food == "grano" else Color("94603a"))
+			for k in 14:
+				var a := rng.randf() * TAU
+				var r := rng.randf() * 0.11
+				_gem(st, top + Vector3(cos(a) * r, 0.015 + (0.11 - r) * 0.5, sin(a) * r), 0.03, col.srgb_to_linear(), col.darkened(0.25).srgb_to_linear())
+	st.generate_normals()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.85
+	st.set_material(mat)
+	return st.commit()
+
+## Una cosa redonda facetada (nabo, manzana, grano): ocho caras, arriba `col` y abajo `under`.
+static func _gem(st: SurfaceTool, c: Vector3, r: float, col: Color, under: Color) -> void:
+	var ring := [Vector3(r, 0, 0), Vector3(0, 0, r), Vector3(-r, 0, 0), Vector3(0, 0, -r)]
+	for k in 4:
+		var a: Vector3 = ring[k]
+		var b: Vector3 = ring[(k + 1) % 4]
+		for v in [c + Vector3(0, r * 0.9, 0), c + b, c + a]:
+			st.set_color(col)
+			st.add_vertex(v)
+		for v in [c + Vector3(0, -r * 0.9, 0), c + a, c + b]:
+			st.set_color(under)
+			st.add_vertex(v)
+
+## El atado grande de leña del mercader, a la espalda (10·4, panel 3 de logistica_3_mercado.jpg): leños
+## partidos atravesados en cuatro hileras, dos sogas alrededor y las correas por arriba de los hombros.
+## Detrás de la espalda y debajo de la cabeza (un cubo grande).
+func _back_bundle_mesh() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cut := Color("dcbb86").srgb_to_linear()
+	var face := Color("b98a52").srgb_to_linear()
+	var barks := [Color("6b4a2e").srgb_to_linear(), Color("57391f").srgb_to_linear()]
+	var rope := Color("9a8158").srgb_to_linear()
+	var cx := 0.06             # el medio de la espalda (el hueso es el hombro derecho)
+	var w := 0.088
+	var k := 0
+	for row in 4:
+		for col in 3:
+			var c := Vector3(cx + (0.03 if (row + col) % 2 else -0.03), -0.42 + row * w * 0.96, -0.23 - col * w * 1.02)
+			_split_into_x(st, c, Vector3(0.5, w, w * 0.95), barks[k % 2], face if row == 3 else barks[(k + 1) % 2], cut)
+			k += 1
+	for x in [-0.15, 0.15]:   # las dos sogas, alrededor de todo el atado
+		_box_into(st, Vector3(cx + x, -0.42 + w * 1.45, -0.23 - w * 1.02), Vector3(0.035, w * 4.15, w * 3.2), rope)
+	for x in [-0.12, 0.12]:   # las correas, por arriba de los hombros hasta el pecho
+		_box_along(st, Vector3(cx + x, -0.08, -0.2), Vector3(cx + x, -0.06, 0.02), 0.03, rope)
+		_box_along(st, Vector3(cx + x, -0.06, 0.02), Vector3(cx + x, -0.26, 0.06), 0.03, rope)
+	st.generate_normals()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.9
+	st.set_material(mat)
+	return st.commit()
+
+## Un leño partido acostado a lo largo de X (atravesado): las puntas (±x) del color del corte.
+static func _split_into_x(st: SurfaceTool, c: Vector3, size: Vector3, bark: Color, top: Color, cut: Color) -> void:
+	var h := size * 0.5
+	var faces := [
+		[Vector3(1, -1, 1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(1, 1, 1)], [Vector3(-1, -1, -1), Vector3(-1, -1, 1), Vector3(-1, 1, 1), Vector3(-1, 1, -1)],
+		[Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(1, 1, 1), Vector3(-1, 1, 1)], [Vector3(1, -1, -1), Vector3(-1, -1, -1), Vector3(-1, 1, -1), Vector3(1, 1, -1)],
+		[Vector3(-1, 1, 1), Vector3(1, 1, 1), Vector3(1, 1, -1), Vector3(-1, 1, -1)], [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, -1, 1), Vector3(-1, -1, 1)]]
+	var cols := [cut, cut, bark, bark, top, bark]
+	for i in faces.size():
+		for q in [0, 1, 2, 0, 2, 3]:
+			st.set_color(cols[i])
+			st.add_vertex(c + (faces[i][q] as Vector3) * h)
 
 func _fish_basket_mesh() -> Mesh:
 	var st := SurfaceTool.new()
@@ -862,10 +1068,12 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 		tool = farm_tool(cur)
 	elif cur.get("k") == "enterrar" and int(cur.get("lugar", -1)) >= 0 and p.carry == "":   # cava la tumba (11.5·4c)
 		tool = "pala"
+	var merchant := _is_merchant(p)
+	_show_apron(body, merchant)   # el mercader (10·4); a la aldeana le tapa el delantal crema de su modelo (el revisor: sin esto no se la distinguía)
 	if cur.get("k") == "salar": _show_carry(body, "", 0)   # el pescado ya está en la mesa (11e): sala con las manos
 	elif cur.get("k") == "campo" and String(cur.get("tarea", "")) == "sembrar": _show_carry(body, "semillas", 1)   # la bolsa de semillas al hombro
 	elif p.barrow >= 0 or p.ox >= 0: _show_carry(body, "", 0)   # con la carretilla (10·2) o el buey (10·3b), lo que lleva va en la caja o en la rastra
-	else: _show_carry(body, p.carry, p.carry_n, "" if tool in ["caña", "rastrillo"] else tool)   # la caña y el rastrillo no van en la mano: se apuntan en el mundo
+	else: _show_carry(body, stall_carry(p.carry, p.carry_n) if merchant else p.carry, p.carry_n, "" if tool in ["caña", "rastrillo"] else tool)   # la caña y el rastrillo no van en la mano: se apuntan en el mundo
 	_show_line(body, cur if tool == "caña" else {})
 	_show_rake(body, cur if tool == "rastrillo" else {})
 	_show_barrow(body, p, xf)   # la carretilla (10·2)

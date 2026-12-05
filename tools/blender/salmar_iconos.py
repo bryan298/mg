@@ -1295,6 +1295,8 @@ def load_model(t):
     path = os.path.join(MODELS, t + ".glb")
     if os.path.exists(path):
         bpy.ops.import_scene.gltf(filepath=path)
+        for o in list(bpy.context.scene.objects):   # el edificio terminado: sin la escalera ni las tablas de la obra (salmar_obras.py "Andamio")
+            if o.name.startswith("Andamio"): bpy.data.objects.remove(o, do_unlink=True)
     else:
         build_fallback(t)
 
