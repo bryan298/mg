@@ -113,10 +113,26 @@ static func preferred_food(meals: Array, available: Array, amounts: Dictionary =
 ## El ánimo (0 … 100): sale de las necesidades y de la variedad. Hoy solo se muestra en la
 ## carta; el trabajo y la lealtad lo usan desde el paso 9.
 static func mood(p: Person) -> float:
-	var base := value(p, SATIETY) * 0.35 + value(p, THIRST) * 0.35 + value(p, REST) * 0.15
-	var cold := maxf(50.0 - value(p, WARMTH), 0.0) * 0.3   # pasar frío baja el ánimo
-	var sorrow := (Mourning.MOOD if not p.grief.is_empty() else 0.0) + (Mourning.GLOOM if p.gloom else 0.0)   # el luto y la aldea sin enterrar a sus muertos (11.5·4d)
-	return clampf(base + variety(p.meals) * 15.0 - (100.0 - p.health) * 0.2 - cold - sorrow, 0.0, 100.0)
+	var sum := MOOD_BASE
+	for e in mood_parts(p): sum += float(e[2])
+	return clampf(sum, 0.0, 100.0)
+
+## El ánimo con las necesidades llenas y sin nada más (puro): de acá se suma y se resta.
+const MOOD_BASE: float = 85.0
+
+## De qué está hecho el ánimo (puro): [clave, texto, cuánto suma o resta] sobre MOOD_BASE. Es lo que dice
+## el medallón de la aldea (11.5·6): sumado da exactamente `mood` (una prueba lo cuida).
+static func mood_parts(p: Person) -> Array:
+	var out: Array = [
+		["hambre", "Hambre", (value(p, SATIETY) - 100.0) * 0.35],
+		["sed", "Sed", (value(p, THIRST) - 100.0) * 0.35],
+		["cansancio", "Cansancio", (value(p, REST) - 100.0) * 0.15],
+		["variedad", "Comida variada", variety(p.meals) * 15.0],
+		["salud", "Heridas y enfermedad", -(100.0 - p.health) * 0.2],
+		["frio", "Frío", -maxf(50.0 - value(p, WARMTH), 0.0) * 0.3],   # pasar frío baja el ánimo
+		["luto", "Luto", -Mourning.MOOD if not p.grief.is_empty() else 0.0],   # el luto (11.5·4d)
+		["sin_enterrar", "Muertos sin enterrar", -Mourning.GLOOM if p.gloom else 0.0]]   # la aldea sin enterrar a sus muertos
+	return out
 
 ## Cómo se dice una necesidad para la carta ("con hambre", "muerto de sed").
 static func describe(key: String, v: float) -> String:

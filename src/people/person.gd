@@ -35,6 +35,9 @@ var mourns: Array = []             ## los muertos de su familia que llora (11.5�
 var grief := {}                    ## por quién está de luto AHORA (el registro del muerto; lo pone PeopleSim, no se guarda)
 var gloom := false                 ## la aldea con muertos sin enterrar y sin cementerio (11.5·4d; lo pone PeopleSim)
 var visited_day: int = -1          ## el último día que fue a la tumba (a lo sumo una vez por día; se guarda)
+var mood_avg: float = -1.0         ## el ánimo de días (11.5·6, Mood): sigue despacio al del momento; -1: todavía no (se guarda)
+var despair_since: float = -1.0    ## desde cuándo está desesperado (día con la hora; -1: no lo está) (se guarda)
+var leave_warned := false          ## ya avisó que piensa irse (se guarda)
 var visit_roll := Vector2i(-1, 0)  ## el día que tiró si va a la tumba y lo que salió (1 sí, 0 no): una tirada por día (se guarda)
 ## Lo que hace: un plan de pasos (ver Plan) y en cuál va. Datos puros: se guardan y se retoman.
 var plan: Array = []
@@ -132,6 +135,7 @@ func save_state() -> Dictionary:
 	return {"id": id, "nombre": name, "sexo": sex, "nacio": born, "rol": role, "rasgos": traits.duplicate(),
 		"familia": family, "pareja": partner, "padres": parents.duplicate(), "casa": home, "contextura": [build.x, build.y], "aspecto": look.duplicate(), "pos": [position.x, position.y, position.z],
 		"salud": snappedf(health, 0.01), "necesidades": needs.duplicate(true), "comidas": meals.duplicate(), "lleva": carry, "lleva_n": carry_n, "carretilla": barrow, "buey": ox, "puesto": job, "recuerdos": memories.duplicate(true), "vinculos": bonds.duplicate(true), "luto": mourns.duplicate(), "tumba_dia": visited_day, "tumba_tirada": [visit_roll.x, visit_roll.y],
+		"animo_dias": snappedf(mood_avg, 0.01), "desesperado_desde": snappedf(despair_since, 0.001), "aviso_irse": leave_warned,
 		"plan": plan.duplicate(true), "paso": step, "paso_t": step_t, "azar": SaveGame.big(rng.state)}
 
 func load_state(d: Dictionary) -> void:
@@ -182,6 +186,9 @@ func load_state(d: Dictionary) -> void:
 			if (x is int or x is float) and int(x) >= 0 and not int(x) in mourns: mourns.append(int(x))
 	while mourns.size() > Mourning.KIN_REMEMBERED: mourns.pop_front()
 	visited_day = SaveGame.whole(d, "tumba_dia", -1)
+	mood_avg = clampf(SaveGame.num(d, "animo_dias", -1.0), -1.0, 100.0)
+	despair_since = SaveGame.num(d, "desesperado_desde", -1.0)
+	leave_warned = d.get("aviso_irse", false) == true
 	var vr = d.get("tumba_tirada", [-1, 0])
 	visit_roll = Vector2i(int(vr[0]), clampi(int(vr[1]), 0, 1)) if vr is Array and vr.size() == 2 and (vr[0] is int or vr[0] is float) and (vr[1] is int or vr[1] is float) else Vector2i(-1, 0)
 	plan = Plan.sanitize(d.get("plan", []))

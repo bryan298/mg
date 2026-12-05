@@ -129,7 +129,7 @@ static func opened_text(homes: int) -> String:
 ## Lo que le falta al puesto y no hay en las pilas para traerle (puro con los datos): "comida", "leña" o
 ## "" si nada. Solo cuando le queda menos de la cuarta parte: es para avisar (10·4c).
 static func short_of(s: Dictionary, sites: Sites, stocks: Stocks) -> String:
-	if not is_stall(s) or stocks == null or not staffed(sites, s) or homes_of(s, sites).is_empty(): return ""   # sin casas o sin mercader, no hay a quién repartir: no avisa
+	if not is_stall(s) or stocks == null or sites == null or not staffed(sites, s) or homes_of(s, sites).is_empty(): return ""   # sin casas o sin mercader, no hay a quién repartir: no avisa
 	var h := have(s)
 	var c := caps(s)
 	var granaries := Granary.ids_of(sites)

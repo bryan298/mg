@@ -398,6 +398,11 @@ func _write_day() -> void:
 	log.append("| %d (%.0f°) | %d | %s | %d | %d | %d | %d / %d | %.0f / %.0f / %.0f / %.0f | %d | %d (%.2f) | %d | %d de %d | %.0f | %.1f | %s |" % [last_day, m.people_sim.air_c, m.people.count(), ", ".join(parts),
 		food, s.meals - prev_stats.get("meals", 0), s.drinks - prev_stats.get("drinks", 0), m.stocks.produced.get("bayas", 0), m.stocks.produced.get("madera", 0), avg[0] / n, avg[1] / n, avg[2] / n, avg[3] / n, s.decisions, s.paths,
 		s.path_us / 1000.0 / maxf(s.paths, 1), s.unreachable, s.wet, s.samples, day_frames / maxf(secs, 0.001), 370.0 / maxf(secs, 0.001), _firewood_cell(homes)])
+	var moods: Array = m.people.all().map(func(p): return p.mood_avg).filter(func(v): return v >= 0.0)
+	if not moods.is_empty():   # el ánimo de días (11.5·6): para calibrar las bandas con datos
+		var mood_sum := 0.0
+		for v in moods: mood_sum += float(v)
+		log.append("<!-- día %d: ánimo de días prom. %.0f, mín. %.0f -->" % [last_day, mood_sum / moods.size(), moods.min()])
 	prev_stats = {"meals": s.meals, "drinks": s.drinks}
 	if s.wet > 0: _fail("%d muestras de gente en el agua" % s.wet)
 	if s.unreachable > 0: _fail("%d caminos no llegaron" % s.unreachable)

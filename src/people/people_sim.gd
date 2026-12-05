@@ -70,6 +70,7 @@ var _gloom_t := 0.0
 var _stall_t := 0.0
 var _stall_warned := {}            ## "puesto:lo que falta" → el día que se avisó (una vez por día)
 var _stall_primed := false         ## ya pasó la primera vuelta (la de cargar la partida, que no avisa)
+var _last_left := -1.0             ## cuándo se fue la última familia (11.5·6; no se guarda: al cargar, la pausa arranca de nuevo)
 var _woken := {}                   ## mercader → el plan con que se lo despertó (no se lo vuelve a cortar con el mismo plan)
 const STALL_EVERY: float = 2.0     ## cada cuánto se mira si una casa de un puesto quedó baja (10·4b)
 var _oxen_synced := false          ## los bueyes con el yugo puesto, anotados en Oxen: al cargar, o si cambia la gente
@@ -166,6 +167,7 @@ func step(delta: float) -> void:
 	if sites and _stall_t >= STALL_EVERY:   # el mercader que atiende sale cuando una casa de su radio queda baja (10·4b): no espera a terminar de atender
 		_stall_t = 0.0
 		wake_merchants()
+		check_moods()   # el que piensa irse y el que se va (11.5·6)
 		for s in sites.sites:
 			if not Market.is_stall(s): continue
 			var short := Market.short_of(s, sites, stocks)   # al puesto le falta algo que no hay en las pilas: una vez por día (10·4c)
@@ -259,6 +261,7 @@ func think(p: Person, dt: float) -> void:
 		var sleeping := p.hidden()
 		refresh_grief(p)   # el luto de ahora (11.5·4d): baja el ánimo y el paso
 		Needs.tick(p, hours, p.walking, sleeping)
+		p.mood_avg = Mood.smooth(p.mood_avg, Needs.mood(p), hours)   # el ánimo de días (11.5·6)
 		Needs.warm(p, hours, Climate.warmth_rate(felt_of(p)))   # el frío (paso 8.2)
 		var harm := Needs.harm(p, hours)
 		for cause in harm:
@@ -275,7 +278,8 @@ func think(p: Person, dt: float) -> void:
 		var guard := 0
 		while left > 0.0 and guard < 8 and p.health > 0.0:   # un paso puede terminar a mitad del tiempo: sigue con el próximo (un muerto no: el revisor)
 			guard += 1
-			left = _run(p, left)
+			var wf := work_factor(p)   # desanimado o desesperado, el trabajo va un poco más lento (11.5·6); caminar, no
+			left = _run(p, left * wf) / wf
 		if p.health <= 0.0: return
 	if (frame + p.id) % 8 == 0:   # el control de "nadie en el agua", cada 8 cuadros por persona
 		stats.samples += 1
@@ -807,6 +811,7 @@ func wake_merchants() -> void:
 	var now := now_hours()
 	for s in sites.sites:
 		if not Market.is_stall(s) or sites.blocked(int(s.id), now): continue
+		if not people.all().any(func(q): return q.job == int(s.id) and String(q.current_step().get("que", "")).begins_with("atiende el puesto")): continue   # nadie atendiendo: ni se calcula (el revisor)
 		var job := Market.delivery_job(s, sites, now, air_c)
 		if job.is_empty(): continue
 		var door := Sites.door_of(sites.get_site(int(job.casa)))
@@ -817,6 +822,50 @@ func wake_merchants() -> void:
 			if Decider.too_late(Clock.hour, Decider._errand_m(p.position, counter, door), p.speed): continue
 			_woken[p.id] = int(_serial.get(p.id, 0))
 			interrupt(p)
+
+## Lo rápido que trabaja `p` en el paso de ahora (11.5·6): con el ánimo de días bajo, un poco menos;
+## fuera del trabajo (caminar, esperar, dormir, comer), igual.
+func work_factor(p: Person) -> float:
+	if p.mood_avg < 0.0 or not String(p.current_step().get("k", "")) in Mood.WORK_KINDS: return 1.0
+	return Mood.work_factor(p.mood_avg)
+
+## El desesperado (11.5·6): DESPAIR_DAYS días así y avisa que piensa irse; si sigue, se va con su familia
+## (a lo sumo una cada PAUSE_DAYS y nunca bajando de MIN_PEOPLE). Se repone con un margen (no se
+## desespera y se repone de un minuto a otro).
+func check_moods() -> void:
+	var now := float(Clock.day) + Clock.hour / 24.0
+	for p in people.all().duplicate():
+		if people.get_person(p.id) == null: continue   # se fue con su familia en esta misma vuelta (el revisor)
+		if p.age(now) < PeopleBalance.ADULT_AGE or p.mood_avg < 0.0: continue   # avisa y decide un adulto: los chicos se van con él
+		if p.mood_avg >= Mood.DESPAIR + 5.0:
+			p.despair_since = -1.0
+			p.leave_warned = false
+			continue
+		if p.mood_avg < Mood.DESPAIR and p.despair_since < 0.0: p.despair_since = now
+		match Mood.leave_step(p.mood_avg, p.despair_since, p.leave_warned, now):
+			"avisa":
+				p.leave_warned = true
+				Events.say(Mood.warn_text(p, Mood.worst_reasons(p)), "warning")
+			"se va":
+				var fam := Mood.family_of(p, people.all(), now)
+				if Mood.can_leave(people.count(), fam.size(), now, _last_left): leave(fam)
+
+## Una familia se va de la isla (11.5·6): como morir, pero sin cuerpo ni luto. Suelta lo suyo, quien
+## queda sin pareja, y las camas y los puestos se reacomodan solos (people.removed).
+func leave(fam: Array) -> void:
+	var names: Array = []
+	var ids: Array = fam.map(func(q): return q.id)
+	for q in fam:
+		names.append(q.name)
+		_drop(q)
+		q.health = 0.0   # como al morir: quien guarde la referencia vieja ya no lo ve en la isla (el revisor)
+		for o in people.all():
+			if o.partner == q.id and not o.id in ids: o.partner = -1
+	for q in fam: people.remove(q.id)
+	_last_left = float(Clock.day) + Clock.hour / 24.0
+	jobs_dirty = true
+	stats["left"] = stats.get("left", 0) + fam.size()
+	Events.say(Mood.left_text(names), "danger")
 
 ## El luto de `p` ahora (11.5·4d): por quién (el que termina más tarde) y si la aldea está triste.
 func refresh_grief(p: Person) -> void:

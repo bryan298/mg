@@ -25,10 +25,11 @@ var boats: Array = []                 ## los botes en la arena: [{pos: Vector3, 
 ## ¿Se anuncia hoy una familia? (puro) `season_n`: la estación corrida (día / días por estación);
 ## `free_beds`: camas libres en casas terminadas; `food_days`: para cuántos días alcanza lo guardado
 ## contando a los que llegarían; `roll`: la tirada del día (0 … 1).
-static func should_announce(day: int, season_n: int, last: int, free_beds: int, food_days: float, roll: float) -> bool:
+## `mood_factor` (Mood.arrivals_factor, 11.5·6): con la aldea desanimada no viene nadie (0); contenta, antes.
+static func should_announce(day: int, season_n: int, last: int, free_beds: int, food_days: float, roll: float, mood_factor: float = 1.0) -> bool:
 	if day < FIRST_DAY or season_n == last: return false
-	if free_beds < 2 or food_days < MIN_FOOD_DAYS: return false
-	return roll < CHANCE_PER_DAY
+	if free_beds < 2 or food_days < MIN_FOOD_DAYS or mood_factor <= 0.0: return false
+	return roll < CHANCE_PER_DAY * mood_factor
 
 ## Cuántos vienen (puro): la pareja y los hijos que entran en las camas libres (hasta dos), por la tirada.
 static func family_size(free_beds: int, roll: float) -> int:

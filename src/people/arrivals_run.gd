@@ -87,7 +87,8 @@ func _maybe_announce() -> void:
 	var beds := free_beds()
 	var size := Arrivals.family_size(beds, rng.randf())
 	var season_n := int(floor((Clock.day - 1) / float(GameClock.DAYS_PER_SEASON)))
-	if not Arrivals.should_announce(Clock.day, season_n, arrivals.last_season, beds, food_days(size), roll): return
+	var mood := Mood.arrivals_factor(Mood.village(people.all(), float(Clock.day))) if people else 1.0   # el ánimo de la aldea (11.5·6)
+	if not Arrivals.should_announce(Clock.day, season_n, arrivals.last_season, beds, food_days(size), roll, mood): return
 	if landing().is_empty(): return
 	arrivals.pending = {"day": Clock.day + 1, "size": size, "seed": rng.randi_range(1, 1 << 30)}
 	arrivals.last_season = season_n

@@ -40,6 +40,9 @@ var _salt: Label = null            ## los sacos de sal (11d)
 var _rot: Control = null           ## las moscas junto a las raciones (11c): se pudre rápido
 const ROT_SHOWN: float = 3.0        ## desde cuántas raciones podridas por día se ven
 var _pop: Label = null
+var _mood: Label = null            ## el ánimo de la aldea (11.5·6): la banda, al lado de la gente
+var _mood_face: TextureRect = null ## la cara del medallón: contenta, tranquila o triste
+var _mood_faces := {}              ## "feliz" / "neutra" / "triste" → textura (se dibujan una vez)
 var _speed_btns := {}               ## velocidad → Button
 var settings: GraphicsSettings = null
 var _settings_btn: Button = null
@@ -129,6 +132,53 @@ func _refresh() -> void:
 		(_food.get_parent().get_parent() as Control).tooltip_text = "Raciones (y cuántos días alcanzan)" + ("" if rot < 0.5 else "\nCon este tiempo se pudren %s por día." % ("una" if rot < 1.5 else "unas %d" % roundi(rot)))
 		_rot.visible = rot >= ROT_SHOWN
 	if people: _pop.text = str(people.count())
+	if people and _mood:   # el ánimo de la aldea (11.5·6): la cara, la banda y en el globo las razones y lo que causa
+		var all: Array = people.all()
+		var v := Mood.village(all, float(Clock.day) + Clock.hour / 24.0)
+		if v >= 0.0:
+			_mood.text = Mood.band(v)
+			_mood_face.texture = _face("feliz" if v >= Mood.CONTENT else ("triste" if v < Mood.LOW else "neutra"))
+			(_mood.get_parent().get_parent() as Control).tooltip_text = "\n".join(Mood.village_lines(v, village_parts(all)))
+
+## Las razones del ánimo de la aldea (pura): [clave, texto, el promedio de cada una] entre los que no son bebés.
+static func village_parts(all: Array) -> Array:
+	var sums := {}
+	var labels := {}
+	var n := 0
+	for p in all:
+		if p.in_cradle: continue
+		n += 1
+		for e in Needs.mood_parts(p):
+			sums[e[0]] = float(sums.get(e[0], 0.0)) + float(e[2])
+			labels[e[0]] = e[1]
+	var out: Array = []
+	for k in sums: out.append([k, labels[k], float(sums[k]) / maxf(float(n), 1.0)])
+	return out
+
+## La cara del medallón (se dibuja una vez): un disco de bronce con los ojos y la boca.
+func _face(kind: String) -> Texture2D:
+	if _mood_faces.has(kind): return _mood_faces[kind]
+	var n := 64
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var rim := Color(0.45, 0.30, 0.15)
+	var disc := Color(0.86, 0.66, 0.34) if kind == "feliz" else (Color(0.78, 0.62, 0.38) if kind == "neutra" else Color(0.62, 0.52, 0.42))
+	var ink := Color(0.22, 0.13, 0.06)
+	var c := Vector2(32, 32)
+	for y in n:
+		for x in n:
+			var d := Vector2(x, y).distance_to(c)
+			if d < 30.0: img.set_pixel(x, y, rim)
+			if d < 26.0: img.set_pixel(x, y, disc)
+			if Vector2(x, y).distance_to(Vector2(23, 26)) < 3.2 or Vector2(x, y).distance_to(Vector2(41, 26)) < 3.2: img.set_pixel(x, y, ink)   # los ojos
+			# La boca: sonríe, recta o triste (una parábola de 2 px de grosor)
+			if x >= 21 and x <= 43:
+				var u := float(x - 32) / 11.0
+				var curve := 4.0 * u * u
+				var my := (38.0 + (4.0 - curve)) if kind == "feliz" else (41.0 if kind == "neutra" else 38.0 + curve)   # y crece hacia abajo: la sonrisa baja en el medio (la primera salió al revés)
+				if absf(float(y) - my) < 1.4: img.set_pixel(x, y, ink)
+	_mood_faces[kind] = ImageTexture.create_from_image(img)
+	return _mood_faces[kind]
 	for sp in _speed_btns:
 		(_speed_btns[sp] as Button).set_pressed_no_signal(is_equal_approx(Clock.speed, float(sp)))
 
@@ -182,6 +232,17 @@ func _build() -> void:
 	_food_icon.add_child(_rot)
 	_rule(row)
 	_pop = _resource(row, "", "La gente de la aldea", HUD % "icon_population")
+	_rule(row)
+	_mood = _resource(row, "", "El ánimo de la aldea")   # el medallón con la cara (11.5·6; referencia fase12/interfaz_5, "Village mood")
+	_mood_face = TextureRect.new()
+	_mood_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_mood_face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_mood_face.custom_minimum_size = Vector2(RES_ICON, RES_ICON)
+	_mood_face.size = Vector2(RES_ICON, RES_ICON)
+	_mood_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var holder := _mood.get_parent().get_parent().get_child(0) as Control
+	for c in holder.get_children(): c.queue_free()
+	holder.add_child(_mood_face)
 	_divider(row)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL

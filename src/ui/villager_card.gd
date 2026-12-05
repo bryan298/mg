@@ -157,8 +157,9 @@ func _refresh() -> void:
 ## si no, contento, tranquilo o decaído, y si la aldea no enterró a sus muertos.
 static func mood_words(p: Person, mood: float, now: float) -> String:
 	var grief := Mourning.card_text(p.grief, now)
-	if grief != "": return grief
-	var base := "contento" if mood >= 65.0 else ("decaído" if mood < 35.0 else "tranquilo")
+	if grief != "": return grief + (" · piensa en irse de la isla" if p.leave_warned else "")   # el de luto es el que más se desespera (el revisor)
+	var base := Mood.band(p.mood_avg if p.mood_avg >= 0.0 else mood)   # la banda del ánimo de días (11.5·6)
+	if p.leave_warned: base += ": piensa en irse de la isla"
 	return base + (", con muertos sin enterrar" if p.gloom else "")
 
 ## Su familia en palabras (puro, 11.5·3): "Pareja de Bruno · hijos: Lucía (en la cuna) y Tomás (5 años)"

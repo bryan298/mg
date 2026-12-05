@@ -3545,6 +3545,25 @@ Lo pidió el usuario el 4 de diciembre a la noche ("el resto del mercado"), con 
   - nada a la casa de afuera;
   - el panel y el radio (foto).
 
+## Que el ánimo tenga consecuencias (paso 11.5·6) (5 de diciembre, madrugada)
+
+Lo pidió el usuario el 4 de diciembre a la noche. Diseño en `docs/ALDEANOS.md` 5.20; investigación en `docs/investigacion/animo_mercado.md`; referencia, el panel "Village mood" de `interfaz_5_caza_salud_animo.jpg`.
+- **`Mood`** (nuevo, puro): el ánimo de días suavizado (`smooth`, 24 horas), las bandas, el factor de trabajo, el ánimo de la aldea (sin los bebés), el factor de las llegadas, los pasos del que piensa irse (`leave_step`, `can_leave`, `family_of`) y los textos.
+- **`Needs.mood_parts`:** el ánimo partido en sus razones; `mood` es su suma, y una prueba con valores fijos cuida que no se agregue un término sin su razón.
+- **`PeopleSim`:** el ánimo de días se actualiza en el paso de las necesidades; `work_factor` escala el tiempo de los pasos de trabajo; `check_moods` y `leave` (la familia sale como al morir, sin cuerpo ni luto: suelta lo suyo, la pareja que queda sola, las camas y los puestos se reacomodan).
+- **`Arrivals.should_announce`** recibe el factor del ánimo de la aldea.
+- **Lo que se ve:** el medallón en `TopBar` (la cara es una imagen generada, con la sonrisa dibujada; el globo es `Mood.village_lines`) y la banda en la carta.
+- **Calibración:** las bandas de la investigación (desesperado bajo 20 sobre una base de 50) no servían: el año emulado da entre 40 y 58 un día normal y unos 30 al final del invierno. Con las de la investigación, media aldea quedaba "desanimada" todo el invierno y no llegaba nadie.
+- **Lo que arregló el revisor independiente:**
+  - la vuelta seguía procesando a la pareja que acababa de irse (salía "piensa en irse" después de "se fueron");
+  - un chico desesperado se iba solo: ahora avisa y decide un adulto, y se lleva a los chicos de los dos;
+  - un hijo grande se iba sin su pareja: ahora se queda;
+  - la carta de alguien de luto no decía que pensaba irse;
+  - la prueba de que las razones suman era tautológica (ahora con valores fijos), y faltaban la pausa de 5 días, el mínimo de 6 y el chico;
+  - la sonda podía fallar si el ánimo se reponía solo mientras esperaba.
+- **Pendiente, anotado:** cuándo se fue la última familia no se guarda: al cargar, la pausa de 5 días arranca de nuevo.
+- Pruebas en `test_animo` (5). Sonda nueva `sonda_animo`: el medallón con su cara y su globo (foto), el aviso a los 3 días, la carta, la familia que se va y nadie con pareja fantasma. `sonda_luto` y `sonda_llegadas` siguen bien.
+
 ## Lo que sigue
 
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.

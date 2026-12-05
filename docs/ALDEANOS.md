@@ -512,6 +512,8 @@ Con las ocho referencias del usuario (`docs/referencias/fase10/logistica_1..4_*.
 | 7 | **11.5·4 La muerte** ✔ (4-dic), en cuatro partes (con la investigación del cementerio de Farthest Frontier; decidida por el usuario el 4-dic, en 5.14 y 5.19) | (a) el cuerpo en su mortaja y el registro de los muertos; (b) el cementerio que se traza y se construye, y la fosa común; (c) el entierro: lo lleva un peón, cava y lo entierra, con la lápida (sin cortejo, eligió el usuario); (d) el luto de la familia, la casa de luto y la visita a la tumba | vida 7 |
 | 8 | **10·4 El mercado**, en partes y con calma (a ✔ 4-dic; b y c ✔ 5-dic) | (a) los puestos con su obra y el mercader que los llena desde el depósito; (b) el reparto a las casas de su radio (despensa, leña, agua) y que los vecinos dejen de ir solos; (c) el radio a la vista, el panel y los avisos; (d) medirlo con el año emulado | logística 3 y 4 (panel 4) |
 | 9 | ~~**11.5·5 La Crónica**~~ **descartada por el usuario (4-dic, noche)** | ni el libro ni una página por aldeano: "Manor Lords y Farthest Frontier no tienen eso" | — |
+| 10 | **11.5·6 Que el ánimo tenga consecuencias** ✔ (5-dic; pedido del usuario el 4-dic a la noche) | el ánimo de días, el trabajo un poco más lento en los extremos, las llegadas por mar según el ánimo de la aldea, la familia desesperada que avisa y se va; el medallón arriba con sus razones (5.20) | fase 12, interfaz 5 ("Village mood") |
+| 11 | **12 La fauna, la caza, las amenazas y la salud** (pedido del usuario el 4-dic a la noche), en partes | ver 5.21 | fase 12, 1 a 5 |
 
 ## 5.16 La pieza 5, parejas y bebés: cómo se arma (4 de diciembre)
 
@@ -610,6 +612,19 @@ Con lo que decidió el usuario (5.14): llevan el cuerpo los peones, las tumbas q
   - A veces, el de luto va a sentarse un rato a la tumba.
   - Sin cementerio, mientras haya cuerpos sin enterrar, toda la aldea tiene 5 menos de ánimo.
   - Los números son propuestos y se miden con el año emulado.
+
+## 5.20 La pieza 10, que el ánimo tenga consecuencias (5 de diciembre)
+
+Pedido del usuario el 4 de diciembre a la noche ("que el ánimo tenga consecuencias"), con la investigación de la aprobación de Manor Lords y la felicidad de Farthest Frontier (`docs/investigacion/animo_mercado.md`) y el panel "Village mood" de `docs/referencias/fase12/interfaz_5_caza_salud_animo.jpg`.
+- **De qué está hecho:** el ánimo del momento (`Needs.mood`) es MOOD_BASE (85) más sus razones (`Needs.mood_parts`): el hambre, la sed, el cansancio, la comida variada, las heridas, el frío, el luto y los muertos sin enterrar. Sumadas dan exactamente el ánimo: lo que dice el medallón es lo que pesa.
+- **El ánimo de días** (`Person.mood_avg`) sigue al del momento despacio (24 horas de juego): un mal rato no cambia nada (lo que en Manor Lords son los recuerdos). Las consecuencias leen ese.
+- **Las bandas, calibradas con el año emulado** (un día normal da entre 40 y 58; el final del invierno, unos 30), no copiadas de la investigación: desesperado bajo 20, desanimado bajo 35, tranquilo, contento desde 55, animado desde 75.
+- **Las consecuencias, chicas y solo en los extremos** (el ánimo ya está hecho de hambre y cansancio, que frenan y matan solos: penalizar fuerte al que tiene hambre era un espiral de muerte):
+  - el desanimado trabaja al 93 % y el desesperado al 85 %, solo en los pasos de trabajo (no al caminar, comer ni dormir). El ánimo alto no acelera, como en Manor Lords;
+  - la aldea desanimada no atrae botes; contenta, llegan antes (×1,5 la chance diaria);
+  - un adulto que pasa 3 días desesperado avisa que piensa irse (con sus dos peores razones) y, si sigue igual 2 días más, se va con su pareja y sus hijos chicos (los grandes se quedan: son su propia familia). A lo sumo una familia cada 5 días y nunca quedando menos de 6. Se repone con margen (desde 25 deja de pensarlo).
+- **Lo que se ve:** el medallón arriba, al lado de la gente, con la cara (contenta, neutra o triste) y la banda; su globo dice el ánimo, las razones con su signo y lo que causa ("Llegan náufragos por mar antes", "Los desanimados trabajan más lento", "Una familia puede irse"). La carta dice la banda y "piensa en irse de la isla".
+- Los números son propuestos y se miden con el año emulado (el registro anota el ánimo de días promedio y el mínimo de cada día).
 
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 
