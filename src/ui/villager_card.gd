@@ -377,6 +377,7 @@ func _button(text: String, toggle: bool) -> Button:
 
 ## Cómo se dice lo que lleva (puro): "un tronco", "2 atados de leña", "galleta de barco".
 static func carry_words(kind: String, n: int) -> String:
+	if kind == "cuerpo": return "un cuerpo en su mortaja"   # el entierro (11.5·4c): `n` es el tamaño, no cuántos
 	var info: Dictionary = Stocks.catalog(kind)
 	if n <= 1: return String(info.get("uno", info.get("nombre", kind)))
 	return Stocks.count_words(kind, n)

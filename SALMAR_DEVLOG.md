@@ -3294,6 +3294,48 @@ El usuario pidió el cementerio "bien hecho y pulido" y, aparte, la fosa común 
   - La pila de madera y el cartel de obra quedan afuera, junto a la tranquera; antes caían entre las tumbas.
   - Pruebas nuevas: el cementerio girado (el trazado, las tumbas y lo que tapa), una partida vieja sin columnas, cómo se ve cada tumba y lo del menú. La sonda cuenta el TIMEOUT como falla, y el lote corre ahora también las sondas del mercado y del cementerio.
 
+## La muerte, parte c: el entierro (paso 11.5·4c) (4 de diciembre, noche)
+
+Como decidió el usuario (`docs/ALDEANOS.md` 5.14 y 5.19): llevan el cuerpo los peones, como en Farthest Frontier, sin cortejo. Referencia: `vida_7_cementerio.jpg`, paneles 4 a 6.
+- **El peón libre entierra** (Decider, tarea "enterrar"): es lo último que hace, después de llenar el granero.
+  - No lo hacen los chicos, ni de noche.
+  - Un viaje que no termina antes de acostarse no se empieza. Se cuenta la caminata y también el trabajo: cavar son 30 s, hora y media de juego.
+- **Los pasos**:
+  - Va al cuerpo y se lo carga al hombro: la mortaja deja de verse en el suelo y se ve en su hombro, más chica si era un chico.
+  - Lo lleva al primer lugar libre del cementerio terminado más cerca y lo deja atravesado a los pies de la tumba.
+  - Cava con la pala, y mientras tanto la tumba se ve como fosa abierta.
+  - Lo entierra: la tumba queda fresca, con la cruz, y sale el aviso "Enterraron a Ilda Corvo en el cementerio.".
+- **El que no es de la aldea** (`enemigo`) va a la fosa común: se echa sin cavar y no hay aviso. Cada uno reserva su cupo, así dos peones no salen por la última plaza.
+- **`Burials`** (src/people/burials.gd, puro) lleva quién va a buscar a cada muerto y qué lugar se está cavando, así dos peones no toman el mismo. Un cuerpo al que no se llega queda de lado un rato, con un solo aviso.
+- **Si lo interrumpen** (hambre, la noche, se muere), deja el cuerpo donde está, y la fosa que había empezado se tapa: el lugar vuelve a quedar libre.
+- **Al cargar una partida**, quién lleva a quién no se guarda (`PeopleSim.restore_burials`).
+  - El que estaba cavando sigue.
+  - El que lo llevaba al hombro decide de nuevo, y el cuerpo queda en el suelo donde estaba él.
+  - Las fosas abiertas que ya no cava nadie se tapan.
+  - El revisor encontró que, sin esto, el mismo muerto terminaba en dos tumbas.
+- `Deaths` guarda en qué obra quedó cada uno (`obra`), si era de afuera (`enemigo`) y, para la fosa común, `tumba = PIT`. "Sin enterrar" es `tumba == -1`.
+- **El panel del cementerio** muestra, abajo, lo que dicen las últimas cinco lápidas: "Acá descansan: · Ilda Corvo · 61 años · de una fiebre".
+- **Con el mouse quieto sobre una tumba** aparece al lado del puntero lo que dice su lápida (`GraveTip`, con `Cemetery.plot_at`, que dice qué lugar hay en un punto del cementerio, girado o no). Es lo de 5.19. La fosa que se está cavando todavía no tiene lápida.
+- **Lo que arregló el revisor independiente**:
+  - el doble entierro al cargar a mitad de la fosa;
+  - la fosa común, que no reservaba cupo;
+  - la pala, que salía con la cabeza del pico encima;
+  - la hora límite, que no contaba lo que se tarda en cavar;
+  - pruebas que pasaban sin probar nada: `Dictionary.merged` no pisa sin `true`, así que la prueba de la noche preguntaba a las 9 de la mañana.
+- **El segundo revisor** no encontró nada grave en esos arreglos. Del cartel de la tumba:
+  - quedaba viejo cuando se movía la cámara con el mouse quieto (la rueda, Q/E): ahora se mira cada 0,12 s;
+  - se apaga con cualquier herramienta activa, con el mouse sobre la interfaz o fuera de la ventana.
+- Pruebas en `test_entierro` (11):
+  - adónde va cada uno y quién lo lleva;
+  - el peón que elige enterrar, y que no lo hace tarde ni siendo chico;
+  - la fosa abierta y la tapada;
+  - el cupo de la fosa común;
+  - al hombro, enterrado y guardado;
+  - el que no se alcanza;
+  - las lápidas del panel y el cartel de la tumba bajo el mouse;
+  - cargar a mitad del entierro.
+- Sonda nueva `sonda_entierro`: muere una aldeana, la cargan al hombro (fotos de costado y de atrás), cavan (foto) y la entierran (foto, aviso y lápida); un forastero va a la fosa común (foto); se interrumpe al que lleva otro cuerpo y al que le cava la tumba, y se simula cargar la partida a mitad de la fosa.
+
 ## Lo que sigue
 
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.

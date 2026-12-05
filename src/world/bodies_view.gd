@@ -17,17 +17,19 @@ func setup(p_deaths: Deaths, t: TerrainData) -> void:
 
 func refresh() -> void:
 	var want := {}
-	for d in deaths.unburied(): want[int(d.id)] = d
+	for d in deaths.unburied():
+		if not Deaths.carried(d): want[int(d.id)] = d   # al hombro de un peón (11.5·4c): lo dibuja PeopleView
 	for id in _bodies.keys():
 		if not want.has(id):
 			(_bodies[id] as Node).queue_free()
 			_bodies.erase(id)
 	for id in want:
-		if _bodies.has(id): continue
 		var d: Dictionary = want[id]
-		var n: Node3D = (load(MODEL) as PackedScene).instantiate() if ResourceLoader.exists(MODEL) else Node3D.new()
-		add_child(n)
-		var p: Vector3 = d.pos
+		var n: Node3D = _bodies.get(id)
+		if n == null:
+			n = (load(MODEL) as PackedScene).instantiate() if ResourceLoader.exists(MODEL) else Node3D.new()
+			add_child(n)
+		var p: Vector3 = d.pos   # también al que ya estaba: lo pueden haber dejado en otro lugar (11.5·4c)
 		var y: float = terrain.ground_height(p.x, p.z) if terrain else p.y
 		var k := Deaths.body_scale(d)
 		n.transform = Transform3D(Basis(Vector3.UP, float(d.giro)).scaled(Vector3(k, k, k)), Vector3(p.x, y, p.z))

@@ -744,6 +744,36 @@ func place_cemetery(pos: Vector3, yaw: float, cols: int, rows: int) -> int:
 	changed.emit(id)
 	return id
 
+## Se empieza a cavar la tumba `plot` para `dead` (11.5·4c): el lugar queda tomado y se ve la fosa
+## abierta (CemeteryView, mientras el muerto no esté enterrado). false si el lugar ya era de otro.
+func open_grave(id: int, plot: int, dead: int) -> bool:
+	var s := get_site(id)
+	if s.is_empty() or not BUILDINGS[s.tipo].get("cementerio", false) or String(s.estado) != "lista": return false
+	if plot < 0 or plot >= Cemetery.capacity(int(s.get("columnas", Cemetery.COLS.x)), int(s.get("filas", Cemetery.ROWS.x))): return false
+	if not s.has("tumbas"): s["tumbas"] = {}
+	if int(s.tumbas.get(plot, dead)) != dead: return false
+	s.tumbas[plot] = dead
+	changed.emit(id)
+	return true
+
+## La fosa empezada para `dead` que quedó sin terminar (lo interrumpieron) se tapa: el lugar vuelve a
+## estar libre.
+func close_grave(dead: int) -> void:
+	for s in sites:
+		if not s.has("tumbas"): continue
+		for plot in (s.tumbas as Dictionary).keys():
+			if int(s.tumbas[plot]) == dead:
+				s.tumbas.erase(plot)
+				changed.emit(int(s.id))
+
+## Un cuerpo más en la fosa común `id` (11.5·4c). false si no hay o está llena.
+func throw_in_pit(id: int) -> bool:
+	var s := get_site(id)
+	if s.is_empty() or not BUILDINGS[s.tipo].get("fosa", false) or String(s.estado) != "lista" or int(s.get("cuerpos", 0)) >= FOSA_CAP: return false
+	s["cuerpos"] = int(s.get("cuerpos", 0)) + 1
+	changed.emit(id)
+	return true
+
 ## Prioridad: 0 normal, 1 alta (van primero, como en Farthest Frontier).
 func set_priority(id: int, p: int) -> void:
 	var s := get_site(id)

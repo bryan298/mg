@@ -55,6 +55,18 @@ static func plot_local(cols: int, rows: int, i: int) -> Vector3:
 static func plot_world(s: Dictionary, i: int) -> Vector3:
 	return s.pos + Basis(Vector3.UP, float(s.get("yaw", 0.0))) * plot_local(int(s.get("columnas", COLS.x)), int(s.get("filas", ROWS.x)), i)
 
+## Qué lugar de tumba hay en el punto `at` del mundo (puro): -1 si cae fuera de los lugares (el paso,
+## el margen, el muro, o afuera). Para el cartel de la tumba bajo el mouse (11.5·4c).
+static func plot_at(s: Dictionary, at: Vector3) -> int:
+	var cols := int(s.get("columnas", COLS.x))
+	var rows := int(s.get("filas", ROWS.x))
+	var local: Vector3 = Basis(Vector3.UP, float(s.get("yaw", 0.0))).inverse() * (at - Vector3(s.pos))
+	var first := plot_local(cols, rows, 0)   # el centro de la de atrás a la izquierda
+	var c := int(floor((local.x - first.x) / PLOT_W + 0.5))
+	var r := int(floor((local.z - first.z) / PLOT_D + 0.5))
+	if c < 0 or c >= cols or r < 0 or r >= rows: return -1
+	return r * cols + c
+
 ## El primer lugar libre (-1 si está lleno). `taken`: {lugar: muerto}.
 static func free_plot(s: Dictionary) -> int:
 	var taken: Dictionary = s.get("tumbas", {})

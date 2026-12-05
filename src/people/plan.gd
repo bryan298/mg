@@ -30,11 +30,14 @@ extends RefCounted
 ##                                                 ("dejar") la carretilla del depósito o el granero (10·2)
 ##   {"k": "buey", "buey", "accion", "s", "mx", "mz", "que"} ponerle ("tomar") o sacarle ("dejar")
 ##                                                 el yugo a un buey del corral (10·3b)
+##   {"k": "levantar", "muerto", "s", "mx", "mz", "que"} cargarse al hombro el cuerpo de un muerto (11.5·4c)
+##   {"k": "enterrar", "muerto", "obra", "lugar", "s", "mx", "mz", "que"} cavar la tumba `lugar` del
+##                                                 cementerio y enterrarlo; `lugar` -1: echarlo en la fosa común
 ## "ir" puede llevar "llegada": la caminata de los que llegan por mar, que no se corta (11.5·2).
 ## `que` es lo que se le cuenta al jugador ("pasea", "come queso"). `mx`/`mz`: hacia dónde
 ## mira mientras lo hace (la pila, el pozo).
 
-const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey"]
+const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar"]
 const BARROW_S: float = 1.2   ## sacar o dejar la carretilla en su lugar (s de juego)
 const OX_S: float = 3.0       ## ponerle o sacarle el yugo al buey y engancharle la rastra (s de juego)
 
@@ -122,6 +125,15 @@ static func barrow(site: int, action: String, look_at: Vector3, what: String) ->
 static func ox(ox_id: int, action: String, look_at: Vector3, what: String) -> Dictionary:
 	return {"k": "buey", "buey": ox_id, "accion": action, "s": OX_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
+## Cargarse al hombro el cuerpo del muerto `dead` (11.5·4c).
+static func lift(dead: int, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "levantar", "muerto": dead, "s": Burials.LIFT_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
+## Cavar la tumba `plot` del cementerio `site` y enterrar a `dead`; `plot` -1: echarlo en la fosa común `site`.
+static func bury(dead: int, site: int, plot: int, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "enterrar", "muerto": dead, "obra": site, "lugar": plot, "s": Burials.DIG_S if plot >= 0 else Burials.THROW_S,
+		"mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
 static func build(site: int, seconds: float, look_at: Vector3, what: String) -> Dictionary:
 	return {"k": "construir", "obra": site, "s": snappedf(seconds, 0.01), "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
@@ -175,6 +187,8 @@ static func sanitize(raw) -> Array:
 				out.append(work(SaveGame.whole(st, "nodo", -1), SaveGame.num(st, "s", 10.0), anim if anim in known else "talar", face, SaveGame.text(st, "que", "trabaja"), SaveGame.whole(st, "oficio", -1)))
 			"dejar": out.append(drop(face, SaveGame.text(st, "que", "deja lo que trae")))
 			"entregar": out.append(hand_over(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "deja material en la obra")))
+			"levantar": out.append(lift(SaveGame.whole(st, "muerto", -1), face, SaveGame.text(st, "que", "levanta un cuerpo")))
+			"enterrar": out.append(bury(SaveGame.whole(st, "muerto", -1), SaveGame.whole(st, "obra", -1), clampi(SaveGame.whole(st, "lugar", -1), -1, 999), face, SaveGame.text(st, "que", "entierra a un muerto")))
 			"construir": out.append(build(SaveGame.whole(st, "obra", -1), SaveGame.num(st, "s", Sites.BUILD_CHUNK), face, SaveGame.text(st, "que", "construye")))
 			"carretilla":
 				var action := SaveGame.text(st, "accion")

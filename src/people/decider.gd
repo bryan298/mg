@@ -31,7 +31,7 @@ const OPTION_NAMES := {"comer": "comer", "beber": "tomar agua", "dormir": "dormi
 	"oficio": "trabajar en su puesto", "puesto": "esperar en su puesto",
 	"abrigarse": "calentarse adentro", "plaza": "juntarse en la plaza", "abastecer": "llevar leña a su casa",
 	"despensa": "llenar la despensa de su casa", "agua": "traer agua a su casa", "casa": "esperar en su casa",
-	"granero": "llevar comida al granero"}
+	"granero": "llevar comida al granero", "enterrar": "enterrar a un muerto"}
 const JOB_SCORE: float = 0.6       ## su puesto: antes que los trabajos de peón, después del hambre o la sed fuertes
 const JOB_IDLE_SCORE: float = 0.42 ## sin nada en su zona: espera en su puesto (no se va a hacer de peón)
 const HAUL_SCORE: float = 0.56     ## llevar material: un poco antes que cosechar
@@ -224,10 +224,23 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var dst: Vector3 = stocks.piles[granary.destino].uso
 			if too_late(hour, _errand_m(from, src, dst), p.speed): granary = {}
 		if not granary.is_empty(): scores["granero"] = GRANARY_SCORE
+	# El entierro (11.5·4c, como Farthest Frontier): el peón libre carga al muerto y lo lleva al
+	# cementerio (el que no es de la aldea, a la fosa común). Lo último que hace; un viaje que no vuelve
+	# antes de acostarse no se empieza
+	var burial := {}
+	var burials: Burials = ctx.get("burials")
+	var deaths: Deaths = ctx.get("deaths")
+	if sites and peon and burials and deaths:
+		burial = burials.next_job(deaths, sites, from, now)
+		if not burial.is_empty():
+			var body_at: Vector3 = deaths.get_dead(int(burial.muerto)).pos
+			var work := Burials.LIFT_S + (Burials.DIG_S if int(burial.lugar) >= 0 else Burials.THROW_S)   # cavar es hora y media de juego (el revisor)
+			if too_late(hour, _errand_m(from, body_at, sites.get_site(int(burial.obra)).pos), p.speed, work): burial = {}
+		if not burial.is_empty(): scores["enterrar"] = Burials.SCORE
 	# El atardecer (8.2): el trabajo pesa menos y la plaza llama, salvo al trabajador
 	if is_evening(hour) and not night:   # también los chicos: no trabajan, pero se juntan
 		if laborer and not "trabajador" in p.traits:
-			for k in ["cosechar", "acarrear", "construir", "oficio", "puesto"]:
+			for k in ["cosechar", "acarrear", "construir", "oficio", "puesto", "enterrar"]:
 				if scores.has(k): scores[k] = float(scores[k]) * PeopleBalance.EVENING_WORK
 		if not lives_apart(tent, camp):   # la plaza es de los vecinos (10c)
 			scores["plaza"] = PeopleBalance.PLAZA_SCORE + (PeopleBalance.PLAZA_SOCIABLE if "sociable" in p.traits else 0.0)
@@ -237,6 +250,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var reserve_node := -1
 	var reserve_haul: Array = []
 	var reserve_build := -1
+	var reserve_burial: Array = []
 	var reserve_job := false
 	var reserve_firewood: Array = []
 	var reserve_rake := -1
@@ -540,13 +554,31 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 					Plan.take(reserve, pile.centro, "agarra " + item),
 					Plan.go_to(free_spot(_spots_around(sites, haul[0], pile.uso, p.rng), taken), "lleva " + item + " " + Sites.named(site.tipo, "a")),
 					Plan.hand_over(haul[0], site.pos, "deja " + item + " en " + bname)]
+		"enterrar":   # al cuerpo, al hombro, y al cementerio o a la fosa común (11.5·4c)
+			var body: Dictionary = deaths.get_dead(int(burial.muerto))
+			var site: Dictionary = sites.get_site(int(burial.obra))
+			var plot := int(burial.lugar)
+			var at: Vector3 = body.pos
+			var side: Vector3 = Basis(Vector3.UP, float(body.giro)) * Vector3(0.75, 0.0, 0.0)
+			var stranger := bool(body.get("enemigo", false))
+			var who := "un forastero" if stranger else String(body.get("nombre", "alguien"))
+			var him := "la" if String(body.get("sexo", "m")) == "f" and not stranger else "lo"
+			reserve_burial = [int(burial.muerto), int(burial.obra), plot]
+			plan = [Plan.go_to(free_spot([at + side, at - side], taken), "va a buscar el cuerpo de " + who),
+				Plan.lift(int(burial.muerto), at, "levanta el cuerpo de " + who)]
+			if plot >= 0:
+				plan += [Plan.go_to(Burials.dig_spot(site, plot), "lleva a %s al cementerio" % who),
+					Plan.bury(int(burial.muerto), int(burial.obra), plot, Cemetery.plot_world(site, plot), "cava la tumba de %s y %s entierra" % [who, him])]
+			else:
+				plan += [Plan.go_to(Burials.pit_spot(site), "lleva el cuerpo de %s a la fosa común" % who),
+					Plan.bury(int(burial.muerto), int(burial.obra), -1, site.pos, "echa el cuerpo en la fosa común")]
 		"construir":
 			reserve_build = site_build
 			var site: Dictionary = sites.get_site(site_build)
 			plan = [Plan.go_to(free_spot(_spots_around(sites, site_build, from, p.rng), taken), "va a construir"),
 				Plan.build(site_build, Sites.BUILD_CHUNK, site.pos, "construye " + Sites.named(site.tipo))]
 	return {"plan": plan, "why": ranked(scores), "reserve": reserve, "reserve_node": reserve_node, "reserve_haul": reserve_haul, "reserve_build": reserve_build, "reserve_job": reserve_job, "reserve_firewood": reserve_firewood, "reserve_rake": reserve_rake, "reserve_pantry": reserve_pantry, "reserve_food": reserve_food,
-		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home, "reserve_granary": reserve_granary, "reserve_field": reserve_field, "reserve_barrow": reserve_barrow, "reserve_n": reserve_n, "reserve_ox": reserve_ox}
+		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home, "reserve_granary": reserve_granary, "reserve_field": reserve_field, "reserve_barrow": reserve_barrow, "reserve_n": reserve_n, "reserve_ox": reserve_ox, "reserve_burial": reserve_burial}
 
 ## Lugares al borde de una obra, del lado de `from` y un poco corridos (así dos que llegan
 ## juntos no quedan uno encima del otro: free_spot elige el libre).
@@ -653,8 +685,8 @@ static func eats_at_camp(pile_use: Vector3, camp: Vector3) -> bool:
 static func drag_fits(hour: float, from: Vector3, pen: Dictionary, job: Dictionary, stocks: Stocks, sites: Sites) -> bool:
 	return not too_late(hour, Oxen.trip_m(from, pen, job, stocks, sites), OxenRun.LEAD_SPEED)
 
-static func too_late(hour: float, meters: float, speed: float) -> bool:
-	var h := meters / maxf(speed, 0.1) / GameClock.SECONDS_PER_DAY_HOUR
+static func too_late(hour: float, meters: float, speed: float, work_s: float = 0.0) -> bool:
+	var h := (meters / maxf(speed, 0.1) + work_s) / GameClock.SECONDS_PER_DAY_HOUR   # `work_s`: lo que se trabaja en el camino (cavar la tumba)
 	return hour + h > PeopleBalance.BEDTIME
 
 ## Lo que se camina en un mandado: de donde está hasta donde se busca, y de ahí a la casa.

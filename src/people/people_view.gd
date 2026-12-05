@@ -129,6 +129,8 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 			return ANIM_TAKE if st.get("anim") == ANIM_TAKE else ANIM_CHOP
 		"dejar", "entregar", "guardar", "guardar_sal": return ANIM_TAKE
 		"buey": return ANIM_TAKE   # le pone o le saca el yugo y engancha la rastra (10·3b)
+		"levantar": return ANIM_TAKE   # se carga el cuerpo al hombro (11.5·4c)
+		"enterrar": return ANIM_DIG if int(st.get("lugar", -1)) >= 0 else ANIM_TAKE   # cava con la pala; en la fosa común, lo echa
 		"campo":   # la siembra (parte 3): cada tarea con su gesto
 			match String(st.get("tarea", "")):
 				"arar": return ANIM_DIG
@@ -345,7 +347,7 @@ func _show_carry(body: Dictionary, kind: String, n: int, tool: String = "") -> v
 	sh.visible = on_sh != ""
 	hd.visible = kind != "" and not sh.visible
 	if sh.visible: sh.mesh = _carry_mesh(on_sh)
-	if hd.visible: hd.mesh = _tool_mesh(kind) if kind in ["hacha", "pico", "martillo", "caña", "rastrillo", "azada", "hoz", "mayal"] else _carry_mesh(carried_as(kind, n))   # el pescado, en su canasta; el agua, en el balde
+	if hd.visible: hd.mesh = _tool_mesh(kind) if kind in ["hacha", "pico", "martillo", "caña", "rastrillo", "azada", "hoz", "mayal", "pala"] else _carry_mesh(carried_as(kind, n))   # el pescado, en su canasta; el agua, en el balde
 
 ## El hacha o el pico (9.1): el mango sale del puño hacia adelante y la cabeza va en la punta.
 func _tool_mesh(kind: String) -> Mesh:
@@ -373,13 +375,18 @@ func _tool_mesh(kind: String) -> Mesh:
 		_box_along(st, Vector3(0.0, 0.0, -0.08), Vector3(0.0, 0.0, 0.24), 0.034, Color("4a3220").srgb_to_linear())
 		var arc := [Vector3(0.0, 0.0, 0.24), Vector3(0.0, 0.06, 0.38), Vector3(0.0, 0.17, 0.45), Vector3(0.0, 0.28, 0.4), Vector3(0.0, 0.33, 0.28), Vector3(0.0, 0.3, 0.17)]
 		for k in arc.size() - 1: _box_along(st, arc[k], arc[k + 1], 0.024 - 0.002 * k, steel)
+	elif kind == "pala":   # la pala de cavar la tumba (11.5·4c): el mango con su travesaño arriba y la hoja de hierro en la punta, en línea
+		_box_along(st, Vector3(0.0, 0.0, -0.3), Vector3(0.0, 0.0, 0.9), 0.034, wood)
+		_box_into(st, Vector3(0.0, 0.0, -0.3), Vector3(0.16, 0.035, 0.035), wood)   # el travesaño del puño
+		_box_into(st, Vector3(0.0, 0.0, 1.03), Vector3(0.2, 0.03, 0.26), iron)       # la hoja
+		_box_into(st, Vector3(0.0, 0.0, 0.9), Vector3(0.07, 0.05, 0.06), iron)       # el cubo donde entra el mango
 	elif kind == "mayal":   # el mayal (panel 8): el mango largo y el palo corto atado en la punta, colgando
 		_box_along(st, Vector3(0.0, 0.0, -0.3), Vector3(0.0, 0.0, 0.86), 0.034, wood)
 		_box_into(st, Vector3(0.0, 0.0, 0.89), Vector3(0.05, 0.05, 0.06), iron)
 		_box_along(st, Vector3(0.0, 0.0, 0.92), Vector3(0.0, -0.3, 1.26), 0.045, Color("5a3e24").srgb_to_linear())
 	else:
 		_box_into(st, Vector3(0.0, 0.0, 0.32), Vector3(0.045, 0.045, 0.78), wood)   # el mango, de 0.78 m
-	if kind in ["caña", "rastrillo", "azada", "hoz", "mayal"]: pass
+	if kind in ["caña", "rastrillo", "azada", "hoz", "mayal", "pala"]: pass   # la pala tiene su hoja (el revisor: le caía la barra del pico encima)
 	elif kind == "hacha":
 		_box_into(st, Vector3(0.0, -0.08, 0.66), Vector3(0.035, 0.2, 0.14), iron)   # la hoja, para abajo
 	elif kind == "martillo":
@@ -536,6 +543,10 @@ func _carry_mesh(kind: String) -> Mesh:
 		var bk := _bucket_mesh()
 		_carry_meshes[kind] = bk
 		return bk
+	if kind.begins_with("cuerpo_"):   # el muerto en su mortaja, al hombro (11.5·4c)
+		var shroud := _shroud_mesh(float(kind.substr(7)) / 100.0)
+		_carry_meshes[kind] = shroud
+		return shroud
 	if kind == "saco":   # el saco de comida al hombro (10c, panel 6 de docs/referencias/fase10)
 		var sack := _sack_mesh()
 		_carry_meshes[kind] = sack
@@ -651,11 +662,32 @@ static func _split_into(st: SurfaceTool, c: Vector3, size: Vector3, bark: Color,
 ## (10c: GRANARY_CARRY raciones o más), en un saco de arpillera. Las manzanas van en canasta, en la
 ## mano (la referencia). "" si va en la mano.
 static func shoulder_kind(kind: String, n: int) -> String:
+	if kind == "cuerpo": return "cuerpo_%d" % clampi(int(round(float(n) / 10.0)) * 10, 40, 100)   # el muerto al hombro (11.5·4c); `n`: su tamaño en %
 	if kind in ["madera", "piedra", "leña", "gavilla", "lino", "semillas"]: return kind   # la siembra: la gavilla y el lino al hombro, la bolsa de semillas al sembrar
 	if kind == "grano": return "saco"   # el grano trillado, en su bolsa
 	if kind == "sal": return "saco"   # la bolsa de sal al hombro (11d y 11e, panel 3 de la referencia de la sal)
 	if Stocks.is_food(kind) and n >= PeopleBalance.GRANARY_CARRY and kind != "manzanas": return "saco"
 	return ""
+
+## El muerto en su mortaja al hombro (11.5·4c; como en Farthest Frontier, lo lleva uno solo): la
+## mortaja del suelo (salmar_mortaja.py) de largo sobre el hombro derecho, afuera de la cabeza como el
+## saco, las piernas adelante y la cabeza atrás, un poco caída. `k`: su tamaño (un chico, menos).
+const SHROUD := "res://assets/props/mortaja.glb"
+const SHROUD_TILT: float = -0.2      ## rad: la cabeza (atrás) más baja que los pies
+func _shroud_mesh(k: float) -> Mesh:
+	var am := ArrayMesh.new()
+	if not ResourceLoader.exists(SHROUD): return am
+	var scene: Node = (load(SHROUD) as PackedScene).instantiate()
+	var mi: MeshInstance3D = scene.find_children("*", "MeshInstance3D", true, false)[0] if not scene.find_children("*", "MeshInstance3D", true, false).is_empty() else null
+	if mi != null:
+		var xf := Transform3D(Basis(Vector3.RIGHT, SHROUD_TILT) * Basis.from_scale(Vector3(k, k, k)), Vector3(-0.42, -0.16, -0.05 * k))   # afuera de la cabeza (un cubo grande: con -0.3 la atravesaba)
+		for i in mi.mesh.get_surface_count():
+			var st := SurfaceTool.new()
+			st.append_from(mi.mesh, i, xf)
+			st.set_material(mi.mesh.surface_get_material(i) if mi.get_surface_override_material(i) == null else mi.get_surface_override_material(i))
+			st.commit(am)
+	scene.free()
+	return am
 
 ## El saco de arpillera al hombro (10c): panzón abajo, atado arriba con una vuelta de soga, sobre el
 ## hombro derecho y afuera de la cabeza, como el atado de leña.
@@ -828,6 +860,8 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 		tool = "rastrillo"
 	elif cur.get("k") in ["campo", "trillar"]:   # la siembra: la azada, la hoz o el mayal
 		tool = farm_tool(cur)
+	elif cur.get("k") == "enterrar" and int(cur.get("lugar", -1)) >= 0 and p.carry == "":   # cava la tumba (11.5·4c)
+		tool = "pala"
 	if cur.get("k") == "salar": _show_carry(body, "", 0)   # el pescado ya está en la mesa (11e): sala con las manos
 	elif cur.get("k") == "campo" and String(cur.get("tarea", "")) == "sembrar": _show_carry(body, "semillas", 1)   # la bolsa de semillas al hombro
 	elif p.barrow >= 0 or p.ox >= 0: _show_carry(body, "", 0)   # con la carretilla (10·2) o el buey (10·3b), lo que lleva va en la caja o en la rastra

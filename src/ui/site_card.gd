@@ -48,6 +48,7 @@ var wet_now: Callable = Callable() ## qué tan mojado está todo (para lo que se
 var weather_now: Callable = Callable() ## el clima en cuentas (Climate.weather_of): lo que dan las salinas (11d)
 var harvest: Harvest = null
 var stocks: Stocks = null
+var deaths: Deaths = null          ## los enterrados en un cementerio: sus lápidas (11.5·4c)
 var oxen: Oxen = null              ## los bueyes del corral y sus guías (10·3c)
 var _oxen_box: VBoxContainer = null   ## una fila por buey: el buey, su guía, qué hace y asignar o liberar
 var _work: VBoxContainer = null    ## la sección de los puestos
@@ -505,7 +506,7 @@ func _refresh_store(s: Dictionary, info: Dictionary, done: bool) -> void:
 	_granary_rows.visible = done and info.get("granero", false)
 	if not _store.visible: return
 	if info.get("cementerio", false) or info.get("fosa", false):   # 11.5·4b: cuántos lugares quedan
-		_store.text = burial_text(s)
+		_store.text = burial_text(s, deaths)
 		_store.add_theme_color_override("font_color", UIStyle.INK_SOFT)
 		return
 	if info.get("pozo", false):
@@ -636,8 +637,24 @@ func _release_guide(site_id: int, who: int) -> void:
 static func ox_add_tip(can_add: bool) -> String:
 	return "Un peón pasa a ser su boyero." if can_add else "No hay peones libres para guiarlo: el corral ya pide un boyero por buey."
 
-## Lo que dice el panel de un cementerio o una fosa común (puro, 11.5·4b).
-static func burial_text(s: Dictionary) -> String:
+## Lo que dice el panel de un cementerio o una fosa común (puro, 11.5·4b). Con `deaths`, abajo, lo que
+## dice la lápida de los últimos enterrados ahí (11.5·4c): "Ilda Corvo · 71 años · de vejez".
+const EPITAPHS_SHOWN: int = 5
+static func burial_text(s: Dictionary, deaths: Deaths = null) -> String:
+	var head := _burial_head(s)
+	if deaths == null or not bool(Sites.BUILDINGS[s.tipo].get("cementerio", false)): return head
+	var here: Array = []
+	for plot in s.get("tumbas", {}):
+		var rec := deaths.get_dead(int(s.tumbas[plot]))
+		if not rec.is_empty() and int(rec.tumba) >= 0: here.append(rec)   # la que se está cavando todavía no tiene lápida
+	if here.is_empty(): return head
+	here.sort_custom(func(a, b): return float(a.get("enterrado", 0.0)) > float(b.get("enterrado", 0.0)))
+	var lines: Array = [head, "Acá descansan:"]
+	for rec in here.slice(0, EPITAPHS_SHOWN): lines.append("· " + Deaths.epitaph(rec))
+	if here.size() > EPITAPHS_SHOWN: lines.append("y %d más." % (here.size() - EPITAPHS_SHOWN))
+	return "\n".join(lines)
+
+static func _burial_head(s: Dictionary) -> String:
 	if bool(Sites.BUILDINGS[s.tipo].get("fosa", false)):
 		var n := int(s.get("cuerpos", 0))
 		if n >= Sites.FOSA_CAP: return "Llena y tapada: para seguir, cavá otra."

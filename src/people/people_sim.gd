@@ -50,7 +50,7 @@ var _weather := {}
 var frame: int = 0
 const LIMIT_EVERY: float = 0.25    ## cada cuánto se revisan las metas por edificio (el margen tapa la demora)
 var _limit_t := 0.0
-var stats := {"decisions": 0, "paths": 0, "path_us": 0, "unreachable": 0, "wet": 0, "samples": 0, "step_us": 0, "steps": 0, "interrupts": 0, "stale": 0, "hurt": 0, "deaths": 0, "meals": 0, "drinks": 0, "sleeps": 0, "urgent": 0, "harvested": 0, "delivered": 0, "hauled": 0, "built": 0, "barrows": 0, "oxen": 0}
+var stats := {"decisions": 0, "paths": 0, "path_us": 0, "unreachable": 0, "wet": 0, "samples": 0, "step_us": 0, "steps": 0, "interrupts": 0, "stale": 0, "hurt": 0, "deaths": 0, "meals": 0, "drinks": 0, "sleeps": 0, "urgent": 0, "harvested": 0, "delivered": 0, "hauled": 0, "built": 0, "barrows": 0, "oxen": 0, "buried": 0}
 var unreachable_log: Array = []    ## los últimos que no llegaron: {id, adonde, quedo} (para avisar)
 var _walks := {}                   ## id → {key, walk}: el camino del paso "ir" de ahora
 var _waiting := {}                 ## id → la clave del paso que pidió el camino que está en la fila
@@ -64,6 +64,7 @@ var _jobs_t := 0.0
 var _barrows_synced := false        ## las carretillas en la mano, anotadas en Sites (10·2): al cargar, o si cambia la gente
 var oxen: Oxen = null              ## los bueyes (10·3b): quién lleva a cuál
 var deaths: Deaths = null          ## los muertos (11.5·4): el cuerpo queda donde murió, hasta que lo entierran
+var burials := Burials.new()       ## quién lleva a qué muerto y qué lugar del cementerio se está cavando (11.5·4c; no se guarda)
 var _oxen_synced := false          ## los bueyes con el yugo puesto, anotados en Oxen: al cargar, o si cambia la gente
 var _hold_frame := -1              ## lo que esperan los bueyes (Oxen.hold), calculado una vez por cuadro
 var _hold := {}
@@ -539,6 +540,57 @@ func _run(p: Person, t: float) -> float:
 				return t - need
 			_next(p)
 			return t - need
+		"levantar":   # se carga al hombro el cuerpo de un muerto (11.5·4c)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var dead_id := SaveGame.whole(st, "muerto", -1)
+			var rec: Dictionary = deaths.get_dead(dead_id) if deaths else {}
+			if rec.is_empty() or int(rec.tumba) != -1 or Deaths.carried(rec) or burials.carrier_of(dead_id) != p.id or p.carry != "":
+				_fail(p)   # ya lo enterraron, se lo llevó otro, o se cargó la partida a mitad de camino
+				return t - need
+			p.carry = "cuerpo"
+			p.carry_n = int(round(Deaths.body_scale(rec) * 100.0))   # para el dibujo: el de un chico es más chico
+			deaths.carry(dead_id, true)
+			_next(p)
+			return t - need
+		"enterrar":   # cava la tumba y lo entierra, o lo echa en la fosa común (11.5·4c)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			var dead_id := SaveGame.whole(st, "muerto", -1)
+			var site_id := SaveGame.whole(st, "obra", -1)
+			var plot := SaveGame.whole(st, "lugar", -1)
+			var rec: Dictionary = deaths.get_dead(dead_id) if deaths else {}
+			var s: Dictionary = sites.get_site(site_id) if sites else {}
+			if p.step_t == 0.0:   # recién llega: que se pueda todavía; deja el cuerpo atravesado a los pies y abre la fosa
+				var ok: bool = p.carry == "cuerpo" and not rec.is_empty() and int(rec.tumba) == -1 and not s.is_empty() and String(s.estado) == "lista" and burials.carrier_of(dead_id) == p.id
+				if ok and plot >= 0:
+					ok = sites.open_grave(site_id, plot, dead_id)
+					if ok:
+						var laid := Burials.laid_spot(s, plot)
+						deaths.carry(dead_id, false, laid[0], float(laid[1]))
+						p.carry = ""
+						p.carry_n = 0
+				elif ok:
+					ok = int(s.get("cuerpos", 0)) < Sites.FOSA_CAP
+				if not ok:
+					_fail(p)   # el lugar lo tomó otro, la fosa se llenó, o el cementerio ya no está: lo deja donde está
+					return t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			if rec.is_empty() or s.is_empty() or int(rec.tumba) != -1 or burials.carrier_of(dead_id) != p.id or (plot < 0 and not sites.throw_in_pit(site_id)):
+				_fail(p)   # ya lo enterró otro, o se cargó la partida y no era suyo: nunca dos veces (el revisor)
+				return t - need
+			p.carry = ""
+			p.carry_n = 0
+			deaths.bury(dead_id, plot if plot >= 0 else Deaths.PIT, float(Clock.day) + Clock.hour / 24.0, site_id)
+			if plot >= 0: sites.changed.emit(site_id)   # la fosa abierta pasa a tumba fresca
+			burials.release(p.id)
+			stats.buried += 1
+			if not bool(rec.get("enemigo", false)): Events.say(Burials.buried_text(String(rec.get("nombre", "alguien"))), "info")
+			_next(p)
+			return t - need
 		"carretilla":   # saca o deja la carretilla del depósito o el granero (10·2)
 			var need: float = SaveGame.num(st, "s") - p.step_t
 			if t < need:
@@ -666,7 +718,7 @@ func _decide(p: Person) -> void:
 	# El agua: el pozo viejo, los lagos y los pozos que puso el jugador (10c)
 	var d := Decider.choose(p, {"hour": Clock.hour, "camp": camp, "from": p.position, "taken": _taken_near(p),
 		"stocks": stocks, "water": water + sites.water_points() if sites else water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites, "fields": fields, "oxen": oxen, "ox_hold": _ox_hold() if Decider.is_laborer(p, Clock.hour, Clock.day) else {},
-		"day": Clock.day, "now": now_hours(), "job": job_site(p), "home": _home_of(p), "air": air_c, "weather": _weather})
+		"day": Clock.day, "now": now_hours(), "job": job_site(p), "home": _home_of(p), "air": air_c, "weather": _weather, "deaths": deaths, "burials": burials})
 	_serial[p.id] = _serial.get(p.id, 0) + 1
 	p.plan = d.plan
 	p.why = d.why
@@ -686,8 +738,38 @@ func _decide(p: Person) -> void:
 	if fields and not d.get("reserve_field", []).is_empty(): fields.reserve(d.reserve_field[0], d.reserve_field[1], d.reserve_field[2], p.id)
 	if sites and d.get("reserve_barrow", -1) >= 0: sites.barrows.claim(sites.get_site(d.reserve_barrow), p.id)   # al final: las otras reservas sueltan lo suyo
 	if oxen and d.get("reserve_ox", -1) >= 0: oxen.claim(int(d.reserve_ox), p.id)
+	if not d.get("reserve_burial", []).is_empty(): burials.claim(int(d.reserve_burial[0]), p.id, int(d.reserve_burial[1]), int(d.reserve_burial[2]))
 	if not d.get("reserve_haul", []).is_empty() or d.get("reserve_ox", -1) >= 0: _hold_frame = -1   # cambió lo que falta o quién lleva a cuál: lo que esperan los bueyes se vuelve a calcular
 	stats.decisions += 1
+
+## Al cargar una partida (11.5·4c): quién lleva a cada muerto no se guarda. El que estaba cavando
+## sigue (se le vuelve a anotar el muerto y el lugar); el que iba a buscarlo o lo llevaba al hombro
+## decide de nuevo, y el cuerpo queda en el suelo donde estaba él. Las fosas abiertas de nadie se tapan.
+## Sin esto, otro peón volvía a llevar al que se estaba enterrando y quedaba en dos tumbas (el revisor).
+func restore_burials() -> void:
+	burials.clear()
+	if deaths == null or sites == null: return
+	for p in people.all():
+		var rest: Array = p.plan.slice(p.step)
+		if not rest.any(func(x): return x.get("k") in ["levantar", "enterrar"]): continue
+		var st: Dictionary = p.current_step()
+		var dead_id := SaveGame.whole(st, "muerto", -1) if st.has("muerto") else -1
+		var rec: Dictionary = deaths.get_dead(dead_id) if dead_id >= 0 else {}
+		if Burials.keeps_digging(st, p.step_t, rec) and burials.carrier_of(dead_id) < 0:
+			burials.claim(dead_id, p.id, SaveGame.whole(st, "obra", -1), SaveGame.whole(st, "lugar", -1))
+			continue
+		var lifted := -1   # ¿ya lo había levantado? el cuerpo va adonde estaba él
+		for i in p.step:
+			if p.plan[i].get("k") == "levantar": lifted = SaveGame.whole(p.plan[i], "muerto", -1)
+		var lrec: Dictionary = deaths.get_dead(lifted) if lifted >= 0 else {}
+		var laid: bool = String(st.get("k", "")) == "enterrar" and SaveGame.whole(st, "lugar", -1) >= 0 and p.step_t > 0.0   # ya estaba a los pies de la tumba
+		if not lrec.is_empty() and int(lrec.tumba) == -1 and not laid:
+			deaths.carry(lifted, false, body_spot(p.position, _body_obstacles(), _on_dry_land), float(lrec.giro))
+		interrupt(p)
+	for s in sites.sites:
+		for plot in burials.orphan_graves(s, deaths):
+			s.tumbas.erase(plot)
+			sites.changed.emit(int(s.id))
 
 ## Dónde duerme: la puerta de su casa (una choza terminada, paso 9.2) o, si no tiene, la entrada
 ## de su carpa (de a tres por carpa, por llegada). Vector3.INF si no hay ni una ni otra.
@@ -856,6 +938,16 @@ func _drop(p: Person) -> void:
 		p.ox = -1
 		p.speed = _paced(p, p.walk_speed(Clock.day) * Needs.speed_factor(p))
 	if fields: fields.release(p.id)
+	var dead_id := burials.dead_of(p.id)   # el entierro (11.5·4c): lo deja donde está; la fosa empezada se tapa
+	if dead_id >= 0:
+		var rec: Dictionary = deaths.get_dead(dead_id) if deaths else {}
+		if not rec.is_empty() and int(rec.tumba) == -1:
+			if Deaths.carried(rec): deaths.carry(dead_id, false, body_spot(p.position, _body_obstacles(), _on_dry_land), float(rec.giro))
+			if sites: sites.close_grave(dead_id)
+		burials.release(p.id)
+	if p.carry == "cuerpo":
+		p.carry = ""
+		p.carry_n = 0
 	if stocks:
 		stocks.release(p.id)
 		if p.carry != "":   # interrumpido con algo en la mano (una ración, lo cosechado): vuelve a su pila
@@ -948,6 +1040,20 @@ func _unreachable_work(p: Person) -> bool:
 						Events.say("No llegan a la mesa %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					else:
 						Events.say("No llegan a la obra %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
+				return true
+			"levantar":   # el cuerpo del otro lado del agua (11.5·4c)
+				var id := SaveGame.whole(st, "muerto", -1)
+				if burials.mark_unreachable(id, until):
+					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
+					var rec: Dictionary = deaths.get_dead(id) if deaths else {}
+					Events.say("No llegan al cuerpo de %s: queda de lado un rato." % String(rec.get("nombre", "alguien")), "warning")
+				return true
+			"enterrar":
+				var id := SaveGame.whole(st, "obra", -1)
+				if sites and sites.mark_unreachable(id, until):
+					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
+					var s := sites.get_site(id)
+					Events.say("No llegan %s: está encerrado o del otro lado del agua." % (Sites.named(s.tipo, "a") if not s.is_empty() else "al cementerio"), "warning")
 				return true
 			"ir": continue
 		return false

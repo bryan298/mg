@@ -130,7 +130,7 @@ func _graves_state(s: Dictionary) -> Array:
 	for plot in taken:
 		var dead_id := int(taken[plot])
 		var rec: Dictionary = deaths.get_dead(dead_id) if deaths and dead_id >= 0 else {}
-		var digging: bool = dead_id < 0 or (not rec.is_empty() and int(rec.get("tumba", -1)) < 0)   # lo están por enterrar
+		var digging: bool = dead_id < 0 or (not rec.is_empty() and int(rec.get("tumba", -1)) == -1)   # lo están por enterrar (PIT es la fosa común)
 		var look := "Fosa" if digging else ("Asentada" if rec.is_empty() else grave_look(float(rec.get("enterrado", now)), now))   # sin registro (una partida vieja): asentada
 		out.append([int(plot), look])
 	out.sort()

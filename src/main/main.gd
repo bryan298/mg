@@ -59,6 +59,7 @@ var oxen_view: OxenView = null       ## y su dibujo
 var deaths: Deaths = null            ## los muertos (11.5·4): lo que se guarda
 var bodies_view: BodiesView = null   ## los cuerpos sin enterrar
 var cemetery_view: CemeteryView = null   ## los cementerios, armados por tramos (11.5·4b)
+var grave_tip: GraveTip = null   ## lo que dice la lápida de la tumba bajo el mouse (11.5·4c)
 var _nav_baked := false            ## se horneó; falta que el mapa tenga la malla (ver _process)
 var build_ms: Dictionary = {}
 
@@ -281,6 +282,7 @@ func _ready() -> void:
 	people_sim.fields = fields
 	people_sim.oxen = oxen   # quién lleva a cada buey (10·3b)
 	people_sim.deaths = deaths
+	people_sim.restore_burials()   # una partida cargada a mitad de un entierro (11.5·4c)
 	people_sim.weather_state = weather.state   # el frío de verdad (paso 8.2)
 	sites.changed.connect(func(_id: int): people_sim.jobs_dirty = true)
 	sites.removed.connect(func(_id: int):
@@ -351,6 +353,7 @@ func _ready() -> void:
 	site_card.people = people
 	site_card.harvest = harvest
 	site_card.stocks = stocks
+	site_card.deaths = deaths   # las lápidas del cementerio (11.5·4c)
 	site_card.oxen = oxen
 	var faces := Portraits.new()   # las caras de la gente, para los paneles (paso 9.3)
 	faces.name = "Retratos"
@@ -390,6 +393,10 @@ func _ready() -> void:
 	# choza encima la ronda quedaba adentro de las paredes: lo encontró el revisor)
 	build_tool.setup(sites, harvest, t, camp.obstacles + [[camp.centro, PeopleBalance.PLAZA_FREE, "la plaza"]], self)
 	build_tool.fields = fields   # una obra no va encima de un campo (el revisor)
+	grave_tip = GraveTip.new()   # el cartel de la tumba bajo el mouse (11.5·4c)
+	grave_tip.name = "CartelDeTumba"
+	add_child(grave_tip)
+	grave_tip.setup(sites, deaths, build_tool)
 	field_tool = FieldTool.new()   # trazar un campo (la siembra, parte 3)
 	field_tool.name = "HerramientaCampo"
 	add_child(field_tool)
