@@ -690,7 +690,19 @@ Pedido del usuario el 4 de diciembre a la noche: "las amenazas podemos comenzar 
 
 **12d La curandera, las hierbas y la enfermedad** (después de ver el 12c en el juego).
 **12e La curtiduría y la ropa** (5 de diciembre, de mañana): como Farthest Frontier, una sola obra hace el abrigo con una piel y dos baldes de agua; cada uno usa uno, que dura dos años de juego y abriga 6 °C afuera, en la carpa o en una casa sin leña. Es una ventaja, no una necesidad nueva. El curtidor trae el agua para las tinas y las pieles de la pila del cazador; el que no tiene abrigo va a buscarlo (en otoño e invierno, si ya tiene frío, antes que trabajar; primero los adultos). Quedan para después: el cuero, el sastre y el calzado (el panel TAILOR'S HUT), y la ropa de lino.
-- **Para decidir con el usuario:** ¿los ocho del naufragio y los que llegan por mar arrancan con abrigo, como en Farthest Frontier (los inmigrantes traen el suyo)?
+- **Decidido por el usuario (5-dic):** los ocho del naufragio y los que llegan por mar arrancan con abrigo, como los inmigrantes de Farthest Frontier (les dura los dos años de juego del abrigo; el bebé que nace en la isla, no).
+
+**12f La enfermedad** (5 de diciembre, de mañana; paneles SICK y TREATING de `salud_4_curandero.jpg`, ALERTS de `interfaz_5_caza_salud_animo.jpg`). Pocas enfermedades, cada una con su causa y su defensa a la vista (punto 5 de la investigación), ni ignorable como en Manor Lords ni opaca como en Farthest Frontier (punto 7):
+- **La disentería**, por tomar agua del lago: directo, o la de la casa que alguien trajo del lago (la casa recuerda cuántos baldes vinieron del lago y esos se toman primero). La defensa: el pozo. El aviso lo dice: "Bran se enfermó de disentería: tomó agua del lago. Un pozo cerca de las casas lo evita."
+- **El resfrío**, por pasar horas con frío: se juntan las horas con frío (adentro o afuera) y al calor se sueltan; pasadas tres, cada hora más puede resfriarlo. Los dos primeros días (el naufragio) no se resfría nadie: no hay con qué defenderse todavía. La defensa: el abrigo de piel, la leña y una casa. La causa dice dónde: "pasó frío en la carpa, sin abrigo", "en su casa sin leña", "afuera, sin abrigo".
+- **El enfermo** no trabaja (conserva su puesto), no rescata ni toca la campana: hace cama en su casa o en la carpa, se levanta a comer y a tomar (con hambre o sed fuertes, aunque esté acostado), camina más lento y se le ve la cara verdosa. De día va a la mesa de la curandera: ella lo atiende y se le pasa antes (con una hierba, le queda la mitad; sin hierba, tres cuartos). La disentería dura dos días; el resfrío, tres. Al pasársele, el aviso lo dice.
+- **La carta** dice qué tiene, por qué y cuánto le falta: "con disentería (tomó agua del lago): le falta un día · la atendió la curandera con hierbas".
+- **El azar es suyo** (regla 13): sale de la semilla, la persona y el momento; no mueve el de nadie.
+- **Decidido por el usuario (5-dic): la enfermedad no mata** (con hambre, sed o frío se muere de eso, como siempre). Tampoco se contagia en esta versión. Las chances son PROPUESTAS: 3 % por trago de agua del lago; 15 % por hora de frío pasadas tres; dos días de gracia al llegar.
+- **Las tasas de base** (el año emulado, antes de la enfermedad, semillas 1234 y 77, horas de gente sumadas por día para 8 personas):
+  - los tragos: casi todos del pozo viejo del campamento (13 a 18 por día) y, con chozas, del agua de la casa traída del pozo (10 a 16); del lago, 0 o 1 por día; nadie trajo agua del lago a una casa;
+  - las horas con frío: 11 a 41 los primeros tres días (el naufragio), cero de la primavera al otoño, y en invierno 11 a 48 por día con chozas y leña (1,5 a 6 horas por persona) o 10 a 130 en la carpa;
+  - o sea: hoy la disentería es rara (aparece cuando se trabaja lejos del pozo) y el resfrío es del invierno. Los números de arriba se ajustan con el año emulado con la enfermedad puesta.
 
 **Los números son propuestos** y se miden con el año emulado (cuántos ataques, heridos y muertos por año, con la aldea quieta y creciendo hacia las guaridas).
 

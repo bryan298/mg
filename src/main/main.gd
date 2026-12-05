@@ -576,7 +576,7 @@ static func water_sources(camp: Dictionary) -> Array:
 	if not camp.get("pozo", {}).is_empty():
 		out.append({"uso": camp.pozo.uso, "mira": camp.pozo.xf.origin, "nombre": "del pozo"})
 	for l in camp.get("lagos", []):
-		out.append({"uso": l.uso, "mira": l.mira, "nombre": "del lago"})
+		out.append({"uso": l.uso, "mira": l.mira, "nombre": "del lago", "lago": true})   # agua sin hervir (12f: la disentería)
 	return out
 
 ## ¿El mapa de navegación ya tiene malla en ese punto? (lo que de verdad hace falta)

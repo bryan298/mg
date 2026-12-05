@@ -31,7 +31,7 @@ const OPTION_NAMES := {"comer": "comer", "beber": "tomar agua", "dormir": "dormi
 	"oficio": "trabajar en su puesto", "puesto": "esperar en su puesto",
 	"abrigarse": "calentarse adentro", "plaza": "juntarse en la plaza", "abastecer": "llevar leña a su casa",
 	"despensa": "llenar la despensa de su casa", "agua": "traer agua a su casa", "casa": "esperar en su casa",
-	"granero": "llevar comida al granero", "enterrar": "enterrar a un muerto", "tumba": "ir a la tumba"}
+	"granero": "llevar comida al granero", "enterrar": "enterrar a un muerto", "tumba": "ir a la tumba", "guardar_cama": "hacer cama (está enfermo)"}
 const JOB_SCORE: float = 0.6       ## su puesto: antes que los trabajos de peón, después del hambre o la sed fuertes
 const JOB_IDLE_SCORE: float = 0.42 ## sin nada en su zona: espera en su puesto (no se va a hacer de peón)
 const HAUL_SCORE: float = 0.56     ## llevar material: un poco antes que cosechar
@@ -45,6 +45,9 @@ const REST_SCORE: float = 0.8      ## herido, a la cama
 const WEAR_SCORE: float = 0.5      ## ir a buscar un abrigo de piel (12e): antes que esperar, después de trabajar
 const WEAR_SCORE_COLD: float = 0.65 ## en otoño e invierno, antes que trabajar
 const REST_BELOW: float = 40.0     ## con menos vida que esto
+const SICK_REST_SCORE: float = 0.6 ## enfermo (12f): a hacer cama; antes que todo lo demás, menos comer y tomar con hambre o sed, curarse y dormir
+const SICK_REST_S: float = 60.0    ## s de juego en cama por vez (tres horas): después se levanta a ver si come o toma
+const SICK_OPTIONS := ["comer", "beber", "dormir", "abrigarse", "casa", "campamento", "curarse", "reposar", "guardar_cama"]   ## lo único que hace un enfermo
 
 ## {plan, why, reserve}. `ctx`: {hour, camp, from (dónde está), taken (los lugares de los
 ## demás: donde están parados o adonde van), stocks (las pilas), water ([{uso, mira, nombre}]:
@@ -101,7 +104,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var day: int = ctx.get("day", 1)
 	var now: float = ctx.get("now", 0.0)   # horas de juego: lo que no se alcanza queda de lado un rato
 	var node := -1
-	var laborer := is_laborer(p, hour, day)   # los que trabajan: adultos y ancianos, de día
+	var laborer := is_laborer(p, hour, day) and p.sick == ""   # los que trabajan: adultos y ancianos, de día; enfermos no (12f: conservan el puesto)
 	var job_site: Dictionary = ctx.get("job", {})   # su puesto (un edificio de oficio terminado), o nada
 	var peon := laborer and job_site.is_empty()       # los peones: los que trabajan y no tienen puesto
 	var job_node := -1
@@ -323,7 +326,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	# El rescate (12c): al caído lo levanta el más cerca que pueda (de día o de noche), si los lobos ya
 	# no están encima; le gana a todo menos a lo urgente. Herido, a la cama a reponerse.
 	var rescue_of: Person = null
-	if not p.in_cradle and p.age(day) >= PeopleBalance.ADULT_AGE and p.carry == "" and p.health >= REST_BELOW:
+	if not p.in_cradle and p.age(day) >= PeopleBalance.ADULT_AGE and p.carry == "" and p.health >= REST_BELOW and p.sick == "":
 		var taken_r: Dictionary = ctx.get("rescues", {})
 		var near_wolf: Callable = ctx.get("wolf_near", Callable())
 		var best_r := RESCUE_MAX
@@ -359,7 +362,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			elif p.age(day) < PeopleBalance.ADULT_AGE and free_c <= int(coatless[0]): coat_pile = -1
 		if coat_pile >= 0:   # en otoño e invierno, antes que trabajar, pero solo si ya tiene frío
 			scores["vestirse"] = WEAR_SCORE_COLD if GameClock.season_of(day) >= 2 and Needs.value(p, Needs.WARMTH) < 70.0 else WEAR_SCORE
-	if not night and hour < Healing.CARE_UNTIL and not p.in_cradle and Healing.needs_care(p.wounded, p.health, p.treated_until, now_days) and p.carry == "":
+	if not night and hour < Healing.CARE_UNTIL and not p.in_cradle and Healing.needs_care(p.wounded, p.health, p.treated_until, now_days, p.sick != "") and p.carry == "":
 		care_site = ctx.get("care_hut", func(_x): return {}).call(p)
 		if not care_site.is_empty():
 			scores["curarse"] = Healing.SCORE
@@ -384,6 +387,11 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				if scores.has(k): scores[k] = float(scores[k]) * PeopleBalance.EVENING_WORK
 		if not lives_apart(tent, camp):   # la plaza es de los vecinos (10c)
 			scores["plaza"] = PeopleBalance.PLAZA_SCORE + (PeopleBalance.PLAZA_SOCIABLE if "sociable" in p.traits else 0.0)
+	# Enfermo (12f): hace cama y se levanta a comer, a tomar y a que lo atienda la curandera; nada más
+	if p.sick != "" and not p.in_cradle:
+		for k in scores.keys():
+			if not k in SICK_OPTIONS: scores.erase(k)
+		if not night: scores["guardar_cama"] = SICK_REST_SCORE
 	var best := _best(scores, p.rng)
 	var plan: Array = []
 	var reserve := -1
@@ -428,7 +436,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 					if String(w.get("nombre", "")) == "del pozo":
 						spots = around(w.mira, maxf(Vector2(w.uso.x - w.mira.x, w.uso.z - w.mira.z).length(), 1.1), w.uso, 8)
 					plan = [Plan.go_to(free_spot(spots, taken), "va a buscar agua " + String(w.nombre) + " para el puesto"),
-						Plan.fill(w.mira, "llena el balde"),
+						Plan.fill(w.mira, "llena el balde", bool(w.get("lago", false))),
 						Plan.go_to(counter, "lleva el agua al puesto"),
 						Plan.store_home(int(job_site.id), Market.look_point(job_site), "acomoda el agua en el puesto")]
 				_:
@@ -528,7 +536,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			if String(w.get("nombre", "")) == "del pozo":
 				spots = around(w.mira, maxf(Vector2(w.uso.x - w.mira.x, w.uso.z - w.mira.z).length(), 1.1), w.uso, 8)
 			plan = [Plan.go_to(free_spot(spots, taken), "va a buscar agua " + String(w.nombre) + " para las tinas"),
-				Plan.fill(w.mira, "llena el balde"),
+				Plan.fill(w.mira, "llena el balde", bool(w.get("lago", false))),
 				Plan.go_to(free_spot(around(table, 1.2, from, 6), taken), "lleva el agua a la curtiduría"),
 				Plan.pour_vats(int(job_site.id), table, "llena las tinas")]
 		"oficio" when job_hide >= 0:   # el curtidor (12e): una piel de la pila del cazador, al caballete
@@ -579,15 +587,20 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			else:
 				var bed: Array = ctx.get("bed_of", func(_x): return [camp, -1]).call(p)
 				plan = [Plan.go_to(bed[0], "va a acostarse: está %s" % ("herida" if p.sex == "f" else "herido")), Plan.rest(PeopleSim.REST_S, "repone sus heridas en " + String(ctx.get("bed", "su cama")))]
-		"curarse":   # a la mesa de la curandera, a que le cure la herida (12d)
+		"curarse":   # a la mesa de la curandera, a que le cure la herida (12d) o lo atienda enfermo (12f)
 			var seat := Healing.patient_spot(care_site)
-			plan = [Plan.go_to(free_spot([seat, seat + Vector3(0.9, 0, 0.3), seat + Vector3(-0.9, 0, 0.3)], taken), "va a que le curen la herida"),
-				Plan.await_care(int(care_site.id), care_site.pos + Basis(Vector3.UP, float(care_site.yaw)) * Vector3(Sites.BUILDINGS[care_site.tipo].get("mesa", Vector3.ZERO)), Healing.WAIT_S, "espera sentada que le curen la herida" if p.sex == "f" else "espera sentado que le curen la herida")]
+			var ill := p.sick != "" and not (p.wounded and p.health < Healing.TREAT_BELOW)
+			plan = [Plan.go_to(free_spot([seat, seat + Vector3(0.9, 0, 0.3), seat + Vector3(-0.9, 0, 0.3)], taken), ("va a que la curandera %s atienda" % ("la" if p.sex == "f" else "lo")) if ill else "va a que le curen la herida"),
+				Plan.await_care(int(care_site.id), care_site.pos + Basis(Vector3.UP, float(care_site.yaw)) * Vector3(Sites.BUILDINGS[care_site.tipo].get("mesa", Vector3.ZERO)), Healing.WAIT_S, ("espera sentada que la atiendan" if p.sex == "f" else "espera sentado que lo atiendan") if ill else ("espera sentada que le curen la herida" if p.sex == "f" else "espera sentado que le curen la herida"))]
+		"guardar_cama":   # enfermo (12f): a su cama (la casa o la carpa), un rato, y vuelve a decidir
+			var bed: Array = ctx.get("bed_of", func(_x): return [camp, -1]).call(p)
+			var what := String(Sickness.KINDS[p.sick].nombre)
+			plan = [Plan.go_to(bed[0], "va a acostarse: tiene " + what), Plan.rest(SICK_REST_S, "hace cama en %s: tiene %s" % [String(ctx.get("bed", "su cama")), what])]
 		"oficio" when care_patient != null:   # la curandera (12d): le cura la herida, a su mesa o en la cama
 			var in_bed := String(care_patient.current_step().get("k", "")) == "paciente"
 			var who := care_patient.name.get_slice(" ", 0)
 			plan = [Plan.go_to(Sites.door_of(job_site) if in_bed else Healing.healer_spot(job_site), "va a curar a " + who),
-				Plan.treat(care_patient.id, int(job_site.id), job_site.pos if in_bed else care_patient.position, "le cura la herida a " + who)]   # al de la cama, mirando a la choza
+				Plan.treat(care_patient.id, int(job_site.id), job_site.pos if in_bed else care_patient.position, ("atiende a " + who) if care_patient.sick != "" and not care_patient.wounded else "le cura la herida a " + who)]   # al de la cama, mirando a la choza
 		"oficio" when care_garden:   # la curandera (12d): un atado de hierbas de su huerta
 			var g := Healing.garden_spot(job_site)
 			plan = [Plan.go_to(g, "va a su huerta"), Plan.garden(int(job_site.id), g + Vector3(0.0, 0.0, 0.01), "junta hierbas en su huerta")]
@@ -729,7 +742,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				spots = around(w.mira, maxf(Vector2(w.uso.x - w.mira.x, w.uso.z - w.mira.z).length(), 1.1), w.uso, 8)
 			var bed: String = ctx.get("bed", "su casa")
 			plan = [Plan.go_to(free_spot(spots, taken), "va a buscar agua " + String(w.nombre) + " para " + bed),
-				Plan.fill(w.mira, "llena el balde"),
+				Plan.fill(w.mira, "llena el balde", bool(w.get("lago", false))),
 				Plan.go_to(Sites.door_of(home), "lleva agua a " + bed),
 				Plan.store_home(int(home.id), home.pos, "guarda el agua en " + bed)]
 		"beber":
@@ -738,7 +751,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			if String(w.get("nombre", "")) == "del pozo":
 				spots = around(w.mira, maxf(Vector2(w.uso.x - w.mira.x, w.uso.z - w.mira.z).length(), 1.1), w.uso, 8)
 			plan = [Plan.go_to(free_spot(spots, taken), "va a tomar agua " + String(w.nombre)),
-				Plan.drink(w.mira, "toma agua " + String(w.nombre))]
+				Plan.drink(w.mira, "toma agua " + String(w.nombre), -1, bool(w.get("lago", false)))]
 		"dormir":
 			var bed: String = ctx.get("bed", "su carpa")
 			plan = [Plan.go_to(tent, "va a " + bed), Plan.sleep("duerme en " + bed)]

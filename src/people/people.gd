@@ -68,6 +68,7 @@ func create_survivors(seed: int, camp: Vector3, t: TerrainData, day: float = 1.0
 		p.look = Person.random_look(rng)
 		p.position = _spot_near(camp, t, rng, i)
 		Needs.start(p)   # recién salidos del mar: con sed y cansados
+		p.coat_until = day + Clothing.COAT_DAYS   # con su abrigo de piel (12e; decisión del usuario, 5-dic: como los inmigrantes de Farthest Frontier)
 		add(p)
 	changed.emit()
 
@@ -98,6 +99,7 @@ func add_arrivals(count: int, seed: int, center: Vector3, radius: float, t: Terr
 				p.position = Vector3(q.x, t.get_height(q.x, q.z) if t else center.y, q.z)
 				break
 		Needs.start(p)
+		p.coat_until = day + Clothing.COAT_DAYS   # traen su abrigo (12e; decisión del usuario, 5-dic)
 		out.append(add(p))
 	changed.emit()
 	return out
@@ -136,6 +138,7 @@ func add_family(size: int, seed: int, at: Vector3, t: TerrainData, day: float) -
 				p.position = Vector3(q.x, t.get_height(q.x, q.z) if t else at.y, q.z)
 				break
 		for k in Needs.KEYS: Needs.set_value(p, k, ARRIVAL_NEEDS)   # vienen de viaje, con provisiones: no como los náufragos
+		p.coat_until = day + Clothing.COAT_DAYS   # y con su abrigo (12e; decisión del usuario, 5-dic)
 		out.append(add(p))
 	# Una pareja con sus hijos (11.5·3): la carta y el reparto de camas los tratan como familia
 	if out.size() >= 2:

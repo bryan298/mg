@@ -3876,6 +3876,39 @@ Lo que pidió el usuario: "cazar para obtener piel y carne… para crear ropa". 
   - hubo una muerte en dos corridas (una sin abrigo y una con), y no miré de qué.
   Lo que sí está probado es la regla: abriga 6 °C afuera, en la carpa o en una casa sin leña (`test_abrigo`). Queda medir con un medidor de frío que se compruebe primero, y para el usuario: si los ocho del naufragio arrancan con abrigo.
 
+## La enfermedad (paso 12f) (5 de diciembre, de mañana)
+
+Lo que pidió el usuario: "si recibe daño o se enferma quién lo cura". Diseño en `docs/ALDEANOS.md` 5.21 (12f); investigación en `docs/investigacion/amenazas_salud.md` (puntos 5 a 7: pocas enfermedades, cada una con su causa y su defensa a la vista, ni ignorable como en Manor Lords ni opaca como en Farthest Frontier); referencia `salud_4_curandero.jpg` (paneles SICK y TREATING) e `interfaz_5_caza_salud_animo.jpg` (ALERTS).
+- **Primero se midió, después se eligieron los números.** El año emulado cuenta ahora de dónde sale cada trago (el pozo, el lago, el agua de la casa traída del pozo o del lago) y las horas de gente con frío, adentro y afuera (`SALUD día …` en la salida y en el registro). Con eso se vio que hoy casi nadie toma del lago (el pozo viejo está en el medio del campamento) y que el frío es del invierno: ver las tasas en `docs/ALDEANOS.md`.
+- **De dónde viene el agua** (`Sites.lake_water_of`, `take_water_from`; `Person.water_lake`): el agua del lago lleva su marca en el plan ("lago"), en el balde y en la casa, que recuerda cuántos de sus baldes vinieron del lago (se toman primero: en el barril se mezcla). Se guarda.
+- **La disentería** (`Sickness`): cada trago de agua del lago (directo o de la casa) tiene un 3 % de enfermar. **El resfrío:** se juntan las horas con frío y al calor se sueltan; pasadas tres, cada hora más con frío tiene un 15 % (se tira en cada paso de la simulación, con la chance de ese rato). El azar es suyo (regla 13): sale de la semilla, la persona y el momento.
+- **El enfermo** (`Decider`, `PeopleSim`): no trabaja (conserva el puesto), no rescata ni toca la campana; hace cama en su casa o en la carpa (tres horas de juego por vez) y se levanta a comer y a tomar; camina más lento y de cerca se le ve la cara verdosa. De día va a la mesa de la curandera, que lo atiende: con una hierba le queda la mitad, sin hierba tres cuartos. Al pasársele, el aviso lo dice.
+- **La carta y los avisos:** "con disentería (tomó agua del lago): le falta un día · la atendió la curandera con hierbas"; "Bran se enfermó de disentería: tomó agua del lago. Un pozo cerca de las casas lo evita." con el ícono del agua (el del resfrío, el frío; la curandera que atiende, las hierbas; el que se repone, el corazón).
+- **Decidido por el usuario (5-dic):** la enfermedad no mata, y los ocho del naufragio y los que llegan por mar arrancan con su abrigo de piel (`People.create_survivors`, `add_arrivals`, `add_family`; el bebé que nace, no). Tampoco se contagia en esta versión.
+- Pruebas en `test_enfermedad` (6): las reglas, el guardado y los íconos; el agua de la casa recuerda de dónde vino; de trescientos tragos del lago se enferman algunos y del pozo ninguno; el resfrío llega después de juntar horas de frío, no al calor, y se pasa; el enfermo ni considera trabajar (el sano de control sí acarrea) y hace cama; la curandera lo atiende con hierbas y se le pasa antes. Sonda `sonda_enfermedad`: el aviso con la causa, la carta, camina más lento, la cara verdosa (fotos desde cuatro lados en la mesa de la curandera), ella lo atiende (foto), hace cama, el resfrío en la carta, se guarda y se le pasa.
+- **Lo que arregló el revisor:**
+  - **el resfrío casi no pasaba:** la tirada era una por hora, pero se comparaba con la chance de cada paso (unas 0,025 horas), así que el 15 % por hora quedaba en 0,4 %. La prueba no lo veía porque llamaba con una hora entera por vez. Ahora es una tirada por paso con la chance de ese rato, y la prueba usa los pasos del juego: veinte al frío dos días, se resfrían casi todos y ninguno antes de juntar las tres horas (con el error, 5 de 20: la prueba falla);
+  - la curandera enferma seguía contando como que atendía: los enfermos iban a su mesa, esperaban y volvían. Ya no cuenta;
+  - al reponerse seguía con las horas de frío juntadas y, si seguía al frío, recaía en el mismo paso: ahora arrancan de cero (también al enfermarse);
+  - la velocidad de enfermo se perdía en los lugares que ponen la velocidad sin pasar por las necesidades (soltar al rescatado, el buey): ahora va en `_paced`, por donde pasan todos;
+  - el balde que carga el mercader en un puesto con un poco de agua del lago salía todo "del lago": ahora, solo si la mayor parte lo era.
+- **Lo que mostró el año emulado con la enfermedad** (semillas 1234, 77 y 4242, ya con el arreglo del resfrío):
+  - **una muerte por la enfermedad:** en la 4242, Leandro se resfrió la primera noche y murió de sed el día 2 con 145 raciones. La cama (tres horas de juego) no la cortaban el hambre ni la sed: `_urgent` solo corta ir y esperar. Ahora, en cama (enfermo o herido), con hambre o sed fuertes se levanta; el frío o el sueño no lo sacan (ya está acostado). La prueba `test_en_cama_con_sed_se_levanta_a_tomar` falla sin el arreglo;
+  - **los resfríos del naufragio:** en dos de tres semillas dos se resfriaban las dos primeras noches en la carpa, sin nada con qué defenderse, y perdían tres días de trabajo al arrancar (en la 77 la comida se acabó cinco días antes). Ahora los dos primeros días no se resfría nadie (PROPUESTO);
+  - **la disentería no apareció** en ninguna: casi nadie toma del lago con el pozo viejo en el campamento (lo que decían las tasas de base);
+  - en el invierno, de 3 a 6 resfríos por semilla entre ocho personas, casi todos "pasó frío afuera, sin abrigo".
+- **Con abrigo desde el arranque, el mismo código con y sin enfermedad** (`enfermedad=0` del año emulado apaga la enfermedad para comparar; semillas 1234, 77 y 4242):
+
+  | Semilla | Con enfermedad | Sin enfermedad |
+  |---|---|---|
+  | 1234 | 10 resfríos (días 22 a 26), chozas al 0 %, 6 muertos de frío y de sed en la carpa | chozas al 100 %, ningún muerto |
+  | 77 | 2 resfríos (días 24 y 25), 1 muerto de hambre | 3 muertos de hambre |
+  | 4242 | 1 resfrío (día 24), 1 muerto de frío | 5 muertos (hambre, frío y sed) |
+
+  - **la enfermedad no suma muertes:** 8 con y 8 sin. Con el abrigo desde el arranque se muere mucho menos que antes (el lote del 12a–d: unos 8 por semilla);
+  - **lo de la 1234 no lo causó la enfermedad:** el primer enfermo es del día 22, dos semanas después de poner las chozas; hasta ahí nadie se enfermó y la lógica es la misma. Lo que cambia es el ritmo de la máquina (el año es caótico): unas veces las chozas se levantan y otras no, porque todos tienen puesto y el que espera en su puesto no ayuda. Es lo que sigue en la cola;
+  - los resfríos son del invierno: uno o dos en un año normal y muchos cuando el invierno los agarra en la carpa (ahí la causa dice "pasó frío en la carpa", ya con abrigo). La disentería no apareció.
+
 ## Lo que sigue
 
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):

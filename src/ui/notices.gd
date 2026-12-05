@@ -89,6 +89,11 @@ static func icon_for(text: String, kind: String) -> String:
 	if t.begins_with("nació "): return RES_ICON % "baby"   # el bebé (11.5·3)
 	if "carretilla" in t: return RES_ICON % "barrow"
 	if _word(t, "buey") or _word(t, "bueyes"): return RES_ICON % "ox"   # los bueyes (10·3)   # el depósito o el granero con sus carretillas (10·2)
+	# La enfermedad (12f): el ícono es la causa (el agua del lago, el frío); la curandera, sus hierbas; sano, el corazón
+	if "se enfermó de disentería" in t: return RES_ICON % "water"
+	if "se enfermó de resfrío" in t: return RES_ICON % "cold"
+	if " atiende a " in t: return RES_ICON % "herbs"
+	if " ya está repuest" in t: return RES_ICON % "heart"
 	if " bote " in t: return RES_ICON % "boat"   # los que llegan por mar (11.5·2): "Se ve un bote", "Llegó un bote con…"
 	if "murió de viej" in t: return RES_ICON % "cross"   # de viejo: la cruz, tranquila (11.5·1, como Farthest Frontier 1.0)
 	if "murió" in t: return RES_ICON % "warning"

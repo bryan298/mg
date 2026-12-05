@@ -273,6 +273,7 @@ func think(p: Person, dt: float) -> void:
 		Needs.tick(p, hours, p.walking, sleeping)
 		p.mood_avg = Mood.smooth(p.mood_avg, Needs.mood(p), hours)   # el ánimo de días (11.5·6)
 		Needs.warm(p, hours, Climate.warmth_rate(felt_of(p)))   # el frío (paso 8.2)
+		_sickness_tick(p, hours, sleeping)   # 12f: el frío juntado, el resfrío y que se le pase
 		var harm := Needs.harm(p, hours)
 		for cause in harm:
 			hurt(p, harm[cause], cause)
@@ -281,7 +282,7 @@ func think(p: Person, dt: float) -> void:
 			var care := Healing.heal_factor(p.treated_until, p.treated_herbs, float(Clock.day) + Clock.hour / 24.0, String(p.current_step().get("k", "")) == "paciente")   # la curandera (12d)
 			p.health = minf(p.health + Needs.heal_per_hour(p, sleeping) * hours * care, PeopleBalance.HEALTH_MAX)
 		if p.wounded and p.health >= 95.0: p.wounded = false   # sanó
-		p.speed = _paced(p, p.walk_speed(Clock.day) * Needs.speed_factor(p))   # cansado, más lento
+		p.speed = _paced(p, p.walk_speed(Clock.day) * Needs.speed_factor(p))   # cansado, más lento (y enfermo: _paced)
 		if _urgent(p):
 			stats.urgent += 1
 			interrupt(p)
@@ -363,6 +364,7 @@ func _run(p: Person, t: float) -> float:
 				return t - need
 			p.carry = "agua"
 			p.carry_n = PeopleBalance.WATER_CARRY
+			p.water_lake = bool(st.get("lago", false))   # 12f
 			_next(p)
 			return t - need
 		"despensa":   # saca una ración de la despensa de su casa para comerla (10a)
@@ -372,7 +374,10 @@ func _run(p: Person, t: float) -> float:
 				return 0.0
 			var kind := SaveGame.text(st, "tipo")
 			if st.has("n"):   # el mercader carga del puesto lo que lleva a una casa (10·4b)
+				var lake0 := Sites.lake_water_of(sites.get_site(SaveGame.whole(st, "casa", -1))) if sites and kind == "agua" else 0
 				var got := sites.withdraw(SaveGame.whole(st, "casa", -1), kind, SaveGame.whole(st, "n", 1)) if sites and p.carry == "" else 0
+				if kind == "agua" and sites and got > 0:   # 12f: el balde es "del lago" si la mayor parte de lo que sacó era del lago (el revisor)
+					p.water_lake = (lake0 - Sites.lake_water_of(sites.get_site(SaveGame.whole(st, "casa", -1)))) * 2 > got
 				if got <= 0:
 					_fail(p)   # al puesto ya no le quedaba: decide otra cosa
 					return t - need
@@ -520,7 +525,8 @@ func _run(p: Person, t: float) -> float:
 				p.carry = ""
 				p.carry_n = 0
 			elif p.carry == "agua" and sites:   # el agua (10b): lo que no entra se tira
-				stats["water"] = stats.get("water", 0) + sites.store_water(SaveGame.whole(st, "casa", -1), p.carry_n)
+				stats["water"] = stats.get("water", 0) + sites.store_water(SaveGame.whole(st, "casa", -1), p.carry_n, p.water_lake)
+				p.water_lake = false
 				p.carry = ""
 				p.carry_n = 0
 			elif stocks and stocks.is_food(p.carry) and sites:   # la despensa (10a): lo que no entra vuelve a la pila más cerca
@@ -551,11 +557,19 @@ func _run(p: Person, t: float) -> float:
 			if t < need:
 				p.step_t += t
 				return 0.0
-			if st.has("casa") and (sites == null or not sites.take_water(SaveGame.whole(st, "casa", -1), p.id)):   # el agua de su casa (10b): ya no quedaba
-				_fail(p)
-				return t - need
+			var from_lake := bool(st.get("lago", false))
+			if st.has("casa"):   # el agua de su casa (10b)
+				var got_w: int = sites.take_water_from(SaveGame.whole(st, "casa", -1), p.id) if sites else -1
+				if got_w < 0:   # ya no quedaba
+					_fail(p)
+					return t - need
+				from_lake = got_w == 1
 			Needs.drink(p)
 			stats.drinks += 1
+			var src := ("casa_" if st.has("casa") else "") + ("lago" if from_lake else "pozo")   # 12f: de dónde sale cada trago
+			stats["tragos_" + src] = int(stats.get("tragos_" + src, 0)) + 1
+			if sickness and from_lake and p.sick == "" and p.age(float(Clock.day)) >= Sickness.AGE_FROM and Sickness.catches_from_drink(true, Sickness.roll(Game.seed, p.id, "trago", int(now_hours() * 60.0))):
+				fall_sick(p, Sickness.DYSENTERY, "tomó agua de su casa, traída del lago" if st.has("casa") else "tomó agua del lago")
 			_next(p)
 			return t - need
 		"trabajar":   # tala, pica o junta lo marcado (9.1); al terminar se lo lleva
@@ -644,6 +658,7 @@ func _run(p: Person, t: float) -> float:
 				_fail(p)
 				return t - need
 			s["agua_tinas"] = mini(int(s.get("agua_tinas", 0)) + 1, Clothing.WATER_CAP)   # un balde por viaje (sumaba los tragos: el abrigo costaba medio balde)
+			p.water_lake = false
 			p.carry = ""
 			p.carry_n = 0
 			_next(p)
@@ -754,6 +769,10 @@ func _run(p: Person, t: float) -> float:
 					if herbs > 0: stocks.consumed("hierbas", herbs)
 			who.treated_until = float(Clock.day) + Clock.hour / 24.0 + Healing.TREATED_DAYS
 			who.treated_herbs = herbs > 0
+			if who.sick != "":   # enfermo (12f): con la cura se le pasa antes (con hierbas, la mitad de lo que le quedaba)
+				who.sick_until = Sickness.treated(who.sick_until, float(Clock.day) + Clock.hour / 24.0, herbs > 0)
+				stats["atendidos"] = int(stats.get("atendidos", 0)) + 1
+				Events.say("%s atiende a %s: %s%s." % [p.name.get_slice(" ", 0), who.name.get_slice(" ", 0), Sickness.KINDS[who.sick].nombre, " (con hierbas)" if herbs > 0 else ""], "info")
 			stats["curados"] = int(stats.get("curados", 0)) + 1
 			_next(p)
 			return t - need
@@ -1020,8 +1039,15 @@ func _urgent(p: Person) -> bool:
 			if st.get("k") in ["abrigarse", "dormir"]: warming = true
 			elif st.get("k") == "guardar" and SaveGame.whole(st, "casa", -2) == mine: warming = true   # la leña a SU casa; la del mercader al puesto no (el revisor del 10·4a)
 		if not warming: return true
+	# En cama (enfermo, 12f, o herido): con hambre o sed fuertes se levanta. Solo eso: el frío o el sueño no
+	# lo sacan de la cama (ya está acostado). El año emulado: uno se resfrió la primera noche, con la sed del
+	# naufragio, y se secó en la carpa (no cortaba más que ir y esperar)
+	var resting := false
 	for st in p.plan:
-		if st.get("k") != "ir" and st.get("k") != "esperar": return false
+		if st.get("k") == "reposar": resting = true
+		elif st.get("k") != "ir" and st.get("k") != "esperar": return false
+	if resting:
+		return (has_water() and Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT) or (Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT and _food_left())
 	if not tents.is_empty() and Decider.sleep_score(p, Clock.hour) >= 0.9: return true
 	if has_water() and Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT: return true
 	if not tents.is_empty() and Needs.value(p, Needs.WARMTH) < PeopleBalance.COLD: return true   # helado: deja de esperar y va a calentarse
@@ -1212,7 +1238,7 @@ func _healer_huts() -> Array:
 	if sites == null: return []
 	var ok := {}
 	for q in people.all():
-		if q.job < 0 or q.fallen >= 0.0 or q.health < Decider.REST_BELOW or q.age(float(Clock.day)) < PeopleBalance.ADULT_AGE: continue
+		if q.job < 0 or q.fallen >= 0.0 or q.health < Decider.REST_BELOW or q.age(float(Clock.day)) < PeopleBalance.ADULT_AGE or q.sick != "": continue   # la curandera enferma no atiende (12f, el revisor)
 		if String(q.current_step().get("k", "")) in ["paciente", "reposar", "curarse"]: continue
 		ok[q.job] = true
 	return sites.sites.filter(func(s): return bool(Sites.BUILDINGS[s.tipo].get("cura", false)) and String(s.estado) == "lista" and ok.has(int(s.id)))
@@ -1587,6 +1613,51 @@ func _bell_tick() -> void:
 			continue
 		_shelter_from_bell(q, bell)
 
+## La enfermedad (12f), cada NEED_STEP: junta las horas con frío (o las suelta al calor), lo puede resfriar
+## y se le pasa cuando se cumple. El azar es suyo (Sickness.roll: la semilla, la persona y la hora).
+func _sickness_tick(p: Person, hours: float, sleeping: bool) -> void:
+	var cold := Needs.value(p, Needs.WARMTH) < PeopleBalance.COLD
+	if cold:
+		var ck := "horas_frio_adentro" if sleeping else "horas_frio_afuera"
+		stats[ck] = float(stats.get(ck, 0.0)) + hours
+	if not sickness: return
+	p.cold_h = Sickness.exposure(p.cold_h, hours, cold)
+	var now := float(Clock.day) + Clock.hour / 24.0
+	if p.sick != "" and p.sick_until <= now:   # se le pasó
+		var was := "del resfrío" if p.sick == Sickness.COLD else "de la " + String(Sickness.KINDS[p.sick].nombre)
+		p.sick = ""
+		p.sick_cause = ""
+		p.cold_h = 0.0   # repuesto, arranca de cero (el revisor: si seguía al frío, recaía en el mismo paso)
+		stats["sanados"] = int(stats.get("sanados", 0)) + 1
+		Events.say("%s ya está %s %s." % [p.name, "repuesta" if p.sex == "f" else "repuesto", was], "info")
+	# Una tirada por paso, con la chance de ESE rato (el revisor: con una tirada por hora y la chance de cada
+	# paso, el 15 % por hora quedaba en 0,4 %): el lugar del azar es la décima de minuto de juego
+	if p.sick == "" and not p.in_cradle and p.age(float(Clock.day)) >= Sickness.AGE_FROM and Sickness.catches_cold(p.cold_h, hours, cold, Sickness.roll(Game.seed, p.id, "frio", int(now_hours() * 600.0)), Clock.day):
+		fall_sick(p, Sickness.COLD, _cold_cause(p))
+
+## Por qué pasó frío, para la carta y el aviso (12f): donde estaba.
+func _cold_cause(p: Person) -> String:
+	var coat := Clothing.wearing(p.coat_until, float(Clock.day) + Clock.hour / 24.0)
+	if p.hidden():
+		var home := _home_of(p)
+		if home.is_empty(): return "pasó frío en la carpa" + ("" if coat else ", sin abrigo")
+		if Sites.firewood_of(home) <= 0.0: return "pasó frío en su casa sin leña"
+		return "pasó frío"
+	return "pasó frío afuera" + ("" if coat else ", sin abrigo")
+
+## Se enferma (12f): de qué y por qué. No deja lo que tiene en las manos: al decidir otra vez, hace cama.
+func fall_sick(p: Person, kind: String, cause: String) -> void:
+	p.sick = kind
+	p.sick_cause = cause
+	p.sick_until = Sickness.ends_at(kind, float(Clock.day) + Clock.hour / 24.0)
+	p.cold_h = 0.0
+	stats["enfermos"] = int(stats.get("enfermos", 0)) + 1
+	stats["enfermos_" + kind] = int(stats.get("enfermos_" + kind, 0)) + 1
+	Events.say(Sickness.alert(p.name, kind, cause), "warning")
+
+## ¿Hay enfermedad? (12f) Solo para medir: el año emulado con `enfermedad=0` la apaga para comparar.
+var sickness := true
+
 ## Cuántos no tienen abrigo (12e), para repartir la pila: [adultos, todos]. Una vez por cuadro.
 var _coatless_frame := -1
 var _coatless_cache: Array = [0, 0]
@@ -1616,7 +1687,7 @@ func _plan_has_flag(q: Person, flag: String) -> bool:
 
 func _can_ring(q: Person) -> bool:
 	if q.fallen >= 0.0 or q.carried_by >= 0 or q.carry == "herido" or q.in_cradle or q.hidden() or q.age(float(Clock.day)) < PeopleBalance.ADULT_AGE: return false
-	if q.health < Decider.REST_BELOW or _is_hunter(q): return false
+	if q.health < Decider.REST_BELOW or _is_hunter(q) or q.sick != "": return false   # ni el herido ni el enfermo (12f)
 	if wildlife_run and (wildlife_run.hunted(q.id) or wildlife_run.danger_at(q.position, 0.0)): return false   # no se manda al poste al que tienen los lobos encima (el revisor)
 	return not String(q.current_step().get("k", "")) in ["pelear", "caido", "rescatar", "acostar", "curar", "curarse", "refugiarse"] and q.current_step().get("huye", false) != true
 
@@ -1734,7 +1805,7 @@ func _send_rescuer(p: Person) -> void:
 	var best_d := INF
 	for q in people.all():
 		if q.id == p.id or q.fallen >= 0.0 or q.in_cradle or q.age(float(Clock.day)) < PeopleBalance.ADULT_AGE: continue
-		if q.health < Decider.REST_BELOW: continue   # herido él también
+		if q.health < Decider.REST_BELOW or q.sick != "": continue   # herido él también, o enfermo (12f)
 		var st: Dictionary = q.current_step()
 		if String(st.get("k", "")) in ["pelear", "rescatar", "acostar", "reposar", "paciente"] or st.get("huye", false) == true or q.carry == "herido": continue
 		if String(st.get("k", "")) == "refugiarse" and not st.has("campana"): continue   # de los lobos no sale; de la campana sí, a levantar a un caído (el revisor: nadie lo levantaba)
@@ -2079,7 +2150,7 @@ func _drop(p: Person) -> void:
 		var back := 0
 		match p.carry:
 			"leña": back = sites.store_firewood(p.job, p.carry_n)
-			"agua": back = sites.store_water(p.job, p.carry_n)
+			"agua": back = sites.store_water(p.job, p.carry_n, p.water_lake)
 			_: back = sites.store_food(p.job, p.carry, p.carry_n)
 		p.carry_n -= back
 		if p.carry_n <= 0:
@@ -2294,6 +2365,7 @@ const BODY_CLEAR_M: float = 1.9   ## a tanto del centro de una pila (la de la co
 
 ## A qué paso camina: con el buey, al del buey (10·3b).
 static func _paced(p: Person, speed: float) -> float:
+	if p.sick != "": speed *= Sickness.SPEED   # enfermo (12f): acá, porque la velocidad se pone en varios lugares (el revisor)
 	if p.carry.begins_with("presa_") or p.carry == "herido": speed *= Hunting.carry_slow(p.carry.trim_prefix("presa_"))   # con el ciervo (12b), el jabalí (12c-2) o un herido (12c) al hombro
 	return minf(speed, OxenRun.LEAD_SPEED) if p.ox >= 0 else speed
 

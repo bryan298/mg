@@ -108,6 +108,8 @@ func _process(d: float) -> bool:
 			m.people_sim.jobs_dirty = true
 			if coats:
 				for p in m.people.all(): p.coat_until = float(clock.day) + 40.0
+			else:
+				for p in m.people.all(): p.coat_until = -1.0   # los náufragos arrancan con abrigo (decisión del usuario, 5-dic): sin, se lo saca
 			clock.set_speed(30.0)
 			day0 = clock.day
 			_next()

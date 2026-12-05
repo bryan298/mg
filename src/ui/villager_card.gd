@@ -164,11 +164,16 @@ static func mood_words(p: Person, mood: float, now: float) -> String:
 	if p.leave_warned: base += ": piensa en irse de la isla"
 	return base + (", con muertos sin enterrar" if p.gloom else "")
 
-## La vida en palabras (puro; 12c-d): caído con lo que le queda, herido y si lo curó la curandera, golpeado,
-## enfermo de hambre o frío (la vida baja sin herida) o sano.
+## La vida en palabras (puro; 12c-f): caído con lo que le queda, enfermo (de qué, por qué y cuánto le falta),
+## herido y si lo curó la curandera, golpeado, débil de hambre o frío (la vida baja sin herida) o sano.
 static func health_words(p: Person, now: float) -> String:
 	var f := p.sex == "f"
 	if p.fallen >= 0.0: return "%s: le quedan unas %d horas si no %s levantan" % ["tendida" if f else "tendido", int(ceil(p.health / PeopleSim.BLEED_PER_HOUR)), "la" if f else "lo"]
+	if Sickness.is_sick(p.sick, p.sick_until, now):   # enfermo (12f): qué tiene, por qué y cuánto le falta
+		var ill := Sickness.words(p.sick, p.sick_cause, p.sick_until, now)
+		if p.treated_until > now: ill += " · %s atendió la curandera%s" % ["la" if f else "lo", " con hierbas" if p.treated_herbs else ""]
+		if p.wounded and p.health < 95.0: ill += " · y " + ("herida" if f else "herido")
+		return ill
 	if p.wounded and p.health < 95.0:
 		var w := "herida" if f else "herido"
 		if p.treated_until > now: return "%s: %s curaron%s" % [w, "la" if f else "lo", " con hierbas" if p.treated_herbs else ""]

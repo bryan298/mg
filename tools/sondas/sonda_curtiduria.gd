@@ -75,6 +75,7 @@ func _process(_d: float) -> bool:
 			var hp: int = m.stocks.drop_pile("piel", m.sites.get_site(lodge).pos)
 			m.stocks.deposit_at(hp, "piel", 3)
 			m.sites.set_cupo(tan, 1)
+			for p in m.people.all(): p.coat_until = -1.0   # los náufragos arrancan con abrigo (5-dic): acá nadie tiene, para que alguien vaya a buscarlo
 			m.people_sim.jobs_dirty = true
 			clock.set_speed(3.0)
 			_view(m.sites.get_site(tan).pos, 14.0)

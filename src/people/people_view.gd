@@ -254,10 +254,11 @@ func _process(delta: float) -> void:
 		shown += 1
 		if want_near.has(p.id):
 			var body: Dictionary = _near.get(p.id, {})
-			if not body.is_empty() and (body.key != st.key or body.code != st.code):
+			var ncode: int = st.code + (SICK_CODE if p.sick != "" else 0)   # enfermo (12f): la cara verdosa, solo de cerca
+			if not body.is_empty() and (body.key != st.key or body.code != ncode):
 				_release(p.id)
 				body = {}
-			if body.is_empty(): body = _acquire(p, st.key, st.code)
+			if body.is_empty(): body = _acquire(p, st.key, ncode)
 			_place_near(p, body, cam_pos)
 			if st.anim == ANIM_CHOP:
 				var ph := fposmod(st.t, _chop_len) / _chop_len
@@ -1427,14 +1428,20 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 	var pace: float = p.speed * float(p.current_step().get("lento", 1.0))   # agachado (12b), los pasos más cortos
 	ap.speed_scale = st.rate * pace if st.anim == ANIM_WALK else st.play
 
-## Tiñe pelo, piel y ropa con el aspecto de la persona (materiales compartidos por aspecto).
+## Tiñe pelo, piel y ropa con el aspecto de la persona (materiales compartidos por aspecto). Con SICK_CODE
+## sumado, la piel va verdosa: está enfermo (12f; el panel SICK de la referencia).
+const SICK_CODE: int = 512
+const SICK_SKIN := Color("86a64a")
+const SICK_MIX: float = 0.55
 func _tint(body: Dictionary, key: String, code: int) -> void:
 	var mi: MeshInstance3D = body.mesh
 	var ck := "%s|%d" % [key, code]
 	if not _mats.has(ck):
-		var hair: int = code / 64
-		var skin: int = (code / 8) % 8
-		var clothes: int = code % 8
+		var sick := code >= SICK_CODE
+		var look := code % SICK_CODE
+		var hair: int = look / 64
+		var skin: int = (look / 8) % 8
+		var clothes: int = look % 8
 		var mats: Array = []
 		for i in mi.mesh.get_surface_count():
 			var base := mi.mesh.surface_get_material(i)
@@ -1443,7 +1450,8 @@ func _tint(body: Dictionary, key: String, code: int) -> void:
 				mats.append(null)
 				continue
 			var m: BaseMaterial3D = base.duplicate()
-			m.albedo_color = [Color.WHITE, PeopleBalance.SKIN[skin], PeopleBalance.HAIR[hair], PeopleBalance.CLOTHES[clothes]][role]
+			var skin_c: Color = PeopleBalance.SKIN[skin].lerp(SICK_SKIN, SICK_MIX) if sick else PeopleBalance.SKIN[skin]
+			m.albedo_color = [Color.WHITE, skin_c, PeopleBalance.HAIR[hair], PeopleBalance.CLOTHES[clothes]][role]
 			mats.append(m)
 		_mats[ck] = mats
 	var list: Array = _mats[ck]

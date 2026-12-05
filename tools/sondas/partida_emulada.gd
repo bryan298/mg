@@ -46,6 +46,7 @@ var farm_fields: Array = []    ## los campos que trazó (ids)
 var houses: Array = []         ## las chozas que puso para el invierno (siembra=1)
 var market := false            ## mercado=1 (10·4d): con las chozas terminadas, pone un puesto de mercado entre ellas
 var stall := -1
+var no_sickness := false       ## enfermedad=0 (12f): el mismo año sin enfermedad, para comparar las muertes
 var hunt := false              ## caza=1 (12b): el día 3, la cabaña del cazador al borde del manchón de ciervos más cerca
 var lodge := -1
 var food_by_day: Array = []    ## [día, raciones en las pilas, en la granja]
@@ -59,6 +60,7 @@ func _initialize() -> void:
 		if a == "siembra=1": farming = true
 		if a == "mercado=1": market = true
 		if a == "caza=1": hunt = true
+		if a == "enfermedad=0": no_sickness = true
 		if a == "fotos=1": photos = true
 	DirAccess.make_dir_recursive_absolute(OUT)
 	change_scene_to_file("res://src/main/main.tscn")
@@ -84,10 +86,15 @@ func _process(delta: float) -> bool:
 		day_t0 = real_t0
 		log.append("# Partida emulada · semilla %d · %d días a ×%d\n" % [root.get_node("/root/Game").seed, days, int(speed)])
 		start_food = m.stocks.total()
+		if no_sickness: m.people_sim.sickness = false
 		_play_harvest(true)
 		if hunt: _play_hunt()   # la caza (12b): con o sin la siembra
 		if farming: _play_farming()
 		root.get_node("/root/Events").notify.connect(func(text, _k): if "en su zona" in String(text): zone_news = true)
+		root.get_node("/root/Events").notify.connect(func(text, _k):   # la enfermedad (12f): cada caso al registro
+			if "se enfermó de" in String(text) or " atiende a " in String(text) or " ya está repuest" in String(text):
+				print("AVISO día %d %02d:%02d: %s" % [clock.day, int(clock.hour), int(fmod(clock.hour, 1.0) * 60.0), text])
+				log.append("<!-- día %d: %s -->" % [clock.day, text]))
 		root.get_node("/root/Events").person_died.connect(func(id, n, c):
 			deaths.append([clock.day, n, c, m.stocks.total(), String(last_seen.get(id, ""))])
 			if c in ["hambre", "sed"] and m.stocks.total() > 0 and c == "hambre": _fail("%s murió de hambre con %d raciones en las pilas" % [n, m.stocks.total()])
@@ -450,7 +457,15 @@ func _write_day() -> void:
 			int(ws.ataques), int(ws.mordidas), int(ws.lobos_muertos), int(ps.get("caidos", 0)), int(ps.get("rescatados", 0)), int(ps.get("cazados", 0))])
 		for a in m.wildlife.animals.values():
 			if t.is_water(a.pos.x, a.pos.z): _fail("un %s en el agua" % a.especie)
+	# La salud (12f): de dónde salió cada trago y cuántas horas de gente con frío (adentro y afuera), por día
+	var hp: PackedStringArray = []
+	for k in ["tragos_pozo", "tragos_lago", "tragos_casa_pozo", "tragos_casa_lago"]: hp.append("%s %d" % [k.trim_prefix("tragos_"), int(s.get(k, 0)) - int(prev_stats.get(k, 0))])
+	var cold_in := float(s.get("horas_frio_adentro", 0.0)) - float(prev_stats.get("horas_frio_adentro", 0.0))
+	var cold_out := float(s.get("horas_frio_afuera", 0.0)) - float(prev_stats.get("horas_frio_afuera", 0.0))
+	print("SALUD día %d (%.0f°): tragos %s · horas con frío adentro %.1f, afuera %.1f · gente %d" % [last_day, m.people_sim.air_c, ", ".join(hp), cold_in, cold_out, m.people.count()])
+	log.append("<!-- día %d: tragos %s · horas con frío adentro %.1f, afuera %.1f -->" % [last_day, ", ".join(hp), cold_in, cold_out])
 	prev_stats = {"meals": s.meals, "drinks": s.drinks}
+	for k in ["tragos_pozo", "tragos_lago", "tragos_casa_pozo", "tragos_casa_lago", "horas_frio_adentro", "horas_frio_afuera"]: prev_stats[k] = s.get(k, 0)
 	if s.wet > 0: _fail("%d muestras de gente en el agua" % s.wet)
 	if s.unreachable > 0: _fail("%d caminos no llegaron" % s.unreachable)
 	print("DÍA %d · %s" % [last_day, ", ".join(parts)])

@@ -156,3 +156,19 @@ func test_no_va_a_buscarlo_desde_lejos() -> void:
 	assert_false(went, "a más de %.0f m no deja lo suyo por un abrigo" % Clothing.WEAR_REACH_M)
 	Clock.day = int(keep[0])
 	Clock.hour = float(keep[1])
+
+## Los ocho del naufragio y los que llegan por mar traen su abrigo (decisión del usuario, 5-dic: como los
+## inmigrantes de Farthest Frontier); el bebé que nace en la isla, no.
+func test_los_naufragos_y_los_que_llegan_traen_abrigo() -> void:
+	var flat := TerrainData.new(40, 2.0)
+	for i in flat.heights.size(): flat.heights[i] = 5.0
+	var pp := People.new()
+	pp.create_survivors(1234, Vector3(40, 5, 40), flat, 1.0)
+	assert_true(pp.all().all(func(p): return Clothing.wearing(p.coat_until, 1.5) and absf(p.coat_until - (1.0 + Clothing.COAT_DAYS)) < 0.001), "los ocho, con abrigo")
+	var more: Array = pp.add_arrivals(2, 1234, Vector3(40, 5, 40), 5.0, flat, 9.0)
+	var fam: Array = pp.add_family(3, 1234, Vector3(40, 5, 40), flat, 12.0)
+	assert_true((more + fam).all(func(p): return Clothing.wearing(p.coat_until, 12.5)), "los que llegan, también")
+	var mom: Person = fam[0] if fam[0].sex == "f" else fam[1]
+	var dad: Person = fam[1] if mom == fam[0] else fam[0]
+	var baby := pp.add_baby(mom, dad, 13.0, 1234, Vector3(40, 5, 40), flat)
+	if baby: assert_false(Clothing.wearing(baby.coat_until, 13.5), "el bebé que nace, no")

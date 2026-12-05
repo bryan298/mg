@@ -34,10 +34,10 @@ static func heal_factor(treated_until: float, herbs: bool, now: float, in_her_be
 	if in_her_bed: f *= HEAL_BED
 	return f
 
-## ¿Necesita que lo curen? (pura): herido (por una mordida o un golpe, no por hambre), con poca vida y
-## sin una cura que todavía le dure.
-static func needs_care(wounded: bool, health: float, treated_until: float, now: float) -> bool:
-	return wounded and health < TREAT_BELOW and treated_until <= now
+## ¿Necesita que lo curen? (pura): herido (por una mordida o un golpe, no por hambre) con poca vida, o
+## enfermo (12f), y sin una cura que todavía le dure.
+static func needs_care(wounded: bool, health: float, treated_until: float, now: float, sick := false) -> bool:
+	return ((wounded and health < TREAT_BELOW) or sick) and treated_until <= now
 
 ## ¿Crece la huerta en esta estación? (pura)
 static func herbs_grow(season: int) -> bool:

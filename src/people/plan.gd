@@ -37,7 +37,7 @@ extends RefCounted
 ## `que` es lo que se le cuenta al jugador ("pasea", "come queso"). `mx`/`mz`: hacia dónde
 ## mira mientras lo hace (la pila, el pozo).
 
-const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar", "cazar", "cargar_presa", "carnear", "pelear", "refugiarse", "caido", "rescatar", "acostar", "reposar", "curarse", "curar", "huerta", "paciente", "tocar_campana", "llenar_tinas", "curtir", "ponerse"]
+const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar", "cazar", "cargar_presa", "carnear", "pelear", "refugiarse", "caido", "rescatar", "acostar", "reposar", "curarse", "curar", "huerta", "paciente", "tocar_campana", "llenar_tinas", "curtir", "ponerse"]   # "guardar_cama" del Decider es un "reposar"
 const BARROW_S: float = 1.2   ## sacar o dejar la carretilla en su lugar (s de juego)
 const OX_S: float = 3.0       ## ponerle o sacarle el yugo al buey y engancharle la rastra (s de juego)
 
@@ -93,16 +93,19 @@ static func eat(what: String) -> Dictionary:
 	return {"k": "comer", "s": PeopleBalance.EAT_S, "que": what}
 
 ## `home` >= 0: toma un trago del agua de su casa (10b; solo tomar, no hay balde que subir).
-static func drink(look_at: Vector3, what: String, home: int = -1) -> Dictionary:
+static func drink(look_at: Vector3, what: String, home: int = -1, lake := false) -> Dictionary:
 	var st := {"k": "beber", "s": PeopleBalance.PULL_S + PeopleBalance.SIP_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+	if lake: st["lago"] = true   # del lago (12f)
 	if home >= 0:
 		st["casa"] = home
 		st["s"] = PeopleBalance.SIP_S
 	return st
 
 ## Llenar el balde en el pozo o en el lago para la casa (10b).
-static func fill(look_at: Vector3, what: String) -> Dictionary:
-	return {"k": "llenar", "s": PeopleBalance.FILL_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+static func fill(look_at: Vector3, what: String, lake := false) -> Dictionary:
+	var st := {"k": "llenar", "s": PeopleBalance.FILL_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+	if lake: st["lago"] = true   # el balde, del lago (12f)
+	return st
 
 static func sleep(what: String) -> Dictionary:
 	return {"k": "dormir", "que": what}
@@ -294,8 +297,8 @@ static func sanitize(raw) -> Array:
 					out.append(take_home(SaveGame.whole(st, "casa", -1), kind, face, SaveGame.text(st, "que", "agarra comida de la despensa"), clampi(SaveGame.whole(st, "n", 1), 1, 24), st.has("n")))
 			"guardar": out.append(store_home(SaveGame.whole(st, "casa", -1), face, SaveGame.text(st, "que", "guarda leña")))
 			"comer": out.append(eat(SaveGame.text(st, "que", "come")))
-			"beber": out.append(drink(face, SaveGame.text(st, "que", "toma agua"), SaveGame.whole(st, "casa", -1)))
-			"llenar": out.append(fill(face, SaveGame.text(st, "que", "llena el balde")))
+			"beber": out.append(drink(face, SaveGame.text(st, "que", "toma agua"), SaveGame.whole(st, "casa", -1), st.get("lago", false) == true))
+			"llenar": out.append(fill(face, SaveGame.text(st, "que", "llena el balde"), st.get("lago", false) == true))
 			"dormir": out.append(sleep(SaveGame.text(st, "que", "duerme")))
 			"abrigarse": out.append(warm_up(SaveGame.num(st, "s", PeopleBalance.WARM_UP_MAX_S), SaveGame.text(st, "que", "se calienta")))
 			"trabajar":

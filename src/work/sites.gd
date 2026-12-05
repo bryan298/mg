@@ -575,7 +575,9 @@ func withdraw(id: int, kind: String, n: int) -> int:
 			if got > 0: s["lena"] = firewood_of(s) - got
 		"agua":
 			got = mini(n, water_free(id))
-			if got > 0: s["agua"] = water_of(s) - got
+			if got > 0:
+				s["agua_lago"] = maxi(lake_water_of(s) - got, 0)   # sale primero la del lago (12f)
+				s["agua"] = water_of(s) - got
 		_:
 			got = mini(n, pantry_free(id, kind))
 			if got > 0:
@@ -653,6 +655,10 @@ func rot_pantries(hours: float, air_c: float, spoil: Callable) -> void:
 static func water_of(s: Dictionary) -> int:
 	return int(s.get("agua", 0))
 
+## De esa agua, cuánta se trajo del lago (12f: sin hervir; la disentería). Nunca más que el agua.
+static func lake_water_of(s: Dictionary) -> int:
+	return clampi(int(s.get("agua_lago", 0)), 0, water_of(s))
+
 ## Los tragos que nadie fue a buscar todavía.
 func water_free(id: int) -> int:
 	var s := get_site(id)
@@ -663,11 +669,12 @@ func water_free(id: int) -> int:
 	return maxi(water_of(s) - held, 0)
 
 ## Guarda agua en la casa, hasta HOME_WATER. Devuelve cuánta entró (la que no, se tira: es agua).
-func store_water(id: int, n: int) -> int:
+func store_water(id: int, n: int, lake := false) -> int:
 	var s := get_site(id)
 	if not is_store(s) or n <= 0: return 0
 	var put := clampi(n, 0, maxi(water_cap(String(s.tipo)) - water_of(s), 0))
 	if put <= 0: return 0
+	if lake: s["agua_lago"] = lake_water_of(s) + put   # del lago (12f)
 	s["agua"] = water_of(s) + put
 	pantry_changed.emit(id)
 	return put
@@ -681,12 +688,19 @@ func reserve_water(id: int, who: int) -> bool:
 
 ## Saca un trago. false si ya no hay.
 func take_water(id: int, who: int) -> bool:
+	return take_water_from(id, who) >= 0
+
+## Un trago del agua de la casa: -1 si no quedaba, 1 si era del lago, 0 si del pozo. En el barril se
+## mezcla: mientras quede agua del lago, el trago es de esa (12f).
+func take_water_from(id: int, who: int) -> int:
 	_water_held.erase(who)
 	var s := get_site(id)
-	if s.is_empty() or water_of(s) <= 0: return false
+	if s.is_empty() or water_of(s) <= 0: return -1
+	var lake := lake_water_of(s) > 0
+	if lake: s["agua_lago"] = lake_water_of(s) - 1
 	s["agua"] = water_of(s) - 1
 	pantry_changed.emit(id)
-	return true
+	return 1 if lake else 0
 
 ## `who` sale a llenar el balde para su casa: los demás de la casa ya lo cuentan.
 func expect_water(home: int, n: int, who: int) -> void:
@@ -1133,7 +1147,7 @@ func save_state() -> Dictionary:
 	return {"siguiente": next_id, "obras": sites.map(func(s): return {"id": s.id, "tipo": s.tipo, "pos": [s.pos.x, s.pos.y, s.pos.z],
 		"giro": s.yaw, "llego": s.llego.duplicate(), "trabajo": s.trabajo, "estado": s.estado, "prioridad": s.get("prioridad", 0),
 		"cupo": s.get("cupo", 0), "auto": s.get("auto", true), "zona": ([s.zona_c.x, s.zona_c.y, s.zona_c.z] if s.has("zona_c") else null),
-		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0)), "jabali": bool(s.get("jabali", false)), "suena": bool(s.get("suena", false)), "tocada": bool(s.get("tocada", false)), "agua_tinas": int(s.get("agua_tinas", 0))}), "quemado": snappedf(burned, 0.001)}
+		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "agua_lago": lake_water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0)), "jabali": bool(s.get("jabali", false)), "suena": bool(s.get("suena", false)), "tocada": bool(s.get("tocada", false)), "agua_tinas": int(s.get("agua_tinas", 0))}), "quemado": snappedf(burned, 0.001)}
 
 func load_state(d: Dictionary) -> void:
 	sites.clear()
@@ -1200,7 +1214,9 @@ func load_state(d: Dictionary) -> void:
 			if sd.get("parado", false) == true and lim.get("on", false) == true: sites[sites.size() - 1]["parado"] = true
 		sites[sites.size() - 1]["sal"] = clampf(SaveGame.num(sd, "sal", 0.0), 0.0, PeopleBalance.SALT_CAP)
 		var store: bool = BUILDINGS[tipo].has("camas") or bool(BUILDINGS[tipo].get("mercado", false))   # las casas y el puesto de mercado (10·4)
-		if store: sites[sites.size() - 1]["agua"] = clampi(SaveGame.whole(sd, "agua", 0), 0, water_cap(tipo))
+		if store:
+			sites[sites.size() - 1]["agua"] = clampi(SaveGame.whole(sd, "agua", 0), 0, water_cap(tipo))
+			sites[sites.size() - 1]["agua_lago"] = clampi(SaveGame.whole(sd, "agua_lago", 0), 0, int(sites[sites.size() - 1]["agua"]))
 		var pantry = sd.get("despensa", {})
 		if pantry is Dictionary and store:
 			var food := {}
