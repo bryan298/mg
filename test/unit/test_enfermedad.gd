@@ -261,3 +261,51 @@ func test_la_curandera_lo_atiende_y_se_le_pasa_antes() -> void:
 	assert_true(sim._healer_huts().is_empty(), "enferma, no atiende")
 	Clock.day = int(keep[0])
 	Clock.hour = float(keep[1])
+
+## Enfermo en su choza sin leña, en invierno: va a buscarla igual (el año emulado: cuatro se helaron en
+## una choza vacía con 30 atados en las pilas). Con leña en la casa, no: hace cama.
+func test_enfermo_en_la_casa_fria_va_a_buscar_leña() -> void:
+	var keep := [Clock.day, Clock.hour]
+	Clock.day = GameClock.DAYS_PER_SEASON * 3 + 3
+	Clock.hour = 11.0
+	var piles: Array = []
+	var k := 0
+	for kind in PeopleBalance.FOODS.keys() + PeopleBalance.ITEMS.keys():
+		var c := Vector3(6.0, 0.0, -6.0 + k * 2.0)
+		piles.append({"tipo": kind, "uso": c + Vector3(-1.5, 0, 0), "xf": Transform3D(Basis(), c)})
+		k += 1
+	var st := Stocks.new()
+	st.setup(piles)
+	st.deposit("nabo", 30)
+	st.deposit("leña", 10)
+	var s := Sites.new()
+	var hut := s.place("choza", Vector3(20, 0, 0))
+	s.get_site(hut).estado = "lista"
+	var pp := People.new()
+	var a := pp.add(_person(Vector3(20, 0, 2)))
+	a.home = hut
+	var sim := PeopleSim.new()
+	sim.query = func(x: Vector3, y: Vector3) -> PackedVector3Array: return PackedVector3Array([x, Vector3(y.x, x.y, y.z)])
+	sim.sync_paths = true
+	sim.setup(pp, null, RID(), Vector3.ZERO)
+	sim.stocks = st
+	sim.sites = s
+	sim.water = [{"uso": Vector3(-6, 0, 4), "mira": Vector3(-7, 0, 4), "nombre": "del pozo"}]
+	add_child_autofree(sim)
+	sim.fall_sick(a, Sickness.COLD, "pasó frío en la carpa")
+	a.plan = []
+	var went := false
+	for i in 120:
+		sim.step(0.1)
+		if a.plan.any(func(x): return x.get("k") == "guardar"): went = true
+		if went: break
+	assert_lt(sim.air_c, PeopleBalance.HOME_COLD_C, "hace frío (%.0f°)" % sim.air_c)
+	assert_true(went, "enfermo y con la casa sin leña, va a buscarla: %s" % str(a.why))
+	# Con leña en la casa, no: hace cama
+	s.store_firewood(hut, 4)
+	sim.interrupt(a)
+	a.plan = []
+	for i in 30: sim.step(0.1)
+	assert_false(a.why.is_empty() or String(a.why[0][0]) == "abastecer", "con leña en la casa, no sale: %s" % str(a.why.slice(0, 3)))
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])

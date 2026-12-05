@@ -46,6 +46,8 @@ var farm_fields: Array = []    ## los campos que trazó (ids)
 var houses: Array = []         ## las chozas que puso para el invierno (siembra=1)
 var market := false            ## mercado=1 (10·4d): con las chozas terminadas, pone un puesto de mercado entre ellas
 var stall := -1
+var trace := false             ## traza=1: cada hora de juego, los que tienen hambre o sed por debajo de 20 y por qué hacen lo que hacen (las reglas vigiladas)
+var _trace_hour := -1
 var no_sickness := false       ## enfermedad=0 (12f): el mismo año sin enfermedad, para comparar las muertes
 var hunt := false              ## caza=1 (12b): el día 3, la cabaña del cazador al borde del manchón de ciervos más cerca
 var lodge := -1
@@ -61,6 +63,7 @@ func _initialize() -> void:
 		if a == "mercado=1": market = true
 		if a == "caza=1": hunt = true
 		if a == "enfermedad=0": no_sickness = true
+		if a == "traza=1": trace = true
 		if a == "fotos=1": photos = true
 	DirAccess.make_dir_recursive_absolute(OUT)
 	change_scene_to_file("res://src/main/main.tscn")
@@ -109,6 +112,7 @@ func _process(delta: float) -> bool:
 		zone_news = false
 		_move_zones()
 	if photos and clock.hour >= 12.0 and clock.day != last_photo and clock.day % 2 == 1: _photo()
+	if trace: _trace_needs()
 	if clock.day != last_day:
 		_write_day()
 		last_day = clock.day
@@ -118,6 +122,18 @@ func _process(delta: float) -> bool:
 			if hunt: _play_hunt()   # la caza (12b): con o sin la siembra
 			if farming: _play_farming()
 	return false
+
+## La traza (traza=1): una vez por hora de juego, quien tiene hambre o sed fuertes, qué hace y por qué
+## (las reglas vigiladas: morir de hambre con raciones en las pilas o de sed con el pozo a mano).
+func _trace_needs() -> void:
+	var h: int = int(clock.day) * 24 + int(clock.hour)
+	if h == _trace_hour: return
+	_trace_hour = h
+	for p in m.people.all():
+		var sat: float = float(p.needs.get("saciedad", 100.0))
+		var hyd: float = float(p.needs.get("hidratacion", 100.0))
+		if sat < 20.0 or hyd < 20.0:
+			print("TRAZA día %d %02d h · %s: comida %.0f agua %.0f calor %.0f vida %.0f · %s%s · por qué %s" % [clock.day, int(clock.hour), p.name.get_slice(" ", 0), sat, hyd, float(p.needs.get("calor", 100.0)), p.health, str(p.current_step().get("que", "")), " (enfermo)" if p.sick != "" else "", str(p.why.slice(0, 5))])
 
 ## La foto del día (fotos=1): la granja y sus campos desde arriba, a mediodía, para ver el año entero.
 func _photo() -> void:

@@ -8,6 +8,10 @@ extends CanvasLayer
 
 const ICONS := "res://assets/ui/icons/resources/icon_%s_resource.png"
 const BUILDING_ICONS := "res://assets/ui/buildings/%s.png"
+## Los edificios del paso 12 todavía sin medallón propio: el del pipeline viejo que se le parece (la
+## campana, el ícono de recurso). Hasta que se hagan con su modelo, como los demás.
+const BUILDING_ICON_FALLBACK := {"cazador": "res://assets/ui/buildings/hunter_hut.png", "curandera": "res://assets/ui/buildings/herbalist.png",
+	"curtiduria": "res://assets/ui/buildings/tannery.png", "campana": "res://assets/ui/icons/resources/icon_bell_resource.png"}
 const SIZE: float = 66.0
 ## Qué icono de recurso tiene cada cosa del juego (los íconos son del pipeline viejo)
 const ITEM_ICON := {"madera": "wood", "piedra": "stone", "bayas": "berries", "leña": "firewood", "pescado_fresco": "fish", "sal": "salt_sack", "carne": "raw_meat", "piel": "hide", "hierbas": "herbs", "abrigo": "leather"}
@@ -122,9 +126,10 @@ func _build_menu() -> void:
 	t.add_theme_color_override("font_color", UIStyle.INK)
 	box.add_child(t)
 	# En dos columnas: con la granja (la siembra) eran 11 de 78 px y en una pantalla de 900 px el menú
-	# se salía por arriba (lo encontró sonda_choza: la entrada de la choza quedaba afuera)
+	# se salía por arriba (lo encontró sonda_choza: la entrada de la choza quedaba afuera). Con los del
+	# paso 12 son 19 y en dos columnas volvía a salirse: en tres pasa de 10 filas a 7
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 2 if BuildTool.OPTIONS.size() <= 14 else 3
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	box.add_child(grid)
@@ -144,7 +149,8 @@ func _build_menu() -> void:
 		b.add_child(row)
 		var icon := TextureRect.new()
 		var path := BUILDING_ICONS % tipo
-		if ResourceLoader.exists(path): icon.texture = load(path)
+		if not ResourceLoader.exists(path): path = String(BUILDING_ICON_FALLBACK.get(tipo, ""))
+		if path != "" and ResourceLoader.exists(path): icon.texture = load(path)
 		icon.custom_minimum_size = Vector2(60, 60)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

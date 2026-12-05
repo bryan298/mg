@@ -47,7 +47,7 @@ const WEAR_SCORE_COLD: float = 0.65 ## en otoño e invierno, antes que trabajar
 const REST_BELOW: float = 40.0     ## con menos vida que esto
 const SICK_REST_SCORE: float = 0.6 ## enfermo (12f): a hacer cama; antes que todo lo demás, menos comer y tomar con hambre o sed, curarse y dormir
 const SICK_REST_S: float = 60.0    ## s de juego en cama por vez (tres horas): después se levanta a ver si come o toma
-const SICK_OPTIONS := ["comer", "beber", "dormir", "abrigarse", "casa", "campamento", "curarse", "reposar", "guardar_cama"]   ## lo único que hace un enfermo
+const SICK_OPTIONS := ["comer", "beber", "dormir", "abrigarse", "abastecer", "casa", "campamento", "curarse", "reposar", "guardar_cama"]   ## lo único que hace un enfermo (la leña de su casa, solo vacía y con frío)
 
 ## {plan, why, reserve}. `ctx`: {hour, camp, from (dónde está), taken (los lugares de los
 ## demás: donde están parados o adonde van), stocks (las pilas), water ([{uso, mira, nombre}]:
@@ -242,12 +242,16 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			scores["oficio" if job_node >= 0 else "puesto"] = JOB_SCORE if job_node >= 0 else JOB_IDLE_SCORE
 	# Su casa (11a): con poca leña, a buscar
 	var wood_pile := -1
-	if laborer and stocks and Sites.is_home(home):
+	if is_laborer(p, hour, day) and stocks and Sites.is_home(home):   # también el enfermo, ver abajo
 		var air := float(ctx.get("air", 15.0))
 		# Lo que ya traen los vecinos cuenta como si estuviera (si no, salían todos a la vez y lo
 		# que no entraba volvía a la pila: lo encontró el revisor)
 		var have := Sites.firewood_of(home) + float(ctx_sites.firewood_coming(int(home.id)) if ctx_sites else 0)
 		var a := firewood_score(have, air)
+		# Enfermo (12f): solo con la casa sin leña y frío, que es para no morirse (el año emulado: cuatro de
+		# una choza se resfriaron en la carpa, se mudaron a la choza sin leña y se helaron con 30 atados en
+		# las pilas, porque el enfermo ni la buscaba)
+		if p.sick != "" and not (have <= 0.0 and air < PeopleBalance.HOME_COLD_C): a = 0.0
 		# Se la lleva el mercader (10·4b). La red de seguridad de la investigación (lo más criticado de
 		# Farthest Frontier, gente que se congela con leña en el almacén): con frío y casi sin leña, va igual
 		if a > 0.0 and Market.covers(ctx_sites, home, "leña", now) and not (have < PeopleBalance.MARKET_COLD_SELF and air < PeopleBalance.HOME_COLD_C): a = 0.0
@@ -299,6 +303,15 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		if not haul.is_empty(): scores["acarrear"] = HAUL_SCORE + 0.03 * float(sites.get_site(haul[0]).get("prioridad", 0))
 		site_build = sites.next_build(from, now)
 		if site_build >= 0: scores["construir"] = BUILD_SCORE + 0.03 * float(sites.get_site(site_build).get("prioridad", 0))
+	# Los del puesto parado ayudan a levantar las CASAS (las casas primero, 5-dic; el año emulado: con todos con puesto, las chozas
+	# del invierno quedaban al 0 % mientras la leñera llegaba a su meta y la granja esperaba el invierno, y
+	# el invierno los agarraba en la carpa). Solo casas y solo mientras alguien duerma sin cama: por
+	# cualquier otra obra el puesto no se deja (eso es de los peones)
+	if sites and stocks and laborer and not peon and scores.has("puesto") and not scores.has("oficio") and int(sites.homeless) > 0 and p.carry == "":
+		haul = sites.next_haul(from, stocks.free_all(), now, ctx.get("ox_hold", {}), true)
+		if not haul.is_empty(): scores["acarrear"] = HAUL_SCORE
+		site_build = sites.next_build(from, now, true)
+		if site_build >= 0: scores["construir"] = BUILD_SCORE
 	# El granero (10c): el peón libre lleva comida del campamento al granero del barrio lejos; un
 	# viaje que no vuelve antes de acostarse no se empieza
 	var granary := {}
