@@ -205,6 +205,14 @@ const HOME_FOOD: int = 12
 const HOME_FOOD_LOW: int = 5
 const FOOD_CARRY: int = 4
 const HOME_EAT_SLACK: float = 25.0
+## El puesto de mercado (paso 10·4, docs/ALDEANOS.md 5.18): guarda como una despensa grande (comida,
+## leña y agua) y su mercader lo llena desde las pilas de a MARKET_*_CARRY. Números propuestos: se
+## miden con el año emulado (parte d).
+const MARKET_FOOD: int = 24
+const MARKET_FIREWOOD: int = 12
+const MARKET_WATER: int = 12
+const MARKET_FOOD_CARRY: int = 6      ## un canasto
+const MARKET_FIREWOOD_CARRY: int = 4  ## un atado a la espalda
 const HOME_ROT: float = 0.5
 ## El granero del barrio (paso 10c, como el de Manor Lords y los depósitos de Farthest Frontier):
 ## guarda GRANARY_KEEP raciones de cada comida que dura (las bayas y el pescado fresco se pudrirían

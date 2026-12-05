@@ -99,6 +99,12 @@ const BUILDINGS := {
 	"corral": {"nombre": "corral", "fem": false, "pide": {"madera": 8}, "trabajo": 70.0, "radio": 3.0, "constructores": 3,
 		"corral": true, "armazon": "armazon_corral", "ancho": 6.4, "fondo": 5.2, "abierto": 1.8,
 		"puestos": 2, "oficio": ["boyero", "boyera"], "oficios": "boyeros"},   # un boyero por buey (10·3b): sin nada que arrastrar, ayuda como peón
+	# El puesto de mercado (10·4a; docs/ALDEANOS.md 5.18, referencia logistica_3_mercado.jpg): guarda
+	# comida, leña y agua como una despensa grande (Market) y su mercader lo llena desde las pilas. El
+	# mostrador, en el medio, se recorta de la malla ("solido"); el mercader atiende atrás.
+	"puesto": {"nombre": "puesto de mercado", "fem": false, "pide": {"madera": 5}, "trabajo": 45.0, "radio": 1.8, "constructores": 2,
+		"mercado": true, "armazon": "armazon_puesto", "solido": [2.3, 0.6],
+		"puestos": 1, "oficio": ["mercader", "mercadera"], "oficios": "mercaderes"},
 }
 const UNREACHABLE_HOURS: float = 6.0   ## una obra a la que no se llega se deja de lado este rato
 const BUILD_CHUNK: float = 10.0    ## cada cuánto el constructor vuelve a decidir (s de juego)
@@ -294,7 +300,7 @@ func homes_count() -> int:
 func product_total(kind: String, stocks: Stocks, hands: Dictionary = {}) -> float:
 	var n := float(stocks.amount(kind)) if stocks else 0.0
 	for s in sites:
-		if is_home(s) and lived(int(s.id)): n += float(pantry_of(s).get(kind, 0))
+		if (is_home(s) and lived(int(s.id))) or bool(BUILDINGS[s.tipo].get("mercado", false)): n += float(pantry_of(s).get(kind, 0))   # y la del puesto de mercado (10·4): si no, el que paró por su meta arrancaba de nuevo
 	return n + float(hands.get(kind, 0))
 
 ## La meta de un edificio (10·1): prenderla o apagarla y fijar "parar en" y "volver bajo".
@@ -342,7 +348,7 @@ func check_limits(stocks: Stocks, hands: Dictionary = {}) -> Array:
 func firewood_total(stocks: Stocks) -> float:
 	var n := float(stocks.amount("leña")) if stocks else 0.0
 	for s in sites:
-		if is_home(s): n += firewood_of(s)
+		if is_store(s): n += firewood_of(s)   # también la del puesto de mercado (10·4): va para las casas
 	return n
 
 ## La meta de leña de una leñera, la cambia el jugador (− y + del panel). -1 vuelve a la sugerida.
@@ -357,11 +363,24 @@ func set_firewood_goal(id: int, goal: int) -> void:
 static func is_home(s: Dictionary) -> bool:
 	return not s.is_empty() and s.estado == "lista" and BUILDINGS[s.tipo].has("camas")
 
-## Guarda leña en una casa, hasta HOME_FIREWOOD. Devuelve cuánta entró (lo que no, vuelve a la pila).
+## ¿Guarda comida, leña y agua? Las casas y el puesto de mercado terminados (10·4).
+static func is_store(s: Dictionary) -> bool:
+	return is_home(s) or (not s.is_empty() and s.estado == "lista" and bool(BUILDINGS[s.tipo].get("mercado", false)))
+
+## Cuánto guarda cada uno (puro): la casa lo de siempre; el puesto de mercado, más (10·4).
+static func food_cap(tipo: String) -> int:
+	return PeopleBalance.MARKET_FOOD if bool(BUILDINGS.get(tipo, {}).get("mercado", false)) else PeopleBalance.HOME_FOOD
+static func firewood_cap(tipo: String) -> float:
+	return float(PeopleBalance.MARKET_FIREWOOD) if bool(BUILDINGS.get(tipo, {}).get("mercado", false)) else PeopleBalance.HOME_FIREWOOD
+static func water_cap(tipo: String) -> int:
+	return PeopleBalance.MARKET_WATER if bool(BUILDINGS.get(tipo, {}).get("mercado", false)) else PeopleBalance.HOME_WATER
+
+## Guarda leña en una casa (o en el puesto de mercado), hasta lo que entra. Devuelve cuánta entró (lo
+## que no, vuelve a la pila). La del puesto no se quema: `burn` es solo de las casas.
 func store_firewood(id: int, n: int) -> int:
 	var s := get_site(id)
-	if not is_home(s) or n <= 0: return 0
-	var room := int(floor(PeopleBalance.HOME_FIREWOOD - firewood_of(s)))
+	if not is_store(s) or n <= 0: return 0
+	var room := int(floor(firewood_cap(String(s.tipo)) - firewood_of(s)))
 	var put := clampi(n, 0, maxi(room, 0))
 	s["lena"] = firewood_of(s) + put
 	changed.emit(id)
@@ -438,8 +457,8 @@ func pantry_free_all(id: int) -> Dictionary:
 ## Guarda comida en la despensa, hasta HOME_FOOD. Devuelve cuánta entró.
 func store_food(id: int, kind: String, n: int) -> int:
 	var s := get_site(id)
-	if not is_home(s) or n <= 0 or not PeopleBalance.FOODS.has(kind): return 0
-	var put := clampi(n, 0, maxi(PeopleBalance.HOME_FOOD - pantry_total(s), 0))
+	if not is_store(s) or n <= 0 or not PeopleBalance.FOODS.has(kind): return 0
+	var put := clampi(n, 0, maxi(food_cap(String(s.tipo)) - pantry_total(s), 0))
 	if put <= 0: return 0
 	var d: Dictionary = pantry_of(s).duplicate()
 	d[kind] = int(d.get(kind, 0)) + put
@@ -545,8 +564,8 @@ func water_free(id: int) -> int:
 ## Guarda agua en la casa, hasta HOME_WATER. Devuelve cuánta entró (la que no, se tira: es agua).
 func store_water(id: int, n: int) -> int:
 	var s := get_site(id)
-	if not is_home(s) or n <= 0: return 0
-	var put := clampi(n, 0, maxi(PeopleBalance.HOME_WATER - water_of(s), 0))
+	if not is_store(s) or n <= 0: return 0
+	var put := clampi(n, 0, maxi(water_cap(String(s.tipo)) - water_of(s), 0))
 	if put <= 0: return 0
 	s["agua"] = water_of(s) + put
 	pantry_changed.emit(id)
@@ -993,7 +1012,7 @@ func load_state(d: Dictionary) -> void:
 			"llego": llego, "trabajo": clampf(SaveGame.num(sd, "trabajo"), 0.0, float(BUILDINGS[tipo].trabajo)),
 			"estado": "lista" if SaveGame.text(sd, "estado") == "lista" else "obra", "prioridad": clampi(SaveGame.whole(sd, "prioridad", 0), 0, 1),
 			"cupo": clampi(SaveGame.whole(sd, "cupo", 0), 0, int(BUILDINGS[tipo].get("puestos", 0))), "auto": sd.get("auto", true) != false})
-		sites[sites.size() - 1]["lena"] = clampf(SaveGame.num(sd, "lena", 0.0), 0.0, PeopleBalance.HOME_FIREWOOD)
+		sites[sites.size() - 1]["lena"] = clampf(SaveGame.num(sd, "lena", 0.0), 0.0, firewood_cap(tipo))
 		var goal := SaveGame.whole(sd, "meta", -1)   # la meta de la leñera (paso 11); -1: la sugerida
 		if goal >= 0: sites[sites.size() - 1]["meta"] = clampi(goal, 0, PeopleBalance.FIREWOOD_GOAL_MAX)
 		var lim = sd.get("limite", {})   # la meta de un edificio que produce (10·1)
@@ -1003,11 +1022,12 @@ func load_state(d: Dictionary) -> void:
 			sites[sites.size() - 1]["limite"] = {"on": lim.get("on", false) == true, "tope": int(pair[0]), "minimo": int(pair[1])}
 			if sd.get("parado", false) == true and lim.get("on", false) == true: sites[sites.size() - 1]["parado"] = true
 		sites[sites.size() - 1]["sal"] = clampf(SaveGame.num(sd, "sal", 0.0), 0.0, PeopleBalance.SALT_CAP)
-		if BUILDINGS[tipo].has("camas"): sites[sites.size() - 1]["agua"] = clampi(SaveGame.whole(sd, "agua", 0), 0, PeopleBalance.HOME_WATER)
+		var store: bool = BUILDINGS[tipo].has("camas") or bool(BUILDINGS[tipo].get("mercado", false))   # las casas y el puesto de mercado (10·4)
+		if store: sites[sites.size() - 1]["agua"] = clampi(SaveGame.whole(sd, "agua", 0), 0, water_cap(tipo))
 		var pantry = sd.get("despensa", {})
-		if pantry is Dictionary and BUILDINGS[tipo].has("camas"):
+		if pantry is Dictionary and store:
 			var food := {}
-			var room := PeopleBalance.HOME_FOOD
+			var room := food_cap(tipo)
 			for k in pantry:
 				if not PeopleBalance.FOODS.has(k): continue
 				var n := clampi(int(pantry[k]), 0, room)

@@ -98,6 +98,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var thresh_pile := -1   # la granja: la pila de gavillas para trillar
 	var idle_why := "no queda nada en su zona"   # por qué espera en su puesto (lo dice el plan)
 	var ox_drag := {}    # el boyero (10·3b): {buey, obra, que, pila, n}, lo que arrastra con el buey
+	var stall_fill := {}   # el mercader (10·4a): {que, tipo, pila | agua, n}, lo que lleva al puesto
 	var ctx_sites: Sites = ctx.get("sites")
 	if laborer and not job_site.is_empty() and stocks:
 		var info: Dictionary = Sites.BUILDINGS[job_site.tipo]
@@ -133,6 +134,13 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				if salt_left <= 0: job_salt = salt_pile   # primero, una bolsa de sal
 				else: job_fish = fish_pile
 			scores["oficio" if idle_why == "" else "puesto"] = JOB_SCORE if idle_why == "" else JOB_IDLE_SCORE
+		elif info.get("mercado", false):   # el mercader (10·4a): llena el puesto desde las pilas; lleno, atiende
+			var counter := Market.counter_spot(job_site)
+			var speed := p.speed
+			var fits := func(src: Vector3) -> bool: return not too_late(hour, _errand_m(from, src, counter), speed)   # que vuelva antes de acostarse
+			if ctx_sites: stall_fill = Market.fill_job(job_site, ctx_sites, stocks, water, fits)
+			idle_why = "" if not stall_fill.is_empty() else Market.wait_why(job_site, ctx_sites, stocks, water, fits) if ctx_sites else "el puesto está lleno"
+			scores["oficio" if not stall_fill.is_empty() else "puesto"] = JOB_SCORE if not stall_fill.is_empty() else JOB_IDLE_SCORE
 		elif info.get("corral", false):   # el boyero (10·3b): con algo pesado que arrastrar, va a buscar al buey
 			var ctx_oxen: Oxen = ctx.get("oxen")
 			var free: Array = ctx_oxen.free_in(job_site) if ctx_oxen else []
@@ -242,6 +250,35 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var reserve_field: Array = []
 	var reserve_ox := -1             ## el buey que va a buscar (10·3b)
 	match best:
+		"oficio" when not stall_fill.is_empty():   # el mercader (10·4a): a la pila (o al agua), y de vuelta al mostrador a acomodarlo
+			var counter := Market.counter_spot(job_site)
+			var n := int(stall_fill.n)
+			match String(stall_fill.que):
+				"agua":
+					var w: Dictionary = stall_fill.agua
+					reserve_water_home = [int(job_site.id), n]
+					var spots: Array = beside(w.uso, w.mira)
+					if String(w.get("nombre", "")) == "del pozo":
+						spots = around(w.mira, maxf(Vector2(w.uso.x - w.mira.x, w.uso.z - w.mira.z).length(), 1.1), w.uso, 8)
+					plan = [Plan.go_to(free_spot(spots, taken), "va a buscar agua " + String(w.nombre) + " para el puesto"),
+						Plan.fill(w.mira, "llena el balde"),
+						Plan.go_to(counter, "lleva el agua al puesto"),
+						Plan.store_home(int(job_site.id), Market.look_point(job_site), "acomoda el agua en el puesto")]
+				_:
+					var kind := String(stall_fill.tipo)
+					var pile: Dictionary = stocks.piles[int(stall_fill.pila)]
+					var item: String = Stocks.catalog(kind).get("nombre", kind)
+					reserve = int(stall_fill.pila)
+					reserve_n = n
+					if kind == "leña": reserve_firewood = [int(job_site.id), n]
+					else: reserve_food = [int(job_site.id), n, kind]
+					plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar %s para el puesto" % item),
+						Plan.take(int(stall_fill.pila), pile.centro, ("llena el canasto de %s" % item) if kind != "leña" else "ata la leña", n),
+						Plan.go_to(counter, "lleva %s al puesto" % item),
+						Plan.store_home(int(job_site.id), Market.look_point(job_site), "acomoda %s en el puesto" % item)]
+		"puesto" when not job_site.is_empty() and Market.is_stall(job_site):   # el mercader con el puesto lleno: atiende detrás del mostrador
+			var stay := p.rng.randf_range(20.0, 40.0)
+			plan = [Plan.go_to(Market.counter_spot(job_site), "va a su puesto"), Plan.wait(stay, "atiende el puesto: " + idle_why, Market.look_point(job_site))]
 		"oficio" when not ox_drag.is_empty():   # el boyero (10·3b): al corral, el yugo, a la pila, carga la rastra, a la obra, y de vuelta
 			var pen: Dictionary = job_site
 			var ox: Dictionary = (ctx.get("oxen") as Oxen).get_ox(int(ox_drag.buey))

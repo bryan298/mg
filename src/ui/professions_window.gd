@@ -6,7 +6,7 @@ extends CanvasLayer
 ## bajan el cupo del edificio de ese oficio que tenga lugar (y lo fijan: dejan de ser automáticos).
 ## Lee la gente y las obras; las órdenes van por Sites.
 
-const ROWS := [["lenador", "axe", "Leñadores"], ["recolectora", "basket", "Recolectores"], ["lenera", "firewood", "Hacheros"], ["pescador", "rod", "Pescadores"], ["salina", "rake", "Salineros"], ["saladero", "salted_fish", "Saladeros"], ["granja", "sickle", "Labradores"], ["corral", "ox", "Boyeros"]]   ## todo edificio con puestos (lo vigila test_lena)
+const ROWS := [["lenador", "axe", "Leñadores"], ["recolectora", "basket", "Recolectores"], ["lenera", "firewood", "Hacheros"], ["pescador", "rod", "Pescadores"], ["salina", "rake", "Salineros"], ["saladero", "salted_fish", "Saladeros"], ["granja", "sickle", "Labradores"], ["corral", "ox", "Boyeros"], ["puesto", "food", "Mercaderes"]]   ## todo edificio con puestos (lo vigila test_lena)
 
 var sites: Sites = null
 var people: People = null

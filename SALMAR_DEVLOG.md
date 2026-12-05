@@ -3196,6 +3196,52 @@ Referencia: `logistica_4_interfaz.jpg`, paneles 2 y 5.
     - Ahora cuenta los avisos de verdad. Los avisos iguales se juntan en pantalla, y "una sola vez" pasaba aunque avisara diez.
     - Prueba que con uno todavía sin guía no repite, que con los dos guiados se olvida, que "Liberar" suelta al de su fila y que, con otra obra esperando, vuelve a avisar.
 
+## El mercado, parte a: el puesto y su mercader (paso 10·4a) (4 de diciembre, noche)
+
+Como Farthest Frontier, decidido con el usuario el 4 de diciembre (`docs/ALDEANOS.md` 5.13 punto 3; cómo se arma, en 5.18, escrito antes de empezar porque el usuario pidió el mercado "bien trabajado"). Referencia: `logistica_3_mercado.jpg`, paneles 1 a 3.
+- **El puesto de mercado** (tecla M, 5 de madera; `salmar_obras.py`):
+  - Cuatro postes, el mostrador de tablas y el toldo a rayas rojas y crema.
+  - Se levanta como los demás: los postes, el armazón y el puesto (panel 2).
+  - Lo que guarda se ve en tres niveles, cada cosa aparte (panel 1):
+    - canastos de nabos, bayas y manzanas, pan, quesos y pescados colgados;
+    - la leña en atados, uno, tres o seis;
+    - baldes y el barril del agua.
+  - En obra no se ve nada de eso.
+- **Lo que guarda:** hasta 24 raciones, 12 atados de leña y 12 tragos de agua. Se guarda igual que en una casa ("despensa", "lena" y "agua"), así:
+  - la comida cuenta en las raciones de la barra y se pudre como en una despensa;
+  - la leña no se quema, porque solo las casas la queman, y cuenta para la meta de la leñera porque va para las casas.
+  `store_food`, `store_firewood` y `store_water` ahora aceptan el puesto, con sus topes.
+- **El mercader** (un puesto, "mercader/mercadera") lo llena desde las pilas, empezando por lo que más le falta:
+  - comida en un canasto de 6, de la que más hay (con algo menos de la que ya tiene el puesto, así sale variada);
+  - leña en un atado de 4;
+  - agua en un balde, del pozo o del lago más cerca.
+  Lo que ya viene en camino cuenta. Un viaje que no vuelve antes de acostarse no se empieza. Con el puesto lleno, atiende detrás del mostrador (panel 3) y dice por qué espera: "el puesto está lleno" o "no hay leña para traer".
+- El panel del puesto dice lo que guarda. La ventana de oficios tiene la fila de los mercaderes. Ícono nuevo del puesto para el menú.
+- **Pruebas** (`test_mercado`):
+  - los topes del puesto, y que la leña no se quema y la casa sigue con lo suyo;
+  - los tres niveles;
+  - lo que trae primero, la comida variada, el agua y por qué espera;
+  - el plan del mercader y el guardado;
+  - en el bucle de PeopleSim lo llena sin perder ni crear comida.
+- **Sonda** `sonda_mercado`, con fotos:
+  - la obra en tres pasos;
+  - vacío;
+  - el mercader con el canasto y con la leña;
+  - a medias;
+  - lleno y atendiendo.
+- **Lo que encontró el revisor, arreglado:**
+  - **El puesto vaciaba el campamento.** Hasta el reparto (parte b) lo que guarda no lo saca nadie, pero se contaba en la barra. Ahora el mercader deja por lo menos 6 de cada cosa en cada pila.
+  - No lleva lo que se pudre rápido (bayas, pescado fresco: lo mismo que el granero) ni saca de las pilas de un granero, que son del barrio.
+  - **La meta por edificio** cuenta lo que está en el puesto. Si no, el que había parado por su meta arrancaba de nuevo.
+  - **Por qué espera, dicho bien:** "no hay comida para traer" (antes decía "casi lleno") y "ya es tarde para ir a buscar". Si lo que más falta queda lejos para la hora, trae lo que sigue.
+  - Con helada, el viaje al puesto se corta como cualquier trabajo. Solo el de leña a su propia casa sigue.
+  - Pruebas nuevas:
+    - lo perecedero, el granero y el mínimo en las pilas;
+    - lo que queda lejos y las reservas de leña y agua;
+    - los topes al cargar (la casa con los suyos, el puesto con los suyos);
+    - interrumpido con el canasto, todo vuelve.
+  - La sonda cuenta solo lo que lleva al puesto (no lo que come ni la leña de su casa).
+
 ## Lo que sigue
 
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.

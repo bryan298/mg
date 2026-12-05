@@ -32,6 +32,8 @@ const GLOW_NIGHT: float = 2.4       ## … y de noche: brillante y naranja (blan
 func setup(p_sites: Sites) -> void:
 	sites = p_sites
 	sites.changed.connect(refresh)
+	sites.pantry_changed.connect(func(id: int):   # lo que guarda el puesto de mercado se ve (10·4a)
+		if _nodes.has(id) and Market.is_stall(sites.get_site(id)): refresh(id))
 	sites.removed.connect(func(id: int):
 		if _nodes.has(id):
 			(_nodes[id].root as Node).queue_free()
@@ -155,9 +157,36 @@ func refresh(id: int) -> void:
 		e["smoke"] = _smoke(root)
 	if e.has("smoke"):   # la chimenea humea solo si hay fuego: leña y gente (GDD: el estado de una casa se lee sin abrir un panel)
 		(e.smoke as CPUParticles3D).emitting = Sites.firewood_of(s) > 0.0 and sites.lived(int(id))
+	if bool(Sites.BUILDINGS[s.tipo].get("mercado", false)):   # el puesto: casi vacío, a medias o lleno, cada cosa (panel 1 de la referencia)
+		if not e.has("niveles"): e["niveles"] = stall_levels(b)
+		show_levels(e.niveles, Market.have(s) if done else {}, Market.caps(s))   # en obra, sin nada (se levantaba con la mercadería puesta)
 	var st: Node3D = e.stack
 	st.visible = left > 0.01
 	st.transform = Transform3D(Basis.from_scale(Vector3(0.6, maxf(left, 0.05), 0.6)), Vector3(0.0, 0.0, 3.4))
+
+## Las partes del puesto que se prenden según lo que guarda (salmar_obras.py: "Nivel_<cosa>_<1..3>"):
+## {"comida": [n1, n2, n3], "lena": …, "agua": …}.
+static func stall_levels(model: Node3D) -> Dictionary:
+	var out := {}
+	if model == null: return out
+	for n in model.find_children("Nivel_*", "Node3D", true, false):
+		var parts := String(n.name).split("_")
+		if parts.size() < 3: continue
+		var k := parts[1]
+		var i := int(parts[2]) - 1
+		if not out.has(k): out[k] = [null, null, null]
+		if i >= 0 and i < 3: out[k][i] = n
+	return out
+
+## Prende las partes de cada cosa hasta su nivel (Market.level): la leña del puesto es "leña" en lo que
+## guarda y "lena" en el modelo.
+static func show_levels(levels: Dictionary, have: Dictionary, caps: Dictionary) -> void:
+	for k in levels:
+		var key: String = "leña" if k == "lena" else k
+		var lv := Market.level(int(have.get(key, 0)), int(caps.get(key, 0)))
+		for i in 3:
+			var n: Node3D = levels[k][i]
+			if n: n.visible = i < lv
 
 ## Las caras de los estanques de una salina (salmar_obras.py: "Estanque_<i>_Agua|Medio|Sal"):
 ## [{"Agua": nodo, "Medio": nodo, "Sal": nodo}] por estanque, en orden (los de adelante primero).

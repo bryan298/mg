@@ -59,6 +59,8 @@ PALETTE = {
     "Pez": (0.66, 0.70, 0.72), "Pez_Lomo": (0.28, 0.37, 0.44), "Red": (0.30, 0.26, 0.20), "Bote": (0.44, 0.30, 0.18),
     "Ladrillo": (0.62, 0.33, 0.24), "Ladrillo_Osc": (0.50, 0.26, 0.19), "Barro_Fondo": (0.66, 0.56, 0.42),
     "Salmuera": (0.15, 0.44, 0.45), "Salmuera_Clara": (0.47, 0.74, 0.68), "Sal": (0.95, 0.96, 0.94), "Sal_Sombra": (0.84, 0.88, 0.90),
+    "Toldo_Rojo": (0.70, 0.20, 0.16), "Toldo_Crema": (0.93, 0.86, 0.70), "Nabo": (0.56, 0.26, 0.50), "Nabo_Blanco": (0.93, 0.88, 0.80),
+    "Hoja": (0.30, 0.52, 0.18), "Queso": (0.95, 0.76, 0.28), "Queso_Corte": (0.98, 0.88, 0.52), "Pan": (0.78, 0.56, 0.30), "Manzana": (0.78, 0.18, 0.14),
     "Arpillera": (0.70, 0.58, 0.40), "Agua": (0.30, 0.58, 0.78), "Era": (0.60, 0.46, 0.30), "Pez_Salado": (0.90, 0.64, 0.50), "Pez_Piel": (0.52, 0.55, 0.56),
 }
 MATS = {}
@@ -1256,17 +1258,139 @@ def ox_pen_frame():
     for k, (x, z) in enumerate(((0.0, 0.13), (0.27, 0.13), (0.13, 0.36))):
         log_y(-1.0, 1.0, W / 2 + 0.6 + x, z, 0.13, rnd)
 
+# ── El puesto de mercado (paso 10·4; docs/referencias/fase10/logistica_3_mercado.jpg) ──────
+STALL_W, STALL_D = 2.6, 2.4   # como Sites.BUILDINGS["puesto"]: el frente (−Y acá, +Z en Godot) es el del mostrador
+STALL_COUNTER_Y = 0.0          # el mostrador, en el medio (Sites lo recorta de la malla con "solido"); el mercader, atrás
+
+def _level(name, fn):
+    """Lo que arma `fn` queda aparte con el nombre `name` (el juego lo prende según lo que guarda el puesto)."""
+    before = set(bpy.context.scene.objects)
+    fn()
+    for o in set(bpy.context.scene.objects) - before: o.name = name
+
+def basket(loc, rnd, fill=None, r=0.2, h=0.18):
+    """Un canasto de mimbre; `fill`: [(material, cuántos, radio)] lo que lleva adentro, apilado."""
+    x, y, z = loc
+    cyl(r, h, (x, y, z + h / 2), "Mimbre", verts=10)
+    cyl(r * 1.04, 0.035, (x, y, z + h), "Mimbre_Osc", verts=10)
+    if not fill: return
+    k = 0
+    for (mat, n, rr) in fill:
+        for i in range(n):
+            a = rnd.uniform(0, math.tau); d = rnd.uniform(0, r * 0.55)
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=rr, location=(x + math.cos(a) * d, y + math.sin(a) * d, z + h + rr * 0.3 + (k // 5) * rr * 0.6))
+            o = act(); o.data.materials.append(M(mat))
+            if mat == "Nabo":   # la hoja del nabo
+                box((0.03, 0.03, 0.1), (o.location.x, o.location.y, o.location.z + rr + 0.04), "Hoja", rot=(rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), 0))
+            k += 1
+
+def firewood_bundle(x, y, row, rnd, r=0.075, length=0.95):
+    """Un atado de leña acostado a lo largo de Y: siete cuñas en racimo y dos sogas (el atado que lleva
+    el mercader a la espalda; panel 3 de la referencia). `row`: en qué piso de la pila va."""
+    z = 0.17 + row * 0.3
+    for (dx, dz) in ((0, 0), (0.1, 0.0), (-0.1, 0.0), (0.05, 0.09), (-0.05, 0.09), (0.05, -0.08), (-0.05, -0.08)):
+        salmar_lena.wedge(M, (x + dx, y + rnd.uniform(-0.03, 0.03), z + dz), rnd.uniform(-0.03, 0.03), length * rnd.uniform(0.92, 1.0), r, rnd.uniform(0, math.tau), rnd)
+    for dy in (-length * 0.28, length * 0.28):
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.17, minor_radius=0.013, major_segments=12, minor_segments=4, location=(x, y + dy, z), rotation=(math.radians(90), 0, 0))
+        act().data.materials.append(M("Soga"))
+
+def cheese(loc, rnd, r=0.14):
+    x, y, z = loc
+    cyl(r, 0.11, (x, y, z + 0.055), "Queso", verts=10)
+    box((r * 0.9, 0.02, 0.1), (x + r * 0.3, y - r * 0.5, z + 0.055), "Queso_Corte", rot=(0, 0, rnd.uniform(-0.3, 0.3)))
+
+def market_stall():
+    rnd = random.Random(41)
+    W, D = STALL_W, STALL_D
+    front, back = -D / 2 + 0.1, D / 2 - 0.1
+    hf, hb = 2.05, 2.35   # el toldo baja hacia adelante
+    for (x, y, h) in ((-W / 2 + 0.1, front, hf), (W / 2 - 0.1, front, hf), (-W / 2 + 0.1, back, hb), (W / 2 - 0.1, back, hb)):
+        box((0.13, 0.13, h), (x, y, h / 2), "Madera_Osc", rot=(0, 0, rnd.uniform(0, 0.25)))
+    for (y, h) in ((front, hf), (back, hb)):
+        beam((-W / 2 + 0.05, y, h - 0.04), (W / 2 - 0.05, y, h - 0.04), 0.06, "Madera", 6)
+    for x in (-W / 2 + 0.1, W / 2 - 0.1):
+        beam((x, front, hf - 0.04), (x, back, hb - 0.04), 0.05, "Madera", 6)
+    # El toldo a rayas, con la caída de adelante en ondas
+    n = 7
+    for i in range(n):
+        x0 = -W / 2 - 0.15 + i * (W + 0.3) / n
+        mat = "Toldo_Rojo" if i % 2 == 0 else "Toldo_Crema"
+        dy = (D + 0.5); dz = hb - hf
+        ang = math.atan2(dz, D)
+        box(((W + 0.3) / n, dy, 0.04), (x0 + (W + 0.3) / n / 2, 0.0, (hf + hb) / 2 + 0.06), mat, rot=(ang, 0, 0))
+        box(((W + 0.3) / n - 0.02, 0.03, 0.28), (x0 + (W + 0.3) / n / 2, -D / 2 - 0.25, hf - 0.06 - (0.04 if i % 2 else 0.0)), mat)
+    # El mostrador de tablas, en el medio
+    cw, cd, ch = W - 0.4, 0.55, 0.9
+    for i in range(7):
+        box((cw / 7 - 0.02, 0.05, ch - 0.05), (-cw / 2 + (i + 0.5) * cw / 7, STALL_COUNTER_Y - cd / 2, (ch - 0.05) / 2), "Madera" if i % 2 else "Madera_Osc")
+    box((cw + 0.1, cd + 0.08, 0.07), (0, STALL_COUNTER_Y, ch), "Madera")
+    for x in (-cw / 2, cw / 2):
+        box((0.06, cd, ch), (x, STALL_COUNTER_Y, ch / 2), "Madera_Osc")
+    basket((0.75, STALL_COUNTER_Y, ch + 0.035), rnd)   # un canasto vacío, siempre
+    # Lo que guarda, en tres niveles (casi vacío, a medias, lleno: panel 1)
+    top = ch + 0.035
+    _level("Nivel_comida_1", lambda: basket((-0.55, STALL_COUNTER_Y, top), rnd, [("Nabo", 4, 0.06), ("Nabo_Blanco", 2, 0.055)]))
+    def food2():
+        basket((0.05, STALL_COUNTER_Y + 0.05, top), rnd, [("Baya", 9, 0.04)])
+        for x in (-0.5, 0.3):
+            fish((x, front + 0.12, hf - 0.45), 0.0, 1.1, hang=True)
+            beam((x, front + 0.12, hf - 0.05), (x, front + 0.12, hf - 0.25), 0.01, "Soga", 4)
+    _level("Nivel_comida_2", food2)
+    def food3():
+        cheese((0.65, STALL_COUNTER_Y - 0.12, top), rnd)
+        cheese((0.85, STALL_COUNTER_Y + 0.12, top), rnd, r=0.11)
+        for k in range(3):
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=0.09, location=(-0.15 + k * 0.17, STALL_COUNTER_Y - 0.17, top + 0.06))
+            o = act(); o.scale = (1.3, 1.0, 0.6); o.data.materials.append(M("Pan"))
+        basket((-0.85, -D / 2 - 0.25, 0.0), rnd, [("Manzana", 8, 0.05)], r=0.22, h=0.22)
+        basket((-0.35, -D / 2 - 0.3, 0.0), rnd, [("Nabo", 6, 0.06)], r=0.22, h=0.22)
+        fish((0.0, front + 0.12, hf - 0.45), 0.0, 1.0, hang=True)
+        beam((0.0, front + 0.12, hf - 0.05), (0.0, front + 0.12, hf - 0.25), 0.01, "Soga", 4)
+    _level("Nivel_comida_3", food3)
+    # La leña, en atados, al costado derecho: uno, tres (dos y uno encima) y seis (tres, dos y uno)
+    bx = W / 2 + 0.42
+    spots = [(bx, -0.15, 0), (bx + 0.36, -0.15, 0), (bx + 0.18, -0.15, 1), (bx + 0.72, -0.15, 0), (bx + 0.54, -0.15, 1), (bx + 0.36, -0.15, 2)]
+    for lv, (a, b) in enumerate(((0, 1), (1, 3), (3, 6)), start=1):
+        _level("Nivel_lena_%d" % lv, lambda a=a, b=b: [firewood_bundle(spots[i][0], spots[i][1], spots[i][2], rnd) for i in range(a, b)])
+    # El agua, en baldes, adelante a la izquierda
+    _level("Nivel_agua_1", lambda: bucket((-W / 2 - 0.25, -0.65, 0.0), rnd))
+    _level("Nivel_agua_2", lambda: bucket((-W / 2 - 0.3, -0.25, 0.0), rnd))
+    def water3():
+        bucket((-W / 2 - 0.62, -0.45, 0.0), rnd)
+        barrel((-W / 2 - 0.4, 0.35, 0.0), rnd, salt=False)   # el barril del agua
+    _level("Nivel_agua_3", water3)
+
+def market_stall_frame():
+    """El puesto en obra (panel 2, el paso 2): los postes y el armazón, sin el toldo ni el mostrador."""
+    rnd = random.Random(42)
+    W, D = STALL_W, STALL_D
+    front, back = -D / 2 + 0.1, D / 2 - 0.1
+    hf, hb = 2.05, 2.35
+    for (x, y, h) in ((-W / 2 + 0.1, front, hf), (W / 2 - 0.1, front, hf), (-W / 2 + 0.1, back, hb), (W / 2 - 0.1, back, hb)):
+        box((0.13, 0.13, h), (x, y, h / 2), "Madera_Osc", rot=(0, 0, rnd.uniform(0, 0.25)))
+    for (y, h) in ((front, hf), (back, hb)):
+        beam((-W / 2 + 0.05, y, h - 0.04), (W / 2 - 0.05, y, h - 0.04), 0.06, "Madera", 6)
+    for x in (-W / 2 + 0.1, W / 2 - 0.1):
+        beam((x, front, hf - 0.04), (x, back, hb - 0.04), 0.05, "Madera", 6)
+        beam((x, front, 0.9), (x, back, 0.9), 0.04, "Madera", 6)
+    for i in range(4):   # las varas del toldo, todavía sin la tela
+        x = -W / 2 + 0.3 + i * (W - 0.6) / 3
+        beam((x, front, hf - 0.02), (x, back, hb - 0.02), 0.03, "Madera", 5)
+    for k, (x, z) in enumerate(((0.0, 0.11), (0.22, 0.11))):   # tablas del mostrador, esperando
+        box((W - 0.4, 0.2, 0.05), (0.0, -D / 2 - 0.6 - k * 0.25, 0.03 + k * 0.05), "Madera", rot=(0, 0, rnd.uniform(-0.1, 0.1)))
+
 PIECES = {"choza": hut, "armazon_choza": hut_frame, "deposito": storage_yard, "obra": site_marker,
     "lenador": woodcutter, "recolectora": forager, "lenera": firewood_shed, "pescador": fisher_hut, "muelle": pier, "salina": salt_works,
     "granero": granary, "armazon_granero": granary_frame, "pozo_aldea": village_well, "armazon_pozo": well_frame, "saladero": salting_house,
-    "granja": farmhouse, "armazon_granja": farmhouse_frame, "corral": ox_pen, "armazon_corral": ox_pen_frame}
+    "granja": farmhouse, "armazon_granja": farmhouse_frame, "corral": ox_pen, "armazon_corral": ox_pen_frame,
+    "puesto": market_stall, "armazon_puesto": market_stall_frame}
 
 def finalize(name):
     """Junta todo en una malla, salvo lo que el juego prende y apaga por su nombre ("Luz")."""
     obs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     groups = {}
     for o in obs:   # lo que el juego prende y apaga: la ventana ("Luz") y las caras de los estanques
-        key = "Luz" if o.name.startswith("Luz") else (o.name.split(".")[0] if o.name.startswith("Estanque_") else name)
+        key = "Luz" if o.name.startswith("Luz") else (o.name.split(".")[0] if o.name.startswith("Estanque_") or o.name.startswith("Nivel_") else name)
         groups.setdefault(key, []).append(o)
     tris = 0
     dims = (0, 0, 0)

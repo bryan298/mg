@@ -636,8 +636,10 @@ func _urgent(p: Person) -> bool:
 	# su refugio de verdad calienta: en la carpa con helada no sirve y no trabajaría nunca (el revisor).
 	if Needs.value(p, Needs.WARMTH) < PeopleBalance.FREEZING and tent_of(p) != Vector3.INF and Decider.warms_there(air_c, _home_of(p), _weather, p.traits):
 		var warming := false
+		var mine := int(_home_of(p).get("id", -1))
 		for st in p.plan:
-			if st.get("k") in ["abrigarse", "dormir", "guardar"]: warming = true
+			if st.get("k") in ["abrigarse", "dormir"]: warming = true
+			elif st.get("k") == "guardar" and SaveGame.whole(st, "casa", -2) == mine: warming = true   # la leña a SU casa; la del mercader al puesto no (el revisor del 10·4a)
 		if not warming: return true
 	for st in p.plan:
 		if st.get("k") != "ir" and st.get("k") != "esperar": return false

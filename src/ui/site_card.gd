@@ -438,6 +438,9 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		var left := Sites.salt_for_fish(s)
 		_zone_text.text = salt_house_text(left, fresh, Decider.salt_wait(fresh > 0, left, salt_piles > 0))
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if fresh <= 0 or (left <= 0 and salt_piles <= 0) else UIStyle.INK_SOFT)
+	elif info.get("mercado", false):   # el puesto de mercado (10·4a): lo que guarda (el panel con el reparto, en la parte c)
+		_zone_text.text = stall_text(Market.have(s), Market.caps(s))
+		_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
 	elif info.get("corral", false):   # el corral (10·3b): qué hacen los boyeros (cada buey con su guía, en la parte c)
 		_zone_text.text = "Arrastran troncos y piedras a las obras grandes. Sin nada que arrastrar, los boyeros ayudan como peones."
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
@@ -484,7 +487,7 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 				rotting += stocks.rot_rate(i, air, wet)
 	_pile_text.text = "En su pila: " + (", ".join(parts) if not parts.is_empty() else "nada") + rot_note(rotting)
 	_pile_text.add_theme_color_override("font_color", UIStyle.INK_RED if rotting >= 3.0 else UIStyle.INK_SOFT)
-	_pile_text.visible = not bool(info.get("corral", false))   # el corral no tiene pila: lo suyo es arrastrar (10·3c)
+	_pile_text.visible = not bool(info.get("corral", false)) and not bool(info.get("mercado", false))   # el corral y el puesto no tienen pila: lo suyo es arrastrar o repartir
 	_rot_icon.visible = rotting >= 1.0
 
 ## El granero y el pozo terminados (10c): lo que guarda y lo que viene; a quién le da agua.
@@ -627,6 +630,10 @@ func _release_guide(site_id: int, who: int) -> void:
 ## Lo que dice "Asignar guía" (puro): sube el cupo, o por qué no sirve subirlo.
 static func ox_add_tip(can_add: bool) -> String:
 	return "Un peón pasa a ser su boyero." if can_add else "No hay peones libres para guiarlo: el corral ya pide un boyero por buey."
+
+## Lo que guarda el puesto de mercado (puro, 10·4a).
+static func stall_text(have: Dictionary, caps: Dictionary) -> String:
+	return "Guarda %d de %d raciones, %d de %d atados de leña y %d de %d tragos de agua." % [int(have.comida), int(caps.comida), int(have["leña"]), int(caps["leña"]), int(have.agua), int(caps.agua)]
 
 ## El botón de cada buey (puro).
 static func ox_button_words(has_guide: bool) -> String:

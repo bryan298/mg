@@ -491,7 +491,11 @@ El pescado fresco dura 2 días; el salado, 160. El saladero (tecla U, 4 troncos,
 - **El luto:** "los que pierden a los suyos guardan luto; un cementerio ayuda a sobrellevarlo" (la necesidad "Familia"); ni la duración ni el peso están publicados. Confirmado en el parche 1.0: el duelo lleva a la taberna y la bebida a peleas.
 - **Avisos:** la muerte dice el motivo; desde la 1.0 "Murió de vejez" va aparte, menos alarmante. El informe anual separa las causas.
 - **Lo que piden los jugadores:** tumbas que se borren con los años (como Banished), nombres en las lápidas, sepulturero, fosa común. **Banished:** la familia sufre menos si había tumba libre; vivir cerca alegra un poco; las lápidas se borran en una generación. **Manor Lords:** la familia de la iglesia hace de sepulturera; 30 días de luto en la casa del muerto (no suma familia), con ícono y contador; cuerpos sin enterrar bajan la aprobación.
-- **Para la pieza 7 (a decidir con el usuario al llegar):** quién lleva el cuerpo (peones como Farthest Frontier, o los suyos con un cortejo corto como pidió la decisión 4), si las tumbas se borran con los años y si llevan el nombre (lo que piden los jugadores de Farthest Frontier, y la Crónica lo puede guardar), y cuánto dura el luto.
+- **Lo que decidió el usuario para la pieza 7 (4 de diciembre, noche):**
+  1. **Llevan el cuerpo los peones, como Farthest Frontier:** el entierro es una tarea más en la fila de los peones, sin cortejo ni funeral. Esto reemplaza el "los suyos lo llevan" de la decisión 4.
+  2. **Las tumbas quedan para siempre:** cada tumba ocupa su lugar. El cementerio se traza como un campo y se agranda cuando hace falta.
+  3. **La lápida lleva el nombre y los años:** al pasar el mouse se ve quién era, cuándo vivió y de qué murió; la Crónica lo enlaza.
+  4. **El luto dura 3 días con tumba y 6 sin ella:** la familia anda con el ánimo bajo y algo más lenta. Sin cementerio, además baja un poco el ánimo de toda la aldea.
 
 ## 5.15 El orden del 10 y el 11.5: de lo fácil a lo difícil (pedido del usuario, 4 de diciembre)
 
@@ -505,8 +509,8 @@ Con las ocho referencias del usuario (`docs/referencias/fase10/logistica_1..4_*.
 | 4 | **10·2 La carretilla** ✔ (4-dic) | dos en el depósito y dos en el granero; quien sale con una lleva lo de cuatro viajes a mano (si a mano serían dos o más); empujarla, cargada o vacía, y estacionada; el panel y el aviso | logística 2 y 4 (panel 3) |
 | 5 | **11.5·3 Parejas y bebés** ✔ (4-dic) | la pareja que se junta y se muda, la familia que vive junta, los hijos, la cuna a la puerta, la familia en la carta, los avisos (5.16) | vida 6 y 8 |
 | 6 | **10·3 Los bueyes** ✔ (4-dic), en tres partes | (a) el buey y su corral; (b) arrastrar troncos y piedra con su guía; (c) el panel y el aviso de "sin guía" | logística 1 y 4 (panel 2) |
-| 7 | **11.5·4 La muerte**, en partes (con la investigación del cementerio de Farthest Frontier) | la muerte de vejez y el cuerpo; el cementerio que se traza y se construye; llevarlo y el cortejo; el luto | vida 7 |
-| 8 | **10·4 El mercado**, en partes y con calma | (a) los puestos con su obra y el mercader que los llena desde el depósito; (b) el reparto a las casas de su radio (despensa, leña, agua) y que los vecinos dejen de ir solos; (c) el radio a la vista, el panel y los avisos; (d) medirlo con el año emulado | logística 3 y 4 (panel 4) |
+| 7 | **11.5·4 La muerte**, en partes (con la investigación del cementerio de Farthest Frontier; decidida por el usuario el 4-dic, en 5.14) | la muerte de vejez y el cuerpo; el cementerio que se traza y se construye; llevarlo y el cortejo; el luto | vida 7 |
+| 8 | **10·4 El mercado**, en partes y con calma (a ✔ 4-dic) | (a) los puestos con su obra y el mercader que los llena desde el depósito; (b) el reparto a las casas de su radio (despensa, leña, agua) y que los vecinos dejen de ir solos; (c) el radio a la vista, el panel y los avisos; (d) medirlo con el año emulado | logística 3 y 4 (panel 4) |
 | 9 | **11.5·5 La Crónica** | el libro, la página de cada uno con su familia | vida 8 |
 
 ## 5.16 La pieza 5, parejas y bebés: cómo se arma (4 de diciembre)
@@ -533,6 +537,32 @@ Dentro de lo que decidió el usuario (5.13, punto 1: "como Manor Lords, con guí
 - **6c El panel y el aviso:**
   - En el panel del corral, cada buey con su guía: "Arrastrando troncos" o "Sin guía", y el cupo para asignar o liberar.
   - Si una obra espera material y hay un buey sin guía, sale el aviso con el buey y el signo: "El buey no tiene guía".
+
+## 5.18 La pieza 8, el mercado: cómo se arma (4 de diciembre, noche)
+
+Dentro de lo que decidió el usuario (5.13, punto 3: "mercado con repartidores, como Farthest Frontier: 1–2 puestos de mercader que llevan comida, leña y agua a las despensas de las casas de su radio; los vecinos dejan de ir solos. Sin dinero todavía: es reparto"). La referencia es `logistica_3_mercado.jpg` (y el panel 4 de `logistica_4_interfaz.jpg`). El usuario pidió el mercado "bien trabajado": va en cuatro partes chicas, cada una terminada en el juego antes de la siguiente. Los números son propuestos y se miden en la parte d.
+
+**La idea en una línea:** el puesto es una despensa grande con un mercader. Él la llena desde las pilas y la reparte a las casas de su radio, y esas casas no mandan a los suyos a buscar mientras al puesto le quede.
+
+- **8a El puesto y su mercader:**
+  - **El puesto de mercado** es un edificio nuevo, chico: pide 5 de madera y tiene un puesto de mercader. Se levanta como los demás, de abajo hacia arriba (los postes, el armazón, el toldo), que es el panel 2. Modelo en `salmar_obras.py`: cuatro postes, el mostrador, el toldo a rayas rojas y crema, canastos, atados de leña y baldes.
+  - **Lo que guarda el puesto:** comida hasta 24 raciones (de las que haya), leña hasta 12 atados y agua hasta 12 tragos (tres baldes). Se guarda en el puesto igual que en una casa ("despensa", "lena" y "agua" en su obra), así cuenta en las raciones de la barra y la comida se pudre como en una despensa. La leña no se quema: no es una casa.
+  - **El puesto se ve casi vacío, a medias o lleno** (panel 1): cada cosa, con su parte del modelo según lo que haya.
+  - **El mercader lo llena desde las pilas**, empezando por lo que más le falta:
+    - comida, en un canasto de 6 raciones (de la pila con más; con eso la comida de las casas sale variada);
+    - leña, de a 4 atados a la espalda;
+    - agua, un balde de 4 tragos del pozo o del lago más cerca.
+  - Con todo lleno, **atiende detrás del mostrador** (panel 3).
+  - Se guarda.
+- **8b El reparto:**
+  - **Las casas de su radio** (30 m del puesto, propuesto) son las que abastece. Cuando una de esas casas queda baja de comida, leña o agua (las mismas marcas con que hoy sale uno de la casa: 5 raciones, 4 atados, 2 tragos), el mercader le lleva desde el puesto lo que le falta, en el canasto o el atado (panel 4).
+  - **Los vecinos dejan de ir solos:** una casa cubierta por un puesto que tiene esa cosa no manda a nadie a buscarla. Si al puesto se le acabó, van como siempre (nadie se queda sin comer por esperar al mercader).
+  - Con dos puestos, cada casa la abastece el más cerca que tenga.
+- **8c Lo que se ve y se avisa:**
+  - **El radio a la vista** al poner el puesto y al elegirlo, con las casas que cubre marcadas (panel 5).
+  - **El panel del puesto** (panel 4 de la interfaz): el mercader con su cara, cuántas casas abastece y lo que lleva (comida, leña y agua, con su número).
+  - **Los avisos:** "El mercado abastece 5 casas" al terminarlo; "Al puesto le falta leña" cuando no hay de dónde llenarlo.
+- **8d Medirlo:** el año emulado pone un puesto junto a las casas, y se compara cuánto camina la gente por mandados y cuánto trabaja, con y sin mercado.
 
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 
