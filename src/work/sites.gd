@@ -101,9 +101,11 @@ const BUILDINGS := {
 		"puestos": 2, "oficio": ["boyero", "boyera"], "oficios": "boyeros"},   # un boyero por buey (10·3b): sin nada que arrastrar, ayuda como peón
 	# El puesto de mercado (10·4a; docs/ALDEANOS.md 5.18, referencia logistica_3_mercado.jpg): guarda
 	# comida, leña y agua como una despensa grande (Market) y su mercader lo llena desde las pilas. El
-	# mostrador, en el medio, se recorta de la malla ("solido"); el mercader atiende atrás.
+	# mostrador, adelante como en la referencia (el pulido del mercado: en el medio lo tapaba el toldo
+	# desde la cámara), se recorta de la malla ("solido", corrido "solido_c" hacia el frente); el
+	# mercader atiende atrás, bajo el toldo.
 	"puesto": {"nombre": "puesto de mercado", "fem": false, "pide": {"madera": 5}, "trabajo": 45.0, "radio": 1.8, "constructores": 2,
-		"mercado": true, "armazon": "armazon_puesto", "solido": [2.3, 0.6],
+		"mercado": true, "armazon": "armazon_puesto", "solido": [2.3, 0.6], "solido_c": [0.0, 0.55],
 		"puestos": 1, "oficio": ["mercader", "mercadera"], "oficios": "mercaderes"},
 }
 const UNREACHABLE_HOURS: float = 6.0   ## una obra a la que no se llega se deja de lado este rato
@@ -898,7 +900,7 @@ func stand_point(id: int, from: Vector3) -> Vector3:
 static func cover_radius(tipo: String) -> float:
 	var info: Dictionary = BUILDINGS[tipo]
 	if info.has("solido"):
-		return Vector2(float(info.solido[0]) * 0.5 + SOLID_PAD, float(info.solido[1]) * 0.5 + SOLID_PAD).length() + 0.3
+		return Vector2(float(info.solido[0]) * 0.5 + SOLID_PAD, float(info.solido[1]) * 0.5 + SOLID_PAD).length() + 0.3 + solid_center(info).length()
 	return float(info.radio) * 1.5 + 0.6
 
 ## ¿Alguna pila del edificio (o el lugar desde donde se usa) cae en el agua? (puro) `s`: {tipo,
@@ -922,6 +924,12 @@ static func yard_piles(s: Dictionary) -> Array:
 		out.append([e[0], Transform3D(b, c), use, bool(BUILDINGS[s.tipo].get("techo", false))])
 	return out
 
+## Dónde está el medio de lo que se recorta de la malla, en coordenadas del edificio (puro): en el
+## centro, salvo que diga otra cosa ("solido_c": [x, z]; el mostrador del puesto de mercado, 10·4).
+static func solid_center(info: Dictionary) -> Vector3:
+	var o = info.get("solido_c", [0.0, 0.0])
+	return Vector3(float(o[0]), 0.0, float(o[1]))
+
 ## La cerca de un edificio terminado, para recortarla de la malla: atrás, a los costados y el frente
 ## a los dos lados del hueco por donde se entra (las pilas del depósito, los bueyes del corral).
 ## Cada tramo es un rectángulo girado como el edificio (NavBuilder.shape_of, "caja") de FENCE_T de
@@ -933,7 +941,8 @@ static func fence_obstacles(s: Dictionary) -> Array:
 	if info.has("solido"):   # una casa: su planta, girada como el edificio (NavBuilder.shape_of, "caja")
 		var hx: float = float(info.solido[0]) * 0.5 + SOLID_PAD
 		var hz: float = float(info.solido[1]) * 0.5 + SOLID_PAD
-		return [[s.pos, Vector2(hx, hz).length(), s.pos, hx, hz, float(s.yaw), "caja"]]
+		var c: Vector3 = s.pos + Basis(Vector3.UP, float(s.yaw)) * solid_center(info)   # el mostrador del puesto va adelante (10·4)
+		return [[c, Vector2(hx, hz).length(), c, hx, hz, float(s.yaw), "caja"]]
 	if not info.has("ancho"): return [[s.pos, float(info.radio)]]
 	var b := Basis(Vector3.UP, float(s.yaw))
 	var w: float = info.ancho * 0.5

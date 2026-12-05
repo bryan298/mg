@@ -37,7 +37,7 @@
 #                    lluvia; las pilas de la cosecha las pone el juego (Sites "granja")
 #  Facetado, origen en la base, metros reales, como tools/blender/salmar_campamento.py.
 # ═══════════════════════════════════════════════════════════════════════════
-import bpy, math, random, os, sys
+import bpy, bmesh, math, random, os, sys
 from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import salmar_lena   # la leña partida (paso 11a): la comparte con salmar_campamento.py
@@ -1259,32 +1259,267 @@ def ox_pen_frame():
         log_y(-1.0, 1.0, W / 2 + 0.6 + x, z, 0.13, rnd)
 
 # ── El puesto de mercado (paso 10·4; docs/referencias/fase10/logistica_3_mercado.jpg) ──────
+# Rehecho en el pulido del mercado (4-dic, noche) con los paneles 1 a 3: el toldo de lona a rayas,
+# con su panza entre las varas y la caída ondulada adelante; postes sobre piedras con sus jabalcones;
+# el mostrador de tablas en tres tonos con travesaños; la balanza; la vara de colgar el pescado; y lo
+# que guarda, más rico en cada nivel. El mostrador va adelante, entre los postes de adelante, como en la
+# referencia (en el medio lo tapaba el toldo desde la cámara del juego); el mercader atiende atrás, bajo
+# el toldo, con la mesa del fondo. Lo de adelante del mostrador queda libre para los que vienen a buscar
+# algo (Market.FRONT); la comida va a la izquierda, la leña y el agua a la derecha.
 STALL_W, STALL_D = 2.6, 2.4   # como Sites.BUILDINGS["puesto"]: el frente (−Y acá, +Z en Godot) es el del mostrador
-STALL_COUNTER_Y = 0.0          # el mostrador, en el medio (Sites lo recorta de la malla con "solido"); el mercader, atrás
+STALL_COUNTER_Y = -0.55        # el mostrador, adelante (Sites lo recorta de la malla con "solido" y "solido_c" = 0,55 hacia +Z); el mercader, atrás
+STALL_HF, STALL_HB = 2.15, 2.45 # el alto de las vigas de adelante y de atrás: el toldo baja hacia adelante
+STALL_RAFTERS = (-1.25, -0.42, 0.42, 1.25)   # las varas del toldo (x)
+STALL_STRIPES = 8
+STALL_COUNTER = (2.1, 0.6, 0.92)   # ancho, fondo y alto del mostrador (Sites "solido": 2.3 × 0.6 con lo que sobresale la tapa)
+# Los colores y lo áspero de lo nuevo del puesto (los de la paleta van todos con 0.9)
+PALETTE.update({
+    "Lona_Roja": (0.62, 0.22, 0.17), "Lona_Crema": (0.86, 0.77, 0.58), "Lona_Costura": (0.46, 0.17, 0.13),
+    "Poste": (0.40, 0.27, 0.16), "Tabla": (0.66, 0.48, 0.30), "Tabla_Media": (0.56, 0.40, 0.24), "Tabla_Osc": (0.45, 0.31, 0.18),
+    "Mostrador": (0.74, 0.57, 0.37), "Mostrador_Gastado": (0.80, 0.65, 0.45), "Bronce": (0.62, 0.45, 0.22),
+    "Queso_Corteza": (0.80, 0.56, 0.22), "Manzana_Lustre": (0.80, 0.19, 0.15), "Manzana_Verde": (0.56, 0.66, 0.24), "Haba": (0.45, 0.52, 0.22),
+    "Galleta": (0.84, 0.68, 0.44), "Arpillera_Osc": (0.58, 0.46, 0.30), "Tallo": (0.36, 0.25, 0.12)})
+ROUGH = {"Lona_Roja": 0.97, "Lona_Crema": 0.97, "Lona_Costura": 0.97, "Mostrador_Gastado": 0.75, "Bronce": 0.45,
+    "Manzana_Lustre": 0.45, "Manzana_Verde": 0.5, "Queso_Corteza": 0.7}
+
+def MR(n):
+    """Como M, con su aspereza (ROUGH): la lona más mate, la manzana con brillo, el bronce de la balanza."""
+    m = M(n)
+    if n in ROUGH: m.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = ROUGH[n]
+    return m
 
 def _level(name, fn):
-    """Lo que arma `fn` queda aparte con el nombre `name` (el juego lo prende según lo que guarda el puesto)."""
+    """Lo que arma `fn` queda aparte con el nombre `name` (el juego lo prende según lo que guarda el puesto,
+    o, los "Andamio_*", lo muestra solo mientras se levanta)."""
     before = set(bpy.context.scene.objects)
     fn()
     for o in set(bpy.context.scene.objects) - before: o.name = name
 
+def _fix_normals(o):
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(o.data); bm.free(); o.data.update()
+
+def slab(name, grid, thick, mat):
+    """Una lona maciza: `grid` es la cara de arriba (filas × columnas de puntos); la de abajo, la misma
+    `thick` más abajo; los bordes, cerrados. Facetada."""
+    R, C = len(grid), len(grid[0])
+    verts = [tuple(p) for row in grid for p in row] + [(p[0], p[1], p[2] - thick) for row in grid for p in row]
+    off = R * C
+    faces = []
+    for r in range(R - 1):
+        for c in range(C - 1):
+            a, b, cc, d = r * C + c, r * C + c + 1, (r + 1) * C + c + 1, (r + 1) * C + c
+            faces.append([a, b, cc, d]); faces.append([off + d, off + cc, off + b, off + a])
+    ring = [(0, c) for c in range(C)] + [(r, C - 1) for r in range(1, R)] + [(R - 1, c) for c in range(C - 2, -1, -1)] + [(r, 0) for r in range(R - 2, 0, -1)]
+    for k in range(len(ring)):
+        i = ring[k][0] * C + ring[k][1]; j = ring[(k + 1) % len(ring)][0] * C + ring[(k + 1) % len(ring)][1]
+        faces.append([i, j, off + j, off + i])
+    o = mesh_obj(name, verts, faces, "Lona_Roja")
+    o.data.materials.clear(); o.data.materials.append(MR(mat))
+    _fix_normals(o)
+    return o
+
+def vslab(name, pts_xz, y, thick, mat):
+    """Una pieza plana parada (la caída del toldo): el contorno `pts_xz` en el plano XZ a la altura `y`, con espesor."""
+    n = len(pts_xz)
+    verts = [(x, y, z) for x, z in pts_xz] + [(x, y + thick, z) for x, z in pts_xz]
+    faces = [list(range(n)), list(range(2 * n - 1, n - 1, -1))]
+    for i in range(n):
+        j = (i + 1) % n
+        faces.append([i, j, n + j, n + i])
+    o = mesh_obj(name, verts, faces, "Lona_Roja")
+    o.data.materials.clear(); o.data.materials.append(MR(mat))
+    _fix_normals(o)
+    return o
+
+def _beam_y():
+    """Dónde están las vigas de adelante y de atrás (y)."""
+    return -STALL_D / 2 + 0.1, STALL_D / 2 - 0.1
+
+def awning_z(x, y):
+    """El alto de la lona en (x, y): la recta de las vigas, apoyada arriba de las varas, con la panza entre
+    vara y vara y la punta de adelante que cae un poco (la lona sobresale de la viga)."""
+    yF, yB = _beam_y()
+    t = (yB - y) / (yB - yF)
+    z = STALL_HB + (STALL_HF - STALL_HB) * t + 0.13   # arriba de las vigas: la panza no las deja asomar
+    xs = STALL_RAFTERS
+    for a, b in zip(xs, xs[1:]):
+        if a <= x <= b: z -= 0.085 * math.sin(math.pi * (x - a) / (b - a))
+    if x < xs[0]: z -= 0.18 * (xs[0] - x)
+    if x > xs[-1]: z -= 0.18 * (x - xs[-1])
+    if y < yF: z -= 0.22 * (yF - y)   # lo que sobresale adelante cae
+    return z
+
+def stall_awning():
+    """El toldo (panel 1): STALL_STRIPES franjas de lona roja y crema de atrás hacia adelante, cada una con
+    su panza; adelante, la caída: una lengüeta por franja con el borde de abajo redondo (la onda)."""
+    x0, x1 = -STALL_W / 2 - 0.2, STALL_W / 2 + 0.2
+    y_back, y_front = STALL_D / 2 + 0.12, -STALL_D / 2 - 0.3
+    sw = (x1 - x0) / STALL_STRIPES
+    rows = 9
+    for i in range(STALL_STRIPES):
+        a, b = x0 + i * sw, x0 + (i + 1) * sw
+        mat = "Lona_Roja" if i % 2 == 0 else "Lona_Crema"
+        cols = [a + (b - a) * k / 3 for k in range(4)]
+        grid = [[(x, y_back + (y_front - y_back) * r / (rows - 1), awning_z(x, y_back + (y_front - y_back) * r / (rows - 1))) for x in cols] for r in range(rows)]
+        slab("Toldo", grid, 0.035, mat)
+        # La caída de adelante: arriba sigue el borde de la lona; abajo, media onda
+        top = [(x, awning_z(x, y_front) - 0.02) for x in cols]
+        drop = 0.14
+        bottom = []
+        for k in range(7):
+            x = b - (b - a) * k / 6
+            bottom.append((x, awning_z(x, y_front) - 0.02 - drop - 0.065 * math.sin(math.pi * k / 6)))
+        vslab("Toldo", top + bottom, y_front - 0.005, 0.03, mat)
+        # La costura entre franjas, apenas más oscura (se lee la tela de cerca)
+        if i > 0:
+            yF = _beam_y()[0]
+            beam((a, y_back, awning_z(a, y_back) + 0.004), (a, yF, awning_z(a, yF) + 0.004), 0.011, "Lona_Costura", 4)
+            beam((a, yF, awning_z(a, yF) + 0.004), (a, y_front, awning_z(a, y_front) + 0.004), 0.011, "Lona_Costura", 4)
+    # Los costados: un ruedo derecho, de la franja de la punta
+    for (x, mat) in ((x0 + 0.01, "Lona_Roja"), (x1 - 0.01, "Lona_Crema" if STALL_STRIPES % 2 == 0 else "Lona_Roja")):
+        pts = []
+        for k in range(6):
+            y = y_back + (y_front - y_back) * k / 5
+            pts.append((y, awning_z(x, y) - 0.02))
+        for k in range(5, -1, -1):
+            y = y_back + (y_front - y_back) * k / 5
+            pts.append((y, awning_z(x, y) - 0.15))
+        n = len(pts)
+        verts = [(x - 0.012, yy, zz) for yy, zz in pts] + [(x + 0.012, yy, zz) for yy, zz in pts]
+        faces = [list(range(n)), list(range(2 * n - 1, n - 1, -1))] + [[i, (i + 1) % n, n + (i + 1) % n, n + i] for i in range(n)]
+        o = mesh_obj("Toldo", verts, faces, "Lona_Roja"); o.data.materials.clear(); o.data.materials.append(MR(mat)); _fix_normals(o)
+
+def stall_posts(rnd, braces=True):
+    """Los cuatro postes sobre su piedra, las vigas de arriba, los largueros de los costados y los jabalcones."""
+    W = STALL_W
+    yF, yB = _beam_y()
+    for (x, y, h) in ((-W / 2 + 0.1, yF, STALL_HF), (W / 2 - 0.1, yF, STALL_HF), (-W / 2 + 0.1, yB, STALL_HB), (W / 2 - 0.1, yB, STALL_HB)):
+        box((0.27, 0.25, 0.1), (x, y, 0.03), "Piedra" if rnd.random() < 0.5 else "Piedra_Osc", rot=(0, 0, rnd.uniform(-0.4, 0.4)))
+        box((0.14, 0.14, h), (x, y, h / 2 + 0.05), "Poste", rot=(0, 0, rnd.uniform(-0.06, 0.06)))
+        box((0.17, 0.17, 0.05), (x, y, h + 0.04), "Madera_Osc")   # el tope
+        if braces:   # los jabalcones: del poste a la viga y al larguero
+            sx = 1 if x < 0 else -1
+            beam((x, y, h - 0.5), (x + sx * 0.42, y, h - 0.06), 0.035, "Madera", 5)
+            sy = 1 if y < 0 else -1
+            beam((x, y, h - 0.45), (x, y + sy * 0.38, h - 0.06 + (0.05 if y < 0 else -0.05)), 0.032, "Madera", 5)
+    for (y, h) in ((yF, STALL_HF), (yB, STALL_HB)):   # un poco abajo de la punta de los postes: la panza de la lona no las deja asomar
+        box((W + 0.12, 0.13, 0.12), (0, y, h - 0.06), "Madera_Osc")
+    for x in (-W / 2 + 0.1, W / 2 - 0.1):
+        beam((x, yF, STALL_HF + 0.02), (x, yB, STALL_HB + 0.02), 0.055, "Madera", 6)
+    for x in STALL_RAFTERS:   # las varas del toldo, que sobresalen adelante
+        y_end = -STALL_D / 2 - 0.3
+        beam((x, yB + 0.1, awning_z(x, yB + 0.1) - 0.065), (x, y_end, awning_z(x, y_end) - 0.06), 0.028, "Madera", 5)
+
+def stall_counter(rnd, finished=True):
+    """El mostrador de tablas (panel 1): la cara de adelante de tablas paradas en tres tonos con dos
+    travesaños, los costados, la tapa gastada que sobresale y el estante de atrás. A medio hacer (el
+    armazón), sin la mitad de las tablas de adelante."""
+    cw, cd, ch = STALL_COUNTER
+    n = 8
+    tones = ["Tabla", "Tabla_Media", "Tabla_Osc"]
+    for i in range(n):
+        if not finished and i % 2: continue
+        w = cw / n
+        h = ch - 0.08 + rnd.uniform(-0.03, 0.0)
+        box((w - 0.014, 0.045, h), (-cw / 2 + (i + 0.5) * w, STALL_COUNTER_Y - cd / 2, h / 2 + 0.02), tones[rnd.randrange(3)], rot=(rnd.uniform(-0.01, 0.01), 0, 0))
+    for z in (0.22, 0.68):
+        box((cw - 0.02, 0.035, 0.075), (0, STALL_COUNTER_Y - cd / 2 - 0.04, z), "Madera_Osc")
+    for x in (-cw / 2, cw / 2):
+        box((0.06, cd, ch - 0.04), (x, STALL_COUNTER_Y, (ch - 0.04) / 2), "Madera_Osc")
+        box((0.08, 0.08, ch - 0.02), (x, STALL_COUNTER_Y + cd / 2 - 0.04, (ch - 0.02) / 2), "Poste")   # el pie de atrás
+    if finished:
+        for k, (y, mat) in enumerate(((-0.21, "Mostrador_Gastado"), (0.0, "Mostrador"), (0.21, "Mostrador_Gastado"))):
+            box((cw + 0.16 - 0.03 * k, 0.205, 0.055), (0.01 * k, STALL_COUNTER_Y + y, ch), mat)
+        box((cw - 0.1, 0.28, 0.035), (0, STALL_COUNTER_Y + cd / 2 - 0.16, 0.42), "Tabla_Media")   # el estante de atrás
+    else:
+        for y in (-0.21, 0.21):
+            box((cw + 0.16, 0.205, 0.055), (0, STALL_COUNTER_Y + y, ch), "Mostrador")
+
+def balance(x, y, z):
+    """La balanza de platillos sobre el mostrador (de bronce, con su pie de madera)."""
+    box((0.12, 0.1, 0.03), (x, y, z + 0.015), "Madera_Osc")
+    beam((x, y, z + 0.03), (x, y, z + 0.36), 0.012, "Bronce", 5)
+    beam((x - 0.17, y, z + 0.35), (x + 0.17, y, z + 0.35), 0.009, "Bronce", 4)
+    for sx in (-1, 1):
+        for dy in (-0.035, 0.035):
+            beam((x + sx * 0.17, y, z + 0.35), (x + sx * 0.17, y + dy, z + 0.16), 0.004, "Bronce", 3)
+        cyl(0.065, 0.02, (x + sx * 0.17, y, z + 0.15), "Bronce", verts=8)
+
 def basket(loc, rnd, fill=None, r=0.2, h=0.18):
-    """Un canasto de mimbre; `fill`: [(material, cuántos, radio)] lo que lleva adentro, apilado."""
+    """Un canasto de mimbre trenzado: varas paradas en dos tonos, dos aros y el borde; `fill`:
+    [(material, cuántos, radio)] lo que lleva adentro, en montón (el nabo con su hoja y su raíz, la
+    manzana con su cabito)."""
     x, y, z = loc
-    cyl(r, h, (x, y, z + h / 2), "Mimbre", verts=10)
-    cyl(r * 1.04, 0.035, (x, y, z + h), "Mimbre_Osc", verts=10)
+    k_sl = 12
+    for i in range(k_sl):
+        a = i * math.tau / k_sl
+        p0 = (x + math.cos(a) * r * 0.82, y + math.sin(a) * r * 0.82, z + 0.01)
+        p1 = (x + math.cos(a) * r, y + math.sin(a) * r, z + h)
+        beam(p0, p1, r * 0.17, "Mimbre" if i % 2 else "Mimbre_Osc", 4)
+    cyl(r * 0.85, 0.02, (x, y, z + 0.012), "Mimbre_Osc", verts=k_sl)
+    for dz, rr in ((h * 0.45, r * 0.93), (h, r * 1.03)):
+        bpy.ops.mesh.primitive_torus_add(major_radius=rr, minor_radius=0.016, major_segments=k_sl, minor_segments=4, location=(x, y, z + dz))
+        act().data.materials.append(M("Mimbre_Osc"))
     if not fill: return
     k = 0
     for (mat, n, rr) in fill:
         for i in range(n):
             a = rnd.uniform(0, math.tau); d = rnd.uniform(0, r * 0.55)
-            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=rr, location=(x + math.cos(a) * d, y + math.sin(a) * d, z + h + rr * 0.3 + (k // 5) * rr * 0.6))
-            o = act(); o.data.materials.append(M(mat))
-            if mat == "Nabo":   # la hoja del nabo
-                box((0.03, 0.03, 0.1), (o.location.x, o.location.y, o.location.z + rr + 0.04), "Hoja", rot=(rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), 0))
+            loc2 = (x + math.cos(a) * d, y + math.sin(a) * d, z + h * 0.8 + rr * 0.5 + (k // 5) * rr * 0.7)
+            produce(mat, loc2, rr, rnd)
             k += 1
 
-def firewood_bundle(x, y, row, rnd, r=0.075, length=0.95):
+def produce(mat, loc, rr, rnd):
+    """Una cosa de comer: nabo (morado con la raíz blanca y la hoja), manzana (con brillo y cabito), haba."""
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=rr, location=loc)
+    o = act(); o.data.materials.append(MR(mat))
+    if mat == "Nabo":
+        o.scale = (1.0, 1.0, 0.9)
+        bpy.ops.mesh.primitive_cone_add(vertices=5, radius1=rr * 0.55, depth=rr * 1.1, location=(loc[0], loc[1], loc[2] - rr * 0.95), rotation=(math.pi, 0, 0))
+        act().data.materials.append(M("Nabo_Blanco"))
+        for s in (-1, 1):
+            box((0.025, 0.012, 0.12), (loc[0] + s * 0.02, loc[1], loc[2] + rr + 0.05), "Hoja", rot=(rnd.uniform(-0.2, 0.2), s * 0.35, 0))
+    elif mat in ("Manzana_Lustre", "Manzana_Verde"):
+        box((0.008, 0.008, 0.03), (loc[0], loc[1], loc[2] + rr + 0.008), "Tallo")
+
+def cheese(loc, rnd, r=0.14, cut=True):
+    """Una rueda de queso con su corteza; `cut`: con la cuña sacada (se ve la pasta)."""
+    x, y, z = loc
+    cyl(r, 0.11, (x, y, z + 0.055), "Queso", verts=12)
+    cyl(r + 0.004, 0.02, (x, y, z + 0.01), "Queso_Corteza", verts=12)
+    cyl(r + 0.004, 0.02, (x, y, z + 0.1), "Queso_Corteza", verts=12)
+    if cut:
+        box((r * 0.9, 0.02, 0.1), (x + r * 0.3, y - r * 0.5, z + 0.055), "Queso_Corte", rot=(0, 0, rnd.uniform(-0.3, 0.3)))
+
+def sack(loc, rnd, top=None, h=0.55, r=0.2):
+    """Una bolsa de arpillera parada y abierta, con el ruedo doblado y, arriba, lo que guarda."""
+    x, y, z = loc
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=9, ring_count=6, radius=r, location=(x, y, z + h * 0.42))
+    o = act(); o.scale = (1.0, 0.95, h / (2 * r) * 1.05); o.data.materials.append(M("Arpillera" if rnd.random() < 0.6 else "Arpillera_Osc"))
+    bpy.ops.mesh.primitive_torus_add(major_radius=r * 0.82, minor_radius=0.035, major_segments=9, minor_segments=4, location=(x, y, z + h * 0.82))
+    act().data.materials.append(M("Arpillera_Osc"))
+    if top:
+        mat, n, rr = top
+        for i in range(n):
+            a = i * 2.4; d = (0.04 + 0.03 * (i % 3))
+            produce(mat, (x + math.cos(a) * d * 1.7, y + math.sin(a) * d * 1.7, z + h * 0.84 + rr * 0.6 + (i // 5) * rr), rr, rnd)
+
+def loaves(x, y, z, rnd, n=3):
+    for k in range(n):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=0.085, location=(x + k * 0.16, y + rnd.uniform(-0.03, 0.03), z + 0.05))
+        o = act(); o.scale = (1.35, 0.95, 0.62); o.rotation_euler = (0, 0, rnd.uniform(-0.3, 0.3)); o.data.materials.append(M("Pan"))
+        for s in (-0.04, 0.04):   # los cortes de arriba
+            box((0.012, 0.11, 0.012), (x + k * 0.16 + s, y, z + 0.1), "Madera_Osc", rot=(0, 0, rnd.uniform(-0.3, 0.3)))
+
+def biscuit_board(x, y, z, rnd):
+    """Una tabla con galletas de barco apiladas."""
+    box((0.26, 0.17, 0.03), (x, y, z + 0.015), "Madera")
+    for k in range(6):
+        box((0.075, 0.075, 0.022), (x - 0.075 + (k % 3) * 0.075, y - 0.035 + (k // 3) * 0.07, z + 0.04 + (k % 2) * 0.022), "Galleta", rot=(0, 0, rnd.uniform(-0.3, 0.3)))
+
+def firewood_bundle(x, y, row, rnd, r=0.075, length=0.82):
     """Un atado de leña acostado a lo largo de Y: siete cuñas en racimo y dos sogas (el atado que lleva
     el mercader a la espalda; panel 3 de la referencia). `row`: en qué piso de la pila va."""
     z = 0.17 + row * 0.3
@@ -1294,90 +1529,121 @@ def firewood_bundle(x, y, row, rnd, r=0.075, length=0.95):
         bpy.ops.mesh.primitive_torus_add(major_radius=0.17, minor_radius=0.013, major_segments=12, minor_segments=4, location=(x, y + dy, z), rotation=(math.radians(90), 0, 0))
         act().data.materials.append(M("Soga"))
 
-def cheese(loc, rnd, r=0.14):
+def hang_fish(x, y, z, rnd):
+    """Un pescado entero colgado de la cola con su piolín, plateado con el lomo oscuro (panel 1; el
+    abierto y salado, de canto, se leía como una tabla rosada)."""
+    beam((x, y, z), (x, y, z - 0.1), 0.006, "Soga", 3)
+    fish((x, y, z - 0.31), rnd.uniform(-0.4, 0.4), 0.95, hang=True)
+
+def back_table(rnd):
+    """La mesa del fondo, entre los postes de atrás: donde el mercader tiene lo que no entra en el mostrador."""
+    yB = _beam_y()[1]
+    y = yB - 0.16
+    box((1.7, 0.34, 0.05), (0.0, y, 0.78), "Tabla")
+    for x in (-0.78, 0.78):
+        for dy in (-0.12, 0.12):
+            box((0.06, 0.06, 0.76), (x, y + dy, 0.38), "Madera_Osc")
+    box((1.6, 0.04, 0.05), (0.0, y, 0.25), "Madera_Osc")   # el travesaño de abajo
+    return y
+
+def crate(loc, rnd, fill=None):
+    """Un cajón de tablas con lo que lleva arriba."""
     x, y, z = loc
-    cyl(r, 0.11, (x, y, z + 0.055), "Queso", verts=10)
-    box((r * 0.9, 0.02, 0.1), (x + r * 0.3, y - r * 0.5, z + 0.055), "Queso_Corte", rot=(0, 0, rnd.uniform(-0.3, 0.3)))
+    for dz in (0.05, 0.15):
+        for (dx, dy, sx, sy) in ((0, -0.16, 0.44, 0.03), (0, 0.16, 0.44, 0.03), (-0.21, 0, 0.03, 0.3), (0.21, 0, 0.03, 0.3)):
+            box((sx, sy, 0.085), (x + dx, y + dy, z + dz), "Tabla" if rnd.random() < 0.5 else "Tabla_Media")
+    box((0.42, 0.3, 0.02), (x, y, z + 0.01), "Tabla_Osc")
+    if fill:
+        mat, n, rr = fill
+        for i in range(n):
+            produce(mat, (x - 0.13 + (i % 4) * 0.087, y - 0.07 + (i // 4) * 0.075, z + 0.17 + (i % 3) * 0.012), rr, rnd)
 
 def market_stall():
     rnd = random.Random(41)
     W, D = STALL_W, STALL_D
-    front, back = -D / 2 + 0.1, D / 2 - 0.1
-    hf, hb = 2.05, 2.35   # el toldo baja hacia adelante
-    for (x, y, h) in ((-W / 2 + 0.1, front, hf), (W / 2 - 0.1, front, hf), (-W / 2 + 0.1, back, hb), (W / 2 - 0.1, back, hb)):
-        box((0.13, 0.13, h), (x, y, h / 2), "Madera_Osc", rot=(0, 0, rnd.uniform(0, 0.25)))
-    for (y, h) in ((front, hf), (back, hb)):
-        beam((-W / 2 + 0.05, y, h - 0.04), (W / 2 - 0.05, y, h - 0.04), 0.06, "Madera", 6)
-    for x in (-W / 2 + 0.1, W / 2 - 0.1):
-        beam((x, front, hf - 0.04), (x, back, hb - 0.04), 0.05, "Madera", 6)
-    # El toldo a rayas, con la caída de adelante en ondas
-    n = 7
-    for i in range(n):
-        x0 = -W / 2 - 0.15 + i * (W + 0.3) / n
-        mat = "Toldo_Rojo" if i % 2 == 0 else "Toldo_Crema"
-        dy = (D + 0.5); dz = hb - hf
-        ang = math.atan2(dz, D)
-        box(((W + 0.3) / n, dy, 0.04), (x0 + (W + 0.3) / n / 2, 0.0, (hf + hb) / 2 + 0.06), mat, rot=(ang, 0, 0))
-        box(((W + 0.3) / n - 0.02, 0.03, 0.28), (x0 + (W + 0.3) / n / 2, -D / 2 - 0.25, hf - 0.06 - (0.04 if i % 2 else 0.0)), mat)
-    # El mostrador de tablas, en el medio
-    cw, cd, ch = W - 0.4, 0.55, 0.9
-    for i in range(7):
-        box((cw / 7 - 0.02, 0.05, ch - 0.05), (-cw / 2 + (i + 0.5) * cw / 7, STALL_COUNTER_Y - cd / 2, (ch - 0.05) / 2), "Madera" if i % 2 else "Madera_Osc")
-    box((cw + 0.1, cd + 0.08, 0.07), (0, STALL_COUNTER_Y, ch), "Madera")
-    for x in (-cw / 2, cw / 2):
-        box((0.06, cd, ch), (x, STALL_COUNTER_Y, ch / 2), "Madera_Osc")
-    basket((0.75, STALL_COUNTER_Y, ch + 0.035), rnd)   # un canasto vacío, siempre
-    # Lo que guarda, en tres niveles (casi vacío, a medias, lleno: panel 1)
-    top = ch + 0.035
-    _level("Nivel_comida_1", lambda: basket((-0.55, STALL_COUNTER_Y, top), rnd, [("Nabo", 4, 0.06), ("Nabo_Blanco", 2, 0.055)]))
-    def food2():
-        basket((0.05, STALL_COUNTER_Y + 0.05, top), rnd, [("Baya", 9, 0.04)])
-        for x in (-0.5, 0.3):
-            fish((x, front + 0.12, hf - 0.45), 0.0, 1.1, hang=True)
-            beam((x, front + 0.12, hf - 0.05), (x, front + 0.12, hf - 0.25), 0.01, "Soga", 4)
+    yF, yB = _beam_y()
+    stall_posts(rnd)
+    stall_awning()
+    stall_counter(rnd)
+    cw, cd, ch = STALL_COUNTER
+    top = ch + 0.03
+    cy = STALL_COUNTER_Y
+    foot = cy - cd / 2 - 0.22   # al pie del mostrador, adelante (adentro del margen que no se camina)
+    hang_y, hang_z = yF + 0.03, STALL_HF - 0.12   # los pescados cuelgan de la viga de adelante, a los costados (panel 1)
+    # Siempre: la balanza, un canasto vacío adelante a la izquierda, la mesa del fondo y el banquito del mercader
+    balance(0.8, cy + 0.02, top)
+    basket((-1.3, -D / 2 - 0.45, 0.0), rnd, r=0.17, h=0.16)
+    ty = back_table(rnd)
+    box((0.3, 0.3, 0.04), (0.78, 0.45, 0.45), "Tabla_Media")
+    for (dx, dy) in ((-0.11, -0.11), (0.11, -0.11), (-0.11, 0.11), (0.11, 0.11)):
+        beam((0.78 + dx, 0.45 + dy, 0.0), (0.78 + dx * 0.8, 0.45 + dy * 0.8, 0.44), 0.02, "Madera_Osc", 4)
+    # La comida, en tres niveles (panel 1: casi vacío, a medias, lleno): en el mostrador, colgada, al pie,
+    # en la mesa del fondo y a la izquierda
+    def food1():   # casi vacío: un canasto con tres nabos en el mostrador, uno suelto y otro en el suelo
+        basket((-0.62, cy, top), rnd, [("Nabo", 3, 0.065)], r=0.18, h=0.15)
+        produce("Nabo", (-0.93, cy - 0.17, top + 0.05), 0.06, rnd)
+        produce("Nabo", (-1.05, -D / 2 - 0.5, 0.055), 0.06, rnd)
+    _level("Nivel_comida_1", food1)
+    def food2():   # a medias: manzanas y un queso arriba, dos pescados colgados, nabos al pie y en el fondo
+        basket((-0.2, cy + 0.04, top), rnd, [("Manzana_Lustre", 8, 0.05), ("Manzana_Verde", 2, 0.048)], r=0.19, h=0.15)
+        cheese((0.22, cy - 0.12, top), rnd, r=0.14)
+        for x in (-1.0, 0.98): hang_fish(x, hang_y, hang_z, rnd)
+        basket((-0.55, foot, 0.0), rnd, [("Nabo", 8, 0.065)], r=0.24, h=0.22)
+        crate((-0.45, ty, 0.805), rnd, ("Nabo", 8, 0.06))
+        basket((-1.7, -0.7, 0.0), rnd, [("Haba", 14, 0.035)], r=0.22, h=0.2)
     _level("Nivel_comida_2", food2)
-    def food3():
-        cheese((0.65, STALL_COUNTER_Y - 0.12, top), rnd)
-        cheese((0.85, STALL_COUNTER_Y + 0.12, top), rnd, r=0.11)
-        for k in range(3):
-            bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=0.09, location=(-0.15 + k * 0.17, STALL_COUNTER_Y - 0.17, top + 0.06))
-            o = act(); o.scale = (1.3, 1.0, 0.6); o.data.materials.append(M("Pan"))
-        basket((-0.85, -D / 2 - 0.25, 0.0), rnd, [("Manzana", 8, 0.05)], r=0.22, h=0.22)
-        basket((-0.35, -D / 2 - 0.3, 0.0), rnd, [("Nabo", 6, 0.06)], r=0.22, h=0.22)
-        fish((0.0, front + 0.12, hf - 0.45), 0.0, 1.0, hang=True)
-        beam((0.0, front + 0.12, hf - 0.05), (0.0, front + 0.12, hf - 0.25), 0.01, "Soga", 4)
+    def food3():   # lleno: quesos apilados, pan, galletas, más pescado, canastos al pie, las bolsas y el fondo lleno
+        cheese((0.4, cy + 0.15, top), rnd, r=0.12, cut=False)
+        cheese((0.39, cy + 0.15, top + 0.11), rnd, r=0.1, cut=False)
+        loaves(-0.93, cy + 0.14, top, rnd, n=1)
+        biscuit_board(0.04, cy + 0.17, top, rnd)
+        for x in (-0.78, 0.78): hang_fish(x, hang_y, hang_z, rnd)
+        basket((0.3, foot, 0.0), rnd, [("Manzana_Lustre", 8, 0.052), ("Manzana_Verde", 4, 0.05)], r=0.24, h=0.22)
+        basket((0.85, foot - 0.04, 0.0), rnd, [("Nabo", 6, 0.065)], r=0.21, h=0.2)
+        sack((-1.78, -0.05, 0.0), rnd, ("Manzana_Lustre", 7, 0.055), h=0.66, r=0.23)
+        sack((-1.66, 0.5, 0.0), rnd, ("Haba", 12, 0.034), h=0.58, r=0.21)
+        crate((0.4, ty, 0.805), rnd, ("Manzana_Verde", 8, 0.05))
+        for k in range(2): cheese((-0.05 + k * 0.03, ty, 0.805 + k * 0.11), rnd, r=0.12, cut=False)
     _level("Nivel_comida_3", food3)
-    # La leña, en atados, al costado derecho: uno, tres (dos y uno encima) y seis (tres, dos y uno)
-    bx = W / 2 + 0.42
-    spots = [(bx, -0.15, 0), (bx + 0.36, -0.15, 0), (bx + 0.18, -0.15, 1), (bx + 0.72, -0.15, 0), (bx + 0.54, -0.15, 1), (bx + 0.36, -0.15, 2)]
+    # La leña, en atados, a la derecha: uno, tres (dos y uno encima) y seis (tres, dos y uno)
+    bx, by = W / 2 + 0.28, 0.42
+    spots = [(bx, by, 0), (bx + 0.3, by, 0), (bx + 0.15, by, 1), (bx + 0.6, by, 0), (bx + 0.45, by, 1), (bx + 0.3, by, 2)]
     for lv, (a, b) in enumerate(((0, 1), (1, 3), (3, 6)), start=1):
         _level("Nivel_lena_%d" % lv, lambda a=a, b=b: [firewood_bundle(spots[i][0], spots[i][1], spots[i][2], rnd) for i in range(a, b)])
-    # El agua, en baldes, adelante a la izquierda
-    _level("Nivel_agua_1", lambda: bucket((-W / 2 - 0.25, -0.65, 0.0), rnd))
-    _level("Nivel_agua_2", lambda: bucket((-W / 2 - 0.3, -0.25, 0.0), rnd))
+    # El agua, adelante a la derecha: un balde, dos, y el barril con otro balde
+    _level("Nivel_agua_1", lambda: bucket((W / 2 + 0.3, -0.85, 0.0), rnd))
+    _level("Nivel_agua_2", lambda: bucket((W / 2 + 0.62, -1.08, 0.0), rnd))
     def water3():
-        bucket((-W / 2 - 0.62, -0.45, 0.0), rnd)
-        barrel((-W / 2 - 0.4, 0.35, 0.0), rnd, salt=False)   # el barril del agua
+        barrel((W / 2 + 0.6, -0.42, 0.0), rnd, salt=False)
+        cyl(0.23, 0.02, (W / 2 + 0.6, -0.42, 0.61), "Agua", verts=10)   # el agua del barril
+        bucket((W / 2 + 0.25, -1.3, 0.0), rnd)
     _level("Nivel_agua_3", water3)
+    # Mientras se levanta (panel 2, el paso 3): la escalera apoyada adelante y las tablas que sobran
+    def scaffold():
+        ladder((W / 2 - 0.35, -D / 2 - 0.62, 0.0), (W / 2 - 0.35, yF - 0.08, STALL_HF + 0.05), 0.42, 6)
+        for k in range(2):
+            box((1.3, 0.16, 0.04), (-0.4 + k * 0.1, -D / 2 - 0.85 - k * 0.2, 0.02 + k * 0.04), "Tabla", rot=(0, 0, rnd.uniform(-0.15, 0.15)))
+    _level("Andamio", scaffold)
 
 def market_stall_frame():
-    """El puesto en obra (panel 2, el paso 2): los postes y el armazón, sin el toldo ni el mostrador."""
+    """El puesto en obra (panel 2, el paso 2): los postes sobre sus piedras, las vigas, los jabalcones y
+    las varas del toldo todavía sin la lona, el mostrador a medio entablar, la lona enrollada y la madera
+    que espera en el suelo."""
     rnd = random.Random(42)
     W, D = STALL_W, STALL_D
-    front, back = -D / 2 + 0.1, D / 2 - 0.1
-    hf, hb = 2.05, 2.35
-    for (x, y, h) in ((-W / 2 + 0.1, front, hf), (W / 2 - 0.1, front, hf), (-W / 2 + 0.1, back, hb), (W / 2 - 0.1, back, hb)):
-        box((0.13, 0.13, h), (x, y, h / 2), "Madera_Osc", rot=(0, 0, rnd.uniform(0, 0.25)))
-    for (y, h) in ((front, hf), (back, hb)):
-        beam((-W / 2 + 0.05, y, h - 0.04), (W / 2 - 0.05, y, h - 0.04), 0.06, "Madera", 6)
-    for x in (-W / 2 + 0.1, W / 2 - 0.1):
-        beam((x, front, hf - 0.04), (x, back, hb - 0.04), 0.05, "Madera", 6)
-        beam((x, front, 0.9), (x, back, 0.9), 0.04, "Madera", 6)
-    for i in range(4):   # las varas del toldo, todavía sin la tela
-        x = -W / 2 + 0.3 + i * (W - 0.6) / 3
-        beam((x, front, hf - 0.02), (x, back, hb - 0.02), 0.03, "Madera", 5)
-    for k, (x, z) in enumerate(((0.0, 0.11), (0.22, 0.11))):   # tablas del mostrador, esperando
-        box((W - 0.4, 0.2, 0.05), (0.0, -D / 2 - 0.6 - k * 0.25, 0.03 + k * 0.05), "Madera", rot=(0, 0, rnd.uniform(-0.1, 0.1)))
+    stall_posts(rnd)
+    stall_counter(rnd, finished=False)
+    for k in range(3):   # tablas, esperando
+        box((1.5, 0.17, 0.04), (0.2, -D / 2 - 0.75 - k * 0.04, 0.02 + k * 0.042), "Tabla" if k % 2 else "Tabla_Media", rot=(0, 0, rnd.uniform(-0.08, 0.08)))
+    for k, (x, z) in enumerate(((0.0, 0.13), (0.26, 0.13), (0.13, 0.36))):   # dos troncos y uno encima
+        log_y(-0.6, 0.6, W / 2 + 0.55 + x, z, 0.12, rnd)
+    n = 8   # la lona enrollada, esperando: las franjas se ven como anillos a lo largo del rollo
+    for k in range(n):
+        cyl(0.12, 1.6 / n, (-0.8 + (k + 0.5) * 1.6 / n - 0.5, -D / 2 - 1.15, 0.12), "Lona_Roja" if k % 2 == 0 else "Lona_Crema", verts=10, rot=(0, math.pi / 2, 0))
+        MR("Lona_Roja"); MR("Lona_Crema")
+    for x in (-1.15, -0.15):   # las dos sogas que lo atan
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.125, minor_radius=0.012, major_segments=10, minor_segments=4, location=(x, -D / 2 - 1.15, 0.12), rotation=(0, math.pi / 2, 0))
+        act().data.materials.append(M("Soga"))
 
 PIECES = {"choza": hut, "armazon_choza": hut_frame, "deposito": storage_yard, "obra": site_marker,
     "lenador": woodcutter, "recolectora": forager, "lenera": firewood_shed, "pescador": fisher_hut, "muelle": pier, "salina": salt_works,
@@ -1390,7 +1656,7 @@ def finalize(name):
     obs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     groups = {}
     for o in obs:   # lo que el juego prende y apaga: la ventana ("Luz") y las caras de los estanques
-        key = "Luz" if o.name.startswith("Luz") else (o.name.split(".")[0] if o.name.startswith("Estanque_") or o.name.startswith("Nivel_") else name)
+        key = "Luz" if o.name.startswith("Luz") else (o.name.split(".")[0] if o.name.startswith("Estanque_") or o.name.startswith("Nivel_") or o.name.startswith("Andamio") else name)
         groups.setdefault(key, []).append(o)
     tris = 0
     dims = (0, 0, 0)

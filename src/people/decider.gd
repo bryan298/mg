@@ -66,6 +66,14 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		if pile_i < 0 or eat_at_home(from, Sites.door_of(home), stocks.piles[pile_i].uso):
 			eat_home = true
 			food = Needs.preferred_food(p.meals, pantry.keys(), pantry)
+	# Sin comida libre en las pilas ni en casa: de lo que guarda el puesto de mercado más cerca (10·4;
+	# el pulido del mercado: si no, se pasaba hambre al lado del puesto lleno)
+	var eat_stall := {}
+	if food == "" and not eat_home and ctx_s:
+		eat_stall = Market.stall_to_eat(ctx_s, from, float(ctx.get("now", 0.0)))
+		if not eat_stall.is_empty():
+			var there := ctx_s.pantry_free_all(int(eat_stall.id))
+			food = Needs.preferred_food(p.meals, there.keys(), there)
 	# El agua de la casa (10b): primero DÓNDE, como la comida
 	var home_water := ctx_s.water_free(int(home.id)) if ctx_s and Sites.is_home(home) else 0
 	var drink_home := false
@@ -138,8 +146,9 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var counter := Market.counter_spot(job_site)
 			var speed := p.speed
 			var fits := func(src: Vector3) -> bool: return not too_late(hour, _errand_m(from, src, counter), speed)   # que vuelva antes de acostarse
-			if ctx_sites: stall_fill = Market.fill_job(job_site, ctx_sites, stocks, water, fits)
-			idle_why = "" if not stall_fill.is_empty() else Market.wait_why(job_site, ctx_sites, stocks, water, fits) if ctx_sites else "el puesto está lleno"
+			var cut_off: bool = ctx_sites != null and ctx_sites.blocked(int(job_site.id), now)   # no se llega al mostrador (PeopleSim._unreachable_work): no va y viene con el canasto
+			if ctx_sites and not cut_off: stall_fill = Market.fill_job(job_site, ctx_sites, stocks, water, fits)
+			idle_why = "no llegan al puesto" if cut_off else ("" if not stall_fill.is_empty() else Market.wait_why(job_site, ctx_sites, stocks, water, fits) if ctx_sites else "el puesto está lleno")
 			scores["oficio" if not stall_fill.is_empty() else "puesto"] = JOB_SCORE if not stall_fill.is_empty() else JOB_IDLE_SCORE
 		elif info.get("corral", false):   # el boyero (10·3b): con algo pesado que arrastrar, va a buscar al buey
 			var ctx_oxen: Oxen = ctx.get("oxen")
@@ -278,7 +287,10 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 						Plan.store_home(int(job_site.id), Market.look_point(job_site), "acomoda %s en el puesto" % item)]
 		"puesto" when not job_site.is_empty() and Market.is_stall(job_site):   # el mercader con el puesto lleno: atiende detrás del mostrador
 			var stay := p.rng.randf_range(20.0, 40.0)
-			plan = [Plan.go_to(Market.counter_spot(job_site), "va a su puesto"), Plan.wait(stay, "atiende el puesto: " + idle_why, Market.look_point(job_site))]
+			if idle_why == "no llegan al puesto":   # no va al mostrador al que no se llega: espera donde está (el revisor del pulido)
+				plan = [Plan.wait(stay, "espera: no llegan al puesto")]
+			else:
+				plan = [Plan.go_to(Market.counter_spot(job_site), "va a su puesto"), Plan.wait(stay, "atiende el puesto: " + idle_why, Market.look_point(job_site))]
 		"oficio" when not ox_drag.is_empty():   # el boyero (10·3b): al corral, el yugo, a la pila, carga la rastra, a la obra, y de vuelta
 			var pen: Dictionary = job_site
 			var ox: Dictionary = (ctx.get("oxen") as Oxen).get_ox(int(ox_drag.buey))
@@ -411,6 +423,11 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				plan = [Plan.go_to(free_spot(around(door, 1.4, from, 6), taken), "va a comer a " + bed),
 					Plan.take_home(int(home.id), food, home.pos, "agarra " + name + " de la despensa"),
 					Plan.eat("come " + name + " en " + bed)]
+			elif not eat_stall.is_empty():   # de lo que guarda el puesto de mercado (con las pilas vacías)
+				reserve_pantry = [int(eat_stall.id), food]
+				plan = [Plan.go_to(free_spot(Market.front_spots(eat_stall), taken), "va a comer al puesto de mercado"),
+					Plan.take_home(int(eat_stall.id), food, eat_stall.pos, "agarra " + name + " del puesto"),
+					Plan.eat("come " + name + " junto al puesto")]
 			else:
 				reserve = stocks.pile_of(food, from)
 				var pile: Dictionary = stocks.piles[reserve]

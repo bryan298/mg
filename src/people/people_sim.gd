@@ -596,7 +596,7 @@ func _run(p: Person, t: float) -> float:
 			return 0.0
 		"dormir":   # adentro de la carpa hasta que sea de día y esté descansado (o la sed lo despierte)
 			p.step_t += t
-			if Decider.wakes(p, Clock.hour, stocks != null and not stocks.available().is_empty(), has_water()):
+			if Decider.wakes(p, Clock.hour, _food_left(), has_water()):
 				stats.sleeps += 1
 				_next(p)
 			return 0.0
@@ -647,7 +647,13 @@ func _urgent(p: Person) -> bool:
 	if not tents.is_empty() and Decider.sleep_score(p, Clock.hour) >= 0.9: return true
 	if has_water() and Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT: return true
 	if not tents.is_empty() and Needs.value(p, Needs.WARMTH) < PeopleBalance.COLD: return true   # helado: deja de esperar y va a calentarse
-	return stocks != null and Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT and not stocks.available().is_empty()
+	return Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT and _food_left()
+
+## ¿Hay comida para ir a comer? En las pilas o, si no, en un puesto de mercado al que se llega (10·4: el
+## revisor del pulido; si no, el hambre no cortaba la espera ni despertaba con el puesto lleno).
+func _food_left() -> bool:
+	if stocks != null and not stocks.available().is_empty(): return true
+	return sites != null and not Market.stall_to_eat(sites, Vector3.ZERO, now_hours()).is_empty()
 
 ## ¿Hay de dónde tomar agua? El pozo viejo y los lagos, o un pozo que puso el jugador (10c; el
 ## revisor: sin esto, en un mapa sin pozo viejo la sed no despertaba ni cortaba el ocio).
@@ -948,6 +954,13 @@ func _unreachable_work(p: Person) -> bool:
 						Events.say("No llegan a la mesa %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					else:
 						Events.say("No llegan a la obra %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
+				return true
+			"guardar", "despensa":   # el puesto de mercado al que no se llega: el mercader con el canasto (iba y volvía para siempre) o quien va a comer ahí (lo vaciaba desde la otra orilla); el pulido del mercado. La casa, no
+				var id := SaveGame.whole(st, "casa", -1)
+				if sites == null or not Market.is_stall(sites.get_site(id)): return false
+				if sites.mark_unreachable(id, until):
+					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
+					Events.say("No llegan al puesto de mercado: está encerrado o del otro lado del agua.", "warning")
 				return true
 			"ir": continue
 		return false
