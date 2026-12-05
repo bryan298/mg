@@ -58,6 +58,7 @@ var oxen_run: OxenRun = null         ## la estaca, la mudanza al corral y el pas
 var oxen_view: OxenView = null       ## y su dibujo
 var deaths: Deaths = null            ## los muertos (11.5·4): lo que se guarda
 var bodies_view: BodiesView = null   ## los cuerpos sin enterrar
+var cemetery_view: CemeteryView = null   ## los cementerios, armados por tramos (11.5·4b)
 var _nav_baked := false            ## se horneó; falta que el mapa tenga la malla (ver _process)
 var build_ms: Dictionary = {}
 
@@ -317,6 +318,10 @@ func _ready() -> void:
 	bodies_view.name = "Cuerpos"
 	add_child(bodies_view)
 	bodies_view.setup(deaths, t)
+	cemetery_view = CemeteryView.new()   # el cementerio trazado: el muro por tramos, la tranquera y las tumbas (11.5·4b)
+	cemetery_view.name = "Cementerios"
+	add_child(cemetery_view)
+	cemetery_view.setup(sites, t, deaths)
 	felling = FellingView.new()   # el árbol que cae, la roca que se parte, tocones y astillas
 	felling.name = "LoQueSeCosecha"
 	add_child(felling)
@@ -456,9 +461,10 @@ func _process(_delta: float) -> void:
 func _on_site_changed(id: int) -> void:
 	var s := sites.get_site(id)
 	if s.is_empty(): return
-	if not _site_cleared.has(id):
-		_site_cleared[id] = true
-		grass.clear_circle(Vector2(s.pos.x, s.pos.z), float(Sites.BUILDINGS[s.tipo].radio) + 0.8)
+	var cleared_key := "%.2f" % Sites.radius_of(s)   # el cementerio cambia de tamaño después de place() (place_cemetery)
+	if String(_site_cleared.get(id, "")) != cleared_key:
+		_site_cleared[id] = cleared_key
+		if not bool(Sites.BUILDINGS[s.tipo].get("cementerio", false)): grass.clear_circle(Vector2(s.pos.x, s.pos.z), Sites.radius_of(s) + 0.8)   # adentro del cementerio queda el pasto (la referencia)
 		_cover_fishing()
 	if s.estado != "lista" or _site_done.has(id): return
 	_site_done[id] = true
@@ -498,7 +504,7 @@ func _on_jobs_changed(changes: Array) -> void:
 
 ## Los lugares de pesca que tapan las obras (11b): nadie pesca adentro de una choza.
 func _cover_fishing() -> void:
-	harvest.cover_with(sites.sites.map(func(s): return [s.pos, Sites.cover_radius(s.tipo)]))
+	harvest.cover_with(sites.sites.map(func(s): return [s.pos, Sites.cover_radius(s.tipo, s)]))
 	sites_view.place_piers()   # un muelle que quedó tapado se corre a otro lugar
 
 ## Una casa se quedó sin leña (11a): si hace frío, se avisa quiénes viven ahí.

@@ -318,7 +318,7 @@ static func stump_size(kind: String) -> float:
 func _rebuild_leftovers() -> void:
 	var clear: Array = []
 	if sites:
-		for s in sites.sites: clear.append([s.pos, float(Sites.BUILDINGS[s.tipo].radio) + 0.8])
+		for s in sites.sites: clear.append([s.pos, Sites.radius_of(s) + 0.8])
 	var list := leftovers(harvest, veg.base_of, clear)
 	var by_kind := {}
 	for e in list:

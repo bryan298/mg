@@ -23,11 +23,12 @@ func get_dead(id: int) -> Dictionary:
 		if int(d.id) == id: return d
 	return {}
 
-## Lo entierran en la tumba `grave` (parte c): el cuerpo deja de verse.
-func bury(id: int, grave: int) -> void:
+## Lo entierran en la tumba `grave` (parte c), el día `day`: el cuerpo deja de verse.
+func bury(id: int, grave: int, day: float = 0.0) -> void:
 	var d := get_dead(id)
 	if d.is_empty(): return
 	d.tumba = grave
+	d["enterrado"] = day
 	changed.emit()
 
 ## Los cuerpos que todavía no tienen tumba.
@@ -50,7 +51,7 @@ static func body_scale(d: Dictionary) -> float:
 func save_state() -> Dictionary:
 	return {"muertos": dead.map(func(d): return {"id": d.id, "nombre": d.nombre, "sexo": d.sexo, "nacio": snappedf(float(d.nacio), 0.001),
 		"murio": snappedf(float(d.murio), 0.001), "causa": d.causa, "edad": snappedf(float(d.edad), 0.01),
-		"pos": [d.pos.x, d.pos.y, d.pos.z], "giro": snappedf(float(d.giro), 0.001), "tumba": d.tumba})}
+		"pos": [d.pos.x, d.pos.y, d.pos.z], "giro": snappedf(float(d.giro), 0.001), "tumba": d.tumba, "enterrado": snappedf(float(d.get("enterrado", 0.0)), 0.001)})}
 
 func load_state(data: Dictionary) -> void:
 	dead.clear()
@@ -62,5 +63,5 @@ func load_state(data: Dictionary) -> void:
 		dead.append({"id": SaveGame.whole(o, "id", -1), "nombre": SaveGame.text(o, "nombre", "Alguien"), "sexo": SaveGame.text(o, "sexo", "m"),
 			"nacio": SaveGame.num(o, "nacio", 0.0), "murio": SaveGame.num(o, "murio", 1.0), "causa": SaveGame.text(o, "causa", "vejez"),
 			"edad": maxf(SaveGame.num(o, "edad", 30.0), 0.0), "pos": Vector3(float(p[0]), float(p[1]), float(p[2])),
-			"giro": SaveGame.num(o, "giro", 0.0), "tumba": SaveGame.whole(o, "tumba", -1)})
+			"giro": SaveGame.num(o, "giro", 0.0), "tumba": SaveGame.whole(o, "tumba", -1), "enterrado": SaveGame.num(o, "enterrado", 0.0)})
 	changed.emit()

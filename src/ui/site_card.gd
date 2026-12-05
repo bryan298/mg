@@ -98,7 +98,7 @@ static func pick(list: Array, ground: Vector3) -> int:
 	var best_d := INF
 	for s in list:
 		var d := Vector2(s.pos.x - ground.x, s.pos.z - ground.z).length()
-		if d < float(Sites.BUILDINGS[s.tipo].radio) + 1.0 and d < best_d:
+		if d < Sites.radius_of(s) + 1.0 and d < best_d:
 			best_d = d
 			best = s.id
 	return best
@@ -189,9 +189,10 @@ func _refresh() -> void:
 	_portrait.texture = load(path) if ResourceLoader.exists(path) else null
 	var items: Array = []
 	var lines: PackedStringArray = []
-	for k in info.pide:
+	var pide := Sites.pide_of(s)   # el cementerio: lo que pide depende de su tamaño (11.5·4b)
+	for k in pide:
 		var got := int(s.llego.get(k, 0))
-		var want := int(info.pide[k])
+		var want := int(pide[k])
 		items.append([Toolbar.ITEM_ICON.get(k, k), "%d/%d" % [got, want], got >= want or done])
 		var coming := sites.incoming(selected, k)
 		lines.append("%s %d de %d%s" % [String(Stocks.catalog(k).get("nombre", k)).capitalize(), got, want, "" if coming == 0 or done else " · %d en camino" % coming])
@@ -207,7 +208,7 @@ func _refresh() -> void:
 		_mat_row.add_child(c)
 	row.free()
 	var coming_total := 0
-	for k in info.pide: coming_total += sites.incoming(selected, k)
+	for k in pide: coming_total += sites.incoming(selected, k)
 	if done: _state.text = "Terminado" + (" · %d camas" % int(info.camas) if info.has("camas") else "")
 	elif sites.supplied(selected): _state.text = "Levantándose"
 	else: _state.text = "Juntando material" + (" · %d en camino" % coming_total if coming_total > 0 else "")
@@ -226,7 +227,7 @@ func _refresh() -> void:
 	_refresh_barrows(s)
 	_refresh_oxen(s, info, done)
 	_ring.position = Vector3(s.pos.x, (terrain.ground_height(s.pos.x, s.pos.z) if terrain else s.pos.y) + 0.06, s.pos.z)
-	var r: float = info.radio + 0.6
+	var r: float = Sites.radius_of(s) + 0.6
 	_ring.scale = Vector3(r, 0.2, r)
 
 ## Como el panel de la referencia: el nombre en una viga de madera, el cuerpo de pergamino con
@@ -500,9 +501,13 @@ func _refresh_store(s: Dictionary, info: Dictionary, done: bool) -> void:
 			for p in stocks.piles:
 				if int(p.get("obra", -1)) == int(s.id) and String(p.tipo) == "gavilla": sheaves += int(p.n)
 		_sheaf_n.text = "%d" % sheaves
-	_store.visible = done and (info.get("granero", false) or info.get("pozo", false))
+	_store.visible = done and (info.get("granero", false) or info.get("pozo", false) or info.get("cementerio", false) or info.get("fosa", false))
 	_granary_rows.visible = done and info.get("granero", false)
 	if not _store.visible: return
+	if info.get("cementerio", false) or info.get("fosa", false):   # 11.5·4b: cuántos lugares quedan
+		_store.text = burial_text(s)
+		_store.add_theme_color_override("font_color", UIStyle.INK_SOFT)
+		return
 	if info.get("pozo", false):
 		_store.text = "Agua dulce: acá toman y llenan el balde los que viven cerca."
 		_store.add_theme_color_override("font_color", UIStyle.INK_SOFT)
@@ -630,6 +635,17 @@ func _release_guide(site_id: int, who: int) -> void:
 ## Lo que dice "Asignar guía" (puro): sube el cupo, o por qué no sirve subirlo.
 static func ox_add_tip(can_add: bool) -> String:
 	return "Un peón pasa a ser su boyero." if can_add else "No hay peones libres para guiarlo: el corral ya pide un boyero por buey."
+
+## Lo que dice el panel de un cementerio o una fosa común (puro, 11.5·4b).
+static func burial_text(s: Dictionary) -> String:
+	if bool(Sites.BUILDINGS[s.tipo].get("fosa", false)):
+		var n := int(s.get("cuerpos", 0))
+		if n >= Sites.FOSA_CAP: return "Llena y tapada: para seguir, cavá otra."
+		return "Para los que no son de la aldea, sin nombre ni luto. %d de %d cuerpos." % [n, Sites.FOSA_CAP]
+	var cap := Cemetery.capacity(int(s.get("columnas", Cemetery.COLS.x)), int(s.get("filas", Cemetery.ROWS.x)))
+	var used := (s.get("tumbas", {}) as Dictionary).size()
+	if used >= cap: return "Lleno: %d tumbas. Trazá otro para los que vengan." % cap
+	return "%d de %d tumbas ocupadas." % [used, cap]
 
 ## Lo que guarda el puesto de mercado (puro, 10·4a).
 static func stall_text(have: Dictionary, caps: Dictionary) -> String:

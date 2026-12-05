@@ -225,7 +225,7 @@ func check_quad(q: Array) -> String:
 	for p in q: r = maxf(r, Vector2(p.x - c.x, p.z - c.z).length())
 	var blockers: Array = []
 	for bk in blocked: blockers.append([bk[0], bk[1], String(bk[2]) if bk.size() > 2 else "el campamento"])   # los del campamento vienen sin nombre
-	for s in sites.sites: blockers.append([s.pos, float(Sites.BUILDINGS[s.tipo].radio) + 1.0, "una obra"])
+	for s in sites.sites: blockers.append([s.pos, Sites.radius_of(s) + 1.0, "una obra"])
 	if harvest:
 		for i in harvest.nodes.size():
 			if harvest.gone.has(i): continue
