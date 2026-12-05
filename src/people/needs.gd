@@ -63,6 +63,7 @@ static func heal_per_hour(p: Person, sleeping: bool) -> float:
 static func speed_factor(p: Person) -> float:
 	var f := PeopleBalance.TIRED_SPEED if value(p, REST) < PeopleBalance.TIRED else 1.0
 	if value(p, WARMTH) < PeopleBalance.COLD: f *= PeopleBalance.COLD_SPEED
+	if not p.grief.is_empty(): f *= Mourning.SPEED   # de luto, más despacio (11.5·4d)
 	return f
 
 ## Come una ración de `kind` (PeopleBalance.FOODS): sacia, cambia la sed y queda en sus
@@ -114,7 +115,8 @@ static func preferred_food(meals: Array, available: Array, amounts: Dictionary =
 static func mood(p: Person) -> float:
 	var base := value(p, SATIETY) * 0.35 + value(p, THIRST) * 0.35 + value(p, REST) * 0.15
 	var cold := maxf(50.0 - value(p, WARMTH), 0.0) * 0.3   # pasar frío baja el ánimo
-	return clampf(base + variety(p.meals) * 15.0 - (100.0 - p.health) * 0.2 - cold, 0.0, 100.0)
+	var sorrow := (Mourning.MOOD if not p.grief.is_empty() else 0.0) + (Mourning.GLOOM if p.gloom else 0.0)   # el luto y la aldea sin enterrar a sus muertos (11.5·4d)
+	return clampf(base + variety(p.meals) * 15.0 - (100.0 - p.health) * 0.2 - cold - sorrow, 0.0, 100.0)
 
 ## Cómo se dice una necesidad para la carta ("con hambre", "muerto de sed").
 static func describe(key: String, v: float) -> String:

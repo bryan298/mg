@@ -141,7 +141,7 @@ func _refresh() -> void:
 		_set_bar(k, v, Needs.describe(k, v))
 	_set_bar("vida", p.health, "herido" if p.health < 60.0 else ("golpeado" if p.health < 95.0 else "sano"))
 	var mood := Needs.mood(p)
-	_set_bar("animo", mood, "contento" if mood >= 65.0 else ("decaído" if mood < 35.0 else "tranquilo"))
+	_set_bar("animo", mood, mood_words(p, mood, day + Clock.hour / 24.0))
 	_doing.text = "Ahora: " + Plan.describe(p.current_step())
 	var why: PackedStringArray = []
 	for e in p.why.slice(0, 3):
@@ -152,6 +152,14 @@ func _refresh() -> void:
 		ate.append(PeopleBalance.FOODS[p.meals[i]].nombre)
 	_ate.text = ("Lleva %s. " % carry_words(p.carry, p.carry_n) if p.carry != "" else "") + \
 		("Comió: " + ", ".join(ate) if not ate.is_empty() else "Todavía no comió en la isla.")
+
+## Cómo está de ánimo, en palabras (puro): de luto lo dice por quién y cuánto le queda (11.5·4d);
+## si no, contento, tranquilo o decaído, y si la aldea no enterró a sus muertos.
+static func mood_words(p: Person, mood: float, now: float) -> String:
+	var grief := Mourning.card_text(p.grief, now)
+	if grief != "": return grief
+	var base := "contento" if mood >= 65.0 else ("decaído" if mood < 35.0 else "tranquilo")
+	return base + (", con muertos sin enterrar" if p.gloom else "")
 
 ## Su familia en palabras (puro, 11.5·3): "Pareja de Bruno · hijos: Lucía (en la cuna) y Tomás (5 años)"
 ## y, si nació en la isla o llegó con sus padres, "Hija de Ana y Bruno". "" si nada.

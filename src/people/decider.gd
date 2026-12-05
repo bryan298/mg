@@ -31,7 +31,7 @@ const OPTION_NAMES := {"comer": "comer", "beber": "tomar agua", "dormir": "dormi
 	"oficio": "trabajar en su puesto", "puesto": "esperar en su puesto",
 	"abrigarse": "calentarse adentro", "plaza": "juntarse en la plaza", "abastecer": "llevar leña a su casa",
 	"despensa": "llenar la despensa de su casa", "agua": "traer agua a su casa", "casa": "esperar en su casa",
-	"granero": "llevar comida al granero", "enterrar": "enterrar a un muerto"}
+	"granero": "llevar comida al granero", "enterrar": "enterrar a un muerto", "tumba": "ir a la tumba"}
 const JOB_SCORE: float = 0.6       ## su puesto: antes que los trabajos de peón, después del hambre o la sed fuertes
 const JOB_IDLE_SCORE: float = 0.42 ## sin nada en su zona: espera en su puesto (no se va a hacer de peón)
 const HAUL_SCORE: float = 0.56     ## llevar material: un poco antes que cosechar
@@ -246,6 +246,18 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var work := Burials.LIFT_S + (Burials.DIG_S if int(burial.lugar) >= 0 else Burials.THROW_S)   # cavar es hora y media de juego (el revisor)
 			if too_late(hour, _errand_m(from, body_at, sites.get_site(int(burial.obra)).pos), p.speed, work): burial = {}
 		if not burial.is_empty(): scores["enterrar"] = Burials.SCORE
+	# El luto (11.5·4d): a veces, de día, el que está de luto va a arrodillarse un rato a la tumba. Se
+	# tira una vez por día (el día que no le toca, no va); la referencia, panel 5
+	var visit := {}
+	if not p.grief.is_empty() and sites and not p.in_cradle and not night and not is_evening(hour) and p.visited_day != day:
+		var rec: Dictionary = p.grief
+		var gs: Dictionary = sites.get_site(int(rec.get("obra", -1))) if int(rec.get("tumba", -1)) >= 0 else {}
+		if not gs.is_empty() and bool(Sites.BUILDINGS[gs.tipo].get("cementerio", false)):
+			if p.visit_roll.x != day:   # una tirada por día; el día se gasta recién cuando va (el revisor: perdía contra el puesto y lo gastaba igual)
+				p.visit_roll = Vector2i(day, 1 if p.rng.randf() < Mourning.VISIT_CHANCE else 0)
+			if p.visit_roll.y == 1:
+				visit = {"obra": gs, "lugar": int(rec.tumba), "nombre": String(rec.get("nombre", "alguien")).get_slice(" ", 0)}
+				scores["tumba"] = Mourning.VISIT_SCORE
 	# El atardecer (8.2): el trabajo pesa menos y la plaza llama, salvo al trabajador
 	if is_evening(hour) and not night:   # también los chicos: no trabajan, pero se juntan
 		if laborer and not "trabajador" in p.traits:
@@ -571,6 +583,14 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 					Plan.take(reserve, pile.centro, "agarra " + item),
 					Plan.go_to(free_spot(_spots_around(sites, haul[0], pile.uso, p.rng), taken), "lleva " + item + " " + Sites.named(site.tipo, "a")),
 					Plan.hand_over(haul[0], site.pos, "deja " + item + " en " + bname)]
+		"tumba":   # a arrodillarse un rato junto a la tumba de los suyos (11.5·4d)
+			p.visited_day = day
+			var gs: Dictionary = visit.obra
+			var spot := Mourning.visit_spot(gs, int(visit.lugar))
+			var side: Vector3 = Basis(Vector3.UP, float(gs.yaw)) * Vector3(0.45, 0.0, 0.0)
+			var kneel := Plan.wait(Mourning.VISIT_S, "llora a %s junto a su tumba" % visit.nombre, Cemetery.plot_world(gs, int(visit.lugar)))
+			kneel["duelo"] = true
+			plan = [Plan.go_to(free_spot([spot, spot + side, spot - side], taken), "va a la tumba de " + visit.nombre), kneel]
 		"enterrar":   # al cuerpo, al hombro, y al cementerio o a la fosa común (11.5·4c)
 			var body: Dictionary = deaths.get_dead(int(burial.muerto))
 			var site: Dictionary = sites.get_site(int(burial.obra))

@@ -31,6 +31,11 @@ var ox: int = -1                   ## el buey que lleva con el yugo puesto (10·
 var job: int = -1                  ## paso 9.4: el edificio de su puesto
 var memories: Array = []           ## paso 11.5: los últimos 10 hechos
 var bonds := {}                    ## paso 11.5: id → valor
+var mourns: Array = []             ## los muertos de su familia que llora (11.5·4d; Mourning: el luto dura según la tumba)
+var grief := {}                    ## por quién está de luto AHORA (el registro del muerto; lo pone PeopleSim, no se guarda)
+var gloom := false                 ## la aldea con muertos sin enterrar y sin cementerio (11.5·4d; lo pone PeopleSim)
+var visited_day: int = -1          ## el último día que fue a la tumba (a lo sumo una vez por día; se guarda)
+var visit_roll := Vector2i(-1, 0)  ## el día que tiró si va a la tumba y lo que salió (1 sí, 0 no): una tirada por día (se guarda)
 ## Lo que hace: un plan de pasos (ver Plan) y en cuál va. Datos puros: se guardan y se retoman.
 var plan: Array = []
 var step: int = 0
@@ -126,7 +131,7 @@ func hidden() -> bool:
 func save_state() -> Dictionary:
 	return {"id": id, "nombre": name, "sexo": sex, "nacio": born, "rol": role, "rasgos": traits.duplicate(),
 		"familia": family, "pareja": partner, "padres": parents.duplicate(), "casa": home, "contextura": [build.x, build.y], "aspecto": look.duplicate(), "pos": [position.x, position.y, position.z],
-		"salud": snappedf(health, 0.01), "necesidades": needs.duplicate(true), "comidas": meals.duplicate(), "lleva": carry, "lleva_n": carry_n, "carretilla": barrow, "buey": ox, "puesto": job, "recuerdos": memories.duplicate(true), "vinculos": bonds.duplicate(true),
+		"salud": snappedf(health, 0.01), "necesidades": needs.duplicate(true), "comidas": meals.duplicate(), "lleva": carry, "lleva_n": carry_n, "carretilla": barrow, "buey": ox, "puesto": job, "recuerdos": memories.duplicate(true), "vinculos": bonds.duplicate(true), "luto": mourns.duplicate(), "tumba_dia": visited_day, "tumba_tirada": [visit_roll.x, visit_roll.y],
 		"plan": plan.duplicate(true), "paso": step, "paso_t": step_t, "azar": SaveGame.big(rng.state)}
 
 func load_state(d: Dictionary) -> void:
@@ -170,6 +175,15 @@ func load_state(d: Dictionary) -> void:
 	job = SaveGame.whole(d, "puesto", -1)
 	memories = d.get("recuerdos", []) if d.get("recuerdos") is Array else []
 	bonds = d.get("vinculos", {}) if d.get("vinculos") is Dictionary else {}
+	mourns = []
+	var ml = d.get("luto", [])
+	if ml is Array:
+		for x in ml:
+			if (x is int or x is float) and int(x) >= 0 and not int(x) in mourns: mourns.append(int(x))
+	while mourns.size() > Mourning.KIN_REMEMBERED: mourns.pop_front()
+	visited_day = SaveGame.whole(d, "tumba_dia", -1)
+	var vr = d.get("tumba_tirada", [-1, 0])
+	visit_roll = Vector2i(int(vr[0]), clampi(int(vr[1]), 0, 1)) if vr is Array and vr.size() == 2 and (vr[0] is int or vr[0] is float) and (vr[1] is int or vr[1] is float) else Vector2i(-1, 0)
 	plan = Plan.sanitize(d.get("plan", []))
 	step = clampi(SaveGame.whole(d, "paso", 0), 0, maxi(plan.size(), 0))
 	step_t = maxf(SaveGame.num(d, "paso_t", 0.0), 0.0)

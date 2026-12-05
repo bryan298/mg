@@ -36,8 +36,9 @@ const RAKE_LEN: float = 1.55       ## el rastrillo: del puño a la cabeza (baja 
 const REEL_S: float = 0.6          ## al final de pescar, el tirón
 const ROD_LEN: float = 2.1         ## la caña, desde el puño
 const ROD_TILT: float = 0.62       ## cuánto sube la caña hacia adelante (rad)
-const ANIMS := [ANIM_WALK, ANIM_IDLE, ANIM_TAKE, ANIM_EAT, ANIM_CHOP, ANIM_FISH, ANIM_REEL, ANIM_RAKE, ANIM_DIG, ANIM_SOW, ANIM_REAP, ANIM_PULL]
-const LOOPED := [ANIM_WALK, ANIM_IDLE, ANIM_EAT, ANIM_CHOP]   ## agarrar se hace una vez
+const ANIM_GRIEF := "duelo"         ## arrodillado junto a la tumba (11.5·4d; si el modelo no la trae, quieto)
+const ANIMS := [ANIM_WALK, ANIM_IDLE, ANIM_TAKE, ANIM_EAT, ANIM_CHOP, ANIM_FISH, ANIM_REEL, ANIM_RAKE, ANIM_DIG, ANIM_SOW, ANIM_REAP, ANIM_PULL, ANIM_GRIEF]
+const LOOPED := [ANIM_WALK, ANIM_IDLE, ANIM_EAT, ANIM_CHOP, ANIM_GRIEF]   ## agarrar se hace una vez
 const NEAR_MAX: int = 24           ## cuántos con esqueleto, como mucho
 ## Lo que llevan (9.1), de cerca: el tronco o la piedra al hombro, la canasta o la ración en la
 ## mano. Colgado del hueso, así sigue al cuerpo; el ajuste se calcula sobre la pose de caminar.
@@ -84,6 +85,7 @@ class Pose extends RefCounted:
 	var looped := true         ## la animación va en bucle (todas menos agarrar)
 	var last_ph := -1.0        ## por dónde iba el golpe en el cuadro anterior (para saber cuándo pega)
 var _take_end: float = 4.7         ## dónde termina "agarrar" (el largo de la animación)
+var _grief_ok := false             ## algún modelo trae el gesto de duelo (11.5·4d)
 var _chop_len: float = 1.0         ## lo que dura un golpe ("talar")
 var _near := {}                    ## id → cuerpo {node, anim, mesh, key, code}
 var _game_t := 0.0                 ## el tiempo del juego (s): la boya, la onda y tiritar se quedan quietos en pausa (el revisor, 10b)
@@ -142,6 +144,7 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 		"construir", "partir", "salar", "trillar": return ANIM_CHOP   # trillar: el golpe por arriba, con el mayal   # salar (11e): el golpe de trabajo que se repite, con las manos vacías (el revisor: con agarrar se quedaba agachado quieto)
 		"rastrillar": return ANIM_RAKE
 		"esperar":   # el mercader detrás del mostrador (10·4, panel 3): cada tanto acomoda la mercadería
+			if st.get("duelo", false) == true: return ANIM_GRIEF   # arrodillado junto a la tumba (11.5·4d)
 			if String(st.get("que", "")).begins_with("atiende el puesto") and fmod(step_t, STALL_TIDY_EVERY) >= STALL_TIDY_EVERY - STALL_TIDY_S: return ANIM_TAKE
 	return ANIM_IDLE
 
@@ -193,6 +196,7 @@ func _process(delta: float) -> void:
 		var walking: bool = p.walking
 		var cur: Dictionary = {} if walking else p.current_step()   # quien camina, camina: no hace falta mirar el paso
 		var want := ANIM_WALK if walking else anim_for(false, cur, p.step_t)
+		if want == ANIM_GRIEF and not _grief_ok: want = ANIM_IDLE   # los modelos todavía sin el gesto de duelo
 		if st.anim != want:
 			st.anim = want
 			st.t = 0.0
@@ -1124,6 +1128,7 @@ func _scene(key: String) -> PackedScene:
 		for ap in probe.find_children("*", "AnimationPlayer", true, false):
 			for a in ANIMS:
 				if not (ap as AnimationPlayer).has_animation(a): continue
+				if a == ANIM_GRIEF: _grief_ok = true
 				var anim := (ap as AnimationPlayer).get_animation(a)
 				anim.loop_mode = Animation.LOOP_LINEAR if a in LOOPED else Animation.LOOP_NONE
 				if a == ANIM_TAKE: _take_end = anim.length - 0.05

@@ -16,9 +16,9 @@ extends SceneTree
 ## `dias=28 siembra=1`. (La primera corrida ponía la granja el día 2 y los campos el 4: las habas
 ## perdían la primavera; y sin chozas, el invierno los mataba de frío.)
 ## Uso: Godot --headless --path . --audio-driver Dummy -s tools/sondas/partida_emulada.gd -- semilla=1234 dias=3 velocidad=30
-## Registro: /tmp/salmar_sondas/reinicio/partida/registro.md
+## Registro: /tmp/salmar_sondas/reinicio/partida/registro.md (con SALMAR_SONDAS=x, en partida_x/)
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
-var OUT: String = _fotos() + "/salmar_sondas/reinicio/partida/"
+var OUT: String = _fotos() + "/salmar_sondas/reinicio/partida%s/" % ("" if OS.get_environment("SALMAR_SONDAS") == "" else "_" + OS.get_environment("SALMAR_SONDAS"))   # con SALMAR_SONDAS, su propia carpeta: varias sesiones corren partidas a la vez y el registro de una pisaba el de otra
 var days := 3
 var speed := 30.0
 var m = null

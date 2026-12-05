@@ -60,6 +60,7 @@ var deaths: Deaths = null            ## los muertos (11.5·4): lo que se guarda
 var bodies_view: BodiesView = null   ## los cuerpos sin enterrar
 var cemetery_view: CemeteryView = null   ## los cementerios, armados por tramos (11.5·4b)
 var grave_tip: GraveTip = null   ## lo que dice la lápida de la tumba bajo el mouse (11.5·4c)
+var mourning_view: MourningView = null   ## la casa de luto (11.5·4d)
 var _nav_baked := false            ## se horneó; falta que el mapa tenga la malla (ver _process)
 var build_ms: Dictionary = {}
 
@@ -324,6 +325,10 @@ func _ready() -> void:
 	cemetery_view.name = "Cementerios"
 	add_child(cemetery_view)
 	cemetery_view.setup(sites, t, deaths)
+	mourning_view = MourningView.new()   # la casa de luto: la cinta negra y la burbuja con la gota (11.5·4d)
+	mourning_view.name = "Luto"
+	add_child(mourning_view)
+	mourning_view.setup(sites, people)
 	felling = FellingView.new()   # el árbol que cae, la roca que se parte, tocones y astillas
 	felling.name = "LoQueSeCosecha"
 	add_child(felling)

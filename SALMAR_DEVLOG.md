@@ -3455,6 +3455,57 @@ Como decidió el usuario (`docs/ALDEANOS.md` 5.14 y 5.19): llevan el cuerpo los 
   - cargar a mitad del entierro.
 - Sonda nueva `sonda_entierro`: muere una aldeana, la cargan al hombro (fotos de costado y de atrás), cavan (foto) y la entierran (foto, aviso y lápida); un forastero va a la fosa común (foto); se interrumpe al que lleva otro cuerpo y al que le cava la tumba, y se simula cargar la partida a mitad de la fosa.
 
+
+## La muerte, parte d: el luto (paso 11.5·4d) (4 de diciembre, noche)
+
+Como decidió el usuario (`docs/ALDEANOS.md` 5.14 y 5.19). Referencia: `vida_7_cementerio.jpg`, panel 5.
+- **Quién queda de luto:** al morir alguien, su pareja, sus hijos y sus padres (`Mourning.kin`). Cada uno guarda a quién llora (`Person.mourns`, se guarda) y a lo sumo se acuerda de 6. Por un enemigo no hay luto.
+- **Cuánto dura** (`Mourning.until`):
+  - Sin tumba, 6 días desde la muerte.
+  - Con tumba, 3; si el entierro tardó más, el luto termina cuando lo entierran.
+  - La fosa común no es tumba.
+  - En la sonda, enterrada al rato, el luto pasó de 6 días a 3.
+- **De luto:**
+  - El ánimo baja 15 y caminan un 10 % más lento (`Needs.mood`, `Needs.speed_factor`).
+  - La carta lo dice: "de luto por Ilda Corvo (2 días más)".
+  - Por quién está de luto ahora (`Person.grief`) lo recalcula cada uno en el paso de las necesidades; el bebé en la cuna también.
+- **La aldea con sus muertos sin enterrar:** sin un cementerio terminado y con cuerpos de la aldea en el suelo, todos tienen 5 menos de ánimo, y la carta dice "con muertos sin enterrar". Se mira una vez por segundo (`Mourning.village_gloom`).
+- **La visita a la tumba:**
+  - Una vez por día se tira si va (45 %). Si le toca, de día y fuera del atardecer, va a arrodillarse 40 s a los pies de la tumba (el paso "esperar" con `duelo`, animación "duelo").
+  - El puntaje (0.62) está por encima del puesto, así el que trabaja también va. El hambre, la sed o el frío fuertes lo cortan.
+  - La tirada y la visita del día se guardan.
+- **La casa de luto** (`MourningView`): mientras alguien que vive ahí está de luto, la cinta negra en la puerta y la burbuja con la gota al lado del alero, que se mece apenas. Pasado el luto, la casa vuelve a estar como siempre.
+- **El arte:**
+  - La cinta, la burbuja y la animación "duelo" se las propuse a una sesión aparte, con esos nombres. Hasta que lleguen, la cinta y la burbuja se arman en código y el que va a la tumba queda de pie.
+- **Lo que arregló el revisor independiente:**
+  - el bebé en la cuna quedaba de luto hasta los 2 años, con la cinta en la puerta;
+  - la tirada de la visita se gastaba aunque perdiera contra el puesto, así que el que trabajaba no iba nunca;
+  - la visita del día no se guardaba;
+  - pruebas que no probaban nada (las del plan quedaban dentro de un `if` que podía no correr nunca);
+  - la sonda forzaba la visita en vez de dejar que la eligiera el Decider.
+- Pruebas en `test_luto` (8):
+  - cuánto dura;
+  - quiénes y por quién;
+  - la carta;
+  - el ánimo y el paso;
+  - la aldea sin cementerio;
+  - el guardado;
+  - la visita a la tumba;
+  - la casa de luto.
+- Sonda nueva `sonda_luto`:
+  - una familia en su choza, con un bebé en la cuna;
+  - muere la madre: luto de los suyos (y de nadie más), la carta, la aldea triste y la casa de luto (foto);
+  - el cementerio: la entierran y el luto se acorta;
+  - el viudo elige ir a la tumba (foto);
+  - pasado el luto, nadie de luto, tampoco el bebé, y la casa como siempre.
+- **El registro de la partida emulada era compartido:** todas las sesiones de la máquina escribían `/tmp/salmar_sondas/reinicio/partida/registro.md`, y con tres sesiones corriendo años a la vez, uno leía el registro de otra. Con `SALMAR_SONDAS=x`, `partida_emulada.gd` ahora escribe en `partida_x/`, y el lote usa el suyo.
+- **El año emulado y la carga de la máquina** (medido el 4-dic, semilla 1234, 28 días):
+  - Corrido solo, antes de juntar el mercado y el buey: 2 muertes de hambre (días 27 y 28).
+  - Con otras dos sesiones corriendo Godot: 5 muertes con el commit de antes de juntar y 6 con todo junto, y en los dos se acaba la comida el día 25.
+  - La diferencia entre juntar o no queda dentro del ruido. Lo que pesa es la carga: la simulación no es del todo independiente de los cuadros, y con la máquina ocupada el año sale peor.
+  - Hay que medir el equilibrio con la máquina quieta, o con varias semillas.
+
+
 ## Lo que sigue
 
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.

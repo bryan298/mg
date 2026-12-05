@@ -65,6 +65,8 @@ var _barrows_synced := false        ## las carretillas en la mano, anotadas en S
 var oxen: Oxen = null              ## los bueyes (10·3b): quién lleva a cuál
 var deaths: Deaths = null          ## los muertos (11.5·4): el cuerpo queda donde murió, hasta que lo entierran
 var burials := Burials.new()       ## quién lleva a qué muerto y qué lugar del cementerio se está cavando (11.5·4c; no se guarda)
+var _gloom := false                ## la aldea con muertos sin enterrar y sin cementerio (11.5·4d; Mourning.village_gloom)
+var _gloom_t := 0.0
 var _oxen_synced := false          ## los bueyes con el yugo puesto, anotados en Oxen: al cargar, o si cambia la gente
 var _hold_frame := -1              ## lo que esperan los bueyes (Oxen.hold), calculado una vez por cuadro
 var _hold := {}
@@ -151,6 +153,13 @@ func step(delta: float) -> void:
 			_rethink_idle(ch)
 			jobs_changed.emit(ch)
 	_homes_t += delta
+	_gloom_t += delta
+	if _gloom_t >= 1.0:   # cada segundo: hay muertos de la aldea sin enterrar y ningún cementerio (11.5·4d)
+		_gloom_t = 0.0
+		var gloom := Mourning.village_gloom(deaths, sites)
+		if gloom != _gloom:   # a todos, también al bebé en su cuna (no pasa por el paso de las necesidades)
+			_gloom = gloom
+			for q in people.all(): q.gloom = gloom
 	if sites and (homes_dirty or _homes_t >= HOMES_EVERY): rehouse()   # quién vive dónde (10c)
 	if Clock.day != _speed_day:   # la velocidad cambia con la edad: una vez por día alcanza
 		_speed_day = Clock.day
@@ -210,6 +219,7 @@ func think(p: Person, dt: float) -> void:
 	# cuidan los suyos). Su plan es quedarse ahí (así nadie lo cuenta como ocioso). A los 2, camina.
 	p.in_cradle = Families.is_baby(p, float(Clock.day) + Clock.hour / 24.0)
 	if p.in_cradle:
+		if not p.mourns.is_empty() or not p.grief.is_empty() or p.gloom != _gloom: refresh_grief(p)   # el luto del bebé también termina (el revisor: quedaba hasta los 2 años, con la cinta en la puerta)
 		if p.current_step().get("k") != "esperar":
 			p.plan = [Plan.wait(600.0, "duerme en su cuna")]
 			p.step = 0
@@ -227,6 +237,7 @@ func think(p: Person, dt: float) -> void:
 		var hours := p.need_t / GameClock.seconds_per_hour(Clock.hour)
 		p.need_t = 0.0
 		var sleeping := p.hidden()
+		refresh_grief(p)   # el luto de ahora (11.5·4d): baja el ánimo y el paso
 		Needs.tick(p, hours, p.walking, sleeping)
 		Needs.warm(p, hours, Climate.warmth_rate(felt_of(p)))   # el frío (paso 8.2)
 		var harm := Needs.harm(p, hours)
@@ -748,6 +759,11 @@ func _decide(p: Person) -> void:
 	if not d.get("reserve_haul", []).is_empty() or d.get("reserve_ox", -1) >= 0: _hold_frame = -1   # cambió lo que falta o quién lleva a cuál: lo que esperan los bueyes se vuelve a calcular
 	stats.decisions += 1
 
+## El luto de `p` ahora (11.5·4d): por quién (el que termina más tarde) y si la aldea está triste.
+func refresh_grief(p: Person) -> void:
+	p.grief = Mourning.active(p.mourns, deaths, float(Clock.day) + Clock.hour / 24.0) if not p.mourns.is_empty() else {}
+	p.gloom = _gloom
+
 ## Al cargar una partida (11.5·4c): quién lleva a cada muerto no se guarda. El que estaba cavando
 ## sigue (se le vuelve a anotar el muerto y el lugar); el que iba a buscarlo o lo llevaba al hombro
 ## decide de nuevo, y el cuerpo queda en el suelo donde estaba él. Las fosas abiertas de nadie se tapan.
@@ -917,6 +933,11 @@ func die(p: Person, cause: String) -> void:
 		var face := heading(id)
 		var yaw := atan2(face.x, face.z) if face.length() > 0.01 else p.rng.randf() * TAU
 		deaths.add(p, cause, float(Clock.day) + Clock.hour / 24.0, body_spot(p.position, _body_obstacles(), _on_dry_land), yaw)
+		for kin_id in Mourning.kin(p, people.all()):   # la familia queda de luto (11.5·4d)
+			var q := people.get_person(kin_id)
+			if q == null: continue
+			Mourning.remember(q, id)
+			refresh_grief(q)
 	people.remove(id)
 	Events.person_died.emit(id, who, cause)
 	if cause == "vejez":   # como Farthest Frontier 1.0: el de vejez va aparte, menos alarmante (11.5·1)

@@ -162,7 +162,10 @@ static func sanitize(raw) -> Array:
 				var g := go_to(Vector3(SaveGame.num(st, "x"), 0.0, SaveGame.num(st, "z")), SaveGame.text(st, "que", "camina"))
 				if st.get("llegada", false) == true: g["llegada"] = true   # la caminata de los que llegan por mar (11.5·2)
 				out.append(g)
-			"esperar": out.append(wait(SaveGame.num(st, "s"), SaveGame.text(st, "que", "espera"), face if st.has("mx") else Vector3.INF))
+			"esperar":
+				var w := wait(SaveGame.num(st, "s"), SaveGame.text(st, "que", "espera"), face if st.has("mx") else Vector3.INF)
+				if st.get("duelo", false) == true: w["duelo"] = true   # junto a la tumba, arrodillado (11.5·4d)
+				out.append(w)
 			"tomar": out.append(take(SaveGame.whole(st, "pila", -1), face, SaveGame.text(st, "que", "agarra comida"), clampi(SaveGame.whole(st, "n", 1), 1, 40)))   # con la carretilla, hasta 24
 			"partir": out.append(split(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "parte leña")))
 			"rastrillar": out.append(rake(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "rastrilla sal")))
