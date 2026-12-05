@@ -137,6 +137,10 @@ func step(delta: float) -> void:
 				if p.carry != "": hands[p.carry] = int(hands.get(p.carry, 0)) + p.carry_n
 			for c in sites.check_limits(stocks, hands):
 				if not c[1]: _back_to_work(int(c[0]))
+	_bell_t += delta
+	if _bell_t >= 0.25:   # la campana (12c-3), cuatro veces por segundo de juego
+		_bell_t = 0.0
+		_bell_tick()
 	if sites:   # las salinas (11d): el sol seca los estanques; la lluvia disuelve la sal
 		var day_now := not GameClock.is_night_hour(Clock.hour)
 		var w: Dictionary = _weather
@@ -605,7 +609,18 @@ func _run(p: Person, t: float) -> float:
 			return _fight(p, st, t)
 		"refugiarse":   # adentro de la casa hasta que los lobos se vayan (12c)
 			if p.step_t == 0.0 and st.has("x") and Vector2(p.position.x - SaveGame.num(st, "x"), p.position.z - SaveGame.num(st, "z")).length() > 4.0:
+				if st.has("campana"): _bell_failed[p.id] = now_hours()   # no se le vuelve a mandar a esa puerta enseguida (el revisor)
 				_fail(p)   # no llegó a la puerta: a la intemperie no se esconde (el revisor)
+				return t
+			if st.has("campana"):   # por la campana (12c-3): adentro mientras suene
+				if sites and sites.ringing(SaveGame.whole(st, "campana", -1)):
+					if Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT or Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT:
+						_bell_out[p.id] = now_hours()   # con hambre o sed sale a comer y a tomar: un rato no se lo vuelve a mandar adentro (el revisor: se moría adentro)
+						_next(p)
+						return t
+					p.step_t += t
+					return 0.0
+				_next(p)
 				return t
 			var need: float = SaveGame.num(st, "s") - p.step_t
 			if t < need:
@@ -614,7 +629,26 @@ func _run(p: Person, t: float) -> float:
 			if wildlife_run and (wildlife_run.hunted(p.id) or wildlife_run.danger_at(p.position, -8.0)):   # todavía hay lobos cerca de la puerta
 				p.step_t = maxf(SaveGame.num(st, "s") - 6.0, 0.0)
 				return 0.0
+			if sites and sites.ringing_bell() >= 0:   # suena la campana: se queda (sin salir y volver a entrar: el revisor)
+				st["campana"] = sites.ringing_bell()
+				return 0.0
 			_next(p)
+			return t - need
+		"tocar_campana":   # tira de la soga (12c-3): la campana se balancea mientras toca
+			var bell := SaveGame.whole(st, "obra", -1)
+			var s: Dictionary = sites.get_site(bell) if sites else {}
+			if s.is_empty() or not sites.ringing(bell) or (p.step_t == 0.0 and Vector2(p.position.x - Sites.ring_spot(s).x, p.position.z - Sites.ring_spot(s).z).length() > 2.5):
+				if not s.is_empty(): s["tocando"] = false
+				_next(p)   # ya pasó, o no llegó a la soga
+				return t
+			s["tocando"] = true
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			s["tocando"] = false
+			s["tocada"] = true   # recién ahora: si lo cortaban antes, la campana quedaba sonando y muda (el revisor)
+			_next(p)   # tocó: ahora se mete él también (_bell_tick)
 			return t - need
 		"caido":   # tendido (12c): lo corre _bleed
 			return 0.0
@@ -1346,7 +1380,7 @@ func wolves_spotted(p: Person, den: int) -> void:
 	var now := now_hours()
 	if now - float(_attack_said.get(den, -100.0)) > 2.0:
 		_attack_said[den] = now
-		Events.say("¡Lobos! Acechan a %s cerca de su guarida." % p.name.get_slice(" ", 0), "danger")
+		Events.say("¡Lobos! Acechan a %s cerca de su guarida.%s" % [p.name.get_slice(" ", 0), " Tocá la campana." if sites and sites.has_bell() and sites.ringing_bell() < 0 else ""], "danger")
 	if not Fight.armed_step(p.current_step()) or p.age(float(Clock.day)) < PeopleBalance.ADULT_AGE: _flee_home(p)
 	_alarm(p.position, p.id)
 	var wolf := _wolf_after(p.id)
@@ -1429,6 +1463,115 @@ func _is_hunter(q: Person) -> bool:
 	var s := sites.get_site(q.job)
 	return not s.is_empty() and bool(Sites.BUILDINGS.get(String(s.tipo), {}).get("caza", false))
 
+# ── La campana (12c-3; docs/ALDEANOS.md 5.21) ───────────────────────────────
+const RING_S: float = 14.0          ## s que la toca el que corre a la soga
+const BELL_SEND_M: float = 160.0    ## lo oye y se mete a lo sumo el que está a tanto de la campana (la isla es chica: casi todos)
+const BELL_MAX_H: float = 4.0       ## horas de juego que suena como mucho: después se calla sola (si el jugador se olvidó, nadie se queda encerrado)
+const BELL_OUT_H: float = 1.0       ## el que salió a comer o tomar, o no llegó a la puerta, no vuelve a mandarse adentro por tanto
+var _bell_seen := -2                ## la campana que sonaba en el cuadro anterior (para el aviso); -2: recién cargada (sin aviso)
+var _bell_t := 0.0
+var _bell_since := -1.0             ## desde cuándo suena (horas de juego)
+var _bell_out := {}                 ## persona → cuándo salió con hambre o sed
+var _bell_failed := {}              ## persona → cuándo no llegó a la puerta
+
+## Cada cuadro: con una campana sonando, que alguien la toque y que todos se metan adentro (el cazador
+## no: vigila junto a la campana y sale si los lobos o un jabalí atacan, _call_hunters). Al callarse,
+## los que se refugiaron por ella vuelven solos (el paso "refugiarse" la mira).
+func _bell_tick() -> void:
+	if sites == null: return
+	var bell := sites.ringing_bell()
+	var now := now_hours()
+	if bell != _bell_seen:
+		if _bell_seen != -2:   # recién cargada la partida: sin aviso (el revisor)
+			if bell >= 0: Events.say("Suena la campana: todos a las casas.", "warning")
+			elif _bell_seen >= 0: Events.say("Ya pasó: vuelven a lo suyo.", "info")
+		_bell_seen = bell
+		_bell_since = now
+		_bell_out.clear()
+		_bell_failed.clear()
+	if bell < 0: return
+	if now - _bell_since > BELL_MAX_H:   # se calla sola: nadie se queda encerrado si el jugador se olvidó (el revisor)
+		Events.say("La campana sonó %d horas y se calló: vuelven a lo suyo." % int(BELL_MAX_H), "info")
+		sites.set_ringing(bell, false)
+		return
+	var s := sites.get_site(bell)
+	var spot := Sites.ring_spot(s)
+	var ringer: Person = people.get_person(int(s.get("tocador", -1)))
+	if ringer != null and not _plan_has(ringer, ["tocar_campana"]): ringer = null
+	if ringer == null and not bool(s.get("tocada", false)):   # el adulto libre más cerca corre a la soga (otro, si al de antes lo cortaron)
+		var best: Person = null
+		var best_d := INF
+		for q in people.all():
+			if not _can_ring(q): continue
+			var d := Vector2(q.position.x - spot.x, q.position.z - spot.z).length()
+			if d < best_d:
+				best_d = d
+				best = q
+		if best != null:
+			s["tocador"] = best.id
+			_set_plan(best, [Plan.flee(spot, "corre a tocar la campana"), Plan.ring_bell(bell, s.pos, RING_S, "toca la campana")])
+			ringer = best
+	var night := GameClock.is_night_hour(Clock.hour)
+	for q in people.all():
+		if q == ringer or q.hidden() or q.fallen >= 0.0 or q.carried_by >= 0 or q.in_cradle: continue
+		if Vector2(q.position.x - s.pos.x, q.position.z - s.pos.z).length() > BELL_SEND_M: continue
+		var st: Dictionary = q.current_step()
+		if String(st.get("k", "")) in ["pelear", "caido", "rescatar", "acostar", "tocar_campana", "curar", "curarse"] or st.get("huye", false) == true or st.get("llegada", false) == true: continue   # la cura sigue; la caminata del que llega por mar no se corta
+		if q.carry == "herido" or _plan_has(q, ["refugiarse", "rescatar", "acostar"]): continue
+		if now - float(_bell_out.get(q.id, -100.0)) < BELL_OUT_H or now - float(_bell_failed.get(q.id, -100.0)) < BELL_OUT_H: continue
+		var hungry := Needs.value(q, Needs.SATIETY) < PeopleBalance.URGENT or Needs.value(q, Needs.THIRST) < PeopleBalance.URGENT
+		if _is_hunter(q) and not night and not hungry:   # el cazador vigila junto a la campana de día (y sale si atacan: _call_hunters); de noche o con hambre, como todos
+			if not _plan_has_flag(q, "vigila") and not _plan_has_flag(q, "defensa"):
+				var w := Plan.wait(60.0, "vigila con el arco junto a la campana", s.pos)
+				w["vigila"] = true
+				_set_plan(q, [Plan.go_to(spot + (spot - s.pos).normalized() * 2.5, "va a vigilar junto a la campana"), w])
+			continue
+		if hungry:
+			_bell_out[q.id] = now   # primero come y toma
+			continue
+		_shelter_from_bell(q, bell)
+
+## ¿Tiene en lo que le queda del plan un paso de estos? (sin copiar el plan: corre seguido)
+func _plan_has(q: Person, kinds: Array) -> bool:
+	for i in range(q.step, q.plan.size()):
+		if String(q.plan[i].get("k", "")) in kinds: return true
+	return false
+
+func _plan_has_flag(q: Person, flag: String) -> bool:
+	for i in range(q.step, q.plan.size()):
+		if q.plan[i].get(flag, false) == true: return true
+	return false
+
+func _can_ring(q: Person) -> bool:
+	if q.fallen >= 0.0 or q.carried_by >= 0 or q.carry == "herido" or q.in_cradle or q.hidden() or q.age(float(Clock.day)) < PeopleBalance.ADULT_AGE: return false
+	if q.health < Decider.REST_BELOW or _is_hunter(q): return false
+	if wildlife_run and (wildlife_run.hunted(q.id) or wildlife_run.danger_at(q.position, 0.0)): return false   # no se manda al poste al que tienen los lobos encima (el revisor)
+	return not String(q.current_step().get("k", "")) in ["pelear", "caido", "rescatar", "acostar", "curar", "curarse", "refugiarse"] and q.current_step().get("huye", false) != true
+
+## Se mete en la casa (o la carpa) más cerca, a paso ligero, y se queda mientras suene.
+func _shelter_from_bell(q: Person, bell: int) -> void:
+	var best := Vector3.INF
+	var best_home := -1
+	var best_d := INF
+	for h in sites.sites:
+		if not Sites.is_home(h) or String(h.estado) != "lista": continue
+		var door := Sites.door_of(h)
+		var d := Vector2(door.x - q.position.x, door.z - q.position.z).length()
+		if d < best_d:
+			best_d = d
+			best = door
+			best_home = int(h.id)
+	for door in tents:
+		var d := Vector2(door.x - q.position.x, door.z - q.position.z).length()
+		if d < best_d:
+			best_d = d
+			best = door
+			best_home = -1
+	if best == Vector3.INF: best = camp
+	var go := Plan.go_to(best, "va a la casa: suena la campana")
+	go["corre"] = Plan.BACK_OFF_PACE
+	_set_plan(q, [go, Plan.shelter(best_home, 1.0, "se refugia: suena la campana", best, bell)])
+
 # ── El jabalí (12c-2; Fight, WildlifeRun._think_boar) ───────────────────────
 var _boar_said := {}   ## guarida → cuándo se avisó (horas de juego)
 
@@ -1451,7 +1594,7 @@ func boar_grunt(p: Person, boar: int) -> void:
 func boar_charge(p: Person, boar: int) -> void:
 	if people.get_person(p.id) == null or p.fallen >= 0.0 or wildlife == null or not wildlife.animals.has(boar): return
 	var a: Dictionary = wildlife.animals[boar]
-	_say_boar(int(a.lugar), "¡Un jabalí carga contra %s!" % p.name.get_slice(" ", 0), "danger")
+	_say_boar(int(a.lugar), "¡Un jabalí carga contra %s!" % p.name.get_slice(" ", 0), "danger")   # (sin "tocá la campana": la carga dura segundos)
 	if _hunting(p, boar) or String(p.current_step().get("k", "")) == "pelear": return
 	if p.carry == "herido" or p.carry.begins_with("presa_"): return   # con un herido o una presa al hombro sigue a su paso: soltarlos en el revolcadero sería peor (el revisor)
 	_boar_flee(p, a)
@@ -1521,7 +1664,8 @@ func _send_rescuer(p: Person) -> void:
 		if q.id == p.id or q.fallen >= 0.0 or q.in_cradle or q.age(float(Clock.day)) < PeopleBalance.ADULT_AGE: continue
 		if q.health < Decider.REST_BELOW: continue   # herido él también
 		var st: Dictionary = q.current_step()
-		if String(st.get("k", "")) in ["pelear", "refugiarse", "rescatar", "acostar", "reposar", "paciente"] or st.get("huye", false) == true or q.carry == "herido": continue
+		if String(st.get("k", "")) in ["pelear", "rescatar", "acostar", "reposar", "paciente"] or st.get("huye", false) == true or q.carry == "herido": continue
+		if String(st.get("k", "")) == "refugiarse" and not st.has("campana"): continue   # de los lobos no sale; de la campana sí, a levantar a un caído (el revisor: nadie lo levantaba)
 		if now - float(_rescue_sent.get(q.id, -100.0)) < 0.5: continue   # ya se lo mandó hace poco y eligió otra cosa (el revisor: lo despertaba toda la noche)
 		var d := Vector2(q.position.x - p.position.x, q.position.z - p.position.z).length()
 		if d < best_d and d < RESCUE_SEND_M:

@@ -60,6 +60,7 @@ func setup(p_sites: Sites) -> void:
 
 ## El aviso de frío sobre cada casa terminada sin leña, cuando hace frío (cada medio segundo).
 func _process(delta: float) -> void:
+	_swing_bells(delta)
 	_cold_t -= delta
 	if _cold_t > 0.0 or _cold == null: return
 	_cold_t = 0.5
@@ -467,3 +468,40 @@ func _load(model: String, parent: Node3D) -> Node3D:
 	var n: Node3D = (load(MODELS % model) as PackedScene).instantiate()
 	parent.add_child(n)
 	return n
+
+## La campana (12c-3): se balancea mientras alguien tira de la soga, y se queda quieta de a poco. El
+## nodo "Campana" y la "Soga" (salmar_campana.py) tienen el origen en el eje: girar en X la balancea.
+const BELL_SWING: float = 0.55   ## rad de un lado y del otro
+const BELL_HZ: float = 0.87      ## idas y vueltas por segundo
+var _bells := {}                 ## obra → {nodes: [Campana, Soga], fase, amp}
+var _bell_scan := 0.0
+var _any_bell := false
+func _swing_bells(delta: float) -> void:
+	_bell_scan -= delta
+	if _bell_scan <= 0.0:   # ¿hay alguna campana? una vez por segundo (recorre las obras)
+		_bell_scan = 1.0
+		_any_bell = sites.has_bell()
+	if not _any_bell: return   # sin campana, nada que recorrer cada cuadro (el revisor)
+	for id in _nodes:
+		var e: Dictionary = _nodes[id]
+		if not e.has("es_campana"):
+			var s0 := sites.get_site(id)
+			e["es_campana"] = not s0.is_empty() and bool(Sites.BUILDINGS[s0.tipo].get("campana", false))
+		if not bool(e.es_campana): continue
+		var s := sites.get_site(id)
+		if s.is_empty(): continue
+		var model = e.get("building")
+		if model == null: continue
+		if not _bells.has(id):
+			var ns: Array = []
+			for n in ["Campana", "Soga"]:
+				var found = (model as Node).find_child(n, true, false)
+				if found: ns.append(found)
+			_bells[id] = {"nodes": ns, "fase": 0.0, "amp": 0.0}
+		var b: Dictionary = _bells[id]
+		var ringing: bool = bool(s.get("tocando", false))
+		b.amp = move_toward(float(b.amp), BELL_SWING if ringing else 0.0, delta * (1.2 if ringing else 0.35))
+		b.fase = fmod(float(b.fase) + delta * TAU * BELL_HZ, TAU)
+		for n in b.nodes: (n as Node3D).rotation.x = sin(float(b.fase)) * float(b.amp)
+	for id in _bells.keys():
+		if not _nodes.has(id): _bells.erase(id)

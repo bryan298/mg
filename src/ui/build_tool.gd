@@ -13,7 +13,7 @@ const OPTIONS := [["deposito", "Depósito (B)", KEY_B], ["choza", "Choza (V)", K
 	["lenera", "Leñera (F)", KEY_F], ["pescador", "Choza del pescador (K)", KEY_K], ["salina", "Salina (N)", KEY_N],
 	["pozo", "Pozo (Z)", KEY_Z], ["granero", "Granero (O)", KEY_O], ["saladero", "Saladero (U)", KEY_U],   # 11e   # 10c: el barrio lejos se abastece cerca
 	["granja", "Granja (J)", KEY_J], ["corral", "Corral (Y)", KEY_Y], ["puesto", "Puesto de mercado (M)", KEY_M],
-	["cementerio", "Cementerio (X)", KEY_X], ["fosa", "Fosa común (T)", KEY_T], ["cazador", "Cabaña del cazador (I)", KEY_I], ["curandera", "Choza de la curandera (8)", KEY_8]]   # 12b · 12d (las letras libres las usa la cámara)   # la siembra · los bueyes (10·3) · el mercado (10·4) · la muerte (11.5·4)
+	["cementerio", "Cementerio (X)", KEY_X], ["fosa", "Fosa común (T)", KEY_T], ["cazador", "Cabaña del cazador (I)", KEY_I], ["curandera", "Choza de la curandera (8)", KEY_8], ["campana", "Campana (9)", KEY_9]]   # 12b · 12d (las letras libres las usa la cámara)   # la siembra · los bueyes (10·3) · el mercado (10·4) · la muerte (11.5·4)
 const MAX_SLOPE: float = 10.0
 const GAP_SITES: float = 2.0       ## entre obras, además de los radios
 

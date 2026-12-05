@@ -66,6 +66,7 @@ var _zone_aim := Vector3.INF
 var _move_btn: Button = null
 var _goal_row: HBoxContainer = null   ## la meta de la leñera (paso 11): − la meta +, y volver a la sugerida
 var _boar_btn: CheckButton = null     ## la cabaña del cazador (12c-2): si caza jabalíes
+var _bell_btn: Button = null          ## la campana (12c-3): tocarla y "Ya pasó"
 var _goal_n: Label = null
 var _goal_auto: Button = null
 var _limit_box: VBoxContainer = null   ## la meta de un edificio que produce (10·1): parar en, volver bajo, la barra, automático
@@ -323,6 +324,13 @@ func _build(world: Node3D) -> void:
 	_store.custom_minimum_size = Vector2(290, 0)
 	_store.visible = false
 	box.add_child(_store)
+	_bell_btn = Button.new()   # la campana (12c-3): todos adentro mientras suene
+	_bell_btn.name = "TocarCampana"
+	_bell_btn.focus_mode = Control.FOCUS_NONE
+	_bell_btn.visible = false
+	UIStyle.style_button(_bell_btn)
+	_bell_btn.pressed.connect(func(): sites.set_ringing(selected, not sites.ringing(selected)))
+	box.add_child(_bell_btn)
 	_barrow_row = HBoxContainer.new()   # las carretillas (10·2, panel 3 de la referencia de la interfaz)
 	_barrow_row.name = "Carretillas"
 	_barrow_row.add_theme_constant_override("separation", 10)
@@ -537,12 +545,21 @@ func _refresh_store(s: Dictionary, info: Dictionary, done: bool) -> void:
 			for p in stocks.piles:
 				if int(p.get("obra", -1)) == int(s.id) and String(p.tipo) == "gavilla": sheaves += int(p.n)
 		_sheaf_n.text = "%d" % sheaves
-	_store.visible = done and (info.get("granero", false) or info.get("pozo", false) or info.get("cementerio", false) or info.get("fosa", false))
+	_bell_btn.visible = done and info.get("campana", false)
+	if _bell_btn.visible:
+		var on := sites.ringing(int(s.id))
+		_bell_btn.text = "  Ya pasó: que vuelvan a lo suyo  " if on else "  Tocar la campana  "
+		_bell_btn.tooltip_text = "Todos se quedan adentro mientras suene; el cazador vigila." if not on else "Apaga la campana: todos vuelven a lo suyo."
+	_store.visible = done and (info.get("granero", false) or info.get("pozo", false) or info.get("cementerio", false) or info.get("fosa", false) or info.get("campana", false))
 	_granary_rows.visible = done and info.get("granero", false)
 	if not _store.visible: return
 	if info.get("cementerio", false) or info.get("fosa", false):   # 11.5·4b: cuántos lugares quedan
 		_store.text = burial_text(s, deaths)
 		_store.add_theme_color_override("font_color", UIStyle.INK_SOFT)
+		return
+	if info.get("campana", false):
+		_store.text = "Suena: todos adentro de las casas; el cazador vigila." if sites.ringing(int(s.id)) else "Si hay lobos o un jabalí cerca de la aldea, tocala: todos se meten en las casas y el cazador sale."
+		_store.add_theme_color_override("font_color", UIStyle.INK_RED if sites.ringing(int(s.id)) else UIStyle.INK_SOFT)
 		return
 	if info.get("pozo", false):
 		_store.text = "Agua dulce: acá toman y llenan el balde los que viven cerca."

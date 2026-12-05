@@ -121,6 +121,10 @@ const BUILDINGS := {
 	"puesto": {"nombre": "puesto de mercado", "fem": false, "pide": {"madera": 5}, "trabajo": 45.0, "radio": 1.8, "constructores": 2,
 		"mercado": true, "armazon": "armazon_puesto", "solido": [2.3, 0.6], "solido_c": [0.0, 0.55],
 		"puestos": 1, "oficio": ["mercader", "mercadera"], "oficios": "mercaderes"},
+	## La campana (12c-3; docs/ALDEANOS.md 5.21, panel ALARM de la referencia 3): un poste con la campana.
+	## Tocarla (el botón de su ficha) manda a todos adentro; el más cerca la toca desde la soga (`toca`).
+	"campana": {"nombre": "campana", "fem": true, "pide": {"madera": 4}, "trabajo": 30.0, "radio": 0.9, "constructores": 2,
+		"campana": true, "toca": Vector3(0.55, 0.0, 1.25), "armazon": "armazon_campana", "solido": [0.9, 0.9]},   # salmar_campana.py: la soga adelante a la derecha
 	# El cementerio (11.5·4b; docs/ALDEANOS.md 5.19): se traza del tamaño que quiera el jugador
 	# (CemeteryTool, Cemetery.spec): lo que pide, el trabajo, el radio, el ancho y el fondo van en la obra.
 	# Lo de acá es lo de uno de 6 × 2 tumbas, para el menú. Lo arma CemeteryView (el muro por tramos).
@@ -346,6 +350,35 @@ func set_limit(id: int, on: bool, tope: int, minimo: int) -> void:
 	changed.emit(id)
 
 ## ¿Está parado por su meta?
+## La campana (12c-3): suena mientras el jugador no diga "Ya pasó". `tocando` (sin guardar) es si alguien
+## está tirando de la soga ahora (el dibujo la balancea).
+func set_ringing(id: int, on: bool) -> void:
+	var s := get_site(id)
+	if s.is_empty() or not BUILDINGS[s.tipo].get("campana", false) or bool(s.get("suena", false)) == on: return
+	s["suena"] = on
+	s["tocada"] = false   # la próxima vez, alguien corre a tocarla otra vez
+	s["tocador"] = -1
+	if not on: s["tocando"] = false
+	changed.emit(id)
+
+func ringing(id: int) -> bool:
+	var s := get_site(id)
+	return not s.is_empty() and bool(s.get("suena", false)) and String(s.estado) == "lista"
+
+## La campana que está sonando (la primera), o -1.
+func ringing_bell() -> int:
+	for s in sites:
+		if bool(s.get("suena", false)) and String(s.estado) == "lista": return int(s.id)
+	return -1
+
+## ¿Hay alguna campana terminada? (para el aviso de los lobos: "tocá la campana")
+func has_bell() -> bool:
+	return sites.any(func(s): return bool(BUILDINGS[s.tipo].get("campana", false)) and String(s.estado) == "lista")
+
+## Donde se para el que toca la campana, en el mundo.
+static func ring_spot(s: Dictionary) -> Vector3:
+	return s.pos + Basis(Vector3.UP, float(s.yaw)) * Vector3(BUILDINGS[s.tipo].get("toca", Vector3.ZERO))
+
 ## La cabaña del cazador caza jabalíes (12c-2; como Farthest Frontier, solo si se lo pide el jugador).
 func set_boar_hunt(id: int, on: bool) -> void:
 	var s := get_site(id)
@@ -1093,7 +1126,7 @@ func save_state() -> Dictionary:
 	return {"siguiente": next_id, "obras": sites.map(func(s): return {"id": s.id, "tipo": s.tipo, "pos": [s.pos.x, s.pos.y, s.pos.z],
 		"giro": s.yaw, "llego": s.llego.duplicate(), "trabajo": s.trabajo, "estado": s.estado, "prioridad": s.get("prioridad", 0),
 		"cupo": s.get("cupo", 0), "auto": s.get("auto", true), "zona": ([s.zona_c.x, s.zona_c.y, s.zona_c.z] if s.has("zona_c") else null),
-		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0)), "jabali": bool(s.get("jabali", false))}), "quemado": snappedf(burned, 0.001)}
+		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0)), "jabali": bool(s.get("jabali", false)), "suena": bool(s.get("suena", false)), "tocada": bool(s.get("tocada", false))}), "quemado": snappedf(burned, 0.001)}
 
 func load_state(d: Dictionary) -> void:
 	sites.clear()
@@ -1146,6 +1179,9 @@ func load_state(d: Dictionary) -> void:
 			sites[sites.size() - 1]["tumbas"] = graves
 		if bool(BUILDINGS[tipo].get("fosa", false)): sites[sites.size() - 1]["cuerpos"] = clampi(SaveGame.whole(sd, "cuerpos", 0), 0, FOSA_CAP)
 		if bool(BUILDINGS[tipo].get("caza", false)) and sd.get("jabali", false) == true: sites[sites.size() - 1]["jabali"] = true   # caza jabalíes (12c-2)
+		if bool(BUILDINGS[tipo].get("campana", false)) and sd.get("suena", false) == true:   # la campana sonando (12c-3): ya tocada, nadie la vuelve a tocar al cargar
+			sites[sites.size() - 1]["suena"] = true
+			sites[sites.size() - 1]["tocada"] = sd.get("tocada", false) == true
 		var goal := SaveGame.whole(sd, "meta", -1)   # la meta de la leñera (paso 11); -1: la sugerida
 		if goal >= 0: sites[sites.size() - 1]["meta"] = clampi(goal, 0, PeopleBalance.FIREWOOD_GOAL_MAX)
 		var lim = sd.get("limite", {})   # la meta de un edificio que produce (10·1)

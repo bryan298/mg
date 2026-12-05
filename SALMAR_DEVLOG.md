@@ -3793,6 +3793,55 @@ Los "cerdos agresivos" del pedido del usuario. Diseño en `docs/ALDEANOS.md` 5.2
     - **`sonda_vida`**, "se guarda sin él", buscaba el número del muerto en todo el guardado, y desde la fauna (12a) los animales también guardan "id" con números que coinciden con los de la gente. Ahora mira solo la sección de la gente;
   - la partida de 8 días: todo bien. La regresión: 0 de 14 fotos para revisar. El rendimiento: 120 FPS.
 
+## El mercado, parte d: la medición controlada (paso 10·4d) (5 de diciembre, de madrugada)
+
+El año emulado ponía el puesto recién en invierno y no medía nada. Ahora hay una medición aparte (`tools/sondas/medir_mercado.gd`):
+- tres chozas terminadas, con el puesto entre ellas (`puesto=1`) o sin él (`puesto=0`);
+- una cabaña del leñador y dos chozas de recolectora con su zona sobre su recurso, para que el tiempo que ahorra el mercado se pueda ir en trabajo (sin oficios, la primera prueba dio 0 s de trabajo: la gente solo esperaba);
+- 4 días de verano a ×30, sobre una copia quieta del árbol.
+
+| Semilla | Mandados sin puesto | Mandados con puesto | Repartos | Metros caminados (sin → con) | Trabajo (sin → con) |
+|---|---|---|---|---|---|
+| 1234 | 29 y 28 | 16 y 16 | 8 y 9 | ~5.850 → ~6.060 | 228–237 s → 257–261 s |
+| 77 | 31 y 33 | 17 y 24 | 8 y 9 | ~5.800 → ~5.780 | 28–40 s, casi sin trabajo de oficio en las dos |
+
+- **Lo que dice:**
+  - el puesto hace lo que tenía que hacer: los mandados de las casas bajan entre un 27 % y un 48 %, y el mercader hace 8 o 9 repartos;
+  - los metros caminados no bajan: el mercader camina lo que antes caminaban los vecinos (llena el puesto desde las pilas y reparte);
+  - en la 1234 el trabajo sube un 11 % (el tiempo de los mandados se va en trabajo);
+  - en la 77 casi nadie trabaja en su oficio (las zonas quedaron con poco), así que no dice nada del trabajo.
+- **Para decidir con el usuario:** con tres chozas el mercado cambia mandados por los pasos del mercader y cuesta un trabajador. Como en Farthest Frontier, conviene con más casas en su radio. La medición que sigue es con 6 o 9 chozas, o que el reparto también lleve lo fresco (bayas, pescado) directo de la pila a la casa, que es una de las decisiones anotadas en `docs/ALDEANOS.md` 5.18.
+
+## La campana (paso 12c-3) (5 de diciembre, de madrugada)
+
+El panel ALARM de la referencia de los lobos. Diseño en `docs/ALDEANOS.md` 5.21.
+- **El poste de la campana** (`Sites` "campana", tecla 9, 4 de madera; modelo nuevo en `tools/blender/salmar_campana.py`):
+  - un poste de tronco sobre un pie de piedras, el brazo con su riostra, la campana de bronce (grande, que se lea desde la cámara del juego) y la soga hasta la mano;
+  - la campana y la soga van en nodos propios, con el origen en el eje, y el dibujo los balancea mientras alguien tira.
+- **Tocarla es del jugador**, con el botón de su ficha ("Tocar la campana" / "Ya pasó: que vuelvan a lo suyo"):
+  - el adulto libre más cerca corre a la soga y la toca 14 s;
+  - todos se meten en la casa o la carpa más cerca, a paso ligero, y se quedan adentro mientras suene. No se meten los que pelean, los que levantan o llevan a un caído, ni el que toca;
+  - el cazador no se esconde: vigila con el arco junto a la campana, y sale si los lobos atacan (como siempre);
+  - con "Ya pasó", todos vuelven a lo suyo. Los avisos: "Suena la campana: todos a las casas." y "Ya pasó: vuelven a lo suyo.";
+  - cuando los lobos acechan a alguien y hay campana callada, el aviso suma "Tocá la campana";
+  - se guarda sonando.
+- **Lo que encontró la sonda, de paso:** el dibujo ocultaba solo a los que duermen o se abrigan, no a los que se refugian de los lobos, reponen heridas o están en una cama de la curandera (12c y 12d). La simulación los daba por adentro y se los veía parados en la puerta. Ahora el dibujo usa la misma regla que la simulación (`Person.hidden`).
+- Pruebas en `test_campana` (3): la tocan y todos adentro, se guarda sonando y tocada, y salen con "Ya pasó"; con hambre sale y la campana se calla sola; si cortan al que toca, la toca otro. Sonda `sonda_campana`, con fotos: el poste; el que tira de la soga con la campana balanceándose; la plaza vacía, que sigue vacía con el que tocó ya adentro y nadie dibujado en la puerta; se guarda sonando; "Ya pasó" y vuelven.
+
+### Lo que arregló el revisor
+- **Mientras sonaba, nadie salía a comer ni a tomar**, sin tope: si el jugador se olvidaba, la aldea moría adentro. Ahora el que tiene hambre o sed sale (y no se lo vuelve a mandar adentro por una hora), y la campana se calla sola a las 4 horas, con su aviso.
+- **La campana podía quedar sonando y muda:** "tocada" se marcaba al mandar a alguien, no al terminar de tocar; si al que iba lo mordía un lobo o lo mandaban a levantar a alguien, nadie más la tocaba. Ahora se marca al terminar, y si lo cortan, va otro.
+- **Con la campana sonando nadie levantaba a un caído** (todos estaban refugiados). El refugio de la campana no impide el rescate; el de los lobos, sí.
+- **Al que tocaba lo elegía mal:** podía ser uno que dormía, uno refugiado de los lobos, la curandera curando o el que tenían los lobos encima.
+- **La cura a la mesa** se cortaba: la curandera y su herido siguen.
+- **El cazador no dormía ni comía mientras sonaba:** de noche o con hambre, se mete como todos.
+- **El dibujo recorría todas las obras cada cuadro** para balancear la campana: ahora solo si hay campana.
+- **Una puerta a la que no se llega** lo mandaba otra vez cada cuarto de segundo: ahora espera una hora.
+- **Al terminar el refugio de los lobos con la campana sonando,** salía y volvía a entrar: ahora se queda.
+- **Al cargar la partida,** la volvían a tocar (ahora se guarda tocada), avisaba "Suena la campana" o "Ya pasó" de más, y se perdían la vigilia del cazador y el paso ligero.
+- **La caminata del que llega por mar** no se corta.
+- Recorrer los planes cuatro veces por segundo ya no copia el plan de cada uno.
+
 ## Lo que sigue
 
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):

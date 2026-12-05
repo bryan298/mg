@@ -37,7 +37,7 @@ extends RefCounted
 ## `que` es lo que se le cuenta al jugador ("pasea", "come queso"). `mx`/`mz`: hacia dónde
 ## mira mientras lo hace (la pila, el pozo).
 
-const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar", "cazar", "cargar_presa", "carnear", "pelear", "refugiarse", "caido", "rescatar", "acostar", "reposar", "curarse", "curar", "huerta", "paciente"]
+const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar", "cazar", "cargar_presa", "carnear", "pelear", "refugiarse", "caido", "rescatar", "acostar", "reposar", "curarse", "curar", "huerta", "paciente", "tocar_campana"]
 const BARROW_S: float = 1.2   ## sacar o dejar la carretilla en su lugar (s de juego)
 const OX_S: float = 3.0       ## ponerle o sacarle el yugo al buey y engancharle la rastra (s de juego)
 
@@ -174,12 +174,17 @@ static func back_off(to: Vector3, what: String) -> Dictionary:
 
 ## Adentro de la casa `home` (-1: su carpa) hasta que los lobos se vayan: no se lo ve. `door`: la puerta
 ## (si no llegó hasta ahí, no se esconde).
-static func shelter(home: int, seconds: float, what: String, door: Vector3 = Vector3.INF) -> Dictionary:
+static func shelter(home: int, seconds: float, what: String, door: Vector3 = Vector3.INF, bell: int = -1) -> Dictionary:
 	var st := {"k": "refugiarse", "casa": home, "s": snappedf(seconds, 0.01), "que": what}
+	if bell >= 0: st["campana"] = bell   # por la campana (12c-3): adentro mientras suene
 	if door != Vector3.INF:
 		st["x"] = snappedf(door.x, 0.01)
 		st["z"] = snappedf(door.z, 0.01)
 	return st
+
+## Toca la campana `obra` desde la soga (12c-3), mirando a `look_at`, durante `seconds`.
+static func ring_bell(obra: int, look_at: Vector3, seconds: float, what: String) -> Dictionary:
+	return {"k": "tocar_campana", "obra": obra, "s": snappedf(seconds, 0.01), "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
 ## Defenderse del lobo `wolf` con lo que tiene en la mano (el hacha, el pico, la pala, el martillo).
 static func fight(wolf: int, tool: String, what: String) -> Dictionary:
@@ -256,12 +261,14 @@ static func sanitize(raw) -> Array:
 				if st.get("llegada", false) == true: g["llegada"] = true   # la caminata de los que llegan por mar (11.5·2)
 				if st.get("huye", false) == true: g = flee(Vector3(g.x, 0.0, g.z), String(g.que))   # huyendo de los lobos (12c)
 				elif st.get("aleja", false) == true: g = back_off(Vector3(g.x, 0.0, g.z), String(g.que))   # alejándose de un jabalí (12c-2)
+				elif st.has("corre"): g["corre"] = clampf(SaveGame.num(st, "corre", 1.0), 0.5, 2.0)   # a paso ligero (la campana, 12c-3)
 				if st.has("presa"):   # un tramo de la caza (12b)
 					g = stalk(Vector3(g.x, 0.0, g.z), SaveGame.whole(st, "presa", -1), Vector3(SaveGame.num(st, "ax"), 0.0, SaveGame.num(st, "az")), st.has("lento"), String(g.que))
 				out.append(g)
 			"esperar":
 				var w := wait(SaveGame.num(st, "s"), SaveGame.text(st, "que", "espera"), face if st.has("mx") else Vector3.INF)
 				if st.get("duelo", false) == true: w["duelo"] = true   # junto a la tumba, arrodillado (11.5·4d)
+				if st.get("vigila", false) == true: w["vigila"] = true   # el cazador junto a la campana (12c-3)
 				out.append(w)
 			"tomar": out.append(take(SaveGame.whole(st, "pila", -1), face, SaveGame.text(st, "que", "agarra comida"), clampi(SaveGame.whole(st, "n", 1), 1, 40)))   # con la carretilla, hasta 24
 			"partir": out.append(split(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "parte leña")))
@@ -297,7 +304,8 @@ static func sanitize(raw) -> Array:
 				if st.get("mato", false) == true: h["mato"] = true
 				if st.get("defensa", false) == true: h["defensa"] = true   # el cazador que defiende (el revisor: se perdía al cargar)
 				out.append(h)
-			"refugiarse": out.append(shelter(SaveGame.whole(st, "casa", -1), SaveGame.num(st, "s", 30.0), SaveGame.text(st, "que", "se refugia"), Vector3(SaveGame.num(st, "x"), 0.0, SaveGame.num(st, "z")) if st.has("x") else Vector3.INF))
+			"refugiarse": out.append(shelter(SaveGame.whole(st, "casa", -1), SaveGame.num(st, "s", 30.0), SaveGame.text(st, "que", "se refugia"), Vector3(SaveGame.num(st, "x"), 0.0, SaveGame.num(st, "z")) if st.has("x") else Vector3.INF, SaveGame.whole(st, "campana", -1)))
+			"tocar_campana": out.append(ring_bell(SaveGame.whole(st, "obra", -1), face, SaveGame.num(st, "s", 12.0), SaveGame.text(st, "que", "toca la campana")))
 			"pelear": out.append(fight(SaveGame.whole(st, "lobo", -1), SaveGame.text(st, "herramienta", "hacha"), SaveGame.text(st, "que", "se defiende")))
 			"caido": out.append(fallen(SaveGame.text(st, "que", "está tendido, malherido")))
 			"rescatar": out.append(rescue(SaveGame.whole(st, "herido", -1), face, SaveGame.text(st, "que", "levanta a un herido")))

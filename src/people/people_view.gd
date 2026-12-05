@@ -38,6 +38,8 @@ const ROD_LEN: float = 2.1         ## la caña, desde el puño
 const ROD_TILT: float = 0.62       ## cuánto sube la caña hacia adelante (rad)
 const ANIM_SIT := "sentado"         ## el herido sentado a la mesa de la curandera (12d)
 const ANIM_GRIEF := "duelo"         ## arrodillado junto a la tumba (11.5·4d; si el modelo no la trae, quieto)
+const BELL_PULL_EVERY: float = 1.15   ## la campana (12c-3): cada cuánto tira de la soga
+const BELL_PULL_S: float = 0.8
 const ANIMS := [ANIM_WALK, ANIM_IDLE, ANIM_TAKE, ANIM_EAT, ANIM_CHOP, ANIM_FISH, ANIM_REEL, ANIM_RAKE, ANIM_DIG, ANIM_SOW, ANIM_REAP, ANIM_PULL, ANIM_GRIEF, ANIM_SIT]
 const LOOPED := [ANIM_WALK, ANIM_IDLE, ANIM_EAT, ANIM_CHOP, ANIM_GRIEF, ANIM_SIT]   ## agarrar se hace una vez
 const NEAR_MAX: int = 24           ## cuántos con esqueleto, como mucho
@@ -139,6 +141,7 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 		"cazar": return ANIM_IDLE   # la caza (12b): agachado y con el arco, lo pone Archer sobre el quieto
 		"pelear": return ANIM_CHOP   # se defiende del lobo a golpes (12c)
 		"rescatar", "acostar": return ANIM_TAKE   # levanta al caído, lo acuesta
+		"tocar_campana": return ANIM_REEL if fmod(step_t, BELL_PULL_EVERY) < BELL_PULL_S else ANIM_IDLE   # tira de la soga, una y otra vez (12c-3)
 		"curarse": return ANIM_SIT   # sentado a la mesa de la curandera (12d)
 		"curar", "huerta": return ANIM_REAP   # agachada: le venda la herida; junta hierbas
 		"cargar_presa": return ANIM_TAKE   # se carga el ciervo al hombro
@@ -221,7 +224,7 @@ func _process(delta: float) -> void:
 			var f := Plan.facing(cur)   # mira la pila o el pozo mientras agarra o toma
 			if f != Vector2.INF and Vector2(f.x - p.position.x, f.y - p.position.z).length() > 0.2:
 				st.yaw = lerp_angle(st.yaw, atan2(f.x - p.position.x, f.y - p.position.z), clampf(delta * TURN_RATE * 0.6, 0.0, 1.0))
-		st.hidden = p.in_cradle or (not walking and cur.get("k") in ["dormir", "abrigarse"])   # el bebé, en su cuna (11.5·3)
+		st.hidden = p.in_cradle or (not walking and p.hidden())   # el bebé, en su cuna (11.5·3); adentro, lo mismo que la simulación (Person.hidden: el que se refugia, repone o está en cama de la curandera; antes solo dormir y abrigarse, y se los veía en la puerta)
 		st.looped = want != ANIM_TAKE
 		var pos: Vector3 = p.position
 		if absf(pos.x - st.px) > 0.005 or absf(pos.z - st.pz) > 0.005:
