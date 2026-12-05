@@ -3842,6 +3842,40 @@ El panel ALARM de la referencia de los lobos. Diseño en `docs/ALDEANOS.md` 5.21
 - **La caminata del que llega por mar** no se corta.
 - Recorrer los planes cuatro veces por segundo ya no copia el plan de cada uno.
 
+## La curtiduría y el abrigo de piel (paso 12e) (5 de diciembre, de mañana)
+
+Lo que pidió el usuario: "cazar para obtener piel y carne… para crear ropa". Diseño en `docs/ALDEANOS.md` 5.21; investigación en `docs/investigacion/caza_pieles_ropa.md`; referencia `caza_2_cuero_ropa.jpg` (paneles TANNERY, THE TANNER, CLOTHES y WINTER).
+- **Como Farthest Frontier:** la curtiduría hace un abrigo con una piel y dos baldes de agua, y cada aldeano usa uno, que dura y abriga. Lo que no se tomó: el abrigo no es una necesidad nueva que castigue al que no lo tiene (el frío ya mata en el primer invierno), sino una ventaja. Quién arranca con abrigo lo decide el usuario.
+- **La curtiduría** (`Sites` "curtiduria", tecla 0, 6 de madera; modelo en `tools/blender/salmar_curtiduria.py`):
+  - un galpón abierto con techo de paja y la cumbrera a lo largo del frente;
+  - dos tinas de curtiente bajo el techo, dos bateas de remojo con su piel, dos bastidores con pieles estiradas, el caballete de raspar y los cueros enrollados;
+  - la pila de abrigos: abrigos doblados con el cuello de pelo alternado (`pila_abrigo`).
+- **El curtidor** (`Decider`, rama "curte"):
+  - si a las tinas les faltan dos baldes, trae agua del pozo o del lago (la curtiduría guarda la suya, "agua_tinas"; "agua" es la de las casas);
+  - si no, agarra una piel de la pila del cazador, la lleva al caballete y la curte (raspar, remojar y coser: 90 s); el abrigo queda en su pila;
+  - espera y dice por qué: "no hay pieles: hace falta un cazador", "la pila de abrigos está llena (6)" o "no tiene de dónde traer agua para las tinas".
+- **El abrigo** (`Clothing`; `Person.coat_until`, se guarda):
+  - el que no tiene, o al que se le gasta (menos de 3 días), va a la pila (hasta 150 m), lo agarra y se lo pone. En otoño e invierno, si ya tiene frío, eso le gana a trabajar;
+  - el reparto: primero los adultos sin abrigo; un chico, si sobran abrigos para los adultos; el que renueva el suyo, si sobran para todos;
+  - dura 56 días (dos años de juego, unos 10 de vida: el "Hide Coat" de Farthest Frontier dura 120 meses);
+  - abriga 6 °C afuera, en la carpa o en una casa sin leña; adentro con fuego no hace falta;
+  - se ve: una capa de cuero sin mangas, abierta adelante, con el cuello de pelo, como la del panel CLOTHES. Las mangas no van: el brazo de arriba queda dentro de los hombros del torso de bloques y las cajas salían de costado;
+  - la carta lo dice en la barra del calor: "con abrigo de piel (le dura 20 días)" o "sin abrigo".
+- Pruebas en `test_abrigo` (4): las reglas y el guardado; la curtiduría entera (llena las tinas en dos viajes, curte, gasta una piel y dos baldes, la cuenta cierra), alguien se lo pone y abriga 6 °C afuera; con un solo abrigo se lo lleva el adulto sin abrigo y no el chico ni el que todavía tiene el suyo (sin la regla, la prueba falla); desde más de 150 m nadie va a buscarlo. Sondas:
+  - `sonda_curtiduria`: el curtidor trae agua, curte en el caballete, el abrigo queda en la pila y alguien se lo pone (fotos);
+  - `sonda_abrigo`: el abrigo de cerca desde cinco lados, en un hombre y una mujer, y que se va al gastarse.
+- **Lo que arregló el revisor:**
+  - el agua de las tinas sumaba los tragos que lleva el balde (`carry_n`), no los baldes: el abrigo salía con medio balde. Ahora cada viaje es un balde, entran 6;
+  - el abrigo puesto no salía de la cuenta del pueblo (lo cosechado no cerraba con lo que hay más lo gastado): ahora `consumed`;
+  - el primer abrigo se lo podía llevar un chico, o alguien a quien todavía le quedaban dos días del suyo, y dejar sin nada a un adulto: el reparto de arriba;
+  - en otoño dejaban su puesto el primer día fresco para ir a buscarlo: ahora solo si ya tienen frío;
+  - una caja copiada en la vista (`_box_xyz`, igual a `_box_into`): fuera.
+- **La medición** (`tools/sondas/medir_abrigo.gd`, dos días de invierno con y sin abrigo, semillas 1234 y 77, dos corridas cada una) **no dice nada todavía**:
+  - el medidor de horas con frío leyó 0 en las ocho corridas, con y sin abrigo; no está comprobado que mida (nunca lo vi marcar algo);
+  - el trabajo: con la semilla 1234, 51 y 48 s sin abrigo y 99 y 99 s con abrigo; con la 77, 34 y 28 s sin y 31 y 19 s con. Una semilla dice que sí y la otra que no;
+  - hubo una muerte en dos corridas (una sin abrigo y una con), y no miré de qué.
+  Lo que sí está probado es la regla: abriga 6 °C afuera, en la carpa o en una casa sin leña (`test_abrigo`). Queda medir con un medidor de frío que se compruebe primero, y para el usuario: si los ocho del naufragio arrancan con abrigo.
+
 ## Lo que sigue
 
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):

@@ -37,7 +37,7 @@ extends RefCounted
 ## `que` es lo que se le cuenta al jugador ("pasea", "come queso"). `mx`/`mz`: hacia dónde
 ## mira mientras lo hace (la pila, el pozo).
 
-const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar", "cazar", "cargar_presa", "carnear", "pelear", "refugiarse", "caido", "rescatar", "acostar", "reposar", "curarse", "curar", "huerta", "paciente", "tocar_campana"]
+const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar", "cazar", "cargar_presa", "carnear", "pelear", "refugiarse", "caido", "rescatar", "acostar", "reposar", "curarse", "curar", "huerta", "paciente", "tocar_campana", "llenar_tinas", "curtir", "ponerse"]
 const BARROW_S: float = 1.2   ## sacar o dejar la carretilla en su lugar (s de juego)
 const OX_S: float = 3.0       ## ponerle o sacarle el yugo al buey y engancharle la rastra (s de juego)
 
@@ -182,6 +182,15 @@ static func shelter(home: int, seconds: float, what: String, door: Vector3 = Vec
 		st["z"] = snappedf(door.z, 0.01)
 	return st
 
+## La curtiduría (12e): vuelca el balde en las tinas; curte la piel que trae (raspar, remojar y coser el
+## abrigo); y el que agarró un abrigo de la pila se lo pone.
+static func pour_vats(obra: int, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "llenar_tinas", "obra": obra, "s": 2.5, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+static func tan_hide(obra: int, look_at: Vector3, seconds: float, what: String) -> Dictionary:
+	return {"k": "curtir", "obra": obra, "s": snappedf(seconds, 0.01), "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+static func wear(what: String) -> Dictionary:
+	return {"k": "ponerse", "s": 3.0, "que": what}
+
 ## Toca la campana `obra` desde la soga (12c-3), mirando a `look_at`, durante `seconds`.
 static func ring_bell(obra: int, look_at: Vector3, seconds: float, what: String) -> Dictionary:
 	return {"k": "tocar_campana", "obra": obra, "s": snappedf(seconds, 0.01), "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
@@ -305,6 +314,9 @@ static func sanitize(raw) -> Array:
 				if st.get("defensa", false) == true: h["defensa"] = true   # el cazador que defiende (el revisor: se perdía al cargar)
 				out.append(h)
 			"refugiarse": out.append(shelter(SaveGame.whole(st, "casa", -1), SaveGame.num(st, "s", 30.0), SaveGame.text(st, "que", "se refugia"), Vector3(SaveGame.num(st, "x"), 0.0, SaveGame.num(st, "z")) if st.has("x") else Vector3.INF, SaveGame.whole(st, "campana", -1)))
+			"llenar_tinas": out.append(pour_vats(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "llena las tinas")))
+			"curtir": out.append(tan_hide(SaveGame.whole(st, "obra", -1), face, SaveGame.num(st, "s", 90.0), SaveGame.text(st, "que", "curte una piel")))
+			"ponerse": out.append(wear(SaveGame.text(st, "que", "se pone el abrigo")))
 			"tocar_campana": out.append(ring_bell(SaveGame.whole(st, "obra", -1), face, SaveGame.num(st, "s", 12.0), SaveGame.text(st, "que", "toca la campana")))
 			"pelear": out.append(fight(SaveGame.whole(st, "lobo", -1), SaveGame.text(st, "herramienta", "hacha"), SaveGame.text(st, "que", "se defiende")))
 			"caido": out.append(fallen(SaveGame.text(st, "que", "está tendido, malherido")))

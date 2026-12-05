@@ -634,6 +634,62 @@ func _run(p: Person, t: float) -> float:
 				return 0.0
 			_next(p)
 			return t - need
+		"llenar_tinas":   # vuelca el balde en las tinas de la curtiduría (12e)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var s: Dictionary = sites.get_site(SaveGame.whole(st, "obra", -1)) if sites else {}
+			if p.carry != "agua" or s.is_empty():
+				_fail(p)
+				return t - need
+			s["agua_tinas"] = mini(int(s.get("agua_tinas", 0)) + 1, Clothing.WATER_CAP)   # un balde por viaje (sumaba los tragos: el abrigo costaba medio balde)
+			p.carry = ""
+			p.carry_n = 0
+			_next(p)
+			return t - need
+		"curtir":   # raspa la piel en el caballete, la remoja en las tinas y cose el abrigo (12e)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			var s: Dictionary = sites.get_site(SaveGame.whole(st, "obra", -1)) if sites else {}
+			if p.step_t == 0.0 and (s.is_empty() or p.carry != "piel" or int(s.get("agua_tinas", 0)) < Clothing.WATER_PER_COAT):
+				if p.carry == "piel" and stocks: stocks.put_back("piel", p.carry_n, p.position)   # sin agua o sin la obra: la piel vuelve
+				p.carry = ""
+				p.carry_n = 0
+				_fail(p)
+				return t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			s["agua_tinas"] = maxi(int(s.get("agua_tinas", 0)) - Clothing.WATER_PER_COAT, 0)
+			var left := p.carry_n - 1
+			p.carry = ""
+			p.carry_n = 0
+			if stocks:
+				var own := -1
+				for i in stocks.piles.size():
+					if int(stocks.piles[i].get("obra", -1)) == int(s.id) and stocks.piles[i].tipo == "abrigo": own = i
+				stocks.deposit_at(own if own >= 0 else stocks.drop_pile("abrigo", s.pos), "abrigo", 1)
+				stocks.converted("piel", 1, "abrigo", 1)
+				if left > 0: stocks.put_back("piel", left, p.position)
+			stats["abrigos"] = int(stats.get("abrigos", 0)) + 1
+			_next(p)
+			return t - need
+		"ponerse":   # se pone el abrigo que agarró de la pila (12e)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			if p.carry != "abrigo":
+				_fail(p)
+				return t - need
+			p.coat_until = float(Clock.day) + Clock.hour / 24.0 + Clothing.COAT_DAYS
+			if stocks: stocks.consumed("abrigo", 1)   # sale de la cuenta del pueblo: lo tiene puesto
+			if p.carry_n > 1 and stocks: stocks.put_back("abrigo", p.carry_n - 1, p.position)
+			p.carry = ""
+			p.carry_n = 0
+			stats["vestidos"] = int(stats.get("vestidos", 0)) + 1
+			_next(p)
+			return t - need
 		"tocar_campana":   # tira de la soga (12c-3): la campana se balancea mientras toca
 			var bell := SaveGame.whole(st, "obra", -1)
 			var s: Dictionary = sites.get_site(bell) if sites else {}
@@ -996,7 +1052,7 @@ func _decide(p: Person) -> void:
 	var d := Decider.choose(p, {"hour": Clock.hour, "camp": camp, "from": p.position, "taken": _taken_near(p),
 		"stocks": stocks, "water": water + sites.water_points() if sites else water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites, "fields": fields, "oxen": oxen, "ox_hold": _ox_hold() if Decider.is_laborer(p, Clock.hour, Clock.day) else {},
 		"day": Clock.day, "now": now_hours(), "job": job_site(p), "home": _home_of(p), "air": air_c, "weather": _weather, "deaths": deaths, "burials": burials, "wildlife": wildlife, "hunts": hunts() if _is_hunter(p) else {}, "wild_state": _wild_state,
-		"danger": _danger, "wolf_danger": func(pos: Vector3) -> bool: return wildlife_run != null and wildlife_run.danger_at(pos, 8.0, ["lobo"]), "fallen": fallen, "rescues": rescues() if not fallen.is_empty() else {}, "wolf_near": _wolf_near, "bed_of": _bed_of, "bed_near": _bed_near,
+		"coatless": _coatless(), "danger": _danger, "wolf_danger": func(pos: Vector3) -> bool: return wildlife_run != null and wildlife_run.danger_at(pos, 8.0, ["lobo"]), "fallen": fallen, "rescues": rescues() if not fallen.is_empty() else {}, "wolf_near": _wolf_near, "bed_of": _bed_of, "bed_near": _bed_near,
 		"care_hut": _care_hut, "care_bed": func(pos: Vector3) -> Array: return _care_bed(pos, p), "patients_of": _patients_of})
 	_serial[p.id] = _serial.get(p.id, 0) + 1
 	p.plan = d.plan
@@ -1531,6 +1587,22 @@ func _bell_tick() -> void:
 			continue
 		_shelter_from_bell(q, bell)
 
+## Cuántos no tienen abrigo (12e), para repartir la pila: [adultos, todos]. Una vez por cuadro.
+var _coatless_frame := -1
+var _coatless_cache: Array = [0, 0]
+func _coatless() -> Array:
+	if _coatless_frame == frame: return _coatless_cache
+	_coatless_frame = frame
+	var now := float(Clock.day) + Clock.hour / 24.0
+	var adults := 0
+	var all := 0
+	for q in people.all():
+		if q.in_cradle or Clothing.wearing(q.coat_until, now): continue
+		all += 1
+		if q.age(float(Clock.day)) >= PeopleBalance.ADULT_AGE: adults += 1
+	_coatless_cache = [adults, all]
+	return _coatless_cache
+
 ## ¿Tiene en lo que le queda del plan un paso de estos? (sin copiar el plan: corre seguido)
 func _plan_has(q: Person, kinds: Array) -> bool:
 	for i in range(q.step, q.plan.size()):
@@ -1838,9 +1910,10 @@ func felt_of(p: Person) -> float:
 		if not home.is_empty() and tent != Vector3.INF and p.position.distance_to(tent) < p.position.distance_to(Sites.door_of(home)): home = {}
 		shelter = "carpa" if home.is_empty() else ("casa" if Sites.firewood_of(home) > 0.0 else "casa_fria")
 	var st := p.current_step()
-	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal", "campo", "trillar"]
+	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal", "campo", "trillar", "curtir", "llenar_tinas"]
 	if String(st.get("k", "")) == "paciente": shelter = "casa"   # en la choza de la curandera: ella tiene el fuego prendido (el revisor: se helaba en la cama)
 	var t := Climate.felt(air_c, shelter, _weather, p.traits, active)
+	t += Clothing.warmth(shelter, Clothing.wearing(p.coat_until, float(Clock.day) + Clock.hour / 24.0))   # el abrigo de piel (12e)
 	if st.get("k") == "dormir": t += Climate.BLANKETS_C
 	return t
 

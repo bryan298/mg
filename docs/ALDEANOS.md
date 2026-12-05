@@ -689,7 +689,8 @@ Pedido del usuario el 4 de diciembre a la noche: "las amenazas podemos comenzar 
 - Los números son PROPUESTOS.
 
 **12d La curandera, las hierbas y la enfermedad** (después de ver el 12c en el juego).
-**12e La curtiduría y la ropa** (la piel → el abrigo que abriga de verdad; después).
+**12e La curtiduría y la ropa** (5 de diciembre, de mañana): como Farthest Frontier, una sola obra hace el abrigo con una piel y dos baldes de agua; cada uno usa uno, que dura dos años de juego y abriga 6 °C afuera, en la carpa o en una casa sin leña. Es una ventaja, no una necesidad nueva. El curtidor trae el agua para las tinas y las pieles de la pila del cazador; el que no tiene abrigo va a buscarlo (en otoño e invierno, si ya tiene frío, antes que trabajar; primero los adultos). Quedan para después: el cuero, el sastre y el calzado (el panel TAILOR'S HUT), y la ropa de lino.
+- **Para decidir con el usuario:** ¿los ocho del naufragio y los que llegan por mar arrancan con abrigo, como en Farthest Frontier (los inmigrantes traen el suyo)?
 
 **Los números son propuestos** y se miden con el año emulado (cuántos ataques, heridos y muertos por año, con la aldea quieta y creciendo hacia las guaridas).
 

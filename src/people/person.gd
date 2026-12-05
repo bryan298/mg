@@ -25,6 +25,7 @@ var combat_left: float = 0.0       ## s de juego desde que lo atacó un enemigo 
 var fallen: float = -1.0           ## 12c: cuándo cayó (día con la hora): no puede más, se desangra hasta que lo levanten (-1: de pie; se guarda)
 var carried_by: int = -1           ## 12c: quién lo lleva al hombro (el rescate; -1 nadie; se guarda)
 var wound_cause := ""              ## 12c-2: lo que lo lastimó (para la causa si se desangra; se guarda)
+var coat_until: float = -1.0       ## 12e: hasta qué día le dura el abrigo de piel (-1: no tiene; se guarda)
 var wounded := false               ## 12d: herido de verdad (una mordida, un golpe), no por hambre o frío; se cura (se guarda)
 var treated_until: float = -1.0    ## 12d: hasta cuándo le dura la cura de la curandera (día con la hora; se guarda)
 var treated_herbs := false         ## 12d: si la curó con hierbas (se repone más rápido)
@@ -140,7 +141,7 @@ func hidden() -> bool:
 func save_state() -> Dictionary:
 	return {"id": id, "nombre": name, "sexo": sex, "nacio": born, "rol": role, "rasgos": traits.duplicate(),
 		"familia": family, "pareja": partner, "padres": parents.duplicate(), "casa": home, "contextura": [build.x, build.y], "aspecto": look.duplicate(), "pos": [position.x, position.y, position.z],
-		"salud": snappedf(health, 0.01), "necesidades": needs.duplicate(true), "comidas": meals.duplicate(), "lleva": carry, "lleva_n": carry_n, "carretilla": barrow, "buey": ox, "puesto": job, "recuerdos": memories.duplicate(true), "vinculos": bonds.duplicate(true), "luto": mourns.duplicate(), "caido": snappedf(fallen, 0.0001), "lo_lleva": carried_by, "herida_de": wound_cause, "herido": wounded, "curado_hasta": snappedf(treated_until, 0.0001), "con_hierbas": treated_herbs, "tumba_dia": visited_day, "tumba_tirada": [visit_roll.x, visit_roll.y],
+		"salud": snappedf(health, 0.01), "necesidades": needs.duplicate(true), "comidas": meals.duplicate(), "lleva": carry, "lleva_n": carry_n, "carretilla": barrow, "buey": ox, "puesto": job, "recuerdos": memories.duplicate(true), "vinculos": bonds.duplicate(true), "luto": mourns.duplicate(), "caido": snappedf(fallen, 0.0001), "lo_lleva": carried_by, "herida_de": wound_cause, "abrigo_hasta": snappedf(coat_until, 0.0001), "herido": wounded, "curado_hasta": snappedf(treated_until, 0.0001), "con_hierbas": treated_herbs, "tumba_dia": visited_day, "tumba_tirada": [visit_roll.x, visit_roll.y],
 		"animo_dias": snappedf(mood_avg, 0.01), "desesperado_desde": snappedf(despair_since, 0.001), "aviso_irse": leave_warned,
 		"plan": plan.duplicate(true), "paso": step, "paso_t": step_t, "azar": SaveGame.big(rng.state)}
 
@@ -197,6 +198,7 @@ func load_state(d: Dictionary) -> void:
 	leave_warned = d.get("aviso_irse", false) == true
 	fallen = SaveGame.num(d, "caido", -1.0)   # 12c: caído, esperando que lo levanten
 	wound_cause = SaveGame.text(d, "herida_de", "")
+	coat_until = SaveGame.num(d, "abrigo_hasta", -1.0)
 	carried_by = SaveGame.whole(d, "lo_lleva", -1)
 	wounded = d.get("herido", false) == true   # 12d
 	treated_until = SaveGame.num(d, "curado_hasta", -1.0)

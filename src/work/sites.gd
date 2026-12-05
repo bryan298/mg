@@ -50,6 +50,13 @@ const BUILDINGS := {
 		"puestos": 1, "oficio": ["curandero", "curandera"], "oficios": "curanderos", "cura": true, "camas_cura": 2,
 		"camas_pos": [Vector3(-1.3, 0.0, -0.5), Vector3(0.95, 0.0, -0.5)], "mesa": Vector3(1.05, 0.0, 3.32), "huerta": Vector3(-3.95, 0.0, 0.9),
 		"pilas": [["hierbas", Vector3(-2.5, 0.0, 2.95)]], "solido": [4.48, 3.98], "armazon": "armazon_curandera"},   # salmar_curandera.py: la mesa adelante a la derecha, la huerta cercada a la izquierda
+	## La curtiduría (12e; docs/ALDEANOS.md 5.21, panel TANNERY de la referencia 2): como la de Farthest
+	## Frontier, con una piel y dos baldes de agua hace un abrigo de piel (Clothing). El curtidor trae el
+	## agua para las tinas ("agua_tinas", su propia clave: "agua" es la de las casas) y las pieles de la
+	## pila del cazador, y curte en el caballete (`mesa`); los abrigos quedan en su pila.
+	"curtiduria": {"nombre": "curtiduría", "fem": true, "pide": {"madera": 6}, "trabajo": 70.0, "radio": 3.0, "constructores": 2,
+		"puestos": 1, "oficio": ["curtidor", "curtidora"], "oficios": "curtidores", "curte": true, "mesa": Vector3(0.0, 0.0, 2.35),
+		"pilas": [["abrigo", Vector3(1.0, 0.0, 0.55)]], "solido": [4.8, 1.4], "solido_c": [0.0, -0.9], "armazon": "armazon_curtiduria"},   # salmar_curtiduria.py: el caballete adelante en el medio, las tinas y la pared atrás
 	## La choza del pescador (paso 11b): su zona tiene que tener costa (lugares de pesca: `costa`);
 	## el pescador pesca con caña en la orilla y deja el pescado en su pila. Todo el año.
 	"pescador": {"nombre": "choza del pescador", "fem": true, "pide": {"madera": 4}, "trabajo": 50.0, "radio": 2.3, "constructores": 2,
@@ -1126,7 +1133,7 @@ func save_state() -> Dictionary:
 	return {"siguiente": next_id, "obras": sites.map(func(s): return {"id": s.id, "tipo": s.tipo, "pos": [s.pos.x, s.pos.y, s.pos.z],
 		"giro": s.yaw, "llego": s.llego.duplicate(), "trabajo": s.trabajo, "estado": s.estado, "prioridad": s.get("prioridad", 0),
 		"cupo": s.get("cupo", 0), "auto": s.get("auto", true), "zona": ([s.zona_c.x, s.zona_c.y, s.zona_c.z] if s.has("zona_c") else null),
-		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0)), "jabali": bool(s.get("jabali", false)), "suena": bool(s.get("suena", false)), "tocada": bool(s.get("tocada", false))}), "quemado": snappedf(burned, 0.001)}
+		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0)), "jabali": bool(s.get("jabali", false)), "suena": bool(s.get("suena", false)), "tocada": bool(s.get("tocada", false)), "agua_tinas": int(s.get("agua_tinas", 0))}), "quemado": snappedf(burned, 0.001)}
 
 func load_state(d: Dictionary) -> void:
 	sites.clear()
@@ -1179,6 +1186,7 @@ func load_state(d: Dictionary) -> void:
 			sites[sites.size() - 1]["tumbas"] = graves
 		if bool(BUILDINGS[tipo].get("fosa", false)): sites[sites.size() - 1]["cuerpos"] = clampi(SaveGame.whole(sd, "cuerpos", 0), 0, FOSA_CAP)
 		if bool(BUILDINGS[tipo].get("caza", false)) and sd.get("jabali", false) == true: sites[sites.size() - 1]["jabali"] = true   # caza jabalíes (12c-2)
+		if bool(BUILDINGS[tipo].get("curte", false)): sites[sites.size() - 1]["agua_tinas"] = clampi(SaveGame.whole(sd, "agua_tinas", 0), 0, Clothing.WATER_CAP)   # el agua de las tinas (12e)
 		if bool(BUILDINGS[tipo].get("campana", false)) and sd.get("suena", false) == true:   # la campana sonando (12c-3): ya tocada, nadie la vuelve a tocar al cargar
 			sites[sites.size() - 1]["suena"] = true
 			sites[sites.size() - 1]["tocada"] = sd.get("tocada", false) == true

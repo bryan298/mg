@@ -22,7 +22,7 @@ var _barrow_row: HBoxContainer = null   ## las carretillas del depósito y el gr
 var _granary_rows: VBoxContainer = null   ## el granero (10c, panel 7 de la referencia): una fila por comida, "8 / 10"
 var _granary_n := {}                ## tipo → el Label con "8 / 10"
 ## El ícono de cada comida del granero (10c)
-const FOOD_ICON := {"galleta": "biscuit", "pescado": "salted_fish", "queso": "cheese", "manzanas": "apple", "bayas": "berries", "pescado_fresco": "fish", "nabo": "turnip", "habas": "bean_pod", "grano": "grain_sack", "gavilla": "sheaf", "lino": "flax", "carne": "raw_meat", "piel": "hide", "hierbas": "herbs"}
+const FOOD_ICON := {"galleta": "biscuit", "pescado": "salted_fish", "queso": "cheese", "manzanas": "apple", "bayas": "berries", "pescado_fresco": "fish", "nabo": "turnip", "habas": "bean_pod", "grano": "grain_sack", "gavilla": "sheaf", "lino": "flax", "carne": "raw_meat", "piel": "hide", "hierbas": "herbs", "abrigo": "leather"}
 ## La granja (la siembra, panel 3 de docs/referencias/fase11/siembra_6_interfaz.jpg): las semillas
 ## guardadas, una fila por cultivo con su ícono; las gavillas que esperan la era; trazar un campo.
 const SEED_ICON := {"trigo": "sheaf", "nabo": "turnip", "habas": "bean_pod", "lino": "flax"}

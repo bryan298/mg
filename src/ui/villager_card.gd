@@ -138,7 +138,9 @@ func _refresh() -> void:
 	_family.visible = _family.text != ""
 	for k in Needs.KEYS:
 		var v := Needs.value(p, k)
-		_set_bar(k, v, Needs.describe(k, v))
+		var words := Needs.describe(k, v)
+		if k == Needs.WARMTH: words += " · " + Clothing.words(p.coat_until, float(Clock.day) + Clock.hour / 24.0, p.sex == "f")   # el abrigo de piel (12e)
+		_set_bar(k, v, words)
 	_set_bar("vida", p.health, health_words(p, float(Clock.day) + Clock.hour / 24.0))
 	var mood := Needs.mood(p)
 	_set_bar("animo", mood, mood_words(p, mood, day + Clock.hour / 24.0))

@@ -42,6 +42,8 @@ const RESCUE_SCORE: float = 0.97   ## levantar a un caído (12c): le gana a todo
 const RESCUE_MAX: float = 180.0    ## m: va a levantar a un caído hasta esta distancia
 const RESCUE_CLEAR: float = 20.0   ## no va si hay un lobo despierto a menos de esto del caído (más que lo que ve un lobo de día)
 const REST_SCORE: float = 0.8      ## herido, a la cama
+const WEAR_SCORE: float = 0.5      ## ir a buscar un abrigo de piel (12e): antes que esperar, después de trabajar
+const WEAR_SCORE_COLD: float = 0.65 ## en otoño e invierno, antes que trabajar
 const REST_BELOW: float = 40.0     ## con menos vida que esto
 
 ## {plan, why, reserve}. `ctx`: {hour, camp, from (dónde está), taken (los lugares de los
@@ -107,6 +109,8 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var job_salt := -1   # el saladero (11e): la pila de donde traer una bolsa de sal
 	var job_fish := -1   # el saladero (11e): la pila de donde traer pescado fresco para salar
 	var salt_left := 0   # el saladero (11e): para cuántos pescados alcanza la sal guardada
+	var job_hide := -1   # el curtidor (12e): la pila de pieles de donde traer una
+	var job_vats := false   # el curtidor (12e): un balde de agua para las tinas
 	var farm_job := {}   # la granja (la siembra): {campo, tarea, celdas} de un campo de su área
 	var thresh_pile := -1   # la granja: la pila de gavillas para trillar
 	var idle_why := "no queda nada en su zona"   # por qué espera en su puesto (lo dice el plan)
@@ -151,6 +155,17 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			if idle_why == "":
 				if salt_left <= 0: job_salt = salt_pile   # primero, una bolsa de sal
 				else: job_fish = fish_pile
+			scores["oficio" if idle_why == "" else "puesto"] = JOB_SCORE if idle_why == "" else JOB_IDLE_SCORE
+		elif info.get("curte", false):   # el curtidor (12e): agua para las tinas; después, una piel de la pila del cazador
+			var hide_pile := stocks.pile_of("piel", job_site.pos) if stocks else -1
+			var coat_pile_own := stocks.drop_pile("abrigo", job_site.pos) if stocks else -1
+			var coats: int = int(stocks.piles[coat_pile_own].n) if coat_pile_own >= 0 else 0
+			var in_vats := int(job_site.get("agua_tinas", 0))
+			idle_why = Clothing.tan_wait(stocks.free_of(hide_pile) if hide_pile >= 0 else 0, in_vats, coats, not water.is_empty())
+			if idle_why == "" and ctx_sites and ctx_sites.blocked(int(job_site.id), now): idle_why = "no llegan a la curtiduría"
+			if idle_why == "":
+				if in_vats < Clothing.WATER_PER_COAT: job_vats = true
+				else: job_hide = hide_pile
 			scores["oficio" if idle_why == "" else "puesto"] = JOB_SCORE if idle_why == "" else JOB_IDLE_SCORE
 		elif info.get("mercado", false):   # el mercader (10·4a): llena el puesto desde las pilas; lleno, atiende
 			var counter := Market.counter_spot(job_site)
@@ -328,6 +343,22 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	# La curandera (12d): el herido que camina va a su mesa a que le cure la herida (de día)
 	var care_site: Dictionary = {}
 	var now_days := float(day) + hour / 24.0
+	# El abrigo de piel (12e): el que no tiene (o se le gasta) va a buscar uno a la pila de la curtiduría;
+	# en otoño e invierno, antes que trabajar
+	var coat_pile := -1
+	if stocks and not night and not p.in_cradle and p.carry == "" and p.age(day) >= 3.0 and Clothing.wants_coat(p.coat_until, now_days):
+		coat_pile = stocks.pile_of("abrigo", from)
+		if coat_pile >= 0:
+			var far_c: float = Vector2(stocks.piles[coat_pile].uso.x - from.x, stocks.piles[coat_pile].uso.z - from.z).length()
+			if far_c > Clothing.WEAR_REACH_M or _dangerous(ctx, stocks.piles[coat_pile].uso) or too_late(hour, 2.0 * far_c, p.speed): coat_pile = -1
+		if coat_pile >= 0:   # el reparto: primero los adultos sin abrigo; el chico y el que renueva, si sobran
+			var free_c: int = stocks.free_of(coat_pile)
+			var coatless: Array = ctx.get("coatless", [0, 0])
+			if Clothing.wearing(p.coat_until, now_days):
+				if free_c <= int(coatless[1]): coat_pile = -1
+			elif p.age(day) < PeopleBalance.ADULT_AGE and free_c <= int(coatless[0]): coat_pile = -1
+		if coat_pile >= 0:   # en otoño e invierno, antes que trabajar, pero solo si ya tiene frío
+			scores["vestirse"] = WEAR_SCORE_COLD if GameClock.season_of(day) >= 2 and Needs.value(p, Needs.WARMTH) < 70.0 else WEAR_SCORE
 	if not night and hour < Healing.CARE_UNTIL and not p.in_cradle and Healing.needs_care(p.wounded, p.health, p.treated_until, now_days) and p.carry == "":
 		care_site = ctx.get("care_hut", func(_x): return {}).call(p)
 		if not care_site.is_empty():
@@ -490,6 +521,30 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				Plan.take(job_salt, pile.centro, "agarra una bolsa de sal"),
 				Plan.go_to(free_spot(around(table, 0.9, from, 6), taken), "lleva la sal al saladero"),
 				Plan.store_salt(int(job_site.id), table, "guarda la sal en el saladero")]
+		"oficio" when job_vats:   # el curtidor (12e): un balde de agua para las tinas
+			var table := Sites.table_of(job_site)
+			var w: Dictionary = nearest_water(water, table)
+			var spots: Array = beside(w.uso, w.mira)
+			if String(w.get("nombre", "")) == "del pozo":
+				spots = around(w.mira, maxf(Vector2(w.uso.x - w.mira.x, w.uso.z - w.mira.z).length(), 1.1), w.uso, 8)
+			plan = [Plan.go_to(free_spot(spots, taken), "va a buscar agua " + String(w.nombre) + " para las tinas"),
+				Plan.fill(w.mira, "llena el balde"),
+				Plan.go_to(free_spot(around(table, 1.2, from, 6), taken), "lleva el agua a la curtiduría"),
+				Plan.pour_vats(int(job_site.id), table, "llena las tinas")]
+		"oficio" when job_hide >= 0:   # el curtidor (12e): una piel de la pila del cazador, al caballete
+			reserve = job_hide
+			var pile: Dictionary = stocks.piles[job_hide]
+			var table := Sites.table_of(job_site)
+			plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar una piel"),
+				Plan.take(job_hide, pile.centro, "agarra una piel", 1),
+				Plan.go_to(free_spot(around(table, 0.8, from, 6), taken), "lleva la piel a la curtiduría"),
+				Plan.tan_hide(int(job_site.id), table, Clothing.TAN_S, "curte la piel y cose un abrigo")]
+		"vestirse":   # a la pila de la curtiduría, a buscar un abrigo de piel (12e)
+			reserve = coat_pile
+			var pile: Dictionary = stocks.piles[coat_pile]
+			plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar un abrigo de piel"),
+				Plan.take(coat_pile, pile.centro, "agarra un abrigo", 1),
+				Plan.wear("se pone el abrigo de piel")]
 		"oficio" when job_fish >= 0:   # el saladero (11e): pescado fresco de la pila más cerca, a la mesa, a salarlo
 			reserve = job_fish
 			var pile: Dictionary = stocks.piles[job_fish]

@@ -379,6 +379,7 @@ func _add_carry_slots(body: Dictionary) -> void:
 		body[slot[0]] = mi
 	_add_hunter_gear(body, sk)
 	_add_bandage(body, sk)
+	_add_coat(body, sk)
 	_add_apron(body, sk)
 
 ## La venda (12d; panel WOUNDED de docs/referencias/fase12/salud_4_curandero.jpg): blanca, en el antebrazo
@@ -404,6 +405,74 @@ func _show_bandage(body: Dictionary, p: Person) -> void:
 	var mi: MeshInstance3D = body.get("venda")
 	if mi == null: return
 	mi.visible = p.wounded and p.treated_until > float(Clock.day) + Clock.hour / 24.0 and p.health < 95.0
+
+## El abrigo de piel (12e; panel CLOTHES de docs/referencias/fase12/caza_2_cuero_ropa.jpg): la capa de
+## cuero sin mangas (como la del panel) sobre la espalda y los hombros, abierta adelante, con el cuello de
+## pelo, pegada a la columna (Spine2). Las mangas no van: el brazo de arriba queda adentro de los hombros
+## del torso de bloques y el antebrazo gira, y las cajas salían de costado. Las medidas van
+## en largos de la columna hasta el cuello (`L`): así le queda igual al chico y al grande. No toca el script
+## de los personajes (en conflicto entre ramas): es un agregado, como la venda.
+const COAT_BONE := "mixamorigSpine2"
+func _add_coat(body: Dictionary, sk: Skeleton3D) -> void:
+	var bi := sk.find_bone(COAT_BONE)
+	var ni := sk.find_bone("mixamorigNeck")
+	if bi < 0 or ni < 0: return
+	var length := sk.get_bone_rest(ni).origin.length()
+	var att := BoneAttachment3D.new()
+	att.bone_name = COAT_BONE
+	sk.add_child(att)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _coat_mesh()
+	mi.scale = Vector3.ONE * length
+	mi.visible = false
+	att.add_child(mi)
+	body["abrigo"] = mi
+
+func _show_coat(body: Dictionary, p: Person) -> void:
+	var mi: MeshInstance3D = body.get("abrigo")
+	if mi == null: return
+	mi.visible = Clothing.wearing(p.coat_until, float(Clock.day) + Clock.hour / 24.0)
+
+## El abrigo, en unidades de largo de columna (+Y arriba por la columna, +Z el pecho, −Z la espalda), abierto
+## adelante como el del panel CLOTHES: la espalda, el canesú sobre los hombros, dos solapas con el borde de
+## pelo (se ve la túnica y el delantal en el medio) y el cuello de pelo sobre los hombros.
+const COAT_W: float = 2.85       ## ancho
+const COAT_TOP: float = 1.22     ## los hombros
+const COAT_BOTTOM: float = -2.25 ## el ruedo (pasando la cadera)
+const COAT_BACK: float = -0.95   ## la espalda del torso de bloques (arriba sobresale más que abajo)
+const COAT_FRONT: float = 1.3    ## el pecho (el torso de bloques es hondo)
+const COAT_FLAP: float = 0.7     ## ancho de cada solapa
+func _coat_mesh() -> Mesh:
+	if _carry_meshes.has("abrigo"): return _carry_meshes.abrigo
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var leather := Color("7b4a2a").srgb_to_linear()
+	var leather_d := Color("5e3720").srgb_to_linear()
+	var fur := Color("c2a684").srgb_to_linear()
+	var fur_d := Color("94795b").srgb_to_linear()
+	var h := COAT_TOP - COAT_BOTTOM
+	var depth := COAT_FRONT - COAT_BACK
+	_box_into(st, Vector3(0.0, COAT_BOTTOM + h * 0.5, COAT_BACK - 0.07), Vector3(COAT_W, h, 0.14), leather)   # la espalda
+	_box_into(st, Vector3(0.0, COAT_TOP + 0.04, (COAT_BACK + COAT_FRONT) * 0.5), Vector3(COAT_W, 0.16, depth + 0.16), leather)   # el canesú, sobre los hombros
+	for sx in [-1.0, 1.0]:
+		var x: float = sx * (COAT_W * 0.5 - COAT_FLAP * 0.5)
+		_box_into(st, Vector3(x, COAT_BOTTOM + 0.35 + (h - 0.35) * 0.5, COAT_FRONT + 0.06), Vector3(COAT_FLAP, h - 0.35, 0.12), leather)   # la solapa
+		_box_into(st, Vector3(sx * (COAT_W * 0.5 - COAT_FLAP - 0.05), COAT_BOTTOM + 0.35 + (h - 0.35) * 0.5, COAT_FRONT + 0.1), Vector3(0.16, h - 0.35, 0.14), fur_d)   # el borde de pelo
+		_box_into(st, Vector3(sx * (COAT_W * 0.5 + 0.06), COAT_BOTTOM + h * 0.5, (COAT_BACK + COAT_FRONT) * 0.5), Vector3(0.12, h, depth + 0.1), leather_d)   # el costado
+	_box_into(st, Vector3(0.0, COAT_BOTTOM + 0.1, COAT_BACK - 0.06), Vector3(COAT_W + 0.08, 0.22, 0.18), leather_d)   # el ruedo de atrás
+	# El cuello de pelo, mullido, sobre los hombros alrededor del cuello
+	for k in 10:
+		var a := float(k) / 10.0 * TAU
+		var pos := Vector3(sin(a) * 0.9, COAT_TOP + 0.2 + (0.06 if cos(a) < 0.0 else 0.0), cos(a) * 0.85 + (COAT_BACK + COAT_FRONT) * 0.5)
+		_box_into(st, pos, Vector3(0.5, 0.36, 0.42), fur if k % 2 == 0 else fur_d)
+	st.generate_normals()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.95
+	st.set_material(mat)
+	var m := st.commit()
+	_carry_meshes["abrigo"] = m
+	return m
 
 func _bandage_mesh() -> Mesh:
 	if _carry_meshes.has("venda"): return _carry_meshes.venda
@@ -1350,6 +1419,7 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 	_show_barrow(body, p, xf)   # la carretilla (10·2)
 	_show_hunter(body, p, _game_delta)   # el arco, el carcaj y el gesto del cazador (12b)
 	_show_bandage(body, p)   # la venda del curado (12d)
+	_show_coat(body, p)   # el abrigo de piel (12e)
 	var ap: AnimationPlayer = body.anim
 	if ap.current_animation != st.anim:
 		ap.play(st.anim, 0.2)
