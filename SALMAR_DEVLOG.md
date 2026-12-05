@@ -3169,6 +3169,33 @@ Como Manor Lords: los troncos de una obra los lleva el buey con su guía (`docs/
     - `sonda_guardado` mira que Oxen lo sepa.
     - `sonda_bueyes` suma la interrupción (foto: las dos rastras junto al corral) y espera a que el buey esté suelto del todo antes del último chequeo.
 
+## Los bueyes, parte c: el panel del corral y el aviso (paso 10·3c) (4 de diciembre, noche)
+
+Referencia: `logistica_4_interfaz.jpg`, paneles 2 y 5.
+- **La carta del corral** tiene una fila por buey:
+  - su medalla y la cara de su guía;
+  - qué hace: "Arrastrando troncos" en verde, "Va a cargar la rastra", "Vuelve al corral", "Su guía lo va a buscar", "Listo para arrastrar", o "Sin guía" en rojo con el signo;
+  - el botón "Asignar guía" o "Liberar guía", que sube o baja el cupo del corral.
+  Los boyeros no tienen un buey fijo: el guía de cada uno es el que lo lleva o lo va a buscar, y si no, un boyero libre del corral (`Oxen.guides_in`). La línea "En su pila" no sale en el corral.
+- **El aviso** (panel 5) dice, por ejemplo: "El buey Lucero no tiene guía y la choza espera troncos: asigná un boyero en el corral." Va con el buey y, en la esquina de la medalla, el signo de advertencia (`Notices.badge_for`). Se revisa de hora en hora y avisa una vez por corral, hasta que se resuelve.
+- **El ícono del buey** salía chico y corrido. El importador de glTF de Blender crea una esfera para dibujar los huesos, y el encuadre la contaba. Ahora se borra antes de encuadrar (en el juego no existe: no viene en el .glb).
+- Pruebas: quién guía a cada uno, lo que dice cada fila y el aviso con su ícono y su signo.
+- La sonda suma:
+  - sin boyeros y con una choza esperando, el aviso (una sola vez) y los dos "Sin guía" en el panel;
+  - "Asignar guía" sube el cupo y el primero pasa a tener guía, con su cara.
+  Fotos: `bueyes_08_sin_guia`, `bueyes_09_con_guia`.
+- **Lo que encontró el revisor, arreglado:**
+  - "Liberar guía" bajaba el cupo, y entonces se iba el boyero que vive más lejos, no el de esa fila. A veces era el que estaba arrastrando: soltaba el buey y los troncos volvían a la pila. Ahora libera al de la fila; si está arrastrando, termina el viaje.
+  - "Asignar guía" se habilita solo si sirve, es decir, mientras haya menos boyeros pedidos que bueyes. Si no, dice por qué.
+  - **El aviso:**
+    - Se olvida recién cuando todos los bueyes tienen guía. Antes también se olvidaba si la pila bajaba un rato de seis, y volvía a avisar por lo mismo.
+    - Se limpia al cargar una partida, porque los ids de corral se repiten.
+    - Espera a que se anote quién lleva a cada buey.
+  - Un corral sin bueyes lo dice.
+  - **La sonda:**
+    - Ahora cuenta los avisos de verdad. Los avisos iguales se juntan en pantalla, y "una sola vez" pasaba aunque avisara diez.
+    - Prueba que con uno todavía sin guía no repite, que con los dos guiados se olvida, que "Liberar" suelta al de su fila y que, con otra obra esperando, vuelve a avisar.
+
 ## Lo que sigue
 
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.

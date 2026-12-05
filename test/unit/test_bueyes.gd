@@ -306,3 +306,38 @@ func test_al_cargar_el_boyero_vuelve_a_tener_su_buey() -> void:
 	sim.step(1.0 / 30.0)
 	assert_eq(y.o.led_by(boy.id), int(y.o.oxen[0].id), "se vuelve a anotar en Oxen")
 	assert_eq(other.ox, -1, "el segundo lo suelta")
+
+# ── Parte c: el panel y el aviso ─────────────────────────────────────────────
+
+func test_quien_guia_a_cada_uno() -> void:
+	var y := _yard(12)
+	var o: Oxen = y.o
+	var a := int(o.oxen[0].id)
+	var b := int(o.oxen[1].id)
+	assert_eq(o.guides_in(y.pen, []), [-1, -1], "sin boyeros, los dos sin guía")
+	assert_eq(o.guides_in(y.pen, [7]), [7, -1], "un boyero: el primero lo tiene, el segundo no")
+	o.claim(b, 9)
+	assert_eq(o.guides_in(y.pen, [7, 9]), [7, 9], "el que lo va a buscar es su guía")
+	assert_eq(o.guides_in(y.pen, [9]), [-1, 9], "el que lo va a buscar no cuenta para el otro")
+	o.take(a, 7)
+	assert_eq(o.guides_in(y.pen, [7, 9]), [7, 9])
+
+func test_lo_que_dice_cada_fila() -> void:
+	assert_eq(Oxen.status_words(false, false, false, "", 0, 0), ["Sin guía", "aviso"])
+	assert_eq(Oxen.status_words(true, true, false, "", 0, 0), ["Su guía lo va a buscar", ""])
+	assert_eq(Oxen.status_words(true, false, true, "", 0, 2), ["Va a cargar la rastra", ""])
+	assert_eq(Oxen.status_words(true, false, true, "madera", 6, 4), ["Arrastrando troncos", "ok"])
+	assert_eq(Oxen.status_words(true, false, true, "piedra", 6, 4), ["Arrastrando piedras", "ok"])
+	assert_eq(Oxen.status_words(true, false, true, "", 0, 6), ["Vuelve al corral", ""])
+	assert_eq(Oxen.status_words(true, false, false, "", 0, 0), ["Listo para arrastrar", ""])
+	assert_eq(SiteCard.ox_button_words(false), "Asignar guía")
+	assert_eq(SiteCard.ox_button_words(true), "Liberar guía")
+	assert_eq(SiteCard.ox_add_tip(true), "Un peón pasa a ser su boyero.")
+	assert_string_contains(SiteCard.ox_add_tip(false), "un boyero por buey", "subir el cupo más allá de los bueyes no sirve: el botón lo dice")
+
+func test_el_aviso_del_buey_sin_guia() -> void:
+	var text := Oxen.no_guide_text("Barroso", "la choza", "madera")
+	assert_eq(text, "El buey Barroso no tiene guía y la choza espera troncos: asigná un boyero en el corral.")
+	assert_eq(Notices.icon_for(text, "warning").get_file(), "icon_ox_resource.png", "con el buey")
+	assert_eq(Notices.badge_for(text).get_file(), "icon_warning_resource.png", "y el signo")
+	assert_eq(Notices.badge_for("Se terminó el corral."), "")

@@ -990,6 +990,10 @@ func _sync_oxen() -> void:
 		if p.ox < 0 or oxen.led_by(p.id) == p.ox: continue
 		if not oxen.take(p.ox, p.id): p.ox = -1
 
+## ¿Ya se anotó quién lleva a cada buey? (al cargar, en el primer paso; el aviso lo espera)
+func oxen_synced() -> bool:
+	return _oxen_synced
+
 ## A qué paso camina: con el buey, al del buey (10·3b).
 static func _paced(p: Person, speed: float) -> float:
 	return minf(speed, OxenRun.LEAD_SPEED) if p.ox >= 0 else speed

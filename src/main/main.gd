@@ -38,6 +38,7 @@ var fields_view: FieldsView = null  ## y su dibujo (la siembra, parte 3)
 var field_card: FieldCard = null    ## el panel de un campo (clic sobre él)
 var field_tool: FieldTool = null    ## trazar un campo (C, o desde el panel de la granja)
 var _seed_warned := {}              ## "cultivo|estación" ya avisados por falta de semilla
+var _ox_warned := {}                ## corral → true: ya se avisó que un buey no tiene guía (10·3c)
 var _zone_warned := {}              ## obra → true: ya se avisó que su zona se agotó (se borra al moverla o si vuelve a haber)
 var sites_view: SitesView = null
 var barrows_view: BarrowsView = null  ## las carretillas estacionadas (10·2)
@@ -174,6 +175,7 @@ func _ready() -> void:
 	fields.lost.connect(func(_id: int, crop: String):
 		if not _restoring: Events.say("El invierno heló %s que no se cosecharon." % String(PeopleBalance.CROPS.get(crop, {}).get("nombre", crop)), "warning"))
 	Clock.hour_changed.connect(func(_h: int): _check_zones())   # la zona agotada (paso 11), de hora en hora
+	Clock.hour_changed.connect(func(_h: int): _check_oxen())   # el buey sin guía (10·3c), de hora en hora
 	Clock.day_changed.connect(func(_d: int):   # avisa cuando la comida se está por acabar
 		var w := stocks.warning(people.count() if people else 0, sites.stored_food() if sites else 0)   # con lo de las despensas (10a)
 		if w != "": Events.say(w, "warning")
@@ -253,6 +255,7 @@ func _ready() -> void:
 		_restoring = true
 		var r := partidas.restore(pending)
 		_restoring = false
+		_ox_warned.clear()   # los ids de corral se repiten entre partidas: lo avisado en otra no vale acá (el revisor)
 		weather.publish()
 		for w in r.warnings:
 			push_warning(w)
@@ -334,6 +337,7 @@ func _ready() -> void:
 	site_card.people = people
 	site_card.harvest = harvest
 	site_card.stocks = stocks
+	site_card.oxen = oxen
 	var faces := Portraits.new()   # las caras de la gente, para los paneles (paso 9.3)
 	faces.name = "Retratos"
 	add_child(faces)
@@ -526,6 +530,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		if weather:
 			weather.state.toggle_storm()
 			print("[Clima] ", "automático" if weather.state.forced == "" else weather.state.forced + " forzado")
+
+## Avisa una vez por corral cuando una obra espera troncos o piedras que podría arrastrar un buey y
+## ese buey no tiene guía (10·3c; panel 5 de la referencia de la interfaz). Se vuelve a avisar recién
+## cuando todos sus bueyes tuvieron guía (no cuando la pila bajó un rato de seis: si no, volvía a
+## avisar por lo mismo; el revisor).
+func _check_oxen() -> void:
+	if sites == null or oxen == null or stocks == null or people == null or _restoring: return
+	if people_sim and not people_sim.oxen_synced(): return   # recién cargada: quién lleva a cada buey se anota en el primer paso
+	for s in sites.sites:
+		if String(s.estado) != "lista" or not Sites.BUILDINGS[s.tipo].get("corral", false): continue
+		var guides := oxen.guides_in(int(s.id), Jobs.workers_of(people.all(), int(s.id)).map(func(p): return p.id))
+		var lonely := guides.find(-1)
+		if lonely < 0:
+			_ox_warned.erase(int(s.id))
+			continue
+		if _ox_warned.has(int(s.id)): continue
+		var job := Oxen.drag_for(s, sites, stocks, people_sim.now_hours() if people_sim else 0.0)
+		if job.is_empty(): continue
+		_ox_warned[int(s.id)] = true
+		var ox: Dictionary = oxen.in_pen(int(s.id))[lonely]
+		Events.say(Oxen.no_guide_text(String(ox.nombre), Sites.named(sites.get_site(int(job.obra)).tipo), String(job.que)), "warning")
 
 ## Avisa una vez cuando a un oficio con gente se le agota la zona (paso 11; Farthest Frontier avisa "no
 ## hay árboles en el área"): sin el aviso, el leñador se quedaba en su puesto sin talar y las chozas

@@ -48,6 +48,8 @@ var wet_now: Callable = Callable() ## qué tan mojado está todo (para lo que se
 var weather_now: Callable = Callable() ## el clima en cuentas (Climate.weather_of): lo que dan las salinas (11d)
 var harvest: Harvest = null
 var stocks: Stocks = null
+var oxen: Oxen = null              ## los bueyes del corral y sus guías (10·3c)
+var _oxen_box: VBoxContainer = null   ## una fila por buey: el buey, su guía, qué hace y asignar o liberar
 var _work: VBoxContainer = null    ## la sección de los puestos
 var _slots: HBoxContainer = null
 var _minus: Button = null
@@ -222,6 +224,7 @@ func _refresh() -> void:
 	_refresh_home(s, info, done)
 	_refresh_store(s, info, done)
 	_refresh_barrows(s)
+	_refresh_oxen(s, info, done)
 	_ring.position = Vector3(s.pos.x, (terrain.ground_height(s.pos.x, s.pos.z) if terrain else s.pos.y) + 0.06, s.pos.z)
 	var r: float = info.radio + 0.6
 	_ring.scale = Vector3(r, 0.2, r)
@@ -321,6 +324,11 @@ func _build(world: Node3D) -> void:
 	_barrow_row.add_theme_constant_override("separation", 10)
 	_barrow_row.visible = false
 	box.add_child(_barrow_row)
+	_oxen_box = VBoxContainer.new()   # los bueyes del corral (10·3c, panel 2 de la referencia de la interfaz)
+	_oxen_box.name = "Bueyes"
+	_oxen_box.add_theme_constant_override("separation", 8)
+	_oxen_box.visible = false
+	box.add_child(_oxen_box)
 	_bar = ProgressBar.new()
 	_bar.show_percentage = false
 	_bar.custom_minimum_size = Vector2(0, 14)
@@ -431,7 +439,7 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		_zone_text.text = salt_house_text(left, fresh, Decider.salt_wait(fresh > 0, left, salt_piles > 0))
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if fresh <= 0 or (left <= 0 and salt_piles <= 0) else UIStyle.INK_SOFT)
 	elif info.get("corral", false):   # el corral (10·3b): qué hacen los boyeros (cada buey con su guía, en la parte c)
-		_zone_text.text = "Los boyeros llevan a los bueyes: arrastran troncos y piedras a las obras grandes. Sin nada que arrastrar, ayudan como peones."
+		_zone_text.text = "Arrastran troncos y piedras a las obras grandes. Sin nada que arrastrar, los boyeros ayudan como peones."
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
 	elif info.has("granja"):   # la granja (siembra): cuántos campos trabaja (las semillas van en sus filas)
 		var n := 0
@@ -476,6 +484,7 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 				rotting += stocks.rot_rate(i, air, wet)
 	_pile_text.text = "En su pila: " + (", ".join(parts) if not parts.is_empty() else "nada") + rot_note(rotting)
 	_pile_text.add_theme_color_override("font_color", UIStyle.INK_RED if rotting >= 3.0 else UIStyle.INK_SOFT)
+	_pile_text.visible = not bool(info.get("corral", false))   # el corral no tiene pila: lo suyo es arrastrar (10·3c)
 	_rot_icon.visible = rotting >= 1.0
 
 ## El granero y el pozo terminados (10c): lo que guarda y lo que viene; a quién le da agua.
@@ -534,6 +543,94 @@ func _refresh_barrows(s: Dictionary) -> void:
 		var l := _label(barrow_words(in_use), 14, UIStyle.INK if in_use else UIStyle.INK_SOFT)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
+
+## Los bueyes del corral (10·3c; panel 2 de la referencia de la interfaz): por cada uno, su medalla, la
+## cara de su guía, qué hace ("Arrastrando troncos" o "Sin guía") y el botón para asignarle un boyero o
+## liberarlo (sube o baja el cupo del corral). Se rehace solo si cambió.
+func _refresh_oxen(s: Dictionary, info: Dictionary, done: bool) -> void:
+	var on: bool = done and bool(info.get("corral", false)) and oxen != null and people != null
+	_oxen_box.visible = on
+	if not on: return
+	var mine := oxen.in_pen(int(s.id))
+	var workers: Array = Jobs.workers_of(people.all(), int(s.id)).map(func(p): return p.id)
+	var guides := oxen.guides_in(int(s.id), workers)
+	var rows: Array = []
+	for i in mine.size():
+		var ox: Dictionary = mine[i]
+		var g: Person = people.get_person(int(guides[i])) if int(guides[i]) >= 0 else null
+		var led := g != null and oxen.leader_of(int(ox.id)) == g.id
+		var claimed := g != null and oxen.guide_of(int(ox.id)) == g.id and not led
+		rows.append([int(ox.id), String(ox.nombre), g.id if g else -1, Oxen.status_words(g != null, claimed, led, g.carry if g else "", g.carry_n if g else 0, g.step if g else 0)])
+	var cupo := int(s.get("cupo", 0))
+	var top := int(info.get("puestos", 0))
+	var can_add := cupo < mini(top, mine.size())   # más boyeros que bueyes no sirve (el revisor)
+	# Las caras se piden y llegan después (Portraits): si no se cuenta si ya están, la fila quedaba con el marco vacío
+	var faces: Array = rows.map(func(r): return portraits != null and (portraits.get_for(people.get_person(int(r[2]))) != null if int(r[2]) >= 0 else portraits.silhouette() != null))
+	var key := "%d|%s|%d|%s|%s|%s" % [int(s.id), str(rows), cupo, str(faces), str(can_add), str(workers)]
+	if _oxen_box.get_meta("estado", "") == key: return
+	_oxen_box.set_meta("estado", key)
+	for c in _oxen_box.get_children(): c.queue_free()
+	var site_id := int(s.id)
+	if rows.is_empty():   # un segundo corral, o uno recién terminado antes de que se muden
+		var empty := _label("Sin bueyes: viven en el primer corral con lugar.", 13, UIStyle.INK_SOFT)
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.custom_minimum_size = Vector2(290, 0)
+		_oxen_box.add_child(empty)
+		return
+	for r in rows:
+		var g: Person = people.get_person(int(r[2])) if int(r[2]) >= 0 else null
+		var f := PanelContainer.new()
+		f.add_theme_stylebox_override("panel", UIStyle.field(4.0))
+		_oxen_box.add_child(f)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 10)
+		f.add_child(h)
+		var medal := UIStyle.resource_icon("ox", 46)
+		medal.tooltip_text = "El buey " + String(r[1])
+		h.add_child(medal)
+		h.add_child(_face(g, g != null, "corral", ("%s, su guía" % g.name) if g else "Sin guía: asigná un boyero"))
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		h.add_child(v)
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 4)
+		v.add_child(line)
+		var tone := String(r[3][1])
+		if tone == "aviso": line.add_child(UIStyle.resource_icon("warning", 18))
+		line.add_child(_label("%s · %s" % [String(r[1]), String(r[3][0])], 14, UIStyle.INK_RED if tone == "aviso" else (OX_OK if tone == "ok" else UIStyle.INK)))
+		var b := Button.new()
+		b.text = ox_button_words(g != null)
+		b.add_theme_font_size_override("font_size", 13)
+		b.focus_mode = Control.FOCUS_NONE
+		if g == null:
+			b.disabled = not can_add
+			b.tooltip_text = ox_add_tip(can_add)
+			b.pressed.connect(func(): sites.set_cupo(site_id, int(sites.get_site(site_id).get("cupo", 0)) + 1))
+		else:
+			var who := g.id
+			b.disabled = not workers.has(who)   # lo lleva alguien que no es boyero de este corral: no se libera desde acá
+			b.tooltip_text = "%s vuelve a ser peón. Si está arrastrando, termina el viaje." % g.name
+			b.pressed.connect(func(): _release_guide(site_id, who))
+		v.add_child(b)
+
+const OX_OK := Color(0.20, 0.42, 0.13)   ## "Arrastrando troncos": verde, como la tilde de la referencia
+
+## Libera al guía de ESA fila (no al que viva más lejos, que es a quién saca el "−" de los puestos): deja
+## el puesto y el cupo baja uno. Si está arrastrando, termina el viaje con su plan (el revisor).
+func _release_guide(site_id: int, who: int) -> void:
+	var p: Person = people.get_person(who) if people else null
+	if p == null or p.job != site_id: return
+	p.job = -1
+	sites.set_cupo(site_id, int(sites.get_site(site_id).get("cupo", 0)) - 1)
+
+## Lo que dice "Asignar guía" (puro): sube el cupo, o por qué no sirve subirlo.
+static func ox_add_tip(can_add: bool) -> String:
+	return "Un peón pasa a ser su boyero." if can_add else "No hay peones libres para guiarlo: el corral ya pide un boyero por buey."
+
+## El botón de cada buey (puro).
+static func ox_button_words(has_guide: bool) -> String:
+	return "Liberar guía" if has_guide else "Asignar guía"
 
 ## Lo que dice cada medalla de carretilla (puro).
 static func barrow_words(in_use: bool) -> String:

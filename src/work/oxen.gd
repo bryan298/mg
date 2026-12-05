@@ -166,6 +166,37 @@ static func trip_m(from: Vector3, pen: Dictionary, job: Dictionary, stocks: Stoc
 static func _flat(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
+# ── El panel y el aviso (6c) ─────────────────────────────────────────────────
+
+## El guía de cada buey de un corral, en el orden de `in_pen` (puro con el estado): el que lo lleva o
+## lo va a buscar; si no, uno de los boyeros del corral (`workers`: ids) que esté libre; -1 si no le
+## alcanza ninguno. Los boyeros no tienen un buey fijo: cualquiera saca a cualquiera.
+func guides_in(pen_id: int, workers: Array) -> Array:
+	var out: Array = []
+	var busy := {}
+	for ox in in_pen(pen_id):
+		var g := guide_of(int(ox.id))
+		out.append(g)
+		if g >= 0: busy[g] = true
+	var idle: Array = workers.filter(func(w): return not busy.has(int(w)))
+	for i in out.size():
+		if int(out[i]) < 0 and not idle.is_empty(): out[i] = int(idle.pop_front())
+	return out
+
+## Lo que dice la fila de un buey en el panel del corral (puro): [texto, tono] ("ok", "aviso" o "").
+## `step` es el paso del plan de su guía (el arrastre: 0-3 va a cargar, 4-5 arrastra, 6-7 vuelve).
+static func status_words(has_guide: bool, claimed: bool, led: bool, carry: String, carry_n: int, step: int) -> Array:
+	if not has_guide: return ["Sin guía", "aviso"]
+	if claimed: return ["Su guía lo va a buscar", ""]
+	if led:
+		if carry_n > 0 and carry in DRAG_KINDS: return ["Arrastrando " + ("troncos" if carry == "madera" else "piedras"), "ok"]
+		return ["Vuelve al corral", ""] if step >= 5 else ["Va a cargar la rastra", ""]
+	return ["Listo para arrastrar", ""]
+
+## El aviso del buey sin guía (puro; panel 5 de la referencia de la interfaz).
+static func no_guide_text(ox_name: String, obra: String, kind: String) -> String:
+	return "El buey %s no tiene guía y %s espera %s: asigná un boyero en el corral." % [ox_name, obra, "troncos" if kind == "madera" else "piedras"]
+
 ## El aviso de lo que arrastra (puro): "arrastra 8 troncos" / "arrastra 6 piedras".
 static func load_words(kind: String, n: int) -> String:
 	var name: String = {"madera": "troncos", "piedra": "piedras"}.get(kind, kind)

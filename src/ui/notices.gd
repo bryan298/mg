@@ -48,7 +48,7 @@ func add(text: String, kind: String = "info") -> void:
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	slip.add_child(row)
-	row.add_child(_medal(icon_for(text, kind), kind, overlay_for(text)))   # la medalla con su ícono (paso 8.2, panel 3 de la referencia)
+	row.add_child(_medal(icon_for(text, kind), kind, overlay_for(text), badge_for(text)))   # la medalla con su ícono (paso 8.2, panel 3 de la referencia)
 	var l := Label.new()
 	l.text = UIStyle.plain(text)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -78,6 +78,11 @@ const LIMIT_ICONS := {"pescados frescos": "fish", "pescados salados": "salted_fi
 ## Lo que va encima del ícono (puro): el aro tachado de "paró" (10·1, panel 5 de la referencia); "" si nada.
 static func overlay_for(text: String) -> String:
 	return RES_ICON % "limit_stop" if " paró: " in text.to_lower() else ""
+
+## La señal chica en la esquina de la medalla (puro): la advertencia del buey sin guía (10·3c, panel 5
+## de la referencia: el buey con el signo); "" si nada.
+static func badge_for(text: String) -> String:
+	return RES_ICON % "warning" if "no tiene guía" in text.to_lower() else ""
 static func icon_for(text: String, kind: String) -> String:
 	var t := text.to_lower()
 	if " se juntaron" in t: return RES_ICON % "couple"   # la pareja (11.5·3)
@@ -122,7 +127,7 @@ static func _word(t: String, w: String) -> bool:
 	return false
 
 ## La medalla redonda del aviso: el disco de pergamino con borde de bronce (rojizo si advierte) y el ícono.
-func _medal(path: String, kind: String, over: String = "") -> Control:
+func _medal(path: String, kind: String, over: String = "", badge: String = "") -> Control:
 	var frame := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.80, 0.71, 0.52)
@@ -149,6 +154,16 @@ func _medal(path: String, kind: String, over: String = "") -> Control:
 		ov.custom_minimum_size = Vector2(28, 28)
 		ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		frame.add_child(ov)
+	if badge != "" and ResourceLoader.exists(badge):   # chica, arriba a la derecha (el contenedor respeta el tamaño)
+		var bd := TextureRect.new()
+		bd.texture = load(badge)
+		bd.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bd.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		bd.custom_minimum_size = Vector2(15, 15)
+		bd.size_flags_horizontal = Control.SIZE_SHRINK_END
+		bd.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		bd.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_child(bd)
 	return frame
 
 func _process(_delta: float) -> void:

@@ -325,6 +325,8 @@ def build_logistics(t):
     parts = []
     if t == "ox":   # el buey del juego (10·3, tools/blender/salmar_buey.py), de costado y 3/4
         bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "assets", "animals", "buey.glb"))
+        for o in list(bpy.context.scene.objects):   # la esfera que el importador crea para dibujar los huesos: si queda, el encuadre la cuenta y el buey sale chico y corrido
+            if o.type == "MESH" and o.name.startswith("Icosphere"): bpy.data.objects.remove(o, do_unlink=True)
         for o in bpy.context.scene.objects:
             if o.parent is None:
                 o.rotation_mode = "XYZ"   # el glTF viene en cuaternión: si no, girar no hacía nada

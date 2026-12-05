@@ -29,6 +29,8 @@ var gone_out := false    ## el buey salió del corral
 var sledge_in := 0       ## cuadros en que la rastra quedó adentro de la cerca al enganchar
 var logs_before := 0
 var towed := 0           ## cuadros en que el buey volvió solo arrastrando la rastra
+var warned_n := 0        ## veces que se dijo "no tiene guía" (Events.notify: los avisos iguales se juntan en pantalla)
+var freed := -1          ## el guía liberado desde su fila
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -323,9 +325,102 @@ func _process(_d: float) -> bool:
 		13:
 			if _wait(1500): return false
 			_shot("bueyes_07_vuelve_solo.png")
+			# Parte c: sin boyeros y con una choza esperando troncos, el aviso y el panel
+			root.get_node("/root/Events").notify.connect(func(t: String, _k: String): if "no tiene guía" in t: warned_n += 1)
+			m.sites.set_cupo(pen, 0)
+			m.people_sim.jobs_dirty = true
+			var sp = m.sites.get_site(pen)
+			var hq := _spot("choza", sp.pos, 18, 70)
+			m.build_tool.tipo = "choza"
+			hut = m.build_tool.place_at(hq)
+			_next()
+		14:
+			if _wait(1500): return false
+			m._check_oxen()
+			var said := _said("no tiene guía")
+			_check("el aviso del buey sin guía", said.begins_with("El buey ") and said.contains("la choza espera troncos"), said)
+			_check("con el buey y el signo", m.notices.icon_for(said, "warning").get_file() == "icon_ox_resource.png" and m.notices.badge_for(said).get_file() == "icon_warning_resource.png")
+			m._check_oxen()
+			_check("una sola vez", warned_n == 1 and m._ox_warned.has(pen), "%d avisos" % warned_n)
+			m.site_card.select(pen)
+			clock.set_speed(1.0)
+			_next()
+		15:
+			if _wait(1500): return false
+			var texts := _ox_texts()
+			_check("el panel: un buey por fila", texts.size() == 2, str(texts))
+			_check("los dos sin guía", texts.all(func(t): return "Sin guía" in t), str(texts))
+			var btns := _ox_buttons()
+			_check("con el botón para asignarle uno", btns.size() == 2 and btns.all(func(b): return b.text == "Asignar guía" and not b.disabled))
+			_shot("bueyes_08_sin_guia.png")
+			btns[0].pressed.emit()
+			_check("asignar sube el cupo", int(m.sites.get_site(pen).cupo) == 1)
+			_next()
+		16:
+			var texts := _ox_texts()
+			if texts.is_empty() or "Sin guía" in texts[0]:
+				if _wait(20000): return false
+				_check("el primero tiene guía", false, str(texts))
+				quit()
+				return false
+			_check("el primero tiene guía", not "Sin guía" in texts[0] and "Sin guía" in texts[1], str(texts))
+			_check("y su botón libera", _ox_buttons()[0].text == "Liberar guía")
+			_next()
+		17:
+			if _wait(1000): return false
+			_shot("bueyes_09_con_guia.png")
+			m._check_oxen()
+			_check("con uno todavía sin guía, no vuelve a avisar", warned_n == 1 and m._ox_warned.has(pen), "%d avisos" % warned_n)
+			var btns := _ox_buttons()
+			_check("el segundo se puede asignar", not btns[1].disabled)
+			btns[1].pressed.emit()
+			_next()
+		18:
+			var texts := _ox_texts()
+			if texts.size() < 2 or texts.any(func(t): return "Sin guía" in t):
+				if _wait(20000): return false
+				_check("los dos con guía", false, str(texts))
+				quit()
+				return false
+			m._check_oxen()
+			_check("con los dos con guía, se olvida el aviso", not m._ox_warned.has(pen))
+			var g2 = m.people.get_person(int(m.oxen.guides_in(pen, m.people.all().filter(func(p): return p.job == pen).map(func(p): return p.id))[1]))
+			freed = g2.id
+			var g1_before: Array = m.oxen.guides_in(pen, m.people.all().filter(func(p): return p.job == pen).map(func(p): return p.id))
+			_ox_buttons()[1].pressed.emit()   # "Liberar guía" en la fila del segundo
+			_check("libera al guía de esa fila", g2.job == -1 and int(m.sites.get_site(pen).cupo) == 1, g2.name)
+			var still = m.people.get_person(int(g1_before[0]))
+			_check("y el otro sigue", still != null and still.job == pen, still.name if still else "")
+			# Otra choza esperando, con el segundo sin guía: vuelve a avisar
+			m.stocks.deposit("madera", 12)
+			m.stocks.harvested("madera", 12)
+			var hq := _spot("choza", m.sites.get_site(pen).pos, 18, 80)
+			m.build_tool.tipo = "choza"
+			hut = m.build_tool.place_at(hq)
+			_next()
+		19:
+			if _wait(1500): return false
+			m._check_oxen()
+			_check("pasa otra vez: vuelve a avisar", warned_n == 2, "%d avisos" % warned_n)
 			print("SONDA_BUEYES ", "OK" if fails == 0 else "%d FALLAS" % fails)
 			quit()
 	return false
+
+## Lo que dice cada fila de buey del panel del corral (el nombre y qué hace).
+func _ox_texts() -> Array:
+	var out: Array = []
+	for row in m.site_card._oxen_box.get_children():
+		if row.is_queued_for_deletion(): continue
+		for l in row.find_children("*", "Label", true, false):
+			if (l as Label).text.contains(" · "): out.append((l as Label).text)
+	return out
+
+func _ox_buttons() -> Array:
+	var out: Array = []
+	for row in m.site_card._oxen_box.get_children():
+		if row.is_queued_for_deletion(): continue
+		out += row.find_children("*", "Button", true, false)
+	return out
 
 ## Los peones que llevan troncos a la choza a mano (no debería haber: son del buey).
 func _hand_haul() -> void:
