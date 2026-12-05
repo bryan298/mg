@@ -10,9 +10,10 @@ const SEGMENTS: int = 96
 const RINGS: int = 8               ## anillos del disco (para seguir el suelo)
 const EDGE: float = 0.3            ## el ancho del borde
 const LIFT: float = 0.16           ## sobre el suelo (que no lo tape el pasto bajo)
-const MARK_LIFT := {"arbol": 3.6, "bayas": 2.0, "roca": 2.2, "pesca": 1.3, "casa": 5.8}
-const MARK_KIND := {"arbol": 0.0, "roca": 1.0, "bayas": 2.0, "pesca": 4.0, "casa": 2.0}   ## 4: el pez, sobre el agua (11b); "casa": el canasto del mercader sobre cada casa que abastece el puesto (10·4c)
+const MARK_LIFT := {"arbol": 3.6, "bayas": 2.0, "roca": 2.2, "pesca": 1.3, "casa": 5.8, "ciervo": 2.4}
+const MARK_KIND := {"arbol": 0.0, "roca": 1.0, "bayas": 2.0, "pesca": 4.0, "casa": 2.0, "ciervo": 5.0}   ## 5: la presa del cazador (12b); 4: el pez, sobre el agua (11b); "casa": el canasto del mercader sobre cada casa que abastece el puesto (10·4c)
 
+const DEER_ICON := "res://assets/ui/icons/deposit_deer.png"   ## la presa del cazador (12b)
 var _key := ""
 var _marks: MultiMeshInstance3D = null
 
@@ -37,6 +38,7 @@ func _init() -> void:
 	for e in [["tex_tree", "axe"], ["tex_rock", "stone"], ["tex_berry", "basket"], ["tex_fish", "fish"]]:
 		var path := Toolbar.ICONS % e[1]
 		if ResourceLoader.exists(path): sm.set_shader_parameter(e[0], load(path))
+	if ResourceLoader.exists(DEER_ICON): sm.set_shader_parameter("tex_deer", load(DEER_ICON))
 	quad.material = sm
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D

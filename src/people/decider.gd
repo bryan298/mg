@@ -38,6 +38,11 @@ const HAUL_SCORE: float = 0.56     ## llevar material: un poco antes que cosecha
 const BUILD_SCORE: float = 0.57    ## construir lo que ya tiene todo: antes que llevar más
 const HARVEST_SCORE: float = 0.55  ## cosechar: por encima de esperar, por debajo del hambre o la sed fuertes
 const GRANARY_SCORE: float = 0.53  ## llenar el granero (10c): lo que hace el peón libre, después de lo que pidió el jugador
+const RESCUE_SCORE: float = 0.97   ## levantar a un caído (12c): le gana a todo, también a dormir, menos al hambre o la sed fuertes (la queja de Farthest Frontier: los heridos quedan en el suelo)
+const RESCUE_MAX: float = 180.0    ## m: va a levantar a un caído hasta esta distancia
+const RESCUE_CLEAR: float = 20.0   ## no va si hay un lobo despierto a menos de esto del caído (más que lo que ve un lobo de día)
+const REST_SCORE: float = 0.8      ## herido, a la cama
+const REST_BELOW: float = 40.0     ## con menos vida que esto
 
 ## {plan, why, reserve}. `ctx`: {hour, camp, from (dónde está), taken (los lugares de los
 ## demás: donde están parados o adonde van), stocks (las pilas), water ([{uso, mira, nombre}]:
@@ -107,6 +112,8 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var idle_why := "no queda nada en su zona"   # por qué espera en su puesto (lo dice el plan)
 	var ox_drag := {}    # el boyero (10·3b): {buey, obra, que, pila, n}, lo que arrastra con el buey
 	var stall_fill := {}   # el mercader (10·4a): {que, tipo, pila | agua, n}, lo que lleva al puesto
+	var hunt_prey := -1      # el cazador (12b): el animal que va a cazar
+	var hunt_carcass := -1   # o el cazado que tiene que traer y carnear
 	var stall_deliver := {}   # el mercader (10·4b): {casa, que, tipo, n}, lo que lleva del puesto a una casa
 	var ctx_sites: Sites = ctx.get("sites")
 	if laborer and not job_site.is_empty() and stocks:
@@ -156,6 +163,24 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var busy := not stall_fill.is_empty() or not stall_deliver.is_empty()
 			idle_why = "no llegan al puesto" if cut_off else ("" if busy else Market.wait_why(job_site, ctx_sites, stocks, water, fits) if ctx_sites else "el puesto está lleno")
 			scores["oficio" if busy else "puesto"] = JOB_SCORE if busy else JOB_IDLE_SCORE
+		elif info.get("caza", false):   # el cazador (12b): primero lo cazado que espera; si no, una presa de su zona por encima del límite
+			var wild: Wildlife = ctx.get("wildlife")
+			var hunts: Dictionary = ctx.get("hunts", {})
+			var zc := Sites.zone_center(job_site)
+			var zr := float(info.zona)
+			var cut_off: bool = ctx_sites != null and ctx_sites.blocked(int(job_site.id), now)
+			if wild and not cut_off:
+				hunt_carcass = Hunting.carcass_for(job_site, zc, zr, wild, hunts)
+				if hunt_carcass >= 0 and int(wild.carcasses[hunt_carcass].get("mesa", -1)) != int(job_site.id) and (night or _dangerous(ctx, wild.carcasses[hunt_carcass].pos)): hunt_carcass = -1   # a buscar cuerpos, de día y fuera del territorio de los lobos (el revisor)
+				if hunt_carcass < 0 and not night:
+					hunt_prey = Hunting.pick_prey(zc, zr, from, wild, hunts, ctx.get("wild_state", func(_id): return "pasta"))
+					if hunt_prey >= 0 and _dangerous(ctx, wild.animals[hunt_prey].pos): hunt_prey = -1   # los lobos (12c): a cazar no se va a su territorio
+					if hunt_prey >= 0:   # que vuelva antes de acostarse: ir, acecharla y traerla a paso de cargado
+						var far: float = Vector2(wild.animals[hunt_prey].pos.x - from.x, wild.animals[hunt_prey].pos.z - from.z).length()
+						if too_late(hour, far + (far + 20.0) / Hunting.CARRY_SLOW, p.speed, 30.0 + Hunting.BUTCHER_S): hunt_prey = -1
+			var busy := hunt_carcass >= 0 or hunt_prey >= 0
+			idle_why = "no llegan a la cabaña" if cut_off else ("" if busy else ("es de noche" if night else (Hunting.wait_why(zc, zr, wild) if wild else "no hay presas")))
+			scores["oficio" if busy else "puesto"] = JOB_SCORE if busy else JOB_IDLE_SCORE
 		elif info.get("corral", false):   # el boyero (10·3b): con algo pesado que arrastrar, va a buscar al buey
 			var ctx_oxen: Oxen = ctx.get("oxen")
 			var free: Array = ctx_oxen.free_in(job_site) if ctx_oxen else []
@@ -174,6 +199,9 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			if idle_why == "":
 				job_node = harvest.nearest_in(Sites.zone_center(job_site), float(info.zona), String(info.cosecha), from, day, now)
 				if job_node < 0: idle_why = zone_why(harvest, job_site, info, day, now)
+				elif _dangerous(ctx, harvest.nodes[job_node].pos):   # los lobos (12c): no se va a su territorio
+					job_node = -1
+					idle_why = "hay lobos cerca de su zona"
 			scores["oficio" if job_node >= 0 else "puesto"] = JOB_SCORE if job_node >= 0 else JOB_IDLE_SCORE
 	# Su casa (11a): con poca leña, a buscar
 	var wood_pile := -1
@@ -225,6 +253,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		if ws > 0.0: scores["agua"] = ws
 	if harvest and stocks and peon and harvest.has_work(day, now):
 		node = harvest.nearest_free(from, day, now)
+		if node >= 0 and _dangerous(ctx, harvest.nodes[node].pos): node = -1   # lo marcado en el territorio de los lobos (12c) espera
 		if node >= 0: scores["cosechar"] = HARVEST_SCORE
 	var sites: Sites = ctx.get("sites")
 	var haul: Array = []
@@ -256,7 +285,27 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var body_at: Vector3 = deaths.get_dead(int(burial.muerto)).pos
 			var work := Burials.LIFT_S + (Burials.DIG_S if int(burial.lugar) >= 0 else Burials.THROW_S)   # cavar es hora y media de juego (el revisor)
 			if too_late(hour, _errand_m(from, body_at, sites.get_site(int(burial.obra)).pos), p.speed, work): burial = {}
+			elif _dangerous(ctx, body_at): burial = {}   # un muerto en el territorio de los lobos (12c): espera
 		if not burial.is_empty(): scores["enterrar"] = Burials.SCORE
+	# El rescate (12c): al caído lo levanta el más cerca que pueda (de día o de noche), si los lobos ya
+	# no están encima; le gana a todo menos a lo urgente. Herido, a la cama a reponerse.
+	var rescue_of: Person = null
+	if not p.in_cradle and p.age(day) >= PeopleBalance.ADULT_AGE and p.carry == "" and p.health >= REST_BELOW:
+		var taken_r: Dictionary = ctx.get("rescues", {})
+		var near_wolf: Callable = ctx.get("wolf_near", Callable())
+		var best_r := RESCUE_MAX
+		for q in ctx.get("fallen", []):
+			if q.id == p.id or taken_r.has(q.id): continue
+			if near_wolf.is_valid() and bool(near_wolf.call(q.position, RESCUE_CLEAR)): continue
+			if night and _dangerous(ctx, q.position): continue   # de noche los lobos rondan su territorio: se espera a la mañana (el revisor: entraba, huía y volvía)
+			var dr := Vector2(q.position.x - from.x, q.position.z - from.z).length()
+			if dr < best_r:
+				best_r = dr
+				rescue_of = q
+		if rescue_of: scores["rescatar"] = RESCUE_SCORE
+	# A la cama solo si ahí se cura: con hambre, sed o frío la vida no vuelve (Needs.heal_per_hour) y la cama
+	# le ganaba a ir a comer (el año emulado del 5-dic: Leonor "reponía sus heridas" muriéndose de hambre)
+	if p.health < REST_BELOW and not p.in_cradle and Needs.heal_per_hour(p, true) > 0.0: scores["reposar"] = REST_SCORE
 	# El luto (11.5·4d): a veces, de día, el que está de luto va a arrodillarse un rato a la tumba. Se
 	# tira una vez por día (el día que no le toca, no va); la referencia, panel 5
 	var visit := {}
@@ -431,6 +480,38 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				Plan.take(wood_pile, pile.centro, "agarra leña", PeopleBalance.FIREWOOD_CARRY),
 				Plan.go_to(Sites.door_of(home), "lleva leña a " + bed),
 				Plan.store_home(int(home.id), home.pos, "guarda leña en " + bed)]
+		"rescatar":   # al caído (12c): lo levanta, se lo carga al hombro y lo lleva a su cama
+			var q := rescue_of
+			var bed: Array = ctx.get("bed_near", func(_x): return [camp, -1]).call(q.position)   # la cama más cerca: cargado se camina despacio
+			var who := q.name.get_slice(" ", 0)
+			plan = [Plan.go_to(Hunting.stalk_point(q.position, from, 0.9), "corre a levantar a " + who),
+				Plan.rescue(q.id, q.position, "levanta a " + who),
+				Plan.go_to(bed[0], "lleva a %s a la cama más cerca" % who),
+				Plan.lay_down(q.id, int(bed[1]), "acuesta a " + who)]
+		"reposar":   # herido (12c): a su cama a reponerse
+			var bed: Array = ctx.get("bed_of", func(_x): return [camp, -1]).call(p)
+			plan = [Plan.go_to(bed[0], "va a acostarse: está herido"), Plan.rest(PeopleSim.REST_S, "repone sus heridas en " + String(ctx.get("bed", "su cama")))]
+		"oficio" when hunt_carcass >= 0:   # el cazador (12b): trae lo cazado y lo carnea en su mesa
+			var wild: Wildlife = ctx.get("wildlife")
+			var c: Dictionary = wild.carcasses[hunt_carcass]
+			var table := Sites.table_of(job_site)
+			var name := ("el ciervo" if bool(c.macho) else "la cierva") if String(c.especie) == "ciervo" else "el " + String(c.especie)
+			if int(c.get("mesa", -1)) == int(job_site.id):
+				plan = [Plan.go_to(Hunting.butcher_spot(job_site), "va a la mesa de carnear"), Plan.butcher(int(job_site.id), hunt_carcass, table, "carnea " + name)]
+			else:
+				plan = [Plan.go_to(Hunting.stalk_point(c.pos, from, 1.1), "va a buscar " + name + " cazado"),
+					Plan.lift_prey(hunt_carcass, c.pos, "se carga " + name + " al hombro"),
+					Plan.go_to(Hunting.butcher_spot(job_site), "lleva " + name + " a la cabaña"),
+					Plan.butcher(int(job_site.id), hunt_carcass, table, "carnea " + name)]
+		"oficio" when hunt_prey >= 0:   # el cazador (12b): sale a cazar
+			var wild: Wildlife = ctx.get("wildlife")
+			var a: Dictionary = wild.animals[hunt_prey]
+			var table := Sites.table_of(job_site)
+			var la := "el ciervo" if bool(a.macho) else "la cierva"   # (el revisor: "el ciervo" también a la cierva)
+			plan = [Plan.hunt(hunt_prey, int(job_site.id), a.pos, "caza " + ("un ciervo" if bool(a.macho) else "una cierva")),
+				Plan.lift_prey(hunt_prey, a.pos, "se carga %s al hombro" % la),
+				Plan.go_to(Hunting.butcher_spot(job_site), "lleva %s a la cabaña" % la),
+				Plan.butcher(int(job_site.id), hunt_prey, table, "carnea " + la)]
 		"oficio":   # su puesto: lo más cerca de su zona, y a la pila de su edificio
 			reserve_node = job_node
 			reserve_job = true
@@ -909,6 +990,11 @@ static func ranked(scores: Dictionary) -> Array:
 	return out
 
 ## La de mayor puntaje; un empate lo decide el azar de la persona (así la partida se repite).
+## ¿Es peligroso ir a `pos`? (12c): adentro del territorio de una guarida con lobos (ctx "danger").
+static func _dangerous(ctx: Dictionary, pos: Vector3) -> bool:
+	var danger: Callable = ctx.get("danger", Callable())
+	return danger.is_valid() and bool(danger.call(pos))
+
 static func _best(scores: Dictionary, rng: RandomNumberGenerator) -> String:
 	var top := -INF
 	var tied: Array = []

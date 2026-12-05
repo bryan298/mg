@@ -22,7 +22,7 @@ var _barrow_row: HBoxContainer = null   ## las carretillas del depósito y el gr
 var _granary_rows: VBoxContainer = null   ## el granero (10c, panel 7 de la referencia): una fila por comida, "8 / 10"
 var _granary_n := {}                ## tipo → el Label con "8 / 10"
 ## El ícono de cada comida del granero (10c)
-const FOOD_ICON := {"galleta": "biscuit", "pescado": "salted_fish", "queso": "cheese", "manzanas": "apple", "bayas": "berries", "pescado_fresco": "fish", "nabo": "turnip", "habas": "bean_pod", "grano": "grain_sack", "gavilla": "sheaf", "lino": "flax"}
+const FOOD_ICON := {"galleta": "biscuit", "pescado": "salted_fish", "queso": "cheese", "manzanas": "apple", "bayas": "berries", "pescado_fresco": "fish", "nabo": "turnip", "habas": "bean_pod", "grano": "grain_sack", "gavilla": "sheaf", "lino": "flax", "carne": "raw_meat", "piel": "hide"}
 ## La granja (la siembra, panel 3 de docs/referencias/fase11/siembra_6_interfaz.jpg): las semillas
 ## guardadas, una fila por cultivo con su ícono; las gavillas que esperan la era; trazar un campo.
 const SEED_ICON := {"trigo": "sheaf", "nabo": "turnip", "habas": "bean_pod", "lino": "flax"}
@@ -47,6 +47,7 @@ var air_now: Callable = Callable() ## la temperatura del aire (para cuánto le a
 var wet_now: Callable = Callable() ## qué tan mojado está todo (para lo que se pudre en su pila, 11c)
 var weather_now: Callable = Callable() ## el clima en cuentas (Climate.weather_of): lo que dan las salinas (11d)
 var harvest: Harvest = null
+var wildlife: Wildlife = null      ## la fauna: las presas de la zona del cazador (12b)
 var stocks: Stocks = null
 var deaths: Deaths = null          ## los enterrados en un cementerio: sus lápidas (11.5·4c)
 var oxen: Oxen = null              ## los bueyes del corral y sus guías (10·3c)
@@ -397,6 +398,24 @@ func _build(world: Node3D) -> void:
 	world.add_child(_zone)
 
 ## Los puestos de un edificio de oficio terminado (paso 9.3).
+## Un medallón sobre cada presa de la zona (puro con la fauna, 12b).
+static func prey_marks(wild: Wildlife, c: Vector3, r: float) -> Array:
+	var out: Array = []
+	for a in wild.animals.values():
+		if Hunting.LIMIT.has(String(a.especie)) and Vector2(a.pos.x - c.x, a.pos.z - c.z).length() <= r: out.append([a.pos, "ciervo"])
+	return out
+
+## Lo que dice el panel de la cabaña del cazador (puro con la fauna, 12b): cada manchón de su zona con
+## cuántos tiene, su tope y el límite (lo que deja para que la manada crezca).
+static func hunt_text(wild: Wildlife, c: Vector3, r: float) -> String:
+	var parts: PackedStringArray = []
+	for pl in wild.places:
+		if not Hunting.LIMIT.has(String(pl.especie)): continue
+		if Vector2(pl.centro.x - c.x, pl.centro.z - c.z).length() > r + float(pl.radio): continue
+		parts.append("%d de %d" % [wild.count(int(pl.i)), int(pl.tope)])
+	if parts.is_empty(): return "No hay ciervos en su zona: mové la zona hacia un manchón."
+	return "En su zona: %s con ciervos (%s). Deja %d en cada uno para que la manada crezca." % ["un manchón" if parts.size() == 1 else "%d manchones" % parts.size(), ", ".join(parts), int(Hunting.LIMIT.ciervo)]
+
 func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 	var has_jobs: bool = done and int(info.get("puestos", 0)) > 0
 	_work.visible = has_jobs
@@ -407,7 +426,9 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 			c = _zone_aim.snapped(Vector3.ONE * 0.5)
 			ok = Vector2(c.x - s.pos.x, c.z - s.pos.z).length() <= Sites.ZONE_MOVE_MAX
 		var marks: Array = []
-		if harvest:
+		if info.get("caza", false):   # el cazador (12b): un medallón sobre cada presa de su zona
+			if wildlife: marks = prey_marks(wildlife, c, float(info.zona))
+		elif harvest:
 			for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day): marks.append([harvest.mark_pos(id), harvest.nodes[id].tipo])
 		_zone.show_at(c, float(info.zona), terrain, ok, marks)
 	elif info.get("mercado", false):   # el puesto (10·4c): su radio, con un canasto sobre cada casa que abastece
@@ -445,6 +466,9 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 	elif info.get("mercado", false):   # el puesto de mercado (10·4a): lo que guarda (el panel con el reparto, en la parte c)
 		_zone_text.text = stall_text(Market.have(s), Market.caps(s), Market.homes_of(s, sites).size() if done else -1)
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
+	elif info.get("caza", false):   # la cabaña del cazador (12b): las manadas de su zona, el límite y lo cazado
+		_zone_text.text = hunt_text(wildlife, Sites.zone_center(s), float(info.zona)) if wildlife else ""
+		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if _zone_text.text.begins_with("No hay") else UIStyle.INK_SOFT)
 	elif info.get("corral", false):   # el corral (10·3b): qué hacen los boyeros (cada buey con su guía, en la parte c)
 		_zone_text.text = "Arrastran troncos y piedras a las obras grandes. Sin nada que arrastrar, los boyeros ayudan como peones."
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)

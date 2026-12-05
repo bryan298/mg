@@ -403,6 +403,15 @@ func _write_day() -> void:
 		var mood_sum := 0.0
 		for v in moods: mood_sum += float(v)
 		log.append("<!-- día %d: ánimo de días prom. %.0f, mín. %.0f -->" % [last_day, mood_sum / moods.size(), moods.min()])
+	if "wildlife" in m and m.wildlife != null:   # la fauna (12a): cuántos hay y cuántas veces se asustaron
+		var per: PackedStringArray = []
+		for pl in m.wildlife.places: per.append("%d/%d" % [m.wildlife.count(int(pl.i)), int(pl.tope)])
+		var ws: Dictionary = m.wildlife_run.stats
+		var ps: Dictionary = m.people_sim.stats
+		log.append("<!-- día %d: fauna %d (%s) · alertas %d, huidas %d · lobos: ataques %d, mordidas %d, muertos %d · caídos %d, rescatados %d · cazados %d -->" % [last_day, m.wildlife.animals.size(), ", ".join(per), int(ws.alertas), int(ws.huidas),
+			int(ws.ataques), int(ws.mordidas), int(ws.lobos_muertos), int(ps.get("caidos", 0)), int(ps.get("rescatados", 0)), int(ps.get("cazados", 0))])
+		for a in m.wildlife.animals.values():
+			if t.is_water(a.pos.x, a.pos.z): _fail("un %s en el agua" % a.especie)
 	prev_stats = {"meals": s.meals, "drinks": s.drinks}
 	if s.wet > 0: _fail("%d muestras de gente en el agua" % s.wet)
 	if s.unreachable > 0: _fail("%d caminos no llegaron" % s.unreachable)
@@ -453,6 +462,7 @@ func _finish() -> void:
 		if farm_fields.is_empty(): _fail("no se trazó ningún campo")
 		log.append("Chozas para el invierno: %s\n" % (", ".join(houses.map(func(h): return "%s (%.0f %%)" % [m.sites.get_site(h).get("estado", "?"), m.sites.progress(h) * 100.0])) if not houses.is_empty() else "ninguna"))
 	log.append("## Los mandados de las casas (10·4d)\nMandados de la gente para su casa (despensa, leña, agua): %d · repartos del mercader: %d%s\n" % [int(m.people_sim.stats.get("errands", 0)), int(m.people_sim.stats.get("deliveries", 0)), (" · con puesto de mercado (obra %d)" % stall) if stall >= 0 else " · sin puesto de mercado"])
+	if "wildlife" in m and m.wildlife != null: print("FAUNA: animales=%d alertas=%d huidas=%d" % [m.wildlife.animals.size(), int(m.wildlife_run.stats.alertas), int(m.wildlife_run.stats.huidas)])
 	print("MERCADO: mandados=%d repartos=%d puesto=%d" % [int(m.people_sim.stats.get("errands", 0)), int(m.people_sim.stats.get("deliveries", 0)), stall])
 	log.append("## Lo cosechado, lo comido y lo podrido\nCosechado: %s · comido: %s · partido: %s · podrido (11c): %s\n" % [str(m.stocks.produced), str(m.stocks.eaten), str(m.stocks.used), str(m.stocks.spoiled)])
 	log.append("## Muertes\n" + ("ninguna" if deaths.is_empty() else "\n".join(deaths.map(func(d): return ("- día %d: %s, de %s (quedaban %d raciones)" % d.slice(0, 4)) + ("" if String(d[4]) == "" else " · lo último: " + String(d[4]))))) + "\n")

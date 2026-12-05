@@ -36,6 +36,13 @@ const BUILDINGS := {
 	"recolectora": {"nombre": "choza de la recolectora", "fem": true, "pide": {"madera": 3}, "trabajo": 45.0, "radio": 1.9, "constructores": 2,
 		"puestos": 2, "oficio": ["recolector", "recolectora"], "oficios": "recolectores", "zona": 30.0, "cosecha": "bayas",
 		"pilas": [["bayas", Vector3(2.6, 0.0, -0.3)]], "solido": [3.0, 3.0]},
+	## La cabaña del cazador (paso 12b; docs/referencias/fase12/caza_1_cazador.jpg): el cazador sale a su
+	## zona, caza un ciervo de un manchón que esté por encima del límite (Hunting.LIMIT), lo trae al hombro
+	## y lo carnea en la mesa (`mesa`): la carne a su pila y la piel apilada. `caza`: su oficio no cosecha
+	## nodos fijos, la presa se mueve (WildlifeRun).
+	"cazador": {"nombre": "cabaña del cazador", "fem": true, "pide": {"madera": 8}, "trabajo": 55.0, "radio": 2.6, "constructores": 2,
+		"puestos": 1, "oficio": ["cazador", "cazadora"], "oficios": "cazadores", "zona": 55.0, "caza": true, "mesa": Vector3(2.25, 0.0, 1.45),
+		"pilas": [["carne", Vector3(-2.55, 0.0, 0.55)], ["piel", Vector3(3.75, 0.0, 3.0)]], "solido": [3.3, 3.7], "armazon": "armazon_cazador"},   # tools/blender/salmar_caza.py: la mesa bajo el alero (a la derecha), el secadero adelante; bajo el alero se camina
 	## La choza del pescador (paso 11b): su zona tiene que tener costa (lugares de pesca: `costa`);
 	## el pescador pesca con caña en la orilla y deja el pescado en su pila. Todo el año.
 	"pescador": {"nombre": "choza del pescador", "fem": true, "pide": {"madera": 4}, "trabajo": 50.0, "radio": 2.3, "constructores": 2,
@@ -252,6 +259,7 @@ static func winter_days(have: float, homes: int) -> float:
 static func zone_empty_warning(tipo: String) -> String:
 	var info: Dictionary = BUILDINGS.get(tipo, {})
 	if not info.has("zona"): return ""
+	if info.get("caza", false): return ""   # el cazador (12b): no cosecha nodos (su panel dice las manadas)
 	var what: String = {"arbol": "árboles", "bayas": "matas de bayas", "pesca": "peces"}.get(String(info.cosecha), "nada")
 	var who := named(tipo)
 	return "%s%s no tiene más %s en su zona: llevá la zona a otro lado (Mover zona)." % [who.substr(0, 1).to_upper(), who.substr(1), what]

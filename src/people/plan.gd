@@ -37,7 +37,7 @@ extends RefCounted
 ## `que` es lo que se le cuenta al jugador ("pasea", "come queso"). `mx`/`mz`: hacia dónde
 ## mira mientras lo hace (la pila, el pozo).
 
-const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar"]
+const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar", "cazar", "cargar_presa", "carnear", "pelear", "refugiarse", "caido", "rescatar", "acostar", "reposar"]
 const BARROW_S: float = 1.2   ## sacar o dejar la carretilla en su lugar (s de juego)
 const OX_S: float = 3.0       ## ponerle o sacarle el yugo al buey y engancharle la rastra (s de juego)
 
@@ -138,6 +138,69 @@ static func bury(dead: int, site: int, plot: int, look_at: Vector3, what: String
 	return {"k": "enterrar", "muerto": dead, "obra": site, "lugar": plot, "s": Burials.DIG_S if plot >= 0 else Burials.THROW_S,
 		"mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
+## Cazar (12b): acercarse a la presa `prey` (un animal de Wildlife), acecharla y tirarle con el arco;
+## `site`: su cabaña. Los tramos de acercarse se meten antes de este paso (`stalk`), así caminan por la malla.
+static func hunt(prey: int, site: int, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "cazar", "presa": prey, "obra": site, "fase": "", "tiros": 0, "tramos": 0, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
+## Un tramo hacia la presa `prey` (que estaba en `prey_at`): agachado y despacio (`crouch`) o al paso.
+## PeopleSim lo corta si la presa huye o se movió.
+static func stalk(to: Vector3, prey: int, prey_at: Vector3, crouch: bool, what: String) -> Dictionary:
+	var g := go_to(to, what)
+	g["presa"] = prey
+	g["ax"] = snappedf(prey_at.x, 0.01)
+	g["az"] = snappedf(prey_at.z, 0.01)
+	if crouch:
+		g["lento"] = Hunting.STALK_SLOW
+		g["anim"] = "acechar"
+	return g
+
+## Los lobos (12c). Huir corriendo a `door` (la puerta de una casa o de una carpa): un "ir" más rápido
+## que no se corta.
+const FLEE_PACE: float = 1.75   ## corre a tanto de su paso
+static func flee(door: Vector3, what: String) -> Dictionary:
+	var g := go_to(door, what)
+	g["corre"] = FLEE_PACE
+	g["huye"] = true
+	return g
+
+## Adentro de la casa `home` (-1: su carpa) hasta que los lobos se vayan: no se lo ve. `door`: la puerta
+## (si no llegó hasta ahí, no se esconde).
+static func shelter(home: int, seconds: float, what: String, door: Vector3 = Vector3.INF) -> Dictionary:
+	var st := {"k": "refugiarse", "casa": home, "s": snappedf(seconds, 0.01), "que": what}
+	if door != Vector3.INF:
+		st["x"] = snappedf(door.x, 0.01)
+		st["z"] = snappedf(door.z, 0.01)
+	return st
+
+## Defenderse del lobo `wolf` con lo que tiene en la mano (el hacha, el pico, la pala, el martillo).
+static func fight(wolf: int, tool: String, what: String) -> Dictionary:
+	return {"k": "pelear", "lobo": wolf, "herramienta": tool, "que": what}
+
+## Tendido en el suelo, malherido: no puede más (PeopleSim lo desangra hasta que lo levanten).
+static func fallen(what: String) -> Dictionary:
+	return {"k": "caido", "que": what}
+
+## Levantar al caído `who` y cargarlo al hombro.
+static func rescue(who: int, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "rescatar", "herido": who, "s": 3.0, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
+## Acostarlo en la casa `home` (-1: la carpa) para que se reponga.
+static func lay_down(who: int, home: int, what: String) -> Dictionary:
+	return {"k": "acostar", "herido": who, "casa": home, "s": 3.0, "que": what}
+
+## En cama, herido: se repone más rápido que caminando (no se lo ve).
+static func rest(seconds: float, what: String) -> Dictionary:
+	return {"k": "reposar", "s": snappedf(seconds, 0.01), "que": what}
+
+## Cargarse al hombro la presa cazada `prey` (12b).
+static func lift_prey(prey: int, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "cargar_presa", "presa": prey, "s": Hunting.LIFT_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
+## Carnear la presa `prey` en la mesa de la cabaña `site` (12b): carne a su pila y la piel apilada.
+static func butcher(site: int, prey: int, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "carnear", "obra": site, "presa": prey, "s": Hunting.BUTCHER_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
 static func build(site: int, seconds: float, look_at: Vector3, what: String) -> Dictionary:
 	return {"k": "construir", "obra": site, "s": snappedf(seconds, 0.01), "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
@@ -165,6 +228,9 @@ static func sanitize(raw) -> Array:
 			"ir":
 				var g := go_to(Vector3(SaveGame.num(st, "x"), 0.0, SaveGame.num(st, "z")), SaveGame.text(st, "que", "camina"))
 				if st.get("llegada", false) == true: g["llegada"] = true   # la caminata de los que llegan por mar (11.5·2)
+				if st.get("huye", false) == true: g = flee(Vector3(g.x, 0.0, g.z), String(g.que))   # huyendo de los lobos (12c)
+				if st.has("presa"):   # un tramo de la caza (12b)
+					g = stalk(Vector3(g.x, 0.0, g.z), SaveGame.whole(st, "presa", -1), Vector3(SaveGame.num(st, "ax"), 0.0, SaveGame.num(st, "az")), st.has("lento"), String(g.que))
 				out.append(g)
 			"esperar":
 				var w := wait(SaveGame.num(st, "s"), SaveGame.text(st, "que", "espera"), face if st.has("mx") else Vector3.INF)
@@ -197,6 +263,21 @@ static func sanitize(raw) -> Array:
 			"entregar": out.append(hand_over(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "deja material en la obra")))
 			"levantar": out.append(lift(SaveGame.whole(st, "muerto", -1), face, SaveGame.text(st, "que", "levanta un cuerpo")))
 			"enterrar": out.append(bury(SaveGame.whole(st, "muerto", -1), SaveGame.whole(st, "obra", -1), clampi(SaveGame.whole(st, "lugar", -1), -1, 999), face, SaveGame.text(st, "que", "entierra a un muerto")))
+			"cazar":
+				var h := hunt(SaveGame.whole(st, "presa", -1), SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "caza"))
+				h["tiros"] = clampi(SaveGame.whole(st, "tiros", 0), 0, Hunting.MAX_SHOTS)
+				h["tramos"] = clampi(SaveGame.whole(st, "tramos", 0), 0, Hunting.MAX_APPROACH)
+				if st.get("mato", false) == true: h["mato"] = true
+				if st.get("defensa", false) == true: h["defensa"] = true   # el cazador que defiende (el revisor: se perdía al cargar)
+				out.append(h)
+			"refugiarse": out.append(shelter(SaveGame.whole(st, "casa", -1), SaveGame.num(st, "s", 30.0), SaveGame.text(st, "que", "se refugia"), Vector3(SaveGame.num(st, "x"), 0.0, SaveGame.num(st, "z")) if st.has("x") else Vector3.INF))
+			"pelear": out.append(fight(SaveGame.whole(st, "lobo", -1), SaveGame.text(st, "herramienta", "hacha"), SaveGame.text(st, "que", "se defiende")))
+			"caido": out.append(fallen(SaveGame.text(st, "que", "está tendido, malherido")))
+			"rescatar": out.append(rescue(SaveGame.whole(st, "herido", -1), face, SaveGame.text(st, "que", "levanta a un herido")))
+			"acostar": out.append(lay_down(SaveGame.whole(st, "herido", -1), SaveGame.whole(st, "casa", -1), SaveGame.text(st, "que", "lo acuesta")))
+			"reposar": out.append(rest(SaveGame.num(st, "s", 60.0), SaveGame.text(st, "que", "repone sus heridas")))
+			"cargar_presa": out.append(lift_prey(SaveGame.whole(st, "presa", -1), face, SaveGame.text(st, "que", "carga la presa")))
+			"carnear": out.append(butcher(SaveGame.whole(st, "obra", -1), SaveGame.whole(st, "presa", -1), face, SaveGame.text(st, "que", "carnea")))
 			"construir": out.append(build(SaveGame.whole(st, "obra", -1), SaveGame.num(st, "s", Sites.BUILD_CHUNK), face, SaveGame.text(st, "que", "construye")))
 			"carretilla":
 				var action := SaveGame.text(st, "accion")

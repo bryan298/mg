@@ -20,6 +20,7 @@ var cold_shown: Array = []          ## los ids que lo tienen (para las sondas)
 const COLD_BELOW: float = PeopleBalance.HOME_COLD_C   ## con el aire bajo esto, la casa sin leña lo muestra (el mismo umbral que el aviso y el panel)
 const COLD_AT: float = 5.3          ## la altura del medallón: apenas arriba de la cumbrera (la línea de puntos baja al techo)
 var night_now: Callable = Callable()   ## cuánto es de noche (0 … 1: Atmosphere.night_amount), para la ventana y su luz
+var meat_of: Callable = Callable()  ## la carne en la pila de una cabaña del cazador (12b): el secadero se llena con ella
 var harvest: Harvest = null         ## los lugares de pesca (para el muelle de la choza del pescador, 11b)
 var terrain: TerrainData = null
 var _piers := {}                    ## choza del pescador → {node, spot}: su muelle (place_piers)
@@ -79,6 +80,10 @@ func _process(delta: float) -> void:
 		var e: Dictionary = _nodes[id]
 		var s := sites.get_site(id)
 		if e.has("ponds"): _show_ponds(e.ponds, s)   # las salinas (11d): cada estanque según la sal
+		if bool(Sites.BUILDINGS[s.tipo].get("caza", false)) and e.get("building") != null:   # el secadero del cazador (12b): las tiras según la carne de su pila
+			if not e.has("niveles"): e["niveles"] = stall_levels(e.building)
+			var meat: int = int(meat_of.call(s)) if meat_of.is_valid() and String(s.estado) == "lista" else 0
+			show_levels(e.niveles, {"carne": meat}, {"carne": int(PeopleBalance.FOODS.carne.lleno)})
 		if not Sites.is_home(s): continue
 		var lived := sites.lived(int(id))
 		var lit := Sites.firewood_of(s) > 0.0 and lived   # una casa vacía no prende el fuego (tampoco quema)

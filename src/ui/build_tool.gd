@@ -13,12 +13,13 @@ const OPTIONS := [["deposito", "Depósito (B)", KEY_B], ["choza", "Choza (V)", K
 	["lenera", "Leñera (F)", KEY_F], ["pescador", "Choza del pescador (K)", KEY_K], ["salina", "Salina (N)", KEY_N],
 	["pozo", "Pozo (Z)", KEY_Z], ["granero", "Granero (O)", KEY_O], ["saladero", "Saladero (U)", KEY_U],   # 11e   # 10c: el barrio lejos se abastece cerca
 	["granja", "Granja (J)", KEY_J], ["corral", "Corral (Y)", KEY_Y], ["puesto", "Puesto de mercado (M)", KEY_M],
-	["cementerio", "Cementerio (X)", KEY_X], ["fosa", "Fosa común (T)", KEY_T]]   # la siembra · los bueyes (10·3) · el mercado (10·4) · la muerte (11.5·4)
+	["cementerio", "Cementerio (X)", KEY_X], ["fosa", "Fosa común (T)", KEY_T], ["cazador", "Cabaña del cazador (I)", KEY_I]]   # la siembra · los bueyes (10·3) · el mercado (10·4) · la muerte (11.5·4)
 const MAX_SLOPE: float = 10.0
 const GAP_SITES: float = 2.0       ## entre obras, además de los radios
 
 var sites: Sites = null
 var harvest: Harvest = null
+var wildlife: Wildlife = null      ## las presas, para la zona del cazador (12b)
 var terrain: TerrainData = null
 var blocked: Array = []            ## [centro, radio, (qué es)] que no se pueden pisar: el campamento y la plaza
 var active := false
@@ -73,7 +74,7 @@ func setup(p_sites: Sites, p_harvest: Harvest, p_terrain: TerrainData, p_blocked
 	_plots.visible = false
 	world.add_child(_plots)
 	for o in OPTIONS:
-		if Sites.model_of(o[0]) == "":   # el cementerio se traza: su fantasma es el rectángulo (trace)
+		if Sites.model_of(o[0]) == "" or not ResourceLoader.exists(SitesView.MODELS % Sites.model_of(o[0])):   # el cementerio se traza: su fantasma es el rectángulo (trace); y un modelo que falta no rompe la partida
 			var none := Node3D.new()
 			world.add_child(none)
 			_ghosts[o[0]] = none
@@ -388,7 +389,9 @@ func _process(_delta: float) -> void:
 	if info.has("zona"):   # la zona y lo que va a juntar (como el fantasma de Farthest Frontier)
 		var c := ghost_pos.snapped(Vector3.ONE * 0.5)
 		var marks: Array = []
-		if harvest:
+		if info.get("caza", false):   # el cazador (12b): las presas que va a tener
+			if wildlife: marks = SiteCard.prey_marks(wildlife, c, float(info.zona))
+		elif harvest:
 			for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day): marks.append([harvest.mark_pos(id), harvest.nodes[id].tipo])
 		_zone.show_at(c, float(info.zona), terrain, valid, marks)
 	elif info.get("mercado", false):   # el puesto (10·4c): su radio y un canasto sobre cada casa que va a abastecer

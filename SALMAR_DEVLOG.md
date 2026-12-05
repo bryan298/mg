@@ -3564,6 +3564,119 @@ Lo pidió el usuario el 4 de diciembre a la noche. Diseño en `docs/ALDEANOS.md`
 - **Pendiente, anotado:** cuándo se fue la última familia no se guarda: al cargar, la pausa de 5 días arranca de nuevo.
 - Pruebas en `test_animo` (5). Sonda nueva `sonda_animo`: el medallón con su cara y su globo (foto), el aviso a los 3 días, la carta, la familia que se va y nadie con pareja fantasma. `sonda_luto` y `sonda_llegadas` siguen bien.
 
+## El mercado, parte d: medirlo con el año emulado (paso 10·4d) (5 de diciembre, madrugada)
+
+El año emulado con la siembra, 28 días, sin y con puesto, en las semillas 1234, 7 y 314 (código b8782a0, en una copia congelada).
+- **Lo que salió:**
+  - repartos del mercader: 0 en las tres;
+  - mandados de la gente para su casa, sin puesto / con puesto: 0 / 117, 58 / 65, 71 / 37.
+- **Por qué no mide nada todavía:**
+  - el jugador emulado pone el puesto recién cuando tiene dos chozas terminadas, y eso pasa los días 18 y 19, ya en invierno;
+  - en los nueve días que quedan el puesto no llega a levantarse ni a tener mercader, y los mandados de una corrida a otra cambian por otras cosas (en la 1234 sin puesto ni siquiera hubo chozas).
+- **Las muertes de esas corridas no sirven:** corrieron con la máquina cargada (dos modelados en Blender y las sondas a la vez), y el año depende de la carga.
+- **El mecanismo funciona** (`sonda_reparto`: el mercader reparte y los vecinos no salen). Lo que falta es medirlo bien:
+  - que el jugador emulado levante las chozas y el puesto a mitad del verano;
+  - o una medición controlada de varios días, con tres chozas y el puesto contra las mismas sin puesto.
+  - Queda para la próxima.
+
+## La línea de base del ánimo (paso 11.5·6) (5 de diciembre, madrugada)
+
+El año con la siembra sobre 454aa54 (el ánimo con sus consecuencias, antes de la fauna), semillas 1234, 7 y 314.
+- **Se fueron de la isla:** nadie, en ninguna de las tres.
+- **El ánimo de días de la aldea** fue de 57 a 48 a lo largo del año (semilla 1234) y terminó entre 29 y 33 en las tres.
+- **Las muertes** son las del invierno sin comida, la decisión pendiente del usuario: 2 en la 1234 y 13 en la 7 y en la 314, por hambre y frío. Son como las de antes del ánimo; también corrieron con la máquina cargada.
+- `sonda_animo` OK sobre ese código.
+
+## La fauna (paso 12a) (5 de diciembre, madrugada)
+
+Lo pidió el usuario el 4 de diciembre a la noche. Diseño en `docs/ALDEANOS.md` 5.21; investigación en `docs/investigacion/caza_pieles_ropa.md` y `amenazas_salud.md`; referencias en `docs/referencias/fase12/`.
+- **`WildlifePlanner`** (puro) elige los lugares con su propio azar (`SALT`; regla 13) y no se guardan:
+  - **manchones de ciervos:** cuatro, en un claro con bosque alrededor, a 60–230 m del campamento, mejor cerca;
+  - **guaridas de lobos:** dos, a 175–340 m, en un claro chico (ningún árbol a menos de 9 m: no se tala nada para ponerla y se ve) con bosque cerrado alrededor; la boca mira al campamento.
+- **`Wildlife`** guarda la población y cada animal:
+  - el ciervo crece logístico como la manada de Manor Lords: r = 0,0625 por día, sin crías con menos de 2, más en primavera y casi nada en invierno;
+  - la guarida repone un lobo por estación mientras le quede alguno;
+  - las crías se juntan en un acumulador sin azar: el mismo año da lo mismo de a un día o de un saque.
+- **`WildlifeRun`:**
+  - **el ciervo:** pasta y pasea en su manchón; se alerta a 24 m de una persona (la mira, tieso) y huye a 13 m; la manada corre con él; lejos, mira un rato y vuelve;
+  - **cómo camina:** por la malla, con su propia fila de caminos con presupuesto; arranca, frena y dobla de a poco; pensando cada 0,4 s de juego en sub-pasos (regla 11), y lejos, cada 4 cuadros con todo el tiempo juntado.
+- **`WildlifeView`:** el modelo de cada uno, inclinado con la pendiente; caminar y correr a la velocidad a la que no patinan; pastar, alerta, echado; la guarida.
+- **Los modelos nuevos** (`tools/blender/salmar_fauna.py`, al nivel del buey: facetados, esqueleto, patas con IK que no patinan):
+  - ciervo, cierva, jabalí y lobo;
+  - las animaciones: pastar, alerta, hozar, acechar, gruñir, atacar, aullar, echado, morir, muerto y cargado;
+  - la guarida, en `tools/blender/salmar_caza.py`.
+- Pruebas en `test_fauna` (7). Sonda `sonda_fauna`: el manchón, la alerta, la manada que huye y vuelve, nadie en el agua (fotos).
+
+## La caza (paso 12b) (5 de diciembre, madrugada)
+
+- **La cabaña del cazador** (`Sites` "cazador", tecla I, modelo y armazón de `salmar_caza.py`): pide 8 troncos, tiene un cazador y su zona de 55 m. El secadero de carne se llena con su pila.
+- **`Hunting`** (puro):
+  - el límite de caza: deja 3 en cada manchón y cuenta las presas ya reservadas por otro cazador (la queja de Manor Lords);
+  - acierta más de cerca: 95 % a 6 m, unos 2 de 3 a 15;
+  - la presa: la más cerca de su zona, que no huya y que no esté en el territorio de los lobos;
+  - por qué no caza: "deja 3 ciervos por manchón", "no hay ciervos en su zona".
+- **El paso "cazar"** (PeopleSim):
+  - se acerca al paso; desde 32 m va agachado y despacio, y el ciervo lo ve mucho menos (`WildlifeRun.reach`);
+  - a tiro tensa el arco 1,6 s y suelta, y la flecha vuela (`ArrowsView`);
+  - si acierta, el ciervo cae y la manada huye; si erra, la flecha queda clavada, la manada huye y él espera agachado (tres tiros como mucho);
+  - después se carga el ciervo al hombro (camina más lento), lo lleva a la mesa y lo carnea 45 s: 12 de carne fresca a su pila (se pudre en días, como el pescado fresco) y una piel.
+  - Interrumpido con el ciervo al hombro, queda en el suelo y vuelve a buscarlo.
+- **El gesto (`Archer`):** un modificador del esqueleto, como el anciano encorvado; el script de los personajes no se toca porque está en dos ramas.
+  - agachado: la cadera baja y las piernas con IK de dos huesos, con los pies donde los puso la animación;
+  - apuntando: el pecho de costado y la cabeza al blanco, el brazo del arco estirado y la cuerda hasta la mejilla.
+  - El arco va de pie en el mundo y la cuerda llega a la mano. Lo ajustó `sonda_arquero`, con fotos de lado, de frente y de tres cuartos.
+- **El panel:** "En su zona: un manchón con ciervos (5 de 8). Deja 3 en cada uno…", y un medallón de ciervo sobre cada presa de la zona (`harvest_mark.gdshader`, kind 5).
+- Pruebas en `test_caza` (7, una caza entera en la simulación). Sondas `sonda_caza` (toda la caza en el juego, fotos) y `sonda_arquero`.
+
+## Los lobos atacan (paso 12c) (5 de diciembre, madrugada)
+
+- **`Fight`** (puro), la aritmética con su prueba de distribución en `test_pelea`:
+  - el lobo muerde cada 1,3 s y al que corre le cuesta más (50 % contra 72 %);
+  - el que tiene el hacha pega cada 1,6 s; el lobo herido (18 de 50) huye;
+  - con 22 de vida cae: los lobos lo sueltan y se vuelven, así que nadie muere en el acto;
+  - con el hacha contra un lobo, 93 % herido y el lobo huye; desarmado, alcanzado cerca del borde, herido; tres lobos y una carrera larga, cae.
+- **El lobo:**
+  - de día, echado adelante de la boca de su guarida; al atardecer y de noche recorre su territorio (26 m);
+  - al que entra lo ve (16 m de día, 28 de noche), lo acecha despacio y a 9 m la manada se le tira encima; el echado tarda 1,6 s en levantarse;
+  - suelta si se mete en una casa, si sale de su territorio más 10 m de día (22 de noche) o si cae;
+  - los ciervos huyen del lobo despierto.
+- **La gente:**
+  - el acechado sin herramienta en la mano corre (1,75 veces su paso) a la puerta más cerca y se mete adentro hasta que se van;
+  - el mordido con el hacha, el pico, la pala o el martillo se planta y pelea;
+  - los de alrededor huyen; el cazador a menos de 70 m sale a tirarle (sin agacharse);
+  - el aviso: "¡Lobos! Acechan a Ilda cerca de su guarida."
+- **El caído:**
+  - tendido, con la barrita y la cuenta regresiva en su paso ("le quedan 8 horas si nadie la levanta"); se desangra 2,2 por hora de día;
+  - lo levanta el más cerca que no esté en peligro (el rescate le gana a todo menos a lo urgente) y lo lleva al hombro a la cama más cerca, donde se repone;
+  - sin nadie, muere de sus heridas.
+- **El peligro filtra los destinos:** el Decider no manda a cosechar, a trabajar en su zona ni a cazar adentro del territorio de una guarida con lobos.
+- **Lo que arreglaron las sondas:**
+  - de noche una hora dura 9 s y no 20, así que se desangraba el doble de rápido; y la llevaban a su carpa a 240 m: se moría al hombro;
+  - ahora se mide en horas de día, al hombro pierde un 30 % y va a la cama más cerca;
+  - la guarida en bosque cerrado no se veía de ningún lado: ahora va en un claro;
+  - la aldeana que entraba a 11 m de un lobo echado caía siempre: con el levantarse y la persecución corta de día, si los ve a tiempo llega a la choza sana.
+- **Lo que arregló el revisor independiente:**
+  - errarle a un lobo rompía el juego (la flecha espantaba al lobo como a un ciervo);
+  - defendiendo, el cazador se paraba a 32 m y nunca tiraba; ahora va derecho a tiro;
+  - al cargar la partida se perdía lo que se llevaba al hombro (el herido, el ciervo), y el ciervo al hombro no iba con el que lo llevaba;
+  - el lobo herido se levantaba y se echaba cada 0,4 s;
+  - para levantar al caído se interrumpía cada 6 s al más cerca, aunque durmiera, huyera o estuviera herido. Ahora no se elige al herido ni al que huye; al que duerme se lo despierta una sola vez (el rescate le gana a dormir) y se recuerda cada dos horas que sigue tendido;
+  - el rescate, buscar un cuerpo o enterrar a un muerto ya no mandan gente al territorio de los lobos de noche;
+  - el cazador ya no se lleva el ciervo de la mesa de otra cabaña;
+  - el lobo ya no persigue en línea recta por el agua: ahí va por la malla;
+  - el Decider armaba en cada decisión la lista de presas y de caídos aunque nadie cazara ni hubiera caídos;
+  - se levantaba al caído desde lejos, y uno se escondía a la intemperie si no llegaba a la puerta;
+  - el cuerpo reusado quedaba agachado;
+  - los textos de la cierva y de con qué se mató al lobo.
+- **Lo que mostró el año emulado:** "todo bien", sin muertes por lobos. Una muerte por hambre al final del invierno, de alguien que "reponía sus heridas" en la cama cuando la vida baja era por hambre: ahora a la cama va solo el que puede curarse ahí (comido, tomado y abrigado).
+- **Lobo muerto:** el cazador lo trae y le saca la piel y 3 de carne (5.21 propone que no vaya a la fosa común; a confirmar con el usuario).
+- Pruebas en `test_lobos` (9) y `test_pelea` (5). Sonda `sonda_lobos`, con fotos: la guarida, el acecho, la huida a la choza, la pelea con el hacha, el caído y el rescate al hombro.
+- **Pendiente, anotado:**
+  - la campana (panel ALARM), que manda a todos adentro;
+  - destruir una guarida;
+  - el jabalí, que tiene el modelo pero todavía no su lugar ni su conducta;
+  - las cabañas y obras no miran los árboles al ponerse (la sonda de la caza tuvo que buscar un lugar sin árboles).
+
 ## Lo que sigue
 
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario): el resto del mercado (medir el 8d con la máquina quieta), y el paso 12, la fauna, la caza, las amenazas y la salud, en partes (`docs/ALDEANOS.md` 5.21): 12a la fauna (lugares, población, ciervo), 12b el cazador (carne y pieles), 12c los lobos y el jabalí que atacan, el herido y el rescate, la campana; después la curandera y la curtiduría. Revisar también por qué Ilda murió de sed con el pozo a mano en el año emulado (falla de una regla vigilada, día 28).

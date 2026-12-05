@@ -56,6 +56,9 @@ var cradles_view: CradlesView = null ## las cunas a la puerta de las casas con u
 var oxen: Oxen = null                ## los bueyes (10·3): lo que se guarda
 var oxen_run: OxenRun = null         ## la estaca, la mudanza al corral y el paso
 var oxen_view: OxenView = null       ## y su dibujo
+var wildlife: Wildlife = null            ## la fauna (12a): los lugares, la población y cada animal
+var wildlife_run: WildlifeRun = null
+var wildlife_view: WildlifeView = null
 var deaths: Deaths = null            ## los muertos (11.5·4): lo que se guarda
 var bodies_view: BodiesView = null   ## los cuerpos sin enterrar
 var cemetery_view: CemeteryView = null   ## los cementerios, armados por tramos (11.5·4b)
@@ -248,6 +251,8 @@ func _ready() -> void:
 	partidas.add("bueyes", oxen)
 	deaths = Deaths.new()   # los muertos (11.5·4): el cuerpo donde murió y lo que va a decir su lápida
 	partidas.add("muertos", deaths)
+	wildlife = Wildlife.new()   # la fauna (12a): los manchones de ciervos y quién vive en cada uno
+	partidas.add("fauna", wildlife)
 	weather_fx = WeatherFx.new()   # lluvia, nevada, hojas, rayos y líneas de viento
 	weather_fx.name = "EfectosDelClima"
 	add_child(weather_fx)
@@ -317,6 +322,30 @@ func _ready() -> void:
 	oxen_view.name = "BueyesDibujo"
 	add_child(oxen_view)
 	oxen_view.setup(oxen, oxen_run)
+	var trees := WildlifePlanner.point_grid(harvest.nodes.filter(func(n): return n.tipo == "arbol").map(func(n): return n.pos))   # la guarida, en un hueco del bosque (no se tala nada)
+	wildlife.setup(WildlifePlanner.places(t, Game.seed, t.spawn, func(q: Vector3) -> bool: return WildlifePlanner.near_point(trees, q, WildlifePlanner.DEN_CLEAR)), Game.seed, Clock.day)   # partida nueva o vieja sin fauna: la población inicial
+	wildlife_run = WildlifeRun.new()   # cómo anda la fauna: pastan, se alertan y huyen (12a)
+	wildlife_run.name = "Fauna"
+	add_child(wildlife_run)
+	wildlife_run.setup(wildlife, t, people_sim)
+	wildlife_run.camera = camera_rig.camera
+	wildlife_view = WildlifeView.new()
+	wildlife_view.name = "FaunaDibujo"
+	add_child(wildlife_view)
+	wildlife_view.setup(wildlife, wildlife_run, t)
+	wildlife_view.camera = camera_rig.camera
+	wildlife_view.people_view = people_view   # el ciervo al hombro del cazador (12b)
+	wildlife_run.bit.connect(wildlife_view.on_bite)   # la mordida del lobo (12c)
+	people_sim.wildlife = wildlife   # la caza (12b): las presas y sus cuerpos
+	people_sim.wildlife_run = wildlife_run
+	people_sim.restore_hunts()   # una partida cargada con un ciervo "al hombro" de alguien que ya no lo lleva
+	sites_view.meat_of = func(s: Dictionary) -> int:   # el secadero de la cabaña del cazador se llena con su carne (12b)
+		var i := stocks.drop_pile("carne", s.pos)
+		return int(stocks.piles[i].n) if i >= 0 else 0
+	var arrows := ArrowsView.new()   # las flechas del cazador (12b)
+	arrows.name = "Flechas"
+	add_child(arrows)
+	arrows.setup(people_sim)
 	bodies_view = BodiesView.new()   # los cuerpos sin enterrar, en su mortaja (11.5·4a)
 	bodies_view.name = "Cuerpos"
 	add_child(bodies_view)
@@ -357,6 +386,7 @@ func _ready() -> void:
 	site_card.setup(sites, t, self)
 	site_card.people = people
 	site_card.harvest = harvest
+	site_card.wildlife = wildlife   # las manadas de la zona del cazador (12b)
 	site_card.stocks = stocks
 	site_card.deaths = deaths   # las lápidas del cementerio (11.5·4c)
 	site_card.oxen = oxen
@@ -397,6 +427,7 @@ func _ready() -> void:
 	# Lo que no se pisa: lo del campamento y la plaza del medio (al atardecer se juntan ahí; con una
 	# choza encima la ronda quedaba adentro de las paredes: lo encontró el revisor)
 	build_tool.setup(sites, harvest, t, camp.obstacles + [[camp.centro, PeopleBalance.PLAZA_FREE, "la plaza"]], self)
+	build_tool.wildlife = wildlife   # las presas en la zona del cazador (12b)
 	build_tool.fields = fields   # una obra no va encima de un campo (el revisor)
 	grave_tip = GraveTip.new()   # el cartel de la tumba bajo el mouse (11.5·4c)
 	grave_tip.name = "CartelDeTumba"
@@ -588,7 +619,7 @@ func _check_zones() -> void:
 	if sites == null or harvest == null or _restoring: return
 	for s in sites.sites:
 		var info: Dictionary = Sites.BUILDINGS[s.tipo]
-		if not info.has("zona") or String(s.estado) != "lista" or int(s.get("cupo", 0)) <= 0:
+		if not info.has("zona") or info.get("caza", false) or String(s.estado) != "lista" or int(s.get("cupo", 0)) <= 0:   # el cazador (12b) no cosecha nodos: su panel dice las manadas
 			_zone_warned.erase(int(s.id))
 			continue
 		var empty := harvest.exhausted(Sites.zone_center(s), float(info.zona), String(info.cosecha))

@@ -45,7 +45,7 @@ const NEAR_MAX: int = 24           ## cuántos con esqueleto, como mucho
 const SHOULDER_BONE := "mixamorigRightShoulder"
 const HAND_BONE := "mixamorigRightHand"
 const CARRY_COLORS := {"madera": Color("6b4a2e"), "leña": Color("c9a46b"), "piedra": Color("c7bda9"), "bayas": Color("94603a"),
-	"galleta": Color("dcb878"), "pescado": Color("a9aeab"), "queso": Color("eec35c"), "manzanas": Color("b8312a")}
+	"galleta": Color("dcb878"), "pescado": Color("a9aeab"), "queso": Color("eec35c"), "manzanas": Color("b8312a"), "carne": Color("a33b32"), "piel": Color("8a6440")}
 const NEAR_IN: float = 38.0        ## a menos de esto de la cámara, pasa a la capa de cerca
 const NEAR_OUT: float = 46.0       ## y vuelve a la de lejos recién pasado esto (que no parpadee)
 const TURN_RATE: float = 8.0       ## qué tan rápido gira hacia donde camina (por segundo)
@@ -88,6 +88,7 @@ var _take_end: float = 4.7         ## dónde termina "agarrar" (el largo de la a
 var _grief_ok := false             ## algún modelo trae el gesto de duelo (11.5·4d)
 var _chop_len: float = 1.0         ## lo que dura un golpe ("talar")
 var _near := {}                    ## id → cuerpo {node, anim, mesh, key, code}
+var _game_delta := 0.0             ## el delta de este cuadro (lo suave del gesto del cazador, 12b)
 var _game_t := 0.0                 ## el tiempo del juego (s): la boya, la onda y tiritar se quedan quietos en pausa (el revisor, 10b)
 var _pool := {}                    ## clave de modelo → cuerpos libres
 var _scenes := {}
@@ -134,6 +135,11 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 		"dejar", "entregar", "guardar", "guardar_sal": return ANIM_TAKE
 		"buey": return ANIM_TAKE   # le pone o le saca el yugo y engancha la rastra (10·3b)
 		"levantar": return ANIM_TAKE   # se carga el cuerpo al hombro (11.5·4c)
+		"cazar": return ANIM_IDLE   # la caza (12b): agachado y con el arco, lo pone Archer sobre el quieto
+		"pelear": return ANIM_CHOP   # se defiende del lobo a golpes (12c)
+		"rescatar", "acostar": return ANIM_TAKE   # levanta al caído, lo acuesta
+		"cargar_presa": return ANIM_TAKE   # se carga el ciervo al hombro
+		"carnear": return ANIM_CHOP   # el cuchillo sobre la mesa
 		"enterrar": return ANIM_DIG if int(st.get("lugar", -1)) >= 0 else ANIM_TAKE   # cava con la pala; en la fosa común, lo echa
 		"campo":   # la siembra (parte 3): cada tarea con su gesto
 			match String(st.get("tarea", "")):
@@ -169,6 +175,7 @@ static func look_code(look: Array) -> int:
 
 func _process(delta: float) -> void:
 	_game_t += delta
+	_game_delta = delta
 	var t0 := Time.get_ticks_usec()
 	var cam := get_viewport().get_camera_3d()
 	var cam_pos := cam.global_position if cam else Vector3.INF
@@ -273,7 +280,23 @@ func _ground(pos: Vector3, st: Pose) -> float:
 ## Dónde y cómo se dibuja (el paso acompaña la velocidad: `st.rate`, guardado por día).
 func _transform(p: Person, st: Pose) -> Transform3D:
 	var s: float = st.s
+	if p.fallen >= 0.0: return _fallen_transform(p, st)   # tendido o al hombro de quien lo rescata (12c)
 	return Transform3D(Basis(Vector3.UP, st.yaw).scaled(Vector3(s * p.build.y, s * p.build.x, s * p.build.y)), Vector3(p.position.x, st.y, p.position.z))
+
+## El caído (12c): tendido de costado en el suelo; o, si lo están rescatando, cruzado boca abajo sobre los
+## hombros del que lo lleva (como el lobo al hombro del panel FIGHTING BACK de la referencia 3).
+const HIP_UP: float = 0.95         ## m de los pies a la cadera (el medio del cuerpo, sobre el hombro)
+func _fallen_transform(p: Person, st: Pose) -> Transform3D:
+	var s: float = st.s
+	var loc := Basis.from_scale(Vector3(s * p.build.y, s * p.build.x, s * p.build.y))
+	var carrier: Person = people.get_person(p.carried_by) if p.carried_by >= 0 else null
+	if carrier:
+		var cyaw := atan2(carrier.heading.x, carrier.heading.z) if carrier.heading.length() > 0.01 else 0.0
+		var rot := Basis(Vector3.UP, cyaw + PI * 0.5) * Basis(Vector3.RIGHT, PI * 0.5)
+		var shoulder := carrier.position + Vector3.UP * 1.42 * Person.age_scale(carrier.age(float(Clock.day)))
+		return Transform3D(rot * loc, shoulder - rot.y * HIP_UP * s)
+	var lie := Basis(Vector3.UP, st.yaw) * Basis(Vector3.BACK, PI * 0.5)
+	return Transform3D(lie * loc, Vector3(p.position.x, st.y + 0.2 * s, p.position.z))
 
 # ── Cerca ────────────────────────────────────────────────────────────────────
 
@@ -294,6 +317,11 @@ func _acquire(p: Person, key: String, code: int) -> Dictionary:
 func _release(id: int) -> void:
 	var body: Dictionary = _near.get(id, {})
 	if body.is_empty(): return
+	var arc: Archer = body.get("archer")
+	if arc:   # el cuerpo vuelve al montón: sin el gesto del cazador (el revisor: el próximo aparecía agachado)
+		arc.crouch = 0.0
+		arc.aim = 0.0
+		arc.draw = 0.0
 	_near.erase(id)
 	var st: Pose = _state.get(id)
 	var ap: AnimationPlayer = body.anim
@@ -307,11 +335,16 @@ func _release(id: int) -> void:
 func _new_body(key: String) -> Dictionary:
 	var node: Node3D = _scene(key).instantiate()
 	add_child(node)
+	var sks: Array = node.find_children("*", "Skeleton3D", true, false)
 	if key.ends_with("_anciano"):   # el anciano encorvado, sobre cualquier animación (11.5·1)
-		var sks: Array = node.find_children("*", "Skeleton3D", true, false)
 		if not sks.is_empty(): (sks[0] as Skeleton3D).add_child(Stoop.new())
+	var archer: Archer = null
+	if not sks.is_empty():   # el cazador agachado y con el arco (12b): quieto en 0 para todos los demás
+		archer = Archer.new()
+		archer.body = node
+		(sks[0] as Skeleton3D).add_child(archer)
 	var body := {"node": node, "anim": node.find_children("*", "AnimationPlayer", true, false)[0],
-		"mesh": node.find_children("*", "MeshInstance3D", true, false)[0], "key": key, "code": -1, "carry": ""}
+		"mesh": node.find_children("*", "MeshInstance3D", true, false)[0], "key": key, "code": -1, "carry": "", "archer": archer}
 	_add_carry_slots(body)
 	return body
 
@@ -338,7 +371,183 @@ func _add_carry_slots(body: Dictionary) -> void:
 		mi.transform = pose.affine_inverse() * want
 		mi.visible = false
 		body[slot[0]] = mi
+	_add_hunter_gear(body, sk)
 	_add_apron(body, sk)
+
+## Dónde va lo que `id` lleva sobre los hombros (12b: el ciervo cargado lo dibuja WildlifeView ahí): en el
+## medio de los dos hombros, apenas detrás de la nuca (salmar_fauna.py lo probó a 1,42 m y 0,16 m atrás),
+## mirando para donde va. INF si no existe.
+const SHOULDERS_UP: float = 1.42
+const SHOULDERS_BACK: float = 0.16
+func shoulder_xf(id: int) -> Transform3D:
+	var p := people.get_person(id) if people else null
+	if p == null: return Transform3D(Basis(), Vector3.INF)
+	var st: Pose = _state.get(id)
+	var yaw: float = st.yaw if st else (atan2(p.heading.x, p.heading.z) if p.heading.length() > 0.01 else 0.0)
+	var s := Person.age_scale(p.age(float(Clock.day)))
+	var back := Vector3(sin(yaw), 0.0, cos(yaw)) * -SHOULDERS_BACK * s
+	var y: float = st.y if st else p.position.y
+	return Transform3D(Basis(Vector3.UP, yaw), Vector3(p.position.x, y, p.position.z) + Vector3.UP * SHOULDERS_UP * s + back)
+
+## El arco (en la mano izquierda) y el carcaj (en la espalda) del cazador (12b; panel THE HUNTER de
+## docs/referencias/fase12/caza_1_cazador.jpg). Escondidos salvo en quien es cazador (_show_hunter).
+const BOW_HAND := "mixamorigLeftHand"
+const QUIVER_BONE := "mixamorigSpine2"
+const BOW_LEN: float = 1.35
+const BOW_BEND: float = 0.15       ## cuánto se curva el arco en reposo (del agarre a la línea de las puntas)
+const BOW_BEND_TENSE: float = 0.1  ## y cuánto más, tensado
+func _add_hunter_gear(body: Dictionary, sk: Skeleton3D) -> void:
+	for e in [["arco", BOW_HAND], ["carcaj", QUIVER_BONE]]:
+		var bi := sk.find_bone(String(e[1]))
+		if bi < 0: continue
+		var att := BoneAttachment3D.new()
+		att.bone_name = String(e[1])
+		sk.add_child(att)
+		var mi := MeshInstance3D.new()
+		mi.mesh = _bow_mesh(0.0) if e[0] == "arco" else _quiver_mesh()
+		mi.visible = false
+		att.add_child(mi)
+		if e[0] == "arco": mi.top_level = true   # se pone en el mundo (_place_bow): vertical, no a lo largo de la mano
+		body[e[0]] = mi
+		body[e[0] + "_att"] = att
+	var strings: Array = []   # la cuerda: dos tramos de las puntas del arco a la mano derecha (o derecha, sin tensar)
+	for k in 2:
+		var c := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.012, 0.012, 1.0)
+		var sm := StandardMaterial3D.new()
+		sm.albedo_color = Color("e9e1cf")
+		sm.roughness = 0.7
+		bm.material = sm
+		c.mesh = bm
+		c.top_level = true
+		c.visible = false
+		sk.add_child(c)
+		strings.append(c)
+	body["cuerda"] = strings
+
+## Lo que ve del cazador (12b): el carcaj si es cazador; el arco en la mano mientras caza (no con el
+## ciervo al hombro); el gesto (Archer) según el paso, suavizado: agachado al acechar, el arco arriba y la
+## cuerda tirando hasta la mejilla al apuntar.
+var pose_override := {}             ## id → Vector3(agachado, arco, cuerda): las sondas fijan el gesto del cazador (12b)
+func _show_hunter(body: Dictionary, p: Person, delta: float) -> void:
+	var forced: bool = pose_override.has(p.id)
+	var hunter: bool = forced or (p.job >= 0 and _is_hunter(p))
+	var bow: MeshInstance3D = body.get("arco")
+	var quiver: MeshInstance3D = body.get("carcaj")
+	var hunting: bool = forced or (hunter and p.carry == "" and p.plan.slice(p.step).any(func(x): return String(x.get("k", "")) == "cazar"))
+	if quiver: quiver.visible = hunter
+	var arc: Archer = body.get("archer")
+	var want: Vector3 = pose_override[p.id] if forced else (hunt_pose(p.current_step(), p.step_t) if hunting else Vector3.ZERO)
+	if bow:
+		bow.visible = hunting
+		var strings: Array = body.get("cuerda", [])
+		for c in strings: (c as Node3D).visible = hunting
+		if hunting:
+			var tense := (arc.draw if arc else want.z) > 0.5
+			if bool(body.get("arco_tenso", false)) != tense:
+				body.arco_tenso = tense
+				bow.mesh = _bow_mesh(1.0 if tense else 0.0)
+			_place_bow(body, bow, arc.aim if arc else want.y, arc.draw if arc else want.z, 1.0 if tense else 0.0)
+	if arc == null: return
+	var k := clampf(delta * 3.5, 0.0, 1.0)
+	arc.crouch = lerpf(arc.crouch, want.x, k)
+	arc.aim = lerpf(arc.aim, want.y, clampf(delta * 6.0, 0.0, 1.0))
+	arc.draw = want.z if want.z < arc.draw else lerpf(arc.draw, want.z, clampf(delta * 5.0, 0.0, 1.0))   # al soltar, la cuerda vuelve de golpe
+	if not hunting and arc.crouch < 0.01: arc.crouch = 0.0
+	if not hunting and arc.aim < 0.01: arc.aim = 0.0
+
+## El gesto del cazador en este paso (puro): Vector3(agachado, arco arriba, cuerda tensa), cada uno 0 … 1.
+static func hunt_pose(st: Dictionary, step_t: float) -> Vector3:
+	match String(st.get("k", "")):
+		"ir": return Vector3(1.0, 0.3, 0.0) if String(st.get("anim", "")) == "acechar" else Vector3.ZERO   # agachado, el arco listo adelante
+		"cazar":
+			match String(st.get("fase", "")):
+				"apuntar": return Vector3(0.55, 1.0, clampf((step_t - 0.35) / (Hunting.DRAW_S - 0.6), 0.0, 1.0))
+				_: return Vector3(1.0, 0.3, 0.0)   # esperando agachado que la manada se calme
+	return Vector3.ZERO
+
+func _is_hunter(p: Person) -> bool:
+	var s: Dictionary = sim.sites.get_site(p.job) if sim and sim.sites else {}
+	return not s.is_empty() and bool(Sites.BUILDINGS.get(String(s.tipo), {}).get("caza", false))
+
+## El arco en el puño izquierdo, en el mundo: siempre de pie, con el vientre hacia adelante (para donde
+## mira) y la cuerda hacia el cuerpo; apuntando, un poco ladeado como los arqueros. La cuerda va de punta
+## a punta y, tensando, hasta la mano derecha (sigue a la mano: el tiro y la mejilla se ven juntos).
+func _place_bow(body: Dictionary, bow: MeshInstance3D, aim: float, draw: float, bent: float) -> void:
+	var att: Node3D = body.get("arco_att")
+	var node: Node3D = body.node
+	if att == null: return
+	var face := node.global_transform.basis.orthonormalized()
+	var b := face * Basis(Vector3.BACK, -0.22 * aim) * Basis(Vector3.RIGHT, -0.12 * (1.0 - aim))   # ladeado al apuntar; colgando, la punta de arriba un poco adelante
+	var grip_z := BOW_BEND + BOW_BEND_TENSE * bent
+	bow.global_transform = Transform3D(b, att.global_position - b * Vector3(0.0, 0.0, grip_z))
+	var strings: Array = body.get("cuerda", [])
+	if strings.size() < 2: return
+	var top: Vector3 = bow.global_transform * Vector3(0.0, BOW_LEN * 0.5, 0.0)
+	var bot: Vector3 = bow.global_transform * Vector3(0.0, -BOW_LEN * 0.5, 0.0)
+	var nock := (top + bot) * 0.5
+	var hand: MeshInstance3D = body.get("mano")
+	if hand and draw > 0.05: nock = nock.lerp(hand.get_parent().global_position, clampf(draw * 1.3, 0.0, 1.0))
+	_stretch(strings[0], top, nock)
+	_stretch(strings[1], nock, bot)
+
+## Una caja de largo 1 (en z) estirada de `a` a `b`.
+static func _stretch(n: Node3D, a: Vector3, b: Vector3) -> void:
+	var d := b - a
+	if d.length() < 0.001: return
+	var z := d.normalized()
+	var basis := Basis.looking_at(z, Vector3.UP if absf(z.y) < 0.99 else Vector3.RIGHT)
+	n.global_transform = Transform3D(basis.scaled_local(Vector3(1.0, 1.0, d.length())), (a + b) * 0.5)
+
+## El arco (12b), por tramos facetados: dos palas que se curvan desde el agarre envuelto; la cuerda
+## clara de punta a punta. `tense`: 0 en reposo, 1 tensado (la cuerda atrás y las palas más curvas).
+func _bow_mesh(tense: float) -> Mesh:
+	var key := "arco_%d" % roundi(tense)
+	if _carry_meshes.has(key): return _carry_meshes[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wood := Color("6e4a2a").srgb_to_linear()
+	var grip := Color("3d2a1a").srgb_to_linear()
+	var bend := BOW_BEND + BOW_BEND_TENSE * tense
+	var pts: Array = []
+	for i in 9:
+		var u := float(i) / 8.0 * 2.0 - 1.0          # de una punta (−1) a la otra (+1)
+		pts.append(Vector3(0.0, u * BOW_LEN * 0.5, bend * (1.0 - u * u)))   # +z: hacia adelante (el vientre del arco)
+	for i in 8: _box_along(st, pts[i], pts[i + 1], 0.034 - 0.012 * absf(float(i) - 3.5) / 3.5, wood)
+	_box_along(st, Vector3(0.0, -0.07, bend), Vector3(0.0, 0.07, bend), 0.05, grip)   # la cuerda va aparte (_place_bow): llega a la mano
+	st.generate_normals()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.8
+	st.set_material(mat)
+	var m := st.commit()
+	_carry_meshes[key] = m
+	return m
+
+## El carcaj de cuero a la espalda (12b), con las plumas de las flechas asomando.
+func _quiver_mesh() -> Mesh:
+	if _carry_meshes.has("carcaj"): return _carry_meshes.carcaj
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var leather := Color("5e3d22").srgb_to_linear()
+	var shaft := Color("b89a6a").srgb_to_linear()
+	var feather := Color("d8d2c4").srgb_to_linear()
+	var tilt := Basis(Vector3.BACK, 0.45)   # cruzado en la espalda, de la cadera derecha al hombro izquierdo
+	var back := Vector3(0.0, 0.0, -0.17)
+	_box_along(st, back + tilt * Vector3(0, -0.3, 0), back + tilt * Vector3(0, 0.22, 0), 0.11, leather)
+	for k in 5:
+		var off := Vector3((k - 2) * 0.022, 0.0, (k % 2) * 0.02 - 0.01)
+		_box_along(st, back + tilt * (Vector3(0, 0.22, 0) + off), back + tilt * (Vector3(0, 0.36, 0) + off), 0.012, shaft)
+		_box_along(st, back + tilt * (Vector3(0, 0.33, 0) + off), back + tilt * (Vector3(0, 0.41, 0) + off), 0.026, feather)
+	st.generate_normals()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.85
+	st.set_material(mat)
+	var m := st.commit()
+	_carry_meshes["carcaj"] = m
+	return m
 
 ## El delantal oscuro del mercader (10·4, panel 3 de logistica_3_mercado.jpg): como el de la aldeana
 ## del modelo (salmar_personaje_bloques.py, "delantal" en la cadera y "delantal_pecho"), pegado a los
@@ -415,7 +624,7 @@ func _show_carry(body: Dictionary, kind: String, n: int, tool: String = "") -> v
 	sh.visible = on_sh != ""
 	hd.visible = kind != "" and not sh.visible
 	if sh.visible: sh.mesh = _carry_mesh(on_sh)
-	if hd.visible: hd.mesh = _tool_mesh(kind) if kind in ["hacha", "pico", "martillo", "caña", "rastrillo", "azada", "hoz", "mayal", "pala"] else _carry_mesh(carried_as(kind, n))   # el pescado, en su canasta; el agua, en el balde
+	if hd.visible: hd.mesh = _tool_mesh(kind) if kind in ["hacha", "pico", "martillo", "caña", "rastrillo", "azada", "hoz", "mayal", "pala", "cuchillo"] else _carry_mesh(carried_as(kind, n))   # el pescado, en su canasta; el agua, en el balde
 
 ## El hacha o el pico (9.1): el mango sale del puño hacia adelante y la cabeza va en la punta.
 func _tool_mesh(kind: String) -> Mesh:
@@ -448,13 +657,16 @@ func _tool_mesh(kind: String) -> Mesh:
 		_box_into(st, Vector3(0.0, 0.0, -0.3), Vector3(0.16, 0.035, 0.035), wood)   # el travesaño del puño
 		_box_into(st, Vector3(0.0, 0.0, 1.03), Vector3(0.2, 0.03, 0.26), iron)       # la hoja
 		_box_into(st, Vector3(0.0, 0.0, 0.9), Vector3(0.07, 0.05, 0.06), iron)       # el cubo donde entra el mango
+	elif kind == "cuchillo":   # el cuchillo de carnear (12b): el mango y la hoja corta, adelante del puño
+		_box_along(st, Vector3(0.0, 0.0, -0.06), Vector3(0.0, 0.0, 0.07), 0.032, Color("4a3220").srgb_to_linear())
+		_box_into(st, Vector3(0.0, -0.005, 0.16), Vector3(0.012, 0.045, 0.18), Color("b8bcc0").srgb_to_linear())
 	elif kind == "mayal":   # el mayal (panel 8): el mango largo y el palo corto atado en la punta, colgando
 		_box_along(st, Vector3(0.0, 0.0, -0.3), Vector3(0.0, 0.0, 0.86), 0.034, wood)
 		_box_into(st, Vector3(0.0, 0.0, 0.89), Vector3(0.05, 0.05, 0.06), iron)
 		_box_along(st, Vector3(0.0, 0.0, 0.92), Vector3(0.0, -0.3, 1.26), 0.045, Color("5a3e24").srgb_to_linear())
 	else:
 		_box_into(st, Vector3(0.0, 0.0, 0.32), Vector3(0.045, 0.045, 0.78), wood)   # el mango, de 0.78 m
-	if kind in ["caña", "rastrillo", "azada", "hoz", "mayal", "pala"]: pass   # la pala tiene su hoja (el revisor: le caía la barra del pico encima)
+	if kind in ["caña", "rastrillo", "azada", "hoz", "mayal", "pala", "cuchillo"]: pass   # la pala tiene su hoja (el revisor: le caía la barra del pico encima)
 	elif kind == "hacha":
 		_box_into(st, Vector3(0.0, -0.08, 0.66), Vector3(0.035, 0.2, 0.14), iron)   # la hoja, para abajo
 	elif kind == "martillo":
@@ -1072,20 +1284,27 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 		tool = farm_tool(cur)
 	elif cur.get("k") == "enterrar" and int(cur.get("lugar", -1)) >= 0 and p.carry == "":   # cava la tumba (11.5·4c)
 		tool = "pala"
+	elif cur.get("k") == "carnear":   # carnea en la mesa (12b)
+		tool = "cuchillo"
+	elif cur.get("k") == "pelear":   # se defiende del lobo con lo que tenía en la mano (12c)
+		tool = String(cur.get("herramienta", "hacha"))
 	var merchant := _is_merchant(p)
 	_show_apron(body, merchant)   # el mercader (10·4); a la aldeana le tapa el delantal crema de su modelo (el revisor: sin esto no se la distinguía)
 	if cur.get("k") == "salar": _show_carry(body, "", 0)   # el pescado ya está en la mesa (11e): sala con las manos
 	elif cur.get("k") == "campo" and String(cur.get("tarea", "")) == "sembrar": _show_carry(body, "semillas", 1)   # la bolsa de semillas al hombro
 	elif p.barrow >= 0 or p.ox >= 0: _show_carry(body, "", 0)   # con la carretilla (10·2) o el buey (10·3b), lo que lleva va en la caja o en la rastra
+	elif p.carry.begins_with("presa_") or p.carry == "herido": _show_carry(body, "", 0)   # el ciervo al hombro lo dibuja WildlifeView (12b); el herido se dibuja a sí mismo (12c)
 	else: _show_carry(body, stall_carry(p.carry, p.carry_n) if merchant else p.carry, p.carry_n, "" if tool in ["caña", "rastrillo"] else tool)   # la caña y el rastrillo no van en la mano: se apuntan en el mundo
 	_show_line(body, cur if tool == "caña" else {})
 	_show_rake(body, cur if tool == "rastrillo" else {})
 	_show_barrow(body, p, xf)   # la carretilla (10·2)
+	_show_hunter(body, p, _game_delta)   # el arco, el carcaj y el gesto del cazador (12b)
 	var ap: AnimationPlayer = body.anim
 	if ap.current_animation != st.anim:
 		ap.play(st.anim, 0.2)
 		if st.anim == ANIM_TAKE: ap.seek(st.t, true)
-	ap.speed_scale = st.rate * p.speed if st.anim == ANIM_WALK else st.play
+	var pace: float = p.speed * float(p.current_step().get("lento", 1.0))   # agachado (12b), los pasos más cortos
+	ap.speed_scale = st.rate * pace if st.anim == ANIM_WALK else st.play
 
 ## Tiñe pelo, piel y ropa con el aspecto de la persona (materiales compartidos por aspecto).
 func _tint(body: Dictionary, key: String, code: int) -> void:

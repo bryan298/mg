@@ -24,6 +24,7 @@ const HOMES_EVERY: float = 30.0    ## cada cuántos s de juego se revisa quién 
 
 signal jobs_changed(changes: Array)   ## [[persona, puesto viejo, puesto nuevo]] (Jobs.assign)
 signal homes_changed(changes: Array)  ## [[persona, casa vieja, casa nueva]] (Homes.plan; -1: la carpa)
+signal arrow_shot(from: Vector3, to: Vector3, hit: bool, flight: float)   ## la flecha del cazador (12b), para el dibujo
 
 var people: People = null
 var terrain: TerrainData = null
@@ -64,6 +65,8 @@ var _jobs_t := 0.0
 var _barrows_synced := false        ## las carretillas en la mano, anotadas en Sites (10·2): al cargar, o si cambia la gente
 var oxen: Oxen = null              ## los bueyes (10·3b): quién lleva a cuál
 var deaths: Deaths = null          ## los muertos (11.5·4): el cuerpo queda donde murió, hasta que lo entierran
+var wildlife: Wildlife = null      ## la fauna (12a): las presas del cazador y sus cuerpos (12b)
+var wildlife_run: WildlifeRun = null
 var burials := Burials.new()       ## quién lleva a qué muerto y qué lugar del cementerio se está cavando (11.5·4c; no se guarda)
 var _gloom := false                ## la aldea con muertos sin enterrar y sin cementerio (11.5·4d; Mourning.village_gloom)
 var _gloom_t := 0.0
@@ -250,6 +253,9 @@ func think(p: Person, dt: float) -> void:
 		var home := _home_of(p)   # con los suyos: si la familia se muda, la cuna y él van a la casa nueva
 		if not home.is_empty(): p.position = Sites.door_of(home)
 		return
+	if p.fallen >= 0.0:   # caído (12c): no hace nada; se desangra hasta que lo levanten
+		_bleed(p, dt)
+		return
 	# Las necesidades (paso 8.1): pasan las horas; sin comer o sin tomar se pierde vida (sin
 	# barrita: es hambre, no un enemigo) y la vida vuelve solo comido y tomado. Cambian despacio:
 	# se aplican cada NEED_STEP s de juego con el tiempo juntado (el total es el mismo; hacerlo
@@ -281,6 +287,9 @@ func think(p: Person, dt: float) -> void:
 			var wf := work_factor(p)   # desanimado o desesperado, el trabajo va un poco más lento (11.5·6); caminar, no
 			left = _run(p, left * wf) / wf
 		if p.health <= 0.0: return
+	if p.carry.begins_with("presa_") and wildlife:   # el cuerpo al hombro va con él (12b; al cargar la partida queda donde iba)
+		for c in wildlife.carcasses.values():
+			if int(c.por) == p.id: c.pos = p.position
 	if (frame + p.id) % 8 == 0:   # el control de "nadie en el agua", cada 8 cuadros por persona
 		stats.samples += 1
 		if terrain and terrain.is_water(p.position.x, p.position.z): stats.wet += 1
@@ -298,7 +307,11 @@ func _run(p: Person, t: float) -> float:
 				if _waiting.get(p.id, "") != _key(p): _ask_path(p, st)
 				w = _walk_of(p)
 				if w == null: return 0.0   # esperando el camino: el tiempo pasa parado
-			var rest := w.advance(p.speed * t)
+			if st.has("presa") and _prey_moved(st):   # la caza (12b): la presa huyó o se fue: el paso "cazar" vuelve a mirar
+				_next(p)
+				return t
+			var pace: float = p.speed * float(st.get("lento", 1.0)) * float(st.get("corre", 1.0))
+			var rest := w.advance(pace * t)
 			p.position = w.position
 			p.walking = not w.done()
 			if p.walking:
@@ -310,7 +323,7 @@ func _run(p: Person, t: float) -> float:
 				unreachable_log.append({"id": p.id, "adonde": Plan.target(st), "quedo": Vector2(p.position.x, p.position.z), "puntos": w.points.size()})
 				if unreachable_log.size() > 20: unreachable_log.pop_front()
 			_next(p)
-			return rest / p.speed
+			return rest / pace
 		"esperar":
 			var need: float = SaveGame.num(st, "s") - p.step_t
 			if t < need:
@@ -584,6 +597,115 @@ func _run(p: Person, t: float) -> float:
 				return t - need
 			_next(p)
 			return t - need
+		"cazar":   # se acerca, acecha y le tira con el arco (12b)
+			return _hunt(p, st, t)
+		"pelear":   # se defiende del lobo con lo que tiene en la mano (12c)
+			return _fight(p, st, t)
+		"refugiarse":   # adentro de la casa hasta que los lobos se vayan (12c)
+			if p.step_t == 0.0 and st.has("x") and Vector2(p.position.x - SaveGame.num(st, "x"), p.position.z - SaveGame.num(st, "z")).length() > 4.0:
+				_fail(p)   # no llegó a la puerta: a la intemperie no se esconde (el revisor)
+				return t
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			if wildlife_run and (wildlife_run.hunted(p.id) or wildlife_run.danger_at(p.position, -8.0)):   # todavía hay lobos cerca de la puerta
+				p.step_t = maxf(SaveGame.num(st, "s") - 6.0, 0.0)
+				return 0.0
+			_next(p)
+			return t - need
+		"caido":   # tendido (12c): lo corre _bleed
+			return 0.0
+		"reposar":   # en cama, herido (12c): se repone más rápido (está adentro)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			_next(p)
+			return t - need
+		"rescatar":   # levanta al caído y se lo carga al hombro (12c)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var who := people.get_person(SaveGame.whole(st, "herido", -1))
+			if who == null or who.fallen < 0.0 or who.carried_by >= 0 or p.carry != "" or Vector2(who.position.x - p.position.x, who.position.z - p.position.z).length() > 3.0:   # desde lejos no (el camino no llegó: el revisor)
+				_fail(p)
+				return t - need
+			who.carried_by = p.id
+			p.carry = "herido"
+			p.carry_n = 1
+			p.speed = _paced(p, p.walk_speed(Clock.day) * Needs.speed_factor(p))
+			Events.say("%s levantó a %s y %s lleva a la cama más cerca." % [p.name.get_slice(" ", 0), who.name.get_slice(" ", 0), "la" if who.sex == "f" else "lo"], "info")
+			_next(p)
+			return t - need
+		"acostar":   # lo acuesta en su cama (12c): ya está a salvo, se repone
+			var who := people.get_person(SaveGame.whole(st, "herido", -1))
+			if who == null or who.carried_by != p.id or p.carry != "herido":
+				_fail(p)
+				return t
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			who.carried_by = -1
+			who.fallen = -1.0
+			who.position = p.position
+			_set_plan(who, [Plan.rest(REST_S, "repone sus heridas en " + bed_name(who))])
+			p.carry = ""
+			p.carry_n = 0
+			p.speed = _paced(p, p.walk_speed(Clock.day) * Needs.speed_factor(p))
+			stats["rescatados"] = int(stats.get("rescatados", 0)) + 1
+			_next(p)
+			return t - need
+		"cargar_presa":   # se carga al hombro la presa cazada (12b)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var cid := SaveGame.whole(st, "presa", -1)
+			var c: Dictionary = wildlife.carcasses.get(cid, {}) if wildlife else {}
+			if c.is_empty() or int(c.por) >= 0 or p.carry != "":
+				_fail(p)
+				return t - need
+			c.por = p.id
+			c.mesa = -1
+			p.carry = "presa_" + (("ciervo" if bool(c.macho) else "cierva") if String(c.especie) == "ciervo" else String(c.especie))
+			p.carry_n = 1
+			p.speed = _paced(p, p.walk_speed(Clock.day) * Needs.speed_factor(p))
+			_next(p)
+			return t - need
+		"carnear":   # en la mesa de su cabaña: carne a la pila y la piel apilada (12b)
+			var cid := SaveGame.whole(st, "presa", -1)
+			var c: Dictionary = wildlife.carcasses.get(cid, {}) if wildlife else {}
+			var site_id := SaveGame.whole(st, "obra", -1)
+			var s: Dictionary = sites.get_site(site_id) if sites else {}
+			if p.step_t == 0.0:   # recién llega: la deja en la mesa
+				if c.is_empty() or s.is_empty() or not (int(c.por) == p.id or (int(c.por) < 0 and int(c.get("mesa", -1)) == site_id)):
+					_fail(p)
+					return t
+				c.por = -1
+				c.mesa = site_id
+				c.pos = Sites.table_of(s)
+				c.yaw = float(s.yaw) + PI * 0.5
+				if p.carry.begins_with("presa_"):
+					p.carry = ""
+					p.carry_n = 0
+					p.speed = _paced(p, p.walk_speed(Clock.day) * Needs.speed_factor(p))
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			if not c.is_empty():
+				var got := Hunting.yield_of(String(c.especie))
+				wildlife.butchered(cid)
+				if stocks:
+					for kind in ["carne", "piel"]:
+						var pile := stocks.drop_pile(kind, s.pos) if not s.is_empty() else -1
+						if pile >= 0 and int(got.get(kind, 0)) > 0: stocks.deposit_at(pile, kind, int(got[kind]))
+				stats["carneados"] = int(stats.get("carneados", 0)) + 1
+			_next(p)
+			return t - need
 		"levantar":   # se carga al hombro el cuerpo de un muerto (11.5·4c)
 			var need: float = SaveGame.num(st, "s") - p.step_t
 			if t < need:
@@ -766,9 +888,11 @@ func _decide(p: Person) -> void:
 	if people.get_person(p.id) == null: return   # ya no está (murió en este cuadro): no decide ni reserva nada
 	_drop(p)
 	# El agua: el pozo viejo, los lagos y los pozos que puso el jugador (10c)
+	var fallen := fallen_people()   # los caídos (12c): el rescate (y lo demás de la caza, solo para el cazador: el revisor)
 	var d := Decider.choose(p, {"hour": Clock.hour, "camp": camp, "from": p.position, "taken": _taken_near(p),
 		"stocks": stocks, "water": water + sites.water_points() if sites else water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites, "fields": fields, "oxen": oxen, "ox_hold": _ox_hold() if Decider.is_laborer(p, Clock.hour, Clock.day) else {},
-		"day": Clock.day, "now": now_hours(), "job": job_site(p), "home": _home_of(p), "air": air_c, "weather": _weather, "deaths": deaths, "burials": burials})
+		"day": Clock.day, "now": now_hours(), "job": job_site(p), "home": _home_of(p), "air": air_c, "weather": _weather, "deaths": deaths, "burials": burials, "wildlife": wildlife, "hunts": hunts() if _is_hunter(p) else {}, "wild_state": _wild_state,
+		"danger": _danger, "fallen": fallen, "rescues": rescues() if not fallen.is_empty() else {}, "wolf_near": _wolf_near, "bed_of": _bed_of, "bed_near": _bed_near})
 	_serial[p.id] = _serial.get(p.id, 0) + 1
 	p.plan = d.plan
 	p.why = d.why
@@ -876,6 +1000,410 @@ func refresh_grief(p: Person) -> void:
 ## sigue (se le vuelve a anotar el muerto y el lugar); el que iba a buscarlo o lo llevaba al hombro
 ## decide de nuevo, y el cuerpo queda en el suelo donde estaba él. Las fosas abiertas de nadie se tapan.
 ## Sin esto, otro peón volvía a llevar al que se estaba enterrando y quedaba en dos tumbas (el revisor).
+## La caza (12b): las presas y los cuerpos que tiene en su plan cada cazador (presa → cazador), así
+## dos no van por la misma y el límite cuenta las ya reservadas.
+func hunts() -> Dictionary:
+	var out := {}
+	for p in people.all():
+		for i in range(p.step, p.plan.size()):
+			var st: Dictionary = p.plan[i]
+			if String(st.get("k", "")) in ["cazar", "cargar_presa", "carnear"]:
+				out[SaveGame.whole(st, "presa", -1)] = p.id
+	return out
+
+func _danger(pos: Vector3) -> bool:
+	return wildlife_run != null and wildlife_run.danger_at(pos)
+
+## ¿Hay un lobo despierto a menos de `r` m? (12c: el rescate espera que se vayan)
+func _wolf_near(pos: Vector3, r: float) -> bool:
+	if wildlife == null or wildlife_run == null: return false
+	for id in wildlife.animals:
+		var a: Dictionary = wildlife.animals[id]
+		if String(a.especie) == "lobo" and wildlife_run.state(id) != "echado" and Vector2(a.pos.x - pos.x, a.pos.z - pos.z).length() < r: return true
+	return false
+
+## La cama más cerca de `pos` (12c: al caído lo llevan ahí, no a la suya si queda lejos): [la puerta, la
+## casa (-1: una carpa)]. Cualquier casa terminada o carpa del campamento.
+func _bed_near(pos: Vector3) -> Array:
+	var best: Array = [camp, -1]
+	var best_d := INF
+	if sites:
+		for s in sites.sites:
+			if not Sites.is_home(s) or String(s.estado) != "lista": continue
+			var door := Sites.door_of(s)
+			var d := Vector2(door.x - pos.x, door.z - pos.z).length()
+			if d < best_d:
+				best_d = d
+				best = [door, int(s.id)]
+	for door in tents:
+		var d := Vector2(door.x - pos.x, door.z - pos.z).length()
+		if d < best_d:
+			best_d = d
+			best = [door, -1]
+	return best
+
+## Dónde se acuesta `q` (12c): [la puerta, la casa (-1: su carpa)].
+func _bed_of(q: Person) -> Array:
+	var home := _home_of(q)
+	if Sites.is_home(home) and String(home.estado) == "lista": return [Sites.door_of(home), int(home.id)]
+	var tent := tent_of(q)
+	return [tent if tent != Vector3.INF else camp, -1]
+
+func _wild_state(id: int) -> String:
+	return wildlife_run.state(id) if wildlife_run else "pasta"
+
+## ¿La presa del tramo de caza `st` huyó, se murió o se movió lejos de donde estaba?
+func _prey_moved(st: Dictionary) -> bool:
+	var id := SaveGame.whole(st, "presa", -1)
+	if wildlife == null or not wildlife.animals.has(id): return true
+	if _wild_state(id) == "huye": return true
+	var a: Dictionary = wildlife.animals[id]
+	return Vector2(a.pos.x - SaveGame.num(st, "ax"), a.pos.z - SaveGame.num(st, "az")).length() > 6.0
+
+## El paso "cazar" (12b). Fases: acercarse (mete un tramo de camino antes de este paso: al paso hasta
+## STALK_FROM m y agachado hasta SHOOT_M), "apuntar" (quieto, tensa el arco DRAW_S s y suelta), "esperar"
+## (erró: agachado, hasta que la manada se calme). La flecha acierta según la distancia; si cae, sigue el
+## plan (cargarla); si erra tres veces, o la presa se le escapa, vuelve.
+func _hunt(p: Person, st: Dictionary, t: float) -> float:
+	var id := SaveGame.whole(st, "presa", -1)
+	if wildlife == null or not wildlife.animals.has(id):
+		if st.get("mato", false) == true and wildlife and wildlife.carcasses.has(id):
+			_next(p)
+			return t
+		_fail(p)
+		return t
+	var a: Dictionary = wildlife.animals[id]
+	var d := Vector2(a.pos.x - p.position.x, a.pos.z - p.position.z).length()
+	match String(st.get("fase", "")):
+		"apuntar":
+			p.heading = Vector3(a.pos.x - p.position.x, 0.0, a.pos.z - p.position.z).normalized()
+			st["mx"] = snappedf(a.pos.x, 0.01)
+			st["mz"] = snappedf(a.pos.z, 0.01)
+			if _wild_state(id) == "huye":   # se espantó antes del tiro
+				st.fase = "esperar"
+				p.step_t = 0.0
+				return t
+			var need: float = Hunting.DRAW_S - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			st.tiros = int(st.get("tiros", 0)) + 1
+			var hit: bool = p.rng.randf() < Hunting.hit_chance(d)
+			var head := p.position + Vector3.UP * 1.45
+			var aim: Vector3 = a.pos + Vector3.UP * 0.9
+			if not hit:   # la flecha pasa cerca y se clava en el suelo, más allá
+				var off := Vector3(p.rng.randf_range(-1.0, 1.0), 0.0, p.rng.randf_range(-1.0, 1.0)).normalized() * p.rng.randf_range(0.8, 2.2)
+				aim = a.pos + off + (a.pos - p.position).normalized() * 2.5
+				aim.y = terrain.ground_height(aim.x, aim.z) if terrain else a.pos.y
+			arrow_shot.emit(head, aim, hit, d / Hunting.ARROW_V)
+			stats["flechas"] = int(stats.get("flechas", 0)) + 1
+			if hit and String(a.especie) == "lobo" and wildlife_run:   # el lobo (12c): una flecha no alcanza
+				wildlife_run.damage(id, Fight.ARROW_DMG, p.position, p.id)
+				if wildlife.animals.has(id):
+					if wildlife_run.state(id) == "huye":   # herido, se va a su guarida: no lo sigue
+						_next(p)
+						return t - need
+					p.step_t = 0.0   # tensa otra vez
+					return t - need
+				st.mato = true
+				_next(p)
+				return t - need
+			if hit:
+				wildlife.kill(id)
+				st.mato = true
+				stats["cazados"] = int(stats.get("cazados", 0)) + 1
+				var c: Dictionary = wildlife.carcasses[id]
+				if wildlife_run: wildlife_run.scare_place(int(a.lugar), p.position)
+				p.plan.insert(p.step + 1, Plan.go_to(Hunting.stalk_point(c.pos, p.position, 1.1), "va a buscar el ciervo"))
+				_next(p)
+				return t - need
+			if wildlife_run and String(a.especie) != "lobo": wildlife_run.scare(id, p.position)   # al lobo la flecha no lo espanta (el revisor: rompía)
+			st.fase = "esperar"
+			p.step_t = 0.0
+			return t - need
+		"esperar":
+			p.step_t += t
+			if p.step_t < Hunting.WAIT_S or _wild_state(id) == "huye": return 0.0
+			var spare := minf(p.step_t - Hunting.WAIT_S, t)
+			if int(st.get("tiros", 0)) >= Hunting.MAX_SHOTS:
+				_fail(p)
+				return spare
+			st.fase = ""
+			p.step_t = 0.0
+			return spare
+	# Acercarse
+	if _wild_state(id) == "huye":
+		st.fase = "esperar"
+		p.step_t = 0.0
+		return t
+	if d <= Hunting.SHOOT_M and d >= Hunting.SHOOT_MIN:
+		st.fase = "apuntar"
+		p.step_t = 0.0
+		p.walking = false
+		return t
+	st.tramos = int(st.get("tramos", 0)) + 1
+	if int(st.tramos) > Hunting.MAX_APPROACH * (4 if st.get("defensa", false) == true else 1):   # se le escapa: vuelve
+		_fail(p)
+		return t
+	var crouch: bool = d <= Hunting.STALK_FROM + 4.0 and st.get("defensa", false) != true   # defendiendo, va derecho
+	var defending: bool = st.get("defensa", false) == true
+	var to := Hunting.stalk_point(a.pos, p.position, Hunting.SHOOT_M - 2.5 if crouch or defending or d < Hunting.SHOOT_MIN else Hunting.STALK_FROM)   # defendiendo, derecho a tiro (el revisor: se paraba a 32 m)
+	p.plan.insert(p.step, Plan.stalk(to, id, a.pos, crouch, "acecha al ciervo" if crouch else "va a cazar"))
+	p.step_t = 0.0
+	return t
+
+# ── Los lobos (12c; docs/ALDEANOS.md 5.21, Fight) ───────────────────────────
+const BLEED_PER_HOUR: float = 2.2   ## el caído en el suelo pierde tanta vida por hora de DÍA (de noche las horas duran menos: se mide en horas de día, si no se desangraba el doble de rápido)
+const BLEED_CARRIED: float = 0.3    ## al hombro, apretándole la herida, pierde esta parte
+const ALARM_M: float = 22.0         ## los que ven el ataque a menos de esto huyen también (los que tienen el hacha, no)
+const SHELTER_S: float = 40.0       ## adentro, al menos tanto (s de juego); sigue mientras haya lobos cerca
+const DEFEND_M: float = 70.0        ## el cazador a menos de esto sale a defender
+const REST_S: float = 160.0         ## el rescatado, en cama, al menos tanto (unas 8 horas de juego de día)
+const RESCUE_SEND_M: float = 140.0  ## al que cae se lo manda a levantar el libre más cerca a menos de esto
+var _attack_said := {}              ## guarida → cuándo se avisó (horas de juego): un aviso por ataque
+var _rescue_sent := {}              ## persona → cuándo se la mandó a levantar a un caído (horas de juego)
+var _fallen_said := {}              ## caído → cuándo se recordó que sigue tendido (horas de juego)
+
+func _set_plan(p: Person, plan: Array) -> void:
+	_drop(p)
+	_serial[p.id] = _serial.get(p.id, 0) + 1   # sus caminos pedidos ya no valen
+	p.plan = plan
+	p.step = 0
+	p.step_t = 0.0
+	p.walking = false
+
+## Una mordida del lobo `wolf` (WildlifeRun): duele; con poca vida, cae; si no, huye o se defiende, y los
+## de alrededor huyen y el cazador sale.
+func wolf_bite(p: Person, wolf: int, dmg: float) -> void:
+	if people.get_person(p.id) == null or p.fallen >= 0.0: return
+	if dmg > 0.0: hurt(p, dmg, "las mordidas de los lobos", true)
+	if p.health <= 0.0: return
+	if p.health <= Fight.FALLEN:
+		fall(p)
+		return
+	_react(p, wolf)
+	_alarm(p.position, p.id)
+	_call_hunters(wolf, p)
+
+## La manada empezó a acechar a `p` (WildlifeRun): el aviso, y el desarmado corre ya a una casa (si los
+## ve a tiempo, se salva: Fight).
+func wolves_spotted(p: Person, den: int) -> void:
+	var now := now_hours()
+	if now - float(_attack_said.get(den, -100.0)) > 2.0:
+		_attack_said[den] = now
+		Events.say("¡Lobos! Acechan a %s cerca de su guarida." % p.name.get_slice(" ", 0), "danger")
+	if not Fight.armed_step(p.current_step()) or p.age(float(Clock.day)) < PeopleBalance.ADULT_AGE: _flee_home(p)
+	_alarm(p.position, p.id)
+	var wolf := _wolf_after(p.id)
+	if wolf >= 0: _call_hunters(wolf, p)
+
+## El lobo que va por `person`, o -1.
+func _wolf_after(person: int) -> int:
+	if wildlife == null or wildlife_run == null: return -1
+	for id in wildlife.animals:
+		if String(wildlife.animals[id].especie) == "lobo" and int(wildlife_run._body(id).get("mira", -1)) == person and wildlife_run.state(id) in ["acecha", "ataca"]: return id
+	return -1
+
+## El mordido: con el hacha (o el pico, la pala, el martillo) en la mano, se planta y pelea; si no,
+## corre a la casa más cerca.
+func _react(p: Person, wolf: int) -> void:
+	var st := p.current_step()
+	if String(st.get("k", "")) in ["pelear", "refugiarse", "caido"] or st.get("huye", false) == true: return
+	if p.age(float(Clock.day)) >= PeopleBalance.ADULT_AGE and Fight.armed_step(st):
+		_set_plan(p, [Plan.fight(wolf, _tool_of(st), "se defiende del lobo")])
+	else:
+		_flee_home(p)
+
+static func _tool_of(st: Dictionary) -> String:
+	match String(st.get("k", "")):
+		"construir": return "martillo"
+		"enterrar": return "pala"
+		"pelear": return String(st.get("herramienta", "hacha"))
+	return "hacha"
+
+## Corre a la puerta más cerca (su casa, otra casa terminada o una carpa) y se mete adentro.
+func _flee_home(p: Person) -> void:
+	var st := p.current_step()
+	if st.get("huye", false) == true or String(st.get("k", "")) in ["refugiarse", "caido", "pelear"]: return
+	var best := Vector3.INF
+	var best_home := -1
+	var best_d := INF
+	if sites:
+		for s in sites.sites:
+			if not Sites.is_home(s) or String(s.estado) != "lista": continue
+			var door := Sites.door_of(s)
+			var d := Vector2(door.x - p.position.x, door.z - p.position.z).length()
+			if d < best_d:
+				best_d = d
+				best = door
+				best_home = int(s.id)
+	for door in tents:
+		var d := Vector2(door.x - p.position.x, door.z - p.position.z).length()
+		if d < best_d:
+			best_d = d
+			best = door
+			best_home = -1
+	if best == Vector3.INF: best = camp
+	stats["huidas"] = int(stats.get("huidas", 0)) + 1
+	_set_plan(p, [Plan.flee(best, "huye de los lobos"), Plan.shelter(best_home, SHELTER_S, "se refugia de los lobos", best)])
+
+## Los que ven el ataque a menos de ALARM_M huyen (menos los que tienen la herramienta en la mano: esos
+## pelean si los muerden).
+func _alarm(at: Vector3, except: int) -> void:
+	for q in people.all():
+		if q.id == except or q.fallen >= 0.0 or q.hidden() or q.in_cradle: continue
+		if Vector2(q.position.x - at.x, q.position.z - at.z).length() > ALARM_M: continue
+		if q.age(float(Clock.day)) >= PeopleBalance.ADULT_AGE and Fight.armed_step(q.current_step()): continue
+		if _is_hunter(q): continue
+		_flee_home(q)
+
+## El cazador cerca sale a defender: va derecho y le tira al lobo hasta voltearlo o espantarlo.
+func _call_hunters(wolf: int, victim: Person) -> void:
+	if wildlife == null or not wildlife.animals.has(wolf): return
+	var wpos: Vector3 = wildlife.animals[wolf].pos
+	for h in people.all():
+		if h.id == victim.id or h.fallen >= 0.0 or not _is_hunter(h) or h.carry != "": continue
+		if h.plan.slice(h.step).any(func(x): return x.get("defensa", false) == true): continue
+		if Vector2(h.position.x - wpos.x, h.position.z - wpos.z).length() > DEFEND_M: continue
+		var plan := Plan.hunt(wolf, h.job, wpos, "defiende a %s del lobo" % victim.name.get_slice(" ", 0))
+		plan["defensa"] = true
+		_set_plan(h, [plan])
+
+func _is_hunter(q: Person) -> bool:
+	if q.job < 0 or sites == null or q.age(float(Clock.day)) < PeopleBalance.ADULT_AGE: return false
+	var s := sites.get_site(q.job)
+	return not s.is_empty() and bool(Sites.BUILDINGS.get(String(s.tipo), {}).get("caza", false))
+
+## Cae (12c): tendido, malherido; se desangra hasta que lo levanten. Se manda a levantarlo al libre más
+## cerca que no esté en peligro.
+func fall(p: Person) -> void:
+	p.fallen = float(Clock.day) + Clock.hour / 24.0
+	_set_plan(p, [Plan.fallen("está tendida: no puede más" if p.sex == "f" else "está tendido: no puede más")])
+	stats["caidos"] = int(stats.get("caidos", 0)) + 1
+	var hours := int(ceil(p.health / BLEED_PER_HOUR))
+	var f := p.sex == "f"
+	Events.say("%s quedó %s, malherid%s. Hay que %s: le quedan unas %d horas." % [p.name.get_slice(" ", 0), "tendida" if f else "tendido", "a" if f else "o", "levantarla" if f else "levantarlo", hours], "danger")
+	_send_rescuer(p)
+
+## El más cerca que pueda (adulto, libre de lo urgente, fuera de peligro) deja lo que hace y decide: el
+## rescate le gana a todo menos a lo urgente (Decider). Si los lobos todavía están, espera.
+func _send_rescuer(p: Person) -> void:
+	if wildlife_run and (wildlife_run.hunted(p.id) or wildlife_run.danger_at(p.position, -4.0)): return
+	var now := now_hours()
+	var best: Person = null
+	var best_d := INF
+	for q in people.all():
+		if q.id == p.id or q.fallen >= 0.0 or q.in_cradle or q.age(float(Clock.day)) < PeopleBalance.ADULT_AGE: continue
+		if q.health < Decider.REST_BELOW: continue   # herido él también
+		var st: Dictionary = q.current_step()
+		if String(st.get("k", "")) in ["pelear", "refugiarse", "rescatar", "acostar", "reposar"] or st.get("huye", false) == true or q.carry == "herido": continue
+		if now - float(_rescue_sent.get(q.id, -100.0)) < 0.5: continue   # ya se lo mandó hace poco y eligió otra cosa (el revisor: lo despertaba toda la noche)
+		var d := Vector2(q.position.x - p.position.x, q.position.z - p.position.z).length()
+		if d < best_d and d < RESCUE_SEND_M:
+			best_d = d
+			best = q
+	if best:
+		_rescue_sent[best.id] = now
+		interrupt(best)   # también al que duerme: lo despiertan los gritos (el rescate le gana a dormir)
+
+## Los caídos y quién va a levantar a cada uno (para el Decider): caído → rescatador.
+func rescues() -> Dictionary:
+	var out := {}
+	for q in people.all():
+		for i in range(q.step, q.plan.size()):
+			var st: Dictionary = q.plan[i]
+			if String(st.get("k", "")) in ["rescatar", "acostar"]: out[SaveGame.whole(st, "herido", -1)] = q.id
+	return out
+
+func fallen_people() -> Array:
+	return people.all().filter(func(q): return q.fallen >= 0.0 and q.carried_by < 0)
+
+## El caído: pierde vida (en el suelo, BLEED_PER_HOUR; al hombro, la mitad); al hombro, va donde va el
+## que lo lleva. Sin vida, muere de sus heridas.
+func _bleed(p: Person, dt: float) -> void:
+	p.walking = false
+	if p.current_step().get("k") != "caido": _set_plan(p, [Plan.fallen("está tendido: no puede más")])
+	var carrier := people.get_person(p.carried_by) if p.carried_by >= 0 else null
+	if p.carried_by >= 0 and (carrier == null or carrier.carry != "herido"):   # el que lo llevaba ya no: queda donde estaba
+		p.carried_by = -1
+		carrier = null
+	if carrier: p.position = carrier.position
+	var hours := dt / GameClock.SECONDS_PER_DAY_HOUR
+	p.health -= BLEED_PER_HOUR * hours * (BLEED_CARRIED if carrier else 1.0)
+	p.combat_left = PeopleBalance.COMBAT_SHOW   # la barrita a la vista mientras se desangra
+	var f := p.sex == "f"
+	p.plan[0]["que"] = (("la" if f else "lo") + " llevan a una cama") if carrier else "está %s, malherid%s: le quedan %d horas si nadie %s levanta" % ["tendida" if f else "tendido", "a" if f else "o", int(ceil(maxf(p.health, 0.0) / BLEED_PER_HOUR)), "la" if f else "lo"]
+	if p.health <= 0.0:
+		p.health = 0.01
+		die(p, "las heridas de los lobos")
+		return
+	# Mientras nadie va: cada tanto se manda al libre más cerca (si los lobos ya se fueron) y, cada dos
+	# horas, se recuerda que sigue tendido
+	p.need_t += dt
+	if p.need_t >= 6.0:
+		p.need_t = 0.0
+		if not rescues().has(p.id) and carrier == null:
+			_send_rescuer(p)
+			var now := now_hours()
+			if now - float(_fallen_said.get(p.id, now)) >= 2.0:
+				Events.say("%s sigue %s: le quedan unas %d horas." % [p.name.get_slice(" ", 0), "tendida" if p.sex == "f" else "tendido", int(ceil(p.health / BLEED_PER_HOUR))], "danger")
+				_fallen_said[p.id] = now
+			elif not _fallen_said.has(p.id): _fallen_said[p.id] = now
+
+## El paso "pelear" (12c): de frente al lobo, un golpe cada Fight.SWING_S si lo alcanza. Termina cuando
+## ya ningún lobo lo ataca (se fue, huyó o murió); si el suyo murió y otro lo ataca, sigue con ese.
+func _fight(p: Person, st: Dictionary, t: float) -> float:
+	var wolf := SaveGame.whole(st, "lobo", -1)
+	if wildlife == null or not wildlife.animals.has(wolf):
+		wolf = _wolf_after(p.id)
+		if wolf < 0:
+			_next(p)
+			return t
+		st.lobo = wolf
+	var a: Dictionary = wildlife.animals[wolf]
+	var dir := Vector3(a.pos.x - p.position.x, 0.0, a.pos.z - p.position.z)
+	if dir.length() > 0.01: p.heading = dir.normalized()
+	st["mx"] = snappedf(a.pos.x, 0.01)
+	st["mz"] = snappedf(a.pos.z, 0.01)
+	p.step_t += t
+	if p.step_t > 4.0 and not (wildlife_run and wildlife_run.hunted(p.id)):   # ya no lo atacan: vuelve a lo suyo
+		_next(p)
+		return 0.0
+	st["golpe"] = float(st.get("golpe", Fight.SWING_S * 0.5)) - t
+	if float(st.golpe) <= 0.0:
+		st.golpe = float(st.golpe) + Fight.SWING_S
+		if dir.length() <= Fight.REACH + 0.6 and wildlife_run:
+			var dmg := Fight.swing(p.rng)
+			stats["golpes"] = int(stats.get("golpes", 0)) + 1
+			wildlife_run.damage(wolf, dmg, p.position, p.id)
+			if not wildlife.animals.has(wolf):
+				Events.say("%s mató un lobo %s." % [p.name.get_slice(" ", 0), {"pico": "a golpes de pico", "pala": "a palazos", "martillo": "a martillazos"}.get(String(st.get("herramienta", "hacha")), "a hachazos")], "info")
+	if p.step_t > 60.0: _next(p)
+	return 0.0
+
+## Al cargar (12b): un cuerpo que alguien llevaba al hombro sin estar ya en su plan queda en el suelo.
+func restore_hunts() -> void:
+	if wildlife == null: return
+	var carried := {}
+	for c in wildlife.carcasses.values():
+		if int(c.por) < 0: continue
+		var q := people.get_person(int(c.por))
+		if q == null or not q.carry.begins_with("presa_") or carried.has(q.id):
+			c.por = -1
+			if terrain: c.pos = Vector3(c.pos.x, terrain.ground_height(c.pos.x, c.pos.z), c.pos.z)
+		else: carried[q.id] = true
+	for q in people.all():   # lleva un ciervo que ya no existe: suelta
+		if q.carry.begins_with("presa_") and not carried.has(q.id):
+			q.carry = ""
+			q.carry_n = 0
+	for q in people.all():   # el herido al hombro (12c): el que lo lleva y el llevado, de acuerdo
+		if q.carry == "herido" and not people.all().any(func(o): return o.carried_by == q.id):
+			q.carry = ""
+			q.carry_n = 0
+		if q.carried_by >= 0:
+			var c := people.get_person(q.carried_by)
+			if c == null or c.carry != "herido": q.carried_by = -1
+
 func restore_burials() -> void:
 	burials.clear()
 	if deaths == null or sites == null: return
@@ -1081,6 +1609,21 @@ func _drop(p: Person) -> void:
 			if sites: sites.close_grave(dead_id)
 		burials.release(p.id)
 	if p.carry == "cuerpo":
+		p.carry = ""
+		p.carry_n = 0
+	if p.carry == "herido":   # interrumpido con el herido al hombro (12c): queda en el suelo, donde estaba, y otro lo levanta
+		for q in people.all():
+			if q.carried_by == p.id:
+				q.carried_by = -1
+				q.position = p.position
+		p.carry = ""
+		p.carry_n = 0
+	if p.carry.begins_with("presa_"):   # interrumpido con la presa al hombro (12b): queda en el suelo, para volver a buscarla
+		if wildlife:
+			for c in wildlife.carcasses.values():
+				if int(c.por) == p.id:
+					c.por = -1
+					c.pos = Vector3(p.position.x, terrain.ground_height(p.position.x, p.position.z) if terrain else p.position.y, p.position.z)
 		p.carry = ""
 		p.carry_n = 0
 	if p.carry != "" and sites and _from_stall(p):   # lo que el mercader cargó en su puesto vuelve al puesto, no a una pila (10·4b)
@@ -1302,6 +1845,7 @@ const BODY_CLEAR_M: float = 1.9   ## a tanto del centro de una pila (la de la co
 
 ## A qué paso camina: con el buey, al del buey (10·3b).
 static func _paced(p: Person, speed: float) -> float:
+	if p.carry.begins_with("presa_") or p.carry == "herido": speed *= Hunting.CARRY_SLOW   # con el ciervo (12b) o un herido (12c) al hombro
 	return minf(speed, OxenRun.LEAD_SPEED) if p.ox >= 0 else speed
 
 ## Lo que esperan los bueyes (Oxen.hold, 10·3b): una vez por cuadro (y otra si alguien reservó un

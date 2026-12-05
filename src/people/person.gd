@@ -22,6 +22,8 @@ var look := {"pelo": 1, "piel": 1, "ropa": 0}   ## índices de PeopleBalance.HAI
 var position := Vector3.ZERO       ## en la malla de navegación (la altura la pone quien dibuja)
 var health: float = PeopleBalance.HEALTH_MAX   ## la vida (ver PeopleBalance); en 0, muere
 var combat_left: float = 0.0       ## s de juego desde que lo atacó un enemigo (para la barrita; no se guarda)
+var fallen: float = -1.0           ## 12c: cuándo cayó (día con la hora): no puede más, se desangra hasta que lo levanten (-1: de pie; se guarda)
+var carried_by: int = -1           ## 12c: quién lo lleva al hombro (el rescate; -1 nadie; se guarda)
 var needs := {}                    ## paso 8: saciedad, hidratacion, descanso (0 … 100; ver Needs)
 var meals: Array[String] = []      ## las últimas comidas (tipos de PeopleBalance.FOODS), para la variedad
 var carry: String = ""             ## lo que tiene en la mano: una ración que está por comer, o lo cosechado (FOODS o ITEMS)
@@ -127,14 +129,14 @@ func current_step() -> Dictionary:
 ## ¿Está adentro de su carpa durmiendo? (no se dibuja ni se puede elegir)
 func hidden() -> bool:
 	if in_cradle: return true   # el bebé, en su cuna (11.5·3: la cuna se ve a la puerta)
-	return step >= 0 and step < plan.size() and plan[step].get("k") in ["dormir", "abrigarse"]   # adentro: no se lo ve
+	return step >= 0 and step < plan.size() and plan[step].get("k") in ["dormir", "abrigarse", "refugiarse", "reposar"]   # adentro: no se lo ve (12c: refugiado de los lobos o en cama, herido)
 
 # ── Guardar y cargar ───────────────────────────────────────────────────────
 
 func save_state() -> Dictionary:
 	return {"id": id, "nombre": name, "sexo": sex, "nacio": born, "rol": role, "rasgos": traits.duplicate(),
 		"familia": family, "pareja": partner, "padres": parents.duplicate(), "casa": home, "contextura": [build.x, build.y], "aspecto": look.duplicate(), "pos": [position.x, position.y, position.z],
-		"salud": snappedf(health, 0.01), "necesidades": needs.duplicate(true), "comidas": meals.duplicate(), "lleva": carry, "lleva_n": carry_n, "carretilla": barrow, "buey": ox, "puesto": job, "recuerdos": memories.duplicate(true), "vinculos": bonds.duplicate(true), "luto": mourns.duplicate(), "tumba_dia": visited_day, "tumba_tirada": [visit_roll.x, visit_roll.y],
+		"salud": snappedf(health, 0.01), "necesidades": needs.duplicate(true), "comidas": meals.duplicate(), "lleva": carry, "lleva_n": carry_n, "carretilla": barrow, "buey": ox, "puesto": job, "recuerdos": memories.duplicate(true), "vinculos": bonds.duplicate(true), "luto": mourns.duplicate(), "caido": snappedf(fallen, 0.0001), "lo_lleva": carried_by, "tumba_dia": visited_day, "tumba_tirada": [visit_roll.x, visit_roll.y],
 		"animo_dias": snappedf(mood_avg, 0.01), "desesperado_desde": snappedf(despair_since, 0.001), "aviso_irse": leave_warned,
 		"plan": plan.duplicate(true), "paso": step, "paso_t": step_t, "azar": SaveGame.big(rng.state)}
 
@@ -172,7 +174,7 @@ func load_state(d: Dictionary) -> void:
 	while meals.size() > PeopleBalance.MEALS_REMEMBERED: meals.pop_front()
 	carry = SaveGame.text(d, "lleva")
 	carry_n = clampi(SaveGame.whole(d, "lleva_n", 1), 1, 100)
-	if not PeopleBalance.FOODS.has(carry) and not PeopleBalance.ITEMS.has(carry): carry = ""
+	if not PeopleBalance.FOODS.has(carry) and not PeopleBalance.ITEMS.has(carry) and carry != "herido" and not carry.begins_with("presa_"): carry = ""   # 12b–c: el ciervo y el herido al hombro también (el revisor: se perdían al cargar)
 	if carry == "": carry_n = 0
 	barrow = SaveGame.whole(d, "carretilla", -1)
 	ox = SaveGame.whole(d, "buey", -1)
@@ -189,6 +191,8 @@ func load_state(d: Dictionary) -> void:
 	mood_avg = clampf(SaveGame.num(d, "animo_dias", -1.0), -1.0, 100.0)
 	despair_since = SaveGame.num(d, "desesperado_desde", -1.0)
 	leave_warned = d.get("aviso_irse", false) == true
+	fallen = SaveGame.num(d, "caido", -1.0)   # 12c: caído, esperando que lo levanten
+	carried_by = SaveGame.whole(d, "lo_lleva", -1)
 	var vr = d.get("tumba_tirada", [-1, 0])
 	visit_roll = Vector2i(int(vr[0]), clampi(int(vr[1]), 0, 1)) if vr is Array and vr.size() == 2 and (vr[0] is int or vr[0] is float) and (vr[1] is int or vr[1] is float) else Vector2i(-1, 0)
 	plan = Plan.sanitize(d.get("plan", []))
