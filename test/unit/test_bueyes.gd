@@ -56,12 +56,12 @@ func test_se_guarda() -> void:
 	assert_eq(empty.oxen.size(), 1, "lo roto no entra")
 
 func test_quietos() -> void:
-	assert_eq(OxenView.idle_anim(1, 0.0, true, 22.0), "echado", "en el corral, de noche, echado")
+	assert_true(OxenRun.wants_lie(1, 0.0, true, 22.0), "en el corral, de noche, echado")
+	assert_false(OxenRun.wants_lie(1, 0.0, false, 22.0), "en la estaca, no")
 	var seen := {}
-	for k in 70: seen[OxenView.idle_anim(1, float(k), false, 12.0)] = true
-	assert_true(seen.has("pastar") and seen.has("quieto"), "de día, pasta y mira")
-	assert_false(seen.has("echado"), "en la estaca no se echa")
-	assert_ne(OxenView.idle_anim(1, 10.0, false, 12.0) == OxenView.idle_anim(2, 10.0, false, 12.0) and OxenView.idle_anim(1, 40.0, false, 12.0) == OxenView.idle_anim(2, 40.0, false, 12.0), true, "cada uno a su tiempo")
+	for k in 70: seen[OxenView.idle_anim(1, float(k))] = true
+	assert_eq(seen.keys().size(), 3, "de pie, pasta, mira y rumia")
+	assert_ne(OxenView.idle_anim(1, 10.0) == OxenView.idle_anim(2, 10.0) and OxenView.idle_anim(1, 40.0) == OxenView.idle_anim(2, 40.0), true, "cada uno a su tiempo")
 
 func test_la_estaca_afuera_del_campamento() -> void:
 	var camp := {"centro": Vector3(50, 0, 50), "obstacles": [[Vector3(59, 0, 50), 2.0, "una pila"]]}
@@ -189,10 +189,8 @@ func test_el_rastro_y_la_rastra() -> void:
 	var tr := OxenRun.start_trail(inside, Vector3(0, 0, 5), pen)
 	assert_eq(tr.pts.size(), 4, "del corral, por la tranquera")
 	assert_true(Oxen.inside_pen(pen, inside) and not Oxen.inside_pen(pen, tr.pts[2]))
-	var total := OxenRun.trail_length(tr.pts)
-	assert_almost_eq(OxenRun.follow_step(0.0, total, 0.1), OxenRun.CATCH_UP * 0.1, 0.001, "lo alcanza de a poco")
-	assert_almost_eq(OxenRun.follow_step(0.0, total, 100.0), total - OxenRun.LEAD_M, 0.001, "y queda atrás del boyero")
-	assert_eq(OxenRun.follow_step(5.0, 6.0, 1.0), 5.0, "si el boyero vuelve hacia él, espera")
+	assert_eq(OxenRun.follow_speed(5.0, 0.0), OxenRun.CATCH_UP, "si quedó lejos, lo alcanza a lo sumo a CATCH_UP")
+	assert_eq(OxenRun.follow_speed(-0.5, 0.85), 0.0, "si el boyero vuelve hacia él, espera")
 	assert_eq(OxenRun.point_at(PackedVector3Array([Vector3.ZERO, Vector3(4, 0, 0)]), 1.0), Vector3(1, 0, 0))
 	# La rastra: la punta se acerca hasta la soga y la cola la sigue a su largo
 	var fb := OxenView.drag(Vector3(0, 0, 0), Vector3(0, 0, -2.1), Vector3(0, 0, 3), 0.3)
@@ -341,3 +339,128 @@ func test_el_aviso_del_buey_sin_guia() -> void:
 	assert_eq(Notices.icon_for(text, "warning").get_file(), "icon_ox_resource.png", "con el buey")
 	assert_eq(Notices.badge_for(text).get_file(), "icon_warning_resource.png", "y el signo")
 	assert_eq(Notices.badge_for("Se terminó el corral."), "")
+
+# ── El pulido del buey: cómo camina, se echa y se anima ──────────────────────
+
+## Detrás del boyero, cuadro a cuadro como OxenRun._follow: el rastro con la punta en el boyero y la
+## velocidad suavizada. Devuelve [velocidades por cuadro, lo que crece el rastro, s final, rastro].
+func _follow_loop(seconds: float, guide_v: float, stop_after := -1.0) -> Dictionary:
+	var dt := 1.0 / 30.0
+	var guide := Vector3(0, 0, 2.4)
+	var tr := OxenRun.start_trail(Vector3.ZERO, guide, {})
+	var v := 0.0
+	var vs: Array = []
+	var t := 0.0
+	while t < seconds:
+		t += dt
+		if stop_after < 0.0 or t < stop_after: guide += Vector3(0.0, 0.0, guide_v * dt)
+		tr.pts = OxenRun.track(tr.pts, guide)
+		var total := OxenRun.trail_length(tr.pts)
+		tr.gv = lerpf(float(tr.gv), maxf(total - float(tr.last), 0.0) / dt, 1.0 - exp(-dt / OxenRun.GUIDE_SMOOTH))
+		tr.last = total
+		v = OxenRun.approach(v, OxenRun.follow_speed(total - OxenRun.LEAD_M - float(tr.s), float(tr.gv)), dt)
+		tr.s = float(tr.s) + v * dt
+		vs.append(v)
+	return {"vs": vs, "tr": tr, "guide": guide}
+
+func test_detras_del_boyero_no_va_a_tirones() -> void:
+	# El usuario: "va como lagueado". Antes el rastro crecía de a 0,25 m y el buey se frenaba ~3 veces por
+	# segundo; ahora la punta sigue al boyero y el buey va a su paso sin frenarse
+	var r := _follow_loop(20.0, OxenRun.LEAD_SPEED)
+	var vs: Array = r.vs
+	var started := false
+	var stops := 0
+	var jerk := 0.0
+	for i in vs.size():
+		if float(vs[i]) > 0.3: started = true
+		elif started and float(vs[i]) < 0.05: stops += 1
+		if i > 0: jerk = maxf(jerk, absf(float(vs[i]) - float(vs[i - 1])) * 30.0)
+	assert_eq(stops, 0, "una vez que arrancó, no se frena mientras el boyero camina")
+	assert_almost_eq(float(vs.back()), OxenRun.LEAD_SPEED, 0.01, "va al paso del boyero")
+	assert_true(jerk <= OxenRun.DECEL + 0.01, "acelera y frena de a poco: %.2f m/s²" % jerk)
+	var gap := OxenRun.trail_length(r.tr.pts) - float(r.tr.s)
+	assert_true(gap >= OxenRun.LEAD_M and gap < OxenRun.LEAD_M + 0.5, "a LEAD_M del boyero y un poco (lo que necesita para frenar): %.2f m" % gap)
+
+func test_cuando_el_boyero_se_para_frena_sin_pasarse() -> void:
+	var r := _follow_loop(16.0, OxenRun.LEAD_SPEED, 8.0)
+	var vs: Array = r.vs
+	assert_almost_eq(float(vs.back()), 0.0, 0.001, "se para")
+	var gap := OxenRun.trail_length(r.tr.pts) - float(r.tr.s)
+	assert_true(gap >= OxenRun.LEAD_M - 0.05, "no se le viene encima al boyero: %.2f m" % gap)
+	for i in range(1, vs.size()): assert_true(float(vs[i - 1]) - float(vs[i]) <= OxenRun.DECEL / 30.0 + 0.0001, "frena de a poco")
+
+func test_la_punta_del_rastro_sigue_al_boyero() -> void:
+	var pts := PackedVector3Array([Vector3.ZERO, Vector3(0, 0, 1)])
+	pts = OxenRun.track(pts, Vector3(0, 0, 1.1))
+	assert_eq(pts.size(), 3, "lejos del último fijo: un punto nuevo")
+	pts = OxenRun.track(pts, Vector3(0, 0, 1.2))
+	assert_eq(pts.size(), 3, "cerca: la punta se corre con él (el rastro crece de a poco, no a saltos)")
+	assert_eq(pts[2], Vector3(0, 0, 1.2))
+	pts = OxenRun.track(pts, Vector3(0, 0, 1.0 + OxenRun.SAMPLE_M + 0.05))
+	assert_eq(pts.size(), 3, "la punta se estira hasta pasar SAMPLE_M")
+	pts = OxenRun.track(pts, Vector3(0, 0, 1.0 + OxenRun.SAMPLE_M + 0.1))
+	assert_eq(pts.size(), 4, "y ahí queda fija: el boyero sigue con un punto nuevo")
+
+func test_dobla_en_curva_sin_latigazos() -> void:
+	var yaw := 0.0
+	var w := 0.0
+	var max_w := 0.0
+	var max_dw := 0.0
+	var target := PI / 2.0
+	for f in 150:
+		var tw := OxenRun.turn_toward(yaw, w, target, 1.0 / 30.0)
+		max_dw = maxf(max_dw, absf(float(tw[1]) - w) * 30.0)
+		yaw = tw[0]
+		w = tw[1]
+		max_w = maxf(max_w, absf(w))
+		assert_true(yaw <= target + 0.001, "no se pasa del rumbo")
+	assert_almost_eq(yaw, target, 0.01, "llega al rumbo")
+	assert_true(max_w <= OxenRun.TURN_MAX + 0.001, "a lo sumo TURN_MAX")
+	assert_true(max_dw <= OxenRun.TURN_ACCEL + 0.01, "el giro arranca y frena de a poco")
+	var back := OxenRun.turn_toward(PI - 0.1, 0.0, -PI + 0.1, 1.0)
+	assert_true(float(back[2]) > 0.0 and float(back[2]) < 0.3, "por el lado corto (cruza ±PI)")
+
+func test_arranca_y_frena_de_a_poco() -> void:
+	assert_almost_eq(OxenRun.approach(0.0, 0.9, 0.1), OxenRun.ACCEL * 0.1, 0.0001)
+	assert_almost_eq(OxenRun.approach(0.9, 0.0, 0.1), 0.9 - OxenRun.DECEL * 0.1, 0.0001)
+	assert_eq(OxenRun.approach(0.5, 0.52, 1.0), 0.52, "sin pasarse")
+
+func test_donde_va_por_el_camino() -> void:
+	var pts := PackedVector3Array([Vector3.ZERO, Vector3(4, 0, 0), Vector3(4, 0, 4)])
+	assert_almost_eq(OxenRun.project(pts, Vector3(2, 0, 0.3), 0.0, 8.0), 2.0, 0.001)
+	assert_almost_eq(OxenRun.project(pts, Vector3(4.3, 0, 1), 0.0, 8.0), 5.0, 0.001, "en el segundo tramo")
+	assert_almost_eq(OxenRun.project(pts, Vector3(4.3, 0, 3), 0.0, 5.5), 5.5, 0.001, "solo dentro de lo que se mira")
+
+func test_se_echa_y_se_levanta_de_a_poco() -> void:
+	assert_eq(OxenRun.next_posture("pie", 0.0, true, false, true), "echandose", "quieto en su corral, se echa")
+	assert_eq(OxenRun.next_posture("pie", 0.0, true, false, false), "pie", "caminando, no")
+	assert_eq(OxenRun.next_posture("pie", 0.0, true, true, true), "pie", "si lo necesitan, no")
+	assert_eq(OxenRun.next_posture("echandose", OxenRun.LIE_S - 0.1, true, true, true), "echandose", "termina de echarse")
+	assert_eq(OxenRun.next_posture("echandose", OxenRun.LIE_S, true, false, true), "echado")
+	assert_eq(OxenRun.next_posture("echado", 50.0, true, false, true), "echado", "echado mientras quiera")
+	assert_eq(OxenRun.next_posture("echado", 1.0, true, true, true), "levantandose", "lo buscan: se levanta")
+	assert_eq(OxenRun.next_posture("echado", 1.0, false, false, true), "levantandose", "a la mañana se levanta")
+	assert_eq(OxenRun.next_posture("levantandose", OxenRun.RISE_S - 0.1, false, true, true), "levantandose", "y no camina hasta estar de pie")
+	assert_eq(OxenRun.next_posture("levantandose", OxenRun.RISE_S, false, true, true), "pie")
+	assert_false(OxenRun.wants_lie(1, 0.0, true, 12.0) and OxenRun.wants_lie(1, OxenRun.LIE_CYCLE * 0.3, true, 12.0), "de día, solo un rato")
+
+func test_la_animacion_no_parpadea() -> void:
+	assert_eq(OxenView.anim_for("pie", 0.15, 0.0, false, "pastar"), "pastar", "despacito, todavía no arranca")
+	assert_eq(OxenView.anim_for("pie", 0.15, 0.0, true, "pastar"), "caminar", "pero si ya caminaba, sigue (no parpadea)")
+	assert_eq(OxenView.anim_for("pie", 0.05, 0.0, true, "pastar"), "pastar", "frenó")
+	assert_eq(OxenView.anim_for("pie", 0.0, 1.2, false, "quieto"), "caminar", "girando en el lugar, da pasos")
+	assert_eq(OxenView.anim_for("echandose", 0.0, 0.0, false, "quieto"), "echarse")
+	assert_eq(OxenView.anim_for("echado", 0.0, 0.0, false, "quieto"), "echado")
+	assert_eq(OxenView.anim_for("levantandose", 0.3, 0.0, true, "quieto"), "levantarse")
+
+func test_el_modelo_tiene_lo_que_usa_el_dibujo() -> void:
+	var n: Node3D = (load(OxenView.MODEL) as PackedScene).instantiate()
+	add_child_autofree(n)
+	var ap: AnimationPlayer = n.find_children("*", "AnimationPlayer", true, false)[0]
+	for a in ["quieto", "caminar", "pastar", "rumiar", "echarse", "echado", "levantarse"]:
+		assert_true(ap.has_animation(a), a)
+	assert_almost_eq(ap.get_animation("echarse").length, OxenRun.LIE_S, 0.05, "echarse dura lo que OxenRun espera")
+	assert_almost_eq(ap.get_animation("levantarse").length, OxenRun.RISE_S, 0.05, "levantarse también")
+	var sk: Skeleton3D = n.find_children("*", "Skeleton3D", true, false)[0]
+	for bw in OxenView.YOKE_BONES + OxenView.NOSE_BONES:
+		assert_true(sk.find_bone(bw[0]) >= 0, "el hueso %s (las sogas)" % bw[0])

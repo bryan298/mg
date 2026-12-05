@@ -31,6 +31,14 @@ var logs_before := 0
 var towed := 0           ## cuadros en que el buey volvió solo arrastrando la rastra
 var warned_n := 0        ## veces que se dijo "no tiene guía" (Events.notify: los avisos iguales se juntan en pantalla)
 var freed := -1          ## el guía liberado desde su fila
+## El paso del buey, cuadro por cuadro (el usuario: "va como lagueado"). Por tramo ("solo": al corral;
+## "guia": con su boyero; "vuelve": suelto, arrastrando la rastra): los cuadros, los tirones (se frenó y
+## volvió a arrancar en menos de un segundo mientras debía seguir caminando), los cambios de animación,
+## la velocidad, cuánto gira el cuerpo por segundo y cuánto camina de costado (el cuerpo contra el rumbo).
+var gait := {}
+var _gp := {}            ## buey → lo del cuadro anterior
+var _boy_was := Vector3.ZERO   ## dónde estaba el boyero el cuadro anterior (si camina, el buey también)
+var _csv := {}           ## tramo → las líneas cuadro por cuadro (se guardan en OUT/paso_<tramo>.csv)
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -64,6 +72,13 @@ func _said(part: String) -> String:
 
 func _process(_d: float) -> bool:
 	if Time.get_ticks_msec() > 600000: print("TIMEOUT"); quit(); return false
+	if fase == 2:
+		for x in m.oxen.oxen: _gait("solo", int(x.id), m.oxen_run.walking(int(x.id)), _d)
+	elif fase >= 6 and fase <= 10 and boy != null and ox_id >= 0:
+		_gait("guia", ox_id, m.oxen_run.led(ox_id) and _flat(boy.position, _boy_was) / maxf(_d, 0.0001) > 0.4, _d)
+		_boy_was = boy.position
+	elif fase == 12:
+		_gait("vuelve", ox_id, m.oxen_run.walking(ox_id), _d)
 	match fase:
 		0:
 			m = current_scene
@@ -87,7 +102,7 @@ func _process(_d: float) -> bool:
 			for id in view._bodies:
 				var ap = view._bodies[id].anim
 				anims.append(ap.current_animation if ap else "")
-			_check("quietos: pastan o miran", anims.all(func(a): return a in ["pastar", "quieto"]), str(anims))
+			_check("quietos: pastan, miran o rumian", anims.all(func(a): return a in ["pastar", "quieto", "rumiar"]), str(anims))
 			_check("con la soga a la estaca", view._ropes.size() == 2 and view._ropes.values().all(func(r): return r.visible))
 			_shot("bueyes_01_estaca.png")
 			# Un corral terminado a unos metros
@@ -141,6 +156,9 @@ func _process(_d: float) -> bool:
 				quit()
 				return false
 			_check("entran por la tranquera, no por la cerca", crossed == 0 and was_in.size() == 2, "%d por la cerca" % crossed)
+			var gs := _gait_report("solo")
+			_check("al corral, sin tirones", int(gs.get("tirones", 1)) == 0, str(gs))
+			_check("al corral, sin patinar ni caminar de costado", float(gs.get("patina", 1.0)) < 0.08 and float(gs.get("costado_max", 99.0)) < 20.0 and int(gs.get("cambios", 99)) <= 8, str(gs))
 			var s = m.sites.get_site(pen)
 			var inside: bool = m.oxen.oxen.all(func(x): return _flat(x.pos, s.pos) < 2.6)
 			_check("llegan y quedan adentro del corral", inside, str(m.oxen.oxen.map(func(x): return "%.1f" % _flat(x.pos, s.pos))))
@@ -155,12 +173,21 @@ func _process(_d: float) -> bool:
 			clock.hour = 21.0
 			_next()
 		4:
-			if _wait(2500): return false
+			# Se echan de a poco (echarse: las manos, después el anca) y quedan echados
+			if not shots.has("echandose") and _wait(1700):
+				return false
+			if not shots.has("echandose"):
+				shots["echandose"] = true
+				var mid: Array = m.oxen.oxen.map(func(x): return m.oxen_run.posture(int(x.id)))
+				_check("de noche se van echando (de a poco)", mid.all(func(p): return p in ["echandose", "echado"]) and mid.has("echandose"), str(mid))
+				_shot("bueyes_03a_echandose.png")
+			if _wait(5000): return false
 			var anims: Array = []
 			for id in m.oxen_view._bodies:
 				var ap = m.oxen_view._bodies[id].anim
 				anims.append(ap.current_animation if ap else "")
-			_check("de noche se echan", anims.all(func(a): return a == "echado"), str(anims))
+			var posts: Array = m.oxen.oxen.map(func(x): return m.oxen_run.posture(int(x.id)))
+			_check("de noche se echan", anims.all(func(a): return a == "echado") and posts.all(func(p): return p == "echado"), "%s %s" % [str(anims), str(posts)])
 			_shot("bueyes_03_noche.png")
 			var back = load("res://src/work/oxen.gd").new()
 			back.load_state(JSON.parse_string(JSON.stringify(m.oxen.save_state())))
@@ -253,8 +280,18 @@ func _process(_d: float) -> bool:
 			_focus_on(ox.pos, 13.0)
 			_next()
 		9:
-			if _wait(1500): return false
-			_shot("bueyes_05_arrastra.png")
+			# La tira del arrastre: 8 cuadros de costado (como el panel 3), la cámara siguiéndolo
+			if _wait(1500 if not shots.has("tira") else 400): return false
+			if not shots.has("tira"):
+				_shot("bueyes_05_arrastra.png")
+				shots["tira"] = 0
+				t0 = Time.get_ticks_msec()
+				return false
+			_focus_on(m.oxen.get_ox(ox_id).pos, 10.0)   # la cámara lo sigue: se ve el paso y la rastra
+			_shot("arrastre_%02d.png" % int(shots.tira))
+			shots.tira = int(shots.tira) + 1
+			t0 = Time.get_ticks_msec()
+			if int(shots.tira) < 8: return false
 			clock.set_speed(3.0)
 			_next()
 		10:
@@ -280,6 +317,9 @@ func _process(_d: float) -> bool:
 				return false
 			var sp = m.sites.get_site(pen)
 			_check("lo devuelve al corral y entra solo", _in_pen(sp, ox.pos), "%.1f m del corral" % _flat(ox.pos, sp.pos))
+			var gg := _gait_report("guia")
+			_check("con el guía, sin tirones", int(gg.get("tirones", 1)) == 0, str(gg))
+			_check("con el guía, sin parpadear ni patinar", int(gg.get("cambios", 99)) <= 20 and float(gg.get("patina", 1.0)) < 0.08 and float(gg.get("costado_max", 99.0)) < 20.0, str(gg))
 			# Otra choza: esta vez al boyero lo interrumpen a mitad del arrastre (el revisor)
 			clock.hour = 7.5   # a la mañana: a la tarde el viaje no vuelve antes de acostarse y no sale (bien)
 			var hq := _spot("choza", sp.pos, 18, 60)
@@ -315,6 +355,8 @@ func _process(_d: float) -> bool:
 			var sp = m.sites.get_site(pen)
 			_check("vuelve solo al corral", _in_pen(sp, ox.pos))
 			_check("arrastrando la rastra", towed > 30, "%d cuadros" % towed)
+			var gv := _gait_report("vuelve")
+			_check("vuelve sin tirones ni patinar", int(gv.get("tirones", 1)) == 0 and float(gv.get("patina", 1.0)) < 0.08, str(gv))
 			var near: float = _flat(sl.front, _gate(sp))
 			_check("la rastra queda junto al corral, afuera", near < 8.0 and not _in_pen(sp, sl.front) and not _in_pen(sp, sl.back), "%.1f m de la tranquera" % near)
 			_check("vacía", not (sl.cargas.madera as Node3D).visible)
@@ -329,6 +371,10 @@ func _process(_d: float) -> bool:
 			root.get_node("/root/Events").notify.connect(func(t: String, _k: String): if "no tiene guía" in t: warned_n += 1)
 			m.sites.set_cupo(pen, 0)
 			m.people_sim.jobs_dirty = true
+			# Troncos de sobra en la pila (mientras el buey volvía, los peones llevaron algunos a mano a la otra
+			# choza: el aviso pide 6 libres, y cuántos quedaban dependía de cuánto tardó en volver)
+			m.stocks.deposit("madera", 12)
+			m.stocks.harvested("madera", 12)
 			var sp = m.sites.get_site(pen)
 			var hq := _spot("choza", sp.pos, 18, 70)
 			m.build_tool.tipo = "choza"
@@ -405,6 +451,69 @@ func _process(_d: float) -> bool:
 			print("SONDA_BUEYES ", "OK" if fails == 0 else "%d FALLAS" % fails)
 			quit()
 	return false
+
+## Un cuadro del paso del buey `id` en el tramo `tag`. `should_walk`: si en este cuadro tendría que estar
+## caminando (el guía camina lejos de él, o le queda camino).
+func _gait(tag: String, id: int, should_walk: bool, d: float) -> void:
+	if d <= 0.0 or not m.oxen_view._bodies.has(id): return
+	var ox = m.oxen.get_ox(id)
+	var b: Dictionary = m.oxen_view._bodies[id]
+	var ap = b.anim
+	var anim: String = ap.assigned_animation if ap else ""
+	var g: Dictionary = gait.get(tag, {})
+	if g.is_empty():
+		g = {"cuadros": 0, "andando": 0, "tirones": 0, "cambios": 0, "vmax": 0.0, "giro_max": 0.0, "costado_max": 0.0, "costado_sum": 0.0, "acel_max": 0.0, "parado_t": -1.0, "anims": {}, "patina_sum": 0.0, "patina_n": 0}
+		gait[tag] = g
+	var pr: Dictionary = _gp.get(id, {})
+	var lines: PackedStringArray = _csv.get(tag, PackedStringArray(["id,t,d,x,z,yaw,anim,vel_anim,debe,gx,gz"]))
+	var gx: Vector3 = boy.position if boy != null else Vector3.ZERO
+	lines.append("%d,%.3f,%.4f,%.3f,%.3f,%.3f,%s,%.2f,%d,%.3f,%.3f" % [id, Time.get_ticks_msec() / 1000.0, d, ox.pos.x, ox.pos.z, float(b.yaw), anim, ap.get_playing_speed() if ap else 0.0, 1 if should_walk else 0, gx.x, gx.z])
+	_csv[tag] = lines
+	_gp[id] = {"pos": ox.pos, "yaw": float(b.yaw), "anim": anim, "anim_v": (ap.get_playing_speed() * float(m.oxen_view.WALK_V)) if ap else 0.0, "v": 0.0, "d": d, "tag": tag, "moved": bool(pr.get("moved", false)) and pr.get("tag", "") == tag}
+	if pr.is_empty() or pr.tag != tag: return
+	d = float(pr.d)   # lo que se movió entre los dos llamados lo hizo el juego en el cuadro anterior, con su delta
+	g.cuadros += 1
+	g.anims[anim] = true
+	if anim != pr.anim: g.cambios += 1
+	var step := Vector3(ox.pos.x - pr.pos.x, 0.0, ox.pos.z - pr.pos.z)
+	var v := step.length() / d
+	_gp[id].v = v
+	g.acel_max = maxf(float(g.acel_max), absf(v - float(pr.v)) / d)
+	var turn := absf(wrapf(float(b.yaw) - float(pr.yaw), -PI, PI)) / d
+	g.giro_max = maxf(float(g.giro_max), turn)
+	var moving := v > 0.12 or turn > 0.3   # girando en el lugar (la vuelta en U detrás del boyero) también camina
+	_gp[id].was_moving = moving
+	if moving:
+		g.andando += 1
+		g.vmax = maxf(float(g.vmax), v)
+		_gp[id].moved = true
+		var fwd := Vector3(sin(float(b.yaw)), 0.0, cos(float(b.yaw)))
+		var side := rad_to_deg(acos(clampf(fwd.dot(step.normalized()), -1.0, 1.0))) if v > 0.12 else 0.0   # girando en el lugar no avanza: no hay costado
+		g.costado_max = maxf(float(g.costado_max), side)
+		g.costado_sum = float(g.costado_sum) + side
+		if pr.anim == "caminar" and turn < 0.3:   # los cascos contra el suelo: la caminata a la velocidad del cuerpo
+			g.patina_sum = float(g.patina_sum) + absf(v - float(pr.get("anim_v", 0.0)))
+			g.patina_n = int(g.patina_n) + 1
+		if float(g.parado_t) >= 0.0 and float(g.parado_t) < 1.0: g.tirones += 1   # se había frenado un momento y volvió a arrancar
+		g.parado_t = -1.0
+	elif should_walk and (float(g.parado_t) >= 0.0 or bool(pr.get("was_moving", false))):   # se frenó caminando, con el guía andando
+		g.parado_t = (0.0 if float(g.parado_t) < 0.0 else float(g.parado_t)) + d
+	else:
+		g.parado_t = -1.0
+
+func _gait_report(tag: String) -> Dictionary:
+	var g: Dictionary = gait.get(tag, {})
+	if g.is_empty(): return {}
+	var out := {"cuadros": g.cuadros, "andando": g.andando, "tirones": g.tirones, "cambios": g.cambios, "anims": g.anims.keys(),
+		"vmax": snappedf(g.vmax, 0.01), "acel_max": snappedf(g.acel_max, 0.1), "giro_max": snappedf(rad_to_deg(g.giro_max), 1.0),
+		"costado_max": snappedf(g.costado_max, 1.0), "costado_medio": snappedf(float(g.costado_sum) / maxf(float(g.andando), 1.0), 0.1),
+		"patina": snappedf(float(g.patina_sum) / maxf(float(g.patina_n), 1.0), 0.01)}
+	print("PASO %s %s" % [tag, str(out)])
+	var f := FileAccess.open(OUT + "paso_%s.csv" % tag, FileAccess.WRITE)
+	if f:
+		f.store_string("\n".join(_csv.get(tag, PackedStringArray())))
+		f.close()
+	return out
 
 ## Lo que dice cada fila de buey del panel del corral (el nombre y qué hace).
 func _ox_texts() -> Array:
