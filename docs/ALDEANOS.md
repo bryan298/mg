@@ -724,6 +724,34 @@ Pedido del usuario el 4 de diciembre a la noche: "las amenazas podemos comenzar 
 - **El rendimiento:** la población es la verdad; los animales que se dibujan y caminan uno por uno tienen tope. `sonda_rendimiento` con todo al tope antes de cerrar.
 - **La regla del tiempo (11):** las decisiones y las mordidas van en segundos de juego con sub-pasos: a velocidad 30, un cuadro no puede saltearse la alerta ni dar tres mordidas juntas.
 
+## 5.22 El paso 13: los caminos (5 de diciembre)
+
+Pedido del usuario: "los caminos, que se construyan como Manor Lords, tengan la funcionalidad y que se puedan mejorar como Farthest Frontier". Investigación en `docs/investigacion/caminos_ml_ff.md`; referencias pedidas en `docs/referencias/prompt_13_caminos.md` (van en `docs/referencias/fase13/`).
+
+**Lo que hacen los dos juegos.** Manor Lords: se traza con puntos y curvas suaves, gratis e instantáneo, un solo tipo (tierra); los edificios se conectan al camino; acelera sobre todo a la carretilla y al buey; no dice cuánto. Farthest Frontier: los constructores hacen el camino de tierra (solo trabajo) y despejan lo que haya debajo; se mejora a empedrado pintando encima (5 de piedra por tramo); el empedrado da solo ~8 % más que la tierra y por eso muchos juegan sin caminos (la queja más repetida).
+
+**Decidido por el usuario (5-dic):**
+1. **Se traza como Manor Lords y se construye como obra:** con la herramienta Caminos se ponen puntos y la curva sale suave por ellos; encaja en la punta de otro camino (un cruce) y en la puerta de un edificio. Lo trazado es un plano: los peones lo apisonan (solo trabajo, sin material) y recién ahí es camino de tierra.
+2. **Tres niveles, cada uno se nota:** tierra (+25 % de velocidad), grava (+40 %, poca piedra) y empedrado (+60 %, más piedra). La ficha del camino dice cuánto acelera. Mejorar es una obra: los peones llevan la piedra y trabajan.
+3. **Un árbol o una roca en el trazado se marca solo para talar** (como Farthest Frontier); ese tramo queda en obra hasta que se despeja, y el aviso lo dice.
+4. **Ningún edificio exige camino por ahora.** Los caminos dan velocidad a la gente, la carretilla y el buey.
+
+**Cómo se arma** (los números son PROPUESTOS):
+- **Tramos de unos 10 m.** Un camino se parte en tramos; cada uno tiene su nivel, su estado (en obra o listo) y su trabajo. Así un camino largo se usa a medida que se hace y se mejora de a pedazos, como el "por segmento" de Farthest Frontier; un tramo que se está mejorando sigue andando con el nivel que tenía (el error de Farthest Frontier: el que se mejoraba frenaba más que uno de tierra).
+- **Ancho 2,6 m** (dos personas); la curva, una Catmull-Rom centrípeta por los puntos (sin lazos ni picos).
+- **Dónde no se puede:** el agua, mucha pendiente, encima de una obra, de un campo o del campamento. Los árboles y las rocas sí (se marcan).
+- **Trabajo y piedra por cada 10 m:** tierra 20 s de trabajo; grava 2 de piedra y 30 s; empedrado 5 de piedra y 50 s.
+- **Las rutas honestas:** cada viaje compara ir directo con ir por la red de caminos (el tiempo de llegar al camino, el camino a su velocidad, y salir); va por el camino solo si llega antes. Sin tocar la malla de navegación: la red es un grafo propio (puro, con pruebas).
+- **La velocidad por tramo:** caminando por un tramo listo, la persona (y la carretilla y el buey que lleva) va a la velocidad de su nivel.
+- **Se ve:** una franja facetada sobre el terreno, como los campos, con el pasto sacado debajo: tierra con huellas de carro, grava con piedritas, empedrado con piedras y cordón. Lo trazado y no hecho, una línea de estacas.
+- **Se guarda** con la partida.
+
+**En partes, cada una terminada en el juego antes de la siguiente:**
+- **13a Trazar y apisonar:** la herramienta (tecla C y botón), la curva, el encaje, lo que no se puede, los árboles marcados, la obra por tramos que hacen los peones, cómo se ve, la ficha, el guardado.
+- **13b Usarlos:** la ruta honesta por la red y la velocidad por tramo; la carretilla y el buey; el año emulado midiendo cuánto se gana.
+- **13c Mejorarlos:** grava y empedrado (la piedra y el trabajo, tramo a tramo o todo el camino), la ficha con la mejora y su avance.
+- **13d El jugador emulado traza caminos** (del campamento a los puestos y a las casas) y se mide el año con y sin caminos.
+
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 
 **Quedó así:** A, trabajo por persona; B, 1 año de juego son 5 años de vida; C, los cupos se llenan solos y lo que fija el jugador no se toca.
