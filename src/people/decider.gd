@@ -34,6 +34,7 @@ const OPTION_NAMES := {"comer": "comer", "beber": "tomar agua", "dormir": "dormi
 	"granero": "llevar comida al granero", "enterrar": "enterrar a un muerto", "tumba": "ir a la tumba", "guardar_cama": "hacer cama (está enfermo)", "apisonar": "apisonar un camino", "piedra_camino": "llevar piedra a un camino"}
 const JOB_SCORE: float = 0.6       ## su puesto: antes que los trabajos de peón, después del hambre o la sed fuertes
 const JOB_IDLE_SCORE: float = 0.42 ## sin nada en su zona: espera en su puesto (no se va a hacer de peón)
+const WATER_FIRST_M: float = 15.0  ## con sed fuerte, el agua va antes que la comida si queda tantos metros más cerca
 const HAUL_SCORE: float = 0.56     ## llevar material: un poco antes que cosechar
 const BUILD_SCORE: float = 0.57    ## construir lo que ya tiene todo: antes que llevar más
 const HARVEST_SCORE: float = 0.55  ## cosechar: por encima de esperar, por debajo del hambre o la sed fuertes
@@ -106,6 +107,16 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		"dormir": sleep_score(p, hour) if tent != Vector3.INF else 0.0,
 		"abrigarse": warm_score(p, warms_there(float(ctx.get("air", 15.0)), home, ctx.get("weather", {}), p.traits)) if tent != Vector3.INF else 0.0,
 	}
+	# Con sed fuerte, si el agua queda bastante más cerca que la comida, primero el trago (las reglas vigiladas, 6-dic: una se
+	# murió de sed yendo cuatro horas de juego a buscar pescado a la choza del pescador, con el pozo al lado: el hambre le
+	# ganaba a la sed por poco y el viaje largo no se corta por la otra necesidad)
+	if float(scores.comer) > float(scores.beber) and float(scores.beber) > 0.0 and Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT:
+		var food_at := Vector3.INF
+		if eat_home: food_at = Sites.door_of(home)
+		elif not eat_stall.is_empty(): food_at = eat_stall.pos
+		elif stocks and food != "" and stocks.pile_of(food, from) >= 0: food_at = stocks.piles[stocks.pile_of(food, from)].uso
+		var water_at: Vector3 = Sites.door_of(home) if drink_home else nearest_water(water, from).uso
+		if food_at != Vector3.INF and from.distance_to(water_at) + WATER_FIRST_M < from.distance_to(food_at): scores["beber"] = float(scores.comer) + 0.01
 	scores["casa" if apart else "campamento"] = 0.25 if night else 0.4
 	var harvest: Harvest = ctx.get("harvest")
 	var day: int = ctx.get("day", 1)
@@ -322,8 +333,16 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		if ws > 0.0 and have_w > 0 and too_late(hour, _errand_m(from, nearest_water(water, door_w).uso, door_w), p.speed): ws = 0.0
 		if ws > 0.0: scores["agua"] = ws
 	if harvest and stocks and peon and harvest.has_work(day, now):
-		node = harvest.nearest_free(from, day, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))   # lo marcado junto a los lobos o al jabalí espera; lo demás no (el revisor)
-		if node >= 0: scores["cosechar"] = HARVEST_SCORE
+		var danger := func(q: Vector3) -> bool: return _dangerous(ctx, q)   # lo marcado junto a los lobos o al jabalí espera; lo demás no (el revisor)
+		var for_obra := 0   # lo que tapa una obra va primero, y lo de una obra con prioridad, antes que todo (Sites.obra_clearing)
+		if ctx_s:
+			node = harvest.nearest_among(ctx_s.obra_clearing(harvest.gone, true), from, day, now, danger)
+			if node >= 0: for_obra = 2
+			else:
+				node = harvest.nearest_among(ctx_s.obra_clearing(harvest.gone), from, day, now, danger)
+				if node >= 0: for_obra = 1
+		if node < 0: node = harvest.nearest_free(from, day, now, danger)
+		if node >= 0: scores["cosechar"] = HARVEST_SCORE + (0.03 if for_obra == 2 else 0.0)   # la de prioridad, como su acarreo
 	# Los caminos (13a): el peón libre apisona el tramo planeado más cerca que ya no tape ningún árbol
 	var road_job: Array = []
 	var roads: Roads = ctx.get("roads")

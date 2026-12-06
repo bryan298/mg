@@ -111,3 +111,30 @@ func test_con_hambre_fuerte_come_lo_mas_cerca() -> void:
 	var starving: Dictionary = Decider.choose(p, ctx)
 	assert_string_contains(str(starving.plan.map(func(x): return x.get("que", ""))), "nabo", "con hambre fuerte, el nabo de al lado: %s" % str(starving.plan.map(func(x): return x.get("que", ""))))
 	assert_true(str(calm.plan.map(func(x): return x.get("que", ""))).contains("bayas") or calm.why[0][0] != "comer", "sin apuro, la variedad sigue mandando")
+
+## Con hambre y sed fuertes, primero el trago si el agua queda bastante más cerca que la comida (el año
+## emulado del 6-dic: Ilda se murió de sed dos veces yendo a buscar pescado a la choza del pescador, a
+## 100 m, con el pozo al lado: el hambre le ganaba a la sed por poco).
+func test_con_sed_fuerte_primero_el_agua_si_esta_mas_cerca() -> void:
+	var piles: Array = []
+	var k := 0
+	for kind in PeopleBalance.FOODS.keys() + PeopleBalance.ITEMS.keys():
+		var c := Vector3(120.0, 0.0, -10.0 + k * 1.5)   # toda la comida, lejos (la pila del pescador)
+		piles.append({"tipo": kind, "uso": c + Vector3(1.0, 0, 0), "xf": Transform3D(Basis(), c)})
+		k += 1
+	var st := Stocks.new()
+	st.setup(piles)
+	for i in st.piles.size(): st.piles[i].n = 0
+	st.deposit("pescado_fresco", 6)
+	var p := Person.new()
+	p.born = Person.born_for(30.0, 10.0)
+	p.needs = {"saciedad": 4.0, "hidratacion": 12.0, "descanso": 100.0, "calor": 100.0}
+	var well := {"uso": Vector3(6, 0, 0), "mira": Vector3(7, 0, 0), "nombre": "del pozo"}
+	var ctx := {"hour": 12.0, "camp": Vector3.ZERO, "from": Vector3.ZERO, "stocks": st, "water": [well], "tent": Vector3(2, 0, 2), "day": 10}
+	var d: Dictionary = Decider.choose(p, ctx)
+	assert_eq(String(d.why[0][0]), "beber", "el pozo a 6 m antes que el pescado a 120 m: %s" % str(d.why.slice(0, 3)))
+	p.needs.hidratacion = 60.0   # sin sed fuerte, come (el hambre manda)
+	assert_eq(String(Decider.choose(p, ctx).why[0][0]), "comer")
+	p.needs.hidratacion = 12.0
+	ctx["water"] = [{"uso": Vector3(118, 0, 0), "mira": Vector3(119, 0, 0), "nombre": "del pozo"}]   # el agua, tan lejos como la comida: el orden de siempre
+	assert_eq(String(Decider.choose(p, ctx).why[0][0]), "comer")

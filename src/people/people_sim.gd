@@ -536,6 +536,7 @@ func _run(p: Person, t: float) -> float:
 				stocks.harvested(out_kind, int(rc.n_a))   # la cantera y el barrero sacan: es lo producido
 			stocks.deposit_at(own, out_kind, int(rc.n_a))
 			stats["crafted"] = int(stats.get("crafted", 0)) + int(rc.n_a)
+			stats["hecho_" + String(s.tipo)] = int(stats.get("hecho_" + String(s.tipo), 0)) + int(rc.n_a)   # por taller (el jugador emulado mide que cada uno funcione)
 			_next(p)
 			return t - need
 		"cargar_horno":   # deja la leña adentro del horno del taller (5.23): cuenta como quemada (la leña cuadra)

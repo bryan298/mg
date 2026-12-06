@@ -166,3 +166,31 @@ func test_lo_que_dice() -> void:
 	assert_string_contains(Sites.slow_why(80.0, 2, false, "", 3, 1), "nadie marcó")
 	assert_string_contains(Sites.slow_why(80.0, 2, false, "", 3, 0, 3), "junto a los lobos", "lo que nadie va a talar: lo dice")
 	assert_string_contains(Sites.slow_why(80.0, 2, false, "", 3, 0, 1), "con otra cosa", "si se puede talar algo, no")
+
+## Lo que tapa una obra se tala antes que lo demás que haya marcado, aunque quede más lejos (el año emulado
+## del 6-dic: dos chozas en lotes con árboles, 16 días al 0 % detrás de las matas de bayas marcadas; la
+## gente se heló en las carpas). Y lo de una obra con prioridad, antes que lo de las otras.
+func test_lo_que_tapa_la_obra_se_tala_antes() -> void:
+	var at := Vector3(200, 0, 200)
+	var h := Harvest.new()
+	h.build({"pine_large": [Transform3D(Basis(), at + Vector3(1.5, 0, 1.0)), Transform3D(Basis(), at + Vector3(40, 0, 0)), Transform3D(Basis(), at + Vector3(81.5, 0, 1.0))]})
+	assert_lt(h.nodes[0].pos.distance_to(at), 3.0, "el 0, en el lugar de la obra")
+	var s := Sites.new()
+	var id := s.place("choza", at)
+	var far := s.place("choza", at + Vector3(80, 0, 0))
+	h.mark([0, 1, 2], true)   # el 1 lo marcó el jugador para leña, al lado del peón
+	s.set_clearing(id, [0], [0])
+	s.set_clearing(far, [2], [2])
+	var st := _stocks(at + Vector3(-20, 0, 0), {"nabo": 20})
+	var pp := People.new()
+	var p := _adult(pp, at + Vector3(38, 0, 2))
+	var ctx := {"hour": 10.0, "camp": at + Vector3(-20, 0, 0), "from": p.position, "stocks": st, "sites": s, "harvest": h, "water": [], "tent": at + Vector3(-18, 0, 2), "day": Clock.day, "air": 15.0}
+	var d := Decider.choose(p, ctx)
+	assert_eq(String(d.why[0][0]), "cosechar", str(d.why.slice(0, 3)))
+	assert_eq(int(d.reserve_node), 0, "el que tapa una obra, y de esos el más cerca; no el marcado suelto que tiene al lado")
+	s.set_priority(far, 1)
+	var d2 := Decider.choose(p, ctx)
+	assert_eq(int(d2.reserve_node), 2, "con prioridad, lo de esa obra antes que lo de la otra")
+	assert_eq(s.obra_clearing({0: true}), [2], "lo que sigue en pie")
+	s.get_site(far).estado = "lista"
+	assert_eq(s.obra_clearing({}), [0], "terminada, ya no cuenta")

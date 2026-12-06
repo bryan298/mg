@@ -1385,6 +1385,18 @@ func adopt_marks(ids: Array, except: int = -1) -> Array:
 			who["marcados"] = (who.get("marcados", []) as Array) + [int(t)]
 	return out
 
+## Lo que tapa a las obras y sigue en pie (solo las de prioridad alta, con `only_priority`): los peones lo
+## talan antes que lo demás que haya marcado (el año emulado del 6-dic: dos chozas puestas con el clic en
+## lotes con árboles quedaron 16 días al 0 %, detrás de cada mata de bayas marcada, y la gente se heló en
+## las carpas aunque el jugador les había dado prioridad).
+func obra_clearing(gone: Dictionary, only_priority: bool = false) -> Array:
+	var out: Array = []
+	for s in sites:
+		if String(s.estado) != "obra" or (only_priority and int(s.get("prioridad", 0)) <= 0): continue
+		for t in s.get("talar", []):
+			if not gone.has(int(t)): out.append(int(t))
+	return out
+
 ## Lo que tapa a las casas sin terminar y sigue en pie (los del puesto parado ayudan a limpiarlas, como a
 ## levantarlas: el revisor; si no, con todos con puesto la choza del bosque no se empezaba nunca).
 func house_clearing(gone: Dictionary) -> Array:
