@@ -106,6 +106,7 @@ const FOODS := {
 	"nabo": {"nombre": "nabos", "uno": "un nabo", "varios": "nabos", "sacia": 25.0, "inicial": 0, "sed": 2.0, "lleno": 24, "campamento": false, "vida": 30.0},   ## raíz rápida: salva el primer año
 	"habas": {"nombre": "habas", "uno": "un puñado de habas", "varios": "puñados de habas", "sacia": 35.0, "inicial": 0, "sed": -2.0, "lleno": 24, "campamento": false, "vida": 120.0},   ## secas, duran
 	"carne": {"nombre": "carne", "uno": "un trozo de carne", "varios": "trozos de carne", "sacia": 50.0, "inicial": 0, "sed": 0.0, "lleno": 24, "campamento": false, "vida": 3.0},   ## 12b: la del cazador (su pila es la de la cabaña); fresca se pudre en días
+	"pan": {"nombre": "pan", "uno": "un pan", "varios": "panes", "sacia": 45.0, "inicial": 0, "sed": 2.0, "lleno": 24, "campamento": false, "vida": 8.0},   ## los talleres: de la panadería (su pila es la de ella); dura una semana
 	"grano": {"nombre": "grano", "uno": "una ración de grano", "varios": "raciones de grano", "sacia": 40.0, "inicial": 0, "sed": -4.0, "lleno": 24, "campamento": false, "vida": 200.0},   ## el trigo trillado, cocido en gachas (el pan, con el molino y la panadería, después)
 }
 
@@ -160,7 +161,15 @@ const ITEMS := {
 	"hierbas": {"nombre": "hierbas", "uno": "un atado de hierbas", "varios": "atados de hierbas", "lleno": 12, "campamento": false},   ## 12d: de la huerta de la curandera (su pila es la de la choza), secas: no se pudren
 	"piel": {"nombre": "pieles", "uno": "una piel", "varios": "pieles", "lleno": 8, "campamento": false},
 	"abrigo": {"nombre": "abrigos", "uno": "un abrigo", "varios": "abrigos", "lleno": 6, "campamento": false},   ## 12e: de la curtiduría (su pila es la de ella)   ## 12b: del cazador (su pila es la de la cabaña); la curtiduría la hace abrigo (12e)
-	"lino": {"nombre": "lino", "uno": "un atado de lino", "varios": "atados de lino", "lleno": 16, "campamento": false},   ## la siembra: no es comida (cuerda y redes, más adelante)   ## paso 10b: en el balde, del pozo a la casa (no tiene pila: interrumpido, se tira)   ## paso 11d: de las salinas (su pila es la de ellas); conserva la comida (11e)
+	"lino": {"nombre": "lino", "uno": "un atado de lino", "varios": "atados de lino", "lleno": 16, "campamento": false},
+	## Los talleres (Crafts): cada uno sale de su taller y su pila es la de él
+	"harina": {"nombre": "harina", "uno": "un saco de harina", "varios": "sacos de harina", "lleno": 16, "campamento": false},
+	"tela": {"nombre": "tela", "uno": "un rollo de tela", "varios": "rollos de tela", "lleno": 12, "campamento": false},
+	"ropa": {"nombre": "ropa", "uno": "una túnica", "varios": "túnicas", "lleno": 10, "campamento": false},
+	"zapatos": {"nombre": "zapatos", "uno": "un par de zapatos", "varios": "pares de zapatos", "lleno": 10, "campamento": false},
+	"tablones": {"nombre": "tablones", "uno": "un tablón", "varios": "tablones", "lleno": 16, "campamento": false},
+	"tejas": {"nombre": "tejas", "uno": "un atado de tejas", "varios": "atados de tejas", "lleno": 24, "campamento": false},
+	"arcilla": {"nombre": "arcilla", "uno": "un bollo de arcilla", "varios": "bollos de arcilla", "lleno": 16, "campamento": false},   ## la siembra: no es comida (cuerda y redes, más adelante)   ## paso 10b: en el balde, del pozo a la casa (no tiene pila: interrumpido, se tira)   ## paso 11d: de las salinas (su pila es la de ellas); conserva la comida (11e)
 }
 
 ## Las salinas (paso 11d; el GDD: "salinas en la franja de marea → sal común"): el sol y el

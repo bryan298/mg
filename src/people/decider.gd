@@ -120,6 +120,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var job_fish := -1   # el saladero (11e): la pila de donde traer pescado fresco para salar
 	var salt_left := 0   # el saladero (11e): para cuántos pescados alcanza la sal guardada
 	var job_hide := -1   # el curtidor (12e): la pila de pieles de donde traer una
+	var job_craft := -2  # los talleres (Crafts): la pila de donde traer lo que pide la receta (-1: no pide nada; -2: no le toca)
 	var job_vats := false   # el curtidor (12e): un balde de agua para las tinas
 	var farm_job := {}   # la granja (la siembra): {campo, tarea, celdas} de un campo de su área
 	var thresh_pile := -1   # la granja: la pila de gavillas para trillar
@@ -166,6 +167,17 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			if idle_why == "":
 				if salt_left <= 0: job_salt = salt_pile   # primero, una bolsa de sal
 				else: job_fish = fish_pile
+			scores["oficio" if idle_why == "" else "puesto"] = JOB_SCORE if idle_why == "" else JOB_IDLE_SCORE
+		elif info.has("taller"):   # los talleres (Crafts): trae lo que pide la receta, lo trabaja en su mesa, deja lo que sale en su pila
+			var rc: Dictionary = info.taller
+			var src := stocks.pile_of(String(rc.de), job_site.pos) if Crafts.needs_input(rc) and stocks else -1
+			var own_pile := -1
+			if stocks:
+				for i in stocks.piles.size():
+					if int(stocks.piles[i].get("obra", -1)) == int(job_site.id) and stocks.piles[i].tipo == String(rc.a): own_pile = i
+			idle_why = Crafts.wait_why(rc, stocks.free_of(src) if src >= 0 else 0, int(stocks.piles[own_pile].n) if own_pile >= 0 else 0)
+			if idle_why == "" and ctx_sites and ctx_sites.blocked(int(job_site.id), now): idle_why = "no llegan al taller"
+			if idle_why == "": job_craft = src
 			scores["oficio" if idle_why == "" else "puesto"] = JOB_SCORE if idle_why == "" else JOB_IDLE_SCORE
 		elif info.get("curte", false):   # el curtidor (12e): agua para las tinas; después, una piel de la pila del cazador
 			var hide_pile := stocks.pile_of("piel", job_site.pos) if stocks else -1
@@ -594,6 +606,21 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar un abrigo de piel"),
 				Plan.take(coat_pile, pile.centro, "agarra un abrigo", 1),
 				Plan.wear("se pone el abrigo de piel")]
+		"oficio" when job_craft >= -1:   # un taller (Crafts): lo que pide de la pila más cerca, a la mesa, a trabajarlo
+			var rc: Dictionary = Sites.BUILDINGS[job_site.tipo].taller
+			var table := Sites.table_of(job_site)
+			var work_at := free_spot(around(table, 0.9, from, 6), taken)
+			if job_craft >= 0:
+				reserve = job_craft
+				var pile: Dictionary = stocks.piles[job_craft]
+				var n := int(rc.get("n_de", 1))
+				var item: Dictionary = PeopleBalance.FOODS.get(String(rc.de), PeopleBalance.ITEMS.get(String(rc.de), {}))
+				plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), String(rc.get("va", "va a buscar lo que necesita"))),
+					Plan.take(job_craft, pile.centro, "agarra %s" % (String(item.get("uno", rc.de)) if n == 1 else "%d %s" % [n, String(item.get("varios", item.get("nombre", rc.de)))]), n),
+					Plan.go_to(work_at, "lo lleva a la mesa"),
+					Plan.craft(int(job_site.id), table, float(rc.s), String(rc.que), String(rc.get("herramienta", "martillo")))]
+			else:
+				plan = [Plan.go_to(work_at, "va a trabajar"), Plan.craft(int(job_site.id), table, float(rc.s), String(rc.que), String(rc.get("herramienta", "martillo")))]
 		"oficio" when job_fish >= 0:   # el saladero (11e): pescado fresco de la pila más cerca, a la mesa, a salarlo
 			reserve = job_fish
 			var pile: Dictionary = stocks.piles[job_fish]

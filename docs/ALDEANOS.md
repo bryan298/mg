@@ -771,6 +771,30 @@ Pedido del usuario: "los caminos, que se construyan como Manor Lords, tengan la 
   - **El jugador emulado** traza a la puerta de cada obra, llegando de frente, saliendo del borde del campamento o de un camino que ya existe (arma una red), por la ruta de la navegación o rodeando el edificio, y sin rodeos de más del 25 %; lee los avisos de los caminos (prioridad, sacar a uno de un puesto); manda a grava el de la granja si sobra piedra. Cuenta la piedra cada día (cuadra) y cuánto ahorran los viajes por camino (`ahorro_camino_s`).
   - **La medición del año no muestra ganancia:** en el primer año la aldea es chica (todo a menos de 70 m). Trazados temprano, les sacan peones a las obras cuando más hacen falta y los usan entre 0 y 64 viajes por año; trazados con las obras terminadas (día 16 a 19, otoño e invierno), nadie los usa. El ruido del año (la misma semilla, de 0 a 124 raciones al final, o de 0 a 4 muertos según la carga de la máquina) es mucho más grande que lo que pueden dar. **Decidido por el usuario (6-dic): queda así**, como en los dos juegos: los caminos son de la aldea que crece; no se tocan la velocidad ni la prioridad para que rindan en el primer año, y se miden en el año 2 con el ahorro directo (`ahorro_camino_s`).
 
+## 5.23 Los talleres y la casa que crece (6 de diciembre)
+
+Pedido del usuario (6-dic): "el pan, la ropa de lino y la casa que crece, el calzado, la construcción: el aserradero, el horno de tejas y la cantera", con una hora y agentes en paralelo. Lo que tienen Manor Lords y Farthest Frontier y nosotros no: las cadenas de producción y la vivienda que sube de nivel.
+
+**Los talleres (hecho):** un solo sistema, con la receta como dato del edificio (`Sites.BUILDINGS[tipo].taller`: de, n_de, a, n_a, s, que, va, herramienta) y lo puro en `Crafts` (con pruebas). El que trabaja trae lo que pide de la pila más cerca, lo trabaja en su mesa y deja lo que sale en la pila del taller; para con su pila llena (`Crafts.FULL`, 24) y dice por qué espera.
+| Taller | Pide | Da | Por tanda |
+|---|---|---|---|
+| molino | grano (el de la trilla) | harina | 2 → 2, 25 s |
+| panadería | harina | pan (comida: sacia 45, dura una semana) | 2 → 3, 30 s |
+| telar | lino (de los campos) | tela | 2 → 1, 40 s |
+| sastrería | tela | ropa | 1 → 1, 35 s |
+| zapatería | piel (del cazador) | zapatos | 1 → 2, 40 s |
+| aserradero | tronco | tablones | 1 → 3, 30 s |
+| barrero | nada | arcilla | → 2, 25 s |
+| horno de tejas | arcilla | tejas | 2 → 4, 40 s |
+| cantera | nada | piedra | → 1, 30 s |
+Todos los números son PROPUESTOS. Las cuentas cierran: lo que se convierte va a `used` y lo que sale a `produced` (la comida y los troncos de la partida emulada cuadran); la cantera y el barrero cuentan como cosechado. Por ahora no tienen dónde ponerse (la cantera en cualquier lado, no junto a la roca; el barrero no junto al agua) y el horno de la panadería no gasta leña: anotado para pulir.
+
+**La casa que crece (la lógica, hecha; la integración, pendiente):** `HouseLevels` (puro, 24 pruebas): choza (1) → casa (2: 6 tablones, 8 tejas, 2 piedras, 80 s) → casa de piedra (3: 10 piedras, 10 tejas, 4 tablones, 120 s); camas 4/6/8, calor con leña +0/+2/+4 °C, despensa 12/16/20. Sube de a un nivel si tiene cubierto (PROPUESTO): al 2, comida variada (2 tipos en 3 días), leña (ningún día sin leña cuando hacía falta) y ropa (todos los adultos con ropa o abrigo); al 3, además pan, zapatos y 3 tipos de comida. Lo que falta para integrarla:
+- el día de cada comida por casa y los días sin leña (hoy no se guardan con fecha);
+- que la gente se ponga la ropa de lino y los zapatos (como el abrigo de 12e);
+- la mejora como obra sobre la casa habitada (los peones llevan los materiales y trabajan mientras la familia sigue viviendo ahí), el modelo nuevo y las camas de más;
+- la ficha de la casa con su nivel, lo que le falta y el botón de mejorar.
+
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 
 **Quedó así:** A, trabajo por persona; B, 1 año de juego son 5 años de vida; C, los cupos se llenan solos y lo que fija el jugador no se toca.

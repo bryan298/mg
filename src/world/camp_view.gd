@@ -12,7 +12,7 @@ const MIN_HEIGHT: float = 0.35     ## casi vacía, la pila queda a este alto
 ## la comida de la pila (el overlay de SnowCover, parámetro `rot`) y las moscas encima de las que
 ## se pudren rápido. Sale de cuánto se pudre por día con el aire y la lluvia de ahora, no de la
 ## edad de la pila: lo que se ve es "esto se está echando a perder", lo que dicen los paneles.
-const ROT_COLOR := {"carne": Color(0.36, 0.30, 0.12), "pescado_fresco": Color(0.42, 0.47, 0.13), "pescado": Color(0.46, 0.42, 0.18), "manzanas": Color(0.32, 0.15, 0.05),
+const ROT_COLOR := {"pan": Color(0.30, 0.34, 0.22), "carne": Color(0.36, 0.30, 0.12), "pescado_fresco": Color(0.42, 0.47, 0.13), "pescado": Color(0.46, 0.42, 0.18), "manzanas": Color(0.32, 0.15, 0.05),
 	"bayas": Color(0.22, 0.09, 0.15), "queso": Color(0.30, 0.55, 0.48), "galleta": Color(0.44, 0.34, 0.16),
 	"nabo": Color(0.36, 0.27, 0.20), "habas": Color(0.20, 0.24, 0.16), "grano": Color(0.38, 0.40, 0.30),   # la siembra: nabo pardo, habas con moho, grano húmedo
 	"gavilla": Color(0.24, 0.25, 0.18)}   # las gavillas mojadas: gris verdoso de moho (siembra_5_clima.jpg, panel 3)

@@ -6,7 +6,9 @@ extends CanvasLayer
 ## bajan el cupo del edificio de ese oficio que tenga lugar (y lo fijan: dejan de ser automáticos).
 ## Lee la gente y las obras; las órdenes van por Sites.
 
-const ROWS := [["lenador", "axe", "Leñadores"], ["recolectora", "basket", "Recolectores"], ["lenera", "firewood", "Hacheros"], ["pescador", "rod", "Pescadores"], ["salina", "rake", "Salineros"], ["saladero", "salted_fish", "Saladeros"], ["granja", "sickle", "Labradores"], ["corral", "ox", "Boyeros"], ["puesto", "food", "Mercaderes"], ["cazador", "raw_meat", "Cazadores"], ["curandera", "herbs", "Curanderos"], ["curtiduria", "leather", "Curtidores"]]   ## todo edificio con puestos (lo vigila test_lena)
+const ROWS := [["lenador", "axe", "Leñadores"], ["recolectora", "basket", "Recolectores"], ["lenera", "firewood", "Hacheros"], ["pescador", "rod", "Pescadores"], ["salina", "rake", "Salineros"], ["saladero", "salted_fish", "Saladeros"], ["granja", "sickle", "Labradores"], ["corral", "ox", "Boyeros"], ["puesto", "food", "Mercaderes"], ["cazador", "raw_meat", "Cazadores"], ["curandera", "herbs", "Curanderos"], ["curtiduria", "leather", "Curtidores"],
+	["molino", "flour", "Molineros"], ["panaderia", "bread", "Panaderos"], ["tejedor", "cloth", "Tejedores"], ["sastre", "clothes", "Sastres"], ["zapatero", "shoes", "Zapateros"],
+	["aserradero", "planks", "Aserradores"], ["barrero", "clay", "Barreros"], ["horno_tejas", "tiles", "Tejeros"], ["cantera", "stone", "Canteros"]]   ## todo edificio con puestos (lo vigila test_lena)
 
 var sites: Sites = null
 var people: People = null

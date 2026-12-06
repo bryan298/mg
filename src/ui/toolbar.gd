@@ -11,7 +11,7 @@ const BUILDING_ICONS := "res://assets/ui/buildings/%s.png"
 
 const SIZE: float = 66.0
 ## Qué icono de recurso tiene cada cosa del juego (los íconos son del pipeline viejo)
-const ITEM_ICON := {"madera": "wood", "piedra": "stone", "bayas": "berries", "leña": "firewood", "pescado_fresco": "fish", "sal": "salt_sack", "carne": "raw_meat", "piel": "hide", "hierbas": "herbs", "abrigo": "leather"}
+const ITEM_ICON := {"madera": "wood", "piedra": "stone", "bayas": "berries", "leña": "firewood", "pescado_fresco": "fish", "sal": "salt_sack", "carne": "raw_meat", "piel": "hide", "hierbas": "herbs", "abrigo": "leather", "harina": "flour", "pan": "bread", "tela": "cloth", "ropa": "clothes", "zapatos": "shoes", "tablones": "planks", "tejas": "tiles", "arcilla": "clay"}
 
 var harvest_tool: HarvestTool = null
 var build_tool: BuildTool = null
@@ -134,7 +134,7 @@ func _build_menu() -> void:
 	# se salía por arriba (lo encontró sonda_choza: la entrada de la choza quedaba afuera). Con los del
 	# paso 12 son 19 y en dos columnas volvía a salirse: en tres pasa de 10 filas a 7
 	var grid := GridContainer.new()
-	grid.columns = 2 if BuildTool.OPTIONS.size() <= 14 else 3
+	grid.columns = 2 if BuildTool.OPTIONS.size() <= 14 else (3 if BuildTool.OPTIONS.size() <= 21 else 4)   # con los talleres (5.23) son 28: en cuatro, 7 filas
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	box.add_child(grid)

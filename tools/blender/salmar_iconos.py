@@ -525,6 +525,8 @@ def build_resource(t):
         build_logistics(t); return
     if t in LIFE:
         build_life(t); return
+    if t in CRAFTS:
+        build_crafts(t); return
     import random; random.seed(7)
     bark = mat("Corteza", (0.24, 0.14, 0.07)); ring = mat("Anillos", (0.62, 0.45, 0.25))
     stone = mat("Piedra", (0.46, 0.44, 0.40)); dark = mat("Oscura", (0.13, 0.08, 0.05))
@@ -636,9 +638,6 @@ def build_resource(t):
         coal = mat("Carbon", (0.07, 0.07, 0.07), rough=0.6); ember = emissive("Brasa", (1.0, 0.35, 0.05), 4.0)
         for i in range(9):
             rock(0.26, (random.uniform(-0.7, 0.7), random.uniform(-0.4, 0.4), 0.2 + (i // 4) * 0.25), coal if i % 3 else ember, squash=0.8, seed=i + 3)
-    elif t == "planks":
-        for k in range(4):
-            box((2.4, 0.55, 0.14), (0, k * 0.05 - 0.1, 0.07 + k * 0.16), mat("Tabla%d" % k, (0.56 - k * 0.03, 0.38, 0.20)), rot=(0, 0, math.radians((k % 2) * 6 - 3)))
     elif t == "iron_ore":
         r = rock(0.8, (0, 0, 0.5), mat("Mena", (0.28, 0.22, 0.20)), squash=0.8, seed=4)
         for i in range(6):
@@ -675,10 +674,6 @@ def build_resource(t):
         bone = mat("Hueso", (0.88, 0.84, 0.74))
         cyl(0.12, 1.0, (0.85, 0, 0.55), bone, rot=(0, math.radians(90), 0))
         for dy in (-0.12, 0.12): bpy.ops.mesh.primitive_uv_sphere_add(radius=0.14, location=(1.35, dy, 0.55)); bpy.context.active_object.data.materials.append(bone)
-    elif t == "bread":
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.9, location=(0, 0, 0.45), segments=20, ring_count=12)
-        o = bpy.context.active_object; o.scale = (1.3, 0.8, 0.55); o.data.materials.append(mat("Pan", (0.72, 0.45, 0.18)))
-        for k in range(3): box((0.08, 0.7, 0.06), (-0.45 + k * 0.45, 0, 0.93), mat("Corte", (0.90, 0.75, 0.48)), rot=(0, 0, math.radians(30)))
     elif t == "biscuit":   # la galleta de barco (10c, panel 7 de docs/referencias/fase10): redonda, chata, con sus agujeritos
         crust = mat("Galleta", (0.78, 0.58, 0.32)); top = mat("Galleta_Clara", (0.88, 0.72, 0.45))
         cyl(0.95, 0.34, (0, 0, 0.17), crust, verts=16)
@@ -830,9 +825,6 @@ def build_resource(t):
         box((0.5, 0.22, 0.22), (0.44, 0, 1.68), mat("Hierro", (0.35, 0.36, 0.38), rough=0.4), rot=(0, math.radians(30), 0))
         box((0.08, 0.08, 1.8), (0, 0.2, 0.9), wood, rot=(0, math.radians(-30), 0))   # hacha
         box((0.42, 0.06, 0.4), (-0.52, 0.2, 1.62), mat("Hierro2", (0.40, 0.41, 0.43), rough=0.4), rot=(0, math.radians(-30), 0))
-    elif t == "flour":
-        sack((0, 0, 0), mat("Saco", (0.82, 0.78, 0.68)))
-        cyl(0.32, 0.06, (0, 0, 1.84), mat("Harina", (0.96, 0.95, 0.92)), verts=10)
     elif t == "wheat_grain":
         for i in range(9):
             a = (i - 4) * 0.07
@@ -1203,6 +1195,320 @@ def build_farming(t):
         parts.append(rod(tip, tip + Vector((math.cos(a) * 0.18, 0, math.sin(a) * 0.18)), 0.1, bronze, 4, r2=0.0))
         parts.append(cyl(0.16, 0.12, (0, -0.1, 0), bronze, rot=(math.radians(90), 0, 0), verts=10))
         facing_camera(parts)
+
+# ── Los talleres: lo que sale del molino, la panadería, el telar, la sastrería, la zapatería,
+#    el aserradero, el tejar y el barrero (fase 14; la tira de abajo de
+#    docs/referencias/fase14/talleres_y_casa.jpg: FLOUR, BREAD, LINEN, TUNIC, SHOES, PLANKS, TILES, CLAY) ──
+
+CRAFTS = ["flour", "bread", "cloth", "clothes", "shoes", "planks", "tiles", "clay"]
+
+def mesh_from(name, verts, faces, mats, idx=None):
+    """Un objeto desde vértices y caras, con un material por cara (`idx`, índice en `mats`) y las
+    normales para afuera. Pintar por cara no dibuja trazo: la tinta solo sale en silueta y pliegues."""
+    import bmesh
+    me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.update()
+    for m in mats: me.materials.append(m)
+    if idx is not None:
+        for p, k in zip(me.polygons, idx): p.material_index = k
+    bm = bmesh.new(); bm.from_mesh(me)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o); return o
+
+def paint(o, m, test):
+    """Pinta con `m` las caras de `o` cuyo centro y normal (del objeto, sin escala) cumplen `test`."""
+    o.data.materials.append(m); k = len(o.data.materials) - 1
+    for p in o.data.polygons:
+        if test(p.center, p.normal): p.material_index = k
+
+def carve(o, cutters, m):
+    """Resta los `cutters` de `o` (booleano exacto); lo que queda a la vista del corte lleva `m`."""
+    for c in cutters:
+        c.data.materials.clear(); c.data.materials.append(m)
+        mod = o.modifiers.new("Corte", "BOOLEAN"); mod.operation = "DIFFERENCE"; mod.object = c
+        try:
+            mod.solver = "EXACT"; mod.material_mode = "TRANSFER"
+        except (AttributeError, TypeError):
+            pass
+        bpy.ops.object.select_all(action="DESELECT")
+        bpy.context.view_layer.objects.active = o; o.select_set(True)
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+        bpy.data.objects.remove(c, do_unlink=True)
+
+def move_all(objs, M):
+    """Lleva un grupo armado con `M` (encima de su propia ubicación). Antes actualiza: si no, lo que se
+    giró con rotation_euler trae la matriz vieja y queda suelto (ver spin_all)."""
+    bpy.context.view_layer.update()
+    for o in objs:
+        o.matrix_world = M @ o.matrix_world
+
+def bake_all():
+    """Aplica giro y escala de todo: la caja de cada objeto queda alineada con el mundo y el encuadre
+    (bounds) no cuenta las esquinas vacías de una caja girada (el pan salía chico y corrido)."""
+    bpy.context.view_layer.update()
+    bpy.ops.object.select_all(action="DESELECT")
+    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    for o in meshes: o.select_set(True)
+    if meshes:
+        bpy.context.view_layer.objects.active = meshes[0]
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+
+def ellipsoid(loc, axes, radii, m, seg=12, rings=7):
+    """Una bola estirada con sus tres ejes dados (vectores ortonormales) y sus tres radios."""
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1.0, location=loc, segments=seg, ring_count=rings)
+    o = bpy.context.active_object
+    R = Matrix((axes[0], axes[1], axes[2])).transposed()
+    o.matrix_world = Matrix.Translation(loc) @ R.to_4x4() @ Matrix.Diagonal((*radii, 1.0))
+    o.data.materials.append(m); return o
+
+def surface_hit(p, n):
+    """El punto (y la normal) de la superficie que se encuentra viniendo desde p + 4n hacia −n."""
+    bpy.context.view_layer.update()
+    ok, loc, nrm, *_ = bpy.context.scene.ray_cast(bpy.context.evaluated_depsgraph_get(), p + n * 4.0, -n)
+    return (loc, nrm) if ok else (p, n)
+
+def stamp(marks, m):
+    """Un dibujo estampado sobre lo que está a la vista: cada marca (punto, dirección, largo, ancho) en el
+    plano de la pantalla se pega a la superficie como una bola casi chata, apenas hundida."""
+    h = Vector((-0.616, -0.788, 0.0)).normalized()   # hacia la cámara, en el suelo (la cámara está en −X −Y)
+    hits = [surface_hit(Vector(p), h) for p, _, _, _ in marks]   # todas las superficies antes de pegar la primera
+    out = []
+    for (p, d, ln, w), (q, n) in zip(marks, hits):
+        d = Vector(d); y = (d - n * d.dot(n)).normalized(); x = y.cross(n).normalized()
+        out.append(ellipsoid(q - n * 0.006, (x, y, n), (w, ln, 0.014), m, seg=8, rings=5))
+    return out
+
+def board(L, W, T, mats, seed, grain=(0.18, 0.44, 0.7, 0.88)):
+    """Un tablón aserrado (largo en X, ancho en Y, apoyado en z = 0, centrado). Arriba la veta: franjas
+    finas y onduladas pintadas por cara; los cantos y las testas de otro tono. mats = [cara, veta, canto, testa]."""
+    import random as _r
+    rnd = _r.Random(seed)
+    cuts = [0.0]
+    for c in grain: cuts += [c - 0.028, c + 0.028]
+    cuts.append(1.0)
+    R = len(cuts); NL = 16
+    ph = [rnd.uniform(0, math.tau) for _ in cuts]; amp = [rnd.uniform(0.03, 0.06) for _ in cuts]
+    verts = []
+    for z in (T, 0.0):
+        for i in range(NL + 1):
+            x = -L / 2 + L * i / NL
+            for j, c in enumerate(cuts):
+                y = -W / 2 + W * c
+                if 0 < j < R - 1:   # los dos bordes de cada veta ondulan juntos: la línea no cambia de grueso
+                    y += W * amp[(j + 1) // 2] * math.sin(x * 2.4 + ph[(j + 1) // 2])
+                verts.append((x, y, z))
+    V = lambda i, j, top: (0 if top else (NL + 1) * R) + i * R + j
+    faces, idx = [], []
+    for i in range(NL):
+        for j in range(R - 1):
+            faces.append([V(i, j, 1), V(i + 1, j, 1), V(i + 1, j + 1, 1), V(i, j + 1, 1)]); idx.append(1 if j % 2 else 0)
+            faces.append([V(i, j + 1, 0), V(i + 1, j + 1, 0), V(i + 1, j, 0), V(i, j, 0)]); idx.append(2)
+        for j in (0, R - 1):
+            faces.append([V(i, j, 0), V(i + 1, j, 0), V(i + 1, j, 1), V(i, j, 1)]); idx.append(2)
+    for i in (0, NL):
+        for j in range(R - 1):
+            faces.append([V(i, j, 0), V(i, j, 1), V(i, j + 1, 1), V(i, j + 1, 0)]); idx.append(3)
+    return mesh_from("Tablon", verts, faces, mats, idx)
+
+def pantile(W, L, th, mats, n=16):
+    """Una teja ondulada (la de la referencia): de perfil, un canal ancho y un lomo, extruida a lo largo
+    de Y; apoyada en z = 0. mats = [arriba, abajo, canto]."""
+    prof = []
+    for k in range(n + 1):
+        s = k / n
+        z = -0.12 * math.sin(math.pi * s / 0.6) if s < 0.6 else 0.16 * math.sin(math.pi * (s - 0.6) / 0.4)
+        prof.append((s * W - W / 2, z + 0.12))
+    verts = [(x, y, z + dz) for y in (-L / 2, L / 2) for dz in (th, 0.0) for x, z in prof]
+    V = lambda e, top, k: (e * 2 + (0 if top else 1)) * (n + 1) + k
+    faces, idx = [], []
+    for k in range(n):
+        faces.append([V(0, 1, k), V(0, 1, k + 1), V(1, 1, k + 1), V(1, 1, k)]); idx.append(0)
+        faces.append([V(0, 0, k), V(1, 0, k), V(1, 0, k + 1), V(0, 0, k + 1)]); idx.append(1)
+        for e in (0, 1):
+            faces.append([V(e, 0, k), V(e, 0, k + 1), V(e, 1, k + 1), V(e, 1, k)]); idx.append(2)
+    for k in (0, n):
+        faces.append([V(0, 0, k), V(0, 1, k), V(1, 1, k), V(1, 0, k)]); idx.append(2)
+    return mesh_from("Teja", verts, faces, mats, idx)
+
+def shoe(mats, L=1.5):
+    """Un zapato de cuero de una pieza (el talón en x = 0, la punta en +X): la capellada en secciones
+    redondeadas, la suela más oscura, la boca del tobillo y el cordón de cuero que cruza el empeine y
+    se anuda del lado +Y. mats = [cuero, suela, boca, cordón]. Devuelve las piezas."""
+    leather, sole, mouth, lace = mats
+    S = [(-0.03, 0.10, 0.50), (0.0, 0.19, 0.60), (0.08, 0.25, 0.64), (0.2, 0.27, 0.64), (0.33, 0.28, 0.58), (0.48, 0.29, 0.45),
+         (0.62, 0.30, 0.36), (0.76, 0.29, 0.31), (0.87, 0.25, 0.27), (0.95, 0.17, 0.21), (1.0, 0.06, 0.12)]   # (s, medio ancho, alto)
+    n = 12; z0 = 0.08
+    verts, faces = [], []
+    for s, w, h in S:
+        for k in range(n + 1):
+            a = math.pi * k / n
+            c, sn = math.cos(a), math.sin(a)
+            verts.append((s * L, w * math.copysign(abs(c) ** 0.7, c), z0 + h * abs(sn) ** 0.6))
+    m = len(S)
+    for i in range(m - 1):
+        for k in range(n):
+            a, b = i * (n + 1) + k, (i + 1) * (n + 1) + k
+            faces.append([a, b, b + 1, a + 1])
+    faces.append([k for k in range(n + 1)])                                   # el talón
+    faces.append([(m - 1) * (n + 1) + k for k in range(n + 1)][::-1])         # la punta
+    faces.append([i * (n + 1) for i in range(m)][::-1] + [i * (n + 1) + n for i in range(m)])   # la planta
+    parts = [mesh_from("Capellada", verts, faces, [leather])]
+    out = [(s * L, w * 1.1) for s, w, h in S]
+    pts = [(x, -y) for x, y in out] + [(x, y) for x, y in reversed(out)]
+    parts.append(prism_up(pts, 0.0, z0 + 0.03, sole, "Suela"))
+    parts.append(blob(1.0, (0.16 * L, 0.0, z0 + 0.6), mouth, scale=(0.2 * L, 0.18, 0.06)))   # la boca del tobillo
+    xl = 0.34 * L   # el cordón: una vuelta por el empeine y el nudo del lado +Y, con dos puntas cortas
+    for k in range(10):
+        a0, a1 = math.pi * k / 10, math.pi * (k + 1) / 10
+        p0 = (xl, 0.3 * math.cos(a0), z0 + 0.6 * math.sin(a0) ** 0.6 + 0.01)
+        p1 = (xl, 0.3 * math.cos(a1), z0 + 0.6 * math.sin(a1) ** 0.6 + 0.01)
+        parts.append(rod(p0, p1, 0.04, lace, 5))
+    knot = Vector((xl, 0.31, z0 + 0.34))
+    parts.append(blob(0.07, tuple(knot), lace))
+    for sg in (-1, 1):
+        parts.append(rod(knot, knot + Vector((sg * 0.1, 0.04, -0.22)), 0.035, lace, 5))
+    return parts
+
+def build_crafts(t):
+    import random as _r
+    rnd = _r.Random(29)
+    if t == "planks":           # dos tablones lado a lado y uno cruzado encima, madera clara recién aserrada, con la veta
+        tones = [((0.80, 0.55, 0.28), (0.44, 0.25, 0.09), (0.62, 0.40, 0.19), (0.90, 0.69, 0.42)),
+                 ((0.76, 0.51, 0.26), (0.42, 0.24, 0.09), (0.58, 0.37, 0.18), (0.87, 0.66, 0.39)),
+                 ((0.84, 0.59, 0.31), (0.46, 0.27, 0.10), (0.66, 0.43, 0.21), (0.92, 0.71, 0.44))]
+        T = 0.22; W = 0.66
+        base = math.radians(-8)
+        nrm = Vector((-math.sin(base), math.cos(base), 0))
+        for k, (off, z, rz) in enumerate(((-0.34, 0.0, 0.0), (0.34, 0.0, 2.0), (0.0, T, 36.0))):
+            c = tones[k]
+            o = board(2.2, W, T, [mat("Tabla%d_%d" % (k, q), c[q]) for q in range(4)], seed=k + 1)
+            p = nrm * off
+            o.location = (p.x, p.y, z); o.rotation_euler = (0, 0, base + math.radians(rz))
+    elif t == "tiles":          # dos tejas onduladas de barro cocido, rojas, una montada sobre la otra
+        parts = []
+        for k, (dx, dy, dz) in enumerate(((0.0, 0.0, 0.0), (0.82, -0.32, 0.07))):
+            top = (0.56, 0.12, 0.035) if k == 0 else (0.62, 0.15, 0.045)
+            ms = [mat("Teja%d" % k, top), mat("Teja%d_Abajo" % k, (0.36, 0.09, 0.03)), mat("Teja%d_Canto" % k, (0.46, 0.12, 0.04))]
+            o = pantile(1.0, 1.7, 0.08, ms)
+            o.location = (dx, dy, dz); parts.append(o)
+        bpy.context.view_layer.update()
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in parts: o.select_set(True)
+        bpy.context.view_layer.objects.active = parts[0]
+        bpy.ops.object.join()
+        j = bpy.context.active_object
+        # acostadas, inclinadas hacia la cámara sobre el eje que ella ve de costado (como los caminos):
+        # se ve la cara de arriba con el canal y el lomo, y en la punta de adelante el perfil ondulado
+        side = Vector((math.cos(math.radians(-38)), math.sin(math.radians(-38)), 0.0))
+        j.rotation_mode = "QUATERNION"
+        j.rotation_quaternion = (Matrix.Rotation(math.radians(30), 4, side) @ Matrix.Rotation(math.radians(-62), 4, "Z")).to_quaternion()
+    elif t == "clay":           # un montón de arcilla rojiza, facetado, con dos jorobas y caras de tono variado; dos terrones al pie
+        clay = mat("Arcilla", (0.50, 0.16, 0.06), rough=0.6); dark = mat("Arcilla_Osc", (0.37, 0.11, 0.04), rough=0.6)
+        light = mat("Arcilla_Clara", (0.60, 0.23, 0.10), rough=0.6)
+        def heap(r, loc, sc, seed):
+            g = _r.Random(seed)
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=r, location=loc)
+            o = bpy.context.active_object
+            for v in o.data.vertices:
+                if v.co.z < 0: v.co.z = 0.0; continue   # apoyado: la mitad de abajo, chata
+                v.co.x *= g.uniform(0.86, 1.1); v.co.y *= g.uniform(0.86, 1.1); v.co.z *= g.uniform(0.82, 1.08)
+            o.scale = sc; o.data.materials.append(clay)
+            tone = lambda c: (math.sin(c.x * 12.9898 + c.y * 78.233 + c.z * 37.719) * 43758.5453) % 1.0
+            paint(o, dark, lambda c, nrm: c.z > 0.01 and tone(c) < 0.28)
+            paint(o, light, lambda c, nrm: c.z > 0.01 and tone(c) > 0.86 and nrm.z > 0.3)
+            return o
+        heap(1.0, (0.0, 0.0, 0.0), (1.25, 1.1, 0.8), 4)          # la loma
+        heap(0.55, (-0.42, -0.28, 0.18), (1.0, 0.95, 0.75), 9)  # una joroba baja adelante a la izquierda
+        heap(0.6, (0.3, 0.32, 0.42), (1.0, 1.0, 0.95), 13)      # y la cumbre, atrás a la derecha
+        for (x, y, rr) in ((-1.3, -0.62, 0.24), (0.62, -1.08, 0.18)):   # los terrones sueltos
+            rock(rr, (x, y, rr * 0.55), clay, squash=0.62, seed=int(rr * 100))
+    elif t == "flour":          # la bolsa de arpillera abierta, alta y de boca angosta, el borde doblado y la harina en copete;
+                                # la espiga estampada. Alta y angosta a propósito: la bolsa de sal es baja y de boca ancha
+        jute = mat("Arpillera_Harina", (0.56, 0.46, 0.31)); rim = mat("Borde_Harina", (0.45, 0.36, 0.23))
+        white = mat("Harina", (0.99, 0.99, 0.97)); ink = mat("Estampa", (0.28, 0.19, 0.10))
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.9, location=(0, 0, 0.0), segments=16, ring_count=10)
+        o = bpy.context.active_object
+        for v in o.data.vertices:
+            if v.co.z < -0.58: v.co.z = -0.58 + (v.co.z + 0.58) * 0.25          # chata abajo, apoyada
+            if v.co.z > 0.2:                                                    # se cierra hacia la boca
+                f = min(1.0, (v.co.z - 0.2) / 0.7); v.co.x *= 1 - 0.42 * f; v.co.y *= 1 - 0.42 * f
+            if v.co.z > 0.64: v.co.z = 0.64
+        o.scale = (0.94, 0.9, 1.34); o.location = (0, 0, 0.77); o.data.materials.append(jute)
+        top = 0.64 * 1.34 + 0.77
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.44, minor_radius=0.13, major_segments=14, minor_segments=6, location=(0, 0, top))
+        r = bpy.context.active_object; r.data.materials.append(rim)            # el borde de la tela, doblado para afuera
+        for v in r.data.vertices: v.co.z += 0.06 * math.sin(math.atan2(v.co.y, v.co.x) * 4 + 0.5)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=1.0, location=(0, 0, top + 0.02), segments=14, ring_count=8)
+        h = bpy.context.active_object; h.data.materials.append(white)          # el copete de harina
+        for v in h.data.vertices:
+            if v.co.z < 0: v.co.z *= 0.2
+            else: v.co.z = v.co.z ** 1.5 + 0.08 * math.sin(math.atan2(v.co.y, v.co.x) * 3) * v.co.z
+        h.scale = (0.46, 0.44, 0.5)
+        # la espiga estampada en la tela, de frente a la cámara: el tallo y los granos en V
+        right = Vector((0.788, -0.616, 0.0))
+        P = lambda s, z: (right.x * s, right.y * s, z)
+        up = (0, 0, 1)
+        marks = [(P(0.0, 0.7), up, 0.34, 0.03)]
+        for k, z in enumerate((0.64, 0.8, 0.96)):
+            for sg in (-1, 1):
+                d = tuple(Vector((0, 0, 1)) * 0.8 + right * (sg * 0.6))
+                marks.append((P(sg * 0.1, z), d, 0.1, 0.05))
+        marks.append((P(0.0, 1.09), up, 0.1, 0.045))
+        stamp(marks, ink)
+    elif t == "bread":          # una hogaza alargada dorada con tres cortes al sesgo (la de la referencia)
+        crust = mat("Corteza_Pan", (0.86, 0.52, 0.16)); toast = mat("Tostado", (0.70, 0.38, 0.10)); crumb = mat("Miga", (0.98, 0.88, 0.62))
+        under = mat("Base_Pan", (0.62, 0.32, 0.09))
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=1.0, location=(0, 0, 0), segments=20, ring_count=12)
+        o = bpy.context.active_object
+        for v in o.data.vertices:
+            if v.co.z < -0.4: v.co.z = -0.4 + (v.co.z + 0.4) * 0.2
+        o.data.materials.append(crust)
+        paint(o, toast, lambda c, nrm: c.z > 0.62)
+        paint(o, under, lambda c, nrm: c.z < -0.25)
+        sc = (1.5, 0.8, 0.66)
+        o.scale = sc; o.location = (0, 0, 0.4 * sc[2])
+        spots = []
+        for cx in (-0.62, 0.0, 0.62):   # los cortes: cruzan el lomo al sesgo
+            p = Vector((cx * sc[0], 0.0, 0.0))
+            q, n = surface_hit(p, Vector((0, 0, 1)))
+            spots.append(q)
+        cs = [box((0.24, 1.05, 0.5), (q.x, q.y, q.z + 0.25 - 0.12), crumb, rot=(0, 0, math.radians(58))) for q in spots]
+        carve(o, cs, crumb)
+    elif t == "cloth":          # el lino: tres paños doblados en pila, los bordes del doblez redondeados
+        tones = [(0.66, 0.58, 0.42), (0.62, 0.54, 0.39), (0.69, 0.61, 0.45)]   # el render los aclara: así salen crudos, no blancos
+        z = 0.0
+        for k, (th, dx, dy, rz) in enumerate(((0.2, 0.0, 0.0, 0.0), (0.18, 0.05, -0.04, 3.5), (0.18, -0.03, 0.03, -2.5))):
+            o = box((1.75, 1.45, th), (dx, dy, z + th / 2), mat("Lino%d" % k, tones[k]), rot=(0, 0, math.radians(rz)))
+            bpy.ops.object.select_all(action="DESELECT")
+            bpy.context.view_layer.objects.active = o; o.select_set(True)
+            bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)   # el bisel, en medidas de verdad
+            bev = o.modifiers.new("Doblez", "BEVEL"); bev.width = th * 0.48; bev.segments = 4
+            bpy.ops.object.modifier_apply(modifier="Doblez")
+            z += th
+    elif t == "clothes":        # la túnica de lino crudo: mangas cortas, cuello con abertura y el cinto de cuero anudado con las puntas colgando
+        linen = mat("Tunica", (0.64, 0.55, 0.39)); collar = mat("Cuello", (0.50, 0.41, 0.27)); slit = mat("Abertura", (0.30, 0.20, 0.10))
+        belt = mat("Cinto", (0.40, 0.22, 0.09)); belt_d = mat("Nudo", (0.30, 0.16, 0.06))
+        parts = []
+        body = [(-0.24, 1.02), (-0.6, 0.97), (-0.52, 0.44), (-0.72, -1.0), (0.72, -1.0), (0.52, 0.44), (0.6, 0.97), (0.24, 1.02),
+                (0.12, 0.94), (0.0, 0.91), (-0.12, 0.94)]
+        parts.append(plate(body, -0.06, 0.06, linen, "Cuerpo"))
+        for sg in (-1, 1):   # las mangas, cortas y anchas
+            sl = [(sg * 0.5, 0.98), (sg * 1.1, 0.74), (sg * 0.93, 0.3), (sg * 0.5, 0.46)]
+            parts.append(plate(sl if sg < 0 else sl[::-1], -0.05, 0.05, linen, "Manga"))
+        ring = [(-0.26, 1.03), (-0.12, 0.95), (0.0, 0.92), (0.12, 0.95), (0.26, 1.03), (0.16, 1.03), (0.08, 0.99), (0.0, 0.98), (-0.08, 0.99), (-0.16, 1.03)]
+        parts.append(plate(ring[::-1], -0.085, -0.045, collar, "Cuello"))
+        parts.append(plate([(-0.025, 0.93), (0.025, 0.93), (0.02, 0.68), (-0.02, 0.68)], -0.09, -0.05, slit, "Abertura"))
+        parts.append(plate([(-0.62, -0.04), (0.63, -0.04), (0.64, -0.21), (-0.63, -0.21)], -0.11, -0.04, belt, "Cinto"))
+        parts.append(blob(1.0, (0.02, -0.13, -0.125), belt_d, scale=(0.14, 0.07, 0.12)))   # el nudo
+        parts.append(plate([(-0.04, -0.15), (0.06, -0.15), (-0.03, -0.62), (-0.13, -0.6)], -0.13, -0.09, belt, "Punta1"))
+        parts.append(plate([(0.02, -0.15), (0.11, -0.15), (0.2, -0.55), (0.1, -0.57)], -0.12, -0.08, belt, "Punta2"))
+        facing_camera(parts)
+    elif t == "shoes":          # el par de zapatos de cuero, las puntas hacia la izquierda, con el cordón de cuero al empeine
+        ms = [mat("Cuero_Zapato", (0.46, 0.26, 0.11)), mat("Suela", (0.17, 0.10, 0.05)), mat("Boca", (0.10, 0.06, 0.03)), mat("Cordon", (0.24, 0.13, 0.05))]
+        ms2 = [mat("Cuero_Zapato2", (0.40, 0.22, 0.09))] + ms[1:]
+        move_all(shoe(ms2), Matrix.Translation((0.62, 0.62, 0)) @ Matrix.Rotation(math.radians(176), 4, "Z"))
+        move_all(shoe(ms), Matrix.Translation((0.88, -0.08, 0)) @ Matrix.Rotation(math.radians(168), 4, "Z"))
+    bake_all()
 
 def figure(x, y, tunic, skin=(0.78, 0.58, 0.42), h=1.0):
     cone(0.42 * h, 1.3 * h, (x, y, 0.65 * h), mat("Tunica%.2f" % tunic[0], tunic), verts=10)
@@ -1589,7 +1895,8 @@ def save_rgba(a, path):
 CATS = ["cat_resources", "cat_storage", "cat_defense", "cat_naval"]
 if WHICH == "all": targets = TYPES + CATS
 elif WHICH == "cats": targets = CATS
-elif WHICH == "recursos": targets = ["res_" + r for r in RESOURCES + FARMING + LOGISTICS + LIFE + ROADS]
+elif WHICH == "recursos": targets = ["res_" + r for r in RESOURCES + FARMING + LOGISTICS + LIFE + ROADS + [c for c in CRAFTS if c not in RESOURCES]]
+elif WHICH == "talleres": targets = ["res_" + r for r in CRAFTS]
 elif WHICH == "siembra": targets = ["res_" + r for r in FARMING]
 elif WHICH == "logistica": targets = ["res_" + r for r in LOGISTICS]
 elif WHICH == "vida": targets = ["res_" + r for r in LIFE]

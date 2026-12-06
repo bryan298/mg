@@ -347,7 +347,7 @@ func _process(_d: float) -> bool:
 				var rc2 = m.road_card
 				rc2.upgrade(live_road)
 				clock.running = false
-				gpu["antes"] = int(m.stocks.amount("piedra"))
+				gpu["antes"] = _stone_seen()   # pilas y manos: con la prioridad, un peón puede sacar una de la pila mientras tanto
 				var got: int = m.stocks.take_n(m.stocks.pile_for("piedra"), 901, 3)   # tres que ya le habían llevado
 				var took: int = m.roads.deliver_stone(live_road, 0, 901, got)
 				print("la sonda entregó %d de %d (lo que ya traían otros no lo toma)" % [took, got])
@@ -360,7 +360,7 @@ func _process(_d: float) -> bool:
 			_after(500, func():
 				var r: Dictionary = m.roads.get_road(live_road)
 				_check("cancelada: no queda mejora", m.roads.upgrade_of(r).is_empty())
-				_check("la piedra volvió a la pila", int(r.tramos[0].piedra) == 0 and int(m.stocks.amount("piedra")) == int(gpu.antes) and _said("Mejora cancelada"), "%d contra %d" % [int(m.stocks.amount("piedra")), int(gpu.antes)])
+				_check("la piedra volvió a la pila", int(r.tramos[0].piedra) == 0 and _stone_seen() == int(gpu.antes) and _said("Mejora cancelada"), "%d contra %d (pilas y manos)" % [_stone_seen(), int(gpu.antes)])
 				_check("y la ficha vuelve a ofrecer el empedrado", m.road_card._up_box.visible))
 			_next()
 		13:
@@ -382,6 +382,12 @@ func _avg() -> Array:
 	var out := [g / _samples.size(), float(_samples.size() - 1) / maxf(secs, 0.0001)]
 	_samples.clear()
 	return out
+
+## La piedra de las pilas más la que lleva la gente en la mano.
+func _stone_seen() -> int:
+	var n: int = int(m.stocks.amount("piedra"))
+	for p in m.people.all(): if p.carry == "piedra": n += int(p.carry_n)
+	return n
 
 static func _fotos() -> String:
 	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"

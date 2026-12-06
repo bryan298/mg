@@ -314,7 +314,7 @@ func test_si_lo_que_falta_queda_lejos_trae_otra_cosa() -> void:
 	var stall := _stall(s)
 	var st := _stocks(Vector3.ZERO)
 	s.store_food(int(stall.id), "nabo", 24)   # le faltan la leña y el agua; el agua, del lago lejos
-	var near_only := func(src: Vector3) -> bool: return src.distance_to(stall.pos) < 25.0
+	var near_only := func(src: Vector3) -> bool: return src.distance_to(stall.pos) < 45.0   # las pilas de la prueba van en fila, una cada 2 m: con los bienes de los talleres (5.23) la de leña quedó más lejos; el lago, a 200 m, sigue lejos
 	var job := Market.fill_job(stall, s, st, [{"uso": Vector3(200, 0, 0), "mira": Vector3(201, 0, 0), "nombre": "del lago"}], near_only)
 	assert_eq(job.que, "leña", "el agua queda lejos para la hora: la leña")
 	var none := func(_src: Vector3) -> bool: return false

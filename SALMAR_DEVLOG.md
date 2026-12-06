@@ -4090,6 +4090,16 @@ Como Farthest Frontier, con la ficha de Manor Lords (paneles 2 y 3 de `docs/refe
 - **La sonda de la mejora** se equivocaba sola: con la prioridad, un peón reservaba piedra para el tramo y la sonda le entregaba de más y tiraba lo que sobraba. Ahora lo devuelve, como un peón.
 - **El lote:** 709 pruebas; las dos sondas de caminos sin fallas (57 y 29 chequeos); cuatro años con caminos, todo bien.
 
+## Los talleres y la casa que crece (6 de diciembre, mañana)
+
+Pedido del usuario: "el pan, la ropa de lino y la casa que crece, calzado, construcción: aserradero, horno de tejas y cantera; tenés una hora, lanzá los agentes que necesites". Diseño en `docs/ALDEANOS.md` 5.23; referencia del usuario en `docs/referencias/fase14/talleres_y_casa.jpg`.
+- **Los talleres, en un solo sistema:** la receta es un dato del edificio (`Sites.BUILDINGS[tipo].taller`) y lo puro va en `Crafts`. El que trabaja trae lo que pide de la pila más cerca, lo trabaja en su mesa (el paso `taller`, con la herramienta de la receta) y deja lo que sale en la pila del taller; para con la pila llena y dice por qué espera. Nueve: molino, panadería, telar, sastrería, zapatería, aserradero, barrero, horno de tejas y cantera, con sus bienes nuevos (harina, pan como comida, tela, ropa, zapatos, tablones, arcilla, tejas). En el menú de construir (cuatro columnas) y en la ventana de oficios.
+- **En el juego** (`sonda_talleres`): los nueve terminados alrededor del campamento, seis con gente; las cadenas andan solas (el molino le da harina a la panadería, que hornea pan; el telar le da tela a la sastrería). `test_talleres`: la receta, por qué espera, el Decider y dos bucles enteros (del grano al pan, la cantera y el aserradero) en los que la comida, la harina, los troncos y la piedra cuadran.
+- **La casa que crece:** la lógica pura (`HouseLevels`, 24 pruebas, la escribió un agente): niveles, requisitos, costos, camas, calor y despensa. La integración queda para la próxima (5.23 dice qué falta).
+- **Los agentes:** dos de modelos en Blender (`salmar_talleres_a.py` y `_b.py`), uno de íconos y uno de la casa que crece. Los íconos de harina, pan y tablones reemplazan a los viejos del juego anterior (los nuevos siguen la referencia).
+- **Lo que hubo que tocar:** la ventana de oficios (una fila por edificio con puestos), el color de lo podrido del pan, y la prueba del mercado (sus pilas van en fila y con los bienes nuevos la de leña quedó más lejos). La sonda de la mejora de caminos ahora cuenta también la piedra en la mano.
+- **El lote:** 738 pruebas; 66 de 67 sondas sin fallas (la de la mejora de caminos, ya arreglada); la regresión, 0 de 14. El rendimiento dio 88 cuadros por segundo con Blender corriendo al lado: se vuelve a medir solo.
+
 ## Lo que sigue
 
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):

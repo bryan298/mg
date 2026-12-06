@@ -507,6 +507,33 @@ func _run(p: Person, t: float) -> float:
 			p.carry_n = 0
 			_next(p)
 			return t - need
+		"taller":   # trabaja en la mesa del taller (Crafts): lo que trae se vuelve lo que da, en la pila del taller
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var site_id := SaveGame.whole(st, "obra", -1)
+			var s := sites.get_site(site_id) if sites else {}
+			var rc: Dictionary = Crafts.recipe(String(s.get("tipo", ""))) if not s.is_empty() else {}
+			var n_de := int(rc.get("n_de", 1))
+			if rc.is_empty() or String(s.get("estado", "")) != "lista" or (Crafts.needs_input(rc) and (p.carry != String(rc.de) or p.carry_n < n_de)):
+				_fail(p)   # el taller ya no está, o no trae lo que pide: lo que lleva vuelve a la pila (en _drop)
+				return t - need
+			var out_kind := String(rc.a)
+			var own := -1
+			for i in stocks.piles.size():
+				if int(stocks.piles[i].get("obra", -1)) == site_id and stocks.piles[i].tipo == out_kind: own = i
+			if Crafts.needs_input(rc):
+				stocks.converted(String(rc.de), n_de, out_kind, int(rc.n_a))
+				if p.carry_n > n_de: stocks.put_back(p.carry, p.carry_n - n_de, p.position)   # lo que sobró vuelve
+				p.carry = ""
+				p.carry_n = 0
+			else:
+				stocks.harvested(out_kind, int(rc.n_a))   # la cantera y el barrero sacan: es lo producido
+			stocks.deposit_at(own, out_kind, int(rc.n_a))
+			stats["crafted"] = int(stats.get("crafted", 0)) + int(rc.n_a)
+			_next(p)
+			return t - need
 		"guardar_sal":   # deja la bolsa de sal adentro del saladero (11e)
 			var need: float = SaveGame.num(st, "s") - p.step_t
 			if t < need:
@@ -1616,6 +1643,7 @@ func _react(p: Person, wolf: int) -> void:
 static func _tool_of(st: Dictionary) -> String:
 	match String(st.get("k", "")):
 		"construir": return "martillo"
+		"taller": return String(st.get("herramienta", "martillo"))
 		"enterrar": return "pala"
 		"apisonar": return "martillo" if int(st.get("nivel", 0)) >= 2 else "pala"   # el empedrado se asienta con el martillo (13c)
 		"pelear": return String(st.get("herramienta", "hacha"))
@@ -2185,7 +2213,7 @@ func felt_of(p: Person) -> float:
 		if not home.is_empty() and tent != Vector3.INF and p.position.distance_to(tent) < p.position.distance_to(Sites.door_of(home)): home = {}
 		shelter = "carpa" if home.is_empty() else ("casa" if Sites.firewood_of(home) > 0.0 else "casa_fria")
 	var st := p.current_step()
-	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal", "campo", "trillar", "curtir", "llenar_tinas", "apisonar", "piedra_camino"]
+	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal", "campo", "trillar", "curtir", "llenar_tinas", "apisonar", "piedra_camino", "taller"]
 	if String(st.get("k", "")) == "paciente": shelter = "casa"   # en la choza de la curandera: ella tiene el fuego prendido (el revisor: se helaba en la cama)
 	var t := Climate.felt(air_c, shelter, _weather, p.traits, active)
 	t += Clothing.warmth(shelter, Clothing.wearing(p.coat_until, float(Clock.day) + Clock.hour / 24.0))   # el abrigo de piel (12e)
@@ -2532,7 +2560,7 @@ func _unreachable_work(p: Person) -> bool:
 					var f := fields.get_field(id)
 					Events.say("No llegan al campo%s: queda de lado un rato." % ("" if f.is_empty() else " (cerca de %d, %d)" % [int(f.pos.x), int(f.pos.z)]), "warning")
 				return true
-			"entregar", "construir", "rastrillar", "salar", "guardar_sal", "trillar":   # rastrillar: no llegan a los estanques; salar: a la mesa del saladero (partir es al lado del árbol recién talado: paso 11)
+			"entregar", "construir", "rastrillar", "salar", "guardar_sal", "trillar", "taller":   # rastrillar: no llegan a los estanques; salar: a la mesa del saladero (partir es al lado del árbol recién talado: paso 11)
 				var id := SaveGame.whole(st, "obra", -1)
 				if sites and sites.mark_unreachable(id, until):
 					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
@@ -2541,7 +2569,7 @@ func _unreachable_work(p: Person) -> bool:
 						Events.say("No llegan a los estanques %s: están encerrados o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					elif st.get("k") == "trillar":   # la era de la granja (la siembra)
 						Events.say("No llegan a la era %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
-					elif st.get("k") in ["salar", "guardar_sal"]:   # el saladero (11e; el revisor: no quedaba de lado nunca)
+					elif st.get("k") in ["salar", "guardar_sal", "taller"]:   # el saladero (11e; el revisor: no quedaba de lado nunca) y los talleres
 						Events.say("No llegan a la mesa %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					else:
 						Events.say("No llegan a la obra %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")

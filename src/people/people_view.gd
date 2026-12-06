@@ -154,7 +154,7 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 				"sembrar": return ANIM_SOW
 				"cosechar": return ANIM_REAP if String(st.get("cultivo", "")) in REAPED else ANIM_PULL
 			return ANIM_CHOP
-		"construir", "partir", "salar", "trillar": return ANIM_CHOP   # trillar: el golpe por arriba, con el mayal   # salar (11e): el golpe de trabajo que se repite, con las manos vacías (el revisor: con agarrar se quedaba agachado quieto)
+		"construir", "partir", "salar", "trillar", "taller": return ANIM_CHOP   # trillar: el golpe por arriba, con el mayal   # salar (11e): el golpe de trabajo que se repite, con las manos vacías (el revisor: con agarrar se quedaba agachado quieto)
 		"rastrillar": return ANIM_RAKE
 		"esperar":   # el mercader detrás del mostrador (10·4, panel 3): cada tanto acomoda la mercadería
 			if st.get("duelo", false) == true: return ANIM_GRIEF   # arrodillado junto a la tumba (11.5·4d)
@@ -1395,6 +1395,8 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 		tool = "caña"
 	elif cur.get("k") == "construir":
 		tool = "martillo"
+	elif cur.get("k") == "taller":   # los talleres: la herramienta de su receta (el martillo; la pala en el barrero)
+		tool = String(cur.get("herramienta", "martillo"))
 	elif cur.get("k") == "partir":
 		tool = "hacha"
 	elif cur.get("k") == "rastrillar":
