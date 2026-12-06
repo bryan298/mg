@@ -223,11 +223,85 @@ func test_una_partida_vieja_o_rota() -> void:
 	assert_eq(r.roads.size(), 0, "un cruce que no existe y tramos que no llegan a la punta: no se cargan")
 	assert_eq(r.nodes.size(), 0, "ni quedan sus cruces sueltos")
 
-func test_la_cinta_es_pareja_a_los_dos_lados() -> void:
-	for lvl in [0, 1, 2]:
-		for s in 3: assert_eq(RoadsView.color_of(lvl, s, 1.0), RoadsView.color_of(lvl, 5 - s, 1.0), "nivel %d, franja %d contra %d" % [lvl, s, 5 - s])
-	assert_ne(RoadsView.color_of(0, 0, 1.0), RoadsView.color_of(0, 1, 1.0), "el borde no es la huella")
-	assert_ne(RoadsView.color_of(0, 1, 1.0), RoadsView.color_of(0, 2, 1.0), "la huella no es el medio")
+## La máscara pintada en el terreno (la segunda vuelta de 13a: el borde que se difumina, el cruce que
+## se funde y la punta que no termina recta).
+func _painted(r: Roads, with_cross: bool = true) -> RoadMask:
+	for road in r.roads:
+		for k in (road.tramos as Array).size():
+			road.tramos[k].nivel = 0
+	var m := RoadMask.new(120.0)
+	var info := RoadsView.ends_of(r.roads, r.nodes)
+	var all := Rect2i(0, 0, m.n, m.n)
+	for road in r.roads: m.paint_road(road, info.cruces, info.sin_salida[int(road.id)], all)
+	if with_cross:
+		for c in info.cruces: m.paint_cross(c, all, 0)
+	return m
+
+func test_la_tierra_y_su_borde() -> void:
+	assert_almost_eq(RoadMask.coverage(0.0, Roads.HALF), 1.0, 0.001, "en el medio, tierra entera")
+	assert_almost_eq(RoadMask.coverage(Roads.HALF + RoadMask.FRINGE_OUT, Roads.HALF), 0.0, 0.001, "pasando la orilla, nada")
+	var mid := RoadMask.coverage(Roads.HALF, Roads.HALF)
+	assert_true(mid > 0.2 and mid < 0.8, "en el borde, a medias: ahí entra el pasto con el ruido (%.2f)" % mid)
+	var r := Roads.new()
+	_road(r, [Vector3(20, 0, 60), Vector3(100, 0, 60)])
+	var m := _painted(r)
+	assert_gt(m.value_at(60, 60).r, 0.95, "el medio pintado")
+	assert_lt(m.value_at(60, 60.25).g, 0.25, "cerca del medio, G chico")
+	assert_gt(m.value_at(60, 60.25 + 0.55).g, 0.3, "las huellas van a medio metro del medio: G sube con la distancia")
+	assert_gt(m.value_at(60, 60).b, 0.9, "lejos de cruces y puntas, huella entera")
+	assert_eq(m.value_at(60, 64.0).r, 0.0, "a 4 m, pasto")
+	assert_gt(m.value_at(60, 61.25).r, 0.3, "a 1,25 m del medio, la orilla")
+	assert_eq(m.value_at(60, 58.75).r, m.value_at(60, 61.25).r, "pareja a los dos lados (los dos píxeles a 1,25 m)")
+
+func test_el_cruce_se_funde() -> void:
+	var r := Roads.new()
+	_road(r, [Vector3(20, 0, 60), Vector3(100, 0, 60)])
+	var to := r.snap(Vector3(60, 0, 61))
+	_road(r, [Vector3(60, 0, 90), to.pos], [{}, to])
+	var info := RoadsView.ends_of(r.roads.map(func(o): return _all_done(o)), r.nodes)
+	assert_eq(info.cruces.size(), 1, "un cruce de tres")
+	var m := _painted(r)
+	assert_gt(m.value_at(60, 60).r, 0.95, "el cruce, tierra")
+	assert_lt(m.value_at(60, 60).b, 0.05, "sin huellas en el medio del cruce: tierra lisa")
+	var bare := _painted(r, false)
+	assert_gt(m.value_at(61.25, 61.25).r, bare.value_at(61.25, 61.25).r + 0.15, "la esquina, redondeada: el disco del cruce suma tierra donde los dos caminos solos no llegan")
+	assert_gt(m.value_at(30, 60).b, 0.9, "lejos del cruce, las huellas siguen")
+
+func _all_done(o: Dictionary) -> Dictionary:
+	var c := o.duplicate(true)
+	for t in c.tramos: t.nivel = 0
+	return c
+
+func test_la_punta_se_angosta_y_termina_redonda() -> void:
+	var r := Roads.new()
+	_road(r, [Vector3(20, 0, 60), Vector3(80, 0, 60)])
+	var m := _painted(r)
+	var side := Roads.HALF * 0.85
+	assert_lt(m.value_at(79.6, 60 + side).r, m.value_at(50, 60 + side).r - 0.2, "al final, el costado ya es pasto: se angosta")
+	assert_gt(m.value_at(80.0, 60).r, 0.5, "pero el medio llega hasta la punta")
+	assert_eq(m.value_at(82.5, 60).r, 0.0, "y termina redonda, no sigue")
+	assert_lt(m.value_at(79.6, 60).b, 0.3, "las huellas se apagan antes de la punta")
+	assert_almost_eq(RoadMask.taper(0.0, 1.0), RoadMask.TAPER_MIN, 0.001)
+	assert_almost_eq(RoadMask.taper(10.0, 1.0), 1.0, 0.001)
+
+func test_las_puntas_sin_salida() -> void:
+	var r := Roads.new()
+	_road(r, [Vector3(0, 0, 0), Vector3(30, 0, 0)])
+	var to := r.snap(Vector3(30, 0, 0))
+	_road(r, [to.pos, Vector3(30, 0, 30)], [to, {}])
+	var info := RoadsView.ends_of(r.roads.map(func(o): return _all_done(o)), r.nodes)
+	assert_eq(info.cruces.size(), 0, "dos caminos seguidos no son un cruce")
+	assert_eq(info.sin_salida[int(r.roads[0].id)], [true, false], "el primero sigue en el segundo")
+	assert_eq(info.sin_salida[int(r.roads[1].id)], [false, true])
+	for t in r.roads[0].tramos: t.nivel = 0   # el primero hecho, el segundo planeado
+	var half := RoadsView.ends_of(r.roads, r.nodes)
+	assert_eq(half.sin_salida[int(r.roads[0].id)], [true, true], "sin hacer el segundo, el primero termina ahí")
+
+func test_el_pasto_se_ralea_en_la_orilla() -> void:
+	assert_true(RoadsView.grass_goes(0.5, 0.99), "adentro, siempre")
+	assert_false(RoadsView.grass_goes(Roads.HALF + RoadsView.GRASS_THIN_M + 0.5, 0.0), "lejos, nunca")
+	var at := Roads.HALF + 0.1 + RoadsView.GRASS_THIN_M * 0.5
+	assert_true(RoadsView.grass_goes(at, 0.2) and not RoadsView.grass_goes(at, 0.8), "en la orilla, la mitad")
 
 func test_obras_y_campos_no_van_encima() -> void:
 	var r := Roads.new()
@@ -304,3 +378,47 @@ func test_la_roca_grande_tapa_desde_lejos() -> void:
 	var path := Roads.curve([Vector3(0, 0, 0), Vector3(20, 0, 0)])
 	var per := Roads.blockers_per_tramo(path, Roads.split_tramos(20.0), [[9, Vector3(10, 0, 5.5), 4.5]])
 	assert_eq(per[0] + per[1], [9, 9] if per[0].size() > 0 and per[1].size() > 0 else [9], "una roca de 4,5 m de radio a 5,5 m del medio lo tapa")
+
+## Repintar de a rectángulos (cada tramo apisonado, un cruce que aparece) da lo mismo que pintar todo de
+## nuevo: nada queda borrado sin repintar (el revisor: el disco de un cruce quedaba cortado).
+func test_repintar_por_partes_da_lo_mismo_que_todo() -> void:
+	var r := Roads.new()
+	_road(r, [Vector3(20, 0, 60), Vector3(100, 0, 60)])
+	var to := r.snap(Vector3(60, 0, 61))
+	_road(r, [Vector3(60, 0, 75), to.pos], [{}, to])
+	_road(r, [Vector3(30, 0, 40), Vector3(30, 0, 56)])
+	var v := RoadsView.new()
+	add_child_autofree(v)
+	v.setup(r, null, null)
+	v.refresh(true)
+	var who := 1
+	for road in r.roads.duplicate():
+		for k in (road.tramos as Array).size():
+			r.reserve(int(road.id), k, who)
+			assert_true(r.work(int(road.id), k, who, {}), "apisonado")
+			v.refresh(true)
+	var w := RoadsView.new()
+	add_child_autofree(w)
+	w.setup(r, null, null)
+	w.refresh(true)
+	assert_gt(w.mask.value_at(60, 60).r, 0.95, "pintado")
+	var full := w.mask.image().get_data()
+	assert_true(v.mask.image().get_data() == full, "de a partes, igual que todo de una")
+	# Repintar el rectángulo de cualquier tramo, solo, no cambia nada (lo que borra lo vuelve a pintar entero)
+	for road in r.roads:
+		for k in (road.tramos as Array).size():
+			w._repaint([RoadsView.tramo_box(road, k)])
+			if w.mask.image().get_data() != full:
+				fail_test("repintar el tramo %d del camino %d dejó algo distinto (un cruce cortado, una franja)" % [k, int(road.id)])
+				return
+	# Un rectángulo que toca la esquina del disco del cruce (60, 60) pero no su centro: el disco se repinta
+	w._repaint([Rect2(55, 65.5, 10, 2)])   # con el margen de 5 m, va de z = 60,5 para arriba
+	assert_true(w.mask.image().get_data() == full, "el disco del cruce no queda cortado")
+	pass_test("cada tramo repintado solo deja todo igual")
+
+func test_sin_caminos_al_arrancar_no_pinta() -> void:
+	var v := RoadsView.new()
+	add_child_autofree(v)
+	v.setup(Roads.new(), null, null)
+	v.refresh(true)
+	assert_false(v._painted_once, "sin nada hecho, ni se borra ni se sube la textura")

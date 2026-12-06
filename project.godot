@@ -149,3 +149,11 @@ global_soil_view={
 "type": "float",
 "value": 0.0
 }
+global_road_tex={
+"type": "sampler2D",
+"value": ""
+}
+global_road_map={
+"type": "vec2",
+"value": Vector2(0.0009765625, 0)
+}

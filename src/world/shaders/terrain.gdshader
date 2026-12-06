@@ -22,6 +22,13 @@ global uniform float global_rain;
 global uniform sampler2D global_soil_tex;
 global uniform vec2 global_soil_map;
 global uniform float global_soil_view;
+// Los caminos (13a): la tierra pintada en el terreno (RoadMask): R cuánto camino, G a qué distancia del
+// medio, B cuánta huella, A el nivel
+global uniform sampler2D global_road_tex : filter_linear, repeat_disable;   // filtrada: sin filtro el borde salía en escalones de medio metro
+global uniform vec2 global_road_map;
+uniform vec3 road_dirt : source_color = vec3(0.52, 0.43, 0.32);   // tierra apagada, marrón grisáceo (panel "Dirt path")
+uniform vec3 road_rut : source_color = vec3(0.45, 0.36, 0.26);    // las huellas de carro, tenues
+uniform vec3 road_edge : source_color = vec3(0.47, 0.45, 0.30);   // la orilla: tierra con pasto ralo
 #include "res://src/world/shaders/soil.gdshaderinc"
 #include "res://src/world/shaders/season.gdshaderinc"
 
@@ -46,14 +53,30 @@ void fragment() {
 	// agua; por la cara, para que cada faceta cambie entera
 	float sn = texture(noise_tex, face_xz / 180.0 + vec2(0.23, 0.61)).r;
 	if (h > 0.4) col = season_grass(col, sn, COLOR.a);
+	// Los caminos (13a): el borde se come con ruido (el pasto entra de a poco y no hay línea recta), las
+	// huellas a una distancia fija del medio, la orilla con pasto ralo y cada cara con su tono (facetado)
+	float road = 0.0;
+	vec4 rd = texture(global_road_tex, w_pos.xz * global_road_map.x + global_road_map.y);
+	if (rd.r > 0.004) {
+		float nz = (texture(noise_tex, w_pos.xz / 3.4).r - 0.5) * 0.5 + (texture(noise_tex, w_pos.xz / 11.0 + vec2(0.41, 0.17)).r - 0.5) * 0.35;
+		road = smoothstep(0.2, 0.75, rd.r + nz * min(rd.r * 2.5, 1.0));   // ancha: la tierra se pierde de a poco en el pasto
+		float fr_road = fract(sin(dot(floor(face_xz * 4.0), vec2(12.99, 78.23))) * 43758.5);
+		vec3 dirt = road_dirt * (0.93 + 0.14 * fr_road);
+		float rut = rd.b * (1.0 - smoothstep(0.035, 0.09, abs(rd.g - 0.42)));
+		dirt = mix(dirt, road_rut, rut * 0.45);
+		dirt = mix(road_edge * (0.93 + 0.14 * fr_road), dirt, smoothstep(0.35, 0.95, road));
+		col = mix(col, dirt, road);
+	}
 	// La helada: el pasto de lo plano amanece blanquecino (el bosque abriga: menos)
 	float grassy0 = smoothstep(0.006, 0.028, COLOR.g - max(COLOR.r, COLOR.b));
-	col = mix(col, snow_shade(FROST) * (0.8 + 0.4 * macro), global_frost * 0.28 * grassy0 * (1.0 - COLOR.a * 0.7) * smoothstep(0.7, 0.9, w_nrm.y) * step(0.4, h));
+	col = mix(col, snow_shade(FROST) * (0.8 + 0.4 * macro), global_frost * 0.28 * grassy0 * (1.0 - road) * (1.0 - COLOR.a * 0.7) * smoothstep(0.7, 0.9, w_nrm.y) * step(0.4, h));
 	// La nieve que cayó: en las caras que miran al cielo, en manchones
 	float cover = snow_cover(vec3(face_xz.x, w_pos.y, face_xz.y), global_snow, noise_tex);
 	float fr = fract(sin(dot(floor(face_xz * 4.0), vec2(12.99, 78.23))) * 43758.5);
 	float snow = smoothstep(0.82, 0.94, w_nrm.y) * max(cover, snow_dust(global_snow, fr)) * step(0.4, h);
-	col = mix(col, snow_shade(snow_col), clamp(snow, 0.0, 1.0));
+	// En el camino la nieve está pisada: menos y más gris (panel 8 de la referencia de los caminos)
+	snow = max(snow, road * smoothstep(0.1, 0.5, global_snow) * 0.55 * smoothstep(0.82, 0.94, w_nrm.y) * step(0.4, h));   // el camino también se cubre (si no, quedaba la tierra pelada en el medio de la nieve); no en la playa ni en lo empinado, como el prado
+	col = mix(col, snow_shade(mix(snow_col, vec3(0.62, 0.6, 0.58), road * 0.5)), clamp(snow * (1.0 - road * 0.35), 0.0, 1.0));
 	// Las caras empinadas en invierno: pizarra mojada
 	col = mix(col, slate_col * (0.8 + 0.4 * macro), global_season.w * (1.0 - smoothstep(0.6, 0.85, w_nrm.y)) * 0.55);
 	// Sombras de nubes: manchas grandes que cruzan despacio
@@ -68,6 +91,7 @@ void fragment() {
 	float pa = texture(noise_tex, w_pos.xz / 36.0 + vec2(0.37, 0.71)).r;
 	float pb = texture(noise_tex, w_pos.xz / 210.0 + vec2(0.11, 0.53)).r;
 	float pud = smoothstep(0.69, 0.73, pa) * smoothstep(0.52, 0.6, pb);
+	pud = max(pud, road * smoothstep(0.62, 0.67, pa) * 0.85);   // la tierra del camino junta más charcos
 	float puddle = smoothstep(0.55, 1.0, wet) * pud * smoothstep(0.985, 0.998, w_nrm.y) * step(0.6, h);
 	col = mix(col, vec3(0.045, 0.06, 0.075), puddle * 0.9);
 	// Las gotas en los charcos: anillos que crecen y se borran

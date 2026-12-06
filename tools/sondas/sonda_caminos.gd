@@ -135,6 +135,7 @@ func _process(_d: float) -> bool:
 		if Time.get_ticks_msec() < int(_pending[0][0]): return false
 		var f: Callable = _pending.pop_front()[1]
 		f.call()
+		t0 = Time.get_ticks_msec()   # la espera de la fase que sigue cuenta desde acá (si no, corría a la par: el revisor)
 		return false
 	match fase:
 		0:
@@ -230,8 +231,9 @@ func _process(_d: float) -> bool:
 			var tent: Vector3 = m.road_tool.blocked[0][0]
 			var dir: Vector3 = (tent - t.spawn).normalized() if Vector2(tent.x - t.spawn.x, tent.z - t.spawn.z).length() > 1.0 else Vector3.RIGHT
 			_focus_on(tent, 34.0)
-			_click(tent - dir * 14.0)
-			_move(tent + dir * 6.0)
+			_after(800, func():   # que la cámara llegue antes del clic (con cuatro sondas a la vez, el clic caía donde estaba)
+				_click(tent - dir * 14.0)
+				_move(tent + dir * 6.0))
 			_next()
 		7:
 			if _wait(900): return false
@@ -338,9 +340,9 @@ func _process(_d: float) -> bool:
 			_check("y talaron el árbol del camino", m.harvest.gone.has(int(tree_route[2])))
 			_check("cuentan los tramos apisonados", int(m.people_sim.stats.get("tamped", 0)) > 0, str(m.people_sim.stats.get("tamped", 0)))
 			m.roads_view.refresh(true)
-			_check("se ve la cinta", m.roads_view.stats.cintas >= 4, str(m.roads_view.stats))
 			_check("sin estacas", m.roads_view.stats.estacas == 0)
 			var mid: Vector3 = m.roads.point_at(m.roads.get_road(first_road).puntos, 5.0)
+			_check("se ve pintado en el terreno", m.roads_view.stats.pintados >= 8 and m.roads_view.mask.value_at(mid.x, mid.z).r > 0.9, str(m.roads_view.stats))
 			_check("sin pasto encima", m.grass.grass_in(Vector2(mid.x, mid.z), 0.9) == 0, str(m.grass.grass_in(Vector2(mid.x, mid.z), 0.9)))
 			_check("y lo sacado se cuenta", m.roads_view.stats.pasto > 0, str(m.roads_view.stats.pasto))
 			var tp: Vector3 = m.harvest.nodes[int(tree_route[2])].pos
@@ -357,7 +359,10 @@ func _process(_d: float) -> bool:
 		14:
 			if _wait(1500): return false
 			_shot("caminos_06_hechos.png")
-			_focus_on(m.harvest.nodes[int(tree_route[2])].pos, 30.0)
+			_focus_on(Vector3(junction[0]), 14.0)   # de cerca: cómo se funden las orillas en el cruce
+			_after(1500, func():
+				_shot("caminos_06b_cruce_cerca.png")
+				_focus_on(m.harvest.nodes[int(tree_route[2])].pos, 30.0))
 			_next()
 		15:
 			if _wait(1500): return false
@@ -397,8 +402,8 @@ func _process(_d: float) -> bool:
 			var after := {"caminos": m.roads.roads.map(func(r): return [int(r.id), int(r.a), int(r.b), r.puntos.size(), r.tramos.map(func(x): return int(x.nivel))]), "cruces": m.roads.nodes.size()}
 			_check("cargados iguales", str(after) == str(before), "%s\n   antes %s" % [str(after), str(before)])
 			m.roads_view.refresh(true)
-			_check("y se ven", m.roads_view.stats.cintas >= 4, str(m.roads_view.stats))
 			var mid: Vector3 = m.roads.point_at(m.roads.get_road(first_road).puntos, 5.0)
+			_check("y se ven", m.roads_view.stats.pintados >= 8 and m.roads_view.mask.value_at(mid.x, mid.z).r > 0.9, str(m.roads_view.stats))
 			_check("sin pasto encima después de cargar", m.grass.grass_in(Vector2(mid.x, mid.z), 0.9) == 0)
 			_focus_on(mid, 30.0)
 			_next()

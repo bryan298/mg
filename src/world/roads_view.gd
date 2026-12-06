@@ -1,47 +1,38 @@
 class_name RoadsView
 extends Node3D
-## Los caminos dibujados (13a; docs/referencias/fase13/caminos_1_tipos.jpg, paneles 1 a 4 y 8). Por
-## camino:
-## - lo hecho: una cinta facetada sobre el terreno, como el suelo de los campos (caras planas con
-##   su normal: la luz y la nieve saben qué mira al cielo), con dos huellas de carro más oscuras y
-##   el borde que se pierde en el pasto; el color, por el nivel de cada tramo (tierra, grava,
-##   empedrado: la grava y el empedrado los hace 13c, el color ya está);
-## - lo planeado: estacas a los dos lados y una línea de puntos clara en el borde, como el
-##   panel 4 de la referencia ("Laying out a road");
-## - el pasto: se saca de los tramos hechos (contado una vez por tramo con GrassView.instances_in)
-##   y vuelve si se quita el camino. Un camino que cambió de forma (lo partió un cruce) devuelve
-##   todo y lo vuelve a sacar, y también sus vecinos, para que el cruce no quede con pasto.
-## Una malla por camino: se rehace solo cuando cambia ese camino (Roads.changed).
+## Los caminos dibujados (13a; docs/referencias/fase13/caminos_1_tipos.jpg, paneles 1, 4, 6 y 8). Lo
+## hecho va PINTADO en el terreno (RoadMask: el shader del terreno mezcla la tierra con el pasto, con
+## ruido en el borde, y la luz sigue saliendo de la cara del terreno: facetado como todo). Así el borde
+## se pierde en el pasto, dos caminos que se tocan son una sola mancha (el cruce se funde, sin huellas
+## en el medio) y la punta sin salida se angosta y termina redonda. Antes era una cinta de malla encima
+## y el usuario (5-dic): "que feo cuando se conecta uno a otro… el final, que no sea recto".
+## - lo planeado: estacas a los dos lados y una línea de puntos clara, como el panel 4 ("Laying out a
+##   road");
+## - el pasto: se saca de los tramos hechos y se ralea en la orilla (contado una vez por tramo con
+##   GrassView.instances_in); vuelve si se quita el camino. Un camino que cambió de forma (lo partió un
+##   cruce) devuelve todo y lo vuelve a sacar, y también los que pasan cerca.
+## La máscara se repinta de a rectángulos: el de cada camino que cambió (antes y después), con margen
+## para los vecinos del cruce, y se sube entera al terminar.
 
-const LIFT: float = 0.08            ## el medio del camino, apenas arriba del terreno facetado
-const EDGE_LIFT: float = 0.03       ## el borde, más abajo: se pierde en el pasto
-const SKIRT: float = 0.35           ## lo que sale el borde de afuera del ancho, bajando al terreno
 const STAKE_EVERY: float = 4.0
 const DASH_EVERY: float = 1.2
 const VIEW_DIST: float = 260.0
 const GRASS_PER_FRAME: int = 6      ## tramos por cuadro a los que se les saca el pasto (al cargar una partida, todos a la vez trababan)
-## Las columnas de la cinta a lo ancho (en medios anchos). Entre una y otra, una franja: borde,
-## huella, medio, medio, huella, borde (STRIPES).
-const COLS := [-1.0, -0.62, -0.38, 0.0, 0.38, 0.62, 1.0]
-const STRIPES := [2, 1, 0, 0, 1, 2]   ## qué color lleva cada franja: 0 el medio, 1 la huella, 2 el borde
-## Por nivel: [el medio, las huellas, el borde] (sRGB). La tierra, ocre apagado con huellas tenues y
-## el borde que tira al pasto (el panel "Dirt path" de la referencia).
-const LOOK := {
-	0: [Color(0.55, 0.42, 0.29), Color(0.48, 0.36, 0.24), Color(0.50, 0.45, 0.29)],   # tierra
-	1: [Color(0.70, 0.66, 0.58), Color(0.62, 0.58, 0.51), Color(0.58, 0.55, 0.48)],   # grava: gris beige
-	2: [Color(0.53, 0.55, 0.57), Color(0.46, 0.47, 0.50), Color(0.36, 0.37, 0.40)],   # empedrado: gris frío, cordón oscuro
-}
-const JUNCTION_STEP: float = 0.006  ## cada camino, un pelito más alto que el anterior: en un cruce no titilan
+const GRASS_THIN_M: float = 1.0     ## pasando el borde, hasta dónde se ralea el pasto (cada vez menos)
+const REPAINT_PAD: float = 5.0      ## lo que se repinta alrededor de un camino que cambió: las huellas que se apagan en el cruce
 
 var roads: Roads = null
 var terrain: TerrainData = null
 var grass: GrassView = null
-var stats := {"cintas": 0, "estacas": 0, "pasto": 0}
-var _nodes := {}                   ## camino → {root, key, shape, hidden: {tramo: [matas]}}
+var mask: RoadMask = null
+var stats := {"pintados": 0, "estacas": 0, "pasto": 0, "ms_pintar": 0}
+var _nodes := {}                   ## camino → {root, key, shape, box, hidden: {tramo: [matas]}}
 var _dirty := {}                   ## caminos para rehacer (-1: todos)
-var _grass_left := false            ## quedan tramos hechos con pasto: se siguen sacando el cuadro que viene
+var _grass_left := false           ## quedan tramos hechos con pasto: se siguen sacando el cuadro que viene
 var _budget := 0
-var _mat: StandardMaterial3D = null
+var dead_ends := {}               ## camino → [inicio sin salida?, fin sin salida?] (para el pasto de las puntas)
+var _painted_once := false         ## alguna vez se pintó algo (cargar una partida sin caminos encima de una con caminos)
+var _tex: ImageTexture = null
 var _stake_mat: StandardMaterial3D = null
 var _dash_mat: StandardMaterial3D = null
 var _stake_mesh: BoxMesh = null
@@ -51,10 +42,10 @@ func setup(p_roads: Roads, p_terrain: TerrainData, p_grass: GrassView) -> void:
 	roads = p_roads
 	terrain = p_terrain
 	grass = p_grass
-	_mat = StandardMaterial3D.new()
-	_mat.vertex_color_use_as_albedo = true
-	_mat.vertex_color_is_srgb = true
-	_mat.roughness = 0.95
+	mask = RoadMask.new(terrain.world_size() if terrain else 1024.0)
+	_tex = ImageTexture.create_from_image(mask.image())
+	RenderingServer.global_shader_parameter_set("global_road_tex", _tex)
+	RenderingServer.global_shader_parameter_set("global_road_map", mask.uv_map())
 	_stake_mat = StandardMaterial3D.new()
 	_stake_mat.albedo_color = Color(0.48, 0.32, 0.17)
 	_dash_mat = StandardMaterial3D.new()
@@ -67,6 +58,10 @@ func setup(p_roads: Roads, p_terrain: TerrainData, p_grass: GrassView) -> void:
 	_dash_mesh.size = Vector3(0.12, 0.02, 0.55)
 	if roads: roads.changed.connect(func(id: int): _dirty[id] = true)
 	_dirty[-1] = true
+
+## Al irse (se carga otra partida): la máscara del terreno queda vacía hasta que la nueva pinte la suya.
+func _exit_tree() -> void:
+	if mask: RenderingServer.global_shader_parameter_set("global_road_tex", ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8)))
 
 func _process(_delta: float) -> void:
 	if not _dirty.is_empty() or _grass_left: refresh()
@@ -82,9 +77,12 @@ func refresh(all_grass: bool = false) -> void:
 	_dirty.clear()
 	var alive := {}
 	for r in roads.roads: alive[int(r.id)] = true
-	var regrass := {}   # los que tienen que volver a sacar el pasto: los vecinos de uno que lo devolvió
+	var repaint: Array = []   # rectángulos del mundo para repintar
+	var regrass := {}         # los que tienen que volver a sacar el pasto: los vecinos de uno que lo devolvió
+	var reach := Roads.HALF + RoadMask.FRINGE_OUT
 	for id in _nodes.keys():
 		if alive.has(id): continue
+		if bool(_nodes[id].get("painted", false)): repaint.append(_nodes[id].get("box", Rect2()))   # solo si tenía algo pintado
 		_give_back(id, regrass)
 		(_nodes[id].root as Node).queue_free()
 		_nodes.erase(id)
@@ -96,25 +94,44 @@ func refresh(all_grass: bool = false) -> void:
 			var root := Node3D.new()
 			root.name = "Camino_%d" % id
 			add_child(root)
-			e = {"root": root, "key": "", "shape": "", "hidden": {}}
+			e = {"root": root, "key": "", "shape": "", "hidden": {}, "box": Rect2()}
 			_nodes[id] = e
 		var shape := shape_key(r)
-		if String(e.shape) != shape and String(e.shape) != "":
+		var reshaped := String(e.shape) != shape
+		if reshaped and String(e.shape) != "":
 			_give_back(id, regrass)   # cambió de forma: el pasto que sacó ya no es el suyo
 		e.shape = shape
-		e.box = Roads.box_of(r.puntos, Roads.HALF + 1.0)
 		var key := visual_key(r)
 		if String(e.key) != key:
 			e.key = key
-			_rebuild(r, e)
+			_rebuild_plan(r, e)
+			var levels: Array = (r.tramos as Array).map(func(t): return int(t.nivel))
+			var any_now := levels.any(func(l): return int(l) >= 0)
+			if reshaped:   # nuevo o partido por un cruce: lo de antes y lo de ahora enteros (si tenían algo pintado)
+				if bool(e.get("painted", false)): repaint.append(e.box)
+				if any_now: repaint.append(Roads.box_of(r.puntos, reach))
+			else:   # el mismo camino: solo los tramos que cambiaron (el revisor: cada tramo apisonado repintaba el camino entero)
+				var before: Array = e.get("levels", [])
+				for k in levels.size():
+					if k >= before.size() or int(before[k]) != int(levels[k]): repaint.append(tramo_box(r, k))
+			e.levels = levels
+			e.painted = any_now
+		e.box = Roads.box_of(r.puntos, reach)
+	if all:   # al arrancar o al cargar: todo, pero solo si hay algo hecho (sin caminos no se pinta ni se sube nada)
+		var any_done := roads.roads.any(func(o): return (o.tramos as Array).any(func(t): return int(t.nivel) >= 0))
+		repaint = [Rect2(0, 0, mask.n * RoadMask.M_PER_PX, mask.n * RoadMask.M_PER_PX)] if any_done or _painted_once else []
+	if not repaint.is_empty(): _repaint(merged(repaint))
+	dead_ends = ends_of(roads.roads, roads.nodes).sin_salida
 	for r in roads.roads:   # lo hecho que todavía tiene pasto (también lo de los vecinos que lo devolvieron)
 		if _nodes.has(int(r.id)): _clear_grass(r, _nodes[int(r.id)])
-	stats.cintas = 0
+	stats.pintados = 0
 	stats.estacas = 0
+	for r in roads.roads:
+		for t in r.tramos:
+			if int(t.nivel) >= 0: stats.pintados += 1
 	for id in _nodes:
 		for c in (_nodes[id].root as Node).get_children():
-			if c.name == "Cinta": stats.cintas += 1
-			elif c.name == "Estacas": stats.estacas += ((c as MultiMeshInstance3D).multimesh.instance_count)
+			if c.name == "Estacas": stats.estacas += ((c as MultiMeshInstance3D).multimesh.instance_count)
 
 # ── Lo puro ─────────────────────────────────────────────────────────────────
 
@@ -127,84 +144,99 @@ static func shape_key(r: Dictionary) -> String:
 static func visual_key(r: Dictionary) -> String:
 	return shape_key(r) + "|" + ",".join((r.tramos as Array).map(func(t): return str(int(t.nivel))))
 
-## El color de una franja de la cinta (puro; `stripe` de 0 a 5, de izquierda a derecha): el borde,
-## la huella o el medio de su nivel, con un poco de variación por cara (facetado, como el terreno).
-static func color_of(level: int, stripe: int, jitter: float) -> Color:
-	var look: Array = LOOK.get(level, LOOK[0])
-	var c: Color = look[int(STRIPES[clampi(stripe, 0, STRIPES.size() - 1)])]
-	return Color(c.r * jitter, c.g * jitter, c.b * jitter)
+## Los cruces y las puntas sin salida de la red, contando solo lo HECHO (puro): {cruces: [Vector3]
+## (donde se juntan tres o más puntas hechas), sin_salida: {camino: [inicio?, fin?]}}. Un camino hecho
+## que sigue en uno planeado todavía termina ahí.
+static func ends_of(list: Array, nodes: Dictionary) -> Dictionary:
+	var done_at := {}   # cruce → cuántas puntas hechas llegan
+	for r in list:
+		var tr: Array = r.tramos
+		if tr.is_empty(): continue
+		if int(tr[0].nivel) >= 0: done_at[int(r.a)] = int(done_at.get(int(r.a), 0)) + 1
+		if int(tr[-1].nivel) >= 0: done_at[int(r.b)] = int(done_at.get(int(r.b), 0)) + 1
+	var crosses: Array = []
+	for nid in done_at:
+		if int(done_at[nid]) >= 3 and nodes.has(nid): crosses.append(nodes[nid])
+	var dead := {}
+	for r in list:
+		dead[int(r.id)] = [int(done_at.get(int(r.a), 0)) <= 1, int(done_at.get(int(r.b), 0)) <= 1]
+	return {"cruces": crosses, "sin_salida": dead}
+
+## El rectángulo del mundo de un tramo, con lo que alcanza a pintar.
+static func tramo_box(r: Dictionary, k: int) -> Rect2:
+	var path: PackedVector3Array = r.puntos
+	var t: Dictionary = r.tramos[k]
+	var idx: Array = Roads.samples_of(path, float(t.a), float(t.b))
+	return Roads.box_of(PackedVector3Array(idx.map(func(i): return path[int(i)])), Roads.HALF + RoadMask.FRINGE_OUT)
+
+## Junta los rectángulos que se tocan (puro): así lo que se pisa se repinta una vez.
+static func merged(rects: Array) -> Array:
+	var out: Array = []
+	for r in rects:
+		var cur: Rect2 = r
+		if not cur.has_area(): continue
+		var again := true
+		while again:
+			again = false
+			for i in out.size():
+				if (out[i] as Rect2).grow(RoadsView.REPAINT_PAD).intersects(cur):
+					cur = cur.merge(out[i])
+					out.remove_at(i)
+					again = true
+					break
+		out.append(cur)
+	return out
+
+## ¿Se saca esta mata de pasto a `d` metros del medio del camino? (puro) Adentro, siempre; en la orilla
+## (hasta GRASS_THIN_M pasando el borde), cada vez menos: el pasto se ralea. `roll`: su azar fijo (0 … 1);
+## `half`: el medio ancho ahí (en una punta sin salida, angostado como la tierra: RoadMask.taper).
+static func grass_goes(d: float, roll: float, half: float = Roads.HALF) -> bool:
+	var edge := half + 0.1
+	if d < edge: return true
+	if d >= edge + GRASS_THIN_M: return false
+	return roll < 1.0 - (d - edge) / GRASS_THIN_M
 
 # ── Con el mundo ────────────────────────────────────────────────────────────
 
 func _height(p: Vector3) -> float:
 	return terrain.ground_height(p.x, p.z) if terrain else p.y
 
-func _rebuild(r: Dictionary, e: Dictionary) -> void:
+## Repinta estos rectángulos del mundo: los borra y vuelve a pintar todo lo que los toca, y sube la
+## textura al terreno.
+func _repaint(rects: Array) -> void:
+	var t0 := Time.get_ticks_msec()
+	var info := ends_of(roads.roads, roads.nodes)
+	var disc := Roads.HALF * RoadMask.JUNCTION_R + RoadMask.FRINGE_OUT
+	for wr in rects:
+		var clip := mask.rect_px((wr as Rect2).grow(REPAINT_PAD))
+		if clip.size.x <= 0 or clip.size.y <= 0: continue
+		var box := mask.world_of(clip)   # lo que de verdad se borra (hasta medio píxel más que lo pedido): lo que lo toca se repinta
+		mask.clear(clip)
+		for r in roads.roads:
+			if not Roads.box_of(r.puntos, Roads.HALF + RoadMask.FRINGE_OUT).intersects(box): continue
+			mask.paint_road(r, info.cruces, info.sin_salida.get(int(r.id), [true, true]), clip)
+		for c in info.cruces:   # el disco de un cruce que toca el rectángulo aunque su centro quede afuera (el revisor: quedaba cortado)
+			if Rect2(c.x - disc, c.z - disc, disc * 2.0, disc * 2.0).intersects(box): mask.paint_cross(c, clip, 0)
+	_tex.update(mask.image())
+	_painted_once = true
+	stats.ms_pintar = Time.get_ticks_msec() - t0
+
+## Lo planeado del camino: estacas a los dos lados cada STAKE_EVERY metros y la línea de puntos.
+func _rebuild_plan(r: Dictionary, e: Dictionary) -> void:
 	var root: Node3D = e.root
 	for c in root.get_children():
 		root.remove_child(c)
 		c.queue_free()
 	var path: PackedVector3Array = r.puntos
-	var ga := FieldsView.GroundArrays.new()
 	var stakes: Array = []
 	var dashes: Array = []
-	var any := false
 	for k in (r.tramos as Array).size():
 		var t: Dictionary = r.tramos[k]
-		var idx: Array = Roads.samples_of(path, float(t.a), float(t.b))
-		if int(t.nivel) >= 0:
-			any = true
-			_ribbon(ga, path, idx, int(t.nivel), int(r.id) * 131 + k * 17, JUNCTION_STEP * float(int(r.id) % 5))
-		else:
-			_planned(path, idx, stakes, dashes, k == 0, k == (r.tramos as Array).size() - 1)
-	if any:
-		var mi := MeshInstance3D.new()
-		mi.name = "Cinta"
-		mi.mesh = ga.commit()
-		mi.material_override = _mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.visibility_range_end = VIEW_DIST
-		root.add_child(mi)
-		SnowCover.dress(root)   # la nieve encima del camino en invierno (panel 8): pisada, menos y más gris
-		mi.set_instance_shader_parameter("trod", 1.0)
+		if int(t.nivel) >= 0: continue
+		_planned(path, Roads.samples_of(path, float(t.a), float(t.b)), stakes, dashes, k == 0, k == (r.tramos as Array).size() - 1)
 	if not stakes.is_empty(): root.add_child(_multi("Estacas", _stake_mesh, _stake_mat, stakes))
 	if not dashes.is_empty(): root.add_child(_multi("Plan", _dash_mesh, _dash_mat, dashes))
 
-## La cinta de un tramo hecho: siete columnas a lo ancho y una fila por muestra, más la pollera de
-## afuera que baja al terreno (el camino no flota al costado de una loma).
-func _ribbon(ga: FieldsView.GroundArrays, path: PackedVector3Array, idx: Array, level: int, seed: int, up: float = 0.0) -> void:
-	var rows: Array = []
-	for i in idx:
-		var p := path[int(i)]
-		var side := Roads.side_at(path, int(i)) * Roads.HALF
-		var row: Array = []
-		row.append(_on_ground(p - side * (1.0 + SKIRT / Roads.HALF), -0.06))
-		for c in COLS:
-			var lift := EDGE_LIFT if absf(float(c)) > 0.9 else LIFT
-			row.append(_on_ground(p + side * float(c), lift + up))
-		row.append(_on_ground(p + side * (1.0 + SKIRT / Roads.HALF), -0.06))
-		rows.append(row)
-	for n in range(1, rows.size()):
-		var r0: Array = rows[n - 1]
-		var r1: Array = rows[n]
-		for c in range(r0.size() - 1):
-			var h := hash(Vector3i(seed, n, c))
-			var j0 := 0.95 + float(h % 97) / 97.0 * 0.10
-			var j1 := 0.95 + float((h / 97) % 89) / 89.0 * 0.10
-			var skirt := c == 0 or c == r0.size() - 2
-			var stripe := 0 if c == 0 else (5 if skirt else c - 1)   # la pollera, con el color del borde
-			var ca := color_of(level, stripe, j0)
-			var cb := color_of(level, stripe, j1)
-			if skirt:   # la pollera, hacia el pasto
-				ca = ca.lerp(Color(0.36, 0.43, 0.20), 0.55)
-				cb = cb.lerp(Color(0.36, 0.43, 0.20), 0.55)
-			ga.tri(r0[c], r1[c], r1[c + 1], ca, ca, ca)
-			ga.tri(r0[c], r1[c + 1], r0[c + 1], cb, cb, cb)
-
-func _on_ground(p: Vector3, lift: float) -> Vector3:
-	return Vector3(p.x, _height(p) + lift, p.z)
-
-## Lo planeado: estacas a los dos lados cada STAKE_EVERY metros y la línea de puntos en el borde.
 func _planned(path: PackedVector3Array, idx: Array, stakes: Array, dashes: Array, first: bool, last: bool) -> void:
 	var step := Roads.length_of(path) / maxf(path.size() - 1, 1)
 	var every_s := maxi(1, int(round(STAKE_EVERY / maxf(step, 0.1))))
@@ -238,7 +270,8 @@ func _multi(name: String, mesh: Mesh, mat: Material, xfs: Array) -> MultiMeshIns
 	mmi.visibility_range_end = VIEW_DIST
 	return mmi
 
-## Saca el pasto de los tramos hechos que todavía lo tienen (una vez por tramo).
+## Saca el pasto de los tramos hechos que todavía lo tienen (una vez por tramo): adentro todo, en la
+## orilla cada vez menos (`grass_goes`).
 func _clear_grass(r: Dictionary, e: Dictionary) -> void:
 	if grass == null or r.is_empty(): return
 	var path: PackedVector3Array = r.puntos
@@ -252,16 +285,30 @@ func _clear_grass(r: Dictionary, e: Dictionary) -> void:
 		_budget -= 1
 		var idx: Array = Roads.samples_of(path, float(t.a), float(t.b))
 		var mid := Roads.point_at(path, (float(t.a) + float(t.b)) * 0.5)
-		var reach := (float(t.b) - float(t.a)) * 0.5 + Roads.HALF + 1.0
+		var reach := (float(t.b) - float(t.a)) * 0.5 + Roads.HALF + GRASS_THIN_M + 1.0
 		var mine: Array = []
+		var total := Roads.length_of(path)
+		var dead: Array = dead_ends.get(int(r.id), [true, true])
 		for g in grass.instances_in(Vector2(mid.x, mid.z), reach):
 			var at: Vector3 = (g[2] as Transform3D).origin
+			var q := Vector2(at.x, at.z)
+			var best := INF
+			var at_s := 0.0
+			var acc := float(t.a)
 			for n in range(1, idx.size()):
-				var a := path[int(idx[n - 1])]
-				var b := path[int(idx[n])]
-				if Geometry2D.get_closest_point_to_segment(Vector2(at.x, at.z), Vector2(a.x, a.z), Vector2(b.x, b.z)).distance_to(Vector2(at.x, at.z)) < Roads.HALF + 0.15:
-					mine.append(g)
-					break
+				var a := Vector2(path[int(idx[n - 1])].x, path[int(idx[n - 1])].z)
+				var b := Vector2(path[int(idx[n])].x, path[int(idx[n])].z)
+				var c := Geometry2D.get_closest_point_to_segment(q, a, b)
+				if c.distance_to(q) < best:
+					best = c.distance_to(q)
+					at_s = acc + a.distance_to(c)
+				acc += a.distance_to(b)
+			var to_end := INF   # en una punta sin salida la tierra se angosta: el pasto, igual (si no, quedaba un parche pelado)
+			if bool(dead[0]): to_end = at_s
+			if bool(dead[1]): to_end = minf(to_end, total - at_s)
+			var half := RoadMask.taper(to_end, Roads.HALF) if to_end < RoadMask.TAPER_M else Roads.HALF
+			var roll := float(hash(Vector2i(int(at.x * 10.0), int(at.z * 10.0))) % 1000) / 1000.0
+			if grass_goes(best, roll, half): mine.append(g)
 		GrassView.hide_list(mine)
 		hidden[k] = mine
 		stats.pasto += mine.size()

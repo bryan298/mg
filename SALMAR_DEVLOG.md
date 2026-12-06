@@ -3990,6 +3990,41 @@ El pedido del usuario: "los caminos, que se construyan como Manor Lords, tengan 
   - el peón que apisona se defiende con la pala y el ánimo lo afecta, como al que entierra.
 - **El año emulado sin caminos:** cinco semillas sin muertes de hambre ni de frío. La 7 sigue en el filo: con el mismo código da años muy distintos (dos corridas con el código de antes: el día 12, 84 y 209 raciones). Lo que sí apareció, y viene de antes, es el espiral del enfermo en el invierno: helado, con hambre y sin agua camina tan lento que no llega a nada, y llevar leña a la casa le gana a tomar agua en cero. Es la pieza que sigue.
 
+## El invierno del enfermo: come y toma adentro de su casa (5 de diciembre, de noche)
+
+Después de 13a, el año emulado de la semilla 7 dio muertes con comida y agua a mano en tres de cada ocho corridas (con el código de antes de los caminos también: es azar, no los caminos). El patrón, con la traza nueva (`traza=1` ahora dice dónde está cada uno, cuánto caminó en la hora y a qué distancia va):
+- un enfermo helado se calentaba en su choza el rato entero con la sed y el hambre en cero y agua y comida guardadas adentro, y se moría ahí;
+- otra, helada en su choza sin leña, llevaba leña ocho horas con la sed en cero (la leña le gana a todo con la casa fría: el arreglo del 3-dic);
+- las caminatas "de horas" son de noche: **las horas de noche duran 9 s y las de día 20**, y las necesidades bajan por hora. Caminar anda bien; de noche, cada metro cuesta el doble de hambre y sed.
+- **Primer intento, descartado:** con la comida o el agua en cero y la fuente cerca, eso le ganaba a helarse. Los ocho años dieron muertes de frío en cinco semillas que no tenían ninguna: el helado salía a comer y se terminaba de congelar. La regla vieja (helado, primero calentarse) tenía razón.
+- **Lo que quedó:** el que se calienta adentro de su casa, con hambre o sed fuertes, come y toma de lo guardado ahí sin salir y sin dejar de calentarse (`PeopleSim._eat_drink_inside`). La prioridad del frío no cambia (`test_helado_primero_se_calienta` la cuida).
+- **Ocho años** (las seis semillas y dos corridas más de la 7): ninguna muerte y ninguna falla de reglas vigiladas en ninguna. La 7 sigue en el filo (0 raciones al final, las tres veces), como decidió el usuario, pero sin nadie que muera de algo tonto.
+
+## Los caminos pintados en el terreno (13a, segunda vuelta) (5 de diciembre, de noche)
+
+El usuario, viendo la cinta: "qué feo cuando se conecta uno a otro; que se difumine con el césped como un camino; el final, que no sea recto". La cinta de malla no podía: dos cintas encimadas en un cruce, un borde recto y una punta cortada.
+- **Ahora lo hecho va pintado en el terreno** (`RoadMask`): una textura sobre toda la isla, medio metro por píxel, que lee el shader del terreno igual que la capa del suelo. Lleva:
+  - cuánto camino hay en cada punto;
+  - a qué distancia del medio está (para las huellas);
+  - cuánta huella;
+  - el nivel (para 13c).
+- **El borde** se come con ruido a dos escalas y se pierde en el pasto, que además se ralea en la orilla en vez de cortarse en línea.
+- **Dos caminos son una sola mancha.** En un cruce de tres se pinta además un disco un poco más ancho (las esquinas redondeadas de la referencia) y las huellas se apagan antes de llegar: el cruce es tierra lisa.
+- **La punta sin salida** se angosta los últimos 2,5 m y termina redonda.
+- **La luz** sigue saliendo de cada cara del terreno: el camino es facetado como todo.
+- **En invierno**, nieve pisada: más fina y más gris que la del prado. Con lluvia, la tierra del camino junta algún charco más.
+- **Dos errores que se encontraron mirando:**
+  - la textura se leía sin filtrar y el borde salía en escalones de medio metro;
+  - el píxel justo en el límite entre dos tramos se pintaba dos veces y ganaba el que medía hasta la punta del primero, que corría las huellas (ahora, en el medio, gana el que lo tiene más cerca).
+- **Lo que arregló el revisor:**
+  - al arrancar cualquier partida se borraba el mapa entero byte por byte (16 millones de escrituras, uno o dos segundos): ahora la máscara es una `Image` (borrar es nativo) y sin nada hecho ni se pinta ni se sube;
+  - cada tramo apisonado repintaba el camino entero y subía 16 MB: ahora solo el tramo que cambió (los rectángulos que se pisan se juntan), y los cruces cercanos se buscan una vez por tramo y no por píxel;
+  - el disco de un cruce quedaba cortado si el rectángulo repintado tocaba su esquina y no su centro;
+  - el disco casi no cambiaba la forma del cruce (1,45 medio anchos): ahora 1,8, con las esquinas redondeadas que se ven;
+  - en la punta sin salida, el pasto se sacaba con el ancho entero y quedaba un parche pelado: ahora se angosta como la tierra;
+  - la nieve del camino cubría también la playa y lo empinado, que en el prado no;
+  - las pruebas que no probaban lo que decían (la simetría comparaba dos ceros; la esquina pasaba sin el disco). Ahora hay una que repinta cada tramo y un rectángulo que toca la esquina del cruce, y lo compara byte a byte con el pintado completo.
+
 ## Lo que sigue
 
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):
