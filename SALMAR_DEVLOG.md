@@ -4100,6 +4100,25 @@ Pedido del usuario: "el pan, la ropa de lino y la casa que crece, calzado, const
 - **Lo que hubo que tocar:** la ventana de oficios (una fila por edificio con puestos), el color de lo podrido del pan, y la prueba del mercado (sus pilas van en fila y con los bienes nuevos la de leña quedó más lejos). La sonda de la mejora de caminos ahora cuenta también la piedra en la mano.
 - **El lote:** 738 pruebas; 66 de 67 sondas sin fallas (la de la mejora de caminos, ya arreglada); la regresión, 0 de 14. El rendimiento dio 88 cuadros por segundo con Blender corriendo al lado; medido solo, con los modelos nuevos, 119,5 (como antes).
 
+## El pulido de los talleres y la casa que crece (6 de diciembre, tarde)
+
+Pedido del usuario: "dejá bien pulido todo, para después seguir con otra cosa". Detalle en `docs/ALDEANOS.md` 5.23.
+- **La casa que crece, en el juego:** la mejora es una obra sobre la casa habitada. Los peones le llevan tablones, tejas y piedra y la levantan con la familia adentro. Al terminar cambia el modelo, suma camas (4 → 6 → 8) y reacomoda a la gente. Cada casa anota qué comió y qué días le faltó leña; cuando tiene lo que pide, avisa. La ficha muestra los requisitos con ✓/✗, el costo, el botón Mejorar y, mientras tanto, "Cancelar la mejora" (con confirmación; el material vuelve a la pila). `sonda_casa_crece` la lleva de choza a casa en el juego, 12 de 12, con fotos de antes, durante y después.
+- **La ropa de lino y los zapatos se usan** (como el abrigo): el adulto sin ropa va a la pila y se la pone; duran 28 días; la túnica abriga +2 °C.
+- **Los hornos queman leña** (panadería 1, horno de tejas 2 por tanda). El que trabaja los carga y, sin leña, espera y lo dice. La leña quemada entra en la cuenta.
+- **Dónde se ponen:** la cantera, junto a las rocas; el barrero, a la orilla de un lago.
+- **Los medallones** de los nueve talleres, la casa y la casa de piedra (un agente, grupo `fase14` de `salmar_iconos.py`). Aparecen en el menú de construir y en la ficha; la casa muestra el de su nivel.
+- **Lo que encontró el revisor (todo arreglado, con su prueba):**
+  - el material de una mejora terminada se perdía al guardar y cargar, y la cuenta de la piedra dejaba de cerrar. La carga filtraba lo llegado por lo que pide la choza; ahora suma lo de cada mejora hecha. Verificado por mutación;
+  - la mejora heredaba la prioridad que tuvo la choza al construirse, y no había cómo bajarla: ahora arranca en 0 y la ficha muestra la prioridad mientras se mejora;
+  - los caminos se llevaban la piedra que esperaba una mejora; el aviso de obra trabada y los bueyes no la veían. Ahora las tres cosas usan `Sites.in_works`;
+  - el "¿Seguro?" de cancelar pasaba de una casa a otra;
+  - la despensa de 16 o 20 no se usaba (nadie llenaba por encima de 5 + 4). Ahora la casa más grande repone antes (`Sites.food_low_of`: 5, 7 y 8) y el mercader la llena hasta su tope;
+  - el paciente de la curandera sentía el calor de su propia casa;
+  - una prueba con un assert que pasaba siempre;
+  - además, el aviso de "puede crecer" ya no se repite al cargar.
+- **El lote:** 754 pruebas. De las 68 sondas, 67 sin fallas; la de los talleres dio 3, todas de la sonda: medía con la pila de cada taller, que ahora gastan el siguiente taller y la gente que se viste, y no le daba leña al horno. Mide con lo producido y queda sin fallas (la panadería hizo 3 panes; la túnica de la sastrería se la llevaron para ponérsela). La regresión, 0 de 14. El rendimiento, 119,5 cuadros por segundo.
+
 ## Lo que sigue
 
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):

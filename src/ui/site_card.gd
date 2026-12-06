@@ -77,6 +77,15 @@ var _limit_on: CheckButton = null
 var _limit_btns := {}   ## "tope-"/"tope+"/"min-"/"min+" → su botón (se apagan en el límite)
 var _slots_key := ""
 var _home: VBoxContainer = null      ## la casa (11a): quiénes viven, la leña, cuánto alcanza y el calor
+var _grow: VBoxContainer = null      ## la casa que crece (5.23): el nivel, lo que le falta, el costo y el botón
+var _grow_title: Label = null
+var _grow_lines: Label = null
+var _grow_cost: HBoxContainer = null
+var _grow_cost_key := ""
+var _grow_btn: Button = null
+var _grow_bar: ProgressBar = null
+var _grow_cancel: Button = null
+var _grow_cancel_armed := 0.0
 var _pantry_n: Label = null        ## la despensa (10a): "7 / 12" …
 var _pantry_text: Label = null     ## … y qué hay
 var _water_n: Label = null         ## el agua de la casa (10b): "3 / 6"
@@ -112,6 +121,7 @@ func select(id: int) -> void:
 		close()
 		return
 	selected = id
+	_grow_cancel_armed = 0.0   # el "¿Seguro?" era de la casa de antes (el revisor)
 	_panel.visible = true
 	_ring.visible = true
 	opened.emit()
@@ -119,6 +129,7 @@ func select(id: int) -> void:
 
 func close() -> void:
 	set_moving(false)
+	_grow_cancel_armed = 0.0
 	selected = -1
 	if _panel: _panel.visible = false
 	if _ring: _ring.visible = false
@@ -188,8 +199,8 @@ func _refresh() -> void:
 		return
 	var info: Dictionary = Sites.BUILDINGS[s.tipo]
 	var done: bool = s.estado == "lista"
-	_name.text = String(info.nombre).to_upper()
-	var path := Toolbar.BUILDING_ICONS % s.tipo
+	_name.text = (HouseLevels.title(Sites.level_of(s)) if String(s.tipo) == "choza" and done else String(info.nombre)).to_upper()   # la casa, por su nivel (5.23)
+	var path := Toolbar.BUILDING_ICONS % (Sites.model_for(s) if String(s.tipo) == "choza" else String(s.tipo))
 	_portrait.texture = load(path) if ResourceLoader.exists(path) else null
 	var items: Array = []
 	var lines: PackedStringArray = []
@@ -213,7 +224,7 @@ func _refresh() -> void:
 	row.free()
 	var coming_total := 0
 	for k in pide: coming_total += sites.incoming(selected, k)
-	if done: _state.text = "Terminado" + (" · %d camas" % int(info.camas) if info.has("camas") else "")
+	if done: _state.text = "Terminado" + (" · %d camas" % Sites.beds_of(s) if info.has("camas") else "")
 	elif sites.supplied(selected): _state.text = "Levantándose"
 	else: _state.text = "Juntando material" + (" · %d en camino" % coming_total if coming_total > 0 else "")
 	if not done and people:   # nadie la construye (el aviso de la obra trabada sin peones)
@@ -227,11 +238,12 @@ func _refresh() -> void:
 	_mat_row.visible = not done
 	_builders.text = "" if done else "Construyen: %d de %d" % [sites.builders_of(selected), int(info.constructores)]
 	_builders.visible = not done
-	_prio.get_parent().visible = not done
+	_prio.get_parent().visible = not done or s.has("mejora")   # la mejora de la casa también se puede apurar (el revisor)
 	_cancel.visible = not done
 	_prio.set_pressed_no_signal(int(s.get("prioridad", 0)) == 1)
 	_refresh_work(s, info, done)
 	_refresh_home(s, info, done)
+	_refresh_grow(s, done)
 	_refresh_store(s, info, done)
 	_refresh_barrows(s)
 	_refresh_oxen(s, info, done)
@@ -860,7 +872,7 @@ func _refresh_home(s: Dictionary, info: Dictionary, done: bool) -> void:
 	_home.visible = is_home
 	if not is_home: return
 	var residents: Array = people.all().filter(func(p): return p.home == int(s.id)) if people else []
-	var beds := int(info.camas)
+	var beds := Sites.beds_of(s)
 	var ready: Array = residents.map(func(p): return portraits != null and portraits.get_for(p) != null)
 	ready.append(portraits != null and portraits.silhouette() != null)
 	var key := "%s|%d|%s" % [str(residents.map(func(p): return p.id)), beds, str(ready)]
@@ -879,7 +891,7 @@ func _refresh_home(s: Dictionary, info: Dictionary, done: bool) -> void:
 	_warm_icon.modulate = Color.WHITE if bool(w.fuego) else Color(0.32, 0.30, 0.28, 0.55)
 	_warm_box.tooltip_text = "El fuego prendido: adentro abriga mucho." if bool(w.fuego) else "Sin fuego: abrigan las paredes solas. Que traigan leña."
 	var stored := Sites.pantry_total(s)
-	_pantry_n.text = "%d / %d" % [stored, PeopleBalance.HOME_FOOD]
+	_pantry_n.text = "%d / %d" % [stored, Sites.food_cap_of(s)]
 	_pantry_n.add_theme_color_override("font_color", UIStyle.INK_RED if stored <= 0 and sites.lived(int(s.id)) else UIStyle.INK)
 	_pantry_text.text = pantry_words(Sites.pantry_of(s))
 	_water_n.text = "%d / %d" % [Sites.water_of(s), PeopleBalance.HOME_WATER]
@@ -891,6 +903,7 @@ func _build_home(box: VBoxContainer) -> void:
 	_home.add_theme_constant_override("separation", 6)
 	_home.visible = false
 	box.add_child(_home)
+	_build_grow(box)
 	_home.add_child(_label("VIVEN", 13, UIStyle.INK_SOFT))
 	_beds = HBoxContainer.new()
 	_beds.add_theme_constant_override("separation", 4)
@@ -1302,6 +1315,119 @@ func _sign_button(sign: String, tip: String) -> Button:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(l)
 	return b
+
+# ── La casa que crece (5.23) ────────────────────────────────────────────────
+
+## Lo que dice la ficha de la mejora (puro): {titulo, lineas, puede, siguiente}. `snap`: Sites.house_snapshot.
+static func grow_text(s: Dictionary, snap: Dictionary) -> Dictionary:
+	var lvl := Sites.level_of(s)
+	var nx := HouseLevels.next_level(lvl)
+	if s.has("mejora"):
+		var parts: PackedStringArray = []
+		var asks := Sites.asks_of(s)
+		for k in asks: parts.append("%s %d/%d" % [String(Stocks.catalog(k).get("nombre", k)), int(Sites.got_of(s).get(k, 0)), int(asks[k])])
+		return {"titulo": "MEJORANDO A %s" % HouseLevels.title(int(s.mejora.nivel)).to_upper(), "lineas": " · ".join(parts), "puede": false, "siguiente": int(s.mejora.nivel)}
+	if nx < 0: return {"titulo": "%s · LA MÁS GRANDE" % HouseLevels.title(lvl).to_upper(), "lineas": "No puede crecer más.", "puede": false, "siguiente": -1}
+	var c := HouseLevels.check(snap, nx)
+	var lines: PackedStringArray = []
+	for need in HouseLevels.needs_for(nx):
+		if String(need.clave) in (c.cumple as Array): lines.append("✓ " + String(need.texto))
+	for f in c.falta: lines.append("✗ " + String(f))
+	return {"titulo": "PARA SER %s" % HouseLevels.title(nx).to_upper(), "lineas": "\n".join(lines), "puede": bool(c.puede), "siguiente": nx}
+
+func _build_grow(box: VBoxContainer) -> void:
+	_grow = VBoxContainer.new()
+	_grow.name = "Crecer"
+	_grow.add_theme_constant_override("separation", 5)
+	_grow.visible = false
+	box.add_child(_grow)
+	_grow.add_child(UIStyle.rule())
+	_grow_title = _label("", 15, UIStyle.INK)
+	if UIStyle.title_font(): _grow_title.add_theme_font_override("font", UIStyle.title_font())
+	_grow.add_child(_grow_title)
+	_grow_lines = _label("", 13, UIStyle.INK_SOFT)
+	_grow_lines.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_grow_lines.custom_minimum_size = Vector2(290, 0)
+	_grow.add_child(_grow_lines)
+	_grow_bar = ProgressBar.new()
+	_grow_bar.show_percentage = false
+	_grow_bar.custom_minimum_size = Vector2(0, 12)
+	_grow_bar.add_theme_stylebox_override("background", UIStyle.meter_track())
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.86, 0.62, 0.18)
+	fill.set_corner_radius_all(2)
+	_grow_bar.add_theme_stylebox_override("fill", fill)
+	_grow.add_child(_grow_bar)
+	_grow_btn = Button.new()
+	_grow_btn.name = "Mejorar"
+	_grow_btn.focus_mode = Control.FOCUS_NONE
+	_grow_btn.custom_minimum_size = Vector2(0, 44)
+	UIStyle.style_button(_grow_btn)
+	var inner := HBoxContainer.new()
+	inner.alignment = BoxContainer.ALIGNMENT_CENTER
+	inner.add_theme_constant_override("separation", 8)
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_grow_btn.add_child(inner)
+	inner.add_child(UIStyle.resource_icon("road_upgrade", 30))
+	_grow_cost = HBoxContainer.new()
+	_grow_cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner.add_child(_grow_cost)
+	_grow_btn.pressed.connect(func():
+		if sites.start_upgrade(selected):
+			Events.say("Se va a mejorar la casa: los peones traen el material y la levantan, con la familia adentro.", "info")
+		_refresh())
+	_grow.add_child(_grow_btn)
+	_grow_cancel = Button.new()
+	_grow_cancel.name = "CancelarMejora"
+	_grow_cancel.focus_mode = Control.FOCUS_NONE
+	_grow_cancel.add_theme_font_size_override("font_size", 12)
+	UIStyle.style_button(_grow_cancel)
+	_grow_cancel.pressed.connect(func():
+		if _grow_cancel_armed > 0.0:
+			_grow_cancel_armed = 0.0
+			var s := sites.get_site(selected)
+			var back := sites.cancel_upgrade(selected)
+			if not s.is_empty(): cancelled.emit(back, s.pos)   # lo que le habían llevado vuelve a la pila (main)
+			Events.say("Mejora cancelada: lo que le habían llevado vuelve a la pila.", "info")
+		else:
+			_grow_cancel_armed = 3.0
+		_refresh())
+	_grow.add_child(_grow_cancel)
+
+func _refresh_grow(s: Dictionary, done: bool) -> void:
+	var is_house: bool = done and String(s.tipo) == "choza"
+	_grow.visible = is_house
+	if not is_house: return
+	_grow_cancel_armed = maxf(_grow_cancel_armed - 0.3, 0.0)
+	var residents: Array = people.all().filter(func(p): return p.home == int(s.id)) if people else []
+	var tx := grow_text(s, Sites.house_snapshot(s, residents, float(Clock.day) + Clock.hour / 24.0))
+	_grow_title.text = String(tx.titulo)
+	_grow_lines.text = String(tx.lineas)
+	var upgrading := s.has("mejora")
+	_grow_bar.visible = upgrading
+	if upgrading:
+		var asks := Sites.asks_of(s)
+		var w := 0
+		var g := 0
+		for k in asks:
+			w += int(asks[k])
+			g += int(Sites.got_of(s).get(k, 0))
+		_grow_bar.value = (0.6 * float(g) / float(maxi(w, 1)) + 0.4 * sites.progress(int(s.id))) * 100.0   # el material y después el trabajo
+	_grow_cancel.visible = upgrading
+	_grow_cancel.text = "  ¿Seguro? El material vuelve a la pila  " if _grow_cancel_armed > 0.0 else "  Cancelar la mejora  "
+	var nx := int(tx.siguiente)
+	_grow_btn.visible = not upgrading and nx > 0
+	_grow_btn.disabled = not bool(tx.puede)
+	_grow_btn.tooltip_text = "Mejorar a %s: más camas (%d), más abrigo y más despensa" % [HouseLevels.title(nx).to_lower(), HouseLevels.beds(nx)] if nx > 0 else ""
+	var key := "%d" % nx
+	if nx > 0 and key != _grow_cost_key:
+		_grow_cost_key = key
+		for c in _grow_cost.get_children(): c.queue_free()
+		var items: Array = []
+		var cost := HouseLevels.upgrade_cost(nx)
+		for k in cost: items.append([Toolbar.ITEM_ICON.get(k, k), "× %d" % int(cost[k])])
+		_grow_cost.add_child(UIStyle.amount_row(items, 24, 15))
 
 func _label(text: String, size: int, color: Color) -> Label:
 	var l := Label.new()

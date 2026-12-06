@@ -174,6 +174,17 @@ func check(pos: Vector3) -> String:
 		var cover := Sites.cover_radius(tipo)
 		var usable := harvest.ids_in(pos, float(info.zona), "pesca", Clock.day).filter(func(id): return Vector2(harvest.nodes[id].pos.x - pos.x, harvest.nodes[id].pos.z - pos.z).length() >= cover)
 		if usable.size() < int(info.costa): return "lejos del agua: va en la costa"
+	if info.get("rocas", false) or info.get("orilla", false):   # la cantera junto a las rocas; el barrero a la orilla de un lago (5.23)
+		var rocks: int = harvest.ids_in(pos, Crafts.ROCKS_M, "roca", Clock.day).size() if harvest else 0
+		var shore := false
+		if info.get("orilla", false):
+			for k in 24:
+				var rr: float = [8.0, 15.0, Crafts.SHORE_M][k % 3]
+				var a := float(k) * TAU / 24.0
+				var q := pos + Vector3(cos(a), 0, sin(a)) * rr
+				if terrain.layer_at("lake", q.x, q.z) > 0.2: shore = true
+		var why := Crafts.place_why(tipo, rocks, shore)
+		if why != "": return why
 	if info.get("pozo", false):   # el pozo (10c): donde hay agua dulce debajo
 		var why := Sites.well_why_not(terrain.soil_at(pos.x, pos.z))
 		if why != "": return why

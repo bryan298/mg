@@ -161,7 +161,7 @@ func step(delta: float) -> void:
 		sites.occupied = lived
 		sites.staffed = staffed
 		sites.homeless = homeless
-		sites.burn(delta / GameClock.seconds_per_hour(Clock.hour), air_c)
+		sites.burn(delta / GameClock.seconds_per_hour(Clock.hour), air_c, Clock.day)
 		_limit_t += delta
 		if _limit_t >= LIMIT_EVERY:   # las metas por edificio (10·1): paran al llegar al tope, vuelven bajo el mínimo
 			_limit_t = 0.0
@@ -519,6 +519,10 @@ func _run(p: Person, t: float) -> float:
 			if rc.is_empty() or String(s.get("estado", "")) != "lista" or (Crafts.needs_input(rc) and (p.carry != String(rc.de) or p.carry_n < n_de)):
 				_fail(p)   # el taller ya no está, o no trae lo que pide: lo que lleva vuelve a la pila (en _drop)
 				return t - need
+			if Crafts.short_of_fuel(rc, int(s.get("combustible", 0))):   # alguien gastó la leña del horno en el medio: lo que trae vuelve
+				_fail(p)
+				return t - need
+			if Crafts.needs_fuel(rc): s["combustible"] = int(s.get("combustible", 0)) - int(rc.get("n_con", 1))
 			var out_kind := String(rc.a)
 			var own := -1
 			for i in stocks.piles.size():
@@ -532,6 +536,26 @@ func _run(p: Person, t: float) -> float:
 				stocks.harvested(out_kind, int(rc.n_a))   # la cantera y el barrero sacan: es lo producido
 			stocks.deposit_at(own, out_kind, int(rc.n_a))
 			stats["crafted"] = int(stats.get("crafted", 0)) + int(rc.n_a)
+			_next(p)
+			return t - need
+		"cargar_horno":   # deja la leña adentro del horno del taller (5.23): cuenta como quemada (la leña cuadra)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var site_id := SaveGame.whole(st, "obra", -1)
+			var s := sites.get_site(site_id) if sites else {}
+			var rc: Dictionary = Crafts.recipe(String(s.get("tipo", ""))) if not s.is_empty() else {}
+			if rc.is_empty() or not Crafts.needs_fuel(rc) or p.carry != String(rc.con):
+				_fail(p)
+				return t - need
+			var put := mini(p.carry_n, Crafts.FUEL_CAP - int(s.get("combustible", 0)))
+			s["combustible"] = int(s.get("combustible", 0)) + put
+			sites.burned += float(put)
+			if p.carry_n - put > 0: stocks.put_back(p.carry, p.carry_n - put, p.position)
+			p.carry = ""
+			p.carry_n = 0
+			stats["fuel"] = int(stats.get("fuel", 0)) + put
 			_next(p)
 			return t - need
 		"guardar_sal":   # deja la bolsa de sal adentro del saladero (11e)
@@ -611,6 +635,7 @@ func _run(p: Person, t: float) -> float:
 			Needs.eat(p, p.carry)
 			stats.meals += 1
 			if stocks: stocks.mark_eaten(p.carry)
+			if sites and p.home >= 0: sites.note_meal(p.home, p.carry, float(Clock.day) + Clock.hour / 24.0)   # la variedad de la casa (5.23)
 			p.carry = ""
 			p.carry_n = 0
 			_next(p)
@@ -757,12 +782,16 @@ func _run(p: Person, t: float) -> float:
 			if t < need:
 				p.step_t += t
 				return 0.0
-			if p.carry != "abrigo":
+			if not Clothing.GARMENTS.has(p.carry):
 				_fail(p)
 				return t - need
-			p.coat_until = float(Clock.day) + Clock.hour / 24.0 + Clothing.COAT_DAYS
-			if stocks: stocks.consumed("abrigo", 1)   # sale de la cuenta del pueblo: lo tiene puesto
-			if p.carry_n > 1 and stocks: stocks.put_back("abrigo", p.carry_n - 1, p.position)
+			var put_on := float(Clock.day) + Clock.hour / 24.0 + float(Clothing.GARMENTS[p.carry])
+			match p.carry:   # el abrigo de piel (12e), la ropa de lino y los zapatos (5.23)
+				"abrigo": p.coat_until = put_on
+				"ropa": p.tunic_until = put_on
+				"zapatos": p.shoes_until = put_on
+			if stocks: stocks.consumed(p.carry, 1)   # sale de la cuenta del pueblo: lo tiene puesto
+			if p.carry_n > 1 and stocks: stocks.put_back(p.carry, p.carry_n - 1, p.position)
 			p.carry = ""
 			p.carry_n = 0
 			stats["vestidos"] = int(stats.get("vestidos", 0)) + 1
@@ -1121,6 +1150,7 @@ func _eat_drink_inside(p: Person) -> void:
 				stats.meals += 1
 				stats["comidas_adentro"] = int(stats.get("comidas_adentro", 0)) + 1
 				if stocks: stocks.mark_eaten(kind)
+				sites.note_meal(p.home, kind, float(Clock.day) + Clock.hour / 24.0)
 
 ## ¿Se calienta en su casa sin leña, con frío, mientras hay leña libre en alguna pila y puede salir a
 ## buscarla? (paso 11)
@@ -1827,13 +1857,14 @@ func _check_stalled() -> void:
 	var quiet := not _stalled_primed   # la primera vuelta (al cargar) solo anota: no repite de golpe los avisos (el revisor)
 	_stalled_primed = true
 	for id in _obra_still.keys():   # las obras terminadas o quitadas
-		if String(sites.get_site(int(id)).get("estado", "")) != "obra": _obra_still.erase(id)
+		if not Sites.in_works(sites.get_site(int(id))): _obra_still.erase(id)
 	for st in sites.sites:
-		if String(st.estado) != "obra": continue
+		if not Sites.in_works(st): continue   # la mejora de una casa también avisa si se traba (el revisor: sin aserradero quedaba parada en silencio)
 		var coming := 0
-		for k in Sites.pide_of(st): coming += sites.incoming(int(st.id), k)
-		var why := Sites.stalled_why(false, sites.builders_of(int(st.id)), coming, free, Sites.BUILDINGS[st.tipo].has("camas") and sites.homeless > 0)
-		var label := Sites.named(String(st.tipo))
+		for k in Sites.asks_of(st): coming += sites.incoming(int(st.id), k)
+		var upgrading: bool = st.has("mejora")
+		var why := Sites.stalled_why(false, sites.builders_of(int(st.id)), coming, free, not upgrading and Sites.BUILDINGS[st.tipo].has("camas") and sites.homeless > 0)
+		var label := "La mejora de la casa" if upgrading else Sites.named(String(st.tipo))
 		label = label.left(1).to_upper() + label.substr(1)
 		if why == "":
 			st.erase("aviso_peones")
@@ -1841,21 +1872,39 @@ func _check_stalled() -> void:
 			st["aviso_peones"] = true
 			if not quiet: Events.say("%s no avanza: %s. Sacá a alguien de un puesto." % [label, why], "warning")
 		# Lleva días sin avanzar aunque haya peones (están con otras obras): que el jugador sepa a qué darle prioridad
-		var sig := float(st.get("trabajo", 0.0))
-		for k in st.get("llego", {}): sig += float(st.llego[k]) * 1000.0
+		var sig := Sites.work_done(st)
+		var got: Dictionary = Sites.got_of(st)
+		for k in got: sig += float(got[k]) * 1000.0
 		var rec: Array = _obra_still.get(int(st.id), [])
 		if rec.is_empty() or float(rec[0]) != sig:
 			_obra_still[int(st.id)] = [sig, now_hours()]
 			st.erase("aviso_lento")
 			continue
 		var lacking := ""   # un material que le falta y que no queda libre en ninguna pila: la prioridad no la destraba (el revisor)
-		for k in Sites.pide_of(st):
+		for k in Sites.asks_of(st):
 			if sites.missing(int(st.id), k) > 0 and int(avail.get(k, 0)) <= 0: lacking = String(Stocks.catalog(k).get("nombre", k))
 		var slow := Sites.slow_why(now_hours() - float(rec[1]), free, int(st.get("prioridad", 0)) > 0, lacking)
 		if slow != "" and not bool(st.get("aviso_lento", false)):
 			st["aviso_lento"] = true
 			if not quiet: Events.say("%s no avanza hace %d días: %s." % [label, int((now_hours() - float(rec[1])) / 24.0), slow], "warning")
 	_check_roads(free, quiet)
+	_check_houses(quiet)
+
+## Las casas que ya pueden crecer (5.23): un aviso por casa y por nivel, la primera vez que tienen todo
+## cubierto (la mejora la pide el jugador desde la ficha, como en Farthest Frontier).
+func _check_houses(quiet: bool) -> void:
+	if sites == null or people == null: return
+	var now_d := float(Clock.day) + Clock.hour / 24.0
+	for s in sites.sites:
+		if not Sites.is_home(s) or String(s.tipo) != "choza" or s.has("mejora"): continue
+		var nx := HouseLevels.next_level(Sites.level_of(s))
+		if nx < 0 or int(s.get("aviso_nivel", 0)) >= nx: continue
+		var residents: Array = people.all().filter(func(p): return p.home == int(s.id))
+		if residents.is_empty(): continue
+		if not bool(HouseLevels.check(Sites.house_snapshot(s, residents, now_d), nx).puede): continue
+		s["aviso_nivel"] = nx
+		var who: String = residents[0].name.get_slice(" ", 0)
+		if not quiet: Events.say("La casa de %s puede crecer a %s: tiene lo que pide (mirá su ficha)." % [who, HouseLevels.title(nx).to_lower()], "info")
 
 const ROAD_STILL_H: float = 24.0   ## un camino sin avanzar un día entero: se avisa por qué (13a)
 
@@ -2206,17 +2255,22 @@ func _movable(p: Person) -> bool:
 ## viento y la lluvia, sus rasgos y si se mueve. Durmiendo, además, las mantas.
 func felt_of(p: Person) -> float:
 	var shelter := "afuera"
+	var level_warm := 0.0
 	if p.hidden():
 		var home := _home_of(p)
 		# Adentro de lo que está más cerca: el que se mudó durmiendo en la carpa sigue en la carpa (10c)
 		var tent := Homes.tent_for(p, tents)
 		if not home.is_empty() and tent != Vector3.INF and p.position.distance_to(tent) < p.position.distance_to(Sites.door_of(home)): home = {}
 		shelter = "carpa" if home.is_empty() else ("casa" if Sites.firewood_of(home) > 0.0 else "casa_fria")
+		if shelter == "casa": level_warm = HouseLevels.warmth(Sites.level_of(home))   # la casa que crece (5.23): más paredes, más abrigo
 	var st := p.current_step()
-	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal", "campo", "trillar", "curtir", "llenar_tinas", "apisonar", "piedra_camino", "taller"]
-	if String(st.get("k", "")) == "paciente": shelter = "casa"   # en la choza de la curandera: ella tiene el fuego prendido (el revisor: se helaba en la cama)
-	var t := Climate.felt(air_c, shelter, _weather, p.traits, active)
-	t += Clothing.warmth(shelter, Clothing.wearing(p.coat_until, float(Clock.day) + Clock.hour / 24.0))   # el abrigo de piel (12e)
+	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal", "campo", "trillar", "curtir", "llenar_tinas", "apisonar", "piedra_camino", "taller", "cargar_horno"]
+	if String(st.get("k", "")) == "paciente":   # en la choza de la curandera: ella tiene el fuego prendido (el revisor: se helaba en la cama)
+		shelter = "casa"
+		level_warm = 0.0   # y el abrigo es el de esa choza, no el de su casa (el revisor, 5.23)
+	var t := level_warm + Climate.felt(air_c, shelter, _weather, p.traits, active)
+	var now_d := float(Clock.day) + Clock.hour / 24.0
+	t += Clothing.warmth(shelter, Clothing.wearing(p.coat_until, now_d), Clothing.wearing(p.tunic_until, now_d))   # el abrigo de piel (12e) o la ropa de lino (5.23)
 	if st.get("k") == "dormir": t += Climate.BLANKETS_C
 	return t
 
@@ -2560,7 +2614,7 @@ func _unreachable_work(p: Person) -> bool:
 					var f := fields.get_field(id)
 					Events.say("No llegan al campo%s: queda de lado un rato." % ("" if f.is_empty() else " (cerca de %d, %d)" % [int(f.pos.x), int(f.pos.z)]), "warning")
 				return true
-			"entregar", "construir", "rastrillar", "salar", "guardar_sal", "trillar", "taller":   # rastrillar: no llegan a los estanques; salar: a la mesa del saladero (partir es al lado del árbol recién talado: paso 11)
+			"entregar", "construir", "rastrillar", "salar", "guardar_sal", "trillar", "taller", "cargar_horno":   # rastrillar: no llegan a los estanques; salar: a la mesa del saladero (partir es al lado del árbol recién talado: paso 11)
 				var id := SaveGame.whole(st, "obra", -1)
 				if sites and sites.mark_unreachable(id, until):
 					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
@@ -2569,7 +2623,7 @@ func _unreachable_work(p: Person) -> bool:
 						Events.say("No llegan a los estanques %s: están encerrados o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					elif st.get("k") == "trillar":   # la era de la granja (la siembra)
 						Events.say("No llegan a la era %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
-					elif st.get("k") in ["salar", "guardar_sal", "taller"]:   # el saladero (11e; el revisor: no quedaba de lado nunca) y los talleres
+					elif st.get("k") in ["salar", "guardar_sal", "taller", "cargar_horno"]:   # el saladero (11e; el revisor: no quedaba de lado nunca) y los talleres
 						Events.say("No llegan a la mesa %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					else:
 						Events.say("No llegan a la obra %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")

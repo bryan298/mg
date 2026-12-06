@@ -135,7 +135,7 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 			if st.get("anim") == ANIM_FISH:   # pescar: esperando con la caña y, al final, el tirón
 				return ANIM_REEL if step_t > SaveGame.num(st, "s") - REEL_S else ANIM_FISH
 			return ANIM_TAKE if st.get("anim") == ANIM_TAKE else ANIM_CHOP
-		"dejar", "entregar", "guardar", "guardar_sal", "piedra_camino": return ANIM_TAKE
+		"dejar", "entregar", "guardar", "guardar_sal", "piedra_camino", "cargar_horno": return ANIM_TAKE
 		"buey": return ANIM_TAKE   # le pone o le saca el yugo y engancha la rastra (10·3b)
 		"levantar": return ANIM_TAKE   # se carga el cuerpo al hombro (11.5·4c)
 		"cazar": return ANIM_IDLE   # la caza (12b): agachado y con el arco, lo pone Archer sobre el quieto

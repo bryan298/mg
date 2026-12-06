@@ -52,7 +52,7 @@ func residents() -> Dictionary:
 func free_beds(h: Dictionary, res: Dictionary = {}) -> int:
 	if not Sites.is_home(h): return 0
 	if res.is_empty(): res = residents()
-	return int(Sites.BUILDINGS[h.tipo].camas) - int(res.get(int(h.id), 0))
+	return Sites.beds_of(h) - int(res.get(int(h.id), 0))
 
 ## Una casa donde caben los dos y queda por lo menos una cama libre para un hijo (-1 si ninguna;
 ## como Banished: se juntan cuando hay una casa para ellos). Primero la de uno de ellos, si alcanza;

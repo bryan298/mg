@@ -196,11 +196,12 @@ static func delivery_job(stall: Dictionary, sites: Sites, now: float = -1.0, air
 		if not sites.lived(hid): continue
 		var cands: Array = []
 		var f := Sites.pantry_total(h) + sites.food_coming(hid)
-		if f <= PeopleBalance.HOME_FOOD_LOW and food_total > 0:
+		var room := Sites.food_cap_of(h)   # la casa que crece guarda más y repone antes (5.23)
+		if f <= Sites.food_low_of(h) and food_total > 0:
 			var kind := Decider.pantry_pick(sites.pantry_with_coming(hid), food_free)
 			if kind != "":
-				var n := mini(mini(PeopleBalance.MARKET_FOOD_CARRY, PeopleBalance.HOME_FOOD - f), int(food_free[kind]))
-				cands.append(["comida", kind, n, 1.0 - float(f) / float(PeopleBalance.HOME_FOOD)])
+				var n := mini(mini(PeopleBalance.MARKET_FOOD_CARRY, room - f), int(food_free[kind]))
+				cands.append(["comida", kind, n, 1.0 - float(f) / float(room)])
 		var w := Sites.firewood_of(h) + float(sites.firewood_coming(hid))
 		if w <= PeopleBalance.FIREWOOD_LOW and wood > 0:
 			var n := mini(mini(PeopleBalance.MARKET_FIREWOOD_CARRY, int(floor(PeopleBalance.HOME_FIREWOOD - w))), wood)

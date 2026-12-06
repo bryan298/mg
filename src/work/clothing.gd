@@ -19,10 +19,31 @@ const WATER_CAP: int = 6           ## baldes que entran en las tinas
 const COATS_CAP: int = 6           ## la pila de abrigos de la curtiduría (lleno, espera)
 const WEAR_REACH_M: float = 150.0  ## a buscar un abrigo va hasta tanto (más lejos, no deja lo suyo)
 const WARM_SHELTERS := ["afuera", "carpa", "casa_fria"]
+## La ropa de lino y los zapatos (los talleres, 5.23): de la sastrería y de la zapatería. La túnica abriga un
+## poco (menos que el abrigo de piel, y no se suman: con abrigo, lo que abriga es el abrigo); los zapatos no
+## abrigan. Las dos las pide la casa para crecer (HouseLevels). Duran un año de juego (PROPUESTO).
+const TUNIC_C: float = 2.0
+const TUNIC_DAYS: float = 28.0
+const SHOES_DAYS: float = 28.0
+## Qué se pone y cuánto le dura (el paso "ponerse" y el Decider).
+const GARMENTS := {"abrigo": COAT_DAYS, "ropa": TUNIC_DAYS, "zapatos": SHOES_DAYS}
 
-## Lo que suma el abrigo a lo que siente (puro): nada adentro de una casa con fuego.
-static func warmth(shelter: String, has_coat: bool) -> float:
-	return COAT_C if has_coat and shelter in WARM_SHELTERS else 0.0
+## Lo que suma lo que tiene puesto a lo que siente (puro): nada adentro de una casa con fuego.
+static func warmth(shelter: String, has_coat: bool, has_tunic: bool = false) -> float:
+	if not shelter in WARM_SHELTERS: return 0.0
+	if has_coat: return COAT_C
+	return TUNIC_C if has_tunic else 0.0
+
+## ¿Le hace falta una prenda nueva? (puro, para la ropa y los zapatos): no tiene, o se le gasta.
+static func wants(until: float, now: float) -> bool:
+	return until - now < COAT_WARN_DAYS
+
+## Lo que dice la carta de la ropa de lino y los zapatos (puro): "" si no tiene ninguno.
+static func garb_words(tunic_until: float, shoes_until: float, now: float) -> String:
+	var parts: Array = []
+	if wearing(tunic_until, now): parts.append("ropa de lino")
+	if wearing(shoes_until, now): parts.append("zapatos")
+	return "con " + " y ".join(parts) if not parts.is_empty() else ""
 
 ## ¿Tiene un abrigo que le dure? (puro)
 static func wearing(coat_until: float, now: float) -> bool:

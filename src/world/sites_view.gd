@@ -120,6 +120,11 @@ func refresh(id: int) -> void:
 		_nodes[id] = {"root": root, "marker": _load("obra", root), "building": _load(Sites.model_of(s.tipo), root), "stack": _load("pila_madera", root),
 			"frame": _load(frame_model, root) if frame_model != "" else null, "dirt": _dirt(root, s.tipo)}
 	var e: Dictionary = _nodes[id]
+	if String(s.tipo) == "choza" and String(e.get("modelo", "choza")) != Sites.model_for(s):   # la casa que crece (5.23): subió de nivel, su modelo nuevo
+		if e.building: (e.building as Node).queue_free()
+		e.building = _load(Sites.model_for(s), e.root)
+		e["modelo"] = Sites.model_for(s)
+		for k in ["luz", "snowed", "andamio", "rise_building", "rise_building_on"]: e.erase(k)
 	if not e.has("luz"):   # la ventana encendida (solo las casas la tienen): apagada desde el principio, también mientras se levanta
 		e["luz"] = (e.building as Node3D).find_child("Luz", true, false) if e.building else null
 		if e.luz != null: (e.luz as Node3D).visible = false
@@ -144,6 +149,14 @@ func refresh(id: int) -> void:
 	var want: int = int(Sites.pide_of(s).get("madera", 0))
 	var got: int = int(s.llego.get("madera", 0))
 	var left := 0.0 if done or want == 0 else float(got) / float(want) * (1.0 - p)
+	if s.has("mejora"):   # la mejora de una casa (5.23): lo que le llevan, apilado adelante, y se gasta a medida que se trabaja
+		var asks := Sites.asks_of(s)
+		var w := 0
+		var g := 0
+		for k in asks:
+			w += int(asks[k])
+			g += int(Sites.got_of(s).get(k, 0))
+		left = 0.0 if w == 0 else float(g) / float(w) * (1.0 - p)
 	if Sites.BUILDINGS[s.tipo].has("salina") and not e.has("ponds"):   # los estanques de la salina (11d)
 		e["ponds"] = pond_faces(b)
 	if e.has("ponds"): _show_ponds(e.ponds, s)

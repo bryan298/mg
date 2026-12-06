@@ -93,7 +93,7 @@ func test_en_el_decider() -> void:
 ## El bucle entero: del grano al pan, con un molinero y un panadero. La comida no se pierde ni se crea:
 ## el grano que se muele sale de la comida y el pan que se hornea entra.
 func test_del_grano_al_pan() -> void:
-	var st := _stocks(Vector3.ZERO, {"grano": 8})
+	var st := _stocks(Vector3.ZERO, {"grano": 8, "leña": 10})
 	var s := Sites.new()
 	var mill := _taller(s, st, "molino", Vector3(22, 0, 0))
 	var bakery := _taller(s, st, "panaderia", Vector3(22, 0, 14))
@@ -126,6 +126,10 @@ func test_del_grano_al_pan() -> void:
 		if q.carry == "harina": hands_flour += q.carry_n
 	assert_eq(st.total() + hands_food + st.eaten_total() + st.spoiled_total(), food0 + st.produced_food(), "la comida cuadra (el grano molido sale, el pan entra)")
 	assert_eq(st.amount("harina") + hands_flour + int(st.used.get("harina", 0)), int(st.produced.get("harina", 0)), "la harina cuadra")
+	var hands_wood := 0
+	for q in pp.all(): if q.carry == "leña": hands_wood += q.carry_n
+	assert_almost_eq(float(st.amount("leña") + hands_wood) + s.burned, 10.0, 0.001, "la leña cuadra: la del horno cuenta como quemada")
+	assert_gte(int(sim.stats.get("fuel", 0)), 1, "el panadero cargó el horno")
 
 ## La cantera saca piedra de la nada (es lo producido) hasta llenar su pila; el aserradero hace tablones.
 func test_la_cantera_y_el_aserradero() -> void:
@@ -157,3 +161,60 @@ func test_la_cantera_y_el_aserradero() -> void:
 	assert_eq(int(st.piles[_own(st, saw)].n), 9, "los tres troncos, nueve tablones")
 	assert_eq(int(st.used.get("madera", 0)), 3, "los troncos se gastaron")
 	assert_eq(st.amount("madera"), 0)
+
+func test_el_horno_gasta_lena() -> void:
+	var st := _stocks(Vector3.ZERO, {"harina": 6})
+	var s := Sites.new()
+	var id := _taller(s, st, "panaderia", Vector3(20, 0, 0))
+	var pp := People.new()
+	var p := _adult(pp, Vector3(18, 0, 2))
+	p.job = id
+	var ctx := {"hour": 10.0, "camp": Vector3.ZERO, "from": p.position, "stocks": st, "sites": s, "day": Clock.day, "air": 15.0, "job": s.get_site(id)}
+	var w := Decider.choose(p, ctx)
+	assert_eq(w.why[0][0], "puesto", "sin leña, no hornea")
+	assert_true("no hay leña para el horno" in String(w.plan[1].que), String(w.plan[1].que))
+	for i in st.piles.size(): if st.piles[i].tipo == "leña": st.piles[i].n = 8
+	var d := Decider.choose(p, ctx)
+	assert_eq(d.plan.map(func(x): return x.k), ["ir", "tomar", "ir", "cargar_horno"], "primero, leña para el horno")
+	assert_eq(int(d.plan[1].n), Crafts.FUEL_TRIP)
+	s.get_site(id)["combustible"] = 2
+	var e := Decider.choose(p, ctx)
+	assert_eq(e.plan.map(func(x): return x.k), ["ir", "tomar", "ir", "taller"], "con leña adentro, a hornear")
+	assert_false(Crafts.needs_fuel(Crafts.recipe("molino")), "el molino no quema leña")
+	assert_true(Crafts.short_of_fuel(Crafts.recipe("horno_tejas"), 1), "el horno de tejas pide dos por tanda")
+	var back := Sites.new()
+	back.load_state(JSON.parse_string(JSON.stringify(s.save_state())))
+	assert_eq(int(back.get_site(id).get("combustible", 0)), 2, "la leña del horno se guarda")
+
+func test_donde_se_ponen() -> void:
+	assert_string_contains(Crafts.place_why("cantera", 0, false), "rocas")
+	assert_eq(Crafts.place_why("cantera", 2, false), "", "con rocas cerca")
+	assert_string_contains(Crafts.place_why("barrero", 0, false), "lago")
+	assert_eq(Crafts.place_why("barrero", 0, true), "", "a la orilla de un lago")
+	assert_eq(Crafts.place_why("molino", 0, false), "", "el molino va donde sea")
+
+func test_la_ropa_de_lino_y_los_zapatos() -> void:
+	var st := _stocks(Vector3.ZERO, {"ropa": 2, "zapatos": 2})
+	var pp := People.new()
+	var p := _adult(pp, Vector3(3, 0, 2))
+	var ctx := {"hour": 10.0, "camp": Vector3.ZERO, "from": p.position, "stocks": st, "day": Clock.day, "air": 15.0}
+	var d := Decider.choose(p, ctx)
+	assert_eq(d.why[0][0], "vestirse", "sin nada que hacer, va a buscar ropa: %s" % str(d.why.slice(0, 3)))
+	assert_eq(st.piles[d.reserve].tipo, "ropa", "primero la ropa")
+	assert_eq(String(d.plan[-1].que), "se pone la túnica de lino")
+	p.tunic_until = float(Clock.day) + 20.0
+	var e := Decider.choose(p, ctx)
+	assert_eq(st.piles[e.reserve].tipo, "zapatos", "con ropa, los zapatos")
+	p.shoes_until = float(Clock.day) + 20.0
+	assert_false(Decider.choose(p, ctx).why.any(func(x): return x[0] == "vestirse"), "con las dos, nada")
+	assert_almost_eq(Clothing.warmth("afuera", false, true), Clothing.TUNIC_C, 0.001, "la túnica abriga afuera")
+	assert_almost_eq(Clothing.warmth("afuera", true, true), Clothing.COAT_C, 0.001, "con abrigo, lo que abriga es el abrigo")
+	assert_almost_eq(Clothing.warmth("casa", false, true), 0.0, 0.001, "adentro con fuego, nada")
+	assert_eq(Clothing.garb_words(p.tunic_until, p.shoes_until, float(Clock.day)), "con ropa de lino y zapatos")
+	var back := Person.new()
+	back.load_state(JSON.parse_string(JSON.stringify(p.save_state())))
+	assert_almost_eq(back.tunic_until, p.tunic_until, 0.001, "se guarda")
+	assert_almost_eq(back.shoes_until, p.shoes_until, 0.001)
+	var kid := _adult(pp, Vector3(3, 0, 4))
+	kid.born = Person.born_for(8.0, Clock.day)
+	assert_false(Decider.choose(kid, ctx.merged({"from": kid.position}, true)).why.any(func(x): return x[0] == "vestirse"), "los chicos no (hay poca)")

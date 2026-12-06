@@ -49,8 +49,8 @@ func free_beds() -> int:
 	var best := 0
 	for s in sites.sites:
 		if not Sites.is_home(s): continue
-		beds += int(Sites.BUILDINGS[s.tipo].camas)
-		best = maxi(best, int(Sites.BUILDINGS[s.tipo].camas) - int(res.get(int(s.id), 0)))
+		beds += Sites.beds_of(s)
+		best = maxi(best, Sites.beds_of(s) - int(res.get(int(s.id), 0)))
 	return mini(best, beds - people.count())
 
 ## Para cuántos días alcanza la comida guardada (pilas y despensas) con `extra` personas más.

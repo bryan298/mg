@@ -51,7 +51,7 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 	var free := {}    # casa → camas libres
 	var door := {}    # casa → su puerta
 	for h in homes:
-		free[h.id] = int(Sites.BUILDINGS[h.tipo].camas)
+		free[h.id] = Sites.beds_of(h)   # por su nivel (la casa que crece, 5.23)
 		door[h.id] = Sites.door_of(h)
 	var lives := {}   # persona → casa (solo las que valen)
 	for p in people:

@@ -121,6 +121,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var salt_left := 0   # el saladero (11e): para cuántos pescados alcanza la sal guardada
 	var job_hide := -1   # el curtidor (12e): la pila de pieles de donde traer una
 	var job_craft := -2  # los talleres (Crafts): la pila de donde traer lo que pide la receta (-1: no pide nada; -2: no le toca)
+	var job_fuel := -1   # y la de leña, si el horno no tiene para la próxima tanda
 	var job_vats := false   # el curtidor (12e): un balde de agua para las tinas
 	var farm_job := {}   # la granja (la siembra): {campo, tarea, celdas} de un campo de su área
 	var thresh_pile := -1   # la granja: la pila de gavillas para trillar
@@ -175,9 +176,12 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			if stocks:
 				for i in stocks.piles.size():
 					if int(stocks.piles[i].get("obra", -1)) == int(job_site.id) and stocks.piles[i].tipo == String(rc.a): own_pile = i
-			idle_why = Crafts.wait_why(rc, stocks.free_of(src) if src >= 0 else 0, int(stocks.piles[own_pile].n) if own_pile >= 0 else 0)
+			var fuel_pile := stocks.pile_of(String(rc.con), job_site.pos) if Crafts.needs_fuel(rc) and stocks else -1
+			var stored := int(job_site.get("combustible", 0))
+			idle_why = Crafts.wait_why(rc, stocks.free_of(src) if src >= 0 else 0, int(stocks.piles[own_pile].n) if own_pile >= 0 else 0, stored, stocks.free_of(fuel_pile) if fuel_pile >= 0 else 0)
 			if idle_why == "" and ctx_sites and ctx_sites.blocked(int(job_site.id), now): idle_why = "no llegan al taller"
 			if idle_why == "": job_craft = src
+			if idle_why == "" and Crafts.short_of_fuel(rc, stored): job_fuel = fuel_pile   # primero, leña para el horno
 			scores["oficio" if idle_why == "" else "puesto"] = JOB_SCORE if idle_why == "" else JOB_IDLE_SCORE
 		elif info.get("curte", false):   # el curtidor (12e): agua para las tinas; después, una piel de la pila del cazador
 			var hide_pile := stocks.pile_of("piel", job_site.pos) if stocks else -1
@@ -295,7 +299,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var pantry_kind := ""
 	if laborer and stocks and ctx_s and Sites.is_home(home):
 		var have_food := Sites.pantry_total(home) + ctx_s.food_coming(int(home.id))
-		var ps := pantry_score(have_food)
+		var ps := pantry_score(have_food, Sites.food_low_of(home))   # la casa más grande repone antes (5.23)
 		if ps > 0.0 and have_food > 0 and Market.covers(ctx_s, home, "comida", now): ps = 0.0   # se la lleva el mercader (10·4b)
 		if ps > 0.0:
 			var door := Sites.door_of(home)
@@ -413,6 +417,21 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			elif p.age(day) < PeopleBalance.ADULT_AGE and free_c <= int(coatless[0]): coat_pile = -1
 		if coat_pile >= 0:   # en otoño e invierno, antes que trabajar, pero solo si ya tiene frío
 			scores["vestirse"] = WEAR_SCORE_COLD if GameClock.season_of(day) >= 2 and Needs.value(p, Needs.WARMTH) < 70.0 else WEAR_SCORE
+	# La ropa de lino y los zapatos (los talleres, 5.23): el adulto que no tiene (o se le gastan) va a la pila
+	# de la sastrería o de la zapatería; sin apuro, como el abrigo fuera del invierno
+	var wear_kind := "abrigo"
+	if coat_pile < 0 and stocks and not night and not p.in_cradle and p.carry == "" and p.age(day) >= PeopleBalance.ADULT_AGE:
+		for kind in ["ropa", "zapatos"]:
+			var until := p.tunic_until if kind == "ropa" else p.shoes_until
+			if not Clothing.wants(until, now_days): continue
+			var gp := stocks.pile_of(kind, from)
+			if gp < 0: continue
+			var far_g: float = Vector2(stocks.piles[gp].uso.x - from.x, stocks.piles[gp].uso.z - from.z).length()
+			if far_g > Clothing.WEAR_REACH_M or _dangerous(ctx, stocks.piles[gp].uso) or too_late(hour, 2.0 * far_g, p.speed): continue
+			coat_pile = gp
+			wear_kind = kind
+			scores["vestirse"] = WEAR_SCORE
+			break
 	if not night and hour < Healing.CARE_UNTIL and not p.in_cradle and Healing.needs_care(p.wounded, p.health, p.treated_until, now_days, p.sick != "") and p.carry == "":
 		care_site = ctx.get("care_hut", func(_x): return {}).call(p)
 		if not care_site.is_empty():
@@ -600,17 +619,27 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				Plan.take(job_hide, pile.centro, "agarra una piel", 1),
 				Plan.go_to(free_spot(around(table, 0.8, from, 6), taken), "lleva la piel a la curtiduría"),
 				Plan.tan_hide(int(job_site.id), table, Clothing.TAN_S, "curte la piel y cose un abrigo")]
-		"vestirse":   # a la pila de la curtiduría, a buscar un abrigo de piel (12e)
+		"vestirse":   # a la pila de la curtiduría (12e), de la sastrería o de la zapatería (5.23), a buscar lo que le falta
 			reserve = coat_pile
 			var pile: Dictionary = stocks.piles[coat_pile]
-			plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar un abrigo de piel"),
-				Plan.take(coat_pile, pile.centro, "agarra un abrigo", 1),
-				Plan.wear("se pone el abrigo de piel")]
+			var words: Array = {"abrigo": ["un abrigo de piel", "agarra un abrigo", "se pone el abrigo de piel"], "ropa": ["ropa de lino", "agarra una túnica", "se pone la túnica de lino"],
+				"zapatos": ["zapatos", "agarra un par de zapatos", "se pone los zapatos"]}[wear_kind]
+			plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar " + String(words[0])),
+				Plan.take(coat_pile, pile.centro, String(words[1]), 1),
+				Plan.wear(String(words[2]))]
 		"oficio" when job_craft >= -1:   # un taller (Crafts): lo que pide de la pila más cerca, a la mesa, a trabajarlo
 			var rc: Dictionary = Sites.BUILDINGS[job_site.tipo].taller
 			var table := Sites.table_of(job_site)
 			var work_at := free_spot(around(table, 0.9, from, 6), taken)
-			if job_craft >= 0:
+			if job_fuel >= 0:   # el horno sin leña: primero, unos atados de la leñera
+				reserve = job_fuel
+				var fp: Dictionary = stocks.piles[job_fuel]
+				var nf := mini(Crafts.FUEL_TRIP, mini(stocks.free_of(job_fuel), Crafts.FUEL_CAP - int(job_site.get("combustible", 0))))
+				plan = [Plan.go_to(free_spot(beside(fp.uso, fp.centro), taken), "va a buscar leña para el horno"),
+					Plan.take(job_fuel, fp.centro, "agarra %d atados de leña" % nf if nf > 1 else "agarra un atado de leña", maxi(nf, 1)),
+					Plan.go_to(work_at, "lleva la leña al horno"),
+					Plan.fuel(int(job_site.id), table, "carga leña en el horno")]
+			elif job_craft >= 0:
 				reserve = job_craft
 				var pile: Dictionary = stocks.piles[job_craft]
 				var n := int(rc.get("n_de", 1))
@@ -949,7 +978,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			reserve_build = site_build
 			var site: Dictionary = sites.get_site(site_build)
 			plan = [Plan.go_to(free_spot(_spots_around(sites, site_build, from, p.rng), taken), "va a construir"),
-				Plan.build(site_build, Sites.BUILD_CHUNK, site.pos, "construye " + Sites.named(site.tipo))]
+				Plan.build(site_build, Sites.BUILD_CHUNK, site.pos, ("mejora la casa (la hace %s)" % HouseLevels.title(int(site.mejora.nivel)).to_lower()) if site.has("mejora") else "construye " + Sites.named(site.tipo))]
 	return {"plan": plan, "why": ranked(scores), "reserve": reserve, "reserve_node": reserve_node, "reserve_haul": reserve_haul, "reserve_build": reserve_build, "reserve_job": reserve_job, "reserve_firewood": reserve_firewood, "reserve_rake": reserve_rake, "reserve_pantry": reserve_pantry, "reserve_food": reserve_food,
 		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home, "reserve_granary": reserve_granary, "reserve_field": reserve_field, "reserve_barrow": reserve_barrow, "reserve_n": reserve_n, "reserve_ox": reserve_ox, "reserve_burial": reserve_burial, "reserve_road": reserve_road, "reserve_road_stone": reserve_road_stone}
 
@@ -1010,9 +1039,9 @@ static func firewood_score(have: float, air_c: float) -> float:
 
 ## Las ganas de llenar la despensa (puro, 10a): nada con más de HOME_FOOD_LOW raciones (contando
 ## las que vienen en camino); vacía, le gana a su puesto (si no, nadie llenaba la del que trabaja lejos).
-static func pantry_score(have: int) -> float:
-	if have > PeopleBalance.HOME_FOOD_LOW: return 0.0
-	return 0.42 + float(PeopleBalance.HOME_FOOD_LOW - have) / float(PeopleBalance.HOME_FOOD_LOW) * 0.2
+static func pantry_score(have: int, low: int = PeopleBalance.HOME_FOOD_LOW) -> float:
+	if have > low: return 0.0
+	return 0.42 + float(low - have) / float(maxi(low, 1)) * 0.2
 
 ## Las ganas de traer agua a la casa (puro, 10b): como la despensa, con su propio umbral.
 static func water_score(have: int) -> float:
@@ -1242,7 +1271,7 @@ static func road_stone_free(stocks: Stocks, sites: Sites) -> int:
 	var n := int(stocks.free_all().get("piedra", 0))
 	if sites:
 		for s in sites.sites:
-			if String(s.estado) == "obra": n -= maxi(sites.missing(int(s.id), "piedra"), 0)
+			if Sites.in_works(s): n -= maxi(sites.missing(int(s.id), "piedra"), 0)   # la mejora de una casa también es obra (el revisor)
 	return maxi(n, 0)
 
 static func _dangerous(ctx: Dictionary, pos: Vector3) -> bool:

@@ -15,6 +15,10 @@ var t = null
 var clock = null
 var fails := 0
 var ids := {}            ## tipo → obra
+## Lo que da cada uno: se mide con lo producido y no con su pila, porque lo de un taller lo gasta el
+## siguiente (la tela, la sastrería) y la gente se lleva lo que usa (las túnicas, para ponérselas).
+const DA := {"molino": "harina", "panaderia": "pan", "tejedor": "tela", "sastre": "ropa", "aserradero": "tablones", "cantera": "piedra"}
+var base := {}           ## lo producido de cada cosa al empezar
 var shot_i := 0
 
 func _initialize() -> void:
@@ -36,6 +40,9 @@ func _ready_world() -> bool:
 func _own(id: int) -> int:
 	for i in m.stocks.piles.size(): if int(m.stocks.piles[i].get("obra", -1)) == id: return i
 	return -1
+
+func _made(tipo: String) -> int:
+	return int(m.stocks.produced.get(DA[tipo], 0)) - int(base.get(tipo, 0))
 
 func _process(_d: float) -> bool:
 	if Time.get_ticks_msec() > 420000: print("TIMEOUT"); quit(); return false
@@ -75,7 +82,7 @@ func _process(_d: float) -> bool:
 			for tipo in ids: _check("%s con su pila" % tipo, _own(int(ids[tipo])) >= 0)
 			# Lo que piden, como si hubiera habido cosecha (los campos y la caza vienen después en el año)
 			var kk := 0
-			for e in [["grano", 12], ["lino", 8], ["piel", 4], ["madera", 6]]:
+			for e in [["grano", 12], ["lino", 8], ["piel", 4], ["madera", 6], ["leña", 12]]:   # la leña, para el horno de la panadería
 				var pile: int = m.stocks.pile_for(e[0])
 				if pile < 0:   # el grano y el lino viven en la granja, la piel en la cabaña del cazador: una pila suelta al lado del campamento
 					var c: Vector3 = t.spawn + Vector3(14.0, 0.0, -6.0 + kk * 2.5)
@@ -86,6 +93,7 @@ func _process(_d: float) -> bool:
 				m.stocks.deposit_at(pile, e[0], e[1])
 				m.stocks.harvested(e[0], e[1])
 			_check("las pilas de lo que piden, cargadas", m.stocks.amount("grano") == 12 and m.stocks.amount("lino") == 8 and m.stocks.amount("piel") == 4, "grano %d lino %d piel %d" % [m.stocks.amount("grano"), m.stocks.amount("lino"), m.stocks.amount("piel")])
+			for tipo in DA: base[tipo] = int(m.stocks.produced.get(DA[tipo], 0))
 			m.people_sim.jobs_dirty = true
 			clock.running = true
 			clock.set_speed(5.0)
@@ -94,7 +102,7 @@ func _process(_d: float) -> bool:
 			# Hasta que cada uno con gente dé lo suyo (la panadería y la sastrería, después del molino y el telar)
 			var all_done := true
 			for tipo in CON_GENTE:
-				if ids.has(tipo) and int(m.stocks.piles[_own(int(ids[tipo]))].n) <= 0: all_done = false
+				if ids.has(tipo) and _made(tipo) <= 0: all_done = false
 			if not all_done and _wait(240000):
 				if Time.get_ticks_msec() - shot_i > 20000:   # cada 20 s, qué hace cada uno (shot_i sirve de reloj hasta las fotos)
 					shot_i = Time.get_ticks_msec()
@@ -107,7 +115,7 @@ func _process(_d: float) -> bool:
 			for tipo in CON_GENTE:
 				if not ids.has(tipo): continue
 				var n := int(m.stocks.piles[_own(int(ids[tipo]))].n)
-				_check("%s dio lo suyo" % tipo, n > 0, "%d en su pila" % n)
+				_check("%s dio lo suyo" % tipo, _made(tipo) > 0, "%d hechos, %d en su pila" % [_made(tipo), n])
 				var who: Array = m.people.all().filter(func(p): return p.job == int(ids[tipo]))
 				_check("%s tiene trabajador" % tipo, not who.is_empty())
 			_check("el pan se come: es comida", m.stocks.is_food("pan"))

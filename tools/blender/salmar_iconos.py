@@ -1693,28 +1693,86 @@ def bounds():
             hi = Vector((max(hi.x, w.x), max(hi.y, w.y), max(hi.z, w.z)))
     return lo, hi
 
+# Vista por tipo. "verts": el encuadre se ajusta a los vértices proyectados y no a las 8 esquinas de la
+# caja: los talleres de la fase 14 traen su parche de tierra y, con la caja, los bajos o con el montón en
+# una esquina (cantera, barrero, horno) quedaban chicos en el disco. az/el giran la vista 3/4 para que
+# se vea lo que dice qué es (el horno de la panadería, el muñeco del sastre, los zapatos colgados).
+RADIO_VERTS = 0.76   # hasta dónde llena el disco un encuadre "verts" (el pergamino llega a 0.84)
+VISTA = {
+    "molino": {"fit": "verts"},
+    "panaderia": {"fit": "verts", "az": -20},                    # el horno al costado, a la vista
+    "tejedor": {"fit": "verts", "az": -20},                      # el telar de frente bajo el alero
+    "sastre": {"fit": "verts", "az": -20, "el": 18},             # el frente: la mesa con la tela y el muñeco
+    "zapatero": {"fit": "verts", "az": -20, "el": 18},           # el frente: el cuero colgado y los zapatos
+    "aserradero": {"fit": "verts", "el": 16},                   # más bajo: el tronco y la sierra bajo el techo
+    "horno_tejas": {"fit": "verts"}, "cantera": {"fit": "verts"},
+    "barrero": {"fit": "verts", "az": -20, "quitar": ["Tierra_Osc"]},   # sin el parche: el pozo de arcilla
+    "casa": {"fit": "verts"}, "casa_piedra": {"fit": "verts"},
+}
+
+def quitar_materiales(nombres):
+    """Borra las caras con esos materiales (el parche de tierra de un taller que es casi todo suelo)."""
+    import bmesh
+    for o in bpy.context.scene.objects:
+        if o.type != "MESH": continue
+        idx = {i for i, m in enumerate(o.data.materials) if m and m.name in nombres}
+        if not idx: continue
+        bm = bmesh.new(); bm.from_mesh(o.data)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in idx], context="FACES")
+        bm.to_mesh(o.data); bm.free(); o.data.update()
+
 def setup_render(t):
     scene = bpy.context.scene
+    vista = VISTA.get(t, {})
+    if vista.get("quitar"):
+        quitar_materiales(vista["quitar"]); bpy.context.view_layer.update()
     lo, hi = bounds()
     center = (lo + hi) * 0.5
     # Vista 3/4 desde el frente-derecha y un poco arriba. glTF importa con Y arriba
     # convertido a Z arriba: el frente de los modelos (−Y en el kit) queda en −Y.
-    az, el = math.radians(-38), math.radians(28)
+    az, el = math.radians(vista.get("az", -38)), math.radians(vista.get("el", 28))
     d = Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
     cam = bpy.data.cameras.new("Cam"); cam.type = "ORTHO"
     co = bpy.data.objects.new("Cam", cam); scene.collection.objects.link(co)
     co.location = center + d * 60.0
     co.rotation_euler = (center - co.location).to_track_quat("-Z", "Y").to_euler()
-    # Encuadre: proyectar las 8 esquinas al plano de la cámara
+    # Encuadre: proyectar las 8 esquinas al plano de la cámara (o todos los vértices, con "verts")
     bpy.context.view_layer.update()
     inv = co.matrix_world.inverted()
     xs, ys = [], []
-    for x in (lo.x, hi.x):
-        for y in (lo.y, hi.y):
-            for z in (lo.z, hi.z):
-                p = inv @ Vector((x, y, z)); xs.append(p.x); ys.append(p.y)
+    if vista.get("fit") == "verts":
+        pts = []
+        for o in scene.objects:
+            if o.type != "MESH" or not len(o.data.vertices): continue
+            m = inv @ o.matrix_world
+            v = np.empty(len(o.data.vertices) * 3, dtype=np.float32)
+            o.data.vertices.foreach_get("co", v)
+            pts.append((v.reshape(-1, 3) @ np.array(m.to_3x3(), dtype=np.float32).T + np.array(m.translation, dtype=np.float32))[:, :2])
+        P = np.concatenate(pts)
+        xs = [float(P[:, 0].min()), float(P[:, 0].max())]; ys = [float(P[:, 1].min()), float(P[:, 1].max())]
+    else:
+        for x in (lo.x, hi.x):
+            for y in (lo.y, hi.y):
+                for z in (lo.z, hi.z):
+                    p = inv @ Vector((x, y, z)); xs.append(p.x); ys.append(p.y)
     w = max(xs) - min(xs); h = max(ys) - min(ys)
     cam.ortho_scale = max(w, h) * 1.08
+    if vista.get("fit") == "verts":
+        # Que el edificio llene el disco hasta RADIO_VERTS, sea cuadrado o chato: el menor encuadre en que
+        # todos los vértices caen en ese círculo (centrado donde fit_building deja el centro del disco,
+        # un poco arriba del centro del render) y dentro del cuadro del render.
+        lado = int(SIZE * 0.76)
+        sube = (SIZE / 2 - ((SIZE - lado) // 2 - int(SIZE * 0.03) + lado / 2)) / lado
+        radio = RADIO_VERTS * (SIZE / 2) / lado
+        cx, cy = (xs[0] + xs[1]) / 2, (ys[0] + ys[1]) / 2
+        def cabe(s):
+            r = np.sqrt((P[:, 0] - cx) ** 2 + (P[:, 1] - (cy + sube * s)) ** 2).max()
+            return r <= radio * s and max(w, h) * 1.08 <= s
+        a, b = max(w, h) * 1.08, max(w, h) * 3
+        for _ in range(40):
+            if cabe((a + b) / 2): b = (a + b) / 2
+            else: a = (a + b) / 2
+        cam.ortho_scale = b
     co.location += co.matrix_world.to_3x3() @ Vector(((max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2, 0))
     scene.camera = co
     # Luz: sol cálido de frente-izquierda, relleno frío del cielo
@@ -1893,7 +1951,11 @@ def save_rgba(a, path):
 # ── Principal ───────────────────────────────────────────────────────────────
 
 CATS = ["cat_resources", "cat_storage", "cat_defense", "cat_naval"]
+# Fase 14: los talleres nuevos y las casas de nivel 2 y 3 (para la ficha de la casa), desde sus modelos
+FASE14 = ["molino", "panaderia", "tejedor", "sastre", "zapatero", "aserradero", "horno_tejas",
+          "cantera", "barrero", "casa", "casa_piedra"]
 if WHICH == "all": targets = TYPES + CATS
+elif WHICH == "fase14": targets = FASE14
 elif WHICH == "cats": targets = CATS
 elif WHICH == "recursos": targets = ["res_" + r for r in RESOURCES + FARMING + LOGISTICS + LIFE + ROADS + [c for c in CRAFTS if c not in RESOURCES]]
 elif WHICH == "talleres": targets = ["res_" + r for r in CRAFTS]

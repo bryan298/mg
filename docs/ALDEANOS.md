@@ -710,10 +710,10 @@ Pedido del usuario el 4 de diciembre a la noche: "las amenazas podemos comenzar 
 
 - **12d, hecho:** la choza de la curandera con su huerta de hierbas (de primavera a otoño), la cura a su mesa (con una hierba, más rápido) y sus dos camas para los caídos (reservadas); la venda en el antebrazo; la carta dice la herida. Lo que cura es la rapidez con que se repone: con hambre, sed o frío no se cura nadie. La enfermedad va aparte (es una causa nueva de bajas en un invierno que ya mata).
 - **12a, 12b y 12c, hechos.** La fauna (cuatro manchones de ciervos, dos guaridas de lobos en claros del bosque), el cazador con su cabaña, su gesto de arquero y la carne y la piel, y los lobos: el acecho, la huida a una casa, la pelea con el hacha, el caído que se desangra y el rescate al hombro a la cama más cerca; el cazador sale a defender.
-- **Para decidir con el usuario:**
-  1. **El lobo muerto:** hoy el cazador lo trae y le saca la piel y algo de carne (no va a la fosa común, que queda para los asaltantes).
-  2. **Lo de los lobos, en números** (Fight, todos PROPUESTOS): una manada de tres que alcanza a un desarmado lejos de una casa lo voltea; si lo ve a tiempo y corre, llega sano. ¿Más o menos peligrosos?
-  3. **Las obras no miran los árboles** al ponerse (se pueden levantar entre los troncos). ¿Talarlos al trazar la obra, como Farthest Frontier, o impedir ponerlas ahí?
+- **Decidido por el usuario (6-dic):**
+  1. **El lobo muerto:** queda como está: el cazador lo trae y le saca la piel y algo de carne (no va a la fosa común, que queda para los asaltantes).
+  2. **Lo de los lobos, en números:** más peligrosos, en un punto intermedio entre como estaban y "más peligrosos". El usuario propuso además que la manada pueda matar, no solo voltear: en el peor caso (tres lobos alcanzan a un desarmado lejos de una casa), la mitad de las veces lo matan y la otra mitad queda caído, a punto de morir (a confirmar cómo escala con menos lobos). Los números finales, medidos, en 5.24.
+  3. **Las obras entre árboles:** se talan al trazar, como Farthest Frontier. Corrección de la premisa: la herramienta ya no dejaba poner una obra con un TRONCO adentro de su círculo ("hay árboles o rocas: cosechalos primero", desde el 3-dic), pero mira solo el tronco: las copas y las esquinas del edificio quedan entre los árboles. Ahora, al ponerla a mano, lo que cae en su huella se marca para talar y la obra espera a que esté limpio. Detalle en 5.24.
 
 ### Lo que hay que resolver antes del 12b y el 12c (anotado el 5 de diciembre)
 
@@ -787,13 +787,23 @@ Pedido del usuario (6-dic): "el pan, la ropa de lino y la casa que crece, el cal
 | barrero | nada | arcilla | → 2, 25 s |
 | horno de tejas | arcilla | tejas | 2 → 4, 40 s |
 | cantera | nada | piedra | → 1, 30 s |
-Todos los números son PROPUESTOS. Las cuentas cierran: lo que se convierte va a `used` y lo que sale a `produced` (la comida y los troncos de la partida emulada cuadran); la cantera y el barrero cuentan como cosechado. Por ahora no tienen dónde ponerse (la cantera en cualquier lado, no junto a la roca; el barrero no junto al agua) y el horno de la panadería no gasta leña: anotado para pulir.
+Todos los números son PROPUESTOS. Las cuentas cierran: lo que se convierte va a `used` y lo que sale a `produced` (la comida y los troncos de la partida emulada cuadran); la cantera y el barrero cuentan como cosechado.
 
-**La casa que crece (la lógica, hecha; la integración, pendiente):** `HouseLevels` (puro, 24 pruebas): choza (1) → casa (2: 6 tablones, 8 tejas, 2 piedras, 80 s) → casa de piedra (3: 10 piedras, 10 tejas, 4 tablones, 120 s); camas 4/6/8, calor con leña +0/+2/+4 °C, despensa 12/16/20. Sube de a un nivel si tiene cubierto (PROPUESTO): al 2, comida variada (2 tipos en 3 días), leña (ningún día sin leña cuando hacía falta) y ropa (todos los adultos con ropa o abrigo); al 3, además pan, zapatos y 3 tipos de comida. Lo que falta para integrarla:
-- el día de cada comida por casa y los días sin leña (hoy no se guardan con fecha);
-- que la gente se ponga la ropa de lino y los zapatos (como el abrigo de 12e);
-- la mejora como obra sobre la casa habitada (los peones llevan los materiales y trabajan mientras la familia sigue viviendo ahí), el modelo nuevo y las camas de más;
-- la ficha de la casa con su nivel, lo que le falta y el botón de mejorar.
+**El pulido (hecho, 6-dic tarde):**
+- **Dónde se ponen:** la cantera, con rocas a menos de 35 m (`Crafts.ROCKS_M`); el barrero, a la orilla de un lago de agua dulce, a menos de 22 m (`Crafts.SHORE_M`). Si no, la herramienta de construir dice por qué no (`Crafts.place_why`).
+- **Los hornos queman leña:** la panadería gasta 1 por tanda y el horno de tejas 2 (`con`/`n_con` en la receta). El que trabaja carga el horno (paso `cargar_horno`, de a 3, hasta 6 adentro) y sin leña espera y lo dice ("no hay leña para el horno"). La leña del horno se suma a `sites.burned`, así que la cuenta de la leña sigue cerrando.
+- **La ropa de lino y los zapatos se usan:** como el abrigo de 12e, el adulto que no tiene va a buscarlos a la pila y se los pone; duran 28 días (`Clothing.GARMENTS`). La túnica abriga +2 °C; con abrigo manda el abrigo. La ficha del aldeano dice qué lleva puesto.
+- **Los medallones** de los nueve talleres, la casa y la casa de piedra (`assets/ui/buildings/`, grupo `fase14` de `salmar_iconos.py`, con un encuadre que llena el disco igual en todos). A 60 px el sastre y el zapatero casi no se distinguen; en el menú los separa el nombre.
+
+**La casa que crece (hecha):** `HouseLevels` (puro, 24 pruebas): choza (1) → casa (2: 6 tablones, 8 tejas, 2 piedras, 80 s) → casa de piedra (3: 10 piedras, 10 tejas, 4 tablones, 120 s); camas 4/6/8, calor con leña +0/+2/+4 °C, despensa 12/16/20. Sube de a un nivel si tiene cubierto (PROPUESTO): al 2, comida variada (2 tipos en 3 días), leña (ningún día sin leña cuando hacía falta) y ropa (todos los adultos con ropa o abrigo); al 3, además pan, zapatos y 3 tipos de comida. En el juego:
+- **Lo que se anota por casa:** el día de cada comida que se come ahí (`note_meal`) y los días en que hacía falta prender y no había leña (`note_cold`, los últimos 4). `Sites.house_snapshot` arma la foto que lee `HouseLevels.check`.
+- **El aviso:** cuando una casa tiene lo que pide, "La casa de X puede crecer a casa: tiene lo que pide (mirá su ficha)", una vez por casa y por nivel. La mejora la pide el jugador, como en Farthest Frontier.
+- **La ficha:** "PARA SER CASA" con cada requisito en ✓ o ✗, el costo y el botón Mejorar (apagado si no puede). Mientras se mejora, "MEJORANDO A CASA" con el material que llegó y "Cancelar la mejora", que pide confirmar y devuelve lo entregado a las pilas.
+- **La mejora es una obra sobre la casa habitada** (`s.mejora`: nivel, llego, trabajo): los peones le llevan el material y la levantan como a una obra nueva, con la familia adentro (sigue siendo casa). Al terminar, el material queda en la casa (la cuenta cierra), sube el nivel, cambia el modelo, se reacomoda la gente con las camas de más y avisa "La casa terminó su mejora: ahora es casa, con 6 camas".
+- **La despensa más grande se usa:** la casa repone antes (`Sites.food_low_of`: con 5 raciones o menos la choza, 7 la casa, 8 la de piedra; más gente, más reserva) y el mercader la llena hasta su tope (12/16/20).
+- **La mejora es una obra más:** arranca sin prioridad y la ficha deja dársela; los caminos no se llevan su piedra; avisa si se traba (sin aserradero o sin horno de tejas, por ejemplo) y los bueyes le arrastran la piedra.
+- **Se guarda** el nivel, la mejora a medias, las comidas, los días sin leña y el aviso ya dado; una partida de antes carga como choza. Lo que llegó en cada mejora terminada queda en la casa también después de cargar (la cuenta de la piedra cierra).
+- Pruebas: `test_casa_crece_juego` (7) y `sonda_casa_crece` (de la choza a la casa en el juego, con fotos).
 
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 

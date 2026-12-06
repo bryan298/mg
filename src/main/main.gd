@@ -234,6 +234,9 @@ func _ready() -> void:
 	sites_view.terrain = t
 	sites_view.setup(sites)
 	sites.changed.connect(_on_site_changed)
+	sites.upgraded.connect(func(id: int, lvl: int):   # la casa que crece (5.23): más camas, se acomodan
+		if people_sim: people_sim.rehouse()
+		if not _restoring: Events.say("La casa terminó su mejora: ahora es %s, con %d camas." % [HouseLevels.title(lvl).to_lower(), HouseLevels.beds(lvl)], "info"))
 	barrows_view = BarrowsView.new()   # las carretillas del depósito y el granero, estacionadas (10·2)
 	barrows_view.name = "Carretillas"
 	add_child(barrows_view)

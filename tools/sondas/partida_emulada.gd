@@ -724,7 +724,7 @@ func _write_day() -> void:
 	var delivered := 0
 	var homes := 0.0
 	for sd in m.sites.sites:
-		delivered += int(sd.llego.get("madera", 0))
+		delivered += int(sd.llego.get("madera", 0)) + (int(sd.mejora.llego.get("madera", 0)) if sd.has("mejora") else 0)
 		homes += float(sd.get("lena", 0.0))
 	var wood_now: int = m.stocks.amount("madera") + hands.madera + int(m.stocks.used.get("madera", 0)) + delivered
 	if wood_now != int(m.stocks.produced.get("madera", 0)): _fail("los troncos no cuadran: %d contra %d talados" % [wood_now, int(m.stocks.produced.get("madera", 0))])
@@ -732,7 +732,7 @@ func _write_day() -> void:
 	var stone_hands := 0
 	for p in m.people.all(): if p.carry == "piedra": stone_hands += p.carry_n
 	var stone_sites := 0
-	for sd in m.sites.sites: stone_sites += int(sd.llego.get("piedra", 0))
+	for sd in m.sites.sites: stone_sites += int(sd.llego.get("piedra", 0)) + (int(sd.mejora.llego.get("piedra", 0)) if sd.has("mejora") else 0)
 	var stone_now: int = m.stocks.amount("piedra") + stone_hands + stone_sites + m.roads.stone_waiting() + m.roads.spent + int(m.stocks.used.get("piedra", 0))
 	if stone_now != start_stone + int(m.stocks.produced.get("piedra", 0)): _fail("la piedra no cuadra: %d (pilas %d, manos %d, obras %d, caminos %d esperando y %d puestas) contra %d al llegar + %d picadas" % [stone_now, m.stocks.amount("piedra"), stone_hands, stone_sites, m.roads.stone_waiting(), m.roads.spent, start_stone, int(m.stocks.produced.get("piedra", 0))])
 	if not m.roads.roads.is_empty():   # los caminos (13d): cuántos, cuánto hecho y cuántos viajes fueron por ellos

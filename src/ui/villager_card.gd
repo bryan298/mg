@@ -139,7 +139,11 @@ func _refresh() -> void:
 	for k in Needs.KEYS:
 		var v := Needs.value(p, k)
 		var words := Needs.describe(k, v)
-		if k == Needs.WARMTH: words += " · " + Clothing.words(p.coat_until, float(Clock.day) + Clock.hour / 24.0, p.sex == "f")   # el abrigo de piel (12e)
+		if k == Needs.WARMTH:   # el abrigo de piel (12e), la ropa de lino y los zapatos (5.23)
+			var now_d := float(Clock.day) + Clock.hour / 24.0
+			words += " · " + Clothing.words(p.coat_until, now_d, p.sex == "f")
+			var garb := Clothing.garb_words(p.tunic_until, p.shoes_until, now_d)
+			if garb != "": words += " · " + garb
 		_set_bar(k, v, words)
 	_set_bar("vida", p.health, health_words(p, float(Clock.day) + Clock.hour / 24.0))
 	var mood := Needs.mood(p)

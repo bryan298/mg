@@ -8,6 +8,7 @@ extends RefCounted
 ## Las reservas no se guardan (al cargar, quien iba a una obra decide de nuevo).
 
 signal finished(id: int)
+signal upgraded(id: int, level: int)   ## una casa terminó su mejora (la casa que crece, 5.23)
 signal changed(id: int)
 signal removed(id: int)            ## se canceló la obra
 
@@ -109,7 +110,7 @@ const BUILDINGS := {
 		"pilas": [["harina", Vector3(2.35, 0.0, -0.3)]], "solido": [3.48, 2.51], "solido_c": [0.0, -0.54], "armazon": "armazon_molino"},
 	"panaderia": {"nombre": "panadería", "fem": true, "pide": {"madera": 5, "piedra": 4}, "trabajo": 70.0, "radio": 2.8, "constructores": 2,
 		"puestos": 1, "oficio": ["panadero", "panadera"], "oficios": "panaderos", "mesa": Vector3(-0.45, 0.0, 1.75),
-		"taller": {"de": "harina", "n_de": 2, "a": "pan", "n_a": 3, "s": 30.0, "que": "amasa y hornea el pan", "va": "va a buscar harina para el pan"},
+		"taller": {"de": "harina", "n_de": 2, "a": "pan", "n_a": 3, "s": 30.0, "que": "amasa y hornea el pan", "va": "va a buscar harina para el pan", "con": "leña", "n_con": 1},
 		"pilas": [["pan", Vector3(-3.05, 0.0, 0.95)]], "solido": [5.02, 3.06], "solido_c": [0.07, -0.26], "armazon": "armazon_panaderia"},
 	"tejedor": {"nombre": "telar", "fem": false, "pide": {"madera": 5}, "trabajo": 55.0, "radio": 2.3, "constructores": 2,
 		"puestos": 1, "oficio": ["tejedor", "tejedora"], "oficios": "tejedores", "mesa": Vector3(0.0, 0.0, 0.3),
@@ -129,14 +130,14 @@ const BUILDINGS := {
 		"pilas": [["tablones", Vector3(3.3, 0.0, -0.2)]], "solido": [4.7, 1.69], "solido_c": [-0.7, -0.19], "armazon": "armazon_aserradero"},
 	"horno_tejas": {"nombre": "horno de tejas", "fem": false, "pide": {"madera": 3, "piedra": 6}, "trabajo": 70.0, "radio": 3.3, "constructores": 2,
 		"puestos": 1, "oficio": ["tejero", "tejera"], "oficios": "tejeros", "mesa": Vector3(0.0, 0.0, 1.17),
-		"taller": {"de": "arcilla", "n_de": 2, "a": "tejas", "n_a": 4, "s": 40.0, "que": "moldea y cuece las tejas", "va": "va a buscar arcilla"},
+		"taller": {"de": "arcilla", "n_de": 2, "a": "tejas", "n_a": 4, "s": 40.0, "que": "moldea y cuece las tejas", "va": "va a buscar arcilla", "con": "leña", "n_con": 2},
 		"pilas": [["tejas", Vector3(3.8, 0.0, -0.3)]], "solido": [5.66, 2.72], "solido_c": [-0.06, -0.32], "armazon": "armazon_horno_tejas"},
 	"cantera": {"nombre": "cantera", "fem": true, "pide": {"madera": 4}, "trabajo": 50.0, "radio": 5.0, "constructores": 2,
-		"puestos": 2, "oficio": ["cantero", "cantera"], "oficios": "canteros", "mesa": Vector3(-0.6, 0.0, -0.17),
+		"puestos": 2, "oficio": ["cantero", "cantera"], "oficios": "canteros", "rocas": true, "mesa": Vector3(-0.6, 0.0, -0.17),
 		"taller": {"de": "", "a": "piedra", "n_a": 1, "s": 30.0, "que": "corta un bloque de piedra"},
 		"pilas": [["piedra", Vector3(4.5, 0.0, 0.7)]], "solido": [6.02, 3.73], "solido_c": [0.01, -2.14], "armazon": "armazon_cantera"},
 	"barrero": {"nombre": "barrero", "fem": false, "pide": {"madera": 2}, "trabajo": 30.0, "radio": 3.0, "constructores": 2,
-		"puestos": 1, "oficio": ["barrero", "barrera"], "oficios": "barreros", "mesa": Vector3(0.15, 0.0, 1.17),
+		"puestos": 1, "oficio": ["barrero", "barrera"], "oficios": "barreros", "orilla": true, "mesa": Vector3(0.15, 0.0, 1.17),
 		"taller": {"de": "", "a": "arcilla", "n_a": 2, "s": 25.0, "que": "saca arcilla del pozo", "herramienta": "pala"},
 		"pilas": [["arcilla", Vector3(2.7, 0.0, -0.3)]], "solido": [3.23, 3.54], "solido_c": [-0.13, -0.73], "armazon": "armazon_barrero"},
 	"saladero": {"nombre": "saladero", "fem": false, "pide": {"madera": 4}, "trabajo": 55.0, "radio": 2.3, "constructores": 2,
@@ -372,7 +373,7 @@ func homes_count() -> int:
 		if is_home(s) and lived(int(s.id)): n += 1
 		elif beds > 0:
 			n += 1
-			beds -= int(BUILDINGS[s.tipo].camas)
+			beds -= beds_of(s)
 	return n
 
 ## Cuánto hay de algo en toda la aldea (las metas por edificio, 10·1): en las pilas, en las despensas
@@ -505,14 +506,16 @@ func store_firewood(id: int, n: int) -> int:
 
 ## Pasan `hours` horas con ese aire: cada casa quema lo suyo (Climate.burn_rate). Avisa cuando una
 ## se queda sin leña.
-func burn(hours: float, air_c: float) -> void:
+func burn(hours: float, air_c: float, day: int = -1) -> void:
 	var rate := Climate.burn_rate(air_c) * hours
 	if rate <= 0.0: return
 	for s in sites:
 		if not is_home(s): continue
 		if occupied is Dictionary and not (occupied as Dictionary).has(int(s.id)): continue   # vacía: no la prende nadie
 		var had := firewood_of(s)
-		if had <= 0.0: continue
+		if had <= 0.0:   # hacía falta prender y no había: el día queda anotado (la casa que crece, 5.23)
+			if day >= 0: note_cold(s, day)
+			continue
 		var used: float = minf(had, rate)
 		s["lena"] = had - used
 		burned += used
@@ -520,6 +523,39 @@ func burn(hours: float, air_c: float) -> void:
 			s["lena"] = 0.0
 			out_of_firewood.emit(int(s.id))
 			changed.emit(int(s.id))
+
+## Un día en que la casa necesitó leña y no tuvo (se guardan los últimos 4: la casa que crece mira 3).
+static func note_cold(s: Dictionary, day: int) -> void:
+	var days: Array = s.get("sin_lena", [])
+	if days.has(day): return
+	days.append(day)
+	s["sin_lena"] = days.slice(maxi(days.size() - 4, 0))
+
+## Alguien de la casa comió `kind` (la variedad de la casa que crece, 5.23): el día de juego con su hora.
+func note_meal(id: int, kind: String, now_days: float) -> void:
+	var s := get_site(id)
+	if not is_home(s): return
+	if not s.has("comidas"): s["comidas"] = {}
+	s.comidas[kind] = now_days
+
+## La foto de una casa para HouseLevels.check (puro con lo que se le pasa): `residents` las personas que
+## viven ahí; `now_days` el día con su hora.
+static func house_snapshot(s: Dictionary, residents: Array, now_days: float) -> Dictionary:
+	var meals := {}
+	var raw: Dictionary = s.get("comidas", {})
+	for k in raw: meals[k] = now_days - float(raw[k])
+	var today := int(floor(now_days))
+	var cold := 0
+	for d in s.get("sin_lena", []): if int(d) > today - 3: cold += 1
+	var adults := 0
+	var clothed := 0
+	var shod := 0
+	for p in residents:
+		if p.age(now_days) < PeopleBalance.ADULT_AGE: continue
+		adults += 1
+		if Clothing.wearing(p.tunic_until, now_days) or Clothing.wearing(p.coat_until, now_days): clothed += 1
+		if Clothing.wearing(p.shoes_until, now_days): shod += 1
+	return {"nivel": level_of(s), "comidas": meals, "dias_sin_lena_3d": cold, "adultos": adults, "con_ropa": clothed, "con_zapatos": shod}
 
 ## `who` sale a buscar `n` atados para su casa: los demás vecinos ya los cuentan (se borra al
 ## guardarlos o si se interrumpe: release).
@@ -575,7 +611,7 @@ func pantry_free_all(id: int) -> Dictionary:
 func store_food(id: int, kind: String, n: int) -> int:
 	var s := get_site(id)
 	if not is_store(s) or n <= 0 or not PeopleBalance.FOODS.has(kind): return 0
-	var put := clampi(n, 0, maxi(food_cap(String(s.tipo)) - pantry_total(s), 0))
+	var put := clampi(n, 0, maxi(food_cap_of(s) - pantry_total(s), 0))
 	if put <= 0: return 0
 	var d: Dictionary = pantry_of(s).duplicate()
 	d[kind] = int(d.get(kind, 0)) + put
@@ -957,19 +993,98 @@ func blocked(id: int, now: float) -> bool:
 		return false
 	return true
 
+# ── La casa que crece (5.23): la mejora es una obra sobre la casa habitada ──────
+# Mientras se mejora, la casa sigue siendo casa (la familia duerme, come y se calienta ahí); la mejora lleva
+# su propio material y su propio trabajo (`mejora`: {nivel, llego, trabajo}) y pasa por los mismos caminos
+# que una obra: los peones le llevan lo que pide y la levantan. Al terminar, la casa sube de nivel.
+
+## ¿Se está haciendo algo ahí? (una obra o la mejora de una casa)
+static func in_works(s: Dictionary) -> bool:
+	return not s.is_empty() and (s.estado == "obra" or s.has("mejora"))
+
+## Lo que pide lo que se está haciendo (la obra, o la mejora de la casa).
+static func asks_of(s: Dictionary) -> Dictionary:
+	if s.has("mejora"): return HouseLevels.upgrade_cost(int(s.mejora.nivel))
+	return pide_of(s)
+
+## Lo que ya le llegó.
+static func got_of(s: Dictionary) -> Dictionary:
+	return s.mejora.llego if s.has("mejora") else s.llego
+
+## El trabajo que pide, y el hecho.
+static func work_need(s: Dictionary) -> float:
+	return HouseLevels.upgrade_seconds(int(s.mejora.nivel)) if s.has("mejora") else work_of(s)
+static func work_done(s: Dictionary) -> float:
+	return float(s.mejora.trabajo) if s.has("mejora") else float(s.trabajo)
+
+## El nivel de una casa (1 la choza; lo que no es casa, 1).
+static func level_of(s: Dictionary) -> int:
+	return int(s.get("nivel", 1))
+
+## Las camas de una casa, por su nivel (lo demás, lo de su tipo).
+static func beds_of(s: Dictionary) -> int:
+	if not BUILDINGS[s.tipo].has("camas"): return 0
+	return HouseLevels.beds(level_of(s)) if String(s.tipo) == "choza" else int(BUILDINGS[s.tipo].camas)
+
+## Cuánta comida guarda (la casa, por su nivel).
+static func food_cap_of(s: Dictionary) -> int:
+	if String(s.get("tipo", "")) == "choza": return HouseLevels.pantry(level_of(s))
+	return food_cap(String(s.get("tipo", "")))
+
+## Con cuánta comida guardada o menos la casa va a buscar más (HOME_FOOD_LOW en la choza; la casa más
+## grande repone antes, en proporción a su despensa: más gente, más reserva. El revisor: la despensa de
+## 16 o 20 no se usaba porque nadie llenaba arriba de 5 + 4).
+static func food_low_of(s: Dictionary) -> int:
+	return int(round(float(PeopleBalance.HOME_FOOD_LOW) * float(food_cap_of(s)) / float(PeopleBalance.HOME_FOOD)))
+
+## El modelo de lo que se ve: la casa, el de su nivel.
+static func model_for(s: Dictionary) -> String:
+	if String(s.tipo) == "choza": return HouseLevels.model(level_of(s))
+	return model_of(String(s.tipo))
+
+## Empieza la mejora de una casa al nivel que sigue. false si no se puede (no es casa, ya se mejora, es
+## del último nivel). Los requisitos los mira quien la pide (la ficha, con HouseLevels.check).
+func start_upgrade(id: int) -> bool:
+	var s := get_site(id)
+	if not is_home(s) or String(s.tipo) != "choza" or s.has("mejora"): return false
+	var nx := HouseLevels.next_level(level_of(s))
+	if nx < 0: return false
+	s["mejora"] = {"nivel": nx, "llego": {}, "trabajo": 0.0}
+	s["prioridad"] = 0   # no hereda la de cuando se construyó (el revisor); el jugador se la da desde la ficha
+	s.erase("aviso_peones")   # ni los avisos de obra trabada de entonces
+	s.erase("aviso_lento")
+	changed.emit(id)
+	return true
+
+## Cancela la mejora: devuelve lo que le habían llevado (para que vuelva a la pila) y la casa queda como estaba.
+func cancel_upgrade(id: int) -> Dictionary:
+	var s := get_site(id)
+	if s.is_empty() or not s.has("mejora"): return {}
+	var back: Dictionary = (s.mejora.llego as Dictionary).duplicate()
+	s.erase("mejora")
+	_incoming.erase(id)
+	_builders.erase(id)
+	for who in _haulers.keys():
+		if _haulers[who][0] == id: _haulers.erase(who)
+	for who in _building.keys():
+		if _building[who] == id: _building.erase(who)
+	changed.emit(id)
+	return back
+
 ## Cuánto le falta de `kind` contando lo que ya viene en camino.
 func missing(id: int, kind: String) -> int:
 	var s := get_site(id)
-	if s.is_empty() or s.estado != "obra": return 0
-	var want: int = int(pide_of(s).get(kind, 0))
-	return want - int(s.llego.get(kind, 0)) - int(_incoming.get(id, {}).get(kind, 0))
+	if not in_works(s): return 0
+	var want: int = int(asks_of(s).get(kind, 0))
+	return want - int(got_of(s).get(kind, 0)) - int(_incoming.get(id, {}).get(kind, 0))
 
 ## ¿Tiene todo lo que pide? (ya se puede levantar)
 func supplied(id: int) -> bool:
 	var s := get_site(id)
-	if s.is_empty() or s.estado != "obra": return false
-	for k in pide_of(s):
-		if int(s.llego.get(k, 0)) < int(pide_of(s)[k]): return false
+	if not in_works(s): return false
+	var asks := asks_of(s)
+	for k in asks:
+		if int(got_of(s).get(k, 0)) < int(asks[k]): return false
 	return true
 
 ## El viaje de material que toca: [obra, kind] de una obra a la que le falte algo que hay libre
@@ -980,9 +1095,9 @@ func next_haul(from: Vector3, available: Dictionary, now: float = 0.0, held: Dic
 	var best: Array = []
 	var best_d := INF
 	for s in sites:
-		if s.estado != "obra" or blocked(s.id, now): continue
-		if only_homes and not BUILDINGS[s.tipo].has("camas"): continue   # solo las casas (el del puesto parado: las casas primero, 5-dic)
-		for k in pide_of(s):
+		if not in_works(s) or blocked(s.id, now): continue
+		if only_homes and (not BUILDINGS[s.tipo].has("camas") or s.has("mejora")): continue   # solo las casas nuevas (el del puesto parado: las casas primero, 5-dic)
+		for k in asks_of(s):
 			if missing(s.id, k) - int(held.get(int(s.id), {}).get(k, 0)) <= 0 or int(available.get(k, 0)) <= 0: continue
 			var d: float = from.distance_squared_to(s.pos) - float(s.get("prioridad", 0)) * 1.0e8
 			if d < best_d:
@@ -1008,12 +1123,13 @@ func deliver(id: int, kind: String, n: int, who: int) -> bool:
 	var had: Array = _haulers.get(who, [])
 	release(who)
 	var s := get_site(id)
-	if s.is_empty() or s.estado != "obra": return false
-	var want: int = int(pide_of(s).get(kind, 0))
-	if int(s.llego.get(kind, 0)) + n > want and not (had.size() >= 2 and had[0] == id): return false
-	last_taken = mini(n, want - int(s.llego.get(kind, 0)))
+	if not in_works(s): return false
+	var want: int = int(asks_of(s).get(kind, 0))
+	var got: Dictionary = got_of(s)
+	if int(got.get(kind, 0)) + n > want and not (had.size() >= 2 and had[0] == id): return false
+	last_taken = mini(n, want - int(got.get(kind, 0)))
 	if last_taken <= 0: return false
-	s.llego[kind] = int(s.llego.get(kind, 0)) + last_taken
+	got[kind] = int(got.get(kind, 0)) + last_taken
 	changed.emit(id)
 	return true
 
@@ -1024,7 +1140,7 @@ func next_build(from: Vector3, now: float = 0.0, only_homes := false) -> int:
 	var best_d := INF
 	for s in sites:
 		if not supplied(s.id) or blocked(s.id, now): continue
-		if only_homes and not BUILDINGS[s.tipo].has("camas"): continue
+		if only_homes and (not BUILDINGS[s.tipo].has("camas") or s.has("mejora")): continue
 		if _builders.get(s.id, {}).size() >= int(BUILDINGS[s.tipo].constructores): continue
 		var d: float = from.distance_squared_to(s.pos) - float(s.get("prioridad", 0)) * 1.0e8
 		if d < best_d:
@@ -1047,6 +1163,18 @@ func work(id: int, seconds: float, who: int) -> bool:
 	release(who)
 	var s := get_site(id)
 	if s.is_empty() or not supplied(id): return false
+	if s.has("mejora"):   # la mejora de una casa (5.23): al terminar sube de nivel; su material queda en la casa (la cuenta)
+		s.mejora.trabajo = minf(float(s.mejora.trabajo) + seconds, work_need(s))
+		var up: bool = float(s.mejora.trabajo) >= work_need(s) - 0.001
+		var lvl := int(s.mejora.nivel)
+		if up:
+			for k in s.mejora.llego: s.llego[k] = int(s.llego.get(k, 0)) + int(s.mejora.llego[k])
+			s.erase("mejora")
+			s["nivel"] = lvl
+			_builders.erase(id)
+		changed.emit(id)
+		if up: upgraded.emit(id, lvl)
+		return up
 	s.trabajo = minf(float(s.trabajo) + seconds, work_of(s))
 	var done: bool = s.trabajo >= work_of(s) - 0.001
 	if done:   # primero el estado y después el aviso: quien escucha ve la obra ya lista
@@ -1060,7 +1188,7 @@ func work(id: int, seconds: float, who: int) -> bool:
 func progress(id: int) -> float:
 	var s := get_site(id)
 	if s.is_empty(): return 0.0
-	return clampf(float(s.trabajo) / work_of(s), 0.0, 1.0)
+	return clampf(work_done(s) / maxf(work_need(s), 0.001), 0.0, 1.0)
 
 func release(who: int) -> void:
 	_rakers.erase(who)
@@ -1198,7 +1326,9 @@ static func door_of(s: Dictionary) -> Vector3:
 ## Lo que quedó entregado en las obras (para la conservación).
 func delivered(kind: String) -> int:
 	var n := 0
-	for s in sites: n += int(s.llego.get(kind, 0))
+	for s in sites:
+		n += int(s.llego.get(kind, 0))
+		if s.has("mejora"): n += int(s.mejora.llego.get(kind, 0))   # lo que va llegando para la mejora de una casa (5.23)
 	return n
 
 # ── Guardar y cargar (sección "obras") ──────────────────────────────────────
@@ -1207,7 +1337,8 @@ func save_state() -> Dictionary:
 	return {"siguiente": next_id, "obras": sites.map(func(s): return {"id": s.id, "tipo": s.tipo, "pos": [s.pos.x, s.pos.y, s.pos.z],
 		"giro": s.yaw, "llego": s.llego.duplicate(), "trabajo": s.trabajo, "estado": s.estado, "prioridad": s.get("prioridad", 0),
 		"cupo": s.get("cupo", 0), "auto": s.get("auto", true), "zona": ([s.zona_c.x, s.zona_c.y, s.zona_c.z] if s.has("zona_c") else null),
-		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "agua_lago": lake_water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0)), "jabali": bool(s.get("jabali", false)), "suena": bool(s.get("suena", false)), "tocada": bool(s.get("tocada", false)), "agua_tinas": int(s.get("agua_tinas", 0))}), "quemado": snappedf(burned, 0.001)}
+		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "agua_lago": lake_water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0)), "jabali": bool(s.get("jabali", false)), "suena": bool(s.get("suena", false)), "tocada": bool(s.get("tocada", false)), "agua_tinas": int(s.get("agua_tinas", 0)), "combustible": int(s.get("combustible", 0)),
+		"nivel": level_of(s), "mejora": (s.mejora as Dictionary).duplicate(true) if s.has("mejora") else null, "comidas": (s.get("comidas", {}) as Dictionary).duplicate(), "sin_lena": (s.get("sin_lena", []) as Array).duplicate(), "aviso_nivel": int(s.get("aviso_nivel", 0))}), "quemado": snappedf(burned, 0.001)}
 
 func load_state(d: Dictionary) -> void:
 	sites.clear()
@@ -1238,11 +1369,16 @@ func load_state(d: Dictionary) -> void:
 		if bool(BUILDINGS[tipo].get("cementerio", false)):
 			inst = Cemetery.spec(clampi(SaveGame.whole(sd, "columnas", Cemetery.COLS.x), Cemetery.COLS.x, Cemetery.COLS.y), clampi(SaveGame.whole(sd, "filas", Cemetery.ROWS.x), Cemetery.ROWS.x, Cemetery.ROWS.y))
 		var pide: Dictionary = inst.get("pide", BUILDINGS[tipo].pide)
+		var cap := pide.duplicate()   # lo que puede tener adentro: lo que pidió la obra y, la casa, lo de cada mejora que ya terminó (5.23; el revisor: se perdía al cargar)
+		if tipo == "choza":
+			for n in range(HouseLevels.FIRST_LEVEL + 1, clampi(SaveGame.whole(sd, "nivel", 1), HouseLevels.FIRST_LEVEL, HouseLevels.LAST_LEVEL) + 1):
+				var c := HouseLevels.upgrade_cost(n)
+				for k in c: cap[k] = int(cap.get(k, 0)) + int(c[k])
 		var llego := {}
 		var l = sd.get("llego", {})
 		if l is Dictionary:
 			for k in l:
-				if pide.has(k): llego[k] = clampi(int(l[k]), 0, int(pide[k]))
+				if cap.has(k): llego[k] = clampi(int(l[k]), 0, int(cap[k]))
 		var id := SaveGame.whole(sd, "id", next_id)
 		sites.append({"id": id, "tipo": tipo, "pos": Vector3(float(p[0]), float(p[1]), float(p[2])), "yaw": SaveGame.num(sd, "giro"),
 			"llego": llego, "trabajo": clampf(SaveGame.num(sd, "trabajo"), 0.0, float(inst.get("obra_trabajo", BUILDINGS[tipo].trabajo))),
@@ -1261,6 +1397,28 @@ func load_state(d: Dictionary) -> void:
 		if bool(BUILDINGS[tipo].get("fosa", false)): sites[sites.size() - 1]["cuerpos"] = clampi(SaveGame.whole(sd, "cuerpos", 0), 0, FOSA_CAP)
 		if bool(BUILDINGS[tipo].get("caza", false)) and sd.get("jabali", false) == true: sites[sites.size() - 1]["jabali"] = true   # caza jabalíes (12c-2)
 		if bool(BUILDINGS[tipo].get("curte", false)): sites[sites.size() - 1]["agua_tinas"] = clampi(SaveGame.whole(sd, "agua_tinas", 0), 0, Clothing.WATER_CAP)   # el agua de las tinas (12e)
+		if Crafts.needs_fuel(Crafts.recipe(tipo)): sites[sites.size() - 1]["combustible"] = clampi(SaveGame.whole(sd, "combustible", 0), 0, Crafts.FUEL_CAP)   # la leña del horno (5.23)
+		if tipo == "choza":   # la casa que crece (5.23): su nivel, la mejora en curso y lo que comió y la leña que le faltó (los requisitos)
+			var ss: Dictionary = sites[sites.size() - 1]
+			ss["nivel"] = clampi(SaveGame.whole(sd, "nivel", 1), HouseLevels.FIRST_LEVEL, HouseLevels.LAST_LEVEL)
+			var mj = sd.get("mejora", null)
+			ss["aviso_nivel"] = clampi(SaveGame.whole(sd, "aviso_nivel", 0), 0, HouseLevels.LAST_LEVEL)   # el aviso de "puede crecer" no se repite al cargar
+			var up_lvl := SaveGame.whole(mj, "nivel", 0) if mj is Dictionary else 0
+			if ss.estado == "lista" and HouseLevels.valid(up_lvl) and up_lvl == HouseLevels.next_level(int(ss.nivel)):   # solo sobre una casa terminada (el revisor)
+				var cost := HouseLevels.upgrade_cost(up_lvl)
+				var got := {}
+				var raw_got = mj.get("llego", {})
+				if raw_got is Dictionary:
+					for k in raw_got:
+						if cost.has(String(k)): got[String(k)] = clampi(int(raw_got[k]), 0, int(cost[String(k)]))
+				ss["mejora"] = {"nivel": up_lvl, "llego": got, "trabajo": clampf(SaveGame.num(mj, "trabajo"), 0.0, HouseLevels.upgrade_seconds(up_lvl))}
+			var meals = sd.get("comidas", {})
+			if meals is Dictionary:
+				var mm := {}
+				for k in meals: mm[String(k)] = SaveGame.num(meals, String(k))
+				ss["comidas"] = mm
+			var cold = sd.get("sin_lena", [])
+			if cold is Array: ss["sin_lena"] = cold.map(func(x): return int(x))
 		if bool(BUILDINGS[tipo].get("campana", false)) and sd.get("suena", false) == true:   # la campana sonando (12c-3): ya tocada, nadie la vuelve a tocar al cargar
 			sites[sites.size() - 1]["suena"] = true
 			sites[sites.size() - 1]["tocada"] = sd.get("tocada", false) == true
@@ -1280,7 +1438,7 @@ func load_state(d: Dictionary) -> void:
 		var pantry = sd.get("despensa", {})
 		if pantry is Dictionary and store:
 			var food := {}
-			var room := food_cap(tipo)
+			var room := food_cap_of(sites[sites.size() - 1])   # la casa, por su nivel (el nivel ya está puesto: el revisor)
 			for k in pantry:
 				if not PeopleBalance.FOODS.has(k): continue
 				var n := clampi(int(pantry[k]), 0, room)
