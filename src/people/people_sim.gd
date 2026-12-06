@@ -1013,6 +1013,7 @@ func _run(p: Person, t: float) -> float:
 			return t - need
 		"abrigarse":   # adentro hasta entrar en calor (o el rato máximo: después decide de nuevo)
 			p.step_t += t
+			_eat_drink_inside(p)   # con hambre o sed fuertes, de lo guardado en la casa, sin salir
 			# En su casa fría y sin leña abriga poco: si apareció leña en alguna pila, sale a buscarla
 			# en vez de seguir el rato entero (paso 11: la leñera tala lejos y la leña llega a media tarde)
 			var futile := p.step_t >= PeopleBalance.WARM_RECHECK_S and _cold_home_with_wood_out(p)
@@ -1028,6 +1029,39 @@ func _run(p: Person, t: float) -> float:
 			return 0.0
 	_next(p)   # un paso que no se entiende se saltea
 	return t
+
+## Calentándose adentro de su casa, con hambre o sed fuertes: come o toma de lo guardado ahí, sin salir
+## y sin dejar de calentarse (el invierno del enfermo, 5-dic: se
+## calentaba en su choza hasta morir de sed con agua adentro, y otra llevaba leña ocho horas con la sed
+## en cero). Que el helado salga a comer o tomar NO sirve: afuera se termina de congelar (se probó: con
+## esa regla murieron de frío en cinco semillas que no tenían muertos).
+const INSIDE_M: float = 4.0        ## a cuánto de la puerta cuenta como adentro de la casa
+
+func _eat_drink_inside(p: Person) -> void:
+	if sites == null or p.home < 0: return
+	var home := sites.get_site(p.home)
+	if home.is_empty() or not Sites.is_home(home): return
+	var door := Sites.door_of(home)
+	if Vector2(p.position.x - door.x, p.position.z - door.z).length() > INSIDE_M: return
+	if Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT and sites.water_free(p.home) > 0:
+		var got := sites.take_water_from(p.home, p.id)
+		if got >= 0:
+			Needs.drink(p)
+			stats.drinks += 1
+			stats["tragos_adentro"] = int(stats.get("tragos_adentro", 0)) + 1
+			var src := "casa_" + ("lago" if got == 1 else "pozo")
+			stats["tragos_" + src] = int(stats.get("tragos_" + src, 0)) + 1
+			if sickness and got == 1 and p.sick == "" and p.age(float(Clock.day)) >= Sickness.AGE_FROM and Sickness.catches_from_drink(true, Sickness.roll(Game.seed, p.id, "trago", int(now_hours() * 60.0))):
+				fall_sick(p, Sickness.DYSENTERY, "tomó agua de su casa, traída del lago")
+	if Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT:
+		var free: Dictionary = sites.pantry_free_all(p.home)
+		if not free.is_empty():
+			var kind := Needs.preferred_food(p.meals, free.keys(), free)
+			if kind != "" and sites.take_food(p.home, kind, p.id):
+				Needs.eat(p, kind)
+				stats.meals += 1
+				stats["comidas_adentro"] = int(stats.get("comidas_adentro", 0)) + 1
+				if stocks: stocks.mark_eaten(kind)
 
 ## ¿Se calienta en su casa sin leña, con frío, mientras hay leña libre en alguna pila y puede salir a
 ## buscarla? (paso 11)
