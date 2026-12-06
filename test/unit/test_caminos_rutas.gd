@@ -229,3 +229,19 @@ func test_un_planeado_mas_cerca_no_tapa_al_hecho() -> void:
 func test_todavia_conviene() -> void:
 	assert_true(RoadRoutes.still_worth(2.0, 100.0, 2.0, 130.0, 1.0), "104 s contra 130: sí")
 	assert_false(RoadRoutes.still_worth(40.0, 100.0, 2.0, 130.0, 1.0), "con un rodeo de 40 m para entrar, 142 contra 130: no")
+
+func test_si_el_camino_mas_cerca_no_lleva_prueba_otro() -> void:
+	# 13d: el jugador emulado trazaba caminos sueltos desde el borde del campamento; para cada viaje se miraba
+	# solo el más cerca del origen y, si ese no llegaba al destino, la gente iba derecho (2 viajes en 16 días)
+	var r := Roads.new()
+	_road(r, [Vector3(0, 0, 2), Vector3(0, 0, 60)])        # el más cerca de A, para otro lado
+	var good := _road(r, [Vector3(4, 0, 0), Vector3(200, 0, 0)])   # un poco más lejos, y llega
+	var a := Vector3(1, 0, 0)
+	var b := Vector3(196, 0, 3)
+	assert_eq(int(RoadRoutes.nearest_entry(r, a).camino), int(r.roads[0].id), "el más cerca de A es el que no lleva")
+	var route := RoadRoutes.best(r, a, b, 1.0)
+	assert_false(route.is_empty(), "igual va por el camino que llega")
+	assert_lt(float(route.tiempo), float(route.directo), "y llega antes")
+	assert_lt(Vector2(route.entrada.x - 4, route.entrada.z).length(), 1.0, "entra por el que llega")
+	assert_eq(int(RoadRoutes.nearest_entries(r, a, 3).size()), 2)
+	assert_gt(good, 0)

@@ -38,6 +38,7 @@ const HAUL_SCORE: float = 0.56     ## llevar material: un poco antes que cosecha
 const BUILD_SCORE: float = 0.57    ## construir lo que ya tiene todo: antes que llevar más
 const HARVEST_SCORE: float = 0.55  ## cosechar: por encima de esperar, por debajo del hambre o la sed fuertes
 const ROAD_SCORE: float = 0.54     ## apisonar un camino (13a): lo pidió el jugador, pero después de cosechar, acarrear y construir
+const ROAD_PRIORITY: float = 0.04  ## con prioridad (13d): antes que cosechar, acarrear y construir lo normal (0,58), pero no antes que una obra con prioridad (0,59 y 0,6: el revisor; las casas del invierno van primero)
 const GRANARY_SCORE: float = 0.53  ## llenar el granero (10c): lo que hace el peón libre, después de lo que pidió el jugador
 const RESCUE_SCORE: float = 0.97   ## levantar a un caído (12c): le gana a todo, también a dormir, menos al hambre o la sed fuertes (la queja de Farthest Frontier: los heridos quedan en el suelo)
 const RESCUE_MAX: float = 180.0    ## m: va a levantar a un caído hasta esta distancia
@@ -314,12 +315,12 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		var gone: Dictionary = harvest.gone if harvest else {}
 		if roads.has_work(gone):
 			road_job = roads.next_tramo(from, gone, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))
-			if not road_job.is_empty(): scores["apisonar"] = ROAD_SCORE
+			if not road_job.is_empty(): scores["apisonar"] = ROAD_SCORE + ROAD_PRIORITY * float(roads.get_road(int(road_job[0])).get("prioridad", 0))
 	# La piedra para mejorar un camino (13c): la que sobra en las pilas después de lo que esperan las obras
 	var road_stone: Array = []
 	if roads and peon and stocks and roads.wants_stone() and road_stone_free(stocks, ctx.get("sites")) > 0:
 		road_stone = roads.next_stone(from, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))
-		if not road_stone.is_empty(): scores["piedra_camino"] = ROAD_SCORE
+		if not road_stone.is_empty(): scores["piedra_camino"] = ROAD_SCORE + ROAD_PRIORITY * float(roads.get_road(int(road_stone[0])).get("prioridad", 0))
 	var sites: Sites = ctx.get("sites")
 	var haul: Array = []
 	var site_build := -1

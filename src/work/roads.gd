@@ -385,7 +385,7 @@ func add(path: PackedVector3Array, ends: Array, trees: Array = [], marked_before
 	var mine: Array = cut.filter(func(id): return not marked_before.has(id))
 	var id := next_id
 	next_id += 1
-	var road := {"id": id, "a": a, "b": b, "puntos": p2, "tramos": tramos, "marcados": mine}
+	var road := {"id": id, "a": a, "b": b, "puntos": p2, "tramos": tramos, "marcados": mine, "prioridad": 0}
 	_set_mids(road)
 	roads.append(road)
 	_grid_dirty = true
@@ -483,7 +483,7 @@ func split(id: int, s: float) -> int:
 		for t in h[1]:
 			for tid in t.tapan: cuts[int(tid)] = true
 		var road := {"id": int(h[4]), "a": int(h[2]), "b": int(h[3]), "puntos": h[0], "tramos": h[1],
-			"marcados": (r.marcados as Array).filter(func(t): return cuts.has(int(t)))}
+			"marcados": (r.marcados as Array).filter(func(t): return cuts.has(int(t))), "prioridad": int(r.get("prioridad", 0))}
 		_set_mids(road)
 		if int(h[4]) == id:
 			roads[roads.find(r)] = road
@@ -648,11 +648,19 @@ func next_tramo(from: Vector3, gone: Dictionary, now: float = 0.0, skip: Callabl
 			if taken.has(key) or blocked(int(r.id), k, now): continue
 			var at := mid_of(r, k)
 			if skip.is_valid() and bool(skip.call(at)): continue
-			var d := _flat(at).distance_to(_flat(from))
+			var d := _flat(at).distance_to(_flat(from)) - float(r.get("prioridad", 0)) * 1.0e6   # los de prioridad, primero
 			if d < bd:
 				bd = d
 				best = [int(r.id), k]
 	return best
+
+## La prioridad de un camino (13d; 0 normal, 1 alta), como la de una obra: con ella, apisonarlo y
+## traerle piedra le gana a cosechar, acarrear y construir.
+func set_priority(id: int, p: int) -> void:
+	var r := get_road(id)
+	if r.is_empty(): return
+	r.prioridad = clampi(p, 0, 1)
+	changed.emit(id)
 
 ## ¿Hay algo para apisonar? (barato: sin buscar el más cerca)
 func has_work(gone: Dictionary) -> bool:
@@ -870,7 +878,7 @@ func next_stone(from: Vector3, now: float = 0.0, skip: Callable = Callable()) ->
 			if stone_missing(int(r.id), k) <= 0 or blocked(int(r.id), k, now): continue
 			var at := mid_of(r, k)
 			if skip.is_valid() and bool(skip.call(at)): continue
-			var d := _flat(at).distance_to(_flat(from))
+			var d := _flat(at).distance_to(_flat(from)) - float(r.get("prioridad", 0)) * 1.0e6
 			if d < bd:
 				bd = d
 				best = [int(r.id), k]
@@ -939,12 +947,13 @@ static func progress_of(r: Dictionary, gone: Dictionary, marked: Dictionary) -> 
 
 ## Por qué no avanza un camino (puro, para el aviso; uno por camino, no por tramo): "" si no hay
 ## nada que decir. `stone_free`: las piedras de las pilas que no esperan las obras (-1: no se sabe).
-static func stalled_why(pr: Dictionary, free_peons: int, working: int, stone_free: int = -1) -> String:
+static func stalled_why(pr: Dictionary, free_peons: int, working: int, stone_free: int = -1, prioritized: bool = false) -> String:
 	if int(pr.hechos) >= int(pr.total): return ""
 	if int(pr.sin_marcar) > 0: return "hay %d árboles o rocas en el camino que nadie marcó para talar" % int(pr.sin_marcar)
 	if int(pr.get("sin_piedra", 0)) > 0 and stone_free == 0: return "no hay piedra libre en las pilas (mandá a picar rocas)"
 	if int(pr.tapados) >= int(pr.total) - int(pr.hechos): return "esperan que talen %d árboles o rocas" % int(pr.en_pie)
 	if working == 0 and free_peons == 0: return "no hay peones libres: sacá a alguien de un puesto"
+	if working == 0 and not prioritized: return "los peones están con otras cosas; dale prioridad desde su ficha"   # 13d: si no, en el primer año no se hacía nunca
 	return ""
 
 ## El nombre de un camino (puro): por su nivel más bajo hecho; sin hacer, "Camino planeado".
@@ -969,7 +978,7 @@ func save_state() -> Dictionary:
 		"tramos": (r.tramos as Array).map(func(t): return {"a": snappedf(float(t.a), 0.001), "b": snappedf(float(t.b), 0.001),
 			"nivel": int(t.nivel), "meta": int(t.meta), "trabajo": snappedf(float(t.trabajo), 0.0001), "tapan": (t.tapan as Array).duplicate(),
 			"piedra": int(t.get("piedra", 0)), "mejora": bool(t.get("mejora", false))}),
-		"marcados": (r.marcados as Array).duplicate()})}
+		"marcados": (r.marcados as Array).duplicate(), "prioridad": int(r.get("prioridad", 0))})}
 
 func load_state(d: Dictionary) -> void:
 	roads.clear()
@@ -1039,6 +1048,6 @@ func _road_from_save(rd: Dictionary) -> Dictionary:
 	var raw_m = rd.get("marcados", [])
 	if raw_m is Array:
 		for x in raw_m: marked.append(int(x))
-	var road := {"id": id, "a": a, "b": b, "puntos": path, "tramos": tramos, "marcados": marked}
+	var road := {"id": id, "a": a, "b": b, "puntos": path, "tramos": tramos, "marcados": marked, "prioridad": clampi(SaveGame.whole(rd, "prioridad", 0), 0, 1)}
 	_set_mids(road)
 	return road

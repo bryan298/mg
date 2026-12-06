@@ -302,7 +302,11 @@ func _process(_d: float) -> bool:
 				_check("al apretar, se mejora a grava", rc._prog_box.visible and rc._prog_title.text == "Mejorando a grava", rc._prog_title.text)
 				_check("y lo avisa", _said("Se va a mejorar a grava"))
 				_check("el botón de mejorar se va mientras tanto", not rc._up_box.visible)
+				_check("y aparece la prioridad, apagada", rc._prio_row.visible and not rc._prio.button_pressed)
 				_shot("11_ficha_mejorando.png", true)
+				_press(rc._prio))
+			_after(500, func():
+				_check("la prioridad se prende desde la ficha", int(m.roads.get_road(live_road).get("prioridad", 0)) == 1)
 				clock.running = true
 				clock.set_speed(5.0))
 			_next()
@@ -334,6 +338,7 @@ func _process(_d: float) -> bool:
 			if not rc._panel.visible or rc.selected != live_road: rc.select(live_road)
 			_after(500, func():
 				_check("la ficha: de grava, +40 %", rc._name.text == "Camino de grava" and "+40 %" in rc._speed.text, rc._name.text + " · " + rc._speed.text)
+				_check("terminado, la prioridad no se ofrece", not rc._prio_row.visible)
 				_check("y ofrece el empedrado", rc._up_title.text == "Mejorar a empedrado", rc._up_title.text)
 				_focus_on(m.roads.point_at(m.roads.get_road(live_road).puntos, 15.0), 14.0)
 				_shot("13_ficha_grava.png", true))
@@ -344,7 +349,9 @@ func _process(_d: float) -> bool:
 				clock.running = false
 				gpu["antes"] = int(m.stocks.amount("piedra"))
 				var got: int = m.stocks.take_n(m.stocks.pile_for("piedra"), 901, 3)   # tres que ya le habían llevado
-				m.roads.deliver_stone(live_road, 0, 901, got))
+				var took: int = m.roads.deliver_stone(live_road, 0, 901, got)
+				print("la sonda entregó %d de %d (lo que ya traían otros no lo toma)" % [took, got])
+				if took < got: m.stocks.deposit("piedra", got - took))   # lo que el tramo no tomó vuelve (como lo devuelve un peón)
 			_after(500, func(): _press(m.road_card._cancel_btn))   # el botón aparece recién al cuadro siguiente
 			_after(500, func():
 				var rc3 = m.road_card

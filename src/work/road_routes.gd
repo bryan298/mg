@@ -15,6 +15,7 @@ const FACTOR := {-1: 1.0, 0: 1.25, 1: 1.4, 2: 1.6}   ## lo que rinde caminar sob
 const MARGIN: float = 0.05         ## por el camino, solo si ahorra más que esto del viaje…
 const MIN_GAIN_S: float = 2.0      ## …y más que estos segundos
 const ENTRY_MAX: float = 120.0     ## un camino a más de esto de A o de B no se mira
+const ENTRIES: int = 3             ## cuántos caminos se prueban para entrar y para salir (13d: con uno solo, el más cerca, si ese no llegaba al destino se iba derecho aunque otro sí llegara)
 
 ## Lo que rinde caminar sobre un nivel (-1: sin hacer).
 static func factor(level: int) -> float:
@@ -62,16 +63,20 @@ static func _done_boxes(roads: Roads) -> Dictionary:
 ## El punto de la red más cerca de `p`: {camino, s, pos, d} o {} si no hay ninguno a ENTRY_MAX. Solo
 ## caminos con algo hecho: uno planeado más cerca tapaba al hecho (el revisor).
 static func nearest_entry(roads: Roads, p: Vector3) -> Dictionary:
-	var best := {}
-	var bd := ENTRY_MAX
+	var all := nearest_entries(roads, p, 1)
+	return all[0] if not all.is_empty() else {}
+
+## Los `n` caminos con algo hecho más cerca de `p` (a ENTRY_MAX como mucho), cada uno con su punto más
+## cerca: [{camino, s, pos, d}], del más cerca al más lejos.
+static func nearest_entries(roads: Roads, p: Vector3, n: int) -> Array:
+	var out: Array = []
 	var boxes := _done_boxes(roads)
 	for r in roads.roads:
 		if not boxes.has(int(r.id)) or not (boxes[int(r.id)] as Rect2).has_point(Vector2(p.x, p.z)): continue
 		var near := Roads.nearest_on(r.puntos, p)
-		if float(near.d) < bd:
-			bd = float(near.d)
-			best = {"camino": int(r.id), "s": float(near.s), "pos": near.pos, "d": float(near.d)}
-	return best
+		if float(near.d) < ENTRY_MAX: out.append({"camino": int(r.id), "s": float(near.s), "pos": near.pos, "d": float(near.d)})
+	out.sort_custom(func(x, y): return float(x.d) < float(y.d))
+	return out.slice(0, n)
 
 ## La mejor ruta por la red de `a` a `b` caminando a `speed` m/s (puro): {} si no hay red cerca o si
 ## derecho se llega antes. Si conviene: {entrada, salida, puntos, factores, tiempo, directo}: `puntos`
@@ -80,14 +85,24 @@ static func nearest_entry(roads: Roads, p: Vector3) -> Dictionary:
 static func best(roads: Roads, a: Vector3, b: Vector3, speed: float) -> Dictionary:
 	if roads == null or roads.roads.is_empty() or speed <= 0.0: return {}
 	var direct := Vector2(a.x - b.x, a.z - b.z).length() / speed
-	var e1 := nearest_entry(roads, a)
-	var e2 := nearest_entry(roads, b)
-	if e1.is_empty() or e2.is_empty(): return {}
-	var off := (float(e1.d) + float(e2.d)) / speed
-	if off >= direct * (1.0 - MARGIN): return {}   # solo entrar y salir ya cuesta más que ir derecho
-	var legs := _shortest(roads, e1, e2, speed)
+	var ins := nearest_entries(roads, a, ENTRIES)
+	var outs := nearest_entries(roads, b, ENTRIES)
+	var total := INF
+	var e1 := {}
+	var e2 := {}
+	var legs := {}
+	for i in ins:   # entrar por uno de los caminos más cerca y salir por otro: el par que llega antes
+		for o in outs:
+			var off := (float(i.d) + float(o.d)) / speed
+			if off >= direct * (1.0 - MARGIN) or off >= total: continue   # solo entrar y salir ya cuesta más que ir derecho
+			var l := _shortest(roads, i, o, speed)
+			if l.is_empty(): continue
+			if off + float(l.tiempo) < total:
+				total = off + float(l.tiempo)
+				e1 = i
+				e2 = o
+				legs = l
 	if legs.is_empty(): return {}
-	var total := off + float(legs.tiempo)
 	if total >= direct * (1.0 - MARGIN) or direct - total < MIN_GAIN_S: return {}
 	var pts := PackedVector3Array()
 	var fac := PackedFloat32Array()

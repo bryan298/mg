@@ -241,8 +241,8 @@ func test_por_que_no_avanza_la_mejora() -> void:
 	r.upgrade(id)
 	var pr := Roads.progress_of(r.get_road(id), {}, {})
 	assert_string_contains(Roads.stalled_why(pr, 3, 0, 0), "no hay piedra")
-	assert_eq(Roads.stalled_why(pr, 3, 0, 5), "", "con piedra libre y peones, nada que decir")
-	assert_eq(Roads.stalled_why(pr, 3, 0, -1), "", "sin saber la piedra, no se inventa")
+	assert_eq(Roads.stalled_why(pr, 3, 0, 5, true), "", "con piedra libre, peones y prioridad, nada que decir")
+	assert_eq(Roads.stalled_why(pr, 3, 0, -1, true), "", "sin saber la piedra, no se inventa")
 	assert_string_contains(Roads.stalled_why(pr, 0, 0, 5), "peones libres")
 	var p1 := int(pr.avance)
 	r.deliver_stone(id, 0, 3, 1)
@@ -402,7 +402,7 @@ func test_la_piedra_que_va_en_camino_no_falta() -> void:
 	assert_eq(r.stone_short(id), 0, "con toda en camino, la ficha no dice que no hay piedra")
 	var pr := Roads.progress_of(r.get_road(id), {}, {})
 	pr["sin_piedra"] = r.stone_short(id)
-	assert_eq(Roads.stalled_why(pr, 3, r.workers_of(id), 0), "", "aunque las pilas queden en cero (la tiene en la mano)")
+	assert_eq(Roads.stalled_why(pr, 3, r.workers_of(id), 0, true), "", "aunque las pilas queden en cero (la tiene en la mano)")
 
 func test_la_esquina_no_pinta_el_tramo_de_al_lado() -> void:
 	var r := Roads.new()
@@ -431,3 +431,27 @@ func test_una_partida_con_piedra_de_mas() -> void:
 	back.load_state(JSON.parse_string(JSON.stringify(d)))
 	assert_eq(int(back.get_road(id).tramos[0].piedra), 0, "no queda atrapada en el tramo")
 	assert_eq(back.spent, 7, "la cuenta de la piedra sigue cerrando")
+
+# ── 13d: la prioridad ───────────────────────────────────────────────────────
+
+func test_la_prioridad_del_camino() -> void:
+	var r := Roads.new()
+	var near_id := _road(r, [Vector3(30, 0, 0), Vector3(50, 0, 0)])
+	var far_id := _road(r, [Vector3(100, 0, 0), Vector3(120, 0, 0)])
+	var p := _person(Vector3(30, 0, 5))
+	var ctx := {"hour": 10.0, "camp": Vector3.ZERO, "from": p.position, "stocks": _stocks(Vector3.ZERO, 0), "water": [], "tent": Vector3(2, 0, 2), "day": 10, "roads": r}
+	var d: Dictionary = Decider.choose(p, ctx)
+	assert_eq(int(d.reserve_road[0]), near_id, "sin prioridad, el más cerca")
+	assert_almost_eq(float(d.why[0][1]), Decider.ROAD_SCORE, 0.001)
+	r.set_priority(far_id, 1)
+	d = Decider.choose(p, ctx)
+	assert_eq(int(d.reserve_road[0]), far_id, "con prioridad, ese primero aunque esté lejos")
+	assert_gt(Decider.ROAD_SCORE + Decider.ROAD_PRIORITY, Decider.BUILD_SCORE, "y le gana a construir, como una obra con prioridad")
+	assert_gt(Decider.ROAD_SCORE + Decider.ROAD_PRIORITY, Decider.HARVEST_SCORE)
+	var back := Roads.new()
+	back.load_state(JSON.parse_string(JSON.stringify(r.save_state())))
+	assert_eq(int(back.get_road(far_id).prioridad), 1, "se guarda")
+	var nid := r.split(far_id, 10.0)
+	assert_gt(nid, 0)
+	for o in r.roads:
+		if int(o.id) != near_id: assert_eq(int(o.get("prioridad", 0)), 1, "las dos mitades la conservan")

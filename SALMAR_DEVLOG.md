@@ -4070,6 +4070,26 @@ Como Farthest Frontier, con la ficha de Manor Lords (paneles 2 y 3 de `docs/refe
   - Quedó anotado, de diseño: una obra a la que no se llega retiene la piedra que pide y los caminos no la usan (las obras van primero).
 - **El lote:** 707 pruebas pasan; 66 sondas sin fallas; la regresión de las estaciones, 0 de 14 para revisar; el rendimiento, 119 cuadros por segundo en el campamento.
 
+## Los caminos, parte 13d: el jugador emulado los traza (6 de diciembre)
+
+`partida_emulada.gd caminos=1`: el jugador emulado traza caminos y se mide el año con y sin ellos. No dio lo que se esperaba, pero encontró dos cosas del juego:
+- **En el primer año los caminos no se hacían nunca:** 0 tramos en 16 días. Apisonar va después de cosechar, acarrear y construir, y con la cosecha que el jugador marca cada día y las obras del año siempre hay algo de eso. Ahora el camino tiene PRIORIDAD ALTA en su ficha, como una obra (`Roads.set_priority`; `Decider.ROAD_PRIORITY` 0,04: le gana a lo normal pero no a una obra con prioridad, porque las casas del invierno van primero), y el aviso de un camino que no avanza teniendo peones libres dice "los peones están con otras cosas; dale prioridad desde su ficha". Con prioridad, los mismos caminos quedaron hechos el día 9.
+- **Casi nadie los usaba:** 2 viajes en 16 días. La ruta honesta miraba solo el camino más cerca del origen; si ese no llevaba al destino, la gente iba derecho aunque otro camino sí llevara (los que traza el jugador desde distintos lugares del borde del campamento no se tocan). Ahora prueba los tres más cerca de cada punta y se queda con el par que llega antes: 25 viajes en los mismos 16 días. `test_si_el_camino_mas_cerca_no_lleva_prueba_otro` falla con una sola entrada.
+- **El jugador emulado:**
+  - traza a la puerta de cada obra llegando de frente (la recta llegaba de atrás y pisaba el edificio), saliendo del borde del campamento o de un camino que ya existe, para armar una red;
+  - prueba la ruta de la navegación y rodeos por los costados, y descarta lo que da un rodeo de más del 25 % (por ahí nadie gana tiempo);
+  - lee los avisos de los caminos: les da prioridad, o saca a alguien de un puesto si no hay peones;
+  - manda a grava el camino de la granja si sobra piedra;
+  - cuenta la piedra cada día (pilas + manos + obras + caminos + puesta = lo de al llegar + lo picado) y cuánto ahorran los viajes por camino (`ahorro_camino_s`, contra ir derecho en línea recta: lo menos que ganan).
+- **La medición, ocho años con caminos y ocho sin (cuatro semillas, mismo código):**
+  - trazándolos temprano y con prioridad: comida al final 48 contra 70, y tres muertes con comida o agua a mano (el espiral del invierno: la segunda choza no se terminaba y cuatro pasaban el invierno en la carpa). Los caminos les sacaban peones a las obras cuando más hacían falta, y se usaron entre 0 y 64 viajes por año;
+  - trazándolos con las obras terminadas (como un jugador que no quiere frenar las casas): 57 contra 76, sin muertes con caminos y ocho sin ellos (la semilla 77, las dos corridas, sin un solo camino). Los caminos llegan en otoño o invierno y nadie los usa: 0 viajes.
+  - O sea: el ruido del año es mucho más grande que lo que pueden dar los caminos en una aldea de 8 que vive a menos de 70 m de todo. Y una pista para seguir: la misma semilla sin caminos dio 0 muertos con 16 años corriendo a la vez y 4 con 20 (la carga de la máquina vuelve a cambiar lo que pasa, como a ×120).
+  - **Para decidir con el usuario:** si los caminos tienen que rendir ya en el primer año (más velocidad o una aldea más desparramada) o si es lo esperable, como en los dos juegos (los caminos son de la aldea que crece), y se miden en el año 2 con el ahorro directo.
+- **Lo que encontró el revisor:** una mejora sin piedra en las pilas dejaba al jugador emulado con dos puestos sacados todo el año (ahora espera solo si hay piedra y como mucho 4 días); la prioridad del camino empataba con la de una obra prioritaria (bajó de 0,06 a 0,04); las obras pegadas al campamento se volvían a probar cada 4 días. Anotado: hasta 9 búsquedas por viaje en una red de decenas de caminos son milisegundos; si la red crece mucho, se arman las aristas una vez por viaje.
+- **La sonda de la mejora** se equivocaba sola: con la prioridad, un peón reservaba piedra para el tramo y la sonda le entregaba de más y tiraba lo que sobraba. Ahora lo devuelve, como un peón.
+- **El lote:** 709 pruebas; las dos sondas de caminos sin fallas (57 y 29 chequeos); cuatro años con caminos, todo bien.
+
 ## Lo que sigue
 
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):

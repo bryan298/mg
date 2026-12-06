@@ -194,7 +194,9 @@ func test_por_que_no_avanza() -> void:
 	assert_string_contains(Roads.stalled_why(pr, 3, 0), "esperan que talen 2")
 	pr = Roads.progress_of(road, {7: true, 8: true}, {})
 	assert_string_contains(Roads.stalled_why(pr, 0, 0), "no hay peones libres")
-	assert_eq(Roads.stalled_why(pr, 2, 0), "", "con peones libres no hay nada que decir")
+	assert_string_contains(Roads.stalled_why(pr, 2, 0), "dale prioridad", "con peones libres que están con otras cosas, la prioridad (13d: si no, en el primer año no se hacía nunca)")
+	assert_eq(Roads.stalled_why(pr, 2, 0, -1, true), "", "con prioridad, no hay más que decir")
+	assert_eq(Roads.stalled_why(pr, 2, 1), "", "si alguien lo trabaja, tampoco")
 
 func test_guardar_y_cargar() -> void:
 	var r := Roads.new()

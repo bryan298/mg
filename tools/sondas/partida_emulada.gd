@@ -60,6 +60,14 @@ var hunt := false              ## caza=1 (12b): el día 3, la cabaña del cazado
 var lodge := -1
 var food_by_day: Array = []    ## [día, raciones en las pilas, en la granja]
 var photos := false            ## fotos=1 (con pantalla): la granja y sus campos a mediodía, día por medio
+var roads_on := false          ## caminos=1 (13d): traza caminos a las obras y mejora a grava el de la granja cuando sobra piedra
+var road_to := {}              ## obra → el camino que le trazó el jugador
+var road_tried := {}           ## obra → el día que probó y no hubo por dónde (vuelve a probar a los 4 días: la red creció)
+var freed_day := -1            ## el día en que sacó a alguien de un puesto (los devuelve aunque quede camino, a los 4 días)
+var upgraded: Array = []       ## los caminos que mandó a mejorar
+var road_news := false         ## llegó el aviso de un camino parado sin peones libres: saca a uno de un puesto (como con las obras)
+var road_prio_news := false    ## y el de "dale prioridad desde su ficha": se la da a los caminos que avisaron
+var start_stone := 0
 var last_photo := -1
 
 func _initialize() -> void:
@@ -73,6 +81,7 @@ func _initialize() -> void:
 		if a == "traza=1": trace = true
 		if a.begins_with("oficio="): trace_job = a.get_slice("=", 1)
 		if a == "fotos=1": photos = true
+		if a == "caminos=1": roads_on = true
 	DirAccess.make_dir_recursive_absolute(OUT)
 	change_scene_to_file("res://src/main/main.tscn")
 
@@ -97,6 +106,7 @@ func _process(delta: float) -> bool:
 		day_t0 = real_t0
 		log.append("# Partida emulada · semilla %d · %d días a ×%d\n" % [root.get_node("/root/Game").seed, days, int(speed)])
 		start_food = m.stocks.total()
+		start_stone = m.stocks.amount("piedra")
 		if no_sickness: m.people_sim.sickness = false
 		_play_harvest(true)
 		if hunt: _play_hunt()   # la caza (12b): con o sin la siembra
@@ -104,7 +114,9 @@ func _process(delta: float) -> bool:
 		root.get_node("/root/Events").notify.connect(func(text, _k): if "en su zona" in String(text): zone_news = true)
 		root.get_node("/root/Events").notify.connect(func(text, _k):
 			if " no avanza" in String(text): stalled_news = true
-			if "nadie la construye" in String(text): builder_news = true)
+			if "nadie la construye" in String(text): builder_news = true
+			if "camino" in String(text) and "peones libres" in String(text): road_news = true
+			if "camino" in String(text) and "dale prioridad" in String(text): road_prio_news = true)
 		root.get_node("/root/Events").notify.connect(func(text, _k): if "se enfermó de disentería" in String(text): dysentery_news = true)
 		root.get_node("/root/Events").notify.connect(func(text, _k):   # la enfermedad (12f): cada caso al registro
 			if "se enfermó de" in String(text) or " atiende a " in String(text) or " ya está repuest" in String(text):
@@ -136,6 +148,15 @@ func _process(delta: float) -> bool:
 	if dysentery_news:
 		dysentery_news = false
 		_play_well()
+	if road_prio_news:   # el camino que no avanza porque los peones están con otras cosas (13d): le da prioridad, como a una obra
+		road_prio_news = false
+		for r in m.roads.roads:
+			if bool(r.get("aviso", false)) and int(r.get("prioridad", 0)) == 0:
+				m.roads.set_priority(int(r.id), 1)
+				log.append("<!-- día %d: el camino de %d m no avanza: el jugador le da prioridad -->" % [clock.day, roundi(m.roads.length_of(r.puntos))])
+	if road_news:   # el camino que no avanza porque no hay peones libres (13d): saca a uno de un puesto, uno solo para los caminos
+		road_news = false
+		if freed.size() < 2: _free_a_builder()
 	if trace: _trace_needs()
 	if trace_job != "": _trace_job()
 	if clock.day != last_day:
@@ -147,6 +168,7 @@ func _process(delta: float) -> bool:
 			_restore_builders()
 			if hunt: _play_hunt()   # la caza (12b): con o sin la siembra
 			if farming: _play_farming()
+			if roads_on: _play_roads()
 	return false
 
 ## La traza (traza=1): una vez por hora de juego, quien tiene hambre o sed fuertes, qué hace y por qué
@@ -180,6 +202,7 @@ func _free_a_builder() -> void:
 		var sd: Dictionary = m.sites.get_site(id)
 		if sd.is_empty() or String(sd.estado) != "lista" or int(sd.get("cupo", 0)) <= 0: continue
 		freed.append([id, int(sd.cupo)])
+		freed_day = clock.day
 		m.sites.set_cupo(id, int(sd.cupo) - 1)
 		m.people_sim.jobs_dirty = true
 		log.append("<!-- día %d: una obra no avanza: el jugador saca uno de %s -->" % [clock.day, m.sites.BUILDINGS[k].nombre])
@@ -218,6 +241,9 @@ func _play_well() -> void:
 ## Sin obras, el jugador devuelve los puestos que bajó.
 func _restore_builders() -> void:
 	if freed.is_empty() or m.sites.sites.any(func(x): return String(x.estado) == "obra"): return
+	# Tampoco mientras quede camino por hacer (13d), pero solo si hay con qué (la piedra) y como mucho 4 días (el revisor: una
+	# mejora sin piedra en las pilas dejaba los dos puestos sacados el resto del año)
+	if roads_on and clock.day - freed_day < 4 and (m.roads.has_work(m.harvest.gone) or (m.roads.wants_stone() and _stone_spare() > 0)): return
 	for e in freed:
 		if not m.sites.get_site(int(e[0])).is_empty(): m.sites.set_cupo(int(e[0]), int(e[1]))
 	log.append("<!-- día %d: ya no hay obras: el jugador devuelve %d puestos -->" % [clock.day, freed.size()])
@@ -494,6 +520,130 @@ func _play_market() -> void:
 	m.build_tool.tipo = keep
 	if stall >= 0: log.append("<!-- día %d: el jugador puso un puesto de mercado entre las chozas (obra %d) -->" % [clock.day, stall])
 
+## Los caminos (caminos=1, 13d), como un jugador de Manor Lords: con las obras terminadas (la primera
+## medición, trazándolos desde el día 2 y con prioridad, le sacaba los peones a las obras cuando más
+## hacían falta: el año salía con menos comida), a la puerta de cada obra que puso (de la más cerca a la
+## más lejos, dos por día), saliendo del borde del campamento o del camino más cerca (así arma una red,
+## con sus cruces), y solo si no da un rodeo (un camino más largo que ir derecho no lo usa nadie).
+## Desde el día 10, con piedra de sobra, manda a grava el camino de la granja (o del depósito), que es
+## por donde más se camina. La gente decide sola si le conviene ir por ellos (13b).
+func _play_roads() -> void:
+	if clock.day < 2 or m.sites.sites.any(func(x): return String(x.estado) == "obra"): return
+	var ids: Array = [site] + jobs_sites.values() + houses + wells
+	if lodge >= 0: ids.append(lodge)
+	if stall >= 0: ids.append(stall)
+	var todo: Array = []
+	for id in ids:
+		if int(id) < 0 or road_to.has(int(id)) or clock.day - int(road_tried.get(int(id), -99)) < 4: continue
+		var s: Dictionary = m.sites.get_site(int(id))
+		if s.is_empty(): continue
+		todo.append([Vector2(s.pos.x - t.spawn.x, s.pos.z - t.spawn.z).length(), int(id)])
+	todo.sort_custom(func(a, b): return a[0] < b[0])
+	var drawn := 0
+	for e in todo:
+		if drawn >= 2: break
+		var s: Dictionary = m.sites.get_site(int(e[1]))
+		var why := {}
+		var rid := _draw_road_to(m.sites.door_of(s), Basis(Vector3.UP, float(s.get("yaw", 0.0))) * Vector3(0, 0, 1), why)
+		if rid >= 0: road_to[int(e[1])] = rid
+		elif why.has("pegada al campamento"): road_to[int(e[1])] = -1   # no hace falta nunca (el revisor: se volvía a probar cada 4 días)
+		else: road_tried[int(e[1])] = clock.day
+		if rid < 0:
+			log.append("<!-- día %d: no hubo por dónde trazar un camino a la %s (obra %d): %s -->" % [clock.day, m.sites.BUILDINGS[s.tipo].nombre, int(e[1]), str(why)])
+			continue
+		drawn += 1
+		log.append("<!-- día %d: el jugador trazó un camino de %d m a la %s (obra %d) -->" % [clock.day, roundi(m.roads.length_of(m.roads.get_road(rid).puntos)), m.sites.BUILDINGS[s.tipo].nombre, int(e[1])])
+	if clock.day < 10: return
+	for key in ["granja", "deposito"]:
+		var oid: int = int(jobs_sites.get("granja", -1)) if key == "granja" else site
+		var rid: int = int(road_to.get(oid, -1))
+		if rid < 0 or rid in upgraded: continue
+		var r: Dictionary = m.roads.get_road(rid)
+		if r.is_empty() or m.roads.can_upgrade(r) != 1: continue
+		var need := 0
+		for tr in r.tramos: need += m.roads.stone_for(1, float(tr.b) - float(tr.a))
+		var spare := _stone_spare()
+		if spare < need + 6: continue
+		m.roads.upgrade(rid)
+		upgraded.append(rid)
+		log.append("<!-- día %d: con %d piedras de sobra, el jugador mandó a grava el camino de la %s (%d piedras) -->" % [clock.day, spare, "granja" if key == "granja" else "depósito", need])
+		break
+
+## La piedra de las pilas que no esperan las obras (Decider.road_stone_free, sin tipos del juego: regla 8).
+func _stone_spare() -> int:
+	var n: int = int(m.stocks.free_all().get("piedra", 0))
+	for st in m.sites.sites:
+		if String(st.estado) == "obra": n -= maxi(m.sites.missing(int(st.id), "piedra"), 0)
+	return maxi(n, 0)
+
+## Traza un camino hasta `door`: desde el borde del campamento hacia ella o desde el camino que pase más
+## cerca; llega de frente a la puerta (`out`: hacia dónde mira; si no, pasaba por encima del edificio) y
+## antes dobla hacia un lado o el otro si hace falta esquivar; el más corto que se pueda. Devuelve su id
+## o -1 (y en `why`, por qué no se pudo).
+func _draw_road_to(door: Vector3, out: Vector3, why: Dictionary) -> int:
+	var tool = m.road_tool
+	var dir := Vector3(door.x - t.spawn.x, 0, door.z - t.spawn.z)
+	if dir.length() < 12.0:   # pegada al campamento: no hace falta
+		why["pegada al campamento"] = 1
+		return -1
+	dir = dir.normalized()
+	var starts: Array = []
+	for r in [10.0, 14.0, 18.0, 22.0, 26.0, 30.0]: starts.append(t.spawn + dir * r)
+	for o in m.roads.roads:   # del camino que pase más cerca (un ramal: la red)
+		var near: Dictionary = m.roads.nearest_on(o.puntos, door)
+		if float(near.d) > 6.0: starts.push_front(near.pos)
+	var best: Array = []
+	var best_len := INF
+	for a in starts:
+		var sa: Dictionary = tool.snap_at(a)
+		var branch := String(sa.tipo) in ["nodo", "medio"]   # sale de un camino: un ramal (vale aunque sea un tercio más largo: la red)
+		var sb: Dictionary = tool.snap_at(door)
+		var a2: Vector3 = sa.pos
+		var b2: Vector3 = sb.pos
+		var front := b2 + out * 7.0   # el último tramo, derecho desde la puerta
+		var side := Vector3(front.z - a2.z, 0, a2.x - front.x).normalized()
+		var perp := out.cross(Vector3.UP).normalized()
+		var tries: Array = [[a2, front, b2]]
+		for bend in [8.0, -8.0, 16.0, -16.0]: tries.append([a2, (a2 + front) * 0.5 + side * bend, front, b2])
+		for k in [1.0, -1.0]:   # rodeando el edificio por un costado: si la puerta mira para el otro lado, sin dar la vuelta en U frente a ella
+			tries.append([a2, front + perp * k * 10.0 + out * 4.0, front, b2])
+			tries.append([a2, b2 + perp * k * 12.0 - out * 2.0, front + perp * k * 7.0 + out * 2.0, front, b2])
+		var walk := _nav_ctrl(a2, front + out * 3.0)   # por donde camina la gente: esquiva obras, campos y agua
+		if not walk.is_empty(): tries.append(walk + [front, b2])
+		for ctrl in tries:
+			var ends: Array = [sa if String(sa.tipo) != "" else {}, sb if String(sb.tipo) != "" else {}]
+			var path: PackedVector3Array = m.roads.curve(ctrl)
+			if path.size() < 2: continue
+			var raw: float = m.roads.length_of(path)
+			if raw > Vector2(b2.x - a2.x, b2.z - a2.z).length() * 1.25 + 4.0:   # un rodeo: por ahí nadie gana tiempo
+				why["da un rodeo"] = int(why.get("da un rodeo", 0)) + 1
+				continue
+			var l: float = raw * (0.75 if branch else 1.0)
+			if l >= best_len: continue
+			var w: String = tool.check(path, ends)
+			if w != "":
+				why[w] = int(why.get(w, 0)) + 1
+				continue
+			best = [ctrl, ends]
+			best_len = l
+	if best.is_empty(): return -1
+	return int(tool.place(best[0], best[1]))
+
+## Los puntos de la ruta de la navegación de `a` a `b`, uno cada 9 m (la curva del camino los suaviza).
+func _nav_ctrl(a: Vector3, b: Vector3) -> Array:
+	if not "nav" in m or m.nav == null: return []
+	var path: PackedVector3Array = m.nav.find_path(Vector3(a.x, t.ground_height(a.x, a.z), a.z), Vector3(b.x, t.ground_height(b.x, b.z), b.z))
+	if path.size() < 2: return []
+	var out: Array = [a]
+	var acc := 0.0
+	for i in range(1, path.size()):
+		acc += Vector2(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z).length()
+		if acc >= 9.0:
+			out.append(path[i])
+			acc = 0.0
+	if Vector2(out[-1].x - b.x, out[-1].z - b.z).length() > 3.0: out.append(b)
+	return out
+
 ## Un lugar para un campo de `w` × `h` celdas cerca de `near` (Fields.check, como la herramienta de trazar).
 func _field_spot(near: Vector3, w: int, h: int) -> Vector3:
 	var ground := func(p: Vector3) -> String:
@@ -578,6 +728,23 @@ func _write_day() -> void:
 		homes += float(sd.get("lena", 0.0))
 	var wood_now: int = m.stocks.amount("madera") + hands.madera + int(m.stocks.used.get("madera", 0)) + delivered
 	if wood_now != int(m.stocks.produced.get("madera", 0)): _fail("los troncos no cuadran: %d contra %d talados" % [wood_now, int(m.stocks.produced.get("madera", 0))])
+	# La piedra (13c): pilas + manos + lo entregado a las obras + lo que espera en los caminos + lo puesto en ellos = lo de al llegar + lo picado
+	var stone_hands := 0
+	for p in m.people.all(): if p.carry == "piedra": stone_hands += p.carry_n
+	var stone_sites := 0
+	for sd in m.sites.sites: stone_sites += int(sd.llego.get("piedra", 0))
+	var stone_now: int = m.stocks.amount("piedra") + stone_hands + stone_sites + m.roads.stone_waiting() + m.roads.spent + int(m.stocks.used.get("piedra", 0))
+	if stone_now != start_stone + int(m.stocks.produced.get("piedra", 0)): _fail("la piedra no cuadra: %d (pilas %d, manos %d, obras %d, caminos %d esperando y %d puestas) contra %d al llegar + %d picadas" % [stone_now, m.stocks.amount("piedra"), stone_hands, stone_sites, m.roads.stone_waiting(), m.roads.spent, start_stone, int(m.stocks.produced.get("piedra", 0))])
+	if not m.roads.roads.is_empty():   # los caminos (13d): cuántos, cuánto hecho y cuántos viajes fueron por ellos
+		var done := 0
+		var total := 0
+		var gravel := 0
+		for r in m.roads.roads:
+			for tr in r.tramos:
+				total += 1
+				if int(tr.nivel) >= 0: done += 1
+				if int(tr.nivel) >= 1: gravel += 1
+		log.append("<!-- día %d: caminos %d, tramos hechos %d de %d (de grava %d), viajes por camino %d (ahorraron %.0f s; descartados al ver el rodeo %d), piedra puesta %d -->" % [last_day, m.roads.roads.size(), done, total, gravel, int(s.get("por_camino", 0)), float(s.get("ahorro_camino_s", 0.0)), int(s.get("camino_descartado", 0)), m.roads.spent])
 	var fire_now: float = float(m.stocks.amount("leña") + hands["leña"]) + homes + m.sites.burned
 	if absf(fire_now - float(m.stocks.produced.get("leña", 0))) > 0.01: _fail("la leña no cuadra: %.2f contra %d partidos" % [fire_now, int(m.stocks.produced.get("leña", 0))])
 	log.append("| %d (%.0f°) | %d | %s | %d | %d | %d | %d / %d | %.0f / %.0f / %.0f / %.0f | %d | %d (%.2f) | %d | %d de %d | %.0f | %.1f | %s |" % [last_day, m.people_sim.air_c, m.people.count(), ", ".join(parts),
@@ -658,6 +825,19 @@ func _finish() -> void:
 	log.append("## Los mandados de las casas (10·4d)\nMandados de la gente para su casa (despensa, leña, agua): %d · repartos del mercader: %d%s\n" % [int(m.people_sim.stats.get("errands", 0)), int(m.people_sim.stats.get("deliveries", 0)), (" · con puesto de mercado (obra %d)" % stall) if stall >= 0 else " · sin puesto de mercado"])
 	if "wildlife" in m and m.wildlife != null: print("FAUNA: animales=%d alertas=%d huidas=%d" % [m.wildlife.animals.size(), int(m.wildlife_run.stats.alertas), int(m.wildlife_run.stats.huidas)])
 	print("MERCADO: mandados=%d repartos=%d puesto=%d" % [int(m.people_sim.stats.get("errands", 0)), int(m.people_sim.stats.get("deliveries", 0)), stall])
+	if roads_on:
+		var done := 0
+		var total := 0
+		var meters := 0.0
+		for r in m.roads.roads:
+			meters += m.roads.length_of(r.puntos)
+			for tr in r.tramos:
+				total += 1
+				if int(tr.nivel) >= 0: done += 1
+		var traced := road_to.values().filter(func(v): return int(v) >= 0).size()
+		var saved: float = float(m.people_sim.stats.get("ahorro_camino_s", 0.0))
+		log.append("## Los caminos (13d)\nTrazó %d (%d m en %d caminos, con los partidos por los cruces); tramos hechos %d de %d; mandó a grava %d; piedra puesta %d · viajes por camino %d (ahorraron %.0f s de juego, %.1f horas de día), descartados al ver el rodeo %d.\n" % [traced, roundi(meters), m.roads.roads.size(), done, total, upgraded.size(), m.roads.spent, int(m.people_sim.stats.get("por_camino", 0)), saved, saved / 20.0, int(m.people_sim.stats.get("camino_descartado", 0))])
+		print("CAMINOS: trazados=%d metros=%d tramos=%d/%d grava=%d piedra=%d viajes=%d ahorro=%.0fs descartados=%d" % [traced, roundi(meters), done, total, upgraded.size(), m.roads.spent, int(m.people_sim.stats.get("por_camino", 0)), saved, int(m.people_sim.stats.get("camino_descartado", 0))])
 	log.append("## Lo cosechado, lo comido y lo podrido\nCosechado: %s · comido: %s · partido: %s · podrido (11c): %s\n" % [str(m.stocks.produced), str(m.stocks.eaten), str(m.stocks.used), str(m.stocks.spoiled)])
 	log.append("## Muertes\n" + ("ninguna" if deaths.is_empty() else "\n".join(deaths.map(func(d): return ("- día %d: %s, de %s (quedaban %d raciones)" % d.slice(0, 4)) + ("" if String(d[4]) == "" else " · lo último: " + String(d[4]))))) + "\n")
 	log.append("## Reglas vigiladas\nNadie en el agua · nadie más de 5 s de juego sin nada que hacer · nadie fuera de la isla · todos los caminos llegan · autoguardado cada día · las raciones cuadran · nadie muere de hambre con comida en las pilas ni de sed con el pozo ni de frío adentro de su choza con leña · nadie helado más de 15 s sin ir a calentarse teniendo dónde.\n")

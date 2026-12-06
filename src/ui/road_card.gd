@@ -36,6 +36,8 @@ var _prog_bar: ProgressBar = null
 var _prog_text: Label = null
 var _cancel_btn: Button = null
 var _cancel_armed := 0.0
+var _prio: CheckButton = null      ## prioridad alta (13d), como la de una obra
+var _prio_row: Control = null
 var _tick := 0.0
 var _rt := RealTime.new()
 
@@ -211,6 +213,8 @@ func _refresh() -> void:
 		_status.visible = int(pr.hechos) < int(pr.total)   # terminado, la velocidad ya lo dice (el panel 2 de la referencia)
 	_workers.text = "Lo trabajan: %d" % working if working > 0 else ""
 	_workers.visible = working > 0
+	_prio_row.visible = int(pr.hechos) < int(pr.total)   # mientras quede algo por hacer
+	_prio.set_pressed_no_signal(int(r.get("prioridad", 0)) == 1)
 	_remove_btn.text = "  ¿Seguro? Apretá otra vez  " if _remove_armed > 0.0 else "  Quitar el camino  "
 
 ## El aro de un medallón de nivel: dorado el de ahora (el panel 2), más tenue el que se está haciendo.
@@ -284,6 +288,20 @@ func _build() -> void:
 	_build_upgrade(box)
 	_workers = _label("", 13, UIStyle.INK_SOFT)
 	box.add_child(_workers)
+	var prow := HBoxContainer.new()
+	prow.name = "Prioridad"
+	box.add_child(prow)
+	prow.add_child(_label("PRIORIDAD ALTA", 13, UIStyle.INK))
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prow.add_child(spacer)
+	_prio = CheckButton.new()
+	_prio.focus_mode = Control.FOCUS_NONE
+	_prio.tooltip_text = "Los peones lo apisonan y le traen piedra antes que cosechar, acarrear o construir"
+	UIStyle.style_check_paper(_prio)
+	_prio.toggled.connect(func(on: bool): roads.set_priority(selected, 1 if on else 0))
+	prow.add_child(_prio)
+	_prio_row = prow
 	var qrow := HBoxContainer.new()
 	qrow.alignment = BoxContainer.ALIGNMENT_END
 	box.add_child(qrow)

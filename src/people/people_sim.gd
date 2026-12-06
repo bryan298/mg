@@ -1851,7 +1851,7 @@ func _check_roads(free: int, quiet: bool) -> void:
 			r.erase("aviso")
 			continue
 		if int(pr.sin_piedra) > 0 and stone_free < 0: stone_free = Decider.road_stone_free(stocks, sites)
-		var why := Roads.stalled_why(pr, free, roads.workers_of(int(r.id)), stone_free if int(pr.sin_piedra) > 0 else -1)
+		var why := Roads.stalled_why(pr, free, roads.workers_of(int(r.id)), stone_free if int(pr.sin_piedra) > 0 else -1, int(r.get("prioridad", 0)) == 1)
 		var due := now_hours() - float(rec[1]) >= ROAD_STILL_H or int(pr.sin_marcar) > 0 or (int(pr.sin_piedra) > 0 and stone_free == 0)
 		if why != "" and due and not bool(r.get("aviso", false)):
 			r["aviso"] = true
@@ -2464,6 +2464,9 @@ func _deliver(p: Person, path: PackedVector3Array) -> void:
 		full.append(q)
 		fac.append(1.0)
 	stats["por_camino"] = int(stats.get("por_camino", 0)) + 1
+	if pace > 0.0:   # lo que ganó contra ir derecho en línea recta (13d: la medida directa; ir derecho de verdad rodea más, así que es lo menos que ganó)
+		var by_road := (RoadRoutes.length_xz(rt.primero) + RoadRoutes.length_xz(path)) / pace + float(ruta.tiempo_camino)
+		stats["ahorro_camino_s"] = float(stats.get("ahorro_camino_s", 0.0)) + maxf(straight / pace - by_road, 0.0)
 	_on_path(p, full, fac)
 
 ## El viaje por el camino no sirvió (la entrada o la salida no se alcanzan, o el rodeo real tarda más):
