@@ -1,0 +1,30 @@
+#!/bin/bash
+# La aldea entera (docs/ALDEANOS.md 5.25): el jugador emulado juega años y construye todo.
+#   tools/sondas/aldea.sh <días> <modo:semilla> [modo:semilla…]
+# modo: `aldea` (la partida orgánica: el primer año de siempre y la aldea desde el segundo) o `muestra`
+# (la aldea de muestra: con manos y despensa de sobra). Todas en paralelo, sin ventana, sobre una copia
+# quieta del árbol (así se puede seguir trabajando mientras corren). Un año son 28 días; a ×30, unos
+# 6 minutos por año con poca gente y el doble con treinta personas.
+# Deja /tmp/salmar_aldea/<modo>_<semilla>.{log,md} y la partida guardada en su mejor momento (ranura
+# «aldea» de user://salmar/sondas_<tag>, tag = las tres primeras letras del modo + _ + la semilla).
+# Las fotos: SALMAR_SONDAS=<tag> Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_aldea_fotos.gd
+G=${GODOT:-$HOME/Documents/React/herramientas_salmar/Godot.app/Contents/MacOS/Godot}
+SRC=$(cd "$(dirname "$0")/../.." && pwd)
+DIAS=$1; shift
+rsync -a --delete --exclude=.git --exclude=.claude "$SRC/" /tmp/salmar_ald/
+cd /tmp/salmar_ald
+OUT=/tmp/salmar_aldea; mkdir -p $OUT
+"$G" --path . --headless --import > $OUT/import.log 2>&1
+for ms in "$@"; do
+  modo=${ms%%:*}; sem=${ms##*:}; tag=${modo:0:3}_$sem
+  ( SALMAR_SONDAS=$tag perl -e 'alarm 9000; exec @ARGV' "$G" --headless --path . --audio-driver Dummy -s tools/sondas/partida_emulada.gd -- semilla=$sem dias=$DIAS $modo=1 velocidad=30 > $OUT/${modo}_$sem.log 2>&1
+    cp /tmp/salmar_sondas/reinicio/partida_$tag/registro.md $OUT/${modo}_$sem.md 2>/dev/null ) &
+done
+wait
+for ms in "$@"; do
+  modo=${ms%%:*}; sem=${ms##*:}; f=$OUT/${modo}_$sem
+  echo "== $modo $sem: $(grep -E '^PARTIDA' $f.log | sed 's/registro en.*//') · $(grep -E '^ALDEA:' $f.log) · $(grep -E '^ALDEA_HUELLA' $f.log)"
+  echo "   errores de script: $(grep -c 'SCRIPT ERROR' $f.log) · $(grep -E '^ALDEA_MEJOR_DIA' $f.log)"
+  awk -F'|' '/^\| [0-9]+ \(/{d=$2+0; if (d%7==0) printf "   día %d: gente%s raciones%s\n", d, $3, $5}' $f.md
+done
+echo ALDEA_LISTA

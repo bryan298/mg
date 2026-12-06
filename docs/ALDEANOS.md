@@ -845,6 +845,55 @@ Las tres decisiones de 5.21. La 1 (el lobo muerto da piel y carne) queda como es
 - **Para saber:** de noche nadie va a rescatar cerca de una guarida (el Decider no entra al territorio de noche), así que al que dejan a punto de morir de noche cerca de la guarida casi siempre se lo encuentra muerto al alba. El salto del lobo mide la distancia sin mirar las paredes; como las casas son obstáculos de la malla y el lobo persigue del mismo lado, no se vio, pero queda anotado.
 - **Anotado:** el jabalí tiene la misma forma de perseguir (`_tusk_step` usa `Fight.REACH`); no se tocó porque nadie le huye corriendo (se aleja y él carga desde cerca), pero conviene medirlo.
 
+## 5.25 La aldea entera: el jugador emulado juega años y construye todo (6 y 7 de diciembre)
+
+Pedido del usuario: "medilo y además medí todo: construí todos los edificios, jugá como un jugador, que tenga muchos aldeanos, que cada cosa sea funcional, hacé una aldea con sus calles".
+
+**El jugador emulado, dos modos nuevos** (`tools/sondas/partida_emulada.gd`; los de antes no cambian):
+- **`aldea=1`, la partida orgánica:** el primer año es el de siempre (siembra, caza, mercado, caminos). Desde el día 29 juega la aldea: planea una calle que sale del campamento con lotes a los dos lados (las casas mirándola) y otra que la cruza para los talleres; pone los 28 tipos de edificio en su orden (`VILLAGE_PLAN`); deja camas de más para que llegue gente; reparte a la gente cada mañana (lo de comer y la leña primero, peones de sobra para las obras, y los talleres por turno, solo los que tienen con qué trabajar); traza los campos de comer que hacen falta para la gente que hay; manda a crecer las casas que pueden; toca la campana si avisan lobos.
+- **`muestra=1`, la aldea de muestra:** lo mismo desde el día 2, con manos y despensa de sobra: 3.100 raciones de más, troncos, piedra, semilla para varios campos y siete parejas que llegan en bote (por el camino de siempre). Mide que cada cosa funcione, no si la aldea se alimenta sola.
+- **Los lotes se ponen como con el clic** (`place_at(q, true)`): la tala al trazar se ejercita de verdad.
+- **De cada edificio dice una de tres cosas:** funcionó; no le tocó (sin gente o sin lo que pide); o FALLÓ (con gente y con lo que pide, y no dio nada). Mide con lo producido, no con la pila. Además, las cuentas de los bienes nuevos (harina, tela, ropa, zapatos, tablones, tejas, arcilla) tienen que cerrar cada día.
+- **La corrida larga:** el registro se vuelca cada día; la velocidad baja sola si caen los cuadros por segundo (≈ 1 s de juego por cuadro, como la partida de base); la partida se guarda en su mejor momento (ranura «aldea» de las sondas) y `sonda_aldea_fotos` la carga, compara la huella y saca las fotos.
+- Scripts de la sesión: `aldea.sh <días> <modo:semilla>…` (en paralelo, sobre una copia quieta).
+
+**Lo medido — el año con caza y los lobos nuevos** (4 semillas, 28 días): "todo bien" en las cuatro, pero con 0 ataques y 0 mordidas: las guaridas quedan lejos (268 m en la 1234) y el primer año no las toca. No dice nada de los lobos nuevos.
+
+**Lo medido — la partida orgánica no pasa del segundo año** (4 corridas con el primer año de base, semillas 1234 y 77; otras 2 en las que el jugador cambiaba el primer año salieron peor):
+- El día 28 siguen los 8 vivos con 40 a 110 raciones. En la segunda primavera se acaban (día 33–35) y mueren de hambre entre el 35 y el 42; en una corrida llegaron raspando a la cosecha (4 raciones el día 35) y cayeron en el segundo invierno.
+- **La cuenta:** en 40 días la aldea produjo 412 raciones (nabos 171, habas 123, pescado 54, bayas 64) y comió 621. La diferencia la cubrió lo salvado del naufragio (250): el primer año "pasa" porque arranca con comida de regalo.
+- **Por qué no alcanza** (reglas de hoy, no errores):
+  - cada campo da UNA cosecha por año (se siembra solo en su estación) y el año dura 28 días: un campo de 7 × 7 da unos 170 nabos o 120 habas con suelo 0,75 (con suelo 0,5, la mitad);
+  - una persona come 2,2 raciones por día: 62 por año. Un campo alimenta a dos o tres;
+  - la semilla del naufragio alcanza para UN campo de nabos y UNO de habas (10 de cada una; un campo pide 7,35);
+  - las distancias mandan: una hora de juego son 23 m caminando. La pescadora que vive en el campamento, a 100 m de su choza, pesca una vez por día (54 pescados en 35 días);
+  - cuatro labradores por granja, y la granja solo trabaja campos a 45 m o menos.
+- Con eso, cada labrador alimenta a dos o tres personas: no sobra para tener oficios. **Es una decisión de equilibrio del usuario** (las opciones, en el devlog).
+
+**Defectos del juego que encontró, arreglados (cada uno con su prueba):**
+- **Lo que tapa una obra se tala primero** (e1c4720). Dos chozas puestas con el clic en lotes con árboles quedaron 16 días al 0 %, aunque el jugador les dio prioridad: los peones talaban "lo marcado más cerca" (una mata de bayas a 150 m contaba igual). La gente se heló en las carpas. Ahora va primero lo que tapa una obra, y antes que todo lo de una obra con prioridad (`Sites.obra_clearing`).
+- **Con sed fuerte, el agua cercana va antes que la comida lejana** (e1c4720). Una se murió de sed dos veces yendo a buscar pescado a 100 m con el pozo al lado: el hambre le ganaba a la sed por poco y el viaje largo no se corta (`Decider.WATER_FIRST_M`).
+- **El bote no llega a una playa cuyo camino cruza un revolcadero o una guarida** (a295bea). En la semilla 1234 trece familias llegaron por mar y el jabalí que había entre la playa y el campamento mató a casi todas (33 de 38 muertes). `Arrivals.path_crosses`.
+
+**Defectos del jugador emulado, arreglados:** trazaba campos hasta a 56 m de la granja, que solo trabaja hasta 45 (en la semilla 77, dos de cuatro quedaban sin tocar; la herramienta del juego sí lo impide: "lejos de una granja"); le daba prioridad a siete caminos con las chozas sin hacer.
+
+**Anotado:** el camino de cualquiera puede cruzar un revolcadero (solo se arregló el de los que llegan); un enfermo murió de sed en plena hambruna (un caso); en invierno el jugador no empieza obras.
+
+**Lo medido — la aldea de muestra** (3 semillas, 84 días, con la despensa llena):
+
+| Semilla | Lo más que hubo | Edificios | Tipos puestos | Funcionaron | Calles |
+|---|---|---|---|---|---|
+| 77 | 30 personas (día 46) | 39 | 28 de 28 | 23 (4 no les tocó, la fosa no aplica) | la principal y los dos ramales |
+| 314 | 24 | 37 | 26 | 21 (1 falló) | la principal y los dos ramales |
+| 1234 | 27 | 32 | 21 | 16 (3 fallaron) | la principal y un ramal (el otro, mucha pendiente) |
+
+- **Lo que funcionó en la 77:** depósito, las ocho chozas, leñador, recolectora (864 bayas), cazador (192 de carne), curandera (22 atendidos, 23 curados), curtiduría (6 abrigos), pescador (585 pescados), leñera, salina (21 de sal), las dos granjas (411 nabos, 402 habas, 80 de lino, 56 gavillas), molino (10 de harina), telar (24 de tela), sastrería (24 de ropa), zapatería, aserradero, cantera (30 piedras), barrero, saladero (60 salados), los dos pozos (2.720 tragos), granero, corral (los dos bueyes viven en él) y el puesto de mercado (125 repartos).
+- **Lo que no llegó a funcionar:** la panadería y el horno de tejas (sin leña para el horno), la campana (no hubo lobos a la vista) y el cementerio (se puso el día 43; 0 tumbas con 38 muertes: a revisar). Sin tejas, ninguna casa creció.
+- **La casa del pescador funciona:** con una choza al lado de la suya, 585 pescados en la partida; viviendo en el campamento, a 100 m, eran 54 en 35 días. El juego ya muda solo a cada uno a la casa más cerca de su trabajo.
+- **El guardado de una aldea grande anda:** la partida cargada tiene la misma huella que la guardada (30 personas, 37 edificios, 10 caminos, 2.170 raciones). Fotos en `sonda_aldea_fotos`.
+- **Con la comida resuelta, mata el frío:** de 23 a 29 muertes de frío por partida, adentro de la choza y con la leña en cero. En tres años la leñera dio 93 atados para ocho casas (hacen falta unos 160 por año): la quemaron toda antes del segundo invierno. Cada invierno se muere media aldea con casi 2.000 raciones en las pilas. Es la misma raíz que la comida: lo que rinde una persona por día no alcanza para lo que consume la aldea.
+- **Otras muertes:** en la 314, 14 por un jabalí (el camino de la gente cruza su revolcadero: solo se arregló el de los que llegan por mar); de sed y de hambre con las pilas llenas, 2 a 5 por partida, casi todas en la helada (se quedan adentro calentándose en una casa sin leña y no salen a comer ni a tomar).
+
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 
 **Quedó así:** A, trabajo por persona; B, 1 año de juego son 5 años de vida; C, los cupos se llenan solos y lo que fija el jugador no se toca.

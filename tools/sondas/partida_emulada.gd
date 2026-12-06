@@ -69,6 +69,32 @@ var road_news := false         ## llegó el aviso de un camino parado sin peones
 var road_prio_news := false    ## y el de "dale prioridad desde su ficha": se la da a los caminos que avisaron
 var start_stone := 0
 var last_photo := -1
+## aldea=1 (docs/ALDEANOS.md 5.25): después del año de la siembra, arma la aldea entera como un jugador:
+## una calle con lotes a los lados (las casas mirándola), otra que la cruza para los talleres, todos los
+## edificios, la gente repartida cada mañana y las casas que crecen. Y mide que cada cosa funcione.
+var village := false
+var showcase := false          ## muestra=1: la aldea de muestra: arranca con más provisiones, más semillas y siete parejas que llegan en bote los primeros días (manos de sobra para armar todo)
+var village_from := 29         ## desde qué día juega la aldea (el primer año queda como el de base; en la de muestra, desde el día 2)
+var boats_sent := 0
+var street := {}               ## {a, dir, largo, c: el cruce, perp, ramal: largo de cada ramal}
+var lots: Array = []           ## [{en: Vector3 sobre la calle, n: Vector3 hacia el lote, cruce: bool, usado: bool}]
+var street_ids: Array = []     ## lo trazado: "principal", "ramal1", "ramal-1" (para no repetir)
+var street_tries := {}         ## tramo → el día que se probó y no se pudo
+var built := {}                ## tipo → [obra, …]: todo lo que puso el jugador (también lo del primer año)
+var special: Array = []        ## las obras con lugar propio (la costa, las rocas, la orilla): les traza un camino
+var staffed := {}              ## obra → días que amaneció con gente
+var could := {}                ## obra → días con gente y con lo que pide a mano (o sin pedir nada)
+var pile_max := {}             ## obra → lo más que tuvo en sus pilas
+var plan_i := 0                ## hasta dónde llegó en VILLAGE_PLAN
+var plan_skip := {}            ## paso del plan → el día que no hubo lugar (vuelve a probar a los 3 días)
+var keep_bonus_until := -1     ## hasta qué día deja peones de más (el aviso de "nadie la construye")
+var bell_until := -1.0         ## la campana: hasta qué hora corrida suena
+var wolf_news := false         ## llegó el aviso de los lobos: el jugador toca la campana
+var upgrades_asked := 0        ## las mejoras de casas que pidió
+var gate_log: Array = []       ## por día: [día, gente, camas libres, días de comida]
+var start_amt := {}            ## lo que había de cada bien al empezar (las cuentas)
+var fields2: Array = []        ## los campos de la segunda granja y el de lino
+var speed_now := 0.0
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -82,6 +108,15 @@ func _initialize() -> void:
 		if a.begins_with("oficio="): trace_job = a.get_slice("=", 1)
 		if a == "fotos=1": photos = true
 		if a == "caminos=1": roads_on = true
+		if a == "aldea=1" or a == "muestra=1":
+			if a == "muestra=1":
+				showcase = true
+				village_from = 2
+			village = true
+			farming = true
+			hunt = true
+			market = true
+			roads_on = true
 	DirAccess.make_dir_recursive_absolute(OUT)
 	change_scene_to_file("res://src/main/main.tscn")
 
@@ -105,6 +140,7 @@ func _process(delta: float) -> bool:
 		real_t0 = Time.get_ticks_msec()
 		day_t0 = real_t0
 		log.append("# Partida emulada · semilla %d · %d días a ×%d\n" % [root.get_node("/root/Game").seed, days, int(speed)])
+		if showcase: _showcase_start()
 		start_food = m.stocks.total()
 		start_stone = m.stocks.amount("piedra")
 		if no_sickness: m.people_sim.sickness = false
@@ -118,6 +154,14 @@ func _process(delta: float) -> bool:
 			if "camino" in String(text) and "peones libres" in String(text): road_news = true
 			if "camino" in String(text) and "dale prioridad" in String(text): road_prio_news = true)
 		root.get_node("/root/Events").notify.connect(func(text, _k): if "se enfermó de disentería" in String(text): dysentery_news = true)
+		root.get_node("/root/Events").notify.connect(func(text, _k): if String(text).begins_with("¡Lobos!"): wolf_news = true)
+		root.get_node("/root/Events").notify.connect(func(text, _k):
+			if String(text).begins_with("Nació "): born_n += 1
+			if String(text).begins_with("Llegó un bote con"): boats_n += 1
+			if village and (String(text).begins_with("Nació ") or String(text).begins_with("Llegó un bote") or " murió" in String(text) or "Se fueron de la isla" in String(text) or "puede crecer" in String(text) or "terminó su mejora" in String(text)): log.append("<!-- día %d: %s -->" % [clock.day, text]))
+		if village:
+			for k in VILLAGE_GOODS: start_amt[k] = int(m.stocks.amount(k))
+			speed_now = speed
 		root.get_node("/root/Events").notify.connect(func(text, _k):   # la enfermedad (12f): cada caso al registro
 			if "se enfermó de" in String(text) or " atiende a " in String(text) or " ya está repuest" in String(text):
 				print("AVISO día %d %02d:%02d: %s" % [clock.day, int(clock.hour), int(fmod(clock.hour, 1.0) * 60.0), text])
@@ -143,11 +187,14 @@ func _process(delta: float) -> bool:
 			if bool(st.get("aviso_lento", false)) and int(st.get("prioridad", 0)) == 0:
 				m.sites.set_priority(int(st.id), 1)
 				log.append("<!-- día %d: %s no avanza: el jugador le da prioridad -->" % [clock.day, m.sites.BUILDINGS[st.tipo].nombre])
-		if builder_news: _free_a_builder()   # solo con el aviso de "nadie la construye" (el revisor: liberaba uno por cada aviso)
+		if builder_news and village and clock.day >= village_from: keep_bonus_until = clock.day + 3   # en la aldea reparte él cada mañana: deja más peones unos días
+		elif builder_news: _free_a_builder()   # solo con el aviso de "nadie la construye" (el revisor: liberaba uno por cada aviso)
 		builder_news = false
 	if dysentery_news:
 		dysentery_news = false
 		_play_well()
+	if road_prio_news and village and clock.day >= village_from and m.sites.sites.any(func(x): return String(x.estado) == "obra"):
+		road_prio_news = false   # en la aldea, con obras en marcha, los caminos esperan (el 6-dic, siete caminos con prioridad dejaron las chozas al 0 % y la gente se heló)
 	if road_prio_news:   # el camino que no avanza porque los peones están con otras cosas (13d): le da prioridad, como a una obra
 		road_prio_news = false
 		for r in m.roads.roads:
@@ -156,7 +203,8 @@ func _process(delta: float) -> bool:
 				log.append("<!-- día %d: el camino de %d m no avanza: el jugador le da prioridad -->" % [clock.day, roundi(m.roads.length_of(r.puntos))])
 	if road_news:   # el camino que no avanza porque no hay peones libres (13d): saca a uno de un puesto, uno solo para los caminos
 		road_news = false
-		if freed.size() < 2: _free_a_builder()
+		if village and clock.day >= village_from: keep_bonus_until = clock.day + 3
+		elif freed.size() < 2: _free_a_builder()
 	if trace: _trace_needs()
 	if trace_job != "": _trace_job()
 	if clock.day != last_day:
@@ -169,6 +217,9 @@ func _process(delta: float) -> bool:
 			if hunt: _play_hunt()   # la caza (12b): con o sin la siembra
 			if farming: _play_farming()
 			if roads_on: _play_roads()
+			if showcase: _showcase_boats()
+			if village: _play_village()
+	if village: _village_bell()
 	return false
 
 ## La traza (traza=1): una vez por hora de juego, quien tiene hambre o sed fuertes, qué hace y por qué
@@ -240,6 +291,7 @@ func _play_well() -> void:
 
 ## Sin obras, el jugador devuelve los puestos que bajó.
 func _restore_builders() -> void:
+	if village and clock.day >= village_from: return   # reparte él cada mañana (_staff_village)
 	if freed.is_empty() or m.sites.sites.any(func(x): return String(x.estado) == "obra"): return
 	# Tampoco mientras quede camino por hacer (13d), pero solo si hay con qué (la piedra) y como mucho 4 días (el revisor: una
 	# mejora sin piedra en las pilas dejaba los dos puestos sacados el resto del año)
@@ -416,16 +468,18 @@ func _play_farming() -> void:
 			m.build_tool.tipo = "granja"
 			jobs_sites["granja"] = m.build_tool.place_at(at)
 			m.build_tool.tipo = keep
+			if showcase and int(jobs_sites.granja) >= 0: m.sites.set_priority(int(jobs_sites.granja), 1)   # lo primero: cada día sin granja es un día menos de siembra
 			log.append("<!-- día %d: el jugador puso la granja (obra %d) a %d m del campamento -->" % [clock.day, jobs_sites.granja, roundi(Vector2(at.x - t.spawn.x, at.z - t.spawn.z).length())])
 	if not jobs_sites.has("granja") or int(jobs_sites.granja) < 0: return
 	var farm = m.sites.get_site(jobs_sites.granja)
 	_play_houses()
 	if market: _play_market()
-	if farm.is_empty() or farm.estado != "lista" or farm_fields.size() >= 3: return
-	m.sites.set_cupo(int(farm.id), 3)
+	if farm.is_empty() or farm.estado != "lista" or farm_fields.size() >= (VILLAGE_FIELDS.size() if showcase else 3): return
+	m.sites.set_cupo(int(farm.id), 4 if showcase else 3)   # en la de muestra, los cuatro a sembrar: la primavera es corta y lo sembrado es lo que se come el año
 	if jobs_sites.has("recolectora") and int(jobs_sites.recolectora) >= 0: m.sites.set_cupo(jobs_sites.recolectora, 0)
 	var plans := [["nabo", "habas", "barbecho"], ["habas", "nabo", "barbecho"], ["trigo", "barbecho", "nabo"]]
-	for k in range(farm_fields.size(), 3):
+	if showcase: plans = VILLAGE_FIELDS
+	for k in range(farm_fields.size(), plans.size()):
 		var q := _field_spot(farm.pos, 7, 7)
 		if q == Vector3.INF: break
 		var id: int = m.fields.add(q, 0.0, 7, 7)
@@ -460,6 +514,12 @@ static func Farming_planned(f: Dictionary) -> String:
 func _play_houses() -> void:
 	if clock.day < 8: return
 	while houses.size() < 2:
+		if village and clock.day >= village_from:   # en la aldea, sobre la calle (un lote), mirándola
+			var hid := _place_on_lot("choza", false)
+			if hid < 0: break
+			houses.append(hid)
+			log.append("<!-- día %d: el jugador puso una choza en un lote de la calle (obra %d) -->" % [clock.day, hid])
+			continue
 		var at := _job_spot("choza", "", 0)
 		if at == Vector3.INF: break
 		var keep: String = m.build_tool.tipo
@@ -528,8 +588,14 @@ func _play_market() -> void:
 ## Desde el día 10, con piedra de sobra, manda a grava el camino de la granja (o del depósito), que es
 ## por donde más se camina. La gente decide sola si le conviene ir por ellos (13b).
 func _play_roads() -> void:
-	if clock.day < 2 or m.sites.sites.any(func(x): return String(x.estado) == "obra"): return
-	var ids: Array = [site] + jobs_sites.values() + houses + wells
+	if clock.day < 2: return
+	var obras := 0
+	for x in m.sites.sites:
+		if String(x.estado) == "obra": obras += 1
+	var late: bool = village and clock.day >= village_from + STREETS_AFTER   # la aldea siempre tiene alguna obra: las calles, con pocas en marcha y sin prioridad
+	if late and (obras <= 2 or clock.day >= village_from + STREETS_AFTER + 6): _trace_streets()
+	if obras > (1 if late else 0): return
+	var ids: Array = [site] + jobs_sites.values() + houses + wells + special
 	if lodge >= 0: ids.append(lodge)
 	if stall >= 0: ids.append(stall)
 	var todo: Array = []
@@ -651,12 +717,13 @@ func _field_spot(near: Vector3, w: int, h: int) -> Vector3:
 		if t.slope_deg(p.x, p.z) > 10.0: return "mucha pendiente"
 		return ""
 	var blockers: Array = [[t.spawn, 16.0, "el campamento"]]
+	for lot in lots: blockers.append([lot.en + lot.n * 5.0, 7.5, "un lote de la calle"])   # la aldea (aldea=1): los campos, fuera de la calle
 	for s in m.sites.sites: blockers.append([s.pos, float(m.sites.BUILDINGS[s.tipo].radio) + 1.5, "una obra"])
 	for i in m.harvest.nodes.size():
 		if m.harvest.gone.has(i) or m.harvest.nodes[i].tipo == "pesca": continue
 		var hp: Vector3 = m.harvest.nodes[i].pos
 		if Vector2(hp.x - near.x, hp.z - near.z).length() < 70.0: blockers.append([hp, float(m.harvest.nodes[i].get("r", 0.5)) + 0.5, "algo"])
-	for ring in range(16, 56, 2):
+	for ring in range(16, 45, 2):   # hasta donde llega la granja (su área, 45 m: más lejos nadie lo trabaja; el 6-dic, dos de cuatro campos quedaron afuera)
 		for k in 24:
 			var q := near + Vector3(cos(k * TAU / 24.0), 0, sin(k * TAU / 24.0)) * float(ring)
 			if m.fields.check(q, 0.0, w, h, ground, blockers) == "": return q
@@ -675,22 +742,22 @@ var sea_ok := true   ## el pescador va al mar si hay costa a menos de 160 m; si 
 
 ## Un lugar para un edificio de oficio con al menos `need` cosas de `what` en su zona, lo más
 ## cerca del campamento.
-func _job_spot(tipo: String, what: String, need: int) -> Vector3:
+func _job_spot(tipo: String, what: String, need: int, far: int = 160) -> Vector3:
 	var zona: float = float(m.sites.BUILDINGS[tipo].get("zona", 0.0))
 	var keep: String = m.build_tool.tipo
 	m.build_tool.tipo = tipo
 	var out := Vector3.INF
-	for ring in range(10, 160, 3):   # hasta 160 m: la costa para el pescador puede estar lejos
+	for ring in range(10, far, 3):   # hasta 160 m: la costa para el pescador puede estar lejos (la aldea, con su casa al lado, hasta más)
 		for k in 32:
 			var q: Vector3 = t.spawn + Vector3(cos(k * TAU / 32.0), 0, sin(k * TAU / 32.0)) * float(ring)
-			if m.build_tool.check(q) == "" and (need <= 0 or (_sea_spots(q, zona * 0.8) if what == "pesca" and sea_ok else m.harvest.left_in(q, zona * 0.8, what, clock.day)) >= need):
+			if m.build_tool.check(q) == "" and not _on_village(q, float(m.sites.BUILDINGS[tipo].radio) + 5.0) and (need <= 0 or (_sea_spots(q, zona * 0.8) if what == "pesca" and sea_ok else m.harvest.left_in(q, zona * 0.8, what, clock.day)) >= need):
 				out = q
 				break
 		if out != Vector3.INF: break
 	m.build_tool.tipo = keep
 	if out == Vector3.INF and what == "pesca" and sea_ok:   # sin costa cerca: al lago
 		sea_ok = false
-		out = _job_spot(tipo, what, need)
+		out = _job_spot(tipo, what, need, far)
 		sea_ok = true
 	return out
 
@@ -760,8 +827,8 @@ func _write_day() -> void:
 		for pl in m.wildlife.places: per.append("%d/%d" % [m.wildlife.count(int(pl.i)), int(pl.tope)])
 		var ws: Dictionary = m.wildlife_run.stats
 		var ps: Dictionary = m.people_sim.stats
-		log.append("<!-- día %d: fauna %d (%s) · alertas %d, huidas %d · lobos: ataques %d, mordidas %d, muertos %d · caídos %d, rescatados %d · cazados %d -->" % [last_day, m.wildlife.animals.size(), ", ".join(per), int(ws.alertas), int(ws.huidas),
-			int(ws.ataques), int(ws.mordidas), int(ws.lobos_muertos), int(ps.get("caidos", 0)), int(ps.get("rescatados", 0)), int(ps.get("cazados", 0))])
+		log.append("<!-- día %d: fauna %d (%s) · alertas %d, huidas %d · lobos: ataques %d, mordidas %d, muertos %d · caídos %d, rematados %d, rescatados %d · cazados %d -->" % [last_day, m.wildlife.animals.size(), ", ".join(per), int(ws.alertas), int(ws.huidas),
+			int(ws.ataques), int(ws.mordidas), int(ws.lobos_muertos), int(ps.get("caidos", 0)), int(ps.get("rematados", 0)), int(ps.get("rescatados", 0)), int(ps.get("cazados", 0))])
 		for a in m.wildlife.animals.values():
 			if t.is_water(a.pos.x, a.pos.z): _fail("un %s en el agua" % a.especie)
 	# La salud (12f): de dónde salió cada trago y cuántas horas de gente con frío (adentro y afuera), por día
@@ -776,6 +843,7 @@ func _write_day() -> void:
 	if s.wet > 0: _fail("%d muestras de gente en el agua" % s.wet)
 	if s.unreachable > 0: _fail("%d caminos no llegaron" % s.unreachable)
 	print("DÍA %d · %s" % [last_day, ", ".join(parts)])
+	if village: _village_day()
 	day_t0 = Time.get_ticks_msec()
 	day_frames = 0
 
@@ -808,7 +876,7 @@ func _finish() -> void:
 		var parked := int(js.get("cupo", 0)) <= 0   # el jugador la dejó en cero a propósito (la recolectora al abrir la granja, el que sacó para construir)
 		lines.append("- %s: %s (%.0f %%), trabajan %s, en su pila %d%s" % [m.sites.BUILDINGS[tipo].nombre, js.estado, m.sites.progress(js.id) * 100.0, ", ".join(who) if not who.is_empty() else "nadie", got, " (el jugador la dejó sin puestos)" if parked else ""])
 		if days >= 5 and js.estado != "lista": _fail("la %s no se terminó" % m.sites.BUILDINGS[tipo].nombre)
-		if days >= 5 and js.estado == "lista" and who.is_empty() and not parked: _fail("la %s no tiene a nadie" % m.sites.BUILDINGS[tipo].nombre)
+		if days >= 5 and js.estado == "lista" and who.is_empty() and not parked and not village: _fail("la %s no tiene a nadie" % m.sites.BUILDINGS[tipo].nombre)
 	log.append("## Los oficios\n" + ("ninguno" if lines.is_empty() else "\n".join(lines)) + "\n")
 	if farming:   # la siembra: cómo le fue a cada campo y qué quedó para el invierno
 		var fl: PackedStringArray = []
@@ -838,6 +906,7 @@ func _finish() -> void:
 		var saved: float = float(m.people_sim.stats.get("ahorro_camino_s", 0.0))
 		log.append("## Los caminos (13d)\nTrazó %d (%d m en %d caminos, con los partidos por los cruces); tramos hechos %d de %d; mandó a grava %d; piedra puesta %d · viajes por camino %d (ahorraron %.0f s de juego, %.1f horas de día), descartados al ver el rodeo %d.\n" % [traced, roundi(meters), m.roads.roads.size(), done, total, upgraded.size(), m.roads.spent, int(m.people_sim.stats.get("por_camino", 0)), saved, saved / 20.0, int(m.people_sim.stats.get("camino_descartado", 0))])
 		print("CAMINOS: trazados=%d metros=%d tramos=%d/%d grava=%d piedra=%d viajes=%d ahorro=%.0fs descartados=%d" % [traced, roundi(meters), done, total, upgraded.size(), m.roads.spent, int(m.people_sim.stats.get("por_camino", 0)), saved, int(m.people_sim.stats.get("camino_descartado", 0))])
+	if village: _village_report()
 	log.append("## Lo cosechado, lo comido y lo podrido\nCosechado: %s · comido: %s · partido: %s · podrido (11c): %s\n" % [str(m.stocks.produced), str(m.stocks.eaten), str(m.stocks.used), str(m.stocks.spoiled)])
 	log.append("## Muertes\n" + ("ninguna" if deaths.is_empty() else "\n".join(deaths.map(func(d): return ("- día %d: %s, de %s (quedaban %d raciones)" % d.slice(0, 4)) + ("" if String(d[4]) == "" else " · lo último: " + String(d[4]))))) + "\n")
 	log.append("## Reglas vigiladas\nNadie en el agua · nadie más de 5 s de juego sin nada que hacer · nadie fuera de la isla · todos los caminos llegan · autoguardado cada día · las raciones cuadran · nadie muere de hambre con comida en las pilas ni de sed con el pozo ni de frío adentro de su choza con leña · nadie helado más de 15 s sin ir a calentarse teniendo dónde.\n")
@@ -853,3 +922,809 @@ func _finish() -> void:
 ## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
 static func _fotos() -> String:
 	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"
+
+# ── La aldea entera (aldea=1; docs/ALDEANOS.md 5.25) ────────────────────────────────────────────
+# El jugador, después de dejar encaminado el primer año (la siembra, la caza, el mercado, los caminos):
+# una calle que sale del campamento con lotes a los dos lados (las casas mirándola) y otra que la cruza
+# para los talleres; todos los edificios del juego en su orden; la gente repartida cada mañana (lo de
+# comer primero, peones de sobra para las obras, y los talleres por turno); camas de más para que
+# llegue gente; las casas que crecen cuando pueden. Al final dice de cada edificio si funcionó, si no
+# le tocó (sin gente o sin lo que pide) o si falló (con gente y con lo que pide, y no dio nada).
+
+const STREET_LEN: float = 96.0     ## la calle principal, desde el borde del campamento
+const BRANCH_LEN: float = 54.0     ## cada ramal de la calle de los talleres
+const LOT_STEP: float = 10.0       ## un lote cada tanto
+const CROSS_AT: float = 34.0       ## a tanto del arranque, la calle de los talleres (entre dos lotes): cerca, que las distancias mandan
+const STREETS_AFTER: int = 14      ## las calles, a los tantos días de arrancar la aldea y con pocas obras en marcha: trazadas enseguida les sacaban los peones a las obras (la cabaña del cazador tardó 35 días)
+## Los campos del primer año: tres de comer en primavera (cada uno da una vez por año: unos 170 nabos o 120 habas,
+## lo que comen dos o tres personas) y el de trigo para el otoño. Con uno de nabos y uno de habas (la partida
+## de base) la aldea producía la mitad de lo que comía y se moría de hambre en la segunda primavera.
+const VILLAGE_FIELDS := [["nabo", "habas"], ["habas", "nabo"], ["nabo", "habas"], ["trigo", "nabo", "habas"]]
+const RATIONS_PER_HEAD: float = 62.0   ## lo que come una persona en un año (medido: 2,2 por día)
+const RATIONS_PER_FIELD: float = 145.0 ## lo que da un campo de comer de 7 × 7 (medido: 171 de nabos, 123 de habas)
+const VILLAGE_GOODS := ["harina", "tela", "ropa", "zapatos", "tablones", "tejas", "arcilla"]
+## Lo que pone, en orden: [tipo, a los cuántos días de arrancar la aldea, con cuánta gente, dónde, qué tiene que estar terminado].
+## Dónde: "lote" (sobre una calle), "lugar" (el suyo: la costa, las rocas, la orilla), "trazado" (el cementerio).
+const VILLAGE_PLAN := [
+	["granja", 1, 13, "lugar", ""], ["pozo", 3, 0, "lote", ""], ["granero", 5, 0, "lote", ""], ["curandera", 7, 0, "lote", ""],
+	["cantera", 8, 0, "lugar", ""], ["aserradero", 9, 0, "lote", ""], ["curtiduria", 10, 0, "lote", "cazador"],
+	["salina", 11, 0, "lugar", ""], ["saladero", 12, 0, "lote", "salina"], ["barrero", 13, 0, "lugar", ""],
+	["horno_tejas", 14, 0, "lote", "barrero"], ["tejedor", 15, 0, "lote", ""], ["sastre", 16, 0, "lote", "tejedor"],
+	["zapatero", 17, 0, "lote", "cazador"], ["molino", 18, 0, "lote", ""], ["panaderia", 19, 0, "lote", "molino"],
+	["campana", 20, 0, "lote", ""], ["corral", 21, 0, "lote", ""], ["cementerio", 22, 0, "trazado", ""], ["fosa", 23, 0, "lote", ""],
+	["pescador", 24, 13, "lugar", ""], ["granja", 25, 22, "lugar", ""],
+]
+var plan_done := {}            ## paso del plan → la obra que puso
+var born_n := 0                ## los que nacieron
+var boats_n := 0               ## las familias que llegaron por mar
+var bell_rings := 0
+var _village_hour_n := -1
+var lino_field := -1
+var best_score := 0
+var best_day := -1
+var best_print := ""
+var lived := {}                ## casa → tuvo gente algún día
+var field_cells := {}          ## campo de comer → celdas (los que trazó la aldea)
+var field_farm := {}           ## campo → la granja que lo trabaja
+var field_wait: Array = []     ## los que esperan que talen su lugar: [{q, lado, plan, arboles, granja}]
+var farm2_fields := 0
+var _fields_day := -1
+var fisher_house := -1         ## la casa del pescador, al lado de su choza
+var lot_fails := {}            ## tipo → por qué no entró en ningún lote (la última vez)
+
+func _play_village() -> void:
+	if clock.day < village_from: return
+	_plan_street()
+	if not jobs_sites.has("pescador") and clock.day >= village_from + 4:   # sin costa a 160 m: más lejos, con su casa al lado
+		var far_at := _job_spot("pescador", "pesca", 2, 280)
+		if far_at != Vector3.INF:
+			var keep_f: String = m.build_tool.tipo
+			m.build_tool.tipo = "pescador"
+			jobs_sites["pescador"] = int(m.build_tool.place_at(far_at))
+			m.build_tool.tipo = keep_f
+			log.append("<!-- día %d: aldea: el jugador puso la choza del pescador lejos, a %d m del campamento (obra %d) -->" % [clock.day, roundi(Vector2(far_at.x - t.spawn.x, far_at.z - t.spawn.z).length()), int(jobs_sites.pescador)])
+	_fisher_house()
+	_village_houses()
+	_village_plan()
+	_village_fields()
+	_village_upgrades()
+	_village_stone()
+	_staff_village()
+
+func _sites_of(tipo: String, done := false) -> Array:
+	return m.sites.sites.filter(func(x): return String(x.tipo) == tipo and (not done or String(x.estado) == "lista"))
+
+func _own(id: int) -> int:
+	var n := 0
+	for pl in m.stocks.piles:
+		if int(pl.get("obra", -1)) == id: n += int(pl.n)
+	return n
+
+## Cuánto se aparta un edificio de la calle: su radio o lo que tenga adelante (sus pilas, su mesa), y el
+## medio ancho del camino con su margen.
+func _lot_off(tipo: String) -> float:
+	var info: Dictionary = m.sites.BUILDINGS[tipo]
+	var front: float = float(info.radio)
+	for e in info.get("pilas", []): front = maxf(front, float((e[1] as Vector3).z) + 1.0)
+	if info.has("mesa"): front = maxf(front, float((info.mesa as Vector3).z) + 0.8)
+	if info.has("fondo"): front = maxf(front, float(info.fondo) * 0.5 + 0.3)
+	return front + 1.3 + 0.3 + 1.2
+
+func _lot_pos(lot: Dictionary, tipo: String) -> Vector3:
+	var q: Vector3 = lot.en + lot.n * _lot_off(tipo)
+	return Vector3(q.x, t.ground_height(q.x, q.z), q.z)
+
+## La puerta (el +Z del modelo), hacia la calle.
+func _lot_yaw(lot: Dictionary) -> float:
+	return atan2(-float(lot.n.x), -float(lot.n.z))
+
+func _lots_of(pl: Dictionary) -> Array:
+	var out: Array = []
+	var s := 9.0
+	while s < float(pl.largo) - 3.0:
+		for side in [1.0, -1.0]: out.append({"en": pl.a + pl.dir * s, "n": pl.perp * side, "cruce": false, "usado": false})
+		s += LOT_STEP
+	for side in [1.0, -1.0]:
+		var s2 := 12.0
+		while s2 < float(pl.ramal) - 3.0:
+			for f in [1.0, -1.0]: out.append({"en": pl.c + pl.perp * side * s2, "n": pl.dir * f, "cruce": true, "usado": false})
+			s2 += LOT_STEP
+	return out
+
+## ¿Cae `q` (con `r` de radio) sobre un lote de la aldea? Lo que tiene su lugar propio no los pisa.
+func _on_village(q: Vector3, r: float) -> bool:
+	for lot in lots:
+		var c: Vector3 = lot.en + lot.n * 5.0
+		if Vector2(c.x - q.x, c.z - q.z).length() < r + 4.0: return true
+	return false
+
+## La calle: la dirección desde el campamento donde entran más casas a los lados con menos árboles que
+## talar, por donde se puede trazar un camino derecho. Queda planeada (nadie la pisa) y se traza después.
+func _plan_street() -> void:
+	if not street.is_empty(): return
+	var keep_t: String = m.build_tool.tipo
+	var keep_y: float = m.build_tool.yaw
+	var best := {}
+	var best_score := -INF
+	var best_lots: Array = []
+	for k in 24:
+		var dir := Vector3(cos(k * TAU / 24.0), 0, sin(k * TAU / 24.0))
+		for r0 in [13.0, 17.0, 21.0]:
+			var a: Vector3 = t.spawn + dir * float(r0)
+			var perp := Vector3(-dir.z, 0, dir.x)
+			var pl := {"a": a, "dir": dir, "largo": STREET_LEN, "perp": perp, "c": a + dir * CROSS_AT, "ramal": BRANCH_LEN}
+			var path: PackedVector3Array = m.roads.curve([a, a + dir * STREET_LEN])
+			if path.size() < 2 or String(m.road_tool.check(path, [{}, {}])) != "": continue
+			var cand := _lots_of(pl)
+			var ok := 0
+			var trees := 0
+			m.build_tool.tipo = "choza"
+			for lot in cand:
+				var q := _lot_pos(lot, "choza")
+				m.build_tool.yaw = _lot_yaw(lot)
+				if String(m.build_tool.check(q, true)) != "": continue
+				ok += 1
+				trees += int(m.build_tool.clearing_at(q).size())
+			var score := float(ok) * 10.0 - float(trees) - float(r0) * 0.2
+			if score > best_score:
+				best_score = score
+				best = pl
+				best_lots = cand
+	m.build_tool.tipo = keep_t
+	m.build_tool.yaw = keep_y
+	if best.is_empty():
+		street = {"nada": true}
+		log.append("<!-- día %d: aldea: no hubo por dónde trazar una calle derecha desde el campamento -->" % clock.day)
+		return
+	street = best
+	lots = best_lots
+	var i := 0.0   # la calle planeada no se pisa (BuildTool.check: "pisa la calle")
+	while i <= STREET_LEN:
+		m.build_tool.blocked.append([best.a + best.dir * i, 1.5, "la calle"])
+		i += 3.0
+	for side in [1.0, -1.0]:
+		i = 3.0
+		while i <= BRANCH_LEN:
+			m.build_tool.blocked.append([best.c + best.perp * float(side) * i, 1.5, "la calle"])
+			i += 3.0
+	log.append("<!-- día %d: aldea: el jugador planea la calle (%d m, con una que la cruza a los %d m): %d lotes, puntaje %.0f -->" % [clock.day, int(STREET_LEN), int(CROSS_AT), lots.size(), best_score])
+
+## Pone `tipo` en un lote libre (los talleres, primero en la calle que cruza), mirando la calle. Como el
+## clic: lo que tapa el lote queda marcado para talar y la obra espera a que lo limpien.
+func _place_on_lot(tipo: String, cross_first: bool) -> int:
+	_plan_street()
+	var keep_t: String = m.build_tool.tipo
+	var keep_y: float = m.build_tool.yaw
+	var out := -1
+	var why := {}
+	m.build_tool.tipo = tipo
+	for pass_i in 2:
+		for lot in lots:
+			if out >= 0 or bool(lot.usado) or (bool(lot.cruce) == cross_first) != (pass_i == 0): continue
+			m.build_tool.yaw = _lot_yaw(lot)
+			var q := _lot_pos(lot, tipo)
+			var w := String(m.build_tool.check(q, true))
+			if w != "":
+				why[w] = int(why.get(w, 0)) + 1
+				continue
+			out = int(m.build_tool.place_at(q, true))
+			if out >= 0:
+				lot.usado = true
+				road_to[out] = -1   # está sobre la calle: no le hace falta un camino propio
+	m.build_tool.tipo = keep_t
+	m.build_tool.yaw = keep_y
+	if out < 0: lot_fails[tipo] = str(why)
+	return out
+
+## La casa del pescador (el día 10): al lado de su choza. El que trabaja lejos se muda solo a la casa más
+## cerca de su trabajo (Homes); viviendo en el campamento, a 100 m, se le iba el día en ir y volver y pescaba
+## una vez (medido: 54 pescados en 35 días).
+func _fisher_house() -> void:
+	if fisher_house >= 0 or clock.day < village_from + 3 or not jobs_sites.has("pescador") or int(jobs_sites.pescador) < 0: return
+	var hut: Dictionary = m.sites.get_site(int(jobs_sites.pescador))
+	if hut.is_empty() or Vector2(hut.pos.x - t.spawn.x, hut.pos.z - t.spawn.z).length() < 45.0:   # cerca del campamento no hace falta
+		fisher_house = 0
+		return
+	var at := _spot_around("choza", hut.pos, 7, 40)
+	if at == Vector3.INF: return
+	var keep: String = m.build_tool.tipo
+	m.build_tool.tipo = "choza"
+	fisher_house = int(m.build_tool.place_at(at))
+	m.build_tool.tipo = keep
+	if fisher_house >= 0:
+		houses.append(fisher_house)
+		road_to[fisher_house] = -1
+		log.append("<!-- día %d: aldea: el jugador puso la casa del pescador a %d m de su choza (obra %d) -->" % [clock.day, roundi(Vector2(at.x - hut.pos.x, at.z - hut.pos.z).length()), fisher_house])
+
+## Camas de más para que llegue gente (Arrivals: hacen falta dos libres y comida): una choza más cuando
+## quedan menos de cuatro libres, de a una; en invierno, solo si alguien duerme sin casa.
+func _village_houses() -> void:
+	if clock.day < village_from + 1: return
+	var beds := 0
+	var pending := 0
+	for sd in m.sites.sites:
+		if String(sd.tipo) != "choza": continue
+		if String(sd.estado) == "lista": beds += int(m.sites.beds_of(sd))
+		else:
+			beds += 4
+			pending += 1
+	var free: int = beds - int(m.people.count())
+	if pending >= (2 if showcase else 1) or free >= 4: return
+	if showcase and int(m.people.count()) >= 30: return   # hasta acá: con más gente la despensa de la muestra no alcanza los tres años
+	if GameClock_season(clock.day) == 3 and free >= 0: return
+	var hid := _place_on_lot("choza", false)
+	if hid < 0: return
+	houses.append(hid)
+	log.append("<!-- día %d: aldea: quedan %d camas libres: el jugador pone otra choza en la calle (obra %d) -->" % [clock.day, free, hid])
+
+## Lo que sigue del plan: de a una obra por día y con no más de tres en marcha (los peones no dan para más).
+func _village_plan() -> void:
+	var pending := 0
+	for sd in m.sites.sites:
+		if String(sd.estado) == "obra": pending += 1
+	if pending >= 3 + int(m.people.count()) / 12 or GameClock_season(clock.day) == 3: return   # en invierno no se empieza nada
+	for i in VILLAGE_PLAN.size():
+		var e: Array = VILLAGE_PLAN[i]
+		if plan_done.has(i) or clock.day < village_from + int(e[1]) or int(m.people.count()) < int(e[2]): continue
+		if String(e[4]) != "" and _sites_of(String(e[4]), true).is_empty(): continue
+		if clock.day - int(plan_skip.get(i, -99)) < 3: continue
+		var id := _village_place(String(e[0]), String(e[3]))
+		if id < 0:
+			plan_skip[i] = clock.day
+			log.append("<!-- día %d: aldea: no hubo lugar para %s (%s) -->" % [clock.day, m.sites.BUILDINGS[e[0]].nombre, String(lot_fails.get(String(e[0]), "ningún lugar sirve"))])
+			continue
+		plan_done[i] = id
+		log.append("<!-- día %d: aldea: el jugador puso %s (obra %d, %s) -->" % [clock.day, m.sites.BUILDINGS[e[0]].nombre, id, String(e[3])])
+		return
+
+func _village_place(tipo: String, where: String) -> int:
+	if where == "lote": return _place_on_lot(tipo, true)
+	var keep_t: String = m.build_tool.tipo
+	var keep_y: float = m.build_tool.yaw
+	var id := -1
+	if where == "trazado":   # el cementerio: se traza (lo mismo que arrastrar con el mouse)
+		m.build_tool.tipo = tipo
+		m.build_tool.yaw = 0.0
+		for ring in range(28, 120, 4):
+			for k in 20:
+				if id >= 0: break
+				var q: Vector3 = t.spawn + Vector3(cos(k * TAU / 20.0), 0, sin(k * TAU / 20.0)) * float(ring)
+				if _on_village(q, 10.0): continue
+				var tr: Dictionary = m.build_tool.trace_from(q, q + Vector3(9.4, 0.0, 7.8), 0.0)
+				if tr.is_empty() or String(m.build_tool.check_trace(tr)) != "": continue
+				m.build_tool.trace = tr
+				id = int(m.build_tool.place_trace())
+		m.build_tool.trace = {}
+	else:
+		var at := Vector3.INF
+		match tipo:
+			"salina":   # en la costa: cerca del pescador si lo hay
+				var fishers := _sites_of("pescador")
+				if not fishers.is_empty(): at = _spot_around(tipo, fishers[0].pos, 6, 90)
+				if at == Vector3.INF: at = _job_spot(tipo, "", 0)
+			"granja":   # la segunda: lejos de la primera (sus campos)
+				var farms := _sites_of("granja")
+				at = _spot_away(tipo, farms, 75.0)
+			"pescador": at = _job_spot(tipo, "pesca", 2, 280)
+			_: at = _job_spot(tipo, "", 0)   # la cantera (junto a las rocas) y el barrero (a la orilla): lo dice BuildTool.check
+		if at != Vector3.INF:
+			m.build_tool.tipo = tipo
+			id = int(m.build_tool.place_at(at))
+		else: lot_fails[tipo] = "ningún lugar sirve a menos de 160 m"
+	m.build_tool.tipo = keep_t
+	m.build_tool.yaw = keep_y
+	if id >= 0: special.append(id)
+	return id
+
+## Un lugar para `tipo` alrededor de `c` (de `r0` a `r1` m), que no pise la aldea.
+func _spot_around(tipo: String, c: Vector3, r0: int, r1: int) -> Vector3:
+	var keep: String = m.build_tool.tipo
+	m.build_tool.tipo = tipo
+	var out := Vector3.INF
+	for ring in range(r0, r1, 3):
+		for k in 24:
+			var q: Vector3 = c + Vector3(cos(k * TAU / 24.0), 0, sin(k * TAU / 24.0)) * float(ring)
+			if out == Vector3.INF and String(m.build_tool.check(q)) == "" and not _on_village(q, float(m.sites.BUILDINGS[tipo].radio) + 5.0): out = q
+		if out != Vector3.INF: break
+	m.build_tool.tipo = keep
+	return out
+
+## Un lugar para `tipo` lo más cerca del campamento que quede a más de `far` m de cada uno de `others` (las otras granjas: sus campos).
+func _spot_away(tipo: String, others: Array, far: float) -> Vector3:
+	var keep: String = m.build_tool.tipo
+	m.build_tool.tipo = tipo
+	var out := Vector3.INF
+	for ring in range(20, 170, 4):
+		for k in 32:
+			var q: Vector3 = t.spawn + Vector3(cos(k * TAU / 32.0), 0, sin(k * TAU / 32.0)) * float(ring)
+			if out != Vector3.INF or others.any(func(o): return Vector2(q.x - o.pos.x, q.z - o.pos.z).length() < far): continue
+			if String(m.build_tool.check(q)) == "" and not _on_village(q, float(m.sites.BUILDINGS[tipo].radio) + 5.0): out = q
+		if out != Vector3.INF: break
+	m.build_tool.tipo = keep
+	return out
+
+const RATIONS_PER_CELL: float = 3.0   ## lo que da una celda de campo de comer por año (medido: 3,5 de nabos, 2,5 de habas)
+const FARM_CELLS: int = 196           ## lo que trabajan cuatro labradores: cuatro campos de 7 × 7
+const FIELD_TREES: int = 10           ## hasta tantos árboles se talan para hacerle lugar a un campo
+
+## Los campos de la aldea: el de lino (para el telar) y los de comer que hacen falta para la gente que hay,
+## repartidos entre las granjas (hasta lo que trabajan cuatro labradores cada una). Uno por día. Donde no
+## entra uno de 7 × 7 prueba más chico y, si no, despeja: marca los árboles y lo traza cuando ya no están.
+func _village_fields() -> void:
+	if clock.day < village_from: return
+	var farms := _sites_of("granja", true)
+	if farms.is_empty(): return
+	for w in field_wait.duplicate():   # los que esperaban que talen
+		if (w.arboles as Array).any(func(i): return not m.harvest.gone.has(int(i))): continue
+		field_wait.erase(w)
+		if _field_ok(w.q, int(w.lado)):
+			var wid := int(m.fields.add(w.q, 0.0, int(w.lado), int(w.lado)))
+			m.fields.get_field(wid).plan = w.plan
+			fields2.append(wid)
+			field_cells[wid] = int(w.lado) * int(w.lado)
+			field_farm[wid] = int(w.granja)
+			log.append("<!-- día %d: aldea: despejado el lugar: el jugador trazó el campo de %s (campo %d, %d × %d) -->" % [clock.day, String(w.plan[0]), wid, int(w.lado), int(w.lado)])
+	if clock.day == _fields_day: return
+	_fields_day = clock.day
+	if lino_field < 0 and GameClock_season(clock.day) == 0:
+		for side in [6, 5]:
+			var ql := _field_spot(farms[0].pos, side, side)
+			if ql == Vector3.INF or lino_field >= 0: continue
+			lino_field = int(m.fields.add(ql, 0.0, side, side))
+			m.fields.get_field(lino_field).plan = ["lino", "habas"]
+			fields2.append(lino_field)
+			log.append("<!-- día %d: aldea: el jugador trazó un campo de lino (campo %d, %d × %d) -->" % [clock.day, lino_field, side, side])
+		if lino_field >= 0: return
+	if not m.fields.fields.any(func(f): return "trigo" in f.plan) and GameClock_season(clock.day) != 3:   # el trigo, para el molino y la panadería
+		for side in [7, 6, 5]:
+			var qt := _field_spot(farms[0].pos, side, side)
+			if qt == Vector3.INF: continue
+			var tid := int(m.fields.add(qt, 0.0, side, side))
+			m.fields.get_field(tid).plan = ["trigo", "nabo", "habas"]
+			fields2.append(tid)
+			log.append("<!-- día %d: aldea: el jugador trazó un campo de trigo de %d × %d (campo %d) -->" % [clock.day, side, side, tid])
+			return
+	# Los de comer: lo que hace falta para la gente y lo que ya hay (con los que esperan), granja por granja
+	var per_farm := {}
+	var have := 0
+	for f in m.fields.fields:
+		if "trigo" in f.plan or "lino" in f.plan: continue
+		var cells: int = int(field_cells.get(int(f.id), 49))
+		var owner_id: int = int(field_farm.get(int(f.id), int(farms[0].id)))
+		per_farm[owner_id] = int(per_farm.get(owner_id, 0)) + cells
+		have += cells
+	for w in field_wait:
+		per_farm[int(w.granja)] = int(per_farm.get(int(w.granja), 0)) + int(w.lado) * int(w.lado)
+		have += int(w.lado) * int(w.lado)
+	var want: float = float(m.people.count()) * RATIONS_PER_HEAD * 1.15 / RATIONS_PER_CELL
+	if float(have) >= want: return
+	var target: Dictionary = {}
+	for fm in farms:
+		if int(per_farm.get(int(fm.id), 0)) < FARM_CELLS - 20 and (target.is_empty() or int(per_farm.get(int(fm.id), 0)) < int(per_farm.get(int(target.id), 0))): target = fm
+	if target.is_empty(): return
+	var n_food := 0
+	for f in m.fields.fields:
+		if not ("trigo" in f.plan or "lino" in f.plan): n_food += 1
+	var plan: Array = ["nabo", "habas"] if (n_food + field_wait.size()) % 2 == 0 else ["habas", "nabo"]
+	for side in [7, 6, 5]:   # limpio, del más grande al más chico
+		var q := _field_spot(target.pos, side, side)
+		if q == Vector3.INF: continue
+		var fid := int(m.fields.add(q, 0.0, side, side))
+		m.fields.get_field(fid).plan = plan
+		fields2.append(fid)
+		field_cells[fid] = side * side
+		field_farm[fid] = int(target.id)
+		log.append("<!-- día %d: aldea: %d celdas de comer para %d personas (hacen falta %d): el jugador trazó un campo de %s de %d × %d (campo %d) -->" % [clock.day, have, int(m.people.count()), int(want), String(plan[0]), side, side, fid])
+		return
+	for side in [7, 6]:   # despejando
+		var c := _field_spot_clearing(target.pos, side)
+		if c.is_empty(): continue
+		m.harvest.mark(c.arboles, true)
+		field_wait.append({"q": c.q, "lado": side, "plan": plan, "arboles": c.arboles, "granja": int(target.id)})
+		log.append("<!-- día %d: aldea: no entra un campo limpio cerca de la granja %d: el jugador marca %d árboles para despejar uno de %d × %d -->" % [clock.day, int(target.id), (c.arboles as Array).size(), side, side])
+		return
+
+## Lo que no deja trazar un campo (el suelo y lo que pisa), como la herramienta de trazar. `trees`: si los
+## árboles cuentan (despejando, no).
+func _field_blockers(near: Vector3, trees: bool) -> Array:
+	var blockers: Array = [[t.spawn, 16.0, "el campamento"]]
+	for lot in lots: blockers.append([lot.en + lot.n * 5.0, 7.5, "un lote de la calle"])
+	for sd in m.sites.sites: blockers.append([sd.pos, float(m.sites.BUILDINGS[sd.tipo].radio) + 1.5, "una obra"])
+	for w in field_wait: blockers.append([w.q, float(w.lado) * 2.0 * 1.42, "un campo que espera"])
+	for i in m.harvest.nodes.size():
+		var nd: Dictionary = m.harvest.nodes[i]
+		if m.harvest.gone.has(i) or nd.tipo == "pesca" or (nd.tipo == "arbol" and not trees): continue
+		var hp: Vector3 = nd.pos
+		if Vector2(hp.x - near.x, hp.z - near.z).length() < 70.0: blockers.append([hp, float(nd.get("r", 0.5)) + 0.5, "algo"])
+	return blockers
+
+func _field_ground(p: Vector3) -> String:
+	if t.is_water(p.x, p.z) or t.layer_at("lake", p.x, p.z) > 0.2: return "hay agua"
+	if t.slope_deg(p.x, p.z) > 10.0: return "mucha pendiente"
+	return ""
+
+func _field_ok(q: Vector3, side: int) -> bool:
+	return String(m.fields.check(q, 0.0, side, side, _field_ground, _field_blockers(q, true))) == ""
+
+## El lugar para un campo de `side` × `side` cerca de `near` (en su área) con menos árboles adentro (hasta
+## FIELD_TREES): {q, arboles} o {}.
+func _field_spot_clearing(near: Vector3, side: int) -> Dictionary:
+	var blockers := _field_blockers(near, false)
+	var half: float = float(side) * 2.0 + 0.8   # CELL_M / 2 por celda, y un margen
+	var best := {}
+	for ring in range(16, 45, 3):
+		for k in 20:
+			var q := near + Vector3(cos(k * TAU / 20.0), 0, sin(k * TAU / 20.0)) * float(ring)
+			if String(m.fields.check(q, 0.0, side, side, _field_ground, blockers)) != "": continue
+			var inside: Array = []
+			for i in m.harvest.nodes.size():
+				var nd: Dictionary = m.harvest.nodes[i]
+				if nd.tipo != "arbol" or m.harvest.gone.has(i): continue
+				if absf(nd.pos.x - q.x) < half and absf(nd.pos.z - q.z) < half: inside.append(i)
+			if inside.is_empty() or inside.size() > FIELD_TREES: continue
+			if best.is_empty() or inside.size() < (best.arboles as Array).size(): best = {"q": q, "arboles": inside}
+	return best
+
+## Las casas que pueden crecer (HouseLevels.check, lo que mira la ficha): de a una y con el material ya en las pilas.
+func _village_upgrades() -> void:
+	if m.sites.sites.any(func(x): return x.has("mejora")): return
+	var hl = load("res://src/work/house_levels.gd")
+	var now_d: float = float(clock.day) + clock.hour / 24.0
+	var free: Dictionary = m.stocks.free_all()
+	for sd in m.sites.sites:
+		if String(sd.tipo) != "choza" or String(sd.estado) != "lista": continue
+		var nx: int = int(hl.next_level(int(m.sites.level_of(sd))))
+		if nx < 0: continue
+		var hid := int(sd.id)
+		var res: Array = m.people.all().filter(func(p): return p.home == hid)
+		if res.is_empty(): continue
+		if not bool(hl.check(m.sites.house_snapshot(sd, res, now_d), nx).puede): continue
+		var cost: Dictionary = hl.upgrade_cost(nx)
+		var have := true
+		for k in cost:
+			if int(free.get(k, 0)) < int(cost[k]): have = false
+		if not have: continue
+		if m.sites.start_upgrade(hid):
+			upgrades_asked += 1
+			log.append("<!-- día %d: aldea: la casa %d puede crecer y hay material: el jugador la manda a nivel %d -->" % [clock.day, hid, nx])
+			return
+
+## Si las obras esperan piedra y en las pilas no hay, marca las rocas más cerca (como con los troncos).
+func _village_stone() -> void:
+	var short := 0
+	for sd in m.sites.sites:
+		if m.sites.in_works(sd): short += maxi(int(m.sites.missing(int(sd.id), "piedra")), 0)
+	if short <= int(m.stocks.free_all().get("piedra", 0)): return
+	var marked_rocks := 0
+	for id in m.harvest.marked:
+		if m.harvest.nodes[id].tipo == "roca": marked_rocks += 1
+	if marked_rocks >= 2: return
+	var near: Array = []
+	var c := Vector2(t.spawn.x, t.spawn.z)
+	for i in m.harvest.nodes.size():
+		if m.harvest.nodes[i].tipo == "roca" and not m.harvest.gone.has(i) and not m.harvest.marked.has(i):
+			near.append([Vector2(m.harvest.nodes[i].pos.x, m.harvest.nodes[i].pos.z).distance_to(c), i])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	var got: int = m.harvest.mark(near.slice(0, 2).map(func(e): return e[1]), true)
+	if got > 0: log.append("<!-- día %d: aldea: faltan %d piedras para las obras: el jugador marcó %d rocas -->" % [clock.day, short, got])
+
+## ¿Tiene con qué trabajar el taller y hace falta lo que da? (lo que miraría el jugador en su ficha)
+func _craft_ready(id: int, tipo: String, free: Dictionary) -> bool:
+	var rc: Dictionary = m.sites.BUILDINGS[tipo].get("taller", {})
+	if rc.is_empty() or _own(id) >= 20: return false
+	if String(rc.get("de", "")) != "" and int(free.get(String(rc.de), 0)) < int(rc.get("n_de", 1)): return false
+	if String(rc.get("con", "")) != "" and int(free.get(String(rc.con), 0)) < int(rc.get("n_con", 1)) + 1: return false
+	var cap := {"cantera": 30, "barrero": 10, "aserradero": 14, "horno_tejas": 20, "molino": 10, "panaderia": 12, "tejedor": 6, "sastre": 6, "zapatero": 6}
+	return int(free.get(String(rc.a), 0)) < int(cap.get(tipo, 12))
+
+## La gente, cada mañana (desde el segundo año): lo de comer y la leña primero; peones de sobra para
+## las obras; y con lo que queda, los demás por turno (el que menos días tuvo gente, primero), solo los
+## que tienen con qué trabajar. Lo que no entra queda sin gente ese día.
+func _staff_village() -> void:
+	if clock.day < village_from: return
+	var day_f: float = float(clock.day)
+	var adults: int = m.people.all().filter(func(p): return p.stage(day_f) in ["adulto", "anciano"] and not p.in_cradle).size()
+	var season := GameClock_season(clock.day)
+	var pending := 0
+	for sd in m.sites.sites:
+		if m.sites.in_works(sd): pending += 1
+	var keep: int = (3 if adults < 10 else clampi(adults / 4, 3, 6)) + (1 if pending >= 3 else 0) + (2 if clock.day <= keep_bonus_until else 0)
+	if season == 0 and adults < 10: keep = 2   # la primavera es de la siembra: las obras esperan
+	var budget: int = maxi(adults - keep, 0)
+	var free: Dictionary = m.stocks.free_all()
+	var want: Array = []   # [obra, cupo], lo primero primero
+	var k := 0
+	var farm_extra: Array = []   # el cuarto labrador de la primavera, después del pescador y la leña
+	for sd in _sites_of("granja", true):
+		if k == 0 or adults >= 12:
+			want.append([int(sd.id), [3, 2, 2, 1][season]])
+			if season == 0: farm_extra.append([int(sd.id), 1])
+		k += 1
+	k = 0
+	for sd in _sites_of("pescador", true):
+		if k == 0 or adults >= 13: want.append([int(sd.id), 1])
+		k += 1
+	for sd in _sites_of("lenera", true): want.append([int(sd.id), 2 if season >= 2 and adults >= 8 else 1])
+	want.append_array(farm_extra)
+	var hurt: bool = m.people.all().any(func(p): return p.sick != "" or p.wounded or p.fallen >= 0.0)
+	if hurt:
+		for sd in _sites_of("curandera", true): want.append([int(sd.id), 1])
+	# Los demás, por turno
+	var pool: Array = []
+	for tipo in ["cazador", "lenador", "puesto", "salina", "saladero", "molino", "panaderia", "cantera", "aserradero", "barrero", "horno_tejas", "tejedor", "sastre", "zapatero", "curtiduria", "recolectora", "corral", "curandera"]:
+		for sd in _sites_of(tipo, true):
+			var id := int(sd.id)
+			var ok := true
+			match tipo:
+				"salina": ok = season != 3 and int(free.get("sal", 0)) < 12
+				"saladero": ok = int(free.get("pescado_fresco", 0)) >= 2 and int(free.get("sal", 0)) >= 1
+				"curtiduria": ok = int(free.get("piel", 0)) >= 1 and _own(id) < 8
+				"recolectora": ok = season != 3
+				"curandera": ok = not hurt
+				"cazador", "lenador", "puesto", "corral": ok = true
+				_: ok = _craft_ready(id, tipo, free)
+			if ok: pool.append([int(staffed.get(id, 0)), pool.size(), id])
+	pool.sort_custom(func(a, b): return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
+	for e in pool: want.append([int(e[2]), 1])
+	var set_to := {}
+	for e in want:
+		var c: int = mini(int(e[1]), budget)
+		budget -= c
+		set_to[int(e[0])] = int(set_to.get(int(e[0]), 0)) + c
+	var changed := false
+	for sd in m.sites.sites:
+		if String(sd.estado) != "lista" or int(m.sites.BUILDINGS[sd.tipo].get("puestos", 0)) <= 0: continue
+		var c: int = int(set_to.get(int(sd.id), 0))
+		if int(sd.get("cupo", 0)) != c or bool(sd.get("auto", true)):
+			m.sites.set_cupo(int(sd.id), c)
+			changed = true
+	if changed: m.people_sim.jobs_dirty = true
+
+## La campana: con el aviso de los lobos, el jugador la toca; a la hora y media dice "ya pasó".
+func _village_bell() -> void:
+	var hour_n: int = int(clock.day) * 24 + int(clock.hour)
+	if hour_n != _village_hour_n:   # de hora en hora: lo más que tuvo cada edificio en sus pilas
+		_village_hour_n = hour_n
+		for sd in m.sites.sites:
+			if String(sd.estado) == "lista": pile_max[int(sd.id)] = maxi(int(pile_max.get(int(sd.id), 0)), _own(int(sd.id)))
+	if not wolf_news and bell_until < 0.0: return
+	var now_h: float = float(clock.day) * 24.0 + clock.hour
+	var bells := _sites_of("campana", true)
+	if bells.is_empty():
+		wolf_news = false
+		return
+	var bid := int(bells[0].id)
+	if wolf_news:
+		wolf_news = false
+		if not m.sites.ringing(bid):
+			m.sites.set_ringing(bid, true)
+			bell_until = now_h + 1.5
+			bell_rings += 1
+			log.append("<!-- día %d %s: aldea: lobos a la vista: el jugador toca la campana -->" % [clock.day, _hhmm(clock.hour)])
+	elif now_h >= bell_until:
+		bell_until = -1.0
+		if m.sites.ringing(bid): m.sites.set_ringing(bid, false)
+
+## Las calles: la principal y, hecha esa, los dos ramales de la que cruza. Una por día.
+func _trace_streets() -> void:
+	if street.is_empty() or street.has("nada"): return
+	var tool = m.road_tool
+	var todo: Array = [["principal", street.a, street.a + street.dir * STREET_LEN]]
+	if "principal" in street_ids:
+		for side in [1.0, -1.0]: todo.append(["ramal%d" % int(side), street.c, street.c + street.perp * float(side) * BRANCH_LEN])
+	for e in todo:
+		if String(e[0]) in street_ids or clock.day - int(street_tries.get(String(e[0]), -99)) < 2: continue
+		var a0: Vector3 = e[1]
+		var b0: Vector3 = e[2]
+		var dir0 := (b0 - a0).normalized()
+		var w := ""
+		var rid := -1
+		for trim in [[0.0, 0.0], [5.0, 0.0], [10.0, 0.0], [0.0, 10.0], [10.0, 10.0], [16.0, 0.0], [0.0, 22.0], [16.0, 22.0]]:   # entera o recortando las puntas
+			if rid >= 0: break
+			var a1: Vector3 = a0 + dir0 * float(trim[0])
+			var b1: Vector3 = b0 - dir0 * float(trim[1])
+			var sa: Dictionary = tool.snap_at(a1) if String(e[0]) != "principal" and float(trim[0]) == 0.0 else {"tipo": "", "pos": a1}   # los ramales salen de la principal (un cruce)
+			var ctrl: Array = [sa.pos, b1]
+			var ends: Array = [sa if String(sa.tipo) != "" else {}, {}]
+			var path: PackedVector3Array = m.roads.curve(ctrl)
+			w = String(tool.check(path, ends)) if path.size() >= 2 else "muy corta"
+			if w != "": continue
+			rid = int(tool.place(ctrl, ends))
+			if rid >= 0:
+				street_ids.append(String(e[0]))
+				log.append("<!-- día %d: aldea: el jugador trazó la calle (%s), %d m -->" % [clock.day, String(e[0]), roundi(m.roads.length_of(path))])
+		if rid < 0:
+			street_tries[String(e[0])] = clock.day
+			var near: PackedStringArray = []   # qué la pisa: lo que queda a menos de su radio más el medio ancho del camino
+			for sd in m.sites.sites:
+				var ab := Vector2(b0.x - a0.x, b0.z - a0.z)
+				var ap := Vector2(sd.pos.x - a0.x, sd.pos.z - a0.z)
+				var u := clampf(ap.dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
+				var d := (ap - ab * u).length()
+				if d < float(m.sites.radius_of(sd)) + 1.8: near.append("%s %d a %.1f m (radio %.1f)" % [String(sd.tipo), int(sd.id), d, float(m.sites.radius_of(sd))])
+			log.append("<!-- día %d: aldea: la calle (%s) no se pudo trazar: %s · cerca: %s -->" % [clock.day, String(e[0]), w, ", ".join(near) if not near.is_empty() else "nada"])
+		return
+
+## Lo de cada día de la aldea: quién amaneció con gente y con qué trabajar, por qué llega o no llega
+## gente, las cuentas de los bienes nuevos y la velocidad (que la corrida siga siendo fiel).
+func _village_day() -> void:
+	var free: Dictionary = m.stocks.free_all()
+	var day_f: float = float(last_day)
+	for sd in m.sites.sites:
+		var id := int(sd.id)
+		if String(sd.estado) != "lista" or not m.people.all().any(func(p): return p.job == id): continue
+		staffed[id] = int(staffed.get(id, 0)) + 1
+		var rc: Dictionary = m.sites.BUILDINGS[sd.tipo].get("taller", {})
+		if rc.is_empty() or String(rc.get("de", "")) == "" or int(free.get(String(rc.de), 0)) >= int(rc.get("n_de", 1)) or _own(id) > 0: could[id] = int(could.get(id, 0)) + 1
+	for p in m.people.all():
+		if p.home >= 0: lived[p.home] = true
+	var adults: int = m.people.all().filter(func(p): return p.stage(day_f) in ["adulto", "anciano"] and not p.in_cradle).size()
+	var beds: int = int(m.arrivals_run.free_beds()) if "arrivals_run" in m and m.arrivals_run != null else -1
+	var food_d: float = float(m.arrivals_run.food_days(3)) if beds >= -1 and "arrivals_run" in m and m.arrivals_run != null else -1.0
+	var pending := 0
+	for sd in m.sites.sites:
+		if m.sites.in_works(sd): pending += 1
+	gate_log.append([last_day, int(m.people.count()), adults, beds, food_d])
+	log.append("<!-- día %d: aldea: gente %d (adultos %d) · camas libres %d · comida para %.1f días con una familia más · obras en marcha %d · edificios %d · a ×%d -->" % [last_day, int(m.people.count()), adults, beds, food_d, pending, m.sites.sites.size(), int(speed_now)])
+	# Las cuentas de los bienes nuevos: pilas + manos + lo entregado a las obras + lo gastado = lo que había + lo hecho
+	for kind in VILLAGE_GOODS:
+		var hands := 0
+		for p in m.people.all():
+			if p.carry == kind: hands += p.carry_n
+		var now_n: int = int(m.stocks.amount(kind)) + hands + int(m.sites.delivered(kind)) + int(m.stocks.used.get(kind, 0))
+		var made: int = int(start_amt.get(kind, 0)) + int(m.stocks.produced.get(kind, 0))
+		if now_n != made: _fail("%s no cuadra: %d (pilas %d, manos %d, obras %d, gastado %d) contra %d hechos" % [kind, now_n, int(m.stocks.amount(kind)), hands, int(m.sites.delivered(kind)), int(m.stocks.used.get(kind, 0)), made])
+	# La velocidad: con más gente cada cuadro tarda más; por debajo de 24 cuadros por segundo a ×30 cada
+	# cuadro salta más de 1,2 s de juego y la simulación deja de ser fiel (medido: ×120 daba otras muertes)
+	var secs := (Time.get_ticks_msec() - day_t0) / 1000.0
+	var fps := day_frames / maxf(secs, 0.001)
+	var fit := clampf(fps * 1.05, 8.0, speed)   # la que mantiene ~1 s de juego por cuadro (como la partida de base: ×30 a 28 cuadros por segundo)
+	if absf(fit - speed_now) > 2.0:
+		log.append("<!-- día %d: aldea: %.0f cuadros por segundo a ×%d: la velocidad pasa a ×%d -->" % [last_day, fps, int(speed_now), int(fit)])
+		speed_now = fit
+		clock.set_speed(speed_now)
+	var built_n: int = m.sites.sites.filter(func(x): return String(x.estado) == "lista").size()   # la partida, guardada en su mejor momento (la gente y lo construido): para las fotos
+	if int(m.people.count()) * 3 + built_n >= best_score:
+		best_score = int(m.people.count()) * 3 + built_n
+		best_day = last_day
+		m.partidas.save_to("aldea")
+		var types := {}
+		for sd in m.sites.sites: types[String(sd.tipo)] = true
+		best_print = "gente=%d edificios=%d caminos=%d raciones=%d tipos=%d" % [int(m.people.count()), m.sites.sites.size(), m.roads.roads.size(), int(m.stocks.total()), types.size()]
+	var f := FileAccess.open(OUT + "registro.md", FileAccess.WRITE)   # cada día: una corrida larga que se corta no pierde todo
+	if f:
+		f.store_string("\n".join(log) + "\n\n(en curso: día %d)\n" % last_day)
+		f.close()
+
+## El informe de la aldea: de cada edificio, si funcionó, si no le tocó o si falló.
+func _village_report() -> void:
+	var st: Dictionary = m.people_sim.stats
+	var rows: PackedStringArray = []
+	var summary := {"funcionó": 0, "no le tocó": 0, "FALLÓ": 0, "sin terminar": 0, "no se puso": 0, "no aplica": 0}
+	for tipo in m.sites.BUILDINGS.keys():
+		var all := _sites_of(String(tipo))
+		var done := _sites_of(String(tipo), true)
+		var info: Dictionary = m.sites.BUILDINGS[tipo]
+		var state := ""
+		var detail := ""
+		var days_staffed := 0
+		var days_could := 0
+		var piles := 0
+		for sd in done:
+			days_staffed += int(staffed.get(int(sd.id), 0))
+			days_could += int(could.get(int(sd.id), 0))
+			piles += int(pile_max.get(int(sd.id), 0))
+		var made: int = int(st.get("hecho_" + String(tipo), 0))
+		if all.is_empty():
+			state = "no se puso"
+			detail = String(lot_fails.get(String(tipo), "no llegó su turno en el plan"))
+		elif done.is_empty():
+			state = "sin terminar"
+			detail = "%.0f %%" % (float(m.sites.progress(int(all[0].id))) * 100.0)
+		else:
+			match String(tipo):
+				"fosa":
+					state = "no aplica"
+					detail = "es para los asaltantes, que todavía no existen; se levantó"
+				"choza":
+					var lived_n := 0
+					var lived_any: Dictionary = lived
+					var levels := {1: 0, 2: 0, 3: 0}
+					for sd in done:
+						var hid := int(sd.id)
+						if lived_any.has(hid): lived_n += 1
+						levels[int(m.sites.level_of(sd))] = int(levels[int(m.sites.level_of(sd))]) + 1
+					state = "funcionó" if lived_n > 0 else "no le tocó"
+					detail = "%d tuvieron gente · chozas %d, casas %d, de piedra %d · mejoras pedidas %d" % [lived_n, levels[1], levels[2], levels[3], upgrades_asked]
+				"pozo":
+					var sips: int = int(st.get("tragos_pozo", 0)) + int(st.get("tragos_casa_pozo", 0))
+					state = "funcionó" if sips > 0 else "no le tocó"
+					detail = "%d tragos de agua de pozo" % sips
+				"puesto":
+					state = "funcionó" if int(st.get("deliveries", 0)) > 0 else ("no le tocó" if days_staffed == 0 else "FALLÓ")
+					detail = "%d repartos a las casas · %d días con mercader" % [int(st.get("deliveries", 0)), days_staffed]
+				"campana":
+					state = "funcionó" if bell_rings > 0 else "no le tocó"
+					detail = "sonó %d veces" % bell_rings if bell_rings > 0 else "no hubo lobos a la vista"
+				"cementerio":
+					var graves := 0
+					for sd in done: graves += int((sd.get("tumbas", {}) as Dictionary).size())
+					state = "funcionó" if graves > 0 else "no le tocó"
+					detail = "%d tumbas con alguien (%d muertes en la partida)" % [graves, deaths.size()]
+				"curandera":
+					var seen: int = int(st.get("atendidos", 0)) + int(st.get("curados", 0)) + int(st.get("sanados", 0))
+					state = "funcionó" if seen > 0 or int(st.get("hierbas", 0)) > 0 else ("no le tocó" if days_staffed < 3 else "FALLÓ")
+					detail = "atendidos %d, curados %d, sanados %d, hierbas juntadas %d · %d días con gente" % [int(st.get("atendidos", 0)), int(st.get("curados", 0)), int(st.get("sanados", 0)), int(st.get("hierbas", 0)), days_staffed]
+				"corral":
+					var housed := 0
+					if "oxen" in m and m.oxen != null:
+						for ox in m.oxen.oxen:
+							if int(ox.get("corral", -1)) >= 0: housed += 1
+					state = "funcionó" if int(st.get("oxen", 0)) > 0 or housed > 0 else "no le tocó"
+					detail = "%d bueyes viven en él · %d arrastres (salen cuando a una obra le faltan 6 troncos o piedras) · %d días con boyero" % [housed, int(st.get("oxen", 0)), days_staffed]
+				"deposito", "granero":
+					state = "funcionó" if piles > 0 else "no le tocó"
+					detail = "lo más que guardó: %d" % piles
+				_:
+					var crafted := info.has("taller")
+					if piles > 0 or made > 0: state = "funcionó"
+					elif days_staffed == 0: state = "no le tocó"
+					elif crafted and days_could < 2: state = "no le tocó"
+					elif days_staffed >= (14 if String(tipo) == "granja" else 3): state = "FALLÓ"   # la granja tarda: lo sembrado crece seis días o más
+					else: state = "no le tocó"
+					detail = "%d días con gente%s · lo más que tuvo en su pila: %d%s" % [days_staffed, (" (%d con lo que pide a mano)" % days_could) if crafted else "", piles, (" · hizo %d" % made) if crafted else ""]
+					if state == "no le tocó": detail += " · " + ("nunca tuvo gente" if days_staffed == 0 else ("sin lo que pide" if crafted and days_could < 2 else "pocos días"))
+		summary[state] = int(summary.get(state, 0)) + 1
+		if state == "FALLÓ": _fail("%s: con gente %d días y no dio nada (%s)" % [info.nombre, days_staffed, detail])
+		rows.append("| %s | %d | %d | %s | %s |" % [info.nombre, all.size(), done.size(), state, detail])
+	log.append("## La aldea, edificio por edificio\n| Edificio | Puestos | Terminados | Estado | Detalle |\n|---|---|---|---|---|\n" + "\n".join(rows) + "\n")
+	var parts: PackedStringArray = []
+	for k in summary:
+		if int(summary[k]) > 0: parts.append("%s %d" % [k, int(summary[k])])
+	log.append("**De %d tipos de edificio: %s.**\n" % [m.sites.BUILDINGS.size(), ", ".join(parts)])
+	# La gente y lo que la deja crecer
+	var first: Array = gate_log[0] if not gate_log.is_empty() else [0, 0, 0, 0, 0.0]
+	var top := 0
+	for g in gate_log: top = maxi(top, int(g[1]))
+	var no_beds := 0
+	var no_food := 0
+	for g in gate_log:
+		if int(g[3]) < 2: no_beds += 1
+		elif float(g[4]) < 5.0: no_food += 1
+	log.append("## La gente\nEmpezaron %d; lo más que hubo, %d; al final %d. Días sin camas libres para una familia: %d; con camas pero sin comida para cinco días: %d (de %d días medidos). Nacidos %d, familias llegadas por mar %d, muertos %d, se fueron %d.\n" % [int(first[1]), top, int(m.people.count()), no_beds, no_food, gate_log.size(),
+		born_n, boats_n, deaths.size(), int(st.get("left", 0))])
+	var made_all: PackedStringArray = []
+	for k in m.stocks.produced: made_all.append("%s %d" % [k, int(m.stocks.produced[k])])
+	log.append("## Lo que se hizo en toda la partida\n%s\nVestidos (se pusieron algo): %d · abrigos curtidos: %d · salado: %d · leña al horno: %d · piedra a los caminos: %d\n" % [", ".join(made_all), int(st.get("vestidos", 0)), int(st.get("abrigos", 0)), int(st.get("salted", 0)), int(st.get("fuel", 0)), int(st.get("road_stone", 0))])
+	log.append("## Las calles\nPlaneada: %s. Trazadas: %s. Lotes usados: %d de %d.\n" % ["sí" if not street.is_empty() and not street.has("nada") else "no hubo por dónde", ", ".join(street_ids) if not street_ids.is_empty() else "ninguna", lots.filter(func(l): return bool(l.usado)).size(), lots.size()])
+	# La huella, para comparar con la partida cargada (la sonda de las fotos)
+	var by_type := {}
+	for sd in m.sites.sites: by_type[String(sd.tipo)] = int(by_type.get(String(sd.tipo), 0)) + 1
+	print("ALDEA_HUELLA gente=%d edificios=%d caminos=%d raciones=%d tipos=%d" % [int(m.people.count()), m.sites.sites.size(), m.roads.roads.size(), int(m.stocks.total()), by_type.size()])
+	print("ALDEA: %s" % ", ".join(parts))
+	log.append("Partida guardada en la ranura «aldea» de las sondas en su mejor momento: el día %d.\n" % best_day)
+	print("ALDEA_MEJOR_DIA %d · ALDEA_HUELLA_GUARDADA %s" % [best_day, best_print])
+
+## La aldea de muestra (muestra=1): lo que le da al jugador manos y tiempo para armar todo. No es la
+## partida de supervivencia (esa es aldea=1, que arranca como siempre): más provisiones que duran, troncos
+## y piedra para las primeras obras, semilla para varios campos de cada cosa y siete parejas que llegan en
+## bote, una por día (por el camino de siempre: el aviso, el bote, la playa).
+func _showcase_start() -> void:
+	for e in [["galleta", 1900], ["pescado", 900], ["queso", 300]]: m.stocks.deposit(String(e[0]), int(e[1]))   # la despensa llena: lo que se mide acá es que cada cosa funcione, no si la aldea se alimenta sola (eso lo mide aldea=1, y no llega: 5.25)
+	m.stocks.deposit("piedra", 40)
+	m.stocks.deposit("madera", 60)
+	m.stocks.harvested("madera", 60)   # los troncos se cuentan desde lo talado
+	for k in ["nabo", "habas", "trigo"]: m.stocks.seeds[k] = float(m.stocks.seeds.get(k, 0.0)) + 40.0
+	log.append("<!-- día %d: muestra: el jugador arranca con 3.100 raciones de más, 60 troncos, 40 piedras y semilla para varios campos; llegan siete parejas en bote -->" % clock.day)
+	_showcase_boats()
+
+func _showcase_boats() -> void:
+	if boats_sent >= 7 or not "arrivals_run" in m or m.arrivals_run == null: return
+	var ar = m.arrivals_run.arrivals
+	if ar == null or not (ar.pending as Dictionary).is_empty(): return
+	if (m.arrivals_run.landing() as Dictionary).is_empty():
+		if boats_sent == 0: log.append("<!-- día %d: muestra: no hay playa a la que llegar: nadie viene por mar -->" % clock.day)
+		boats_sent = 99
+		return
+	boats_sent += 1
+	ar.pending = {"day": int(clock.day) + 1, "size": 2, "seed": 7000 + boats_sent * 131 + int(root.get_node("/root/Game").seed)}
