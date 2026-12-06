@@ -132,9 +132,10 @@ func step(delta: float) -> void:
 	if sites and int(now_hours()) != _stall_hour:   # una vez por hora de juego: la obra que nadie construye avisa
 		_stall_hour = int(now_hours())
 		_check_stalled()
+		_check_cemetery_full()
 	if not _barrows_synced and sites: _sync_barrows()
 	if not _oxen_synced and oxen: _sync_oxen()
-	for r in queue.process(PATH_BUDGET_US, query, frame):
+	for r in queue.process(PATH_BUDGET_US, _person_query, frame):
 		var p := people.get_person(r[0])
 		var asked: String = _waiting.get(r[0], "")
 		_waiting.erase(r[0])
@@ -1387,14 +1388,15 @@ func hunts() -> Dictionary:
 func _danger(pos: Vector3) -> bool:
 	return wildlife_run != null and wildlife_run.danger_at(pos)
 
-## ¿Hay un lobo despierto, o un jabalí enojado, a menos de `r` m? (12c: el rescate espera que se vayan)
+## ¿Hay un lobo despierto, o un jabalí enojado o que defendería ese lugar, a menos de `r` m? (12c: el rescate
+## espera que se vayan; el jabalí que hoza junto al caído en su revolcadero también cuenta, 6-dic)
 func _wolf_near(pos: Vector3, r: float) -> bool:
 	if wildlife == null or wildlife_run == null: return false
 	for id in wildlife.animals:
 		var a: Dictionary = wildlife.animals[id]
 		var angry := (String(a.especie) == "lobo" and wildlife_run.state(id) != "echado") or (String(a.especie) == "jabali" and wildlife_run.state(id) in ["carga", "grune"])
 		if angry and Vector2(a.pos.x - pos.x, a.pos.z - pos.z).length() < r: return true
-	return false
+	return wildlife_run.boar_guarding(pos, r)
 
 ## La cama más cerca de `pos` (12c: al caído lo llevan ahí, no a la suya si queda lejos): [la puerta, la
 ## casa (-1: una carpa)]. Cualquier casa terminada o carpa del campamento.
@@ -1856,6 +1858,17 @@ func fall_sick(p: Person, kind: String, cause: String) -> void:
 ## poder avisar cuando se destraba (Sites.stalled_why; el año emulado del 5-dic: la choza del pescador
 ## seguía al 0 % el día 18 y nadie lo sabía).
 var _stall_hour := -1
+var _cemetery_full_said := false   ## ya se avisó que el cementerio está lleno (vuelve a poder cuando hay lugar o nadie espera)
+var _cemetery_primed := false
+
+## El cementerio lleno con cuerpos esperando avisa una vez (5.19 7b: "El cementerio está lleno: trazá otro.";
+## decidido el 4-dic y no estaba hecho: en la aldea de muestra 23 cuerpos esperaban a 12 lugares sin que se
+## supiera).
+func _check_cemetery_full() -> void:
+	var full := burials.cemetery_full(deaths, sites)
+	if full and not _cemetery_full_said and _cemetery_primed: Events.say(Burials.full_text(), "warning")
+	_cemetery_full_said = full
+	_cemetery_primed = true   # la primera vuelta (al cargar la partida) solo anota: no repite el aviso (como las obras)
 var _stalled_primed := false   ## ya pasó la primera vuelta del aviso de obras (la de cargar la partida, que no avisa)
 var _obra_still := {}   ## id de la obra → [lo que tenía (material y trabajo), desde cuándo está igual en horas de juego] (no se guarda)
 func _check_stalled() -> void:
@@ -1873,7 +1886,7 @@ func _check_stalled() -> void:
 		var coming := 0
 		for k in Sites.asks_of(st): coming += sites.incoming(int(st.id), k)
 		var upgrading: bool = st.has("mejora")
-		var beast: String = wildlife.danger_place(st.pos) if wildlife else ""   # junto a los lobos o a un jabalí nadie le lleva nada ni la levanta (7-dic): que se sepa por qué
+		var beast: String = wildlife.danger_place(st.pos) if wildlife else ""   # junto a los lobos o a un jabalí nadie le lleva nada ni la levanta (6-dic): que se sepa por qué
 		if beast != "":
 			if not bool(st.get("aviso_peligro", false)):
 				st["aviso_peligro"] = true
@@ -2021,17 +2034,24 @@ func _shelter_from_bell(q: Person, bell: int) -> void:
 	_set_plan(q, [go, Plan.shelter(best_home, 1.0, "se refugia: suena la campana", best, bell)])
 
 # ── El jabalí (12c-2; Fight, WildlifeRun._think_boar) ───────────────────────
+var _rescue_wait := {}   ## caído → hasta cuándo (horas de juego) nadie va: al que iba le gruñó el jabalí (6-dic; no se guarda)
+const RESCUE_WAIT_H: float = 1.5   ## lo que tarda el jabalí en volver a moverse por su lugar (hoza de 18 a 50 s: una hora de juego son 15)
 var _boar_said := {}   ## guarida → cuándo se avisó (horas de juego)
 
 ## Un jabalí le gruñe a `p`: se aleja a paso ligero para el otro lado (no es una huida: el jabalí avisa).
 ## El cazador que lo está cazando no; el que lleva a un herido o una presa al hombro sigue (ya se aleja
-## despacio, y soltarlo sería peor).
+## despacio, y soltarlo sería peor). El que IBA a levantar a un caído también se aleja (6-dic): seguir era
+## caer al lado (en la aldea de muestra, cadenas de nueve, uno detrás del otro); el rescate vuelve a salir
+## cuando el jabalí se aparta del caído (_wolf_near).
 func boar_grunt(p: Person, boar: int) -> void:
 	if people.get_person(p.id) == null or p.fallen >= 0.0 or p.hidden() or wildlife == null or not wildlife.animals.has(boar): return
 	var st := p.current_step()
 	if st.get("aleja", false) == true or st.get("huye", false) == true or String(st.get("k", "")) in ["pelear", "caido", "refugiarse"]: return
 	if p.carry == "herido" or p.carry.begins_with("presa_") or _hunting(p, boar): return
-	if p.plan.slice(p.step).any(func(x): return String(x.get("k", "")) in ["rescatar", "acostar"]): return   # va a levantar a un caído: sigue (si se da vuelta, el caído se desangra: el revisor)
+	for i in range(p.step, p.plan.size()):   # iba a levantar a un caído: ese espera un rato (si no, va y vuelve sin parar: el revisor)
+		if String(p.plan[i].get("k", "")) == "rescatar":
+			_rescue_wait[SaveGame.whole(p.plan[i], "herido", -1)] = now_hours() + RESCUE_WAIT_H
+			break
 	var a: Dictionary = wildlife.animals[boar]
 	_set_plan(p, [Plan.back_off(_away_from(a.pos, p.position, Fight.GRUNT_M + 8.0), "se aleja: un jabalí le gruñe")])
 	stats["alejados"] = int(stats.get("alejados", 0)) + 1
@@ -2105,14 +2125,16 @@ func fall(p: Person) -> void:
 ## rescate le gana a todo menos a lo urgente (Decider). Si los lobos todavía están, espera.
 func _send_rescuer(p: Person) -> void:
 	if wildlife_run and (wildlife_run.hunted(p.id) or wildlife_run.danger_at(p.position, -4.0)): return
+	if _wolf_near(p.position, Decider.RESCUE_CLEAR): return   # la misma compuerta que el que decide (el revisor del 6-dic: por acá se salteaba la espera del jabalí)
 	var now := now_hours()
+	if float(_rescue_wait.get(p.id, -1.0)) > now: return   # al último que iba le gruñó el jabalí: se espera un rato
 	var best: Person = null
 	var best_d := INF
 	for q in people.all():
 		if q.id == p.id or q.fallen >= 0.0 or q.in_cradle or q.age(float(Clock.day)) < PeopleBalance.ADULT_AGE: continue
 		if q.health < Decider.REST_BELOW or q.sick != "": continue   # herido él también, o enfermo (12f)
 		var st: Dictionary = q.current_step()
-		if String(st.get("k", "")) in ["pelear", "rescatar", "acostar", "reposar", "paciente"] or st.get("huye", false) == true or q.carry == "herido": continue
+		if String(st.get("k", "")) in ["pelear", "rescatar", "acostar", "reposar", "paciente"] or st.get("huye", false) == true or st.get("aleja", false) == true or q.carry == "herido" or q.carry == "cuerpo": continue   # ni al que se aleja del jabalí ni al que lleva un muerto (el revisor)
 		if String(st.get("k", "")) == "refugiarse" and not st.has("campana"): continue   # de los lobos no sale; de la campana sí, a levantar a un caído (el revisor: nadie lo levantaba)
 		if now - float(_rescue_sent.get(q.id, -100.0)) < 0.5: continue   # ya se lo mandó hace poco y eligió otra cosa (el revisor: lo despertaba toda la noche)
 		var d := Vector2(q.position.x - p.position.x, q.position.z - p.position.z).length()
@@ -2123,9 +2145,14 @@ func _send_rescuer(p: Person) -> void:
 		_rescue_sent[best.id] = now
 		interrupt(best)   # también al que duerme: lo despiertan los gritos (el rescate le gana a dormir)
 
-## Los caídos y quién va a levantar a cada uno (para el Decider): caído → rescatador.
+## Los caídos y quién va a levantar a cada uno (para el Decider): caído → rescatador. El caído que espera que
+## el jabalí se aparte (al que iba le gruñó: _rescue_wait) también figura, con -1: por ahora nadie va.
 func rescues() -> Dictionary:
 	var out := {}
+	var now := now_hours()
+	for id in _rescue_wait.keys():
+		if float(_rescue_wait[id]) > now: out[int(id)] = -1
+		else: _rescue_wait.erase(id)
 	for q in people.all():
 		for i in range(q.step, q.plan.size()):
 			var st: Dictionary = q.plan[i]
@@ -2505,14 +2532,19 @@ func _ask_path(p: Person, st: Dictionary) -> void:
 	else:
 		_request(p, p.position, to)
 
-## Pide un camino a la navegación (en la fila, o en el acto en las pruebas).
+## Pide un camino a la navegación (en la fila, o en el acto en las pruebas). Rodeando las zonas de los lobos y
+## los jabalíes, salvo el que huye o se aparta de un animal: ese va derecho para donde lo mandaron, lejos del
+## animal (salir por el borde más cerca de la zona podía mandarlo para el lado del lobo: la sonda del 6-dic).
 func _request(p: Person, from: Vector3, to: Vector3) -> void:
+	var st := p.current_step()
+	var q: Callable = query if st.get("huye", false) == true or st.get("aleja", false) == true else _person_query
+	if st.has("presa"): q = _person_query.bind(false)   # el cazador, derecho a su presa (aunque esté en su revolcadero); las demás zonas, rodeándolas
 	if sync_paths:
-		_deliver(p, query.call(from, to))
+		_deliver(p, q.call(from, to))
 	else:
 		_waiting[p.id] = _key(p)
 		if not _asked_at.has(p.id): _asked_at[p.id] = _sim_t   # el primer pedido: uno que lo reemplaza conserva su lugar en la fila (PathQueue) y su espera
-		queue.request(p.id, from, to, frame)
+		queue.request(p.id, from, to, frame, q)
 
 ## ¿Va por los caminos? (13b) La ruta de RoadRoutes si conviene; {} si va derecho. La caza y la huida
 ## van por el campo; un viaje corto ni mira la red.
@@ -2522,7 +2554,11 @@ func _road_route(p: Person, st: Dictionary, to: Vector3) -> Dictionary:
 	if _roads_any < 0: _roads_any = 1 if RoadRoutes.any_done(roads) else 0
 	if _roads_any == 0: return {}
 	var pace: float = p.speed * float(st.get("lento", 1.0)) * float(st.get("corre", 1.0))
-	return RoadRoutes.best(roads, p.position, to, pace)
+	var ruta := RoadRoutes.best(roads, p.position, to, pace)
+	if not ruta.is_empty():   # el camino de la aldea pasa por un revolcadero o por la guarida: va por el campo, rodeándolo (6-dic)
+		for z in _path_zones():
+			if not SafeRoute.inside(p.position, z) and not SafeRoute.inside(to, z) and SafeRoute.closest(ruta.puntos, z[0]) < float(z[1]): return {}
+	return ruta
 
 ## Llegó un camino de la navegación. Si el viaje va por los caminos, son dos pedidos: hasta la entrada y
 ## desde la salida; con los dos, el recorrido entero es [hasta la entrada] + [el camino] + [desde la
@@ -2679,10 +2715,36 @@ func _unreachable_work(p: Person) -> bool:
 
 func _nav_query(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var t0 := Time.get_ticks_usec()
-	var p := nav.find_path(from, to) if nav else NavigationServer3D.map_get_path(map, from, to, true)
+	var p := _mesh_path(from, to)
 	stats.path_us += Time.get_ticks_usec() - t0
 	stats.paths += 1
 	return p
+
+func _mesh_path(from: Vector3, to: Vector3) -> PackedVector3Array:
+	return nav.find_path(from, to) if nav else NavigationServer3D.map_get_path(map, from, to, true)
+
+## El camino de una PERSONA: el de `query`, rodeando los revolcaderos y el territorio de los lobos (6-dic;
+## SafeRoute). `query` (la malla derecha) lo usan también los animales, los bueyes y el bote: esos no rodean
+## nada (un lobo no rodea su guarida; el revisor).
+func _person_query(from: Vector3, to: Vector3, by_side: bool = true) -> PackedVector3Array:
+	var zones := _path_zones()
+	if zones.is_empty(): return query.call(from, to)
+	var r := SafeRoute.route(from, to, zones, query, _ground_y, by_side)
+	if int(r.rodeos) > 0: stats["rodeos"] = int(stats.get("rodeos", 0)) + 1
+	if bool(r.sin_rodeo): stats["sin_rodeo"] = int(stats.get("sin_rodeo", 0)) + 1
+	return r.path
+
+func _ground_y(x: float, z: float) -> float:
+	return terrain.get_height(x, z) if terrain else 0.0
+
+var _zones: Array = []
+var _zones_frame := -1
+## Las zonas de los lobos y los jabalíes que rodean los caminos (Wildlife.engage_zones), una vez por cuadro.
+func _path_zones() -> Array:
+	if _zones_frame != frame:
+		_zones_frame = frame
+		_zones = wildlife.engage_zones() if wildlife else []
+	return _zones
 
 ## ¿Está caminando ahora? (para la animación; lo mismo que Person.walking)
 func is_walking(id: int) -> bool:

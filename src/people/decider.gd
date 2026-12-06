@@ -360,7 +360,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var haul: Array = []
 	var site_build := -1
 	if sites and stocks and peon:
-		var risky := func(q: Vector3) -> bool: return _dangerous(ctx, q)   # la obra junto a los lobos o a un jabalí espera (7-dic)
+		var risky := func(q: Vector3) -> bool: return _dangerous(ctx, q)   # la obra junto a los lobos o a un jabalí espera (6-dic)
 		haul = sites.next_haul(from, stocks.free_all(), now, ctx.get("ox_hold", {}), false, risky)   # lo que esperan los bueyes no se lleva a mano (10·3b)
 		if not haul.is_empty(): scores["acarrear"] = HAUL_SCORE + 0.03 * float(sites.get_site(haul[0]).get("prioridad", 0))
 		site_build = sites.next_build(from, now, false, harvest.gone if harvest else {}, risky)   # con su lugar sin limpiar, no (6-dic)
@@ -389,19 +389,19 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			if too_late(hour, _errand_m(from, src, dst), p.speed): granary = {}
 		if not granary.is_empty(): scores["granero"] = GRANARY_SCORE
 	# El entierro (11.5·4c, como Farthest Frontier): el peón libre carga al muerto y lo lleva al
-	# cementerio (el que no es de la aldea, a la fosa común). Lo último que hace; un viaje que no vuelve
-	# antes de acostarse no se empieza
+	# cementerio (el que no es de la aldea, a la fosa común). Recién muerto, lo último que hace; con las horas
+	# que el cuerpo lleva en el suelo pasa adelante (Burials.score_for, 6-dic). Un viaje que no vuelve antes de
+	# acostarse no se empieza; un muerto en el territorio de los lobos o junto a un jabalí espera (12c)
 	var burial := {}
 	var burials: Burials = ctx.get("burials")
 	var deaths: Deaths = ctx.get("deaths")
 	if sites and peon and burials and deaths:
-		burial = burials.next_job(deaths, sites, from, now)
+		burial = burials.next_job(deaths, sites, from, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))
 		if not burial.is_empty():
 			var body_at: Vector3 = deaths.get_dead(int(burial.muerto)).pos
 			var work := Burials.LIFT_S + (Burials.DIG_S if int(burial.lugar) >= 0 else Burials.THROW_S)   # cavar es hora y media de juego (el revisor)
 			if too_late(hour, _errand_m(from, body_at, sites.get_site(int(burial.obra)).pos), p.speed, work): burial = {}
-			elif _dangerous(ctx, body_at): burial = {}   # un muerto en el territorio de los lobos (12c): espera
-		if not burial.is_empty(): scores["enterrar"] = Burials.SCORE
+		if not burial.is_empty(): scores["enterrar"] = Burials.score_for(float(burial.get("espera", 0.0)))
 	# El rescate (12c): al caído lo levanta el más cerca que pueda (de día o de noche), si los lobos ya
 	# no están encima; le gana a todo menos a lo urgente. Herido, a la cama a reponerse.
 	var rescue_of: Person = null

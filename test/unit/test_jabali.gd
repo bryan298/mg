@@ -271,15 +271,139 @@ func test_lo_que_arreglo_el_revisor() -> void:
 	run.damage(boar, Fight.ARROW_DMG, hunter.position, hunter.id)
 	_tick(sim, run, 3.0)
 	assert_eq(run.state(boar), "carga", "sigue cargando contra el que lo hirió")
-	# Un caído al borde del revolcadero: al que va a levantarlo no lo hacen dar la vuelta
+	# Un caído en el revolcadero: al que va a levantarlo, el gruñido lo aparta (6-dic: seguir era caer al lado,
+	# y en la aldea de muestra caían de a nueve, uno detrás del otro)…
 	var res := pp.add(_person(DEN + Vector3(0, 0, 9)))
 	res.plan = [Plan.go_to(DEN + Vector3(0, 0, 3), "corre a levantar a Ana"), Plan.rescue(99, DEN + Vector3(0, 0, 3), "levanta a Ana")]
 	sim.boar_grunt(res, boar)
-	assert_eq(String(res.current_step().get("k", "")), "ir")
-	assert_false(res.current_step().get("aleja", false) == true, "sigue hacia el caído")
+	assert_true(res.current_step().get("aleja", false) == true, "se aleja: el rescate vuelve a salir cuando el jabalí se aparte")
+	# …y al que ya lo lleva al hombro no: sigue a su paso (soltarlo en el revolcadero sería peor)
+	var carrier := pp.add(_person(DEN + Vector3(0, 0, 9)))
+	carrier.carry = "herido"
+	carrier.plan = [Plan.go_to(Vector3(100, 5, 170), "lleva a Ana a la cama")]
+	sim.boar_grunt(carrier, boar)
+	assert_false(carrier.current_step().get("aleja", false) == true, "con el herido al hombro sigue")
 	# Se desangra: la causa nombra lo que lo lastimó
 	var q := pp.add(_person(Vector3(10, 5, 10)))
 	sim.hurt(q, 5.0, "los colmillos de un jabalí", true)
 	assert_eq(q.wound_cause, "los colmillos de un jabalí")
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])
+
+
+## El rescate espera que el jabalí se aparte del caído (6-dic): hozando junto a él en su revolcadero también
+## cuenta (antes solo el que ya gruñía o cargaba, y los que iban a levantarlo caían uno detrás del otro).
+func test_el_rescate_espera_que_el_jabali_se_aparte() -> void:
+	var keep := [Clock.day, Clock.hour]
+	Clock.day = 10
+	Clock.hour = 11.0
+	var pp := People.new()
+	var ana := pp.add(_person(DEN + Vector3(0, 0, 12)))   # tendida adentro de lo que defiende (14 + 6 = 20)
+	var leo := pp.add(_person(DEN + Vector3(0, 0, 45)))
+	var x := _world(1, pp)
+	var w: Wildlife = x[0]
+	var sim: PeopleSim = x[1]
+	var run: WildlifeRun = x[2]
+	var boar: int = w.animals.keys()[0]
+	ana.fallen = 10.4
+	ana.health = 20.0
+	w.animals[boar].pos = DEN + Vector3(0, 0, 5)
+	assert_eq(run.state(boar), "hoza")
+	assert_true(run.boar_guarding(ana.position, Decider.RESCUE_CLEAR), "hozando a 7 m de la caída: la defiende")
+	var ctx := {"hour": 11.0, "camp": sim.camp, "from": leo.position, "day": 10, "air": 15.0, "fallen": [ana], "rescues": {}, "wolf_near": sim._wolf_near}
+	assert_false(Decider.choose(leo, ctx).why.any(func(wy): return wy[0] == "rescatar"), "con el jabalí ahí, nadie va a levantarla")
+	w.animals[boar].pos = DEN + Vector3(0, 0, -12)   # del otro lado del revolcadero: a 24 m de ella
+	assert_false(run.boar_guarding(ana.position, Decider.RESCUE_CLEAR))
+	assert_eq(String(Decider.choose(leo, ctx).why[0][0]), "rescatar", "se apartó: va")
+	w.animals[boar].pos = DEN + Vector3(0, 0, 5)
+	assert_false(run.boar_guarding(DEN + Vector3(0, 0, 22), Decider.RESCUE_CLEAR), "afuera de su lugar no lo defiende")
+	run._body(boar).estado = "huye"
+	assert_false(run.boar_guarding(ana.position, Decider.RESCUE_CLEAR), "el que huye no cuenta")
+	run._body(boar).estado = "echado"
+	w.animals[boar].vida = Fight.BOAR_HP * 0.5
+	assert_false(run.boar_guarding(ana.position, Decider.RESCUE_CLEAR), "ni el herido que se repone echado")
+	w.animals[boar].vida = Fight.BOAR_HP
+	assert_true(run.boar_guarding(ana.position, Decider.RESCUE_CLEAR), "sano y echado, sí: se despierta y gruñe")
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])
+
+## Las zonas que rodean los caminos (6-dic): el revolcadero + `suelta`, el territorio + 6; solo con animales.
+func test_las_zonas_que_rodean_los_caminos() -> void:
+	var w := Wildlife.new()
+	w.setup([{"i": 0, "especie": "jabali", "centro": DEN, "radio": 14.0, "tope": 6, "inicial": 2, "giro": 0.0},
+		{"i": 1, "especie": "lobo", "centro": Vector3(300, 5, 100), "radio": 26.0, "tope": 4, "inicial": 3, "giro": 0.0},
+		{"i": 2, "especie": "ciervo", "centro": Vector3(200, 5, 300), "radio": 18.0, "tope": 8, "inicial": 5, "giro": 0.0}], 7, 10)
+	var z := w.engage_zones()
+	assert_eq(z.size(), 2, "los ciervos no")
+	assert_eq(z[0], [DEN, 14.0 + float(Wildlife.SPECIES.jabali.suelta), true])
+	assert_eq(z[1], [Vector3(300, 5, 100), 26.0 + Wildlife.WOLF_WATCH_M, false], "a la guarida no se entra por su lado")
+	for id in w.animals.keys():
+		if int(w.animals[id].lugar) == 0: w.animals.erase(id)
+	assert_eq(w.engage_zones().size(), 1, "sin jabalíes, ese revolcadero ya no se rodea")
+
+## El que manda a levantar al caído (_send_rescuer) usa la misma compuerta (el revisor del 6-dic: por ahí se
+## salteaba la espera), y al que iba le gruñó el jabalí: ese caído espera un rato (si no, va y vuelve sin parar).
+func test_el_aviso_del_caido_tambien_espera() -> void:
+	var keep := [Clock.day, Clock.hour]
+	Clock.day = 10
+	Clock.hour = 11.0
+	var pp := People.new()
+	var ana := pp.add(_person(DEN + Vector3(0, 0, 12)))
+	var leo := pp.add(_person(DEN + Vector3(0, 0, 40)))
+	var x := _world(1, pp)
+	var w: Wildlife = x[0]
+	var sim: PeopleSim = x[1]
+	var boar: int = w.animals.keys()[0]
+	ana.fallen = 10.4
+	ana.health = 20.0
+	leo.plan = [Plan.wait(600.0, "descansa")]
+	w.animals[boar].pos = DEN + Vector3(0, 0, 5)
+	sim._send_rescuer(ana)
+	assert_eq(String(leo.current_step().get("que", "")), "descansa", "con el jabalí junto a ella, no despierta a nadie")
+	w.animals[boar].pos = DEN + Vector3(0, 0, -12)
+	sim._send_rescuer(ana)
+	assert_ne(String(leo.current_step().get("que", "")), "descansa", "se apartó: lo manda")
+	# Al que iba le gruñen: se aleja, y Ana espera (nadie más va por un rato)
+	leo.plan = [Plan.go_to(ana.position, "corre a levantar a Ana"), Plan.rescue(ana.id, ana.position, "levanta a Ana")]
+	leo.step = 0
+	sim.boar_grunt(leo, boar)
+	assert_true(leo.current_step().get("aleja", false) == true)
+	assert_eq(int(sim.rescues().get(ana.id, -2)), -1, "Ana figura como tomada: espera")
+	var ctx := {"hour": 11.0, "camp": sim.camp, "from": leo.position, "day": 10, "air": 15.0, "fallen": [ana], "rescues": sim.rescues(), "wolf_near": sim._wolf_near}
+	assert_false(Decider.choose(leo, ctx).why.any(func(wy): return wy[0] == "rescatar"), "nadie va a buscarla todavía")
+	sim._send_rescuer(ana)
+	assert_true(leo.current_step().get("aleja", false) == true, "y no lo corta mientras se aleja")
+	Clock.hour = 11.0 + PeopleSim.RESCUE_WAIT_H + 0.1
+	assert_false(sim.rescues().has(ana.id), "pasado el rato, vuelve a estar para levantar")
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])
+
+## El camino de una persona rodea el revolcadero (SafeRoute en PeopleSim._person_query); el de los animales no.
+func test_el_camino_de_la_gente_rodea_el_revolcadero() -> void:
+	var pp := People.new()
+	var x := _world(2, pp)
+	var sim: PeopleSim = x[1]
+	var a := DEN + Vector3(-40, 0, 0)
+	var b := DEN + Vector3(40, 0, 0)
+	var zone_r: float = 14.0 + float(Wildlife.SPECIES.jabali.suelta)
+	var mine: PackedVector3Array = sim._person_query(a, b)
+	assert_gte(SafeRoute.closest(mine, DEN), zone_r - 0.01, "la persona lo rodea")
+	assert_eq(int(sim.stats.get("rodeos", 0)), 1, "y se cuenta")
+	assert_lt(SafeRoute.closest(sim.query.call(a, b), DEN), zone_r, "el camino de la malla (el de los animales) va derecho")
+	# Y caminando, con el bucle del juego (si se saca el enganche de los pedidos, esto falla)
+	var keep := [Clock.day, Clock.hour]
+	Clock.day = 10
+	Clock.hour = 10.0
+	var run: WildlifeRun = x[2]
+	var walker := pp.add(_person(a))
+	walker.plan = [Plan.go_to(b, "va al otro lado")]
+	var seen := INF
+	for i in 1500:
+		sim.step(0.1)
+		run.tick(0.1)
+		seen = minf(seen, SafeRoute._flat(walker.position, DEN))
+		if SafeRoute._flat(walker.position, b) < 1.0: break
+	assert_lt(SafeRoute._flat(walker.position, b), 1.0, "llega")
+	assert_gte(seen, zone_r - 0.5, "caminando por afuera: lo más cerca, %.1f m" % seen)
 	Clock.day = int(keep[0])
 	Clock.hour = float(keep[1])

@@ -27,6 +27,14 @@ var herd0 := 0
 var charged_hunter := false
 var shot_charge := false
 var shot_carry := false
+var shot_cross := false
+var cross_view_t := -1
+var cross_a := Vector3.INF          ## el camino que rodea (6-dic): de acá…
+var cross_b := Vector3.INF          ## …a acá, con el revolcadero en el medio
+var cross_who = null
+var cross_min := INF                ## lo más cerca que pasó del centro
+var grunts0 := 0
+var rodeos0 := 0
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -258,6 +266,60 @@ func _process(_d: float) -> bool:
 		13:
 			if _wait(1500): return false
 			_shot("jabali_06_noche.png")
+			# El camino rodea el revolcadero (6-dic; SafeRoute): de un lado al otro, con la malla de verdad
+			clock.hour = 10.0
+			var sr = load("res://src/nav/safe_route.gd")
+			var zone_r: float = 14.0 + float(m.wildlife.SPECIES.jabali.suelta)
+			cross_a = Vector3.INF
+			for k in 24:
+				var dir := Vector3(cos(k * TAU / 24.0), 0.0, sin(k * TAU / 24.0))
+				var a2 := den_pos + dir * 34.0
+				var b2 := den_pos - dir * 34.0
+				a2.y = t.ground_height(a2.x, a2.z)
+				b2.y = t.ground_height(b2.x, b2.z)
+				if m.wildlife.engage_zones().any(func(z): return z[0] != den_pos and (sr.inside(a2, z) or sr.inside(b2, z))): continue   # las puntas, afuera de las otras zonas
+				var raw: PackedVector3Array = m.people_sim._mesh_path(a2, b2)
+				if raw.size() < 2 or _flat(raw[raw.size() - 1], b2) > 1.0: continue   # no se llega
+				if sr.closest(raw, den_pos) >= zone_r: continue   # derecho ya no entra: no prueba nada
+				cross_a = a2
+				cross_b = b2
+				break
+			_check("hay un cruce que pasa por el medio del revolcadero", cross_a != Vector3.INF)
+			if cross_a == Vector3.INF:
+				fase = 16
+				return false
+			var walker = m.people.all().filter(func(q): return q.age(float(clock.day)) >= 18.0 and q != hunter and q.fallen < 0.0 and q.health >= 99.0 and not q.wounded and q.sick == "")[0]   # sano: el herido se iba a curar a mitad de camino
+			walker.needs = {"saciedad": 100.0, "hidratacion": 100.0, "descanso": 100.0, "calor": 100.0}
+			cross_who = walker
+			cross_min = INF
+			grunts0 = int(m.people_sim.stats.get("alejados", 0))
+			rodeos0 = int(m.people_sim.stats.get("rodeos", 0))
+			_put(walker, cross_a, [load("res://src/people/plan.gd").go_to(cross_b, "va al otro lado del revolcadero")])
+			clock.set_speed(4.0)
+			_next()
+		14:   # camina: lo más cerca que pasa del centro
+			cross_min = minf(cross_min, _flat(cross_who.position, den_pos))
+			if _flat(cross_who.position, cross_b) < 1.5 or cross_who.current_step().get("que", "") != "va al otro lado del revolcadero":
+				_next()
+				return false
+			if cross_view_t < 0 and _flat(cross_who.position, cross_a) > 22.0:   # a mitad de camino, la foto con el revolcadero
+				cross_view_t = Time.get_ticks_msec()
+				_view(den_pos.lerp(cross_who.position, 0.5), 26.0, 1.2)
+			elif not shot_cross and cross_view_t >= 0 and Time.get_ticks_msec() - cross_view_t > 1200:
+				shot_cross = true
+				_shot("jabali_07_rodea.png")
+			if _wait(90000): return false
+			_check("llega al otro lado", false, "%s · a %.0f m" % [str(cross_who.current_step()), _flat(cross_who.position, cross_b)])
+			fase = 16
+		15:
+			var zone_r2: float = 14.0 + float(m.wildlife.SPECIES.jabali.suelta)
+			_check("llega al otro lado", _flat(cross_who.position, cross_b) < 1.5, "a %.0f m" % _flat(cross_who.position, cross_b))
+			_check("rodea el revolcadero", cross_min >= zone_r2 - 0.5, "lo más cerca que pasó: %.1f m (la zona: %.0f)" % [cross_min, zone_r2])
+			_check("el jabalí no le gruñó", int(m.people_sim.stats.get("alejados", 0)) == grunts0)
+			_check("el rodeo se cuenta", int(m.people_sim.stats.get("rodeos", 0)) > rodeos0)
+			clock.set_speed(1.0)
+			_next()
+		16:
 			print("SONDA_JABALI ", "OK" if fails == 0 else "%d FALLAS" % fails)
 			quit(0 if fails == 0 else 1)
 	return false

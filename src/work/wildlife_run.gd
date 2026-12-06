@@ -402,7 +402,7 @@ func _think_wolf(a: Dictionary, b: Dictionary, folks: Array) -> void:
 	var see: float = float(sp.ve_noche) if night else float(sp.ve_dia)
 	for p in folks:
 		if p.fallen >= 0.0 or people_sim.people.get_person(p.id) == null: continue   # el que murió en este mismo cuadro (el revisor)
-		if _flat(p.position, a.pos) < see and _flat(p.position, den) <= terr + 6.0:
+		if _flat(p.position, a.pos) < see and _flat(p.position, den) <= terr + Wildlife.WOLF_WATCH_M:
 			_pack(a, p, "acecha")
 			return
 	if night:
@@ -497,6 +497,21 @@ func danger_at(pos: Vector3, margin: float = 8.0, kinds: Array = ["lobo", "jabal
 		if not String(a.especie) in kinds: continue
 		if String(a.especie) == "lobo" and String(_body(id).estado) in ["ataca", "acecha"] and _flat(pos, a.pos) < 20.0: return true
 		if String(a.especie) == "jabali" and String(_body(id).estado) == "carga" and _flat(pos, a.pos) < 20.0: return true
+	return false
+
+## ¿Hay un jabalí que defendería `pos`? (6-dic: el rescate espera) Uno de los que pueden gruñir o cargar (no el
+## que huye ni el herido que se repone echado) a menos de `r` m, y `pos` adentro de lo que defiende (su
+## revolcadero + `suelta`). En la aldea de muestra, los que iban a levantar a un caído del revolcadero caían uno
+## detrás del otro: el jabalí seguía ahí, hozando, y solo contaba el que ya estaba gruñendo o cargando.
+func boar_guarding(pos: Vector3, r: float) -> bool:
+	for id in wildlife.animals:
+		var a: Dictionary = wildlife.animals[id]
+		if String(a.especie) != "jabali" or _flat(pos, a.pos) >= r: continue
+		var est := state(int(id))
+		if est == "huye" or (est == "echado" and float(a.get("vida", Fight.BOAR_HP)) < Fight.BOAR_HP * 0.6): continue
+		var pl: Dictionary = wildlife.place(int(a.lugar))
+		if pl.is_empty(): continue
+		if _flat(pos, pl.centro) <= float(pl.radio) + float(Wildlife.SPECIES.jabali.suelta): return true
 	return false
 
 ## Cuántos lobos atacan ahora a `person` (la manada que lo voltea: cuantos más, más chance de que lo

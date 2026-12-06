@@ -173,7 +173,7 @@ func check(pos: Vector3, clearing := false) -> String:
 	if fields and on_field(fields.fields, pos, r): return "pisa un campo"
 	if roads and roads.near(pos, r + Roads.CLEAR): return "pisa un camino"
 	if Sites.piles_on_water({"tipo": tipo, "pos": pos, "yaw": yaw}, terrain): return "su pila cae en el agua"
-	if wildlife:   # ni en el territorio de los lobos ni junto a un revolcadero: nadie iría a levantarla (7-dic)
+	if wildlife:   # ni en el territorio de los lobos ni junto a un revolcadero: nadie iría a levantarla (6-dic)
 		var beast := wildlife.danger_place(pos, r + DANGER_MARGIN)
 		if beast != "": return "es el territorio de los lobos: nadie iría" if beast == "lobo" else "hay un revolcadero de jabalí: nadie iría"
 	var info: Dictionary = Sites.BUILDINGS[tipo]

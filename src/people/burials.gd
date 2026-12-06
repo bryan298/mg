@@ -3,12 +3,20 @@ extends RefCounted
 ## El entierro (paso 11.5·4c; decidido con el usuario el 4-dic: llevan el cuerpo los peones, como Farthest
 ## Frontier; docs/ALDEANOS.md 5.14 y 5.19). Un peón libre va al cuerpo, lo carga al hombro, lo lleva al
 ## primer lugar libre del cementerio más cerca, cava la fosa y lo entierra; el que no es de la aldea va a
-## la fosa común. Es la última tarea de los peones (después de acarrear y construir).
+## la fosa común. Recién muerto, es la última tarea de los peones (después de acarrear y construir); con las
+## horas que el cuerpo lleva en el suelo pasa adelante (score_for, 6-dic).
 ##
 ## Lo que vive acá es puro: qué cuerpo, adónde, y quién lo lleva o qué lugar está reservado (no se guarda:
 ## el que lo llevaba, al cargar, lo suelta donde está y se decide de nuevo).
 
-const SCORE: float = 0.52          ## enterrar: lo último del peón, después de llenar el granero (Decider)
+const SCORE: float = 0.52          ## enterrar recién muerto: lo último del peón, después de llenar el granero (Decider), como Farthest Frontier
+## …y con las horas que el cuerpo lleva en el suelo sube, hasta URGENT_SCORE (6-dic): pasa a cosechar (0,55) pasadas
+## las 3 horas, a construir (0,57) pasadas las 5 y a una obra con prioridad (0,60) pasadas las 8. Nunca a comer, tomar,
+## dormir, curarse, el frío ni lo urgente de la casa (el agua o la despensa casi vacías: 0,62); sí a la casa a medio
+## llenar (0,52–0,58). Con "lo último" fijo, en la aldea de muestra de 30 personas nadie enterró a
+## nadie en 84 días (47 muertos, el cementerio vacío): siempre había algo que acarrear o construir.
+const RISE_PER_H: float = 0.01
+const URGENT_SCORE: float = 0.605
 const LIFT_S: float = 2.5          ## cargarse el cuerpo al hombro (s de juego)
 const DIG_S: float = 30.0          ## cavar la tumba y bajarlo
 const THROW_S: float = 3.0         ## echarlo en la fosa común (no se cava)
@@ -94,24 +102,58 @@ func _going_to(site_id: int) -> int:
 		if String(k).begins_with("%d:" % site_id): n += 1
 	return n
 
-## El próximo entierro para un peón en `from` (puro con los datos): {muerto, obra, lugar} del cuerpo sin
-## enterrar más cerca que nadie lleva y que tiene adónde ir; {} si no hay.
-func next_job(deaths: Deaths, sites: Sites, from: Vector3, now: float = -1.0) -> Dictionary:
+## Cuánto vale enterrar (puro): recién muerto, lo último del peón; con las horas de juego que el cuerpo
+## lleva en el suelo, sube hasta URGENT_SCORE.
+static func score_for(waited_h: float) -> float:
+	return clampf(SCORE + RISE_PER_H * waited_h, SCORE, URGENT_SCORE)
+
+## Las horas de juego que lleva en el suelo (puro): `now` en horas, `murio` en días. Nunca negativo; sin
+## `now` (-1), cero.
+static func waited_hours(d: Dictionary, now: float) -> float:
+	if now < 0.0: return 0.0
+	return maxf(now - float(d.get("murio", 0.0)) * 24.0, 0.0)
+
+## El próximo entierro para un peón en `from` (puro con los datos): {muerto, obra, lugar, espera} del cuerpo
+## sin enterrar más cerca que nadie lleva y que tiene adónde ir; {} si no hay. `espera`: las horas del que
+## más espera de esos (la urgencia es de la aldea: el que lleva medio día en el suelo apura a todos, aunque
+## se lleve primero el más cerca). `risky(pos)`: el cuerpo junto a los lobos o a un jabalí espera y no tapa a
+## los demás (antes se elegía el más cerca y, si era ese, nadie enterraba a ninguno; 6-dic).
+func next_job(deaths: Deaths, sites: Sites, from: Vector3, now: float = -1.0, risky: Callable = Callable()) -> Dictionary:
 	if deaths == null or sites == null: return {}
 	var best := {}
 	var best_d := INF
+	var longest := 0.0
 	for d in deaths.unburied():
 		if carrier_of(int(d.id)) >= 0 or Deaths.carried(d): continue
 		if now >= 0.0 and _blocked.has(int(d.id)):
 			if now < float(_blocked[int(d.id)]): continue
 			_blocked.erase(int(d.id))
+		if risky.is_valid() and bool(risky.call(d.pos)): continue
 		var to := destination(d, sites, now)
 		if to.is_empty(): continue
+		longest = maxf(longest, waited_hours(d, now))
 		var dist := Vector2(d.pos.x - from.x, d.pos.z - from.z).length()
 		if dist < best_d:
 			best_d = dist
 			best = {"muerto": int(d.id), "obra": int(to.obra), "lugar": int(to.lugar)}
+	if not best.is_empty(): best["espera"] = longest
 	return best
+
+## ¿Hay cuerpos de la aldea esperando y ningún cementerio terminado tiene lugar? (puro con los datos) Es el
+## aviso "El cementerio está lleno: trazá otro." (decidido el 4-dic, 5.19 7b; faltaba). false sin cementerio
+## (eso es poner uno, no trazar otro) o sin nadie esperando.
+func cemetery_full(deaths: Deaths, sites: Sites) -> bool:
+	if deaths == null or sites == null: return false
+	if not deaths.unburied().any(func(d): return not bool(d.get("enemigo", false)) and carrier_of(int(d.id)) < 0): return false   # el que ya lo lleva tiene su lugar (el revisor)
+	var any_cemetery := false
+	for s in sites.sites:
+		if String(s.estado) != "lista" or not bool(Sites.BUILDINGS[s.tipo].get("cementerio", false)): continue
+		any_cemetery = true
+		if free_plot(s) >= 0: return false
+	return any_cemetery
+
+static func full_text() -> String:
+	return "El cementerio está lleno: trazá otro."
 
 ## Dónde se para el que cava: al costado de la tumba (puro), mirando la fosa.
 static func dig_spot(s: Dictionary, plot: int) -> Vector3:

@@ -196,7 +196,7 @@ func test_lo_que_tapa_la_obra_se_tala_antes() -> void:
 	assert_eq(s.obra_clearing({}), [0], "terminada, ya no cuenta")
 
 ## La obra junto a los lobos o a un jabalí espera: nadie le lleva material ni la levanta (la aldea de muestra
-## del 7-dic, semilla 314: una obra junto a un revolcadero y once muertos en tres días, uno detrás del otro).
+## del 6-dic, semilla 314: una obra junto a un revolcadero y once muertos en tres días, uno detrás del otro).
 func test_la_obra_en_peligro_espera() -> void:
 	var s := Sites.new()
 	var near := s.place("choza", Vector3(20, 0, 0))

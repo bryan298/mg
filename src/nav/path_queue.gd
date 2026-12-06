@@ -12,16 +12,16 @@ extends RefCounted
 ## Un mismo pedido (`id`) que vuelve a pedir reemplaza al anterior: no se calcula un camino
 ## que ya nadie quiere.
 
-var _pending: Array = []     ## [id, desde, hasta, cuadro en que se pidió]
+var _pending: Array = []     ## [id, desde, hasta, cuadro en que se pidió, la consulta de ese pedido (o vacía: la de process)]
 var served: int = 0
 var max_wait: int = 0        ## la espera más larga atendida, en cuadros
 
-func request(id: int, from: Vector3, to: Vector3, frame: int) -> void:
+func request(id: int, from: Vector3, to: Vector3, frame: int, own_query: Callable = Callable()) -> void:
 	for i in _pending.size():
 		if _pending[i][0] == id:
-			_pending[i] = [id, from, to, _pending[i][3]]   # conserva su lugar en la fila
+			_pending[i] = [id, from, to, _pending[i][3], own_query]   # conserva su lugar en la fila
 			return
-	_pending.append([id, from, to, frame])
+	_pending.append([id, from, to, frame, own_query])
 
 func size() -> int:
 	return _pending.size()
@@ -41,7 +41,8 @@ func process(budget_us: int, query: Callable, frame: int, max_count: int = 64) -
 		var p: Array = _pending[n]
 		var wait: int = frame - int(p[3])
 		max_wait = maxi(max_wait, wait)
-		out.append([p[0], query.call(p[1], p[2]), wait])
+		var q: Callable = p[4] if p.size() > 4 and (p[4] as Callable).is_valid() else query   # el pedido que trae su consulta (la gente que huye va derecho, 6-dic)
+		out.append([p[0], q.call(p[1], p[2]), wait])
 		n += 1
 	_pending = _pending.slice(n)
 	served += n

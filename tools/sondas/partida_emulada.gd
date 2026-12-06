@@ -76,6 +76,7 @@ var village := false
 var showcase := false          ## muestra=1: la aldea de muestra: arranca con más provisiones, más semillas y siete parejas que llegan en bote los primeros días (manos de sobra para armar todo)
 var village_from := 29         ## desde qué día juega la aldea (el primer año queda como el de base; en la de muestra, desde el día 2)
 var boats_sent := 0
+var max_unburied := 0           ## lo más que hubo sin enterrar al cambiar el día (aldea=1 / muestra=1; 6-dic)
 var fixed_step := false        ## corre con paso fijo (`--fixed-fps 30 … -- paso=fijo`): cada cuadro, lo mismo; sin esperar al reloj; repetible
 var fisher_early := false      ## casapesca=1: en la partida orgánica, la casa del pescador ya el primer año (el día 8, con las chozas): para medir sola esa idea
 var street := {}               ## {a, dir, largo, c: el cruce, perp, ramal: largo de cada ramal}
@@ -127,6 +128,32 @@ func _initialize() -> void:
 func _fail(what: String) -> void:
 	if fails.size() < 30: fails.append("día %d %s: %s" % [clock.day, _hhmm(clock.hour), what])
 
+## Del que nombra un aviso del jabalí o de los lobos: qué había decidido hacer antes (su último "porqué"), qué
+## hace ahora y a cuánto está del revolcadero o de la guarida más cerca. Para saber por qué se metió ahí (6-dic:
+## el registro decía a quién le gruñó el jabalí, no qué iba a hacer). Solo lee: no cambia la partida.
+func _beast_context(text: String) -> String:
+	var name := ""
+	for key in ["le gruñó a ", "carga contra ", "Acechan a ", "Atacan a "]:
+		var i := text.find(key)
+		if i >= 0:
+			name = text.substr(i + key.length()).get_slice(" ", 0).get_slice(":", 0).get_slice("!", 0).get_slice(".", 0).get_slice(",", 0)
+			break
+	if name == "": return ""
+	for p in m.people.all():
+		if String(p.name).get_slice(" ", 0) != name: continue
+		var why := String(p.why[0][0]) if p.why.size() > 0 and p.why[0] is Array else "?"
+		var st: Dictionary = p.current_step()
+		var den := INF
+		var kind := ""
+		for pl in m.wildlife.places:
+			if not String(pl.especie) in ["lobo", "jabali"]: continue
+			var d := Vector2(p.position.x - pl.centro.x, p.position.z - pl.centro.z).length()
+			if d < den:
+				den = d
+				kind = String(pl.especie)
+		return " [había decidido: %s · ahora: %s · a %d m del %s]" % [why, String(st.get("que", st.get("k", "?"))), int(den), "revolcadero" if kind == "jabali" else "la guarida"]
+	return ""
+
 func _hhmm(h: float) -> String:
 	var mm := int(round(h * 60.0)) % (24 * 60)
 	return "%02d:%02d" % [mm / 60, mm % 60]
@@ -162,7 +189,7 @@ func _process(delta: float) -> bool:
 		root.get_node("/root/Events").notify.connect(func(text, _k):
 			if String(text).begins_with("Nació "): born_n += 1
 			if String(text).begins_with("Llegó un bote con"): boats_n += 1
-			if village and (String(text).begins_with("Nació ") or String(text).begins_with("Llegó un bote") or " murió" in String(text) or "Se fueron de la isla" in String(text) or "puede crecer" in String(text) or "terminó su mejora" in String(text) or "jabalí" in String(text) or "obos" in String(text) or "no avanza: está" in String(text)): log.append("<!-- día %d %s: %s -->" % [clock.day, _hhmm(clock.hour), text]))
+			if village and (String(text).begins_with("Nació ") or String(text).begins_with("Llegó un bote") or " murió" in String(text) or "Se fueron de la isla" in String(text) or "puede crecer" in String(text) or "terminó su mejora" in String(text) or "jabalí" in String(text) or "obos" in String(text) or "no avanza: está" in String(text)): log.append("<!-- día %d %s: %s%s -->" % [clock.day, _hhmm(clock.hour), text, _beast_context(String(text))]))
 		if village:
 			for k in VILLAGE_GOODS: start_amt[k] = int(m.stocks.amount(k))
 			speed_now = speed
@@ -836,8 +863,8 @@ func _write_day() -> void:
 		for pl in m.wildlife.places: per.append("%d/%d" % [m.wildlife.count(int(pl.i)), int(pl.tope)])
 		var ws: Dictionary = m.wildlife_run.stats
 		var ps: Dictionary = m.people_sim.stats
-		log.append("<!-- día %d: fauna %d (%s) · alertas %d, huidas %d · lobos: ataques %d, mordidas %d, muertos %d · caídos %d, rematados %d, rescatados %d · cazados %d -->" % [last_day, m.wildlife.animals.size(), ", ".join(per), int(ws.alertas), int(ws.huidas),
-			int(ws.ataques), int(ws.mordidas), int(ws.lobos_muertos), int(ps.get("caidos", 0)), int(ps.get("rematados", 0)), int(ps.get("rescatados", 0)), int(ps.get("cazados", 0))])
+		log.append("<!-- día %d: fauna %d (%s) · alertas %d, huidas %d · lobos: ataques %d, mordidas %d, muertos %d · caídos %d, rematados %d, rescatados %d · cazados %d · caminos que rodean una zona %d, sin rodeo posible %d -->" % [last_day, m.wildlife.animals.size(), ", ".join(per), int(ws.alertas), int(ws.huidas),
+			int(ws.ataques), int(ws.mordidas), int(ws.lobos_muertos), int(ps.get("caidos", 0)), int(ps.get("rematados", 0)), int(ps.get("rescatados", 0)), int(ps.get("cazados", 0)), int(ps.get("rodeos", 0)), int(ps.get("sin_rodeo", 0))])
 		for a in m.wildlife.animals.values():
 			if t.is_water(a.pos.x, a.pos.z): _fail("un %s en el agua" % a.especie)
 	# La salud (12f): de dónde salió cada trago y cuántas horas de gente con frío (adentro y afuera), por día
@@ -995,6 +1022,7 @@ func _play_village() -> void:
 	_fisher_house()
 	_village_houses()
 	_village_plan()
+	_more_cemetery()
 	_village_fields()
 	_village_upgrades()
 	_village_stone()
@@ -1165,6 +1193,15 @@ func _village_houses() -> void:
 	if hid < 0: return
 	houses.append(hid)
 	log.append("<!-- día %d: aldea: quedan %d camas libres: el jugador pone otra choza en la calle (obra %d) -->" % [clock.day, free, hid])
+
+## El aviso "El cementerio está lleno: trazá otro." (6-dic): el jugador traza otro, como con el mouse, también
+## en invierno (es cuando más hace falta). De a uno: con uno en obra, espera a que se termine.
+func _more_cemetery() -> void:
+	if not m.people_sim.burials.cemetery_full(m.people_sim.deaths, m.sites): return
+	if m.sites.sites.any(func(sd): return String(sd.tipo) == "cementerio" and String(sd.estado) != "lista"): return
+	var id := _village_place("cementerio", "trazado")
+	if id >= 0: log.append("<!-- día %d: aldea: el cementerio está lleno con %d cuerpos esperando: el jugador traza otro (obra %d) -->" % [clock.day, m.people_sim.deaths.unburied().size(), id])
+	else: log.append("<!-- día %d: aldea: el cementerio está lleno y no hubo lugar para trazar otro -->" % clock.day)
 
 ## Lo que sigue del plan: de a una obra por día y con no más de tres en marcha (los peones no dan para más).
 func _village_plan() -> void:
@@ -1574,7 +1611,9 @@ func _village_day() -> void:
 	for sd in m.sites.sites:
 		if m.sites.in_works(sd): pending += 1
 	gate_log.append([last_day, int(m.people.count()), adults, beds, food_d])
-	log.append("<!-- día %d: aldea: gente %d (adultos %d) · camas libres %d · comida para %.1f días con una familia más · obras en marcha %d · edificios %d · a ×%d -->" % [last_day, int(m.people.count()), adults, beds, food_d, pending, m.sites.sites.size(), int(speed_now)])
+	var unburied: int = m.people_sim.deaths.unburied().size() if m.people_sim.deaths else 0
+	max_unburied = maxi(max_unburied, unburied)
+	log.append("<!-- día %d: aldea: gente %d (adultos %d) · camas libres %d · comida para %.1f días con una familia más · obras en marcha %d · edificios %d · sin enterrar %d · a ×%d -->" % [last_day, int(m.people.count()), adults, beds, food_d, pending, m.sites.sites.size(), unburied, int(speed_now)])
 	# Las cuentas de los bienes nuevos: pilas + manos + lo entregado a las obras + lo gastado = lo que había + lo hecho
 	for kind in VILLAGE_GOODS:
 		var hands := 0
@@ -1659,7 +1698,7 @@ func _village_report() -> void:
 					var graves := 0
 					for sd in done: graves += int((sd.get("tumbas", {}) as Dictionary).size())
 					state = "funcionó" if graves > 0 else "no le tocó"
-					detail = "%d tumbas con alguien (%d muertes en la partida)" % [graves, deaths.size()]
+					detail = "%d tumbas con alguien en %d cementerio%s (%d muertes en la partida; lo más que hubo sin enterrar: %d)" % [graves, done.size(), "" if done.size() == 1 else "s", deaths.size(), max_unburied]
 				"curandera":
 					var seen: int = int(st.get("atendidos", 0)) + int(st.get("curados", 0)) + int(st.get("sanados", 0))
 					state = "funcionó" if seen > 0 or int(st.get("hierbas", 0)) > 0 else ("no le tocó" if days_staffed < 3 else "FALLÓ")

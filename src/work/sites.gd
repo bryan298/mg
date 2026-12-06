@@ -1091,7 +1091,7 @@ func supplied(id: int) -> bool:
 ## en las pilas (`available`: kind → libres); las de prioridad alta primero, después la más
 ## cerca de `from`. Las que no se alcanzan (`now`: horas de juego) quedan de lado. [] si no hay.
 ## `held`: lo que esperan los bueyes ({obra: {kind: n}}, Oxen.hold, 10·3b), que no se lleva a mano.
-## `danger(pos)`: la obra junto a los lobos o a un jabalí espera (nadie le lleva nada ni la levanta: 7-dic).
+## `danger(pos)`: la obra junto a los lobos o a un jabalí espera (nadie le lleva nada ni la levanta: 6-dic).
 func next_haul(from: Vector3, available: Dictionary, now: float = 0.0, held: Dictionary = {}, only_homes := false, danger: Callable = Callable()) -> Array:
 	var best: Array = []
 	var best_d := INF

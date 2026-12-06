@@ -248,3 +248,92 @@ func test_la_tumba_bajo_el_mouse() -> void:
 	var dig := _dead(d, "Cavando", Vector3.ZERO)
 	cem.tumbas[3] = dig
 	assert_eq(tip.text_at(Cemetery.plot_world(cem, 3)), "", "la que se está cavando todavía no tiene lápida")
+
+# ── El cuerpo que espera pasa adelante (6-dic) ─────────────────────────────────
+
+## Un mundo con una obra que pide madera y la madera en el campamento: el peón tiene para acarrear (0,56).
+func _haul_world(s: Sites) -> Stocks:
+	var st := Stocks.new()
+	var piles: Array = []
+	var k := 0
+	for kind in PeopleBalance.FOODS.keys() + PeopleBalance.ITEMS.keys():
+		var c := Vector3(-6.0, 0.0, -6.0 + k * 2.0)
+		piles.append({"tipo": kind, "uso": c + Vector3(-1.5, 0, 0), "xf": Transform3D(Basis(), c)})
+		k += 1
+	st.setup(piles)
+	st.deposit("madera", 4)
+	st.harvested("madera", 4)
+	s.place("deposito", Vector3(15, 0, 0))
+	return st
+
+func test_el_puntaje_sube_con_las_horas() -> void:
+	assert_eq(Burials.score_for(0.0), Burials.SCORE, "recién muerto: lo último del peón")
+	assert_eq(Burials.score_for(-30.0), Burials.SCORE, "nunca por debajo")
+	assert_almost_eq(Burials.score_for(5.0), 0.57, 0.0001)
+	assert_eq(Burials.score_for(200.0), Burials.URGENT_SCORE, "con tope")
+	assert_lt(Burials.URGENT_SCORE, Decider.REST_SCORE, "nunca antes que reponerse")
+	assert_lt(Burials.URGENT_SCORE, 0.62, "ni que lo urgente de la casa (el agua o la despensa casi vacías)")
+	var d := Deaths.new()
+	var ilda := _dead(d, "Ilda", Vector3.ZERO)   # murió el día 10 (a las 0): la hora 240
+	assert_eq(Burials.waited_hours(d.get_dead(ilda), 246.5), 6.5, "horas de juego, con `murio` en días")
+	assert_eq(Burials.waited_hours(d.get_dead(ilda), 0.0), 0.0, "antes de morir: cero, no negativo")
+	assert_eq(Burials.waited_hours(d.get_dead(ilda), -1.0), 0.0, "sin hora: cero")
+
+func test_el_que_espera_le_gana_a_acarrear() -> void:
+	var s := Sites.new()
+	var st := _haul_world(s)
+	var d := Deaths.new()
+	var b := Burials.new()
+	_cem(s, Vector3(40, 0, 0))
+	var ilda := _dead(d, "Ilda", Vector3(10, 0, 0))
+	d.get_dead(ilda).murio = 10.25   # a las 6 de la mañana del día 10
+	var pp := People.new()
+	var p := _adult(pp, Vector3(3, 0, 0))
+	var ctx := {"camp": Vector3.ZERO, "from": p.position, "sites": s, "stocks": st, "day": 10, "air": 15.0, "deaths": d, "burials": b}
+	var at := func(h: float) -> String: return String(Decider.choose(p, ctx.merged({"hour": h, "now": 240.0 + h}, true)).why[0][0])
+	assert_eq(at.call(9.0), "acarrear", "a las 3 horas (0,55): primero lo de la obra (0,56)")
+	assert_eq(at.call(11.0), "enterrar", "a las 5 horas (0,57): ya le gana")
+	# Con la obra con prioridad (acarrear 0,59), espera un poco más
+	s.set_priority(int(s.sites.filter(func(x): return x.tipo == "deposito")[0].id), 1)
+	assert_eq(at.call(12.0), "acarrear", "a las 6 horas (0,58): la obra con prioridad todavía va antes")
+	assert_eq(at.call(13.75), "enterrar", "a las 7 horas y 3/4 (0,5975): ya no")
+	assert_eq(int(Decider.choose(p, ctx.merged({"hour": 13.75, "now": 253.75}, true)).reserve_burial[0]), ilda)
+
+func test_el_cuerpo_junto_al_jabali_no_tapa_a_los_demas() -> void:
+	var s := Sites.new()
+	var d := Deaths.new()
+	var b := Burials.new()
+	var c := _cem(s, Vector3(40, 0, 0))
+	var near := _dead(d, "Cerca", Vector3(5, 0, 0))   # junto al revolcadero
+	var far := _dead(d, "Lejos", Vector3(30, 0, 0))
+	var risky := func(q: Vector3) -> bool: return q.x < 10.0
+	var job := b.next_job(d, s, Vector3.ZERO, 250.0, risky)
+	assert_eq([job.muerto, job.obra], [far, c], "va por el otro: el de al lado del jabalí espera")
+	assert_eq(int(b.next_job(d, s, Vector3.ZERO, 250.0).muerto), near, "sin peligro, el más cerca")
+	assert_almost_eq(float(job.espera), 10.0, 0.001, "la espera del que más espera (murieron el día 10, a las 0)")
+	assert_true(b.next_job(d, s, Vector3.ZERO, 250.0, func(_q): return true).is_empty(), "todos en peligro: nada")
+
+func test_el_cementerio_lleno_avisa() -> void:
+	var s := Sites.new()
+	var d := Deaths.new()
+	var b := Burials.new()
+	assert_false(b.cemetery_full(d, s), "sin muertos ni cementerio, nada")
+	var a := _dead(d, "A", Vector3.ZERO)
+	assert_false(b.cemetery_full(d, s), "sin cementerio no es 'lleno' (es poner uno)")
+	var c := _cem(s, Vector3(10, 0, 0), 3, 1)
+	assert_false(b.cemetery_full(d, s), "con lugar, no")
+	s.get_site(c).tumbas = {0: 101, 1: 102, 2: 103}
+	assert_true(b.cemetery_full(d, s), "lleno y alguien esperando")
+	b.claim(a, 7, c, -1)
+	assert_false(b.cemetery_full(d, s), "el que ya lleva alguien no está esperando (el revisor: avisaba de más)")
+	b.release(7)
+	assert_eq(Burials.full_text(), "El cementerio está lleno: trazá otro.")
+	d.bury(a, Deaths.PIT, 11.0, -1)
+	assert_false(b.cemetery_full(d, s), "nadie esperando: no avisa")
+	var raider := _dead(d, "Asaltante", Vector3.ZERO, true)
+	assert_false(b.cemetery_full(d, s), "el enemigo va a la fosa común: no pide cementerio")
+	assert_eq(d.get_dead(raider).tumba, -1)
+	var b2 := _dead(d, "B", Vector3.ZERO)
+	var c2 := _cem(s, Vector3(40, 0, 0), 3, 1)
+	assert_false(b.cemetery_full(d, s), "trazó otro: hay lugar")
+	assert_eq(int(b.destination(d.get_dead(b2), s).obra), c2, "y va al nuevo")
