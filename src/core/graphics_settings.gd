@@ -63,7 +63,7 @@ func apply() -> void:
 	if under_probe():
 		var full := probe_full()
 		q = quality if full else "baja"
-		cap = 0 if full else PROBE_FPS
+		cap = 0 if full or SimStep.FIXED else PROBE_FPS   # con paso fijo no se espera al reloj: sin tope
 	Engine.max_fps = cap
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 	var p: Dictionary = PRESETS[q]

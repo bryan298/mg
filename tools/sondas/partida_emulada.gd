@@ -76,6 +76,7 @@ var village := false
 var showcase := false          ## muestra=1: la aldea de muestra: arranca con más provisiones, más semillas y siete parejas que llegan en bote los primeros días (manos de sobra para armar todo)
 var village_from := 29         ## desde qué día juega la aldea (el primer año queda como el de base; en la de muestra, desde el día 2)
 var boats_sent := 0
+var fixed_step := false        ## corre con paso fijo (`--fixed-fps 30 … -- paso=fijo`): cada cuadro, lo mismo; sin esperar al reloj; repetible
 var fisher_early := false      ## casapesca=1: en la partida orgánica, la casa del pescador ya el primer año (el día 8, con las chozas): para medir sola esa idea
 var street := {}               ## {a, dir, largo, c: el cruce, perp, ramal: largo de cada ramal}
 var lots: Array = []           ## [{en: Vector3 sobre la calle, n: Vector3 hacia el lote, cruce: bool, usado: bool}]
@@ -119,6 +120,7 @@ func _initialize() -> void:
 			hunt = true
 			market = true
 			roads_on = true
+	fixed_step = "paso=fijo" in OS.get_cmdline_user_args()   # (Godot se queda con `--fixed-fps`: no se ve desde acá)
 	DirAccess.make_dir_recursive_absolute(OUT)
 	change_scene_to_file("res://src/main/main.tscn")
 
@@ -141,7 +143,7 @@ func _process(delta: float) -> bool:
 		clock.set_speed(speed)   # más rápido que el ×5 del jugador: la regla 11 dice que da igual
 		real_t0 = Time.get_ticks_msec()
 		day_t0 = real_t0
-		log.append("# Partida emulada · semilla %d · %d días a ×%d\n" % [root.get_node("/root/Game").seed, days, int(speed)])
+		log.append("# Partida emulada · semilla %d · %d días a ×%d%s\n" % [root.get_node("/root/Game").seed, days, int(speed), " · paso fijo" if fixed_step else ""])
 		if showcase: _showcase_start()
 		start_food = m.stocks.total()
 		start_stone = m.stocks.amount("piedra")
@@ -212,6 +214,10 @@ func _process(delta: float) -> bool:
 	if clock.day != last_day:
 		_write_day()
 		last_day = clock.day
+		if int(m.people.count()) == 0 and clock.day - start_day < days:   # no queda nadie: no hay nada más que medir
+			log.append("\n**Se corta el día %d: no queda nadie.**\n" % clock.day)
+			print("CORTE día %d: no queda nadie" % clock.day)
+			days = clock.day - start_day
 		if clock.day - start_day >= days: _finish()
 		else:
 			_play_harvest(false)
@@ -1582,7 +1588,7 @@ func _village_day() -> void:
 	var secs := (Time.get_ticks_msec() - day_t0) / 1000.0
 	var fps := day_frames / maxf(secs, 0.001)
 	var fit := clampf(fps * 1.05, 8.0, speed)   # la que mantiene ~1 s de juego por cuadro (como la partida de base: ×30 a 28 cuadros por segundo)
-	if absf(fit - speed_now) > 2.0:
+	if not fixed_step and absf(fit - speed_now) > 2.0:   # con paso fijo cada cuadro avanza lo mismo: no hace falta
 		log.append("<!-- día %d: aldea: %.0f cuadros por segundo a ×%d: la velocidad pasa a ×%d -->" % [last_day, fps, int(speed_now), int(fit)])
 		speed_now = fit
 		clock.set_speed(speed_now)

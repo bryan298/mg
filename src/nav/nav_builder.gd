@@ -46,6 +46,7 @@ var tiles: int = 0
 var bake_ms: int = 0
 var dropped: int = 0      ## polígonos encimados que sacó drop_overlaps (en todas las teselas)
 var _t0: int = 0
+var _building := false         ## adentro de build(): todavía se están pidiendo teselas
 var _obstacles: Array = []     ## [centro, radio] de todo lo que se recorta (para volver a hornear);
                                ## las rocas con forma: [centro, radio, centro de la huella, hx, hz, giro]
 var footprints := {}           ## la huella de cada modelo de roca (VegetationView.footprints)
@@ -67,6 +68,7 @@ func build(t: TerrainData, plan: Dictionary, extra: Array = [], skip: Array = []
 	_dirty.clear()
 	_baking.clear()
 	_t0 = Time.get_ticks_msec()
+	_building = true
 	var obstacles := prune(obstacle_list(plan, footprints) + extra, skip)
 	_obstacles = obstacles
 	var n := int(ceil(t.world_size() / TILE))
@@ -89,16 +91,25 @@ func build(t: TerrainData, plan: Dictionary, extra: Array = [], skip: Array = []
 			_regions[Vector2i(tx, tz)] = region
 			pending += 1
 			tiles += 1
-			NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _on_tile_baked.bind(region, nm))
-	if pending == 0: baked.emit()
+			if SimStep.FIXED:
+				# Con paso fijo nada de la navegación corre en hilos (un hilo termina cuando quiere el reloj real y
+				# la partida deja de salir igual): ni el horneado, ni cada región al tomar su malla, ni el mapa
+				NavigationServer3D.region_set_use_async_iterations(region.get_rid(), false)
+				NavigationServer3D.bake_from_source_geometry_data(nm, src, _on_tile_baked.bind(region, nm))
+			else: NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _on_tile_baked.bind(region, nm))
+	if SimStep.FIXED: NavigationServer3D.map_set_use_async_iterations(get_world_3d().navigation_map, false)
+	_building = false
+	if pending == 0: _all_baked()
 
 func _on_tile_baked(region: NavigationRegion3D, nm: NavigationMesh) -> void:
 	dropped += drop_overlaps(nm, merge_key_size())
 	region.navigation_mesh = nm
 	pending -= 1
-	if pending == 0:
-		bake_ms = Time.get_ticks_msec() - _t0
-		baked.emit()
+	if pending == 0 and not _building: _all_baked()   # (con paso fijo cada tesela termina adentro de build: se avisa una vez, al final)
+
+func _all_baked() -> void:
+	bake_ms = Time.get_ticks_msec() - _t0
+	baked.emit()
 
 func _navmesh(rect: Rect2) -> NavigationMesh:
 	var nm := NavigationMesh.new()
@@ -370,13 +381,15 @@ func _rebake(k: Vector2i) -> void:
 			src.add_projected_obstruction(shape_of(ob), c.y - 1.0, 6.0, true)
 	_baking[k] = true
 	var nm := _navmesh(rect)
-	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, func():
+	var done := func():
 		dropped += drop_overlaps(nm, merge_key_size())
 		var region: NavigationRegion3D = _regions.get(k)
 		if region: region.navigation_mesh = nm
 		_synced_after = NavigationServer3D.map_get_iteration_id(get_world_3d().navigation_map)
 		_baking.erase(k)
-		rebakes += 1)
+		rebakes += 1
+	if SimStep.FIXED: NavigationServer3D.bake_from_source_geometry_data(nm, src, done)   # con paso fijo, en este mismo cuadro: un hilo termina cuando quiere el reloj real
+	else: NavigationServer3D.bake_from_source_geometry_data_async(nm, src, done)
 
 ## El contorno que se recorta (puro): la elipse girada de una roca con huella, el rectángulo
 ## girado de una casa ("caja"), si no un círculo.

@@ -37,7 +37,7 @@ func process(budget_us: int, query: Callable, frame: int, max_count: int = 64) -
 	var t0 := Time.get_ticks_usec()
 	var n := 0
 	while n < _pending.size() and n < max_count:
-		if n > 0 and Time.get_ticks_usec() - t0 >= budget_us: break
+		if n > 0 and not SimStep.FIXED and Time.get_ticks_usec() - t0 >= budget_us: break   # con paso fijo, por cantidad: el reloj real no decide
 		var p: Array = _pending[n]
 		var wait: int = frame - int(p[3])
 		max_wait = maxi(max_wait, wait)

@@ -14,6 +14,16 @@ extends RefCounted
 
 const MAX_STEP: float = 0.25   ## segundos de juego por paso, como mucho
 
+## El paso fijo (`Godot --fixed-fps 30 … -- paso=fijo`, las emulaciones sin ventana): cada cuadro avanza exactamente lo
+## mismo y no espera al reloj, así la partida corre tan rápido como dé la máquina y, con la misma semilla,
+## sale igual. Para eso nada de la simulación puede depender del reloj real ni de un hilo: con FIXED, la
+## fila de caminos atiende por cantidad y no por microsegundos (PathQueue); la malla de navegación se hornea
+## y se rehace en el mismo cuadro, y ni el mapa ni cada región se ponen al día en hilos (NavBuilder); y las
+## sondas no tienen tope de cuadros (GraphicsSettings). Al tocar algo de esto: las cuatro semillas DOS veces
+## y comparar los registros (`tools/sondas/anio.sh`; docs/ALDEANOS.md 5.26).
+## (Godot se queda con `--fixed-fps` y el juego no lo ve: por eso se avisa además con `paso=fijo`, después del `--`.)
+static var FIXED: bool = "paso=fijo" in OS.get_cmdline_user_args()
+
 ## Los pasos en que se parte `delta` (todos iguales, ninguno mayor que `max_step`; suman
 ## exactamente `delta`). Sin tiempo, ninguno.
 static func split(delta: float, max_step: float = MAX_STEP) -> PackedFloat32Array:

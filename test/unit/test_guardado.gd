@@ -139,8 +139,9 @@ func test_la_lista_de_partidas() -> void:
 	assert_false(SaveStore.exists("vieja", DIR))
 
 func test_las_sondas_y_las_pruebas_guardan_aparte() -> void:
-	assert_eq(SaveStore.dir_for(PackedStringArray(["--path", ".", "-s", "tools/sondas/x.gd"])), SaveStore.PROBE_DIR)
-	assert_eq(SaveStore.dir_for(PackedStringArray(["--script", "y.gd"])), SaveStore.PROBE_DIR)
+	# Sin etiqueta (la del entorno se pasa a mano: las pruebas en paralelo corren cada grupo con su SALMAR_SONDAS)
+	assert_eq(SaveStore.dir_for(PackedStringArray(["--path", ".", "-s", "tools/sondas/x.gd"]), ""), SaveStore.PROBE_DIR)
+	assert_eq(SaveStore.dir_for(PackedStringArray(["--script", "y.gd"]), ""), SaveStore.PROBE_DIR)
 	assert_eq(SaveStore.dir_for(PackedStringArray(["--path", "."])), SaveStore.GAME_DIR, "el juego, en la suya")
 	assert_true(SaveStore.base_dir().begins_with(SaveStore.PROBE_DIR), "estas pruebas corren con -s")
 	assert_eq(SaveStore.dir_for(PackedStringArray(["-s", "x.gd"]), "cosecha"), SaveStore.PROBE_DIR + "_cosecha", "otra sesión, su carpeta (SALMAR_SONDAS)")
