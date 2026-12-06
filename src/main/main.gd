@@ -416,6 +416,7 @@ func _ready() -> void:
 	site_card.setup(sites, t, self)
 	site_card.people = people
 	site_card.harvest = harvest
+	site_card.roads = roads
 	site_card.wildlife = wildlife   # las manadas de la zona del cazador (12b)
 	site_card.stocks = stocks
 	site_card.deaths = deaths   # las lápidas del cementerio (11.5·4c)

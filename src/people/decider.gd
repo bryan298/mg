@@ -343,7 +343,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	if sites and stocks and peon:
 		haul = sites.next_haul(from, stocks.free_all(), now, ctx.get("ox_hold", {}))   # lo que esperan los bueyes no se lleva a mano (10·3b)
 		if not haul.is_empty(): scores["acarrear"] = HAUL_SCORE + 0.03 * float(sites.get_site(haul[0]).get("prioridad", 0))
-		site_build = sites.next_build(from, now)
+		site_build = sites.next_build(from, now, false, harvest.gone if harvest else {})   # con su lugar sin limpiar, no (6-dic)
 		if site_build >= 0: scores["construir"] = BUILD_SCORE + 0.03 * float(sites.get_site(site_build).get("prioridad", 0))
 	# Los del puesto parado ayudan a levantar las CASAS (las casas primero, 5-dic; el año emulado: con todos con puesto, las chozas
 	# del invierno quedaban al 0 % mientras la leñera llegaba a su meta y la granja esperaba el invierno, y
@@ -352,8 +352,11 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	if sites and stocks and laborer and not peon and scores.has("puesto") and not scores.has("oficio") and int(sites.homeless) > 0 and p.carry == "":
 		haul = sites.next_haul(from, stocks.free_all(), now, ctx.get("ox_hold", {}), true)
 		if not haul.is_empty(): scores["acarrear"] = HAUL_SCORE
-		site_build = sites.next_build(from, now, true)
+		site_build = sites.next_build(from, now, true, harvest.gone if harvest else {})
 		if site_build >= 0: scores["construir"] = BUILD_SCORE
+		if site_build < 0 and harvest and node < 0:   # la casa tapada por árboles (6-dic): también la limpian (el revisor)
+			node = harvest.nearest_among(sites.house_clearing(harvest.gone), from, day, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))
+			if node >= 0: scores["cosechar"] = HARVEST_SCORE
 	# El granero (10c): el peón libre lleva comida del campamento al granero del barrio lejos; un
 	# viaje que no vuelve antes de acostarse no se empieza
 	var granary := {}

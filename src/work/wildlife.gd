@@ -23,7 +23,7 @@ const SPECIES := {
 	## (de día está echado); `acecha`: m/s al acecho; `trota`: al volver; `suelta` / `suelta_dia`: m más
 	## allá de su territorio que persigue antes de soltar (de día defiende la guarida y no va lejos).
 	"lobo": {"nombre": "lobo", "plural": "lobos", "camina": 1.1, "trota": 2.4, "corre": 5.5, "acecha": 0.6, "ve_dia": 16.0, "ve_noche": 28.0,
-		"suelta": 22.0, "suelta_dia": 10.0, "lejos": 30.0, "repone": 1.0, "machos": 0.5, "vida": 50.0},
+		"suelta": 27.0, "suelta_dia": 12.0, "lejos": 30.0, "repone": 1.0, "machos": 0.5, "vida": 50.0},   # suelta 22 y 10 hasta el 6-dic: más peligrosos, un punto intermedio (5.24)
 	## El jabalí (12c-2): la piara crece como la manada de ciervos (pare varias crías por año) en su guarida
 	## del bosque espeso; `suelta`: m más allá de su territorio que carga antes de volverse (corto: defiende
 	## su lugar, no caza); `lejos`: m que corre al huir.

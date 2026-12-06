@@ -420,6 +420,7 @@ func upgrade(id: int) -> int:
 ## Quita un camino (el botón y las sondas): lo que marcó para talar y nadie más necesita se desmarca.
 func remove(id: int) -> void:
 	var unmark := roads.remove(id)
+	if sites: unmark = sites.adopt_marks(unmark)   # lo que tapa a una obra puesta en el bosque pasa a ella (6-dic)
 	if harvest and not unmark.is_empty(): harvest.mark(unmark, false)
 
 func _label(text: String, size: int, color: Color) -> Label:

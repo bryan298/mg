@@ -1135,11 +1135,12 @@ func deliver(id: int, kind: String, n: int, who: int) -> bool:
 
 ## La obra lista para levantar que toca (prioridad alta primero, después la más cerca), con
 ## lugar para otro constructor (-1 si ninguna).
-func next_build(from: Vector3, now: float = 0.0, only_homes := false) -> int:
+## `gone`: lo cosechado (Harvest.gone): la obra con su lugar sin limpiar no se levanta (6-dic).
+func next_build(from: Vector3, now: float = 0.0, only_homes := false, gone: Dictionary = {}) -> int:
 	var best := -1
 	var best_d := INF
 	for s in sites:
-		if not supplied(s.id) or blocked(s.id, now): continue
+		if not supplied(s.id) or blocked(s.id, now) or not cleared(s, gone): continue
 		if only_homes and (not BUILDINGS[s.tipo].has("camas") or s.has("mejora")): continue
 		if _builders.get(s.id, {}).size() >= int(BUILDINGS[s.tipo].constructores): continue
 		var d: float = from.distance_squared_to(s.pos) - float(s.get("prioridad", 0)) * 1.0e8
@@ -1293,6 +1294,97 @@ static func fence_obstacles(s: Dictionary) -> Array:
 		out.append([c, Vector2(float(e[1]), float(e[2])).length(), c, float(e[1]), float(e[2]), float(s.yaw), "caja"])
 	return out
 
+## ── Limpiar el lugar (decisión del usuario, 6-dic: como Farthest Frontier) ─────────────────────────
+## La obra que el jugador pone a mano marca para talar los árboles y las rocas que caen en su huella y no
+## se levanta hasta que no quede ninguno en pie (el acarreo, sí: el material llega mientras tanto). Los
+## talan los peones libres, que van a lo marcado (Decider, "cosechar"). Como los caminos (13a): la obra
+## anota todo lo que la tapa (`talar`) y lo que marcó ella (`marcados`); si se cancela, desmarca solo lo
+## suyo que ninguna otra obra necesita. Las sondas y el jugador emulado siguen poniendo en lugar limpio
+## (BuildTool.check sin `clearing`), así las mediciones del año no cambian.
+const CLEAR_MARGIN: float = 1.3   ## m alrededor de la planta: la tierra pisada (el decal de SitesView, +2,6 m)
+const PILE_CLEAR: float = 1.0     ## m alrededor de cada pila del edificio
+
+## ¿Cae en la huella de una obra de `tipo` puesta en `pos` con `yaw`? (puro): la planta con su margen,
+## girada como el edificio, y el lugar de cada pila. `r`: el radio de lo que se prueba (el tronco, la roca).
+static func clearing_hit(tipo: String, pos: Vector3, yaw: float, p: Vector3, r: float) -> bool:
+	var info: Dictionary = BUILDINGS[tipo]
+	if Vector2(p.x - pos.x, p.z - pos.z).length() < float(info.radio) + r: return true   # lo que el chequeo de siempre no dejaba (el revisor: la huella sola era más chica en la cantera)
+	var hx := (float(info.get("ancho", info.get("solido", [float(info.radio) * 2.0])[0])) + CLEAR_MARGIN * 2.0) * 0.5
+	var hz := (float(info.get("fondo", info.get("solido", [0.0, float(info.radio) * 2.0])[1])) + CLEAR_MARGIN * 2.0) * 0.5
+	var back := Basis(Vector3.UP, -yaw)
+	for c in [Vector3.ZERO, solid_center(info)]:   # la tierra pisada (centrada) y la planta, corrida si el edificio la corre (solido_c)
+		var loc: Vector3 = back * Vector3(p.x - pos.x, 0.0, p.z - pos.z) - c
+		if absf(loc.x) < hx + r and absf(loc.z) < hz + r: return true
+	for e in info.get("pilas", []):
+		var at: Vector3 = pos + Basis(Vector3.UP, yaw) * (e[1] as Vector3)
+		if Vector2(p.x - at.x, p.z - at.z).length() < PILE_CLEAR + r: return true
+	return false
+
+## Anota lo que tapa el lugar de la obra (`all`) y lo que marcó ella (`mine`, lo que no estaba marcado).
+func set_clearing(id: int, all: Array, mine: Array) -> void:
+	var s := get_site(id)
+	if s.is_empty(): return
+	s["talar"] = all.map(func(x): return int(x))
+	s["marcados"] = mine.map(func(x): return int(x))
+	changed.emit(id)
+
+## Lo que tapa su lugar y sigue en pie, y de eso lo que nadie marcó (puro): {en_pie, sin_marcar}.
+static func clearing_left(s: Dictionary, gone: Dictionary, marked: Dictionary) -> Dictionary:
+	var up := 0
+	var unmarked := 0
+	for t in s.get("talar", []):
+		if gone.has(int(t)): continue
+		up += 1
+		if not marked.has(int(t)): unmarked += 1
+	return {"en_pie": up, "sin_marcar": unmarked}
+
+## ¿Está limpio su lugar? (puro; sin `talar`, sí).
+static func cleared(s: Dictionary, gone: Dictionary) -> bool:
+	for t in s.get("talar", []):
+		if not gone.has(int(t)): return false
+	return true
+
+## Lo que dice la ficha y el aviso (puro).
+static func clearing_text(standing: int, unmarked: int) -> String:
+	var what := "un árbol o roca" if standing == 1 else "%d árboles o rocas" % standing
+	if unmarked > 0: return "%s en su lugar que nadie marcó para talar: marcalos con el hacha" % ("un árbol o roca" if unmarked == 1 else "%d árboles o rocas" % unmarked)
+	return "espera que talen %s de su lugar" % what
+
+## Al cancelar la obra `id`: lo que marcó ella y tapa también a otra obra pasa a ser de esa (si no, al
+## cancelar la otra quedaba marcado sin dueño: el revisor). Devuelve lo que no necesita ninguna (los
+## caminos pueden adoptarlo después: Roads.adopt_marks; lo que quede, se desmarca).
+func release_marks(id: int) -> Array:
+	var s := get_site(id)
+	if s.is_empty(): return []
+	var mine: Array = s.get("marcados", [])
+	s["marcados"] = []
+	var out := adopt_marks(mine, id)
+	return out
+
+## Lo que otro (un camino que se quita, una obra que se cancela) deja de necesitar: la obra a la que
+## también tapa lo adopta (queda en sus `marcados`). Devuelve lo que no adoptó nadie.
+func adopt_marks(ids: Array, except: int = -1) -> Array:
+	var out: Array = []
+	for t in ids:
+		var who: Dictionary = {}
+		for o in sites:
+			if int(o.id) != except and String(o.estado) == "obra" and int(t) in o.get("talar", []): who = o
+		if who.is_empty():
+			out.append(int(t))
+		elif not int(t) in who.get("marcados", []):
+			who["marcados"] = (who.get("marcados", []) as Array) + [int(t)]
+	return out
+
+## Lo que tapa a las casas sin terminar y sigue en pie (los del puesto parado ayudan a limpiarlas, como a
+## levantarlas: el revisor; si no, con todos con puesto la choza del bosque no se empezaba nunca).
+func house_clearing(gone: Dictionary) -> Array:
+	var out: Array = []
+	for s in sites:
+		if String(s.estado) != "obra" or not BUILDINGS[s.tipo].has("camas"): continue
+		for t in s.get("talar", []):
+			if not gone.has(int(t)): out.append(int(t))
+	return out
+
 ## Cuántos trabajan ahora en la obra (para el panel).
 func builders_of(id: int) -> int:
 	return _builders.get(id, {}).size()
@@ -1309,8 +1401,15 @@ static func stalled_why(done: bool, builders: int, coming: int, free_peons: int,
 ## con prioridad (el año del 5-dic: la leñera, puesta el día 4, seguía al 0 % a fin de año, y nadie lo dijo).
 const SLOW_OBRA_H: float = 72.0   ## tres días de juego sin que llegue nada ni se trabaje
 ## `lacking`: un material que le falta y que no queda libre en ninguna pila ("" si no): eso es lo que la frena.
-static func slow_why(hours_still: float, free_peons: int, prioritized: bool, lacking: String = "") -> String:
+## `standing` / `unmarked`: los árboles o rocas que tapan su lugar y siguen en pie, y de esos los que nadie
+## marcó (6-dic: la obra puesta a mano espera a que limpien su lugar).
+## `stuck`: de lo que sigue en pie, lo que nadie va a talar ahora (junto a los lobos o el jabalí, o donde no se
+## llega): el revisor, el aviso decía "están con otra cosa".
+static func slow_why(hours_still: float, free_peons: int, prioritized: bool, lacking: String = "", standing: int = 0, unmarked: int = 0, stuck: int = 0) -> String:
 	if hours_still < SLOW_OBRA_H: return ""
+	if unmarked > 0: return clearing_text(standing, unmarked)
+	if stuck > 0 and stuck >= standing: return clearing_text(standing, 0) + "; nadie va a talarlos: están junto a los lobos o el jabalí, o no se llega"
+	if standing > 0: return clearing_text(standing, 0) + ("; los talan los peones libres y no hay ninguno" if free_peons <= 0 else "; los peones libres están con otra cosa")
 	if lacking != "": return "le falta %s y no queda en las pilas" % lacking
 	if free_peons <= 0 or prioritized: return ""
 	return "los peones están con otras obras; dale prioridad desde su ficha"
@@ -1338,7 +1437,8 @@ func save_state() -> Dictionary:
 		"giro": s.yaw, "llego": s.llego.duplicate(), "trabajo": s.trabajo, "estado": s.estado, "prioridad": s.get("prioridad", 0),
 		"cupo": s.get("cupo", 0), "auto": s.get("auto", true), "zona": ([s.zona_c.x, s.zona_c.y, s.zona_c.z] if s.has("zona_c") else null),
 		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "agua_lago": lake_water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0)), "jabali": bool(s.get("jabali", false)), "suena": bool(s.get("suena", false)), "tocada": bool(s.get("tocada", false)), "agua_tinas": int(s.get("agua_tinas", 0)), "combustible": int(s.get("combustible", 0)),
-		"nivel": level_of(s), "mejora": (s.mejora as Dictionary).duplicate(true) if s.has("mejora") else null, "comidas": (s.get("comidas", {}) as Dictionary).duplicate(), "sin_lena": (s.get("sin_lena", []) as Array).duplicate(), "aviso_nivel": int(s.get("aviso_nivel", 0))}), "quemado": snappedf(burned, 0.001)}
+		"nivel": level_of(s), "mejora": (s.mejora as Dictionary).duplicate(true) if s.has("mejora") else null, "comidas": (s.get("comidas", {}) as Dictionary).duplicate(), "sin_lena": (s.get("sin_lena", []) as Array).duplicate(), "aviso_nivel": int(s.get("aviso_nivel", 0)),
+		"talar": (s.get("talar", []) as Array).duplicate(), "marcados": (s.get("marcados", []) as Array).duplicate()}), "quemado": snappedf(burned, 0.001)}
 
 func load_state(d: Dictionary) -> void:
 	sites.clear()
@@ -1385,6 +1485,9 @@ func load_state(d: Dictionary) -> void:
 			"estado": "lista" if SaveGame.text(sd, "estado") == "lista" else "obra", "prioridad": clampi(SaveGame.whole(sd, "prioridad", 0), 0, 1),
 			"cupo": clampi(SaveGame.whole(sd, "cupo", 0), 0, int(BUILDINGS[tipo].get("puestos", 0))), "auto": sd.get("auto", true) != false})
 		sites[sites.size() - 1]["lena"] = clampf(SaveGame.num(sd, "lena", 0.0), 0.0, firewood_cap(tipo))
+		for key in ["talar", "marcados"]:   # lo que tapa su lugar y lo que marcó ella (6-dic)
+			var ids = sd.get(key, [])
+			if ids is Array and not (ids as Array).is_empty(): sites[sites.size() - 1][key] = (ids as Array).map(func(x): return int(x))
 		for k in inst: sites[sites.size() - 1][k] = inst[k]
 		if not inst.is_empty():   # las tumbas: lugar → muerto (los lugares fuera de la grilla, no)
 			var graves := {}

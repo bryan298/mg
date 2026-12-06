@@ -803,7 +803,45 @@ Todos los números son PROPUESTOS. Las cuentas cierran: lo que se convierte va a
 - **La despensa más grande se usa:** la casa repone antes (`Sites.food_low_of`: con 5 raciones o menos la choza, 7 la casa, 8 la de piedra; más gente, más reserva) y el mercader la llena hasta su tope (12/16/20).
 - **La mejora es una obra más:** arranca sin prioridad y la ficha deja dársela; los caminos no se llevan su piedra; avisa si se traba (sin aserradero o sin horno de tejas, por ejemplo) y los bueyes le arrastran la piedra.
 - **Se guarda** el nivel, la mejora a medias, las comidas, los días sin leña y el aviso ya dado; una partida de antes carga como choza. Lo que llegó en cada mejora terminada queda en la casa también después de cargar (la cuenta de la piedra cierra).
-- Pruebas: `test_casa_crece_juego` (7) y `sonda_casa_crece` (de la choza a la casa en el juego, con fotos).
+- Pruebas: `test_casa_crece_juego` (13) y `sonda_casa_crece` (de la choza a la casa en el juego, con fotos).
+
+## 5.24 Las decisiones del paso 12, en el juego (6 de diciembre)
+
+Las tres decisiones de 5.21. La 1 (el lobo muerto da piel y carne) queda como estaba.
+
+**3. La obra limpia su lugar (hecho):**
+- **El hueco que había:** `BuildTool.check` rechazaba una obra con un tronco adentro de su `radio`, pero la casa ocupa más que ese círculo (la choza: 5,5 × 4,4 m de planta y su tierra pisada). Medido con `sonda_obra_bosque`: de 660 lugares que el chequeo dejaba alrededor del campamento, 82 tenían árboles o rocas dentro de la huella de la casa (hasta 4).
+- **Ahora, al ponerla a mano** (el clic, `place_at(pos, clear)`): lo que cae en su huella se marca para talar. La huella es la planta más 1,3 m por lado (la tierra pisada) y el lugar de cada pila (`Sites.clearing_hit`). El fantasma ya no se pone rojo por los árboles; la ayuda dice cuántos se van a talar.
+- **La obra espera** hasta que no quede nada en pie (`Sites.cleared`, en `next_build`). El material llega mientras tanto. Los talan los peones libres, que van a lo marcado.
+- **La ficha** dice "espera que talen N árboles o rocas de su lugar" (y "Material listo" en vez de "Levantándose"). Si el jugador desmarca uno, dice que nadie lo marcó. El aviso de obra lenta da la misma razón y agrega si no hay peones libres.
+- **Cancelarla** desmarca lo que marcó ella, salvo lo que tapa a otra obra o lo que el jugador había marcado antes. Es la regla de los caminos (`talar` y `marcados` en la obra; se guardan).
+- **Las sondas y el jugador emulado** siguen poniendo en lugar limpio (`check` sin `clearing`), así el año medido no cambia.
+- **Anotado:** el cementerio trazado sigue con la regla de antes. Si su lugar cae en el territorio de los lobos, los peones no van a talar (lo marcado junto a los lobos espera) y la ficha no dice por qué. La prioridad de la obra no apura su tala.
+- Pruebas: `test_obra_tala` (6) y `sonda_obra_bosque`. La sonda va en bosque cerrado, por el clic: 4 abedules marcados, talados, la casa levantada con el lugar limpio (trabajo 0 hasta el último) y otra obra cancelada que desmarca lo suyo.
+
+- **Lo que encontró el revisor, arreglado:**
+  - la huella era más chica que el círculo que antes se rechazaba, en los edificios con la planta corrida (la cantera: la pared de atrás quedaba afuera). Ahora cubre el círculo de siempre, la tierra pisada y la planta en su lugar (`solido_c`);
+  - las marcas de las obras y las de los caminos no se veían: cancelar una obra desmarcaba un árbol que también tapaba a un camino, y quitar el camino, uno de la obra. Ahora se pasan (`Sites.release_marks` / `adopt_marks`, `Roads.adopt_marks`), también entre dos obras;
+  - los del puesto parado que ayudan a levantar las casas no talaban: con todos con puesto, la choza del bosque no se empezaba nunca. Ahora también talan lo que tapa a una casa (`Sites.house_clearing`, `Harvest.nearest_among`);
+  - el aviso de obra lenta decía "los peones están con otra cosa" cuando lo que tapa la obra está junto a los lobos o no se llega: ahora lo dice;
+  - el tocón quedaba dibujado adentro de la choza (en las esquinas): se esconde en toda la planta.
+
+**2. Los lobos (hecho):** más peligrosos, en un punto intermedio, y que puedan matar (confirmado por el usuario el 6-dic: 50 % con tres, 25 % con dos, 10 % con uno, nunca al que pelea con la herramienta).
+- **La manada remata al que cae** (`Fight.FINISH`, `finish_chance`): la chance es por los lobos que lo están atacando (`WildlifeRun.attackers`). Al que pelea con la herramienta no lo rematan nunca. Al que sueltan lo dejan a punto de morir (`NEAR_DEATH`: 10 de vida, unas 5 horas para levantarlo; antes quedaba con unos 17, unas 8 horas). El aviso: "Fulano murió (lo mató la manada de lobos)".
+- **Cuánto voltean:** muerden cada 1,15 s (antes 1,3). **Cuánto alcanzan:** persiguen 27 m más allá de su territorio de noche y 12 de día (antes 22 y 10). La velocidad del acecho no se tocó: el que los ve a tiempo y corre sigue llegando sano (Ana, en `sonda_lobos`, con vida 100).
+- **Un error de antes, arreglado:** en el juego a nadie que corriera lo mordían NUNCA. El lobo apuntaba a donde estaba la presa en su último pensamiento (cada 0,4 s), frenaba al llegar y se quedaba a 1,5 m, apenas fuera de su alcance (1,4). `Fight.simulate` sí lo mordía (al que corre, con la mitad de acierto). Ahora, a la presa que huye la alcanza de un salto (`Fight.LUNGE`, 1,8 m). Por eso "sin muertes por lobos" del año emulado no probaba nada: ni siquiera había mordidas en las huidas.
+- **Medido** en `Fight.simulate` (2.000 peleas por caso; antes → después):
+
+| Caso | Cae | Muere | Vida del caído vivo |
+|---|---|---|---|
+| 1 lobo, con el hacha | 7 % → 9 % | 0 → 0 | 17 → 10 |
+| 1 lobo, desarmado, persecución corta (6 s) / larga (15 s) | 0 / 18 % → 0 / 34 % | 0 → 0 / 3 % | 17 → 10 |
+| 2 lobos, desarmado, corta / larga | 4 / 95 % → 11 / 99 % | 0 → 3 / 25 % | 17 → 10 |
+| 3 lobos, desarmado, corta / larga | 42 / 99,9 % → 60 / 100 % | 0 → 30 / 50 % | 17 → 10 |
+| 3 lobos, con el hacha | 100 % → 100 % | 0 → 0 | 17 → 10 |
+
+- **En el juego** (`sonda_lobos`, caso nuevo): Dora, desarmada junto a la guarida y lejos de una casa; la manada la alcanza, la voltea y la remata o la deja a punto de morir, con el aviso y la cuenta de horas. Pruebas: `test_pelea` (7: las bandas corridas un punto, la manada que remata según cuántos son, la chance, y que al que pelea no lo rematan).
+- **Anotado:** el jabalí tiene la misma forma de perseguir (`_tusk_step` usa `Fight.REACH`); no se tocó porque nadie le huye corriendo (se aleja y él carga desde cerca), pero conviene medirlo.
 
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 

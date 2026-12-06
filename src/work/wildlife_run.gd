@@ -444,11 +444,12 @@ func _bite_step(a: Dictionary, b: Dictionary, dt: float) -> void:
 	if String(b.estado) != "ataca": return
 	var p: Person = people_sim.people.get_person(int(b.mira))
 	if p == null or p.fallen >= 0.0: return
-	if _flat(p.position, a.pos) > Fight.REACH: return
+	var running: bool = p.current_step().get("huye", false) == true
+	if _flat(p.position, a.pos) > (Fight.LUNGE if running else Fight.REACH): return   # al que huye, de un salto (6-dic)
 	b.bite_t = float(b.get("bite_t", 0.0)) - dt
 	if float(b.bite_t) > 0.0: return
 	b.bite_t = float(b.bite_t) + Fight.BITE_S
-	var dmg := Fight.bite(b.rng, p.current_step().get("huye", false) == true)
+	var dmg := Fight.bite(b.rng, running)
 	stats.mordidas += 1
 	bit.emit(int(a.id), p.id, dmg)
 	if people_sim: people_sim.wolf_bite(p, int(a.id), dmg)
@@ -497,6 +498,16 @@ func danger_at(pos: Vector3, margin: float = 8.0, kinds: Array = ["lobo", "jabal
 		if String(a.especie) == "lobo" and String(_body(id).estado) in ["ataca", "acecha"] and _flat(pos, a.pos) < 20.0: return true
 		if String(a.especie) == "jabali" and String(_body(id).estado) == "carga" and _flat(pos, a.pos) < 20.0: return true
 	return false
+
+## Cuántos lobos atacan ahora a `person` (la manada que lo voltea: cuantos más, más chance de que lo
+## rematen, Fight.finish_chance; 6-dic).
+func attackers(person: int) -> int:
+	var n := 0
+	for id in wildlife.animals:
+		if String(wildlife.animals[id].especie) != "lobo": continue
+		var b: Dictionary = _bodies.get(id, {})
+		if not b.is_empty() and int(b.get("mira", -1)) == person and String(b.estado) == "ataca": n += 1
+	return n
 
 ## ¿Lo están atacando o acechando los lobos, o cargando un jabalí, ahora? (para el aviso y el rescate)
 func hunted(person: int) -> bool:

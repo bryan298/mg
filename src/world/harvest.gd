@@ -175,6 +175,21 @@ func blocked(id: int, now: float) -> bool:
 		return false
 	return true
 
+## De `ids`, lo marcado más cerca de `from` que nadie reservó y se puede cosechar hoy (-1 si nada): lo que
+## tapa a una casa, para los que ayudan a levantarlas (6-dic). `skip(pos)`, como nearest_free.
+func nearest_among(ids: Array, from: Vector3, day: int, now: float = 0.0, skip: Callable = Callable()) -> int:
+	var best := -1
+	var best_d := INF
+	for raw in ids:
+		var id := int(raw)
+		if not marked.has(id) or _held.has(id) or not ready(id, day) or blocked(id, now): continue
+		var d: float = from.distance_squared_to(nodes[id].pos)
+		if d < best_d:
+			if skip.is_valid() and bool(skip.call(nodes[id].pos)): continue
+			best_d = d
+			best = id
+	return best
+
 ## Lo marcado más cerca de `from` que nadie reservó y se puede cosechar hoy (-1 si nada).
 func nearest_free(from: Vector3, day: int, now: float = 0.0, skip: Callable = Callable()) -> int:
 	var best := -1

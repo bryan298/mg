@@ -524,6 +524,21 @@ static func _merge_small(pieces: Array) -> Array:
 		k = 0
 	return out
 
+## Lo que otro deja de necesitar (una obra que se cancela, 6-dic): el camino que todavía tiene un tramo
+## tapado por eso lo adopta (queda en sus `marcados`). Devuelve lo que no adoptó ninguno.
+func adopt_marks(ids: Array) -> Array:
+	var out: Array = []
+	for t in ids:
+		var who: Dictionary = {}
+		for r in roads:
+			for tr in r.tramos:
+				if int(t) in tr.tapan: who = r
+		if who.is_empty():
+			out.append(int(t))
+		elif not int(t) in who.marcados:
+			who.marcados.append(int(t))
+	return out
+
 ## Quita el camino. Devuelve lo que hay que desmarcar en la cosecha: lo que marcó él y no tapa a
 ## ningún otro camino.
 func remove(id: int) -> Array:

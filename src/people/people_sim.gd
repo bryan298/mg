@@ -1632,9 +1632,16 @@ func _set_plan(p: Person, plan: Array) -> void:
 ## de alrededor huyen y el cazador sale.
 func wolf_bite(p: Person, wolf: int, dmg: float) -> void:
 	if people.get_person(p.id) == null or p.fallen >= 0.0: return
+	var armed := p.age(float(Clock.day)) >= PeopleBalance.ADULT_AGE and Fight.armed_step(p.current_step())   # con qué peleaba, antes de caer
 	if dmg > 0.0: hurt(p, dmg, "las mordidas de los lobos", true)
 	if p.health <= 0.0: return
-	if p.health <= Fight.FALLEN:
+	if p.health <= Fight.FALLEN:   # cae: la manada lo remata o lo deja a punto de morir (decisión del usuario, 6-dic)
+		var pack := maxi(wildlife_run.attackers(p.id) if wildlife_run else 1, 1)
+		if Fight.finishes(p.rng, pack, armed):
+			stats["rematados"] = int(stats.get("rematados", 0)) + 1
+			hurt(p, p.health, "lo mató la manada de lobos", true)
+			return
+		p.health = minf(p.health, Fight.NEAR_DEATH)
 		fall(p)
 		return
 	_react(p, wolf)
@@ -1875,6 +1882,7 @@ func _check_stalled() -> void:
 		var sig := Sites.work_done(st)
 		var got: Dictionary = Sites.got_of(st)
 		for k in got: sig += float(got[k]) * 1000.0
+		sig += float(Sites.clearing_left(st, harvest.gone if harvest else {}, {}).en_pie) * 1.0e6   # talar lo que tapa su lugar también es avanzar (6-dic)
 		var rec: Array = _obra_still.get(int(st.id), [])
 		if rec.is_empty() or float(rec[0]) != sig:
 			_obra_still[int(st.id)] = [sig, now_hours()]
@@ -1883,7 +1891,13 @@ func _check_stalled() -> void:
 		var lacking := ""   # un material que le falta y que no queda libre en ninguna pila: la prioridad no la destraba (el revisor)
 		for k in Sites.asks_of(st):
 			if sites.missing(int(st.id), k) > 0 and int(avail.get(k, 0)) <= 0: lacking = String(Stocks.catalog(k).get("nombre", k))
-		var slow := Sites.slow_why(now_hours() - float(rec[1]), free, int(st.get("prioridad", 0)) > 0, lacking)
+		var left := Sites.clearing_left(st, harvest.gone if harvest else {}, harvest.marked if harvest else {})   # su lugar sin limpiar (6-dic)
+		var stuck := 0   # de lo que sigue en pie, lo que nadie va a talar ahora: junto a los lobos o el jabalí, o donde no se llega
+		if harvest and int(left.en_pie) > 0:
+			for tid in st.get("talar", []):
+				if harvest.gone.has(int(tid)): continue
+				if harvest.blocked(int(tid), now_hours()) or (wildlife_run != null and wildlife_run.danger_at(harvest.nodes[int(tid)].pos, 8.0)): stuck += 1
+		var slow := Sites.slow_why(now_hours() - float(rec[1]), free, int(st.get("prioridad", 0)) > 0, lacking, int(left.en_pie), int(left.sin_marcar), stuck)
 		if slow != "" and not bool(st.get("aviso_lento", false)):
 			st["aviso_lento"] = true
 			if not quiet: Events.say("%s no avanza hace %d días: %s." % [label, int((now_hours() - float(rec[1])) / 24.0), slow], "warning")

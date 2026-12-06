@@ -323,7 +323,7 @@ static func stump_size(kind: String) -> float:
 func _rebuild_leftovers() -> void:
 	var clear: Array = []
 	if sites:
-		for s in sites.sites: clear.append([s.pos, Sites.radius_of(s) + 0.8])
+		for s in sites.sites: clear.append([s.pos, Sites.cover_radius(s.tipo, s)])   # toda la planta, con sus esquinas (el revisor: el tocón asomaba adentro de la choza)
 	if roads:   # lo apisonado (13a): el tocón no asoma en el medio del camino
 		for r in roads.roads:
 			for t in r.tramos:

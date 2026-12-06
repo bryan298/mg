@@ -4119,6 +4119,16 @@ Pedido del usuario: "dejá bien pulido todo, para después seguir con otra cosa"
   - además, el aviso de "puede crecer" ya no se repite al cargar.
 - **El lote:** 754 pruebas. De las 68 sondas, 67 sin fallas; la de los talleres dio 3, todas de la sonda: medía con la pila de cada taller, que ahora gastan el siguiente taller y la gente que se viste, y no le daba leña al horno. Mide con lo producido y queda sin fallas (la panadería hizo 3 panes; la túnica de la sastrería se la llevaron para ponérsela). La regresión, 0 de 14. El rendimiento, 119,5 cuadros por segundo.
 
+## Las decisiones del paso 12 (6 de diciembre, noche)
+
+Las tres que quedaban en `docs/ALDEANOS.md` 5.21; el detalle, en 5.24.
+- **El lobo muerto:** queda como estaba (piel y carne).
+- **Las obras en el bosque se talan al trazar**, como Farthest Frontier. Primero se reprodujo el hueco: el chequeo rechazaba solo un tronco adentro del círculo del edificio, no de su planta. De 660 lugares alrededor del campamento que dejaba, 82 tenían árboles o rocas adentro de la casa. Ahora, al poner la obra con el clic, lo de su huella se marca para talar. La obra junta el material igual, pero se levanta con el lugar limpio. La ficha y el aviso dicen por qué espera. Cancelarla desmarca lo suyo y le pasa a otra obra o a un camino lo que todavía los tapa. `sonda_obra_bosque`, en bosque cerrado: 4 abedules marcados, talados, la casa levantada recién al final. Las sondas y el jugador emulado siguen poniendo en lugar limpio.
+- **Los lobos, más peligrosos y letales:** la manada remata al que voltea (50 % con tres, 25 % con dos, 10 % con uno; nunca al que pelea con la herramienta) y al que suelta lo deja a punto de morir (unas 5 horas). Además muerden más seguido (1,15 s) y persiguen un poco más lejos (27 y 12 m). Con tres lobos y una carrera larga, ahora muere la mitad (antes nadie).
+- **Un error de 12c que apareció al medir:** a nadie que corriera lo mordían. El lobo lo perseguía a 1,5 m, justo fuera de su alcance (1,4), porque apuntaba a donde estaba la presa hace un momento. Ahora la alcanza de un salto (1,8 m). Por eso el año emulado no tenía mordidas en las huidas, y "sin muertes por lobos" no probaba nada.
+- **El revisor de la tala** encontró cinco cosas (todas arregladas, con prueba y mutación donde se puede): la huella más chica que el círculo de antes en la cantera, las marcas de obras y caminos que no se veían, los del puesto parado que no talaban para las casas, el aviso que no decía que lo marcado estaba junto a los lobos y el tocón adentro de la choza.
+- **El lote:** 765 pruebas; 68 de 69 sondas sin fallas, con las seis que ponen obras con el clic, la de lobos (Dora quedó tendida con 10 de vida) y la del bosque. La del ánimo dio 2 fallas en el lote: la familia no llegó a irse antes del tope de tiempo real. Sola pasa entera (se van Ilda y Teodric, 8 → 6). Es la dependencia de la carga de la máquina, ya anotada. La regresión, 0 de 14. El rendimiento, 120 cuadros por segundo.
+
 ## Lo que sigue
 
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):

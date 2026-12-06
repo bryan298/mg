@@ -25,6 +25,7 @@ var notices: Array = []
 var fought := false
 var bar_seen := false
 var rescuer = null
+var dora = null           ## la desarmada que alcanza la manada (5.24: la rematan o la dejan a punto de morir)
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -116,6 +117,7 @@ func _process(_d: float) -> bool:
 			ana = adults[0]
 			bruno = adults[1]
 			cira = adults[2]
+			dora = adults[3]
 			var nearest_wolf: Vector3 = den_pos
 			var nd := INF
 			for id in _wolves():
@@ -229,12 +231,51 @@ func _process(_d: float) -> bool:
 			if cira.fallen < 0.0 and cira.current_step().get("k") == "reposar":
 				_check("lo acostó: en su cama, reponiéndose", cira.hidden())
 				clock.set_speed(1.0)
-				print("SONDA_LOBOS ", "OK" if fails == 0 else "%d FALLAS" % fails)
-				quit(0 if fails == 0 else 1)
+				# La desarmada que alcanza la manada (5.24): junto a la guarida, del otro lado de la choza
+				# De día (de noche la manada recorre lejos y ella se va a dormir), cerca de un lobo y del lado
+				# opuesto a la choza: para llegar a la choza tiene que pasar por la manada
+				clock.hour = 10.0
+				m.atmosphere.apply_hour(10.0)
+				var hs = m.sites.get_site(hut)   # sin la choza de al lado (la de Ana): la casa más cerca queda en el campamento, una carrera larga
+				hs.estado = "obra"
+				hs.llego = {}
+				hs.trabajo = 0.0
+				m.sites.changed.emit(hut)
+				var near_w: Vector3 = den_pos
+				var best := INF
+				for id in _wolves():
+					var wp: Vector3 = m.wildlife.animals[id].pos
+					if wp.distance_to(den_pos) < best:
+						best = wp.distance_to(den_pos)
+						near_w = wp
+				_put(dora, near_w - out_dir * 8.0, [load("res://src/people/plan.gd").wait(300.0, "junta leña seca", den_pos)])
+				_view(den_pos, 34.0)
+				_next()
 				return false
 			if _wait(240000): return false
 			_check("lo acostó", false, str(cira.current_step()))
 			quit(1)
+		13:   # la alcanzan: la rematan, o queda tendida a punto de morir
+			var gone_p: bool = m.people.get_person(dora.id) == null
+			if gone_p or dora.fallen >= 0.0:
+				var killed := gone_p and notices.any(func(n): return n.contains("manada de lobos"))
+				_check("la manada la alcanzó y la volteó", true, "la remataron" if gone_p else "tendida, vida %.1f" % dora.health)
+				if gone_p: _check("si la remata, lo dice", killed, str(notices.slice(-2)))
+				else:
+					_check("al que sueltan lo dejan a punto de morir", dora.health <= float(load("res://src/work/fight.gd").NEAR_DEATH) + 0.01, "vida %.1f" % dora.health)
+					var said: Array = notices.filter(func(n): return n.begins_with(dora.name.get_slice(" ", 0)) and n.contains("le quedan unas"))
+					_check("con unas pocas horas para levantarla", not said.is_empty(), str(said))
+				print("SONDA_LOBOS_REMATA %s · rematados %d" % ["muerta" if gone_p else "tendida", int(m.people_sim.stats.get("rematados", 0))])
+				_next()
+				return false
+			if _wait(90000): return false
+			_check("la manada la alcanzó y la volteó", false, "%s · vida %.0f · cazada %s" % [str(dora.current_step()), dora.health, m.wildlife_run.hunted(dora.id)])
+			quit(1)
+		14:
+			if _wait(1200): return false
+			_shot("lobos_07_la_manada.png")
+			print("SONDA_LOBOS ", "OK" if fails == 0 else "%d FALLAS" % fails)
+			quit(0 if fails == 0 else 1)
 	return false
 
 static func _fotos() -> String:

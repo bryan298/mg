@@ -153,7 +153,10 @@ func _exit_tree() -> void:
 	_soil_before = -1
 
 ## ¿Se puede poner la obra ahí? (puro con los datos del mundo) "" si se puede; si no, por qué.
-func check(pos: Vector3) -> String:
+## `clearing`: el jugador (el clic y el fantasma): los árboles y las rocas de su lugar no la frenan, se
+## marcan para talar al ponerla (6-dic, como Farthest Frontier). Sin él (las sondas y el jugador emulado),
+## como siempre: un tronco adentro de su radio no deja.
+func check(pos: Vector3, clearing := false) -> String:
 	var r: float = Sites.BUILDINGS[tipo].radio
 	for k in 9:
 		var a := TAU * k / 8.0
@@ -192,13 +195,27 @@ func check(pos: Vector3) -> String:
 		var sea := ShorePlanner.salt_site(terrain, pos, r)
 		if sea != "": return sea
 		if ShorePlanner.sea_dir(terrain, pos, r) == Vector3.ZERO: return "con el mar de los dos lados: va en una orilla"   # no se sabe adónde va la compuerta
-	if harvest:
+	if harvest and not clearing:
 		for i in harvest.nodes.size():
 			if harvest.gone.has(i) or harvest.nodes[i].tipo in ["bayas", "pesca"]: continue
 			var c: Vector3 = harvest.nodes[i].pos
 			if absf(c.x - pos.x) > r + 2.0 or absf(c.z - pos.z) > r + 2.0: continue
 			if Vector2(c.x - pos.x, c.z - pos.z).length() < r + float(harvest.nodes[i].r): return "hay árboles o rocas: cosechalos primero"
 	return ""
+
+## Los árboles y las rocas que caen en la huella de la obra puesta acá (con el giro de ahora): lo que se
+## marca para talar al ponerla (Sites.clearing_hit: la tierra pisada y sus pilas).
+func clearing_at(pos: Vector3) -> Array:
+	var out: Array = []
+	if harvest == null: return out
+	var reach: float = Sites.cover_radius(tipo) + Sites.CLEAR_MARGIN + 4.0   # lo que puede caer adentro (las pilas van afuera de la planta)
+	for i in harvest.nodes.size():
+		var n: Dictionary = harvest.nodes[i]
+		if harvest.gone.has(i) or not n.tipo in ["arbol", "roca"]: continue
+		var c: Vector3 = n.get("c", n.pos)
+		if absf(c.x - pos.x) > reach or absf(c.z - pos.z) > reach: continue
+		if Sites.clearing_hit(tipo, pos, yaw, c, float(n.get("r", 0.5))): out.append(i)
+	return out
 
 # ── El cementerio, trazado (11.5·4b) ──────────────────────────────────────────
 
@@ -314,12 +331,20 @@ func _face_sea(pos: Vector3) -> void:
 	if to_sea != Vector3.ZERO: yaw = atan2(-to_sea.x, -to_sea.z)
 
 ## Pone la obra en `pos` si se puede (lo usan el mouse y las sondas). Devuelve su id o -1.
-func place_at(pos: Vector3) -> int:
+## `clear`: la pone el jugador: lo que tapa su lugar queda marcado para talar y la obra espera (6-dic).
+func place_at(pos: Vector3, clear := false) -> int:
 	_face_sea(pos)
-	why_not = check(pos)
+	why_not = check(pos, clear)
 	if why_not != "": return -1
+	var cut: Array = clearing_at(pos) if clear else []
 	var id := sites.place(tipo, Vector3(pos.x, terrain.ground_height(pos.x, pos.z), pos.z), yaw)
-	Events.say("Obra puesta: %s. Los peones le van a llevar %s." % [Sites.BUILDINGS[tipo].nombre, _needs_text()], "info")
+	var msg := "Obra puesta: %s. Los peones le van a llevar %s." % [Sites.BUILDINGS[tipo].nombre, _needs_text()]
+	if not cut.is_empty():
+		var mine: Array = cut.filter(func(i): return not harvest.marked.has(i))
+		harvest.mark(cut, true)
+		sites.set_clearing(id, cut, mine)
+		msg += " %s en su lugar: %s para talar; se levanta cuando esté limpio." % ["Un árbol o roca" if cut.size() == 1 else "%d árboles o rocas" % cut.size(), "queda marcado" if cut.size() == 1 else "quedan marcados"]
+	Events.say(msg, "info")
 	return id
 
 func _needs_text() -> String:
@@ -375,7 +400,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			var p := _ground_under_mouse(event.position)
 			if p != Vector3.INF:
-				if place_at(p) >= 0: set_active(false)
+				if place_at(p, true) >= 0: set_active(false)   # el jugador: lo que tapa su lugar se marca para talar (6-dic)
 				else: Events.say("Acá no se puede: " + why_not + ".", "warning")
 		get_viewport().set_input_as_handled()
 
@@ -390,8 +415,9 @@ func _process(_delta: float) -> void:
 		_zone.hide_ring()
 		return
 	_face_sea(ghost_pos)
-	why_not = check(ghost_pos)
+	why_not = check(ghost_pos, true)
 	valid = why_not == ""
+	var cut_n: int = clearing_at(ghost_pos).size() if valid else 0
 	_ghost.visible = true
 	_ghost.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(ghost_pos.x, terrain.ground_height(ghost_pos.x, ghost_pos.z) + 0.02, ghost_pos.z))
 	for mi in _ghost.find_children("*", "MeshInstance3D", true, false):
@@ -418,6 +444,7 @@ func _process(_delta: float) -> void:
 	var turn := "se gira sola hacia el mar" if Sites.BUILDINGS[tipo].get("mar", false) else "R gira"   # la salina (11d): la compuerta, siempre al agua
 	if Sites.BUILDINGS[tipo].get("pozo", false): turn = "azul: hay agua debajo · violeta: salobre · " + turn   # 10c
 	_hint.text = "%s (pide %s) · %s · clic pone la obra · clic derecho sale%s" % [String(Sites.BUILDINGS[tipo].nombre).capitalize(), _needs_text(), turn, "" if valid else " · NO: " + why_not]
+	if cut_n > 0: _hint.text += " · %s para talar" % ("1 árbol o roca" if cut_n == 1 else "%d árboles o rocas" % cut_n)
 
 func _build() -> void:
 	# Los botones los pone la barra de herramientas (Toolbar: el mazo y su menú); acá, la ayuda

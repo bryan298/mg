@@ -47,6 +47,7 @@ var air_now: Callable = Callable() ## la temperatura del aire (para cuánto le a
 var wet_now: Callable = Callable() ## qué tan mojado está todo (para lo que se pudre en su pila, 11c)
 var weather_now: Callable = Callable() ## el clima en cuentas (Climate.weather_of): lo que dan las salinas (11d)
 var harvest: Harvest = null
+var roads: Roads = null            ## lo que marcó la obra y tapa a un camino, al cancelarla, pasa al camino (6-dic)
 var wildlife: Wildlife = null      ## la fauna: las presas de la zona del cazador (12b)
 var stocks: Stocks = null
 var deaths: Deaths = null          ## los enterrados en un cementerio: sus lápidas (11.5·4c)
@@ -224,9 +225,12 @@ func _refresh() -> void:
 	row.free()
 	var coming_total := 0
 	for k in pide: coming_total += sites.incoming(selected, k)
+	var left := Sites.clearing_left(s, harvest.gone if harvest else {}, harvest.marked if harvest else {})   # su lugar, sin limpiar (6-dic)
+	var clearing: bool = not done and int(left.en_pie) > 0
 	if done: _state.text = "Terminado" + (" · %d camas" % Sites.beds_of(s) if info.has("camas") else "")
-	elif sites.supplied(selected): _state.text = "Levantándose"
+	elif sites.supplied(selected): _state.text = "Material listo" if clearing else "Levantándose"
 	else: _state.text = "Juntando material" + (" · %d en camino" % coming_total if coming_total > 0 else "")
+	if clearing: _state.text += " · " + Sites.clearing_text(int(left.en_pie), int(left.sin_marcar))
 	if not done and people:   # nadie la construye (el aviso de la obra trabada sin peones)
 		var day := float(Clock.day)
 		var free := people.all().filter(func(p): return p.job < 0 and p.stage(day) != "nino" and not p.in_cradle).size()
@@ -401,7 +405,10 @@ func _build(world: Node3D) -> void:
 		var s := sites.get_site(selected)
 		if s.is_empty(): return
 		var at: Vector3 = s.pos
+		var unmark := sites.release_marks(selected)   # lo que marcó ella para limpiar su lugar (6-dic): lo que tapa a otra obra o a un camino pasa a ese
+		if roads: unmark = roads.adopt_marks(unmark)
 		var back := sites.cancel(selected)
+		if harvest and not unmark.is_empty(): harvest.mark(unmark, false)
 		cancelled.emit(back, at)
 		Events.say("Obra cancelada: lo que le habían llevado vuelve a la pila.", "info"))
 	brow.add_child(_cancel)
