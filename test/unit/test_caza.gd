@@ -125,8 +125,11 @@ func test_una_caza_entera() -> void:
 	assert_eq(w.count(0), 5, "la manada tiene uno menos")
 	assert_true(w.carcasses.is_empty(), "no queda el cuerpo: se carneó")
 	assert_eq(hunter.carry, "", "y ya no lo lleva")
-	# Con la manada en el límite, no caza: espera y dice por qué
+	# Con la manada en el límite, no caza: espera y dice por qué. Comido y tomado: lo que se mira es el límite
+	# de la manada, no el hambre que le quedó de la caza (que dura según el azar de los ciervos; dentro de la
+	# tanda entera, con otras pruebas antes, a veces terminaba con hambre y se iba a comer)
 	for id in w.animals.keys().slice(0, 2): w.remove(id)
+	hunter.needs = {"saciedad": 100.0, "hidratacion": 100.0, "descanso": 100.0, "calor": 100.0}
 	hunter.plan = []
 	hunter.step = 0
 	for f in 30: sim.step(0.1)

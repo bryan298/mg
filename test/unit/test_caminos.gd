@@ -340,7 +340,9 @@ func test_lo_que_dice_la_ficha() -> void:
 	assert_string_contains(RoadCard.status_of(base.merged({"hechos": 1}, true), 1), "1 de 3")
 	assert_string_contains(RoadCard.status_of(base.merged({"tapados": 3, "en_pie": 2}, true), 0), "talen 2")
 	assert_string_contains(RoadCard.status_of(base.merged({"tapados": 3, "en_pie": 2, "sin_marcar": 1}, true), 0), "nadie marcó")
-	assert_eq(RoadCard.status_of(base.merged({"hechos": 3}, true), 0), "Terminado.")
+	assert_eq(RoadCard.status_of(base.merged({"hechos": 3}, true), 0), "Terminado: por él se camina un 25 % más rápido.", "de tierra, +25 % (13b)")
+	assert_string_contains(RoadCard.status_of(base.merged({"hechos": 3}, true), 0, 2), "60 %", "empedrado")
+	assert_string_contains(RoadCard.status_of(base.merged({"hechos": 1}, true), 1), "ya se camina un 25 %", "lo hecho ya rinde")
 	var r := {"tramos": [{"nivel": -1}, {"nivel": 0}]}
 	assert_eq(RoadCard.icon_of(r), "road_dirt")
 	assert_eq(RoadCard.icon_of({"tramos": [{"nivel": -1}]}), "road_tool")

@@ -51,6 +51,10 @@ var _held := {}                    ## persona → [camino, tramo]
 var _blocked := {}                 ## "camino|tramo" → hora de juego hasta la que no se llega (no se guarda)
 var _grid := {}                    ## celda de 4 m → [[camino, índice de la muestra]] (para lo que pisa otro camino)
 var _grid_dirty := true
+var version := 0                   ## sube con cada cambio de la red (lo que se guarda aparte, como las cajas de RoadRoutes, sabe cuándo rehacerse)
+
+func _init() -> void:
+	changed.connect(func(_id: int): version += 1)
 
 # ── La forma (puro) ─────────────────────────────────────────────────────────
 

@@ -752,7 +752,13 @@ Pedido del usuario: "los caminos, que se construyan como Manor Lords, tengan la 
   - El trabajo es de los peones libres, después de cosechar, acarrear y construir (`Decider.ROAD_SCORE` 0,54): primero se tala lo que tapa el tramo.
   - `RoadsView` + `RoadMask`: lo hecho va PINTADO en el terreno (una textura sobre la isla, medio metro por píxel, que lee el shader del terreno), no una cinta encima. El usuario, viendo la cinta: "feo cuando se conecta uno a otro; que se difumine con el césped; el final, que no sea recto". Así el borde se come con ruido y se pierde en el pasto (que además se ralea en la orilla), dos caminos son una sola mancha (en un cruce de tres, un disco más ancho y sin huellas), la punta sin salida se angosta y termina redonda, y la luz sigue saliendo de cada cara del terreno (facetado). En invierno, nieve pisada: más fina y más gris que la del prado. Lo planeado, estacas y una línea de puntos clara, como el panel 4 de la referencia.
   - La ficha (`RoadCard`) dice cómo va y no promete velocidad hasta 13b. Un aviso por camino cuando pasa un día sin avanzar y hay un porqué que el jugador arregla (los árboles que nadie marcó, enseguida).
-- **13b Usarlos:** la ruta honesta por la red y la velocidad por tramo; la carretilla y el buey; el año emulado midiendo cuánto se gana.
+- **13b Usarlos** (hecho el 5-dic): la ruta honesta por la red y la velocidad por tramo; la carretilla y el buey van con quien los lleva, así que también aceleran. Cómo quedó:
+  - `PathWalk.advance_time`: cada pedazo del recorrido con su factor (tierra ×1,25, grava ×1,4, empedrado ×1,6). Avanza por tiempo, así que da lo mismo de una vez que de a cuadros.
+  - `RoadRoutes.best` (puro): entra en el punto del camino más cerca de donde está, sigue la red con Dijkstra sobre los cruces (el tiempo de cada tramo, por su nivel) y sale en el punto más cerca de donde va. Va por el camino solo si llega antes (5 % y 2 s de margen), contando entrar y salir.
+  - `PeopleSim`: un viaje por el camino son dos pedidos a la navegación (hasta la entrada y desde la salida) y el camino en el medio, sin tocar el plan; la caza y la huida van por el campo, y un viaje de menos de 25 m va derecho.
+  - La ficha dice cuánto acelera.
+  - Medido en el juego (`sonda_caminos`): por un camino recto de 60 m va por él y camina a 1,375 m/s en vez de 1,1. Los caminos curvos y cortos de la sonda no convenían: en línea recta se llegaba antes, y la ruta honesta iba derecho, como tiene que ser.
+  - Lo que gana el año entero se mide con 13d, cuando el jugador emulado trace caminos.
 - **13c Mejorarlos:** grava y empedrado (la piedra y el trabajo, tramo a tramo o todo el camino), la ficha con la mejora y su avance.
 - **13d El jugador emulado traza caminos** (del campamento a los puestos y a las casas) y se mide el año con y sin caminos.
 

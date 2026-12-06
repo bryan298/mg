@@ -25,7 +25,8 @@ var spare: Array = []          ## el que se quita: [inicio, fin, id del árbol]
 var first_road := -1
 var before := {}
 var said: Array = []           ## los avisos (Events no guarda historial: se escucha su señal)
-var _pending: Array = []       ## [[cuándo (ms), qué revisar]]: el input llega al cuadro siguiente
+var _pending: Array = []       ## [[cuánto después del anterior (ms), qué revisar]]: el input llega al cuadro siguiente
+var _head_due := -1            ## cuándo toca el primero de la fila (-1: todavía no empezó a esperar)
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -39,9 +40,12 @@ func _next(): t0 = Time.get_ticks_msec(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
-## Revisa `f` dentro de `ms` (lo que manda Input.parse_input_event se procesa al cuadro siguiente).
+## Revisa `f` `ms` milisegundos DESPUÉS de lo que estaba encolado antes (lo que manda
+## Input.parse_input_event se procesa al cuadro siguiente). Antes contaba desde que se encolaba, y tras
+## una espera larga los siguientes corrían todos en fila: el "va por el camino" se miraba un cuadro
+## después de mandarlo.
 func _after(ms: int, f: Callable) -> void:
-	_pending.append([Time.get_ticks_msec() + ms, f])
+	_pending.append([ms, f])
 func _ready_world() -> bool:
 	return current_scene != null and "nav" in current_scene and current_scene.nav != null and current_scene.nav.pending == 0 and current_scene.nav.tiles > 0
 func _focus_on(pos: Vector3, zoom: float) -> void:
@@ -132,7 +136,9 @@ func _route_through_tree(near: Vector3, skip: Array) -> Array:
 func _process(_d: float) -> bool:
 	if Time.get_ticks_msec() > 420000: print("TIMEOUT"); quit(); return false
 	if not _pending.is_empty():
-		if Time.get_ticks_msec() < int(_pending[0][0]): return false
+		if _head_due < 0: _head_due = Time.get_ticks_msec() + int(_pending[0][0])
+		if Time.get_ticks_msec() < _head_due: return false
+		_head_due = -1
 		var f: Callable = _pending.pop_front()[1]
 		f.call()
 		t0 = Time.get_ticks_msec()   # la espera de la fase que sigue cuenta desde acá (si no, corría a la par: el revisor)
@@ -372,9 +378,22 @@ func _process(_d: float) -> bool:
 			_after(1500, func(): _click(on_branch))
 			_after(400, func():
 				_check("la ficha de uno hecho", m.road_card._panel.visible and m.road_card._name.text == "Camino de tierra", m.road_card._name.text)
-				_check("terminado", m.road_card._status.text == "Terminado.", m.road_card._status.text)
+				_check("terminado, y dice cuánto acelera", m.road_card._status.text.begins_with("Terminado") and "25 %" in m.road_card._status.text, m.road_card._status.text)
 				_shot("caminos_08_ficha_hecho.png")
 				m.road_card.close()
+				_walk_the_road())   # 13b: alguien va de una punta a la otra, por el camino
+			_after(900, func():
+				var w = m.people_sim._walk_of(walker)
+				_check("va por el camino (la navegación de verdad hasta la entrada y desde la salida)", int(m.people_sim.stats.get("por_camino", 0)) > walk_por0, str(m.people_sim.stats.get("por_camino", 0)))
+				var fast := 0
+				if w: for f in w.factors: if f > 1.01: fast += 1
+				_check("y el recorrido va más rápido sobre la tierra", fast > 3, "%d pedazos rápidos" % fast))
+			_after(2500, func():
+				var near: Dictionary = m.roads.nearest_on(m.roads.get_road(walk_road).puntos, walker.position)
+				_shot("caminos_08b_por_el_camino.png")
+				_check("camina sobre el camino", float(near.d) < 1.5, "a %.1f m del medio" % float(near.d))
+				clock.running = false
+				clock.hour = 10.0
 				m.weather.force_now("nevada")   # como si hubiera nevado toda la noche
 				m.weather.state.snow = 0.8
 				m.weather.publish()
@@ -413,6 +432,47 @@ func _process(_d: float) -> bool:
 			print("SONDA_CAMINOS fallas=%d" % fails)
 			quit()
 	return false
+
+var walker = null
+var walk_por0 := 0
+## 13b: un camino recto de 60 m en campo abierto, ya apisonado, y alguien que va de punta a punta. (Los
+## caminos de la sonda son cortos y curvos: en línea recta se llegaba antes, y la ruta honesta iba
+## derecho, como tiene que ser.)
+var walk_road := -1
+func _walk_the_road() -> void:
+	var tool = m.road_tool
+	var a := Vector3.INF
+	var b := Vector3.INF
+	for ring in range(30, 120, 6):
+		for k in 16:
+			var dir := Vector3(cos(k * TAU / 16.0), 0, sin(k * TAU / 16.0))
+			var c: Vector3 = door + dir * float(ring)
+			var aa := c - dir.cross(Vector3.UP) * 30.0
+			var bb := c + dir.cross(Vector3.UP) * 30.0
+			if not _ok([aa, bb]): continue
+			if not tool.trees_near(m.roads.curve([aa, bb])).is_empty(): continue   # sin árboles: que quede hecho ya
+			a = aa
+			b = bb
+			break
+		if a != Vector3.INF: break
+	_check("hay lugar para un camino recto de 60 m", a != Vector3.INF)
+	if a == Vector3.INF: return
+	tool.set_active(true)
+	walk_road = tool.place([a, b], [{}, {}])
+	tool.set_active(false)
+	var road: Dictionary = m.roads.get_road(walk_road)
+	for k in road.tramos.size():
+		m.roads.reserve(walk_road, k, 99999)
+		m.roads.work(walk_road, k, 99999, m.harvest.gone)
+	walker = m.people.all()[0]
+	walk_por0 = int(m.people_sim.stats.get("por_camino", 0))
+	m.people_sim.interrupt(walker)
+	walker.position = road.puntos[0]
+	var P = load("res://src/people/plan.gd")
+	walker.plan = [P.go_to(road.puntos[road.puntos.size() - 1], "va por el camino"), P.wait(40.0, "espera")]
+	walker.step = 0
+	clock.running = true   # con el reloj parado la gente no camina
+	_focus_on(Vector3(road.puntos[road.puntos.size() / 2]), 34.0)
 
 func _said(text: String) -> bool:
 	return said.any(func(x): return text in String(x))

@@ -4025,6 +4025,25 @@ El usuario, viendo la cinta: "qué feo cuando se conecta uno a otro; que se difu
   - la nieve del camino cubría también la playa y lo empinado, que en el prado no;
   - las pruebas que no probaban lo que decían (la simetría comparaba dos ceros; la esquina pasaba sin el disco). Ahora hay una que repinta cada tramo y un rectángulo que toca la esquina del cruce, y lo compara byte a byte con el pintado completo.
 
+## Los caminos, parte 13b: usarlos (5 de diciembre, de noche)
+
+- **Sobre un camino se camina más rápido:** tierra +25 %, grava +40 %, empedrado +60 %. Cada pedazo del recorrido lleva su factor y se avanza por tiempo (`PathWalk.advance_time`), así que el resultado no depende de cómo se reparte el tiempo entre cuadros. Lo lejano (que piensa cada 8 cuadros) también.
+- **La ruta honesta** (`RoadRoutes.best`, puro): de A a B se compara ir derecho con entrar al camino más cerca, seguir la red (Dijkstra sobre los cruces, con el tiempo de cada tramo por su nivel) y salir frente a donde va. Va por el camino solo si llega antes, con un margen (5 % y 2 s) para no dar vueltas por nada. Ni lo de Farthest Frontier (un camino que rinde tan poco que nadie lo usa) ni lo contrario (gente que da un rodeo por el camino y tarda más).
+- **Sin tocar los planes:** un viaje por el camino son dos pedidos a la navegación (hasta la entrada y desde la salida) y los puntos del camino en el medio. Una partida guardada a mitad de camino lo recalcula sola. La caza y la huida van por el campo; un viaje de menos de 25 m, derecho.
+- **La carretilla y el buey** van con quien los lleva: también aceleran.
+- **La ficha** ahora dice lo que acelera ("Terminado: por él se camina un 25 % más rápido").
+- **En el juego** (`sonda_caminos`), por un camino recto de 60 m: va por el camino, con 60 pedazos más rápidos, a 1,375 m/s en vez de 1,1. Con los caminos cortos y curvos de la sonda la ruta honesta iba derecho, que era lo correcto: en línea recta se llegaba antes. Ahí apareció un error de la sonda (sus esperas contaban desde que se encolaban y, tras una espera larga, los chequeos corrían en fila): ahora cada una cuenta desde la anterior.
+- **Lo que gana el año entero** se mide en 13d, cuando el jugador emulado trace caminos.
+- **Lo que arregló el revisor:**
+  - la decisión medía entrar y salir en línea recta: con un lago entre la persona y la entrada, la navegación daba un rodeo de 300 m y el camino tardaba más. Ahora, con los tramos de verdad en la mano, se vuelve a hacer la cuenta (`RoadRoutes.still_worth`): si no gana, derecho (y si llegar a la entrada ya es un rodeo, ni se pide lo demás);
+  - el tramo de la salida no se revisaba: si no empieza en la salida o no llega, va derecho, en vez de contarse como un destino al que no se llega;
+  - un camino planeado más cerca tapaba al hecho al elegir la entrada;
+  - las cajas de los caminos se rehacían en cada viaje de cada persona: ahora se guardan hasta que la red cambie (`Roads.version`);
+  - la limpieza al cargar, la entrega vieja y la señal conectada dos veces;
+  - la parte asíncrona no tenía pruebas: ahora hay siete con la fila de verdad (la espera de los dos pedidos se cuenta una vez, la entrada que no se alcanza, el rodeo, la salida que no llega, interrumpido en el medio, el planeado que tapaba).
+- **¿Cambió la comida?** Sin caminos trazados, 13b no cambia cómo camina nadie (los factores son 1), pero los años dieron menos comida al final del invierno y se midió en serio: cuatro semillas, dos corridas con el código de antes y dos con el de ahora. Sin muertes en ninguna; promedio 56 antes y 42 después, con corridas de la MISMA semilla y el mismo código que van de 0 a 78 (la 314) o de 16 a 65 (la 77). La diferencia es menor que el ruido: es el azar del año.
+- **Otro espiral del invierno, de antes:** una enferma helada con la casa sin leña llevaba leña a su choza (47 m, casi cuatro horas a su paso) y la sed le cortaba el viaje cada hora: la leña volvía a la pila, decidía lo mismo y empezaba de nuevo. Ocho horas yendo y viniendo, sin tomar nunca. Lo que alguien lleva a SU casa ya no se corta a mitad (la regla del frío ya lo respetaba; la del hambre y la sed, no).
+
 ## Lo que sigue
 
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):

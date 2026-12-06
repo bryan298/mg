@@ -146,3 +146,29 @@ func test_helado_primero_se_calienta() -> void:
 	for i in 3: sim.step(0.1)
 	assert_eq(String(a.why[0][0]), "abrigarse", "helado, primero calentarse: %s" % str(a.why.slice(0, 3)))
 	_restore(keep)
+
+## El caso de Ilda (semilla 7, 13b): helada, enferma y con la casa sin leña, llevaba leña a su choza a 47 m
+## (cuatro horas, a 0,64 m/s) y la sed la cortaba cada hora: la leña volvía a la pila, decidía lo mismo y
+## empezaba de nuevo. Ocho horas así, sin tomar nunca. Lo que lleva a SU casa no se corta a mitad.
+func test_lo_que_lleva_a_su_casa_no_se_corta() -> void:
+	var keep := _winter_night()
+	Clock.hour = 11.0
+	var s := Sites.new()
+	var hut := s.place("choza", Vector3(60, 0, 0))
+	s.get_site(hut).estado = "lista"
+	var other := s.place("choza", Vector3(-60, 0, 0))
+	s.get_site(other).estado = "lista"
+	var pp := People.new()
+	var a := pp.add(_person(Vector3(10, 0, 0)))
+	a.home = hut
+	var sim := _sim(pp, s, Vector3(-80, 0, 0))
+	a.needs.hidratacion = 3.0
+	a.carry = "leña"
+	a.carry_n = 2
+	a.plan = [Plan.go_to(Sites.door_of(s.get_site(hut)), "lleva leña a su choza"), Plan.store_home(hut, s.get_site(hut).pos, "guarda leña")]
+	a.step = 0
+	assert_false(sim._urgent(a), "llevando leña a su casa, la sed no lo corta")
+	a.plan = [Plan.go_to(Sites.door_of(s.get_site(other)), "lleva leña"), Plan.store_home(other, s.get_site(other).pos, "deja leña en la casa")]
+	a.step = 0
+	assert_true(sim._urgent(a), "a otra casa (el mercader, su trabajo) sí")
+	_restore(keep)

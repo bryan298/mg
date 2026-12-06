@@ -1,0 +1,194 @@
+class_name RoadRoutes
+extends RefCounted
+## Usar los caminos (13b; docs/ALDEANOS.md 5.22). Puro, con pruebas.
+## - La velocidad por nivel: sobre un tramo hecho se camina más rápido (tierra +25 %, grava +40 %,
+##   empedrado +60 %). Un tramo planeado es pasto con estacas: como el campo.
+## - La ruta honesta: de A a B se compara ir derecho con entrar al camino más cerca de A, seguir la
+##   red (los cruces de Roads son los nodos; el tiempo de cada pedazo, por el nivel de cada tramo) y
+##   salir en el punto del camino más cerca de B. Va por el camino solo si llega antes (con un margen,
+##   para no dar vueltas por un segundo). Así no pasa lo de Farthest Frontier, donde el camino rendía
+##   tan poco que nadie lo usaba, ni lo contrario: gente que da un rodeo por el camino y tarda más.
+## Las distancias de entrar y salir son en línea recta (las dos opciones se miden igual); el recorrido
+## de verdad lo arma PeopleSim con la navegación hasta la entrada y desde la salida.
+
+const FACTOR := {-1: 1.0, 0: 1.25, 1: 1.4, 2: 1.6}   ## lo que rinde caminar sobre cada nivel
+const MARGIN: float = 0.05         ## por el camino, solo si ahorra más que esto del viaje…
+const MIN_GAIN_S: float = 2.0      ## …y más que estos segundos
+const ENTRY_MAX: float = 120.0     ## un camino a más de esto de A o de B no se mira
+
+## Lo que rinde caminar sobre un nivel (-1: sin hacer).
+static func factor(level: int) -> float:
+	return float(FACTOR.get(level, 1.0))
+
+## El factor del tramo que cae a `s` metros del comienzo de un camino.
+static func factor_at(r: Dictionary, s: float) -> float:
+	for t in r.tramos:
+		if s >= float(t.a) - 0.001 and s <= float(t.b) + 0.001: return factor(int(t.nivel))
+	return 1.0
+
+## ¿Hay algo hecho en la red? (sin nada hecho, ni se mira)
+static func any_done(roads: Roads) -> bool:
+	for r in roads.roads:
+		for t in r.tramos:
+			if int(t.nivel) >= 0: return true
+	return false
+
+## El tiempo (s) de caminar un camino de `x` a `y` metros (en cualquier orden) a `speed` m/s.
+static func time_along(r: Dictionary, x: float, y: float, speed: float) -> float:
+	var lo := minf(x, y)
+	var hi := maxf(x, y)
+	var t_total := 0.0
+	for t in r.tramos:
+		var a := maxf(float(t.a), lo)
+		var b := minf(float(t.b), hi)
+		if b > a: t_total += (b - a) / (speed * factor(int(t.nivel)))
+	return t_total
+
+## Las cajas de los caminos con algo hecho (camino → Rect2 agrandada ENTRY_MAX), guardadas hasta que la
+## red cambie (Roads.version): `best` corre en cada viaje de cada persona (el revisor).
+static var _boxes := {}
+static var _boxes_of: Roads = null
+static var _boxes_ver := -1
+
+static func _done_boxes(roads: Roads) -> Dictionary:
+	if _boxes_of != roads or _boxes_ver != roads.version:
+		_boxes = {}
+		for r in roads.roads:
+			if (r.tramos as Array).any(func(t): return int(t.nivel) >= 0): _boxes[int(r.id)] = Roads.box_of(r.puntos, ENTRY_MAX)
+		_boxes_of = roads
+		_boxes_ver = roads.version
+	return _boxes
+
+## El punto de la red más cerca de `p`: {camino, s, pos, d} o {} si no hay ninguno a ENTRY_MAX. Solo
+## caminos con algo hecho: uno planeado más cerca tapaba al hecho (el revisor).
+static func nearest_entry(roads: Roads, p: Vector3) -> Dictionary:
+	var best := {}
+	var bd := ENTRY_MAX
+	var boxes := _done_boxes(roads)
+	for r in roads.roads:
+		if not boxes.has(int(r.id)) or not (boxes[int(r.id)] as Rect2).has_point(Vector2(p.x, p.z)): continue
+		var near := Roads.nearest_on(r.puntos, p)
+		if float(near.d) < bd:
+			bd = float(near.d)
+			best = {"camino": int(r.id), "s": float(near.s), "pos": near.pos, "d": float(near.d)}
+	return best
+
+## La mejor ruta por la red de `a` a `b` caminando a `speed` m/s (puro): {} si no hay red cerca o si
+## derecho se llega antes. Si conviene: {entrada, salida, puntos, factores, tiempo, directo}: `puntos`
+## va de la entrada a la salida por los caminos y `factores[i]` es lo que rinde el pedazo que termina en
+## el punto i (el primero, 1).
+static func best(roads: Roads, a: Vector3, b: Vector3, speed: float) -> Dictionary:
+	if roads == null or roads.roads.is_empty() or speed <= 0.0: return {}
+	var direct := Vector2(a.x - b.x, a.z - b.z).length() / speed
+	var e1 := nearest_entry(roads, a)
+	var e2 := nearest_entry(roads, b)
+	if e1.is_empty() or e2.is_empty(): return {}
+	var off := (float(e1.d) + float(e2.d)) / speed
+	if off >= direct * (1.0 - MARGIN): return {}   # solo entrar y salir ya cuesta más que ir derecho
+	var legs := _shortest(roads, e1, e2, speed)
+	if legs.is_empty(): return {}
+	var total := off + float(legs.tiempo)
+	if total >= direct * (1.0 - MARGIN) or direct - total < MIN_GAIN_S: return {}
+	var pts := PackedVector3Array()
+	var fac := PackedFloat32Array()
+	for leg in legs.tramos:
+		_append(pts, fac, roads.get_road(int(leg[0])), float(leg[1]), float(leg[2]))
+	if pts.size() < 2: return {}
+	return {"entrada": e1.pos, "salida": e2.pos, "puntos": pts, "factores": fac, "tiempo": total, "directo": direct, "tiempo_camino": float(legs.tiempo)}
+
+## ¿El viaje por el camino sigue conviniendo con los tramos de verdad de la navegación? (puro) `first` y
+## `last`: los metros de ir hasta la entrada y de la salida al destino; `road_s`: el tiempo del camino;
+## `direct_m`: la línea recta de A a B (lo menos que puede costar ir derecho). Con un lago o un
+## acantilado entre A y la entrada, la línea recta decía "por el camino" y el rodeo real tardaba más.
+static func still_worth(first_m: float, road_s: float, last_m: float, direct_m: float, speed: float) -> bool:
+	if speed <= 0.0: return false
+	var total := (first_m + last_m) / speed + road_s
+	var direct := direct_m / speed
+	return total < direct * (1.0 - MARGIN) and direct - total >= MIN_GAIN_S
+
+## El largo (en el plano) de un recorrido.
+static func length_xz(path: PackedVector3Array) -> float:
+	var l := 0.0
+	for i in range(1, path.size()): l += Vector2(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z).length()
+	return l
+
+## El camino más rápido por la red de la entrada a la salida (Dijkstra sobre los cruces, con la entrada
+## y la salida como cruces de mentira en el medio de su camino): {tiempo, tramos: [[camino, desde_s,
+## hasta_s], …]} o {} si no se conectan.
+static func _shortest(roads: Roads, e1: Dictionary, e2: Dictionary, speed: float) -> Dictionary:
+	# Las aristas: [desde, hasta, camino, s_desde, s_hasta]; los cruces de mentira son "E1" y "E2"
+	var edges: Array = []
+	for r in roads.roads:
+		var cuts: Array = [[0.0, int(r.a)], [Roads.length_of(r.puntos), int(r.b)]]
+		if int(e1.camino) == int(r.id): cuts.append([float(e1.s), "E1"])
+		if int(e2.camino) == int(r.id): cuts.append([float(e2.s), "E2"])
+		cuts.sort_custom(func(x, y): return float(x[0]) < float(y[0]))
+		for k in range(1, cuts.size()):
+			edges.append([cuts[k - 1][1], cuts[k][1], int(r.id), float(cuts[k - 1][0]), float(cuts[k][0])])
+	if int(e1.camino) == int(e2.camino) and absf(float(e1.s) - float(e2.s)) < 0.01: return {}
+	var dist := {"E1": 0.0}
+	var prev := {}
+	var todo := ["E1"]
+	var done := {}
+	while not todo.is_empty():
+		var u = todo[0]
+		var ui := 0
+		for i in todo.size():
+			if float(dist[todo[i]]) < float(dist[u]):
+				u = todo[i]
+				ui = i
+		todo.remove_at(ui)
+		if done.has(u): continue
+		done[u] = true
+		if u is String and u == "E2": break
+		for e in edges:
+			var v = null
+			var sa := 0.0
+			var sb := 0.0
+			if _same(e[0], u):
+				v = e[1]
+				sa = float(e[3])
+				sb = float(e[4])
+			elif _same(e[1], u):
+				v = e[0]
+				sa = float(e[4])
+				sb = float(e[3])
+			else: continue
+			var r := roads.get_road(int(e[2]))
+			var nd := float(dist[u]) + time_along(r, sa, sb, speed)
+			var key = v
+			if not dist.has(key) or nd < float(dist[key]) - 1e-9:
+				dist[key] = nd
+				prev[key] = [u, int(e[2]), sa, sb]
+				todo.append(key)
+	if not dist.has("E2"): return {}
+	var legs: Array = []
+	var cur = "E2"
+	while not _same(cur, "E1"):
+		var pv: Array = prev[cur]
+		legs.push_front([pv[1], pv[2], pv[3]])
+		cur = pv[0]
+	return {"tiempo": float(dist["E2"]), "tramos": legs}
+
+static func _same(x, y) -> bool:
+	return typeof(x) == typeof(y) and x == y
+
+## Agrega los puntos de un camino de `from_s` a `to_s` (para atrás si to_s < from_s), con el factor
+## de cada pedazo.
+static func _append(pts: PackedVector3Array, fac: PackedFloat32Array, r: Dictionary, from_s: float, to_s: float) -> void:
+	var path: PackedVector3Array = r.puntos
+	var marks: Array = [from_s]   # los metros donde hay un punto, entre from_s y to_s
+	var acc := 0.0
+	var inner: Array = []
+	for i in range(1, path.size() - 1):
+		acc += Vector2(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z).length()
+		if acc > minf(from_s, to_s) + 0.01 and acc < maxf(from_s, to_s) - 0.01: inner.append(acc)
+	if to_s < from_s: inner.reverse()
+	marks.append_array(inner)
+	marks.append(to_s)
+	for k in marks.size():
+		var s := float(marks[k])
+		var q := Roads.point_at(path, s)
+		if not pts.is_empty() and Vector2(q.x - pts[-1].x, q.z - pts[-1].z).length() < 0.01: continue
+		pts.append(q)
+		fac.append(1.0 if pts.size() == 1 else factor_at(r, (float(marks[k - 1]) + s) * 0.5 if k > 0 else s))

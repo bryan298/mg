@@ -79,15 +79,17 @@ func _process(_delta: float) -> void:
 
 # ── Lo puro ─────────────────────────────────────────────────────────────────
 
-## Cómo va el camino, dicho (puro). `pr`: Roads.progress_of; `working`: cuántos lo trabajan ahora.
-static func status_of(pr: Dictionary, working: int) -> String:
+## Cómo va el camino, dicho (puro). `pr`: Roads.progress_of; `working`: cuántos lo trabajan ahora;
+## `lowest`: el nivel más bajo de lo hecho (-1 sin nada hecho): lo que acelera (13b).
+static func status_of(pr: Dictionary, working: int, lowest: int = 0) -> String:
 	var done := int(pr.hechos)
 	var total := int(pr.total)
-	if done >= total: return "Terminado."
+	var gain := int(round((RoadRoutes.factor(lowest) - 1.0) * 100.0))
+	if done >= total: return "Terminado: por él se camina un %d %% más rápido." % gain
 	if int(pr.sin_marcar) > 0: return "Hay %d árboles o rocas en el camino que nadie marcó: marcalos para talar con el hacha." % int(pr.sin_marcar)
 	var left := total - done
 	if int(pr.tapados) >= left: return "Esperan que talen %d árboles o rocas que lo tapan." % int(pr.en_pie)
-	var line := "Apisonado %d de %d tramos." % [done, total] if done > 0 else "Planeado: lo apisonan los peones libres."
+	var line := "Apisonado %d de %d tramos: lo hecho ya se camina un %d %% más rápido." % [done, total, gain] if done > 0 else "Planeado: lo apisonan los peones libres."
 	if int(pr.tapados) > 0: line += " %d %s la tala." % [int(pr.tapados), "espera" if int(pr.tapados) == 1 else "esperan"]
 	if working == 0 and done < total: line += " Ahora no lo trabaja nadie."
 	return line
@@ -116,7 +118,10 @@ func _refresh() -> void:
 	_length.text = "%d m · %d %s" % [int(round(Roads.length_of(r.puntos))), tramos, "tramo" if tramos == 1 else "tramos"]
 	var pr := Roads.progress_of(r, harvest.gone if harvest else {}, harvest.marked if harvest else {})
 	var working := roads.workers_of(selected)
-	_status.text = status_of(pr, working)
+	var lowest := 99
+	for t in r.tramos:
+		if int(t.nivel) >= 0: lowest = mini(lowest, int(t.nivel))
+	_status.text = status_of(pr, working, lowest if lowest < 99 else -1)
 	_workers.text = "Lo trabajan: %d" % working if working > 0 else ""
 	_workers.visible = working > 0
 	_remove_btn.text = "  ¿Seguro? Apretá otra vez  " if _remove_armed > 0.0 else "  Quitar el camino  "

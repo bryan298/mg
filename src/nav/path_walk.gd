@@ -15,14 +15,46 @@ extends RefCounted
 ## 460 cuadros a ×5; así, no.
 
 var points := PackedVector3Array()
+var factors := PackedFloat32Array()   ## lo que rinde cada pedazo (el que termina en el punto i): sobre un camino, más (13b); vacío, todo 1
 var index: int = 1               ## el próximo punto a alcanzar
 var position := Vector3.ZERO
 var walked: float = 0.0          ## metros caminados
 var _along: float = 0.0          ## metros andados en el tramo de ahora
 
-func _init(p_points: PackedVector3Array = PackedVector3Array()) -> void:
+func _init(p_points: PackedVector3Array = PackedVector3Array(), p_factors: PackedFloat32Array = PackedFloat32Array()) -> void:
 	points = p_points
+	factors = p_factors if p_factors.size() == p_points.size() else PackedFloat32Array()
 	position = points[0] if points.size() > 0 else Vector3.ZERO
+
+## Lo que rinde el pedazo que termina en el punto `i` (1 sin factores).
+func factor(i: int) -> float:
+	return maxf(factors[i], 0.01) if i < factors.size() else 1.0
+
+## Camina `t` segundos a `speed` m/s, cada pedazo con su factor (13b: sobre un camino, más rápido).
+## Devuelve el tiempo que sobra si llegó al final (0 si no llegó). Como `advance`, no depende de cómo
+## se reparte el tiempo: 10 s de una vez o en 600 cuadros terminan en el mismo lugar.
+func advance_time(t: float, speed: float) -> float:
+	if speed <= 0.0: return 0.0
+	while t > 0.0 and index < points.size():
+		var a := points[index - 1]
+		var b := points[index]
+		var seg := a.distance_to(b)
+		var v := speed * factor(index)
+		var rest := seg - _along
+		var need := rest / v
+		if need <= t:
+			position = b
+			t -= need
+			walked += rest
+			index += 1
+			_along = 0.0
+		else:
+			var d := v * t
+			_along += d
+			walked += d
+			t = 0.0
+			position = a.lerp(b, _along / seg)
+	return t if done() else 0.0
 
 func done() -> bool:
 	return index >= points.size()

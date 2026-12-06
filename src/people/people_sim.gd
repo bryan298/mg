@@ -53,7 +53,20 @@ var tents: Array = []
 var harvest: Harvest = null        ## lo que marcó el jugador para cosechar (paso 9.1)
 var sites: Sites = null            ## las obras que puso el jugador (paso 9.2)
 var fields: Fields = null          ## los campos de cultivo (la siembra, docs/SIEMBRA.md)
-var roads: Roads = null            ## los caminos (13a): los peones apisonan lo planeado
+## Los caminos (13a: los peones apisonan lo planeado; 13b: se camina más rápido por ellos y cada
+## viaje largo compara ir derecho con ir por la red, RoadRoutes)
+var roads: Roads = null:
+	set(v):
+		if roads and roads.changed.is_connected(_on_roads_changed): roads.changed.disconnect(_on_roads_changed)
+		roads = v
+		_roads_any = -1
+		if roads: roads.changed.connect(_on_roads_changed)
+var _roads_any := -1               ## ¿hay algo hecho en la red? (-1: hay que mirar)
+var _routes := {}                  ## id → {key, ruta, etapa, hasta, primero}: el viaje que va por los caminos (dos pedidos a la navegación)
+const ROUTE_MIN_M: float = 25.0    ## un viaje más corto que esto va derecho (ni se mira la red)
+
+func _on_roads_changed(_id: int) -> void:
+	_roads_any = -1
 var weather_state = null           ## el clima de verdad (WeatherState), para el frío (paso 8.2)
 var air_c: float = 15.0            ## la temperatura del aire ahora (Climate.air), para la barra de arriba
 var _weather := {}
@@ -128,9 +141,12 @@ func step(delta: float) -> void:
 		var waited: float = _sim_t - float(_asked_at.get(r[0], _sim_t))
 		_asked_at.erase(r[0])
 		if p and asked == _key(p):
-			_on_path(p, r[1])
-			if waited > 0.0 and _walks.has(p.id): _path_credit[p.id] = minf(float(_path_credit.get(p.id, 0.0)) + waited, PATH_CREDIT_MAX)
-		else: stats.stale += 1
+			_deliver(p, r[1])
+			if _waiting.has(p.id): _asked_at[p.id] = _sim_t - waited   # pidió el segundo pedazo del viaje por el camino: la espera sigue contando
+			elif waited > 0.0 and _walks.has(p.id): _path_credit[p.id] = minf(float(_path_credit.get(p.id, 0.0)) + waited, PATH_CREDIT_MAX)
+		else:
+			stats.stale += 1
+			if p and _routes.has(p.id) and String(_routes[p.id].key) != _key(p): _routes.erase(p.id)   # el viaje por el camino de un plan viejo
 	var cam := camera.global_position if camera else Vector3.INF
 	_weather = Climate.weather_of(weather_state)
 	air_c = Climate.air(Clock.day, Clock.hour, _weather)
@@ -251,11 +267,11 @@ func _walk_only(p: Person, delta: float) -> float:
 	if not p.walking or delta <= 0.0: return 0.0
 	var w := _walk_of(p)
 	if w == null or w.done(): return 0.0
-	var rest := w.advance(p.speed * delta)
+	var rest_t := w.advance_time(delta, p.speed)   # cada pedazo con su factor (13b: sobre el camino, más rápido)
 	p.position = w.position
 	p.walking = not w.done()
 	if p.walking: p.heading = w.heading()
-	return delta - rest / p.speed
+	return delta - rest_t
 
 ## La persona gasta `dt` segundos de juego en su plan (y decide otro cuando lo termina).
 func think(p: Person, dt: float) -> void:
@@ -338,7 +354,7 @@ func _run(p: Person, t: float) -> float:
 				_next(p)
 				return t
 			var pace: float = p.speed * float(st.get("lento", 1.0)) * float(st.get("corre", 1.0))
-			var rest := w.advance(pace * t)
+			var rest_t := w.advance_time(t, pace)   # cada pedazo con su factor (13b: sobre el camino, más rápido)
 			p.position = w.position
 			p.walking = not w.done()
 			if p.walking:
@@ -350,7 +366,7 @@ func _run(p: Person, t: float) -> float:
 				unreachable_log.append({"id": p.id, "adonde": Plan.target(st), "quedo": Vector2(p.position.x, p.position.z), "puntos": w.points.size()})
 				if unreachable_log.size() > 20: unreachable_log.pop_front()
 			_next(p)
-			return rest / pace
+			return rest_t
 		"esperar":
 			var need: float = SaveGame.num(st, "s") - p.step_t
 			if t < need:
@@ -1106,7 +1122,10 @@ func _urgent(p: Person) -> bool:
 	# cierva trece horas de juego con la comida y el agua bajando hasta cero, y se murió con raciones en las
 	# pilas). No corta lo que ya come o toma ni lo que no se suelta (URGENT_KEEP); una vez por hora de juego
 	# como mucho, por si lo que hay para comer no se alcanza (si no, cortaba y volvía al trabajo cada paso)
-	if _starving(p) and not p.plan.any(func(x): return String(x.get("k", "")) in URGENT_KEEP) and now_hours() - float(_urgent_cut.get(p.id, -99.0)) >= 1.0:
+	# Tampoco lo que lleva a SU casa (leña, agua, comida): cortado a mitad, lo cargado vuelve a la pila, decide
+	# lo mismo y vuelve a empezar (el año emulado del 5-dic: una enferma helada con la casa sin leña fue y vino
+	# ocho horas entre la pila y dos metros más allá, sin tomar nunca, y se murió de sed con el pozo a mano)
+	if _starving(p) and not p.plan.any(func(x): return String(x.get("k", "")) in URGENT_KEEP) and not _bringing_home(p) and now_hours() - float(_urgent_cut.get(p.id, -99.0)) >= 1.0:
 		_urgent_cut[p.id] = now_hours()
 		return true
 	# En cama (enfermo, 12f, o herido): con hambre o sed fuertes se levanta. Solo eso: el frío o el sueño no
@@ -1122,6 +1141,16 @@ func _urgent(p: Person) -> bool:
 	if has_water() and Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT: return true
 	if not tents.is_empty() and Needs.value(p, Needs.WARMTH) < PeopleBalance.COLD: return true   # helado: deja de esperar y va a calentarse
 	return Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT and _food_left()
+
+## ¿Lleva algo a SU casa? (un paso "guardar" a su casa en lo que le queda del plan; lo del mercader a
+## otras casas, no: es su trabajo)
+func _bringing_home(p: Person) -> bool:
+	var mine := int(_home_of(p).get("id", -1))
+	if mine < 0: return false
+	for i in range(p.step, p.plan.size()):
+		var st: Dictionary = p.plan[i]
+		if st.get("k") == "guardar" and SaveGame.whole(st, "casa", -2) == mine: return true
+	return false
 
 ## Lo que el hambre o la sed fuertes no cortan: lo que ya come o toma, el sueño, el calor, la cama (la corta
 ## su propia regla), y lo que no se suelta a mitad (un herido al hombro, una pelea, el refugio, la campana,
@@ -2319,6 +2348,7 @@ func _drop(p: Person) -> void:
 	if _waiting.has(p.id):
 		_waiting.erase(p.id)
 		queue.cancel(p.id)
+	_routes.erase(p.id)
 	_asked_at.erase(p.id)   # la espera terminó sin camino: un pedido nuevo cuenta desde cero (el revisor: regalaba hasta 12 s)
 	_path_credit.erase(p.id)   # y lo que esperó no es de su plan nuevo
 
@@ -2338,14 +2368,89 @@ func _walk_of(p: Person) -> PathWalk:
 func _ask_path(p: Person, st: Dictionary) -> void:
 	var tg := Plan.target(st)
 	var to := Vector3(tg.x, terrain.get_height(tg.x, tg.y) if terrain else 0.0, tg.y)
+	_routes.erase(p.id)
+	var ruta := _road_route(p, st, to)
+	if not ruta.is_empty():   # por el camino (13b): primero hasta la entrada; la salida, cuando llegue ese
+		_routes[p.id] = {"key": _key(p), "ruta": ruta, "etapa": 1, "hasta": to}
+		_request(p, p.position, ruta.entrada)
+	else:
+		_request(p, p.position, to)
+
+## Pide un camino a la navegación (en la fila, o en el acto en las pruebas).
+func _request(p: Person, from: Vector3, to: Vector3) -> void:
 	if sync_paths:
-		_on_path(p, query.call(p.position, to))
+		_deliver(p, query.call(from, to))
 	else:
 		_waiting[p.id] = _key(p)
 		if not _asked_at.has(p.id): _asked_at[p.id] = _sim_t   # el primer pedido: uno que lo reemplaza conserva su lugar en la fila (PathQueue) y su espera
-		queue.request(p.id, p.position, to, frame)
+		queue.request(p.id, from, to, frame)
 
-func _on_path(p: Person, path: PackedVector3Array) -> void:
+## ¿Va por los caminos? (13b) La ruta de RoadRoutes si conviene; {} si va derecho. La caza y la huida
+## van por el campo; un viaje corto ni mira la red.
+func _road_route(p: Person, st: Dictionary, to: Vector3) -> Dictionary:
+	if roads == null or st.has("presa") or st.get("huye", false) == true or st.get("aleja", false) == true: return {}
+	if Vector2(p.position.x - to.x, p.position.z - to.z).length() < ROUTE_MIN_M: return {}
+	if _roads_any < 0: _roads_any = 1 if RoadRoutes.any_done(roads) else 0
+	if _roads_any == 0: return {}
+	var pace: float = p.speed * float(st.get("lento", 1.0)) * float(st.get("corre", 1.0))
+	return RoadRoutes.best(roads, p.position, to, pace)
+
+## Llegó un camino de la navegación. Si el viaje va por los caminos, son dos pedidos: hasta la entrada y
+## desde la salida; con los dos, el recorrido entero es [hasta la entrada] + [el camino] + [desde la
+## salida]. Si la entrada no se alcanza, va derecho.
+func _deliver(p: Person, path: PackedVector3Array) -> void:
+	var rt: Dictionary = _routes.get(p.id, {})
+	if rt.is_empty() or String(rt.key) != _key(p):
+		_routes.erase(p.id)
+		_on_path(p, path)
+		return
+	var ruta: Dictionary = rt.ruta
+	var pace: float = p.speed * float(p.current_step().get("lento", 1.0)) * float(p.current_step().get("corre", 1.0))
+	var straight := Vector2(p.position.x - rt.hasta.x, p.position.z - rt.hasta.z).length()
+	if int(rt.etapa) == 1:
+		var end: Vector3 = path[path.size() - 1] if path.size() > 0 else p.position
+		# La entrada no se alcanza, o llegar a ella es un rodeo (un lago en el medio): derecho, sin pedir lo demás
+		if Vector2(end.x - ruta.entrada.x, end.z - ruta.entrada.z).length() > ARRIVE_SLACK or not RoadRoutes.still_worth(RoadRoutes.length_xz(path), float(ruta.tiempo_camino), 0.0, straight, pace):
+			_route_off(p, rt)
+			return
+		rt.primero = path
+		rt.etapa = 2
+		_request(p, ruta.salida, rt.hasta)
+		return
+	# El tramo de la salida: tiene que empezar en la salida y llegar; y todo junto, ganarle a ir derecho
+	var start: Vector3 = path[0] if path.size() > 0 else Vector3.INF
+	var arrives := path.size() > 0 and Vector2(path[path.size() - 1].x - rt.hasta.x, path[path.size() - 1].z - rt.hasta.z).length() <= ARRIVE_SLACK
+	if start == Vector3.INF or Vector2(start.x - ruta.salida.x, start.z - ruta.salida.z).length() > ARRIVE_SLACK or not arrives \
+			or not RoadRoutes.still_worth(RoadRoutes.length_xz(rt.primero), float(ruta.tiempo_camino), RoadRoutes.length_xz(path), straight, pace):
+		_route_off(p, rt)
+		return
+	_routes.erase(p.id)
+	var full := PackedVector3Array()
+	var fac := PackedFloat32Array()
+	for q in (rt.primero as PackedVector3Array):
+		full.append(q)
+		fac.append(1.0)
+	var road_pts: PackedVector3Array = ruta.puntos
+	var road_fac: PackedFloat32Array = ruta.factores
+	for i in road_pts.size():
+		if not full.is_empty() and full[-1].distance_to(road_pts[i]) < 0.01: continue
+		full.append(road_pts[i])
+		fac.append(road_fac[i] if i > 0 else 1.0)
+	for q in path:
+		if not full.is_empty() and full[-1].distance_to(q) < 0.01: continue
+		full.append(q)
+		fac.append(1.0)
+	stats["por_camino"] = int(stats.get("por_camino", 0)) + 1
+	_on_path(p, full, fac)
+
+## El viaje por el camino no sirvió (la entrada o la salida no se alcanzan, o el rodeo real tarda más):
+## derecho, como si nunca se hubiera mirado la red.
+func _route_off(p: Person, rt: Dictionary) -> void:
+	_routes.erase(p.id)
+	stats["camino_descartado"] = int(stats.get("camino_descartado", 0)) + 1
+	_request(p, p.position, rt.hasta)
+
+func _on_path(p: Person, path: PackedVector3Array, factors: PackedFloat32Array = PackedFloat32Array()) -> void:
 	var st := p.current_step()
 	if st.get("k") != "ir": return   # ya no iba a ningún lado
 	# ¿Llega? Un destino en el agua o encerrado no se camina "hasta donde dé": se elige otro
@@ -2365,9 +2470,11 @@ func _on_path(p: Person, path: PackedVector3Array) -> void:
 		p.step_t = 0.0
 		return
 	_fails.erase(p.id)
-	if path.size() < 2: path = PackedVector3Array([p.position, p.position])
+	if path.size() < 2:
+		path = PackedVector3Array([p.position, p.position])
+		factors = PackedFloat32Array()
 	else: path[0] = p.position
-	_walks[p.id] = {"key": _key(p), "walk": PathWalk.new(path)}
+	_walks[p.id] = {"key": _key(p), "walk": PathWalk.new(path, factors)}
 
 ## El camino a una obra o a algo marcado no llega: eso se deja de lado UNREACHABLE_HOURS y se
 ## avisa una sola vez, con dónde está (lo que más se critica de Farthest Frontier: la gente que
@@ -2466,6 +2573,7 @@ func _forget_one(id: int) -> void:
 	_asked_at.erase(id)
 	_path_credit.erase(id)
 	_urgent_cut.erase(id)
+	_routes.erase(id)
 	if roads: roads.release(id)
 
 ## Las carretillas que la gente tiene en la mano (Person.barrow, que se guarda) se anotan en Sites,
@@ -2569,6 +2677,7 @@ func _cradles_now() -> void:
 func _forget() -> void:
 	_fails.clear()
 	_walks.clear()
+	_routes.clear()
 	_waiting.clear()
 	_asked_at.clear()
 	_path_credit.clear()
