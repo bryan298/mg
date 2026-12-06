@@ -11,6 +11,7 @@ extends Node
 
 const CHECK_HOUR: int = 9     ## a qué hora se mira (el aviso, de día)
 const WALK_FROM := 3.0        ## adónde caminan: a tantos metros del centro del campamento…
+const SAFE_MARGIN := 14.0     ## el camino de la playa a la aldea pasa a más de esto de los lobos y los jabalíes
 const WALK_TO := 6.0          ## … hasta tantos
 
 var arrivals: Arrivals = null
@@ -68,7 +69,10 @@ func _reachable(beach: Vector3) -> bool:
 	var path: PackedVector3Array = people_sim.query.call(people_sim.camp, beach)
 	if path.is_empty(): return false
 	var last := path[path.size() - 1]
-	return Vector2(last.x - beach.x, last.z - beach.z).length() < 3.0
+	if Vector2(last.x - beach.x, last.z - beach.z).length() >= 3.0: return false
+	# Ni por el territorio de los lobos ni por el revolcadero de un jabalí (con margen: el gruñido llega a 12 m)
+	var run: WildlifeRun = people_sim.wildlife_run
+	return run == null or not Arrivals.path_crosses(path, func(q: Vector3) -> bool: return run.danger_at(q, SAFE_MARGIN))
 
 ## La tirada de un día (sale de la semilla de la isla y del día: guardar y cargar no la repite).
 static func day_rng(world_seed: int, day: int) -> RandomNumberGenerator:

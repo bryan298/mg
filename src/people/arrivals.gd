@@ -44,6 +44,20 @@ static func arrive_text(names: Array) -> String:
 	var who := ", ".join(names.slice(0, names.size() - 1)) + " y " + String(names.back()) if names.size() > 1 else String(names[0])
 	return "Llegó un bote con %s. Caminan hasta la aldea." % who
 
+## ¿Pasa `path` por un lugar peligroso? (puro) `danger(pos)`: el territorio de los lobos o el revolcadero de un
+## jabalí. Se prueba cada `step` m. Los que llegan caminan derecho de la playa a la aldea: si el camino cruza
+## un revolcadero, el jabalí los carga (el año emulado del 6-dic, semilla 1234: trece familias llegaron por mar
+## y el jabalí mató a casi todas en el camino). Esa playa no sirve: se busca otra.
+static func path_crosses(path: PackedVector3Array, danger: Callable, step: float = 4.0) -> bool:
+	if not danger.is_valid(): return false
+	for i in path.size():
+		if bool(danger.call(path[i])): return true
+		if i == 0: continue
+		var n := int(path[i - 1].distance_to(path[i]) / maxf(step, 0.5))
+		for k in range(1, n):
+			if bool(danger.call(path[i - 1].lerp(path[i], float(k) / float(n)))): return true
+	return false
+
 const BEACH_MAX_H: float = 1.2        ## una playa: a lo sumo esto sobre el mar (no un acantilado)
 
 ## La playa más cerca del campamento (puro con el terreno): un punto de tierra BAJO con mar (no

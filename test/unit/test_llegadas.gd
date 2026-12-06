@@ -72,3 +72,15 @@ func test_bajan_de_viaje_no_naufragos() -> void:
 	var people := People.new()
 	var fam := people.add_family(2, 5, Vector3.ZERO, null, 30.0)
 	for k in Needs.KEYS: assert_eq(Needs.value(fam[0], k), People.ARRIVAL_NEEDS, k)
+
+## El camino de la playa a la aldea no cruza un lugar peligroso (el año emulado del 6-dic, semilla 1234: trece
+## familias llegaron por mar y el jabalí del revolcadero que había en el camino mató a casi todas).
+func test_el_camino_de_la_playa_no_cruza_el_revolcadero() -> void:
+	var wallow := Vector3(50, 0, 0)
+	var danger := func(q: Vector3) -> bool: return q.distance_to(wallow) < 15.0
+	var straight := PackedVector3Array([Vector3(0, 0, 0), Vector3(100, 0, 0)])   # dos puntos lejos del revolcadero, pero el tramo lo cruza
+	assert_true(Arrivals.path_crosses(straight, danger), "se prueba el tramo, no solo sus puntas")
+	var around := PackedVector3Array([Vector3(0, 0, 0), Vector3(50, 0, 30), Vector3(100, 0, 0)])
+	assert_false(Arrivals.path_crosses(around, danger), "rodeándolo, no")
+	assert_true(Arrivals.path_crosses(PackedVector3Array([Vector3(45, 0, 5)]), danger), "un punto adentro")
+	assert_false(Arrivals.path_crosses(straight, Callable()), "sin fauna, ninguna playa es peligrosa")
