@@ -18,6 +18,7 @@ const OPTIONS := [["deposito", "Depósito (B)", KEY_B], ["choza", "Choza (V)", K
 	["molino", "Molino", KEY_NONE], ["panaderia", "Panadería", KEY_NONE], ["tejedor", "Telar", KEY_NONE], ["sastre", "Sastrería", KEY_NONE], ["zapatero", "Zapatería", KEY_NONE],
 	["aserradero", "Aserradero", KEY_NONE], ["barrero", "Barrero", KEY_NONE], ["horno_tejas", "Horno de tejas", KEY_NONE], ["cantera", "Cantera", KEY_NONE]]   # 12b · 12d (las letras libres las usa la cámara)   # la siembra · los bueyes (10·3) · el mercado (10·4) · la muerte (11.5·4)
 const MAX_SLOPE: float = 10.0
+const DANGER_MARGIN: float = 8.0   ## una obra, a más de esto del territorio de los lobos o de un revolcadero
 const GAP_SITES: float = 2.0       ## entre obras, además de los radios
 
 var sites: Sites = null
@@ -172,6 +173,9 @@ func check(pos: Vector3, clearing := false) -> String:
 	if fields and on_field(fields.fields, pos, r): return "pisa un campo"
 	if roads and roads.near(pos, r + Roads.CLEAR): return "pisa un camino"
 	if Sites.piles_on_water({"tipo": tipo, "pos": pos, "yaw": yaw}, terrain): return "su pila cae en el agua"
+	if wildlife:   # ni en el territorio de los lobos ni junto a un revolcadero: nadie iría a levantarla (7-dic)
+		var beast := wildlife.danger_place(pos, r + DANGER_MARGIN)
+		if beast != "": return "es el territorio de los lobos: nadie iría" if beast == "lobo" else "hay un revolcadero de jabalí: nadie iría"
 	var info: Dictionary = Sites.BUILDINGS[tipo]
 	if info.has("costa") and harvest:   # la choza del pescador: su zona tiene que tener orilla (sin contar lo que ella misma tapa)
 		var cover := Sites.cover_radius(tipo)

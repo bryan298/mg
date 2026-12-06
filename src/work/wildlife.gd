@@ -70,6 +70,16 @@ func setup(p_places: Array, p_seed: int, day: int) -> void:
 	last_day = day
 
 ## Cuántos viven en el lugar `i`.
+## ¿Cae `pos` (con `margin` m) en el territorio de los lobos o en el revolcadero de un jabalí que tengan
+## animales? "" o la especie. Lo que no depende de dónde anda cada uno: para poner una obra, o para que
+## nadie le lleve material (la aldea de muestra del 7-dic, semilla 314: una obra junto a un revolcadero y
+## once muertos en tres días, uno detrás del otro, yendo a levantarla y a levantar a los caídos).
+func danger_place(pos: Vector3, margin: float = 8.0) -> String:
+	for pl in places:
+		if not String(pl.especie) in ["lobo", "jabali"] or count(int(pl.i)) == 0: continue
+		if Vector2(pos.x - pl.centro.x, pos.z - pl.centro.z).length() <= float(pl.radio) + margin: return String(pl.especie)
+	return ""
+
 func count(i: int) -> int:
 	var n := 0
 	for a in animals.values():

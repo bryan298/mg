@@ -194,3 +194,19 @@ func test_lo_que_tapa_la_obra_se_tala_antes() -> void:
 	assert_eq(s.obra_clearing({0: true}), [2], "lo que sigue en pie")
 	s.get_site(far).estado = "lista"
 	assert_eq(s.obra_clearing({}), [0], "terminada, ya no cuenta")
+
+## La obra junto a los lobos o a un jabalí espera: nadie le lleva material ni la levanta (la aldea de muestra
+## del 7-dic, semilla 314: una obra junto a un revolcadero y once muertos en tres días, uno detrás del otro).
+func test_la_obra_en_peligro_espera() -> void:
+	var s := Sites.new()
+	var near := s.place("choza", Vector3(20, 0, 0))
+	var far := s.place("choza", Vector3(200, 0, 0))
+	var wallow := Vector3(22, 0, 0)
+	var danger := func(q: Vector3) -> bool: return q.distance_to(wallow) < 20.0
+	assert_eq(s.next_haul(Vector3.ZERO, {"madera": 10})[0], near, "sin peligro, la más cerca")
+	assert_eq(s.next_haul(Vector3.ZERO, {"madera": 10}, 0.0, {}, false, danger)[0], far, "la que está junto al revolcadero espera")
+	for id in [near, far]: s.get_site(id).llego = Sites.pide_of(s.get_site(id)).duplicate()
+	assert_eq(s.next_build(Vector3.ZERO), near)
+	assert_eq(s.next_build(Vector3.ZERO, 0.0, false, {}, danger), far, "y nadie la levanta")
+	s.get_site(far).estado = "lista"
+	assert_eq(s.next_build(Vector3.ZERO, 0.0, false, {}, danger), -1, "si solo queda la peligrosa, nada")

@@ -377,3 +377,18 @@ func test_al_que_pelea_no_lo_rematan() -> void:
 	assert_true(bow.viva, "el cazador que salió a defender, con el arco, tampoco")
 	var deer := _caught([Plan.hunt(-1, -1, Vector3(100, 5, 100), "caza un ciervo")], true)
 	assert_false(deer.viva, "el que cazaba ciervos y se topa con la manada no pelea con ella: huye")
+
+## El lugar peligroso (puro): el territorio de los lobos o el revolcadero de un jabalí, mientras tengan animales.
+func test_el_lugar_peligroso() -> void:
+	var w := Wildlife.new()
+	w.setup([{"i": 0, "especie": "lobo", "centro": Vector3(100, 5, 100), "radio": 26.0, "tope": 4, "inicial": 2, "giro": 0.0},
+		{"i": 1, "especie": "jabali", "centro": Vector3(300, 5, 100), "radio": 10.0, "tope": 4, "inicial": 1, "giro": 0.0},
+		{"i": 2, "especie": "ciervo", "centro": Vector3(500, 5, 100), "radio": 30.0, "tope": 8, "inicial": 4, "giro": 0.0}], 7, 10)
+	assert_eq(w.danger_place(Vector3(110, 5, 100)), "lobo")
+	assert_eq(w.danger_place(Vector3(100, 5, 100 + 26 + 7)), "lobo", "con el margen")
+	assert_eq(w.danger_place(Vector3(100, 5, 100 + 26 + 9)), "", "afuera del margen")
+	assert_eq(w.danger_place(Vector3(305, 5, 100)), "jabali")
+	assert_eq(w.danger_place(Vector3(500, 5, 100)), "", "los ciervos no son peligro")
+	for id in w.animals.keys():
+		if String(w.animals[id].especie) == "jabali": w.kill(id)
+	assert_eq(w.danger_place(Vector3(305, 5, 100)), "", "sin jabalíes, el revolcadero ya no es peligro")

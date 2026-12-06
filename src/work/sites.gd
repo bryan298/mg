@@ -1091,11 +1091,13 @@ func supplied(id: int) -> bool:
 ## en las pilas (`available`: kind → libres); las de prioridad alta primero, después la más
 ## cerca de `from`. Las que no se alcanzan (`now`: horas de juego) quedan de lado. [] si no hay.
 ## `held`: lo que esperan los bueyes ({obra: {kind: n}}, Oxen.hold, 10·3b), que no se lleva a mano.
-func next_haul(from: Vector3, available: Dictionary, now: float = 0.0, held: Dictionary = {}, only_homes := false) -> Array:
+## `danger(pos)`: la obra junto a los lobos o a un jabalí espera (nadie le lleva nada ni la levanta: 7-dic).
+func next_haul(from: Vector3, available: Dictionary, now: float = 0.0, held: Dictionary = {}, only_homes := false, danger: Callable = Callable()) -> Array:
 	var best: Array = []
 	var best_d := INF
 	for s in sites:
 		if not in_works(s) or blocked(s.id, now): continue
+		if danger.is_valid() and bool(danger.call(s.pos)): continue
 		if only_homes and (not BUILDINGS[s.tipo].has("camas") or s.has("mejora")): continue   # solo las casas nuevas (el del puesto parado: las casas primero, 5-dic)
 		for k in asks_of(s):
 			if missing(s.id, k) - int(held.get(int(s.id), {}).get(k, 0)) <= 0 or int(available.get(k, 0)) <= 0: continue
@@ -1136,11 +1138,12 @@ func deliver(id: int, kind: String, n: int, who: int) -> bool:
 ## La obra lista para levantar que toca (prioridad alta primero, después la más cerca), con
 ## lugar para otro constructor (-1 si ninguna).
 ## `gone`: lo cosechado (Harvest.gone): la obra con su lugar sin limpiar no se levanta (6-dic).
-func next_build(from: Vector3, now: float = 0.0, only_homes := false, gone: Dictionary = {}) -> int:
+func next_build(from: Vector3, now: float = 0.0, only_homes := false, gone: Dictionary = {}, danger: Callable = Callable()) -> int:
 	var best := -1
 	var best_d := INF
 	for s in sites:
 		if not supplied(s.id) or blocked(s.id, now) or not cleared(s, gone): continue
+		if danger.is_valid() and bool(danger.call(s.pos)): continue
 		if only_homes and (not BUILDINGS[s.tipo].has("camas") or s.has("mejora")): continue
 		if _builders.get(s.id, {}).size() >= int(BUILDINGS[s.tipo].constructores): continue
 		var d: float = from.distance_squared_to(s.pos) - float(s.get("prioridad", 0)) * 1.0e8

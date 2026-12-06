@@ -1873,6 +1873,13 @@ func _check_stalled() -> void:
 		var coming := 0
 		for k in Sites.asks_of(st): coming += sites.incoming(int(st.id), k)
 		var upgrading: bool = st.has("mejora")
+		var beast: String = wildlife.danger_place(st.pos) if wildlife else ""   # junto a los lobos o a un jabalí nadie le lleva nada ni la levanta (7-dic): que se sepa por qué
+		if beast != "":
+			if not bool(st.get("aviso_peligro", false)):
+				st["aviso_peligro"] = true
+				if not quiet: Events.say("%s no avanza: está %s. Nadie va a ir mientras sigan ahí." % ["La mejora de la casa" if upgrading else Sites.named(String(st.tipo)).capitalize(), "en el territorio de los lobos" if beast == "lobo" else "junto al revolcadero de un jabalí"], "warning")
+			continue
+		st.erase("aviso_peligro")
 		var why := Sites.stalled_why(false, sites.builders_of(int(st.id)), coming, free, not upgrading and Sites.BUILDINGS[st.tipo].has("camas") and sites.homeless > 0)
 		var label := "La mejora de la casa" if upgrading else Sites.named(String(st.tipo))
 		label = label.left(1).to_upper() + label.substr(1)
