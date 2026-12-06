@@ -121,7 +121,7 @@ func _process(_d: float) -> bool:
 				shot_i += 1
 				return false
 			var s = m.sites.get_site(int(ids[tipo]))
-			m.camera_rig.yaw = float(s.yaw) + PI + 0.5
+			m.camera_rig.yaw = float(s.yaw) + 0.6   # de frente y un poco de costado, como la referencia
 			m.camera_rig.focus(s.pos, 16.0)
 			_next()
 		3:

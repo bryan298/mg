@@ -4098,7 +4098,7 @@ Pedido del usuario: "el pan, la ropa de lino y la casa que crece, calzado, const
 - **La casa que crece:** la lógica pura (`HouseLevels`, 24 pruebas, la escribió un agente): niveles, requisitos, costos, camas, calor y despensa. La integración queda para la próxima (5.23 dice qué falta).
 - **Los agentes:** dos de modelos en Blender (`salmar_talleres_a.py` y `_b.py`), uno de íconos y uno de la casa que crece. Los íconos de harina, pan y tablones reemplazan a los viejos del juego anterior (los nuevos siguen la referencia).
 - **Lo que hubo que tocar:** la ventana de oficios (una fila por edificio con puestos), el color de lo podrido del pan, y la prueba del mercado (sus pilas van en fila y con los bienes nuevos la de leña quedó más lejos). La sonda de la mejora de caminos ahora cuenta también la piedra en la mano.
-- **El lote:** 738 pruebas; 66 de 67 sondas sin fallas (la de la mejora de caminos, ya arreglada); la regresión, 0 de 14. El rendimiento dio 88 cuadros por segundo con Blender corriendo al lado: se vuelve a medir solo.
+- **El lote:** 738 pruebas; 66 de 67 sondas sin fallas (la de la mejora de caminos, ya arreglada); la regresión, 0 de 14. El rendimiento dio 88 cuadros por segundo con Blender corriendo al lado; medido solo, con los modelos nuevos, 119,5 (como antes).
 
 ## Lo que sigue
 
