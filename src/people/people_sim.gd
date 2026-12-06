@@ -1632,14 +1632,15 @@ func _set_plan(p: Person, plan: Array) -> void:
 ## de alrededor huyen y el cazador sale.
 func wolf_bite(p: Person, wolf: int, dmg: float) -> void:
 	if people.get_person(p.id) == null or p.fallen >= 0.0: return
-	var armed := p.age(float(Clock.day)) >= PeopleBalance.ADULT_AGE and Fight.armed_step(p.current_step())   # con qué peleaba, antes de caer
+	var armed := p.age(float(Clock.day)) >= PeopleBalance.ADULT_AGE and (Fight.armed_step(p.current_step()) or _plan_has_flag(p, "defensa"))   # con qué peleaba, antes de caer: la herramienta, o el arco del cazador que salió a defender (el que caza ciervos y se topa con los lobos, huye: no pelea)
 	if dmg > 0.0: hurt(p, dmg, "las mordidas de los lobos", true)
 	if p.health <= 0.0: return
 	if p.health <= Fight.FALLEN:   # cae: la manada lo remata o lo deja a punto de morir (decisión del usuario, 6-dic)
 		var pack := maxi(wildlife_run.attackers(p.id) if wildlife_run else 1, 1)
+		stats["manada_al_caer"] = pack   # para las sondas: cuántos lo atacaban (la chance de que lo rematen)
 		if Fight.finishes(p.rng, pack, armed):
 			stats["rematados"] = int(stats.get("rematados", 0)) + 1
-			hurt(p, p.health, "lo mató la manada de lobos", true)
+			hurt(p, p.health, "la manada de lobos", true)   # la lápida dice "de la manada de lobos" (el revisor)
 			return
 		p.health = minf(p.health, Fight.NEAR_DEATH)
 		fall(p)
@@ -1672,6 +1673,7 @@ func _wolf_after(person: int) -> int:
 func _react(p: Person, wolf: int) -> void:
 	var st := p.current_step()
 	if String(st.get("k", "")) in ["pelear", "refugiarse", "caido"] or st.get("huye", false) == true: return
+	if _plan_has_flag(p, "defensa") and _hunting(p, wolf): return   # el cazador que salió a defender sigue tirando (6-dic, el revisor: huía a la primera mordida y lo podían rematar)
 	if p.age(float(Clock.day)) >= PeopleBalance.ADULT_AGE and Fight.armed_step(st):
 		_set_plan(p, [Plan.fight(wolf, _tool_of(st), "se defiende del lobo")])
 	else:

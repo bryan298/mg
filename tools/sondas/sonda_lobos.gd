@@ -265,7 +265,8 @@ func _process(_d: float) -> bool:
 					_check("al que sueltan lo dejan a punto de morir", dora.health <= float(load("res://src/work/fight.gd").NEAR_DEATH) + 0.01, "vida %.1f" % dora.health)
 					var said: Array = notices.filter(func(n): return n.begins_with(dora.name.get_slice(" ", 0)) and n.contains("le quedan unas"))
 					_check("con unas pocas horas para levantarla", not said.is_empty(), str(said))
-				print("SONDA_LOBOS_REMATA %s · rematados %d" % ["muerta" if gone_p else "tendida", int(m.people_sim.stats.get("rematados", 0))])
+				print("SONDA_LOBOS_REMATA %s · rematados %d · la manada al caer: %d" % ["muerta" if gone_p else "tendida", int(m.people_sim.stats.get("rematados", 0)), int(m.people_sim.stats.get("manada_al_caer", -1))])
+				_check("la manada entera la atacaba (la chance sale de cuántos son)", int(m.people_sim.stats.get("manada_al_caer", 0)) >= 2, "%d" % int(m.people_sim.stats.get("manada_al_caer", -1)))
 				_next()
 				return false
 			if _wait(90000): return false

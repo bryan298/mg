@@ -1320,6 +1320,16 @@ static func clearing_hit(tipo: String, pos: Vector3, yaw: float, p: Vector3, r: 
 		if Vector2(p.x - at.x, p.z - at.z).length() < PILE_CLEAR + r: return true
 	return false
 
+## Hasta dónde llega la huella de `tipo` desde su centro (puro): para esconder los tocones de lo talado
+## (FellingView; el revisor: con el radio de la planta asomaban en las esquinas y bajo la pila).
+static func clearing_radius(tipo: String) -> float:
+	var info: Dictionary = BUILDINGS[tipo]
+	var hx := (float(info.get("ancho", info.get("solido", [float(info.radio) * 2.0])[0])) + CLEAR_MARGIN * 2.0) * 0.5
+	var hz := (float(info.get("fondo", info.get("solido", [0.0, float(info.radio) * 2.0])[1])) + CLEAR_MARGIN * 2.0) * 0.5
+	var out := maxf(float(info.radio), Vector2(hx, hz).length() + solid_center(info).length())
+	for e in info.get("pilas", []): out = maxf(out, (e[1] as Vector3).length() + PILE_CLEAR)
+	return out
+
 ## Anota lo que tapa el lugar de la obra (`all`) y lo que marcó ella (`mine`, lo que no estaba marcado).
 func set_clearing(id: int, all: Array, mine: Array) -> void:
 	var s := get_site(id)

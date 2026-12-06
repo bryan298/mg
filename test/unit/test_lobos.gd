@@ -225,6 +225,9 @@ func test_el_cazador_sale_a_defender() -> void:
 	sim.wolf_bite(ana, wolf, 5.0)
 	assert_true(hunter.plan.any(func(st): return st.get("k") == "cazar" and st.get("defensa", false) == true), "el cazador sale a tirarle al lobo")
 	assert_eq(int(hunter.plan[0].presa), wolf)
+	sim.wolf_bite(hunter, wolf, 5.0)   # lo muerde a él: sigue tirando (6-dic, el revisor: huía a la primera mordida)
+	assert_false(hunter.current_step().get("huye", false) == true, "no huye: %s" % str(hunter.current_step()))
+	assert_true(hunter.plan.any(func(st): return st.get("k") == "cazar" and st.get("defensa", false) == true), "sigue defendiendo")
 	Clock.day = int(keep[0])
 	Clock.hour = float(keep[1])
 
@@ -313,3 +316,64 @@ func test_el_lobo_herido_descansa() -> void:
 	assert_lt(changes, 4, "herido, se queda echado junto a la guarida (cambió %d veces)" % changes)
 	Clock.day = int(keep[0])
 	Clock.hour = float(keep[1])
+
+## La manada que voltea (decisión del usuario, 6-dic; 5.24), en el juego: con los tres lobos encima, al
+## desarmado que cae lo rematan o lo dejan a punto de morir; al que pelea, con la herramienta o con el arco,
+## nunca. El azar es el de la persona: se elige una semilla que remata y otra que no.
+func _seed_where(finish: bool) -> int:
+	for s in range(1, 500):
+		var r := RandomNumberGenerator.new()
+		r.seed = s
+		if (r.randf() < Fight.finish_chance(3, false)) == finish: return s
+	return 1
+
+func _pack_on(run: WildlifeRun, w: Wildlife, who: Person) -> void:
+	for id in w.animals:
+		var b: Dictionary = run._body(id)
+		b.estado = "ataca"
+		b.mira = who.id
+
+func _caught(plan: Array, finish: bool) -> Dictionary:
+	var keep := [Clock.day, Clock.hour]
+	Clock.day = 10
+	Clock.hour = 11.0
+	var pp := People.new()
+	var ana := pp.add(_person(Vector3(100, 5, 110)))
+	ana.plan = plan
+	var x := _world(3, pp)
+	var w: Wildlife = x[0]
+	var sim: PeopleSim = x[1]
+	var run: WildlifeRun = x[2]
+	_pack_on(run, w, ana)
+	ana.rng.seed = _seed_where(finish)
+	ana.health = 25.0
+	sim.wolf_bite(ana, w.animals.keys()[0], 5.0)   # cae (20 de vida)
+	var out := {"viva": pp.get_person(ana.id) != null, "vida": ana.health, "caida": ana.fallen >= 0.0,
+		"rematados": int(sim.stats.get("rematados", 0)), "manada": int(sim.stats.get("manada_al_caer", -1))}
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])
+	return out
+
+func test_la_manada_la_remata() -> void:
+	var r := _caught([Plan.wait(600.0, "junta bayas")], true)
+	assert_eq(r.manada, 3, "la chance sale de los tres que la atacan")
+	assert_false(r.viva, "la remataron")
+	assert_eq(r.rematados, 1)
+
+func test_o_la_deja_a_punto_de_morir() -> void:
+	var r := _caught([Plan.wait(600.0, "junta bayas")], false)
+	assert_true(r.viva)
+	assert_true(r.caida, "tendida")
+	assert_lte(r.vida, Fight.NEAR_DEATH, "a punto de morir")
+	assert_eq(r.rematados, 0)
+
+func test_al_que_pelea_no_lo_rematan() -> void:
+	var axe := _caught([Plan.fight(-1, "hacha", "se defiende del lobo")], true)
+	assert_true(axe.viva, "con el hacha, aunque el azar diga que sí")
+	assert_true(axe.caida)
+	var defend := Plan.hunt(-1, -1, Vector3(100, 5, 100), "defiende a alguien del lobo")
+	defend["defensa"] = true
+	var bow := _caught([defend], true)
+	assert_true(bow.viva, "el cazador que salió a defender, con el arco, tampoco")
+	var deer := _caught([Plan.hunt(-1, -1, Vector3(100, 5, 100), "caza un ciervo")], true)
+	assert_false(deer.viva, "el que cazaba ciervos y se topa con la manada no pelea con ella: huye")

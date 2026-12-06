@@ -401,7 +401,7 @@ func _think_wolf(a: Dictionary, b: Dictionary, folks: Array) -> void:
 	# Echado, quieto o recorriendo: ¿alguien en su territorio?
 	var see: float = float(sp.ve_noche) if night else float(sp.ve_dia)
 	for p in folks:
-		if p.fallen >= 0.0: continue
+		if p.fallen >= 0.0 or people_sim.people.get_person(p.id) == null: continue   # el que murió en este mismo cuadro (el revisor)
 		if _flat(p.position, a.pos) < see and _flat(p.position, den) <= terr + 6.0:
 			_pack(a, p, "acecha")
 			return
@@ -443,7 +443,7 @@ func _bite_step(a: Dictionary, b: Dictionary, dt: float) -> void:
 		a.vida = minf(float(a.vida) + WOLF_HEAL * dt, Fight.WOLF_HP)
 	if String(b.estado) != "ataca": return
 	var p: Person = people_sim.people.get_person(int(b.mira))
-	if p == null or p.fallen >= 0.0: return
+	if p == null or p.fallen >= 0.0 or p.hidden(): return   # ya adentro de la casa, no (el revisor: lo mordían hasta que el lobo volvía a pensar)
 	var running: bool = p.current_step().get("huye", false) == true
 	if _flat(p.position, a.pos) > (Fight.LUNGE if running else Fight.REACH): return   # al que huye, de un salto (6-dic)
 	b.bite_t = float(b.get("bite_t", 0.0)) - dt
