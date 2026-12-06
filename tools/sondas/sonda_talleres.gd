@@ -7,7 +7,9 @@ extends SceneTree
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_talleres.gd -- semilla=1234
 var OUT := _fotos() + "/salmar_sondas/reinicio/talleres/"
 const TIPOS := ["molino", "panaderia", "tejedor", "sastre", "zapatero", "aserradero", "horno_tejas", "cantera", "barrero"]
-const CON_GENTE := ["molino", "panaderia", "tejedor", "sastre", "aserradero", "cantera"]
+## Con ocho náufragos no alcanza para los nueve a la vez: dos grupos (`grupo=2` en la línea de comandos: el
+## barrero, el horno de tejas y la zapatería, que en el primero quedan sin gente).
+var CON_GENTE := ["molino", "panaderia", "tejedor", "sastre", "aserradero", "cantera"]
 var fase := 0
 var t0 := 0
 var m = null
@@ -17,11 +19,12 @@ var fails := 0
 var ids := {}            ## tipo → obra
 ## Lo que da cada uno: se mide con lo producido y no con su pila, porque lo de un taller lo gasta el
 ## siguiente (la tela, la sastrería) y la gente se lleva lo que usa (las túnicas, para ponérselas).
-const DA := {"molino": "harina", "panaderia": "pan", "tejedor": "tela", "sastre": "ropa", "aserradero": "tablones", "cantera": "piedra"}
+const DA := {"molino": "harina", "panaderia": "pan", "tejedor": "tela", "sastre": "ropa", "aserradero": "tablones", "cantera": "piedra", "barrero": "arcilla", "horno_tejas": "tejas", "zapatero": "zapatos"}
 var base := {}           ## lo producido de cada cosa al empezar
 var shot_i := 0
 
 func _initialize() -> void:
+	if "grupo=2" in OS.get_cmdline_user_args(): CON_GENTE = ["barrero", "horno_tejas", "zapatero"]
 	DirAccess.make_dir_recursive_absolute(OUT)
 	change_scene_to_file("res://src/main/main.tscn")
 func _shot(n: String) -> void:

@@ -76,6 +76,7 @@ var village := false
 var showcase := false          ## muestra=1: la aldea de muestra: arranca con más provisiones, más semillas y siete parejas que llegan en bote los primeros días (manos de sobra para armar todo)
 var village_from := 29         ## desde qué día juega la aldea (el primer año queda como el de base; en la de muestra, desde el día 2)
 var boats_sent := 0
+var fisher_early := false      ## casapesca=1: en la partida orgánica, la casa del pescador ya el primer año (el día 8, con las chozas): para medir sola esa idea
 var street := {}               ## {a, dir, largo, c: el cruce, perp, ramal: largo de cada ramal}
 var lots: Array = []           ## [{en: Vector3 sobre la calle, n: Vector3 hacia el lote, cruce: bool, usado: bool}]
 var street_ids: Array = []     ## lo trazado: "principal", "ramal1", "ramal-1" (para no repetir)
@@ -108,6 +109,7 @@ func _initialize() -> void:
 		if a.begins_with("oficio="): trace_job = a.get_slice("=", 1)
 		if a == "fotos=1": photos = true
 		if a == "caminos=1": roads_on = true
+		if a == "casapesca=1": fisher_early = true
 		if a == "aldea=1" or a == "muestra=1":
 			if a == "muestra=1":
 				showcase = true
@@ -158,7 +160,7 @@ func _process(delta: float) -> bool:
 		root.get_node("/root/Events").notify.connect(func(text, _k):
 			if String(text).begins_with("Nació "): born_n += 1
 			if String(text).begins_with("Llegó un bote con"): boats_n += 1
-			if village and (String(text).begins_with("Nació ") or String(text).begins_with("Llegó un bote") or " murió" in String(text) or "Se fueron de la isla" in String(text) or "puede crecer" in String(text) or "terminó su mejora" in String(text)): log.append("<!-- día %d: %s -->" % [clock.day, text]))
+			if village and (String(text).begins_with("Nació ") or String(text).begins_with("Llegó un bote") or " murió" in String(text) or "Se fueron de la isla" in String(text) or "puede crecer" in String(text) or "terminó su mejora" in String(text) or "jabalí" in String(text) or "obos" in String(text) or "no avanza: está" in String(text)): log.append("<!-- día %d %s: %s -->" % [clock.day, _hhmm(clock.hour), text]))
 		if village:
 			for k in VILLAGE_GOODS: start_amt[k] = int(m.stocks.amount(k))
 			speed_now = speed
@@ -218,6 +220,7 @@ func _process(delta: float) -> bool:
 			if farming: _play_farming()
 			if roads_on: _play_roads()
 			if showcase: _showcase_boats()
+			if village and fisher_early and clock.day >= 8 and clock.day < village_from: _fisher_house()
 			if village: _play_village()
 	if village: _village_bell()
 	return false
@@ -1120,7 +1123,7 @@ func _place_on_lot(tipo: String, cross_first: bool) -> int:
 ## cerca de su trabajo (Homes); viviendo en el campamento, a 100 m, se le iba el día en ir y volver y pescaba
 ## una vez (medido: 54 pescados en 35 días).
 func _fisher_house() -> void:
-	if fisher_house >= 0 or clock.day < village_from + 3 or not jobs_sites.has("pescador") or int(jobs_sites.pescador) < 0: return
+	if fisher_house >= 0 or (clock.day < village_from + 3 and not fisher_early) or not jobs_sites.has("pescador") or int(jobs_sites.pescador) < 0: return
 	var hut: Dictionary = m.sites.get_site(int(jobs_sites.pescador))
 	if hut.is_empty() or Vector2(hut.pos.x - t.spawn.x, hut.pos.z - t.spawn.z).length() < 45.0:   # cerca del campamento no hace falta
 		fisher_house = 0
