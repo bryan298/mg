@@ -151,6 +151,7 @@ func _process(delta: float) -> bool:
 
 ## La traza (traza=1): una vez por hora de juego, quien tiene hambre o sed fuertes, qué hace y por qué
 ## (las reglas vigiladas: morir de hambre con raciones en las pilas o de sed con el pozo a mano).
+var _trace_pos := {}   ## persona → dónde estaba la hora anterior (la traza)
 func _trace_needs() -> void:
 	var h: int = int(clock.day) * 24 + int(clock.hour)
 	if h == _trace_hour: return
@@ -158,8 +159,13 @@ func _trace_needs() -> void:
 	for p in m.people.all():
 		var sat: float = float(p.needs.get("saciedad", 100.0))
 		var hyd: float = float(p.needs.get("hidratacion", 100.0))
+		var moved := Vector2(p.position.x, p.position.z).distance_to(_trace_pos.get(p.id, Vector2(p.position.x, p.position.z)))
+		_trace_pos[p.id] = Vector2(p.position.x, p.position.z)
 		if sat < 20.0 or hyd < 20.0:
-			print("TRAZA día %d %02d h · %s: comida %.0f agua %.0f calor %.0f vida %.0f · %s%s · por qué %s" % [clock.day, int(clock.hour), p.name.get_slice(" ", 0), sat, hyd, float(p.needs.get("calor", 100.0)), p.health, str(p.current_step().get("que", "")), " (enfermo)" if p.sick != "" else "", str(p.why.slice(0, 5))])
+			var st: Dictionary = p.current_step()
+			var goal := ""   # adónde va y a qué distancia, y cuánto se movió en la hora (las caminatas de horas del invierno)
+			if st.get("k", "") == "ir": goal = " · destino a %.0f m" % Vector2(float(st.get("x", 0.0)) - p.position.x, float(st.get("z", 0.0)) - p.position.z).length()
+			print("TRAZA día %d %02d h · %s: comida %.0f agua %.0f calor %.0f vida %.0f · %s%s · por qué %s · en (%d, %d) movió %.0f m · vel %.2f%s%s" % [clock.day, int(clock.hour), p.name.get_slice(" ", 0), sat, hyd, float(p.needs.get("calor", 100.0)), p.health, str(st.get("que", "")), " (enfermo)" if p.sick != "" else "", str(p.why.slice(0, 5)), int(p.position.x), int(p.position.z), moved, p.speed, goal, " caminando" if p.walking else ""])
 
 ## El jugador lee el aviso de la obra que nadie construye ("sacá a alguien de un puesto") y hace eso: baja en
 ## uno el puesto que menos falta hace ahora (la recolectora, la leñera fuera del otoño, el cazador, el leñador),
