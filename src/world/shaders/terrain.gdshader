@@ -23,18 +23,49 @@ global uniform sampler2D global_soil_tex;
 global uniform vec2 global_soil_map;
 global uniform float global_soil_view;
 // Los caminos (13a): la tierra pintada en el terreno (RoadMask): R cuánto camino, G a qué distancia del
-// medio, B cuánta huella, A el nivel
+// medio, B cuánta huella (en la piedra, 0 grava y 1 empedrado), A tierra (0) o piedra (1)
 global uniform sampler2D global_road_tex : filter_linear, repeat_disable;   // filtrada: sin filtro el borde salía en escalones de medio metro
 global uniform vec2 global_road_map;
 uniform vec3 road_dirt : source_color = vec3(0.52, 0.43, 0.32);   // tierra apagada, marrón grisáceo (panel "Dirt path")
 uniform vec3 road_rut : source_color = vec3(0.45, 0.36, 0.26);    // las huellas de carro, tenues
 uniform vec3 road_edge : source_color = vec3(0.47, 0.45, 0.30);   // la orilla: tierra con pasto ralo
+// La grava y el empedrado (13c; paneles "Gravel road" y "Cobbled road" de la referencia)
+uniform vec3 road_gravel : source_color = vec3(0.70, 0.66, 0.58);   // grava clara, arena gris
+uniform vec3 road_pebble : source_color = vec3(0.47, 0.46, 0.44);   // las piedritas
+uniform vec3 road_cobble : source_color = vec3(0.60, 0.61, 0.62);   // el adoquín, gris
+uniform vec3 road_mortar : source_color = vec3(0.35, 0.31, 0.26);   // la junta: tierra oscura
+uniform vec3 road_curb : source_color = vec3(0.34, 0.35, 0.37);     // el cordón, más oscuro
 #include "res://src/world/shaders/soil.gdshaderinc"
 #include "res://src/world/shaders/season.gdshaderinc"
 
 varying vec3 w_pos;
 varying vec3 w_nrm;
 varying vec2 face_xz;   // el centro de la cara (UV2): la nieve, por cara
+
+// Las piedras de la grava y el empedrado (13c): celdas de Voronoi en el mundo. Devuelve (F1, F2 − F1,
+// azar de la celda); `to_c`: de este punto al centro de su piedra (para el relieve).
+vec2 road_hash2(vec2 p) {
+	p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+	return fract(sin(p) * 43758.5453);
+}
+vec3 road_cells(vec2 x, out vec2 to_c) {
+	vec2 n = floor(x);
+	vec2 f = fract(x);
+	float d1 = 8.0;
+	float d2 = 8.0;
+	float id = 0.0;
+	to_c = vec2(0.0);
+	for (int j = -1; j <= 1; j++) {
+		for (int i = -1; i <= 1; i++) {
+			vec2 g = vec2(float(i), float(j));
+			vec2 r = g + road_hash2(n + g) * 0.7 + 0.15 - f;   // el centro lejos del borde de la celda: piedras más parejas
+			float d = dot(r, r);
+			if (d < d1) { d2 = d1; d1 = d; id = road_hash2(n + g + 17.31).x; to_c = r; }
+			else if (d < d2) { d2 = d; }
+		}
+	}
+	return vec3(sqrt(d1), sqrt(d2) - sqrt(d1), id);
+}
 
 void vertex() {
 	w_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -56,16 +87,74 @@ void fragment() {
 	// Los caminos (13a): el borde se come con ruido (el pasto entra de a poco y no hay línea recta), las
 	// huellas a una distancia fija del medio, la orilla con pasto ralo y cada cara con su tono (facetado)
 	float road = 0.0;
+	float w_dirt = 1.0;   // cuánto de tierra (lo demás, grava o empedrado: menos charcos)
 	vec4 rd = texture(global_road_tex, w_pos.xz * global_road_map.x + global_road_map.y);
 	if (rd.r > 0.004) {
 		float nz = (texture(noise_tex, w_pos.xz / 3.4).r - 0.5) * 0.5 + (texture(noise_tex, w_pos.xz / 11.0 + vec2(0.41, 0.17)).r - 0.5) * 0.35;
-		road = smoothstep(0.2, 0.75, rd.r + nz * min(rd.r * 2.5, 1.0));   // ancha: la tierra se pierde de a poco en el pasto
+		// El nivel (13c), en dos canales (RoadMask): A cuánto es de piedra y B, en la piedra, cuánto empedrado.
+		// Entre un tramo de grava y uno empedrado se pasa neto (donde se dejó de poner adoquines)
+		float stone = rd.a;
+		float w_cob = stone * smoothstep(0.35, 0.65, rd.b / max(stone, 0.001));   // B / A: entre tierra (sin huellas cerca de la piedra) y piedra, el filtro no inventa grava
+		float w_grav = stone - w_cob;
+		w_dirt = 1.0 - stone;
+		float fpx = max(fwidth(w_pos.x), fwidth(w_pos.z));   // metros por píxel: de lejos el detalle se aplana (sin titilar)
+		// El borde: la tierra se pierde de a poco en el pasto; la grava, neta pero despareja; el empedrado, neto contra su cordón
+		float soft = smoothstep(0.2, 0.75, rd.r + nz * min(rd.r * 2.5, 1.0));
+		float er = clamp(fwidth(rd.r), 0.004, 0.03);   // con tope: de lejos el cordón no se come el camino (el borde se ensanchaba con la distancia)
+		float firm = smoothstep(0.52 - er * 2.0, 0.52 + er * 2.0, rd.r + nz * 0.55 * min(rd.r * 2.5, 1.0));
+		float hard = smoothstep(0.605 - er, 0.615 + er, rd.r);
+		road = soft * w_dirt + firm * w_grav + hard * w_cob;
 		float fr_road = fract(sin(dot(floor(face_xz * 4.0), vec2(12.99, 78.23))) * 43758.5);
-		vec3 dirt = road_dirt * (0.93 + 0.14 * fr_road);
-		float rut = rd.b * (1.0 - smoothstep(0.035, 0.09, abs(rd.g - 0.42)));
-		dirt = mix(dirt, road_rut, rut * 0.45);
-		dirt = mix(road_edge * (0.93 + 0.14 * fr_road), dirt, smoothstep(0.35, 0.95, road));
-		col = mix(col, dirt, road);
+		vec3 surf = vec3(0.0);
+		if (w_dirt > 0.001) {
+			vec3 dirt = road_dirt * (0.93 + 0.14 * fr_road);
+			float rut = rd.b * (1.0 - smoothstep(0.0, 0.15, stone)) * (1.0 - smoothstep(0.035, 0.09, abs(rd.g - 0.42)));   // las huellas, solo en la tierra
+			dirt = mix(dirt, road_rut, rut * 0.45);
+			dirt = mix(road_edge * (0.93 + 0.14 * fr_road), dirt, smoothstep(0.35, 0.95, soft));
+			surf += dirt * w_dirt;
+		}
+		if (w_grav > 0.001) {   // la grava: arena clara manchada, con piedritas de varios tamaños y tres tonos
+			vec2 tc;
+			float mott = texture(noise_tex, w_pos.xz / 1.7 + vec2(0.13, 0.71)).r;
+			vec3 grav = road_gravel * (0.9 + 0.12 * fr_road + 0.2 * (mott - 0.5)) * (0.97 + 0.06 * nz);
+			vec3 pc = road_cells(w_pos.xz / 0.26, tc);   // las piedritas: cada celda con una o ninguna, de su tamaño y su tono
+			float rad = 0.1 + 0.17 * fract(pc.z * 7.31);
+			float aa = max(fwidth(pc.x), 0.01);
+			float peb = (1.0 - smoothstep(rad - aa, rad + aa, pc.x)) * step(0.6, pc.z);   // ralas: con más, parecía un estampado de lunares
+			float tone = fract(pc.z * 13.7);
+			vec3 pcol = tone < 0.4 ? road_pebble : (tone < 0.75 ? road_pebble * vec3(1.18, 1.1, 0.98) : road_gravel * 1.15);
+			float det = 1.0 - smoothstep(0.03, 0.08, fpx);
+			grav = mix(grav, pcol, peb * det * 0.7);   // planas: con relieve, de este tamaño se leían como pozos
+			vec3 sc = road_cells(w_pos.xz / 0.1, tc);   // la arenilla, más fina y más tenue
+			float grit = (1.0 - smoothstep(0.18, 0.3, sc.x)) * step(0.5, sc.z) * (1.0 - smoothstep(0.012, 0.03, fpx));
+			grav = mix(grav, road_pebble * 1.05, grit * 0.35);
+			grav = mix(road_edge * 0.95, grav, smoothstep(0.5, 0.8, rd.r + nz * 0.3));   // la orilla: grava y tierra con el pasto
+			surf += grav * w_grav;
+		}
+		if (w_cob > 0.001) {   // el empedrado: piedras redondas con su junta y el cordón oscuro a cada lado
+			vec2 tc;
+			vec3 cc = road_cells(w_pos.xz / 0.3, tc);
+			float det = 1.0 - smoothstep(0.07, 0.16, fpx);
+			vec3 stone_c = road_cobble * (0.82 + 0.3 * cc.z) * (1.0 - 0.28 * smoothstep(0.15, 0.55, cc.x));   // cada piedra con su tono, el centro más claro
+			float aa = max(fwidth(cc.y), 0.002);
+			float mortar = 1.0 - smoothstep(0.07 - aa, 0.07 + aa, cc.y);
+			vec3 cob = mix(stone_c, road_mortar, mortar);
+			cob = mix(mix(road_cobble * 0.84, road_mortar, 0.2), cob, det);   // de lejos, el gris de todo junto (el mismo promedio que de cerca)
+			// El cordón: la franja de adentro del borde (la cobertura entre 0,61 y 0,85 es el último cuarto de metro);
+			// sigue también el borde redondeado de los cruces
+			float curb = hard * (1.0 - smoothstep(0.83 - er, 0.87 + er, rd.r));
+			vec2 kc_to;
+			vec3 kc = road_cells(w_pos.xz / 0.55, kc_to);
+			vec3 curbc = road_curb * (0.86 + 0.26 * kc.z);
+			curbc = mix(curbc, road_curb * 0.55, (1.0 - smoothstep(0.05 - aa, 0.05 + aa, kc.y)) * det);
+			cob = mix(cob, curbc, curb);
+			surf += cob * w_cob;
+			// El relieve de cada piedra: la normal se inclina hacia afuera del centro (el sol las marca); la junta, plana
+			vec2 tilt = -tc * 0.55 * (1.0 - mortar) * (1.0 - curb) * det * w_cob * hard;
+			vec3 nw = normalize(w_nrm + vec3(tilt.x, 0.0, tilt.y));
+			NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(nw, 0.0)).xyz, w_cob * hard));
+		}
+		col = mix(col, surf, road);
 	}
 	// La helada: el pasto de lo plano amanece blanquecino (el bosque abriga: menos)
 	float grassy0 = smoothstep(0.006, 0.028, COLOR.g - max(COLOR.r, COLOR.b));
@@ -91,7 +180,7 @@ void fragment() {
 	float pa = texture(noise_tex, w_pos.xz / 36.0 + vec2(0.37, 0.71)).r;
 	float pb = texture(noise_tex, w_pos.xz / 210.0 + vec2(0.11, 0.53)).r;
 	float pud = smoothstep(0.69, 0.73, pa) * smoothstep(0.52, 0.6, pb);
-	pud = max(pud, road * smoothstep(0.62, 0.67, pa) * 0.85);   // la tierra del camino junta más charcos
+	pud = max(pud, road * w_dirt * smoothstep(0.62, 0.67, pa) * 0.85);   // la tierra del camino junta más charcos; la grava y el empedrado escurren (13c)
 	float puddle = smoothstep(0.55, 1.0, wet) * pud * smoothstep(0.985, 0.998, w_nrm.y) * step(0.6, h);
 	col = mix(col, vec3(0.045, 0.06, 0.075), puddle * 0.9);
 	// Las gotas en los charcos: anillos que crecen y se borran

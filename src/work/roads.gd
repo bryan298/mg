@@ -14,12 +14,19 @@ extends RefCounted
 ##   1 grava, 2 empedrado), la meta (hasta dónde se lo quiere llevar), el trabajo hecho hacia el
 ##   nivel que sigue (0 … 1) y los árboles y rocas que lo tapan (`tapan`, ids de Harvest): esos se
 ##   marcan para talar al trazarlo y el tramo no se apisona hasta que no quede ninguno en pie.
+## - Mejorar (13c): el jugador pide el nivel que sigue para todo el camino (`upgrade`); los tramos
+##   pedidos llevan `mejora` y su meta sube. Cada uno espera su piedra (`piedra`: la que ya le llevaron
+##   hacia el nivel que sigue, `stone_need` la que pide) y recién con toda se trabaja; mientras tanto se
+##   camina con el nivel que tenía. La piedra no se pierde nunca: al quitar el camino, cancelar la
+##   mejora o partir un tramo que la esperaba vuelve a las pilas (`returned`), y la que se usó queda en
+##   `spent` (la cuenta de la partida emulada).
 ## - Lo que el camino marcó para talar queda anotado (`marcados`): si se quita el camino antes, se
 ##   desmarca (lo que el jugador había marcado él, no).
 ## Lo puro está acá (sin el mundo); la herramienta le pasa el suelo, lo que no se pisa y los árboles.
 
 signal changed(id: int)            ## un camino nuevo, quitado, partido o con un tramo hecho (-1: todos, al cargar)
 signal finished(id: int)           ## el último tramo que faltaba llegó a su meta (el aviso)
+signal returned(n: int, at: Vector3)   ## piedra que vuelve a las pilas (13c): quitado, mejora cancelada, tramo partido
 
 const WIDTH: float = 2.6           ## de ancho: dos aldeanos lado a lado (la referencia, panel 1)
 const HALF: float = WIDTH * 0.5
@@ -52,6 +59,9 @@ var _blocked := {}                 ## "camino|tramo" → hora de juego hasta la 
 var _grid := {}                    ## celda de 4 m → [[camino, índice de la muestra]] (para lo que pisa otro camino)
 var _grid_dirty := true
 var version := 0                   ## sube con cada cambio de la red (lo que se guarda aparte, como las cajas de RoadRoutes, sabe cuándo rehacerse)
+var spent := 0                     ## la piedra puesta en los caminos (13c; se guarda: la partida emulada cuadra la piedra)
+var _incoming := {}                ## "camino|tramo" → piedras en camino (no se guarda: el que la lleva al cargar la entrega igual)
+var _haulers := {}                 ## persona → [camino, tramo, n] que lleva piedra (13c)
 
 func _init() -> void:
 	changed.connect(func(_id: int): version += 1)
@@ -369,7 +379,7 @@ func add(path: PackedVector3Array, ends: Array, trees: Array = [], marked_before
 	var tramos: Array = []
 	var cut: Array = []
 	for k in spans.size():
-		tramos.append({"a": float(spans[k][0]), "b": float(spans[k][1]), "nivel": NO_LEVEL, "meta": 0, "trabajo": 0.0, "tapan": per[k]})
+		tramos.append({"a": float(spans[k][0]), "b": float(spans[k][1]), "nivel": NO_LEVEL, "meta": 0, "trabajo": 0.0, "tapan": per[k], "piedra": 0, "mejora": false})
 		for id in per[k]:
 			if not id in cut: cut.append(id)
 	var mine: Array = cut.filter(func(id): return not marked_before.has(id))
@@ -446,18 +456,25 @@ func split(id: int, s: float) -> int:
 	nodes[nid] = cut
 	var left: Array = []
 	var right: Array = []
+	var back := 0   # la piedra del tramo partido vuelve a las pilas (13c): cada mitad pide la suya
 	for t in r.tramos:
 		var a := float(t.a)
 		var b := float(t.b)
 		if b <= s + 0.01: left.append(_piece(t, a, b, true))
 		elif a >= s - 0.01: right.append(_piece(t, a - s, b - s, true))
 		else:
+			back += int(t.get("piedra", 0))
 			left.append(_piece(t, a, s, false))
 			right.append(_piece(t, 0.0, b - s, false))
 	left = _merge_small(left)
 	right = _merge_small(right)
 	left[-1].b = length_of(first)   # las puntas, exactas con el largo de cada mitad
 	right[-1].b = length_of(second)
+	for t in left + right:   # juntar dos pedazos, o el largo nuevo de la punta, puede pedir menos que lo que ya tenían
+		var extra := int(t.piedra) - stone_need(t)
+		if extra > 0:
+			t.piedra = int(t.piedra) - extra
+			back += extra
 	var new_id := next_id
 	next_id += 1
 	var halves := [[first, left, int(r.a), nid, id], [second, right, nid, int(r.b), new_id]]
@@ -472,19 +489,18 @@ func split(id: int, s: float) -> int:
 			roads[roads.find(r)] = road
 		else:
 			roads.append(road)
-	for who in _held.keys():   # los que iban a un tramo del camino partido sueltan la reserva (Roads.work los deja terminar si el tramo sigue empezando donde empezaba)
-		if int(_held[who][0]) == id: _held.erase(who)
-	for key in _blocked.keys():
-		if String(key).begins_with("%d|" % id): _blocked.erase(key)
+	_forget_road(id)   # los que iban a un tramo del camino partido sueltan la reserva (Roads.work los deja terminar si el tramo sigue empezando donde empezaba)
 	_grid_dirty = true
 	changed.emit(id)
 	changed.emit(new_id)
+	if back > 0: returned.emit(back, cut)
 	return nid
 
 ## Un pedazo de un tramo (de `a` a `b`, en metros de su mitad): hereda nivel, meta y lo que lo tapa;
 ## el trabajo a medias, solo si es el tramo entero.
 static func _piece(t: Dictionary, a: float, b: float, whole: bool) -> Dictionary:
-	return {"a": a, "b": b, "nivel": int(t.nivel), "meta": int(t.meta), "trabajo": float(t.trabajo) if whole else 0.0, "tapan": (t.tapan as Array).duplicate()}
+	return {"a": a, "b": b, "nivel": int(t.nivel), "meta": int(t.meta), "trabajo": float(t.trabajo) if whole else 0.0, "tapan": (t.tapan as Array).duplicate(),
+		"piedra": int(t.get("piedra", 0)) if whole else 0, "mejora": bool(t.get("mejora", false))}
 
 ## Junta los pedazos de menos de MIN_PIECE con el de al lado (el nivel del más largo).
 static func _merge_small(pieces: Array) -> Array:
@@ -501,7 +517,8 @@ static func _merge_small(pieces: Array) -> Array:
 		var tapan: Array = (o.tapan as Array).duplicate()
 		for tid in t.tapan:
 			if not tid in tapan: tapan.append(tid)
-		var merged := {"a": minf(float(t.a), float(o.a)), "b": maxf(float(t.b), float(o.b)), "nivel": int(longer.nivel), "meta": maxi(int(t.meta), int(o.meta)), "trabajo": 0.0, "tapan": tapan}
+		var merged := {"a": minf(float(t.a), float(o.a)), "b": maxf(float(t.b), float(o.b)), "nivel": int(longer.nivel), "meta": maxi(int(t.meta), int(o.meta)), "trabajo": 0.0, "tapan": tapan,
+			"piedra": int(t.get("piedra", 0)) + int(o.get("piedra", 0)), "mejora": bool(t.get("mejora", false)) or bool(o.get("mejora", false))}
 		out[mini(k, j)] = merged
 		out.remove_at(maxi(k, j))
 		k = 0
@@ -512,11 +529,15 @@ static func _merge_small(pieces: Array) -> Array:
 func remove(id: int) -> Array:
 	var r := get_road(id)
 	if r.is_empty(): return []
+	var back := 0   # la piedra que le habían llevado vuelve a las pilas (13c)
+	var at := Vector3.INF
+	for k in (r.tramos as Array).size():
+		var n := int(r.tramos[k].get("piedra", 0))
+		if n <= 0: continue
+		back += n
+		if at == Vector3.INF: at = mid_of(r, k)
 	roads.erase(r)
-	for who in _held.keys():
-		if int(_held[who][0]) == id: _held.erase(who)
-	for key in _blocked.keys():
-		if String(key).begins_with("%d|" % id): _blocked.erase(key)
+	_forget_road(id)
 	var others := {}   # árbol → el camino que todavía lo necesita
 	for o in roads:
 		for t in o.tramos:
@@ -533,7 +554,20 @@ func remove(id: int) -> Array:
 		if not roads.any(func(o): return int(o.a) == n or int(o.b) == n): nodes.erase(n)
 	_grid_dirty = true
 	changed.emit(id)
+	if back > 0: returned.emit(back, at)
 	return out
+
+## Lo que se sabía de un camino que se quitó o se partió: las reservas, la piedra en camino (el que
+## la lleva, al llegar, la entrega si el tramo todavía la pide o la devuelve) y lo que no se alcanza.
+func _forget_road(id: int) -> void:
+	for who in _held.keys():
+		if int(_held[who][0]) == id: _held.erase(who)
+	for who in _haulers.keys():
+		if int(_haulers[who][0]) == id: _haulers.erase(who)
+	for key in _incoming.keys():
+		if String(key).begins_with("%d|" % id): _incoming.erase(key)
+	for key in _blocked.keys():
+		if String(key).begins_with("%d|" % id): _blocked.erase(key)
 
 ## ¿Algún camino pasa a menos de `rad` de `pos` (contando su medio ancho)? Para las obras.
 func near(pos: Vector3, rad: float) -> bool:
@@ -609,7 +643,7 @@ func next_tramo(from: Vector3, gone: Dictionary, now: float = 0.0, skip: Callabl
 	for r in roads:
 		for k in (r.tramos as Array).size():
 			var t: Dictionary = r.tramos[k]
-			if next_level(t) < 0 or not cleared(t, gone): continue
+			if next_level(t) < 0 or not cleared(t, gone) or not stone_ok(t): continue   # sin toda su piedra, todavía no (13c)
 			var key := "%d|%d" % [int(r.id), k]
 			if taken.has(key) or blocked(int(r.id), k, now): continue
 			var at := mid_of(r, k)
@@ -624,7 +658,7 @@ func next_tramo(from: Vector3, gone: Dictionary, now: float = 0.0, skip: Callabl
 func has_work(gone: Dictionary) -> bool:
 	for r in roads:
 		for t in r.tramos:
-			if next_level(t) >= 0 and cleared(t, gone): return true
+			if next_level(t) >= 0 and cleared(t, gone) and stone_ok(t): return true
 	return false
 
 ## El medio de un tramo.
@@ -632,6 +666,15 @@ static func mid_of(r: Dictionary, k: int) -> Vector3:
 	var t: Dictionary = r.tramos[k]
 	if t.has("m"): return t.m
 	return point_at(r.puntos, (float(t.a) + float(t.b)) * 0.5)
+
+## Dónde se apila la piedra que espera un tramo (13c): al costado de su medio, de un lado o del otro
+## según el tramo (así una fila de pilas no queda toda del mismo lado).
+static func heap_at(r: Dictionary, k: int) -> Vector3:
+	var t: Dictionary = r.tramos[k]
+	var path: PackedVector3Array = r.puntos
+	var s := (float(t.a) + float(t.b)) * 0.5
+	var j := clampi(int(round(s / maxf(length_of(path) / maxf(path.size() - 1, 1), 0.1))), 0, path.size() - 1)
+	return point_at(path, s) + side_at(path, j) * (HALF + 0.45) * (1.0 if k % 2 == 0 else -1.0)   # en la orilla, donde el pasto ya es ralo (más afuera, el pasto alto la tapaba)
 
 ## Hacia dónde mira el que trabaja un tramo (un poco más adelante, sobre el camino).
 static func look_of(r: Dictionary, k: int) -> Vector3:
@@ -643,15 +686,18 @@ func reserve(id: int, k: int, who: int) -> void:
 
 func release(who: int) -> void:
 	_held.erase(who)
+	_release_stone(who)
 
 func reserved_by(who: int) -> Array:
 	return _held.get(who, [])
 
-## Cuántos están trabajando un camino.
+## Cuántos están trabajando un camino: los que lo apisonan o echan la grava y los que le traen piedra (13c).
 func workers_of(id: int) -> int:
 	var n := 0
 	for who in _held:
 		if int(_held[who][0]) == id: n += 1
+	for who in _haulers:
+		if int(_haulers[who][0]) == id and not _held.has(who): n += 1
 	return n
 
 ## `who` terminó de trabajar el tramo: sube un nivel. true si de verdad lo hizo (se quitó, ya estaba
@@ -670,11 +716,15 @@ func work(id: int, k: int, who: int, gone: Dictionary, a: float = -1.0) -> bool:
 	var t: Dictionary = r.tramos[k]
 	if a >= 0.0 and absf(float(t.a) - a) > 0.05: return false
 	var nx := next_level(t)
-	if nx < 0 or not cleared(t, gone): return false
+	if nx < 0 or not cleared(t, gone) or not stone_ok(t): return false
+	spent += int(t.get("piedra", 0))   # la piedra queda puesta en el camino (13c)
+	t.piedra = 0
 	t.nivel = nx
 	t.trabajo = 0.0
 	changed.emit(id)
-	if (r.tramos as Array).all(func(x): return next_level(x) < 0): finished.emit(id)
+	if (r.tramos as Array).all(func(x): return next_level(x) < 0):
+		for x in r.tramos: x.mejora = false   # la mejora pedida terminó: el avance de la ficha vuelve a cero
+		finished.emit(id)
 	return true
 
 ## Un tramo al que no se llega queda de lado un rato; true la primera vez (para avisar una).
@@ -692,6 +742,177 @@ func blocked(id: int, k: int, now: float) -> bool:
 		return false
 	return true
 
+# ── Mejorar: la piedra (13c) ───────────────────────────────────────────────
+
+## Las piedras que pide un nivel en `len_m` metros (puro): las de LEVEL_INFO por cada TRAMO_M, para
+## arriba (un pedazo corto pide al menos una). La única cuenta: la ficha, el acarreo y el aviso suman esto.
+static func stone_for(level: int, len_m: float) -> int:
+	if level < 0 or level >= LEVELS.size(): return 0
+	var per := int(LEVEL_INFO[LEVELS[level]].piedra)
+	if per <= 0: return 0
+	return maxi(1, ceili(float(per) * len_m / TRAMO_M - 0.001))
+
+## Las piedras que pide un tramo para su nivel que sigue (0 si no pide o ya llegó).
+static func stone_need(t: Dictionary) -> int:
+	return stone_for(next_level(t), float(t.b) - float(t.a))
+
+## ¿Ya tiene toda su piedra? (sin ella, no se trabaja)
+static func stone_ok(t: Dictionary) -> bool:
+	return int(t.get("piedra", 0)) >= stone_need(t)
+
+## El nivel al que se puede mejorar un camino: el que sigue al más bajo, si está todo hecho y no se
+## está mejorando ya; -1 si no (sin terminar, en obra o ya empedrado). Solo de a un nivel, como el
+## panel 2 de la referencia: de tierra a empedrado son dos mejoras.
+static func can_upgrade(r: Dictionary) -> int:
+	var lo := 99
+	for t in r.tramos:
+		if int(t.nivel) < 0 or next_level(t) >= 0: return -1
+		lo = mini(lo, int(t.nivel))
+	return lo + 1 if lo + 1 < LEVELS.size() else -1
+
+## Pide la mejora de todo el camino al nivel que sigue: los tramos de menos nivel llevan `mejora` y su
+## meta sube. Se trabajan de a uno (cada tramo con su piedra), así lo más cerca acelera primero.
+## Devuelve el nivel pedido (-1 si no se puede).
+func upgrade(id: int) -> int:
+	var r := get_road(id)
+	if r.is_empty(): return -1
+	var target := can_upgrade(r)
+	if target < 0: return -1
+	for t in r.tramos:
+		if int(t.nivel) < target:
+			t.meta = target
+			t.mejora = true
+	changed.emit(id)
+	return target
+
+## Cancela la mejora: los tramos que no llegaron se quedan como están y su piedra vuelve a las pilas
+## (`returned`); los que ya se mejoraron, mejorados quedan. Devuelve cuántas piedras vuelven.
+func cancel_upgrade(id: int) -> int:
+	var r := get_road(id)
+	if r.is_empty(): return 0
+	var back := 0
+	var at := Vector3.INF
+	for k in (r.tramos as Array).size():
+		var t: Dictionary = r.tramos[k]
+		if not bool(t.get("mejora", false)): continue
+		t.mejora = false
+		if int(t.meta) <= int(t.nivel): continue
+		t.meta = maxi(int(t.nivel), 0)
+		var n := int(t.get("piedra", 0))
+		t.piedra = 0
+		if n > 0:
+			back += n
+			if at == Vector3.INF: at = mid_of(r, k)
+	_forget_road(id)
+	changed.emit(id)
+	if back > 0: returned.emit(back, at)
+	return back
+
+## La mejora en curso de un camino (puro): {} si no hay; si no {nivel, tramos, hechos, piedra,
+## piedra_total}: la piedra cuenta la ya puesta en los tramos mejorados y la que espera en los que faltan.
+static func upgrade_of(r: Dictionary) -> Dictionary:
+	var target := -1
+	var n := 0
+	var done := 0
+	var got := 0
+	var total := 0
+	for t in r.tramos:
+		if not bool(t.get("mejora", false)): continue
+		target = maxi(target, int(t.meta))
+		n += 1
+		var cost := stone_for(int(t.meta), float(t.b) - float(t.a))
+		total += cost
+		if int(t.nivel) >= int(t.meta):
+			done += 1
+			got += cost
+		else:
+			got += mini(int(t.get("piedra", 0)), cost)
+	if n == 0: return {}
+	return {"nivel": target, "tramos": n, "hechos": done, "piedra": got, "piedra_total": total}
+
+## Las piedras que le faltan a un tramo, sin contar las que ya van en camino.
+func stone_missing(id: int, k: int) -> int:
+	var r := get_road(id)
+	if r.is_empty() or k < 0 or k >= (r.tramos as Array).size(): return 0
+	var t: Dictionary = r.tramos[k]
+	return stone_need(t) - int(t.get("piedra", 0)) - int(_incoming.get("%d|%d" % [id, k], 0))
+
+## Cuántos tramos de un camino esperan piedra que nadie le está trayendo (el revisor: contando también
+## la que va en camino, la ficha y el aviso decían "no hay piedra" mientras un peón la traía).
+func stone_short(id: int) -> int:
+	var r := get_road(id)
+	var n := 0
+	for k in (r.get("tramos", []) as Array).size():
+		if stone_missing(id, k) > 0: n += 1
+	return n
+
+## ¿Algún tramo espera piedra? (barato)
+func wants_stone() -> bool:
+	for r in roads:
+		for t in r.tramos:
+			if int(t.get("piedra", 0)) < stone_need(t): return true
+	return false
+
+## La piedra que ya está en los caminos esperando ser puesta (para cuadrar la piedra).
+func stone_waiting() -> int:
+	var n := 0
+	for r in roads:
+		for t in r.tramos: n += int(t.get("piedra", 0))
+	return n
+
+## El tramo más cerca de `from` que espera piedra: [camino, tramo] o [] si ninguno. Los que no se
+## alcanzan y lo que `skip(pos)` deja de lado (los lobos), no.
+func next_stone(from: Vector3, now: float = 0.0, skip: Callable = Callable()) -> Array:
+	var best: Array = []
+	var bd := INF
+	for r in roads:
+		for k in (r.tramos as Array).size():
+			if stone_missing(int(r.id), k) <= 0 or blocked(int(r.id), k, now): continue
+			var at := mid_of(r, k)
+			if skip.is_valid() and bool(skip.call(at)): continue
+			var d := _flat(at).distance_to(_flat(from))
+			if d < bd:
+				bd = d
+				best = [int(r.id), k]
+	return best
+
+## Reserva `n` piedras en camino a un tramo (`n` > 1 con la carretilla): las que faltan como mucho.
+func reserve_stone(id: int, k: int, who: int, n: int = 1) -> bool:
+	_release_stone(who)
+	var m := mini(maxi(n, 1), stone_missing(id, k))
+	if m <= 0: return false
+	var key := "%d|%d" % [id, k]
+	_incoming[key] = int(_incoming.get(key, 0)) + m
+	_haulers[who] = [id, k, m]
+	return true
+
+func _release_stone(who: int) -> void:
+	if not _haulers.has(who): return
+	var h: Array = _haulers[who]
+	_haulers.erase(who)
+	var key := "%d|%d" % [int(h[0]), int(h[1])]
+	var left := int(_incoming.get(key, 0)) - int(h[2])
+	if left > 0: _incoming[key] = left
+	else: _incoming.erase(key)
+
+## Llega la piedra al tramo: cuántas toma (0 si ya no la pedía: se quitó, se canceló, se partió y
+## ya no empieza en `a`). Lo que sobra lo devuelve el que la trajo.
+func deliver_stone(id: int, k: int, who: int, n: int, a: float = -1.0) -> int:
+	var mine: Array = _haulers.get(who, [])
+	_release_stone(who)
+	var r := get_road(id)
+	if r.is_empty() or k < 0 or k >= (r.tramos as Array).size() or n <= 0: return 0
+	var t: Dictionary = r.tramos[k]
+	if a >= 0.0 and absf(float(t.a) - a) > 0.05: return 0
+	var room := stone_need(t) - int(t.get("piedra", 0))
+	if mine.is_empty() or int(mine[0]) != id or int(mine[1]) != k:   # sin reserva (al cargar, o después de partirse): lo que no van a traer otros
+		room -= int(_incoming.get("%d|%d" % [id, k], 0))
+	var took := clampi(n, 0, maxi(room, 0))
+	if took <= 0: return 0
+	t.piedra = int(t.get("piedra", 0)) + took
+	changed.emit(id)
+	return took
+
 ## Lo que falta de un camino (puro): {hechos, total, tapados (tramos que esperan la tala), en_pie
 ## (árboles o rocas que quedan en pie), sin_marcar (de esos, los que nadie marcó)}.
 static func progress_of(r: Dictionary, gone: Dictionary, marked: Dictionary) -> Dictionary:
@@ -699,23 +920,29 @@ static func progress_of(r: Dictionary, gone: Dictionary, marked: Dictionary) -> 
 	var waiting := 0
 	var standing := {}
 	var unmarked := {}
+	var stones := 0
+	var short := 0
 	for t in r.tramos:
+		stones += int(t.get("piedra", 0))
 		if next_level(t) < 0:
 			done += 1
 			continue
+		if not stone_ok(t): short += 1
 		if not cleared(t, gone):
 			waiting += 1
 			for id in t.tapan:
 				if gone.has(int(id)): continue
 				standing[int(id)] = true
 				if not marked.has(int(id)): unmarked[int(id)] = true
-	return {"hechos": done, "total": (r.tramos as Array).size(), "tapados": waiting, "en_pie": standing.size(), "sin_marcar": unmarked.size()}
+	return {"hechos": done, "total": (r.tramos as Array).size(), "tapados": waiting, "en_pie": standing.size(), "sin_marcar": unmarked.size(),
+		"sin_piedra": short, "avance": done * 1000 + stones}   # avance: la piedra que llega también cuenta (el aviso de parado)
 
 ## Por qué no avanza un camino (puro, para el aviso; uno por camino, no por tramo): "" si no hay
-## nada que decir.
-static func stalled_why(pr: Dictionary, free_peons: int, working: int) -> String:
+## nada que decir. `stone_free`: las piedras de las pilas que no esperan las obras (-1: no se sabe).
+static func stalled_why(pr: Dictionary, free_peons: int, working: int, stone_free: int = -1) -> String:
 	if int(pr.hechos) >= int(pr.total): return ""
 	if int(pr.sin_marcar) > 0: return "hay %d árboles o rocas en el camino que nadie marcó para talar" % int(pr.sin_marcar)
+	if int(pr.get("sin_piedra", 0)) > 0 and stone_free == 0: return "no hay piedra libre en las pilas (mandá a picar rocas)"
 	if int(pr.tapados) >= int(pr.total) - int(pr.hechos): return "esperan que talen %d árboles o rocas" % int(pr.en_pie)
 	if working == 0 and free_peons == 0: return "no hay peones libres: sacá a alguien de un puesto"
 	return ""
@@ -736,11 +963,12 @@ static func title_of(r: Dictionary) -> String:
 func save_state() -> Dictionary:
 	var ns := {}
 	for id in nodes: ns[str(id)] = [snappedf(nodes[id].x, 0.01), snappedf(nodes[id].y, 0.01), snappedf(nodes[id].z, 0.01)]
-	return {"siguiente": next_id, "siguiente_cruce": next_node, "cruces": ns, "caminos": roads.map(func(r): return {
+	return {"siguiente": next_id, "siguiente_cruce": next_node, "cruces": ns, "piedra_puesta": spent, "caminos": roads.map(func(r): return {
 		"id": r.id, "a": r.a, "b": r.b,
 		"puntos": Array(r.puntos).map(func(q): return [snappedf(q.x, 0.01), snappedf(q.y, 0.01), snappedf(q.z, 0.01)]),
 		"tramos": (r.tramos as Array).map(func(t): return {"a": snappedf(float(t.a), 0.001), "b": snappedf(float(t.b), 0.001),
-			"nivel": int(t.nivel), "meta": int(t.meta), "trabajo": snappedf(float(t.trabajo), 0.0001), "tapan": (t.tapan as Array).duplicate()}),
+			"nivel": int(t.nivel), "meta": int(t.meta), "trabajo": snappedf(float(t.trabajo), 0.0001), "tapan": (t.tapan as Array).duplicate(),
+			"piedra": int(t.get("piedra", 0)), "mejora": bool(t.get("mejora", false))}),
 		"marcados": (r.marcados as Array).duplicate()})}
 
 func load_state(d: Dictionary) -> void:
@@ -748,7 +976,10 @@ func load_state(d: Dictionary) -> void:
 	nodes.clear()
 	_held.clear()
 	_blocked.clear()
+	_incoming.clear()
+	_haulers.clear()
 	_grid_dirty = true
+	spent = maxi(SaveGame.whole(d, "piedra_puesta", 0), 0)   # una partida de antes de 13c: 0
 	next_id = SaveGame.whole(d, "siguiente", 1)
 	next_node = SaveGame.whole(d, "siguiente_cruce", 1)
 	var ns = d.get("cruces", {})
@@ -795,8 +1026,14 @@ func _road_from_save(rd: Dictionary) -> Dictionary:
 		var raw_t = td.get("tapan", [])
 		if raw_t is Array:
 			for x in raw_t: tapan.append(int(x))
-		tramos.append({"a": ta, "b": tb, "nivel": clampi(SaveGame.whole(td, "nivel", NO_LEVEL), NO_LEVEL, LEVELS.size() - 1),
-			"meta": clampi(SaveGame.whole(td, "meta", 0), 0, LEVELS.size() - 1), "trabajo": clampf(SaveGame.num(td, "trabajo"), 0.0, 1.0), "tapan": tapan})
+		var t := {"a": ta, "b": tb, "nivel": clampi(SaveGame.whole(td, "nivel", NO_LEVEL), NO_LEVEL, LEVELS.size() - 1),
+			"meta": clampi(SaveGame.whole(td, "meta", 0), 0, LEVELS.size() - 1), "trabajo": clampf(SaveGame.num(td, "trabajo"), 0.0, 1.0), "tapan": tapan,
+			"piedra": maxi(SaveGame.whole(td, "piedra", 0), 0), "mejora": td.get("mejora", false) == true}
+		var extra := int(t.piedra) - stone_need(t)   # una partida rara (tocada a mano): lo que no pide no queda atrapado en el tramo
+		if extra > 0:
+			t.piedra = int(t.piedra) - extra
+			spent += extra
+		tramos.append(t)
 	if tramos.is_empty() or absf(last - total) > 0.5: return {}
 	var marked: Array = []
 	var raw_m = rd.get("marcados", [])

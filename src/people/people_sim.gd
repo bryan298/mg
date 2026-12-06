@@ -1016,6 +1016,22 @@ func _run(p: Person, t: float) -> float:
 				stats["tamped"] = stats.get("tamped", 0) + 1
 			_next(p)
 			return t - need
+		"piedra_camino":   # deja la piedra al borde del tramo que se mejora (13c)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var took := 0
+			if p.carry == "piedra" and roads: took = roads.deliver_stone(SaveGame.whole(st, "camino", -1), SaveGame.whole(st, "tramo", -1), p.id, p.carry_n, SaveGame.num(st, "a", -1.0))
+			if took <= 0:   # el tramo ya no la pedía (se quitó, se canceló, se partió): vuelve a la pila (en _drop)
+				_fail(p)
+				return t - need
+			stats["road_stone"] = int(stats.get("road_stone", 0)) + took
+			if p.carry_n - took > 0 and stocks: stocks.put_back("piedra", p.carry_n - took, p.position)   # con la carretilla puede sobrar
+			p.carry = ""
+			p.carry_n = 0
+			_next(p)
+			return t - need
 		"construir":
 			var need: float = SaveGame.num(st, "s") - p.step_t
 			if t < need:
@@ -1210,6 +1226,7 @@ func _decide(p: Person) -> void:
 	if sites and not d.get("reserve_granary", []).is_empty(): sites.expect_granary(d.reserve_granary[0], d.reserve_granary[1], d.reserve_granary[2], p.id)
 	if fields and not d.get("reserve_field", []).is_empty(): fields.reserve(d.reserve_field[0], d.reserve_field[1], d.reserve_field[2], p.id)
 	if roads and not d.get("reserve_road", []).is_empty(): roads.reserve(int(d.reserve_road[0]), int(d.reserve_road[1]), p.id)
+	if roads and not d.get("reserve_road_stone", []).is_empty(): roads.reserve_stone(int(d.reserve_road_stone[0]), int(d.reserve_road_stone[1]), p.id, int(d.reserve_road_stone[2]))
 	if sites and d.get("reserve_barrow", -1) >= 0: sites.barrows.claim(sites.get_site(d.reserve_barrow), p.id)   # al final: las otras reservas sueltan lo suyo
 	if oxen and d.get("reserve_ox", -1) >= 0: oxen.claim(int(d.reserve_ox), p.id)
 	if not d.get("reserve_burial", []).is_empty(): burials.claim(int(d.reserve_burial[0]), p.id, int(d.reserve_burial[1]), int(d.reserve_burial[2]))
@@ -1599,7 +1616,8 @@ func _react(p: Person, wolf: int) -> void:
 static func _tool_of(st: Dictionary) -> String:
 	match String(st.get("k", "")):
 		"construir": return "martillo"
-		"enterrar", "apisonar": return "pala"
+		"enterrar": return "pala"
+		"apisonar": return "martillo" if int(st.get("nivel", 0)) >= 2 else "pala"   # el empedrado se asienta con el martillo (13c)
 		"pelear": return String(st.get("herramienta", "hacha"))
 	return "hacha"
 
@@ -1819,22 +1837,27 @@ func _check_roads(free: int, quiet: bool) -> void:
 	if roads == null: return
 	var gone: Dictionary = harvest.gone if harvest else {}
 	var marked: Dictionary = harvest.marked if harvest else {}
+	var stone_free := -1   # la piedra libre para los caminos (13c), una vez por chequeo y solo si alguno la espera
 	for r in roads.roads:
 		var pr := Roads.progress_of(r, gone, marked)
+		pr["sin_piedra"] = roads.stone_short(int(r.id))   # la que ya va en camino no falta (el revisor)
 		if int(pr.hechos) >= int(pr.total):
 			r.erase("quieto")
 			r.erase("aviso")
 			continue
 		var rec: Array = r.get("quieto", [])
-		if rec.is_empty() or int(rec[0]) != int(pr.hechos):
-			r["quieto"] = [int(pr.hechos), now_hours()]
+		if rec.is_empty() or int(rec[0]) != int(pr.avance):   # la piedra que llega también es avanzar (13c)
+			r["quieto"] = [int(pr.avance), now_hours()]
 			r.erase("aviso")
 			continue
-		var why := Roads.stalled_why(pr, free, roads.workers_of(int(r.id)))
-		var due := now_hours() - float(rec[1]) >= ROAD_STILL_H or int(pr.sin_marcar) > 0
+		if int(pr.sin_piedra) > 0 and stone_free < 0: stone_free = Decider.road_stone_free(stocks, sites)
+		var why := Roads.stalled_why(pr, free, roads.workers_of(int(r.id)), stone_free if int(pr.sin_piedra) > 0 else -1)
+		var due := now_hours() - float(rec[1]) >= ROAD_STILL_H or int(pr.sin_marcar) > 0 or (int(pr.sin_piedra) > 0 and stone_free == 0)
 		if why != "" and due and not bool(r.get("aviso", false)):
 			r["aviso"] = true
-			if not quiet: Events.say("El camino de %d m no avanza: %s." % [int(round(Roads.length_of(r.puntos))), why], "warning")
+			var up := Roads.upgrade_of(r)
+			var what := "La mejora a %s del camino de %d m" % [Roads.LEVELS[int(up.nivel)], int(round(Roads.length_of(r.puntos)))] if not up.is_empty() else "El camino de %d m" % int(round(Roads.length_of(r.puntos)))
+			if not quiet: Events.say("%s no avanza: %s." % [what, why], "warning")
 
 ## ¿Hay enfermedad? (12f) Solo para medir: el año emulado con `enfermedad=0` la apaga para comparar.
 var sickness := true
@@ -2162,7 +2185,7 @@ func felt_of(p: Person) -> float:
 		if not home.is_empty() and tent != Vector3.INF and p.position.distance_to(tent) < p.position.distance_to(Sites.door_of(home)): home = {}
 		shelter = "carpa" if home.is_empty() else ("casa" if Sites.firewood_of(home) > 0.0 else "casa_fria")
 	var st := p.current_step()
-	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal", "campo", "trillar", "curtir", "llenar_tinas", "apisonar"]
+	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal", "campo", "trillar", "curtir", "llenar_tinas", "apisonar", "piedra_camino"]
 	if String(st.get("k", "")) == "paciente": shelter = "casa"   # en la choza de la curandera: ella tiene el fuego prendido (el revisor: se helaba en la cama)
 	var t := Climate.felt(air_c, shelter, _weather, p.traits, active)
 	t += Clothing.warmth(shelter, Clothing.wearing(p.coat_until, float(Clock.day) + Clock.hour / 24.0))   # el abrigo de piel (12e)
@@ -2491,7 +2514,7 @@ func _unreachable_work(p: Person) -> bool:
 					var where := "a un lugar de pesca" if harvest.nodes[id].tipo == "pesca" else "a algo marcado para cosechar"
 					Events.say("No llegan %s (cerca de %d, %d): queda de lado un rato." % [where, int(harvest.nodes[id].pos.x), int(harvest.nodes[id].pos.z)], "warning")
 				return true
-			"apisonar":   # un tramo de camino del otro lado del agua (13a)
+			"apisonar", "piedra_camino":   # un tramo de camino del otro lado del agua (13a; 13c, la piedra)
 				var rid := SaveGame.whole(st, "camino", -1)
 				var k := SaveGame.whole(st, "tramo", -1)
 				if roads and roads.mark_unreachable(rid, k, until):

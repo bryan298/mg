@@ -31,7 +31,7 @@ const OPTION_NAMES := {"comer": "comer", "beber": "tomar agua", "dormir": "dormi
 	"oficio": "trabajar en su puesto", "puesto": "esperar en su puesto",
 	"abrigarse": "calentarse adentro", "plaza": "juntarse en la plaza", "abastecer": "llevar leña a su casa",
 	"despensa": "llenar la despensa de su casa", "agua": "traer agua a su casa", "casa": "esperar en su casa",
-	"granero": "llevar comida al granero", "enterrar": "enterrar a un muerto", "tumba": "ir a la tumba", "guardar_cama": "hacer cama (está enfermo)", "apisonar": "apisonar un camino"}
+	"granero": "llevar comida al granero", "enterrar": "enterrar a un muerto", "tumba": "ir a la tumba", "guardar_cama": "hacer cama (está enfermo)", "apisonar": "apisonar un camino", "piedra_camino": "llevar piedra a un camino"}
 const JOB_SCORE: float = 0.6       ## su puesto: antes que los trabajos de peón, después del hambre o la sed fuertes
 const JOB_IDLE_SCORE: float = 0.42 ## sin nada en su zona: espera en su puesto (no se va a hacer de peón)
 const HAUL_SCORE: float = 0.56     ## llevar material: un poco antes que cosechar
@@ -315,6 +315,11 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		if roads.has_work(gone):
 			road_job = roads.next_tramo(from, gone, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))
 			if not road_job.is_empty(): scores["apisonar"] = ROAD_SCORE
+	# La piedra para mejorar un camino (13c): la que sobra en las pilas después de lo que esperan las obras
+	var road_stone: Array = []
+	if roads and peon and stocks and roads.wants_stone() and road_stone_free(stocks, ctx.get("sites")) > 0:
+		road_stone = roads.next_stone(from, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))
+		if not road_stone.is_empty(): scores["piedra_camino"] = ROAD_SCORE
 	var sites: Sites = ctx.get("sites")
 	var haul: Array = []
 	var site_build := -1
@@ -416,7 +421,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	# El atardecer (8.2): el trabajo pesa menos y la plaza llama, salvo al trabajador
 	if is_evening(hour) and not night:   # también los chicos: no trabajan, pero se juntan
 		if laborer and not "trabajador" in p.traits:
-			for k in ["cosechar", "acarrear", "construir", "oficio", "puesto", "enterrar", "apisonar"]:
+			for k in ["cosechar", "acarrear", "construir", "oficio", "puesto", "enterrar", "apisonar", "piedra_camino"]:
 				if scores.has(k): scores[k] = float(scores[k]) * PeopleBalance.EVENING_WORK
 		if not lives_apart(tent, camp):   # la plaza es de los vecinos (10c)
 			scores["plaza"] = PeopleBalance.PLAZA_SCORE + (PeopleBalance.PLAZA_SOCIABLE if "sociable" in p.traits else 0.0)
@@ -433,6 +438,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var reserve_build := -1
 	var reserve_burial: Array = []
 	var reserve_road: Array = []     ## [camino, tramo] que va a apisonar (13a)
+	var reserve_road_stone: Array = []   ## [camino, tramo, n]: la piedra que lleva a un camino (13c)
 	var reserve_job := false
 	var reserve_firewood: Array = []
 	var reserve_rake := -1
@@ -862,7 +868,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			else:
 				plan += [Plan.go_to(Burials.pit_spot(site), "lleva el cuerpo de %s a la fosa común" % who),
 					Plan.bury(int(burial.muerto), int(burial.obra), -1, site.pos, "echa el cuerpo en la fosa común")]
-		"apisonar":   # al medio del tramo, con la pala, mirando hacia adelante (13a)
+		"apisonar":   # al medio del tramo, con la pala, mirando hacia adelante (13a); con la grava o el empedrado, igual (13c)
 			reserve_road = road_job
 			var road: Dictionary = roads.get_road(int(road_job[0]))
 			var k := int(road_job[1])
@@ -871,15 +877,53 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var along := Roads.look_of(road, k) - mid
 			along = along.normalized() if along.length() > 0.01 else Vector3.FORWARD
 			var aside := along.cross(Vector3.UP) * 0.8
-			plan = [Plan.go_to(free_spot([mid, mid + aside, mid - aside, mid - along * 1.5], taken), "va a apisonar el camino"),
-				Plan.tamp(int(road_job[0]), k, float(tr.a), Roads.seconds_of(tr), Roads.look_of(road, k), "apisona el camino")]
+			var lvl := maxi(Roads.next_level(tr), 0)
+			var words: Array = [["va a apisonar el camino", "apisona el camino"], ["va a echar la grava", "echa la grava en el camino"], ["va a empedrar el camino", "asienta el empedrado"]][lvl]
+			plan = [Plan.go_to(free_spot([mid, mid + aside, mid - aside, mid - along * 1.5], taken), String(words[0])),
+				Plan.tamp(int(road_job[0]), k, float(tr.a), Roads.seconds_of(tr), Roads.look_of(road, k), String(words[1]), lvl)]
+		"piedra_camino":   # de la pila al borde del tramo que se mejora (13c); con la carretilla del depósito, si conviene (10·2)
+			var rid := int(road_stone[0])
+			var k := int(road_stone[1])
+			var road: Dictionary = roads.get_road(rid)
+			var tr: Dictionary = road.tramos[k]
+			reserve = stocks.pile_of("piedra", from)
+			var pile: Dictionary = stocks.piles[reserve]
+			var mid := Roads.mid_of(road, k)
+			var along := Roads.look_of(road, k) - mid
+			along = along.normalized() if along.length() > 0.01 else Vector3.FORWARD
+			var aside := along.cross(Vector3.UP) * (Roads.HALF + 0.5)   # al borde: la pila de piedras va al costado, como el panel UPGRADING
+			var heap := Roads.heap_at(road, k)   # junto a la pila de ese tramo (RoadsView la dibuja ahí)
+			var out := (heap - mid).normalized() if (heap - mid).length() > 0.01 else aside.normalized()
+			var drop := free_spot([heap + out * 0.7, heap + along * 0.8 + out * 0.4, heap - along * 0.8 + out * 0.4, mid + aside, mid - aside], taken)
+			var loads: int = mini(roads.stone_missing(rid, k), mini(stocks.free_of(reserve), road_stone_free(stocks, sites)))
+			var depot: Dictionary = sites.barrows.near_free(sites, "deposito", pile.uso) if sites and Barrows.worth(float(loads)) else {}
+			var n := 1
+			if not depot.is_empty():
+				n = mini(Barrows.load_for(1), loads)
+				var park := free_spot(_beside_barrows(Barrows.stand_point(depot)), taken)
+				reserve_barrow = int(depot.id)
+				reserve_n = n
+				plan = [Plan.go_to(park, "va a buscar la carretilla del depósito"),
+					Plan.barrow(int(depot.id), "tomar", depot.pos, "saca la carretilla"),
+					Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va con la carretilla a buscar piedra para el camino"),
+					Plan.take(reserve, pile.centro, "carga %d piedras" % n, n),
+					Plan.go_to(drop, "lleva %d piedras al camino" % n),
+					Plan.road_stone(rid, k, float(tr.a), mid, "descarga la piedra junto al camino"),
+					Plan.go_to(park, "devuelve la carretilla"),
+					Plan.barrow(int(depot.id), "dejar", depot.pos, "deja la carretilla en su lugar")]
+			else:
+				plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar piedra para el camino"),
+					Plan.take(reserve, pile.centro, "agarra una piedra"),
+					Plan.go_to(drop, "lleva la piedra al camino"),
+					Plan.road_stone(rid, k, float(tr.a), mid, "deja la piedra junto al camino")]
+			reserve_road_stone = [rid, k, n]
 		"construir":
 			reserve_build = site_build
 			var site: Dictionary = sites.get_site(site_build)
 			plan = [Plan.go_to(free_spot(_spots_around(sites, site_build, from, p.rng), taken), "va a construir"),
 				Plan.build(site_build, Sites.BUILD_CHUNK, site.pos, "construye " + Sites.named(site.tipo))]
 	return {"plan": plan, "why": ranked(scores), "reserve": reserve, "reserve_node": reserve_node, "reserve_haul": reserve_haul, "reserve_build": reserve_build, "reserve_job": reserve_job, "reserve_firewood": reserve_firewood, "reserve_rake": reserve_rake, "reserve_pantry": reserve_pantry, "reserve_food": reserve_food,
-		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home, "reserve_granary": reserve_granary, "reserve_field": reserve_field, "reserve_barrow": reserve_barrow, "reserve_n": reserve_n, "reserve_ox": reserve_ox, "reserve_burial": reserve_burial, "reserve_road": reserve_road}
+		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home, "reserve_granary": reserve_granary, "reserve_field": reserve_field, "reserve_barrow": reserve_barrow, "reserve_n": reserve_n, "reserve_ox": reserve_ox, "reserve_burial": reserve_burial, "reserve_road": reserve_road, "reserve_road_stone": reserve_road_stone}
 
 ## Lugares al borde de una obra, del lado de `from` y un poco corridos (así dos que llegan
 ## juntos no quedan uno encima del otro: free_spot elige el libre).
@@ -1163,6 +1207,16 @@ static func ranked(scores: Dictionary) -> Array:
 
 ## La de mayor puntaje; un empate lo decide el azar de la persona (así la partida se repite).
 ## ¿Es peligroso ir a `pos`? (12c): adentro del territorio de una guarida con lobos (ctx "danger").
+## Las piedras de las pilas que pueden ir a los caminos (13c): las libres menos las que todavía esperan
+## las obras (PROPUESTO: las obras van primero; un pozo o un granero valen más que un camino más rápido).
+static func road_stone_free(stocks: Stocks, sites: Sites) -> int:
+	if stocks == null: return 0
+	var n := int(stocks.free_all().get("piedra", 0))
+	if sites:
+		for s in sites.sites:
+			if String(s.estado) == "obra": n -= maxi(sites.missing(int(s.id), "piedra"), 0)
+	return maxi(n, 0)
+
 static func _dangerous(ctx: Dictionary, pos: Vector3) -> bool:
 	var danger: Callable = ctx.get("danger", Callable())
 	return danger.is_valid() and bool(danger.call(pos))

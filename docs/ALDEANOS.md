@@ -759,7 +759,11 @@ Pedido del usuario: "los caminos, que se construyan como Manor Lords, tengan la 
   - La ficha dice cuánto acelera.
   - Medido en el juego (`sonda_caminos`): por un camino recto de 60 m va por él y camina a 1,375 m/s en vez de 1,1. Los caminos curvos y cortos de la sonda no convenían: en línea recta se llegaba antes, y la ruta honesta iba derecho, como tiene que ser.
   - Lo que gana el año entero se mide con 13d, cuando el jugador emulado trace caminos.
-- **13c Mejorarlos:** grava y empedrado (la piedra y el trabajo, tramo a tramo o todo el camino), la ficha con la mejora y su avance.
+- **13c Mejorarlos** (hecho el 6-dic): grava y empedrado con la piedra y el trabajo, la ficha con la mejora y su avance. Cómo quedó:
+  - Se pide el nivel que sigue para el camino entero desde la ficha (de a uno, como el panel 2: de tierra a empedrado son dos mejoras) y se hace tramo por tramo: cada tramo acelera apenas se termina. Para mejorar solo un pedazo, se lo separa con un cruce (el "tramo a tramo" de Farthest Frontier queda así; si hace falta pintar la mejora encima, va después).
+  - Cada tramo espera su piedra (`Roads.stone_for`: grava 2 y empedrado 5 cada 10 m, al menos una) en una pila al costado; los peones libres la traen de la pila (o con la carretilla) y recién con toda trabajan. Las obras van primero: un camino toma solo la piedra que sobra (`Decider.road_stone_free`, PROPUESTO).
+  - La piedra vuelve a la pila al quitar el camino, cancelar la mejora o partir un tramo que la esperaba (`Roads.returned`); la puesta queda en `Roads.spent`.
+  - Se ve pintado en el terreno: la grava clara con piedritas y piedras sueltas en la orilla; el empedrado con su junta, su relieve y el cordón. El nivel va en dos canales de `RoadMask` (con uno solo, entre tierra y empedrado aparecía grava). Los cruces redondean la esquina de adentro con una unión suave de los brazos del nivel más alto (antes un disco, que con el cordón hinchaba el camino); en un cruce mezclado, la tierra llega hasta el borde del empedrado.
 - **13d El jugador emulado traza caminos** (del campamento a los puestos y a las casas) y se mide el año con y sin caminos.
 
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)

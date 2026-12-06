@@ -11,6 +11,9 @@ extends Node3D
 ## - el pasto: se saca de los tramos hechos y se ralea en la orilla (contado una vez por tramo con
 ##   GrassView.instances_in); vuelve si se quita el camino. Un camino que cambió de forma (lo partió un
 ##   cruce) devuelve todo y lo vuelve a sacar, y también los que pasan cerca.
+## - la grava (13c) suma piedras sueltas en la orilla (las del suelo, piedra_chica), como el panel
+##   "Gravel road"; el tramo que se está mejorando, la pila de la piedra que le trajeron al costado
+##   (el panel "Upgrading"). El dibujo de la grava y el empedrado en sí va en el shader del terreno.
 ## La máscara se repinta de a rectángulos: el de cada camino que cambió (antes y después), con margen
 ## para los vecinos del cruce, y se sube entera al terminar.
 
@@ -20,6 +23,8 @@ const VIEW_DIST: float = 260.0
 const GRASS_PER_FRAME: int = 6      ## tramos por cuadro a los que se les saca el pasto (al cargar una partida, todos a la vez trababan)
 const GRASS_THIN_M: float = 1.0     ## pasando el borde, hasta dónde se ralea el pasto (cada vez menos)
 const REPAINT_PAD: float = 5.0      ## lo que se repinta alrededor de un camino que cambió: las huellas que se apagan en el cruce
+const EDGE_STONES_PER_10M: int = 5  ## piedras sueltas en la orilla de la grava (13c)
+const ROCKS := ["res://assets/ground/salmar/piedra_chica_a.glb", "res://assets/ground/salmar/piedra_chica_b.glb"]
 
 var roads: Roads = null
 var terrain: TerrainData = null
@@ -37,6 +42,7 @@ var _stake_mat: StandardMaterial3D = null
 var _dash_mat: StandardMaterial3D = null
 var _stake_mesh: BoxMesh = null
 var _dash_mesh: BoxMesh = null
+static var _rock_meshes: Array = []   ## las piedritas del suelo (cargadas una vez)
 
 func setup(p_roads: Roads, p_terrain: TerrainData, p_grass: GrassView) -> void:
 	roads = p_roads
@@ -140,27 +146,83 @@ static func shape_key(r: Dictionary) -> String:
 	var path: PackedVector3Array = r.puntos
 	return "%d|%s|%s|%d" % [path.size(), str(path[0].snapped(Vector3.ONE * 0.01)), str(path[-1].snapped(Vector3.ONE * 0.01)), (r.tramos as Array).size()]
 
-## Lo que se ve de un camino: la forma y el nivel de cada tramo.
+## Lo que se ve de un camino: la forma, el nivel de cada tramo y la piedra que espera al costado (13c).
 static func visual_key(r: Dictionary) -> String:
-	return shape_key(r) + "|" + ",".join((r.tramos as Array).map(func(t): return str(int(t.nivel))))
+	return shape_key(r) + "|" + ",".join((r.tramos as Array).map(func(t): return "%d:%d" % [int(t.nivel), int(t.get("piedra", 0))]))
+
+## Las piedras sueltas en la orilla de un tramo de grava (puro, siempre las mismas): [[pos (sin
+## altura), giro, escala, cuál]]. `id`/`k`: el camino y el tramo (el azar sale de ahí: regla 13).
+static func edge_stones(r: Dictionary, k: int) -> Array:
+	var t: Dictionary = r.tramos[k]
+	var path: PackedVector3Array = r.puntos
+	var len_m := float(t.b) - float(t.a)
+	var n := maxi(1, int(round(len_m / Roads.TRAMO_M * EDGE_STONES_PER_10M)))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector3i(int(r.id), k, int(round(float(t.a) * 10.0))))
+	var out: Array = []
+	for i in n:
+		var s := lerpf(float(t.a), float(t.b), (float(i) + rng.randf_range(0.15, 0.85)) / float(n))
+		var p := Roads.point_at(path, s)
+		var j := clampi(int(round(s / maxf(Roads.length_of(path) / maxf(path.size() - 1, 1), 0.1))), 0, path.size() - 1)
+		var side := Roads.side_at(path, j) * (1.0 if rng.randf() < 0.5 else -1.0)
+		var d := Roads.HALF + rng.randf_range(-0.1, 0.6)
+		var sc := rng.randf_range(0.45, 0.95)
+		out.append([p + side * d, rng.randf_range(0.0, TAU), sc, rng.randi() % 2])
+		if rng.randf() < 0.35:   # a veces de a dos, una chica al lado (las del panel "Gravel road" van juntas)
+			var along := Roads.dir_at(path, j)
+			out.append([p + side * (d + rng.randf_range(0.1, 0.3)) + along * rng.randf_range(-0.35, 0.35), rng.randf_range(0.0, TAU), sc * 0.55, rng.randi() % 2])
+	return out
+
+## La pila de piedra que espera un tramo que se mejora (puro): [[pos (y = cuánto sube su capa), giro, escala, cuál]],
+## una por piedra (hasta 12), al costado del medio del tramo (Roads.heap_at), abajo cuatro y arriba el resto.
+static func heap_stones(r: Dictionary, k: int) -> Array:
+	var n := mini(int(r.tramos[k].get("piedra", 0)), 12)
+	if n <= 0: return []
+	var at := Roads.heap_at(r, k)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector2i(int(r.id), k))
+	var out: Array = []
+	var ring: Array = [Vector2(0.0, 0.0), Vector2(0.28, 0.06), Vector2(-0.2, 0.22), Vector2(-0.08, -0.26), Vector2(0.24, -0.22), Vector2(-0.3, -0.05), Vector2(0.1, 0.3)]
+	for i in n:   # una pila como la del panel "Upgrading": piedras de la cantera, de medio metro, unas sobre otras
+		var layer := 0 if i < 7 else 1
+		var o: Vector2 = ring[i % 7] * (0.75 if layer == 1 else 1.6)
+		out.append([Vector3(at.x + o.x, 0.2 * layer, at.z + o.y), rng.randf_range(0.0, TAU), rng.randf_range(0.95, 1.3), rng.randi() % 2, layer])   # y: solo lo que sube la capa (la altura del suelo la pone la vista)
+	return out
 
 ## Los cruces y las puntas sin salida de la red, contando solo lo HECHO (puro): {cruces: [Vector3]
-## (donde se juntan tres o más puntas hechas), sin_salida: {camino: [inicio?, fin?]}}. Un camino hecho
-## que sigue en uno planeado todavía termina ahí.
+## (donde se juntan tres o más puntas hechas: ahí se apagan las huellas), uniones: [{pos, nivel,
+## puntas: [[camino, ¿empieza ahí?]]}] (donde se juntan dos o más puntas hechas del nivel más alto que
+## llega: su esquina se redondea, RoadMask.paint_join), sin_salida: {camino: [inicio?, fin?]}}. Un
+## camino hecho que sigue en uno planeado todavía termina ahí. En un cruce mezclado se redondea solo lo
+## del nivel más alto (el empedrado dobla la esquina con su cordón; la tierra llega hasta su borde,
+## como el panel "Crossroads").
 static func ends_of(list: Array, nodes: Dictionary) -> Dictionary:
-	var done_at := {}   # cruce → cuántas puntas hechas llegan
+	var at := {}   # cruce → [[camino, ¿empieza ahí?, nivel]] de las puntas hechas
 	for r in list:
 		var tr: Array = r.tramos
 		if tr.is_empty(): continue
-		if int(tr[0].nivel) >= 0: done_at[int(r.a)] = int(done_at.get(int(r.a), 0)) + 1
-		if int(tr[-1].nivel) >= 0: done_at[int(r.b)] = int(done_at.get(int(r.b), 0)) + 1
+		for e in [[int(r.a), tr[0], true], [int(r.b), tr[-1], false]]:
+			var lv := int(e[1].nivel)
+			if lv < 0: continue
+			if not at.has(e[0]): at[e[0]] = []
+			at[e[0]].append([int(r.id), bool(e[2]), lv])
 	var crosses: Array = []
-	for nid in done_at:
-		if int(done_at[nid]) >= 3 and nodes.has(nid): crosses.append(nodes[nid])
+	var joins: Array = []
+	for nid in at:
+		if not nodes.has(nid): continue
+		var ends: Array = at[nid]
+		if ends.size() >= 3: crosses.append(nodes[nid])
+		var top := -1
+		for e in ends: top = maxi(top, int(e[2]))
+		var mine: Array = ends.filter(func(e): return int(e[2]) == top).map(func(e): return [int(e[0]), bool(e[1])])
+		if mine.size() >= 2: joins.append({"pos": nodes[nid], "nivel": top, "puntas": mine})
 	var dead := {}
+	var stony := {}   # camino → [¿llega piedra al cruce de su inicio?, ¿al de su fin?] (las huellas se apagan antes)
 	for r in list:
-		dead[int(r.id)] = [int(done_at.get(int(r.a), 0)) <= 1, int(done_at.get(int(r.b), 0)) <= 1]
-	return {"cruces": crosses, "sin_salida": dead}
+		dead[int(r.id)] = [(at.get(int(r.a), []) as Array).size() <= 1, (at.get(int(r.b), []) as Array).size() <= 1]
+		stony[int(r.id)] = [(at.get(int(r.a), []) as Array).any(func(e): return int(e[0]) != int(r.id) and int(e[2]) >= 1),
+			(at.get(int(r.b), []) as Array).any(func(e): return int(e[0]) != int(r.id) and int(e[2]) >= 1)]
+	return {"cruces": crosses, "uniones": joins, "sin_salida": dead, "piedra_en": stony}
 
 ## El rectángulo del mundo de un tramo, con lo que alcanza a pintar.
 static func tramo_box(r: Dictionary, k: int) -> Rect2:
@@ -206,7 +268,7 @@ func _height(p: Vector3) -> float:
 func _repaint(rects: Array) -> void:
 	var t0 := Time.get_ticks_msec()
 	var info := ends_of(roads.roads, roads.nodes)
-	var disc := Roads.HALF * RoadMask.JUNCTION_R + RoadMask.FRINGE_OUT
+	var disc := RoadMask.JOIN_ARM_M
 	for wr in rects:
 		var clip := mask.rect_px((wr as Rect2).grow(REPAINT_PAD))
 		if clip.size.x <= 0 or clip.size.y <= 0: continue
@@ -214,9 +276,10 @@ func _repaint(rects: Array) -> void:
 		mask.clear(clip)
 		for r in roads.roads:
 			if not Roads.box_of(r.puntos, Roads.HALF + RoadMask.FRINGE_OUT).intersects(box): continue
-			mask.paint_road(r, info.cruces, info.sin_salida.get(int(r.id), [true, true]), clip)
-		for c in info.cruces:   # el disco de un cruce que toca el rectángulo aunque su centro quede afuera (el revisor: quedaba cortado)
-			if Rect2(c.x - disc, c.z - disc, disc * 2.0, disc * 2.0).intersects(box): mask.paint_cross(c, clip, 0)
+			mask.paint_road(r, info.cruces, info.sin_salida.get(int(r.id), [true, true]), clip, info.piedra_en.get(int(r.id), [false, false]))
+		for j in info.uniones:   # la esquina redondeada de un cruce que toca el rectángulo aunque su centro quede afuera (el revisor: quedaba cortado)
+			var c: Vector3 = j.pos
+			if Rect2(c.x - disc, c.z - disc, disc * 2.0, disc * 2.0).intersects(box): mask.paint_join(c, RoadMask.arms_of(roads.roads, j.puntas, int(j.nivel)), clip, int(j.nivel))
 	_tex.update(mask.image())
 	_painted_once = true
 	stats.ms_pintar = Time.get_ticks_msec() - t0
@@ -236,6 +299,21 @@ func _rebuild_plan(r: Dictionary, e: Dictionary) -> void:
 		_planned(path, Roads.samples_of(path, float(t.a), float(t.b)), stakes, dashes, k == 0, k == (r.tramos as Array).size() - 1)
 	if not stakes.is_empty(): root.add_child(_multi("Estacas", _stake_mesh, _stake_mat, stakes))
 	if not dashes.is_empty(): root.add_child(_multi("Plan", _dash_mesh, _dash_mat, dashes))
+	# Las piedras (13c): sueltas en la orilla de la grava y la pila de lo que espera cada tramo que se mejora
+	var rocks: Array = [[], []]
+	for k in (r.tramos as Array).size():
+		var t: Dictionary = r.tramos[k]
+		if int(t.nivel) == 1:
+			for st in edge_stones(r, k):
+				var q: Vector3 = st[0]
+				if roads and _on_other_road(q, int(r.id)): continue   # no en el medio del camino que cruza
+				rocks[int(st[3])].append(Transform3D(Basis(Vector3.UP, float(st[1])).scaled(Vector3.ONE * float(st[2])), Vector3(q.x, _height(q) - 0.03, q.z)))
+		for st in heap_stones(r, k):
+			var q: Vector3 = st[0]
+			rocks[int(st[3])].append(Transform3D(Basis(Vector3.UP, float(st[1])).scaled(Vector3.ONE * float(st[2])), Vector3(q.x, _height(q) + q.y - 0.02, q.z)))
+	var meshes := _rocks()
+	for i in 2:
+		if not (rocks[i] as Array).is_empty() and meshes.size() > i: root.add_child(_multi("Piedras_%d" % i, meshes[i], null, rocks[i], true))
 
 func _planned(path: PackedVector3Array, idx: Array, stakes: Array, dashes: Array, first: bool, last: bool) -> void:
 	var step := Roads.length_of(path) / maxf(path.size() - 1, 1)
@@ -256,7 +334,36 @@ func _planned(path: PackedVector3Array, idx: Array, stakes: Array, dashes: Array
 				var q: Vector3 = p + s
 				dashes.append(Transform3D(Basis.looking_at(along, Vector3.UP), Vector3(q.x, _height(q) + 0.07, q.z)))
 
-func _multi(name: String, mesh: Mesh, mat: Material, xfs: Array) -> MultiMeshInstance3D:
+## ¿Cae en el medio de otro camino? (la piedra de la orilla de uno no va en el medio del que cruza)
+func _on_other_road(q: Vector3, id: int) -> bool:
+	for o in roads.roads:
+		if int(o.id) == id: continue
+		if not Roads.box_of(o.puntos, Roads.HALF + 0.3).has_point(Vector2(q.x, q.z)): continue
+		if float(Roads.nearest_on(o.puntos, q).d) < Roads.HALF + 0.25: return true
+	return false
+
+## Las dos piedritas del suelo, cargadas una vez, con un gris más oscuro que el de las del prado (con el
+## suyo, al sol, se leían blancas al lado de la grava clara).
+static func _rocks() -> Array:
+	if not _rock_meshes.is_empty(): return _rock_meshes
+	for path in ROCKS:
+		if not ResourceLoader.exists(path): continue
+		var n: Node = (load(path) as PackedScene).instantiate()
+		var mis: Array = n.find_children("*", "MeshInstance3D", true, false)
+		if not mis.is_empty():
+			var src: Mesh = (mis[0] as MeshInstance3D).mesh
+			var am := ArrayMesh.new()
+			for si in src.get_surface_count():
+				am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, src.surface_get_arrays(si))
+				var mat := StandardMaterial3D.new()
+				mat.albedo_color = Color(0.56, 0.55, 0.53) if si == 0 else Color(0.43, 0.42, 0.41)
+				mat.roughness = 0.95
+				am.surface_set_material(si, mat)
+			_rock_meshes.append(am)
+		n.free()
+	return _rock_meshes
+
+func _multi(name: String, mesh: Mesh, mat: Material, xfs: Array, shadows := false) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -265,8 +372,8 @@ func _multi(name: String, mesh: Mesh, mat: Material, xfs: Array) -> MultiMeshIns
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = name
 	mmi.multimesh = mm
-	mmi.material_override = mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if mat: mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.visibility_range_end = VIEW_DIST
 	return mmi
 

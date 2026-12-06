@@ -4044,6 +4044,32 @@ El usuario, viendo la cinta: "qué feo cuando se conecta uno a otro; que se difu
 - **¿Cambió la comida?** Sin caminos trazados, 13b no cambia cómo camina nadie (los factores son 1), pero los años dieron menos comida al final del invierno y se midió en serio: cuatro semillas, dos corridas con el código de antes y dos con el de ahora. Sin muertes en ninguna; promedio 56 antes y 42 después, con corridas de la MISMA semilla y el mismo código que van de 0 a 78 (la 314) o de 16 a 65 (la 77). La diferencia es menor que el ruido: es el azar del año.
 - **Otro espiral del invierno, de antes:** una enferma helada con la casa sin leña llevaba leña a su choza (47 m, casi cuatro horas a su paso) y la sed le cortaba el viaje cada hora: la leña volvía a la pila, decidía lo mismo y empezaba de nuevo. Ocho horas yendo y viniendo, sin tomar nunca. Lo que alguien lleva a SU casa ya no se corta a mitad (la regla del frío ya lo respetaba; la del hambre y la sed, no).
 
+## Los caminos, parte 13c: mejorarlos (6 de diciembre)
+
+Como Farthest Frontier, con la ficha de Manor Lords (paneles 2 y 3 de `docs/referencias/fase13/caminos_2_interfaz.jpg`). Diseño en `docs/ALDEANOS.md` 5.22.
+- **Se pide desde la ficha:** "Mejorar a grava" (o a empedrado) con la piedra y las horas de trabajo que pide; de a un nivel, como la referencia (de tierra a empedrado son dos mejoras). Se pide para el camino entero y se hace tramo por tramo: cada tramo acelera apenas se termina, y mientras tanto se camina con el nivel que tenía (el error de Farthest Frontier: el tramo que se mejoraba frenaba más que uno de tierra).
+- **La piedra:** grava 2 cada 10 m, empedrado 5; un pedazo corto pide al menos una (`Roads.stone_for`, la única cuenta: la ficha, el acarreo y el aviso suman eso). Los peones libres la traen de la pila (o con la carretilla del depósito, si conviene) y la dejan en una pila al costado del tramo; recién con toda su piedra se echa la grava (con la pala) o se asienta el empedrado (agachado, con el martillo). **Las obras van primero** (PROPUESTO): un camino solo toma la piedra que sobra después de lo que esperan las obras (`Decider.road_stone_free`).
+- **La piedra no se pierde nunca:** al quitar el camino, cancelar la mejora o partir un tramo que la esperaba, vuelve a la pila (`Roads.returned`); la puesta queda en `Roads.spent` (se guarda). Una prueba hace 400 cosas al azar (entregar, trabajar, pedir, cancelar, partir, quitar) y cuenta la piedra después de cada una.
+- **La ficha:** el largo y la velocidad ("Velocidad: +25 %"), los tres niveles en medallones con el de ahora encendido, el botón de mejorar con su costo, y la mejora en curso con su barra ("4 de 6 piedras · 0 de 3 tramos"), quién la trabaja (también los que traen piedra) y "Cancelar la mejora" (pide confirmar; lo ya mejorado queda). Ícono nuevo, `road_upgrade` (la pila de adoquines con la flecha dorada).
+- **El aviso:** "La mejora a grava del camino de 34 m no avanza: no hay piedra libre en las pilas (mandá a picar rocas)", enseguida (la piedra que llega también cuenta como avanzar).
+- **Cómo se ve** (todo pintado en el terreno, como la tierra):
+  - la grava: arena clara manchada con piedritas de varios tamaños y tonos, el borde neto pero desparejo, y piedras sueltas en la orilla (las piedritas del suelo, más oscuras);
+  - el empedrado: piedras redondas con su junta de tierra, el relieve que marca el sol, y el cordón oscuro a cada lado; de lejos se aplana al mismo gris (sin titilar);
+  - el tramo que se mejora, con su pila de piedra al costado.
+- **Lo que mostraron las fotos de cerca** (`sonda_caminos_mejora`, 26 chequeos y 14 fotos):
+  - entre un tramo de tierra y uno empedrado aparecía una franja de grava: el nivel iba en un canal (A = nivel / 3) y la textura filtrada pasaba por 1/3. Ahora va en dos (A: tierra o piedra; B: en la piedra, grava o empedrado) y las huellas se apagan antes de llegar a la piedra;
+  - el disco del cruce, con el cordón del empedrado, hinchaba el camino del lado donde no llegaba nadie (parecía un pez). Ahora la esquina de adentro se redondea con una unión suave de los brazos (`RoadMask.paint_join`) y el resto del camino queda como lo pinta él; en un cruce mezclado la tierra llega hasta el borde del empedrado y no se mete (`_put`: adentro de un camino, manda el nivel más alto);
+  - de lejos, el cordón se comía el empedrado (el borde se suavizaba en proporción a la distancia): ahora con tope;
+  - las piedritas de la grava con relieve parecían pozos: van planas;
+  - la pila de piedra flotaba a 12 m: sumaba dos veces la altura del suelo.
+- **Lo que cuesta dibujarlo:** con la pantalla llena de empedrado, 150 cuadros por segundo contra 152 de la tierra (sin tope, calidad baja).
+- **Lo que encontró el revisor** (confirmó que la piedra cuadra en todos los casos: plan cortado, partida cargada, camino partido, quitado o cancelado, la carretilla, dos que llegan a la vez):
+  - la ficha y el aviso decían "no hay piedra libre en las pilas" mientras un peón la traía en la mano (lo reservado no cuenta como libre): ahora solo falta la piedra que nadie trae (`Roads.stone_short`);
+  - la esquina redondeada de un cruce miraba 7 m de cada camino aunque el tramo de la punta fuera más corto (de 3 a 4 m, como queda después de un cruce): pintaba camino sobre el tramo de al lado sin hacer, o empedrado sobre el de tierra. Ahora el brazo termina donde termina lo del nivel del cruce. La primera prueba que escribí pasaba también sin el arreglo (miraba a 8,5 m, fuera de lo que pinta la esquina, y con un tramo de 6 m la punta redonda ya cubría la diferencia); la de ahora usa un tramo de 3,5 m y falla sin él;
+  - una partida tocada a mano con piedra de más en un tramo la dejaba atrapada: al cargar, lo que no pide pasa a la cuenta de la puesta.
+  - Quedó anotado, de diseño: una obra a la que no se llega retiene la piedra que pide y los caminos no la usan (las obras van primero).
+- **El lote:** 707 pruebas pasan; 66 sondas sin fallas; la regresión de las estaciones, 0 de 14 para revisar; el rendimiento, 119 cuadros por segundo en el campamento.
+
 ## Lo que sigue
 
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):

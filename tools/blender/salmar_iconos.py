@@ -318,7 +318,7 @@ def facing_camera(objs, extra_z=0.0):
     return j
 
 LOGISTICS = ["limit_stop", "limit_resume", "barrow", "barrow_full", "ox"]
-ROADS = ["road_tool", "road_dirt", "road_gravel", "road_cobble"]   ## los caminos (13; panel 4 de docs/referencias/fase13/caminos_2_interfaz.jpg)
+ROADS = ["road_tool", "road_dirt", "road_gravel", "road_cobble", "road_upgrade"]   ## los caminos (13; panel 4 de docs/referencias/fase13/caminos_2_interfaz.jpg)
 LIFE = ["cross", "boat", "couple", "baby"]   ## la vida (11.5; panel 6 de docs/referencias/fase11/vida_8_cronica.jpg)
 
 def build_logistics(t):
@@ -463,6 +463,27 @@ def build_roads(t):
         for x in (-1.0, 1.0):
             parts.append(box((0.13, 0.13, 1.1), (x, 0.42, -0.45), wood))                    # las estacas
         parts.append(box((2.0, 0.035, 0.035), (0, 0.42, -0.05), mat("Camino_Soga", (0.80, 0.66, 0.40))))  # la soga
+        facing_camera(parts)
+        return
+    if t == "road_upgrade":   # mejorar (13c): la pila de adoquines y la flecha dorada para arriba (el ícono UPGRADE de la referencia)
+        cob = mat("Camino_Adoquin", (0.38, 0.39, 0.41)); cob2 = mat("Camino_Adoquin_Claro", (0.52, 0.53, 0.55))
+        k = 0
+        for row, (n, z, w) in enumerate([(4, -0.95, 0.5), (3, -0.62, 0.5), (2, -0.30, 0.5)]):
+            for c in range(n):
+                x = (c - (n - 1) * 0.5) * w
+                parts.append(rock(0.27, (x, 0.0, z), cob if (row + c) % 2 else cob2, squash=0.62, seed=60 + k))
+                k += 1
+        gold = mat("Flecha_Oro", (0.92, 0.62, 0.12), rough=0.35)
+        parts.append(box((0.34, 0.3, 0.75), (0, 0, 0.42), gold))   # el asta
+        ps = [Vector((0.0, 0.0, 1.42)), Vector((-0.62, 0.0, 0.76)), Vector((0.62, 0.0, 0.76))]   # la punta: un triángulo con espesor
+        vs = [(p.x, 0.15, p.z) for p in ps] + [(p.x, -0.15, p.z) for p in ps]
+        me = bpy.data.meshes.new("Punta_Mejora")
+        me.from_pydata(vs, [], [(0, 1, 2), (3, 5, 4), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)])
+        me.update()
+        tip = bpy.data.objects.new("Punta_Mejora", me)
+        bpy.context.collection.objects.link(tip)
+        tip.data.materials.append(gold)
+        parts.append(tip)
         facing_camera(parts)
         return
     else:   # un tramo de camino de 3/4, con el pasto a los costados

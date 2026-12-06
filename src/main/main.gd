@@ -190,6 +190,8 @@ func _ready() -> void:
 	roads.finished.connect(func(id: int):
 		var r := roads.get_road(id)
 		if not r.is_empty() and not _restoring: Events.say("Camino terminado: %d m de %s." % [int(round(Roads.length_of(r.puntos))), Roads.title_of(r).to_lower()], "info"))
+	roads.returned.connect(func(n: int, at: Vector3):   # la piedra de un camino quitado, de una mejora cancelada o de un tramo partido vuelve a la pila (13c)
+		if stocks and n > 0: stocks.deposit_at(stocks.drop_pile("piedra", at), "piedra", n))
 	fields.lost.connect(func(_id: int, crop: String):
 		if not _restoring: Events.say("El invierno heló %s que no se cosecharon." % String(PeopleBalance.CROPS.get(crop, {}).get("nombre", crop)), "warning"))
 	Clock.hour_changed.connect(func(_h: int): _check_zones())   # la zona agotada (paso 11), de hora en hora
@@ -395,6 +397,8 @@ func _ready() -> void:
 	road_card.name = "FichaDeCamino"
 	add_child(road_card)
 	road_card.setup(roads, harvest)
+	road_card.stocks = stocks   # la piedra libre para mejorar (13c)
+	road_card.sites = sites
 	field_card = FieldCard.new()   # el panel de un campo: va antes que el de la obra, así recibe el clic que la obra deja pasar
 	field_card.name = "PanelDeCampo"
 	add_child(field_card)

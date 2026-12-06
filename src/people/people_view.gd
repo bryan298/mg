@@ -135,7 +135,7 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 			if st.get("anim") == ANIM_FISH:   # pescar: esperando con la caña y, al final, el tirón
 				return ANIM_REEL if step_t > SaveGame.num(st, "s") - REEL_S else ANIM_FISH
 			return ANIM_TAKE if st.get("anim") == ANIM_TAKE else ANIM_CHOP
-		"dejar", "entregar", "guardar", "guardar_sal": return ANIM_TAKE
+		"dejar", "entregar", "guardar", "guardar_sal", "piedra_camino": return ANIM_TAKE
 		"buey": return ANIM_TAKE   # le pone o le saca el yugo y engancha la rastra (10·3b)
 		"levantar": return ANIM_TAKE   # se carga el cuerpo al hombro (11.5·4c)
 		"cazar": return ANIM_IDLE   # la caza (12b): agachado y con el arco, lo pone Archer sobre el quieto
@@ -147,7 +147,7 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 		"cargar_presa": return ANIM_TAKE   # se carga el ciervo al hombro
 		"carnear": return ANIM_CHOP   # el cuchillo sobre la mesa
 		"enterrar": return ANIM_DIG if int(st.get("lugar", -1)) >= 0 else ANIM_TAKE   # cava con la pala; en la fosa común, lo echa
-		"apisonar": return ANIM_DIG   # el camino (13a): la pala, de arriba abajo
+		"apisonar": return ANIM_REAP if int(st.get("nivel", 0)) >= 2 else ANIM_DIG   # el camino (13a): la pala, de arriba abajo; el empedrado (13c), agachado con el martillo, como el panel UPGRADING
 		"campo":   # la siembra (parte 3): cada tarea con su gesto
 			match String(st.get("tarea", "")):
 				"arar": return ANIM_DIG
@@ -216,7 +216,7 @@ func _process(delta: float) -> void:
 			st.t = 0.0
 		# Agarrar se hace una vez, sin volver a empezar, y entera en lo que dura el paso (de la
 		# pila es más rápido que subir el balde): se agacha Y se levanta
-		st.play = _take_end / maxf(SaveGame.num(cur, "s", _take_end), 0.5) if want == ANIM_TAKE and cur.get("k") in ["tomar", "dejar", "trabajar", "guardar", "entregar", "despensa", "llenar", "guardar_sal"] else 1.0
+		st.play = _take_end / maxf(SaveGame.num(cur, "s", _take_end), 0.5) if want == ANIM_TAKE and cur.get("k") in ["tomar", "dejar", "trabajar", "guardar", "entregar", "despensa", "llenar", "guardar_sal", "piedra_camino"] else 1.0
 		if want == ANIM_TAKE: st.t = minf(st.t + delta * st.play, _take_end)
 		else: st.t += delta * (st.rate * p.speed if walking else 1.0)
 		if walking and p.heading != Vector3.ZERO:
@@ -1403,8 +1403,8 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 		tool = farm_tool(cur)
 	elif cur.get("k") == "enterrar" and int(cur.get("lugar", -1)) >= 0 and p.carry == "":   # cava la tumba (11.5·4c)
 		tool = "pala"
-	elif cur.get("k") == "apisonar":   # apisona el camino (13a)
-		tool = "pala"
+	elif cur.get("k") == "apisonar":   # apisona el camino (13a) o echa la grava; el empedrado se asienta con el martillo (13c)
+		tool = "martillo" if int(cur.get("nivel", 0)) >= 2 else "pala"
 	elif cur.get("k") == "carnear":   # carnea en la mesa (12b)
 		tool = "cuchillo"
 	elif cur.get("k") == "huerta":   # corta las hierbas con el cuchillo (12d, panel THE HEALER)

@@ -234,7 +234,7 @@ func _painted(r: Roads, with_cross: bool = true) -> RoadMask:
 	var all := Rect2i(0, 0, m.n, m.n)
 	for road in r.roads: m.paint_road(road, info.cruces, info.sin_salida[int(road.id)], all)
 	if with_cross:
-		for c in info.cruces: m.paint_cross(c, all, 0)
+		for j in info.uniones: m.paint_join(j.pos, RoadMask.arms_of(r.roads, j.puntas, int(j.nivel)), all, int(j.nivel))
 	return m
 
 func test_la_tierra_y_su_borde() -> void:
@@ -264,7 +264,8 @@ func test_el_cruce_se_funde() -> void:
 	assert_gt(m.value_at(60, 60).r, 0.95, "el cruce, tierra")
 	assert_lt(m.value_at(60, 60).b, 0.05, "sin huellas en el medio del cruce: tierra lisa")
 	var bare := _painted(r, false)
-	assert_gt(m.value_at(61.25, 61.25).r, bare.value_at(61.25, 61.25).r + 0.15, "la esquina, redondeada: el disco del cruce suma tierra donde los dos caminos solos no llegan")
+	assert_gt(m.value_at(61.75, 61.75).r, bare.value_at(61.75, 61.75).r + 0.15, "la esquina de adentro, redondeada: la unión suave de los brazos suma tierra donde los dos caminos solos no llegan")
+	assert_almost_eq(m.value_at(60, 58.25).r, bare.value_at(60, 58.25).r, 0.02, "y del otro lado, donde no llega nadie, el camino no se hincha (el disco de antes sí)")
 	assert_gt(m.value_at(30, 60).b, 0.9, "lejos del cruce, las huellas siguen")
 
 func _all_done(o: Dictionary) -> Dictionary:
