@@ -318,6 +318,7 @@ def facing_camera(objs, extra_z=0.0):
     return j
 
 LOGISTICS = ["limit_stop", "limit_resume", "barrow", "barrow_full", "ox"]
+ROADS = ["road_tool", "road_dirt", "road_gravel", "road_cobble"]   ## los caminos (13; panel 4 de docs/referencias/fase13/caminos_2_interfaz.jpg)
 LIFE = ["cross", "boat", "couple", "baby"]   ## la vida (11.5; panel 6 de docs/referencias/fase11/vida_8_cronica.jpg)
 
 def build_logistics(t):
@@ -440,8 +441,63 @@ def build_life(t):
         return
     facing_camera(parts)
 
+def build_roads(t):
+    """Los íconos de los caminos (13): la herramienta de trazar y un tramo de cada nivel."""
+    import random
+    parts = []
+    dirt = mat("Camino_Tierra", (0.30, 0.19, 0.10)); rut = mat("Camino_Huella", (0.17, 0.11, 0.06))
+    grass = mat("Camino_Pasto", (0.14, 0.24, 0.07)); wood = mat("Camino_Madera", (0.48, 0.32, 0.17))
+    if t == "road_tool":   # la pala inclinada con la hoja apoyada en la tierra, dos estacas y la soga
+        parts.append(box((2.4, 1.3, 0.16), (0, 0, -1.0), dirt))
+        parts.append(box((2.4, 0.22, 0.17), (0, -0.45, -0.99), rut)); parts.append(box((2.4, 0.22, 0.17), (0, 0.45, -0.99), rut))
+        iron = mat("Camino_Hierro", (0.24, 0.25, 0.28), rough=0.45)
+        tilt = math.radians(-24)
+        d = Vector((math.sin(tilt), 0.0, math.cos(tilt)))            # hacia arriba, a lo largo del mango
+        blade = Vector((0.6, -0.1, -0.55))
+        top_blade = blade + d * 0.31
+        handle = top_blade + d * 1.0
+        grip = top_blade + d * 2.0
+        parts.append(box((0.5, 0.08, 0.62), tuple(blade), iron, rot=(0, tilt, 0)))       # la hoja
+        parts.append(box((0.12, 0.12, 2.0), tuple(handle), wood, rot=(0, tilt, 0)))      # el mango
+        parts.append(box((0.5, 0.13, 0.12), tuple(grip), wood, rot=(0, tilt, 0)))        # el travesaño, arriba del mango
+        for x in (-1.0, 1.0):
+            parts.append(box((0.13, 0.13, 1.1), (x, 0.42, -0.45), wood))                    # las estacas
+        parts.append(box((2.0, 0.035, 0.035), (0, 0.42, -0.05), mat("Camino_Soga", (0.80, 0.66, 0.40))))  # la soga
+        facing_camera(parts)
+        return
+    else:   # un tramo de camino de 3/4, con el pasto a los costados
+        for sy in (-1, 1): parts.append(box((2.5, 0.42, 0.22), (0, sy * 1.1, -0.04), grass))
+        if t == "road_dirt":
+            parts.append(box((2.5, 1.8, 0.2), (0, 0, -0.05), dirt))
+            for sy in (-1, 1): parts.append(box((2.5, 0.2, 0.21), (0, sy * 0.45, -0.045), rut))
+        elif t == "road_gravel":
+            parts.append(box((2.5, 1.8, 0.24), (0, 0, -0.03), mat("Camino_Grava", (0.55, 0.50, 0.42))))
+            random.seed(5)
+            peb = mat("Camino_Piedrita", (0.40, 0.37, 0.33)); light = mat("Camino_Piedrita_Clara", (0.72, 0.68, 0.60))
+            for k in range(34):
+                parts.append(rock(random.uniform(0.05, 0.1), (random.uniform(-1.15, 1.15), random.uniform(-0.78, 0.78), 0.1), peb if k % 2 else light, squash=0.5, seed=k))
+            for sy in (-1, 1):
+                for k in range(6): parts.append(rock(0.15, (-1.05 + k * 0.42, sy * 0.88, 0.08), peb, squash=0.6, seed=40 + k))
+        else:   # road_cobble: las piedras redondas en hileras y el cordón oscuro a cada lado
+            parts.append(box((2.5, 1.8, 0.2), (0, 0, -0.06), mat("Camino_Junta", (0.16, 0.16, 0.17))))
+            cob = mat("Camino_Adoquin", (0.38, 0.39, 0.41)); cob2 = mat("Camino_Adoquin_Claro", (0.50, 0.51, 0.53))
+            for row in range(5):
+                for col in range(7):
+                    x = -1.05 + col * 0.35 + (0.17 if row % 2 else 0.0)
+                    if x > 1.15: continue
+                    parts.append(rock(0.16, (x, -0.64 + row * 0.32, 0.08), cob if (row + col) % 3 else cob2, squash=0.45, seed=row * 7 + col))
+            for sy in (-1, 1): parts.append(box((2.5, 0.2, 0.3), (0, sy * 0.95, 0.0), mat("Camino_Cordon", (0.22, 0.22, 0.24))))
+    # Un tramo acostado: inclinado hacia la cámara sobre el eje que ella ve de costado (como el bote),
+    # así se ve la cara de arriba y no el canto
+    j = facing_camera(parts)
+    side = Vector((math.cos(math.radians(-38)), math.sin(math.radians(-38)), 0.0))
+    j.rotation_mode = "QUATERNION"
+    j.rotation_quaternion = (Matrix.Rotation(math.radians(34), 4, side) @ Matrix.Rotation(math.radians(-30), 4, "Z")).to_quaternion()
+
 def build_resource(t):
     """Objetos de los recursos (íconos chicos, sin medallón)."""
+    if t in ROADS:
+        build_roads(t); return
     if t in FARMING:
         build_farming(t); return
     if t in LOGISTICS:
@@ -1512,10 +1568,11 @@ def save_rgba(a, path):
 CATS = ["cat_resources", "cat_storage", "cat_defense", "cat_naval"]
 if WHICH == "all": targets = TYPES + CATS
 elif WHICH == "cats": targets = CATS
-elif WHICH == "recursos": targets = ["res_" + r for r in RESOURCES + FARMING + LOGISTICS + LIFE]
+elif WHICH == "recursos": targets = ["res_" + r for r in RESOURCES + FARMING + LOGISTICS + LIFE + ROADS]
 elif WHICH == "siembra": targets = ["res_" + r for r in FARMING]
 elif WHICH == "logistica": targets = ["res_" + r for r in LOGISTICS]
 elif WHICH == "vida": targets = ["res_" + r for r in LIFE]
+elif WHICH == "caminos": targets = ["res_" + r for r in ROADS]
 elif WHICH == "clima": targets = ["res_" + r for r in WEATHER]
 elif WHICH == "estado": targets = ["stat_" + r for r in STATS]
 elif WHICH == "necesidades": targets = ["need_" + r for r in NEEDS]

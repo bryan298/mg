@@ -89,6 +89,8 @@ static func icon_for(text: String, kind: String) -> String:
 	if t.begins_with("nació "): return RES_ICON % "baby"   # el bebé (11.5·3)
 	if "carretilla" in t: return RES_ICON % "barrow"
 	if _word(t, "buey") or _word(t, "bueyes"): return RES_ICON % "ox"   # los bueyes (10·3)   # el depósito o el granero con sus carretillas (10·2)
+	if t.begins_with("camino trazado"): return RES_ICON % "road_tool"   # los caminos (13a)
+	if t.begins_with("camino terminado") or t.begins_with("el camino ") or "tramo de camino" in t: return RES_ICON % "road_dirt"
 	if " no avanza" in t: return RES_ICON % "hammer"   # la obra que nadie construye (antes que "pesca", "choza"…)
 	# La enfermedad (12f): el ícono es la causa (el agua del lago, el frío); la curandera, sus hierbas; sano, el corazón
 	if "se enfermó de disentería" in t: return RES_ICON % "water"

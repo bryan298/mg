@@ -37,6 +37,10 @@ var fields: Fields = null          ## los campos de cultivo (la siembra)
 var fields_view: FieldsView = null  ## y su dibujo (la siembra, parte 3)
 var field_card: FieldCard = null    ## el panel de un campo (clic sobre él)
 var field_tool: FieldTool = null    ## trazar un campo (C, o desde el panel de la granja)
+var roads: Roads = null            ## los caminos (13a): trazados con la R, los apisonan los peones
+var roads_view: RoadsView = null   ## y su dibujo
+var road_tool: RoadTool = null     ## trazar un camino (R, o el botón de la barra)
+var road_card: RoadCard = null     ## la ficha de un camino (clic sobre él)
 var _seed_warned := {}              ## "cultivo|estación" ya avisados por falta de semilla
 var _ox_warned := {}                ## corral → true: ya se avisó que un buey no tiene guía (10·3c)
 var _zone_warned := {}              ## obra → true: ya se avisó que su zona se agotó (se borra al moverla o si vuelve a haber)
@@ -180,6 +184,12 @@ func _ready() -> void:
 	# Los campos de cultivo (la siembra, docs/SIEMBRA.md): se guardan en "campos" con el suelo cultivado
 	fields = Fields.new()
 	partidas.add("campos", fields)
+	# Los caminos (13a): se guardan en "caminos"; una partida de antes los carga vacíos
+	roads = Roads.new()
+	partidas.add("caminos", roads)
+	roads.finished.connect(func(id: int):
+		var r := roads.get_road(id)
+		if not r.is_empty() and not _restoring: Events.say("Camino terminado: %d m de %s." % [int(round(Roads.length_of(r.puntos))), Roads.title_of(r).to_lower()], "info"))
 	fields.lost.connect(func(_id: int, crop: String):
 		if not _restoring: Events.say("El invierno heló %s que no se cosecharon." % String(PeopleBalance.CROPS.get(crop, {}).get("nombre", crop)), "warning"))
 	Clock.hour_changed.connect(func(_h: int): _check_zones())   # la zona agotada (paso 11), de hora en hora
@@ -231,6 +241,10 @@ func _ready() -> void:
 	fields_view.name = "Campos"
 	add_child(fields_view)
 	fields_view.setup(fields, t, grass, func() -> float: return float(Clock.day) + Clock.hour / 24.0)
+	roads_view = RoadsView.new()   # los caminos dibujados (13a): la cinta, las estacas y el pasto que se saca
+	roads_view.name = "Caminos"
+	add_child(roads_view)
+	roads_view.setup(roads, t, grass)
 	build_ms["vegetacion"] = Time.get_ticks_msec() - t0
 	print("[Mundo] vegetación: %d objetos en %d nodos, %d matas de pasto" % [vegetation.instance_count, vegetation.node_count, grass.instance_count])
 
@@ -286,6 +300,7 @@ func _ready() -> void:
 	people_sim.harvest = harvest
 	people_sim.sites = sites
 	people_sim.fields = fields
+	people_sim.roads = roads
 	people_sim.oxen = oxen   # quién lleva a cada buey (10·3b)
 	people_sim.deaths = deaths
 	people_sim.restore_burials()   # una partida cargada a mitad de un entierro (11.5·4c)
@@ -365,6 +380,7 @@ func _ready() -> void:
 	felling.name = "LoQueSeCosecha"
 	add_child(felling)
 	felling.setup(harvest, vegetation, people, sites, t)
+	felling.roads = roads   # el tocón no asoma en el medio de un camino (13a)
 	people_view.hit.connect(felling.on_hit)
 	cold_fx = ColdFx.new()   # el aliento que se ve con frío (paso 8.2)
 	cold_fx.name = "Aliento"
@@ -375,6 +391,10 @@ func _ready() -> void:
 	add_child(health_bars)
 	health_bars.setup(people, t)
 	panel.people_sim = people_sim
+	road_card = RoadCard.new()   # la ficha de un camino (13a): va antes que el panel del campo, así recibe el clic que todos dejan pasar
+	road_card.name = "FichaDeCamino"
+	add_child(road_card)
+	road_card.setup(roads, harvest)
 	field_card = FieldCard.new()   # el panel de un campo: va antes que el de la obra, así recibe el clic que la obra deja pasar
 	field_card.name = "PanelDeCampo"
 	add_child(field_card)
@@ -441,10 +461,19 @@ func _ready() -> void:
 	add_child(field_tool)
 	field_tool.setup(fields, sites, harvest, t, camp.obstacles + [[camp.centro, PeopleBalance.PLAZA_FREE, "la plaza"]], people_sim.soil_ceiling, self)
 	site_card.field_tool = field_tool
-	build_tool.others = [harvest_tool, field_tool]
-	harvest_tool.others = [build_tool, field_tool]
-	field_tool.others = [build_tool, harvest_tool]
-	card.tools = [harvest_tool, build_tool, field_tool]
+	field_tool.roads = roads   # un campo no va encima de un camino (13a)
+	build_tool.roads = roads   # ni una obra
+	road_tool = RoadTool.new()   # trazar un camino (13a): la R, como Manor Lords
+	road_tool.name = "HerramientaCamino"
+	add_child(road_tool)
+	var ruins: Array = hitos["obstacles"].map(func(o): return [o[0], float(o[1]), "las ruinas"])
+	road_tool.setup(roads, sites, harvest, fields, t, camp.obstacles + ruins, self)
+	road_tool.rotating = [build_tool, field_tool]   # con una de esas prendida, la R gira lo que se pone
+	build_tool.others = [harvest_tool, field_tool, road_tool]
+	harvest_tool.others = [build_tool, field_tool, road_tool]
+	field_tool.others = [build_tool, harvest_tool, road_tool]
+	road_tool.others = [build_tool, harvest_tool, field_tool]
+	card.tools = [harvest_tool, build_tool, field_tool, road_tool]
 	toolbar = Toolbar.new()   # los botones redondos de abajo a la derecha (hacha, mazo y su menú)
 	toolbar.name = "BarraDeHerramientas"
 	add_child(toolbar)
@@ -467,13 +496,19 @@ func _ready() -> void:
 	professions.name = "VentanaOficios"
 	add_child(professions)
 	professions.setup(sites, people)
-	toolbar.setup(harvest_tool, build_tool, professions)
+	toolbar.setup(harvest_tool, build_tool, professions, road_tool)
 	card.opened.connect(site_card.close)
 	site_card.opened.connect(card.close)
 	card.opened.connect(field_card.close)   # un panel a la vez: el del campo, el de la obra o la carta
 	site_card.opened.connect(field_card.close)
 	field_card.opened.connect(site_card.close)
 	field_card.opened.connect(card.close)
+	road_card.opened.connect(card.close)   # la ficha del camino (13a), también una a la vez
+	road_card.opened.connect(site_card.close)
+	road_card.opened.connect(field_card.close)
+	card.opened.connect(road_card.close)
+	site_card.opened.connect(road_card.close)
+	field_card.opened.connect(road_card.close)
 	print("[Mundo] semilla %d · %s · %d trozos, %d triángulos" % [Game.seed, str(build_ms), terrain_view.chunk_count, terrain_view.triangle_count])
 	# La navegación se hornea en hilos aparte; el mundo está listo cuando termina.
 	nav = NavBuilder.new()

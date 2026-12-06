@@ -747,7 +747,11 @@ Pedido del usuario: "los caminos, que se construyan como Manor Lords, tengan la 
 - **Se guarda** con la partida.
 
 **En partes, cada una terminada en el juego antes de la siguiente:**
-- **13a Trazar y apisonar:** la herramienta (tecla C y botón), la curva, el encaje, lo que no se puede, los árboles marcados, la obra por tramos que hacen los peones, cómo se ve, la ficha, el guardado.
+- **13a Trazar y apisonar** (hecho el 5-dic): la herramienta (la R, como Manor Lords, y el botón de la barra; con construir o campos prendidos la R sigue girando lo que se pone, porque la C ya era de los campos), la curva, el encaje, lo que no se puede, los árboles marcados, la obra por tramos que hacen los peones, cómo se ve, la ficha, el guardado. Cómo quedó:
+  - `Roads` (src/work/roads.gd, puro): la red con sus cruces; un cruce en el medio de otro camino lo parte y cada mitad hereda de los tramos que pisa (el nivel más bajo, la meta más alta). Lo que pisa se revisa en el medio y en los dos bordes cada metro; cruzar otro camino por el medio no se puede (se empieza o se termina en él).
+  - El trabajo es de los peones libres, después de cosechar, acarrear y construir (`Decider.ROAD_SCORE` 0,54): primero se tala lo que tapa el tramo.
+  - `RoadsView`: la cinta facetada con huellas tenues, el pasto sacado de lo hecho, la nieve pisada (menos y más gris que la del prado); lo planeado, estacas y una línea de puntos clara, como el panel 4 de la referencia.
+  - La ficha (`RoadCard`) dice cómo va y no promete velocidad hasta 13b. Un aviso por camino cuando pasa un día sin avanzar y hay un porqué que el jugador arregla (los árboles que nadie marcó, enseguida).
 - **13b Usarlos:** la ruta honesta por la red y la velocidad por tramo; la carretilla y el buey; el año emulado midiendo cuánto se gana.
 - **13c Mejorarlos:** grava y empedrado (la piedra y el trabajo, tramo a tramo o todo el camino), la ficha con la mejora y su avance.
 - **13d El jugador emulado traza caminos** (del campamento a los puestos y a las casas) y se mide el año con y sin caminos.

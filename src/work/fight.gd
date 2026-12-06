@@ -76,6 +76,7 @@ static func armed_step(st: Dictionary) -> bool:
 		"trabajar": return String(st.get("anim", "")) == "talar"   # talar o picar: el hacha o el pico
 		"partir", "construir": return true
 		"enterrar": return int(st.get("lugar", -1)) >= 0           # la pala
+		"apisonar": return true                                     # la pala del camino (13a)
 		"pelear": return true
 	return false
 

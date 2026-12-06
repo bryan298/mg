@@ -37,6 +37,7 @@ var _ok_mat: StandardMaterial3D = null
 var _bad_mat: StandardMaterial3D = null
 var others: Array = []             ## las otras herramientas (se apagan al prender esta)
 var fields: Fields = null          ## los campos (la siembra): una obra no va encima de uno (el revisor)
+var roads: Roads = null            ## los caminos (13a): una obra no va encima de uno
 var _footprint: MeshInstance3D = null   ## la huella en el suelo (como en la referencia)
 var _foot_ok: StandardMaterial3D = null
 var _foot_bad: StandardMaterial3D = null
@@ -163,6 +164,7 @@ func check(pos: Vector3) -> String:
 		var rr: float = Sites.radius_of(s)
 		if Vector2(s.pos.x - pos.x, s.pos.z - pos.z).length() < r + rr + GAP_SITES: return "pisa otra obra"
 	if fields and on_field(fields.fields, pos, r): return "pisa un campo"
+	if roads and roads.near(pos, r + Roads.CLEAR): return "pisa un camino"
 	if Sites.piles_on_water({"tipo": tipo, "pos": pos, "yaw": yaw}, terrain): return "su pila cae en el agua"
 	var info: Dictionary = Sites.BUILDINGS[tipo]
 	if info.has("costa") and harvest:   # la choza del pescador: su zona tiene que tener orilla (sin contar lo que ella misma tapa)
@@ -224,6 +226,7 @@ func check_trace(t: Dictionary) -> String:
 		for st in sites.sites:
 			if Vector2(st.pos.x - q.x, st.pos.z - q.z).length() < Sites.radius_of(st) + 1.0: return "pisa otra obra"
 		if fields and on_field(fields.fields, q, 0.5): return "pisa un campo"
+		if roads and roads.near(q, 0.75): return "pisa un camino"   # el cementerio tampoco (el revisor); los puntos van cada 1,5 m: ninguno queda a más de 1,1 m de otro
 	if harvest:
 		var inv := basis.inverse()
 		var reach := Vector2(hw, hd).length()

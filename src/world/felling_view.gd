@@ -27,6 +27,11 @@ var harvest: Harvest = null
 var veg: VegetationView = null
 var people: People = null
 var sites: Sites = null
+## Los caminos (13a): lo apisonado no deja asomar tocones ni piedritas.
+var roads: Roads = null:
+	set(v):
+		roads = v
+		if roads: roads.changed.connect(func(_id: int): _dirty = true)
 var terrain: TerrainData = null
 var stats := {"falls": 0, "crumbles": 0, "hits": 0, "stumps": 0, "rubble": 0}
 var _falling: Array = []           ## {node, t, axis, kind}
@@ -319,6 +324,12 @@ func _rebuild_leftovers() -> void:
 	var clear: Array = []
 	if sites:
 		for s in sites.sites: clear.append([s.pos, Sites.radius_of(s) + 0.8])
+	if roads:   # lo apisonado (13a): el tocón no asoma en el medio del camino
+		for r in roads.roads:
+			for t in r.tramos:
+				if int(t.nivel) < 0: continue
+				for i in Roads.samples_of(r.puntos, float(t.a), float(t.b)):
+					if int(i) % 2 == 0: clear.append([r.puntos[int(i)], Roads.HALF + 0.8])
 	var list := leftovers(harvest, veg.base_of, clear)
 	var by_kind := {}
 	for e in list:

@@ -20,12 +20,15 @@ var _build_btn: Button = null
 var _menu: PanelContainer = null
 var professions: ProfessionsWindow = null   ## la ventana de oficios (P), paso 9.3
 var _jobs_btn: Button = null
+var road_tool: RoadTool = null      ## trazar un camino (13a; R)
+var _road_btn: Button = null
 
-func setup(p_harvest: HarvestTool, p_build: BuildTool, p_prof: ProfessionsWindow = null) -> void:
+func setup(p_harvest: HarvestTool, p_build: BuildTool, p_prof: ProfessionsWindow = null, p_road: RoadTool = null) -> void:
 	harvest_tool = p_harvest
 	build_tool = p_build
 	professions = p_prof
-	var n := 3 if professions else 2
+	road_tool = p_road
+	var n := 2 + (1 if professions else 0) + (1 if road_tool else 0)
 	layer = 42
 	var row := HBoxContainer.new()
 	row.name = "Herramientas"
@@ -45,6 +48,10 @@ func setup(p_harvest: HarvestTool, p_build: BuildTool, p_prof: ProfessionsWindow
 	_harvest_btn = round_button("axe", Color(0.24, 0.48, 0.22), "Cosechar (H)")
 	_harvest_btn.toggled.connect(func(on: bool): if on != harvest_tool.active: harvest_tool.set_active(on))
 	row.add_child(_harvest_btn)
+	if road_tool:   # trazar caminos (13a), entre el hacha y la bolsa
+		_road_btn = round_button("road_tool", Color(0.50, 0.38, 0.22), "Caminos (R)")
+		_road_btn.toggled.connect(func(on: bool): if on != road_tool.active: road_tool.set_active(on))
+		row.add_child(_road_btn)
 	if professions:
 		_jobs_btn = round_button("sack", Color(0.45, 0.34, 0.20), "Oficios (P)")
 		_jobs_btn.toggled.connect(func(on: bool): if on != professions._panel.visible: professions.toggle())
@@ -53,6 +60,7 @@ func setup(p_harvest: HarvestTool, p_build: BuildTool, p_prof: ProfessionsWindow
 
 func _process(_d: float) -> void:
 	if harvest_tool: _harvest_btn.set_pressed_no_signal(harvest_tool.active)
+	if road_tool and _road_btn: _road_btn.set_pressed_no_signal(road_tool.active)
 	if professions and _jobs_btn: _jobs_btn.set_pressed_no_signal(professions._panel.visible)
 	if build_tool and build_tool.active and _menu.visible:
 		_menu.visible = false

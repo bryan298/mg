@@ -31,12 +31,13 @@ const OPTION_NAMES := {"comer": "comer", "beber": "tomar agua", "dormir": "dormi
 	"oficio": "trabajar en su puesto", "puesto": "esperar en su puesto",
 	"abrigarse": "calentarse adentro", "plaza": "juntarse en la plaza", "abastecer": "llevar leña a su casa",
 	"despensa": "llenar la despensa de su casa", "agua": "traer agua a su casa", "casa": "esperar en su casa",
-	"granero": "llevar comida al granero", "enterrar": "enterrar a un muerto", "tumba": "ir a la tumba", "guardar_cama": "hacer cama (está enfermo)"}
+	"granero": "llevar comida al granero", "enterrar": "enterrar a un muerto", "tumba": "ir a la tumba", "guardar_cama": "hacer cama (está enfermo)", "apisonar": "apisonar un camino"}
 const JOB_SCORE: float = 0.6       ## su puesto: antes que los trabajos de peón, después del hambre o la sed fuertes
 const JOB_IDLE_SCORE: float = 0.42 ## sin nada en su zona: espera en su puesto (no se va a hacer de peón)
 const HAUL_SCORE: float = 0.56     ## llevar material: un poco antes que cosechar
 const BUILD_SCORE: float = 0.57    ## construir lo que ya tiene todo: antes que llevar más
 const HARVEST_SCORE: float = 0.55  ## cosechar: por encima de esperar, por debajo del hambre o la sed fuertes
+const ROAD_SCORE: float = 0.54     ## apisonar un camino (13a): lo pidió el jugador, pero después de cosechar, acarrear y construir
 const GRANARY_SCORE: float = 0.53  ## llenar el granero (10c): lo que hace el peón libre, después de lo que pidió el jugador
 const RESCUE_SCORE: float = 0.97   ## levantar a un caído (12c): le gana a todo, también a dormir, menos al hambre o la sed fuertes (la queja de Farthest Frontier: los heridos quedan en el suelo)
 const RESCUE_MAX: float = 180.0    ## m: va a levantar a un caído hasta esta distancia
@@ -306,6 +307,14 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	if harvest and stocks and peon and harvest.has_work(day, now):
 		node = harvest.nearest_free(from, day, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))   # lo marcado junto a los lobos o al jabalí espera; lo demás no (el revisor)
 		if node >= 0: scores["cosechar"] = HARVEST_SCORE
+	# Los caminos (13a): el peón libre apisona el tramo planeado más cerca que ya no tape ningún árbol
+	var road_job: Array = []
+	var roads: Roads = ctx.get("roads")
+	if roads and peon:
+		var gone: Dictionary = harvest.gone if harvest else {}
+		if roads.has_work(gone):
+			road_job = roads.next_tramo(from, gone, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))
+			if not road_job.is_empty(): scores["apisonar"] = ROAD_SCORE
 	var sites: Sites = ctx.get("sites")
 	var haul: Array = []
 	var site_build := -1
@@ -407,7 +416,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	# El atardecer (8.2): el trabajo pesa menos y la plaza llama, salvo al trabajador
 	if is_evening(hour) and not night:   # también los chicos: no trabajan, pero se juntan
 		if laborer and not "trabajador" in p.traits:
-			for k in ["cosechar", "acarrear", "construir", "oficio", "puesto", "enterrar"]:
+			for k in ["cosechar", "acarrear", "construir", "oficio", "puesto", "enterrar", "apisonar"]:
 				if scores.has(k): scores[k] = float(scores[k]) * PeopleBalance.EVENING_WORK
 		if not lives_apart(tent, camp):   # la plaza es de los vecinos (10c)
 			scores["plaza"] = PeopleBalance.PLAZA_SCORE + (PeopleBalance.PLAZA_SOCIABLE if "sociable" in p.traits else 0.0)
@@ -423,6 +432,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var reserve_haul: Array = []
 	var reserve_build := -1
 	var reserve_burial: Array = []
+	var reserve_road: Array = []     ## [camino, tramo] que va a apisonar (13a)
 	var reserve_job := false
 	var reserve_firewood: Array = []
 	var reserve_rake := -1
@@ -852,13 +862,24 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			else:
 				plan += [Plan.go_to(Burials.pit_spot(site), "lleva el cuerpo de %s a la fosa común" % who),
 					Plan.bury(int(burial.muerto), int(burial.obra), -1, site.pos, "echa el cuerpo en la fosa común")]
+		"apisonar":   # al medio del tramo, con la pala, mirando hacia adelante (13a)
+			reserve_road = road_job
+			var road: Dictionary = roads.get_road(int(road_job[0]))
+			var k := int(road_job[1])
+			var tr: Dictionary = road.tramos[k]
+			var mid := Roads.mid_of(road, k)
+			var along := Roads.look_of(road, k) - mid
+			along = along.normalized() if along.length() > 0.01 else Vector3.FORWARD
+			var aside := along.cross(Vector3.UP) * 0.8
+			plan = [Plan.go_to(free_spot([mid, mid + aside, mid - aside, mid - along * 1.5], taken), "va a apisonar el camino"),
+				Plan.tamp(int(road_job[0]), k, float(tr.a), Roads.seconds_of(tr), Roads.look_of(road, k), "apisona el camino")]
 		"construir":
 			reserve_build = site_build
 			var site: Dictionary = sites.get_site(site_build)
 			plan = [Plan.go_to(free_spot(_spots_around(sites, site_build, from, p.rng), taken), "va a construir"),
 				Plan.build(site_build, Sites.BUILD_CHUNK, site.pos, "construye " + Sites.named(site.tipo))]
 	return {"plan": plan, "why": ranked(scores), "reserve": reserve, "reserve_node": reserve_node, "reserve_haul": reserve_haul, "reserve_build": reserve_build, "reserve_job": reserve_job, "reserve_firewood": reserve_firewood, "reserve_rake": reserve_rake, "reserve_pantry": reserve_pantry, "reserve_food": reserve_food,
-		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home, "reserve_granary": reserve_granary, "reserve_field": reserve_field, "reserve_barrow": reserve_barrow, "reserve_n": reserve_n, "reserve_ox": reserve_ox, "reserve_burial": reserve_burial}
+		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home, "reserve_granary": reserve_granary, "reserve_field": reserve_field, "reserve_barrow": reserve_barrow, "reserve_n": reserve_n, "reserve_ox": reserve_ox, "reserve_burial": reserve_burial, "reserve_road": reserve_road}
 
 ## Lugares al borde de una obra, del lado de `from` y un poco corridos (así dos que llegan
 ## juntos no quedan uno encima del otro: free_spot elige el libre).

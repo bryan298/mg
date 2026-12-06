@@ -1,0 +1,803 @@
+class_name Roads
+extends RefCounted
+## Los caminos (paso 13 de docs/ALDEANOS.md, 5.22; sección "caminos" de la partida). Como en Manor
+## Lords se trazan con una curva por los puntos que marca el jugador (RoadTool) y quedan como un plan
+## con estacas que los peones apisonan a mano, sin material; como en Farthest Frontier, cada tramo
+## se mejora después a grava y a empedrado con piedra y trabajo (13c).
+##
+## - Un camino va de un cruce a otro (`nodes`: id → Vector3). Los extremos se pegan al fin de otro
+##   camino, al medio de otro (que se parte en dos: el cruce queda en el medio) o a la puerta de una
+##   obra. Así, en 13b, la red es un grafo: los cruces son los nodos y los caminos las aristas.
+## - La forma es una Catmull-Rom centrípeta por los puntos (no hace rulos ni picos entre puntos
+##   juntos), muestreada cada STEP metros: `puntos` es lo que se guarda y lo que se dibuja.
+## - Se reparte en tramos de unos TRAMO_M metros. Cada tramo tiene su nivel (-1 sin hacer, 0 tierra,
+##   1 grava, 2 empedrado), la meta (hasta dónde se lo quiere llevar), el trabajo hecho hacia el
+##   nivel que sigue (0 … 1) y los árboles y rocas que lo tapan (`tapan`, ids de Harvest): esos se
+##   marcan para talar al trazarlo y el tramo no se apisona hasta que no quede ninguno en pie.
+## - Lo que el camino marcó para talar queda anotado (`marcados`): si se quita el camino antes, se
+##   desmarca (lo que el jugador había marcado él, no).
+## Lo puro está acá (sin el mundo); la herramienta le pasa el suelo, lo que no se pisa y los árboles.
+
+signal changed(id: int)            ## un camino nuevo, quitado, partido o con un tramo hecho (-1: todos, al cargar)
+signal finished(id: int)           ## el último tramo que faltaba llegó a su meta (el aviso)
+
+const WIDTH: float = 2.6           ## de ancho: dos aldeanos lado a lado (la referencia, panel 1)
+const HALF: float = WIDTH * 0.5
+const STEP: float = 1.0            ## cada cuánto se muestrea la curva
+const TRAMO_M: float = 10.0        ## de qué largo son los tramos (como mucho)
+const MIN_LEN: float = 4.0
+const MAX_LEN: float = 300.0       ## de una vez; más largo, en varios
+const MIN_RADIUS: float = 3.0      ## la curva más cerrada (más cerrada, el borde de adentro se dobla)
+const MAX_SLOPE: float = 20.0      ## más empinado que esto no se apisona
+const SNAP_END: float = 3.0        ## un extremo se pega al fin de otro camino desde acá …
+const SNAP_DOOR: float = 3.0       ## … a la puerta de una obra desde acá …
+const SNAP_MID: float = 2.0        ## … y al medio de otro camino desde acá
+const MIN_GAP: float = 0.5         ## dos puntos más juntos que esto son uno
+const CLEAR: float = 0.3           ## lo que deja libre alrededor de una obra, un campo o el campamento
+const NO_LEVEL: int = -1
+const LEVELS := ["tierra", "grava", "empedrado"]
+## Lo que pide cada nivel por cada TRAMO_M metros: los segundos de trabajo y la piedra (13c).
+const LEVEL_INFO := {
+	"tierra": {"nombre": "Camino de tierra", "s": 20.0, "piedra": 0},
+	"grava": {"nombre": "Camino de grava", "s": 30.0, "piedra": 2},
+	"empedrado": {"nombre": "Camino empedrado", "s": 50.0, "piedra": 5},
+}
+
+var roads: Array = []              ## [{id, a, b, puntos: PackedVector3Array, tramos: [...], marcados: [...]}]
+var nodes := {}                    ## cruce → Vector3
+var next_id := 1
+var next_node := 1
+var _held := {}                    ## persona → [camino, tramo]
+var _blocked := {}                 ## "camino|tramo" → hora de juego hasta la que no se llega (no se guarda)
+var _grid := {}                    ## celda de 4 m → [[camino, índice de la muestra]] (para lo que pisa otro camino)
+var _grid_dirty := true
+
+# ── La forma (puro) ─────────────────────────────────────────────────────────
+
+## La curva por estos puntos, muestreada cada STEP metros (los extremos son exactos). Los puntos
+## más juntos que MIN_GAP se juntan; con uno solo, vacío. La altura sale de los puntos (la vista la
+## pone sobre el terreno).
+static func curve(ctrl: Array) -> PackedVector3Array:
+	var pts: Array = []
+	for q in ctrl:
+		var v := Vector3(q)
+		if pts.is_empty() or _flat(pts[-1]).distance_to(_flat(v)) >= MIN_GAP: pts.append(v)
+	if pts.size() < 2: return PackedVector3Array()
+	# Los fantasmas de las puntas, reflejados: con dos puntos sale la recta
+	var ext: Array = [Vector3(pts[0]) * 2.0 - Vector3(pts[1])] + pts + [Vector3(pts[-1]) * 2.0 - Vector3(pts[-2])]
+	var dense: Array = [pts[0]]
+	for i in range(1, ext.size() - 2):
+		var p0: Vector3 = ext[i - 1]
+		var p1: Vector3 = ext[i]
+		var p2: Vector3 = ext[i + 1]
+		var p3: Vector3 = ext[i + 2]
+		var k := maxi(8, int(ceil(p1.distance_to(p2) * 2.0)))
+		for j in range(1, k + 1): dense.append(_centripetal(p0, p1, p2, p3, float(j) / k))
+	return _resample(dense, STEP)
+
+## Un punto de la Catmull-Rom centrípeta (alfa 0,5) entre p1 y p2, con `u` de 0 a 1.
+static func _centripetal(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, u: float) -> Vector3:
+	var t0 := 0.0
+	var t1 := t0 + maxf(sqrt(p0.distance_to(p1)), 1e-4)
+	var t2 := t1 + maxf(sqrt(p1.distance_to(p2)), 1e-4)
+	var t3 := t2 + maxf(sqrt(p2.distance_to(p3)), 1e-4)
+	var t := lerpf(t1, t2, u)
+	var a1 := p0 * ((t1 - t) / (t1 - t0)) + p1 * ((t - t0) / (t1 - t0))
+	var a2 := p1 * ((t2 - t) / (t2 - t1)) + p2 * ((t - t1) / (t2 - t1))
+	var a3 := p2 * ((t3 - t) / (t3 - t2)) + p3 * ((t - t2) / (t3 - t2))
+	var b1 := a1 * ((t2 - t) / (t2 - t0)) + a2 * ((t - t0) / (t2 - t0))
+	var b2 := a2 * ((t3 - t) / (t3 - t1)) + a3 * ((t - t1) / (t3 - t1))
+	return b1 * ((t2 - t) / (t2 - t1)) + b2 * ((t - t1) / (t2 - t1))
+
+## Muestras a distancia pareja a lo largo de la línea (la última, en la punta).
+static func _resample(line: Array, step: float) -> PackedVector3Array:
+	var total := 0.0
+	for i in range(1, line.size()): total += _flat(line[i - 1]).distance_to(_flat(line[i]))
+	var out := PackedVector3Array()
+	if total < 1e-3: return out
+	var n := maxi(1, int(round(total / step)))
+	var d := total / n
+	out.append(line[0])
+	var seg := 1
+	var acc := 0.0   # lo recorrido hasta el comienzo del tramo `seg`
+	for k in range(1, n):
+		var want := d * k
+		while seg < line.size() - 1 and acc + _flat(line[seg - 1]).distance_to(_flat(line[seg])) < want:
+			acc += _flat(line[seg - 1]).distance_to(_flat(line[seg]))
+			seg += 1
+		var a: Vector3 = line[seg - 1]
+		var b: Vector3 = line[seg]
+		var l := maxf(_flat(a).distance_to(_flat(b)), 1e-6)
+		out.append(a.lerp(b, clampf((want - acc) / l, 0.0, 1.0)))
+	out.append(line[-1])
+	return out
+
+static func _flat(v: Vector3) -> Vector2:
+	return Vector2(v.x, v.z)
+
+static func length_of(path: PackedVector3Array) -> float:
+	var l := 0.0
+	for i in range(1, path.size()): l += _flat(path[i - 1]).distance_to(_flat(path[i]))
+	return l
+
+## Cómo se reparte un largo en tramos (puro): [[desde, hasta], …] en metros, todos del mismo largo y
+## de TRAMO_M como mucho.
+static func split_tramos(total: float) -> Array:
+	var n := maxi(1, int(ceil(total / TRAMO_M - 1e-6)))
+	var out: Array = []
+	for k in n: out.append([total * k / n, total * (k + 1) / n])
+	return out
+
+## La dirección del camino en la muestra `i` (en el plano).
+static func dir_at(path: PackedVector3Array, i: int) -> Vector3:
+	var a := path[maxi(i - 1, 0)]
+	var b := path[mini(i + 1, path.size() - 1)]
+	var d := Vector3(b.x - a.x, 0.0, b.z - a.z)
+	return d.normalized() if d.length() > 1e-6 else Vector3.FORWARD
+
+## A qué lado (a la derecha mirando hacia adelante) en la muestra `i`.
+static func side_at(path: PackedVector3Array, i: int) -> Vector3:
+	return dir_at(path, i).cross(Vector3.UP).normalized()
+
+## Las muestras de un tramo [desde, hasta] (índices, con las dos puntas).
+static func samples_of(path: PackedVector3Array, a: float, b: float) -> Array:
+	var total := length_of(path)
+	var n := path.size() - 1
+	if n <= 0 or total <= 0.0: return []
+	var i0 := clampi(int(round(a / total * n)), 0, n)
+	var i1 := clampi(int(round(b / total * n)), 0, n)
+	return range(i0, i1 + 1)
+
+## El punto a `s` metros del comienzo.
+static func point_at(path: PackedVector3Array, s: float) -> Vector3:
+	var acc := 0.0
+	for i in range(1, path.size()):
+		var l := _flat(path[i - 1]).distance_to(_flat(path[i]))
+		if acc + l >= s: return path[i - 1].lerp(path[i], clampf((s - acc) / maxf(l, 1e-6), 0.0, 1.0))
+		acc += l
+	return path[-1] if not path.is_empty() else Vector3.ZERO
+
+## Lo más cerca de `p` sobre el camino: {d (distancia en el plano), s (metros desde el comienzo), pos}.
+static func nearest_on(path: PackedVector3Array, p: Vector3) -> Dictionary:
+	var best := {"d": INF, "s": 0.0, "pos": Vector3.INF}
+	var acc := 0.0
+	for i in range(1, path.size()):
+		var a := path[i - 1]
+		var b := path[i]
+		var ab := _flat(b) - _flat(a)
+		var l := ab.length()
+		var t := clampf((_flat(p) - _flat(a)).dot(ab) / maxf(l * l, 1e-9), 0.0, 1.0)
+		var q := a.lerp(b, t)
+		var d := _flat(q).distance_to(_flat(p))
+		if d < float(best.d): best = {"d": d, "s": acc + l * t, "pos": q}
+		acc += l
+	return best
+
+## Lo que pisaría el camino: cada muestra con sus dos bordes (en el plano). [Vector3, …]
+static func probes_of(path: PackedVector3Array) -> Array:
+	var out: Array = []
+	for i in path.size():
+		var s := side_at(path, i) * HALF
+		out.append(path[i])
+		out.append(path[i] + s)
+		out.append(path[i] - s)
+	return out
+
+## ¿La forma sirve? "" si sí; si no, por qué (puro: largo, curva cerrada, se cruza consigo mismo).
+static func why_bad_shape(path: PackedVector3Array) -> String:
+	if path.size() < 2: return "marcá otro punto"
+	var l := length_of(path)
+	if l < MIN_LEN: return "muy corto: por lo menos %d m" % int(MIN_LEN)
+	if l > MAX_LEN: return "muy largo: hasta %d m de una vez" % int(MAX_LEN)
+	var step := l / (path.size() - 1)
+	var max_turn := step / MIN_RADIUS   # el giro entre dos muestras que da ese radio
+	for i in range(1, path.size() - 1):
+		var d0 := _flat(path[i] - path[i - 1])
+		var d1 := _flat(path[i + 1] - path[i])
+		if d0.length() < 1e-6 or d1.length() < 1e-6: continue
+		if absf(d0.angle_to(d1)) > max_turn + 0.02: return "la curva es muy cerrada"
+	var skip := int(ceil(WIDTH * 2.0 / maxf(step, 0.1)))
+	var grid := {}   # celdas de WIDTH: cada muestra se mira solo contra las de las celdas vecinas (antes, todas contra todas)
+	for i in path.size():
+		var cell := Vector2i(int(floor(path[i].x / WIDTH)), int(floor(path[i].z / WIDTH)))
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				for j in grid.get(cell + Vector2i(dx, dz), []):
+					if i - int(j) >= skip and _flat(path[i]).distance_to(_flat(path[int(j)])) < WIDTH * 0.9: return "se cruza consigo mismo"
+		if not grid.has(cell): grid[cell] = []
+		grid[cell].append(i)
+	return ""
+
+# ── Pegar los extremos ──────────────────────────────────────────────────────
+
+## Adónde se pega un punto (el mouse, un extremo): al fin de un camino (un cruce), a la puerta de
+## una obra (`doors`: [[Vector3, id de la obra]]) o al medio de un camino. {tipo: "nodo" | "puerta" |
+## "medio" | "", pos, nodo, camino, s, obra}.
+func snap(p: Vector3, doors: Array = []) -> Dictionary:
+	var out := {"tipo": "", "pos": p, "nodo": -1, "camino": -1, "s": 0.0, "obra": -1}
+	if p == Vector3.INF: return out
+	var bd := SNAP_END
+	for id in nodes:
+		var d := _flat(nodes[id]).distance_to(_flat(p))
+		if d < bd:
+			bd = d
+			out = {"tipo": "nodo", "pos": nodes[id], "nodo": int(id), "camino": -1, "s": 0.0, "obra": -1}
+	if out.tipo != "": return out
+	bd = SNAP_DOOR
+	for dr in doors:
+		var d := _flat(dr[0]).distance_to(_flat(p))
+		if d < bd:
+			bd = d
+			out = {"tipo": "puerta", "pos": Vector3(dr[0]), "nodo": -1, "camino": -1, "s": 0.0, "obra": int(dr[1])}
+	if out.tipo != "": return out
+	bd = SNAP_MID
+	for r in roads:
+		var near := nearest_on(r.puntos, p)
+		if float(near.d) < bd:
+			bd = float(near.d)
+			var total := length_of(r.puntos)
+			if float(near.s) <= SNAP_END or float(near.s) >= total - SNAP_END:   # cerca de una punta: la punta (split no parte tan cerca: lo que se ve es lo que se traza)
+				var nid := int(r.a) if float(near.s) <= SNAP_END else int(r.b)
+				out = {"tipo": "nodo", "pos": nodes.get(nid, near.pos), "nodo": nid, "camino": -1, "s": 0.0, "obra": -1}
+			else:
+				out = {"tipo": "medio", "pos": near.pos, "nodo": -1, "camino": int(r.id), "s": float(near.s), "obra": -1}
+	return out
+
+# ── Dónde se puede trazar ───────────────────────────────────────────────────
+
+## ¿Se puede trazar este camino? "" si se puede; si no, por qué, dicho para el jugador.
+## `ground(p)` → "" si el suelo sirve o el motivo; `blockers` → [[centro, radio, qué]] (las obras,
+## el campamento, las matas de bayas…); `outlines` → las esquinas de cada campo; `ends` → los
+## dos pegados (`snap`) de las puntas, para dejar pisar el camino al que se pegan.
+func check(path: PackedVector3Array, ground: Callable, blockers: Array, outlines: Array, ends: Array = []) -> String:
+	var why := why_bad_shape(path)
+	if why != "": return why
+	var probes := probes_of(path)
+	for q in probes:
+		why = String(ground.call(q))
+		if why != "": return why
+	var box := box_of(path, HALF + 1.0)
+	for blk in blockers:
+		var c := Vector3(blk[0])
+		var r := float(blk[1])
+		if c.x < box.position.x - r or c.x > box.end.x + r or c.z < box.position.y - r or c.z > box.end.y + r: continue
+		for q in probes:
+			if _flat(q).distance_to(_flat(c)) < r: return "pisa " + String(blk[2] if blk.size() > 2 else "el campamento")
+	for o in outlines:
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for c in o:
+			lo = Vector2(minf(lo.x, c.x), minf(lo.y, c.z))
+			hi = Vector2(maxf(hi.x, c.x), maxf(hi.y, c.z))
+		if not Rect2(lo, hi - lo).grow(CLEAR).intersects(box): continue   # un campo lejos ni se mira
+		for q in probes:
+			if FieldShape.distance_to(o, q) < CLEAR: return "pisa un campo"
+	return _why_other_roads(path, ends)
+
+## Lo que pisa otros caminos: solo cerca de donde se pega (el cruce); en el medio, no.
+func _why_other_roads(path: PackedVector3Array, ends: Array) -> String:
+	if roads.is_empty(): return ""
+	var joins: Array = []   # los puntos de pegado: cerca de ellos se deja pisar
+	for e in ends:
+		if e is Dictionary and String(e.get("tipo", "")) in ["nodo", "medio"]: joins.append(Vector3(e.pos))
+	var grid := _sample_grid()
+	for i in path.size():
+		var q := path[i]
+		var near_join := false
+		for j in joins:
+			if _flat(j).distance_to(_flat(q)) < WIDTH * 1.6: near_join = true
+		if near_join: continue
+		var cell := Vector2i(int(floor(q.x / 4.0)), int(floor(q.z / 4.0)))
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				for e in grid.get(cell + Vector2i(dx, dz), []):
+					var r := get_road(int(e[0]))
+					if r.is_empty(): continue
+					if _flat(r.puntos[int(e[1])]).distance_to(_flat(q)) < WIDTH * 0.9:
+						return "cruza otro camino: empezalo o terminalo en él" if _crosses(path, r.puntos) else "pisa otro camino"
+	return ""
+
+## ¿Se cruzan las dos líneas (no solo se tocan)?
+static func _crosses(a: PackedVector3Array, b: PackedVector3Array) -> bool:
+	for i in range(1, a.size()):
+		for j in range(1, b.size()):
+			if Geometry2D.segment_intersects_segment(_flat(a[i - 1]), _flat(a[i]), _flat(b[j - 1]), _flat(b[j])) != null: return true
+	return false
+
+func _sample_grid() -> Dictionary:
+	if not _grid_dirty: return _grid
+	_grid.clear()
+	for r in roads:
+		var path: PackedVector3Array = r.puntos
+		for i in path.size():
+			var cell := Vector2i(int(floor(path[i].x / 4.0)), int(floor(path[i].z / 4.0)))
+			if not _grid.has(cell): _grid[cell] = []
+			_grid[cell].append([int(r.id), i])
+	_grid_dirty = false
+	return _grid
+
+static func box_of(path: PackedVector3Array, pad: float) -> Rect2:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for q in path:
+		lo = Vector2(minf(lo.x, q.x), minf(lo.y, q.z))
+		hi = Vector2(maxf(hi.x, q.x), maxf(hi.y, q.z))
+	return Rect2(lo - Vector2.ONE * pad, hi - lo + Vector2.ONE * pad * 2.0)
+
+## Los árboles y rocas que quedan en el camino (puro): `trees` → [[id, pos, radio]] (lo que no se
+## taló todavía). Devuelve, por tramo, los ids que lo tapan.
+static func blockers_per_tramo(path: PackedVector3Array, tramos: Array, trees: Array) -> Array:
+	var out: Array = []
+	for t in tramos: out.append([])
+	if trees.is_empty() or path.size() < 2: return out
+	var box := box_of(path, HALF + 3.0)
+	for tr in trees:
+		var pos := Vector3(tr[1])
+		if not box.grow(float(tr[2])).has_point(_flat(pos)): continue   # una roca grande tapa desde más lejos
+		var reach := HALF + float(tr[2])
+		for k in tramos.size():
+			var hit := false
+			var idx: Array = samples_of(path, float(tramos[k][0]), float(tramos[k][1]))
+			for n in range(1, idx.size()):   # contra cada pedacito del tramo, no solo las muestras
+				var a := path[int(idx[n - 1])]
+				var b := path[int(idx[n])]
+				if Geometry2D.get_closest_point_to_segment(_flat(pos), _flat(a), _flat(b)).distance_to(_flat(pos)) < reach:
+					hit = true
+					break
+			if hit: out[k].append(int(tr[0]))
+	return out
+
+# ── Agregar, partir y quitar ────────────────────────────────────────────────
+
+## Agrega el camino (ya revisado con `check`). `ends`: los pegados de las dos puntas (`snap`);
+## `trees`: [[id, pos, radio]] de lo que no se taló; `marked_before`: lo que el jugador ya había
+## marcado (eso no se desmarca al quitar el camino). Devuelve {id, talar: [ids a marcar]}.
+func add(path: PackedVector3Array, ends: Array, trees: Array = [], marked_before: Dictionary = {}) -> Dictionary:
+	var ea: Dictionary = ends[0] if ends.size() > 0 and ends[0] is Dictionary else {}
+	var eb: Dictionary = ends[1] if ends.size() > 1 and ends[1] is Dictionary else {}
+	var a := _node_for(path[0], ea)
+	var b := _node_for(path[-1], eb)
+	var p2 := path.duplicate()
+	p2[0] = Vector3(nodes[a].x, p2[0].y, nodes[a].z)   # las puntas, exactas sobre el cruce
+	p2[p2.size() - 1] = Vector3(nodes[b].x, p2[-1].y, nodes[b].z)
+	var spans := split_tramos(length_of(p2))
+	var per := blockers_per_tramo(p2, spans, trees)
+	var tramos: Array = []
+	var cut: Array = []
+	for k in spans.size():
+		tramos.append({"a": float(spans[k][0]), "b": float(spans[k][1]), "nivel": NO_LEVEL, "meta": 0, "trabajo": 0.0, "tapan": per[k]})
+		for id in per[k]:
+			if not id in cut: cut.append(id)
+	var mine: Array = cut.filter(func(id): return not marked_before.has(id))
+	var id := next_id
+	next_id += 1
+	var road := {"id": id, "a": a, "b": b, "puntos": p2, "tramos": tramos, "marcados": mine}
+	_set_mids(road)
+	roads.append(road)
+	_grid_dirty = true
+	changed.emit(id)
+	return {"id": id, "talar": cut}
+
+## El medio de cada tramo, guardado en el tramo ("m", no va a la partida): el peón que decide lo
+## mira para cada tramo de cada camino.
+static func _set_mids(r: Dictionary) -> void:
+	for t in r.tramos: t["m"] = point_at(r.puntos, (float(t.a) + float(t.b)) * 0.5)
+
+## El cruce para una punta: el que ya estaba, uno nuevo en el medio de otro camino (que se parte)
+## o uno nuevo suelto.
+func _node_for(p: Vector3, e: Dictionary) -> int:
+	match String(e.get("tipo", "")):
+		"nodo":
+			if nodes.has(int(e.nodo)): return int(e.nodo)
+		"medio":   # por la posición, no por el id: si las dos puntas caen en el mismo camino, la primera ya lo partió
+			var at_m := Vector3(e.pos)
+			var best_r := -1
+			var best_s := 0.0
+			var bd := 0.3
+			for r in roads:
+				var near := nearest_on(r.puntos, at_m)
+				if float(near.d) < bd:
+					bd = float(near.d)
+					best_r = int(r.id)
+					best_s = float(near.s)
+			if best_r >= 0:
+				var n := split(best_r, best_s)
+				if n >= 0: return n
+	var at := Vector3(e.get("pos", p))
+	for id in nodes:   # justo sobre un cruce que ya existe (dos caminos que empiezan en el mismo lugar)
+		if _flat(nodes[id]).distance_to(_flat(at)) < 0.05: return int(id)
+	var nid := next_node
+	next_node += 1
+	nodes[nid] = at
+	return nid
+
+## Parte el camino `id` a `s` metros del comienzo: el cruce nuevo queda ahí. Devuelve el cruce (o
+## el de una punta, si `s` cae a menos de SNAP_END de ella; -1 si no hay tal camino). Los tramos se
+## cortan justo en el cruce, no se reparten de nuevo (el revisor: re-espaciados, el tramo que caía
+## entre uno hecho y uno sin hacer volvía a planeado y el pasto reaparecía): lo apisonado sigue
+## apisonado. Un pedazo de menos de MIN_PIECE metros se junta con el de al lado, con el nivel del
+## más largo.
+const MIN_PIECE: float = 3.0
+
+func split(id: int, s: float) -> int:
+	var r := get_road(id)
+	if r.is_empty(): return -1
+	var path: PackedVector3Array = r.puntos
+	var total := length_of(path)
+	if s <= SNAP_END: return int(r.a)
+	if s >= total - SNAP_END: return int(r.b)
+	var cut := point_at(path, s)
+	var first_raw: Array = [path[0]]
+	var second_raw: Array = [cut]
+	var acc := 0.0
+	for i in range(1, path.size()):
+		acc += _flat(path[i - 1]).distance_to(_flat(path[i]))
+		if acc < s - 0.05: first_raw.append(path[i])
+		elif acc > s + 0.05: second_raw.append(path[i])
+	first_raw.append(cut)
+	var first := _resample(first_raw, STEP)   # muestras parejas otra vez (la del cruce cae entre dos)
+	var second := _resample(second_raw, STEP)
+	var nid := next_node
+	next_node += 1
+	nodes[nid] = cut
+	var left: Array = []
+	var right: Array = []
+	for t in r.tramos:
+		var a := float(t.a)
+		var b := float(t.b)
+		if b <= s + 0.01: left.append(_piece(t, a, b, true))
+		elif a >= s - 0.01: right.append(_piece(t, a - s, b - s, true))
+		else:
+			left.append(_piece(t, a, s, false))
+			right.append(_piece(t, 0.0, b - s, false))
+	left = _merge_small(left)
+	right = _merge_small(right)
+	left[-1].b = length_of(first)   # las puntas, exactas con el largo de cada mitad
+	right[-1].b = length_of(second)
+	var new_id := next_id
+	next_id += 1
+	var halves := [[first, left, int(r.a), nid, id], [second, right, nid, int(r.b), new_id]]
+	for h in halves:
+		var cuts := {}
+		for t in h[1]:
+			for tid in t.tapan: cuts[int(tid)] = true
+		var road := {"id": int(h[4]), "a": int(h[2]), "b": int(h[3]), "puntos": h[0], "tramos": h[1],
+			"marcados": (r.marcados as Array).filter(func(t): return cuts.has(int(t)))}
+		_set_mids(road)
+		if int(h[4]) == id:
+			roads[roads.find(r)] = road
+		else:
+			roads.append(road)
+	for who in _held.keys():   # los que iban a un tramo del camino partido sueltan la reserva (Roads.work los deja terminar si el tramo sigue empezando donde empezaba)
+		if int(_held[who][0]) == id: _held.erase(who)
+	for key in _blocked.keys():
+		if String(key).begins_with("%d|" % id): _blocked.erase(key)
+	_grid_dirty = true
+	changed.emit(id)
+	changed.emit(new_id)
+	return nid
+
+## Un pedazo de un tramo (de `a` a `b`, en metros de su mitad): hereda nivel, meta y lo que lo tapa;
+## el trabajo a medias, solo si es el tramo entero.
+static func _piece(t: Dictionary, a: float, b: float, whole: bool) -> Dictionary:
+	return {"a": a, "b": b, "nivel": int(t.nivel), "meta": int(t.meta), "trabajo": float(t.trabajo) if whole else 0.0, "tapan": (t.tapan as Array).duplicate()}
+
+## Junta los pedazos de menos de MIN_PIECE con el de al lado (el nivel del más largo).
+static func _merge_small(pieces: Array) -> Array:
+	var out := pieces.duplicate()
+	var k := 0
+	while k < out.size() and out.size() > 1:
+		var t: Dictionary = out[k]
+		if float(t.b) - float(t.a) >= MIN_PIECE:
+			k += 1
+			continue
+		var j := k - 1 if k > 0 else k + 1
+		var o: Dictionary = out[j]
+		var longer: Dictionary = o if float(o.b) - float(o.a) >= float(t.b) - float(t.a) else t
+		var tapan: Array = (o.tapan as Array).duplicate()
+		for tid in t.tapan:
+			if not tid in tapan: tapan.append(tid)
+		var merged := {"a": minf(float(t.a), float(o.a)), "b": maxf(float(t.b), float(o.b)), "nivel": int(longer.nivel), "meta": maxi(int(t.meta), int(o.meta)), "trabajo": 0.0, "tapan": tapan}
+		out[mini(k, j)] = merged
+		out.remove_at(maxi(k, j))
+		k = 0
+	return out
+
+## Quita el camino. Devuelve lo que hay que desmarcar en la cosecha: lo que marcó él y no tapa a
+## ningún otro camino.
+func remove(id: int) -> Array:
+	var r := get_road(id)
+	if r.is_empty(): return []
+	roads.erase(r)
+	for who in _held.keys():
+		if int(_held[who][0]) == id: _held.erase(who)
+	for key in _blocked.keys():
+		if String(key).begins_with("%d|" % id): _blocked.erase(key)
+	var others := {}   # árbol → el camino que todavía lo necesita
+	for o in roads:
+		for t in o.tramos:
+			for tid in t.tapan:
+				if not others.has(int(tid)): others[int(tid)] = o
+	var out: Array = []
+	for tid in r.marcados:
+		if others.has(int(tid)):   # lo necesita otro: la marca pasa a ser de ese (si no, al quitarlo a él quedaba marcado sin dueño)
+			var o: Dictionary = others[int(tid)]
+			if not int(tid) in o.marcados: o.marcados.append(int(tid))
+		else:
+			out.append(int(tid))
+	for n in [int(r.a), int(r.b)]:   # el cruce que quedó sin caminos se va
+		if not roads.any(func(o): return int(o.a) == n or int(o.b) == n): nodes.erase(n)
+	_grid_dirty = true
+	changed.emit(id)
+	return out
+
+## ¿Algún camino pasa a menos de `rad` de `pos` (contando su medio ancho)? Para las obras.
+func near(pos: Vector3, rad: float) -> bool:
+	for r in roads:
+		if not box_of(r.puntos, HALF + rad).has_point(_flat(pos)): continue
+		if float(nearest_on(r.puntos, pos).d) < rad + HALF: return true
+	return false
+
+## ¿Algún camino toca este cuadrilátero (un campo), con CLEAR de aire?
+func touches_quad(q: Array) -> bool:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for p in q:
+		lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.z))
+		hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.z))
+	var qbox := Rect2(lo, hi - lo).grow(CLEAR)
+	for r in roads:
+		if not box_of(r.puntos, HALF).intersects(qbox): continue
+		for pr in probes_of(r.puntos):
+			if FieldShape.distance_to(q, pr) < CLEAR: return true
+	return false
+
+func get_road(id: int) -> Dictionary:
+	for r in roads:
+		if int(r.id) == id: return r
+	return {}
+
+## El camino bajo un punto (a menos de medio ancho de su centro): -1 si ninguno.
+func pick(p: Vector3) -> int:
+	var best := -1
+	var bd := HALF + 0.2
+	for r in roads:
+		var near := nearest_on(r.puntos, p)
+		if float(near.d) < bd:
+			bd = float(near.d)
+			best = int(r.id)
+	return best
+
+## El tramo de un camino que cae en un punto (-1 si ninguno).
+static func tramo_at(r: Dictionary, p: Vector3) -> int:
+	var s := float(nearest_on(r.puntos, p).s)
+	for k in (r.tramos as Array).size():
+		if s >= float(r.tramos[k].a) - 0.01 and s <= float(r.tramos[k].b) + 0.01: return k
+	return -1
+
+# ── El trabajo ──────────────────────────────────────────────────────────────
+
+## El nivel que sigue de un tramo (hasta su meta): -1 si ya llegó.
+static func next_level(t: Dictionary) -> int:
+	var nx := int(t.nivel) + 1
+	return nx if nx <= int(t.meta) else -1
+
+## ¿Ya no lo tapa nada? `gone`: lo talado (Harvest.gone).
+static func cleared(t: Dictionary, gone: Dictionary) -> bool:
+	for id in t.tapan:
+		if not gone.has(int(id)): return false
+	return true
+
+## Los segundos de trabajo de un tramo para su nivel que sigue.
+static func seconds_of(t: Dictionary) -> float:
+	var nx := next_level(t)
+	if nx < 0: return 0.0
+	var info: Dictionary = LEVEL_INFO[LEVELS[nx]]
+	return float(info.s) * (float(t.b) - float(t.a)) / TRAMO_M
+
+## El próximo tramo para un peón en `from`: [camino, tramo] o [] si nada. El más cerca que no tomó
+## nadie, que no tapa nada y al que se llega. `skip(pos)`: lo que se deja de lado (los lobos).
+func next_tramo(from: Vector3, gone: Dictionary, now: float = 0.0, skip: Callable = Callable()) -> Array:
+	var taken := {}
+	for who in _held: taken["%d|%d" % _held[who]] = true
+	var best: Array = []
+	var bd := INF
+	for r in roads:
+		for k in (r.tramos as Array).size():
+			var t: Dictionary = r.tramos[k]
+			if next_level(t) < 0 or not cleared(t, gone): continue
+			var key := "%d|%d" % [int(r.id), k]
+			if taken.has(key) or blocked(int(r.id), k, now): continue
+			var at := mid_of(r, k)
+			if skip.is_valid() and bool(skip.call(at)): continue
+			var d := _flat(at).distance_to(_flat(from))
+			if d < bd:
+				bd = d
+				best = [int(r.id), k]
+	return best
+
+## ¿Hay algo para apisonar? (barato: sin buscar el más cerca)
+func has_work(gone: Dictionary) -> bool:
+	for r in roads:
+		for t in r.tramos:
+			if next_level(t) >= 0 and cleared(t, gone): return true
+	return false
+
+## El medio de un tramo.
+static func mid_of(r: Dictionary, k: int) -> Vector3:
+	var t: Dictionary = r.tramos[k]
+	if t.has("m"): return t.m
+	return point_at(r.puntos, (float(t.a) + float(t.b)) * 0.5)
+
+## Hacia dónde mira el que trabaja un tramo (un poco más adelante, sobre el camino).
+static func look_of(r: Dictionary, k: int) -> Vector3:
+	var t: Dictionary = r.tramos[k]
+	return point_at(r.puntos, minf((float(t.a) + float(t.b)) * 0.5 + 1.5, float(t.b)))
+
+func reserve(id: int, k: int, who: int) -> void:
+	_held[who] = [id, k]
+
+func release(who: int) -> void:
+	_held.erase(who)
+
+func reserved_by(who: int) -> Array:
+	return _held.get(who, [])
+
+## Cuántos están trabajando un camino.
+func workers_of(id: int) -> int:
+	var n := 0
+	for who in _held:
+		if int(_held[who][0]) == id: n += 1
+	return n
+
+## `who` terminó de trabajar el tramo: sube un nivel. true si de verdad lo hizo (se quitó, ya estaba
+## hecho o lo tiene otro: false). `a`: dónde empezaba el tramo cuando lo eligió; si un cruce partió el
+## camino y el tramo ya no empieza ahí, no apisona otro pedazo. Sin reserva (las reservas no se
+## guardan: el que estaba apisonando al cargar la partida) lo termina si no lo tiene otro.
+func work(id: int, k: int, who: int, gone: Dictionary, a: float = -1.0) -> bool:
+	var held: Array = _held.get(who, [])
+	if not held.is_empty() and (int(held[0]) != id or int(held[1]) != k): return false
+	if held.is_empty():
+		for other in _held:
+			if int(_held[other][0]) == id and int(_held[other][1]) == k: return false
+	_held.erase(who)
+	var r := get_road(id)
+	if r.is_empty() or k < 0 or k >= (r.tramos as Array).size(): return false
+	var t: Dictionary = r.tramos[k]
+	if a >= 0.0 and absf(float(t.a) - a) > 0.05: return false
+	var nx := next_level(t)
+	if nx < 0 or not cleared(t, gone): return false
+	t.nivel = nx
+	t.trabajo = 0.0
+	changed.emit(id)
+	if (r.tramos as Array).all(func(x): return next_level(x) < 0): finished.emit(id)
+	return true
+
+## Un tramo al que no se llega queda de lado un rato; true la primera vez (para avisar una).
+func mark_unreachable(id: int, k: int, until: float) -> bool:
+	var key := "%d|%d" % [id, k]
+	var first: bool = not _blocked.has(key)
+	_blocked[key] = until
+	return first
+
+func blocked(id: int, k: int, now: float) -> bool:
+	var key := "%d|%d" % [id, k]
+	if not _blocked.has(key): return false
+	if now >= float(_blocked[key]):
+		_blocked.erase(key)
+		return false
+	return true
+
+## Lo que falta de un camino (puro): {hechos, total, tapados (tramos que esperan la tala), en_pie
+## (árboles o rocas que quedan en pie), sin_marcar (de esos, los que nadie marcó)}.
+static func progress_of(r: Dictionary, gone: Dictionary, marked: Dictionary) -> Dictionary:
+	var done := 0
+	var waiting := 0
+	var standing := {}
+	var unmarked := {}
+	for t in r.tramos:
+		if next_level(t) < 0:
+			done += 1
+			continue
+		if not cleared(t, gone):
+			waiting += 1
+			for id in t.tapan:
+				if gone.has(int(id)): continue
+				standing[int(id)] = true
+				if not marked.has(int(id)): unmarked[int(id)] = true
+	return {"hechos": done, "total": (r.tramos as Array).size(), "tapados": waiting, "en_pie": standing.size(), "sin_marcar": unmarked.size()}
+
+## Por qué no avanza un camino (puro, para el aviso; uno por camino, no por tramo): "" si no hay
+## nada que decir.
+static func stalled_why(pr: Dictionary, free_peons: int, working: int) -> String:
+	if int(pr.hechos) >= int(pr.total): return ""
+	if int(pr.sin_marcar) > 0: return "hay %d árboles o rocas en el camino que nadie marcó para talar" % int(pr.sin_marcar)
+	if int(pr.tapados) >= int(pr.total) - int(pr.hechos): return "esperan que talen %d árboles o rocas" % int(pr.en_pie)
+	if working == 0 and free_peons == 0: return "no hay peones libres: sacá a alguien de un puesto"
+	return ""
+
+## El nombre de un camino (puro): por su nivel más bajo hecho; sin hacer, "Camino planeado".
+static func title_of(r: Dictionary) -> String:
+	var lo := 99
+	var any_done := false
+	for t in r.tramos:
+		lo = mini(lo, int(t.nivel))
+		if int(t.nivel) >= 0: any_done = true
+	if not any_done: return "Camino planeado"
+	if lo < 0: return "Camino a medio hacer"
+	return String(LEVEL_INFO[LEVELS[lo]].nombre)
+
+# ── Guardar y cargar (sección "caminos") ────────────────────────────────────
+
+func save_state() -> Dictionary:
+	var ns := {}
+	for id in nodes: ns[str(id)] = [snappedf(nodes[id].x, 0.01), snappedf(nodes[id].y, 0.01), snappedf(nodes[id].z, 0.01)]
+	return {"siguiente": next_id, "siguiente_cruce": next_node, "cruces": ns, "caminos": roads.map(func(r): return {
+		"id": r.id, "a": r.a, "b": r.b,
+		"puntos": Array(r.puntos).map(func(q): return [snappedf(q.x, 0.01), snappedf(q.y, 0.01), snappedf(q.z, 0.01)]),
+		"tramos": (r.tramos as Array).map(func(t): return {"a": snappedf(float(t.a), 0.001), "b": snappedf(float(t.b), 0.001),
+			"nivel": int(t.nivel), "meta": int(t.meta), "trabajo": snappedf(float(t.trabajo), 0.0001), "tapan": (t.tapan as Array).duplicate()}),
+		"marcados": (r.marcados as Array).duplicate()})}
+
+func load_state(d: Dictionary) -> void:
+	roads.clear()
+	nodes.clear()
+	_held.clear()
+	_blocked.clear()
+	_grid_dirty = true
+	next_id = SaveGame.whole(d, "siguiente", 1)
+	next_node = SaveGame.whole(d, "siguiente_cruce", 1)
+	var ns = d.get("cruces", {})
+	if ns is Dictionary:
+		for k in ns:
+			var q = ns[k]
+			if q is Array and (q as Array).size() == 3 and String(k).is_valid_int():
+				nodes[int(k)] = Vector3(float(q[0]), float(q[1]), float(q[2]))
+				next_node = maxi(next_node, int(k) + 1)
+	for rd in d.get("caminos", []):
+		if not rd is Dictionary: continue
+		var r := _road_from_save(rd)
+		if r.is_empty():
+			push_warning("[caminos] un camino guardado no se entiende: no se carga")
+			continue
+		roads.append(r)
+		next_id = maxi(next_id, int(r.id) + 1)
+	for id in nodes.keys():   # los cruces sin caminos
+		if not roads.any(func(o): return int(o.a) == int(id) or int(o.b) == int(id)): nodes.erase(id)
+	changed.emit(-1)
+
+func _road_from_save(rd: Dictionary) -> Dictionary:
+	var id := SaveGame.whole(rd, "id", 0)
+	var a := SaveGame.whole(rd, "a", -1)
+	var b := SaveGame.whole(rd, "b", -1)
+	if id <= 0 or not nodes.has(a) or not nodes.has(b): return {}
+	var path := PackedVector3Array()
+	var raw = rd.get("puntos", [])
+	if not raw is Array: return {}
+	for q in raw:
+		if not (q is Array and (q as Array).size() == 3): return {}
+		path.append(Vector3(float(q[0]), float(q[1]), float(q[2])))
+	if path.size() < 2: return {}
+	var total := length_of(path)
+	var tramos: Array = []
+	var last := 0.0
+	for td in rd.get("tramos", []):
+		if not td is Dictionary: return {}
+		var ta := SaveGame.num(td, "a")
+		var tb := SaveGame.num(td, "b")
+		if absf(ta - last) > 0.05 or tb <= ta: return {}
+		last = tb
+		var tapan: Array = []
+		var raw_t = td.get("tapan", [])
+		if raw_t is Array:
+			for x in raw_t: tapan.append(int(x))
+		tramos.append({"a": ta, "b": tb, "nivel": clampi(SaveGame.whole(td, "nivel", NO_LEVEL), NO_LEVEL, LEVELS.size() - 1),
+			"meta": clampi(SaveGame.whole(td, "meta", 0), 0, LEVELS.size() - 1), "trabajo": clampf(SaveGame.num(td, "trabajo"), 0.0, 1.0), "tapan": tapan})
+	if tramos.is_empty() or absf(last - total) > 0.5: return {}
+	var marked: Array = []
+	var raw_m = rd.get("marcados", [])
+	if raw_m is Array:
+		for x in raw_m: marked.append(int(x))
+	var road := {"id": id, "a": a, "b": b, "puntos": path, "tramos": tramos, "marcados": marked}
+	_set_mids(road)
+	return road

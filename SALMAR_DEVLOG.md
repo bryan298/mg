@@ -3959,6 +3959,37 @@ El cierre que pidió el usuario: "lo de la comida analízalo bien, acorde; que q
   - Seis años después de los arreglos: ningún muerto en ninguna; la comida al final del invierno, 108, 90, 37, 46, 0 y 87.
 - **Las trazas nuevas del año emulado:** `oficio=<tipo>` (qué hace cada uno de ese edificio, hora por hora, y por qué); así se encontró lo del pescador, la leñera y la granja.
 
+## Los caminos, parte 13a: trazar y apisonar (5 de diciembre)
+
+El pedido del usuario: "los caminos, que se construyan como Manor Lords, tengan la funcionalidad y que se puedan mejorar como Farthest Frontier". Lo decidido está en `docs/ALDEANOS.md` 5.22; las referencias, en `docs/referencias/fase13/`. Esta parte es trazar y apisonar; la velocidad (13b) y la mejora a grava y empedrado (13c) vienen después.
+- **Se traza como en Manor Lords, con la R** (o el botón de la barra, entre el hacha y la bolsa):
+  - cada clic pone un punto y la curva pasa suave por todos y por el mouse;
+  - las puntas se pegan al fin de otro camino, al medio de uno (que se parte: queda un cruce) o a la puerta de una obra, con un aro que brilla;
+  - terminar en uno de esos lo traza solo; si no, Enter o doble clic; la herramienta sigue prendida para el siguiente;
+  - con construir o campos prendidos, la R sigue girando lo que se pone (la C ya era de los campos).
+- **Lo que no se puede, en rojo y con el porqué:** el agua, la pendiente, encima de una obra, un campo, el campamento, las ruinas o las matas de bayas; una curva muy cerrada; cruzarse consigo mismo; cruzar otro camino por el medio (se empieza o se termina en él). Se revisa en el medio y en los dos bordes, cada metro.
+- **Los árboles y las rocas del trazado no lo impiden:** quedan marcados para talar ("3 árboles o rocas en el camino: quedan marcados para talar") y ese tramo espera. Quitar el camino desmarca lo que marcó él y no lo que había marcado el jugador.
+- **Lo apisonan los peones libres**, tramo por tramo (unos 10 m, 20 s de trabajo cada 10 m, con la pala), después de cosechar, acarrear y construir. Primero se tala lo que tapa. Una obra o un campo ya no pueden ir encima de un camino.
+- **Cómo se ve:**
+  - lo planeado: estacas a los dos lados y una línea de puntos clara, como el panel 4 de la referencia;
+  - lo hecho: una cinta facetada de tierra ocre con dos huellas tenues y el borde que se pierde en el pasto, que se saca de abajo y vuelve si se quita el camino;
+  - no asoman tocones en el medio;
+  - en invierno, nieve pisada: menos y más gris que la del prado (`trod` en el shader de la nieve).
+- **La ficha** (clic sobre el camino): el nombre por su nivel, el largo, cómo va (planeado, a medio apisonar, esperando la tala, terminado), cuántos lo trabajan y "Quitar". No promete velocidad hasta 13b.
+- **Los avisos:** "Camino trazado", "Camino terminado" y uno por camino cuando pasa un día sin avanzar y el jugador lo puede arreglar (los árboles que nadie marcó, enseguida).
+- **Íconos nuevos** con `tools/blender/salmar_iconos.py` (grupo `caminos`): la herramienta y un tramo de cada nivel.
+- **Las pruebas:** 32 puras (`test_caminos`) y 5 con la gente (`test_caminos_gente`); doce mutaciones (nueve de las reglas y tres de los arreglos del revisor), todas atrapadas. `sonda_caminos` en el juego, con teclas y clics de verdad: 53 de 53.
+- **El lote completo:** 661 pruebas pasan; 65 sondas sin fallas; la regresión de las estaciones, 0 de 14 para revisar; el rendimiento, 120 cuadros por segundo en el campamento.
+- **Lo que arregló el revisor:**
+  - el cementerio se podía trazar encima de un camino;
+  - un árbol que tapaban dos caminos quedaba marcado sin dueño al quitar los dos (ahora la marca pasa al que lo sigue necesitando);
+  - un cruce que partía un camino lo repartía en tramos nuevos y el que caía entre uno hecho y uno sin hacer volvía a planeado (ahora se corta justo en el cruce);
+  - pegar "al medio" a menos de 3 m de una punta movía la punta después de revisada (ahora se pega a la punta);
+  - el cruce consigo mismo era todas las muestras contra todas (ahora con una grilla), y la herramienta revisa como mucho cada 60 ms;
+  - el pasto se saca de a seis tramos por cuadro (al cargar una partida con muchos caminos se trababa);
+  - el peón que apisona se defiende con la pala y el ánimo lo afecta, como al que entierra.
+- **El año emulado sin caminos:** cinco semillas sin muertes de hambre ni de frío. La 7 sigue en el filo: con el mismo código da años muy distintos (dos corridas con el código de antes: el día 12, 84 y 209 raciones). Lo que sí apareció, y viene de antes, es el espiral del enfermo en el invierno: helado, con hambre y sin agua camina tan lento que no llega a nada, y llevar leña a la casa le gana a tomar agua en cero. Es la pieza que sigue.
+
 ## Lo que sigue
 
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):

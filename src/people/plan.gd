@@ -37,7 +37,7 @@ extends RefCounted
 ## `que` es lo que se le cuenta al jugador ("pasea", "come queso"). `mx`/`mz`: hacia dónde
 ## mira mientras lo hace (la pila, el pozo).
 
-const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar", "cazar", "cargar_presa", "carnear", "pelear", "refugiarse", "caido", "rescatar", "acostar", "reposar", "curarse", "curar", "huerta", "paciente", "tocar_campana", "llenar_tinas", "curtir", "ponerse"]   # "guardar_cama" del Decider es un "reposar"
+const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar", "cazar", "cargar_presa", "carnear", "pelear", "refugiarse", "caido", "rescatar", "acostar", "reposar", "curarse", "curar", "huerta", "paciente", "tocar_campana", "llenar_tinas", "curtir", "ponerse", "apisonar"]   # "guardar_cama" del Decider es un "reposar"
 const BARROW_S: float = 1.2   ## sacar o dejar la carretilla en su lugar (s de juego)
 const OX_S: float = 3.0       ## ponerle o sacarle el yugo al buey y engancharle la rastra (s de juego)
 
@@ -247,6 +247,11 @@ static func butcher(site: int, prey: int, look_at: Vector3, what: String) -> Dic
 static func build(site: int, seconds: float, look_at: Vector3, what: String) -> Dictionary:
 	return {"k": "construir", "obra": site, "s": snappedf(seconds, 0.01), "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
+## Apisona un tramo de camino (13a): `a`, dónde empieza el tramo (si un cruce partió el camino
+## mientras tanto, no apisona otro pedazo: Roads.work).
+static func tamp(road: int, tramo: int, a: float, seconds: float, look_at: Vector3, what: String) -> Dictionary:
+	return {"k": "apisonar", "camino": road, "tramo": tramo, "a": snappedf(a, 0.001), "s": snappedf(seconds, 0.01), "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
 static func target(st: Dictionary) -> Vector2:
 	return Vector2(SaveGame.num(st, "x"), SaveGame.num(st, "z"))
 
@@ -283,6 +288,7 @@ static func sanitize(raw) -> Array:
 				if st.get("vigila", false) == true: w["vigila"] = true   # el cazador junto a la campana (12c-3)
 				out.append(w)
 			"tomar": out.append(take(SaveGame.whole(st, "pila", -1), face, SaveGame.text(st, "que", "agarra comida"), clampi(SaveGame.whole(st, "n", 1), 1, 40)))   # con la carretilla, hasta 24
+			"apisonar": out.append(tamp(SaveGame.whole(st, "camino", -1), SaveGame.whole(st, "tramo", -1), SaveGame.num(st, "a", -1.0), clampf(SaveGame.num(st, "s"), 0.0, 600.0), face, SaveGame.text(st, "que", "apisona el camino")))
 			"partir": out.append(split(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "parte leña")))
 			"rastrillar": out.append(rake(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "rastrilla sal")))
 			"guardar_sal": out.append(store_salt(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "guarda la sal")))

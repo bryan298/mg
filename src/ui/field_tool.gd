@@ -24,6 +24,7 @@ const HANDLE_R: float = 2.0       ## qué tan cerca de una esquina hay que apret
 var fields: Fields = null
 var sites: Sites = null
 var harvest: Harvest = null
+var roads: Roads = null            ## los caminos (13a): un campo no va encima de uno
 var terrain: TerrainData = null
 var blocked: Array = []            ## lo que no se pisa: el campamento y la plaza [centro, radio, qué]
 var ceiling_of: Callable = Callable()   ## la fertilidad del mapa en una celda (PeopleSim.soil_ceiling)
@@ -238,6 +239,7 @@ func check_quad(q: Array) -> String:
 			blockers.append([hp, float(harvest.nodes[i].get("r", 0.5)), what])
 	var why := fields.check_quad(q, ground, blockers)
 	if why != "": return why
+	if roads and roads.touches_quad(q): return "pisa un camino"
 	if not farm_reaches(sites.sites, c): return "lejos de una granja: tiene que estar a menos de %d m de una" % int(Sites.BUILDINGS.granja.area)
 	return ""
 

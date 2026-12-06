@@ -53,6 +53,7 @@ var tents: Array = []
 var harvest: Harvest = null        ## lo que marcó el jugador para cosechar (paso 9.1)
 var sites: Sites = null            ## las obras que puso el jugador (paso 9.2)
 var fields: Fields = null          ## los campos de cultivo (la siembra, docs/SIEMBRA.md)
+var roads: Roads = null            ## los caminos (13a): los peones apisonan lo planeado
 var weather_state = null           ## el clima de verdad (WeatherState), para el frío (paso 8.2)
 var air_c: float = 15.0            ## la temperatura del aire ahora (Climate.air), para la barra de arriba
 var _weather := {}
@@ -990,6 +991,15 @@ func _run(p: Person, t: float) -> float:
 			p.speed = _paced(p, p.walk_speed(Clock.day) * Needs.speed_factor(p))   # con el buey, a su paso
 			_next(p)
 			return t - need
+		"apisonar":   # un tramo de camino (13a): el rato entero y queda apisonado
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			if roads and roads.work(SaveGame.whole(st, "camino", -1), SaveGame.whole(st, "tramo", -1), p.id, harvest.gone if harvest else {}, SaveGame.num(st, "a", -1.0)):
+				stats["tamped"] = stats.get("tamped", 0) + 1
+			_next(p)
+			return t - need
 		"construir":
 			var need: float = SaveGame.num(st, "s") - p.step_t
 			if t < need:
@@ -1113,7 +1123,7 @@ func _decide(p: Person) -> void:
 	# El agua: el pozo viejo, los lagos y los pozos que puso el jugador (10c)
 	var fallen := fallen_people()   # los caídos (12c): el rescate (y lo demás de la caza, solo para el cazador: el revisor)
 	var d := Decider.choose(p, {"hour": Clock.hour, "camp": camp, "from": p.position, "taken": _taken_near(p),
-		"stocks": stocks, "water": water + sites.water_points() if sites else water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites, "fields": fields, "oxen": oxen, "ox_hold": _ox_hold() if Decider.is_laborer(p, Clock.hour, Clock.day) else {},
+		"stocks": stocks, "water": water + sites.water_points() if sites else water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites, "fields": fields, "roads": roads, "oxen": oxen, "ox_hold": _ox_hold() if Decider.is_laborer(p, Clock.hour, Clock.day) else {},
 		"day": Clock.day, "now": now_hours(), "job": job_site(p), "home": _home_of(p), "air": air_c, "weather": _weather, "deaths": deaths, "burials": burials, "wildlife": wildlife, "hunts": hunts() if _is_hunter(p) else {}, "wild_state": _wild_state,
 		"coatless": _coatless(), "danger": _danger, "wolf_danger": func(pos: Vector3) -> bool: return wildlife_run != null and wildlife_run.danger_at(pos, 8.0, ["lobo"]), "fallen": fallen, "rescues": rescues() if not fallen.is_empty() else {}, "wolf_near": _wolf_near, "bed_of": _bed_of, "bed_near": _bed_near,
 		"care_hut": _care_hut, "care_bed": func(pos: Vector3) -> Array: return _care_bed(pos, p), "patients_of": _patients_of})
@@ -1136,6 +1146,7 @@ func _decide(p: Person) -> void:
 	if sites and not d.get("reserve_food", []).is_empty(): sites.expect_food(d.reserve_food[0], d.reserve_food[1], p.id, String(d.reserve_food[2]) if d.reserve_food.size() > 2 else "")
 	if sites and not d.get("reserve_granary", []).is_empty(): sites.expect_granary(d.reserve_granary[0], d.reserve_granary[1], d.reserve_granary[2], p.id)
 	if fields and not d.get("reserve_field", []).is_empty(): fields.reserve(d.reserve_field[0], d.reserve_field[1], d.reserve_field[2], p.id)
+	if roads and not d.get("reserve_road", []).is_empty(): roads.reserve(int(d.reserve_road[0]), int(d.reserve_road[1]), p.id)
 	if sites and d.get("reserve_barrow", -1) >= 0: sites.barrows.claim(sites.get_site(d.reserve_barrow), p.id)   # al final: las otras reservas sueltan lo suyo
 	if oxen and d.get("reserve_ox", -1) >= 0: oxen.claim(int(d.reserve_ox), p.id)
 	if not d.get("reserve_burial", []).is_empty(): burials.claim(int(d.reserve_burial[0]), p.id, int(d.reserve_burial[1]), int(d.reserve_burial[2]))
@@ -1525,7 +1536,7 @@ func _react(p: Person, wolf: int) -> void:
 static func _tool_of(st: Dictionary) -> String:
 	match String(st.get("k", "")):
 		"construir": return "martillo"
-		"enterrar": return "pala"
+		"enterrar", "apisonar": return "pala"
 		"pelear": return String(st.get("herramienta", "hacha"))
 	return "hacha"
 
@@ -1735,6 +1746,32 @@ func _check_stalled() -> void:
 		if slow != "" and not bool(st.get("aviso_lento", false)):
 			st["aviso_lento"] = true
 			if not quiet: Events.say("%s no avanza hace %d días: %s." % [label, int((now_hours() - float(rec[1])) / 24.0), slow], "warning")
+	_check_roads(free, quiet)
+
+const ROAD_STILL_H: float = 24.0   ## un camino sin avanzar un día entero: se avisa por qué (13a)
+
+## Los caminos que no avanzan (13a): un aviso por camino, no por tramo, cuando pasa un día sin
+## apisonar nada y hay un porqué que el jugador puede arreglar (los árboles sin marcar, enseguida).
+func _check_roads(free: int, quiet: bool) -> void:
+	if roads == null: return
+	var gone: Dictionary = harvest.gone if harvest else {}
+	var marked: Dictionary = harvest.marked if harvest else {}
+	for r in roads.roads:
+		var pr := Roads.progress_of(r, gone, marked)
+		if int(pr.hechos) >= int(pr.total):
+			r.erase("quieto")
+			r.erase("aviso")
+			continue
+		var rec: Array = r.get("quieto", [])
+		if rec.is_empty() or int(rec[0]) != int(pr.hechos):
+			r["quieto"] = [int(pr.hechos), now_hours()]
+			r.erase("aviso")
+			continue
+		var why := Roads.stalled_why(pr, free, roads.workers_of(int(r.id)))
+		var due := now_hours() - float(rec[1]) >= ROAD_STILL_H or int(pr.sin_marcar) > 0
+		if why != "" and due and not bool(r.get("aviso", false)):
+			r["aviso"] = true
+			if not quiet: Events.say("El camino de %d m no avanza: %s." % [int(round(Roads.length_of(r.puntos))), why], "warning")
 
 ## ¿Hay enfermedad? (12f) Solo para medir: el año emulado con `enfermedad=0` la apaga para comparar.
 var sickness := true
@@ -2062,7 +2099,7 @@ func felt_of(p: Person) -> float:
 		if not home.is_empty() and tent != Vector3.INF and p.position.distance_to(tent) < p.position.distance_to(Sites.door_of(home)): home = {}
 		shelter = "carpa" if home.is_empty() else ("casa" if Sites.firewood_of(home) > 0.0 else "casa_fria")
 	var st := p.current_step()
-	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal", "campo", "trillar", "curtir", "llenar_tinas"]
+	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal", "campo", "trillar", "curtir", "llenar_tinas", "apisonar"]
 	if String(st.get("k", "")) == "paciente": shelter = "casa"   # en la choza de la curandera: ella tiene el fuego prendido (el revisor: se helaba en la cama)
 	var t := Climate.felt(air_c, shelter, _weather, p.traits, active)
 	t += Clothing.warmth(shelter, Clothing.wearing(p.coat_until, float(Clock.day) + Clock.hour / 24.0))   # el abrigo de piel (12e)
@@ -2202,6 +2239,7 @@ func _drop(p: Person) -> void:
 		p.ox = -1
 		p.speed = _paced(p, p.walk_speed(Clock.day) * Needs.speed_factor(p))
 	if fields: fields.release(p.id)
+	if roads: roads.release(p.id)
 	var dead_id := burials.dead_of(p.id)   # el entierro (11.5·4c): lo deja donde está; la fosa empezada se tapa
 	if dead_id >= 0:
 		var rec: Dictionary = deaths.get_dead(dead_id) if deaths else {}
@@ -2312,6 +2350,14 @@ func _unreachable_work(p: Person) -> bool:
 					var where := "a un lugar de pesca" if harvest.nodes[id].tipo == "pesca" else "a algo marcado para cosechar"
 					Events.say("No llegan %s (cerca de %d, %d): queda de lado un rato." % [where, int(harvest.nodes[id].pos.x), int(harvest.nodes[id].pos.z)], "warning")
 				return true
+			"apisonar":   # un tramo de camino del otro lado del agua (13a)
+				var rid := SaveGame.whole(st, "camino", -1)
+				var k := SaveGame.whole(st, "tramo", -1)
+				if roads and roads.mark_unreachable(rid, k, until):
+					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
+					var rr := roads.get_road(rid)
+					Events.say("No llegan a un tramo de camino%s: queda de lado un rato." % ("" if rr.is_empty() or k < 0 or k >= rr.tramos.size() else " (cerca de %d, %d)" % [int(Roads.mid_of(rr, k).x), int(Roads.mid_of(rr, k).z)]), "warning")
+				return true
 			"campo":   # un campo del otro lado del agua (la siembra; el revisor: se trabajaba desde la orilla)
 				var id := SaveGame.whole(st, "campo", -1)
 				if fields and fields.mark_unreachable(id, until):
@@ -2386,6 +2432,7 @@ func _forget_one(id: int) -> void:
 	_asked_at.erase(id)
 	_path_credit.erase(id)
 	_urgent_cut.erase(id)
+	if roads: roads.release(id)
 
 ## Las carretillas que la gente tiene en la mano (Person.barrow, que se guarda) se anotan en Sites,
 ## que no las guarda (10·2): al cargar una partida o si cambia la gente. Una de un edificio que ya no

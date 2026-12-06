@@ -147,6 +147,7 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 		"cargar_presa": return ANIM_TAKE   # se carga el ciervo al hombro
 		"carnear": return ANIM_CHOP   # el cuchillo sobre la mesa
 		"enterrar": return ANIM_DIG if int(st.get("lugar", -1)) >= 0 else ANIM_TAKE   # cava con la pala; en la fosa común, lo echa
+		"apisonar": return ANIM_DIG   # el camino (13a): la pala, de arriba abajo
 		"campo":   # la siembra (parte 3): cada tarea con su gesto
 			match String(st.get("tarea", "")):
 				"arar": return ANIM_DIG
@@ -1401,6 +1402,8 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 	elif cur.get("k") in ["campo", "trillar"]:   # la siembra: la azada, la hoz o el mayal
 		tool = farm_tool(cur)
 	elif cur.get("k") == "enterrar" and int(cur.get("lugar", -1)) >= 0 and p.carry == "":   # cava la tumba (11.5·4c)
+		tool = "pala"
+	elif cur.get("k") == "apisonar":   # apisona el camino (13a)
 		tool = "pala"
 	elif cur.get("k") == "carnear":   # carnea en la mesa (12b)
 		tool = "cuchillo"
