@@ -197,7 +197,7 @@ func test_el_cazador_caza_jabalies_solo_si_se_lo_piden() -> void:
 	assert_true(w.animals.has(prey), "pedido, sí")
 	assert_false(Hunting.huntable("jabali", 2, 0), "deja dos por guarida")
 	assert_string_contains(Hunting.wait_why(Vector3.ZERO, 60.0, w, false), "no hay ciervos")
-	assert_eq(Hunting.yield_of("jabali"), {"carne": 30, "piel": 2}, "mucha carne y dos pieles")
+	assert_eq(Hunting.yield_of("jabali"), {"carne": 50, "piel": 2}, "mucha carne (el doble de un ciervo) y dos pieles")
 	assert_lt(Hunting.carry_slow("jabali"), Hunting.carry_slow("ciervo"), "pesa más")
 
 func test_el_cazador_contra_el_jabali() -> void:

@@ -85,3 +85,29 @@ func test_con_un_herido_al_hombro_no_lo_suelta() -> void:
 	assert_false(sim._urgent(a), "y no dos veces en la misma hora")
 	Clock.day = int(keep[0])
 	Clock.hour = float(keep[1])
+
+## Con hambre fuerte come lo más CERCA, no lo más variado (la traza: una se murió de hambre con 167
+## raciones en las pilas yendo cinco horas a buscar bayas, lo que menos había comido).
+func test_con_hambre_fuerte_come_lo_mas_cerca() -> void:
+	var piles: Array = []
+	var k := 0
+	for kind in PeopleBalance.FOODS.keys() + PeopleBalance.ITEMS.keys():
+		var c := Vector3(5.0 + (140.0 if kind == "bayas" else 0.0), 0.0, -10.0 + k * 1.5)   # las bayas, lejos
+		piles.append({"tipo": kind, "uso": c + Vector3(1.0, 0, 0), "xf": Transform3D(Basis(), c)})
+		k += 1
+	var st := Stocks.new()
+	st.setup(piles)
+	for kind in ["nabo", "galleta", "queso", "pescado", "manzanas"]: st.piles[st.pile_of(kind, Vector3.ZERO)].n = 0
+	st.deposit("nabo", 20)
+	st.deposit("bayas", 20)
+	var p := Person.new()
+	p.born = Person.born_for(30.0, 10.0)
+	p.meals = ["nabo", "nabo", "nabo", "nabo"]   # comió nabos: la variedad pide bayas
+	p.needs = {"saciedad": 50.0, "hidratacion": 100.0, "descanso": 100.0, "calor": 100.0}
+	var ctx := {"hour": 12.0, "camp": Vector3.ZERO, "from": Vector3.ZERO, "stocks": st, "water": [], "tent": Vector3(2, 0, 2), "day": 10}
+	assert_eq(Decider.nearest_food(st, Vector3.ZERO), "nabo")
+	var calm: Dictionary = Decider.choose(p, ctx)
+	p.needs.saciedad = PeopleBalance.URGENT - 5.0
+	var starving: Dictionary = Decider.choose(p, ctx)
+	assert_string_contains(str(starving.plan.map(func(x): return x.get("que", ""))), "nabo", "con hambre fuerte, el nabo de al lado: %s" % str(starving.plan.map(func(x): return x.get("que", ""))))
+	assert_true(str(calm.plan.map(func(x): return x.get("que", ""))).contains("bayas") or calm.why[0][0] != "comer", "sin apuro, la variedad sigue mandando")

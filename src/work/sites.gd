@@ -1129,6 +1129,21 @@ static func fence_obstacles(s: Dictionary) -> Array:
 func builders_of(id: int) -> int:
 	return _builders.get(id, {}).size()
 
+## ¿Por qué una obra no avanza? (puro; "" si avanza o va a avanzar): sin nadie construyéndola ni nada en
+## camino, y sin peones libres (los únicos que construyen; los del puesto parado, solo casas mientras alguien
+## duerma sin cama). Lo más criticado de Farthest Frontier: cosas que no se hacen sin que se sepa por qué
+## (el año emulado del 5-dic: la choza del pescador, puesta el día 5, seguía al 0 % el día 18).
+static func stalled_why(done: bool, builders: int, coming: int, free_peons: int, home_helped: bool) -> String:
+	if done or builders > 0 or coming > 0 or free_peons > 0 or home_helped: return ""
+	return "nadie la construye: no hay peones libres (todos tienen puesto)"
+
+## La obra que lleva días sin avanzar aunque haya peones (puro; "" si no): están con otras obras, más cerca o
+## con prioridad (el año del 5-dic: la leñera, puesta el día 4, seguía al 0 % a fin de año, y nadie lo dijo).
+const SLOW_OBRA_H: float = 72.0   ## tres días de juego sin que llegue nada ni se trabaje
+static func slow_why(hours_still: float, free_peons: int, prioritized: bool) -> String:
+	if hours_still < SLOW_OBRA_H or free_peons <= 0 or prioritized: return ""
+	return "los peones están con otras obras; dale prioridad desde su ficha"
+
 ## Cuánto viene en camino de `kind` (para el panel).
 func incoming(id: int, kind: String) -> int:
 	return int(_incoming.get(id, {}).get(kind, 0))

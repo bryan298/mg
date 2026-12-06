@@ -234,7 +234,7 @@ Regla 10:
   - ninguna reserva sin dueño;
   - nadie más de un rato sin hacer nada y sin un porqué;
   - nadie dentro del agua.
-- **Simulación sin dibujo:** el jugador emulado (portado del viejo) juega días y años sin ventana. Prueba de equilibrio: "los 8 náufragos pasan el primer invierno con una estrategia razonable".
+- **Simulación sin dibujo:** el jugador emulado (portado del viejo) juega días y años sin ventana. Prueba de equilibrio: "los 8 náufragos pasan el primer invierno con una estrategia razonable". **Decidido por el usuario el 5-dic: la comida del primer año, "como Farthest Frontier normal"** (con una jugada razonable se pasa el invierno; se muere solo si se juega mal): lo salvado del naufragio alcanza medio año de juego (255 raciones), el ciervo da 24 de carne, el jabalí 50 y el pescador 3 por rato. Investigación y números en `docs/investigacion/comida_ff_ml.md`; seis años emulados sin un muerto.
 - **Sonda con fotos y FPS a ×1 y ×5,** con 8, 100 y 300 aldeanos.
 
 ---

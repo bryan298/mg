@@ -216,6 +216,11 @@ func _refresh() -> void:
 	if done: _state.text = "Terminado" + (" · %d camas" % int(info.camas) if info.has("camas") else "")
 	elif sites.supplied(selected): _state.text = "Levantándose"
 	else: _state.text = "Juntando material" + (" · %d en camino" % coming_total if coming_total > 0 else "")
+	if not done and people:   # nadie la construye (el aviso de la obra trabada sin peones)
+		var day := float(Clock.day)
+		var free := people.all().filter(func(p): return p.job < 0 and p.stage(day) != "nino" and not p.in_cradle).size()
+		var why := Sites.stalled_why(done, sites.builders_of(selected), coming_total, free, info.has("camas") and sites.homeless > 0)
+		if why != "": _state.text += " · " + why
 	_bar.value = sites.progress(selected) * 100.0
 	_bar.visible = not done                # terminado, la obra ya no importa: importan sus puestos
 	_mat_row.get_parent().get_child(0).visible = not done   # "MATERIALES"

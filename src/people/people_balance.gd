@@ -86,17 +86,20 @@ const TARGET_TRIES: int = 3         ## destinos que se prueban si el camino no l
 ## día son 20 s, y caminar 30 m, una hora. Las cuentas: la saciedad baja 84 por día y una comida
 ## da ~37: dos o tres comidas por día; la hidratación baja 96 por día y un trago da 45: dos o
 ## tres tragos. Con el pozo cerca, comer, tomar y dormir llevan ~15 de las 24 horas y queda
-## medio día para trabajar (paso 9). Lo salvado (150 raciones) alcanza a los ocho ~9 días.
+## medio día para trabajar (paso 9). Lo salvado (255 raciones) alcanza a los ocho ~14 días, medio año de
+## juego: como la dificultad normal de Farthest Frontier, que arranca con comida para 9 de 12 meses (la
+## difícil, para 4); decisión del usuario el 5-dic ("como FF normal"). Con 150 (~8 días) se llegaba justo a
+## la primera cosecha y, con la mejor jugada, la comida del año alcanzaba sin margen.
 
 const CAMP_TENTS: int = 3          ## carpas del arranque (los ocho, de a tres por carpa)
 
 ## Lo que se salvó del naufragio, una pila por comida: [nombre, cuánto sacia, raciones al llegar,
 ## cuánto cambia la sed (el pescado salado da sed; las manzanas tienen agua)].
 const FOODS := {
-	"galleta": {"nombre": "galleta de barco", "uno": "una galleta", "varios": "galletas de barco", "sacia": 35.0, "inicial": 50, "sed": 0.0, "vida": 240.0},
-	"pescado": {"nombre": "pescado salado", "uno": "un pescado salado", "varios": "pescados salados", "sacia": 45.0, "inicial": 40, "sed": -8.0, "vida": 160.0},   ## la sal lo conserva
-	"queso": {"nombre": "queso", "uno": "un queso", "varios": "quesos", "sacia": 40.0, "inicial": 30, "sed": 0.0, "vida": 60.0},
-	"manzanas": {"nombre": "manzanas", "uno": "una manzana", "sacia": 25.0, "inicial": 30, "sed": 6.0, "vida": 24.0},
+	"galleta": {"nombre": "galleta de barco", "uno": "una galleta", "varios": "galletas de barco", "sacia": 35.0, "inicial": 85, "sed": 0.0, "vida": 240.0},
+	"pescado": {"nombre": "pescado salado", "uno": "un pescado salado", "varios": "pescados salados", "sacia": 45.0, "inicial": 70, "sed": -8.0, "vida": 160.0},   ## la sal lo conserva
+	"queso": {"nombre": "queso", "uno": "un queso", "varios": "quesos", "sacia": 40.0, "inicial": 50, "sed": 0.0, "vida": 60.0},
+	"manzanas": {"nombre": "manzanas", "uno": "una manzana", "sacia": 25.0, "inicial": 50, "sed": 6.0, "vida": 24.0},
 	"bayas": {"nombre": "bayas", "uno": "un puñado de bayas", "varios": "puñados de bayas", "sacia": 22.0, "inicial": 0, "sed": 4.0, "lleno": 24, "vida": 6.0},   ## las que se cosechan (9.1)
 	"pescado_fresco": {"nombre": "pescado fresco", "uno": "un pescado", "varios": "pescados frescos", "sacia": 40.0, "inicial": 0, "sed": 0.0, "lleno": 24, "campamento": false, "vida": 2.0},   ## paso 11b: de la choza del pescador (su pila es la de ella), todo el año
 	## La siembra (docs/SIEMBRA.md): lo que dan los campos (sus pilas son las de la granja)
@@ -301,9 +304,9 @@ const HARVEST := {
 	"arbol": {"da": "madera", "n": 1, "s": 14.0, "anim": "talar", "que": "tala un árbol"},
 	"roca": {"da": "piedra", "n": 1, "s": 12.0, "anim": "talar", "que": "pica una roca"},
 	"bayas": {"da": "bayas", "n": 4, "s": 4.8, "anim": "Take_2", "que": "junta bayas"},
-	"pesca": {"da": "pescado_fresco", "n": 1, "s": 26.0, "anim": "pescar", "que": "pesca"},   ## paso 11b: con la caña, mirando al agua
+	"pesca": {"da": "pescado_fresco", "n": 3, "s": 26.0, "anim": "pescar", "que": "pesca"},   ## paso 11b: con la caña, mirando al agua. Tres por rato (5-dic, "como FF normal"): con uno, el pescador sacaba 8 a 15 en dos estaciones y por segundo de trabajo rendía doce veces menos que las bayas
 }
-const FISH_REST_H: float = 4.0      ## el lugar de pesca descansa estas horas después de sacar un pez (se espantan)
+const FISH_REST_H: float = 3.0      ## el lugar de pesca descansa estas horas después de pescar ahí (se espantan; eran 4, 5-dic)
 const FISH_WINTER: float = 1.35     ## en invierno pican menos: se espera más
 const BERRY_REGROW_DAYS: int = 7   ## una estación
 const DROP_S: float = 2.4          ## dejar lo que trae en la pila

@@ -38,6 +38,10 @@ var prev_stats := {}
 var deaths: Array = []        ## [día, nombre, causa, raciones que quedaban]
 var last_seen := {}            ## id → cómo estaba la última vez que se lo vio (para explicar una muerte de frío)
 var zone_news := false         ## llegó el aviso de una zona agotada: el jugador la mueve (paso 11)
+var stalled_news := false      ## llegó el aviso de una obra que nadie construye: el jugador saca a alguien de un puesto
+var dysentery_news := false    ## llegó el aviso de una disentería ("un pozo cerca de las casas lo evita"): el jugador pone un pozo
+var wells: Array = []          ## los pozos que puso por eso (dos como mucho)
+var freed: Array = []          ## [obra del puesto, el cupo que tenía] que el jugador bajó para tener un peón (los devuelve al terminar las obras)
 var empty_day := -1           ## el día en que se acabó la comida
 var site := -1                ## el depósito que pone el jugador el primer día
 var jobs_sites := {}           ## paso 9.3: "recolectora" y "lenador" → la obra que puso el jugador
@@ -46,6 +50,8 @@ var farm_fields: Array = []    ## los campos que trazó (ids)
 var houses: Array = []         ## las chozas que puso para el invierno (siembra=1)
 var market := false            ## mercado=1 (10·4d): con las chozas terminadas, pone un puesto de mercado entre ellas
 var stall := -1
+var trace_job := ""            ## oficio=<tipo> (p. ej. pescador): cada hora de juego, qué hace el que trabaja ahí y por qué
+var _trace_job_hour := -1
 var trace := false             ## traza=1: cada hora de juego, los que tienen hambre o sed por debajo de 20 y por qué hacen lo que hacen (las reglas vigiladas)
 var _trace_hour := -1
 var no_sickness := false       ## enfermedad=0 (12f): el mismo año sin enfermedad, para comparar las muertes
@@ -64,6 +70,7 @@ func _initialize() -> void:
 		if a == "caza=1": hunt = true
 		if a == "enfermedad=0": no_sickness = true
 		if a == "traza=1": trace = true
+		if a.begins_with("oficio="): trace_job = a.get_slice("=", 1)
 		if a == "fotos=1": photos = true
 	DirAccess.make_dir_recursive_absolute(OUT)
 	change_scene_to_file("res://src/main/main.tscn")
@@ -94,6 +101,8 @@ func _process(delta: float) -> bool:
 		if hunt: _play_hunt()   # la caza (12b): con o sin la siembra
 		if farming: _play_farming()
 		root.get_node("/root/Events").notify.connect(func(text, _k): if "en su zona" in String(text): zone_news = true)
+		root.get_node("/root/Events").notify.connect(func(text, _k): if " no avanza" in String(text): stalled_news = true)
+		root.get_node("/root/Events").notify.connect(func(text, _k): if "se enfermó de disentería" in String(text): dysentery_news = true)
 		root.get_node("/root/Events").notify.connect(func(text, _k):   # la enfermedad (12f): cada caso al registro
 			if "se enfermó de" in String(text) or " atiende a " in String(text) or " ya está repuest" in String(text):
 				print("AVISO día %d %02d:%02d: %s" % [clock.day, int(clock.hour), int(fmod(clock.hour, 1.0) * 60.0), text])
@@ -112,13 +121,26 @@ func _process(delta: float) -> bool:
 		zone_news = false
 		_move_zones()
 	if photos and clock.hour >= 12.0 and clock.day != last_photo and clock.day % 2 == 1: _photo()
+	if stalled_news:   # lee el aviso y hace lo que dice: un peón libre, o prioridad a la obra que no avanza
+		stalled_news = false
+		for st in m.sites.sites:
+			if String(st.estado) != "obra": continue
+			if bool(st.get("aviso_lento", false)) and int(st.get("prioridad", 0)) == 0:
+				m.sites.set_priority(int(st.id), 1)
+				log.append("<!-- día %d: %s no avanza: el jugador le da prioridad -->" % [clock.day, m.sites.BUILDINGS[st.tipo].nombre])
+		if m.sites.sites.any(func(x): return bool(x.get("aviso_peones", false))): _free_a_builder()
+	if dysentery_news:
+		dysentery_news = false
+		_play_well()
 	if trace: _trace_needs()
+	if trace_job != "": _trace_job()
 	if clock.day != last_day:
 		_write_day()
 		last_day = clock.day
 		if clock.day - start_day >= days: _finish()
 		else:
 			_play_harvest(false)
+			_restore_builders()
 			if hunt: _play_hunt()   # la caza (12b): con o sin la siembra
 			if farming: _play_farming()
 	return false
@@ -134,6 +156,78 @@ func _trace_needs() -> void:
 		var hyd: float = float(p.needs.get("hidratacion", 100.0))
 		if sat < 20.0 or hyd < 20.0:
 			print("TRAZA día %d %02d h · %s: comida %.0f agua %.0f calor %.0f vida %.0f · %s%s · por qué %s" % [clock.day, int(clock.hour), p.name.get_slice(" ", 0), sat, hyd, float(p.needs.get("calor", 100.0)), p.health, str(p.current_step().get("que", "")), " (enfermo)" if p.sick != "" else "", str(p.why.slice(0, 5))])
+
+## El jugador lee el aviso de la obra que nadie construye ("sacá a alguien de un puesto") y hace eso: baja en
+## uno el puesto que menos falta hace ahora (la recolectora, la leñera fuera del otoño, el cazador, el leñador),
+## y lo devuelve cuando ya no quedan obras. Como haría cualquiera (el año del 5-dic: la choza del pescador,
+## puesta el día 5, seguía al 0 % el día 18).
+func _free_a_builder() -> void:
+	var season: int = int(clock.day - 1) / 7 % 4
+	var order: Array = ["recolectora"] + (["lenera"] if season != 2 else []) + ["cazador", "lenador"]
+	for k in order:
+		var id: int = lodge if k == "cazador" else int(jobs_sites.get(k, -1))
+		if id < 0: continue
+		var sd: Dictionary = m.sites.get_site(id)
+		if sd.is_empty() or String(sd.estado) != "lista" or int(sd.get("cupo", 0)) <= 0: continue
+		freed.append([id, int(sd.cupo)])
+		m.sites.set_cupo(id, int(sd.cupo) - 1)
+		m.people_sim.jobs_dirty = true
+		log.append("<!-- día %d: una obra no avanza: el jugador saca uno de %s -->" % [clock.day, m.sites.BUILDINGS[k].nombre])
+		return
+
+## El jugador lee el aviso de la disentería ("tomó agua del lago. Un pozo cerca de las casas lo evita") y pone
+## un pozo cerca de donde estaba el que se enfermó (donde la gente toma del lago), con prioridad. Dos como
+## mucho, y no a menos de 25 m de otro pozo (el año del 5-dic, semilla 314: un labrador con disentería en
+## los días de arar y sembrar, y la granja sembró 109 de 147 celdas).
+func _play_well() -> void:
+	if wells.size() >= 2: return
+	var at := Vector3.INF
+	for p in m.people.all():
+		if p.sick == "disenteria": at = p.position
+	if at == Vector3.INF: return
+	for w in m.people_sim.water + m.sites.water_points():
+		if String(w.get("nombre", "")) == "del pozo" and Vector2(w.mira.x - at.x, w.mira.z - at.z).length() < 25.0: return   # ya hay uno ahí cerca
+	var keep: String = m.build_tool.tipo
+	m.build_tool.tipo = "pozo"
+	var q := Vector3.INF
+	for ring in range(4, 40, 3):
+		for k in 16:
+			var c: Vector3 = at + Vector3(cos(k * TAU / 16.0), 0, sin(k * TAU / 16.0)) * float(ring)
+			if m.build_tool.check(c) == "":
+				q = c
+				break
+		if q != Vector3.INF: break
+	if q != Vector3.INF:
+		var id: int = m.build_tool.place_at(q)
+		if id >= 0:
+			m.sites.set_priority(id, 1)
+			wells.append(id)
+			log.append("<!-- día %d: disentería por agua del lago: el jugador pone un pozo (obra %d) donde toman -->" % [clock.day, id])
+	m.build_tool.tipo = keep
+
+## Sin obras, el jugador devuelve los puestos que bajó.
+func _restore_builders() -> void:
+	if freed.is_empty() or m.sites.sites.any(func(x): return String(x.estado) == "obra"): return
+	for e in freed:
+		if not m.sites.get_site(int(e[0])).is_empty(): m.sites.set_cupo(int(e[0]), int(e[1]))
+	log.append("<!-- día %d: ya no hay obras: el jugador devuelve %d puestos -->" % [clock.day, freed.size()])
+	freed = []
+	m.people_sim.jobs_dirty = true
+
+## La traza de un oficio (oficio=<tipo>): una vez por hora de juego, qué hace cada uno de ese edificio, por
+## qué, y lo que juntó el edificio.
+func _trace_job() -> void:
+	var h: int = int(clock.day) * 24 + int(clock.hour)
+	if h == _trace_job_hour: return
+	_trace_job_hour = h
+	for s in m.sites.sites:
+		if String(s.tipo) != trace_job: continue
+		var who: Array = m.people.all().filter(func(p): return p.job == int(s.id))
+		var line := "OFICIO día %d %02d h · %s %d (%s %.0f %%)" % [clock.day, int(clock.hour), trace_job, int(s.id), String(s.estado), m.sites.progress(int(s.id)) * 100.0]
+		if who.is_empty(): line += " · sin nadie"
+		for p in who:
+			line += " · %s: %s · por qué %s" % [p.name.get_slice(" ", 0), str(p.current_step().get("que", "")), str(p.why.slice(0, 3))]
+		print(line)
 
 ## La foto del día (fotos=1): la granja y sus campos desde arriba, a mediodía, para ver el año entero.
 func _photo() -> void:
@@ -243,6 +337,9 @@ func _play_harvest(first: bool) -> void:
 			# Con 6 adultos y cuatro oficios no alcanza para todos (el automático deja 2 peones): el
 			# jugador pone uno en cada uno (fijo), como haría cualquiera
 			if int(jobs_sites[e[1]]) >= 0 and e[1] in ["pescador", "lenera"]: m.sites.set_cupo(jobs_sites[e[1]], 1)
+			# La choza del pescador, con prioridad (el botón de su ficha): es comida, y lejos los peones la
+			# dejaban para el final (el año del 5-dic: puesta el día 5, se terminaba el 18 o el 19)
+			if int(jobs_sites[e[1]]) >= 0 and e[1] == "pescador": m.sites.set_priority(jobs_sites[e[1]], 1)
 			if e[1] == "pescador":
 				for k in ["recolectora", "lenador"]:
 					if jobs_sites.has(k) and int(jobs_sites[k]) >= 0: m.sites.set_cupo(jobs_sites[k], 1)
@@ -403,6 +500,17 @@ func _field_spot(near: Vector3, w: int, h: int) -> Vector3:
 			if m.fields.check(q, 0.0, w, h, ground, blockers) == "": return q
 	return Vector3.INF
 
+## Los lugares de pesca EN EL MAR a menos de `r` m de `q` (el lago se hiela en invierno: el que sabe eso pone
+## al pescador en la costa, la única comida que se saca todo el año; 5-dic).
+func _sea_spots(q: Vector3, r: float) -> int:
+	var n := 0
+	for i in m.harvest.nodes.size():
+		var nd: Dictionary = m.harvest.nodes[i]
+		if String(nd.tipo) == "pesca" and String(nd.get("agua", "mar")) == "mar" and Vector2(nd.pos.x - q.x, nd.pos.z - q.z).length() <= r: n += 1
+	return n
+
+var sea_ok := true   ## el pescador va al mar si hay costa a menos de 160 m; si no, al lago (lo que haya)
+
 ## Un lugar para un edificio de oficio con al menos `need` cosas de `what` en su zona, lo más
 ## cerca del campamento.
 func _job_spot(tipo: String, what: String, need: int) -> Vector3:
@@ -413,11 +521,15 @@ func _job_spot(tipo: String, what: String, need: int) -> Vector3:
 	for ring in range(10, 160, 3):   # hasta 160 m: la costa para el pescador puede estar lejos
 		for k in 32:
 			var q: Vector3 = t.spawn + Vector3(cos(k * TAU / 32.0), 0, sin(k * TAU / 32.0)) * float(ring)
-			if m.build_tool.check(q) == "" and (need <= 0 or m.harvest.left_in(q, zona * 0.8, what, clock.day) >= need):
+			if m.build_tool.check(q) == "" and (need <= 0 or (_sea_spots(q, zona * 0.8) if what == "pesca" and sea_ok else m.harvest.left_in(q, zona * 0.8, what, clock.day)) >= need):
 				out = q
 				break
 		if out != Vector3.INF: break
 	m.build_tool.tipo = keep
+	if out == Vector3.INF and what == "pesca" and sea_ok:   # sin costa cerca: al lago
+		sea_ok = false
+		out = _job_spot(tipo, what, need)
+		sea_ok = true
 	return out
 
 func _write_day() -> void:
@@ -514,9 +626,10 @@ func _finish() -> void:
 		if js.is_empty(): continue
 		var who: Array = m.people.all().filter(func(p): return p.job == js.id).map(func(p): return p.name.get_slice(" ", 0))
 		var got: int = m.stocks.piles.filter(func(pl): return int(pl.get("obra", -1)) == js.id).reduce(func(a, pl): return a + int(pl.n), 0)
-		lines.append("- %s: %s (%.0f %%), trabajan %s, en su pila %d" % [m.sites.BUILDINGS[tipo].nombre, js.estado, m.sites.progress(js.id) * 100.0, ", ".join(who) if not who.is_empty() else "nadie", got])
+		var parked := int(js.get("cupo", 0)) <= 0   # el jugador la dejó en cero a propósito (la recolectora al abrir la granja, el que sacó para construir)
+		lines.append("- %s: %s (%.0f %%), trabajan %s, en su pila %d%s" % [m.sites.BUILDINGS[tipo].nombre, js.estado, m.sites.progress(js.id) * 100.0, ", ".join(who) if not who.is_empty() else "nadie", got, " (el jugador la dejó sin puestos)" if parked else ""])
 		if days >= 5 and js.estado != "lista": _fail("la %s no se terminó" % m.sites.BUILDINGS[tipo].nombre)
-		if days >= 5 and js.estado == "lista" and who.is_empty(): _fail("la %s no tiene a nadie" % m.sites.BUILDINGS[tipo].nombre)
+		if days >= 5 and js.estado == "lista" and who.is_empty() and not parked: _fail("la %s no tiene a nadie" % m.sites.BUILDINGS[tipo].nombre)
 	log.append("## Los oficios\n" + ("ninguno" if lines.is_empty() else "\n".join(lines)) + "\n")
 	if farming:   # la siembra: cómo le fue a cada campo y qué quedó para el invierno
 		var fl: PackedStringArray = []

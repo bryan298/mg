@@ -70,6 +70,11 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var ctx_s: Sites = ctx.get("sites")
 	var pantry: Dictionary = ctx_s.pantry_free_all(int(home.id)) if ctx_s and Sites.is_home(home) else {}
 	var food := Needs.preferred_food(p.meals, stocks.available(), stocks.free_by_kind()) if stocks else ""
+	# Con hambre fuerte, lo más CERCA y no lo más variado (las reglas vigiladas, 5-dic: una se murió de hambre
+	# con 167 raciones en las pilas yendo cinco horas a buscar bayas, que eran lo que menos había comido)
+	if stocks and Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT:
+		var near := nearest_food(stocks, from)
+		if near != "": food = near
 	var eat_home := false
 	if not pantry.is_empty():
 		var pile_i := stocks.pile_of(food, from) if food != "" else -1
@@ -1090,6 +1095,19 @@ static func around(center: Vector3, r: float, first: Vector3, n: int) -> Array:
 	return out
 
 ## El agua más cerca (el pozo cuenta un poco más cerca: es lo de siempre).
+## La comida libre más cerca de `from` (puro con las pilas): el tipo, o "" si no queda.
+static func nearest_food(stocks: Stocks, from: Vector3) -> String:
+	var best := ""
+	var best_d := INF
+	for kind in stocks.available():
+		var i := stocks.pile_of(kind, from)
+		if i < 0: continue
+		var d: float = from.distance_squared_to(stocks.piles[i].uso)
+		if d < best_d:
+			best_d = d
+			best = kind
+	return best
+
 static func nearest_water(water: Array, from: Vector3) -> Dictionary:
 	var best: Dictionary = water[0]
 	var best_d := INF

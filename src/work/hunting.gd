@@ -27,7 +27,7 @@ const BUTCHER_S: float = 45.0      ## carnearlo en la mesa
 const ARROW_V: float = 32.0        ## m/s de la flecha (para el dibujo y para cuándo cae la presa)
 const CARRY_SLOW: float = 0.72     ## con el ciervo al hombro camina a tanto de su paso
 const CARRY_SLOW_BOAR: float = 0.6 ## con el jabalí, que pesa más, a tanto
-const YIELD := {"ciervo": {"carne": 12, "piel": 1}, "lobo": {"carne": 3, "piel": 1}, "jabali": {"carne": 30, "piel": 2}}   ## el lobo (12c): poca carne y la piel (5.21: no va a la fosa común; a confirmar con el usuario); el jabalí (12c-2): mucha carne y dos pieles, como en Farthest Frontier
+const YIELD := {"ciervo": {"carne": 24, "piel": 1}, "lobo": {"carne": 3, "piel": 1}, "jabali": {"carne": 50, "piel": 2}}   ## (5-dic, "como FF normal": un ciervo alimenta a uno unas dos semanas; eran 12 y 30, y el cazador no alimentaba ni a uno por año)   ## el lobo (12c): poca carne y la piel (5.21: no va a la fosa común; a confirmar con el usuario); el jabalí (12c-2): mucha carne y dos pieles, como en Farthest Frontier
 ## Lo que caza solo; el jabalí, solo si la cabaña lo tiene pedido (`jabali` en la obra), como Farthest Frontier
 const ALWAYS := ["ciervo"]
 

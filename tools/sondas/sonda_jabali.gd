@@ -4,7 +4,7 @@ extends SceneTree
 ## a su revolcadero: le gruñen (foto) y se aleja sin un rasguño. Un leñador encima de uno: le carga
 ## (foto), huye y lo suelta afuera de su lugar. La cabaña del cazador con "Cazar jabalíes": lo acecha, le
 ## tira, el jabalí herido carga contra él (foto) y lo voltea; se lo carga al hombro (foto) y lo carnea:
-## 30 de carne y 2 pieles. De noche, la piara echada en el revolcadero (foto).
+## 50 de carne y 2 pieles. De noche, la piara echada en el revolcadero (foto).
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_jabali.gd -- semilla=1234
 var OUT: String = _fotos() + "/salmar_sondas/reinicio/jabali/"
@@ -234,7 +234,8 @@ func _process(_d: float) -> bool:
 				clock.set_speed(2.0)
 			if m.stocks.amount("carne") > meat0:
 				_check("lo cargó al hombro", shot_carry)
-				_check("30 de carne", m.stocks.amount("carne") - meat0 == 30, "%d" % (m.stocks.amount("carne") - meat0))
+				var want_meat: int = int(load("res://src/work/hunting.gd").YIELD.jabali.carne)   # la del juego (50 desde el 5-dic)
+				_check("%d de carne" % want_meat, m.stocks.amount("carne") - meat0 == want_meat, "%d" % (m.stocks.amount("carne") - meat0))
 				_check("y 2 pieles", m.stocks.amount("piel") - hides0 == 2, "%d" % (m.stocks.amount("piel") - hides0))
 				_check("el cazador, vivo", hunter.health > 0.0, "%.0f" % hunter.health)
 				clock.set_speed(1.0)

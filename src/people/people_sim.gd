@@ -115,6 +115,9 @@ func step(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	frame += 1
 	_sim_t += delta
+	if sites and int(now_hours()) != _stall_hour:   # una vez por hora de juego: la obra que nadie construye avisa
+		_stall_hour = int(now_hours())
+		_check_stalled()
 	if not _barrows_synced and sites: _sync_barrows()
 	if not _oxen_synced and oxen: _sync_oxen()
 	for r in queue.process(PATH_BUDGET_US, query, frame):
@@ -1688,6 +1691,41 @@ func fall_sick(p: Person, kind: String, cause: String) -> void:
 	stats["enfermos"] = int(stats.get("enfermos", 0)) + 1
 	stats["enfermos_" + kind] = int(stats.get("enfermos_" + kind, 0)) + 1
 	Events.say(Sickness.alert(p.name, kind, cause), "warning")
+
+## La obra que nadie va a construir (no hay peones libres) avisa una vez, con su nombre y el porqué; vuelve a
+## poder avisar cuando se destraba (Sites.stalled_why; el año emulado del 5-dic: la choza del pescador
+## seguía al 0 % el día 18 y nadie lo sabía).
+var _stall_hour := -1
+var _obra_still := {}   ## id de la obra → [lo que tenía (material y trabajo), desde cuándo está igual en horas de juego] (no se guarda)
+func _check_stalled() -> void:
+	var day := float(Clock.day)
+	var free := 0
+	for p in people.all():
+		if p.job < 0 and p.stage(day) != "nino" and not p.in_cradle: free += 1
+	for st in sites.sites:
+		if String(st.estado) != "obra": continue
+		var coming := 0
+		for k in Sites.pide_of(st): coming += sites.incoming(int(st.id), k)
+		var why := Sites.stalled_why(false, sites.builders_of(int(st.id)), coming, free, Sites.BUILDINGS[st.tipo].has("camas") and sites.homeless > 0)
+		var name := Sites.named(String(st.tipo))
+		name = name.left(1).to_upper() + name.substr(1)
+		if why == "":
+			st.erase("aviso_peones")
+		elif not bool(st.get("aviso_peones", false)):
+			st["aviso_peones"] = true
+			Events.say("%s no avanza: %s. Sacá a alguien de un puesto." % [name, why], "warning")
+		# Lleva días sin avanzar aunque haya peones (están con otras obras): que el jugador sepa a qué darle prioridad
+		var sig := float(st.get("trabajo", 0.0))
+		for k in st.get("llego", {}): sig += float(st.llego[k]) * 1000.0
+		var rec: Array = _obra_still.get(int(st.id), [])
+		if rec.is_empty() or float(rec[0]) != sig:
+			_obra_still[int(st.id)] = [sig, now_hours()]
+			st.erase("aviso_lento")
+			continue
+		var slow := Sites.slow_why(now_hours() - float(rec[1]), free, int(st.get("prioridad", 0)) > 0)
+		if slow != "" and not bool(st.get("aviso_lento", false)):
+			st["aviso_lento"] = true
+			Events.say("%s no avanza hace %d días: %s." % [name, int((now_hours() - float(rec[1])) / 24.0), slow], "warning")
 
 ## ¿Hay enfermedad? (12f) Solo para medir: el año emulado con `enfermedad=0` la apaga para comparar.
 var sickness := true

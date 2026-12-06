@@ -84,7 +84,7 @@ func test_lo_que_trae_primero() -> void:
 func test_la_comida_variada() -> void:
 	var s := Sites.new()
 	var stall := _stall(s)
-	var st := _stocks(Vector3.ZERO, {"nabo": 130, "queso": 90})   # con lo salvado del naufragio: 130 nabos contra 120 quesos
+	var st := _stocks(Vector3.ZERO, {"nabo": 160, "queso": 90})   # con lo salvado del naufragio (50 quesos, 5-dic): 160 nabos contra 140 quesos
 	assert_eq(Market.food_to_bring(stall, st), "nabo", "la que más hay")
 	s.store_food(int(stall.id), "nabo", 6)
 	assert_eq(Market.food_to_bring(stall, st), "queso", "con nabo ya en el puesto, el queso")

@@ -98,7 +98,7 @@ func test_nada_se_crea_ni_se_pierde() -> void:
 	var st := Stocks.new()
 	st.setup(_camp_piles())
 	var start := st.total()
-	assert_eq(start, 150, "lo salvado del naufragio")
+	assert_eq(start, 255, "lo salvado del naufragio (medio año de juego, como Farthest Frontier normal: 5-dic)")
 	var kind := st.take(0, 1)
 	assert_eq(st.total(), start - 1)
 	st.put_back(kind)
@@ -267,7 +267,7 @@ func test_a_la_carpa_con_la_ultima_luz() -> void:
 
 func test_va_agarra_y_come_sin_perder_nada() -> void:
 	var pp := People.new()
-	var p := _person(pp, 20.0)
+	var p := _person(pp, 30.0)   # con hambre, pero no fuerte: con la fuerte va a lo más cerca (las reglas vigiladas, 5-dic)
 	var s := _sim(pp)
 	Clock.hour = 10.0
 	var start := s.stocks.total()
@@ -278,7 +278,7 @@ func test_va_agarra_y_come_sin_perder_nada() -> void:
 	assert_eq(s.stocks.eaten_total(), 1, "comió una ración")
 	assert_eq(p.meals.size(), 1)
 	assert_eq(p.meals[0], "manzanas", "a igual variedad, lo que antes se pudre (11c)")
-	assert_gt(Needs.value(p, Needs.SATIETY), 20.0 + float(PeopleBalance.FOODS[p.meals[0]].sacia) - 8.0, "lo que sacia lo que comió (menos lo que bajó caminando)")
+	assert_gt(Needs.value(p, Needs.SATIETY), 30.0 + float(PeopleBalance.FOODS[p.meals[0]].sacia) - 8.0, "lo que sacia lo que comió (menos lo que bajó caminando)")
 	assert_eq(p.carry, "")
 
 func test_interrumpido_con_la_racion_vuelve_a_la_pila() -> void:

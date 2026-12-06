@@ -73,7 +73,8 @@ func test_pescar_deja_el_lugar_descansando_y_se_guarda() -> void:
 	var h: Harvest = w.h
 	assert_true(h.reserve(1, 7, true))
 	var got := h.take(1, 7, 1, true, 30.0)
-	assert_eq(got, {"da": "pescado_fresco", "n": 1})
+	assert_eq(got, {"da": "pescado_fresco", "n": int(PeopleBalance.HARVEST.pesca.n)})
+	assert_eq(int(PeopleBalance.HARVEST.pesca.n), 3, "tres por rato (5-dic)")
 	assert_false(h.ready(1, 1, 30.0 + PeopleBalance.FISH_REST_H - 0.1), "descansa unas horas")
 	assert_true(h.ready(1, 1, 30.0 + PeopleBalance.FISH_REST_H + 0.1), "y después vuelve a dar")
 	assert_eq(h.nearest_in(Vector3.ZERO, 22.0, "pesca", Vector3.ZERO, 1, 31.0), 2, "mientras tanto, el otro lugar")

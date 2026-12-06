@@ -3935,6 +3935,22 @@ El cierre que pidió el usuario ("que quede todo perfecto antes de seguir"), pri
 - **El arreglo** (`PeopleSim._sim_t`, `_asked_at`, `_path_credit`): lo que esperó su camino en la fila se le devuelve al plan cuando el camino llega (hasta 12 s; no a las necesidades, que ya corrieron). `test_velocidad`: diez idas y vueltas con la fila de verdad, a ×3 y a ×120, tardan lo mismo (sin el arreglo, 124 s contra 85).
 - **Seis años a cada velocidad, mismo código:** ×120, 25 muertos; ×30, 17, los dos entre los días 24 y 28. Lo que queda de diferencia es el azar del año (la misma semilla 1234 dio 4 y 0 a ×120; la 314 y la 4242 se invierten entre las dos velocidades). A ×30, tres de seis semillas sin ningún muerto.
 
+## La comida del primer año, como Farthest Frontier normal, y lo que el jugador no veía (5 de diciembre)
+
+El cierre que pidió el usuario: "lo de la comida analízalo bien, acorde; que quede perfecto". Investigación en `docs/investigacion/comida_ff_ml.md`.
+- **Lo que se medía** (seis años a ×30): se comen unas 20 raciones por día para ocho (540 por año); lo del naufragio (150) cubría el 27 % del año, contra el 75 % de Farthest Frontier normal; un ciervo daba 12 raciones y el pescador rendía por segundo doce veces menos que las bayas. Con la mejor jugada la comida alcanzaba justo; cualquier tropiezo era hambruna al final del invierno.
+- **La decisión del usuario: "como Farthest Frontier normal".** Lo salvado del naufragio pasa a 255 raciones (medio año de juego), el ciervo a 24 de carne y el jabalí a 50, y el pescador saca 3 por rato (el lugar descansa 3 horas en vez de 4).
+- **Lo que el jugador no veía, y ahora el juego dice:**
+  - la obra que nadie construye porque no quedan peones libres ("La choza del pescador no avanza: nadie la construye… Sacá a alguien de un puesto"), en la ficha y en un aviso (`Sites.stalled_why`, `PeopleSim._check_stalled`);
+  - la obra que lleva tres días sin avanzar aunque haya peones ("…los peones están con otras obras; dale prioridad desde su ficha", `Sites.slow_why`). La leñera de la semilla 314 seguía al 0 % a fin de año sin que nadie lo dijera, y el invierno los agarró sin leña.
+- **Con hambre fuerte se come lo más cerca, no lo más variado** (`Decider.nearest_food`): una aldeana se murió con 167 raciones en las pilas yendo cinco horas a buscar bayas, lo que menos había comido.
+- **El jugador emulado juega como una persona que lee los avisos:** saca a uno de un puesto cuando una obra no tiene quién la construya (y se lo devuelve sin obras), le da prioridad a la obra que no avanza y a la choza del pescador, pone un pozo donde se enferman de disentería (el aviso dice que lo evita: en la semilla 314 un labrador con disentería en los días de sembrar dejaba 38 celdas sin sembrar), lleva al pescador al mar si hay costa a menos de 160 m, y el puesto que dejó en cero a propósito ya no cuenta como falla.
+- **Seis años con todo eso: ningún muerto en ninguna** (antes, entre 17 y 25). La comida al final del invierno: 72, 164, 42, 40, 16 y 34 raciones: se siente el invierno y alcanza.
+- **El cazador** caza poco en el año emulado (0 a 5 ciervos) porque su cabaña (8 troncos, lo más caro de los primeros días) se termina tarde: los troncos de un solo leñador se reparten entre ocho obras. Cuando la tiene, caza y carnea bien (`sonda_caza`). La comida ya no depende de él.
+- **Los medallones de los cuatro edificios del paso 12** (cazador, curandera, campana y curtiduría), dibujados desde su modelo con `tools/blender/salmar_iconos.py`, como los demás.
+- **El lote del cierre:** 628 pruebas pasan; 64 sondas (de a cuatro en paralelo: 16 minutos), 62 limpias y dos con una falla cada una, las dos revisadas: `sonda_jabali` tenía la carne fija en 30 (ahora lee la del juego, 50) y `sonda_puestos`, con cuatro sondas a la vez, terminaba las chozas a medianoche y los recolectores se acostaban agotados (sola pasa; y `test_agotado_se_despierta_igual_con_cuadros_largos` muestra que el sueño no depende del largo del cuadro). La regresión de las estaciones, 0 de 14 para revisar; el rendimiento, 120 cuadros por segundo en el campamento.
+- **Las trazas nuevas del año emulado:** `oficio=<tipo>` (qué hace cada uno de ese edificio, hora por hora, y por qué); así se encontró lo del pescador, la leñera y la granja.
+
 ## Lo que sigue
 
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):
@@ -3945,7 +3961,7 @@ El cierre que pidió el usuario ("que quede todo perfecto antes de seguir"), pri
    - reproducir con la máquina quieta las fallas de reglas vigiladas de la medición del mercado (hambre con raciones en las pilas, sed con el pozo a mano).
 1. **Pulir la cosecha en una sesión aparte** (propuesto al usuario el 4 de diciembre): gráficos, modelos, funcionalidad y bugs de la granja y los campos, en su propia rama.
 2. **La logística (paso 10) y la vida (paso 11.5)**, decididos con el usuario el 4 de diciembre (`docs/ALDEANOS.md`, 5.13 y 5.14): bueyes con guía como Manor Lords, la carretilla del depósito, el mercado con repartidores como Farthest Frontier y metas por edificio; nacimientos y gente que llega por mar, parejas al haber casa, edades como Farthest Frontier, cementerio, funeral y luto. Las referencias, pedidas (`docs/referencias/prompt_10_11.5.md`).
-3. **El primer invierno, la comida** (a decidir con el usuario): con la leña resuelta, la comida se acaba dos o tres días antes de la primavera.
+3. ~~**El primer invierno, la comida**~~: decidido y hecho el 5-dic ("como Farthest Frontier normal").
 4. **Arte nuevo, todo en el estilo de `docs/referencias/`** (pedido del 1 de diciembre): personas, niños, ancianos, animales de granja y salvajes, vegetación, terreno y props. Las casas se conservan y se pulen. Ver `.claude/memoria/arte-nuevo.md`. El primer intento de gráficos sigue en `_pendiente_graficos/`.
 5. Recompilar la GDExtension (traer godot-cpp) para cerrar lo que es C++: eficiencia por habilidad y estados que no cuentan como trabajo.
 6. El nombre del proyecto en `project.godot` sigue siendo "Medieval Village 3D". Cambiarlo mueve la carpeta `user://` (partidas y ajustes), así que va con `config/use_custom_user_dir` y una migración.

@@ -42,3 +42,44 @@ func test_la_velocidad_no_cambia_lo_que_tarda() -> void:
 	var fast := _trips(4.0)    # ×120
 	assert_lt(slow, 600.0, "terminó")
 	assert_almost_eq(fast, slow, 8.0, "a ×120 tarda lo mismo que despacio (%.1f s contra %.1f s)" % [fast, slow])
+
+## Agotado a la medianoche, con cuadros largos (×120): se despierta de mañana, descansado, como con cuadros
+## cortos (en el lote del 5-dic, con cuatro sondas a la vez, dos recolectores seguían durmiendo a las 15).
+func _wake_hour(frame_s: float) -> float:
+	var keep := [Clock.day, Clock.hour]
+	Clock.day = 10
+	Clock.hour = 0.0
+	var flat := TerrainData.new(40, 2.0)
+	for i in flat.heights.size(): flat.heights[i] = 5.0
+	var pp := People.new()
+	var a := pp.add(Person.new())
+	a.born = Person.born_for(30.0, 10.0)
+	a.position = Vector3(20, 5, 20)
+	a.needs = {"saciedad": 100.0, "hidratacion": 100.0, "descanso": 0.0, "calor": 100.0}
+	var sim := PeopleSim.new()
+	sim.query = func(x: Vector3, y: Vector3) -> PackedVector3Array: return PackedVector3Array([x, Vector3(y.x, x.y, y.z)])
+	sim.sync_paths = false
+	sim.setup(pp, flat, RID(), Vector3.ZERO)
+	sim.tents = [Vector3(20, 5, 20)]
+	sim.water = [{"uso": Vector3(24, 5, 20), "mira": Vector3(25, 5, 20), "nombre": "del pozo"}]
+	add_child_autofree(sim)
+	a.plan = [Plan.sleep("duerme en su carpa")]
+	a.step = 0
+	var woke := -1.0
+	var guard := 0
+	while guard < 20000 and Clock.hour < 20.0:
+		guard += 1
+		sim.step(frame_s)
+		Clock.hour += frame_s / GameClock.seconds_per_hour(Clock.hour)
+		if String(a.current_step().get("k", "")) != "dormir":
+			woke = Clock.hour
+			break
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])
+	return woke
+
+func test_agotado_se_despierta_igual_con_cuadros_largos() -> void:
+	var slow := _wake_hour(0.1)
+	var fast := _wake_hour(4.0)
+	assert_between(slow, 6.0, 11.0, "despacio se levanta de mañana (%.1f h)" % slow)
+	assert_almost_eq(fast, slow, 1.0, "con cuadros largos, igual (%.1f h contra %.1f h)" % [fast, slow])
