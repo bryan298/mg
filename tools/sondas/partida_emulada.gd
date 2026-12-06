@@ -38,7 +38,8 @@ var prev_stats := {}
 var deaths: Array = []        ## [día, nombre, causa, raciones que quedaban]
 var last_seen := {}            ## id → cómo estaba la última vez que se lo vio (para explicar una muerte de frío)
 var zone_news := false         ## llegó el aviso de una zona agotada: el jugador la mueve (paso 11)
-var stalled_news := false      ## llegó el aviso de una obra que nadie construye: el jugador saca a alguien de un puesto
+var stalled_news := false      ## llegó un aviso de obra que no avanza
+var builder_news := false      ## y era el de "nadie la construye": el jugador saca a alguien de un puesto
 var dysentery_news := false    ## llegó el aviso de una disentería ("un pozo cerca de las casas lo evita"): el jugador pone un pozo
 var wells: Array = []          ## los pozos que puso por eso (dos como mucho)
 var freed: Array = []          ## [obra del puesto, el cupo que tenía] que el jugador bajó para tener un peón (los devuelve al terminar las obras)
@@ -101,7 +102,9 @@ func _process(delta: float) -> bool:
 		if hunt: _play_hunt()   # la caza (12b): con o sin la siembra
 		if farming: _play_farming()
 		root.get_node("/root/Events").notify.connect(func(text, _k): if "en su zona" in String(text): zone_news = true)
-		root.get_node("/root/Events").notify.connect(func(text, _k): if " no avanza" in String(text): stalled_news = true)
+		root.get_node("/root/Events").notify.connect(func(text, _k):
+			if " no avanza" in String(text): stalled_news = true
+			if "nadie la construye" in String(text): builder_news = true)
 		root.get_node("/root/Events").notify.connect(func(text, _k): if "se enfermó de disentería" in String(text): dysentery_news = true)
 		root.get_node("/root/Events").notify.connect(func(text, _k):   # la enfermedad (12f): cada caso al registro
 			if "se enfermó de" in String(text) or " atiende a " in String(text) or " ya está repuest" in String(text):
@@ -128,7 +131,8 @@ func _process(delta: float) -> bool:
 			if bool(st.get("aviso_lento", false)) and int(st.get("prioridad", 0)) == 0:
 				m.sites.set_priority(int(st.id), 1)
 				log.append("<!-- día %d: %s no avanza: el jugador le da prioridad -->" % [clock.day, m.sites.BUILDINGS[st.tipo].nombre])
-		if m.sites.sites.any(func(x): return bool(x.get("aviso_peones", false))): _free_a_builder()
+		if builder_news: _free_a_builder()   # solo con el aviso de "nadie la construye" (el revisor: liberaba uno por cada aviso)
+		builder_news = false
 	if dysentery_news:
 		dysentery_news = false
 		_play_well()
@@ -265,7 +269,9 @@ func _watch(delta: float) -> void:
 			freezing_since[p.id] = -100000.0
 		if p.plan.is_empty():
 			idle_since[p.id] = idle_since.get(p.id, 0.0) + game_dt
-			if idle_since[p.id] > 5.0:
+			# Lo lejano piensa cada FAR_EVERY cuadros con todo el tiempo juntado (no lo pierde): a ×30 eso son
+			# 8 s de juego sin plan a la vista que se recuperan al pensar (5-dic: Zoila "6 s sin nada que hacer")
+			if idle_since[p.id] > 5.0 + float(load("res://src/people/people_sim.gd").FAR_EVERY) * game_dt:
 				_fail("%s lleva %.0f s de juego sin nada que hacer" % [p.name, idle_since[p.id]])
 				idle_since[p.id] = -1000.0
 		else:

@@ -260,7 +260,12 @@ func _process(_d: float) -> bool:
 				set_meta("tala_ok", true)
 				_shot("puestos_04b_leñador_talando.png")
 				clock.set_speed(5.0)
-			if not has_meta("desde"): set_meta("desde", clock.hour)
+			if not has_meta("desde"):
+				set_meta("desde", clock.hour)
+				# Descansados: la sonda mira que cada uno trabaje en su zona, no el cansancio. Con las obras del
+				# primer día terminadas a medianoche, los que construyeron hasta tarde dormían la siesta del agotado
+				# justo en estas siete horas, y según quién fuera fallaba un oficio u otro (5-dic)
+				for p in m.people.all(): p.needs["descanso"] = 100.0
 			if int(clock.hour) != int(get_meta("ult_h", -1)):
 				set_meta("ult_h", int(clock.hour))
 				for p in m.people.all().filter(func(q): return q.job == hut or q.job == lodge):

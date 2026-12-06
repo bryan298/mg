@@ -83,3 +83,32 @@ func test_agotado_se_despierta_igual_con_cuadros_largos() -> void:
 	var fast := _wake_hour(4.0)
 	assert_between(slow, 6.0, 11.0, "despacio se levanta de mañana (%.1f h)" % slow)
 	assert_almost_eq(fast, slow, 1.0, "con cuadros largos, igual (%.1f h contra %.1f h)" % [fast, slow])
+
+
+## Interrumpido mientras esperaba su camino, la espera se olvida: un pedido nuevo horas después no cobra
+## tiempo regalado (el revisor: el sello viejo quedaba y regalaba hasta 12 s de plan en cada interrupción).
+func test_interrumpido_mientras_espera_no_cobra_tiempo_viejo() -> void:
+	var keep := [Clock.day, Clock.hour]
+	Clock.day = 10
+	Clock.hour = 9.0
+	var flat := TerrainData.new(60, 2.0)
+	for i in flat.heights.size(): flat.heights[i] = 5.0
+	var pp := People.new()
+	var a := pp.add(Person.new())
+	a.born = Person.born_for(30.0, 10.0)
+	a.position = Vector3(20, 5, 20)
+	a.needs = {"saciedad": 100.0, "hidratacion": 100.0, "descanso": 100.0, "calor": 100.0}
+	var sim := PeopleSim.new()
+	sim.query = func(x: Vector3, y: Vector3) -> PackedVector3Array: return PackedVector3Array([x, Vector3(y.x, x.y, y.z)])
+	sim.sync_paths = false
+	sim.setup(pp, flat, RID(), Vector3.ZERO)
+	add_child_autofree(sim)
+	a.plan = [Plan.go_to(Vector3(40, 5, 20), "va"), Plan.wait(9999.0, "fin")]
+	a.step = 0
+	sim._ask_path(a, a.current_step())
+	assert_true(sim._asked_at.has(a.id), "pidió su camino")
+	sim.interrupt(a)
+	assert_false(sim._asked_at.has(a.id), "interrumpido: la espera se olvida")
+	assert_false(sim._path_credit.has(a.id), "y no le queda tiempo por cobrar")
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])

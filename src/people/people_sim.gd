@@ -1696,24 +1696,30 @@ func fall_sick(p: Person, kind: String, cause: String) -> void:
 ## poder avisar cuando se destraba (Sites.stalled_why; el año emulado del 5-dic: la choza del pescador
 ## seguía al 0 % el día 18 y nadie lo sabía).
 var _stall_hour := -1
+var _stalled_primed := false   ## ya pasó la primera vuelta del aviso de obras (la de cargar la partida, que no avisa)
 var _obra_still := {}   ## id de la obra → [lo que tenía (material y trabajo), desde cuándo está igual en horas de juego] (no se guarda)
 func _check_stalled() -> void:
 	var day := float(Clock.day)
 	var free := 0
-	for p in people.all():
-		if p.job < 0 and p.stage(day) != "nino" and not p.in_cradle: free += 1
+	for p in people.all():   # los que pueden construir: sin puesto, ni niños, ni enfermos, ni caídos (el revisor)
+		if p.job < 0 and p.stage(day) != "nino" and not p.in_cradle and p.sick == "" and p.fallen < 0.0: free += 1
+	var avail: Dictionary = stocks.free_all() if stocks else {}
+	var quiet := not _stalled_primed   # la primera vuelta (al cargar) solo anota: no repite de golpe los avisos (el revisor)
+	_stalled_primed = true
+	for id in _obra_still.keys():   # las obras terminadas o quitadas
+		if String(sites.get_site(int(id)).get("estado", "")) != "obra": _obra_still.erase(id)
 	for st in sites.sites:
 		if String(st.estado) != "obra": continue
 		var coming := 0
 		for k in Sites.pide_of(st): coming += sites.incoming(int(st.id), k)
 		var why := Sites.stalled_why(false, sites.builders_of(int(st.id)), coming, free, Sites.BUILDINGS[st.tipo].has("camas") and sites.homeless > 0)
-		var name := Sites.named(String(st.tipo))
-		name = name.left(1).to_upper() + name.substr(1)
+		var label := Sites.named(String(st.tipo))
+		label = label.left(1).to_upper() + label.substr(1)
 		if why == "":
 			st.erase("aviso_peones")
 		elif not bool(st.get("aviso_peones", false)):
 			st["aviso_peones"] = true
-			Events.say("%s no avanza: %s. Sacá a alguien de un puesto." % [name, why], "warning")
+			if not quiet: Events.say("%s no avanza: %s. Sacá a alguien de un puesto." % [label, why], "warning")
 		# Lleva días sin avanzar aunque haya peones (están con otras obras): que el jugador sepa a qué darle prioridad
 		var sig := float(st.get("trabajo", 0.0))
 		for k in st.get("llego", {}): sig += float(st.llego[k]) * 1000.0
@@ -1722,10 +1728,13 @@ func _check_stalled() -> void:
 			_obra_still[int(st.id)] = [sig, now_hours()]
 			st.erase("aviso_lento")
 			continue
-		var slow := Sites.slow_why(now_hours() - float(rec[1]), free, int(st.get("prioridad", 0)) > 0)
+		var lacking := ""   # un material que le falta y que no queda libre en ninguna pila: la prioridad no la destraba (el revisor)
+		for k in Sites.pide_of(st):
+			if sites.missing(int(st.id), k) > 0 and int(avail.get(k, 0)) <= 0: lacking = String(Stocks.catalog(k).get("nombre", k))
+		var slow := Sites.slow_why(now_hours() - float(rec[1]), free, int(st.get("prioridad", 0)) > 0, lacking)
 		if slow != "" and not bool(st.get("aviso_lento", false)):
 			st["aviso_lento"] = true
-			Events.say("%s no avanza hace %d días: %s." % [name, int((now_hours() - float(rec[1])) / 24.0), slow], "warning")
+			if not quiet: Events.say("%s no avanza hace %d días: %s." % [label, int((now_hours() - float(rec[1])) / 24.0), slow], "warning")
 
 ## ¿Hay enfermedad? (12f) Solo para medir: el año emulado con `enfermedad=0` la apaga para comparar.
 var sickness := true
@@ -2238,6 +2247,8 @@ func _drop(p: Person) -> void:
 	if _waiting.has(p.id):
 		_waiting.erase(p.id)
 		queue.cancel(p.id)
+	_asked_at.erase(p.id)   # la espera terminó sin camino: un pedido nuevo cuenta desde cero (el revisor: regalaba hasta 12 s)
+	_path_credit.erase(p.id)   # y lo que esperó no es de su plan nuevo
 
 ## La clave del paso de ahora: a qué plan y a qué paso pertenece un camino.
 func _key(p: Person) -> String:
@@ -2374,6 +2385,7 @@ func _forget_one(id: int) -> void:
 	_lods.erase(id)
 	_asked_at.erase(id)
 	_path_credit.erase(id)
+	_urgent_cut.erase(id)
 
 ## Las carretillas que la gente tiene en la mano (Person.barrow, que se guarda) se anotan en Sites,
 ## que no las guarda (10·2): al cargar una partida o si cambia la gente. Una de un edificio que ya no
@@ -2477,6 +2489,8 @@ func _forget() -> void:
 	_fails.clear()
 	_walks.clear()
 	_waiting.clear()
+	_asked_at.clear()
+	_path_credit.clear()
 	_serial.clear()
 	_lods.clear()
 	queue = PathQueue.new()

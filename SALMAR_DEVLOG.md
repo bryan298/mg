@@ -3949,6 +3949,14 @@ El cierre que pidió el usuario: "lo de la comida analízalo bien, acorde; que q
 - **El cazador** caza poco en el año emulado (0 a 5 ciervos) porque su cabaña (8 troncos, lo más caro de los primeros días) se termina tarde: los troncos de un solo leñador se reparten entre ocho obras. Cuando la tiene, caza y carnea bien (`sonda_caza`). La comida ya no depende de él.
 - **Los medallones de los cuatro edificios del paso 12** (cazador, curandera, campana y curtiduría), dibujados desde su modelo con `tools/blender/salmar_iconos.py`, como los demás.
 - **El lote del cierre:** 628 pruebas pasan; 64 sondas (de a cuatro en paralelo: 16 minutos), 62 limpias y dos con una falla cada una, las dos revisadas: `sonda_jabali` tenía la carne fija en 30 (ahora lee la del juego, 50) y `sonda_puestos`, con cuatro sondas a la vez, terminaba las chozas a medianoche y los recolectores se acostaban agotados (sola pasa; y `test_agotado_se_despierta_igual_con_cuadros_largos` muestra que el sueño no depende del largo del cuadro). La regresión de las estaciones, 0 de 14 para revisar; el rendimiento, 120 cuadros por segundo en el campamento.
+- **Lo que arregló el revisor** (sobre los tres commits del día):
+  - la espera del camino quedaba anotada cuando se cortaba el plan (o al recargar la gente) y un pedido horas después cobraba hasta 12 s de regalo: ahora se borra con el plan, y lo pendiente por devolver también (`test_interrumpido_mientras_espera_no_cobra_tiempo_viejo`; sin el arreglo, falla);
+  - "dale prioridad" salía también cuando a la obra le faltaba material que no había en ninguna pila (la prioridad no la destraba): ahora dice "le falta madera y no queda en las pilas"; y los peones enfermos o caídos ya no cuentan como libres;
+  - al cargar una partida no se repiten de golpe los avisos de obras (la primera vuelta solo anota, como el aviso del mercado);
+  - limpieza de lo que queda de una persona que se va (`_urgent_cut`) y de las obras terminadas;
+  - el jugador emulado distingue los dos avisos (con "nadie la construye" saca a uno de un puesto; con "no avanza hace…", da prioridad), y la regla vigilada de "nadie más de 5 s sin nada que hacer" descuenta la espera de lo lejano (piensa cada 8 cuadros con el tiempo juntado: a ×30 son 8 s que se recuperan);
+  - `sonda_puestos` deja descansada a la gente al empezar la ventana que mira: los que construyeron hasta medianoche dormían la siesta del agotado justo ahí, y según quién fuera fallaba un oficio u otro.
+  - Seis años después de los arreglos: ningún muerto en ninguna; la comida al final del invierno, 108, 90, 37, 46, 0 y 87.
 - **Las trazas nuevas del año emulado:** `oficio=<tipo>` (qué hace cada uno de ese edificio, hora por hora, y por qué); así se encontró lo del pescador, la leñera y la granja.
 
 ## Lo que sigue

@@ -21,7 +21,6 @@ func test_avisa_una_vez_y_vuelve_a_poder_avisar() -> void:
 	var s := Sites.new()
 	var job := s.place("recolectora", Vector3(20, 5, 20))
 	s.get_site(job).estado = "lista"
-	var obra := s.place("pescador", Vector3(50, 5, 50))
 	var pp := People.new()
 	var a := pp.add(Person.new())
 	a.born = Person.born_for(30.0, 10.0)
@@ -37,6 +36,11 @@ func test_avisa_una_vez_y_vuelve_a_poder_avisar() -> void:
 	var said: Array = []
 	var on := func(text, _k): said.append(text)
 	Events.notify.connect(on)
+	var stale := s.place("deposito", Vector3(40, 5, 20))   # ya trabada al cargar la partida
+	sim._check_stalled()   # la primera vuelta (al cargar) solo anota: no repite de golpe los avisos
+	assert_true(said.is_empty(), "al cargar no avisa de golpe: %s" % str(said))
+	assert_true(bool(s.get_site(stale).get("aviso_peones", false)), "pero la anota")
+	var obra := s.place("pescador", Vector3(50, 5, 50))   # una obra nueva, después de cargar
 	sim._check_stalled()
 	sim._check_stalled()
 	assert_eq(said.filter(func(x): return "no avanza" in x).size(), 1, "avisa una vez: %s" % str(said))
@@ -55,6 +59,8 @@ func test_la_obra_que_no_avanza_hace_dias() -> void:
 	assert_eq(Sites.slow_why(Sites.SLOW_OBRA_H, 0, false), "", "sin peones avisa el otro aviso")
 	assert_eq(Sites.slow_why(Sites.SLOW_OBRA_H, 2, true), "", "con prioridad ya está pedida")
 	assert_string_contains(Sites.slow_why(Sites.SLOW_OBRA_H, 2, false), "dale prioridad")
+	assert_eq(Sites.slow_why(Sites.SLOW_OBRA_H, 2, false, "madera"), "le falta madera y no queda en las pilas", "si falta material, la prioridad no la destraba: lo dice")
+	assert_eq(Sites.slow_why(Sites.SLOW_OBRA_H, 0, true, "piedra"), "le falta piedra y no queda en las pilas", "con prioridad o sin peones, igual")
 	var keep := [Clock.day, Clock.hour]
 	Clock.day = 10
 	Clock.hour = 9.0
@@ -73,6 +79,15 @@ func test_la_obra_que_no_avanza_hace_dias() -> void:
 	sim.setup(pp, flat, RID(), Vector3.ZERO)
 	sim.sites = s
 	add_child_autofree(sim)
+	var piles: Array = []
+	var k := 0
+	for kind in PeopleBalance.FOODS.keys() + PeopleBalance.ITEMS.keys():
+		piles.append({"tipo": kind, "uso": Vector3(10, 5, 10 + k), "xf": Transform3D(Basis(), Vector3(9, 5, 10 + k))})
+		k += 1
+	var st := Stocks.new()
+	st.setup(piles)
+	st.deposit("madera", 5)   # hay madera: lo que la frena son los peones con otras obras
+	sim.stocks = st
 	var said: Array = []
 	var on := func(text, _k): said.append(text)
 	Events.notify.connect(on)
@@ -83,7 +98,7 @@ func test_la_obra_que_no_avanza_hace_dias() -> void:
 	sim._check_stalled()
 	var slow: Array = said.filter(func(x): return "no avanza hace" in x)
 	assert_eq(slow.size(), 1, "avisa una vez: %s" % str(said))
-	assert_string_contains(String(slow[0]), "La leñera no avanza hace 3 días")
+	assert_string_contains(String(slow[0]), "La leñera no avanza hace 3 días: los peones están con otras obras")
 	s.get_site(obra).llego = {"madera": 1}   # llegó algo: se destraba
 	sim._check_stalled()
 	assert_false(bool(s.get_site(obra).get("aviso_lento", false)))

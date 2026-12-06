@@ -1140,8 +1140,11 @@ static func stalled_why(done: bool, builders: int, coming: int, free_peons: int,
 ## La obra que lleva días sin avanzar aunque haya peones (puro; "" si no): están con otras obras, más cerca o
 ## con prioridad (el año del 5-dic: la leñera, puesta el día 4, seguía al 0 % a fin de año, y nadie lo dijo).
 const SLOW_OBRA_H: float = 72.0   ## tres días de juego sin que llegue nada ni se trabaje
-static func slow_why(hours_still: float, free_peons: int, prioritized: bool) -> String:
-	if hours_still < SLOW_OBRA_H or free_peons <= 0 or prioritized: return ""
+## `lacking`: un material que le falta y que no queda libre en ninguna pila ("" si no): eso es lo que la frena.
+static func slow_why(hours_still: float, free_peons: int, prioritized: bool, lacking: String = "") -> String:
+	if hours_still < SLOW_OBRA_H: return ""
+	if lacking != "": return "le falta %s y no queda en las pilas" % lacking
+	if free_peons <= 0 or prioritized: return ""
 	return "los peones están con otras obras; dale prioridad desde su ficha"
 
 ## Cuánto viene en camino de `kind` (para el panel).
