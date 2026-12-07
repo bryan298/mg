@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## ¿Caminan parejo? Registra cuadro por cuadro a los 8 náufragos con la cámara a distancia
 ## normal (zoom 55) y lejos (zoom 160), a ×1, y cuenta:
 ##   - tirones: cuadros en que alguien que camina no se mueve y después salta;
@@ -25,14 +26,14 @@ var c := {}
 
 func _initialize() -> void:
 	change_scene_to_file("res://src/main/main.tscn")
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
 func _reset_counts() -> void:
 	c = {"frames": 0, "walk": 0, "stall": 0, "jump": 0, "reverse": 0, "turn_big": 0, "dt_sum": 0.0, "backwards": 0, "sideways": 0, "walks": 0, "walk_back": 0}
 	last.clear()
 	lastdir.clear()
 
 func _process(delta: float) -> bool:
-	if Time.get_ticks_msec() > 300000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 300000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -44,7 +45,7 @@ func _process(delta: float) -> bool:
 			m.weather.force_now("despejado")
 			m.camera_rig.focus(t.spawn, zooms[0])
 			_reset_counts()
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 			fase = 1
 		1:
 			_sample(delta)
@@ -55,7 +56,7 @@ func _process(delta: float) -> bool:
 			if zi >= zooms.size(): quit(); return false
 			m.camera_rig.focus(t.spawn, zooms[zi])
 			_reset_counts()
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 	return false
 
 func _sample(delta: float) -> void:

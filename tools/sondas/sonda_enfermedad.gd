@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## La enfermedad en el juego (paso 12f; docs/ALDEANOS.md 5.21; docs/referencias/fase12/salud_4_curandero.jpg,
 ## paneles SICK y TREATING, e interfaz_5, ALERTS). La choza de la curandera y su curandera. Una aldeana se
 ## enferma de disentería (el aviso nombra la causa y lo que la evita): camina más lenta con la cara verdosa
@@ -30,8 +31,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -51,7 +52,7 @@ func _heard(part: String) -> bool:
 	return said.any(func(x): return part in x)
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 600000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
+	if Reloj.ms() > 600000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
 	if ana != null: seen[String(ana.current_step().get("k", ""))] = true
 	match fase:
 		0:
@@ -130,21 +131,21 @@ func _process(_d: float) -> bool:
 		4:
 			if shot_k >= 4:
 				clock.set_speed(1.0)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 40
 				return false
-			if Time.get_ticks_msec() - t0 < 50:
+			if Reloj.ms() - t0 < 50:
 				_view(ana.position + Vector3.UP * 0.6, 3.6, shot_k * PI * 0.5)
 				return false
 			if _wait(1300): return false
 			_shot("enfermedad_01_cara_%d.png" % shot_k)
 			shot_k += 1
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 		40:   # ella la atiende
 			if String(healer.current_step().get("k", "")) == "curar" and not healer.walking and healer.step_t > 1.0:
 				clock.set_speed(0.2)
 				_view(ana.position, 7.0, 0.9)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 41
 				return false
 			if _wait(150000): return false
@@ -154,7 +155,7 @@ func _process(_d: float) -> bool:
 			if _wait(1300): return false
 			_shot("enfermedad_02_la_atiende.png")
 			clock.set_speed(1.0)
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 			fase = 5
 		5:
 			if ana.treated_until > _now():
@@ -162,7 +163,7 @@ func _process(_d: float) -> bool:
 				_check("se le pasa antes", ana.sick_until < until0 - 0.5, "%.2f → %.2f" % [until0, ana.sick_until])
 				_check("el aviso: la curandera la atiende", _heard(" atiende a " + ana.name.get_slice(" ", 0)), str(said.slice(-2)))
 				clock.set_speed(3.0)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 6
 				return false
 			if _wait(30000): return false

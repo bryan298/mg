@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## La vida de la gente: barritas sobre la cabeza al recibir daño (como Farthest Frontier),
 ## los sanos sin barra, F3 que cambia el modo, la vida que vuelve sola y una muerte que deja
 ## todo limpio (registro, bucle, dibujo y guardado).
@@ -20,14 +21,14 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 300000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 300000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -72,7 +73,7 @@ func _process(_d: float) -> bool:
 			var before: float = p.health
 			clock.set_speed(5.0)
 			_next()
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 			set_meta("before", before)
 		5:
 			if _wait(4500): return false   # ~1 hora de juego a ×5

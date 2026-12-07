@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## Mejorar los caminos en el juego (13c; docs/referencias/fase13/caminos_1_tipos.jpg y
 ## caminos_2_interfaz.jpg, paneles 2 y 3). Primero las fotos de cerca de lo que se ve: tres caminos
 ## parejos de tierra, grava y empedrado con sus puntas sin salida, un cruce mezclado (el empedrado
@@ -41,8 +42,8 @@ func _shot(n: String, ui := false) -> void:
 	for c in m.get_children():
 		if c is CanvasLayer: c.visible = true
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -125,14 +126,14 @@ func _find_trio() -> bool:
 	return false
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 480000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 480000: print("TIMEOUT"); quit(); return false
 	if not _pending.is_empty():
-		if _head_due < 0: _head_due = Time.get_ticks_msec() + int(_pending[0][0])
-		if Time.get_ticks_msec() < _head_due: return false
+		if _head_due < 0: _head_due = Reloj.ms() + int(_pending[0][0])
+		if Reloj.ms() < _head_due: return false
 		_head_due = -1
 		var f: Callable = _pending.pop_front()[1]
 		f.call()
-		t0 = Time.get_ticks_msec()
+		t0 = Reloj.ms()
 		return false
 	match fase:
 		0:
@@ -314,7 +315,7 @@ func _process(_d: float) -> bool:
 			# Los peones traen la piedra y echan la grava (hasta 4 minutos)
 			var r: Dictionary = m.roads.get_road(live_road)
 			var up: Dictionary = m.roads.upgrade_of(r)
-			if Time.get_ticks_msec() - t0 > 3000 and not gpu.has("foto_obra"):
+			if Reloj.ms() - t0 > 3000 and not gpu.has("foto_obra"):
 				for p in m.people.all():
 					var st: Dictionary = p.current_step()
 					if String(st.get("k", "")) in ["piedra_camino", "apisonar"] and int(st.get("camino", -1)) == live_road:

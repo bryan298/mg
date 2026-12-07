@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El trabajo del campo en el juego (siembra, parte 3: docs/referencias/fase11/siembra_4_trabajo.jpg):
 ## ocho aldeanos en fila, cada uno en un gesto: arar con la azada, sembrar al voleo con la bolsa al
 ## hombro, cortar el trigo con la hoz, arrancar nabos, trillar con el mayal, y llevar la gavilla, el
@@ -25,14 +26,14 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 240000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 240000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene

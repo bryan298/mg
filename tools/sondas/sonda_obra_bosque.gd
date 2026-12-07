@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## La obra puesta a mano en el bosque (decisión del usuario, 6-dic: como Farthest Frontier; docs/ALDEANOS.md
 ## 5.24). Primero el hueco de antes: cuántos lugares que BuildTool.check daba por buenos (miraba solo el
 ## tronco adentro del radio) tenían árboles en la huella de la casa. Después, por el camino del clic
@@ -28,8 +29,8 @@ func _shot(n: String, ui := false) -> void:
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	for c in m.get_children(): if c is CanvasLayer: c.visible = true
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -67,7 +68,7 @@ func _forest_spot(need: int, skip_near: Vector3 = Vector3.INF) -> Vector3:
 	return Vector3.INF
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 520000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 520000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -160,7 +161,7 @@ func _process(_d: float) -> bool:
 			var b: Button = m.site_card._cancel
 			_click_at(b.get_global_rect().get_center())
 			fase = 40
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 		40:
 			if _wait(800): return false
 			_check("cancelada, desmarcó lo que había marcado ella", cut.all(func(i): return not m.harvest.marked.has(int(i))), "%d siguen marcados" % cut.filter(func(i): return m.harvest.marked.has(int(i))).size())

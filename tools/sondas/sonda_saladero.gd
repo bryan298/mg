@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El paso 11e en el juego: el saladero (panel 5 de la referencia de la sal). Se pone el saladero
 ## y, cerca, una pila de pescado fresco y una de sal (como las de la choza del pescador y la salina,
 ## que en las semillas medidas quedan lejos del campamento); un saladero va a buscar una bolsa de
@@ -29,8 +30,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -68,7 +69,7 @@ func _salted() -> int:
 	return 0
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 420000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 420000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -118,21 +119,21 @@ func _process(_d: float) -> bool:
 				shot_salt = true
 				clock.set_speed(1.0)
 				_focus_on(worker.position, 6.0)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				set_meta("foto", "saladero_01_bolsa.png")
 			if not shot_table and st.get("k", "") == "salar" and worker.step_t > 2.0:
 				shot_table = true
 				clock.set_speed(1.0)
 				var s = m.sites.get_site(house)
 				_focus_on(m.sites.table_of(s), 6.0)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				set_meta("foto", "saladero_02_mesa.png")
 			if has_meta("foto") and not _wait(1500):
 				_shot(get_meta("foto"))
 				remove_meta("foto")
 				clock.set_speed(5.0)
 			if _salted() >= PeopleBalanceVal("SALT_BATCH") * 2 and not has_meta("foto"): _next()
-			elif Time.get_ticks_msec() > 360000:
+			elif Reloj.ms() > 360000:
 				_check("salo dos tandas", false, "%d salados" % _salted())
 				fase = 3
 		3:

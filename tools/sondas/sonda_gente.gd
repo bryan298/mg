@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## Los 8 náufragos (paso 7.1 de docs/ALDEANOS.md): de día pasean cerca del campamento y de
 ## noche se juntan en él. Fotos de cerca (con nombres y rasgos), de lejos y de noche; y que
 ## nadie pise el agua, que todos se muevan, que todos tengan algo que hacer y los FPS.
@@ -20,15 +21,15 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
 func _people() -> Array: return m.people.all()
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 300000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 300000: print("TIMEOUT"); quit(); return false
 	frames += 1
 	match fase:
 		0:

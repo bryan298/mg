@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El reparto del mercado en el juego (paso 10·4b y c; docs/referencias/fase10/logistica_3_mercado.jpg,
 ## paneles 4 y 5, y logistica_4_interfaz.jpg, paneles 4 y 5). Un puesto lleno con tres chozas en su radio
 ## y una afuera. Cuando a una casa del radio le falta comida, el mercader carga el canasto en el puesto y
@@ -32,8 +33,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -62,7 +63,7 @@ func _place(tipo: String, at: Vector3) -> int:
 	return id
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 420000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
+	if Reloj.ms() > 420000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
 	if merchant != null and fase < 6:   # el mercader nunca le lleva a la casa de afuera
 		for st in merchant.plan:
 			if int(st.get("casa", -1)) == far and st.get("k") == "guardar": to_far += 1
@@ -131,7 +132,7 @@ func _process(_d: float) -> bool:
 				if face.length() > 0.01: m.camera_rig.yaw = atan2(face.x, face.z) + 1.2
 				_focus_on(merchant.position, 5.0)
 				shot_carry = true
-				t0 = Time.get_ticks_msec() - 100000   # la foto al próximo cuadro
+				t0 = Reloj.ms() - 100000   # la foto al próximo cuadro
 				fase = 3
 				return false
 			if _wait(120000): return false
@@ -139,7 +140,7 @@ func _process(_d: float) -> bool:
 			quit(1)
 			return false
 		3:
-			if Time.get_ticks_msec() - t0 < 100600: return false
+			if Reloj.ms() - t0 < 100600: return false
 			_check("lleva el canasto con comida a una casa", merchant.carry != "" and merchant.carry_n > 0, "%s × %d" % [merchant.carry, merchant.carry_n])
 			_shot("reparto_01_lleva.png")
 			_next()

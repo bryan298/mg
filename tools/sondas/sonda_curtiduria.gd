@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## La curtiduría en el juego (paso 12e; docs/ALDEANOS.md 5.21; docs/referencias/fase12/caza_2_cuero_ropa.jpg,
 ## paneles TANNERY, THE TANNER y CLOTHES). La curtiduría y una cabaña del cazador con tres pieles en su pila:
 ## el curtidor trae agua para las tinas, agarra una piel, la curte en el caballete (foto) y el abrigo queda
@@ -25,8 +26,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -56,7 +57,7 @@ func _coats() -> int:
 	return int(m.stocks.piles[i].n) if i >= 0 else -1
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 600000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
+	if Reloj.ms() > 600000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
 	if tanner != null: seen[String(tanner.current_step().get("k", ""))] = true
 	match fase:
 		0:
@@ -88,7 +89,7 @@ func _process(_d: float) -> bool:
 				clock.set_speed(1.0)
 				_check("trajo agua para las tinas", seen.has("llenar_tinas"), str(seen.keys()))
 				_view(tanner.position, 8.0, 0.6)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 2
 				return false
 			if _wait(150000): return false
@@ -104,7 +105,7 @@ func _process(_d: float) -> bool:
 				_check("cosió un abrigo", true, "%d en la pila" % _coats())
 				clock.set_speed(1.0)
 				_view(m.sites.get_site(tan).pos, 12.0, 0.2)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 4
 				return false
 			if _wait(90000): return false
@@ -122,7 +123,7 @@ func _process(_d: float) -> bool:
 				_check("alguien se puso el abrigo", true, wearer.name)
 				clock.set_speed(1.0)
 				_view(wearer.position, 6.0, 1.0)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 6
 				return false
 			if _wait(90000): return false

@@ -225,8 +225,9 @@ static func why_bad_shape(path: PackedVector3Array) -> String:
 # ── Pegar los extremos ──────────────────────────────────────────────────────
 
 ## Adónde se pega un punto (el mouse, un extremo): al fin de un camino (un cruce), a la puerta de
-## una obra (`doors`: [[Vector3, id de la obra]]) o al medio de un camino. {tipo: "nodo" | "puerta" |
-## "medio" | "", pos, nodo, camino, s, obra}.
+## una obra (`doors`: [[Vector3, id de la obra, lado]]: RoadTool pasa los cuatro lados de cada obra,
+## Sites.sides_of, y se queda el más cerca) o al medio de un camino. {tipo: "nodo" | "puerta" |
+## "medio" | "", pos, nodo, camino, s, obra, lado}.
 func snap(p: Vector3, doors: Array = []) -> Dictionary:
 	var out := {"tipo": "", "pos": p, "nodo": -1, "camino": -1, "s": 0.0, "obra": -1}
 	if p == Vector3.INF: return out
@@ -242,7 +243,7 @@ func snap(p: Vector3, doors: Array = []) -> Dictionary:
 		var d := _flat(dr[0]).distance_to(_flat(p))
 		if d < bd:
 			bd = d
-			out = {"tipo": "puerta", "pos": Vector3(dr[0]), "nodo": -1, "camino": -1, "s": 0.0, "obra": int(dr[1])}
+			out = {"tipo": "puerta", "pos": Vector3(dr[0]), "nodo": -1, "camino": -1, "s": 0.0, "obra": int(dr[1]), "lado": int(dr[2]) if dr.size() > 2 else 0}
 	if out.tipo != "": return out
 	bd = SNAP_MID
 	for r in roads:

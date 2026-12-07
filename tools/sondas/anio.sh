@@ -16,14 +16,15 @@ OPTS=("$@")
 [ ${#SEMS[@]} -eq 0 ] && SEMS=(1234 77 314 4242)
 [ ${#OPTS[@]} -eq 0 ] && OPTS=(siembra=1 caza=1 caminos=1)
 FIJO=(--fixed-fps 30); PASO=(paso=fijo); if [ -n "$RELOJ" ]; then FIJO=(); PASO=(); fi
-rsync -a --delete --exclude=.git --exclude=.claude "$SRC/" /tmp/salmar_anio_src/
-cd /tmp/salmar_anio_src
-OUT=/tmp/salmar_anio; rm -rf $OUT; mkdir -p $OUT
+T=${SALMAR_TMP:-/tmp}   # en paralelo (varios agentes): cada uno con su SALMAR_TMP y su SALMAR_AGENTE
+rsync -a --delete --exclude=.git --exclude=.claude "$SRC/" $T/salmar_anio_src/
+cd $T/salmar_anio_src
+OUT=$T/salmar_anio; rm -rf $OUT; mkdir -p $OUT
 "$G" --path . --headless --import > $OUT/import.log 2>&1
 t0=$(date +%s)
 for sem in "${SEMS[@]}"; do
-  ( SALMAR_SONDAS=anio_$sem perl -e 'alarm 3000; exec @ARGV' "$G" --headless "${FIJO[@]}" --path . --audio-driver Dummy -s tools/sondas/partida_emulada.gd -- semilla=$sem dias=$DIAS "${OPTS[@]}" "${PASO[@]}" velocidad=30 > $OUT/$sem.log 2>&1
-    cp /tmp/salmar_sondas/reinicio/partida_anio_$sem/registro.md $OUT/$sem.md 2>/dev/null ) &
+  ( SALMAR_SONDAS=${SALMAR_AGENTE:-}anio_$sem perl -e 'alarm 3000; exec @ARGV' "$G" --headless "${FIJO[@]}" --path . --audio-driver Dummy -s tools/sondas/partida_emulada.gd -- semilla=$sem dias=$DIAS "${OPTS[@]}" "${PASO[@]}" velocidad=30 > $OUT/$sem.log 2>&1
+    cp /tmp/salmar_sondas/reinicio/partida_${SALMAR_AGENTE:-}anio_$sem/registro.md $OUT/$sem.md 2>/dev/null ) &
 done
 wait
 echo "(${#SEMS[@]} partidas de $DIAS días en $(( $(date +%s) - t0 )) s${RELOJ:+, con reloj})"

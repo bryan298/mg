@@ -8,7 +8,7 @@
 G=${GODOT:-$HOME/Documents/React/herramientas_salmar/Godot.app/Contents/MacOS/Godot}
 cd "$(dirname "$0")/.." || exit 1
 N=${N:-6}
-OUT=/tmp/salmar_pruebas; rm -rf $OUT; mkdir -p $OUT
+OUT=${SALMAR_TMP:-/tmp}/salmar_pruebas; rm -rf $OUT; mkdir -p $OUT
 files=$(ls -S test/unit/test_*.gd test/integration/test_*.gd 2>/dev/null)
 if [ $# -gt 0 ]; then
   pat=$(printf "|%s" "$@"); files=$(echo "$files" | grep -E "${pat:1}")
@@ -21,7 +21,7 @@ for f in $files; do k=$((i % N)); echo "res://$f" >> $OUT/grupo_$k.txt; i=$((i +
 t0=$(date +%s)
 for k in $(seq 0 $((N - 1))); do
   list=$(paste -sd, $OUT/grupo_$k.txt)
-  ( SALMAR_SONDAS=gut_$k perl -e 'alarm 1500; exec @ARGV' "$G" --headless --path . --audio-driver Dummy -s addons/gut/gut_cmdln.gd -gexit -gdir= -gtest=$list > $OUT/g$k.log 2>&1 ) &
+  ( SALMAR_SONDAS=${SALMAR_AGENTE:-}gut_$k perl -e 'alarm 1500; exec @ARGV' "$G" --headless --path . --audio-driver Dummy -s addons/gut/gut_cmdln.gd -gexit -gdir= -gtest=$list > $OUT/g$k.log 2>&1 ) &
 done
 wait
 sum() { grep -hE "^$1 " $OUT/g*.log | awk '{s += $NF} END {print s + 0}'; }

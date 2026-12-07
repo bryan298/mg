@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El paso 9.3 en el juego, con input de verdad: el mazo abre el menú y se pone la cabaña del
 ## leñador (con su zona dibujada en el suelo al ubicarla) y la choza de la recolectora; se
 ## levantan; el automático reparte los puestos (primero la comida, dos peones libres); un clic
@@ -29,8 +30,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -83,7 +84,7 @@ func _place_with_menu(tipo: String, spot: Vector3) -> void:
 	_move(_screen(spot))
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 600000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 600000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -254,7 +255,7 @@ func _process(_d: float) -> bool:
 						clock.set_speed(1.0)
 						m.site_card.close()
 						_focus_on(p.position, 14.0)
-						t0 = Time.get_ticks_msec()
+						t0 = Reloj.ms()
 						break
 			if has_meta("tala_foto") and not has_meta("tala_ok") and not _wait(800):
 				set_meta("tala_ok", true)

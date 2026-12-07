@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## Los campos dibujados (siembra, parte 3: docs/referencias/fase11/siembra_2_campos.jpg,
 ## siembra_3_cultivos.jpg y siembra_5_clima.jpg): una granja y doce campos, cada uno en un estado
 ## (trazado, a medio arar, sembrando, los cuatro cultivos en sus etapas, a medio cosechar, barbecho,
@@ -35,8 +36,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -143,7 +144,7 @@ func _setup(name: String, f: Dictionary, now: float) -> void:
 			f.history = ["habas"]; f.rest = true
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 300000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 300000: print("TIMEOUT"); quit(); return false
 	if snow >= 0.0:   # la nieve, a mano: el clima la recalcula cada cuadro
 		m.weather.state.snow = snow
 		m.weather.publish()
@@ -217,7 +218,7 @@ func _process(_d: float) -> bool:
 			var f: Dictionary = m.fields.get_field(made[shot_i][1])
 			m.camera_rig.yaw = 0.35
 			_focus_on(Vector3(f.pos), 24.0)
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 			fase = 3
 		3:
 			if _wait(1600): return false

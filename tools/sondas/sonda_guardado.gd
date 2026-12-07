@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## Guardar → cargar → queda igual, en el juego de verdad:
 ##   1. arma la isla, pone un día, una hora, un clima y una cámara que se reconozcan;
 ##   2. guarda (SaveFlow.save_to) y prueba F5;
@@ -29,8 +30,8 @@ func _shot(n: String) -> Image:
 	img.save_png(OUT + n)
 	print("FOTO ", n)
 	return img
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _files(dir: String) -> Array:
 	return Array(DirAccess.get_files_at(dir)) if DirAccess.dir_exists_absolute(dir) else []
 func _check(what: String, ok: bool, detail := "") -> void:
@@ -43,7 +44,7 @@ static func _flat_d(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 300000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 300000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			if not _ready_world(): return false

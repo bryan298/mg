@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## Los lobos en el juego (paso 12c; docs/ALDEANOS.md 5.21; docs/referencias/fase12/amenazas_3_lobos.jpg,
 ## paneles WOLF, WOLF DEN, THE ATTACK y FIGHTING BACK). La guarida lejos, en lo hondo del bosque, con la
 ## manada echada adelante de la boca (foto). Una aldeana que entra a su territorio sin nada en la mano: la
@@ -34,8 +35,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -52,7 +53,7 @@ func _put(p, at: Vector3, plan: Array) -> void:
 	p.step = 0
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 720000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
+	if Reloj.ms() > 720000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
 	if fase >= 6 and bruno != null and bruno.combat_left > 0.0 and m.health_bars.shown > 0: bar_seen = true
 	if OS.get_environment("SALMAR_DEBUG") != "" and fase == 12 and rescuer != null and Engine.get_process_frames() % 60 == 0:
 		print("DBG12 %.1f %s paso %d/%d walking %s pos %s carry %s cira %d" % [clock.hour, str(rescuer.current_step()), rescuer.step, rescuer.plan.size(), rescuer.walking, str(rescuer.position.snapped(Vector3.ONE)), rescuer.carry, cira.carried_by])
@@ -133,7 +134,7 @@ func _process(_d: float) -> bool:
 			if not stalked.is_empty() or ana.current_step().get("huye", false) == true:
 				var w: Dictionary = m.wildlife.animals[_wolves()[0]]
 				_view((w.pos + ana.position) * 0.5, 28.0)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 3
 				return false
 			if _wait(20000): return false
@@ -176,7 +177,7 @@ func _process(_d: float) -> bool:
 			if String(bruno.current_step().get("k", "")) == "pelear":
 				fought = true
 				_view(bruno.position, 24.0)
-				t0 = Time.get_ticks_msec() - 0
+				t0 = Reloj.ms() - 0
 				fase = 7
 				return false
 			if _wait(40000): return false
@@ -214,7 +215,7 @@ func _process(_d: float) -> bool:
 			if rescuer != null and rescuer.walking:
 				clock.set_speed(1.0)
 				_view(rescuer.position, 14.0, 1.3)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 11
 				return false
 			if _wait(90000): return false

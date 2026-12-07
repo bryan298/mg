@@ -210,3 +210,21 @@ func test_al_atardecer_se_juntan_en_la_plaza() -> void:
 	var other := Decider.choose(s, {"hour": 18.0, "camp": camp, "from": s.position, "taken": [Vector3(spot.x, 0, spot.y)]})
 	var spot2 := Plan.target(other.plan[0])
 	assert_true(spot.distance_to(spot2) > 1.0)
+
+## La leña primero no le gana a la sed ni al hambre fuertes (el año emulado del 6-dic: con la casa sin
+## leña y helado, llevar leña valía 1,45 y salían a la pila con la sed en cero; se morían llevándola, con
+## el pozo a mano). Le sigue ganando a calentarse adentro, que en la casa sin leña no calienta.
+func test_la_lena_primero_no_le_gana_a_la_sed_fuerte() -> void:
+	var pp := People.new()
+	var p := _adult(pp, Vector3.ZERO)
+	Needs.set_value(p, Needs.WARMTH, 0.0)
+	Needs.set_value(p, Needs.THIRST, 5.0)
+	Needs.set_value(p, Needs.SATIETY, 5.0)
+	var warm_cold_house := Decider.warm_score(p, false)   # su casa sin leña, con helada: no calienta
+	var wood := Decider.wood_first_score(0.6, warm_cold_house)
+	assert_true(wood > warm_cold_house, "llevar leña le gana a encerrarse en la casa fría: %.2f contra %.2f" % [wood, warm_cold_house])
+	assert_true(Decider.drink_score(p, 12.0) > wood, "con la sed en 5, primero el trago: %.2f contra %.2f" % [Decider.drink_score(p, 12.0), wood])
+	assert_true(Decider.eat_score(p, 12.0) > wood, "con el hambre en 5, primero comer: %.2f contra %.2f" % [Decider.eat_score(p, 12.0), wood])
+	Needs.set_value(p, Needs.THIRST, 60.0)
+	Needs.set_value(p, Needs.SATIETY, 60.0)
+	assert_true(wood > Decider.drink_score(p, 12.0) and wood > Decider.eat_score(p, 12.0), "sin sed ni hambre fuertes, la leña sigue primero")

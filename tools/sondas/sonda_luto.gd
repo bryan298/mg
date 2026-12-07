@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El luto en el juego (paso 11.5·4d; docs/referencias/fase11/vida_7_cementerio.jpg, panel 5). Una
 ## familia en su choza; muere la madre: la pareja y el hijo quedan de luto (el ánimo baja, la carta lo
 ## dice, la cinta negra en la puerta y la burbuja con la gota). Sin cementerio, toda la aldea está más
@@ -29,8 +30,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -57,7 +58,7 @@ func _now() -> float:
 	return float(clock.day) + clock.hour / 24.0
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 300000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
+	if Reloj.ms() > 300000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
 	match fase:
 		0:
 			m = current_scene

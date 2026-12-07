@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El paso 11b en el juego, con input de verdad: el mazo abre el menú y se pone la choza del
 ## pescador en la costa (tierra adentro no se puede: "lejos del agua"), con su zona dorada y los
 ## peces sobre el agua; se termina, el pescador va a un lugar de la orilla, pesca con la caña (la
@@ -33,8 +34,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -76,7 +77,7 @@ func _food() -> int:
 	return m.stocks.total() + m.stocks.eaten_total() + m.stocks.spoiled_total() + m.sites.stored_food() + hands
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 480000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 480000: print("TIMEOUT"); quit(); return false
 	if fase >= 6 and fase < 9: _watch()
 	match fase:
 		0:

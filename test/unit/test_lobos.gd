@@ -392,3 +392,40 @@ func test_el_lugar_peligroso() -> void:
 	for id in w.animals.keys():
 		if String(w.animals[id].especie) == "jabali": w.kill(id)
 	assert_eq(w.danger_place(Vector3(305, 5, 100)), "", "sin jabalíes, el revolcadero ya no es peligro")
+
+## De noche nadie entra al territorio de los lobos (+8 m) a levantar a un caído (el Decider espera a la mañana).
+## Al caído del borde (afuera de lo hondo, adentro de ese margen) _send_rescuer no tiene que despertar a nadie
+## para nada, y tiene que decir por qué nadie va (6-dic, sonda_lobos_aldea: el aviso salía solo en lo hondo).
+func test_de_noche_al_borde_del_territorio_nadie_va_y_lo_dice() -> void:
+	var keep := [Clock.day, Clock.hour]
+	Clock.day = 10
+	Clock.hour = 23.0
+	var pp := People.new()
+	var ana := pp.add(_person(Vector3(130, 5, 100)))   # a 30 m del centro: radio 26, lo hondo hasta 22, el margen de la noche hasta 34
+	var leo := pp.add(_person(Vector3(130, 5, 140)))
+	var x := _world(3, pp)
+	var w: Wildlife = x[0]
+	var sim: PeopleSim = x[1]
+	for id in w.animals: w.animals[id].pos = Vector3(75, 5, 100)   # la manada, del otro lado de la guarida (a 55 m)
+	ana.name = "Ana Robles"
+	ana.fallen = 10.9
+	ana.health = 9.0
+	leo.plan = [Plan.wait(600.0, "descansa")]
+	var said: Array = []
+	var listen := func(t: String, _k: String): said.append(t)
+	Events.notify.connect(listen)
+	sim._send_rescuer(ana)
+	sim._send_rescuer(ana)
+	Events.notify.disconnect(listen)
+	assert_eq(String(leo.current_step().get("que", "")), "descansa", "no lo despierta: de noche no va a ir")
+	assert_eq(said.size(), 1, "dice una vez por qué nadie va")
+	assert_string_contains(String(said[0]) if not said.is_empty() else "", "Nadie se acerca a levantar a Ana")
+	Clock.day = 10
+	Clock.hour = 9.0
+	said.clear()
+	Events.notify.connect(listen)
+	sim._send_rescuer(ana)
+	Events.notify.disconnect(listen)
+	assert_ne(String(leo.current_step().get("que", "")), "descansa", "de día, con la manada lejos, sí lo mandan")
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])

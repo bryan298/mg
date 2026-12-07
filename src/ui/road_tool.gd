@@ -139,8 +139,8 @@ func _hide_all() -> void:
 static func hint_text(marked: int, length: float, why: String) -> String:
 	var no := "" if why == "" else "NO: %s · " % why
 	match marked:
-		0: return no + "Clic donde empieza el camino: se pega a otro camino o a la puerta de una obra · Esc sale"
-		1: return no + "Camino de %d m · clic para seguir · terminalo en otro camino o una puerta, o con doble clic · clic derecho borra el punto" % int(round(length))
+		0: return no + "Clic donde empieza el camino: se pega a otro camino o a un lado de una obra · Esc sale"
+		1: return no + "Camino de %d m · clic para seguir · terminalo en otro camino o junto a una obra, o con doble clic · clic derecho borra el punto" % int(round(length))
 	return no + "Camino de %d m · clic para seguir · Enter o doble clic lo traza · clic derecho borra el último punto" % int(round(length))
 
 ## ¿La R prende esta herramienta? (puro) Solo si no hay otra prendida: con construir o campos, la R
@@ -156,15 +156,23 @@ static func preview_points(marked: Array, at: Vector3) -> Array:
 
 # ── Con el mundo ────────────────────────────────────────────────────────────
 
-## Las puertas a las que se pega: [[Vector3, id de la obra]].
-func doors() -> Array:
+## Adónde se pega en las obras: un lado de cada una (Sites.sides_of; antes solo la puerta),
+## [[Vector3, id de la obra, lado]]: el más cerca de `near` (Sites.side_near), o los cuatro si no hay
+## `near`. Roads.snap se queda con la más cerca del mouse.
+func doors(near: Vector3 = Vector3.INF) -> Array:
 	var out: Array = []
 	if sites:
-		for s in sites.sites: out.append([Sites.door_of(s), int(s.id)])
+		for s in sites.sites:
+			var sides := Sites.sides_of(s)
+			if near == Vector3.INF:
+				for k in sides.size(): out.append([sides[k], int(s.id), k])
+			else:
+				var k := Sites.side_near(s, near)
+				out.append([sides[k], int(s.id), k])
 	return out
 
 func snap_at(p: Vector3) -> Dictionary:
-	return roads.snap(p, doors()) if roads else {"tipo": "", "pos": p}
+	return roads.snap(p, doors(p)) if roads else {"tipo": "", "pos": p}
 
 ## ¿Se puede trazar esta curva? "" si se puede; si no, por qué.
 func check(p: PackedVector3Array, ends: Array) -> String:

@@ -98,9 +98,8 @@ func test_lejos_de_su_casa_no() -> void:
 	assert_eq(int(sim.stats.get("tragos_adentro", 0)), 0, "sin casa, nada")
 	_restore(keep)
 
-## El caso de Brisa: enferma, helada, en su choza fría sin leña y con la sed en cero: la leña le gana a
-## todo (el arreglo del 3-dic, para no helarse en la casa fría) y la va a buscar. La guarda, se calienta
-## adentro y ahí toma del agua de la casa (antes se calentaba el rato entero sin tomar).
+## El caso de Brisa: enferma, helada, en su choza fría sin leña y con la sed en cero: toma del agua de la
+## casa y va a buscar la leña (el arreglo del 3-dic, para no helarse en la casa fría), y la guarda.
 func test_brisa_lleva_la_leña_y_adentro_toma() -> void:
 	var keep := _winter_night()
 	Clock.hour = 11.0
@@ -123,8 +122,11 @@ func test_brisa_lleva_la_leña_y_adentro_toma() -> void:
 		if stored: break
 	for i in 20: sim.step(0.1)   # unos cuadros más: que no dependa de lo que pasó en el mismo paso
 	assert_true(stored, "fue a buscar la leña y la guardó: %s" % str(a.why.slice(0, 3)))
-	assert_gt(int(sim.stats.get("tragos_adentro", 0)), 0, "tomó adentro, calentándose")
-	assert_gt(float(a.needs.hidratacion), 20.0, "y ya adentro, calentándose, tomó del agua de la casa")
+	# Desde el 6-dic (Decider.wood_first_score) la leña ya no le gana a la sed en cero: primero toma del agua
+	# de su casa, a tres metros y adentro, y después trae la leña (antes salía a la pila con la sed en cero y
+	# en el año emulado se morían de sed llevándola, con el pozo a mano)
+	assert_true(Sites.water_of(s.get_site(hut)) < 2, "tomó del agua de la casa, no del pozo lejos")
+	assert_gt(float(a.needs.hidratacion), 20.0, "y ya no tiene sed")
 	_restore(keep)
 
 ## La prioridad del frío no cambia: helado y con la sed en cero, con el pozo a 10 m, primero se calienta

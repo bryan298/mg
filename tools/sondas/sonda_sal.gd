@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El paso 11d en el juego, con input de verdad: el mazo abre el menú y se pone la salina en la
 ## orilla del mar (tierra adentro no se puede: "lejos del mar"), girada sola con la compuerta hacia
 ## el agua; se termina; en un día de verano el sol seca los estanques (se ven con la costra), el
@@ -29,8 +30,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -77,7 +78,7 @@ func _salt_now() -> int:
 	return m.stocks.amount("sal") + hands
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 540000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 540000: print("TIMEOUT"); quit(); return false
 	if fase >= 6 and fase < 8: _watch()
 	match fase:
 		0:
@@ -178,8 +179,8 @@ func _process(_d: float) -> bool:
 						print("SALINERO: %s, puesto en la salina (a %d m del campamento)" % [p.name, roundi(Vector2(at.x - t.spawn.x, at.z - t.spawn.z).length())])
 				return false
 			# El día de sol: se secan los estanques y el salinero rastrilla (lo sigue _watch)
-			if Time.get_ticks_msec() - last_log > 3000:
-				last_log = Time.get_ticks_msec()
+			if Reloj.ms() - last_log > 3000:
+				last_log = Reloj.ms()
 				for p in m.people.all():
 					if p.job == site:
 						print("  %05.2f h · %s · %s · estanques %.1f · %s" % [clock.hour, p.name, p.current_step().get("que", "?"), m.sites.salt_in(m.sites.get_site(site)), str(p.why.slice(0, 3))])
@@ -224,7 +225,7 @@ func _process(_d: float) -> bool:
 			rain_salt = 6.0
 			m.weather.force_now("lluvia")
 			clock.set_speed(5.0)
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 			_next()
 		10:
 			if _wait(9000): return false

@@ -357,18 +357,30 @@ func test_el_aviso_del_caido_tambien_espera() -> void:
 	ana.fallen = 10.4
 	ana.health = 20.0
 	leo.plan = [Plan.wait(600.0, "descansa")]
+	ana.name = "Ana Robles"
+	leo.name = "Leo"
 	w.animals[boar].pos = DEN + Vector3(0, 0, 5)
+	var said: Array = []
+	var listen := func(t: String, _k: String): said.append(t)
+	Events.notify.connect(listen)
 	sim._send_rescuer(ana)
 	assert_eq(String(leo.current_step().get("que", "")), "descansa", "con el jabalí junto a ella, no despierta a nadie")
+	assert_eq(said.size(), 1, "y dice por qué (6-dic, pedido del usuario)")
+	assert_string_contains(String(said[0]) if not said.is_empty() else "", "Nadie se acerca a levantar a Ana: hay un jabalí al lado")
+	sim._send_rescuer(ana)
+	assert_eq(said.size(), 1, "una sola vez por caída")
 	w.animals[boar].pos = DEN + Vector3(0, 0, -12)
 	sim._send_rescuer(ana)
 	assert_ne(String(leo.current_step().get("que", "")), "descansa", "se apartó: lo manda")
+	assert_false(sim._rescue_said.has(ana.id), "va alguien: si vuelve a quedar sola, se vuelve a avisar")
 	# Al que iba le gruñen: se aleja, y Ana espera (nadie más va por un rato)
 	leo.plan = [Plan.go_to(ana.position, "corre a levantar a Ana"), Plan.rescue(ana.id, ana.position, "levanta a Ana")]
 	leo.step = 0
 	sim.boar_grunt(leo, boar)
 	assert_true(leo.current_step().get("aleja", false) == true)
 	assert_eq(int(sim.rescues().get(ana.id, -2)), -1, "Ana figura como tomada: espera")
+	assert_true(said.any(func(t): return "Leo iba a levantar a Ana y un jabalí le gruñó" in String(t)), "y lo dice: %s" % str(said))
+	Events.notify.disconnect(listen)
 	var ctx := {"hour": 11.0, "camp": sim.camp, "from": leo.position, "day": 10, "air": 15.0, "fallen": [ana], "rescues": sim.rescues(), "wolf_near": sim._wolf_near}
 	assert_false(Decider.choose(leo, ctx).why.any(func(wy): return wy[0] == "rescatar"), "nadie va a buscarla todavía")
 	sim._send_rescuer(ana)
@@ -407,3 +419,9 @@ func test_el_camino_de_la_gente_rodea_el_revolcadero() -> void:
 	assert_gte(seen, zone_r - 0.5, "caminando por afuera: lo más cerca, %.1f m" % seen)
 	Clock.day = int(keep[0])
 	Clock.hour = float(keep[1])
+
+## El aviso de por qué nadie va a levantar a un caído (6-dic, pedido del usuario).
+func test_el_aviso_de_por_que_nadie_va() -> void:
+	assert_eq(PeopleSim.rescue_blocked_text("Ana", "jabali", 6), "Nadie se acerca a levantar a Ana: hay un jabalí al lado. Esperan a que se aparte (le quedan unas 6 horas).")
+	assert_eq(PeopleSim.rescue_blocked_text("Ana", "lobos", 3, "Tocá la campana: todos adentro y el cazador sale."), "Nadie se acerca a levantar a Ana: los lobos siguen cerca. Esperan a que se vayan (le quedan unas 3 horas). Tocá la campana: todos adentro y el cazador sale.")
+	assert_eq(PeopleSim.rescue_blocked_text("Ana", "grunido", 1, "", "Leo"), "Leo iba a levantar a Ana y un jabalí le gruñó: esperan un rato a que se aparte (le queda menos de una hora).")

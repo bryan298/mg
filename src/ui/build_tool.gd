@@ -20,6 +20,14 @@ const OPTIONS := [["deposito", "Depósito (B)", KEY_B], ["choza", "Choza (V)", K
 const MAX_SLOPE: float = 10.0
 const DANGER_MARGIN: float = 8.0   ## una obra, a más de esto del territorio de los lobos o de un revolcadero
 const GAP_SITES: float = 2.0       ## entre obras, además de los radios
+## El giro libre y el imán a los caminos (6-dic, como Manor Lords): la rueda gira la obra de a 5° (R,
+## de a 90°); a menos de SNAP_ROAD m del borde de un camino la obra se gira sola con la puerta hacia él
+## y se corre hasta dejarla a DOOR_GAP m del borde. Con Ctrl (o Cmd) apretado no se imanta.
+const TURN_STEP: float = PI / 36.0
+const SNAP_ROAD: float = 5.0
+const DOOR_GAP: float = 1.5
+const DRAG_PX: float = 6.0         ## el clic apretado: desde cuántos píxeles de arrastre gira (menos, es un clic)
+const DRAG_RAD_PX: float = 0.0125  ## cuánto gira por píxel (125 px: 90°)
 
 var sites: Sites = null
 var harvest: Harvest = null
@@ -27,7 +35,13 @@ var wildlife: Wildlife = null      ## las presas, para la zona del cazador (12b)
 var terrain: TerrainData = null
 var blocked: Array = []            ## [centro, radio, (qué es)] que no se pueden pisar: el campamento y la plaza
 var active := false
-var yaw: float = 0.0
+var yaw: float = 0.0               ## el giro con el que se pone (el del imán mientras el imán manda)
+var _press_at := Vector3.INF       ## dónde se apretó el clic (se pone al soltar; arrastrar en horizontal gira)
+var _press_x := 0.0
+var _press_yaw := 0.0
+var _dragging := false
+var snapped_road := false          ## ¿el imán está mandando? (el giro del jugador queda en _free_yaw)
+var _free_yaw: float = 0.0
 var valid := false
 var ghost_pos := Vector3.INF
 var why_not := ""
@@ -131,6 +145,9 @@ func set_active(on: bool, what: String = "") -> void:
 	if _plots: _plots.visible = false
 	trace_anchor = Vector3.INF
 	trace = {}
+	_press_at = Vector3.INF
+	_dragging = false
+	_release_snap()
 	if on:
 		for t in others:
 			if t.get("active"): t.set_active(false)
@@ -334,6 +351,68 @@ func _face_sea(pos: Vector3) -> void:
 	var to_sea := ShorePlanner.sea_dir(terrain, pos, float(Sites.BUILDINGS[tipo].radio))
 	if to_sea != Vector3.ZERO: yaw = atan2(-to_sea.x, -to_sea.z)
 
+## El imán a los caminos (puro): si `pos` queda a menos de `reach` m del borde de alguno de los
+## `paths` (los puntos de cada camino), devuelve {pos, yaw, punto, d}: dónde va la obra de radio
+## `radius` y con qué giro para que su puerta (el frente +Z, a radio + 0,7 del centro: Sites.door_of)
+## mire al camino a `gap` m de su borde; `punto` es lo del camino más cerca de `pos` y `d`, la
+## distancia de `pos` a su borde. {} si no hay camino tan cerca.
+static func road_snap(pos: Vector3, radius: float, paths: Array, reach := SNAP_ROAD, gap := DOOR_GAP) -> Dictionary:
+	var p := Vector2(pos.x, pos.z)
+	var best_d := INF
+	var best_q := Vector3.INF
+	var side := Vector2.ZERO          # del camino hacia `pos`
+	for path in paths:
+		for i in range(1, path.size()):
+			var a3: Vector3 = path[i - 1]
+			var b3: Vector3 = path[i]
+			var a := Vector2(a3.x, a3.z)
+			var ab := Vector2(b3.x, b3.z) - a
+			var l2 := ab.length_squared()
+			if l2 < 1e-9: continue
+			var t := clampf((p - a).dot(ab) / l2, 0.0, 1.0)
+			var q := a + ab * t
+			var d := q.distance_to(p)
+			if d >= best_d: continue
+			best_d = d
+			best_q = a3.lerp(b3, t)
+			side = Vector2(-ab.y, ab.x).normalized()
+			if side.dot(p - q) < 0.0: side = -side
+	if best_q == Vector3.INF or best_d - Roads.HALF > reach: return {}
+	var to_road := Vector3(-side.x, 0.0, -side.y)
+	var at := Vector3(best_q.x, pos.y, best_q.z) - to_road * (Roads.HALF + gap + radius + 0.7)
+	return {"pos": at, "yaw": fposmod(atan2(to_road.x, to_road.z), TAU), "punto": best_q, "d": maxf(best_d - Roads.HALF, 0.0)}
+
+## Dónde y con qué giro va la obra si el mouse está en `p`: el imán a los caminos (si hay uno cerca,
+## no es la salina ni el cementerio y no se aprieta Ctrl/Cmd) cambia `yaw` y el lugar; al salir del
+## imán vuelve el giro que eligió el jugador.
+func _aim(p: Vector3) -> Vector3:
+	var snap := {}
+	if roads and not roads.roads.is_empty() and not _tracing_kind() and not Sites.BUILDINGS[tipo].get("mar", false) \
+			and not (Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META)):
+		snap = road_snap(p, float(Sites.BUILDINGS[tipo].radio), roads.roads.map(func(r): return r.puntos))
+	if snap.is_empty():
+		_release_snap()
+		return p
+	if not snapped_road:
+		_free_yaw = yaw
+		snapped_road = true
+	yaw = float(snap.yaw)
+	return snap.pos
+
+func _release_snap() -> void:
+	if not snapped_road: return
+	yaw = _free_yaw
+	snapped_road = false
+
+## El ángulo recto que sigue a `a` (puro): R, después de girar libre, vuelve a la grilla de 90°.
+static func next_right(a: float) -> float:
+	return fposmod((floorf(fposmod(a, TAU) / (PI * 0.5) + 0.001) + 1.0) * PI * 0.5, TAU)
+
+## Gira la obra `delta` (R: al ángulo recto que sigue; la rueda: 5°). Con el imán mandando, gira el del jugador (el que vuelve al salir).
+func _turn(delta: float) -> void:
+	if snapped_road: _free_yaw = fposmod(_free_yaw + delta, TAU)
+	else: yaw = fposmod(yaw + delta, TAU)
+
 ## Pone la obra en `pos` si se puede (lo usan el mouse y las sondas). Devuelve su id o -1.
 ## `clear`: la pone el jugador: lo que tapa su lugar queda marcado para talar y la obra espera (6-dic).
 func place_at(pos: Vector3, clear := false) -> int:
@@ -374,7 +453,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 		if active and event.keycode == KEY_R:
-			yaw = fposmod(yaw + (PI / 12.0 if _tracing_kind() else PI * 0.5), TAU)   # el cementerio, de a 15°
+			if _tracing_kind(): _turn(PI / 12.0)   # el cementerio, de a 15°
+			else: _turn(next_right(_free_yaw if snapped_road else yaw) - (_free_yaw if snapped_road else yaw))   # R deja ángulos rectos (37° → 90°)
 			get_viewport().set_input_as_handled()
 		elif active and event.keycode == KEY_ESCAPE:
 			set_active(false)
@@ -396,17 +476,45 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion:
+		if _press_at != Vector3.INF:   # el clic apretado y arrastrar en horizontal: gira libre donde se apretó (Manor Lords)
+			var dx: float = event.position.x - _press_x
+			if _dragging or absf(dx) > DRAG_PX:
+				_dragging = true
+				snapped_road = false   # girar a mano suelta el imán (la obra queda donde estaba)
+				yaw = fposmod(_press_yaw + dx * DRAG_RAD_PX, TAU)
+			return
 		ghost_pos = _ground_under_mouse(event.position)
 		if trace_anchor != Vector3.INF and ghost_pos != Vector3.INF: trace = trace_from(trace_anchor, ghost_pos, yaw)
-	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:   # la rueda sigue siendo de la cámara (el revisor)
+	elif event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _press_at != Vector3.INF:
+		var at := _press_at   # se suelta: la obra va donde se apretó, con el giro que quedó (el clic simple, como antes)
+		_press_at = Vector3.INF
+		_dragging = false
+		if place_at(at, true) >= 0: set_active(false)   # el jugador: lo que tapa su lugar se marca para talar (6-dic)
+		else: Events.say("Acá no se puede: " + why_not + ".", "warning")
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:   # la rueda: _input (gira la obra)
 		if event.button_index == MOUSE_BUTTON_RIGHT:
-			set_active(false)
+			if _press_at != Vector3.INF:   # apretado: el derecho cancela el giro a mano
+				_press_at = Vector3.INF
+				_dragging = false
+			else: set_active(false)
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			var p := _ground_under_mouse(event.position)
 			if p != Vector3.INF:
-				if place_at(p, true) >= 0: set_active(false)   # el jugador: lo que tapa su lugar se marca para talar (6-dic)
-				else: Events.say("Acá no se puede: " + why_not + ".", "warning")
+				_press_at = _aim(p)   # el imán, como el fantasma
+				_press_x = event.position.x
+				_press_yaw = yaw
+				_dragging = false
 		get_viewport().set_input_as_handled()
+
+## La rueda, mientras se pone una obra, la gira de a 5° y no hace zoom (se toma en _input, antes que la
+## cámara, que la escucha en _unhandled_input). La salina se gira sola: ahí la rueda sigue siendo zoom.
+func _input(event: InputEvent) -> void:
+	if not active or not (event is InputEventMouseButton) or not event.pressed: return
+	if event.button_index != MOUSE_BUTTON_WHEEL_UP and event.button_index != MOUSE_BUTTON_WHEEL_DOWN: return
+	if Sites.BUILDINGS[tipo].get("mar", false): return
+	_turn(TURN_STEP if event.button_index == MOUSE_BUTTON_WHEEL_UP else -TURN_STEP)
+	get_viewport().set_input_as_handled()
 
 func _process(_delta: float) -> void:
 	if active and _tracing_kind():
@@ -418,12 +526,13 @@ func _process(_delta: float) -> void:
 		_footprint.visible = false
 		_zone.hide_ring()
 		return
-	_face_sea(ghost_pos)
-	why_not = check(ghost_pos, true)
+	var at := _press_at if _press_at != Vector3.INF else _aim(ghost_pos)   # el imán a los caminos: el fantasma va donde iría la obra
+	_face_sea(at)
+	why_not = check(at, true)
 	valid = why_not == ""
-	var cut_n: int = clearing_at(ghost_pos).size() if valid else 0
+	var cut_n: int = clearing_at(at).size() if valid else 0
 	_ghost.visible = true
-	_ghost.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(ghost_pos.x, terrain.ground_height(ghost_pos.x, ghost_pos.z) + 0.02, ghost_pos.z))
+	_ghost.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(at.x, terrain.ground_height(at.x, at.z) + 0.02, at.z))
 	for mi in _ghost.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).material_override = _ok_mat if valid else _bad_mat
 	# La huella: el rectángulo que ocupa (el del corral, o el del radio)
@@ -432,9 +541,9 @@ func _process(_delta: float) -> void:
 	(_footprint.mesh as PlaneMesh).size = size
 	_footprint.material_override = _foot_ok if valid else _foot_bad
 	_footprint.visible = true
-	_footprint.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(ghost_pos.x, terrain.ground_height(ghost_pos.x, ghost_pos.z) + 0.05, ghost_pos.z))
+	_footprint.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(at.x, terrain.ground_height(at.x, at.z) + 0.05, at.z))
 	if info.has("zona"):   # la zona y lo que va a juntar (como el fantasma de Farthest Frontier)
-		var c := ghost_pos.snapped(Vector3.ONE * 0.5)
+		var c := at.snapped(Vector3.ONE * 0.5)
 		var marks: Array = []
 		if info.get("caza", false):   # el cazador (12b): las presas que va a tener
 			if wildlife: marks = SiteCard.prey_marks(wildlife, c, float(info.zona))
@@ -442,10 +551,10 @@ func _process(_delta: float) -> void:
 			for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day): marks.append([harvest.mark_pos(id), harvest.nodes[id].tipo])
 		_zone.show_at(c, float(info.zona), terrain, valid, marks)
 	elif info.get("mercado", false):   # el puesto (10·4c): su radio y un canasto sobre cada casa que va a abastecer
-		var c := ghost_pos.snapped(Vector3.ONE * 0.5)
+		var c := at.snapped(Vector3.ONE * 0.5)
 		_zone.show_at(c, Market.RADIUS, terrain, valid, Market.homes_near(sites, c).map(func(h): return [h.pos, "casa"]))
 	else: _zone.hide_ring()
-	var turn := "se gira sola hacia el mar" if Sites.BUILDINGS[tipo].get("mar", false) else "R gira"   # la salina (11d): la compuerta, siempre al agua
+	var turn := "se gira sola hacia el mar" if Sites.BUILDINGS[tipo].get("mar", false) else ("imantada al camino (Ctrl: suelta)" if snapped_road else "rueda gira 5° · R gira 90° · clic apretado y arrastrar gira")   # la salina (11d): la compuerta, siempre al agua
 	if Sites.BUILDINGS[tipo].get("pozo", false): turn = "azul: hay agua debajo · violeta: salobre · " + turn   # 10c
 	_hint.text = "%s (pide %s) · %s · clic pone la obra · clic derecho sale%s" % [String(Sites.BUILDINGS[tipo].nombre).capitalize(), _needs_text(), turn, "" if valid else " · NO: " + why_not]
 	if cut_n > 0: _hint.text += " · %s para talar" % ("1 árbol o roca" if cut_n == 1 else "%d árboles o rocas" % cut_n)

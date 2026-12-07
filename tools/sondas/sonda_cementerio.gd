@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El cementerio y la fosa común en el juego (paso 11.5·4b; docs/referencias/fase11/vida_7_cementerio.jpg,
 ## paneles 1 a 3): se traza arrastrando un rectángulo (se ajusta a la grilla de tumbas); en obra, las
 ## estacas con la soga y el muro que se levanta tramo a tramo; terminado, el muro con la tranquera; las
@@ -22,8 +23,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -50,7 +51,7 @@ func _trace_spot(cols: int, rows: int, r0: int, r1: int) -> Dictionary:
 	return {}
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 240000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false   # cuenta como falla (el revisor)
+	if Reloj.ms() > 240000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false   # cuenta como falla (el revisor)
 	match fase:
 		0:
 			m = current_scene

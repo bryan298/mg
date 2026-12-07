@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## La campana en el juego (paso 12c-3; docs/ALDEANOS.md 5.21; docs/referencias/fase12/amenazas_3_lobos.jpg,
 ## panel ALARM). El poste de la campana junto al campamento (foto). El jugador la toca desde su ficha: el
 ## más cerca corre a la soga y la toca, la campana se balancea (foto) y todos se meten en una casa o una
@@ -23,8 +24,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -38,7 +39,7 @@ func _bell_node():
 	return n
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 600000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
+	if Reloj.ms() > 600000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
 	match fase:
 		0:
 			m = current_scene
@@ -89,7 +90,7 @@ func _process(_d: float) -> bool:
 			if ringer != null and not ringer.walking and String(ringer.current_step().get("k", "")) == "tocar_campana":
 				_check("alguien la toca", true, ringer.name)
 				_view(m.sites.get_site(bell).pos, 7.0, 0.9)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 4
 				return false
 			if _wait(40000): return false
@@ -105,7 +106,7 @@ func _process(_d: float) -> bool:
 		5:   # todos adentro (los bebés en brazos: van con la madre)
 			if _outside().size() <= 1:   # el que toca, a lo sumo
 				_check("todos adentro", true, "%d afuera" % _outside().size())
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 6
 				return false
 			if _wait(60000): return false
@@ -118,7 +119,7 @@ func _process(_d: float) -> bool:
 			var drawn: int = m.people.all().filter(func(p): return m.people_view._near.has(p.id) and (m.people_view._near[p.id].node as Node3D).visible).size()
 			_check("y no se los dibuja en la puerta", drawn == 0, "%d dibujados" % drawn)
 			_view(t.spawn, 22.0)
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 			fase = 60
 			return false
 		60:
@@ -136,7 +137,7 @@ func _process(_d: float) -> bool:
 			var btn = m.site_card.find_child("TocarCampana", true, false)
 			if btn: btn.emit_signal("pressed")
 			_check("deja de sonar", not m.sites.ringing(bell))
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 			fase = 7
 		7:   # vuelven a lo suyo
 			if _outside().size() >= 5:

@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## Las edades a la vista (paso 11.5·1; docs/referencias/fase11/vida_5_edades.jpg): en fila, de
 ## izquierda a derecha, un varón y una mujer de 6, 12, 15, 18, 35 y 70 años, quietos frente al
 ## campamento, de cerca y de costado; los ancianos encorvados de costado; Nerea creciendo: la misma
@@ -26,8 +27,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -40,7 +41,7 @@ func _freeze(p) -> void:
 	p.step_t = 0.0
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 200000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 200000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -149,7 +150,7 @@ func _process(_d: float) -> bool:
 				grow_i = 0
 				m.camera_rig.yaw = 0.0
 				m.camera_rig.focus(nerea0.position + Vector3(0, 0.6, 0), 6.0)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				return false
 			var nerea = row[0]
 			var ages := [9.0, 13.0, 16.0, 20.0]
@@ -159,7 +160,7 @@ func _process(_d: float) -> bool:
 			if not _wait(1400):
 				_shot("edades_04_nerea_%d.png" % int(ages[grow_i]))
 				grow_i += 1
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 			nerea.born = load("res://src/people/person.gd").born_for(ages[mini(grow_i, ages.size() - 1)], float(clock.day))
 			if m.people_view._state.has(nerea.id): m.people_view._state[nerea.id].day = -1   # la vista lo recalcula una vez por día: que lo haga ya
 			_freeze(nerea)

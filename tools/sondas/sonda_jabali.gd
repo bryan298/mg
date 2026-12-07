@@ -35,6 +35,8 @@ var cross_who = null
 var cross_min := INF                ## lo más cerca que pasó del centro
 var grunts0 := 0
 var rodeos0 := 0
+var victim = null                   ## la que cae adentro del revolcadero (el aviso de por qué nadie va)
+var notices: Array = []
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -319,7 +321,26 @@ func _process(_d: float) -> bool:
 			_check("el rodeo se cuenta", int(m.people_sim.stats.get("rodeos", 0)) > rodeos0)
 			clock.set_speed(1.0)
 			_next()
-		16:
+		16:   # Cae adentro del revolcadero con el jabalí al lado: el aviso dice por qué nadie va (6-dic, pedido del usuario)
+			victim = m.people.all().filter(func(q): return q.age(float(clock.day)) >= 18.0 and q != hunter and q != cross_who and q.fallen < 0.0)[0]
+			var nb := _nearest_boar(den_pos)
+			var bp2: Vector3 = m.wildlife.animals[nb].pos
+			var spot := bp2 + (den_pos - bp2).normalized() * 3.0 if _flat(bp2, den_pos) > 4.0 else den_pos + out_dir * 6.0
+			root.get_node("/root/Events").notify.connect(func(text, _k): notices.append(String(text)))
+			_put(victim, spot, [load("res://src/people/plan.gd").wait(60.0, "junta leña seca")])
+			victim.health = 40.0
+			m.people_sim.fall(victim)
+			_view(spot, 14.0, 0.9)
+			_next()
+		17:
+			if _wait(2500): return false
+			_shot("jabali_08_nadie_va.png")
+			var first := String(victim.name).get_slice(" ", 0)
+			var said := notices.filter(func(t): return String(t).begins_with("Nadie se acerca a levantar a %s" % first))
+			_check("el aviso dice por qué nadie va", said.size() == 1, str(said) if not said.is_empty() else str(notices.slice(maxi(notices.size() - 4, 0))))
+			_check("y nadie va con el jabalí ahí", not m.people.all().any(func(q): return q.plan.slice(q.step).any(func(x): return String(x.get("k", "")) == "rescatar")))
+			_next()
+		18:
 			print("SONDA_JABALI ", "OK" if fails == 0 else "%d FALLAS" % fails)
 			quit(0 if fails == 0 else 1)
 	return false

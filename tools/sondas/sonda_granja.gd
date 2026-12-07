@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El arte de la granja en el juego (siembra, parte 3, docs/referencias/fase11/siembra_1_granja.jpg):
 ## la granja terminada con sus cinco pilas a distintas alturas (los nabos a medias, las habas
 ## llenas, dos parvas de gavillas, el grano y el lino), la de al lado a medio hacer (el armazón),
@@ -22,8 +23,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -51,7 +52,7 @@ func _place(tipo: String, at: Vector3, part: float) -> int:
 	return id
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 240000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 240000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene

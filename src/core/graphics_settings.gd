@@ -65,7 +65,9 @@ func apply() -> void:
 		q = quality if full else "baja"
 		cap = 0 if full or SimStep.FIXED else PROBE_FPS   # con paso fijo no se espera al reloj: sin tope
 	Engine.max_fps = cap
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	# Con paso fijo tampoco se espera a la pantalla: la sincronización vertical topaba las sondas a 60 cuadros
+	# por segundo (2× a 30 fps de paso). Solo con `paso=fijo`: el juego normal la sigue teniendo.
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if SimStep.FIXED else DisplayServer.VSYNC_ENABLED)
 	var p: Dictionary = PRESETS[q]
 	RenderingServer.directional_shadow_atlas_set_size(int(p.sombras), true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(int(p.filtro))

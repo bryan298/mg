@@ -13,13 +13,14 @@ G=${GODOT:-$HOME/Documents/React/herramientas_salmar/Godot.app/Contents/MacOS/Go
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
 DIAS=$1; shift
 FIJO=(--fixed-fps 30); PASO=(paso=fijo); if [ -n "$RELOJ" ]; then FIJO=(); PASO=(); fi
-rsync -a --delete --exclude=.git --exclude=.claude "$SRC/" /tmp/salmar_ald/
-cd /tmp/salmar_ald
-OUT=/tmp/salmar_aldea; mkdir -p $OUT
+T=${SALMAR_TMP:-/tmp}   # en paralelo (varios agentes): cada uno con su SALMAR_TMP y su SALMAR_AGENTE
+rsync -a --delete --exclude=.git --exclude=.claude "$SRC/" $T/salmar_ald/
+cd $T/salmar_ald
+OUT=$T/salmar_aldea; mkdir -p $OUT
 "$G" --path . --headless --import > $OUT/import.log 2>&1
 t0=$(date +%s)
 for ms in "$@"; do
-  modo=${ms%%:*}; sem=${ms##*:}; tag=${modo:0:3}_$sem
+  modo=${ms%%:*}; sem=${ms##*:}; tag=${SALMAR_AGENTE:-}${modo:0:3}_$sem
   ( SALMAR_SONDAS=$tag perl -e 'alarm 9000; exec @ARGV' "$G" --headless "${FIJO[@]}" --path . --audio-driver Dummy -s tools/sondas/partida_emulada.gd -- semilla=$sem dias=$DIAS $modo=1 "${PASO[@]}" velocidad=30 > $OUT/${modo}_$sem.log 2>&1
     cp /tmp/salmar_sondas/reinicio/partida_$tag/registro.md $OUT/${modo}_$sem.md 2>/dev/null ) &
 done

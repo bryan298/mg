@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## La fauna en el juego (paso 12a; docs/ALDEANOS.md 5.21; referencias docs/referencias/fase12/
 ## caza_1_cazador.jpg, paneles GAME ANIMALS y THE HUNT). Los manchones de ciervos, lejos del campamento,
 ## con su manada pastando (foto). Un aldeano que se acerca: levantan la cabeza y lo miran (foto); más
@@ -28,8 +29,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -41,7 +42,7 @@ func _center() -> Vector3:
 	return m.wildlife.places[herd].centro
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 300000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
+	if Reloj.ms() > 300000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
 	if fase >= 2:   # vigila siempre: nadie en el agua, las patas en el suelo
 		for a in m.wildlife.animals.values():
 			if t.is_water(a.pos.x, a.pos.z): wet += 1

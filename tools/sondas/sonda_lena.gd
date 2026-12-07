@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El paso 11a en el juego, con input de verdad: en invierno, el mazo abre el menú y se pone la
 ## leñera; una choza con cuatro vecinos y casi sin leña se queda sin ella (el aviso de arriba, el
 ## medallón del copo sobre la choza, su panel en rojo y sin humo); el hachero tala un árbol de su
@@ -34,8 +35,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -108,7 +109,7 @@ func _firewood_total() -> float:
 	return float(m.stocks.amount("leña") + hands) + homes + m.sites.burned
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 480000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 480000: print("TIMEOUT"); quit(); return false
 	if fase >= 6 and fase < 11: _watch()
 	match fase:
 		0:
@@ -275,7 +276,7 @@ func _process(_d: float) -> bool:
 				return false
 			if not has_meta("lleva"):
 				set_meta("lleva", carrier.id)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 			_focus_on(carrier.position, 6.0)
 			if _wait(700): return false
 			_check("lleva leña al hombro (%d)" % carrier.carry_n, carrier.carry_n >= 1)

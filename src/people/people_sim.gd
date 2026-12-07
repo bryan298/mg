@@ -1391,12 +1391,28 @@ func _danger(pos: Vector3) -> bool:
 ## ¿Hay un lobo despierto, o un jabalí enojado o que defendería ese lugar, a menos de `r` m? (12c: el rescate
 ## espera que se vayan; el jabalí que hoza junto al caído en su revolcadero también cuenta, 6-dic)
 func _wolf_near(pos: Vector3, r: float) -> bool:
-	if wildlife == null or wildlife_run == null: return false
+	return _rescue_blocker(pos, r) != ""
+
+## Qué no deja ir a levantar a un caído en `pos`: "lobos", "jabali" o "" (nada).
+func _rescue_blocker(pos: Vector3, r: float) -> String:
+	if wildlife == null or wildlife_run == null: return ""
 	for id in wildlife.animals:
 		var a: Dictionary = wildlife.animals[id]
 		var angry := (String(a.especie) == "lobo" and wildlife_run.state(id) != "echado") or (String(a.especie) == "jabali" and wildlife_run.state(id) in ["carga", "grune"])
-		if angry and Vector2(a.pos.x - pos.x, a.pos.z - pos.z).length() < r: return true
-	return wildlife_run.boar_guarding(pos, r)
+		if angry and Vector2(a.pos.x - pos.x, a.pos.z - pos.z).length() < r: return "lobos" if String(a.especie) == "lobo" else "jabali"
+	return "jabali" if wildlife_run.boar_guarding(pos, r) else ""
+
+## El aviso de por qué nadie va a levantar a un caído (6-dic, pedido del usuario: el rescate espera al animal
+## y no se sabía por qué nadie iba). Puro. `blocker`: "lobos", "jabali" o "grunido" (al que iba, `who`, le gruñó
+## el jabalí); `hint`: lo que puede hacer el jugador.
+static func rescue_blocked_text(name: String, blocker: String, hours: int, hint: String = "", who: String = "") -> String:
+	var left := ("le quedan unas %d horas" % hours) if hours > 1 else "le queda menos de una hora"
+	var text := ""
+	match blocker:
+		"lobos": text = "Nadie se acerca a levantar a %s: los lobos siguen cerca. Esperan a que se vayan (%s)." % [name, left]
+		"grunido": text = "%s iba a levantar a %s y un jabalí le gruñó: esperan un rato a que se aparte (%s)." % [who, name, left]
+		_: text = "Nadie se acerca a levantar a %s: hay un jabalí al lado. Esperan a que se aparte (%s)." % [name, left]
+	return text + (" " + hint if hint != "" else "")
 
 ## La cama más cerca de `pos` (12c: al caído lo llevan ahí, no a la suya si queda lejos): [la puerta, la
 ## casa (-1: una carpa)]. Cualquier casa terminada o carpa del campamento.
@@ -2035,6 +2051,7 @@ func _shelter_from_bell(q: Person, bell: int) -> void:
 
 # ── El jabalí (12c-2; Fight, WildlifeRun._think_boar) ───────────────────────
 var _rescue_wait := {}   ## caído → hasta cuándo (horas de juego) nadie va: al que iba le gruñó el jabalí (6-dic; no se guarda)
+var _rescue_said := {}   ## caído → ya se avisó por qué nadie va (6-dic; no se guarda)
 const RESCUE_WAIT_H: float = 1.5   ## lo que tarda el jabalí en volver a moverse por su lugar (hoza de 18 a 50 s: una hora de juego son 15)
 var _boar_said := {}   ## guarida → cuándo se avisó (horas de juego)
 
@@ -2050,7 +2067,10 @@ func boar_grunt(p: Person, boar: int) -> void:
 	if p.carry == "herido" or p.carry.begins_with("presa_") or _hunting(p, boar): return
 	for i in range(p.step, p.plan.size()):   # iba a levantar a un caído: ese espera un rato (si no, va y vuelve sin parar: el revisor)
 		if String(p.plan[i].get("k", "")) == "rescatar":
-			_rescue_wait[SaveGame.whole(p.plan[i], "herido", -1)] = now_hours() + RESCUE_WAIT_H
+			var fallen_id := SaveGame.whole(p.plan[i], "herido", -1)
+			_rescue_wait[fallen_id] = now_hours() + RESCUE_WAIT_H
+			var fallen := people.get_person(fallen_id)
+			if fallen: _say_rescue_blocked(fallen, "grunido", p.name.get_slice(" ", 0))
 			break
 	var a: Dictionary = wildlife.animals[boar]
 	_set_plan(p, [Plan.back_off(_away_from(a.pos, p.position, Fight.GRUNT_M + 8.0), "se aleja: un jabalí le gruñe")])
@@ -2124,8 +2144,15 @@ func fall(p: Person) -> void:
 ## El más cerca que pueda (adulto, libre de lo urgente, fuera de peligro) deja lo que hace y decide: el
 ## rescate le gana a todo menos a lo urgente (Decider). Si los lobos todavía están, espera.
 func _send_rescuer(p: Person) -> void:
-	if wildlife_run and (wildlife_run.hunted(p.id) or wildlife_run.danger_at(p.position, -4.0)): return
-	if _wolf_near(p.position, Decider.RESCUE_CLEAR): return   # la misma compuerta que el que decide (el revisor del 6-dic: por acá se salteaba la espera del jabalí)
+	if wildlife_run and wildlife_run.hunted(p.id): return   # lo están atacando: eso ya lo dice el aviso del ataque
+	var blocker := _rescue_blocker(p.position, Decider.RESCUE_CLEAR)   # la misma compuerta que el que decide (el revisor del 6-dic: por acá se salteaba la espera del jabalí)
+	if blocker == "" and wildlife_run and wildlife_run.danger_at(p.position, -4.0):   # en lo hondo del territorio o del revolcadero
+		blocker = "lobos" if wildlife.danger_place(p.position, -4.0) == "lobo" else "jabali"
+	if blocker == "" and wildlife_run and GameClock.is_night_hour(Clock.hour) and wildlife_run.danger_at(p.position, 8.0, ["lobo"]):   # de noche el Decider no entra al territorio de los lobos (+8 m) hasta que amanece: no se despierta a nadie para nada, y se dice por qué (6-dic, sonda_lobos_aldea: al caído del borde lo dejaban sin aviso)
+		blocker = "lobos"
+	if blocker != "":
+		_say_rescue_blocked(p, blocker)
+		return
 	var now := now_hours()
 	if float(_rescue_wait.get(p.id, -1.0)) > now: return   # al último que iba le gruñó el jabalí: se espera un rato
 	var best: Person = null
@@ -2143,7 +2170,21 @@ func _send_rescuer(p: Person) -> void:
 			best = q
 	if best:
 		_rescue_sent[best.id] = now
+		_rescue_said.erase(p.id)   # va alguien: si vuelve a quedar sin nadie, se vuelve a avisar
 		interrupt(best)   # también al que duerme: lo despiertan los gritos (el rescate le gana a dormir)
+
+## Avisa una vez por qué nadie va a levantar a `p` (6-dic, pedido del usuario), con lo que puede hacer el
+## jugador: el cazador contra el jabalí, la campana contra los lobos.
+func _say_rescue_blocked(p: Person, blocker: String, who: String = "") -> void:
+	if _rescue_said.has(p.id) or people.get_person(p.id) == null: return
+	_rescue_said[p.id] = true
+	var hint := ""
+	if blocker == "lobos":
+		if sites and sites.has_bell() and sites.ringing_bell() < 0: hint = "Tocá la campana: todos adentro y el cazador sale."
+	elif sites:
+		var lodges: Array = sites.sites.filter(func(sd): return String(sd.estado) == "lista" and bool(Sites.BUILDINGS[sd.tipo].get("caza", false)))
+		if not lodges.is_empty() and not lodges.any(func(sd): return bool(sd.get("jabali", false))): hint = "El cazador puede ir por él: «Cazar jabalíes», en su cabaña."
+	Events.say(rescue_blocked_text(p.name.get_slice(" ", 0), blocker, int(ceil(p.health / BLEED_PER_HOUR)), hint, who), "warning")
 
 ## Los caídos y quién va a levantar a cada uno (para el Decider): caído → rescatador. El caído que espera que
 ## el jabalí se aparte (al que iba le gruñó: _rescue_wait) también figura, con -1: por ahora nadie va.
@@ -2758,6 +2799,8 @@ func heading(id: int) -> Vector3:
 
 func _forget_one(id: int) -> void:
 	_fails.erase(id)
+	_rescue_said.erase(id)
+	_rescue_wait.erase(id)
 	_walks.erase(id)
 	if _waiting.has(id):
 		_waiting.erase(id)

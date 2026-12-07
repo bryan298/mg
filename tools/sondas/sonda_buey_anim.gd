@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El buey de cerca, en el juego (el pulido del buey): el modelo con la luz del juego y una tira de cuadros de
 ## cada animación. Pone en el pasto, lejos del campamento, un buey por animación en fila (quieto, caminar,
 ## pastar, rumiar, echarse, echado, levantarse); la cámara va a cada uno y saca 8 fotos a lo largo de su
@@ -25,8 +26,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -50,7 +51,7 @@ func _pose(frac: float) -> void:
 		ap.seek(frac * len, true)
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 300000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 300000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -84,7 +85,7 @@ func _process(_d: float) -> bool:
 			_shot("tira_%s_%02d.png" % [ANIMS[k / STEPS], k % STEPS])
 			k += 1
 			fase = 1 if k < STEPS * ANIMS.size() else 3
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 		3:
 			# De cerca, de tres cuartos (el panel 1 de la referencia)
 			_pose(0.0)

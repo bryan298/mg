@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El pase de arte del 8.2 (docs/referencias/fase8/clima_8.2.jpg): fotos de la interfaz para comparar
 ## con la referencia, siempre en el mismo estado: la barra de arriba (día 4 de primavera, 07:30,
 ## lluvia, con troncos, leña, sal y comida), tres avisos, el panel de una casa con su leña, su
@@ -24,8 +25,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + tag + "_" + n)
 	print("FOTO ", OUT + tag + "_" + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -45,7 +46,7 @@ static func _fotos() -> String:
 	return OS.get_environment("TEMP").replace("\\", "/") if OS.get_name() == "Windows" else "/tmp"
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 240000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 240000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene

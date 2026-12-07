@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El paso 9.1 en el juego: Cosechar, la primera orden del jugador (como la herramienta de
 ## Farthest Frontier). Con input de verdad: H prende la herramienta y se ARRASTRA un recuadro
 ## con el mouse sobre un grupo del borde del bosque. Después, a ×5, los peones van, talan,
@@ -30,8 +31,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -62,7 +63,7 @@ func _focus_on(pos: Vector3, zoom: float) -> void:
 	m.camera_rig.focus(Vector3(pos.x, t.ground_height(pos.x, pos.z), pos.z), zoom)
 
 func _process(d: float) -> bool:
-	if Time.get_ticks_msec() > 400000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 400000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -150,7 +151,7 @@ func _process(d: float) -> bool:
 						chop_id = p.id
 						clock.set_speed(1.0)
 						_focus_on(p.position, 7.0)
-						t0 = Time.get_ticks_msec()
+						t0 = Reloj.ms()
 						break
 			elif chop_n < 4:
 				var cp = m.people.get_person(chop_id)
@@ -167,9 +168,9 @@ func _process(d: float) -> bool:
 					if p.carry == "madera" and p.walking:
 						clock.set_speed(1.0)
 						_focus_on(p.position, 6.0)
-						shots["lleva"] = Time.get_ticks_msec()
+						shots["lleva"] = Reloj.ms()
 						break
-			elif shots["lleva"] is int and Time.get_ticks_msec() - shots["lleva"] > 500:
+			elif shots["lleva"] is int and Reloj.ms() - shots["lleva"] > 500:
 				var who = m.people.all().filter(func(p): return p.carry == "madera")
 				if not who.is_empty(): m.camera_rig.position = Vector3(who[0].position.x, m.camera_rig.position.y, who[0].position.z)
 				_shot("cosecha_04_lleva_tronco.png")

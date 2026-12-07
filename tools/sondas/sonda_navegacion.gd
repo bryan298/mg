@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## La navegación horneada: caminos reales del servidor desde el campamento al faro y a
 ## puntos repartidos por la isla. Controla que no pisen agua y que no sean absurdamente
 ## largos, los dibuja en naranja y saca fotos.
@@ -15,10 +16,10 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 180000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 180000: print("TIMEOUT"); quit(); return false
 	var m = current_scene
 	if m == null or not "nav" in m or m.nav == null: return false
 	var t = root.get_node("/root/Game").terrain

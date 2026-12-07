@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El abrigo de piel, de cerca (paso 12e; docs/referencias/fase12/caza_2_cuero_ropa.jpg, paneles CLOTHES y
 ## WINTER). Un aldeano y una aldeana con abrigo, quietos en la plaza mirando a +X: comprueba que la capa
 ## se ve, va en la columna y se va cuando se gasta; fotos de costado, de frente, de atrás y de tres cuartos.
@@ -24,8 +25,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -34,7 +35,7 @@ func _coat(p):
 	return body.get("abrigo")
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 240000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
+	if Reloj.ms() > 240000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
 	if who != null:   # quietos en su lugar, mirando a +X
 		who.position = spot
 		who.heading = Vector3(1, 0, 0)
@@ -78,7 +79,7 @@ func _process(_d: float) -> bool:
 			if _wait(900): return false
 			_shot("abrigo_%s.png" % VIEWS[vi][0])
 			vi += 1
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 			if vi >= VIEWS.size(): _next()
 		3:   # se gasta: no se ve más
 			if _wait(200): return false

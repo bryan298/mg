@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El resto del 9.2 en el juego, con input de verdad: V pone una choza (la primera casa); el
 ## pasto de adentro desaparece; un clic sobre la obra abre su panel y el botón de prioridad la
 ## sube; los peones le llevan los troncos y la levantan; se mudan cuatro y de noche duermen ahí
@@ -24,8 +25,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -63,7 +64,7 @@ func _give_wood(n: int) -> void:   # lo ya cosechado (como si se hubiera talado 
 	m.stocks.harvested("madera", n)
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 420000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 420000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -102,13 +103,13 @@ func _process(_d: float) -> bool:
 			_check("la entrada del menú prende la choza", m.build_tool.active and m.build_tool.tipo == "choza" and not m.toolbar._menu.visible)
 			_move(_screen(spot))
 			fase = 31   # el fantasma, y después el clic que pone la obra (fase 4)
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 		31:
 			if _wait(700): return false
 			_shot("choza_01_fantasma.png")
 			_click(_screen(spot))
 			fase = 4
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 		4:
 			if _wait(600): return false
 			hut = m.sites.sites[0].id if m.sites.sites.size() == 1 else -1
@@ -132,7 +133,7 @@ func _process(_d: float) -> bool:
 				set_meta("armazon", true)
 				clock.set_speed(1.0)
 				_focus_on(s.pos, 14.0)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 			if has_meta("armazon") and not has_meta("armazon_foto") and not _wait(900):
 				set_meta("armazon_foto", true)
 				_shot("choza_025_armazon.png")
@@ -147,8 +148,8 @@ func _process(_d: float) -> bool:
 		7:
 			if _wait(1500): return false
 			if (not m.nav._dirty.is_empty() or not m.nav._baking.is_empty()) and _wait(12000): return false   # que la malla ya tenga la casa
-			if not has_meta("malla_ms"): set_meta("malla_ms", Time.get_ticks_msec())
-			if Time.get_ticks_msec() - int(get_meta("malla_ms")) < 1000: return false   # y que el mapa la haya tomado (se sincroniza en el cuadro siguiente)
+			if not has_meta("malla_ms"): set_meta("malla_ms", Reloj.ms())
+			if Reloj.ms() - int(get_meta("malla_ms")) < 1000: return false   # y que el mapa la haya tomado (se sincroniza en el cuadro siguiente)
 			_shot("choza_03_terminada.png")
 			# La casa terminada se rodea: un camino de un costado al otro no pasa por adentro
 			var hs = m.sites.get_site(hut)

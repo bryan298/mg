@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## La casa que crece en el juego (docs/ALDEANOS.md 5.23; referencia docs/referencias/fase14/talleres_y_casa.jpg,
 ## fila THE HOUSE THAT GROWS): una choza terminada con su familia; la ropa de lino en una pila (la van a
 ## buscar y se la ponen), leña en la casa y comida variada; cuando tiene lo que pide, el aviso; un clic
@@ -28,8 +29,8 @@ func _shot(n: String, ui := false) -> void:
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	for c in m.get_children(): if c is CanvasLayer: c.visible = true
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -67,14 +68,14 @@ func _residents() -> Array:
 	return m.people.all().filter(func(p): return p.home == house)
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 480000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 480000: print("TIMEOUT"); quit(); return false
 	if not _pending.is_empty():
-		if _head_due < 0: _head_due = Time.get_ticks_msec() + int(_pending[0][0])
-		if Time.get_ticks_msec() < _head_due: return false
+		if _head_due < 0: _head_due = Reloj.ms() + int(_pending[0][0])
+		if Reloj.ms() < _head_due: return false
 		_head_due = -1
 		var f: Callable = _pending.pop_front()[1]
 		f.call()
-		t0 = Time.get_ticks_msec()
+		t0 = Reloj.ms()
 		return false
 	match fase:
 		0:

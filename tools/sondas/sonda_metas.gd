@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## Las metas por edificio en el juego (paso 10·1; panel 1, 5 y 6 de docs/referencias/fase10/logistica_4_interfaz.jpg):
 ## la choza de la recolectora con su recolectora; desde su panel se prende "Parar y volver solo" y se baja
 ## "Parar en" con el −; llena su pila hasta el tope: para, el aviso dice cuánto hay con el producto
@@ -23,8 +24,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -45,7 +46,7 @@ func _worker() -> Object:
 	return null
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 240000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 240000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene

@@ -4171,6 +4171,16 @@ Pedido del usuario: "arreglá el camino del jabalí y el cementerio". Detalle en
 - **El revisor encontró siete cosas, todas arregladas:** el que despierta al más cercano para que vaya a levantar a un caído (`_send_rescuer`) se salteaba la espera del jabalí y cortaba al que se alejaba (la cadena seguía abierta por ahí); ir y alejarse sin fin cuando el jabalí está entre el que va y el caído (ahora ese caído espera hora y media); el que llevaba al herido a una cama del otro lado cruzaba el revolcadero (ahora sale y entra por el borde de su lado; el que huye, derecho, como antes); el rodeo se aplicaba también a los animales, los bueyes y el bote; el costo (ahora cuentas de segmento contra círculo: de 1,5 ms a 0,055 ms por rodeo); el aviso del cementerio lleno que salía de más; y detalles. Con su prueba al azar (3.000 caminos entre zonas que se pisan), ninguno cruza una zona sin avisar.
 - **Pruebas:** 789, con mutación; las sondas del área sin fallas; la del jabalí suma una fase con la malla de verdad: rodea el revolcadero a 23,9 m sin que le gruñan.
 - **Lo que queda:** el cementerio que traza el jugador emulado es chico (12 lugares) y el segundo tarda con la aldea diezmada; la última helada no deja quién entierre.
+- **Después, a pedido del usuario: el aviso de por qué nadie va a levantar a un caído** ("Nadie se acerca a levantar a Olalla: hay un jabalí al lado. Esperan a que se aparte (le quedan unas 19 horas)."), una vez por caída, con lo que puede hacer el jugador (el cazador o la campana). Visto en la sonda del jabalí.
+
+## Dos tandas de agentes en paralelo (6 de diciembre, noche)
+
+Pedido del usuario: "un agente para cada una, 20 minutos" y, en la segunda, girar libre las construcciones e imantarlas a los caminos "como Manor Lords". Detalle en `docs/ALDEANOS.md` 5.28 y 5.29; sin commits.
+- **La leña:** el frío era del jugador emulado (una leñera sola), no del equilibrio: con una cada 3 casas, las muertes de frío en tres años bajan de 84 a 41 y los vivos al final suben (11 → 18, 8 → 18, 3 → 13).
+- **Construir:** la rueda gira de a 5°, R al ángulo recto, clic y arrastrar gira libre; cerca de un camino la construcción se imanta mirándolo (Ctrl no); el camino se pega a cualquiera de los cuatro lados de una construcción.
+- **Talleres junto a su insumo** (en el jugador emulado): tejas 0 → 20. **Los lobos**, medidos: rematan como se decidió; caer junto a la guarida es morir (el usuario: queda así). **Sed y hambre:** un arreglo chico y dos opciones medidas que no alcanzan; lo de fondo es guardar agua y comida para el invierno.
+- **Sondas:** 55 a tiempo de juego. **La comida:** dos opciones medidas para que el usuario elija (los cultivos al doble equilibra el primer año).
+- 804 pruebas bien.
 
 ## Lo que sigue
 

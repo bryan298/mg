@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## La curandera en el juego (paso 12d; docs/ALDEANOS.md 5.21; docs/referencias/fase12/salud_4_curandero.jpg,
 ## paneles HEALER'S HUT, THE HEALER, TREATING y WOUNDED). La choza con su huerta y su curandera: junta hierbas
 ## (foto); un herido camina a su mesa y se sienta (foto); ella le cura la herida con una hierba (foto) y
@@ -25,8 +26,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -45,7 +46,7 @@ func _put(p, at: Vector3, plan: Array) -> void:
 	p.step = 0
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 600000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
+	if Reloj.ms() > 600000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
 	match fase:
 		0:
 			m = current_scene
@@ -94,7 +95,7 @@ func _process(_d: float) -> bool:
 			if String(healer.current_step().get("k", "")) == "huerta" and not healer.walking:
 				clock.set_speed(1.0)
 				_view(healer.position, 14.0)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 3
 				return false
 			if _wait(60000): return false
@@ -126,7 +127,7 @@ func _process(_d: float) -> bool:
 		5:   # sentada a la mesa
 			if String(ana.current_step().get("k", "")) == "curarse" and not ana.walking:
 				_view(ana.position, 10.0, 0.8)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 6
 				return false
 			if _wait(60000): return false
@@ -151,7 +152,7 @@ func _process(_d: float) -> bool:
 			if ana.treated_until > float(clock.day) + clock.hour / 24.0:
 				_check("la curó", true)
 				_check("con una hierba", ana.treated_herbs)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 9
 				return false
 			if _wait(30000): return false
@@ -163,7 +164,7 @@ func _process(_d: float) -> bool:
 			var venda = body.get("venda")
 			if ana.walking and venda != null and venda.visible:
 				_view(ana.position, 7.0, 1.4)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 10
 				return false
 			if _wait(30000): return false
@@ -188,7 +189,7 @@ func _process(_d: float) -> bool:
 			if String(cira.current_step().get("k", "")) == "paciente":
 				_check("al caído lo llevan a una cama de la curandera", int(cira.current_step().get("obra", -1)) == hut, str(cira.current_step()))
 				_check("adentro", cira.hidden())
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 12
 				return false
 			if _wait(120000): return false

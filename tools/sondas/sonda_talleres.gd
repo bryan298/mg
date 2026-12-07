@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## Los talleres en el juego (docs/ALDEANOS.md 5.23): los nueve terminados alrededor del campamento, con
 ## su pila; seis con un trabajador (molino y panadería, telar y sastrería, aserradero y cantera), las
 ## pilas de lo que piden cargadas como si hubiera habido cosecha; el reloj a ×5 hasta que cada uno dé lo
@@ -33,8 +34,8 @@ func _shot(n: String) -> void:
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	for c in m.get_children(): if c is CanvasLayer: c.visible = true
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -48,7 +49,7 @@ func _made(tipo: String) -> int:
 	return int(m.stocks.produced.get(DA[tipo], 0)) - int(base.get(tipo, 0))
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 420000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 420000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -107,8 +108,8 @@ func _process(_d: float) -> bool:
 			for tipo in CON_GENTE:
 				if ids.has(tipo) and _made(tipo) <= 0: all_done = false
 			if not all_done and _wait(240000):
-				if Time.get_ticks_msec() - shot_i > 20000:   # cada 20 s, qué hace cada uno (shot_i sirve de reloj hasta las fotos)
-					shot_i = Time.get_ticks_msec()
+				if Reloj.ms() - shot_i > 20000:   # cada 20 s, qué hace cada uno (shot_i sirve de reloj hasta las fotos)
+					shot_i = Reloj.ms()
 					for tipo in CON_GENTE:
 						for p in m.people.all():
 							if ids.has(tipo) and p.job == int(ids[tipo]): print("  %s %.1f h · %s: %s" % [tipo, clock.hour, p.name.get_slice(" ", 0), p.plan[p.step].que if p.step < p.plan.size() else "pensando"])

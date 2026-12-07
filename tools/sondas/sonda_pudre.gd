@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El paso 11c en el juego: la comida que se pudre. Un día de verano, la choza del pescador con 24
 ## pescados frescos en su pila (sin pescadores: que no entre pescado nuevo); el panel y la barra de
 ## arriba dicen cuánto se pudre por día; la gente come primero lo que antes se pudre; al pasar el
@@ -34,8 +35,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -67,7 +68,7 @@ func _coast_spot() -> Vector3:
 	return Vector3.INF
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 540000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 540000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -112,7 +113,7 @@ func _process(_d: float) -> bool:
 				shot_card = true
 				clock.set_speed(0.0)
 				m.site_card.select(hut)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 10
 				return false
 			if clock.day == day0: return false
@@ -134,7 +135,7 @@ func _process(_d: float) -> bool:
 			_check("y se ve podrido", tint.a > 0.4, "%.2f" % tint.a)
 			_focus_on(m.stocks.piles[pile].centro, 5.0)
 			fase = 11
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 		11:
 			if _wait(900): return false
 			_shot("pudre_02_moscas_de_cerca.png")
@@ -181,7 +182,7 @@ func _process(_d: float) -> bool:
 			_check("y no hay moscas", wf == null or not wf.emitting)
 			_focus_on(m.stocks.piles[pile].centro, 6.0)
 			fase = 4
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 		4:
 			if _wait(900): return false
 			_shot("pudre_04_invierno.png")

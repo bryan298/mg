@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El paso 10c en el juego: vivir cerca del trabajo. La salina en la costa (en las semillas medidas,
 ## a ~250 m del campamento) con dos salineros:
 ##   1. un día de verano viviendo en las carpas del campamento: cuántos sacos de sal y en qué se
@@ -50,8 +51,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -119,7 +120,7 @@ func _report(name: String, days: float) -> void:
 	print("   caminando en total: %.1f de %.1f h (%d %%)" % [walk, total, roundi(walk / maxf(total, 0.01) * 100.0)])
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 1100000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 1100000: print("TIMEOUT"); quit(); return false
 	if fase >= 3: _account()
 	match fase:
 		0:

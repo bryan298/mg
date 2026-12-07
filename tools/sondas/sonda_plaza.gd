@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El atardecer del día típico del GDD (paso 8.2): a las 17:30 los que terminaron se juntan en
 ## ronda en el medio del campamento, mirando al medio, sin encimarse; y con la última luz se van a
 ## dormir. (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
@@ -19,13 +20,13 @@ func _initialize() -> void:
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
 
 func _chatting() -> Array:
 	return m.people.all().filter(func(p): return not p.walking and p.current_step().get("que", "") == "charla en la plaza")
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 300000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 300000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -45,7 +46,7 @@ func _process(_d: float) -> bool:
 			if c.size() >= 5 and not shot:
 				shot = true
 				clock.set_speed(1.0)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 			if shot and not _wait(1500) and not has_meta("foto"):
 				set_meta("foto", true)
 				RenderingServer.force_draw(true, 0.0)

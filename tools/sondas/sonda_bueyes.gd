@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## Los bueyes en el juego (paso 10·3; docs/referencias/fase10/logistica_1_bueyes.jpg). Parte a
 ## (paneles 1 y 2): al empezar, los dos del naufragio atados a la estaca al lado del campamento, con la
 ## soga, pastan y miran; se termina un corral (el aviso con el buey); caminan solos hasta él y entran por
@@ -47,8 +48,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -71,7 +72,7 @@ func _said(part: String) -> String:
 	return ""
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 600000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 600000: print("TIMEOUT"); quit(); return false
 	if fase == 2:
 		for x in m.oxen.oxen: _gait("solo", int(x.id), m.oxen_run.walking(int(x.id)), _d)
 	elif fase >= 6 and fase <= 10 and boy != null and ox_id >= 0:
@@ -285,12 +286,12 @@ func _process(_d: float) -> bool:
 			if not shots.has("tira"):
 				_shot("bueyes_05_arrastra.png")
 				shots["tira"] = 0
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				return false
 			_focus_on(m.oxen.get_ox(ox_id).pos, 10.0)   # la cámara lo sigue: se ve el paso y la rastra
 			_shot("arrastre_%02d.png" % int(shots.tira))
 			shots.tira = int(shots.tira) + 1
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 			if int(shots.tira) < 8: return false
 			clock.set_speed(3.0)
 			_next()
@@ -467,7 +468,7 @@ func _gait(tag: String, id: int, should_walk: bool, d: float) -> void:
 	var pr: Dictionary = _gp.get(id, {})
 	var lines: PackedStringArray = _csv.get(tag, PackedStringArray(["id,t,d,x,z,yaw,anim,vel_anim,debe,gx,gz"]))
 	var gx: Vector3 = boy.position if boy != null else Vector3.ZERO
-	lines.append("%d,%.3f,%.4f,%.3f,%.3f,%.3f,%s,%.2f,%d,%.3f,%.3f" % [id, Time.get_ticks_msec() / 1000.0, d, ox.pos.x, ox.pos.z, float(b.yaw), anim, ap.get_playing_speed() if ap else 0.0, 1 if should_walk else 0, gx.x, gx.z])
+	lines.append("%d,%.3f,%.4f,%.3f,%.3f,%.3f,%s,%.2f,%d,%.3f,%.3f" % [id, Reloj.ms() / 1000.0, d, ox.pos.x, ox.pos.z, float(b.yaw), anim, ap.get_playing_speed() if ap else 0.0, 1 if should_walk else 0, gx.x, gx.z])
 	_csv[tag] = lines
 	_gp[id] = {"pos": ox.pos, "yaw": float(b.yaw), "anim": anim, "anim_v": (ap.get_playing_speed() * float(m.oxen_view.WALK_V)) if ap else 0.0, "v": 0.0, "d": d, "tag": tag, "moved": bool(pr.get("moved", false)) and pr.get("tag", "") == tag}
 	if pr.is_empty() or pr.tag != tag: return

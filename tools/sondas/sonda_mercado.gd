@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El mercado, parte a, en el juego (paso 10·4; docs/referencias/fase10/logistica_3_mercado.jpg): el
 ## puesto se levanta (los postes, el armazón, el toldo con la escalera: panel 2); terminado está vacío;
 ## su mercader, con el delantal, va a las pilas y vuelve con el canasto, el atado a la espalda y el
@@ -29,8 +30,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -94,7 +95,7 @@ func _spot(tipo: String, from: Vector3, r0: int, r1: int) -> Vector3:
 	return Vector3.INF
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 600000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 600000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -194,8 +195,8 @@ func _process(_d: float) -> bool:
 					var dir := (away * 0.6 + right) if k == "leña" else (right - away * 0.25)
 					m.camera_rig.yaw = atan2(dir.x, dir.z)
 					_focus_on(merchant.position, 6.5)
-					_next_shot = {"k": k, "at": Time.get_ticks_msec() + 400}
-			if not _next_shot.is_empty() and Time.get_ticks_msec() >= int(_next_shot.at):
+					_next_shot = {"k": k, "at": Reloj.ms() + 400}
+			if not _next_shot.is_empty() and Reloj.ms() >= int(_next_shot.at):
 				_focus_on(merchant.position, 6.5)
 				_shot("mercado_05_lleva_%s.png" % {"comida": "canasto", "leña": "lena", "agua": "balde"}[_next_shot.k])
 				_next_shot = {}

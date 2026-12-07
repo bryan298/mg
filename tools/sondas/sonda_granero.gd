@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El arte del 10c en el juego (docs/referencias/fase10/pozo_granero_10c.jpg): el pozo del barrio y
 ## el granero terminados con sus pilas, los dos a medio hacer, el agua de abajo al poner un pozo
 ## (fantasma verde donde hay agua dulce, rojo en la costa salobre), un peón con el saco al hombro
@@ -25,8 +26,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -56,7 +57,7 @@ func _place(tipo: String, at: Vector3, part: float) -> int:
 	return id
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 300000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 300000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -167,7 +168,7 @@ func _process(_d: float) -> bool:
 					fase = 8
 					return false
 				clock.set_speed(1.0)   # sigue caminando: la cámara lo acompaña de costado
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				return false
 			var h: Vector3 = sack_who.heading
 			if h.length() > 0.1: m.camera_rig.yaw = atan2(h.x, h.z) + PI * 0.5   # de costado: se ve el hombro
@@ -180,7 +181,7 @@ func _process(_d: float) -> bool:
 			_check("un peón lleva comida al granero en un saco, al hombro", on_shoulder, "%s, %d %s · al hombro: %s · de cerca: %s" % [sack_who.name, sack_who.carry_n, sack_who.carry, str(on_shoulder), str(not body.is_empty())])
 			_shot("granero_06_saco.png")
 			_focus_on(sack_who.position, 3.2)   # bien de cerca, de costado
-			t0 = Time.get_ticks_msec()
+			t0 = Reloj.ms()
 			fase = 61
 			return false
 		61:

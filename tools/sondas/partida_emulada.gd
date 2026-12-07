@@ -86,7 +86,7 @@ var street_tries := {}         ## tramo → el día que se probó y no se pudo
 var built := {}                ## tipo → [obra, …]: todo lo que puso el jugador (también lo del primer año)
 var special: Array = []        ## las obras con lugar propio (la costa, las rocas, la orilla): les traza un camino
 var staffed := {}              ## obra → días que amaneció con gente
-var could := {}                ## obra → días con gente y con lo que pide a mano (o sin pedir nada)
+var could := {}                ## obra → días con gente y con lo que pide a mano: a CRAFT_REACH m, con leña si es horno (o sin pedir nada)
 var pile_max := {}             ## obra → lo más que tuvo en sus pilas
 var plan_i := 0                ## hasta dónde llegó en VILLAGE_PLAN
 var plan_skip := {}            ## paso del plan → el día que no hubo lugar (vuelve a probar a los 3 días)
@@ -983,10 +983,10 @@ const VILLAGE_GOODS := ["harina", "tela", "ropa", "zapatos", "tablones", "tejas"
 ## Dónde: "lote" (sobre una calle), "lugar" (el suyo: la costa, las rocas, la orilla), "trazado" (el cementerio).
 const VILLAGE_PLAN := [
 	["granja", 1, 13, "lugar", ""], ["pozo", 3, 0, "lote", ""], ["granero", 5, 0, "lote", ""], ["curandera", 7, 0, "lote", ""],
-	["cantera", 8, 0, "lugar", ""], ["aserradero", 9, 0, "lote", ""], ["curtiduria", 10, 0, "lote", "cazador"],
+	["cantera", 8, 0, "lugar", ""], ["aserradero", 9, 0, "lote", ""], ["curtiduria", 10, 0, "junto", "cazador"],
 	["salina", 11, 0, "lugar", ""], ["saladero", 12, 0, "lote", "salina"], ["barrero", 13, 0, "lugar", ""],
-	["horno_tejas", 14, 0, "lote", "barrero"], ["tejedor", 15, 0, "lote", ""], ["sastre", 16, 0, "lote", "tejedor"],
-	["zapatero", 17, 0, "lote", "cazador"], ["molino", 18, 0, "lote", ""], ["panaderia", 19, 0, "lote", "molino"],
+	["horno_tejas", 14, 0, "junto", "barrero"], ["tejedor", 15, 0, "lote", ""], ["sastre", 16, 0, "lote", "tejedor"],
+	["zapatero", 17, 0, "junto", "cazador"], ["molino", 18, 0, "lote", ""], ["panaderia", 19, 0, "lote", "molino"],
 	["campana", 20, 0, "lote", ""], ["corral", 21, 0, "lote", ""], ["cementerio", 22, 0, "trazado", ""], ["fosa", 23, 0, "lote", ""],
 	["pescador", 24, 13, "lugar", ""], ["granja", 25, 22, "lugar", ""],
 ]
@@ -1026,6 +1026,7 @@ func _play_village() -> void:
 	_village_fields()
 	_village_upgrades()
 	_village_stone()
+	_village_firewood()
 	_staff_village()
 
 func _sites_of(tipo: String, done := false) -> Array:
@@ -1225,6 +1226,7 @@ func _village_plan() -> void:
 
 func _village_place(tipo: String, where: String) -> int:
 	if where == "lote": return _place_on_lot(tipo, true)
+	if where == "junto": return _place_near_input(tipo)
 	var keep_t: String = m.build_tool.tipo
 	var keep_y: float = m.build_tool.yaw
 	var id := -1
@@ -1261,6 +1263,71 @@ func _village_place(tipo: String, where: String) -> int:
 	m.build_tool.yaw = keep_y
 	if id >= 0: special.append(id)
 	return id
+
+## De dónde sale lo que pide cada taller (src/work/sites.gd, `taller.de`; la curtiduría, la piel): la obra
+## que deja esa pila. El jugador pone el taller al lado (docs/ALDEANOS.md 5.28: con el barrero a 123 m el
+## tejero cocía una vez en 9 días; la piel del cazador a 60 m).
+const INPUT_FROM := {"horno_tejas": "barrero", "curtiduria": "cazador", "zapatero": "cazador", "panaderia": "molino"}
+const NEAR_LOT_M: float = 25.0   ## un lote de la calle sirve si queda a tanto de la obra que da el insumo
+const NEAR_SPOT_M: int = 40      ## si no, un lugar propio alrededor de ella, hasta tantos metros
+
+## Pone el taller junto a la obra que da lo que pide: el lote libre más cerca de ella si está sobre la calle
+## (el molino), si no un lugar propio a su alrededor con la puerta hacia ella (el barrero, el cazador), y si
+## nada sirve, en la calle como antes.
+func _place_near_input(tipo: String) -> int:
+	var from_t: String = String(INPUT_FROM.get(tipo, ""))
+	var deps: Array = _sites_of(from_t, true) if from_t != "" else []
+	if deps.is_empty(): deps = _sites_of(from_t) if from_t != "" else []
+	if deps.is_empty(): return _place_on_lot(tipo, true)
+	var c: Vector3 = deps[0].pos
+	var id := _place_on_lot_near(tipo, c, NEAR_LOT_M)
+	if id >= 0:
+		log.append("<!-- día %d: aldea: %s en el lote más cerca de %s (%d m) -->" % [clock.day, String(m.sites.BUILDINGS[tipo].nombre), String(m.sites.BUILDINGS[from_t].nombre), roundi(Vector2(m.sites.get_site(id).pos.x - c.x, m.sites.get_site(id).pos.z - c.z).length())])
+		return id
+	var keep_t: String = m.build_tool.tipo
+	var keep_y: float = m.build_tool.yaw
+	m.build_tool.tipo = tipo
+	var r: float = float(m.sites.BUILDINGS[tipo].radio)
+	for pass_i in 2:   # primero sin talar; después, marcando los árboles que tapan (como el clic)
+		for ring in range(5, NEAR_SPOT_M, 2):
+			for k in 24:
+				if id >= 0: break
+				var q: Vector3 = c + Vector3(cos(k * TAU / 24.0), 0, sin(k * TAU / 24.0)) * float(ring)
+				q.y = t.ground_height(q.x, q.z)
+				m.build_tool.yaw = atan2(c.x - q.x, c.z - q.z)   # la puerta (+Z) hacia la obra del insumo
+				if _on_village(q, r + 5.0) or String(m.build_tool.check(q, pass_i == 1)) != "": continue
+				id = int(m.build_tool.place_at(q, pass_i == 1))
+			if id >= 0: break
+		if id >= 0: break
+	m.build_tool.tipo = keep_t
+	m.build_tool.yaw = keep_y
+	if id >= 0:
+		special.append(id)
+		log.append("<!-- día %d: aldea: %s junto a %s (%d m) -->" % [clock.day, String(m.sites.BUILDINGS[tipo].nombre), String(m.sites.BUILDINGS[from_t].nombre), roundi(Vector2(m.sites.get_site(id).pos.x - c.x, m.sites.get_site(id).pos.z - c.z).length())])
+		return id
+	return _place_on_lot(tipo, true)
+
+## Como _place_on_lot, pero el lote libre más cerca de `c`, si queda a menos de `max_d` m.
+func _place_on_lot_near(tipo: String, c: Vector3, max_d: float) -> int:
+	_plan_street()
+	var cand: Array = lots.filter(func(l): return not bool(l.usado) and Vector2(float(l.en.x) - c.x, float(l.en.z) - c.z).length() < max_d)
+	cand.sort_custom(func(a, b): return Vector2(float(a.en.x) - c.x, float(a.en.z) - c.z).length() < Vector2(float(b.en.x) - c.x, float(b.en.z) - c.z).length())
+	var keep_t: String = m.build_tool.tipo
+	var keep_y: float = m.build_tool.yaw
+	var out := -1
+	m.build_tool.tipo = tipo
+	for lot in cand:
+		if out >= 0: break
+		m.build_tool.yaw = _lot_yaw(lot)
+		var q := _lot_pos(lot, tipo)
+		if String(m.build_tool.check(q, true)) != "": continue
+		out = int(m.build_tool.place_at(q, true))
+		if out >= 0:
+			lot.usado = true
+			road_to[out] = -1
+	m.build_tool.tipo = keep_t
+	m.build_tool.yaw = keep_y
+	return out
 
 ## Un lugar para `tipo` alrededor de `c` (de `r0` a `r1` m), que no pise la aldea.
 func _spot_around(tipo: String, c: Vector3, r0: int, r1: int) -> Vector3:
@@ -1463,6 +1530,35 @@ func _craft_ready(id: int, tipo: String, free: Dictionary) -> bool:
 	var cap := {"cantera": 30, "barrero": 10, "aserradero": 14, "horno_tejas": 20, "molino": 10, "panaderia": 12, "tejedor": 6, "sastre": 6, "zapatero": 6}
 	return int(free.get(String(rc.a), 0)) < int(cap.get(tipo, 12))
 
+## La leña como un buen jugador (el frío era lo que más mataba en la aldea de muestra: una leñera para
+## ocho casas y la leña de las casas en cero en invierno): una leñera cada LENERA_HOMES casas que van a
+## quemar leña (homes_count), puesta junto al bosque, de a una y con prioridad.
+const LENERA_HOMES := 3
+var _firewood_day := -1
+func _village_firewood() -> void:
+	if _firewood_day == clock.day: return
+	_firewood_day = clock.day
+	var homes: int = m.sites.homes_count()
+	var leneras := _sites_of("lenera")
+	var want_n: int = maxi(1, ceili(float(homes) / float(LENERA_HOMES)))
+	if leneras.size() >= want_n: return
+	if leneras.any(func(sd): return String(sd.estado) != "lista"): return   # de a una
+	var at := _job_spot("lenera", "arbol", 8)
+	if at == Vector3.INF: return
+	var keep: String = m.build_tool.tipo
+	m.build_tool.tipo = "lenera"
+	var id := int(m.build_tool.place_at(at))
+	m.build_tool.tipo = keep
+	if id < 0: return
+	m.sites.set_priority(id, 1)
+	log.append("<!-- día %d: aldea: leña: %d casas para %d leñeras: el jugador pone otra (obra %d; leña %d de %d) -->" % [clock.day, homes, leneras.size(), id, int(m.sites.firewood_total(m.stocks)), m.sites.suggested_firewood(homes)])
+
+## ¿Lo guardado no alcanza para un invierno entero con las casas que hay?
+func _firewood_short() -> bool:
+	var homes: int = m.sites.homes_count()
+	if homes <= 0: return false
+	return m.sites.winter_days(m.sites.firewood_total(m.stocks), homes) < float(load("res://src/core/clock.gd").DAYS_PER_SEASON)
+
 ## La gente, cada mañana (desde el segundo año): lo de comer y la leña primero; peones de sobra para
 ## las obras; y con lo que queda, los demás por turno (el que menos días tuvo gente, primero), solo los
 ## que tienen con qué trabajar. Lo que no entra queda sin gente ese día.
@@ -1490,7 +1586,13 @@ func _staff_village() -> void:
 	for sd in _sites_of("pescador", true):
 		if k == 0 or adults >= 13: want.append([int(sd.id), 1])
 		k += 1
-	for sd in _sites_of("lenera", true): want.append([int(sd.id), 2 if season >= 2 and adults >= 8 else 1])
+	# La leña (como un buen jugador): desde el verano, o cuando lo guardado no alcanza para un invierno,
+	# cada leñera con sus dos hacheros; y si falta, antes que el pescador y la granja de más
+	var wood_short: bool = _firewood_short()
+	var wood: Array = []
+	for sd in _sites_of("lenera", true): wood.append([int(sd.id), 2 if (season >= 1 or wood_short) and adults >= 6 else 1])
+	if wood_short and season >= 1: want = wood + want
+	else: want.append_array(wood)
 	want.append_array(farm_extra)
 	var hurt: bool = m.people.all().any(func(p): return p.sick != "" or p.wounded or p.fallen >= 0.0)
 	if hurt:
@@ -1591,17 +1693,35 @@ func _trace_streets() -> void:
 			log.append("<!-- día %d: aldea: la calle (%s) no se pudo trazar: %s · cerca: %s -->" % [clock.day, String(e[0]), w, ", ".join(near) if not near.is_empty() else "nada"])
 		return
 
+const CRAFT_REACH: float = 40.0   ## "a mano": la pila de lo que pide a no más de tantos metros del taller
+
+## ¿Pudo trabajar hoy el taller? Lo que mira el que trabaja ahí (Decider, Crafts.wait_why; acá a mano, sin
+## tipos del juego: regla 8): lo que pide, libre en la pila más cerca, y la leña del horno (la guardada o
+## libre en una pila); además, que lo que pide esté a mano (a CRAFT_REACH m). Antes contaba la arcilla del
+## barrero a 123 m como "a mano" y no miraba la leña. La pila llena no cuenta acá (no es "sin lo que pide").
+func _could_work(sd: Dictionary) -> bool:
+	var info: Dictionary = m.sites.BUILDINGS[sd.tipo]
+	if bool(info.get("curte", false)):   # la curtiduría: una piel de la pila del cazador
+		var hp: int = m.stocks.pile_of("piel", sd.pos)
+		return hp >= 0 and sd.pos.distance_to(m.stocks.piles[hp].uso) <= CRAFT_REACH
+	var rc: Dictionary = info.get("taller", {})
+	if rc.is_empty() or String(rc.get("de", "")) == "": return true   # la cantera y el barrero: no piden nada
+	var src: int = m.stocks.pile_of(String(rc.de), sd.pos)
+	if src < 0 or m.stocks.free_of(src) < int(rc.get("n_de", 1)) or sd.pos.distance_to(m.stocks.piles[src].uso) > CRAFT_REACH: return false
+	if String(rc.get("con", "")) != "" and int(sd.get("combustible", 0)) < int(rc.get("n_con", 1)):   # el horno sin leña adentro: leña libre en alguna pila
+		var fp: int = m.stocks.pile_of(String(rc.con), sd.pos)
+		if fp < 0 or m.stocks.free_of(fp) <= 0: return false
+	return true
+
 ## Lo de cada día de la aldea: quién amaneció con gente y con qué trabajar, por qué llega o no llega
 ## gente, las cuentas de los bienes nuevos y la velocidad (que la corrida siga siendo fiel).
 func _village_day() -> void:
-	var free: Dictionary = m.stocks.free_all()
 	var day_f: float = float(last_day)
 	for sd in m.sites.sites:
 		var id := int(sd.id)
 		if String(sd.estado) != "lista" or not m.people.all().any(func(p): return p.job == id): continue
 		staffed[id] = int(staffed.get(id, 0)) + 1
-		var rc: Dictionary = m.sites.BUILDINGS[sd.tipo].get("taller", {})
-		if rc.is_empty() or String(rc.get("de", "")) == "" or int(free.get(String(rc.de), 0)) >= int(rc.get("n_de", 1)) or _own(id) > 0: could[id] = int(could.get(id, 0)) + 1
+		if _could_work(sd): could[id] = int(could.get(id, 0)) + 1
 	for p in m.people.all():
 		if p.home >= 0: lived[p.home] = true
 	var adults: int = m.people.all().filter(func(p): return p.stage(day_f) in ["adulto", "anciano"] and not p.in_cradle).size()

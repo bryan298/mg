@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## Los pasos 10a y 10b en el juego: la despensa y el agua de la casa. Se pone una choza junto al
 ## campamento y se termina; se mudan cuatro; uno de la casa llena la despensa de las pilas (de a
 ## varias raciones) y otro trae agua en el balde; con hambre comen y con sed toman en casa; el panel
@@ -30,8 +31,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -46,11 +47,11 @@ func _food() -> int:
 	return m.stocks.total() + m.sites.stored_food() + m.stocks.eaten_total() + m.stocks.spoiled_total() + hands
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 540000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 540000: print("TIMEOUT"); quit(); return false
 	if fase == 2: _watch()
 	if pending_shot and bucket_who:   # la foto del balde, de cerca, cuando la cámara ya llegó
 		_focus_on(bucket_who.position, 6.0)
-		if Time.get_ticks_msec() - t0 > 700:
+		if Reloj.ms() - t0 > 700:
 			pending_shot = false
 			_shot("despensa_02_balde.png")
 	match fase:
@@ -157,7 +158,7 @@ func _watch() -> void:
 			_focus_on(p.position, 6.0)
 			shot_bucket = p.position.distance_to(m.camera_rig.position) < 999.0
 			if shot_bucket:
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				pending_shot = true
 				bucket_who = p
 		if p.current_step().get("k", "") == "despensa" and not ate_home.has(p.name):

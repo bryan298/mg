@@ -1447,6 +1447,36 @@ func incoming(id: int, kind: String) -> int:
 static func door_of(s: Dictionary) -> Vector3:
 	return s.pos + Basis(Vector3.UP, float(s.yaw)) * Vector3(0.0, 0.0, radius_of(s) + 0.7)
 
+## Los cuatro lados a los que se pega un camino (pedido del usuario, 6-dic; puro): el medio de cada
+## lado de su planta, girada como el edificio, a 0,7 m del borde como la puerta: [adelante (la puerta),
+## un costado, atrás, el otro costado]. Nunca más cerca del centro que la puerta: Roads.check ve la obra
+## como un círculo de `radius_of` + CLEAR y un camino que llega a un lado no puede pisarla. La gente
+## sigue entrando por la puerta: el camino solo la acerca (RoadRoutes sale en la punta del camino y la
+## navegación sigue desde ahí hasta la puerta).
+static func sides_of(s: Dictionary) -> Array:
+	var info: Dictionary = BUILDINGS[s.tipo]
+	var r := radius_of(s)
+	var hx := r
+	var hz := r
+	if info.has("solido"):
+		hx = float(info.solido[0]) * 0.5
+		hz = float(info.solido[1]) * 0.5
+	elif info.has("ancho"):
+		hx = float(s.get("ancho", info.ancho)) * 0.5   # el cementerio, del tamaño que se trazó
+		hz = float(s.get("fondo", info.fondo)) * 0.5
+	var ax := maxf(hx, r) + 0.7
+	var az := maxf(hz, r) + 0.7
+	var b := Basis(Vector3.UP, float(s.yaw))
+	return [door_of(s), s.pos + b * Vector3(ax, 0.0, 0.0), s.pos + b * Vector3(0.0, 0.0, -az), s.pos + b * Vector3(-ax, 0.0, 0.0)]
+
+## El lado de `sides_of` más cerca de `p`, en planta (puro): 0 adelante, 1 y 3 los costados, 2 atrás.
+static func side_near(s: Dictionary, p: Vector3) -> int:
+	var sides := sides_of(s)
+	var best := 0
+	for k in range(1, sides.size()):
+		if Vector2(sides[k].x - p.x, sides[k].z - p.z).length() < Vector2(sides[best].x - p.x, sides[best].z - p.z).length(): best = k
+	return best
+
 ## Lo que quedó entregado en las obras (para la conservación).
 func delivered(kind: String) -> int:
 	var n := 0

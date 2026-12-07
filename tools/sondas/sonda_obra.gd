@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El paso 9.2 en el juego: una obra puesta por el jugador, de punta a punta, con mouse de
 ## verdad. B prende la herramienta, el fantasma va al lugar (rumbo al bosque), clic pone la obra;
 ## a ×5 los peones llevan los troncos de la pila y la levantan; terminada, el depósito trae sus
@@ -26,8 +27,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -65,7 +66,7 @@ func _site_wood() -> int:
 	return n
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 420000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 420000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -128,16 +129,16 @@ func _process(_d: float) -> bool:
 			if not shots.has("llevan") and int(s.llego.get("madera", 0)) >= 2:
 				clock.set_speed(1.0)
 				_focus_on(s.pos, 16.0)
-				shots["llevan"] = Time.get_ticks_msec()
-			if shots.get("llevan") is int and Time.get_ticks_msec() - shots["llevan"] > 800:
+				shots["llevan"] = Reloj.ms()
+			if shots.get("llevan") is int and Reloj.ms() - shots["llevan"] > 800:
 				_shot("obra_03_llega_material.png")
 				shots["llevan"] = "ok"
 				clock.set_speed(5.0)
 			if not shots.has("sube") and m.sites.progress(site_id) > 0.4:
 				clock.set_speed(1.0)
 				_focus_on(s.pos, 12.0)
-				shots["sube"] = Time.get_ticks_msec()
-			if shots.get("sube") is int and Time.get_ticks_msec() - shots["sube"] > 800:
+				shots["sube"] = Reloj.ms()
+			if shots.get("sube") is int and Reloj.ms() - shots["sube"] > 800:
 				_shot("obra_04_la_levantan.png")
 				shots["sube"] = "ok"
 				clock.set_speed(5.0)

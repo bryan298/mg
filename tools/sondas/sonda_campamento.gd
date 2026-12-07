@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El paso 8.1 en el juego (docs/ALDEANOS.md, 5.1): el campamento como Manor Lords (carpas,
 ## pilas, el pozo viejo) y un día entero a ×5 con hambre, sed y sueño. Cuenta por persona las
 ## comidas, los tragos y las noches en la carpa; saca fotos del campamento, del pozo, de alguien
@@ -34,8 +35,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -61,7 +62,7 @@ func _watch() -> void:
 			print("SE ACUESTA %-14s a las %05.2f · descanso %.0f" % [p.name, clock.hour, p.needs.get("descanso", 0)])
 
 func _process(d: float) -> bool:
-	if Time.get_ticks_msec() > 420000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 420000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -115,7 +116,7 @@ func _process(d: float) -> bool:
 						take_id = p.id
 						clock.set_speed(1.0)
 						m.camera_rig.focus(Vector3(p.position.x, t.ground_height(p.position.x, p.position.z), p.position.z), 7.0)
-						t0 = Time.get_ticks_msec()
+						t0 = Reloj.ms()
 						break
 			if take_id >= 0 and frame_shots < 6:
 				if _wait(250 + frame_shots * 420): return false
@@ -133,7 +134,7 @@ func _process(d: float) -> bool:
 						clock.set_speed(1.0)
 						m.camera_rig.focus(Vector3(p.position.x, t.ground_height(p.position.x, p.position.z), p.position.z), 6.0)
 						shots["come"] = p.id
-						t0 = Time.get_ticks_msec()
+						t0 = Reloj.ms()
 						break
 			if shots.get("come", -1) is int and shots.get("come", -1) >= 0 and not shots.has("come_foto") and not _wait(600):
 				_shot("camp_05_come.png")
@@ -146,7 +147,7 @@ func _process(d: float) -> bool:
 						clock.set_speed(1.0)
 						m.camera_rig.focus(Vector3(p.position.x, t.ground_height(p.position.x, p.position.z), p.position.z), 6.0)
 						shots["bebe"] = p.id
-						t0 = Time.get_ticks_msec()
+						t0 = Reloj.ms()
 						break
 			elif not shots.has("bebe_foto") and not _wait(500):
 				_shot("camp_06_toma_agua.png")

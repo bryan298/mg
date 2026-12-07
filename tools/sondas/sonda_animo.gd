@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## Que el ánimo tenga consecuencias en el juego (paso 11.5·6; docs/referencias/fase12/interfaz_5_caza_salud_animo.jpg,
 ## panel "Village mood"). El medallón del ánimo de la aldea arriba, al lado de la gente, con la cara y la
 ## banda, y su globo con las razones (+ y −) y lo que causa (foto con el globo abierto). Una familia
@@ -26,8 +27,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -35,7 +36,7 @@ func _now() -> float:
 	return float(clock.day) + clock.hour / 24.0
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 240000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
+	if Reloj.ms() > 240000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
 	if fase >= 3 and fase <= 4 and head != null and m.people.get_person(head.id) != null:
 		head.mood_avg = 10.0   # la simulación lo suaviza hacia el del momento: se lo sostiene desesperado (el revisor)
 		mate.mood_avg = 10.0

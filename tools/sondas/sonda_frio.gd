@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El paso 8.2 en el juego: la barra de arriba (fecha, hora, clima con su temperatura, lo que hay,
 ## la gente y la velocidad, con clics de verdad en pausa y ×1), los avisos a la vista, y el frío de
 ## verdad: un día de invierno con nevada, la gente que tirita y se le ve el aliento, que va a
@@ -24,8 +25,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -45,7 +46,7 @@ func _focus_on(pos: Vector3, zoom: float) -> void:
 	m.camera_rig.focus(Vector3(pos.x, t.ground_height(pos.x, pos.z), pos.z), zoom)
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 420000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 420000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -122,7 +123,7 @@ func _process(_d: float) -> bool:
 				for p in m.people.all():
 					if not p.hidden(): who = p
 				if who: _focus_on(who.position, 12.0)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 			if has_meta("aliento_foto") and not has_meta("aliento_ok") and not _wait(900):
 				set_meta("aliento_ok", true)
 				_shot("frio_02_nevada_aliento.png")

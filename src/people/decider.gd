@@ -303,8 +303,12 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				# Con la casa sin leña y frío, calentarse adentro no sirve (abriga como paredes solas):
 				# primero la leña. Si no, con poco calor se encerraba en la casa fría una y otra vez
 				# hasta morir con la pila llena (lo encontró el revisor, 3-dic).
+				# Le gana a abrigarse con lo que abrigarse VALE ahí (su casa sin leña no calienta), no con la
+				# emergencia del helado: con warm_score(p) valía 1,45 y le ganaba a tomar con la sed en cero;
+				# salía a la pila (un viaje que no se corta) y se moría de sed o de hambre llevando leña
+				# (el año emulado del 6-dic: 2 de las 23 muertes de sed o hambre de tres semillas, llevando leña).
 				if have <= 0.0 and air < PeopleBalance.HOME_COLD_C:
-					scores["abastecer"] = maxf(a, warm_score(p) + 0.05)
+					scores["abastecer"] = wood_first_score(a, float(scores.abrigarse))
 	# La despensa (10a): con poca comida guardada, uno de la casa va a buscar a la pila más cerca
 	var pantry_pile := -1
 	var pantry_kind := ""
@@ -1146,6 +1150,12 @@ static func warm_score(p: Person, warms: bool = true) -> float:
 	var v := 0.45 + (PeopleBalance.FIND_WARMTH - w) / PeopleBalance.FIND_WARMTH * 0.55
 	if warms and w < PeopleBalance.FREEZING: v = PeopleBalance.FREEZING_SCORE + 0.1 * (1.0 - w / PeopleBalance.FREEZING)   # siempre arriba de comer y tomar: si no, PeopleSim._urgent lo cortaba y volvía a elegir comer, sin fin
 	return v
+
+## La leña primero (puro): con la casa sin leña y frío, llevarla le gana a calentarse adentro por poco;
+## nada más. Si la casa sin leña no calienta, abrigarse vale como mucho 1 y la sed o el hambre fuertes
+## le ganan a los dos (el trago está más cerca que el viaje a la pila y el que se muere de sed no llega).
+static func wood_first_score(a: float, warm_here: float) -> float:
+	return maxf(a, warm_here + 0.05)
 
 ## ¿Su refugio le sube el calor? (puro) Su casa con leña, su casa sin leña (las paredes solas) o su
 ## carpa, con este aire y este tiempo.
