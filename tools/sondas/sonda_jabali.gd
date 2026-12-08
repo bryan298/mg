@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El jabalí en el juego (paso 12c-2; docs/ALDEANOS.md 5.21; docs/referencias/fase12/amenazas_3_lobos.jpg,
 ## panel BOAR). El revolcadero en el bosque espeso con la piara hozando (foto). Una aldeana que va derecho
 ## a su revolcadero: le gruñen (foto) y se aleja sin un rasguño. Un leñador encima de uno: le carga
@@ -45,8 +46,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -74,7 +75,7 @@ func _nearest_boar(to: Vector3) -> int:
 	return best
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 900000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
+	if Reloj.ms() > 900000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
 	if OS.get_environment("SALMAR_DEBUG") != "" and Engine.get_process_frames() % 30 == 0 and fase >= 7 and hunter != null:
 		print("DBG f%d %.1f cazador %s (%s) · %s" % [fase, clock.hour, str(hunter.current_step().get("k", "")), str(hunter.current_step().get("que", "")), ", ".join(_boars().map(func(id): return "%s %.0fm" % [m.wildlife_run.state(id), _flat(m.wildlife.animals[id].pos, hunter.position)]))])
 	match fase:
@@ -121,7 +122,7 @@ func _process(_d: float) -> bool:
 			var g := _boars().filter(func(id): return m.wildlife_run.state(id) == "grune")
 			if not g.is_empty() and ana.current_step().get("aleja", false) == true:
 				_view(ana.position.lerp(den_pos, 0.5), 11.0, 0.9)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 3
 				return false
 			if _wait(40000): return false
@@ -146,7 +147,7 @@ func _process(_d: float) -> bool:
 			var c := _boars().filter(func(id): return m.wildlife_run.state(id) == "carga")
 			if not c.is_empty():
 				_view(bruno.position, 9.0, 0.9)
-				t0 = Time.get_ticks_msec()
+				t0 = Reloj.ms()
 				fase = 6
 				return false
 			if _wait(20000): return false
@@ -208,6 +209,9 @@ func _process(_d: float) -> bool:
 			if hunter == null:
 				for p in m.people.all():
 					if p.job == lodge: hunter = p
+				if hunter != null:   # con su arco y sus flechas (7-dic, Archery): esta sonda mira la caza, no ir a buscarlos
+					hunter.bow_shots = 120
+					hunter.arrows = 10
 			if hunter != null and String(hunter.current_step().get("k", "")) in ["cazar", "ir"] and hunter.plan.slice(hunter.step).any(func(x): return int(x.get("presa", -1)) in _boars()):
 				_check("sale a cazar un jabalí", true, hunter.name)
 				clock.set_speed(1.0)
@@ -232,7 +236,7 @@ func _process(_d: float) -> bool:
 				clock.set_speed(2.0)
 				_next()
 				return false
-			if _wait(120000): return false
+			if _wait(240000): return false   # sale de unos 180 m (del campamento): con 120 s llegaba, tiraba dos y se acababa (7-dic)
 			_check("lo voltea", false, "%s · %s" % [str(hunter.current_step()), str(_states())])
 			quit(1)
 		10:   # al hombro y a la mesa
@@ -305,9 +309,9 @@ func _process(_d: float) -> bool:
 				_next()
 				return false
 			if cross_view_t < 0 and _flat(cross_who.position, cross_a) > 22.0:   # a mitad de camino, la foto con el revolcadero
-				cross_view_t = Time.get_ticks_msec()
+				cross_view_t = Reloj.ms()
 				_view(den_pos.lerp(cross_who.position, 0.5), 26.0, 1.2)
-			elif not shot_cross and cross_view_t >= 0 and Time.get_ticks_msec() - cross_view_t > 1200:
+			elif not shot_cross and cross_view_t >= 0 and Reloj.ms() - cross_view_t > 1200:
 				shot_cross = true
 				_shot("jabali_07_rodea.png")
 			if _wait(90000): return false

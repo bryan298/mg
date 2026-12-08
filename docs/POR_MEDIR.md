@@ -1,0 +1,34 @@
+# Por medir (la lista de cambios que esperan la próxima corrida)
+
+Regla del usuario (8-dic): no se corre la emulación de semillas por cada cambio. Se anota acá lo que cambió la
+simulación y, cuando haya varias cosas, se hace UNA sola corrida (`tools/sondas/aldea.sh 84 muestra:77 muestra:314
+muestra:1234 muestra:4242`) y se compara contra la última medición. Después de medir, se vacía la lista (lo medido va al
+devlog).
+
+**Última medición:** 8-dic, después del demoler, el menú, la portada y el arreglo del viaje de leña. Gente 30/44/31/31 =
+136; 5 muertes, ninguna de frío: Aldonza (77, sed), Ilda (314, vejez), Delfina (1234, hambre con raciones en las pilas),
+Ilda (1234, vejez), Ilda (4242, vejez).
+
+## Pendiente
+
+- **Calentarse junto al fuego hasta entrar en calor** (8-dic, ALDEANOS 5.55; `PeopleSim.warmed_up`): con fuego en casa
+  se queda hasta 85 de calor; con sed o hambre y nada adentro sale con 55. Mirar: Aldonza (77) ya no muere de sed;
+  que no suban las muertes de sed o hambre adentro de las casas; cuántos "tiene frío: va a su choza".
+- **Trazar a Delfina (1234)** en la misma corrida: `EXTRA="quien=Delfina"` (la traza por persona del agente del frío). Murió
+  de hambre el día 56 con la despensa 0/12 y 1945 raciones en las pilas, y su último paso era el del molinero ("va a buscar
+  grano para moler"). La que nació el día 19 tenía unos 6 años y no podía tener puesto (`Jobs.assign` se lo saca): ver si es
+  otra Delfina (llegada) o una falla. En la medición del mercado, su madre Marina murió igual en la misma choza 11.
+- **El libro de cuentas en la corrida** (8-dic, ALDEANOS 5.56): que lo que anota cuadre con el registro de la partida
+  (muertes por causa, nacimientos, llegadas, los que se fueron) en las cuatro semillas; mirar que `record` no se note en el
+  tiempo de cada día.
+- **El autoguardado al final del cuadro** (8-dic, `SaveFlow`: `day_changed` con CONNECT_DEFERRED, para que el libro anote el
+  día antes de guardar): que la partida emulada siga viendo "autoguardado cada día" y que cargar "auto" no pierda el día.
+- **Sin carpas, mantas al raso** (8-dic, docs/AYUNTAMIENTO.md): el abrigo del campamento es 2 (antes la carpa) y ahora
+  le pegan la lluvia y el viento; dormir al raso resta 10 de ánimo (`Needs.HOMELESS_MOOD`); los lobos ven a los que
+  duermen en el campamento. Mirar: muertes de frío en el primer invierno, el ánimo de los primeros días, mordidas de
+  noche en el campamento, cuánto tardan en tener casa todos.
+- **El ayuntamiento y los candados** (8-dic): las corridas van con `unlock_all` (Main lo prende en las sondas) hasta que
+  el jugador emulado aprenda a hacer y mejorar el ayuntamiento. Medir con candados recién entonces.
+- **La torre de vigía** (8-dic, Watchtower): si el jugador emulado pone una, cuántas flechas gasta por día, cuántos lobos y
+  jabalíes mata, si el vigía baja a comer y a abrigarse en invierno, y si lo cazado le llega al cazador.
+

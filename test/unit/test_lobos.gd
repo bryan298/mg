@@ -14,6 +14,8 @@ func _person(at: Vector3, years := 30.0) -> Person:
 	p.born = Person.born_for(years, 10.0)
 	p.position = at
 	p.needs = {"saciedad": 100.0, "hidratacion": 100.0, "descanso": 100.0, "calor": 100.0}
+	p.bow_shots = Archery.BOW_SHOTS   # 7-dic: el cazador sale con su arco y sus flechas (Archery)
+	p.arrows = Archery.QUIVER
 	return p
 
 ## Una guarida en (100, 5, 100), territorio de 26 m, con `n` lobos; la gente en `pp`.
@@ -135,7 +137,7 @@ func test_el_caido_se_desangra_y_lo_levantan() -> void:
 	assert_true(carried, "Bruno la levantó y la cargó")
 	assert_lt(ana.fallen, 0.0, "y la acostó: ya no está caída")
 	assert_eq(ana.current_step().get("k"), "reposar", "en cama, reponiéndose")
-	assert_true(ana.hidden(), "adentro")
+	assert_false(ana.hidden(), "sin casa la acuestan al raso, sobre su manta: a la vista")
 	assert_eq(bruno.carry, "", "Bruno ya no la lleva")
 	assert_gt(ana.health, 0.0)
 	Clock.day = int(keep[0])
@@ -153,9 +155,9 @@ func test_sin_nadie_que_lo_levante_muere_de_sus_heridas() -> void:
 	ana.health = 10.0
 	sim.fall(ana)
 	var hours := 10.0 / PeopleSim.BLEED_PER_HOUR
-	_tick(sim, run, GameClock.seconds_per_hour(10.0) * hours * 0.6, 0.25)
+	_tick(sim, run, GameClock.SECONDS_PER_DAY_HOUR * hours * 0.6, 0.25)
 	assert_not_null(pp.get_person(ana.id), "todavía viva: le queda tiempo")
-	_tick(sim, run, GameClock.seconds_per_hour(10.0) * hours * 0.6, 0.25)
+	_tick(sim, run, GameClock.SECONDS_PER_DAY_HOUR * hours * 0.6, 0.25)
 	assert_null(pp.get_person(ana.id), "pasado su tiempo, muere")
 	Clock.day = int(keep[0])
 	Clock.hour = float(keep[1])
@@ -196,7 +198,7 @@ func test_de_noche_y_lejos_llega_con_vida() -> void:
 	for i in 8000:
 		sim.step(0.1)
 		run.tick(0.1)
-		Clock.hour = fmod(Clock.hour + 0.1 / GameClock.seconds_per_hour(Clock.hour), 24.0)
+		Clock.hour = fmod(Clock.hour + 0.1 / GameClock.SECONDS_PER_DAY_HOUR, 24.0)
 		if ana.fallen < 0.0 or pp.get_person(ana.id) == null: break
 	assert_not_null(pp.get_person(ana.id), "llega viva")
 	assert_lt(ana.fallen, 0.0, "y la acostaron")

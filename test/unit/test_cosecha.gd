@@ -117,7 +117,7 @@ func test_los_peones_van_a_lo_marcado_y_los_chicos_no() -> void:
 	var kid := Person.new()
 	kid.born = Person.born_for(9.0, 1.0)
 	assert_ne(Decider.choose(kid, _ctx(h, st, 10.0)).why[0][0], "cosechar", "los chicos no trabajan")
-	assert_ne(Decider.choose(p, _ctx(h, st, 22.0)).why[0][0], "cosechar", "de noche no")
+	assert_eq(Decider.choose(p, _ctx(h, st, 22.0)).why[0][0], "cosechar", "de noche también (la noche es solo visual, 7-dic)")
 	p.needs = {"saciedad": 10.0}
 	assert_eq(Decider.choose(p, _ctx(h, st, 10.0)).why[0][0], "comer", "el hambre fuerte primero")
 
@@ -286,3 +286,15 @@ func test_la_mata_juntada_queda_sin_bayas_hasta_que_vuelve_a_dar() -> void:
 	assert_false(FellingView.fruit_on(h, 0, 3), "juntada: sin bayas")
 	assert_false(FellingView.fruit_on(h, 0, 3 + PeopleBalance.BERRY_REGROW_DAYS - 1))
 	assert_true(FellingView.fruit_on(h, 0, 3 + PeopleBalance.BERRY_REGROW_DAYS), "y vuelven")
+
+## La mata que junta la recolectora en su oficio vuelve a dar antes (la auditoría del 7-dic: cerca del pueblo hay
+## pocas matas y con una estación de espera la choza casi no daba).
+func test_la_recolectora_cuida_las_matas() -> void:
+	var h := Harvest.new()
+	h.nodes = [{"tipo": "bayas", "pos": Vector3.ZERO, "r": 0.5}, {"tipo": "bayas", "pos": Vector3(3, 0, 0), "r": 0.5}]
+	h.mark([1], true)
+	assert_false(h.take(0, 1, 3, true).is_empty(), "la recolectora la junta")
+	assert_false(h.take(1, 2, 3, false).is_empty(), "un peón junta la marcada")
+	assert_true(h.ready(0, 3 + PeopleBalance.BERRY_TENDED_DAYS), "la cuidada vuelve en %d días" % PeopleBalance.BERRY_TENDED_DAYS)
+	assert_false(h.ready(1, 3 + PeopleBalance.BERRY_TENDED_DAYS), "la otra, no")
+	assert_true(h.ready(1, 3 + PeopleBalance.BERRY_REGROW_DAYS))

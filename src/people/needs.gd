@@ -29,14 +29,15 @@ static func start(p: Person) -> void:
 
 ## Pasan `hours` horas de juego: bajan hambre y sed (más caminando, menos durmiendo) y el
 ## descanso baja despierto o sube durmiendo.
-static func tick(p: Person, hours: float, walking: bool, sleeping: bool) -> void:
+## `rest_factor`: lo que rinde el sueño (en el suelo, PeopleBalance.GROUND_REST; en una cama, 1).
+static func tick(p: Person, hours: float, walking: bool, sleeping: bool, rest_factor: float = 1.0) -> void:
 	if hours <= 0.0: return
 	var f := PeopleBalance.SLEEP_NEED_FACTOR if sleeping else (PeopleBalance.WALK_NEED_FACTOR if walking else 1.0)
 	var glut := 1.15 if "gloton" in p.traits else 1.0
 	set_value(p, SATIETY, value(p, SATIETY) - PeopleBalance.SATIETY_PER_HOUR * f * glut * hours)
 	set_value(p, THIRST, value(p, THIRST) - PeopleBalance.THIRST_PER_HOUR * f * hours)
 	var tire := PeopleBalance.TIRE_PER_HOUR * (0.85 if "trabajador" in p.traits else 1.0)
-	set_value(p, REST, value(p, REST) + (PeopleBalance.REST_PER_HOUR if sleeping else -tire) * hours)
+	set_value(p, REST, value(p, REST) + (PeopleBalance.REST_PER_HOUR * rest_factor if sleeping else -tire) * hours)
 
 ## Pasan `hours` horas con `rate` (Climate.warmth_rate: lo que sube o baja el calor por hora
 ## con lo que siente).
@@ -119,6 +120,7 @@ static func mood(p: Person) -> float:
 
 ## El ánimo con las necesidades llenas y sin nada más (puro): de acá se suma y se resta.
 const MOOD_BASE: float = 85.0
+const HOMELESS_MOOD: float = 10.0   ## lo que baja dormir al raso, sin casa (8-dic, PROPUESTO: docs/AYUNTAMIENTO.md)
 
 ## De qué está hecho el ánimo (puro): [clave, texto, cuánto suma o resta] sobre MOOD_BASE. Es lo que dice
 ## el medallón de la aldea (11.5·6): sumado da exactamente `mood` (una prueba lo cuida).
@@ -131,7 +133,8 @@ static func mood_parts(p: Person) -> Array:
 		["salud", "Heridas y enfermedad", -(100.0 - p.health) * 0.2],
 		["frio", "Frío", -maxf(50.0 - value(p, WARMTH), 0.0) * 0.3],   # pasar frío baja el ánimo
 		["luto", "Luto", -Mourning.MOOD if not p.grief.is_empty() else 0.0],   # el luto (11.5·4d)
-		["sin_enterrar", "Muertos sin enterrar", -Mourning.GLOOM if p.gloom else 0.0]]   # la aldea sin enterrar a sus muertos
+		["sin_enterrar", "Muertos sin enterrar", -Mourning.GLOOM if p.gloom else 0.0],   # la aldea sin enterrar a sus muertos
+		["sin_casa", "Duerme al raso", -HOMELESS_MOOD if p.home < 0 else 0.0]]   # sin casa (8-dic, como la aprobación de Manor Lords: las carpas de "sin techo")
 	return out
 
 ## Cómo se dice una necesidad para la carta ("con hambre", "muerto de sed").

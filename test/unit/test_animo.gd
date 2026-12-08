@@ -11,6 +11,7 @@ func _person(years := 30.0, full := true) -> Person:
 	_next_id += 1
 	p.name = "Persona %d" % p.id
 	p.born = Person.born_for(years, 10.0)
+	p.home = 0   # con casa: estas pruebas miden lo demás; el "sin casa" tiene la suya
 	if full: p.needs = {"saciedad": 100.0, "hidratacion": 100.0, "descanso": 100.0, "calor": 100.0}
 	return p
 
@@ -35,7 +36,8 @@ func test_las_razones_suman_el_animo() -> void:
 	q.gloom = true
 	var by := {}
 	for e in Needs.mood_parts(q): by[e[0]] = float(e[2])
-	assert_eq(by.keys(), ["hambre", "sed", "cansancio", "variedad", "salud", "frio", "luto", "sin_enterrar"])
+	assert_eq(by.keys(), ["hambre", "sed", "cansancio", "variedad", "salud", "frio", "luto", "sin_enterrar", "sin_casa"])
+	assert_almost_eq(by.sin_casa, 0.0, 0.001, "con casa no resta")
 	assert_almost_eq(by.hambre, -14.0, 0.001)
 	assert_almost_eq(by.sed, 0.0, 0.001)
 	assert_almost_eq(by.cansancio, -3.0, 0.001)
@@ -44,6 +46,8 @@ func test_las_razones_suman_el_animo() -> void:
 	assert_almost_eq(by.luto, -Mourning.MOOD, 0.001)
 	assert_almost_eq(by.sin_enterrar, -Mourning.GLOOM, 0.001)
 	assert_almost_eq(Needs.mood(q), clampf(85.0 - 14.0 - 3.0 - 10.0 - 6.0 - Mourning.MOOD - Mourning.GLOOM + Needs.variety(q.meals) * 15.0, 0.0, 100.0), 0.001)
+	q.home = -1   # al raso (8-dic): resta lo suyo
+	assert_almost_eq(Needs.mood(q), clampf(85.0 - 14.0 - 3.0 - 10.0 - 6.0 - Mourning.MOOD - Mourning.GLOOM - Needs.HOMELESS_MOOD + Needs.variety(q.meals) * 15.0, 0.0, 100.0), 0.001, "dormir al raso baja el ánimo")
 
 func test_el_animo_de_dias_y_las_bandas() -> void:
 	assert_eq(Mood.smooth(-1.0, 60.0, 1.0), 60.0, "sin ánimo de días todavía, arranca en el de ahora")

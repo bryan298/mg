@@ -12,7 +12,8 @@ extends RefCounted
 
 const FIRST_DAY: int = 8              ## no antes del verano del primer año
 const CHANCE_PER_DAY: float = 0.35    ## con todo dado, la chance de cada día (llegan en unos días, no al instante)
-const MIN_FOOD_DAYS: float = 5.0      ## la comida que tiene que haber guardada para todos, con los que llegan
+## La comida que tiene que haber guardada para todos, con los que llegan: Families.food_days_needed (5 días; desde el
+## otoño, hasta la primavera, 7-dic)
 const ARRIVE_HOUR: float = 10.0       ## a qué hora del día siguiente toca la playa
 const SAIL_S: float = 25.0            ## lo que tarda el bote de alta mar a la playa (s de juego)
 const SEA_OUT: float = 45.0           ## de dónde arranca: tantos metros mar adentro
@@ -28,7 +29,7 @@ var boats: Array = []                 ## los botes en la arena: [{pos: Vector3, 
 ## `mood_factor` (Mood.arrivals_factor, 11.5·6): con la aldea desanimada no viene nadie (0); contenta, antes.
 static func should_announce(day: int, season_n: int, last: int, free_beds: int, food_days: float, roll: float, mood_factor: float = 1.0) -> bool:
 	if day < FIRST_DAY or season_n == last: return false
-	if free_beds < 2 or food_days < MIN_FOOD_DAYS or mood_factor <= 0.0: return false
+	if free_beds < 2 or food_days < Families.food_days_needed(day) or mood_factor <= 0.0: return false
 	return roll < CHANCE_PER_DAY * mood_factor
 
 ## Cuántos vienen (puro): la pareja y los hijos que entran en las camas libres (hasta dos), por la tirada.

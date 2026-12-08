@@ -5,7 +5,7 @@
 #   tools/sondas/anio.sh [días] [semillas…] [-- opciones del jugador]
 #   tools/sondas/anio.sh                      → 28 días, semillas 1234 77 314 4242, siembra=1 caza=1 caminos=1
 #   tools/sondas/anio.sh 56 1234 77 -- aldea=1
-# Deja /tmp/salmar_anio/<semilla>.{log,md}. Con RELOJ=1 corre como antes (30 cuadros por segundo de reloj).
+# Deja $SALMAR_TMP/salmar_anio/<semilla>.{log,md} (sin SALMAR_TMP, en /tmp). Con RELOJ=1 corre como antes (30 cuadros por segundo de reloj).
 G=${GODOT:-$HOME/Documents/React/herramientas_salmar/Godot.app/Contents/MacOS/Godot}
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
 DIAS=28; SEMS=(); OPTS=()
@@ -19,7 +19,7 @@ FIJO=(--fixed-fps 30); PASO=(paso=fijo); if [ -n "$RELOJ" ]; then FIJO=(); PASO=
 T=${SALMAR_TMP:-/tmp}   # en paralelo (varios agentes): cada uno con su SALMAR_TMP y su SALMAR_AGENTE
 rsync -a --delete --exclude=.git --exclude=.claude "$SRC/" $T/salmar_anio_src/
 cd $T/salmar_anio_src
-OUT=$T/salmar_anio; rm -rf $OUT; mkdir -p $OUT
+OUT=$T/salmar_anio; rm -rf "$OUT"; mkdir -p "$OUT"
 "$G" --path . --headless --import > $OUT/import.log 2>&1
 t0=$(date +%s)
 for sem in "${SEMS[@]}"; do

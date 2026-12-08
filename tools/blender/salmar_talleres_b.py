@@ -35,6 +35,11 @@
 #  - casa_piedra:  la casa de piedra (nivel 3): la misma planta con paredes de piedra gris clara (las
 #                  esquineras más claras), el triángulo de los hastiales en entramado de madera, techo
 #                  de tejas, chimenea, ventana de reja y un porche de tejas sobre la puerta. "Luz".
+#  - almacen:      el almacén (5.35, docs/referencias/almacen/almacen_1_edificio.jpg): un galpón de tablas con el
+#                  frente largo abierto, piso de tablas, techo de tejas a dos aguas con la cumbrera a lo largo, estantes
+#                  al fondo con cueros enrollados, telas, abrigos y zapatos, y a la derecha el cobertizo de tejas de
+#                  las dos carretillas. Las pilas de lo que guarda las pone el juego en el piso, adelante de los
+#                  estantes (Sites "almacen": 6,8 × 3,0, el medio 0,9 m atrás del centro de la obra).
 #  - armazon_<x>:  cada uno a medio hacer (postes, soleras y cabriadas; sin techo ni lo de adentro).
 #  - pila_tablones, pila_tejas, pila_arcilla:  "Base" y las capas Capa_00 … Capa_05 (cada una apoya en
 #                  las de abajo, que el juego muestra siempre antes).
@@ -74,6 +79,9 @@ PALETTE = {
     "Tablon": (0.78, 0.60, 0.39), "Tablon_Osc": (0.68, 0.50, 0.31), "Aserrin": (0.90, 0.78, 0.55), "Foso": (0.22, 0.16, 0.11),
     "Revoque": (0.92, 0.88, 0.78), "Viga": (0.33, 0.22, 0.14), "Hierro_Claro": (0.62, 0.62, 0.64),
     "Flor_Roja": (0.84, 0.16, 0.13), "Flor_Amarilla": (0.97, 0.80, 0.20), "Hoja": (0.30, 0.52, 0.18),
+    # el almacén (5.35, docs/referencias/almacen/almacen_1_edificio.jpg): lo que guarda en sus estantes
+    "Cuero": (0.66, 0.46, 0.27), "Cuero_Osc": (0.34, 0.21, 0.12), "Tela": (0.90, 0.87, 0.78), "Tela_Gris": (0.62, 0.62, 0.60),
+    "Abrigo": (0.46, 0.36, 0.27),
 }
 # (aspereza, metal): lo que no está acá va con 0,9 y sin metal, como en salmar_obras.py
 FINISH = {"Hierro": (0.6, 0.5), "Hierro_Claro": (0.45, 0.6), "Agua": (0.15, 0.0), "Agua_Barro": (0.12, 0.0), "Arcilla_Humeda": (0.55, 0.0)}
@@ -1495,7 +1503,131 @@ def pile_clay():
 # ═══════════════════════════════════════════════════════════════════════════
 #  Juntar, exportar
 # ═══════════════════════════════════════════════════════════════════════════
+# ── El almacén (5.35, docs/referencias/almacen/almacen_1_edificio.jpg) ──────────────────────────
+ALM_W, ALM_D, ALM_Y = 6.8, 3.0, 0.9   # el galpón: ancho, fondo y dónde está su medio (atrás del centro: +Y)
+ALM_TOP, ALM_PITCH, ALM_EAVE, ALM_EAVE_F = 3.0, 30, 0.55, 0.2   # el alero de adelante, corto: desde la cámara del juego se ve lo guardado
+
+def storehouse(frame=False):
+    """El almacén: el frente largo abierto (−Y), las tablas atrás y a los costados, el piso de tablas, los
+    estantes del fondo con lo que no va en las pilas del juego, el techo de tejas con la cumbrera a lo largo
+    (X) y el cobertizo de las carretillas a la derecha (+X). Con `frame`, a medio hacer: el zócalo, el piso,
+    los postes, las soleras y los cabios, sin tablas ni tejas."""
+    rnd = random.Random(901 if not frame else 902)
+    hx, hy = ALM_W / 2, ALM_D / 2
+    y0, y1 = ALM_Y - hy, ALM_Y + hy   # adelante (abierto) y atrás
+    TOP = ALM_TOP
+    tp = math.tan(math.radians(ALM_PITCH))
+    # el zócalo de piedra baja (atrás y a los costados; adelante, una solera sobre piedras sueltas)
+    for (a, b) in (((-hx, y1), (hx, y1)), ((-hx, y0), (-hx, y1)), ((hx, y0), (hx, y1))):
+        L = max(abs(b[0] - a[0]), abs(b[1] - a[1]))
+        n = max(1, round(L / 0.55))
+        for k in range(n):
+            t0, t1 = k / n, (k + 1) / n
+            cx, cy = a[0] + (b[0] - a[0]) * (t0 + t1) / 2, a[1] + (b[1] - a[1]) * (t0 + t1) / 2
+            sz = (L / n - 0.03, 0.3) if abs(b[0] - a[0]) > 0.1 else (0.3, L / n - 0.03)
+            box((sz[0], sz[1], 0.16 + rnd.uniform(-0.02, 0.02)), (cx, cy, 0.07), rnd.choice(STONE_MATS))
+    for x in (-hx + 0.2, -1.1, 1.1, hx - 0.2):
+        crag((x, y0 + 0.05, 0.0), (0.32, 0.28, 0.12), "Piedra_Osc", rnd, blocky=True, jit=0.05, sink=0.0, yaw=rnd.uniform(-0.2, 0.2), tilt=0.0)
+    # el piso de tablas (a lo largo de X), apenas levantado: las pilas del juego se apoyan encima
+    k = 0
+    y = y0 + 0.08
+    while y < y1 - 0.1:
+        box((ALM_W - 0.3, 0.27, 0.05), (rnd.uniform(-0.03, 0.03), y + 0.135, 0.15), rnd.choice(("Tabla", "Tabla_Media", "Tabla", "Tabla_Osc")) if not frame or k % 2 == 0 else "Tabla_Media")
+        y += 0.29
+        k += 1
+    # los postes: las esquinas, dos adelante (el frente abierto en tres vanos) y dos atrás
+    posts = [(-hx + 0.1, y0 + 0.1), (hx - 0.1, y0 + 0.1), (-hx + 0.1, y1 - 0.1), (hx - 0.1, y1 - 0.1), (-1.1, y0 + 0.1), (1.1, y0 + 0.1), (-1.1, y1 - 0.1), (1.1, y1 - 0.1)]
+    for (x, y) in posts: box((0.2, 0.2, TOP - 0.18), (x, y, 0.18 + (TOP - 0.18) / 2), "Madera_Osc")
+    for y in (y0 + 0.1, y1 - 0.1): box((ALM_W + 0.1, 0.2, 0.18), (0, y, TOP - 0.09), "Madera_Osc")   # las soleras de arriba
+    for x in (-hx + 0.1, hx - 0.1): box((0.2, ALM_D - 0.2, 0.18), (x, ALM_Y, TOP - 0.09), "Madera_Osc")
+    for x in (-1.1, 1.1):   # las ménsulas del frente (como en la referencia)
+        for sg in (-1, 1): beam((x + sg * 0.1, y0 + 0.1, TOP - 0.55), (x + sg * 0.55, y0 + 0.1, TOP - 0.1), 0.045, "Madera_Osc", 5)
+    Z0 = TOP + 0.06 + (hy + 0.05) * tp
+    if frame:
+        # los cabios en A y la cumbrera, sin tejas; tablas esperando y la escalera
+        for k in range(8):
+            x = -hx - 0.2 + k * (ALM_W + 0.4) / 7
+            beam((x, y0 - 0.35, TOP - 0.35 * tp), (x, ALM_Y, Z0), 0.06, "Madera", 6)
+            beam((x, y1 + 0.35, TOP - 0.35 * tp), (x, ALM_Y, Z0), 0.06, "Madera", 6)
+        beam((-hx - 0.4, ALM_Y, Z0), (hx + 0.4, ALM_Y, Z0), 0.07, "Madera_Osc", 6)
+        for k in range(3):
+            board_row((-hx + 0.2, y1 + 0.02, 0.35 + k * 0.22), (hx - 0.2, y1 + 0.02, 0.35 + k * 0.22), (0, 1, 0), 0, 0.24, 0.03, "Tabla")
+        ladder((hx - 0.9, y0 - 0.85, 0.0), (hx - 0.9, y0 - 0.05, TOP + 0.3), 0.44, 7)
+        for k in range(4):
+            box((0.24, 2.1, 0.06), (hx + 0.6 + k * 0.02, ALM_Y, 0.03 + k * 0.06), "Tablon" if k % 2 else "Tablon_Osc", rot=(0, 0, rnd.uniform(-0.04, 0.04)))
+        return
+    # las paredes: tablas horizontales (tinglado) atrás y a los costados
+    rows = 10; bh = (TOP - 0.2 - 0.18) / rows
+    for i in range(rows):
+        z = 0.18 + (i + 0.5) * bh
+        mat = rnd.choice(("Tabla", "Tabla", "Tabla_Media", "Tabla", "Tabla_Media", "Tabla_Osc"))
+        board_row((-hx + 0.2, y1 + 0.015, z), (hx - 0.2, y1 + 0.015, z), (0, 1, 0), 0, bh + 0.025, 0.03, mat)
+        for sg in (-1, 1):
+            board_row((sg * (hx + 0.015), y0 + 0.2, z), (sg * (hx + 0.015), y1 - 0.2, z), (sg, 0, 0), 0, bh + 0.025, 0.03, rnd.choice(("Tabla", "Tabla_Media", "Tabla_Osc")))
+    # los estantes del fondo: dos niveles de tablas sobre ménsulas, con lo que se guarda doblado o enrollado
+    for x in (-3.0, -1.1, 1.1, 3.0): box((0.08, 0.5, 2.0), (x, y1 - 0.4, 1.12), "Madera_Osc")
+    for z in (1.0, 1.7):
+        box((ALM_W - 0.6, 0.5, 0.04), (0, y1 - 0.4, z), "Tabla_Media")
+    acc = Acc()
+    x = -2.85
+    while x < 2.8:   # arriba: cueros enrollados, telas dobladas y abrigos; abajo: zapatos y más telas
+        kind = rnd.choice(("cuero", "tela", "abrigo", "cuero", "tela"))
+        if kind == "cuero":
+            cyl(0.1, 0.42, (x + 0.12, y1 - 0.4, 1.83), rnd.choice(("Cuero", "Cuero", "Cuero_Osc")), verts=8, rot=(math.pi / 2, 0, 0))
+            x += 0.28
+        elif kind == "tela":
+            for j in range(rnd.randint(2, 4)): box((0.34, 0.34, 0.06), (x + 0.18, y1 - 0.42, 1.75 + j * 0.065), rnd.choice(("Tela", "Tela", "Tela_Gris")), rot=(0, 0, rnd.uniform(-0.06, 0.06)))
+            x += 0.42
+        else:
+            for j in range(2): box((0.38, 0.32, 0.09), (x + 0.2, y1 - 0.42, 1.77 + j * 0.09), "Abrigo", rot=(0, 0, rnd.uniform(-0.05, 0.05)))
+            x += 0.44
+    x = -2.8
+    while x < 2.7:
+        if rnd.random() < 0.55:   # pares de zapatos
+            for dx in (0.0, 0.13): box((0.1, 0.24, 0.08), (x + dx, y1 - 0.45, 1.06), "Cuero_Osc")
+            x += 0.36
+        else:
+            for j in range(rnd.randint(1, 3)): box((0.3, 0.3, 0.06), (x + 0.15, y1 - 0.42, 1.05 + j * 0.06), rnd.choice(("Tela", "Tela_Gris")))
+            x += 0.4
+    acc.build()
+    # el techo de tejas a dos aguas, la cumbrera a lo largo (X); adelante el alero cubre el frente abierto
+    p = math.radians(ALM_PITCH)
+    over_x = hx + 0.35
+    acc = Acc()
+    for sgn in (-1, 1):
+        run = (hy + 0.05 + (ALM_EAVE_F if sgn < 0 else ALM_EAVE)) / math.cos(p)
+        tile_plane(acc, (0, ALM_Y, Z0), (0, sgn * math.cos(p), -math.sin(p)), (1, 0, 0), (0, sgn * math.sin(p), math.cos(p)), run, 2 * over_x, rnd)
+    k = max(2, round((2 * over_x + 0.1) / 0.38)); L = (2 * over_x + 0.1) / k
+    for j in range(k):   # la cumbrera: tejas grandes encimadas a lo largo
+        x0 = -over_x - 0.05 + j * L
+        arch_seg(acc, "Teja_Osc" if j % 2 else "Teja", (x0 - 0.03, ALM_Y, Z0 - 0.1), (x0 + L, ALM_Y, Z0 - 0.08), (0, 1, 0), (0, 0, 1), 0.42, 0.2, 0.46, 0.22)
+    acc.build()
+    zu = lambda y: Z0 - 0.06 - abs(y - ALM_Y) * tp   # lo de abajo del techo en cada y
+    for sg in (-1, 1):   # los hastiales de tablas paradas, a los costados
+        y = y0 + 0.1
+        while y < y1 - 0.1:
+            zt = zu(y + 0.105) - 0.012
+            if zt - TOP > 0.05: box((0.04, 0.2, zt - TOP), (sg * (hx + 0.005), y + 0.1, (TOP + zt) / 2), rnd.choice(("Tabla_Media", "Tabla", "Tabla_Media")))
+            y += 0.21
+        for (yy, ev) in ((y0 - ALM_EAVE_F + 0.03, ALM_EAVE_F), (y1 + ALM_EAVE - 0.03, ALM_EAVE)):   # las tablas de borde
+            obox((sg * (over_x - 0.02), yy, Z0 - (hy + 0.05 + ev) * tp - 0.12), (sg * (over_x - 0.02), ALM_Y, Z0 - 0.12), (sg, 0, 0), 0.16, 0.05, "Madera_Osc")
+    # el cobertizo de las carretillas, a la derecha: dos postes, un techito de tejas de un agua y tablas atrás
+    cx0, cx1, cy0, cy1 = hx + 0.05, hx + 1.25, y0 + 0.55, y1 - 0.05
+    for y in (cy0 + 0.08, cy1 - 0.08): box((0.16, 0.16, 1.62), (cx1 - 0.08, y, 0.81), "Madera_Osc")
+    box((0.16, cy1 - cy0, 0.14), (cx1 - 0.08, (cy0 + cy1) / 2, 1.62), "Madera_Osc")
+    for i in range(6):
+        z = 0.12 + (i + 0.5) * 0.25
+        board_row((cx0 + 0.05, cy1 + 0.015, z), (cx1 - 0.15, cy1 + 0.015, z), (0, 1, 0), 0, 0.27, 0.03, rnd.choice(("Tabla", "Tabla_Media")))
+    sl = math.atan2(2.1 - 1.62, cx1 - cx0)
+    acc = Acc()
+    tile_plane(acc, (cx0, (cy0 + cy1) / 2, 2.12), (math.cos(sl), 0, -math.sin(sl)), (0, 1, 0), (math.sin(sl), 0, math.cos(sl)), (cx1 - cx0 + 0.35) / math.cos(sl), cy1 - cy0 + 0.4, rnd, rib=0.25, course=0.34)
+    acc.build()
+    # un cajón y un rollo de soga adelante a la izquierda, como en la referencia
+    box((0.5, 0.42, 0.4), (-hx - 0.45, y0 + 0.5, 0.2), "Tabla_Media", rot=(0, 0, 0.2))
+    for j in range(4): box((0.52, 0.04, 0.05), (-hx - 0.45, y0 + 0.29 + j * 0.0, 0.08 + j * 0.1), "Madera_Osc", rot=(0, 0, 0.2))
+
 PIECES = {
+    "almacen": lambda: storehouse(False), "armazon_almacen": lambda: storehouse(True),
     "aserradero": sawmill, "armazon_aserradero": sawmill_frame,
     "horno_tejas": tile_kiln, "armazon_horno_tejas": tile_kiln_frame,
     "cantera": quarry, "armazon_cantera": quarry_frame,

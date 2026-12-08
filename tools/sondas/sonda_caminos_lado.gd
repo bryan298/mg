@@ -1,4 +1,5 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## Un camino que termina en el COSTADO de una choza (pedido del usuario, 6-dic): el mouse cerca de un
 ## lado que no es la puerta se pega al medio de ese lado (el aro), el fantasma sale verde y, al
 ## terminar ahí, el camino llega hasta ese borde. La puerta no cambia (la gente entra por ella).
@@ -31,8 +32,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -119,14 +120,14 @@ func _route_to_side() -> Array:
 	return []
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 240000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 240000: print("TIMEOUT"); quit(); return false
 	if not _pending.is_empty():
-		if _head_due < 0: _head_due = Time.get_ticks_msec() + int(_pending[0][0])
-		if Time.get_ticks_msec() < _head_due: return false
+		if _head_due < 0: _head_due = Reloj.ms() + int(_pending[0][0])
+		if Reloj.ms() < _head_due: return false
 		_head_due = -1
 		var f: Callable = _pending.pop_front()[1]
 		f.call()
-		t0 = Time.get_ticks_msec()
+		t0 = Reloj.ms()
 		return false
 	match fase:
 		0:

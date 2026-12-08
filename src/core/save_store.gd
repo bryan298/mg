@@ -91,11 +91,34 @@ static func exists(slot: String, dir: String = "") -> bool:
 static func remove(slot: String, dir: String = "") -> void:
 	if not valid_slot(slot): return
 	var path := path_of(slot, dir)
-	for p in [path, path + ".bak", path + ".tmp"]:
+	for p in [path, path + ".bak", path + ".tmp", thumb_path(slot, dir)]:
 		if FileAccess.file_exists(p): DirAccess.remove_absolute(p)
 
 ## Las partidas de la carpeta, de la más nueva a la más vieja: {slot, ok, resumen, guardada,
 ## error, from_backup}. Una dañada figura igual, con su error.
+## La ranura de un nombre que escribe el jugador (8-dic; puro): "Bahía del Norte 2" → "bahia_del_norte_2". Sin tildes ni
+## eñes, lo demás a "_", hasta 32 letras; vacío → "partida". Las del juego ("auto", "rapido") no se pisan desde acá.
+const RESERVED := ["auto", "rapido"]
+static func slot_for_name(name: String) -> String:
+	var plain := name.strip_edges().to_lower()
+	for pair in [["á", "a"], ["é", "e"], ["í", "i"], ["ó", "o"], ["ú", "u"], ["ü", "u"], ["ñ", "n"]]: plain = plain.replace(pair[0], pair[1])
+	var out := ""
+	for c in plain:
+		var ok := (c >= "a" and c <= "z") or (c >= "0" and c <= "9")
+		if ok: out += c
+		elif not out.ends_with("_") and out != "": out += "_"
+	out = out.trim_suffix("_").left(32).trim_suffix("_")
+	if out == "": out = "partida"
+	if RESERVED.has(out): out += "_1"
+	return out
+
+## La foto chica de una partida (8-dic: la lista de la portada), al lado de su archivo. "" si no tiene.
+static func thumb_path(slot: String, dir: String = "") -> String:
+	return (dir if dir != "" else base_dir()).path_join(slot + ".png")
+static func thumb_of(slot: String, dir: String = "") -> String:
+	var p := thumb_path(slot, dir)
+	return p if FileAccess.file_exists(p) else ""
+
 static func list(dir: String = "") -> Array:
 	var d := dir if dir != "" else base_dir()
 	var out: Array = []
@@ -106,6 +129,8 @@ static func list(dir: String = "") -> Array:
 		if not valid_slot(slot): continue
 		var r := read(slot, d)
 		out.append({"slot": slot, "ok": r.ok, "error": r.error, "from_backup": r.get("from_backup", false),
-			"resumen": SaveGame.summary(r.data) if r.ok else "", "guardada": SaveGame.text(r.data, "guardada")})
+			"resumen": SaveGame.summary(r.data) if r.ok else "", "guardada": SaveGame.text(r.data, "guardada"),
+			"fila": SaveGame.row_of(slot, r.data) if r.ok else {"nombre": slot, "fecha": "dañada: " + String(r.error), "gente": -1},
+			"foto": thumb_of(slot, d)})
 	out.sort_custom(func(a, b): return a.guardada > b.guardada)
 	return out

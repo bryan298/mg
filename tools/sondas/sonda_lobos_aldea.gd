@@ -63,7 +63,12 @@ func _process(_dt: float) -> bool:
 		if not _ready_world(): return false
 		first = current_scene
 		var r: Dictionary = current_scene.partidas.load_from("aldea")
-		if not bool(r.get("ok", false)): print("SIN_PARTIDA ", r); quit(1); return false
+		if not bool(r.get("ok", false)):
+			# Sin partida no hay aldea que probar (el lote la corre sin haber jugado la aldea): no es una falla, como
+			# sonda_aldea_fotos (el revisor del 6-dic: con quit(1) el lote nuevo la marcaba fallada en cada corrida)
+			print("SIN_PARTIDA no hay ranura «aldea» en esta carpeta de sondas (%s): corré antes tools/sondas/aldea.sh y pasá SALMAR_SONDAS=mue_<semilla>" % String(r.get("error", "?")))
+			quit(0)
+			return false
 		fase = 1
 	elif fase == 1:
 		if current_scene == first or not _ready_world(): return false

@@ -33,8 +33,9 @@ extends RefCounted
 ##     últimas comidas SIN el día. Hay que anotar en la casa (o en la persona) el día de cada comida
 ##     al terminar el paso de comer, con el tipo que tenía en la mano (`Person.carry`).
 ##   - "dias_sin_lena_3d" (int, 0 … 3): de los últimos 3 días, en cuántos la casa NECESITÓ leña (hacía
-##     frío: Climate.burn_rate > 0) y se quedó sin (Sites.firewood_of == 0) en algún momento. Un día
-##     tibio que no quema no cuenta como sin leña (si no, en verano ninguna casa subiría). Hoy no se
+##     frío de verdad: el aire bajo PeopleBalance.HOME_COLD_C) y se quedó sin (Sites.firewood_of == 0) en
+##     algún momento. Una noche de verano quema un poco (bajo Climate.BURN_FROM) pero no cuenta como sin
+##     leña: si no, en verano ninguna casa subiría (la auditoría del 7-dic: pasaba). Hoy no se
 ##     anota: hace falta llevar por casa los días sin leña. Sin la clave, 3 (no cumple).
 ##   - "adultos" (int): los que viven ahí (`Person.home` == la casa) con 16 años o más
 ##     (`Person.stage(día) != "nino"`: adultos y ancianos). Sin adultos la casa no sube (ver `check`).

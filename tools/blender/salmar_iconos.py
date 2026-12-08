@@ -120,8 +120,63 @@ def torus(r_major, r_minor, loc, m, rot=(0, 0, 0)):
         major_segments=28, minor_segments=8)
     o = bpy.context.active_object; o.data.materials.append(m); return o
 
+def piece(name, M):
+    """Una pieza de otro ícono (build_resource), llevada con `M`: para armar los de las categorías con lo mismo."""
+    before = set(bpy.context.scene.objects)
+    build_resource(name)
+    new = [o for o in bpy.context.scene.objects if o not in before]
+    move_all([o for o in new if o.parent is None], M)
+
+def place_m(x, y, z, s=1.0, ry=0.0, rz=0.0):
+    return Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(rz), 4, "Z") @ Matrix.Rotation(math.radians(ry), 4, "Y") @ Matrix.Diagonal((s, s, s, 1.0))
+
+## Las siete categorías del menú de construir (8-dic; panel 2 de docs/referencias/menu_construir/menu_construir_1.jpg)
+MENU_CATS = ["cat_vivienda", "cat_comida", "cat_materiales", "cat_talleres", "cat_almacenes", "cat_aldea", "cat_defensa"]
+
+def build_menu_category(t):
+    """Los símbolos de las siete pestañas del menú de construir, armados con piezas de los otros íconos."""
+    wood = mat("Madera", (0.36, 0.22, 0.11)); dark = mat("Oscura", (0.13, 0.08, 0.05))
+    iron = mat("Hierro", (0.26, 0.27, 0.29), rough=0.45)
+    if t == "cat_vivienda":       # la casita de paja: la choza del juego
+        bpy.ops.import_scene.gltf(filepath=os.path.join(MODELS, "choza.glb"))
+        for o in list(bpy.context.scene.objects):
+            if o.name.startswith("Andamio"): bpy.data.objects.remove(o, do_unlink=True)
+    elif t == "cat_comida":       # la gavilla de trigo y un pescado adelante
+        piece("sheaf", place_m(-0.55, 0.3, 0.0, 1.0))
+        piece("fish", place_m(0.55, -0.6, 0.1, 0.9, rz=-18))
+    elif t == "cat_materiales":   # los troncos apilados con el hacha clavada
+        piece("wood", place_m(0.0, 0.2, 0.0, 1.0))
+        piece("axe", place_m(0.9, -0.5, 0.3, 0.75, ry=18))
+    elif t == "cat_talleres":     # el yunque, el martillo apoyado y un carretel de hilo
+        box((1.5, 0.6, 0.38), (0, 0, 1.0), iron)                       # la cara del yunque
+        cone(0.3, 0.6, (0.98, 0, 1.0), iron, verts=8).rotation_euler = (0, math.radians(90), 0)   # el cuerno
+        box((0.55, 0.45, 0.6), (0, 0, 0.55), iron)                     # la cintura
+        box((1.0, 0.7, 0.3), (0, 0, 0.15), iron)                       # el pie
+        piece("hammer", place_m(-0.25, -0.45, 0.95, 0.55, ry=-40))
+        spool = mat("Carretel", (0.55, 0.38, 0.20)); thread = mat("Hilo", (0.58, 0.18, 0.12))
+        cyl(0.28, 0.08, (1.15, -0.55, 0.04), spool, verts=14); cyl(0.28, 0.08, (1.15, -0.55, 0.66), spool, verts=14)
+        cyl(0.22, 0.56, (1.15, -0.55, 0.35), thread, verts=14)
+    elif t == "cat_almacenes":    # barriles, el cajón y la bolsa (lo de guardar)
+        build_category("cat_storage")
+    elif t == "cat_aldea":        # la campana y un ramito de hierbas (la curandera)
+        piece("bell", place_m(-0.35, 0.1, 0.0, 1.0))
+        for m in bpy.data.materials:   # el bronce de la campanita chica sale pálido en el medallón: más oscuro y cálido
+            if m.name.startswith("Bronce") and m.use_nodes:
+                m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.40, 0.22, 0.06, 1.0)
+                m.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.7   # sin el brillo del cielo, que la lavaba
+        piece("herbs", place_m(0.85, -0.45, 0.0, 0.7))
+    elif t == "cat_defensa":      # la empalizada de troncos aguzados y el arco adelante
+        for k in range(5):
+            x = -1.0 + k * 0.5; h = 1.9 + (0.2 if k % 2 else 0.0)
+            cyl(0.22, h, (x, 0.35, h / 2), wood, verts=8)
+            cone(0.22, 0.45, (x, 0.35, h + 0.22), mat("Punta", (0.52, 0.36, 0.20)), verts=8)
+        box((2.4, 0.12, 0.16), (0, 0.1, 1.2), dark)                    # el travesaño
+        piece("bow", place_m(0.1, -1.0, 1.0, 1.2, ry=-55))        # grande y parado en diagonal, adelante de los troncos
+
 def build_category(t):
     """Símbolos de las categorías del menú (no son edificios)."""
+    if t in MENU_CATS:
+        build_menu_category(t); return
     wood = mat("Madera", (0.30, 0.19, 0.10)); dark = mat("Oscura", (0.13, 0.08, 0.05))
     iron = mat("Hierro", (0.22, 0.22, 0.24), rough=0.45); stone = mat("Piedra", (0.40, 0.38, 0.34))
     if t == "cat_resources":
@@ -544,6 +599,49 @@ def build_resource(t):
         handle = mat("Mango", (0.50, 0.33, 0.17)); head = mat("Cabeza", (0.36, 0.24, 0.13))
         box((0.15, 0.15, 2.2), (0, 0, 1.1), handle, rot=(0, math.radians(-35), 0))
         box((0.55, 0.55, 1.0), (-0.62, 0, 2.0), head, rot=(0, math.radians(55), 0))
+    elif t == "demolish":  # demoler (8-dic; panel 6 de docs/referencias/demoler/demoler_1.jpg): maza y barreta cruzadas sobre una viga rota
+        beam = mat("Viga", (0.40, 0.25, 0.12)); split = mat("Astilla", (0.66, 0.47, 0.25))
+        handle = mat("Mango", (0.50, 0.33, 0.17)); steel = mat("Acero", (0.55, 0.57, 0.60), rough=0.4)
+        iron = mat("Hierro", (0.30, 0.31, 0.34), rough=0.5); grip = mat("Puno", (0.66, 0.13, 0.08))
+        for sx, tilt in ((-1, 16), (1, -16)):   # la viga partida, atrás: dos mitades que se abren en V, con astillas
+            box((1.45, 0.34, 0.36), (sx * 0.86, 0.55, 1.02), beam, rot=(0, math.radians(tilt), 0))
+            for k, (dz, ang) in enumerate([(0.12, 35), (-0.1, -30), (0.0, 60)]):
+                box((0.36, 0.12, 0.07), (sx * 0.12, 0.5, 1.02 + dz), split, rot=(0, math.radians(sx * ang), 0))
+        rod((0.98, -0.1, 0.12), (-0.62, -0.1, 2.02), 0.085, handle, verts=8)   # la maza: mango en diagonal
+        hd = Vector((-1.6, 0, 1.9)).normalized()
+        ang = math.degrees(math.atan2(hd.x, hd.z)) + 90.0
+        box((0.5, 0.5, 1.05), (-0.70, -0.12, 2.12), steel, rot=(0, math.radians(ang), 0))
+        rod((-0.98, -0.28, 0.12), (0.80, -0.28, 2.12), 0.07, iron, verts=8)    # la barreta, cruzada
+        rod((-0.98, -0.28, 0.12), (-0.48, -0.28, 0.72), 0.1, grip, verts=8)    # su puño rojo
+        rod((0.80, -0.28, 2.12), (0.92, -0.28, 2.42), 0.07, iron, verts=8)     # y la uña curvada arriba
+        rod((0.92, -0.28, 2.42), (0.74, -0.28, 2.6), 0.07, iron, verts=8)
+        rod((0.74, -0.28, 2.6), (0.54, -0.28, 2.5), 0.06, iron, verts=8, r2=0.025)
+    elif t == "padlock":   # el candado de lo que no se puede construir (8-dic, panel 4 de docs/referencias/menu_construir/menu_construir_1.jpg)
+        brass = mat("Laton", (0.62, 0.44, 0.16), rough=0.4); dark = mat("Ojo", (0.12, 0.08, 0.04)); steel = mat("Arco", (0.42, 0.43, 0.46), rough=0.4)
+        box((1.5, 0.55, 1.25), (0, 0, 0.62), brass)                        # el cuerpo
+        torus(0.5, 0.11, (0, 0, 1.3), steel, rot=(math.radians(90), 0, 0))   # el arco de arriba
+        bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.14, depth=0.2, location=(0, -0.28, 0.78), rotation=(math.radians(90), 0, 0))
+        bpy.context.active_object.data.materials.append(dark)              # la cerradura
+        box((0.09, 0.2, 0.34), (0, -0.28, 0.55), dark)
+    elif t == "ledger":    # el libro de cuentas (8-dic, panel 6 de docs/referencias/cuentas/cuentas_1.jpg): abierto, con la pluma
+        leather = mat("Cuero", (0.36, 0.12, 0.06)); page = mat("Hoja", (0.93, 0.87, 0.72)); ink = mat("Tinta", (0.25, 0.18, 0.12))
+        quill = mat("Pluma", (0.92, 0.90, 0.85)); ribbon = mat("Cinta", (0.62, 0.14, 0.10))
+        for sx in (-1, 1):   # las dos tapas abiertas en V suave y las hojas encima
+            box((1.15, 1.5, 0.08), (sx * 0.6, 0, 0.12), leather, rot=(0, math.radians(sx * -8), 0))
+            box((1.05, 1.38, 0.12), (sx * 0.56, 0, 0.22), page, rot=(0, math.radians(sx * -8), 0))
+            for k in range(4):   # renglones de tinta
+                box((0.7, 0.04, 0.01), (sx * 0.56, 0.45 - k * 0.28, 0.29 + (0.0 if sx > 0 else 0.0)), ink, rot=(0, math.radians(sx * -8), 0))
+        box((0.12, 1.5, 0.16), (0, 0, 0.12), leather)                   # el lomo
+        box((0.1, 0.5, 0.02), (0.05, -0.85, 0.2), ribbon, rot=(0, 0, math.radians(8)))   # el señalador que cuelga
+        rod((0.3, -0.3, 0.32), (0.95, 0.35, 0.9), 0.06, quill, verts=6, r2=0.02)           # la pluma, apoyada sobre la hoja
+        for k in range(4):
+            box((0.26, 0.04, 0.1), (0.5 + k * 0.14, -0.1 + k * 0.14, 0.5 + k * 0.13), quill, rot=(0, 0, math.radians(45)))
+    elif t == "cane":      # el bastón de la vejez (las causas de muerte del libro de cuentas)
+        wood = mat("Baston", (0.45, 0.28, 0.13))
+        rod((0.0, 0, 0.0), (0.0, 0, 2.2), 0.1, wood, verts=8)
+        rod((0.0, 0, 2.2), (0.25, 0, 2.55), 0.1, wood, verts=8)
+        rod((0.25, 0, 2.55), (0.6, 0, 2.55), 0.1, wood, verts=8)
+        rod((0.6, 0, 2.55), (0.78, 0, 2.3), 0.1, wood, verts=8)
     elif t == "pine":      # un pino chico: el medallón de los árboles marcados
         green = mat("Pino", (0.10, 0.30, 0.12)); trunk = mat("Tronco", (0.42, 0.26, 0.13))
         cyl(0.16, 0.6, (0, 0, 0.3), trunk)
@@ -634,20 +732,98 @@ def build_resource(t):
     elif t == "stone":
         for i, (x, y, z, r) in enumerate([(-0.5, 0, 0.35, 0.55), (0.45, 0.1, 0.32, 0.5), (0.0, -0.1, 0.85, 0.48), (0.1, 0.5, 0.3, 0.4)]):
             rock(r, (x, y, z), stone, squash=0.8, seed=i + 1)
-    elif t == "charcoal":
-        coal = mat("Carbon", (0.07, 0.07, 0.07), rough=0.6); ember = emissive("Brasa", (1.0, 0.35, 0.05), 4.0)
-        for i in range(9):
-            rock(0.26, (random.uniform(-0.7, 0.7), random.uniform(-0.4, 0.4), 0.2 + (i // 4) * 0.25), coal if i % 3 else ember, squash=0.8, seed=i + 3)
-    elif t == "iron_ore":
-        r = rock(0.8, (0, 0, 0.5), mat("Mena", (0.28, 0.22, 0.20)), squash=0.8, seed=4)
-        for i in range(6):
-            rock(0.14, (random.uniform(-0.5, 0.5), -0.55, random.uniform(0.3, 0.8)), mat("Oxido", (0.55, 0.22, 0.10)), seed=i + 9)
+    elif t == "charcoal":   # el carbón (7-dic, panel 6 de docs/referencias/carbonera/carbonera_1.jpg): la bolsa de arpillera abierta con los terrones negros
+        coal = mat("Carbon", (0.045, 0.045, 0.05), rough=0.45); sheen = mat("Carbon_Brillo", (0.16, 0.17, 0.19), rough=0.35)
+        burlap = mat("Arpillera", (0.62, 0.48, 0.30)); burlap_d = mat("Arpillera_Osc", (0.46, 0.34, 0.20)); twine = mat("Hilo", (0.55, 0.40, 0.22))
+        burlap = mat("Arpillera", (0.50, 0.38, 0.24)); burlap_d = mat("Arpillera_Osc", (0.36, 0.26, 0.15))
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.85, location=(0, 0, 0.66), segments=10, ring_count=8)
+        o = bpy.context.active_object; o.scale = (1.05, 0.95, 0.9); o.data.materials.append(burlap)
+        paint(o, burlap_d, lambda ce, n: n.z < -0.2 or abs(n.x) > 0.8)
+        for k in range(8):                                              # la boca: el borde doblado para afuera, en pliegues
+            a = k * math.tau / 8.0
+            box((0.5, 0.12, 0.34), (0.72 * math.cos(a), 0.72 * math.sin(a), 1.28), burlap if k % 2 else burlap_d, rot=(0.55, 0, a + math.pi / 2))
+        torus(0.66, 0.05, (0, 0, 1.12), twine)                          # el hilo que la cerraba
+        random.seed(5)
+        for i in range(11):                                             # los terrones, de a montón arriba
+            a = i * 2.4; rr = 0.18 + 0.42 * ((i * 7) % 5) / 5.0
+            rock(0.2 + 0.05 * (i % 3), (rr * math.cos(a), rr * math.sin(a), 1.32 + 0.12 * (i % 4)), coal if i % 4 else sheen, squash=0.85, seed=i + 3)
+    elif t == "eggs":   # los huevos (7-dic, panel 6 de docs/referencias/animales/gallinero_1.jpg): tres huevos en un nido de paja
+        straw = mat("Paja", (0.86, 0.68, 0.32)); straw_d = mat("Paja_Osc", (0.66, 0.48, 0.20))
+        shells = [mat("Huevo_Marron", (0.78, 0.52, 0.34), rough=0.5), mat("Huevo_Crema", (0.93, 0.84, 0.70), rough=0.5), mat("Huevo_Rojizo", (0.72, 0.44, 0.28), rough=0.5)]
+        random.seed(8)
+        for k in range(26):                                             # el nido: briznas en ronda
+            a = k * math.tau / 26.0 + random.uniform(-0.1, 0.1)
+            box((0.9, 0.07, 0.06), (0.9 * math.cos(a), 0.9 * math.sin(a), 0.2 + random.uniform(-0.05, 0.12)), straw if k % 3 else straw_d, rot=(random.uniform(-0.2, 0.2), random.uniform(-0.3, 0.3), a + math.pi / 2 + random.uniform(-0.4, 0.4)))
+        cyl(0.85, 0.12, (0, 0, 0.1), straw_d, verts=12)
+        for (x, y, k) in ((-0.38, 0.1, 0), (0.36, 0.14, 1), (0.0, -0.32, 2)):
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=0.42, location=(x, y, 0.62), segments=14, ring_count=10)
+            o = bpy.context.active_object; o.scale = (0.82, 0.82, 1.08); o.rotation_euler = (0.25 if k == 2 else 0.0, 0.2 * (k - 1), 0.0); o.data.materials.append(shells[k])
+    elif t == "milk":   # la leche (7-dic, panel 6 de docs/referencias/animales/cabras_1.jpg): el balde de duelas con la leche
+        wood_l = mat("Duela", (0.62, 0.42, 0.22)); wood_d = mat("Duela_Osc", (0.44, 0.28, 0.14)); hoop = mat("Aro", (0.24, 0.24, 0.26), rough=0.5)
+        n = 12
+        cyl(0.8, 1.1, (0, 0, 0.55), wood_l, verts=n)                    # el cuerpo
+        for k in range(n):                                              # las juntas de las duelas
+            a = (k + 0.5) * math.tau / n
+            box((0.04, 0.04, 1.08), (0.79 * math.cos(a), 0.79 * math.sin(a), 0.55), wood_d, rot=(0, 0, a))
+        for z in (0.25, 0.95): torus(0.86, 0.05, (0, 0, z), hoop)
+        cyl(0.78, 0.04, (0, 0, 1.08), mat("Leche", (0.97, 0.96, 0.92), rough=0.25), verts=16)
+        for sg in (-1, 1): box((0.1, 0.16, 0.5), (sg * 0.92, 0, 1.3), wood_d)   # las orejas del asa
+        box((1.95, 0.08, 0.08), (0, 0, 1.56), wood_d)
+    elif t == "iron_ore":   # el mineral de hierro (7-dic, panel Icons de docs/referencias/hierro/mina_1.jpg): tres terrones herrumbrados con gris y un brillo de metal
+        rust = mat("Herrumbre", (0.22, 0.055, 0.025), rough=0.55); rust_l = mat("Herrumbre_Clara", (0.32, 0.09, 0.04), rough=0.5)
+        dark = mat("Mena_Osc", (0.10, 0.09, 0.09), rough=0.4); glint = mat("Brillo", (0.45, 0.45, 0.48), rough=0.25)
+        for i, (x, y, z, r) in enumerate([(-0.55, 0.25, 0.42, 0.5), (0.5, 0.3, 0.4, 0.46), (0.0, -0.4, 0.45, 0.48)]):
+            o = rock(r, (x, y, z), rust if i != 1 else rust_l, squash=0.85, seed=i + 31)
+            paint(o, dark, lambda ce, n, k=i: (ce.x * 3.1 + ce.y * 1.7 + k) % 1.0 < 0.35)
+            paint(o, glint, lambda ce, n, k=i: n.z > 0.75 and (ce.x * 5.0 + k) % 1.0 < 0.25)
+        rock(0.14, (0.85, -0.55, 0.12), rust, squash=0.8, seed=41)   # una miguita suelta
     elif t == "gold_ore":
         rock(0.8, (0, 0, 0.5), mat("MenaG", (0.32, 0.29, 0.25)), squash=0.8, seed=5)
         for i in range(7):
             rock(0.12, (random.uniform(-0.5, 0.5), -0.58, random.uniform(0.3, 0.8)), mat("Pepita", (0.95, 0.70, 0.18), rough=0.3), seed=i + 19)
-    elif t == "iron_ingot":
-        ingot((0.50, 0.52, 0.56)); ingot((0.46, 0.48, 0.52), (0.25, 0.35, 0.44))
+    elif t == "bow":   # el arco (7-dic, panel Icons de docs/referencias/defensa/arqueria_1.jpg): el arco largo tensado, de madera clara con el agarre oscuro, acostado de frente a la cámara
+        wood = mat("Arco", (0.78, 0.60, 0.22), rough=0.5); grip = mat("Agarre", (0.16, 0.09, 0.05)); cord = mat("Cuerda", (0.92, 0.89, 0.80))
+        n = 14; R = 1.7; prev = None
+        for k in range(n + 1):   # la duela: un arco de círculo acostado en el plano XY
+            a = math.radians(-60 + 120 * k / n)
+            p_ = Vector((math.sin(a) * R, math.cos(a) * R * 1.0, 0.12))
+            if prev is not None:
+                mid = (p_ + prev) / 2; d = p_ - prev
+                box((d.length + 0.04, 0.14, 0.12), (mid.x, mid.y, mid.z), wood, rot=(0, 0, math.atan2(d.y, d.x)))
+            prev = p_
+        box((0.16, 0.42, 0.16), (0, R * 1.0, 0.12), grip)
+        tip_x = math.sin(math.radians(60)) * R; tip_y = math.cos(math.radians(60)) * R * 1.0
+        box((2 * tip_x, 0.03, 0.03), (0, tip_y, 0.12), cord)
+        move_all([o for o in bpy.context.scene.objects if o.type == "MESH"], Matrix.Rotation(math.radians(-35), 4, Vector((0, 0, 1))))
+    elif t == "arrows":   # las flechas (7-dic, panel Icons): un haz atado, plumas grises y puntas oscuras
+        shaft = mat("Asta", (0.52, 0.32, 0.14)); tipm = mat("Punta", (0.18, 0.18, 0.20), rough=0.4)
+        feather = mat("Pluma", (0.86, 0.86, 0.88)); feather_d = mat("Pluma_Osc", (0.55, 0.56, 0.6)); twine = mat("Hilo", (0.82, 0.72, 0.48))
+        for k in range(7):
+            ox = (k % 3 - 1) * 0.13 + (0.065 if k >= 3 else 0.0); oy = (k // 3 - 1) * 0.13
+            spread = (k - 3) * 0.035
+            def at(u):   # el punto del asta a lo largo de X (de -1.3 a 1.3), un poco abierto en abanico hacia las plumas
+                return (u, oy + spread * (u + 1.3) / 2.6, 0.5 + ox * 0.7)
+            box((2.4, 0.05, 0.05), at(0.0), shaft, rot=(0, 0, spread * 0.08))
+            cone(0.11, 0.34, at(-1.36), tipm, verts=4).rotation_euler = (0, math.radians(-90), 0)
+            for sg in (-1, 1):
+                box((0.6, 0.02, 0.2), (at(1.0)[0], at(1.0)[1] + sg * 0.07, at(1.0)[2] + 0.06), feather if (k + sg) % 2 else feather_d, rot=(sg * 0.6, 0, 0))
+        for u in (-0.35, 0.45):
+            box((0.09, 0.5, 0.5), (u, 0.0, 0.5), twine)
+        move_all([o for o in bpy.context.scene.objects if o.type == "MESH"], Matrix.Rotation(math.radians(-55), 4, Vector((0, 0, 1))))
+    elif t == "iron_ingot":   # el lingote de hierro (7-dic, panel Icons de docs/referencias/hierro/horno_1.jpg): dos barras gris oscuro cruzadas y una miguita de mineral
+        steel = mat("Hierro", (0.11, 0.115, 0.13), rough=0.4); shine = mat("Hierro_Brillo", (0.30, 0.31, 0.34), rough=0.3)
+        def bar(loc, yaw):
+            bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+            o = bpy.context.active_object; o.scale = (2.0, 0.55, 0.38)
+            bpy.ops.object.transform_apply(scale=True)
+            for v in o.data.vertices:   # el techo un poco más chico: forma de lingote
+                if v.co.z > 0: v.co.x *= 0.9; v.co.y *= 0.72
+            o.rotation_euler = (0, 0, yaw); o.data.materials.append(steel)
+            paint(o, shine, lambda ce, n: n.z > 0.8)
+            return o
+        bar((0, 0, 0.19), math.radians(30))
+        bar((0, 0, 0.56), math.radians(-30))
+        rock(0.12, (0.85, -0.6, 0.1), mat("Herrumbre", (0.22, 0.055, 0.025), rough=0.55), squash=0.8, seed=43)
     elif t == "gold_ingot":
         ingot((0.92, 0.68, 0.18)); ingot((0.88, 0.64, 0.16), (0.25, 0.35, 0.44))
     elif t == "water":
@@ -667,6 +843,99 @@ def build_resource(t):
         cyl(0.04, 0.35, (0, 0, 1.45), dark)
         bpy.ops.mesh.primitive_uv_sphere_add(radius=0.25, location=(0.25, 0, 1.5)); o = bpy.context.active_object
         o.scale = (1.4, 0.6, 0.15); o.data.materials.append(mat("Hoja", (0.20, 0.45, 0.12)))
+    elif t == "smoked_meat":   # la carne ahumada (el ahumadero, panel 5 de docs/referencias/ahumadero/ahumadero_1.jpg): dos atados de tiras marrón rojizo oscuro, cruzados, atados con hilo
+        import random as _rr
+        g = _rr.Random(17)
+        tops = [mat("Ahumada%d" % k, c) for k, c in enumerate(((0.15, 0.036, 0.019), (0.12, 0.028, 0.015), (0.18, 0.045, 0.022)))]
+        dark = mat("Ahumada_Osc", (0.06, 0.015, 0.008)); vein = mat("Ahumada_Veta", (0.36, 0.12, 0.06))
+        twine = mat("Hilo", (0.62, 0.46, 0.24))
+        def bundle(cx, cy, cz, yaw, L=2.5):
+            c, s_ = math.cos(yaw), math.sin(yaw)
+            W, T = 0.36, 0.19
+            for (i, j) in ((-1, 0), (0, 0), (1, 0), (-0.5, 1), (0.5, 1)):
+                dl = g.uniform(-0.3, 0.05); off = g.uniform(-0.08, 0.08)
+                v = i * W; m = g.choice(tops); ww = W * g.uniform(0.84, 0.96); tt = T * g.uniform(0.85, 1.0)
+                for sg in (-1, 1):   # cada tira en dos mitades apenas quebradas: se lee carne y no tabla
+                    u = off + sg * (L + dl) / 4
+                    o = box(((L + dl) / 2 + 0.04, ww * g.uniform(0.9, 1.0), tt), (cx + u * c - v * s_, cy + u * s_ + v * c, cz + tt / 2 + j * T * 0.95 + 0.02),
+                            m, rot=(g.uniform(-0.05, 0.05), sg * g.uniform(0.03, 0.08), yaw + g.uniform(-0.06, 0.06)))
+                    paint(o, dark, lambda ce, n: abs(n.z) < 0.5)   # los cantos, oscuros
+                vu = g.uniform(-0.35, 0.35)
+                box((L * g.uniform(0.3, 0.45), 0.05, 0.02), (cx + vu * c - v * s_, cy + vu * s_ + v * c, cz + tt + j * T * 0.95 + 0.035), vein, rot=(0, 0, yaw + g.uniform(-0.1, 0.1)))
+            for uu in (-L * 0.22, L * 0.2):   # el hilo: dos vueltas por atado
+                x, y = cx + uu * c, cy + uu * s_
+                box((0.08, 3 * W + 0.08, 0.05), (x, y, cz + 2 * T + 0.01), twine, rot=(0, 0, yaw))
+                for sg in (-1, 1):
+                    box((0.08, 0.05, 2 * T), (x - sg * (1.5 * W + 0.04) * s_, y + sg * (1.5 * W + 0.04) * c, cz + T), twine, rot=(0, 0, yaw))
+        bundle(0.0, 0.34, 0.0, math.radians(20))
+        bundle(0.05, -0.32, 0.34, math.radians(-34))
+        bpy.context.view_layer.update()
+        side = Vector((math.cos(math.radians(-38)), math.sin(math.radians(-38)), 0.0))   # el eje que la cámara ve de costado
+        move_all([o for o in bpy.context.scene.objects if o.type == "MESH"], Matrix.Rotation(math.radians(24), 4, side))
+    elif t == "smoked_fish":   # el pescado ahumado (el ahumadero, panel 5): dos pescados dorados atados por la cola, en V
+        flank = mat("Dorado", (0.56, 0.25, 0.045), rough=0.55); back = mat("Dorado_Lomo", (0.17, 0.065, 0.015), rough=0.6)
+        belly = mat("Dorado_Vientre", (0.74, 0.44, 0.12), rough=0.55); fin = mat("Dorado_Aleta", (0.26, 0.10, 0.02), rough=0.6)
+        eye = mat("Ojo", (0.02, 0.02, 0.02), rough=0.3); twine = mat("Hilo", (0.62, 0.46, 0.24))
+        FL = 2.6
+        def fish_icon(L=FL, H=0.64, T=0.28, n=12):
+            """Un pescado parado en el plano XZ (de costado a −Y), la boca en x = 0 y la cola en x = L."""
+            st = ((0.0, 0.0, 0.0, -0.04), (0.05, 0.24, 0.4, -0.03), (0.14, 0.4, 0.75, -0.01), (0.3, 0.47, 0.9, 0.0), (0.48, 0.44, 0.82, 0.01),
+                  (0.64, 0.3, 0.56, 0.01), (0.78, 0.13, 0.3, 0.02), (0.85, 0.08, 0.2, 0.02))
+            V, F, I = [], [], []
+            rings = []
+            for (s_, hh, ww, zc) in st:
+                if hh == 0.0:
+                    rings.append([len(V)]); V.append((s_ * L, 0.0, zc * H)); continue
+                ring = []
+                for k in range(n):
+                    th = k * math.tau / n
+                    ring.append(len(V)); V.append((s_ * L, ww * T / 2 * math.sin(th), zc * H + hh * H * math.cos(th)))
+                rings.append(ring)
+            def tone(j):   # 0 costado, 1 lomo, 2 panza
+                a = (j + 0.5) * 360.0 / n
+                return 1 if (a < 50 or a > 310) else (2 if 130 < a < 230 else 0)
+            for A, B in zip(rings, rings[1:]):
+                if len(A) == 1:
+                    for j in range(n): F.append((A[0], B[(j + 1) % n], B[j])); I.append(tone(j))
+                else:
+                    for j in range(n): F.append((A[j], A[(j + 1) % n], B[(j + 1) % n], B[j])); I.append(tone(j))
+            F.append(tuple(rings[-1])); I.append(0)
+            def finp(poly, th):   # una aleta: chapa con espesor
+                k = len(poly); o = len(V)
+                for (x, z) in poly: V.append((x, -th / 2, z))
+                for (x, z) in poly: V.append((x, th / 2, z))
+                F.append(tuple(range(o, o + k))[::-1]); I.append(3)
+                F.append(tuple(range(o + k, o + 2 * k))); I.append(3)
+                for i in range(k):
+                    j = (i + 1) % k
+                    F.append((o + i, o + j, o + k + j, o + k + i)); I.append(3)
+            zt = 0.02 * H
+            finp([(0.8 * L, zt + 0.1 * H), (1.02 * L, zt + 0.62 * H), (0.95 * L, zt), (1.02 * L, zt - 0.62 * H), (0.8 * L, zt - 0.1 * H)], T * 0.2)
+            finp([(0.28 * L, 0.44 * H), (0.38 * L, 0.74 * H), (0.58 * L, 0.36 * H)], T * 0.16)
+            finp([(0.6 * L, -0.28 * H), (0.7 * L, -0.48 * H), (0.74 * L, -0.12 * H)], T * 0.14)
+            o = mesh_from("Pez", V, F, [flank, back, belly, fin], I)
+            e = cyl(0.065, T * 0.9, (0.09 * L, 0.0, 0.08 * H), eye, rot=(math.pi / 2, 0, 0), verts=10)
+            return [o, e]
+        # los dos con las colas juntas arriba a la izquierda y las bocas abiertas en V hacia abajo a la
+        # derecha (θ: hacia dónde va de la cola a la boca, en el plano XZ); el lomo para arriba; el de atrás
+        # corrido en +Y para que no se corten
+        tie = Vector((-0.9, 0.0, 0.95))
+        parts = []
+        for (th, dy) in ((-20.0, -0.17), (-72.0, 0.17)):
+            phi = -math.radians(th + 180.0)
+            objs = fish_icon()
+            R = Matrix.Rotation(phi, 4, "Y") @ Matrix.Rotation(math.pi, 4, "X")
+            tail = R @ Vector((0.8 * FL, 0.0, 0.0))
+            move_all(objs, Matrix.Translation(tie + Vector((0.0, dy, 0.0)) - tail) @ R)
+            parts += objs
+        d = Vector((math.cos(math.radians(-45)), 0.0, math.sin(math.radians(-45))))   # el hilo: vueltas alrededor de las dos colas
+        q = Vector((0, 0, 1)).rotation_difference(d)
+        for k in (-0.07, 0.07):
+            bpy.ops.mesh.primitive_torus_add(major_radius=0.26, minor_radius=0.045, major_segments=14, minor_segments=5, location=tie + d * k)
+            o = bpy.context.active_object; o.rotation_mode = "QUATERNION"; o.rotation_quaternion = q
+            o.data.materials.append(twine); parts.append(o)
+        bpy.context.view_layer.update()
+        facing_camera(parts)
     elif t in ("raw_meat", "smoked_meat", "food"):
         col = {"raw_meat": (0.70, 0.22, 0.20), "smoked_meat": (0.40, 0.20, 0.10), "food": (0.48, 0.24, 0.12)}[t]
         bpy.ops.mesh.primitive_uv_sphere_add(radius=0.7, location=(-0.2, 0, 0.55), segments=16, ring_count=10)
@@ -1659,10 +1928,10 @@ NEEDS = ["health", "energy", "hunger", "thirst", "happiness", "warmth", "male", 
 STATS = ["population", "houses", "homeless", "morale", "sword", "clock", "season_0", "season_1", "season_2", "season_3"]
 
 WEATHER = ["w_despejado", "w_lluvia", "w_tormenta", "w_nevada", "w_niebla", "w_helada", "w_vendaval", "w_sequia"]
-RESOURCES = ["axe", "hammer", "pine", "basket", "sack", "firewood", "fire", "cold", "rod", "rot", "salt_sack", "rake", "warning", "bell", "bed", "heart", "wood", "stone", "charcoal", "planks", "iron_ore", "gold_ore", "iron_ingot", "gold_ingot",
-             "water", "berries", "apple", "raw_meat", "smoked_meat", "food", "bread", "vegetable", "fish", "biscuit", "cheese", "salted_fish",
+RESOURCES = ["axe", "hammer", "demolish", "padlock", "ledger", "cane", "pine", "basket", "sack", "firewood", "fire", "cold", "rod", "rot", "salt_sack", "rake", "warning", "bell", "bed", "heart", "wood", "stone", "charcoal", "planks", "iron_ore", "gold_ore", "iron_ingot", "gold_ingot",
+             "water", "berries", "apple", "raw_meat", "smoked_meat", "smoked_fish", "food", "bread", "vegetable", "fish", "biscuit", "cheese", "salted_fish",
              "stew", "pine_seed", "oak_seed", "birch_seed", "hide", "leather", "tools", "flour",
-             "wheat_grain", "salt", "sal_de_luz", "whale_oil", "herbs", "gold"]
+             "wheat_grain", "salt", "sal_de_luz", "whale_oil", "herbs", "gold", "eggs", "milk", "bow", "arrows"]
 
 def load_model(t):
     if t.startswith("need_"):
@@ -1675,7 +1944,16 @@ def load_model(t):
         build_resource(t[4:]); return
     if t.startswith("cat_"):
         build_category(t); return
-    path = os.path.join(MODELS, t + ".glb")
+    if t == "empalizada":   # 7-dic: un módulo de troncos con su poste en la punta (la empalizada se arma de esos)
+        bpy.ops.import_scene.gltf(filepath=os.path.join(MODELS, "empalizada_tramo.glb"))
+        bpy.ops.import_scene.gltf(filepath=os.path.join(MODELS, "empalizada_poste.glb"))
+        for o in bpy.context.selected_objects:
+            if o.parent is None: o.location.x += 1.05
+        return
+    if t == "mercado":   # 7-dic: el mercado se dibuja con el puesto de verduras lleno (toldo a rayas, cajones adelante)
+        bpy.ops.import_scene.gltf(filepath=os.path.join(MODELS, "puesto_verduras.glb"))
+        return
+    path = os.path.join(MODELS, ICON_MODEL.get(t, t) + ".glb")
     if os.path.exists(path):
         bpy.ops.import_scene.gltf(filepath=path)
         for o in list(bpy.context.scene.objects):   # el edificio terminado: sin la escalera ni las tablas de la obra (salmar_obras.py "Andamio")
@@ -1708,6 +1986,21 @@ VISTA = {
     "horno_tejas": {"fit": "verts"}, "cantera": {"fit": "verts"},
     "barrero": {"fit": "verts", "az": -20, "quitar": ["Tierra_Osc"]},   # sin el parche: el pozo de arcilla
     "casa": {"fit": "verts"}, "casa_piedra": {"fit": "verts"},
+    "almacen": {"fit": "verts", "el": 24},                       # 5.35: de frente, se ve lo guardado en los estantes
+    "ahumadero": {"fit": "verts", "az": -30, "el": 16},          # bajo: el hastial abierto, el fuego y los pescados bajo el alero
+    "carbonera": {"fit": "verts", "az": -30, "el": 22, "ocultar": ["Etapa_vacia", "Etapa_cono", "Etapa_abierta"]},   # 7-dic: el montículo tapado, el de la referencia
+    "gallinero": {"fit": "verts", "az": -25, "el": 26},          # 7-dic: el gallinerito en patas con su patio
+    "corral_cabras": {"fit": "verts", "az": -30, "el": 26},      # 7-dic: la cerca, el alero y la quesería
+    "horno_metales": {"fit": "verts", "az": -25, "el": 20},      # 7-dic: el horno de barro con la boca prendida y los fuelles
+    "mina_hierro": {"fit": "verts", "az": -25, "el": 26, "ocultar": ["Yuyos"]},   # 7-dic: la mina con la herrumbre, sin los yuyos de agotada
+    "arqueria": {"fit": "verts", "az": -28, "el": 22},          # 7-dic: el alero con el estante de duelas y el banco
+    "empalizada": {"fit": "verts", "az": -32, "el": 16},        # 7-dic: los troncos aguzados con sus puntales y el poste
+    "porton": {"fit": "verts", "az": -22, "el": 12},            # 7-dic: el portón cerrado, de frente
+    "mercado": {"fit": "verts", "az": -30, "el": 20, "quitar": ["Tierra"]},   # 7-dic: el puesto de verduras, sin el parche de tierra
+    "res_demolish": {"az": -8, "el": 12},
+    "res_padlock": {"az": -14, "el": 14},
+    "res_ledger": {"az": -20, "el": 48},
+    "res_cane": {"az": -5, "el": 10},                        # 8-dic: casi de frente, como el medallón de la referencia
 }
 
 def quitar_materiales(nombres):
@@ -1726,6 +2019,10 @@ def setup_render(t):
     vista = VISTA.get(t, {})
     if vista.get("quitar"):
         quitar_materiales(vista["quitar"]); bpy.context.view_layer.update()
+    for nombre in vista.get("ocultar", []):   # las otras etapas de un modelo que las trae todas (la carbonera, 7-dic)
+        o = bpy.data.objects.get(nombre)
+        if o: bpy.data.objects.remove(o, do_unlink=True)
+    if vista.get("ocultar"): bpy.context.view_layer.update()
     lo, hi = bounds()
     center = (lo + hi) * 0.5
     # Vista 3/4 desde el frente-derecha y un poco arriba. glTF importa con Y arriba
@@ -1912,6 +2209,50 @@ def fit_building(render_rgba):
     canvas[..., :3] = np.where(a > 1e-4, canvas[..., :3] / np.maximum(a, 1e-4), 0)
     return canvas
 
+def fit_card(render_rgba):
+    """El render para la tarjeta del menú: más grande que en el medallón (no hay aro) y un poco hacia abajo."""
+    S = SIZE
+    small = downsample(render_rgba, RENDER // S)
+    pm = small.copy(); pm[..., :3] *= pm[..., 3:4]
+    target = int(S * 0.92)
+    idx = (np.arange(target) * (S / target)).astype(int)
+    scaled = pm[idx][:, idx]
+    canvas = np.zeros((S, S, 4), dtype=np.float32)
+    off = (S - target) // 2
+    off_y = off - int(S * 0.02)
+    canvas[off_y:off_y + target, off:off + target] = scaled
+    a = canvas[..., 3:4]
+    canvas[..., :3] = np.where(a > 1e-4, canvas[..., :3] / np.maximum(a, 1e-4), 0)
+    return canvas
+
+def card(building, seed):
+    """El retrato de una tarjeta del menú de construir (8-dic, panel 4 de docs/referencias/menu_construir/
+    menu_construir_1.jpg): el edificio sobre un cuadrado de pergamino claro con viñeta suave y esquinas redondeadas,
+    sin el aro del medallón (el marco lo pone la tarjeta)."""
+    S = SIZE
+    yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
+    nx = xx / (S - 1) * 2 - 1; ny = yy / (S - 1) * 2 - 1
+    r = np.sqrt(nx ** 2 + ny ** 2)
+    paper = noise((S, S), 6, seed) * 0.6 + noise((S, S), 24, seed + 1) * 0.4
+    base = np.array([0.90, 0.83, 0.66]); edge = np.array([0.74, 0.62, 0.43])
+    t = np.clip((r / 1.35) ** 2.0, 0, 1)[..., None]
+    rgb = (base * (1 - t) + edge * t) * (0.93 + paper[..., None] * 0.14)
+    rad = 0.09 * S   # las esquinas redondeadas
+    qx = np.maximum(np.abs(xx - (S - 1) / 2) - ((S - 1) / 2 - rad), 0); qy = np.maximum(np.abs(yy - (S - 1) / 2) - ((S - 1) / 2 - rad), 0)
+    alpha = np.clip(rad - np.sqrt(qx ** 2 + qy ** 2) + 0.5, 0, 1)
+    b = building
+    lum = (b[..., 0] * 0.3 + b[..., 1] * 0.59 + b[..., 2] * 0.11)[..., None]
+    sepia = np.concatenate([lum * 1.07, lum * 0.95, lum * 0.78], axis=2)
+    b_rgb = b[..., :3] * 0.86 + sepia * 0.14
+    b_a = b[..., 3:4]
+    sh = blur(np.roll(np.roll(b_a[..., 0], -int(S * 0.025), axis=0), int(S * 0.02), axis=1), 4)[..., None] * 0.4
+    rgb = rgb * (1 - sh) + np.array([0.25, 0.17, 0.09]) * sh
+    rgb = rgb * (1 - b_a) + b_rgb * b_a
+    out = np.zeros((S, S, 4), dtype=np.float32)
+    out[..., :3] = np.clip(rgb, 0, 1)
+    out[..., 3] = alpha
+    return out
+
 def item_icon(render_rgba):
     """Ícono chico de recurso: el objeto al 88 % con una sombra suave, sin fondo."""
     S = SIZE
@@ -1951,12 +2292,25 @@ def save_rgba(a, path):
 # ── Principal ───────────────────────────────────────────────────────────────
 
 CATS = ["cat_resources", "cat_storage", "cat_defense", "cat_naval"]
+## Las tarjetas del menú de construir (8-dic): cada edificio del juego, con su modelo (los que se llaman distinto)
+CARD_TYPES = ["choza", "recolectora", "cazador", "pescador", "granja", "molino", "panaderia", "gallinero", "corral_cabras", "salina",
+              "saladero", "ahumadero", "lenador", "lenera", "aserradero", "cantera", "barrero", "horno_tejas", "carbonera", "mina_hierro",
+              "horno_metales", "curtiduria", "tejedor", "sastre", "zapatero", "deposito", "almacen", "granero", "mercado", "corral",
+              "ayuntamiento", "pozo", "curandera", "campana", "cementerio", "fosa", "arqueria", "torre_vigia", "empalizada", "porton"]
+CARD_MODEL = {"pozo": "pozo_aldea", "fosa": "fosa_comun", "ayuntamiento": "ayuntamiento_1"}   # el ayuntamiento se pone como casa comunal
+## Los medallones con otro modelo (8-dic): el del ayuntamiento es el del nivel 3, como el panel 11 de
+## docs/referencias/ayuntamiento/ayuntamiento_1.jpg; cada nivel tiene además el suyo (ayuntamiento_1 … _5) para su ficha.
+ICON_MODEL = {"ayuntamiento": "ayuntamiento_3"}
 # Fase 14: los talleres nuevos y las casas de nivel 2 y 3 (para la ficha de la casa), desde sus modelos
 FASE14 = ["molino", "panaderia", "tejedor", "sastre", "zapatero", "aserradero", "horno_tejas",
           "cantera", "barrero", "casa", "casa_piedra"]
 if WHICH == "all": targets = TYPES + CATS
 elif WHICH == "fase14": targets = FASE14
 elif WHICH == "cats": targets = CATS
+elif WHICH == "menu": targets = MENU_CATS
+elif WHICH == "tarjetas": targets = ["card_" + c for c in CARD_TYPES]
+elif WHICH.startswith("tarjeta:"): targets = ["card_" + WHICH[8:]]
+elif WHICH == "ayuntamiento": targets = ["ayuntamiento"] + ["ayuntamiento_%d" % n for n in range(1, 6)]   # el retrato aparte (tarjeta:ayuntamiento): sale con el mismo nombre
 elif WHICH == "recursos": targets = ["res_" + r for r in RESOURCES + FARMING + LOGISTICS + LIFE + ROADS + [c for c in CRAFTS if c not in RESOURCES]]
 elif WHICH == "talleres": targets = ["res_" + r for r in CRAFTS]
 elif WHICH == "siembra": targets = ["res_" + r for r in FARMING]
@@ -1970,14 +2324,21 @@ elif WHICH == "barcos": targets = ["boat_merchant_boat", "boat_warship"]
 else: targets = [WHICH]
 for i, t in enumerate(targets):
     reset()
-    load_model(t)
-    setup_render(t)
+    if t.startswith("card_"):   # la tarjeta: el modelo del edificio, con la vista de su medallón
+        name = t[5:]
+        load_model(CARD_MODEL.get(name, name))
+        setup_render(name)
+    else:
+        load_model(t)
+        setup_render(t)
     raw = os.path.join(OUT, "_raw_" + t + ".png")
     bpy.context.scene.render.filepath = raw
     bpy.ops.render.render(write_still=True)
     a = load_rgba(raw)
     os.remove(raw)
-    if t.startswith("res_"):
+    if t.startswith("card_"):
+        save_rgba(card(fit_card(a), seed=11 + i), os.path.join(OUT, t[5:] + ".png"))
+    elif t.startswith("res_"):
         save_rgba(item_icon(a), os.path.join(OUT, "icon_%s_resource.png" % t[4:]))
     elif t.startswith("stat_"):
         save_rgba(item_icon(a), os.path.join(OUT, "icon_%s.png" % t[5:]))

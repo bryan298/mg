@@ -98,6 +98,11 @@ func _on_site_changed(id: int) -> void:
 	Events.say(Oxen.moved_text(names, Sites.named(s.tipo, "a")), "info")
 	_home_pending = true   # caminan cuando la malla ya tiene la cerca
 
+## Un corral demolido (8-dic): sus bueyes van a otro con lugar o, si no hay, a la estaca; y caminan hasta ahí.
+func corral_gone() -> void:
+	oxen.house(sites)
+	_home_pending = true
+
 ## Cada buey que no está en su lugar camina hasta él.
 func _send_home_all() -> void:
 	for ox in oxen.oxen:

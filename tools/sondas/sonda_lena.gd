@@ -1,6 +1,6 @@
 extends SceneTree
 const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
-## El paso 11a en el juego, con input de verdad: en invierno, el mazo abre el menú y se pone la
+## El paso 11a en el juego, con input de verdad: en invierno, el medallón de su pestaña abre el menú y se pone la
 ## leñera; una choza con cuatro vecinos y casi sin leña se queda sin ella (el aviso de arriba, el
 ## medallón del copo sobre la choza, su panel en rojo y sin humo); el hachero tala un árbol de su
 ## zona, lo parte ahí mismo (con astillas) y lleva tres atados a la pila de la leñera (paso 11); los
@@ -134,7 +134,7 @@ func _process(_d: float) -> bool:
 			_next()
 		1:
 			if _wait(1200): return false
-			_click(m.toolbar._build_btn.get_global_rect().get_center())
+			_click(m.toolbar.cat_button_of("lenera").get_global_rect().get_center())   # el medallón de su pestaña en la barra de construir (8-dic)
 			_next()
 		2:
 			if _wait(500): return false

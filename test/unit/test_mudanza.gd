@@ -232,7 +232,7 @@ func test_los_avisos_y_la_carta() -> void:
 	assert_string_contains(Homes.where_text(a, s, CAMP), "Vive en la choza, a 2")
 	assert_string_contains(Homes.where_text(a, s, CAMP), "m de su puesto.")
 	var c := _adult(pp, CAMP, "Lope")
-	assert_eq(Homes.where_text(c, s, CAMP), "Duerme en una carpa del campamento.")
+	assert_eq(Homes.where_text(c, s, CAMP), "Duerme al raso, sobre su manta, en el campamento.")
 	c.home = h1
 	assert_string_contains(Homes.where_text(c, s, CAMP), "del campamento.")
 	# De casa en casa: cuánto le ahorra

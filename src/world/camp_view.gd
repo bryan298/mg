@@ -12,8 +12,9 @@ const MIN_HEIGHT: float = 0.35     ## casi vacía, la pila queda a este alto
 ## la comida de la pila (el overlay de SnowCover, parámetro `rot`) y las moscas encima de las que
 ## se pudren rápido. Sale de cuánto se pudre por día con el aire y la lluvia de ahora, no de la
 ## edad de la pila: lo que se ve es "esto se está echando a perder", lo que dicen los paneles.
-const ROT_COLOR := {"pan": Color(0.30, 0.34, 0.22), "carne": Color(0.36, 0.30, 0.12), "pescado_fresco": Color(0.42, 0.47, 0.13), "pescado": Color(0.46, 0.42, 0.18), "manzanas": Color(0.32, 0.15, 0.05),
+const ROT_COLOR := {"pan": Color(0.30, 0.34, 0.22), "carne": Color(0.36, 0.30, 0.12), "pescado_fresco": Color(0.42, 0.47, 0.13), "pescado": Color(0.46, 0.42, 0.18), "carne_ahumada": Color(0.30, 0.26, 0.14), "pescado_ahumado": Color(0.44, 0.40, 0.16), "manzanas": Color(0.32, 0.15, 0.05),
 	"bayas": Color(0.22, 0.09, 0.15), "queso": Color(0.30, 0.55, 0.48), "galleta": Color(0.44, 0.34, 0.16),
+	"huevos": Color(0.36, 0.38, 0.22), "leche": Color(0.62, 0.60, 0.38),   # 7-dic: los huevos verdosos, la leche cortada
 	"nabo": Color(0.36, 0.27, 0.20), "habas": Color(0.20, 0.24, 0.16), "grano": Color(0.38, 0.40, 0.30),   # la siembra: nabo pardo, habas con moho, grano húmedo
 	"gavilla": Color(0.24, 0.25, 0.18)}   # las gavillas mojadas: gris verdoso de moho (siembra_5_clima.jpg, panel 3)
 const ROT_LOOK_FULL: float = 0.5   ## con la mitad de la pila perdiéndose por día, se ve podrida del todo
@@ -26,14 +27,23 @@ var air_now: Callable = Callable()    ## el aire (°C) y …
 var wet_now: Callable = Callable()    ## … qué tan mojado está todo: cuánto se pudre (11c)
 var night_now: Callable = Callable()  ## de noche las moscas no vuelan
 var _piles: Array = []             ## pila → {node, xf, capas, comida, alto, look, flies, tier}
+const MANTA_MODEL := "res://assets/props/jergon.glb"   ## el jergón de paja con su manta (salmar_curandera.py): la manta del que duerme al raso
+var used_mantas: Callable = Callable()   ## → los índices de las mantas con alguien sin casa (PeopleSim.mantas_in_use)
+var _mantas: Array = []             ## los lugares (CampPlanner.mantas)
+var _manta_nodes := {}              ## índice → el jergón tendido
+var _center := Vector3.ZERO
+var _manta_t := 0.0
 var _rot_t := 0.0
 static var _fly_mesh: SphereMesh = null
 
 func build(camp: Dictionary, p_stocks: Stocks) -> void:
 	for c in get_children(): c.queue_free()
 	_piles.clear()
-	for i in camp.carpas.size():
-		_place("carpa", "Carpa_%d" % i, camp.carpas[i].xf)
+	# Las carpas ya no (8-dic, decisión del usuario: lo primero es la choza; docs/AYUNTAMIENTO.md): los que no tienen
+	# casa duermen al raso sobre su manta (refresh_mantas).
+	_mantas = camp.get("mantas", [])
+	_manta_nodes.clear()
+	_center = camp.get("centro", Vector3.ZERO)
 	if not camp.pozo.is_empty(): _place("pozo", "PozoViejo", camp.pozo.xf)
 	for i in camp.pilas.size():
 		var pl: Dictionary = camp.pilas[i]
@@ -82,6 +92,17 @@ static func layers_of(node: Node3D) -> Array:
 	out.sort_custom(func(a, b): return String(a.name) < String(b.name))
 	return out
 
+## Saca el dibujo de la pila `i` de una obra demolida (8-dic): en Stocks queda cerrada y vacía (los índices no se
+## mueven: los usan las reservas y este mismo dibujo).
+func remove_pile(i: int) -> void:
+	if i < 0 or i >= _piles.size(): return
+	var e: Dictionary = _piles[i]
+	for k in ["node", "flies"]:
+		if e.get(k) != null and is_instance_valid(e[k]): (e[k] as Node).queue_free()
+		e[k] = null
+	e["capas"] = []
+	e["comida"] = []
+
 ## Dibuja una pila que se agregó después (la de un depósito terminado).
 func add_pile(i: int, kind: String, xf: Transform3D) -> void:
 	while _piles.size() < i: _piles.append({"node": null, "xf": Transform3D()})
@@ -117,6 +138,10 @@ static func flies_for(look: float, night: float, n: int) -> int:
 	return 4 if look < FLIES_MANY else 10
 
 func _process(delta: float) -> void:
+	_manta_t -= delta
+	if _manta_t <= 0.0:
+		_manta_t = 1.0
+		refresh_mantas()
 	_rot_t -= delta
 	if _rot_t > 0.0 or stocks == null: return
 	_rot_t = ROT_TICK
@@ -190,8 +215,30 @@ static func fly_mesh() -> SphereMesh:
 		_fly_mesh.material = m
 	return _fly_mesh
 
+## Las mantas tendidas (8-dic, sin carpas; referencia docs/referencias/ayuntamiento/ayuntamiento_1.jpg, panel 8): una en cada
+## lugar con alguien sin casa, y se va cuando nadie la usa. A lo largo del cuerpo del que duerme: él se acuesta en ronda
+## alrededor del centro del campamento mirando para afuera (PeopleSim._lie_around_camp) y el dibujo lo tiende a lo ancho de donde mira,
+## con la cabeza a su izquierda; el jergón tiene la cabecera en +Z.
+func refresh_mantas() -> void:
+	var want: Array = used_mantas.call() if used_mantas.is_valid() else []
+	for i in _manta_nodes.keys():
+		if not i in want:
+			if is_instance_valid(_manta_nodes[i]): _manta_nodes[i].queue_free()
+			_manta_nodes.erase(i)
+	for i in want:
+		if _manta_nodes.has(i) or int(i) < 0 or int(i) >= _mantas.size() or not ResourceLoader.exists(MANTA_MODEL): continue
+		_manta_nodes[i] = _place_path(MANTA_MODEL, "Manta_%d" % int(i), manta_xf(_mantas[int(i)], _center))
+
+## Dónde y hacia dónde queda tendida una manta (puro).
+static func manta_xf(at: Vector3, center: Vector3) -> Transform3D:
+	var away := Vector2(at.x - center.x, at.z - center.z)
+	var yaw := atan2(away.x, away.y) if away.length() > 0.1 else 0.0
+	return Transform3D(Basis(Vector3.UP, yaw - PI * 0.5), at)
+
 func _place(model: String, node_name: String, xf: Transform3D) -> Node3D:
-	var path := MODELS % model
+	return _place_path(MODELS % model, node_name, xf)
+
+func _place_path(path: String, node_name: String, xf: Transform3D) -> Node3D:
 	if not ResourceLoader.exists(path):
 		push_warning("Campamento: falta el modelo %s" % path)
 		return null

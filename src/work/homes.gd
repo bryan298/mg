@@ -4,8 +4,9 @@ extends RefCounted
 ## casa más cerca de su trabajo. Farthest Frontier no lo tiene (sus jugadores desalojan casas para
 ## que se reacomoden); Manor Lords lo resuelve con casas al lado del trabajo. Acá se hace solo:
 ##   - cada uno tiene su LUGAR de todos los días (`anchor`): su puesto, o el campamento;
-##   - de la carpa a una cama libre, la más cerca de su lugar, si no le suma más de HOME_REACH m
-##     comparado con su carpa (primero los que más cerca quedan);
+##   - de la carpa a una cama libre, la más cerca de su lugar; en primavera y verano, si no le suma más de
+##     HOME_REACH_WARM m comparado con su carpa, y en otoño e invierno a cualquiera (reach_for; primero los que más
+##     cerca quedan);
 ##   - de casa en casa, a una cama libre o cambiando con otro, solo si ahorra MOVE_GAIN m o más
 ##     (entre los dos, si cambian): con menos no vale el trastorno, y así nadie va y viene;
 ##   - nunca de una casa a una carpa;
@@ -13,6 +14,15 @@ extends RefCounted
 ##     a una casa solo si caben todos, se reúne apenas hay lugar y no se separa para ahorrar camino.
 ## Puro: lee personas y obras y devuelve los cambios [[persona, casa vieja, casa nueva]] (-1: la
 ## carpa); escribe `p.home`. No camina ni dibuja nada.
+
+## Cuánto más lejos de su trabajo puede quedarle una casa que su carpa, según la estación (puro; la auditoría del
+## 7-dic, decidido por mí con el permiso del usuario): en primavera y verano, poco (HOME_REACH_WARM): los recolectores
+## se mudaban a la choza del pescador, a 100 m de sus matas, y llevar comida y agua a esa casa les comía el día (uno
+## bajó a vida 93); en otoño e invierno, sin límite (INF): con frío cualquier casa es mejor que la carpa (decisión del
+## usuario, 7-dic: con el límite de 60 m una pareja llegada en verano pasó el otoño y el invierno en la carpa porque la
+## casa con lugar quedaba a 70 m del campamento, a 3 m de su límite, y él murió de frío; la aldea crece hacia afuera).
+static func reach_for(season: int) -> float:
+	return PeopleBalance.HOME_REACH_WARM if season <= 1 else INF
 
 ## Su lugar de todos los días: el edificio de su puesto (terminado), o el campamento.
 static func anchor(p: Person, sites: Sites, camp: Vector3) -> Vector3:
@@ -42,7 +52,9 @@ static func _flat(a: Vector3, b: Vector3) -> float:
 
 ## Reparte las camas (ver arriba). `movable` (persona → bool): quién se puede mudar ahora (el que
 ## está adentro de su casa durmiendo o calentándose, no: se muda al salir); sin él, todos.
-static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movable: Callable = Callable()) -> Array:
+## `home_reach`: cuánto más lejos de su lugar puede quedarle la casa que la carpa (en el juego, reach_for: HOME_REACH_WARM
+## en primavera y verano, sin límite en otoño e invierno; sin dárselo, HOME_REACH).
+static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movable: Callable = Callable(), home_reach: float = PeopleBalance.HOME_REACH) -> Array:
 	var changes: Array = []
 	if sites == null: return changes
 	var homes: Array = sites.sites.filter(func(s): return Sites.is_home(s))
@@ -65,19 +77,30 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 	var in_family := family_members(people)
 	for members in families(people):
 		var h0: int = int(lives.get(members[0].id, -1))
-		if h0 >= 0 and members.all(func(q): return int(lives.get(q.id, -1)) == h0): continue   # ya viven juntos
+		var together: bool = h0 >= 0 and members.all(func(q): return int(lives.get(q.id, -1)) == h0)
 		if movable.is_valid() and not members.all(func(q): return bool(movable.call(q))): continue   # se mudan cuando salen todos
 		var a := family_anchor(members, anchors)
+		# Toda la familia en la carpa: como el que está solo (paso 1), a una casa que no le quede más de `home_reach` m
+		# más lejos de su lugar que la carpa (la auditoría del 7-dic: en verano, una familia salía de la carpa a la choza
+		# del barrero, a 146 m; el molinero trabajaba junto al campamento y caminaba medio día)
+		var from_tent: bool = members.all(func(q): return int(lives.get(q.id, -1)) < 0)
+		var fam_tent := tent_for(members[0], tents)
+		var reach: float = (_flat(fam_tent, a) + home_reach) if from_tent and fam_tent != Vector3.INF else INF
 		var best := -1
 		var best_d := INF
 		for h in homes:
 			var here: int = members.filter(func(q): return int(lives.get(q.id, -1)) == int(h.id)).size()
 			if int(free[h.id]) + here < members.size(): continue
 			var d := _flat(door[h.id], a)
+			if d > reach: continue
 			if d < best_d:
 				best_d = d
 				best = int(h.id)
 		if best < 0: continue
+		# Ya viven juntos: se mudan juntos solo si les ahorra MOVE_GAIN, como cualquiera (la auditoría del 7-dic: una
+		# pareja de hacheros vivía a 194 m de su leñera con dos camas libres en la choza de al lado; antes una familia
+		# que vivía junta no se mudaba nunca más)
+		if together and (best == h0 or _flat(door[h0], a) - best_d < PeopleBalance.MOVE_GAIN): continue
 		for q in members:
 			var old: int = int(lives.get(q.id, -1))
 			if old == best: continue
@@ -98,7 +121,7 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 		if movable.is_valid() and not bool(movable.call(p)): continue
 		var a: Vector3 = anchors[p.id]
 		var tent := tent_for(p, tents)
-		var reach: float = (_flat(tent, a) + PeopleBalance.HOME_REACH) if tent != Vector3.INF else INF
+		var reach: float = (_flat(tent, a) + home_reach) if tent != Vector3.INF else INF
 		for h in homes:
 			if family_house.has(int(h.id)): continue
 			var c := _flat(door[h.id], a)
@@ -250,7 +273,7 @@ static func _and(names: PackedStringArray) -> String:
 ## los días, o la carpa.
 static func where_text(p: Person, sites: Sites, camp: Vector3) -> String:
 	var h := home_of(p, sites)
-	if h.is_empty(): return "Duerme en una carpa del campamento."
+	if h.is_empty(): return "Duerme al raso, sobre su manta, en el campamento."
 	var a := anchor(p, sites, camp)
 	var d := roundi(_flat(Sites.door_of(h), a))
 	var to := "del campamento" if a == camp else "de su puesto"

@@ -50,6 +50,8 @@ var camera: Node3D = null          ## para el LOD; sin cámara, todos cerca
 var stocks: Stocks = null
 var water: Array = []
 var tents: Array = []
+var mantas: Array = []       ## sin carpas (8-dic): los lugares de las mantas (CampPlanner.mantas)
+var _manta := {}             ## persona → índice en `mantas` (la primera libre, al pedirla; se suelta al tener casa)
 var harvest: Harvest = null        ## lo que marcó el jugador para cosechar (paso 9.1)
 var sites: Sites = null            ## las obras que puso el jugador (paso 9.2)
 var fields: Fields = null          ## los campos de cultivo (la siembra, docs/SIEMBRA.md)
@@ -76,6 +78,19 @@ var _limit_t := 0.0
 var stats := {"decisions": 0, "paths": 0, "path_us": 0, "unreachable": 0, "wet": 0, "samples": 0, "step_us": 0, "steps": 0, "interrupts": 0, "stale": 0, "hurt": 0, "deaths": 0, "meals": 0, "drinks": 0, "sleeps": 0, "urgent": 0, "harvested": 0, "delivered": 0, "hauled": 0, "built": 0, "barrows": 0, "oxen": 0, "buried": 0}
 var unreachable_log: Array = []    ## los últimos que no llegaron: {id, adonde, quedo} (para avisar)
 var _walks := {}                   ## id → {key, walk}: el camino del paso "ir" de ahora
+var wall_lines: Array = []         ## los tramos de empalizada terminados [[a, b], …] (7-dic, Walls): nadie los atraviesa
+var _on_wall := {}                 ## persona → true: estaba sobre la línea cuando se terminó el muro (sale para cualquier lado)
+var _wall_hits := {}               ## persona → [paso, cuántas veces seguidas chocó con un muro]
+const WALL_HITS_MAX: int = 3       ## a la tercera, deja ese destino y decide otra cosa
+
+## Los muros terminados cambiaron (7-dic): quien quedó parado sobre uno nuevo sale para el lado que le quede.
+func set_wall_lines(lines: Array) -> void:
+	var old := wall_lines.map(func(l): return str(l))
+	var fresh := lines.filter(func(l): return not old.has(str(l)))   # solo los nuevos: el que estaba plantado junto a uno viejo no se suelta
+	wall_lines = lines
+	if people == null or fresh.is_empty(): return
+	for p in people.all():
+		if Walls.near(p.position, fresh, Walls.THICK * 0.5 + 0.3): _on_wall[p.id] = true
 var _waiting := {}                 ## id → la clave del paso que pidió el camino que está en la fila
 var _serial := {}                  ## id → cuántos planes lleva (la mitad de la clave)
 var _lods := {}                    ## id → SimStep.Lod
@@ -158,11 +173,17 @@ func step(delta: float) -> void:
 		for p in people.all():
 			if p.home >= 0: lived[p.home] = true
 			else: homeless += 1
-			if p.job >= 0 and Decider.is_laborer(p, 12.0, Clock.day): staffed[p.job] = int(staffed.get(p.job, 0)) + 1   # quién puede trabajar cada puesto (el reparto, 10·4b)
+			if p.job >= 0 and Decider.is_laborer(p, Clock.day): staffed[p.job] = int(staffed.get(p.job, 0)) + 1   # quién puede trabajar cada puesto (el reparto, 10·4b)
 		sites.occupied = lived
+		sites.season = GameClock.season_of(Clock.day)   # desde el otoño las casas guardan para el invierno (5.30)
 		sites.staffed = staffed
 		sites.homeless = homeless
-		sites.burn(delta / GameClock.seconds_per_hour(Clock.hour), air_c, Clock.day)
+		sites.burn(delta / GameClock.SECONDS_PER_DAY_HOUR, air_c, Clock.day)
+		for d in sites.tend(delta / GameClock.SECONDS_PER_DAY_HOUR, sites.season):   # los animales de corral (7-dic, Livestock)
+			var pen := sites.get_site(int(d[0]))
+			var animal := String(Livestock.info(String(pen.tipo)).get("especie", "animal"))
+			stats["animales_muertos"] = int(stats.get("animales_muertos", 0)) + int(d[1])
+			Events.say("Se %s de hambre %s %s %s: no hay %s en el comedero." % ["murió" if int(d[1]) == 1 else "murieron", "una" if int(d[1]) == 1 else str(d[1]), animal + ("" if int(d[1]) == 1 else "s"), Sites.named(String(pen.tipo), "de"), String(Stocks.catalog(String(Livestock.info(String(pen.tipo)).come)).get("nombre", "comida"))], "warning")
 		_limit_t += delta
 		if _limit_t >= LIMIT_EVERY:   # las metas por edificio (10·1): paran al llegar al tope, vuelven bajo el mínimo
 			_limit_t = 0.0
@@ -179,17 +200,17 @@ func step(delta: float) -> void:
 		var day_now := not GameClock.is_night_hour(Clock.hour)
 		var w: Dictionary = _weather
 		var ter = terrain
-		sites.evaporate(delta / GameClock.seconds_per_hour(Clock.hour),
+		sites.evaporate(delta / GameClock.SECONDS_PER_DAY_HOUR,
 			func(s: Dictionary) -> float: return PeopleBalance.salt_rate(day_now, air_c, w, float(ter.soil_at(s.pos.x, s.pos.z).get("salt", 1.0)) if ter else 1.0),
 			maxf(float(w.get("rain", 0.0)), float(w.get("snowfall", 0.0))))
 	if stocks:   # la comida que se pudre (11c): con el calor y la lluvia; bajo techo, la mitad (10a)
-		var rot_h := delta / GameClock.seconds_per_hour(Clock.hour)
+		var rot_h := delta / GameClock.SECONDS_PER_DAY_HOUR
 		stocks.rot(rot_h, air_c, float(weather_state.wetness) if weather_state else 0.0)
 		if sites: sites.rot_pantries(rot_h, air_c, stocks.spoil_elsewhere)
 	if fields:   # los campos (la siembra): crecen, la helada y la sequía, el cambio de estación
 		var ter = terrain
 		var ws = weather_state
-		fields.tick(delta / GameClock.seconds_per_hour(Clock.hour) / 24.0, Clock.day, GameClock.season_of(Clock.day),
+		fields.tick(delta / GameClock.SECONDS_PER_DAY_HOUR / 24.0, Clock.day, GameClock.season_of(Clock.day),
 			float(ws.frost) if ws else 0.0, float(ws.drought) if ws else 0.0,
 			func(f: Dictionary) -> float: return float(ter.soil_at(f.pos.x, f.pos.z).get("groundwater", 0.0)) if ter else 0.0,
 			soil_ceiling, now_hours() / 24.0)
@@ -202,6 +223,15 @@ func step(delta: float) -> void:
 			homes_dirty = true
 			_rethink_idle(ch)
 			jobs_changed.emit(ch)
+		# Una obra nueva (o una mejora): los que solo iban a esperar a algún lado deciden de nuevo, como con un puesto o una
+		# casa nueva (la auditoría del 7-dic: el boyero que se acababa de ir a esperar al campamento se quedaba ahí una hora
+		# con la choza nueva puesta, no apartaba el arrastre del buey y los peones se llevaban los troncos a mano)
+		var works_now := {}
+		for sd in sites.sites:
+			if Sites.in_works(sd): works_now[int(sd.id)] = true
+		var fresh: bool = works_now.keys().any(func(i): return not _works_seen.has(i))
+		_works_seen = works_now
+		if fresh: _rethink_idle(people.all().map(func(q): return [q.id]))
 	_homes_t += delta
 	_gloom_t += delta
 	_stall_t += delta
@@ -268,11 +298,41 @@ func _walk_only(p: Person, delta: float) -> float:
 	if not p.walking or delta <= 0.0: return 0.0
 	var w := _walk_of(p)
 	if w == null or w.done(): return 0.0
+	var before := p.position
 	var rest_t := w.advance_time(delta, p.speed)   # cada pedazo con su factor (13b: sobre el camino, más rápido)
+	if _hits_wall(p, before, w.position): return delta
 	p.position = w.position
 	p.walking = not w.done()
 	if p.walking: p.heading = w.heading()
 	return delta - rest_t
+
+## La empalizada (7-dic): el paso de `from` a `to` atraviesa un muro terminado (Walls.person_blocked). Se queda donde
+## estaba, sin ese camino, y pide otro (la malla ya lo rodea, o lo deja junto al muro si no hay salida). true si chocó.
+func _hits_wall(p: Person, from: Vector3, to: Vector3) -> bool:
+	if wall_lines.is_empty(): return false
+	if _on_wall.has(p.id):   # quedó sobre la línea al terminarse: que salga
+		if Walls.near(from, wall_lines, Walls.THICK * 0.5 + 0.3): return false
+		_on_wall.erase(p.id)
+	if not Walls.person_blocked(from, to, wall_lines):
+		_wall_hits.erase(p.id)
+		return false
+	p.position = from
+	var key := _key(p)   # el mismo paso choca una y otra vez (la malla le da el mismo camino): deja ese destino (el revisor: quedaba trabado para siempre)
+	var n := int(_wall_hits.get(p.id, [key, 0])[1]) + 1 if String(_wall_hits.get(p.id, ["", 0])[0]) == key else 1
+	_wall_hits[p.id] = [key, n]
+	if n >= WALL_HITS_MAX:
+		_wall_hits.erase(p.id)
+		stats["muro_deja"] = int(stats.get("muro_deja", 0)) + 1
+		_fail(p)
+		return true
+	p.walking = false
+	_walks.erase(p.id)
+	_routes.erase(p.id)
+	if _waiting.has(p.id):
+		_waiting.erase(p.id)
+		queue.cancel(p.id)
+	stats["muro"] = int(stats.get("muro", 0)) + 1
+	return true
 
 ## La persona gasta `dt` segundos de juego en su plan (y decide otro cuando lo termina).
 func think(p: Person, dt: float) -> void:
@@ -300,11 +360,12 @@ func think(p: Person, dt: float) -> void:
 	# en cada cuadro costaba ~1 ms por cuadro con 300 personas)
 	p.need_t += dt
 	if p.need_t >= NEED_STEP:
-		var hours := p.need_t / GameClock.seconds_per_hour(Clock.hour)
+		var hours := p.need_t / GameClock.SECONDS_PER_DAY_HOUR
 		p.need_t = 0.0
-		var sleeping := p.hidden()
+		var st_now: Dictionary = p.current_step()
+		var sleeping := p.resting() or String(st_now.get("k", "")) == "dormir"   # también el que duerme en el suelo (7-dic) y el que está en su manta (8-dic)
 		refresh_grief(p)   # el luto de ahora (11.5·4d): baja el ánimo y el paso
-		Needs.tick(p, hours, p.walking, sleeping)
+		Needs.tick(p, hours, p.walking, sleeping, PeopleBalance.GROUND_REST if st_now.get("suelo", false) == true else 1.0)
 		p.mood_avg = Mood.smooth(p.mood_avg, Needs.mood(p), hours)   # el ánimo de días (11.5·6)
 		Needs.warm(p, hours, Climate.warmth_rate(felt_of(p)))   # el frío (paso 8.2)
 		_sickness_tick(p, hours, sleeping)   # 12f: el frío juntado, el resfrío y que se le pase
@@ -355,7 +416,9 @@ func _run(p: Person, t: float) -> float:
 				_next(p)
 				return t
 			var pace: float = p.speed * float(st.get("lento", 1.0)) * float(st.get("corre", 1.0))
+			var before := p.position
 			var rest_t := w.advance_time(t, pace)   # cada pedazo con su factor (13b: sobre el camino, más rápido)
+			if _hits_wall(p, before, w.position): return 0.0   # la empalizada (7-dic): ahí no se pasa; pide otro camino
 			p.position = w.position
 			p.walking = not w.done()
 			if p.walking:
@@ -381,8 +444,15 @@ func _run(p: Person, t: float) -> float:
 				p.step_t += t
 				return 0.0
 			var pile := SaveGame.whole(st, "pila", -1)
+			# Que sea la pila de cuando lo decidió (7-dic, el revisor): una partida guardada antes de que un edificio sumara pilas (el
+			# granero con lo ahumado) corre los índices de las que se crearon después; si en ese índice hay otra pila, no se agarra
+			# de ella: decide de nuevo. Plan.take siempre guarda el centro de la pila en mx/mz.
+			if stocks and pile >= 0 and pile < stocks.piles.size() and st.has("mx") and Vector2(float(stocks.piles[pile].centro.x) - SaveGame.num(st, "mx"), float(stocks.piles[pile].centro.z) - SaveGame.num(st, "mz")).length() > 1.0:
+				_fail(p)
+				return t - need
 			var want := SaveGame.whole(st, "n", 1)
 			var kind: String = stocks.piles[pile].tipo if stocks and pile >= 0 and pile < stocks.piles.size() else ""
+			if not st.has("n") and _eats_next(p): want = PeopleSim.meal_portions(Needs.value(p, Needs.SATIETY), kind)   # para comer: las que lo llenan, todas de una vez en la pila (6-dic)
 			var got := stocks.take_n(pile, p.id, want) if kind != "" else 0
 			if got <= 0:   # no quedaba: decide otra cosa
 				_fail(p)
@@ -427,6 +497,11 @@ func _run(p: Person, t: float) -> float:
 				return t - need
 			p.carry = kind
 			p.carry_n = 1
+			if _eats_next(p):   # hasta llenarse (6-dic): las que hacen falta, de la misma despensa, si quedan
+				var more := PeopleSim.meal_portions(Needs.value(p, Needs.SATIETY), kind) - 1
+				while more > 0 and sites.take_food(SaveGame.whole(st, "casa", -1), kind, p.id):
+					p.carry_n += 1
+					more -= 1
 			_next(p)
 			return t - need
 		"rastrillar":   # rastrilla un saco de sal de los estanques y lo lleva en la mano (11d)
@@ -515,7 +590,7 @@ func _run(p: Person, t: float) -> float:
 				return 0.0
 			var site_id := SaveGame.whole(st, "obra", -1)
 			var s := sites.get_site(site_id) if sites else {}
-			var rc: Dictionary = Crafts.recipe(String(s.get("tipo", ""))) if not s.is_empty() else {}
+			var rc: Dictionary = Crafts.recipe_for(String(s.get("tipo", "")), p.carry) if not s.is_empty() else {}   # la de lo que trae (el ahumadero tiene dos)
 			var n_de := int(rc.get("n_de", 1))
 			if rc.is_empty() or String(s.get("estado", "")) != "lista" or (Crafts.needs_input(rc) and (p.carry != String(rc.de) or p.carry_n < n_de)):
 				_fail(p)   # el taller ya no está, o no trae lo que pide: lo que lleva vuelve a la pila (en _drop)
@@ -533,11 +608,149 @@ func _run(p: Person, t: float) -> float:
 				if p.carry_n > n_de: stocks.put_back(p.carry, p.carry_n - n_de, p.position)   # lo que sobró vuelve
 				p.carry = ""
 				p.carry_n = 0
-			else:
-				stocks.harvested(out_kind, int(rc.n_a))   # la cantera y el barrero sacan: es lo producido
-			stocks.deposit_at(own, out_kind, int(rc.n_a))
-			stats["crafted"] = int(stats.get("crafted", 0)) + int(rc.n_a)
-			stats["hecho_" + String(s.tipo)] = int(stats.get("hecho_" + String(s.tipo), 0)) + int(rc.n_a)   # por taller (el jugador emulado mide que cada uno funcione)
+			var made := int(rc.n_a)
+			if not Crafts.needs_input(rc):   # la cantera, el barrero y la mina sacan: es lo producido, de su yacimiento (7-dic, Deposits)
+				if Deposits.kind_of(String(s.tipo)) != "":
+					var yi := sites.deposits.bind(s)
+					made = sites.deposits.take(yi, made)
+					if made <= 0:
+						_fail(p)   # se agotó en el medio: decide otra cosa (dice por qué)
+						return t - need
+					if yi >= 0 and int(sites.deposits.list[yi].queda) <= 0:   # se terminó ahora: un aviso, una vez
+						stats["yacimientos_agotados"] = int(stats.get("yacimientos_agotados", 0)) + 1
+						Events.say(Deposits.exhausted_text(Deposits.kind_of(String(s.tipo))), "warning")
+						sites.changed.emit(site_id)   # la mina se ve agotada (SitesView._show_mine)
+				stocks.harvested(out_kind, made)
+			stocks.deposit_at(own, out_kind, made)
+			stats["crafted"] = int(stats.get("crafted", 0)) + made
+			stats["hecho_" + String(s.tipo)] = int(stats.get("hecho_" + String(s.tipo), 0)) + made   # por taller (el jugador emulado mide que cada uno funcione)
+			_next(p)
+			return t - need
+		"vigilar":   # la torre de vigía (8-dic, Watchtower): arriba, mira alrededor y le tira al lobo o al jabalí que entre en su alcance
+			var tower: Dictionary = sites.get_site(SaveGame.whole(st, "obra", -1)) if sites else {}
+			if tower.is_empty() or String(tower.estado) != "lista" or Sites.demolishing(tower):
+				_next(p)
+				return t
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			var used := minf(t, need)
+			st["tiro"] = minf(float(st.get("tiro", 0.0)) + used, Hunting.DRAW_S)
+			if float(st.tiro) >= Hunting.DRAW_S and wildlife:
+				var prey := Watchtower.target(tower, wildlife)
+				if prey >= 0:
+					st.tiro = 0.0
+					_tower_shot(p, tower, prey)
+			if not Archery.armed(p):   # sin flechas o se le rompió el arco: baja a buscar más
+				_next(p)
+				return t - used
+			if t < need:
+				p.step_t += t
+				return 0.0
+			_next(p)
+			return t - need
+		"equipar":   # el cazador se cuelga el arco o llena el carcaj con lo que trae en la mano (7-dic, Archery): sale de las pilas
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			match p.carry:
+				"arco":
+					p.bow_shots = Archery.BOW_SHOTS
+					stocks.consumed("arco", 1)
+					if p.carry_n > 1: stocks.put_back("arco", p.carry_n - 1, p.position)
+				"flechas":
+					var put := mini(p.carry_n, maxi(Archery.QUIVER - p.arrows, 0))
+					p.arrows += put
+					stocks.consumed("flechas", put)
+					if p.carry_n - put > 0: stocks.put_back("flechas", p.carry_n - put, p.position)
+				_:
+					_fail(p)
+					return t - need
+			p.carry = ""
+			p.carry_n = 0
+			_next(p)
+			return t - need
+		"corral":   # el gallinero y el corral de cabras (7-dic, Livestock): junta lo que dan o echa comida al comedero
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var site_id := SaveGame.whole(st, "obra", -1)
+			var s := sites.get_site(site_id) if sites else {}
+			if s.is_empty() or String(s.get("estado", "")) != "lista" or not Livestock.is_pen(String(s.tipo)):
+				_fail(p)
+				return t - need
+			var sp := Livestock.info(String(s.tipo))
+			match SaveGame.text(st, "accion"):
+				"recoger":   # los huevos o la leche a su pila (es lo producido)
+					var kind := String(sp.da)
+					var own := -1
+					for i in stocks.piles.size():
+						if int(stocks.piles[i].get("obra", -1)) == site_id and String(stocks.piles[i].tipo) == kind: own = i
+					var n := int(floor(float(s.get("producto", 0.0))))
+					if own >= 0: n = mini(n, maxi(Crafts.FULL - int(stocks.piles[own].n), 0))
+					if n <= 0:
+						_fail(p)
+						return t - need
+					s["producto"] = float(s.get("producto", 0.0)) - float(n)
+					stocks.harvested(kind, n)
+					stocks.deposit_at(own, kind, n)
+					stats["hecho_" + String(s.tipo)] = int(stats.get("hecho_" + String(s.tipo), 0)) + n
+				"alimentar":   # lo que trae, al comedero (sale de las pilas: lo comen los animales)
+					if p.carry != String(sp.come):
+						_fail(p)
+						return t - need
+					s["comedero"] = float(s.get("comedero", 0.0)) + float(p.carry_n)
+					stocks.consumed(p.carry, p.carry_n)
+					stats["comida_animales"] = int(stats.get("comida_animales", 0)) + p.carry_n
+					p.carry = ""
+					p.carry_n = 0
+			sites.changed.emit(site_id)
+			_next(p)
+			return t - need
+		"carbonera":   # la carbonera (7-dic, Charcoal): apila la leña que trae, la prende, la vigila o la abre
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var site_id := SaveGame.whole(st, "obra", -1)
+			var s := sites.get_site(site_id) if sites else {}
+			if s.is_empty() or String(s.get("estado", "")) != "lista" or not bool(Sites.BUILDINGS[s.tipo].get("carbonera", false)):
+				_fail(p)
+				return t - need
+			var now := now_hours()
+			match SaveGame.text(st, "accion"):
+				"apilar":   # la leña sale de las pilas y queda en el montículo (cuenta en `carga` hasta que se abre)
+					if p.carry != "leña" or Charcoal.phase(s, now) != "cargando":
+						_fail(p)   # lo que trae vuelve a la pila (en _drop)
+						return t - need
+					var put := mini(p.carry_n, Charcoal.LOAD - int(s.get("carga", 0)))
+					s["carga"] = int(s.get("carga", 0)) + put
+					s.erase("abierta")
+					if p.carry_n - put > 0: stocks.put_back("leña", p.carry_n - put, p.position)
+					p.carry = ""
+					p.carry_n = 0
+				"prender":
+					if Charcoal.phase(s, now) != "lista":
+						_fail(p)
+						return t - need
+					s["arde_hasta"] = now + Charcoal.BURN_H
+				"abrir":   # la leña del montículo se vuelve carbón, en su pila (la conservación: leña usada, carbón producido)
+					if Charcoal.phase(s, now) != "hecha":
+						_fail(p)
+						return t - need
+					var load := int(s.get("carga", 0))
+					var bags := Charcoal.yield_of(load)
+					var own := -1
+					for i in stocks.piles.size():
+						if int(stocks.piles[i].get("obra", -1)) == site_id and String(stocks.piles[i].tipo) == "carbon": own = i
+					stocks.converted("leña", load, "carbon", bags)
+					stocks.deposit_at(own, "carbon", bags)
+					s["carga"] = 0
+					s.erase("arde_hasta")
+					s["abierta"] = true
+					stats["crafted"] = int(stats.get("crafted", 0)) + bags
+					stats["hecho_carbonera"] = int(stats.get("hecho_carbonera", 0)) + bags
+			sites.changed.emit(site_id)
 			_next(p)
 			return t - need
 		"cargar_horno":   # deja la leña adentro del horno del taller (5.23): cuenta como quemada (la leña cuadra)
@@ -547,13 +760,17 @@ func _run(p: Person, t: float) -> float:
 				return 0.0
 			var site_id := SaveGame.whole(st, "obra", -1)
 			var s := sites.get_site(site_id) if sites else {}
-			var rc: Dictionary = Crafts.recipe(String(s.get("tipo", ""))) if not s.is_empty() else {}
+			var rc: Dictionary = {}   # la receta que guarda lo que trae (7-dic: en la arquería, la del arco pide lino y la de las flechas nada)
+			if not s.is_empty():
+				for r in Crafts.recipes(String(s.get("tipo", ""))):
+					if Crafts.needs_fuel(r) and String(r.con) == p.carry: rc = r
 			if rc.is_empty() or not Crafts.needs_fuel(rc) or p.carry != String(rc.con):
 				_fail(p)
 				return t - need
 			var put := mini(p.carry_n, Crafts.FUEL_CAP - int(s.get("combustible", 0)))
 			s["combustible"] = int(s.get("combustible", 0)) + put
-			sites.burned += float(put)
+			if String(rc.con) == "leña": sites.burned += float(put)
+			else: stocks.consumed(String(rc.con), put)   # la sal de la quesería (7-dic): sale de las pilas al guardarla
 			if p.carry_n - put > 0: stocks.put_back(p.carry, p.carry_n - put, p.position)
 			p.carry = ""
 			p.carry_n = 0
@@ -607,9 +824,9 @@ func _run(p: Person, t: float) -> float:
 				p.step_t += t
 				return 0.0
 			if sites: sites.release(p.id)   # ya no viene en camino
-			if p.carry == "leña" and sites:
-				var put := sites.store_firewood(SaveGame.whole(st, "casa", -1), p.carry_n)
-				if put < p.carry_n: stocks.put_back("leña", p.carry_n - put, p.position)   # a la pila más cerca, no a la primera
+			if PeopleBalance.is_fuel(p.carry) and sites:   # leña o carbón (7-dic)
+				var put := sites.store_fuel(SaveGame.whole(st, "casa", -1), p.carry, p.carry_n)
+				if put < p.carry_n: stocks.put_back(p.carry, p.carry_n - put, p.position)   # a la pila más cerca, no a la primera
 				stats["stocked"] = stats.get("stocked", 0) + put
 				p.carry = ""
 				p.carry_n = 0
@@ -634,10 +851,20 @@ func _run(p: Person, t: float) -> float:
 			if t < need:
 				p.step_t += t
 				return 0.0
-			Needs.eat(p, p.carry)
+			var ate: String = p.carry
+			var seconds := SaveGame.whole(st, "mas", 0) > 0   # la segunda o tercera de la misma sentada
+			Needs.eat(p, ate)
+			if seconds and not p.meals.is_empty(): p.meals.pop_back()   # una sentada es una comida para la variedad (el revisor)
 			stats.meals += 1
-			if stocks: stocks.mark_eaten(p.carry)
-			if sites and p.home >= 0: sites.note_meal(p.home, p.carry, float(Clock.day) + Clock.hour / 24.0)   # la variedad de la casa (5.23)
+			if stocks: stocks.mark_eaten(ate)
+			if sites and p.home >= 0 and not seconds: sites.note_meal(p.home, ate, float(Clock.day) + Clock.hour / 24.0)   # la variedad de la casa (5.23)
+			p.carry_n -= 1
+			# Hasta llenarse (6-dic, decisión del usuario, como Farthest Frontier): la que sigue de las que agarró
+			if p.carry_n > 0 and Needs.value(p, Needs.SATIETY) < PeopleBalance.MEAL_FULL:
+				st["mas"] = SaveGame.whole(st, "mas", 0) + 1
+				p.step_t = maxf(SaveGame.num(st, "s") - PeopleBalance.EAT_MORE_S, 0.0)   # la que sigue, más rápido
+				return t - need
+			if p.carry_n > 0 and stocks: stocks.put_back(ate, p.carry_n, p.position)   # ya lleno: la que sobró vuelve a la pila (no se pierde)
 			p.carry = ""
 			p.carry_n = 0
 			_next(p)
@@ -658,8 +885,14 @@ func _run(p: Person, t: float) -> float:
 			stats.drinks += 1
 			var src := ("casa_" if st.has("casa") else "") + ("lago" if from_lake else "pozo")   # 12f: de dónde sale cada trago
 			stats["tragos_" + src] = int(stats.get("tragos_" + src, 0)) + 1
-			if sickness and from_lake and p.sick == "" and p.age(float(Clock.day)) >= Sickness.AGE_FROM and Sickness.catches_from_drink(true, Sickness.roll(Game.seed, p.id, "trago", int(now_hours() * 60.0))):
+			if sickness and from_lake and p.sick == "" and p.age(float(Clock.day)) >= Sickness.AGE_FROM and Sickness.catches_from_drink(true, Sickness.roll(Game.seed, p.id, "trago", int(now_hours() * 60.0) + SaveGame.whole(st, "mas", 0))):
 				fall_sick(p, Sickness.DYSENTERY, "tomó agua de su casa, traída del lago" if st.has("casa") else "tomó agua del lago")
+			# Hasta llenarse (6-dic, decisión del usuario): otro trago, si sigue con sed y queda agua (el balde ya está arriba)
+			var sips := SaveGame.whole(st, "mas", 0)
+			if sips + 1 < PeopleBalance.DRINK_MAX and Needs.value(p, Needs.THIRST) < PeopleBalance.DRINK_FULL and (not st.has("casa") or (sites and Sites.water_of(sites.get_site(SaveGame.whole(st, "casa", -1))) > 0)):
+				st["mas"] = sips + 1
+				p.step_t = maxf(SaveGame.num(st, "s") - PeopleBalance.SIP_S, 0.0)
+				return t - need
 			_next(p)
 			return t - need
 		"trabajar":   # tala, pica o junta lo marcado (9.1); al terminar se lo lleva
@@ -679,13 +912,22 @@ func _run(p: Person, t: float) -> float:
 			if p.health <= 0.0: return 0.0   # la herida lo mató: no sigue con su plan (el revisor)
 			_next(p)
 			return t - need
+		"plantar":   # replantar: deja un retoño en el lugar talado (si otro ya plantó ahí, nada)
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			if harvest and harvest.plant(SaveGame.whole(st, "nodo", -1), Clock.day, p.id): stats["plantados"] = int(stats.get("plantados", 0)) + 1
+			_next(p)
+			return t - need
 		"dejar":
 			var need: float = SaveGame.num(st, "s") - p.step_t
 			if t < need:
 				p.step_t += t
 				return 0.0
 			if sites: sites.release(p.id)   # lo que traía al granero (10c) ya llegó
-			if p.carry != "" and stocks and stocks.deposit_at(stocks.drop_pile(p.carry, p.position), p.carry, p.carry_n):
+			var to_pile := SaveGame.whole(st, "pila", -1)   # la del almacén o el granero (5.35); deposit_at cae en la más cerca si no es de lo que lleva
+			if p.carry != "" and stocks and stocks.deposit_at(to_pile if to_pile >= 0 and to_pile < stocks.piles.size() and String(stocks.piles[to_pile].tipo) == p.carry else stocks.drop_pile(p.carry, p.position, false), p.carry, p.carry_n):   # deja donde llegó, aunque se haya llenado mientras caminaba
 				stats.delivered += 1
 				p.carry = ""
 				p.carry_n = 0
@@ -818,6 +1060,7 @@ func _run(p: Person, t: float) -> float:
 		"caido":   # tendido (12c): lo corre _bleed
 			return 0.0
 		"reposar":   # en cama, herido (12c): se repone más rápido (está adentro)
+			if p.step_t == 0.0: _lie_around_camp(p, st)
 			var need: float = SaveGame.num(st, "s") - p.step_t
 			if t < need:
 				p.step_t += t
@@ -921,7 +1164,9 @@ func _run(p: Person, t: float) -> float:
 			if not hut.is_empty() and bool(Sites.BUILDINGS[hut.tipo].get("cura", false)) and SaveGame.whole(st, "cama", -1) >= 0:   # en una cama de la curandera (12d)
 				_set_plan(who, [Plan.patient(hut_id, SaveGame.whole(st, "cama", 0), REST_S, "se repone en la choza de la curandera")])
 			else:
-				_set_plan(who, [Plan.rest(REST_S, "repone sus heridas en " + bed_name(who))])
+				var lay := Plan.rest(REST_S, "repone sus heridas en " + bed_name(who))
+				if hut_id < 0: lay["raso"] = true   # sin casa: en su manta, a la vista (8-dic)
+				_set_plan(who, [lay])
 			p.carry = ""
 			p.carry_n = 0
 			p.speed = _paced(p, p.walk_speed(Clock.day) * Needs.speed_factor(p))
@@ -1107,13 +1352,14 @@ func _run(p: Person, t: float) -> float:
 			# En su casa fría y sin leña abriga poco: si apareció leña en alguna pila, sale a buscarla
 			# en vez de seguir el rato entero (paso 11: la leñera tala lejos y la leña llega a media tarde)
 			var futile := p.step_t >= PeopleBalance.WARM_RECHECK_S and _cold_home_with_wood_out(p)
-			if futile or Needs.value(p, Needs.WARMTH) >= PeopleBalance.WARM_ENOUGH or p.step_t >= SaveGame.num(st, "s", PeopleBalance.WARM_UP_MAX_S):
+			if futile or warmed_up(p, p.step_t, SaveGame.num(st, "s", PeopleBalance.WARM_UP_MAX_S)):
 				stats["warmed"] = stats.get("warmed", 0) + 1
 				_next(p)
 			return 0.0
-		"dormir":   # adentro de la carpa hasta que sea de día y esté descansado (o la sed lo despierte)
+		"dormir":   # en su cama, o en el suelo donde está, hasta que esté descansado (o la sed o el hambre lo despierten)
+			if p.step_t == 0.0: _lie_around_camp(p, st)
 			p.step_t += t
-			if Decider.wakes(p, Clock.hour, _food_left(), has_water()):
+			if Decider.wakes(p, _food_left(), has_water()):
 				stats.sleeps += 1
 				_next(p)
 			return 0.0
@@ -1126,6 +1372,30 @@ func _run(p: Person, t: float) -> float:
 ## en cero). Que el helado salga a comer o tomar NO sirve: afuera se termina de congelar (se probó: con
 ## esa regla murieron de frío en cinco semillas que no tenían muertos).
 const INSIDE_M: float = 4.0        ## a cuánto de la puerta cuenta como adentro de la casa
+
+## ¿Ya se calentó lo que hacía falta? (8-dic, decidido por el usuario) Con WARM_ENOUGH, sí. Pasado el rato de siempre
+## (`cap`): en la carpa o en una casa sin fuego, sí (lo de antes); junto a su fuego se queda hasta WARM_ENOUGH, salvo que
+## tenga sed o hambre fuertes y adentro no haya qué (sale con WARM_TO_GO_OUT, calor para ir y volver), o el tope.
+func warmed_up(p: Person, spent: float, cap: float) -> bool:
+	var warmth := Needs.value(p, Needs.WARMTH)
+	if warmth >= PeopleBalance.WARM_ENOUGH: return true
+	if spent < cap: return false
+	if not _by_own_fire(p) or spent >= cap * PeopleBalance.WARM_HEARTH_MAX: return true
+	if _needs_outside(p): return warmth >= PeopleBalance.WARM_TO_GO_OUT
+	return false
+
+## Adentro de su casa y con fuego.
+func _by_own_fire(p: Person) -> bool:
+	if sites == null or p.home < 0: return false
+	var home := sites.get_site(p.home)
+	if home.is_empty() or not Sites.is_home(home) or Sites.heat_of(home) <= 0.0: return false
+	var door := Sites.door_of(home)
+	return Vector2(p.position.x - door.x, p.position.z - door.z).length() <= INSIDE_M
+
+## Con sed o hambre fuertes y nada adentro para eso.
+func _needs_outside(p: Person) -> bool:
+	if Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT and sites.water_free(p.home) <= 0: return true
+	return Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT and sites.pantry_free_all(p.home).is_empty()
 
 func _eat_drink_inside(p: Person) -> void:
 	if sites == null or p.home < 0: return
@@ -1158,10 +1428,10 @@ func _eat_drink_inside(p: Person) -> void:
 ## buscarla? (paso 11)
 func _cold_home_with_wood_out(p: Person) -> bool:
 	if sites == null or stocks == null or p.home < 0 or air_c >= PeopleBalance.HOME_COLD_C: return false
-	if not Decider.is_laborer(p, Clock.hour, Clock.day): return false   # el niño, y todos de noche, no salen a buscarla
+	if not Decider.is_laborer(p, Clock.day): return false   # el niño no sale a buscarla
 	var s := sites.get_site(p.home)
-	if not Sites.is_home(s) or Sites.firewood_of(s) + float(sites.firewood_coming(p.home)) > 0.0: return false
-	return stocks.pile_of("leña", p.position) >= 0
+	if not Sites.is_home(s) or Sites.heat_of(s) + sites.heat_coming(p.home) > 0.0: return false
+	return Decider.fuel_pile(stocks, p.position) >= 0   # leña o carbón (7-dic)
 
 ## El paso no se pudo hacer (la pila se vació): deja el plan y decide de nuevo.
 func _fail(p: Person) -> void:
@@ -1171,16 +1441,9 @@ func _fail(p: Person) -> void:
 	p.step_t = 0.0
 
 ## ¿Tiene que dejar lo que hace? Si lo que hace no importa (esperar en el campamento): con mucha hambre
-## o sed (y con qué remediarlo), o llegada la hora de acostarse (de noche, caminar cuesta el
-## doble de horas: un rato empezado un minuto antes terminaba pasadas las 22). Lo importante
-## corta lo que no importa.
+## o sed (y con qué remediarlo). Lo importante corta lo que no importa.
 func _urgent(p: Person) -> bool:
 	if p.plan.is_empty(): return false
-	# De noche no se pesca (recoge la caña: el pez no picó, no se pierde nada), esté cansado o no.
-	# Si ya lo sacó, el plan que queda es llevarlo y eso sigue (11b, lo encontró el revisor)
-	if GameClock.is_night_hour(Clock.hour):
-		for i in range(p.step, p.plan.size()):
-			if p.plan[i].get("k") == "trabajar" and p.plan[i].get("anim") == "pescar": return true
 	# Helado corta cualquier trabajo (no solo la espera): el frío quita vida rápido y afuera, con helada,
 	# el calor baja ~17 por hora (el año emulado del 4-dic: se moría llevando troncos con el calor en
 	# cero). No corta lo que ya calienta (abrigarse, dormir) ni el viaje de leña a su casa fría
@@ -1190,8 +1453,13 @@ func _urgent(p: Person) -> bool:
 		var warming := false
 		var mine := int(_home_of(p).get("id", -1))
 		for st in p.plan:
-			if st.get("k") in ["abrigarse", "dormir"]: warming = true
-			elif st.get("k") == "guardar" and SaveGame.whole(st, "casa", -2) == mine: warming = true   # la leña a SU casa; la del mercader al puesto no (el revisor del 10·4a)
+			if st.get("k") in ["abrigarse", "dormir"] and st.get("suelo", false) != true: warming = true   # dormir en el suelo no calienta (7-dic)
+			# La leña a SU casa FRÍA (la del mercader al puesto no: el revisor del 10·4a). Con fuego en su casa, helado
+			# vuelve a calentarse y la leña la busca después (8-dic, el agente del frío: Ximena, semilla 4242, salió a
+			# una pila a 220 m con 3 atados en su casa, llegó helada y se murió en su puerta; la regla del 7-dic: el
+			# frío que mata es el de la casa sin leña). La comida y el agua a su casa, solo de vuelta, ya cargadas: a
+			# buscarlas, helado, no (el revisor del 6-dic: guardar para el invierno las sumó al viaje que no se corta)
+			elif st.get("k") == "guardar" and SaveGame.whole(st, "casa", -2) == mine and ((String(st.get("que", "")).begins_with("guarda leña") and Sites.heat_of(_home_of(p)) <= 0.0) or p.carry != ""): warming = true
 		if not warming: return true
 	# Con hambre o sed fuertes corta también el TRABAJO (el año emulado: la cazadora cazó, cargó y carneó una
 	# cierva trece horas de juego con la comida y el agua bajando hasta cero, y se murió con raciones en las
@@ -1200,7 +1468,7 @@ func _urgent(p: Person) -> bool:
 	# Tampoco lo que lleva a SU casa (leña, agua, comida): cortado a mitad, lo cargado vuelve a la pila, decide
 	# lo mismo y vuelve a empezar (el año emulado del 5-dic: una enferma helada con la casa sin leña fue y vino
 	# ocho horas entre la pila y dos metros más allá, sin tomar nunca, y se murió de sed con el pozo a mano)
-	if _starving(p) and not p.plan.any(func(x): return String(x.get("k", "")) in URGENT_KEEP) and not _bringing_home(p) and now_hours() - float(_urgent_cut.get(p.id, -99.0)) >= 1.0:
+	if _starving(p) and not p.plan.any(func(x): return String(x.get("k", "")) in URGENT_KEEP) and not _bringing_home(p) and not _hunt_to_finish(p) and now_hours() - float(_urgent_cut.get(p.id, -99.0)) >= 1.0:
 		_urgent_cut[p.id] = now_hours()
 		return true
 	# En cama (enfermo, 12f, o herido): con hambre o sed fuertes se levanta. Solo eso: el frío o el sueño no
@@ -1212,10 +1480,52 @@ func _urgent(p: Person) -> bool:
 		elif st.get("k") != "ir" and st.get("k") != "esperar": return false
 	if resting:
 		return (has_water() and Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT) or (Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT and _food_left())
-	if not tents.is_empty() and Decider.sleep_score(p, Clock.hour) >= 0.9: return true
+	if not tents.is_empty() and Decider.sleep_score(p) >= 0.9: return true
 	if has_water() and Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT: return true
 	if not tents.is_empty() and Needs.value(p, Needs.WARMTH) < PeopleBalance.COLD: return true   # helado: deja de esperar y va a calentarse
 	return Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT and _food_left()
+
+## ¿Lo que agarra es para comerlo? (en lo que le queda del plan viene "comer" antes de dejarlo en otro lado)
+func _eats_next(p: Person) -> bool:
+	for i in range(p.step + 1, p.plan.size()):
+		var k := String(p.plan[i].get("k", ""))
+		if k == "comer": return true
+		if k in ["dejar", "guardar", "despensa", "tomar"]: return false
+	return false
+
+## Cuántas raciones de `kind` lo llenan de una sentada (puro, 6-dic): las que lo llevan a PeopleBalance.MEAL_FULL
+## o más, entre 1 y MEAL_MAX.
+static func meal_portions(satiety: float, kind: String) -> int:
+	var each := float(PeopleBalance.FOODS.get(kind, {}).get("sacia", 30.0))
+	var n := 1
+	while n < PeopleBalance.MEAL_MAX and satiety + each * n < PeopleBalance.MEAL_FULL: n += 1
+	return n
+
+## ¿Lleva la presa al hombro o la está carneando, y le alcanzan el hambre y la sed para terminar? (la auditoría
+## del 6-dic: el hambre o la sed fuertes le cortaban el viaje a la mesa, soltaba el ciervo a 10 m y no carneaba
+## nunca. Pero si la mesa queda lejos, seguir con la presa lo dejaba sin comida a medio camino y de noche: con
+## el ciervo cazado a 82 m llegó a comer con el hambre en 0 y perdió vida). Sigue solo si llega a la mesa y la
+## carnea con todo por encima de Hunting.KEEP_CARRYING_TO; si no, la suelta ahora y la vuelve a buscar después.
+func _hunt_to_finish(p: Person) -> bool:
+	var carrying := p.carry.begins_with("presa_")
+	var cur: Dictionary = p.current_step()
+	if not carrying and String(cur.get("k", "")) != "carnear": return false
+	var secs := 0.0
+	if carrying:
+		for i in range(p.step, p.plan.size()):
+			var st: Dictionary = p.plan[i]
+			if String(st.get("k", "")) != "carnear": continue
+			var s: Dictionary = sites.get_site(SaveGame.whole(st, "obra", -1)) if sites else {}
+			if s.is_empty(): return false
+			var to: Vector3 = Hunting.butcher_spot(s)
+			secs = Vector2(to.x - p.position.x, to.z - p.position.z).length() / maxf(p.speed, 0.1) + Hunting.BUTCHER_S   # p.speed ya va a paso de cargado
+			break
+		if secs <= 0.0: return false
+	else:
+		secs = maxf(SaveGame.num(cur, "s") - p.step_t, 0.0)
+	var hours := GameClock.hours_for(secs)
+	return Needs.value(p, Needs.SATIETY) - PeopleBalance.SATIETY_PER_HOUR * PeopleBalance.WALK_NEED_FACTOR * hours >= Hunting.KEEP_CARRYING_TO \
+		and Needs.value(p, Needs.THIRST) - PeopleBalance.THIRST_PER_HOUR * PeopleBalance.WALK_NEED_FACTOR * hours >= Hunting.KEEP_CARRYING_TO
 
 ## ¿Lleva algo a SU casa? (un paso "guardar" a su casa en lo que le queda del plan; lo del mercader a
 ## otras casas, no: es su trabajo)
@@ -1233,6 +1543,7 @@ func _bringing_home(p: Person) -> bool:
 const URGENT_KEEP := ["comer", "beber", "despensa", "dormir", "abrigarse", "reposar", "paciente", "curarse", "curar", "rescatar", "acostar", "caido",
 	"pelear", "refugiarse", "tocar_campana", "levantar", "enterrar"]
 var _urgent_cut := {}   ## id → cuándo lo cortó el hambre o la sed por última vez (horas de juego; no se guarda)
+var _works_seen := {}   ## las obras (y mejoras) que ya había: una nueva despierta a los que esperan (no se guarda)
 
 ## ¿Tiene hambre o sed fuertes, con qué comer o tomar? (lo que corta el trabajo)
 func _starving(p: Person) -> bool:
@@ -1261,7 +1572,7 @@ func _decide(p: Person) -> void:
 	# El agua: el pozo viejo, los lagos y los pozos que puso el jugador (10c)
 	var fallen := fallen_people()   # los caídos (12c): el rescate (y lo demás de la caza, solo para el cazador: el revisor)
 	var d := Decider.choose(p, {"hour": Clock.hour, "camp": camp, "from": p.position, "taken": _taken_near(p),
-		"stocks": stocks, "water": water + sites.water_points() if sites else water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites, "fields": fields, "roads": roads, "oxen": oxen, "ox_hold": _ox_hold() if Decider.is_laborer(p, Clock.hour, Clock.day) else {},
+		"stocks": stocks, "water": water + sites.water_points() if sites else water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites, "fields": fields, "roads": roads, "oxen": oxen, "ox_hold": _ox_hold() if Decider.is_laborer(p, Clock.day) else {},
 		"day": Clock.day, "now": now_hours(), "job": job_site(p), "home": _home_of(p), "air": air_c, "weather": _weather, "deaths": deaths, "burials": burials, "wildlife": wildlife, "hunts": hunts() if _is_hunter(p) else {}, "wild_state": _wild_state,
 		"coatless": _coatless(), "danger": _danger, "wolf_danger": func(pos: Vector3) -> bool: return wildlife_run != null and wildlife_run.danger_at(pos, 8.0, ["lobo"]), "fallen": fallen, "rescues": rescues() if not fallen.is_empty() else {}, "wolf_near": _wolf_near, "bed_of": _bed_of, "bed_near": _bed_near,
 		"care_hut": _care_hut, "care_bed": func(pos: Vector3) -> Array: return _care_bed(pos, p), "patients_of": _patients_of})
@@ -1269,14 +1580,17 @@ func _decide(p: Person) -> void:
 	p.plan = d.plan
 	p.why = d.why
 	if not d.why.is_empty() and d.why[0][0] in ["despensa", "abastecer", "agua"] and not d.plan.is_empty(): stats["errands"] = stats.get("errands", 0) + 1   # los mandados de las casas (10·4d)
-	if not d.plan.is_empty() and String(d.plan[0].get("que", "")).begins_with("va al puesto a cargar"): stats["deliveries"] = stats.get("deliveries", 0) + 1
+	if not d.plan.is_empty() and String(d.plan[0].get("que", "")).begins_with("va al puesto a cargar"):
+		stats["deliveries"] = stats.get("deliveries", 0) + 1
+		var rub := String(job_site(p).get("rubro", ""))   # por rubro, para el informe (5.51)
+		if rub != "": stats["repartos_" + rub] = stats.get("repartos_" + rub, 0) + 1
 	p.step = 0
 	p.step_t = 0.0
 	if d.reserve >= 0 and stocks: stocks.reserve(d.reserve, p.id, int(d.get("reserve_n", 1)))
 	if d.get("reserve_node", -1) >= 0 and harvest: harvest.reserve(d.reserve_node, p.id, d.get("reserve_job", false))
 	if sites and not d.get("reserve_haul", []).is_empty(): sites.reserve_haul(d.reserve_haul[0], d.reserve_haul[1], p.id, int(d.reserve_haul[2]) if d.reserve_haul.size() > 2 else 1)
 	if sites and d.get("reserve_build", -1) >= 0: sites.reserve_build(d.reserve_build, p.id)
-	if sites and not d.get("reserve_firewood", []).is_empty(): sites.expect_firewood(d.reserve_firewood[0], d.reserve_firewood[1], p.id)
+	if sites and not d.get("reserve_firewood", []).is_empty(): sites.expect_firewood(d.reserve_firewood[0], d.reserve_firewood[1], p.id, float(d.reserve_firewood[2]) if d.reserve_firewood.size() > 2 else -1.0)
 	if sites and d.get("reserve_rake", -1) >= 0: sites.reserve_rake(d.reserve_rake, p.id)
 	if sites and not d.get("reserve_pantry", []).is_empty(): sites.reserve_pantry(d.reserve_pantry[0], d.reserve_pantry[1], p.id)
 	if sites and d.get("reserve_drink", -1) >= 0: sites.reserve_water(d.reserve_drink, p.id)
@@ -1301,23 +1615,20 @@ func _from_stall(p: Person) -> bool:
 	return false
 
 ## El mercader que atiende detrás del mostrador sale cuando una casa de su radio queda baja (10·4b),
-## con las mismas compuertas que el Decider: no al puesto al que no se llega, no de noche ni al
-## atardecer, no si el mandado no vuelve antes de acostarse. Solo al que está atendiendo (el que va a la
+## con las mismas compuertas que el Decider: no al puesto al que no se llega ni al atardecer.
+## Solo al que está atendiendo (el que va a la
 ## plaza, no), y una vez por plan: si el Decider igual no se lo da, no queda cortándose cada 2 s (el revisor).
 func wake_merchants() -> void:
-	if sites == null or GameClock.is_night_hour(Clock.hour) or Decider.is_evening(Clock.hour): return
+	if sites == null or Decider.is_evening(Clock.hour): return
 	var now := now_hours()
 	for s in sites.sites:
 		if not Market.is_stall(s) or sites.blocked(int(s.id), now): continue
 		if not people.all().any(func(q): return q.job == int(s.id) and String(q.current_step().get("que", "")).begins_with("atiende el puesto")): continue   # nadie atendiendo: ni se calcula (el revisor)
 		var job := Market.delivery_job(s, sites, now, air_c)
 		if job.is_empty(): continue
-		var door := Sites.door_of(sites.get_site(int(job.casa)))
-		var counter := Market.counter_spot(s)
 		for p in people.all():
 			if p.job != int(s.id) or not String(p.current_step().get("que", "")).begins_with("atiende el puesto"): continue
 			if int(_woken.get(p.id, -1)) == int(_serial.get(p.id, 0)): continue
-			if Decider.too_late(Clock.hour, Decider._errand_m(p.position, counter, door), p.speed): continue
 			_woken[p.id] = int(_serial.get(p.id, 0))
 			interrupt(p)
 
@@ -1410,9 +1721,16 @@ static func rescue_blocked_text(name: String, blocker: String, hours: int, hint:
 	var text := ""
 	match blocker:
 		"lobos": text = "Nadie se acerca a levantar a %s: los lobos siguen cerca. Esperan a que se vayan (%s)." % [name, left]
+		"lobos_noche": text = "Nadie se acerca a levantar a %s: es de noche y está en el territorio de los lobos. Esperan a que amanezca (%s)." % [name, left]
+		"lejos": text = "Nadie puede ir a levantar a %s: no hay nadie libre cerca (%s)." % [name, left]
 		"grunido": text = "%s iba a levantar a %s y un jabalí le gruñó: esperan un rato a que se aparte (%s)." % [who, name, left]
 		_: text = "Nadie se acerca a levantar a %s: hay un jabalí al lado. Esperan a que se aparte (%s)." % [name, left]
 	return text + (" " + hint if hint != "" else "")
+
+## Cuántas horas le quedan al caído en el suelo (puro): pierde BLEED_PER_HOUR por hora; todas las horas duran
+## lo mismo desde que la noche es solo visual (7-dic).
+static func bleed_hours_left(health: float) -> float:
+	return maxf(health, 0.0) / BLEED_PER_HOUR
 
 ## La cama más cerca de `pos` (12c: al caído lo llevan ahí, no a la suya si queda lejos): [la puerta, la
 ## casa (-1: una carpa)]. Cualquier casa terminada o carpa del campamento.
@@ -1510,6 +1828,55 @@ func _bed_of(q: Person) -> Array:
 	var tent := tent_of(q)
 	return [tent if tent != Vector3.INF else camp, -1]
 
+## Un tiro desde la torre de vigía (8-dic, Watchtower): gasta la flecha (Archery), acierta un poco más que el cazador y
+## le pega como su flecha. Sin dueño del tiro (`by` −1): el lobo no se le tira encima ni el jabalí lo carga (está arriba).
+func _tower_shot(p: Person, tower: Dictionary, prey: int) -> void:
+	var a: Dictionary = wildlife.animals[prey]
+	var top := Watchtower.top(tower)
+	var d := Vector2(a.pos.x - top.x, a.pos.z - top.z).length()
+	p.heading = Vector3(a.pos.x - top.x, 0.0, a.pos.z - top.z).normalized()
+	if not Archery.shoot(p): return
+	var hit: bool = p.rng.randf() < Watchtower.hit_chance(d)
+	var head := top + Vector3.UP * 1.45
+	var aim: Vector3 = a.pos + Vector3.UP * 0.9
+	if not hit:   # pasa cerca y se clava en el suelo, más allá
+		var off := Vector3(p.rng.randf_range(-1.0, 1.0), 0.0, p.rng.randf_range(-1.0, 1.0)).normalized() * p.rng.randf_range(0.8, 2.2)
+		aim = a.pos + off + Vector3(a.pos.x - top.x, 0.0, a.pos.z - top.z).normalized() * 2.5
+		aim.y = terrain.ground_height(aim.x, aim.z) if terrain else a.pos.y
+	arrow_shot.emit(head, aim, hit, head.distance_to(aim) / Hunting.ARROW_V)
+	stats["flechas_torre"] = int(stats.get("flechas_torre", 0)) + 1
+	if not hit or wildlife_run == null: return
+	var what: Array = Hunting.prey_words(String(a.especie), bool(a.macho))
+	wildlife_run.damage(prey, Fight.ARROW_DMG, top, -1)
+	if not wildlife.animals.has(prey):
+		stats["torre_mato"] = int(stats.get("torre_mato", 0)) + 1
+		var lodge := _nearest_lodge(top)   # lo cazado es de la cabaña del cazador más cerca, que lo va a buscar aunque caiga fuera de su zona (Farthest Frontier: la torre junto a la guarida da carne y pieles)
+		if lodge >= 0 and wildlife.carcasses.has(prey): wildlife.carcasses[prey]["cabana"] = lodge
+		Events.say("%s mató %s desde la torre de vigía." % [p.name.get_slice(" ", 0), String(what[1])], "info")
+
+## Al raso (8-dic): se acuesta en ronda alrededor del centro del campamento, mirando para afuera (el dibujo
+## lo tiende a lo ancho de donde mira: _fallen_transform), así los de mantas vecinas quedan parejos y no se pisan.
+func _lie_around_camp(p: Person, st: Dictionary) -> void:
+	if st.get("raso", false) != true: return
+	var away := Vector3(p.position.x - camp.x, 0.0, p.position.z - camp.z)
+	if away.length() < 0.1: return
+	p.heading = away.normalized()
+	st["mx"] = snappedf(p.position.x + p.heading.x * 2.0, 0.01)   # quieto, el dibujo mira hacia acá (Plan.facing)
+	st["mz"] = snappedf(p.position.z + p.heading.z * 2.0, 0.01)
+
+## La cabaña del cazador terminada más cerca de `pos` (-1 si no hay).
+func _nearest_lodge(pos: Vector3) -> int:
+	var best := -1
+	var best_d := INF
+	if sites == null: return best
+	for sd in sites.sites:
+		if String(sd.estado) != "lista" or not bool(Sites.BUILDINGS[sd.tipo].get("caza", false)): continue
+		var d := Vector2(sd.pos.x - pos.x, sd.pos.z - pos.z).length()
+		if d < best_d:
+			best_d = d
+			best = int(sd.id)
+	return best
+
 func _wild_state(id: int) -> String:
 	return wildlife_run.state(id) if wildlife_run else "pasta"
 
@@ -1558,6 +1925,9 @@ func _hunt(p: Person, st: Dictionary, t: float) -> float:
 					if terrain == null or WildlifePlanner.ground_ok(terrain, np.x, np.z): p.position = Vector3(np.x, terrain.ground_height(np.x, np.z) if terrain else p.position.y, np.z)
 				p.step_t += t
 				return 0.0
+			if not Archery.shoot(p):   # 7-dic (Archery): sin flechas, o se le rompió el arco: vuelve
+				_next(p)
+				return t - need
 			st.tiros = int(st.get("tiros", 0)) + 1
 			var hit: bool = p.rng.randf() < (Hunting.CLOSE_HIT if close else Hunting.hit_chance(d))
 			var head := p.position + Vector3.UP * 1.45
@@ -1577,13 +1947,14 @@ func _hunt(p: Person, st: Dictionary, t: float) -> float:
 					p.step_t = 0.0   # tensa otra vez (el jabalí viene cargando: otra flecha antes de que llegue)
 					return t - need
 				st.mato = true
+				if wildlife.carcasses.has(id): wildlife.carcasses[id]["cabana"] = SaveGame.whole(st, "obra", -1)   # de qué cabaña es (lo busca aunque haya caído fuera de la zona)
 				if String(a.especie) == "jabali":
 					stats["cazados"] = int(stats.get("cazados", 0)) + 1
 					Events.say("%s cazó un jabalí." % p.name.get_slice(" ", 0), "info")
 				_next(p)
 				return t - need
 			if hit:
-				wildlife.kill(id)
+				wildlife.kill(id, SaveGame.whole(st, "obra", -1))   # de qué cabaña es: lo busca aunque haya caído fuera de su zona
 				st.mato = true
 				stats["cazados"] = int(stats.get("cazados", 0)) + 1
 				var c: Dictionary = wildlife.carcasses[id]
@@ -1616,6 +1987,14 @@ func _hunt(p: Person, st: Dictionary, t: float) -> float:
 		p.step_t = 0.0
 		p.walking = false
 		return t
+	# Se fue de su zona (la manada huyó al errar): no la persigue afuera, vuelve (la auditoría del cazador, 6-dic)
+	if st.get("defensa", false) != true and sites:
+		var hs: Dictionary = sites.get_site(SaveGame.whole(st, "obra", -1))
+		if not hs.is_empty():
+			var zc := Sites.zone_center(hs)
+			if Vector2(a.pos.x - zc.x, a.pos.z - zc.z).length() > float(Sites.BUILDINGS[hs.tipo].get("zona", 0.0)) + Hunting.CHASE_MARGIN:
+				_fail(p)
+				return t
 	st.tramos = int(st.get("tramos", 0)) + 1
 	if int(st.tramos) > Hunting.MAX_APPROACH * (4 if st.get("defensa", false) == true else 1):   # se le escapa: vuelve
 		_fail(p)
@@ -1703,6 +2082,7 @@ static func _tool_of(st: Dictionary) -> String:
 		"construir": return "martillo"
 		"taller": return String(st.get("herramienta", "martillo"))
 		"enterrar": return "pala"
+		"carbonera": return "pala"   # 7-dic: la pala de tapar la carbonera
 		"apisonar": return "martillo" if int(st.get("nivel", 0)) >= 2 else "pala"   # el empedrado se asienta con el martillo (13c)
 		"pelear": return String(st.get("herramienta", "hacha"))
 	return "hacha"
@@ -1723,24 +2103,23 @@ func _flee_home(p: Person) -> void:
 				best_d = d
 				best = door
 				best_home = int(s.id)
-	for door in tents:
-		var d := Vector2(door.x - p.position.x, door.z - p.position.z).length()
-		if d < best_d:
-			best_d = d
-			best = door
-			best_home = -1
-	if best == Vector3.INF: best = camp
+	var open_air := best == Vector3.INF   # sin carpas (8-dic): sin ninguna casa, junto a su manta y a la vista (los lobos no salen de su territorio, y el campamento queda lejos)
+	if open_air:
+		best = manta_of(p)
+		if best == Vector3.INF: best = camp
 	stats["huidas"] = int(stats.get("huidas", 0)) + 1
-	_set_plan(p, [Plan.flee(best, "huye de los lobos"), Plan.shelter(best_home, SHELTER_S, "se refugia de los lobos", best)])
+	var hide := Plan.shelter(best_home, SHELTER_S, "se refugia de los lobos" if not open_air else "se junta en el campamento, lejos de los lobos", best)
+	if open_air: hide["raso"] = true
+	_set_plan(p, [Plan.flee(best, "huye de los lobos"), hide])
 
 ## Los que ven el ataque a menos de ALARM_M huyen (menos los que tienen la herramienta en la mano: esos
 ## pelean si los muerden).
 func _alarm(at: Vector3, except: int) -> void:
 	for q in people.all():
-		if q.id == except or q.fallen >= 0.0 or q.hidden() or q.in_cradle: continue
+		if q.id == except or q.fallen >= 0.0 or q.out_of_reach() or q.in_cradle: continue   # el de la manta sí se despierta (8-dic: lo ven); el de la torre se queda
 		if Vector2(q.position.x - at.x, q.position.z - at.z).length() > ALARM_M: continue
 		if q.age(float(Clock.day)) >= PeopleBalance.ADULT_AGE and Fight.armed_step(q.current_step()): continue
-		if _is_hunter(q): continue
+		if _is_hunter(q) and Archery.armed(q): continue   # el cazador sin arco huye como los demás (7-dic)
 		_flee_home(q)
 
 ## El cazador cerca sale a defender: va derecho y le tira al lobo hasta voltearlo o espantarlo.
@@ -1748,7 +2127,7 @@ func _call_hunters(wolf: int, victim: Person) -> void:
 	if wildlife == null or not wildlife.animals.has(wolf): return
 	var wpos: Vector3 = wildlife.animals[wolf].pos
 	for h in people.all():
-		if h.id == victim.id or h.fallen >= 0.0 or not _is_hunter(h) or h.carry != "": continue
+		if h.id == victim.id or h.fallen >= 0.0 or not _is_hunter(h) or h.carry != "" or not Archery.armed(h): continue   # sin arco o sin flechas no sale a defender (7-dic)
 		if h.plan.slice(h.step).any(func(x): return x.get("defensa", false) == true): continue
 		if Vector2(h.position.x - wpos.x, h.position.z - wpos.z).length() > DEFEND_M: continue
 		var plan := Plan.hunt(wolf, h.job, wpos, "defiende a %s del lobo" % victim.name.get_slice(" ", 0))
@@ -1808,16 +2187,18 @@ func _bell_tick() -> void:
 			s["tocador"] = best.id
 			_set_plan(best, [Plan.flee(spot, "corre a tocar la campana"), Plan.ring_bell(bell, s.pos, RING_S, "toca la campana")])
 			ringer = best
-	var night := GameClock.is_night_hour(Clock.hour)
 	for q in people.all():
-		if q == ringer or q.hidden() or q.fallen >= 0.0 or q.carried_by >= 0 or q.in_cradle: continue
+		if q == ringer or q.out_of_reach() or q.fallen >= 0.0 or q.carried_by >= 0 or q.in_cradle: continue   # el vigía sigue arriba
 		if Vector2(q.position.x - s.pos.x, q.position.z - s.pos.z).length() > BELL_SEND_M: continue
 		var st: Dictionary = q.current_step()
 		if String(st.get("k", "")) in ["pelear", "caido", "rescatar", "acostar", "tocar_campana", "curar", "curarse"] or st.get("huye", false) == true or st.get("llegada", false) == true: continue   # la cura sigue; la caminata del que llega por mar no se corta
 		if q.carry == "herido" or _plan_has(q, ["refugiarse", "rescatar", "acostar"]): continue
-		if now - float(_bell_out.get(q.id, -100.0)) < BELL_OUT_H or now - float(_bell_failed.get(q.id, -100.0)) < BELL_OUT_H: continue
+		# El que salió a comer o tomar sigue afuera solo mientras come o toma: después, adentro (la auditoría del 7-dic: en
+		# esa hora, ya comido, salía a llenar la despensa o con la carretilla, con la campana sonando)
+		if now - float(_bell_out.get(q.id, -100.0)) < BELL_OUT_H and _plan_has(q, ["comer", "beber"]): continue   # ("tomar" es agarrar de una pila: también la carretilla y la despensa)
+		if now - float(_bell_failed.get(q.id, -100.0)) < BELL_OUT_H: continue
 		var hungry := Needs.value(q, Needs.SATIETY) < PeopleBalance.URGENT or Needs.value(q, Needs.THIRST) < PeopleBalance.URGENT
-		if _is_hunter(q) and not night and not hungry:   # el cazador vigila junto a la campana de día (y sale si atacan: _call_hunters); de noche o con hambre, como todos
+		if _is_hunter(q) and not hungry:   # el cazador vigila junto a la campana, de día y de noche (y sale si atacan: _call_hunters); con hambre, como todos
 			if not _plan_has_flag(q, "vigila") and not _plan_has_flag(q, "defensa"):
 				var w := Plan.wait(60.0, "vigila con el arco junto a la campana", s.pos)
 				w["vigila"] = true
@@ -1836,7 +2217,11 @@ func _sickness_tick(p: Person, hours: float, sleeping: bool) -> void:
 		var ck := "horas_frio_adentro" if sleeping else "horas_frio_afuera"
 		stats[ck] = float(stats.get(ck, 0.0)) + hours
 	if not sickness: return
-	p.cold_h = Sickness.exposure(p.cold_h, hours, cold)
+	# Adentro de una casa con fuego no se resfría, y el frío juntado afuera se le va rápido al calentarse (7-dic:
+	# Sickness.exposed y decay_at; como Farthest Frontier, docs/investigacion/invierno.md)
+	var shelter := String(shelter_of(p).lugar)
+	var exposed := Sickness.exposed(cold, shelter)
+	p.cold_h = Sickness.exposure(p.cold_h, hours, exposed, Sickness.decay_at(shelter))
 	var now := float(Clock.day) + Clock.hour / 24.0
 	if p.sick != "" and p.sick_until <= now:   # se le pasó
 		var was := "del resfrío" if p.sick == Sickness.COLD else "de la " + String(Sickness.KINDS[p.sick].nombre)
@@ -1847,17 +2232,16 @@ func _sickness_tick(p: Person, hours: float, sleeping: bool) -> void:
 		Events.say("%s ya está %s %s." % [p.name, "repuesta" if p.sex == "f" else "repuesto", was], "info")
 	# Una tirada por paso, con la chance de ESE rato (el revisor: con una tirada por hora y la chance de cada
 	# paso, el 15 % por hora quedaba en 0,4 %): el lugar del azar es la décima de minuto de juego
-	if p.sick == "" and not p.in_cradle and p.age(float(Clock.day)) >= Sickness.AGE_FROM and Sickness.catches_cold(p.cold_h, hours, cold, Sickness.roll(Game.seed, p.id, "frio", int(now_hours() * 600.0)), Clock.day):
+	if p.sick == "" and not p.in_cradle and p.age(float(Clock.day)) >= Sickness.AGE_FROM and Sickness.catches_cold(p.cold_h, hours, exposed, Sickness.roll(Game.seed, p.id, "frio", int(now_hours() * 600.0)), Clock.day):
 		fall_sick(p, Sickness.COLD, _cold_cause(p))
 
 ## Por qué pasó frío, para la carta y el aviso (12f): donde estaba.
 func _cold_cause(p: Person) -> String:
 	var coat := Clothing.wearing(p.coat_until, float(Clock.day) + Clock.hour / 24.0)
-	if p.hidden():
-		var home := _home_of(p)
-		if home.is_empty(): return "pasó frío en la carpa" + ("" if coat else ", sin abrigo")
-		if Sites.firewood_of(home) <= 0.0: return "pasó frío en su casa sin leña"
-		return "pasó frío"
+	match String(shelter_of(p).lugar):
+		"carpa": return "pasó frío al raso" + ("" if coat else ", sin abrigo")
+		"casa_fria": return "pasó frío en su casa sin leña"
+		"casa": return "pasó frío"   # en la casa con fuego ya no se resfría (Sickness.exposed, 7-dic): queda por las dudas
 	return "pasó frío afuera" + ("" if coat else ", sin abrigo")
 
 ## Se enferma (12f): de qué y por qué. No deja lo que tiene en las manos: al decidir otra vez, hace cama.
@@ -1906,11 +2290,11 @@ func _check_stalled() -> void:
 		if beast != "":
 			if not bool(st.get("aviso_peligro", false)):
 				st["aviso_peligro"] = true
-				if not quiet: Events.say("%s no avanza: está %s. Nadie va a ir mientras sigan ahí." % ["La mejora de la casa" if upgrading else Sites.named(String(st.tipo)).capitalize(), "en el territorio de los lobos" if beast == "lobo" else "junto al revolcadero de un jabalí"], "warning")
+				if not quiet: Events.say("%s no avanza: está %s. Nadie va a ir mientras sigan ahí." % [_upgrade_label(st) if upgrading else UIStyle.first_upper(Sites.named(String(st.tipo))), "en el territorio de los lobos" if beast == "lobo" else "junto al revolcadero de un jabalí"], "warning")
 			continue
 		st.erase("aviso_peligro")
 		var why := Sites.stalled_why(false, sites.builders_of(int(st.id)), coming, free, not upgrading and Sites.BUILDINGS[st.tipo].has("camas") and sites.homeless > 0)
-		var label := "La mejora de la casa" if upgrading else Sites.named(String(st.tipo))
+		var label := _upgrade_label(st) if upgrading else Sites.named(String(st.tipo))
 		label = label.left(1).to_upper() + label.substr(1)
 		if why == "":
 			st.erase("aviso_peones")
@@ -1943,6 +2327,10 @@ func _check_stalled() -> void:
 	_check_roads(free, quiet)
 	_check_houses(quiet)
 
+## "La mejora de la casa" o "La mejora del ayuntamiento" (8-dic).
+static func _upgrade_label(st: Dictionary) -> String:
+	return "La mejora del ayuntamiento" if String(st.get("tipo", "")) == TownHall.TIPO else "La mejora de la casa"
+
 ## Las casas que ya pueden crecer (5.23): un aviso por casa y por nivel, la primera vez que tienen todo
 ## cubierto (la mejora la pide el jugador desde la ficha, como en Farthest Frontier).
 func _check_houses(quiet: bool) -> void:
@@ -1952,6 +2340,7 @@ func _check_houses(quiet: bool) -> void:
 		if not Sites.is_home(s) or String(s.tipo) != "choza" or s.has("mejora"): continue
 		var nx := HouseLevels.next_level(Sites.level_of(s))
 		if nx < 0 or int(s.get("aviso_nivel", 0)) >= nx: continue
+		if not sites.unlock_all and nx > TownHall.house_level_allowed(sites.town_level()): continue   # el ayuntamiento todavía no la deja (8-dic): avisa cuando sí
 		var residents: Array = people.all().filter(func(p): return p.home == int(s.id))
 		if residents.is_empty(): continue
 		if not bool(HouseLevels.check(Sites.house_snapshot(s, residents, now_d), nx).puede): continue
@@ -2020,12 +2409,12 @@ func _plan_has_flag(q: Person, flag: String) -> bool:
 	return false
 
 func _can_ring(q: Person) -> bool:
-	if q.fallen >= 0.0 or q.carried_by >= 0 or q.carry == "herido" or q.in_cradle or q.hidden() or q.age(float(Clock.day)) < PeopleBalance.ADULT_AGE: return false
+	if q.fallen >= 0.0 or q.carried_by >= 0 or q.carry == "herido" or q.in_cradle or q.resting() or q.out_of_reach() or q.age(float(Clock.day)) < PeopleBalance.ADULT_AGE: return false
 	if q.health < Decider.REST_BELOW or _is_hunter(q) or q.sick != "": return false   # ni el herido ni el enfermo (12f)
 	if wildlife_run and (wildlife_run.hunted(q.id) or wildlife_run.danger_at(q.position, 0.0)): return false   # no se manda al poste al que tienen los lobos encima (el revisor)
 	return not String(q.current_step().get("k", "")) in ["pelear", "caido", "rescatar", "acostar", "curar", "curarse", "refugiarse"] and q.current_step().get("huye", false) != true
 
-## Se mete en la casa (o la carpa) más cerca, a paso ligero, y se queda mientras suene.
+## Se mete en la casa más cerca, a paso ligero, y se queda mientras suene (sin ninguna casa, en su manta, a la vista).
 func _shelter_from_bell(q: Person, bell: int) -> void:
 	var best := Vector3.INF
 	var best_home := -1
@@ -2038,20 +2427,19 @@ func _shelter_from_bell(q: Person, bell: int) -> void:
 			best_d = d
 			best = door
 			best_home = int(h.id)
-	for door in tents:
-		var d := Vector2(door.x - q.position.x, door.z - q.position.z).length()
-		if d < best_d:
-			best_d = d
-			best = door
-			best_home = -1
-	if best == Vector3.INF: best = camp
-	var go := Plan.go_to(best, "va a la casa: suena la campana")
+	var open_air := best == Vector3.INF   # sin carpas (8-dic): sin ninguna casa, a su manta, a la vista
+	if open_air:
+		best = manta_of(q)
+		if best == Vector3.INF: best = camp
+	var go := Plan.go_to(best, "va a la casa: suena la campana" if not open_air else "va al campamento: suena la campana")
 	go["corre"] = Plan.BACK_OFF_PACE
-	_set_plan(q, [go, Plan.shelter(best_home, 1.0, "se refugia: suena la campana", best, bell)])
+	var hide := Plan.shelter(best_home, 1.0, "se refugia: suena la campana" if not open_air else "espera en el campamento: suena la campana", best, bell)
+	if open_air: hide["raso"] = true
+	_set_plan(q, [go, hide])
 
 # ── El jabalí (12c-2; Fight, WildlifeRun._think_boar) ───────────────────────
 var _rescue_wait := {}   ## caído → hasta cuándo (horas de juego) nadie va: al que iba le gruñó el jabalí (6-dic; no se guarda)
-var _rescue_said := {}   ## caído → ya se avisó por qué nadie va (6-dic; no se guarda)
+var _rescue_said := {}   ## caído → [el motivo que se avisó, cuándo] (6-dic; no se guarda)
 const RESCUE_WAIT_H: float = 1.5   ## lo que tarda el jabalí en volver a moverse por su lugar (hoza de 18 a 50 s: una hora de juego son 15)
 var _boar_said := {}   ## guarida → cuándo se avisó (horas de juego)
 
@@ -2061,7 +2449,7 @@ var _boar_said := {}   ## guarida → cuándo se avisó (horas de juego)
 ## caer al lado (en la aldea de muestra, cadenas de nueve, uno detrás del otro); el rescate vuelve a salir
 ## cuando el jabalí se aparta del caído (_wolf_near).
 func boar_grunt(p: Person, boar: int) -> void:
-	if people.get_person(p.id) == null or p.fallen >= 0.0 or p.hidden() or wildlife == null or not wildlife.animals.has(boar): return
+	if people.get_person(p.id) == null or p.fallen >= 0.0 or p.resting() or wildlife == null or not wildlife.animals.has(boar): return
 	var st := p.current_step()
 	if st.get("aleja", false) == true or st.get("huye", false) == true or String(st.get("k", "")) in ["pelear", "caido", "refugiarse"]: return
 	if p.carry == "herido" or p.carry.begins_with("presa_") or _hunting(p, boar): return
@@ -2136,7 +2524,7 @@ func fall(p: Person) -> void:
 	p.fallen = float(Clock.day) + Clock.hour / 24.0
 	_set_plan(p, [Plan.fallen("está tendida: no puede más" if p.sex == "f" else "está tendido: no puede más")])
 	stats["caidos"] = int(stats.get("caidos", 0)) + 1
-	var hours := int(ceil(p.health / BLEED_PER_HOUR))
+	var hours := int(ceil(bleed_hours_left(p.health)))
 	var f := p.sex == "f"
 	Events.say("%s quedó %s, malherid%s. Hay que %s: le quedan unas %d horas." % [p.name.get_slice(" ", 0), "tendida" if f else "tendido", "a" if f else "o", "levantarla" if f else "levantarlo", hours], "danger")
 	_send_rescuer(p)
@@ -2149,7 +2537,7 @@ func _send_rescuer(p: Person) -> void:
 	if blocker == "" and wildlife_run and wildlife_run.danger_at(p.position, -4.0):   # en lo hondo del territorio o del revolcadero
 		blocker = "lobos" if wildlife.danger_place(p.position, -4.0) == "lobo" else "jabali"
 	if blocker == "" and wildlife_run and GameClock.is_night_hour(Clock.hour) and wildlife_run.danger_at(p.position, 8.0, ["lobo"]):   # de noche el Decider no entra al territorio de los lobos (+8 m) hasta que amanece: no se despierta a nadie para nada, y se dice por qué (6-dic, sonda_lobos_aldea: al caído del borde lo dejaban sin aviso)
-		blocker = "lobos"
+		blocker = "lobos_noche"   # esperan la mañana, no que se vayan (el revisor del 6-dic: el aviso decía "a que se vayan")
 	if blocker != "":
 		_say_rescue_blocked(p, blocker)
 		return
@@ -2157,34 +2545,45 @@ func _send_rescuer(p: Person) -> void:
 	if float(_rescue_wait.get(p.id, -1.0)) > now: return   # al último que iba le gruñó el jabalí: se espera un rato
 	var best: Person = null
 	var best_d := INF
+	var anyone := false   # alguien que podría ir (aunque se lo haya mandado hace poco y eligió otra cosa)
 	for q in people.all():
 		if q.id == p.id or q.fallen >= 0.0 or q.in_cradle or q.age(float(Clock.day)) < PeopleBalance.ADULT_AGE: continue
 		if q.health < Decider.REST_BELOW or q.sick != "": continue   # herido él también, o enfermo (12f)
 		var st: Dictionary = q.current_step()
 		if String(st.get("k", "")) in ["pelear", "rescatar", "acostar", "reposar", "paciente"] or st.get("huye", false) == true or st.get("aleja", false) == true or q.carry == "herido" or q.carry == "cuerpo": continue   # ni al que se aleja del jabalí ni al que lleva un muerto (el revisor)
 		if String(st.get("k", "")) == "refugiarse" and not st.has("campana"): continue   # de los lobos no sale; de la campana sí, a levantar a un caído (el revisor: nadie lo levantaba)
-		if now - float(_rescue_sent.get(q.id, -100.0)) < 0.5: continue   # ya se lo mandó hace poco y eligió otra cosa (el revisor: lo despertaba toda la noche)
 		var d := Vector2(q.position.x - p.position.x, q.position.z - p.position.z).length()
+		if d < RESCUE_SEND_M: anyone = true
+		if now - float(_rescue_sent.get(q.id, -100.0)) < 0.5: continue   # ya se lo mandó hace poco y eligió otra cosa (el revisor: lo despertaba toda la noche)
 		if d < best_d and d < RESCUE_SEND_M:
 			best_d = d
 			best = q
 	if best:
 		_rescue_sent[best.id] = now
-		_rescue_said.erase(p.id)   # va alguien: si vuelve a quedar sin nadie, se vuelve a avisar
 		interrupt(best)   # también al que duerme: lo despiertan los gritos (el rescate le gana a dormir)
+	elif not anyone:
+		_say_rescue_blocked(p, "lejos")   # nadie que pueda a RESCUE_SEND_M (el revisor del 6-dic: no se avisaba nada)
 
 ## Avisa una vez por qué nadie va a levantar a `p` (6-dic, pedido del usuario), con lo que puede hacer el
 ## jugador: el cazador contra el jabalí, la campana contra los lobos.
 func _say_rescue_blocked(p: Person, blocker: String, who: String = "") -> void:
-	if _rescue_said.has(p.id) or people.get_person(p.id) == null: return
-	_rescue_said[p.id] = true
+	if people.get_person(p.id) == null: return
+	# Una vez por motivo; el mismo, recién a las dos horas (el revisor del 6-dic: se borraba al mandar a alguien
+	# aunque no fuera, y con un lobo en el borde de los 20 m se repetía; después del gruñido ya no avisaba de los lobos)
+	# (los lobos de cerca y los de noche son el mismo motivo: en una partida de verdad se alternaban y salían
+	# cinco avisos en cinco horas)
+	var now := now_hours()
+	var why := "lobos" if blocker.begins_with("lobos") else blocker
+	var last: Array = _rescue_said.get(p.id, ["", -100.0])
+	if String(last[0]) == why and now - float(last[1]) < 2.0: return
+	_rescue_said[p.id] = [why, now]
 	var hint := ""
-	if blocker == "lobos":
+	if blocker in ["lobos", "lobos_noche"]:
 		if sites and sites.has_bell() and sites.ringing_bell() < 0: hint = "Tocá la campana: todos adentro y el cazador sale."
 	elif sites:
 		var lodges: Array = sites.sites.filter(func(sd): return String(sd.estado) == "lista" and bool(Sites.BUILDINGS[sd.tipo].get("caza", false)))
 		if not lodges.is_empty() and not lodges.any(func(sd): return bool(sd.get("jabali", false))): hint = "El cazador puede ir por él: «Cazar jabalíes», en su cabaña."
-	Events.say(rescue_blocked_text(p.name.get_slice(" ", 0), blocker, int(ceil(p.health / BLEED_PER_HOUR)), hint, who), "warning")
+	Events.say(rescue_blocked_text(p.name.get_slice(" ", 0), blocker, int(ceil(bleed_hours_left(p.health))), hint, who), "warning")
 
 ## Los caídos y quién va a levantar a cada uno (para el Decider): caído → rescatador. El caído que espera que
 ## el jabalí se aparte (al que iba le gruñó: _rescue_wait) también figura, con -1: por ahora nadie va.
@@ -2217,7 +2616,7 @@ func _bleed(p: Person, dt: float) -> void:
 	p.health -= BLEED_PER_HOUR * hours * (BLEED_CARRIED if carrier else 1.0)
 	p.combat_left = PeopleBalance.COMBAT_SHOW   # la barrita a la vista mientras se desangra
 	var f := p.sex == "f"
-	p.plan[0]["que"] = (("la" if f else "lo") + " llevan a una cama") if carrier else "está %s, malherid%s: le quedan %d horas si nadie %s levanta" % ["tendida" if f else "tendido", "a" if f else "o", int(ceil(maxf(p.health, 0.0) / BLEED_PER_HOUR)), "la" if f else "lo"]
+	p.plan[0]["que"] = (("la" if f else "lo") + " llevan a una cama") if carrier else "está %s, malherid%s: le quedan %d horas si nadie %s levanta" % ["tendida" if f else "tendido", "a" if f else "o", int(ceil(bleed_hours_left(p.health))), "la" if f else "lo"]
 	if p.health <= 0.0:
 		p.health = 0.01
 		die(p, "sus heridas" if p.wound_cause == "" else "las heridas: " + p.wound_cause)
@@ -2231,7 +2630,7 @@ func _bleed(p: Person, dt: float) -> void:
 			_send_rescuer(p)
 			var now := now_hours()
 			if now - float(_fallen_said.get(p.id, now)) >= 2.0:
-				Events.say("%s sigue %s: le quedan unas %d horas." % [p.name.get_slice(" ", 0), "tendida" if p.sex == "f" else "tendido", int(ceil(p.health / BLEED_PER_HOUR))], "danger")
+				Events.say("%s sigue %s: le quedan unas %d horas." % [p.name.get_slice(" ", 0), "tendida" if p.sex == "f" else "tendido", int(ceil(bleed_hours_left(p.health)))], "danger")
 				_fallen_said[p.id] = now
 			elif not _fallen_said.has(p.id): _fallen_said[p.id] = now
 
@@ -2323,6 +2722,41 @@ func restore_burials() -> void:
 func tent_of(p: Person) -> Vector3:
 	var home := _home_of(p)
 	if not home.is_empty(): return Sites.door_of(home)
+	return manta_of(p)
+
+## Las mantas tendidas ahora (8-dic, CampView): las de los que no tienen casa, o siguen acostados en ella.
+func mantas_in_use() -> Array:
+	var out: Array = []
+	for id in _manta:
+		var q := people.get_person(int(id))
+		if q != null and (q.home < 0 or bool(q.current_step().get("raso", false))): out.append(int(_manta[id]))
+	return out
+
+## Su manta en el campamento (8-dic: sin carpas, cada uno la suya, para que no duerman unos encima de otros):
+## la que ya tiene o la primera libre. La suelta al tener casa (salvo que siga acostado en ella) o al morir.
+## Con más gente que lugares, la entrada de una carpa vieja (como antes).
+func manta_of(p: Person) -> Vector3:
+	if mantas.is_empty(): return Homes.tent_for(p, tents)
+	if _manta.has(p.id) and int(_manta[p.id]) < mantas.size(): return mantas[int(_manta[p.id])]
+	var used := {}
+	for id in _manta.keys():
+		var q := people.get_person(int(id))
+		if q == null or (q.home >= 0 and not bool(q.current_step().get("raso", false))): _manta.erase(id)
+		else: used[int(_manta[id])] = true
+	# El reparto no se guarda: al cargar, el que ya está acostado en una se queda con esa, y a los demás no se les da una
+	# con alguien acostado encima (el revisor: si no, el primero que pedía se acostaba sobre el que dormía)
+	var lying: Array = []
+	for q in people.all():
+		if q != p and bool(q.current_step().get("raso", false)): lying.append(q.position)
+	if bool(p.current_step().get("raso", false)):
+		for i in mantas.size():
+			if not used.has(i) and _flat(p.position, mantas[i]) < 0.8:
+				_manta[p.id] = i
+				return mantas[i]
+	for i in mantas.size():
+		if used.has(i) or lying.any(func(at): return _flat(at, mantas[i]) < 0.8): continue
+		_manta[p.id] = i
+		return mantas[i]
 	return Homes.tent_for(p, tents)
 
 ## Revisa quién vive dónde (paso 10c, Homes): el que trabaja lejos se muda cerca de su trabajo.
@@ -2332,7 +2766,7 @@ func rehouse() -> Array:
 	homes_dirty = false
 	_homes_t = 0.0
 	if sites == null: return []
-	var ch := Homes.plan(people.all(), sites, camp, tents, _movable)
+	var ch := Homes.plan(people.all(), sites, camp, tents, _movable, Homes.reach_for(GameClock.season_of(Clock.day)))
 	if ch.is_empty(): return ch
 	_rethink_idle(ch)   # desde su casa nueva
 	homes_changed.emit(ch)
@@ -2343,23 +2777,35 @@ func rehouse() -> Array:
 func _movable(p: Person) -> bool:
 	return _home_of(p).is_empty() or not p.hidden() or p.in_cradle   # el bebé se muda con los suyos
 
+## Dónde pasa el frío ahora (paso 8.2): {lugar: "afuera" | "carpa" | "casa" (con leña) | "casa_fria", casa: la suya si
+## está adentro de ella}. Lo usan lo que siente (felt_of), el resfrío (Sickness.exposed: en la casa con fuego no se
+## resfría, 7-dic) y la causa que dice el aviso (_cold_cause).
+func shelter_of(p: Person) -> Dictionary:
+	# En la choza de la curandera: ella tiene el fuego prendido (el revisor: se helaba en la cama), y el abrigo es el de
+	# esa choza, no el de su casa (el revisor, 5.23)
+	if String(p.current_step().get("k", "")) == "paciente": return {"lugar": "casa", "casa": {}}
+	if bool(p.current_step().get("raso", false)) and _at_camp(p): return {"lugar": "carpa", "casa": {}}   # al raso, sobre su manta (8-dic)
+	if not p.hidden(): return {"lugar": "afuera", "casa": {}}
+	var home := _home_of(p)
+	# Adentro de lo que está más cerca: el que se mudó durmiendo en la carpa sigue en la carpa (10c)
+	var tent := Homes.tent_for(p, tents)
+	if not home.is_empty() and tent != Vector3.INF and p.position.distance_to(tent) < p.position.distance_to(Sites.door_of(home)): home = {}
+	return {"lugar": "carpa" if home.is_empty() else ("casa" if Sites.heat_of(home) > 0.0 else "casa_fria"), "casa": home}
+
+## ¿Está en el campamento, junto a su manta? (sin casa, 8-dic)
+func _at_camp(p: Person) -> bool:
+	if _manta.has(p.id) and int(_manta[p.id]) < mantas.size() and _flat(p.position, mantas[int(_manta[p.id])]) <= 2.0: return true
+	return Vector2(p.position.x - camp.x, p.position.z - camp.z).length() <= CampPlanner.TENT_RING.y + CampPlanner.MANTA_REACH + 2.0
+
 ## Lo que siente ahora (paso 8.2): el aire, adentro de su choza o su carpa o afuera, el
 ## viento y la lluvia, sus rasgos y si se mueve. Durmiendo, además, las mantas.
 func felt_of(p: Person) -> float:
-	var shelter := "afuera"
-	var level_warm := 0.0
-	if p.hidden():
-		var home := _home_of(p)
-		# Adentro de lo que está más cerca: el que se mudó durmiendo en la carpa sigue en la carpa (10c)
-		var tent := Homes.tent_for(p, tents)
-		if not home.is_empty() and tent != Vector3.INF and p.position.distance_to(tent) < p.position.distance_to(Sites.door_of(home)): home = {}
-		shelter = "carpa" if home.is_empty() else ("casa" if Sites.firewood_of(home) > 0.0 else "casa_fria")
-		if shelter == "casa": level_warm = HouseLevels.warmth(Sites.level_of(home))   # la casa que crece (5.23): más paredes, más abrigo
+	var where := shelter_of(p)
+	var shelter: String = where.lugar
+	var home: Dictionary = where.casa
+	var level_warm := HouseLevels.warmth(Sites.level_of(home)) if shelter == "casa" and not home.is_empty() else 0.0   # la casa que crece (5.23): más paredes, más abrigo
 	var st := p.current_step()
-	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal", "campo", "trillar", "curtir", "llenar_tinas", "apisonar", "piedra_camino", "taller", "cargar_horno"]
-	if String(st.get("k", "")) == "paciente":   # en la choza de la curandera: ella tiene el fuego prendido (el revisor: se helaba en la cama)
-		shelter = "casa"
-		level_warm = 0.0   # y el abrigo es el de esa choza, no el de su casa (el revisor, 5.23)
+	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal", "campo", "trillar", "curtir", "llenar_tinas", "apisonar", "piedra_camino", "taller", "cargar_horno", "plantar", "carbonera", "corral"]
 	var t := level_warm + Climate.felt(air_c, shelter, _weather, p.traits, active)
 	var now_d := float(Clock.day) + Clock.hour / 24.0
 	t += Clothing.warmth(shelter, Clothing.wearing(p.coat_until, now_d), Clothing.wearing(p.tunic_until, now_d))   # el abrigo de piel (12e) o la ropa de lino (5.23)
@@ -2373,7 +2819,7 @@ func job_site(p: Person) -> Dictionary:
 	return s if not s.is_empty() and s.estado == "lista" and int(Sites.BUILDINGS[s.tipo].get("puestos", 0)) > 0 else {}
 
 func bed_name(p: Person) -> String:
-	return "su " + String(Sites.BUILDINGS[_home_of(p).tipo].nombre) if not _home_of(p).is_empty() else "su carpa"
+	return "su " + String(Sites.BUILDINGS[_home_of(p).tipo].nombre) if not _home_of(p).is_empty() else "su manta"
 
 func _home_of(p: Person) -> Dictionary:
 	return Homes.home_of(p, sites)
@@ -2421,6 +2867,57 @@ func _rethink_idle(changes: Array) -> void:
 func _back_to_work(site_id: int) -> void:
 	for p in people.all():
 		if int(p.job) == site_id and not p.hidden() and not p.plan.is_empty() and p.plan.all(func(st): return st.get("k") in ["ir", "esperar"]): interrupt(p)
+
+## Las obras `ids` se demuelen (8-dic, Main.demolish_site): los que vivían ahí se quedan sin casa y los que trabajaban,
+## sin puesto (el reparto de camas y de puestos los reacomoda ya). Deja lo que hacía (con lo que tenía en la mano de
+## vuelta a una pila) solo el que estaba ADENTRO (durmiendo, abrigándose, en cama, refugiado: en su casa o en otra) o el
+## que en lo que le QUEDA del plan iba a ella o a una de sus pilas (`piles`), o tenía su carretilla. El que ya sacó lo
+## suyo y se va, sigue (el revisor del 8-dic: cortarlo devolvía la harina a la pila del molino que se cerraba); el que
+## vivía ahí y está rescatando a un caído o peleando, también.
+## Devuelve cuántos se quedaron sin casa y cuántos sin puesto.
+func forget_sites(ids: Array, piles: Array = []) -> Dictionary:
+	var gone := {}
+	var spots: Array = []   # [centro, radio] de cada obra: lo que pasa ahí adentro o va ahí
+	for i in ids:
+		gone[int(i)] = true
+		var s := sites.get_site(int(i)) if sites else {}
+		if not s.is_empty(): spots.append([Vector2(s.pos.x, s.pos.z), Sites.radius_of(s) + 1.5])
+	var own := {}
+	for i in piles: own[int(i)] = true
+	var out := {"casa": 0, "puesto": 0}
+	for p in people.all():
+		var hit := gone.has(int(p.barrow))
+		if gone.has(int(p.home)):
+			p.home = -1
+			out.casa += 1
+		if gone.has(int(p.job)):
+			p.job = -1
+			out.puesto += 1
+		if not hit and p.hidden(): hit = _near_any(Vector2(p.position.x, p.position.z), spots)
+		if not hit:
+			for j in range(maxi(p.step, 0), p.plan.size()):
+				var st: Dictionary = p.plan[j]
+				for key in SITE_KEYS:
+					if st.has(key) and gone.has(int(st[key])): hit = true
+				if st.has("pila") and own.has(int(st.pila)): hit = true
+				if st.has("x") and _near_any(Plan.target(st), spots): hit = true   # el pozo, la mesa: "beber" y "llenar" no nombran la obra
+				if hit: break
+		if hit and not p.plan.is_empty(): interrupt(p)
+	homes_dirty = true
+	jobs_dirty = true
+	return out
+
+## La distancia en el suelo (sin la altura).
+static func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+static func _near_any(q: Vector2, spots: Array) -> bool:
+	for sp in spots:
+		if q.distance_to(sp[0]) <= float(sp[1]): return true
+	return false
+
+## Las claves de un paso del plan que nombran una obra (Plan: la obra, la casa, el puesto, la campana).
+const SITE_KEYS := ["obra", "casa", "oficio", "campana"]
 
 func interrupt(p: Person) -> void:
 	_drop(p)
@@ -2528,7 +3025,7 @@ func _drop(p: Person) -> void:
 	if p.carry != "" and sites and _from_stall(p):   # lo que el mercader cargó en su puesto vuelve al puesto, no a una pila (10·4b)
 		var back := 0
 		match p.carry:
-			"leña": back = sites.store_firewood(p.job, p.carry_n)
+			"leña", "carbon": back = sites.store_fuel(p.job, p.carry, p.carry_n)
 			"agua": back = sites.store_water(p.job, p.carry_n, p.water_lake)
 			_: back = sites.store_food(p.job, p.carry, p.carry_n)
 		p.carry_n -= back
@@ -2596,6 +3093,7 @@ func _road_route(p: Person, st: Dictionary, to: Vector3) -> Dictionary:
 	if _roads_any == 0: return {}
 	var pace: float = p.speed * float(st.get("lento", 1.0)) * float(st.get("corre", 1.0))
 	var ruta := RoadRoutes.best(roads, p.position, to, pace)
+	if not ruta.is_empty() and not wall_lines.is_empty() and Walls.path_crosses(ruta.puntos, wall_lines): return {}   # el camino cruza una empalizada sin portón (7-dic): por la malla, que rodea
 	if not ruta.is_empty():   # el camino de la aldea pasa por un revolcadero o por la guarida: va por el campo, rodeándolo (6-dic)
 		for z in _path_zones():
 			if not SafeRoute.inside(p.position, z) and not SafeRoute.inside(to, z) and SafeRoute.closest(ruta.puntos, z[0]) < float(z[1]): return {}
@@ -2700,6 +3198,12 @@ func _unreachable_work(p: Person) -> bool:
 					var where := "a un lugar de pesca" if harvest.nodes[id].tipo == "pesca" else "a algo marcado para cosechar"
 					Events.say("No llegan %s (cerca de %d, %d): queda de lado un rato." % [where, int(harvest.nodes[id].pos.x), int(harvest.nodes[id].pos.z)], "warning")
 				return true
+			"plantar":   # un lugar talado del otro lado del agua (replantar; el revisor del 6-dic: plantaba desde la orilla)
+				var id := SaveGame.whole(st, "nodo", -1)
+				if harvest and id >= 0 and id < harvest.nodes.size() and harvest.mark_unreachable(id, until):
+					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
+					Events.say("No llegan a donde iban a plantar (cerca de %d, %d): queda de lado un rato." % [int(harvest.nodes[id].pos.x), int(harvest.nodes[id].pos.z)], "warning")
+				return true
 			"apisonar", "piedra_camino":   # un tramo de camino del otro lado del agua (13a; 13c, la piedra)
 				var rid := SaveGame.whole(st, "camino", -1)
 				var k := SaveGame.whole(st, "tramo", -1)
@@ -2715,7 +3219,7 @@ func _unreachable_work(p: Person) -> bool:
 					var f := fields.get_field(id)
 					Events.say("No llegan al campo%s: queda de lado un rato." % ("" if f.is_empty() else " (cerca de %d, %d)" % [int(f.pos.x), int(f.pos.z)]), "warning")
 				return true
-			"entregar", "construir", "rastrillar", "salar", "guardar_sal", "trillar", "taller", "cargar_horno":   # rastrillar: no llegan a los estanques; salar: a la mesa del saladero (partir es al lado del árbol recién talado: paso 11)
+			"entregar", "construir", "rastrillar", "salar", "guardar_sal", "trillar", "taller", "cargar_horno", "carbonera", "corral":   # rastrillar: no llegan a los estanques; salar: a la mesa del saladero (partir es al lado del árbol recién talado: paso 11)
 				var id := SaveGame.whole(st, "obra", -1)
 				if sites and sites.mark_unreachable(id, until):
 					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
@@ -2724,7 +3228,7 @@ func _unreachable_work(p: Person) -> bool:
 						Events.say("No llegan a los estanques %s: están encerrados o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					elif st.get("k") == "trillar":   # la era de la granja (la siembra)
 						Events.say("No llegan a la era %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
-					elif st.get("k") in ["salar", "guardar_sal", "taller", "cargar_horno"]:   # el saladero (11e; el revisor: no quedaba de lado nunca) y los talleres
+					elif st.get("k") in ["salar", "guardar_sal", "taller", "cargar_horno", "carbonera", "corral"]:   # el saladero (11e; el revisor: no quedaba de lado nunca) y los talleres
 						Events.say("No llegan a la mesa %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					else:
 						Events.say("No llegan a la obra %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
@@ -2864,7 +3368,7 @@ func _body_obstacles() -> Array:
 		for pile in stocks.piles: out.append([pile.get("centro", pile.uso), BODY_CLEAR_M])
 	if sites:
 		for s in sites.sites:
-			out.append([s.pos, Sites.radius_of(s) + 0.4])
+			out.append_array(Sites.blockers_of(s, 0.4, ""))   # un muro, a lo largo (7-dic)
 			if Sites.is_home(s): out.append([Sites.door_of(s), 1.0])
 	if deaths:
 		for d in deaths.unburied(): out.append([d.pos, BODY_APART_M])
@@ -2884,7 +3388,7 @@ static func _paced(p: Person, speed: float) -> float:
 
 ## Lo que esperan los bueyes (Oxen.hold, 10·3b): una vez por cuadro (y otra si alguien reservó un
 ## acarreo o un buey). Cuenta, por corral, los boyeros que pueden trabajar ahora y no llevan ni van a
-## buscar un buey, y solo los que saldrían (el mismo `too_late` del Decider). A la tarde, nada: el
+## buscar un buey. A la tarde, nada: el
 ## boyero prefiere la plaza y lo pesado lo llevan los peones.
 func _ox_hold() -> Dictionary:
 	if oxen == null or sites == null or stocks == null: return {}
@@ -2894,15 +3398,13 @@ func _ox_hold() -> Dictionary:
 	if Decider.is_evening(Clock.hour) or not oxen.oxen.any(func(ox): return int(ox.corral) >= 0): return _hold
 	var boyeros := {}
 	for p in people.all():
-		if p.job < 0 or oxen.holding(p.id) >= 0 or not Decider.is_laborer(p, Clock.hour, Clock.day): continue
+		if p.job < 0 or oxen.holding(p.id) >= 0 or not Decider.is_laborer(p, Clock.day): continue
 		var s := sites.get_site(p.job)
 		if s.is_empty() or String(s.estado) != "lista" or not Sites.BUILDINGS[s.tipo].get("corral", false): continue
 		if not boyeros.has(p.job): boyeros[p.job] = []
 		boyeros[p.job].append(p.position)
 	if boyeros.is_empty(): return _hold
-	var hour := Clock.hour
-	_hold = oxen.hold(sites, stocks, boyeros, now_hours(), func(from: Vector3, pen: Dictionary, job: Dictionary) -> bool:
-		return Decider.drag_fits(hour, from, pen, job, stocks, sites))
+	_hold = oxen.hold(sites, stocks, boyeros, now_hours())
 	return _hold
 
 ## Los bebés en su cuna (11.5·3): `in_cradle` no se guarda; al cargar (o si cambia la gente) se

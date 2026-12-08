@@ -48,7 +48,8 @@ const NEAR_MAX: int = 24           ## cuántos con esqueleto, como mucho
 const SHOULDER_BONE := "mixamorigRightShoulder"
 const HAND_BONE := "mixamorigRightHand"
 const CARRY_COLORS := {"madera": Color("6b4a2e"), "leña": Color("c9a46b"), "piedra": Color("c7bda9"), "bayas": Color("94603a"),
-	"galleta": Color("dcb878"), "pescado": Color("a9aeab"), "queso": Color("eec35c"), "manzanas": Color("b8312a"), "carne": Color("a33b32"), "piel": Color("8a6440"), "hierbas": Color("6f8a3a")}
+	"galleta": Color("dcb878"), "pescado": Color("a9aeab"), "queso": Color("eec35c"), "manzanas": Color("b8312a"), "carne": Color("a33b32"), "piel": Color("8a6440"), "hierbas": Color("6f8a3a"),
+	"carbon": Color("2b2a2c"), "huevos": Color("e8d2b0"), "leche": Color("f2efe6")}   # 7-dic: la carbonera y los corrales
 const NEAR_IN: float = 38.0        ## a menos de esto de la cámara, pasa a la capa de cerca
 const NEAR_OUT: float = 46.0       ## y vuelve a la de lejos recién pasado esto (que no parpadee)
 const TURN_RATE: float = 8.0       ## qué tan rápido gira hacia donde camina (por segundo)
@@ -135,7 +136,7 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 			if st.get("anim") == ANIM_FISH:   # pescar: esperando con la caña y, al final, el tirón
 				return ANIM_REEL if step_t > SaveGame.num(st, "s") - REEL_S else ANIM_FISH
 			return ANIM_TAKE if st.get("anim") == ANIM_TAKE else ANIM_CHOP
-		"dejar", "entregar", "guardar", "guardar_sal", "piedra_camino", "cargar_horno": return ANIM_TAKE
+		"dejar", "entregar", "guardar", "guardar_sal", "piedra_camino", "cargar_horno", "plantar": return ANIM_TAKE
 		"buey": return ANIM_TAKE   # le pone o le saca el yugo y engancha la rastra (10·3b)
 		"levantar": return ANIM_TAKE   # se carga el cuerpo al hombro (11.5·4c)
 		"cazar": return ANIM_IDLE   # la caza (12b): agachado y con el arco, lo pone Archer sobre el quieto
@@ -156,6 +157,13 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 			return ANIM_CHOP
 		"construir", "partir", "salar", "trillar", "taller": return ANIM_CHOP   # trillar: el golpe por arriba, con el mayal   # salar (11e): el golpe de trabajo que se repite, con las manos vacías (el revisor: con agarrar se quedaba agachado quieto)
 		"rastrillar": return ANIM_RAKE
+		"carbonera":   # 7-dic: apila los atados, tapa con la pala, vigila (cada tanto tapa un respiradero) y rastrilla el carbón
+			match String(st.get("accion", "")):
+				"apilar": return ANIM_TAKE
+				"prender": return ANIM_DIG
+				"abrir": return ANIM_RAKE
+				"vigilar": return ANIM_DIG if fmod(step_t, 8.0) >= 6.0 else ANIM_IDLE
+			return ANIM_IDLE
 		"esperar":   # el mercader detrás del mostrador (10·4, panel 3): cada tanto acomoda la mercadería
 			if st.get("duelo", false) == true: return ANIM_GRIEF   # arrodillado junto a la tumba (11.5·4d)
 			if String(st.get("que", "")).begins_with("atiende el puesto") and fmod(step_t, STALL_TIDY_EVERY) >= STALL_TIDY_EVERY - STALL_TIDY_S: return ANIM_TAKE
@@ -289,6 +297,10 @@ func _ground(pos: Vector3, st: Pose) -> float:
 func _transform(p: Person, st: Pose) -> Transform3D:
 	var s: float = st.s
 	if p.fallen >= 0.0: return _fallen_transform(p, st)   # tendido o al hombro de quien lo rescata (12c)
+	var cur: Dictionary = p.current_step()
+	if (cur.get("suelo", false) == true or cur.get("raso", false) == true) and String(cur.get("k", "")) in ["dormir", "reposar"] and not p.walking: return _fallen_transform(p, st)   # duerme en el suelo (7-dic) o en su manta (8-dic): tendido, como el caído
+	if String(cur.get("k", "")) == "vigilar" and not p.walking and cur.has("ay"):   # arriba de la torre de vigía (8-dic, Watchtower)
+		return Transform3D(Basis(Vector3.UP, st.yaw).scaled(Vector3(s * p.build.y, s * p.build.x, s * p.build.y)), Vector3(float(cur.ax), float(cur.ay), float(cur.az)))
 	return Transform3D(Basis(Vector3.UP, st.yaw).scaled(Vector3(s * p.build.y, s * p.build.x, s * p.build.y)), Vector3(p.position.x, st.y, p.position.z))
 
 ## El caído (12c): tendido de costado en el suelo; o, si lo están rescatando, cruzado boca abajo sobre los
@@ -551,7 +563,7 @@ func _add_hunter_gear(body: Dictionary, sk: Skeleton3D) -> void:
 var pose_override := {}             ## id → Vector3(agachado, arco, cuerda): las sondas fijan el gesto del cazador (12b)
 func _show_hunter(body: Dictionary, p: Person, delta: float) -> void:
 	var forced: bool = pose_override.has(p.id)
-	var hunter: bool = forced or (p.job >= 0 and _is_hunter(p))
+	var hunter: bool = forced or (p.job >= 0 and _is_hunter(p) and p.bow_shots > 0)   # 7-dic (Archery): el arco y el carcaj, si tiene arco
 	var bow: MeshInstance3D = body.get("arco")
 	var quiver: MeshInstance3D = body.get("carcaj")
 	var hunting: bool = forced or (hunter and p.carry == "" and p.plan.slice(p.step).any(func(x): return String(x.get("k", "")) == "cazar"))
@@ -1074,6 +1086,7 @@ static func shoulder_kind(kind: String, n: int) -> String:
 	if kind.begins_with("canasto:"): return ""   # el canasto del mercader va en la mano (10·4)
 	if kind == "grano": return "saco"   # el grano trillado, en su bolsa
 	if kind == "sal": return "saco"   # la bolsa de sal al hombro (11d y 11e, panel 3 de la referencia de la sal)
+	if kind == "carbon": return "saco"   # la bolsa de carbón al hombro (7-dic, panel 3 de la referencia de la carbonera)
 	if Stocks.is_food(kind) and n >= PeopleBalance.GRANARY_CARRY and kind != "manzanas": return "saco"
 	return ""
 
@@ -1401,6 +1414,8 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 		tool = "hacha"
 	elif cur.get("k") == "rastrillar":
 		tool = "rastrillo"
+	elif cur.get("k") == "carbonera":   # 7-dic: la pala para tapar y vigilar, el rastrillo para abrir; apilando, las manos con la leña
+		tool = {"prender": "pala", "vigilar": "pala", "abrir": "rastrillo"}.get(String(cur.get("accion", "")), "")
 	elif cur.get("k") in ["campo", "trillar"]:   # la siembra: la azada, la hoz o el mayal
 		tool = farm_tool(cur)
 	elif cur.get("k") == "enterrar" and int(cur.get("lugar", -1)) >= 0 and p.carry == "":   # cava la tumba (11.5·4c)

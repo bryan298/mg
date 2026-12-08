@@ -24,3 +24,12 @@ func test_el_sol() -> void:
 	assert_almost_eq(GameClock.sun_elevation(6.0), 0.0, 0.001, "en el horizonte al amanecer")
 	assert_lt(GameClock.sun_elevation(1.0), 0.0, "de noche está abajo")
 	assert_gt(GameClock.sun_elevation(9.0), 0.3)
+
+## Segundos de juego a horas de juego (la noche es solo visual, 7-dic): todas las horas duran SECONDS_PER_DAY_HOUR
+## segundos de juego; la noche se VE pasar más rápido porque el mundo corre NIGHT_PACE veces más rápido.
+func test_horas_de_juego_desde_una_hora() -> void:
+	assert_almost_eq(GameClock.hours_for(45.0), 2.25, 0.001, "45 s son 2 horas y cuarto, de día y de noche")
+	assert_almost_eq(GameClock.hours_for(24.0 * GameClock.SECONDS_PER_DAY_HOUR), 24.0, 0.001, "un día entero")
+	assert_eq(GameClock.hours_for(0.0), 0.0)
+	assert_almost_eq(GameClock.NIGHT_PACE * GameClock.SECONDS_PER_NIGHT_HOUR, GameClock.SECONDS_PER_DAY_HOUR, 0.001, "de noche el mundo corre lo que hace falta")
+	assert_almost_eq(GameClock.day_seconds(), 14.0 * 20.0 + 10.0 * 9.0, 0.001, "el día real a ×1 sigue en 6 min 10 s")

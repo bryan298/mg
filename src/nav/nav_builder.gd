@@ -337,6 +337,24 @@ func remove_obstacles_at(pos: Vector3) -> void:
 	_obstacles = prune(_obstacles, [pos])
 	if _obstacles.size() != before: _mark_dirty(pos)
 
+## Saca UN obstáculo, el que es igual a `ob` (centro, medidas y giro), no todo lo que esté cerca: dos tramos de muro
+## pueden tener el mismo centro (un trazo que se cruza a sí mismo; el revisor del 7-dic).
+func remove_obstacle_entry(ob: Array) -> void:
+	for i in _obstacles.size():
+		var o: Array = _obstacles[i]
+		if o.size() != ob.size() or Vector2((o[0] as Vector3).x - (ob[0] as Vector3).x, (o[0] as Vector3).z - (ob[0] as Vector3).z).length() > 0.01: continue
+		if o.size() >= 6 and (absf(float(o[3]) - float(ob[3])) > 0.01 or absf(float(o[4]) - float(ob[4])) > 0.01 or absf(wrapf(float(o[5]) - float(ob[5]), -PI, PI)) > 0.001): continue
+		_obstacles.remove_at(i)
+		_mark_dirty(ob[0])
+		return
+
+## ¿Hay un obstáculo en ese lugar? (a menos de 0,3 m de su centro, como prune)
+func has_obstacle_at(pos: Vector3) -> bool:
+	for ob in _obstacles:
+		var c: Vector3 = ob[0]
+		if Vector2(c.x - pos.x, c.z - pos.z).length() < 0.3: return true
+	return false
+
 ## Un obstáculo nuevo (una obra): se recorta en su tesela dentro de un rato.
 func add_obstacle(pos: Vector3, r: float) -> void:
 	add_obstacle_entry([pos, r])

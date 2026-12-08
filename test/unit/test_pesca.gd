@@ -183,7 +183,7 @@ func test_la_pila_no_cae_en_el_agua() -> void:
 
 ## De noche se deja de pescar: el que estaba pescando recoge la caña (el pez no picó; no se pierde
 ## nada). Antes una pesca empezada al atardecer seguía hasta medianoche.
-func test_de_noche_deja_de_pescar() -> void:
+func test_de_noche_sigue_pescando() -> void:
 	var h := Harvest.new()
 	h.build({})
 	h.add_fishing([{"pos": Vector3(10, 0, 0), "mira": Vector3(13, 0, 0), "agua": "mar"}])
@@ -206,8 +206,8 @@ func test_de_noche_deja_de_pescar() -> void:
 	Clock.hour = 23.0
 	for f in 30: sim.step(1.0 / 30.0)
 	Clock.hour = keep
-	assert_false(p.plan.any(func(s): return s.get("anim") == "pescar"), "dejó de pescar")
-	assert_eq(h.reserved_by(p.id), -1, "y soltó el lugar")
+	assert_true(p.plan.any(func(s): return s.get("anim") == "pescar"), "sigue pescando de noche (la noche es solo visual, 7-dic)")
+	assert_eq(h.reserved_by(p.id), 0, "con su lugar")
 	assert_eq(p.carry, "", "sin pescado de la nada")
 
 ## Lo que tapa una obra llega a las esquinas de su planta (con el margen de la malla): un círculo

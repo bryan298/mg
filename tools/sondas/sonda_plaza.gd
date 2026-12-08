@@ -1,8 +1,8 @@
 extends SceneTree
 const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El atardecer del día típico del GDD (paso 8.2): a las 17:30 los que terminaron se juntan en
-## ronda en el medio del campamento, mirando al medio, sin encimarse; y con la última luz se van a
-## dormir. (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
+## ronda en el medio del campamento, mirando al medio, sin encimarse; y pasado el atardecer la ronda se
+## desarma (la noche es solo visual: se duerme por cansancio, no por la hora, 7-dic). (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_plaza.gd -- semilla=1234
 var OUT: String = _fotos() + "/salmar_sondas/reinicio/plaza/"
 var fase := 0
@@ -65,10 +65,10 @@ func _process(_d: float) -> bool:
 					if absf(wrapf(yaw - want, -PI, PI)) < 0.5: facing += 1
 				_check("mirando al medio", facing >= c.size() - 1, "%d de %d" % [facing, c.size()])
 				clock.set_speed(3.0)
-			if clock.hour < 20.6: return false
+			if clock.hour < 23.0: return false
 			_check("al atardecer se juntan en la plaza", most >= 5, "%d a la vez" % most)
-			var asleep: int = m.people.all().filter(func(p): return p.hidden()).size()
-			_check("con la última luz, a dormir", asleep >= m.people.count() - 1, "%d de %d" % [asleep, m.people.count()])
+			var still: int = m.people.all().filter(func(p): return String(p.current_step().get("que", "")).begins_with("charla en la plaza")).size()
+			_check("pasado el atardecer, la ronda se desarma", still == 0, "%d siguen charlando a las %.1f" % [still, clock.hour])
 			print("PLAZA: %s" % ("todo bien" if fails == 0 else "%d fallas" % fails))
 			quit()
 	return false

@@ -1,6 +1,6 @@
 extends SceneTree
 const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
-## El paso 11d en el juego, con input de verdad: el mazo abre el menú y se pone la salina en la
+## El paso 11d en el juego, con input de verdad: el medallón de su pestaña abre el menú y se pone la salina en la
 ## orilla del mar (tierra adentro no se puede: "lejos del mar"), girada sola con la compuerta hacia
 ## el agua; se termina; en un día de verano el sol seca los estanques (se ven con la costra), el
 ## salinero rastrilla con su rastrillo y lleva los sacos a la pila; el panel dice lo que hay y lo que
@@ -115,7 +115,7 @@ func _process(_d: float) -> bool:
 			_next()
 		1:
 			if _wait(1200): return false
-			_click(m.toolbar._build_btn.get_global_rect().get_center())
+			_click(m.toolbar.cat_button_of("salina").get_global_rect().get_center())   # el medallón de su pestaña en la barra de construir (8-dic)
 			_next()
 		2:
 			if _wait(500): return false

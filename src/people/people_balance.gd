@@ -106,7 +106,13 @@ const FOODS := {
 	"nabo": {"nombre": "nabos", "uno": "un nabo", "varios": "nabos", "sacia": 25.0, "inicial": 0, "sed": 2.0, "lleno": 24, "campamento": false, "vida": 30.0},   ## raíz rápida: salva el primer año
 	"habas": {"nombre": "habas", "uno": "un puñado de habas", "varios": "puñados de habas", "sacia": 35.0, "inicial": 0, "sed": -2.0, "lleno": 24, "campamento": false, "vida": 120.0},   ## secas, duran
 	"carne": {"nombre": "carne", "uno": "un trozo de carne", "varios": "trozos de carne", "sacia": 50.0, "inicial": 0, "sed": 0.0, "lleno": 24, "campamento": false, "vida": 3.0},   ## 12b: la del cazador (su pila es la de la cabaña); fresca se pudre en días
+	"carne_ahumada": {"nombre": "carne ahumada", "uno": "una tira de carne ahumada", "varios": "tiras de carne ahumada", "sacia": 50.0, "inicial": 0, "sed": 0.0, "lleno": 24, "campamento": false, "vida": 60.0},   ## el ahumadero (7-dic): la carne que se pudría en días dura como el queso. PROPUESTO
+	"pescado_ahumado": {"nombre": "pescado ahumado", "uno": "un pescado ahumado", "varios": "pescados ahumados", "sacia": 40.0, "inicial": 0, "sed": 0.0, "lleno": 24, "campamento": false, "vida": 60.0},   ## el ahumadero (7-dic): sin sal, con leña. PROPUESTO
 	"pan": {"nombre": "pan", "uno": "un pan", "varios": "panes", "sacia": 45.0, "inicial": 0, "sed": 2.0, "lleno": 24, "campamento": false, "vida": 8.0},   ## los talleres: de la panadería (su pila es la de ella); dura una semana
+	## Los animales de corral (7-dic, Livestock): los huevos del gallinero y la leche de las cabras (la quesería la
+	## hace queso, que dura). PROPUESTOS.
+	"huevos": {"nombre": "huevos", "uno": "un huevo", "varios": "huevos", "sacia": 15.0, "inicial": 0, "sed": 0.0, "lleno": 24, "campamento": false, "vida": 14.0},
+	"leche": {"nombre": "leche", "uno": "un jarro de leche", "varios": "jarros de leche", "sacia": 20.0, "inicial": 0, "sed": 8.0, "lleno": 24, "campamento": false, "vida": 2.0},   ## se corta en días: la quesería la vuelve queso
 	"grano": {"nombre": "grano", "uno": "una ración de grano", "varios": "raciones de grano", "sacia": 40.0, "inicial": 0, "sed": -4.0, "lleno": 24, "campamento": false, "vida": 200.0},   ## el trigo trillado, cocido en gachas (el pan, con el molino y la panadería, después)
 }
 
@@ -156,6 +162,9 @@ const ITEMS := {
 	"piedra": {"nombre": "piedras", "uno": "una piedra", "lleno": 12},
 	"leña": {"nombre": "atados de leña", "uno": "un atado de leña", "lleno": 18, "campamento": false},   ## paso 11a: sale de la leñera (su pila es la de ella) y se quema en las casas
 	"sal": {"nombre": "sal", "uno": "un saco de sal", "varios": "sacos de sal", "lleno": 16, "campamento": false},
+	"mineral": {"nombre": "mineral de hierro", "uno": "un trozo de mineral de hierro", "varios": "trozos de mineral de hierro", "lleno": 16, "campamento": false},   ## 7-dic: de la mina (su pila es la de ella); lo funde el horno de metales
+	"lingote": {"nombre": "lingotes de hierro", "uno": "un lingote de hierro", "varios": "lingotes de hierro", "lleno": 12, "campamento": false},   ## 7-dic: del horno de metales; hoy no lo usa nadie (la herrería, después)
+	"carbon": {"nombre": "carbón", "uno": "una bolsa de carbón", "varios": "bolsas de carbón", "lleno": 16, "campamento": false},   ## 7-dic: sale de la carbonera (su pila es la de ella) y se quema en las casas como CHARCOAL_HEAT atados de leña
 	"agua": {"nombre": "agua", "uno": "un balde de agua", "varios": "tragos de agua", "campamento": false, "sin_pila": true},
 	"gavilla": {"nombre": "gavillas de trigo", "uno": "una gavilla", "varios": "gavillas de trigo", "lleno": 16, "campamento": false, "vida": 10.0},   ## la siembra: el trigo cosechado, sin trillar; al aire se pudre (la lluvia, el doble): trillarlo lo conserva
 	"hierbas": {"nombre": "hierbas", "uno": "un atado de hierbas", "varios": "atados de hierbas", "lleno": 12, "campamento": false},   ## 12d: de la huerta de la curandera (su pila es la de la choza), secas: no se pudren
@@ -170,6 +179,11 @@ const ITEMS := {
 	"tablones": {"nombre": "tablones", "uno": "un tablón", "varios": "tablones", "lleno": 16, "campamento": false},
 	"tejas": {"nombre": "tejas", "uno": "un atado de tejas", "varios": "atados de tejas", "lleno": 24, "campamento": false},
 	"arcilla": {"nombre": "arcilla", "uno": "un bollo de arcilla", "varios": "bollos de arcilla", "lleno": 16, "campamento": false},   ## la siembra: no es comida (cuerda y redes, más adelante)   ## paso 10b: en el balde, del pozo a la casa (no tiene pila: interrumpido, se tira)   ## paso 11d: de las salinas (su pila es la de ellas); conserva la comida (11e)
+	## La arquería (7-dic, Archery): sus pilas son las de ella y las de la cabaña del cazador. Sin pila en el campamento (el
+	## campamento de las partidas guardadas no cambia): los 2 arcos y las 24 flechas del naufragio (SHIPWRECK_GEAR) quedan
+	## en los baúles hasta que se termina la primera cabaña del cazador
+	"arco": {"nombre": "arcos", "uno": "un arco", "varios": "arcos", "lleno": 6, "campamento": false},
+	"flechas": {"nombre": "flechas", "uno": "una flecha", "varios": "flechas", "lleno": 60, "campamento": false},
 }
 
 ## Las salinas (paso 11d; el GDD: "salinas en la franja de marea → sal común"): el sol y el
@@ -213,6 +227,20 @@ const HOME_FIREWOOD: float = 8.0
 const HOME_COLD_C: float = 8.0      ## con el aire por debajo, una casa sin leña es un problema: copo, escarcha, aviso, panel en rojo, y buscar leña le gana a calentarse adentro (un solo umbral para todo)
 const FIREWOOD_LOW: float = 4.0
 const FIREWOOD_CARRY: int = 2
+## El carbón (7-dic, pedido del usuario; docs/referencias/prompt_carbonera.md): el realista. La carbonera saca una
+## bolsa de cada dos atados (no gana calor) y una bolsa calienta como CHARCOAL_HEAT atados: el que lo lleva a su casa
+## lleva el doble de calor por viaje, y la casa guarda el doble (el tope de la casa es de bultos: HOME_FIREWOOD entre
+## atados y bolsas). En la casa se quema primero la leña. Lo que se cuenta para decidir (cuánto le queda, cuándo ir
+## a buscar) es el CALOR (Sites.heat_of), en atados de leña. PROPUESTO.
+const CHARCOAL_HEAT: float = 2.0
+## Los arcos y las flechas que trajo el barco (7-dic, Archery): van a la primera cabaña del cazador que se termina.
+const SHIPWRECK_GEAR := {"arco": 2, "flechas": 24}
+## Cuánto calienta un bulto de `kind` ("leña" o "carbon"), en atados de leña.
+static func fuel_heat(kind: String) -> float:
+	return CHARCOAL_HEAT if kind == "carbon" else 1.0
+## ¿Es algo que se quema en las casas?
+static func is_fuel(kind: String) -> bool:
+	return kind == "leña" or kind == "carbon"
 ## La despensa de la casa (paso 10a, como Farthest Frontier): cada casa guarda hasta HOME_FOOD
 ## raciones; con HOME_FOOD_LOW o menos, uno de la casa va a la pila más cerca y trae FOOD_CARRY.
 ## Se come de la despensa si la casa no queda más de HOME_EAT_SLACK m más lejos que la pila.
@@ -231,10 +259,9 @@ const MARKET_FOOD_CARRY: int = 6      ## un canasto
 const MARKET_COLD_SELF: float = 1.0   ## con frío y menos de esta leña en casa, va a buscarla aunque la cubra el puesto (10·4b, la red de seguridad)
 const MARKET_FIREWOOD_CARRY: int = 4  ## un atado a la espalda
 const HOME_ROT: float = 0.5
-## El granero del barrio (paso 10c, como el de Manor Lords y los depósitos de Farthest Frontier):
-## guarda GRANARY_KEEP raciones de cada comida que dura (las bayas y el pescado fresco se pudrirían
-## en el camino) y lo llenan los peones libres de a GRANARY_CARRY desde las pilas que quedan a
-## GRANARY_MIN_M m o más (más cerca no vale el viaje). Bajo techo, como la despensa (HOME_ROT).
+## El granero (paso 10c; desde 5.35 con sus despenseros, como el almacén: src/work/storage.gd): lo traen
+## de a GRANARY_CARRY a mano (una bolsa al hombro: people_view lo dibuja en saco). Bajo techo, como la
+## despensa (HOME_ROT).
 ## La siembra y la cosecha (docs/SIEMBRA.md, decidido el 3-dic con la investigación de Manor Lords y
 ## Farthest Frontier). Cada cultivo: en qué estación se siembra (0 primavera … 3 invierno), cuántos
 ## días de crecer (el invierno no cuenta: duerme), qué da y cuánto por celda (de CELL_M m) con el
@@ -278,9 +305,7 @@ const WINTER_FARMERS: int = 1      ## en invierno el automático deja en la gran
 const SALT_FISH_PER_SACK: int = 6
 const SALT_BATCH: int = 4
 const SALT_S: float = 14.0
-const GRANARY_KEEP: int = 10
 const GRANARY_CARRY: int = 6
-const GRANARY_MIN_M: float = 40.0
 ## El pozo que pone el jugador (paso 10c): solo donde el agua de abajo (SoilPlanner, "groundwater")
 ## llega a WELL_MIN_WATER y no es salobre (SoilPlanner.BRACKISH).
 const WELL_MIN_WATER: float = 0.3
@@ -289,15 +314,37 @@ const WELL_MIN_WATER: float = 0.3
 const HOME_WATER: int = 6
 const HOME_WATER_LOW: int = 2
 const WATER_CARRY: int = 4
+## Guardar para el invierno (5.30, pedido del usuario): desde STOCK_UP_SEASON (el otoño) la casa llena la
+## despensa y el agua hasta el tope (sale con lugar para una carga entera, no recién con HOME_*_LOW) y
+## guarda de más: la despensa por WINTER_FOOD_MULT y las tinas por WINTER_WATER_MULT. Así llega al frío con
+## comida y agua adentro y no tiene que salir a buscarlas helada. No cambia lo que rinde ni lo que se come.
+const STOCK_UP_SEASON: int = 2        ## otoño (0 primavera … 3 invierno); vale también en invierno
+const WINTER_FOOD_MULT: float = 1.5   ## la choza: 12 → 18 raciones
+const WINTER_WATER_MULT: float = 2.0  ## 6 → 12 tragos
 const FILL_S: float = 5.4
 ## Vivir cerca del trabajo (paso 10c; Homes): de casa en casa se muda solo si le ahorra MOVE_GAIN m
 ## de camino a su lugar de todos los días (o si, cambiando con otro, entre los dos ahorran eso); de
-## la carpa a una casa, si la casa no le suma más de HOME_REACH m comparado con su carpa (30 m son una
-## hora de camino de día). El que duerme a más de NEIGHBOR_M m del campamento vive aparte: no va a
+## la carpa a una casa, en primavera y verano si la casa no le suma más de HOME_REACH_WARM m comparado con su carpa (30 m
+## son una hora de camino), y en otoño e invierno a cualquiera (Homes.reach_for, 7-dic). HOME_REACH es el límite de
+## Homes.plan cuando no se le da la estación (las pruebas). El que duerme a más de NEIGHBOR_M m del campamento vive aparte: no va a
 ## la plaza y espera en su casa.
 const MOVE_GAIN: float = 40.0
+## El del puesto parado ayuda a levantar las casas (5-dic) solo hasta tanto de donde está (su puesto): más lejos no
+## vuelve a dormir ni a trabajar (la auditoría del 7-dic). PROPUESTO.
+const IDLE_HELP_M: float = 70.0
 const HOME_REACH: float = 60.0
+const HOME_REACH_WARM: float = 25.0   ## en primavera y verano (Homes.reach_for, la auditoría del 7-dic). PROPUESTO
 const NEIGHBOR_M: float = 60.0
+## Lo de una pila a menos de esto del campamento se come sentado en el campamento; más lejos, al lado de la pila (la
+## auditoría del 7-dic: con NEIGHBOR_M, el cazador agarró la carne en su cabaña a 57 m y caminó cuatro horas y media
+## de noche para sentarse a comerla en el campamento, y llegó con el hambre en 0).
+const CAMP_TABLE_M: float = 25.0
+## Por variedad no se va a comer lo que dura más lejos que esto; lo que se pudre pronto, sí (si no, se pierde:
+## sonda_pudre). PROPUESTO
+const MEAL_FAR_M: float = 70.0
+## La despensa y el agua de la casa se llenan solo de lo que queda a menos de esto de la puerta (la auditoría del
+## 7-dic: desde una choza en la costa eran viajes de 8 a 15 horas y la saladera no trabajaba). PROPUESTO
+const HOME_STOCK_M: float = 70.0
 const SPLIT_S: float = 12.0        ## lo que tarda en partir un tronco
 const SPLIT_GIVES: int = 3         ## los atados de leña que da un tronco
 ## La meta de la leñera (paso 11): lo que pide un invierno por casa. Con Climate.burn_rate, 7 días a
@@ -318,18 +365,27 @@ const HARVEST := {
 const FISH_REST_H: float = 3.0      ## el lugar de pesca descansa estas horas después de pescar ahí (se espantan; eran 4, 5-dic)
 const FISH_WINTER: float = 1.35     ## en invierno pican menos: se espera más
 const BERRY_REGROW_DAYS: int = 7   ## una estación
+const BERRY_TENDED_DAYS: int = 3   ## la que junta la recolectora en su oficio (la cuida y la poda): la auditoría del 7-dic, cerca del pueblo hay de 5 a 12 matas y con 7 días dos recolectores sacaban 2 a 4 bayas por día. PROPUESTO
 const DROP_S: float = 2.4          ## dejar lo que trae en la pila
+const PLANT_S: float = 8.0         ## plantar un retoño en un lugar talado (replantar, Harvest.plant)
 const MEALS_REMEMBERED: int = 6    ## las últimas comidas que cuentan para la variedad
 
 ## Las necesidades: 0 (nada) … 100 (lleno, tomado, descansado).
 const NEED_MAX: float = 100.0
 const SATIETY_PER_HOUR: float = 3.5     ## lo que baja la saciedad por hora de juego
-const THIRST_PER_HOUR: float = 4.0      ## lo que baja la hidratación
+const THIRST_PER_HOUR: float = 3.0      ## lo que baja la hidratación (era 4; 6-dic, decisión del usuario: un trago lleno a la mañana alcanza para el día de trabajo; el agua no toca el equilibrio de la comida)
 const TIRE_PER_HOUR: float = 5.0        ## lo que baja el descanso despierto
 const REST_PER_HOUR: float = 10.0       ## lo que sube durmiendo
 const WALK_NEED_FACTOR: float = 1.3     ## caminando, hambre y sed bajan más rápido
 const SLEEP_NEED_FACTOR: float = 0.5    ## durmiendo, más despacio
 const DRINK: float = 45.0               ## lo que da un trago del pozo o del lago
+## Comer y tomar hasta llenarse de una vez (6-dic, decisión del usuario, como Farthest Frontier: comer no corta el
+## trabajo). Antes comían de a una ración (22 a 50) y quedaban entre 45 y 60: cuatro viajes por día y el cazador
+## salía con el hambre a medio camino. Se come lo mismo, con la mitad de los viajes.
+const MEAL_FULL: float = 75.0           ## después de una ración, si sigue por debajo, otra de donde la sacó
+const MEAL_MAX: int = 3                 ## raciones de una sentada
+const DRINK_FULL: float = 60.0          ## después de un trago, si sigue por debajo, otro
+const DRINK_MAX: int = 2                ## tragos de una vez
 ## Al llegar a la isla: recién salidos del mar, con sed y cansados.
 const START_NEEDS := {"saciedad": 70.0, "hidratacion": 55.0, "descanso": 80.0, "calor": 75.0}
 ## El calor (paso 8.2): lo cambia lo que siente cada uno (Climate); con mucho frío tirita y camina
@@ -341,7 +397,12 @@ const FIND_WARMTH: float = 40.0    ## por debajo, calentarse empieza a pesar en 
 const FREEZING: float = 15.0       ## por debajo, helado: calentarse le gana a comer y a tomar, y corta lo que esté haciendo…
 const FREEZING_SCORE: float = 1.4  ## …valiendo por lo menos esto (en 0: 1,5; comer llega a 1,35 y tomar a 1,38)
 const WARM_ENOUGH: float = 85.0    ## se queda adentro hasta tener esto (o hasta WARM_UP_MAX_S)
-const WARM_UP_MAX_S: float = 50.0  ## s de juego como mucho adentro calentándose
+const WARM_UP_MAX_S: float = 50.0  ## s de juego como mucho adentro calentándose (la carpa, la casa sin fuego)
+## En su casa con fuego (8-dic, decidido por el usuario: "sí, aplicalo"): se queda hasta WARM_ENOUGH, no el rato fijo
+## (Aldonza, friolenta, salía a −11 °C con el calor a 20–30 y se helaba antes de llegar al pozo, una y otra vez). Con sed
+## o hambre fuertes y nada adentro, sale cuando tiene calor para ir y volver; nunca más de WARM_HEARTH_MAX ratos.
+const WARM_TO_GO_OUT: float = 55.0   ## el calor para salir a buscar lo que falta (PROPUESTO)
+const WARM_HEARTH_MAX: float = 4.0   ## ratos de WARM_UP_MAX_S como mucho junto al fuego (tope de seguridad)
 const WARM_RECHECK_S: float = 3.0  ## en su casa fría sin leña, desde acá deja de calentarse si apareció leña (paso 11)
 ## Sin comer o sin tomar se pierde vida por hora (sin barrita: se ve en la carta). Con ~0 de
 ## hidratación se muere en un día; con 0 de saciedad, en dos.
@@ -353,23 +414,29 @@ const TIRED: float = 25.0               ## por debajo, camina más lento…
 const TIRED_SPEED: float = 0.85         ## …a este tanto
 const URGENT: float = 25.0              ## con hambre o sed por debajo, deja lo que no importa
 const WAKE_THIRST: float = 12.0         ## con la sed por debajo, se despierta
-const WAKE_REST: float = 85.0           ## de día se levanta con el descanso por encima de esto
+const WAKE_REST: float = 85.0           ## se levanta con el descanso por encima de esto, a cualquier hora
 
 ## Cuánto tarda cada cosa (s de juego; 20 s son una hora de día).
 const TAKE_S: float = 2.4               ## agarrar una ración de la pila
 const EAT_S: float = 14.0               ## comerla
+const EAT_MORE_S: float = 3.5           ## la segunda o tercera de la misma sentada (6-dic): ya sentado y con la comida en la mano; a 14 cada una, dos manzanas de noche eran dos horas y media (sonda de la choza)
 const PULL_S: float = 4.8               ## subir el balde del pozo (la animación entera)
 const SIP_S: float = 3.0                ## tomar
 ## Las horas de comer: dan ganas. La cena termina antes de que oscurezca: de noche una hora de
 ## juego son 9 s y no 20, así que todo lo que se hace de noche dura el doble de horas (una cena
 ## que empezaba a las 20 terminaba a las 23; la sonda del 2-dic).
 const MEAL_HOURS := [[6.5, 8.0], [12.0, 13.5], [17.5, 19.0]]
-const EVENING := [17.5, 19.5]           ## antes de acostarse, también toman agua; y es la hora de la plaza (8.2)
+const EVENING := [17.5, 19.5]           ## al atardecer también toman agua; y es la hora de la plaza (8.2)
 const PLAZA_RING: float = 2.4           ## la ronda de la plaza, alrededor del centro del campamento
 const PLAZA_RING_OUT: float = 3.8       ## la segunda ronda (de 16), cuando son más de diez
 const PLAZA_FREE: float = 4.8           ## hasta acá no se construye: la plaza queda libre
 const PLAZA_SCORE: float = 0.45         ## juntarse al atardecer: le gana a esperar
 const PLAZA_SOCIABLE: float = 0.14      ## el sociable, más
 const EVENING_WORK: float = 0.7         ## al atardecer el trabajo pesa menos (salvo al trabajador)
-const BEDTIME: float = 19.5             ## a la carpa con la última luz (caminar de noche cuesta el doble de horas)
-const BEDTIME_LATE: float = 22.0        ## el noctámbulo
+## El descanso sin cama obligatoria (decisión del usuario, 7-dic, como Manor Lords y Farthest Frontier: nadie se va a
+## dormir porque sea de noche). Se duerme cuando el descanso baja de SLEEP_AT, a cualquier hora: en su cama si le queda
+## a BED_NEAR_M o menos (o si hace frío: dormir afuera con frío mata), si no donde esté, y en el suelo el descanso sube
+## GROUND_REST de lo que sube en una cama. PROPUESTOS.
+const SLEEP_AT: float = 25.0
+const BED_NEAR_M: float = 45.0
+const GROUND_REST: float = 0.8

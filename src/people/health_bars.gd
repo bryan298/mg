@@ -65,7 +65,7 @@ func _process(_delta: float) -> void:
 	var day := float(Clock.day)
 	for p in list:
 		if not visible_for(p.combat_left, mode) or p.hidden(): continue   # adentro de la carpa, no
-		var top: float = Person.age_scale(p.age(day)) * PeopleBalance.MODEL_SCALE * p.build.x * PeopleBalance.BODY_HEIGHT + ABOVE_HEAD
+		var top: float = p.head_height(day) + ABOVE_HEAD
 		var y: float = (terrain.ground_height(p.position.x, p.position.z) if terrain else p.position.y) + top
 		_buf[o] = 1.0; _buf[o + 1] = 0.0; _buf[o + 2] = 0.0; _buf[o + 3] = p.position.x
 		_buf[o + 4] = 0.0; _buf[o + 5] = 1.0; _buf[o + 6] = 0.0; _buf[o + 7] = y

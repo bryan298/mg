@@ -104,6 +104,10 @@ func test_las_cuentas() -> void:
 	assert_true(Decider.eat_at_home(Vector3.ZERO, Vector3(20, 0, 0), Vector3(10, 0, 0)), "un poco más lejos, en casa igual")
 	assert_false(Decider.eat_at_home(Vector3.ZERO, Vector3(80, 0, 0), Vector3(10, 0, 0)), "mucho más lejos, de la pila")
 	assert_eq(SiteCard.pantry_words({}), "Vacía: que traigan de las pilas.")
+	assert_eq(SiteCard.pantry_words({}, 40.0), "Vacía: que traigan de las pilas.", "con comida a 40 m, la traen")
+	assert_eq(SiteCard.pantry_words({}, 128.0), "Vacía: la comida más cerca queda a 128 m y de más de 70 m no la traen. Poné un granero o un puesto de mercado cerca.", "lejos: nadie la trae (7-dic)")
+	assert_eq(SiteCard.pantry_words({}, INF), "Vacía: no hay comida libre en las pilas.")
+	assert_eq(SiteCard.pantry_words({"queso": 2}, 500.0), "2 quesos.", "con algo guardado, lo de siempre")
 	assert_eq(SiteCard.pantry_words({"galleta": 3, "queso": 2, "pescado_fresco": 1}), "3 galletas de barco, 2 quesos y un pescado.")
 
 ## En el Decider: con la despensa vacía, uno de la casa va a llenarla; con hambre y comida en casa,
@@ -151,7 +155,7 @@ func test_lo_del_revisor() -> void:
 		"de lo cerca, lo que menos tiene (empatan: lo que más sobra)")
 	assert_ne(Decider.pantry_pick({"galleta": 3, "queso": 3}, {"galleta": 20, "queso": 20, "pescado_fresco": 8}, near), "pescado_fresco")
 	# El aviso: con las pilas por acabarse y comida guardada en las casas, los de las carpas
-	assert_eq(Stocks.camp_warning(0.8, 4, 30), "Las pilas se están acabando: los 4 que duermen en las carpas no comen de las despensas de las casas.")
+	assert_eq(Stocks.camp_warning(0.8, 4, 30), "Las pilas se están acabando: los 4 que duermen al raso no comen de las despensas de las casas.")
 	assert_eq(Stocks.camp_warning(3.0, 4, 30), "", "con las pilas bien, nada")
 	assert_eq(Stocks.camp_warning(0.8, 0, 30), "", "sin nadie en carpas, nada")
 	# El acumulador de lo podrido se guarda
@@ -164,3 +168,47 @@ func test_lo_del_revisor() -> void:
 	var back := Sites.new()
 	back.load_state(JSON.parse_string(JSON.stringify(s.save_state())))
 	assert_almost_eq(float(back.sites[0].get("podre", {}).get("pescado_fresco", 0.0)), acc, 0.001)
+
+## Lo de más de HOME_STOCK_M no entra en la elección de qué traer (la auditoría del 7-dic): con queso a 50 m (poco) y nabos
+## a 75 m (muchos), elegía los nabos, la regla de los 70 m los descartaba y la despensa no se llenaba nunca.
+func test_elige_entre_lo_que_se_trae() -> void:
+	var piles: Array = [{"tipo": "queso", "uso": Vector3(50, 0, 0), "xf": Transform3D(Basis(), Vector3(51, 0, 0))},
+		{"tipo": "nabo", "uso": Vector3(-75, 0, 0), "xf": Transform3D(Basis(), Vector3(-76, 0, 0))}]
+	var st := Stocks.new()
+	st.setup(piles)
+	st.piles[0].n = 3
+	st.piles[1].n = 60
+	var s := Sites.new()
+	var hut := _built(s, "choza", Vector3.ZERO)
+	var pp := People.new()
+	var p := _adult(pp, Sites.door_of(s.get_site(hut)))
+	p.home = hut
+	var ctx := {"hour": 10.0, "camp": Vector3(0, 0, 200), "from": p.position, "stocks": st, "sites": s, "day": Clock.day,
+		"home": s.get_site(hut), "air": 15.0, "bed": "su choza"}
+	var d := Decider.choose(p, ctx)
+	assert_eq(d.why[0][0], "despensa", "la despensa vacía se llena: %s" % str(d.why.slice(0, 3)))
+	assert_eq(String(d.reserve_food[2]), "queso", "con lo de a 50 m, no con lo de a 75")
+
+## La leña y la despensa de la casa, como todo mandado: que vuelva antes de acostarse. Sin leña en verano no apura; con
+## la despensa vacía tampoco (comen en las pilas). Con frío, la leña va igual: es lo que no deja morir (la auditoría del
+## 7-dic: el cazador salió a las 16:43 por leña en pleno verano, volvió a medianoche y no carneó la cierva).
+func test_los_mandados_de_la_casa_a_cualquier_hora() -> void:
+	var piles: Array = [{"tipo": "queso", "uso": Vector3(55, 0, 0), "xf": Transform3D(Basis(), Vector3(56, 0, 0))},
+		{"tipo": "leña", "uso": Vector3(55, 0, 4), "xf": Transform3D(Basis(), Vector3(56, 0, 4))}]
+	var st := Stocks.new()
+	st.setup(piles)
+	st.piles[0].n = 10
+	st.piles[1].n = 10
+	var s := Sites.new()
+	var hut := _built(s, "choza", Vector3.ZERO)
+	var pp := People.new()
+	var p := _adult(pp, Vector3(-60, 0, 0))   # lejos de la casa y de las pilas: 115 m de ida, 55 de vuelta
+	p.home = hut
+	var base := {"camp": Vector3(0, 0, 200), "from": p.position, "stocks": st, "sites": s, "day": Clock.day,
+		"home": s.get_site(hut), "bed": "su choza"}
+	var morning := Decider.choose(p, base.merged({"hour": 8.0, "air": 15.0}))
+	assert_true(morning.why.any(func(x): return x[0] in ["despensa", "abastecer"]), "a la mañana, sí: %s" % str(morning.why.slice(0, 3)))
+	var late := Decider.choose(p, base.merged({"hour": 16.0, "air": 15.0}))
+	assert_true(late.why.any(func(x): return x[0] in ["despensa", "abastecer"]), "a las 16 también: ya no hay hora de acostarse (7-dic): %s" % str(late.why.slice(0, 3)))
+	var cold := Decider.choose(p, base.merged({"hour": 16.0, "air": PeopleBalance.HOME_COLD_C - 3.0}))
+	assert_true(cold.why.any(func(x): return x[0] == "abastecer"), "con frío y la casa sin leña, va igual: %s" % str(cold.why.slice(0, 3)))

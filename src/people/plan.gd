@@ -20,6 +20,7 @@ extends RefCounted
 ##   {"k": "llenar", "s", "mx", "mz", "que"}       llenar el balde en el pozo o el lago para la casa (10b)
 ##   ("beber" con "casa": un trago del agua de su casa, 10b)
 ## "tomar" puede llevar "n": cuántos saca de una vez (la leña, de a dos).
+##   {"k": "plantar", "nodo", "s", "anim", "mx", "mz", "que", ["oficio"]}  planta un retoño en un lugar talado (replantar)
 ##   {"k": "trabajar", "nodo", "s", "anim", "mx", "mz", "que", ["oficio"]}  talar, picar o juntar lo
 ##                                                 marcado (9.1); con "oficio" (el id de su puesto,
 ##                                                 9.3), lo de la zona de su edificio, marcado o no
@@ -37,7 +38,7 @@ extends RefCounted
 ## `que` es lo que se le cuenta al jugador ("pasea", "come queso"). `mx`/`mz`: hacia dónde
 ## mira mientras lo hace (la pila, el pozo).
 
-const KINDS := ["ir", "esperar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar", "cazar", "cargar_presa", "carnear", "pelear", "refugiarse", "caido", "rescatar", "acostar", "reposar", "curarse", "curar", "huerta", "paciente", "tocar_campana", "llenar_tinas", "curtir", "ponerse", "apisonar", "piedra_camino", "taller", "cargar_horno"]   # "guardar_cama" del Decider es un "reposar"
+const KINDS := ["ir", "esperar", "vigilar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar", "cazar", "cargar_presa", "carnear", "pelear", "refugiarse", "caido", "rescatar", "acostar", "reposar", "curarse", "curar", "huerta", "paciente", "tocar_campana", "llenar_tinas", "curtir", "ponerse", "apisonar", "piedra_camino", "taller", "cargar_horno", "plantar", "carbonera", "corral", "equipar"]   # "guardar_cama" del Decider es un "reposar"
 const BARROW_S: float = 1.2   ## sacar o dejar la carretilla en su lugar (s de juego)
 const OX_S: float = 3.0       ## ponerle o sacarle el yugo al buey y engancharle la rastra (s de juego)
 
@@ -83,7 +84,7 @@ static func rake(site: int, look_at: Vector3, what: String) -> Dictionary:
 ## `load`: es la carga del mercader (lleva "n" aunque sea una; así no toma la ración que otro reservó).
 static func take_home(home: int, kind: String, look_at: Vector3, what: String, n: int = 1, load: bool = false) -> Dictionary:
 	var st := {"k": "despensa", "casa": home, "tipo": kind, "s": PeopleBalance.TAKE_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
-	if load or n > 1 or kind in ["leña", "agua"]: st["n"] = maxi(n, 1)
+	if load or n > 1 or kind in ["leña", "carbon", "agua"]: st["n"] = maxi(n, 1)
 	return st
 
 static func store_home(home: int, look_at: Vector3, what: String) -> Dictionary:
@@ -118,8 +119,17 @@ static func work(node: int, seconds: float, anim: String, look_at: Vector3, what
 	if job >= 0: st["oficio"] = job
 	return st
 
-static func drop(look_at: Vector3, what: String) -> Dictionary:
-	return {"k": "dejar", "s": PeopleBalance.DROP_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+## Planta un retoño en el lugar talado `node` (replantar): agachado, `seconds`.
+static func plant(node: int, seconds: float, look_at: Vector3, what: String, job: int = -1) -> Dictionary:
+	var st := {"k": "plantar", "nodo": node, "s": snappedf(seconds, 0.01), "anim": PeopleBalance.HARVEST.bayas.anim, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+	if job >= 0: st["oficio"] = job
+	return st
+
+## `pile` >= 0: en esa pila (la del almacén o el granero, 5.35); si no, en la más cerca de lo que lleva.
+static func drop(look_at: Vector3, what: String, pile: int = -1) -> Dictionary:
+	var st := {"k": "dejar", "s": PeopleBalance.DROP_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+	if pile >= 0: st["pila"] = pile
+	return st
 
 static func hand_over(site: int, look_at: Vector3, what: String) -> Dictionary:
 	return {"k": "entregar", "obra": site, "s": PeopleBalance.DROP_S, "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
@@ -233,6 +243,11 @@ static func patient(site: int, bed: int, seconds: float, what: String) -> Dictio
 	return {"k": "paciente", "obra": site, "cama": bed, "s": snappedf(seconds, 0.01), "que": what}
 
 ## En cama, herido: se repone más rápido que caminando (no se lo ve).
+## Vigilar desde la torre `site` (8-dic, Watchtower): arriba (`top`, donde se lo dibuja), `seconds`; le tira al
+## lobo o al jabalí que entre en su alcance.
+static func watch(site: int, top: Vector3, seconds: float, what: String) -> Dictionary:
+	return {"k": "vigilar", "obra": site, "s": snappedf(maxf(seconds, 0.0), 0.01), "ax": snappedf(top.x, 0.01), "ay": snappedf(top.y, 0.01), "az": snappedf(top.z, 0.01), "que": what}
+
 static func rest(seconds: float, what: String) -> Dictionary:
 	return {"k": "reposar", "s": snappedf(seconds, 0.01), "que": what}
 
@@ -262,6 +277,19 @@ static func fuel(site: int, look_at: Vector3, what: String) -> Dictionary:
 ## barrero), `seconds` segundos, y deja lo que sale en la pila del taller.
 static func craft(site: int, look_at: Vector3, seconds: float, what: String, tool: String = "martillo") -> Dictionary:
 	return {"k": "taller", "obra": site, "s": snappedf(seconds, 0.01), "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what, "herramienta": tool}
+
+## Se cuelga el arco o llena el carcaj con lo que trae en la mano (7-dic, Archery).
+static func equip(what: String) -> Dictionary:
+	return {"k": "equipar", "s": 2.0, "que": what}
+
+## El gallinero y el corral de cabras (7-dic, Livestock): `action` es "recoger" (los huevos o la leche) o "alimentar"
+## (echa lo que trae en el comedero).
+static func pen(site: int, look_at: Vector3, action: String, seconds: float, what: String) -> Dictionary:
+	return {"k": "corral", "obra": site, "accion": action, "s": snappedf(seconds, 0.01), "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
+## La carbonera (7-dic, Charcoal): `action` es "apilar" (la leña que trae), "prender", "vigilar" o "abrir".
+static func charcoal(site: int, look_at: Vector3, action: String, seconds: float, what: String) -> Dictionary:
+	return {"k": "carbonera", "obra": site, "accion": action, "s": snappedf(seconds, 0.01), "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
 ## Deja la piedra que lleva al borde de un tramo de camino que se mejora (13c). `a`: dónde empezaba el
 ## tramo al elegirlo (si un cruce lo partió, no la deja en otro pedazo).
@@ -306,6 +334,17 @@ static func sanitize(raw) -> Array:
 			"tomar": out.append(take(SaveGame.whole(st, "pila", -1), face, SaveGame.text(st, "que", "agarra comida"), clampi(SaveGame.whole(st, "n", 1), 1, 40)))   # con la carretilla, hasta 24
 			"apisonar": out.append(tamp(SaveGame.whole(st, "camino", -1), SaveGame.whole(st, "tramo", -1), SaveGame.num(st, "a", -1.0), clampf(SaveGame.num(st, "s"), 0.0, 600.0), face, SaveGame.text(st, "que", "apisona el camino"), clampi(SaveGame.whole(st, "nivel", 0), 0, 2)))
 			"cargar_horno": out.append(fuel(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "carga leña en el horno")))
+			"equipar": out.append(equip(SaveGame.text(st, "que", "se cuelga el arco")))
+			"vigilar":
+				var post := watch(SaveGame.whole(st, "obra", -1), Vector3(SaveGame.num(st, "ax"), SaveGame.num(st, "ay"), SaveGame.num(st, "az")), clampf(SaveGame.num(st, "s", 30.0), 0.0, 600.0), SaveGame.text(st, "que", "vigila desde la torre"))
+				if st.has("tiro"): post["tiro"] = clampf(SaveGame.num(st, "tiro"), 0.0, Hunting.DRAW_S)
+				out.append(post)
+			"corral":
+				var pact := SaveGame.text(st, "accion")
+				if pact in ["recoger", "alimentar"]: out.append(pen(SaveGame.whole(st, "obra", -1), face, pact, clampf(SaveGame.num(st, "s"), 0.0, 600.0), SaveGame.text(st, "que", "atiende a los animales")))
+			"carbonera":
+				var act := SaveGame.text(st, "accion")
+				if act in ["apilar", "prender", "vigilar", "abrir"]: out.append(charcoal(SaveGame.whole(st, "obra", -1), face, act, clampf(SaveGame.num(st, "s"), 0.0, 600.0), SaveGame.text(st, "que", "trabaja en la carbonera")))
 			"taller": out.append(craft(SaveGame.whole(st, "obra", -1), face, clampf(SaveGame.num(st, "s"), 0.0, 600.0), SaveGame.text(st, "que", "trabaja en el taller"), SaveGame.text(st, "herramienta", "martillo")))
 			"piedra_camino": out.append(road_stone(SaveGame.whole(st, "camino", -1), SaveGame.whole(st, "tramo", -1), SaveGame.num(st, "a", -1.0), face, SaveGame.text(st, "que", "deja la piedra junto al camino")))
 			"partir": out.append(split(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "parte leña")))
@@ -318,18 +357,29 @@ static func sanitize(raw) -> Array:
 			"trillar": out.append(thresh(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "trilla")))
 			"despensa":
 				var kind := SaveGame.text(st, "tipo")
-				if PeopleBalance.FOODS.has(kind) or kind in ["leña", "agua"]:
+				if PeopleBalance.FOODS.has(kind) or kind in ["leña", "carbon", "agua"]:
 					out.append(take_home(SaveGame.whole(st, "casa", -1), kind, face, SaveGame.text(st, "que", "agarra comida de la despensa"), clampi(SaveGame.whole(st, "n", 1), 1, 24), st.has("n")))
 			"guardar": out.append(store_home(SaveGame.whole(st, "casa", -1), face, SaveGame.text(st, "que", "guarda leña")))
 			"comer": out.append(eat(SaveGame.text(st, "que", "come")))
 			"beber": out.append(drink(face, SaveGame.text(st, "que", "toma agua"), SaveGame.whole(st, "casa", -1), st.get("lago", false) == true))
 			"llenar": out.append(fill(face, SaveGame.text(st, "que", "llena el balde"), st.get("lago", false) == true))
-			"dormir": out.append(sleep(SaveGame.text(st, "que", "duerme")))
-			"abrigarse": out.append(warm_up(SaveGame.num(st, "s", PeopleBalance.WARM_UP_MAX_S), SaveGame.text(st, "que", "se calienta")))
+			"dormir":
+				var nap := sleep(SaveGame.text(st, "que", "duerme"))
+				if st.get("suelo", false) == true: nap["suelo"] = true   # el que duerme donde está (7-dic)
+				if st.get("raso", false) == true: nap["raso"] = true   # al raso, en su manta (8-dic)
+				if st.has("mx"):   # hacia dónde mira, acostado en ronda (el revisor: al cargar se perdía)
+					nap["mx"] = face.x
+					nap["mz"] = face.z
+				out.append(nap)
+			"abrigarse":
+				var warm := warm_up(SaveGame.num(st, "s", PeopleBalance.WARM_UP_MAX_S), SaveGame.text(st, "que", "se calienta"))
+				if st.get("raso", false) == true: warm["raso"] = true
+				out.append(warm)
 			"trabajar":
 				var anim := SaveGame.text(st, "anim", "talar")
 				var known: Array = PeopleBalance.HARVEST.values().map(func(h): return String(h.anim))   # talar, juntar, pescar…: lo que se cosecha
 				out.append(work(SaveGame.whole(st, "nodo", -1), SaveGame.num(st, "s", 10.0), anim if anim in known else "talar", face, SaveGame.text(st, "que", "trabaja"), SaveGame.whole(st, "oficio", -1)))
+			"plantar": out.append(plant(SaveGame.whole(st, "nodo", -1), SaveGame.num(st, "s", PeopleBalance.PLANT_S), face, SaveGame.text(st, "que", "planta un retoño"), SaveGame.whole(st, "oficio", -1)))
 			"dejar": out.append(drop(face, SaveGame.text(st, "que", "deja lo que trae")))
 			"entregar": out.append(hand_over(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "deja material en la obra")))
 			"levantar": out.append(lift(SaveGame.whole(st, "muerto", -1), face, SaveGame.text(st, "que", "levanta un cuerpo")))
@@ -341,7 +391,10 @@ static func sanitize(raw) -> Array:
 				if st.get("mato", false) == true: h["mato"] = true
 				if st.get("defensa", false) == true: h["defensa"] = true   # el cazador que defiende (el revisor: se perdía al cargar)
 				out.append(h)
-			"refugiarse": out.append(shelter(SaveGame.whole(st, "casa", -1), SaveGame.num(st, "s", 30.0), SaveGame.text(st, "que", "se refugia"), Vector3(SaveGame.num(st, "x"), 0.0, SaveGame.num(st, "z")) if st.has("x") else Vector3.INF, SaveGame.whole(st, "campana", -1)))
+			"refugiarse":
+				var hide := shelter(SaveGame.whole(st, "casa", -1), SaveGame.num(st, "s", 30.0), SaveGame.text(st, "que", "se refugia"), Vector3(SaveGame.num(st, "x"), 0.0, SaveGame.num(st, "z")) if st.has("x") else Vector3.INF, SaveGame.whole(st, "campana", -1))
+				if st.get("raso", false) == true: hide["raso"] = true   # sin casa, en el campamento a la vista (8-dic)
+				out.append(hide)
 			"llenar_tinas": out.append(pour_vats(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "llena las tinas")))
 			"curtir": out.append(tan_hide(SaveGame.whole(st, "obra", -1), face, SaveGame.num(st, "s", 90.0), SaveGame.text(st, "que", "curte una piel")))
 			"ponerse": out.append(wear(SaveGame.text(st, "que", "se pone el abrigo")))
@@ -350,7 +403,13 @@ static func sanitize(raw) -> Array:
 			"caido": out.append(fallen(SaveGame.text(st, "que", "está tendido, malherido")))
 			"rescatar": out.append(rescue(SaveGame.whole(st, "herido", -1), face, SaveGame.text(st, "que", "levanta a un herido")))
 			"acostar": out.append(lay_down(SaveGame.whole(st, "herido", -1), SaveGame.whole(st, "casa", -1), SaveGame.text(st, "que", "lo acuesta"), SaveGame.whole(st, "cama", -1)))
-			"reposar": out.append(rest(SaveGame.num(st, "s", 60.0), SaveGame.text(st, "que", "repone sus heridas")))
+			"reposar":
+				var lay := rest(SaveGame.num(st, "s", 60.0), SaveGame.text(st, "que", "repone sus heridas"))
+				if st.get("raso", false) == true: lay["raso"] = true
+				if st.has("mx"):
+					lay["mx"] = face.x
+					lay["mz"] = face.z
+				out.append(lay)
 			"curarse": out.append(await_care(SaveGame.whole(st, "obra", -1), face, SaveGame.num(st, "s", Healing.WAIT_S), SaveGame.text(st, "que", "espera a la curandera")))
 			"curar": out.append(treat(SaveGame.whole(st, "paciente", -1), SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "cura una herida")))
 			"huerta": out.append(garden(SaveGame.whole(st, "obra", -1), face, SaveGame.text(st, "que", "junta hierbas")))

@@ -184,7 +184,7 @@ func _process(_delta: float) -> void:
 ## y se decide cuáles entran arriba de la carta abierta.
 func tick(delta: float) -> void:
 	for e in shown.duplicate():
-		if (e.node as Control).visible: e.t += delta   # el que espera escondido no gasta su tiempo
+		if (e.node as Control).is_visible_in_tree(): e.t += delta   # el que espera escondido (o con la portada encima) no gasta su tiempo
 		var node: Control = e.node
 		var left: float = float(e.life) - float(e.t)
 		node.modulate.a = clampf(left / FADE_S, 0.0, 1.0)

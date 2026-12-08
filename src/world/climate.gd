@@ -18,7 +18,7 @@ const WARMEST_H: float = 15.0
 ## Cuánto baja el aire cada clima, a pleno (0 … 1 en WeatherState)
 const WEATHER_C := {"rain": 3.0, "snowfall": 4.0, "frost": 5.0, "gale": 2.0, "mist": 1.0}
 ## Lo que abriga cada lugar (°C sobre el aire)
-const SHELTER_C := {"afuera": 0.0, "carpa": 8.0, "casa": 20.0, "casa_fria": 9.0}   ## casa_fria: sin leña, las paredes solas
+const SHELTER_C := {"afuera": 0.0, "carpa": 2.0, "casa": 20.0, "casa_fria": 9.0}   ## casa_fria: sin leña, las paredes solas; "carpa" es al raso sobre la manta (8-dic: sin carpas; antes la lona daba 8)
 ## Con leña, adentro nunca hace menos que esto: el fuego de una choza chica la mantiene tibia aunque
 ## afuera hiele (quemando más: burn_rate). Sin esto, con −9° a −11° afuera (el final del primer
 ## invierno) adentro se sentían 9° a 11°, debajo de COMFORT_LOW, y se morían de frío al lado del fuego
@@ -61,7 +61,7 @@ static func season_mean(day: int) -> float:
 static func felt(air_c: float, shelter: String, w: Dictionary, traits: Array, active: bool) -> float:
 	var t := air_c + float(SHELTER_C.get(shelter, 0.0))
 	if shelter == "casa": t = maxf(t, HEARTH_C)
-	if shelter == "afuera":
+	if shelter == "afuera" or shelter == "carpa":   # al raso, la lluvia y el viento pegan igual (8-dic)
 		t -= float(w.get("gale", 0.0)) * WIND_CHILL
 		t -= float(w.get("rain", 0.0)) * WET_CHILL
 		if active: t += ACTIVE_C

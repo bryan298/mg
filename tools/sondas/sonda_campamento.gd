@@ -52,13 +52,13 @@ func _watch() -> void:
 			print("TEODRIC %05.2f · paso %d/%d %s · camina %s · pos %s · why %s · hambre %.0f sed %.0f desc %.0f" % [clock.hour, tv.step, tv.plan.size(), tv.current_step().get("que", ""), str(tv.walking), str(Vector2(tv.position.x, tv.position.z).round()), str(tv.why.slice(0, 2)), tv.needs.get("saciedad", 0), tv.needs.get("hidratacion", 0), tv.needs.get("descanso", 0)])
 	for p in m.people.all():
 		var hyd: float = p.needs.get("hidratacion", 100.0)
-		var prev: Array = last.get(p.id, [p.meals.size(), hyd, p.hidden()])
-		last[p.id] = [p.meals.size(), hyd, p.hidden()]
+		var prev: Array = last.get(p.id, [p.meals.size(), hyd, p.resting()])
+		last[p.id] = [p.meals.size(), hyd, p.resting()]
 		if hyd > prev[1] + 20.0: drinks[p.id] = drinks.get(p.id, 0) + 1
-		if prev[2] and not p.hidden():
+		if prev[2] and not p.resting():
 			slept[p.id] = slept.get(p.id, 0) + 1
 			print("DESPIERTA %-14s a las %05.2f · descanso %.0f hambre %.0f sed %.0f" % [p.name, clock.hour, p.needs.get("descanso", 0), p.needs.get("saciedad", 0), hyd])
-		if not prev[2] and p.hidden():
+		if not prev[2] and p.resting():
 			print("SE ACUESTA %-14s a las %05.2f · descanso %.0f" % [p.name, clock.hour, p.needs.get("descanso", 0)])
 
 func _process(d: float) -> bool:
@@ -99,7 +99,7 @@ func _process(d: float) -> bool:
 			if _wait(1500): return false
 			_shot("camp_03_pilas.png")
 			# Un día entero a ×5, desde las 9
-			for p in m.people.all(): last[p.id] = [p.meals.size(), p.needs.get("hidratacion", 100.0), p.hidden()]
+			for p in m.people.all(): last[p.id] = [p.meals.size(), p.needs.get("hidratacion", 100.0), p.resting()]
 			start_day = clock.day
 			clock.running = true
 			clock.set_speed(5.0)
@@ -155,19 +155,19 @@ func _process(d: float) -> bool:
 				clock.set_speed(5.0)
 				m.camera_rig.focus(t.spawn, 30.0)
 			if hidden_22 < 0 and h >= 22.5 and clock.day == start_day:
-				hidden_22 = m.people.all().filter(func(p): return p.hidden()).size()
+				hidden_22 = m.people.all().filter(func(p): return p.resting()).size()
 				for p in m.people.all():
-					if not p.hidden(): print("AFUERA 22:30 %-14s %s · %s · hambre %.0f sed %.0f descanso %.0f · %s" % [p.name, p.trait_text(), p.current_step().get("que", ""), p.needs.get("saciedad", 0), p.needs.get("hidratacion", 0), p.needs.get("descanso", 0), str(p.why.slice(0, 3))])
+					if not p.resting(): print("AFUERA 22:30 %-14s %s · %s · hambre %.0f sed %.0f descanso %.0f · %s" % [p.name, p.trait_text(), p.current_step().get("que", ""), p.needs.get("saciedad", 0), p.needs.get("hidratacion", 0), p.needs.get("descanso", 0), str(p.why.slice(0, 3))])
 				m.atmosphere.apply_hour(h)
 				_shot("camp_07_noche.png")
 			if hidden_2 < 0 and clock.day == start_day + 1 and h >= 2.0 and h < 5.0:
-				hidden_2 = m.people.all().filter(func(p): return p.hidden()).size()
+				hidden_2 = m.people.all().filter(func(p): return p.resting()).size()
 			if out_8 < 0 and clock.day == start_day + 1 and h >= 8.5:
 				# Despiertos: afuera, o adentro sin dormir (el friolento que se calienta en la carpa una
 				# mañana fría está despierto: es el frío del 8.2, no quedarse dormido)
-				out_8 = m.people.all().filter(func(p): return not p.hidden() or p.current_step().get("k", "") != "dormir").size()
+				out_8 = m.people.all().filter(func(p): return not p.resting() or p.current_step().get("k", "") != "dormir").size()
 				for p in m.people.all():
-					if p.hidden(): print("ADENTRO 8:30 %-14s %s · %s · hambre %.0f sed %.0f descanso %.0f · %s" % [p.name, p.trait_text(), p.current_step().get("que", ""), p.needs.get("saciedad", 0), p.needs.get("hidratacion", 0), p.needs.get("descanso", 0), str(p.why.slice(0, 3))])
+					if p.resting(): print("ADENTRO 8:30 %-14s %s · %s · hambre %.0f sed %.0f descanso %.0f · %s" % [p.name, p.trait_text(), p.current_step().get("que", ""), p.needs.get("saciedad", 0), p.needs.get("hidratacion", 0), p.needs.get("descanso", 0), str(p.why.slice(0, 3))])
 				_shot("camp_08_manana.png")
 			if clock.day == start_day + 1 and h >= 9.0:
 				clock.set_speed(1.0)
@@ -183,9 +183,10 @@ func _process(d: float) -> bool:
 			var per_meals: float = float(st.meals) / n
 			var per_drinks: float = float(st.drinks) / n
 			_check("dos o tres comidas por día", per_meals >= 1.8 and per_meals <= 3.4, "%.1f" % per_meals)
-			_check("dos o tres tragos por día", per_drinks >= 1.8 and per_drinks <= 4.0, "%.1f" % per_drinks)
-			_check("de noche, todos en la carpa", hidden_2 == n, "%d de %d a las 2" % [hidden_2, n])
-			_check("a las 22:30, casi todos (el noctámbulo se acuesta a las 22)", hidden_22 >= n - 1, "%d de %d" % [hidden_22, n])
+			_check("uno a tres tragos por día (la sed baja 3 por hora y toman hasta llenarse: docs/ALDEANOS.md 5.37)", per_drinks >= 1.2 and per_drinks <= 3.5, "%.1f" % per_drinks)
+			# Desde el 7-dic la noche es solo visual: se duerme cuando se cansa, a cualquier hora (en la carpa si queda cerca)
+			_check("todos durmieron cuando se cansaron", m.people.all().all(func(p): return int(slept.get(p.id, 0)) >= 1 or p.resting()), "durmieron: %s · a las 2, %d de %d adentro" % [str(slept.values()), hidden_2, n])
+			print("A LAS 22:30 durmiendo %d de %d (ya no es una regla: la hora no manda, 7-dic)" % [hidden_22, n])
 			_check("de mañana, nadie sigue durmiendo", out_8 == n, "%d de %d" % [out_8, n])
 			_check("cada uno durmió", slept.size() == n, str(slept.size()))
 			_check("nadie murió", st.deaths == 0)

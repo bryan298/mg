@@ -24,10 +24,17 @@ var used := {}                     ## tipo → lo que se gastó haciendo otra co
 var spoiled := {}                  ## tipo → raciones que se pudrieron (paso 11c)
 var spoiled_items := {}            ## tipo → lo que se pudrió que no es comida (las gavillas): aparte, para no tocar la cuenta de la comida
 var seeds := {}                    ## cultivo → semilla (la siembra): las del naufragio y lo que la granja aparta de cada cosecha
+var gear_stash := {}               ## 7-dic (Archery): los arcos y las flechas del naufragio que todavía están en los baúles
 var _rot_news := {}                ## tipo → las que se pudrieron desde el último aviso (se guarda: el aviso de esa noche las cuenta)
 var _held := {}                    ## persona → pila reservada
 var _held_n := {}                  ## persona → cuántas reservó ahí (varias con la carretilla, 10·2; si no, 1)
 var _reserved: Array[int] = []     ## pila → cuántas reservadas
+## Lo que ya viene en camino a una obra con tope (id → n; main lo ata a Sites.store_coming): con eso, el que
+## cosecha no llena el lugar que un almacenero ya reservó (5.36, el revisor).
+var coming_of: Callable = Callable()
+## Las obras cuyas pilas no reciben lo que deja cualquiera (id → true; main lo ata a los puestos del mercado, 5.51): esas
+## las llena su mercader. Una pila con "cerrada" (la de ropa de un puesto que dejó de ser de paños) no recibe nada.
+var drop_skip: Callable = Callable()
 
 ## Arma las pilas del campamento (CampPlanner.plan(...).pilas), llenas.
 func setup(camp_piles: Array) -> void:
@@ -42,6 +49,7 @@ func setup(camp_piles: Array) -> void:
 	spoiled_items.clear()
 	_rot_news.clear()
 	seeds = PeopleBalance.SEEDS_START.duplicate()
+	gear_stash = PeopleBalance.SHIPWRECK_GEAR.duplicate()
 	for c in camp_piles:
 		var kind: String = c.tipo
 		var info: Dictionary = catalog(kind)
@@ -49,6 +57,22 @@ func setup(camp_piles: Array) -> void:
 		var xf: Transform3D = c.get("xf", Transform3D(Basis(), c.uso))
 		piles.append({"tipo": kind, "uso": c.uso, "centro": xf.origin, "n": full, "inicial": full, "lleno": maxi(full, int(info.get("lleno", 1)))})
 		_reserved.append(0)
+
+## Los arcos y las flechas del naufragio (7-dic, Archery): a la cabaña del cazador `site_id`, a sus pilas, si todavía
+## están en los baúles. Devuelve si los dejó.
+func deliver_gear(site_id: int) -> bool:
+	var given := false
+	for kind in gear_stash:
+		var n := int(gear_stash[kind])
+		if n <= 0: continue
+		for i in piles.size():
+			if int(piles[i].get("obra", -1)) == site_id and String(piles[i].tipo) == kind:
+				deposit_at(i, kind, n)
+				harvested(kind, n)
+				gear_stash[kind] = 0
+				given = true
+				break
+	return given
 
 ## Lo que se sabe de un tipo (PeopleBalance.FOODS o ITEMS); {} si no existe.
 static func catalog(kind: String) -> Dictionary:
@@ -159,29 +183,62 @@ func put_back(kind: String, n: int = 1, near: Vector3 = Vector3.INF) -> void:
 
 ## Una pila nueva (las de un depósito terminado: paso 9.2). Devuelve su índice. `roof`: bajo techo
 ## (las del granero, 10c): se pudre a HOME_ROT, como la despensa.
-func add_pile(kind: String, xf: Transform3D, use: Vector3, owner: int = -1, roof: bool = false) -> int:
+## `cap`: el tope de lo que guarda la obra entera (el almacén y el granero, 5.35; 0 = sin tope): con la obra
+## llena, nadie deja más en sus pilas si hay otra pila del mismo tipo (drop_pile).
+func add_pile(kind: String, xf: Transform3D, use: Vector3, owner: int = -1, roof: bool = false, cap: int = 0) -> int:
 	var info: Dictionary = catalog(kind)
-	piles.append({"tipo": kind, "uso": use, "centro": xf.origin, "n": 0, "inicial": 0, "lleno": maxi(int(info.get("lleno", 1)), 1), "xf": xf, "obra": owner, "techo": roof})
+	piles.append({"tipo": kind, "uso": use, "centro": xf.origin, "n": 0, "inicial": 0, "lleno": maxi(int(info.get("lleno", 1)), 1), "xf": xf, "obra": owner, "techo": roof, "tope": maxi(cap, 0)})
 	_reserved.append(0)
 	changed.emit(piles.size() - 1)
 	return piles.size() - 1
 
-## La pila de `kind` más cerca de `near`, aunque esté vacía (adonde se lleva lo cosechado).
-func drop_pile(kind: String, near: Vector3) -> int:
+## La pila de `kind` más cerca de `near`, aunque esté vacía (adonde se lleva lo cosechado). No la de un
+## almacén o granero lleno (5.35: antes el que cosechaba al lado del granero lo pasaba del tope), salvo
+## que no haya otra pila de ese tipo: nada se pierde. `cap` falso: sin mirar el tope (el que ya llegó deja
+## donde está parado; si se llenó mientras caminaba, se pasa un poco en vez de aparecer en otra pila lejos).
+func drop_pile(kind: String, near: Vector3, cap: bool = true) -> int:
 	var best := -1
 	var best_d := INF
+	var any := -1
+	var any_d := INF
+	var stall := -1   # la de un puesto, solo si no hay otra de ese tipo (nada se pierde)
+	var stall_d := INF
+	var skip := {}
 	for i in piles.size():
-		if piles[i].tipo != kind: continue
+		if piles[i].tipo != kind or bool(piles[i].get("cerrada", false)): continue
 		var d: float = near.distance_squared_to(piles[i].uso)
-		if d < best_d:
+		var owner := int(piles[i].get("obra", -1))
+		if owner >= 0 and drop_skip.is_valid():
+			if not skip.has(owner): skip[owner] = bool(drop_skip.call(owner))
+			if skip[owner]:
+				if d < stall_d:
+					stall_d = d
+					stall = i
+				continue
+		if d < any_d:
+			any_d = d
+			any = i
+		if d < best_d and (not cap or int(piles[i].get("tope", 0)) <= 0 or not owner_full(owner)):   # solo las del almacén y el granero tienen tope
 			best_d = d
 			best = i
-	return best
+	return best if best >= 0 else (any if any >= 0 else stall)
+
+## ¿La obra `owner` tiene tope (el almacén o el granero) y ya lo llenó, contando lo que viene en camino? (5.35)
+func owner_full(owner: int) -> bool:
+	if owner < 0: return false
+	var cap := 0
+	var n := 0
+	for p in piles:
+		if int(p.get("obra", -1)) != owner: continue
+		cap = maxi(cap, int(p.get("tope", 0)))
+		n += int(p.n)
+	if cap > 0 and coming_of.is_valid(): n += int(coming_of.call(owner))
+	return cap > 0 and n >= cap
 
 ## La pila donde se deja `kind` (-1 si no hay ninguna de ese tipo).
 func pile_for(kind: String) -> int:
 	for i in piles.size():
-		if piles[i].tipo == kind: return i
+		if piles[i].tipo == kind and not bool(piles[i].get("cerrada", false)): return i
 	return -1
 
 ## Se cosechó algo (paso 9.1): entra en la cuenta de lo producido en el momento de cosecharlo
@@ -191,6 +248,9 @@ func harvested(kind: String, n: int) -> void:
 
 ## Llega lo que traía a una pila en particular (la más cerca, si es de su tipo).
 func deposit_at(pile: int, kind: String, n: int) -> bool:
+	if pile >= 0 and pile < piles.size() and piles[pile].tipo == kind and n > 0 and bool(piles[pile].get("cerrada", false)):   # el que traía ropa a un puesto que cambió de rubro (5.51)
+		var to := drop_pile(kind, piles[pile].uso, false)   # la más cerca de ahí, que no sea de un puesto ni cerrada (el revisor: la primera podía ser la de otro puesto)
+		return deposit_at(to, kind, n) if to >= 0 and to != pile else deposit(kind, n)
 	if pile < 0 or pile >= piles.size() or piles[pile].tipo != kind or n <= 0: return deposit(kind, n)
 	piles[pile].n = int(piles[pile].n) + n
 	changed.emit(pile)
@@ -338,7 +398,7 @@ static func rot_words(news: Dictionary) -> String:
 ## con las pilas por acabarse los de las carpas pasan hambre aunque las despensas estén llenas.
 static func camp_warning(days_piles: float, campers: int, stored: int) -> String:
 	if campers <= 0 or days_piles >= 1.5 or stored <= 0: return ""
-	return "Las pilas se están acabando: %s en las carpas no %s de las despensas de las casas." % ["los %d que duermen" % campers if campers > 1 else "el que duerme", "comen" if campers > 1 else "come"]
+	return "Las pilas se están acabando: %s al raso no %s de las despensas de las casas." % ["los %d que duermen" % campers if campers > 1 else "el que duerme", "comen" if campers > 1 else "come"]
 
 ## Para cuántos días alcanza lo que queda, con `people` personas (puro: comidas por día de las
 ## cuentas de PeopleBalance). `stored`: lo que hay en las despensas de las casas (10a).
@@ -361,7 +421,7 @@ func warning(people: int, stored: int = 0) -> String:
 func save_state() -> Dictionary:
 	return {"pilas": piles.map(func(p): return {"tipo": p.tipo, "n": p.n, "obra": p.get("obra", -1), "podre": snappedf(float(p.get("podre", 0.0)), 0.0001)}),
 		"comido": eaten.duplicate(), "cosechado": produced.duplicate(), "usado": used.duplicate(), "podrido": spoiled.duplicate(), "podrido_hoy": _rot_news.duplicate(),
-		"semillas": seeds.duplicate(), "podrido_cosas": spoiled_items.duplicate()}
+		"semillas": seeds.duplicate(), "podrido_cosas": spoiled_items.duplicate(), "equipo_naufragio": gear_stash.duplicate()}
 
 func load_state(d: Dictionary) -> void:
 	_held.clear()
@@ -400,6 +460,10 @@ func load_state(d: Dictionary) -> void:
 	if si is Dictionary:
 		for k in si:
 			if PeopleBalance.ITEMS.has(k): spoiled_items[k] = maxi(int(si[k]), 0)
+	gear_stash = PeopleBalance.SHIPWRECK_GEAR.duplicate()   # las partidas de antes de la arquería (7-dic) los tienen todavía en los baúles
+	var gs = d.get("equipo_naufragio", null)
+	if gs is Dictionary:
+		for k in gear_stash: gear_stash[k] = maxi(int(gs.get(k, 0)), 0)
 	if d.has("semillas"):   # las partidas de antes de la siembra arrancan con las del naufragio
 		seeds.clear()
 		var sd = d.get("semillas", {})

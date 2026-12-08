@@ -172,3 +172,45 @@ func test_los_naufragos_y_los_que_llegan_traen_abrigo() -> void:
 	var dad: Person = fam[1] if mom == fam[0] else fam[0]
 	var baby := pp.add_baby(mom, dad, 13.0, 1234, Vector3(40, 5, 40), flat)
 	if baby: assert_false(Clothing.wearing(baby.coat_until, 13.5), "el bebé que nace, no")
+
+## Como los otros talleres, la curtidora no empieza un abrigo (90 s) si la noche se lo corta: lo perdía (la auditoría del
+## 7-dic). Con las tinas llenas y una piel a mano: a las 8 curte; a las 16.30 espera y dice por qué.
+func test_curte_tambien_a_la_tarde() -> void:
+	var keep := [Clock.day, Clock.hour]
+	var flat := TerrainData.new(60, 2.0)
+	for i in flat.heights.size(): flat.heights[i] = 5.0
+	var out := {}
+	for hour in [8.0, 16.5]:
+		Clock.day = 10
+		Clock.hour = hour
+		var s := Sites.new()
+		var tid := s.place("curtiduria", Vector3(40, 5, 40))
+		var tan := s.get_site(tid)
+		tan.estado = "lista"
+		tan.auto = false
+		tan.cupo = 1
+		tan["agua_tinas"] = Clothing.WATER_PER_COAT
+		var pp := People.new()
+		var tanner := pp.add(_person(Vector3(40, 5, 44)))
+		tanner.job = tid
+		tanner.coat_until = 40.0
+		var sim := PeopleSim.new()
+		sim.query = func(a: Vector3, b: Vector3) -> PackedVector3Array: return PackedVector3Array([a, Vector3(b.x, a.y, b.z)])
+		sim.sync_paths = true
+		sim.setup(pp, flat, RID(), Vector3.ZERO)
+		sim.sites = s
+		sim.stocks = _stocks(tan.pos)
+		sim.water = [{"uso": Vector3(52, 5, 40), "mira": Vector3(53, 5, 40), "nombre": "del arroyo"}]
+		sim.tents = [Vector3(20, 5, 20)]
+		sim.stocks.deposit_at(sim.stocks.drop_pile("piel", tan.pos), "piel", 1)
+		add_child_autofree(sim)
+		var seen := {}
+		for i in 60:
+			sim.step(0.1)
+			seen[String(tanner.current_step().get("k", ""))] = true
+			seen[String(tanner.current_step().get("que", ""))] = true
+		out[hour] = seen
+	assert_true((out[8.0] as Dictionary).has("curtir") or (out[8.0] as Dictionary).has("va a buscar una piel"), "a las 8 curte: %s" % str(out[8.0].keys()))
+	assert_true((out[16.5] as Dictionary).has("curtir") or (out[16.5] as Dictionary).has("va a buscar una piel"), "a las 16.30 también: la noche es solo visual (7-dic): %s" % str(out[16.5].keys()))
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])

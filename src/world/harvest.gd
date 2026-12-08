@@ -5,12 +5,13 @@ extends RefCounted
 ## Como la herramienta Cosechar de Farthest Frontier: el jugador MARCA (HarvestTool) y los
 ## peones libres van (Decider "cosechar"), trabajan y se llevan lo que da.
 ##   - Árboles y rocas desaparecen al cosecharlos (VegetationView.hide_instance).
-##   - La mata de bayas queda: vuelve a dar a los BERRY_REGROW_DAYS días.
+##   - La mata de bayas queda: vuelve a dar a los BERRY_REGROW_DAYS días (BERRY_TENDED_DAYS si la juntó la recolectora).
 ##   - Lo marcado se RESERVA al decidir ir (nadie va a lo de otro); interrumpido, se suelta.
 ## Cada cosa tiene un id estable: su orden en el reparto (que sale de la semilla), así lo
 ## guardado vale al cargar la misma isla.
 
 signal changed(id: int)            ## se marcó, se desmarcó o se cosechó (para los íconos y el dibujo)
+signal regrown(id: int)            ## un retoño volvió a ser árbol (replantar): se dibuja entero y vuelve a la malla
 
 const TREES := ["pine", "oak", "birch"]
 const ROCKS := ["roca_a", "roca_b", "roca_c", "piedra_grande"]
@@ -34,6 +35,16 @@ var _first_fish := -1               ## el primer lugar de pesca (están todos al
 var _held := {}                    ## id → persona que va
 var _by_person := {}               ## persona → id
 var _blocked := {}                 ## id → hora de juego hasta la que no se llega (no se guarda)
+## Los retoños (replantar, como el guardabosques de Farthest Frontier): id de un árbol talado → el
+## día en que vuelve a ser un árbol para talar. Mientras crece sigue en `gone` (no se tala ni se
+## camina distinto: un retoño no tapa el paso) y se dibuja chiquito (sapling_scale).
+var sprouts := {}
+
+## Cuántos días tarda un retoño en ser árbol: medio año (el año son 4 × 7 días, GameClock).
+const SPROUT_GROW_DAYS: int = 14
+## El retoño recién plantado y el que está por crecer, en escala del modelo del árbol.
+const SPROUT_SCALE_MIN: float = 0.12
+const SPROUT_SCALE_MAX: float = 0.55
 
 ## Qué tipo de cosecha es una pieza del reparto ("" si no se cosecha).
 static func type_of(kind: String) -> String:
@@ -95,6 +106,7 @@ func build(plan: Dictionary, footprints: Dictionary = {}) -> void:
 	_first_fish = -1
 	marked.clear()
 	gone.clear()
+	sprouts.clear()
 	picked.clear()
 	rested.clear()
 	_held.clear()
@@ -251,7 +263,7 @@ func left_in(center: Vector3, radius: float, tipo: String, day: int) -> int:
 func exhausted(center: Vector3, radius: float, tipo: String) -> bool:
 	for id in nodes.size():
 		var node: Dictionary = nodes[id]
-		if node.tipo != tipo or gone.has(id) or covered.has(id): continue
+		if node.tipo != tipo or (gone.has(id) and not sprouts.has(id)) or covered.has(id): continue   # un retoño vuelve: no la agota
 		if Vector2(node.pos.x - center.x, node.pos.z - center.z).length() <= radius: return false
 	return true
 
@@ -291,7 +303,7 @@ func take(id: int, who: int, day: int, job: bool = false, now: float = -1.0) -> 
 	_drop_hold(id)
 	marked.erase(id)
 	var tp: String = nodes[id].tipo
-	if tp == "bayas": picked[id] = day + PeopleBalance.BERRY_REGROW_DAYS
+	if tp == "bayas": picked[id] = day + (PeopleBalance.BERRY_TENDED_DAYS if job else PeopleBalance.BERRY_REGROW_DAYS)   # la recolectora la cuida: vuelve antes (7-dic)
 	elif tp == "pesca": rested[id] = maxf(now, 0.0) + PeopleBalance.FISH_REST_H   # el lugar queda; descansa unas horas
 	else: gone[id] = true
 	changed.emit(id)
@@ -326,11 +338,14 @@ func save_state() -> Dictionary:
 	for id in picked: pk[str(id)] = picked[id]
 	var rs := {}
 	for id in rested: rs[str(id)] = snappedf(float(rested[id]), 0.01)
-	return {"marcadas": marked.keys(), "cosechadas": gone.keys(), "matas": pk, "pesca": rs}
+	var sp := {}
+	for id in sprouts: sp[str(id)] = int(sprouts[id])
+	return {"marcadas": marked.keys(), "cosechadas": gone.keys(), "matas": pk, "pesca": rs, "retonos": sp}
 
 func load_state(d: Dictionary) -> void:
 	marked.clear()
 	gone.clear()
+	sprouts.clear()
 	picked.clear()
 	rested.clear()
 	_held.clear()
@@ -351,5 +366,84 @@ func load_state(d: Dictionary) -> void:
 		for k in rs:
 			var i := int(k)
 			if i >= 0 and i < nodes.size() and nodes[i].tipo == "pesca": rested[i] = float(rs[k])
+	var sp = d.get("retonos", {})   # los retoños (replantar) y el día en que crecen
+	if sp is Dictionary:
+		for k in sp:
+			var i := int(k)
+			if i >= 0 and i < nodes.size() and gone.has(i) and nodes[i].tipo == "arbol": sprouts[i] = int(sp[k])
 	for i in nodes.size():
 		if gone.has(i) or marked.has(i): changed.emit(i)
+
+# ── Replantar (como el guardabosques de Farthest Frontier) ───────────────────────────────────
+
+## Dónde planta un retoño el de esa zona (puro con el estado): el lugar talado más cerca de `from`
+## dentro del círculo, que no tenga ya un retoño, ni lo tape una obra, ni vaya otro. -1 si no hay.
+## `exclude`: ids que no se replantan (lo talado para levantar una obra: su planta).
+## `now` >= 0: lo que no se alcanzó hace poco (mark_unreachable) queda de lado, como en nearest_free.
+func replant_spot(center: Vector3, radius: float, from: Vector3, skip: Callable = Callable(), exclude: Dictionary = {}, now: float = -1.0) -> int:
+	var cands: Array = []   # [distancia², id] de lo que pasa lo barato
+	for raw in gone:
+		var id := int(raw)
+		var n: Dictionary = nodes[id]
+		if n.tipo != "arbol" or sprouts.has(id) or covered.has(id) or _held.has(id) or exclude.has(id): continue
+		if Vector2(n.pos.x - center.x, n.pos.z - center.z).length() > radius: continue
+		if now >= 0.0 and blocked(id, now): continue
+		cands.append([from.distance_squared_to(n.pos), id])
+	# Del más cerca al más lejos, y lo caro (los lobos, las obras, los caminos, los campos) solo hasta el primero
+	# que sirve: el revisor del 6-dic midió 10 ms por decisión con 299 talados mirándolo en todos (1,3 ms
+	# mirándolo solo en los que mejoraban), y cada plantada vuelve a decidir
+	cands.sort_custom(func(a, b): return a[0] < b[0])
+	for c in cands:
+		if skip.is_valid() and skip.call(nodes[int(c[1])].pos): continue
+		return int(c[1])
+	return -1
+
+## Planta un retoño en un lugar talado: crece en SPROUT_GROW_DAYS días. `who` suelta lo que tenía
+## reservado. false si ya no se podía (no estaba talado, ya tenía un retoño, no es un árbol).
+func plant(id: int, day: int, who: int = -1) -> bool:
+	if who >= 0: release(who)
+	_drop_hold(id)
+	if id < 0 or id >= nodes.size() or not gone.has(id) or sprouts.has(id) or nodes[id].tipo != "arbol": return false
+	sprouts[id] = day + SPROUT_GROW_DAYS
+	changed.emit(id)
+	return true
+
+## Arranca un retoño (se levantó una obra, un camino o un campo encima): el lugar queda talado.
+func uproot(id: int) -> void:
+	if not sprouts.has(id): return
+	sprouts.erase(id)
+	changed.emit(id)
+
+## ¿Ya creció? (puro) El día en que le toca, vuelve a ser árbol.
+static func sprout_grown(ready_day: int, day: int) -> bool:
+	return day >= ready_day
+
+## El tamaño del retoño ese día (puro): de SPROUT_SCALE_MIN recién plantado a SPROUT_SCALE_MAX el
+## día antes de crecer; 1 cuando ya es árbol.
+static func sapling_scale(ready_day: int, day: int) -> float:
+	if sprout_grown(ready_day, day): return 1.0
+	var t := clampf(1.0 - float(ready_day - day) / float(SPROUT_GROW_DAYS), 0.0, 1.0)
+	return lerpf(SPROUT_SCALE_MIN, SPROUT_SCALE_MAX, t)
+
+## Pasa el día: los retoños que llegaron a su día vuelven a ser árboles para talar (salen de `gone`;
+## el que escucha `changed` lo vuelve a dibujar entero y le devuelve el obstáculo a la malla).
+## Devuelve los ids que crecieron.
+func grow(day: int) -> Array:
+	var out: Array = []
+	for raw in sprouts.keys():
+		var id := int(raw)
+		if not sprout_grown(int(sprouts[id]), day): continue
+		sprouts.erase(id)
+		gone.erase(id)
+		out.append(id)
+		regrown.emit(id)
+		changed.emit(id)
+	return out
+
+## Cuántos retoños hay en una zona (para el panel).
+func sprouts_in(center: Vector3, radius: float) -> int:
+	var n := 0
+	for raw in sprouts:
+		var p: Vector3 = nodes[int(raw)].pos
+		if Vector2(p.x - center.x, p.z - center.z).length() <= radius: n += 1
+	return n

@@ -11,21 +11,28 @@ extends CanvasLayer
 const OPTIONS := [["deposito", "Depósito (B)", KEY_B], ["choza", "Choza (V)", KEY_V],
 	["lenador", "Cabaña del leñador (L)", KEY_L], ["recolectora", "Choza de la recolectora (G)", KEY_G],
 	["lenera", "Leñera (F)", KEY_F], ["pescador", "Choza del pescador (K)", KEY_K], ["salina", "Salina (N)", KEY_N],
-	["pozo", "Pozo (Z)", KEY_Z], ["granero", "Granero (O)", KEY_O], ["saladero", "Saladero (U)", KEY_U],   # 11e   # 10c: el barrio lejos se abastece cerca
-	["granja", "Granja (J)", KEY_J], ["corral", "Corral (Y)", KEY_Y], ["puesto", "Puesto de mercado (M)", KEY_M],
+	["pozo", "Pozo (Z)", KEY_Z], ["granero", "Granero (O)", KEY_O], ["almacen", "Almacén", KEY_NONE], ["saladero", "Saladero (U)", KEY_U], ["ahumadero", "Ahumadero", KEY_NONE], ["carbonera", "Carbonera", KEY_NONE], ["gallinero", "Gallinero", KEY_NONE], ["corral_cabras", "Corral de cabras", KEY_NONE], ["mina_hierro", "Mina de hierro", KEY_NONE], ["horno_metales", "Horno de metales", KEY_NONE], ["arqueria", "Arquería", KEY_NONE], ["empalizada", "Empalizada", KEY_NONE], ["porton", "Portón", KEY_NONE],   # 11e · el ahumadero (7-dic)   # 10c: el barrio lejos se abastece cerca
+	["granja", "Granja (J)", KEY_J], ["corral", "Corral (Y)", KEY_Y], ["mercado", "Mercado (M)", KEY_M],
 	["cementerio", "Cementerio (X)", KEY_X], ["fosa", "Fosa común (T)", KEY_T], ["cazador", "Cabaña del cazador (I)", KEY_I], ["curandera", "Choza de la curandera (8)", KEY_8], ["campana", "Campana (9)", KEY_9], ["curtiduria", "Curtiduría (0)", KEY_0],
 	# Los talleres (5.23): sin tecla (no quedan libres)
 	["molino", "Molino", KEY_NONE], ["panaderia", "Panadería", KEY_NONE], ["tejedor", "Telar", KEY_NONE], ["sastre", "Sastrería", KEY_NONE], ["zapatero", "Zapatería", KEY_NONE],
-	["aserradero", "Aserradero", KEY_NONE], ["barrero", "Barrero", KEY_NONE], ["horno_tejas", "Horno de tejas", KEY_NONE], ["cantera", "Cantera", KEY_NONE]]   # 12b · 12d (las letras libres las usa la cámara)   # la siembra · los bueyes (10·3) · el mercado (10·4) · la muerte (11.5·4)
+	["aserradero", "Aserradero", KEY_NONE], ["barrero", "Barrero", KEY_NONE], ["horno_tejas", "Horno de tejas", KEY_NONE], ["cantera", "Cantera", KEY_NONE],
+	["ayuntamiento", "Ayuntamiento", KEY_NONE], ["torre_vigia", "Torre de vigía", KEY_NONE]]   # 8-dic (TownHall): uno por aldea, sube de nivel desde su ficha   # 12b · 12d (las letras libres las usa la cámara)   # la siembra · los bueyes (10·3) · el mercado (10·4) · la muerte (11.5·4)
 const MAX_SLOPE: float = 10.0
 const DANGER_MARGIN: float = 8.0   ## una obra, a más de esto del territorio de los lobos o de un revolcadero
 const GAP_SITES: float = 2.0       ## entre obras, además de los radios
 ## El giro libre y el imán a los caminos (6-dic, como Manor Lords): la rueda gira la obra de a 5° (R,
-## de a 90°); a menos de SNAP_ROAD m del borde de un camino la obra se gira sola con la puerta hacia él
-## y se corre hasta dejarla a DOOR_GAP m del borde. Con Ctrl (o Cmd) apretado no se imanta.
+## de a 90°); con su BORDE (no su centro) a menos de SNAP_ROAD m del borde de un camino la obra se gira
+## sola con la puerta hacia él y se corre hasta dejarla a DOOR_GAP m del borde. Con Ctrl (o Cmd) apretado
+## no se imanta. Mientras se gira, el aviso dice el giro ("Giro 37°") y a menos de SNAP_ANGLE_TOL de un
+## múltiplo de 45° se engancha en él (la guía que piden los jugadores de Manor Lords); con Alt o Ctrl, no.
 const TURN_STEP: float = PI / 36.0
+const CEMETERY_STEP: float = PI / 12.0  ## el cementerio gira de a 15° (la R y la rueda)
+const SNAPPED_TEXT := "Pegada al camino · Ctrl la suelta"   ## el aviso con el imán mandando: ni la rueda ni la R la giran
 const SNAP_ROAD: float = 5.0
 const DOOR_GAP: float = 1.5
+const SNAP_ANGLE: float = PI / 4.0      ## el enganche del giro: los múltiplos de 45°
+const SNAP_ANGLE_TOL: float = PI / 60.0 ## a menos de 3° de uno, se engancha
 const DRAG_PX: float = 6.0         ## el clic apretado: desde cuántos píxeles de arrastre gira (menos, es un clic)
 const DRAG_RAD_PX: float = 0.0125  ## cuánto gira por píxel (125 px: 90°)
 
@@ -40,6 +47,8 @@ var _press_at := Vector3.INF       ## dónde se apretó el clic (se pone al solt
 var _press_x := 0.0
 var _press_yaw := 0.0
 var _dragging := false
+var _press_snapped := false        ## ¿estaba imantada al apretar? (el clic derecho, a mitad del arrastre, vuelve a eso)
+var _swallow_up := false           ## el clic izquierdo que se suelta después de cancelar con el derecho: no pone nada
 var snapped_road := false          ## ¿el imán está mandando? (el giro del jugador queda en _free_yaw)
 var _free_yaw: float = 0.0
 var valid := false
@@ -133,7 +142,19 @@ func _foot_mat(c: Color) -> StandardMaterial3D:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
 
+var wall_tool = null               ## la empalizada y el portón se trazan con su herramienta (7-dic, WallTool)
+var market_tool = null             ## y el mercado (7-dic, MarketTool)
+
 func set_active(on: bool, what: String = "") -> void:
+	if on and sites and sites.build_locked(what if what != "" else tipo) != "":   # el ayuntamiento no lo deja todavía (8-dic): lo dice y no se prende
+		Events.say(sites.build_locked(what if what != "" else tipo), "warning")
+		return
+	if on and Walls.is_wall(what) and wall_tool:
+		wall_tool.set_active(true, what)
+		return
+	if on and what == "mercado" and market_tool:   # el mercado por área (7-dic): se traza punto por punto
+		market_tool.set_active(true)
+		return
 	if what != "": tipo = what
 	active = on
 	for k in _buttons: (_buttons[k] as Button).set_pressed_no_signal(on and k == tipo)
@@ -145,8 +166,12 @@ func set_active(on: bool, what: String = "") -> void:
 	if _plots: _plots.visible = false
 	trace_anchor = Vector3.INF
 	trace = {}
+	if _press_at != Vector3.INF:   # Esc o la tecla de otra obra a mitad del arrastre: vuelve el giro de antes
+		yaw = _press_yaw
+		snapped_road = _press_snapped
 	_press_at = Vector3.INF
 	_dragging = false
+	_swallow_up = false
 	_release_snap()
 	if on:
 		for t in others:
@@ -175,6 +200,9 @@ func _exit_tree() -> void:
 ## marcan para talar al ponerla (6-dic, como Farthest Frontier). Sin él (las sondas y el jugador emulado),
 ## como siempre: un tronco adentro de su radio no deja.
 func check(pos: Vector3, clearing := false) -> String:
+	if sites:
+		var locked := sites.build_locked(tipo)   # el ayuntamiento (8-dic): una segunda torre o el ayuntamiento repetido, aunque la herramienta ya esté prendida
+		if locked != "": return locked
 	var r: float = Sites.BUILDINGS[tipo].radio
 	for k in 9:
 		var a := TAU * k / 8.0
@@ -185,8 +213,7 @@ func check(pos: Vector3, clearing := false) -> String:
 		var c: Vector3 = b[0]
 		if Vector2(c.x - pos.x, c.z - pos.z).length() < r + float(b[1]) + 0.5: return "pisa " + (String(b[2]) if b.size() > 2 else "el campamento")
 	for s in sites.sites:
-		var rr: float = Sites.radius_of(s)
-		if Vector2(s.pos.x - pos.x, s.pos.z - pos.z).length() < r + rr + GAP_SITES: return "pisa otra obra"
+		if Sites.edge_dist(s, pos) < r + GAP_SITES: return "pisa un muro" if Walls.is_wall(String(s.tipo)) else "pisa otra obra"   # un muro, por su costado (7-dic)
 	if fields and on_field(fields.fields, pos, r): return "pisa un campo"
 	if roads and roads.near(pos, r + Roads.CLEAR): return "pisa un camino"
 	if Sites.piles_on_water({"tipo": tipo, "pos": pos, "yaw": yaw}, terrain): return "su pila cae en el agua"
@@ -209,6 +236,12 @@ func check(pos: Vector3, clearing := false) -> String:
 				if terrain.layer_at("lake", q.x, q.z) > 0.2: shore = true
 		var why := Crafts.place_why(tipo, rocks, shore)
 		if why != "": return why
+	if info.has("yacimiento") and not info.get("veta", false) and sites:   # la cantera y el barrero (7-dic, Deposits): no sobre un yacimiento agotado
+		var yt := String(info.yacimiento)
+		if sites.deposits.find(yt, pos, Deposits.radius(yt)) >= 0 and sites.deposits.find(yt, pos, Deposits.radius(yt), true) < 0:
+			return "las rocas de acá ya se agotaron" if yt == "piedra" else "el barro de acá ya se agotó"
+	if info.get("veta", false):   # la mina de hierro (7-dic, Deposits): junto a una veta a la que le quede algo
+		if sites == null or sites.deposits.find("hierro", pos, Deposits.radius("hierro"), true) < 0: return "lejos de una veta de hierro: va junto a la roca con herrumbre"
 	if info.get("pozo", false):   # el pozo (10c): donde hay agua dulce debajo
 		var why := Sites.well_why_not(terrain.soil_at(pos.x, pos.z))
 		if why != "": return why
@@ -276,7 +309,7 @@ func check_trace(t: Dictionary) -> String:
 			var bc: Vector3 = bl[0]
 			if Vector2(bc.x - q.x, bc.z - q.z).length() < float(bl[1]) + 0.5: return "pisa " + (String(bl[2]) if bl.size() > 2 else "el campamento")
 		for st in sites.sites:
-			if Vector2(st.pos.x - q.x, st.pos.z - q.z).length() < Sites.radius_of(st) + 1.0: return "pisa otra obra"
+			if Sites.edge_dist(st, q) < 1.0: return "pisa otra obra"
 		if fields and on_field(fields.fields, q, 0.5): return "pisa un campo"
 		if roads and roads.near(q, 0.75): return "pisa un camino"   # el cementerio tampoco (el revisor); los puntos van cada 1,5 m: ninguno queda a más de 1,1 m de otro
 	if harvest:
@@ -351,9 +384,10 @@ func _face_sea(pos: Vector3) -> void:
 	var to_sea := ShorePlanner.sea_dir(terrain, pos, float(Sites.BUILDINGS[tipo].radio))
 	if to_sea != Vector3.ZERO: yaw = atan2(-to_sea.x, -to_sea.z)
 
-## El imán a los caminos (puro): si `pos` queda a menos de `reach` m del borde de alguno de los
-## `paths` (los puntos de cada camino), devuelve {pos, yaw, punto, d}: dónde va la obra de radio
-## `radius` y con qué giro para que su puerta (el frente +Z, a radio + 0,7 del centro: Sites.door_of)
+## El imán a los caminos (puro): si el BORDE de la obra de radio `radius` puesta en `pos` queda a menos
+## de `reach` m del borde de alguno de los `paths` (los puntos de cada camino; medido desde el centro,
+## una obra de radio 5–6 m pisaba el camino antes de imantarse), devuelve {pos, yaw, punto, d}: dónde
+## va la obra y con qué giro para que su puerta (el frente +Z, a radio + 0,7 del centro: Sites.door_of)
 ## mire al camino a `gap` m de su borde; `punto` es lo del camino más cerca de `pos` y `d`, la
 ## distancia de `pos` a su borde. {} si no hay camino tan cerca.
 static func road_snap(pos: Vector3, radius: float, paths: Array, reach := SNAP_ROAD, gap := DOOR_GAP) -> Dictionary:
@@ -375,9 +409,14 @@ static func road_snap(pos: Vector3, radius: float, paths: Array, reach := SNAP_R
 			if d >= best_d: continue
 			best_d = d
 			best_q = a3.lerp(b3, t)
-			side = Vector2(-ab.y, ab.x).normalized()
-			if side.dot(p - q) < 0.0: side = -side
-	if best_q == Vector3.INF or best_d - Roads.HALF > reach: return {}
+			# Pasada la punta (o en un codo), el lado es hacia el mouse: con la normal del tramo la obra iba al
+			# costado de la punta y, con el mouse sobre el eje, saltaba 11,8 m de un lado al otro (el revisor del 6-dic)
+			if (t <= 0.0 or t >= 1.0) and d > 1e-4:
+				side = (p - q) / d
+			else:
+				side = Vector2(-ab.y, ab.x).normalized()
+				if side.dot(p - q) < 0.0: side = -side
+	if best_q == Vector3.INF or best_d - Roads.HALF - radius > reach: return {}
 	var to_road := Vector3(-side.x, 0.0, -side.y)
 	var at := Vector3(best_q.x, pos.y, best_q.z) - to_road * (Roads.HALF + gap + radius + 0.7)
 	return {"pos": at, "yaw": fposmod(atan2(to_road.x, to_road.z), TAU), "punto": best_q, "d": maxf(best_d - Roads.HALF, 0.0)}
@@ -389,7 +428,14 @@ func _aim(p: Vector3) -> Vector3:
 	var snap := {}
 	if roads and not roads.roads.is_empty() and not _tracing_kind() and not Sites.BUILDINGS[tipo].get("mar", false) \
 			and not (Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META)):
-		snap = road_snap(p, float(Sites.BUILDINGS[tipo].radio), roads.roads.map(func(r): return r.puntos))
+		snap = road_snap(p, Sites.radius_of({"tipo": tipo}), roads.roads.map(func(r): return r.puntos))
+	if not snap.is_empty() and terrain and sites:   # el imán suelta si su lugar no sirve y el del mouse sí
+		var keep := yaw
+		var fits := func(at: Vector3, a: float) -> bool:
+			self.yaw = a   # check mira el giro (las pilas)
+			return check(at, true) == ""
+		if not snap_wins(p, snap, _free_yaw if snapped_road else yaw, fits): snap = {}
+		yaw = keep   # el giro, como estaba: lo deja como corresponde lo de abajo
 	if snap.is_empty():
 		_release_snap()
 		return p
@@ -399,22 +445,70 @@ func _aim(p: Vector3) -> Vector3:
 	yaw = float(snap.yaw)
 	return snap.pos
 
+## ¿Manda el imán? (puro): sí, salvo que su lugar no sirva y el del mouse sí (el revisor del 6-dic: entre
+## dos caminos paralelos a 9 m la choza del medio entraba, pero imantada pisaba el otro camino de los dos
+## lados y solo se ponía con Ctrl). Si no sirve ninguno, el imán, como antes. `fits(lugar, giro)`: ¿la obra
+## entra ahí con ese giro? El del imán va con su giro; el del mouse, con el del jugador (`free_yaw`).
+static func snap_wins(p: Vector3, snap: Dictionary, free_yaw: float, fits: Callable) -> bool:
+	if snap.is_empty(): return false
+	if bool(fits.call(snap.pos, float(snap.yaw))): return true
+	return not bool(fits.call(p, free_yaw))
+
 func _release_snap() -> void:
 	if not snapped_road: return
 	yaw = _free_yaw
 	snapped_road = false
 
+## El enganche del giro (puro): a menos de SNAP_ANGLE_TOL de un múltiplo de 45°, el giro queda justo
+## en él; `free` (Alt o Ctrl apretado) no engancha. Devuelve el giro entre 0 y TAU.
+static func hook_angle(a: float, free := false) -> float:
+	a = fposmod(a, TAU)
+	if free: return a
+	var k := roundf(a / SNAP_ANGLE) * SNAP_ANGLE
+	return fposmod(k, TAU) if absf(a - k) < SNAP_ANGLE_TOL else a
+
+## El giro como lo dice el aviso (puro): "Giro 37°".
+static func angle_text(a: float) -> String:
+	return "Giro %d°" % (roundi(rad_to_deg(fposmod(a, TAU))) % 360)
+
+## ¿Gira libre, sin el enganche a 45°? (Alt, Ctrl o Cmd apretados)
+func _free_turn() -> bool:
+	return Input.is_key_pressed(KEY_ALT) or Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META)
+
 ## El ángulo recto que sigue a `a` (puro): R, después de girar libre, vuelve a la grilla de 90°.
 static func next_right(a: float) -> float:
 	return fposmod((floorf(fposmod(a, TAU) / (PI * 0.5) + 0.001) + 1.0) * PI * 0.5, TAU)
 
-## Gira la obra `delta` (R: al ángulo recto que sigue; la rueda: 5°). Con el imán mandando, gira el del jugador (el que vuelve al salir).
-func _turn(delta: float) -> void:
-	if snapped_road: _free_yaw = fposmod(_free_yaw + delta, TAU)
-	else: yaw = fposmod(yaw + delta, TAU)
+## Gira la obra `delta` (R: al ángulo recto que sigue; la rueda: 5°, con el enganche a 45° si `hook`). Con
+## el imán mandando no se llama: ni la rueda ni la R la giran (el revisor del 6-dic).
+func _turn(delta: float, hook := false) -> void:
+	yaw = hook_angle(yaw + delta, not hook or _free_turn())
 
 ## Pone la obra en `pos` si se puede (lo usan el mouse y las sondas). Devuelve su id o -1.
 ## `clear`: la pone el jugador: lo que tapa su lugar queda marcado para talar y la obra espera (6-dic).
+## Lejos de donde vive la gente (la recomendación de la auditoría del cazador, 6-dic, decidida por el usuario): donde
+## se trabaja (el edificio, o el centro de su zona: el cazador caza ahí) a más de FAR_WORK_M del campamento y de toda
+## casa terminada, y sus trabajadores pierden
+## horas caminando a comer, tomar y dormir (el cazador con la cabaña a 130 m cazaba un ciervo en tres días). Avisa,
+## no prohíbe. "" si está cerca o no tiene trabajadores (puro).
+const FAR_WORK_M: float = 70.0
+static func far_text(tipo: String, at: Vector3, lived: Array) -> String:
+	var info: Dictionary = Sites.BUILDINGS.get(tipo, {})
+	if int(info.get("puestos", 0)) <= 0 or lived.is_empty(): return ""
+	var best := INF
+	for q in lived: best = minf(best, Vector2((q as Vector3).x - at.x, (q as Vector3).z - at.z).length())
+	if best <= FAR_WORK_M: return ""
+	return " · LEJOS: a %d m de donde vive la gente; sus trabajadores van a perder horas caminando a comer, tomar y dormir: poné una choza al lado, el que trabaja lejos se muda solo a la casa más cerca de su trabajo" % roundi(best)
+
+## Donde vive la gente: el campamento y las casas terminadas.
+func _where_people_live() -> Array:
+	var out: Array = []
+	if terrain: out.append(terrain.spawn)
+	if sites:
+		for s in sites.sites:
+			if Sites.is_home(s) and String(s.estado) == "lista": out.append(s.pos)
+	return out
+
 func place_at(pos: Vector3, clear := false) -> int:
 	_face_sea(pos)
 	why_not = check(pos, clear)
@@ -422,12 +516,22 @@ func place_at(pos: Vector3, clear := false) -> int:
 	var cut: Array = clearing_at(pos) if clear else []
 	var id := sites.place(tipo, Vector3(pos.x, terrain.ground_height(pos.x, pos.z), pos.z), yaw)
 	var msg := "Obra puesta: %s. Los peones le van a llevar %s." % [Sites.BUILDINGS[tipo].nombre, _needs_text()]
+	if Sites.BUILDINGS[tipo].get("caza", false) and wildlife:   # la zona del cazador, sobre el manchón más cerca (la auditoría del 6-dic)
+		var z := Hunting.auto_zone(pos, float(Sites.BUILDINGS[tipo].zona), wildlife, Sites.ZONE_MOVE_MAX)
+		if Vector2(z.x - pos.x, z.z - pos.z).length() > 1.0:
+			sites.set_zone(id, z)
+			msg += " Su zona de caza va sobre el manchón de ciervos más cerca (se mueve con «Mover la zona de trabajo»)."
 	if not cut.is_empty():
 		var mine: Array = cut.filter(func(i): return not harvest.marked.has(i))
 		harvest.mark(cut, true)
 		sites.set_clearing(id, cut, mine)
 		msg += " %s en su lugar: %s para talar; se levanta cuando esté limpio." % ["Un árbol o roca" if cut.size() == 1 else "%d árboles o rocas" % cut.size(), "queda marcado" if cut.size() == 1 else "quedan marcados"]
 	Events.say(msg, "info")
+	var site_now: Dictionary = sites.get_site(id)
+	var far := far_text(tipo, Sites.zone_center(site_now) if Sites.BUILDINGS[tipo].has("zona") else pos, _where_people_live())
+	if far != "":
+		var who := Sites.named(tipo)
+		Events.say("%s queda lejos%s." % [who.substr(0, 1).to_upper() + who.substr(1), far.substr(far.find(":"))], "warning")   # sin capitalize: en Godot pone mayúscula a cada palabra
 	return id
 
 func _needs_text() -> String:
@@ -453,8 +557,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 		if active and event.keycode == KEY_R:
-			if _tracing_kind(): _turn(PI / 12.0)   # el cementerio, de a 15°
-			else: _turn(next_right(_free_yaw if snapped_road else yaw) - (_free_yaw if snapped_road else yaw))   # R deja ángulos rectos (37° → 90°)
+			if snapped_road: pass   # pegada al camino no gira: el giro es el del imán y no se veía nada (el revisor del 6-dic); Ctrl la suelta
+			elif _tracing_kind(): _turn(CEMETERY_STEP)   # el cementerio, de a 15°
+			else: _turn(next_right(yaw) - yaw)   # R deja ángulos rectos (37° → 90°)
 			get_viewport().set_input_as_handled()
 		elif active and event.keycode == KEY_ESCAPE:
 			set_active(false)
@@ -481,7 +586,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _dragging or absf(dx) > DRAG_PX:
 				_dragging = true
 				snapped_road = false   # girar a mano suelta el imán (la obra queda donde estaba)
-				yaw = fposmod(_press_yaw + dx * DRAG_RAD_PX, TAU)
+				yaw = hook_angle(_press_yaw + dx * DRAG_RAD_PX, _free_turn())   # cerca de 45°, 90°… se engancha
 			return
 		ghost_pos = _ground_under_mouse(event.position)
 		if trace_anchor != Vector3.INF and ghost_pos != Vector3.INF: trace = trace_from(trace_anchor, ghost_pos, yaw)
@@ -492,11 +597,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		if place_at(at, true) >= 0: set_active(false)   # el jugador: lo que tapa su lugar se marca para talar (6-dic)
 		else: Events.say("Acá no se puede: " + why_not + ".", "warning")
 		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _swallow_up:
+		_swallow_up = false   # el izquierdo que quedó apretado al cancelar: soltarlo no pone ni selecciona nada
+		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:   # la rueda: _input (gira la obra)
 		if event.button_index == MOUSE_BUTTON_RIGHT:
-			if _press_at != Vector3.INF:   # apretado: el derecho cancela el giro a mano
+			if _press_at != Vector3.INF:   # apretado: el derecho cancela el giro a mano (vuelve el giro y el imán de antes)
 				_press_at = Vector3.INF
 				_dragging = false
+				yaw = _press_yaw
+				snapped_road = _press_snapped
+				_swallow_up = true
 			else: set_active(false)
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			var p := _ground_under_mouse(event.position)
@@ -504,16 +615,22 @@ func _unhandled_input(event: InputEvent) -> void:
 				_press_at = _aim(p)   # el imán, como el fantasma
 				_press_x = event.position.x
 				_press_yaw = yaw
+				_press_snapped = snapped_road
+				_swallow_up = false
 				_dragging = false
 		get_viewport().set_input_as_handled()
 
 ## La rueda, mientras se pone una obra, la gira de a 5° y no hace zoom (se toma en _input, antes que la
 ## cámara, que la escucha en _unhandled_input). La salina se gira sola: ahí la rueda sigue siendo zoom.
+## Pegada al camino tampoco gira y es zoom: el giro es el del imán, y girar el del jugador sin que se viera
+## nada parecía la rueda muerta (el revisor del 6-dic). El cementerio, de a 15° como la R (su aviso lo dice).
 func _input(event: InputEvent) -> void:
 	if not active or not (event is InputEventMouseButton) or not event.pressed: return
 	if event.button_index != MOUSE_BUTTON_WHEEL_UP and event.button_index != MOUSE_BUTTON_WHEEL_DOWN: return
-	if Sites.BUILDINGS[tipo].get("mar", false): return
-	_turn(TURN_STEP if event.button_index == MOUSE_BUTTON_WHEEL_UP else -TURN_STEP)
+	if Sites.BUILDINGS[tipo].get("mar", false) or snapped_road: return
+	var dir := 1.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
+	if _tracing_kind(): _turn(CEMETERY_STEP * dir)
+	else: _turn(TURN_STEP * dir, true)
 	get_viewport().set_input_as_handled()
 
 func _process(_delta: float) -> void:
@@ -542,10 +659,13 @@ func _process(_delta: float) -> void:
 	_footprint.material_override = _foot_ok if valid else _foot_bad
 	_footprint.visible = true
 	_footprint.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(at.x, terrain.ground_height(at.x, at.z) + 0.05, at.z))
+	var work_at := at   # donde trabajan: la zona, si tiene (para el aviso de lejos)
 	if info.has("zona"):   # la zona y lo que va a juntar (como el fantasma de Farthest Frontier)
 		var c := at.snapped(Vector3.ONE * 0.5)
 		var marks: Array = []
-		if info.get("caza", false):   # el cazador (12b): las presas que va a tener
+		if info.get("caza", false):   # el cazador (12b): las presas que va a tener, con la zona donde va a quedar (sobre el manchón más cerca)
+			c = Hunting.auto_zone(c, float(info.zona), wildlife, Sites.ZONE_MOVE_MAX).snapped(Vector3.ONE * 0.5)
+			work_at = c
 			if wildlife: marks = SiteCard.prey_marks(wildlife, c, float(info.zona))
 		elif harvest:
 			for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day): marks.append([harvest.mark_pos(id), harvest.nodes[id].tipo])
@@ -554,13 +674,15 @@ func _process(_delta: float) -> void:
 		var c := at.snapped(Vector3.ONE * 0.5)
 		_zone.show_at(c, Market.RADIUS, terrain, valid, Market.homes_near(sites, c).map(func(h): return [h.pos, "casa"]))
 	else: _zone.hide_ring()
-	var turn := "se gira sola hacia el mar" if Sites.BUILDINGS[tipo].get("mar", false) else ("imantada al camino (Ctrl: suelta)" if snapped_road else "rueda gira 5° · R gira 90° · clic apretado y arrastrar gira")   # la salina (11d): la compuerta, siempre al agua
+	var turn := "se gira sola hacia el mar" if Sites.BUILDINGS[tipo].get("mar", false) else (SNAPPED_TEXT if snapped_road else "%s · rueda 5° · R 90° · clic apretado y arrastrar gira" % angle_text(yaw))   # corto: con "NO: …" y lo de talar se salía de la pantalla   # la salina (11d): la compuerta, siempre al agua
+	if _dragging and not Sites.BUILDINGS[tipo].get("mar", false): turn = "%s · soltá para ponerla · clic derecho cancela el giro (Alt: sin enganche a 45°)" % angle_text(yaw)   # la guía del giro (Manor Lords)
 	if Sites.BUILDINGS[tipo].get("pozo", false): turn = "azul: hay agua debajo · violeta: salobre · " + turn   # 10c
-	_hint.text = "%s (pide %s) · %s · clic pone la obra · clic derecho sale%s" % [String(Sites.BUILDINGS[tipo].nombre).capitalize(), _needs_text(), turn, "" if valid else " · NO: " + why_not]
+	_hint.text = "%s (pide %s) · %s%s%s" % [UIStyle.first_upper(String(Sites.BUILDINGS[tipo].nombre)), _needs_text(), turn, "" if _dragging else " · clic pone la obra · clic derecho sale", "" if valid else " · NO: " + why_not]   # arrastrando, el derecho cancela el giro (no sale)
 	if cut_n > 0: _hint.text += " · %s para talar" % ("1 árbol o roca" if cut_n == 1 else "%d árboles o rocas" % cut_n)
+	_hint.text += far_text(tipo, work_at, _where_people_live())
 
 func _build() -> void:
-	# Los botones los pone la barra de herramientas (Toolbar: el mazo y su menú); acá, la ayuda
+	# Los botones los pone la barra de herramientas (Toolbar: la barra de construir y su hoja); acá, la ayuda
 	_hint = Label.new()
 	_hint.name = "AyudaConstruir"
 	_hint.anchor_left = 0.5

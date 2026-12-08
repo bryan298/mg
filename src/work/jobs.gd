@@ -15,7 +15,7 @@ extends RefCounted
 
 const KEEP_FREE: int = 2
 ## Qué oficios van primero cuando el automático reparte (la comida, como en Farthest Frontier).
-const FIRST := ["recolectora", "pescador", "granja"]
+const FIRST := ["recolectora", "pescador", "granja", "granero", "almacen"]   # y los que lo llevan adonde se usa (5.35): sin ellos, en una aldea chica no se movía nada
 
 ## Los edificios con puestos y terminados, en el orden en que el automático los llena: primero
 ## la comida, después por antigüedad (el id).

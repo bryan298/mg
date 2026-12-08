@@ -150,7 +150,7 @@ func test_el_mercader_reparte_y_los_vecinos_no_van() -> void:
 	s.withdraw(int(stall.id), "queso", 99)
 	assert_true(Decider.choose(neighbor, hctx).why.any(func(w): return w[0] == "despensa"), "sin comida en el puesto, va")
 	# Fuera del radio, como siempre
-	var far := _hut(s, Vector3(0, 0, 120), 2)
+	var far := _hut(s, Vector3(0, 0, 55), 2)   # fuera del radio del puesto y a menos de HOME_STOCK_M de las pilas (7-dic)
 	var other := pp.add(_person(-1, int(far.id)))
 	other.position = Sites.door_of(far)
 	var fctx := hctx.duplicate()
@@ -263,3 +263,15 @@ func test_el_aviso_solo_con_a_quien_repartir() -> void:
 	assert_eq(Market.short_of(stall, s, empty), "leña", "con casas, sí")
 	s.staffed = {}
 	assert_eq(Market.short_of(stall, s, empty), "", "sin mercader, tampoco")
+
+## La despensa y el agua de la casa se llenan solo de lo que queda cerca (la auditoría del 7-dic: desde una choza en
+## la costa eran viajes de 8 a 15 horas y la saladera no trabajaba).
+func test_la_casa_lejos_no_se_abastece_de_lejos() -> void:
+	var s := Sites.new()
+	var st := _stocks(Vector3.ZERO)
+	var pp := People.new()
+	var far := _hut(s, Vector3(0, 0, 150), 2)
+	var other := pp.add(_person(-1, int(far.id)))
+	other.position = Sites.door_of(far)
+	var ctx := {"hour": 9.0, "camp": Vector3.ZERO, "from": other.position, "stocks": st, "sites": s, "day": 3, "air": 15.0, "home": far}
+	assert_false(Decider.choose(other, ctx).why.any(func(w): return w[0] == "despensa"), "las pilas a 150 m: no va a llenar la despensa")

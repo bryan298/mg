@@ -333,7 +333,7 @@ func test_la_leña_en_camino_cuenta() -> void:
 		"day": Clock.day, "home": s.get_site(hut), "air": -3.0, "bed": "su choza"}
 	var da := Decider.choose(a, ctx.call(a))
 	assert_eq(da.why[0][0], "abastecer")
-	assert_eq(da.reserve_firewood, [hut, PeopleBalance.FIREWOOD_CARRY], "anota lo que va a traer")
+	assert_eq(da.reserve_firewood, [hut, PeopleBalance.FIREWOOD_CARRY, float(PeopleBalance.FIREWOOD_CARRY)], "anota lo que va a traer (y su calor, 7-dic)")
 	s.expect_firewood(hut, PeopleBalance.FIREWOOD_CARRY, a.id)
 	assert_eq(s.firewood_coming(hut), 2)
 	assert_false(Decider.choose(b, ctx.call(b)).why.any(func(x): return x[0] == "abastecer"), "con 3 en casa y 2 en camino, el otro no va")
@@ -462,7 +462,7 @@ func test_deja_de_calentarse_en_la_casa_fria_si_aparece_leña() -> void:
 	var kinds: Array = p.plan.map(func(x): return String(x.k))
 	assert_true("tomar" in kinds and "guardar" in kinds, "apareció leña: sale a buscarla y la guarda en su casa: %s" % str(kinds))
 
-## El niño (y todos de noche) no sale a buscar leña: se queda calentándose el rato entero en vez de
+## El niño no sale a buscar leña: se queda calentándose el rato entero en vez de
 ## salir y volver a entrar cada 3 s (el revisor).
 func test_el_niño_se_queda_calentándose_aunque_haya_leña_afuera() -> void:
 	_winter()
@@ -474,26 +474,15 @@ func test_el_niño_se_queda_calentándose_aunque_haya_leña_afuera() -> void:
 	var kid := _adult(pp, Vector3(20, 0, 2))
 	kid.born = Person.born_for(7.0, Clock.day)
 	kid.home = hut
-	var night := _adult(pp, Vector3(20, 0, 3))
-	night.home = hut
 	var sim := _sim(pp, st, s, camp)
 	sim.air_c = -3.0
 	st.piles[_pile(st, "leña")].n = 6
-	for who in [kid, night]:
-		who.plan = [Plan.warm_up(PeopleBalance.WARM_UP_MAX_S, "se calienta en su choza")]
-		who.step = 0
-		Needs.set_value(who, Needs.WARMTH, 10.0)
+	kid.plan = [Plan.warm_up(PeopleBalance.WARM_UP_MAX_S, "se calienta en su choza")]
+	kid.step = 0
+	Needs.set_value(kid, Needs.WARMTH, 10.0)
 	Clock.hour = 11.0
-	night.plan = []   # el adulto, solo de noche
 	for f in 150: sim.step(1.0 / 30.0)
 	assert_eq(String(kid.current_step().get("k", "")), "abrigarse", "el niño de 7 años no sale a buscar leña: sigue adentro")
-	kid.plan = []
-	night.plan = [Plan.warm_up(PeopleBalance.WARM_UP_MAX_S, "se calienta en su choza")]
-	night.step = 0
-	Needs.set_value(night, Needs.WARMTH, 10.0)
-	Clock.hour = 22.0
-	for f in 150: sim.step(1.0 / 30.0)
-	assert_eq(String(night.current_step().get("k", "")), "abrigarse", "de noche tampoco sale el adulto")
 
 ## Las casas que cuentan para la leña del invierno (paso 11): las que tienen gente y, mientras haya
 ## quien duerma sin casa, las que se levantan para ellos; una de más no (el revisor y el año emulado).

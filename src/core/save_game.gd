@@ -34,13 +34,15 @@ static func migrations() -> Dictionary:
 	return {}
 
 ## Arma la partida con las secciones de cada sistema.
-static func build(sections: Dictionary, world: Dictionary, day: int, hour: float, played_s: float) -> Dictionary:
+static func build(sections: Dictionary, world: Dictionary, day: int, hour: float, played_s: float, name: String = "") -> Dictionary:
+	var gente = sections.get("gente", {})
 	return {
 		"formato": FORMAT,
 		"version": VERSION,
 		"guardada": Time.get_datetime_string_from_system(false, true),
 		"resumen": {"dia": day, "hora": snappedf(hour, 0.001), "estacion": GameClock.SEASON_NAMES[GameClock.season_of(day)],
-			"anio": GameClock.year_of(day), "semilla": int(world.get("semilla", 0)), "jugado_s": snappedf(played_s, 0.1)},
+			"anio": GameClock.year_of(day), "semilla": int(world.get("semilla", 0)), "jugado_s": snappedf(played_s, 0.1),
+			"nombre": name, "gente": (gente.get("personas", []) as Array).size() if gente is Dictionary and gente.get("personas") is Array else -1},   # la lista de partidas (8-dic)
 		"mundo": world.duplicate(true),
 		"secciones": sections.duplicate(true),
 	}
@@ -130,6 +132,14 @@ static func _sha1(bytes: PackedByteArray) -> String:
 	return h.finish().hex_encode()
 
 ## "Día 23 · Invierno (año 1) · 15:15 · semilla 1234": para la lista de partidas.
+## Lo que dice la fila de una partida (8-dic, panel 4 de docs/referencias/inicio/inicio_1.jpg; puro): el nombre que le
+## puso el jugador (o el de la ranura), la estación y el año, y cuánta gente tenía (-1: de antes de anotarlo).
+static func row_of(slot: String, data: Dictionary) -> Dictionary:
+	var r: Dictionary = data.get("resumen", {})
+	var name := text(r, "nombre", "")
+	if name == "": name = {"auto": "Autoguardado", "rapido": "Guardado rápido"}.get(slot, slot.replace("_", " ").capitalize())
+	return {"nombre": name, "fecha": "%s, año %d · día %d" % [text(r, "estacion", "?").capitalize(), whole(r, "anio", 1), whole(r, "dia", 1)], "gente": whole(r, "gente", -1)}
+
 static func summary(data: Dictionary) -> String:
 	var r: Dictionary = data.get("resumen", {})
 	var h := num(r, "hora", 0.0)

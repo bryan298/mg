@@ -2,8 +2,8 @@ extends SceneTree
 const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El arte del 10c en el juego (docs/referencias/fase10/pozo_granero_10c.jpg): el pozo del barrio y
 ## el granero terminados con sus pilas, los dos a medio hacer, el agua de abajo al poner un pozo
-## (fantasma verde donde hay agua dulce, rojo en la costa salobre), un peón con el saco al hombro
-## y el panel del granero con una fila por comida.
+## (fantasma verde donde hay agua dulce, rojo en la costa salobre), un despensero con el saco al hombro o con la
+## carretilla (desde 5.35 lo llena su gente, no los peones) y el panel del granero con una fila por comida.
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_granero.gd -- semilla=1234
 var OUT := _fotos() + "/salmar_sondas/reinicio/granero/"
@@ -75,6 +75,10 @@ func _process(_d: float) -> bool:
 				quit()
 				return false
 			granary = _place("granero", gq, 1.0)
+			# Es el granero del barrio: con una choza al lado (lo del campamento solo va a un granero donde se come:
+			# Storage.serves_people, la auditoría del 7-dic)
+			var hq := _spot("choza", gq, 8, 40)
+			if hq != Vector3.INF: _place("choza", hq, 1.0)
 			var wq := _spot("pozo", gq, 7, 60)
 			_check("hay lugar para un pozo con agua dulce cerca del granero", wq != Vector3.INF)
 			if wq != Vector3.INF: well = _place("pozo", wq, 1.0)
@@ -85,7 +89,7 @@ func _process(_d: float) -> bool:
 					m.stocks.piles[i].n = [8, 6, 9, 7][k % 4]
 					m.stocks.changed.emit(i)
 					k += 1
-			_check("el granero tiene sus cuatro pilas", k == 4, "%d" % k)
+			_check("el granero tiene una pila por comida de despensa", k == m.sites.BUILDINGS.granero.almacena.size(), "%d" % k)
 			# Los dos a medio hacer, al lado
 			var fq := _spot("granero", gq, 9, 40)
 			if fq != Vector3.INF: granary_frame = _place("granero", fq, 0.3)
@@ -159,12 +163,12 @@ func _process(_d: float) -> bool:
 		6:
 			if sack_who == null:
 				for p in m.people.all():
-					if p.walking and p.carry_n >= 6 and p.carry in ["galleta", "pescado", "queso"]:
+					if p.walking and p.carry_n >= 6 and p.carry in m.sites.BUILDINGS.granero.almacena and int(p.job) == granary:
 						sack_who = p
 						break
 				if sack_who == null:
 					if _wait(120000): return false
-					_check("un peón lleva comida al granero en un saco", false, "no salió ninguno en 2 minutos")
+					_check("un despensero lleva comida al granero", false, "no salió ninguno en 2 minutos")
 					fase = 8
 					return false
 				clock.set_speed(1.0)   # sigue caminando: la cámara lo acompaña de costado
@@ -177,8 +181,8 @@ func _process(_d: float) -> bool:
 			clock.set_speed(0.0)
 			var body: Dictionary = m.people_view._near.get(sack_who.id, {})
 			var sh = body.get("hombro")
-			var on_shoulder: bool = sh != null and sh.visible and sh.mesh != null
-			_check("un peón lleva comida al granero en un saco, al hombro", on_shoulder, "%s, %d %s · al hombro: %s · de cerca: %s" % [sack_who.name, sack_who.carry_n, sack_who.carry, str(on_shoulder), str(not body.is_empty())])
+			var on_shoulder: bool = (sh != null and sh.visible and sh.mesh != null) or int(sack_who.barrow) == granary
+			_check("un despensero lleva comida al granero, al hombro o en la carretilla", on_shoulder, "%s, %d %s · al hombro: %s · de cerca: %s" % [sack_who.name, sack_who.carry_n, sack_who.carry, str(on_shoulder), str(not body.is_empty())])
 			_shot("granero_06_saco.png")
 			_focus_on(sack_who.position, 3.2)   # bien de cerca, de costado
 			t0 = Reloj.ms()
@@ -196,8 +200,9 @@ func _process(_d: float) -> bool:
 			if _wait(1500): return false
 			if m.site_card._panel.visible:
 				var rows: PackedStringArray = []
-				for k in m.site_card._granary_n: rows.append("%s %s" % [k, m.site_card._granary_n[k].text])
-				_check("el panel del granero tiene una fila por comida", rows.size() == 4, ", ".join(rows))
+				var labels: Dictionary = m.site_card._store_n.get("granero", {})
+				for k in labels: rows.append("%s %s" % [k, labels[k].text])
+				_check("el panel del granero tiene una fila por comida", rows.size() == m.sites.BUILDINGS.granero.almacena.size() and m.site_card._store_total.visible, m.site_card._store_total.text + " · " + ", ".join(rows))
 				_shot("granero_07_panel.png")
 			print("GRANERO: %s" % ("todo bien" if fails == 0 else "%d fallas" % fails))
 			quit()

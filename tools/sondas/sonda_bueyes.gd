@@ -11,6 +11,8 @@ const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_bueyes.gd -- semilla=1234
 var OUT: String = _fotos() + "/salmar_sondas/reinicio/bueyes/"
 var fase := 0
+var _boy_trace: Array = []
+var _boy_last := ""
 var t0 := 0
 var m = null
 var t = null
@@ -175,7 +177,7 @@ func _process(_d: float) -> bool:
 			_next()
 		4:
 			# Se echan de a poco (echarse: las manos, después el anca) y quedan echados
-			if not shots.has("echandose") and _wait(1700):
+			if not shots.has("echandose") and _wait(int(1700.0 / 2.2)):   # de noche el mundo corre 2,2 veces más rápido (7-dic)
 				return false
 			if not shots.has("echandose"):
 				shots["echandose"] = true
@@ -322,19 +324,34 @@ func _process(_d: float) -> bool:
 			_check("con el guía, sin tirones", int(gg.get("tirones", 1)) == 0, str(gg))
 			_check("con el guía, sin parpadear ni patinar", int(gg.get("cambios", 99)) <= 20 and float(gg.get("patina", 1.0)) < 0.08 and float(gg.get("costado_max", 99.0)) < 20.0, str(gg))
 			# Otra choza: esta vez al boyero lo interrumpen a mitad del arrastre (el revisor)
-			clock.hour = 7.5   # a la mañana: a la tarde el viaje no vuelve antes de acostarse y no sale (bien)
+			clock.hour = 7.5   # a la mañana
+			set_meta("boy_d730", _flat(boy.position, m.sites.get_site(pen).pos))
+			boy.needs["descanso"] = 95.0   # el salto del reloj es la mañana siguiente: como si hubiera dormido (si no, cansado se iba a dormir de día, bien hecho, y la prueba no veía el arrastre)
 			var hq := _spot("choza", sp.pos, 18, 60)
 			m.build_tool.tipo = "choza"
 			hut = m.build_tool.place_at(hq)
 			logs_before = m.stocks.amount("madera")
 			_next()
 		11:
+			var bw := String(boy.current_step().get("que", ""))
+			if bw != _boy_last:
+				_boy_last = bw
+				_boy_trace.append("%.2f %s (comida %d agua %d descanso %d)" % [clock.hour, bw, int(boy.needs.get("saciedad", 0)), int(boy.needs.get("hidratacion", 0)), int(boy.needs.get("descanso", 0))])
 			var ox = m.oxen.get_ox(ox_id)
 			_focus_on(ox.pos, 14.0)
 			var sp = m.sites.get_site(pen)
 			# Cargado y ya lejos de la tranquera
 			if not (boy.ox >= 0 and boy.carry == "madera" and _flat(ox.pos, _gate(sp)) > 12.0):
 				if _wait(200000): return false
+				print("RASTRO del boyero: " + " → ".join(_boy_trace))
+				var pen_s = m.sites.get_site(pen)
+				var dr: Dictionary = load("res://src/work/oxen.gd").drag_for(pen_s, m.sites, m.stocks, m.people_sim.now_hours())
+				var logs: PackedStringArray = []
+				for i in m.stocks.piles.size():
+					if m.stocks.piles[i].tipo == "madera" and int(m.stocks.piles[i].n) > 0: logs.append("pila %d: %d (libres %d) a %d m de la choza" % [i, int(m.stocks.piles[i].n), m.stocks.free_of(i), roundi((m.stocks.piles[i].uso as Vector3).distance_to(m.sites.get_site(hut).pos))])
+				print("DIAGNÓSTICO: arrastre %s · choza obra %d falta %d troncos · troncos: %s" % [str(dr), hut, m.sites.missing(hut, "madera"), ", ".join(logs)])
+				var bh = m.sites.get_site(int(boy.home)) if int(boy.home) >= 0 else {}
+				print("DIAGNÓSTICO: el boyero vive en %s · a %d m del corral · familia %d · a las 7.30 estaba a %d m del corral" % ["la obra %d (%s)" % [int(boy.home), String(bh.get("tipo", "?"))] if not bh.is_empty() else "la carpa", roundi(_flat(bh.pos, pen_s.pos)) if not bh.is_empty() else -1, int(boy.family), roundi(float(get_meta("boy_d730", -1.0)))])
 				_check("sale otra vez", false, _doing(boy))
 				quit()
 				return false
@@ -372,6 +389,8 @@ func _process(_d: float) -> bool:
 			root.get_node("/root/Events").notify.connect(func(t: String, _k: String): if "no tiene guía" in t: warned_n += 1)
 			m.sites.set_cupo(pen, 0)
 			m.people_sim.jobs_dirty = true
+			for q in m.people.all():   # sin puesto, sueltan al buey ya (antes dormían a esta hora; desde el 7-dic trabajan de noche)
+				if int(q.job) == pen: m.people_sim.interrupt(q)
 			# Troncos de sobra en la pila (mientras el buey volvía, los peones llevaron algunos a mano a la otra
 			# choza: el aviso pide 6 libres, y cuántos quedaban dependía de cuánto tardó en volver)
 			m.stocks.deposit("madera", 12)

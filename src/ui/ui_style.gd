@@ -11,6 +11,11 @@ const INK_SOFT := Color(0.36, 0.26, 0.16)
 const INK_RED := Color(0.52, 0.16, 0.08)
 static var _tex_cache: Dictionary = {}
 
+## La primera letra en mayúscula y el resto como está (puro). `String.capitalize()` de Godot pone mayúscula a cada
+## palabra ("Atados De Leña", "Cabaña Del Cazador"): en castellano no va.
+static func first_upper(s: String) -> String:
+	return s.substr(0, 1).to_upper() + s.substr(1)
+
 static func _tex(file: String) -> Texture2D:
 	if _tex_cache.has(file): return _tex_cache[file]
 	var path := THEME_DIR + file

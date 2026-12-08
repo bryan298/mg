@@ -52,6 +52,7 @@ func setup(p_harvest: Harvest, p_veg: VegetationView, p_people: People, p_sites:
 	sites = p_sites
 	terrain = p_terrain
 	harvest.changed.connect(_on_changed)
+	harvest.regrown.connect(func(_id: int): _dirty = true)   # el retoño que creció (replantar): sin tocón
 	if sites:
 		sites.changed.connect(func(_id: int): _dirty = true)
 		sites.removed.connect(func(_id: int): _dirty = true)
@@ -323,7 +324,11 @@ static func stump_size(kind: String) -> float:
 func _rebuild_leftovers() -> void:
 	var clear: Array = []
 	if sites:
-		for s in sites.sites: clear.append([s.pos, maxf(Sites.cover_radius(s.tipo, s), Sites.clearing_radius(String(s.tipo)))])   # toda la huella que se limpia: la planta, la tierra pisada y las pilas (el revisor: el tocón asomaba en las esquinas)
+		for s in sites.sites:
+			if Walls.is_wall(String(s.tipo)):   # la empalizada (7-dic): a lo largo
+				clear.append_array(Sites.blockers_of(s, 0.8, "").map(func(c): return [c[0], c[1]]))
+				continue
+			clear.append([s.pos, maxf(Sites.cover_radius(s.tipo, s), Sites.clearing_radius(String(s.tipo)))])   # toda la huella que se limpia: la planta, la tierra pisada y las pilas (el revisor: el tocón asomaba en las esquinas)
 	if roads:   # lo apisonado (13a): el tocón no asoma en el medio del camino
 		for r in roads.roads:
 			for t in r.tramos:

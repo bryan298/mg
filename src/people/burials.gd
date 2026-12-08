@@ -79,7 +79,7 @@ func destination(d: Dictionary, sites: Sites, now: float = -1.0) -> Dictionary:
 	var best := {}
 	var best_d := INF
 	for s in sites.sites:
-		if String(s.estado) != "lista": continue
+		if String(s.estado) != "lista" or Sites.demolishing(s): continue   # la que se desarma no recibe más (el revisor del 8-dic: quedaba trabada con una tumba)
 		if now >= 0.0 and sites.blocked(int(s.id), now): continue   # no se llega (encerrado, del otro lado del agua)
 		var info: Dictionary = Sites.BUILDINGS[s.tipo]
 		var plot := -1

@@ -120,3 +120,38 @@ func test_si_cortan_al_que_toca_la_toca_otro() -> void:
 	assert_true(rung and bool(s.get_site(bell).get("tocada", false)), "la tocó alguien (no queda sonando muda)")
 	Clock.day = int(keep[0])
 	Clock.hour = float(keep[1])
+
+## El que salió a comer con la campana sonando vuelve adentro apenas termina: no se queda una hora afuera haciendo
+## mandados (la auditoría del 7-dic: ya comido, salía a llenar la despensa o con la carretilla, con la campana sonando).
+func test_el_que_salio_a_comer_no_se_queda_haciendo_mandados() -> void:
+	var keep := [Clock.day, Clock.hour]
+	Clock.day = 10
+	Clock.hour = 10.0
+	var pp := People.new()
+	var a := pp.add(_person(Vector3(30, 5, 30)))
+	a.plan = [Plan.wait(600.0, "junta bayas")]
+	var x := _world(pp)
+	var sim: PeopleSim = x[0]
+	var s: Sites = x[1]
+	var bell: int = x[2]
+	s.set_ringing(bell, true)
+	_run(sim, 2.0)
+	var b := pp.add(_person(Vector3(31, 5, 31)))
+	sim._bell_out[b.id] = sim.now_hours()   # salió a comer hace un rato
+	b.plan = [Plan.go_to(Vector3(10, 5, 50), "va a buscar carne para su choza"), Plan.take(0, Vector3(10, 5, 50), "agarra carne"), Plan.wait(600.0, "lleva carne a su choza")]
+	b.step = 0
+	_run(sim, 1.0)
+	assert_true(_has_shelter(b), "ya comido, adentro: %s" % str(b.current_step()))
+	var c := pp.add(_person(Vector3(32, 5, 32)))
+	sim._bell_out[c.id] = sim.now_hours()   # sigue comiendo: lo dejan
+	c.plan = [Plan.wait(30.0, "se sienta a comer"), {"k": "comer", "s": 10.0, "que": "come"}]
+	c.step = 0
+	_run(sim, 1.0)
+	assert_false(_has_shelter(c), "mientras come, lo dejan")
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])
+
+func _has_shelter(q: Person) -> bool:
+	for i in range(q.step, q.plan.size()):
+		if String(q.plan[i].get("k", "")) == "refugiarse": return true
+	return q.hidden()

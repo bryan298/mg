@@ -16,7 +16,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="Medieval Village 3D"
 config/description="Salmar: Los Faros de la Bruma — city-builder de supervivencia en un archipiélago que se hunde (inspirado en Manor Lords y Farthest Frontier). Reinicio desde cero (docs/ARQUITECTURA.md). El nombre interno se conserva para no mover la carpeta de partidas (user://)."
-run/main_scene="res://src/main/main.tscn"
+run/main_scene="res://src/main/inicio.tscn"
 config/features=PackedStringArray("4.7")
 
 [autoload]

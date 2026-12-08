@@ -244,7 +244,9 @@ func snap(p: Vector3, doors: Array = []) -> Dictionary:
 		if d < bd:
 			bd = d
 			out = {"tipo": "puerta", "pos": Vector3(dr[0]), "nodo": -1, "camino": -1, "s": 0.0, "obra": int(dr[1]), "lado": int(dr[2]) if dr.size() > 2 else 0}
-	if out.tipo != "": return out
+	# Frente a una puerta imantada (a 2,8 m del eje), un clic sobre el camino, o más cerca de su borde que de la
+	# puerta, es el camino: ganaba la puerta y un ramal que arrancaba ahí "cruza otro camino" (el revisor del 6-dic)
+	if out.tipo != "" and not _road_beats_door(p, bd): return out
 	bd = SNAP_MID
 	for r in roads:
 		var near := nearest_on(r.puntos, p)
@@ -257,6 +259,14 @@ func snap(p: Vector3, doors: Array = []) -> Dictionary:
 			else:
 				out = {"tipo": "medio", "pos": near.pos, "nodo": -1, "camino": int(r.id), "s": float(near.s), "obra": -1}
 	return out
+
+## ¿El clic en `p`, a `door_d` m de una puerta, es del camino? Sí si está sobre uno (al medio, a menos de
+## SNAP_MID del eje) o más cerca de su borde que de la puerta.
+func _road_beats_door(p: Vector3, door_d: float) -> bool:
+	for r in roads:
+		var d := float(nearest_on(r.puntos, p).d)
+		if d < SNAP_MID and (d <= HALF or d - HALF < door_d): return true
+	return false
 
 # ── Dónde se puede trazar ───────────────────────────────────────────────────
 

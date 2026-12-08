@@ -1,6 +1,6 @@
 extends SceneTree
 const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
-## El paso 9.3 en el juego, con input de verdad: el mazo abre el menú y se pone la cabaña del
+## El paso 9.3 en el juego, con input de verdad: el medallón de su pestaña abre el menú y se pone la cabaña del
 ## leñador (con su zona dibujada en el suelo al ubicarla) y la choza de la recolectora; se
 ## levantan; el automático reparte los puestos (primero la comida, dos peones libres); un clic
 ## sobre la cabaña abre su panel con las caritas de los que trabajan, "−" deja uno solo y
@@ -76,7 +76,7 @@ func _spot_for(tipo: String, what: String, need: int) -> Vector3:
 	return best
 
 func _place_with_menu(tipo: String, spot: Vector3) -> void:
-	_click(m.toolbar._build_btn.get_global_rect().get_center())
+	_click(m.toolbar.cat_button_of(tipo).get_global_rect().get_center())   # el medallón de su pestaña en la barra de construir (8-dic)
 	await create_timer(0.4).timeout
 	var entry = m.toolbar._menu.find_child("Construir_" + tipo, true, false)
 	_click(entry.get_global_rect().get_center())
@@ -285,7 +285,10 @@ func _process(_d: float) -> bool:
 			var berries: int = int(m.stocks.piles[berry_pile].n)
 			var trees_now: int = m.harvest.left_in(m.sites.get_site(lodge).pos, 24.0, "arbol", clock.day)
 			_check("el leñador taló en su zona", trees_now < trees_before, "%d → %d árboles" % [trees_before, trees_now])
-			_check("los troncos están en la pila de la cabaña", wood > 0, "%d" % wood)
+			# En la pila, o en camino a ella (la auditoría del 7-dic: con el pozo y las bayas a 60 m, el leñador pasa la mañana
+			# tomando agua y comiendo; comiendo hasta llenarse, sus primeros troncos iban en camino justo a la hora de contar)
+			var carrying: int = m.people.all().filter(func(q): return q.job == lodge and q.carry == "madera").size()
+			_check("los troncos están en la pila de la cabaña (o van en camino)", wood > 0 or carrying > 0, "%d en la pila, %d leñadores llevándolos" % [wood, carrying])
 			for p in m.people.all().filter(func(q): return q.job == hut):
 				print("RECOLECTOR %s · %s · paso %s · por qué %s" % [p.name, "camina" if p.walking else "quieto", str(p.current_step().get("que", "")), str(p.why.slice(0, 3))])
 			print("MATAS en la zona: %d" % m.harvest.left_in(m.sites.get_site(hut).pos, 30.0, "bayas", clock.day))

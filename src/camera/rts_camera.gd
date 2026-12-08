@@ -26,6 +26,7 @@ const EDGE_MARGIN: float = 30.0       ## metros dentro del mundo
 var terrain: TerrainData = null
 var atmosphere: Atmosphere = null   ## para ajustar el alcance de las sombras al zoom
 var yaw: float = 0.0
+var keys_locked := false   ## la portada y la pausa (8-dic): las teclas no mueven la cámara (lee el teclado directo, no por eventos)
 var zoom: float = 55.0
 var target_zoom: float = 55.0
 var dof_enabled: bool = true
@@ -93,6 +94,9 @@ func _process(_delta: float) -> void:
 	_last_us = now
 	# Mover
 	var mv := Vector2.ZERO
+	if keys_locked:
+		_update_camera(dt, false)
+		return
 	if Input.is_action_pressed("camera_forward"): mv.y -= 1.0
 	if Input.is_action_pressed("camera_back"): mv.y += 1.0
 	if Input.is_action_pressed("camera_left"): mv.x -= 1.0

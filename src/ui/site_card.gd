@@ -19,10 +19,13 @@ var _name: Label = null
 var _state: Label = null
 var _store: Label = null            ## el granero y el pozo (10c): qué viene o por qué no, a quién le sirve
 var _barrow_row: HBoxContainer = null   ## las carretillas del depósito y el granero (10·2): en uso o estacionadas
-var _granary_rows: VBoxContainer = null   ## el granero (10c, panel 7 de la referencia): una fila por comida, "8 / 10"
-var _granary_n := {}                ## tipo → el Label con "8 / 10"
+var _store_rows := {}              ## el almacén y el granero (5.35; el granero, panel 7 de la referencia de 10c): tipo de obra → su lista de filas
+var _store_n := {}                 ## tipo de obra → {cosa → el Label con lo guardado}
+var _store_total: Label = null     ## "Guardado: 86 / 200"
+var _store_bar: ProgressBar = null  ## y su barra (docs/referencias/almacen/almacen_3_interfaz.jpg)
 ## El ícono de cada comida del granero (10c)
-const FOOD_ICON := {"galleta": "biscuit", "pescado": "salted_fish", "queso": "cheese", "manzanas": "apple", "bayas": "berries", "pescado_fresco": "fish", "nabo": "turnip", "habas": "bean_pod", "grano": "grain_sack", "gavilla": "sheaf", "lino": "flax", "carne": "raw_meat", "piel": "hide", "hierbas": "herbs", "abrigo": "leather"}
+const STORE_ICON := {"leña": "firewood", "tablones": "planks", "tejas": "tiles", "piel": "hide", "abrigo": "leather", "tela": "cloth", "ropa": "clothes", "zapatos": "shoes", "pan": "bread", "carbon": "charcoal", "lingote": "iron_ingot"}   ## lo del almacén (como la barra de abajo)
+const FOOD_ICON := {"galleta": "biscuit", "pescado": "salted_fish", "queso": "cheese", "manzanas": "apple", "bayas": "berries", "pescado_fresco": "fish", "nabo": "turnip", "habas": "bean_pod", "grano": "grain_sack", "gavilla": "sheaf", "lino": "flax", "carne": "raw_meat", "carne_ahumada": "smoked_meat", "pescado_ahumado": "smoked_fish", "piel": "hide", "hierbas": "herbs", "abrigo": "leather", "huevos": "eggs", "leche": "milk"}
 ## La granja (la siembra, panel 3 de docs/referencias/fase11/siembra_6_interfaz.jpg): las semillas
 ## guardadas, una fila por cultivo con su ícono; las gavillas que esperan la era; trazar un campo.
 const SEED_ICON := {"trigo": "sheaf", "nabo": "turnip", "habas": "bean_pod", "lino": "flax"}
@@ -38,7 +41,14 @@ var _bar: ProgressBar = null
 var _builders: Label = null
 var _prio: CheckButton = null
 var _cancel: Button = null
+var _demolish: Button = null       ## demoler (8-dic; panel 5 de docs/referencias/demoler/demoler_1.jpg): el botón rojo de la maza y la barreta
+var _demolish_box: VBoxContainer = null   ## y su confirmación: lo que vuelve, lo que se pierde, a quién le toca, con ✓ y ✕
+var _demolish_text: Label = null
+var _demolish_armed := false
 var _ring: MeshInstance3D = null
+var _lines: MeshInstance3D = null     ## las líneas a los que trabajan ahí (como Manor Lords): solo se ven
+var _lines_mesh := ImmediateMesh.new()
+var _lines_n := 0                    ## cuántas se dibujaron la última vez
 var _tick := 0.0
 var _rt := RealTime.new()
 var people: People = null          ## para los puestos (paso 9.3)
@@ -67,6 +77,7 @@ var _zone_aim := Vector3.INF
 var _move_btn: Button = null
 var _goal_row: HBoxContainer = null   ## la meta de la leñera (paso 11): − la meta +, y volver a la sugerida
 var _boar_btn: CheckButton = null     ## la cabaña del cazador (12c-2): si caza jabalíes
+var _replant_btn: CheckButton = null  ## la cabaña del leñador y la leñera: si replantan lo talado de su zona
 var _bell_btn: Button = null          ## la campana (12c-3): tocarla y "Ya pasó"
 var _goal_n: Label = null
 var _goal_auto: Button = null
@@ -87,6 +98,12 @@ var _grow_btn: Button = null
 var _grow_bar: ProgressBar = null
 var _grow_cancel: Button = null
 var _grow_cancel_armed := 0.0
+var _town_extra: VBoxContainer = null   ## el ayuntamiento (8-dic; panel 9 de docs/referencias/ayuntamiento/ayuntamiento_1.jpg): estrellas, torres y lo que desbloquea
+var _town_stars: Control = null
+var _town_towers: Label = null
+var _town_unlocks: HFlowContainer = null
+var _town_unlocks_key := ""
+var _town_opens: Label = null
 var _pantry_n: Label = null        ## la despensa (10a): "7 / 12" …
 var _pantry_text: Label = null     ## … y qué hay
 var _water_n: Label = null         ## el agua de la casa (10b): "3 / 6"
@@ -112,7 +129,11 @@ static func pick(list: Array, ground: Vector3) -> int:
 	var best_d := INF
 	for s in list:
 		var d := Vector2(s.pos.x - ground.x, s.pos.z - ground.z).length()
-		if d < Sites.radius_of(s) + 1.0 and d < best_d:
+		var reach := Sites.radius_of(s) + 1.0
+		if Walls.is_wall(String(s.tipo)) and s.has("a"):   # un muro (7-dic): cerca de su línea, no de un círculo de su largo
+			d = Walls.dist_to(s.a, s.b, ground)
+			reach = Walls.THICK * 0.5 + 1.0
+		if d < reach and d < best_d:
 			best_d = d
 			best = s.id
 	return best
@@ -123,6 +144,7 @@ func select(id: int) -> void:
 		return
 	selected = id
 	_grow_cancel_armed = 0.0   # el "¿Seguro?" era de la casa de antes (el revisor)
+	_demolish_armed = false
 	_panel.visible = true
 	_ring.visible = true
 	opened.emit()
@@ -131,9 +153,11 @@ func select(id: int) -> void:
 func close() -> void:
 	set_moving(false)
 	_grow_cancel_armed = 0.0
+	_demolish_armed = false
 	selected = -1
 	if _panel: _panel.visible = false
 	if _ring: _ring.visible = false
+	if _lines: _lines.visible = false
 	if _zone: _zone.hide_ring()
 
 ## Un clic que nadie más tomó (la carta del aldeano lo deja pasar si no había nadie debajo).
@@ -188,6 +212,7 @@ func _ground(at: Vector2) -> Vector3:
 
 func _process(delta: float) -> void:
 	if selected < 0: return
+	_draw_worker_lines()   # cada cuadro: la gente camina
 	_tick -= _rt.step()   # tiempo de verdad: en pausa también se refresca
 	if _tick > 0.0: return
 	_tick = 0.25
@@ -200,8 +225,8 @@ func _refresh() -> void:
 		return
 	var info: Dictionary = Sites.BUILDINGS[s.tipo]
 	var done: bool = s.estado == "lista"
-	_name.text = (HouseLevels.title(Sites.level_of(s)) if String(s.tipo) == "choza" and done else String(info.nombre)).to_upper()   # la casa, por su nivel (5.23)
-	var path := Toolbar.BUILDING_ICONS % (Sites.model_for(s) if String(s.tipo) == "choza" else String(s.tipo))
+	_name.text = (HouseLevels.title(Sites.level_of(s)) if String(s.tipo) == "choza" and done else (TownHall.title(Sites.level_of(s)) if String(s.tipo) == TownHall.TIPO and done else String(info.nombre))).to_upper()   # la casa y el ayuntamiento, por su nivel
+	var path := Toolbar.BUILDING_ICONS % (Sites.model_for(s) if String(s.tipo) in ["choza", TownHall.TIPO] else String(s.tipo))   # la casa y el ayuntamiento, el de su nivel
 	_portrait.texture = load(path) if ResourceLoader.exists(path) else null
 	var items: Array = []
 	var lines: PackedStringArray = []
@@ -211,7 +236,7 @@ func _refresh() -> void:
 		var want := int(pide[k])
 		items.append([Toolbar.ITEM_ICON.get(k, k), "%d/%d" % [got, want], got >= want or done])
 		var coming := sites.incoming(selected, k)
-		lines.append("%s %d de %d%s" % [String(Stocks.catalog(k).get("nombre", k)).capitalize(), got, want, "" if coming == 0 or done else " · %d en camino" % coming])
+		lines.append("%s %d de %d%s" % [UIStyle.first_upper(String(Stocks.catalog(k).get("nombre", k))), got, want, "" if coming == 0 or done else " · %d en camino" % coming])
 	_mats.text = "\n".join(lines)
 	for c in _mat_row.get_children(): c.queue_free()
 	var row := UIStyle.amount_row(items, 34, 17)
@@ -242,8 +267,9 @@ func _refresh() -> void:
 	_mat_row.visible = not done
 	_builders.text = "" if done else "Construyen: %d de %d" % [sites.builders_of(selected), int(info.constructores)]
 	_builders.visible = not done
-	_prio.get_parent().visible = not done or s.has("mejora")   # la mejora de la casa también se puede apurar (el revisor)
+	_prio.get_parent().visible = not done or s.has("mejora") or Sites.demolishing(s)   # la mejora de la casa y la demolición también se pueden apurar (el revisor)
 	_cancel.visible = not done
+	_refresh_demolish(s, info, done)
 	_prio.set_pressed_no_signal(int(s.get("prioridad", 0)) == 1)
 	_refresh_work(s, info, done)
 	_refresh_home(s, info, done)
@@ -254,6 +280,53 @@ func _refresh() -> void:
 	_ring.position = Vector3(s.pos.x, (terrain.ground_height(s.pos.x, s.pos.z) if terrain else s.pos.y) + 0.06, s.pos.z)
 	var r: float = Sites.radius_of(s) + 0.6
 	_ring.scale = Vector3(r, 0.2, r)
+
+## Demoler (8-dic): terminada, el botón de la maza y la barreta (apagado si no se puede, con el porqué) y, al
+## tocarlo, la confirmación con lo que vuelve y lo que se pierde. Mientras la desarman: la barra, quiénes y el ✕ que
+## cancela la demolición.
+func _refresh_demolish(s: Dictionary, info: Dictionary, done: bool) -> void:
+	var tearing := Sites.demolishing(s)
+	if tearing:
+		var free := 0
+		if people: free = people.all().filter(func(p): return p.job < 0 and p.stage(float(Clock.day)) != "nino" and not p.in_cradle).size()
+		var stuck := String(s.get("demoler_trabado", ""))
+		if stuck != "" and float(s.demoler) >= Sites.demolish_work(s) - 0.001: _state.text = "Desarmada, pero no se puede sacar: " + stuck
+		else: _state.text = "Desarmándose" + ("" if sites.builders_of(selected) > 0 or free > 0 else " · no hay peones libres que la desarmen")
+		_bar.value = float(s.demoler) / Sites.demolish_work(s) * 100.0
+		_bar.visible = true
+		_builders.text = "Desarman: %d de %d" % [sites.builders_of(selected), int(info.constructores)]
+		_builders.visible = true
+		_cancel.visible = true
+		_cancel.tooltip_text = "Cancelar la demolición (queda en pie)"
+	else:
+		_cancel.tooltip_text = "Cancelar la obra (lo que le llevaron vuelve a la pila)"
+	var why := Demolition.why_not(sites, stocks, selected) if done and not tearing else ""
+	_demolish.visible = done and not tearing and not s.has("mercado_de")
+	_demolish.disabled = why != ""
+	_demolish.tooltip_text = "Demoler: los peones la desarman y lo que costó vuelve a la pila" if why == "" else "No se puede demoler: " + why
+	if why != "": _demolish_armed = false
+	_demolish_box.visible = _demolish_armed and done and not tearing
+	if not _demolish_box.visible: return
+	var y := Sites.demolish_yield(s)
+	var back: Dictionary = (y.back as Dictionary).duplicate()
+	var lost: Dictionary = y.lost
+	var ids := Demolition.ids_of(sites, selected)
+	for x in ids.slice(1):   # los puestos del mercado
+		var yx := Sites.demolish_yield(sites.get_site(int(x)))
+		for k in yx.back: back[k] = int(back.get(k, 0)) + int(yx.back[k])
+		for k in yx.lost: lost[k] = int(lost.get(k, 0)) + int(yx.lost[k])
+	if stocks:
+		var held := Demolition.piles_hold(stocks, Demolition.own_piles(stocks, ids))
+		for k in held: back[k] = int(back.get(k, 0)) + int(held[k])
+	var living := 0
+	var working := 0
+	if people:
+		for p in people.all():
+			if ids.has(int(p.home)): living += 1
+			if ids.has(int(p.job)): working += 1
+	var lines: Array = ["¿Demoler %s? Los peones la desarman (unos %d s de trabajo)." % [Sites.named(s.tipo), int(round(Sites.demolish_work(s)))]]
+	lines += Demolition.confirm_lines(back, lost, living, working)
+	_demolish_text.text = "\n".join(lines)
 
 ## Como el panel de la referencia: el nombre en una viga de madera, el cuerpo de pergamino con
 ## el medallón del edificio y lo que pide (íconos y "4/6"), la barra verde, quiénes construyen,
@@ -315,30 +388,49 @@ func _build(world: Node3D) -> void:
 	col.add_child(_mats)
 	_state = _label("", 14, UIStyle.INK)
 	box.add_child(_state)
-	_granary_rows = VBoxContainer.new()
-	_granary_rows.name = "Granero"
-	_granary_rows.add_theme_constant_override("separation", 5)
-	_granary_rows.visible = false
-	box.add_child(_granary_rows)
-	for e in Sites.BUILDINGS.granero.pilas:   # "[galleta] Galletas de barco   8 / 10"
-		var kind: String = e[0]
-		var f := PanelContainer.new()
-		f.add_theme_stylebox_override("panel", UIStyle.field(4.0))
-		_granary_rows.add_child(f)
-		var r := HBoxContainer.new()
-		r.add_theme_constant_override("separation", 8)
-		f.add_child(r)
-		var ic := UIStyle.resource_icon(String(FOOD_ICON.get(kind, "food")), 30)
-		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		r.add_child(ic)
-		var nm := String(Stocks.catalog(kind).get("varios", Stocks.catalog(kind).get("nombre", kind)))
-		var l := _label(nm.left(1).to_upper() + nm.substr(1), 15, UIStyle.INK)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		r.add_child(l)
-		var n := _label("", 17, UIStyle.INK)
-		if UIStyle.title_font(): n.add_theme_font_override("font", UIStyle.title_font())
-		r.add_child(n)
-		_granary_n[kind] = n
+	_store_total = _label("", 16, UIStyle.INK)
+	if UIStyle.title_font(): _store_total.add_theme_font_override("font", UIStyle.title_font())
+	_store_total.visible = false
+	box.add_child(_store_total)
+	_store_bar = ProgressBar.new()
+	_store_bar.show_percentage = false
+	_store_bar.custom_minimum_size = Vector2(0, 12)
+	_store_bar.add_theme_stylebox_override("background", UIStyle.meter_track())
+	var sfill := StyleBoxFlat.new()
+	sfill.bg_color = Color(0.78, 0.60, 0.26)   # la barra de bronce de la referencia
+	sfill.set_corner_radius_all(2)
+	_store_bar.add_theme_stylebox_override("fill", sfill)
+	_store_bar.visible = false
+	box.add_child(_store_bar)
+	for st_tipo in ["granero", "almacen"]:   # lo que guarda, como en la referencia: una grilla de íconos con la cantidad
+		var grid := GridContainer.new()
+		grid.name = "Guarda_" + st_tipo
+		grid.columns = 5   # cinco por fila: con diez casilleros el granero en cuatro llegaba a tapar su título con la barra de arriba
+		grid.add_theme_constant_override("h_separation", 6)
+		grid.add_theme_constant_override("v_separation", 6)
+		grid.visible = false
+		box.add_child(grid)
+		_store_rows[st_tipo] = grid
+		_store_n[st_tipo] = {}
+		for kind in Sites.BUILDINGS[st_tipo].almacena:
+			var f := PanelContainer.new()
+			f.add_theme_stylebox_override("panel", UIStyle.field(4.0))
+			f.tooltip_text = UIStyle.first_upper(String(Stocks.catalog(kind).get("varios", Stocks.catalog(kind).get("nombre", kind))))
+			grid.add_child(f)
+			var cell := Control.new()
+			cell.custom_minimum_size = Vector2(48, 44)
+			cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			f.add_child(cell)
+			var ic := UIStyle.resource_icon(String(STORE_ICON.get(kind, FOOD_ICON.get(kind, "food"))), 32)
+			ic.position = Vector2(4, 2)
+			cell.add_child(ic)
+			var n := _label("", 15, UIStyle.INK)
+			if UIStyle.title_font(): n.add_theme_font_override("font", UIStyle.title_font())
+			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			n.position = Vector2(18, 25)   # anclado arriba a la izquierda: anclado abajo se corría afuera cuando el casillero tomaba tamaño
+			n.size = Vector2(30, 19)
+			cell.add_child(n)
+			_store_n[st_tipo][kind] = n
 	_build_farm(box)
 	_store = _label("", 13, UIStyle.INK_SOFT)
 	_store.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -404,6 +496,9 @@ func _build(world: Node3D) -> void:
 	_cancel.pressed.connect(func():
 		var s := sites.get_site(selected)
 		if s.is_empty(): return
+		if Sites.demolishing(s):   # la que se desarma (8-dic): se deja de desarmar y queda como estaba
+			if sites.mark_demolish(selected, false): Events.say("Se canceló la demolición de %s: queda en pie." % Sites.named(s.tipo), "info")
+			return
 		var at: Vector3 = s.pos
 		var unmark := sites.release_marks(selected)   # lo que marcó ella para limpiar su lugar (6-dic): lo que tapa a otra obra o a un camino pasa a ese
 		if roads: unmark = roads.adopt_marks(unmark)
@@ -412,6 +507,40 @@ func _build(world: Node3D) -> void:
 		cancelled.emit(back, at)
 		Events.say("Obra cancelada: lo que le habían llevado vuelve a la pila.", "info"))
 	brow.add_child(_cancel)
+	_demolish = Toolbar.round_button("demolish", Color(0.62, 0.16, 0.12), "Demoler: los peones la desarman y lo que costó vuelve a la pila")
+	_demolish.name = "Demoler"
+	_demolish.toggle_mode = false
+	_demolish.custom_minimum_size = Vector2(44, 44)
+	_demolish.pressed.connect(func():
+		_demolish_armed = not _demolish_armed
+		_refresh())
+	brow.add_child(_demolish)
+	_demolish_box = VBoxContainer.new()
+	_demolish_box.name = "ConfirmarDemoler"
+	_demolish_box.visible = false
+	box.add_child(_demolish_box)
+	_demolish_text = _label("", 13, UIStyle.INK)
+	_demolish_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_demolish_text.custom_minimum_size = Vector2(290, 0)
+	_demolish_box.add_child(_demolish_text)
+	var crow := HBoxContainer.new()
+	crow.alignment = BoxContainer.ALIGNMENT_END
+	crow.add_theme_constant_override("separation", 8)
+	_demolish_box.add_child(crow)
+	var yes := _glyph_button("✓", Color(0.24, 0.47, 0.20), "Sí, demoler")
+	yes.name = "DemolerSi"
+	yes.pressed.connect(func():
+		_demolish_armed = false
+		var st := sites.get_site(selected)
+		if sites.mark_demolish(selected): Events.say("Se va a demoler %s: los peones la desarman." % Sites.named(st.tipo), "info")
+		_refresh())
+	crow.add_child(yes)
+	var no := _glyph_button("✕", Color(0.62, 0.16, 0.12), "No")
+	no.name = "DemolerNo"
+	no.pressed.connect(func():
+		_demolish_armed = false
+		_refresh())
+	crow.add_child(no)
 	_ring = MeshInstance3D.new()
 	_ring.name = "AnilloObra"
 	var tm := TorusMesh.new()
@@ -427,8 +556,110 @@ func _build(world: Node3D) -> void:
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ring.visible = false
 	world.add_child(_ring)
+	_lines = MeshInstance3D.new()
+	_lines.name = "LineasTrabajo"
+	_lines.mesh = _lines_mesh
+	var lm := StandardMaterial3D.new()
+	lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	lm.vertex_color_use_as_albedo = true   # el borde oscuro y la línea blanca, en la misma malla
+	lm.no_depth_test = true   # se ven a través de las casas y las lomas: son para encontrar a la gente
+	lm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	lm.render_priority = 10
+	_lines.material_override = lm
+	_lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lines.visible = false
+	world.add_child(_lines)
 	_zone = ZoneRing.new()
 	world.add_child(_zone)
+
+# ── Las líneas a los que trabajan (como Manor Lords, pedido del usuario el 6-dic) ─────────────────────────
+# Con una obra elegida, un arco blanco desde la obra hasta la cabeza de cada uno de los que trabajan ahí
+# (`job`): sube y cae suave, como en Manor Lords ("curvada y bien bonita, no recta": el usuario). Solo se ve,
+# para encontrarlos. Un núcleo blanco con un halo suave y un borde oscuro tenue (sobre la nieve no se perdía),
+# más fino en las puntas que en el medio, que aparece de a poco desde la obra. Del mismo ancho en pantalla a
+# cualquier distancia.
+const LINE_PX: float = 2.2                         ## el núcleo, en píxeles (en el medio del arco)
+const LINE_HALO_PX: float = 7.0                    ## el halo blanco suave
+const LINE_EDGE_PX: float = 0.8                    ## el borde oscuro, de cada lado del núcleo
+const LINE_CORE := Color(1.0, 1.0, 1.0, 0.95)
+const LINE_HALO := Color(1.0, 1.0, 1.0, 0.13)
+const LINE_EDGE := Color(0.08, 0.06, 0.04, 0.32)
+const LINE_FROM_Y: float = 3.0   ## m sobre el suelo de la obra (y un poco más en las grandes)
+const ARC_SEGMENTS: int = 28     ## tramos del arco
+const ARC_RISE: float = 0.28     ## cuánto sube el medio del arco, por metro de distancia (con un mínimo y un tope)
+
+## Los tramos [desde, hasta] de las líneas (puro): desde arriba de la obra `s` hasta la coronilla de cada
+## uno de `workers`. `ground(x, z)`: la altura del suelo.
+static func worker_segments(s: Dictionary, workers: Array, ground: Callable, day: float) -> Array:
+	var from := Vector3(s.pos.x, float(ground.call(s.pos.x, s.pos.z)) + LINE_FROM_Y + Sites.radius_of(s) * 0.2, s.pos.z)
+	var out: Array = []
+	for p in workers:
+		out.append([from, Vector3(p.position.x, float(ground.call(p.position.x, p.position.z)) + p.head_height(day), p.position.z)])
+	return out
+
+## Los puntos del arco de `a` a `b` (puro): una curva de Bézier cuadrática con el punto de control sobre el
+## medio, que sube ARC_RISE por metro de distancia en planta (entre 1,5 y 14 m). `n` tramos: n + 1 puntos.
+static func arc_points(a: Vector3, b: Vector3, n: int = ARC_SEGMENTS) -> PackedVector3Array:
+	var flat := Vector2(b.x - a.x, b.z - a.z).length()
+	var ctrl := (a + b) * 0.5 + Vector3(0.0, clampf(flat * ARC_RISE, 1.5, 14.0) * 2.0, 0.0)   # el medio del arco sube la mitad que el control
+	var out := PackedVector3Array()
+	for i in n + 1:
+		var t := float(i) / float(n)
+		out.append(a.lerp(ctrl, t).lerp(ctrl.lerp(b, t), t))
+	return out
+
+## Los que trabajan en la obra `id` (puro con la gente).
+static func workers_of(id: int, all: Array) -> Array:
+	return all.filter(func(p): return int(p.job) == id)
+
+func _draw_worker_lines() -> void:
+	if _lines == null: return
+	var s := sites.get_site(selected)
+	var cam := get_viewport().get_camera_3d() if get_viewport() else null
+	var segs: Array = [] if s.is_empty() or people == null or cam == null else worker_segments(s, workers_of(selected, people.all()), _ground_at, float(Clock.day))
+	_lines_mesh.clear_surfaces()
+	var px_angle := 2.0 * tan(deg_to_rad(cam.fov) * 0.5) / maxf(get_viewport().get_visible_rect().size.y, 1.0) if cam else 0.0
+	var eye := cam.global_position if cam else Vector3.ZERO
+	var arcs: Array = []
+	for seg in segs:
+		if (seg[0] as Vector3).distance_to(seg[1]) >= 0.05: arcs.append(arc_points(seg[0], seg[1]))
+	_lines_n = arcs.size()
+	_lines.visible = not arcs.is_empty()
+	if arcs.is_empty(): return
+	# Sin prueba de profundidad se dibujan en este orden: el halo, el borde oscuro y el núcleo encima
+	_lines_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for pts in arcs: _strip(pts, eye, LINE_HALO_PX * px_angle, LINE_HALO)
+	for pts in arcs: _strip(pts, eye, (LINE_PX + LINE_EDGE_PX * 2.0) * px_angle, LINE_EDGE)
+	for pts in arcs: _strip(pts, eye, LINE_PX * px_angle, LINE_CORE)
+	_lines_mesh.surface_end()
+
+## Una cinta por los puntos `pts`, de frente al ojo, de `ang` radianes de ancho en el medio: más fina en las
+## puntas (como una pincelada) y que aparece de a poco desde la obra.
+func _strip(pts: PackedVector3Array, eye: Vector3, ang: float, col: Color) -> void:
+	var n := pts.size()
+	var left := PackedVector3Array()
+	var right := PackedVector3Array()
+	var cols: Array = []
+	for i in n:
+		var t := float(i) / float(n - 1)
+		var tangent := (pts[mini(i + 1, n - 1)] - pts[maxi(i - 1, 0)]).normalized()
+		var side := tangent.cross(pts[i] - eye).normalized()
+		var w := ang * pts[i].distance_to(eye) * 0.5 * (0.55 + 0.45 * pow(sin(PI * t), 0.6))
+		left.append(pts[i] - side * w)
+		right.append(pts[i] + side * w)
+		cols.append(Color(col.r, col.g, col.b, col.a * smoothstep(0.0, 0.22, t)))
+	for i in n - 1:
+		for k in [[left, i], [right, i], [right, i + 1], [left, i], [right, i + 1], [left, i + 1]]:
+			_lines_mesh.surface_set_color(cols[k[1]])
+			_lines_mesh.surface_add_vertex((k[0] as PackedVector3Array)[k[1]])
+
+## Cuántas líneas se dibujan ahora (para las sondas).
+func worker_lines_count() -> int:
+	return _lines_n if _lines and _lines.visible else 0
+
+func _ground_at(x: float, z: float) -> float:
+	return terrain.ground_height(x, z) if terrain else 0.0
 
 ## Los puestos de un edificio de oficio terminado (paso 9.3).
 ## Un medallón sobre cada presa de la zona (puro con la fauna, 12b).
@@ -452,7 +683,13 @@ static func hunt_text(wild: Wildlife, c: Vector3, r: float) -> String:
 		boars.append("%d de %d" % [wild.count(int(pl.i)), int(pl.tope)])
 	var boar_txt := "" if boars.is_empty() else " Jabalíes: %s (deja %d por guarida)." % [", ".join(boars), int(Hunting.LIMIT.jabali)]
 	if parts.is_empty(): return "No hay ciervos en su zona: mové la zona hacia un manchón." + boar_txt
-	return "En su zona: %s con ciervos (%s). Deja %d en cada uno para que la manada crezca.%s" % ["un manchón" if parts.size() == 1 else "%d manchones" % parts.size(), ", ".join(parts), int(Hunting.LIMIT.ciervo), boar_txt]
+	# Cuántos pastan de verdad adentro del anillo (la auditoría del 6-dic: el manchón tocaba el borde de la zona,
+	# el panel decía "6 de 8" y el cazador esperaba: sus ciervos pastaban afuera)
+	var inside := 0
+	for a in wild.animals.values():
+		if String(a.especie) in Hunting.ALWAYS and Vector2(a.pos.x - c.x, a.pos.z - c.z).length() <= r: inside += 1
+	var where := (" Adentro de la zona pasta%s %d." % ["" if inside == 1 else "n", inside]) if inside > 0 else " Pero pastan fuera de la zona: mové la zona hacia el manchón."
+	return "En su zona: %s con ciervos (%s).%s Deja %d en cada uno para que la manada crezca.%s" % ["un manchón" if parts.size() == 1 else "%d manchones" % parts.size(), ", ".join(parts), where, int(Hunting.LIMIT.ciervo), boar_txt]
 
 func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 	var has_jobs: bool = done and int(info.get("puestos", 0)) > 0
@@ -469,6 +706,7 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		elif harvest:
 			for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day): marks.append([harvest.mark_pos(id), harvest.nodes[id].tipo])
 		_zone.show_at(c, float(info.zona), terrain, ok, marks)
+	elif info.get("mercado", false) and s.has("mercado_de"): _zone.hide_ring()   # el del área (5.51): sin rango, abastece a toda la aldea
 	elif info.get("mercado", false):   # el puesto (10·4c): su radio, con un canasto sobre cada casa que abastece
 		_zone.show_at(s.pos, Market.RADIUS, terrain, true, Market.homes_of(s, sites).map(func(h): return [h.pos, "casa"]) if done else Market.homes_near(sites, s.pos).map(func(h): return [h.pos, "casa"]))
 	else: _zone.hide_ring()
@@ -502,11 +740,14 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		_zone_text.text = salt_house_text(left, fresh, Decider.salt_wait(fresh > 0, left, salt_piles > 0))
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if fresh <= 0 or (left <= 0 and salt_piles <= 0) else UIStyle.INK_SOFT)
 	elif info.get("mercado", false):   # el puesto de mercado (10·4a): lo que guarda (el panel con el reparto, en la parte c)
-		_zone_text.text = stall_text(Market.have(s), Market.caps(s), Market.homes_of(s, sites).size() if done else -1)
+		_zone_text.text = stall_text(Market.have(s), Market.caps(s), Market.homes_of(s, sites).size() if done else -1, s.has("mercado_de"))
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
 	elif info.get("caza", false):   # la cabaña del cazador (12b): las manadas de su zona, el límite y lo cazado
 		_zone_text.text = hunt_text(wildlife, Sites.zone_center(s), float(info.zona)) if wildlife else ""
-		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if _zone_text.text.begins_with("No hay") else UIStyle.INK_SOFT)
+		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if _zone_text.text.begins_with("No hay") or _zone_text.text.contains("fuera de la zona") else UIStyle.INK_SOFT)
+	elif Storage.is_store(s):   # el almacén y el granero (5.35): qué hacen los suyos (lo guardado y por qué esperan, más abajo)
+		_zone_text.text = "Traen con la carretilla lo que hacen los talleres y lo guardan cerca de las casas." if String(s.tipo) == "almacen" else "Traen con la carretilla la comida de las pilas y la guardan bajo techo: se pudre más despacio."
+		_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
 	elif info.get("corral", false):   # el corral (10·3b): qué hacen los boyeros (cada buey con su guía, en la parte c)
 		_zone_text.text = "Arrastran troncos y piedras a las obras grandes. Sin nada que arrastrar, los boyeros ayudan como peones."
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
@@ -517,23 +758,57 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 				if Vector2(f.pos.x - s.pos.x, f.pos.z - s.pos.z).length() <= float(info.area): n += 1
 		_zone_text.text = farm_fields_text(n)
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if n == 0 else UIStyle.INK_SOFT)
+	elif not info.has("cosecha"):   # los talleres (paso 11), la curtiduría y la curandera: sin zona que cosechar (antes caían abajo y la ficha se cortaba entera)
+		var free: Dictionary = stocks.free_all() if stocks else {}
+		if info.has("taller"):
+			var lines: PackedStringArray = []   # una por receta (el ahumadero: la carne y el pescado)
+			for rc in Crafts.recipes(String(s.tipo)): lines.append(workshop_text(rc, int(free.get(String(rc.get("de", "")), 0)), int(free.get(String(rc.get("con", "")), 0))))
+			if info.has("yacimiento") and String(s.estado) == "lista":   # la cantera, el barrero y la mina (7-dic, Deposits): cuánto le queda
+				var yt := String(info.yacimiento)
+				var yi := int(s.get("yac", -1))
+				if yi < 0: yi = sites.deposits.pick(yt, s.pos)
+				var ini := int(sites.deposits.list[yi].inicial) if yi >= 0 and yi < sites.deposits.list.size() else int(Deposits.KINDS[yt].inicial)
+				lines.append(Deposits.left_text(yt, sites.deposits.left_for(s), ini))
+			_zone_text.text = "\n".join(lines)
+		elif info.get("carbonera", false):   # la carbonera (7-dic): en qué está el montículo y si hay leña
+			var state := Charcoal.state_text(s, float(Clock.day) * 24.0 + Clock.hour) if String(s.estado) == "lista" else "Hace carbón con leña: dos atados dan una bolsa, que calienta una casa como dos atados."
+			_zone_text.text = state + ("" if int(free.get("leña", 0)) > 0 or int(s.get("carga", 0)) >= Charcoal.LOAD else "\nNo hay leña en ninguna pila: espera que la leñera traiga.")
+		elif info.get("curte", false):
+			_zone_text.text = "Curte las pieles y cose abrigos de piel." + ("" if int(free.get("piel", 0)) > 0 else "\nNo hay pieles en ninguna pila: espera que el cazador traiga.")
+		else: _zone_text.text = ""
+		if Livestock.is_pen(String(s.tipo)):   # los corrales (7-dic): cuántos animales, lo que dan y el comedero; la quesería, abajo
+			var pen := Livestock.state_text(s, GameClock.season_of(Clock.day)) if String(s.estado) == "lista" else "Viene con %d %ss." % [Livestock.initial_flock(String(s.tipo)), String(Livestock.info(String(s.tipo)).especie)]
+			_zone_text.text = pen if _zone_text.text == "" else pen + "\n" + _zone_text.text
+		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if _zone_text.text.count("No hay") >= maxi(Crafts.recipes(String(s.tipo)).size(), 1) or _zone_text.text.contains("hambre") or _zone_text.text.contains("Agotado") else UIStyle.INK_SOFT)   # con dos recetas (el ahumadero), rojo solo si a las dos les falta
 	else:
 		var tipo: String = String(info.cosecha)
 		var left: int = harvest.left_in(Sites.zone_center(s), float(info.zona), tipo, Clock.day) if harvest else 0
 		var what: Array = {"arbol": ["árbol", "árboles"], "bayas": ["mata con bayas", "matas con bayas"], "roca": ["roca", "rocas"], "pesca": ["lugar de pesca", "lugares de pesca"]}.get(tipo, [tipo, tipo])
+		var sprouts: int = harvest.sprouts_in(Sites.zone_center(s), float(info.zona)) if harvest and tipo == "arbol" else 0
 		var frozen: bool = left == 0 and tipo == "pesca" and harvest and harvest.why_none(Sites.zone_center(s), float(info.zona), "pesca", Clock.day, -1.0) == "helado"
 		if frozen:   # el lago, helado en invierno (11b): no es que no haya peces
 			_zone_text.text = "El lago está helado: en invierno se pesca en el mar."
 			_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED)
+		elif left == 0 and (sprouts > 0 or (tipo == "arbol" and bool(s.get("replantar", false)))):   # replantar: no hay qué talar, pero crecen retoños
+			_zone_text.text = ("No quedan árboles en su zona: crecen %d %s." % [sprouts, "retoño" if sprouts == 1 else "retoños"]) if sprouts > 0 else "No quedan árboles en su zona: replanta lo talado (crecen en %d días)." % Harvest.SPROUT_GROW_DAYS
+			_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
 		elif left == 0:
 			_zone_text.text = "No queda nada en su zona: ponela en otro lado o mové la zona."
 			_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED)
 		else:
 			_zone_text.text = "En su zona: %d %s." % [left, what[0] if left == 1 else what[1]]
+			if sprouts > 0: _zone_text.text += " Crecen %d %s." % [sprouts, "retoño" if sprouts == 1 else "retoños"]
 			_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
+	# Sus trabajadores duermen lejos (la auditoría del 7-dic: la pescadora caminaba toda la noche hasta su carpa)
+	var far := far_beds_text(s, workers, sites, terrain.spawn if terrain else Vector3.INF)
+	if far != "":
+		_zone_text.text += ("\n" if _zone_text.text != "" else "") + far
+		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED)
 	# La cabaña del cazador (12c-2): si caza jabalíes
 	_boar_btn.visible = done and info.get("caza", false)
 	if _boar_btn.visible: _boar_btn.set_pressed_no_signal(bool(s.get("jabali", false)))
+	_replant_btn.visible = done and Sites.can_replant(String(s.tipo))   # replantar su zona
+	if _replant_btn.visible: _replant_btn.set_pressed_no_signal(bool(s.get("replantar", false)))
 	# La leñera (paso 11): su meta, como los límites de Farthest Frontier
 	_goal_row.visible = info.has("convierte")
 	if info.has("convierte") and stocks:
@@ -554,9 +829,9 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 			if int(pile.get("obra", -1)) == int(s.id):
 				parts.append(Stocks.count_words(pile.tipo, int(pile.n)))
 				rotting += stocks.rot_rate(i, air, wet)
-	_pile_text.text = "En su pila: " + (", ".join(parts) if not parts.is_empty() else "nada") + rot_note(rotting)
+	_pile_text.text = "En su pila: " + (", ".join(parts) if not parts.is_empty() else "nada") + rot_note(rotting) + store_pickup_note(s)
 	_pile_text.add_theme_color_override("font_color", UIStyle.INK_RED if rotting >= 3.0 else UIStyle.INK_SOFT)
-	_pile_text.visible = not bool(info.get("corral", false)) and not bool(info.get("mercado", false))   # el corral y el puesto no tienen pila: lo suyo es arrastrar o repartir
+	_pile_text.visible = not bool(info.get("corral", false)) and not bool(info.get("mercado", false)) and not Storage.is_store(s)   # el corral y el puesto no tienen pila (lo suyo es arrastrar o repartir); el almacén y el granero lo dicen en su grilla
 	_rot_icon.visible = rotting >= 1.0
 
 ## El granero y el pozo terminados (10c): lo que guarda y lo que viene; a quién le da agua.
@@ -574,8 +849,11 @@ func _refresh_store(s: Dictionary, info: Dictionary, done: bool) -> void:
 		var on := sites.ringing(int(s.id))
 		_bell_btn.text = "  Ya pasó: que vuelvan a lo suyo  " if on else "  Tocar la campana  "
 		_bell_btn.tooltip_text = "Todos se quedan adentro mientras suene; el cazador vigila." if not on else "Apaga la campana: todos vuelven a lo suyo."
-	_store.visible = done and (info.get("granero", false) or info.get("pozo", false) or info.get("cementerio", false) or info.get("fosa", false) or info.get("campana", false))
-	_granary_rows.visible = done and info.get("granero", false)
+	var keeps := Storage.is_store(s)
+	_store.visible = done and (keeps or info.get("pozo", false) or info.get("cementerio", false) or info.get("fosa", false) or info.get("campana", false))
+	_store_total.visible = done and keeps
+	_store_bar.visible = done and keeps
+	for st_tipo in _store_rows: (_store_rows[st_tipo] as Control).visible = done and keeps and String(s.tipo) == st_tipo
 	if not _store.visible: return
 	if info.get("cementerio", false) or info.get("fosa", false):   # 11.5·4b: cuántos lugares quedan
 		_store.text = burial_text(s, deaths)
@@ -589,18 +867,102 @@ func _refresh_store(s: Dictionary, info: Dictionary, done: bool) -> void:
 		_store.text = "Agua dulce: acá toman y llenan el balde los que viven cerca."
 		_store.add_theme_color_override("font_color", UIStyle.INK_SOFT)
 		return
+	# El almacén y el granero (5.35): lo guardado, una fila por cosa, y lo que hace su gente o por qué espera
 	var have := {}
-	var coming := 0
-	var fed := false   # ¿hay de dónde traerle algo? (las pilas a GRANARY_MIN_M m o más)
 	for i in stocks.piles.size():
 		var pile: Dictionary = stocks.piles[i]
-		if int(pile.get("obra", -1)) != int(s.id): continue
-		have[pile.tipo] = int(pile.n)
-		coming += sites.granary_coming(int(s.id), pile.tipo)
-		if Granary.source_for(stocks, sites, pile.tipo, pile.uso) >= 0: fed = true
-	for k in _granary_n: (_granary_n[k] as Label).text = "%d / %d" % [int(have.get(k, 0)), PeopleBalance.GRANARY_KEEP]
-	_store.text = granary_note(have, coming, fed)
-	_store.add_theme_color_override("font_color", UIStyle.INK_SOFT if fed or coming > 0 else UIStyle.INK_RED)
+		if int(pile.get("obra", -1)) == int(s.id): have[String(pile.tipo)] = int(pile.n)
+	var total := 0
+	for k in have: total += int(have[k])
+	_store_total.text = "Guardado: %d / %d" % [total, Storage.cap_of(s)]
+	_store_bar.max_value = maxf(float(Storage.cap_of(s)), 1.0)
+	_store_bar.value = float(total)
+	var labels: Dictionary = _store_n.get(String(s.tipo), {})
+	for k in labels: (labels[k] as Label).text = "%d" % int(have.get(k, 0))
+	var workers := 0
+	if people:
+		for p in people.all():
+			if int(p.job) == int(s.id): workers += 1
+	_store.text = store_note(String(s.tipo), workers, sites.store_coming(int(s.id)), Storage.wait_why(s, stocks, sites) if workers > 0 else "")
+	_store.add_theme_color_override("font_color", UIStyle.INK_RED if workers == 0 or total >= Storage.cap_of(s) else UIStyle.INK_SOFT)
+
+## Si sus trabajadores duermen lejos de donde trabajan (puro con los datos; la auditoría del 7-dic): el que más lejos,
+## a más de BuildTool.FAR_WORK_M, y el remedio que ya hace el juego solo (Homes: el que trabaja lejos se muda a la
+## casa más cerca de su trabajo). "" si duermen cerca. `camp`: donde duermen los que no tienen casa.
+static func far_beds_text(s: Dictionary, workers: Array, sites: Sites, camp: Vector3) -> String:
+	if s.is_empty() or workers.is_empty() or sites == null: return ""
+	var work: Vector3 = Sites.zone_center(s) if Sites.BUILDINGS[s.tipo].has("zona") else s.pos
+	var worst := 0.0
+	for p in workers:
+		var h := Homes.home_of(p, sites)
+		var bed: Vector3 = Sites.door_of(h) if not h.is_empty() else camp
+		if bed == Vector3.INF: continue
+		worst = maxf(worst, Vector2(bed.x - work.x, bed.z - work.z).length())
+	if worst <= BuildTool.FAR_WORK_M: return ""
+	return "Sus trabajadores duermen a %d m: hacé una choza al lado y se mudan solos." % roundi(worst)
+
+## Lo que hace un taller con cada tanda (puro, paso 11) y, si en ninguna pila hay su insumo o su leña, que espera.
+## `have_in`/`have_fuel`: lo libre de cada uno en todas las pilas.
+static func workshop_text(t: Dictionary, have_in: int, have_fuel: int) -> String:
+	var que := String(t.get("que", ""))
+	var de := String(t.get("de", ""))
+	var con := String(t.get("con", ""))
+	var made := Stocks.count_words(String(t.get("a", "")), int(t.get("n_a", 1)))
+	var out := que.substr(0, 1).to_upper() + que.substr(1)
+	if de == "": out += ": cada vez saca %s." % made
+	else:
+		var n_de := int(t.get("n_de", 1))
+		out += ": %s%s %s %s." % [Stocks.count_words(de, n_de), (" y " + Stocks.count_words(con, int(t.get("n_con", 1)))) if con != "" else "", "dan" if n_de > 1 or con != "" else "da", made]
+		if have_in <= 0: out += "\nNo hay %s en ninguna pila: espera." % String(Stocks.catalog(de).get("nombre", de))
+		elif con != "" and have_fuel <= 0: out += "\nNo hay %s en ninguna pila para el fuego: espera." % String(Stocks.catalog(con).get("nombre", con))
+	return out
+
+## Quién se lleva lo de las pilas de un taller (5.35, la nota de la referencia: "los almaceneros lo llevan al
+## almacén"), cosa por cosa y con la misma regla que ellos (Storage.skip_why: 5.36, el revisor), o "" si nadie
+## guarda lo que hace. Con una sola cosa, la frase corta; con varias (el cazador: carne y pieles), una por cosa.
+func store_pickup_note(s: Dictionary) -> String:
+	if Storage.is_store(s) or stocks == null or sites == null: return ""
+	var own: Array = []
+	for i in stocks.piles.size():
+		if int(stocks.piles[i].get("obra", -1)) == int(s.id): own.append(i)
+	var parts: PackedStringArray = []
+	var short := ""
+	for i in own:
+		var kind := String(stocks.piles[i].tipo)
+		var what := String(Stocks.catalog(kind).get("nombre", kind))
+		for st in sites.sites:
+			if String(st.estado) != "lista" or not Storage.is_store(st): continue
+			var why := Storage.skip_why(st, stocks, sites, i)
+			if why == "no la guarda" or why == "otro almacén": continue
+			if why == "insumo": parts.append("%s quedan para el taller de al lado" % what if what.ends_with("s") else "%s queda para el taller de al lado" % what)
+			elif why == "lejos":
+				parts.append("queda lejos %s (a más de %d m): hacé otro cerca" % [Sites.named(String(st.tipo), "de"), roundi(Storage.PERISH_HAUL_M if Storage.urgency(stocks.piles[i]) > 0.0 else Storage.HAUL_MAX_M)])
+				short = parts[parts.size() - 1]
+			elif why == "":
+				var workers := 0
+				if people:
+					for p in people.all():
+						if int(p.job) == int(st.id): workers += 1
+				var who := "los almaceneros" if String(st.tipo) == "almacen" else "los despenseros"
+				if workers > 0:
+					parts.append("%s llevan %s %s" % [who, what, Sites.named(String(st.tipo), "a")])
+					short = "%s lo llevan %s" % [who, Sites.named(String(st.tipo), "a")]
+				else:
+					parts.append("%s no tiene gente: nadie lleva %s" % [Sites.named(String(st.tipo)), what])
+					short = "%s no tiene gente: nadie lo lleva" % Sites.named(String(st.tipo))   # sin capitalize: en Godot pone mayúscula a cada palabra
+			break
+	if parts.is_empty(): return ""
+	if own.size() == 1: return " — %s." % short if short != "" else " — %s." % parts[0]
+	return " — " + "; ".join(parts) + "."
+
+## La línea de abajo de la ficha del almacén o el granero (puro, 5.35): quién lo llena o por qué no.
+static func store_note(tipo: String, workers: int, coming: int, wait: String) -> String:
+	var who := "almaceneros" if tipo == "almacen" else "despenseros"
+	var from := "los talleres" if tipo == "almacen" else "las pilas de comida"
+	if workers == 0: return "Sin %s: nadie trae nada. Sumá gente con el +." % who
+	if coming > 0: return "Los %s traen %d más desde %s." % [who, coming, from]
+	if wait != "": return "Los %s esperan: %s." % [who, wait]
+	return "Los %s van a buscar a %s; los vecinos y el mercader sacan de acá." % [who, from]
 
 ## Las carretillas del depósito o el granero (10·2): una medalla por cada una, la que está en la
 ## mano de alguien cargada ("En uso") y la otra vacía ("Estacionada"). Se rehace solo si cambió.
@@ -741,13 +1103,17 @@ static func _burial_head(s: Dictionary) -> String:
 	return "%d de %d tumbas ocupadas." % [used, cap]
 
 ## Lo que guarda el puesto de mercado (puro, 10·4a) y, terminado, cuántas casas abastece (10·4c).
-static func stall_text(have: Dictionary, caps: Dictionary, homes: int = -1) -> String:
-	var t := "Guarda %d de %d raciones, %d de %d atados de leña y %d de %d tragos de agua." % [int(have.comida), int(caps.comida), int(have["leña"]), int(caps["leña"]), int(have.agua), int(caps.agua)]
+static func stall_text(have: Dictionary, caps: Dictionary, homes: int = -1, area := false) -> String:
+	var t := "Guarda %d de %d raciones, %d de %d atados de leña (o bolsas de carbón) y %d de %d tragos de agua." % [int(have.comida), int(caps.comida), int(have["leña"]), int(caps["leña"]), int(have.agua), int(caps.agua)]
 	if homes < 0: return t
-	return t + "\n" + homes_words(homes)
+	return t + "\n" + homes_words(homes, area)
 
-## Cuántas casas abastece el puesto, en palabras (puro, 10·4c).
-static func homes_words(n: int) -> String:
+## Cuántas casas abastece el puesto, en palabras (puro, 10·4c). `area`: el del mercado por área (5.51), sin rango: a toda
+## la aldea, las más cerca primero.
+static func homes_words(n: int, area := false) -> String:
+	if area:
+		if n <= 0: return "Todavía no hay casas en la aldea."
+		return "Abastece a toda la aldea (%s), las más cerca primero." % ("una casa" if n == 1 else "%d casas" % n)
 	if n <= 0: return "No abastece ninguna casa: no hay casas a menos de %d m." % int(Market.RADIUS)
 	return "Abastece %s: les lleva comida, leña y agua." % ("una casa" if n == 1 else "%d casas" % n)
 
@@ -761,26 +1127,6 @@ static func barrow_words(in_use: bool) -> String:
 
 static func barrow_tip(in_use: bool) -> String:
 	return "Alguien la está usando: lleva lo de cuatro viajes a mano y la trae de vuelta." if in_use else "Lista para el próximo viaje largo: la saca el que tiene que llevar dos cargas o más."
-
-## Lo que dice el panel de un granero (puro, 10c): lo que guarda, lo que viene y, si nadie le
-## puede traer nada (está al lado de las pilas o no queda qué traer), por qué.
-static func granary_words(have: Dictionary, coming: int, fed: bool) -> String:
-	var parts: PackedStringArray = []
-	for k in have:
-		if int(have[k]) > 0: parts.append(Stocks.count_words(k, int(have[k])))
-	var listed := "nada todavía"
-	if parts.size() == 1: listed = parts[0]
-	elif parts.size() > 1: listed = ", ".join(parts.slice(0, parts.size() - 1)) + " y " + parts[parts.size() - 1]
-	return "Guarda " + listed + " (hasta %d de cada una).\n" % PeopleBalance.GRANARY_KEEP + granary_note(have, coming, fed)
-
-## La línea de abajo del panel del granero (puro): quién se lo llena o, si nadie, por qué.
-static func granary_note(have: Dictionary, coming: int, fed: bool) -> String:
-	var total := 0
-	for k in have: total += int(have[k])
-	if coming > 0: return "Los peones le traen %d más." % coming
-	if not fed and total < PeopleBalance.GRANARY_KEEP * have.size():
-		return "Nadie le trae nada: o está al lado de las pilas del campamento (los vecinos van a las pilas) o no queda comida que dure."
-	return "Lo llenan los peones desde el campamento; los vecinos llenan ahí su despensa."
 
 ## Lo que dice el panel del saladero (puro, 11e): para cuántos pescados alcanza la sal guardada, cuánto
 ## pescado fresco hay y, si espera, por qué.
@@ -805,10 +1151,16 @@ static func farm_fields_text(n: int) -> String:
 	return "Trabaja %s a menos de %d m." % ["un campo" if n == 1 else "%d campos" % n, reach]
 
 ## Lo que hay en la despensa, dicho (puro, 10a): "3 galletas, 2 quesos y un pescado" o "Vacía".
-static func pantry_words(pantry: Dictionary) -> String:
+## `food_m`: a cuántos m de la puerta queda la comida libre más cerca (0 si la trae el mercader). Vacía y con la
+## comida a más de PeopleBalance.HOME_STOCK_M, nadie la va a traer (Decider: comen donde la encuentran) y lo dice
+## (la auditoría del 7-dic: la casa del tejero, junto al horno, decía "que traigan" y nadie traía nada).
+static func pantry_words(pantry: Dictionary, food_m: float = 0.0) -> String:
 	var parts: PackedStringArray = []
 	for k in pantry:
 		if int(pantry[k]) > 0: parts.append(Stocks.count_words(k, int(pantry[k])))
+	if parts.is_empty() and food_m > PeopleBalance.HOME_STOCK_M:
+		if food_m == INF: return "Vacía: no hay comida libre en las pilas."
+		return "Vacía: la comida más cerca queda a %d m y de más de %d m no la traen. Poné un granero o un puesto de mercado cerca." % [roundi(food_m), roundi(PeopleBalance.HOME_STOCK_M)]
 	if parts.is_empty(): return "Vacía: que traigan de las pilas."
 	var text := parts[0] if parts.size() == 1 else ", ".join(parts.slice(0, parts.size() - 1)) + " y " + parts[parts.size() - 1]
 	return text.substr(0, 1).to_upper() + text.substr(1) + "."
@@ -858,10 +1210,14 @@ func _face(p: Person, wanted: bool, tipo: String, tip: String = "") -> Control:
 
 ## Lo que dice una casa de su leña (puro): la cantidad ("5 / 8", redondeada para arriba: con un
 ## resto ya hay fuego), cuánto alcanza con el aire de afuera, si hay fuego y si hay que avisar.
-static func home_firewood(have: float, air_c: float, lived: bool = true) -> Dictionary:
+## `have` es el calor (Sites.heat_of, 7-dic); con carbón (`coal`, en bolsas) la cantidad son los bultos
+## (atados más bolsas, contra el tope de la casa) y se dice cuánto es carbón: "5 / 8 · 3 de carbón".
+static func home_firewood(have: float, air_c: float, lived: bool = true, coal: float = 0.0) -> Dictionary:
+	var bundles := have - coal * (PeopleBalance.CHARCOAL_HEAT - 1.0)
+	var amount := "%d / %d" % [int(ceil(bundles - 0.0001)), int(PeopleBalance.HOME_FIREWOOD)]
+	if coal > 0.0: amount += " · %d de carbón" % int(ceil(coal - 0.0001))
 	if not lived:   # sin gente no se prende el fuego: no quema ni hace falta avisar
-		return {"cantidad": "%d / %d" % [int(ceil(have)), int(PeopleBalance.HOME_FIREWOOD)], "alcanza": "nadie vive acá",
-			"fuego": false, "aviso": false}
+		return {"cantidad": amount, "alcanza": "nadie vive acá", "fuego": false, "aviso": false}
 	var days := Climate.burn_rate(air_c) * 24.0
 	var lasts := INF if days <= 0.0 else have / days
 	var text := "sin leña"
@@ -869,8 +1225,7 @@ static func home_firewood(have: float, air_c: float, lived: bool = true) -> Dict
 		if lasts == INF: text = "no hace falta: templado"
 		elif lasts >= 1.0: text = "alcanza %d %s" % [int(floor(lasts)), "día" if int(floor(lasts)) == 1 else "días"]
 		else: text = "alcanza menos de un día"
-	return {"cantidad": "%d / %d" % [int(ceil(have)), int(PeopleBalance.HOME_FIREWOOD)], "alcanza": text,
-		"fuego": have > 0.0, "aviso": have <= 0.0 and air_c < PeopleBalance.HOME_COLD_C}
+	return {"cantidad": amount, "alcanza": text, "fuego": have > 0.0, "aviso": have <= 0.0 and air_c < PeopleBalance.HOME_COLD_C}
 
 ## La casa terminada (11a, panel 5 de la referencia): las caras de los que viven ahí (y las
 ## camas libres), la leña con su ícono, cuánto alcanza y el calor (la llama, gris sin fuego).
@@ -890,7 +1245,7 @@ func _refresh_home(s: Dictionary, info: Dictionary, done: bool) -> void:
 			var p: Person = residents[k] if k < residents.size() else null
 			_beds.add_child(_face(p, true, String(s.tipo), p.name if p else "Cama libre"))
 	var air: float = air_now.call() if air_now.is_valid() else 15.0
-	var w := home_firewood(Sites.firewood_of(s), air, sites.lived(int(s.id)))
+	var w := home_firewood(Sites.heat_of(s), air, sites.lived(int(s.id)), Sites.charcoal_of(s))
 	_wood_n.text = String(w.cantidad)
 	_wood_n.add_theme_color_override("font_color", UIStyle.INK_RED if bool(w.aviso) else UIStyle.INK)
 	_lasts.text = String(w.alcanza)
@@ -898,10 +1253,17 @@ func _refresh_home(s: Dictionary, info: Dictionary, done: bool) -> void:
 	_warm_icon.modulate = Color.WHITE if bool(w.fuego) else Color(0.32, 0.30, 0.28, 0.55)
 	_warm_box.tooltip_text = "El fuego prendido: adentro abriga mucho." if bool(w.fuego) else "Sin fuego: abrigan las paredes solas. Que traigan leña."
 	var stored := Sites.pantry_total(s)
-	_pantry_n.text = "%d / %d" % [stored, Sites.food_cap_of(s)]
+	_pantry_n.text = "%d / %d" % [stored, Sites.food_room_of(s, sites.season)]   # desde el otoño, con lo del invierno (5.30)
 	_pantry_n.add_theme_color_override("font_color", UIStyle.INK_RED if stored <= 0 and sites.lived(int(s.id)) else UIStyle.INK)
-	_pantry_text.text = pantry_words(Sites.pantry_of(s))
-	_water_n.text = "%d / %d" % [Sites.water_of(s), PeopleBalance.HOME_WATER]
+	var food_m := 0.0   # vacía: ¿hay comida a mano para traer? (o se la trae el mercader)
+	if stored <= 0 and stocks and not Market.covers(sites, s, "comida", -1.0, float(stored + sites.food_coming(int(s.id))), float(Sites.food_low_for(s, sites.season))):   # como el Decider (el revisor)
+		food_m = INF
+		var door := Sites.door_of(s)
+		for k in stocks.free_by_kind():
+			var fi := stocks.pile_of(k, door)
+			if fi >= 0: food_m = minf(food_m, Vector2(stocks.piles[fi].uso.x - door.x, stocks.piles[fi].uso.z - door.z).length())
+	_pantry_text.text = pantry_words(Sites.pantry_of(s), food_m)
+	_water_n.text = "%d / %d" % [Sites.water_of(s), Sites.water_room_of(s, sites.season)]
 	_water_n.add_theme_color_override("font_color", UIStyle.INK_RED if Sites.water_of(s) <= 0 and sites.lived(int(s.id)) else UIStyle.INK)
 
 func _build_home(box: VBoxContainer) -> void:
@@ -1053,6 +1415,9 @@ func _build_work(box: VBoxContainer) -> void:
 	_rot_icon.visible = false
 	prow.add_child(_rot_icon)
 	_pile_text = _label("", 13, UIStyle.INK_SOFT)
+	_pile_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # la nota de quién se lo lleva la alarga: sin cortar, estiraba la ficha a media pantalla (la auditoría del cazador)
+	_pile_text.custom_minimum_size = Vector2(266, 0)
+	_pile_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	prow.add_child(_pile_text)
 	# La meta de la leñera (paso 11): de a 5, y volver a la sugerida por las casas
 	_goal_row = HBoxContainer.new()
@@ -1097,6 +1462,17 @@ func _build_work(box: VBoxContainer) -> void:
 	_boar_btn.visible = false
 	_boar_btn.toggled.connect(func(on: bool): sites.set_boar_hunt(selected, on))
 	_work.add_child(_boar_btn)
+	_replant_btn = CheckButton.new()   # replantar (como el guardabosques de Farthest Frontier): la zona no se agota
+	_replant_btn.name = "Replantar"
+	_replant_btn.text = "Replantar"
+	_replant_btn.focus_mode = Control.FOCUS_NONE
+	_replant_btn.tooltip_text = "Cuando no hay qué talar, planta retoños donde taló: a los %d días son árboles otra vez" % Harvest.SPROUT_GROW_DAYS
+	_replant_btn.add_theme_color_override("font_color", UIStyle.INK)
+	_replant_btn.add_theme_color_override("font_pressed_color", UIStyle.INK)
+	_replant_btn.add_theme_color_override("font_hover_color", UIStyle.INK)
+	_replant_btn.visible = false
+	_replant_btn.toggled.connect(func(on: bool): sites.set_replant(selected, on))
+	_work.add_child(_replant_btn)
 	var zrow := HBoxContainer.new()   # "zona de trabajo" (la de la referencia): moverla
 	zrow.alignment = BoxContainer.ALIGNMENT_CENTER
 	_work.add_child(zrow)
@@ -1326,7 +1702,8 @@ func _sign_button(sign: String, tip: String) -> Button:
 # ── La casa que crece (5.23) ────────────────────────────────────────────────
 
 ## Lo que dice la ficha de la mejora (puro): {titulo, lineas, puede, siguiente}. `snap`: Sites.house_snapshot.
-static func grow_text(s: Dictionary, snap: Dictionary) -> Dictionary:
+## `allowed`: hasta qué nivel deja crecer el ayuntamiento (TownHall.house_level_allowed; sin tope, 99).
+static func grow_text(s: Dictionary, snap: Dictionary, allowed: int = 99) -> Dictionary:
 	var lvl := Sites.level_of(s)
 	var nx := HouseLevels.next_level(lvl)
 	if s.has("mejora"):
@@ -1340,7 +1717,45 @@ static func grow_text(s: Dictionary, snap: Dictionary) -> Dictionary:
 	for need in HouseLevels.needs_for(nx):
 		if String(need.clave) in (c.cumple as Array): lines.append("✓ " + String(need.texto))
 	for f in c.falta: lines.append("✗ " + String(f))
-	return {"titulo": "PARA SER %s" % HouseLevels.title(nx).to_upper(), "lineas": "\n".join(lines), "puede": bool(c.puede), "siguiente": nx}
+	var town_ok := nx <= allowed   # la casa crece hasta lo que deja el ayuntamiento (8-dic, el revisor: el botón se veía activo y no hacía nada)
+	if not town_ok:
+		var need := TownHall.level_for_house(nx)
+		lines.append("✗ Pide el ayuntamiento de nivel %d (%s)" % [need, TownHall.title(need).to_lower()])
+	return {"titulo": "PARA SER %s" % HouseLevels.title(nx).to_upper(), "lineas": "\n".join(lines), "puede": bool(c.puede) and town_ok, "siguiente": nx}
+
+## Lo que dice la ficha del ayuntamiento (puro): {titulo, lineas, puede, siguiente, torres}. `town`: Sites.town_photo;
+## `towers`: las torres que hay. Como la casa: lo que cumple con ✓ y lo que falta con ✗ (TownHall.requirements).
+static func town_text(s: Dictionary, town: Dictionary, towers: int) -> Dictionary:
+	var lvl := Sites.level_of(s)
+	var tw := "Torres de vigía: %d de %d" % [towers, TownHall.towers_allowed(lvl)]
+	if s.has("mejora"):
+		var parts: PackedStringArray = []
+		var asks := Sites.asks_of(s)
+		for k in asks: parts.append("%s %d/%d" % [String(Stocks.catalog(k).get("nombre", k)), int(Sites.got_of(s).get(k, 0)), int(asks[k])])
+		return {"titulo": "MEJORANDO A %s" % TownHall.title(int(s.mejora.nivel)).to_upper(), "lineas": " · ".join(parts), "puede": false, "siguiente": int(s.mejora.nivel), "torres": tw}
+	var nx := lvl + 1
+	if nx > TownHall.MAX_LEVEL: return {"titulo": "%s · EL MÁS GRANDE" % TownHall.title(lvl).to_upper(), "lineas": "No puede crecer más.", "puede": false, "siguiente": -1, "torres": tw}
+	var lines: PackedStringArray = []
+	for r in TownHall.requirements(town, nx): lines.append(("✓ " if bool(r[2]) else "✗ ") + String(r[1]))
+	return {"titulo": "PARA SER %s" % TownHall.title(nx).to_upper(), "lineas": "\n".join(lines), "puede": TownHall.can_upgrade(town, nx), "siguiente": nx, "torres": tw}
+
+## Las estrellas del nivel (panel 9 de la referencia): llenas hasta el nivel, apagadas hasta el cinco.
+class Stars extends Control:
+	var level := 0
+	var top := 5
+	func _init() -> void:
+		custom_minimum_size = Vector2(5 * 22, 22)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		for i in top:
+			var c := Vector2(11 + i * 22, 11)
+			var pts := PackedVector2Array()
+			for k in 10:
+				var r := 9.5 if k % 2 == 0 else 4.0
+				var a := -PI * 0.5 + k * PI / 5.0
+				pts.append(c + Vector2(cos(a), sin(a)) * r)
+			draw_colored_polygon(pts, Color(0.93, 0.70, 0.20) if i < level else Color(0.55, 0.47, 0.36, 0.55))
+			draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.36, 0.24, 0.12), 1.2, true)
 
 func _build_grow(box: VBoxContainer) -> void:
 	_grow = VBoxContainer.new()
@@ -1349,6 +1764,16 @@ func _build_grow(box: VBoxContainer) -> void:
 	_grow.visible = false
 	box.add_child(_grow)
 	_grow.add_child(UIStyle.rule())
+	_town_extra = VBoxContainer.new()
+	_town_extra.name = "Ayuntamiento"
+	_town_extra.add_theme_constant_override("separation", 4)
+	_grow.add_child(_town_extra)
+	_town_stars = Stars.new()
+	_town_stars.name = "Estrellas"
+	_town_extra.add_child(_town_stars)
+	_town_towers = _label("", 13, UIStyle.INK_SOFT)
+	_town_towers.name = "Torres"
+	_town_extra.add_child(_town_towers)
 	_grow_title = _label("", 15, UIStyle.INK)
 	if UIStyle.title_font(): _grow_title.add_theme_font_override("font", UIStyle.title_font())
 	_grow.add_child(_grow_title)
@@ -1381,8 +1806,13 @@ func _build_grow(box: VBoxContainer) -> void:
 	_grow_cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inner.add_child(_grow_cost)
 	_grow_btn.pressed.connect(func():
-		if sites.start_upgrade(selected):
+		if String(sites.get_site(selected).get("tipo", "")) == TownHall.TIPO:
+			if sites.start_town_upgrade(selected):
+				Events.say("Se va a mejorar el ayuntamiento: los peones traen el material y lo levantan.", "info")
+		elif sites.start_upgrade(selected):
 			Events.say("Se va a mejorar la casa: los peones traen el material y la levantan, con la familia adentro.", "info")
+		else:
+			Events.say("La casa todavía no puede crecer: mirá lo que le falta en su ficha.", "warning")
 		_refresh())
 	_grow.add_child(_grow_btn)
 	_grow_cancel = Button.new()
@@ -1401,14 +1831,56 @@ func _build_grow(box: VBoxContainer) -> void:
 			_grow_cancel_armed = 3.0
 		_refresh())
 	_grow.add_child(_grow_cancel)
+	_town_opens = _label("DESBLOQUEA", 12, UIStyle.INK_SOFT)
+	_town_opens.name = "DesbloqueaTitulo"
+	_grow.add_child(_town_opens)
+	_town_unlocks = HFlowContainer.new()
+	_town_unlocks.name = "Desbloquea"
+	_town_unlocks.add_theme_constant_override("h_separation", 4)
+	_town_unlocks.add_theme_constant_override("v_separation", 4)
+	_town_unlocks.custom_minimum_size = Vector2(290, 0)
+	_grow.add_child(_town_unlocks)
+
+## Los retratos de lo que desbloquea el nivel `lvl` (con su nombre al pasar el mouse).
+func _fill_unlocks(lvl: int) -> void:
+	var key := str(lvl)
+	if key == _town_unlocks_key: return
+	_town_unlocks_key = key
+	for c in _town_unlocks.get_children(): c.queue_free()
+	if not TownHall.LEVELS.has(lvl): return
+	for tipo in TownHall.LEVELS[lvl].desbloquea:
+		var path := Toolbar.CARD_ICONS % String(tipo)
+		var tr := TextureRect.new()
+		tr.texture = load(path) if ResourceLoader.exists(path) else null
+		tr.custom_minimum_size = Vector2(40, 40)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.tooltip_text = UIStyle.first_upper(String(Sites.BUILDINGS.get(tipo, {}).get("nombre", tipo)))
+		_town_unlocks.add_child(tr)
 
 func _refresh_grow(s: Dictionary, done: bool) -> void:
 	var is_house: bool = done and String(s.tipo) == "choza"
-	_grow.visible = is_house
-	if not is_house: return
+	var is_town: bool = done and String(s.tipo) == TownHall.TIPO
+	_grow.visible = is_house or is_town
+	_town_extra.visible = is_town
+	_town_unlocks.visible = is_town
+	_town_opens.visible = is_town
+	if not (is_house or is_town): return
 	_grow_cancel_armed = maxf(_grow_cancel_armed - 0.3, 0.0)
-	var residents: Array = people.all().filter(func(p): return p.home == int(s.id)) if people else []
-	var tx := grow_text(s, Sites.house_snapshot(s, residents, float(Clock.day) + Clock.hour / 24.0))
+	var tx: Dictionary
+	if is_town:
+		var herbs := 0
+		if stocks:
+			for pl in stocks.piles: if String(pl.tipo) == "hierbas": herbs += int(pl.n)
+		tx = town_text(s, sites.town_photo(people.all() if people else [], herbs, float(Clock.day) + Clock.hour / 24.0), sites.towers_count())
+		(_town_stars as Stars).level = Sites.level_of(s)
+		_town_stars.queue_redraw()
+		_town_towers.text = String(tx.torres)
+		_fill_unlocks(int(tx.siguiente))
+		_town_opens.visible = int(tx.siguiente) > 0
+	else:
+		var residents: Array = people.all().filter(func(p): return p.home == int(s.id)) if people else []
+		tx = grow_text(s, Sites.house_snapshot(s, residents, float(Clock.day) + Clock.hour / 24.0), 99 if sites.unlock_all else TownHall.house_level_allowed(sites.town_level()))
 	_grow_title.text = String(tx.titulo)
 	_grow_lines.text = String(tx.lineas)
 	var upgrading := s.has("mejora")
@@ -1424,17 +1896,34 @@ func _refresh_grow(s: Dictionary, done: bool) -> void:
 	_grow_cancel.visible = upgrading
 	_grow_cancel.text = "  ¿Seguro? El material vuelve a la pila  " if _grow_cancel_armed > 0.0 else "  Cancelar la mejora  "
 	var nx := int(tx.siguiente)
-	_grow_btn.visible = not upgrading and nx > 0
+	_grow_btn.visible = not upgrading and nx > 0 and not Sites.demolishing(s)   # la que se desarma no se mejora
 	_grow_btn.disabled = not bool(tx.puede)
-	_grow_btn.tooltip_text = "Mejorar a %s: más camas (%d), más abrigo y más despensa" % [HouseLevels.title(nx).to_lower(), HouseLevels.beds(nx)] if nx > 0 else ""
-	var key := "%d" % nx
+	if is_town: _grow_btn.tooltip_text = "Mejorar a %s: desbloquea construcciones nuevas y una torre de vigía más" % TownHall.title(nx).to_lower() if nx > 0 else ""
+	else: _grow_btn.tooltip_text = "Mejorar a %s: más camas (%d), más abrigo y más despensa" % [HouseLevels.title(nx).to_lower(), HouseLevels.beds(nx)] if nx > 0 else ""
+	var key := "%s%d" % ["t" if is_town else "c", nx]
 	if nx > 0 and key != _grow_cost_key:
 		_grow_cost_key = key
 		for c in _grow_cost.get_children(): c.queue_free()
 		var items: Array = []
-		var cost := HouseLevels.upgrade_cost(nx)
+		var cost := TownHall.upgrade_cost(nx) if is_town else HouseLevels.upgrade_cost(nx)
 		for k in cost: items.append([Toolbar.ITEM_ICON.get(k, k), "× %d" % int(cost[k])])
 		_grow_cost.add_child(UIStyle.amount_row(items, 24, 15))
+
+## Un botón redondo chico con un signo (✓, ✕), como el de cancelar.
+func _glyph_button(glyph: String, fill: Color, tip: String) -> Button:
+	var b := Toolbar.round_button("", fill, tip)
+	b.toggle_mode = false
+	b.custom_minimum_size = Vector2(36, 36)
+	var l := Label.new()
+	l.text = glyph
+	l.add_theme_font_size_override("font_size", 18)
+	l.add_theme_color_override("font_color", Color(0.98, 0.93, 0.85))
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(l)
+	return b
 
 func _label(text: String, size: int, color: Color) -> Label:
 	var l := Label.new()

@@ -48,6 +48,25 @@ func residents() -> Dictionary:
 		if p.home >= 0: out[p.home] = int(out.get(p.home, 0)) + 1
 	return out
 
+## Los que esperan casa en la carpa, por familia (7-dic): cuántos son los de cada familia (los de una familia esperan
+## una casa donde entren juntos; Homes.plan) y un 1 por cada uno que está solo.
+func waiting_groups() -> Array:
+	var by_family := {}
+	var out: Array = []
+	for p in people.all():
+		if not Homes.home_of(p, sites).is_empty(): continue
+		if p.family >= 0: by_family[p.family] = int(by_family.get(p.family, 0)) + 1
+		else: out.append(1)
+	return out + by_family.values()
+
+## Las camas libres de cada casa terminada (para room_for_waiting y waiting_text, 7-dic).
+func free_by_house() -> Array:
+	var res := residents()
+	var out: Array = []
+	for s in sites.sites:
+		if Sites.is_home(s): out.append(Sites.beds_of(s) - int(res.get(int(s.id), 0)))
+	return out
+
 ## Las camas libres de una casa.
 func free_beds(h: Dictionary, res: Dictionary = {}) -> int:
 	if not Sites.is_home(h): return 0
@@ -112,6 +131,11 @@ func next_family() -> int:
 func _births(day: float, rng: RandomNumberGenerator) -> void:
 	var res := residents()
 	var stored := sites.stored_food() if sites else 0
+	# Las camas libres de cada casa y los que esperan en la carpa: el que nace no les quita su casa (Families.room_for_waiting, 7-dic)
+	var free_by := {}
+	for s in sites.sites:
+		if Sites.is_home(s): free_by[int(s.id)] = Sites.beds_of(s) - int(res.get(int(s.id), 0))
+	var waiting := waiting_groups()
 	for w in people.all():
 		if w.sex != "f" or w.partner < 0: continue
 		var m: Person = people.get_person(w.partner)
@@ -125,9 +149,15 @@ func _births(day: float, rng: RandomNumberGenerator) -> void:
 				last = maxf(last, q.born)
 		var food := stocks.days_left(people.count() + 1, stored) if stocks else 0.0
 		var roll := rng.randf()
-		if not Families.birth_today(w, m, day, w.home >= 0 and w.home == m.home and Sites.is_home(h), free_beds(h, res), kids, last, food, roll): continue
+		var room := true
+		if not waiting.is_empty() and free_by.has(w.home):
+			var after := free_by.duplicate()
+			after[w.home] = int(after[w.home]) - 1
+			room = Families.room_for_waiting(after.values(), waiting)
+		if not Families.birth_today(w, m, day, w.home >= 0 and w.home == m.home and Sites.is_home(h), free_beds(h, res), kids, last, food, roll, room): continue
 		var baby := people.add_baby(w, m, day, rng.randi_range(1, 1 << 30), Sites.door_of(h), terrain)
 		res[w.home] = int(res.get(w.home, 0)) + 1
+		if free_by.has(w.home): free_by[w.home] = int(free_by[w.home]) - 1
 		people_sim.homes_dirty = true
 		born.emit(baby.id)
 		Events.say(Families.birth_text(baby.name, baby.sex, w.name.get_slice(" ", 0), m.name.get_slice(" ", 0)), "info")

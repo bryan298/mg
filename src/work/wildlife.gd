@@ -163,11 +163,13 @@ func place(i: int) -> Dictionary:
 func remove(id: int) -> void:
 	if animals.erase(id): removed.emit(id)
 
-## Cae cazado (12b): deja de estar vivo y queda su cuerpo donde cayó, con el mismo id.
-func kill(id: int) -> void:
+## Cae cazado (12b): deja de estar vivo y queda su cuerpo donde cayó, con el mismo id. `by`: la cabaña del
+## cazador que lo mató (la auditoría del 6-dic: el ciervo que huyó fuera de la zona y cayó afuera quedaba
+## tirado para siempre, porque el cazador solo buscaba cuerpos dentro de su zona).
+func kill(id: int, by: int = -1) -> void:
 	if not animals.has(id): return
 	var a: Dictionary = animals[id]
-	carcasses[id] = {"id": id, "especie": a.especie, "macho": a.macho, "pos": a.pos, "yaw": a.yaw, "por": -1, "mesa": -1}
+	carcasses[id] = {"id": id, "especie": a.especie, "macho": a.macho, "pos": a.pos, "yaw": a.yaw, "por": -1, "mesa": -1, "cabana": by}
 	animals.erase(id)
 	removed.emit(id)
 	killed.emit(id)
@@ -186,7 +188,7 @@ func save_state() -> Dictionary:
 	var dead: Array = []
 	for c in carcasses.values():
 		dead.append({"id": c.id, "especie": c.especie, "macho": c.macho, "pos": [snappedf(c.pos.x, 0.01), snappedf(c.pos.y, 0.01), snappedf(c.pos.z, 0.01)],
-			"yaw": snappedf(c.yaw, 0.001), "por": c.por, "mesa": c.mesa})
+			"yaw": snappedf(c.yaw, 0.001), "por": c.por, "mesa": c.mesa, "cabana": int(c.get("cabana", -1))})
 	return {"animales": list, "lugares": hs, "proximo": next_id, "dia": last_day, "cadaveres": dead}
 
 func load_state(d: Dictionary) -> void:
@@ -209,7 +211,7 @@ func load_state(d: Dictionary) -> void:
 		if id <= 0 or animals.has(id): continue
 		carcasses[id] = {"id": id, "especie": String(e.especie), "macho": bool(e.get("macho", false)),
 			"pos": Vector3(float(p[0]), float(p[1]), float(p[2])) if p.size() == 3 else Vector3.ZERO, "yaw": float(e.get("yaw", 0.0)),
-			"por": int(e.get("por", -1)), "mesa": int(e.get("mesa", -1))}
+			"por": int(e.get("por", -1)), "mesa": int(e.get("mesa", -1)), "cabana": int(e.get("cabana", -1))}
 	var hs: Dictionary = d.get("lugares", {})
 	for k in hs: herds[int(k)] = {"cria": float(hs[k].get("cria", 0.0)), "nacidos": int(hs[k].get("nacidos", 0))}
 	var ids: Array = animals.keys() + carcasses.keys()

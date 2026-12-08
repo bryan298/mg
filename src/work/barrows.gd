@@ -10,7 +10,7 @@ extends RefCounted
 ## guarda: la que está en la mano la guarda la persona (`Person.barrow`) y PeopleSim la vuelve a
 ## anotar al cargar; una reservada se pierde y el que iba a buscarla decide de nuevo.
 
-const PER_BUILDING := {"deposito": 2, "granero": 2}   ## cuántas tiene cada edificio terminado
+const PER_BUILDING := {"deposito": 2, "granero": 2, "almacen": 2}   ## cuántas tiene cada edificio terminado
 const LOAD_FACTOR: int = 4        ## lleva lo de cuatro viajes a mano
 const MIN_TRIPS: int = 2          ## se va a buscar una si a mano serían por lo menos dos viajes
 const PICKUP_M: float = 40.0      ## y si el edificio queda a lo sumo a tanto de donde se carga (el depósito) o del que decide (el granero)
@@ -18,7 +18,8 @@ const PICKUP_M: float = 40.0      ## y si el edificio queda a lo sumo a tanto de
 ## Dónde se estacionan, en coordenadas del edificio (+Z es el frente): apoyadas por fuera de la
 ## cerca derecha del depósito (5,4 × 4,2 m) y contra la pared derecha del granero (3,6 × 3,0 m),
 ## como en el panel 4 de la referencia. Quien va a buscar una se para STAND m más afuera.
-const SLOTS := {"deposito": [Vector3(3.25, 0.0, 0.9), Vector3(3.25, 0.0, -0.4)], "granero": [Vector3(2.35, 0.0, 0.5), Vector3(2.35, 0.0, -0.7)]}
+const SLOTS := {"deposito": [Vector3(3.25, 0.0, 0.9), Vector3(3.25, 0.0, -0.4)], "granero": [Vector3(2.35, 0.0, 0.5), Vector3(2.35, 0.0, -0.7)],
+	"almacen": [Vector3(3.95, 0.0, -0.45), Vector3(3.95, 0.0, -1.65)]}   # el almacén: bajo su cobertizo de la derecha (salmar_talleres_b.py)
 const STAND: float = 1.1
 
 var _users := {}                  ## persona → {obra, en_mano}

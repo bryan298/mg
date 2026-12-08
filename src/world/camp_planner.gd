@@ -23,6 +23,9 @@ const TENT_RING := Vector2(9.0, 12.0)     ## a cuántos metros del centro van la
 const TENT_CLEAR: float = 2.8
 const TENT_OBSTACLE: float = 1.7
 const TENT_DOOR: float = 2.9              ## la entrada, delante de la carpa
+const MANTA_REACH: float = 3.7            ## hasta acá de cada carpa vieja van las mantas (el último anillo)
+const MANTA_OFF_NODE: float = 1.4         ## y ninguna a menos de esto de un árbol o una roca (off_nodes)
+const MANTA_RINGS := [[0.0, 1], [2.0, 6], [MANTA_REACH, 11]]   ## sin carpas (8-dic): las mantas alrededor de cada carpa vieja (radio, cuántas): 18 por lugar, a unos 2 m una de otra (un cuerpo acostado mide 1,7)
 const PILE_RING: float = 6.5
 const PILE_GAP: float = 2.3               ## m entre pila y pila
 const PILE_CLEAR: float = 1.3
@@ -44,7 +47,7 @@ static func plan(t: TerrainData, seed: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed * 53 + 29
 	var c := t.spawn
-	var out := {"centro": c, "carpas": [], "pilas": [], "pozo": {}, "lagos": [], "clear": [], "obstacles": []}
+	var out := {"centro": c, "carpas": [], "pilas": [], "pozo": {}, "lagos": [], "clear": [], "obstacles": [], "mantas": []}
 	var tents: int = PeopleBalance.CAMP_TENTS
 	var a0 := rng.randf() * TAU
 	# Las carpas, repartidas alrededor del centro (si un lugar no sirve, se corre un poco)
@@ -55,8 +58,8 @@ static func plan(t: TerrainData, seed: int) -> Dictionary:
 		var to_c := _dir(p, c)
 		var door := p + to_c * TENT_DOOR
 		out.carpas.append({"xf": xf, "puerta": Vector3(door.x, t.ground_height(door.x, door.z), door.z)})
-		out.clear.append([Vector2(p.x, p.z), TENT_CLEAR])
-		out.obstacles.append([xf.origin, TENT_OBSTACLE])
+		out.clear.append([Vector2(p.x, p.z), TENT_CLEAR])   # el claro de siempre: agrandarlo corre los ids de los árboles guardados
+		# sin carpas (8-dic): el lugar de las mantas no es un obstáculo (las que caen sobre un árbol las saca off_nodes)
 	# Las pilas de comida, juntas en un arco entre la primera y la segunda carpa (como lo que se
 	# baja de un bote: todo en un mismo lugar); las de lo cosechado (troncos, piedras), del otro
 	# lado, entre la segunda y la tercera (paso 9.1)
@@ -81,6 +84,39 @@ static func plan(t: TerrainData, seed: int) -> Dictionary:
 		out.clear.append([Vector2(p.x, p.z), WELL_CLEAR])
 		out.obstacles.append([xf.origin, WELL_OBSTACLE])
 	out.lagos = lake_shores(t, c)
+	out.mantas = mantas(t, out.carpas.map(func(cp): return (cp.xf as Transform3D).origin), out.obstacles.map(func(o): return o[0]) + [c])
+	return out
+
+## Las mantas sin las que caen sobre un árbol o una roca (puro): `nodes`, sus lugares (Harvest.nodes, ya armado). El orden
+## de las que quedan no cambia (el reparto de PeopleSim es por índice).
+static func off_nodes(spots: Array, nodes: Array, gap: float = MANTA_OFF_NODE) -> Array:
+	var near := {}
+	for q in nodes:
+		near[Vector2i(floori(q.x / gap), floori(q.z / gap))] = (near.get(Vector2i(floori(q.x / gap), floori(q.z / gap)), []) as Array) + [q]
+	return spots.filter(func(m):
+		var c := Vector2i(floori(m.x / gap), floori(m.z / gap))
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				for q in near.get(c + Vector2i(dx, dz), []):
+					if Vector2(q.x - m.x, q.z - m.z).length() < gap: return false
+		return true)
+
+## Dónde tiende cada uno su manta (8-dic, sin carpas): alrededor de cada carpa vieja, el centro y dos
+## anillos; repartidas de a una por lugar (la primera de cada uno, después la segunda…) para que los primeros
+## no queden todos juntos. Sin agua debajo ni a menos de 2 m de `keep_off` (las pilas, el pozo, el centro del campamento).
+## Cada persona sin casa usa una sola (PeopleSim.manta_of).
+static func mantas(t: TerrainData, spots: Array, keep_off: Array = []) -> Array:
+	var out: Array = []
+	var slots: Array = []
+	for ring in MANTA_RINGS:
+		for k in int(ring[1]):
+			slots.append(Vector2.from_angle(TAU * k / int(ring[1]) + 0.3 * slots.size()) * float(ring[0]))
+	for off in slots:
+		for sp in spots:
+			var q: Vector3 = sp + Vector3(off.x, 0.0, off.y)
+			if t.is_water(q.x, q.z): continue
+			if keep_off.any(func(o): return Vector2(o.x - q.x, o.z - q.z).length() < 2.0): continue   # ni encima de una pila, del pozo o del centro
+			out.append(Vector3(q.x, t.ground_height(q.x, q.z), q.z))
 	return out
 
 ## El lugar del pozo (puro): entre WELL_RING.x y WELL_RING.y m del centro, el que tenga más agua

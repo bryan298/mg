@@ -39,7 +39,9 @@ func test_la_mejora_entera() -> void:
 	assert_eq(Sites.beds_of(h), 4)
 	assert_eq(Sites.food_cap_of(h), 12)
 	assert_eq(Sites.model_for(h), "choza")
+	s.unlock_all = true   # sin ayuntamiento, la casa no crece (8-dic, TownHall): esta prueba es de la mejora
 	assert_true(s.start_upgrade(id))
+	s.unlock_all = true   # sin ayuntamiento, la casa no crece (8-dic, TownHall): esta prueba es de la mejora
 	assert_false(s.start_upgrade(id), "una mejora por vez")
 	assert_true(Sites.is_home(h), "sigue siendo casa mientras se mejora")
 	var cost := HouseLevels.upgrade_cost(2)
@@ -73,6 +75,7 @@ func test_la_mejora_entera() -> void:
 func test_cancelar_la_mejora() -> void:
 	var s := Sites.new()
 	var id := _house(s, Vector3(20, 0, 0))
+	s.unlock_all = true   # sin ayuntamiento, la casa no crece (8-dic, TownHall): esta prueba es de la mejora
 	s.start_upgrade(id)
 	s.reserve_haul(id, "tablones", 3, 2)
 	s.deliver(id, "tablones", 2, 3)
@@ -121,10 +124,22 @@ func test_el_frio_y_las_comidas_quedan_anotadas() -> void:
 	for d in [7, 8, 9, 10, 11]: Sites.note_cold(s.get_site(id), d)
 	assert_eq((s.get_site(id).sin_lena as Array).size(), 4, "guarda los últimos 4")
 
+## Una noche de verano (12 °C) quema un poco, pero sin leña no es un día de frío: si no, en verano ninguna casa
+## subía (la auditoría del 7-dic: "falta leña: 2 días sin leña" en pleno verano).
+func test_la_noche_tibia_no_cuenta_como_dia_sin_lena() -> void:
+	var s := Sites.new()
+	var id := _house(s, Vector3(20, 0, 0))
+	s.occupied = {id: true}
+	s.burn(1.0, 12.0, 5)
+	assert_eq(s.get_site(id).get("sin_lena", []), [], "a 12 °C no hace falta la leña para crecer")
+	s.burn(1.0, PeopleBalance.HOME_COLD_C - 1.0, 6)
+	assert_eq(s.get_site(id).get("sin_lena", []), [6], "con frío de verdad, sí")
+
 func test_se_guarda() -> void:
 	var s := Sites.new()
 	var id := _house(s, Vector3(20, 0, 0))
 	s.get_site(id)["nivel"] = 2
+	s.unlock_all = true   # sin ayuntamiento, la casa no crece (8-dic, TownHall): esta prueba es de la mejora
 	s.start_upgrade(id)
 	s.reserve_haul(id, "piedra", 3, 3)
 	s.deliver(id, "piedra", 3, 3)
@@ -159,10 +174,15 @@ func test_lo_que_dice_la_ficha() -> void:
 	assert_eq(String(tx.titulo), "PARA SER CASA")
 	assert_true(bool(tx.puede))
 	assert_false("✗" in String(tx.lineas), String(tx.lineas))
+	var capped := SiteCard.grow_text(h, full, TownHall.house_level_allowed(1))   # con la casa comunal, la choza no crece (8-dic, el revisor)
+	assert_false(bool(capped.puede), "sin el ayuntamiento de nivel 3, no")
+	assert_string_contains(String(capped.lineas), "✗ Pide el ayuntamiento de nivel 3 (ayuntamiento)")
+	assert_true(bool(SiteCard.grow_text(h, full, TownHall.house_level_allowed(3)).puede), "con el de nivel 3, sí")
 	var short := full.merged({"con_ropa": 1}, true)
 	var t2 := SiteCard.grow_text(h, short)
 	assert_false(bool(t2.puede))
 	assert_string_contains(String(t2.lineas), "✗ falta ropa")
+	s.unlock_all = true   # sin ayuntamiento, la casa no crece (8-dic, TownHall): esta prueba es de la mejora
 	s.start_upgrade(id)
 	var t3 := SiteCard.grow_text(s.get_site(id), full)
 	assert_eq(String(t3.titulo), "MEJORANDO A CASA")
@@ -174,6 +194,7 @@ func test_lo_que_dice_la_ficha() -> void:
 func test_el_peon_lleva_el_material_de_la_mejora() -> void:
 	var s := Sites.new()
 	var id := _house(s, Vector3(20, 0, 0))
+	s.unlock_all = true   # sin ayuntamiento, la casa no crece (8-dic, TownHall): esta prueba es de la mejora
 	s.start_upgrade(id)
 	var st := _stocks(Vector3.ZERO, {"tablones": 10, "tejas": 10, "piedra": 10, "nabo": 20})
 	var pp := People.new()
@@ -189,6 +210,7 @@ func test_la_mejora_terminada_se_guarda_con_su_material() -> void:
 	var s := Sites.new()
 	var id := _house(s, Vector3(20, 0, 0))
 	for lvl in [2, 3]:
+		s.unlock_all = true   # sin ayuntamiento, la casa no crece (8-dic, TownHall): esta prueba es de la mejora
 		assert_true(s.start_upgrade(id))
 		var cost := HouseLevels.upgrade_cost(lvl)
 		for k in cost:
@@ -207,6 +229,7 @@ func test_la_mejora_terminada_se_guarda_con_su_material() -> void:
 func test_cancelar_con_material_en_camino() -> void:
 	var s := Sites.new()
 	var id := _house(s, Vector3(20, 0, 0))
+	s.unlock_all = true   # sin ayuntamiento, la casa no crece (8-dic, TownHall): esta prueba es de la mejora
 	s.start_upgrade(id)
 	assert_true(s.reserve_haul(id, "tejas", 4, 3))
 	assert_eq(s.cancel_upgrade(id), {}, "nada había llegado")
@@ -222,6 +245,7 @@ func test_aviso_y_prioridad() -> void:
 	var back := Sites.new()
 	back.load_state(JSON.parse_string(JSON.stringify(s.save_state())))
 	assert_eq(int(back.get_site(id).get("aviso_nivel", 0)), 2, "ya avisó")
+	back.unlock_all = true   # sin ayuntamiento, la casa no crece (8-dic, TownHall): esta prueba es de la mejora
 	assert_true(back.start_upgrade(id))
 	assert_eq(int(back.get_site(id).prioridad), 0, "la mejora arranca sin prioridad: se la da el jugador")
 
@@ -242,6 +266,7 @@ func test_la_piedra_de_la_mejora_no_va_al_camino() -> void:
 	s.get_site(id)["nivel"] = 2
 	var st := _stocks(Vector3.ZERO, {"piedra": 12})
 	assert_eq(Decider.road_stone_free(st, s), 12)
+	s.unlock_all = true   # sin ayuntamiento, la casa no crece (8-dic, TownHall): esta prueba es de la mejora
 	s.start_upgrade(id)   # a casa de piedra: pide piedra
 	var asks := int(HouseLevels.upgrade_cost(3).get("piedra", 0))
 	assert_gt(asks, 0)

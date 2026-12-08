@@ -1,6 +1,6 @@
 extends SceneTree
 const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
-## El paso 11b en el juego, con input de verdad: el mazo abre el menú y se pone la choza del
+## El paso 11b en el juego, con input de verdad: el medallón de su pestaña abre el menú y se pone la choza del
 ## pescador en la costa (tierra adentro no se puede: "lejos del agua"), con su zona dorada y los
 ## peces sobre el agua; se termina, el pescador va a un lugar de la orilla, pesca con la caña (la
 ## línea hasta la boya), saca el pez con un tirón y lo deja en la pila de la choza; el lugar
@@ -115,7 +115,7 @@ func _process(_d: float) -> bool:
 			_next()
 		1:
 			if _wait(1200): return false
-			_click(m.toolbar._build_btn.get_global_rect().get_center())
+			_click(m.toolbar.cat_button_of("pescador").get_global_rect().get_center())   # el medallón de su pestaña en la barra de construir (8-dic)
 			_next()
 		2:
 			if _wait(500): return false

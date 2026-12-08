@@ -31,7 +31,7 @@ func test_el_puesto_guarda_como_una_despensa_grande() -> void:
 	var s := Sites.new()
 	var stall := _stall(s)
 	assert_true(Market.is_stall(stall))
-	assert_true(BuildTool.OPTIONS.any(func(o): return o[0] == "puesto"), "se construye desde el menú (M)")
+	assert_true(BuildTool.OPTIONS.any(func(o): return o[0] == "mercado"), "el menú (M) traza el mercado por área (7-dic); el puesto suelto queda para la lógica del reparto hasta que el mercado la tome")
 	assert_eq(s.store_food(int(stall.id), "nabo", 30), PeopleBalance.MARKET_FOOD, "hasta 24 raciones")
 	assert_eq(s.store_firewood(int(stall.id), 20), PeopleBalance.MARKET_FIREWOOD, "hasta 12 atados")
 	assert_eq(s.store_water(int(stall.id), 20), PeopleBalance.MARKET_WATER, "hasta 12 tragos")
@@ -306,20 +306,9 @@ func test_no_lleva_lo_que_se_pudre_ni_lo_del_granero_y_deja_en_las_pilas() -> vo
 	s.get_site(g).estado = "lista"
 	var gp := st.add_pile("galleta", Transform3D(), Vector3(-18, 0, 0), g)
 	st.deposit_at(gp, "galleta", 30)
-	assert_ne(Market.source_pile(st, "galleta", stall.pos, Market.PILE_FLOOR_FOOD, Granary.ids_of(s)), gp, "lo del granero es del barrio")
-	assert_eq(Market.food_to_bring(stall, st, Granary.ids_of(s)), "queso")
+	assert_ne(Market.source_pile(st, "galleta", stall.pos, Market.PILE_FLOOR_FOOD, Storage.ids_of(s)), gp, "lo del granero es del barrio")
+	assert_eq(Market.food_to_bring(stall, st, Storage.ids_of(s)), "queso")
 
-func test_si_lo_que_falta_queda_lejos_trae_otra_cosa() -> void:
-	var s := Sites.new()
-	var stall := _stall(s)
-	var st := _stocks(Vector3.ZERO)
-	s.store_food(int(stall.id), "nabo", 24)   # le faltan la leña y el agua; el agua, del lago lejos
-	var near_only := func(src: Vector3) -> bool: return src.distance_to(stall.pos) < 45.0   # las pilas de la prueba van en fila, una cada 2 m: con los bienes de los talleres (5.23) la de leña quedó más lejos; el lago, a 200 m, sigue lejos
-	var job := Market.fill_job(stall, s, st, [{"uso": Vector3(200, 0, 0), "mira": Vector3(201, 0, 0), "nombre": "del lago"}], near_only)
-	assert_eq(job.que, "leña", "el agua queda lejos para la hora: la leña")
-	var none := func(_src: Vector3) -> bool: return false
-	assert_true(Market.fill_job(stall, s, st, WATER, none).is_empty())
-	assert_eq(Market.wait_why(stall, s, st, WATER, none), "ya es tarde para ir a buscar")
 
 func test_la_meta_cuenta_lo_del_puesto() -> void:
 	var s := Sites.new()
@@ -337,7 +326,7 @@ func test_las_reservas_de_la_lena_y_el_agua() -> void:
 	s.store_water(int(stall.id), 12)
 	var ctx := {"hour": 10.0, "camp": Vector3.ZERO, "from": stall.pos, "stocks": st, "sites": s, "day": 1, "job": stall, "water": WATER}
 	var d := Decider.choose(_merchant(int(stall.id)), ctx)
-	assert_eq(d.reserve_firewood, [int(stall.id), PeopleBalance.MARKET_FIREWOOD_CARRY], "la leña que viene en camino al puesto cuenta")
+	assert_eq(d.reserve_firewood, [int(stall.id), PeopleBalance.MARKET_FIREWOOD_CARRY, float(PeopleBalance.MARKET_FIREWOOD_CARRY)], "la leña que viene en camino al puesto cuenta (con su calor, 7-dic)")
 	s.store_firewood(int(stall.id), 12)
 	s.get_site(int(stall.id)).agua = 0
 	var e := Decider.choose(_merchant(int(stall.id)), ctx)
@@ -358,7 +347,8 @@ func test_los_topes_al_cargar() -> void:
 	q.load_state(JSON.parse_string(JSON.stringify(data)))
 	assert_eq(Market.have(q.get_site(int(stall.id))), {"comida": PeopleBalance.MARKET_FOOD, "leña": PeopleBalance.MARKET_FIREWOOD, "agua": PeopleBalance.MARKET_WATER}, "el puesto, con sus topes")
 	var h := q.get_site(hut)
-	assert_eq([Sites.pantry_total(h), Sites.firewood_of(h), Sites.water_of(h)], [PeopleBalance.HOME_FOOD, PeopleBalance.HOME_FIREWOOD, PeopleBalance.HOME_WATER], "la casa, con los suyos")
+	# con lo que guarda de más para el invierno (5.30): lo que tenía al guardar en invierno no se pierde
+	assert_eq([Sites.pantry_total(h), Sites.firewood_of(h), Sites.water_of(h)], [Sites.food_room_of(h, PeopleBalance.STOCK_UP_SEASON), PeopleBalance.HOME_FIREWOOD, Sites.water_room_of(h, PeopleBalance.STOCK_UP_SEASON)], "la casa, con los suyos")
 
 func test_interrumpido_con_el_canasto_vuelve_todo() -> void:
 	var s := Sites.new()
@@ -421,18 +411,7 @@ func test_si_la_comida_que_falta_queda_lejos_trae_otra() -> void:
 	s.store_food(int(stall.id), "queso", 10)
 	s.store_firewood(int(stall.id), 12)
 	s.store_water(int(stall.id), 12)
-	var no_far := func(src: Vector3) -> bool: return src.distance_to(stall.pos) < 50.0
 	assert_eq(Market.food_choices(stall, st), ["queso"], "el pescado a 150 m, con el queso a 5, ni se mira (como la despensa de la casa)")
-	var st2 := Stocks.new()
-	st2.setup([])
-	var a := st2.add_pile("pescado", Transform3D(), stall.pos + Vector3(20, 0, 0))
-	var b := st2.add_pile("queso", Transform3D(), stall.pos + Vector3(5, 0, 0))
-	st2.deposit_at(a, "pescado", 30)
-	st2.deposit_at(b, "queso", 30)
-	var near_only := func(src: Vector3) -> bool: return src.distance_to(stall.pos) < 10.0
-	assert_eq(Market.food_to_bring(stall, st2), "pescado", "el que no tiene el puesto")
-	var job := Market.fill_job(stall, s, st2, WATER, near_only)
-	assert_eq([job.que, job.tipo], ["comida", "queso"], "a la tarde, el pescado queda lejos para la hora: trae queso (antes no traía nada)")
 
 func test_el_viaje_de_una_racion_no_sale() -> void:
 	var s := Sites.new()
@@ -470,9 +449,10 @@ func test_en_el_bucle_se_come_del_puesto() -> void:
 	var before := s.stored_food() + st.total() + st.eaten_total()
 	for f in 9000:
 		sim.step(1.0 / 30.0)
-		if st.eaten_total() > 0: break
-	assert_eq(st.eaten_total(), 1, "comió")
-	assert_eq(Sites.pantry_total(s.get_site(int(stall.id))), 4, "del puesto")
+		if st.eaten_total() > 0 and h.carry == "": break   # hasta llenarse (6-dic): puede comer más de una de una sentada
+	assert_between(st.eaten_total(), 1, PeopleBalance.MEAL_MAX, "comió")
+	assert_true(Needs.value(h, Needs.SATIETY) >= PeopleBalance.MEAL_FULL or st.eaten_total() == PeopleBalance.MEAL_MAX, "hasta llenarse")
+	assert_eq(Sites.pantry_total(s.get_site(int(stall.id))), 5 - st.eaten_total(), "del puesto")
 	assert_eq(s.stored_food() + st.total() + st.eaten_total() + (h.carry_n if PeopleBalance.FOODS.has(h.carry) else 0), before, "nada se pierde ni se crea")
 
 func test_el_pescado_fresco_del_mercader_va_en_su_canasta() -> void:

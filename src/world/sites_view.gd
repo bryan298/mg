@@ -17,9 +17,11 @@ var air_now: Callable = Callable() ## la temperatura del aire (PeopleSim), para 
 var _cold: MultiMeshInstance3D = null   ## el medallón azul con el copo sobre la casa sin leña (GDD)
 var _cold_t := 0.0
 var cold_shown: Array = []          ## los ids que lo tienen (para las sondas)
+var tear_shown: Array = []          ## las marcadas para demoler (8-dic): el medallón rojo de la maza y la barreta (para las sondas)
 const COLD_BELOW: float = PeopleBalance.HOME_COLD_C   ## con el aire bajo esto, la casa sin leña lo muestra (el mismo umbral que el aviso y el panel)
 const COLD_AT: float = 5.3          ## la altura del medallón: apenas arriba de la cumbrera (la línea de puntos baja al techo)
 var night_now: Callable = Callable()   ## cuánto es de noche (0 … 1: Atmosphere.night_amount), para la ventana y su luz
+var stocks: Stocks = null           ## las pilas (la ropa del puesto de paños, 5.51)
 var pile_of: Callable = Callable()  ## (obra, tipo) → cuánto hay en su pila: el secadero del cazador (12b) se llena con la carne, la huerta de la curandera (12d) con las hierbas
 var harvest: Harvest = null         ## los lugares de pesca (para el muelle de la choza del pescador, 11b)
 var terrain: TerrainData = null
@@ -48,6 +50,7 @@ func setup(p_sites: Sites) -> void:
 	var sm := ShaderMaterial.new()
 	sm.shader = preload("res://src/ui/harvest_mark.gdshader")
 	if ResourceLoader.exists(Toolbar.ICONS % "cold"): sm.set_shader_parameter("tex_cold", load(Toolbar.ICONS % "cold"))   # el copo grueso de la referencia
+	if ResourceLoader.exists(Toolbar.ICONS % "demolish"): sm.set_shader_parameter("tex_demolish", load(Toolbar.ICONS % "demolish"))   # demoler (8-dic)
 	quad.material = sm
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -57,6 +60,13 @@ func setup(p_sites: Sites) -> void:
 	_cold.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_cold.custom_aabb = AABB(Vector3(-10, -50, -10), Vector3(4000, 300, 4000))
 	add_child(_cold)
+
+## A qué alto va el medallón de demoler: arriba del techo de lo que queda en pie (y nunca más bajo que el del frío).
+func _tear_at(id: int) -> float:
+	var e: Dictionary = _nodes.get(id, {})
+	var b: Node3D = e.get("building")
+	if b == null: return COLD_AT
+	return maxf(_top_of(b.find_children("*", "MeshInstance3D", true, false)) + 0.9, COLD_AT)
 
 ## El aviso de frío sobre cada casa terminada sin leña, cuando hace frío (cada medio segundo).
 func _process(delta: float) -> void:
@@ -68,13 +78,20 @@ func _process(delta: float) -> void:
 	cold_shown.clear()
 	if air < COLD_BELOW:
 		for s in sites.sites:
-			if Sites.is_home(s) and Sites.firewood_of(s) <= 0.0 and sites.lived(int(s.id)): cold_shown.append(s.id)
+			if Sites.is_home(s) and Sites.heat_of(s) <= 0.0 and sites.lived(int(s.id)): cold_shown.append(s.id)
+	tear_shown.clear()
+	for s in sites.sites:
+		if Sites.demolishing(s):
+			tear_shown.append(s.id)
+			cold_shown.erase(s.id)   # la que se demuele lleva su medallón, no el del frío
 	var mm := _cold.multimesh
-	mm.instance_count = cold_shown.size()
-	for i in cold_shown.size():
-		var s := sites.get_site(cold_shown[i])
-		mm.set_instance_transform(i, Transform3D(Basis(), s.pos + Vector3.UP * COLD_AT))
-		mm.set_instance_custom_data(i, Color(3.0, 0, 0, 0))
+	mm.instance_count = cold_shown.size() + tear_shown.size()
+	var all: Array = cold_shown + tear_shown
+	for i in all.size():
+		var s := sites.get_site(all[i])
+		var tear := i >= cold_shown.size()
+		mm.set_instance_transform(i, Transform3D(Basis(), s.pos + Vector3.UP * (_tear_at(int(s.id)) if tear else COLD_AT)))
+		mm.set_instance_custom_data(i, Color(6.0 if tear else 3.0, 0, 0, 0))
 	# Cada casa (panel 4 de la referencia): la escarcha de la fría, la ventana y la luz de la que tiene fuego
 	var night: float = night_now.call() if night_now.is_valid() else 0.0
 	for id in _nodes:
@@ -89,10 +106,12 @@ func _process(delta: float) -> void:
 			var full: int = int(Stocks.catalog(shown_kind).get("lleno", 12))
 			if shown_kind == "hierbas" and String(s.estado) == "lista": have = maxi(have, 1) if Healing.herbs_grow(GameClock.season_of(Clock.day)) else 0   # la huerta crece aunque la pila esté vacía; en invierno, pelada (aunque haya hierbas guardadas: el revisor)
 			show_levels(e.niveles, {shown_kind: have}, {shown_kind: full})
+		if e.has("smoke") and info_s.has("humo"): (e.smoke as CPUParticles3D).emitting = smokes(s, int(sites.staffed.get(int(id), 0)) > 0)   # el ahumadero y la carbonera (7-dic)
+		if bool(info_s.get("carbonera", false)) and e.get("building") != null and String(s.estado) == "lista": _show_charcoal(e, s)   # la carbonera (7-dic): la etapa del montículo
 		if not Sites.is_home(s): continue
 		var lived := sites.lived(int(id))
-		var lit := Sites.firewood_of(s) > 0.0 and lived   # una casa vacía no prende el fuego (tampoco quema)
-		var c := SnowCover.cold_toward(float(e.get("cold", 0.0)), Sites.firewood_of(s) <= 0.0 and lived, air, COLD_BELOW, 0.5)
+		var lit := Sites.heat_of(s) > 0.0 and lived   # una casa vacía no prende el fuego (tampoco quema)
+		var c := SnowCover.cold_toward(float(e.get("cold", 0.0)), Sites.heat_of(s) <= 0.0 and lived, air, COLD_BELOW, 0.5)
 		if c != float(e.get("cold", 0.0)):
 			e["cold"] = c
 			SnowCover.set_cold(e.get("snowed", []), c)
@@ -117,14 +136,14 @@ func refresh(id: int) -> void:
 		root.name = "Obra_%d" % id
 		add_child(root)
 		var frame_model: String = Sites.BUILDINGS[s.tipo].get("armazon", "")
-		_nodes[id] = {"root": root, "marker": _load("obra", root), "building": _load(Sites.model_of(s.tipo), root), "stack": _load("pila_madera", root),
-			"frame": _load(frame_model, root) if frame_model != "" else null, "dirt": _dirt(root, s.tipo)}
+		_nodes[id] = {"root": root, "marker": _load("obra", root), "building": _load(Sites.model_for(s), root), "stack": _load("pila_madera", root),
+			"frame": _load(frame_model, root) if frame_model != "" else null, "dirt": _dirt(root, s.tipo), "modelo": Sites.model_for(s)}   # el modelo con que nació (si no, el puesto nuevo se cargaba dos veces: el revisor)
 	var e: Dictionary = _nodes[id]
-	if String(s.tipo) == "choza" and String(e.get("modelo", "choza")) != Sites.model_for(s):   # la casa que crece (5.23): subió de nivel, su modelo nuevo
+	if (String(s.tipo) in ["choza", TownHall.TIPO] or s.has("rubro")) and String(e.get("modelo", Sites.model_of(s.tipo))) != Sites.model_for(s):   # y el ayuntamiento que sube de nivel (8-dic)   # la casa que crece (5.23) o el puesto que cambió de rubro (5.51): su modelo nuevo
 		if e.building: (e.building as Node).queue_free()
 		e.building = _load(Sites.model_for(s), e.root)
 		e["modelo"] = Sites.model_for(s)
-		for k in ["luz", "snowed", "andamio", "rise_building", "rise_building_on"]: e.erase(k)
+		for k in ["luz", "snowed", "cold", "andamio", "rise_building", "rise_building_on", "niveles"]: e.erase(k)   # niveles: el puesto que cambió de rubro; cold: la escarcha vuelve a empezar sobre el modelo nuevo (los revisores)
 	if not e.has("luz"):   # la ventana encendida (solo las casas la tienen): apagada desde el principio, también mientras se levanta
 		e["luz"] = (e.building as Node3D).find_child("Luz", true, false) if e.building else null
 		if e.luz != null: (e.luz as Node3D).visible = false
@@ -145,6 +164,8 @@ func refresh(id: int) -> void:
 	else:
 		b.visible = done or p > 0.0
 		if b.visible: _cut(b, e, "rise_building", 1.0 if done else rise_height(p))
+	if done and b and b.visible and Sites.demolishing(s):   # la desarman (8-dic): baja de arriba hacia abajo, al revés de como se levantó
+		_cut(b, e, "rise_building", rise_height(1.0 - float(s.demoler) / Sites.demolish_work(s)))
 	# El material que ya llegó, apilado adelante (se va gastando a medida que se levanta)
 	var want: int = int(Sites.pide_of(s).get("madera", 0))
 	var got: int = int(s.llego.get("madera", 0))
@@ -175,11 +196,16 @@ func refresh(id: int) -> void:
 		l.visible = false
 		root.add_child(l)
 		e["light"] = l
-	if e.get("luz") != null: (e.luz as Node3D).visible = done and Sites.firewood_of(s) > 0.0
+	if e.get("luz") != null: (e.luz as Node3D).visible = done and Sites.heat_of(s) > 0.0
 	if done and Sites.BUILDINGS[s.tipo].has("camas") and not e.has("smoke"):
 		e["smoke"] = _smoke(root)
+	if done and Sites.BUILDINGS[s.tipo].has("humo") and not e.has("smoke"):   # el ahumadero (7-dic): su chimenea
+		e["smoke"] = _smoke(root, Sites.BUILDINGS[s.tipo].humo)
 	if e.has("smoke"):   # la chimenea humea solo si hay fuego: leña y gente (GDD: el estado de una casa se lee sin abrir un panel)
-		(e.smoke as CPUParticles3D).emitting = Sites.firewood_of(s) > 0.0 and sites.lived(int(id))
+		if Sites.BUILDINGS[s.tipo].has("humo"): (e.smoke as CPUParticles3D).emitting = smokes(s, int(sites.staffed.get(int(id), 0)) > 0)   # el ahumadero y la carbonera (7-dic)
+		else: (e.smoke as CPUParticles3D).emitting = Sites.heat_of(s) > 0.0 and sites.lived(int(id))
+	if bool(Sites.BUILDINGS[s.tipo].get("carbonera", false)) and done and e.get("building") != null: _show_charcoal(e, s)   # la etapa del montículo, en cuanto cambia (7-dic)
+	if bool(Sites.BUILDINGS[s.tipo].get("veta", false)) and e.get("building") != null: _show_mine(e, s, done)   # la mina agotada (7-dic)
 	if bool(Sites.BUILDINGS[s.tipo].get("fosa", false)) and b:   # la fosa común (11.5·4b'): la tierra sube con los cuerpos; llena, tapada
 		var lv := Market.level(int(s.get("cuerpos", 0)), Sites.FOSA_CAP) if done else 0
 		var full: bool = done and int(s.get("cuerpos", 0)) >= Sites.FOSA_CAP
@@ -190,7 +216,15 @@ func refresh(id: int) -> void:
 		if cover: cover.visible = full
 	if bool(Sites.BUILDINGS[s.tipo].get("mercado", false)):   # el puesto: casi vacío, a medias o lleno, cada cosa (panel 1 de la referencia)
 		if not e.has("niveles"): e["niveles"] = stall_levels(b)
-		show_levels(e.niveles, Market.have(s) if done else {}, Market.caps(s))   # en obra, sin nada (se levantaba con la mercadería puesta)
+		var shown: Dictionary = Market.have(s) if done else {}
+		var caps: Dictionary = Market.caps(s)
+		if s.has("rubro") and done:   # el mercado por área (5.51): la leña y el carbón por separado, y la ropa de sus pilas
+			shown = {"comida": Sites.pantry_total(s), "leña": int(floor(Sites.firewood_of(s))), "carbon": int(floor(Sites.charcoal_of(s))), "ropa": 0}
+			caps["carbon"] = caps.get("leña", 0)
+			caps["ropa"] = Market.CLOTHES_CAP * Marketplace.CLOTHES.size()
+			if stocks:   # sus pilas (el revisor: la pila más cerca de cada cosa podía ser otra)
+				for i in Market.clothes_piles(s, stocks).values(): shown["ropa"] = int(shown["ropa"]) + int(stocks.piles[i].n)
+		show_levels(e.niveles, shown, caps)   # en obra, sin nada (se levantaba con la mercadería puesta)
 	if not e.has("andamio"): e["andamio"] = b.find_children("Andamio*", "Node3D", true, false) if b else []
 	for n in e.andamio: (n as Node3D).visible = not done   # la escalera y las tablas sueltas, solo mientras se levanta (salmar_obras.py "Andamio": el paso 3 del panel 2 del puesto)
 	var st: Node3D = e.stack
@@ -200,6 +234,11 @@ func refresh(id: int) -> void:
 		var front := float(s.get("fondo", Sites.BUILDINGS.cementerio.fondo)) * 0.5 + 1.1
 		stack_at = Vector3(Cemetery.GATE_W * 0.5 + 1.4, 0.0, front)
 		(e.marker as Node3D).position = Vector3(-Cemetery.GATE_W * 0.5 - 1.2, 0.0, front)
+	if bool(Sites.BUILDINGS[s.tipo].get("mercado_area", false)):   # el mercado (7-dic): sin el cartel de una casa (sus estacas marcan la obra)
+		(e.marker as Node3D).visible = false
+	if bool(Sites.BUILDINGS[s.tipo].get("muro", false)):   # la empalizada (7-dic): el material al costado; sin el cartel de soga de una casa (la zanja ya marca la obra)
+		stack_at = Vector3(0.0, 0.0, 2.2)
+		(e.marker as Node3D).visible = false
 	st.transform = Transform3D(Basis.from_scale(Vector3(0.6, maxf(left, 0.05), 0.6)), stack_at)
 
 ## Las partes del puesto que se prenden según lo que guarda (salmar_obras.py: "Nivel_<cosa>_<1..3>"):
@@ -378,6 +417,8 @@ static var _dirt_tex: ImageTexture = null
 func _dirt(parent: Node3D, tipo: String) -> Decal:
 	var info: Dictionary = Sites.BUILDINGS[tipo]
 	if info.get("cementerio", false): return null   # el cementerio es pasto adentro (la referencia), sin tierra pisada
+	if info.get("muro", false): return null   # la empalizada (7-dic): WallsView, sin tierra pisada alrededor
+	if info.get("mercado_area", false): return null   # el mercado (7-dic): MarketsView dibuja su piso
 	var w: float = float(info.get("ancho", info.get("solido", [info.radio * 2.0])[0])) + 2.6
 	var d: float = float(info.get("fondo", info.get("solido", [0.0, info.radio * 2.0])[1])) + 2.6
 	var dc := Decal.new()
@@ -417,13 +458,45 @@ static func dirt_texture() -> ImageTexture:
 	_dirt_tex = ImageTexture.create_from_image(img)
 	return _dirt_tex
 
+## ¿Humea su chimenea? (puro, 7-dic) El ahumadero, con leña en el fogón y su ahumador; la carbonera, mientras está
+## tapada (arde sola: no hace falta que esté el carbonero).
+static func smokes(s: Dictionary, staffed: bool) -> bool:
+	if bool(Sites.BUILDINGS.get(String(s.get("tipo", "")), {}).get("carbonera", false)): return String(s.get("estado", "")) == "lista" and Charcoal.smoking(s)
+	return int(s.get("combustible", 0)) > 0 and staffed
+
+## La carbonera (7-dic): muestra la etapa del montículo (Charcoal.stage: Etapa_vacia, _cono, _tapada, _abierta del
+## modelo) y esconde las otras. Si el modelo no las tiene, no toca nada.
+func _show_charcoal(e: Dictionary, s: Dictionary) -> void:
+	if not e.has("etapas"):
+		var found := {}
+		for k in ["vacia", "cono", "tapada", "abierta"]:
+			var n: Node3D = (e.building as Node3D).find_child("Etapa_" + k, true, false)
+			if n: found[k] = n
+		e["etapas"] = found
+	var want := Charcoal.stage(s)
+	if String(e.get("etapa", "")) == want: return
+	e["etapa"] = want
+	for k in e.etapas: (e.etapas[k] as Node3D).visible = k == want
+
+## La mina de hierro (7-dic, panel "Exhausted vein" de docs/referencias/hierro/mina_1.jpg): con la veta agotada, sin la
+## herrumbre ni la soga del torno, con yuyos; si no, al revés. Si el modelo no tiene esos nodos, no toca nada.
+func _show_mine(e: Dictionary, s: Dictionary, done: bool) -> void:
+	var empty: bool = done and sites.deposits.left_for(s) <= 0
+	if e.has("agotada") and bool(e.agotada) == empty: return
+	e["agotada"] = empty
+	for k in ["Herrumbre", "Soga"]:
+		var n: Node3D = (e.building as Node3D).find_child(k, true, false)
+		if n: n.visible = not empty
+	var weeds: Node3D = (e.building as Node3D).find_child("Yuyos", true, false)
+	if weeds: weeds.visible = empty
+
 ## El humo de la chimenea (como en la referencia): bocanadas grises que suben, se agrandan y se
 ## desvanecen. La chimenea está atrás a la derecha (tools/blender/salmar_obras.py).
 const CHIMNEY := Vector3(1.35, 4.6, -1.35)
-func _smoke(parent: Node3D) -> CPUParticles3D:
+func _smoke(parent: Node3D, at: Vector3 = CHIMNEY) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.name = "Humo"
-	p.position = CHIMNEY
+	p.position = at
 	p.amount = 18
 	p.lifetime = 5.5
 	p.preprocess = 5.0

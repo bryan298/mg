@@ -31,6 +31,8 @@ var sick_cause := ""               ## 12f: por qué se enfermó, para la carta (
 var cold_h: float = 0.0            ## 12f: horas con frío juntadas (Sickness.exposure; se guarda)
 var water_lake := false            ## 12f: el agua que lleva en el balde es del lago (se guarda)
 var coat_until: float = -1.0       ## 12e: hasta qué día le dura el abrigo de piel (-1: no tiene; se guarda)
+var bow_shots: int = 0              ## 7-dic (Archery): los tiros que le quedan a su arco (0: no tiene)
+var arrows: int = 0                 ## y las flechas que lleva en el carcaj
 var tunic_until: float = -1.0      ## los talleres (5.23): hasta qué día le dura la ropa de lino
 var shoes_until: float = -1.0      ## y los zapatos
 var wounded := false               ## 12d: herido de verdad (una mordida, un golpe), no por hambre o frío; se cura (se guarda)
@@ -138,17 +140,33 @@ static func elder_hurts(stage_now: String, what: String, roll: float, robust: bo
 func current_step() -> Dictionary:
 	return plan[step] if step >= 0 and step < plan.size() else {}
 
+## Hasta dónde llega la coronilla desde el suelo, en m (por la edad y la contextura): las barras de vida van
+## arriba y las líneas del trabajo terminan ahí (SiteCard).
+func head_height(day: float) -> float:
+	return Person.age_scale(age(day)) * PeopleBalance.MODEL_SCALE * build.x * PeopleBalance.BODY_HEIGHT
+
 ## ¿Está adentro de su carpa durmiendo? (no se dibuja ni se puede elegir)
 func hidden() -> bool:
 	if in_cradle: return true   # el bebé, en su cuna (11.5·3: la cuna se ve a la puerta)
+	if step >= 0 and step < plan.size() and plan[step].get("suelo", false) == true: return false   # el que duerme en el suelo, afuera, se ve (7-dic)
+	if step >= 0 and step < plan.size() and plan[step].get("raso", false) == true: return false   # sin casa, al raso sobre su manta (8-dic: sin carpas): se ve
 	return step >= 0 and step < plan.size() and plan[step].get("k") in ["dormir", "abrigarse", "refugiarse", "reposar", "paciente"]   # adentro: no se lo ve (12c: refugiado de los lobos o en cama, herido; 12d: en una cama de la curandera)
+
+## ¿Lo pueden alcanzar los lobos y los jabalíes? Adentro, no; arriba de la torre de vigía, tampoco (8-dic, Watchtower).
+func out_of_reach() -> bool:
+	return hidden() or (not walking and step >= 0 and step < plan.size() and String(plan[step].get("k", "")) == "vigilar")
+
+## ¿Está acostado o abrigándose, adentro o al raso sobre su manta? Es lo que antes era "adentro de la carpa": descansa
+## como dormido y no lo llaman la alarma ni la campana (8-dic: sin carpas se lo ve, pero sigue acostado).
+func resting() -> bool:
+	return hidden() or (step >= 0 and step < plan.size() and plan[step].get("raso", false) == true)
 
 # ── Guardar y cargar ───────────────────────────────────────────────────────
 
 func save_state() -> Dictionary:
 	return {"id": id, "nombre": name, "sexo": sex, "nacio": born, "rol": role, "rasgos": traits.duplicate(),
 		"familia": family, "pareja": partner, "padres": parents.duplicate(), "casa": home, "contextura": [build.x, build.y], "aspecto": look.duplicate(), "pos": [position.x, position.y, position.z],
-		"salud": snappedf(health, 0.01), "necesidades": needs.duplicate(true), "comidas": meals.duplicate(), "lleva": carry, "lleva_n": carry_n, "carretilla": barrow, "buey": ox, "puesto": job, "recuerdos": memories.duplicate(true), "vinculos": bonds.duplicate(true), "luto": mourns.duplicate(), "caido": snappedf(fallen, 0.0001), "lo_lleva": carried_by, "herida_de": wound_cause, "abrigo_hasta": snappedf(coat_until, 0.0001), "ropa_hasta": snappedf(tunic_until, 0.0001), "zapatos_hasta": snappedf(shoes_until, 0.0001), "agua_de_lago": water_lake, "enfermo": sick, "enfermo_hasta": snappedf(sick_until, 0.0001), "enfermo_de": sick_cause, "horas_frio": snappedf(cold_h, 0.001), "herido": wounded, "curado_hasta": snappedf(treated_until, 0.0001), "con_hierbas": treated_herbs, "tumba_dia": visited_day, "tumba_tirada": [visit_roll.x, visit_roll.y],
+		"salud": snappedf(health, 0.01), "necesidades": needs.duplicate(true), "comidas": meals.duplicate(), "lleva": carry, "lleva_n": carry_n, "carretilla": barrow, "buey": ox, "puesto": job, "recuerdos": memories.duplicate(true), "vinculos": bonds.duplicate(true), "luto": mourns.duplicate(), "caido": snappedf(fallen, 0.0001), "lo_lleva": carried_by, "herida_de": wound_cause, "abrigo_hasta": snappedf(coat_until, 0.0001), "arco_tiros": bow_shots, "flechas": arrows, "ropa_hasta": snappedf(tunic_until, 0.0001), "zapatos_hasta": snappedf(shoes_until, 0.0001), "agua_de_lago": water_lake, "enfermo": sick, "enfermo_hasta": snappedf(sick_until, 0.0001), "enfermo_de": sick_cause, "horas_frio": snappedf(cold_h, 0.001), "herido": wounded, "curado_hasta": snappedf(treated_until, 0.0001), "con_hierbas": treated_herbs, "tumba_dia": visited_day, "tumba_tirada": [visit_roll.x, visit_roll.y],
 		"animo_dias": snappedf(mood_avg, 0.01), "desesperado_desde": snappedf(despair_since, 0.001), "aviso_irse": leave_warned,
 		"plan": plan.duplicate(true), "paso": step, "paso_t": step_t, "azar": SaveGame.big(rng.state)}
 
@@ -206,6 +224,8 @@ func load_state(d: Dictionary) -> void:
 	fallen = SaveGame.num(d, "caido", -1.0)   # 12c: caído, esperando que lo levanten
 	wound_cause = SaveGame.text(d, "herida_de", "")
 	coat_until = SaveGame.num(d, "abrigo_hasta", -1.0)
+	bow_shots = clampi(SaveGame.whole(d, "arco_tiros", 0), 0, Archery.BOW_SHOTS)   # 7-dic: las viejas, sin arco (lo va a buscar)
+	arrows = clampi(SaveGame.whole(d, "flechas", 0), 0, Archery.QUIVER)
 	tunic_until = SaveGame.num(d, "ropa_hasta", -1.0)   # una partida de antes de los talleres: sin ropa ni zapatos
 	shoes_until = SaveGame.num(d, "zapatos_hasta", -1.0)
 	water_lake = bool(d.get("agua_de_lago", false))

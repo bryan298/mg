@@ -6,9 +6,10 @@ extends CanvasLayer
 ## bajan el cupo del edificio de ese oficio que tenga lugar (y lo fijan: dejan de ser automáticos).
 ## Lee la gente y las obras; las órdenes van por Sites.
 
-const ROWS := [["lenador", "axe", "Leñadores"], ["recolectora", "basket", "Recolectores"], ["lenera", "firewood", "Hacheros"], ["pescador", "rod", "Pescadores"], ["salina", "rake", "Salineros"], ["saladero", "salted_fish", "Saladeros"], ["granja", "sickle", "Labradores"], ["corral", "ox", "Boyeros"], ["puesto", "food", "Mercaderes"], ["cazador", "raw_meat", "Cazadores"], ["curandera", "herbs", "Curanderos"], ["curtiduria", "leather", "Curtidores"],
+const ROWS := [["lenador", "axe", "Leñadores"], ["recolectora", "basket", "Recolectores"], ["lenera", "firewood", "Hacheros"], ["pescador", "rod", "Pescadores"], ["salina", "rake", "Salineros"], ["saladero", "salted_fish", "Saladeros"], ["ahumadero", "smoked_fish", "Ahumadores"], ["carbonera", "charcoal", "Carboneros"], ["gallinero", "eggs", "Gallineros"], ["corral_cabras", "milk", "Cabreros"], ["mina_hierro", "iron_ore", "Mineros"], ["horno_metales", "iron_ingot", "Fundidores"], ["arqueria", "bow", "Flecheros"], ["torre_vigia", "arrows", "Vigías"], ["granja", "sickle", "Labradores"], ["corral", "ox", "Boyeros"], ["puesto", "food", "Mercaderes"], ["cazador", "raw_meat", "Cazadores"], ["curandera", "herbs", "Curanderos"], ["curtiduria", "leather", "Curtidores"],
 	["molino", "flour", "Molineros"], ["panaderia", "bread", "Panaderos"], ["tejedor", "cloth", "Tejedores"], ["sastre", "clothes", "Sastres"], ["zapatero", "shoes", "Zapateros"],
-	["aserradero", "planks", "Aserradores"], ["barrero", "clay", "Barreros"], ["horno_tejas", "tiles", "Tejeros"], ["cantera", "stone", "Canteros"]]   ## todo edificio con puestos (lo vigila test_lena)
+	["aserradero", "planks", "Aserradores"], ["barrero", "clay", "Barreros"], ["horno_tejas", "tiles", "Tejeros"], ["cantera", "stone", "Canteros"],
+	["granero", "sack", "Despenseros"], ["almacen", "barrow_full", "Almaceneros"]]   # 5.35: los que traen al granero y al almacén   ## todo edificio con puestos (lo vigila test_lena)
 
 var sites: Sites = null
 var people: People = null

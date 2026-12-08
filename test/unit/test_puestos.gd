@@ -301,3 +301,22 @@ func test_la_ventana_de_oficios() -> void:
 	assert_eq(s.get_site(a).cupo + s.get_site(b).cupo, 4)
 	assert_false(ProfessionsWindow.raise(s, "lenador"), "llenos: no hay dónde")
 	assert_false(ProfessionsWindow.raise(s, "recolectora"), "sin edificio no hay dónde")
+
+## Otro viaje solo si le da para volver a su cama antes de la noche (la auditoría del 7-dic: el recolector que vive lejos
+## juntaba hasta las 19.54 y caminaba cinco horas de noche; se levantaba con hambre y la comida a dos horas).
+func test_sigue_trabajando_aunque_la_cama_quede_lejos() -> void:
+	var w := _zone_world()
+	var pp := People.new()
+	var p := _adult(pp, w.lodge + Vector3(0, 0, 4))
+	p.job = w.id
+	var ctx := _ctx(w, p)
+	ctx["tent"] = w.lodge + Vector3(0, 0, 150)   # su cama, a 150 m: 5 h de camino
+	ctx["hour"] = 10.0
+	assert_eq(Decider.choose(p, ctx).why[0][0], "oficio", "a las 10, tala")
+	ctx["hour"] = 15.0
+	var d := Decider.choose(p, ctx)
+	assert_eq(d.why[0][0], "oficio", "a las 15 también: ya no hay hora de acostarse (7-dic)")
+	var said := Plan.describe(d.plan[1]) if d.plan.size() > 1 else ""
+	assert_true(d.why[0][0] != "puesto" or said.contains("es tarde para otro viaje"), "y si espera, dice por qué: %s" % said)
+	ctx["tent"] = w.lodge + Vector3(0, 0, 6)   # con la cama al lado, sí
+	assert_eq(Decider.choose(p, ctx).why[0][0], "oficio", "con la cama al lado, a las 15 sigue")

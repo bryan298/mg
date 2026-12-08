@@ -35,15 +35,23 @@ const BUILDINGS := {
 		"puestos": 2, "oficio": ["leñador", "leñadora"], "oficios": "leñadores", "zona": 24.0, "cosecha": "arbol",
 		"pilas": [["madera", Vector3(3.0, 0.0, -0.4)]], "solido": [3.6, 3.0]},
 	"recolectora": {"nombre": "choza de la recolectora", "fem": true, "pide": {"madera": 3}, "trabajo": 45.0, "radio": 1.9, "constructores": 2,
-		"puestos": 2, "oficio": ["recolector", "recolectora"], "oficios": "recolectores", "zona": 30.0, "cosecha": "bayas",
+		"puestos": 2, "oficio": ["recolector", "recolectora"], "oficios": "recolectores", "zona": 50.0, "cosecha": "bayas",   # era 30: la mejor zona cerca del pueblo tenía 3 a 7 matas y quedaba vacía a media mañana del primer día (la auditoría del 7-dic)
 		"pilas": [["bayas", Vector3(2.6, 0.0, -0.3)]], "solido": [3.0, 3.0]},
 	## La cabaña del cazador (paso 12b; docs/referencias/fase12/caza_1_cazador.jpg): el cazador sale a su
 	## zona, caza un ciervo de un manchón que esté por encima del límite (Hunting.LIMIT), lo trae al hombro
 	## y lo carnea en la mesa (`mesa`): la carne a su pila y la piel apilada. `caza`: su oficio no cosecha
 	## nodos fijos, la presa se mueve (WildlifeRun).
+	# La torre de vigía (8-dic, Watchtower; docs/AYUNTAMIENTO.md): un vigía con arco y flechas le tira desde arriba a los
+	# lobos y jabalíes; cuántas se pueden poner lo dice el nivel del ayuntamiento (TownHall.towers_allowed). Medidas del
+	# modelo (salmar_empalizada.py, medidas.json): el "Puesto" del arquero a 4 m, el pie de la escalera adelante (+Z).
+	"torre_vigia": {"nombre": "torre de vigía", "fem": true, "pide": {"madera": 12, "piedra": 4}, "trabajo": 70.0, "radio": 1.8, "constructores": 2,
+		"puestos": 1, "oficio": ["vigía", "vigía"], "oficios": "vigías", "vigia": true, "alcance": 30.0,
+		"puesto_arquero": Vector3(0.0, 4.0, -0.1), "escalera": Vector3(0.45, 0.0, 2.3), "solido": [2.82, 3.41], "armazon": "armazon_torre_vigia"},
 	"cazador": {"nombre": "cabaña del cazador", "fem": true, "pide": {"madera": 8}, "trabajo": 55.0, "radio": 2.6, "constructores": 2,
 		"puestos": 1, "oficio": ["cazador", "cazadora"], "oficios": "cazadores", "zona": 55.0, "caza": true, "mesa": Vector3(2.25, 0.0, 1.45),
-		"pilas": [["carne", Vector3(-2.55, 0.0, 0.55)], ["piel", Vector3(3.75, 0.0, 3.0)]], "solido": [3.3, 3.7], "armazon": "armazon_cazador"},   # tools/blender/salmar_caza.py: la mesa bajo el alero (a la derecha), el secadero adelante; bajo el alero se camina
+		"pilas": [["carne", Vector3(-2.55, 0.0, 0.55)], ["piel", Vector3(3.75, 0.0, 3.0)],
+			["arco", Vector3(-2.75, 0.0, 1.8), Vector3(-1.0, 0.0, 0.0)], ["flechas", Vector3(-2.65, 0.0, 2.85), Vector3(-1.0, 0.0, 0.0)]],   # 7-dic (Archery): los arcos y las flechas, al costado izquierdo, mirando afuera
+		"solido": [3.3, 3.7], "armazon": "armazon_cazador"},   # tools/blender/salmar_caza.py: la mesa bajo el alero (a la derecha), el secadero adelante; bajo el alero se camina
 	## La choza de la curandera (paso 12d; docs/referencias/fase12/salud_4_curandero.jpg): cura a los heridos
 	## a su mesa (`mesa`) o en sus camas (`camas_cura`, adentro: `camas_pos`), y junta hierbas de su huerta
 	## (`huerta`) de primavera a otoño. `cura`: su oficio (Healing). `camas_cura`: las de los pacientes ("camas" a secas la haría una casa). Los lugares, del modelo (salmar_curandera.py).
@@ -133,27 +141,121 @@ const BUILDINGS := {
 		"taller": {"de": "arcilla", "n_de": 2, "a": "tejas", "n_a": 4, "s": 40.0, "que": "moldea y cuece las tejas", "va": "va a buscar arcilla", "con": "leña", "n_con": 2},
 		"pilas": [["tejas", Vector3(3.8, 0.0, -0.3)]], "solido": [5.66, 2.72], "solido_c": [-0.06, -0.32], "armazon": "armazon_horno_tejas"},
 	"cantera": {"nombre": "cantera", "fem": true, "pide": {"madera": 4}, "trabajo": 50.0, "radio": 5.0, "constructores": 2,
-		"puestos": 2, "oficio": ["cantero", "cantera"], "oficios": "canteros", "rocas": true, "mesa": Vector3(-0.6, 0.0, -0.17),
+		"puestos": 2, "oficio": ["cantero", "cantera"], "oficios": "canteros", "rocas": true, "yacimiento": "piedra", "mesa": Vector3(-0.6, 0.0, -0.17),
 		"taller": {"de": "", "a": "piedra", "n_a": 1, "s": 30.0, "que": "corta un bloque de piedra"},
 		"pilas": [["piedra", Vector3(4.5, 0.0, 0.7)]], "solido": [6.02, 3.73], "solido_c": [0.01, -2.14], "armazon": "armazon_cantera"},
 	"barrero": {"nombre": "barrero", "fem": false, "pide": {"madera": 2}, "trabajo": 30.0, "radio": 3.0, "constructores": 2,
-		"puestos": 1, "oficio": ["barrero", "barrera"], "oficios": "barreros", "orilla": true, "mesa": Vector3(0.15, 0.0, 1.17),
+		"puestos": 1, "oficio": ["barrero", "barrera"], "oficios": "barreros", "orilla": true, "yacimiento": "arcilla", "mesa": Vector3(0.15, 0.0, 1.17),
 		"taller": {"de": "", "a": "arcilla", "n_a": 2, "s": 25.0, "que": "saca arcilla del pozo", "herramienta": "pala"},
 		"pilas": [["arcilla", Vector3(2.7, 0.0, -0.3)]], "solido": [3.23, 3.54], "solido_c": [-0.13, -0.73], "armazon": "armazon_barrero"},
 	"saladero": {"nombre": "saladero", "fem": false, "pide": {"madera": 4}, "trabajo": 55.0, "radio": 2.3, "constructores": 2,
 		"puestos": 1, "oficio": ["saladero", "saladera"], "oficios": "saladeros",
 		"sala": {"de": "pescado_fresco", "a": "pescado", "con": "sal"}, "mesa": Vector3(-0.7, 0.0, 2.0),
 		"pilas": [["pescado", Vector3(2.8, 0.0, -0.2)]], "solido": [3.6, 2.8]},
+	## El ahumadero (7-dic; docs/ALDEANOS.md 5.45; referencia docs/referencias/ahumadero/ahumadero_1.jpg; el modelo,
+	## tools/blender/salmar_ahumadero.py): un cobertizo abierto, no una casa (decisión del usuario). Como el de Farthest
+	## Frontier, ahuma carne y pescado fresco con leña (dos recetas: `recetas`, Crafts.recipes); lo ahumado dura como el
+	## queso y va al granero. El ahumador hace lo que más se pudre primero (Decider: Stocks.rot_rate). De a 4 por viaje: con 2, la
+	## emulación de 84 días mostró que caminaba el doble de lo que ahumaba (el pescador a 61 m). Números PROPUESTOS.
+	"ahumadero": {"nombre": "ahumadero", "fem": false, "pide": {"madera": 6, "piedra": 2}, "trabajo": 60.0, "radio": 3.0, "constructores": 2,
+		"puestos": 1, "oficio": ["ahumador", "ahumadora"], "oficios": "ahumadores", "mesa": Vector3(0.0, 0.0, 1.51),
+		"taller": {"de": "carne", "n_de": 4, "a": "carne_ahumada", "n_a": 4, "s": 50.0, "que": "cuelga la carne y la ahuma", "va": "va a buscar carne para ahumar", "con": "leña", "n_con": 2, "fuego": "el fogón"},
+		"recetas": [{"de": "carne", "n_de": 4, "a": "carne_ahumada", "n_a": 4, "s": 50.0, "que": "cuelga la carne y la ahuma", "va": "va a buscar carne para ahumar", "con": "leña", "n_con": 2, "fuego": "el fogón"},
+			{"de": "pescado_fresco", "n_de": 4, "a": "pescado_ahumado", "n_a": 4, "s": 50.0, "que": "cuelga el pescado y lo ahuma", "va": "va a buscar pescado fresco para ahumar", "con": "leña", "n_con": 2, "fuego": "el fogón"}],
+		"pilas": [["carne_ahumada", Vector3(-3.35, 0.0, 0.05)], ["pescado_ahumado", Vector3(3.45, 0.0, 0.05)]], "solido": [3.87, 2.77], "armazon": "armazon_ahumadero",
+		"humo": Vector3(0.0, 4.52, -0.42)},   # la boca de la chimenea (el vacío "Humo" del modelo): humea con fuego en el fogón
+	## El gallinero (7-dic, pedido del usuario; referencia docs/referencias/animales/gallinero_1.jpg; el modelo,
+	## tools/blender/salmar_gallinero.py; las gallinas, salmar_gallina.py): el gallinerito en patas en su patio cercado,
+	## no una casa. Las gallinas vienen con el edificio (Livestock.initial_flock; después se comprarán) y ponen de la
+	## primavera al otoño; el gallinero junta los huevos (`Mesa`, los nidales) y en invierno les lleva grano al comedero.
+	"gallinero": {"nombre": "gallinero", "fem": false, "pide": {"madera": 4}, "trabajo": 40.0, "radio": 2.6, "constructores": 2,
+		"puestos": 1, "oficio": ["gallinero", "gallinera"], "oficios": "gallineros", "mesa": Vector3(-1.14, 0.0, 0.17),
+		"animales": {"especie": "gallina", "inicial": 6, "da": "huevos", "por_dia": 0.5, "lote": 4, "come": "grano", "come_por_dia": 0.25,
+			"patio": [-2.0, -1.5, 2.0, 1.5], "comedero": Vector3(1.3, 0.0, -0.95), "puerta": Vector3(1.25, 0.0, 1.75), "que": "junta los huevos de los nidales"},
+		"pilas": [["huevos", Vector3(2.62, 0.0, 2.38)]], "solido": [1.72, 1.26], "solido_c": [-0.9, -0.61], "armazon": "armazon_gallinero"},   # salmar_gallinero.py (medidas.json): el gallinerito atrás a la izquierda; la portera adelante a la derecha
+	## El corral de cabras con su quesería (7-dic, pedido del usuario; referencia docs/referencias/animales/cabras_1.jpg;
+	## el modelo, tools/blender/salmar_cabras.py; las cabras, salmar_cabra.py): la cerca de travesaños con el alero de
+	## atrás y la mesa del queso en una esquina. Las cabras vienen con el edificio (Livestock) y dan leche de la
+	## primavera al otoño; la cabrera las ordeña (`ordene`) y hace queso con sal en la mesa (`taller`: la sal se guarda
+	## adentro como la leña del horno). En invierno comen gavillas del comedero. Números PROPUESTOS.
+	"corral_cabras": {"nombre": "corral de cabras", "fem": false, "pide": {"madera": 6}, "trabajo": 50.0, "radio": 3.2, "constructores": 2,
+		"puestos": 1, "oficio": ["cabrero", "cabrera"], "oficios": "cabreros", "mesa": Vector3(2.03, 0.0, 1.71),
+		"animales": {"especie": "cabra", "inicial": 4, "da": "leche", "por_dia": 0.75, "lote": 3, "come": "gavilla", "come_por_dia": 0.5,
+			"patio": [-2.7, -1.47, 1.14, 2.2], "comedero": Vector3(-2.0, 0.0, -1.52), "ordene": Vector3(-0.15, 0.0, 0.55), "puerta": Vector3(-0.95, 0.0, 2.5), "que": "ordeña las cabras"},
+		"taller": {"de": "leche", "n_de": 4, "a": "queso", "n_a": 2, "s": 45.0, "que": "cuaja la leche y prensa el queso", "va": "va a buscar la leche", "con": "sal", "n_con": 1, "fuego": "la quesería"},
+		"pilas": [["leche", Vector3(3.85, 0.0, 1.95), Vector3(1.0, 0.0, 0.0)], ["queso", Vector3(3.85, 0.0, 0.95), Vector3(1.0, 0.0, 0.0)]],   # afuera de la cerca de la derecha, junto a la quesería
+		"solido": [4.06, 0.72], "solido_c": [-1.02, -2.13], "armazon": "armazon_corral_cabras"},   # salmar_cabras.py (medidas.json): el alero de atrás a la izquierda; la mesa del queso adelante a la derecha
+	## La arquería (7-dic, pedido del usuario; referencia docs/referencias/defensa/arqueria_1.jpg; el modelo,
+	## tools/blender/salmar_arqueria.py; investigación en docs/investigacion/defensa_ff.md): el flechero de Farthest
+	## Frontier. Un alero abierto con el banco y la prensa, el estante de duelas y la mesa de las plumas. Dos recetas
+	## (Archery): de un tronco, 18 flechas; de un tablón y un atado de lino (la cuerda, guardado adentro), un arco. Hace
+	## lo que más falta contra su `meta` (en Farthest Frontier el jugador elige la proporción). Números PROPUESTOS.
+	"arqueria": {"nombre": "arquería", "fem": true, "pide": {"madera": 4, "tablones": 2}, "trabajo": 50.0, "radio": 3.0, "constructores": 2,
+		"puestos": 1, "oficio": ["flechero", "flechera"], "oficios": "flecheros", "mesa": Vector3(-1.25, 0.0, 1.6),
+		"taller": {"de": "madera", "n_de": 1, "a": "flechas", "n_a": 18, "s": 40.0, "que": "talla las flechas y les ata las plumas", "va": "va a buscar un tronco para las flechas", "meta": 36},
+		"recetas": [{"de": "madera", "n_de": 1, "a": "flechas", "n_a": 18, "s": 40.0, "que": "talla las flechas y les ata las plumas", "va": "va a buscar un tronco para las flechas", "meta": 36},
+			{"de": "tablones", "n_de": 1, "a": "arco", "n_a": 1, "s": 60.0, "que": "curva la duela y le pone la cuerda", "va": "va a buscar un tablón para el arco", "con": "lino", "n_con": 1, "fuego": "la arquería", "meta": 4}],
+		"pilas": [["arco", Vector3(0.35, 0.0, 2.2)], ["flechas", Vector3(2.3, 0.0, 1.25)]], "solido": [4.06, 2.85], "solido_c": [-0.31, 0.05], "armazon": "armazon_arqueria"},   # salmar_arqueria.py (medidas.json): el banco adelante a la izquierda; las pilas afuera del alero, adelante
+	## La mina de hierro (7-dic, pedido del usuario; referencia docs/referencias/hierro/mina_1.jpg; el modelo,
+	## tools/blender/salmar_mina_hierro.py): la cara de roca con herrumbre, el socavón, el pozo con el torno y el alero de
+	## las herramientas. Va junto a una veta de hierro (`veta`, Deposits: las de la semilla) y saca de a un trozo de
+	## mineral hasta que la veta se agota (poquito: 40 a 60); agotada se ve sin herrumbre ni soga, con yuyos
+	## (SitesView._show_mine). Como las de Manor Lords y Farthest Frontier; la mina profunda, después.
+	"mina_hierro": {"nombre": "mina de hierro", "fem": true, "pide": {"madera": 6}, "trabajo": 60.0, "radio": 4.0, "constructores": 2,
+		"puestos": 2, "oficio": ["minero", "minera"], "oficios": "mineros", "veta": true, "yacimiento": "hierro", "mesa": Vector3(0.75, 0.0, -0.77),
+		"taller": {"de": "", "a": "mineral", "n_a": 1, "s": 40.0, "que": "pica la veta de hierro", "herramienta": "pico"},
+		"pilas": [["mineral", Vector3(2.3, 0.0, 1.35)]], "solido": [6.29, 2.06], "solido_c": [0.02, -1.93], "armazon": "armazon_mina_hierro"},   # salmar_mina_hierro.py (medidas.json): la roca, el socavón y el alero atrás; el pozo adelante se camina
+	## El horno de metales (7-dic, pedido del usuario; referencia docs/referencias/hierro/horno_1.jpg; el modelo,
+	## tools/blender/salmar_horno_metales.py): el horno de reducción de Manor Lords (la fundición de Farthest Frontier),
+	## de barro y piedra bajo un techo abierto, con los fuelles y el yunque. 2 de mineral y 1 bolsa de carbón (guardada
+	## adentro, como la leña de los hornos) dan 1 lingote. Números PROPUESTOS.
+	"horno_metales": {"nombre": "horno de metales", "fem": false, "pide": {"piedra": 6, "madera": 3, "arcilla": 4}, "trabajo": 70.0, "radio": 2.8, "constructores": 2,
+		"puestos": 1, "oficio": ["fundidor", "fundidora"], "oficios": "fundidores", "mesa": Vector3(0.0, 0.0, 1.0),
+		"taller": {"de": "mineral", "n_de": 2, "a": "lingote", "n_a": 1, "s": 60.0, "que": "funde el mineral y martilla el lingote", "va": "va a buscar mineral de hierro", "con": "carbon", "n_con": 1, "fuego": "el horno de metales"},
+		"pilas": [["lingote", Vector3(2.75, 0.0, 1.3)]], "solido": [3.76, 2.76], "solido_c": [-0.35, -0.51], "armazon": "armazon_horno_metales",
+		"humo": Vector3(0.0, 2.02, -0.25)},   # salmar_horno_metales.py (medidas.json): la boca de arriba del horno humea con carbón adentro y su fundidor
+	## La carbonera (7-dic, pedido del usuario; referencia docs/referencias/carbonera/carbonera_1.jpg; el modelo,
+	## tools/blender/salmar_carbonera.py): el montículo de leña tapado con tierra que arde solo (Charcoal), en el
+	## suelo tiznado, con un alero de ramas abierto para las herramientas; no es una casa. Va junto a la leñera:
+	## apila 12 atados, la tapa, arde 12 horas y da 6 bolsas de carbón, que calientan las casas el doble por bulto
+	## (PeopleBalance.CHARCOAL_HEAT). Etapas en el modelo (Etapa_vacia, _cono, _tapada, _abierta). Números PROPUESTOS.
+	"carbonera": {"nombre": "carbonera", "fem": true, "pide": {"madera": 3}, "trabajo": 40.0, "radio": 3.2, "constructores": 2,
+		"puestos": 1, "oficio": ["carbonero", "carbonera"], "oficios": "carboneros", "carbonera": true, "mesa": Vector3(0.0, 0.0, 1.76),
+		"pilas": [["carbon", Vector3(-2.3, 0.0, 1.55)]], "solido": [3.93, 5.09], "solido_c": [0.39, -0.92], "armazon": "armazon_carbonera",
+		"humo": Vector3(0.0, 1.3, 0.0)},   # salmar_carbonera.py (medidas.json): el montículo y el alero atrás a la derecha; la boca de arriba (el vacío "Humo") humea mientras está tapada
 	## El pozo (10c, como el de Manor Lords): donde hay agua dulce debajo (`well_why_not`); terminado,
 	## toman y llenan el balde ahí como en el pozo viejo del campamento (`water_points`).
 	"pozo": {"nombre": "pozo", "fem": false, "pide": {"piedra": 4, "madera": 1}, "trabajo": 50.0, "radio": 1.3, "constructores": 2,
 		"pozo": true, "modelo": "pozo_aldea", "armazon": "armazon_pozo"},   # el del barrio, no el viejo del campamento (docs/referencias/fase10)
-	## El granero (10c): una pila por cada comida que dura, adelante; los peones lo llenan desde el
-	## campamento (Granary) y los vecinos llenan ahí su despensa. Bajo techo (`techo` en sus pilas).
+	## El granero (10c; con su gente desde 5.35, como Manor Lords): guarda toda la comida de despensa (`almacena`)
+	## hasta `tope`, una pila por comida: adelante las cuatro de siempre, al costado izquierdo y atrás las otras
+	## seis (el tercer dato de una pila: hacia dónde se para el que saca o deja). Sus despenseros la van a buscar
+	## a las pilas de la granja, el cazador, el pescador… (Storage) y los vecinos llenan ahí su despensa. Bajo
+	## techo (`techo` en sus pilas): lo fresco se pudre más despacio.
+	## El ayuntamiento (8-dic, TownHall; docs/AYUNTAMIENTO.md): uno por aldea, cinco niveles por mejora (como la casa);
+	## desbloquea edificios, deja crecer las casas y da torres de arquero. El modelo, el de su nivel (TownHall.model).
+	"ayuntamiento": {"nombre": "casa comunal", "fem": true, "pide": {"madera": 10, "piedra": 4}, "trabajo": 90.0, "radio": 3.6, "constructores": 3,
+		"solido": [6.4, 4.2], "armazon": "armazon_ayuntamiento"},
 	"granero": {"nombre": "granero", "fem": false, "pide": {"madera": 6, "piedra": 2}, "trabajo": 80.0, "radio": 2.3, "constructores": 3,
 		"granero": true, "techo": true, "armazon": "armazon_granero",
-		"pilas": [["galleta", Vector3(-2.7, 0.0, 2.7)], ["pescado", Vector3(-1.35, 0.0, 2.7)], ["queso", Vector3(1.35, 0.0, 2.7)], ["manzanas", Vector3(2.7, 0.0, 2.7)]],   # de a dos, con la escalerita en el medio
+		"puestos": 2, "oficio": ["despensero", "despensera"], "oficios": "despenseros", "tope": 200,
+		"almacena": ["galleta", "pescado", "queso", "manzanas", "nabo", "habas", "bayas", "carne", "pan", "pescado_fresco", "carne_ahumada", "pescado_ahumado"],
+		"pilas": [["galleta", Vector3(-2.7, 0.0, 2.7)], ["pescado", Vector3(-1.35, 0.0, 2.7)], ["queso", Vector3(1.35, 0.0, 2.7)], ["manzanas", Vector3(2.7, 0.0, 2.7)],
+			["nabo", Vector3(-3.2, 0.0, 1.0), Vector3(-1.0, 0.0, 0.0)], ["habas", Vector3(-3.2, 0.0, -0.25), Vector3(-1.0, 0.0, 0.0)], ["bayas", Vector3(-3.2, 0.0, -1.5), Vector3(-1.0, 0.0, 0.0)],
+			["carne", Vector3(-1.35, 0.0, -2.7), Vector3(0.0, 0.0, -1.0)], ["pan", Vector3(0.0, 0.0, -2.7), Vector3(0.0, 0.0, -1.0)], ["pescado_fresco", Vector3(1.35, 0.0, -2.7), Vector3(0.0, 0.0, -1.0)],
+			["carne_ahumada", Vector3(-2.7, 0.0, -2.7), Vector3(0.0, 0.0, -1.0)], ["pescado_ahumado", Vector3(2.7, 0.0, -2.7), Vector3(0.0, 0.0, -1.0)]],   # adelante de a dos, con la escalerita en el medio; lo ahumado (7-dic), en las esquinas de atrás (al costado derecho tapaba las carretillas: el revisor)
 		"solido": [3.6, 3.0]},
+	## El almacén (5.35, pedido del usuario; como el Storehouse de Manor Lords): guarda lo que no es comida y
+	## usan las casas, las obras y los talleres (`almacena`), hasta `tope`, una pila por cosa bajo el alero del
+	## frente. Sus almaceneros la van a buscar a las pilas de los talleres, con las dos carretillas (Storage).
+	## El modelo, de la referencia del usuario (docs/referencias/almacen/almacen_1_edificio.jpg; salmar_talleres_b.py).
+	"almacen": {"nombre": "almacén", "fem": false, "pide": {"madera": 8, "piedra": 2}, "trabajo": 90.0, "radio": 3.4, "constructores": 3,
+		"techo": true, "modelo": "almacen", "puestos": 2, "oficio": ["almacenero", "almacenera"], "oficios": "almaceneros", "tope": 200,
+		"almacena": ["leña", "tablones", "tejas", "piel", "abrigo", "tela", "ropa", "zapatos", "carbon", "lingote"],
+		"pilas": [["leña", Vector3(-2.8, 0.0, 0.05)], ["tablones", Vector3(-2.0, 0.0, 0.05)], ["tejas", Vector3(-1.2, 0.0, 0.05)], ["piel", Vector3(-0.4, 0.0, 0.05)],
+			["abrigo", Vector3(0.4, 0.0, 0.05)], ["tela", Vector3(1.2, 0.0, 0.05)], ["ropa", Vector3(2.0, 0.0, 0.05)], ["zapatos", Vector3(2.8, 0.0, 0.05)],   # en el piso del galpón, adelante de los estantes: el que saca o deja se para afuera
+			["carbon", Vector3(-2.8, 0.0, -2.95), Vector3(0.0, 0.0, -1.0)], ["lingote", Vector3(2.8, 0.0, -2.95), Vector3(0.0, 0.0, -1.0)]],   # el carbón y los lingotes (7-dic), atrás en las esquinas, como lo ahumado en el granero
+		"solido": [6.8, 3.0], "solido_c": [0.0, -0.9], "armazon": "armazon_almacen"},   # el galpón (tools/blender/salmar_talleres_b.py, storehouse): 6,8 × 3,0, el medio 0,9 m atrás
 	## El corral de los bueyes (10·3, panel 2 de docs/referencias/fase10/logistica_1_bueyes.jpg): una
 	## cerca de travesaños con la tranquera al frente, el cobertizo de paja atrás, el pasto y el
 	## bebedero (tools/blender/salmar_obras.py). Dos lugares (Oxen): al terminarlo, los bueyes de la
@@ -182,6 +284,16 @@ const BUILDINGS := {
 	# cuerpos que no son de la aldea, sin nombre ni luto. Se llena a la vista y lleno se tapa.
 	"fosa": {"nombre": "fosa común", "fem": true, "pide": {"madera": 3}, "trabajo": 40.0, "radio": 2.6, "constructores": 2,
 		"fosa": true, "modelo": "fosa_comun", "ancho": 4.0, "fondo": 3.0, "abierto": 4.0},
+	# La empalizada y el portón (7-dic, Walls; WallTool los traza, WallsView los dibuja): lo que pide, el trabajo y el
+	# radio de cada tramo salen de su largo (Walls.spec, en la obra, como el cementerio); acá, lo de un módulo de 2 m.
+	"empalizada": {"nombre": "empalizada", "fem": true, "pide": {"madera": 3}, "trabajo": 12.0, "radio": 1.4,
+		"constructores": 3, "muro": true, "modelo": ""},
+	"porton": {"nombre": "portón", "pide": {"madera": 12}, "trabajo": 40.0, "radio": 1.9, "constructores": 2,
+		"muro": true, "modelo": ""},
+	# El mercado por área (7-dic, Marketplace; MarketTool lo traza, MarketsView lo dibuja): su forma, lo que pide y el
+	# trabajo salen de los puestos que entran (market_spec, en la obra); acá, lo de uno chico.
+	"mercado": {"nombre": "mercado", "pide": {"madera": 12}, "trabajo": 60.0, "radio": 6.0, "constructores": 4,
+		"mercado_area": true, "modelo": ""},
 }
 const UNREACHABLE_HOURS: float = 6.0   ## una obra a la que no se llega se deja de lado este rato
 const BUILD_CHUNK: float = 10.0    ## cada cuánto el constructor vuelve a decidir (s de juego)
@@ -203,8 +315,11 @@ var _builders := {}                ## id → {persona: true}
 var _building := {}                ## persona → id
 var _blocked := {}                 ## id → hora de juego (día × 24 + hora) hasta la que no se llega
 var burned: float = 0.0            ## la leña quemada en las casas desde el arranque (la conservación)
-var _firewood_coming := {}         ## casa → atados que vienen en camino (11a: que no salgan todos los vecinos a la vez)
-var _firewood_carriers := {}       ## persona → [casa, atados]
+var burned_charcoal: float = 0.0   ## y el carbón (7-dic), en bolsas
+var deposits := Deposits.new()     ## los yacimientos de piedra, arcilla y hierro (7-dic): lo que queda vive en el suelo
+var _firewood_coming := {}         ## casa → bultos (atados o bolsas) que vienen en camino (11a: que no salgan todos los vecinos a la vez)
+var _heat_coming := {}             ## casa → el calor de esos bultos, en atados de leña (7-dic: una bolsa de carbón vale CHARCOAL_HEAT)
+var _firewood_carriers := {}       ## persona → [casa, bultos, calor]
 var _rakers := {}                  ## persona → salina adonde va a rastrillar un saco (11d)
 var _food_coming := {}             ## casa → raciones que vienen en camino a su despensa (10a)
 var _food_carriers := {}           ## persona → [casa, raciones]
@@ -224,6 +339,7 @@ var staffed = null
 ## Las casas donde vive alguien (casa → true), lo pone PeopleSim cada paso: una casa vacía no
 ## quema leña ni avisa. null: no se sabe (las pruebas sueltas), queman todas.
 var occupied = null
+var season: int = 0                 ## la estación de hoy (la pone PeopleSim): desde el otoño las casas guardan para el invierno (5.30)
 ## Cuántos duermen sin casa (lo pone PeopleSim): las casas que se levantan para ellos cuentan para la
 ## leña del invierno (paso 11).
 var homeless := 0
@@ -293,9 +409,27 @@ static func named(tipo: String, prep: String = "") -> String:
 	elif prep == "de": art = "de la" if fem else "del"
 	return "%s %s" % [art, info.nombre]
 
-## La leña de una casa (paso 11a): cuánta tiene (0 si no es casa).
+## La leña de una casa (paso 11a): cuántos atados tiene (0 si no es casa). Para decidir, el calor (heat_of).
 static func firewood_of(s: Dictionary) -> float:
 	return float(s.get("lena", 0.0))
+
+## El carbón de una casa o de un puesto (7-dic): cuántas bolsas.
+static func charcoal_of(s: Dictionary) -> float:
+	return float(s.get("carbon", 0.0))
+
+## El calor que guarda (7-dic): la leña más el carbón, en atados de leña (una bolsa vale CHARCOAL_HEAT). Es lo
+## que se mira para todo lo que decide (cuánto le queda, si arde el fuego, cuándo ir a buscar).
+static func heat_of(s: Dictionary) -> float:
+	return firewood_of(s) + charcoal_of(s) * PeopleBalance.CHARCOAL_HEAT
+
+## Los bultos que ocupa (7-dic): atados más bolsas. El tope de la casa (firewood_cap) es de bultos: con carbón,
+## guarda el doble de calor.
+static func fuel_bundles(s: Dictionary) -> float:
+	return firewood_of(s) + charcoal_of(s)
+
+## Cuánto de `kind` ("leña" o "carbon") guarda (7-dic).
+static func fuel_of(s: Dictionary, kind: String) -> float:
+	return charcoal_of(s) if kind == "carbon" else firewood_of(s)
 
 ## La meta de leña de una leñera (paso 11): la que fijó el jugador (`meta`) o, si no, la sugerida
 ## por las casas que hay (lo que pide un invierno cada una, más la reserva).
@@ -434,6 +568,18 @@ func set_boar_hunt(id: int, on: bool) -> void:
 	s["jabali"] = on
 	changed.emit(id)
 
+## Las obras que talan árboles (la cabaña del leñador y la leñera) replantan lo talado de su zona si
+## lo pide el jugador (como el guardabosques de Farthest Frontier): el que no tiene qué talar planta
+## un retoño en un lugar talado y a los Harvest.SPROUT_GROW_DAYS días es un árbol otra vez.
+static func can_replant(tipo: String) -> bool:
+	return String(BUILDINGS.get(tipo, {}).get("cosecha", "")) == "arbol"
+
+func set_replant(id: int, on: bool) -> void:
+	var s := get_site(id)
+	if s.is_empty() or not can_replant(String(s.tipo)): return
+	s["replantar"] = on
+	changed.emit(id)
+
 static func stopped(s: Dictionary) -> bool:
 	return bool(s.get("parado", false))
 
@@ -464,9 +610,10 @@ func check_limits(stocks: Stocks, hands: Dictionary = {}) -> Array:
 
 ## La leña que hay: en las pilas y guardada en las casas (lo que cuenta para el invierno).
 func firewood_total(stocks: Stocks) -> float:
-	var n := float(stocks.amount("leña")) if stocks else 0.0
+	var n := float(stocks.amount("leña")) + float(stocks.amount("carbon")) * PeopleBalance.CHARCOAL_HEAT if stocks else 0.0
 	for s in sites:
-		if is_store(s): n += firewood_of(s)   # también la del puesto de mercado (10·4): va para las casas
+		if is_store(s): n += heat_of(s)   # también la del puesto de mercado (10·4): va para las casas; el carbón, por su calor (7-dic)
+		elif bool(BUILDINGS[s.tipo].get("carbonera", false)): n += float(s.get("carga", 0))   # la leña apilada en la carbonera (7-dic, el revisor): sale como carbón con el mismo calor
 	return n
 
 ## La meta de leña de una leñera, la cambia el jugador (− y + del panel). -1 vuelve a la sugerida.
@@ -496,11 +643,18 @@ static func water_cap(tipo: String) -> int:
 ## Guarda leña en una casa (o en el puesto de mercado), hasta lo que entra. Devuelve cuánta entró (lo
 ## que no, vuelve a la pila). La del puesto no se quema: `burn` es solo de las casas.
 func store_firewood(id: int, n: int) -> int:
+	return store_fuel(id, "leña", n)
+
+## Guarda `n` bultos de `kind` ("leña" o "carbon", 7-dic) en una casa o en el puesto, hasta el tope de bultos.
+## Devuelve cuántos entraron.
+func store_fuel(id: int, kind: String, n: int) -> int:
 	var s := get_site(id)
-	if not is_store(s) or n <= 0: return 0
-	var room := int(floor(firewood_cap(String(s.tipo)) - firewood_of(s)))
+	if not is_store(s) or n <= 0 or not PeopleBalance.is_fuel(kind): return 0
+	var room := int(floor(firewood_cap(String(s.tipo)) - fuel_bundles(s)))
 	var put := clampi(n, 0, maxi(room, 0))
-	s["lena"] = firewood_of(s) + put
+	if put <= 0: return 0
+	if kind == "carbon": s["carbon"] = charcoal_of(s) + put
+	else: s["lena"] = firewood_of(s) + put
 	changed.emit(id)
 	return put
 
@@ -512,15 +666,26 @@ func burn(hours: float, air_c: float, day: int = -1) -> void:
 	for s in sites:
 		if not is_home(s): continue
 		if occupied is Dictionary and not (occupied as Dictionary).has(int(s.id)): continue   # vacía: no la prende nadie
-		var had := firewood_of(s)
-		if had <= 0.0:   # hacía falta prender y no había: el día queda anotado (la casa que crece, 5.23)
-			if day >= 0: note_cold(s, day)
+		if heat_of(s) <= 0.0:   # hacía falta prender y no había: el día queda anotado (la casa que crece, 5.23)
+			# Solo con frío de verdad (bajo HOME_COLD_C, donde una casa sin leña es un problema). Las noches de verano
+			# bajan de BURN_FROM y queman un poco, y con eso ninguna casa subía en verano (la auditoría del 7-dic)
+			if day >= 0 and air_c < PeopleBalance.HOME_COLD_C: note_cold(s, day)
 			continue
+		# Primero la leña; lo que falta, del carbón (7-dic: una bolsa da CHARCOAL_HEAT de calor)
+		var had := firewood_of(s)
 		var used: float = minf(had, rate)
 		s["lena"] = had - used
 		burned += used
-		if s.lena <= 0.0001:
+		var left := rate - used
+		if left > 0.0 and charcoal_of(s) > 0.0:
+			var coal: float = minf(charcoal_of(s), left / PeopleBalance.CHARCOAL_HEAT)
+			s["carbon"] = charcoal_of(s) - coal
+			burned_charcoal += coal
+			if charcoal_of(s) <= 0.0001: s["carbon"] = 0.0
+		if firewood_of(s) <= 0.0001: s["lena"] = 0.0
+		if heat_of(s) <= 0.0001:
 			s["lena"] = 0.0
+			s["carbon"] = 0.0
 			out_of_firewood.emit(int(s.id))
 			changed.emit(int(s.id))
 
@@ -559,14 +724,20 @@ static func house_snapshot(s: Dictionary, residents: Array, now_days: float) -> 
 
 ## `who` sale a buscar `n` atados para su casa: los demás vecinos ya los cuentan (se borra al
 ## guardarlos o si se interrumpe: release).
-func expect_firewood(home: int, n: int, who: int) -> void:
+func expect_firewood(home: int, n: int, who: int, heat: float = -1.0) -> void:
 	release(who)
+	var h := float(n) if heat < 0.0 else heat   # sin decir, son atados de leña (7-dic: el carbón dice su calor)
 	_firewood_coming[home] = int(_firewood_coming.get(home, 0)) + n
-	_firewood_carriers[who] = [home, n]
+	_heat_coming[home] = float(_heat_coming.get(home, 0.0)) + h
+	_firewood_carriers[who] = [home, n, h]
 
 ## Los atados que vienen en camino a una casa.
 func firewood_coming(home: int) -> int:
 	return int(_firewood_coming.get(home, 0))
+
+## El calor que viene en camino a una casa (7-dic), en atados de leña: es lo que se suma a heat_of para decidir.
+func heat_coming(home: int) -> float:
+	return float(_heat_coming.get(home, 0.0))
 
 ## ¿Vive alguien en esta casa? (si no se sabe, sí)
 func lived(id: int) -> bool:
@@ -575,7 +746,7 @@ func lived(id: int) -> bool:
 ## Cuántos días alcanza la leña de una casa con ese aire (INF si no quema).
 static func firewood_days(s: Dictionary, air_c: float) -> float:
 	var r := Climate.burn_rate(air_c) * 24.0
-	return INF if r <= 0.0 else firewood_of(s) / r
+	return INF if r <= 0.0 else heat_of(s) / r
 
 # ── La despensa de la casa (10a) ──────────────────────────────────────────────
 
@@ -611,7 +782,7 @@ func pantry_free_all(id: int) -> Dictionary:
 func store_food(id: int, kind: String, n: int) -> int:
 	var s := get_site(id)
 	if not is_store(s) or n <= 0 or not PeopleBalance.FOODS.has(kind): return 0
-	var put := clampi(n, 0, maxi(food_cap_of(s) - pantry_total(s), 0))
+	var put := clampi(n, 0, maxi(food_room_of(s, season) - pantry_total(s), 0))   # para el invierno, de más (5.30)
 	if put <= 0: return 0
 	var d: Dictionary = pantry_of(s).duplicate()
 	d[kind] = int(d.get(kind, 0)) + put
@@ -649,6 +820,9 @@ func withdraw(id: int, kind: String, n: int) -> int:
 		"leña":
 			got = mini(n, int(floor(firewood_of(s))))
 			if got > 0: s["lena"] = firewood_of(s) - got
+		"carbon":   # 7-dic: el mercader lleva carbón del puesto a una casa
+			got = mini(n, int(floor(charcoal_of(s))))
+			if got > 0: s["carbon"] = charcoal_of(s) - got
 		"agua":
 			got = mini(n, water_free(id))
 			if got > 0:
@@ -748,7 +922,7 @@ func water_free(id: int) -> int:
 func store_water(id: int, n: int, lake := false) -> int:
 	var s := get_site(id)
 	if not is_store(s) or n <= 0: return 0
-	var put := clampi(n, 0, maxi(water_cap(String(s.tipo)) - water_of(s), 0))
+	var put := clampi(n, 0, maxi(water_room_of(s, season) - water_of(s), 0))   # para el invierno, de más (5.30)
 	if put <= 0: return 0
 	if lake: s["agua_lago"] = lake_water_of(s) + put   # del lago (12f)
 	s["agua"] = water_of(s) + put
@@ -840,6 +1014,14 @@ func expect_granary(id: int, kind: String, n: int, who: int) -> void:
 	release(who)
 	_granary_carriers[who] = [id, kind, n]
 
+## Lo que viene en camino al almacén o granero `id`, de todas las cosas (Storage.room).
+func store_coming(id: int) -> int:
+	var n := 0
+	for who in _granary_carriers:
+		var g: Array = _granary_carriers[who]
+		if int(g[0]) == id: n += int(g[2])
+	return n
+
 ## Lo que viene en camino al granero `id` de `kind`.
 func granary_coming(id: int, kind: String) -> int:
 	var n := 0
@@ -856,6 +1038,19 @@ static func salt_in(s: Dictionary) -> float:
 
 ## Pasan `hours` horas: los estanques de cada salina terminada juntan sal (`rate_of`: salina →
 ## sacos por hora; PeopleBalance.salt_rate) y la lluvia (`wash`, 0 … 1) disuelve lo que había.
+## Los animales de corral (7-dic, Livestock): pasan `hours` horas en la estación `season`. Devuelve los que se
+## murieron de hambre: [[id del corral, cuántos]].
+func tend(hours: float, season: int) -> Array:
+	var out: Array = []
+	if hours <= 0.0: return out
+	for s in sites:
+		if String(s.estado) != "lista" or not Livestock.is_pen(String(s.tipo)): continue
+		var died := Livestock.tick(s, hours, season)
+		if died > 0:
+			out.append([int(s.id), died])
+			changed.emit(int(s.id))
+	return out
+
 func evaporate(hours: float, rate_of: Callable, wash: float = 0.0) -> void:
 	if hours <= 0.0: return
 	for s in sites:
@@ -925,6 +1120,178 @@ func place_cemetery(pos: Vector3, yaw: float, cols: int, rows: int) -> int:
 	changed.emit(id)
 	return id
 
+# ── La empalizada y el portón (7-dic, Walls) ───────────────────────────────
+
+signal wall_gone(obstacle: Array)   ## un tramo TERMINADO se reemplazó (un portón lo cortó): su caja sale de la malla
+var _wall_trace: int = 0            ## el número del último trazo (los tramos de un mismo trazo se avisan juntos)
+
+## Un trazo nuevo (para `traza`): los tramos que se ponen juntos llevan el mismo número.
+func next_trace() -> int:
+	for x in sites: _wall_trace = maxi(_wall_trace, int(x.get("traza", 0)))   # una partida de antes del contador
+	_wall_trace += 1
+	return _wall_trace
+
+## Pone un tramo de empalizada o un portón de `a` a `b` (Walls.spec: lo que pide, el trabajo y el radio, en la obra).
+## Con `done`, ya terminado (lo que queda de un tramo terminado que cortó un portón): sin aviso de "se terminó".
+## Devuelve su id. Se arma entero antes de avisar (el revisor: place() avisaba sin las puntas todavía).
+func place_wall(tipo: String, a: Vector3, b: Vector3, traza: int = 0, done := false) -> int:
+	if not Walls.is_wall(tipo): return -1
+	var id := next_id
+	next_id += 1
+	var s := {"id": id, "tipo": tipo, "pos": a.lerp(b, 0.5), "yaw": Walls.yaw_of(a, b), "llego": {}, "trabajo": 0.0, "estado": "obra",
+		"prioridad": 0, "cupo": 0, "auto": true, "traza": traza}
+	var sp := Walls.spec(tipo, a, b)
+	for k in sp: s[k] = sp[k]
+	if done:
+		s.estado = "lista"
+		s.llego = (sp.pide as Dictionary).duplicate()
+		s.trabajo = float(sp.obra_trabajo)
+		s["sin_aviso"] = true
+	sites.append(s)
+	changed.emit(id)
+	return id
+
+## Los tramos de muro y portón que hay, como los pide Walls (puro con la lista): [[id, a, b, tipo], …]. Con `done`,
+## solo los terminados.
+static func wall_list(list: Array, done := false) -> Array:
+	var out: Array = []
+	for s in list:
+		if not Walls.is_wall(String(s.tipo)) or not s.has("a"): continue
+		if done and String(s.estado) != "lista": continue
+		out.append([int(s.id), s.a, s.b, String(s.tipo)])
+	return out
+
+## Las líneas que frenan a la gente (PeopleSim): solo los tramos de empalizada terminados (por el portón se pasa).
+func wall_lines() -> Array:
+	return wall_list(sites, true).filter(func(w): return String(w[3]) == "empalizada").map(func(w): return [w[1], w[2]])
+
+## Las líneas que frenan a los animales (WildlifeRun): los muros y los portones terminados (uno a medio hacer es un hueco).
+func barrier_lines() -> Array:
+	return wall_list(sites, true).map(func(w): return [w[1], w[2]])
+
+## Pone un portón sobre el tramo `id` centrado en la fracción `t` (Walls.gate_cut): el tramo se reemplaza por sus
+## pedazos. A medio hacer, se cancela (lo que le llevaron vuelve a las pilas: `back`, como al cancelar una obra) y los
+## pedazos empiezan de cero; terminado, los pedazos de muro quedan terminados (su caja sale de la malla: `wall_gone`, y
+## entran las nuevas) y el portón es la obra nueva. Devuelve {ids, back, at} o {} si no entra.
+func cut_for_gate(id: int, t: float) -> Dictionary:
+	var s := get_site(id)
+	if s.is_empty() or String(s.tipo) != "empalizada" or not s.has("a") or demolishing(s): return {}   # la que se desarma, no (el revisor del 8-dic)
+	var pieces := Walls.gate_cut(s.a, s.b, t)
+	if pieces.is_empty(): return {}
+	var done := String(s.estado) == "lista"
+	var traza := int(s.get("traza", 0))
+	var back := {}
+	if done:
+		sites.erase(s)
+		removed.emit(id)
+		wall_gone.emit(Walls.obstacle(s.a, s.b))
+	else:
+		back = cancel(id)
+	var ids: Array = []
+	for p in pieces: ids.append(place_wall(String(p[0]), p[1], p[2], traza, done and String(p[0]) == "empalizada"))
+	if done:   # los troncos del pedazo que ocupa el portón vuelven a la pila (el revisor: se perdían)
+		var kept := 0
+		for i in ids:
+			if String(get_site(i).tipo) == "empalizada": kept += int(pide_of(get_site(i)).get("madera", 0))
+		var left := int(pide_of(s).get("madera", 0)) - kept
+		if left > 0: back = {"madera": left}
+	return {"ids": ids, "back": back, "at": s.pos}
+
+## El mercado por área (7-dic, Marketplace): lo de su obra que sale de la forma (puro).
+static func market_spec(poly: Array) -> Dictionary:
+	var n := Marketplace.slots(poly).size()
+	var c := Marketplace.center(poly)
+	var r := 0.0
+	for q in poly: r = maxf(r, Walls.length_of(c, q))
+	return {"puntos": poly, "puestos_n": n, "pide": Marketplace.cost(poly, n), "obra_trabajo": 20.0 + 15.0 * n, "radio": r}
+
+## Pone un mercado con la forma `poly` (los puntos en el suelo). Devuelve su id.
+func place_market(poly: Array) -> int:
+	var id := next_id
+	next_id += 1
+	var c := Marketplace.center(poly)
+	var s := {"id": id, "tipo": "mercado", "pos": c, "yaw": 0.0, "llego": {}, "trabajo": 0.0, "estado": "obra", "prioridad": 0, "cupo": 0, "auto": true}
+	var sp := market_spec(poly)
+	for k in sp: s[k] = sp[k]
+	sites.append(s)
+	changed.emit(id)
+	return id
+
+## Abre el mercado `id` terminado (5.51): un puesto de verdad en cada lugar (`puesto`, terminado, con `mercado_de`,
+## `rubro` y `lugar`), a la altura `heights[i]`. Una sola vez (`abierto`). Devuelve los ids de los puestos.
+func open_market(id: int, rubros: Array, heights: Array = []) -> Array:
+	var m := get_site(id)
+	if m.is_empty() or not m.has("puntos") or bool(m.get("abierto", false)) or String(m.estado) != "lista": return []
+	m["abierto"] = true
+	var ids: Array = []
+	var slots := market_slots(m)
+	var base := {"tipo": "puesto"}
+	var order: Array = []   # uno de cada rubro primero: el automático llena los puestos por id (el revisor: con pocos, todos a verduras)
+	var by_r := {}
+	for i in slots.size(): by_r[String(rubros[i]) if i < rubros.size() else "verduras"] = (by_r.get(String(rubros[i]) if i < rubros.size() else "verduras", []) as Array) + [i]
+	while order.size() < slots.size():
+		for r in Marketplace.RUBROS:
+			if by_r.has(r) and not (by_r[r] as Array).is_empty(): order.append((by_r[r] as Array).pop_front())
+	for i in order:
+		var sid := next_id
+		next_id += 1
+		var c: Vector3 = slots[i][0]
+		sites.append({"id": sid, "tipo": "puesto", "pos": Vector3(c.x, float(heights[i]) if i < heights.size() else float(m.pos.y), c.z),
+			"yaw": Marketplace.yaw_of(slots[i][1]), "llego": {}, "pide": {}, "trabajo": work_of(base), "estado": "lista",   # sin costo propio: su madera la pagó el área (si no, la cuenta de troncos daba 5 de más por puesto)
+			"prioridad": 0, "cupo": 0, "auto": true, "mercado_de": id, "rubro": String(rubros[i]) if i < rubros.size() else "verduras", "lugar": i})
+		ids.append(sid)
+	for sid in ids: changed.emit(sid)
+	return ids
+
+## Los puestos de un mercado por área (5.51).
+func stalls_of_market(id: int) -> Array:
+	return sites.filter(func(x): return int(x.get("mercado_de", -1)) == id)
+
+## Los lugares de los puestos de un mercado (Marketplace.slots de su forma; no se guardan: salen de los puntos).
+static func market_slots(s: Dictionary) -> Array:
+	return Marketplace.slots(s.puntos) if s.has("puntos") else []
+
+## ¿Faltan tramos de este trazo? (para avisar una vez, cuando se termina el último)
+func trace_left(traza: int) -> int:
+	if traza <= 0: return 0
+	return sites.filter(func(x): return int(x.get("traza", 0)) == traza and String(x.tipo) == "empalizada" and String(x.estado) != "lista").size()
+
+## Los metros de empalizada de un trazo (para el aviso).
+func trace_length(traza: int) -> float:
+	var l := 0.0
+	for x in sites:
+		if int(x.get("traza", 0)) == traza and String(x.tipo) == "empalizada": l += float(x.get("largo", 0.0))
+	return l
+
+## Cuánto le falta a `p` para tocar la obra (puro): del borde de su círculo, o del costado de un muro.
+static func edge_dist(s: Dictionary, p: Vector3) -> float:
+	if Walls.is_wall(String(s.tipo)) and s.has("a"): return Walls.dist_to(s.a, s.b, p) - Walls.THICK * 0.5
+	if s.has("puntos"):   # el mercado (7-dic): desde su borde; adentro, negativo
+		var d := INF
+		for i in s.puntos.size(): d = minf(d, Walls.dist_to(s.puntos[i], s.puntos[(i + 1) % s.puntos.size()], p))
+		return -d if Marketplace.inside(s.puntos, p) else d
+	return Vector2(s.pos.x - p.x, s.pos.z - p.z).length() - radius_of(s)
+
+## Lo que tapa una obra, como círculos [centro, radio, qué] (para las herramientas que no pisan obras y los cuerpos):
+## la obra entera, o un muro de a un círculo por metro (un muro de 12 m no tapa un círculo de 12). `gates`: los portones
+## también (un camino sí puede pasar por un portón).
+static func blockers_of(s: Dictionary, pad: float, what: String, gates := true) -> Array:
+	if s.has("puntos"):   # el mercado (7-dic): su borde, de a metro y medio
+		var out_m: Array = []
+		for i in s.puntos.size():
+			var a: Vector3 = s.puntos[i]
+			var b: Vector3 = s.puntos[(i + 1) % s.puntos.size()]
+			var k := maxi(int(ceil(Walls.length_of(a, b) / 1.5)), 1)
+			for j in k: out_m.append([a.lerp(b, float(j) / k), pad + 0.5, what])
+		return out_m
+	if not (Walls.is_wall(String(s.tipo)) and s.has("a")): return [[s.pos, radius_of(s) + pad, what]]
+	if String(s.tipo) == "porton" and not gates: return []
+	var out: Array = []
+	var l := Walls.length_of(s.a, s.b)
+	var n := maxi(int(ceil(l)), 1)
+	for i in n + 1: out.append([(s.a as Vector3).lerp(s.b, float(i) / n), Walls.THICK * 0.5 + pad, what if String(s.tipo) == "porton" or what != "una obra" else "un muro"])
+	return out
+
 ## Se empieza a cavar la tumba `plot` para `dead` (11.5·4c): el lugar queda tomado y se ve la fosa
 ## abierta (CemeteryView, mientras el muerto no esté enterrado). false si el lugar ya era de otro.
 func open_grave(id: int, plot: int, dead: int) -> bool:
@@ -979,6 +1346,134 @@ func cancel(id: int) -> Dictionary:
 	removed.emit(id)
 	return back
 
+# ── Demoler una obra terminada (8-dic, pedido del usuario; docs/ALDEANOS.md 5.52) ──────────────
+# Como en Manor Lords, todo lo que costó vuelve (la wiki de Hooded Horse: "refund all construction resources";
+# DEMOLISH_REFUND, PROPUESTO). Como en la referencia del usuario (docs/referencias/demoler/demoler_1.jpg), no
+# desaparece de un clic: se marca y los peones la desarman con maza y barreta (es un trabajo de obra más: next_build y
+# work la toman, DEMOLISH_SHARE del trabajo de levantarla). Mientras la desarman sigue en pie y sigue sirviendo; al
+# terminar, `demolish_ready` y quien orquesta (Main.demolish_site) suelta a la gente, vacía sus pilas, la saca de la
+# malla y deja lo que tenía en las pilas más cerca. Lo guardado que todavía existe vuelve (la comida, la leña y el carbón
+# de la casa, la leña apilada en la carbonera); lo que ya se contó gastado al guardarlo se pierde con ella (la sal del
+# saladero, la leña del horno, el comedero), y también lo que no se juntó (los huevos, la leche) y los animales.
+
+const DEMOLISH_REFUND: float = 1.0   ## lo que vuelve de lo que costó (PROPUESTO: todo, como Manor Lords)
+const DEMOLISH_SHARE: float = 0.5    ## el trabajo de desarmarla, por el de levantarla (PROPUESTO)
+
+signal demolish_ready(id: int)       ## la terminaron de desarmar: quien orquesta la saca (Main.demolish_site)
+signal demolished(s: Dictionary)     ## se sacó (ya fuera de la lista): lo que la dibuja o la anota la suelta
+
+## Por qué no se puede demoler (puro; "" si se puede).
+static func demolish_why_not(s: Dictionary) -> String:
+	if s.is_empty(): return "ya no está"
+	if String(s.get("estado", "")) != "lista": return "todavía es una obra: se cancela"
+	if String(s.get("tipo", "")) == TownHall.TIPO: return "es el ayuntamiento: no se desarma (como el centro del pueblo de Farthest Frontier)"
+	if s.has("mercado_de"): return "es un puesto del mercado: se demuele el mercado entero"
+	if not (s.get("tumbas", {}) as Dictionary).is_empty(): return "tiene tumbas"
+	if int(s.get("cuerpos", 0)) > 0: return "tiene cuerpos adentro"
+	return ""
+
+## El trabajo de desarmarla (s de juego, puro).
+static func demolish_work(s: Dictionary) -> float:
+	return maxf(work_of(s) * DEMOLISH_SHARE, BUILD_CHUNK)
+
+## ¿Está marcada para demoler?
+static func demolishing(s: Dictionary) -> bool:
+	return not s.is_empty() and s.has("demoler")
+
+## Lo que deja (puro). `back`: lo que vuelve a las pilas ({tipo: n}); `lost`: lo que se pierde (para la ficha y el
+## aviso; ya contaba como gastado o no existía); `resto`: lo que no llega a un atado entero de leña o a una bolsa de
+## carbón ({"leña": f, "carbon": f}: se cuenta quemado, como lo que se quema en la casa). Lo que le llevaron a una
+## mejora a medias no está acá: lo devuelve cancel_upgrade.
+static func demolish_yield(s: Dictionary, refund: float = DEMOLISH_REFUND) -> Dictionary:
+	var back := {}
+	var lost := {}
+	var built: Dictionary = s.get("llego", {})
+	for k in built:
+		var n := int(built[k])
+		var r := clampi(int(floor(float(n) * refund + 0.0001)), 0, n)
+		if r > 0: back[k] = int(back.get(k, 0)) + r
+		if n - r > 0: lost[k] = int(lost.get(k, 0)) + n - r
+	var pantry := pantry_of(s)
+	for k in pantry:
+		if int(pantry[k]) > 0: back[k] = int(back.get(k, 0)) + int(pantry[k])
+	var wood := firewood_of(s) + (float(s.get("carga", 0)) if bool(BUILDINGS[s.tipo].get("carbonera", false)) else 0.0)
+	var coal := charcoal_of(s)
+	if int(floor(wood)) > 0: back["leña"] = int(back.get("leña", 0)) + int(floor(wood))
+	if int(floor(coal)) > 0: back["carbon"] = int(back.get("carbon", 0)) + int(floor(coal))
+	var sal := int(floor(salt_in(s)))
+	if sal > 0: lost["sal"] = sal
+	if int(s.get("combustible", 0)) > 0:   # lo cargado en el horno: leña, carbón o la sal de la quesería (la receta dice cuál)
+		var fuel := "leña"
+		for r in Crafts.recipes(String(s.tipo)):
+			if Crafts.needs_fuel(r): fuel = String(r.con)
+		lost["combustible:" + fuel] = int(s.get("combustible", 0))
+	if int(floor(float(s.get("comedero", 0.0)))) > 0: lost["comedero"] = int(floor(float(s.get("comedero", 0.0))))
+	if Livestock.is_pen(String(s.tipo)) and Livestock.count(s) > 0: lost["animales"] = Livestock.count(s)
+	return {"back": back, "lost": lost, "resto": {"leña": wood - floor(wood), "carbon": coal - floor(coal)}}
+
+## Marca una obra terminada para demoler (o la desmarca con `on` falso). false si no se puede.
+func mark_demolish(id: int, on: bool = true) -> bool:
+	var s := get_site(id)
+	if not on:
+		if not s.has("demoler"): return false
+		s.erase("demoler")
+		s.erase("demoler_trabado")
+		s.erase("aviso_demoler")
+		_builders.erase(id)
+		for who in _building.keys():
+			if _building[who] == id: _building.erase(who)
+		changed.emit(id)
+		return true
+	if demolish_why_not(s) != "" or s.has("demoler") or s.has("mejora"): return false   # la mejora a medias se cancela antes (la ficha)
+	s["demoler"] = 0.0
+	s.erase("demoler_trabado")
+	s.erase("aviso_demoler")
+	s["prioridad"] = 0   # no hereda la de cuando se construyó (como la mejora); el jugador se la da desde la ficha
+	s.erase("aviso_peones")
+	s.erase("aviso_lento")
+	changed.emit(id)
+	return true
+
+## Saca de la lista la obra `id` terminada (con sus puestos, si es el mercado) y devuelve lo que deja:
+## {ids, sites, back, lost, resto} (demolish_yield sumado, más lo de una mejora a medias). {} si no se puede.
+## La gente, las pilas, la malla y el aviso los hace quien orquesta (Main.demolish_site): acá solo la lista y
+## lo que se anota por obra.
+func demolish(id: int) -> Dictionary:
+	var s := get_site(id)
+	if demolish_why_not(s) != "": return {}
+	var gone: Array = [s]
+	if bool(BUILDINGS[s.tipo].get("mercado_area", false)): gone += stalls_of_market(id)
+	var back := {}
+	var lost := {}
+	var resto := {"leña": 0.0, "carbon": 0.0}
+	for x in gone:
+		if x.has("mejora"): _add_counts(back, cancel_upgrade(int(x.id)))
+		var y := demolish_yield(x)
+		_add_counts(back, y.back)
+		_add_counts(lost, y.lost)
+		for k in resto: resto[k] = float(resto[k]) + float(y.resto[k])
+	var ids: Array = gone.map(func(x): return int(x.id))
+	for x in gone:
+		sites.erase(x)
+		_forget_site(int(x.id))
+	for x in gone:
+		demolished.emit(x)
+		removed.emit(int(x.id))
+	return {"ids": ids, "sites": gone, "back": back, "lost": lost, "resto": resto}
+
+static func _add_counts(into: Dictionary, add: Dictionary) -> void:
+	for k in add: into[k] = int(into.get(k, 0)) + int(add[k])
+
+## Lo que se anota por obra, de una que ya no está (lo de cada persona lo suelta `release`, al interrumpirla).
+func _forget_site(id: int) -> void:
+	for d in [_incoming, _builders, _blocked, _firewood_coming, _heat_coming, _food_coming, _water_coming]: d.erase(id)
+	for d in [_building, _rakers, _water_held]:
+		for who in d.keys():
+			if int(d[who]) == id: d.erase(who)
+	for d in [_haulers, _firewood_carriers, _food_carriers, _pantry_held, _water_carriers, _granary_carriers]:
+		for who in d.keys():
+			if int((d[who] as Array)[0]) == id: d.erase(who)
+
 ## No se llega (encerrada, del otro lado del agua): se deja de lado hasta `until` (horas de
 ## juego). Devuelve true la primera vez (para avisar una sola vez).
 func mark_unreachable(id: int, until: float) -> bool:
@@ -1004,7 +1499,7 @@ static func in_works(s: Dictionary) -> bool:
 
 ## Lo que pide lo que se está haciendo (la obra, o la mejora de la casa).
 static func asks_of(s: Dictionary) -> Dictionary:
-	if s.has("mejora"): return HouseLevels.upgrade_cost(int(s.mejora.nivel))
+	if s.has("mejora"): return TownHall.upgrade_cost(int(s.mejora.nivel)) if String(s.tipo) == TownHall.TIPO else HouseLevels.upgrade_cost(int(s.mejora.nivel))
 	return pide_of(s)
 
 ## Lo que ya le llegó.
@@ -1013,6 +1508,7 @@ static func got_of(s: Dictionary) -> Dictionary:
 
 ## El trabajo que pide, y el hecho.
 static func work_need(s: Dictionary) -> float:
+	if s.has("mejora") and String(s.tipo) == TownHall.TIPO: return TownHall.upgrade_seconds(int(s.mejora.nivel))
 	return HouseLevels.upgrade_seconds(int(s.mejora.nivel)) if s.has("mejora") else work_of(s)
 static func work_done(s: Dictionary) -> float:
 	return float(s.mejora.trabajo) if s.has("mejora") else float(s.trabajo)
@@ -1037,21 +1533,133 @@ static func food_cap_of(s: Dictionary) -> int:
 static func food_low_of(s: Dictionary) -> int:
 	return int(round(float(PeopleBalance.HOME_FOOD_LOW) * float(food_cap_of(s)) / float(PeopleBalance.HOME_FOOD)))
 
+# ── Guardar para el invierno (5.30) ───────────────────────────────────────────
+
+## ¿En esta estación las casas guardan para el invierno? (puro) Desde el otoño, y en invierno.
+static func stocks_up(season_n: int) -> bool:
+	return season_n >= PeopleBalance.STOCK_UP_SEASON
+
+## Cuánta comida entra en la despensa en esta estación (puro): una casa guarda de más para el invierno;
+## el puesto y los demás depósitos, lo de siempre.
+static func food_room_of(s: Dictionary, season_n: int) -> int:
+	var cap := food_cap_of(s)
+	if not (is_home(s) and stocks_up(season_n)): return cap
+	return int(round(float(cap) * PeopleBalance.WINTER_FOOD_MULT))
+
+## Cuántos tragos entran en la casa en esta estación (puro), como la despensa.
+static func water_room_of(s: Dictionary, season_n: int) -> int:
+	var cap := water_cap(String(s.get("tipo", "")))
+	if not (is_home(s) and stocks_up(season_n)): return cap
+	return int(round(float(cap) * PeopleBalance.WINTER_WATER_MULT))
+
+## Si la casa sale a llenar hasta el tope (puro): en el otoño, para llegar al frío con todo adentro. En el
+## invierno ya no: gasta lo guardado y sale recién con lo de siempre (HOME_*_LOW), con lugar de más para
+## cuando sale (food_room_of). El revisor del 6-dic: seguía llenando hasta el tope todo el invierno, lo
+## guardado no se gastaba nunca y la casa salía helada tan seguido como antes.
+static func fills_up(season_n: int) -> bool:
+	return stocks_up(season_n) and season_n < 3
+
+## Con cuánta comida o menos la casa va a buscar más (puro): lo de siempre (food_low_of); llenando para
+## el invierno (el otoño, fills_up), apenas entra una carga entera (FOOD_CARRY): la llena hasta el tope.
+static func food_low_for(s: Dictionary, season_n: int) -> int:
+	if not (is_home(s) and fills_up(season_n)): return food_low_of(s)
+	return maxi(food_room_of(s, season_n) - PeopleBalance.FOOD_CARRY, food_low_of(s))
+
+## Con cuántos tragos o menos la casa va a buscar agua (puro), como la despensa.
+static func water_low_for(s: Dictionary, season_n: int) -> int:
+	if not (is_home(s) and fills_up(season_n)): return PeopleBalance.HOME_WATER_LOW
+	return maxi(water_room_of(s, season_n) - PeopleBalance.WATER_CARRY, PeopleBalance.HOME_WATER_LOW)
+
 ## El modelo de lo que se ve: la casa, el de su nivel.
 static func model_for(s: Dictionary) -> String:
 	if String(s.tipo) == "choza": return HouseLevels.model(level_of(s))
+	if String(s.tipo) == TownHall.TIPO: return TownHall.model(level_of(s))   # el ayuntamiento, el de su nivel (8-dic)
+	if s.has("rubro"): return "puesto_" + String(s.rubro)   # un puesto del mercado por área (5.51): el modelo de su rubro
 	return model_of(String(s.tipo))
 
 ## Empieza la mejora de una casa al nivel que sigue. false si no se puede (no es casa, ya se mejora, es
 ## del último nivel). Los requisitos los mira quien la pide (la ficha, con HouseLevels.check).
 func start_upgrade(id: int) -> bool:
 	var s := get_site(id)
-	if not is_home(s) or String(s.tipo) != "choza" or s.has("mejora"): return false
+	if not is_home(s) or String(s.tipo) != "choza" or s.has("mejora") or demolishing(s): return false   # la que se desarma no se mejora (el revisor del 8-dic)
 	var nx := HouseLevels.next_level(level_of(s))
-	if nx < 0: return false
+	if nx < 0 or (nx > TownHall.house_level_allowed(town_level()) and not unlock_all): return false   # la casa crece hasta lo que deja el ayuntamiento (8-dic)
 	s["mejora"] = {"nivel": nx, "llego": {}, "trabajo": 0.0}
 	s["prioridad"] = 0   # no hereda la de cuando se construyó (el revisor); el jugador se la da desde la ficha
 	s.erase("aviso_peones")   # ni los avisos de obra trabada de entonces
+	s.erase("aviso_lento")
+	changed.emit(id)
+	return true
+
+# ── El ayuntamiento (8-dic, TownHall) ────────────────────────────────────────
+
+## El nivel del ayuntamiento de la aldea: el del terminado (0 si no hay o todavía es obra).
+func town_level() -> int:
+	var best := 0
+	for s in sites:
+		if String(s.tipo) == TownHall.TIPO and String(s.estado) == "lista": best = maxi(best, level_of(s))
+	return best
+
+## El ayuntamiento (terminado o en obra), o {}.
+func town_hall() -> Dictionary:
+	for s in sites:
+		if String(s.tipo) == TownHall.TIPO: return s
+	return {}
+
+## Las torres de arquero que hay (terminadas o en obra): el tope las cuenta todas.
+func towers_count() -> int:
+	var n := 0
+	for s in sites: if String(s.tipo) == TownHall.TOWER: n += 1
+	return n
+
+## Todo desbloqueado (las sondas y la partida emulada, que arman edificios sin ayuntamiento: Main lo prende con
+## GraphicsSettings.under_probe; la sonda del ayuntamiento lo apaga). En el juego, siempre false.
+var unlock_all := false
+## La gente de la aldea (Main): para lo que pide la casa comunal (2 chozas con gente). Sin ella (las pruebas), no se mira.
+var town_people: Callable = Callable()
+
+## Por qué no se puede poner `tipo` ahora (""/el motivo): el nivel del ayuntamiento, el tope de torres, uno solo.
+func build_locked(tipo: String) -> String:
+	if unlock_all: return ""
+	if tipo == TownHall.TIPO and not town_hall().is_empty(): return "Ya hay un ayuntamiento: se mejora desde su ficha."
+	if tipo == TownHall.TIPO and town_people.is_valid():   # la casa comunal pide chozas con gente (8-dic: primero la choza, como Farthest Frontier)
+		for r in TownHall.requirements(town_photo(town_people.call(), 0, 0.0), 1):
+			if not bool(r[2]): return "Pide %s." % String(r[1])
+	return TownHall.locked_text(tipo, town_level(), towers_count())
+
+## La foto de la aldea para TownHall.requirements (lee las casas y la gente; `herbs`: las hierbas en las pilas).
+## Las casas con gente y su nivel, el pozo terminado, los tipos de comida que se comieron en la aldea en los últimos 3
+## días (lo anota cada casa: `comidas`), si se comió pan, y si en TODAS las casas con gente los adultos tienen ropa y
+## no les faltó leña en 3 días (lo mismo que mira la casa para crecer: HouseLevels, `house_snapshot`).
+func town_photo(people: Array, herbs: int, now_days: float) -> Dictionary:
+	var residents := {}
+	for p in people:
+		if int(p.home) >= 0: (residents.get_or_add(int(p.home), []) as Array).append(p)
+	var by_level := {}
+	var kinds := {}
+	var lived := 0
+	var dressed_warm := true
+	for s in sites:
+		if not is_home(s) or String(s.estado) != "lista" or not residents.has(int(s.id)): continue
+		lived += 1
+		by_level[level_of(s)] = int(by_level.get(level_of(s), 0)) + 1
+		var snap := house_snapshot(s, residents[int(s.id)], now_days)
+		for k in HouseLevels.eaten_kinds(snap.comidas): kinds[k] = true
+		if int(snap.adultos) > int(snap.con_ropa) or int(snap.dias_sin_lena_3d) > 0: dressed_warm = false
+	var well := sites.any(func(x): return String(x.tipo) == "pozo" and String(x.estado) == "lista")
+	return {"casas_con_gente": lived, "casas_por_nivel": by_level, "pozo": well, "comidas": kinds.size(), "hierbas": herbs,
+		"ropa_y_lena": lived > 0 and dressed_warm, "pan": kinds.has(HouseLevels.BREAD)}
+
+## Empieza la mejora del ayuntamiento al nivel que sigue. false si no se puede (no está terminado, ya se mejora, se
+## desarma, es el último). Los requisitos los mira quien la pide (la ficha, con TownHall.can_upgrade).
+func start_town_upgrade(id: int) -> bool:
+	var s := get_site(id)
+	if s.is_empty() or String(s.tipo) != TownHall.TIPO or String(s.estado) != "lista" or s.has("mejora") or demolishing(s): return false
+	var nx := level_of(s) + 1
+	if nx > TownHall.MAX_LEVEL: return false
+	s["mejora"] = {"nivel": nx, "llego": {}, "trabajo": 0.0}
+	s["prioridad"] = 0
+	s.erase("aviso_peones")
 	s.erase("aviso_lento")
 	changed.emit(id)
 	return true
@@ -1092,7 +1700,10 @@ func supplied(id: int) -> bool:
 ## cerca de `from`. Las que no se alcanzan (`now`: horas de juego) quedan de lado. [] si no hay.
 ## `held`: lo que esperan los bueyes ({obra: {kind: n}}, Oxen.hold, 10·3b), que no se lleva a mano.
 ## `danger(pos)`: la obra junto a los lobos o a un jabalí espera (nadie le lleva nada ni la levanta: 6-dic).
-func next_haul(from: Vector3, available: Dictionary, now: float = 0.0, held: Dictionary = {}, only_homes := false, danger: Callable = Callable()) -> Array:
+## `pile_m(kind, obra_pos)`: a cuántos m queda la pila libre más cerca de eso, o INF si no hay: eso no se lleva y se
+## busca otra cosa u otra obra. De lo que le falta a la obra elegida se lleva primero lo de la pila más cerca (sin
+## `pile_m`, en el orden de lo que pide).
+func next_haul(from: Vector3, available: Dictionary, now: float = 0.0, held: Dictionary = {}, only_homes := false, danger: Callable = Callable(), pile_m: Callable = Callable()) -> Array:
 	var best: Array = []
 	var best_d := INF
 	for s in sites:
@@ -1101,10 +1712,23 @@ func next_haul(from: Vector3, available: Dictionary, now: float = 0.0, held: Dic
 		if only_homes and (not BUILDINGS[s.tipo].has("camas") or s.has("mejora")): continue   # solo las casas nuevas (el del puesto parado: las casas primero, 5-dic)
 		for k in asks_of(s):
 			if missing(s.id, k) - int(held.get(int(s.id), {}).get(k, 0)) <= 0 or int(available.get(k, 0)) <= 0: continue
+			if pile_m.is_valid() and float(pile_m.call(k, s.pos)) == INF: continue
 			var d: float = from.distance_squared_to(s.pos) - float(s.get("prioridad", 0)) * 1.0e8
 			if d < best_d:
 				best_d = d
 				best = [s.id, k]
+	# De esa obra, lo de la pila más cerca. En el orden de lo que pide, las tejas de un horno lejos (que salen de a
+	# cuatro: siempre había alguna libre) se llevaban de a una todo el día y la piedra, a 30 m, no tenía turno nunca: la
+	# mejora de la casa no terminaba (la auditoría del 7-dic)
+	if not best.is_empty() and pile_m.is_valid():
+		var bs := get_site(int(best[0]))
+		var near_m := INF
+		for k in asks_of(bs):
+			if missing(int(bs.id), k) - int(held.get(int(bs.id), {}).get(k, 0)) <= 0 or int(available.get(k, 0)) <= 0: continue
+			var km := float(pile_m.call(k, bs.pos))
+			if km < near_m:
+				near_m = km
+				best = [bs.id, k]
 	return best
 
 ## Reserva `n` de `kind` en camino a la obra (`n` > 1 con la carretilla, 10·2: lo que falta como mucho).
@@ -1142,9 +1766,12 @@ func next_build(from: Vector3, now: float = 0.0, only_homes := false, gone: Dict
 	var best := -1
 	var best_d := INF
 	for s in sites:
-		if not supplied(s.id) or blocked(s.id, now) or not cleared(s, gone): continue
+		var tear := demolishing(s)   # la que se desarma (8-dic) es un trabajo de obra más; la desarmada del todo ya no
+		if tear and float(s.demoler) >= demolish_work(s) - 0.001: continue
+		if not tear and (not supplied(s.id) or not cleared(s, gone)): continue
+		if blocked(s.id, now): continue
 		if danger.is_valid() and bool(danger.call(s.pos)): continue
-		if only_homes and (not BUILDINGS[s.tipo].has("camas") or s.has("mejora")): continue
+		if only_homes and (tear or not BUILDINGS[s.tipo].has("camas") or s.has("mejora")): continue
 		if _builders.get(s.id, {}).size() >= int(BUILDINGS[s.tipo].constructores): continue
 		var d: float = from.distance_squared_to(s.pos) - float(s.get("prioridad", 0)) * 1.0e8
 		if d < best_d:
@@ -1155,7 +1782,7 @@ func next_build(from: Vector3, now: float = 0.0, only_homes := false, gone: Dict
 func reserve_build(id: int, who: int) -> bool:
 	release(who)
 	var s := get_site(id)
-	if s.is_empty() or not supplied(id): return false
+	if s.is_empty() or not (supplied(id) or demolishing(s)): return false
 	if not _builders.has(id): _builders[id] = {}
 	if _builders[id].size() >= int(BUILDINGS[s.tipo].constructores): return false
 	_builders[id][who] = true
@@ -1166,6 +1793,15 @@ func reserve_build(id: int, who: int) -> bool:
 func work(id: int, seconds: float, who: int) -> bool:
 	release(who)
 	var s := get_site(id)
+	if demolishing(s):   # la desarman (8-dic): al llegar al trabajo de desarmarla, quien orquesta la saca (una sola vez)
+		var need := demolish_work(s)
+		var was: bool = float(s.demoler) >= need - 0.001
+		s.demoler = minf(float(s.demoler) + seconds, need)
+		changed.emit(id)
+		if not was and float(s.demoler) >= need - 0.001:
+			_builders.erase(id)
+			demolish_ready.emit(id)
+		return false   # no se terminó una obra (stats.built)
 	if s.is_empty() or not supplied(id): return false
 	if s.has("mejora"):   # la mejora de una casa (5.23): al terminar sube de nivel; su material queda en la casa (la cuenta)
 		s.mejora.trabajo = minf(float(s.mejora.trabajo) + seconds, work_need(s))
@@ -1211,6 +1847,7 @@ func release(who: int) -> void:
 		var f: Array = _firewood_carriers[who]
 		_firewood_carriers.erase(who)
 		_firewood_coming[f[0]] = maxi(int(_firewood_coming.get(f[0], 0)) - int(f[1]), 0)
+		_heat_coming[f[0]] = maxf(float(_heat_coming.get(f[0], 0.0)) - float(f[2] if f.size() > 2 else f[1]), 0.0)
 	if _haulers.has(who):
 		var h: Array = _haulers[who]
 		_haulers.erase(who)
@@ -1224,6 +1861,25 @@ func release(who: int) -> void:
 ## Dónde se para quien lleva o construye: al borde, del lado de donde viene.
 func stand_point(id: int, from: Vector3) -> Vector3:
 	var s := get_site(id)
+	if s.has("puntos"):   # el mercado (7-dic): afuera del borde más cerca de donde viene
+		var best := Vector3.INF
+		var best_d := INF
+		for i in s.puntos.size():
+			var a: Vector3 = s.puntos[i]
+			var b: Vector3 = s.puntos[(i + 1) % s.puntos.size()]
+			var q := a.lerp(b, clampf(Walls.project_t(a, b, from), 0.1, 0.9))
+			var d := Walls.length_of(q, from)
+			if d < best_d:
+				best_d = d
+				best = q
+		var out := Vector3(from.x - best.x, 0.0, from.z - best.z)
+		return best + (out.normalized() if out.length() > 0.01 else Vector3.BACK) * (REACH + 0.3)
+	if Walls.is_wall(String(s.tipo)) and s.has("a"):   # un muro (7-dic): al costado, frente al punto del muro más cerca (no a 6 m del medio)
+		var q: Vector3 = (s.a as Vector3).lerp(s.b, clampf(Walls.project_t(s.a, s.b, from), 0.08, 0.92))
+		var along := Vector3(s.b.x - s.a.x, 0.0, s.b.z - s.a.z).normalized()
+		var side := Vector3(-along.z, 0.0, along.x)
+		if side.dot(Vector3(from.x - q.x, 0.0, from.z - q.z)) < 0.0: side = -side
+		return q + side * (Walls.THICK * 0.5 + REACH)
 	var c: Vector3 = s.pos
 	var d := Vector3(from.x - c.x, 0.0, from.z - c.z)
 	d = d.normalized() if d.length() > 0.01 else Vector3.BACK
@@ -1254,10 +1910,16 @@ static func piles_on_water(s: Dictionary, t: TerrainData) -> bool:
 static func yard_piles(s: Dictionary) -> Array:
 	var out: Array = []
 	var b := Basis(Vector3.UP, float(s.yaw))
+	if String(s.get("rubro", "")) == "panos":   # el puesto de paños (5.51): abrigos, túnicas y zapatos sobre el mostrador; se toman de adelante
+		for k in Marketplace.CLOTHES.size():
+			var local := Vector3(-0.7 + 0.7 * k, 0.0, 0.3)
+			out.append([Marketplace.CLOTHES[k], Transform3D(b, s.pos + b * local), s.pos + b * (local + Vector3(0.0, 0.0, 1.7)), true])
+		return out
 	for e in BUILDINGS[s.tipo].get("pilas", []):
 		var local: Vector3 = e[1]
 		var c: Vector3 = s.pos + b * local
-		var use: Vector3 = s.pos + b * (local + Vector3(0.0, 0.0, 1.7))
+		var face: Vector3 = e[2] if e.size() > 2 else Vector3(0.0, 0.0, 1.0)   # hacia dónde se para el que saca o deja (adelante, si no dice)
+		var use: Vector3 = s.pos + b * (local + face * 1.7)
 		out.append([e[0], Transform3D(b, c), use, bool(BUILDINGS[s.tipo].get("techo", false))])
 	return out
 
@@ -1275,6 +1937,14 @@ static func solid_center(info: Dictionary) -> Vector3:
 ## los bueyes entraban al corral por la cerca, al lado de la tranquera (sonda_bueyes, 4-dic).
 static func fence_obstacles(s: Dictionary) -> Array:
 	var info: Dictionary = BUILDINGS[s.tipo]
+	if info.get("muro", false):   # la empalizada (7-dic): su caja a lo largo; el portón, nada (la gente pasa por ahí)
+		return [] if String(s.tipo) == "porton" or not s.has("a") else [Walls.obstacle(s.a, s.b)]
+	if info.get("mercado_area", false):   # el mercado (7-dic): cada puesto, una caja; los pasillos quedan libres
+		var out_m: Array = []
+		for sl in market_slots(s):
+			var c: Vector3 = Vector3(sl[0].x, float(s.pos.y), sl[0].z)
+			out_m.append([c, 1.9, c, 1.45, 1.1, Marketplace.yaw_of(sl[1]), "caja"])
+		return out_m
 	if info.has("solido"):   # una casa: su planta, girada como el edificio (NavBuilder.shape_of, "caja")
 		var hx: float = float(info.solido[0]) * 0.5 + SOLID_PAD
 		var hz: float = float(info.solido[1]) * 0.5 + SOLID_PAD
@@ -1449,31 +2119,73 @@ static func door_of(s: Dictionary) -> Vector3:
 
 ## Los cuatro lados a los que se pega un camino (pedido del usuario, 6-dic; puro): el medio de cada
 ## lado de su planta, girada como el edificio, a 0,7 m del borde como la puerta: [adelante (la puerta),
-## un costado, atrás, el otro costado]. Nunca más cerca del centro que la puerta: Roads.check ve la obra
-## como un círculo de `radius_of` + CLEAR y un camino que llega a un lado no puede pisarla. La gente
-## sigue entrando por la puerta: el camino solo la acerca (RoadRoutes sale en la punta del camino y la
-## navegación sigue desde ahí hasta la puerta).
+## un costado, atrás, el otro costado]. Los costados y atrás salen del medio de la planta de verdad
+## (`solido_c`: la de la cantera está 2,14 m atrás; el revisor del 6-dic: los costados quedaban corridos
+## adelante y el cementerio, a 2-3 m del muro). Nunca adentro de lo que Roads.check ve como la obra (un
+## círculo de `radius_of` + CLEAR): ahí ningún camino llega, así que el lado se corre hacia afuera lo justo.
+## La gente sigue entrando por la puerta: el camino solo la acerca (RoadRoutes sale en la punta del
+## camino y la navegación sigue desde ahí hasta la puerta). Los lados que no sirven (sobre una pila o la
+## huerta) los dice `side_open`: acá están los cuatro, así el índice (el `lado` del camino) no cambia.
 static func sides_of(s: Dictionary) -> Array:
 	var info: Dictionary = BUILDINGS[s.tipo]
 	var r := radius_of(s)
 	var hx := r
 	var hz := r
+	var c := Vector3.ZERO
 	if info.has("solido"):
 		hx = float(info.solido[0]) * 0.5
 		hz = float(info.solido[1]) * 0.5
+		c = solid_center(info)
 	elif info.has("ancho"):
 		hx = float(s.get("ancho", info.ancho)) * 0.5   # el cementerio, del tamaño que se trazó
 		hz = float(s.get("fondo", info.fondo)) * 0.5
-	var ax := maxf(hx, r) + 0.7
-	var az := maxf(hz, r) + 0.7
+	var reach := r + Roads.CLEAR + SIDE_MARGIN
 	var b := Basis(Vector3.UP, float(s.yaw))
-	return [door_of(s), s.pos + b * Vector3(ax, 0.0, 0.0), s.pos + b * Vector3(0.0, 0.0, -az), s.pos + b * Vector3(-ax, 0.0, 0.0)]
+	var out: Array = [door_of(s)]
+	for e in [[Vector3(1.0, 0.0, 0.0), hx], [Vector3(0.0, 0.0, -1.0), hz], [Vector3(-1.0, 0.0, 0.0), hx]]:
+		var dir: Vector3 = e[0]
+		var along := c.dot(dir)
+		var t := float(e[1]) + 0.7
+		var need := -along + sqrt(maxf(along * along - c.length_squared() + reach * reach, 0.0))   # el t que lo deja justo en el círculo
+		out.append(s.pos + b * (c + dir * maxf(t, need)))
+	return out
+
+const SIDE_MARGIN: float = 0.05            ## m afuera del círculo de Roads.check, para que el camino que llega al lado no lo pise
+const HERB_GARDEN := Vector2(2.6, 2.0)     ## la huerta cercada de la curandera, ancho × fondo (CUR_GARDEN de salmar_curandera.py)
+
+## ¿Se ofrece el lado `k` de `sides_of`? (puro) La puerta, siempre; un costado o atrás no, si cae sobre
+## una pila del edificio (a menos de PILE_CLEAR) o sobre la huerta de la curandera (el revisor del 6-dic:
+## el costado +X quedaba a 0,3-0,4 m de la pila de la leñera, el saladero, el pescador… y el camino
+## salía verde porque Roads.check solo ve el círculo de la obra).
+static func side_open(s: Dictionary, k: int) -> bool:
+	if k == 0: return true
+	var sides := sides_of(s)
+	if k < 0 or k >= sides.size(): return false
+	var info: Dictionary = BUILDINGS[s.tipo]
+	var back := Basis(Vector3.UP, -float(s.yaw))
+	var loc: Vector3 = back * (Vector3(sides[k]) - Vector3(s.pos))
+	for e in info.get("pilas", []):
+		var pile: Vector3 = e[1]
+		if Vector2(loc.x - pile.x, loc.z - pile.z).length() < side_pile_clear(): return false
+	if info.has("huerta"):
+		var g: Vector3 = info.huerta
+		if absf(loc.x - g.x) < HERB_GARDEN.x * 0.5 + Roads.CLEAR and absf(loc.z - g.z) < HERB_GARDEN.y * 0.5 + Roads.CLEAR: return false
+	return true
 
 ## El lado de `sides_of` más cerca de `p`, en planta (puro): 0 adelante, 1 y 3 los costados, 2 atrás.
+## Lo que un lado tiene que quedar de una pila (puro): PILE_CLEAR, o que la pila no quede debajo del camino
+## que llega (medio ancho del camino y 0,2 m de la pila). El costado 3 de la panadería quedaba a 1,21 m de su
+## pila: un camino de 1,3 m de medio ancho la pisaba. No PILE_CLEAR + medio ancho (2,3 m): cerraba los dos
+## costados del depósito (a 2,1 y 2,2 m), y el camino que llega no los pisa.
+static func side_pile_clear() -> float:
+	return maxf(PILE_CLEAR, Roads.HALF + 0.2)
+
+## Solo los que se ofrecen (`side_open`).
 static func side_near(s: Dictionary, p: Vector3) -> int:
 	var sides := sides_of(s)
 	var best := 0
 	for k in range(1, sides.size()):
+		if not side_open(s, k): continue
 		if Vector2(sides[k].x - p.x, sides[k].z - p.z).length() < Vector2(sides[best].x - p.x, sides[best].z - p.z).length(): best = k
 	return best
 
@@ -1491,9 +2203,14 @@ func save_state() -> Dictionary:
 	return {"siguiente": next_id, "obras": sites.map(func(s): return {"id": s.id, "tipo": s.tipo, "pos": [s.pos.x, s.pos.y, s.pos.z],
 		"giro": s.yaw, "llego": s.llego.duplicate(), "trabajo": s.trabajo, "estado": s.estado, "prioridad": s.get("prioridad", 0),
 		"cupo": s.get("cupo", 0), "auto": s.get("auto", true), "zona": ([s.zona_c.x, s.zona_c.y, s.zona_c.z] if s.has("zona_c") else null),
-		"lena": snappedf(firewood_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "agua_lago": lake_water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0)), "jabali": bool(s.get("jabali", false)), "suena": bool(s.get("suena", false)), "tocada": bool(s.get("tocada", false)), "agua_tinas": int(s.get("agua_tinas", 0)), "combustible": int(s.get("combustible", 0)),
+		"lena": snappedf(firewood_of(s), 0.001), "carbon": snappedf(charcoal_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "agua_lago": lake_water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0)), "jabali": bool(s.get("jabali", false)), "replantar": bool(s.get("replantar", false)), "suena": bool(s.get("suena", false)), "tocada": bool(s.get("tocada", false)), "agua_tinas": int(s.get("agua_tinas", 0)), "combustible": int(s.get("combustible", 0)), "yac": int(s.get("yac", -1)), "animales": Livestock.count(s), "producto": snappedf(float(s.get("producto", 0.0)), 0.001), "comedero": snappedf(float(s.get("comedero", 0.0)), 0.001), "hambre": snappedf(float(s.get("hambre", 0.0)), 0.001), "carga": int(s.get("carga", 0)), "arde_hasta": snappedf(float(s.get("arde_hasta", -1.0)), 0.001), "abierta": bool(s.get("abierta", false)),
 		"nivel": level_of(s), "mejora": (s.mejora as Dictionary).duplicate(true) if s.has("mejora") else null, "comidas": (s.get("comidas", {}) as Dictionary).duplicate(), "sin_lena": (s.get("sin_lena", []) as Array).duplicate(), "aviso_nivel": int(s.get("aviso_nivel", 0)),
-		"talar": (s.get("talar", []) as Array).duplicate(), "marcados": (s.get("marcados", []) as Array).duplicate()}), "quemado": snappedf(burned, 0.001)}
+		"talar": (s.get("talar", []) as Array).duplicate(), "marcados": (s.get("marcados", []) as Array).duplicate(),
+		"a": ([s.a.x, s.a.y, s.a.z] if s.has("a") else null), "b": ([s.b.x, s.b.y, s.b.z] if s.has("b") else null), "traza": int(s.get("traza", 0)),
+		"puntos": ((s.puntos as Array).map(func(q): return [q.x, q.y, q.z]) if s.has("puntos") else null),
+		"abierto": bool(s.get("abierto", false)), "mercado_de": int(s.get("mercado_de", -1)), "rubro": String(s.get("rubro", "")), "lugar": int(s.get("lugar", -1)),
+		"cambia_a": String(s.get("cambia_a", "")), "cambia_dia": int(s.get("cambia_dia", -1)), "ocioso": int(s.get("ocioso", 0)), "no_cambia_hasta": int(s.get("no_cambia_hasta", -1)),
+		"demoler": (snappedf(float(s.demoler), 0.01) if s.has("demoler") else null)}), "quemado": snappedf(burned, 0.001), "carbon_quemado": snappedf(burned_charcoal, 0.001), "yacimientos": deposits.save(), "trazos": _wall_trace}
 
 func load_state(d: Dictionary) -> void:
 	sites.clear()
@@ -1501,6 +2218,7 @@ func load_state(d: Dictionary) -> void:
 	_haulers.clear()
 	barrows.clear()
 	_firewood_coming.clear()
+	_heat_coming.clear()
 	_firewood_carriers.clear()
 	_rakers.clear()
 	_food_coming.clear()
@@ -1515,19 +2233,42 @@ func load_state(d: Dictionary) -> void:
 	_blocked.clear()
 	next_id = maxi(SaveGame.whole(d, "siguiente", 1), 1)
 	burned = maxf(SaveGame.num(d, "quemado", 0.0), 0.0)
+	burned_charcoal = maxf(SaveGame.num(d, "carbon_quemado", 0.0), 0.0)
+	_wall_trace = maxi(SaveGame.whole(d, "trazos", 0), 0)
+	if d.has("yacimientos"): deposits.load_from(d.yacimientos)   # las viejas no lo tienen: quedan las vetas de la semilla, enteras
 	for sd in d.get("obras", []):
 		if not sd is Dictionary or not BUILDINGS.has(SaveGame.text(sd, "tipo")): continue
 		var p = sd.get("pos")
 		if not (p is Array and p.size() == 3): continue
 		var tipo := SaveGame.text(sd, "tipo")
 		var inst := {}   # el cementerio (11.5·4b): lo que depende de su tamaño sale de columnas × filas
-		if bool(BUILDINGS[tipo].get("cementerio", false)):
+		if bool(BUILDINGS[tipo].get("muro", false)):   # la empalizada y el portón (7-dic): de sus puntas
+			var pa = sd.get("a")
+			var pb = sd.get("b")
+			if not (pa is Array and pa.size() == 3 and pb is Array and pb.size() == 3): continue
+			var wa := Vector3(float(pa[0]), float(pa[1]), float(pa[2]))
+			var wb := Vector3(float(pb[0]), float(pb[1]), float(pb[2]))
+			if Walls.length_of(wa, wb) < 0.5: continue
+			inst = Walls.spec(tipo, wa, wb)
+			inst["traza"] = maxi(SaveGame.whole(sd, "traza", 0), 0)
+		elif bool(BUILDINGS[tipo].get("mercado_area", false)):   # el mercado (7-dic): de su forma
+			var raw = sd.get("puntos")
+			if not raw is Array: continue
+			var poly: Array = []
+			for q in raw: if q is Array and q.size() == 3: poly.append(Vector3(float(q[0]), float(q[1]), float(q[2])))
+			if Marketplace.shape_why(poly) != "": continue
+			inst = market_spec(poly)
+		elif bool(BUILDINGS[tipo].get("cementerio", false)):
 			inst = Cemetery.spec(clampi(SaveGame.whole(sd, "columnas", Cemetery.COLS.x), Cemetery.COLS.x, Cemetery.COLS.y), clampi(SaveGame.whole(sd, "filas", Cemetery.ROWS.x), Cemetery.ROWS.x, Cemetery.ROWS.y))
 		var pide: Dictionary = inst.get("pide", BUILDINGS[tipo].pide)
 		var cap := pide.duplicate()   # lo que puede tener adentro: lo que pidió la obra y, la casa, lo de cada mejora que ya terminó (5.23; el revisor: se perdía al cargar)
 		if tipo == "choza":
 			for n in range(HouseLevels.FIRST_LEVEL + 1, clampi(SaveGame.whole(sd, "nivel", 1), HouseLevels.FIRST_LEVEL, HouseLevels.LAST_LEVEL) + 1):
 				var c := HouseLevels.upgrade_cost(n)
+				for k in c: cap[k] = int(cap.get(k, 0)) + int(c[k])
+		elif tipo == TownHall.TIPO:   # el ayuntamiento (8-dic): lo de cada mejora terminada también queda adentro
+			for n in range(2, clampi(SaveGame.whole(sd, "nivel", 1), 1, TownHall.MAX_LEVEL) + 1):
+				var c := TownHall.upgrade_cost(n)
 				for k in c: cap[k] = int(cap.get(k, 0)) + int(c[k])
 		var llego := {}
 		var l = sd.get("llego", {})
@@ -1540,11 +2281,35 @@ func load_state(d: Dictionary) -> void:
 			"estado": "lista" if SaveGame.text(sd, "estado") == "lista" else "obra", "prioridad": clampi(SaveGame.whole(sd, "prioridad", 0), 0, 1),
 			"cupo": clampi(SaveGame.whole(sd, "cupo", 0), 0, int(BUILDINGS[tipo].get("puestos", 0))), "auto": sd.get("auto", true) != false})
 		sites[sites.size() - 1]["lena"] = clampf(SaveGame.num(sd, "lena", 0.0), 0.0, firewood_cap(tipo))
+		var coal := clampf(SaveGame.num(sd, "carbon", 0.0), 0.0, maxf(firewood_cap(tipo) - float(sites[sites.size() - 1].lena), 0.0))   # 7-dic; las viejas no lo tienen
+		if coal > 0.0: sites[sites.size() - 1]["carbon"] = coal
+		if SaveGame.whole(sd, "yac", -1) >= 0 and Deposits.kind_of(tipo) != "": sites[sites.size() - 1]["yac"] = SaveGame.whole(sd, "yac", -1)   # su yacimiento (7-dic)
+		if Livestock.is_pen(tipo):   # los corrales (7-dic): cuántos animales quedan, lo que dieron sin recoger, el comedero y el hambre
+			var sp := Livestock.info(tipo)
+			sites[sites.size() - 1]["animales"] = clampi(SaveGame.whole(sd, "animales", Livestock.initial_flock(tipo)), 0, 999)
+			sites[sites.size() - 1]["producto"] = clampf(SaveGame.num(sd, "producto", 0.0), 0.0, float(int(sp.lote) * Livestock.PRODUCT_CAP))
+			sites[sites.size() - 1]["comedero"] = maxf(SaveGame.num(sd, "comedero", 0.0), 0.0)
+			sites[sites.size() - 1]["hambre"] = clampf(SaveGame.num(sd, "hambre", 0.0), 0.0, Livestock.STARVE_DAYS)
+		if bool(BUILDINGS[tipo].get("carbonera", false)):   # la carbonera (7-dic): la leña apilada, hasta cuándo arde y si quedó abierta
+			sites[sites.size() - 1]["carga"] = clampi(SaveGame.whole(sd, "carga", 0), 0, Charcoal.LOAD)
+			if SaveGame.num(sd, "arde_hasta", -1.0) >= 0.0 and int(sites[sites.size() - 1].carga) > 0: sites[sites.size() - 1]["arde_hasta"] = SaveGame.num(sd, "arde_hasta")
+			if sd.get("abierta", false) == true: sites[sites.size() - 1]["abierta"] = true
+		if tipo == "mercado" and sd.get("abierto", false) == true: sites[sites.size() - 1]["abierto"] = true   # el mercado por área (5.51)
+		if tipo == "puesto" and SaveGame.whole(sd, "mercado_de", -1) >= 0 and Marketplace.RUBROS.has(SaveGame.text(sd, "rubro")):   # y sus puestos
+			sites[sites.size() - 1]["mercado_de"] = SaveGame.whole(sd, "mercado_de", -1)
+			sites[sites.size() - 1]["rubro"] = SaveGame.text(sd, "rubro")
+			sites[sites.size() - 1]["lugar"] = SaveGame.whole(sd, "lugar", 0)
+			sites[sites.size() - 1]["pide"] = {}   # sin costo propio (la madera la pagó el área)
+			sites[sites.size() - 1]["ocioso"] = maxi(SaveGame.whole(sd, "ocioso", 0), 0)   # el reacomodo (el revisor: se perdía a mitad del día)
+			if SaveGame.whole(sd, "no_cambia_hasta", -1) >= 0: sites[sites.size() - 1]["no_cambia_hasta"] = SaveGame.whole(sd, "no_cambia_hasta", -1)
+			if Marketplace.RUBROS.has(SaveGame.text(sd, "cambia_a")) and SaveGame.text(sd, "cambia_a") != SaveGame.text(sd, "rubro"):
+				sites[sites.size() - 1]["cambia_a"] = SaveGame.text(sd, "cambia_a")
+				sites[sites.size() - 1]["cambia_dia"] = SaveGame.whole(sd, "cambia_dia", 0)
 		for key in ["talar", "marcados"]:   # lo que tapa su lugar y lo que marcó ella (6-dic)
 			var ids = sd.get(key, [])
 			if ids is Array and not (ids as Array).is_empty(): sites[sites.size() - 1][key] = (ids as Array).map(func(x): return int(x))
 		for k in inst: sites[sites.size() - 1][k] = inst[k]
-		if not inst.is_empty():   # las tumbas: lugar → muerto (los lugares fuera de la grilla, no)
+		if bool(BUILDINGS[tipo].get("cementerio", false)):   # las tumbas: lugar → muerto (los lugares fuera de la grilla, no)
 			var graves := {}
 			var t = sd.get("tumbas", {})
 			if t is Dictionary:
@@ -1554,8 +2319,22 @@ func load_state(d: Dictionary) -> void:
 			sites[sites.size() - 1]["tumbas"] = graves
 		if bool(BUILDINGS[tipo].get("fosa", false)): sites[sites.size() - 1]["cuerpos"] = clampi(SaveGame.whole(sd, "cuerpos", 0), 0, FOSA_CAP)
 		if bool(BUILDINGS[tipo].get("caza", false)) and sd.get("jabali", false) == true: sites[sites.size() - 1]["jabali"] = true   # caza jabalíes (12c-2)
+		if can_replant(tipo) and sd.get("replantar", false) == true: sites[sites.size() - 1]["replantar"] = true   # replanta su zona
 		if bool(BUILDINGS[tipo].get("curte", false)): sites[sites.size() - 1]["agua_tinas"] = clampi(SaveGame.whole(sd, "agua_tinas", 0), 0, Clothing.WATER_CAP)   # el agua de las tinas (12e)
 		if Crafts.needs_fuel(Crafts.recipe(tipo)): sites[sites.size() - 1]["combustible"] = clampi(SaveGame.whole(sd, "combustible", 0), 0, Crafts.FUEL_CAP)   # la leña del horno (5.23)
+		if tipo == TownHall.TIPO:   # el ayuntamiento (8-dic): su nivel y la mejora en curso
+			var th: Dictionary = sites[sites.size() - 1]
+			th["nivel"] = clampi(SaveGame.whole(sd, "nivel", 1), 1, TownHall.MAX_LEVEL)
+			var tmj = sd.get("mejora", null)
+			var t_up := SaveGame.whole(tmj, "nivel", 0) if tmj is Dictionary else 0
+			if th.estado == "lista" and t_up == int(th.nivel) + 1 and t_up <= TownHall.MAX_LEVEL:
+				var tcost := TownHall.upgrade_cost(t_up)
+				var tgot := {}
+				var traw = tmj.get("llego", {})
+				if traw is Dictionary:
+					for k in traw:
+						if tcost.has(String(k)): tgot[String(k)] = clampi(int(traw[k]), 0, int(tcost[String(k)]))
+				th["mejora"] = {"nivel": t_up, "llego": tgot, "trabajo": clampf(SaveGame.num(tmj, "trabajo"), 0.0, TownHall.upgrade_seconds(t_up))}
 		if tipo == "choza":   # la casa que crece (5.23): su nivel, la mejora en curso y lo que comió y la leña que le faltó (los requisitos)
 			var ss: Dictionary = sites[sites.size() - 1]
 			ss["nivel"] = clampi(SaveGame.whole(sd, "nivel", 1), HouseLevels.FIRST_LEVEL, HouseLevels.LAST_LEVEL)
@@ -1591,12 +2370,12 @@ func load_state(d: Dictionary) -> void:
 		sites[sites.size() - 1]["sal"] = clampf(SaveGame.num(sd, "sal", 0.0), 0.0, PeopleBalance.SALT_CAP)
 		var store: bool = BUILDINGS[tipo].has("camas") or bool(BUILDINGS[tipo].get("mercado", false))   # las casas y el puesto de mercado (10·4)
 		if store:
-			sites[sites.size() - 1]["agua"] = clampi(SaveGame.whole(sd, "agua", 0), 0, water_cap(tipo))
+			sites[sites.size() - 1]["agua"] = clampi(SaveGame.whole(sd, "agua", 0), 0, water_room_of(sites[sites.size() - 1], PeopleBalance.STOCK_UP_SEASON))   # con lo guardado para el invierno (5.30)
 			sites[sites.size() - 1]["agua_lago"] = clampi(SaveGame.whole(sd, "agua_lago", 0), 0, int(sites[sites.size() - 1]["agua"]))
 		var pantry = sd.get("despensa", {})
 		if pantry is Dictionary and store:
 			var food := {}
-			var room := food_cap_of(sites[sites.size() - 1])   # la casa, por su nivel (el nivel ya está puesto: el revisor)
+			var room := food_room_of(sites[sites.size() - 1], PeopleBalance.STOCK_UP_SEASON)   # la casa, por su nivel (el nivel ya está puesto: el revisor), con lo guardado para el invierno (5.30)
 			for k in pantry:
 				if not PeopleBalance.FOODS.has(k): continue
 				var n := clampi(int(pantry[k]), 0, room)
@@ -1610,6 +2389,8 @@ func load_state(d: Dictionary) -> void:
 				for k in acc:
 					if food.has(k): a[k] = clampf(float(acc[k]), 0.0, 0.999)
 				sites[sites.size() - 1]["podre"] = a
+		var dm = sd.get("demoler")   # a medio desarmar (8-dic): solo una terminada que se puede demoler
+		if (dm is float or dm is int) and demolish_why_not(sites[sites.size() - 1]) == "": sites[sites.size() - 1]["demoler"] = clampf(float(dm), 0.0, demolish_work(sites[sites.size() - 1]))
 		var zc = sd.get("zona")
 		if zc is Array and zc.size() == 3 and BUILDINGS[tipo].has("zona"): sites[sites.size() - 1]["zona_c"] = Vector3(float(zc[0]), float(zc[1]), float(zc[2]))
 		next_id = maxi(next_id, id + 1)

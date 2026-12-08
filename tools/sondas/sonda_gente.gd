@@ -70,7 +70,7 @@ func _process(_d: float) -> bool:
 			if _wait(3000): return false
 			print("RENDIMIENTO con los 8 a la vista: %.0f FPS · el bucle %.3f ms por cuadro" % [frames / 3.0, m.people_sim.stats.step_us / 1000.0 / maxf(m.people_sim.stats.steps, 1)])
 			_shot("gente_02_campamento.png")
-			# La noche: desde el 8.1, a dormir en las carpas del campamento (el noctámbulo, un rato más afuera)
+			# La noche: desde el 7-dic es solo visual (como Manor Lords): sin cansancio, nadie se acuesta porque oscurezca
 			clock.hour = 22.0
 			m.atmosphere.apply_hour(22.0)
 			for p in _people():   # que decidan de nuevo ya, con la hora de la noche
@@ -80,7 +80,7 @@ func _process(_d: float) -> bool:
 			if _wait(14000): return false
 			var near := _people().filter(func(p): return p.hidden() or Vector2(p.position.x, p.position.z).distance_to(Vector2(t.spawn.x, t.spawn.z)) < 14.0)
 			var inside := _people().filter(func(p): return p.hidden())
-			_check("de noche están en el campamento", near.size() == 8 and inside.size() >= 6, "%d en el campamento, %d en las carpas" % [near.size(), inside.size()])
+			_check("de noche siguen con lo suyo (sin cansancio nadie se acuesta)", inside.size() <= 2, "%d en el campamento, %d en las carpas" % [near.size(), inside.size()])
 			m.camera_rig.focus(t.spawn, 24.0)
 			_next()
 		4:

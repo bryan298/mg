@@ -37,6 +37,7 @@ var terrain: TerrainData = null
 var people_sim: PeopleSim = null
 var camera: Camera3D = null
 var queue := PathQueue.new()
+var barriers: Array = []          ## [[a, b], …]: los muros y portones terminados (7-dic, Walls): ningún animal los cruza
 var _bodies := {}                ## id → {yaw, v, w, estado, t, dest, pts, s, mira: id de la persona, think, lod, rng, de: Vector3 (de dónde huye)}
 var _frame := 0
 var stats := {"alertas": 0, "huidas": 0, "caminos": 0, "ataques": 0, "mordidas": 0, "lobos_muertos": 0, "grunidos": 0, "cargas": 0, "colmillazos": 0, "jabalies_muertos": 0}
@@ -113,7 +114,7 @@ func _folks() -> Array:
 	var out: Array = []
 	var day := float(Clock.day) + Clock.hour / 24.0
 	for p in people_sim.people.all():
-		if p.hidden() or Families.is_baby(p, day): continue
+		if p.out_of_reach() or Families.is_baby(p, day): continue
 		out.append(p)
 	return out
 
@@ -293,6 +294,7 @@ func _give_path(id: int, path: PackedVector3Array) -> void:
 	var a: Dictionary = wildlife.animals[id]
 	if path.size() < 2: path = PackedVector3Array([a.pos, b.dest])
 	path[0] = a.pos
+	if not barriers.is_empty(): path = Walls.clip_path(path, barriers)   # hasta el muro o el portón, no más (7-dic)
 	b.pts = path
 	b.s = 0.0
 
@@ -332,8 +334,18 @@ func _move(a: Dictionary, b: Dictionary, dt: float) -> void:
 	b.v = v
 	if v > 0.0:
 		var np: Vector3 = a.pos + Vector3(sin(float(b.yaw)), 0.0, cos(float(b.yaw))) * v * dt
-		a.pos = Vector3(np.x, terrain.ground_height(np.x, np.z), np.z)
-		if moving: b.s = maxf(float(b.s), OxenRun.project(b.pts, a.pos, float(b.s) - 0.2, float(b.s) + LOOK_M + 0.8))
+		if not barriers.is_empty() and Walls.blocks_step(a.pos, np, barriers):   # un muro o un portón (7-dic): ahí se planta. Lo que
+			b.v = 0.0                                                            # iba derecho (perseguir, el camino de mientras) también
+			b.pts = PackedVector3Array()
+			stats["muros"] = int(stats.get("muros", 0)) + 1
+			if b.dest != Vector3.INF and int(b.get("repide", 0)) <= _frame:   # que la malla le diga hasta dónde llega (vuelve cortado: Walls.clip_path)
+				b.repide = _frame + 20
+				queue.request(int(a.id), a.pos, b.dest, _frame)
+			elif not String(b.estado) in ["ataca", "carga", "acecha"]:   # chocó otra vez enseguida: llegó hasta ahí (el revisor: con el destino puesto y sin camino, el ciervo quedaba quieto para siempre)
+				b.dest = Vector3.INF
+		else:
+			a.pos = Vector3(np.x, terrain.ground_height(np.x, np.z), np.z)
+			if moving: b.s = maxf(float(b.s), OxenRun.project(b.pts, a.pos, float(b.s) - 0.2, float(b.s) + LOOK_M + 0.8))
 	elif not b.get("apoyado", false):   # recién nacido o cargado: al suelo que se ve (Wildlife no conoce el terreno)
 		a.pos = Vector3(a.pos.x, terrain.ground_height(a.pos.x, a.pos.z), a.pos.z)
 		b.apoyado = true
@@ -370,7 +382,7 @@ func _think_wolf(a: Dictionary, b: Dictionary, folks: Array) -> void:
 		"acecha", "ataca":
 			var p: Person = people_sim.people.get_person(int(b.mira))
 			var leash: float = float(sp.suelta) if night else float(sp.suelta_dia)
-			if p == null or p.hidden() or p.fallen >= 0.0 or _flat(p.position, den) > terr + leash:
+			if p == null or p.out_of_reach() or p.fallen >= 0.0 or _flat(p.position, den) > terr + leash:
 				_walk_to(a, b, _lair_spot(den, b.rng), "vuelve")   # lo suelta: se metió en una casa, salió de su territorio o cayó
 				return
 			if float(b.get("despierta", 0.0)) > 0.0:   # se está levantando
@@ -443,9 +455,10 @@ func _bite_step(a: Dictionary, b: Dictionary, dt: float) -> void:
 		a.vida = minf(float(a.vida) + WOLF_HEAL * dt, Fight.WOLF_HP)
 	if String(b.estado) != "ataca": return
 	var p: Person = people_sim.people.get_person(int(b.mira))
-	if p == null or p.fallen >= 0.0 or p.hidden(): return   # ya adentro de la casa, no (el revisor: lo mordían hasta que el lobo volvía a pensar)
+	if p == null or p.fallen >= 0.0 or p.out_of_reach(): return   # ya adentro de la casa, no (el revisor: lo mordían hasta que el lobo volvía a pensar)
 	var running: bool = p.current_step().get("huye", false) == true
 	if _flat(p.position, a.pos) > (Fight.LUNGE if running else Fight.REACH): return   # al que huye, de un salto (6-dic)
+	if not barriers.is_empty() and Walls.blocks_step(a.pos, p.position, barriers): return   # del otro lado de la empalizada, no (el revisor, 7-dic)
 	b.bite_t = float(b.get("bite_t", 0.0)) - dt
 	if float(b.bite_t) > 0.0: return
 	b.bite_t = float(b.bite_t) + Fight.BITE_S
@@ -551,6 +564,7 @@ func _patrol_spot(den: Vector3, terr: float, rng: RandomNumberGenerator) -> Vect
 
 ## ¿Se puede ir derecho de `a` a `b`? (sin agua ni barranca en el medio)
 func _clear_line(a: Vector3, b: Vector3) -> bool:
+	if not barriers.is_empty() and Walls.blocks_step(a, b, barriers): return false   # un muro en el medio (7-dic): por la malla
 	var n := maxi(int(_flat(a, b) / 2.0), 1)
 	for i in range(1, n + 1):
 		var q := a.lerp(b, float(i) / float(n))
@@ -604,7 +618,7 @@ func _think_boar(a: Dictionary, b: Dictionary, folks: Array) -> void:
 			# Lo suelta: se metió en una casa, cayó, o se fue de su lugar. Al que lo hirió (el cazador, que le
 			# tira desde 22 m) lo persigue más lejos: medido con la persona, lo soltaba enseguida (el revisor)
 			var gone: bool = _flat(p.position, den) > reach_m if p != null and not bool(b.get("provocado", false)) else (p != null and _flat(a.pos, den) > reach_m + PROVOKED_M)
-			if p == null or p.hidden() or p.fallen >= 0.0 or gone:
+			if p == null or p.out_of_reach() or p.fallen >= 0.0 or gone:
 				b.provocado = false
 				_walk_to(a, b, _wallow_spot(den, b.rng), "vuelve")
 				return
@@ -624,7 +638,7 @@ func _think_boar(a: Dictionary, b: Dictionary, folks: Array) -> void:
 			return
 		"grune":
 			var p: Person = people_sim.people.get_person(int(b.mira))
-			if p == null or p.hidden() or p.fallen >= 0.0:
+			if p == null or p.out_of_reach() or p.fallen >= 0.0:
 				_enter(b, "hoza")
 				b.wait = _root_time(b)
 				return
@@ -690,6 +704,7 @@ func _grunt(a: Dictionary, b: Dictionary, p: Person) -> void:
 
 ## Carga contra `p`.
 func _charge(a: Dictionary, b: Dictionary, p: Person) -> void:
+	if not barriers.is_empty() and Walls.blocks_step(a.pos, p.position, barriers): return   # detrás de la empalizada no carga: gruñe (el revisor, 7-dic)
 	_enter(b, "carga")
 	b.mira = p.id
 	b.aleja = false
@@ -708,6 +723,7 @@ func _tusk_step(a: Dictionary, b: Dictionary, dt: float) -> void:
 	var p: Person = people_sim.people.get_person(int(b.mira))
 	if p == null or p.fallen >= 0.0: return
 	if _flat(p.position, a.pos) > Fight.REACH: return
+	if not barriers.is_empty() and Walls.blocks_step(a.pos, p.position, barriers): return   # del otro lado de la empalizada, no (el revisor, 7-dic)
 	b.bite_t = float(b.get("bite_t", 0.0)) - dt
 	if float(b.bite_t) > 0.0: return
 	b.bite_t = float(b.bite_t) + Fight.TUSK_S

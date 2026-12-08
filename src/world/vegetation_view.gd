@@ -58,6 +58,7 @@ var _parts_cache: Dictionary = {}
 ## Dónde quedó cada pieza del reparto: "kind" → índice en el reparto → [[MultiMesh, i], …] (una
 ## por parte del modelo). Para esconder lo que se taló o se picó (paso 9.1).
 var _where := {}
+var _orig := {}                    ## "id del MultiMesh:instancia" → su transformación antes de esconderla (replantar)
 var _plan := {}
 
 func build(plan: Dictionary) -> void:
@@ -118,7 +119,20 @@ func hide_instance(kind: String, idx: int) -> void:
 	for e in where.get(idx, []):
 		var mm: MultiMesh = e[0]
 		var xf := mm.get_instance_transform(e[1])
+		var key := "%d:%d" % [mm.get_instance_id(), int(e[1])]
+		if not _orig.has(key) and xf.basis.determinant() != 0.0: _orig[key] = xf   # para volverlo a mostrar (replantar)
 		mm.set_instance_transform(e[1], Transform3D(Basis.from_scale(Vector3.ZERO), xf.origin))
+
+## Muestra una pieza escondida a una fracción de su tamaño, crecida desde su pie (`base`, el lugar
+## del árbol): el retoño de un lugar talado (Harvest.sapling_scale) y, con 1, el árbol que volvió.
+func show_scaled(kind: String, idx: int, f: float, base: Vector3) -> void:
+	var where: Dictionary = _where.get(kind, {})
+	var around := Transform3D(Basis.from_scale(Vector3.ONE * f), base * (1.0 - f))   # escala alrededor del pie
+	for e in where.get(idx, []):
+		var mm: MultiMesh = e[0]
+		var key := "%d:%d" % [mm.get_instance_id(), int(e[1])]
+		if not _orig.has(key): continue   # nunca se escondió: ya está entero
+		mm.set_instance_transform(e[1], around * (_orig[key] as Transform3D))
 
 ## La huella de un modelo en el suelo, a escala 1: [centro x, centro z, medio ancho x, medio
 ## ancho z] (la caja de todas sus partes). La cosecha la usa para pararse al borde de una roca

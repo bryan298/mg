@@ -163,9 +163,11 @@ func doors(near: Vector3 = Vector3.INF) -> Array:
 	var out: Array = []
 	if sites:
 		for s in sites.sites:
+			if Walls.is_wall(String(s.tipo)): continue   # a un muro no se le pega un camino (7-dic)
 			var sides := Sites.sides_of(s)
 			if near == Vector3.INF:
-				for k in sides.size(): out.append([sides[k], int(s.id), k])
+				for k in sides.size():
+					if Sites.side_open(s, k): out.append([sides[k], int(s.id), k])   # sobre una pila o la huerta, no (el revisor del 6-dic)
 			else:
 				var k := Sites.side_near(s, near)
 				out.append([sides[k], int(s.id), k])
@@ -183,7 +185,9 @@ func check(p: PackedVector3Array, ends: Array) -> String:
 	var blockers: Array = []
 	for bk in blocked: blockers.append([bk[0], float(bk[1]), String(bk[2]) if bk.size() > 2 else "el campamento"])
 	if sites:
-		for s in sites.sites: blockers.append([s.pos, Sites.radius_of(s) + Roads.CLEAR, "una obra"])
+		for s in sites.sites:
+			if Walls.is_wall(String(s.tipo)): continue   # la empalizada (7-dic): el camino la cruza; sin portón, la gente rodea
+			blockers.append([s.pos, Sites.radius_of(s) + Roads.CLEAR, "una obra"])
 	if harvest:
 		if not _berries_done:
 			_berries_done = true

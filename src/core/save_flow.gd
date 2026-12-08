@@ -20,6 +20,7 @@ const AUTO_SLOT := "auto"
 var world_ready := false
 var play_seconds := 0.0              ## tiempo real jugado en esta partida (se guarda)
 var autosave_enabled := true
+var locked := false                  ## con la portada (8-dic): ni F5 ni F9 (la isla de fondo no es una partida para guardar)
 var _sections: Array = []            ## [[clave, objeto]], en el orden en que se cargan
 var _world: Dictionary = {}          ## semilla, versión del generador y huellas (SaveGame.world_info)
 var _last_us := 0
@@ -27,11 +28,11 @@ var _last_us := 0
 func _ready() -> void:
 	_last_us = Time.get_ticks_usec()
 	Events.world_ready.connect(func(): world_ready = true)
-	Clock.day_changed.connect(_on_day_changed)
+	Clock.day_changed.connect(_on_day_changed, CONNECT_DEFERRED)   # al final del cuadro: con el día ya anotado en el libro de cuentas y lo demás del cambio de día (el revisor del 8-dic)
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
-	if Clock.running: play_seconds += minf((now - _last_us) / 1_000_000.0, 0.25)
+	if Clock.running and Clock.speed > 0.0: play_seconds += minf((now - _last_us) / 1_000_000.0, 0.25)   # la portada y la pausa no cuentan
 	_last_us = now
 
 ## Anota un sistema con estado. `obj` tiene save_state() y load_state(d).
@@ -47,21 +48,46 @@ func keys() -> Array:
 func set_world(info: Dictionary) -> void:
 	_world = info
 
-## La partida de ahora, como diccionario (sin escribirla).
-func snapshot() -> Dictionary:
+## La partida de ahora, como diccionario (sin escribirla). `name`: el que le puso el jugador (8-dic).
+func snapshot(name: String = "") -> Dictionary:
 	var sections := {}
 	for s in _sections: sections[s[0]] = (s[1] as Object).call("save_state")
-	return SaveGame.build(sections, _world, Clock.day, Clock.hour, play_seconds)
+	return SaveGame.build(sections, _world, Clock.day, Clock.hour, play_seconds, name)
 
-## Guarda en una ranura: {ok, error}.
-func save_to(slot: String) -> Dictionary:
+## Guarda en una ranura: {ok, error}. `name`: el nombre que le puso el jugador (la lista lo muestra); sin nombre,
+## conserva el que ya tenía esa ranura. Junto, una foto chica de lo que se ve (la fila de la lista, 8-dic).
+func save_to(slot: String, name: String = "") -> Dictionary:
 	if _world.is_empty():
 		return _report(slot, false, "el mundo todavía no está armado")
-	var err := SaveStore.write(slot, SaveGame.to_text(snapshot()))
+	name = kept_name(slot, name)
+	var err := SaveStore.write(slot, SaveGame.to_text(snapshot(name)))
 	if err != OK:
 		return _report(slot, false, "no se pudo escribir (%s)" % error_string(err))
+	_save_thumb(slot)
 	Events.game_saved.emit(slot)
 	return _report(slot, true, "")
+
+## El nombre con que se guarda (puro con el disco): el que se pide o, sin nombre, el que ya tenía esa ranura.
+static func kept_name(slot: String, name: String, dir: String = "") -> String:
+	if name != "" or not SaveStore.exists(slot, dir): return name
+	var old := SaveStore.read(slot, dir)
+	return SaveGame.text(old.data.get("resumen", {}), "nombre", "") if old.ok else ""
+
+const THUMB := Vector2i(320, 180)
+## La foto chica: lo que se ve ahora (sin ventana, en las sondas sin pantalla, no hay foto).
+func _save_thumb(slot: String) -> void:
+	if DisplayServer.get_name() == "headless" or not is_inside_tree(): return
+	var tex := get_viewport().get_texture()
+	if tex == null: return
+	var img := tex.get_image()
+	if img == null or img.is_empty(): return
+	var want := float(THUMB.x) / float(THUMB.y)   # recortada al medio en 16:9 (una ventana más alta salía deformada: el revisor)
+	var w := img.get_width()
+	var h := img.get_height()
+	if float(w) / float(h) > want: img = img.get_region(Rect2i(int((w - h * want) * 0.5), 0, int(h * want), h))
+	else: img = img.get_region(Rect2i(0, int((h - w / want) * 0.5), w, int(w / want)))
+	img.resize(THUMB.x, THUMB.y, Image.INTERPOLATE_BILINEAR)
+	img.save_png(SaveStore.thumb_path(slot))
 
 ## Carga una ranura: revisa que se pueda leer y, si se puede, recarga la escena con ella.
 ## {ok, error, from_backup}.
@@ -101,7 +127,7 @@ func _on_day_changed(_day: int) -> void:
 		save_to(AUTO_SLOT)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not (event is InputEventKey and event.pressed and not event.echo): return
+	if not (event is InputEventKey and event.pressed and not event.echo) or locked: return
 	if event.keycode == KEY_F5:
 		save_to(QUICK_SLOT)
 		get_viewport().set_input_as_handled()

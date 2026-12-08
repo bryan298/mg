@@ -38,7 +38,6 @@ func test_lo_que_pidio_antes_va_primero() -> void:
 	assert_lt(Decider.ROAD_SCORE, Decider.HARVEST_SCORE, "cosechar lo marcado (la tala del camino) va antes")
 	assert_lt(Decider.ROAD_SCORE, Decider.HAUL_SCORE)
 	assert_lt(Decider.ROAD_SCORE, Decider.BUILD_SCORE)
-	assert_gt(Decider.ROAD_SCORE, Decider.GRANARY_SCORE, "pero antes que lo que hace el peón por su cuenta")
 
 func test_tapado_por_un_arbol_no_va() -> void:
 	var r := Roads.new()

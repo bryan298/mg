@@ -1,10 +1,14 @@
 extends SceneTree
+const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## El giro libre y el imán a los caminos al poner una obra (6-dic, como Manor Lords), con eventos de
 ## verdad (Input.parse_input_event): con la herramienta prendida la rueda gira la choza de a 5° y la
 ## cámara no hace zoom; con el clic apretado y arrastrando se gira a 37° y al soltar queda puesta y
 ## guardada con ese giro; cerca
 ## de un camino el fantasma se gira solo con la puerta hacia él y se corre a 1,5 m del borde; con Ctrl
-## no se imanta; el clic la pone así.
+## no se imanta; el clic la pone así. Además (pulido del 6-dic): estando imantada, arrastrar la despega
+## y la gira (y a 2° de un múltiplo de 45° se engancha en él, con "Giro N°" en el aviso); el clic derecho
+## a mitad del arrastre lo cancela (vuelve imantada, con su giro, y soltar no pone nada); R lleva al
+## ángulo recto siguiente (37° → 90° → 180°); con Alt el mismo arrastre no se engancha.
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_giro_iman.gd -- semilla=1234
 var OUT := _fotos() + "/salmar_sondas/reinicio/giro_iman/"
@@ -20,6 +24,11 @@ var road_id := -1
 var road_path: PackedVector3Array
 var q2 := Vector3.INF          ## el mouse cerca del camino
 var snap := {}
+var hook_expect := 0.0         ## el múltiplo de 45° donde tiene que engancharse el arrastre
+var drag_dx := 0.0
+var z_iman := 0.0              ## el zoom antes de la rueda, imantada
+var yaw_iman := 0.0            ## el giro del imán y el del jugador antes de la rueda y la R
+var free_iman := 0.0
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -28,8 +37,8 @@ func _shot(n: String) -> void:
 	RenderingServer.force_draw(true, 0.0)
 	root.get_viewport().get_texture().get_image().save_png(OUT + n)
 	print("FOTO ", OUT + n)
-func _wait(ms: int) -> bool: return Time.get_ticks_msec() - t0 < ms
-func _next(): t0 = Time.get_ticks_msec(); fase += 1
+func _wait(ms: int) -> bool: return Reloj.ms() - t0 < ms
+func _next(): t0 = Reloj.ms(); fase += 1
 func _check(what: String, ok: bool, detail := "") -> void:
 	print("%s %s%s" % ["OK  " if ok else "FALLA", what, "" if detail == "" else " · " + detail])
 	if not ok: fails += 1
@@ -68,6 +77,15 @@ func _raw_move(at: Vector2) -> void:
 	e.position = at
 	e.global_position = at
 	Input.parse_input_event(e)
+func _raw_btn(at: Vector2, button: int, down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = button
+	e.pressed = down
+	e.position = at
+	e.global_position = at
+	Input.parse_input_event(e)
+func _hint() -> String:
+	return String(m.build_tool._hint.text)
 func _key(k: int, down: bool) -> void:
 	var e := InputEventKey.new()
 	e.keycode = k
@@ -112,7 +130,7 @@ func _road_with_room() -> bool:
 	return false
 
 func _process(_d: float) -> bool:
-	if Time.get_ticks_msec() > 300000: print("TIMEOUT"); quit(); return false
+	if Reloj.ms() > 300000: print("TIMEOUT"); quit(); return false
 	match fase:
 		0:
 			m = current_scene
@@ -162,6 +180,7 @@ func _process(_d: float) -> bool:
 			var g: Node3D = m.build_tool._ghost
 			_check("arrastrando, el fantasma gira a 37°", g.visible and absf(_angle_deg(g.global_transform.basis.get_euler().y) - 37.0) < 0.1, "%.2f°" % _angle_deg(g.global_transform.basis.get_euler().y))
 			_check("y se queda donde se apretó", Vector2(g.global_position.x - q1.x, g.global_position.z - q1.z).length() < 0.3, "%.2f m" % Vector2(g.global_position.x - q1.x, g.global_position.z - q1.z).length())
+			_check("el aviso dice el giro (Giro 37°)", _hint().contains("Giro 37°"), _hint())
 			_shot("1_fantasma_37.png")
 			n_sites = m.sites.sites.size()
 			_raw_button(_screen(q1) + Vector2(deg_to_rad(27.0) / m.build_tool.DRAG_RAD_PX, 0.0), false)   # al soltar se pone
@@ -199,24 +218,116 @@ func _process(_d: float) -> bool:
 			var gp: Vector3 = bt._ghost.global_position
 			_check("el fantasma, corrido al lugar del imán", Vector2(gp.x - snap.pos.x, gp.z - snap.pos.z).length() < 0.3, "%.2f m" % Vector2(gp.x - snap.pos.x, gp.z - snap.pos.z).length())
 			_shot("3_iman_fantasma.png")
+			# Imantada, el clic apretado y arrastrar: la despega y la gira. Se arrastra hasta 2° pasado un
+			# múltiplo de 45° (unos 30° desde el giro del imán): ahí se engancha.
+			var target := roundf((float(snap.yaw) + deg_to_rad(30.0)) / (PI * 0.25)) * PI * 0.25
+			hook_expect = fposmod(target, TAU)
+			drag_dx = angle_difference(float(snap.yaw), target + deg_to_rad(2.0)) / bt.DRAG_RAD_PX
+			var at := _screen(q2)
+			_raw_btn(at, MOUSE_BUTTON_LEFT, true)
+			_raw_move(at + Vector2(drag_dx, 0.0))
+			_next()
+		9:
+			if _wait(600): return false
+			var bt = m.build_tool
+			_check("imantada, arrastrar la despega del camino", not bt.snapped_road)
+			_check("y la gira: a 2° de %d° se engancha" % roundi(_angle_deg(hook_expect)), absf(angle_difference(float(bt.yaw), hook_expect)) < 0.0001, "%.2f° (arrastre %.0f px)" % [_angle_deg(bt.yaw), drag_dx])
+			var gp: Vector3 = bt._ghost.global_position
+			_check("la obra se queda donde se apretó (el lugar del imán)", Vector2(gp.x - snap.pos.x, gp.z - snap.pos.z).length() < 0.3, "%.2f m" % Vector2(gp.x - snap.pos.x, gp.z - snap.pos.z).length())
+			_check("el aviso dice el giro enganchado", _hint().contains("Giro %d°" % (roundi(_angle_deg(hook_expect)) % 360)), _hint())
+			_check("y cómo cancelar", _hint().contains("clic derecho cancela"), _hint())
+			_shot("6_arrastre_imantada_engancha_45.png")
+			n_sites = m.sites.sites.size()
+			_raw_btn(_screen(q2) + Vector2(drag_dx, 0.0), MOUSE_BUTTON_RIGHT, true)   # a mitad del arrastre, el derecho
+			_next()
+		10:
+			if _wait(500): return false
+			var bt = m.build_tool
+			_check("el clic derecho cancela el arrastre", bt._press_at == Vector3.INF and not bt._dragging)
+			_check("y la herramienta sigue prendida", bt.active and bt._ghost.visible)
+			_check("vuelve imantada, con la puerta al camino", bt.snapped_road and absf(angle_difference(float(bt.yaw), float(snap.yaw))) < 0.01, "%.1f° (pedido %.1f°)" % [_angle_deg(bt.yaw), _angle_deg(float(snap.yaw))])
+			var gp: Vector3 = bt._ghost.global_position
+			_check("en el lugar del imán", Vector2(gp.x - snap.pos.x, gp.z - snap.pos.z).length() < 0.3, "%.2f m" % Vector2(gp.x - snap.pos.x, gp.z - snap.pos.z).length())
+			_shot("7_cancelado_vuelve_al_iman.png")
+			_raw_btn(_screen(q2) + Vector2(drag_dx, 0.0), MOUSE_BUTTON_RIGHT, false)
+			_raw_btn(_screen(q2) + Vector2(drag_dx, 0.0), MOUSE_BUTTON_LEFT, false)   # soltar el izquierdo después: no pone nada
+			_next()
+		11:
+			if _wait(500): return false
+			_check("soltar el clic después de cancelar no pone la obra", m.sites.sites.size() == n_sites, str(m.sites.sites.size()))
+			_check("ni apaga la herramienta", m.build_tool.active)
 			_key(KEY_CTRL, true)
 			_move(q2)
 			_next()
-		9:
+		12:
 			if _wait(500): return false
 			var bt = m.build_tool
 			_check("con Ctrl no se imanta (vuelve el giro del jugador)", not bt.snapped_road and absf(_angle_deg(bt.yaw) - 37.0) < 0.01, "%.1f°" % _angle_deg(bt.yaw))
 			_shot("4_ctrl_sin_iman.png")
+			_key(KEY_R, true)   # R: al ángulo recto que sigue (37° → 90°)
+			_key(KEY_R, false)
+			_next()
+		13:
+			if _wait(400): return false
+			var bt = m.build_tool
+			_check("R lleva al ángulo recto siguiente: 37° → 90°", absf(_angle_deg(bt.yaw) - 90.0) < 0.01, "%.2f°" % _angle_deg(bt.yaw))
+			_check("y el aviso dice Giro 90°", _hint().contains("Giro 90°"), _hint())
+			_shot("8_r_90.png")
+			_key(KEY_R, true)
+			_key(KEY_R, false)
+			_next()
+		14:
+			if _wait(400): return false
+			_check("otra R: 90° → 180°", absf(_angle_deg(m.build_tool.yaw) - 180.0) < 0.01, "%.2f°" % _angle_deg(m.build_tool.yaw))
 			_key(KEY_CTRL, false)
+			_key(KEY_ALT, true)   # con Alt, el arrastre no se engancha a 45°
 			_move(q2)
 			_next()
-		10:
+		15:
 			if _wait(500): return false
-			_check("al soltar Ctrl, imantada otra vez", m.build_tool.snapped_road)
+			_check("con Alt sigue imantada (Alt no suelta el imán)", m.build_tool.snapped_road)
+			var at := _screen(q2)
+			_raw_btn(at, MOUSE_BUTTON_LEFT, true)
+			_raw_move(at + Vector2(drag_dx, 0.0))   # el mismo arrastre: a 2° del múltiplo de 45°
+			_next()
+		16:
+			if _wait(600): return false
+			var bt = m.build_tool
+			_check("con Alt no se engancha: queda a 2° de %d°" % roundi(_angle_deg(hook_expect)), absf(angle_difference(float(bt.yaw), hook_expect + deg_to_rad(2.0))) < 0.001, "%.2f°" % _angle_deg(bt.yaw))
+			_shot("9_alt_sin_enganche.png")
+			_raw_btn(_screen(q2) + Vector2(drag_dx, 0.0), MOUSE_BUTTON_RIGHT, true)   # cancelar (no la pone)
+			_raw_btn(_screen(q2) + Vector2(drag_dx, 0.0), MOUSE_BUTTON_RIGHT, false)
+			_raw_btn(_screen(q2) + Vector2(drag_dx, 0.0), MOUSE_BUTTON_LEFT, false)
+			_key(KEY_ALT, false)
+			_move(q2)
+			_next()
+		17:
+			if _wait(500): return false
+			var bt = m.build_tool
+			_check("al soltar Ctrl, imantada otra vez", bt.snapped_road)
+			# Pegada al camino, el aviso lo dice y la rueda es zoom, no giro; la R tampoco gira (el revisor del 6-dic)
+			_check("el aviso: pegada al camino y Ctrl la suelta", _hint().contains("Pegada al camino · Ctrl la suelta"), _hint())
+			z_iman = float(m.camera_rig.target_zoom)
+			yaw_iman = float(bt.yaw)
+			free_iman = float(bt._free_yaw)
+			_button(q2, MOUSE_BUTTON_WHEEL_UP)
+			_key(KEY_R, true)
+			_key(KEY_R, false)
+			_next()
+		18:
+			if _wait(500): return false
+			var bt = m.build_tool
+			_check("imantada, la rueda hace zoom", absf(float(m.camera_rig.target_zoom) - z_iman) > 0.001, "%.2f → %.2f" % [z_iman, m.camera_rig.target_zoom])
+			_check("y ni la rueda ni la R la giran", absf(angle_difference(float(bt.yaw), yaw_iman)) < 0.0001 and absf(angle_difference(float(bt._free_yaw), free_iman)) < 0.0001, "%.2f° / libre %.2f°" % [_angle_deg(bt.yaw), _angle_deg(bt._free_yaw)])
+			_button(q2, MOUSE_BUTTON_WHEEL_DOWN)   # el zoom, como estaba
+			_next()
+		19:
+			if _wait(1200): return false
+			_check("sigue imantada", m.build_tool.snapped_road)
 			n_sites = m.sites.sites.size()
 			_button(q2, MOUSE_BUTTON_LEFT)
 			_next()
-		11:
+		20:
 			if _wait(600): return false
 			_check("el clic la puso", m.sites.sites.size() == n_sites + 1, str(m.sites.sites.size()))
 			if m.sites.sites.size() > n_sites:
@@ -231,7 +342,7 @@ func _process(_d: float) -> bool:
 				_built(int(s.id))
 				_focus_on(door, 22.0)
 			_next()
-		12:
+		21:
 			if _wait(1500): return false
 			_shot("5_choza_mirando_al_camino.png")
 			print("RESULTADO: %s · %d fallas" % ["BIEN" if fails == 0 else "MAL", fails])

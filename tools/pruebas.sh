@@ -8,7 +8,7 @@
 G=${GODOT:-$HOME/Documents/React/herramientas_salmar/Godot.app/Contents/MacOS/Godot}
 cd "$(dirname "$0")/.." || exit 1
 N=${N:-6}
-OUT=${SALMAR_TMP:-/tmp}/salmar_pruebas; rm -rf $OUT; mkdir -p $OUT
+OUT=${SALMAR_TMP:-/tmp}/salmar_pruebas; rm -rf "$OUT"; mkdir -p "$OUT"
 files=$(ls -S test/unit/test_*.gd test/integration/test_*.gd 2>/dev/null)
 if [ $# -gt 0 ]; then
   pat=$(printf "|%s" "$@"); files=$(echo "$files" | grep -E "${pat:1}")

@@ -50,9 +50,23 @@ var farming := false           ## siembra=1: pone la granja y los campos
 var farm_fields: Array = []    ## los campos que trazó (ids)
 var houses: Array = []         ## las chozas que puso para el invierno (siembra=1)
 var market := false            ## mercado=1 (10·4d): con las chozas terminadas, pone un puesto de mercado entre ellas
+var merchants := false         ## mercaderes=1 (5.51): al abrir el área, un mercader fijo en cada puesto (el jugador que lo usa)
+var merchants_set := false
 var stall := -1
 var trace_job := ""            ## oficio=<tipo> (p. ej. pescador): cada hora de juego, qué hace el que trabaja ahí y por qué
 var _trace_job_hour := -1
+var trace_far := false   ## lejos=1: cada 14 días, a qué distancia vive cada trabajador de su puesto, qué ahorraría cambiar puestos entre dos y si hay casa cerca del trabajo
+var _far_day := -1
+var trace_rot := false   ## podre=1: dónde se pudre lo fresco (carne y pescado fresco, por pila y su obra) y a qué distancia quedan la leña y el granero
+var _rot_hour := -1
+var rot_where := {}   ## "tipo · obra" → lo que se pudrió ahí (estimado hora a hora con Stocks.rot_rate)
+var trace_homes := Vector2i(-1, -1)   ## casas=<desde>-<hasta>: cada 6 horas de juego, las camas de cada casa, quién duerme en carpa y cada mudanza
+var _trace_homes_slot := -1
+var _homes_hooked := false
+var trace_poor := false       ## pobres=1: en invierno, cada hora, las casas sin leña, comida o agua: quién vive, qué hace y por qué (el reparto, 6-dic)
+var _poor_hour := -1
+var trace_who := ""           ## quien=<nombre>: cada media hora de juego, cómo está esa persona (calor, vida, dónde, qué hace)
+var _who_slot := -1
 var trace := false             ## traza=1: cada hora de juego, los que tienen hambre o sed por debajo de 20 y por qué hacen lo que hacen (las reglas vigiladas)
 var _trace_hour := -1
 var no_sickness := false       ## enfermedad=0 (12f): el mismo año sin enfermedad, para comparar las muertes
@@ -105,10 +119,16 @@ func _initialize() -> void:
 		if a.begins_with("velocidad="): speed = maxf(float(a.get_slice("=", 1)), 1.0)
 		if a == "siembra=1": farming = true
 		if a == "mercado=1": market = true
+		if a == "mercaderes=1": merchants = true
 		if a == "caza=1": hunt = true
 		if a == "enfermedad=0": no_sickness = true
 		if a == "traza=1": trace = true
+		if a == "pobres=1": trace_poor = true
+		if a.begins_with("quien="): trace_who = a.get_slice("=", 1)
 		if a.begins_with("oficio="): trace_job = a.get_slice("=", 1)
+		if a == "podre=1": trace_rot = true
+		if a == "lejos=1": trace_far = true
+		if a.begins_with("casas="): trace_homes = Vector2i(int(a.get_slice("=", 1).get_slice("-", 0)), int(a.get_slice("=", 1).get_slice("-", 1)))
 		if a == "fotos=1": photos = true
 		if a == "caminos=1": roads_on = true
 		if a == "casapesca=1": fisher_early = true
@@ -133,7 +153,7 @@ func _fail(what: String) -> void:
 ## el registro decía a quién le gruñó el jabalí, no qué iba a hacer). Solo lee: no cambia la partida.
 func _beast_context(text: String) -> String:
 	var name := ""
-	for key in ["le gruñó a ", "carga contra ", "Acechan a ", "Atacan a "]:
+	for key in ["le gruñó a ", "carga contra ", "Acechan a "]:
 		var i := text.find(key)
 		if i >= 0:
 			name = text.substr(i + key.length()).get_slice(" ", 0).get_slice(":", 0).get_slice("!", 0).get_slice(".", 0).get_slice(",", 0)
@@ -151,7 +171,7 @@ func _beast_context(text: String) -> String:
 			if d < den:
 				den = d
 				kind = String(pl.especie)
-		return " [había decidido: %s · ahora: %s · a %d m del %s]" % [why, String(st.get("que", st.get("k", "?"))), int(den), "revolcadero" if kind == "jabali" else "la guarida"]
+		return " [había decidido: %s · ahora: %s · a %d m %s]" % [why, String(st.get("que", st.get("k", "?"))), int(den), "del revolcadero" if kind == "jabali" else "de la guarida"]
 	return ""
 
 func _hhmm(h: float) -> String:
@@ -201,7 +221,8 @@ func _process(delta: float) -> bool:
 			deaths.append([clock.day, n, c, m.stocks.total(), String(last_seen.get(id, ""))])
 			if c in ["hambre", "sed"] and m.stocks.total() > 0 and c == "hambre": _fail("%s murió de hambre con %d raciones en las pilas" % [n, m.stocks.total()])
 			if c == "sed": _fail("%s murió de sed con el pozo a %s" % [n, "mano" if not m.people_sim.water.is_empty() else "ninguna parte"])
-			if c == "frío" and "se calienta en su choza, adentro" in String(last_seen.get(id, "")) and not "(leña adentro 0.0)" in String(last_seen.get(id, "")): _fail("%s murió de frío adentro de su choza, con leña" % n))
+			var seen := String(last_seen.get(id, ""))   # "(leña adentro 0.0)" o, desde 5.30, "(leña adentro 0.0, despensa …)": el revisor del 6-dic
+			if c == "frío" and "se calienta en su choza, adentro" in seen and not ("(leña adentro 0.0)" in seen or "(leña adentro 0.0," in seen): _fail("%s murió de frío adentro de su choza, con leña" % n))
 		log.append("| Día | Gente | Qué hacen (al cambiar el día) | Raciones | Comidas | Tragos | Cosechado (bayas / troncos) | Comida / agua / descanso / calor (prom.) | Decisiones | Caminos (ms c/u) | No llegaron | En el agua | Cuadros/s | s de juego por s real | Leña: pilas / casas / quemada · alcanza (días) · sin casa |")
 		log.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 		return false
@@ -237,7 +258,12 @@ func _process(delta: float) -> bool:
 		if village and clock.day >= village_from: keep_bonus_until = clock.day + 3
 		elif freed.size() < 2: _free_a_builder()
 	if trace: _trace_needs()
+	if trace_poor: _trace_poor()
+	if trace_who != "": _trace_who()
 	if trace_job != "": _trace_job()
+	if trace_homes.x >= 0: _trace_homes()
+	if trace_rot: _trace_rot()
+	if trace_far: _trace_far()
 	if clock.day != last_day:
 		_write_day()
 		last_day = clock.day
@@ -261,6 +287,59 @@ func _process(delta: float) -> bool:
 ## La traza (traza=1): una vez por hora de juego, quien tiene hambre o sed fuertes, qué hace y por qué
 ## (las reglas vigiladas: morir de hambre con raciones en las pilas o de sed con el pozo a mano).
 var _trace_pos := {}   ## persona → dónde estaba la hora anterior (la traza)
+## La traza de las casas pobres (pobres=1; 6-dic, el reparto): en invierno, una vez por hora de juego, cada casa
+## con gente sin leña, sin comida o sin agua: qué le falta, a cuántos metros de su puerta está la pila más cerca
+## de cada cosa (y cuánto hay libre), y de cada uno que vive ahí, cómo está, qué hace y sus porqués. Solo lee.
+func _trace_who() -> void:
+	var slot: int = int(clock.day) * 48 + int(clock.hour * 2.0)
+	if slot == _who_slot: return
+	_who_slot = slot
+	for p in m.people.all():
+		if not String(p.name).begins_with(trace_who): continue
+		var home: Dictionary = m.people_sim._home_of(p)
+		var st: Dictionary = p.current_step()
+		var plan := PackedStringArray()
+		for x in p.plan: plan.append(String(x.get("k", "?")))
+		print("QUIEN d%d %05.2f %s · calor %.0f vida %.0f com %.0f sed %.0f desc %.0f · %s (%s) · %s · casa %s leña %.1f · siente %.1f aire %.1f · enfermo '%s' frio_h %.1f · abrigo %s · plan %s · pos %s" % [clock.day, clock.hour, p.name,
+			Needs.value(p, Needs.WARMTH), p.health, Needs.value(p, Needs.SATIETY), Needs.value(p, Needs.THIRST), Needs.value(p, Needs.REST),
+			String(st.get("que", "pensando")), String(st.get("k", "")), String(m.people_sim.shelter_of(p).lugar),
+			str(int(home.get("id", -1))), Sites.firewood_of(home) if not home.is_empty() else -1.0, m.people_sim.felt_of(p), m.people_sim.air_c,
+			p.sick, p.cold_h, str(Clothing.wearing(p.coat_until, float(clock.day) + clock.hour / 24.0)), ",".join(plan), str(Vector2i(p.position.x, p.position.z))])
+
+func _trace_poor() -> void:
+	if GameClock_season(clock.day) != 3: return
+	var h: int = int(clock.day) * 24 + int(clock.hour)
+	if h == _poor_hour: return
+	_poor_hour = h
+	var free: Dictionary = m.stocks.free_by_kind()
+	for sd in m.sites.sites:
+		if not Sites.is_home(sd) or String(sd.estado) != "lista" or not m.sites.lived(int(sd.id)): continue
+		var wood: float = Sites.firewood_of(sd)
+		var food: int = Sites.pantry_total(sd)
+		var water: int = Sites.water_of(sd)
+		if wood >= 0.5 and food > 0 and water > 0: continue
+		var door: Vector3 = Sites.door_of(sd)
+		var piles := PackedStringArray()
+		var pw: int = m.stocks.pile_of("leña", door)
+		piles.append(("leña a %.0f m (%d libres)" % [Vector2(m.stocks.piles[pw].uso.x - door.x, m.stocks.piles[pw].uso.z - door.z).length(), int(free.get("leña", 0))]) if pw >= 0 else "sin pila de leña")
+		var best_f := INF
+		var best_k := ""
+		for k in PeopleBalance.FOODS:
+			if int(free.get(k, 0)) <= 0: continue
+			var pi: int = m.stocks.pile_of(k, door)
+			if pi < 0: continue
+			var d := Vector2(m.stocks.piles[pi].uso.x - door.x, m.stocks.piles[pi].uso.z - door.z).length()
+			if d < best_f:
+				best_f = d
+				best_k = k
+		piles.append(("comida (%s) a %.0f m" % [best_k, best_f]) if best_k != "" else "sin comida en las pilas")
+		var who := PackedStringArray()
+		for p in m.people.all():
+			if p.home != int(sd.id): continue
+			var st: Dictionary = p.current_step()
+			who.append("%s (%s%s%s, comida %.0f agua %.0f calor %.0f vida %.0f) %s · por qué %s" % [p.name.get_slice(" ", 0), p.stage(float(clock.day)), " enfermo" if p.sick != "" else "", " herido" if p.wounded else "", float(p.needs.get("saciedad", 100.0)), float(p.needs.get("hidratacion", 100.0)), float(p.needs.get("calor", 100.0)), p.health, str(st.get("que", st.get("k", "?"))), str(p.why.slice(0, 4))])
+		print("POBRE día %d %02d h · casa %d (leña %.1f, despensa %d, agua %d) · %s · %s" % [clock.day, int(clock.hour), int(sd.id), wood, food, water, ", ".join(piles), " | ".join(who)])
+
 func _trace_needs() -> void:
 	var h: int = int(clock.day) * 24 + int(clock.hour)
 	if h == _trace_hour: return
@@ -353,6 +432,141 @@ func _trace_job() -> void:
 			line += " · %s: %s · por qué %s" % [p.name.get_slice(" ", 0), str(p.current_step().get("que", "")), str(p.why.slice(0, 3))]
 		print(line)
 
+## A qué distancia vive cada uno de su trabajo (lejos=1): cada 14 días a mediodía, por trabajador con puesto, la distancia
+## de donde duerme (la puerta de su casa o su carpa) a su puesto; cuántos a más de 45 m (BED_NEAR_M) y de 90; lo que se
+## ahorraría cambiando puestos entre dos (de a pares, el mejor primero, como Homes.plan con las casas) y, de los lejos,
+## si hay una casa terminada a menos de 45 m de su puesto (con o sin cama libre). Solo lee.
+func _trace_far() -> void:
+	if int(clock.day) == _far_day or int(clock.hour) != 12 or int(clock.day) % 14 != 0: return
+	_far_day = int(clock.day)
+	var ws: Array = []
+	for p in m.people.all():
+		if int(p.job) < 0: continue
+		var js = m.sites.get_site(int(p.job))
+		if js.is_empty() or String(js.estado) != "lista": continue
+		var bed: Vector3 = Homes.bed_of(p, m.sites, m.people_sim.tents)
+		if bed == Vector3.INF: bed = p.position
+		ws.append({"p": p, "job": js, "bed": bed, "d": Vector2(bed.x - js.pos.x, bed.z - js.pos.z).length()})
+	if ws.is_empty(): return
+	var ds: Array = ws.map(func(w): return float(w.d))
+	ds.sort()
+	var far45 := ws.filter(func(w): return float(w.d) > 45.0)
+	var far90 := ws.filter(func(w): return float(w.d) > 90.0)
+	# Cambiar puestos de a pares: la ganancia más grande primero, cada uno una vez
+	var used := {}
+	var gain := 0.0
+	var swaps := 0
+	while true:
+		var best := 0.0
+		var pair: Array = []
+		for i in ws.size():
+			if used.has(i): continue
+			for j in range(i + 1, ws.size()):
+				if used.has(j) or int(ws[i].job.id) == int(ws[j].job.id): continue
+				var a: Vector3 = ws[i].bed
+				var b: Vector3 = ws[j].bed
+				var ja: Vector3 = ws[i].job.pos
+				var jb: Vector3 = ws[j].job.pos
+				var g: float = float(ws[i].d) + float(ws[j].d) - Vector2(a.x - jb.x, a.z - jb.z).length() - Vector2(b.x - ja.x, b.z - ja.z).length()
+				if g > best:
+					best = g
+					pair = [i, j]
+		if pair.is_empty() or best < 20.0: break
+		used[pair[0]] = true
+		used[pair[1]] = true
+		gain += best
+		swaps += 1
+	var house_near := 0
+	var bed_near := 0
+	for w in far45:
+		var any := false
+		var room := false
+		for s in m.sites.sites:
+			if not Sites.is_home(s): continue
+			if Vector2(s.pos.x - w.job.pos.x, s.pos.z - w.job.pos.z).length() > 45.0: continue
+			any = true
+			var res: int = m.people.all().filter(func(q): return int(q.home) == int(s.id)).size()
+			if res < int(Sites.beds_of(s)): room = true
+		if any: house_near += 1
+		if room: bed_near += 1
+	var worst: Array = ws.duplicate()
+	worst.sort_custom(func(x, y): return float(x.d) > float(y.d))
+	print("LEJOS día %d · trabajadores %d · mediana %.0f m · a más de 45 m: %d · a más de 90 m: %d · cambiando puestos de a pares: %d cambios ahorran %.0f m por día de ida · de los lejos, con casa a 45 m de su puesto: %d (con cama libre: %d) · los más lejos: %s" % [clock.day, ws.size(), float(ds[ds.size() / 2]), far45.size(), far90.size(), swaps, gain, house_near, bed_near, ", ".join(worst.slice(0, 6).map(func(w): return "%s %.0f" % [String(w.job.tipo), float(w.d)]))])
+
+## Dónde se pudre lo fresco (podre=1): cada hora de juego, lo que se pudre en cada pila de carne y de pescado fresco
+## (Stocks.rot_rate), sumado por tipo y por la obra de la pila; cada 14 días, a qué distancia queda cada una de la
+## leña más cerca, del granero más cerca y del saladero más cerca. Al final, PODRE_DONDE. Solo lee.
+func _trace_rot() -> void:
+	var h: int = int(clock.day) * 24 + int(clock.hour)
+	if h == _rot_hour: return
+	_rot_hour = h
+	var st = m.stocks
+	for i in st.piles.size():
+		var pile: Dictionary = st.piles[i]
+		if not String(pile.tipo) in ["carne", "pescado_fresco"]: continue
+		var o := int(pile.get("obra", -1))
+		var where := String(m.sites.get_site(o).get("tipo", "?")) if o >= 0 else "campamento"
+		var key := "%s · %s" % [String(pile.tipo), where]
+		rot_where[key] = float(rot_where.get(key, 0.0)) + st.rot_rate(i, m.people_sim.air_c) / 24.0
+	if int(clock.hour) == 12 and int(clock.day) % 14 == 0:
+		for i in st.piles.size():
+			var pile: Dictionary = st.piles[i]
+			if not String(pile.tipo) in ["carne", "pescado_fresco"] or int(pile.get("obra", -1)) < 0: continue
+			var at: Vector3 = pile.uso
+			var near := {"leña": INF, "granero": INF, "saladero": INF}
+			for j in st.piles.size():
+				if String(st.piles[j].tipo) == "leña" and st.piles[j].n > 0: near["leña"] = minf(near["leña"], Vector2(st.piles[j].uso.x - at.x, st.piles[j].uso.z - at.z).length())
+			for s in m.sites.sites:
+				if String(s.estado) != "lista": continue
+				if String(s.tipo) in ["granero", "saladero"]: near[String(s.tipo)] = minf(near[String(s.tipo)], Vector2(s.pos.x - at.x, s.pos.z - at.z).length())
+			print("PODRE_LUGAR día %d · %s de %s (%d) · leña a %.0f m · granero a %.0f m · saladero a %.0f m" % [clock.day, String(pile.tipo), String(m.sites.get_site(int(pile.obra)).tipo), int(pile.n), near["leña"], near["granero"], near["saladero"]])
+	if int(clock.day) >= days and int(clock.hour) == 23:
+		var keys := rot_where.keys()
+		keys.sort()
+		for k in keys: print("PODRE_DONDE %s · %.0f" % [k, float(rot_where[k])])
+
+## La traza de las casas (casas=<desde>-<hasta>): cada 6 horas de juego, cada casa con sus camas y quién vive (con su
+## familia), los que duermen en carpa, y cada mudanza que decide Homes.plan. Solo lee.
+func _trace_homes() -> void:
+	if not _homes_hooked:
+		_homes_hooked = true
+		m.people_sim.homes_changed.connect(func(ch: Array) -> void:
+			if clock.day < trace_homes.x or clock.day > trace_homes.y: return
+			for c in ch:
+				var p = m.people.get_person(int(c[0]))
+				print("MUDANZA día %d %05.2f · %s (fam %d) · %d → %d" % [clock.day, clock.hour, p.name.get_slice(" ", 0) if p else "?", p.family if p else -1, int(c[1]), int(c[2])]))
+	if clock.day < trace_homes.x or clock.day > trace_homes.y: return
+	var slot := int(clock.day) * 4 + int(clock.hour / 6.0)
+	if slot == _trace_homes_slot: return
+	_trace_homes_slot = slot
+	var res := {}
+	for p in m.people.all():
+		if p.home >= 0: res[p.home] = (res.get(p.home, []) as Array) + [p]
+	var line := "CASAS día %d %02d h ·" % [clock.day, int(clock.hour)]
+	var free := 0
+	for s in m.sites.sites:
+		if not Sites.is_home(s): continue
+		var who: Array = res.get(int(s.id), [])
+		free += Sites.beds_of(s) - who.size()
+		line += " %d %s %d/%d [%s]" % [int(s.id), String(s.tipo), who.size(), Sites.beds_of(s), ",".join(who.map(func(q): return "%s:f%d" % [q.name.get_slice(" ", 0), q.family]))]
+	var tent: Array = m.people.all().filter(func(q): return Homes.home_of(q, m.sites).is_empty())
+	print(line)
+	print("CARPA día %d %02d h · camas libres %d · %s" % [clock.day, int(clock.hour), free, ", ".join(tent.map(func(q): return "%s:f%d:%s" % [q.name.get_slice(" ", 0), q.family, String(q.current_step().get("que", ""))]))])
+	# Por qué no se muda (la misma cuenta que Homes.plan, paso 0 y 1): su lugar, su carpa y hasta dónde llega
+	var reach_extra := Homes.reach_for(GameClock.season_of(clock.day))
+	for q in tent:
+		var a := Homes.anchor(q, m.sites, m.people_sim.camp)
+		var tq := Homes.tent_for(q, m.people_sim.tents)
+		var reach := Vector2(tq.x - a.x, tq.z - a.z).length() + reach_extra
+		var opts: Array = []
+		for s in m.sites.sites:
+			if not Sites.is_home(s): continue
+			var libres := Sites.beds_of(s) - (res.get(int(s.id), []) as Array).size()
+			if libres <= 0: continue
+			var dd := Sites.door_of(s)
+			opts.append("%d: %d libres a %.0f m" % [int(s.id), libres, Vector2(dd.x - a.x, dd.z - a.z).length()])
+		print("  ALCANCE %s:f%d · su lugar %s · llega hasta %.0f m (carpa a %.0f + %.0f) · %s" % [q.name.get_slice(" ", 0), q.family, "puesto" if q.job >= 0 else "campamento", reach, reach - reach_extra, reach_extra, "; ".join(opts)])
+
 ## La foto del día (fotos=1): la granja y sus campos desde arriba, a mediodía, para ver el año entero.
 func _photo() -> void:
 	last_photo = clock.day
@@ -398,8 +612,10 @@ func _watch(delta: float) -> void:
 			idle_since[p.id] = 0.0
 		var home: Dictionary = m.people_sim._home_of(p)
 		var st: Dictionary = p.current_step()
-		last_seen[p.id] = "%s, %s, en %s (leña adentro %.1f), calor %.0f, siente %.0f°, %.0f° afuera" % [String(st.get("que", "pensando")), "adentro" if p.hidden() else "afuera",
-			"su carpa" if home.is_empty() else String(m.sites.BUILDINGS[home.tipo].nombre) + " " + str(home.id), m.sites.firewood_of(home) if not home.is_empty() else 0.0,
+		# La despensa y el agua de su casa (lo que tenía al morir: 5.30)
+		var guardado := "" if home.is_empty() else ", despensa %d/%d, agua %d/%d" % [m.sites.pantry_total(home), m.sites.food_cap_of(home), m.sites.water_of(home), m.sites.water_cap(String(home.tipo))]
+		last_seen[p.id] = "%s, %s, en %s (leña adentro %.1f%s), calor %.0f, siente %.0f°, %.0f° afuera" % [String(st.get("que", "pensando")), "adentro" if p.hidden() else "afuera",
+			"su carpa" if home.is_empty() else String(m.sites.BUILDINGS[home.tipo].nombre) + " " + str(home.id), m.sites.firewood_of(home) if not home.is_empty() else 0.0, guardado,
 			p.needs.get("calor", 100.0), m.people_sim.felt_of(p), m.people_sim.air_c]
 		var pos: Vector3 = p.position
 		if pos.x < 0.0 or pos.z < 0.0 or pos.x > w or pos.z > w: _fail("%s salió de la isla" % p.name)
@@ -599,22 +815,59 @@ func _play_hunt() -> void:
 		m.sites.set_cupo(lodge, 1)
 		log.append("<!-- día %d: el jugador puso la cabaña del cazador a %.0f m del manchón de ciervos más cerca (obra %d) -->" % [clock.day, Vector2(m.sites.get_site(lodge).pos.x - c.x, m.sites.get_site(lodge).pos.z - c.z).length(), lodge])
 
-## El puesto de mercado (mercado=1, 10·4d): con las dos chozas terminadas, uno entre ellas (en su radio).
+## El mercado (mercado=1; desde el 7-dic, por área como Manor Lords, 5.51): con las dos chozas terminadas, uno chico
+## (15 × 11 m: dos o tres puestos; uno de 20 × 11 daba ocho, y ocho mercaderes con ocho personas crecía menos) entre ellas. `stall` guarda el área; sus puestos nacen al terminarla.
 func _play_market() -> void:
+	if merchants and not merchants_set and stall >= 0 and bool(m.sites.get_site(stall).get("abierto", false)):
+		merchants_set = true   # en la aldea los pone el reparto de cada mañana (_staff_village); acá, fuera de ella
+		if not village: for x in m.sites.stalls_of_market(stall): m.sites.set_cupo(int(x.id), 1)
+		log.append("<!-- día %d: el jugador pone un mercader en cada puesto del mercado (%d) -->" % [clock.day, m.sites.stalls_of_market(stall).size()])
 	if stall >= 0 or houses.size() < 2: return
 	for h in houses:
 		if String(m.sites.get_site(h).get("estado", "")) != "lista": return
 	var a: Vector3 = m.sites.get_site(houses[0]).pos
 	var b: Vector3 = m.sites.get_site(houses[1]).pos
 	var mid := (a + b) * 0.5
-	var keep: String = m.build_tool.tipo
-	m.build_tool.tipo = "puesto"
-	for ring in range(4, 26, 2):
+	var shape: Array = [Vector3(-7.5, 0, -5.5), Vector3(7.5, 0, -5.5), Vector3(7.5, 0, 5.5), Vector3(-7.5, 0, 5.5)]   # 15 × 11: dos o tres puestos, como al empezar en Manor Lords
+	# Como un jugador (5.51): en el medio de las casas y los lotes de la calle (sin rango, lo que cuesta es lo que camina el
+	# mercader). Hasta 65 m: fuera de la calle planeada, con las chozas en los lotes, a veces no hay lugar más cerca (la 1234).
+	var targets: Array = m.sites.sites.filter(func(x): return Sites.is_home(x)).map(func(x): return Sites.door_of(x))
+	for l in lots: if not bool(l.usado): targets.append(l.en + l.n * 4.0)   # donde irá la puerta de la casa del lote (los usados ya están en las casas)
+	var best: Array = []
+	var best_d := INF
+	for ring in range(8, 68, 3):
 		for k in 16:
-			var q: Vector3 = mid + Vector3(cos(k * TAU / 16.0), 0, sin(k * TAU / 16.0)) * float(ring)
-			if stall < 0 and m.build_tool.check(q) == "": stall = m.build_tool.place_at(q)
-	m.build_tool.tipo = keep
-	if stall >= 0: log.append("<!-- día %d: el jugador puso un puesto de mercado entre las chozas (obra %d) -->" % [clock.day, stall])
+			var c: Vector3 = mid + Vector3(cos(k * TAU / 16.0), 0, sin(k * TAU / 16.0)) * float(ring)
+			var yaw := float(k % 4) * PI * 0.25
+			var poly: Array = shape.map(func(q): return c + Basis(Vector3.UP, yaw) * (q as Vector3))
+			var d := Marketplace.mean_dist(poly, targets)
+			if d >= best_d - 0.5: continue   # a igualdad, el de más adentro (el primero que se probó)
+			if m.market_tool.check(poly) != "" or _on_planned_street(poly): continue
+			best = poly
+			best_d = d
+	if not best.is_empty(): stall = m.market_tool.place(best)
+	if stall >= 0: log.append("<!-- día %d: el jugador trazó un mercado de %d puestos entre las chozas (obra %d): las casas y los lotes, a %.0f m en promedio -->" % [clock.day, int(m.sites.get_site(stall).get("puestos_n", 0)), stall, best_d])
+
+## ¿El área del mercado tapa la calle que el jugador ya planeó (la principal o un ramal, con STREET_CLEAR de margen)? Un
+## jugador no pone el mercado sobre su propia calle: en la 4242 la tapó del día 22 al final y las chozas quedaron sueltas.
+const STREET_CLEAR: float = 4.0
+func _on_planned_street(poly: Array) -> bool:
+	if street.is_empty() or street.has("nada"): return false
+	var segs: Array = [[street.a, street.a + street.dir * STREET_LEN]]
+	for side in [1.0, -1.0]: segs.append([street.c, street.c + street.perp * side * BRANCH_LEN])
+	for sg in segs:
+		var a: Vector3 = sg[0]
+		var b: Vector3 = sg[1]
+		var n := maxi(int(ceil(a.distance_to(b) / 1.5)), 1)
+		for i in n + 1:
+			var p: Vector3 = a.lerp(b, float(i) / float(n))
+			if Marketplace.inside(poly, p): return true
+			var q := Vector2(p.x, p.z)
+			for j in poly.size():
+				var e0: Vector3 = poly[j]
+				var e1: Vector3 = poly[(j + 1) % poly.size()]
+				if q.distance_to(Geometry2D.get_closest_point_to_segment(q, Vector2(e0.x, e0.z), Vector2(e1.x, e1.z))) < STREET_CLEAR: return true
+	return false
 
 ## Los caminos (caminos=1, 13d), como un jugador de Manor Lords: con las obras terminadas (la primera
 ## medición, trazándolos desde el día 2 y con prioridad, le sacaba los peones a las obras cuando más
@@ -778,14 +1031,15 @@ var sea_ok := true   ## el pescador va al mar si hay costa a menos de 160 m; si 
 
 ## Un lugar para un edificio de oficio con al menos `need` cosas de `what` en su zona, lo más
 ## cerca del campamento.
-func _job_spot(tipo: String, what: String, need: int, far: int = 160) -> Vector3:
+## `center`: desde dónde se busca (Vector3.INF: el campamento; la leñera nueva, junto a la casa peor servida).
+func _job_spot(tipo: String, what: String, need: int, far: int = 160, center: Vector3 = Vector3.INF) -> Vector3:
 	var zona: float = float(m.sites.BUILDINGS[tipo].get("zona", 0.0))
 	var keep: String = m.build_tool.tipo
 	m.build_tool.tipo = tipo
 	var out := Vector3.INF
 	for ring in range(10, far, 3):   # hasta 160 m: la costa para el pescador puede estar lejos (la aldea, con su casa al lado, hasta más)
 		for k in 32:
-			var q: Vector3 = t.spawn + Vector3(cos(k * TAU / 32.0), 0, sin(k * TAU / 32.0)) * float(ring)
+			var q: Vector3 = (t.spawn if center == Vector3.INF else center) + Vector3(cos(k * TAU / 32.0), 0, sin(k * TAU / 32.0)) * float(ring)
 			if m.build_tool.check(q) == "" and not _on_village(q, float(m.sites.BUILDINGS[tipo].radio) + 5.0) and (need <= 0 or (_sea_spots(q, zona * 0.8) if what == "pesca" and sea_ok else m.harvest.left_in(q, zona * 0.8, what, clock.day)) >= need):
 				out = q
 				break
@@ -793,9 +1047,39 @@ func _job_spot(tipo: String, what: String, need: int, far: int = 160) -> Vector3
 	m.build_tool.tipo = keep
 	if out == Vector3.INF and what == "pesca" and sea_ok:   # sin costa cerca: al lago
 		sea_ok = false
-		out = _job_spot(tipo, what, need, far)
+		out = _job_spot(tipo, what, need, far, center)
 		sea_ok = true
 	return out
+
+## Lo que guardan las casas con gente al cambiar el día (6-dic, la revisión: para ver si llenan de más en el otoño
+## y gastan en el invierno). Solo lee.
+func _print_homes() -> void:
+	var n := 0
+	var food := 0
+	var food_cap := 0
+	var water := 0
+	var water_cap := 0
+	var no_food := 0
+	var no_water := 0
+	var wood_d := 0.0   # de cada casa a la leña libre más cerca (5.35: el almacén la trae cerca)
+	var wood_n := 0
+	for sd in m.sites.sites:
+		if not Sites.is_home(sd) or String(sd.estado) != "lista" or not m.sites.lived(int(sd.id)): continue
+		n += 1
+		var f: int = Sites.pantry_total(sd)
+		var w: int = Sites.water_of(sd)
+		food += f
+		water += w
+		food_cap += Sites.food_cap_of(sd)
+		water_cap += Sites.water_cap(String(sd.tipo))
+		var wp: int = m.stocks.pile_of("leña", Sites.door_of(sd))
+		if wp >= 0:
+			wood_d += Vector2(m.stocks.piles[wp].uso.x - Sites.door_of(sd).x, m.stocks.piles[wp].uso.z - Sites.door_of(sd).z).length()
+			wood_n += 1
+		if f <= 0: no_food += 1
+		if w <= 0: no_water += 1
+	if n == 0: return
+	print("CASAS día %d (estación %d): %d casas · despensa %.1f (de %.0f) · agua %.1f (de %.0f) · sin comida %d · sin agua %d · retoños plantados %d · leña más cerca %s" % [last_day, GameClock_season(last_day), n, float(food) / n, float(food_cap) / n, float(water) / n, float(water_cap) / n, no_food, no_water, int(m.people_sim.stats.get("plantados", 0)), ("%.0f m" % (wood_d / wood_n)) if wood_n > 0 else "sin leña"])
 
 func _write_day() -> void:
 	var s: Dictionary = m.people_sim.stats
@@ -821,14 +1105,18 @@ func _write_day() -> void:
 	if food == 0 and empty_day < 0: empty_day = last_day
 	# Troncos y leña (11a): pilas + manos + lo partido + lo entregado a las obras = lo talado;
 	# pilas + manos + lo guardado en las casas + lo quemado = lo partido
-	var hands := {"madera": 0, "leña": 0}
+	var hands := {"madera": 0, "leña": 0, "carbon": 0}
 	for p in m.people.all():
 		if hands.has(p.carry): hands[p.carry] += p.carry_n
 	var delivered := 0
 	var homes := 0.0
+	var mounds := 0.0       ## la leña apilada en las carboneras (7-dic)
+	var homes_coal := 0.0   ## y el carbón guardado en las casas y el puesto
 	for sd in m.sites.sites:
 		delivered += int(sd.llego.get("madera", 0)) + (int(sd.mejora.llego.get("madera", 0)) if sd.has("mejora") else 0)
 		homes += float(sd.get("lena", 0.0))
+		homes_coal += float(sd.get("carbon", 0.0))
+		mounds += float(sd.get("carga", 0)) if String(sd.tipo) == "carbonera" else 0.0
 	var wood_now: int = m.stocks.amount("madera") + hands.madera + int(m.stocks.used.get("madera", 0)) + delivered
 	if wood_now != int(m.stocks.produced.get("madera", 0)): _fail("los troncos no cuadran: %d contra %d talados" % [wood_now, int(m.stocks.produced.get("madera", 0))])
 	# La piedra (13c): pilas + manos + lo entregado a las obras + lo que espera en los caminos + lo puesto en ellos = lo de al llegar + lo picado
@@ -848,8 +1136,11 @@ func _write_day() -> void:
 				if int(tr.nivel) >= 0: done += 1
 				if int(tr.nivel) >= 1: gravel += 1
 		log.append("<!-- día %d: caminos %d, tramos hechos %d de %d (de grava %d), viajes por camino %d (ahorraron %.0f s; descartados al ver el rodeo %d), piedra puesta %d -->" % [last_day, m.roads.roads.size(), done, total, gravel, int(s.get("por_camino", 0)), float(s.get("ahorro_camino_s", 0.0)), int(s.get("camino_descartado", 0)), m.roads.spent])
-	var fire_now: float = float(m.stocks.amount("leña") + hands["leña"]) + homes + m.sites.burned
+	# La leña: pilas + manos + casas + quemada + apilada en las carboneras + la que ya se hizo carbón (7-dic)
+	var fire_now: float = float(m.stocks.amount("leña") + hands["leña"]) + homes + m.sites.burned + mounds + float(m.stocks.used.get("leña", 0))
 	if absf(fire_now - float(m.stocks.produced.get("leña", 0))) > 0.01: _fail("la leña no cuadra: %.2f contra %d partidos" % [fire_now, int(m.stocks.produced.get("leña", 0))])
+	var coal_now: float = float(m.stocks.amount("carbon") + int(hands.get("carbon", 0))) + homes_coal + m.sites.burned_charcoal + float(m.stocks.used.get("carbon", 0))   # el carbón: lo hecho = pilas + manos + casas + quemado + lo guardado en el horno de metales
+	if absf(coal_now - float(m.stocks.produced.get("carbon", 0))) > 0.01: _fail("el carbón no cuadra: %.2f contra %d hechos" % [coal_now, int(m.stocks.produced.get("carbon", 0))])
 	log.append("| %d (%.0f°) | %d | %s | %d | %d | %d | %d / %d | %.0f / %.0f / %.0f / %.0f | %d | %d (%.2f) | %d | %d de %d | %.0f | %.1f | %s |" % [last_day, m.people_sim.air_c, m.people.count(), ", ".join(parts),
 		food, s.meals - prev_stats.get("meals", 0), s.drinks - prev_stats.get("drinks", 0), m.stocks.produced.get("bayas", 0), m.stocks.produced.get("madera", 0), avg[0] / n, avg[1] / n, avg[2] / n, avg[3] / n, s.decisions, s.paths,
 		s.path_us / 1000.0 / maxf(s.paths, 1), s.unreachable, s.wet, s.samples, day_frames / maxf(secs, 0.001), 370.0 / maxf(secs, 0.001), _firewood_cell(homes)])
@@ -879,6 +1170,7 @@ func _write_day() -> void:
 	if s.wet > 0: _fail("%d muestras de gente en el agua" % s.wet)
 	if s.unreachable > 0: _fail("%d caminos no llegaron" % s.unreachable)
 	print("DÍA %d · %s" % [last_day, ", ".join(parts)])
+	_print_homes()
 	if village: _village_day()
 	day_t0 = Time.get_ticks_msec()
 	day_frames = 0
@@ -894,6 +1186,9 @@ func _firewood_cell(homes: float) -> String:
 	return "%d / %.1f / %.1f · %s · %d" % [m.stocks.amount("leña"), homes, m.sites.burned, "%.0f" % m.sites.winter_days(have, n_homes) if n_homes > 0 else "-", homeless]
 
 func _finish() -> void:
+	for tipo in keeper_hours:   # la gente del almacén y el granero (5.35)
+		var kh: Dictionary = keeper_hours[tipo]
+		print("ALMACENEROS %s: %d horas trayendo, %d esperando, %d en otra cosa · esperan por: %s" % [tipo, int(kh.trabaja), int(kh.espera), int(kh.get("otra cosa", 0)), str(kh.motivos)])
 	var auto := FileAccess.file_exists("user://salmar/sondas/auto.json")
 	if not auto: _fail("no hubo autoguardado al cambiar el día")
 	log.append("\n**%d días en %.0f s reales.** Autoguardado: %s.\n" % [days, (Time.get_ticks_msec() - real_t0) / 1000.0, "sí" if auto else "NO"])
@@ -980,15 +1275,20 @@ const RATIONS_PER_HEAD: float = 62.0   ## lo que come una persona en un año (me
 const RATIONS_PER_FIELD: float = 145.0 ## lo que da un campo de comer de 7 × 7 (medido: 171 de nabos, 123 de habas)
 const VILLAGE_GOODS := ["harina", "tela", "ropa", "zapatos", "tablones", "tejas", "arcilla"]
 ## Lo que pone, en orden: [tipo, a los cuántos días de arrancar la aldea, con cuánta gente, dónde, qué tiene que estar terminado].
-## Dónde: "lote" (sobre una calle), "lugar" (el suyo: la costa, las rocas, la orilla), "trazado" (el cementerio).
+## Dónde: "lote" (sobre una calle), "lugar" (el suyo: la costa, las rocas, la orilla), "trazado" (el cementerio),
+## "junto" (al lado de lo que le da el insumo), "entre" (entre lo que le da el insumo y el granero: _place_between).
 const VILLAGE_PLAN := [
-	["granja", 1, 13, "lugar", ""], ["pozo", 3, 0, "lote", ""], ["granero", 5, 0, "lote", ""], ["curandera", 7, 0, "lote", ""],
+	["granja", 1, 13, "lugar", ""], ["pozo", 3, 0, "lote", ""], ["granero", 5, 0, "lote", ""], ["almacen", 6, 0, "lote", ""], ["curandera", 7, 0, "lote", ""],
 	["cantera", 8, 0, "lugar", ""], ["aserradero", 9, 0, "lote", ""], ["curtiduria", 10, 0, "junto", "cazador"],
 	["salina", 11, 0, "lugar", ""], ["saladero", 12, 0, "lote", "salina"], ["barrero", 13, 0, "lugar", ""],
 	["horno_tejas", 14, 0, "junto", "barrero"], ["tejedor", 15, 0, "lote", ""], ["sastre", 16, 0, "lote", "tejedor"],
 	["zapatero", 17, 0, "junto", "cazador"], ["molino", 18, 0, "lote", ""], ["panaderia", 19, 0, "lote", "molino"],
 	["campana", 20, 0, "lote", ""], ["corral", 21, 0, "lote", ""], ["cementerio", 22, 0, "trazado", ""], ["fosa", 23, 0, "lote", ""],
-	["pescador", 24, 13, "lugar", ""], ["granja", 25, 22, "lugar", ""],
+	["pescador", 24, 13, "lugar", ""], ["granja", 25, 22, "lugar", ""], ["ahumadero", 26, 0, "entre", "pescador"],
+	["carbonera", 27, 0, "junto", "lenera"],   # 7-dic: al lado de la leñera, que le da la leña
+	["gallinero", 28, 0, "lote", ""], ["corral_cabras", 29, 0, "lote", "salina"],   # 7-dic: los corrales; la quesería pide sal
+	["mina_hierro", 30, 0, "lugar", ""], ["horno_metales", 31, 0, "junto", "mina_hierro"],   # 7-dic: junto a la veta más cerca; el horno, al lado
+	["arqueria", 32, 0, "lote", "aserradero"],   # 7-dic: los arcos (tablón y lino) y las flechas (troncos) de los cazadores
 ]
 var plan_done := {}            ## paso del plan → la obra que puso
 var born_n := 0                ## los que nacieron
@@ -1023,11 +1323,30 @@ func _play_village() -> void:
 	_village_houses()
 	_village_plan()
 	_more_cemetery()
+	_more_stores()
 	_village_fields()
 	_village_upgrades()
 	_village_stone()
 	_village_firewood()
 	_staff_village()
+
+## La cantera, el barrero o la mina que se agotaron (7-dic, Deposits): el jugador pone otra en otro lugar, una por día,
+## si todas las de ese tipo están agotadas y no hay otra en obra (si no, la aldea se quedaba sin piedra ni arcilla el
+## resto de la partida y la pasada medía un jugador roto). Devuelve si puso una.
+func _replace_exhausted() -> bool:
+	for tipo in ["cantera", "barrero", "mina_hierro"]:
+		var built := _sites_of(tipo, true)
+		if built.is_empty() or _sites_of(tipo).size() > built.size(): continue
+		if built.any(func(sd): return int(m.sites.deposits.left_for(sd)) > 0): continue
+		if clock.day - int(plan_skip.get("re_" + tipo, -99)) < 3: continue
+		var id := _village_place(tipo, "lugar")
+		if id < 0:
+			plan_skip["re_" + tipo] = clock.day
+			log.append("<!-- día %d: aldea: %s agotada y no hubo otro lugar -->" % [clock.day, m.sites.BUILDINGS[tipo].nombre])
+			continue
+		log.append("<!-- día %d: aldea: %s agotada: el jugador puso otra (obra %d) -->" % [clock.day, m.sites.BUILDINGS[tipo].nombre, id])
+		return true
+	return false
 
 func _sites_of(tipo: String, done := false) -> Array:
 	return m.sites.sites.filter(func(x): return String(x.tipo) == tipo and (not done or String(x.estado) == "lista"))
@@ -1175,7 +1494,9 @@ func _fisher_house() -> void:
 		log.append("<!-- día %d: aldea: el jugador puso la casa del pescador a %d m de su choza (obra %d) -->" % [clock.day, roundi(Vector2(at.x - hut.pos.x, at.z - hut.pos.z).length()), fisher_house])
 
 ## Camas de más para que llegue gente (Arrivals: hacen falta dos libres y comida): una choza más cuando
-## quedan menos de cuatro libres, de a una; en invierno, solo si alguien duerme sin casa.
+## quedan menos de cuatro libres, de a una; en invierno, solo si alguien duerme sin casa. Y como un jugador que lee el
+## aviso de la carpa (Families.waiting_text, 7-dic): también cuando una familia que espera no entra junta en ninguna
+## casa, aunque haya camas sueltas (en la semilla 77 eran 63 de 84 días sin casa para una familia).
 func _village_houses() -> void:
 	if clock.day < village_from + 1: return
 	var beds := 0
@@ -1187,28 +1508,77 @@ func _village_houses() -> void:
 			beds += 4
 			pending += 1
 	var free: int = beds - int(m.people.count())
-	if pending >= (2 if showcase else 1) or free >= 4: return
-	if showcase and int(m.people.count()) >= 30: return   # hasta acá: con más gente la despensa de la muestra no alcanza los tres años
-	if GameClock_season(clock.day) == 3 and free >= 0: return
+	var no_room := Families.waiting_text(m.families_run.free_by_house(), m.families_run.waiting_groups()) != ""
+	if pending >= (2 if showcase else 1) or (free >= 4 and not no_room): return
+	# Hasta acá, para que la despensa de la muestra alcance los tres años; pero no deja a una familia en la carpa sin casa
+	# (7-dic: los nacimientos y las llegadas ya piden comida hasta la primavera, 5.41, y un jugador que lee el aviso de la
+	# carpa levanta la casa)
+	if showcase and int(m.people.count()) >= 30 and not no_room: return
+	if GameClock_season(clock.day) == 3 and free >= 0 and not no_room: return
 	var hid := _place_on_lot("choza", false)
 	if hid < 0: return
 	houses.append(hid)
-	log.append("<!-- día %d: aldea: quedan %d camas libres: el jugador pone otra choza en la calle (obra %d) -->" % [clock.day, free, hid])
+	log.append("<!-- día %d: aldea: quedan %d camas libres%s: el jugador pone otra choza en la calle (obra %d) -->" % [clock.day, free, " y una familia en la carpa no entra en ninguna casa" if no_room else "", hid])
+
+## El aviso "El granero está lleno: hacé otro." (5.35, el de la referencia de la interfaz): el jugador pone otro
+## en la calle, de a uno (con uno en obra, espera). Medido sin esto: el granero llegaba a 200 de 200 en dos de
+## tres semillas y sus despenseros esperaban con la comida en las pilas de los talleres.
+func _more_stores() -> void:
+	for tipo in ["granero", "almacen"]:
+		var done: Array = _sites_of(tipo, true)
+		if done.is_empty() or _sites_of(tipo).size() > done.size(): continue
+		if not done.all(func(sd): return m.stocks.owner_full(int(sd.id))): continue
+		var id := _place_on_lot(tipo, true)
+		if id >= 0: log.append("<!-- día %d: aldea: %s lleno: el jugador pone otro en la calle (obra %d) -->" % [clock.day, m.sites.named(tipo), id])
 
 ## El aviso "El cementerio está lleno: trazá otro." (6-dic): el jugador traza otro, como con el mouse, también
-## en invierno (es cuando más hace falta). De a uno: con uno en obra, espera a que se termine.
+## en invierno (es cuando más hace falta). De a uno: con uno en obra, espera a que se termine. Y no espera a
+## que se llene (6-dic, pedido del usuario: el segundo no llegaba a terminarse y quedaban 25 cuerpos sin
+## enterrar; como en Farthest Frontier, donde se traza otro antes de llenar el primero): lo traza cuando las
+## tumbas y los cuerpos que esperan llegan al 75 % de los lugares.
+const CEMETERY_NEXT_AT: float = 0.75   ## ocupación (tumbas + cuerpos que esperan ÷ lugares) con la que traza el que sigue
 func _more_cemetery() -> void:
-	if not m.people_sim.burials.cemetery_full(m.people_sim.deaths, m.sites): return
-	if m.sites.sites.any(func(sd): return String(sd.tipo) == "cementerio" and String(sd.estado) != "lista"): return
+	var cems := _sites_of("cementerio")
+	if cems.is_empty() or cems.any(func(sd): return String(sd.estado) != "lista"): return   # el primero lo pone el plan
+	var places := 0
+	for sd in cems: places += Cemetery.capacity(int(sd.get("columnas", Cemetery.COLS.x)), int(sd.get("filas", Cemetery.ROWS.x)))
+	var used := places - _cemetery_free() + _cemetery_waiting()
+	if float(used) < CEMETERY_NEXT_AT * float(places): return   # corre una vez por día: si no hubo lugar, prueba mañana
+	var free_before := _cemetery_free()
 	var id := _village_place("cementerio", "trazado")
-	if id >= 0: log.append("<!-- día %d: aldea: el cementerio está lleno con %d cuerpos esperando: el jugador traza otro (obra %d) -->" % [clock.day, m.people_sim.deaths.unburied().size(), id])
-	else: log.append("<!-- día %d: aldea: el cementerio está lleno y no hubo lugar para trazar otro -->" % clock.day)
+	if id >= 0: log.append("<!-- día %d: aldea: el cementerio va por %d de %d lugares (%d cuerpos esperando, %d libres): el jugador traza otro (obra %d) -->" % [clock.day, used, places, _cemetery_waiting(), free_before, id])
+	else:
+		log.append("<!-- día %d: aldea: el cementerio va por %d de %d lugares y no hubo lugar para trazar otro -->" % [clock.day, used, places])
+
+## Los lugares de tumba libres en los cementerios terminados y en obra.
+func _cemetery_free() -> int:
+	var n := 0
+	for sd in _sites_of("cementerio"):
+		n += Cemetery.capacity(int(sd.get("columnas", Cemetery.COLS.x)), int(sd.get("filas", Cemetery.ROWS.x))) - (sd.get("tumbas", {}) as Dictionary).size()
+	return n
+
+## Los cuerpos de la aldea que esperan tumba y todavía no tienen lugar (los enemigos van a la fosa; al que
+## le están cavando ya tiene el suyo en `tumbas`).
+func _cemetery_waiting() -> int:
+	var has_plot := {}
+	for sd in _sites_of("cementerio"):
+		for dead_id in (sd.get("tumbas", {}) as Dictionary).values(): has_plot[int(dead_id)] = true
+	return m.people_sim.deaths.unburied().filter(func(d): return not bool(d.get("enemigo", false)) and not has_plot.has(int(d.id))).size()
+
+## Del tamaño más grande que deja Cemetery (6-dic, pedido del usuario: "el cementerio se puede hacer más
+## grande"; antes trazaba siempre uno de 9,4 × 7,8 m, 12 tumbas, que se llenaba antes del día 84 en la aldea de
+## 30): 11 columnas × 5 filas = 55 tumbas, 15,2 × 14,8 m, 30 piedras (el de 12 pedía 17). Como en Farthest
+## Frontier, donde el que juega lo traza grande de entrada porque no se puede agrandar después. Si no entra en
+## ningún lado, de a un escalón más chico (11 × 4, 9 × 4, 8 × 3) hasta el de siempre (6 × 2).
+const CEMETERY_GRIDS := [Vector2i(11, 5), Vector2i(11, 4), Vector2i(9, 4), Vector2i(8, 3), Vector2i(6, 2)]
+const CEMETERY_NEAR_M := 60   ## el cementerio, el más grande que entre a menos de esto del campamento (6-dic, el usuario)
 
 ## Lo que sigue del plan: de a una obra por día y con no más de tres en marcha (los peones no dan para más).
 func _village_plan() -> void:
 	var pending := 0
 	for sd in m.sites.sites:
 		if String(sd.estado) == "obra": pending += 1
+	if _replace_exhausted(): return
 	if pending >= 3 + int(m.people.count()) / 12 or GameClock_season(clock.day) == 3: return   # en invierno no se empieza nada
 	for i in VILLAGE_PLAN.size():
 		var e: Array = VILLAGE_PLAN[i]
@@ -1227,21 +1597,32 @@ func _village_plan() -> void:
 func _village_place(tipo: String, where: String) -> int:
 	if where == "lote": return _place_on_lot(tipo, true)
 	if where == "junto": return _place_near_input(tipo)
+	if where == "entre": return _place_between(tipo)
 	var keep_t: String = m.build_tool.tipo
 	var keep_y: float = m.build_tool.yaw
 	var id := -1
 	if where == "trazado":   # el cementerio: se traza (lo mismo que arrastrar con el mouse)
 		m.build_tool.tipo = tipo
 		m.build_tool.yaw = 0.0
-		for ring in range(28, 120, 4):
-			for k in 20:
+		var want: Vector2i = CEMETERY_GRIDS[0]
+		# El más grande que entre CERCA (a menos de CEMETERY_NEAR_M del campamento); recién si ninguno entra, más
+		# lejos. Decidido por el usuario el 6-dic: buscando el más grande hasta 120 m, en la 77 quedó a 117 m.
+		for pass_i in 2:
+			if id >= 0: break
+			for g in CEMETERY_GRIDS:
 				if id >= 0: break
-				var q: Vector3 = t.spawn + Vector3(cos(k * TAU / 20.0), 0, sin(k * TAU / 20.0)) * float(ring)
-				if _on_village(q, 10.0): continue
-				var tr: Dictionary = m.build_tool.trace_from(q, q + Vector3(9.4, 0.0, 7.8), 0.0)
-				if tr.is_empty() or String(m.build_tool.check_trace(tr)) != "": continue
-				m.build_tool.trace = tr
-				id = int(m.build_tool.place_trace())
+				var sz := Cemetery.size_of(g.x, g.y) + Vector2(0.05, 0.05)   # lo que se arrastra con el mouse: un poco más que la grilla
+				for ring in (range(28, CEMETERY_NEAR_M, 4) if pass_i == 0 else range(CEMETERY_NEAR_M, 120, 4)):
+					if id >= 0: break
+					for k in 20:
+						if id >= 0: break
+						var q: Vector3 = t.spawn + Vector3(cos(k * TAU / 20.0), 0, sin(k * TAU / 20.0)) * float(ring)
+						if _on_village(q + Vector3(sz.x, 0.0, sz.y) * 0.5, 6.0 + sz.length() * 0.5): continue
+						var tr: Dictionary = m.build_tool.trace_from(q, q + Vector3(sz.x, 0.0, sz.y), 0.0)
+						if tr.is_empty() or String(m.build_tool.check_trace(tr)) != "": continue
+						m.build_tool.trace = tr
+						id = int(m.build_tool.place_trace())
+						if id >= 0: log.append("<!-- día %d: aldea: el cementerio se traza de %d × %d m: %d tumbas (%d personas, %d cuerpos esperando, %d lugares libres; quería %d) -->" % [clock.day, roundi(float(tr.ancho)), roundi(float(tr.fondo)), Cemetery.capacity(int(tr.columnas), int(tr.filas)), int(m.people.count()), _cemetery_waiting(), _cemetery_free() - Cemetery.capacity(int(tr.columnas), int(tr.filas)), Cemetery.capacity(want.x, want.y)])
 		m.build_tool.trace = {}
 	else:
 		var at := Vector3.INF
@@ -1254,6 +1635,7 @@ func _village_place(tipo: String, where: String) -> int:
 				var farms := _sites_of("granja")
 				at = _spot_away(tipo, farms, 75.0)
 			"pescador": at = _job_spot(tipo, "pesca", 2, 280)
+			"mina_hierro": at = _job_spot(tipo, "", 0, 240)   # 7-dic: junto a la veta más cerca (lo dice BuildTool.check)
 			_: at = _job_spot(tipo, "", 0)   # la cantera (junto a las rocas) y el barrero (a la orilla): lo dice BuildTool.check
 		if at != Vector3.INF:
 			m.build_tool.tipo = tipo
@@ -1266,13 +1648,56 @@ func _village_place(tipo: String, where: String) -> int:
 
 ## De dónde sale lo que pide cada taller (src/work/sites.gd, `taller.de`; la curtiduría, la piel): la obra
 ## que deja esa pila. El jugador pone el taller al lado (docs/ALDEANOS.md 5.28: con el barrero a 123 m el
-## tejero cocía una vez en 9 días; la piel del cazador a 60 m).
-const INPUT_FROM := {"horno_tejas": "barrero", "curtiduria": "cazador", "zapatero": "cazador", "panaderia": "molino"}
+## tejero cocía una vez en 9 días; la piel del cazador a 60 m). La panadería no: va a la calle, después del
+## molino (junto al molino, el pan bajó de 21 a 0 en la aldea de muestra: 5.30).
+const INPUT_FROM := {"horno_tejas": "barrero", "curtiduria": "cazador", "zapatero": "cazador", "ahumadero": "pescador", "carbonera": "lenera", "horno_metales": "mina_hierro"}
 const NEAR_LOT_M: float = 25.0   ## un lote de la calle sirve si queda a tanto de la obra que da el insumo
 const NEAR_SPOT_M: int = 40      ## si no, un lugar propio alrededor de ella, hasta tantos metros
 
-## Pone el taller junto a la obra que da lo que pide: el lote libre más cerca de ella si está sobre la calle
-## (el molino), si no un lugar propio a su alrededor con la puerta hacia ella (el barrero, el cazador), y si
+## Entre lo que le da el insumo y el granero (7-dic, el ahumadero): lo que se pudre solo se acarrea hasta 80 m
+## (Storage.PERISH_HAUL_M) y lo que dura, hasta 130 (HAUL_MAX_M); medido con podre=1, en la semilla 77 el pescador
+## quedaba a 166 m del granero y su pescado se pudría ahí (275 de 304). Así: si el granero queda a BETWEEN_GRANARY_M
+## o menos de la obra del insumo, al lado de ella (como "junto"); si no, sobre la línea hacia el granero, a
+## BETWEEN_GRANARY_M de él (lo fresco a mano lo más posible y lo ahumado llega al granero). Sin granero, "junto".
+const BETWEEN_GRANARY_M: float = 110.0
+func _place_between(tipo: String) -> int:
+	var from_t: String = String(INPUT_FROM.get(tipo, ""))
+	var deps: Array = _sites_of(from_t, true) if from_t != "" else []
+	var grans: Array = _sites_of("granero", true)
+	if deps.is_empty() or grans.is_empty(): return _place_near_input(tipo)
+	var src: Vector3 = deps[0].pos
+	var g: Vector3 = grans[0].pos
+	for gs in grans:
+		if Vector2(gs.pos.x - src.x, gs.pos.z - src.z).length() < Vector2(g.x - src.x, g.z - src.z).length(): g = gs.pos
+	var d := Vector2(g.x - src.x, g.z - src.z).length()
+	if d <= BETWEEN_GRANARY_M: return _place_near_input(tipo)
+	var aim: Vector3 = src + (g - src) * ((d - BETWEEN_GRANARY_M) / d)
+	var keep_t: String = m.build_tool.tipo
+	var keep_y: float = m.build_tool.yaw
+	m.build_tool.tipo = tipo
+	var r: float = float(m.sites.BUILDINGS[tipo].radio)
+	var id := -1
+	for pass_i in 2:   # primero sin talar; después, marcando los árboles que tapan (como el clic)
+		for ring in range(0, 30, 2):
+			for k in (1 if ring == 0 else 24):
+				if id >= 0: break
+				var q: Vector3 = aim + Vector3(cos(k * TAU / 24.0), 0, sin(k * TAU / 24.0)) * float(ring)
+				q.y = t.ground_height(q.x, q.z)
+				m.build_tool.yaw = atan2(src.x - q.x, src.z - q.z)   # la puerta (+Z) hacia lo que le da el insumo
+				if _on_village(q, r + 5.0) or String(m.build_tool.check(q, pass_i == 1)) != "": continue
+				id = int(m.build_tool.place_at(q, pass_i == 1))
+			if id >= 0: break
+		if id >= 0: break
+	m.build_tool.tipo = keep_t
+	m.build_tool.yaw = keep_y
+	if id < 0: return _place_near_input(tipo)
+	special.append(id)
+	var at: Vector3 = m.sites.get_site(id).pos
+	log.append("<!-- día %d: aldea: %s entre %s (a %d m) y el granero (a %d m) -->" % [clock.day, String(m.sites.BUILDINGS[tipo].nombre), String(m.sites.BUILDINGS[from_t].nombre), roundi(Vector2(at.x - src.x, at.z - src.z).length()), roundi(Vector2(at.x - g.x, at.z - g.z).length())])
+	return id
+
+## Pone el taller junto a la obra que da lo que pide: el lote libre más cerca de ella si está sobre la calle,
+## si no un lugar propio a su alrededor con la puerta hacia ella (el barrero, el cazador), y si
 ## nada sirve, en la calle como antes.
 func _place_near_input(tipo: String) -> int:
 	var from_t: String = String(INPUT_FROM.get(tipo, ""))
@@ -1535,15 +1960,40 @@ func _craft_ready(id: int, tipo: String, free: Dictionary) -> bool:
 ## quemar leña (homes_count), puesta junto al bosque, de a una y con prioridad.
 const LENERA_HOMES := 3
 var _firewood_day := -1
+## La casa con gente que tiene la leñera más lejos (su posición), o Vector3.INF si no hay casas.
+func _worst_served_home(leneras: Array) -> Vector3:
+	var out := Vector3.INF
+	var worst := -1.0
+	for sd in m.sites.sites:
+		if not Sites.is_home(sd) or String(sd.estado) != "lista": continue
+		var best := INF
+		for l in leneras: best = minf(best, Vector2(sd.pos.x - l.pos.x, sd.pos.z - l.pos.z).length())
+		if best > worst:
+			worst = best
+			out = sd.pos
+	return out
+
 func _village_firewood() -> void:
 	if _firewood_day == clock.day: return
 	_firewood_day = clock.day
+	# Replantar (6-dic): el jugador prende la casilla en cada leñera y cabaña del leñador, así la zona no se agota
+	for sd in _sites_of("lenera") + _sites_of("lenador"):
+		if not bool(sd.get("replantar", false)):
+			m.sites.set_replant(int(sd.id), true)
+			log.append("<!-- día %d: aldea: leña: el jugador prende Replantar en la obra %d -->" % [clock.day, int(sd.id)])
+	# La primera leñera la pone _play_harvest (el día 4, con su cupo); recién después, una cada LENERA_HOMES
+	# casas. El revisor del 6-dic: en la de muestra (aldea desde el día 2), con 0 casas, maxi(1, …) ponía una
+	# el día 2 y _play_harvest otra el 4, sin saber de la primera
+	if not jobs_sites.has("lenera"): return
 	var homes: int = m.sites.homes_count()
 	var leneras := _sites_of("lenera")
 	var want_n: int = maxi(1, ceili(float(homes) / float(LENERA_HOMES)))
 	if leneras.size() >= want_n: return
 	if leneras.any(func(sd): return String(sd.estado) != "lista"): return   # de a una
-	var at := _job_spot("lenera", "arbol", 8)
+	# Junto a la casa que tiene la leña más lejos (la investigación del reparto, 6-dic: a unos 30 m por hora de
+	# juego, una casa a 97 m de la leñera tardaba seis horas por dos atados; alejarlas de las otras leñeras, como
+	# se probó antes, las llevaba lejos de las casas). Con Replantar, compartir árboles con otra no la agota.
+	var at := _job_spot("lenera", "arbol", 8, 160, _worst_served_home(leneras))
 	if at == Vector3.INF: return
 	var keep: String = m.build_tool.tipo
 	m.build_tool.tipo = "lenera"
@@ -1586,8 +2036,13 @@ func _staff_village() -> void:
 	for sd in _sites_of("pescador", true):
 		if k == 0 or adults >= 13: want.append([int(sd.id), 1])
 		k += 1
+	# El granero y el almacén (5.35): su gente trae la comida y la leña cerca de las casas. Uno en cada uno;
+	# dos con 12 adultos o más. Sin esto el reparto los dejaba en 0 (pone en 0 todo puesto que no nombra)
+	for tipo in ["granero", "almacen"]:
+		for sd in _sites_of(tipo, true): want.append([int(sd.id), 2 if adults >= 12 else 1])
 	# La leña (como un buen jugador): desde el verano, o cuando lo guardado no alcanza para un invierno,
-	# cada leñera con sus dos hacheros; y si falta, antes que el pescador y la granja de más
+	# cada leñera con sus dos hacheros; y si falta, antes que todo, también la granja y el pescador (5.29:
+	# así se midió el frío 14 → 2 y 23 → 4; el revisor del 6-dic vio el riesgo de dejar la granja sin gente)
 	var wood_short: bool = _firewood_short()
 	var wood: Array = []
 	for sd in _sites_of("lenera", true): wood.append([int(sd.id), 2 if (season >= 1 or wood_short) and adults >= 6 else 1])
@@ -1598,8 +2053,11 @@ func _staff_village() -> void:
 	if hurt:
 		for sd in _sites_of("curandera", true): want.append([int(sd.id), 1])
 	# Los demás, por turno
+	if merchants:   # mercaderes=1 (5.51): el jugador que usa el mercado le pone un mercader a cada puesto, antes que a los oficios de abajo
+		for sd in _sites_of("puesto", true):
+			if sd.has("mercado_de"): want.append([int(sd.id), 1])
 	var pool: Array = []
-	for tipo in ["cazador", "lenador", "puesto", "salina", "saladero", "molino", "panaderia", "cantera", "aserradero", "barrero", "horno_tejas", "tejedor", "sastre", "zapatero", "curtiduria", "recolectora", "corral", "curandera"]:
+	for tipo in ["cazador", "lenador", "puesto", "salina", "saladero", "ahumadero", "carbonera", "gallinero", "corral_cabras", "mina_hierro", "horno_metales", "arqueria", "molino", "panaderia", "cantera", "aserradero", "barrero", "horno_tejas", "tejedor", "sastre", "zapatero", "curtiduria", "recolectora", "corral", "curandera"]:
 		for sd in _sites_of(tipo, true):
 			var id := int(sd.id)
 			var ok := true
@@ -1607,10 +2065,14 @@ func _staff_village() -> void:
 				"salina": ok = season != 3 and int(free.get("sal", 0)) < 12
 				"saladero": ok = int(free.get("pescado_fresco", 0)) >= 2 and int(free.get("sal", 0)) >= 1
 				"curtiduria": ok = int(free.get("piel", 0)) >= 1 and _own(id) < 8
+				"ahumadero": ok = int(free.get("carne", 0)) >= 2 or int(free.get("pescado_fresco", 0)) >= 2   # 7-dic: con algo fresco que ahumar
+				"gallinero", "corral_cabras": ok = float(sd.get("producto", 0.0)) >= 1.0 or season >= 2 or _own(id) >= 4   # 7-dic: con algo que juntar, desde el otoño el comedero, o leche para el queso
+				"carbonera": ok = sd.has("arde_hasta") or int(sd.get("carga", 0)) > 0 or (int(free.get("leña", 0)) >= 4 and _own(id) < 24)   # 7-dic: ardiendo (hay que vigilarla y abrirla), a medio apilar, o con leña libre
 				"recolectora": ok = season != 3
 				"curandera": ok = not hurt
-				"cazador", "lenador", "puesto", "corral": ok = true
-				_: ok = _craft_ready(id, tipo, free)
+				"cazador", "lenador", "corral": ok = true
+				"puesto": ok = not (merchants and sd.has("mercado_de"))   # ya los puso arriba
+				_: ok = _craft_ready(id, tipo, free) and (m.sites.BUILDINGS[tipo].get("yacimiento", "") == "" or int(m.sites.deposits.left_for(sd)) > 0)   # 7-dic: lo agotado, sin gente
 			if ok: pool.append([int(staffed.get(id, 0)), pool.size(), id])
 	pool.sort_custom(func(a, b): return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
 	for e in pool: want.append([int(e[2]), 1])
@@ -1628,6 +2090,25 @@ func _staff_village() -> void:
 			changed = true
 	if changed: m.people_sim.jobs_dirty = true
 
+## La gente del almacén y el granero (5.35), hora a hora: cuánto trabaja (trae) y cuánto espera, y por qué
+## (lo que dice su plan). Solo lee; sale al final (ALMACENEROS).
+var keeper_hours := {}   ## tipo → {trabaja, espera, motivos: {texto → horas}}
+func _count_keepers() -> void:   # a toda hora: de noche también trabajan (la noche es solo visual, 7-dic)
+	for p in m.people.all():
+		if int(p.job) < 0: continue
+		var sd: Dictionary = m.sites.get_site(int(p.job))
+		if sd.is_empty() or not Storage.is_store(sd): continue
+		var tipo := String(sd.tipo)
+		if not keeper_hours.has(tipo): keeper_hours[tipo] = {"trabaja": 0, "espera": 0, "motivos": {}}
+		var why := String(p.why[0][0]) if p.why.size() > 0 and p.why[0] is Array else "?"
+		if why == "oficio": keeper_hours[tipo].trabaja += 1
+		elif why == "puesto":
+			keeper_hours[tipo].espera += 1
+			var st: Dictionary = p.current_step()
+			var txt := String(st.get("que", "?")).get_slice(":", 1).strip_edges() if ":" in String(st.get("que", "")) else String(st.get("que", "?"))
+			keeper_hours[tipo].motivos[txt] = int(keeper_hours[tipo].motivos.get(txt, 0)) + 1
+		else: keeper_hours[tipo]["otra cosa"] = int(keeper_hours[tipo].get("otra cosa", 0)) + 1
+
 ## La campana: con el aviso de los lobos, el jugador la toca; a la hora y media dice "ya pasó".
 func _village_bell() -> void:
 	var hour_n: int = int(clock.day) * 24 + int(clock.hour)
@@ -1635,6 +2116,7 @@ func _village_bell() -> void:
 		_village_hour_n = hour_n
 		for sd in m.sites.sites:
 			if String(sd.estado) == "lista": pile_max[int(sd.id)] = maxi(int(pile_max.get(int(sd.id), 0)), _own(int(sd.id)))
+		_count_keepers()
 	if not wolf_news and bell_until < 0.0: return
 	var now_h: float = float(clock.day) * 24.0 + clock.hour
 	var bells := _sites_of("campana", true)
@@ -1704,7 +2186,12 @@ func _could_work(sd: Dictionary) -> bool:
 	if bool(info.get("curte", false)):   # la curtiduría: una piel de la pila del cazador
 		var hp: int = m.stocks.pile_of("piel", sd.pos)
 		return hp >= 0 and sd.pos.distance_to(m.stocks.piles[hp].uso) <= CRAFT_REACH
-	var rc: Dictionary = info.get("taller", {})
+	if not info.has("taller"): return true
+	for rc in info.get("recetas", [info.taller]):   # con varias (el ahumadero: carne y pescado), alcanza con que ande una
+		if _could_craft(sd, rc): return true
+	return false
+
+func _could_craft(sd: Dictionary, rc: Dictionary) -> bool:
 	if rc.is_empty() or String(rc.get("de", "")) == "": return true   # la cantera y el barrero: no piden nada
 	var src: int = m.stocks.pile_of(String(rc.de), sd.pos)
 	if src < 0 or m.stocks.free_of(src) < int(rc.get("n_de", 1)) or sd.pos.distance_to(m.stocks.piles[src].uso) > CRAFT_REACH: return false
@@ -1811,6 +2298,20 @@ func _village_report() -> void:
 				"puesto":
 					state = "funcionó" if int(st.get("deliveries", 0)) > 0 else ("no le tocó" if days_staffed == 0 else "FALLÓ")
 					detail = "%d repartos a las casas · %d días con mercader" % [int(st.get("deliveries", 0)), days_staffed]
+					var by_r: PackedStringArray = []   # los del área (5.51): cuántos repartió cada rubro
+					for r in Marketplace.RUBROS:
+						var k: int = int(m.people_sim.stats.get("repartos_" + r, 0))
+						var n_r := done.filter(func(x): return String(x.get("rubro", "")) == r).size()
+						if n_r > 0 or k > 0: by_r.append("%s %d (%d repartos)" % [Marketplace.RUBRO_NAME.get(r, r), n_r, k])
+					if not by_r.is_empty(): detail += " · por rubro: " + ", ".join(by_r)
+				"mercado":   # el área (5.51): no tiene gente propia; trabaja por sus puestos
+					var opened := done.filter(func(x): return bool(x.get("abierto", false)))
+					var n_st := 0
+					for mk in opened: n_st += m.sites.stalls_of_market(int(mk.id)).size()
+					state = "funcionó" if not opened.is_empty() and int(st.get("deliveries", 0)) > 0 else ("no le tocó" if opened.is_empty() else "FALLÓ")
+					var ps: Dictionary = m.people_sim.stats
+					detail = "%d área%s abierta%s con %d puestos (la gente y los repartos van en la fila del puesto) · cambios de rubro %d, pedidos %d, abandonados %d" % [opened.size(), "" if opened.size() == 1 else "s", "" if opened.size() == 1 else "s", n_st,
+						int(ps.get("rubro_cambios", 0)), int(ps.get("rubro_pedidos", 0)), int(ps.get("rubro_abandonados", 0))]
 				"campana":
 					state = "funcionó" if bell_rings > 0 else "no le tocó"
 					detail = "sonó %d veces" % bell_rings if bell_rings > 0 else "no hubo lobos a la vista"

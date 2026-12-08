@@ -37,7 +37,7 @@ func _own(st: Stocks, id: int) -> int:
 	return -1
 
 func test_las_recetas() -> void:
-	assert_eq(Crafts.kinds().size(), 9, "nueve talleres")
+	assert_eq(Crafts.kinds().size(), 14, "catorce talleres (con el ahumadero, la quesería, la mina de hierro, el horno de metales y la arquería, 7-dic)")
 	for t in ["molino", "panaderia", "tejedor", "sastre", "zapatero", "aserradero", "horno_tejas", "cantera", "barrero"]:
 		var r := Crafts.recipe(t)
 		assert_false(r.is_empty(), t)
@@ -186,6 +186,26 @@ func test_el_horno_gasta_lena() -> void:
 	back.load_state(JSON.parse_string(JSON.stringify(s.save_state())))
 	assert_eq(int(back.get_site(id).get("combustible", 0)), 2, "la leña del horno se guarda")
 
+## La leña del horno lejos (la leñera a ~110 m, como en la aldea de muestra): a la tarde no sale, porque la
+## noche corta el viaje y la leña vuelve a la pila (el horno quedaba en 0 y no salía pan); a la mañana sí.
+func test_a_la_tarde_tambien_va_por_lo_del_horno() -> void:
+	var st := _stocks(Vector3.ZERO, {"harina": 6, "leña": 8})
+	var s := Sites.new()
+	var id := _taller(s, st, "panaderia", Vector3(70, 0, 0))   # a 70 m: dentro de lo que un taller va a buscar (Storage.HAUL_MAX_M, 7-dic)
+	var pp := People.new()
+	var p := _adult(pp, Vector3(68, 0, 2))
+	p.job = id
+	var ctx := {"hour": 17.0, "camp": Vector3.ZERO, "from": p.position, "stocks": st, "sites": s, "day": Clock.day, "air": 15.0, "job": s.get_site(id)}
+	var late := Decider.choose(p, ctx)
+	assert_eq(late.plan.map(func(x): return x.k), ["ir", "tomar", "ir", "cargar_horno"], "a las 17 también va por la leña (la noche es solo visual, 7-dic)")
+	var d := Decider.choose(p, ctx.merged({"hour": 8.0}, true))
+	assert_eq(d.plan.map(func(x): return x.k), ["ir", "tomar", "ir", "cargar_horno"], "a la mañana, a buscar la leña")
+	s.get_site(id)["combustible"] = 3
+	var e := Decider.choose(p, ctx.merged({"hour": 13.0}, true))
+	assert_eq(e.plan.map(func(x): return x.k), ["ir", "tomar", "ir", "taller"], "con leña adentro, a las 13 va por la harina y hornea")
+	var f := Decider.choose(p, ctx)
+	assert_eq(f.plan.map(func(x): return x.k), ["ir", "tomar", "ir", "taller"], "a las 17 también va por la harina")
+
 func test_donde_se_ponen() -> void:
 	assert_string_contains(Crafts.place_why("cantera", 0, false), "rocas")
 	assert_eq(Crafts.place_why("cantera", 2, false), "", "con rocas cerca")
@@ -218,3 +238,96 @@ func test_la_ropa_de_lino_y_los_zapatos() -> void:
 	var kid := _adult(pp, Vector3(3, 0, 4))
 	kid.born = Person.born_for(8.0, Clock.day)
 	assert_false(Decider.choose(kid, ctx.merged({"from": kid.position}, true)).why.any(func(x): return x[0] == "vestirse"), "los chicos no (hay poca)")
+
+## La ficha de un taller (5.35: antes caía en la rama de los que cosechan y se cortaba entera, con los textos de
+## otro edificio): lo que hace con cada tanda y, si no hay su insumo o su leña en ninguna pila, que espera.
+func test_la_ficha_del_taller_dice_su_receta() -> void:
+	var mill: Dictionary = Sites.BUILDINGS.aserradero.taller
+	assert_eq(SiteCard.workshop_text(mill, 5, 0), "Asierra el tronco en tablones: un tronco da 3 tablones.")
+	assert_true(SiteCard.workshop_text(mill, 0, 0).ends_with("No hay troncos en ninguna pila: espera."))
+	var bakery: Dictionary = Sites.BUILDINGS.panaderia.taller
+	assert_true(SiteCard.workshop_text(bakery, 4, 3).contains(" y un atado de leña dan "), SiteCard.workshop_text(bakery, 4, 3))
+	assert_true(SiteCard.workshop_text(bakery, 4, 0).ends_with("No hay atados de leña en ninguna pila para el fuego: espera."))
+	assert_eq(SiteCard.workshop_text(Sites.BUILDINGS.cantera.taller, 0, 0), "Corta un bloque de piedra: cada vez saca 1 piedra.".replace("1 piedra", Stocks.count_words("piedra", 1)))
+	for k in Sites.BUILDINGS:
+		var info: Dictionary = Sites.BUILDINGS[k]
+		if int(info.get("puestos", 0)) > 0 and not info.has("cosecha") and info.has("zona") and not info.get("caza", false):
+			fail_test("%s tiene zona pero no cosecha: la ficha la trataría como un taller" % k)
+
+## Un taller no va a buscar lo que necesita a más de Storage.HAUL_MAX_M (la auditoría del 7-dic: la saladera fue por
+## sal a una pila del campamento a 236 m, 14 horas): espera, y dice dónde ponerlo.
+func test_no_va_a_buscar_lejos_lo_que_necesita() -> void:
+	var st := _stocks(Vector3.ZERO, {"harina": 6, "leña": 8})
+	var s := Sites.new()
+	var id := _taller(s, st, "panaderia", Vector3(200, 0, 0))
+	var pp := People.new()
+	var p := _adult(pp, Vector3(198, 0, 2))
+	p.job = id
+	var d := Decider.choose(p, {"hour": 8.0, "camp": Vector3.ZERO, "from": p.position, "stocks": st, "sites": s, "day": Clock.day, "air": 15.0, "job": s.get_site(id)})
+	assert_eq(d.why[0][0], "puesto")
+	assert_string_contains(String(d.plan[1].que), "a más de 130 m: poné el taller junto a donde se hace")
+
+## El ahumadero (7-dic, docs/ALDEANOS.md 5.45): dos recetas, carne y pescado fresco, con leña; lo ahumado es comida que
+## dura como el queso y va al granero. Los demás talleres siguen con una sola.
+func test_el_ahumadero_tiene_dos_recetas() -> void:
+	var rs := Crafts.recipes("ahumadero")
+	assert_eq(rs.size(), 2)
+	assert_eq(rs.map(func(r): return String(r.de)), ["carne", "pescado_fresco"])
+	assert_eq(Crafts.recipe("ahumadero"), rs[0], "`taller` es la primera de `recetas` (están escritas dos veces en sites.gd)")
+	assert_eq(Crafts.wait_why(rs[0], int(rs[0].n_de), 0, 0, 0), "no hay leña para el fogón", "en el ahumadero es el fogón, no el horno")
+	assert_eq(String(Crafts.recipe_for("ahumadero", "pescado_fresco").a), "pescado_ahumado", "con pescado en la mano, la del pescado")
+	assert_eq(String(Crafts.recipe_for("ahumadero", "carne").a), "carne_ahumada")
+	assert_eq(Crafts.recipe_for("ahumadero", ""), Crafts.recipe("ahumadero"), "sin nada en la mano, la primera")
+	for r in rs:
+		assert_true(Crafts.needs_fuel(r), "las dos con leña")
+		assert_true((Sites.BUILDINGS.ahumadero.pilas as Array).any(func(e): return String(e[0]) == String(r.a)), "su pila de %s" % r.a)
+		assert_true(PeopleBalance.FOODS.has(String(r.a)), "lo ahumado es comida")
+		assert_gt(float(PeopleBalance.FOODS[String(r.a)].vida), float(PeopleBalance.FOODS[String(r.de)].vida) * 10.0, "y dura mucho más que lo fresco")
+		assert_true(String(r.a) in Sites.BUILDINGS.granero.almacena, "va al granero")
+	assert_eq(Crafts.recipes("molino").size(), 1, "los demás, una sola")
+	assert_eq(Crafts.recipes("choza"), [], "lo que no es taller, ninguna")
+	# Por qué espera, con las dos
+	assert_eq(Crafts.combined_why(["no hay carne en las pilas", "no hay pescado fresco en las pilas"]), "no hay carne ni pescado fresco en las pilas")
+	assert_eq(Crafts.combined_why(["no hay carne en las pilas", "su pila está llena (24): espera que se lleven"]), "su pila está llena (24): espera que se lleven", "la razón que no es falta de insumo")
+	assert_eq(Crafts.combined_why(["no hay arcilla en las pilas"]), "no hay arcilla en las pilas", "con una sola receta, la misma de siempre")
+	# Lo que pide el ahumadero se queda al lado de él (los despenseros no se lo llevan): Storage.input_users
+	var s := Sites.new()
+	var id := s.place("ahumadero", Vector3(10, 0, 0))
+	s.get_site(id).estado = "lista"
+	var users := Storage.input_users(s)
+	assert_true(users.has("carne") and users.has("pescado_fresco") and users.has("leña"), str(users.keys()))
+
+## Una partida guardada antes de que el granero sumara las pilas de lo ahumado (7-dic, el revisor): los índices de las pilas
+## de después se corren. El que iba a agarrar de una pila no agarra de la que quedó en ese índice si es otra: decide de nuevo.
+func test_no_agarra_de_otra_pila_si_se_corrio_el_indice() -> void:
+	var st := _stocks(Vector3.ZERO, {"tablones": 5, "pan": 5})
+	var pp := People.new()
+	var p := _adult(pp, Vector3(6, 0, 0))
+	var tablones := -1
+	var pan := -1
+	for i in st.piles.size():
+		if st.piles[i].tipo == "tablones": tablones = i
+		if st.piles[i].tipo == "pan": pan = i
+	var sim := PeopleSim.new()
+	sim.query = func(a: Vector3, b: Vector3) -> PackedVector3Array: return PackedVector3Array([a, Vector3(b.x, a.y, b.z)])
+	sim.sync_paths = true
+	sim.setup(pp, null, RID(), Vector3.ZERO)
+	sim.stocks = st
+	sim.sites = Sites.new()
+	add_child_autofree(sim)
+	# El plan decía "agarrá de la pila de tablones" (su centro), pero en ese índice ahora está el pan. Se corre el paso
+	# solo (`_run`): en `step` la gente vuelve a decidir apenas arranca y no llegaba a agarrar
+	p.plan = [Plan.take(pan, st.piles[tablones].centro, "agarra tablones", 2), Plan.wait(30.0, "espera con lo que agarró")]
+	p.step = 0
+	p.step_t = 0.0
+	sim._run(p, PeopleBalance.TAKE_S + 0.1)
+	assert_eq(p.carry, "", "no agarró pan creyendo que eran tablones")
+	assert_eq(int(st.piles[pan].n), 5, "el pan quedó en su pila")
+	# Con el índice bien, agarra
+	p.plan = [Plan.take(tablones, st.piles[tablones].centro, "agarra tablones", 2), Plan.wait(30.0, "espera con lo que agarró")]
+	p.step = 0
+	p.step_t = 0.0
+	sim._run(p, PeopleBalance.TAKE_S + 0.1)
+	assert_eq(p.carry, "tablones", "con el índice bien, agarra")
+	assert_eq(int(st.piles[tablones].n), 3)
+

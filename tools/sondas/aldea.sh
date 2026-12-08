@@ -6,8 +6,9 @@
 # quieta del árbol (así se puede seguir trabajando mientras corren). Con PASO FIJO (cada cuadro avanza un
 # segundo de juego y no espera al reloj): rápido y, con la misma semilla, sale igual. RELOJ=1 corre como
 # antes (30 cuadros por segundo de reloj: unos 6 minutos por año con poca gente y el doble con treinta).
-# Deja /tmp/salmar_aldea/<modo>_<semilla>.{log,md} y la partida guardada en su mejor momento (ranura
+# Deja $SALMAR_TMP/salmar_aldea/<modo>_<semilla>.{log,md} (sin SALMAR_TMP, en /tmp) y la partida guardada en su mejor momento (ranura
 # «aldea» de user://salmar/sondas_<tag>, tag = las tres primeras letras del modo + _ + la semilla).
+# EXTRA="mercado=1 …": opciones de más para partida_emulada (las mismas para todas las semillas).
 # Las fotos: SALMAR_SONDAS=<tag> Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_aldea_fotos.gd
 G=${GODOT:-$HOME/Documents/React/herramientas_salmar/Godot.app/Contents/MacOS/Godot}
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
@@ -21,7 +22,7 @@ OUT=$T/salmar_aldea; mkdir -p $OUT
 t0=$(date +%s)
 for ms in "$@"; do
   modo=${ms%%:*}; sem=${ms##*:}; tag=${SALMAR_AGENTE:-}${modo:0:3}_$sem
-  ( SALMAR_SONDAS=$tag perl -e 'alarm 9000; exec @ARGV' "$G" --headless "${FIJO[@]}" --path . --audio-driver Dummy -s tools/sondas/partida_emulada.gd -- semilla=$sem dias=$DIAS $modo=1 "${PASO[@]}" velocidad=30 > $OUT/${modo}_$sem.log 2>&1
+  ( SALMAR_SONDAS=$tag perl -e 'alarm 9000; exec @ARGV' "$G" --headless "${FIJO[@]}" --path . --audio-driver Dummy -s tools/sondas/partida_emulada.gd -- semilla=$sem dias=$DIAS $modo=1 "${PASO[@]}" velocidad=30 ${EXTRA:-} > $OUT/${modo}_$sem.log 2>&1
     cp /tmp/salmar_sondas/reinicio/partida_$tag/registro.md $OUT/${modo}_$sem.md 2>/dev/null ) &
 done
 wait

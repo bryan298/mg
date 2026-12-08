@@ -7,6 +7,8 @@ func _person(at: Vector3) -> Person:
 	p.born = Person.born_for(30.0, 10.0)
 	p.position = at
 	p.needs = {"saciedad": 100.0, "hidratacion": 100.0, "descanso": 100.0, "calor": 100.0}
+	p.bow_shots = Archery.BOW_SHOTS   # 7-dic: el cazador sale con su arco y sus flechas (Archery)
+	p.arrows = Archery.QUIVER
 	return p
 
 func _stocks(center: Vector3) -> Stocks:
@@ -92,7 +94,7 @@ func test_con_hambre_fuerte_come_lo_mas_cerca() -> void:
 	var piles: Array = []
 	var k := 0
 	for kind in PeopleBalance.FOODS.keys() + PeopleBalance.ITEMS.keys():
-		var c := Vector3(5.0 + (140.0 if kind == "bayas" else 0.0), 0.0, -10.0 + k * 1.5)   # las bayas, lejos
+		var c := Vector3(5.0 + (60.0 if kind == "bayas" else 0.0), 0.0, -10.0 + k * 1.5)   # las bayas, lejos (a 60 m: ida y vuelta entran en la tarde; a 140 m ya no, la auditoría del 7-dic)
 		piles.append({"tipo": kind, "uso": c + Vector3(1.0, 0, 0), "xf": Transform3D(Basis(), c)})
 		k += 1
 	var st := Stocks.new()
@@ -110,7 +112,22 @@ func test_con_hambre_fuerte_come_lo_mas_cerca() -> void:
 	p.needs.saciedad = PeopleBalance.URGENT - 5.0
 	var starving: Dictionary = Decider.choose(p, ctx)
 	assert_string_contains(str(starving.plan.map(func(x): return x.get("que", ""))), "nabo", "con hambre fuerte, el nabo de al lado: %s" % str(starving.plan.map(func(x): return x.get("que", ""))))
+	# Sin apuro y con buen tiempo, la variedad manda en todas las pilas (también lo que antes se pudre)
 	assert_true(str(calm.plan.map(func(x): return x.get("que", ""))).contains("bayas") or calm.why[0][0] != "comer", "sin apuro, la variedad sigue mandando")
+	# Con frío, entre lo que está cerca (HOME_EAT_SLACK, como la despensa): las bayas a 60 m no (la investigación
+	# del reparto, 6-dic: seis horas de juego yendo por pescado fresco con helada y nabos a 36 m)
+	var cold_ctx := ctx.duplicate()
+	cold_ctx["air"] = -3.0
+	p.needs.saciedad = 50.0   # sin apuro: con hambre fuerte ya manda lo más cerca
+	var calm_cold: Dictionary = Decider.choose(p, cold_ctx)
+	assert_false(str(calm_cold.plan.map(func(x): return x.get("que", ""))).contains("bayas"), "con frío, las bayas lejos no: %s" % str(calm_cold.plan.map(func(x): return x.get("que", ""))))
+	assert_eq(Decider.near_foods(st, Vector3.ZERO), ["nabo"])
+	# Con las bayas cerca (dentro del margen), la variedad sí las elige
+	st.piles[st.pile_of("bayas", Vector3.ZERO)].uso = Vector3(6.0 + PeopleBalance.HOME_EAT_SLACK * 0.5, 0, 0)
+	assert_true(Decider.near_foods(st, Vector3.ZERO).has("bayas"))
+	p.needs.saciedad = 50.0
+	var calm_near: Dictionary = Decider.choose(p, cold_ctx)
+	assert_true(str(calm_near.plan.map(func(x): return x.get("que", ""))).contains("bayas") or calm_near.why[0][0] != "comer", "con las bayas cerca, la variedad: %s" % str(calm_near.plan.map(func(x): return x.get("que", ""))))
 
 ## Con hambre y sed fuertes, primero el trago si el agua queda bastante más cerca que la comida (el año
 ## emulado del 6-dic: Ilda se murió de sed dos veces yendo a buscar pescado a la choza del pescador, a
@@ -138,3 +155,26 @@ func test_con_sed_fuerte_primero_el_agua_si_esta_mas_cerca() -> void:
 	p.needs.hidratacion = 12.0
 	ctx["water"] = [{"uso": Vector3(118, 0, 0), "mira": Vector3(119, 0, 0), "nombre": "del pozo"}]   # el agua, tan lejos como la comida: el orden de siempre
 	assert_eq(String(Decider.choose(p, ctx).why[0][0]), "comer")
+
+## Lo de lejos solo si ir y volver entran antes de acostarse (la auditoría del 7-dic: un peón salió a las 19:51 a
+## buscar pescado fresco a 100 m y comió a las 7 con el hambre en 0). A mediodía la variedad sigue mandando.
+func test_a_la_tarde_tambien_va_lejos_a_comer() -> void:
+	var piles: Array = []
+	var k := 0
+	for kind in PeopleBalance.FOODS.keys() + PeopleBalance.ITEMS.keys():
+		var c := Vector3(5.0 + (140.0 if kind == "bayas" else 0.0), 0.0, -10.0 + k * 1.5)
+		piles.append({"tipo": kind, "uso": c + Vector3(1.0, 0, 0), "xf": Transform3D(Basis(), c)})
+		k += 1
+	var st := Stocks.new()
+	st.setup(piles)
+	for kind in ["nabo", "galleta", "queso", "pescado", "manzanas"]: st.piles[st.pile_of(kind, Vector3.ZERO)].n = 0
+	st.deposit("nabo", 20)
+	st.deposit("bayas", 20)
+	var p := Person.new()
+	p.born = Person.born_for(30.0, 10.0)
+	p.speed = 1.5
+	p.meals = ["nabo", "nabo", "nabo", "nabo"]
+	p.needs = {"saciedad": 45.0, "hidratacion": 100.0, "descanso": 100.0, "calor": 100.0}
+	var late := {"hour": 18.0, "camp": Vector3.ZERO, "from": Vector3.ZERO, "stocks": st, "water": [], "tent": Vector3(2, 0, 2), "day": 10}
+	var d: Dictionary = Decider.choose(p, late)
+	assert_true(str(d.plan.map(func(x): return x.get("que", ""))).contains("bayas"), "a las 18 también va por las bayas: ya no hay hora de acostarse (7-dic): %s" % str(d.plan.map(func(x): return x.get("que", ""))))

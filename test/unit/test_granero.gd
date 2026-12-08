@@ -1,7 +1,8 @@
 extends GutTest
 ## El paso 10c, cerrado con el pozo y el granero (docs/ALDEANOS.md 5.10): dónde se puede cavar un
 ## pozo, que terminado da agua, qué le falta al granero y de dónde se trae, que bajo techo se
-## pudre a la mitad, y el peón que lo llena en el bucle sin que se pierda ni se cree comida.
+## pudre a la mitad, y el que lo llena en el bucle sin que se pierda ni se cree comida (desde 5.35, sus
+## despenseros: Storage).
 
 func _adult(pp: People, at: Vector3) -> Person:
 	var p := pp.add(Person.new())
@@ -31,7 +32,7 @@ func _stocks(center: Vector3, n: int = 30) -> Stocks:
 ## Un granero terminado con sus pilas, como lo arma main al terminarse.
 func _granary(s: Sites, st: Stocks, at: Vector3) -> int:
 	var id := _built(s, "granero", at)
-	for e in Sites.yard_piles(s.get_site(id)): st.add_pile(e[0], e[1], e[2], id, e[3])
+	for e in Sites.yard_piles(s.get_site(id)): st.add_pile(e[0], e[1], e[2], id, e[3], Storage.cap_of(s.get_site(id)))   # como main (5.35: con su tope)
 	return id
 
 func _pile_of(st: Stocks, id: int, kind: String) -> int:
@@ -79,49 +80,67 @@ func test_el_vecino_toma_del_pozo_nuevo() -> void:
 
 # ── El granero ──────────────────────────────────────────────────────────────
 
+## Qué se trae al granero y de dónde (5.35, Storage): la comida de despensa, de la pila más cargada (hasta lo
+## que se lleva) y, si empatan, la más cerca; lo que ya viene en camino cuenta para el tope (de todas las cosas).
 func test_que_le_falta_al_granero_y_de_donde() -> void:
 	var st := _stocks(Vector3.ZERO)
 	var s := Sites.new()
-	var g := _granary(s, st, Vector3(120, 0, 0))
-	var h := Granary.next_haul(st, s, Vector3(0, 0, 0))
+	var g := _granary(s, st, Vector3(22, 0, 0))   # junto al campamento: lo del campamento va solo a menos de Storage.CAMP_HAUL_M (7-dic)
+	var gs := s.get_site(g)
+	var h := Storage.next_haul(gs, st, s)
 	assert_false(h.is_empty())
-	assert_eq(int(h.granero), g)
-	assert_true(String(h.tipo) in ["galleta", "pescado", "queso", "manzanas"], "solo lo que dura")
-	assert_eq(int(h.n), PeopleBalance.GRANARY_CARRY)
+	assert_eq(int(h.almacen), g)
+	assert_true(String(h.tipo) in Sites.BUILDINGS.granero.almacena, "solo lo que guarda")
+	assert_eq(int(h.n), Storage.CARRY)
 	assert_eq(int(st.piles[h.origen].get("obra", -1)), -1, "del campamento")
 	assert_eq(int(h.destino), _pile_of(st, g, String(h.tipo)))
-	# Lo que viene en camino cuenta: el siguiente lleva otra cosa
+	assert_true(Sites.BUILDINGS.granero.almacena.has("nabo") and Sites.BUILDINGS.granero.almacena.has("carne"), "toda la comida de despensa, también la de la granja y el cazador")
+	assert_false(Sites.BUILDINGS.granero.almacena.has("grano"), "el grano es del molino: queda en la granja")
+	# Lo que viene en camino cuenta para el tope
+	assert_eq(Storage.room(gs, st, s), Storage.cap_of(gs))
 	s.expect_granary(g, String(h.tipo), int(h.n), 7)
-	var h2 := Granary.next_haul(st, s, Vector3.ZERO)
-	assert_ne(String(h2.tipo), String(h.tipo), "de lo otro falta más")
+	assert_eq(Storage.room(gs, st, s), Storage.cap_of(gs) - int(h.n))
 	s.release(7)
-	assert_eq(s.granary_coming(g, String(h.tipo)), 0, "al soltarlo, ya no viene")
-	# Lleno, no se lleva más
-	for k in ["galleta", "pescado", "queso", "manzanas"]: st.piles[_pile_of(st, g, k)].n = PeopleBalance.GRANARY_KEEP
-	assert_true(Granary.next_haul(st, s, Vector3.ZERO).is_empty(), "lleno")
-	# Le falta poco: lleva lo que falta, no GRANARY_CARRY
-	st.piles[_pile_of(st, g, "queso")].n = PeopleBalance.GRANARY_KEEP - 2
-	assert_eq(int(Granary.next_haul(st, s, Vector3.ZERO).n), 2)
+	assert_eq(s.store_coming(g), 0, "al soltarlo, ya no viene")
+	# Lleno, no se trae más
+	st.piles[_pile_of(st, g, "galleta")].n = Storage.cap_of(gs)
+	assert_true(Storage.next_haul(gs, st, s).is_empty(), "lleno")
+	assert_true(Storage.wait_why(gs, st, s).begins_with("está lleno"))
+	# Le queda poco lugar: trae lo que entra (de lo que se produce: lo del campamento llena solo hasta CAMP_FILL)
+	var rec := s.place("recolectora", Vector3(60, 0, 0))
+	s.get_site(rec).estado = "lista"
+	for e in Sites.yard_piles(s.get_site(rec)): st.add_pile(e[0], e[1], e[2], rec, e[3])
+	st.piles[_pile_of(st, rec, "bayas")].n = 20
+	st.piles[_pile_of(st, g, "galleta")].n = Storage.cap_of(gs) - 2
+	assert_eq(int(Storage.next_haul(gs, st, s).n), 2)
+	assert_eq(String(Storage.next_haul(gs, st, s).tipo), "bayas")
 
+## Cerca de su pila no se trae (MIN_M): que vayan a la pila.
 func test_cerca_del_campamento_no_vale_el_viaje() -> void:
-	var st := _stocks(Vector3.ZERO)
+	var st := _stocks(Vector3.ZERO, 0)
+	st.piles[st.pile_for("galleta")].n = 30   # solo galleta, en (6, 0, -6): la usan desde (4,5, 0, -6)
 	var s := Sites.new()
-	_granary(s, st, Vector3(PeopleBalance.GRANARY_MIN_M * 0.5, 0, 0))
-	assert_true(Granary.next_haul(st, s, Vector3.ZERO).is_empty(), "a 20 m de las pilas, que vayan a las pilas")
+	var g := _granary(s, st, Vector3(7, 0, -10))   # su pila de galleta se usa desde (4,3, 0, -5,6): al lado
+	assert_lt(Vector2(st.piles[_pile_of(st, g, "galleta")].uso.x - 4.5, st.piles[_pile_of(st, g, "galleta")].uso.z + 6.0).length(), Storage.MIN_M)
+	assert_true(Storage.next_haul(s.get_site(g), st, s).is_empty(), "al lado de la pila: que vayan a la pila")
+	st.piles[st.pile_for("galleta")].n = 0
+	st.piles[st.pile_for("pan")].n = 30   # el pan, en (6, 0, 12): a unos 26 m de la pila de pan del granero (atrás), sí
+	assert_eq(String(Storage.next_haul(s.get_site(g), st, s).get("tipo", "")), "pan")
 
+## Entre graneros (y almacenes) no se pasan cosas: si no, iban y venían.
 func test_no_se_pasa_comida_de_un_granero_a_otro() -> void:
 	var st := _stocks(Vector3.ZERO, 0)   # el campamento sin comida
 	var s := Sites.new()
 	var a := _granary(s, st, Vector3(150, 0, 0))
-	_granary(s, st, Vector3(-150, 0, 0))
-	st.piles[_pile_of(st, a, "queso")].n = PeopleBalance.GRANARY_KEEP
-	assert_true(Granary.next_haul(st, s, Vector3.ZERO).is_empty(), "el queso del otro granero no se toca")
-	assert_eq(Granary.source_for(st, s, "queso", Vector3(-150, 0, 0)), -1)
+	var b := _granary(s, st, Vector3(-150, 0, 0))
+	st.piles[_pile_of(st, a, "queso")].n = 30
+	assert_true(Storage.next_haul(s.get_site(b), st, s).is_empty(), "el queso del otro granero no se toca")
+	assert_true(Storage.next_haul(s.get_site(a), st, s).is_empty())
 
 func test_bajo_techo_se_pudre_a_la_mitad() -> void:
 	var st := _stocks(Vector3.ZERO, 10)
 	var s := Sites.new()
-	var g := _granary(s, st, Vector3(120, 0, 0))
+	var g := _granary(s, st, Vector3(22, 0, 0))   # junto al campamento: lo del campamento va solo a menos de Storage.CAMP_HAUL_M (7-dic)
 	var open := st.pile_for("queso")
 	var roof := _pile_of(st, g, "queso")
 	st.piles[roof].n = 10
@@ -131,52 +150,55 @@ func test_bajo_techo_se_pudre_a_la_mitad() -> void:
 
 # ── En el Decider y en el bucle ─────────────────────────────────────────────
 
-func test_el_peon_libre_lleva_comida_al_granero() -> void:
+## El granero lo llena su gente (5.35, como Manor Lords), no los peones libres: el despensero va a buscar a las
+## pilas y lo trae; desde su granero, con la carretilla (lo de cuatro viajes a mano).
+func test_el_despensero_lleva_comida_al_granero() -> void:
 	var st := _stocks(Vector3.ZERO)
 	var s := Sites.new()
-	var g := _granary(s, st, Vector3(120, 0, 0))
+	var g := _granary(s, st, Vector3(22, 0, 0))   # junto al campamento: lo del campamento va solo a menos de Storage.CAMP_HAUL_M (7-dic)
 	var pp := People.new()
-	var p := _adult(pp, Vector3(3, 0, 0))
+	var p := _adult(pp, Vector3(-25, 0, 0))   # del otro lado del campamento: las carretillas quedan lejos
 	var ctx := {"hour": 9.0, "camp": Vector3.ZERO, "from": p.position, "stocks": st, "sites": s, "day": Clock.day, "air": 15.0}
+	assert_false(Decider.choose(p, ctx).why.any(func(w): return w[0] == "granero"), "el peón libre ya no lo llena")
+	p.job = g
+	ctx["job"] = s.get_site(g)
 	var d := Decider.choose(p, ctx)
-	assert_eq(d.why[0][0], "granero")
+	assert_eq(d.why[0][0], "oficio")
 	assert_eq(d.plan.map(func(x): return x.k), ["ir", "tomar", "ir", "dejar"], "desde el campamento, a mano: las carretillas están en el granero, lejos")
-	assert_eq(int(d.plan[1].n), PeopleBalance.GRANARY_CARRY)
+	assert_eq(int(d.plan[1].n), Storage.CARRY)
 	assert_eq(int(d.reserve_granary[0]), g)
+	assert_eq(int(d.plan[3].pila), int(st.piles[d.plan[1].pila].get("obra", -1)) if false else _pile_of(st, g, String(d.reserve_granary[1])), "deja en la pila del granero")
 	assert_eq(d.reserve_barrow, -1)
-	# De vuelta en el granero, con la carretilla (10·2): las 10 que faltan en un viaje, en vez de dos a mano
+	# En el granero, con la carretilla: lo de cuatro viajes de una vez
 	var near := ctx.duplicate()
 	near["from"] = Barrows.stand_point(s.get_site(g))
 	d = Decider.choose(p, near)
 	assert_eq(d.plan.map(func(x): return x.k), ["ir", "carretilla", "ir", "tomar", "ir", "dejar", "ir", "carretilla"])
-	assert_eq(int(d.plan[3].n), PeopleBalance.GRANARY_KEEP)
-	assert_eq(int(d.reserve_granary[2]), PeopleBalance.GRANARY_KEEP)
+	assert_eq(int(d.plan[3].n), Barrows.load_for(Storage.CARRY))
 	assert_eq(d.reserve_barrow, g)
-	assert_eq(int(d.reserve_n), PeopleBalance.GRANARY_KEEP, "reserva las 10 de la pila")
-	# Con las dos en uso, a mano, de a GRANARY_CARRY
+	# Con las dos en uso, a mano
 	s.barrows.claim(s.get_site(g), 101)
 	s.barrows.claim(s.get_site(g), 102)
 	d = Decider.choose(p, near)
 	assert_eq(d.plan.map(func(x): return x.k), ["ir", "tomar", "ir", "dejar"])
-	assert_eq(int(d.plan[1].n), PeopleBalance.GRANARY_CARRY)
+	assert_eq(int(d.plan[1].n), Storage.CARRY)
 	s.barrows.clear()
-	# Con algo marcado para construir, primero lo que pidió el jugador
-	var hut := s.place("choza", Vector3(10, 0, 0))
-	s.get_site(hut).llego = Sites.BUILDINGS.choza.pide.duplicate()
-	assert_eq(Decider.choose(p, ctx).why[0][0], "construir")
-	# El que tiene puesto no hace de peón
-	var shed := _built(s, "lenera", Vector3(-30, 0, 0))
-	p.job = shed
-	ctx["job"] = s.get_site(shed)
-	assert_ne(Decider.choose(p, ctx).why[0][0], "granero")
+	# Sin nada que traer, espera en su puesto y dice por qué
+	for i in st.piles.size():
+		if int(st.piles[i].get("obra", -1)) != g: st.piles[i].n = 0
+	d = Decider.choose(p, ctx)
+	assert_eq(d.why[0][0], "puesto")
 
-## El bucle entero: el peón lleva, el granero recibe y la comida cuadra.
+## El bucle entero: el despensero lleva, el granero recibe y la comida cuadra.
 func test_en_el_bucle_sin_perder_una_racion() -> void:
 	var st := _stocks(Vector3.ZERO)
 	var s := Sites.new()
-	var g := _granary(s, st, Vector3(70, 0, 0))
+	var g := _granary(s, st, Vector3(22, 0, 0))   # junto al campamento (Storage.CAMP_HAUL_M, 7-dic)
 	var pp := People.new()
-	_adult(pp, Vector3(3, 0, 0))
+	var keeper := _adult(pp, Vector3(3, 0, 0))
+	keeper.job = g
+	s.get_site(g)["auto"] = false   # el puesto, fijado por el jugador (el automático deja KEEP_FREE peones: con un solo adulto, ninguno)
+	s.get_site(g)["cupo"] = 1
 	var sim := PeopleSim.new()
 	sim.query = func(a: Vector3, b: Vector3) -> PackedVector3Array: return PackedVector3Array([a, Vector3(b.x, a.y, b.z)])
 	sim.sync_paths = true
@@ -186,25 +208,17 @@ func test_en_el_bucle_sin_perder_una_racion() -> void:
 	add_child_autofree(sim)
 	Clock.hour = 9.0
 	var before := st.total()
-	var in_granary := func() -> int:
-		var n := 0
-		for i in st.piles.size(): if int(st.piles[i].get("obra", -1)) == g: n += int(st.piles[i].n)
-		return n
 	for f in 9000:   # 5 minutos de juego
 		sim.step(1.0 / 30.0)
-		if in_granary.call() >= PeopleBalance.GRANARY_CARRY * 2: break
-	assert_gte(in_granary.call(), PeopleBalance.GRANARY_CARRY * 2, "llevó dos viajes")
+		if Storage.stored(st, g) >= Storage.CARRY * 2: break
+	assert_gte(Storage.stored(st, g), Storage.CARRY * 2, "llevó dos viajes")
 	var hands := 0
 	for p in pp.all(): if Stocks.is_food(p.carry): hands += p.carry_n
 	assert_eq(st.total() + hands + st.eaten_total() + st.spoiled_total(), before, "ni se pierde ni se crea")
-	var coming := func() -> int:
-		var n := 0
-		for k in ["galleta", "pescado", "queso", "manzanas"]: n += s.granary_coming(g, k)
-		return n
-	assert_lte(coming.call(), PeopleBalance.GRANARY_KEEP, "en camino, a lo sumo su viaje (con la carretilla, lo que falta: hasta GRANARY_KEEP)")
+	assert_lte(s.store_coming(g), Barrows.load_for(Storage.CARRY), "en camino, a lo sumo su viaje")
 	# Interrumpido (con lo que traiga en la mano), lo en camino se suelta y la comida vuelve a una pila
 	for p in pp.all(): sim.interrupt(p)
-	assert_eq(coming.call(), 0, "interrumpido, ya no viene")
+	assert_eq(s.store_coming(g), 0, "interrumpido, ya no viene")
 	assert_eq(st.total() + st.eaten_total() + st.spoiled_total(), before, "y lo que traía volvió a una pila")
 
 ## El vecino del granero llena su despensa ahí, no en el campamento.
@@ -212,7 +226,7 @@ func test_el_vecino_llena_la_despensa_en_el_granero() -> void:
 	var st := _stocks(Vector3.ZERO)
 	var s := Sites.new()
 	var g := _granary(s, st, Vector3(200, 0, 0))
-	for k in ["galleta", "pescado", "queso", "manzanas"]: st.piles[_pile_of(st, g, k)].n = PeopleBalance.GRANARY_KEEP
+	for k in ["galleta", "pescado", "queso", "manzanas"]: st.piles[_pile_of(st, g, k)].n = 10
 	var hut := _built(s, "choza", Vector3(210, 0, 12))
 	var pp := People.new()
 	var p := _adult(pp, Vector3(208, 0, 10))
@@ -223,15 +237,13 @@ func test_el_vecino_llena_la_despensa_en_el_granero() -> void:
 	assert_eq(d.why[0][0], "despensa")
 	assert_eq(int(st.piles[d.plan[1].pila].get("obra", -1)), g, "del granero, a unos metros, y no del campamento a 200")
 
-## Lo que dice el panel del granero (puro).
+## Lo que dice la ficha del granero y del almacén (puro, 5.35).
 func test_lo_que_dice_el_panel() -> void:
-	var t := SiteCard.granary_words({"galleta": 6, "queso": 0}, 6, true)
-	assert_true(t.begins_with("Guarda 6 galletas de barco (hasta %d de cada una)." % PeopleBalance.GRANARY_KEEP), t)
-	assert_true("Los peones le traen 6 más." in t)
-	assert_true("Nadie le trae nada" in SiteCard.granary_words({"galleta": 0}, 0, false), "al lado de las pilas: que se sepa por qué")
-	assert_true("Guarda nada todavía" in SiteCard.granary_words({}, 0, true))
-	assert_true("6 galletas de barco, 2 quesos y 3 manzanas (" in SiteCard.granary_words({"galleta": 6, "queso": 2, "manzanas": 3}, 0, true), "con la y antes del último")
-	assert_false("Nadie" in SiteCard.granary_words({"galleta": PeopleBalance.GRANARY_KEEP}, 0, false), "lleno no es un problema")
+	assert_true(SiteCard.store_note("granero", 0, 0, "").begins_with("Sin despenseros"), "sin gente: que se sepa")
+	assert_true(SiteCard.store_note("almacen", 0, 0, "").begins_with("Sin almaceneros"))
+	assert_eq(SiteCard.store_note("almacen", 2, 6, ""), "Los almaceneros traen 6 más desde los talleres.")
+	assert_eq(SiteCard.store_note("granero", 2, 0, "está lleno (200 de 200)"), "Los despenseros esperan: está lleno (200 de 200).")
+	assert_true(SiteCard.store_note("granero", 1, 0, "").contains("van a buscar"))
 
 ## Lo de una pila lejos del campamento se come al lado de la pila, no en el campamento (la sonda de
 ## la mudanza: sacaba la comida del granero a 8 m de su casa y caminaba 276 m para comerla).
@@ -301,3 +313,16 @@ func test_la_capa_del_pozo_vuelve() -> void:
 	assert_eq(SoilView.view, SoilView.NONE, "al irse, vuelve a la de antes")
 	bt.free()
 	SoilView.show(before)
+
+## La carne de la cabaña a 57 m se come al lado de la cabaña, no caminando al campamento (la auditoría del 7-dic).
+func test_lo_de_una_pila_lejos_se_come_al_lado() -> void:
+	assert_false(Decider.eats_at_camp(Vector3(57, 0, 0), Vector3.ZERO), "a 57 m: al lado de la pila")
+	assert_true(Decider.eats_at_camp(Vector3(20, 0, 0), Vector3.ZERO), "las del campamento, en el campamento")
+
+## En primavera y verano nadie se muda a una casa mucho más lejos de su trabajo que su carpa; en otoño e invierno,
+## a cualquiera (el calor salva vidas; sin límite desde el 7-dic). La auditoría del 7-dic: los recolectores se mudaban a la choza del pescador, a 100 m.
+func test_en_verano_la_casa_lejos_no() -> void:
+	assert_eq(Homes.reach_for(0), PeopleBalance.HOME_REACH_WARM)
+	assert_eq(Homes.reach_for(1), PeopleBalance.HOME_REACH_WARM)
+	assert_eq(Homes.reach_for(2), INF, "en otoño, cualquier casa es mejor que la carpa")
+	assert_eq(Homes.reach_for(3), INF, "en invierno, también")

@@ -150,13 +150,6 @@ func test_los_peones_le_dejan_lo_pesado_al_buey() -> void:
 	assert_eq(held, {y.hut: {"madera": 6}}, "un equipo libre: los seis troncos de la choza son del buey")
 	assert_true(y.s.next_haul(Vector3.ZERO, y.st.free_all(), 0.0, held).is_empty() or y.s.next_haul(Vector3.ZERO, y.st.free_all(), 0.0, held)[1] != "madera", "los peones no los llevan a mano")
 	assert_eq(y.o.hold(y.s, y.st, {}, 0.0), {}, "sin boyero, nada que esperar")
-	# El boyero que no saldría (a la tarde no vuelve antes de acostarse) no reserva nada (el revisor)
-	var st: Stocks = y.st
-	var ss: Sites = y.s
-	var late := func(from: Vector3, pen: Dictionary, job: Dictionary) -> bool: return Decider.drag_fits(17.8, from, pen, job, st, ss)
-	var early := func(from: Vector3, pen: Dictionary, job: Dictionary) -> bool: return Decider.drag_fits(9.0, from, pen, job, st, ss)
-	assert_eq(y.o.hold(y.s, y.st, {y.pen: [here]}, 0.0, late), {}, "a la tarde, a mano")
-	assert_eq(y.o.hold(y.s, y.st, {y.pen: [here]}, 0.0, early), {y.hut: {"madera": 6}})
 	y.o.claim(int(y.o.oxen[0].id), 1)
 	y.o.claim(int(y.o.oxen[1].id), 2)
 	assert_eq(y.o.hold(y.s, y.st, {y.pen: [here, here]}, 0.0), {}, "sin buey libre, tampoco")
@@ -177,10 +170,10 @@ func test_el_boyero_va_con_el_buey() -> void:
 	var e := Decider.choose(_boyero(y.pen), ctx)
 	assert_ne(e.why[0][0], "puesto", "no espera en el corral")
 	assert_eq(e.reserve_ox, -1)
-	# A la tarde, un viaje que no vuelve antes de acostarse no se empieza
+	# A la tarde también sale (la noche es solo visual, 7-dic); a las 16.30, antes de la plaza
 	y.s.release(99)
-	ctx.hour = 17.8
-	assert_eq(Decider.choose(_boyero(y.pen), ctx).reserve_ox, -1, "a paso de buey no llega")
+	ctx.hour = 16.5
+	assert_ne(Decider.choose(_boyero(y.pen), ctx).reserve_ox, -1, "a la tarde, con el buey")
 
 func test_el_rastro_y_la_rastra() -> void:
 	var s := Sites.new()

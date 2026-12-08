@@ -215,6 +215,35 @@ func test_la_prioridad_alta_va_primero() -> void:
 	s.set_priority(far, 1)
 	assert_eq(s.next_haul(Vector3.ZERO, {"madera": 9})[0], far, "con prioridad alta, esa primero")
 
+## De lo que le falta a una obra, lo de la pila más cerca primero (la auditoría del 7-dic: en el orden de lo que
+## pide, las tejas de un horno lejos, siempre con alguna libre, le quitaban el turno a la piedra y la mejora de la
+## casa no terminaba nunca).
+func test_de_lo_que_falta_va_primero_lo_de_la_pila_mas_cerca() -> void:
+	var s := Sites.new()
+	var id := s.place("choza", Vector3(10, 0, 0))
+	var sd := s.get_site(id)
+	sd.llego = s.pide_of(sd).duplicate()
+	sd.trabajo = s.work_of(sd)
+	sd.estado = "lista"
+	s.unlock_all = true   # sin ayuntamiento, la casa no crece (8-dic, TownHall): esta prueba es de la mejora
+	assert_true(s.start_upgrade(id))
+	var lejos := {"tablones": 120.0, "tejas": 130.0, "piedra": 20.0}
+	var have := {"tablones": 9, "tejas": 4, "piedra": 9}
+	assert_eq(s.next_haul(Vector3.ZERO, have)[1], "tablones", "sin las distancias, en el orden de lo que pide")
+	var by_m := func(k: String, _at: Vector3) -> float: return float(lejos[k])
+	assert_eq(s.next_haul(Vector3.ZERO, have, 0.0, {}, false, Callable(), by_m)[1], "piedra", "la piedra, que está a 20 m")
+	s.reserve_haul(id, "piedra", 1)
+	s.reserve_haul(id, "piedra", 2)
+	assert_eq(s.next_haul(Vector3.ZERO, have, 0.0, {}, false, Callable(), by_m)[1], "tablones", "con la piedra en camino, lo que sigue más cerca")
+	# Lo que no da antes de la noche (INF) no se lleva: si no queda otra cosa, otra obra
+	lejos["tablones"] = INF
+	assert_eq(s.next_haul(Vector3.ZERO, have, 0.0, {}, false, Callable(), by_m)[1], "tejas", "los tablones no dan: las tejas")
+	var other := s.place("deposito", Vector3(60, 0, 0))
+	lejos["tejas"] = INF
+	lejos["madera"] = 30.0
+	var h: Array = s.next_haul(Vector3.ZERO, have.merged({"madera": 9}), 0.0, {}, false, Callable(), by_m)
+	assert_eq(h, [other, "madera"], "a la casa no le da nada antes de la noche: el depósito, más lejos")
+
 func test_cancelar_devuelve_lo_que_le_llevaron() -> void:
 	var s := Sites.new()
 	var id := s.place("deposito", Vector3(10, 0, 0))

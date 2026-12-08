@@ -3,11 +3,13 @@ const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de
 ## El resto del 9.2 en el juego, con input de verdad: V pone una choza (la primera casa); el
 ## pasto de adentro desaparece; un clic sobre la obra abre su panel y el botón de prioridad la
 ## sube; los peones le llevan los troncos y la levantan; se mudan cuatro y de noche duermen ahí
-## (no en las carpas). Y una obra cancelada devuelve lo que ya le habían llevado.
+## (no en las carpas); de los demás, nadie cansado queda levantado (se duerme por cansancio, no por la hora: 7-dic). Y una obra cancelada devuelve lo que ya le habían llevado.
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_choza.gd -- semilla=1234
 var OUT: String = _fotos() + "/salmar_sondas/reinicio/choza/"
 var fase := 0
+var _trace := {}
+var _trace_last := {}
 var t0 := 0
 var m = null
 var t = null
@@ -89,11 +91,11 @@ func _process(_d: float) -> bool:
 			_next()
 		1:
 			if _wait(1200): return false
-			_click(m.toolbar._build_btn.get_global_rect().get_center())   # el mazo de la barra
+			_click(m.toolbar.cat_button_of("choza").get_global_rect().get_center())   # el medallón de su pestaña en la barra de construir (8-dic)
 			_next()
 		2:
 			if _wait(400): return false
-			_check("el mazo abre el menú de construir", m.toolbar._menu.visible)
+			_check("el medallón de la vivienda abre el menú de construir", m.toolbar._menu.visible)
 			_shot("choza_00_menu.png")
 			var entry = m.toolbar._menu.find_child("Construir_choza", true, false)
 			_click(entry.get_global_rect().get_center())
@@ -169,6 +171,11 @@ func _process(_d: float) -> bool:
 			clock.set_speed(5.0)
 			_next()
 		8:
+			for q in m.people.all():   # el rastro de cada uno desde las 20:30 (para la falla de las carpas)
+				var w := "%s" % String(q.current_step().get("que", ""))
+				if String(_trace_last.get(q.id, "")) != w:
+					_trace_last[q.id] = w
+					_trace[q.id] = _trace.get(q.id, []) + ["%.2f %s (comida %d agua %d descanso %d)" % [clock.hour, w, int(q.needs.get("saciedad", 0)), int(q.needs.get("hidratacion", 0)), int(q.needs.get("descanso", 0))]]
 			if clock.hour < 23.5 and clock.hour > 6.0: return false
 			var s = m.sites.get_site(hut)
 			var door: Vector3 = s.pos + Basis(Vector3.UP, float(s.yaw)) * Vector3(0, 0, 2.4 + 0.7)
@@ -183,8 +190,15 @@ func _process(_d: float) -> bool:
 			for p in m.people.all().filter(func(p): return p.home == hut):
 				detail.append("%s %s a %.1f m de la puerta%s" % [p.name.get_slice(" ", 0), Plan_desc(p), Vector2(p.position.x - door.x, p.position.z - door.z).length(), " (adentro)" if p.hidden() else ""])
 			_check("de noche duermen en la choza", inside.size() == 4, "%d de 4 · %s" % [inside.size(), "; ".join(detail)])
-			var tents = m.people.all().filter(func(p): return p.home != hut and p.hidden())
-			_check("los demás, en las carpas", tents.size() == m.people.count() - 4, "%d" % tents.size())
+			# Los demás: la noche es solo visual (7-dic), se duerme por cansancio. Levantado puede estar el que no está
+			# cansado (descanso por encima de SLEEP_AT; el noctámbulo, del 80 %); cansado y levantado, no
+			var sleep_at: float = float(load("res://src/people/people_balance.gd").SLEEP_AT)
+			var tired_up = m.people.all().filter(func(p): return p.home != hut and not p.hidden() and String(p.current_step().get("k", "")) != "dormir" and float(p.needs.get("descanso", 100.0)) < sleep_at * (0.8 if "noctambulo" in p.traits else 1.0))
+			var up: Array = []
+			for p in tired_up:
+				up.append("%s %s · %s · rasgos %s (comida %d, agua %d, descanso %d)" % [p.name.get_slice(" ", 0), Plan_desc(p), String(p.current_step().get("que", "")), str(p.traits), int(p.needs.get("saciedad", 0)), int(p.needs.get("hidratacion", 0)), int(p.needs.get("descanso", 0))])
+			for p in tired_up: print("RASTRO %s: %s" % [p.name, " → ".join(_trace.get(p.id, []))])
+			_check("de los demás, nadie cansado levantado", tired_up.is_empty(), "%.1f h · %s" % [clock.hour, "; ".join(up)])
 			_focus_on(s.pos, 18.0)
 			_next()
 		9:

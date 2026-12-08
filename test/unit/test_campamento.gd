@@ -39,7 +39,7 @@ func _person(pp: People, sat := 100.0, thirst := 100.0, rest := 100.0) -> Person
 
 func _carried(pp: People) -> int:
 	var n := 0
-	for p in pp.all(): n += 1 if p.carry != "" else 0
+	for p in pp.all(): n += (p.carry_n if PeopleBalance.FOODS.has(p.carry) else 1) if p.carry != "" else 0   # para comer puede llevar dos o tres (6-dic)
 	return n
 
 # ── El campamento ────────────────────────────────────────────────────────────
@@ -65,7 +65,7 @@ func test_carpas_y_pilas_en_tierra_mirando_al_centro() -> void:
 	for pl in c.pilas:
 		var o: Vector3 = pl.xf.origin
 		assert_lt(Vector2(pl.uso.x, pl.uso.z).distance_to(center), Vector2(o.x, o.z).distance_to(center))
-	assert_eq(c.obstacles.size(), c.carpas.size() + c.pilas.size() + 1, "carpas, pilas y pozo se rodean")
+	assert_eq(c.obstacles.size(), c.pilas.size() + 1, "pilas y pozo se rodean; el lugar de las mantas no (sin carpas, 8-dic)")
 
 func test_el_pozo_va_al_agua_dulce() -> void:
 	var c := CampPlanner.plan(t, 1234)
@@ -211,11 +211,13 @@ func test_con_sed_al_pozo_y_de_noche_a_la_carpa() -> void:
 	var d := Decider.choose(p, _ctx(st, 10.0))
 	assert_eq(d.why[0][0], "beber")
 	assert_eq(d.plan[1].k, "beber")
-	p.needs = {"saciedad": 90.0, "hidratacion": 90.0, "descanso": 60.0}
+	p.needs = {"saciedad": 90.0, "hidratacion": 90.0, "descanso": PeopleBalance.SLEEP_AT - 5.0}   # cansado (la hora ya no manda, 7-dic)
 	assert_eq(Decider.choose(p, _ctx(st, 21.0)).plan[1].k, "dormir")
 	var no_tent := _ctx(st, 21.0)
 	no_tent.erase("tent")
-	assert_eq(Decider.choose(p, no_tent).why[0][0], "campamento", "sin carpa, en el campamento")
+	var nap := Decider.choose(p, no_tent)
+	assert_eq(nap.why[0][0], "dormir", "sin carpa y cansado, duerme donde está (7-dic)")
+	assert_true(nap.plan[0].get("suelo", false), "en el suelo")
 
 func test_a_la_hora_de_comer_dan_ganas() -> void:
 	var p := Person.new()
@@ -224,44 +226,50 @@ func test_a_la_hora_de_comer_dan_ganas() -> void:
 	assert_gt(Decider.eat_score(p, 12.5), 0.5, "a mediodía, más que esperar")
 	assert_gt(Decider.eat_score(p, 18.0), 0.5, "se cena antes de que oscurezca")
 
-func test_de_noche_solo_lo_que_despertaria() -> void:
+func test_de_noche_como_de_dia() -> void:
 	var p := Person.new()
-	p.needs = {"saciedad": 30.0, "hidratacion": 20.0, "descanso": 50.0}
-	assert_eq(Decider.eat_score(p, 23.0), 0.0, "con hambre de noche: a dormir, se come de mañana")
-	assert_eq(Decider.drink_score(p, 23.0), 0.0)
+	p.needs = {"saciedad": 30.0, "hidratacion": 30.0, "descanso": 50.0}
+	assert_eq(Decider.eat_score(p, 23.0), Decider.eat_score(p, 15.0), "la noche es solo visual (7-dic): con hambre de noche, come")
+	assert_eq(Decider.drink_score(p, 23.0), Decider.drink_score(p, 15.0))
+	# Despierto de noche con hambre o sed fuertes (por debajo de URGENT), come o toma antes de acostarse (la auditoría
+	# del 7-dic: el cazador terminó de carnear a las 22 con 15 de comida, se fue a la carpa sin comer y llegó en 0)
+	p.needs = {"saciedad": 15.0, "hidratacion": 20.0, "descanso": 30.0}
+	assert_gt(Decider.eat_score(p, 22.5), Decider.sleep_score(p), "con 15 de comida, primero come")
+	assert_gt(Decider.drink_score(p, 22.5), 0.0, "con 20 de agua, toma")
 	p.needs = {"saciedad": 5.0, "hidratacion": 5.0, "descanso": 50.0}
-	assert_gt(Decider.drink_score(p, 23.0), Decider.sleep_score(p, 23.0), "la sed que despierta, sí")
+	assert_gt(Decider.drink_score(p, 23.0), Decider.sleep_score(p), "la sed que despierta, sí")
 	p.needs = {"saciedad": 90.0, "hidratacion": 75.0}
 	assert_gt(Decider.drink_score(p, 19.0), Decider.drink_score(p, 15.0), "antes de acostarse, un trago")
 
-func test_se_despierta_de_dia_descansado_o_con_sed() -> void:
+func test_se_despierta_descansado_o_con_sed() -> void:
 	var p := Person.new()
 	p.needs = {"saciedad": 80.0, "hidratacion": 80.0, "descanso": 90.0}
-	assert_false(Decider.wakes(p, 23.0, true, true), "de noche duerme")
-	assert_true(Decider.wakes(p, 7.0, true, true), "de día, descansado")
-	p.needs.hidratacion = 5.0
-	assert_true(Decider.wakes(p, 23.0, true, true), "la sed fuerte despierta")
-	assert_false(Decider.wakes(p, 23.0, true, false), "si no hay agua, no")
+	assert_true(Decider.wakes(p, true, true), "descansado, se levanta a cualquier hora (7-dic)")
+	p.needs.descanso = 50.0
+	assert_false(Decider.wakes(p, true, true), "cansado sigue durmiendo")
+	p.needs.hidratacion = 5.0   # (cansado: solo lo despierta la sed)
+	assert_true(Decider.wakes(p, true, true), "la sed fuerte despierta")
+	assert_false(Decider.wakes(p, true, false), "si no hay agua, no")
 
 func test_no_se_acuesta_y_se_levanta_en_el_acto() -> void:
-	# Lo que lo despierta y lo que lo manda a la carpa son la misma regla, para cada rasgo y hora
+	# Lo que lo despierta y lo que lo manda a dormir son la misma regla, para cada rasgo
 	for traits in [[], ["madrugador"], ["noctambulo"]]:
 		for rest in [10.0, 50.0, 80.0, 90.0, 100.0]:
-			for k in 48:
-				var hour := k * 0.5
-				var p := Person.new()
-				p.traits.assign(traits)
-				p.needs = {"saciedad": 80.0, "hidratacion": 80.0, "descanso": rest}
-				if Decider.sleep_score(p, hour) > 0.3:
-					assert_false(Decider.wakes(p, hour, true, true), "%s, descanso %d, a las %.1f" % [str(traits), rest, hour])
+			var p := Person.new()
+			p.traits.assign(traits)
+			p.needs = {"saciedad": 80.0, "hidratacion": 80.0, "descanso": rest}
+			if Decider.sleep_score(p) > 0.3:
+				assert_false(Decider.wakes(p, true, true), "%s, descanso %d" % [str(traits), rest])
 
-func test_a_la_carpa_con_la_ultima_luz() -> void:
+## Se duerme por el descanso, no por la hora (la noche es solo visual, 7-dic, como en Manor Lords y Farthest Frontier).
+func test_duerme_cuando_esta_cansado_a_cualquier_hora() -> void:
 	var p := Person.new()
 	p.needs = {"descanso": 40.0}
-	assert_gt(Decider.sleep_score(p, 19.6), 0.9, "se acuesta antes del anochecer")
-	assert_eq(Decider.sleep_score(p, 15.0), 0.0)
+	assert_eq(Decider.sleep_score(p), 0.0, "de noche y sin cansancio: sigue")
+	p.needs.descanso = PeopleBalance.SLEEP_AT - 1.0
+	assert_gt(Decider.sleep_score(p), 0.9, "cansado: a dormir, aunque sea de día")
 	p.traits.assign(["noctambulo"])
-	assert_lt(Decider.sleep_score(p, 21.0), 0.3, "el noctámbulo, más tarde")
+	assert_eq(Decider.sleep_score(p), 0.0, "el noctámbulo aguanta un poco más")
 
 # ── En el bucle ─────────────────────────────────────────────────────────────
 
@@ -271,14 +279,16 @@ func test_va_agarra_y_come_sin_perder_nada() -> void:
 	var s := _sim(pp)
 	Clock.hour = 10.0
 	var start := s.stocks.total()
-	for f in 900:   # 30 s: ir, agarrar, sentarse y comer
+	for f in 1800:   # 60 s: ir, agarrar, sentarse y comer hasta llenarse (6-dic: una ración o más de una sentada)
 		s.step(1.0 / 30.0)
 		assert_eq(s.stocks.total() + s.stocks.eaten_total() + s.stocks.spoiled_total() + (s.sites.stored_food() if s.sites else 0) + _carried(pp), start, "nada se crea ni se pierde")
-		if s.stocks.eaten_total() > 0: break
-	assert_eq(s.stocks.eaten_total(), 1, "comió una ración")
-	assert_eq(p.meals.size(), 1)
+		if s.stocks.eaten_total() > 0 and p.carry == "": break
+	assert_between(s.stocks.eaten_total(), 2, PeopleBalance.MEAL_MAX, "con 30 y manzanas (25) no se llena con una: agarra dos de la misma pila")
+	assert_eq(p.meals.size(), 1, "una sentada, una comida para la variedad")
 	assert_eq(p.meals[0], "manzanas", "a igual variedad, lo que antes se pudre (11c)")
-	assert_gt(Needs.value(p, Needs.SATIETY), 30.0 + float(PeopleBalance.FOODS[p.meals[0]].sacia) - 8.0, "lo que sacia lo que comió (menos lo que bajó caminando)")
+	var fed := float(PeopleBalance.FOODS[p.meals[0]].sacia) * s.stocks.eaten_total()
+	assert_gt(Needs.value(p, Needs.SATIETY), minf(30.0 + fed - 8.0, 92.0), "lo que sacia lo que comió (menos lo que bajó caminando)")
+	assert_true(Needs.value(p, Needs.SATIETY) >= PeopleBalance.MEAL_FULL - 5.0 or s.stocks.eaten_total() == PeopleBalance.MEAL_MAX, "hasta llenarse (menos lo que baja mientras come)")
 	assert_eq(p.carry, "")
 
 func test_interrumpido_con_la_racion_vuelve_a_la_pila() -> void:
@@ -291,7 +301,7 @@ func test_interrumpido_con_la_racion_vuelve_a_la_pila() -> void:
 		s.step(1.0 / 30.0)
 		if p.carry != "": break
 	assert_ne(p.carry, "", "agarró")
-	assert_eq(s.stocks.total(), start - 1)
+	assert_eq(s.stocks.total(), start - p.carry_n, "las que agarró para llenarse (6-dic)")
 	s.interrupt(p)
 	assert_eq(p.carry, "")
 	assert_eq(s.stocks.total(), start, "volvió a la pila")
@@ -329,19 +339,19 @@ func test_de_hambre_se_muere_sin_barrita() -> void:
 	assert_eq(died, ["hambre"], "murió de hambre")
 	assert_false(saw_bar, "el hambre no muestra la barrita")
 
-func test_duerme_en_su_carpa_y_se_levanta_con_el_dia() -> void:
+func test_duerme_en_su_carpa_y_se_levanta_descansado() -> void:
 	var pp := People.new()
-	var p := _person(pp, 90.0, 90.0, 40.0)
+	var p := _person(pp, 90.0, 90.0, PeopleBalance.SLEEP_AT - 5.0)   # cansado: la hora ya no manda (7-dic); la carpa, a mano
 	var s := _sim(pp)
 	Clock.hour = 21.0
 	for f in 900: s.step(1.0 / 30.0)
-	assert_true(p.hidden(), "adentro de la carpa")
+	assert_false(p.hidden(), "duerme al raso, a la vista, sobre su manta")
 	assert_almost_eq(Vector2(p.position.x, p.position.z).distance_to(Vector2(s.tents[0].x, s.tents[0].z)), 0.0, 1.0)
 	p.needs.descanso = 95.0
-	Clock.hour = 7.0
+	Clock.hour = 23.0
 	s.step(0.1)
 	s.step(0.1)
-	assert_false(p.hidden(), "de día y descansado, sale")
+	assert_false(p.hidden(), "descansado, sale (aunque sea de noche)")
 
 func test_lo_que_tiene_en_la_mano_y_lo_que_comio_se_guarda() -> void:
 	var p := Person.new()
@@ -378,3 +388,195 @@ func test_al_pozo_van_en_ronda_sin_encimarse() -> void:
 			assert_true((taken[i] as Vector3).distance_to(taken[j]) > 1.0)
 	# Y en una pila caben nueve en dos filas
 	assert_eq(Decider.beside(Vector3(0, 0, 1.6), Vector3.ZERO).size(), 9)
+
+## Tomar hasta llenarse (6-dic, decisión del usuario): con poca agua, dos tragos de una vez; con bastante, uno.
+func test_toma_hasta_llenarse() -> void:
+	assert_eq(PeopleBalance.THIRST_PER_HOUR, 3.0, "la sed baja 3 por hora (era 4)")
+	for start in [10.0, 40.0]:
+		var pp := People.new()
+		var p := _person(pp, 100.0)
+		p.needs["hidratacion"] = start
+		var s := _sim(pp)
+		Clock.hour = 10.0
+		var d0: int = int(s.stats.drinks)
+		for f in 1800:
+			s.step(1.0 / 30.0)
+			if int(s.stats.drinks) > d0 and String(p.current_step().get("k", "")) != "beber": break
+		var sips: int = int(s.stats.drinks) - d0
+		if start < PeopleBalance.DRINK_FULL - PeopleBalance.DRINK: assert_eq(sips, PeopleBalance.DRINK_MAX, "con %d, dos tragos" % int(start))
+		else: assert_eq(sips, 1, "con %d, uno alcanza" % int(start))
+		assert_gt(Needs.value(p, Needs.THIRST), PeopleBalance.DRINK_FULL - 5.0)
+
+## Con la presa al hombro el hambre fuerte no le corta el viaje a la mesa si le alcanza para llegar y carnear; si
+## la mesa queda lejos, la suelta a tiempo para ir a comer (la auditoría del cazador, 6-dic: soltaba el ciervo a 10 m
+## de la mesa y no carneaba; y con el ciervo a 82 m siguió hasta quedarse sin comida, de noche, y perdió vida).
+func test_con_la_presa_al_hombro_sigue_si_le_alcanza() -> void:
+	var pp := People.new()
+	var p := _person(pp, 30.0, 80.0)
+	var s := _sim(pp)
+	if s.sites == null: s.sites = Sites.new()
+	var lodge := s.sites.place("cazador", t.spawn + Vector3(12, 0, 0))
+	s.sites.get_site(lodge).estado = "lista"
+	Clock.hour = 14.0
+	var table: Vector3 = Hunting.butcher_spot(s.sites.get_site(lodge))
+	p.plan = [Plan.go_to(table, "lleva la cierva a la cabaña"), Plan.butcher(lodge, 7, table, "carnea la cierva")]   # como el plan del cazador
+	p.step = 0
+	p.carry = "presa_cierva"
+	p.speed = 1.0
+	p.position = table + Vector3(10, 0, 0)
+	assert_lt(Needs.value(p, Needs.SATIETY), PeopleBalance.URGENT + 10.0)
+	p.needs["saciedad"] = 24.0
+	assert_false(s._urgent(p), "con 24 y la mesa a 10 m llega y carnea: sigue")
+	p.position = table + Vector3(150, 0, 0)
+	assert_true(s._urgent(p), "con la mesa a 150 m no le alcanza: la suelta ahora y va a comer")
+	s._urgent_cut.clear()   # el corte es una vez por hora: el de arriba ya lo usó
+	p.position = table + Vector3(10, 0, 0)
+	p.needs["saciedad"] = Hunting.KEEP_CARRYING_TO - 1.0
+	assert_true(s._urgent(p), "con hambre grave, aunque la mesa esté cerca")
+	s._urgent_cut.clear()
+	# De noche carnear dura más horas de juego (45 s son 5 horas): con 24 y la mesa al lado, de día le alcanza y de
+	# noche no (el revisor de la auditoría)
+	p.position = table + Vector3(2, 0, 0)
+	p.needs["saciedad"] = 24.0
+	Clock.hour = 14.0
+	assert_false(s._urgent(p), "de día, con 24 y la mesa al lado: sigue")
+	Clock.hour = 21.0
+	assert_false(s._urgent(p), "de noche, igual que de día (la noche es solo visual, 7-dic)")
+	Clock.hour = 14.0
+	s._urgent_cut.clear()
+	p.needs["saciedad"] = 24.0
+	p.carry = ""
+	assert_true(s._urgent(p), "sin la presa, el hambre fuerte corta como siempre")
+
+## Cuántas raciones agarra para llenarse de una sentada (6-dic): todas juntas en la pila, nunca de lejos; y la
+## sentada cuenta una vez para la variedad (el revisor: tres manzanas llenaban la memoria de repetidas).
+func test_agarra_las_que_lo_llenan_y_cuentan_una_vez() -> void:
+	assert_eq(PeopleSim.meal_portions(30.0, "manzanas"), 2, "30 + 25 = 55; con dos, 80")
+	assert_eq(PeopleSim.meal_portions(10.0, "bayas"), 3, "nunca más de tres")
+	assert_eq(PeopleSim.meal_portions(60.0, "carne"), 1, "con una ya pasa de 75")
+	var pp := People.new()
+	var p := _person(pp, 20.0)
+	var s := _sim(pp)
+	Clock.hour = 10.0
+	var saw := 0
+	for f in 2400:
+		s.step(1.0 / 30.0)
+		if String(p.current_step().get("k", "")) == "comer": saw = maxi(saw, p.carry_n)
+		if s.stocks.eaten_total() > 0 and p.carry == "": break
+	assert_gt(saw, 1, "las agarró juntas en la pila")
+	assert_eq(p.meals.size(), 1, "una sentada, una comida en la memoria de la variedad")
+	assert_gt(s.stocks.eaten_total(), 1)
+
+## Las raciones que siguen de una sentada se comen más rápido (6-dic): dos manzanas no duran el doble.
+func test_la_segunda_racion_es_mas_rapida() -> void:
+	assert_lt(PeopleBalance.EAT_MORE_S, PeopleBalance.EAT_S * 0.5)
+	var pp := People.new()
+	var p := _person(pp, 20.0)
+	var s := _sim(pp)
+	Clock.hour = 10.0
+	var eating := 0.0
+	for f in 3000:
+		s.step(1.0 / 30.0)
+		if String(p.current_step().get("k", "")) == "comer" and p.carry != "": eating += 1.0 / 30.0
+		if s.stocks.eaten_total() > 0 and p.carry == "": break
+	assert_gt(s.stocks.eaten_total(), 1)
+	assert_lt(eating, PeopleBalance.EAT_S + PeopleBalance.EAT_MORE_S * (s.stocks.eaten_total() - 1) + 1.0, "la primera entera y las que siguen rápido")
+
+## El que se cansa lejos de su cama duerme donde está (la auditoría del 7-dic: la pescadora caminaba toda la noche a
+## su carpa); con frío va a su cama aunque quede lejos, porque dormir afuera con frío mata.
+func test_lejos_de_su_cama_duerme_donde_esta() -> void:
+	assert_true(Decider.sleeps_in_bed(Vector3.ZERO, Vector3(30, 0, 0), 15.0), "la cama a 30 m: a la cama")
+	assert_false(Decider.sleeps_in_bed(Vector3.ZERO, Vector3(120, 0, 0), 15.0), "a 120 m y sin frío: donde está")
+	assert_true(Decider.sleeps_in_bed(Vector3.ZERO, Vector3(120, 0, 0), PeopleBalance.HOME_COLD_C - 1.0), "con frío, a la cama aunque quede lejos")
+	assert_false(Decider.sleeps_in_bed(Vector3.ZERO, Vector3.INF, 15.0), "sin cama, donde está")
+
+## La ficha avisa si sus trabajadores duermen lejos (la auditoría del 7-dic), con el remedio.
+func test_la_ficha_avisa_si_duermen_lejos() -> void:
+	var s := Sites.new()
+	var hut := s.place("pescador", Vector3(110, 0, 0))
+	s.get_site(hut).estado = "lista"
+	var p := Person.new()
+	p.job = hut
+	assert_string_contains(SiteCard.far_beds_text(s.get_site(hut), [p], s, Vector3.ZERO), "duermen a 110 m: hacé una choza al lado")
+	var near := s.place("choza", Vector3(100, 0, 0))
+	s.get_site(near).estado = "lista"
+	p.home = near
+	assert_eq(SiteCard.far_beds_text(s.get_site(hut), [p], s, Vector3.ZERO), "", "con su casa al lado, nada")
+
+## Dormir en el suelo (7-dic): se ve (no está adentro), descansa GROUND_REST de lo que descansa en una cama, y el frío
+## lo levanta (no cuenta como calentarse).
+func test_la_siesta_en_el_suelo() -> void:
+	var p := Person.new()
+	p.needs = {"saciedad": 90.0, "hidratacion": 90.0, "descanso": 20.0, "calor": 100.0}
+	var nap := Plan.sleep("duerme donde está")
+	nap["suelo"] = true
+	p.plan = [nap]
+	p.step = 0
+	assert_false(p.hidden(), "en el suelo se lo ve")
+	Needs.tick(p, 1.0, false, true, PeopleBalance.GROUND_REST)
+	assert_almost_eq(Needs.value(p, Needs.REST), 20.0 + PeopleBalance.REST_PER_HOUR * PeopleBalance.GROUND_REST, 0.01, "descansa menos que en una cama")
+	var back := Plan.sanitize(JSON.parse_string(JSON.stringify([nap])))
+	assert_true(back[0].get("suelo", false), "se guarda que duerme en el suelo")
+
+## Sin carpas (8-dic): cada uno tiende su manta en un lugar propio (no duermen unos encima de otros) y la
+## suelta al tener casa; el campamento tiene lugar para muchos, en tierra y en lo despejado de cada carpa vieja.
+func test_cada_uno_su_manta() -> void:
+	var c := CampPlanner.plan(t, 1234)
+	assert_gt(c.mantas.size(), 3 * 12, "lugar para muchos: %d" % c.mantas.size())
+	for m in c.mantas:
+		assert_false(t.is_water(m.x, m.z), "manta en tierra")
+		var near: bool = c.carpas.any(func(cp): return Vector2(m.x - cp.xf.origin.x, m.z - cp.xf.origin.z).length() <= CampPlanner.MANTA_REACH + 0.01)
+		assert_true(near, "alrededor de una carpa vieja")
+		for pl in c.pilas: assert_gt(Vector2(m.x - pl.xf.origin.x, m.z - pl.xf.origin.z).length(), 1.9, "no encima de una pila")
+	assert_gt(Vector2(c.mantas[0].x - c.mantas[1].x, c.mantas[0].z - c.mantas[1].z).length(), 3.0, "las primeras, en lugares distintos")
+	var pp := People.new()
+	var s := _sim(pp)
+	s.mantas = c.mantas
+	var a := _person(pp)
+	var b := _person(pp)
+	var ma := s.tent_of(a)
+	var mb := s.tent_of(b)
+	assert_ne(ma, mb, "cada uno la suya")
+	assert_eq(s.tent_of(a), ma, "siempre la misma")
+	a.home = 99   # se mudó (despierto): suelta la manta, y el que llega toma la primera libre
+	var cc := _person(pp)
+	assert_eq(s.manta_of(cc), ma, "la que dejó libre")
+	assert_eq(s.tent_of(b), mb, "las de los demás no se mueven")
+
+## Lo del revisor (8-dic): al cargar, el reparto de mantas no se guarda; el primero que pide no recibe la manta donde
+## otro ya está acostado, y el acostado se queda con la suya. La alarma despierta al de la manta (lo ven los lobos) y,
+## sin ninguna casa, se queda junto a su manta a la vista. Al cargar se conserva hacia dónde mira el que duerme.
+func test_las_mantas_al_cargar_y_la_alarma() -> void:
+	var c := CampPlanner.plan(t, 1234)
+	var pp := People.new()
+	var s := _sim(pp)
+	s.mantas = c.mantas
+	var a := _person(pp)
+	var b := _person(pp)
+	a.position = c.mantas[0]
+	var nap := Plan.sleep("duerme al raso, sobre su manta")
+	nap["raso"] = true
+	a.plan = [nap]
+	a.step = 0
+	assert_ne(s.manta_of(b), c.mantas[0], "no se la dan al que pide primero")
+	assert_eq(s.manta_of(a), c.mantas[0], "el acostado se queda con la suya")
+	s._alarm(a.position, -1)
+	assert_eq(String(a.current_step().get("k", "")), "ir", "la alarma lo despierta: %s" % str(a.current_step()))
+	var hide: Dictionary = a.plan[a.plan.size() - 1]
+	assert_eq(String(hide.k), "refugiarse")
+	assert_true(hide.get("raso", false) == true, "sin casa, a la vista")
+	assert_almost_eq(Vector2(float(hide.x), float(hide.z)).distance_to(Vector2(c.mantas[0].x, c.mantas[0].z)), 0.0, 0.05, "junto a su manta")
+	nap["mx"] = 3.5
+	nap["mz"] = -1.25
+	var back: Array = Plan.sanitize([nap])
+	assert_true(back[0].get("raso", false) == true and is_equal_approx(float(back[0].mx), 3.5) and is_equal_approx(float(back[0].mz), -1.25), "se guarda hacia dónde mira")
+
+## El claro de las carpas viejas no se agrandó (los ids de los árboles de las partidas guardadas no se corren); las mantas
+## que caen sobre un árbol o una roca se sacan, sin cambiar el orden de las demás.
+func test_las_mantas_no_caen_sobre_un_arbol() -> void:
+	var c := CampPlanner.plan(t, 1234)
+	for z in c.clear: assert_lte(float(z[1]), CampPlanner.WELL_CLEAR, "ningún claro más grande que antes")
+	var spots: Array = [Vector3(0, 0, 0), Vector3(5, 0, 0), Vector3(10, 0, 0), Vector3(15, 0, 0)]
+	var kept := CampPlanner.off_nodes(spots, [Vector3(5.6, 0, 0.5), Vector3(14.0, 0, 0)])
+	assert_eq(kept, [Vector3(0, 0, 0), Vector3(10, 0, 0)], "sin las que pisan un árbol, en el mismo orden")
+

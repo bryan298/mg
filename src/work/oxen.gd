@@ -136,10 +136,8 @@ static func drag_for(pen: Dictionary, sites: Sites, stocks: Stocks, now: float, 
 ## y un boyero de ese corral que puede trabajar ahora, `boyeros`: {corral: cuántos}) se queda con el
 ## arrastre que le tocaría. Los peones no llevan eso a mano mientras tanto. {obra: {kind: n}}.
 ##
-## `boyeros`: {corral: [dónde está cada boyero libre]}. `fits(desde, corral, arrastre) -> bool` dice si
-## ese boyero saldría a hacerlo (el mismo `too_late` del Decider): un boyero que no va a salir no
-## reserva nada (si no, a la tarde la obra se quedaba sin que nadie le llevara los troncos; el revisor).
-func hold(sites: Sites, stocks: Stocks, boyeros: Dictionary, now: float, fits: Callable = Callable()) -> Dictionary:
+## `boyeros`: {corral: [dónde está cada boyero libre]}.
+func hold(sites: Sites, stocks: Stocks, boyeros: Dictionary, now: float) -> Dictionary:
 	var held := {}
 	for pen_id in boyeros:
 		var pen := sites.get_site(int(pen_id))
@@ -149,7 +147,6 @@ func hold(sites: Sites, stocks: Stocks, boyeros: Dictionary, now: float, fits: C
 			if oxen_left <= 0: break
 			var job := drag_for(pen, sites, stocks, now, held)
 			if job.is_empty(): break
-			if fits.is_valid() and not bool(fits.call(from, pen, job)): continue
 			oxen_left -= 1
 			if not held.has(job.obra): held[job.obra] = {}
 			held[job.obra][job.que] = int(held[job.obra].get(job.que, 0)) + int(job.n)

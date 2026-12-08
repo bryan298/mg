@@ -174,3 +174,39 @@ func test_lo_que_lleva_a_su_casa_no_se_corta() -> void:
 	a.step = 0
 	assert_true(sim._urgent(a), "a otra casa (el mercader, su trabajo) sí")
 	_restore(keep)
+
+## Calentarse junto a su fuego hasta estar caliente de verdad (8-dic, decidido por el usuario; Aldonza, friolenta, salía
+## con el calor a 20–30 y se helaba antes de llegar al pozo): pasado el rato de siempre, con fuego se queda; en la carpa
+## o sin fuego, sale; con sed fuerte y sin agua adentro, sale cuando tiene calor para ir y volver; nunca más que el tope.
+func test_junto_al_fuego_hasta_entrar_en_calor() -> void:
+	var keep := _winter_night()
+	var s := Sites.new()
+	var hut := s.place("choza", Vector3(20, 0, 0))
+	s.get_site(hut).estado = "lista"
+	s.store_firewood(hut, 4)
+	s.store_water(hut, 2)
+	s.store_food(hut, "galleta", 2)
+	var pp := People.new()
+	var a := pp.add(_person(Sites.door_of(s.get_site(hut))))
+	a.home = hut
+	var sim := _sim(pp, s, Vector3(40, 0, 0))
+	var cap := PeopleBalance.WARM_UP_MAX_S
+	a.needs.calor = 30.0
+	assert_false(sim.warmed_up(a, cap * 0.5, cap), "antes del rato, nadie sale")
+	assert_false(sim.warmed_up(a, cap * 1.5, cap), "pasado el rato, con fuego y el calor a 30: se queda")
+	a.needs.calor = PeopleBalance.WARM_ENOUGH
+	assert_true(sim.warmed_up(a, cap * 0.2, cap), "caliente de verdad: sale")
+	a.needs.calor = 30.0
+	assert_true(sim.warmed_up(a, cap * PeopleBalance.WARM_HEARTH_MAX, cap), "el tope de seguridad")
+	s.get_site(hut)["agua"] = 0
+	a.needs.hidratacion = 10.0
+	assert_false(sim.warmed_up(a, cap * 1.5, cap), "con sed y sin agua adentro, pero con poco calor: todavía no")
+	a.needs.calor = PeopleBalance.WARM_TO_GO_OUT
+	assert_true(sim.warmed_up(a, cap * 1.5, cap), "con calor para ir y volver, sale a buscar agua")
+	a.needs.hidratacion = 100.0
+	a.needs.calor = 30.0
+	s.get_site(hut)["lena"] = 0.0
+	assert_true(sim.warmed_up(a, cap * 1.5, cap), "sin fuego, el rato de siempre (lo de antes)")
+	a.home = -1
+	assert_true(sim.warmed_up(a, cap * 1.5, cap), "en la carpa, también")
+	_restore(keep)

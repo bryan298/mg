@@ -2,9 +2,12 @@ class_name GameClock
 extends Node
 ## El tiempo del juego (autoload "Clock").
 ##
-## Un día tiene 24 horas de juego: las de luz duran SECONDS_PER_DAY_HOUR segundos
-## reales a ×1 y las de noche SECONDS_PER_NIGHT_HOUR (la noche pasa más rápido, como
-## en Farthest Frontier). Cada estación dura DAYS_PER_SEASON días; el año, cuatro.
+## Un día tiene 24 horas de juego, todas de SECONDS_PER_DAY_HOUR segundos de juego. La noche se VE pasar más
+## rápido (SECONDS_PER_NIGHT_HOUR segundos reales por hora a ×1) porque de noche todo el mundo corre NIGHT_PACE
+## veces más rápido (Engine.time_scale): por hora de juego se camina, se trabaja y se gasta lo mismo de día y de
+## noche (decisión del usuario, 7-dic: la noche es solo visual, como en Manor Lords; antes de noche se caminaba
+## menos de la mitad por hora y el hambre bajaba igual: el que trabajaba lejos perdía la noche y el día siguiente).
+## Cada estación dura DAYS_PER_SEASON días; el año, cuatro.
 ## La velocidad (pausa, ×1, ×2, ×3, ×5) se aplica con Engine.time_scale, así física,
 ## animaciones y temporizadores van todos al mismo paso. La cámara y la interfaz usan
 ## tiempo real (ver RtsCamera).
@@ -19,7 +22,8 @@ const DAYS_PER_SEASON: int = 7
 const DAWN: float = 6.0
 const DUSK: float = 20.0
 const SECONDS_PER_DAY_HOUR: float = 20.0
-const SECONDS_PER_NIGHT_HOUR: float = 9.0
+const SECONDS_PER_NIGHT_HOUR: float = 9.0   ## segundos REALES a ×1 que se ve pasar una hora de noche
+const NIGHT_PACE: float = SECONDS_PER_DAY_HOUR / SECONDS_PER_NIGHT_HOUR   ## de noche el mundo corre así de rápido
 const SPEEDS: Array[float] = [0.0, 1.0, 2.0, 3.0, 5.0]
 const SEASON_NAMES: Array[String] = ["Primavera", "Verano", "Otoño", "Invierno"]
 
@@ -31,7 +35,7 @@ var running: bool = true   ## false en el menú o en una cinemática: el tiempo 
 func _process(delta: float) -> void:
 	if not running or speed <= 0.0: return
 	var prev_hour := int(hour)
-	hour += delta / seconds_per_hour(hour)
+	hour += delta / SECONDS_PER_DAY_HOUR   # `delta` ya viene acelerado de noche (_apply_pace)
 	if hour >= 24.0:
 		hour -= 24.0
 		var prev_season := season()
@@ -40,10 +44,16 @@ func _process(delta: float) -> void:
 		if season() != prev_season: season_changed.emit(season())
 	if int(hour) != prev_hour:
 		hour_changed.emit(int(hour))
+	_apply_pace()
+
+## La velocidad del motor: la del jugador, y de noche NIGHT_PACE veces más (la noche pasa rápido a la vista).
+func _apply_pace() -> void:
+	var want := speed * (NIGHT_PACE if is_night_hour(hour) else 1.0) if speed > 0.0 else 0.0
+	if not is_equal_approx(Engine.time_scale, want): Engine.time_scale = want
 
 func set_speed(s: float) -> void:
 	speed = maxf(s, 0.0)
-	Engine.time_scale = speed if speed > 0.0 else 0.0
+	_apply_pace()
 	speed_changed.emit(speed)
 
 func reset(start_day: int = 1, start_hour: float = 8.0) -> void:
@@ -79,8 +89,10 @@ static func year_of(d: int) -> int:
 static func is_night_hour(h: float) -> bool:
 	return h < DAWN or h >= DUSK
 
-static func seconds_per_hour(h: float) -> float:
-	return SECONDS_PER_NIGHT_HOUR if is_night_hour(h) else SECONDS_PER_DAY_HOUR
+## Cuántas horas de juego pasan en `secs` segundos de juego (puro): todas las horas duran SECONDS_PER_DAY_HOUR
+## (la noche es solo visual, 7-dic; a la vista pasa NIGHT_PACE veces más rápido).
+static func hours_for(secs: float) -> float:
+	return maxf(secs, 0.0) / SECONDS_PER_DAY_HOUR
 
 ## Cuánto dura un día entero en segundos reales a ×1.
 static func day_seconds() -> float:

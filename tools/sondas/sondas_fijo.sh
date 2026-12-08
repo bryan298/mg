@@ -9,7 +9,7 @@
 # tope de 660 s de perl).
 G=${GODOT:-$HOME/Documents/React/herramientas_salmar/Godot.app/Contents/MacOS/Godot}
 cd "$(dirname "$0")/../.." || exit 1
-T=${SALMAR_TMP:-/tmp}; OUT=$T/salmar_sondas_fijo; mkdir -p $OUT
+T=${SALMAR_TMP:-/tmp}; OUT=${SONDAS_OUT:-$T/salmar_sondas_fijo}; mkdir -p $OUT   # SONDAS_OUT: otra carpeta (lote.sh)
 MODO=fijo; if [ -n "$RELOJ" ]; then MODO=reloj; fi
 LISTA=("$@")
 if [ ${#LISTA[@]} -eq 0 ]; then

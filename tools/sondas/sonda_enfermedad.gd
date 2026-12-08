@@ -4,7 +4,7 @@ const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de
 ## paneles SICK y TREATING, e interfaz_5, ALERTS). La choza de la curandera y su curandera. Una aldeana se
 ## enferma de disentería (el aviso nombra la causa y lo que la evita): camina más lenta con la cara verdosa
 ## (foto), va a la mesa de la curandera, que la atiende con una hierba (foto) y se le pasa antes; después
-## hace cama (adentro: no se la ve). Otro se resfría: la carta dice qué tiene, por qué y cuánto le falta.
+## hace cama (en su casa, adentro; sin casa, en su manta, a la vista: 8-dic). Otro se resfría: la carta dice qué tiene, por qué y cuánto le falta.
 ## Se guarda enfermo. Al cumplirse, se le pasa (el aviso lo dice).
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_enfermedad.gd -- semilla=1234
@@ -169,8 +169,8 @@ func _process(_d: float) -> bool:
 			if _wait(30000): return false
 			_check("la atendió", false)
 			quit(1)
-		6:   # después hace cama: adentro
-			if ana.hidden() and String(ana.current_step().get("k", "")) == "reposar":
+		6:   # después hace cama (sin casa, en su manta)
+			if ana.resting() and String(ana.current_step().get("k", "")) == "reposar":   # 8-dic: sin casa, en su manta (se la ve)
 				_check("hace cama", true, String(ana.current_step().get("que", "")))
 				# El otro se resfría pasando frío afuera
 				clock.set_speed(1.0)

@@ -20,6 +20,14 @@ func test_las_reglas() -> void:
 	assert_false(Sickness.catches_cold(Sickness.COLD_CAP_H, 1.0, true, 0.0, 2), "los días del naufragio, no")
 	assert_true(Sickness.catches_cold(Sickness.COLD_CATCH_H, 1.0, true, Sickness.COLD_P_PER_H - 0.01))
 	assert_false(Sickness.catches_cold(Sickness.COLD_CATCH_H, 1.0, true, Sickness.COLD_P_PER_H + 0.01))
+	assert_true(Sickness.exposed(true, "afuera"), "afuera, el frío cuenta")
+	assert_true(Sickness.exposed(true, "carpa"), "en la carpa, también")
+	assert_true(Sickness.exposed(true, "casa_fria"), "en la casa sin leña, también")
+	assert_false(Sickness.exposed(true, "casa"), "en la casa con fuego, no (7-dic, como Farthest Frontier)")
+	assert_false(Sickness.exposed(false, "afuera"), "sin frío, nada")
+	assert_almost_eq(Sickness.exposure(Sickness.COLD_CAP_H, 1.0, false, Sickness.decay_at("casa")), Sickness.COLD_CAP_H - Sickness.COLD_DECAY_HEARTH, 0.001, "al lado del fuego se le va rápido")
+	assert_eq(Sickness.decay_at("carpa"), Sickness.COLD_DECAY, "en la carpa, despacio")
+	assert_lt(Sickness.COLD_CAP_H / Sickness.COLD_DECAY_HEARTH, PeopleBalance.WARM_UP_MAX_S / GameClock.SECONDS_PER_DAY_HOUR, "todo el frío juntado se va en menos que el rato de calentarse")
 	assert_almost_eq(Sickness.treated(12.0, 10.0, true), 11.0, 0.001, "con hierbas, la mitad de lo que le quedaba")
 	assert_almost_eq(Sickness.treated(12.0, 10.0, false), 11.5, 0.001, "sin hierbas, tres cuartos")
 	assert_eq(Sickness.words(Sickness.DYSENTERY, "tomó agua del lago", 12.0, 10.0), "con disentería (tomó agua del lago): le faltan 2 días")
@@ -164,6 +172,46 @@ func test_el_resfrio_sale_de_pasar_frio() -> void:
 	Clock.day = int(keep[0])
 	Clock.hour = float(keep[1])
 
+## Adentro de su casa con fuego no se resfría (7-dic; docs/investigacion/invierno.md): entra con el frío juntado
+## afuera y se le va calentándose. Antes la mitad de los resfríos del invierno eran así (la emulación de 84 días,
+## semilla 77: 61 de 116). En la casa sin leña sí se resfría, y el aviso lo dice.
+func test_en_la_casa_con_fuego_no_se_resfria() -> void:
+	var keep := [Clock.day, Clock.hour]
+	Clock.day = 10
+	var pp := People.new()
+	var sim := _sim(pp, false)
+	var hut := sim.sites.place("choza", Vector3(20, 5, 0))
+	sim.sites.get_site(hut).estado = "lista"
+	assert_gt(sim.sites.store_firewood(hut, 6), 0, "la choza guarda leña")
+	var door := Sites.door_of(sim.sites.get_site(hut))
+	var a := pp.add(_person(door))
+	a.home = hut
+	a.plan = [Plan.warm_up(9999.0, "se calienta en su choza")]
+	a.step = 0
+	assert_eq(String(sim.shelter_of(a).lugar), "casa", "adentro de su choza con leña")
+	a.cold_h = Sickness.COLD_CAP_H   # entra con todo el frío juntado
+	var step_h := 0.025
+	for i in int(2.5 / step_h):   # el rato de calentarse (WARM_UP_MAX_S)
+		Clock.hour = fmod(8.0 + i * step_h, 24.0)
+		a.needs.calor = 10.0   # todavía helado: se está calentando
+		sim._sickness_tick(a, step_h, true)
+	assert_eq(a.sick, "", "con el fuego prendido, no se resfría aunque llegue helado")
+	assert_almost_eq(a.cold_h, 0.0, 0.001, "el frío juntado se le fue en el rato de calentarse")
+	# La misma choza sin leña: ahí sí
+	sim.sites.get_site(hut)["lena"] = 0.0
+	assert_eq(String(sim.shelter_of(a).lugar), "casa_fria")
+	for i in int(48.0 / step_h):
+		var h := 8.0 + i * step_h
+		Clock.day = 10 + int(h / 24.0)
+		Clock.hour = fmod(h, 24.0)
+		a.needs.calor = 10.0
+		sim._sickness_tick(a, step_h, true)
+		if a.sick != "": break
+	assert_eq(a.sick, Sickness.COLD, "en la casa sin leña se resfría")
+	assert_eq(a.sick_cause, "pasó frío en su casa sin leña")
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])
+
 func test_el_enfermo_no_trabaja_y_hace_cama() -> void:
 	var keep := [Clock.day, Clock.hour]
 	Clock.day = 10
@@ -183,10 +231,11 @@ func test_el_enfermo_no_trabaja_y_hace_cama() -> void:
 		sim.step(0.1)
 		seen[String(a.current_step().get("k", ""))] = true
 		if not healthy.why.is_empty(): seen_h[String(healthy.why[0][0])] = true
-		if a.hidden() and seen_h.has("acarrear"): break
+		if String(a.current_step().get("k", "")) == "reposar" and seen_h.has("acarrear"): break
 	assert_true(seen_h.has("acarrear"), "el sano sí va a acarrear: %s" % str(seen_h.keys()))
 	assert_false(a.why.any(func(e): return e[0] in ["acarrear", "construir", "cosechar", "oficio", "puesto"]), "el enfermo ni lo considera: %s" % str(a.why))
-	assert_true(a.hidden() and String(a.current_step().get("k")) == "reposar", "hace cama: %s" % str(a.current_step()))
+	assert_eq(String(a.current_step().get("k")), "reposar", "hace cama: %s" % str(a.current_step()))
+	assert_false(a.hidden(), "sin casa hace cama al raso, a la vista")
 	assert_string_contains(String(a.current_step().get("que", "")), "disentería")
 	assert_string_contains(VillagerCard.health_words(a, float(Clock.day) + Clock.hour / 24.0), "con disentería (tomó agua del lago)")
 	Clock.day = int(keep[0])
@@ -202,7 +251,7 @@ func test_en_cama_con_sed_se_levanta_a_tomar() -> void:
 	var a := pp.add(_person(Vector3(40, 5, 40)))
 	var sim := _sim(pp, false)
 	sim.fall_sick(a, Sickness.COLD, "pasó frío")
-	a.plan = [Plan.rest(Decider.SICK_REST_S, "hace cama en su carpa: tiene resfrío")]
+	a.plan = [Plan.rest(Decider.SICK_REST_S, "hace cama en su manta: tiene resfrío")]
 	a.step = 0
 	a.needs.hidratacion = PeopleBalance.URGENT + 2.0
 	var got_up := false

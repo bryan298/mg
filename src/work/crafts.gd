@@ -6,17 +6,42 @@ extends RefCounted
 ## panadería la harina en pan, el telar el lino en tela, la sastrería la tela en ropa, la zapatería la piel
 ## en zapatos, el aserradero el tronco en tablones y el horno la arcilla en tejas. La cantera y el
 ## barrero no piden nada: sacan piedra y arcilla. La receta es un dato del edificio (`Sites.BUILDINGS[tipo]
-## .taller`: {de, n_de, a, n_a, s, que, va}); esto es lo puro (con pruebas): qué pide, qué da, por qué espera.
+## .taller`: {de, n_de, a, n_a, s, que, va, con, n_con, fuego}); el ahumadero (7-dic) tiene dos (`recetas`: carne y
+## pescado fresco; `taller` es la primera). Esto es lo puro (con pruebas): qué pide, qué da, por qué espera.
 
 const FULL: int = 24     ## con esto en su pila, el taller para (como la meta de los otros oficios: no se hace de más)
-const FUEL_CAP: int = 6  ## los atados de leña que entran en el horno (la panadería, el horno de tejas)
+const FUEL_CAP: int = 6  ## los atados de leña que entran en el fuego (los hornos de la panadería y de tejas, el fogón del ahumadero)
 const FUEL_TRIP: int = 3 ## los que trae de una vez
 const ROCKS_M: float = 35.0   ## la cantera va donde hay rocas a menos de esto (Farthest Frontier: sobre un yacimiento)
 const SHORE_M: float = 22.0   ## el barrero, a menos de esto de la orilla de un lago (el barro está en el agua dulce)
 
-## La receta de un tipo de edificio ({} si no es taller).
+## La receta de un tipo de edificio ({} si no es taller). Con varias (`recetas`, el ahumadero), la primera.
 static func recipe(tipo: String) -> Dictionary:
 	return Sites.BUILDINGS.get(tipo, {}).get("taller", {})
+
+## Todas sus recetas (puro, 7-dic): las de `recetas` (el ahumadero ahuma carne y pescado fresco, como en Farthest
+## Frontier) o la única `taller`; [] si no es taller. Los demás talleres tienen una sola.
+static func recipes(tipo: String) -> Array:
+	var info: Dictionary = Sites.BUILDINGS.get(tipo, {})
+	if info.has("recetas"): return info.recetas
+	return [info.taller] if info.has("taller") else []
+
+## La receta de lo que trae en la mano (puro): la que pide `carry`; si ninguna, la primera.
+static func recipe_for(tipo: String, carry: String) -> Dictionary:
+	for r in recipes(tipo):
+		if String(r.get("de", "")) != "" and String(r.de) == carry: return r
+	return recipe(tipo)
+
+## Por qué espera un taller con varias recetas cuando ninguna anda (puro): si a todas les falta lo que piden, las
+## nombra juntas ("no hay carne ni pescado fresco en las pilas"); si no, la razón de la primera que no es eso.
+static func combined_why(whys: Array) -> String:
+	if whys.is_empty(): return ""
+	var missing: Array = []
+	for w in whys:
+		var s := String(w)
+		if s.begins_with("no hay ") and s.ends_with(" en las pilas"): missing.append(s.trim_prefix("no hay ").trim_suffix(" en las pilas"))
+		else: return s
+	return "no hay %s en las pilas" % " ni ".join(missing)
 
 ## ¿Es un taller?
 static func is_craft(tipo: String) -> bool:
@@ -29,6 +54,15 @@ static func needs_input(r: Dictionary) -> bool:
 ## ¿Gasta leña? (el horno de la panadería y el de tejas)
 static func needs_fuel(r: Dictionary) -> bool:
 	return String(r.get("con", "")) != ""
+
+## Lo que gasta adentro, en palabras (puro): "leña" (los hornos) o el nombre de otra cosa ("sal": la quesería, 7-dic).
+static func fuel_word(r: Dictionary) -> String:
+	var con := String(r.get("con", ""))
+	return "leña" if con == "leña" else String(Stocks.catalog(con).get("nombre", con))
+
+## Lo mismo con su artículo (puro): "la leña", "la sal", "el carbón" (7-dic: el horno de metales).
+static func fuel_the(r: Dictionary) -> String:
+	return ("el " if String(r.get("con", "")) in ["carbon", "lino"] else "la ") + fuel_word(r)
 
 ## ¿Le falta leña adentro para la próxima tanda? (puro) `stored`: la que tiene guardada.
 static func short_of_fuel(r: Dictionary, stored: int) -> bool:
@@ -44,7 +78,7 @@ static func wait_why(r: Dictionary, src_free: int, own: int, stored: int = 0, fu
 		var de := String(r.de)
 		var info: Dictionary = PeopleBalance.FOODS.get(de, PeopleBalance.ITEMS.get(de, {}))
 		return "no hay %s en las pilas" % String(info.get("nombre", de))
-	if short_of_fuel(r, stored) and fuel_free <= 0: return "no hay leña para el horno"
+	if short_of_fuel(r, stored) and fuel_free <= 0: return "no hay %s para %s" % [fuel_word(r), String(r.get("fuego", "el horno"))]
 	return ""
 
 ## Por qué no se puede poner ahí (puro con lo que se le pasa): la cantera, sin rocas cerca; el barrero, lejos

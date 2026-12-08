@@ -100,7 +100,7 @@ func _refresh() -> void:
 		_sky_shown = sky
 		var path := Toolbar.ICONS % ("w_" + sky)
 		if ResourceLoader.exists(path): _sky_icon.texture = load(path)
-		_sky_icon.tooltip_text = String(WEATHER_WORDS.get(sky, sky)).capitalize()
+		_sky_icon.tooltip_text = UIStyle.first_upper(String(WEATHER_WORDS.get(sky, sky)))
 	var air: float = sim.air_c if sim else 15.0
 	_temp.text = "%d°" % roundi(air)
 	_temp_word.text = Climate.words(air)
@@ -289,11 +289,21 @@ func _build() -> void:
 	_settings_btn.add_theme_color_override("font_pressed_color", Color(1.0, 0.75, 0.35))
 	_settings_btn.add_theme_color_override("icon_pressed_color", Color(1.0, 0.8, 0.45))
 	_settings_btn.add_theme_color_override("icon_hover_color", Color(1.15, 1.05, 0.9))
-	_settings_btn.toggled.connect(func(on: bool):
-		_settings_panel.visible = on
-		if on: _refresh_settings())
+	_settings_btn.toggled.connect(func(on: bool): show_settings(on))
 	speed.add_child(_settings_btn)
 	_build_settings()
+
+## Abre o cierra los ajustes (el engranaje, la portada o la pausa). La hoja vive en su propia capa, arriba de la portada
+## y de la pausa (8-dic; el revisor: subir la barra entera dejaba la velocidad a mano sobre el velo de la pausa).
+func show_settings(on: bool) -> void:
+	_settings_panel.visible = on
+	_settings_btn.set_pressed_no_signal(on)
+	if on: _refresh_settings()
+
+## La barra sola (la portada la esconde; los ajustes siguen andando).
+func set_bar_visible(on: bool) -> void:
+	var bar := find_child("BarraDeArriba", false, false)
+	if bar: (bar as Control).visible = on
 
 ## La hoja de los ajustes: la calidad y el tope de cuadros (lo que más calienta la placa).
 func _build_settings() -> void:
@@ -307,7 +317,11 @@ func _build_settings() -> void:
 	_settings_panel.offset_top = BAR_H + 20.0   # con margen: el alto real de la barra depende de la letra
 	_settings_panel.visible = false
 	_settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(_settings_panel)
+	var over := CanvasLayer.new()   # su capa, arriba de la portada (90) y la pausa (88)
+	over.name = "CapaAjustes"
+	over.layer = 97
+	add_child(over)
+	over.add_child(_settings_panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	_settings_panel.add_child(box)
@@ -322,7 +336,7 @@ func _build_settings() -> void:
 	qrow.add_theme_constant_override("separation", 6)
 	box.add_child(qrow)
 	for q in GraphicsSettings.QUALITIES:
-		var b := _choice(String(q).capitalize())
+		var b := _choice(UIStyle.first_upper(String(q)))
 		b.name = "Calidad_" + q
 		var qv: String = q
 		b.pressed.connect(func():

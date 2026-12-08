@@ -90,6 +90,8 @@ func test_una_caza_entera() -> void:
 	var w := _wild(6, Vector3(62, 5, 80))
 	var pp := People.new()
 	var hunter := pp.add(Person.new())
+	hunter.bow_shots = Archery.BOW_SHOTS   # 7-dic: con su arco y sus flechas (Archery)
+	hunter.arrows = Archery.QUIVER
 	hunter.born = Person.born_for(30.0, 10.0)
 	hunter.position = lodge.pos + Vector3(0, 0, 3)
 	hunter.job = lodge_id
@@ -118,6 +120,8 @@ func test_una_caza_entera() -> void:
 		if String(st.get("anim", "")) == "acechar": crouched_near += 1
 		if sim.stocks.amount("carne") > meat0: break
 	assert_true(seen.has("cazar") and seen.has("cargar_presa") and seen.has("carnear"), "cazó, cargó y carneó: %s" % str(seen.keys()))
+	assert_lt(hunter.arrows, Archery.QUIVER, "cada tiro gastó una flecha del carcaj (7-dic, Archery)")
+	assert_eq(hunter.bow_shots, Archery.BOW_SHOTS - (Archery.QUIVER - hunter.arrows), "y un tiro del arco por flecha")
 	assert_gt(crouched_near, 0, "el último tramo, agachado")
 	assert_eq(int(sim.stats.get("cazados", 0)), 1, "un ciervo")
 	assert_eq(sim.stocks.amount("carne") - meat0, int(Hunting.YIELD.ciervo.carne), "la carne en su pila")
@@ -142,6 +146,8 @@ func test_interrumpido_con_el_ciervo_al_hombro() -> void:
 	var w := _wild(5)
 	var pp := People.new()
 	var p := pp.add(Person.new())
+	p.bow_shots = Archery.BOW_SHOTS   # 7-dic: con su arco y sus flechas (Archery)
+	p.arrows = Archery.QUIVER
 	p.born = Person.born_for(30.0, 10.0)
 	p.position = Vector3(10, 5, 3)
 	var sim := PeopleSim.new()
@@ -180,6 +186,8 @@ func test_sale_a_cazar_comido() -> void:
 	var w := _wild(6, Vector3(62, 5, 80))
 	var pp := People.new()
 	var hunter := pp.add(Person.new())
+	hunter.bow_shots = Archery.BOW_SHOTS   # 7-dic: con su arco y sus flechas (Archery)
+	hunter.arrows = Archery.QUIVER
 	hunter.born = Person.born_for(30.0, 10.0)
 	hunter.position = lodge.pos + Vector3(0, 0, 3)
 	hunter.job = lodge_id
@@ -206,3 +214,68 @@ func test_sale_a_cazar_comido() -> void:
 	assert_eq(order.slice(0, 2), ["comer", "cazar"], "primero come, después caza: %s" % str(order))
 	Clock.day = int(keep[0])
 	Clock.hour = float(keep[1])
+
+## Por qué no caza, cada razón por separado (la auditoría del 6-dic: todo decía "los animales se alejaron").
+func test_dice_por_que_no_caza() -> void:
+	# El manchón toca la zona (su centro a 62 m, radio 8, zona de 55) pero sus ciervos pastan afuera
+	var w := _wild(6, Vector3(62, 5, 0))
+	for a in w.animals.values(): a.pos = Vector3(64, 5, 0)
+	assert_eq(Hunting.pick_prey(Vector3.ZERO, 55.0, Vector3.ZERO, w, {}, func(_id): return "pasta"), -1)
+	assert_string_contains(Hunting.wait_why(Vector3.ZERO, 55.0, w), "pastan fuera de su zona")
+	assert_string_contains(SiteCard.hunt_text(w, Vector3.ZERO, 55.0), "Pero pastan fuera de la zona")
+	# Adentro, pero huyendo
+	for a in w.animals.values(): a.pos = Vector3(50, 5, 0)
+	assert_string_contains(Hunting.wait_why(Vector3.ZERO, 55.0, w, false, func(_id): return "huye"), "huyeron: espera que se calmen")
+	assert_string_contains(SiteCard.hunt_text(w, Vector3.ZERO, 55.0), "Adentro de la zona pastan 6.")
+	# Adentro y tranquilos, pero ya los van a cazar otros (los que no son la reserva)
+	var taken := {}
+	for id in w.animals.keys(): taken[id] = 99
+	assert_string_contains(Hunting.wait_why(Vector3.ZERO, 55.0, w, false, func(_id): return "pasta", taken), "otro cazador ya va")
+
+## Lo que cazó su cabaña lo busca donde haya caído (la auditoría del 6-dic: el ciervo huyó, cayó a 82 m con
+## la zona de 55, el hambre le cortó el viaje y quedó tirado para siempre); lo de otro, solo en su zona.
+func test_busca_lo_suyo_aunque_caiga_afuera() -> void:
+	var w := _wild(6, Vector3(40, 5, 0))
+	var site := {"id": 3, "tipo": "cazador", "pos": Vector3.ZERO, "yaw": 0.0}
+	var ids: Array = w.animals.keys()
+	w.kill(int(ids[0]), 3)
+	w.carcasses[int(ids[0])].pos = Vector3(82, 5, 0)
+	assert_eq(Hunting.carcass_for(site, Vector3.ZERO, 55.0, w, {}), int(ids[0]), "el suyo, a 82 m")
+	w.kill(int(ids[1]))
+	w.carcasses[int(ids[1])].pos = Vector3(90, 5, 0)
+	assert_eq(Hunting.carcass_for(site, Vector3.ZERO, 55.0, w, {int(ids[0]): 1}), -1, "uno sin dueño fuera de la zona, no")
+	# Se guarda de qué cabaña es
+	var back := Wildlife.new()
+	back.load_state(w.save_state())
+	assert_eq(int(back.carcasses[int(ids[0])].cabana), 3)
+	assert_eq(int(back.carcasses[int(ids[1])].cabana), -1)
+
+## Para una caza larga sale comido (la auditoría del 6-dic, noche): lo que pide crece con lo lejos de la presa,
+## entre FED_TO_HUNT y FED_TOP.
+func test_para_una_caza_larga_sale_comido() -> void:
+	var near := Hunting.hunt_hours(15.0, 1.5, "ciervo")
+	var far := Hunting.hunt_hours(70.0, 1.5, "ciervo")
+	assert_gt(far, near)
+	assert_almost_eq(Hunting.fed_needed(0.0, PeopleBalance.SATIETY_PER_HOUR), Hunting.FED_TO_HUNT, 0.001, "cerca: lo de siempre")
+	assert_gt(Hunting.fed_needed(far, PeopleBalance.SATIETY_PER_HOUR), Hunting.fed_needed(near, PeopleBalance.SATIETY_PER_HOUR))
+	assert_lte(Hunting.fed_needed(48.0, PeopleBalance.SATIETY_PER_HOUR), Hunting.FED_TOP, "nunca más que una sentada")
+
+## La zona de una cabaña nueva va sola sobre el manchón más cerca (la auditoría del 6-dic: el manchón tocaba el borde
+## de la zona y sus ciervos pastaban afuera); si ya queda adentro, en la cabaña; sin manchón al alcance, también.
+func test_la_zona_va_sola_sobre_el_manchon() -> void:
+	var w := _wild(6, Vector3(64, 5, 0))   # radio 8
+	var z := Hunting.auto_zone(Vector3.ZERO, 55.0, w, 60.0)
+	assert_almost_eq(z.x, 60.0, 0.01, "hacia el manchón, hasta lo que se puede mover")
+	assert_true(Hunting.wait_why(z, 55.0, w) == "" or not Hunting.wait_why(z, 55.0, w).contains("fuera de su zona"), "ya no pastan afuera")
+	var near := _wild(6, Vector3(30, 5, 0))
+	assert_eq(Hunting.auto_zone(Vector3.ZERO, 55.0, near, 60.0), Vector3.ZERO, "adentro: la zona queda en la cabaña")
+	var faraway := _wild(6, Vector3(400, 5, 0))
+	assert_eq(Hunting.auto_zone(Vector3.ZERO, 55.0, faraway, 60.0), Vector3.ZERO, "ni moviéndola llega: en la cabaña")
+
+## El aviso de "queda lejos" (la auditoría del 6-dic): a más de FAR_WORK_M de donde vive la gente, con trabajadores.
+func test_avisa_si_la_obra_queda_lejos() -> void:
+	var lived := [Vector3.ZERO, Vector3(20, 0, 0)]
+	assert_eq(BuildTool.far_text("cazador", Vector3(60, 0, 0), lived), "", "a 40 m de una casa: cerca")
+	assert_string_contains(BuildTool.far_text("cazador", Vector3(150, 0, 0), lived), "LEJOS: a 130 m")
+	assert_eq(BuildTool.far_text("choza", Vector3(150, 0, 0), lived), "", "una casa no tiene trabajadores")
+	assert_eq(BuildTool.far_text("deposito", Vector3(150, 0, 0), lived), "", "el depósito tampoco")

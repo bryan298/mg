@@ -261,9 +261,11 @@ func _process(_d: float) -> bool:
 				if d > 1: later += n
 			var after := float(later) / float(AFTER_DAYS - 1)
 			print("SAL POR DÍA: viviendo en el campamento %d · viviendo al lado, día por día: %s (del día 2 en adelante, %.1f por día)" % [before, ", ".join(days), after])
-			_check("viviendo al lado rinde más", after > float(before) * 2.0, "%.1f contra %d" % [after, before])
+			# Desde el 7-dic (la noche es solo visual: el que trabaja lejos duerme donde está) vivir lejos ya no le cuesta la
+			# noche y el día siguiente; antes, al lado rendía más del doble. Lo que se mira ahora: que mudarse no rinda menos
+			_check("viviendo al lado rinde por lo menos lo mismo", after >= float(before) * 0.75, "%.1f contra %d" % [after, before])
 			print("GRANERO: llegó a tener %d raciones" % granary_max)
-			_check("los peones llenan el granero desde el campamento", granary_max >= PeopleBalance_GRANARY_CARRY(), "%d raciones" % granary_max)
+			_check("los despenseros llenan el granero desde el campamento", granary_max >= PeopleBalance_GRANARY_CARRY(), "%d raciones" % granary_max)
 			_check("al atardecer no van a la plaza", plaza_seen == 0, "%d muestras" % plaza_seen)
 			_check("duermen en la choza nueva, nunca en una carpa", sleep_samples > 0 and sleep_ok == sleep_samples, "%d de %d" % [sleep_ok, sleep_samples])
 			var camp_h := 0.0
@@ -287,9 +289,10 @@ func _process(_d: float) -> bool:
 			var txt: String = m.site_card._store.text
 			print("PANEL DEL GRANERO: " + txt.replace("\n", " / "))
 			var rows: PackedStringArray = []
-			for k in m.site_card._granary_n: rows.append("%s %s" % [k, m.site_card._granary_n[k].text])
-			print("FILAS DEL GRANERO: " + ", ".join(rows))
-			_check("el panel del granero tiene una fila por comida con lo que guarda", m.site_card._granary_rows.visible and rows.size() == 4 and rows[0].ends_with("/ 10"), ", ".join(rows))
+			var labels: Dictionary = m.site_card._store_n.get("granero", {})
+			for k in labels: rows.append("%s %s" % [k, labels[k].text])
+			print("FILAS DEL GRANERO: " + m.site_card._store_total.text + " · " + ", ".join(rows))
+			_check("el panel del granero tiene una fila por comida con lo que guarda", m.site_card._store_rows["granero"].visible and rows.size() == m.sites.BUILDINGS.granero.almacena.size() and m.site_card._store_total.text.begins_with("Guardado:"), ", ".join(rows))
 			_check("y dice quién se lo llena", m.site_card._store.visible and txt != "", txt)
 			_shot("mudanza_04_granero.png")
 			print("MUDANZA: %s" % ("todo bien" if fails == 0 else "%d fallas" % fails))

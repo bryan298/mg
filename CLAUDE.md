@@ -48,8 +48,8 @@ $G --headless --path . -s tools/sondas/compilar_todo.gd                  # COMPI
 tools/pruebas.sh                                                          # las pruebas (GUT) en paralelo: las 773 en ~25 s; `tools/pruebas.sh lobos caza` corre solo esas
 tools/sondas/anio.sh                                                      # el año emulado, 4 semillas, con paso fijo: 2 min y repetible (docs/ALDEANOS.md 5.26)
 tools/sondas/aldea.sh 84 muestra:77 aldea:1234                            # la aldea entera, años (5.25)
-tools/sondas/lote.sh                                                      # el lote de cierre: pruebas, todas las sondas, regresión y rendimiento
-tools/sondas/sondas_fijo.sh entierro lobos                               # sondas a tiempo de juego (paso fijo, de a 4): 55 convertidas, RELOJ=1 con reloj (docs/ALDEANOS.md 5.29)
+tools/sondas/lote.sh                                                      # el lote de cierre: pruebas, todas las sondas (las convertidas con paso fijo; RELOJ=1 todas con reloj), regresión y rendimiento
+tools/sondas/sondas_fijo.sh entierro lobos                               # sondas a tiempo de juego (paso fijo, de a 4): 59 convertidas, RELOJ=1 con reloj (docs/ALDEANOS.md 5.29)
 SALMAR_TMP=/tmp/salmar_ag1 SALMAR_AGENTE=ag1_ tools/sondas/aldea.sh 56 muestra:314   # en paralelo con otros (agentes): cada uno con su carpeta y su prefijo
 $G --audio-driver Dummy --resolution 1600x900 --path . -s tools/sondas/sonda_mundo.gd -- semilla=4242
 $G --debug-navigation ... -s tools/sondas/sonda_navegacion.gd             # dibuja el navmesh

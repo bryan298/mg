@@ -15,6 +15,8 @@ func _person(at: Vector3, years := 30.0) -> Person:
 	p.born = Person.born_for(years, 10.0)
 	p.position = at
 	p.needs = {"saciedad": 100.0, "hidratacion": 100.0, "descanso": 100.0, "calor": 100.0}
+	p.bow_shots = Archery.BOW_SHOTS   # 7-dic: el cazador sale con su arco y sus flechas (Archery)
+	p.arrows = Archery.QUIVER
 	return p
 
 const DEN := Vector3(100, 5, 100)
@@ -372,7 +374,7 @@ func test_el_aviso_del_caido_tambien_espera() -> void:
 	w.animals[boar].pos = DEN + Vector3(0, 0, -12)
 	sim._send_rescuer(ana)
 	assert_ne(String(leo.current_step().get("que", "")), "descansa", "se apartó: lo manda")
-	assert_false(sim._rescue_said.has(ana.id), "va alguien: si vuelve a quedar sola, se vuelve a avisar")
+	assert_eq(said.size(), 1, "va alguien: no se dice nada más")
 	# Al que iba le gruñen: se aleja, y Ana espera (nadie más va por un rato)
 	leo.plan = [Plan.go_to(ana.position, "corre a levantar a Ana"), Plan.rescue(ana.id, ana.position, "levanta a Ana")]
 	leo.step = 0
@@ -425,3 +427,45 @@ func test_el_aviso_de_por_que_nadie_va() -> void:
 	assert_eq(PeopleSim.rescue_blocked_text("Ana", "jabali", 6), "Nadie se acerca a levantar a Ana: hay un jabalí al lado. Esperan a que se aparte (le quedan unas 6 horas).")
 	assert_eq(PeopleSim.rescue_blocked_text("Ana", "lobos", 3, "Tocá la campana: todos adentro y el cazador sale."), "Nadie se acerca a levantar a Ana: los lobos siguen cerca. Esperan a que se vayan (le quedan unas 3 horas). Tocá la campana: todos adentro y el cazador sale.")
 	assert_eq(PeopleSim.rescue_blocked_text("Ana", "grunido", 1, "", "Leo"), "Leo iba a levantar a Ana y un jabalí le gruñó: esperan un rato a que se aparte (le queda menos de una hora).")
+	# De noche, en el territorio de los lobos, esperan la mañana; y sin nadie que pueda ir, se dice (el revisor del 6-dic)
+	assert_eq(PeopleSim.rescue_blocked_text("Ana", "lobos_noche", 5), "Nadie se acerca a levantar a Ana: es de noche y está en el territorio de los lobos. Esperan a que amanezca (le quedan unas 5 horas).")
+	assert_eq(PeopleSim.rescue_blocked_text("Ana", "lejos", 4), "Nadie puede ir a levantar a Ana: no hay nadie libre cerca (le quedan unas 4 horas).")
+
+## El aviso, una vez por motivo: el mismo no se repite (en dos horas), otro sí; sin nadie cerca también se
+## avisa (el revisor del 6-dic: se repetía al mandar a alguien que no iba y callaba sin nadie a 140 m).
+func test_el_aviso_una_vez_por_motivo() -> void:
+	var keep := [Clock.day, Clock.hour]
+	Clock.day = 10
+	Clock.hour = 11.0
+	var pp := People.new()
+	var ana := pp.add(_person(DEN + Vector3(0, 0, 200)))
+	var x := _world(1, pp)
+	var sim: PeopleSim = x[1]
+	ana.fallen = 10.4
+	ana.health = 20.0
+	ana.name = "Ana"
+	var said: Array = []
+	var listen := func(t: String, _k: String): said.append(t)
+	Events.notify.connect(listen)
+	sim._send_rescuer(ana)
+	assert_eq(said.size(), 1, "sola, lejos de todos: se avisa")
+	assert_string_contains(String(said[0]) if not said.is_empty() else "", "Nadie puede ir a levantar a Ana")
+	sim._send_rescuer(ana)
+	assert_eq(said.size(), 1, "el mismo motivo no se repite")
+	Clock.hour = 13.5
+	sim._send_rescuer(ana)
+	assert_eq(said.size(), 2, "a las dos horas, el mismo se recuerda")
+	sim._say_rescue_blocked(ana, "lobos")
+	assert_eq(said.size(), 3, "otro motivo, enseguida")
+	sim._say_rescue_blocked(ana, "lobos_noche")
+	assert_eq(said.size(), 3, "los lobos de noche son el mismo motivo que los de cerca: no se repite")
+	Events.notify.disconnect(listen)
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])
+
+## Las horas que le quedan al caído: pierde BLEED_PER_HOUR por hora, de día y de noche (la noche es solo visual, 7-dic).
+func test_las_horas_que_le_quedan_son_de_reloj() -> void:
+	assert_almost_eq(PeopleSim.bleed_hours_left(10.0), 10.0 / PeopleSim.BLEED_PER_HOUR, 0.001)
+	assert_almost_eq(PeopleSim.bleed_hours_left(2.0), 2.0 / PeopleSim.BLEED_PER_HOUR, 0.001)
+	assert_eq(PeopleSim.bleed_hours_left(0.0), 0.0)
+	assert_eq(PeopleSim.bleed_hours_left(-3.0), 0.0)

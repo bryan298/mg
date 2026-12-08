@@ -18,6 +18,11 @@ var seed: int = 0
 ## antes de recargar la escena y la toma main.gd (`take_pending_load`) al armar el mundo:
 ## ese es el ÚNICO camino de carga (en el juego viejo había dos que competían).
 var pending_load: Dictionary = {}
+## La portada (8-dic, docs/referencias/inicio/inicio_1.jpg): la pone la escena de arranque (src/main/inicio.gd) y la
+## mira main.gd al armar el mundo. Las sondas abren main.tscn directo: sin portada.
+var show_title := false
+## La semilla de la partida nueva que eligió el jugador en la portada (0: al azar o la de los argumentos).
+var next_seed: int = 0
 
 func take_pending_load() -> Dictionary:
 	var p := pending_load

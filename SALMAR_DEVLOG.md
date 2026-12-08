@@ -4182,8 +4182,300 @@ Pedido del usuario: "un agente para cada una, 20 minutos" y, en la segunda, gira
 - **Sondas:** 55 a tiempo de juego. **La comida:** dos opciones medidas para que el usuario elija (los cultivos al doble equilibra el primer año).
 - 804 pruebas bien.
 
+## La tercera tanda: guardar para el invierno, replantar, el pan y el cementerio (6 de diciembre, noche)
+
+Detalle en `docs/ALDEANOS.md` 5.30. La comida, decidido por el usuario: no se tocan los rindes.
+- **Guardar para el invierno:** las casas llegaban vacías (16 de 17 muertes de sed o hambre con despensa y agua en 0); desde el otoño se llenan y guardan de más. Sed y hambre 17 → 7 hasta el día 56; el frío sube.
+- **Replantar** (la casilla en el leñador y la leñera; 14 días para crecer), **el pan** (la leña del horno salía tarde y volvía a la pila), **el cementerio** del jugador emulado (el primero de 55, el siguiente al 75 %), **construir pulido** (imán desde el borde, guía de 45°, el clic derecho que cancela), **58 sondas a tiempo de juego**.
+- Investigado (Manor Lords, Farthest Frontier, Banished): la despensa y el agua de las casas, el guardabosques y el cementerio.
+- 824 pruebas bien.
+
+## La revisión de lo hecho rápido (6 de diciembre, noche)
+
+Pedido del usuario: revisar si todo lo hecho rápido estaba bien hecho. Tres revisores independientes encontraron unos 20 puntos. Cada uno se verificó, y los defectos llevan una prueba que falla con el código de antes. Detalle en `docs/ALDEANOS.md` 5.31.
+
+- **El invierno:** replantar, llenar la casa de más (también en invierno) y el agua del mercader le ganaban a traer leña con frío. Arreglado con `PLANT_SCORE`, `Sites.fills_up` (llena de más solo en el otoño) y la falta del mercader contra el tope de siempre. Helado, ya no sale a buscar comida o agua. Bajar también las ganas de llenar en el otoño apagaba el guardado (agua el día 21: 3,7 de 6 contra 5,8): se probó y se deshizo.
+- **Replantar:** ya no planta en la huella de las obras ni entre las tumbas, busca dónde plantar en 0,8 ms en vez de 10 y lo que no alcanza queda de lado.
+- **El aviso del caído:** de noche dice que esperan la mañana, las horas son de reloj, no se repite y avisa también cuando no hay nadie cerca. Probado sobre la aldea 314 guardada.
+- **El imán en la punta del camino:** ya no salta de costado.
+- **Las sondas:** el chequeo de frío roto, la leñera repetida, las leñeras encimadas y el lote que daba por buena una sonda cortada.
+- **Medido** (84 días, 77/314/1234, el código final): muertes 55 → 53, de frío 25 → 26, fallas vigiladas 32 → 27 y vivos al final 69 → 66: en total queda igual, y por aldea se reparte distinto (la 77 peor, la 1234 mejor). El otoño guarda, el invierno gasta y replantar planta (42 a 50 retoños el primer año).
+- **Lo que más mata ahora es el reparto, y ya estaba:** casas sin leña, comida ni agua con las pilas llenas (en la 77, 8 de 10 muertes de frío, con 69 a 91 atados en las pilas).
+- Quedan tres defectos abiertos (el reparto y dos de los lados del camino) y nueve puntos para que decida el usuario (5.31).
+- 835 pruebas bien; el lote entero sin fallas (74 sondas, regresión 0 de 14, 119,5 FPS).
+
+## Las nueve decisiones y el reparto (6 de diciembre, noche)
+
+El usuario aprobó las nueve recomendaciones y pidió seguir con el reparto. Detalle en `docs/ALDEANOS.md` 5.31 y 5.32.
+- **Construir** (un agente en una copia aparte, juntado y verificado):
+  - con la obra pegada al camino, la rueda hace zoom y el aviso dice cómo soltarla;
+  - el imán suelta si su lugar no sirve y el del mouse sí;
+  - frente a la puerta gana el camino;
+  - el cementerio gira de a 15° con la rueda;
+  - los lados del camino ya no caen sobre las pilas ni la huerta, y salen del medio de la planta.
+- **El cementerio del jugador emulado:** el más grande que entre a menos de 60 m.
+- **El reparto:** con la traza nueva (`pobres=1`), la leña de las casas que se quedaban sin nada estaba a 84–145 m (6 a 10 horas de juego ida y vuelta). La mitad de la gente estaba enferma, y el sano que quedaba iba a comer lejos por variedad: seis horas por pescado fresco con nabos a 36 m.
+  - Arreglado en el juego: la variedad se elige entre lo que está cerca.
+  - Arreglado en el jugador emulado: la leñera nueva va junto a la casa peor servida.
+  - Queda para decidir: un peón que lleve la leña a una pila junto a las casas.
+- **Medido** (84 días, 77/314/1234): de cada casa a la leñera más cerca, 48/57/97 m → 33/35/45 m, y ninguna casa a más de 80 m (antes 5). Muertes 55 → 48, de frío 27 → 14, vivos al final 62 → 82. Contra el principio de la revisión: muertes 55 → 48, de frío 25 → 14, vivos 69 → 82.
+- **Comer:** la primera versión (siempre entre lo cercano) hacía pudrir el pescado de la costa (`sonda_pudre`); quedó solo con frío.
+- **Las líneas a los que trabajan** (pedido del usuario, como Manor Lords): con una obra elegida, un arco blanco hasta la cabeza de cada uno de sus trabajadores, que los sigue y se ve a través de todo (5.33).
+- **Lo que queda:** el círculo del invierno en pocas casas (sale, se enfría, se calienta, y suben la sed y el hambre), que son las fallas vigiladas de siempre. Está para decidir en 5.32.
+- 845 pruebas bien.
+
+## El almacén y el granero con su gente (6 de diciembre, noche)
+
+Pedido del usuario: "almacén y granero juntos, dejalo bien hecho y bien medido" (`docs/ALDEANOS.md` 5.34 a 5.36).
+- **El almacén (nuevo):** guarda leña, tablones, tejas, pieles, abrigos, tela, ropa y zapatos, hasta 200. Sus dos almaceneros salen con la carretilla a buscar a las pilas de los talleres: la más cargada primero, nada a menos de 10 m, nada de otro almacén, y no el insumo que un taller tiene al lado.
+- **El granero:** guarda toda la comida de despensa, con dos despenseros propios; los peones libres ya no lo llenan.
+- **El modelo y la ficha**, de las referencias del usuario (`docs/referencias/almacen/`): galpón de tablas con tejas y frente abierto; en la ficha, lo guardado con su barra, una grilla de casilleros, las carretillas y su gente. Avisos de lleno y de sin gente. La referencia del granero no llegó.
+- **Arreglado al probar:**
+  - la ficha de los 11 talleres se cortaba (ya pasaba antes);
+  - el tope se pasaba (214 de 200) porque los que cosechan dejaban en sus pilas; ahora cuenta también lo que traen los almaceneros;
+  - la nota "los almaceneros lo llevan" no seguía su regla (en el cazador nombraba las pieles que usa la curtiduría de al lado);
+  - la ficha del granero tapaba su título.
+  - Borrado el módulo viejo `Granary`. El otro granero del jugador emulado (`_more_stores`) quedó escrito sin correr.
+- **Medido una vez, preliminar** (84 días, tres semillas, antes de los últimos arreglos): muertes 48 → 34; hambre 16 → 9; sed 17 → 7; leña a las casas 53 → 46 m; fallas 33 → 16. El frío no bajó (14 → 17, dentro del ruido), y llegaron menos botes (47 → 41), así que parte de las muertes de menos es gente que no llegó.
+- **Decisión del usuario:** no emular años durante la auditoría; al final, todo junto.
+- Lote de cierre: 858 pruebas bien, 76 sondas sin fallas, regresión de fotos 0 de 14.
+
+## La auditoría del cazador y cómo comen (6 de diciembre, noche)
+
+Primera estructura de la auditoría (`docs/ALDEANOS.md` 5.37 y 5.38). Una sonda nueva, `tools/sondas/auditoria_cazador.gd`, pone la cabaña donde la pondría un jugador y anota paso por paso lo que hace el cazador.
+- **Por qué el cazador del usuario nunca cazaba:**
+  - el manchón tocaba el borde de la zona y sus ciervos pastaban afuera, pero el aviso decía "los animales se alejaron";
+  - el ciervo que huía y caía fuera de la zona quedaba tirado para siempre;
+  - el hambre le cortaba el viaje a la mesa y nunca carneaba.
+- **Arreglado:** el aviso dice la razón verdadera y la ficha cuenta los ciervos de adentro; cada cuerpo sabe de qué cabaña es; con la presa al hombro sigue si le alcanza para carnear; "es tarde" no cuenta el carneado; los despenseros traen primero lo que se pudre; la ficha corta la línea de la pila.
+- **Decisión del usuario:** comen y toman hasta llenarse de una sentada (la mitad de los viajes, la misma comida), y la sed baja 3 por hora en vez de 4. El día y el hambre no se tocan (lo investigado de Manor Lords y Farthest Frontier, en 5.37). Se valida en la emulación final.
+- **Medido** (tres días): bien puesta, 3 ciervos, 72 de carne y 3 pieles, con la carne en el granero, la piel en el almacén y la curtiduría usándolas; antes, 1 ciervo sin carnear y nada de carne.
+- **Para decidir:** la zona sola sobre el manchón más cerca, el aviso de cabaña lejos, y la carne que se pudre (el ahumadero).
+- 863 pruebas bien; sondas de caza, jabalí, lobos, curtiduría, abrigo, pudre, almacén y granero bien.
+
+## La auditoría de la noche, estructura por estructura (7 de diciembre, madrugada)
+
+Pedido del usuario antes de dormir: auditar todas las estructuras en bucle, sumando las ya probadas a una simulación conjunta (`tools/sondas/auditoria.gd`: tres días de verano, semillas 1234, 77 y 314), decidiendo yo. El informe detallado está en `docs/AUDITORIA_NOCHE.md`.
+- **Auditadas, con todo junto:** las 27, del cazador a la fosa común.
+- **Lo que se arregló en el juego** (cada uno con su prueba):
+  - el cazador;
+  - cómo comen;
+  - los topes de acarreo (80 m lo que se pudre, 130 m lo demás);
+  - los talleres que salían tarde;
+  - la familia que no se mudaba nunca;
+  - la leña del verano que frenaba la casa que crece;
+  - la piedra que no le llegaba a la mejora;
+  - el del puesto parado que iba lejos a levantar casas;
+  - el acarreo de noche;
+  - la ficha de la despensa que mentía;
+  - la familia que salía de la carpa a una casa lejos.
+- **Lo que queda para el usuario:** el que vive lejos de toda comida, el ahumadero (prompt escrito) y los números PROPUESTOS. Todo se valida en la emulación final.
+- **Verificación:**
+  - 891 pruebas bien;
+  - la simulación acumulada con las 27 juntas: en 4 días las tres semillas bien; en 3 días quedan cosas que no llegan a tiempo (la choza, la mejora, el horno lejos);
+  - el lote final: las 76 sondas sin fallas, regresión de fotos 0 de 14, 120 FPS;
+  - tres revisores independientes.
+  - El detalle, en `docs/AUDITORIA_NOCHE.md`.
+
+## La noche solo visual (7 de diciembre, mañana)
+
+Pedido del usuario después del informe: "¿El gran problema es la noche? Manor Lords y Farthest Frontier no descansan". Un agente investigó (`docs/investigacion/noche_y_descanso.md`) y el usuario eligió las tres cosas: caminar igual por hora de juego, la noche solo visual y el descanso sin cama obligatoria. Detalle en `docs/ALDEANOS.md` 5.39.
+- **Cómo quedó:** todas las horas duran 20 s de juego; de noche el motor corre 20/9 más rápido, así la noche se ve pasar en 9 s por hora y el día sigue durando 6 min 10 s. Se duerme por cansancio (descanso bajo 25), en la cama si queda a 45 m o hace frío, si no en el suelo al 80 %.
+- **Lo que se sacó:** todo el código de "es tarde, no vuelve antes de la noche" (146 líneas menos en el juego, entre el Decider, el almacén, el mercado, los bueyes y el reloj; 63 menos en las pruebas) y 3 pruebas que lo probaban. Quedan las reglas de distancia.
+- **Medido** (84 días, el jugador emulado): la semilla 314 pasó de 10 muertes (8 de hambre) a 0 y de 44 a 52 personas, pero la comida se acaba hacia el día 86 (antes, el 83): el hambre se corrió, no se fue. La 77, de 30 a 33 personas, con 6 muertes del último día del invierno. La limpieza no cambia nada: la 77 sobre el código limpio da lo mismo, muerte por muerte.
+- **Verificación:** 294 scripts compilan, 890 pruebas bien, el lote final con las 76 sondas bien, regresión de fotos 0 de 14 y 120 FPS (plaza y choza adaptadas a la regla nueva; `giro_iman` falló una vez en un lote anterior, causa sin confirmar, y después pasó siempre).
+- **Abierto:** en la semilla 77 el horno de tejas y el saladero esperan porque el jugador emulado los pone a más de 130 m de un insumo.
+
+## El fuego de la casa cura el frío (7 de diciembre)
+
+Con la noche nueva los resfríos del invierno se triplicaron. Investigado (`docs/investigacion/invierno.md`): en Manor Lords y Farthest Frontier se sigue trabajando en invierno y el frío que mata es el de la casa sin leña. Acá la mitad de los resfríos eran de gente que se enfermaba adentro de su casa con leña, calentándose. Ahora adentro de una casa con fuego no se resfría nadie y el frío juntado se va en 2 horas (`docs/ALDEANOS.md` 5.40).
+- **Medido** (84 días): los resfríos bajaron de 116 a 25 (semilla 77) y de 81 a 28 (314), menos que con la noche vieja. Las muertes que quedan son de gente que pasa el invierno en una carpa a −10°.
+- **Verificación:** 294 scripts, 891 pruebas bien (una nueva: entrar helado a la choza con leña no enferma; sin leña, sí).
+
+## Crecer con cama y con comida para el invierno (7 de diciembre)
+
+Los nacimientos pedían una cama libre en la casa de los padres sin contar a los que esperaban en carpa: en la semilla 314 nacieron dos bebés con la aldea sin camas y una familia que había llegado en bote pasó el invierno en la carpa (dos murieron de frío). Ahora nace un bebé solo si la aldea tiene una cama libre, contando a los de la carpa, y desde el otoño los nacimientos y las llegadas piden comida hasta la primavera (`docs/ALDEANOS.md` 5.41).
+- **Medido** (84 días): la 314 crece hasta 49 en vez de 55 y termina el invierno con 594 raciones en vez de 123; una muerte por semilla, las dos de frío en carpa.
+- **Verificación:** 892 pruebas bien; sondas de familias, llegadas y ánimo bien.
+
+## Con frío, a cualquier casa (7 de diciembre)
+
+La pareja de la semilla 77 que murió en la carpa: en verano no se mudó por el límite de distancia (la casa con lugar a 70 m, su límite 33), al otro día un bebé partió las dos camas y en el otoño el límite de 60 m más que la carpa seguía dejándola afuera. Encontrado con la traza nueva `casas=` de la emulación. Ahora, en otoño e invierno se va de la carpa a cualquier casa, y el que nace no le quita la casa a una familia que espera en la carpa (`docs/ALDEANOS.md` 5.42).
+- **Medido** (84 días): ninguna muerte de frío en las dos semillas (una de vejez en cada una). La aldea crece más despacio: la 314 termina con 40 en vez de 49; el cuello de botella son las casas.
+- **Verificación:** 894 pruebas bien; sondas de familias, llegadas, mudanza y campamento bien.
+
+## El aviso de la carpa y los peones del invierno (7 de diciembre)
+
+- **El aviso de la carpa** (`docs/ALDEANOS.md` 5.43): cuando alguien duerme en la carpa sin una casa donde entrar con los suyos, el juego lo dice una vez ("falta una casa con 2 camas libres juntas… Hacé otra choza."), con el ícono de las casas; el jugador emulado lo lee y levanta la choza. Probado en el juego con `sonda_carpa.gd` (foto); en la emulación de 84 días no saltó nunca: con las reglas de 5.42 ninguna familia quedó sin casa.
+- **Los peones del invierno** (5.44): el del puesto parado en invierno acarrea, construye y cosecha lo marcado (no los servicios). Efecto chico: en invierno casi no hay trabajo de peón.
+- **El prompt del ahumadero**, ampliado a carne y pescado (`docs/referencias/prompt_ahumadero.md`): espera la imagen del usuario.
+- **Verificación:** 295 scripts, 895 pruebas bien, sondas carpa y ayudan a las casas.
+
+## El ahumadero (7 de diciembre)
+
+Con la imagen del usuario (un cobertizo abierto, no una casa): ahuma carne y pescado fresco con leña, como el de Farthest Frontier (`docs/ALDEANOS.md` 5.45). Primer taller con dos recetas: el ahumador hace primero lo que más se pudre. Modelo, armazón, pilas e íconos en Blender (`tools/blender/salmar_ahumadero.py`); lo ahumado va al granero.
+- **Medido** (84 días): funciona en las dos semillas y salva un 10–20 % del pescado que se pudría; el ahumador camina más de lo que ahuma, porque el pescador queda lejos y su casa también.
+- **Verificación:** 296 scripts, 897 pruebas, `sonda_ahumadero` (12 chequeos, fotos), talleres, saladero y granero bien; revisor independiente (cuatro arreglos).
+
+## La carbonera, el gallinero y el corral de cabras (7 de diciembre, a la noche)
+
+Después de comparar con Manor Lords y Farthest Frontier (`docs/investigacion/lo_que_falta_ml_ff.md`), el usuario pidió gallinas y cabras ("por tener": después se compran con dinero) y el carbón en vez de los incendios y las plagas. Con sus tres imágenes de referencia; los modelos los hicieron tres agentes en paralelo y la lógica, en esta sesión.
+- **El carbón realista** (5.46): dos atados dan una bolsa, una bolsa calienta como dos atados. Las casas guardan bultos y deciden por el calor; el que busca y el mercader traen carbón primero. La carbonera arde con su propio reloj, en cuatro etapas a la vista.
+- **Los corrales** (5.47): gallinas y cabras que vienen con el edificio, dan de la primavera al otoño, comen del comedero en invierno y se mueren de hambre; la leche se vuelve queso con sal. Se ven en su patio.
+- **Revisor independiente:** dos arreglos: la leña apilada en la carbonera cuenta para el invierno, y el carbonero deja la reserva de las casas en la pila.
+- **Verificación:** 303 scripts, 906 pruebas, `sonda_carbonera` y `sonda_corrales` (10 y 10). Por pedido del usuario, **sin el lote completo ni la emulación de semillas**: entran en la próxima pasada, junto con lo que se sume.
+
+## Yacimientos que se agotan, la mina de hierro y el horno de metales (7 de diciembre, a la noche)
+
+Pedido del usuario después de los corrales (`docs/ALDEANOS.md` 5.48). La piedra, la arcilla y el hierro salen de yacimientos que se agotan y que viven en el suelo; 5 vetas de hierro chicas por isla (dos cerca); la mina y el horno (mineral y carbón → lingote) andan en la lógica y esperan las imágenes del usuario para el modelo y el menú.
+- **Revisor independiente:** la cantera se ataba a un yacimiento agotado aunque hubiera otro con piedra en el radio, y el radio de la piedra era más chico que el de las rocas; arreglados con prueba.
+- **El arte** (con las dos imágenes del usuario): el horno, la mina (que se ve agotada) y la veta en el mapa, por dos agentes en paralelo; íconos nuevos del mineral y del lingote. La mina y el horno, al menú.
+- **Verificación:** 912 pruebas; `verifica_vetas.gd` en tres semillas. Sin lote ni emulación (pedido del usuario).
+
+## La arquería, la empalizada y el portón (7 de diciembre, a la noche)
+
+El usuario pidió "muros como Farthest Frontier, puertas, torre de arqueros" y los arcos también para los cazadores; antes, la investigación de cómo funciona todo eso en Farthest Frontier (`docs/investigacion/defensa_ff.md`). Con sus dos imágenes (`docs/referencias/defensa/`).
+- **La arquería** (`docs/ALDEANOS.md` 5.49): flechas (18 por tronco) y arcos (un tablón y lino). El cazador va a buscar el arco y 10 flechas antes de salir y gasta una por tiro. Los del naufragio van a la primera cabaña del cazador. De paso, el taller de dos recetas cargaba siempre la primera.
+- **La empalizada y el portón** (5.50): se trazan de punto en punto, se pegan a puntas y a medios, cruzan otro muro sin romperlo, se cortan con un portón. La gente pasa por el portón y los animales no, en ningún movimiento.
+- **Después, con el usuario:**
+  - sin los puntales (no le gustaron);
+  - qué pasa si se encierra a la gente sin portón: nadie sale, el juego avisa una vez y con portón salen (`sonda_encierro`);
+  - las puntas sueltas de un muro a medio cerrar (`sonda_muro_suelto`). La caja de la malla se ensanchó porque el recorte se comía las esquinas y el freno nuevo de la gente la dejaba trabada.
+  - La gente tampoco atraviesa un muro: ni por un camino viejo, ni mientras la malla se rehace, ni por el camino de la aldea.
+  - Revisor independiente: 9 hallazgos arreglados (ciervos trabados, mordidas a través del muro, árboles que no se talaban bajo un portón, y otros).
+- **La pasada completa** (pedida por el usuario):
+  - 927 pruebas;
+  - 83 sondas: tres fallaban y se arreglaron:
+    - choza y puestos: con 40 entradas, el menú de construir se salía por arriba; ahora las filas son más bajas;
+    - el jabalí: la sonda no le daba el arco al cazador y le daba poco tiempo;
+  - regresión 0 de 14, 120 FPS;
+  - el año emulado en 4 semillas: 28 días, todo bien, los 8 vivos.
+  - la aldea de tres años (`aldea.sh 84`, modo `muestra`, semillas 77, 314, 1234 y 4242), en el código final:
+    - al día 84 tienen 41, 38, 35 y 38 personas, con 352 a 1.011 raciones;
+    - muertes: 2, 0, 1 y 6 (frío, hambre y vejez); ningún error de script;
+    - es lo mismo que la referencia anterior (la 314: 38 contra 40);
+    - los edificios nuevos se ponen tarde en el plan y se miden poco: la mina de hierro funcionó (9 de mineral); el corral de cabras no llegó a ponerse; la arquería, el horno, el gallinero y la carbonera tuvieron 1 o 2 días con gente;
+    - fallaron la curtiduría y el horno de tejas, como ya fallaban antes.
+  - el modo `aldea` (la partida orgánica) se sigue muriendo de hambre en el segundo invierno: al día 84 quedan 0, 3, 5 y 4.
+- **Sigue:** la torre de vigía, que usa los mismos arcos y flechas.
+
+## La vitrina: una aldea de 100 personas (7 de diciembre, a la noche)
+
+El usuario pidió ver "cómo se ve una aldea grande con 100 personas, todo construido, muros y calles, como una aldea medieval auténtica". `tools/sondas/sonda_vitrina.gd` no es una partida jugada: arma la aldea con las herramientas del juego y sus mismas reglas (lo que no entra, no se pone).
+- **El trazado:**
+  - el claro;
+  - cuatro calles que salen de la plaza, empedradas adentro del cerco y de tierra afuera, y una ronda;
+  - la empalizada de ocho lados con un portón donde cruza cada calle;
+  - adentro, 33 casas mirando a la calle (de piedra junto a la plaza, de madera y chozas hacia el muro), el mercado, los pozos, la campana y los talleres;
+  - afuera, las granjas con sus campos, los corrales, el molino, el cementerio y los oficios del bosque.
+- **La gente:** 100 personas con casa y puestos llenos; el reloj corre de las 6 a las 11 para que anden.
+- **Lo que mostró:** con todo construido, los peones sin obra esperan en el campamento y se amontonan. Con más granjas, leñadores, recolectoras y pescadores, de 49 bajan a 23.
+- Fotos en `/tmp/salmar_sondas/reinicio/vitrina/`.
+
+## El mercado por área, como Manor Lords (7 de diciembre, a la noche)
+
+El usuario pidió el mercado como Manor Lords: no casitas sueltas, sino un área que se traza punto por punto y adentro entran las tiendas según el tamaño, cada una distinta. Mostró una captura de cómo se coloca allá y mandó la imagen de referencia (`docs/referencias/mercado/mercado_1.jpg`; el prompt y lo investigado, en `prompt_mercado.md`).
+- **La forma:**
+  - de 3 a 10 puntos (rectángulo, triángulo, una L);
+  - los puestos que caben enteros, en filas que se miran a través de un pasillo, paralelas al lado más largo;
+  - la cerca, con una entrada en cada lado de más de 7 m;
+  - cada puesto es un obstáculo, y los pasillos quedan libres (`Marketplace`, `test_mercado_area`).
+- **Trazando** (`MarketTool`, la tecla M), como en la captura del usuario:
+  - las líneas blancas punteadas, más tenues las del mouse;
+  - los puntos, como círculos blancos;
+  - una X blanca por puesto;
+  - las entradas;
+  - el cartel junto al mouse con los puntos y los puestos.
+- **Los modelos** (hechos por un agente aparte, `tools/blender/salmar_mercado.py`):
+  - verduras, con lona a rayas;
+  - pescado y carne, con tejuelas;
+  - leña y carbón, con paja;
+  - paños y cuero, con lona azul;
+  - cada uno con tres niveles de mercadería, el armazón, la cerca de troncos y el ícono.
+  - Por ahora el mercado solo se ve: el rubro de cada tienda, sus mercaderes y el alcance son el paso siguiente.
+  - Para eso, `Market` tiene que sumar el carbón y la ropa: los modelos ya traen `Nivel_carbon` y `Nivel_ropa`.
+- **Verificado:** `test_mercado_area` (5) y `sonda_mercado_area` (13). La vitrina de 100 personas ya lo usa.
+
+## La lógica del mercado por área (7 y 8 de diciembre)
+
+El usuario: "sí, y bien hecha". El diseño, en `docs/ALDEANOS.md` 5.51.
+- **Cada lugar del área es un puesto de verdad**, con su mercader y uno de cuatro rubros, cada uno con su modelo:
+  - verduras y agua;
+  - pescado y carne;
+  - leña y carbón;
+  - paños, con sus propias pilas de abrigos, túnicas y zapatos.
+- **El rubro lo decide lo que hay en la aldea**, como en Manor Lords: el jugador no lo elige (`Marketplace.assign_rubros`, `Market.supply`).
+- **El alcance: toda la aldea, sin rango, como Manor Lords.** Las que se quedaron sin nada primero, después las más cerca. Cada casa recibe cada cosa del puesto más cerca de ese rubro que la tenga.
+  - Primero lo hice con un corte de 30 m. El usuario preguntó por qué, si en Manor Lords no hay rango, y tenía razón: mi propia nota de la investigación decía que los 80 m de Manor Lords ordenan y no cortan.
+  - Medido con el corte: en la 1234 el mercado quedó lejos de las casas y en 36 días no repartió nada, y la ficha decía "lleno".
+- **El reacomodo diario** (`Marketplace.rebalance`, puro):
+  - un puesto que pasa 18 horas sin nada que hacer cambia al rubro que más falta;
+  - si a un rubro le faltan puestos, el que menos tiene de otro deja de traer, reparte lo que le queda y cambia cuando se vacía;
+  - si en 2 días no se vació, vuelve a lo suyo.
+- **Dos revisores independientes**, cada hallazgo verificado en el código antes de arreglarlo:
+  - El primero: el rubro en la comida, los niveles del modelo al cambiar, el reacomodo rehecho por horas de ocio, el orden de apertura, los avisos y el rendimiento.
+  - El segundo encontró siete, y los siete eran ciertos:
+    - el rubro paños quedaba en cero cuando su puesto se llevaba toda la ropa;
+    - la ropa podía quedar atrapada en un puesto que ya no era de paños y perderse al cargar;
+    - un `cambia_a` que nunca se resolvía;
+    - un puesto que cambiaba de rubro con el mercader en camino;
+    - el reacomodo no se guardaba;
+    - el puesto de al lado con solo agua le dejaba la casa sin comida;
+    - el modelo nuevo se cargaba dos veces.
+  - Cada arreglo tiene su prueba (`test_mercado_area`, 18).
+- **Una falla de la partida emulada:** había 22 errores de script de niveles de un modelo ya borrado, en la tanda anterior al arreglo; después, 0. El informe ahora trae los repartos por rubro y el área como fila propia.
+- **El jugador emulado** ya no traza el mercado sobre la calle que él mismo planeó: en la 4242 la tapaba del día 22 al final. Busca lugar hasta 65 m de las primeras chozas y elige el que queda más en el medio de las casas y los lotes de la calle (`Marketplace.mean_dist`).
+- **Verificado:**
+  - todas las pruebas unitarias (una de tiempo real falla con la máquina cargada y sola pasa);
+  - las sondas `mercado_logica` (11), `mercado_area` (13), `mercado` (19) y `reparto` (12);
+  - la aldea de muestra de 3 años, 4 semillas, sin errores de script y con los troncos y las raciones cuadrando.
+- **Lo medido, sin adornos** (la aldea de muestra, 84 días = 3 años, semillas 77/314/1234/4242, el código final):
+  - La comparación es contra el **puesto suelto** de antes: la tanda sin `mercado=1` no es una aldea sin mercado.
+
+    | | Gente al final | Total | Muertes | Repartos |
+    |---|---|---|---|---|
+    | Puesto suelto | 32 / 39 / 34 / 28 | 133 | 2 / 2 / 5 / 3 (12) | 153 / 63 / 186 / 106 (508) |
+    | Área sin rango | 31 / 48 / 31 / 30 | 140 | 0 / 5 / 4 / 3 (12) | 84 / 306 / 69 / 84 (543) |
+
+  - El jugador emulado lo puso en el medio de las casas (a 22–28 m en promedio de las casas y los lotes), fuera de la calle.
+  - Sin errores de script, y con los troncos y las raciones cuadrando.
+  - Lo mismo o un poco mejor que el puesto suelto, dentro de lo que varían las corridas: con 4 semillas no se puede decir que el área haga crecer la aldea.
+  - El límite está a la vista: el jugador emulado casi no pone mercaderes (entre 38 y 150 días-puesto con mercader, de 504 posibles). Donde puso más (la 314, 150), repartió 306, el triple. Como en Manor Lords, llenar los puestos es decisión del jugador.
+  - Las muertes de hambre con raciones en las pilas en invierno ("tiene frío: va a su choza" hasta morir) aparecen igual con el puesto suelto: es el círculo del invierno que ya estaba abierto, no el mercado.
+  - **Con el código final** (`AREA_WAIT`, el reacomodo que no se traba): 30 / 44 / 30 / 31 = 135 personas y 6 muertes, contra 133 y 12 del puesto suelto. Los puestos cambiaron de rubro de 0 a 3 veces por partida y ninguno abandonó un cambio.
+  - **Con un mercader en cada puesto** (`mercaderes=1`): 35 / 33 / 30 / 27 = 125 personas, 11 muertes y 696 repartos. Esta tanda corrió antes de los últimos cinco arreglos del tercer revisor. Los mercaderes salen de otros oficios: el mercado reparte más, pero la aldea no crece más.
+
+## Lo básico que faltaba (8 de diciembre)
+
+El usuario preguntó qué cosa básica faltaba y eligió las cuatro primeras: demoler, las muertes de frío, el menú por categorías y la portada con las partidas. Mandó las tres referencias (`docs/referencias/demoler/demoler_1.jpg`, `menu_construir/menu_construir_1.jpg`, `inicio/inicio_1.jpg`, con los prompts en `docs/referencias/prompt_*.md`).
+
+- **Demoler** (ALDEANOS 5.52): botón de la maza y la barreta con confirmación, medallón rojo, los peones la desarman (la mitad del trabajo de levantarla) y baja de arriba hacia abajo; todo lo que costó vuelve, con lo guardado que todavía existe. Ícono nuevo en `salmar_iconos.py` (`demolish`). El revisor encontró ocho cosas y todas se arreglaron: la harina que volvía a la pila del molino que se cerraba (`forget_sites` mira lo que le QUEDA del plan, y después se vuelve a revisar adónde va todo), el cementerio que seguía recibiendo muertos, la ficha sin el porqué cuando se traba, la mejora de una casa que se desarma, cortar planes urgentes de los que vivían ahí, el pozo, el nombre de lo cargado en el horno, el portón sobre un tramo que se desarma.
+- **El menú por categorías** (5.53): la primera versión iba detrás del mazo; el usuario esperaba el de Manor Lords y la referencia ("yo creí que el menú iba a quedar así"), así que se rehizo: la barra de siete medallones abajo al centro siempre a la vista, la hoja con marco de madera y flechas arriba de ella, tarjetas cuadradas con retrato (38 retratos nuevos, grupo `tarjetas` de `salmar_iconos.py`), la nota al costado, el candado de la mina sin hierro y el aviso del material que nadie hace. Las sondas que eligen del menú tocan el medallón de su pestaña.
+- **La portada y las partidas con nombre** (5.54): `inicio.tscn` es la escena de arranque; la portada usa de fondo la última partida guardada, desde el mar hacia el naufragio a la hora dorada; Nueva partida con el mapa chico de la semilla (en otro hilo: la isla tarda 0,8 s), Cargar, Guardar con nombre y foto, Esc para la pausa.
+- **El frío** (5.55): un agente trazó cada muerte de los años emulados (`quien=<nombre>` en la partida emulada, que quedó). La única de frío de verdad era una falla: el viaje de leña se eximía del corte por helado aunque la casa tuviera fuego. Arreglado.
+- **Medido** (84 días, semillas 77/314/1234/4242, contra la medición del mercado de ayer): gente 135 → 136, muertes 6 → 5, de frío 1 → 0 (Ximena, 4242). Lo demás igual: Aldonza (77, sed, el equilibrio del frío que queda para decidir), Delfina (1234, hambre con raciones en las pilas: sin diagnosticar). La carbonera, el saladero y los hornos que no dieron nada en algunas semillas ya fallaban antes.
+- 971 pruebas, sondas nuevas `sonda_demoler` (19), `sonda_menu_construir` (11) y `sonda_inicio` (11); las cinco que usan el menú pasan (la de leña tuvo una vez una verificación de la barra de arriba que pasó al repetirla).
+
+## Las cuentas de la aldea (8 de diciembre)
+
+- Lo primero que faltaba de lo básico (el usuario: "sí, arrancá"). El libro de cuentas anota cada día y la ventana lo muestra como la referencia del usuario (`docs/referencias/cuentas/cuentas_1.jpg`): la curva de la gente con las estaciones, los cuatro números, las causas de muerte con su barra, la tabla de producción y la vara de estaciones (ALDEANOS 5.56).
+- La primera foto mostraba las causas escritas letra por letra en una columna (un Label que corta sin ancho): ahora los textos cortos no cortan y los largos tienen su ancho.
+- El revisor encontró siete cosas, todas arregladas: el autoguardado de medianoche se escribía antes de anotar el día (ahora `SaveFlow` guarda al final del cuadro), la flecha ‹ del año 1, el que nace o llega y muere el mismo día no se contaba, los muertos de una partida vieja, la flechita de la primera estación, las teclas que atravesaban el libro abierto (y el Esc que cerraba lo de abajo) y el peso del guardado (lo que hay solo en el último día de cada estación, seis años de días).
+- Desde hoy, por pedido del usuario, la emulación de semillas no se corre por un cambio solo: lo que cambia la simulación se anota en `docs/POR_MEDIR.md` y se mide todo junto.
+
+## El ayuntamiento, las mantas y la torre (8 de diciembre)
+
+- El usuario: "sigamos con el ayuntamiento, como Farthest Frontier… las tres carpas juntas del inicio prefiero quitarlas". Investigado y decidido con él (`docs/AYUNTAMIENTO.md`): cinco niveles que desbloquean, mantas al raso, una torre de vigía por nivel, candado con motivo en el menú, las partidas viejas con las reglas nuevas (ALDEANOS 5.57).
+- Las mantas: la primera foto mostraba a los ocho apilados en tres puntos (las entradas de las carpas): ahora cada uno tiene su lugar y se acuesta en ronda alrededor del centro del campamento, sobre el jergón de la curandera. Al pasar al raso se corrigió lo que el "adentro de la carpa" hacía de rebote: el descanso, la alarma, la campana y quién la toca.
+- La torre: el modelo de la empalizada ya traía el puesto del arquero a 4 m; el vigía se dibuja ahí arriba (en la foto asoma la cabeza sobre la baranda) y le tira al lobo que entra en su alcance.
+- La ficha del ayuntamiento con estrellas, torres, lo que falta, el costo y lo que desbloquea; la tarjeta bloqueada con el número de nivel.
+- Los cinco modelos del ayuntamiento y su obra, de la referencia, los hizo un agente aparte (`salmar_ayuntamiento.py`): la casa comunal de troncos y paja, el salón con porche y espadaña, el de tejas rojas con campanario, el de piedra con reloj y chimenea, y el salón del concejo de piedra y pizarra. La vista no cambiaba el modelo al subir de nivel (solo lo hacía para la casa y el puesto del mercado): arreglado.
+- Una segunda revisión: la casa que ofrecía crecer sin el ayuntamiento necesario, textos de "casa" en la mejora del ayuntamiento, el aviso de lo que desbloquea la casa comunal y el equipo del naufragio para la arquería; además, la casa comunal ahora pide de verdad 2 chozas con gente. Todo arreglado. El disco se llenó con fotos de sondas: se borraron las carpetas temporales `/tmp/salmar_*` (con permiso del usuario).
+- 1000 pruebas; `sonda_torre` (30) y las sondas que tocaban la carpa (campamento, enfermedad) pasaron al raso. Sin emulación: lo nuevo va a `docs/POR_MEDIR.md`.
+
 ## Lo que sigue
 
+- **La auditoría estructura por estructura** (pedido del usuario, 6-dic): que cada una funcione sola y con las ligadas (el almacén y el granero, siempre). El cazador: bien puesto ya caza y produce (5.38); con la cabaña lejos de la comida todavía caza poco, y eso espera decisiones del usuario (la zona sola sobre el manchón, el aviso de cabaña lejos, la carne que se pudre). Después sigue la leña: leñador, leñera y aserradero. Sin emular años: solo pruebas, sondas y fotos; al final, una emulación de todo junto.
 0. **La noche del 4 al 5 de diciembre** (pedido del usuario), lo que queda del paso 12 (`docs/ALDEANOS.md` 5.21):
    - 12a, 12b y 12c, hechos (5222869); 12d, la curandera, hecho (ee75085);
    - después, en este orden: el jabalí (los "cerdos agresivos" del pedido y más pieles), la campana, la curtiduría y el abrigo; la enfermedad, aparte;

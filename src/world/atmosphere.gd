@@ -110,9 +110,13 @@ func _light(n: String, energy: float, shadows: bool) -> DirectionalLight3D:
 	add_child(l)
 	return l
 
+## La hora que se ve, distinta de la del juego (8-dic: la portada, a la hora dorada, sin cambiar la hora de la partida
+## de fondo); -1: la del reloj.
+var hour_override := -1.0
+
 func _process(delta: float) -> void:
 	if env == null: return
-	apply_hour(Clock.hour)
+	apply_hour(hour_override if hour_override >= 0.0 else Clock.hour)
 	var rain := weather.rain if weather else 0.0
 	var gale := weather.gale if weather else 0.0
 	_cloud += CLOUD_SPEED * delta * (1.0 + 2.5 * rain + 3.0 * gale)   # con tormenta o vendaval las nubes corren

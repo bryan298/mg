@@ -70,7 +70,7 @@ func _wake_hour(frame_s: float) -> float:
 	while guard < 20000 and Clock.hour < 20.0:
 		guard += 1
 		sim.step(frame_s)
-		Clock.hour += frame_s / GameClock.seconds_per_hour(Clock.hour)
+		Clock.hour += frame_s / GameClock.SECONDS_PER_DAY_HOUR
 		if String(a.current_step().get("k", "")) != "dormir":
 			woke = Clock.hour
 			break

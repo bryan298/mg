@@ -95,7 +95,7 @@ func test_el_peon_libre_lo_lleva_al_cementerio() -> void:
 	assert_false(Decider.choose(p, ctx).why.any(func(w): return w[0] == "enterrar"), "si lo lleva otro, no")
 	b.release(99)
 	var far := Decider.choose(p, ctx.merged({"hour": 18.6}, true))
-	assert_false(far.why.any(func(w): return w[0] == "enterrar"), "a las 18:36 no se empieza: caminar y cavar terminaría pasada la hora de acostarse")
+	assert_true(far.why.any(func(w): return w[0] == "enterrar"), "a las 18:36 también (la noche es solo visual, 7-dic)")
 	assert_true(Decider.choose(p, ctx.merged({"hour": 16.0}, true)).why.any(func(w): return w[0] == "enterrar"), "a la tarde, sí")
 	var kid := Person.new()
 	kid.born = Person.born_for(6.0, Clock.day)

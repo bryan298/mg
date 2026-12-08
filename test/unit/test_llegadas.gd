@@ -9,6 +9,8 @@ func test_cuando_llega_una_familia() -> void:
 	assert_true(Arrivals.should_announce(16, 2, 1, 4, 20.0, 0.1), "en la estación siguiente, otra")
 	assert_false(Arrivals.should_announce(9, 1, -1, 1, 20.0, 0.1), "con una sola cama libre, no")
 	assert_false(Arrivals.should_announce(9, 1, -1, 4, 3.0, 0.1), "sin comida guardada, no")
+	assert_false(Arrivals.should_announce(15, 2, 1, 4, 10.0, 0.1), "en otoño, sin comida hasta la primavera, no (7-dic)")
+	assert_true(Arrivals.should_announce(15, 2, 1, 4, 14.0, 0.1), "con comida hasta la primavera, sí")
 	assert_false(Arrivals.should_announce(9, 1, -1, 4, 20.0, 0.9), "y no todos los días: es una chance")
 
 func test_de_cuantos() -> void:
