@@ -3063,6 +3063,34 @@ func _back_to_work(site_id: int) -> void:
 ## suyo y se va, sigue (el revisor del 8-dic: cortarlo devolvía la harina a la pila del molino que se cerraba); el que
 ## vivía ahí y está rescatando a un caído o peleando, también.
 ## Devuelve cuántos se quedaron sin casa y cuántos sin puesto.
+## Los tipos de carga que devolverían a pila quienes serán interrumpidos por `forget_sites` (fase 7 de Gemini:
+## así Main.demolish_site comprueba si hay otra pila antes de desalojar o despedir).
+func carried_by_affected(ids: Array, piles: Array = []) -> Array:
+	var gone := {}
+	var spots: Array = []
+	for i in ids:
+		gone[int(i)] = true
+		var s := sites.get_site(int(i)) if sites else {}
+		if not s.is_empty(): spots.append([Vector2(s.pos.x, s.pos.z), Sites.radius_of(s) + 1.5])
+	var own := {}
+	for i in piles: own[int(i)] = true
+	var out: Array = []
+	for p in people.all():
+		if p.carry == "" or p.carry_n <= 0 or p.carry in ["agua", "herido", "muerto"] or p.plan.is_empty(): continue
+		if _hits_sites(p, gone, own, spots) and not out.has(p.carry): out.append(p.carry)
+	return out
+
+func _hits_sites(p: Person, gone: Dictionary, own: Dictionary, spots: Array) -> bool:
+	if gone.has(int(p.barrow)): return true
+	if p.hidden() and _near_any(Vector2(p.position.x, p.position.z), spots): return true
+	for j in range(maxi(p.step, 0), p.plan.size()):
+		var st: Dictionary = p.plan[j]
+		for key in SITE_KEYS:
+			if st.has(key) and gone.has(int(st[key])): return true
+		if st.has("pila") and own.has(int(st.pila)): return true
+		if st.has("x") and _near_any(Plan.target(st), spots): return true   # el pozo, la mesa: "beber" y "llenar" no nombran la obra
+	return false
+
 func forget_sites(ids: Array, piles: Array = []) -> Dictionary:
 	var gone := {}
 	var spots: Array = []   # [centro, radio] de cada obra: lo que pasa ahí adentro o va ahí
@@ -3074,22 +3102,13 @@ func forget_sites(ids: Array, piles: Array = []) -> Dictionary:
 	for i in piles: own[int(i)] = true
 	var out := {"casa": 0, "puesto": 0}
 	for p in people.all():
-		var hit := gone.has(int(p.barrow))
+		var hit := _hits_sites(p, gone, own, spots)
 		if gone.has(int(p.home)):
 			p.home = -1
 			out.casa += 1
 		if gone.has(int(p.job)):
 			p.job = -1
 			out.puesto += 1
-		if not hit and p.hidden(): hit = _near_any(Vector2(p.position.x, p.position.z), spots)
-		if not hit:
-			for j in range(maxi(p.step, 0), p.plan.size()):
-				var st: Dictionary = p.plan[j]
-				for key in SITE_KEYS:
-					if st.has(key) and gone.has(int(st[key])): hit = true
-				if st.has("pila") and own.has(int(st.pila)): hit = true
-				if st.has("x") and _near_any(Plan.target(st), spots): hit = true   # el pozo, la mesa: "beber" y "llenar" no nombran la obra
-				if hit: break
 		if hit and not p.plan.is_empty(): interrupt(p)
 	homes_dirty = true
 	jobs_dirty = true
@@ -3428,6 +3447,15 @@ func _unreachable_work(p: Person) -> bool:
 						Events.say("No llegan a la mesa %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					else:
 						Events.say("No llegan a la obra %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
+				return true
+			"buey":   # la tranquera del corral encerrada (fase 7 de Gemini): el corral queda de lado y el boyero ayuda como peón
+				var ox_id := SaveGame.whole(st, "buey", -1)
+				var ox: Dictionary = oxen.get_ox(ox_id) if oxen else {}
+				var pen_id := int(ox.get("corral", -1))
+				if sites and pen_id >= 0 and sites.mark_unreachable(pen_id, until):
+					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
+					var s := sites.get_site(pen_id)
+					Events.say("No llegan a la tranquera %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "del corral"), "warning")
 				return true
 			"curarse", "paciente", "tocar_campana":   # la choza de la curandera o la soga: de lado solo para él (otro llega: el revisor de la fase 3)
 				var id := SaveGame.whole(st, "obra", -1)

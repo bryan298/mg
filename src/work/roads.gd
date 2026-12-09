@@ -528,8 +528,11 @@ static func _merge_small(pieces: Array) -> Array:
 		var tapan: Array = (o.tapan as Array).duplicate()
 		for tid in t.tapan:
 			if not tid in tapan: tapan.append(tid)
-		var merged := {"a": minf(float(t.a), float(o.a)), "b": maxf(float(t.b), float(o.b)), "nivel": int(longer.nivel), "meta": maxi(int(t.meta), int(o.meta)), "trabajo": 0.0, "tapan": tapan,
-			"piedra": int(t.get("piedra", 0)) + int(o.get("piedra", 0)), "mejora": bool(t.get("mejora", false)) or bool(o.get("mejora", false))}
+		var merged_lvl := int(longer.nivel)
+		var merged_meta := maxi(int(t.meta), int(o.meta))
+		var merged_up := (bool(t.get("mejora", false)) or bool(o.get("mejora", false))) and merged_meta > merged_lvl
+		var merged := {"a": minf(float(t.a), float(o.a)), "b": maxf(float(t.b), float(o.b)), "nivel": merged_lvl, "meta": merged_meta, "trabajo": 0.0, "tapan": tapan,
+			"piedra": int(t.get("piedra", 0)) + int(o.get("piedra", 0)), "mejora": merged_up}
 		out[mini(k, j)] = merged
 		out.remove_at(maxi(k, j))
 		k = 0
@@ -832,10 +835,9 @@ func cancel_upgrade(id: int) -> int:
 	var at := Vector3.INF
 	for k in (r.tramos as Array).size():
 		var t: Dictionary = r.tramos[k]
-		if not bool(t.get("mejora", false)): continue
+		if not bool(t.get("mejora", false)) and not (int(t.meta) <= int(t.nivel) and int(t.get("piedra", 0)) > 0): continue
 		t.mejora = false
-		if int(t.meta) <= int(t.nivel): continue
-		t.meta = maxi(int(t.nivel), 0)
+		if int(t.meta) > int(t.nivel): t.meta = maxi(int(t.nivel), 0)
 		var n := int(t.get("piedra", 0))
 		t.piedra = 0
 		if n > 0:

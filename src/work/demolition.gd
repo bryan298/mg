@@ -44,9 +44,9 @@ static func ids_of(sites: Sites, id: int) -> Array:
 	return ids
 
 ## Por qué no se puede demoler AHORA ("" si se puede): lo de Sites.demolish_why_not, la mejora a medias, y que lo que
-## deja (lo que costó, lo guardado, lo de sus pilas) tenga otra pila donde ir. Lo mira la ficha antes de marcarla y
-## quien orquesta antes de sacarla.
-static func why_not(sites: Sites, stocks: Stocks, id: int) -> String:
+## deja (lo que costó, lo guardado, lo de sus pilas y `extra_kinds`, lo que llevan en la mano los que se van a cortar)
+## tenga otra pila donde ir. Lo mira la ficha antes de marcarla y quien orquesta antes de sacarla.
+static func why_not(sites: Sites, stocks: Stocks, id: int, extra_kinds: Array = []) -> String:
 	var s := sites.get_site(id)
 	var why := Sites.demolish_why_not(s)
 	if why != "": return why
@@ -54,7 +54,7 @@ static func why_not(sites: Sites, stocks: Stocks, id: int) -> String:
 	if stocks == null: return ""
 	var ids := ids_of(sites, id)
 	var own := own_piles(stocks, ids)
-	var kinds: Array = piles_hold(stocks, own).keys()
+	var kinds: Array = piles_hold(stocks, own).keys() + extra_kinds
 	for x in ids:
 		var xs := sites.get_site(int(x))
 		kinds += (Sites.demolish_yield(xs).back as Dictionary).keys()

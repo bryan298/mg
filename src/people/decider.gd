@@ -386,7 +386,8 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		elif info.get("corral", false):   # el boyero (10·3b): con algo pesado que arrastrar, va a buscar al buey
 			var ctx_oxen: Oxen = ctx.get("oxen")
 			var free: Array = ctx_oxen.free_in(job_site) if ctx_oxen else []
-			if not free.is_empty() and ctx_sites:
+			var pen_cut: bool = ctx_sites != null and ctx_sites.blocked(int(job_site.id), now)   # corral encerrado (fase 7 de Gemini): ayuda como peón
+			if not pen_cut and not free.is_empty() and ctx_sites:
 				ox_drag = Oxen.drag_for(job_site, ctx_sites, stocks, now)
 				if not ox_drag.is_empty(): ox_drag["buey"] = int(free[0].id)
 			if ox_drag.is_empty(): peon = laborer   # sin nada que arrastrar, ayuda como peón (no espera parado)
@@ -1152,7 +1153,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var bname: String = Sites.named(site.tipo)
 			# Con una carretilla libre de un depósito cerca de la pila, lo de cuatro viajes de una vez (10·2)
 			var loads: int = mini(sites.missing(haul[0], kind) - int(ctx.get("ox_hold", {}).get(int(haul[0]), {}).get(kind, 0)), stocks.free_of(reserve))
-			var depot: Dictionary = sites.barrows.near_free(sites, "deposito", pile.uso) if Barrows.worth(float(loads)) else {}
+			var depot: Dictionary = sites.barrows.near_free(sites, "deposito", pile.uso, Barrows.PICKUP_M, now) if Barrows.worth(float(loads)) else {}
 			if not depot.is_empty():
 				var n: int = mini(Barrows.load_for(1), loads)
 				var park := free_spot(_beside_barrows(Barrows.stand_point(depot)), taken)   # dos que van a buscar las dos no se paran en el mismo lugar
@@ -1226,7 +1227,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var out := (heap - mid).normalized() if (heap - mid).length() > 0.01 else aside.normalized()
 			var drop := free_spot([heap + out * 0.7, heap + along * 0.8 + out * 0.4, heap - along * 0.8 + out * 0.4, mid + aside, mid - aside], taken)
 			var loads: int = mini(roads.stone_missing(rid, k), mini(stocks.free_of(reserve), road_stone_free(stocks, sites)))
-			var depot: Dictionary = sites.barrows.near_free(sites, "deposito", pile.uso) if sites and Barrows.worth(float(loads)) else {}
+			var depot: Dictionary = sites.barrows.near_free(sites, "deposito", pile.uso, Barrows.PICKUP_M, now) if sites and Barrows.worth(float(loads)) else {}
 			var n := 1
 			if not depot.is_empty():
 				n = mini(Barrows.load_for(1), loads)

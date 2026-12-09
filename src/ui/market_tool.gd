@@ -11,6 +11,8 @@ signal placed(id: int)
 var sites: Sites = null
 var harvest: Harvest = null
 var fields: Fields = null
+var roads: Roads = null
+var wildlife: Wildlife = null
 var terrain: TerrainData = null
 var blocked: Array = []            ## [centro, radio, qué]: el campamento, la plaza, las ruinas
 var others: Array = []
@@ -183,9 +185,15 @@ func _ground_why(q: Vector3) -> String:
 
 ## ¿Se puede trazar el mercado con esta forma? "" si se puede.
 func check(poly: Array) -> String:
+	if sites:
+		var locked := sites.build_locked("mercado")
+		if locked != "": return locked
 	var why := Marketplace.shape_why(poly)
 	if why != "": return why
 	var c := Marketplace.center(poly)
+	if wildlife:
+		var cb := wildlife.danger_place(c, BuildTool.DANGER_MARGIN)
+		if cb != "": return "es el territorio de los lobos: nadie iría" if cb == "lobo" else "hay un revolcadero de jabalí: nadie iría"
 	for i in poly.size():   # el borde, de a metro
 		var a: Vector3 = poly[i]
 		var b: Vector3 = poly[(i + 1) % poly.size()]
@@ -194,16 +202,27 @@ func check(poly: Array) -> String:
 			var q := a.lerp(b, float(k) / n)
 			var g := _ground_why(q)
 			if g != "": return g
+			if roads and roads.near(q, Roads.CLEAR): return "pisa un camino"
+			if wildlife:
+				var beast := wildlife.danger_place(q, BuildTool.DANGER_MARGIN)
+				if beast != "": return "es el territorio de los lobos: nadie iría" if beast == "lobo" else "hay un revolcadero de jabalí: nadie iría"
 	for s in Marketplace.slots(poly):   # y donde van los puestos
 		var g := _ground_why(s[0])
 		if g != "": return g
+		if roads and roads.near(s[0], Roads.CLEAR): return "pisa un camino"
+		if wildlife:
+			var beast := wildlife.danger_place(s[0], BuildTool.DANGER_MARGIN)
+			if beast != "": return "es el territorio de los lobos: nadie iría" if beast == "lobo" else "hay un revolcadero de jabalí: nadie iría"
+	if roads:
+		for r in roads.roads:
+			for pt in r.puntos:
+				if Marketplace.inside(poly, pt): return "pisa un camino"
 	for bk in blocked:
 		if Marketplace.inside(poly, bk[0]) or _dist_edges(poly, bk[0]) < float(bk[1]): return "pisa " + (String(bk[2]) if bk.size() > 2 else "el campamento")
 	if sites:
 		for s in sites.sites:
 			if s.has("puntos"):
-				for q in s.puntos: if Marketplace.inside(poly, q): return "pisa otro mercado"
-				for q in poly: if Marketplace.inside(s.puntos, q): return "pisa otro mercado"
+				if _polys_overlap(poly, s.puntos): return "pisa otro mercado"
 				continue
 			if Marketplace.inside(poly, s.pos) or Sites.edge_dist(s, c) < 0.0: return "pisa " + Sites.named(s.tipo)
 			for i in poly.size():
@@ -211,9 +230,18 @@ func check(poly: Array) -> String:
 	if fields:
 		for f in fields.fields:
 			var o: Array = Fields.outline(f)
-			for q in o: if Marketplace.inside(poly, q): return "pisa un campo"
-			for q in poly: if Marketplace.inside(o, q): return "pisa un campo"
+			if _polys_overlap(poly, o): return "pisa un campo"
 	return ""
+
+static func _polys_overlap(a: Array, b: Array) -> bool:
+	for q in b: if Marketplace.inside(a, q): return true
+	for q in a: if Marketplace.inside(b, q): return true
+	for i in a.size():
+		var a0: Vector3 = a[i]
+		var a1: Vector3 = a[(i + 1) % a.size()]
+		for j in b.size():
+			if Walls.cross_t(a0, a1, b[j], b[(j + 1) % b.size()], 0.0) >= 0.0: return true
+	return false
 
 static func _dist_edges(poly: Array, p: Vector3) -> float:
 	var d := INF

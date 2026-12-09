@@ -141,7 +141,7 @@ func hold(sites: Sites, stocks: Stocks, boyeros: Dictionary, now: float) -> Dict
 	var held := {}
 	for pen_id in boyeros:
 		var pen := sites.get_site(int(pen_id))
-		if pen.is_empty(): continue
+		if pen.is_empty() or sites.blocked(int(pen_id), now): continue   # corral inalcanzable: los peones pueden acarrear a mano (fase 7 de Gemini)
 		var oxen_left := free_in(pen).size()
 		for from in boyeros[pen_id]:
 			if oxen_left <= 0: break

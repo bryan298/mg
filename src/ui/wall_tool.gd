@@ -180,6 +180,7 @@ func _blocked_why(q: Vector3, r: float) -> String:
 	# del otro lado (la sonda del encierro, 7-dic: el cerco pasó por el lugar del pozo viejo)
 	if stocks:   # a una pila se va de a varios, en dos filas al costado (Decider.beside: hasta 1,6 m de lado y 1,1 atrás)
 		for pile in stocks.piles:
+			if bool(pile.get("cerrada", false)): continue   # pilas de edificios demolidos ya no están en el mundo (fase 7 de Gemini)
 			var u: Vector3 = pile.uso
 			var c: Vector3 = pile.get("centro", pile.uso)
 			if Vector2(u.x - q.x, u.z - q.z).length() < r + 2.6 or Vector2(c.x - q.x, c.z - q.z).length() < r + 1.2: return "una pila"
@@ -194,6 +195,9 @@ func _blocked_why(q: Vector3, r: float) -> String:
 ## ¿Se puede trazar por estas esquinas? "" si se puede; si no, por qué (con el primer tramo que no). Lo usan el mouse
 ## y las sondas.
 func check(corners: Array) -> String:
+	if sites:
+		var locked := sites.build_locked("empalizada")
+		if locked != "": return locked
 	if corners.size() < 2: return "falta la otra punta"
 	var ws := walls()
 	var done: Array = []   # los tramos del mismo trazo: tampoco va encima de sí mismo
@@ -260,6 +264,11 @@ func crosses_road(corners: Array) -> bool:
 ## {obra, t, pedazos} o {} (y el porqué en `why_not`).
 func gate_spot(p: Vector3) -> Dictionary:
 	why_not = ""
+	if sites:
+		var locked := sites.build_locked("porton")
+		if locked != "":
+			why_not = locked
+			return {}
 	var best := {}
 	var best_d := GATE_PICK_M
 	for w in walls():
@@ -269,6 +278,11 @@ func gate_spot(p: Vector3) -> Dictionary:
 			best = {}
 			best_d = d
 			why_not = "ya hay un portón ahí"
+			continue
+		if sites and Sites.demolishing(sites.get_site(int(w[0]))):
+			best = {}
+			best_d = d
+			why_not = "esa empalizada se está desarmando"
 			continue
 		best_d = d
 		why_not = ""

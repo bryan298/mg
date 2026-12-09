@@ -1814,7 +1814,12 @@ func _build_grow(box: VBoxContainer) -> void:
 	_grow_cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inner.add_child(_grow_cost)
 	_grow_btn.pressed.connect(func():
-		if String(sites.get_site(selected).get("tipo", "")) == TownHall.TIPO:
+		var cur := sites.get_site(selected)
+		var is_town_now := String(cur.get("tipo", "")) == TownHall.TIPO
+		var tx_now := _grow_tx_for(cur, is_town_now)   # revalida en el clic por la ventana de 0,25 s entre refrescos (fase 7 de Gemini)
+		if not bool(tx_now.get("puede", false)):
+			Events.say("El ayuntamiento todavía no puede crecer: mirá lo que le falta en su ficha." if is_town_now else "La casa todavía no puede crecer: mirá lo que le falta en su ficha.", "warning")
+		elif is_town_now:
 			if sites.start_town_upgrade(selected):
 				Events.say("Se va a mejorar el ayuntamiento: los peones traen el material y lo levantan.", "info")
 		elif sites.start_upgrade(selected):
@@ -1875,20 +1880,13 @@ func _refresh_grow(s: Dictionary, done: bool) -> void:
 	_town_opens.visible = is_town
 	if not (is_house or is_town): return
 	_grow_cancel_armed = maxf(_grow_cancel_armed - 0.3, 0.0)
-	var tx: Dictionary
+	var tx := _grow_tx_for(s, is_town)
 	if is_town:
-		var herbs := 0
-		if stocks:
-			for pl in stocks.piles: if String(pl.tipo) == "hierbas": herbs += int(pl.n)
-		tx = town_text(s, sites.town_photo(people.all() if people else [], herbs, float(Clock.day) + Clock.hour / 24.0), sites.towers_count())
 		(_town_stars as Stars).level = Sites.level_of(s)
 		_town_stars.queue_redraw()
 		_town_towers.text = String(tx.torres)
 		_fill_unlocks(int(tx.siguiente))
 		_town_opens.visible = int(tx.siguiente) > 0
-	else:
-		var residents: Array = people.all().filter(func(p): return p.home == int(s.id)) if people else []
-		tx = grow_text(s, Sites.house_snapshot(s, residents, float(Clock.day) + Clock.hour / 24.0), 99 if sites.unlock_all else TownHall.house_level_allowed(sites.town_level()))
 	_grow_title.text = String(tx.titulo)
 	_grow_lines.text = String(tx.lineas)
 	var upgrading := s.has("mejora")
@@ -1916,6 +1914,18 @@ func _refresh_grow(s: Dictionary, done: bool) -> void:
 		var cost := TownHall.upgrade_cost(nx) if is_town else HouseLevels.upgrade_cost(nx)
 		for k in cost: items.append([Toolbar.ITEM_ICON.get(k, k), "× %d" % int(cost[k])])
 		_grow_cost.add_child(UIStyle.amount_row(items, 24, 15))
+
+func _grow_tx_for(s: Dictionary, is_town: bool) -> Dictionary:
+	if s.is_empty(): return {"puede": false, "siguiente": -1, "titulo": "", "lineas": "", "torres": ""}
+	var now_days := float(Clock.day) + Clock.hour / 24.0
+	if is_town:
+		var herbs := 0
+		if stocks:
+			for pl in stocks.piles:
+				if not bool(pl.get("cerrada", false)) and String(pl.tipo) == "hierbas": herbs += int(pl.n)
+		return town_text(s, sites.town_photo(people.all() if people else [], herbs, now_days), sites.towers_count())
+	var residents: Array = people.all().filter(func(p): return p.home == int(s.id)) if people else []
+	return grow_text(s, Sites.house_snapshot(s, residents, now_days), 99 if sites.unlock_all else TownHall.house_level_allowed(sites.town_level()))
 
 ## Un botón redondo chico con un signo (✓, ✕), como el de cancelar.
 func _glyph_button(glyph: String, fill: Color, tip: String) -> Button:

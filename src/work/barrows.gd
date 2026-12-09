@@ -73,11 +73,13 @@ func free_of(s: Dictionary) -> int:
 	return maxi(capacity_of(s) - used(int(s.get("id", -1))), 0)
 
 ## El edificio de `tipo` con una libre más cerca de `at`, a lo sumo a `max_m` ({} si no hay).
-func near_free(sites: Sites, tipo: String, at: Vector3, max_m: float = PICKUP_M) -> Dictionary:
+## Con `now >= 0`, saltea los depósitos inalcanzables (fase 7 de Gemini: si no, bucle de acarreo).
+func near_free(sites: Sites, tipo: String, at: Vector3, max_m: float = PICKUP_M, now: float = -1.0) -> Dictionary:
 	var best := {}
 	var best_d := max_m
 	for s in sites.sites:
 		if String(s.tipo) != tipo or free_of(s) <= 0: continue
+		if now >= 0.0 and sites.blocked(int(s.id), now): continue
 		var d := Vector2(s.pos.x - at.x, s.pos.z - at.z).length()
 		if d <= best_d:
 			best_d = d

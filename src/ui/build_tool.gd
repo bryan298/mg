@@ -292,6 +292,9 @@ static func trace_from(a: Vector3, b: Vector3, p_yaw: float) -> Dictionary:
 
 ## ¿Se puede trazar ahí? "" si se puede; si no, por qué. Se revisan puntos cada 1,5 m adentro y en el borde.
 func check_trace(t: Dictionary) -> String:
+	if sites:
+		var locked := sites.build_locked(tipo)
+		if locked != "": return locked
 	if t.is_empty(): return "falta trazarlo"
 	var c: Vector3 = t.centro
 	var basis := Basis(Vector3.UP, yaw)
@@ -313,6 +316,9 @@ func check_trace(t: Dictionary) -> String:
 			if Sites.edge_dist(st, q) < 1.0: return "pisa otra obra"
 		if fields and on_field(fields.fields, q, 0.5): return "pisa un campo"
 		if roads and roads.near(q, 0.75): return "pisa un camino"   # el cementerio tampoco (el revisor); los puntos van cada 1,5 m: ninguno queda a más de 1,1 m de otro
+		if wildlife:   # tampoco el cementerio en guaridas o revolcaderos (fase 7 de Gemini)
+			var beast := wildlife.danger_place(q, DANGER_MARGIN)
+			if beast != "": return "es el territorio de los lobos: nadie iría" if beast == "lobo" else "hay un revolcadero de jabalí: nadie iría"
 	if harvest:
 		var inv := basis.inverse()
 		var reach := Vector2(hw, hd).length()
@@ -553,7 +559,7 @@ func _ground_under_mouse(at: Vector2) -> Vector3:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		for o in OPTIONS:
-			if event.keycode == o[2]:
+			if int(o[2]) != KEY_NONE and event.keycode == o[2]:
 				set_active(not (active and tipo == o[0]), o[0])
 				get_viewport().set_input_as_handled()
 				return

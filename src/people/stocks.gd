@@ -218,6 +218,12 @@ func keep_loose(kind: String, n: int) -> void:
 	if n <= 0 or catalog(kind).is_empty(): return
 	loose[kind] = int(loose.get(kind, 0)) + n
 
+## Deposita en la pila más cerca de `at`; si no queda ninguna abierta de ese tipo, lo guarda en `loose`
+## para no perder material (obras canceladas y piedra devuelta por caminos: fases 5 y 7 de Gemini).
+func deposit_or_loose(kind: String, n: int, at: Vector3) -> void:
+	if n <= 0: return
+	if not deposit_at(drop_pile(kind, at), kind, n): keep_loose(kind, n)
+
 ## Se abrió (o se reabrió) la pila `i`: lo suelto de su tipo entra ahí.
 func take_loose_into(i: int) -> void:
 	if i < 0 or i >= piles.size() or bool(piles[i].get("cerrada", false)): return

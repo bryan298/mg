@@ -1989,11 +1989,17 @@ static func fence_obstacles(s: Dictionary) -> Array:
 	var info: Dictionary = BUILDINGS[s.tipo]
 	if info.get("muro", false):   # la empalizada (7-dic): su caja a lo largo; el portón, nada (la gente pasa por ahí)
 		return [] if String(s.tipo) == "porton" or not s.has("a") else [Walls.obstacle(s.a, s.b)]
-	if info.get("mercado_area", false):   # el mercado (7-dic): cada puesto, una caja; los pasillos quedan libres
+	if info.get("mercado_area", false):   # el mercado (7-dic; fase 7 de Gemini): una vez abierto cada puesto pone su caja (sin duplicar ni tapar el mostrador)
+		if bool(s.get("abierto", false)): return []
+		var stall_info: Dictionary = BUILDINGS["puesto"]
+		var shx: float = float(stall_info.solido[0]) * 0.5 + SOLID_PAD
+		var shz: float = float(stall_info.solido[1]) * 0.5 + SOLID_PAD
+		var sc: Vector3 = solid_center(stall_info)
 		var out_m: Array = []
 		for sl in market_slots(s):
-			var c: Vector3 = Vector3(sl[0].x, float(s.pos.y), sl[0].z)
-			out_m.append([c, 1.9, c, 1.45, 1.1, Marketplace.yaw_of(sl[1]), "caja"])
+			var syaw := Marketplace.yaw_of(sl[1])
+			var c: Vector3 = Vector3(sl[0].x, float(s.pos.y), sl[0].z) + Basis(Vector3.UP, syaw) * sc
+			out_m.append([c, Vector2(shx, shz).length(), c, shx, shz, syaw, "caja"])
 		return out_m
 	if info.has("solido"):   # una casa: su planta, girada como el edificio (NavBuilder.shape_of, "caja")
 		var hx: float = float(info.solido[0]) * 0.5 + SOLID_PAD

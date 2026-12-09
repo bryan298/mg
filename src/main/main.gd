@@ -238,8 +238,8 @@ func _ready() -> void:
 	roads.finished.connect(func(id: int):
 		var r := roads.get_road(id)
 		if not r.is_empty() and not _restoring: Events.say("Camino terminado: %d m de %s." % [int(round(Roads.length_of(r.puntos))), Roads.title_of(r).to_lower()], "info"))
-	roads.returned.connect(func(n: int, at: Vector3):   # la piedra de un camino quitado, de una mejora cancelada o de un tramo partido vuelve a la pila (13c)
-		if stocks and n > 0: stocks.deposit_at(stocks.drop_pile("piedra", at), "piedra", n))
+	roads.returned.connect(func(n: int, at: Vector3):   # la piedra de un camino quitado, de una mejora cancelada o de un tramo partido vuelve a la pila o a loose (13c; fase 7 de Gemini)
+		if stocks and n > 0: stocks.deposit_or_loose("piedra", n, at))
 	fields.lost.connect(func(_id: int, crop: String):
 		if not _restoring: Events.say("El invierno heló %s que no se cosecharon." % String(PeopleBalance.CROPS.get(crop, {}).get("nombre", crop)), "warning"))
 	Clock.hour_changed.connect(func(_h: int): _check_zones())   # la zona agotada (paso 11), de hora en hora
@@ -554,9 +554,9 @@ func _ready() -> void:
 	build_tool = BuildTool.new()   # poner obras (B): el depósito
 	build_tool.name = "HerramientaConstruir"
 	add_child(build_tool)
-	# Lo que no se pisa: lo del campamento y la plaza del medio (al atardecer se juntan ahí; con una
-	# choza encima la ronda quedaba adentro de las paredes: lo encontró el revisor)
-	build_tool.setup(sites, harvest, t, camp.obstacles + [[camp.centro, PeopleBalance.PLAZA_FREE, "la plaza"]] + VeinsView.obstacles(sites.deposits), self)   # ni sobre una veta de hierro (7-dic)
+	# Lo que no se pisa: lo del campamento, la plaza del medio, las ruinas y las vetas (fase 7 de Gemini: obras y campos tampoco sobre ruinas)
+	var ruins: Array = hitos["obstacles"].map(func(o): return [o[0], float(o[1]), "las ruinas"])
+	build_tool.setup(sites, harvest, t, camp.obstacles + [[camp.centro, PeopleBalance.PLAZA_FREE, "la plaza"]] + ruins + VeinsView.obstacles(sites.deposits), self)   # ni sobre una veta de hierro ni ruinas
 	build_tool.wildlife = wildlife   # las presas en la zona del cazador (12b)
 	build_tool.fields = fields   # una obra no va encima de un campo (el revisor)
 	grave_tip = GraveTip.new()   # el cartel de la tumba bajo el mouse (11.5·4c)
@@ -566,14 +566,13 @@ func _ready() -> void:
 	field_tool = FieldTool.new()   # trazar un campo (la siembra, parte 3)
 	field_tool.name = "HerramientaCampo"
 	add_child(field_tool)
-	field_tool.setup(fields, sites, harvest, t, camp.obstacles + [[camp.centro, PeopleBalance.PLAZA_FREE, "la plaza"]], people_sim.soil_ceiling, self)
+	field_tool.setup(fields, sites, harvest, t, camp.obstacles + [[camp.centro, PeopleBalance.PLAZA_FREE, "la plaza"]] + ruins + VeinsView.obstacles(sites.deposits), people_sim.soil_ceiling, self)
 	site_card.field_tool = field_tool
 	field_tool.roads = roads   # un campo no va encima de un camino (13a)
 	build_tool.roads = roads   # ni una obra
 	road_tool = RoadTool.new()   # trazar un camino (13a): la R, como Manor Lords
 	road_tool.name = "HerramientaCamino"
 	add_child(road_tool)
-	var ruins: Array = hitos["obstacles"].map(func(o): return [o[0], float(o[1]), "las ruinas"])
 	road_tool.setup(roads, sites, harvest, fields, t, camp.obstacles + ruins + VeinsView.obstacles(sites.deposits), self)
 	road_tool.rotating = [build_tool, field_tool]   # con una de esas prendida, la R gira lo que se pone
 	wall_tool = WallTool.new()   # la empalizada y el portón (7-dic): desde el menú de construir
@@ -589,6 +588,8 @@ func _ready() -> void:
 	market_tool.name = "HerramientaMercado"
 	add_child(market_tool)
 	market_tool.setup(sites, harvest, fields, t, camp.obstacles + [[camp.centro, PeopleBalance.PLAZA_FREE, "la plaza"]] + ruins + VeinsView.obstacles(sites.deposits), self)
+	market_tool.roads = roads
+	market_tool.wildlife = wildlife
 	build_tool.market_tool = market_tool
 	build_tool.others = [harvest_tool, field_tool, road_tool, wall_tool, market_tool]   # el mercado también (el revisor del 8-dic: quedaban dos prendidas)
 	harvest_tool.others = [build_tool, field_tool, road_tool, wall_tool, market_tool]
@@ -596,7 +597,7 @@ func _ready() -> void:
 	road_tool.others = [build_tool, harvest_tool, field_tool, wall_tool, market_tool]
 	wall_tool.others = [build_tool, harvest_tool, field_tool, road_tool, market_tool]
 	market_tool.others = [build_tool, harvest_tool, field_tool, road_tool, wall_tool]
-	card.tools = [harvest_tool, build_tool, field_tool, road_tool, wall_tool]
+	card.tools = [harvest_tool, build_tool, field_tool, road_tool, wall_tool, market_tool]
 	toolbar = Toolbar.new()   # la barra de construir abajo al centro y los botones redondos de abajo a la derecha (hacha, caminos, oficios)
 	toolbar.name = "BarraDeHerramientas"
 	add_child(toolbar)
@@ -1021,7 +1022,7 @@ func _on_out_of_firewood(id: int) -> void:
 ## Una obra cancelada: lo que ya le habían llevado vuelve a la pila más cerca.
 func _on_site_cancelled(back: Dictionary, at: Vector3) -> void:
 	for k in back:   # sin pila abierta de su tipo (el aserradero demolido), aparte: antes se perdía (fase 5 de Gemini, 8-dic)
-		if not stocks.deposit_at(stocks.drop_pile(k, at), k, int(back[k])): stocks.keep_loose(k, int(back[k]))
+		stocks.deposit_or_loose(k, int(back[k]), at)
 
 ## Demoler una obra terminada (8-dic, pedido del usuario; docs/ALDEANOS.md 5.52): la terminaron de desarmar (o la
 ## sonda la pide). Primero lo que no puede pasar: lo que deja tiene que tener dónde ir (si no, se perdería) y nada se
@@ -1031,10 +1032,11 @@ func _on_site_cancelled(back: Dictionary, at: Vector3) -> void:
 ## reacomodan. Devuelve "" o por qué no.
 func demolish_site(id: int) -> String:
 	var s := sites.get_site(id)
-	var why := Demolition.why_not(sites, stocks, id)
-	if why != "": return _demolish_stuck(s, why)   # la ficha no la deja marcar así, pero mientras la desarmaban pudo cambiar
 	var ids := Demolition.ids_of(sites, id)
 	var own := Demolition.own_piles(stocks, ids)
+	var carried: Array = people_sim.carried_by_affected(ids, own) if people_sim else []   # comprobar antes de desalojar o despedir (fase 7 de Gemini)
+	var why := Demolition.why_not(sites, stocks, id, carried)
+	if why != "": return _demolish_stuck(s, why)   # la ficha no la deja marcar así, pero mientras la desarmaban pudo cambiar
 	var name := Sites.named(s.tipo)
 	var at: Vector3 = s.pos
 	var wall := Walls.is_wall(String(s.tipo))
@@ -1042,7 +1044,7 @@ func demolish_site(id: int) -> String:
 	var fences: Array = []
 	for x in ids: fences += Sites.fence_obstacles(sites.get_site(int(x)))
 	if people_sim: people_sim.forget_sites(ids, own)
-	why = Demolition.why_not(sites, stocks, id)   # lo que tenían en la mano volvió a una pila: quizás a una de las suyas
+	why = Demolition.why_not(sites, stocks, id)   # doble guardia por si apareció algo más al soltar
 	if why != "": return _demolish_stuck(s, why)
 	var r := sites.demolish(id)
 	if r.is_empty(): return "no se pudo"
