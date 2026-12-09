@@ -64,12 +64,32 @@ func free_by_house() -> Array:
 	var res := residents()
 	var out: Array = []
 	for s in sites.sites:
-		if Sites.is_home(s): out.append(Sites.beds_of(s) - int(res.get(int(s.id), 0)))
+		if Sites.is_home(s) and not Sites.demolishing(s): out.append(Sites.beds_of(s) - int(res.get(int(s.id), 0)))
 	return out
+
+## El aviso de quienes duermen al raso sin casa disponible (fase 8 de Gemini): a diferencia de free_by_house(),
+## excluye las casas que ya pertenecen a una familia (ni solteros ni otra familia pueden mudarse ahí en Homes.plan).
+func waiting_notice() -> String:
+	var has_home := false
+	for s in sites.sites:
+		if Sites.is_home(s) and not Sites.demolishing(s):
+			has_home = true
+			break
+	if not has_home: return ""
+	var res := residents()
+	var in_fam := Homes.family_members(people.all())
+	var fam_houses := {}
+	for p in people.all():
+		if in_fam.has(p.id) and p.home >= 0: fam_houses[p.home] = true
+	var open_free: Array = []
+	for s in sites.sites:
+		if not Sites.is_home(s) or Sites.demolishing(s) or fam_houses.has(int(s.id)): continue
+		open_free.append(Sites.beds_of(s) - int(res.get(int(s.id), 0)))
+	return Families.waiting_text(open_free, waiting_groups())
 
 ## Las camas libres de una casa.
 func free_beds(h: Dictionary, res: Dictionary = {}) -> int:
-	if not Sites.is_home(h): return 0
+	if not Sites.is_home(h) or Sites.demolishing(h): return 0
 	if res.is_empty(): res = residents()
 	return Sites.beds_of(h) - int(res.get(int(h.id), 0))
 
@@ -79,11 +99,15 @@ func free_beds(h: Dictionary, res: Dictionary = {}) -> int:
 ## su casa llena y no tenía hijos nunca (la sonda: Leonor y Ciriaco, con otros dos en su choza).
 func home_for(a: Person, b: Person, res: Dictionary = {}) -> int:
 	if res.is_empty(): res = residents()
+	var in_fam := Homes.family_members(people.all())
+	var fam_houses := {}   # casas que ya son de otra familia (una casa, una familia: fase 8 de Gemini)
+	for p in people.all():
+		if p.id != a.id and p.id != b.id and in_fam.has(p.id) and p.home >= 0: fam_houses[p.home] = true
 	var best := -1
 	var best_d := INF
 	var from: Vector3 = Sites.door_of(sites.get_site(a.home)) if a.home >= 0 and Sites.is_home(sites.get_site(a.home)) else people_sim.camp
 	for h in sites.sites:
-		if not Sites.is_home(h): continue
+		if not Sites.is_home(h) or Sites.demolishing(h) or fam_houses.has(int(h.id)): continue
 		var need := 2 - (1 if a.home == int(h.id) else 0) - (1 if b.home == int(h.id) else 0)
 		if free_beds(h, res) < need + 1: continue
 		var d := Vector2(h.pos.x - from.x, h.pos.z - from.z).length() - (1000.0 if need < 2 else 0.0)   # la de uno de ellos, primero

@@ -30,19 +30,36 @@ func _process(delta: float) -> void:
 	_t = 0.0
 	refresh()
 
-## Una cuna por casa con un bebé.
+## Una cuna por casa con un bebé, y una en el campamento por cada bebé cuya familia quedó sin casa (fase 8 de Gemini).
 func refresh() -> void:
 	if people == null or sites == null: return
 	var want := {}
+	var homeless_babies := {}
 	for p in people.all():
-		if p.in_cradle and p.home >= 0: want[p.home] = true
+		if not p.in_cradle: continue
+		if p.home >= 0 and Sites.is_home(sites.get_site(int(p.home))):
+			want[p.home] = true
+		else:
+			var key := -maxi(int(p.id), 1)
+			want[key] = true
+			homeless_babies[key] = p
 	for h in want:
-		if _nodes.has(h): continue
-		var s := sites.get_site(int(h))
-		if not Sites.is_home(s): continue
+		if _nodes.has(h):
+			if homeless_babies.has(h):
+				var bp: Person = homeless_babies[h]
+				(_nodes[h] as Node3D).transform = Transform3D(Basis(), Vector3(bp.position.x, terrain.ground_height(bp.position.x, bp.position.z) if terrain else bp.position.y, bp.position.z))
+			continue
 		var holder := Node3D.new()   # el lugar; la cuna adentro se mece sobre su eje
 		add_child(holder)
-		holder.transform = place(s)
+		if homeless_babies.has(h):
+			var bp: Person = homeless_babies[h]
+			holder.transform = Transform3D(Basis(), Vector3(bp.position.x, terrain.ground_height(bp.position.x, bp.position.z) if terrain else bp.position.y, bp.position.z))
+		else:
+			var s := sites.get_site(int(h))
+			if not Sites.is_home(s):
+				holder.queue_free()
+				continue
+			holder.transform = place(s)
 		var n: Node3D = (load(MODEL) as PackedScene).instantiate() if ResourceLoader.exists(MODEL) else Node3D.new()
 		holder.add_child(n)
 		_nodes[h] = holder

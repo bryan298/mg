@@ -101,7 +101,7 @@ func add_arrivals(count: int, seed: int, center: Vector3, radius: float, t: Terr
 		Needs.start(p)
 		p.coat_until = day + Clothing.COAT_DAYS   # traen su abrigo (12e; decisión del usuario, 5-dic)
 		out.append(add(p))
-	changed.emit()
+	for p in out: added.emit(p.id)   # no `changed`: no rearma caminos ni poses de los que ya viven en la aldea (fases 8 y 10 de Gemini)
 	return out
 
 ## Una familia que llega por mar (paso 11.5·2, Arrivals): una pareja de 20 a 40 años y, si
@@ -145,7 +145,7 @@ func add_family(size: int, seed: int, at: Vector3, t: TerrainData, day: float) -
 		out[0].partner = out[1].id
 		out[1].partner = out[0].id
 		for k in range(2, out.size()): out[k].parents = [out[1].id, out[0].id]
-	changed.emit()
+	for p in out: added.emit(p.id)   # no `changed`: no rearma caminos ni cierra la carta del aldeano al llegar un bote (fases 8 y 10 de Gemini)
 	return out
 
 ## Nace un bebé (11.5·3, Families): de `mother` y `father`, en su casa (`at`: la puerta), con su

@@ -118,6 +118,7 @@ var _hold_frame := -1              ## lo que esperan los bueyes (Oxen.hold), cal
 var _hold := {}
 var homes_dirty := true            ## cambiaron los puestos o la gente: revisar quién vive dónde ya (10c)
 var _homes_t := 0.0
+var world_version: int = 0         ## sube en world_changed() (para revalidar la playa de llegadas: fase 8 de Gemini)
 
 func setup(p_people: People, p_terrain: TerrainData, p_map: RID, p_camp: Vector3) -> void:
 	people = p_people
@@ -135,6 +136,10 @@ func setup(p_people: People, p_terrain: TerrainData, p_map: RID, p_camp: Vector3
 		_oxen_synced = false)
 	people.removed.connect(_forget_one)
 	people.removed.connect(func(_id: int): homes_dirty = true)   # quedó una cama libre
+	people.added.connect(func(_id: int):
+		_speed_day = -1
+		homes_dirty = true
+		jobs_dirty = true)
 
 func _process(delta: float) -> void:
 	if running: step(delta)
@@ -327,6 +332,7 @@ func _walk_only(p: Person, delta: float) -> float:
 ## de nuevo su camino (el que tenía podía cruzar la cerca de una obra recién terminada) y lo que había quedado de lado
 ## vuelve a probarse.
 func world_changed() -> void:
+	world_version += 1
 	for p in people.all():
 		if not _walks.has(p.id) and not _waiting.has(p.id): continue
 		p.walking = false
@@ -390,6 +396,9 @@ func think(p: Person, dt: float, walked: float = 0.0) -> void:
 		p.walking = false
 		var home := _home_of(p)   # con los suyos: si la familia se muda, la cuna y él van a la casa nueva
 		if not home.is_empty(): p.position = Sites.door_of(home)
+		elif p.home < 0 and sites != null:
+			var m := manta_of(p)   # sin casa (la demolieron): junto a los suyos en el campamento (fase 8 de Gemini)
+			p.position = m if m != Vector3.INF else camp
 		return
 	var was_crib := p.current_step()
 	if was_crib.get("cuna", false) == true or String(was_crib.get("que", "")) == "duerme en su cuna":   # cumplió 2: deja la cuna y decide (revisión de Gemini, 8-dic: esperaba 30 horas afuera)
@@ -1782,6 +1791,14 @@ func leave(fam: Array) -> void:
 	var ids: Array = fam.map(func(q): return q.id)
 	for q in fam:
 		names.append(q.name)
+		if q.carried_by >= 0:   # si se va mientras un rescatador lo llevaba al hombro, libera al rescatador (fase 8 de Gemini)
+			var rescuer := people.get_person(q.carried_by)
+			q.carried_by = -1
+			if rescuer and not (rescuer.id in ids):
+				if rescuer.carry == "herido":
+					rescuer.carry = ""
+					rescuer.carry_n = 0
+				if not rescuer.plan.is_empty(): interrupt(rescuer)
 		_drop(q)
 		q.health = 0.0   # como al morir: quien guarde la referencia vieja ya no lo ve en la isla (el revisor)
 		for o in people.all():

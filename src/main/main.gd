@@ -251,10 +251,10 @@ func _ready() -> void:
 	Clock.day_changed.connect(func(_d: int): _finish_torn_down())   # una desarmada que no tenía dónde dejar lo suyo (8-dic): se vuelve a probar cada día
 	Clock.day_changed.connect(func(d: int):   # el libro de cuentas: el día que terminó (no con la portada: el reloj quieto)
 		if ledger and people and title_screen == null:
-			ledger.record(d - 1, people.all(), deaths.dead if deaths else [], stocks, sites)
+			ledger.record(d - 1, people.all(), deaths.dead if deaths else [], stocks, sites, roads)
 			if ledger_window and ledger_window.open: ledger_window.refresh.call_deferred())
 	Events.world_ready.connect(func():   # la foto de partida: lo de antes no cuenta como nacido ni hecho hoy (una partida vieja, sin cuentas, también)
-		if ledger and not ledger.started() and people: ledger.start(people.all(), stocks, sites, deaths.dead if deaths else []))
+		if ledger and not ledger.started() and people: ledger.start(people.all(), stocks, sites, deaths.dead if deaths else [], roads))
 	Clock.hour_changed.connect(func(_h: int): _count_idle_stalls())
 	Clock.day_changed.connect(func(_d: int):   # avisa cuando la comida se está por acabar
 		var w := stocks.warning(people.count() if people else 0, sites.stored_food() if sites else 0)   # con lo de las despensas (10a)
@@ -1175,9 +1175,7 @@ func _check_stores() -> void:
 var _waiting_said := false
 func _check_waiting() -> void:
 	if _restoring or sites == null or families_run == null: return
-	var free := families_run.free_by_house()
-	if free.is_empty(): return
-	var text := Families.waiting_text(free, families_run.waiting_groups())
+	var text := families_run.waiting_notice()
 	if text != "" and not _waiting_said: Events.say(text, "warning")
 	_waiting_said = text != ""
 

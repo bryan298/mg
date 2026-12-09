@@ -22,8 +22,9 @@ var stocks: Stocks = null
 var terrain: TerrainData = null
 
 var boats_view: ArrivalBoatView = null
-var _landing := {}            ## la playa (se busca hasta encontrarla: el terreno no cambia)
+var _landing := {}            ## la playa (se busca hasta encontrarla; se revalida si cambia world_version)
 var _landing_done := false
+var _landing_ver: int = 0
 var _retry_at := -INF         ## sin playa a la hora del bote: cuándo se vuelve a buscar (horas de juego)
 const RETRY_H := 0.25         ## cada cuánto se vuelve a buscar la playa (buscarla prueba todas las playas)
 
@@ -42,29 +43,48 @@ func setup(p_arrivals: Arrivals, p_people: People, p_sim: PeopleSim, p_sites: Si
 	for b in arrivals.boats: boats_view.place(b.pos, b.yaw)   # los que ya estaban en la arena
 	Clock.hour_changed.connect(_on_hour)
 
-## Las camas libres donde entra la familia junta (11.5·3: vive en una sola casa): las de la casa con
-## más lugar, sin pasar las de toda la aldea (los que duermen en las carpas también esperan una cama).
+## Las camas libres donde entra la familia junta (11.5·3: vive en una sola casa): las de la casa sin familia
+## con más lugar, descontando los que hoy duermen al raso (fase 8 de Gemini: las camas libres de la casa de otra
+## familia ni las de una casa en demolición sirven para alojar un bote nuevo ni solteros sin techo).
 func free_beds() -> int:
-	var beds := 0
 	var res := {}
+	var in_fam := Homes.family_members(people.all())
+	var fam_houses := {}
+	var homeless := 0
 	for p in people.all():
-		if p.home >= 0: res[p.home] = int(res.get(p.home, 0)) + 1
+		var hs := sites.get_site(p.home) if p.home >= 0 else {}
+		if p.home >= 0 and Sites.is_home(hs) and not Sites.demolishing(hs):
+			res[p.home] = int(res.get(p.home, 0)) + 1
+			if in_fam.has(p.id): fam_houses[p.home] = true
+		else:
+			homeless += 1
+	var open_free := 0
 	var best := 0
 	for s in sites.sites:
-		if not Sites.is_home(s): continue
-		beds += Sites.beds_of(s)
-		best = maxi(best, Sites.beds_of(s) - int(res.get(int(s.id), 0)))
-	return mini(best, beds - people.count())
+		if not Sites.is_home(s) or Sites.demolishing(s) or fam_houses.has(int(s.id)): continue
+		var f := maxi(Sites.beds_of(s) - int(res.get(int(s.id), 0)), 0)
+		open_free += f
+		best = maxi(best, f)
+	return maxi(0, mini(best, open_free - homeless))
 
 ## Para cuántos días alcanza la comida guardada (pilas y despensas) con `extra` personas más.
 func food_days(extra: int) -> float:
 	return stocks.days_left(people.count() + extra, sites.stored_food())
 
 ## La playa: baja, con mar abierto y adonde se llega caminando desde el campamento.
+## Revalida cuando `people_sim.world_changed()` avisa que cambió la malla (una empalizada u obra nueva: fase 8 de Gemini).
 func landing() -> Dictionary:
+	var ver: int = people_sim.world_version if people_sim else 0
+	if _landing_done and ver != _landing_ver:
+		if _landing.is_empty() or not _reachable(_landing.beach):
+			_landing = {}
+			_landing_done = false
+		else:
+			_landing_ver = ver
 	if not _landing_done:
 		_landing = Arrivals.landing(terrain, people_sim.camp, _reachable)
 		_landing_done = not _landing.is_empty()   # vacía se vuelve a buscar (la malla de caminos recién cargada todavía no llega)
+		if _landing_done: _landing_ver = ver
 	return _landing
 
 func _reachable(beach: Vector3) -> bool:

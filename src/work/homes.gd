@@ -57,7 +57,7 @@ static func _flat(a: Vector3, b: Vector3) -> float:
 static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movable: Callable = Callable(), home_reach: float = PeopleBalance.HOME_REACH) -> Array:
 	var changes: Array = []
 	if sites == null: return changes
-	var homes: Array = sites.sites.filter(func(s): return Sites.is_home(s))
+	var homes: Array = sites.sites.filter(func(s): return Sites.is_home(s) and not Sites.demolishing(s))   # casas en demolición no reciben mudanzas (fase 8 de Gemini)
 	if homes.is_empty(): return changes
 	homes.sort_custom(func(a, b): return int(a.id) < int(b.id))
 	var free := {}    # casa → camas libres
@@ -75,7 +75,15 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 	# 0. Las familias (11.5·3): juntas, a la casa más cerca de su lugar donde quepan todas (contando las
 	# camas que ya ocupan ahí). Si ninguna alcanza, esperan como están (nunca de una casa a la carpa).
 	var in_family := family_members(people)
-	for members in families(people):
+	var fams := families(people)
+	var house_fam := {}   # casa → familia que ya vive ahí (una casa, una familia: fase 8 de Gemini)
+	for fm in fams:
+		var fid0 := int(fm[0].family)
+		for q in fm:
+			if lives.has(q.id) and not house_fam.has(int(lives[q.id])):
+				house_fam[int(lives[q.id])] = fid0
+	for members in fams:
+		var fid := int(members[0].family)
 		var h0: int = int(lives.get(members[0].id, -1))
 		var together: bool = h0 >= 0 and members.all(func(q): return int(lives.get(q.id, -1)) == h0)
 		if movable.is_valid() and not members.all(func(q): return bool(movable.call(q))): continue   # se mudan cuando salen todos
@@ -89,6 +97,7 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 		var best := -1
 		var best_d := INF
 		for h in homes:
+			if house_fam.has(int(h.id)) and int(house_fam[h.id]) != fid: continue
 			var here: int = members.filter(func(q): return int(lives.get(q.id, -1)) == int(h.id)).size()
 			if int(free[h.id]) + here < members.size(): continue
 			var d := _flat(door[h.id], a)
@@ -101,14 +110,20 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 		# pareja de hacheros vivía a 194 m de su leñera con dos camas libres en la choza de al lado; antes una familia
 		# que vivía junta no se mudaba nunca más)
 		if together and (best == h0 or _flat(door[h0], a) - best_d < PeopleBalance.MOVE_GAIN): continue
+		var left_houses := {}
 		for q in members:
 			var old: int = int(lives.get(q.id, -1))
 			if old == best: continue
 			changes.append([q.id, old, best])
-			if old >= 0: free[old] = int(free[old]) + 1
+			if old >= 0:
+				free[old] = int(free[old]) + 1
+				left_houses[old] = true
 			free[best] = int(free[best]) - 1
 			q.home = best
 			lives[q.id] = best
+		for old in left_houses:
+			if int(house_fam.get(old, -1)) == fid: house_fam.erase(old)
+		house_fam[best] = fid
 	# A la casa de una familia no entran solteros nuevos (como Banished: una casa, una familia; si no,
 	# las camas de los hijos se llenaban con vecinos). Los que ya vivían ahí pueden quedarse.
 	var family_house := {}

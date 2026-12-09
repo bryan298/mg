@@ -121,12 +121,30 @@ static func _add_into(into: Dictionary, add: Dictionary) -> void:
 
 # ── Leer la partida ──────────────────────────────────────────────────────────
 
-## Los contadores de ahora (de Stocks y Sites).
-static func counters(stocks: Stocks, sites: Sites) -> Dictionary:
+## Los contadores de ahora (de Stocks, Sites y Roads): `usado` suma también lo invertido en obras, mejoras y caminos
+## para que el libro cierre con lo cosechado (fase 8 de Gemini).
+static func counters(stocks: Stocks, sites: Sites, roads: Roads = null) -> Dictionary:
 	var spoiled: Dictionary = stocks.spoiled.duplicate() if stocks else {}
 	if stocks:
 		for k in stocks.spoiled_items: spoiled[k] = int(spoiled.get(k, 0)) + int(stocks.spoiled_items[k])
-	return {"hecho": stocks.produced.duplicate() if stocks else {}, "usado": stocks.used.duplicate() if stocks else {},
+	var used: Dictionary = stocks.used.duplicate() if stocks else {}
+	if sites:
+		for s in sites.sites:
+			var got: Dictionary = s.get("llego", {})
+			for k in got:
+				if int(got[k]) > 0: used[k] = int(used.get(k, 0)) + int(got[k])
+			if s.has("mejora"):
+				var ugot: Dictionary = (s.mejora as Dictionary).get("llego", {})
+				for k in ugot:
+					if int(ugot[k]) > 0: used[k] = int(used.get(k, 0)) + int(ugot[k])
+	if roads:
+		for r in roads.roads:
+			for t in r.tramos:
+				var stone := int(t.get("piedra", 0))
+				for lvl in range(1, int(t.nivel) + 1):
+					stone += Roads.stone_for(lvl, float(t.b) - float(t.a))
+				if stone > 0: used["piedra"] = int(used.get("piedra", 0)) + stone
+	return {"hecho": stocks.produced.duplicate() if stocks else {}, "usado": used,
 		"comido": stocks.eaten.duplicate() if stocks else {}, "podrido": spoiled,
 		"quemado": {"leña": snappedf(sites.burned, 0.01), "carbon": snappedf(sites.burned_charcoal, 0.01)} if sites else {}}
 
@@ -137,10 +155,10 @@ static func people_rows(people: Array, day: float) -> Array:
 ## La foto de partida: la gente y los contadores al arrancar (o al cargar una partida sin cuentas): lo de antes no se
 ## cuenta como nacido, llegado ni hecho hoy. Los muertos de antes (una partida vieja) van a lo de toda la partida (el
 ## revisor: la página de las muertes decía "nadie" y listaba muertos), y lo que había en las pilas queda de base.
-func start(people: Array, stocks: Stocks, sites: Sites, dead: Array = []) -> void:
+func start(people: Array, stocks: Stocks, sites: Sites, dead: Array = [], roads: Roads = null) -> void:
 	_ids.clear()
 	for p in people: _ids[int(p.id)] = true
-	_last = counters(stocks, sites)
+	_last = counters(stocks, sites, roads)
 	var om: Dictionary = older.get("muertes", {})
 	for d in dead:
 		if bool(d.get("enemigo", false)) or _dead_seen.has(int(d.id)): continue
@@ -148,14 +166,29 @@ func start(people: Array, stocks: Stocks, sites: Sites, dead: Array = []) -> voi
 		var cause := String(d.get("causa", "?"))
 		om[cause] = int(om.get(cause, 0)) + 1
 	older["muertes"] = om
-	_hay0 = _piles_now(stocks)
+	_hay0 = _piles_now(stocks, sites)
 	_started = true
 
-static func _piles_now(stocks: Stocks) -> Dictionary:
+static func _piles_now(stocks: Stocks, sites: Sites = null) -> Dictionary:
 	var out := {}
-	if stocks == null: return out
-	for p in stocks.piles:
-		if int(p.n) > 0 and not bool(p.get("cerrada", false)): out[p.tipo] = int(out.get(p.tipo, 0)) + int(p.n)
+	if stocks != null:
+		for p in stocks.piles:
+			if int(p.n) > 0 and not bool(p.get("cerrada", false)): out[p.tipo] = int(out.get(p.tipo, 0)) + int(p.n)
+		for k in stocks.loose:
+			if int(stocks.loose[k]) > 0: out[k] = int(out.get(k, 0)) + int(stocks.loose[k])
+	if sites != null:   # también lo guardado en despensas de casas, puestos de mercado y carboneras (fase 8 de Gemini)
+		for s in sites.sites:
+			if Sites.is_store(s):
+				var pantry := Sites.pantry_of(s)
+				for k in pantry:
+					if int(pantry[k]) > 0: out[k] = int(out.get(k, 0)) + int(pantry[k])
+				var fw := int(round(Sites.firewood_of(s)))
+				if fw > 0: out["leña"] = int(out.get("leña", 0)) + fw
+				var ch := int(round(Sites.charcoal_of(s)))
+				if ch > 0: out["carbon"] = int(out.get("carbon", 0)) + ch
+			elif bool(Sites.BUILDINGS[s.tipo].get("carbonera", false)):
+				var load_n := int(round(float(s.get("carga", 0))))
+				if load_n > 0: out["leña"] = int(out.get("leña", 0)) + load_n
 	return out
 
 ## Lo que había al empezar la estación `i` (para la flechita): lo del último día de la estación de antes; en la primera
@@ -171,15 +204,15 @@ func started() -> bool:
 	return _started
 
 ## Anota el día `day` que terminó. Devuelve el registro.
-func record(day: int, people: Array, dead: Array, stocks: Stocks, sites: Sites) -> Dictionary:
-	if not _started: start(people, stocks, sites, dead)
+func record(day: int, people: Array, dead: Array, stocks: Stocks, sites: Sites, roads: Roads = null) -> Dictionary:
+	if not _started: start(people, stocks, sites, dead, roads)
 	var unseen := {}
 	for d in dead:
 		if bool(d.get("enemigo", false)) or _dead_seen.has(int(d.id)): continue
 		unseen[int(d.id)] = {"causa": String(d.get("causa", "?")), "edad": float(d.get("edad", 99.0))}
 	var ch := people_change(_ids, people_rows(people, float(day)), unseen)
 	for id in unseen: _dead_seen[int(id)] = true   # contados: el que estaba y el que entró y murió el mismo día
-	var now := counters(stocks, sites)
+	var now := counters(stocks, sites, roads)
 	var r := {"d": day, "gente": people.size(), "ninos": 0, "adultos": 0, "ancianos": 0, "nac": ch.nac, "lleg": ch.lleg,
 		"fueron": ch.fueron, "muertes": ch.muertes, "hay": {}}
 	for p in people:
@@ -187,7 +220,7 @@ func record(day: int, people: Array, dead: Array, stocks: Stocks, sites: Sites) 
 		var key: String = {"nino": "ninos", "anciano": "ancianos"}.get(st, "adultos")
 		r[key] = int(r[key]) + 1
 	for k in ["hecho", "usado", "comido", "podrido", "quemado"]: r[k] = delta(now.get(k, {}), _last.get(k, {}))
-	r.hay = _piles_now(stocks)
+	r.hay = _piles_now(stocks, sites)
 	if not days.is_empty() and season_index(int(days.back().d)) == season_index(day): days.back().erase("hay")   # lo que hay, solo en el último día de cada estación (lo único que se lee; el guardado pesa menos)
 	_last = now
 	_ids.clear()
