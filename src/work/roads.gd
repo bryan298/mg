@@ -51,6 +51,7 @@ const LEVEL_INFO := {
 }
 
 var roads: Array = []              ## [{id, a, b, puntos: PackedVector3Array, tramos: [...], marcados: [...]}]
+var _by_id := {}                   ## id → Dictionary: búsqueda en O(1) para get_road (fase 10 de Gemini)
 var nodes := {}                    ## cruce → Vector3
 var next_id := 1
 var next_node := 1
@@ -399,6 +400,7 @@ func add(path: PackedVector3Array, ends: Array, trees: Array = [], marked_before
 	var road := {"id": id, "a": a, "b": b, "puntos": p2, "tramos": tramos, "marcados": mine, "prioridad": 0}
 	_set_mids(road)
 	roads.append(road)
+	_by_id[id] = road
 	_grid_dirty = true
 	changed.emit(id)
 	return {"id": id, "talar": cut}
@@ -500,6 +502,7 @@ func split(id: int, s: float) -> int:
 			roads[roads.find(r)] = road
 		else:
 			roads.append(road)
+		_by_id[int(h[4])] = road
 	_forget_road(id)   # los que iban a un tramo del camino partido sueltan la reserva (Roads.work los deja terminar si el tramo sigue empezando donde empezaba)
 	_grid_dirty = true
 	changed.emit(id)
@@ -566,6 +569,7 @@ func remove(id: int) -> Array:
 		back += n
 		if at == Vector3.INF: at = mid_of(r, k)
 	roads.erase(r)
+	_by_id.erase(id)
 	_forget_road(id)
 	var others := {}   # árbol → el camino que todavía lo necesita
 	for o in roads:
@@ -619,8 +623,17 @@ func touches_quad(q: Array) -> bool:
 			if FieldShape.distance_to(q, pr) < CLEAR: return true
 	return false
 
+func _rebuild_index() -> void:
+	_by_id.clear()
+	for r in roads: _by_id[int(r.id)] = r
+
 func get_road(id: int) -> Dictionary:
+	if _by_id.size() != roads.size(): _rebuild_index()
+	if _by_id.has(id):
+		var hit: Dictionary = _by_id[id]
+		if int(hit.get("id", -1)) == id: return hit
 	for r in roads:
+		_by_id[int(r.id)] = r
 		if int(r.id) == id: return r
 	return {}
 
@@ -1014,6 +1027,7 @@ func save_state() -> Dictionary:
 
 func load_state(d: Dictionary) -> void:
 	roads.clear()
+	_by_id.clear()
 	nodes.clear()
 	_held.clear()
 	_blocked.clear()
@@ -1037,6 +1051,7 @@ func load_state(d: Dictionary) -> void:
 			push_warning("[caminos] un camino guardado no se entiende: no se carga")
 			continue
 		roads.append(r)
+		_by_id[int(r.id)] = r
 		next_id = maxi(next_id, int(r.id) + 1)
 	for id in nodes.keys():   # los cruces sin caminos
 		if not roads.any(func(o): return int(o.a) == int(id) or int(o.b) == int(id)): nodes.erase(id)

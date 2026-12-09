@@ -132,6 +132,9 @@ func _process(delta: float) -> void:
 
 func _someone_near(c: Vector3) -> bool:
 	if people == null: return false
+	var r2 := OPEN_M * OPEN_M
 	for p in people.all():
-		if Vector2((p as Person).position.x - c.x, (p as Person).position.z - c.z).length() < OPEN_M: return true
+		var dx := absf((p as Person).position.x - c.x)
+		var dz := absf((p as Person).position.z - c.z)
+		if dx < OPEN_M and dz < OPEN_M and dx * dx + dz * dz < r2: return true
 	return false

@@ -85,7 +85,8 @@ func _process(delta: float) -> void:
 			tear_shown.append(s.id)
 			cold_shown.erase(s.id)   # la que se demuele lleva su medallón, no el del frío
 	var mm := _cold.multimesh
-	mm.instance_count = cold_shown.size() + tear_shown.size()
+	var want_mm := cold_shown.size() + tear_shown.size()
+	if mm.instance_count != want_mm: mm.instance_count = want_mm
 	var all: Array = cold_shown + tear_shown
 	for i in all.size():
 		var s := sites.get_site(all[i])

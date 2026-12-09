@@ -44,6 +44,12 @@ var _rubble_mm := {}               ## tipo de piedrita → [MultiMeshInstance3D 
 var _chips: Array = []             ## partículas, se reusan
 var _chip_i := 0
 var _dirty := true
+var _site_footprints := {}         ## id → firma de huella: evita reconstruir tocones en cada tick de obra o fuego (fase 10 de Gemini)
+
+static func _footprint_sig(s: Dictionary) -> String:
+	if s.is_empty(): return ""
+	if Walls.is_wall(String(s.tipo)): return "%s|%s|%s" % [String(s.tipo), str(s.get("a", Vector3.ZERO)), str(s.get("b", Vector3.ZERO))]
+	return "%s|%s|%.2f" % [String(s.tipo), str(s.get("pos", Vector3.ZERO)), Sites.cover_radius(String(s.tipo), s)]
 
 func setup(p_harvest: Harvest, p_veg: VegetationView, p_people: People, p_sites: Sites, p_terrain: TerrainData) -> void:
 	harvest = p_harvest
@@ -54,8 +60,15 @@ func setup(p_harvest: Harvest, p_veg: VegetationView, p_people: People, p_sites:
 	harvest.changed.connect(_on_changed)
 	harvest.regrown.connect(func(_id: int): _dirty = true)   # el retoño que creció (replantar): sin tocón
 	if sites:
-		sites.changed.connect(func(_id: int): _dirty = true)
-		sites.removed.connect(func(_id: int): _dirty = true)
+		sites.changed.connect(func(id: int):
+			var sig := _footprint_sig(sites.get_site(id))
+			if sig != String(_site_footprints.get(id, "")):
+				if sig == "": _site_footprints.erase(id)
+				else: _site_footprints[id] = sig
+				_dirty = true)
+		sites.removed.connect(func(id: int):
+			_site_footprints.erase(id)
+			_dirty = true)
 	for i in 10: _chips.append(_make_chips())
 	Clock.day_changed.connect(func(_d: int): refresh_fruit())
 	refresh_fruit()
@@ -294,7 +307,10 @@ static func leftovers(h: Harvest, base_of: Callable, clear: Array) -> Array:
 		var at: Vector3 = n.get("c", n.pos)
 		var hidden := false
 		for c in clear:
-			if Vector2(at.x - c[0].x, at.z - c[0].z).length() < float(c[1]): hidden = true
+			var r_c := float(c[1])
+			if Vector2(at.x - c[0].x, at.z - c[0].z).length_squared() < r_c * r_c:
+				hidden = true
+				break
 		if hidden: continue
 		var seed := int(id) * 7919 + 17
 		var base: Transform3D = base_of.call(n.kind, n.idx)

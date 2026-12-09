@@ -15,6 +15,7 @@ var terrain: TerrainData = null
 var mode := COMBAT
 var shown: int = 0                 ## cuántas se ven ahora (para las sondas)
 var _buf := PackedFloat32Array()
+var _uploads: int = 0              ## cuántas veces se subió `multimesh.buffer` a GPU (fase 10 de Gemini)
 
 func setup(p_people: People, p_terrain: TerrainData) -> void:
 	people = p_people
@@ -53,11 +54,21 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(_delta: float) -> void:
 	if people == null: return
+	var mm := multimesh
+	if mode == NONE:
+		if shown != 0 or mm.visible_instance_count != 0:
+			mm.visible_instance_count = 0
+			shown = 0
+		return
 	var list: Array = people.all()
 	var n := 0
 	for p in list:
 		if visible_for(p.combat_left, mode) and not p.hidden(): n += 1
-	var mm := multimesh
+	if n == 0:   # sin barras visibles: no recorre por segunda vez ni reenvía 20 KB a la GPU cada cuadro (fase 10 de Gemini)
+		if shown != 0 or mm.visible_instance_count != 0:
+			mm.visible_instance_count = 0
+			shown = 0
+		return
 	if mm.instance_count < n:
 		mm.instance_count = ((n + 63) / 64) * 64
 	if _buf.size() != mm.instance_count * 16: _buf.resize(mm.instance_count * 16)
@@ -76,5 +87,6 @@ func _process(_delta: float) -> void:
 		_buf[o + 13] = 0.0; _buf[o + 14] = 0.0; _buf[o + 15] = 0.0
 		o += 16
 	mm.buffer = _buf
+	_uploads += 1
 	mm.visible_instance_count = n
 	shown = n

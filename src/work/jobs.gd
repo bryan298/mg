@@ -53,6 +53,13 @@ static func cupos(places: Array, adults: int, season: int = -1) -> Dictionary:
 static func can_work(p: Person, day: float) -> bool:
 	return p.stage(day) in ["adulto", "anciano"]   # los ancianos conservan su oficio (como Farthest Frontier: el usuario, 4-dic)
 
+## La firma de una obra que afecta a `Jobs.assign` (fase 10 de Gemini): solo cambia cuando una obra con puestos
+## cambia de estado, cupo, automático o posición (ignora entregas, trabajo en obra, fuego o salinas).
+static func site_sig(s: Dictionary) -> String:
+	if s.is_empty() or int(Sites.BUILDINGS.get(String(s.get("tipo", "")), {}).get("puestos", 0)) <= 0: return ""
+	var auto_on := bool(s.get("auto", true))
+	return "%s|%s|%d|%s" % [String(s.get("estado", "")), str(auto_on), -1 if auto_on else int(s.get("cupo", 0)), str(s.get("pos", Vector3.ZERO))]
+
 ## Reparte los puestos (puro con los datos): saca a los que sobran y a los de un edificio que ya
 ## no está, y llena lo que falta con el adulto libre más cerca. Escribe `p.job` y el cupo de
 ## los automáticos (para el panel); devuelve los cambios [[persona, puesto viejo, puesto nuevo]].
@@ -70,27 +77,49 @@ static func assign(people: Array, sites: Sites, day: float) -> Array:
 	var want := cupos(places, adults.size(), GameClock.season_of(int(day)))
 	for s in places:
 		s["cupo"] = int(want[s.id])
+	# Precalcula la base de cada adulto y agrupa en 1 pasada para no llamar get_site dentro de sort_custom (fase 10 de Gemini)
+	var bases := {}
+	var by_job := {}
+	var free: Array = []
+	for p in adults:
+		bases[p.id] = base_of(p, sites)
+		if p.job >= 0:
+			if not by_job.has(p.job): by_job[p.job] = []
+			(by_job[p.job] as Array).append(p)
+		else:
+			free.append(p)
 	# Los que sobran en un edificio: se van los más lejos de él
 	for s in places:
-		var here := adults.filter(func(p): return p.job == s.id)
+		var here: Array = by_job.get(s.id, [])
 		var extra: int = here.size() - int(want[s.id])
 		if extra <= 0: continue
-		here.sort_custom(func(a, b): return _d2(a, s, sites) > _d2(b, s, sites))
+		var spos: Vector3 = s.pos
+		here.sort_custom(func(a, b):
+			var ba: Vector3 = bases[a.id]
+			var bb: Vector3 = bases[b.id]
+			return Vector2(ba.x - spos.x, ba.z - spos.z).length_squared() > Vector2(bb.x - spos.x, bb.z - spos.z).length_squared())
 		for k in extra:
 			changes.append([here[k].id, s.id, -1])
 			here[k].job = -1
+			free.append(here[k])
+		by_job[s.id] = here.slice(extra)
 	# Lo que falta: el adulto libre que vive más cerca (el empate, por llegada)
 	for s in places:
-		var missing: int = int(want[s.id]) - adults.filter(func(p): return p.job == s.id).size()
-		if missing <= 0: continue
-		var free := adults.filter(func(p): return p.job < 0)
+		var cur_n: int = (by_job.get(s.id, []) as Array).size()
+		var missing: int = int(want[s.id]) - cur_n
+		if missing <= 0 or free.is_empty(): continue
+		var spos: Vector3 = s.pos
 		free.sort_custom(func(a, b):
-			var da := _d2(a, s, sites)
-			var db := _d2(b, s, sites)
+			var ba: Vector3 = bases[a.id]
+			var bb: Vector3 = bases[b.id]
+			var da := Vector2(ba.x - spos.x, ba.z - spos.z).length_squared()
+			var db := Vector2(bb.x - spos.x, bb.z - spos.z).length_squared()
 			return da < db or (da == db and a.id < b.id))
-		for k in mini(missing, free.size()):
+		var take := mini(missing, free.size())
+		for k in take:
 			changes.append([free[k].id, -1, s.id])
 			free[k].job = s.id
+		free = free.slice(take)
 	return changes
 
 ## De dónde sale cada día (paso 10c): la puerta de su casa; sin casa, donde está.

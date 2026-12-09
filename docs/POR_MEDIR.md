@@ -47,4 +47,12 @@ Ilda (1234, vejez), Ilda (4242, vejez).
   su manta (mirar muertes por heridas sin casa).
 - **La torre de vigía** (8-dic, Watchtower): si el jugador emulado pone una, cuántas flechas gasta por día, cuántos lobos y
   jabalíes mata, si el vigía baja a comer y a abrigarse en invierno, y si lo cazado le llega al cazador.
+- **Las fases 7 a 10 de Gemini** (8-dic, `gemini/arreglos-fases-7-10`): «una casa, una familia» también en `Homes.plan`
+  (paso 0), `FamiliesRun.home_for` y `ArrivalsRun.free_beds` (sin casas en demolición: pueden llegar menos botes si las
+  únicas camas libres son de casas mejoradas ya ocupadas por familias); `Barrows.near_free` y el boyero/`Oxen.hold`
+  respetan depósitos y corrales inalcanzables; el mercado por área ya no tapa `Market.COUNTER` en la malla de navegación;
+  `People.add_family` ya no cancela los caminos del resto de la aldea al desembarcar; `PeopleSim.world_changed(areas)`
+  conserva los caminos lejanos cuando termina una obra que no es muro; y `Ledger` cuenta materiales en obras/caminos en
+  `usado` y despensas/puestos en `hay`. Mirar: llegadas por mar con casas nivel 2–3, cierres de `Ledger`, atención en
+  mostradores del mercado por área y tiempo de cuadro (`step_us`) a ×5 con aldeas grandes.
 

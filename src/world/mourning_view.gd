@@ -26,15 +26,19 @@ func setup(p_sites: Sites, p_people: People) -> void:
 	sites.removed.connect(func(id: int): _clear(id))
 
 ## Las casas con alguien de luto (puro con los datos): ids de las chozas terminadas donde vive alguien
-## con `grief`.
+## con `grief`, en O(N + S) indexando las casas válidas una vez (fase 10 de Gemini).
 static func mourning_houses(list: Array, ppl: Array) -> Array:
+	var valid_homes := {}
+	for s in list:
+		if String(s.estado) == "lista" and Sites.BUILDINGS[s.tipo].has("camas"):
+			valid_homes[int(s.id)] = true
 	var out: Array = []
+	var seen := {}
 	for p in ppl:
-		if p.grief.is_empty() or p.home < 0 or p.home in out: continue
-		for s in list:
-			if int(s.id) == p.home and String(s.estado) == "lista" and Sites.BUILDINGS[s.tipo].has("camas"):
-				out.append(p.home)
-				break
+		if p.grief.is_empty() or p.home < 0 or seen.has(p.home): continue
+		if valid_homes.has(p.home):
+			seen[p.home] = true
+			out.append(p.home)
 	return out
 
 func _process(delta: float) -> void:

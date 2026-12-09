@@ -97,6 +97,9 @@ func _process(delta: float) -> void:
 	if wildlife == null or not _nav_ready(): return
 	tick(delta)
 
+var _folks_grid := {}              ## Vector2i(x/LOD_NEAR, z/LOD_NEAR) → [Person, …]: LOD de animales en O(1) (fase 10 de Gemini)
+var _folks_grid_list: Array = []
+
 ## Un cuadro de `delta` segundos de juego (las pruebas lo llaman directo).
 func tick(delta: float) -> void:
 	_frame += 1
@@ -105,6 +108,7 @@ func tick(delta: float) -> void:
 		_give_path(int(r[0]), r[1])
 	var cam := camera.global_position if camera else Vector3.INF
 	var folks := _folks()
+	_build_folks_grid(folks)
 	for id in wildlife.animals.keys():
 		var a: Dictionary = wildlife.animals[id]
 		var b := _body(id)
@@ -112,6 +116,14 @@ func tick(delta: float) -> void:
 		var dt: float = b.lod.take(delta, _frame, 1 if near else LOD_EVERY)
 		for s in SimStep.split(dt):
 			_step(a, b, s, folks)
+
+func _build_folks_grid(folks: Array) -> void:
+	_folks_grid.clear()
+	_folks_grid_list = folks
+	for p in folks:
+		var cell := Vector2i(int(floor(p.position.x / LOD_NEAR)), int(floor(p.position.z / LOD_NEAR)))
+		if not _folks_grid.has(cell): _folks_grid[cell] = []
+		(_folks_grid[cell] as Array).append(p)
 
 ## La gente que el animal puede ver: afuera (no adentro de una casa) y que no sea un bebé.
 func _folks() -> Array:
@@ -123,9 +135,25 @@ func _folks() -> Array:
 	return out
 
 func _near(pos: Vector3, cam: Vector3, folks: Array) -> bool:
-	if cam != Vector3.INF and Vector2(cam.x - pos.x, cam.z - pos.z).length() < LOD_NEAR * 1.5: return true
+	var cam_r := LOD_NEAR * 1.5
+	if cam != Vector3.INF and Vector2(cam.x - pos.x, cam.z - pos.z).length_squared() < cam_r * cam_r: return true
+	var r2 := LOD_NEAR * LOD_NEAR
+	if _folks_grid_list == folks and not _folks_grid.is_empty():
+		var cx := int(floor(pos.x / LOD_NEAR))
+		var cz := int(floor(pos.z / LOD_NEAR))
+		for dx in [-1, 0, 1]:
+			for dz in [-1, 0, 1]:
+				var cell := Vector2i(cx + dx, cz + dz)
+				if not _folks_grid.has(cell): continue
+				for p in _folks_grid[cell]:
+					var ddx := absf(p.position.x - pos.x)
+					var ddz := absf(p.position.z - pos.z)
+					if ddx < LOD_NEAR and ddz < LOD_NEAR and ddx * ddx + ddz * ddz < r2: return true
+		return false
 	for p in folks:
-		if Vector2(p.position.x - pos.x, p.position.z - pos.z).length() < LOD_NEAR: return true
+		var ddx := absf(p.position.x - pos.x)
+		var ddz := absf(p.position.z - pos.z)
+		if ddx < LOD_NEAR and ddz < LOD_NEAR and ddx * ddx + ddz * ddz < r2: return true
 	return false
 
 ## Un sub-paso de un animal: mira alrededor cada THINK_S y se mueve.

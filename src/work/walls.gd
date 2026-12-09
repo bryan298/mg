@@ -308,6 +308,33 @@ static func path_crosses(pts: PackedVector3Array, lines: Array) -> bool:
 			if cross_t(pts[i - 1], pts[i], ln[0], ln[1], 0.0, 0.0) >= 0.0: return true
 	return false
 
+## Quienes de `people` (vivos y fuera de la cuna) no llegan a `camp` por `find_fn(a, b) -> PackedVector3Array`
+## (fase 10 de Gemini: deduplica por celda de 2,5 m lejos de muros y aprovecha los puntos del camino exitoso
+## para no repetir cientos de `find_path` síncronos en un solo cuadro).
+const ENCLOSE_CELL: float = 2.5
+static func apart_from_camp(people: Array, camp: Vector3, find_fn: Callable, wall_lines: Array) -> Array:
+	var apart: Array = []
+	var cell_ok := {}   # Vector2i → bool (solo para celdas sin un muro pegado que pueda partirlas en dos)
+	for p in people:
+		if p.health <= 0.0 or p.in_cradle: continue
+		if Vector2(p.position.x - camp.x, p.position.z - camp.z).length() < 3.0: continue
+		var cell := Vector2i(int(floor(p.position.x / ENCLOSE_CELL)), int(floor(p.position.z / ENCLOSE_CELL)))
+		var safe_cell := not near(p.position, wall_lines, ENCLOSE_CELL)
+		if safe_cell and cell_ok.has(cell):
+			if not bool(cell_ok[cell]): apart.append(p)
+			continue
+		var path: PackedVector3Array = find_fn.call(p.position, camp)
+		var ok := path.size() > 0 and Vector2(path[path.size() - 1].x - camp.x, path[path.size() - 1].z - camp.z).length() < 3.0
+		if safe_cell: cell_ok[cell] = ok
+		if ok:
+			for pt in path:
+				var pc := Vector2i(int(floor(pt.x / ENCLOSE_CELL)), int(floor(pt.z / ENCLOSE_CELL)))
+				if not cell_ok.has(pc) and not near(pt, wall_lines, ENCLOSE_CELL):
+					cell_ok[pc] = true
+		else:
+			apart.append(p)
+	return apart
+
 ## El aviso de quién quedó encerrado (puro). `camp_out`: el campamento tiene salida; `with_camp`: cuántos están del
 ## lado del campamento; `apart`: los nombres de los que no llegan al campamento; `trapped`: de esos, los que no tienen
 ## salida. "" si nadie quedó encerrado.

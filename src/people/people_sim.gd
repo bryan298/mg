@@ -119,6 +119,15 @@ var _hold := {}
 var homes_dirty := true            ## cambiaron los puestos o la gente: revisar quién vive dónde ya (10c)
 var _homes_t := 0.0
 var world_version: int = 0         ## sube en world_changed() (para revalidar la playa de llegadas: fase 8 de Gemini)
+var _water_frame: int = -1         ## cachés por cuadro para _decide (fase 10 de Gemini: evita O(N²) al amanecer)
+var _water_cache: Array = []
+var _fallen_frame: int = -1
+var _fallen_cache: Array = []
+var _rescues_frame: int = -1
+var _rescues_cache := {}
+var _taken_frame: int = -1
+var _taken_grid := {}              ## Vector2i(x/40, z/40) → [[Person, Vector3], …]
+var _taken_spots := {}             ## person_id → [Vector2i, Array] (entrada viva en _taken_grid)
 
 func setup(p_people: People, p_terrain: TerrainData, p_map: RID, p_camp: Vector3) -> void:
 	people = p_people
@@ -328,13 +337,14 @@ func _walk_only(p: Person, delta: float) -> float:
 	if p.walking: p.heading = w.heading()
 	return delta - rest_t
 
-## Cambió lo que tapa el paso y la malla ya está al día (main.gd, fase 3 de Gemini, 8-dic): el que estaba caminando pide
-## de nuevo su camino (el que tenía podía cruzar la cerca de una obra recién terminada) y lo que había quedado de lado
-## vuelve a probarse.
-func world_changed() -> void:
+## Cambió lo que tapa el paso y la malla ya está al día (main.gd, fases 3 y 10 de Gemini): el que estaba caminando
+## pide de nuevo su camino (si `areas` viene con [[centro, radio], …], solo quienes caminaban cerca de la obra nueva o
+## demolida; vacío, todos) y lo que había quedado de lado vuelve a probarse.
+func world_changed(areas: Array = []) -> void:
 	world_version += 1
 	for p in people.all():
 		if not _walks.has(p.id) and not _waiting.has(p.id): continue
+		if not areas.is_empty() and not _walk_touches_areas(p, areas): continue
 		p.walking = false
 		_walks.erase(p.id)
 		_routes.erase(p.id)
@@ -345,6 +355,27 @@ func world_changed() -> void:
 	if sites: sites.clear_unreachable()
 	if harvest: harvest.clear_unreachable()
 	if fields: fields.clear_unreachable()
+
+func _walk_touches_areas(p: Person, areas: Array) -> bool:
+	var pts := PackedVector3Array()
+	if _walks.has(p.id):
+		pts = (_walks[p.id].walk as PathWalk).points
+	else:
+		var st := p.current_step()
+		if st.get("k") == "ir":
+			var tg := Plan.target(st)
+			pts = PackedVector3Array([p.position, Vector3(tg.x, p.position.y, tg.y)])
+		else:
+			pts = PackedVector3Array([p.position])
+	for ar in areas:
+		var c: Vector3 = ar[0]
+		var rad := float(ar[1])
+		if Vector2(p.position.x - c.x, p.position.z - c.z).length_squared() <= rad * rad: return true
+		for i in pts.size():
+			var q := pts[i]
+			if Vector2(q.x - c.x, q.z - c.z).length_squared() <= rad * rad: return true
+			if i > 0 and Walls.dist_to(pts[i - 1], q, c) <= rad: return true
+	return false
 	if roads: roads.clear_unreachable()
 	burials.clear_unreachable()
 
@@ -1691,13 +1722,21 @@ func _next(p: Person) -> void:
 	p.step += 1
 	p.step_t = 0.0
 
+func _water_sources() -> Array:
+	if frame > 0 and _water_frame == frame: return _water_cache
+	var out: Array = water + sites.water_points() if sites else water
+	if frame > 0:
+		_water_frame = frame
+		_water_cache = out
+	return out
+
 func _decide(p: Person) -> void:
 	if people.get_person(p.id) == null: return   # ya no está (murió en este cuadro): no decide ni reserva nada
 	_drop(p)
 	# El agua: el pozo viejo, los lagos y los pozos que puso el jugador (10c)
 	var fallen := fallen_people()   # los caídos (12c): el rescate (y lo demás de la caza, solo para el cazador: el revisor)
 	var d := Decider.choose(p, {"hour": Clock.hour, "camp": camp, "from": p.position, "taken": _taken_near(p),
-		"stocks": stocks, "water": water + sites.water_points() if sites else water, "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites, "fields": fields, "roads": roads, "oxen": oxen, "ox_hold": _ox_hold() if Decider.is_laborer(p, Clock.day) else {},
+		"stocks": stocks, "water": _water_sources(), "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites, "fields": fields, "roads": roads, "oxen": oxen, "ox_hold": _ox_hold() if Decider.is_laborer(p, Clock.day) else {},
 		"day": Clock.day, "now": now_hours(), "job": job_site(p), "home": _home_of(p), "air": air_c, "weather": _weather, "deaths": deaths, "burials": burials, "wildlife": wildlife, "hunts": _hunts_for(p) if _is_hunter(p) else {}, "wild_state": _wild_state,
 		"coatless": _coatless(), "danger": _danger, "wolf_danger": func(pos: Vector3) -> bool: return wildlife_run != null and wildlife_run.danger_at(pos, 8.0, ["lobo"]), "fallen": fallen, "rescues": _rescues_for(p) if not fallen.is_empty() else {}, "pile_ok": func(i: int) -> bool: return not vetoed(p.id, "p%d" % i), "wolf_near": _wolf_near, "bed_of": _bed_of, "bed_near": _bed_near,
 		"care_hut": _care_hut, "care_bed": func(pos: Vector3) -> Array: return _care_bed(pos, p), "patients_of": _patients_of})
@@ -1711,6 +1750,8 @@ func _decide(p: Person) -> void:
 		if rub != "": stats["repartos_" + rub] = stats.get("repartos_" + rub, 0) + 1
 	p.step = 0
 	p.step_t = 0.0
+	_sync_taken_person(p)
+	if not fallen.is_empty() and _plan_has(p, ["rescatar", "acostar"]): _rescues_frame = -1
 	if d.reserve >= 0 and stocks: stocks.reserve(d.reserve, p.id, int(d.get("reserve_n", 1)))
 	if d.get("reserve_node", -1) >= 0 and harvest: harvest.reserve(d.reserve_node, p.id, d.get("reserve_job", false))
 	if sites and not d.get("reserve_haul", []).is_empty(): sites.reserve_haul(d.reserve_haul[0], d.reserve_haul[1], p.id, int(d.reserve_haul[2]) if d.reserve_haul.size() > 2 else 1)
@@ -1728,7 +1769,9 @@ func _decide(p: Person) -> void:
 	if sites and d.get("reserve_barrow", -1) >= 0: sites.barrows.claim(sites.get_site(d.reserve_barrow), p.id)   # al final: las otras reservas sueltan lo suyo
 	if oxen and d.get("reserve_ox", -1) >= 0: oxen.claim(int(d.reserve_ox), p.id)
 	if not d.get("reserve_burial", []).is_empty(): burials.claim(int(d.reserve_burial[0]), p.id, int(d.reserve_burial[1]), int(d.reserve_burial[2]))
-	if not d.get("reserve_haul", []).is_empty() or d.get("reserve_ox", -1) >= 0: _hold_frame = -1   # cambió lo que falta o quién lleva a cuál: lo que esperan los bueyes se vuelve a calcular
+	var rh: Array = d.get("reserve_haul", [])
+	if oxen != null and (d.get("reserve_ox", -1) >= 0 or (not rh.is_empty() and String(rh[1]) in Oxen.DRAG_KINDS)):
+		_hold_frame = -1   # solo si hay bueyes y cambió un buey o un material que arrastran los bueyes (fase 10 de Gemini)
 	stats.decisions += 1
 
 ## ¿Lo que lleva lo cargó en su puesto? (el plan del reparto: un paso "despensa" con "n" sobre su puesto, ya hecho)
@@ -1804,6 +1847,9 @@ func leave(fam: Array) -> void:
 		for o in people.all():
 			if o.partner == q.id and not o.id in ids: o.partner = -1
 	for q in fam: people.remove(q.id)
+	_fallen_frame = -1
+	_rescues_frame = -1
+	_taken_frame = -1
 	_last_left = float(Clock.day) + Clock.hour / 24.0
 	jobs_dirty = true
 	stats["left"] = stats.get("left", 0) + fam.size()
@@ -2159,6 +2205,8 @@ func _set_plan(p: Person, plan: Array) -> void:
 	_serial[p.id] = _serial.get(p.id, 0) + 1   # sus caminos pedidos ya no valen
 	p.plan = plan
 	p.step = 0
+	_rescues_frame = -1
+	_sync_taken_person(p)
 	p.step_t = 0.0
 	p.walking = false
 
@@ -2325,6 +2373,9 @@ func _bell_tick() -> void:
 			s["tocador"] = best.id
 			_set_plan(best, [Plan.flee(spot, "corre a tocar la campana"), Plan.ring_bell(bell, s.pos, RING_S, "toca la campana")])
 			ringer = best
+	var bell_homes: Array = []
+	for hs in sites.sites:
+		if Sites.is_home(hs) and String(hs.estado) == "lista": bell_homes.append(hs)
 	for q in people.all():
 		if q == ringer or q.out_of_reach() or q.fallen >= 0.0 or q.carried_by >= 0 or q.in_cradle: continue   # el vigía sigue arriba
 		if Vector2(q.position.x - s.pos.x, q.position.z - s.pos.z).length() > BELL_SEND_M: continue
@@ -2345,7 +2396,7 @@ func _bell_tick() -> void:
 		if hungry:
 			_bell_out[q.id] = now   # primero come y toma
 			continue
-		_shelter_from_bell(q, bell)
+		_shelter_from_bell(q, bell, bell_homes)
 
 ## La enfermedad (12f), cada NEED_STEP: junta las horas con frío (o las suelta al calor), lo puede resfriar
 ## y se le pasa cuando se cumple. El azar es suyo (Sickness.roll: la semilla, la persona y la hora).
@@ -2553,11 +2604,12 @@ func _can_ring(q: Person) -> bool:
 	return not String(q.current_step().get("k", "")) in ["pelear", "caido", "rescatar", "acostar", "curar", "curarse", "refugiarse"] and q.current_step().get("huye", false) != true
 
 ## Se mete en la casa más cerca, a paso ligero, y se queda mientras suene (sin ninguna casa, en su manta, a la vista).
-func _shelter_from_bell(q: Person, bell: int) -> void:
+func _shelter_from_bell(q: Person, bell: int, pre_homes: Variant = null) -> void:
 	var best := Vector3.INF
 	var best_home := -1
 	var best_d := INF
-	for h in sites.sites:
+	var homes_list: Array = pre_homes if pre_homes is Array else (sites.sites if sites else [])
+	for h in homes_list:
 		if not Sites.is_home(h) or String(h.estado) != "lista": continue
 		var door := Sites.door_of(h)
 		var d := Vector2(door.x - q.position.x, door.z - q.position.z).length()
@@ -2663,6 +2715,8 @@ func _say_boar(den: int, text: String, level: String) -> void:
 ## cerca que no esté en peligro.
 func fall(p: Person) -> void:
 	p.fallen = float(Clock.day) + Clock.hour / 24.0
+	_fallen_frame = -1
+	_rescues_frame = -1
 	_set_plan(p, [Plan.fallen("está tendida: no puede más" if p.sex == "f" else "está tendido: no puede más")])
 	stats["caidos"] = int(stats.get("caidos", 0)) + 1
 	var hours := int(ceil(bleed_hours_left(p.health)))
@@ -2746,7 +2800,15 @@ func vetoed(pid: int, target: String) -> bool:
 
 ## Los caídos que `p` no tiene que ir a levantar: los de rescues() y los que desde donde está no alcanza (fase 3).
 func _rescues_for(p: Person) -> Dictionary:
-	var out := rescues()
+	var base: Dictionary
+	if frame > 0 and _rescues_frame == frame:
+		base = _rescues_cache
+	else:
+		base = rescues()
+		if frame > 0:
+			_rescues_frame = frame
+			_rescues_cache = base
+	var out := base.duplicate()
 	for q in fallen_people():
 		if vetoed(p.id, "h%d" % q.id): out[q.id] = -1
 	return out
@@ -2772,7 +2834,18 @@ func rescues() -> Dictionary:
 	return out
 
 func fallen_people() -> Array:
-	return people.all().filter(func(q): return q.fallen >= 0.0 and q.carried_by < 0)
+	if frame > 0 and _fallen_frame == frame:
+		var ok := true
+		for q in _fallen_cache:
+			if (q as Person).fallen < 0.0 or (q as Person).carried_by >= 0:
+				ok = false
+				break
+		if ok: return _fallen_cache
+	var list := people.all().filter(func(q): return q.fallen >= 0.0 and q.carried_by < 0)
+	if frame > 0:
+		_fallen_frame = frame
+		_fallen_cache = list
+	return list
 
 ## El caído: pierde vida (en el suelo, BLEED_PER_HOUR; al hombro, la mitad); al hombro, va donde va el
 ## que lo lleva. Sin vida, muere de sus heridas.
@@ -3041,16 +3114,72 @@ func now_hours() -> float:
 
 ## Los lugares de los demás cerca de `p` (a menos de 40 m): adonde van los que caminan y
 ## donde están los que no. Para que nadie elija pararse metido en otro.
+## Con `frame > 0`, usa una grilla espacial de 40 m por cuadro para evitar O(N²) en picos de decisiones (fase 10 de Gemini).
+const TAKEN_CELL: float = 40.0
+
+static func _taken_spot_of(o: Person) -> Vector3:
+	var st: Dictionary = o.current_step()
+	if st.get("k") == "ir":
+		var tg := Plan.target(st)
+		return Vector3(tg.x, 0.0, tg.y)
+	return o.position
+
+func _ensure_taken_grid() -> void:
+	if _taken_frame == frame: return
+	_taken_frame = frame
+	_taken_grid.clear()
+	_taken_spots.clear()
+	for o in people.all():
+		if o.out_of_reach() or o.carried_by >= 0: continue
+		var cell := Vector2i(int(floor(o.position.x / TAKEN_CELL)), int(floor(o.position.z / TAKEN_CELL)))
+		var entry := [o, _taken_spot_of(o)]
+		if not _taken_grid.has(cell): _taken_grid[cell] = []
+		(_taken_grid[cell] as Array).append(entry)
+		_taken_spots[o.id] = [cell, entry]
+
+func _sync_taken_person(p: Person) -> void:
+	if frame <= 0 or _taken_frame != frame: return
+	var valid := not p.out_of_reach() and p.carried_by < 0
+	if _taken_spots.has(p.id):
+		var old_pair: Array = _taken_spots[p.id]
+		var old_cell: Vector2i = old_pair[0]
+		var entry: Array = old_pair[1]
+		if not valid:
+			if _taken_grid.has(old_cell): (_taken_grid[old_cell] as Array).erase(entry)
+			_taken_spots.erase(p.id)
+			return
+		entry[1] = _taken_spot_of(p)
+		var new_cell := Vector2i(int(floor(p.position.x / TAKEN_CELL)), int(floor(p.position.z / TAKEN_CELL)))
+		if new_cell != old_cell:
+			if _taken_grid.has(old_cell): (_taken_grid[old_cell] as Array).erase(entry)
+			if not _taken_grid.has(new_cell): _taken_grid[new_cell] = []
+			(_taken_grid[new_cell] as Array).append(entry)
+			old_pair[0] = new_cell
+	elif valid:
+		var cell := Vector2i(int(floor(p.position.x / TAKEN_CELL)), int(floor(p.position.z / TAKEN_CELL)))
+		var entry := [p, _taken_spot_of(p)]
+		if not _taken_grid.has(cell): _taken_grid[cell] = []
+		(_taken_grid[cell] as Array).append(entry)
+		_taken_spots[p.id] = [cell, entry]
+
 func _taken_near(p: Person) -> Array:
 	var out: Array = []
+	if frame > 0:
+		_ensure_taken_grid()
+		var cx := int(floor(p.position.x / TAKEN_CELL))
+		var cz := int(floor(p.position.z / TAKEN_CELL))
+		for dx in [-1, 0, 1]:
+			for dz in [-1, 0, 1]:
+				var cell := Vector2i(cx + dx, cz + dz)
+				if not _taken_grid.has(cell): continue
+				for entry in _taken_grid[cell]:
+					var o: Person = entry[0]
+					if o == p or absf(o.position.x - p.position.x) > 40.0 or absf(o.position.z - p.position.z) > 40.0: continue
+					out.append(entry[1])
+		return out
 	for o in people.all():
 		if o == p or o.out_of_reach() or o.carried_by >= 0 or absf(o.position.x - p.position.x) > 40.0 or absf(o.position.z - p.position.z) > 40.0: continue   # el vigía está arriba y el que va al hombro no ocupa otro lugar (fase 2 de Gemini, 8-dic)
-		var st: Dictionary = o.current_step()
-		if st.get("k") == "ir":
-			var tg := Plan.target(st)
-			out.append(Vector3(tg.x, 0.0, tg.y))
-		else:
-			out.append(o.position)
+		out.append(_taken_spot_of(o))
 	return out
 
 ## Corta lo que está haciendo (una urgencia, un ataque, la campana, una prueba): limpia su
@@ -3148,6 +3277,8 @@ func interrupt(p: Person) -> void:
 	p.plan = []
 	p.step = 0
 	p.step_t = 0.0
+	_rescues_frame = -1
+	_sync_taken_person(p)
 	stats.interrupts += 1
 
 ## Algo lastima a alguien (`cause`: "lobos", "hambre", "frío"…). Si es un ENEMIGO (lobos,
@@ -3176,6 +3307,9 @@ func _maybe_hurt(p: Person, what: String) -> void:
 func die(p: Person, cause: String) -> void:
 	if people.get_person(p.id) == null: return
 	_drop(p)   # suelta lo reservado y devuelve lo que tenía en la mano
+	_fallen_frame = -1
+	_rescues_frame = -1
+	_taken_frame = -1
 	stats.deaths += 1
 	var who := p.name
 	var id := p.id

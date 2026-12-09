@@ -4560,6 +4560,36 @@ El usuario preguntó qué cosa básica faltaba y eligió las cuatro primeras: de
 - 1067 pruebas (31 nuevas). Las 77 sondas: 1179 OK; las tres fallas son de las que apuntan con el ratón (el fantasma de `sonda_obra`, la nota de la panadería de `sonda_menu_construir`) y pasan corridas solas.
 - Las fases 7 a 10 las arregla Gemini en su rama (pedido del usuario: ponerlo a prueba); las reglas para arreglar están en `docs/AUDITORIA_GEMINI.md`, 0b.
 
+## Las fases 7 a 10 de la auditoría, arregladas por Gemini (8 de diciembre)
+
+- Rama `gemini/arreglos-fases-7-10` desde `212bae8` (`reinicio`), con un commit por fase y 34 pruebas nuevas en `test_revision_fase7.gd` (11), `test_revision_fase8.gd` (7), `test_revision_fase9.gd` (7) y `test_revision_fase10.gd` (9): 1101 de 1101 pruebas en verde en 100 archivos, `COMPILADOS=355 FALLAS=0`, y 16 sondas de paso fijo de las áreas tocadas con 328 OK y 0 fallas (`arreglos_gemini_fases_7_10.md`).
+- **Fase 7 (obras, caminos, bueyes, carretillas y herramientas):**
+  - `Barrows.near_free` saltea depósitos inalcanzables (`sites.blocked`), evitando el bucle infinito de acarreo con carretilla y piedra de caminos;
+  - `_on_site_cancelled` ya estaba resuelto en la fase 5 (`Stocks.keep_loose`); se completó la misma protección (`Stocks.deposit_or_loose`) para la piedra devuelta por `roads.returned`;
+  - `Main.demolish_site` comprueba las cargas en mano de quienes serían interrumpidos (`PeopleSim.carried_by_affected` → `Demolition.why_not`) antes de llamar `forget_sites`, evitando despedir o desalojar si la demolición se frena;
+  - el boyero respeta corrales inalcanzables (`Decider`, `Oxen.hold` y el caso `"buey"` en `PeopleSim._unreachable_work`), pasando a ayudar como peón y liberando `ox_hold` para el acarreo manual;
+  - `BuildTool` y `FieldTool` reciben los obstáculos de ruinas (y `FieldTool`, las vetas); `BuildTool.check_trace` (cementerio) y `MarketTool.check` validan candados del ayuntamiento y peligro de fauna (`wildlife.danger_place`); `MarketTool.check` valida además caminos y cruce de aristas (`_polys_overlap`) con campos y otros mercados; `VillagerCard.tools` incluye `market_tool`; `WallTool` valida candados, ignora pilas cerradas (`cerrada: true`) y rechaza portones sobre muros en demolición;
+  - `Sites.fence_obstacles` de `"mercado"` no duplica cajas cuando el mercado ya abrió sus puestos ni tapa `Market.COUNTER` antes de abrir;
+  - `SiteCard` revalida los requisitos de mejora de casa o ayuntamiento en el clic de `_grow_btn`; `BuildTool._unhandled_input` ignora `KEY_NONE`; `Roads._merge_small` limpia `mejora` si el tramo fusionado ya alcanzó `meta` y `Roads.cancel_upgrade` devuelve piedra sobrante aunque `meta <= nivel` (la fusión de un tramo corto mejorado con uno largo sin mejorar mantiene el nivel del más largo y queda anotada como decisión de diseño).
+- **Fase 8 (familias, casas, llegadas y libro de cuentas):**
+  - `Ledger.counters` suma en `usado` los materiales entregados a obras, mejoras y caminos, y `Ledger._piles_now` suma en `hay` las despensas de casas, puestos de mercado, carboneras y `stocks.loose`;
+  - `Homes.plan` (paso 0) y `FamiliesRun.home_for` respetan «una casa, una familia» y excluyen casas en demolición;
+  - un bebé cuya casa fue demolida (`home < 0`) pasa con su cuna al campamento (`PeopleSim.think`, `CradlesView.refresh`) en vez de desaparecer en el lote vacío;
+  - `ArrivalsRun.free_beds` y el aviso de gente al raso (`FamiliesRun.waiting_notice`, `Main._check_waiting`) excluyen casas en demolición y casas que ya pertenecen a una familia;
+  - `People.add_family` y `People.add_arrivals` emiten `added` por persona en vez de `changed` (no borran las caminatas de la aldea, no rearman `PeopleView` ni cierran `VillagerCard`);
+  - `ArrivalsRun.landing` revalida el acceso a la playa cuando sube `people_sim.world_version` (`world_changed`);
+  - `PeopleSim.leave` suelta e interrumpe al rescatador si un familiar que abandona la isla iba cargado al hombro.
+- **Fase 9 (la interfaz):**
+  - `TopBar._refresh` sincroniza los botones de velocidad (el bucle había quedado inalcanzable tras `return` en `_face`);
+  - `ProfessionsWindow` envuelve los 31 oficios en un `ScrollContainer` con tope inferior, excluye enfermos y caídos de `"Peones libres"`, separa `"desarman"` de `"Construyen ahora"`, y junto con `SiteCard` impide subir el cupo de un corral por encima de sus bueyes;
+  - `SiteCard.stall_text` muestra únicamente los bienes del rubro del puesto e incluye el inventario de ropa del puesto de `"panos"`; `SiteCard.store_pickup_note` elige el mejor almacén o granero disponible en lugar de cortar en el primero; `SiteCard._fill_unlocks` cae al medallón si falta una tarjeta;
+  - `Toolbar.ITEM_ICON` suma los 10 bienes faltantes cuyos PNG ya existen en `assets/ui/icons/resources/` (los 4 activos de arte ausentes de F9-08 quedan anotados para el pipeline de Blender, sin arte provisorio).
+- **Fase 10 (rendimiento a ×5 con 100–300 personas):**
+  - `Homes.plan` precalcula distancias persona-casa en $O(N \cdot H)$ y evalúa intercambios por simetría ($j > i$) con poda exacta;
+  - `Main` separa cambios de muros (`_walls_check` → `_check_enclosure` deduplicado por celda en `Walls.apart_from_camp`) de obras comunes con cerca (`_nav_world_dirty` → `PeopleSim.world_changed(areas)`, que conserva las caminatas lejanas);
+  - `Sites.get_site` y `Roads.get_road` pasan a $O(1)$ con índice `_by_id`; `Jobs.assign` precalcula bases y agrupa por puesto; `Main` (`Jobs.site_sig`) y `FellingView` (`_footprint_sig` + `break`) ignoran `sites.changed` meramente operativos; `RoadRoutes._shortest` cachea el grafo de adyacencia por `roads.version`;
+  - `PeopleSim._decide` cachea por cuadro fuentes de agua, caídos, rescates y una grilla espacial de 40 m para `_taken_near`, e invalida `_ox_hold` solo ante materiales pesados o bueyes; `WildlifeRun.tick` indexa `folks` en grilla espacial para `_near` en $O(1)$; `MourningView.mourning_houses` y `PeopleSim._bell_tick` pasan a $O(N + S)$; `HealthBars._process` no reenvía buffers vacíos a la GPU.
+
 ## Lo que sigue
 
 - **La auditoría estructura por estructura** (pedido del usuario, 6-dic): que cada una funcione sola y con las ligadas (el almacén y el granero, siempre). El cazador: bien puesto ya caza y produce (5.38); con la cabaña lejos de la comida todavía caza poco, y eso espera decisiones del usuario (la zona sola sobre el manchón, el aviso de cabaña lejos, la carne que se pudre). Después sigue la leña: leñador, leñera y aserradero. Sin emular años: solo pruebas, sondas y fotos; al final, una emulación de todo junto.

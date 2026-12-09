@@ -382,8 +382,15 @@ func _ready() -> void:
 	people_sim.restore_mantas()   # de quién es cada manta no se guarda: sale de los planes (revisión de Gemini, 8-dic)
 	sites.restore_hauls(people, stocks)   # lo que venía en camino a las obras, también (fase 4 de Gemini, 8-dic)
 	people_sim.weather_state = weather.state   # el frío de verdad (paso 8.2)
-	sites.changed.connect(func(_id: int): people_sim.jobs_dirty = true)
-	sites.removed.connect(func(_id: int):
+	sites.changed.connect(func(id: int):
+		var s := sites.get_site(id)
+		var sig := Jobs.site_sig(s)
+		if sig != String(_job_sigs.get(id, "__none__")):
+			if sig == "": _job_sigs.erase(id)
+			else: _job_sigs[id] = sig
+			if sig != "" or _job_sigs.has(id): people_sim.jobs_dirty = true)
+	sites.removed.connect(func(id: int):
+		_job_sigs.erase(id)
 		people_sim.jobs_dirty = true
 		_cover_fishing())   # una obra cancelada destapa los lugares de pesca que tapaba
 	sites.demolish_ready.connect(func(id: int): demolish_site.call_deferred(id))   # al terminar de desarmarla (8-dic): después del paso de quien la desarmó
@@ -867,6 +874,9 @@ func _stall_stock(st: Dictionary) -> int:
 ## La empalizada cambió (7-dic): las líneas que no cruzan los animales ni la gente, y mirar (cuando la malla esté al
 ## día) si alguien quedó encerrado.
 var _walls_check := false
+var _nav_world_dirty := false
+var _nav_dirty_areas: Array = []   ## [[centro, radio], …] de obras no-muro recién recortadas o demolidas (fase 10 de Gemini)
+var _job_sigs := {}                ## id → Jobs.site_sig(s): evita marcar jobs_dirty en ticks operativos
 var _enclosed_key := ""
 func _walls_changed() -> void:
 	if wildlife_run: wildlife_run.barriers = sites.barrier_lines()
@@ -879,17 +889,14 @@ func _walls_changed() -> void:
 ## arregla). No se arregla solo: el portón lo pone el jugador.
 func _check_enclosure() -> void:
 	if people_sim == null or nav == null: return
-	var camp: Vector3 = people_sim.camp
-	var camp_out := _has_exit(camp)
-	var apart: Array = []   # los que no llegan al campamento
+	var lines := sites.wall_lines() if sites else []
 	var alive := 0
 	for p in people.all():
-		if p.health <= 0.0 or p.in_cradle: continue
-		alive += 1
-		var path := nav.find_path(p.position, camp)
-		if path.size() > 0 and Vector2(path[path.size() - 1].x - camp.x, path[path.size() - 1].z - camp.z).length() < 3.0: continue
-		apart.append(p)
-	var trapped: Array = apart.filter(func(p): return not _has_exit(p.position)) if camp_out else []   # con el campamento cerrado, los de afuera son "los que quedaron afuera"
+		if p.health > 0.0 and not p.in_cradle: alive += 1
+	var camp: Vector3 = people_sim.camp
+	var camp_out := true if lines.is_empty() else _has_exit(camp)
+	var apart: Array = [] if lines.is_empty() else Walls.apart_from_camp(people.all(), camp, nav.find_path, lines)
+	var trapped: Array = apart.filter(func(p): return not _has_exit(p.position)) if camp_out and not apart.is_empty() else []   # con el campamento cerrado, los de afuera son "los que quedaron afuera"
 	var key := "%s|%s" % [str(camp_out), str(trapped.map(func(p): return p.id))]
 	if not camp_out: key += "|" + str(apart.map(func(p): return p.id))
 	if key == _enclosed_key: return
@@ -912,10 +919,17 @@ func _has_exit(pos: Vector3) -> bool:
 	return false
 
 func _process(_delta: float) -> void:
-	if _walls_check and nav and nav.idle() and people_sim and people_sim.running:
+	if (_walls_check or _nav_world_dirty) and nav and nav.idle() and people_sim and people_sim.running:
+		var check_walls := _walls_check
+		var areas := _nav_dirty_areas.duplicate()
 		_walls_check = false
-		_check_enclosure()
-		people_sim.world_changed()   # caminos de nuevo y lo que quedó de lado vuelve a probarse (fase 3 de Gemini, 8-dic)
+		_nav_world_dirty = false
+		_nav_dirty_areas.clear()
+		if check_walls:
+			_check_enclosure()
+			people_sim.world_changed()   # un muro nuevo puede cortar cualquier recorrido
+		else:
+			people_sim.world_changed(areas)   # una obra normal: solo recalcula los caminos que pasaban cerca (fase 10 de Gemini)
 	if _nav_baked and nav_has_mesh_at(Game.terrain.spawn):
 		_nav_baked = false
 		people_sim.running = true   # la gente camina recién con la malla en el mapa
@@ -946,8 +960,11 @@ func _on_site_changed(id: int) -> void:
 		var ids := sites.open_market(id, Marketplace.assign_rubros(n, Market.supply(stocks, sites)), heights)
 		if not _restoring and not ids.is_empty(): Events.say(_market_text(ids), "info")
 	if nav and nav.tiles > 0:
-		for ob in Sites.fence_obstacles(s): nav.add_obstacle_entry(ob)
-		if not Sites.fence_obstacles(s).is_empty(): _walls_check = true   # con la malla al día, los caminos de nuevo (world_changed)
+		var obs := Sites.fence_obstacles(s)
+		for ob in obs: nav.add_obstacle_entry(ob)
+		if not obs.is_empty() and not Walls.is_wall(String(s.tipo)):
+			_nav_world_dirty = true
+			_nav_dirty_areas.append([s.pos, Sites.cover_radius(String(s.tipo), s) + 6.0])
 	if Walls.is_wall(String(s.tipo)):   # la empalizada y el portón (7-dic): los animales ya no pasan; un aviso por trazo
 		_walls_changed()
 		if _restoring or s.has("sin_aviso"):
@@ -1078,7 +1095,9 @@ func demolish_site(id: int) -> String:
 		_site_cleared.erase(int(x))
 	if nav and nav.tiles > 0:
 		for ob in fences: nav.remove_obstacle_entry(ob)
-		_walls_check = true   # la obra demolida destapa el paso: con la malla al día, los caminos de nuevo (world_changed)
+		if not wall:
+			_nav_world_dirty = true
+			_nav_dirty_areas.append([at, Sites.cover_radius(String((r.sites[0] as Dictionary).tipo), r.sites[0]) + 6.0])
 	if wall: _walls_changed()
 	if pen and oxen_run: oxen_run.corral_gone()
 	if String(Sites.BUILDINGS[(r.sites[0] as Dictionary).tipo].get("cosecha", "")) == "pesca" and sites_view: sites_view.place_piers()   # su muelle (11b)

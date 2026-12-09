@@ -127,20 +127,57 @@ static func length_xz(path: PackedVector3Array) -> float:
 	for i in range(1, path.size()): l += Vector2(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z).length()
 	return l
 
+## Grafo de adyacencia de la red cacheado por `roads.version` (fase 10 de Gemini: evita reconstruir todas las
+## aristas y buscar caminos linealmente hasta 9 veces por viaje).
+static var _graph_adj := {}        ## nodo (int) → [[vecino, road_dict, sa, sb], …]
+static var _graph_lens := {}       ## road_id → largo total
+static var _graph_of: Roads = null
+static var _graph_ver: int = -1
+
+static func _ensure_graph(roads: Roads) -> void:
+	if _graph_of == roads and _graph_ver == roads.version: return
+	_graph_adj = {}
+	_graph_lens = {}
+	for r in roads.roads:
+		var rid := int(r.id)
+		var l := Roads.length_of(r.puntos)
+		_graph_lens[rid] = l
+		var na := int(r.a)
+		var nb := int(r.b)
+		if not _graph_adj.has(na): _graph_adj[na] = []
+		if not _graph_adj.has(nb): _graph_adj[nb] = []
+		(_graph_adj[na] as Array).append([nb, r, 0.0, l])
+		(_graph_adj[nb] as Array).append([na, r, l, 0.0])
+	_graph_of = roads
+	_graph_ver = roads.version
+
 ## El camino más rápido por la red de la entrada a la salida (Dijkstra sobre los cruces, con la entrada
 ## y la salida como cruces de mentira en el medio de su camino): {tiempo, tramos: [[camino, desde_s,
 ## hasta_s], …]} o {} si no se conectan.
 static func _shortest(roads: Roads, e1: Dictionary, e2: Dictionary, speed: float) -> Dictionary:
-	# Las aristas: [desde, hasta, camino, s_desde, s_hasta]; los cruces de mentira son "E1" y "E2"
-	var edges: Array = []
-	for r in roads.roads:
-		var cuts: Array = [[0.0, int(r.a)], [Roads.length_of(r.puntos), int(r.b)]]
-		if int(e1.camino) == int(r.id): cuts.append([float(e1.s), "E1"])
-		if int(e2.camino) == int(r.id): cuts.append([float(e2.s), "E2"])
+	var c1 := int(e1.camino)
+	var c2 := int(e2.camino)
+	if c1 == c2 and absf(float(e1.s) - float(e2.s)) < 0.01: return {}
+	_ensure_graph(roads)
+	# Adyacencia local solo para los caminos partidos por E1 y E2; el resto lee _graph_adj directo
+	var split_ids := {c1: true, c2: true}
+	var local_adj := {}
+	for rid in split_ids:
+		var r := roads.get_road(int(rid))
+		if r.is_empty(): continue
+		var cuts: Array = [[0.0, int(r.a)], [float(_graph_lens.get(int(rid), Roads.length_of(r.puntos))), int(r.b)]]
+		if c1 == int(rid): cuts.append([float(e1.s), "E1"])
+		if c2 == int(rid): cuts.append([float(e2.s), "E2"])
 		cuts.sort_custom(func(x, y): return float(x[0]) < float(y[0]))
 		for k in range(1, cuts.size()):
-			edges.append([cuts[k - 1][1], cuts[k][1], int(r.id), float(cuts[k - 1][0]), float(cuts[k][0])])
-	if int(e1.camino) == int(e2.camino) and absf(float(e1.s) - float(e2.s)) < 0.01: return {}
+			var u0 = cuts[k - 1][1]
+			var v0 = cuts[k][1]
+			var s0 := float(cuts[k - 1][0])
+			var s1 := float(cuts[k][0])
+			if not local_adj.has(u0): local_adj[u0] = []
+			if not local_adj.has(v0): local_adj[v0] = []
+			(local_adj[u0] as Array).append([v0, r, s0, s1])
+			(local_adj[v0] as Array).append([u0, r, s1, s0])
 	var dist := {"E1": 0.0}
 	var prev := {}
 	var todo := ["E1"]
@@ -156,26 +193,29 @@ static func _shortest(roads: Roads, e1: Dictionary, e2: Dictionary, speed: float
 		if done.has(u): continue
 		done[u] = true
 		if u is String and u == "E2": break
-		for e in edges:
-			var v = null
-			var sa := 0.0
-			var sb := 0.0
-			if _same(e[0], u):
-				v = e[1]
-				sa = float(e[3])
-				sb = float(e[4])
-			elif _same(e[1], u):
-				v = e[0]
-				sa = float(e[4])
-				sb = float(e[3])
-			else: continue
-			var r := roads.get_road(int(e[2]))
-			var nd := float(dist[u]) + time_along(r, sa, sb, speed)
-			var key = v
-			if not dist.has(key) or nd < float(dist[key]) - 1e-9:
-				dist[key] = nd
-				prev[key] = [u, int(e[2]), sa, sb]
-				todo.append(key)
+		if _graph_adj.has(u):
+			for edge in _graph_adj[u]:
+				var r_base: Dictionary = edge[1]
+				if split_ids.has(int(r_base.id)): continue
+				var v = edge[0]
+				var sa := float(edge[2])
+				var sb := float(edge[3])
+				var nd := float(dist[u]) + time_along(r_base, sa, sb, speed)
+				if not dist.has(v) or nd < float(dist[v]) - 1e-9:
+					dist[v] = nd
+					prev[v] = [u, int(r_base.id), sa, sb]
+					todo.append(v)
+		if local_adj.has(u):
+			for edge in local_adj[u]:
+				var r_loc: Dictionary = edge[1]
+				var v = edge[0]
+				var sa := float(edge[2])
+				var sb := float(edge[3])
+				var nd := float(dist[u]) + time_along(r_loc, sa, sb, speed)
+				if not dist.has(v) or nd < float(dist[v]) - 1e-9:
+					dist[v] = nd
+					prev[v] = [u, int(r_loc.id), sa, sb]
+					todo.append(v)
 	if not dist.has("E2"): return {}
 	var legs: Array = []
 	var cur = "E2"

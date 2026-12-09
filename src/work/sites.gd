@@ -307,6 +307,7 @@ const SOLID_PAD: float = 0.5
 
 ## [{id, tipo, pos: Vector3, yaw: float, llego: {kind: n}, trabajo: float, estado: "obra"|"lista"}]
 var sites: Array = []
+var _by_id := {}                   ## id → Dictionary: búsqueda en O(1) para get_site (fase 10 de Gemini)
 var next_id: int = 1
 var _incoming := {}                ## id → {kind: n} reservado en camino
 var _haulers := {}                 ## persona → [id, kind, n]
@@ -347,9 +348,18 @@ var homeless := 0
 signal out_of_firewood(id: int)    ## una casa se quedó sin leña (para avisar)
 signal limit_changed(id: int, stopped: bool, have: float)   ## un edificio paró o volvió por su meta (10·1, para avisar)
 
+func _rebuild_index() -> void:
+	_by_id.clear()
+	for s in sites: _by_id[int(s.id)] = s
+
 func get_site(id: int) -> Dictionary:
+	if _by_id.size() != sites.size(): _rebuild_index()
+	if _by_id.has(id):
+		var hit: Dictionary = _by_id[id]
+		if int(hit.get("id", -1)) == id: return hit
 	for s in sites:
-		if s.id == id: return s
+		_by_id[int(s.id)] = s
+		if int(s.id) == id: return s
 	return {}
 
 ## El jugador pone una obra. Devuelve su id.
@@ -357,8 +367,10 @@ func place(tipo: String, pos: Vector3, yaw: float = 0.0) -> int:
 	if not BUILDINGS.has(tipo): return -1
 	var id := next_id
 	next_id += 1
-	sites.append({"id": id, "tipo": tipo, "pos": pos, "yaw": yaw, "llego": {}, "trabajo": 0.0, "estado": "obra", "prioridad": 0,
-		"cupo": 0, "auto": true})
+	var s := {"id": id, "tipo": tipo, "pos": pos, "yaw": yaw, "llego": {}, "trabajo": 0.0, "estado": "obra", "prioridad": 0,
+		"cupo": 0, "auto": true}
+	sites.append(s)
+	_by_id[id] = s
 	changed.emit(id)
 	return id
 
@@ -1156,6 +1168,7 @@ func place_wall(tipo: String, a: Vector3, b: Vector3, traza: int = 0, done := fa
 		s.trabajo = float(sp.obra_trabajo)
 		s["sin_aviso"] = true
 	sites.append(s)
+	_by_id[id] = s
 	changed.emit(id)
 	return id
 
@@ -1191,6 +1204,7 @@ func cut_for_gate(id: int, t: float) -> Dictionary:
 	var back := {}
 	if done:
 		sites.erase(s)
+		_by_id.erase(id)
 		removed.emit(id)
 		wall_gone.emit(Walls.obstacle(s.a, s.b))
 	else:
@@ -1222,6 +1236,7 @@ func place_market(poly: Array) -> int:
 	var sp := market_spec(poly)
 	for k in sp: s[k] = sp[k]
 	sites.append(s)
+	_by_id[id] = s
 	changed.emit(id)
 	return id
 
@@ -1244,9 +1259,11 @@ func open_market(id: int, rubros: Array, heights: Array = []) -> Array:
 		var sid := next_id
 		next_id += 1
 		var c: Vector3 = slots[i][0]
-		sites.append({"id": sid, "tipo": "puesto", "pos": Vector3(c.x, float(heights[i]) if i < heights.size() else float(m.pos.y), c.z),
+		var st_d := {"id": sid, "tipo": "puesto", "pos": Vector3(c.x, float(heights[i]) if i < heights.size() else float(m.pos.y), c.z),
 			"yaw": Marketplace.yaw_of(slots[i][1]), "llego": {}, "pide": {}, "trabajo": work_of(base), "estado": "lista",   # sin costo propio: su madera la pagó el área (si no, la cuenta de troncos daba 5 de más por puesto)
-			"prioridad": 0, "cupo": 0, "auto": true, "mercado_de": id, "rubro": String(rubros[i]) if i < rubros.size() else "verduras", "lugar": i})
+			"prioridad": 0, "cupo": 0, "auto": true, "mercado_de": id, "rubro": String(rubros[i]) if i < rubros.size() else "verduras", "lugar": i}
+		sites.append(st_d)
+		_by_id[sid] = st_d
 		ids.append(sid)
 	for sid in ids: changed.emit(sid)
 	return ids
@@ -1346,6 +1363,7 @@ func cancel(id: int) -> Dictionary:
 	if s.is_empty() or s.estado == "lista": return {}
 	var back: Dictionary = s.llego.duplicate()
 	sites.erase(s)
+	_by_id.erase(id)
 	_incoming.erase(id)
 	_builders.erase(id)
 	_blocked.erase(id)
@@ -1465,6 +1483,7 @@ func demolish(id: int) -> Dictionary:
 	var ids: Array = gone.map(func(x): return int(x.id))
 	for x in gone:
 		sites.erase(x)
+		_by_id.erase(int(x.id))
 		_forget_site(int(x.id))
 	for x in gone:
 		demolished.emit(x)
@@ -2270,6 +2289,7 @@ func save_state() -> Dictionary:
 
 func load_state(d: Dictionary) -> void:
 	sites.clear()
+	_by_id.clear()
 	_incoming.clear()
 	_haulers.clear()
 	barrows.clear()
@@ -2332,10 +2352,12 @@ func load_state(d: Dictionary) -> void:
 			for k in l:
 				if cap.has(k): llego[k] = clampi(int(l[k]), 0, int(cap[k]))
 		var id := SaveGame.whole(sd, "id", next_id)
-		sites.append({"id": id, "tipo": tipo, "pos": Vector3(float(p[0]), float(p[1]), float(p[2])), "yaw": SaveGame.num(sd, "giro"),
+		var loaded_s := {"id": id, "tipo": tipo, "pos": Vector3(float(p[0]), float(p[1]), float(p[2])), "yaw": SaveGame.num(sd, "giro"),
 			"llego": llego, "trabajo": clampf(SaveGame.num(sd, "trabajo"), 0.0, float(inst.get("obra_trabajo", BUILDINGS[tipo].trabajo))),
 			"estado": "lista" if SaveGame.text(sd, "estado") == "lista" else "obra", "prioridad": clampi(SaveGame.whole(sd, "prioridad", 0), 0, 1),
-			"cupo": clampi(SaveGame.whole(sd, "cupo", 0), 0, int(BUILDINGS[tipo].get("puestos", 0))), "auto": sd.get("auto", true) != false})
+			"cupo": clampi(SaveGame.whole(sd, "cupo", 0), 0, int(BUILDINGS[tipo].get("puestos", 0))), "auto": sd.get("auto", true) != false}
+		sites.append(loaded_s)
+		_by_id[id] = loaded_s
 		sites[sites.size() - 1]["lena"] = clampf(SaveGame.num(sd, "lena", 0.0), 0.0, firewood_cap(tipo))
 		var coal := clampf(SaveGame.num(sd, "carbon", 0.0), 0.0, maxf(firewood_cap(tipo) - float(sites[sites.size() - 1].lena), 0.0))   # 7-dic; las viejas no lo tienen
 		if coal > 0.0: sites[sites.size() - 1]["carbon"] = coal
