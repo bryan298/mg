@@ -24,6 +24,7 @@ var piles: Array = []
 var eaten := {}                    ## tipo → raciones comidas desde el arranque
 var produced := {}                 ## tipo → lo que se cosechó y llegó a las pilas
 var used := {}                     ## tipo → lo que se gastó haciendo otra cosa (el tronco que se partió en leña)
+var works_lost := {}               ## tipo → de lo de `used`, lo que se perdió al demoler (el libro ya lo contó al entrar a la obra)
 var spoiled := {}                  ## tipo → raciones que se pudrieron (paso 11c)
 var spoiled_items := {}            ## tipo → lo que se pudrió que no es comida (las gavillas): aparte, para no tocar la cuenta de la comida
 var seeds := {}                    ## cultivo → semilla (la siembra): las del naufragio y lo que la granja aparta de cada cosecha
@@ -52,6 +53,7 @@ func setup(camp_piles: Array) -> void:
 	eaten.clear()
 	produced.clear()
 	used.clear()
+	works_lost.clear()
 	spoiled.clear()
 	spoiled_items.clear()
 	_rot_news.clear()
@@ -364,6 +366,13 @@ func add_seed(crop: String, n: float) -> void:
 func consumed(kind: String, n: int) -> void:
 	if n > 0: used[kind] = int(used.get(kind, 0)) + n
 
+## Lo que se perdió al demoler una obra (DEMOLISH_REFUND < 1): gastado como siempre, y anotado aparte para que el libro
+## de cuentas no lo cuente dos veces (ya lo contó cuando entró a la obra: Sites.works_in).
+func consumed_in_works(kind: String, n: int) -> void:
+	if n <= 0: return
+	consumed(kind, n)
+	works_lost[kind] = int(works_lost.get(kind, 0)) + n
+
 func initial_total() -> int:
 	var n := 0
 	for p in piles: n += int(p.inicial)
@@ -475,7 +484,7 @@ func warning(people: int, stored: int = 0) -> String:
 
 func save_state() -> Dictionary:
 	return {"pilas": piles.map(func(p): return {"tipo": p.tipo, "n": p.n, "obra": p.get("obra", -1), "podre": snappedf(float(p.get("podre", 0.0)), 0.0001)}),
-		"comido": eaten.duplicate(), "cosechado": produced.duplicate(), "usado": used.duplicate(), "podrido": spoiled.duplicate(), "podrido_hoy": _rot_news.duplicate(),
+		"comido": eaten.duplicate(), "cosechado": produced.duplicate(), "usado": used.duplicate(), "perdido_obras": works_lost.duplicate(), "podrido": spoiled.duplicate(), "podrido_hoy": _rot_news.duplicate(),
 		"semillas": seeds.duplicate(), "podrido_cosas": spoiled_items.duplicate(), "equipo_naufragio": gear_stash.duplicate(), "sueltos": loose.duplicate()}
 
 func load_state(d: Dictionary) -> void:
@@ -530,6 +539,11 @@ func load_state(d: Dictionary) -> void:
 	if us is Dictionary:
 		for k in us:
 			if not catalog(k).is_empty(): used[k] = maxi(int(us[k]), 0)
+	works_lost.clear()
+	var wl = d.get("perdido_obras", {})
+	if wl is Dictionary:
+		for k in wl:
+			if not catalog(k).is_empty(): works_lost[k] = mini(maxi(int(wl[k]), 0), int(used.get(k, 0)))
 	spoiled.clear()
 	_rot_news.clear()
 	var sp_ = d.get("podrido", {})

@@ -72,6 +72,7 @@ func _on_roads_changed(_id: int) -> void:
 var weather_state = null           ## el clima de verdad (WeatherState), para el frío (paso 8.2)
 var air_c: float = 15.0            ## la temperatura del aire ahora (Climate.air), para la barra de arriba
 var _weather := {}
+var _cold_job_said := {}   ## edificio → el día que avisó que con la helada alguien no va a su puesto (R-08)
 var frame: int = 0
 const LIMIT_EVERY: float = 0.25    ## cada cuánto se revisan las metas por edificio (el margen tapa la demora)
 var _limit_t := 0.0
@@ -355,6 +356,8 @@ func world_changed(areas: Array = []) -> void:
 	if sites: sites.clear_unreachable()
 	if harvest: harvest.clear_unreachable()
 	if fields: fields.clear_unreachable()
+	if roads: roads.clear_unreachable()   # estas dos habían quedado muertas, abajo del return de _walk_touches_areas (revisión de la fase 10)
+	burials.clear_unreachable()
 
 func _walk_touches_areas(p: Person, areas: Array) -> bool:
 	var pts := PackedVector3Array()
@@ -376,8 +379,6 @@ func _walk_touches_areas(p: Person, areas: Array) -> bool:
 			if Vector2(q.x - c.x, q.z - c.z).length_squared() <= rad * rad: return true
 			if i > 0 and Walls.dist_to(pts[i - 1], q, c) <= rad: return true
 	return false
-	if roads: roads.clear_unreachable()
-	burials.clear_unreachable()
 
 ## La empalizada (7-dic): el paso de `from` a `to` atraviesa un muro terminado (Walls.person_blocked). Se queda donde
 ## estaba, sin ese camino, y pide otro (la malla ya lo rodea, o lo deja junto al muro si no hay salida). true si chocó.
@@ -455,8 +456,13 @@ func think(p: Person, dt: float, walked: float = 0.0) -> void:
 		Needs.warm(p, hours, Climate.warmth_rate(felt_of(p)))   # el frío (paso 8.2)
 		_sickness_tick(p, hours, sleeping)   # 12f: el frío juntado, el resfrío y que se le pase
 		var harm := Needs.harm(p, hours)
-		for cause in harm:
-			hurt(p, harm[cause], cause)
+		if not harm.is_empty():   # de una vez, con la causa que más daño hizo (fase 15 de Gemini, R-09: con el orden fijo hambre, sed, frío, el que pasó 8 h helado moría "de sed" con el pozo a mano)
+			var total := 0.0
+			var worst := ""
+			for cause in harm:
+				total += float(harm[cause])
+				if worst == "" or float(harm[cause]) > float(harm[worst]): worst = cause
+			hurt(p, total, worst)
 			if p.health <= 0.0: return
 		if p.health < PeopleBalance.HEALTH_MAX:
 			var care := Healing.heal_factor(p.treated_until, p.treated_herbs, float(Clock.day) + Clock.hour / 24.0, String(p.current_step().get("k", "")) == "paciente")   # la curandera (12d)
@@ -1492,7 +1498,7 @@ func _run(p: Person, t: float) -> float:
 		"dormir":   # en su cama, o en el suelo donde está, hasta que esté descansado (o la sed o el hambre lo despierten)
 			if p.step_t == 0.0: _lie_around_camp(p, st)
 			p.step_t += t
-			if Decider.wakes(p, _food_left(p), has_water(p)):
+			if Decider.wakes(p, _food_left(p), has_water(p)) or (Needs.value(p, Needs.WARMTH) < PeopleBalance.FREEZING and _cold_home_with_wood_out(p)):   # helado en la casa sin fuego, con leña en alguna pila: a buscarla (fase 13 de Gemini: se helaba dormido)
 				stats.sleeps += 1
 				_next(p)
 			return 0.0
@@ -1564,6 +1570,7 @@ func _cold_home_with_wood_out(p: Person) -> bool:
 	if not Decider.is_laborer(p, Clock.day): return false   # el niño no sale a buscarla
 	var s := sites.get_site(p.home)
 	if not Sites.is_home(s) or Sites.heat_of(s) + sites.heat_coming(p.home) > 0.0: return false
+	if Decider.warms_there(air_c, s, _weather, p.traits): return false   # entre 3 y 8 °C la casa fría calienta: abrigarse sí sirve (fase 15 de Gemini, R-03: lo echaba a la puerta cada 3 s y volvía a entrar, 7,7 h, y murió de sed con el pozo a 7 m)
 	return Decider.fuel_pile(stocks, p.position) >= 0   # leña o carbón (7-dic)
 
 ## El paso no se pudo hacer (la pila se vació): deja el plan y decide de nuevo.
@@ -1572,6 +1579,60 @@ func _fail(p: Person) -> void:
 	p.plan = []
 	p.step = 0
 	p.step_t = 0.0
+
+## Helado para lo que está haciendo: bajo FREEZING, o lejos de su refugio con el calor justo para volver llegando con
+## FREEZING (fase 15 de Gemini, R-08; la misma cuenta que el Decider, Decider.returns_from: si no, cortaba y volvía a elegir
+## lo mismo). En la 77, 13 de las 15 muertes de frío eran "tiene frío: va a su choza" con el calor en 0, de vuelta de
+## trabajar a 150–330 m: el corte llegaba con 15, cuando ya no alcanzaba para volver.
+func _freezing(p: Person) -> bool:
+	if Needs.value(p, Needs.WARMTH) < PeopleBalance.FREEZING: return true
+	var door := tent_of(p)
+	return door != Vector3.INF and not Decider.returns_from(p, air_c, _weather, float(Clock.day) + Clock.hour / 24.0, p.position, p.position, door)
+
+## Lo que falta del viaje a comer o a tomar: {"k": "comer"|"beber", "m": metros por caminar, "s": segundos quieto (agarrar,
+## esperar, comer o tomar, lo que queda del paso en curso)}; {} si el plan no es eso (antes hay otra cosa).
+func _meal_ahead(p: Person) -> Dictionary:
+	var at := Vector2(p.position.x, p.position.z)
+	var walk_m := 0.0
+	var still_s := 0.0
+	for j in range(maxi(p.step, 0), p.plan.size()):
+		var st: Dictionary = p.plan[j]
+		var k := String(st.get("k", ""))
+		var left := maxf(SaveGame.num(st, "s", 0.0) - (p.step_t if j == p.step else 0.0), 0.0)
+		if k == "ir":
+			var to := Plan.target(st)
+			walk_m += at.distance_to(to)   # el camino entero: a la pila, y de ahí al asiento (el revisor)
+			at = to
+		elif k in ["tomar", "despensa", "esperar"]: still_s += left   # la despensa de su casa y el puesto también (el revisor)
+		elif k in ["comer", "beber"]: return {"k": k, "m": walk_m, "s": still_s + left, "at": at}
+		else: return {}
+	return {}
+
+## ¿Va a comer o a tomar y le alcanza el calor para llegar y terminar? (fase 15 de Gemini, R-01, y H13-08 de la fase 13:
+## el corte por frío lo mandaba a su casa a mitad de camino a la pila o al pozo, o sentado a comer; sin comida ni agua en
+## la casa salía con 55 de calor, se volvía a helar en el camino y volvía, hasta morir de sed con el pozo a mano). Cuenta
+## el camino entero, a la tasa de afuera caminando, y lo que tarda en agarrar, comer o tomar, a la de quieto (el revisor:
+## sin eso, llegaba con 5 y lo cortaba sentado, sin haber comido). Si no le alcanza, primero a calentarse, como siempre.
+func _meal_before_freezing(p: Person) -> bool:
+	var m := _meal_ahead(p)
+	if m.is_empty(): return false
+	var now_d := float(Clock.day) + Clock.hour / 24.0
+	var walk := minf(Decider.outdoor_rate(p, air_c, _weather, now_d, true), 0.0)
+	var still := minf(Decider.outdoor_rate(p, air_c, _weather, now_d, false), 0.0)
+	var door := tent_of(p)
+	var back_m := (m.at as Vector2).distance_to(Vector2(door.x, door.z)) if door != Vector3.INF else 0.0   # y volver a su refugio (el segundo revisor: terminaba de comer con 2 a 150 m de su casa)
+	var hours := GameClock.hours_for((float(m.m) + back_m) / maxf(p.speed, 0.1))
+	return Needs.value(p, Needs.WARMTH) + walk * hours + still * GameClock.hours_for(float(m.s)) > 0.0
+
+## ¿Va a comer o a tomar con hambre o sed fuertes y su casa no tiene fuego? Entonces el frío no lo corta: el Decider ahí no
+## pone abrigarse arriba de comer ni de tomar (el revisor de la fase 15: cortado, decidía lo mismo y no paraba nunca).
+## Cualquiera de las dos, como el tope del Decider: con la sed fuerte, abrigarse queda debajo de tomar, y comer (con
+## más ganas que tomar) le gana a los dos (el segundo revisor: con la saciedad en 26 lo cortaba y volvía a elegir comer).
+func _strong_meal_cold_home(p: Person) -> bool:
+	var home := _home_of(p)
+	if not Sites.is_home(home) or Sites.heat_of(home) > 0.0: return false
+	if _meal_ahead(p).is_empty(): return false
+	return Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT or Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT
 
 ## ¿Tiene que dejar lo que hace? Si lo que hace no importa (esperar en el campamento): con mucha hambre
 ## o sed (y con qué remediarlo). Lo importante corta lo que no importa.
@@ -1582,7 +1643,7 @@ func _urgent(p: Person) -> bool:
 	# cero). No corta lo que ya calienta (abrigarse, dormir) ni el viaje de leña a su casa fría
 	# (guardar); con FREEZING_SCORE, al decidir de nuevo gana abrigarse y no vuelve a cortarse. Solo si
 	# su refugio de verdad calienta: en la carpa con helada no sirve y no trabajaría nunca (el revisor).
-	if Needs.value(p, Needs.WARMTH) < PeopleBalance.FREEZING and tent_of(p) != Vector3.INF and Decider.warms_there(air_c, _home_of(p), _weather, p.traits):
+	if _freezing(p) and tent_of(p) != Vector3.INF and Decider.warms_there(air_c, _home_of(p), _weather, p.traits):
 		var warming := false
 		var mine := int(_home_of(p).get("id", -1))
 		for st in p.plan:
@@ -1593,7 +1654,7 @@ func _urgent(p: Person) -> bool:
 			# frío que mata es el de la casa sin leña). La comida y el agua a su casa, solo de vuelta, ya cargadas: a
 			# buscarlas, helado, no (el revisor del 6-dic: guardar para el invierno las sumó al viaje que no se corta)
 			elif st.get("k") == "guardar" and SaveGame.whole(st, "casa", -2) == mine and ((_fuel_trip(st) and Sites.heat_of(_home_of(p)) <= 0.0) or p.carry != ""): warming = true
-		if not warming: return true
+		if not warming and not _meal_before_freezing(p) and not _strong_meal_cold_home(p): return true
 	# Con hambre o sed fuertes corta también el TRABAJO (el año emulado: la cazadora cazó, cargó y carneó una
 	# cierva trece horas de juego con la comida y el agua bajando hasta cero, y se murió con raciones en las
 	# pilas). No corta lo que ya come o toma ni lo que no se suelta (URGENT_KEEP); una vez por hora de juego
@@ -1625,10 +1686,12 @@ func _urgent(p: Person) -> bool:
 ## ¿Le queda en el plan algo que no se corta por hambre o sed (URGENT_KEEP)? Solo lo que le QUEDA; y "despensa" solo la
 ## de su casa (la del puesto es el reparto del mercader, un trabajo: la revisión de Gemini, 8-dic, no se cortaba nunca).
 func _keeps(p: Person) -> bool:
+	var with_dead := p.carry == "cuerpo" or String(p.current_step().get("k", "")) == "enterrar"   # lo lleva o ya cava
 	for i in range(maxi(p.step, 0), p.plan.size()):
 		var st: Dictionary = p.plan[i]
 		var k := String(st.get("k", ""))
 		if k == "despensa" and SaveGame.whole(st, "casa", -1) != p.home: continue
+		if k in ["levantar", "enterrar"] and not with_dead: continue   # ir a buscar un muerto se corta: el muerto espera (fase 13 de Gemini)
 		if k in URGENT_KEEP: return true
 	return false
 
@@ -1681,14 +1744,80 @@ func _hunt_to_finish(p: Person) -> bool:
 		and Needs.value(p, Needs.THIRST) - PeopleBalance.THIRST_PER_HOUR * PeopleBalance.WALK_NEED_FACTOR * hours >= Hunting.KEEP_CARRYING_TO
 
 ## ¿Lleva algo a SU casa? (un paso "guardar" a su casa en lo que le queda del plan; lo del mercader a
-## otras casas, no: es su trabajo)
+## otras casas, no: es su trabajo). Solo con lo cargado en la mano, como el corte por frío.
 func _bringing_home(p: Person) -> bool:
 	var mine := int(_home_of(p).get("id", -1))
 	if mine < 0: return false
 	for i in range(p.step, p.plan.size()):
 		var st: Dictionary = p.plan[i]
-		if st.get("k") == "guardar" and SaveGame.whole(st, "casa", -2) == mine: return true
+		# Lo cargado no se suelta; la ida con las manos vacías se corta y va a comer o a tomar (fase 13 de Gemini: iba hasta
+		# una pila a 180 m con el hambre en cero)
+		if st.get("k") == "guardar" and SaveGame.whole(st, "casa", -2) == mine: return p.carry != ""
 	return false
+
+## Las presas de una cabaña que ya no está (se demuele: `gone`; o una partida de antes de este arreglo): quedan en el suelo
+## (donde estaba la mesa) y pasan a la cabaña de cazador más cerca, cuyo cazador las va a buscar aunque estén fuera de
+## su zona (Hunting.carcass_for: lo "suyo"). Sin otra cabaña, de nadie: la toma la próxima que se haga cerca (fase 14 de
+## Gemini; su revisor: con solo soltarla de la mesa seguía siendo de la cabaña demolida y nadie la buscaba, sin pudrirse).
+func _adopt_carcasses(gone: Dictionary = {}) -> void:
+	if wildlife == null or sites == null: return
+	for c in wildlife.carcasses.values():
+		if int(c.get("por", -1)) >= 0: continue
+		var m := int(c.get("mesa", -1))
+		var cab := int(c.get("cabana", -1))
+		var lost_table := m >= 0 and (gone.has(m) or sites.get_site(m).is_empty())
+		var lost_lodge := cab >= 0 and (gone.has(cab) or sites.get_site(cab).is_empty())
+		if not lost_table and not lost_lodge: continue
+		if lost_table: c["mesa"] = -1
+		var best := -1
+		var best_d := INF
+		for s in sites.sites:
+			if String(s.tipo) != "cazador" or String(s.estado) != "lista" or gone.has(int(s.id)) or Sites.demolishing(s): continue
+			var d := Vector2(s.pos.x - c.pos.x, s.pos.z - c.pos.z).length()
+			if d < best_d:
+				best_d = d
+				best = int(s.id)
+		c["cabana"] = best
+
+## Al cargar una partida (fase 14 de Gemini): las reservas que no se guardan y salen de los planes, como restore_hauls
+## y restore_burials. Sin esto, el que estaba talando, plantando, rastrillando o en un camino perdía su lugar y otro se
+## lo tomaba. Solo el primer paso de cada clase que le queda.
+func restore_works() -> void:
+	_adopt_carcasses()   # una partida de antes del arreglo: la presa atada a una cabaña que ya no está
+	for p in people.all():
+		var node_done := false
+		var rake_done := false
+		var road_done := false
+		var stone_done := false
+		var stone_n := 0
+		for j in range(maxi(p.step, 0), p.plan.size()):
+			var st: Dictionary = p.plan[j]
+			var k := String(st.get("k", ""))
+			if k == "tomar" and stocks:
+				var i := SaveGame.whole(st, "pila", -1)
+				if i >= 0 and i < stocks.piles.size() and String(stocks.piles[i].tipo) == "piedra": stone_n = maxi(SaveGame.whole(st, "n", 1), 1)
+			elif k in ["trabajar", "plantar"] and not node_done and harvest and SaveGame.whole(st, "nodo", -1) >= 0:
+				harvest.reserve(SaveGame.whole(st, "nodo", -1), p.id, k == "plantar" or st.has("oficio"))   # como al decidir: el peón, solo lo marcado (el revisor: un árbol desmarcado antes de guardar quedaba reservado)
+				node_done = true
+			elif k == "rastrillar" and not rake_done and sites:
+				sites.reserve_rake(SaveGame.whole(st, "obra", -1), p.id)
+				rake_done = true
+			elif k == "apisonar" and not road_done and roads:
+				if _same_stretch(st): roads.reserve(SaveGame.whole(st, "camino", -1), SaveGame.whole(st, "tramo", -1), p.id)
+				road_done = true
+			elif k == "piedra_camino" and not stone_done and roads:
+				var n: int = p.carry_n if p.carry == "piedra" else stone_n
+				if _same_stretch(st): roads.reserve_stone(SaveGame.whole(st, "camino", -1), SaveGame.whole(st, "tramo", -1), p.id, maxi(n, 1))
+				stone_done = true
+
+## ¿El tramo del paso es el mismo de antes? (el que empieza en `a`): partido el camino antes de guardar, el índice es
+## otro pedazo y no se reserva (el revisor de la fase 14: lo tomaban dos)
+func _same_stretch(st: Dictionary) -> bool:
+	var r := roads.get_road(SaveGame.whole(st, "camino", -1))
+	var k := SaveGame.whole(st, "tramo", -1)
+	if r.is_empty() or k < 0 or k >= (r.tramos as Array).size(): return false
+	var a := SaveGame.num(st, "a", -1.0)
+	return a < 0.0 or absf(float(r.tramos[k].a) - a) <= 0.05
 
 ## Lo que el hambre o la sed fuertes no cortan: lo que ya come o toma, el sueño, el calor, la cama (la corta
 ## su propia regla), y lo que no se suelta a mitad (un herido al hombro, una pelea, el refugio, la campana,
@@ -1743,6 +1872,11 @@ func _decide(p: Person) -> void:
 	_serial[p.id] = _serial.get(p.id, 0) + 1
 	p.plan = d.plan
 	p.why = d.why
+	# Su puesto lejos con helada (R-08): hoy no va, y el jugador se entera una vez por día y por edificio
+	var cold_job := String(d.get("frio_puesto", ""))
+	if cold_job != "" and int(_cold_job_said.get(p.job, -1)) != Clock.day:
+		_cold_job_said[p.job] = Clock.day
+		Events.say("%s no va %s: con esta helada no llegaría a volver a su casa." % [p.name, Sites.named(cold_job, "a")], "warning")
 	if not d.why.is_empty() and d.why[0][0] in ["despensa", "abastecer", "agua"] and not d.plan.is_empty(): stats["errands"] = stats.get("errands", 0) + 1   # los mandados de las casas (10·4d)
 	if not d.plan.is_empty() and String(d.plan[0].get("que", "")).begins_with("va al puesto a cargar"):
 		stats["deliveries"] = stats.get("deliveries", 0) + 1
@@ -1834,14 +1968,7 @@ func leave(fam: Array) -> void:
 	var ids: Array = fam.map(func(q): return q.id)
 	for q in fam:
 		names.append(q.name)
-		if q.carried_by >= 0:   # si se va mientras un rescatador lo llevaba al hombro, libera al rescatador (fase 8 de Gemini)
-			var rescuer := people.get_person(q.carried_by)
-			q.carried_by = -1
-			if rescuer and not (rescuer.id in ids):
-				if rescuer.carry == "herido":
-					rescuer.carry = ""
-					rescuer.carry_n = 0
-				if not rescuer.plan.is_empty(): interrupt(rescuer)
+		_release_rescuers_of(q)   # si se va mientras un rescatador lo llevaba al hombro o iba a buscarlo, lo libera (fases 8 y 14 de Gemini)
 		_drop(q)
 		q.health = 0.0   # como al morir: quien guarde la referencia vieja ya no lo ve en la isla (el revisor)
 		for o in people.all():
@@ -3042,7 +3169,7 @@ func rehouse() -> Array:
 	homes_dirty = false
 	_homes_t = 0.0
 	if sites == null: return []
-	var ch := Homes.plan(people.all(), sites, camp, tents, _movable, Homes.reach_for(GameClock.season_of(Clock.day)))
+	var ch := Homes.plan(people.all(), sites, camp, tents, _movable, Homes.reach_for(GameClock.season_of(Clock.day)), air_c < PeopleBalance.HOME_COLD_C)
 	if ch.is_empty(): return ch
 	_rethink_idle(ch)   # desde su casa nueva
 	homes_changed.emit(ch)
@@ -3202,13 +3329,6 @@ func _back_to_work(site_id: int) -> void:
 	for p in people.all():
 		if int(p.job) == site_id and not p.hidden() and not p.plan.is_empty() and p.plan.all(func(st): return st.get("k") in ["ir", "esperar"]): interrupt(p)
 
-## Las obras `ids` se demuelen (8-dic, Main.demolish_site): los que vivían ahí se quedan sin casa y los que trabajaban,
-## sin puesto (el reparto de camas y de puestos los reacomoda ya). Deja lo que hacía (con lo que tenía en la mano de
-## vuelta a una pila) solo el que estaba ADENTRO (durmiendo, abrigándose, en cama, refugiado: en su casa o en otra) o el
-## que en lo que le QUEDA del plan iba a ella o a una de sus pilas (`piles`), o tenía su carretilla. El que ya sacó lo
-## suyo y se va, sigue (el revisor del 8-dic: cortarlo devolvía la harina a la pila del molino que se cerraba); el que
-## vivía ahí y está rescatando a un caído o peleando, también.
-## Devuelve cuántos se quedaron sin casa y cuántos sin puesto.
 ## Los tipos de carga que devolverían a pila quienes serán interrumpidos por `forget_sites` (fase 7 de Gemini:
 ## así Main.demolish_site comprueba si hay otra pila antes de desalojar o despedir).
 func carried_by_affected(ids: Array, piles: Array = []) -> Array:
@@ -3222,9 +3342,19 @@ func carried_by_affected(ids: Array, piles: Array = []) -> Array:
 	for i in piles: own[int(i)] = true
 	var out: Array = []
 	for p in people.all():
-		if p.carry == "" or p.carry_n <= 0 or p.carry in ["agua", "herido", "muerto"] or p.plan.is_empty(): continue
+		if p.carry_n <= 0 or not _drops_to_pile(p) or p.plan.is_empty(): continue
 		if _hits_sites(p, gone, own, spots) and not out.has(p.carry): out.append(p.carry)
 	return out
+
+## ¿Lo que lleva en la mano vuelve a una pila si lo interrumpen? Lo mismo que decide `_drop`: el cuerpo, el herido y la
+## presa quedan en el suelo, lo que el mercader sacó de su puesto vuelve al puesto, y lo que no tiene pila (el balde de
+## agua) se tira (revisión de la fase 7: la lista vieja nombraba "muerto", que no es una carga, y frenaba la demolición
+## por una presa o un cuerpo).
+func _drops_to_pile(p: Person) -> bool:
+	var carry := p.carry
+	if carry == "" or carry in ["cuerpo", "herido"] or carry.begins_with("presa_"): return false
+	if sites and _from_stall(p): return false
+	return not bool(Stocks.catalog(carry).get("sin_pila", false))
 
 func _hits_sites(p: Person, gone: Dictionary, own: Dictionary, spots: Array) -> bool:
 	if gone.has(int(p.barrow)): return true
@@ -3237,6 +3367,13 @@ func _hits_sites(p: Person, gone: Dictionary, own: Dictionary, spots: Array) -> 
 		if st.has("x") and _near_any(Plan.target(st), spots): return true   # el pozo, la mesa: "beber" y "llenar" no nombran la obra
 	return false
 
+## Las obras `ids` se demuelen (8-dic, Main.demolish_site): los que vivían ahí se quedan sin casa y los que trabajaban,
+## sin puesto (el reparto de camas y de puestos los reacomoda ya). Deja lo que hacía (con lo que tenía en la mano de
+## vuelta a una pila) solo el que estaba ADENTRO (durmiendo, abrigándose, en cama, refugiado: en su casa o en otra) o el
+## que en lo que le QUEDA del plan iba a ella o a una de sus pilas (`piles`), o tenía su carretilla. El que ya sacó lo
+## suyo y se va, sigue (el revisor del 8-dic: cortarlo devolvía la harina a la pila del molino que se cerraba); el que
+## vivía ahí y está rescatando a un caído o peleando, también.
+## Devuelve cuántos se quedaron sin casa y cuántos sin puesto.
 func forget_sites(ids: Array, piles: Array = []) -> Dictionary:
 	var gone := {}
 	var spots: Array = []   # [centro, radio] de cada obra: lo que pasa ahí adentro o va ahí
@@ -3244,6 +3381,7 @@ func forget_sites(ids: Array, piles: Array = []) -> Dictionary:
 		gone[int(i)] = true
 		var s := sites.get_site(int(i)) if sites else {}
 		if not s.is_empty(): spots.append([Vector2(s.pos.x, s.pos.z), Sites.radius_of(s) + 1.5])
+	_adopt_carcasses(gone)   # la presa de la cabaña que se demuele, a la más cerca (fase 14 de Gemini)
 	var own := {}
 	for i in piles: own[int(i)] = true
 	var out := {"casa": 0, "puesto": 0}
@@ -3304,9 +3442,28 @@ func _maybe_hurt(p: Person, what: String) -> void:
 
 ## Muere: sale del registro (y de quien simula y dibuja), con su aviso. La Crónica y el
 ## funeral lo escuchan por Events.person_died (paso 11.5).
+## Quien lleva a `p` al hombro, o va a buscarlo para acostarlo, lo suelta y decide de nuevo: `p` se murió o se fue
+## (fase 14 de Gemini: seguía hasta la cama, a paso de cargado y con la cama de la curandera tomada, sin nadie; su
+## revisor: también el que todavía iba en camino a levantarlo).
+func _release_rescuers_of(p: Person) -> void:
+	for q in people.all():
+		if q == p: continue
+		var carrying: bool = p.carried_by == q.id and q.carry == "herido"
+		var going := false
+		for j in range(maxi(q.step, 0), q.plan.size()):
+			if String(q.plan[j].get("k", "")) in ["rescatar", "acostar"] and SaveGame.whole(q.plan[j], "herido", -1) == p.id: going = true
+		if not carrying and not going: continue
+		if carrying:
+			q.carry = ""
+			q.carry_n = 0
+			q.speed = _paced(q, q.walk_speed(Clock.day) * Needs.speed_factor(q))   # ya sin el peso (el revisor)
+		if not q.plan.is_empty(): interrupt(q)
+	p.carried_by = -1
+
 func die(p: Person, cause: String) -> void:
 	if people.get_person(p.id) == null: return
 	_drop(p)   # suelta lo reservado y devuelve lo que tenía en la mano
+	_release_rescuers_of(p)   # quien lo llevaba al hombro o iba a buscarlo (fase 14 de Gemini)
 	_fallen_frame = -1
 	_rescues_frame = -1
 	_taken_frame = -1

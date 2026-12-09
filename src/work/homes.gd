@@ -57,7 +57,10 @@ static func _flat(a: Vector3, b: Vector3) -> float:
 ## está adentro de su casa durmiendo o calentándose, no: se muda al salir); sin él, todos.
 ## `home_reach`: cuánto más lejos de su lugar puede quedarle la casa que la carpa (en el juego, reach_for: HOME_REACH_WARM
 ## en primavera y verano, sin límite en otoño e invierno; sin dárselo, HOME_REACH).
-static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movable: Callable = Callable(), home_reach: float = PeopleBalance.HOME_REACH) -> Array:
+## `cold`: con frío no muda a nadie de una casa con fuego a una sin leña (fase 15 de Gemini, R-04: Rodrigo, enfermo, de su
+## choza con 2,7 atados a una recién hecha sin leña a 200 m, en pleno invierno, y se heló). Dejar el campamento por una
+## casa fría, sí: abriga más que la manta.
+static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movable: Callable = Callable(), home_reach: float = PeopleBalance.HOME_REACH, cold: bool = false) -> Array:
 	last_flat_calls = 0
 	var changes: Array = []
 	if sites == null: return changes
@@ -66,9 +69,11 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 	homes.sort_custom(func(a, b): return int(a.id) < int(b.id))
 	var free := {}    # casa → camas libres
 	var door := {}    # casa → su puerta
+	var fire := {}    # casa → tiene fuego (con `cold`)
 	for h in homes:
 		free[h.id] = Sites.beds_of(h)   # por su nivel (la casa que crece, 5.23)
 		door[h.id] = Sites.door_of(h)
+		fire[h.id] = Sites.heat_of(h) > 0.0
 	var lives := {}   # persona → casa (solo las que valen)
 	for p in people:
 		if free.has(p.home):
@@ -79,15 +84,7 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 	# 0. Las familias (11.5·3): juntas, a la casa más cerca de su lugar donde quepan todas (contando las
 	# camas que ya ocupan ahí). Si ninguna alcanza, esperan como están (nunca de una casa a la carpa).
 	var in_family := family_members(people)
-	var fams := families(people)
-	var house_fam := {}   # casa → familia que ya vive ahí (una casa, una familia: fase 8 de Gemini)
-	for fm in fams:
-		var fid0 := int(fm[0].family)
-		for q in fm:
-			if lives.has(q.id) and not house_fam.has(int(lives[q.id])):
-				house_fam[int(lives[q.id])] = fid0
-	for members in fams:
-		var fid := int(members[0].family)
+	for members in families(people):   # dos familias pueden compartir una casa si caben (el usuario, 8-dic: la regla de Gemini, una por casa, volvió atrás)
 		var h0: int = int(lives.get(members[0].id, -1))
 		var together: bool = h0 >= 0 and members.all(func(q): return int(lives.get(q.id, -1)) == h0)
 		if movable.is_valid() and not members.all(func(q): return bool(movable.call(q))): continue   # se mudan cuando salen todos
@@ -100,8 +97,11 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 		var reach: float = (_flat(fam_tent, a) + home_reach) if from_tent and fam_tent != Vector3.INF else INF
 		var best := -1
 		var best_d := INF
+		# Con frío, de una casa con fuego no a una sin leña (R-04): si alguno de la familia vive con fuego, salvo que otro
+		# duerma en la manta (la casa fría abriga más que la manta: el revisor de la fase 15)
+		var keep_fire: bool = cold and members.any(func(q): return bool(fire.get(int(lives.get(q.id, -1)), false))) and not members.any(func(q): return int(lives.get(q.id, -1)) < 0)
 		for h in homes:
-			if house_fam.has(int(h.id)) and int(house_fam[h.id]) != fid: continue
+			if keep_fire and not bool(fire[h.id]): continue
 			var here: int = members.filter(func(q): return int(lives.get(q.id, -1)) == int(h.id)).size()
 			if int(free[h.id]) + here < members.size(): continue
 			var d := _flat(door[h.id], a)
@@ -114,20 +114,14 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 		# pareja de hacheros vivía a 194 m de su leñera con dos camas libres en la choza de al lado; antes una familia
 		# que vivía junta no se mudaba nunca más)
 		if together and (best == h0 or _flat(door[h0], a) - best_d < PeopleBalance.MOVE_GAIN): continue
-		var left_houses := {}
 		for q in members:
 			var old: int = int(lives.get(q.id, -1))
 			if old == best: continue
 			changes.append([q.id, old, best])
-			if old >= 0:
-				free[old] = int(free[old]) + 1
-				left_houses[old] = true
+			if old >= 0: free[old] = int(free[old]) + 1
 			free[best] = int(free[best]) - 1
 			q.home = best
 			lives[q.id] = best
-		for old in left_houses:
-			if int(house_fam.get(old, -1)) == fid: house_fam.erase(old)
-		house_fam[best] = fid
 	# A la casa de una familia no entran solteros nuevos (como Banished: una casa, una familia; si no,
 	# las camas de los hijos se llenaban con vecinos). Los que ya vivían ahí pueden quedarse.
 	var family_house := {}
@@ -156,10 +150,10 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 		p.home = e[2]
 		lives[p.id] = e[2]
 		free[e[2]] = int(free[e[2]]) - 1
-	# 2. De casa en casa: la mejora más grande primero, hasta que ninguna ahorre MOVE_GAIN.
-	# Precalcula distancias persona-casa una vez (O(N·H)) y evalúa intercambios por simetría (j > i) con poda exacta (fase 10 de Gemini).
+	# 2. De casa en casa: la mejora más grande primero, hasta que ninguna ahorre MOVE_GAIN. Las distancias persona-casa se
+	# calculan una vez (fase 10 de Gemini) y el recorrido es el de antes, en el mismo orden: con dos mejoras iguales gana
+	# la misma (la revisión de la fase 10: con la lista "simétrica" de Gemini se mudaba otra persona en 2 de 600 casos).
 	var housed: Array = people.filter(func(p): return lives.has(p.id) and not in_family.has(p.id) and (not movable.is_valid() or bool(movable.call(p))))
-	var swappable: Array = housed.filter(func(p): return not family_house.has(p.home))
 	var dist_h := {}
 	var cur_d := {}
 	for p in housed:
@@ -170,9 +164,6 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 			dh[hid] = _flat(door[hid], a)
 		dist_h[p.id] = dh
 		cur_d[p.id] = float(dh[p.home])
-	var open_homes: Array = []
-	for h in homes:
-		if not family_house.has(int(h.id)): open_homes.append(int(h.id))
 	var guard := 0
 	while guard < people.size() + 1:
 		guard += 1
@@ -182,24 +173,21 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 			var c_now := float(cur_d[p.id])
 			if c_now < PeopleBalance.MOVE_GAIN * 0.5: continue   # ni cambiando ahorra tanto: el otro tendría que poner el resto
 			var dhp: Dictionary = dist_h[p.id]
-			for hid in open_homes:   # una cama libre (no en la casa de una familia)
-				if int(hid) == p.home or int(free[hid]) <= 0: continue
+			for h in homes:   # una cama libre (no en la casa de una familia)
+				var hid := int(h.id)
+				if hid == p.home or int(free[hid]) <= 0 or family_house.has(hid): continue
+				if cold and bool(fire[p.home]) and not bool(fire[hid]): continue   # con frío, de la casa con fuego no a una sin leña (fase 15 de Gemini, R-04)
 				var g := c_now - float(dhp[hid])
 				if g > best_gain:
 					best_gain = g
-					best = [p, int(hid)]
-		var ns := swappable.size()
-		for i in ns:
-			var p: Person = swappable[i]
-			var cp := float(cur_d[p.id])
-			var dhp: Dictionary = dist_h[p.id]
-			for j in range(i + 1, ns):   # simétrico: g(p, q) == g(q, p)
-				var q: Person = swappable[j]
-				if q.home == p.home: continue
+					best = [p, hid]
+			if family_house.has(p.home): continue   # cambiar con otro: no desde la casa de una familia
+			for q in housed:   # ni con alguien de la casa de una familia
+				if q == p or q.home == p.home or family_house.has(q.home): continue
+				if cold and bool(fire[p.home]) != bool(fire[q.home]): continue   # uno de los dos pasaría de una casa con fuego a una sin leña (R-04)
 				var cq := float(cur_d[q.id])
-				if cp + cq <= best_gain: continue
-				var dhq: Dictionary = dist_h[q.id]
-				var g := cp + cq - float(dhp[q.home]) - float(dhq[p.home])
+				if c_now + cq <= best_gain: continue   # poda exacta: las distancias nuevas no son negativas
+				var g := c_now + cq - float(dhp[q.home]) - float((dist_h[q.id] as Dictionary)[p.home])
 				if g > best_gain:
 					best_gain = g
 					best = [p, q]
@@ -213,17 +201,13 @@ static func plan(people: Array, sites: Sites, camp: Vector3, tents: Array, movab
 			p.home = q.home
 			q.home = hp
 			lives[q.id] = q.home
-			cur_d[p.id] = float((dist_h[p.id] as Dictionary)[p.home])
 			cur_d[q.id] = float((dist_h[q.id] as Dictionary)[q.home])
 		else:
-			var old_h := p.home
-			changes.append([p.id, old_h, best[1]])
-			free[old_h] = int(free[old_h]) + 1
+			changes.append([p.id, p.home, best[1]])
+			free[p.home] = int(free[p.home]) + 1
 			free[best[1]] = int(free[best[1]]) - 1
 			p.home = best[1]
-			cur_d[p.id] = float((dist_h[p.id] as Dictionary)[p.home])
-			if family_house.has(old_h) and not swappable.has(p):
-				swappable.append(p)
+		cur_d[p.id] = float((dist_h[p.id] as Dictionary)[p.home])
 		lives[p.id] = p.home
 	return changes
 

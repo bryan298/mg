@@ -35,6 +35,7 @@ var near_gate := INF
 var PlanC = null
 var small: Array = []
 var trapped_names: Array = []
+var hut_id := -1
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -201,6 +202,25 @@ func _process(_d: float) -> bool:
 			if _wait(1500): return false
 			var warn: Array = msgs.filter(func(x): return "sin salida" in x)
 			_check("avisa a los encerrados lejos, por su nombre", warn.size() == 1 and trapped_names.all(func(nm): return nm in warn[0]), str(msgs))
+			# Una choza que tapa el portón (la revisión de la fase 10: una obra que no es muro ya no miraba el encierro)
+			msgs.clear()
+			hut_id = m.sites.place("choza", _g(gate_c), ang)
+			_finish(hut_id)
+			fase = 6
+			t0 = Reloj.ms()
+		6:
+			if _wait(600) or not m.nav.idle(): return false
+			if _wait(1500): return false
+			_check("una choza en el portón también cierra el campamento, y avisa", msgs.any(func(x): return "cerró el campamento sin portón" in x), str(msgs))
+			msgs.clear()
+			var why: String = m.demolish_site(hut_id)
+			_check("se demuele la choza", why == "", why)
+			fase = 7
+			t0 = Reloj.ms()
+		7:
+			if _wait(600) or not m.nav.idle(): return false
+			if _wait(1500): return false
+			_check("al demolerla, el campamento vuelve a tener salida", String(m._enclosed_key).begins_with("true"), "%s · %s" % [m._enclosed_key, str(msgs)])
 			print("ENCIERRO: %s" % ("todo bien" if fails == 0 else "%d fallas" % fails))
 			quit()
 	return false

@@ -24,6 +24,7 @@ var wood0 := 0
 var wood_made0 := 0
 var homes0 := 0.0
 var ran_out := false
+var ran_out_at := -1
 var saw_cold_badge := false
 var split_photo := false
 var chips := 0
@@ -188,7 +189,8 @@ func _process(_d: float) -> bool:
 		6:
 			# Se termina la leña de la choza: el aviso arriba, el copo encima, sin humo
 			if not ran_out: return false
-			if not saw_cold_badge and not _wait(6000): return false
+			if ran_out_at < 0: ran_out_at = Reloj.ms()
+			if not saw_cold_badge and Reloj.ms() - ran_out_at < 60000: return false   # hasta 60 s desde que esta fase ve la leña terminada (fase 12 de Gemini: el `not _wait` viejo esperaba sin tope)
 			_check("con frío aparece el copo sobre la choza sin leña", saw_cold_badge, "aire %.1f°" % m.people_sim.air_c)
 			var said: bool = m.notices.shown.any(func(e): return "leña" in String(e.text))
 			_check("el aviso de arriba dice que se terminó la leña", said)
@@ -291,7 +293,7 @@ func _process(_d: float) -> bool:
 			if _wait(900): return false
 			var c = m.site_card
 			_check("el panel de la leñera dice su zona", c._zone_text.text.begins_with("En su zona") or c._zone_text.text.begins_with("No queda"), c._zone_text.text)
-			_check("y su meta", c._goal_row.visible and "Leña:" in c._zone_text.text or "llegó a la meta" in c._zone_text.text, c._zone_text.text)
+			_check("y su meta", c._goal_row.visible and ("Leña:" in c._zone_text.text or "llegó a la meta" in c._zone_text.text), c._zone_text.text)   # la fila, siempre (fase 12 de Gemini: el `or` la salteaba)
 			_check("y su pila", "atados de leña" in c._pile_text.text, c._pile_text.text)
 			_check("con mover la zona (tala en su zona)", c._move_btn.get_parent().visible)
 			_check("con su hachero", c._slots.get_child_count() == 2, str(c._slots.get_child_count()))
@@ -305,6 +307,12 @@ func _process(_d: float) -> bool:
 			_check("y Sugerida la vuelve a las casas", int(c._goal_n.text) == g0 and not c._goal_auto.visible, c._goal_n.text)
 			c.close()
 			# El atardecer: la ventana encendida y la luz del fuego sobre la nieve (panel 4)
+			if m.sites.firewood_of(m.sites.get_site(hut)) <= 0.0:   # con fuego seguro (sin leña el chequeo de la luz pasaba solo: fase 12 de Gemini), de una pila: la cuenta de los atados cierra
+				var pile: int = m.stocks.pile_of("leña", m.sites.get_site(hut).pos)
+				if pile >= 0 and m.stocks.free_of(pile) >= 2:   # sin tocar lo que otro ya reservó
+					var put: int = m.sites.store_fuel(hut, "leña", 2)
+					m.stocks.piles[pile].n = int(m.stocks.piles[pile].n) - put   # sale de la pila lo que entró a la casa
+					m.stocks.changed.emit(pile)
 			clock.hour = 20.4   # oscurece a las 20 (Clock.DUSK)
 			m.atmosphere.apply_hour(20.4)
 			m.camera_rig.yaw = 0.7   # como en las otras fotos de la choza: la ventana, a la derecha
@@ -313,7 +321,7 @@ func _process(_d: float) -> bool:
 		17:
 			if _wait(1500): return false
 			var lit: bool = m.sites.firewood_of(m.sites.get_site(hut)) > 0.0
-			_check("de noche la luz del fuego sale por la ventana", not lit or m.sites_view._nodes[hut].light.visible, "noche %.2f" % m.atmosphere.night_amount)
+			_check("de noche la luz del fuego sale por la ventana", lit and m.sites_view._nodes[hut].light.visible, "leña %s · noche %.2f" % [str(lit), m.atmosphere.night_amount])
 			_shot("lena_08_choza_de_noche.png")
 			_next()
 		18:

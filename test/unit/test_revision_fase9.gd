@@ -50,7 +50,10 @@ func test_f9_02_professions_window_tiene_scroll_y_entra_en_pantalla() -> void:
 	win.toggle()
 	var scrolls := win._panel.find_children("*", "ScrollContainer", true, false)
 	assert_eq(scrolls.size(), 1, "la lista de 31 oficios debe ir dentro de un ScrollContainer")
-	assert_lt(win._panel.get_combined_minimum_size().y, 700.0, "la ventana no debe exigir ~1800 px de alto mínimo")
+	var holder: Control = win._panel
+	assert_lte(win._panel.get_combined_minimum_size().y, 720.0 - 90.0 - 96.0, "entra entre la barra de arriba y la de abajo en 1280×720 (fase 12 de Gemini: antes pedía menos de 700)")
+	assert_eq(holder.anchor_bottom, 1.0, "anclada abajo")
+	assert_lt(holder.offset_bottom, 0.0, "con su tope sobre la barra de abajo")
 
 # ── F9-03: SiteCard.stall_text muestra solo el rubro del puesto y la ropa de panos
 

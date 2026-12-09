@@ -316,7 +316,5 @@ func test_sigue_trabajando_aunque_la_cama_quede_lejos() -> void:
 	ctx["hour"] = 15.0
 	var d := Decider.choose(p, ctx)
 	assert_eq(d.why[0][0], "oficio", "a las 15 también: ya no hay hora de acostarse (7-dic)")
-	var said := Plan.describe(d.plan[1]) if d.plan.size() > 1 else ""
-	assert_true(d.why[0][0] != "puesto" or said.contains("es tarde para otro viaje"), "y si espera, dice por qué: %s" % said)
 	ctx["tent"] = w.lodge + Vector3(0, 0, 6)   # con la cama al lado, sí
 	assert_eq(Decider.choose(p, ctx).why[0][0], "oficio", "con la cama al lado, a las 15 sigue")

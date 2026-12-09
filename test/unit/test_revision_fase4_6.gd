@@ -82,13 +82,12 @@ func test_la_leña_y_la_despensa_reservan_todo_lo_que_llevan() -> void:
 	a.home = hut
 	var ctx := {"hour": 9.0, "camp": camp, "from": a.position, "stocks": st, "sites": s, "day": Clock.day, "home": s.get_site(hut), "air": -3.0, "bed": "su choza", "tent": Sites.door_of(s.get_site(hut))}
 	var d := Decider.choose(a, ctx)
-	if String(d.why[0][0]) == "abastecer":
-		assert_eq(int(d.get("reserve_n", 1)), PeopleBalance.FIREWOOD_CARRY, "los dos atados")
+	assert_eq(String(d.why[0][0]), "abastecer", "con frío y la casa sin leña, la trae (fase 12 de Gemini: los if escondían los assert)")
+	assert_eq(int(d.get("reserve_n", 1)), PeopleBalance.FIREWOOD_CARRY, "los dos atados")
 	s.store_fuel(hut, "leña", 8)
 	d = Decider.choose(a, ctx.merged({"air": 15.0, "hour": 14.0}, true))
-	if String(d.why[0][0]) == "despensa":
-		assert_eq(int(d.get("reserve_n", 1)), PeopleBalance.FOOD_CARRY, "las raciones que lleva")
-	assert_true(true)
+	assert_eq(String(d.why[0][0]), "despensa")
+	assert_eq(int(d.get("reserve_n", 1)), PeopleBalance.FOOD_CARRY, "las raciones que lleva")
 
 ## Fase 5 (#7): la pila que no alcanza (o en una guarida) no se elige; la otra, sí.
 func test_la_pila_que_no_alcanza_no_se_elige() -> void:

@@ -4590,6 +4590,284 @@ El usuario preguntó qué cosa básica faltaba y eligió las cuatro primeras: de
   - `Sites.get_site` y `Roads.get_road` pasan a $O(1)$ con índice `_by_id`; `Jobs.assign` precalcula bases y agrupa por puesto; `Main` (`Jobs.site_sig`) y `FellingView` (`_footprint_sig` + `break`) ignoran `sites.changed` meramente operativos; `RoadRoutes._shortest` cachea el grafo de adyacencia por `roads.version`;
   - `PeopleSim._decide` cachea por cuadro fuentes de agua, caídos, rescates y una grilla espacial de 40 m para `_taken_near`, e invalida `_ox_hold` solo ante materiales pesados o bueyes; `WildlifeRun.tick` indexa `folks` en grilla espacial para `_near` en $O(1)$; `MourningView.mourning_houses` y `PeopleSim._bell_tick` pasan a $O(N + S)$; `HealthBars._process` no reenvía buffers vacíos a la GPU.
 
+## La revisión de los arreglos de Gemini, fases 7 a 10 (8 de diciembre)
+
+Cinco revisores independientes (uno por fase, dos para la 10), las 77 sondas y comparaciones de versión vieja contra
+nueva con casos al azar. De 34 arreglos, unos 26 estaban bien. Las 77 sondas pasaban (1182 OK) con seis errores
+adentro; los arreglos, cada uno con su prueba en `test_revision_gemini_arreglos.gd` (cae con el código de Gemini):
+- **`world_changed`** (fase 10): `_walk_touches_areas` quedó metida en medio de la función y `roads.clear_unreachable()`
+  y `burials.clear_unreachable()` quedaron debajo de su `return`: caminos y tumbas inalcanzables no se volvían a probar.
+- **El encierro** (fase 10): una obra que no es muro ya no lo miraba; una choza en el hueco de la empalizada encerraba
+  sin aviso. `_process` lo mira siempre (sin muros no pide caminos). `sonda_encierro` suma la choza que tapa el portón
+  y su demolición (16 OK; sin el arreglo, falla).
+- **El libro de cuentas** (fase 8): `usado` sumaba lo que había HOY en las obras y al cancelar tapaba lo usado ese día;
+  una partida vieja saltaba la primera noche. Ahora lo de las obras va con una marca de máximo por material
+  (`Ledger.works_now` / `works_delta`, `obras_max` en el guardado): solo cuenta lo que pasa lo más que llegó a haber en
+  obras, así lo que va y vuelve (cancelar, demoler, un portón sobre una empalizada a medio hacer) no se cuenta dos
+  veces. La piedra de un camino, la puesta (`Roads.spent`) más la que espera en sus tramos. Lo perdido al demoler va a
+  `Stocks.works_lost` (`consumed_in_works`) para no contarlo dos veces. `VERSION` 2: un libro viejo se rebasa al cargar
+  (`rebase_works`). El primer intento (un contador de entregas que solo sube) lo tiró el revisor: lo devuelto quedaba
+  usado para siempre (78 troncos anotados con 42 en las obras).
+- **La demolición** (fase 7): `carried_by_affected` filtraba `"muerto"`, que no es una carga; una presa o un cuerpo en
+  la mano la frenaban con "no hay otra pila donde dejar presa_ciervo". `_drops_to_pile(p)` decide lo mismo que `_drop`
+  (cuerpo, herido, presa, lo del puesto que vuelve al puesto, lo que no tiene pila).
+- **La nota del almacén** (fase 9): comparaba contra `"cerca"` y `Storage._skip` devuelve `"al lado"`.
+- **"Boyeros 2/0"** (fase 9): la ventana de oficios topaba los puestos por bueyes y la simulación no. `summary` separa
+  `puestos` (lo de `Jobs.cupos`) de `tope` (hasta dónde sube el "+").
+- Menores: `main.gd` preguntaba por `_job_sigs` después de borrarlo; `Homes.plan` vuelve a recorrer los intercambios en
+  el orden de antes con las distancias precalculadas (3000 + 600 casos al azar contra `463b653`: 0 diferencias; la de
+  Gemini daba 15); dos comentarios `##` que habían quedado sobre la función equivocada.
+- **Las reglas de población, como antes de Gemini** (decisión del usuario): dos familias comparten casa si caben, la
+  pareja se queda primero en la casa de uno de ellos (también el hijo adulto en la de sus padres) y el cupo de los botes
+  cuenta todas las casas (`Homes.plan` paso 0, `FamiliesRun.home_for`, `ArrivalsRun.free_beds`). Queda lo que sí era un
+  arreglo: nadie se muda a una casa que se demuele, y quien vive en una (`waiting_groups`) ya espera otra, así un
+  nacimiento no le quita la cama. El aviso de gente al raso y los nacimientos, como antes de Gemini (su
+  `waiting_notice` se fue). Probé que respetaran la regla de los solteros (`Families.room_for_all`) y el revisor la
+  tiró: un hijo que espera solo contaba como soltero (el aviso frenaba nacimientos que el reparto sí alojaba), y con un
+  solo al raso y ninguna casa sin familia frenaba a todas las madres. Queda como antes: el aviso cuenta para un soltero
+  las camas de la casa de una familia, donde `Homes.plan` no lo mete (ya era así).
+- Queda para el usuario: si el corral en automático debe topar los boyeros a sus bueyes.
+- `test_caza` y `test_muros` fallan a veces (3 de 10 corridas): `Person.rng` es un `RandomNumberGenerator.new()` sin
+  semilla. Ya pasaba antes; va a la fase 12 de Gemini.
+- 1112 pruebas; las sondas de lo tocado sin fallas y con los mismos OK. A `docs/AUDITORIA_GEMINI.md`: lo aprendido en
+  0b.9, cuatro clases de error nuevas y las fases 12 (¿las pruebas prueban algo?), 13 (los puntajes cruzados) y 14 (dos
+  en el mismo cuadro).
+
+## La fase 12 de Gemini: ¿las pruebas prueban algo? (8 de diciembre)
+
+`revision_gemini_fase_12.md`: 12 hallazgos, 10 reales, uno a medias (dijo que los corredores no ven un Parse Error, y
+Godot lo imprime como `SCRIPT ERROR: Parse Error`) y uno que no era hueco (`sonda_torre` arma el sueño al raso a mano a
+propósito; que el Decider lo marque lo prueba `test_campamento`). Su tabla de mutación era cierta: con el entierro en
+una fosa que se demuele y el aviso de gente al raso deshechos pasaban las 1114 pruebas (la sonda de la carpa sí atrapa el
+aviso). Lo arreglado:
+- **Los huecos** (`test_revision_fase12.gd`, 10 pruebas; cada una cae con su arreglo deshecho, comprobado una por una):
+  - el paso de enterrar en `PeopleSim` con la fosa en demolición;
+  - `Main.demolish_site` con el aserrador que lleva tablones sin otra pila: se frena antes de despedirlo (con `main.gd`
+    instanciado sin `_ready`);
+  - la tarjeta que falta (la regla "tarjeta o medallón" pasó a `Toolbar.card_icon_path`, que usan la barra y la ficha);
+  - los tocones que no se rearman por un cambio que no mueve la obra.
+- **Las de la fase 10, con resultados en vez de forma:**
+  - una mudanza de dos que viven lejos de su trabajo;
+  - la grilla de lugares ocupados y la de la fauna contra el recorrido completo (la de la fauna comparaba contra sí misma:
+    `_near` mira `_folks_grid_list == folks` y `==` entre arreglos compara el contenido);
+  - la ruta que se rehace al sacar un tramo, con un rodeo para que se note;
+  - las barras de vida que se apagan;
+  - un solo rescatador con dos decidiendo en el mismo cuadro.
+- **Pruebas que no podían fallar:**
+  - comer y la leña/despensa, sin los `if` ni el `or … != "comer"` (la de la leña era mía, de las fases 4 a 6);
+  - la ventana de oficios en 720 px;
+  - dos asserts que siempre daban verdadero;
+  - los lagos sin `pass_test`;
+  - el `w.job` que nadie cambiaba en `test_f7_03`.
+- **Sondas:**
+  - `sonda_lena`: la espera del copo arranca cuando se termina la leña, con tope de 60 s. Gemini leyó mal ese `_wait`:
+    el reloj de la fase ya pasaba los 6 s y esperaba sin tope; dar vuelta la condición, como proponía, la rompía.
+  - `sonda_lena`: la fila de la meta, siempre.
+  - `sonda_lena`: la luz de noche con leña de verdad, sacada de una pila para que la cuenta de los atados cierre.
+  - `.all()` sobre listas que pueden quedar vacías (despensa, jabalí, fauna).
+  - El `or true` de la empalizada.
+- **El corredor:** `sondas_fijo.sh` sale con 1 y lista las que salieron mal; `lote.sh`, igual. `tools/sondas/sondas_mal.sh`
+  lo decide: fallas, errores, TIMEOUT, Godot cortado, o una sonda con chequeos sin ningún OK.
+- **El azar de cada persona** (`Person._seeded_rng`, semilla fija de arranque): el juego siembra el de cada uno al crearlo y
+  lo guarda, así que no cambia nada jugando. Las pruebas que arman gente con `Person.new()` ya no fallan a veces: antes
+  3 de 10 corridas tenían alguna falla (test_caza, test_muros); ahora 10 de 10 en verde.
+- **Lo que encontró el revisor de este paso:**
+  - el detector también marca la sonda que no dejó línea;
+  - el veredicto sale antes del marcador `SONDAS_FIJO_LISTAS`;
+  - `lote.sh` no mete la línea de problemas en `sondas.txt`;
+  - la leña de `sonda_lena` sale de lo libre de la pila;
+  - otro `.all()` sin guarda en `sonda_fauna`;
+  - que el reparto del mercado sea determinista.
+- **Queda:**
+  - 31 `_check(… .all(` sin guarda de vacío en otras sondas, que Gemini no listó;
+  - la prueba de la tarjeta prueba `card_icon_path` pero no que `_fill_unlocks` la use: hoy todo lo que desbloquea el
+    ayuntamiento tiene tarjeta, así que el medallón de reemplazo no se ve en ninguna ficha.
+- 1124 pruebas; las sondas de lo tocado sin fallas y con los mismos OK (lena 38, fauna 14, despensa 13, jabalí 30,
+  empalizada 40, torre 35, caza 15, interfaz 4, menú 15, demoler 19, obra 10).
+
+## La corrida de las cuatro aldeas: caminar lejos de la cámara era gratis (9 de diciembre)
+
+- **La corrida no arrancaba desde `212bae8`.** En el arreglo de la fase 4 (`suena_desde` de la campana) `sites.gd` nombró
+  el autoload `Clock`. El jugador emulado se carga con `-s` y compila sus dependencias antes de que existan los
+  autoloads, así que no compilaba. Las pruebas y las sondas no lo ven porque cargan el juego entero. Ahora usa
+  `Sites._now_hours()`, que busca el reloj sin nombrarlo.
+- **`aldea.sh 84` en las cuatro semillas, con todo junto:**
+  - gente 12/43/37/34 = 126;
+  - 38 muertes: 17 de frío, 9 de hambre, 11 de sed y 1 de vejez;
+  - 14 vigiladas: sed con el pozo a mano o hambre con raciones;
+  - la 77 se derrumba en el tercer invierno (días 79 a 83).
+  Casi todas las de frío dicen lo mismo: "tiene frío: va a su choza", afuera, con calor 0 y leña en la casa.
+- **La historia, con las mismas cuatro semillas:**
+
+  | Punto | Gente | Muertes |
+  |---|---|---|
+  | `e4bd538`, antes de la auditoría | 158 | 2 |
+  | `212bae8`, fases 1 a 6 | 94 | 69 |
+  | `e110450`, Gemini 7 a 10 | 88 | 58 |
+  | hoy | 126 | 38 |
+
+- **La causa:**
+  - Es un arreglo de la fase 1. Lejos de la cámara, `PeopleSim` junta el tiempo para pensar a cada persona cada tanto, y
+    antes restaba lo caminado (`lod.acc += delta - _walk_only(…)`): caminar no gastaba hambre, sed, calor ni descanso.
+    En la partida emulada casi todos están lejos de la cámara casi siempre.
+  - Variante V1, hoy con ese arreglo deshecho: 144 personas y 6 muertes.
+  - Variante V2, la pausa de `_far_step` cortable por hambre y sed: igual que hoy, no influye.
+  - El arreglo es correcto, porque también pasaba jugando: lo que no se miraba vivía más fácil. Pero el equilibrio de
+    distancias, leña, agua y comida se calibró con caminar gratis.
+- **Delfina** (1234) ya no muere; la de la 77 murió de frío el día 81.
+
+## La fase 13 de Gemini: los puntajes cruzados (9 de diciembre)
+
+`revision_gemini_fase_13.md`, verificada. Lo arreglado (`test_revision_fase13.gd`, 8 pruebas; cada una cae con su arreglo
+deshecho), sin mover números de equilibrio:
+- **H13-06:** la ida con las manos vacías a buscar algo para su casa la corta el hambre o la sed (`_bringing_home` solo
+  protege lo cargado).
+- **H13-07:** ir a buscar un muerto se corta hasta que lo carga (`_keeps`).
+- **H13-01:** helado, dormir no le gana a calentarse ni a buscar leña; y dormido y helado en su casa sin fuego, con leña en
+  una pila, se despierta.
+- **H13-02:** curarse y reposar entran al tope del hambre fuerte.
+- **H13-05:** `ranked` ordena por el puntaje exacto y pone primero lo elegido. Antes empataba al redondear y el orden
+  alfabético mentía: escondía el error de H13-02 en mi propia prueba.
+- **D1 (Delfina):** `craft_try` no manda a una pila vetada (`pile_ok`).
+- **El revisor:**
+  - el primer H13-06 caía en un bucle: cortada la ida por leña con hambre, en la choza sin leña abrigarse (que ahí no
+    sirve) le ganaba a la leña bajada por el tope del hambre, cada 3 s;
+  - la raíz: en esa casa, abrigarse ya no le gana a buscar leña (`wood_first`); con hambre fuerte come primero (la regla
+    del 8-dic, `test_el_hambre_fuerte_le_gana_a_la_leña_y_a_dormir`) y si no, va por la leña.
+- **Sin tocar, para el usuario:**
+  - **H13-08:** el corte por frío interrumpe el ir a comer o a tomar: el círculo del invierno.
+  - **H13-03:** con 30 de calor abrigarse no le gana al trabajo. Le gana desde 29,1; se corrige el comentario, no el número.
+- **La corrida de las cuatro aldeas:**
+
+  | Semilla | Gente | Muertes |
+  |---|---|---|
+  | 77 | 0 | 40 |
+  | 314 | 43 | 4 |
+  | 1234 | 43 | 1 |
+  | 4242 | 32 | 10 |
+  | **Total** | **118** | **55** (vigiladas 12; a la mañana 126, 38 y 14) |
+
+  - La 77 se queda sin comida en el tercer invierno: 73 raciones el día 77, ninguna el 84. Las muertes de los días 80 a
+    84 son todas con "quedaban 0 raciones". A la mañana pasaba igual: le quedaban 3 el día 84.
+  - Con paso fijo, cualquier cambio reparte la partida de nuevo. La fase 13 no empeora: bajan las vigiladas y la 1234
+    mejora.
+  - Lo que domina no es una decisión: es el frío caminando lejos de casa y la comida de la 77 ahora que caminar cuesta.
+    El 6-dic el usuario decidió no tocar los rindes: las fuentes nuevas son del jugador emulado.
+
+## La fase 14 de Gemini: dos en el mismo cuadro y lo que no se suelta (9 de diciembre)
+
+`revision_gemini_fase_14.md`: 9 hallazgos, todos reales (verificados leyendo el código), ninguno mata gente. Arreglados
+los tres de gravedad media (`test_revision_fase14.gd`, 5 pruebas; cada parte cae con su arreglo deshecho):
+- **#5:** un herido que se muere o se va libera a quien lo llevaba al hombro y también a quien iba a buscarlo para
+  acostarlo (`_release_rescuers_of`, que ahora usan `die` y `leave`). Antes seguía hasta la cama con la cama de la
+  curandera tomada; al soltarlo se le recalcula la velocidad.
+- **#6:** las presas de una cabaña que se demuele quedan en el suelo, donde estaba la mesa, y pasan a la cabaña de
+  cazador más cerca, cuyo cazador las busca aunque estén fuera de su zona (`_adopt_carcasses`, también al cargar una
+  partida vieja). Sin otra cabaña, de nadie.
+- **#7:** al cargar se rearman las reservas de talar, plantar, rastrillar, apisonar y la piedra de un camino
+  (`PeopleSim.restore_works`, junto a `restore_hauls`). Se rearman como al decidir: el peón sin oficio, solo lo marcado;
+  el tramo, solo si es el mismo (no partido).
+- **El revisor de este paso** encontró los huecos de la primera versión: la presa seguía siendo de la cabaña demolida;
+  quedaba el rescatador en camino; el árbol desmarcado se reservaba; un pedazo de camino partido lo tomaban dos.
+- **Al escribir #6 metí el bloque en medio del bucle de `forget_sites`** (la trampa de la sección 0b): lo atrapó el
+  compilador porque lo que quedó colgando usaba la variable del bucle.
+- **Sin tocar, de gravedad baja:**
+  - cachés de un cuadro (#1, #2, #4);
+  - el arco reservado sin las flechas (#3);
+  - el orden de señales del mercado (#8);
+  - la demolición diferida (#9).
+- **Tampoco se rearman al cargar** (el revisor): las franjas de los campos (`Fields._strips`) y la pila de piedra
+  reservada en `Stocks`.
+- 1137 pruebas; las sondas de guardado, caza, demoler, lobos, curandera y familias, sin fallas.
+
+## La fase 15 de Gemini: las muertes del invierno, una por una (9 de diciembre)
+
+`revision_gemini_fase_15.md`: Gemini corrió las cuatro aldeas, siguió a cada muerto con la traza y separó 53 muertes.
+- **25 por errores de decisión,** agrupados en R-01 a R-09.
+- **28 por la aldea mal armada del jugador emulado,** E-01 a E-06.
+
+Todo verificado contra el código antes de arreglarlo; ningún número de equilibrio se movió. Las reglas nuevas están en
+`docs/ALDEANOS.md` 5.58.
+- **R-08, el frío lejos de casa** (opción B, la eligió el usuario). Hay una sola cuenta, `Decider.returns_from` /
+  `returns_via`, que responde "¿le alcanza el calor para ir y volver llegando con FREEZING?". La usan:
+  - el corte, `PeopleSim._freezing`;
+  - la emergencia del Decider, `far_cold`;
+  - los filtros de lo que elige el peón: cosecha, obra, acarreo con su pila, caminos, entierro;
+  - lo que eligen el leñador o la recolectora en su zona y el cazador;
+  - el puesto, que si queda lejos hace que ese día no vaya, con el aviso "X no va al aserradero…".
+  
+  En la 77, 13 de 15 muertes de frío eran gente volviendo de trabajar a 150–330 m: el corte llegaba con 15 de calor,
+  cuando ya no alcanzaba para volver.
+- **R-01:** termina de comer o tomar si llega, termina y vuelve a su refugio con calor. Cuenta el tiempo quieto de agarrar
+  y comer, el camino por la pila, la despensa y el puesto.
+- **R-03:**
+  - La casa fría que calienta (3 a 8 °C) ya no lo echa a la puerta cada 3 s.
+  - Sin fuego, el hambre o la sed fuertes le ganan a abrigarse, y el corte no interrumpe ese viaje
+    (`_strong_meal_cold_home`, con cualquiera de las dos necesidades, como el tope del Decider).
+- **R-04:** con frío, nadie se muda de una casa con fuego a una sin leña. La familia tampoco, salvo que alguien duerma en la
+  manta.
+- **R-05:** la leña de lejos, solo con la casa en cero, que es lo único que el corte no interrumpe.
+- **R-02:** el resfriado hace cama en su casa caliente si no le alcanza para ir a la curandera, esperar y volver.
+- **R-09:** la causa de muerte es el daño mayor; antes, con orden fijo, el helado salía "de sed".
+- **E-01 (el jugador emulado):**
+  - prueba todas las granjas, de menos a más campos;
+  - despeja también para 5 × 5;
+  - si no entra un campo, o todas están llenas, pone otra granja, con las reglas del plan.
+  
+  La hambruna de la 77 era de la herramienta de medir.
+- **Tres revisores:** todo lo seguro quedó arreglado; lo que es decisión, anotado abajo. Lo arreglado incluye:
+  - dos bucles de cortar y volver a elegir (el tope de abrigarse contra el corte, con la otra necesidad);
+  - el aviso "no va" que salía al terminar el turno;
+  - el acarreo que no contaba la pila;
+  - la granja nueva del jugador emulado que chocaba con la del plan.
+- **Dos pruebas viejas que fallaban a veces con la máquina cargada:** la de la fauna (el motor procesaba un animal sin
+  terreno) y la de los caminos por tiempo real. Las dos, arregladas.
+- **Pruebas y sondas:**
+  - 1157 pruebas; `test_revision_fase15.gd` tiene 20, y cada una cae con su arreglo deshecho;
+  - lote de cierre: 92 sondas, regresión de fotos 0 de 14, 120 FPS;
+  - las sondas de despensa y leña fallaron una vez con las aldeas corriendo al lado y pasan solas, dos de dos: son chequeos
+    de interfaz que miran el tiempo real.
+
+**La medición** (cuatro aldeas de 84 días, paso fijo):
+
+| | Gente | Muertes |
+|---|---|---|
+| Fase 13 (antes) | 118 (0/43/43/32) | 55 (12 vigiladas) |
+| Fase 15, primera tanda | 158 (25/49/46/38) | 31 (4 vigiladas) |
+| Final | 143 (28/38/48/29) | 22 (14 de frío, 3 de hambre, 4 de sed, 1 de vejez; 7 vigiladas) |
+
+- La final tiene menos gente que la primera tanda porque llegan menos familias (54 llegadas contra 59) y nacen menos chicos.
+- El precio de R-08: en helada no se trabaja lejos, se construye más lento y hay menos camas.
+- Además, el jugador emulado ahora pone de 3 a 7 granjas más y les da gente.
+- Las dos cosas se pueden separar con una corrida más; no se hizo.
+
+## La auditoría número 1, cerrada (9 de diciembre)
+
+Quince fases en dos días (8 y 9-dic). Gemini auditó y Claude verificó cada hallazgo contra el código antes de arreglar.
+- En las fases 7 a 10, Gemini también arregló: de 34 arreglos metió 6 errores y tomó 3 decisiones sin preguntar.
+- Detalle por fase, en las entradas de arriba. El plan y las lecciones, en `docs/AUDITORIA_GEMINI.md`.
+
+| | Gente | Muertes |
+|---|---|---|
+| `e4bd538` (con el error de que caminar lejos de la cámara no gastaba) | 158 | 2 |
+| `212bae8` (fases 1 a 6) | 94 | 69 |
+| `e110450` (Gemini, 7 a 10) | 88 | 58 |
+| Fase 13 | 118 | 55 |
+| Hoy | 143 | 22 |
+
+**Lo aprendido:**
+- Una corrida de varias aldeas, con traza por persona, encuentra lo que ninguna prueba suelta ve.
+- Cada arreglo tiene que tener una prueba que caiga con el arreglo deshecho. Se probó con mutación en todo lo de hoy.
+- El revisor independiente encontró algo real en cada tanda, también en las de hoy.
+
+**Quedó afuera:**
+- **E-02 a E-06:** dónde pone el jugador emulado las casas, los pozos y las leñeras, y que tala lejos en invierno.
+- **Decisiones del usuario:**
+  - R-06: sale de casa con 55 de calor;
+  - la espera de la curandera: con helada fuerte nadie va por un resfrío;
+  - el margen de trabajo de R-08: al límite va, llega y vuelve.
+- **El mercader y los bueyes,** que no miran el frío.
+
 ## Lo que sigue
 
 - **La auditoría estructura por estructura** (pedido del usuario, 6-dic): que cada una funcione sola y con las ligadas (el almacén y el granero, siempre). El cazador: bien puesto ya caza y produce (5.38); con la cabaña lejos de la comida todavía caza poco, y eso espera decisiones del usuario (la zona sola sobre el manchón, el aviso de cabaña lejos, la carne que se pudre). Después sigue la leña: leñador, leñera y aserradero. Sin emular años: solo pruebas, sondas y fotos; al final, una emulación de todo junto.

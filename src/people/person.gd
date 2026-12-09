@@ -60,7 +60,7 @@ var plan: Array = []
 var step: int = 0
 var step_t: float = 0.0            ## segundos de juego en el paso de ahora
 var why: Array = []                ## el porqué de la última decisión: [[opción, puntaje], …]
-var rng := RandomNumberGenerator.new()
+var rng := _seeded_rng()   ## el azar de esta persona: el juego lo siembra al crearla (People) y lo guarda
 ## Lo que hace AHORA, para quien dibuja (lo pone PeopleSim; no se guarda: sale del plan)
 var walking := false
 var heading := Vector3.ZERO
@@ -253,3 +253,11 @@ func load_state(d: Dictionary) -> void:
 	step_t = maxf(SaveGame.num(d, "paso_t", 0.0), 0.0)
 	var st := SaveGame.text(d, "azar")
 	if st.is_valid_int(): rng.state = st.to_int()
+
+## Un azar con semilla fija de arranque. People siembra el de cada uno al crearlo (náufragos, llegadas, familias,
+## bebés) y la partida guarda su estado; sin semilla, quien se arma con `Person.new()` (las pruebas) tiraba otros tiros
+## en cada corrida: test_caza y test_muros fallaban 3 de cada 10 (la fase 12 de Gemini, 8-dic).
+static func _seeded_rng() -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = 1
+	return r

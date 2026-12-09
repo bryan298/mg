@@ -43,29 +43,21 @@ func setup(p_arrivals: Arrivals, p_people: People, p_sim: PeopleSim, p_sites: Si
 	for b in arrivals.boats: boats_view.place(b.pos, b.yaw)   # los que ya estaban en la arena
 	Clock.hour_changed.connect(_on_hour)
 
-## Las camas libres donde entra la familia junta (11.5·3: vive en una sola casa): las de la casa sin familia
-## con más lugar, descontando los que hoy duermen al raso (fase 8 de Gemini: las camas libres de la casa de otra
-## familia ni las de una casa en demolición sirven para alojar un bote nuevo ni solteros sin techo).
+## Las camas libres donde entra la familia junta (11.5·3: vive en una sola casa): las de la casa con
+## más lugar, sin pasar las de toda la aldea (los que duermen en las carpas también esperan una cama). Una casa que se
+## demuele no cuenta (fase 8 de Gemini); la casa de otra familia sí, si cabe (el usuario, 8-dic: la regla de Gemini, una
+## casa por familia, volvió atrás).
 func free_beds() -> int:
+	var beds := 0
 	var res := {}
-	var in_fam := Homes.family_members(people.all())
-	var fam_houses := {}
-	var homeless := 0
 	for p in people.all():
-		var hs := sites.get_site(p.home) if p.home >= 0 else {}
-		if p.home >= 0 and Sites.is_home(hs) and not Sites.demolishing(hs):
-			res[p.home] = int(res.get(p.home, 0)) + 1
-			if in_fam.has(p.id): fam_houses[p.home] = true
-		else:
-			homeless += 1
-	var open_free := 0
+		if p.home >= 0: res[p.home] = int(res.get(p.home, 0)) + 1
 	var best := 0
 	for s in sites.sites:
-		if not Sites.is_home(s) or Sites.demolishing(s) or fam_houses.has(int(s.id)): continue
-		var f := maxi(Sites.beds_of(s) - int(res.get(int(s.id), 0)), 0)
-		open_free += f
-		best = maxi(best, f)
-	return maxi(0, mini(best, open_free - homeless))
+		if not Sites.is_home(s) or Sites.demolishing(s): continue
+		beds += Sites.beds_of(s)
+		best = maxi(best, Sites.beds_of(s) - int(res.get(int(s.id), 0)))
+	return mini(best, beds - people.count())
 
 ## Para cuántos días alcanza la comida guardada (pilas y despensas) con `extra` personas más.
 func food_days(extra: int) -> float:

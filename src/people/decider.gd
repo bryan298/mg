@@ -58,6 +58,7 @@ const SICK_OPTIONS := ["comer", "beber", "dormir", "abrigarse", "abastecer", "ca
 ## day}. `reserve_node`: lo marcado que hay que reservarle (-1 si nada). `reserve`: la pila de la que hay que reservarle una ración (-1 si
 ## ninguna). El azar es el de la persona (se guarda).
 static func choose(p: Person, ctx: Dictionary) -> Dictionary:
+	var wood_first := false   # su casa sin leña no calienta y buscarla le gana a abrigarse (abajo: abrigarse no le vuelve a ganar tras el tope del hambre)
 	var hour: float = ctx.get("hour", 12.0)
 	# La noche es solo visual (decisión del usuario, 7-dic): se trabaja, se caza y se camina igual de día y de noche.
 	# Lo que es de verdad de noche mira el reloj: la sal no se seca y los lobos rondan (`dark`).
@@ -113,11 +114,23 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	# El que vive aparte (10c: su casa a más de NEIGHBOR_M del campamento, cerca de su trabajo lejos)
 	# espera en su casa y no va a la plaza: si no, caminaba medio día para no hacer nada
 	var apart := lives_apart(tent, camp) and Sites.is_home(home)
+	# El frío lejos de casa (fase 15 de Gemini, R-08; el usuario eligió la opción B, 9-dic). `back`: su refugio, si calienta
+	# (en la manta con helada volver no lo salva: como PeopleSim._urgent). Con el calor justo para volver, a calentarse
+	# (`far_cold`, la emergencia del helado, que PeopleSim._freezing corta igual); y de lo que pidió el jugador no elige lo
+	# que queda tan lejos que no le alcanzaría para ir y volver (`cant_return`): hace lo de más cerca, o se queda.
+	var air0 := float(ctx.get("air", 15.0))
+	var weather0: Dictionary = ctx.get("weather", {})
+	var now_d0 := float(ctx.get("day", 1)) + hour / 24.0
+	var back: Vector3 = tent if tent != Vector3.INF and warms_there(air0, home, weather0, p.traits) else Vector3.INF
+	var far_cold := back != Vector3.INF and not returns_from(p, air0, weather0, now_d0, from, from, back)
+	var cant_return := func(q: Vector3) -> bool: return back != Vector3.INF and not returns_from(p, air0, weather0, now_d0, from, q, back)
+	var cant_route := func(pts: Array) -> bool: return back != Vector3.INF and not returns_via(p, air0, weather0, now_d0, [from] + pts, back)
+	var job_cold := ""   # su puesto, si hoy no va por la helada (el aviso lo da PeopleSim)
 	var scores := {
 		"comer": eat_score(p, hour) if food != "" else 0.0,
 		"beber": drink_score(p, hour) if not water.is_empty() or drink_home else 0.0,
 		"dormir": sleep_score(p),   # (sin cama también: duerme donde esté)
-		"abrigarse": shelter_score(p, float(ctx.get("air", 15.0)), home, ctx.get("weather", {})) if tent != Vector3.INF else 0.0,
+		"abrigarse": shelter_score(p, float(ctx.get("air", 15.0)), home, ctx.get("weather", {}), far_cold) if tent != Vector3.INF else 0.0,
 	}
 	# Con sed fuerte, si el agua queda bastante más cerca que la comida, primero el trago (las reglas vigiladas, 6-dic: una se
 	# murió de sed yendo cuatro horas de juego a buscar pescado a la choza del pescador, con el pozo al lado: el hambre le
@@ -250,7 +263,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var pick := {}
 			var whys: Array = []
 			for rc in Crafts.recipes(String(job_site.tipo)):
-				var c := craft_try(rc, job_site, stocks)
+				var c := craft_try(rc, job_site, stocks, ctx.get("pile_ok", Callable()))
 				whys.append(String(c.why))
 				if String(c.why) != "": continue
 				c["pierde"] = stocks.rot_rate(int(c.src), float(ctx.get("air", 15.0))) if stocks and int(c.src) >= 0 else 0.0
@@ -341,6 +354,9 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 						if (wolf_danger.is_valid() and bool(wolf_danger.call(wild.animals[hunt_prey].pos))) if prey_boar else _dangerous(ctx, wild.animals[hunt_prey].pos):
 							hunt_prey = -1
 							hunt_skip = "los animales de su zona están junto a los lobos"
+						elif cant_return.call(wild.animals[hunt_prey].pos):   # con helada, la presa de la que no volvería (el revisor de R-08)
+							hunt_prey = -1
+							hunt_skip = "con esta helada, la presa le queda lejos para volver"
 					# Sale comido y tomado (la traza del 5-dic: salía con la comida en 40, la caza duraba medio día y
 					# el hambre la cortaba antes del tiro; antes de cortarla, se moría carneando de noche)
 					if hunt_prey >= 0 and ((Needs.value(p, Needs.SATIETY) < Hunting.FED_TO_HUNT and food != "") or (Needs.value(p, Needs.THIRST) < Hunting.FED_TO_HUNT and (not water.is_empty() or drink_home))):
@@ -401,9 +417,10 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			if idle_why == "":
 				# Lo más cerca que no esté en el territorio de los lobos ni en el revolcadero del jabalí (12c; el
 				# revisor: con el más cerca en peligro, toda la zona esperaba)
-				job_node = harvest.nearest_in(Sites.zone_center(job_site), float(info.zona), String(info.cosecha), from, day, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))
+				job_node = harvest.nearest_in(Sites.zone_center(job_site), float(info.zona), String(info.cosecha), from, day, now, func(q: Vector3) -> bool: return _dangerous(ctx, q) or cant_return.call(q))   # con helada, lo de su zona de lo que no volvería (el revisor de R-08)
 				if job_node < 0:
-					if harvest.nearest_in(Sites.zone_center(job_site), float(info.zona), String(info.cosecha), from, day, now) >= 0: idle_why = "lo que queda en su zona está junto a los lobos o al jabalí"
+					if harvest.nearest_in(Sites.zone_center(job_site), float(info.zona), String(info.cosecha), from, day, now, func(q: Vector3) -> bool: return _dangerous(ctx, q)) >= 0: idle_why = "con esta helada, lo que queda en su zona le queda lejos para volver"
+					elif harvest.nearest_in(Sites.zone_center(job_site), float(info.zona), String(info.cosecha), from, day, now) >= 0: idle_why = "lo que queda en su zona está junto a los lobos o al jabalí"
 					else: idle_why = zone_why(harvest, job_site, info, day, now)
 			# Replantar (como el guardabosques de Farthest Frontier, si lo pidió el jugador): el que no tiene qué
 			# talar (llegó a la meta o se acabó la zona) planta un retoño en un lugar talado de su zona
@@ -440,7 +457,10 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			wood_pile = fuel_pile(stocks, from if air < PeopleBalance.HOME_COLD_C else Sites.door_of(home))
 			# Sin frío, no de lejos (la auditoría del 7-dic: la saladera de la costa pasó un día entero llevando un atado
 			# del campamento a su choza); con frío, sí: es lo que no deja morir (5.32)
-			if wood_pile >= 0 and air >= PeopleBalance.HOME_COLD_C and Vector2(stocks.piles[wood_pile].uso.x - Sites.door_of(home).x, stocks.piles[wood_pile].uso.z - Sites.door_of(home).z).length() > PeopleBalance.HOME_STOCK_M: wood_pile = -1
+			# Con frío, de lejos solo con la casa en cero (fase 15 de Gemini, R-05: con 3 o 4 atados caminaban 240 m, el corte por
+			# frío los devolvía a mitad con las manos vacías y se helaban). En cero y no en "menos de uno": es lo único que
+			# PeopleSim._urgent no corta en el camino (con medio atado lo cortaba igual: el revisor)
+			if wood_pile >= 0 and (air >= PeopleBalance.HOME_COLD_C or have > 0.0) and Vector2(stocks.piles[wood_pile].uso.x - Sites.door_of(home).x, stocks.piles[wood_pile].uso.z - Sites.door_of(home).z).length() > PeopleBalance.HOME_STOCK_M: wood_pile = -1
 			if wood_pile >= 0:
 				scores["abastecer"] = a
 				# Con la casa sin leña y frío, calentarse adentro no sirve (abriga como paredes solas):
@@ -454,6 +474,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				# emergencia del helado valía 1,55 y le ganaba a comer y tomar en cero, en un viaje que no se corta)
 				if have <= 0.0 and air < PeopleBalance.HOME_COLD_C and not warms_there(air, home, ctx.get("weather", {}), p.traits):
 					scores["abastecer"] = wood_first_score(a, float(scores.abrigarse))
+					wood_first = true
 	# La despensa (10a): con poca comida guardada, uno de la casa va a buscar a la pila más cerca
 	var pantry_pile := -1
 	var pantry_kind := ""
@@ -493,7 +514,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		if ws > 0.0 and Vector2(w_at.x - door_w.x, w_at.z - door_w.z).length() > PeopleBalance.HOME_STOCK_M: ws = 0.0   # el agua lejos de la casa, tampoco (7-dic): toma donde la encuentra
 		if ws > 0.0: scores["agua"] = ws
 	if harvest and stocks and peon and harvest.has_work(day, now):
-		var danger := func(q: Vector3) -> bool: return _dangerous(ctx, q)   # lo marcado junto a los lobos o al jabalí espera; lo demás no (el revisor)
+		var danger := func(q: Vector3) -> bool: return _dangerous(ctx, q) or cant_return.call(q)   # lo marcado junto a los lobos o al jabalí espera; lo demás no (el revisor); con helada, lo que no le deja volver (R-08)
 		var for_obra := 0   # lo que tapa una obra va primero, y lo de una obra con prioridad, antes que todo (Sites.obra_clearing)
 		if ctx_s:
 			node = harvest.nearest_among(ctx_s.obra_clearing(harvest.gone, true), from, day, now, danger)
@@ -509,12 +530,15 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	if roads and peon:
 		var gone: Dictionary = harvest.gone if harvest else {}
 		if roads.has_work(gone):
-			road_job = roads.next_tramo(from, gone, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))
+			road_job = roads.next_tramo(from, gone, now, func(q: Vector3) -> bool: return _dangerous(ctx, q) or cant_return.call(q))
 			if not road_job.is_empty(): scores["apisonar"] = ROAD_SCORE + ROAD_PRIORITY * float(roads.get_road(int(road_job[0])).get("prioridad", 0))
 	# La piedra para mejorar un camino (13c): la que sobra en las pilas después de lo que esperan las obras
 	var road_stone: Array = []
 	if roads and peon and stocks and roads.wants_stone() and road_stone_free(stocks, ctx.get("sites")) > 0:
-		road_stone = roads.next_stone(from, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))
+		road_stone = roads.next_stone(from, now, func(q: Vector3) -> bool: return _dangerous(ctx, q) or cant_return.call(q))
+		if not road_stone.is_empty():   # y la pila de piedra (el revisor de R-08)
+			var sp := stocks.pile_of("piedra", from)
+			if sp >= 0 and cant_route.call([stocks.piles[sp].uso, Roads.mid_of(roads.get_road(int(road_stone[0])), int(road_stone[1]))]): road_stone = []
 		if not road_stone.is_empty(): scores["piedra_camino"] = ROAD_SCORE + ROAD_PRIORITY * float(roads.get_road(int(road_stone[0])).get("prioridad", 0))
 	var sites: Sites = ctx.get("sites")
 	var haul: Array = []
@@ -526,8 +550,9 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		return Vector2(stocks.piles[pi].uso.x - from.x, stocks.piles[pi].uso.z - from.z).length()
 	if sites and stocks and peon:
 		# La obra junto a los lobos o a un jabalí espera (6-dic)
-		var risky := func(q: Vector3) -> bool: return _dangerous(ctx, q)
+		var risky := func(q: Vector3) -> bool: return _dangerous(ctx, q) or cant_return.call(q)   # con helada, la obra de la que no volvería (R-08)
 		haul = sites.next_haul(from, stocks.free_all(), now, ctx.get("ox_hold", {}), false, risky, pile_m)   # lo que esperan los bueyes no se lleva a mano (10·3b)
+		if _haul_cold(haul, stocks, sites, from, cant_route): haul = []   # con helada, el camino entero: también la pila (el revisor de R-08)
 		if not haul.is_empty(): scores["acarrear"] = HAUL_SCORE + 0.03 * float(sites.get_site(haul[0]).get("prioridad", 0))
 		site_build = sites.next_build(from, now, false, harvest.gone if harvest else {}, risky)   # con su lugar sin limpiar, no (6-dic)
 		if site_build >= 0: scores["construir"] = BUILD_SCORE + 0.03 * float(sites.get_site(site_build).get("prioridad", 0))
@@ -538,13 +563,14 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	if sites and stocks and laborer and not peon and scores.has("puesto") and not scores.has("oficio") and int(sites.homeless) > 0 and p.carry == "":
 		# Solo las casas cerca de su puesto (la auditoría del 7-dic: el tejero, con el horno a 133 m del campamento y sin
 		# arcilla al empezar, iba a levantar la choza del campamento y el horno no hizo ninguna teja)
-		var risky2 := func(q: Vector3) -> bool: return _dangerous(ctx, q) or Vector2(q.x - from.x, q.z - from.z).length() > PeopleBalance.IDLE_HELP_M
+		var risky2 := func(q: Vector3) -> bool: return _dangerous(ctx, q) or cant_return.call(q) or Vector2(q.x - from.x, q.z - from.z).length() > PeopleBalance.IDLE_HELP_M
 		haul = sites.next_haul(from, stocks.free_all(), now, ctx.get("ox_hold", {}), true, risky2, pile_m)
+		if _haul_cold(haul, stocks, sites, from, cant_route): haul = []
 		if not haul.is_empty(): scores["acarrear"] = HAUL_SCORE
 		site_build = sites.next_build(from, now, true, harvest.gone if harvest else {}, risky2)
 		if site_build >= 0: scores["construir"] = BUILD_SCORE
 		if site_build < 0 and harvest and node < 0:   # la casa tapada por árboles (6-dic): también la limpian (el revisor)
-			node = harvest.nearest_among(sites.house_clearing(harvest.gone), from, day, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))
+			node = harvest.nearest_among(sites.house_clearing(harvest.gone), from, day, now, func(q: Vector3) -> bool: return _dangerous(ctx, q) or cant_return.call(q))
 			if node >= 0: scores["cosechar"] = HARVEST_SCORE
 	# El granero ya no lo llenan los peones libres: tiene su gente (despenseros, 5.35, como Manor Lords; Storage)
 	# El entierro (11.5·4c, como Farthest Frontier): el peón libre carga al muerto y lo lleva al
@@ -555,7 +581,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var burials: Burials = ctx.get("burials")
 	var deaths: Deaths = ctx.get("deaths")
 	if sites and peon and burials and deaths:
-		burial = burials.next_job(deaths, sites, from, now, func(q: Vector3) -> bool: return _dangerous(ctx, q) if wolves_out else _body_guarded(ctx, q))   # de día, solo si hay un lobo o un jabalí al lado del cuerpo (fase 6 de Gemini, 8-dic: en una guarida no se enterraba nunca)
+		burial = burials.next_job(deaths, sites, from, now, func(q: Vector3) -> bool: return (_dangerous(ctx, q) if wolves_out else _body_guarded(ctx, q)) or cant_return.call(q))   # con helada, el cuerpo del que no volvería (R-08)   # de día, solo si hay un lobo o un jabalí al lado del cuerpo (fase 6 de Gemini, 8-dic: en una guarida no se enterraba nunca)
 		if not burial.is_empty(): scores["enterrar"] = Burials.score_for(float(burial.get("espera", 0.0)))
 	# El rescate (12c): al caído lo levanta el más cerca que pueda (de día o de noche), si los lobos ya
 	# no están encima; le gana a todo menos a lo urgente. Herido, a la cama a reponerse.
@@ -613,6 +639,11 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			break
 	if hour < Healing.CARE_UNTIL and not p.in_cradle and Healing.needs_care(p.wounded, p.health, p.treated_until, now_days, p.sick != "") and p.carry == "":
 		care_site = ctx.get("care_hut", func(_x): return {}).call(p)
+		# Resfriado, con frío y su casa que calienta: hace cama ahí si no le alcanza el calor para ir, esperar su rato a la mesa
+		# y volver (fase 15 de Gemini, R-02: Elio, Olalla y Hortensia, con la casa llena, caminaron 201 m con helada a la
+		# curandera y se helaron volviendo). El resfrío se cura solo haciendo cama; la herida sí va, siempre
+		var air_c := float(ctx.get("air", 15.0))
+		if not care_site.is_empty() and p.sick == Sickness.COLD and not (p.wounded and p.health < Healing.TREAT_BELOW) and air_c < PeopleBalance.HOME_COLD_C and Sites.is_home(home) and warms_there(air_c, home, ctx.get("weather", {}), p.traits) and not care_trip_fits(p, air_c, ctx.get("weather", {}), now_days, care_site.pos, from, Sites.door_of(home)): care_site = {}
 		if not care_site.is_empty():
 			scores["curarse"] = Healing.SCORE
 			# Grave y sin cama libre de ella: a la mesa igual, antes que a su casa (el revisor: no se curaba nunca)
@@ -644,10 +675,34 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	# Con hambre o sed fuertes (y con qué), lo que no se corta en el camino o tarda horas no le gana a comer ni a tomar: el
 	# viaje de leña (_bringing_home), el rescate (URGENT_KEEP) y dormir (la revisión de Gemini, 8-dic: con la saciedad en 16
 	# rescatar valía 0,97 y comer 0,95). Abrigarse helado sí les gana: es lo que no deja morir de frío.
+	# Su puesto lejos con helada (R-08, opción B para los dos: el usuario, 9-dic): si no le alcanza el calor para ir y volver,
+	# hoy no va (si va, da la vuelta a mitad de camino sin trabajar nada). El jugador lo ve en un aviso y decide: abrigos,
+	# casas cerca del trabajo, u otro puesto.
+	# Solo cuando decide si ir: más cerca de su casa que del puesto. Trabajando, el corte del frío lo manda a casa y no hay
+	# aviso (el revisor de R-08: al terminar el turno por frío avisaba "no va" de uno que trabajó)
+	var going: bool = back != Vector3.INF and Vector2(back.x - from.x, back.z - from.z).length() < Vector2(job_site.get("pos", from).x - from.x, job_site.get("pos", from).z - from.z).length()
+	if going and not far_cold and (scores.has("oficio") or scores.has("puesto")) and cant_return.call(job_site.pos):
+		scores.erase("oficio")
+		scores.erase("puesto")
+		job_cold = String(job_site.tipo)
 	var strong := strong_need_score(p, scores)
 	if strong > 0.0:
-		for k in ["abastecer", "rescatar", "dormir"]:
+		for k in ["abastecer", "rescatar", "dormir", "curarse", "reposar"]:   # curarse y reposar tampoco (fase 13 de Gemini: con la saciedad en 24,9 curarse valía 0,81 y comer 0,806)
 			if scores.has(k) and float(scores[k]) >= strong: scores[k] = strong - 0.01
+		# Abrigarse en la casa SIN FUEGO tampoco: entre 3 y 8 °C abriga, pero sube +2 por hora; con la emergencia del helado
+		# (1,4) le ganaba a tomar con la sed en cero (máx. 1,38) y se encerraba siete horas a pasos del pozo (el revisor de
+		# la fase 15, el caso de Nuño). Con fuego, sí le gana: es lo que no deja morir. PeopleSim._urgent no corta ese viaje.
+		if scores.has("abrigarse") and Sites.is_home(home) and Sites.heat_of(home) <= 0.0 and float(scores.abrigarse) >= strong: scores["abrigarse"] = strong - 0.01
+	# En su casa sin leña que no calienta, abrigarse no sirve (a los 3 s lo deja: _cold_home_with_wood_out): no le gana a ir
+	# por la leña. Con el tope del hambre la leña bajaba y abrigarse ganaba cada 3 s, sin calentar ni comer (el revisor de la
+	# fase 13); así, con hambre fuerte come primero (la regla del 8-dic) y si no, va por la leña.
+	if wood_first and scores.has("abastecer") and float(scores.get("abrigarse", 0.0)) >= float(scores.abastecer):
+		scores["abrigarse"] = float(scores.abastecer) - 0.01
+	# Helado (bajo FREEZING), dormir no le gana a calentarse ni a buscar leña: en la casa fría y sin leña se helaba
+	# dormido (fase 13 de Gemini: dormir 0,95 contra buscar leña 0,91, y nada lo despertaba por frío)
+	if Needs.value(p, Needs.WARMTH) < PeopleBalance.FREEZING and scores.has("dormir"):
+		var warm_top := maxf(float(scores.get("abastecer", 0.0)), float(scores.get("abrigarse", 0.0)))
+		if warm_top > 0.0 and float(scores.dormir) >= warm_top: scores["dormir"] = warm_top - 0.01
 	var best := _best(scores, p.rng)
 	var plan: Array = []
 	var reserve := -1
@@ -1253,7 +1308,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var site: Dictionary = sites.get_site(site_build)
 			plan = [Plan.go_to(free_spot(_spots_around(sites, site_build, from, p.rng), taken), "va a construir"),
 				Plan.build(site_build, Sites.BUILD_CHUNK, site.pos, ("desarma " + Sites.named(site.tipo)) if Sites.demolishing(site) else ((("mejora el ayuntamiento (lo hace %s)" % TownHall.title(int(site.mejora.nivel)).to_lower()) if String(site.tipo) == TownHall.TIPO else ("mejora la casa (la hace %s)" % HouseLevels.title(int(site.mejora.nivel)).to_lower())) if site.has("mejora") else "construye " + Sites.named(site.tipo)))]
-	return {"plan": plan, "why": ranked(scores), "reserve": reserve, "reserve_node": reserve_node, "reserve_haul": reserve_haul, "reserve_build": reserve_build, "reserve_job": reserve_job, "reserve_firewood": reserve_firewood, "reserve_rake": reserve_rake, "reserve_pantry": reserve_pantry, "reserve_food": reserve_food,
+	return {"plan": plan, "why": ranked(scores, best), "frio_puesto": job_cold, "reserve": reserve, "reserve_node": reserve_node, "reserve_haul": reserve_haul, "reserve_build": reserve_build, "reserve_job": reserve_job, "reserve_firewood": reserve_firewood, "reserve_rake": reserve_rake, "reserve_pantry": reserve_pantry, "reserve_food": reserve_food,
 		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home, "reserve_granary": reserve_granary, "reserve_field": reserve_field, "reserve_barrow": reserve_barrow, "reserve_n": reserve_n, "reserve_ox": reserve_ox, "reserve_burial": reserve_burial, "reserve_road": reserve_road, "reserve_road_stone": reserve_road_stone}
 
 ## Lugares al borde de una obra, del lado de `from` y un poco corridos (así dos que llegan
@@ -1325,7 +1380,7 @@ static func winter_helper(job_site: Dictionary, season: int) -> bool:
 
 ## Una receta de un taller, mirada ahora (puro con los datos): {rc, why, src, fuel, stored}. `why` "" si puede trabajarla:
 ## lo que pide, de la pila a mano (near_pile); la leña del horno; su pila no llena. Lo que hay pero queda lejos, far_input_why.
-static func craft_try(rc: Dictionary, job_site: Dictionary, stocks: Stocks) -> Dictionary:
+static func craft_try(rc: Dictionary, job_site: Dictionary, stocks: Stocks, ok: Callable = Callable()) -> Dictionary:
 	var src_far := stocks.pile_of(String(rc.de), job_site.pos, int(job_site.id)) if Crafts.needs_input(rc) and stocks else -1   # su pila sin el piso de su receta (la leche del corral: Stocks.keep_of, 8-dic)
 	var src := near_pile(stocks, src_far, job_site.pos) if stocks else -1
 	var own_pile := -1
@@ -1337,6 +1392,9 @@ static func craft_try(rc: Dictionary, job_site: Dictionary, stocks: Stocks) -> D
 	var stored := int(job_site.get("combustible", 0))
 	var why := Crafts.wait_why(rc, stocks.free_of(src, int(job_site.id)) if src >= 0 else 0, int(stocks.piles[own_pile].n) if own_pile >= 0 else 0, stored, stocks.free_of(fuel_pile) if fuel_pile >= 0 else 0) if stocks else "no hay pilas"
 	if why != "" and ((src < 0 and src_far >= 0) or (fuel_pile < 0 and fuel_far >= 0)): why = far_input_why()
+	# La pila que para esta persona quedó de lado (pile_ok, el veto por persona): no la manda ahí (fase 13 de Gemini, el
+	# caso de Delfina: con la comida vetada, comer valía 0 y el oficio la mandaba igual a buscar grano a la pila vetada)
+	if why == "" and ok.is_valid() and ((src >= 0 and not bool(ok.call(src))) or (fuel_pile >= 0 and not bool(ok.call(fuel_pile)))): why = "no llega a lo que necesita: espera"
 	return {"rc": rc, "why": why, "src": src, "fuel": fuel_pile, "stored": stored}
 
 static func firewood_wait(have: float, goal: int) -> String:
@@ -1426,20 +1484,61 @@ static func lives_apart(bed: Vector3, camp: Vector3) -> bool:
 static func is_evening(hour: float) -> bool:
 	return hour >= PeopleBalance.EVENING[0] and hour < PeopleBalance.EVENING[1]
 
-## Las ganas de calentarse (puro): nada abrigado; sube con el frío. Con 30 de calor ya le gana
-## a su puesto (0,6). Helado (debajo de FREEZING), le gana también a comer y a tomar: el frío quita
+## Las ganas de calentarse (puro): nada abrigado; sube con el frío. Desde 29,1 de calor le gana a su puesto (0,6;
+## con 30 vale 0,5875: la fase 13 de Gemini, H13-03; el usuario, 9-dic: se corrige el comentario, no el número). Helado (debajo de FREEZING), le gana también a comer y a tomar: el frío quita
 ## vida tres veces más rápido que el hambre y más que la sed, y afuera, con helada, el calor baja
 ## ~17 por hora. Sin esto, con todo apretando, salía al pozo con el calor en cero y moría en el camino
 ## con comida en las pilas y leña en su casa (el año emulado del 4-dic, en las dos sesiones).
 ## `warms`: si su refugio de verdad le sube el calor (warms_there). La emergencia es solo entonces: en
 ## una carpa con helada, o en su casa sin leña, abrigarse no sube el calor y le ganaba siempre a comer,
 ## tomar y dormir (el revisor).
-static func warm_score(p: Person, warms: bool = true) -> float:
+## Lo que le cambia el calor por hora de juego afuera, caminando o trabajando (`active`) o quieto, con lo que lleva puesto
+## (puro). Para las cuentas de "¿llega antes de helarse?" (fase 15 de Gemini): no la de donde está ahora.
+static func outdoor_rate(p: Person, air: float, weather: Dictionary, now_d: float, active: bool) -> float:
+	var dress := Clothing.warmth("afuera", Clothing.wearing(p.coat_until, now_d), Clothing.wearing(p.tunic_until, now_d))
+	return Climate.warmth_rate(Climate.felt(air, "afuera", weather, p.traits, active) + dress)
+
+## ¿Le alcanza el calor para ir de `from` a la curandera, esperar a la mesa todo su rato (Healing.WAIT_S, al raso y quieto)
+## y volver a la puerta de su casa con por lo menos FREEZING? (puro; fase 15 de Gemini, R-02) Con el frío que siente
+## afuera, con el abrigo que lleva; la distancia en línea recta.
+static func care_trip_fits(p: Person, air: float, weather: Dictionary, now_d: float, care_pos: Vector3, from: Vector3, door: Vector3) -> bool:
+	var walk := minf(outdoor_rate(p, air, weather, now_d, true), 0.0)
+	var sit := minf(outdoor_rate(p, air, weather, now_d, false), 0.0)
+	var meters := Vector2(care_pos.x - from.x, care_pos.z - from.z).length() + Vector2(door.x - care_pos.x, door.z - care_pos.z).length()
+	var hours := GameClock.hours_for(meters / maxf(p.speed, 0.1))
+	return Needs.value(p, Needs.WARMTH) + walk * hours + sit * GameClock.hours_for(Healing.WAIT_S) >= PeopleBalance.FREEZING
+
+## `far`: lejos de su refugio con el calor justo para volver (R-08): la emergencia del helado, como bajo FREEZING.
+static func warm_score(p: Person, warms: bool = true, far: bool = false) -> float:
 	var w := Needs.value(p, Needs.WARMTH)
+	if warms and (w < PeopleBalance.FREEZING or far): return PeopleBalance.FREEZING_SCORE + 0.1 * clampf(1.0 - w / PeopleBalance.FREEZING, 0.0, 1.0)   # siempre arriba de comer y tomar: si no, PeopleSim._urgent lo cortaba y volvía a elegir comer, sin fin
 	if w >= PeopleBalance.FIND_WARMTH: return 0.0
-	var v := 0.45 + (PeopleBalance.FIND_WARMTH - w) / PeopleBalance.FIND_WARMTH * 0.55
-	if warms and w < PeopleBalance.FREEZING: v = PeopleBalance.FREEZING_SCORE + 0.1 * (1.0 - w / PeopleBalance.FREEZING)   # siempre arriba de comer y tomar: si no, PeopleSim._urgent lo cortaba y volvía a elegir comer, sin fin
-	return v
+	return 0.45 + (PeopleBalance.FIND_WARMTH - w) / PeopleBalance.FIND_WARMTH * 0.55
+
+## ¿Le alcanza el calor para ir de `from` a `to` y de ahí a `door` (su refugio) llegando con por lo menos FREEZING? (puro;
+## fase 15 de Gemini, R-08) A la tasa de afuera caminando, con lo que lleva puesto, en línea recta. Con `to` = `from`, es
+## "¿le alcanza para volver desde acá?": lo que usan el corte del frío (PeopleSim._freezing) y la emergencia (warm_score).
+static func returns_from(p: Person, air: float, weather: Dictionary, now_d: float, from: Vector3, to: Vector3, door: Vector3) -> bool:
+	return returns_via(p, air, weather, now_d, [from, to], door)
+
+## ¿El acarreo (`haul`: [obra, material]) pasa por una pila de la que, con helada, no volvería? (`cant_route` del Decider)
+static func _haul_cold(haul: Array, stocks: Stocks, sites: Sites, from: Vector3, cant_route: Callable) -> bool:
+	if haul.is_empty(): return false
+	var hp := stocks.pile_of(String(haul[1]), from)
+	return hp >= 0 and bool(cant_route.call([stocks.piles[hp].uso, sites.get_site(int(haul[0])).pos]))
+
+## Lo mismo por un camino con paradas (`pts`: desde donde está, por cada parada, y de la última a `door`). El acarreo pasa
+## por la pila (el revisor de R-08: con la obra a 15 m de su casa y la madera a 160 m iba y volvía sin traer nada).
+static func returns_via(p: Person, air: float, weather: Dictionary, now_d: float, pts: Array, door: Vector3) -> bool:
+	var walk := minf(outdoor_rate(p, air, weather, now_d, true), 0.0)
+	if walk >= 0.0: return Needs.value(p, Needs.WARMTH) >= PeopleBalance.FREEZING
+	var meters := 0.0
+	var all: Array = pts + [door]
+	for i in range(1, all.size()):
+		var a: Vector3 = all[i - 1]
+		var b: Vector3 = all[i]
+		meters += Vector2(b.x - a.x, b.z - a.z).length()
+	return Needs.value(p, Needs.WARMTH) + walk * GameClock.hours_for(meters / maxf(p.speed, 0.1)) >= PeopleBalance.FREEZING
 
 ## Lo que vale comer o tomar si el hambre o la sed son fuertes (por debajo de URGENT), o 0 (puro).
 static func strong_need_score(p: Person, scores: Dictionary) -> float:
@@ -1451,10 +1550,10 @@ static func strong_need_score(p: Person, scores: Dictionary) -> float:
 ## Las ganas de abrigarse en su refugio (puro): las de warm_score, pero nada si ahí no se está mejor que trabajando
 ## afuera (la manta al raso: sin carpas, con el viento y la lluvia, abriga lo mismo que moverse; la revisión de Gemini,
 ## 8-dic: los sin casa dejaban la obra de su choza para helarse igual sobre la manta).
-static func shelter_score(p: Person, air: float, home: Dictionary, weather: Dictionary) -> float:
+static func shelter_score(p: Person, air: float, home: Dictionary, weather: Dictionary, far: bool = false) -> float:
 	var warms := warms_there(air, home, weather, p.traits)
 	if not warms and not shelter_helps(air, home, weather, p.traits): return 0.0
-	return warm_score(p, warms)
+	return warm_score(p, warms, far)
 
 ## ¿Su refugio abriga más que estar afuera moviéndose? (puro) La casa, con o sin leña, sí (paredes, sin viento ni lluvia);
 ## la manta al raso, no.
@@ -1636,11 +1735,13 @@ static func free_spot(cands: Array, taken: Array) -> Vector3:
 	return best
 
 ## Las opciones de mayor a menor puntaje, como [[opción, puntaje], …].
-static func ranked(scores: Dictionary) -> Array:
-	var out: Array = []
-	for k in scores: out.append([k, snappedf(float(scores[k]), 0.01)])
-	out.sort_custom(func(a, b): return a[1] > b[1] or (a[1] == b[1] and a[0] < b[0]))
-	return out
+static func ranked(scores: Dictionary, first: String = "") -> Array:
+	var keys: Array = scores.keys()
+	keys.sort_custom(func(a, b): return float(scores[a]) > float(scores[b]) or (float(scores[a]) == float(scores[b]) and String(a) < String(b)))   # por el puntaje exacto: redondeado primero, 0,806 y 0,81 empataban y el orden alfabético ponía otro adelante (fase 13 de Gemini)
+	if first != "" and keys.has(first):   # lo elegido, primero (el azar de _best desempata lo que ranked no ve)
+		keys.erase(first)
+		keys.push_front(first)
+	return keys.map(func(k): return [k, snappedf(float(scores[k]), 0.01)])
 
 ## La de mayor puntaje; un empate lo decide el azar de la persona (así la partida se repite).
 ## ¿Es peligroso ir a `pos`? (12c): adentro del territorio de una guarida con lobos (ctx "danger").

@@ -1296,6 +1296,7 @@ var boats_n := 0               ## las familias que llegaron por mar
 var bell_rings := 0
 var _village_hour_n := -1
 var lino_field := -1
+var _farm_fail_said := false   ## ya dijo que no encuentra lugar para otra granja (no lo repite cada día)
 var best_score := 0
 var best_day := -1
 var best_print := ""
@@ -1836,31 +1837,64 @@ func _village_fields() -> void:
 		have += int(w.lado) * int(w.lado)
 	var want: float = float(m.people.count()) * RATIONS_PER_HEAD * 1.15 / RATIONS_PER_CELL
 	if float(have) >= want: return
-	var target: Dictionary = {}
-	for fm in farms:
-		if int(per_farm.get(int(fm.id), 0)) < FARM_CELLS - 20 and (target.is_empty() or int(per_farm.get(int(fm.id), 0)) < int(per_farm.get(int(target.id), 0))): target = fm
-	if target.is_empty(): return
+	# Las granjas con lugar, de la que menos celdas tiene a la que más (empate: la de antes). Si alrededor de una no entra
+	# un campo, la siguiente (fase 15 de Gemini, E-01: se clavaba en la primera sin lugar y la 77 se quedó con 99 celdas
+	# de comida desde el día 17, contra 307 a 415 en las otras semillas: la hambruna del tercer invierno)
+	var cands: Array = []
+	for i in farms.size():
+		if int(per_farm.get(int(farms[i].id), 0)) < FARM_CELLS - 20: cands.append([int(per_farm.get(int(farms[i].id), 0)), i, farms[i]])
+	if cands.is_empty():   # todas con sus campos: para más comida, otra granja
+		_another_farm(farms, per_farm)
+		return
+	cands.sort_custom(func(x, y): return x[0] < y[0] or (x[0] == y[0] and x[1] < y[1]))
 	var n_food := 0
 	for f in m.fields.fields:
 		if not ("trigo" in f.plan or "lino" in f.plan): n_food += 1
 	var plan: Array = ["nabo", "habas"] if (n_food + field_wait.size()) % 2 == 0 else ["habas", "nabo"]
-	for side in [7, 6, 5]:   # limpio, del más grande al más chico
-		var q := _field_spot(target.pos, side, side)
-		if q == Vector3.INF: continue
-		var fid := int(m.fields.add(q, 0.0, side, side))
-		m.fields.get_field(fid).plan = plan
-		fields2.append(fid)
-		field_cells[fid] = side * side
-		field_farm[fid] = int(target.id)
-		log.append("<!-- día %d: aldea: %d celdas de comer para %d personas (hacen falta %d): el jugador trazó un campo de %s de %d × %d (campo %d) -->" % [clock.day, have, int(m.people.count()), int(want), String(plan[0]), side, side, fid])
-		return
-	for side in [7, 6]:   # despejando
-		var c := _field_spot_clearing(target.pos, side)
-		if c.is_empty(): continue
-		m.harvest.mark(c.arboles, true)
-		field_wait.append({"q": c.q, "lado": side, "plan": plan, "arboles": c.arboles, "granja": int(target.id)})
-		log.append("<!-- día %d: aldea: no entra un campo limpio cerca de la granja %d: el jugador marca %d árboles para despejar uno de %d × %d -->" % [clock.day, int(target.id), (c.arboles as Array).size(), side, side])
-		return
+	for cand in cands:
+		var target: Dictionary = cand[2]
+		for side in [7, 6, 5]:   # limpio, del más grande al más chico
+			var q := _field_spot(target.pos, side, side)
+			if q == Vector3.INF: continue
+			var fid := int(m.fields.add(q, 0.0, side, side))
+			m.fields.get_field(fid).plan = plan
+			fields2.append(fid)
+			field_cells[fid] = side * side
+			field_farm[fid] = int(target.id)
+			log.append("<!-- día %d: aldea: %d celdas de comer para %d personas (hacen falta %d): el jugador trazó un campo de %s de %d × %d (campo %d) -->" % [clock.day, have, int(m.people.count()), int(want), String(plan[0]), side, side, fid])
+			return
+		for side in [7, 6, 5]:   # despejando (también el chico: la 77 no tenía lugar ni para 7 × 7 ni para 6 × 6)
+			var c := _field_spot_clearing(target.pos, side)
+			if c.is_empty(): continue
+			m.harvest.mark(c.arboles, true)
+			field_wait.append({"q": c.q, "lado": side, "plan": plan, "arboles": c.arboles, "granja": int(target.id)})
+			log.append("<!-- día %d: aldea: no entra un campo limpio cerca de la granja %d: el jugador marca %d árboles para despejar uno de %d × %d -->" % [clock.day, int(target.id), (c.arboles as Array).size(), side, side])
+			return
+	_another_farm(farms, per_farm)   # ni despejando entra un campo cerca de ninguna
+
+## Falta comida y no entra un campo cerca de ninguna granja (o todas tienen los suyos): otra granja, lejos de las que hay,
+## como haría el jugador (fase 15 de Gemini, E-01: la 77 se quedó con 99 celdas de comer desde el día 17 y pasó el tercer
+## invierno con hambre). Una a la vez: con una en obra, espera a que la terminen. Con las reglas del plan (el segundo
+## revisor): nada en invierno ni con muchas obras en marcha; cuenta como la granja que el plan pone después (si no, ponía
+## otra igual); y si una terminada quedó sin campos (ni ahí entró uno), otra no arregla nada: no pone más.
+func _another_farm(farms: Array, per_farm: Dictionary) -> void:
+	if _sites_of("granja").size() > farms.size(): return
+	if farms.any(func(f): return int(per_farm.get(int(f.id), 0)) == 0): return
+	var pending := 0
+	for sd in m.sites.sites:
+		if String(sd.estado) == "obra": pending += 1
+	if pending >= 3 + int(m.people.count()) / 12 or GameClock_season(clock.day) == 3: return
+	var id := _village_place("granja", "lugar")
+	if id >= 0:
+		for i in VILLAGE_PLAN.size():
+			if String(VILLAGE_PLAN[i][0]) == "granja" and not plan_done.has(i):
+				plan_done[i] = id
+				break
+		log.append("<!-- día %d: aldea: no entra un campo cerca de ninguna granja: el jugador pone otra granja (obra %d) -->" % [clock.day, id])
+		_farm_fail_said = false
+	elif not _farm_fail_said:
+		log.append("<!-- día %d: aldea: no entra un campo cerca de ninguna granja y no encuentra lugar para otra -->" % clock.day)
+		_farm_fail_said = true
 
 ## Lo que no deja trazar un campo (el suelo y lo que pisa), como la herramienta de trazar. `trees`: si los
 ## árboles cuentan (despejando, no).

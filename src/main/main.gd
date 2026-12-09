@@ -354,6 +354,7 @@ func _ready() -> void:
 		_restoring = true
 		var r := partidas.restore(pending)
 		_restoring = false
+		if ledger: ledger.rebase_works(stocks, sites, roads)   # un libro de antes de contar las obras (revisión de la fase 8)
 		_finish_torn_down.call_deferred()   # una guardada justo al terminar de desarmar una obra (8-dic)
 		_ox_warned.clear()   # los ids de corral se repiten entre partidas: lo avisado en otra no vale acá (el revisor)
 		weather.publish()
@@ -381,14 +382,16 @@ func _ready() -> void:
 	people_sim.restore_burials()   # una partida cargada a mitad de un entierro (11.5·4c)
 	people_sim.restore_mantas()   # de quién es cada manta no se guarda: sale de los planes (revisión de Gemini, 8-dic)
 	sites.restore_hauls(people, stocks)   # lo que venía en camino a las obras, también (fase 4 de Gemini, 8-dic)
+	people_sim.restore_works()   # y talar, plantar, rastrillar y los caminos (fase 14 de Gemini)
 	people_sim.weather_state = weather.state   # el frío de verdad (paso 8.2)
 	sites.changed.connect(func(id: int):
 		var s := sites.get_site(id)
 		var sig := Jobs.site_sig(s)
 		if sig != String(_job_sigs.get(id, "__none__")):
+			var had := _job_sigs.has(id)   # antes de borrarla (revisión de la fase 10: preguntaba después y siempre daba false)
 			if sig == "": _job_sigs.erase(id)
 			else: _job_sigs[id] = sig
-			if sig != "" or _job_sigs.has(id): people_sim.jobs_dirty = true)
+			if sig != "" or had: people_sim.jobs_dirty = true)
 	sites.removed.connect(func(id: int):
 		_job_sigs.erase(id)
 		people_sim.jobs_dirty = true
@@ -925,8 +928,8 @@ func _process(_delta: float) -> void:
 		_walls_check = false
 		_nav_world_dirty = false
 		_nav_dirty_areas.clear()
+		_check_enclosure()   # también con una obra normal: una choza en el hueco de la empalizada encierra igual, y demolerla abre el paso (revisión de la fase 10); sin muros no pide caminos
 		if check_walls:
-			_check_enclosure()
 			people_sim.world_changed()   # un muro nuevo puede cortar cualquier recorrido
 		else:
 			people_sim.world_changed(areas)   # una obra normal: solo recalcula los caminos que pasaban cerca (fase 10 de Gemini)
@@ -1087,7 +1090,7 @@ func demolish_site(id: int) -> String:
 			stocks.keep_loose(k, int(r.back[k]))
 			r.back.erase(k)
 	for k in r.lost:   # lo que costó y no vuelve (DEMOLISH_REFUND < 1) sale de la cuenta como gastado
-		if not Stocks.catalog(k).is_empty() and not (k in ["sal"]): stocks.consumed(k, int(r.lost[k]))
+		if not Stocks.catalog(k).is_empty() and not (k in ["sal"]): stocks.consumed_in_works(k, int(r.lost[k]))
 	sites.burned += float(r.resto["leña"])   # lo que no llega a un atado entero: se cuenta quemado
 	sites.burned_charcoal += float(r.resto["carbon"])
 	for x in ids:
@@ -1195,7 +1198,9 @@ func _check_stores() -> void:
 var _waiting_said := false
 func _check_waiting() -> void:
 	if _restoring or sites == null or families_run == null: return
-	var text := families_run.waiting_notice()
+	var free := families_run.free_by_house()
+	if free.is_empty(): return
+	var text := Families.waiting_text(free, families_run.waiting_groups())
 	if text != "" and not _waiting_said: Events.say(text, "warning")
 	_waiting_said = text != ""
 

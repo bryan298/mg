@@ -77,12 +77,12 @@ func test_la_obra_del_mercado() -> void:
 func test_los_rubros() -> void:
 	var all := {"verduras": 50, "pescado": 20, "lena": 30, "panos": 5}
 	var r := Marketplace.assign_rubros(12, all)
+	assert_eq(r, Marketplace.assign_rubros(12, all.duplicate()), "con lo mismo, el mismo reparto")
 	assert_eq(r.size(), 12)
 	assert_eq(r.count("verduras"), 5, "40 % de 12, redondeado")
 	assert_eq(r.count("lena"), 3)
 	assert_gte(r.count("pescado"), 2)
 	assert_gte(r.count("panos"), 1)
-	assert_eq(r, r.duplicate().map(func(x): return x), "")
 	var no_fish := Marketplace.assign_rubros(8, {"verduras": 10, "lena": 10})
 	assert_false(no_fish.has("pescado"), "sin pescado en la aldea, ningún puesto de pescado")
 	assert_false(no_fish.has("panos"))

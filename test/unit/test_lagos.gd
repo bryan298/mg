@@ -60,9 +60,8 @@ func test_el_agua_queda_contenida() -> void:
 func test_formas_distintas_entre_lagos() -> void:
 	var otra := IslandGenerator.generate(42)
 	var todas: Array = t.lakes + otra.lakes
-	if todas.size() < 2:
-		pass_test("una sola")
-		return
+	assert_gte(todas.size(), 2, "dos islas, por lo menos dos lagos (fase 12 de Gemini: antes pasaba sin lagos)")
+	if todas.size() < 2: return
 	var a: Dictionary = todas[0]
 	var b: Dictionary = todas[1]
 	assert_true(absf(a.stretch - b.stretch) > 0.02 or absf(a.bend - b.bend) > 0.02 or a.seed != b.seed, "cada lago con su forma")

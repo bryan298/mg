@@ -23,16 +23,17 @@ fi
 run_one() {
   s=$1
   if grep -qxF "$s" $OUT/fijo.txt; then   # convertida: paso fijo (log en $OUT/fijo_<sonda>.log)
-    SONDAS_OUT=$OUT tools/sondas/sondas_fijo.sh "$s" | grep -v SONDAS_FIJO_LISTAS; return
+    SONDAS_OUT=$OUT tools/sondas/sondas_fijo.sh "$s" | grep -v -e SONDAS_FIJO_LISTAS -e '^SONDAS CON PROBLEMAS'; return
   fi
-  env ${AG:+SALMAR_SONDAS=${AG}lote_$s} perl -e 'alarm 660; exec @ARGV' "$G" --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_$s.gd -- semilla=1234 > $OUT/$s.log 2>&1; rc=$?; echo "$s fallas=$(grep -c '^FALLA' $OUT/$s.log) errores=$(grep -c 'SCRIPT ERROR' $OUT/$s.log) timeout=$(grep -c 'TIMEOUT' $OUT/$s.log) oks=$(grep -c '^OK' $OUT/$s.log) salida=$rc"
+  env ${AG:+SALMAR_SONDAS=${AG}lote_$s} perl -e 'alarm 660; exec @ARGV' "$G" --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_$s.gd -- semilla=1234 > $OUT/$s.log 2>&1; rc=$?; echo "$s fallas=$(grep -c '^FALLA' $OUT/$s.log) errores=$(grep -cE 'SCRIPT ERROR|Parse Error' $OUT/$s.log) timeout=$(grep -c 'TIMEOUT' $OUT/$s.log) oks=$(grep -c '^OK' $OUT/$s.log) salida=$rc"
 }
 export -f run_one; export G OUT AG
 cat $OUT/fila.txt | xargs -P 4 -I{} bash -c 'run_one {}' > $OUT/sondas.txt
 echo "SONDAS ($(wc -l < $OUT/lista.txt | tr -d ' ')) en $(( $(date +%s) - t0 )) s · $(wc -l < $OUT/fijo.txt | tr -d ' ') con paso fijo"
-# Bien = sin fallas, sin errores, sin TIMEOUT y Godot salió con 0 (142: la cortó el tope de 660 s; el revisor
-# del 6-dic: una cortada sin líneas de falla salía como bien)
-awk '!(/fallas=0 errores=0 timeout=0/ && /salida=0( |$)/)' $OUT/sondas.txt | grep . || echo "todas sin fallas"
+# Bien = sin fallas, sin errores, sin TIMEOUT, Godot salió con 0 (142: la cortó el tope de 660 s; el revisor del 6-dic:
+# una cortada sin líneas de falla salía como bien) y, si tiene chequeos, por lo menos un OK (fase 12 de Gemini).
+bad=$(tools/sondas/sondas_mal.sh $OUT/sondas.txt < $OUT/fila.txt)
+if [ -n "$bad" ]; then echo "SONDAS CON PROBLEMAS: $bad"; else echo "todas sin fallas"; fi
 env ${AG:+SALMAR_SONDAS=${AG}lote_regresion} tools/sondas/regresion.sh > $OUT/regresion.log 2>&1
 echo "REGRESION: $(grep -E 'REGRESION [0-9]+ de' $OUT/regresion.log | tr '\n' ' ')"
 env ${AG:+SALMAR_SONDAS=${AG}lote_rendimiento} SALMAR_GRAFICOS=alta perl -e 'alarm 660; exec @ARGV' "$G" --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_rendimiento.gd -- semilla=1234 > $OUT/rendimiento.log 2>&1

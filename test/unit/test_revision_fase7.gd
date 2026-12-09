@@ -92,7 +92,7 @@ func test_f7_03_demoler_comprueba_carga_antes_de_forget_sites() -> void:
 	var carried: Array = sim.call("carried_by_affected", ids, own)
 	var why: String = Demolition.new().call("why_not", s, st, saw, carried)
 	assert_ne(why, "", "debe frenar antes de forget_sites cuando el trabajador lleva el único bien sin otra pila")
-	assert_eq(w.job, saw, "el trabajador conserva su puesto si la demolición se frena")
+	# que conserva el puesto lo prueba test_revision_fase12 (con Main.demolish_site): acá nadie llamaba a forget_sites
 
 # ── F7-04: boyero y corral inalcanzable ──────────────────────────────────────
 

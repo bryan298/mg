@@ -113,13 +113,15 @@ func test_con_hambre_fuerte_come_lo_mas_cerca() -> void:
 	var starving: Dictionary = Decider.choose(p, ctx)
 	assert_string_contains(str(starving.plan.map(func(x): return x.get("que", ""))), "nabo", "con hambre fuerte, el nabo de al lado: %s" % str(starving.plan.map(func(x): return x.get("que", ""))))
 	# Sin apuro y con buen tiempo, la variedad manda en todas las pilas (también lo que antes se pudre)
-	assert_true(str(calm.plan.map(func(x): return x.get("que", ""))).contains("bayas") or calm.why[0][0] != "comer", "sin apuro, la variedad sigue mandando")
+	assert_eq(String(calm.why[0][0]), "comer", "a las 12 con 50, come (fase 12 de Gemini: si no comía, la prueba pasaba igual)")
+	assert_string_contains(str(calm.plan.map(func(x): return x.get("que", ""))), "bayas", "sin apuro, la variedad sigue mandando")
 	# Con frío, entre lo que está cerca (HOME_EAT_SLACK, como la despensa): las bayas a 60 m no (la investigación
 	# del reparto, 6-dic: seis horas de juego yendo por pescado fresco con helada y nabos a 36 m)
 	var cold_ctx := ctx.duplicate()
 	cold_ctx["air"] = -3.0
 	p.needs.saciedad = 50.0   # sin apuro: con hambre fuerte ya manda lo más cerca
 	var calm_cold: Dictionary = Decider.choose(p, cold_ctx)
+	assert_eq(String(calm_cold.why[0][0]), "comer")
 	assert_false(str(calm_cold.plan.map(func(x): return x.get("que", ""))).contains("bayas"), "con frío, las bayas lejos no: %s" % str(calm_cold.plan.map(func(x): return x.get("que", ""))))
 	assert_eq(Decider.near_foods(st, Vector3.ZERO), ["nabo"])
 	# Con las bayas cerca (dentro del margen), la variedad sí las elige
@@ -127,7 +129,8 @@ func test_con_hambre_fuerte_come_lo_mas_cerca() -> void:
 	assert_true(Decider.near_foods(st, Vector3.ZERO).has("bayas"))
 	p.needs.saciedad = 50.0
 	var calm_near: Dictionary = Decider.choose(p, cold_ctx)
-	assert_true(str(calm_near.plan.map(func(x): return x.get("que", ""))).contains("bayas") or calm_near.why[0][0] != "comer", "con las bayas cerca, la variedad: %s" % str(calm_near.plan.map(func(x): return x.get("que", ""))))
+	assert_eq(String(calm_near.why[0][0]), "comer")
+	assert_string_contains(str(calm_near.plan.map(func(x): return x.get("que", ""))), "bayas", "con las bayas cerca, la variedad")
 
 ## Con hambre y sed fuertes, primero el trago si el agua queda bastante más cerca que la comida (el año
 ## emulado del 6-dic: Ilda se murió de sed dos veces yendo a buscar pescado a la choza del pescador, a

@@ -1694,7 +1694,7 @@ Lo pidió el usuario entre "lo básico que falta": hasta acá solo se podía can
 - En los años emulados quedaba una sola muerte de frío de verdad (Ximena, semilla 4242, día 83): helada, salió a buscar leña a una pila a 220 m con 3 atados en su casa; el corte por helado no la frenaba porque todo viaje de leña a su casa estaba eximido. Llegó con el calor en cero y murió en su puerta. Lo encontró un agente con una traza por persona (`quien=<nombre>` en la partida emulada).
 - La regla escrita era "el viaje de leña a su casa FRÍA" (5.40: el frío que mata es el de la casa sin leña). Ahora se exime solo si su casa no tiene fuego o si ya vuelve cargado (`PeopleSim._urgent`); con fuego en casa, helado vuelve a calentarse y la leña la busca después. `test_invierno_guardar` lo fija.
 - **Calentarse hasta entrar en calor (decidido por el usuario el 8-dic: "sí, aplicalo"):** una friolenta que salía de su casa a −11 °C con el calor a 20–30 no llegaba al pozo a 15–30 m y volvía a calentarse una y otra vez (Aldonza, semilla 77, murió de sed). Ahora, junto a su fuego, se queda hasta `WARM_ENOUGH` (85), no el rato fijo (`WARM_UP_MAX_S`, que sigue para la carpa y la casa sin fuego). Con sed o hambre fuertes y nada adentro, sale cuando tiene calor para ir y volver (`WARM_TO_GO_OUT` 55, PROPUESTO); nunca más de cuatro ratos (`WARM_HEARTH_MAX`). `PeopleSim.warmed_up`, `test_invierno_enfermo`.
-- Quedan sin tocar (propuestas del agente, para más adelante): no salir a trabajar lejos con el aire bajo cero; no buscar leña lejos mientras la casa tenga.
+- Quedaban sin tocar (propuestas del agente): no salir a trabajar lejos con el aire bajo cero; no buscar leña lejos mientras la casa tenga. Hechas el 9-dic con la cuenta del calor, no con un tope fijo: 5.58.
 
 ### 5.56 Las cuentas de la aldea (8 de diciembre, pedido del usuario; referencia docs/referencias/cuentas/cuentas_1.jpg)
 
@@ -1711,6 +1711,45 @@ Lo pidió el usuario entre "lo básico que falta": hasta acá solo se podía can
 - **El arte** (paneles 1–5, 7, 10 y 11 de la referencia): `tools/blender/salmar_ayuntamiento.py` arma los cinco niveles y la obra a medio hacer (`ayuntamiento_1..5.glb`, `armazon_ayuntamiento.glb`), todos en la misma planta de 6,4 × 4,2 m (se mejora en el lugar) y con menos de 3.000 triángulos; del 3 al 5 la puerta va en la pared larga del frente (con la planta fija, un hastial al frente no entraba). Al subir de nivel la vista cambia el modelo, como la casa. Ícono del nivel 3 (panel 11), un medallón por nivel para la ficha y el retrato de la casa comunal en el menú (`salmar_iconos.py ayuntamiento` y `tarjeta:ayuntamiento`).
 - Pruebas: `test_ayuntamiento`, `test_torre_vigia`, `test_campamento` (las mantas), y las viejas que esperaban la carpa pasaron al raso; sonda `sonda_torre` (30, con fotos: el menú con candados, las mantas, las dos chozas que pide la casa comunal, su obra a medio hacer, el vigía arriba, la ficha y los cinco niveles en el juego).
 - La segunda revisión (el núcleo del ayuntamiento, la ficha y las mantas en la vista) encontró que la casa ofrecía crecer aunque el ayuntamiento no la dejaba (ahora la ficha dice "✗ Pide el ayuntamiento de nivel 3" y el aviso espera a que se pueda), los textos de la mejora que decían "casa", que al terminar la casa comunal no se avisaba lo que desbloquea, y el equipo del naufragio que no probaba la arquería si la cabaña no lo recibía. Arreglado. La casa comunal pide de verdad 2 chozas con gente (`Sites.town_people`); el claro de las carpas viejas no se agrandó (los ids de los árboles guardados no se corren) y las mantas que caen sobre un árbol se sacan (`CampPlanner.off_nodes`). Lo que cambia la simulación, en `docs/POR_MEDIR.md`.
+
+
+### 5.58 El frío lejos de casa: volver a tiempo (9 de diciembre; la fase 15 de la auditoría de Gemini, decisiones del usuario)
+
+Las muertes del invierno, una por una (`revision_gemini_fase_15.md`): casi todas eran gente que se helaba volviendo a su
+casa con leña y comida adentro, por decisiones del aldeano, no por falta de recursos. Todas estas reglas son de decisión: no
+se movió ningún número de equilibrio.
+- **Vuelve con el calor justo** (R-08, opción B que eligió el usuario). La cuenta es una sola, `Decider.returns_from`:
+  ¿le alcanza el calor para ir y volver a su refugio llegando con FREEZING? Usa la tasa de afuera caminando, con lo que
+  lleva puesto, en línea recta. La usan tres cosas:
+  - El corte (`PeopleSim._freezing`) lo manda a casa cuando ya no le alcanzaría, no recién con 15 de calor. A 150 m y
+    −9 °C, 15 de calor era morir en el camino.
+  - El peón no elige, de lo que pidió el jugador, lo que no le dejaría volver: hace lo de más cerca, o se queda. La obra
+    lejana espera a que afloje el frío. No es un tope fijo: cambia con la helada y el abrigo. A −9 °C sin abrigo, saliendo
+    con 90, llega a unos 66 m; con abrigo, a 96; a −3 °C con abrigo, a 178. Lo lejano no se hace en invierno: lo pagan la
+    producción y el jugador, que lo arregla con abrigos o con casas cerca del trabajo.
+  - El que tiene puesto lejos no va ese día, y el jugador lo ve en un aviso: "X no va al aserradero: con esta helada no
+    llegaría a volver a su casa". Uno por edificio y por día, y solo cuando decide si ir: el que trabajó y vuelve porque
+    se le acaba el calor no lo dispara.
+  - Cuenta el camino entero: el acarreo y la piedra de un camino pasan por la pila. El leñador y la recolectora miran lo
+    de su zona; el cazador, la presa; el peón, el cuerpo que va a enterrar.
+  - Todavía no cuenta un rato de trabajo: al límite, llega y lo corta enseguida. Propuesta pendiente: exigir que le
+    alcance para una hora de trabajo además de ir y volver.
+- **Termina de comer o de tomar si llega** (R-01; el H13-08 de la fase 13). El corte no lo saca del camino a la pila o al
+  pozo si le alcanza para llegar, terminar (agarrar, comer o tomar, quieto) y volver a su refugio con algo de calor.
+  Incluye la despensa de su casa y el puesto.
+- **La casa sin leña que calienta no es inútil** (R-03). Entre 3 y 8 °C las paredes solas abrigan: abrigarse ahí no lo
+  echa a la puerta. Pero sin fuego sube +2 por hora, así que el hambre o la sed fuertes le ganan, y el corte no interrumpe
+  ese viaje.
+- **Leña de lejos, solo con la casa en cero** (R-05). Con algo de leña en casa, la de más de 70 m no se busca con frío. Es
+  lo único que el corte no interrumpe a mitad de camino.
+- **En invierno nadie se muda de una casa con fuego a una sin leña** (R-04). Tampoco la familia, si alguno vive con fuego,
+  salvo que otro duerma en la manta: la casa fría abriga más que la manta.
+- **El resfriado hace cama en su casa caliente** (R-02) si el calor no le alcanza para ir a la curandera, esperar su
+  rato a la mesa (hasta 4,5 h, al raso) y volver. Con helada fuerte eso es casi siempre: el resfrío no empeora y se cura
+  solo, más lento. El herido va siempre.
+- **La causa de muerte es el daño mayor** (R-09). Antes el orden fijo (hambre, sed, frío) anotaba "de sed" al que se heló.
+- Pendientes de decidir: R-06 (sale de casa con 55 de calor), si la curandera atiende antes (la espera de 4,5 h es la
+  de peor caso) y el margen de trabajo de arriba. Sin cubrir: el mercader y los bueyes (sus repartos no miran el frío).
 
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 

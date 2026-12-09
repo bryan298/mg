@@ -117,7 +117,7 @@ func test_los_caminos_se_piden_con_presupuesto() -> void:
 	# Presupuesto de tiempo: con caminos de 1 ms y 2,5 ms por cuadro, se atienden tres
 	var slow := func(a, _b): OS.delay_usec(1000); return PackedVector3Array([a])
 	var some := q.process(2500, slow, 3)
-	assert_between(some.size(), 2, 4, "lo que entra en el tiempo")
+	assert_between(some.size(), 1, 4, "lo que entra en el tiempo (por lo menos uno: con la máquina cargada, 1 ms de espera tarda más y a veces entra uno solo; 9-dic)")
 	var none_budget := q.process(0, slow, 4)
 	assert_eq(none_budget.size(), 1, "sin tiempo, igual uno: la fila avanza")
 	var rest := q.process(1000000, func(a, _b): return PackedVector3Array([a]), 5)

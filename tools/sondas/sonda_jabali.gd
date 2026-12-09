@@ -111,7 +111,7 @@ func _process(_d: float) -> bool:
 		1:
 			if _wait(4000): return false
 			_shot("jabali_01_revolcadero.png")
-			_check("de día hozan por su lugar", _states().all(func(s): return s in ["hoza", "camina", "quieto"]), str(_states()))
+			_check("de día hozan por su lugar", not _states().is_empty() and _states().all(func(s): return s in ["hoza", "camina", "quieto"]), str(_states()))
 			var adults: Array = m.people.all().filter(func(p): return p.age(float(clock.day)) >= 18.0)
 			ana = adults[0]
 			bruno = adults[1]
@@ -266,7 +266,7 @@ func _process(_d: float) -> bool:
 			_next()
 		12:
 			if _wait(20000): return false
-			_check("de noche, echados en el revolcadero", _states().all(func(s): return s == "echado"), str(_states()))
+			_check("de noche, echados en el revolcadero", not _states().is_empty() and _states().all(func(s): return s == "echado"), str(_states()))
 			_view(den_pos, 9.0)
 			_next()
 		13:

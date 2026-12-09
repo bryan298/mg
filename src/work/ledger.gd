@@ -17,6 +17,9 @@ var _dead_seen := {}                 ## id → true: los muertos ya contados
 var _last := {}                      ## los contadores del último registro: {hecho, usado, comido, podrido, quemado}
 var _started := false                ## ya hay una foto de partida (la gente y los contadores del arranque)
 var _hay0 := {}                      ## lo que había en las pilas en la foto de partida (la flechita de la primera estación)
+var _works_peak := {}                ## tipo → lo más que llegó a haber metido en obras (works_now): la marca de máximo
+var _rebase_works := false           ## se cargó un libro de antes de contar las obras: Main lo rebasa al terminar de cargar
+const VERSION: int = 2               ## 2: `usado` cuenta lo que entra a obras y caminos (con `obras_max`)
 
 # ── Puro ────────────────────────────────────────────────────────────────────
 
@@ -121,29 +124,16 @@ static func _add_into(into: Dictionary, add: Dictionary) -> void:
 
 # ── Leer la partida ──────────────────────────────────────────────────────────
 
-## Los contadores de ahora (de Stocks, Sites y Roads): `usado` suma también lo invertido en obras, mejoras y caminos
-## para que el libro cierre con lo cosechado (fase 8 de Gemini).
-static func counters(stocks: Stocks, sites: Sites, roads: Roads = null) -> Dictionary:
+## Los contadores de ahora (de Stocks y Sites): todos solo suben (`delta` descarta lo negativo). En `usado` no va lo
+## perdido al demoler (Stocks.works_lost): eso entra por lo de las obras, que se cuenta aparte con `works_now` y su
+## marca de máximo (`works_delta`). `roads` no se usa acá: queda por los que ya lo pasan.
+static func counters(stocks: Stocks, sites: Sites, _roads: Roads = null) -> Dictionary:
 	var spoiled: Dictionary = stocks.spoiled.duplicate() if stocks else {}
 	if stocks:
 		for k in stocks.spoiled_items: spoiled[k] = int(spoiled.get(k, 0)) + int(stocks.spoiled_items[k])
 	var used: Dictionary = stocks.used.duplicate() if stocks else {}
-	if sites:
-		for s in sites.sites:
-			var got: Dictionary = s.get("llego", {})
-			for k in got:
-				if int(got[k]) > 0: used[k] = int(used.get(k, 0)) + int(got[k])
-			if s.has("mejora"):
-				var ugot: Dictionary = (s.mejora as Dictionary).get("llego", {})
-				for k in ugot:
-					if int(ugot[k]) > 0: used[k] = int(used.get(k, 0)) + int(ugot[k])
-	if roads:
-		for r in roads.roads:
-			for t in r.tramos:
-				var stone := int(t.get("piedra", 0))
-				for lvl in range(1, int(t.nivel) + 1):
-					stone += Roads.stone_for(lvl, float(t.b) - float(t.a))
-				if stone > 0: used["piedra"] = int(used.get("piedra", 0)) + stone
+	if stocks:
+		for k in stocks.works_lost: used[k] = int(used.get(k, 0)) - int(stocks.works_lost[k])
 	return {"hecho": stocks.produced.duplicate() if stocks else {}, "usado": used,
 		"comido": stocks.eaten.duplicate() if stocks else {}, "podrido": spoiled,
 		"quemado": {"leña": snappedf(sites.burned, 0.01), "carbon": snappedf(sites.burned_charcoal, 0.01)} if sites else {}}
@@ -152,6 +142,53 @@ static func counters(stocks: Stocks, sites: Sites, roads: Roads = null) -> Dicti
 static func people_rows(people: Array, day: float) -> Array:
 	return people.map(func(p): return {"id": p.id, "padres": p.parents, "edad": p.age(day)})
 
+## Lo que está metido en obras, mejoras y caminos ahora, más lo que se perdió al demolerlas (puro): lo entregado menos lo
+## que volvió a las pilas. Baja al cancelar, al demoler o al poner un portón sobre una empalizada a medio hacer. La
+## piedra de un camino: la puesta (Roads.spent, solo sube) y la que espera en sus tramos.
+static func works_now(stocks: Stocks, sites: Sites, roads: Roads = null) -> Dictionary:
+	var out := {}
+	if sites:
+		for s in sites.sites:
+			var got: Dictionary = s.get("llego", {})
+			for k in got: out[k] = int(out.get(k, 0)) + maxi(int(got[k]), 0)
+			if s.has("mejora"):
+				var ugot: Dictionary = (s.mejora as Dictionary).get("llego", {})
+				for k in ugot: out[k] = int(out.get(k, 0)) + maxi(int(ugot[k]), 0)
+	if stocks:
+		for k in stocks.works_lost: out[k] = int(out.get(k, 0)) + int(stocks.works_lost[k])
+	if roads:
+		var stone := roads.spent
+		for r in roads.roads:
+			for t in r.tramos: stone += int(t.get("piedra", 0))
+		if stone > 0: out["piedra"] = int(out.get("piedra", 0)) + stone
+	return out
+
+## Lo que entró a obras desde el registro de antes (puro; actualiza `peak`): solo lo que pasa la marca de máximo, lo más
+## que llegó a haber metido en obras de cada cosa. Lo que vuelve a una pila deja la marca arriba, y lo próximo que se
+## entregue la rellena sin contarse: lo que va y vuelve no se cuenta dos veces, y lo que vuelve no tapa lo que se usó
+## ese día en otra cosa (la revisión de la fase 8: con lo de HOY en las obras, cancelar tapaba lo usado; con un contador
+## de entregas, lo devuelto quedaba usado para siempre: 78 troncos anotados con 42 en las obras).
+static func works_delta(now: Dictionary, peak: Dictionary) -> Dictionary:
+	var out := {}
+	for k in now:
+		var d := int(now[k]) - int(peak.get(k, 0))
+		if d > 0:
+			out[k] = d
+			peak[k] = int(now[k])
+	return out
+
+## Un libro guardado antes de contar las obras (versión 1): lo que ya estaba en obras al cargar no se cuenta como usado
+## esa noche (sin esto entraba todo de golpe), y un `usado` de la rama de Gemini, que traía lo de las obras adentro, se
+## recorta a lo de ahora (si no, daba negativo y tapaba lo usado hasta pasarlo). Main lo llama apenas carga.
+func rebase_works(stocks: Stocks, sites: Sites, roads: Roads = null) -> void:
+	if not _rebase_works: return
+	_rebase_works = false
+	_works_peak = works_now(stocks, sites, roads)
+	var now: Dictionary = counters(stocks, sites, roads).usado
+	var base: Dictionary = (_last.get("usado", {}) as Dictionary).duplicate()
+	for k in base: base[k] = mini(int(base[k]), int(now.get(k, 0)))
+	_last["usado"] = base
+
 ## La foto de partida: la gente y los contadores al arrancar (o al cargar una partida sin cuentas): lo de antes no se
 ## cuenta como nacido, llegado ni hecho hoy. Los muertos de antes (una partida vieja) van a lo de toda la partida (el
 ## revisor: la página de las muertes decía "nadie" y listaba muertos), y lo que había en las pilas queda de base.
@@ -159,6 +196,7 @@ func start(people: Array, stocks: Stocks, sites: Sites, dead: Array = [], roads:
 	_ids.clear()
 	for p in people: _ids[int(p.id)] = true
 	_last = counters(stocks, sites, roads)
+	_works_peak = works_now(stocks, sites, roads)   # lo que ya estaba en obras no es de hoy
 	var om: Dictionary = older.get("muertes", {})
 	for d in dead:
 		if bool(d.get("enemigo", false)) or _dead_seen.has(int(d.id)): continue
@@ -212,6 +250,7 @@ func record(day: int, people: Array, dead: Array, stocks: Stocks, sites: Sites, 
 		unseen[int(d.id)] = {"causa": String(d.get("causa", "?")), "edad": float(d.get("edad", 99.0))}
 	var ch := people_change(_ids, people_rows(people, float(day)), unseen)
 	for id in unseen: _dead_seen[int(id)] = true   # contados: el que estaba y el que entró y murió el mismo día
+	rebase_works(stocks, sites, roads)   # por si nadie lo llamó al cargar (Main lo llama apenas termina de cargar)
 	var now := counters(stocks, sites, roads)
 	var r := {"d": day, "gente": people.size(), "ninos": 0, "adultos": 0, "ancianos": 0, "nac": ch.nac, "lleg": ch.lleg,
 		"fueron": ch.fueron, "muertes": ch.muertes, "hay": {}}
@@ -220,6 +259,8 @@ func record(day: int, people: Array, dead: Array, stocks: Stocks, sites: Sites, 
 		var key: String = {"nino": "ninos", "anciano": "ancianos"}.get(st, "adultos")
 		r[key] = int(r[key]) + 1
 	for k in ["hecho", "usado", "comido", "podrido", "quemado"]: r[k] = delta(now.get(k, {}), _last.get(k, {}))
+	var works := works_delta(works_now(stocks, sites, roads), _works_peak)   # lo que entró a obras (fase 8 de Gemini, con la marca de máximo)
+	for k in works: r.usado[k] = int(r.usado.get(k, 0)) + int(works[k])
 	r.hay = _piles_now(stocks, sites)
 	if not days.is_empty() and season_index(int(days.back().d)) == season_index(day): days.back().erase("hay")   # lo que hay, solo en el último día de cada estación (lo único que se lee; el guardado pesa menos)
 	_last = now
@@ -261,7 +302,7 @@ static func _whole(r: Dictionary) -> Dictionary:
 
 func save_state() -> Dictionary:
 	return {"dias": days.duplicate(true), "antes": older.duplicate(true), "gente": _ids.keys(), "muertos": _dead_seen.keys(),
-		"contadores": _last.duplicate(true), "empezado": _started, "inicio_hay": _hay0.duplicate()}
+		"contadores": _last.duplicate(true), "empezado": _started, "inicio_hay": _hay0.duplicate(), "obras_max": _works_peak.duplicate(), "version": VERSION}
 
 func load_state(d: Dictionary) -> void:
 	days.clear()
@@ -276,6 +317,11 @@ func load_state(d: Dictionary) -> void:
 	for id in d.get("muertos", []): _dead_seen[int(id)] = true
 	_last = (d.get("contadores", {}) as Dictionary).duplicate(true) if d.get("contadores") is Dictionary else {}
 	_started = d.get("empezado", false) == true
+	_rebase_works = _started and int(d.get("version", 1)) < VERSION
+	_works_peak.clear()
+	var wm = d.get("obras_max", {})
+	if wm is Dictionary:
+		for k in wm: _works_peak[k] = maxi(int(round(float(wm[k]))), 0)
 	_hay0 = {}
 	var h0 = d.get("inicio_hay", {})
 	if h0 is Dictionary:

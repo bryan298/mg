@@ -64,7 +64,7 @@ func _find_square() -> bool:
 			var trees := 0
 			for i in 4: trees += m.wall_tool.trees_on(K[i], K[(i + 1) % 4]).size()
 			if trees > 0: continue
-			if m.wall_tool.check([_g(_rot(-H - 6, H * 0.5)), _g(_rot(-H + 3, H * 0.5))]) == "" or true:   # el cruce (paso 4) va sobre el lado 3
+			if m.wall_tool.check([_g(_rot(-H - 6, H * 0.5)), _g(_rot(-H + 3, H * 0.5))]) == "":   # el cruce (paso 4) va sobre el lado 3 (fase 12 de Gemini: un `or true` lo salteaba)
 				return true
 	return false
 

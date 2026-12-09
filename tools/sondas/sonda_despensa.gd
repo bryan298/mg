@@ -140,7 +140,7 @@ func _process(_d: float) -> bool:
 								n += 1
 					faces.append("%s: %.2f" % [p.name, sum / maxf(n, 1)])
 			print("RETRATOS ", faces)
-			_check("en pausa, el panel de la casa muestra las caras de los que viven", faces.all(func(f): return not "sin retrato" in f and not f.ends_with(": 0.00")), str(faces))
+			_check("en pausa, el panel de la casa muestra las caras de los que viven", not faces.is_empty() and faces.all(func(f): return not "sin retrato" in f and not f.ends_with(": 0.00")), str(faces))
 			_shot("despensa_01_panel.png")
 			c.close()
 			var st: Dictionary = m.people_sim.stats

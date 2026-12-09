@@ -11,6 +11,15 @@ arregla lo real y recién ahí va la fase siguiente.
 Leé docs/AUDITORIA_GEMINI.md entero y hacé la FASE N. Seguí las reglas de la sección 0 al pie de la letra.
 ```
 
+**Estado (9-dic, a la noche): la auditoría número 1 está cerrada.** Las 15 fases están hechas, verificadas contra el
+código y arregladas. El detalle de cada una está en `SALMAR_DEVLOG.md` (8 y 9 de diciembre), y las decisiones de diseño
+del invierno, en `docs/ALDEANOS.md` 5.58. Quedó afuera:
+- el arte (la sección Arte, al final);
+- E-02 a E-06 de la fase 15: dónde pone casas, pozos y leñeras el jugador emulado;
+- dos decisiones del usuario: R-06 (sale de casa con 55 de calor) y la espera de la curandera.
+
+Si se vuelve a auditar, es la número 2, sobre esta base. Las reglas de la sección 0 y las clases de error siguen valiendo.
+
 ---
 
 ## 0. Las reglas (valen para todas las fases)
@@ -65,6 +74,14 @@ Leé docs/AUDITORIA_GEMINI.md entero y hacé la FASE N. Seguí las reglas de la 
   sed o tiempo máximo.
 - **Puntajes cruzados:** un puntaje fijo (0,95, 0,97…) o un "le gana por 0,05" que en algún rango de las necesidades le
   gana a lo que un comentario dice que no; y un plan que no se corta (`URGENT_KEEP`, `_bringing_home`) elegido así.
+- **Código que no corre:** líneas debajo de un `return`, o una función metida en medio de otra, que dejan las últimas
+  líneas de la de afuera colgando de la nueva (`world_changed`, 8-dic). Godot lo compila sin quejarse.
+- **Prueba que no prueba:** pasa con cualquier código porque mira la forma (`has_method`, que exista un campo, cuántas
+  llamadas hubo) y no lo que pasa en la aldea; o una sonda con un chequeo que no puede dar falso.
+- **Contador que baja:** el libro de cuentas resta "lo de ahora contra lo de antes" y descarta lo negativo; un contador
+  que puede bajar (lo que hay hoy en las obras) tapa lo demás ese día.
+- **Dos en el mismo cuadro:** dos personas deciden en el mismo cuadro y las dos toman lo mismo porque la reserva o la
+  caché se actualiza después (el doble rescate).
 
 
 ---
@@ -98,6 +115,20 @@ Las reglas de la sección 0 siguen valiendo, salvo la 1. Además:
    "Las fases N a M de la auditoría, arregladas por Gemini", y lo que cambia la simulación en `docs/POR_MEDIR.md`.
 8. **Al terminar, un informe** `arreglos_gemini_fases_N_M.md` con, por hallazgo: real o no, qué cambiaste
    (archivo:línea), la prueba y los resultados de las pruebas y las sondas.
+9. **Lo que salió mal en las fases 7 a 10 (revisión del 8-dic), para no repetirlo:**
+   - **Una función nueva va FUERA de la otra.** `_walk_touches_areas` quedó metida en medio de `world_changed`, y sus
+     dos últimas líneas quedaron debajo del `return`: Godot lo compila y nunca corren. Después de insertar una función,
+     releé la de arriba entera.
+   - **La prueba mira lo que hace el juego, no la forma del código.** Contar llamadas, mirar que exista un índice o
+     `has_method` no prueba el arreglo: rompé tu arreglo a propósito y la prueba tiene que caer.
+   - **"Da lo mismo" se demuestra.** En una optimización, compará la versión vieja contra la nueva con muchos casos al
+     azar (`git show <commit>:<ruta>`, sin `class_name`, cargada con `preload`). "Las mismas mudanzas" no era cierto:
+     el desempate había cambiado.
+   - **Un contador nuevo del libro de cuentas solo sube.** Si es "lo que hay hoy" en vez de "lo que pasó", al bajar
+     tapa lo demás.
+   - **Una regla más estricta también es una decisión de diseño:** una casa una familia entre familias, menos botes o
+     dónde no se puede construir. Describila con opciones y no la tomes.
+   - **Los textos que comparan contra la simulación usan lo que la simulación devuelve:** `"al lado"`, no `"cerca"`.
 
 ---
 
@@ -210,6 +241,100 @@ personas.
 **Qué:** `docs/ALDEANOS.md`, `docs/AYUNTAMIENTO.md`, `docs/ARQUITECTURA.md` y los comentarios `##` de las funciones.
 **Preguntas:** cada afirmación concreta ("el que duerme al raso no…", "la casa pide…", "sale con 55…"): ¿el código la
 cumple? Hacé la lista de las que no.
+
+## FASE 12. ¿Las pruebas y las sondas prueban algo?
+
+**Por qué:** el 8-dic las 77 sondas y las 1101 pruebas pasaron con seis errores adentro (líneas de `world_changed`
+debajo de un `return`, el encierro con una choza en el hueco, el libro de cuentas al cancelar, la demolición frenada por
+una presa, la nota del almacén y "Boyeros 2/0"). De las siete sondas que fallaban, seis medían mal. Y las pruebas de la
+fase 10 seguían pasando con el arreglo roto a propósito. Si la red de pruebas tiene huecos, todo lo demás se apoya en
+algo flojo.
+**Qué:** `test/unit/*.gd`, `test/integration/`, `tools/sondas/sonda_*.gd` (con `reloj_sonda.gd`), `tools/pruebas.sh` y
+`tools/sondas/sondas_fijo.sh`.
+**Excepción a la regla 1, solo en esta fase:** para comprobar si una prueba cae podés romper código en una COPIA fuera del
+repo (`cp -Rc . /tmp/gemini_copia/repo` y trabajar ahí, con `SALMAR_TMP=/tmp/gemini_copia`). Nunca en el repo.
+**Preguntas:**
+1. **Pruebas que pasan con cualquier código:** las que miran la forma (`has_method`, `"x" in obj`, `is Array`, que exista
+   un índice), cuentan llamadas, comparan algo consigo mismo o contra lo que la misma prueba fijó; las que se saltean
+   (`if not has_method(...): return`); las que no tienen `assert`; las de tolerancia que acepta todo (pedir menos de
+   700 px cuando la pantalla mide 720). Para cada una: qué debería comprobar en su lugar.
+2. **Chequeos de sondas que nunca pueden fallar:** `_check(..., true)`; un `or` que siempre da verdadero; `all()` sobre
+   una lista vacía (da verdadero); chequear lo que la misma sonda forzó a mano; una espera que se corta por tiempo y
+   chequea igual; una sonda que termina (`quit()`, TIMEOUT) antes de llegar a sus chequeos sin contarlo como falla.
+2b. **Pruebas que a veces fallan:** el 8-dic `test_una_caza_entera` (test_caza) y `test_la_gente_no_atraviesa_el_muro`
+   (test_muros) fallaron 3 veces en 10 corridas de la suite, sin cambios entre una y otra. Sospecha: `Person.rng` es un
+   `RandomNumberGenerator.new()` sin semilla (`src/people/person.gd`), y las pruebas que arman gente con `Person.new()`
+   tiran otros tiros en cada corrida. Buscá todas las que dependen de eso (o de otro azar sin semilla) y decí cuáles.
+3. **Lo que ninguna prueba toca:** las funciones de `src/` que ninguna prueba ni sonda ejercita. Primero las de la
+   simulación (`people_sim.gd`, los casos del `match` de los pasos, `decider.gd`, `sites.gd`, `stocks.gd`, `main.gd`), con
+   el riesgo de cada una.
+4. **Mutación:** elegí 10 arreglos del `SALMAR_DEVLOG.md` (de las fases 1 a 10 de la auditoría). En la copia, deshacé cada
+   uno y corré las pruebas: ¿cae alguna? Tabla: arreglo, ¿cae?, qué prueba. Los que no hacen caer nada son huecos.
+**El informe:** además de los hallazgos, la tabla de mutación y la lista de funciones sin prueba, ordenadas por riesgo.
+
+## FASE 13. Los puntajes del aldeano, cruzados
+
+**Por qué:** ya pasó que tres tareas le ganaban a traer leña con frío, y sigue abierto el caso de Delfina: murió de
+hambre con 1945 raciones en las pilas.
+**Qué:** `src/people/decider.gd` (cada `*_score` y el orden en que se prueban), `people_balance.gd` (las constantes),
+`needs.gd`, y en `people_sim.gd` `_decide`, `_urgent`, `URGENT_KEEP` y `_keeps`.
+**Leé de ALDEANOS.md:** 5.1, 5.12, 5.20, 5.55 y lo que diga de prioridades.
+**Preguntas:**
+1. **Una tabla de quién le gana a quién:** filas = situaciones (hambre a 20, sed a 15, frío con calor a 25 en invierno a
+   −3 °C, cansancio, herido, enfermo, de noche, lobos cerca, invierno sin leña en casa, un caído cerca); columnas = las
+   tareas que se ofrecen ahí, con su puntaje calculado con los números del código. Referencias: traer leña con frío
+   (`Decider.firewood_score(3, −3)` ≈ 0,557) y esperar en el puesto (0,42).
+2. **Inversiones:** una tarea que no salva la vida le gana a una necesidad que mata (comer, beber, abrigarse, curarse,
+   escapar). Cada una con los números: "con saciedad 18, `x_score` da 0,61 y comer da 0,58".
+3. **Planes que no se cortan:** un plan elegido con un puntaje y protegido (`URGENT_KEEP`, `_bringing_home`, `_keeps`)
+   que sigue cuando aparece algo que mata.
+4. **Delfina:** con lo que dice `docs/POR_MEDIR.md` (la traza `quien=Delfina`), ¿por qué rama de la decisión alguien
+   puede morir de hambre con comida en las pilas? Hacé la lista de caminos posibles, cada uno citado.
+Si podés correr Godot, un script fuera del repo (`-s /tmp/puntajes.gd --path .`) que imprima la tabla vale más que
+calcularla a mano.
+
+## FASE 14. Dos personas en el mismo cuadro
+
+**Por qué:** de esta clase salieron el doble rescate (dos fueron a buscar al mismo caído) y la sospecha del 8-dic: la
+grilla de lugares ocupados (`_taken_grid`) no se actualiza cuando a alguien le cambian el plan desde `assign` o `_fail`.
+**Qué:** las reservas (`Sites`: obras, acarreos, `_incoming`, comida y leña en camino; `Stocks`: `reserve`, `_held`;
+`Harvest`, `Fields`, `Roads._held`, `Oxen` y `Barrows`, `Burials`, las presas con `por`, las mantas y las camas, las
+despensas); las cachés por cuadro de `PeopleSim` (`_rescues_for`, `_taken_grid`, `_hold_frame`, `_water_sources`,
+`fallen_people`); y en `main.gd` las señales con varios que las escuchan y los `call_deferred`.
+**Preguntas:**
+1. ¿Hay algo que dos personas pueden tomar a la vez porque la reserva llega después, o porque leen una caché vieja del
+   mismo cuadro?
+2. ¿Algo que se reserva y no se suelta nunca: en `_fail`, `interrupt`, `leave`, al morir, al demoler o al cargar?
+3. ¿Una señal cuyo resultado cambia según el orden en que se conectaron los que la escuchan?
+4. ¿Un `call_deferred` que llega cuando lo que nombra ya no existe (la obra demolida, la persona que se fue)?
+
+
+## FASE 15. Las muertes del invierno, una por una
+
+**Por qué:** desde que caminar lejos de la cámara gasta hambre, sed, calor y descanso (antes era gratis: el arreglo de la
+fase 1), la corrida de las cuatro aldeas de 84 días (`tools/sondas/aldea.sh 84 muestra:77 muestra:314 muestra:1234
+muestra:4242`) da muchas más muertes: casi todas de frío ("tiene frío: va a su choza", afuera, calor 0, con leña en la casa)
+o de sed y hambre con el pozo o las pilas a mano (las vigiladas). Hay que saber cuáles son errores de decisión (se
+arreglan) y cuáles son la aldea mal armada (el jugador emulado: no se arreglan en la simulación).
+**Qué:** los registros de la última corrida en `/tmp/salmar_v13b/salmar_aldea/` (`muestra_<semilla>.md`: la sección
+"Muertes" y la tabla por día; `muestra_<semilla>.log`: los avisos y la traza). Con paso fijo la partida sale igual cada vez:
+para seguir a alguien, `SALMAR_TMP=/tmp/salmar_gemini SALMAR_AGENTE=gem_ EXTRA="quien=<Nombre>" tools/sondas/aldea.sh 84
+muestra:<semilla>` (copia el árbol a `/tmp`, no toca el repo; las líneas `QUIEN` dicen cada hora qué hacía, sus
+necesidades, dónde estaba y la leña, la despensa y el agua de su casa). Leé también `src/people/people_sim.gd` `_urgent`
+(el corte por frío y por hambre), `warmed_up`, y `docs/ALDEANOS.md` 5.32 y 5.55.
+**Excepción a la regla 1, solo en esta fase:** podés correr `aldea.sh` como está arriba, en tu carpeta de `/tmp`.
+**Preguntas:**
+1. Por cada muerte de frío, sed o hambre: las últimas 24 horas de esa persona. ¿Por qué murió? Clasificala:
+   - **(a) error de decisión:** una regla del código la llevó a eso. Citá la regla (archivo:línea) y el momento de la
+     traza donde decidió mal.
+   - **(b) la aldea:** el pozo, la leña o la comida quedaban lejos de su casa y el camino la mataba aunque decidiera bien.
+     Decí las distancias.
+   - **(c) otra cosa.**
+2. Las (a), agrupadas por regla, con cuántas muertes explica cada una y una prueba GUT que la mostraría.
+3. Las (b): qué hizo mal el jugador emulado (`tools/sondas/partida_emulada.gd`: dónde puso el pozo, la leñera, las
+   casas). Eso se arregla en el jugador emulado, no en la simulación.
+4. Un caso aparte: el corte por frío que interrumpe ir a comer o a tomar (`_urgent`, H13-08 de la fase 13). ¿Cuántas
+   muertes salen de ese ir y volver?
 
 ---
 

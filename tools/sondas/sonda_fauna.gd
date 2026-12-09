@@ -84,7 +84,7 @@ func _process(_d: float) -> bool:
 			if _wait(9000): return false
 			var ids := _herd_ids()
 			var states: Array = ids.map(func(id): return m.wildlife_run.state(id))
-			_check("solos, pastan y pasean", states.all(func(s): return s in ["pasta", "camina", "quieto"]), str(states))
+			_check("solos, pastan y pasean", not states.is_empty() and states.all(func(s): return s in ["pasta", "camina", "quieto"]), str(states))
 			_check("se dibujan", m.wildlife_view.shown >= ids.size(), "%d" % m.wildlife_view.shown)
 			var b: Dictionary = m.wildlife_view._bodies.get(ids[0], {})
 			_check("con su modelo y sus animaciones", not b.is_empty() and b.anim != null, "" if b.is_empty() else str(b.modelo))
@@ -149,7 +149,7 @@ func _process(_d: float) -> bool:
 			if _wait(20000): return false
 			var ids := _herd_ids()
 			var states: Array = ids.map(func(id): return m.wildlife_run.state(id))
-			_check("pasado el susto, vuelve a pastar", states.all(func(s): return s in ["pasta", "camina", "quieto"]), str(states))
+			_check("pasado el susto, vuelve a pastar", not states.is_empty() and states.all(func(s): return s in ["pasta", "camina", "quieto"]), str(states))
 			_check("nadie en el agua", wet == 0, "%d" % wet)
 			_check("las patas en el suelo", floating == 0, "%d" % floating)
 			clock.set_speed(1.0)

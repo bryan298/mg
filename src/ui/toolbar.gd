@@ -125,6 +125,11 @@ static func cost_items(tipo: String) -> Array:
 # lo que hace, lo que pide y lo que avisa (panel 5). Tocar el medallón abierto, Esc o elegir un edificio la cierran.
 # `_menu` es la hoja (las sondas la buscan ahí). Las pestañas, las notas y el candado salen de BuildMenu.
 const CARD_ICONS := "res://assets/ui/buildings/cards/%s.png"   ## el retrato cuadrado (salmar_iconos.py, grupo tarjetas)
+
+## El retrato cuadrado de una obra o, si todavía no tiene, su medallón (puro; la barra y la ficha del ayuntamiento).
+static func card_icon_path(tipo: String) -> String:
+	var path := CARD_ICONS % tipo
+	return path if ResourceLoader.exists(path) else BUILDING_ICONS % tipo
 const CARD := Vector2(118, 164)
 const CARD_COLS: int = 4
 const CAT_SIZE: float = 62.0
@@ -362,8 +367,7 @@ func _card(tipo: String, key: int) -> Button:
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(pic)
 	var icon := TextureRect.new()
-	var path := CARD_ICONS % tipo
-	if not ResourceLoader.exists(path): path = BUILDING_ICONS % tipo   # sin retrato todavía: el medallón
+	var path := card_icon_path(tipo)   # sin retrato todavía: el medallón
 	if ResourceLoader.exists(path): icon.texture = load(path)
 	icon.set_anchors_preset(Control.PRESET_FULL_RECT)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

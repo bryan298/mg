@@ -51,9 +51,10 @@ func test_f8_01_ledger_cuenta_construccion_y_despensas() -> void:
 	assert_eq(int(r1.hay.get("pan", 0)), 8, "la comida en la despensa de la casa debe seguir contando en hay")
 	assert_eq(int(r1.hay.get("leña", 0)), 5, "la leña guardada en la casa debe seguir contando en hay")
 
-# ── F8-02: Una casa, una familia (Homes.plan paso 0 y FamiliesRun.home_for) y no casas en demolición
+# ── F8-02: no casas en demolición (Homes.plan y FamiliesRun.home_for). La otra mitad de Gemini, "una casa, una familia"
+# también entre familias, volvió atrás (el usuario, 8-dic): dos familias comparten si caben.
 
-func test_f8_02_una_casa_una_familia_y_no_en_demolicion() -> void:
+func test_f8_02_familias_comparten_si_caben_y_no_en_demolicion() -> void:
 	var s := Sites.new()
 	var h1 := _built(s, "choza", Vector3(10, 0, 0))
 	s.get_site(h1)["nivel"] = 2   # 6 camas
@@ -73,9 +74,8 @@ func test_f8_02_una_casa_una_familia_y_no_en_demolicion() -> void:
 	f2a.partner = f2b.id
 	f2b.partner = f2a.id
 	Homes.plan(pp.all(), s, Vector3.ZERO, [Vector3.ZERO], Callable(), INF)
-	assert_eq(f2a.home, -1, "una segunda familia no debe meterse en la casa de la primera familia")
-	assert_eq(f2b.home, -1)
-	# Dos solteros tampoco deben emparejarse dentro de la casa de otra familia
+	assert_eq(f2a.home, h1, "la segunda familia entra en la choza de 6 camas de la primera, como antes de Gemini")
+	assert_eq(f2b.home, h1)
 	var w := _adult(pp, "f", 22.0)
 	var m := _adult(pp, "m", 23.0)
 	var sim := PeopleSim.new()
@@ -84,7 +84,7 @@ func test_f8_02_una_casa_una_familia_y_no_en_demolicion() -> void:
 	var fr := FamiliesRun.new()
 	add_child_autofree(fr)
 	fr.setup(pp, sim, s, Stocks.new(), null)
-	assert_eq(fr.home_for(w, m), -1, "FamiliesRun.home_for no debe asignar la casa de otra familia")
+	assert_eq(fr.home_for(w, m), -1, "en la choza quedan 2 camas y la pareja pide 3 (con la del hijo)")
 	# Una casa vacía pero marcada para demoler no debe recibir mudanzas
 	var h_dem := _built(s, "choza", Vector3(20, 0, 0))
 	s.mark_demolish(h_dem)
@@ -122,7 +122,8 @@ func test_f8_03_bebe_sin_casa_tiene_cuna_en_campamento() -> void:
 	assert_lt(Vector2(baby.position.x, baby.position.z).length(), 15.0, "el bebé sin casa va al campamento, no queda en el lote demolido")
 	assert_eq(cv.count(), 1, "CradlesView dibuja la cuna del bebé sin casa en el campamento")
 
-# ── F8-04: ArrivalsRun.free_beds y aviso de gente al raso respetan family_house
+# ── F8-04: el cupo de los botes y el aviso de gente al raso, como antes de Gemini (el usuario, 8-dic): cuentan las
+# camas de la casa de otra familia, menos las de una casa que se demuele.
 
 func test_f8_04_cupo_botes_y_aviso_respetan_casas_de_familia() -> void:
 	var s := Sites.new()
@@ -149,10 +150,8 @@ func test_f8_04_cupo_botes_y_aviso_respetan_casas_de_familia() -> void:
 	ar.people = pp
 	ar.sites = s
 	add_child_autofree(ar)
-	assert_eq(ar.free_beds(), 0, "las camas libres de una casa familiar no están disponibles para invitar otra familia en bote")
-	assert_true(fr.has_method("waiting_notice"), "FamiliesRun debe ofrecer waiting_notice respetando casas familiares")
-	var notice: String = fr.call("waiting_notice") if fr.has_method("waiting_notice") else ""
-	assert_ne(notice, "", "debe avisar cuando un soltero duerme al raso y la única casa con camas pertenece a una familia")
+	assert_eq(ar.free_beds(), 3, "4 libres en la choza, pero el soltero que espera también pide una: 6 camas para 3")
+	assert_eq(Families.waiting_text(fr.free_by_house(), fr.waiting_groups()), "", "como antes: las camas de la choza de la familia cuentan para el aviso")
 
 # ── F8-05: People.add_family y add_arrivals emiten added en vez de changed ───
 

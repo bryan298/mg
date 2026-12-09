@@ -35,14 +35,15 @@ static func max_cupo_of(site: Dictionary, p_oxen: Oxen = null) -> int:
 		return mini(top, p_oxen.in_pen(int(site.id)).size())
 	return top
 
-## Lo que muestra (puro): [{tipo, trabajan, puestos}] por oficio y los peones libres.
+## Lo que muestra (puro): [{tipo, trabajan, puestos, tope}] por oficio y los peones libres (`tope`: hasta dónde sube el "+").
 static func summary(list: Array, s: Sites, day: float, p_oxen: Oxen = null) -> Dictionary:
 	var rows := {}
 	for r in ROWS:
-		rows[r[0]] = {"trabajan": 0, "puestos": 0, "edificios": 0}
+		rows[r[0]] = {"trabajan": 0, "puestos": 0, "tope": 0, "edificios": 0}
 	for site in s.sites:
 		if site.estado != "lista" or not rows.has(site.tipo): continue
-		rows[site.tipo].puestos += max_cupo_of(site, p_oxen)
+		rows[site.tipo].puestos += int(Sites.BUILDINGS[site.tipo].puestos)   # los que da la simulación (Jobs.cupos: en automático, un corral sin bueyes igual tiene 2; la revisión de la fase 9: decía 2/0)
+		rows[site.tipo].tope += max_cupo_of(site, p_oxen)   # hasta dónde sube el "+" (en un corral, sus bueyes: fase 9 de Gemini)
 		rows[site.tipo].edificios += 1
 	for p in list:
 		if p.job < 0: continue
@@ -104,7 +105,7 @@ func _refresh() -> void:
 		var cupo := 0
 		for site in sites.sites:
 			if site.tipo == tipo and site.estado == "lista": cupo += int(site.get("cupo", 0))
-		(row.plus as Button).disabled = cupo >= int(r.puestos)
+		(row.plus as Button).disabled = cupo >= int(r.tope)
 		(row.minus as Button).disabled = cupo <= 0
 	var building := 0
 	var demolishing := 0

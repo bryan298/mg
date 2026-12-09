@@ -552,10 +552,18 @@ func set_ringing(id: int, on: bool) -> void:
 	s["suena"] = on
 	s["tocada"] = false   # la próxima vez, alguien corre a tocarla otra vez
 	s["tocador"] = -1
-	if on: s["suena_desde"] = float(Clock.day) * 24.0 + Clock.hour   # se guarda (fase 4 de Gemini): para que PeopleSim._bell_tick no reinicie BELL_MAX_H al cargar (falta que lo lea)
+	if on: s["suena_desde"] = _now_hours()   # se guarda (fase 4 de Gemini): PeopleSim._bell_since lo lee, así cargar no reinicia BELL_MAX_H
 	else: s.erase("suena_desde")
 	if not on: s["tocando"] = false
 	changed.emit(id)
+
+## La hora de juego de ahora (día × 24 + hora), sin nombrar el autoload `Clock`: el jugador emulado se carga con `-s`
+## y compila sites.gd antes de que existan los autoloads; con `Clock.` no compilaba y la corrida de aldeas
+## (`aldea.sh`) no arrancaba, desde 212bae8 (el 9-dic). 0 sin reloj (una prueba sin árbol).
+static func _now_hours() -> float:
+	var tree := Engine.get_main_loop() as SceneTree
+	var clk = tree.root.get_node_or_null("Clock") if tree else null
+	return float(clk.day) * 24.0 + float(clk.hour) if clk else 0.0
 
 func ringing(id: int) -> bool:
 	var s := get_site(id)

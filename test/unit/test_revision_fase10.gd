@@ -159,6 +159,7 @@ func test_f10_06_wildlife_run_near_usa_grilla_espacial() -> void:
 	var w := Wildlife.new()
 	w.setup([{"i": 0, "especie": "ciervo", "centro": Vector3(400, 0, 400), "radio": 10.0, "tope": 4, "inicial": 2}], 123, 5)
 	var wr := WildlifeRun.new()
+	wr.process_mode = Node.PROCESS_MODE_DISABLED   # solo el tick de la prueba: sin terreno, el del motor rompía al mover un animal (1 de cada ~10 corridas, 9-dic)
 	add_child_autofree(wr)
 	wr.wildlife = w
 	wr.people_sim = sim

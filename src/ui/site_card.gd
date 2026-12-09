@@ -974,7 +974,7 @@ func store_pickup_note(s: Dictionary) -> String:
 					else:
 						best_part = "%s no tiene gente: nadie lleva %s" % [Sites.named(String(st.tipo)), what]
 						best_short = "%s no tiene gente: nadie lo lleva" % Sites.named(String(st.tipo))   # sin capitalize: en Godot pone mayúscula a cada palabra
-			elif why == "cerca" and 2 >= best_rank:   # ya tiene un almacén pegado (< MIN_M): no decir que otro queda lejos
+			elif why == "al lado" and 2 >= best_rank:   # ya tiene un almacén pegado (< MIN_M, lo que devuelve Storage._skip): no decir que otro queda lejos
 				best_rank = 2
 				best_d = d
 				best_part = ""
@@ -1914,8 +1914,7 @@ func _fill_unlocks(lvl: int) -> void:
 	for c in _town_unlocks.get_children(): c.queue_free()
 	if not TownHall.LEVELS.has(lvl): return
 	for tipo in TownHall.LEVELS[lvl].desbloquea:
-		var path := Toolbar.CARD_ICONS % String(tipo)
-		if not ResourceLoader.exists(path): path = Toolbar.BUILDING_ICONS % String(tipo)   # fallback al medallón si falta la tarjeta (fase 9 de Gemini)
+		var path := Toolbar.card_icon_path(String(tipo))   # sin tarjeta, el medallón (fase 9 de Gemini)
 		var tr := TextureRect.new()
 		tr.texture = load(path) if ResourceLoader.exists(path) else null
 		tr.custom_minimum_size = Vector2(40, 40)

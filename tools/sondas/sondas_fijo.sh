@@ -20,8 +20,15 @@ run_one() {
   FIJO=(); PASO=(); if [ "$MODO" = fijo ]; then FIJO=(--fixed-fps 30); PASO=(paso=fijo); fi
   SALMAR_SONDAS=${SALMAR_AGENTE:-}${MODO}_$s perl -e 'alarm 660; exec @ARGV' "$G" --path . --audio-driver Dummy --resolution 1600x900 "${FIJO[@]}" -s tools/sondas/sonda_$s.gd -- semilla=1234 "${PASO[@]}" > $log 2>&1
   rc=$?
-  echo "$s $MODO $(( $(date +%s) - t )) s salida=$rc oks=$(grep -c '^OK' $log) fallas=$(grep -c '^FALLA' $log) errores=$(grep -c 'SCRIPT ERROR' $log) timeout=$(grep -c 'TIMEOUT' $log)"
+  echo "$s $MODO $(( $(date +%s) - t )) s salida=$rc oks=$(grep -c '^OK' $log) fallas=$(grep -c '^FALLA' $log) errores=$(grep -cE 'SCRIPT ERROR|Parse Error' $log) timeout=$(grep -c 'TIMEOUT' $log)"
 }
 export -f run_one; export G OUT MODO SALMAR_AGENTE
-printf '%s\n' "${LISTA[@]}" | xargs -P 4 -I{} bash -c 'run_one {}'
+RES=$(mktemp "${TMPDIR:-/tmp}/sondas_fijo.XXXXXX")
+printf '%s\n' "${LISTA[@]}" | xargs -P 4 -I{} bash -c 'run_one {}' | tee "$RES"
+# Sale con 1 si alguna falló (fase 12 de Gemini: siempre salía con 0): una falla, un error, un TIMEOUT, Godot cortado
+# (salida 142: el tope de 660 s) o una sonda con chequeos que no dio ningún OK (terminó antes de llegar a ellos).
+bad=$(printf '%s\n' "${LISTA[@]}" | tools/sondas/sondas_mal.sh "$RES")
+rm -f "$RES"
+if [ -n "$bad" ]; then echo "SONDAS CON PROBLEMAS: $bad"; fi   # antes del marcador: quien espera el marcador ya tiene el veredicto
 echo SONDAS_FIJO_LISTAS
+[ -z "$bad" ]
