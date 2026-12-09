@@ -24,6 +24,9 @@ extends Node3D
 ## Lo que cambia después (un árbol talado, una obra nueva: pasos 9.1 y 9.2) se vuelve a hornear
 ## solo en su tesela (`remove_obstacles_at`, `add_obstacle`), en otro hilo, juntando los
 ## cambios de REBAKE_DELAY s: veinte árboles talados seguidos son un horneado, no veinte.
+## Un obstáculo entra en toda tesela cuya área de horneado toca su EXTENSIÓN (`extent_of`), no su centro:
+## con el centro y un margen fijo de 7 m, el muro del fondo de un cementerio grande (8,1 m de medio largo)
+## con el centro a 7,5 m de la costura quedaba sin recortar en la tesela de al lado, y la malla lo cruzaba.
 
 signal baked
 
@@ -35,6 +38,7 @@ const MAX_CLIMB: float = 0.5
 const MAX_SLOPE: float = 40.0
 const CELL: float = 0.5
 const CELL_H: float = 0.25
+const OB_PAD: float = BORDER + CELL * 2.0   ## un obstáculo entra en una tesela si su extensión toca la tesela más esto: el borde que se hornea (BORDER, filter_baking_aabb) y dos celdas de holgura, como tile_faces
 
 var terrain: TerrainData = null
 var _tiles := {}               ## Vector2i (tesela) → RID de su región
@@ -71,6 +75,7 @@ func build(t: TerrainData, plan: Dictionary, extra: Array = [], skip: Array = []
 	_building = true
 	var obstacles := prune(obstacle_list(plan, footprints) + extra, skip)
 	_obstacles = obstacles
+	var bins := bin_obstacles(obstacles)   # la extensión de cada obstáculo, una vez: cada tesela recorre solo los suyos
 	var n := int(ceil(t.world_size() / TILE))
 	for tz in n:
 		for tx in n:
@@ -79,10 +84,8 @@ func build(t: TerrainData, plan: Dictionary, extra: Array = [], skip: Array = []
 			if faces.is_empty(): continue
 			var src := NavigationMeshSourceGeometryData3D.new()
 			src.add_faces(faces, Transform3D.IDENTITY)
-			for ob in obstacles:
-				var c: Vector3 = ob[0]
-				if rect.grow(BORDER + 4.0).has_point(Vector2(c.x, c.z)):
-					src.add_projected_obstruction(shape_of(ob), c.y - 1.0, 6.0, true)
+			for ob in bins.get(Vector2i(tx, tz), []):
+				src.add_projected_obstruction(shape_of(ob), (ob[0] as Vector3).y - 1.0, 6.0, true)
 			var nm := _navmesh(rect)
 			var region := NavigationRegion3D.new()
 			region.name = "Nav_%d_%d" % [tx, tz]
@@ -317,7 +320,8 @@ static func obstacle_list(plan: Dictionary, footprints: Dictionary = {}) -> Arra
 	return out
 
 ## Los obstáculos sin los que están en `positions` (a menos de 0,3 m de su centro: lo talado).
-static func prune(obstacles: Array, positions: Array) -> Array:
+## Los que saca van a `removed`, si se pasa.
+static func prune(obstacles: Array, positions: Array, removed: Array = []) -> Array:
 	if positions.is_empty(): return obstacles
 	var out: Array = []
 	for ob in obstacles:
@@ -327,15 +331,16 @@ static func prune(obstacles: Array, positions: Array) -> Array:
 			if Vector2(c.x - (q as Vector3).x, c.z - (q as Vector3).z).length() < 0.3:
 				hit = true
 				break
-		if not hit: out.append(ob)
+		if hit: removed.append(ob)
+		else: out.append(ob)
 	return out
 
 ## Saca los obstáculos de ese lugar (un árbol talado, una roca picada) y vuelve a hornear su
 ## tesela dentro de un rato.
 func remove_obstacles_at(pos: Vector3) -> void:
-	var before := _obstacles.size()
-	_obstacles = prune(_obstacles, [pos])
-	if _obstacles.size() != before: _mark_dirty(pos)
+	var gone: Array = []
+	_obstacles = prune(_obstacles, [pos], gone)
+	for ob in gone: _mark_dirty(ob)
 
 ## Saca UN obstáculo, el que es igual a `ob` (centro, medidas y giro), no todo lo que esté cerca: dos tramos de muro
 ## pueden tener el mismo centro (un trazo que se cruza a sí mismo; el revisor del 7-dic).
@@ -345,7 +350,7 @@ func remove_obstacle_entry(ob: Array) -> void:
 		if o.size() != ob.size() or Vector2((o[0] as Vector3).x - (ob[0] as Vector3).x, (o[0] as Vector3).z - (ob[0] as Vector3).z).length() > 0.01: continue
 		if o.size() >= 6 and (absf(float(o[3]) - float(ob[3])) > 0.01 or absf(float(o[4]) - float(ob[4])) > 0.01 or absf(wrapf(float(o[5]) - float(ob[5]), -PI, PI)) > 0.001): continue
 		_obstacles.remove_at(i)
-		_mark_dirty(ob[0])
+		_mark_dirty(o)
 		return
 
 ## ¿Hay un obstáculo en ese lugar? (a menos de 0,3 m de su centro, como prune)
@@ -362,7 +367,7 @@ func add_obstacle(pos: Vector3, r: float) -> void:
 ## Lo mismo con la forma entera ([centro, radio] o con su elipse o su caja: shape_of).
 func add_obstacle_entry(ob: Array) -> void:
 	_obstacles.append(ob)
-	_mark_dirty(ob[0])
+	_mark_dirty(ob)
 
 ## ¿Sin recortes pendientes? (lo que se agregó o se taló ya está en la malla: los bueyes lo esperan
 ## para pedir el camino al corral recién terminado, 10·3). La malla nueva se pone en la región, pero
@@ -371,12 +376,10 @@ func idle() -> bool:
 	if not _dirty.is_empty() or not _baking.is_empty(): return false
 	return _synced_after < 0 or NavigationServer3D.map_get_iteration_id(get_world_3d().navigation_map) > _synced_after
 
-func _mark_dirty(pos: Vector3) -> void:
-	# La tesela del lugar y, si queda cerca del borde, la vecina (las teselas se hornean con borde)
-	for dx in [-BORDER - 4.0, 0.0, BORDER + 4.0]:
-		for dz in [-BORDER - 4.0, 0.0, BORDER + 4.0]:
-			var k := Vector2i(int((pos.x + dx) / TILE), int((pos.z + dz) / TILE))
-			if _regions.has(k): _dirty[k] = REBAKE_DELAY
+## Las teselas que toca la extensión del obstáculo (las mismas en que lo recortan build y _rebake), para hornearlas de nuevo.
+func _mark_dirty(ob: Array) -> void:
+	for k in tiles_touching(extent_of(ob)):
+		if _regions.has(k): _dirty[k] = REBAKE_DELAY
 
 func _process(delta: float) -> void:
 	if _dirty.is_empty() or pending > 0: return
@@ -393,10 +396,8 @@ func _rebake(k: Vector2i) -> void:
 	if faces.is_empty(): return
 	var src := NavigationMeshSourceGeometryData3D.new()
 	src.add_faces(faces, Transform3D.IDENTITY)
-	for ob in _obstacles:
-		var c: Vector3 = ob[0]
-		if rect.grow(BORDER + 4.0).has_point(Vector2(c.x, c.z)):
-			src.add_projected_obstruction(shape_of(ob), c.y - 1.0, 6.0, true)
+	for ob in tile_obstacles(_obstacles, k):
+		src.add_projected_obstruction(shape_of(ob), (ob[0] as Vector3).y - 1.0, 6.0, true)
 	_baking[k] = true
 	var nm := _navmesh(rect)
 	var done := func():
@@ -426,6 +427,54 @@ static func shape_of(ob: Array) -> PackedVector3Array:
 		var q := b * Vector3(cos(a) * float(ob[3]), 0.0, sin(a) * float(ob[4]))
 		pts.append(Vector3(c.x + q.x, ob[0].y, c.z + q.z))
 	return pts
+
+## Lo que tapa un obstáculo en el plano (puro): el rectángulo XZ (x, z) que contiene todo su contorno (shape_of),
+## sin armarlo. El anillo, alrededor de ob[0]; la caja y la elipse, alrededor de ob[2] (en una roca con huella no
+## es ob[0]) con sus medios largos girados: exacto para la caja, de más para la elipse (no cambia nada: el
+## recorte es el contorno, esto solo decide en qué teselas entra).
+static func extent_of(ob: Array) -> Rect2:
+	if ob.size() < 6:
+		var c0: Vector3 = ob[0]
+		var r := float(ob[1])
+		return Rect2(c0.x - r, c0.z - r, r * 2.0, r * 2.0)
+	var c: Vector3 = ob[2]
+	var co := absf(cos(float(ob[5])))
+	var si := absf(sin(float(ob[5])))
+	var ex := co * float(ob[3]) + si * float(ob[4])
+	var ez := si * float(ob[3]) + co * float(ob[4])
+	return Rect2(c.x - ex, c.z - ez, ex * 2.0, ez * 2.0)
+
+## El área de la tesela `k` en la que un obstáculo cuenta (puro): la tesela con OB_PAD alrededor.
+static func bake_area(k: Vector2i) -> Rect2:
+	return Rect2(k.x * TILE, k.y * TILE, TILE, TILE).grow(OB_PAD)
+
+## Las teselas (existan o no) cuya área (bake_area) toca la extensión `e` (puro). Se prueban las del
+## rango de `e` y una más de cada lado, con la misma cuenta que tile_obstacles.
+static func tiles_touching(e: Rect2) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for tz in range(int(floor((e.position.y - OB_PAD) / TILE)) - 1, int(floor((e.end.y + OB_PAD) / TILE)) + 2):
+		for tx in range(int(floor((e.position.x - OB_PAD) / TILE)) - 1, int(floor((e.end.x + OB_PAD) / TILE)) + 2):
+			var k := Vector2i(tx, tz)
+			if bake_area(k).intersects(e, true): out.append(k)
+	return out
+
+## Los obstáculos que entran en el horneado de la tesela `k`, en su orden (puro; lo usa _rebake).
+static func tile_obstacles(obstacles: Array, k: Vector2i) -> Array:
+	var area := bake_area(k)
+	var out: Array = []
+	for ob in obstacles:
+		if area.intersects(extent_of(ob), true): out.append(ob)
+	return out
+
+## Lo mismo para todas las teselas de una vez (puro; lo usa build): tesela → sus obstáculos, en su orden.
+## La extensión de cada obstáculo se calcula una sola vez.
+static func bin_obstacles(obstacles: Array) -> Dictionary:
+	var bins := {}
+	for ob in obstacles:
+		for k in tiles_touching(extent_of(ob)):
+			if bins.has(k): bins[k].append(ob)
+			else: bins[k] = [ob]
+	return bins
 
 static func _ring(c: Vector3, r: float) -> PackedVector3Array:
 	var pts := PackedVector3Array()

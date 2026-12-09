@@ -123,10 +123,12 @@ static func next_haul(s: Dictionary, stocks: Stocks, sites: Sites, load: int = C
 	var left := room(s, stocks, sites)
 	if left <= 0: return {}
 	var mine := piles_of(stocks, int(s.id))
-	var stores := ids_of(sites)
-	for x in sites.sites: if x.has("rubro"): stores[int(x.id)] = true   # la ropa de un puesto del mercado (5.51) no se la lleva: es para la gente
+	var stores := _not_from(sites)
 	var users := input_users(sites)
-	var camp_ok := serves_people(s, stocks, sites) and stored(stocks, int(s.id)) < int(float(cap_of(s)) * CAMP_FILL)
+	# Lo del campamento, hasta CAMP_FILL contando lo que ya viene en camino (fase 5 de Gemini, 8-dic: dos despenseros con
+	# carretilla lo pasaban, 148 + 24 + 24 = 196 de 200)
+	var camp_left := int(float(cap_of(s)) * CAMP_FILL) - stored(stocks, int(s.id)) - (sites.store_coming(int(s.id)) if sites else 0)
+	var camp_ok := serves_people(s, stocks, sites) and camp_left > 0
 	var best := {}
 	var best_key := Vector3(-INF, -INF, 0.0)
 	for i in stocks.piles.size():
@@ -141,7 +143,8 @@ static func next_haul(s: Dictionary, stocks: Stocks, sites: Sites, load: int = C
 		var key := Vector3(urgency(pile) if free >= PERISH_MIN else 0.0, float(mini(free, load)), -d)
 		if key.x < best_key.x or (key.x == best_key.x and (key.y < best_key.y or (key.y == best_key.y and key.z <= best_key.z))): continue
 		best_key = key
-		best = {"almacen": int(s.id), "origen": i, "destino": int(mine[kind]), "tipo": kind, "n": mini(mini(load, free), left), "libres": free, "lugar": left}
+		var top := mini(left, camp_left) if int(pile.get("obra", -1)) < 0 else left   # lo del campamento, hasta CAMP_FILL
+		best = {"almacen": int(s.id), "origen": i, "destino": int(mine[kind]), "tipo": kind, "n": mini(mini(load, free), top), "libres": free, "lugar": top}
 	return best
 
 ## Por qué la gente del almacén `s` no se llevaría la pila `i` ("" si se la lleva): la regla de next_haul, sin el
@@ -151,7 +154,16 @@ static func next_haul(s: Dictionary, stocks: Stocks, sites: Sites, load: int = C
 ## taller lo dice con esto (5.36, el revisor: antes decía que se llevaban la piel que la curtiduría de al lado usa).
 static func skip_why(s: Dictionary, stocks: Stocks, sites: Sites, i: int) -> String:
 	if not is_store(s) or stocks == null or i < 0 or i >= stocks.piles.size(): return "no la guarda"
-	return _skip(stocks.piles[i], piles_of(stocks, int(s.id)), ids_of(sites), input_users(sites), stocks)
+	return _skip(stocks.piles[i], piles_of(stocks, int(s.id)), _not_from(sites), input_users(sites), stocks)
+
+## De dónde no se lleva nada (id → true): los otros almacenes y graneros, y los puestos del mercado (5.51: su ropa es
+## para la gente). La misma lista para next_haul, skip_why y wait_why (fase 5 de Gemini, 8-dic: los dos avisos no
+## sacaban los puestos y recomendaban otro almacén para la ropa del de paños).
+static func _not_from(sites: Sites) -> Dictionary:
+	var out := ids_of(sites)
+	if sites:
+		for x in sites.sites: if x.has("rubro"): out[int(x.id)] = true
+	return out
 
 static func _skip(pile: Dictionary, mine: Dictionary, stores: Dictionary, users: Dictionary, stocks: Stocks) -> String:
 	var kind := String(pile.tipo)
@@ -180,7 +192,7 @@ static func wait_why(s: Dictionary, stocks: Stocks, sites: Sites) -> String:
 	if room(s, stocks, sites) <= 0: return "está lleno (%d de %d)" % [stored(stocks, int(s.id)), cap_of(s)]
 	if not next_haul(s, stocks, sites).is_empty(): return ""
 	var mine := piles_of(stocks, int(s.id))
-	var stores := ids_of(sites)
+	var stores := _not_from(sites)
 	var users := input_users(sites)
 	for i in stocks.piles.size():   # lo que traería, pero queda a más de HAUL_MAX_M (7-dic)
 		if stocks.free_of(i) > 0 and _skip(stocks.piles[i], mine, stores, users, stocks) == "lejos":

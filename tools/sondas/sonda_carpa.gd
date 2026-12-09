@@ -1,8 +1,11 @@
 extends SceneTree
 const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
-## El aviso de la carpa en el juego (7-dic; Families.waiting_text, docs/ALDEANOS.md 5.43): con una choza que tiene
-## una sola cama libre y una pareja en la carpa, sale una vez "falta una casa con 2 camas libres juntas"; con otra
+## El aviso de los sin casa en el juego (7-dic; Families.waiting_text, docs/ALDEANOS.md 5.43): con una choza que tiene
+## una sola cama libre y una pareja sin casa, sale una vez "falta una casa con 2 camas libres juntas"; con otra
 ## choza terminada se apaga; si vuelve a faltar, sale otra vez. Y se ve en la lista de avisos (la foto).
+## Desde el 8-dic no hay carpas: los sin casa duermen al raso y el aviso dice "duermen al raso… Hacé otra choza."
+## (docs/AYUNTAMIENTO.md, "Los avisos cambian"; docs/ALDEANOS.md 5.57). Se lo reconoce por "Hacé otra choza", que
+## no dice ningún otro aviso ("al raso" también sale en el de las pilas que se acaban, Stocks).
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_carpa.gd -- semilla=1234
 var OUT: String = _fotos() + "/salmar_sondas/reinicio/carpa/"
@@ -15,6 +18,8 @@ var fails := 0
 var huts: Array = []
 var said_n := 0
 var said_text := ""
+## Lo que solo dice el aviso de los sin casa (Families.waiting_text)
+const AVISO := "Hacé otra choza"
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -55,7 +60,7 @@ func _hut(taken: Array) -> int:
 	m.sites.changed.emit(id)
 	return id
 
-## Quién vive dónde, a mano: tres solos en la primera choza (le queda una cama), una pareja y los demás en la carpa.
+## Quién vive dónde, a mano: tres solos en la primera choza (le queda una cama), una pareja y los demás al raso.
 func _arrange() -> void:
 	var all: Array = m.people.all()
 	for i in all.size():
@@ -78,7 +83,7 @@ func _process(_d: float) -> bool:
 			clock = root.get_node("/root/Clock")
 			clock.running = false   # nadie se muda solo mientras se mira
 			root.get_node("/root/Events").notify.connect(func(text: String, _k: String):
-				if "en la carpa" in text:
+				if AVISO in text:
 					said_n += 1
 					said_text = text)
 			var taken: Array = []
@@ -89,7 +94,7 @@ func _process(_d: float) -> bool:
 			_check("la choza tiene cuatro camas", int(m.sites.beds_of(m.sites.get_site(huts[0]))) == 4)
 			_arrange()
 			m._check_waiting()
-			_check("con una cama libre y una pareja en la carpa, avisa", said_n == 1, "%d avisos" % said_n)
+			_check("con una cama libre y una pareja al raso, avisa", said_n == 1, "%d avisos" % said_n)
 			_check("y dice cuántas camas juntas faltan", "falta una casa con 2 camas libres juntas" in said_text, said_text)
 			m._check_waiting()
 			_check("una sola vez", said_n == 1, "%d avisos" % said_n)
@@ -98,7 +103,7 @@ func _process(_d: float) -> bool:
 		1:
 			if _wait(800): return false
 			_shot("carpa_1_aviso.png")
-			_check("se ve en la lista de avisos", _said("en la carpa") != "", _said("en la carpa"))
+			_check("se ve en la lista de avisos", _said(AVISO) != "", _said(AVISO))
 			_check("con el ícono de las casas", m.notices.icon_for(said_text, "warning").get_file() == "icon_houses.png")
 			# Con la segunda choza terminada hay casa para la pareja: el aviso se apaga
 			m.sites.get_site(huts[1]).estado = "lista"

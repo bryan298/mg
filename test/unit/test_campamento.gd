@@ -580,3 +580,69 @@ func test_las_mantas_no_caen_sobre_un_arbol() -> void:
 	var kept := CampPlanner.off_nodes(spots, [Vector3(5.6, 0, 0.5), Vector3(14.0, 0, 0)])
 	assert_eq(kept, [Vector3(0, 0, 0), Vector3(10, 0, 0)], "sin las que pisan un árbol, en el mismo orden")
 
+
+## La revisión de Gemini (8-dic): de quién es cada manta no se guarda; al cargar se rearma de los planes (el
+## acostado tiene la suya debajo y la del que iba hacia ella no se la dan a otro).
+func test_las_mantas_se_rearman_al_cargar() -> void:
+	var c := CampPlanner.plan(t, 1234)
+	var pp := People.new()
+	var s := _sim(pp)
+	s.mantas = c.mantas
+	var a := _person(pp)
+	a.position = c.mantas[0]
+	var nap := Plan.sleep("duerme al raso, sobre su manta")
+	nap["raso"] = true
+	a.plan = [nap]
+	a.step = 0
+	var b := _person(pp)
+	b.position = c.mantas[1] + Vector3(6, 0, 0)
+	var nap2 := Plan.sleep("duerme al raso, sobre su manta")
+	nap2["raso"] = true
+	b.plan = [Plan.go_to(c.mantas[1], "va a su manta"), nap2]
+	b.step = 0
+	assert_eq(s.mantas_in_use(), [], "recién cargada, sin rearmar: nadie")
+	s.restore_mantas()
+	var used: Array = s.mantas_in_use()
+	used.sort()
+	assert_eq(used, [0, 1], "la del acostado y la del que va")
+	var cc := _person(pp)
+	var got := s.manta_of(cc)
+	assert_ne(got, c.mantas[0])
+	assert_ne(got, c.mantas[1], "la del que iba no se la dan a otro")
+	var far := _person(pp)   # acostado lejos de toda manta (en el centro): no se le dibuja una en otro lado
+	far.position = t.spawn + Vector3(0, 0, 300)
+	var nap3 := Plan.sleep("duerme donde cayó")
+	nap3["raso"] = true
+	far.plan = [nap3]
+	far.step = 0
+	s.restore_mantas()
+	assert_false(s._manta.has(far.id), "lejos de toda manta, ninguna")
+
+## La revisión de Gemini (8-dic): al herido lo llevan a la casa más cerca, no a la puerta de una carpa que ya no existe;
+## sin ninguna casa, a su manta.
+func test_al_herido_lo_llevan_a_una_casa_o_a_su_manta() -> void:
+	var c := CampPlanner.plan(t, 1234)
+	var pp := People.new()
+	var s := _sim(pp)
+	s.mantas = c.mantas
+	s.sites = Sites.new()
+	var q := _person(pp)
+	assert_eq(int(s._bed_near(t.spawn, q)[1]), -1, "sin casas, al raso")
+	assert_true(c.mantas.has(s._bed_near(t.spawn, q)[0]), "en su manta")
+	s.tents = []
+	s._manta.clear()   # la de `q`, de arriba
+	var crowd: Array = []
+	for k in c.mantas.size():   # todas ocupadas por gente sin casa (y sin carpas viejas): el centro, nunca INF
+		var o := _person(pp)
+		s._manta[o.id] = k
+		crowd.append(o)
+	var q2 := _person(pp)
+	var spot: Vector3 = s._bed_near(t.spawn, q2)[0]
+	assert_eq(s._manta.size(), c.mantas.size(), "siguen todas tomadas")
+	assert_ne(spot, Vector3.INF, "con todas las mantas tomadas, nunca INF")
+	assert_eq(spot, s.camp, "el centro del campamento")
+	for o in crowd: pp.remove(o.id)
+	s._manta.clear()
+	var hut := s.sites.place("choza", t.spawn + Vector3(25, 0, 0))
+	s.sites.get_site(hut).estado = "lista"
+	assert_eq(int(s._bed_near(t.spawn, q)[1]), hut, "con una casa a 25 m, a la casa (antes, la carpa vieja a 9 m)")

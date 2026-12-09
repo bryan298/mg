@@ -47,6 +47,11 @@ var _home_pending := true
 var _trails := {}                 ## buey con el yugo → {pts: el rastro del boyero (del más viejo a la punta, que es él), s: m del rastro donde va el buey, gone: m ya tirados del principio, last: el largo total del cuadro anterior, gv: el paso del boyero suavizado}
 var _bodies := {}                 ## buey → {yaw, v: m/s, w: rad/s de giro, post: la postura, pt: s en ella}
 var _t := 0.0                     ## s de juego (para cuándo se echa de día)
+## La empalizada (fase 6 de Gemini, 8-dic): los tramos terminados, como los ve la gente (Sites.wall_lines: por el portón
+## se pasa). El buey no los cruza: si la malla no llega a su lugar, camina hasta el muro y ahí se queda; y si un camino
+## viejo (de antes de terminarse el muro) lo lleva derecho a él, se planta como la gente (PeopleSim._hits_wall).
+var _lines: Array = []
+var _on_wall := {}                ## buey → true: quedó parado sobre un tramo cuando se terminó (sale para el lado que le quede)
 
 func setup(p_oxen: Oxen, p_sites: Sites, t: TerrainData, p_sim: PeopleSim, camp: Dictionary) -> void:
 	oxen = p_oxen
@@ -57,6 +62,8 @@ func setup(p_oxen: Oxen, p_sites: Sites, t: TerrainData, p_sim: PeopleSim, camp:
 	oxen.house(sites)   # un corral terminado con lugar los recibe también al cargar (Sites ya avisó antes de que esto escuchara)
 	for ox in oxen.oxen: ox.pos = _on_ground(ox.pos)   # el que nunca caminó no pasó por el suelo
 	sites.changed.connect(_on_site_changed)
+	sites.removed.connect(_on_site_removed)
+	_set_lines(sites.wall_lines())
 	_home_pending = true   # el que quedó en el camino sigue hasta su lugar, con la malla lista
 
 ## Dónde va la estaca (puro con el terreno): en tierra seca y pareja, a STAKE_FROM del campamento,
@@ -91,12 +98,41 @@ func _on_ground(p: Vector3) -> Vector3:
 
 func _on_site_changed(id: int) -> void:
 	var s := sites.get_site(id)
+	if not s.is_empty() and s.estado == "lista" and Walls.is_wall(String(s.tipo)):   # un muro o un portón terminado: el que
+		_set_lines(sites.wall_lines())                                              # quedó frenado (o iba por un camino viejo)
+		_home_pending = true                                                        # pide el suyo con la malla nueva
+		return
 	if s.is_empty() or s.estado != "lista" or not Sites.BUILDINGS[s.tipo].get("corral", false): return
 	var moved := oxen.house(sites)
 	if moved.is_empty(): return
 	var names: Array = moved.map(func(e): return String(e[0].nombre))
 	Events.say(Oxen.moved_text(names, Sites.named(s.tipo, "a")), "info")
 	_home_pending = true   # caminan cuando la malla ya tiene la cerca
+
+## Una obra que se fue (un muro demolido, uno que un portón cortó): las líneas de nuevo, y el que quedó frenado prueba.
+func _on_site_removed(_id: int) -> void:
+	var lines := sites.wall_lines()
+	if str(lines) == str(_lines): return
+	_set_lines(lines)
+	_home_pending = true
+
+## Las líneas que el buey no cruza. Como la gente (PeopleSim.set_wall_lines): el que quedó parado sobre un tramo nuevo
+## sale para el lado que le quede.
+func _set_lines(lines: Array) -> void:
+	var old := _lines.map(func(l): return str(l))
+	var fresh := lines.filter(func(l): return not old.has(str(l)))
+	_lines = lines
+	if fresh.is_empty() or oxen == null: return
+	for ox in oxen.oxen:
+		if Walls.near(ox.pos, fresh, Walls.THICK * 0.5 + 0.3): _on_wall[int(ox.id)] = true
+
+## ¿El paso de `from` a `to` del buey `id` atraviesa un muro terminado? (el que quedó sobre uno nuevo, mientras sale, no)
+func _through_wall(id: int, from: Vector3, to: Vector3) -> bool:
+	if _lines.is_empty(): return false
+	if _on_wall.has(id):
+		if Walls.near(from, _lines, Walls.THICK * 0.5 + 0.3): return false
+		_on_wall.erase(id)
+	return Walls.person_blocked(from, to, _lines)
 
 ## Un corral demolido (8-dic): sus bueyes van a otro con lugar o, si no hay, a la estaca; y caminan hasta ahí.
 func corral_gone() -> void:
@@ -127,8 +163,17 @@ func walk(ox: Dictionary, to: Vector3) -> void:
 			start = g[0]
 		var goal: Vector3 = to if pen.is_empty() else Oxen.gate_points(pen)[0]
 		var leg: PackedVector3Array = people_sim.query.call(start, goal) if people_sim and people_sim.query.is_valid() else PackedVector3Array()
-		if leg.is_empty(): leg = PackedVector3Array([start, goal])
-		elif Vector2(leg[leg.size() - 1].x - goal.x, leg[leg.size() - 1].z - goal.z).length() > 0.5: leg.append(goal)   # la malla no llega justo: el último tramo, derecho
+		if leg.is_empty(): leg = PackedVector3Array([start])
+		var end: Vector3 = leg[leg.size() - 1]
+		var short := Vector2(end.x - goal.x, end.z - goal.z).length() > 0.5   # la malla no llega justo: el último tramo, derecho
+		if short and not _lines.is_empty() and Walls.person_blocked(end, goal, _lines):
+			# ...salvo a través de la empalizada (fase 6 de Gemini, 8-dic: la cruzaba). Hasta el muro, y ahí se queda; ni la
+			# tranquera ni su lugar, que están del otro lado
+			pts.append_array(leg)
+			pts.append_array(Walls.clip_path(PackedVector3Array([end, goal]), _lines).slice(1))
+			_walks[int(ox.id)] = {"pts": pts, "s": 0.0}
+			return
+		if short: leg.append(goal)
 		pts.append_array(leg)
 		if not pen.is_empty():
 			pts.append(Oxen.gate_points(pen)[1])
@@ -199,8 +244,13 @@ func _process(delta: float) -> void:
 			var left := trail_length(pts) - float(w.s)
 			var to: Vector3 = pts[pts.size() - 1]
 			var v := minf(OX_SPEED, sqrt(2.0 * DECEL * maxf(left, 0.0)))   # llega frenando
+			var before: Vector3 = ox.pos
 			w.s = _move(ox, b, pts, float(w.s), v, delta)
-			if Vector2(to.x - ox.pos.x, to.z - ox.pos.z).length() < ARRIVE_M or float(w.s) >= trail_length(pts) - 0.02: _walks.erase(id)
+			if _through_wall(id, before, ox.pos):   # un camino viejo lo llevaba a través de un muro nuevo: se planta (cuando la
+				ox.pos = before                     # malla esté al día pide otro: _on_site_changed)
+				b.v = 0.0
+				_walks.erase(id)
+			elif Vector2(to.x - ox.pos.x, to.z - ox.pos.z).length() < ARRIVE_M or float(w.s) >= trail_length(pts) - 0.02: _walks.erase(id)
 		else:
 			_coast(ox, b, delta)
 	_postures(delta)

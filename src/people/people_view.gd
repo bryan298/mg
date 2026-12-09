@@ -299,8 +299,9 @@ func _transform(p: Person, st: Pose) -> Transform3D:
 	if p.fallen >= 0.0: return _fallen_transform(p, st)   # tendido o al hombro de quien lo rescata (12c)
 	var cur: Dictionary = p.current_step()
 	if (cur.get("suelo", false) == true or cur.get("raso", false) == true) and String(cur.get("k", "")) in ["dormir", "reposar"] and not p.walking: return _fallen_transform(p, st)   # duerme en el suelo (7-dic) o en su manta (8-dic): tendido, como el caído
-	if String(cur.get("k", "")) == "vigilar" and not p.walking and cur.has("ay"):   # arriba de la torre de vigía (8-dic, Watchtower)
-		return Transform3D(Basis(Vector3.UP, st.yaw).scaled(Vector3(s * p.build.y, s * p.build.x, s * p.build.y)), Vector3(float(cur.ax), float(cur.ay), float(cur.az)))
+	var up := p.perched_at()
+	if up != Vector3.INF:   # arriba de la torre de vigía (8-dic, Watchtower)
+		return Transform3D(Basis(Vector3.UP, st.yaw).scaled(Vector3(s * p.build.y, s * p.build.x, s * p.build.y)), up)
 	return Transform3D(Basis(Vector3.UP, st.yaw).scaled(Vector3(s * p.build.y, s * p.build.x, s * p.build.y)), Vector3(p.position.x, st.y, p.position.z))
 
 ## El caído (12c): tendido de costado en el suelo; o, si lo están rescatando, cruzado boca abajo sobre los
@@ -566,7 +567,8 @@ func _show_hunter(body: Dictionary, p: Person, delta: float) -> void:
 	var hunter: bool = forced or (p.job >= 0 and _is_hunter(p) and p.bow_shots > 0)   # 7-dic (Archery): el arco y el carcaj, si tiene arco
 	var bow: MeshInstance3D = body.get("arco")
 	var quiver: MeshInstance3D = body.get("carcaj")
-	var hunting: bool = forced or (hunter and p.carry == "" and p.plan.slice(p.step).any(func(x): return String(x.get("k", "")) == "cazar"))
+	var watching: bool = String(p.current_step().get("k", "")) == "vigilar" and not p.walking   # el vigía arriba de la torre, con el arco en la mano (revisión de Gemini, 8-dic)
+	var hunting: bool = forced or (hunter and p.carry == "" and (watching or p.plan.slice(p.step).any(func(x): return String(x.get("k", "")) == "cazar")))
 	if quiver: quiver.visible = hunter
 	var arc: Archer = body.get("archer")
 	var want: Vector3 = pose_override[p.id] if forced else (hunt_pose(p.current_step(), p.step_t) if hunting else Vector3.ZERO)
@@ -596,11 +598,15 @@ static func hunt_pose(st: Dictionary, step_t: float) -> Vector3:
 			match String(st.get("fase", "")):
 				"apuntar": return Vector3(0.55, 1.0, clampf((step_t - 0.35) / (Hunting.DRAW_S - 0.6), 0.0, 1.0))
 				_: return Vector3(1.0, 0.3, 0.0)   # esperando agachado que la manada se calme
+		"vigilar":   # el vigía en la torre (8-dic): parado, el arco listo; con algo a tiro, tensa hasta soltar
+			if st.get("apunta", false) == true: return Vector3(0.0, 1.0, clampf((float(st.get("tiro", 0.0)) - 0.35) / (Hunting.DRAW_S - 0.6), 0.0, 1.0))
+			return Vector3(0.0, 0.3, 0.0)
 	return Vector3.ZERO
 
 func _is_hunter(p: Person) -> bool:
 	var s: Dictionary = sim.sites.get_site(p.job) if sim and sim.sites else {}
-	return not s.is_empty() and bool(Sites.BUILDINGS.get(String(s.tipo), {}).get("caza", false))
+	var info: Dictionary = Sites.BUILDINGS.get(String(s.tipo), {}) if not s.is_empty() else {}
+	return bool(info.get("caza", false)) or bool(info.get("vigia", false))   # el vigía también lleva arco y carcaj (revisión de Gemini, 8-dic)
 
 ## El arco en el puño izquierdo, en el mundo: siempre de pie, con el vientre hacia adelante (para donde
 ## mira) y la cuerda hacia el cuerpo; apuntando, un poco ladeado como los arqueros. La cuerda va de punta

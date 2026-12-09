@@ -10,7 +10,7 @@ extends RefCounted
 ##     jugador no se toca). Puede volverlo a automático.
 ##   - Quién ocupa un puesto: el adulto sin puesto que VIVE más cerca del edificio (paso 10c, como
 ##     Manor Lords: la puerta de su casa; el que duerme en carpa, desde donde está). Después pesarán
-##     la experiencia, los rasgos y los recuerdos (11.5). Los chicos y los ancianos no tienen puesto.
+##     la experiencia, los rasgos y los recuerdos (11.5). Los chicos no tienen puesto; los ancianos conservan el suyo (can_work).
 ## Puro: lee personas y obras y devuelve los cambios; no camina ni dibuja nada.
 
 const KEEP_FREE: int = 2

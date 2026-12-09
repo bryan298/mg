@@ -183,11 +183,33 @@ func _process(_d: float) -> bool:
 			if guard.out_of_reach() == false and String(guard.current_step().get("k", "")) == "vigilar" and not guard.walking: reach_ok = false
 			if int(m.people_sim.stats.get("flechas_torre", 0)) > 0 and _wait(400) == false:
 				_shot("torre_03_tira.png")
+				m.people_view.force_tier = "cerca"
+				_focus_on(m.sites.get_site(tower_id).pos, 19.0)   # la cámara sigue el suelo: de cerca, la torre entera
 				_next()
 				return false
 			if _wait(30000): return false
 			_next()
-		7:
+		7:   # de cerca, arriba: con el arco y el carcaj (la revisión de Gemini, 8-dic)
+			if _wait(1500): return false
+			_shot("torre_03b_vigia_cerca.png")
+			var body: Dictionary = m.people_view._near.get(guard.id, {})
+			var up: bool = String(guard.current_step().get("k", "")) == "vigilar" and not guard.walking
+			_check("el vigía, arriba y de cerca", up, str(guard.current_step().get("que", "")))
+			_check("arriba lleva el arco y el carcaj", body.has("arco") and body.arco.visible and body.carcaj.visible, "cuerpo cerca: %s" % str(not body.is_empty()))
+			m.people_view.force_tier = ""
+			m.site_card.select(tower_id)   # la ficha de la torre
+			_focus_on(m.sites.get_site(tower_id).pos, 18.0)
+			_next()
+		8:
+			if _wait(1200): return false
+			var card = m.site_card
+			_check("la ficha de la torre con su medallón", card._portrait.texture != null)
+			_check("la ficha dice qué hace el vigía", card._zone_text.text.begins_with("El vigía:") or card._zone_text.text.begins_with("Un vigía"), card._zone_text.text)
+			_check("la torre no tiene pila", not card._pile_text.visible)
+			_shot("torre_03c_ficha_torre.png")
+			m.site_card.close()
+			_next()
+		9:
 			_check("le tiró al lobo desde la torre", int(m.people_sim.stats.get("flechas_torre", 0)) > 0, "flechas %d · vigía %s" % [int(m.people_sim.stats.get("flechas_torre", 0)), str(guard.current_step())])
 			_check("arriba no lo alcanzan", reach_ok)
 			var hurt: bool = not m.wildlife.animals.has(wolf) or float(m.wildlife.animals[wolf].get("vida", 50.0)) < 50.0
@@ -196,7 +218,7 @@ func _process(_d: float) -> bool:
 			var hs = m.sites.get_site(hall_id)
 			_focus_on(hs.pos, 22.0)
 			_next()
-		8:
+		10:
 			if _wait(1200): return false
 			var card = m.site_card
 			_check("la ficha dice el nivel por su nombre", card._name.text == "CASA COMUNAL", card._name.text)
@@ -209,7 +231,7 @@ func _process(_d: float) -> bool:
 			_focus_on(hs.pos, 20.0)
 			m.camera_rig.yaw = 0.5
 			_next()
-		9:   # cada nivel en el juego (el modelo cambia al subir, como la casa)
+		11:   # cada nivel en el juego (el modelo cambia al subir, como la casa)
 			if _wait(900): return false
 			var hs = m.sites.get_site(hall_id)
 			var lvl := int(hs.get("nivel", 1))

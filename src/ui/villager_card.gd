@@ -99,7 +99,8 @@ func _pick_at(at: Vector2) -> int:
 	var pts: Array = []
 	for p in people.all():
 		if p.hidden(): continue
-		var chest := Vector3(p.position.x, _ground(p.position) + 0.9, p.position.z)
+		var up: Vector3 = p.perched_at()   # el vigía, arriba de la torre (revisión de Gemini, 8-dic)
+		var chest := up + Vector3.UP * 0.9 if up != Vector3.INF else Vector3(p.position.x, _ground(p.position) + 0.9, p.position.z)
 		if cam.is_position_behind(chest): continue
 		pts.append([p.id, cam.unproject_position(chest)])
 	return pick(pts, at, PICK_PX)
@@ -114,7 +115,8 @@ func _process(delta: float) -> void:
 		close()
 		return
 	_ring.visible = not p.hidden()
-	_ring.position = Vector3(p.position.x, _ground(p.position) + 0.05, p.position.z)
+	var up: Vector3 = p.perched_at()
+	_ring.position = up + Vector3.UP * 0.05 if up != Vector3.INF else Vector3(p.position.x, _ground(p.position) + 0.05, p.position.z)
 	_tick -= _rt.step()   # tiempo de verdad: en pausa también se refresca
 	if _tick <= 0.0:
 		_tick = 0.25

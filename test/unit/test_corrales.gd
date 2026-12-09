@@ -28,7 +28,7 @@ func _stocks(center: Vector3, fill: Dictionary) -> Stocks:
 func _pen(s: Sites, st: Stocks, tipo: String, at: Vector3) -> int:
 	var id := s.place(tipo, at)
 	s.get_site(id).estado = "lista"
-	for e in Sites.yard_piles(s.get_site(id)): st.add_pile(e[0], e[1], e[2], id, e[3])
+	for e in Sites.yard_piles(s.get_site(id)): st.add_pile(e[0], e[1], e[2], id, e[3], 0, Livestock.recipe_floor(tipo, e[0]))   # como main: con el piso de la receta (8-dic)
 	return id
 
 func _own(st: Stocks, id: int, kind: String) -> int:
@@ -159,3 +159,63 @@ func test_de_la_leche_al_queso() -> void:
 	for q in pp.all(): if q.carry == "leche": hands += q.carry_n
 	assert_eq(st.amount("leche") + hands + int(st.used.get("leche", 0)) + st.eaten.get("leche", 0) + st.spoiled.get("leche", 0), 6, "la leche cuadra")
 	assert_eq(Crafts.wait_why(Crafts.recipe("corral_cabras"), 4, 0, 0, 0), "no hay sal para la quesería", "sin sal, lo dice")
+
+## El piso de la receta (8-dic, decisión del usuario: "que la gente no saque de la pila del corral lo que necesita la receta,
+## como ya se hace con la leña de los puestos"). En la pila de leche del corral quedan los 4 jarros de una tanda de queso:
+## nadie se los toma ni se los lleva; lo que pasa de ahí, sí. La cabrera los saca para su receta. Se cortan igual. Los
+## huevos no son insumo de ninguna receta del gallinero: son comida libre.
+func test_la_leche_de_una_tanda_queda_para_el_queso() -> void:
+	assert_eq(Livestock.recipe_floor("corral_cabras", "leche"), 4, "lo que pide una tanda de queso")
+	assert_eq(Livestock.recipe_floor("corral_cabras", "queso"), 0, "lo que sale no tiene piso")
+	assert_true(Crafts.recipes("gallinero").is_empty(), "el gallinero no tiene receta")
+	assert_eq(Livestock.recipe_floor("gallinero", "huevos"), 0, "los huevos son comida libre")
+	assert_eq(Livestock.recipe_floor("panaderia", "harina"), 0, "solo los corrales")
+	var st := _stocks(Vector3.ZERO, {})
+	var s := Sites.new()
+	var id := _pen(s, st, "corral_cabras", Vector3(14, 0, 0))
+	var hens := _pen(s, st, "gallinero", Vector3(-14, 0, 0))
+	var milk := _own(st, id, "leche")
+	var eggs := _own(st, hens, "huevos")
+	var at: Vector3 = st.piles[milk].uso
+	# Con una tanda justa (4): nadie la come ni se la lleva
+	st.piles[milk].n = 4
+	assert_eq(st.free_of(milk), 0, "con 4 jarros no queda nada libre")
+	assert_false(st.available().has("leche"), "no se ofrece para comer")
+	assert_eq(int(st.free_by_kind().get("leche", 0)), 0)
+	assert_eq(int(st.free_all().get("leche", 0)), 0, "ni para llevar a una obra")
+	assert_eq(st.pile_of("leche", at), -1, "nadie la elige")
+	assert_eq(Market.source_pile(st, "leche", at, 0, {}), -1, "ni el mercader")
+	assert_eq(st.take(milk, 50), "", "el que llega sin reservar no agarra")
+	assert_eq(st.take_n(milk, 50, 3), 0)
+	var pp := People.new()
+	var p := _adult(pp, at + Vector3(1.5, 0, 0))
+	p.needs["saciedad"] = 35.0
+	var ctx := {"hour": 10.0, "camp": Vector3.ZERO, "from": p.position, "stocks": st, "sites": s, "day": Clock.day, "air": 15.0}
+	assert_ne(int(Decider.choose(p, ctx).reserve), milk, "con hambre al lado de la pila, no se toma la leche del queso")
+	# La cabrera sí: es su receta
+	assert_eq(st.free_of(milk, id), 4, "para su corral no hay piso")
+	assert_eq(int(st.free_all(id).get("leche", 0)), 4, "y su ficha ve los cuatro (no dice que no hay leche)")
+	assert_eq(st.pile_of("leche", s.get_site(id).pos, id), milk)
+	assert_eq(String(Decider.craft_try(Crafts.recipe("corral_cabras"), s.get_site(id), st).why), "no hay sal para la quesería", "lo que le falta es la sal, no la leche")
+	# Lo que pasa del piso sí se come
+	st.piles[milk].n = 6
+	assert_eq(st.free_of(milk), 2, "con 6, dos libres")
+	assert_true(st.available().has("leche"))
+	assert_eq(int(Decider.choose(p, ctx).reserve), milk, "lo que sobra sí se toma")
+	st.release(p.id)
+	assert_true(st.reserve(milk, 51, 1))
+	assert_eq(st.take_n(milk, 51, 5), 2, "el que come hasta llenarse se lleva solo lo de más")
+	assert_eq(int(st.piles[milk].n), 4, "y la tanda queda")
+	# La cabrera saca la tanda entera, aunque sea el piso
+	assert_true(st.reserve(milk, 52, 4))
+	assert_eq(st.take_n(milk, 52, 4), 4, "los cuatro de la tanda")
+	assert_eq(int(st.piles[milk].n), 0)
+	# El piso se corta igual: guardarlo para el queso no lo conserva
+	st.piles[milk].n = 4
+	st.rot(24.0 * 3.0, 20.0)
+	assert_lt(int(st.piles[milk].n), 4, "la leche del piso se corta")
+	assert_gt(int(st.spoiled.get("leche", 0)), 0)
+	# Los huevos, sin piso
+	st.piles[eggs].n = 4
+	assert_eq(st.free_of(eggs), 4, "los huevos se comen todos")
+	assert_eq(st.pile_of("huevos", st.piles[eggs].uso), eggs)

@@ -17,6 +17,7 @@ var fails := 0
 var hens := -1
 var goats := -1
 var shot_milk := false
+var made0 := {}   # lo producido y gastado al empezar (huevos, queso, sal): se mide lo que se hizo desde ahí
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -59,6 +60,20 @@ func _loose_pile(kind: String, n: int, at: Vector3) -> int:
 func _own(id: int, kind: String) -> int:
 	for p in m.stocks.piles: if int(p.get("obra", -1)) == id and String(p.tipo) == kind: return int(p.n)
 	return 0
+## Lo que se hizo de `kind` desde que empezó la sonda (Stocks.produced: los huevos cuentan al juntarlos y el queso al
+## cuajarlo, en el mismo momento en que llegan a su pila). La pila sola no sirve: los huevos, la leche y el queso son
+## comida y el que tiene hambre come de la pila más cerca (Decider: la variedad y lo que se pudre pronto), así que
+## pueden irse antes de que se los cuente.
+func _made(kind: String) -> int:
+	return int(m.stocks.produced.get(kind, 0)) - int(made0.get(kind, 0))
+func _salt_used() -> int:
+	return int(m.stocks.used.get("sal", 0)) - int(made0.get("sal_usada", 0))
+## Lo que llevan en la mano de esas cosas (todos).
+func _carrying(kinds: Array) -> int:
+	var n := 0
+	for p in m.people.all():
+		if String(p.carry) in kinds: n += int(p.carry_n)
+	return n
 func _shown(id: int) -> int:
 	return (m.pens_view._flocks.get(id, []) as Array).size()
 func _look(id: int, dist: float) -> void:
@@ -90,6 +105,7 @@ func _process(_d: float) -> bool:
 			_loose_pile("sal", 6, gs.pos + Basis(Vector3.UP, float(gs.yaw)) * Vector3(6.5, 0.0, 3.5))
 			m.sites.get_site(hens)["producto"] = 5.0
 			gs["producto"] = 7.0
+			made0 = {"huevos": int(m.stocks.produced.get("huevos", 0)), "queso": int(m.stocks.produced.get("queso", 0)), "sal_usada": int(m.stocks.used.get("sal", 0))}
 			m.people_sim.jobs_dirty = true
 			_look(hens, 11.0)
 			t0 = Reloj.ms()
@@ -113,11 +129,11 @@ func _process(_d: float) -> bool:
 						t0 = Reloj.ms()
 						fase = 10
 						return false
-			if (_own(hens, "huevos") < 4 or _own(goats, "queso") < 2) and _wait(200000): return false
+			if (_made("huevos") < 4 or _made("queso") < 2) and _wait(200000): return false
 			clock.running = false
-			_check("el gallinero juntó los huevos", _own(hens, "huevos") >= 4, "%d" % _own(hens, "huevos"))
+			_check("el gallinero juntó los huevos", _made("huevos") >= 4, "juntó %d · en su pila %d · en las manos %d · comidos %d" % [_made("huevos"), _own(hens, "huevos"), _carrying(["huevos"]), int(m.stocks.eaten.get("huevos", 0))])
 			_check("la cabrera ordeñó", int(m.stocks.produced.get("leche", 0)) >= 6, "%d" % int(m.stocks.produced.get("leche", 0)))
-			_check("e hizo queso con sal", _own(goats, "queso") >= 2 and int(m.stocks.used.get("sal", 0)) >= 1, "queso %d, sal %d" % [_own(goats, "queso"), int(m.stocks.used.get("sal", 0))])
+			_check("e hizo queso con sal", _made("queso") >= 2 and _salt_used() >= 1, "queso %d (en su pila %d), sal %d" % [_made("queso"), _own(goats, "queso"), _salt_used()])
 			# El invierno: no dan y comen del comedero; con grano y gavillas a mano, se los llevan
 			clock.day = int(clock.day) - (int(clock.day) % 28) + 22
 			clock.hour = 10.0
@@ -128,11 +144,13 @@ func _process(_d: float) -> bool:
 			clock.running = true
 			_next()
 		3:
-			if (float(m.sites.get_site(hens).get("comedero", 0.0)) < 1.0 or float(m.sites.get_site(goats).get("comedero", 0.0)) < 1.0) and _wait(120000): return false
+			# Y que nadie siga llevando: el que va con grano en la mano lo echa igual al comedero después de vaciar las
+			# pilas (un grano les dura 16 h y les baja el hambre: con eso no se moría ninguna)
+			if (float(m.sites.get_site(hens).get("comedero", 0.0)) < 1.0 or float(m.sites.get_site(goats).get("comedero", 0.0)) < 1.0 or _carrying(["grano", "gavilla"]) > 0) and _wait(120000): return false
 			clock.running = false
 			_check("en invierno les llevaron grano a las gallinas", float(m.sites.get_site(hens).get("comedero", 0.0)) >= 1.0, str(m.sites.get_site(hens).get("comedero", 0.0)))
 			_check("y gavillas a las cabras", float(m.sites.get_site(goats).get("comedero", 0.0)) >= 1.0, str(m.sites.get_site(goats).get("comedero", 0.0)))
-			# Sin comida y con hambre juntada, se muere una y se ve una menos
+			# Sin comida (ni en las pilas, ni en las manos, ni en el comedero) y con hambre juntada, se muere una y se ve una menos
 			for p in m.stocks.piles: if String(p.tipo) in ["grano", "gavilla"]: p.n = 0
 			var hs = m.sites.get_site(hens)
 			hs["comedero"] = 0.0

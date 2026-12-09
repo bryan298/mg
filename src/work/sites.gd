@@ -540,6 +540,8 @@ func set_ringing(id: int, on: bool) -> void:
 	s["suena"] = on
 	s["tocada"] = false   # la próxima vez, alguien corre a tocarla otra vez
 	s["tocador"] = -1
+	if on: s["suena_desde"] = float(Clock.day) * 24.0 + Clock.hour   # se guarda (fase 4 de Gemini): para que PeopleSim._bell_tick no reinicie BELL_MAX_H al cargar (falta que lo lea)
+	else: s.erase("suena_desde")
 	if not on: s["tocando"] = false
 	changed.emit(id)
 
@@ -798,11 +800,15 @@ func reserve_pantry(id: int, kind: String, who: int) -> bool:
 	return true
 
 ## Saca una ración de la despensa. false si ya no hay.
+## Sin reserva ahí (la segunda ración de "hasta llenarse", o el que come adentro), solo de lo que nadie reservó: si no,
+## se llevaba la que otro de la casa iba a buscar (fase 5 de Gemini, 8-dic).
 func take_food(id: int, kind: String, who: int) -> bool:
+	var mine: bool = _pantry_held.has(who) and int(_pantry_held[who][0]) == id and String(_pantry_held[who][1]) == kind
 	_pantry_held.erase(who)
 	var s := get_site(id)
 	var d: Dictionary = pantry_of(s).duplicate()
 	if s.is_empty() or int(d.get(kind, 0)) <= 0: return false
+	if not mine and pantry_free(id, kind) <= 0: return false
 	d[kind] = int(d[kind]) - 1
 	if int(d[kind]) <= 0: d.erase(kind)
 	s["despensa"] = d
@@ -943,9 +949,11 @@ func take_water(id: int, who: int) -> bool:
 ## Un trago del agua de la casa: -1 si no quedaba, 1 si era del lago, 0 si del pozo. En el barril se
 ## mezcla: mientras quede agua del lago, el trago es de esa (12f).
 func take_water_from(id: int, who: int) -> int:
+	var mine: bool = _water_held.has(who) and int(_water_held[who]) == id
 	_water_held.erase(who)
 	var s := get_site(id)
 	if s.is_empty() or water_of(s) <= 0: return -1
+	if not mine and water_free(id) <= 0: return -1   # el trago que reservó otro de la casa, no (fase 5 de Gemini)
 	var lake := lake_water_of(s) > 0
 	if lake: s["agua_lago"] = lake_water_of(s) - 1
 	s["agua"] = water_of(s) - 1
@@ -1294,9 +1302,11 @@ static func blockers_of(s: Dictionary, pad: float, what: String, gates := true) 
 
 ## Se empieza a cavar la tumba `plot` para `dead` (11.5·4c): el lugar queda tomado y se ve la fosa
 ## abierta (CemeteryView, mientras el muerto no esté enterrado). false si el lugar ya era de otro.
+## Tampoco en uno marcado para demoler (fase 6 de Gemini, 8-dic): el que ya iba con el cuerpo lo deja ahí y otro lo
+## lleva a otro lado (Burials no elige la que se desarma); si no, la tumba trababa la demolición para siempre.
 func open_grave(id: int, plot: int, dead: int) -> bool:
 	var s := get_site(id)
-	if s.is_empty() or not BUILDINGS[s.tipo].get("cementerio", false) or String(s.estado) != "lista": return false
+	if s.is_empty() or not BUILDINGS[s.tipo].get("cementerio", false) or String(s.estado) != "lista" or demolishing(s): return false
 	if plot < 0 or plot >= Cemetery.capacity(int(s.get("columnas", Cemetery.COLS.x)), int(s.get("filas", Cemetery.ROWS.x))): return false
 	if not s.has("tumbas"): s["tumbas"] = {}
 	if int(s.tumbas.get(plot, dead)) != dead: return false
@@ -1317,7 +1327,7 @@ func close_grave(dead: int) -> void:
 ## Un cuerpo más en la fosa común `id` (11.5·4c). false si no hay o está llena.
 func throw_in_pit(id: int) -> bool:
 	var s := get_site(id)
-	if s.is_empty() or not BUILDINGS[s.tipo].get("fosa", false) or String(s.estado) != "lista" or int(s.get("cuerpos", 0)) >= FOSA_CAP: return false
+	if s.is_empty() or not BUILDINGS[s.tipo].get("fosa", false) or String(s.estado) != "lista" or int(s.get("cuerpos", 0)) >= FOSA_CAP or demolishing(s): return false   # la que se desarma, no (fase 6)
 	s["cuerpos"] = int(s.get("cuerpos", 0)) + 1
 	changed.emit(id)
 	return true
@@ -1473,6 +1483,11 @@ func _forget_site(id: int) -> void:
 	for d in [_haulers, _firewood_carriers, _food_carriers, _pantry_held, _water_carriers, _granary_carriers]:
 		for who in d.keys():
 			if int((d[who] as Array)[0]) == id: d.erase(who)
+
+## Lo que quedó de lado vuelve a probarse (fase 3 de Gemini, 8-dic): cambió lo que tapa el paso (un portón, una obra
+## demolida) y la malla ya está al día.
+func clear_unreachable() -> void:
+	_blocked.clear()
 
 ## No se llega (encerrada, del otro lado del agua): se deja de lado hasta `until` (horas de
 ## juego). Devuelve true la primera vez (para avisar una sola vez).
@@ -1741,6 +1756,37 @@ func reserve_haul(id: int, kind: String, who: int, n: int = 1) -> bool:
 	_haulers[who] = [id, kind, k]
 	return true
 
+## Lo que venía en camino a las obras, al cargar (fase 4 de Gemini, 8-dic): `_incoming` no se guarda (si el plan de
+## alguien no llega a la carga, la obra esperaría para siempre); sale de los planes cargados. Por persona, desde su
+## paso: el "entregar" que le queda, con lo que lleva en la mano o, si todavía no lo agarró, el "tomar" de antes (el
+## tipo de esa pila y cuántas). Sin esto, con 6 que faltaban y 6 en camino, al cargar volvían a faltar 6 y salían más
+## a buscarlos. Acotado a lo que falta, como reserve_haul (que no se usa: soltaría lo que la persona ya tenía).
+func restore_hauls(people: People, stocks: Stocks) -> void:
+	if people == null: return
+	for p in people.all():
+		if p.plan.is_empty() or _haulers.has(p.id): continue
+		var kind := ""
+		var n := 0
+		for j in range(maxi(p.step, 0), p.plan.size()):
+			var st: Dictionary = p.plan[j]
+			var k := String(st.get("k", ""))
+			if k == "tomar":
+				var i := SaveGame.whole(st, "pila", -1)
+				if stocks and i >= 0 and i < stocks.piles.size():
+					kind = String(stocks.piles[i].tipo)
+					n = maxi(SaveGame.whole(st, "n", 1), 1)
+			elif k == "entregar":
+				if kind == "" and p.carry != "":
+					kind = p.carry
+					n = maxi(p.carry_n, 1)
+				var id := SaveGame.whole(st, "obra", -1)
+				if kind != "" and in_works(get_site(id)) and missing(id, kind) > 0:
+					var got := mini(n, missing(id, kind))
+					if not _incoming.has(id): _incoming[id] = {}
+					_incoming[id][kind] = int(_incoming[id].get(kind, 0)) + got
+					_haulers[p.id] = [id, kind, got]
+				break
+
 ## Cuánto recibió la obra en la última entrega (con la carretilla puede sobrar: vuelve a la pila).
 var last_taken := 0
 
@@ -1752,8 +1798,12 @@ func deliver(id: int, kind: String, n: int, who: int) -> bool:
 	if not in_works(s): return false
 	var want: int = int(asks_of(s).get(kind, 0))
 	var got: Dictionary = got_of(s)
-	if int(got.get(kind, 0)) + n > want and not (had.size() >= 2 and had[0] == id): return false
-	last_taken = mini(n, want - int(got.get(kind, 0)))
+	# Lo que entra: con su reserva ahí, hasta lo que pide; sin ella (la reserva se perdió, o la soltó), lo que no
+	# esperan otros. Lo de más vuelve a la pila (PeopleSim, last_taken). Antes, sin reserva y con algo de más, no
+	# dejaba nada (fase 5 de Gemini, 8-dic: volvía con los 4 troncos y la obra seguía pidiendo 2).
+	var room := want - int(got.get(kind, 0))
+	if not (had.size() >= 2 and had[0] == id and String(had[1]) == kind): room -= int(_incoming.get(id, {}).get(kind, 0))
+	last_taken = mini(n, room)
 	if last_taken <= 0: return false
 	got[kind] = int(got.get(kind, 0)) + last_taken
 	changed.emit(id)
@@ -2203,7 +2253,7 @@ func save_state() -> Dictionary:
 	return {"siguiente": next_id, "obras": sites.map(func(s): return {"id": s.id, "tipo": s.tipo, "pos": [s.pos.x, s.pos.y, s.pos.z],
 		"giro": s.yaw, "llego": s.llego.duplicate(), "trabajo": s.trabajo, "estado": s.estado, "prioridad": s.get("prioridad", 0),
 		"cupo": s.get("cupo", 0), "auto": s.get("auto", true), "zona": ([s.zona_c.x, s.zona_c.y, s.zona_c.z] if s.has("zona_c") else null),
-		"lena": snappedf(firewood_of(s), 0.001), "carbon": snappedf(charcoal_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "agua_lago": lake_water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0)), "jabali": bool(s.get("jabali", false)), "replantar": bool(s.get("replantar", false)), "suena": bool(s.get("suena", false)), "tocada": bool(s.get("tocada", false)), "agua_tinas": int(s.get("agua_tinas", 0)), "combustible": int(s.get("combustible", 0)), "yac": int(s.get("yac", -1)), "animales": Livestock.count(s), "producto": snappedf(float(s.get("producto", 0.0)), 0.001), "comedero": snappedf(float(s.get("comedero", 0.0)), 0.001), "hambre": snappedf(float(s.get("hambre", 0.0)), 0.001), "carga": int(s.get("carga", 0)), "arde_hasta": snappedf(float(s.get("arde_hasta", -1.0)), 0.001), "abierta": bool(s.get("abierta", false)),
+		"lena": snappedf(firewood_of(s), 0.001), "carbon": snappedf(charcoal_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "agua_lago": lake_water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0)), "jabali": bool(s.get("jabali", false)), "replantar": bool(s.get("replantar", false)), "suena": bool(s.get("suena", false)), "tocada": bool(s.get("tocada", false)), "tocador": int(s.get("tocador", -1)), "suena_desde": snappedf(float(s.get("suena_desde", -1.0)), 0.001), "agua_tinas": int(s.get("agua_tinas", 0)), "combustible": int(s.get("combustible", 0)), "yac": int(s.get("yac", -1)), "animales": Livestock.count(s), "producto": snappedf(float(s.get("producto", 0.0)), 0.001), "comedero": snappedf(float(s.get("comedero", 0.0)), 0.001), "hambre": snappedf(float(s.get("hambre", 0.0)), 0.001), "carga": int(s.get("carga", 0)), "arde_hasta": snappedf(float(s.get("arde_hasta", -1.0)), 0.001), "abierta": bool(s.get("abierta", false)),
 		"nivel": level_of(s), "mejora": (s.mejora as Dictionary).duplicate(true) if s.has("mejora") else null, "comidas": (s.get("comidas", {}) as Dictionary).duplicate(), "sin_lena": (s.get("sin_lena", []) as Array).duplicate(), "aviso_nivel": int(s.get("aviso_nivel", 0)),
 		"talar": (s.get("talar", []) as Array).duplicate(), "marcados": (s.get("marcados", []) as Array).duplicate(),
 		"a": ([s.a.x, s.a.y, s.a.z] if s.has("a") else null), "b": ([s.b.x, s.b.y, s.b.z] if s.has("b") else null), "traza": int(s.get("traza", 0)),
@@ -2359,6 +2409,11 @@ func load_state(d: Dictionary) -> void:
 		if bool(BUILDINGS[tipo].get("campana", false)) and sd.get("suena", false) == true:   # la campana sonando (12c-3): ya tocada, nadie la vuelve a tocar al cargar
 			sites[sites.size() - 1]["suena"] = true
 			sites[sites.size() - 1]["tocada"] = sd.get("tocada", false) == true
+			# El que corría a la soga o la tocaba (fase 4 de Gemini, 8-dic): sin él, al cargar mandaban a otro o le
+			# reiniciaban los 14 s. PeopleSim lo suelta si su plan cargado ya no toca la campana. Y desde cuándo suena.
+			if sd.get("tocada", false) != true: sites[sites.size() - 1]["tocador"] = SaveGame.whole(sd, "tocador", -1)
+			var since := SaveGame.num(sd, "suena_desde", -1.0)
+			if since >= 0.0: sites[sites.size() - 1]["suena_desde"] = since
 		var goal := SaveGame.whole(sd, "meta", -1)   # la meta de la leñera (paso 11); -1: la sugerida
 		if goal >= 0: sites[sites.size() - 1]["meta"] = clampi(goal, 0, PeopleBalance.FIREWOOD_GOAL_MAX)
 		var lim = sd.get("limite", {})   # la meta de un edificio que produce (10·1)

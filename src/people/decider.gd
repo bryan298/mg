@@ -62,6 +62,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	# La noche es solo visual (decisión del usuario, 7-dic): se trabaja, se caza y se camina igual de día y de noche.
 	# Lo que es de verdad de noche mira el reloj: la sal no se seca y los lobos rondan (`dark`).
 	var dark := GameClock.is_night_hour(hour)
+	var wolves_out := WildlifeRun.roams(hour)   # los lobos ya recorren su territorio (desde las 19: fase 6 de Gemini, 8-dic)
 	var camp: Vector3 = ctx.get("camp", Vector3.ZERO)
 	var from: Vector3 = ctx.get("from", camp)
 	var taken: Array = ctx.get("taken", [])
@@ -77,21 +78,21 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	# Con frío, de las pilas cerca (near_foods): seis horas yendo por pescado con helada mataban (el reparto, 6-dic).
 	# Con buen tiempo, de todas: la variedad y lo que antes se pudre (sonda_pudre: el pescado de la costa)
 	var cold_out := float(ctx.get("air", 15.0)) < PeopleBalance.HOME_COLD_C
-	var food := Needs.preferred_food(p.meals, near_foods(stocks, from) if cold_out else stocks.available(), stocks.free_by_kind()) if stocks else ""
+	var food := Needs.preferred_food(p.meals, near_foods(stocks, from, ctx) if cold_out else usable_foods(stocks, from, ctx), stocks.free_by_kind()) if stocks else ""
 	# Lo de lejos (a más de MEAL_FAR_M), solo si se pudre pronto: si no, lo de cerca
 	if stocks and food != "" and not cold_out:
-		var fi := stocks.pile_of(food, from)
+		var fi := food_pile(stocks, food, from, ctx)
 		var perishes: bool = fi >= 0 and Storage.urgency(stocks.piles[fi]) > 0.0   # lo que se pudre pronto sí se va a buscar (si no, se pierde: sonda_pudre)
 		if fi >= 0 and from.distance_to(stocks.piles[fi].uso) > PeopleBalance.MEAL_FAR_M and not perishes:
-			food = Needs.preferred_food(p.meals, near_foods(stocks, from), stocks.free_by_kind())
+			food = Needs.preferred_food(p.meals, near_foods(stocks, from, ctx), stocks.free_by_kind())
 	# Con hambre fuerte, lo más CERCA y no lo más variado (las reglas vigiladas, 5-dic: una se murió de hambre
 	# con 167 raciones en las pilas yendo cinco horas a buscar bayas, que eran lo que menos había comido)
 	if stocks and Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT:
-		var near := nearest_food(stocks, from)
+		var near := nearest_food(stocks, from, ctx)
 		if near != "": food = near
 	var eat_home := false
 	if not pantry.is_empty():
-		var pile_i := stocks.pile_of(food, from) if food != "" else -1
+		var pile_i := food_pile(stocks, food, from, ctx) if food != "" else -1
 		if pile_i < 0 or eat_at_home(from, Sites.door_of(home), stocks.piles[pile_i].uso):
 			eat_home = true
 			food = Needs.preferred_food(p.meals, pantry.keys(), pantry)
@@ -116,7 +117,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		"comer": eat_score(p, hour) if food != "" else 0.0,
 		"beber": drink_score(p, hour) if not water.is_empty() or drink_home else 0.0,
 		"dormir": sleep_score(p),   # (sin cama también: duerme donde esté)
-		"abrigarse": warm_score(p, warms_there(float(ctx.get("air", 15.0)), home, ctx.get("weather", {}), p.traits)) if tent != Vector3.INF else 0.0,
+		"abrigarse": shelter_score(p, float(ctx.get("air", 15.0)), home, ctx.get("weather", {})) if tent != Vector3.INF else 0.0,
 	}
 	# Con sed fuerte, si el agua queda bastante más cerca que la comida, primero el trago (las reglas vigiladas, 6-dic: una se
 	# murió de sed yendo cuatro horas de juego a buscar pescado a la choza del pescador, con el pozo al lado: el hambre le
@@ -125,7 +126,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		var food_at := Vector3.INF
 		if eat_home: food_at = Sites.door_of(home)
 		elif not eat_stall.is_empty(): food_at = eat_stall.pos
-		elif stocks and food != "" and stocks.pile_of(food, from) >= 0: food_at = stocks.piles[stocks.pile_of(food, from)].uso
+		elif stocks and food != "" and food_pile(stocks, food, from, ctx) >= 0: food_at = stocks.piles[food_pile(stocks, food, from, ctx)].uso
 		var water_at: Vector3 = Sites.door_of(home) if drink_home else nearest_water(water, from).uso
 		if food_at != Vector3.INF and from.distance_to(water_at) + WATER_FIRST_M < from.distance_to(food_at): scores["beber"] = float(scores.comer) + 0.01
 	scores["casa" if apart else "campamento"] = 0.4
@@ -300,7 +301,8 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			idle_why = "no llegan al puesto" if cut_off else ("" if busy else Market.wait_why(job_site, ctx_sites, stocks, water) if ctx_sites else "el puesto está lleno")
 			scores["oficio" if busy else "puesto"] = JOB_SCORE if busy else JOB_IDLE_SCORE
 		elif info.get("vigia", false):   # la torre de vigía (8-dic, Watchtower): primero el arco y las flechas; armado, sube a vigilar
-			var cut_off: bool = ctx_sites != null and ctx_sites.blocked(int(job_site.id), now)
+			var torn: bool = Sites.demolishing(job_site)   # la marcaron para demoler: no sube (revisión de Gemini, 8-dic: re-decidía en cada cuadro)
+			var cut_off: bool = torn or (ctx_sites != null and ctx_sites.blocked(int(job_site.id), now))
 			var why_gear := ""
 			if not cut_off and stocks:   # lo mismo que el cazador antes de salir (Archery)
 				var need := Archery.needs(p)
@@ -310,7 +312,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				if why_gear == "" and (bp >= 0 or ap >= 0): hunt_equip = [bp, ap, mini(int(need.flechas), stocks.free_of(ap)) if ap >= 0 else 0]
 			guard_on = not cut_off and why_gear == "" and hunt_equip.is_empty() and Archery.armed(p)
 			var threat: bool = guard_on and Watchtower.target(job_site, ctx.get("wildlife")) >= 0
-			idle_why = "no llegan a la torre" if cut_off else (why_gear if why_gear != "" else ("" if not hunt_equip.is_empty() or threat else "vigila"))
+			idle_why = ("la están desarmando" if torn else "no llegan a la torre") if cut_off else (why_gear if why_gear != "" else ("" if not hunt_equip.is_empty() or threat else "vigila"))
 			# Armado, vigila siempre (como el mercader que atiende): con un lobo o un jabalí a tiro, como un oficio; si no,
 			# como esperar en su puesto (así lo de su casa y la comida van antes)
 			scores["oficio" if idle_why == "" else "puesto"] = JOB_SCORE if idle_why == "" else JOB_IDLE_SCORE
@@ -353,7 +355,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 						var food_at := Vector3.INF
 						if eat_home: food_at = Sites.door_of(home)
 						elif not eat_stall.is_empty(): food_at = eat_stall.pos
-						elif stocks and food != "" and stocks.pile_of(food, from) >= 0: food_at = stocks.piles[stocks.pile_of(food, from)].uso
+						elif stocks and food != "" and food_pile(stocks, food, from, ctx) >= 0: food_at = stocks.piles[food_pile(stocks, food, from, ctx)].uso
 						var water_at: Vector3 = Sites.door_of(home) if drink_home else (nearest_water(water, from).uso if not water.is_empty() else Vector3.INF)
 						var eat_first: bool = food_at != Vector3.INF and from.distance_to(food_at) <= Hunting.FED_NEAR_M and Needs.value(p, Needs.SATIETY) < Hunting.fed_needed(hh, PeopleBalance.SATIETY_PER_HOUR)
 						var drink_first: bool = water_at != Vector3.INF and from.distance_to(water_at) <= Hunting.FED_NEAR_M and Needs.value(p, Needs.THIRST) < Hunting.fed_needed(hh, PeopleBalance.THIRST_PER_HOUR)
@@ -374,8 +376,12 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				if hp >= 0: herbs = int(stocks.piles[hp].n)
 			var grows := Healing.herbs_grow(GameClock.season_of(day))
 			if care_patient == null and grows and herbs < Healing.HERBS_CAP: care_garden = true
+			var cut_off: bool = ctx_sites != null and ctx_sites.blocked(int(job_site.id), now)   # su choza del otro lado (fase 3 de Gemini, 8-dic: iba y volvía sin parar)
+			if cut_off:
+				care_patient = null
+				care_garden = false
 			var busy := care_patient != null or care_garden
-			idle_why = "" if busy else (("la huerta descansa en invierno" if not grows else "tiene todas las hierbas que entran (%d)" % Healing.HERBS_CAP))
+			idle_why = "no llegan a la choza" if cut_off else ("" if busy else (("la huerta descansa en invierno" if not grows else "tiene todas las hierbas que entran (%d)" % Healing.HERBS_CAP)))
 			scores["oficio" if busy else "puesto"] = JOB_SCORE if busy else JOB_IDLE_SCORE
 		elif info.get("corral", false):   # el boyero (10·3b): con algo pesado que arrastrar, va a buscar al buey
 			var ctx_oxen: Oxen = ctx.get("oxen")
@@ -443,7 +449,9 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				# emergencia del helado: con warm_score(p) valía 1,45 y le ganaba a tomar con la sed en cero;
 				# salía a la pila (un viaje que no se corta) y se moría de sed o de hambre llevando leña
 				# (el año emulado del 6-dic: 2 de las 23 muertes de sed o hambre de tres semillas, llevando leña).
-				if have <= 0.0 and air < PeopleBalance.HOME_COLD_C:
+				# Solo si la casa fría NO abriga (la revisión de Gemini, 8-dic: con el aire entre 3 y 8 °C abriga, y la leña con la
+				# emergencia del helado valía 1,55 y le ganaba a comer y tomar en cero, en un viaje que no se corta)
+				if have <= 0.0 and air < PeopleBalance.HOME_COLD_C and not warms_there(air, home, ctx.get("weather", {}), p.traits):
 					scores["abastecer"] = wood_first_score(a, float(scores.abrigarse))
 	# La despensa (10a): con poca comida guardada, uno de la casa va a buscar a la pila más cerca
 	var pantry_pile := -1
@@ -546,7 +554,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var burials: Burials = ctx.get("burials")
 	var deaths: Deaths = ctx.get("deaths")
 	if sites and peon and burials and deaths:
-		burial = burials.next_job(deaths, sites, from, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))
+		burial = burials.next_job(deaths, sites, from, now, func(q: Vector3) -> bool: return _dangerous(ctx, q) if wolves_out else _body_guarded(ctx, q))   # de día, solo si hay un lobo o un jabalí al lado del cuerpo (fase 6 de Gemini, 8-dic: en una guarida no se enterraba nunca)
 		if not burial.is_empty(): scores["enterrar"] = Burials.score_for(float(burial.get("espera", 0.0)))
 	# El rescate (12c): al caído lo levanta el más cerca que pueda (de día o de noche), si los lobos ya
 	# no están encima; le gana a todo menos a lo urgente. Herido, a la cama a reponerse.
@@ -559,7 +567,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			if q.id == p.id or taken_r.has(q.id): continue
 			if near_wolf.is_valid() and bool(near_wolf.call(q.position, RESCUE_CLEAR)): continue
 			var wolf_d: Callable = ctx.get("wolf_danger", ctx.get("danger", Callable()))
-			if dark and wolf_d.is_valid() and bool(wolf_d.call(q.position)): continue   # de noche los lobos rondan su territorio: se espera a la mañana (el revisor: entraba, huía y volvía); el jabalí de noche duerme
+			if wolves_out and wolf_d.is_valid() and bool(wolf_d.call(q.position)): continue   # de noche los lobos rondan su territorio: se espera a la mañana (el revisor: entraba, huía y volvía); el jabalí de noche duerme
 			var dr := Vector2(q.position.x - from.x, q.position.z - from.z).length()
 			if dr < best_r:
 				best_r = dr
@@ -632,6 +640,13 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		for k in scores.keys():
 			if not k in SICK_OPTIONS: scores.erase(k)
 		scores["guardar_cama"] = SICK_REST_SCORE
+	# Con hambre o sed fuertes (y con qué), lo que no se corta en el camino o tarda horas no le gana a comer ni a tomar: el
+	# viaje de leña (_bringing_home), el rescate (URGENT_KEEP) y dormir (la revisión de Gemini, 8-dic: con la saciedad en 16
+	# rescatar valía 0,97 y comer 0,95). Abrigarse helado sí les gana: es lo que no deja morir de frío.
+	var strong := strong_need_score(p, scores)
+	if strong > 0.0:
+		for k in ["abastecer", "rescatar", "dormir"]:
+			if scores.has(k) and float(scores[k]) >= strong: scores[k] = strong - 0.01
 	var best := _best(scores, p.rng)
 	var plan: Array = []
 	var reserve := -1
@@ -903,12 +918,14 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var pile: Dictionary = stocks.piles[job_fish]
 			var table := Sites.table_of(job_site)
 			var n := mini(PeopleBalance.SALT_BATCH, mini(maxi(stocks.free_of(job_fish), 1), salt_left))
+			reserve_n = n   # las que va a buscar, no una (fase 5 de Gemini, 8-dic)
 			plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar pescado fresco para salar"),
 				Plan.take(job_fish, pile.centro, "agarra pescado fresco", n),
 				Plan.go_to(free_spot(around(table, 0.9, from, 6), taken), "lleva el pescado a la mesa del saladero"),
 				Plan.salt_fish(int(job_site.id), table, "sala el pescado")]
 		"abastecer":   # a la pila de leña (o de carbón, 7-dic), de a dos, y a guardarla en su casa
 			reserve = wood_pile
+			reserve_n = mini(PeopleBalance.FIREWOOD_CARRY, maxi(stocks.free_of(wood_pile), 1))   # los dos atados, no uno (fase 5 de Gemini, 8-dic: reservaba 1 y sacaba 2)
 			var pile: Dictionary = stocks.piles[wood_pile]
 			var fuel := String(pile.tipo)
 			var word := "carbón" if fuel == "carbon" else "leña"
@@ -918,10 +935,11 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				Plan.take(wood_pile, pile.centro, "agarra " + word, PeopleBalance.FIREWOOD_CARRY),
 				Plan.go_to(Sites.door_of(home), "lleva %s a %s" % [word, bed]),
 				Plan.store_home(int(home.id), home.pos, "guarda %s en %s" % [word, bed])]
+			plan[3]["fuego"] = true   # el viaje de combustible (PeopleSim._urgent lo reconocía por "guarda leña" y cortaba el de carbón en bucle: revisión de Gemini, 8-dic)
 		"rescatar":   # al caído (12c): lo levanta, se lo carga al hombro y lo lleva a su cama
 			var q := rescue_of
 			var bed: Array = ctx.get("care_bed", func(_x): return []).call(q.position)   # una cama de la curandera si hay y no queda mucho más lejos (12d)
-			if bed.is_empty(): bed = ctx.get("bed_near", func(_x): return [camp, -1]).call(q.position)   # si no, la cama más cerca: cargado se camina despacio
+			if bed.is_empty(): bed = ctx.get("bed_near", func(_x, _w): return [camp, -1]).call(q.position, q)   # si no, la cama más cerca: cargado se camina despacio
 			var who := q.name.get_slice(" ", 0)
 			plan = [Plan.go_to(Hunting.stalk_point(q.position, from, 0.9), "corre a levantar a " + who),
 				Plan.rescue(q.id, q.position, "levanta a " + who),
@@ -1050,7 +1068,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 					Plan.take_home(int(eat_stall.id), food, eat_stall.pos, "agarra " + name + " del puesto"),
 					Plan.eat("come " + name + " junto al puesto")]
 			else:
-				reserve = stocks.pile_of(food, from)
+				reserve = food_pile(stocks, food, from, ctx)
 				var pile: Dictionary = stocks.piles[reserve]
 				# Se sienta en el campamento si la pila es de ahí; si es de un granero o de una choza
 				# lejos (10c), al lado de la pila: si no, sacaba la comida a 8 m de su casa y caminaba
@@ -1062,6 +1080,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 					Plan.eat("come " + name)]
 		"despensa":   # a la pila, de a FOOD_CARRY raciones de lo que menos tiene la casa, a guardarlas (10a)
 			reserve = pantry_pile
+			reserve_n = mini(PeopleBalance.FOOD_CARRY, maxi(stocks.free_of(pantry_pile), 1))   # las que lleva, no una (fase 5 de Gemini, 8-dic: reservaba 1 y sacaba 4)
 			reserve_food = [int(home.id), PeopleBalance.FOOD_CARRY, pantry_kind]   # los demás de la casa ya las cuentan (y qué trae)
 			var pile: Dictionary = stocks.piles[pantry_pile]
 			var bed: String = ctx.get("bed", "su casa")
@@ -1106,7 +1125,8 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				plan = [nap]
 		"plaza":   # al atardecer, la ronda en el medio del campamento, mirando al medio
 			var stay := p.rng.randf_range(25.0, 40.0) * (1.4 if "sociable" in p.traits else 1.0)
-			var ring := around(camp, PeopleBalance.PLAZA_RING, from, 10) + around(camp, PeopleBalance.PLAZA_RING_OUT, from, 16)   # con más de diez, la ronda de afuera
+			# con más de diez, la ronda de afuera; los lugares son fijos (ring_start): girados hacia cada uno, la de adentro se llenaba con siete
+			var ring := around(camp, PeopleBalance.PLAZA_RING, ring_start(camp, from, 10), 10) + around(camp, PeopleBalance.PLAZA_RING_OUT, ring_start(camp, from, 16), 16)
 			plan = [Plan.go_to(free_spot(ring, taken), "va a la plaza"), Plan.wait(stay, "charla en la plaza", camp)]
 		"abrigarse":   # con frío: a su choza o a su carpa, hasta entrar en calor (paso 8.2)
 			var bed: String = ctx.get("bed", "su manta")
@@ -1305,7 +1325,7 @@ static func winter_helper(job_site: Dictionary, season: int) -> bool:
 ## Una receta de un taller, mirada ahora (puro con los datos): {rc, why, src, fuel, stored}. `why` "" si puede trabajarla:
 ## lo que pide, de la pila a mano (near_pile); la leña del horno; su pila no llena. Lo que hay pero queda lejos, far_input_why.
 static func craft_try(rc: Dictionary, job_site: Dictionary, stocks: Stocks) -> Dictionary:
-	var src_far := stocks.pile_of(String(rc.de), job_site.pos) if Crafts.needs_input(rc) and stocks else -1
+	var src_far := stocks.pile_of(String(rc.de), job_site.pos, int(job_site.id)) if Crafts.needs_input(rc) and stocks else -1   # su pila sin el piso de su receta (la leche del corral: Stocks.keep_of, 8-dic)
 	var src := near_pile(stocks, src_far, job_site.pos) if stocks else -1
 	var own_pile := -1
 	if stocks:
@@ -1314,7 +1334,7 @@ static func craft_try(rc: Dictionary, job_site: Dictionary, stocks: Stocks) -> D
 	var fuel_far := stocks.pile_of(String(rc.con), job_site.pos) if Crafts.needs_fuel(rc) and stocks else -1
 	var fuel_pile := near_pile(stocks, fuel_far, job_site.pos) if stocks else -1
 	var stored := int(job_site.get("combustible", 0))
-	var why := Crafts.wait_why(rc, stocks.free_of(src) if src >= 0 else 0, int(stocks.piles[own_pile].n) if own_pile >= 0 else 0, stored, stocks.free_of(fuel_pile) if fuel_pile >= 0 else 0) if stocks else "no hay pilas"
+	var why := Crafts.wait_why(rc, stocks.free_of(src, int(job_site.id)) if src >= 0 else 0, int(stocks.piles[own_pile].n) if own_pile >= 0 else 0, stored, stocks.free_of(fuel_pile) if fuel_pile >= 0 else 0) if stocks else "no hay pilas"
 	if why != "" and ((src < 0 and src_far >= 0) or (fuel_pile < 0 and fuel_far >= 0)): why = far_input_why()
 	return {"rc": rc, "why": why, "src": src, "fuel": fuel_pile, "stored": stored}
 
@@ -1420,6 +1440,27 @@ static func warm_score(p: Person, warms: bool = true) -> float:
 	if warms and w < PeopleBalance.FREEZING: v = PeopleBalance.FREEZING_SCORE + 0.1 * (1.0 - w / PeopleBalance.FREEZING)   # siempre arriba de comer y tomar: si no, PeopleSim._urgent lo cortaba y volvía a elegir comer, sin fin
 	return v
 
+## Lo que vale comer o tomar si el hambre o la sed son fuertes (por debajo de URGENT), o 0 (puro).
+static func strong_need_score(p: Person, scores: Dictionary) -> float:
+	var v := 0.0
+	if Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT: v = maxf(v, float(scores.get("comer", 0.0)))
+	if Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT: v = maxf(v, float(scores.get("beber", 0.0)))
+	return v
+
+## Las ganas de abrigarse en su refugio (puro): las de warm_score, pero nada si ahí no se está mejor que trabajando
+## afuera (la manta al raso: sin carpas, con el viento y la lluvia, abriga lo mismo que moverse; la revisión de Gemini,
+## 8-dic: los sin casa dejaban la obra de su choza para helarse igual sobre la manta).
+static func shelter_score(p: Person, air: float, home: Dictionary, weather: Dictionary) -> float:
+	var warms := warms_there(air, home, weather, p.traits)
+	if not warms and not shelter_helps(air, home, weather, p.traits): return 0.0
+	return warm_score(p, warms)
+
+## ¿Su refugio abriga más que estar afuera moviéndose? (puro) La casa, con o sin leña, sí (paredes, sin viento ni lluvia);
+## la manta al raso, no.
+static func shelter_helps(air: float, home: Dictionary, weather: Dictionary, traits: Array) -> bool:
+	var shelter := "carpa" if home.is_empty() or not Sites.is_home(home) else ("casa" if Sites.heat_of(home) > 0.0 else "casa_fria")
+	return Climate.felt(air, shelter, weather, traits, false) > Climate.felt(air, "afuera", weather, traits, true) + 0.5
+
 ## La leña primero (puro): con la casa sin leña y frío, llevarla le gana a calentarse adentro por poco;
 ## nada más. Si la casa sin leña no calienta, abrigarse vale como mucho 1 y la sed o el hambre fuertes
 ## le ganan a los dos (el trago está más cerca que el viaje a la pila y el que se muere de sed no llega).
@@ -1518,6 +1559,15 @@ static func around(center: Vector3, r: float, first: Vector3, n: int) -> Array:
 		out.append(Vector3(center.x + cos(a) * r, first.y, center.z + sin(a) * r))
 	return out
 
+## Desde dónde arranca una ronda de `n` lugares FIJOS alrededor de `center` (puro, para `around`): el lugar
+## de esa grilla más cerca de `from`. `around` gira la ronda hacia `first`; en la plaza `first` era quien
+## llega, y cada uno la giraba distinto: los lugares de uno no coincidían con los de los otros, quedaban a
+## menos de PERSONAL_SPACE de alguno y la ronda de adentro (10 lugares) se daba por llena con siete
+## (sonda_plaza, 8-dic: la octava fue a la de afuera, que es "con más de diez").
+static func ring_start(center: Vector3, from: Vector3, n: int) -> Vector3:
+	var a := snappedf(atan2(from.z - center.z, from.x - center.x), TAU / float(n))
+	return Vector3(center.x + cos(a), from.y, center.z + sin(a))
+
 ## El agua más cerca (el pozo cuenta un poco más cerca: es lo de siempre).
 ## La comida libre más cerca de `from` (puro con las pilas): el tipo, o "" si no queda.
 ## La comida de las pilas que no quedan más de HOME_EAT_SLACK m más lejos que la más cerca (puro): con frío, de
@@ -1536,22 +1586,22 @@ static func near_pile(stocks: Stocks, i: int, at: Vector3) -> int:
 static func far_input_why() -> String:
 	return "lo que necesita queda a más de %d m: poné el taller junto a donde se hace" % roundi(Storage.HAUL_MAX_M)
 
-static func near_foods(stocks: Stocks, from: Vector3) -> Array:
+static func near_foods(stocks: Stocks, from: Vector3, ctx: Dictionary = {}) -> Array:
 	var dist := {}
 	var closest := INF
 	for kind in stocks.available():
-		var i := stocks.pile_of(kind, from)
+		var i := food_pile(stocks, kind, from, ctx)
 		if i < 0: continue
 		var d: float = from.distance_to(stocks.piles[i].uso)
 		dist[kind] = d
 		closest = minf(closest, d)
 	return dist.keys().filter(func(k): return float(dist[k]) <= closest + PeopleBalance.HOME_EAT_SLACK)
 
-static func nearest_food(stocks: Stocks, from: Vector3) -> String:
+static func nearest_food(stocks: Stocks, from: Vector3, ctx: Dictionary = {}) -> String:
 	var best := ""
 	var best_d := INF
 	for kind in stocks.available():
-		var i := stocks.pile_of(kind, from)
+		var i := food_pile(stocks, kind, from, ctx)
 		if i < 0: continue
 		var d: float = from.distance_squared_to(stocks.piles[i].uso)
 		if d < best_d:
@@ -1602,6 +1652,42 @@ static func road_stone_free(stocks: Stocks, sites: Sites) -> int:
 		for s in sites.sites:
 			if Sites.in_works(s): n -= maxi(sites.missing(int(s.id), "piedra"), 0)   # la mejora de una casa también es obra (el revisor)
 	return maxi(n, 0)
+
+## ¿Hay un lobo o un jabalí al lado de este cuerpo? (puro con la fauna) De día se lo va a buscar aunque esté en su
+## guarida o su revolcadero, si los animales no están cerca (la regla del rescate, RESCUE_CLEAR); sin la fauna, la zona.
+static func _body_guarded(ctx: Dictionary, pos: Vector3) -> bool:
+	var w: Wildlife = ctx.get("wildlife")
+	if w == null: return _dangerous(ctx, pos)
+	for a in w.animals.values():
+		if String(a.especie) in ["lobo", "jabali"] and Vector2(a.pos.x - pos.x, a.pos.z - pos.z).length() < RESCUE_CLEAR: return true
+	return false
+
+## La pila de `kind` más cerca de `from` que esta persona puede usar (puro): con raciones libres, fuera de una guarida o
+## un revolcadero y que no le quedó lejos hace un rato (el veto por persona, `pile_ok`; la fase 5 de Gemini, 8-dic: el
+## hambriento iba siempre a la misma pila del otro lado del agua o en la guarida). -1 si no hay.
+static func food_pile(stocks: Stocks, kind: String, from: Vector3, ctx: Dictionary = {}) -> int:
+	var ok: Callable = ctx.get("pile_ok", Callable())
+	var best := -1
+	var best_d := INF
+	var risky := -1   # si todas las de este tipo están en una guarida, la más cerca igual (el revisor: si no, nadie comía de ellas)
+	var risky_d := INF
+	for i in stocks.piles.size():
+		if String(stocks.piles[i].tipo) != kind or stocks.free_of(i) <= 0: continue
+		if ok.is_valid() and not bool(ok.call(i)): continue
+		var d: float = from.distance_to(stocks.piles[i].uso)
+		if _dangerous(ctx, stocks.piles[i].uso):
+			if d < risky_d:
+				risky_d = d
+				risky = i
+			continue
+		if d < best_d:
+			best_d = d
+			best = i
+	return best if best >= 0 else risky
+
+## Lo que esta persona puede ir a comer (puro): los tipos con alguna pila que le sirva (food_pile).
+static func usable_foods(stocks: Stocks, from: Vector3, ctx: Dictionary = {}) -> Array:
+	return stocks.available().filter(func(k): return food_pile(stocks, String(k), from, ctx) >= 0)
 
 static func _dangerous(ctx: Dictionary, pos: Vector3) -> bool:
 	var danger: Callable = ctx.get("danger", Callable())

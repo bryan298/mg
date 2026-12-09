@@ -173,3 +173,110 @@ func test_sin_arco_va_a_buscarlo_y_sube() -> void:
 	assert_eq(int(sim.stocks.piles[1].n), 20 - Archery.QUIVER, "y un carcaj")
 	Clock.day = int(keep[0])
 	Clock.hour = float(keep[1])
+
+# ── La revisión de Gemini (8-dic) ──────────────────────────────────────────
+
+func _tower_world(start: Vector3, query: Callable) -> Dictionary:
+	var s := Sites.new()
+	var tid := s.place("torre_vigia", Vector3(60, 5, 60))
+	var tower := s.get_site(tid)
+	tower.estado = "lista"
+	tower.auto = false
+	tower.cupo = 1
+	var pp := People.new()
+	var g := pp.add(_guard(start))
+	g.job = tid
+	var w := Wildlife.new()
+	w.setup([{"i": 0, "especie": "lobo", "centro": Vector3(170, 5, 170), "radio": 20.0, "tope": 4, "inicial": 0, "giro": 0.0}], 7, 10)
+	var sim := PeopleSim.new()
+	sim.query = query
+	sim.sync_paths = true
+	sim.setup(pp, _flat(), RID(), Vector3.ZERO)
+	sim.sites = s
+	sim.stocks = Stocks.new()
+	sim.stocks.setup([])
+	sim.tents = [Vector3(90, 5, 20)]
+	sim.camp = Vector3(90, 5, 20)
+	var run := WildlifeRun.new()
+	run.setup(w, _flat(), sim)
+	sim.wildlife = w
+	sim.wildlife_run = run
+	add_child_autofree(sim)
+	autofree(run)
+	return {"s": s, "tid": tid, "g": g, "sim": sim, "w": w}
+
+func _straight(a: Vector3, b: Vector3) -> PackedVector3Array:
+	return PackedVector3Array([a, Vector3(b.x, a.y, b.z)])
+
+## La torre marcada para demoler con el vigía arriba: baja y espera; antes volvía a decidir subir en cada cuadro.
+func test_la_torre_que_desarman_no_lo_hace_decidir_sin_parar() -> void:
+	var keep := [Clock.day, Clock.hour]
+	Clock.day = 10
+	Clock.hour = 10.0
+	var x := _tower_world(Vector3(60, 5, 66), _straight)
+	var g: Person = x.g
+	var sim: PeopleSim = x.sim
+	for i in 600:
+		sim.step(0.1)
+		if String(g.current_step().get("k", "")) == "vigilar" and not g.walking: break
+	assert_eq(String(g.current_step().get("k", "")), "vigilar", "subió")
+	x.s.mark_demolish(x.tid)
+	var d0 := int(sim.stats.decisions)
+	for i in 20: sim.step(0.1)
+	assert_lt(int(sim.stats.decisions) - d0, 4, "decide una vez y espera (antes, ~50 en 2 s)")
+	assert_ne(String(g.current_step().get("k", "")), "vigilar", "no vuelve a subir")
+	assert_true(g.plan.any(func(st): return str(st.get("que", "")).contains("desarmando")), "espera: la están desarmando · %s" % str(g.plan))
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])
+
+## La escalera a la que no se llega: la torre queda de lado (como cualquier obra) y nunca sube desde lejos.
+func test_si_no_llega_a_la_escalera_no_sube() -> void:
+	var keep := [Clock.day, Clock.hour]
+	Clock.day = 10
+	Clock.hour = 10.0
+	var ladder := Watchtower.ladder({"id": 1, "tipo": "torre_vigia", "pos": Vector3(60, 5, 60), "yaw": 0.0})
+	var cut := func(a: Vector3, b: Vector3) -> PackedVector3Array:
+		if Vector2(b.x - ladder.x, b.z - ladder.z).length() < 1.0:
+			return PackedVector3Array([a, Vector3(b.x, a.y, b.z + 12.0)])   # el camino se corta 12 m antes
+		return PackedVector3Array([a, Vector3(b.x, a.y, b.z)])
+	var x := _tower_world(Vector3(60, 5, 95), cut)
+	var g: Person = x.g
+	var sim: PeopleSim = x.sim
+	var blocked := false
+	var up_far := false
+	for i in 900:
+		sim.step(0.1)
+		if x.s.blocked(x.tid, sim.now_hours()): blocked = true
+		if String(g.current_step().get("k", "")) == "vigilar" and not g.walking: up_far = true
+	assert_true(blocked, "la torre queda de lado un rato")
+	assert_false(up_far, "no sube desde lejos")
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])
+
+## Arriba: mira hacia lo que le tira y tensa el arco; se lo elige y se lo marca donde se lo ve.
+func test_arriba_mira_tensa_y_se_lo_marca_donde_esta() -> void:
+	var g := _guard(Vector3(60, 5, 62.3))
+	var top := Vector3(60, 9, 59.9)
+	var st := Plan.watch(1, top, 30.0, "vigila")
+	g.plan = [st]
+	g.step = 0
+	g.walking = false
+	assert_eq(g.perched_at(), top, "se lo ve arriba")
+	st["apunta"] = true
+	st["tiro"] = Hunting.DRAW_S
+	var pose := PeopleView.hunt_pose(st, 0.0)
+	assert_eq(pose.y, 1.0, "el arco arriba")
+	assert_gt(pose.z, 0.9, "la cuerda tensa")
+	st["apunta"] = false
+	assert_lt(PeopleView.hunt_pose(st, 0.0).z, 0.01, "sin nada a tiro, no tensa")
+	var tower := {"id": 1, "tipo": "torre_vigia", "pos": Vector3(60, 5, 60), "yaw": 0.0}
+	var seg := SiteCard.worker_segments(tower, [g], func(_x, _z): return 5.0, 10.0)
+	assert_gt(float(seg[0][1].y), top.y, "la línea de la ficha llega arriba, no al pie de la escalera")
+	g.walking = true
+	assert_eq(g.perched_at(), Vector3.INF, "caminando, en el piso")
+
+## La ficha y el fantasma: el medallón de la torre existe y el fantasma del ayuntamiento tiene modelo.
+func test_el_medallon_de_la_torre_y_el_fantasma_del_ayuntamiento() -> void:
+	assert_true(ResourceLoader.exists(Toolbar.BUILDING_ICONS % "torre_vigia"), "el medallón de la ficha")
+	assert_true(ResourceLoader.exists(SitesView.MODELS % Sites.model_for({"tipo": TownHall.TIPO})), "el fantasma al ponerlo")
+	assert_eq(Sites.model_for({"tipo": "choza"}), HouseLevels.model(1))

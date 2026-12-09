@@ -101,9 +101,11 @@ func next_job(farm: Dictionary, from: Vector3, season: int, seeds: Dictionary, n
 	var reach := float(Sites.BUILDINGS.get(String(farm.get("tipo", "")), {}).get("area", 40.0))
 	# La semilla que todavía piden los campos que ya se empezaron a sembrar: un campo nuevo se empieza
 	# solo si alcanza para él entero (el revisor: con semilla para uno, se sembraban dos a medias)
+	# Empezado cuenta desde que un labrador tomó una franja, no desde que la terminó (fase 5 de Gemini, 8-dic: mientras el
+	# primero caminaba a su franja, el segundo empezaba otro campo con la misma semilla)
 	var committed := {}
 	for f in fields:
-		if String(f.stage) == "arado" and float(f.work) > 0.0 and not f.get("rest", false):
+		if String(f.stage) == "arado" and _sowing_started(f) and not f.get("rest", false):
 			var c := Farming.planned(f)
 			committed[c] = float(committed.get(c, 0.0)) + Farming.seed_need(f, c) * (1.0 - float(f.work))
 	var best := {}
@@ -114,7 +116,7 @@ func next_job(farm: Dictionary, from: Vector3, season: int, seeds: Dictionary, n
 		var crop := Farming.planned(f)
 		var task := Farming.next_task(f, season, float(seeds.get(crop, 0.0)))
 		if task == "": continue
-		if task == "sembrar" and float(f.work) <= 0.0 and float(seeds.get(crop, 0.0)) - float(committed.get(crop, 0.0)) < Farming.seed_need(f, crop) - 0.001: continue
+		if task == "sembrar" and not _sowing_started(f) and float(seeds.get(crop, 0.0)) - float(committed.get(crop, 0.0)) < Farming.seed_need(f, crop) - 0.001: continue
 		var left := int(round((1.0 - float(f.work)) * Farming.cell_count(f))) - taken(int(f.id), task)
 		if left <= 0: continue
 		var key := Vector2(float(f.get("prioridad", 0)), -from.distance_to(f.pos))
@@ -123,12 +125,21 @@ func next_job(farm: Dictionary, from: Vector3, season: int, seeds: Dictionary, n
 			best = {"campo": int(f.id), "tarea": task, "celdas": mini(STRIP_CELLS, left)}
 	return best
 
+## ¿Se empezó a sembrar? Con trabajo hecho o con una franja de "sembrar" tomada.
+func _sowing_started(f: Dictionary) -> bool:
+	return float(f.work) > 0.0 or taken(int(f.id), "sembrar") > 0
+
 func reserve(id: int, task: String, cells: int, who: int) -> void:
 	release(who)
 	_strips[who] = [id, task, cells]
 
 func release(who: int) -> void:
 	_strips.erase(who)
+
+## Lo que quedó de lado vuelve a probarse (fase 3 de Gemini, 8-dic): cambió lo que tapa el paso (un portón, una obra
+## demolida) y la malla ya está al día.
+func clear_unreachable() -> void:
+	_blocked.clear()
 
 ## Un campo al que no se llega queda de lado un rato (como las obras); true la primera vez (para avisar una).
 func mark_unreachable(id: int, until: float) -> bool:

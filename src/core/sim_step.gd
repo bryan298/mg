@@ -43,6 +43,7 @@ static func due(frame: int, slot: int, every: int) -> bool:
 ## El tiempo juntado de una entidad que piensa cada tantos cuadros.
 class Lod extends RefCounted:
 	var acc: float = 0.0    ## tiempo de juego que todavía no gastó
+	var walked: float = 0.0   ## lo que ya caminó (PeopleSim._walk_only): el plan no lo vuelve a gastar, las necesidades sí (revisión de Gemini, 8-dic)
 	var slot: int = 0
 	func _init(p_slot: int = 0) -> void:
 		slot = p_slot

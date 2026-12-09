@@ -48,8 +48,12 @@ var stats := {"alertas": 0, "huidas": 0, "caminos": 0, "ataques": 0, "mordidas":
 ## una casa, si sale de su territorio más SUELTA m, o si cae (gana y se vuelve). Herido, huye a la guarida.
 const ATTACK_FROM: float = 9.0   ## al acecho hasta acá; desde acá corre y muerde
 const PACK_M: float = 50.0       ## los de la manada a menos de esto se suman
-const DUSK: float = 19.0         ## desde esta hora recorre su territorio (y hasta DAWN_W)
+const DUSK: float = 19.0         ## desde esta hora recorre su territorio (y hasta DAWN_W). La gente decide el rescate y el entierro con esta misma hora (Decider.wolves_out; fase 6 de Gemini, 8-dic: el rescate usaba las 20 del reloj; no se corrió la de los lobos para no facilitar el juego)
 const DAWN_W: float = 6.0
+
+## ¿Los lobos recorren su territorio a esta hora? (puro: la misma hora para ellos y para la gente)
+static func roams(hour: float) -> bool:
+	return hour >= DUSK or hour < DAWN_W
 const LAIR_M: float = 7.0        ## de día anda a menos de esto de la guarida
 const WAKE_S: float = 1.6        ## el echado tarda tanto en levantarse antes de ir (le da ventaja al que corre)
 const WOLF_HEAL: float = 0.004   ## de vida por s de juego (descansando, se repone en unos días de juego)
@@ -143,7 +147,7 @@ func _step(a: Dictionary, b: Dictionary, dt: float, folks: Array) -> void:
 ## Lo que decide (cada THINK_S): según quién tiene cerca y qué estaba haciendo.
 func _think(a: Dictionary, b: Dictionary, folks: Array) -> void:
 	var sp: Dictionary = Wildlife.SPECIES[a.especie]
-	var who := nearest(a.pos, folks)
+	var who := nearest(a.pos, folks, true)   # el caído no espanta (fase 2 de Gemini, 8-dic)
 	var d: float = who[1]
 	var p: Person = who[0]
 	var est := String(b.estado)
@@ -195,10 +199,11 @@ static func reach(p: Person) -> float:
 	return 0.45 if String(st.get("anim", "")) == "acechar" or String(st.get("k", "")) == "cazar" else 1.0
 
 ## La persona más cerca de `pos` (pura): [persona o null, distancia].
-static func nearest(pos: Vector3, folks: Array) -> Array:
+static func nearest(pos: Vector3, folks: Array, skip_fallen: bool = false) -> Array:
 	var best: Person = null
 	var best_d := INF
 	for p in folks:
+		if skip_fallen and p.fallen >= 0.0: continue
 		var d := Vector2(p.position.x - pos.x, p.position.z - pos.z).length()
 		if d < best_d:
 			best_d = d
@@ -371,7 +376,11 @@ func _think_wolf(a: Dictionary, b: Dictionary, folks: Array) -> void:
 		_walk_to(a, b, _lair_spot(den, b.rng), "huye")   # herido: a la guarida (y ahí se echa a reponerse: el revisor, se levantaba cada 0,4 s)
 		return
 	if float(a.get("vida", Fight.WOLF_HP)) <= Fight.WOLF_FLEE and est in ["echado", "quieto"]:
-		if float(b.t) >= float(b.wait) and est == "quieto": _enter(b, "echado")
+		if float(b.t) >= float(b.wait):
+			# Lejos de la guarida (al cargar, el que huía se echaba donde lo agarró el guardado: fase 4 de Gemini, 8-dic):
+			# vuelve. Cada `wait` y no cada pensamiento: si un muro no lo deja llegar, se echa un rato antes de probar
+			if _flat(a.pos, den) > LAIR_M * 2.0: _walk_to(a, b, _lair_spot(den, b.rng), "huye")
+			elif est == "quieto": _enter(b, "echado")
 		return   # herido, descansa junto a la guarida: ni ronda ni ataca hasta reponerse
 	match est:
 		"huye":
@@ -381,12 +390,10 @@ func _think_wolf(a: Dictionary, b: Dictionary, folks: Array) -> void:
 			return
 		"acecha", "ataca":
 			var p: Person = people_sim.people.get_person(int(b.mira))
-			var leash: float = float(sp.suelta) if night else float(sp.suelta_dia)
-			if p == null or p.out_of_reach() or p.fallen >= 0.0 or _flat(p.position, den) > terr + leash:
+			if p == null or p.out_of_reach() or p.fallen >= 0.0 or _wolf_lets_go(a, p):
 				_walk_to(a, b, _lair_spot(den, b.rng), "vuelve")   # lo suelta: se metió en una casa, salió de su territorio o cayó
 				return
-			if float(b.get("despierta", 0.0)) > 0.0:   # se está levantando
-				b.despierta = float(b.despierta) - THINK_S
+			if float(b.get("despierta", 0.0)) > 0.0:   # se está levantando (el tiempo lo descuenta _bite_step)
 				b.pts = PackedVector3Array()
 				b.mira = p.id
 				return
@@ -413,7 +420,7 @@ func _think_wolf(a: Dictionary, b: Dictionary, folks: Array) -> void:
 	# Echado, quieto o recorriendo: ¿alguien en su territorio?
 	var see: float = float(sp.ve_noche) if night else float(sp.ve_dia)
 	for p in folks:
-		if p.fallen >= 0.0 or people_sim.people.get_person(p.id) == null: continue   # el que murió en este mismo cuadro (el revisor)
+		if p.fallen >= 0.0 or p.out_of_reach() or people_sim.people.get_person(p.id) == null: continue   # el que murió o se metió a cubierto en este mismo cuadro (el revisor; fase 2 de Gemini, 8-dic)
 		if _flat(p.position, a.pos) < see and _flat(p.position, den) <= terr + Wildlife.WOLF_WATCH_M:
 			_pack(a, p, "acecha")
 			return
@@ -437,6 +444,7 @@ func _pack(a: Dictionary, p: Person, est: String) -> void:
 		if int(o.lugar) != int(a.lugar) or String(o.especie) != "lobo": continue
 		var ob := _body(id)
 		if String(ob.estado) == "huye" or String(ob.estado) == est: continue
+		if float(o.get("vida", Fight.WOLF_HP)) <= Fight.WOLF_FLEE: continue   # el herido no se suma: se repone (fase 6 de Gemini, 8-dic: pasaba a atacar y contaba en la manada)
 		if id != a.id and _flat(o.pos, a.pos) > PACK_M: continue
 		if String(ob.estado) == "acecha" and est == "acecha": continue
 		if String(ob.estado) == "echado": ob.despierta = WAKE_S   # primero se levanta
@@ -453,12 +461,16 @@ func _pack(a: Dictionary, p: Person, est: String) -> void:
 func _bite_step(a: Dictionary, b: Dictionary, dt: float) -> void:
 	if float(a.get("vida", Fight.WOLF_HP)) < Fight.WOLF_HP and not String(b.estado) in ["ataca", "acecha"]:
 		a.vida = minf(float(a.vida) + WOLF_HEAL * dt, Fight.WOLF_HP)
+	if float(b.get("despierta", 0.0)) > 0.0:   # se está levantando: hasta que termina, no muerde (fase 6 de Gemini, 8-dic: mordía desde el suelo)
+		b.despierta = maxf(float(b.despierta) - dt, 0.0)
+		return
 	if String(b.estado) != "ataca": return
 	var p: Person = people_sim.people.get_person(int(b.mira))
 	if p == null or p.fallen >= 0.0 or p.out_of_reach(): return   # ya adentro de la casa, no (el revisor: lo mordían hasta que el lobo volvía a pensar)
 	var running: bool = p.current_step().get("huye", false) == true
 	if _flat(p.position, a.pos) > (Fight.LUNGE if running else Fight.REACH): return   # al que huye, de un salto (6-dic)
 	if not barriers.is_empty() and Walls.blocks_step(a.pos, p.position, barriers): return   # del otro lado de la empalizada, no (el revisor, 7-dic)
+	if _wolf_lets_go(a, p): return   # ya salió de su territorio: lo suelta al volver a pensar, y hasta entonces no lo muerde (fase 6 de Gemini, 8-dic)
 	b.bite_t = float(b.get("bite_t", 0.0)) - dt
 	if float(b.bite_t) > 0.0: return
 	b.bite_t = float(b.bite_t) + Fight.BITE_S
@@ -466,6 +478,15 @@ func _bite_step(a: Dictionary, b: Dictionary, dt: float) -> void:
 	stats.mordidas += 1
 	bit.emit(int(a.id), p.id, dmg)
 	if people_sim: people_sim.wolf_bite(p, int(a.id), dmg)
+
+## ¿El lobo `a` suelta a `p` porque salió de su territorio más `suelta` (de día, `suelta_dia`)? La correa: la miran el
+## pensamiento (lo suelta y vuelve) y la mordida (entre un pensamiento y otro no lo muerde afuera).
+func _wolf_lets_go(a: Dictionary, p: Person) -> bool:
+	var pl: Dictionary = wildlife.place(int(a.lugar))
+	if pl.is_empty(): return true
+	var sp: Dictionary = Wildlife.SPECIES.lobo
+	var night := Clock.hour >= DUSK or Clock.hour < DAWN_W
+	return _flat(p.position, pl.centro) > float(pl.radio) + (float(sp.suelta) if night else float(sp.suelta_dia))
 
 ## Un golpe o una flecha al lobo `id` desde `from` (PeopleSim): pierde vida; con poca, huye; sin, muere
 ## y queda su cuerpo (para el cazador). Al que lo ataca descansando, la manada lo ataca.
@@ -615,10 +636,8 @@ func _think_boar(a: Dictionary, b: Dictionary, folks: Array) -> void:
 			return
 		"carga":
 			var p: Person = people_sim.people.get_person(int(b.mira))
-			# Lo suelta: se metió en una casa, cayó, o se fue de su lugar. Al que lo hirió (el cazador, que le
-			# tira desde 22 m) lo persigue más lejos: medido con la persona, lo soltaba enseguida (el revisor)
-			var gone: bool = _flat(p.position, den) > reach_m if p != null and not bool(b.get("provocado", false)) else (p != null and _flat(a.pos, den) > reach_m + PROVOKED_M)
-			if p == null or p.out_of_reach() or p.fallen >= 0.0 or gone:
+			# Lo suelta: se metió en una casa, cayó, o se fue de su lugar (_boar_lets_go)
+			if p == null or p.out_of_reach() or p.fallen >= 0.0 or _boar_lets_go(a, b, p):
 				b.provocado = false
 				_walk_to(a, b, _wallow_spot(den, b.rng), "vuelve")
 				return
@@ -659,7 +678,7 @@ func _think_boar(a: Dictionary, b: Dictionary, folks: Array) -> void:
 	var who: Person = null
 	var best := INF
 	for p in folks:
-		if p.fallen >= 0.0 or p.carried_by >= 0: continue
+		if p.fallen >= 0.0 or p.carried_by >= 0 or p.out_of_reach() or people_sim.people.get_person(p.id) == null: continue   # muerto o a cubierto en este mismo cuadro (fase 2 de Gemini, 8-dic)
 		var d := _flat(p.position, a.pos)
 		if d < Fight.GRUNT_M * reach(p) and d < best and _flat(p.position, den) <= reach_m:
 			best = d
@@ -721,9 +740,10 @@ func _tusk_step(a: Dictionary, b: Dictionary, dt: float) -> void:
 		a.vida = minf(float(a.vida) + BOAR_HEAL * dt, Fight.BOAR_HP)
 	if String(b.estado) != "carga": return
 	var p: Person = people_sim.people.get_person(int(b.mira))
-	if p == null or p.fallen >= 0.0: return
+	if p == null or p.fallen >= 0.0 or p.out_of_reach(): return   # ya adentro o arriba de la torre, no: el jabalí lo deja al volver a pensar (como el lobo; revisión de Gemini, 8-dic)
 	if _flat(p.position, a.pos) > Fight.REACH: return
 	if not barriers.is_empty() and Walls.blocks_step(a.pos, p.position, barriers): return   # del otro lado de la empalizada, no (el revisor, 7-dic)
+	if _boar_lets_go(a, b, p): return   # ya se fue de lo que defiende: lo suelta al volver a pensar, y hasta entonces no lo corta (fase 6 de Gemini, 8-dic)
 	b.bite_t = float(b.get("bite_t", 0.0)) - dt
 	if float(b.bite_t) > 0.0: return
 	b.bite_t = float(b.bite_t) + Fight.TUSK_S
@@ -731,6 +751,16 @@ func _tusk_step(a: Dictionary, b: Dictionary, dt: float) -> void:
 	stats.colmillazos += 1
 	bit.emit(int(a.id), p.id, dmg)
 	if people_sim and people_sim.has_method("boar_gore"): people_sim.boar_gore(p, int(a.id), dmg)
+
+## ¿El jabalí `a` (que carga) suelta a `p` porque se fue de su lugar? Hasta su lugar más `suelta`, medido con la
+## persona; al que lo hirió (el cazador, que le tira desde 22 m) lo persigue más lejos, medido con el jabalí (medido con
+## la persona, lo soltaba enseguida: el revisor). La miran el pensamiento y el colmillazo.
+func _boar_lets_go(a: Dictionary, b: Dictionary, p: Person) -> bool:
+	var pl: Dictionary = wildlife.place(int(a.lugar))
+	if pl.is_empty(): return true
+	var reach_m: float = float(pl.radio) + float(Wildlife.SPECIES.jabali.suelta)
+	if bool(b.get("provocado", false)): return _flat(a.pos, pl.centro) > reach_m + PROVOKED_M
+	return _flat(p.position, pl.centro) > reach_m
 
 func _root_time(b: Dictionary) -> float:
 	return (b.rng as RandomNumberGenerator).randf_range(ROOT.x, ROOT.y)

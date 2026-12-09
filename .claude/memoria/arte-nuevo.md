@@ -40,7 +40,7 @@ Pedido del usuario del 1-dic. Las referencias están en `docs/referencias/`:
 - **2-dic, casas:** `salmar_kit.py` con revoque crema (`Adobe`), ventanas con marco y cruz, puertas de tablas, barril panzón, `props_crate`, yunque con forma y pozo de dos hiladas con tejadillo (estaba girado al revés). Sonda: `tools/sondas/sonda_casas.gd`. El campamento (`camp`) sigue con la carpa y la fogata de Kenney (`BuildingVisuals.MODEL_CAMP_*`).
 - **2-dic, campamento y capucha:** `camp_tent` y `camp_fire` en el kit (la vela sobre un remo, la fogata con trípode), que usa `BuildingVisuals._make_camp_visual`. La capucha de bloques, escalonada para que no parezca una caja. Sondas: `sonda_campamento.gd` y `sonda_sombreros.gd`.
 - **Lo que sigue en personas:**
-  - **Encorvar a los ancianos:** hoy caminan derechos; haría falta una pose aditiva o animaciones propias.
+  - ~~**Encorvar a los ancianos**~~: hecho en el reinicio (`Stoop`: `PeopleView` hornea a los `_anciano` encorvados).
   - **Más animaciones:** pescar, dormir, cargar; el ciclo de los animales salvajes.
   - **El buey que arrastra el carro** caminando (hoy el carro queda quieto junto al leñador).
   - **LOD lejano (2-dic):** los impostores del LOD 2 están APAGADOS en `VillagerManager3D`, así que la gente a más de 60 m desaparece. Las mallas estáticas ya se regeneraron desde los de bloques (`sonda_lod.gd`). Falta que el usuario decida si se encienden.
@@ -99,3 +99,10 @@ Pedido del usuario del 1-dic. Las referencias están en `docs/referencias/`:
 - **Ejes de la cabeza:** en el espacio local de `mixamorigHead` (`Idle_3`), la cara mira a +Z y arriba es +Y. En Blender, exportando Y-up, la cara mira a −Y y arriba es +Z.
 - **Cráneo:** el elipsoide de centro (0; −0,0375; 0,17) en Blender y radios (0,182; 0,19; 0,18). El cuello está a −0,125 y los hombros en x ±0,255, a −0,2 de alto.
 - **Cómo se midió:** `tools/sondas/medir_cabeza.gd`.
+
+## Antes de entregar un modelo: el contrato (8-dic)
+El código lee los modelos por nombre y no avisa si un nombre falta. Quien rehaga un modelo (también otro agente) corre
+`python3 tools/contrato_modelo.py --cambiados` y entrega la salida; con alguna FALLA el modelo no está terminado.
+Revisa piezas con nombre (Etapa_*, Lleno_N, Tapada, Luz, Rueda, Carga_*, Nivel_*, Capa_*, Hoja_izq…, con su origen y su geometría), materiales (los que el código nombra y
+los papeles piel/pelo/ropa de `BoneBake.role_of`), huesos, un hueso por vértice en la gente, animaciones, piso, centro,
+planta y triángulos (tope 30 %: más, solo con permiso del usuario). Ese archivo no se toca para que un modelo pase.

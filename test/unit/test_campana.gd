@@ -11,14 +11,14 @@ func _person(at: Vector3, years := 30.0) -> Person:
 	p.needs = {"saciedad": 100.0, "hidratacion": 100.0, "descanso": 100.0, "calor": 100.0}
 	return p
 
-## Una campana en (40, 5, 40) y dos chozas terminadas; la gente en `pp`.
-func _world(pp: People) -> Array:
+## Una campana en (40, 5, 40) y dos chozas terminadas (sin `chozas`, ninguna casa); la gente en `pp`.
+func _world(pp: People, chozas := true) -> Array:
 	var flat := TerrainData.new(60, 2.0)
 	for i in flat.heights.size(): flat.heights[i] = 5.0
 	var s := Sites.new()
 	var bell := s.place("campana", Vector3(40, 5, 40))
 	s.get_site(bell).estado = "lista"
-	for at in [Vector3(20, 5, 20), Vector3(60, 5, 20)]:
+	for at in ([Vector3(20, 5, 20), Vector3(60, 5, 20)] if chozas else []):
 		var h := s.get_site(s.place("choza", at))
 		h.estado = "lista"
 	var sim := PeopleSim.new()
@@ -65,6 +65,45 @@ func test_la_tocan_y_todos_adentro() -> void:
 	s.set_ringing(bell, false)
 	_run(sim, 3.0)
 	assert_true(folks.all(func(q): return not q.hidden()), "ya pasó: salen")
+	Clock.day = int(keep[0])
+	Clock.hour = float(keep[1])
+
+## Sin carpas (8-dic, docs/ALDEANOS.md 5.57): sin ninguna casa, el refugio de la campana es la manta de cada uno, a la
+## vista; se quedan ahí mientras suena y con "Ya pasó" vuelven a lo suyo. En una partida la campana llega con la casa
+## comunal, que pide dos chozas (docs/AYUNTAMIENTO.md): esto es lo que pasa si después se demuelen. El caso con casas lo
+## prueban test_la_tocan_y_todos_adentro y sonda_campana.
+func test_sin_casas_a_su_manta_a_la_vista() -> void:
+	var keep := [Clock.day, Clock.hour]
+	Clock.day = 10
+	Clock.hour = 10.0
+	var pp := People.new()
+	var folks: Array = []
+	for at in [Vector3(44, 5, 44), Vector3(30, 5, 30), Vector3(55, 5, 30)]:
+		var q := pp.add(_person(at))
+		q.plan = [Plan.wait(600.0, "junta bayas")]
+		folks.append(q)
+	var x := _world(pp, false)
+	var sim: PeopleSim = x[0]
+	var s: Sites = x[1]
+	var bell: int = x[2]
+	sim.mantas = [Vector3(76, 5, 80), Vector3(80, 5, 76), Vector3(84, 5, 80)]
+	s.set_ringing(bell, true)
+	_run(sim, 120.0)
+	assert_true(bool(s.get_site(bell).get("tocada", false)), "la tocaron")
+	var spots := {}
+	for q in folks:
+		var st: Dictionary = q.current_step()
+		assert_eq(String(st.get("k", "")), "refugiarse", "se refugia: %s" % str(st))
+		assert_true(st.get("raso", false) == true and not q.hidden(), "al raso, a la vista: %s" % str(st))
+		var manta: Vector3 = sim.manta_of(q)
+		assert_lt(Vector2(q.position.x, q.position.z).distance_to(Vector2(manta.x, manta.z)), 1.0, "junto a su manta")
+		spots[manta] = true
+	assert_eq(spots.size(), folks.size(), "cada uno en la suya")
+	_run(sim, 10.0)
+	assert_true(folks.all(func(q): return String(q.current_step().get("k", "")) == "refugiarse"), "se quedan mientras suena")
+	s.set_ringing(bell, false)
+	_run(sim, 3.0)
+	assert_true(folks.all(func(q): return String(q.current_step().get("k", "")) != "refugiarse"), "ya pasó: vuelven a lo suyo")
 	Clock.day = int(keep[0])
 	Clock.hour = float(keep[1])
 

@@ -11,6 +11,9 @@ extends RefCounted
 ##     manos + lo comido + lo podrido = lo del principio + lo cosechado (las pruebas lo cuentan).
 ## Las reservas no se guardan: al cargar nadie tiene; quien iba a una pila agarra al llegar si
 ## queda (Stocks.take sin reserva).
+## El piso de la receta (8-dic, `keep_of`): en la pila propia de un corral, lo que pide una tanda de su receta (la leche
+## del queso) no lo come ni se lo lleva nadie más que su obra; lo de más, sí. Todo lo que elige (free_of, pile_of,
+## available, free_by_kind, free_all) ya lo descuenta; lo que se pudre, no (se corta igual).
 
 signal changed(pile: int)          ## una pila cambió de tamaño (para dibujarla)
 
@@ -26,6 +29,10 @@ var spoiled_items := {}            ## tipo → lo que se pudrió que no es comid
 var seeds := {}                    ## cultivo → semilla (la siembra): las del naufragio y lo que la granja aparta de cada cosecha
 var gear_stash := {}               ## 7-dic (Archery): los arcos y las flechas del naufragio que todavía están en los baúles
 var _rot_news := {}                ## tipo → las que se pudrieron desde el último aviso (se guarda: el aviso de esa noche las cuenta)
+## tipo → lo que volvió de una mano sin ninguna pila abierta de su tipo (la del único gallinero, demolido: fase 5 de
+## Gemini, 8-dic; antes caía en la pila 0 y los huevos se volvían galletas). Se guarda y entra en la primera pila de
+## su tipo que se abra (add_pile, take_loose_into).
+var loose := {}
 var _held := {}                    ## persona → pila reservada
 var _held_n := {}                  ## persona → cuántas reservó ahí (varias con la carretilla, 10·2; si no, 1)
 var _reserved: Array[int] = []     ## pila → cuántas reservadas
@@ -48,6 +55,7 @@ func setup(camp_piles: Array) -> void:
 	spoiled.clear()
 	spoiled_items.clear()
 	_rot_news.clear()
+	loose.clear()
 	seeds = PeopleBalance.SEEDS_START.duplicate()
 	gear_stash = PeopleBalance.SHIPWRECK_GEAR.duplicate()
 	for c in camp_piles:
@@ -81,10 +89,25 @@ static func catalog(kind: String) -> Dictionary:
 static func is_food(kind: String) -> bool:
 	return PeopleBalance.FOODS.has(kind)
 
-## Las raciones de una pila que nadie reservó.
-func free_of(pile: int) -> int:
+## Las raciones de una pila que nadie reservó y que se pueden sacar: sin el piso de la receta de su obra (`keep_of`).
+## `owner`: la obra para cuya receta se pregunta (la cabrera que va a buscar la leche de SU corral): para ella no hay piso.
+func free_of(pile: int, owner: int = -1) -> int:
+	return maxi(_loose(pile) - keep_of(pile, owner), 0)
+
+## Lo que nadie reservó, contando el piso (puro con los datos): lo que se pudre (el piso también se corta: guardarlo no
+## lo conserva) y lo que saca el que lo reservó.
+func _loose(pile: int) -> int:
 	if pile < 0 or pile >= piles.size(): return 0
 	return maxi(int(piles[pile].n) - _reserved[pile], 0)
+
+## El piso de una pila (8-dic, decisión del usuario: "que la gente no saque de la pila del corral lo que necesita la
+## receta, como ya se hace con la leña de los puestos"): en la pila propia de un corral, lo que pide una tanda de su
+## receta (la leche del queso: Livestock.recipe_floor) queda para la receta; nadie lo come ni se lo lleva. Lo que pasa
+## de ahí, sí. Para la obra dueña (`owner`), no hay piso: es su receta. Se pone al armar la pila (add_pile) y no se guarda.
+func keep_of(pile: int, owner: int = -1) -> int:
+	if pile < 0 or pile >= piles.size(): return 0
+	if owner >= 0 and int(piles[pile].get("obra", -1)) == owner: return 0
+	return int(piles[pile].get("piso", 0))
 
 ## Los tipos de comida que tienen raciones libres.
 func available() -> Array:
@@ -93,10 +116,11 @@ func available() -> Array:
 		if is_food(piles[i].tipo) and free_of(i) > 0 and not piles[i].tipo in out: out.append(piles[i].tipo)
 	return out
 
-## Cualquier cosa → libres (todas sus pilas): lo que se puede llevar a una obra.
-func free_all() -> Dictionary:
+## Cualquier cosa → libres (todas sus pilas): lo que se puede llevar a una obra. `owner`: como en free_of (lo que ve
+## un taller para su receta, con su propio piso: la ficha del corral de cabras).
+func free_all(owner: int = -1) -> Dictionary:
 	var out := {}
-	for i in piles.size(): out[piles[i].tipo] = int(out.get(piles[i].tipo, 0)) + free_of(i)
+	for i in piles.size(): out[piles[i].tipo] = int(out.get(piles[i].tipo, 0)) + free_of(i, owner)
 	return out
 
 ## Comida → raciones libres (todas sus pilas).
@@ -106,12 +130,13 @@ func free_by_kind() -> Dictionary:
 		if is_food(piles[i].tipo): out[piles[i].tipo] = int(out.get(piles[i].tipo, 0)) + free_of(i)
 	return out
 
-## La pila con raciones libres de `kind` más cerca de `from` (-1 si no hay).
-func pile_of(kind: String, from: Vector3) -> int:
+## La pila con raciones libres de `kind` más cerca de `from` (-1 si no hay). `owner`: como en free_of (sin el piso de
+## la receta de esa obra).
+func pile_of(kind: String, from: Vector3, owner: int = -1) -> int:
 	var best := -1
 	var best_d := INF
 	for i in piles.size():
-		if piles[i].tipo != kind or free_of(i) <= 0: continue
+		if piles[i].tipo != kind or free_of(i, owner) <= 0: continue
 		var d: float = from.distance_to(piles[i].uso)
 		if d < best_d:
 			best_d = d
@@ -121,9 +146,10 @@ func pile_of(kind: String, from: Vector3) -> int:
 ## Reserva una ración de `pile` para `who` (suelta la que tuviera). false si no queda libre.
 ## Reserva `n` de `pile` para `who` (las que haya libres, hasta `n`; con la carretilla, varias: si no,
 ## el segundo que llegaba a una pila corta volvía de un viaje "carga 4" con uno solo, el revisor).
+## Sin mirar el piso (8-dic): quien reserva ya eligió con free_of/pile_of, y la cabrera reserva la tanda de SU corral.
 func reserve(pile: int, who: int, n: int = 1) -> bool:
 	release(who)
-	var k := mini(maxi(n, 1), free_of(pile))
+	var k := mini(maxi(n, 1), _loose(pile))
 	if k <= 0: return false
 	_held[who] = pile
 	_held_n[who] = k
@@ -155,11 +181,13 @@ func take(pile: int, who: int) -> String:
 	return piles[pile].tipo
 
 ## Saca hasta `n` de `pile` (lo reservado se suelta al sacar la primera y entra en las siguientes).
-## Devuelve cuántas sacó (0 si nada).
+## Devuelve cuántas sacó (0 si nada). Lo reservado sale aunque esté en el piso (la tanda de la cabrera); lo de más (comer
+## hasta llenarse, la carga de la despensa), solo de lo libre arriba del piso (8-dic).
 func take_n(pile: int, who: int, n: int) -> int:
+	var held := int(_held_n.get(who, 0)) if int(_held.get(who, -1)) == pile else 0
 	if take(pile, who) == "": return 0
 	var got := 1
-	while got < n and free_of(pile) > 0 and int(piles[pile].n) > 0:
+	while got < n and ((got < held and _loose(pile) > 0) or free_of(pile) > 0) and int(piles[pile].n) > 0:
 		piles[pile].n = int(piles[pile].n) - 1
 		got += 1
 	if got > 1: changed.emit(pile)
@@ -172,24 +200,45 @@ func converted(from_kind: String, n_from: int, to_kind: String, n_to: int) -> vo
 	harvested(to_kind, n_to)
 
 ## Lo que estaba en la mano vuelve a una pila de su tipo: la más cerca de `near` si se sabe dónde
-## está (si no, la primera de su tipo; si no hay ninguna, la primera pila). Nada se pierde. Antes
-## volvía siempre a la primera: la leña que no entraba en una casa saltaba al campamento.
+## está (si no, la primera de su tipo). Nada se pierde. Antes volvía siempre a la primera: la leña que no
+## entraba en una casa saltaba al campamento. Sin ninguna pila abierta de su tipo, a `loose` (nunca a otra pila:
+## los huevos del gallinero demolido se volvían galletas, fase 5 de Gemini).
 func put_back(kind: String, n: int = 1, near: Vector3 = Vector3.INF) -> void:
-	if piles.is_empty() or kind == "" or n <= 0: return
+	if kind == "" or n <= 0: return
 	var to := drop_pile(kind, near) if near != Vector3.INF else -1
-	if to < 0: to = maxi(pile_for(kind), 0)
+	if to < 0: to = pile_for(kind)
+	if to < 0:
+		keep_loose(kind, n)
+		return
 	piles[to].n = int(piles[to].n) + n
 	changed.emit(to)
+
+## Lo que no tiene pila de su tipo donde ir, aparte (ver `loose`). Lo que no está en el catálogo, no.
+func keep_loose(kind: String, n: int) -> void:
+	if n <= 0 or catalog(kind).is_empty(): return
+	loose[kind] = int(loose.get(kind, 0)) + n
+
+## Se abrió (o se reabrió) la pila `i`: lo suelto de su tipo entra ahí.
+func take_loose_into(i: int) -> void:
+	if i < 0 or i >= piles.size() or bool(piles[i].get("cerrada", false)): return
+	var kind := String(piles[i].tipo)
+	var n := int(loose.get(kind, 0))
+	if n <= 0: return
+	loose.erase(kind)
+	piles[i].n = int(piles[i].n) + n
+	changed.emit(i)
 
 ## Una pila nueva (las de un depósito terminado: paso 9.2). Devuelve su índice. `roof`: bajo techo
 ## (las del granero, 10c): se pudre a HOME_ROT, como la despensa.
 ## `cap`: el tope de lo que guarda la obra entera (el almacén y el granero, 5.35; 0 = sin tope): con la obra
 ## llena, nadie deja más en sus pilas si hay otra pila del mismo tipo (drop_pile).
-func add_pile(kind: String, xf: Transform3D, use: Vector3, owner: int = -1, roof: bool = false, cap: int = 0) -> int:
+## `keep`: el piso de la receta (keep_of; la leche del corral de cabras: Livestock.recipe_floor).
+func add_pile(kind: String, xf: Transform3D, use: Vector3, owner: int = -1, roof: bool = false, cap: int = 0, keep: int = 0) -> int:
 	var info: Dictionary = catalog(kind)
-	piles.append({"tipo": kind, "uso": use, "centro": xf.origin, "n": 0, "inicial": 0, "lleno": maxi(int(info.get("lleno", 1)), 1), "xf": xf, "obra": owner, "techo": roof, "tope": maxi(cap, 0)})
+	piles.append({"tipo": kind, "uso": use, "centro": xf.origin, "n": 0, "inicial": 0, "lleno": maxi(int(info.get("lleno", 1)), 1), "xf": xf, "obra": owner, "techo": roof, "tope": maxi(cap, 0), "piso": maxi(keep, 0)})
 	_reserved.append(0)
 	changed.emit(piles.size() - 1)
+	take_loose_into(piles.size() - 1)
 	return piles.size() - 1
 
 ## La pila de `kind` más cerca de `near`, aunque esté vacía (adonde se lleva lo cosechado). No la de un
@@ -264,7 +313,7 @@ func deposit(kind: String, n: int) -> bool:
 	changed.emit(to)
 	return true
 
-## Cuánto hay de un tipo en las pilas.
+## Cuánto hay de un tipo en las pilas (sin lo suelto, `loose`: de ahí nadie lo saca).
 func amount(kind: String) -> int:
 	var n := 0
 	for p in piles:
@@ -329,14 +378,14 @@ func rot(hours: float, air_c: float, wet: float = 0.0) -> void:
 	for i in piles.size():
 		var pile: Dictionary = piles[i]
 		if not is_food(pile.tipo) and not catalog(pile.tipo).has("vida"): continue   # las gavillas también (la siembra)
-		var free := free_of(i)
+		var free := _loose(i)   # el piso de la receta también se pudre (8-dic): guardarlo para el queso no lo conserva
 		if free <= 0:
 			pile["podre"] = minf(float(pile.get("podre", 0.0)), 0.999)   # nada que se pudra ahora: no junta
 			continue
 		var under := PeopleBalance.HOME_ROT if pile.get("techo", false) else 1.0   # el granero (10c): bajo techo, como la despensa
 		var acc: float = float(pile.get("podre", 0.0)) + PeopleBalance.rot_per_day(pile.tipo, free, air_c, 0.0 if pile.get("techo", false) else wet) * under * hours / 24.0
 		var gone := 0
-		while acc >= 1.0 and free_of(i) > 0:
+		while acc >= 1.0 and _loose(i) > 0:
 			acc -= 1.0
 			pile.n = int(pile.n) - 1
 			gone += 1
@@ -350,8 +399,8 @@ func rot(hours: float, air_c: float, wet: float = 0.0) -> void:
 ## Cuántas raciones de esta pila se pudren por día con este aire (para los paneles).
 func rot_rate(pile: int, air_c: float, wet: float = 0.0) -> float:
 	if pile < 0 or pile >= piles.size(): return 0.0
-	if piles[pile].get("techo", false): return PeopleBalance.rot_per_day(piles[pile].tipo, free_of(pile), air_c, 0.0) * PeopleBalance.HOME_ROT
-	return PeopleBalance.rot_per_day(piles[pile].tipo, free_of(pile), air_c, wet)
+	if piles[pile].get("techo", false): return PeopleBalance.rot_per_day(piles[pile].tipo, _loose(pile), air_c, 0.0) * PeopleBalance.HOME_ROT
+	return PeopleBalance.rot_per_day(piles[pile].tipo, _loose(pile), air_c, wet)
 
 ## Las de todas las pilas, por día.
 func rot_rate_all(air_c: float, wet: float = 0.0) -> float:
@@ -421,7 +470,7 @@ func warning(people: int, stored: int = 0) -> String:
 func save_state() -> Dictionary:
 	return {"pilas": piles.map(func(p): return {"tipo": p.tipo, "n": p.n, "obra": p.get("obra", -1), "podre": snappedf(float(p.get("podre", 0.0)), 0.0001)}),
 		"comido": eaten.duplicate(), "cosechado": produced.duplicate(), "usado": used.duplicate(), "podrido": spoiled.duplicate(), "podrido_hoy": _rot_news.duplicate(),
-		"semillas": seeds.duplicate(), "podrido_cosas": spoiled_items.duplicate(), "equipo_naufragio": gear_stash.duplicate()}
+		"semillas": seeds.duplicate(), "podrido_cosas": spoiled_items.duplicate(), "equipo_naufragio": gear_stash.duplicate(), "sueltos": loose.duplicate()}
 
 func load_state(d: Dictionary) -> void:
 	_held.clear()
@@ -484,5 +533,10 @@ func load_state(d: Dictionary) -> void:
 	var today = d.get("podrido_hoy", {})
 	if today is Dictionary:
 		for k in today:
-			if PeopleBalance.FOODS.has(k): _rot_news[k] = maxi(int(today[k]), 0)
+			if not catalog(k).is_empty(): _rot_news[k] = maxi(int(today[k]), 0)   # también las gavillas (fase 4 de Gemini, 8-dic)
+	loose.clear()
+	var lo = d.get("sueltos", {})
+	if lo is Dictionary:
+		for k in lo: keep_loose(String(k), clampi(SaveGame.whole(lo, String(k), 0), 0, 100000))
+	for i in piles.size(): take_loose_into(i)   # con la obra de su tipo que la partida ya tenía
 	for i in piles.size(): changed.emit(i)

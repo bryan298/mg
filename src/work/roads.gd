@@ -761,6 +761,10 @@ func work(id: int, k: int, who: int, gone: Dictionary, a: float = -1.0) -> bool:
 		finished.emit(id)
 	return true
 
+## Lo que quedó de lado vuelve a probarse (fase 3 de Gemini, 8-dic): cambió lo que tapa el paso.
+func clear_unreachable() -> void:
+	_blocked.clear()
+
 ## Un tramo al que no se llega queda de lado un rato; true la primera vez (para avisar una).
 func mark_unreachable(id: int, k: int, until: float) -> bool:
 	var key := "%d|%d" % [id, k]

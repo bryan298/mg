@@ -2,8 +2,13 @@ extends SceneTree
 const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de juego con paso fijo (reloj_sonda.gd)
 ## La campana en el juego (paso 12c-3; docs/ALDEANOS.md 5.21; docs/referencias/fase12/amenazas_3_lobos.jpg,
 ## panel ALARM). El poste de la campana junto al campamento (foto). El jugador la toca desde su ficha: el
-## más cerca corre a la soga y la toca, la campana se balancea (foto) y todos se meten en una casa o una
-## carpa (foto: la plaza vacía); el cazador sale. "Ya pasó": vuelven a lo suyo. Se guarda sonando.
+## más cerca corre a la soga y la toca, la campana se balancea (foto) y todos se meten en la casa más cerca
+## (foto: la plaza vacía); el cazador sale. "Ya pasó": vuelven a lo suyo. Se guarda sonando.
+## Desde el 8-dic no hay carpas (docs/ALDEANOS.md 5.57): sin ninguna casa el refugio de la campana es la manta, a la
+## vista. Pero la campana se desbloquea con la casa comunal, que pide 2 chozas con gente (docs/AYUNTAMIENTO.md, nivel
+## 1): en una partida, al ponerla, siempre hay casas. Por eso la sonda levanta dos chozas terminadas antes de ponerla
+## (las sondas corren con todo desbloqueado, Sites.unlock_all). El caso sin casas (si después se demuelen), a la
+## manta, lo prueba test_campana.
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_campana.gd -- semilla=1234
 var OUT: String = _fotos() + "/salmar_sondas/reinicio/campana/"
@@ -16,6 +21,7 @@ var fails := 0
 var bell := -1
 var ringer = null
 var swung := 0.0
+var huts: Array = []
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -37,6 +43,28 @@ func _outside() -> Array:
 func _bell_node():
 	var n = m.sites_view.find_child("Campana", true, false)
 	return n
+func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+## Una choza terminada cerca del campamento, lejos de las otras (como en sonda_carpa); -1 si no hay lugar.
+func _hut(taken: Array) -> int:
+	m.build_tool.tipo = "choza"
+	for ring in range(16, 90, 3):
+		for k in 24:
+			var q: Vector3 = t.spawn + Vector3(cos(k * TAU / 24.0 + 0.4), 0, sin(k * TAU / 24.0 + 0.4)) * float(ring)
+			var far := true
+			for o in taken:
+				if _flat(o, q) < 9.0: far = false
+			if not far or m.build_tool.check(q) != "": continue
+			taken.append(q)
+			var id: int = m.build_tool.place_at(q)
+			var s = m.sites.get_site(id)
+			s.llego = m.sites.pide_of(s).duplicate()
+			s.trabajo = m.sites.work_of(s)
+			s.estado = "lista"
+			m.sites.changed.emit(id)
+			return id
+	return -1
 
 func _process(_d: float) -> bool:
 	if Reloj.ms() > 600000: print("FALLA TIMEOUT en la fase %d" % fase); quit(1); return false
@@ -49,6 +77,11 @@ func _process(_d: float) -> bool:
 			clock.hour = 10.0
 			m.weather.force_now("despejado")
 			m.people_view.force_tier = "cerca"
+			# Las dos chozas que pide la casa comunal, que es la que desbloquea la campana (ver arriba)
+			var taken: Array = []
+			huts.append(_hut(taken))
+			huts.append(_hut(taken))
+			_check("dos chozas terminadas", huts.size() == 2 and huts.min() >= 0, str(huts))
 			m.build_tool.tipo = "campana"
 			var q := Vector3.INF
 			for r in range(10, 40, 2):

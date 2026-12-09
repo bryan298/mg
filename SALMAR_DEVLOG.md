@@ -4473,6 +4473,93 @@ El usuario preguntó qué cosa básica faltaba y eligió las cuatro primeras: de
 - Una segunda revisión: la casa que ofrecía crecer sin el ayuntamiento necesario, textos de "casa" en la mejora del ayuntamiento, el aviso de lo que desbloquea la casa comunal y el equipo del naufragio para la arquería; además, la casa comunal ahora pide de verdad 2 chozas con gente. Todo arreglado. El disco se llenó con fotos de sondas: se borraron las carpetas temporales `/tmp/salmar_*` (con permiso del usuario).
 - 1000 pruebas; `sonda_torre` (30) y las sondas que tocaban la carpa (campamento, enfermedad) pasaron al raso. Sin emulación: lo nuevo va a `docs/POR_MEDIR.md`.
 
+## El contrato de los modelos (8 de diciembre)
+
+- El usuario quiere darle el arte (modelos y animaciones) a otro agente, Gemini, sin que toque la lógica. El riesgo: el código lee los modelos por nombre y, si un nombre se pierde, `find_child` devuelve null y el juego sigue sin quejarse (la carbonera sin etapas, toda la gente con la misma piel).
+- `tools/contrato_modelo.py` (Python 3 puro, sin Blender ni librerías; corre en la Mac y en la PC): compara cada `.glb` contra el de `reinicio` (`--cambiados` revisa todos los que difieren) y sale con 1 si hay una FALLA:
+  - las piezas que el código busca (los textos de las líneas con `find_child`/`get_node`/`NodePath`, con los patrones `Lleno_%d` y los prefijos `"Etapa_" + k`);
+  - los materiales que el código lee por nombre (los archivos con `resource_name`) y que no se pierda ningún papel de `BoneBake.role_of` (piel, pelo, ropa; las palabras se leen de `bone_bake.gd`);
+  - los huesos y las animaciones (ninguno se puede perder);
+  - un hueso por vértice si el viejo lo cumplía (lo exige el horneado de la gente);
+  - el piso (5 cm), el centro de la planta (15 cm), la planta (no crece más de un 5 %) y los triángulos (tope 30 %, más solo con permiso del usuario).
+- Verificado: los 335 modelos de hoy contra sí mismos no dan nada (3,4 s); `tools/test_contrato_modelo.py` (19 pruebas) rompe modelos reales de cada forma (una etapa de la carbonera, la rueda de la carretilla, el pelo del aldeano, un hueso, un vértice con dos huesos, una animación, levantarlo, correrlo, agrandarlo, el doble de triángulos) y el chequeo lo dice en cada caso; contra git (`--ref`) con el jabalí que ganó dos animaciones.
+
+## La revisión de Gemini (8 de diciembre)
+
+- El usuario le dio a Gemini el repo para que revisara el commit `e4bd538` (solo lectura, con un pedido con reglas: citar archivo:línea, separar seguro de sospecha). Dejó `revision_gemini.md` con 10 hallazgos y los 10 resultaron reales: verificados contra el código y, los de la simulación, con pruebas que los reproducían (el vigía decidía 53 veces en 2 s con la torre marcada para demoler; subía a vigilar a 12 m de la escalera; el que duerme al raso seguía durmiendo con el gruñido del jabalí).
+- Arreglados:
+  - el gruñido despierta al que duerme al raso (`boar_grunt` usa `out_of_reach`, como lo que ve el jabalí) y el colmillo no alcanza al que ya entró o subió (como el lobo);
+  - la escalera a la que no se llega deja la torre de lado (`vigilar` en `_unreachable_work`) y nadie sube desde lejos;
+  - con la torre marcada para demoler, el vigía espera abajo ("la están desarmando") en vez de re-decidir en cada cuadro;
+  - al herido lo llevan a la casa más cerca o, sin casas, a su manta (`_bed_near` ya no usa las carpas viejas);
+  - las mantas se rearman al cargar (`PeopleSim.restore_mantas`, desde los planes);
+  - el fantasma del ayuntamiento (y de la casa) usa el modelo de su primer nivel (`Sites.model_for`);
+  - la ficha de la torre: su medallón (`assets/ui/buildings/torre_vigia.png`, de `salmar_iconos.py`), lo que hace el vigía (`Watchtower.watch_text`) y sin "En su pila";
+  - el vigía arriba con el arco y el carcaj, mirando y tensando hacia lo que le tira; se lo elige con clic y se lo marca arriba (`Person.perched_at`);
+  - `docs/AYUNTAMIENTO.md` decía que la alarma no despierta al de la manta: sí lo despierta.
+- Un revisor independiente confirmó los diez y encontró dos detalles, arreglados: con todas las mantas tomadas el rescate iba a la puerta de una carpa vieja (ahora al centro del campamento) y, al cargar, al acostado lejos de toda manta se le dibujaba una en otro lado.
+- 1008 pruebas (8 nuevas); `sonda_torre` (35, con el vigía de cerca y la ficha de la torre).
+- El plan para que siga auditando, por fases y de lo básico (el aldeano) a lo demás, con las clases de error que ya aparecieron: `docs/AUDITORIA_GEMINI.md`.
+- El chequeo del contrato de los modelos (`tools/contrato_modelo.py`) pasó por su propia revisión: fallaba abierto si git no encontraba la rama base, y no protegía las piezas que el código busca con comodines (`Nivel_*`, `Capa_*`) o en listas (`Hoja_izq`, `Carga_lena`), ni lo que hornea la gente (una sola malla, el hueso del slot 0). Corregido; 37 pruebas.
+
+## La fase 1 de la auditoría de Gemini: el aldeano (8 de diciembre)
+
+- `revision_gemini_fase_1.md`: 11 hallazgos, los 11 reales. Los de simulación, reproducidos con pruebas antes de tocar nada; los de puntajes, con las cuentas de las constantes de verdad. El apartado de Delfina son hipótesis (bien marcadas así): solo se confirmó que hay 20 nombres de mujer y se repiten; lo demás espera la traza `quien=Delfina`.
+- Arreglados:
+  - **lejos de la cámara** (más de 90 m) el tiempo caminado no gastaba hambre, sed, frío ni descanso, y el que huía no corría (`SimStep.Lod.walked`, `think(p, dt, walked)`; `_walk_only` con `corre`/`lento`). Cambia las mediciones del año emulado: la gente lejos gastaba de menos;
+  - **el carbón** para la casa fría se cortaba en bucle (`_urgent` reconocía el viaje por el texto "guarda leña"; ahora la marca `fuego`);
+  - **el paciente** de la curandera se levanta con hambre o sed (se moría acostado), y **el refugiado** junto a una guarida sale con hambre o sed (no salía nunca);
+  - **la manta al raso** no abriga más que trabajar: abrigarse ahí vale 0 (`Decider.shelter_score`); los sin casa dejaban la obra de su choza para helarse igual. Venía de sacar las carpas;
+  - **la leña primero** solo si la casa fría no abriga, y con hambre o sed fuertes ni la leña, ni el rescate, ni dormir le ganan a comer o tomar (`strong_need_score`);
+  - **la despensa** de su casa cuenta para despertarse y para cortar (`_food_left(p)`, `has_water(p)`);
+  - **el abrigo** es el de la casa donde entró (`shelter_of` con la casa del paso); la regla de la carpa más cerca se fue;
+  - **el mercader** que reparte se corta con hambre fuerte (`_keeps`: solo lo que le queda del plan, y la despensa ajena no cuenta);
+  - la cuna a los 2 años, el ánimo que nombra el dormir al raso y frena los oficios nuevos, un comentario viejo.
+- 1018 pruebas (10 nuevas en `test_revision_fase1.gd`); una prueba de la mudanza pasó de la carpa a la manta al raso.
+- Un revisor independiente no encontró bucles; dejó dos sospechas, cerradas: levantarse de la cama con hambre o sed, una vez por hora como mucho (sin comida que le sirva iba y venía), y del refugio no sale si un lobo lo está acechando.
+- Las 77 sondas con paso fijo: 1158 OK. Siete sondas tienen fallas (almacén 1, bueyes 3, campana 1, carpa 7, corrales 2, obra 1, plaza 1), **las mismas, una por una, en el commit `e4bd538`** (una copia aparte, corrida igual): no las trajo lo de hoy, ya estaban.
+- Arregladas por tres agentes, cada uno en una copia aparte con su parche, revisado y aplicado:
+  - **carpa y campana** (la sonda): esperaban el aviso "en la carpa" y que con la campana todos quedaran escondidos; desde el 8-dic el aviso dice "duermen al raso… Hacé otra choza" y, sin casas, el refugio es la manta a la vista. La sonda de la campana levanta las dos chozas que pide la casa comunal (la que desbloquea la campana); el caso sin casas lo prueba `test_sin_casas_a_su_manta_a_la_vista`. Las fases 6 y 7 de esa sonda no corrían desde el 8-dic (la 5 cortaba): ahora corren bien;
+  - **almacén y corrales** (la sonda medía mal): los 2 atados que "faltaban" los llevó una vecina a su choza (legítimo: la conservación ahora cuenta pilas, manos, casas, lo quemado y lo gastado), y los huevos y el queso sí se hacían pero se comían antes de contarlos (ahora cuenta lo producido);
+  - **bueyes y obra** (la sonda): el aviso de los bueyes salía antes de que la sonda empezara a contar; la cerca se mide con 42 caminos de adentro hacia afuera (ninguno la cruza) en vez de una distancia al borde de la malla;
+  - **plaza** (el juego): la ronda se giraba hacia cada uno que llegaba, los lugares no coincidían y la de adentro se llenaba con siete; ahora los lugares son fijos (`Decider.ring_start`), prueba `test_la_ronda_de_la_plaza_entra_a_diez`. `around` tiene otros ~20 usos (puertas, mesas) con el mismo giro: sin revisar.
+- Todo junto: 1020 pruebas; las ocho sondas tocadas, 0 fallas.
+- Queda para decidir con el usuario: la leche y los huevos se comen antes de juntar para el queso (en tres días, 13 jarros ordeñados y 9 tomados; una sola tanda de queso), contra "lo que llega al invierno es el queso" (5.47).
+
+## Las fases 2 y 3 de la auditoría de Gemini: los estados y llegar o no llegar (8 de diciembre)
+
+- `revision_gemini_fase_2.md` (8 hallazgos) y `_3.md` (6): todos reales. Dos de la fase 2 valen menos de lo que decía (una ventana de un cuadro); de la fase 3, dos se reprodujeron con pruebas antes de tocar nada (con el camino cortado a 25 m de su casa se acostaba "adentro" en medio del campo; el rescatador de un caído encerrado decidió 28 veces en 30 s). Se escribieron antes de los arreglos de la fase 1 y ninguno quedó resuelto por ellos.
+- Fase 2, arreglado:
+  - al cazador acostado, herido o enfermo no lo llaman a defender de los lobos (lo sacaban de la cama de la curandera con 14 de vida);
+  - el rescate no baja al vigía de la torre (como la alarma y la campana);
+  - la carga del jabalí y el acecho de los lobos no sacan al que ya está a cubierto; lo que ven los animales se vuelve a mirar dentro del cuadro;
+  - los ciervos no se espantan de un caído; el que duerme en el suelo no toca la campana (como el de la manta); el vigía no ocupa un lugar al pie de la torre; la barra de vida del vigía, arriba; la ficha cuenta los peones libres como el aviso (sin enfermos ni caídos).
+- Fase 3, arreglado:
+  - **lo que se hacía desde lejos**: al cuarto intento el camino que no llega se acepta, pero el paso que sigue queda marcado `lejos` y, si hay que hacerlo ahí, no se hace (`PeopleSim._far_step`): dormir y reposar, en el suelo donde quedó y a la vista; abrigarse, nada; tomar, dejar, guardar, beber, curtir, carnear, etc., se dejan (lo que lleva vuelve) y decide de nuevo. Lo que se puede hacer donde quedó: `FAR_OK`;
+  - **lo que queda de lado**: los oficios que faltaban (curtiduría, carnear, huerta, carretilla, curarse, curar, la cama del paciente, la soga de la campana), la casa a la que no pueden llevar al herido (lo llevan a otra) y el caído encerrado (esperan una hora y avisan);
+  - **la campana** a la que no se llega: nadie va a la soga; **la curandera** con su choza de lado no va;
+  - **el mundo que cambia**: con la malla al día después de un muro, una obra con cerca o una demolición, los que caminan piden su camino de nuevo y lo que quedó de lado se vuelve a probar (`PeopleSim.world_changed`); mientras la malla se rehornea, chocar con el muro nuevo no hace dejar el destino.
+- Un revisor independiente encontró cinco cosas en estos arreglos, todas corregidas:
+  - el fallo de UNA persona no deja de lado la campana, la choza de la curandera ni la casa del herido para todos: ahora es un veto por persona de una hora (`_veto_for`, `vetoed`); la campana la toca otro y al caído lo intenta otro (`_rescues_for`);
+  - la marca `lejos` se borra si después el camino sí llega (un portón nuevo);
+  - el que no llega a lo que eligió espera un rato (`FAR_PAUSE_S`, 15 s) antes de decidir de nuevo: si no, pedía caminos sin parar;
+  - el filtro de los ciervos sin armar un arreglo por ciervo; los comentarios de `mark_unreachable` en su lugar.
+- **La malla en las costuras** (agente aparte): los obstáculos entran en cada tesela por su extensión, no por su centro (`NavBuilder.extent_of`, `bin_obstacles`). El hueco real era el muro de un cementerio grande junto a la costura; la empalizada de 12 m no llegaba a dejarlo. 7 pruebas nuevas.
+- **El corral guarda la tanda** (decisión del usuario: "que la gente no saque de la pila del corral lo que necesita la receta, como ya se hace con la leña de los puestos"; agente aparte): en la pila de leche del corral de cabras quedan siempre los 4 jarros de una tanda (`Stocks.keep_of`, `Livestock.recipe_floor`); lo que pasa de ahí se come o se lleva, y el piso se corta igual. En tres días el queso pasó de 2 a 4. Los huevos no son insumo de nada: siguen libres.
+- 1036 pruebas. Las 77 sondas con todo junto: 1181 OK; la única falla fue "el fantasma va al lugar y se puede" de `sonda_obra` (el ratón y la cámara con cuatro Godot a la vez: inestable, ya visto antes), que corrida de nuevo pasó dos veces.
+
+## Las fases 4, 5 y 6 de la auditoría de Gemini: guardar y cargar, la economía y los peligros (8 de diciembre)
+
+- Verificadas por tres agentes, uno por fase, cada uno en una copia aparte y sin arreglar nada; los graves, controlados de nuevo. 26 hallazgos, todos reales; Gemini infló varias gravedades. Tres de la fase 4 los habían causado los arreglos de hoy (`Plan.sanitize` rearmaba cada paso con una lista fija de campos y perdía las marcas nuevas, entre ellas la casa del herido acostado en una casa ajena). El 5.3 de la fase 6 (el jabalí dormido que cuida su revolcadero) no es un error.
+- Arreglados entre tres (dos agentes con archivos propios en sus copias y yo con la gente y las decisiones):
+  - **guardar y cargar**: los pasos conservan sus marcas y sus ids (`Plan._keep_extras`); la familia en bote espera la malla y reintenta en vez de perderse (`ArrivalsRun`); lo que va en camino a las obras se rearma desde los planes (`Sites.restore_hauls`); la campana recuerda quién la tocaba y desde cuándo suena; las gavillas podridas del aviso; el puesto de paños dibujado; las mantas de los sin casa despiertos; el lobo herido lejos de su guarida vuelve;
+  - **la economía**: lo que vuelve sin pila abierta de su tipo queda suelto hasta que se abra una (`Stocks.loose`; antes caía en las galletas); la leña, la despensa y el saladero reservan todo lo que llevan; nadie se lleva la ración que reservó otro; el granero no se llena de lo del campamento; la obra recibe lo que entra; la ropa en la mano del mercader cuenta; la semilla de la franja tomada; los avisos del almacén; y el hambriento no elige una pila que no alcanza o que está en una guarida (`Decider.food_pile`, el veto de pilas);
+  - **los peligros**: el lobo herido no se suma a la manada y el que se levanta no muerde hasta terminar; la mordida y el colmillazo respetan la correa del territorio en cada sub-paso; el buey y el cazador que retrocede no atraviesan la empalizada; lejos de la cámara el muro se mira tramo por tramo; no se entierra en lo que se demuele; el cazador va hasta la presa antes de cargarla; de día el cuerpo en una guarida se va a buscar si los animales no están al lado; se manda a rescatar hasta donde se decide rescatar.
+- **La hora de los lobos**: el agente igualó la de los lobos a la del reloj (las 20), con lo que rondaban una hora menos; se volvió atrás para no facilitar el juego y es la gente la que usa la hora de los lobos (las 19) para el rescate y el entierro (`WildlifeRun.roams`).
+- Un revisor independiente encontró tres cosas, corregidas: la presa que no se alcanza se volvía a elegir sin fin (antes lo tapaba cargarla desde lejos: ahora queda vetada un rato para ese cazador, `_hunts_for`); al demoler se borraba de un diccionario mientras se lo recorría y podían perderse tipos; y si todas las pilas de un tipo están en una guarida se va igual a la más cerca (si no, nadie comía de ellas).
+- 1067 pruebas (31 nuevas). Las 77 sondas: 1179 OK; las tres fallas son de las que apuntan con el ratón (el fantasma de `sonda_obra`, la nota de la panadería de `sonda_menu_construir`) y pasan corridas solas.
+- Las fases 7 a 10 las arregla Gemini en su rama (pedido del usuario: ponerlo a prueba); las reglas para arreglar están en `docs/AUDITORIA_GEMINI.md`, 0b.
+
 ## Lo que sigue
 
 - **La auditoría estructura por estructura** (pedido del usuario, 6-dic): que cada una funcione sola y con las ligadas (el almacén y el granero, siempre). El cazador: bien puesto ya caza y produce (5.38); con la cabaña lejos de la comida todavía caza poco, y eso espera decisiones del usuario (la zona sola sobre el manchón, el aviso de cabaña lejos, la carne que se pudre). Después sigue la leña: leñador, leñera y aserradero. Sin emular años: solo pruebas, sondas y fotos; al final, una emulación de todo junto.

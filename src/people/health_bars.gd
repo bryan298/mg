@@ -66,10 +66,12 @@ func _process(_delta: float) -> void:
 	for p in list:
 		if not visible_for(p.combat_left, mode) or p.hidden(): continue   # adentro de la carpa, no
 		var top: float = p.head_height(day) + ABOVE_HEAD
-		var y: float = (terrain.ground_height(p.position.x, p.position.z) if terrain else p.position.y) + top
-		_buf[o] = 1.0; _buf[o + 1] = 0.0; _buf[o + 2] = 0.0; _buf[o + 3] = p.position.x
+		var at: Vector3 = p.perched_at()   # el vigía, arriba de la torre (fase 2 de Gemini, 8-dic)
+		if at == Vector3.INF: at = Vector3(p.position.x, terrain.ground_height(p.position.x, p.position.z) if terrain else p.position.y, p.position.z)
+		var y: float = at.y + top
+		_buf[o] = 1.0; _buf[o + 1] = 0.0; _buf[o + 2] = 0.0; _buf[o + 3] = at.x
 		_buf[o + 4] = 0.0; _buf[o + 5] = 1.0; _buf[o + 6] = 0.0; _buf[o + 7] = y
-		_buf[o + 8] = 0.0; _buf[o + 9] = 0.0; _buf[o + 10] = 1.0; _buf[o + 11] = p.position.z
+		_buf[o + 8] = 0.0; _buf[o + 9] = 0.0; _buf[o + 10] = 1.0; _buf[o + 11] = at.z
 		_buf[o + 12] = p.health / PeopleBalance.HEALTH_MAX
 		_buf[o + 13] = 0.0; _buf[o + 14] = 0.0; _buf[o + 15] = 0.0
 		o += 16

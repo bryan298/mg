@@ -24,6 +24,8 @@ var terrain: TerrainData = null
 var boats_view: ArrivalBoatView = null
 var _landing := {}            ## la playa (se busca hasta encontrarla: el terreno no cambia)
 var _landing_done := false
+var _retry_at := -INF         ## sin playa a la hora del bote: cuándo se vuelve a buscar (horas de juego)
+const RETRY_H := 0.25         ## cada cuánto se vuelve a buscar la playa (buscarla prueba todas las playas)
 
 func setup(p_arrivals: Arrivals, p_people: People, p_sim: PeopleSim, p_sites: Sites, p_stocks: Stocks, t: TerrainData) -> void:
 	arrivals = p_arrivals
@@ -98,15 +100,31 @@ func _maybe_announce() -> void:
 	arrivals.last_season = season_n
 	Events.say(Arrivals.announce_text(size), "info")
 
+## Cuando el bote sale de mar adentro (días de juego, con fracción): llega a la playa a ARRIVE_HOUR.
+static func due_day(pending: Dictionary) -> float:
+	return float(pending.day) + (Arrivals.ARRIVE_HOUR - Arrivals.SAIL_S / GameClock.SECONDS_PER_DAY_HOUR) / 24.0
+
+## Cuánto navegó ya el bote a esta hora (s de juego, 0 … SAIL_S): al cargar una partida guardada con el bote en el
+## agua, sigue de donde iba en vez de volver a zarpar (fase 4 de Gemini, 8-dic).
+static func sailed_s(pending: Dictionary, now_day: float) -> float:
+	return clampf((now_day - due_day(pending)) * 24.0 * GameClock.SECONDS_PER_DAY_HOUR, 0.0, Arrivals.SAIL_S)
+
 func _process(_delta: float) -> void:
 	if arrivals == null or arrivals.pending.is_empty() or boats_view.sailing() or not Clock.running: return
-	var due := float(arrivals.pending.day) + (Arrivals.ARRIVE_HOUR - Arrivals.SAIL_S / GameClock.SECONDS_PER_DAY_HOUR) / 24.0
-	if float(Clock.day) + Clock.hour / 24.0 < due: return
+	if people_sim != null and not people_sim.running: return   # el mundo todavía carga: sin la malla no hay playa (fase 4 de Gemini, 8-dic)
+	var now := float(Clock.day) + Clock.hour / 24.0
+	if now < due_day(arrivals.pending): return
+	if not _landing_done and now * 24.0 < _retry_at: return
 	var l := landing()
-	if l.is_empty():   # sin playa (no debería pasar: no se avisa sin ella)
-		arrivals.pending = {}
+	if l.is_empty():   # sin playa adonde se llegue (un lobo en el camino): la familia espera en el mar y se vuelve a buscar
+		_retry_at = now * 24.0 + RETRY_H
+		if now > due_day(arrivals.pending) + 1.0: arrivals.pending = {}   # un día entero sin poder bajar: se vuelven (como antes, pero no al primer intento)
 		return
-	boats_view.sail(l.sea, shore(l), Arrivals.SAIL_S)
+	var done := sailed_s(arrivals.pending, now)
+	if done >= Arrivals.SAIL_S - 0.01: done = 0.0   # llega tarde (esperó la playa): navega entero
+	var to := shore(l)
+	var k := done / Arrivals.SAIL_S
+	boats_view.sail((l.sea as Vector3).lerp(to, 1.0 - pow(1.0 - k, 2.0)), to, Arrivals.SAIL_S - done)   # de donde iba (el bote frena al llegar)
 
 ## Dónde queda el bote: un poco adentro del agua, frente a la arena.
 func shore(l: Dictionary) -> Vector3:

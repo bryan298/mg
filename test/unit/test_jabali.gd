@@ -469,3 +469,48 @@ func test_las_horas_que_le_quedan_son_de_reloj() -> void:
 	assert_almost_eq(PeopleSim.bleed_hours_left(2.0), 2.0 / PeopleSim.BLEED_PER_HOUR, 0.001)
 	assert_eq(PeopleSim.bleed_hours_left(0.0), 0.0)
 	assert_eq(PeopleSim.bleed_hours_left(-3.0), 0.0)
+
+## La revisión de Gemini (8-dic): al que duerme al raso lo ve el jabalí (no está adentro), así que el gruñido lo
+## tiene que despertar y apartar; antes `boar_grunt` lo salteaba como si estuviera en la carpa.
+func test_el_gruñido_despierta_al_que_duerme_al_raso() -> void:
+	var pp := People.new()
+	var p := pp.add(_person(DEN + Vector3(0, 0, 8)))
+	var nap := Plan.sleep("duerme al raso, sobre su manta")
+	nap["raso"] = true
+	p.plan = [nap]
+	p.step = 0
+	var x := _world(1, pp)
+	var sim: PeopleSim = x[1]
+	var boar: int = (x[0] as Wildlife).animals.keys()[0]
+	assert_false(p.out_of_reach(), "el jabalí lo ve")
+	sim.boar_grunt(p, boar)
+	assert_ne(String(p.current_step().get("k", "")), "dormir", "se despierta y se aparta: %s" % str(p.current_step()))
+
+## La revisión de Gemini (8-dic): el colmillo no alcanza al que ya subió a la torre (o entró en su casa) en el rato
+## en que el jabalí todavía no volvió a pensar (al lobo ya se le había corregido lo mismo).
+func test_el_colmillo_no_alcanza_al_vigia_arriba() -> void:
+	var pp := People.new()
+	var g := pp.add(_person(DEN + Vector3(0, 0, 1)))
+	g.plan = [Plan.watch(1, DEN + Vector3(0, 4, -2.4), 600.0, "vigila desde la torre")]
+	g.step = 0
+	g.walking = false
+	var x := _world(1, pp)
+	var wl: Wildlife = x[0]
+	var run: WildlifeRun = x[2]
+	var boar: int = wl.animals.keys()[0]
+	run.tick(0.1)   # el cuerpo del jabalí nace en el primer tick
+	wl.animals[boar].pos = DEN
+	g.position = DEN + Vector3(0, 0, 1)
+	var b: Dictionary = run._bodies[boar]
+	b.estado = "carga"
+	b.mira = g.id
+	b.bite_t = 0.0
+	var hp := g.health
+	assert_true(g.out_of_reach(), "arriba de la torre")
+	run._tusk_step(wl.animals[boar], b, 0.1)
+	assert_eq(int(run.stats.get("colmillazos", 0)), 0, "arriba no lo alcanza")
+	assert_eq(g.health, hp)
+	g.plan = [Plan.wait(600.0, "espera al pie")]   # el mismo, en el piso: sí (que la prueba pruebe algo)
+	b.bite_t = 0.0
+	run._tusk_step(wl.animals[boar], b, 0.1)
+	assert_eq(int(run.stats.get("colmillazos", 0)), 1, "en el piso lo alcanza")

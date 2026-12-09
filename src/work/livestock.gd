@@ -31,6 +31,18 @@ static func info(tipo: String) -> Dictionary:
 static func is_pen(tipo: String) -> bool:
 	return not info(tipo).is_empty()
 
+## El piso de la pila propia de `kind` en un corral (puro; 8-dic, decisión del usuario): lo que pide una tanda de su
+## receta, si `kind` es lo que la receta usa (la leche del queso: 4). Eso queda en la pila para la receta, como la leña
+## que el mercader deja en cada pila (Market.PILE_FLOOR_FIREWOOD): si no, la gente se tomaba la leche antes de que se
+## juntara una tanda (en tres días, 13 jarros ordeñados, 9 tomados y un solo queso). Lo que no es insumo de ninguna
+## receta del corral (los huevos: el gallinero no tiene) no tiene piso: es comida libre. Stocks.keep_of lo aplica.
+static func recipe_floor(tipo: String, kind: String) -> int:
+	if not is_pen(tipo) or kind == "": return 0
+	var n := 0
+	for r in Crafts.recipes(tipo):
+		if String(r.get("de", "")) == kind: n = maxi(n, int(r.get("n_de", 1)))
+	return n
+
 ## De dónde salen los animales de un corral nuevo (EL lugar a cambiar cuando se compren con dinero): hoy, los
 ## que trae el edificio.
 static func initial_flock(tipo: String) -> int:

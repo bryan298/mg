@@ -33,6 +33,7 @@ var sledge_in := 0       ## cuadros en que la rastra quedó adentro de la cerca 
 var logs_before := 0
 var towed := 0           ## cuadros en que el buey volvió solo arrastrando la rastra
 var warned_n := 0        ## veces que se dijo "no tiene guía" (Events.notify: los avisos iguales se juntan en pantalla)
+var warned_last := ""    ## el último aviso de "no tiene guía" que salió desde la parte c
 var freed := -1          ## el guía liberado desde su fila
 ## El paso del buey, cuadro por cuadro (el usuario: "va como lagueado"). Por tramo ("solo": al corral;
 ## "guia": con su boyero; "vuelve": suelto, arrastrando la rastra): los cuadros, los tirones (se frenó y
@@ -386,7 +387,17 @@ func _process(_d: float) -> bool:
 			if _wait(1500): return false
 			_shot("bueyes_07_vuelve_solo.png")
 			# Parte c: sin boyeros y con una choza esperando troncos, el aviso y el panel
-			root.get_node("/root/Events").notify.connect(func(t: String, _k: String): if "no tiene guía" in t: warned_n += 1)
+			# Con un solo boyero (parte b) el otro buey ya estaba sin guía mientras una choza esperaba troncos: el
+			# repaso de cada hora (main.gd, _check_oxen) avisó entonces, bien, y el aviso queda recordado hasta que
+			# los dos tengan guía. Cuándo cae esa hora depende de cuánto tardó la vuelta: la parte c arranca sin ese
+			# recuerdo, y cuenta solo los avisos que salen desde acá.
+			root.get_node("/root/Events").notify.connect(func(t: String, _k: String):
+				if "no tiene guía" in t:
+					warned_n += 1
+					warned_last = t)
+			m._ox_warned.erase(pen)
+			warned_n = 0
+			warned_last = ""
 			m.sites.set_cupo(pen, 0)
 			m.people_sim.jobs_dirty = true
 			for q in m.people.all():   # sin puesto, sueltan al buey ya (antes dormían a esta hora; desde el 7-dic trabajan de noche)
@@ -403,7 +414,7 @@ func _process(_d: float) -> bool:
 		14:
 			if _wait(300): return false   # enseguida: en 1,5 s un peón a veces llevaba un tronco a mano y con 5 faltantes ya no hay arrastre (DRAG_MIN: sin aviso, bien)
 			m._check_oxen()
-			var said := _said("no tiene guía")
+			var said := warned_last   # el que salió recién, no uno viejo que quedó en pantalla
 			_check("el aviso del buey sin guía", said.begins_with("El buey ") and said.contains("la choza espera troncos"), said)
 			_check("con el buey y el signo", m.notices.icon_for(said, "warning").get_file() == "icon_ox_resource.png" and m.notices.badge_for(said).get_file() == "icon_warning_resource.png")
 			m._check_oxen()

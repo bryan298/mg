@@ -102,12 +102,13 @@ func setup(p_sites: Sites, p_harvest: Harvest, p_terrain: TerrainData, p_blocked
 	_plots.visible = false
 	world.add_child(_plots)
 	for o in OPTIONS:
-		if Sites.model_of(o[0]) == "" or not ResourceLoader.exists(SitesView.MODELS % Sites.model_of(o[0])):   # el cementerio se traza: su fantasma es el rectángulo (trace); y un modelo que falta no rompe la partida
+		var model := Sites.model_for({"tipo": o[0]})   # el del primer nivel (revisión de Gemini, 8-dic: el ayuntamiento no tiene ayuntamiento.glb y su fantasma salía vacío)
+		if model == "" or not ResourceLoader.exists(SitesView.MODELS % model):   # el cementerio se traza: su fantasma es el rectángulo (trace); y un modelo que falta no rompe la partida
 			var none := Node3D.new()
 			world.add_child(none)
 			_ghosts[o[0]] = none
 			continue
-		var g: Node3D = (load(SitesView.MODELS % Sites.model_of(o[0])) as PackedScene).instantiate()
+		var g: Node3D = (load(SitesView.MODELS % model) as PackedScene).instantiate()
 		g.name = "Fantasma_" + String(o[0])
 		for mi in g.find_children("*", "MeshInstance3D", true, false):
 			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -258,7 +258,7 @@ func _refresh() -> void:
 	if clearing: _state.text += " · " + Sites.clearing_text(int(left.en_pie), int(left.sin_marcar))
 	if not done and people:   # nadie la construye (el aviso de la obra trabada sin peones)
 		var day := float(Clock.day)
-		var free := people.all().filter(func(p): return p.job < 0 and p.stage(day) != "nino" and not p.in_cradle).size()
+		var free := people.all().filter(func(p): return p.job < 0 and p.stage(day) != "nino" and not p.in_cradle and p.sick == "" and p.fallen < 0.0).size()   # como los cuenta el aviso (PeopleSim._check_stalled; fase 2 de Gemini, 8-dic)
 		var why := Sites.stalled_why(done, sites.builders_of(selected), coming_total, free, info.has("camas") and sites.homeless > 0)
 		if why != "": _state.text += " · " + why
 	_bar.value = sites.progress(selected) * 100.0
@@ -288,7 +288,7 @@ func _refresh_demolish(s: Dictionary, info: Dictionary, done: bool) -> void:
 	var tearing := Sites.demolishing(s)
 	if tearing:
 		var free := 0
-		if people: free = people.all().filter(func(p): return p.job < 0 and p.stage(float(Clock.day)) != "nino" and not p.in_cradle).size()
+		if people: free = people.all().filter(func(p): return p.job < 0 and p.stage(float(Clock.day)) != "nino" and not p.in_cradle and p.sick == "" and p.fallen < 0.0).size()   # como el aviso (fase 2 de Gemini, 8-dic)
 		var stuck := String(s.get("demoler_trabado", ""))
 		if stuck != "" and float(s.demoler) >= Sites.demolish_work(s) - 0.001: _state.text = "Desarmada, pero no se puede sacar: " + stuck
 		else: _state.text = "Desarmándose" + ("" if sites.builders_of(selected) > 0 or free > 0 else " · no hay peones libres que la desarmen")
@@ -595,7 +595,8 @@ static func worker_segments(s: Dictionary, workers: Array, ground: Callable, day
 	var from := Vector3(s.pos.x, float(ground.call(s.pos.x, s.pos.z)) + LINE_FROM_Y + Sites.radius_of(s) * 0.2, s.pos.z)
 	var out: Array = []
 	for p in workers:
-		out.append([from, Vector3(p.position.x, float(ground.call(p.position.x, p.position.z)) + p.head_height(day), p.position.z)])
+		var up: Vector3 = p.perched_at()   # el vigía, arriba de la torre (revisión de Gemini, 8-dic)
+		out.append([from, up + Vector3.UP * p.head_height(day) if up != Vector3.INF else Vector3(p.position.x, float(ground.call(p.position.x, p.position.z)) + p.head_height(day), p.position.z)])
 	return out
 
 ## Los puntos del arco de `a` a `b` (puro): una curva de Bézier cuadrática con el punto de control sobre el
@@ -759,7 +760,7 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		_zone_text.text = farm_fields_text(n)
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if n == 0 else UIStyle.INK_SOFT)
 	elif not info.has("cosecha"):   # los talleres (paso 11), la curtiduría y la curandera: sin zona que cosechar (antes caían abajo y la ficha se cortaba entera)
-		var free: Dictionary = stocks.free_all() if stocks else {}
+		var free: Dictionary = stocks.free_all(int(s.id)) if stocks else {}   # con su propio piso (la leche del corral de cabras: Stocks.keep_of, 8-dic)
 		if info.has("taller"):
 			var lines: PackedStringArray = []   # una por receta (el ahumadero: la carne y el pescado)
 			for rc in Crafts.recipes(String(s.tipo)): lines.append(workshop_text(rc, int(free.get(String(rc.get("de", "")), 0)), int(free.get(String(rc.get("con", "")), 0))))
@@ -775,6 +776,13 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 			_zone_text.text = state + ("" if int(free.get("leña", 0)) > 0 or int(s.get("carga", 0)) >= Charcoal.LOAD else "\nNo hay leña en ninguna pila: espera que la leñera traiga.")
 		elif info.get("curte", false):
 			_zone_text.text = "Curte las pieles y cose abrigos de piel." + ("" if int(free.get("piel", 0)) > 0 else "\nNo hay pieles en ninguna pila: espera que el cazador traiga.")
+		elif info.get("vigia", false):   # la torre de vigía: qué hace el vigía (la revisión de Gemini, 8-dic: watch_text no se usaba)
+			var guards: Array = Jobs.workers_of(people.all(), int(s.id)) if people else []
+			if String(s.estado) != "lista" or guards.is_empty():
+				_zone_text.text = "Un vigía con arco y flechas le tira a los lobos y jabalíes que se acerquen (hasta %d m)." % int(info.get("alcance", 30.0))
+			else:
+				var g: Person = guards[0]
+				_zone_text.text = "El vigía: " + Watchtower.watch_text(Archery.armed(g), wildlife != null and Watchtower.target(s, wildlife) >= 0)
 		else: _zone_text.text = ""
 		if Livestock.is_pen(String(s.tipo)):   # los corrales (7-dic): cuántos animales, lo que dan y el comedero; la quesería, abajo
 			var pen := Livestock.state_text(s, GameClock.season_of(Clock.day)) if String(s.estado) == "lista" else "Viene con %d %ss." % [Livestock.initial_flock(String(s.tipo)), String(Livestock.info(String(s.tipo)).especie)]
@@ -831,7 +839,7 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 				rotting += stocks.rot_rate(i, air, wet)
 	_pile_text.text = "En su pila: " + (", ".join(parts) if not parts.is_empty() else "nada") + rot_note(rotting) + store_pickup_note(s)
 	_pile_text.add_theme_color_override("font_color", UIStyle.INK_RED if rotting >= 3.0 else UIStyle.INK_SOFT)
-	_pile_text.visible = not bool(info.get("corral", false)) and not bool(info.get("mercado", false)) and not Storage.is_store(s)   # el corral y el puesto no tienen pila (lo suyo es arrastrar o repartir); el almacén y el granero lo dicen en su grilla
+	_pile_text.visible = not bool(info.get("corral", false)) and not bool(info.get("mercado", false)) and not bool(info.get("vigia", false)) and not Storage.is_store(s)   # el corral y el puesto no tienen pila (lo suyo es arrastrar o repartir); el almacén y el granero lo dicen en su grilla
 	_rot_icon.visible = rotting >= 1.0
 
 ## El granero y el pozo terminados (10c): lo que guarda y lo que viene; a quién le da agua.

@@ -379,6 +379,8 @@ func _ready() -> void:
 	people_sim.oxen = oxen   # quién lleva a cada buey (10·3b)
 	people_sim.deaths = deaths
 	people_sim.restore_burials()   # una partida cargada a mitad de un entierro (11.5·4c)
+	people_sim.restore_mantas()   # de quién es cada manta no se guarda: sale de los planes (revisión de Gemini, 8-dic)
+	sites.restore_hauls(people, stocks)   # lo que venía en camino a las obras, también (fase 4 de Gemini, 8-dic)
 	people_sim.weather_state = weather.state   # el frío de verdad (paso 8.2)
 	sites.changed.connect(func(_id: int): people_sim.jobs_dirty = true)
 	sites.removed.connect(func(_id: int):
@@ -448,6 +450,8 @@ func _ready() -> void:
 		if i < 0 or i >= stocks.piles.size(): return
 		var o := int(stocks.piles[i].get("obra", -1))
 		if o >= 0 and String(sites.get_site(o).get("rubro", "")) == "panos": sites_view.refresh(o))
+	for x in sites.sites:   # la partida cargada (fase 4 de Gemini, 8-dic): se dibujaron antes de tener las pilas y la conexión
+		if String(x.get("rubro", "")) == "panos": sites_view.refresh(int(x.id))
 	sites_view.pile_of = func(s: Dictionary, kind: String) -> int:   # el secadero del cazador (12b) y la huerta de la curandera (12d), según su pila
 		var i := stocks.drop_pile(kind, s.pos)
 		return int(stocks.piles[i].n) if i >= 0 else 0
@@ -808,7 +812,31 @@ func _count_idle_stalls() -> void:
 	if sites == null or stocks == null: return
 	for x in sites.sites:
 		if not x.has("mercado_de") or not Market.is_stall(x): continue
+		if clothes_coming(x, people, stocks) > 0: continue   # el de paños que va o vuelve con la ropa trabaja (fase 5 de Gemini, 8-dic)
 		if Market.fill_job(x, sites, stocks, people_sim.water).is_empty() and Market.delivery_job(x, sites).is_empty(): x["ocioso"] = int(x.get("ocioso", 0)) + 1
+
+## La ropa que el mercader del puesto de paños `st` le trae (puro con los datos): la que lleva en la mano, o la que va a
+## agarrar, mientras su plan termine en dejarla en el puesto. El puesto no la registra en Sites (la reserva es de la
+## pila de afuera): sin esto figuraba ocioso y vacío, y cambiaba de rubro con el mercader volviendo cargado.
+static func clothes_coming(st: Dictionary, people: People, stocks: Stocks) -> int:
+	if people == null or stocks == null or String(st.get("rubro", "")) != "panos": return 0
+	var mine: Array = Market.clothes_piles(st, stocks, true).values()
+	var n := 0
+	for p in people.all():
+		if p.job != int(st.id) or p.plan.is_empty(): continue
+		var take := 0
+		for j in range(maxi(p.step, 0), p.plan.size()):
+			var step: Dictionary = p.plan[j]
+			var k := String(step.get("k", ""))
+			if k == "tomar":
+				var i := SaveGame.whole(step, "pila", -1)
+				if i >= 0 and i < stocks.piles.size() and not mine.has(i) and Marketplace.CLOTHES.has(String(stocks.piles[i].tipo)): take = maxi(SaveGame.whole(step, "n", 1), 1)
+			elif k == "dejar":
+				if step.has("pila") and not mine.has(SaveGame.whole(step, "pila", -1)): break
+				if take > 0: n += take
+				elif Marketplace.CLOTHES.has(p.carry): n += maxi(p.carry_n, 1)
+				break
+	return n
 
 ## Las pilas de ropa del puesto de paños (sin dibujar: la ropa la muestra el modelo), si no las tiene. El que deja de ser
 ## de paños las cierra (se vació para cambiar: no tienen nada; cerradas no reciben nada, y al cargar no se rearman); el que
@@ -819,7 +847,9 @@ func _ensure_stall_piles(st: Dictionary) -> void:
 		for i in mine.values(): stocks.piles[i]["cerrada"] = true
 		return
 	if not mine.is_empty():
-		for i in mine.values(): stocks.piles[i].erase("cerrada")
+		for i in mine.values():
+			stocks.piles[i].erase("cerrada")
+			stocks.take_loose_into(i)   # la ropa que quedó sin pila mientras estaba cerrada (fase 5 de Gemini)
 		return
 	for e in Sites.yard_piles(st): stocks.add_pile(e[0], e[1], e[2], int(st.id), e[3], Market.CLOTHES_CAP)
 
@@ -830,7 +860,7 @@ func _stall_stock(st: Dictionary) -> int:
 	var id := int(st.id)
 	var n := Sites.pantry_total(st) + int(floor(Sites.fuel_bundles(st))) + sites.food_coming(id) + sites.firewood_coming(id)
 	for i in Market.clothes_piles(st, stocks).values(): n += int(stocks.piles[i].n)
-	return n
+	return n + clothes_coming(st, people, stocks)
 
 ## La empalizada cambió (7-dic): las líneas que no cruzan los animales ni la gente, y mirar (cuando la malla esté al
 ## día) si alguien quedó encerrado.
@@ -883,6 +913,7 @@ func _process(_delta: float) -> void:
 	if _walls_check and nav and nav.idle() and people_sim and people_sim.running:
 		_walls_check = false
 		_check_enclosure()
+		people_sim.world_changed()   # caminos de nuevo y lo que quedó de lado vuelve a probarse (fase 3 de Gemini, 8-dic)
 	if _nav_baked and nav_has_mesh_at(Game.terrain.spawn):
 		_nav_baked = false
 		people_sim.running = true   # la gente camina recién con la malla en el mapa
@@ -905,7 +936,7 @@ func _on_site_changed(id: int) -> void:
 	if Sites.BUILDINGS[s.tipo].get("cosecha", "") == "pesca": sites_view.place_piers()   # su muelle (11b)
 	for e in Sites.yard_piles(s):
 		var stall_pile: bool = s.has("rubro")   # el puesto de paños (5.51): su tope y sin dibujar (la ropa la muestra el modelo)
-		var i := stocks.add_pile(e[0], e[1], e[2], id, e[3], Market.CLOTHES_CAP if stall_pile else Storage.cap_of(s))   # el almacén y el granero: su tope (5.35)
+		var i := stocks.add_pile(e[0], e[1], e[2], id, e[3], Market.CLOTHES_CAP if stall_pile else Storage.cap_of(s), Livestock.recipe_floor(String(s.tipo), e[0]))   # el almacén y el granero: su tope (5.35); la leche del corral, su piso (8-dic)
 		if not stall_pile: camp_view.add_pile(i, e[0], e[1])
 	if String(s.tipo) == "mercado" and not bool(s.get("abierto", false)):   # el mercado por área (5.51): abre sus puestos
 		var n := Sites.market_slots(s).size()
@@ -914,6 +945,7 @@ func _on_site_changed(id: int) -> void:
 		if not _restoring and not ids.is_empty(): Events.say(_market_text(ids), "info")
 	if nav and nav.tiles > 0:
 		for ob in Sites.fence_obstacles(s): nav.add_obstacle_entry(ob)
+		if not Sites.fence_obstacles(s).is_empty(): _walls_check = true   # con la malla al día, los caminos de nuevo (world_changed)
 	if Walls.is_wall(String(s.tipo)):   # la empalizada y el portón (7-dic): los animales ya no pasan; un aviso por trazo
 		_walls_changed()
 		if _restoring or s.has("sin_aviso"):
@@ -988,8 +1020,8 @@ func _on_out_of_firewood(id: int) -> void:
 
 ## Una obra cancelada: lo que ya le habían llevado vuelve a la pila más cerca.
 func _on_site_cancelled(back: Dictionary, at: Vector3) -> void:
-	for k in back:
-		stocks.deposit_at(stocks.drop_pile(k, at), k, int(back[k]))
+	for k in back:   # sin pila abierta de su tipo (el aserradero demolido), aparte: antes se perdía (fase 5 de Gemini, 8-dic)
+		if not stocks.deposit_at(stocks.drop_pile(k, at), k, int(back[k])): stocks.keep_loose(k, int(back[k]))
 
 ## Demoler una obra terminada (8-dic, pedido del usuario; docs/ALDEANOS.md 5.52): la terminaron de desarmar (o la
 ## sonda la pide). Primero lo que no puede pasar: lo que deja tiene que tener dónde ir (si no, se perdería) y nada se
@@ -1022,16 +1054,17 @@ func demolish_site(id: int) -> String:
 		if n > 0:
 			var to := stocks.drop_pile(kind, stocks.piles[i].uso, false)
 			if to < 0 or not stocks.deposit_at(to, kind, n):
-				push_warning("[Demoler] %d de %s sin pila donde ir: quedan en la pila cerrada %d" % [n, kind, i])
-				continue
-			moved[kind] = int(moved.get(kind, 0)) + n
+				push_warning("[Demoler] %d de %s sin pila donde ir: quedan aparte (Stocks.loose)" % [n, kind])
+				stocks.keep_loose(kind, n)   # la pila cerrada no se rearma al cargar: ahí se perdía (fase 5 de Gemini)
+			else: moved[kind] = int(moved.get(kind, 0)) + n
 		stocks.piles[i].n = 0
 		stocks.changed.emit(i)
 		if camp_view: camp_view.remove_pile(i)
-	for k in r.back:
+	for k in r.back.keys():   # una copia de las claves: se borra adentro (el revisor de las fases 4 a 6)
 		var to := stocks.drop_pile(k, at, false)
 		if to < 0 or not stocks.deposit_at(to, k, int(r.back[k])):
-			push_warning("[Demoler] %d de %s sin pila donde ir" % [int(r.back[k]), k])
+			push_warning("[Demoler] %d de %s sin pila donde ir: quedan aparte (Stocks.loose)" % [int(r.back[k]), k])
+			stocks.keep_loose(k, int(r.back[k]))
 			r.back.erase(k)
 	for k in r.lost:   # lo que costó y no vuelve (DEMOLISH_REFUND < 1) sale de la cuenta como gastado
 		if not Stocks.catalog(k).is_empty() and not (k in ["sal"]): stocks.consumed(k, int(r.lost[k]))
@@ -1042,6 +1075,7 @@ func demolish_site(id: int) -> String:
 		_site_cleared.erase(int(x))
 	if nav and nav.tiles > 0:
 		for ob in fences: nav.remove_obstacle_entry(ob)
+		_walls_check = true   # la obra demolida destapa el paso: con la malla al día, los caminos de nuevo (world_changed)
 	if wall: _walls_changed()
 	if pen and oxen_run: oxen_run.corral_gone()
 	if String(Sites.BUILDINGS[(r.sites[0] as Dictionary).tipo].get("cosecha", "")) == "pesca" and sites_view: sites_view.place_piers()   # su muelle (11b)

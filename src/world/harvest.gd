@@ -173,6 +173,11 @@ func mark(ids: Array, on: bool) -> int:
 			changed.emit(id)
 	return n
 
+## Lo que quedó de lado vuelve a probarse (fase 3 de Gemini, 8-dic): cambió lo que tapa el paso (un portón, una obra
+## demolida) y la malla ya está al día.
+func clear_unreachable() -> void:
+	_blocked.clear()
+
 ## No se llega (del otro lado del agua, encerrado): se deja de lado hasta `until` (horas de
 ## juego). true la primera vez (para avisar una sola vez).
 func mark_unreachable(id: int, until: float) -> bool:

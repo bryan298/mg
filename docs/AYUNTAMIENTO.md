@@ -105,4 +105,5 @@ Fuentes:
   cazador más cerca (Farthest Frontier: la torre junto a la guarida da carne y pieles). Los números son PROPUESTOS.
 - **Las mantas:** cada uno tiene su lugar (hasta 18 alrededor de cada carpa vieja, a unos 2 m), lejos de las pilas, el pozo
   y el centro del campamento; se acuestan en ronda alrededor del centro. Al raso se los ve, y los lobos también: dormir sin casa es peligroso.
-  Para el descanso, la alarma y la campana cuentan como antes los de la carpa (`Person.resting`).
+  Para el descanso cuentan como antes los de la carpa (`Person.resting`); la alarma, la campana y el gruñido del jabalí sí
+  los despiertan, porque los ven (`out_of_reach`; la revisión de Gemini encontró que el gruñido no lo hacía).

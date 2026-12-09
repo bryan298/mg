@@ -33,7 +33,8 @@ const MIN_PEOPLE: int = 6           ## nunca se va nadie si quedan menos
 
 ## Los pasos que son trabajo (los que el ánimo bajo hace un poco más lentos). No caminar, esperar, dormir
 ## ni comer: eso no es trabajo.
-const WORK_KINDS := ["trabajar", "construir", "campo", "trillar", "partir", "rastrillar", "salar", "enterrar", "apisonar", "plantar"]
+const WORK_KINDS := ["trabajar", "construir", "campo", "trillar", "partir", "rastrillar", "salar", "enterrar", "apisonar", "plantar",
+	"taller", "corral", "carbonera", "cargar_horno", "curtir", "carnear", "huerta"]   # los oficios de después también (revisión de Gemini, 8-dic)
 
 ## El ánimo de días que sigue al del momento (puro): `hours` horas después.
 static func smooth(avg: float, now: float, hours: float) -> float:
@@ -111,7 +112,7 @@ static func worst_reasons(p: Person) -> Array:
 		if float(e[2]) < -3.0 and out.size() < 2: out.append(String(REASON_WORDS.get(e[0], e[1])))
 	return out
 
-const REASON_WORDS := {"hambre": "el hambre", "sed": "la sed", "cansancio": "el cansancio", "salud": "las heridas", "frio": "el frío", "luto": "el luto", "sin_enterrar": "los muertos sin enterrar"}
+const REASON_WORDS := {"hambre": "el hambre", "sed": "la sed", "cansancio": "el cansancio", "salud": "las heridas", "frio": "el frío", "luto": "el luto", "sin_enterrar": "los muertos sin enterrar", "sin_casa": "dormir al raso"}
 
 ## Lo que dice el medallón de la aldea (puro): las razones con su signo (el promedio de todos) y lo que
 ## causa. `parts`: [clave, texto, promedio] (Needs.mood_parts promediado).

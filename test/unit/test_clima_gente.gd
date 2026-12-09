@@ -211,6 +211,24 @@ func test_al_atardecer_se_juntan_en_la_plaza() -> void:
 	var spot2 := Plan.target(other.plan[0])
 	assert_true(spot.distance_to(spot2) > 1.0)
 
+## La ronda de adentro de la plaza entra a diez, lleguen de donde lleguen, y recién el undécimo va a la de
+## afuera (decider.gd, "con más de diez"). Cada uno giraba la ronda hacia su lado: los lugares no coincidían
+## y el octavo ya no encontraba lugar adentro (sonda_plaza, 8-dic: llegaban del pozo, casi del mismo lado).
+func test_la_ronda_de_la_plaza_entra_a_diez() -> void:
+	var pp := People.new()
+	var camp := Vector3.ZERO
+	var taken: Array = []
+	for deg in [0.0, -7.0, 7.0, 6.0, 0.0, -6.0, 9.0, -9.0, 3.0, -3.0, 1.0]:
+		var a := deg_to_rad(deg)
+		var p := _adult(pp, Vector3(cos(a) * 12.0, 0.0, sin(a) * 12.0))
+		var d := Decider.choose(p, {"hour": 18.0, "camp": camp, "from": p.position, "taken": taken.duplicate()})
+		assert_eq(d.why[0][0], "plaza")
+		var spot := Plan.target(d.plan[0])
+		var want := PeopleBalance.PLAZA_RING if taken.size() < 10 else PeopleBalance.PLAZA_RING_OUT
+		assert_almost_eq(spot.length(), want, 0.05, "el %d.º, en la ronda de %s" % [taken.size() + 1, "adentro" if taken.size() < 10 else "afuera"])
+		for o in taken: assert_true(spot.distance_to(Vector2(o.x, o.z)) >= PeopleBalance.PERSONAL_SPACE, "sin encimarse")
+		taken.append(Vector3(spot.x, 0.0, spot.y))
+
 ## La leña primero no le gana a la sed ni al hambre fuertes (el año emulado del 6-dic: con la casa sin
 ## leña y helado, llevar leña valía 1,45 y salían a la pila con la sed en cero; se morían llevándola, con
 ## el pozo a mano). Le sigue ganando a calentarse adentro, que en la casa sin leña no calienta.

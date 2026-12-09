@@ -29,6 +29,22 @@ Ilda (1234, vejez), Ilda (4242, vejez).
   noche en el campamento, cuánto tardan en tener casa todos.
 - **El ayuntamiento y los candados** (8-dic): las corridas van con `unlock_all` (Main lo prende en las sondas) hasta que
   el jugador emulado aprenda a hacer y mejorar el ayuntamiento. Medir con candados recién entonces.
+- **La fase 1 de Gemini (8-dic), lo que más cambia la medición:** lejos de la cámara el tiempo caminado ahora gasta las
+  necesidades (antes no): la gente lejos va a comer, tomar y abrigarse más seguido; esperar más muertes o menos trabajo que
+  en la última medición, y eso es la cifra de verdad. Además: la manta al raso no abriga (los sin casa siguen construyendo),
+  la leña primero solo con la casa fría que no abriga, el hambre fuerte le gana a la leña, al rescate y a dormir, la
+  despensa despierta, el paciente y el refugiado se levantan con hambre o sed. Mirar: muertes de frío de los sin casa,
+  cuánto tardan las chozas, muertes de hambre o sed con comida (Delfina).
+- **Las fases 2 y 3 de Gemini (8-dic):** lo que no se alcanza ya no se hace desde lejos (`lejos`, `_far_step`) y queda
+  de lado más cosas; con cada obra con cerca o demolición los que caminan piden camino de nuevo (`world_changed`).
+  Mirar: `stats.lejos`, `muro_deja`, `unreachable_work`, cuánto se piden caminos y el tiempo por cuadro a ×5.
+- **Las fases 4 a 6 de Gemini (8-dic):** el hambriento evita las pilas que no alcanza o en guaridas; las reservas de la
+  leña y la despensa son completas; el granero no se llena de lo del campamento; los cuerpos en guaridas se entierran de
+  día; el rescate se manda hasta 180 m. Mirar: muertes de hambre con comida, el granero en invierno, cuerpos sin enterrar.
+- **La ronda de la plaza** (8-dic, `Decider.ring_start`): lugares fijos; al atardecer entran diez adentro en vez de siete.
+- **Lo que arregló la revisión de Gemini** (8-dic, SALMAR_DEVLOG): el gruñido del jabalí despierta al que duerme al raso
+  (mirar mordidas y colmillazos de noche en el campamento los primeros días); al herido lo llevan a la casa más cerca o a
+  su manta (mirar muertes por heridas sin casa).
 - **La torre de vigía** (8-dic, Watchtower): si el jugador emulado pone una, cuántas flechas gasta por día, cuántos lobos y
   jabalíes mata, si el vigía baja a comer y a abrigarse en invierno, y si lo cazado le llega al cazador.
 

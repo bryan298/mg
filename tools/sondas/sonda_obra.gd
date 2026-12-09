@@ -154,12 +154,15 @@ func _process(_d: float) -> bool:
 		6:
 			if _wait(2500) or m.nav._dirty.size() > 0 or m.nav._baking.size() > 0: return false
 			_shot("obra_05_terminada.png")
-			# La cerca, recortada: el centro de un tramo de atrás no es caminable
+			# La cerca, recortada: ningún camino la atraviesa (Sites.fence_obstacles; devlog, los bueyes parte a).
+			# Antes se miraba que el punto de la malla más cerca del medio del tramo de atrás quedara a más de
+			# 0,3 m, y eso depende de dónde cae la obra: el contorno simplificado (edge_max_error, media celda)
+			# puede llegar a 0,17 m del eje sin abrir paso. Ahora: caminos de adentro a afuera, cada 0,25 m por
+			# el fondo y los dos costados, que llegan y no cortan el eje de la cerca.
 			var s = m.sites.get_site(site_id)
-			var back: Vector3 = s.pos + Basis(Vector3.UP, float(s.yaw)) * Vector3(0.0, 0.0, -2.1)
 			var mp = m.get_world_3d().navigation_map
-			var q: Vector3 = NavigationServer3D.map_get_closest_point(mp, Vector3(back.x, t.ground_height(back.x, back.z), back.z))
-			_check("la cerca se rodea", Vector2(q.x - back.x, q.z - back.z).length() > 0.3, "%.2f m" % Vector2(q.x - back.x, q.z - back.z).length())
+			var leak := _fence_leaks(s, mp)
+			_check("la cerca se rodea", leak.cortan == 0 and leak.no_llegan == 0, "%d caminos: %d la cortan, %d no llegan" % [leak.probados, leak.cortan, leak.no_llegan])
 			# Árboles cerca del depósito: sus troncos van a la pila del depósito
 			var h = m.harvest
 			var cands: Array = []
@@ -188,6 +191,41 @@ func _process(_d: float) -> bool:
 			print("OBRA: %s" % ("todo bien" if fails == 0 else "%d fallas" % fails))
 			quit()
 	return false
+
+## Caminos de adentro del corral del depósito a 1,3 m afuera del fondo y de los costados, cada 0,25 m
+## (sin salir de la caja de la cerca de atrás, que llega a 1,6 m del medio): cuántos cortan el eje de la
+## cerca y cuántos no llegan.
+func _fence_leaks(s, mp) -> Dictionary:
+	var b := Basis(Vector3.UP, float(s.yaw))
+	var inv := b.inverse()
+	var info: Dictionary = m.sites.BUILDINGS[s.tipo]
+	var hw: float = float(info.ancho) * 0.5
+	var hd: float = float(info.fondo) * 0.5
+	var axes := [[Vector2(-hw, -hd), Vector2(hw, -hd)], [Vector2(-hw, -hd), Vector2(-hw, hd)], [Vector2(hw, -hd), Vector2(hw, hd)]]
+	var pairs: Array = []
+	for k in 16:
+		var u := -1.9 + 0.25 * k
+		pairs.append([Vector3(u, 0, -1.3), Vector3(u, 0, -hd - 1.3)])
+	for k in 13:
+		var v := -1.3 + 0.25 * k
+		pairs.append([Vector3(-1.9, 0, v), Vector3(-hw - 1.3, 0, v)])
+		pairs.append([Vector3(1.9, 0, v), Vector3(hw + 1.3, 0, v)])
+	var out := {"probados": pairs.size(), "cortan": 0, "no_llegan": 0}
+	for e in pairs:
+		var a: Vector3 = s.pos + b * (e[0] as Vector3)
+		var z: Vector3 = s.pos + b * (e[1] as Vector3)
+		var to := Vector3(z.x, t.ground_height(z.x, z.z), z.z)
+		var path: PackedVector3Array = NavigationServer3D.map_get_path(mp, Vector3(a.x, t.ground_height(a.x, a.z), a.z), to, true)
+		if path.is_empty() or Vector2(path[path.size() - 1].x - to.x, path[path.size() - 1].z - to.z).length() > 0.5:
+			out.no_llegan += 1
+			continue
+		for i in range(1, path.size()):
+			var p0: Vector3 = inv * (path[i - 1] - s.pos)
+			var p1: Vector3 = inv * (path[i] - s.pos)
+			if axes.any(func(ax): return Geometry2D.segment_intersects_segment(Vector2(p0.x, p0.z), Vector2(p1.x, p1.z), ax[0], ax[1]) != null):
+				out.cortan += 1
+				break
+	return out
 
 ## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).
 static func _fotos() -> String:

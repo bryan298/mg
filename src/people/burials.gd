@@ -50,6 +50,11 @@ func dead_of(who: int) -> int:
 		if int(_carriers[d]) == who: return int(d)
 	return -1
 
+## Lo que quedó de lado vuelve a probarse (fase 3 de Gemini, 8-dic): cambió lo que tapa el paso (un portón, una obra
+## demolida) y la malla ya está al día.
+func clear_unreachable() -> void:
+	_blocked.clear()
+
 ## No se llega al cuerpo (del otro lado del agua): se deja de lado hasta `until`. true la primera vez (para avisar una).
 func mark_unreachable(dead_id: int, until: float) -> bool:
 	var first: bool = not _blocked.has(dead_id)

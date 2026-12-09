@@ -19,6 +19,7 @@ var yard := -1
 var mill := -1
 var hut := -1
 var yard0 := 0
+var wood0 := 0.0   # toda la leña al empezar (pilas, manos, casas, quemada y gastada, menos la partida): nada se pierde
 var barrow_seen := false
 var shot_barrow := false
 
@@ -108,6 +109,7 @@ func _process(_d: float) -> bool:
 			yard0 = int(m.stocks.piles[lp].n)
 			var hq := _spot("choza", 8, 30)
 			if hq != Vector3.INF: hut = _place_done("choza", hq)
+			wood0 = _wood_total()
 			m.camera_rig.yaw = 0.5
 			_focus_on(m.sites.get_site(store).pos, 22.0)
 			clock.running = true
@@ -127,7 +129,11 @@ func _process(_d: float) -> bool:
 			if (leña < 12 or tablas < 6) and _wait(200000): return false
 			_check("los almaceneros trajeron la leña de la leñera lejos", leña >= 12, "%d atados en el almacén" % leña)
 			_check("y los tablones del aserradero", tablas >= 6, "%d tablones" % tablas)
-			_check("la pila de la leñera bajó lo mismo que subió la del almacén", int(m.stocks.piles[_pile(yard, "leña")].n) + leña + _in_hands("leña") == yard0, "leñera %d + almacén %d + en las manos %d de %d" % [int(m.stocks.piles[_pile(yard, "leña")].n), leña, _in_hands("leña"), yard0])
+			# Lo que bajó la leñera está en el almacén, en las manos o en una casa: la choza de al lado se ocupa apenas se
+			# termina y su gente, sin frío, va por 2 atados a la pila de leña más cerca de su puerta a menos de 70 m
+			# (Decider "abastecer", PeopleBalance.HOME_STOCK_M), que antes de que el almacén tenga es la leñera. Es
+			# legítimo: lo que vigila esto es que nada se pierda ni aparezca (la conservación, como en las provisiones).
+			_check("la leña que salió de la leñera está en el almacén, en las manos o en las casas (nada se pierde)", absf(_wood_total() - wood0) < 0.01, "leñera %d + almacén %d + en las manos %d + en las casas %s (quemada %s) de %d" % [int(m.stocks.piles[_pile(yard, "leña")].n), leña, _in_hands("leña"), str(snappedf(_in_homes(), 0.01)), str(snappedf(float(m.sites.burned), 0.01)), yard0])
 			_check("usaron la carretilla del almacén", barrow_seen)
 			if hut >= 0:
 				var door: Vector3 = m.sites.door_of(m.sites.get_site(hut))
@@ -159,6 +165,20 @@ func _process(_d: float) -> bool:
 			print("RESULTADO: %s" % ["BIEN" if fails == 0 else "%d FALLAS" % fails])
 			quit()
 	return false
+
+## La leña guardada en las casas (la clave `lena` de cada obra; sin nombrar tipos del juego: regla 8).
+func _in_homes() -> float:
+	var n := 0.0
+	for s in m.sites.sites: n += float(s.get("lena", 0.0))
+	return n
+
+## Toda la leña: las pilas, las manos, las casas, la quemada en las casas y la gastada haciendo otra cosa, menos la
+## que se partió desde que empezó (así, si apareciera leña de la nada, también se ve).
+func _wood_total() -> float:
+	var n := float(_in_hands("leña")) + _in_homes() + float(m.sites.burned) + float(m.stocks.used.get("leña", 0)) - float(m.stocks.produced.get("leña", 0))
+	for p in m.stocks.piles:
+		if String(p.tipo) == "leña": n += float(p.n)
+	return n
 
 func _in_hands(kind: String) -> int:
 	var n := 0

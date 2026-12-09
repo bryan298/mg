@@ -156,8 +156,16 @@ func hidden() -> bool:
 func out_of_reach() -> bool:
 	return hidden() or (not walking and step >= 0 and step < plan.size() and String(plan[step].get("k", "")) == "vigilar")
 
+## Dónde se lo ve cuando no está en el piso (8-dic): arriba de la torre de vigía, en el puesto; si no, INF. Su
+## `position` sigue al pie de la escalera (la revisión de Gemini: el clic, el anillo y la línea de la ficha iban ahí).
+func perched_at() -> Vector3:
+	if walking or step < 0 or step >= plan.size(): return Vector3.INF
+	var st: Dictionary = plan[step]
+	if String(st.get("k", "")) != "vigilar" or not st.has("ay"): return Vector3.INF
+	return Vector3(float(st.ax), float(st.ay), float(st.az))
+
 ## ¿Está acostado o abrigándose, adentro o al raso sobre su manta? Es lo que antes era "adentro de la carpa": descansa
-## como dormido y no lo llaman la alarma ni la campana (8-dic: sin carpas se lo ve, pero sigue acostado).
+## como dormido (8-dic). La alarma y la campana sí despiertan al de la manta (lo ven: usan `out_of_reach`).
 func resting() -> bool:
 	return hidden() or (step >= 0 and step < plan.size() and plan[step].get("raso", false) == true)
 

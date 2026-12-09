@@ -73,3 +73,89 @@ func test_lo_talado_deja_de_ser_obstaculo() -> void:
 	var left := NavBuilder.prune(obs, [Vector3(10, 0, 10)])
 	assert_eq(left.size(), 2, "sale el tronco talado (y solo el de ese lugar)")
 	assert_eq(NavBuilder.prune(obs, []), obs)
+
+## ── Los obstáculos entran por su extensión, no por su centro ────────────────────────────────────────
+## Antes cada obstáculo entraba en una tesela si su CENTRO caía a menos de BORDER + 4 m (7 m) de ella, y
+## _mark_dirty marcaba con ese mismo margen fijo. Un tramo de empalizada de 12 m (medio largo 6,85 m) o el
+## muro de un cementerio grande (8,1 m) llegan más lejos: la tesela de al lado no los recortaba.
+
+const SEAM := 128.0   # la costura entre las teselas (0, 0) y (1, 0)
+
+func _muro_a_lo_largo() -> Array:
+	# 12 m a lo largo de x, el centro a 7,5 m de la costura: la caja llega a 128,65
+	return Walls.obstacle(Vector3(SEAM + 1.5, 2.0, 40.0), Vector3(SEAM + 13.5, 2.0, 40.0))
+
+func test_la_extension_cubre_el_contorno() -> void:
+	var obs := [[Vector3(10, 1, 20), 0.45],
+		Walls.obstacle(Vector3(0, 0, 0), Vector3(8, 0, 5)),                       # caja girada
+		[Vector3(30, 1, 30), 2.0, Vector3(30.6, 1, 29.7), 2.4, 1.3, 0.7]]           # roca con huella corrida, elipse girada
+	for ob in obs:
+		var e := NavBuilder.extent_of(ob).grow(0.001)
+		for p in NavBuilder.shape_of(ob):
+			assert_true(e.has_point(Vector2(p.x, p.z)), "el punto (%.2f, %.2f) de %s cae en su extensión" % [p.x, p.z, str(ob)])
+
+func test_un_muro_largo_con_el_centro_lejos_entra_en_las_dos_teselas() -> void:
+	var ob := _muro_a_lo_largo()
+	var c: Vector3 = ob[0]
+	assert_almost_eq(c.x - SEAM, 7.5, 0.001)
+	assert_false(Rect2(0, 0, NavBuilder.TILE, NavBuilder.TILE).grow(NavBuilder.BORDER + 4.0).has_point(Vector2(c.x, c.z)), "por el centro, la de al lado no lo veía")
+	var tiles := NavBuilder.tiles_touching(NavBuilder.extent_of(ob))
+	assert_true(tiles.has(Vector2i(0, 0)), "toca el borde que hornea la tesela de al lado")
+	assert_true(tiles.has(Vector2i(1, 0)), "y la suya")
+	assert_eq(NavBuilder.tile_obstacles([ob], Vector2i(0, 0)).size(), 1, "_rebake lo recorta en la de al lado")
+	assert_eq(NavBuilder.tile_obstacles([ob], Vector2i(1, 0)).size(), 1)
+	var bins := NavBuilder.bin_obstacles([ob])
+	assert_eq(bins.get(Vector2i(0, 0), []).size(), 1, "build también")
+	assert_eq(bins.get(Vector2i(1, 0), []).size(), 1)
+
+func test_el_muro_de_un_cementerio_grande_se_mete_en_la_tesela_de_al_lado() -> void:
+	# El caso en que la malla cruzaba el muro: el del fondo (8,1 m de medio largo) pasa la costura, no solo el borde
+	var sz := Cemetery.size_of(Cemetery.COLS.y, Cemetery.ROWS.y)
+	var site := {"tipo": "cementerio", "pos": Vector3(SEAM + 7.5, 2.0, 60.0), "yaw": 0.0, "ancho": sz.x, "fondo": sz.y}
+	var back: Array = Sites.fence_obstacles(site)[0]
+	assert_almost_eq((back[0] as Vector3).x - SEAM, 7.5, 0.001)
+	assert_lt(NavBuilder.extent_of(back).position.x, SEAM, "llega adentro de la tesela (0, 0)")
+	assert_eq(NavBuilder.tile_obstacles([back], Vector2i(0, 0)).size(), 1)
+
+func test_un_muro_paralelo_a_la_costura_no_entra_en_la_vecina() -> void:
+	# El mismo muro girado: a lo ancho mide 0,95 m, así que a 7,5 m no toca (hx y hz no se cruzan)
+	var ob := Walls.obstacle(Vector3(SEAM + 7.5, 2.0, 34.0), Vector3(SEAM + 7.5, 2.0, 46.0))
+	assert_eq(NavBuilder.tile_obstacles([ob], Vector2i(0, 0)).size(), 0)
+	assert_eq(NavBuilder.tile_obstacles([ob], Vector2i(1, 0)).size(), 1)
+
+func test_un_obstaculo_chico_lejos_no_entra() -> void:
+	var lejos := [Vector3(SEAM + 7.5, 1.0, 40.0), 0.45]
+	var tiles := NavBuilder.tiles_touching(NavBuilder.extent_of(lejos))
+	assert_eq(tiles.size(), 1, "solo la suya")
+	assert_eq(tiles[0], Vector2i(1, 0))
+	assert_eq(NavBuilder.tile_obstacles([lejos], Vector2i(0, 0)).size(), 0)
+	var en_el_borde := [Vector3(SEAM + 2.5, 1.0, 40.0), 0.45]   # adentro del borde que hornea la de al lado
+	assert_eq(NavBuilder.tile_obstacles([en_el_borde], Vector2i(0, 0)).size(), 1)
+
+func test_build_y_rebake_reparten_igual() -> void:
+	var obs := [_muro_a_lo_largo(), [Vector3(SEAM + 7.5, 1.0, 40.0), 0.45], [Vector3(130.0, 1.0, 127.0), 0.45],
+		Walls.obstacle(Vector3(250, 0, 120), Vector3(262, 0, 131)), [Vector3(5.0, 1.0, 5.0), 1.1]]
+	var bins := NavBuilder.bin_obstacles(obs)
+	for tz in 3:
+		for tx in 3:
+			var k := Vector2i(tx, tz)
+			assert_eq_deep(bins.get(k, []), NavBuilder.tile_obstacles(obs, k))
+
+func test_mark_dirty_marca_la_vecina() -> void:
+	var nb: NavBuilder = autofree(NavBuilder.new())
+	for k in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1)]: nb._regions[k] = true
+	var ob := _muro_a_lo_largo()
+	nb.add_obstacle_entry(ob)
+	assert_true(nb._dirty.has(Vector2i(0, 0)), "al agregarlo, la vecina que lo recorta")
+	assert_true(nb._dirty.has(Vector2i(1, 0)))
+	assert_false(nb._dirty.has(Vector2i(2, 0)), "no las que no toca")
+	assert_false(nb._dirty.has(Vector2i(0, 1)))
+	nb._dirty.clear()
+	nb.remove_obstacle_entry(ob)
+	assert_true(nb._dirty.has(Vector2i(0, 0)), "al sacarlo, también")
+	nb._dirty.clear()
+	nb.add_obstacle_entry(ob)
+	nb._dirty.clear()
+	nb.remove_obstacles_at(ob[0])
+	assert_true(nb._dirty.has(Vector2i(0, 0)), "y al podarlo por el lugar")
+	assert_true(nb._dirty.has(Vector2i(1, 0)))

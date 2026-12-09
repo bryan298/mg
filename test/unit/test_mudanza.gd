@@ -150,15 +150,18 @@ func test_el_que_esta_adentro_se_muda_al_salir() -> void:
 	assert_eq(sim.rehouse(), [], "durmiendo en su casa no se muda")
 	w.plan = []
 	assert_eq(sim.rehouse(), [[w.id, h1, h2]], "despierto, sí")
-	# El que duerme en la carpa
+	# El que duerme al raso, en su manta (8-dic: sin carpas)
 	var q := _adult(pp, CAMP, "Lope")
-	q.position = Homes.tent_for(q, TENTS)   # adentro de su carpa
-	q.plan = [Plan.sleep("duerme")]
+	q.position = Homes.tent_for(q, TENTS)   # en el campamento
+	var nap := Plan.sleep("duerme al raso, sobre su manta")
+	nap["raso"] = true
+	q.plan = [nap]
 	var ch := sim.rehouse()
 	assert_eq(ch, [[q.id, -1, h1]], "de la carpa a la casa, aunque duerma")
 	sim.air_c = 0.0
-	assert_almost_eq(sim.felt_of(q), Climate.felt(0.0, "carpa", {}, q.traits, false) + Climate.BLANKETS_C, 0.01, "sigue en la carpa hasta despertarse")
+	assert_almost_eq(sim.felt_of(q), Climate.felt(0.0, "carpa", {}, q.traits, false) + Climate.BLANKETS_C, 0.01, "sigue al raso, en su manta, hasta despertarse")
 	q.position = Sites.door_of(s.get_site(h1))
+	q.plan = [Plan.sleep("duerme en su casa")]   # ya se levantó y se acostó en la casa nueva
 	assert_almost_eq(sim.felt_of(q), Climate.felt(0.0, "casa_fria", {}, q.traits, false) + Climate.BLANKETS_C, 0.01, "en su casa (sin leña), la casa")
 
 # ── El puesto para el vecino ──────────────────────────────────────────────────
