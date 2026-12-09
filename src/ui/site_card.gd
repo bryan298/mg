@@ -726,8 +726,9 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		for k in max_n:
 			var p: Person = workers[k] if k < workers.size() else null
 			_slots.add_child(_face(p, k < cupo, String(s.tipo)))
+	var cap_n := mini(max_n, oxen.in_pen(int(s.id)).size()) if bool(info.get("corral", false)) and oxen != null else max_n
 	_minus.disabled = cupo <= 0
-	_plus.disabled = cupo >= max_n
+	_plus.disabled = cupo >= cap_n
 	_auto.set_pressed_no_signal(bool(s.get("auto", true)))
 	_move_btn.get_parent().visible = info.has("zona")   # solo los oficios que trabajan en una zona
 	if info.has("salina"):   # las salinas (11d): lo que hay en los estanques y lo que dan con este tiempo
@@ -740,8 +741,13 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		var left := Sites.salt_for_fish(s)
 		_zone_text.text = salt_house_text(left, fresh, Decider.salt_wait(fresh > 0, left, salt_piles > 0))
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if fresh <= 0 or (left <= 0 and salt_piles <= 0) else UIStyle.INK_SOFT)
-	elif info.get("mercado", false):   # el puesto de mercado (10·4a): lo que guarda (el panel con el reparto, en la parte c)
-		_zone_text.text = stall_text(Market.have(s), Market.caps(s), Market.homes_of(s, sites).size() if done else -1, s.has("mercado_de"))
+	elif info.get("mercado", false):   # el puesto de mercado (10·4a): lo que guarda (solo los bienes de su rubro, incluida la ropa de paños: fase 9 de Gemini)
+		var clothes := {}
+		if String(s.get("rubro", "")) == "panos":
+			var cp := Market.clothes_piles(s, stocks)
+			for k in Marketplace.CLOTHES:
+				clothes[k] = int(stocks.piles[cp[k]].n) if stocks != null and cp.has(k) else 0
+		_zone_text.text = stall_text(Market.have(s), Market.caps(s), Market.homes_of(s, sites).size() if done else -1, s.has("mercado_de"), clothes)
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
 	elif info.get("caza", false):   # la cabaña del cazador (12b): las manadas de su zona, el límite y lo cazado
 		_zone_text.text = hunt_text(wildlife, Sites.zone_center(s), float(info.zona)) if wildlife else ""
@@ -938,27 +944,49 @@ func store_pickup_note(s: Dictionary) -> String:
 	for i in own:
 		var kind := String(stocks.piles[i].tipo)
 		var what := String(Stocks.catalog(kind).get("nombre", kind))
+		var best_rank := 0   # 4: insumo al lado; 3: almacén cerca y con gente; 2: cerca sin gente; 1: lejos (fase 9 de Gemini: no cortar en el primer almacén)
+		var best_part := ""
+		var best_short := ""
+		var best_d := INF
 		for st in sites.sites:
 			if String(st.estado) != "lista" or not Storage.is_store(st): continue
 			var why := Storage.skip_why(st, stocks, sites, i)
 			if why == "no la guarda" or why == "otro almacén": continue
-			if why == "insumo": parts.append("%s quedan para el taller de al lado" % what if what.ends_with("s") else "%s queda para el taller de al lado" % what)
-			elif why == "lejos":
-				parts.append("queda lejos %s (a más de %d m): hacé otro cerca" % [Sites.named(String(st.tipo), "de"), roundi(Storage.PERISH_HAUL_M if Storage.urgency(stocks.piles[i]) > 0.0 else Storage.HAUL_MAX_M)])
-				short = parts[parts.size() - 1]
+			var d := Vector2(st.pos.x - s.pos.x, st.pos.z - s.pos.z).length()
+			if why == "insumo":
+				best_rank = 4
+				best_part = "%s quedan para el taller de al lado" % what if what.ends_with("s") else "%s queda para el taller de al lado" % what
+				best_short = ""
+				break
 			elif why == "":
 				var workers := 0
 				if people:
 					for p in people.all():
 						if int(p.job) == int(st.id): workers += 1
 				var who := "los almaceneros" if String(st.tipo) == "almacen" else "los despenseros"
-				if workers > 0:
-					parts.append("%s llevan %s %s" % [who, what, Sites.named(String(st.tipo), "a")])
-					short = "%s lo llevan %s" % [who, Sites.named(String(st.tipo), "a")]
-				else:
-					parts.append("%s no tiene gente: nadie lleva %s" % [Sites.named(String(st.tipo)), what])
-					short = "%s no tiene gente: nadie lo lleva" % Sites.named(String(st.tipo))   # sin capitalize: en Godot pone mayúscula a cada palabra
-			break
+				var rnk := 3 if workers > 0 else 2
+				if rnk > best_rank or (rnk == best_rank and d < best_d):
+					best_rank = rnk
+					best_d = d
+					if workers > 0:
+						best_part = "%s llevan %s %s" % [who, what, Sites.named(String(st.tipo), "a")]
+						best_short = "%s lo llevan %s" % [who, Sites.named(String(st.tipo), "a")]
+					else:
+						best_part = "%s no tiene gente: nadie lleva %s" % [Sites.named(String(st.tipo)), what]
+						best_short = "%s no tiene gente: nadie lo lleva" % Sites.named(String(st.tipo))   # sin capitalize: en Godot pone mayúscula a cada palabra
+			elif why == "cerca" and 2 >= best_rank:   # ya tiene un almacén pegado (< MIN_M): no decir que otro queda lejos
+				best_rank = 2
+				best_d = d
+				best_part = ""
+				best_short = ""
+			elif why == "lejos" and (1 > best_rank or (1 == best_rank and d < best_d)):
+				best_rank = 1
+				best_d = d
+				best_part = "queda lejos %s (a más de %d m): hacé otro cerca" % [Sites.named(String(st.tipo), "de"), roundi(Storage.PERISH_HAUL_M if Storage.urgency(stocks.piles[i]) > 0.0 else Storage.HAUL_MAX_M)]
+				best_short = best_part
+		if best_rank > 0 and best_part != "":
+			parts.append(best_part)
+			short = best_short
 	if parts.is_empty(): return ""
 	if own.size() == 1: return " — %s." % short if short != "" else " — %s." % parts[0]
 	return " — " + "; ".join(parts) + "."
@@ -1111,8 +1139,25 @@ static func _burial_head(s: Dictionary) -> String:
 	return "%d de %d tumbas ocupadas." % [used, cap]
 
 ## Lo que guarda el puesto de mercado (puro, 10·4a) y, terminado, cuántas casas abastece (10·4c).
-static func stall_text(have: Dictionary, caps: Dictionary, homes: int = -1, area := false) -> String:
-	var t := "Guarda %d de %d raciones, %d de %d atados de leña (o bolsas de carbón) y %d de %d tragos de agua." % [int(have.comida), int(caps.comida), int(have["leña"]), int(caps["leña"]), int(have.agua), int(caps.agua)]
+## En el mercado por área muestra solo los bienes de su rubro (y la ropa en el de paños: fase 9 de Gemini).
+static func stall_text(have: Dictionary, caps: Dictionary, homes: int = -1, area := false, clothes: Dictionary = {}) -> String:
+	var parts: PackedStringArray = []
+	if int(caps.get("comida", 0)) > 0:
+		parts.append("%d de %d raciones" % [int(have.get("comida", 0)), int(caps.comida)])
+	if int(caps.get("leña", 0)) > 0:
+		parts.append("%d de %d atados de leña (o bolsas de carbón)" % [int(have.get("leña", 0)), int(caps["leña"])])
+	if int(caps.get("agua", 0)) > 0:
+		parts.append("%d de %d tragos de agua" % [int(have.get("agua", 0)), int(caps.agua)])
+	if not clothes.is_empty():
+		var c_names := {"abrigo": "abrigos", "ropa": "túnicas", "zapatos": "pares de zapatos"}
+		for k in Marketplace.CLOTHES:
+			if clothes.has(k):
+				parts.append("%d de %d %s" % [int(clothes[k]), Market.CLOTHES_CAP, String(c_names.get(k, k))])
+	var joined := ""
+	if parts.is_empty(): joined = "nada todavía"
+	elif parts.size() == 1: joined = parts[0]
+	else: joined = ", ".join(parts.slice(0, parts.size() - 1)) + " y " + parts[parts.size() - 1]
+	var t := "Guarda %s." % joined
 	if homes < 0: return t
 	return t + "\n" + homes_words(homes, area)
 
@@ -1395,7 +1440,14 @@ func _build_work(box: VBoxContainer) -> void:
 	row.add_child(_slots)
 	_plus = _sign_button("+", "Uno más (lo fija: deja de ser automático)")
 	_plus.name = "Mas"
-	_plus.pressed.connect(func(): sites.set_cupo(selected, int(sites.get_site(selected).get("cupo", 0)) + 1))
+	_plus.pressed.connect(func():
+		var cur := sites.get_site(selected)
+		if cur.is_empty(): return
+		var top_n := int(Sites.BUILDINGS[cur.tipo].get("puestos", 0))
+		if bool(Sites.BUILDINGS[cur.tipo].get("corral", false)) and oxen != null:
+			top_n = mini(top_n, oxen.in_pen(selected).size())
+		if int(cur.get("cupo", 0)) >= top_n: return
+		sites.set_cupo(selected, int(cur.get("cupo", 0)) + 1))
 	row.add_child(_plus)
 	var arow := HBoxContainer.new()
 	_work.add_child(arow)
@@ -1863,6 +1915,7 @@ func _fill_unlocks(lvl: int) -> void:
 	if not TownHall.LEVELS.has(lvl): return
 	for tipo in TownHall.LEVELS[lvl].desbloquea:
 		var path := Toolbar.CARD_ICONS % String(tipo)
+		if not ResourceLoader.exists(path): path = Toolbar.BUILDING_ICONS % String(tipo)   # fallback al medallón si falta la tarjeta (fase 9 de Gemini)
 		var tr := TextureRect.new()
 		tr.texture = load(path) if ResourceLoader.exists(path) else null
 		tr.custom_minimum_size = Vector2(40, 40)

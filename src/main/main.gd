@@ -619,6 +619,7 @@ func _ready() -> void:
 	professions = ProfessionsWindow.new()   # la ventana de oficios (P), paso 9.3
 	professions.name = "VentanaOficios"
 	add_child(professions)
+	professions.oxen = oxen
 	professions.setup(sites, people)
 	ledger_window = LedgerWindow.new()   # la ventana de cuentas (8-dic, 5.56): el libro (su botón, Tab)
 	ledger_window.name = "VentanaCuentas"

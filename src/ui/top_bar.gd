@@ -139,6 +139,8 @@ func _refresh() -> void:
 			_mood.text = Mood.band(v)
 			_mood_face.texture = _face("feliz" if v >= Mood.CONTENT else ("triste" if v < Mood.LOW else "neutra"))
 			(_mood.get_parent().get_parent() as Control).tooltip_text = "\n".join(Mood.village_lines(v, village_parts(all)))
+	for sp in _speed_btns:   # sincroniza los botones de velocidad (fase 9 de Gemini: estaba después del return de _face)
+		(_speed_btns[sp] as Button).set_pressed_no_signal(is_equal_approx(Clock.speed, float(sp)))
 
 ## Las razones del ánimo de la aldea (pura): [clave, texto, el promedio de cada una] entre los que no son bebés.
 static func village_parts(all: Array) -> Array:
@@ -179,8 +181,6 @@ func _face(kind: String) -> Texture2D:
 				if absf(float(y) - my) < 1.4: img.set_pixel(x, y, ink)
 	_mood_faces[kind] = ImageTexture.create_from_image(img)
 	return _mood_faces[kind]
-	for sp in _speed_btns:
-		(_speed_btns[sp] as Button).set_pressed_no_signal(is_equal_approx(Clock.speed, float(sp)))
 
 # ── Armado ───────────────────────────────────────────────────────────────────
 

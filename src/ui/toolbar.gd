@@ -11,7 +11,7 @@ const BUILDING_ICONS := "res://assets/ui/buildings/%s.png"
 
 const SIZE: float = 66.0
 ## Qué icono de recurso tiene cada cosa del juego (los íconos son del pipeline viejo)
-const ITEM_ICON := {"madera": "wood", "piedra": "stone", "bayas": "berries", "leña": "firewood", "pescado_fresco": "fish", "sal": "salt_sack", "carne": "raw_meat", "carne_ahumada": "smoked_meat", "pescado_ahumado": "smoked_fish", "piel": "hide", "hierbas": "herbs", "abrigo": "leather", "harina": "flour", "pan": "bread", "tela": "cloth", "ropa": "clothes", "zapatos": "shoes", "tablones": "planks", "tejas": "tiles", "arcilla": "clay", "carbon": "charcoal", "huevos": "eggs", "leche": "milk", "mineral": "iron_ore", "lingote": "iron_ingot", "arco": "bow", "flechas": "arrows"}
+const ITEM_ICON := {"madera": "wood", "piedra": "stone", "bayas": "berries", "leña": "firewood", "pescado_fresco": "fish", "pescado": "salted_fish", "sal": "salt_sack", "carne": "raw_meat", "carne_ahumada": "smoked_meat", "pescado_ahumado": "smoked_fish", "piel": "hide", "hierbas": "herbs", "abrigo": "leather", "harina": "flour", "pan": "bread", "galleta": "biscuit", "queso": "cheese", "manzanas": "apple", "nabo": "turnip", "habas": "bean_pod", "grano": "grain_sack", "agua": "water", "gavilla": "sheaf", "lino": "flax", "tela": "cloth", "ropa": "clothes", "zapatos": "shoes", "tablones": "planks", "tejas": "tiles", "arcilla": "clay", "carbon": "charcoal", "huevos": "eggs", "leche": "milk", "mineral": "iron_ore", "lingote": "iron_ingot", "arco": "bow", "flechas": "arrows"}
 
 var harvest_tool: HarvestTool = null
 var build_tool: BuildTool = null

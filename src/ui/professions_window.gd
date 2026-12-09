@@ -13,6 +13,7 @@ const ROWS := [["lenador", "axe", "Leñadores"], ["recolectora", "basket", "Reco
 
 var sites: Sites = null
 var people: People = null
+var oxen: Oxen = null              ## para no pedir más boyeros que bueyes en cada corral (fase 9 de Gemini)
 var _panel: Control = null
 var _idle: Label = null
 var _rows := {}                    ## tipo → {count: Label, minus: Button, plus: Button}
@@ -27,28 +28,35 @@ func setup(p_sites: Sites, p_people: People) -> void:
 	_build()
 	_panel.visible = false
 
+## El máximo de puestos útiles de `site` ahora: en un corral de bueyes no supera los bueyes que viven ahí.
+static func max_cupo_of(site: Dictionary, p_oxen: Oxen = null) -> int:
+	var top := int(Sites.BUILDINGS[site.tipo].puestos)
+	if bool(Sites.BUILDINGS[site.tipo].get("corral", false)) and p_oxen != null:
+		return mini(top, p_oxen.in_pen(int(site.id)).size())
+	return top
+
 ## Lo que muestra (puro): [{tipo, trabajan, puestos}] por oficio y los peones libres.
-static func summary(list: Array, s: Sites, day: float) -> Dictionary:
+static func summary(list: Array, s: Sites, day: float, p_oxen: Oxen = null) -> Dictionary:
 	var rows := {}
 	for r in ROWS:
 		rows[r[0]] = {"trabajan": 0, "puestos": 0, "edificios": 0}
 	for site in s.sites:
 		if site.estado != "lista" or not rows.has(site.tipo): continue
-		rows[site.tipo].puestos += int(Sites.BUILDINGS[site.tipo].puestos)
+		rows[site.tipo].puestos += max_cupo_of(site, p_oxen)
 		rows[site.tipo].edificios += 1
 	for p in list:
 		if p.job < 0: continue
 		var site := s.get_site(p.job)
 		if not site.is_empty() and rows.has(site.tipo): rows[site.tipo].trabajan += 1
-	var idle := list.filter(func(p): return p.job < 0 and p.stage(day) != "nino").size()
+	var idle := list.filter(func(p): return p.job < 0 and p.stage(day) != "nino" and not p.in_cradle and p.sick == "" and p.fallen < 0.0).size()   # como SiteCard y _check_stalled (fase 9 de Gemini)
 	return {"oficios": rows, "peones": idle}
 
 ## "+" de un oficio: el edificio de ese oficio con menos cupo y lugar sube uno. false si no hay.
-static func raise(s: Sites, tipo: String) -> bool:
+static func raise(s: Sites, tipo: String, p_oxen: Oxen = null) -> bool:
 	var best: Dictionary = {}
 	for site in s.sites:
 		if site.tipo != tipo or site.estado != "lista": continue
-		if int(site.get("cupo", 0)) >= int(Sites.BUILDINGS[tipo].puestos): continue
+		if int(site.get("cupo", 0)) >= max_cupo_of(site, p_oxen): continue
 		if best.is_empty() or int(site.get("cupo", 0)) < int(best.get("cupo", 0)): best = site
 	if best.is_empty(): return false
 	s.set_cupo(int(best.id), int(best.get("cupo", 0)) + 1)
@@ -86,7 +94,7 @@ func _process(delta: float) -> void:
 
 func _refresh() -> void:
 	var day := float(Clock.day)
-	var sm := summary(people.all(), sites, day)
+	var sm := summary(people.all(), sites, day, oxen)
 	_idle.text = "Peones libres: %d" % int(sm.peones)
 	for tipo in _rows:
 		var r: Dictionary = sm.oficios[tipo]
@@ -99,23 +107,44 @@ func _refresh() -> void:
 		(row.plus as Button).disabled = cupo >= int(r.puestos)
 		(row.minus as Button).disabled = cupo <= 0
 	var building := 0
+	var demolishing := 0
 	var hauling := 0
 	for p in people.all():
-		var kinds: Array = p.plan.slice(p.step).map(func(st): return st.get("k"))
-		if "construir" in kinds: building += 1
-		elif "entregar" in kinds: hauling += 1
-	_busy.text = "Construyen ahora: %d · acarrean: %d" % [building, hauling]
+		var tail: Array = p.plan.slice(maxi(p.step, 0))
+		var builds := false
+		var demos := false
+		var hauls := false
+		for st in tail:
+			var k := String(st.get("k", ""))
+			if k == "construir":
+				var target_s := sites.get_site(int(st.get("obra", -1))) if sites else {}
+				if Sites.demolishing(target_s): demos = true
+				else: builds = true
+			elif k == "apisonar":
+				builds = true
+			elif k in ["entregar", "piedra_camino"]:
+				hauls = true
+		if demos: demolishing += 1
+		elif builds: building += 1
+		elif hauls: hauling += 1
+	if demolishing > 0:
+		_busy.text = "Construyen ahora: %d · desarman: %d · acarrean: %d" % [building, demolishing, hauling]
+	else:
+		_busy.text = "Construyen ahora: %d · acarrean: %d" % [building, hauling]
 
 func _build() -> void:
 	var holder := VBoxContainer.new()
 	holder.name = "VentanaOficios"
 	holder.add_theme_constant_override("separation", -6)
-	holder.custom_minimum_size = Vector2(330, 0)
+	holder.custom_minimum_size = Vector2(346, 0)
 	holder.anchor_left = 1.0
 	holder.anchor_right = 1.0
-	holder.offset_left = -350.0
+	holder.anchor_top = 0.0
+	holder.anchor_bottom = 1.0
+	holder.offset_left = -366.0
 	holder.offset_right = -20.0
 	holder.offset_top = 90.0
+	holder.offset_bottom = -96.0   # con tope inferior y ScrollContainer: los 31 oficios entran en cualquier pantalla (fase 9 de Gemini)
 	holder.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel = holder
 	add_child(holder)
@@ -137,9 +166,11 @@ func _build() -> void:
 	hrow.add_child(x)
 	var body := PanelContainer.new()
 	body.add_theme_stylebox_override("panel", UIStyle.parchment(0.0))
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	holder.add_child(body)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(box)
 	# Arriba, los peones libres (con su bolsa)
 	var irow := HBoxContainer.new()
@@ -151,11 +182,21 @@ func _build() -> void:
 	if UIStyle.title_font(): _idle.add_theme_font_override("font", UIStyle.title_font())
 	irow.add_child(_idle)
 	box.add_child(UIStyle.rule())
+	var scroll := ScrollContainer.new()
+	scroll.name = "ListaOficios"
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(0, 220)
+	box.add_child(scroll)
+	var list_box := VBoxContainer.new()
+	list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_box.add_theme_constant_override("separation", 8)
+	scroll.add_child(list_box)
 	for r in ROWS:
 		var row := HBoxContainer.new()
 		row.name = "Oficio_" + String(r[0])
 		row.add_theme_constant_override("separation", 10)
-		box.add_child(row)
+		list_box.add_child(row)
 		row.add_child(_medallion(r[1]))
 		var name := _label(r[2], 15, UIStyle.INK)
 		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -170,7 +211,7 @@ func _build() -> void:
 		var plus := _sign("+", "Uno más (en el edificio con lugar)")
 		plus.name = "Mas"
 		plus.pressed.connect(func():
-			raise(sites, tipo)
+			raise(sites, tipo, oxen)
 			_refresh())
 		row.add_child(plus)
 		var minus := _sign("−", "Uno menos")
