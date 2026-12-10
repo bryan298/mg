@@ -27,13 +27,15 @@ func _empty_stocks() -> Stocks:
 func test_que_guarda_el_almacen() -> void:
 	var kinds: Array = Sites.BUILDINGS.almacen.almacena
 	for k in ["leña", "tablones", "tejas", "piel", "abrigo", "tela", "ropa", "zapatos"]: assert_true(k in kinds, k)
-	for k in ["madera", "piedra", "arcilla", "harina", "sal", "lino", "grano", "gavilla"]: assert_false(k in kinds, "%s: queda en su taller o en el depósito" % k)
+	for k in ["sal", "lino", "arcilla", "mineral", "arco", "flechas"]: assert_true(k in kinds, "%s: tiene dónde guardarse (la tanda de almacenes)" % k)
+	for k in ["madera", "piedra", "harina", "grano", "gavilla"]: assert_false(k in kinds, "%s: va al depósito o al granero" % k)
 	for k in kinds: assert_false(Stocks.is_food(k), "%s: la comida va al granero" % k)
 	assert_eq(Sites.BUILDINGS.almacen.pilas.size(), kinds.size(), "una pila por cosa")
 	assert_eq(int(Sites.BUILDINGS.almacen.puestos), 2)
 	assert_eq(Barrows.capacity_of({"tipo": "almacen", "estado": "lista"}), 2, "con sus dos carretillas")
 	assert_true(Storage.is_store({"tipo": "almacen"}) and Storage.is_store({"tipo": "granero"}))
-	assert_false(Storage.is_store({"tipo": "deposito"}), "el depósito no tiene gente: es donde dejan los que cosechan")
+	assert_true(Storage.is_store({"tipo": "deposito"}), "el depósito tiene su gente (la tanda de almacenes, como el patio de Farthest Frontier)")
+	assert_eq(Storage.cap_of({"tipo": "deposito"}), 0, "y sigue sin tope")
 
 ## La leña de la leñera lejos, al almacén cerca de las casas (lo que más mataba: 5.32).
 func test_trae_la_lena_de_la_lenera() -> void:

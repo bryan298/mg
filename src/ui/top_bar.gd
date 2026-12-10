@@ -52,6 +52,14 @@ var _cap_btns := {}
 var _tick := 0.0
 var _rt := RealTime.new()
 var _season_shown := -1
+# La tanda del 10-dic: cuánto falta para el invierno, la insignia de pocos peones y los botones de la gente y del historial
+var on_people: Callable = Callable()   ## abre la lista de la gente (Main)
+var on_history: Callable = Callable()  ## abre el historial de avisos (Main)
+var on_peons: Callable = Callable()    ## la insignia abre la ventana de oficios (Main)
+var _winter: Label = null              ## "El invierno llega en 5 días", debajo de la hora
+var _peons: Control = null             ## la insignia de pocos peones
+var _people_btn: Button = null
+var _history_btn: Button = null
 var _sky_shown := ""
 
 func setup(p_stocks: Stocks, p_people: People, p_sim: PeopleSim, p_weather) -> void:
@@ -90,6 +98,9 @@ func _refresh() -> void:
 	var day: int = Clock.day
 	_date.text = day_text(day)
 	_hour.text = "%s · año %d" % [hour_text(Clock.hour), GameClock.year_of(day)]
+	_winter.text = UIInfo.winter_text(day)   # 10-dic: cuánto falta para el invierno (o para que termine)
+	var cold_soon: bool = GameClock.season_of(day) == 3 or UIInfo.winter_days(day) <= 3
+	_winter.add_theme_color_override("font_color", Color(0.72, 0.86, 1.0) if cold_soon else Color(0.86, 0.80, 0.66))
 	var s := GameClock.season_of(day)
 	if s != _season_shown:
 		_season_shown = s
@@ -132,6 +143,12 @@ func _refresh() -> void:
 		(_food.get_parent().get_parent() as Control).tooltip_text = "Raciones (y cuántos días alcanzan)" + ("" if rot < 0.5 else "\nCon este tiempo se pudren %s por día." % ("una" if rot < 1.5 else "unas %d" % roundi(rot)))
 		_rot.visible = rot >= ROT_SHOWN
 	if people: _pop.text = str(people.count())
+	if people and sim and sim.sites and _peons:   # 10-dic: la insignia de pocos peones, con su porqué en el globo
+		var idle := int(ProfessionsWindow.summary(people.all(), sim.sites, float(day)).peones)
+		var why := UIInfo.peon_badge(idle, people.count())
+		_peons.visible = why != ""
+		_peons.tooltip_text = why
+		_pop.add_theme_color_override("font_color", Color(0.95, 0.45, 0.32) if why != "" else UIStyle.GOLD)   # el número también, en rojo
 	if people and _mood:   # el ánimo de la aldea (11.5·6): la cara, la banda y en el globo las razones y lo que causa
 		var all: Array = people.all()
 		var v := Mood.village(all, float(Clock.day) + Clock.hour / 24.0)
@@ -206,6 +223,8 @@ func _build() -> void:
 	row.add_child(col)
 	_date = _text(col, 18, true)
 	_hour = _text(col, 14, false)
+	_winter = _text(col, 12, false)   # 10-dic: "El invierno llega en 5 días"
+	_winter.name = "Invierno"
 	_sky_icon = _ring_medallion(row, "ui_aro_acero.png", MEDAL)
 	var tcol := VBoxContainer.new()
 	tcol.add_theme_constant_override("separation", -4)
@@ -243,6 +262,7 @@ func _build() -> void:
 	var holder := _mood.get_parent().get_parent().get_child(0) as Control
 	for c in holder.get_children(): c.queue_free()
 	holder.add_child(_mood_face)
+	_peons = _peon_badge(_pop.get_parent().get_parent().get_child(0) as Control)   # 10-dic: pocos peones libres, sobre el ícono de la gente (escondida si hay)
 	_divider(row)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -270,6 +290,14 @@ func _build() -> void:
 		b.pressed.connect(func(): Clock.set_speed(speed_v))
 		speed.add_child(b)
 		_speed_btns[v] = b
+	var pair := VBoxContainer.new()   # 10-dic: la gente y los avisos, uno arriba del otro (que la barra no se ensanche)
+	pair.add_theme_constant_override("separation", 2)
+	pair.alignment = BoxContainer.ALIGNMENT_CENTER
+	speed.add_child(pair)
+	_people_btn = _bar_button(pair, "Gente", "La gente de la aldea: buscar y filtrar (F2)", HUD % "icon_population")
+	_people_btn.pressed.connect(func(): if on_people.is_valid(): on_people.call())
+	_history_btn = _bar_button(pair, "Avisos", "Los últimos avisos, para releerlos (un clic en uno con lugar lleva ahí)", Toolbar.ICONS % "bell")
+	_history_btn.pressed.connect(func(): if on_history.is_valid(): on_history.call())
 	_settings_btn = Button.new()   # los ajustes gráficos: el engranaje con su nombre abajo (la referencia)
 	_settings_btn.name = "Ajustes"
 	_settings_btn.text = "Ajustes"
@@ -292,6 +320,43 @@ func _build() -> void:
 	_settings_btn.toggled.connect(func(on: bool): show_settings(on))
 	speed.add_child(_settings_btn)
 	_build_settings()
+
+## Un botón chico de la barra (10-dic: la gente y los avisos): el ícono a la izquierda y su nombre, en el dorado
+## de los ajustes.
+func _bar_button(parent: Control, text: String, tip: String, icon_path: String) -> Button:
+	var b := Button.new()
+	b.name = text
+	b.text = text
+	if ResourceLoader.exists(icon_path): b.icon = load(icon_path)
+	b.expand_icon = true
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(74, 28)
+	b.add_theme_font_size_override("font_size", 12)
+	b.add_theme_constant_override("icon_max_width", 22)
+	b.tooltip_text = tip
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]: b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.add_theme_color_override("font_color", Color(0.93, 0.84, 0.62))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 0.92, 0.70))
+	b.add_theme_color_override("font_pressed_color", Color(1.0, 0.75, 0.35))
+	b.add_theme_color_override("icon_hover_color", Color(1.15, 1.05, 0.9))
+	parent.add_child(b)
+	return b
+
+## La insignia de pocos peones (10-dic): la advertencia arriba a la derecha del ícono de la gente (como las moscas
+## de la comida: no ocupa lugar en la barra); el globo dice por qué y un clic abre los oficios. Escondida mientras
+## haya Jobs.KEEP_FREE libres.
+func _peon_badge(holder: Control) -> Control:
+	var ic := UIStyle.resource_icon("warning", 26)
+	ic.name = "PocosPeones"
+	ic.position = Vector2(RES_ICON * 0.6, -3.0)
+	ic.mouse_filter = Control.MOUSE_FILTER_STOP
+	ic.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	ic.visible = false
+	holder.add_child(ic)
+	ic.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and on_peons.is_valid(): on_peons.call())
+	return ic
 
 ## Abre o cierra los ajustes (el engranaje, la portada o la pausa). La hoja vive en su propia capa, arriba de la portada
 ## y de la pausa (8-dic; el revisor: subir la barra entera dejaba la velocidad a mano sobre el velo de la pausa).

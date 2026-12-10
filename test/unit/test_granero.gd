@@ -95,7 +95,7 @@ func test_que_le_falta_al_granero_y_de_donde() -> void:
 	assert_eq(int(st.piles[h.origen].get("obra", -1)), -1, "del campamento")
 	assert_eq(int(h.destino), _pile_of(st, g, String(h.tipo)))
 	assert_true(Sites.BUILDINGS.granero.almacena.has("nabo") and Sites.BUILDINGS.granero.almacena.has("carne"), "toda la comida de despensa, también la de la granja y el cazador")
-	assert_false(Sites.BUILDINGS.granero.almacena.has("grano"), "el grano es del molino: queda en la granja")
+	assert_true(Sites.BUILDINGS.granero.almacena.has("grano"), "el grano también (la tanda de almacenes); el que está junto al molino se queda (Storage.input_users)")
 	# Lo que viene en camino cuenta para el tope
 	assert_eq(Storage.room(gs, st, s), Storage.cap_of(gs))
 	s.expect_granary(g, String(h.tipo), int(h.n), 7)

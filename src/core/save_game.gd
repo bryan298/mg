@@ -8,7 +8,7 @@ extends RefCounted
 ##   {
 ##     "formato": "salmar-partida", "version": 1, "guardada": "2026-12-02 20:51:00",
 ##     "resumen": {dia, hora, estacion, anio, semilla, jugado_s},   ← para la lista de partidas
-##     "mundo": {semilla, generador, huella_isla, huella_vegetacion},
+##     "mundo": {semilla, generador, vegetacion (la versión del reparto: VegetationPlanner.VERSION), huella_isla, huella_vegetacion},
 ##     "secciones": {"reloj": {...}, "clima": {...}, "camara": {...}, ...}
 ##   }
 ## El mundo NO se guarda: sale entero de la semilla. Se guardan la semilla, la versión del
@@ -84,8 +84,9 @@ static func seed_of(data: Dictionary) -> int:
 	return whole(data.get("mundo", {}), "semilla", 0)
 
 ## Lo que se guarda del mundo: semilla, versión del generador y las huellas.
-static func world_info(seed: int, t: TerrainData, plan: Dictionary) -> Dictionary:
-	return {"semilla": seed, "generador": IslandGenerator.VERSION,
+## `vegetacion`: la versión del reparto (VegetationPlanner.VERSION; sin ella, la 1: las partidas de antes de los pedreros).
+static func world_info(seed: int, t: TerrainData, plan: Dictionary, veg_version: int = VegetationPlanner.VERSION) -> Dictionary:
+	return {"semilla": seed, "generador": IslandGenerator.VERSION, "vegetacion": veg_version,
 		"huella_isla": terrain_fingerprint(t), "huella_vegetacion": plan_fingerprint(plan)}
 
 ## Avisos al cargar si el mundo que salió de la semilla no es el que se guardó.

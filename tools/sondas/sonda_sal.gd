@@ -70,12 +70,12 @@ func _coast_spot() -> Vector3:
 			if m.build_tool.check(q) == "": return q
 	return Vector3.INF
 
-## La sal: en las pilas, en las manos (lo que se rastrilló).
+## La sal: en las pilas, en las manos y la que se mojó en la pila a la intemperie (lo que se rastrilló; 10-dic).
 func _salt_now() -> int:
 	var hands := 0
 	for p in m.people.all():
 		if p.carry == "sal": hands += p.carry_n
-	return m.stocks.amount("sal") + hands
+	return m.stocks.amount("sal") + hands + int(m.stocks.spoiled_items.get("sal", 0))
 
 func _process(_d: float) -> bool:
 	if Reloj.ms() > 540000: print("TIMEOUT"); quit(); return false

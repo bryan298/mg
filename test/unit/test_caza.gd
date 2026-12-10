@@ -279,3 +279,28 @@ func test_avisa_si_la_obra_queda_lejos() -> void:
 	assert_string_contains(BuildTool.far_text("cazador", Vector3(150, 0, 0), lived), "LEJOS: a 130 m")
 	assert_eq(BuildTool.far_text("choza", Vector3(150, 0, 0), lived), "", "una casa no tiene trabajadores")
 	assert_eq(BuildTool.far_text("deposito", Vector3(150, 0, 0), lived), "", "el depósito tampoco")
+
+## El tope por puesto (9-dic, el usuario): con la pila de carne de su cabaña llena (24) no sale a cazar y dice por qué.
+func test_con_la_pila_llena_no_sale_a_cazar() -> void:
+	var s := Sites.new()
+	var lodge_id := s.place("cazador", Vector3(20, 5, 80))
+	var lodge := s.get_site(lodge_id)
+	lodge.estado = "lista"
+	var w := _wild(6, Vector3(40, 5, 80))
+	var pp := People.new()
+	var hunter := pp.add(Person.new())
+	hunter.bow_shots = Archery.BOW_SHOTS
+	hunter.arrows = Archery.QUIVER
+	hunter.born = Person.born_for(30.0, 10.0)
+	hunter.position = lodge.pos + Vector3(0, 0, 3)
+	hunter.job = lodge_id
+	hunter.needs = {"saciedad": 100.0, "hidratacion": 100.0, "descanso": 100.0, "calor": 100.0}
+	var st := _stocks(lodge.pos)
+	var meat := st.add_pile("carne", Transform3D(Basis(), lodge.pos + Vector3(3, 0, 0)), lodge.pos + Vector3(3, 0, 1), lodge_id)
+	var ctx := {"hour": 8.0, "camp": Vector3.ZERO, "from": hunter.position, "stocks": st, "sites": s, "day": 10, "now": 248.0,
+		"water": [], "job": lodge, "wildlife": w, "hunts": {}}
+	assert_eq(Decider.choose(hunter, ctx).why[0][0], "oficio", "con lugar en la pila, sale a cazar")
+	st.deposit_at(meat, "carne", 24)
+	var d := Decider.choose(hunter, ctx)
+	assert_eq(d.why[0][0], "puesto", "con la pila llena, espera")
+	assert_true(d.plan.any(func(stp): return "llena" in String(stp.get("que", ""))), "y dice por qué: %s" % str(d.plan.map(func(stp): return stp.get("que", ""))))

@@ -18,6 +18,10 @@ var _cold: MultiMeshInstance3D = null   ## el medallón azul con el copo sobre l
 var _cold_t := 0.0
 var cold_shown: Array = []          ## los ids que lo tienen (para las sondas)
 var tear_shown: Array = []          ## las marcadas para demoler (8-dic): el medallón rojo de la maza y la barreta (para las sondas)
+var _status: MultiMeshInstance3D = null   ## el cartel de estado (10-dic, SiteStatus): lleno, no llegan, sin gente, sin insumo, parado
+var status := {}                    ## id → estado, lo que calculó Main la última hora (set_status)
+var status_shown := {}              ## id → estado de los que se ven ahora (sin los que llevan el del frío o el de demoler; para las sondas)
+var _status_top := {}               ## id → la altura de su cartel (arriba del techo; se rehace con refresh)
 const COLD_BELOW: float = PeopleBalance.HOME_COLD_C   ## con el aire bajo esto, la casa sin leña lo muestra (el mismo umbral que el aviso y el panel)
 const COLD_AT: float = 5.3          ## la altura del medallón: apenas arriba de la cumbrera (la línea de puntos baja al techo)
 var night_now: Callable = Callable()   ## cuánto es de noche (0 … 1: Atmosphere.night_amount), para la ventana y su luz
@@ -60,6 +64,8 @@ func setup(p_sites: Sites) -> void:
 	_cold.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_cold.custom_aabb = AABB(Vector3(-10, -50, -10), Vector3(4000, 300, 4000))
 	add_child(_cold)
+	_status = _make_status_marks()
+	add_child(_status)
 
 ## A qué alto va el medallón de demoler: arriba del techo de lo que queda en pie (y nunca más bajo que el del frío).
 func _tear_at(id: int) -> float:
@@ -93,6 +99,7 @@ func _process(delta: float) -> void:
 		var tear := i >= cold_shown.size()
 		mm.set_instance_transform(i, Transform3D(Basis(), s.pos + Vector3.UP * (_tear_at(int(s.id)) if tear else COLD_AT)))
 		mm.set_instance_custom_data(i, Color(6.0 if tear else 3.0, 0, 0, 0))
+	_show_status()
 	# Cada casa (panel 4 de la referencia): la escarcha de la fría, la ventana y la luz de la que tiene fuego
 	var night: float = night_now.call() if night_now.is_valid() else 0.0
 	for id in _nodes:
@@ -130,6 +137,7 @@ func _process(delta: float) -> void:
 		if e.has("smoke"): (e.smoke as CPUParticles3D).emitting = lit
 
 func refresh(id: int) -> void:
+	_status_top.erase(id)   # cambió el edificio: su cartel vuelve a medir el techo
 	var s := sites.get_site(id)
 	if s.is_empty(): return
 	if not _nodes.has(id):
@@ -592,3 +600,51 @@ func _swing_bells(delta: float) -> void:
 		for n in b.nodes: (n as Node3D).rotation.x = sin(float(b.fase)) * float(b.amp)
 	for id in _bells.keys():
 		if not _nodes.has(id): _bells.erase(id)
+
+# ── El cartel de estado (10-dic, SiteStatus; como los de Manor Lords) ──────────
+
+## Los estados de esta hora (Main.update_status): id → estado. Se dibujan en el próximo repaso (cada medio segundo).
+func set_status(d: Dictionary) -> void:
+	status = d.duplicate()
+	_cold_t = 0.0
+
+## El medallón del estado: el mismo quad que el del frío, con su shader (status_mark.gdshader) y un ícono por estado.
+func _make_status_marks() -> MultiMeshInstance3D:
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "CartelesDeEstado"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.1, 2.4)
+	quad.center_offset = Vector3(0.0, -0.7, 0.0)
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://src/ui/status_mark.gdshader")
+	for st in SiteStatus.KIND:
+		var path := String(SiteStatus.ICON[st])
+		if ResourceLoader.exists(path): sm.set_shader_parameter("tex_%d" % int(SiteStatus.KIND[st]), load(path))
+	quad.material = sm
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = quad
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.custom_aabb = AABB(Vector3(-10, -50, -10), Vector3(4000, 300, 4000))
+	return mmi
+
+## Un cartel por edificio con estado, salvo el que ya lleva el del frío o el de demoler (va ese: no se tapan).
+func _show_status() -> void:
+	if _status == null: return
+	status_shown.clear()
+	for id in status:
+		if cold_shown.has(id) or tear_shown.has(id): continue
+		var s := sites.get_site(int(id))
+		if s.is_empty(): continue   # una que se quitó en el medio de la hora
+		status_shown[int(id)] = String(status[id])
+	var mm := _status.multimesh
+	if mm.instance_count != status_shown.size(): mm.instance_count = status_shown.size()
+	var i := 0
+	for id in status_shown:
+		var s := sites.get_site(id)
+		if not _status_top.has(id): _status_top[id] = _tear_at(id)
+		mm.set_instance_transform(i, Transform3D(Basis(), s.pos + Vector3.UP * float(_status_top[id])))
+		mm.set_instance_custom_data(i, Color(float(SiteStatus.KIND.get(status_shown[id], 0)), 0, 0, 0))
+		i += 1

@@ -1693,7 +1693,7 @@ Lo pidió el usuario entre "lo básico que falta": hasta acá solo se podía can
 
 - En los años emulados quedaba una sola muerte de frío de verdad (Ximena, semilla 4242, día 83): helada, salió a buscar leña a una pila a 220 m con 3 atados en su casa; el corte por helado no la frenaba porque todo viaje de leña a su casa estaba eximido. Llegó con el calor en cero y murió en su puerta. Lo encontró un agente con una traza por persona (`quien=<nombre>` en la partida emulada).
 - La regla escrita era "el viaje de leña a su casa FRÍA" (5.40: el frío que mata es el de la casa sin leña). Ahora se exime solo si su casa no tiene fuego o si ya vuelve cargado (`PeopleSim._urgent`); con fuego en casa, helado vuelve a calentarse y la leña la busca después. `test_invierno_guardar` lo fija.
-- **Calentarse hasta entrar en calor (decidido por el usuario el 8-dic: "sí, aplicalo"):** una friolenta que salía de su casa a −11 °C con el calor a 20–30 no llegaba al pozo a 15–30 m y volvía a calentarse una y otra vez (Aldonza, semilla 77, murió de sed). Ahora, junto a su fuego, se queda hasta `WARM_ENOUGH` (85), no el rato fijo (`WARM_UP_MAX_S`, que sigue para la carpa y la casa sin fuego). Con sed o hambre fuertes y nada adentro, sale cuando tiene calor para ir y volver (`WARM_TO_GO_OUT` 55, PROPUESTO); nunca más de cuatro ratos (`WARM_HEARTH_MAX`). `PeopleSim.warmed_up`, `test_invierno_enfermo`.
+- **Calentarse hasta entrar en calor (decidido por el usuario el 8-dic: "sí, aplicalo"):** una friolenta que salía de su casa a −11 °C con el calor a 20–30 no llegaba al pozo a 15–30 m y volvía a calentarse una y otra vez (Aldonza, semilla 77, murió de sed). Ahora, junto a su fuego, se queda hasta `WARM_ENOUGH` (85), no el rato fijo (`WARM_UP_MAX_S`, que sigue para la carpa y la casa sin fuego). Con sed o hambre fuertes y nada adentro, sale cuando tiene calor para ir y volver (`WARM_TO_GO_OUT` 55, PROPUESTO); nunca más de cuatro ratos (`WARM_HEARTH_MAX`). `PeopleSim.warmed_up`, `test_invierno_enfermo`. Desde el 10-dic, para el agua, el calor de ir y volver se calcula con la distancia al pozo y el 55 queda de techo (5.60, "Lo de a mano antes de volver").
 - Quedaban sin tocar (propuestas del agente): no salir a trabajar lejos con el aire bajo cero; no buscar leña lejos mientras la casa tenga. Hechas el 9-dic con la cuenta del calor, no con un tope fijo: 5.58.
 
 ### 5.56 Las cuentas de la aldea (8 de diciembre, pedido del usuario; referencia docs/referencias/cuentas/cuentas_1.jpg)
@@ -1748,8 +1748,120 @@ se movió ningún número de equilibrio.
   rato a la mesa (hasta 4,5 h, al raso) y volver. Con helada fuerte eso es casi siempre: el resfrío no empeora y se cura
   solo, más lento. El herido va siempre.
 - **La causa de muerte es el daño mayor** (R-09). Antes el orden fijo (hambre, sed, frío) anotaba "de sed" al que se heló.
-- Pendientes de decidir: R-06 (sale de casa con 55 de calor), si la curandera atiende antes (la espera de 4,5 h es la
+- Pendientes de decidir: R-06 (sale de casa con 55 de calor; el 10-dic, con sed y el pozo cerca, sale con lo del viaje: 5.60), si la curandera atiende antes (la espera de 4,5 h es la
   de peor caso) y el margen de trabajo de arriba. Sin cubrir: el mercader y los bueyes (sus repartos no miran el frío).
+
+### 5.59 Lo que guarda cada puesto, la pesca de invierno y los pedreros (9 de diciembre, decisiones del usuario después de jugar su primera partida; plan e investigación en docs/PLAN_COMIDA_PUESTOS.md)
+
+- **Cada puesto guarda 24,** como el "Generic Storage Full" de Manor Lords.
+  - Con su pila llena, su gente deja de trabajar y espera en el puesto hasta que se la lleven. La vacían el granero (la comida), el almacén (lo que guarda), la despensa, el mercado, los peones que la llevan a una obra y el que come ahí.
+  - Es el mismo número (`Crafts.FULL`) que ya tenían los talleres, la carbonera y los corrales. Ahora también lo tienen el leñador, la recolectora, el pescador, el cazador, la salina y el saladero (`PeopleBalance.CAPPED_JOBS`).
+  - La leñera no: ya la para su meta de leña para el invierno (13 por casa más 6), y con 24 en su pila no llegaba a esa reserva (el revisor).
+  - El cazador no sale a cazar, pero carnea lo que ya cazó. La granja no tiene tope: la cosecha no espera.
+  - **El aviso:** una vez por edificio, y vuelve a avisar recién si la pila bajó a la mitad (con el 90 %, cada viaje del granero, que se lleva 6, lo rearmaba). Dice "lleno" o "llena" según el edificio, que no hace más hasta que se la lleven, y quién la vacía: "un granero cerca", "un almacén cerca" o "cuando alguien la usa".
+- **En invierno sale un tercio del pescado:** cada pesca da 1 en vez de 3 y tarda lo mismo que en verano (`FISH_WINTER_N`, `Harvest.take`). Antes tardaba 1,35 veces más. Tardar el triple dejaba al pescador 3 a 5 horas sentado al frío por pesca, y el corte del frío lo cortaba (el revisor). El lago se hiela, el mar no.
+- **Pedreros:**
+  - 6 grupos de 5 a 8 rocas en el pasto; el primero, entre el claro del campamento y 150 m. Cada roca sigue dando 1 piedra.
+  - Llevan su propio azar, así el resto de la isla queda igual.
+  - **Solo en partidas nuevas:** el reparto de la vegetación tiene versión (`VegetationPlanner.VERSION` 2, guardada en `mundo.vegetacion`). Una partida de antes se rearma con la 1, sin pedreros, porque lo cosechado se guarda por número y las rocas nuevas lo correrían.
+- **Lo que el usuario descartó:** cocinar el pescado y la carne. Se comen como están, como en Manor Lords.
+
+### 5.60 La tanda de los 21 detalles: almacenes, carteles, avisos y reglas (10 de diciembre; el usuario: "Sí, arrancá")
+
+Cinco partes trabajadas en paralelo (A almacenes, B intemperie, C carteles y producción, D reglas, E información), juntadas a mano y revisadas por dos revisores independientes. Los números marcados PROPUESTO los decide el usuario. Reemplaza en parte el diseño de la 5.35.
+
+**Almacenamiento (A y B)**
+- **Qué guarda cada uno:** la ficha del almacén, del granero y del depósito tiene un interruptor por cosa (`no_guarda`, `Storage.accepts`). Lo apagado no se lleva ahí.
+- **El depósito tiene gente:** 2 acopiadores para troncos y piedra.
+  - Sus puestos se llenan los últimos (`Jobs.LAST`) y no tiene tope.
+  - Sin nada que traer, ayudan como peones (`store_idle_helps`).
+  - Lo cosechado le llega solo aunque no tenga gente: por eso nunca muestra "lleno" ni "sin gente".
+- **Más grandes por mejora:** el tope pasa de 200 a 400 (`Storage.BIG_CAP`) con una obra de 80 s. El granero pide 6 tablones y 4 piedras; el almacén, 8 tablones y 4 piedras. PROPUESTO.
+- **Todo tiene dónde guardarse:** 12 cosas que no tenían lugar.
+  - El granero suma huevos, leche, grano, harina, hierbas y gavilla.
+  - El almacén suma sal, lino, arcilla, mineral, arcos y flechas.
+- **A la intemperie:** 13 cosas que no son comida se mojan en una pila sin techo cuando llueve (`PeopleBalance.EXPOSED`: tablones, piel, abrigo, tela, ropa, zapatos, lino, harina, sal, hierbas, arco, flechas y carbón).
+  - Con la pila del todo mojada se pierde la mitad cada 10 días (`EXPOSED_HALF_DAYS`, PROPUESTO).
+  - El aviso del día dice qué se mojó y si lo guarda el granero o el almacén.
+  - Medido: llueve poco (0,3 a 0,6 días mojados por invierno), así que casi no se nota.
+- **El radio de acarreo a la vista:** al ubicar un almacén o un granero se ven sus anillos: 130 m para lo que se acarrea y, en el granero, 80 m para lo que se pudre.
+
+**Carteles y producción (C)**
+- **Un cartel sobre el edificio con un problema** (`SiteStatus`), uno solo, por prioridad: lleno, no llegan, sin gente, sin insumo, parado.
+  - Se recalcula cada segundo de tiempo real, también en pausa. De hora en hora llegaba tarde: con la pausa puesta se sumaba un pescador y "sin gente" seguía ahí (el revisor).
+  - "Sin insumo" mira la receta elegida, no todas.
+  - Un puesto vacío muestra "sin gente" aunque el jugador haya puesto el cupo en 0, como en Manor Lords y Farthest Frontier. El revisor sospechó que molestaba; se decidió seguir a los juegos de referencia.
+  - La ficha lo dice en palabras (`SiteStatus.words`). Para el almacén y el granero lleno dice "Lleno: hacé otro o mejoralo", porque nadie se lo lleva.
+  - Íconos provisorios: "no llegan" (`icon_warning`) y "sin insumo" (`icon_sack`). Falta arte propio.
+- **Cuánto produjo cada edificio** (`SiteOutput`, sección "produccion" del guardado): esta estación y la anterior.
+  - Cuenta solo lo que deja en su pila **su gente**. El peón que cosechó lo marcado con H y lo dejó en la pila del leñador no suma como si lo hubiera talado el leñador (el revisor).
+  - La granja cuenta el grano y no también la gavilla de la que sale (`STEP_KINDS`).
+  - Lo cargado de una partida, lo devuelto y lo movido por una demolición no cuentan.
+
+**Avisos e información (E)**
+- Un clic en "ver »" de un aviso lleva la cámara adonde pasó (`Events.say(texto, tipo, lugar)`). El lugar es el del momento: un enfermo que caminó desde entonces ya no está ahí.
+- El historial guarda los últimos 60 avisos y junta un aviso repetido con el anterior. No se guarda con la partida.
+- En la barra de arriba: "El invierno llega en N días" y una insignia cuando hay pocos peones.
+- En la ficha del aldeano, qué le suma y qué le resta al ánimo.
+- La lista de la gente (F2 o el botón Gente).
+- ◀ ▶ en la ficha de un edificio, para pasar al anterior o al siguiente del mismo tipo. Se actualiza si se hace o se demuele otro con la ficha abierta.
+- La ayuda de teclas, en el menú de pausa.
+
+**Reglas (D)**
+- **Elegir la receta** (`Crafts.choices`, guardada en `receta`):
+  - el ahumadero hace carne o pescado ahumado;
+  - la arquería, flechas o arcos;
+  - el corral de cabras, solo leche o también queso.
+
+  Sin elegir ("automático") hace todas, como antes.
+- **El que espera en su puesto ayuda como peón todo el año** (`wait_help`): el taller sin insumo, el corral con la pila de leche llena y el pescador con la pesca agotada.
+- **La pesca se agota:** 20 peces por lugar y vuelven 2 por día (`FISH_STOCK`, `FISH_REGEN_DAY`, PROPUESTOS). Baja bastante lo que da un pescador: para que siga rindiendo hace falta otro lugar de pesca.
+- **Reserva para las obras:** un taller no usa lo que necesita una obra que espera material (`Decider.works_need`).
+  - No cuentan las obras que nadie va a abastecer: las bloqueadas y las que están junto a lobos, como en `Sites.next_haul`.
+  - Si no, una obra junto a una guarida dejaba parado al aserradero (el revisor).
+
+**Lo de a mano antes de volver (el arreglo que pidieron las aldeas)**
+- **Lo que pasó:** con la tanda, la 314 y la 4242 tuvieron 7 muertes que antes no tenían, todas reglas vigiladas rotas: de sed "con el pozo a mano" y de hambre "con raciones en las pilas".
+  - La búsqueda por partes señaló a `wait_help`: cambia la historia de la aldea y destapa dos huecos de las reglas del frío.
+  - Lo mostró la traza de Fermina (4242, días 24 y 25): resfriada, llegada por mar en invierno, vivía a 160 m de la comida.
+- **Hueco 1, en la pila:** se sentó a comer con el agua en 9. Como ni saliendo ya llegaba a casa con calor, "volver a tiempo" (`far_cold`, 1,4) le cortó la comida, y caminó 9 horas sin comer ni tomar.
+  - **Ahora:** si lo que le falta con hambre o sed fuertes está a 25 m o menos (`AT_HAND_M`) y le alcanza el calor para llegar y terminar con 15 (`Decider.meal_fits`), primero eso: son minutos contra horas (`Decider.at_hand_first`).
+  - El asiento se cuenta por lo más lejos que puede quedar (`seat_slack`: la ronda del campamento, si la pila es de ahí).
+  - El paso lleva la marca `a_mano` y el corte del frío exime solo esos pasos, si todavía le alcanza (`PeopleSim._meal_at_hand`). Así no se corta y vuelve a elegir.
+  - Helado (bajo 15), como siempre: primero calentarse.
+- **Hueco 2, junto a su fuego:** con sed y sin agua en la casa, salía recién con 55 de calor. El pozo estaba a 8 m de su puerta, y se murió de sed calentándose: "abrigarse" no se corta por sed.
+  - **Ahora:** sale con el calor que pide el viaje al pozo y de vuelta, con 55 de techo (`PeopleSim._warmth_to_go_out`).
+  - A −3 °C, con el pozo a 8 m, son unos 26 de calor: 16 m a pie y el balde son 0,7 horas de juego afuera.
+  - Con el pozo lejos o con mucho frío, sigue en 55. El hambre sin comida en la casa no cambió.
+- **El revisor de este arreglo** encontró que la primera versión empeoraba la vida a −10 °C con 17 a 40 de calor: iba a la pila, se helaba antes de comer, la cortaban y volvía más fría. Además eximía cualquier plan de comer y medía el asiento distinto que el corte.
+  - De ahí salieron `meal_fits`, la marca `a_mano` y `seat_slack`.
+  - La re-revisión dio igual o mejor que sin el arreglo en todos los casos, salvo una franja angosta: a −3 °C con calor entre 35,2 y 35,4 cruzaba los 30 en el camino, caminaba más lento (`COLD_SPEED`) y la cortaban. Ahora `meal_fits` cuenta ya la velocidad con frío si tiene 30 o más.
+  - **Come lo justo:** la cortan en cuanto el hambre o la sed pasan de 25, o sea después de una ración o de un trago. Lo que agarró de más vuelve a la pila. No come hasta llenarse (la regla del 6-dic) porque cada ración son 0,8 horas más de frío antes de un viaje que ya llega helado. Queda a decisión del usuario.
+  - Queda menor: `_warmth_to_go_out` cuenta la línea recta, así que vuelve a la puerta con 11 a 14 de calor, no con 15. Afuera nunca baja de 0, porque lo cubre `_meal_before_freezing`.
+- **Las pruebas:** seis en `test_revision_fase15` y la de `test_invierno_enfermo` actualizada. Las mutaciones caen.
+- **Lo que quedó:** con el arreglo, las 4 aldeas dieron 127 personas y 18 muertes (antes 131 y 15). Las de sed bajaron de 6 a 2, pero las de hambre subieron de 2 a 7. Casi todas salen de la "casa del pescador" que hacía el jugador emulado, a 96–217 m del granero, ocupada por recién llegados que no pescan.
+  - **Decisión del usuario (10-dic, "camino 2"):** una casa así es problema del jugador, como lo decidido el 7-dic, así que el juego no reparte las casas por cercanía.
+  - El jugador emulado ya no la hace: `partida_emulada.gd`, `casapesca=aldea` la vuelve a hacer.
+  - Medirlo queda en POR_MEDIR, junto con lo próximo.
+
+**Las revisiones**
+- **El revisor 1 (reglas y almacenes)** encontró:
+  - el depósito siempre "lleno" (0 ≥ 0);
+  - "sin insumo" que ignoraba la receta elegida;
+  - la reserva que contaba obras bloqueadas;
+  - el pescador sin peces y el corral con leche que no ayudaban;
+  - el aviso de lo mojado que solo nombraba el almacén;
+  - un comentario corrido.
+- **El revisor 2 (interfaz)** encontró:
+  - el cartel sin palabras;
+  - la producción contada de más;
+  - el cartel que llegaba tarde;
+  - los ◀ ▶ que no se actualizaban.
+- Cada arreglo tiene su prueba, y se comprobó que la prueba cae si el arreglo se deshace (`test_tanda_estado`, `test_tanda_reglas`).
+- **Las sondas del mercado y de la curandera** se rompieron con los pedreros de la 5.59, y no por la tanda. Los pedreros suman nodos al `Harvest` y el azar de la aldea se desfasa en pocas horas.
+  - **Mercado:** a las 16 h justas el pescadero acababa de vaciar su puesto para repartir. La sonda ahora mira si el puesto llegó a tener pescado.
+  - **Curandera:** el herido llegó a la cama cuando a ella le apuraban el hambre y el sueño, y lo curó tarde. Ahora la sonda le llena las necesidades antes, porque lo que prueba es la cama.
+  - **Queda como comportamiento:** la curandera come y duerme antes de curar a un herido en su cama, y si tarda más que las 8 horas de reposo, el herido se levanta sin curar.
 
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 

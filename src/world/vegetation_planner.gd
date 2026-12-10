@@ -27,6 +27,16 @@ const COLUMN_SINK: float = 3.0        ## las columnas arrancan así bajo el agua
 
 const TREE_STEP: float = 5.0
 const TREE_SCALE := Vector2(2.1, 3.0)   ## los modelos miden 2,5–4,7 m (como escalaba el juego viejo)
+## La versión del reparto (9-dic): la 2 suma los pedreros. Una partida guardada con la 1 se rearma con la 1: si no, las
+## rocas nuevas correrían la numeración de lo cosechado (Harvest) y caerían encima de sus obras.
+const VERSION: int = 2
+## Los pedreros (9-dic, el usuario: "falta poner más piedras juntas"; eligió 5 a 8 rocas, unos pocos por la isla y por lo
+## menos uno a menos de 150 m del campamento, para la piedra de las primeras obras). Las rocas sueltas siguen.
+const PEDREROS: int = 6                       ## cuántos en la isla. PROPUESTO
+const PEDRERO_ROCKS := Vector2i(5, 8)          ## rocas por pedrero (el usuario)
+const PEDRERO_NEAR_M: float = 150.0            ## el primero, a menos de esto del campamento (el usuario)
+const PEDRERO_R: float = 5.0                   ## radio del grupo: lo que tiene adentro se despeja
+const PEDRERO_APART_M: float = 120.0           ## entre un pedrero y otro, por lo menos. PROPUESTO
 ## Densidad del bosque (0 … 1) en cada vértice del terreno: el shader oscurece el suelo
 ## donde hay bosque. Mismo ruido y misma regla que los árboles de `plan`.
 static func forest_layer(t: TerrainData, seed: int) -> PackedFloat32Array:
@@ -72,7 +82,8 @@ static func clear_forest_layer(t: TerrainData, clear: Array) -> void:
 				L[iz * n + ix] *= smoothstep(z[1], r, d)
 	t.layers["forest"] = L
 
-static func plan(t: TerrainData, seed: int, with_grass: bool = true, clear: Array = []) -> Dictionary:
+## `version`: la del reparto (VERSION en una partida nueva; la guardada, al cargar).
+static func plan(t: TerrainData, seed: int, with_grass: bool = true, clear: Array = [], version: int = VERSION) -> Dictionary:
 	var out := {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed * 7 + 3
@@ -222,9 +233,64 @@ static func plan(t: TerrainData, seed: int, with_grass: bool = true, clear: Arra
 	for lake in t.lakes:
 		var j := jetty_xf(t, lake)
 		if j != Transform3D(): _add(out, "muelle", j)
+	if version >= 2: pedreros(out, t, seed, clear)
 	if with_grass:
 		out["grass"] = grass_plan(t, seed, clear)
 	return out
+
+## Los pedreros (versión 2): grupos de PEDRERO_ROCKS rocas en el pasto, con su propio azar (así el resto de la isla queda
+## igual: cada celda tiene el suyo). El primero entre el claro del campamento y PEDRERO_NEAR_M; los demás donde haya lugar,
+## separados. Lo que había adentro del grupo (árboles, matas, flores) se saca: las rocas no se encajan en un tronco.
+## Devuelve los centros (para las pruebas).
+static func pedreros(out: Dictionary, t: TerrainData, seed: int, clear: Array = []) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed * 31 + 977
+	var camp := Vector2(t.spawn.x, t.spawn.z)
+	var faro_v: Vector3 = t.landmarks.get("faro", Vector3(-9999, 0, -9999))
+	var faro := Vector2(faro_v.x, faro_v.z)
+	var w := t.world_size()
+	var centers: Array = []
+	for i in PEDREROS:
+		for tries in 3000:
+			var c: Vector2
+			if i == 0:   # el de cerca: en el anillo entre el claro y PEDRERO_NEAR_M
+				var ang := rng.randf() * TAU
+				var d := rng.randf_range(CLEAR_CAMP + PEDRERO_R + 3.0, PEDRERO_NEAR_M - PEDRERO_R)
+				c = camp + Vector2(cos(ang), sin(ang)) * d
+			else:
+				c = Vector2(rng.randf_range(0.0, w), rng.randf_range(0.0, w))
+			if not _pedrero_ok(t, c, camp, faro, clear): continue
+			if centers.any(func(o): return (o as Vector2).distance_to(c) < PEDRERO_APART_M): continue
+			centers.append(c)
+			break
+	for c in centers:
+		for kind in out.keys():   # despejar el lugar
+			var list: Array = out[kind]
+			out[kind] = list.filter(func(xf): return Vector2((xf as Transform3D).origin.x, (xf as Transform3D).origin.z).distance_to(c) > PEDRERO_R + 1.5)
+		var n := rng.randi_range(PEDRERO_ROCKS.x, PEDRERO_ROCKS.y)
+		var put: Array = []
+		for tries in 80:
+			if put.size() >= n: break
+			var q: Vector2 = c + Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)) * PEDRERO_R
+			if q.distance_to(c) > PEDRERO_R or put.any(func(o): return (o as Vector2).distance_to(q) < 2.4): continue
+			if t.is_water(q.x, q.y) or t.is_lake(q.x, q.y): continue
+			put.append(q)
+			_add(out, ["roca_a", "roca_b", "roca_c"][rng.randi() % 3], _xf(t, q, rng, 1.3, 2.4, true))
+	return centers
+
+## ¿Va un pedrero ahí? (puro) En tierra firme y no en la playa, sin pendiente fuerte ni acantilado, fuera del claro del
+## campamento, de la cima del faro y de las zonas de los hitos.
+static func _pedrero_ok(t: TerrainData, c: Vector2, camp: Vector2, faro: Vector2, clear: Array) -> bool:
+	var w := t.world_size()
+	if c.x < PEDRERO_R or c.y < PEDRERO_R or c.x > w - PEDRERO_R or c.y > w - PEDRERO_R: return false
+	if c.distance_to(camp) < CLEAR_CAMP + PEDRERO_R + 3.0 or c.distance_to(faro) < CLEAR_FARO + 10.0: return false
+	if not clear.is_empty() and LandmarkPlanner.in_clear(clear, c): return false
+	for k in 9:   # el centro y ocho puntos del borde
+		var q := c if k == 0 else c + Vector2.from_angle(float(k) * TAU / 8.0) * PEDRERO_R
+		if t.is_water(q.x, q.y) or t.is_lake(q.x, q.y): return false
+		if t.get_height(q.x, q.y) < BEACH_H + 0.5 or t.slope_deg(q.x, q.y) > 22.0 or t.layer_at("cliff", q.x, q.y) > 0.3: return false
+		if not clear.is_empty() and LandmarkPlanner.in_clear(clear, q): return false
+	return true
 
 ## El azar de una celda del bosque (puro): sale de la semilla y del lugar, no de lo que se
 ## repartió antes.

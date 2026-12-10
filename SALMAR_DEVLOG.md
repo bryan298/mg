@@ -4868,6 +4868,66 @@ Quince fases en dos días (8 y 9-dic). Gemini auditó y Claude verificó cada ha
   - el margen de trabajo de R-08: al límite va, llega y vuelve.
 - **El mercader y los bueyes,** que no miran el frío.
 
+## Lo que guarda cada puesto, la pesca de invierno y los pedreros (9 de diciembre, a la noche)
+
+El usuario jugó su primera partida y pidió tres cosas. Antes de hacerlas pidió un plan con lo que hacen Manor Lords y
+Farthest Frontier (`docs/PLAN_COMIDA_PUESTOS.md`). Descartó cocinar el pescado y la carne: como Manor Lords, se comen como
+están. Decisiones en `docs/ALDEANOS.md` 5.59.
+- **Cada puesto guarda 24**, como el "Generic Storage Full" de Manor Lords.
+  - Es el mismo `Crafts.FULL` que ya tenían los talleres, la carbonera y los corrales. Ahora también lo tienen el leñador, la recolectora, el pescador, el cazador, la salina y el saladero.
+  - El cazador no sale a cazar, pero carnea lo que ya cazó.
+  - La granja y la leñera no tienen tope: la cosecha no espera, y a la leñera la para su meta de invierno.
+  - Avisa una vez ("La choza del pescador está llena…; un granero cerca la vacía"), y vuelve a avisar recién si la pila bajó a la mitad.
+- **En invierno sale un tercio del pescado:** cada pesca da 1 en vez de 3 y tarda lo mismo. La primera versión tardaba el triple, y el pescador quedaba 3 a 5 horas sentado al frío por pesca (lo vio el revisor).
+- **Pedreros:**
+  - 6 por isla, de 5 a 8 rocas, el primero a menos de 150 m del campamento. Cada roca da 1 piedra.
+  - Solo en partidas nuevas: la vegetación tiene versión, guardada en `mundo.vegetacion`, y una partida vieja se rearma sin pedreros para no correr la numeración de lo cosechado.
+- **El revisor encontró cosas reales, y se arreglaron:**
+  - el género del aviso;
+  - el aviso que se repetía en cada viaje del granero;
+  - la leñera trabada debajo de su meta;
+  - la pesca larga al frío;
+  - faltaba probar los hitos con los pedreros.
+- **Pruebas y sondas:** 1170 pruebas, con mutación: cada pieza cae deshecha. 15 sondas del área, sin fallas.
+- **Medición:** 133 personas y 23 muertes. Tres semillas con 0 o 1 muerte. La 77 se queda sin comida con o sin cada cambio (ver `POR_MEDIR.md`): es la siembra del jugador emulado.
+- **Lo que no se hizo:** avisar del trabajo lejos o reacomodar los puestos. El usuario lo descartó el 7-dic ("ya mucha facilidad estamos dando"), y se le volvió a preguntar.
+
+## La tanda de los 21 detalles (10 de diciembre)
+
+Lo que el usuario fue sumando a partir de "lo de almacenamiento, como Manor Lords" hasta 21 detalles, aprobado con
+"Sí, arrancá". Detalle y números en `docs/ALDEANOS.md` 5.60.
+- **Cómo se hizo:** cinco agentes en copias aisladas, uno por parte (almacenes, intemperie, carteles, reglas e
+  información). Las diferencias se juntaron con `patch` y dos choques se resolvieron a mano (`stocks.gd`: `drop_refuse` y
+  `on_stored`; `storage.gd`: los insumos por la receta elegida).
+- **Dos revisores independientes**, uno de reglas y otro de interfaz, encontraron 14 cosas.
+  - Las más serias: el depósito siempre "lleno", "sin insumo" sin mirar la receta elegida, la reserva para obras que
+    contaba obras bloqueadas o junto a lobos, y la producción que sumaba lo que dejaban los peones.
+  - Todas arregladas, con prueba, y se comprobó que cada prueba cae si el arreglo se deshace.
+- **Lo que no fue la tanda:**
+  - Las sondas del mercado y de la curandera fallaban siempre. Una búsqueda por partes (cada parte sola, el commit
+    `cf009f7` y apagar cada cambio del 9-dic) señaló a los pedreros: suman nodos al `Harvest` y el azar de la aldea se
+    desfasa. Las dos sondas miraban una foto a hora fija; ahora miden lo que pasó en la ventana, o fijan lo que no prueban.
+  - `test_f10_06` fallaba 1 de cada 10 corridas por un animal movido sin terreno: ahora tiene un terreno plano.
+  - La sonda `carta` fallaba también en `cf009f7` ("la cámara lo sigue", 3,3 a 3,4 m con tope de 3): a ×3 la cámara
+    suavizada va detrás del que camina según los cuadros por segundo. El tope pasó a 4,5 m.
+- **Lo que se volvió atrás:** el revisor sospechó que un cupo puesto en 0 no debía mostrar "sin gente". Se probó, rompió
+  la sonda de carteles y contradice a Manor Lords y Farthest Frontier, que lo muestran en todo puesto vacío: quedó como
+  estaba.
+- **Lo que destaparon las aldeas** (pedido del usuario: "Sí, arreglalo"):
+  - Con la tanda, la 314 y la 4242 tuvieron 7 muertes por reglas vigiladas, contra 0 sin ella.
+  - La búsqueda (cada parte sola, y dentro de las reglas cada una apagada) señaló a `wait_help`, que cambia la historia
+    de la aldea. La traza de Fermina mostró dos huecos de las reglas del frío de la fase 15: en la pila, volver a tiempo
+    le cortaba la comida, y junto a su fuego, con el pozo a 8 m, esperaba 55 de calor para salir a tomar.
+  - Arreglados con "lo de a mano antes de volver" y "el calor del viaje al pozo" (ALDEANOS 5.60).
+  - El revisor tumbó la primera versión, que a −10 °C empeoraba las cosas. La segunda usa una sola cuenta del calor
+    para el Decider y el corte, y marca el paso elegido así.
+- **Para el usuario:**
+  - los números PROPUESTOS: la mejora del granero y del almacén, la intemperie, y la pesca (20 por lugar, 2 por día);
+  - los acopiadores, que se llevan 2 peones;
+  - la barra de arriba, que pide 1426 px de ancho;
+  - los íconos provisorios;
+  - la curandera, que duerme antes de curar al herido en su cama.
+
 ## Lo que sigue
 
 - **La auditoría estructura por estructura** (pedido del usuario, 6-dic): que cada una funcione sola y con las ligadas (el almacén y el granero, siempre). El cazador: bien puesto ya caza y produce (5.38); con la cabaña lejos de la comida todavía caza poco, y eso espera decisiones del usuario (la zona sola sobre el manchón, el aviso de cabaña lejos, la carne que se pudre). Después sigue la leña: leñador, leñera y aserradero. Sin emular años: solo pruebas, sondas y fotos; al final, una emulación de todo junto.

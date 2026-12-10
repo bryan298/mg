@@ -200,8 +200,13 @@ func test_junto_al_fuego_hasta_entrar_en_calor() -> void:
 	assert_true(sim.warmed_up(a, cap * PeopleBalance.WARM_HEARTH_MAX, cap), "el tope de seguridad")
 	s.get_site(hut)["agua"] = 0
 	a.needs.hidratacion = 10.0
-	assert_false(sim.warmed_up(a, cap * 1.5, cap), "con sed y sin agua adentro, pero con poco calor: todavía no")
-	a.needs.calor = PeopleBalance.WARM_TO_GO_OUT
+	# El calor para salir es el del viaje al pozo y de vuelta, con 55 de techo (10-dic: Fermina se murió de sed junto al
+	# fuego con el pozo a 8 m de su puerta, esperando el 55)
+	var need := sim._warmth_to_go_out(a)
+	assert_lt(need, PeopleBalance.WARM_TO_GO_OUT, "el pozo a ~20 m: menos que 55 (%.1f)" % need)
+	a.needs.calor = need - 1.0
+	assert_false(sim.warmed_up(a, cap * 1.5, cap), "con sed y sin agua adentro, pero sin calor para ir y volver: todavía no")
+	a.needs.calor = need
 	assert_true(sim.warmed_up(a, cap * 1.5, cap), "con calor para ir y volver, sale a buscar agua")
 	a.needs.hidratacion = 100.0
 	a.needs.calor = 30.0

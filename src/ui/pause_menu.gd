@@ -43,7 +43,7 @@ func _ready() -> void:
 	var box: VBoxContainer = parts[1]
 	box.add_theme_constant_override("separation", 12)
 	for e in [["Seguir", close], ["Guardar", _open_save], ["Cargar", _open_load], ["Ajustes", func(): if on_settings.is_valid(): on_settings.call()],
-			["Volver a la portada", _to_title]]:
+			["Teclas", _open_keys], ["Volver a la portada", _to_title]]:
 		var b := Menus.plaque(String(e[0]), 19, 240.0)
 		b.name = "Boton_" + String(e[0]).replace(" ", "_")
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -58,6 +58,7 @@ func _ready() -> void:
 	_load.closed.connect(_back)
 	_load.load_requested.connect(func(slot: String): if on_load.is_valid(): on_load.call(slot))
 	_holder.add_child(_load)
+	_build_keys()
 	_show(false)
 
 func _input(event: InputEvent) -> void:
@@ -65,7 +66,7 @@ func _input(event: InputEvent) -> void:
 	var esc: bool = event.pressed and not event.echo and event.keycode == KEY_ESCAPE
 	if open:
 		if esc:
-			if _save.visible or _load.visible: _back()
+			if _save.visible or _load.visible or _keys.visible: _back()
 			else: close()
 			get_viewport().set_input_as_handled()
 		elif not (get_viewport().gui_get_focus_owner() is LineEdit):   # el nombre se escribe; lo demás no llega al juego (F5, construir: el revisor)
@@ -117,7 +118,54 @@ func _title_btn_text() -> void:
 func _back() -> void:
 	_save.visible = false
 	_load.visible = false
+	_keys.visible = false
 	_sheet.visible = true
+
+# ── La ayuda de teclas (10-dic, pedido del usuario): todas las teclas del juego, las de construir sacadas de
+# BuildTool.OPTIONS y las demás escritas en UIInfo.FIXED_KEYS ─────────────────────────────────────────────
+var _keys: PanelContainer = null
+
+func _build_keys() -> void:
+	var parts := Menus.sheet("Teclas", 620.0)
+	_keys = parts[0]
+	_keys.name = "HojaTeclas"
+	_holder.add_child(_keys)
+	var box: VBoxContainer = parts[1]
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(0, 460)
+	UIStyle.style_scroll(scroll)
+	box.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.name = "ListaTeclas"
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 3)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(grid)
+	for k in UIInfo.key_help(BuildTool.OPTIONS):
+		var key := Label.new()
+		key.text = String(k[0])
+		key.custom_minimum_size = Vector2(130, 0)
+		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		key.add_theme_font_size_override("font_size", 14)
+		key.add_theme_color_override("font_color", UIStyle.INK_RED)
+		if UIStyle.title_font(): key.add_theme_font_override("font", UIStyle.title_font())
+		grid.add_child(key)
+		var what := Label.new()
+		what.text = String(k[1])
+		what.add_theme_font_size_override("font_size", 14)
+		what.add_theme_color_override("font_color", UIStyle.INK)
+		grid.add_child(what)
+	var back := Menus.plaque("Volver", 17, 200.0)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back.pressed.connect(_back)
+	box.add_child(back)
+	_keys.visible = false
+
+func _open_keys() -> void:
+	_sheet.visible = false
+	_keys.visible = true
 
 func _open_save() -> void:
 	_sheet.visible = false

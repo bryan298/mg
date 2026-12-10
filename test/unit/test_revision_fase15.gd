@@ -443,3 +443,156 @@ func test_con_helada_no_acarrea_de_una_pila_de_la_que_no_volveria() -> void:
 	assert_true(_offers(mild, "acarrear"), "sin helada lleva la madera (%s)" % str(mild.why.slice(0, 4)))
 	var frost := Decider.choose(p, _r08_ctx(s, st, p, hut, -3.0))
 	assert_false(_offers(frost, "acarrear"), "con helada, 320 m de ida y vuelta por la pila: no (%s)" % str(frost.why.slice(0, 4)))
+
+# ── Lo de a mano antes de volver (10-dic, las aldeas de la tanda: Fermina, 4242, se murió de sed) ───────────────────────
+
+## Lejos de su casa con el calor justo para volver (far_cold) pero sin estar helada: si la comida está a mano y el hambre
+## es fuerte, come antes (el frío no lo corta y el Decider lo elige). Sin hambre fuerte, vuelve.
+func test_con_la_comida_a_mano_come_antes_de_volver() -> void:
+	var s := Sites.new()
+	var hut := _built(s, "choza", Vector3(-150, 0, 0))
+	s.store_fuel(hut, "leña", 3)
+	var st := Stocks.new()
+	st.setup([])
+	var near := _pile(st, "pescado", Vector3(6, 0, 0), 10)
+	var pp := People.new()
+	var p := _adult(pp, Vector3(2, 0, 0))
+	p.home = hut
+	p.needs.calor = 60.0
+	p.needs.saciedad = 5.0
+	var sim := _sim(pp, s, st)
+	sim.air_c = -3.0
+	assert_true(sim._freezing(p), "con 60 a 152 m y −3 °C no llega con calor: volver a tiempo")
+	var d := Decider.choose(p, _r08_ctx(s, st, p, hut, -3.0))
+	assert_eq(String(d.why[0][0]), "comer", "con el hambre en 5 y la pila a 4 m, come antes de volver: %s" % str(d.why.slice(0, 3)))
+	assert_true(d.plan.any(func(st0): return String(st0.get("k", "")) == "comer" and st0.get("a_mano", false) == true), "el paso dice que es por estar a mano")
+	p.plan = d.plan
+	p.step = 0
+	assert_false(sim._urgent(p), "y el frío no se la corta (si no, cortaba y volvía a elegir)")
+	p.plan = [Plan.go_to(Vector3(4.5, 0, 0), "va a la pila"), Plan.take(near, Vector3(6, 0, 0), "agarra pescado"), Plan.eat("come pescado")]
+	assert_true(sim._urgent(p), "un plan de comer que no eligió por estar a mano se corta como siempre (el revisor)")
+	p.plan = d.plan
+	p.needs.saciedad = 60.0
+	assert_true(sim._urgent(p), "sin hambre fuerte, el frío la corta como siempre")
+	assert_eq(String(Decider.choose(p, _r08_ctx(s, st, p, hut, -3.0)).why[0][0]), "abrigarse", "y vuelve")
+	p.needs.saciedad = 5.0
+	p.needs.calor = 14.0
+	assert_eq(String(Decider.choose(p, _r08_ctx(s, st, p, hut, -3.0)).why[0][0]), "abrigarse", "helada (bajo 15), primero calentarse")
+
+## Con sed fuerte y el pozo a mano, toma antes de volver; lejos (como Fermina, con el pozo a 68 m de la pila), no.
+func test_con_el_pozo_a_mano_toma_antes_de_volver() -> void:
+	var s := Sites.new()
+	var hut := _built(s, "choza", Vector3(-150, 0, 0))
+	s.store_fuel(hut, "leña", 3)
+	var st := Stocks.new()
+	st.setup([])
+	var pp := People.new()
+	var p := _adult(pp, Vector3(2, 0, 0))
+	p.home = hut
+	p.needs.calor = 60.0
+	p.needs.hidratacion = 5.0
+	var well := [{"uso": Vector3(12, 0, 0), "mira": Vector3(13, 0, 0), "nombre": "del pozo"}]
+	assert_eq(String(Decider.choose(p, _r08_ctx(s, st, p, hut, -3.0, {"water": well})).why[0][0]), "beber", "el pozo a 10 m")
+	var far := [{"uso": Vector3(70, 0, 0), "mira": Vector3(71, 0, 0), "nombre": "del pozo"}]
+	assert_eq(String(Decider.choose(p, _r08_ctx(s, st, p, hut, -3.0, {"water": far})).why[0][0]), "abrigarse", "a 68 m, vuelve")
+	# Las dos a mano: primero lo que más falta
+	assert_eq(Decider.at_hand_first(p, true, p.position, Vector3(6, 0, 0), Vector3(12, 0, 0)), ["beber"], "con hambre no fuerte, solo el trago")
+	p.needs.saciedad = 10.0
+	assert_eq(Decider.at_hand_first(p, true, p.position, Vector3(6, 0, 0), Vector3(12, 0, 0)), ["beber", "comer"], "la sed en 5, la saciedad en 10")
+	p.needs.saciedad = 2.0
+	assert_eq(Decider.at_hand_first(p, true, p.position, Vector3(6, 0, 0), Vector3(12, 0, 0)), ["comer", "beber"])
+	assert_eq(Decider.at_hand_first(p, false, p.position, Vector3(6, 0, 0), Vector3(12, 0, 0)), [], "sin volver a tiempo, nada")
+	p.needs.calor = 14.0
+	assert_eq(Decider.at_hand_first(p, true, p.position, Vector3(6, 0, 0), Vector3(12, 0, 0)), [], "helada, nada: primero calentarse")
+
+## Junto a su fuego con la sed fuerte y sin agua en la casa: sale cuando le alcanza el calor para ir al pozo y volver, no
+## recién con 55 (Fermina se murió calentándose con el pozo a 8 m de su puerta). Con el pozo lejos, como antes.
+func test_junto_al_fuego_sale_al_pozo_cerca_cuando_le_alcanza() -> void:
+	var s := Sites.new()
+	var hut := _built(s, "choza", Vector3(0, 0, 0))
+	s.store_fuel(hut, "leña", 3)
+	var st := Stocks.new()
+	st.setup([])
+	var pp := People.new()
+	var door := Sites.door_of(s.get_site(hut))
+	var p := _adult(pp, door)
+	p.home = hut
+	p.needs.hidratacion = 0.0
+	p.needs.calor = 35.0
+	var sim := _sim(pp, s, st)
+	sim.air_c = -3.0
+	sim.water = [{"uso": door + Vector3(8, 0, 0), "mira": door + Vector3(9, 0, 0), "nombre": "del pozo"}]
+	var need := sim._warmth_to_go_out(p)
+	# 16 m a pie y el balde a −3 °C: unas 0,7 horas de juego afuera (el mundo va a ~30 m por hora)
+	assert_between(need, PeopleBalance.FREEZING + 5.0, 35.0, "con el pozo a 8 m, lo del viaje y no 55 (%.1f)" % need)
+	assert_true(sim.warmed_up(p, PeopleBalance.WARM_UP_MAX_S, PeopleBalance.WARM_UP_MAX_S), "con 35 de calor sale a tomar")
+	sim.water = [{"uso": door + Vector3(150, 0, 0), "mira": door + Vector3(151, 0, 0), "nombre": "del pozo"}]
+	assert_eq(sim._warmth_to_go_out(p), PeopleBalance.WARM_TO_GO_OUT, "con el pozo a 150 m, como antes: 55")
+	assert_false(sim.warmed_up(p, PeopleBalance.WARM_UP_MAX_S, PeopleBalance.WARM_UP_MAX_S), "y con 35 se queda")
+	p.needs.hidratacion = 60.0
+	assert_eq(sim._warmth_to_go_out(p), PeopleBalance.WARM_TO_GO_OUT, "sin sed fuerte, como antes")
+
+## El revisor: tiene que llegar y terminar con FREEZING, no solo tener 15 ahora. A −10 °C con la pila a 20 m (casa a 100 m),
+## con 25 de calor se helaría antes de comer: vuelve. Con 60, come.
+func test_a_mano_solo_si_llega_a_comer_sin_helarse() -> void:
+	var s := Sites.new()
+	var hut := _built(s, "choza", Vector3(-100, 0, 0))
+	s.store_fuel(hut, "leña", 3)
+	var st := Stocks.new()
+	st.setup([])
+	_pile(st, "pescado", Vector3(20, 0, 0), 10)
+	var pp := People.new()
+	var p := _adult(pp, Vector3(0, 0, 0))
+	p.home = hut
+	p.needs.saciedad = 5.0
+	p.needs.calor = 25.0
+	assert_eq(String(Decider.choose(p, _r08_ctx(s, st, p, hut, -10.0)).why[0][0]), "abrigarse", "con 25 a −10 °C no le alcanza para llegar a comer")
+	p.needs.calor = 60.0
+	assert_eq(String(Decider.choose(p, _r08_ctx(s, st, p, hut, -10.0)).why[0][0]), "comer", "con 60, sí")
+	# El asiento: el de una pila del campamento, en la ronda (hasta ~5 m del medio); el de otra pila, al lado
+	assert_almost_eq(Decider.seat_slack(Vector3(20, 0, 0), Vector3.ZERO), 20.0 + PeopleBalance.CAMP_NIGHT_RING * 1.25, 0.01)
+	assert_almost_eq(Decider.seat_slack(Vector3(60, 0, 0), Vector3.ZERO), 3.2, 0.01)
+
+## El revisor: con una pila del campamento el asiento sale en la ronda (a ~25 m de la pila) y el corte medía distinto que el
+## Decider: cortaba y volvía a elegir. Ahora el Decider cuenta el asiento por lo más lejos: con cualquier sorteo, lo que
+## elige a mano el corte no lo saca.
+func test_a_mano_con_la_pila_del_campamento_no_se_corta() -> void:
+	var s := Sites.new()
+	var hut := _built(s, "choza", Vector3(-150, 0, 40))
+	s.store_fuel(hut, "leña", 3)
+	var st := Stocks.new()
+	st.setup([])
+	_pile(st, "pescado", Vector3(60, 0, 40), 30)   # a 20 m del campamento (40, 0, 40): se come en la ronda
+	var pp := People.new()
+	var sim := _sim(pp, s, st)
+	sim.air_c = -3.0
+	var chosen := 0
+	for i in 20:
+		var p := _adult(pp, Vector3(70, 0, 52))
+		p.home = hut
+		p.needs.saciedad = 5.0
+		p.needs.calor = 70.0
+		p.rng.seed = 100 + i
+		var d := Decider.choose(p, _r08_ctx(s, st, p, hut, -3.0))
+		if String(d.why[0][0]) != "comer": continue
+		chosen += 1
+		p.plan = d.plan
+		p.step = 0
+		assert_false(sim._urgent(p), "sorteo %d: el corte coincide con el Decider (plan %s)" % [i, str(d.plan.map(func(x): return x.k))])
+	assert_gt(chosen, 0, "con 70 de calor y la pila a 16 m, come")
+
+## El segundo revisor: con 30 o más de calor, la cuenta ya usa la velocidad con frío (la cruza en el camino y camina 0,85
+## veces más lento); si no, el corte, recalculando con la velocidad nueva, le cortaba la comida que el Decider eligió.
+func test_meal_fits_cuenta_la_velocidad_con_frio() -> void:
+	var pp := People.new()
+	var p := _adult(pp, Vector3.ZERO)
+	p.speed = 1.5
+	p.needs.calor = 40.0
+	var walk := minf(Decider.outdoor_rate(p, -3.0, {}, 1.0, true), 0.0)
+	# el metro justo en que, a velocidad 1,5, llega con 15; a 1,275 (0,85 × 1,5) ya no
+	var edge := (40.0 - PeopleBalance.FREEZING) / -walk / GameClock.hours_for(1.0) * 1.5
+	assert_false(Decider.meal_fits(p, -3.0, {}, 1.0, edge * 0.95, 0.0), "con 40 cuenta ya la velocidad con frío: al 95 %% del borde a 1,5, no llega")
+	p.needs.calor = 25.0
+	p.speed = 1.275   # ya caminando con frío: su velocidad ya lo tiene
+	var edge2 := (25.0 - PeopleBalance.FREEZING) / -walk / GameClock.hours_for(1.0) * 1.275
+	assert_true(Decider.meal_fits(p, -3.0, {}, 1.0, edge2 * 0.95, 0.0), "bajo 30, la velocidad que tiene")

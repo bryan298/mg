@@ -150,3 +150,19 @@ func test_lo_del_revisor() -> void:
 	var salting := sim.felt_of(p)
 	p.plan = [Plan.wait(10.0, "espera")]
 	assert_gt(salting, sim.felt_of(p), "salar abriga más que estar quieto")
+
+## El tope por puesto (9-dic): con su pila de pescado salado llena (24), el saladero espera y dice por qué.
+func test_con_su_pila_llena_espera() -> void:
+	var st := _stocks(Vector3.ZERO, {"pescado_fresco": 8, "sal": 2})
+	var s := Sites.new()
+	var id := _saladero(s, st, Vector3(20, 0, 0))
+	var pp := People.new()
+	var p := _adult(pp, Vector3(18, 0, 2))
+	p.job = id
+	var ctx := {"hour": 10.0, "camp": Vector3.ZERO, "from": p.position, "stocks": st, "sites": s, "day": Clock.day, "air": 15.0, "job": s.get_site(id)}
+	assert_eq(Decider.choose(p, ctx).why[0][0], "oficio", "con lugar, sala")
+	for i in st.piles.size():
+		if int(st.piles[i].get("obra", -1)) == id and String(st.piles[i].tipo) == "pescado": st.deposit_at(i, "pescado", Crafts.FULL)
+	var d := Decider.choose(p, ctx)
+	assert_eq(d.why[0][0], "puesto", "con la pila llena, espera")
+	assert_true(d.plan.any(func(x): return "llena" in String(x.get("que", ""))), str(d.plan.map(func(x): return x.get("que", ""))))

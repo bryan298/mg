@@ -36,12 +36,20 @@ static func is_pen(tipo: String) -> bool:
 ## que el mercader deja en cada pila (Market.PILE_FLOOR_FIREWOOD): si no, la gente se tomaba la leche antes de que se
 ## juntara una tanda (en tres días, 13 jarros ordeñados, 9 tomados y un solo queso). Lo que no es insumo de ninguna
 ## receta del corral (los huevos: el gallinero no tiene) no tiene piso: es comida libre. Stocks.keep_of lo aplica.
-static func recipe_floor(tipo: String, kind: String) -> int:
+## `receta`: lo que eligió el jugador (Crafts.chosen; 10-dic): con "leche" no hace queso y la leche queda libre.
+static func recipe_floor(tipo: String, kind: String, receta: String = "") -> int:
 	if not is_pen(tipo) or kind == "": return 0
 	var n := 0
-	for r in Crafts.recipes(tipo):
+	for r in Crafts.chosen({"tipo": tipo, "receta": receta}):
 		if String(r.get("de", "")) == kind: n = maxi(n, int(r.get("n_de", 1)))
 	return n
+
+## Vuelve a poner el piso de las pilas de un corral (10-dic): al cambiar en su ficha lo que hace (Crafts.chosen). Con la
+## leche elegida, la leche queda libre: nadie la guarda para un queso que no se va a hacer.
+static func refloor(stocks: Stocks, site: Dictionary) -> void:
+	if stocks == null or not is_pen(String(site.get("tipo", ""))): return
+	for pl in stocks.piles:
+		if int(pl.get("obra", -1)) == int(site.get("id", -2)): pl["piso"] = recipe_floor(String(site.tipo), String(pl.tipo), String(site.get("receta", "")))
 
 ## De dónde salen los animales de un corral nuevo (EL lugar a cambiar cuando se compren con dinero): hoy, los
 ## que trae el edificio.

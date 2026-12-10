@@ -76,7 +76,7 @@ func _process(_d: float) -> bool:
 			if _wait(5000): return false
 			var c: Vector3 = m.camera_rig.position
 			var d := Vector2(c.x, c.z).distance_to(Vector2(who.position.x, who.position.z))
-			_check("la cámara lo sigue", d < 3.0, "%.1f m" % d)
+			_check("la cámara lo sigue", d < 4.5, "%.1f m" % d)   # a ×3 la cámara suavizada va 3 a 3,5 m detrás del que camina, según los cuadros (10-dic: fallaba igual en cf009f7); sin seguir serían decenas
 			_shot("carta_02_sigue.png")
 			Input.action_press("camera_forward")   # moverse con el teclado corta el seguimiento
 			_next()

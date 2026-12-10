@@ -30,6 +30,7 @@ var marked := {}                   ## id → true
 var gone := {}                     ## id → true: talado o picado
 var picked := {}                   ## id → día en que la mata vuelve a dar
 var rested := {}                   ## id → hora de juego hasta la que el lugar de pesca descansa (11b)
+var fish := {}                     ## id → [peces, hora de juego] del lugar de pesca pescado (10-dic; sin entrada: lleno)
 var covered := {}                  ## id → true: un lugar de pesca que tapa una obra (no se guarda: sale de las obras)
 var _first_fish := -1               ## el primer lugar de pesca (están todos al final)
 var _held := {}                    ## id → persona que va
@@ -81,7 +82,7 @@ func cover_with(circles: Array) -> void:
 				break
 
 ## Por qué un oficio no tiene nada para hacer en su zona ("" si tiene): "ocupado" (los demás ya
-## están en lo que queda), "descansa" (los peces se espantaron), "lejos" (no se llega), "helado"
+## están en lo que queda), "descansa" (los peces se espantaron), "agotado" (se pescó de más: 10-dic), "lejos" (no se llega), "helado"
 ## (el lago, en invierno) o "nada".
 func why_none(center: Vector3, radius: float, tipo: String, day: int, now: float) -> String:
 	var why := {}
@@ -90,11 +91,12 @@ func why_none(center: Vector3, radius: float, tipo: String, day: int, now: float
 		if n.tipo != tipo or gone.has(id) or covered.has(id): continue
 		if Vector2(n.pos.x - center.x, n.pos.z - center.z).length() > radius: continue
 		if tipo == "pesca" and n.get("agua", "mar") == "lago" and GameClock.season_of(day) == 3: why["helado"] = true
+		elif tipo == "pesca" and now >= 0.0 and fish_left(id, now) < 1.0: why["agotado"] = true
 		elif now >= 0.0 and rested.has(id) and now < float(rested[id]): why["descansa"] = true
 		elif blocked(id, now): why["lejos"] = true
 		elif _held.has(id): why["ocupado"] = true
 		elif ready(id, day, now): return ""
-	for k in ["ocupado", "descansa", "lejos", "helado"]:
+	for k in ["ocupado", "descansa", "agotado", "lejos", "helado"]:
 		if why.has(k): return k
 	return "nada"
 
@@ -109,6 +111,7 @@ func build(plan: Dictionary, footprints: Dictionary = {}) -> void:
 	sprouts.clear()
 	picked.clear()
 	rested.clear()
+	fish.clear()
 	_held.clear()
 	_by_person.clear()
 	var kinds: Array = plan.keys()
@@ -155,7 +158,17 @@ func ready(id: int, day: int, now: float = -1.0) -> bool:
 		if covered.has(id): return false   # tapado por una obra
 		if nodes[id].get("agua", "mar") == "lago" and GameClock.season_of(day) == 3: return false   # el lago, helado en invierno (el mar no)
 	if now >= 0.0 and rested.has(id) and now < float(rested[id]): return false   # el lugar de pesca descansa
+	if now >= 0.0 and nodes[id].tipo == "pesca" and fish_left(id, now) < 1.0: return false   # se pescó de más: vuelven de a poco (10-dic)
 	return not picked.has(id) or day >= int(picked[id])
+
+## Los peces que le quedan a un lugar de pesca a la hora `now` (puro con el estado; 10-dic): los de la última pesca más lo
+## que se repuso desde entonces (FISH_REGEN_DAY por día, hasta FISH_STOCK). Se cuenta al preguntar, no con un reloj:
+## sale lo mismo a cualquier velocidad. `now` < 0: lo de la última pesca, sin reponer.
+func fish_left(id: int, now: float) -> float:
+	if not fish.has(id): return PeopleBalance.FISH_STOCK
+	var f: Array = fish[id]
+	var grown := maxf(now - float(f[1]), 0.0) / 24.0 * PeopleBalance.FISH_REGEN_DAY if now >= 0.0 else 0.0
+	return minf(float(f[0]) + grown, PeopleBalance.FISH_STOCK)
 
 ## Marca (o desmarca) estas cosas. Devuelve cuántas cambiaron.
 func mark(ids: Array, on: bool) -> int:
@@ -313,6 +326,12 @@ func take(id: int, who: int, day: int, job: bool = false, now: float = -1.0) -> 
 	else: gone[id] = true
 	changed.emit(id)
 	var h: Dictionary = PeopleBalance.HARVEST[tp]
+	if tp == "pesca":   # en invierno, un tercio (9-dic); y lo que da se lo saca al lugar (10-dic): no más de lo que le queda
+		var at := maxf(now, 0.0)
+		var left := fish_left(id, at)
+		var got := mini(PeopleBalance.FISH_WINTER_N if GameClock.season_of(day) == 3 else int(h.n), int(floor(left + 0.0001)))
+		fish[id] = [left - float(got), at]
+		return {"da": h.da, "n": got}
 	return {"da": h.da, "n": int(h.n)}
 
 ## Dónde se para a trabajar: al borde, del lado de donde viene (en una roca, al borde de SU
@@ -345,7 +364,9 @@ func save_state() -> Dictionary:
 	for id in rested: rs[str(id)] = snappedf(float(rested[id]), 0.01)
 	var sp := {}
 	for id in sprouts: sp[str(id)] = int(sprouts[id])
-	return {"marcadas": marked.keys(), "cosechadas": gone.keys(), "matas": pk, "pesca": rs, "retonos": sp}
+	var fs := {}   # los peces de cada lugar pescado (10-dic): [peces, hora]
+	for id in fish: fs[str(id)] = [snappedf(float(fish[id][0]), 0.001), snappedf(float(fish[id][1]), 0.001)]
+	return {"marcadas": marked.keys(), "cosechadas": gone.keys(), "matas": pk, "pesca": rs, "retonos": sp, "peces": fs}
 
 func load_state(d: Dictionary) -> void:
 	marked.clear()
@@ -353,6 +374,7 @@ func load_state(d: Dictionary) -> void:
 	sprouts.clear()
 	picked.clear()
 	rested.clear()
+	fish.clear()
 	_held.clear()
 	_by_person.clear()
 	for id in d.get("cosechadas", []):
@@ -371,6 +393,12 @@ func load_state(d: Dictionary) -> void:
 		for k in rs:
 			var i := int(k)
 			if i >= 0 and i < nodes.size() and nodes[i].tipo == "pesca": rested[i] = float(rs[k])
+	var fs = d.get("peces", {})   # los peces de cada lugar pescado (10-dic); las partidas de antes no lo tienen: todos llenos
+	if fs is Dictionary:
+		for k in fs:
+			var i := int(k)
+			var v = fs[k]
+			if i >= 0 and i < nodes.size() and nodes[i].tipo == "pesca" and v is Array and v.size() == 2: fish[i] = [clampf(float(v[0]), 0.0, PeopleBalance.FISH_STOCK), float(v[1])]
 	var sp = d.get("retonos", {})   # los retoños (replantar) y el día en que crecen
 	if sp is Dictionary:
 		for k in sp:

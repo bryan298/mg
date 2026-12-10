@@ -70,7 +70,7 @@ func _hands(kind: String) -> int:
 func _wood() -> int:
 	return int(m.stocks.amount("madera")) + _hands("madera") + int(m.sites.delivered("madera")) + int(m.stocks.used.get("madera", 0)) - int(m.stocks.produced.get("madera", 0))
 func _planks() -> int:
-	return int(m.stocks.amount("tablones")) + _hands("tablones") + int(m.sites.delivered("tablones")) + int(m.stocks.used.get("tablones", 0)) - int(m.stocks.produced.get("tablones", 0))
+	return int(m.stocks.amount("tablones")) + _hands("tablones") + int(m.sites.delivered("tablones")) + int(m.stocks.used.get("tablones", 0)) + int(m.stocks.spoiled_items.get("tablones", 0)) - int(m.stocks.produced.get("tablones", 0))
 func _fire() -> float:
 	var homes := 0.0
 	for sd in m.sites.sites: homes += float(sd.get("lena", 0.0)) + (float(sd.get("carga", 0)) if String(sd.tipo) == "carbonera" else 0.0)

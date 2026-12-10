@@ -158,6 +158,9 @@ func _process(_d: float) -> bool:
 				"carretilla": [pusher.id, done_id], "viene": m.arrivals.pending.duplicate(), "botes": 1,
 				"familia": [mom.id, dad.id, son.id],
 				"bueyes": m.oxen.oxen.map(func(o): return [o.id, o.nombre, o.corral]), "estaca": m.oxen.stake, "buey_pos": m.oxen.oxen[1].pos, "boyero": [m.people.all()[3].id, int(m.oxen.oxen[0].id)], "muerto": [gone_id, gone_at]}
+			m.output.add(hut_id, "madera", 34, clock.day - 7)   # lo producido (10-dic, SiteOutput): la estación anterior y esta
+			m.output.add(hut_id, "madera", 51, clock.day)
+			expected["produccion"] = m.output.of(hut_id, clock.day)
 			var r = m.partidas.save_to(SLOT)
 			_check("guarda", r.ok, r.error)
 			_check("en la carpeta de las sondas", FileAccess.file_exists(PROBE_DIR.path_join(SLOT + ".json")))
@@ -233,6 +236,7 @@ func _process(_d: float) -> bool:
 			_check("el muerto y su cuerpo (11.5·4)", not rec.is_empty() and Vector3(rec.pos).distance_to(expected.muerto[1]) < 0.01 and m.bodies_view.body_of(int(expected.muerto[0])) != null, String(rec.get("nombre", "no está")))
 			_check("y Oxen lo sabe (10·3b)", g != null and m.oxen.led_by(g.id) == int(expected.boyero[1]), str(m.oxen.led_by(g.id)) if g else "")
 			_check("lo que viene por mar y el bote varado (11.5·2)", m.arrivals.pending == expected.viene and m.arrivals.boats.size() == expected.botes and m.arrivals.last_season == 1, str(m.arrivals.pending))
+			_check("lo que produjo cada puesto, esta estación y la anterior (10-dic)", m.output.of(int(expected.lena[0]), clock.day) == expected.produccion and int(expected.produccion.antes.get("madera", 0)) == 34, str(m.output.of(int(expected.lena[0]), clock.day)))
 			_check("y el depósito, con sus pilas y lo que tenían", m.stocks.piles.filter(func(p): return int(p.get("obra", -1)) >= 0).map(func(p): return [p.tipo, p.obra, p.n]) == expected.pilas_obra, str(expected.pilas_obra))
 			var met: Dictionary = shot_a.compute_image_metrics(shot_b, true)
 			print("FOTO antes vs después: diferencia media %.2f / 255 (rms %.2f)" % [met.mean, met.root_mean_squared])

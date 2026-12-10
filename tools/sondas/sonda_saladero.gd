@@ -145,7 +145,7 @@ func _process(_d: float) -> bool:
 			_check("el pescado ni se pierde ni se crea", _food() == food0 + made, "%d contra %d + %d" % [_food(), food0, made])
 			var hands_salt := 0
 			for p in m.people.all(): if p.carry == "sal": hands_salt += p.carry_n
-			var salt_ok: bool = m.stocks.amount("sal") + hands_salt + int(m.stocks.used.get("sal", 0)) == SALT + int(m.stocks.produced.get("sal", 0))
+			var salt_ok: bool = m.stocks.amount("sal") + hands_salt + int(m.stocks.used.get("sal", 0)) + int(m.stocks.spoiled_items.get("sal", 0)) == SALT + int(m.stocks.produced.get("sal", 0))
 			_check("la sal tampoco", salt_ok, "pilas %d + manos %d + guardada %d" % [m.stocks.amount("sal"), hands_salt, int(m.stocks.used.get("sal", 0))])
 			m.site_card.select(house)
 			_focus_on(m.sites.get_site(house).pos, 14.0)

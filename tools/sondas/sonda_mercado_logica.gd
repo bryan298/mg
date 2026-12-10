@@ -28,6 +28,8 @@ var coat_taker = null
 var coat_from_stall := false
 var last_h := -1
 var wood_max := 0.0
+var fish_had := false   ## el puesto de pescado llegó a tener pescado (10-dic: a las 16 h justo podía haberlo sacado para repartir)
+var fish_nabo := false  ## y nunca nabos
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -146,6 +148,10 @@ func _process(_d: float) -> bool:
 					var pile: Dictionary = m.stocks.piles[int(st.pila)]
 					if String(pile.tipo) in ["abrigo", "ropa", "zapatos"] and by_rubro.get("panos", []).has(int(pile.get("obra", -1))) and not stalls.has(int(p.job)): coat_from_stall = true
 			if by_rubro.has("lena"): wood_max = maxf(wood_max, m.sites.firewood_of(m.sites.get_site(by_rubro.lena[0])))
+			if by_rubro.has("pescado"):
+				var fd: Dictionary = m.sites.get_site(by_rubro.pescado[0]).get("despensa", {})
+				fish_had = fish_had or int(fd.get("pescado", 0)) > 0
+				fish_nabo = fish_nabo or fd.has("nabo")
 			if by_rubro.has("lena") and int(clock.hour * 2.0) != last_h:
 				last_h = int(clock.hour * 2.0)
 				var w = m.sites.get_site(by_rubro.lena[0])
@@ -161,7 +167,7 @@ func _process(_d: float) -> bool:
 			var vp: Dictionary = veg.get("despensa", {}) if not veg.is_empty() else {}
 			_check("el de verduras tiene verduras y nada de pescado", not vp.is_empty() and not vp.has("pescado"), str(vp))
 			var fp: Dictionary = fish.get("despensa", {}) if not fish.is_empty() else {}
-			_check("el de pescado, pescado", fp.has("pescado") and not fp.has("nabo"), str(fp))
+			_check("el de pescado, pescado", (fish_had or fp.has("pescado")) and not fish_nabo and not fp.has("nabo"), "llegó a tener: %s · ahora %s" % [str(fish_had), str(fp)])
 			_check("el de leña trae leña (y la reparte)", not wood.is_empty() and wood_max >= 1.0 and m.sites.pantry_total(wood) == 0, "llegó a tener %.0f atados" % wood_max)
 			var cl := 0
 			if not cloth.is_empty():

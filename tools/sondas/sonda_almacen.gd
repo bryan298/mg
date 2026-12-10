@@ -22,6 +22,8 @@ var yard0 := 0
 var wood0 := 0.0   # toda la leña al empezar (pilas, manos, casas, quemada y gastada, menos la partida): nada se pierde
 var barrow_seen := false
 var shot_barrow := false
+var depot := -1   # la tanda de almacenes: el depósito con su gente
+var lodge := -1
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
@@ -44,6 +46,17 @@ func _spot(tipo: String, from: int, to: int) -> Vector3:
 	for ring in range(from, to, 3):
 		for k in 24:
 			var q: Vector3 = t.spawn + Vector3(cos(k * TAU / 24.0 + 0.4), 0, sin(k * TAU / 24.0 + 0.4)) * float(ring)
+			if m.build_tool.check(q) == "": return q
+	return Vector3.INF
+
+## Un lugar para `tipo` a más de `away` m de los lugares `of` (la tanda de almacenes: el leñador lejos del aserradero y
+## la leñera, que usan troncos: si no, sus troncos son "insumo" y el depósito no se los lleva).
+func _spot_away(tipo: String, from: int, to: int, of: Array, away: float) -> Vector3:
+	m.build_tool.tipo = tipo
+	for ring in range(from, to, 3):
+		for k in 24:
+			var q: Vector3 = t.spawn + Vector3(cos(k * TAU / 24.0 + 0.4), 0, sin(k * TAU / 24.0 + 0.4)) * float(ring)
+			if of.any(func(o): return Vector2(o.x - q.x, o.z - q.z).length() < away): continue
 			if m.build_tool.check(q) == "": return q
 	return Vector3.INF
 
@@ -156,12 +169,55 @@ func _process(_d: float) -> bool:
 			_check("y lo que hacen sus almaceneros", m.site_card._store.text.contains("almaceneros"), m.site_card._store.text)
 			_check("con su barra de lo guardado", m.site_card._store_bar.visible and int(m.site_card._store_bar.value) == _stored())
 			_shot("almacen_03_ficha.png")
-			m.site_card.select(mill)
+			# La tanda de almacenes: un casillero apagado se ve apagado, y el círculo de hasta dónde va a buscar
+			m.site_card.toggle_store_kind("tejas")
+			var cell = m.site_card._store_cells.get("almacen", {}).get("tejas")
+			_check("apagar las tejas con un clic: se ven apagadas", cell != null and cell.modulate.a < 0.9 and "tejas" in m.sites.get_site(store).get("no_guarda", []))
+			_focus_on(m.sites.get_site(store).pos, 170.0)
 			_next()
 		4:
+			if _wait(1500): return false
+			_check("el círculo de hasta dónde va a buscar", m.site_card._zone.visible, "")
+			_shot("almacen_03b_apagado_y_circulo.png")
+			m.site_card.toggle_store_kind("tejas")
+			_check("y prenderlas de nuevo", not ("tejas" in m.sites.get_site(store).get("no_guarda", [])))
+			m.site_card.select(mill)
+			_next()
+		5:
 			if _wait(1000): return false
 			_check("la ficha del aserradero dice quién se lleva sus tablones", m.site_card._pile_text.text.contains("los almaceneros lo llevan al almacén"), m.site_card._pile_text.text)
 			_shot("almacen_04_aserradero.png")
+			# La tanda de almacenes: el depósito con su gente vacía la pila del leñador
+			var dq := _spot("deposito", 14, 60)
+			var lq := _spot_away("lenador", 30, 110, [m.sites.get_site(mill).pos, m.sites.get_site(yard).pos], 45.0)
+			_check("hay lugar para el depósito y el leñador", dq != Vector3.INF and lq != Vector3.INF)
+			if dq == Vector3.INF or lq == Vector3.INF:
+				print("RESULTADO: %s" % ["BIEN" if fails == 0 else "%d FALLAS" % fails])
+				quit()
+				return false
+			depot = _place_done("deposito", dq)
+			lodge = _place_done("lenador", lq)
+			m.sites.get_site(lodge)["auto"] = false
+			m.sites.get_site(lodge)["cupo"] = 0
+			m.sites.get_site(depot)["auto"] = false
+			m.sites.set_cupo(depot, 2)
+			m.stocks.deposit_at(_pile(lodge, "madera"), "madera", 24)
+			clock.hour = 7.5   # de mañana: si no, los acopiadores se iban a dormir
+			m.atmosphere.apply_hour(7.5)
+			clock.set_speed(5.0)
+			_next()
+		6:
+			var got := int(m.stocks.piles[_pile(depot, "madera")].n)
+			if got < 6 and _wait(200000): return false
+			_check("los acopiadores trajeron los troncos del leñador al depósito", got >= 6, "%d troncos en el depósito, %d en el leñador · gente %d · a %d m · espera: %s · planes: %s" % [got, int(m.stocks.piles[_pile(lodge, "madera")].n), m.people.all().filter(func(p): return int(p.job) == depot).size(), roundi(m.sites.get_site(depot).pos.distance_to(m.sites.get_site(lodge).pos)), m.sites.get_site(depot).get("x", ""), ", ".join(m.people.all().filter(func(p): return int(p.job) == depot).map(func(p): return str(p.why.slice(0, 3)) + "/" + str(p.plan.size())))])
+			clock.set_speed(0.0)
+			m.site_card.select(depot)
+			_focus_on(m.sites.get_site(depot).pos, 16.0)
+			_next()
+		7:
+			if _wait(1500): return false
+			_check("la ficha del depósito dice sin tope", m.site_card._store_total.text.contains("sin tope"), m.site_card._store_total.text)
+			_shot("almacen_05_deposito.png")
 			print("RESULTADO: %s" % ["BIEN" if fails == 0 else "%d FALLAS" % fails])
 			quit()
 	return false

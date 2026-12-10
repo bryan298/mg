@@ -146,6 +146,30 @@ static func rot_per_day(kind: String, n: int, air_c: float, wet: float = 0.0) ->
 	if life <= 0.0 or n <= 0: return 0.0
 	return float(n) * log(2.0) / life * rot_factor(air_c, wet)
 
+## Lo que se arruina a la intemperie (10-dic, decisión del usuario; los "exposed goods" de Manor Lords): lo que no es
+## comida y no aguanta el agua, en una pila SIN techo, se va perdiendo mientras llueve, está mojado o nieva (en seco,
+## nada; el calor y el frío no cuentan). Con la pila del todo mojada se pierde la mitad cada EXPOSED_HALF_DAYS días
+## mojados; con menos agua, en proporción. Lo de techo (el granero, el almacén, el puesto de paños) no; lo que dura
+## afuera (madera, piedra, leña, arcilla, mineral, tejas, lingote), tampoco. No usa `vida`: eso lo pudriría también
+## bajo techo y en seco, y la gente del almacén lo apuraría como comida (Storage.urgency). PROPUESTOS
+const EXPOSED := ["tablones", "piel", "abrigo", "tela", "ropa", "zapatos", "lino", "harina", "sal", "hierbas", "arco", "flechas", "carbon"]
+const EXPOSED_HALF_DAYS: float = 10.0
+
+## ¿Se arruina a la intemperie? (puro)
+static func is_exposed(kind: String) -> bool:
+	return kind in EXPOSED
+
+## El agua que le llega a lo que está a la intemperie (puro, 0 … 1): lo mayor entre lo que llueve, lo mojado y lo que
+## nieva. `w`: Climate.weather_of; `wetness`: WeatherState.wetness, que sigue solo a la lluvia (nevando, la lluvia es 0).
+static func exposed_wet(w: Dictionary, wetness: float) -> float:
+	return clampf(maxf(maxf(float(w.get("rain", 0.0)), float(w.get("snowfall", 0.0))), wetness), 0.0, 1.0)
+
+## Cuántas de `n` de `kind` se arruinan por día a la intemperie con este `wet` (0 … 1: lo que llueve, lo mojado o lo
+## que nieva, lo mayor). Puro; 0 si no se arruina o si está seco.
+static func exposed_per_day(kind: String, n: int, wet: float) -> float:
+	if n <= 0 or wet <= 0.0 or not is_exposed(kind): return 0.0
+	return float(n) * log(2.0) / EXPOSED_HALF_DAYS * clampf(wet, 0.0, 1.0)
+
 ## Los tipos que tienen pila en el campamento (puro), en el orden de siempre.
 static func camp_kinds(catalog: Dictionary) -> Array:
 	return catalog.keys().filter(func(k): return bool(catalog[k].get("campamento", true)))
@@ -363,7 +387,21 @@ const HARVEST := {
 	"pesca": {"da": "pescado_fresco", "n": 3, "s": 26.0, "anim": "pescar", "que": "pesca"},   ## paso 11b: con la caña, mirando al agua. Tres por rato (5-dic, "como FF normal"): con uno, el pescador sacaba 8 a 15 en dos estaciones y por segundo de trabajo rendía doce veces menos que las bayas
 }
 const FISH_REST_H: float = 3.0      ## el lugar de pesca descansa estas horas después de pescar ahí (se espantan; eran 4, 5-dic)
-const FISH_WINTER: float = 1.35     ## en invierno pican menos: se espera más
+## Los puestos con tope (9-dic, el usuario, como Manor Lords): con su pila llena (Crafts.FULL, 24: el mismo de los
+## talleres, la carbonera y los corrales, que ya lo tenían) dejan de juntar hasta que se la lleven (Decider.full_pile_why).
+## Su pila es la primera de su edificio. La granja no: la cosecha no espera. La curandera tiene el suyo (Healing.HERBS_CAP).
+## La leñera no: su meta de leña para el invierno (Sites.firewood_goal, 13 por casa más 6) ya la para, y con 24 en su pila
+## no llegaba a la reserva del invierno (el revisor del 9-dic).
+const CAPPED_JOBS := ["pescador", "recolectora", "cazador", "lenador", "salina", "saladero"]
+## En invierno sale un tercio del pescado (el usuario, 9-dic: "en invierno se produce mucho menos"): cada pesca da esto
+## en vez de HARVEST.pesca.n (3), y tarda lo mismo que en verano. Antes era tardar 1,35 veces más; con el triple de
+## tiempo el pescador pasaba 3 a 5 horas sentado al frío por pesca y el corte del frío lo cortaba (el revisor del 9-dic).
+const FISH_WINTER_N: int = 1
+## La pesca se agota (10-dic, decisión del usuario; Farthest Frontier: pescar de más en el mismo lugar deja sin peces).
+## Cada lugar de pesca tiene estos peces; cada pesca resta lo que da y se reponen de a poco, todos los días. En cero no se
+## pesca ahí hasta que vuelvan (Harvest.fish_left). Números PROPUESTOS (los decide el usuario).
+const FISH_STOCK: float = 20.0
+const FISH_REGEN_DAY: float = 2.0
 const BERRY_REGROW_DAYS: int = 7   ## una estación
 const BERRY_TENDED_DAYS: int = 3   ## la que junta la recolectora en su oficio (la cuida y la poda): la auditoría del 7-dic, cerca del pueblo hay de 5 a 12 matas y con 7 días dos recolectores sacaban 2 a 4 bayas por día. PROPUESTO
 const DROP_S: float = 2.4          ## dejar lo que trae en la pila

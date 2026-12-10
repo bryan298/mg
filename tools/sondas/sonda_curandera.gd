@@ -182,6 +182,7 @@ func _process(_d: float) -> bool:
 			_put(cira, s.pos + (t.spawn - s.pos).normalized().rotated(Vector3.UP, 1.2) * 30.0, [load("res://src/people/plan.gd").wait(5.0, "espera")])
 			cira.health = 16.0
 			cira.wounded = true
+			for k in ["saciedad", "hidratacion", "descanso"]: healer.needs[k] = 95.0   # lo que se prueba es la cama, no si comer y dormir le ganan a curar (10-dic: con otro azar llegaba con hambre y sueño y se iba a dormir)
 			m.people_sim.fall(cira)
 			clock.set_speed(2.0)
 			_next()

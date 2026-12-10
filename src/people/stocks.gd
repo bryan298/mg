@@ -43,6 +43,12 @@ var coming_of: Callable = Callable()
 ## Las obras cuyas pilas no reciben lo que deja cualquiera (id → true; main lo ata a los puestos del mercado, 5.51): esas
 ## las llena su mercader. Una pila con "cerrada" (la de ropa de un puesto que dejó de ser de paños) no recibe nada.
 var drop_skip: Callable = Callable()
+## (obra, tipo) → true si esa obra no quiere recibir ese tipo (lo que el jugador apagó en un almacén, la tanda de
+## almacenes): no se deja ahí salvo que no haya otra pila de ese tipo (nada se pierde). Se saca como siempre.
+var drop_refuse: Callable = Callable()
+## Llegó algo a una pila (pila, tipo, n): lo que cuenta la producción de cada puesto (SiteOutput, 10-dic). Solo lo que
+## llega por deposit_at / deposit; lo que vuelve (put_back, deposit_or_loose) o se carga de una partida, no.
+var on_stored: Callable = Callable()
 
 ## Arma las pilas del campamento (CampPlanner.plan(...).pilas), llenas.
 func setup(camp_piles: Array) -> void:
@@ -224,7 +230,7 @@ func keep_loose(kind: String, n: int) -> void:
 ## para no perder material (obras canceladas y piedra devuelta por caminos: fases 5 y 7 de Gemini).
 func deposit_or_loose(kind: String, n: int, at: Vector3) -> void:
 	if n <= 0: return
-	if not deposit_at(drop_pile(kind, at), kind, n): keep_loose(kind, n)
+	if not deposit_at(drop_pile(kind, at), kind, n, false): keep_loose(kind, n)   # vuelve, no se hizo: no cuenta como producción (SiteOutput)
 
 ## Se abrió (o se reabrió) la pila `i`: lo suelto de su tipo entra ahí.
 func take_loose_into(i: int) -> void:
@@ -265,6 +271,11 @@ func drop_pile(kind: String, near: Vector3, cap: bool = true) -> int:
 		if piles[i].tipo != kind or bool(piles[i].get("cerrada", false)): continue
 		var d: float = near.distance_squared_to(piles[i].uso)
 		var owner := int(piles[i].get("obra", -1))
+		if owner >= 0 and drop_refuse.is_valid() and bool(drop_refuse.call(owner, kind)):   # lo apagado en un almacén (la tanda de almacenes): solo si no hay otra
+			if d < stall_d:
+				stall_d = d
+				stall = i
+			continue
 		if owner >= 0 and drop_skip.is_valid():
 			if not skip.has(owner): skip[owner] = bool(drop_skip.call(owner))
 			if skip[owner]:
@@ -279,6 +290,12 @@ func drop_pile(kind: String, near: Vector3, cap: bool = true) -> int:
 			best_d = d
 			best = i
 	return best if best >= 0 else (any if any >= 0 else stall)
+
+## El tope de las pilas de la obra `owner` (la tanda de almacenes: el granero o el almacén que se mejoró). El tope
+## viaja en cada pila (add_pile) y no se guarda: al cargar lo pone de nuevo quien las arma.
+func set_owner_cap(owner: int, cap: int) -> void:
+	for p in piles:
+		if int(p.get("obra", -1)) == owner: p["tope"] = maxi(cap, 0)
 
 ## ¿La obra `owner` tiene tope (el almacén o el granero) y ya lo llenó, contando lo que viene en camino? (5.35)
 func owner_full(owner: int) -> bool:
@@ -303,22 +320,25 @@ func pile_for(kind: String) -> int:
 func harvested(kind: String, n: int) -> void:
 	if n > 0: produced[kind] = int(produced.get(kind, 0)) + n
 
-## Llega lo que traía a una pila en particular (la más cerca, si es de su tipo).
-func deposit_at(pile: int, kind: String, n: int) -> bool:
+## Llega lo que traía a una pila en particular (la más cerca, si es de su tipo). `counts` falso: no es algo que se
+## hizo, es algo que se mueve (lo devuelto de una obra cancelada o de una demolida): no cuenta para on_stored.
+func deposit_at(pile: int, kind: String, n: int, counts := true) -> bool:
 	if pile >= 0 and pile < piles.size() and piles[pile].tipo == kind and n > 0 and bool(piles[pile].get("cerrada", false)):   # el que traía ropa a un puesto que cambió de rubro (5.51)
 		var to := drop_pile(kind, piles[pile].uso, false)   # la más cerca de ahí, que no sea de un puesto ni cerrada (el revisor: la primera podía ser la de otro puesto)
-		return deposit_at(to, kind, n) if to >= 0 and to != pile else deposit(kind, n)
-	if pile < 0 or pile >= piles.size() or piles[pile].tipo != kind or n <= 0: return deposit(kind, n)
+		return deposit_at(to, kind, n, counts) if to >= 0 and to != pile else deposit(kind, n, counts)
+	if pile < 0 or pile >= piles.size() or piles[pile].tipo != kind or n <= 0: return deposit(kind, n, counts)
 	piles[pile].n = int(piles[pile].n) + n
 	changed.emit(pile)
+	if counts and on_stored.is_valid(): on_stored.call(pile, kind, n)
 	return true
 
 ## Llega lo que traía a su pila.
-func deposit(kind: String, n: int) -> bool:
+func deposit(kind: String, n: int, counts := true) -> bool:
 	var to := pile_for(kind)
 	if to < 0 or n <= 0: return false
 	piles[to].n = int(piles[to].n) + n
 	changed.emit(to)
+	if counts and on_stored.is_valid(): on_stored.call(to, kind, n)
 	return true
 
 ## Cuánto hay de un tipo en las pilas (sin lo suelto, `loose`: de ahí nadie lo saca).
@@ -423,6 +443,57 @@ func rot_rate_all(air_c: float, wet: float = 0.0) -> float:
 	for i in piles.size(): r += rot_rate(i, air_c, wet)
 	return r
 
+## Pasan `hours` a la intemperie con este `wet` (0 … 1: lo mayor entre lo que llueve, lo mojado y lo que nieva): lo
+## que no aguanta el agua (PeopleBalance.EXPOSED) se arruina en las pilas SIN techo, de a uno entero y de lo libre,
+## como lo que se pudre. Lleva la cuenta en `podre` (rot no lo usa en lo que no tiene `vida`, y ya se guarda); lo
+## perdido va a `spoiled_items` (el libro lo cuenta como podrido) y a `mojadas` de la pila, para el aviso del día.
+## En seco no pasa nada (10-dic, decisión del usuario).
+func expose(hours: float, wet: float) -> void:
+	if hours <= 0.0 or wet <= 0.0: return
+	for i in piles.size():
+		var pile: Dictionary = piles[i]
+		if bool(pile.get("techo", false)) or not PeopleBalance.is_exposed(String(pile.tipo)): continue
+		var free := _loose(i)
+		if free <= 0:
+			pile["podre"] = minf(float(pile.get("podre", 0.0)), 0.999)
+			continue
+		var acc: float = float(pile.get("podre", 0.0)) + PeopleBalance.exposed_per_day(String(pile.tipo), free, wet) * hours / 24.0
+		var gone := 0
+		while acc >= 1.0 and _loose(i) > 0:
+			acc -= 1.0
+			pile.n = int(pile.n) - 1
+			gone += 1
+		pile["podre"] = minf(acc, 0.999)
+		if gone > 0:
+			spoiled_items[pile.tipo] = int(spoiled_items.get(pile.tipo, 0)) + gone
+			pile["mojadas"] = int(pile.get("mojadas", 0)) + gone
+			changed.emit(i)
+
+## Cuántas de esta pila se arruinan por día a la intemperie con este `wet` (para los paneles; 0 bajo techo).
+func expose_rate(pile: int, wet: float) -> float:
+	if pile < 0 or pile >= piles.size() or bool(piles[pile].get("techo", false)): return 0.0
+	return PeopleBalance.exposed_per_day(String(piles[pile].tipo), _loose(pile), wet)
+
+## Lo que se arruinó a la intemperie desde la última vez que se preguntó, por pila: [[tipo, n, obra], …] (una entrada
+## por pila: el aviso sale una vez por pila y por día como mucho). Lo vacía.
+func take_wet_news() -> Array:
+	var out: Array = []
+	for p in piles:
+		var n := int(p.get("mojadas", 0))
+		if n <= 0: continue
+		out.append([String(p.tipo), n, int(p.get("obra", -1))])
+		p.erase("mojadas")
+	return out
+
+## El aviso de lo que se arruinó a la intemperie (puro): "Se mojaron 3 tablones a la intemperie: un almacén los
+## guarda." `shelter`: el edificio con techo que lo guarda ("almacén"); "" si ninguno lo guarda todavía (no se promete).
+static func wet_words(kind: String, n: int, shelter: String = "") -> String:
+	if n <= 0: return ""
+	var text := "Se %s %s a la intemperie" % ["mojó" if n == 1 else "mojaron", count_words(kind, n)]
+	if shelter == "": return text + "."
+	var fem := String(catalog(kind).get("uno", "")).begins_with("una ")
+	return text + ": un %s %s%s guarda." % [shelter, "la" if fem else "lo", "" if n == 1 else "s"]
+
 ## Lo que se pudrió desde la última vez que se preguntó (para el aviso del día); lo vacía.
 func take_rot_news() -> Dictionary:
 	var out := _rot_news.duplicate()
@@ -483,7 +554,7 @@ func warning(people: int, stored: int = 0) -> String:
 # ── Guardar y cargar (sección "provisiones") ─────────────────────────────────
 
 func save_state() -> Dictionary:
-	return {"pilas": piles.map(func(p): return {"tipo": p.tipo, "n": p.n, "obra": p.get("obra", -1), "podre": snappedf(float(p.get("podre", 0.0)), 0.0001)}),
+	return {"pilas": piles.map(func(p): return {"tipo": p.tipo, "n": p.n, "obra": p.get("obra", -1), "podre": snappedf(float(p.get("podre", 0.0)), 0.0001), "mojadas": int(p.get("mojadas", 0))}),
 		"comido": eaten.duplicate(), "cosechado": produced.duplicate(), "usado": used.duplicate(), "perdido_obras": works_lost.duplicate(), "podrido": spoiled.duplicate(), "podrido_hoy": _rot_news.duplicate(),
 		"semillas": seeds.duplicate(), "podrido_cosas": spoiled_items.duplicate(), "equipo_naufragio": gear_stash.duplicate(), "sueltos": loose.duplicate()}
 
@@ -509,6 +580,9 @@ func load_state(d: Dictionary) -> void:
 				piles[at].n = clampi(SaveGame.whole(sp, "n", piles[at].n), 0, 100000)
 				var acc = sp.get("podre", 0.0)
 				piles[at]["podre"] = clampf(float(acc), 0.0, 0.999) if (acc is float or acc is int) else 0.0
+				var wet_n := clampi(SaveGame.whole(sp, "mojadas", 0), 0, 100000)   # lo arruinado a la intemperie que el aviso del día todavía no dijo (10-dic)
+				if wet_n > 0: piles[at]["mojadas"] = wet_n
+				else: piles[at].erase("mojadas")
 	eaten.clear()
 	var e = d.get("comido", {})
 	if e is Dictionary:

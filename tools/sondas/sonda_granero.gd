@@ -204,6 +204,17 @@ func _process(_d: float) -> bool:
 				for k in labels: rows.append("%s %s" % [k, labels[k].text])
 				_check("el panel del granero tiene una fila por comida", rows.size() == m.sites.BUILDINGS.granero.almacena.size() and m.site_card._store_total.visible, m.site_card._store_total.text + " · " + ", ".join(rows))
 				_shot("granero_07_panel.png")
+				# La tanda de almacenes: los dos círculos (hasta dónde va a buscar, y lo que se pudre), de lejos
+				var gid := int(m.site_card.selected)
+				_focus_on(m.sites.get_site(gid).pos, 170.0)
+				_next()
+				return false
+			print("GRANERO: %s" % ("todo bien" if fails == 0 else "%d fallas" % fails))
+			quit()
+		9:
+			if _wait(1500): return false
+			_check("los dos círculos del granero", m.site_card._zone.visible and m.site_card._reach2.visible)
+			_shot("granero_08_circulos.png")
 			print("GRANERO: %s" % ("todo bien" if fails == 0 else "%d fallas" % fails))
 			quit()
 	return false

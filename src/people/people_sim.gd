@@ -221,6 +221,8 @@ func step(delta: float) -> void:
 	if stocks:   # la comida que se pudre (11c): con el calor y la lluvia; bajo techo, la mitad (10a)
 		var rot_h := delta / GameClock.SECONDS_PER_DAY_HOUR
 		stocks.rot(rot_h, air_c, float(weather_state.wetness) if weather_state else 0.0)
+		# lo que no aguanta el agua, en las pilas sin techo (10-dic): con lluvia, mojado o nevando (la nieve no moja: wetness sigue solo a la lluvia)
+		stocks.expose(rot_h, PeopleBalance.exposed_wet(_weather, float(weather_state.wetness) if weather_state else 0.0))
 		if sites: sites.rot_pantries(rot_h, air_c, stocks.spoil_elsewhere)
 	if fields:   # los campos (la siembra): crecen, la helada y la sequía, el cambio de estación
 		var ter = terrain
@@ -1049,7 +1051,11 @@ func _run(p: Person, t: float) -> float:
 				return 0.0
 			if sites: sites.release(p.id)   # lo que traía al granero (10c) ya llegó
 			var to_pile := SaveGame.whole(st, "pila", -1)   # la del almacén o el granero (5.35); deposit_at cae en la más cerca si no es de lo que lleva
-			if p.carry != "" and stocks and stocks.deposit_at(to_pile if to_pile >= 0 and to_pile < stocks.piles.size() and String(stocks.piles[to_pile].tipo) == p.carry else stocks.drop_pile(p.carry, p.position, false), p.carry, p.carry_n):   # deja donde llegó, aunque se haya llenado mientras caminaba
+			var drop_i: int = to_pile if to_pile >= 0 and to_pile < stocks.piles.size() and String(stocks.piles[to_pile].tipo) == p.carry else (stocks.drop_pile(p.carry, p.position, false) if stocks and p.carry != "" else -1)
+			# Cuenta como producción del puesto solo lo que deja SU gente (el revisor: el peón que cosechaba lo marcado y lo
+			# dejaba en la pila del leñador sumaba como si lo hubiera talado el leñador)
+			var own_drop: bool = drop_i >= 0 and int(stocks.piles[drop_i].get("obra", -2)) == p.job
+			if p.carry != "" and stocks and stocks.deposit_at(drop_i, p.carry, p.carry_n, own_drop):   # deja donde llegó, aunque se haya llenado mientras caminaba
 				stats.delivered += 1
 				p.carry = ""
 				p.carry_n = 0
@@ -1520,8 +1526,26 @@ func warmed_up(p: Person, spent: float, cap: float) -> bool:
 	if warmth >= PeopleBalance.WARM_ENOUGH: return true
 	if spent < cap: return false
 	if not _by_own_fire(p) or spent >= cap * PeopleBalance.WARM_HEARTH_MAX: return true
-	if _needs_outside(p): return warmth >= PeopleBalance.WARM_TO_GO_OUT
+	if _needs_outside(p): return warmth >= _warmth_to_go_out(p)
 	return false
+
+## El calor para salir de su casa a buscar lo que falta: WARM_TO_GO_OUT, o menos si es agua y el agua queda cerca (le alcanza
+## con volver a la puerta con FREEZING: ir, sacar el balde, tomar y volver). 10-dic, las aldeas de la tanda: Fermina (4242)
+## se murió de sed junto al fuego, con el pozo a 8 m de su puerta, porque salía recién con 55 y llegó con 0.
+func _warmth_to_go_out(p: Person) -> float:
+	var need := PeopleBalance.WARM_TO_GO_OUT
+	if sites == null or Needs.value(p, Needs.THIRST) >= PeopleBalance.URGENT or sites.water_free(p.home) > 0: return need
+	var home := sites.get_site(p.home)
+	var ws := _water_sources()
+	if home.is_empty() or ws.is_empty(): return need
+	var door := Sites.door_of(home)
+	var w: Vector3 = Decider.nearest_water(ws, door).uso
+	var now_d := float(Clock.day) + Clock.hour / 24.0
+	var walk := minf(Decider.outdoor_rate(p, air_c, _weather, now_d, true), 0.0)
+	var still := minf(Decider.outdoor_rate(p, air_c, _weather, now_d, false), 0.0)
+	var meters := 2.0 * Vector2(w.x - door.x, w.z - door.z).length()
+	var cost := -walk * GameClock.hours_for(meters / maxf(p.speed, 0.1)) - still * GameClock.hours_for(PeopleBalance.PULL_S + PeopleBalance.SIP_S)
+	return minf(need, PeopleBalance.FREEZING + cost)
 
 ## Adentro de su casa y con fuego.
 func _by_own_fire(p: Person) -> bool:
@@ -1604,7 +1628,7 @@ func _meal_ahead(p: Person) -> Dictionary:
 			walk_m += at.distance_to(to)   # el camino entero: a la pila, y de ahí al asiento (el revisor)
 			at = to
 		elif k in ["tomar", "despensa", "esperar"]: still_s += left   # la despensa de su casa y el puesto también (el revisor)
-		elif k in ["comer", "beber"]: return {"k": k, "m": walk_m, "s": still_s + left, "at": at}
+		elif k in ["comer", "beber"]: return {"k": k, "m": walk_m, "s": still_s + left, "at": at, "a_mano": st.get("a_mano", false) == true}
 		else: return {}
 	return {}
 
@@ -1623,6 +1647,16 @@ func _meal_before_freezing(p: Person) -> bool:
 	var back_m := (m.at as Vector2).distance_to(Vector2(door.x, door.z)) if door != Vector3.INF else 0.0   # y volver a su refugio (el segundo revisor: terminaba de comer con 2 a 150 m de su casa)
 	var hours := GameClock.hours_for((float(m.m) + back_m) / maxf(p.speed, 0.1))
 	return Needs.value(p, Needs.WARMTH) + walk * hours + still * GameClock.hours_for(float(m.s)) > 0.0
+
+## ¿Va a comer o a tomar lo que el Decider eligió por tenerlo a mano (el paso marcado `a_mano`, Decider.at_hand_first), con
+## hambre o sed fuertes, y le alcanza el calor para llegar y terminar con FREEZING (Decider.meal_fits, con lo que de verdad
+## le queda del plan)? Entonces volver a tiempo no lo corta aunque después no le alcance para volver: si no, cortaba y volvía
+## a elegir lo mismo. Un plan de comer que no eligió así se corta como siempre (el revisor: eximía cualquiera). 10-dic.
+func _meal_at_hand(p: Person) -> bool:
+	var m := _meal_ahead(p)
+	if m.is_empty() or not bool(m.get("a_mano", false)): return false
+	if Needs.value(p, Needs.SATIETY if String(m.k) == "comer" else Needs.THIRST) >= PeopleBalance.URGENT: return false
+	return Decider.meal_fits(p, air_c, _weather, float(Clock.day) + Clock.hour / 24.0, float(m.m), float(m.s))
 
 ## ¿Va a comer o a tomar con hambre o sed fuertes y su casa no tiene fuego? Entonces el frío no lo corta: el Decider ahí no
 ## pone abrigarse arriba de comer ni de tomar (el revisor de la fase 15: cortado, decidía lo mismo y no paraba nunca).
@@ -1654,7 +1688,7 @@ func _urgent(p: Person) -> bool:
 			# frío que mata es el de la casa sin leña). La comida y el agua a su casa, solo de vuelta, ya cargadas: a
 			# buscarlas, helado, no (el revisor del 6-dic: guardar para el invierno las sumó al viaje que no se corta)
 			elif st.get("k") == "guardar" and SaveGame.whole(st, "casa", -2) == mine and ((_fuel_trip(st) and Sites.heat_of(_home_of(p)) <= 0.0) or p.carry != ""): warming = true
-		if not warming and not _meal_before_freezing(p) and not _strong_meal_cold_home(p): return true
+		if not warming and not _meal_before_freezing(p) and not _strong_meal_cold_home(p) and not _meal_at_hand(p): return true
 	# Con hambre o sed fuertes corta también el TRABAJO (el año emulado: la cazadora cazó, cargó y carneó una
 	# cierva trece horas de juego con la comida y el agua bajando hasta cero, y se murió con raciones en las
 	# pilas). No corta lo que ya come o toma ni lo que no se suelta (URGENT_KEEP); una vez por hora de juego
@@ -1876,7 +1910,7 @@ func _decide(p: Person) -> void:
 	var cold_job := String(d.get("frio_puesto", ""))
 	if cold_job != "" and int(_cold_job_said.get(p.job, -1)) != Clock.day:
 		_cold_job_said[p.job] = Clock.day
-		Events.say("%s no va %s: con esta helada no llegaría a volver a su casa." % [p.name, Sites.named(cold_job, "a")], "warning")
+		Events.say("%s no va %s: con esta helada no llegaría a volver a su casa." % [p.name, Sites.named(cold_job, "a")], "warning", sites.get_site(p.job).get("pos", p.position) if sites else p.position)
 	if not d.why.is_empty() and d.why[0][0] in ["despensa", "abastecer", "agua"] and not d.plan.is_empty(): stats["errands"] = stats.get("errands", 0) + 1   # los mandados de las casas (10·4d)
 	if not d.plan.is_empty() and String(d.plan[0].get("que", "")).begins_with("va al puesto a cargar"):
 		stats["deliveries"] = stats.get("deliveries", 0) + 1
@@ -2568,7 +2602,7 @@ func fall_sick(p: Person, kind: String, cause: String) -> void:
 	p.cold_h = 0.0
 	stats["enfermos"] = int(stats.get("enfermos", 0)) + 1
 	stats["enfermos_" + kind] = int(stats.get("enfermos_" + kind, 0)) + 1
-	Events.say(Sickness.alert(p.name, kind, cause), "warning")
+	Events.say(Sickness.alert(p.name, kind, cause), "warning", p.position)
 
 ## La obra que nadie va a construir (no hay peones libres) avisa una vez, con su nombre y el porqué; vuelve a
 ## poder avisar cuando se destraba (Sites.stalled_why; el año emulado del 5-dic: la choza del pescador
@@ -3487,9 +3521,9 @@ func die(p: Person, cause: String) -> void:
 	people.remove(id)
 	Events.person_died.emit(id, who, cause)
 	if cause == "vejez":   # como Farthest Frontier 1.0: el de vejez va aparte, menos alarmante (11.5·1)
-		Events.say("%s murió de %s, a los %d años." % [who, old, years], "info")
+		Events.say("%s murió de %s, a los %d años." % [who, old, years], "info", p.position)
 	else:
-		Events.say("%s murió (%s)." % [who, cause], "danger")
+		Events.say("%s murió (%s)." % [who, cause], "danger", p.position)
 
 ## Le da un plan ya armado (un evento, una huida, una prueba): corta lo que hacía y sigue este.
 func assign(p: Person, plan: Array, why: Array = []) -> void:

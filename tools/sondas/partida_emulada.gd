@@ -93,6 +93,12 @@ var boats_sent := 0
 var max_unburied := 0           ## lo más que hubo sin enterrar al cambiar el día (aldea=1 / muestra=1; 6-dic)
 var fixed_step := false        ## corre con paso fijo (`--fixed-fps 30 … -- paso=fijo`): cada cuadro, lo mismo; sin esperar al reloj; repetible
 var fisher_early := false      ## casapesca=1: en la partida orgánica, la casa del pescador ya el primer año (el día 8, con las chozas): para medir sola esa idea
+## La casa del pescador, apagada por defecto (10-dic, decisión del usuario: "camino 2"). La levantaba al lado de la choza
+## del pescador, lejos (96 a 217 m del granero); el pescador no se mudaba (en invierno no se muda a una casa sin leña) y
+## la ocupaba una familia recién llegada que no pescaba: ahí salían casi todas las muertes de las 4 aldeas (sed, hambre o
+## frío según el azar). Una casa así es problema del jugador, no del juego: el jugador emulado juega como uno que no la
+## hace. `casapesca=aldea` la vuelve a hacer como hasta el 10-dic; `casapesca=1`, además el primer año.
+var fisher_house_on := false
 var street := {}               ## {a, dir, largo, c: el cruce, perp, ramal: largo de cada ramal}
 var lots: Array = []           ## [{en: Vector3 sobre la calle, n: Vector3 hacia el lote, cruce: bool, usado: bool}]
 var street_ids: Array = []     ## lo trazado: "principal", "ramal1", "ramal-1" (para no repetir)
@@ -131,7 +137,10 @@ func _initialize() -> void:
 		if a.begins_with("casas="): trace_homes = Vector2i(int(a.get_slice("=", 1).get_slice("-", 0)), int(a.get_slice("=", 1).get_slice("-", 1)))
 		if a == "fotos=1": photos = true
 		if a == "caminos=1": roads_on = true
-		if a == "casapesca=1": fisher_early = true
+		if a == "casapesca=1":
+			fisher_early = true
+			fisher_house_on = true
+		if a == "casapesca=aldea": fisher_house_on = true
 		if a == "aldea=1" or a == "muestra=1":
 			if a == "muestra=1":
 				showcase = true
@@ -1139,7 +1148,7 @@ func _write_day() -> void:
 	# La leña: pilas + manos + casas + quemada + apilada en las carboneras + la que ya se hizo carbón (7-dic)
 	var fire_now: float = float(m.stocks.amount("leña") + hands["leña"]) + homes + m.sites.burned + mounds + float(m.stocks.used.get("leña", 0))
 	if absf(fire_now - float(m.stocks.produced.get("leña", 0))) > 0.01: _fail("la leña no cuadra: %.2f contra %d partidos" % [fire_now, int(m.stocks.produced.get("leña", 0))])
-	var coal_now: float = float(m.stocks.amount("carbon") + int(hands.get("carbon", 0))) + homes_coal + m.sites.burned_charcoal + float(m.stocks.used.get("carbon", 0))   # el carbón: lo hecho = pilas + manos + casas + quemado + lo guardado en el horno de metales
+	var coal_now: float = float(m.stocks.amount("carbon") + int(hands.get("carbon", 0))) + homes_coal + m.sites.burned_charcoal + float(m.stocks.used.get("carbon", 0)) + float(m.stocks.spoiled_items.get("carbon", 0))   # el carbón: lo hecho = pilas + manos + casas + quemado + lo guardado en el horno de metales + lo arruinado a la intemperie (10-dic)
 	if absf(coal_now - float(m.stocks.produced.get("carbon", 0))) > 0.01: _fail("el carbón no cuadra: %.2f contra %d hechos" % [coal_now, int(m.stocks.produced.get("carbon", 0))])
 	log.append("| %d (%.0f°) | %d | %s | %d | %d | %d | %d / %d | %.0f / %.0f / %.0f / %.0f | %d | %d (%.2f) | %d | %d de %d | %.0f | %.1f | %s |" % [last_day, m.people_sim.air_c, m.people.count(), ", ".join(parts),
 		food, s.meals - prev_stats.get("meals", 0), s.drinks - prev_stats.get("drinks", 0), m.stocks.produced.get("bayas", 0), m.stocks.produced.get("madera", 0), avg[0] / n, avg[1] / n, avg[2] / n, avg[3] / n, s.decisions, s.paths,
@@ -1478,6 +1487,7 @@ func _place_on_lot(tipo: String, cross_first: bool) -> int:
 ## cerca de su trabajo (Homes); viviendo en el campamento, a 100 m, se le iba el día en ir y volver y pescaba
 ## una vez (medido: 54 pescados en 35 días).
 func _fisher_house() -> void:
+	if not fisher_house_on: return
 	if fisher_house >= 0 or (clock.day < village_from + 3 and not fisher_early) or not jobs_sites.has("pescador") or int(jobs_sites.pescador) < 0: return
 	var hut: Dictionary = m.sites.get_site(int(jobs_sites.pescador))
 	if hut.is_empty() or Vector2(hut.pos.x - t.spawn.x, hut.pos.z - t.spawn.z).length() < 45.0:   # cerca del campamento no hace falta
@@ -2260,9 +2270,9 @@ func _village_day() -> void:
 		var hands := 0
 		for p in m.people.all():
 			if p.carry == kind: hands += p.carry_n
-		var now_n: int = int(m.stocks.amount(kind)) + hands + int(m.sites.delivered(kind)) + int(m.stocks.used.get(kind, 0))
+		var now_n: int = int(m.stocks.amount(kind)) + hands + int(m.sites.delivered(kind)) + int(m.stocks.used.get(kind, 0)) + int(m.stocks.spoiled_items.get(kind, 0))   # lo arruinado a la intemperie también (10-dic)
 		var made: int = int(start_amt.get(kind, 0)) + int(m.stocks.produced.get(kind, 0))
-		if now_n != made: _fail("%s no cuadra: %d (pilas %d, manos %d, obras %d, gastado %d) contra %d hechos" % [kind, now_n, int(m.stocks.amount(kind)), hands, int(m.sites.delivered(kind)), int(m.stocks.used.get(kind, 0)), made])
+		if now_n != made: _fail("%s no cuadra: %d (pilas %d, manos %d, obras %d, gastado %d, arruinado %d) contra %d hechos" % [kind, now_n, int(m.stocks.amount(kind)), hands, int(m.sites.delivered(kind)), int(m.stocks.used.get(kind, 0)), int(m.stocks.spoiled_items.get(kind, 0)), made])
 	# La velocidad: con más gente cada cuadro tarda más; por debajo de 24 cuadros por segundo a ×30 cada
 	# cuadro salta más de 1,2 s de juego y la simulación deja de ser fiel (medido: ×120 daba otras muertes)
 	var secs := (Time.get_ticks_msec() - day_t0) / 1000.0

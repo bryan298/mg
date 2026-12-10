@@ -14,6 +14,8 @@ const FUEL_CAP: int = 6  ## los atados de leña que entran en el fuego (los horn
 const FUEL_TRIP: int = 3 ## los que trae de una vez
 const ROCKS_M: float = 35.0   ## la cantera va donde hay rocas a menos de esto (Farthest Frontier: sobre un yacimiento)
 const SHORE_M: float = 22.0   ## el barrero, a menos de esto de la orilla de un lago (el barro está en el agua dulce)
+## Por qué no hace queso el corral de cabras al que el jugador le eligió la leche (10-dic, Crafts.chosen)
+const MILK_ONLY_WHY := "no hace queso: en su ficha está elegida la leche"
 
 ## La receta de un tipo de edificio ({} si no es taller). Con varias (`recetas`, el ahumadero), la primera.
 static func recipe(tipo: String) -> Dictionary:
@@ -25,6 +27,27 @@ static func recipes(tipo: String) -> Array:
 	var info: Dictionary = Sites.BUILDINGS.get(tipo, {})
 	if info.has("recetas"): return info.recetas
 	return [info.taller] if info.has("taller") else []
+
+## Lo que el jugador puede elegir que haga un taller (puro; 10-dic, decisión del usuario): lo que sale de cada receta
+## (`a`), si tiene dos o más (el ahumadero: carne o pescado ahumado; la arquería: flechas o arcos). El corral de cabras
+## también: la leche sola (no hace queso) o el queso. [] si no hay qué elegir: ahí manda la única receta.
+static func choices(tipo: String) -> Array:
+	var rs := recipes(tipo)
+	var out: Array = []
+	if Livestock.is_pen(tipo) and rs.size() == 1:
+		out.append(String(Livestock.info(tipo).get("da", "")))
+	elif rs.size() < 2: return []
+	for r in rs: out.append(String(r.get("a", "")))
+	return out
+
+## Las recetas que hace este taller (puro): las de lo elegido (`receta` del edificio: lo que sale); vacío o algo que
+## ya no existe, todas (automático, como hasta el 10-dic). El corral de cabras con "leche": ninguna, solo ordeña.
+static func chosen(site: Dictionary) -> Array:
+	var tipo := String(site.get("tipo", ""))
+	var want := String(site.get("receta", ""))
+	var rs := recipes(tipo)
+	if want == "" or not want in choices(tipo): return rs
+	return rs.filter(func(r): return String(r.get("a", "")) == want)
 
 ## La receta de lo que trae en la mano (puro): la que pide `carry`; si ninguna, la primera.
 static func recipe_for(tipo: String, carry: String) -> Dictionary:

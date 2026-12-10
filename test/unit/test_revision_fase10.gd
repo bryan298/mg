@@ -163,6 +163,7 @@ func test_f10_06_wildlife_run_near_usa_grilla_espacial() -> void:
 	add_child_autofree(wr)
 	wr.wildlife = w
 	wr.people_sim = sim
+	wr.terrain = TerrainData.new(60, 10.0)   # plano: el tick de la prueba también mueve a un animal a veces (10-dic: 1 de ~10 en la suite)
 	wr.tick(0.05)
 	assert_true("_folks_grid" in wr, "WildlifeRun debe indexar folks en _folks_grid una vez por cuadro")
 	var folks := wr._folks()

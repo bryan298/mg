@@ -107,7 +107,7 @@ func test_el_pescador_pesca_mirando_al_agua() -> void:
 	assert_eq(d.plan[3].k, "dejar", "y lo lleva a la pila de la choza")
 	ctx.day = GameClock.DAYS_PER_SEASON * 3 + 2
 	var dw := Decider.choose(p, ctx)
-	assert_true(float(dw.plan[1].s) >= s0 * 0.74 * PeopleBalance.FISH_WINTER, "en invierno pican menos")
+	assert_true(float(dw.plan[1].s) >= s0 * 0.74 and float(dw.plan[1].s) <= s0 * 1.31, "en invierno tarda lo mismo: no pasa horas sentado al frío (el revisor del 9-dic)")
 	# Con los dos lugares descansando, espera y dice por qué
 	w.h.rested[1] = 50.0
 	w.h.rested[2] = 50.0
@@ -248,3 +248,91 @@ func test_los_muelles_de_las_chozas() -> void:
 	# Sin lugar libre, sin muelle
 	h.cover_with([[Vector3(0, 0, 5), 20.0]])
 	assert_false(SitesView.assign_piers(h, [[1, Vector3(-3, 0, 1)]], {1: a}).has(1))
+
+## El tope por puesto (9-dic, el usuario, como Manor Lords): con la pila de su choza llena (24 de pescado) deja de pescar
+## y espera en el puesto, diciendo por qué; con lugar, pesca.
+func test_con_su_pila_llena_el_pescador_espera() -> void:
+	var w := _fishing_world()
+	var pp := People.new()
+	var p := pp.add(Person.new())
+	p.born = Person.born_for(30.0, Clock.day)
+	p.position = Vector3(2, 0, 2)
+	p.needs = {"saciedad": 100.0, "hidratacion": 100.0, "descanso": 100.0, "calor": 100.0}
+	p.job = w.hut
+	var own := -1
+	for i in w.st.piles.size():
+		if int(w.st.piles[i].get("obra", -1)) == int(w.hut) and String(w.st.piles[i].tipo) == "pescado_fresco": own = i
+	assert_gte(own, 0, "la choza tiene su pila")
+	var ctx := {"hour": 10.0, "camp": Vector3(-30, 0, 0), "from": p.position, "stocks": w.st, "harvest": w.h, "sites": w.s,
+		"day": 3, "now": 10.0, "water": [], "job": w.s.get_site(w.hut)}
+	w.st.deposit_at(own, "pescado_fresco", 23)
+	assert_eq(Decider.choose(p, ctx).why[0][0], "oficio", "con 23, pesca")
+	w.st.deposit_at(own, "pescado_fresco", 1)
+	var d := Decider.choose(p, ctx)
+	assert_eq(d.why[0][0], "puesto", "con 24 (la pila llena), espera")
+	assert_true(d.plan.any(func(st): return "llena" in String(st.get("que", ""))), "y dice por qué: %s" % str(d.plan.map(func(st): return st.get("que", ""))))
+
+func test_el_tope_es_de_todos_los_puestos_que_producen() -> void:
+	var s := Sites.new()
+	var st := Stocks.new()
+	st.setup([])
+	for tipo in PeopleBalance.CAPPED_JOBS + ["granja", "lenera"]:
+		var id := s.place(tipo, Vector3(0, 0, 0))
+		var site := s.get_site(id)
+		var kind := String(Sites.BUILDINGS[tipo].pilas[0][0])
+		var i := st.add_pile(kind, Transform3D(), Vector3.ZERO, id)
+		st.deposit_at(i, kind, Crafts.FULL - 1)
+		assert_eq(Decider.full_pile_why(st, site), "", "%s: con %d, trabaja" % [tipo, Crafts.FULL - 1])
+		st.deposit_at(i, kind, 1)
+		if tipo in ["granja", "lenera"]: assert_eq(Decider.full_pile_why(st, site), "", "%s sin tope: la cosecha no espera / la leñera la para su meta de invierno" % tipo)
+		else: assert_ne(Decider.full_pile_why(st, site), "", "%s: con %d (el tope de los talleres), espera" % [tipo, Crafts.FULL])
+
+## El aviso del puesto lleno: dice quién lo vacía. Un taller con dos recetas avisa recién con las dos llenas.
+func test_el_aviso_del_puesto_lleno() -> void:
+	var s := Sites.new()
+	var st := Stocks.new()
+	st.setup([])
+	var fish := s.place("pescador", Vector3(0, 0, 0))
+	var pf := st.add_pile("pescado_fresco", Transform3D(), Vector3.ZERO, fish)
+	assert_true(Decider.full_output(st, s.get_site(fish)).is_empty(), "vacía, nada")
+	st.deposit_at(pf, "pescado_fresco", Crafts.FULL)
+	var f := Decider.full_output(st, s.get_site(fish))
+	assert_eq(String(f.get("tipo", "")), "pescado_fresco")
+	assert_string_contains(Decider.full_job_text(s.get_site(fish), "pescado_fresco", int(f.n)), "un granero cerca la vacía")
+	assert_string_contains(Decider.full_job_text(s.get_site(fish), "pescado_fresco", int(f.n)), "La choza del pescador está llena")
+	var wood := s.place("lenador", Vector3(30, 0, 0))
+	assert_string_contains(Decider.full_job_text(s.get_site(wood), "madera", 24), "un depósito cerca la vacía")   # la tanda de almacenes: el depósito tiene gente
+	var salt := s.place("saladero", Vector3(120, 0, 0))
+	assert_string_contains(Decider.full_job_text(s.get_site(salt), "pescado", 24), "El saladero está lleno", "lleno o llena según el edificio (el revisor)")
+	var saw := s.place("aserradero", Vector3(60, 0, 0))
+	assert_string_contains(Decider.full_job_text(s.get_site(saw), "tablones", 24), "un almacén cerca la vacía")
+	var smoke := s.place("ahumadero", Vector3(90, 0, 0))
+	var pc := st.add_pile("carne_ahumada", Transform3D(), Vector3.ZERO, smoke)
+	var pp := st.add_pile("pescado_ahumado", Transform3D(), Vector3.ZERO, smoke)
+	st.deposit_at(pp, "pescado_ahumado", Crafts.FULL)
+	assert_true(Decider.full_output(st, s.get_site(smoke)).is_empty(), "con el pescado ahumado lleno todavía ahuma carne: no avisa")
+	st.deposit_at(pc, "carne_ahumada", Crafts.FULL)
+	assert_false(Decider.full_output(st, s.get_site(smoke)).is_empty(), "con las dos llenas, avisa")
+	assert_false(Decider.full_output(st, s.get_site(fish), int(Crafts.FULL * 0.9)).is_empty(), "lleno también cuenta para el 90 %")
+
+## En invierno sale un tercio del pescado (el usuario, 9-dic): cada pesca da 1 en vez de 3.
+func test_en_invierno_cada_pesca_da_un_tercio() -> void:
+	var w := _fishing_world()
+	var summer := 3
+	var winter := GameClock.DAYS_PER_SEASON * 3 + 2
+	assert_eq(GameClock.season_of(winter), 3)
+	var got_s: Dictionary = w.h.take(w.h._first_fish, 1, summer, true, 0.0)
+	assert_eq(int(got_s.n), int(PeopleBalance.HARVEST.pesca.n), "en verano, 3")
+	var got_w: Dictionary = w.h.take(w.h._first_fish + 1, 1, winter, true, 0.0)
+	assert_eq(int(got_w.n), 1, "en invierno, 1: un tercio")
+
+## El aviso, una vez; vuelve a avisar recién si la pila bajó a la mitad (con el 90 %, cada viaje del granero lo rearmaba).
+func test_el_aviso_avisa_una_vez_hasta_la_mitad() -> void:
+	var said := {}
+	assert_true(Decider.full_alert(said, 7, true, false, true), "se llenó: avisa")
+	assert_false(Decider.full_alert(said, 7, true, false, true), "sigue llena: no repite")
+	assert_false(Decider.full_alert(said, 7, false, false, true), "un viaje se llevó 6 (18): no se rearma")
+	assert_false(Decider.full_alert(said, 7, true, false, true), "se vuelve a llenar: no repite")
+	assert_false(Decider.full_alert(said, 7, false, true, true), "bajó a la mitad: se rearma")
+	assert_true(Decider.full_alert(said, 7, true, false, true), "y al llenarse otra vez, avisa")
+	assert_false(Decider.full_alert({}, 8, true, false, false), "sin gente en el puesto, no avisa")

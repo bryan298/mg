@@ -17,6 +17,10 @@ signal removed(id: int)            ## se canceló la obra
 const BUILDINGS := {
 	"deposito": {"nombre": "depósito", "fem": false, "pide": {"madera": 4}, "trabajo": 60.0, "radio": 2.6, "constructores": 3,
 		"guarda": ["madera", "piedra"],   ## el Stockyard de Farthest Frontier: troncos y piedras al aire libre
+		## Su gente (la tanda de almacenes, 10-dic; el patio de Farthest Frontier): va a buscar los troncos y la piedra a
+		## las pilas del leñador y la cantera, como el almacén (Storage). Sin tope (`tope` 0), como siempre. El
+		## automático le da gente al final (Jobs.LAST): lo cosechado igual llega solo.
+		"almacena": ["madera", "piedra"], "tope": 0, "puestos": 2, "oficio": ["acopiador", "acopiadora"], "oficios": "acopiadores",
 		## sus pilas, adentro del corral (local: +Z es el frente abierto), y la cerca (atrás y a los
 		## costados: 5,4 × 4,2 m) para recortarla de la malla
 		"pilas": [["madera", Vector3(-1.3, 0.0, -0.6)], ["piedra", Vector3(1.4, 0.0, -0.6)]], "ancho": 5.4, "fondo": 4.2, "abierto": 2.1},
@@ -239,11 +243,18 @@ const BUILDINGS := {
 	"granero": {"nombre": "granero", "fem": false, "pide": {"madera": 6, "piedra": 2}, "trabajo": 80.0, "radio": 2.3, "constructores": 3,
 		"granero": true, "techo": true, "armazon": "armazon_granero",
 		"puestos": 2, "oficio": ["despensero", "despensera"], "oficios": "despenseros", "tope": 200,
-		"almacena": ["galleta", "pescado", "queso", "manzanas", "nabo", "habas", "bayas", "carne", "pan", "pescado_fresco", "carne_ahumada", "pescado_ahumado"],
+		"almacena": ["galleta", "pescado", "queso", "manzanas", "nabo", "habas", "bayas", "carne", "pan", "pescado_fresco", "carne_ahumada", "pescado_ahumado",
+			"huevos", "leche", "grano", "harina", "hierbas", "gavilla"],   # lo que no tenía dónde guardarse (la tanda de almacenes, 10-dic)
 		"pilas": [["galleta", Vector3(-2.7, 0.0, 2.7)], ["pescado", Vector3(-1.35, 0.0, 2.7)], ["queso", Vector3(1.35, 0.0, 2.7)], ["manzanas", Vector3(2.7, 0.0, 2.7)],
-			["nabo", Vector3(-3.2, 0.0, 1.0), Vector3(-1.0, 0.0, 0.0)], ["habas", Vector3(-3.2, 0.0, -0.25), Vector3(-1.0, 0.0, 0.0)], ["bayas", Vector3(-3.2, 0.0, -1.5), Vector3(-1.0, 0.0, 0.0)],
+			["nabo", Vector3(-3.25, 0.0, 0.9), Vector3(-1.0, 0.0, 0.0)], ["habas", Vector3(-3.25, 0.0, 0.0), Vector3(-1.0, 0.0, 0.0)], ["bayas", Vector3(-3.25, 0.0, -0.9), Vector3(-1.0, 0.0, 0.0)],
 			["carne", Vector3(-1.35, 0.0, -2.7), Vector3(0.0, 0.0, -1.0)], ["pan", Vector3(0.0, 0.0, -2.7), Vector3(0.0, 0.0, -1.0)], ["pescado_fresco", Vector3(1.35, 0.0, -2.7), Vector3(0.0, 0.0, -1.0)],
-			["carne_ahumada", Vector3(-2.7, 0.0, -2.7), Vector3(0.0, 0.0, -1.0)], ["pescado_ahumado", Vector3(2.7, 0.0, -2.7), Vector3(0.0, 0.0, -1.0)]],   # adelante de a dos, con la escalerita en el medio; lo ahumado (7-dic), en las esquinas de atrás (al costado derecho tapaba las carretillas: el revisor)
+			["carne_ahumada", Vector3(-2.7, 0.0, -2.7), Vector3(0.0, 0.0, -1.0)], ["pescado_ahumado", Vector3(2.7, 0.0, -2.7), Vector3(0.0, 0.0, -1.0)],   # adelante de a dos, con la escalerita en el medio; lo ahumado (7-dic), en las esquinas de atrás (al costado derecho tapaba las carretillas: el revisor)
+			# Las seis nuevas (la tanda de almacenes, 10-dic), dentro del círculo de las de antes (3,8 m): dos más al costado
+			# izquierdo (la columna, de a 0,9 m como en el almacén) y cuatro al derecho, por fuera de las carretillas y lejos
+			# de donde se para el que las busca (Barrows.stand_point, a 3,45 m en el medio)
+			["huevos", Vector3(-3.25, 0.0, 1.8), Vector3(-1.0, 0.0, 0.0)], ["leche", Vector3(-3.25, 0.0, -1.8), Vector3(-1.0, 0.0, 0.0)],
+			["grano", Vector3(3.25, 0.0, 1.95), Vector3(1.0, 0.0, 0.0)], ["harina", Vector3(3.25, 0.0, 1.0), Vector3(1.0, 0.0, 0.0)],
+			["hierbas", Vector3(3.25, 0.0, -1.1), Vector3(1.0, 0.0, 0.0)], ["gavilla", Vector3(3.25, 0.0, -1.95), Vector3(1.0, 0.0, 0.0)]],
 		"solido": [3.6, 3.0]},
 	## El almacén (5.35, pedido del usuario; como el Storehouse de Manor Lords): guarda lo que no es comida y
 	## usan las casas, las obras y los talleres (`almacena`), hasta `tope`, una pila por cosa bajo el alero del
@@ -251,10 +262,15 @@ const BUILDINGS := {
 	## El modelo, de la referencia del usuario (docs/referencias/almacen/almacen_1_edificio.jpg; salmar_talleres_b.py).
 	"almacen": {"nombre": "almacén", "fem": false, "pide": {"madera": 8, "piedra": 2}, "trabajo": 90.0, "radio": 3.4, "constructores": 3,
 		"techo": true, "modelo": "almacen", "puestos": 2, "oficio": ["almacenero", "almacenera"], "oficios": "almaceneros", "tope": 200,
-		"almacena": ["leña", "tablones", "tejas", "piel", "abrigo", "tela", "ropa", "zapatos", "carbon", "lingote"],
+		"almacena": ["leña", "tablones", "tejas", "piel", "abrigo", "tela", "ropa", "zapatos", "carbon", "lingote",
+			"sal", "lino", "arcilla", "mineral", "arco", "flechas"],   # lo que no tenía dónde guardarse (la tanda de almacenes, 10-dic)
 		"pilas": [["leña", Vector3(-2.8, 0.0, 0.05)], ["tablones", Vector3(-2.0, 0.0, 0.05)], ["tejas", Vector3(-1.2, 0.0, 0.05)], ["piel", Vector3(-0.4, 0.0, 0.05)],
 			["abrigo", Vector3(0.4, 0.0, 0.05)], ["tela", Vector3(1.2, 0.0, 0.05)], ["ropa", Vector3(2.0, 0.0, 0.05)], ["zapatos", Vector3(2.8, 0.0, 0.05)],   # en el piso del galpón, adelante de los estantes: el que saca o deja se para afuera
-			["carbon", Vector3(-2.8, 0.0, -2.95), Vector3(0.0, 0.0, -1.0)], ["lingote", Vector3(2.8, 0.0, -2.95), Vector3(0.0, 0.0, -1.0)]],   # el carbón y los lingotes (7-dic), atrás en las esquinas, como lo ahumado en el granero
+			["carbon", Vector3(-2.8, 0.0, -2.95), Vector3(0.0, 0.0, -1.0)], ["lingote", Vector3(2.8, 0.0, -2.95), Vector3(0.0, 0.0, -1.0)],   # el carbón y los lingotes (7-dic), atrás en las esquinas, como lo ahumado en el granero
+			# Las seis nuevas (la tanda de almacenes, 10-dic): atrás, entre el carbón y los lingotes, de a 0,8 m como las de adelante
+			["sal", Vector3(-2.0, 0.0, -2.95), Vector3(0.0, 0.0, -1.0)], ["lino", Vector3(-1.2, 0.0, -2.95), Vector3(0.0, 0.0, -1.0)],
+			["arcilla", Vector3(-0.4, 0.0, -2.95), Vector3(0.0, 0.0, -1.0)], ["mineral", Vector3(0.4, 0.0, -2.95), Vector3(0.0, 0.0, -1.0)],
+			["arco", Vector3(1.2, 0.0, -2.95), Vector3(0.0, 0.0, -1.0)], ["flechas", Vector3(2.0, 0.0, -2.95), Vector3(0.0, 0.0, -1.0)]],
 		"solido": [6.8, 3.0], "solido_c": [0.0, -0.9], "armazon": "armazon_almacen"},   # el galpón (tools/blender/salmar_talleres_b.py, storehouse): 6,8 × 3,0, el medio 0,9 m atrás
 	## El corral de los bueyes (10·3, panel 2 de docs/referencias/fase10/logistica_1_bueyes.jpg): una
 	## cerca de travesaños con la tranquera al frente, el cobertizo de paja atrás, el pasto y el
@@ -588,6 +604,15 @@ func set_boar_hunt(id: int, on: bool) -> void:
 	var s := get_site(id)
 	if s.is_empty() or not BUILDINGS[s.tipo].get("caza", false): return
 	s["jabali"] = on
+	changed.emit(id)
+
+## Qué hace un taller de dos o más recetas (10-dic, decisión del usuario; Crafts.choices): lo que sale de la elegida
+## ("pescado_ahumado", "arco", "leche"…) o "" para automático (la que más se pudre o más falta, como hasta ahora).
+func set_recipe(id: int, receta: String) -> void:
+	var s := get_site(id)
+	if s.is_empty() or (receta != "" and not receta in Crafts.choices(String(s.tipo))): return
+	if receta == "": s.erase("receta")
+	else: s["receta"] = receta
 	changed.emit(id)
 
 ## Las obras que talan árboles (la cabaña del leñador y la leñera) replantan lo talado de su zona si
@@ -1541,6 +1566,7 @@ static func in_works(s: Dictionary) -> bool:
 
 ## Lo que pide lo que se está haciendo (la obra, o la mejora de la casa).
 static func asks_of(s: Dictionary) -> Dictionary:
+	if s.has("mejora") and Storage.can_grow(s): return (Storage.UPGRADE_COST[String(s.tipo)] as Dictionary).duplicate()   # el granero y el almacén grandes (la tanda de almacenes)
 	if s.has("mejora"): return TownHall.upgrade_cost(int(s.mejora.nivel)) if String(s.tipo) == TownHall.TIPO else HouseLevels.upgrade_cost(int(s.mejora.nivel))
 	return pide_of(s)
 
@@ -1550,6 +1576,7 @@ static func got_of(s: Dictionary) -> Dictionary:
 
 ## El trabajo que pide, y el hecho.
 static func work_need(s: Dictionary) -> float:
+	if s.has("mejora") and Storage.can_grow(s): return Storage.UPGRADE_SECONDS
 	if s.has("mejora") and String(s.tipo) == TownHall.TIPO: return TownHall.upgrade_seconds(int(s.mejora.nivel))
 	return HouseLevels.upgrade_seconds(int(s.mejora.nivel)) if s.has("mejora") else work_of(s)
 static func work_done(s: Dictionary) -> float:
@@ -1703,6 +1730,31 @@ func start_town_upgrade(id: int) -> bool:
 	s["prioridad"] = 0
 	s.erase("aviso_peones")
 	s.erase("aviso_lento")
+	changed.emit(id)
+	return true
+
+## Empieza la mejora del granero o del almacén (la tanda de almacenes, como los grandes de Manor Lords): el tope pasa a
+## Storage.BIG_CAP. false si no se puede (no es uno, no está terminado, ya se mejora o ya es grande, se desarma).
+func start_store_upgrade(id: int) -> bool:
+	var s := get_site(id)
+	if not Storage.can_grow(s) or String(s.estado) != "lista" or s.has("mejora") or Storage.is_big(s) or demolishing(s): return false
+	s["mejora"] = {"nivel": 2, "llego": {}, "trabajo": 0.0}
+	s["prioridad"] = 0
+	s.erase("aviso_peones")
+	s.erase("aviso_lento")
+	changed.emit(id)
+	return true
+
+## Prende o apaga lo que guarda un granero, almacén o depósito (la tanda de almacenes, como las casillas de Manor Lords
+## y Farthest Frontier). Lo apagado no se trae más; lo que ya estaba se queda. false si no es algo que guarda.
+func set_store_kind(id: int, kind: String, on: bool) -> bool:
+	var s := get_site(id)
+	if not Storage.is_store(s) or not (kind in Storage.kinds_of(s)): return false
+	var off: Array = (s.get("no_guarda", []) as Array).duplicate()
+	if on: off.erase(kind)
+	elif not (kind in off): off.append(kind)
+	if off.is_empty(): s.erase("no_guarda")
+	else: s["no_guarda"] = off
 	changed.emit(id)
 	return true
 
@@ -2287,12 +2339,13 @@ func save_state() -> Dictionary:
 		"giro": s.yaw, "llego": s.llego.duplicate(), "trabajo": s.trabajo, "estado": s.estado, "prioridad": s.get("prioridad", 0),
 		"cupo": s.get("cupo", 0), "auto": s.get("auto", true), "zona": ([s.zona_c.x, s.zona_c.y, s.zona_c.z] if s.has("zona_c") else null),
 		"lena": snappedf(firewood_of(s), 0.001), "carbon": snappedf(charcoal_of(s), 0.001), "sal": snappedf(salt_in(s), 0.001), "despensa": pantry_of(s).duplicate(), "podre": s.get("podre", {}).duplicate(), "agua": water_of(s), "agua_lago": lake_water_of(s), "meta": int(s.get("meta", -1)), "limite": (s.get("limite", {}) as Dictionary).duplicate(), "parado": stopped(s), "columnas": int(s.get("columnas", 0)), "filas": int(s.get("filas", 0)), "tumbas": (s.get("tumbas", {}) as Dictionary).duplicate(), "cuerpos": int(s.get("cuerpos", 0)), "jabali": bool(s.get("jabali", false)), "replantar": bool(s.get("replantar", false)), "suena": bool(s.get("suena", false)), "tocada": bool(s.get("tocada", false)), "tocador": int(s.get("tocador", -1)), "suena_desde": snappedf(float(s.get("suena_desde", -1.0)), 0.001), "agua_tinas": int(s.get("agua_tinas", 0)), "combustible": int(s.get("combustible", 0)), "yac": int(s.get("yac", -1)), "animales": Livestock.count(s), "producto": snappedf(float(s.get("producto", 0.0)), 0.001), "comedero": snappedf(float(s.get("comedero", 0.0)), 0.001), "hambre": snappedf(float(s.get("hambre", 0.0)), 0.001), "carga": int(s.get("carga", 0)), "arde_hasta": snappedf(float(s.get("arde_hasta", -1.0)), 0.001), "abierta": bool(s.get("abierta", false)),
-		"nivel": level_of(s), "mejora": (s.mejora as Dictionary).duplicate(true) if s.has("mejora") else null, "comidas": (s.get("comidas", {}) as Dictionary).duplicate(), "sin_lena": (s.get("sin_lena", []) as Array).duplicate(), "aviso_nivel": int(s.get("aviso_nivel", 0)),
+		"nivel": level_of(s), "mejora": (s.mejora as Dictionary).duplicate(true) if s.has("mejora") else null, "comidas": (s.get("comidas", {}) as Dictionary).duplicate(), "sin_lena": (s.get("sin_lena", []) as Array).duplicate(), "aviso_nivel": int(s.get("aviso_nivel", 0)), "no_guarda": (s.get("no_guarda", []) as Array).duplicate(),
 		"talar": (s.get("talar", []) as Array).duplicate(), "marcados": (s.get("marcados", []) as Array).duplicate(),
 		"a": ([s.a.x, s.a.y, s.a.z] if s.has("a") else null), "b": ([s.b.x, s.b.y, s.b.z] if s.has("b") else null), "traza": int(s.get("traza", 0)),
 		"puntos": ((s.puntos as Array).map(func(q): return [q.x, q.y, q.z]) if s.has("puntos") else null),
 		"abierto": bool(s.get("abierto", false)), "mercado_de": int(s.get("mercado_de", -1)), "rubro": String(s.get("rubro", "")), "lugar": int(s.get("lugar", -1)),
 		"cambia_a": String(s.get("cambia_a", "")), "cambia_dia": int(s.get("cambia_dia", -1)), "ocioso": int(s.get("ocioso", 0)), "no_cambia_hasta": int(s.get("no_cambia_hasta", -1)),
+		"receta": String(s.get("receta", "")),
 		"demoler": (snappedf(float(s.demoler), 0.01) if s.has("demoler") else null)}), "quemado": snappedf(burned, 0.001), "carbon_quemado": snappedf(burned_charcoal, 0.001), "yacimientos": deposits.save(), "trazos": _wall_trace}
 
 func load_state(d: Dictionary) -> void:
@@ -2354,6 +2407,9 @@ func load_state(d: Dictionary) -> void:
 			for n in range(2, clampi(SaveGame.whole(sd, "nivel", 1), 1, TownHall.MAX_LEVEL) + 1):
 				var c := TownHall.upgrade_cost(n)
 				for k in c: cap[k] = int(cap.get(k, 0)) + int(c[k])
+		elif Storage.UPGRADE_COST.has(tipo) and SaveGame.whole(sd, "nivel", 1) >= 2:   # el granero o el almacén grande (la tanda de almacenes): su material también
+			var sc: Dictionary = Storage.UPGRADE_COST[tipo]
+			for k in sc: cap[k] = int(cap.get(k, 0)) + int(sc[k])
 		var llego := {}
 		var l = sd.get("llego", {})
 		if l is Dictionary:
@@ -2406,6 +2462,7 @@ func load_state(d: Dictionary) -> void:
 		if bool(BUILDINGS[tipo].get("fosa", false)): sites[sites.size() - 1]["cuerpos"] = clampi(SaveGame.whole(sd, "cuerpos", 0), 0, FOSA_CAP)
 		if bool(BUILDINGS[tipo].get("caza", false)) and sd.get("jabali", false) == true: sites[sites.size() - 1]["jabali"] = true   # caza jabalíes (12c-2)
 		if can_replant(tipo) and sd.get("replantar", false) == true: sites[sites.size() - 1]["replantar"] = true   # replanta su zona
+		if SaveGame.text(sd, "receta") in Crafts.choices(tipo): sites[sites.size() - 1]["receta"] = SaveGame.text(sd, "receta")   # la receta elegida (10-dic); "" o una que ya no existe: automático
 		if bool(BUILDINGS[tipo].get("curte", false)): sites[sites.size() - 1]["agua_tinas"] = clampi(SaveGame.whole(sd, "agua_tinas", 0), 0, Clothing.WATER_CAP)   # el agua de las tinas (12e)
 		if Crafts.needs_fuel(Crafts.recipe(tipo)): sites[sites.size() - 1]["combustible"] = clampi(SaveGame.whole(sd, "combustible", 0), 0, Crafts.FUEL_CAP)   # la leña del horno (5.23)
 		if tipo == TownHall.TIPO:   # el ayuntamiento (8-dic): su nivel y la mejora en curso
@@ -2421,6 +2478,25 @@ func load_state(d: Dictionary) -> void:
 					for k in traw:
 						if tcost.has(String(k)): tgot[String(k)] = clampi(int(traw[k]), 0, int(tcost[String(k)]))
 				th["mejora"] = {"nivel": t_up, "llego": tgot, "trabajo": clampf(SaveGame.num(tmj, "trabajo"), 0.0, TownHall.upgrade_seconds(t_up))}
+		if BUILDINGS[tipo].has("almacena"):   # lo que el jugador apagó en la ficha (la tanda de almacenes): solo lo de su lista
+			var offs = sd.get("no_guarda", [])
+			if offs is Array:
+				var kept: Array = []
+				for k in offs:
+					if String(k) in (BUILDINGS[tipo].almacena as Array) and not (String(k) in kept): kept.append(String(k))
+				if not kept.is_empty(): sites[sites.size() - 1]["no_guarda"] = kept
+		if Storage.UPGRADE_COST.has(tipo):   # el granero y el almacén grandes (la tanda de almacenes): su nivel y la mejora en curso
+			var st: Dictionary = sites[sites.size() - 1]
+			if st.estado == "lista" and SaveGame.whole(sd, "nivel", 1) >= 2: st["nivel"] = 2
+			var smj = sd.get("mejora", null)
+			if st.estado == "lista" and not st.has("nivel") and smj is Dictionary and SaveGame.whole(smj, "nivel", 0) == 2:
+				var scost: Dictionary = Storage.UPGRADE_COST[tipo]
+				var sgot := {}
+				var sraw = smj.get("llego", {})
+				if sraw is Dictionary:
+					for k in sraw:
+						if scost.has(String(k)): sgot[String(k)] = clampi(int(sraw[k]), 0, int(scost[String(k)]))
+				st["mejora"] = {"nivel": 2, "llego": sgot, "trabajo": clampf(SaveGame.num(smj, "trabajo"), 0.0, Storage.UPGRADE_SECONDS)}
 		if tipo == "choza":   # la casa que crece (5.23): su nivel, la mejora en curso y lo que comió y la leña que le faltó (los requisitos)
 			var ss: Dictionary = sites[sites.size() - 1]
 			ss["nivel"] = clampi(SaveGame.whole(sd, "nivel", 1), HouseLevels.FIRST_LEVEL, HouseLevels.LAST_LEVEL)

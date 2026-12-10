@@ -67,6 +67,7 @@ var wildlife_run: WildlifeRun = null
 var wildlife_view: WildlifeView = null
 var deaths: Deaths = null            ## los muertos (11.5·4): lo que se guarda
 var ledger: Ledger = null            ## el libro de cuentas (8-dic, 5.56): un registro por día; lo lee la ventana de cuentas
+var output: SiteOutput = null        ## cuánto produjo cada puesto, esta estación y la anterior (10-dic; sección "produccion")
 var ledger_window: LedgerWindow = null
 var bodies_view: BodiesView = null   ## los cuerpos sin enterrar
 var cemetery_view: CemeteryView = null   ## los cementerios, armados por tramos (11.5·4b)
@@ -154,7 +155,9 @@ func _ready() -> void:
 
 	t0 = Time.get_ticks_msec()
 	# Con las matas de pasto en manchones (referencia pradera_viento.jpg)
-	var plan := VegetationPlanner.plan(t, Game.seed, true, hitos["clear"])
+	# La versión del reparto: la de la partida guardada (sin el dato, la 1: de antes de los pedreros); si no, la de ahora
+	var veg_version: int = VegetationPlanner.VERSION if pending.is_empty() else SaveGame.whole(pending.data.get("mundo", {}), "vegetacion", 1)
+	var plan := VegetationPlanner.plan(t, Game.seed, true, hitos["clear"], veg_version)
 	for k in hitos["veg"]:   # menhires y piedras de los círculos: se dibujan con la vegetación
 		plan[k] = plan.get(k, []) + hitos["veg"][k]
 	build_ms["reparto_vegetacion"] = Time.get_ticks_msec() - t0
@@ -227,8 +230,17 @@ func _ready() -> void:
 	stocks.setup(camp.pilas)
 	stocks.coming_of = sites.store_coming   # el tope del almacén y el granero cuenta lo que ya traen (5.36)
 	stocks.drop_skip = func(owner: int) -> bool: return sites.get_site(owner).has("mercado_de")   # las pilas de un puesto las llena su mercader (5.51, el revisor)
+	stocks.drop_refuse = func(owner: int, kind: String) -> bool:   # lo apagado en un almacén, granero o depósito (la tanda de almacenes)
+		var o := sites.get_site(owner)
+		return Storage.is_store(o) and not Storage.accepts(o, kind)
 	Game.stocks = stocks
 	partidas.add("provisiones", stocks)
+	output = SiteOutput.new()   # cuánto produjo cada puesto, esta estación y la anterior (10-dic): lo que llega a su pila propia
+	partidas.add("produccion", output)
+	stocks.on_stored = func(pile: int, kind: String, n: int) -> void:
+		if output and not _restoring and pile >= 0 and pile < stocks.piles.size(): output.stored(stocks.piles[pile], sites, kind, n, Clock.day)
+	sites.removed.connect(func(id: int): output.forget(id))
+	sites.demolished.connect(func(ds: Dictionary): output.forget(int(ds.get("id", -1))))
 	# Los campos de cultivo (la siembra, docs/SIEMBRA.md): se guardan en "campos" con el suelo cultivado
 	fields = Fields.new()
 	partidas.add("campos", fields)
@@ -245,6 +257,9 @@ func _ready() -> void:
 	Clock.hour_changed.connect(func(_h: int): _check_zones())   # la zona agotada (paso 11), de hora en hora
 	Clock.hour_changed.connect(func(_h: int): _check_oxen())   # el buey sin guía (10·3c), de hora en hora
 	Clock.hour_changed.connect(func(_h: int): _check_stores())   # el almacén o el granero lleno o sin su gente (5.35), de hora en hora
+	Clock.hour_changed.connect(func(_h: int): _check_full_jobs())   # un puesto con su pila llena (9-dic, el tope por puesto)
+	Clock.hour_changed.connect(func(_h: int): update_status())   # el cartel de estado sobre cada edificio con un problema (10-dic)
+	Events.world_ready.connect(func(): update_status())
 	Clock.hour_changed.connect(func(_h: int): _check_waiting())   # los que esperan casa en la carpa (7-dic), de hora en hora
 	Clock.hour_changed.connect(func(_h: int): _deliver_gear())   # los arcos del naufragio a la primera cabaña del cazador (7-dic)
 	Clock.day_changed.connect(func(_d: int): _rebalance_markets())   # el mercado por área (5.51): los puestos sin nada cambian de rubro
@@ -283,6 +298,10 @@ func _ready() -> void:
 		var lost := 0
 		for k in news: lost += int(news[k])
 		if r != "" and not _restoring: Events.say(r, "warning" if lost >= 4 else "info"))
+	Clock.day_changed.connect(func(_d: int):   # lo que se arruinó a la intemperie el día que pasó (10-dic): una vez por pila y por día; el almacén solo se promete si lo guarda
+		for e in stocks.take_wet_news():
+			var shelter := "almacén" if Sites.BUILDINGS.almacen.get("almacena", []).has(String(e[0])) else ("granero" if Sites.BUILDINGS.granero.get("almacena", []).has(String(e[0])) else "")   # la harina y las hierbas van al granero (el revisor)
+			if not _restoring: Events.say(Stocks.wet_words(String(e[0]), int(e[1]), shelter), "warning"))
 	camp_view = CampView.new()
 	camp_view.name = "Campamento"
 	add_child(camp_view)
@@ -295,6 +314,10 @@ func _ready() -> void:
 	sites_view.setup(sites)
 	sites.changed.connect(_on_site_changed)
 	sites.upgraded.connect(func(id: int, lvl: int):   # la casa que crece (5.23): más camas, se acomodan; el ayuntamiento (8-dic): lo que desbloquea
+		if Storage.can_grow(sites.get_site(id)):   # el granero o el almacén grande (la tanda de almacenes): sus pilas, con el tope nuevo
+			stocks.set_owner_cap(id, Storage.cap_of(sites.get_site(id)))
+			if not _restoring: Events.say("El %s terminó su mejora: ahora guarda hasta %d." % [String(Sites.BUILDINGS[String(sites.get_site(id).tipo)].nombre), Storage.cap_of(sites.get_site(id))], "success")
+			return
 		if String(sites.get_site(id).get("tipo", "")) == TownHall.TIPO:
 			if not _restoring: Events.say(TownHall.upgraded_text(lvl), "success")
 			if toolbar: toolbar._refresh_locks()
@@ -349,7 +372,7 @@ func _ready() -> void:
 	add_child(panel)
 	panel.setup(weather, t, camera_rig, partidas)
 	camera_rig.focus(t.spawn, 55.0)
-	partidas.set_world(SaveGame.world_info(Game.seed, t, plan))
+	partidas.set_world(SaveGame.world_info(Game.seed, t, plan, veg_version))
 	if not pending.is_empty():
 		_restoring = true
 		var r := partidas.restore(pending)
@@ -527,6 +550,8 @@ func _ready() -> void:
 	site_card.roads = roads
 	site_card.wildlife = wildlife   # las manadas de la zona del cazador (12b)
 	site_card.stocks = stocks
+	site_card.output = output   # cuánto produjo esta estación y la anterior (10-dic)
+	site_card.status_of = func(id: int) -> String: return String(sites_view.status_shown.get(id, "")) if sites_view else ""
 	site_card.deaths = deaths   # las lápidas del cementerio (11.5·4c)
 	site_card.oxen = oxen
 	var faces := Portraits.new()   # las caras de la gente, para los paneles (paso 9.3)
@@ -626,11 +651,27 @@ func _ready() -> void:
 	notices = Notices.new()   # los avisos a la vista (antes solo en el panel F8)
 	notices.name = "Avisos"
 	add_child(notices)
+	notices.go_to = go_to   # 10-dic: un clic en un aviso con lugar lleva la cámara ahí
+	people_window = PeopleWindow.new()   # 10-dic: la lista de la gente (F2 o su botón de la barra)
+	people_window.name = "VentanaGente"
+	add_child(people_window)
+	people_window.setup(people, sites)
+	people_window.camera_rig = camera_rig
+	people_window.on_pick = func(id: int):
+		card.select(id)
+		var who := people.get_person(id)
+		if who: go_to(who.position)
+	top_bar.on_people = people_window.toggle
+	top_bar.on_history = notices.toggle_history
+	site_card.go_to = go_to   # ◀ ▶ en la ficha de un edificio
+	card.opened.connect(func(): notices.show_history(false))   # el historial no tapa la ficha que se abre
+	site_card.opened.connect(func(): notices.show_history(false))
 	professions = ProfessionsWindow.new()   # la ventana de oficios (P), paso 9.3
 	professions.name = "VentanaOficios"
 	add_child(professions)
 	professions.oxen = oxen
 	professions.setup(sites, people)
+	top_bar.on_peons = professions.toggle   # la insignia de pocos peones abre los oficios (10-dic)
 	ledger_window = LedgerWindow.new()   # la ventana de cuentas (8-dic, 5.56): el libro (su botón, Tab)
 	ledger_window.name = "VentanaCuentas"
 	add_child(ledger_window)
@@ -687,6 +728,15 @@ func _ready() -> void:
 
 var title_screen: TitleScreen = null
 var pause_menu: PauseMenu = null
+var people_window: PeopleWindow = null   ## la lista de la gente (10-dic)
+
+## Lleva la cámara a un lugar (10-dic: los avisos, el historial, la lista de la gente y los ◀ ▶ de la ficha):
+## deja de seguir a quien seguía y se para sobre el suelo de ahí, con el mismo acercamiento.
+func go_to(at: Vector3) -> void:
+	if camera_rig == null or not UIInfo.has_place(at): return
+	camera_rig.stop_follow()
+	var y: float = Game.terrain.ground_height(at.x, at.z) if Game.terrain else at.y
+	camera_rig.focus(Vector3(at.x, y, at.z))
 var _from_save := false              ## el mundo salió de una partida guardada (la portada puede "Continuar")
 var _title_cam := {}
 var _title_speed := 1.0
@@ -701,7 +751,8 @@ func _build_menus(card: VillagerCard) -> void:
 	pause_menu.busy = func() -> bool:   # lo que se cierra solo con Esc (las fichas y las herramientas lo atienden ellas)
 		return title_screen != null or site_card.selected >= 0 or card.selected >= 0 or field_card.selected >= 0 or road_card.selected >= 0 \
 			or build_tool.active or harvest_tool.active or road_tool.active or field_tool.active or wall_tool.active or market_tool.active \
-			or professions._panel.visible or (ledger_window != null and ledger_window.open)
+			or professions._panel.visible or (ledger_window != null and ledger_window.open) \
+			or (people_window != null and people_window.open) or (notices != null and notices.history_open)
 	pause_menu.close_light = func() -> bool:   # lo que no atiende Esc: el menú de construir y los ajustes los cierra la pausa (el revisor)
 		if toolbar._menu.visible:
 			toolbar.close_menu()
@@ -921,7 +972,13 @@ func _has_exit(pos: Vector3) -> bool:
 			if path.size() > 0 and Vector2(path[path.size() - 1].x - q.x, path[path.size() - 1].z - q.z).length() < 4.0: return true
 	return false
 
+var _status_ms := 0   ## el último recálculo del cartel de estado (tiempo real)
 func _process(_delta: float) -> void:
+	# El cartel de estado, cada segundo de tiempo real, también en pausa (el revisor: de hora en hora llegaba tarde: con la
+	# pausa puesta se sumaba un pescador y "sin gente" seguía ahí)
+	if Time.get_ticks_msec() - _status_ms >= 1000:
+		_status_ms = Time.get_ticks_msec()
+		update_status()
 	if (_walls_check or _nav_world_dirty) and nav and nav.idle() and people_sim and people_sim.running:
 		var check_walls := _walls_check
 		var areas := _nav_dirty_areas.duplicate()
@@ -955,7 +1012,7 @@ func _on_site_changed(id: int) -> void:
 	if Sites.BUILDINGS[s.tipo].get("cosecha", "") == "pesca": sites_view.place_piers()   # su muelle (11b)
 	for e in Sites.yard_piles(s):
 		var stall_pile: bool = s.has("rubro")   # el puesto de paños (5.51): su tope y sin dibujar (la ropa la muestra el modelo)
-		var i := stocks.add_pile(e[0], e[1], e[2], id, e[3], Market.CLOTHES_CAP if stall_pile else Storage.cap_of(s), Livestock.recipe_floor(String(s.tipo), e[0]))   # el almacén y el granero: su tope (5.35); la leche del corral, su piso (8-dic)
+		var i := stocks.add_pile(e[0], e[1], e[2], id, e[3], Market.CLOTHES_CAP if stall_pile else Storage.cap_of(s), Livestock.recipe_floor(String(s.tipo), e[0], String(s.get("receta", ""))))   # el almacén y el granero: su tope (5.35); la leche del corral, su piso (8-dic)
 		if not stall_pile: camp_view.add_pile(i, e[0], e[1])
 	if String(s.tipo) == "mercado" and not bool(s.get("abierto", false)):   # el mercado por área (5.51): abre sus puestos
 		var n := Sites.market_slots(s).size()
@@ -1076,7 +1133,7 @@ func demolish_site(id: int) -> String:
 		var kind: String = stocks.piles[i].tipo
 		if n > 0:
 			var to := stocks.drop_pile(kind, stocks.piles[i].uso, false)
-			if to < 0 or not stocks.deposit_at(to, kind, n):
+			if to < 0 or not stocks.deposit_at(to, kind, n, false):   # se mueve, no se hizo: no cuenta como producción (SiteOutput)
 				push_warning("[Demoler] %d de %s sin pila donde ir: quedan aparte (Stocks.loose)" % [n, kind])
 				stocks.keep_loose(kind, n)   # la pila cerrada no se rearma al cargar: ahí se perdía (fase 5 de Gemini)
 			else: moved[kind] = int(moved.get(kind, 0)) + n
@@ -1085,7 +1142,7 @@ func demolish_site(id: int) -> String:
 		if camp_view: camp_view.remove_pile(i)
 	for k in r.back.keys():   # una copia de las claves: se borra adentro (el revisor de las fases 4 a 6)
 		var to := stocks.drop_pile(k, at, false)
-		if to < 0 or not stocks.deposit_at(to, k, int(r.back[k])):
+		if to < 0 or not stocks.deposit_at(to, k, int(r.back[k]), false):
 			push_warning("[Demoler] %d de %s sin pila donde ir: quedan aparte (Stocks.loose)" % [int(r.back[k]), k])
 			stocks.keep_loose(k, int(r.back[k]))
 			r.back.erase(k)
@@ -1182,16 +1239,36 @@ func _check_stores() -> void:
 		var id := int(s.id)
 		var said: Dictionary = _store_alerted.get(id, {})
 		var have := Storage.stored(stocks, id)
+		if Storage.cap_of(s) <= 0: continue   # el depósito (la tanda de almacenes): sin tope, y lo cosechado llega solo aunque no tenga gente
 		if have >= Storage.cap_of(s):
-			if not said.has("lleno"): Events.say(Storage.full_text(s), "warning")
+			if not said.has("lleno"): Events.say(Storage.full_text(s), "warning", s.pos)
 			said["lleno"] = true
 		elif have < int(Storage.cap_of(s) * 0.9): said.erase("lleno")
 		var workers := people.all().filter(func(p): return int(p.job) == id).size()
 		if workers == 0:
-			if not said.has("sin_gente"): Events.say(Storage.no_keepers_text(s), "warning")
+			if not said.has("sin_gente"): Events.say(Storage.no_keepers_text(s), "warning", s.pos)
 			said["sin_gente"] = true
 		elif workers > 0: said.erase("sin_gente")
 		_store_alerted[id] = said
+
+## El cartel de estado sobre cada edificio con un problema (10-dic, como Manor Lords): uno por edificio, por prioridad
+## (SiteStatus). De hora en hora y al quedar el mundo listo; lo dibuja SitesView.
+func update_status() -> void:
+	if sites == null or sites_view == null or stocks == null: return
+	sites_view.set_status(SiteStatus.all(sites, stocks, people.all() if people else [], people_sim.now_hours() if people_sim else 0.0))
+
+## Avisa una vez cuando un puesto con gente se llena y deja de hacer más (9-dic, el tope por puesto, como el "Generic
+## Storage Full" de Manor Lords), y otra vez si se vacía hasta la mitad y se vuelve a llenar. Dice quién lo vacía.
+var _job_full_said := {}   ## obra → true mientras está llena y ya se avisó
+func _check_full_jobs() -> void:
+	if _restoring or sites == null or stocks == null or people == null: return
+	for s in sites.sites:
+		if String(s.estado) != "lista": continue
+		var id := int(s.id)
+		var full := Decider.full_output(stocks, s)
+		var half := full.is_empty() and Decider.full_output(stocks, s, int(Crafts.FULL * 0.5)).is_empty()
+		if Decider.full_alert(_job_full_said, id, not full.is_empty(), half, people.all().any(func(p): return int(p.job) == id)):
+			Events.say(Decider.full_job_text(s, String(full.tipo), int(full.n)), "warning", s.pos)
 
 ## Avisa una vez cuando alguien duerme en la carpa sin una casa donde entrar con los suyos (Families.waiting_text,
 ## 7-dic), y otra vez si después de resolverse vuelve a pasar. Desde la primera casa: antes, la carpa es lo esperado.
@@ -1219,4 +1296,4 @@ func _check_zones() -> void:
 		if Sites.stopped(s): continue   # parado por su meta (10·1): espera, no busca
 		if _zone_warned.has(int(s.id)): continue
 		_zone_warned[int(s.id)] = true
-		Events.say(Sites.zone_empty_warning(String(s.tipo)), "warning")
+		Events.say(Sites.zone_empty_warning(String(s.tipo)), "warning", Sites.zone_center(s))

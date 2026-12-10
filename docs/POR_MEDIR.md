@@ -25,6 +25,45 @@ primera tanda 158/31 · cierre de la auditoría 1 143/22. La pausa de
 
 ## Pendiente
 
+- **La tanda de los 21 detalles** (10-dic, ALDEANOS 5.60). Mirar en las 4 aldeas:
+  - cuánto baja la pesca con 20 peces por lugar y 2 por día, y si el pescador ayuda como peón mientras se reponen;
+  - cuánto se moja a la intemperie (casi nada, por la poca lluvia);
+  - si los acopiadores del depósito le sacan gente a la comida;
+  - si la reserva para obras deja parado algún taller;
+  - **Medido el 10-dic** (4 aldeas de 84 días): 31/29/36/35 = 131 personas y 8 muertes (ayer 133 y 23). Sin la tanda,
+    la 314 y la 4242 dan 48 y 35 personas, ninguna muerte. Las 8 son reglas vigiladas rotas: 6 de sed con el pozo a
+    mano y 2 de hambre con raciones en las pilas. La búsqueda por partes señala a `wait_help` (el que espera ayuda como
+    peón): cambia la historia de la aldea y destapa un caso de la fase 15 (traza de Fermina, 4242, días 24 y 25): con la
+    casa a 160 m de la comida en invierno, "volver a tiempo" (abrigarse 1,4) le gana a beber (1,08) con el agua en 5. Corta la
+    comida y vuelve sin tomar, y se muere de sed adentro. Falta: que tome y coma lo que tiene a mano antes de volver.
+    Nada se mojó (0 avisos) y los acopiadores no trabajaron (0 horas).
+  - **Con el arreglo de lo de a mano** (10-dic, ALDEANOS 5.60), contando TODAS las muertes de la sección del registro (el
+    conteo de arriba solo contaba las reglas rotas). Antes del arreglo: 131 personas, 15 muertes, 8 reglas rotas. Con el
+    arreglo: 127 personas, 18 muertes, 9 reglas rotas. Las de sed con el pozo a mano bajaron de 6 a 2 y las de hambre con
+    raciones en las pilas subieron de 2 a 7.
+  - **Casi todas salen de UNA casa por aldea:** la "casa del pescador" que el jugador emulado levanta al lado de la choza
+    del pescador (`_fisher_house`), en la que termina viviendo una familia recién llegada que no pesca: la choza 13 de la
+    77 (217 m del granero) y de la 4242 (204 m), y la 11 de la 314 (96 m). La mediana de las demás es 17 a 25 m. En
+    invierno, ir y volver a la comida desde ahí cuesta más calor del que se tiene: muere de sed, de hambre o de frío según
+    el azar. **Decidido (usuario, 10-dic, "camino 2"):** es problema del jugador; el jugador emulado ya no la hace
+    (`casapesca=aldea` la vuelve a hacer). **Falta medir** las 4 aldeas sin ella, junto con lo próximo que se cambie.
+  - el jugador emulado no mejora graneros ni elige recetas ni apaga lo que guarda un almacén (no lo sabe hacer): esas
+    tres cosas solo se prueban en las pruebas y jugando.
+
+- **El tope de 24 por puesto, el tercio de pesca y los pedreros** (9-dic, ALDEANOS 5.59). Medido el 9-dic a la noche:
+  - **Resultado:** 18/48/32/35 = 133 personas y 23 muertes. La 314, la 1234 y la 4242 tienen 1, 0 y 1 muertes. La 77 tiene 21 y se queda sin comida el día 80.
+  - **El tope casi no actuó:** solo 2 veces un puesto llegó a 24 en las cuatro semillas. El pescador de la 77 juntó 5 como mucho.
+  - **La 77, comparada con y sin cada cambio:**
+
+    | Versión de la 77 | Gente | Muertes | Comida el día 80 |
+    |---|---|---|---|
+    | Con todo | 18 | 21 | 1,3 días |
+    | Sin pedreros | 27 | 11 | 1,1 días |
+    | Sin la pesca de invierno reducida | 2 | 38 | 0,1 días |
+
+    Ninguno de los cambios la causa: está al borde del hambre siempre, y cuántos mueren depende del azar del final. El jugador emulado siembra poco ahí: 393 a 479 celdas de comer para unas 30 personas, cuando hacen falta unas 720. Es trabajo del jugador emulado (E-02 a E-06 y la siembra), no de la simulación.
+  - **Falta mirar:** los avisos de puesto lleno (no se ven en el registro de la emulación) y si las primeras obras salen con la piedra del pedrero cercano.
+
 - **Calentarse junto al fuego hasta entrar en calor** (8-dic, ALDEANOS 5.55; `PeopleSim.warmed_up`): con fuego en casa
   se queda hasta 85 de calor; con sed o hambre y nada adentro sale con 55. Mirar: Aldonza (77) ya no muere de sed;
   que no suban las muertes de sed o hambre adentro de las casas; cuántos "tiene frío: va a su choza".

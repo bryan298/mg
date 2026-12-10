@@ -17,8 +17,12 @@ const KEEP_FREE: int = 2
 ## Qué oficios van primero cuando el automático reparte (la comida, como en Farthest Frontier).
 const FIRST := ["recolectora", "pescador", "granja", "granero", "almacen"]   # y los que lo llevan adonde se usa (5.35): sin ellos, en una aldea chica no se movía nada
 
+## Los que el automático llena al final (la tanda de almacenes, 10-dic): el depósito recibe solo lo cosechado y su gente
+## (que vacía las pilas del leñador y la cantera) va con los adultos que sobran, sin sacarle peones al arranque.
+const LAST := ["deposito"]
+
 ## Los edificios con puestos y terminados, en el orden en que el automático los llena: primero
-## la comida, después por antigüedad (el id).
+## la comida, después por antigüedad (el id), y el depósito al final (LAST).
 static func workplaces(sites: Sites) -> Array:
 	var out: Array = []
 	for s in sites.sites:
@@ -27,6 +31,9 @@ static func workplaces(sites: Sites) -> Array:
 		var fa: bool = a.tipo in FIRST
 		var fb: bool = b.tipo in FIRST
 		if fa != fb: return fa
+		var la: bool = a.tipo in LAST
+		var lb: bool = b.tipo in LAST
+		if la != lb: return lb
 		return int(a.id) < int(b.id))
 	return out
 

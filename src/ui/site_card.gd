@@ -16,15 +16,19 @@ var terrain: TerrainData = null
 var selected: int = -1
 var _panel: Control = null
 var _name: Label = null
+var _status_line: Label = null   ## el cartel del edificio en palabras (10-dic, SiteStatus.words)
+var status_of: Callable = Callable()   ## id → estado del cartel (main: lo que se ve en SitesView)
 var _state: Label = null
 var _store: Label = null            ## el granero y el pozo (10c): qué viene o por qué no, a quién le sirve
 var _barrow_row: HBoxContainer = null   ## las carretillas del depósito y el granero (10·2): en uso o estacionadas
 var _store_rows := {}              ## el almacén y el granero (5.35; el granero, panel 7 de la referencia de 10c): tipo de obra → su lista de filas
 var _store_n := {}                 ## tipo de obra → {cosa → el Label con lo guardado}
+var _store_cells := {}             ## tipo de obra → {cosa → su casillero}: un clic lo prende o lo apaga (la tanda de almacenes)
 var _store_total: Label = null     ## "Guardado: 86 / 200"
 var _store_bar: ProgressBar = null  ## y su barra (docs/referencias/almacen/almacen_3_interfaz.jpg)
 ## El ícono de cada comida del granero (10c)
-const STORE_ICON := {"leña": "firewood", "tablones": "planks", "tejas": "tiles", "piel": "hide", "abrigo": "leather", "tela": "cloth", "ropa": "clothes", "zapatos": "shoes", "pan": "bread", "carbon": "charcoal", "lingote": "iron_ingot"}   ## lo del almacén (como la barra de abajo)
+const STORE_ICON := {"leña": "firewood", "tablones": "planks", "tejas": "tiles", "piel": "hide", "abrigo": "leather", "tela": "cloth", "ropa": "clothes", "zapatos": "shoes", "pan": "bread", "carbon": "charcoal", "lingote": "iron_ingot",
+	"madera": "wood", "piedra": "stone", "harina": "flour", "sal": "salt_sack", "arcilla": "clay", "mineral": "iron_ore", "arco": "bow", "flechas": "arrows"}   ## lo del almacén (como la barra de abajo); el depósito y lo nuevo (la tanda de almacenes)
 const FOOD_ICON := {"galleta": "biscuit", "pescado": "salted_fish", "queso": "cheese", "manzanas": "apple", "bayas": "berries", "pescado_fresco": "fish", "nabo": "turnip", "habas": "bean_pod", "grano": "grain_sack", "gavilla": "sheaf", "lino": "flax", "carne": "raw_meat", "carne_ahumada": "smoked_meat", "pescado_ahumado": "smoked_fish", "piel": "hide", "hierbas": "herbs", "abrigo": "leather", "huevos": "eggs", "leche": "milk"}
 ## La granja (la siembra, panel 3 de docs/referencias/fase11/siembra_6_interfaz.jpg): las semillas
 ## guardadas, una fila por cultivo con su ícono; las gavillas que esperan la era; trazar un campo.
@@ -72,12 +76,15 @@ var _zone_text: Label = null
 var _pile_text: Label = null
 var _rot_icon: Control = null      ## el pescado con moscas (11c): su pila se está pudriendo
 var _zone: ZoneRing = null
+var _reach2: ZoneRing = null       ## el segundo círculo del granero: hasta dónde va a buscar lo que se pudre (la tanda de almacenes)
 var moving_zone := false           ## "mover zona": el próximo clic pone la zona de trabajo
 var _zone_aim := Vector3.INF
 var _move_btn: Button = null
 var _goal_row: HBoxContainer = null   ## la meta de la leñera (paso 11): − la meta +, y volver a la sugerida
 var _boar_btn: CheckButton = null     ## la cabaña del cazador (12c-2): si caza jabalíes
 var _replant_btn: CheckButton = null  ## la cabaña del leñador y la leñera: si replantan lo talado de su zona
+var _recipe_row: HFlowContainer = null  ## 10-dic: qué hace un taller de dos o más recetas (Crafts.choices), o automático
+var _recipe_sig := ""                   ## el taller y lo elegido que muestran sus botones (se rearman solo si cambia)
 var _bell_btn: Button = null          ## la campana (12c-3): tocarla y "Ya pasó"
 var _goal_n: Label = null
 var _goal_auto: Button = null
@@ -149,6 +156,38 @@ func select(id: int) -> void:
 	_ring.visible = true
 	opened.emit()
 	_refresh()
+	_show_same_buttons()
+
+# ── ◀ ▶: pasar al siguiente edificio del mismo tipo (10-dic, pedido del usuario; UIInfo.next_same) ──────────
+var go_to: Callable = Callable()   ## lleva la cámara a un lugar (Main)
+var _prev_same: Button = null
+var _next_same: Button = null
+
+func _same_button(parent: Control, glyph: String, dir: int) -> Button:
+	var b := Button.new()
+	b.name = "Anterior" if dir < 0 else "Siguiente"
+	b.text = glyph
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = "El %s del mismo tipo" % ("anterior" if dir < 0 else "siguiente")
+	b.add_theme_color_override("font_color", UIStyle.GOLD)
+	b.add_theme_font_size_override("font_size", 16)
+	b.visible = false
+	b.pressed.connect(func(): step_same(dir))
+	parent.add_child(b)
+	return b
+
+## Elige el siguiente (dir 1) o el anterior (-1) del mismo tipo y lleva la cámara.
+func step_same(dir: int) -> void:
+	var id := UIInfo.next_same(sites.sites, selected, dir)
+	if id < 0 or id == selected: return
+	select(id)
+	if go_to.is_valid(): go_to.call(sites.get_site(id).pos)
+
+func _show_same_buttons() -> void:
+	var many := UIInfo.same_count(sites.sites, selected) > 1
+	if _prev_same: _prev_same.visible = many
+	if _next_same: _next_same.visible = many
 
 func close() -> void:
 	set_moving(false)
@@ -159,6 +198,7 @@ func close() -> void:
 	if _ring: _ring.visible = false
 	if _lines: _lines.visible = false
 	if _zone: _zone.hide_ring()
+	if _reach2: _reach2.hide_ring()
 
 ## Un clic que nadie más tomó (la carta del aldeano lo deja pasar si no había nadie debajo).
 ## Con "mover zona" prendido, el clic pone la zona de trabajo ahí (y clic derecho o Esc sale).
@@ -225,6 +265,10 @@ func _refresh() -> void:
 		return
 	var info: Dictionary = Sites.BUILDINGS[s.tipo]
 	var done: bool = s.estado == "lista"
+	_show_same_buttons()   # si se hizo o se demolió otro del mismo tipo con la ficha abierta (el revisor)
+	var st_words := SiteStatus.words(String(status_of.call(selected)) if status_of.is_valid() else "", s)
+	_status_line.text = "⚠ " + st_words if st_words != "" else ""
+	_status_line.visible = st_words != ""
 	_name.text = (HouseLevels.title(Sites.level_of(s)) if String(s.tipo) == "choza" and done else (TownHall.title(Sites.level_of(s)) if String(s.tipo) == TownHall.TIPO and done else String(info.nombre))).to_upper()   # la casa y el ayuntamiento, por su nivel
 	var path := Toolbar.BUILDING_ICONS % (Sites.model_for(s) if String(s.tipo) in ["choza", TownHall.TIPO] else String(s.tipo))   # la casa y el ayuntamiento, el de su nivel
 	_portrait.texture = load(path) if ResourceLoader.exists(path) else null
@@ -351,9 +395,11 @@ func _build(world: Node3D) -> void:
 	holder.add_child(head)
 	var hrow := HBoxContainer.new()
 	head.add_child(hrow)
+	_prev_same = _same_button(hrow, "◀", -1)   # 10-dic: el anterior del mismo tipo
 	_name = UIStyle.title("", 22)
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hrow.add_child(_name)
+	_next_same = _same_button(hrow, "▶", 1)   # y el siguiente
 	var x := Button.new()
 	x.text = "✕"
 	x.focus_mode = Control.FOCUS_NONE
@@ -367,6 +413,11 @@ func _build(world: Node3D) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	body.add_child(box)
+	_status_line = Label.new()   # el porqué del cartel sobre el edificio (el revisor: el ícono solo no decía nada)
+	_status_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status_line.add_theme_color_override("font_color", UIStyle.INK_RED)
+	_status_line.visible = false
+	box.add_child(_status_line)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	box.add_child(top)
@@ -402,32 +453,40 @@ func _build(world: Node3D) -> void:
 	_store_bar.add_theme_stylebox_override("fill", sfill)
 	_store_bar.visible = false
 	box.add_child(_store_bar)
-	for st_tipo in ["granero", "almacen"]:   # lo que guarda, como en la referencia: una grilla de íconos con la cantidad
+	for st_tipo in ["granero", "almacen", "deposito"]:   # lo que guarda, como en la referencia: una grilla de íconos con la cantidad
 		var grid := GridContainer.new()
 		grid.name = "Guarda_" + st_tipo
-		grid.columns = 5   # cinco por fila: con diez casilleros el granero en cuatro llegaba a tapar su título con la barra de arriba
+		var many: bool = (Sites.BUILDINGS[st_tipo].almacena as Array).size() > 15   # la tanda de almacenes: 18 en el granero y 16 en el almacén
+		grid.columns = 6 if many else 5   # cinco por fila: con diez casilleros el granero en cuatro llegaba a tapar su título con la barra de arriba; con más de quince, seis más chicos (tres filas)
 		grid.add_theme_constant_override("h_separation", 6)
 		grid.add_theme_constant_override("v_separation", 6)
 		grid.visible = false
 		box.add_child(grid)
 		_store_rows[st_tipo] = grid
 		_store_n[st_tipo] = {}
+		_store_cells[st_tipo] = {}
 		for kind in Sites.BUILDINGS[st_tipo].almacena:
 			var f := PanelContainer.new()
 			f.add_theme_stylebox_override("panel", UIStyle.field(4.0))
 			f.tooltip_text = UIStyle.first_upper(String(Stocks.catalog(kind).get("varios", Stocks.catalog(kind).get("nombre", kind))))
+			f.mouse_filter = Control.MOUSE_FILTER_STOP
+			var k_kind := String(kind)
+			f.gui_input.connect(func(ev: InputEvent):   # un clic lo prende o lo apaga (la tanda de almacenes, como Manor Lords)
+				if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+					toggle_store_kind(k_kind))
+			_store_cells[st_tipo][k_kind] = f
 			grid.add_child(f)
 			var cell := Control.new()
-			cell.custom_minimum_size = Vector2(48, 44)
+			cell.custom_minimum_size = Vector2(40, 38) if many else Vector2(48, 44)
 			cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			f.add_child(cell)
-			var ic := UIStyle.resource_icon(String(STORE_ICON.get(kind, FOOD_ICON.get(kind, "food"))), 32)
+			var ic := UIStyle.resource_icon(String(STORE_ICON.get(kind, FOOD_ICON.get(kind, "food"))), 26 if many else 32)
 			ic.position = Vector2(4, 2)
 			cell.add_child(ic)
 			var n := _label("", 15, UIStyle.INK)
 			if UIStyle.title_font(): n.add_theme_font_override("font", UIStyle.title_font())
 			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			n.position = Vector2(18, 25)   # anclado arriba a la izquierda: anclado abajo se corría afuera cuando el casillero tomaba tamaño
+			n.position = Vector2(10, 20) if many else Vector2(18, 25)   # anclado arriba a la izquierda: anclado abajo se corría afuera cuando el casillero tomaba tamaño
 			n.size = Vector2(30, 19)
 			cell.add_child(n)
 			_store_n[st_tipo][kind] = n
@@ -572,6 +631,8 @@ func _build(world: Node3D) -> void:
 	world.add_child(_lines)
 	_zone = ZoneRing.new()
 	world.add_child(_zone)
+	_reach2 = ZoneRing.new()
+	world.add_child(_reach2)
 
 # ── Las líneas a los que trabajan (como Manor Lords, pedido del usuario el 6-dic) ─────────────────────────
 # Con una obra elegida, un arco blanco desde la obra hasta la cabeza de cada uno de los que trabajan ahí
@@ -694,6 +755,7 @@ static func hunt_text(wild: Wildlife, c: Vector3, r: float) -> String:
 
 func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 	var has_jobs: bool = done and int(info.get("puestos", 0)) > 0
+	if _reach2 and not Storage.is_store(s): _reach2.hide_ring()
 	_work.visible = has_jobs
 	if info.has("zona"):   # también a medio hacer: dónde va a trabajar, y lo que va a juntar
 		var c: Vector3 = Sites.zone_center(s)
@@ -707,6 +769,11 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		elif harvest:
 			for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day): marks.append([harvest.mark_pos(id), harvest.nodes[id].tipo])
 		_zone.show_at(c, float(info.zona), terrain, ok, marks)
+	elif Storage.is_store(s):   # hasta dónde va a buscar su gente (la tanda de almacenes); el granero, también lo que se pudre
+		var reach := Storage.reach_of(String(s.tipo))
+		_zone.show_at(s.pos, float(reach[0]), terrain, true)
+		if reach.size() > 1: _reach2.show_at(s.pos, float(reach[1]), terrain, true)
+		else: _reach2.hide_ring()
 	elif info.get("mercado", false) and s.has("mercado_de"): _zone.hide_ring()   # el del área (5.51): sin rango, abastece a toda la aldea
 	elif info.get("mercado", false):   # el puesto (10·4c): su radio, con un canasto sobre cada casa que abastece
 		_zone.show_at(s.pos, Market.RADIUS, terrain, true, Market.homes_of(s, sites).map(func(h): return [h.pos, "casa"]) if done else Market.homes_near(sites, s.pos).map(func(h): return [h.pos, "casa"]))
@@ -753,7 +820,7 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		_zone_text.text = hunt_text(wildlife, Sites.zone_center(s), float(info.zona)) if wildlife else ""
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if _zone_text.text.begins_with("No hay") or _zone_text.text.contains("fuera de la zona") else UIStyle.INK_SOFT)
 	elif Storage.is_store(s):   # el almacén y el granero (5.35): qué hacen los suyos (lo guardado y por qué esperan, más abajo)
-		_zone_text.text = "Traen con la carretilla lo que hacen los talleres y lo guardan cerca de las casas." if String(s.tipo) == "almacen" else "Traen con la carretilla la comida de las pilas y la guardan bajo techo: se pudre más despacio."
+		_zone_text.text = store_role_text(String(s.tipo))
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
 	elif info.get("corral", false):   # el corral (10·3b): qué hacen los boyeros (cada buey con su guía, en la parte c)
 		_zone_text.text = "Arrastran troncos y piedras a las obras grandes. Sin nada que arrastrar, los boyeros ayudan como peones."
@@ -823,6 +890,7 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 	if _boar_btn.visible: _boar_btn.set_pressed_no_signal(bool(s.get("jabali", false)))
 	_replant_btn.visible = done and Sites.can_replant(String(s.tipo))   # replantar su zona
 	if _replant_btn.visible: _replant_btn.set_pressed_no_signal(bool(s.get("replantar", false)))
+	_refresh_recipe(s, done)   # qué hace el taller de dos o más recetas (10-dic)
 	# La leñera (paso 11): su meta, como los límites de Farthest Frontier
 	_goal_row.visible = info.has("convierte")
 	if info.has("convierte") and stocks:
@@ -847,6 +915,7 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 	_pile_text.add_theme_color_override("font_color", UIStyle.INK_RED if rotting >= 3.0 else UIStyle.INK_SOFT)
 	_pile_text.visible = not bool(info.get("corral", false)) and not bool(info.get("mercado", false)) and not bool(info.get("vigia", false)) and not Storage.is_store(s)   # el corral y el puesto no tienen pila (lo suyo es arrastrar o repartir); el almacén y el granero lo dicen en su grilla
 	_rot_icon.visible = rotting >= 1.0
+	_refresh_made(s)
 
 ## El granero y el pozo terminados (10c): lo que guarda y lo que viene; a quién le da agua.
 func _refresh_store(s: Dictionary, info: Dictionary, done: bool) -> void:
@@ -888,17 +957,46 @@ func _refresh_store(s: Dictionary, info: Dictionary, done: bool) -> void:
 		if int(pile.get("obra", -1)) == int(s.id): have[String(pile.tipo)] = int(pile.n)
 	var total := 0
 	for k in have: total += int(have[k])
-	_store_total.text = "Guardado: %d / %d" % [total, Storage.cap_of(s)]
+	_store_total.text = "Guardado: %d / %d" % [total, Storage.cap_of(s)] if Storage.cap_of(s) > 0 else "Guardado: %d (sin tope)" % total   # el depósito, sin tope
+	_store_bar.visible = Storage.cap_of(s) > 0
 	_store_bar.max_value = maxf(float(Storage.cap_of(s)), 1.0)
 	_store_bar.value = float(total)
 	var labels: Dictionary = _store_n.get(String(s.tipo), {})
 	for k in labels: (labels[k] as Label).text = "%d" % int(have.get(k, 0))
+	var cells: Dictionary = _store_cells.get(String(s.tipo), {})
+	for k in cells:   # lo apagado se ve apagado (la tanda de almacenes)
+		var on := Storage.accepts(s, String(k))
+		(cells[k] as Control).modulate = Color(1, 1, 1, 1) if on else STORE_OFF
+		(cells[k] as Control).tooltip_text = store_cell_tip(String(k), on)
 	var workers := 0
 	if people:
 		for p in people.all():
 			if int(p.job) == int(s.id): workers += 1
 	_store.text = store_note(String(s.tipo), workers, sites.store_coming(int(s.id)), Storage.wait_why(s, stocks, sites) if workers > 0 else "")
-	_store.add_theme_color_override("font_color", UIStyle.INK_RED if workers == 0 or total >= Storage.cap_of(s) else UIStyle.INK_SOFT)
+	_store.add_theme_color_override("font_color", UIStyle.INK_RED if workers == 0 or (Storage.cap_of(s) > 0 and total >= Storage.cap_of(s)) else UIStyle.INK_SOFT)
+
+## Qué hace la gente de un almacén, granero o depósito (puro; el depósito, la tanda de almacenes).
+static func store_role_text(tipo: String) -> String:
+	match tipo:
+		"almacen": return "Traen con la carretilla lo que hacen los talleres y lo guardan cerca de las casas."
+		"deposito": return "Traen con la carretilla los troncos del leñador y la piedra de la cantera. Sin nada que traer, ayudan como peones."
+	return "Traen con la carretilla la comida de las pilas y la guardan bajo techo: se pudre más despacio."
+
+## Cómo se ve un casillero apagado (la tanda de almacenes): gris y transparente.
+const STORE_OFF := Color(0.55, 0.55, 0.55, 0.45)
+
+## Lo que dice un casillero al pasar el mouse (puro): qué es, si se guarda y qué hace el clic.
+static func store_cell_tip(kind: String, on: bool) -> String:
+	var what := UIStyle.first_upper(String(Stocks.catalog(kind).get("varios", Stocks.catalog(kind).get("nombre", kind))))
+	return "%s: se guarda acá. Clic para no traerlo más." % what if on else "%s: apagado, no se trae (lo que ya hay se queda). Clic para volver a guardarlo." % what
+
+## Prende o apaga una cosa del almacén, granero o depósito elegido (el clic en su casillero; también las sondas).
+func toggle_store_kind(kind: String) -> void:
+	if sites == null: return
+	var s := sites.get_site(selected)
+	if not Storage.is_store(s): return
+	sites.set_store_kind(selected, kind, not Storage.accepts(s, kind))
+	if _panel: _refresh()
 
 ## Si sus trabajadores duermen lejos de donde trabajan (puro con los datos; la auditoría del 7-dic): el que más lejos,
 ## a más de BuildTool.FAR_WORK_M, y el remedio que ya hace el juego solo (Homes: el que trabaja lejos se muda a la
@@ -941,8 +1039,10 @@ func store_pickup_note(s: Dictionary) -> String:
 		if int(stocks.piles[i].get("obra", -1)) == int(s.id): own.append(i)
 	var parts: PackedStringArray = []
 	var short := ""
+	var uses := Storage.inputs_of(s)
 	for i in own:
 		var kind := String(stocks.piles[i].tipo)
+		if kind in uses: continue   # lo suyo para trabajar (los arcos del cazador, la gavilla de la granja): no es para llevar
 		var what := String(Stocks.catalog(kind).get("nombre", kind))
 		var best_rank := 0   # 4: insumo al lado; 3: almacén cerca y con gente; 2: cerca sin gente; 1: lejos (fase 9 de Gemini: no cortar en el primer almacén)
 		var best_part := ""
@@ -951,7 +1051,7 @@ func store_pickup_note(s: Dictionary) -> String:
 		for st in sites.sites:
 			if String(st.estado) != "lista" or not Storage.is_store(st): continue
 			var why := Storage.skip_why(st, stocks, sites, i)
-			if why == "no la guarda" or why == "otro almacén": continue
+			if why == "no la guarda" or why == "otro almacén" or why == "apagado": continue
 			var d := Vector2(st.pos.x - s.pos.x, st.pos.z - s.pos.z).length()
 			if why == "insumo":
 				best_rank = 4
@@ -963,7 +1063,7 @@ func store_pickup_note(s: Dictionary) -> String:
 				if people:
 					for p in people.all():
 						if int(p.job) == int(st.id): workers += 1
-				var who := "los almaceneros" if String(st.tipo) == "almacen" else "los despenseros"
+				var who := "los " + keepers_of(String(st.tipo))
 				var rnk := 3 if workers > 0 else 2
 				if rnk > best_rank or (rnk == best_rank and d < best_d):
 					best_rank = rnk
@@ -991,10 +1091,14 @@ func store_pickup_note(s: Dictionary) -> String:
 	if own.size() == 1: return " — %s." % short if short != "" else " — %s." % parts[0]
 	return " — " + "; ".join(parts) + "."
 
+## Cómo se llama la gente de un almacén, granero o depósito (puro): "almaceneros", "despenseros", "acopiadores".
+static func keepers_of(tipo: String) -> String:
+	return String(Sites.BUILDINGS.get(tipo, {}).get("oficios", "despenseros"))
+
 ## La línea de abajo de la ficha del almacén o el granero (puro, 5.35): quién lo llena o por qué no.
 static func store_note(tipo: String, workers: int, coming: int, wait: String) -> String:
-	var who := "almaceneros" if tipo == "almacen" else "despenseros"
-	var from := "los talleres" if tipo == "almacen" else "las pilas de comida"
+	var who := keepers_of(tipo)
+	var from := {"almacen": "los talleres", "deposito": "las pilas del leñador y la cantera"}.get(tipo, "las pilas de comida") as String
 	if workers == 0: return "Sin %s: nadie trae nada. Sumá gente con el +." % who
 	if coming > 0: return "Los %s traen %d más desde %s." % [who, coming, from]
 	if wait != "": return "Los %s esperan: %s." % [who, wait]
@@ -1533,6 +1637,11 @@ func _build_work(box: VBoxContainer) -> void:
 	_replant_btn.visible = false
 	_replant_btn.toggled.connect(func(on: bool): sites.set_replant(selected, on))
 	_work.add_child(_replant_btn)
+	_recipe_row = HFlowContainer.new()   # 10-dic, decisión del usuario: qué hace un taller de dos o más recetas
+	_recipe_row.name = "Receta"
+	_recipe_row.add_theme_constant_override("h_separation", 4)
+	_recipe_row.visible = false
+	_work.add_child(_recipe_row)
 	var zrow := HBoxContainer.new()   # "zona de trabajo" (la de la referencia): moverla
 	zrow.alignment = BoxContainer.ALIGNMENT_CENTER
 	_work.add_child(zrow)
@@ -1545,6 +1654,50 @@ func _build_work(box: VBoxContainer) -> void:
 	UIStyle.style_button(_move_btn)
 	_move_btn.toggled.connect(func(on: bool): set_moving(on))
 	zrow.add_child(_move_btn)
+	_made_text = _label("", 13, UIStyle.INK_SOFT)   # cuánto produjo (10-dic): al final de lo del puesto
+	_made_text.name = "Produccion"
+	_made_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_made_text.custom_minimum_size = Vector2(290, 0)
+	_work.add_child(_made_text)
+
+# ── Qué hace un taller de dos o más recetas (10-dic, decisión del usuario) ──
+## Un botón por receta (lo que sale) más "Automático" (la que más se pudre o más falta, como hasta el 10-dic).
+func _refresh_recipe(s: Dictionary, done: bool) -> void:
+	var opts: Array = Crafts.choices(String(s.tipo)) if done else []
+	_recipe_row.visible = not opts.is_empty()
+	if opts.is_empty():
+		_recipe_sig = ""
+		return
+	var want := String(s.get("receta", ""))
+	var sig := "%d|%s" % [int(s.id), want]
+	if sig == _recipe_sig: return
+	_recipe_sig = sig
+	for c in _recipe_row.get_children(): c.queue_free()
+	_recipe_row.add_child(_label("HACE", 13, UIStyle.INK))
+	for k in [""] + opts:
+		var kind := String(k)
+		var b := Button.new()
+		b.name = "Receta_" + (kind if kind != "" else "auto")
+		b.text = " %s " % recipe_choice_text(kind)
+		b.toggle_mode = true
+		b.set_pressed_no_signal(kind == want)
+		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = "Hace la que más se pudre o más falta" if kind == "" else "Hace solo esto"
+		UIStyle.style_button(b)
+		b.pressed.connect(func(): _choose_recipe(kind))
+		_recipe_row.add_child(b)
+
+func _choose_recipe(kind: String) -> void:
+	sites.set_recipe(selected, kind)
+	Livestock.refloor(stocks, sites.get_site(selected))   # el corral de cabras con la leche: la leche queda libre
+	_recipe_sig = ""
+
+## El nombre del botón (puro): "Automático" o lo que sale ("Pescado ahumado", "Arcos", "Leche").
+static func recipe_choice_text(kind: String) -> String:
+	if kind == "": return "Automático"
+	var info := Stocks.catalog(kind)
+	var t := String(info.get("varios", info.get("nombre", kind)))
+	return t.substr(0, 1).to_upper() + t.substr(1)
 
 # ── La meta de un edificio que produce (10·1; panel 1 de docs/referencias/fase10/logistica_4_interfaz.jpg) ──
 
@@ -1867,6 +2020,11 @@ func _build_grow(box: VBoxContainer) -> void:
 	inner.add_child(_grow_cost)
 	_grow_btn.pressed.connect(func():
 		var cur := sites.get_site(selected)
+		if Storage.can_grow(cur):   # el granero y el almacén grandes (la tanda de almacenes)
+			if sites.start_store_upgrade(selected):
+				Events.say("Se va a mejorar %s: los peones traen el material y lo levantan." % Sites.named(String(cur.tipo)), "info")
+			_refresh()
+			return
 		var is_town_now := String(cur.get("tipo", "")) == TownHall.TIPO
 		var tx_now := _grow_tx_for(cur, is_town_now)   # revalida en el clic por la ventana de 0,25 s entre refrescos (fase 7 de Gemini)
 		if not bool(tx_now.get("puede", false)):
@@ -1926,13 +2084,14 @@ func _fill_unlocks(lvl: int) -> void:
 func _refresh_grow(s: Dictionary, done: bool) -> void:
 	var is_house: bool = done and String(s.tipo) == "choza"
 	var is_town: bool = done and String(s.tipo) == TownHall.TIPO
-	_grow.visible = is_house or is_town
+	var is_store: bool = done and Storage.can_grow(s)   # el granero y el almacén grandes (la tanda de almacenes)
+	_grow.visible = is_house or is_town or is_store
 	_town_extra.visible = is_town
 	_town_unlocks.visible = is_town
 	_town_opens.visible = is_town
-	if not (is_house or is_town): return
+	if not (is_house or is_town or is_store): return
 	_grow_cancel_armed = maxf(_grow_cancel_armed - 0.3, 0.0)
-	var tx := _grow_tx_for(s, is_town)
+	var tx := store_grow_text(s) if is_store else _grow_tx_for(s, is_town)
 	if is_town:
 		(_town_stars as Stars).level = Sites.level_of(s)
 		_town_stars.queue_redraw()
@@ -1956,16 +2115,26 @@ func _refresh_grow(s: Dictionary, done: bool) -> void:
 	var nx := int(tx.siguiente)
 	_grow_btn.visible = not upgrading and nx > 0 and not Sites.demolishing(s)   # la que se desarma no se mejora
 	_grow_btn.disabled = not bool(tx.puede)
-	if is_town: _grow_btn.tooltip_text = "Mejorar a %s: desbloquea construcciones nuevas y una torre de vigía más" % TownHall.title(nx).to_lower() if nx > 0 else ""
+	if is_store: _grow_btn.tooltip_text = "Mejorar: guarda hasta %d en vez de %d" % [Storage.BIG_CAP, int(Sites.BUILDINGS[s.tipo].get("tope", Storage.CAP))] if nx > 0 else ""
+	elif is_town: _grow_btn.tooltip_text = "Mejorar a %s: desbloquea construcciones nuevas y una torre de vigía más" % TownHall.title(nx).to_lower() if nx > 0 else ""
 	else: _grow_btn.tooltip_text = "Mejorar a %s: más camas (%d), más abrigo y más despensa" % [HouseLevels.title(nx).to_lower(), HouseLevels.beds(nx)] if nx > 0 else ""
-	var key := "%s%d" % ["t" if is_town else "c", nx]
+	var key := "%s%d" % [("s" + String(s.tipo)) if is_store else ("t" if is_town else "c"), nx]
 	if nx > 0 and key != _grow_cost_key:
 		_grow_cost_key = key
 		for c in _grow_cost.get_children(): c.queue_free()
 		var items: Array = []
-		var cost := TownHall.upgrade_cost(nx) if is_town else HouseLevels.upgrade_cost(nx)
+		var cost: Dictionary = (Storage.UPGRADE_COST[String(s.tipo)] as Dictionary) if is_store else (TownHall.upgrade_cost(nx) if is_town else HouseLevels.upgrade_cost(nx))
 		for k in cost: items.append([Toolbar.ITEM_ICON.get(k, k), "× %d" % int(cost[k])])
 		_grow_cost.add_child(UIStyle.amount_row(items, 24, 15))
+
+## La mejora del granero o el almacén (puro, la tanda de almacenes): lo mismo que grow_text de la casa, para la ficha.
+static func store_grow_text(s: Dictionary) -> Dictionary:
+	var nombre := String(Sites.BUILDINGS.get(String(s.get("tipo", "")), {}).get("nombre", ""))
+	var base := int(Sites.BUILDINGS.get(String(s.get("tipo", "")), {}).get("tope", Storage.CAP))
+	if Storage.is_big(s):
+		return {"puede": false, "siguiente": -1, "titulo": "%s GRANDE" % nombre.to_upper(), "lineas": "Guarda hasta %d." % Storage.BIG_CAP, "torres": ""}
+	var lines := "Guarda hasta %d en vez de %d." % [Storage.BIG_CAP, base]
+	return {"puede": true, "siguiente": 2, "titulo": "PARA SER UN %s GRANDE" % nombre.to_upper(), "lineas": lines, "torres": ""}
 
 func _grow_tx_for(s: Dictionary, is_town: bool) -> Dictionary:
 	if s.is_empty(): return {"puede": false, "siguiente": -1, "titulo": "", "lineas": "", "torres": ""}
@@ -2002,3 +2171,11 @@ func _label(text: String, size: int, color: Color) -> Label:
 	l.add_theme_font_size_override("font_size", size)
 	return l
 
+# ── Cuánto produjo (10-dic, SiteOutput): esta estación y la anterior, al final de lo del puesto ──
+var output: SiteOutput = null   ## lo que dejó cada puesto en su pila propia (Main)
+var _made_text: Label = null
+
+func _refresh_made(s: Dictionary) -> void:
+	var makes := not SiteOutput.makes(String(s.tipo)).is_empty()
+	_made_text.visible = makes and output != null
+	if _made_text.visible: _made_text.text = SiteOutput.line(output.of(int(s.id), Clock.day))

@@ -34,8 +34,12 @@ const OPTION_NAMES := {"comer": "comer", "beber": "tomar agua", "dormir": "dormi
 	"granero": "llevar comida al granero", "enterrar": "enterrar a un muerto", "tumba": "ir a la tumba", "guardar_cama": "hacer cama (está enfermo)", "apisonar": "apisonar un camino", "piedra_camino": "llevar piedra a un camino"}
 const JOB_SCORE: float = 0.6       ## su puesto: antes que los trabajos de peón, después del hambre o la sed fuertes
 const JOB_IDLE_SCORE: float = 0.42 ## sin nada en su zona: espera en su puesto (no se va a hacer de peón)
+## Lo de peón que hace el que ayuda desde su puesto (10-dic, helper_below_needs)
+const HELPER_TASKS := ["cosechar", "acarrear", "construir", "apisonar", "piedra_camino", "enterrar"]
 const PLANT_SCORE: float = 0.43    ## replantar (6-dic): apenas antes que esperar; la leña, la despensa y el agua de su casa van antes (el revisor del 6-dic: con JOB_SCORE plantaba con la casa en dos atados y −3°)
 const WATER_FIRST_M: float = 15.0  ## con sed fuerte, el agua va antes que la comida si queda tantos metros más cerca
+const AT_HAND_M: float = 25.0      ## lo que queda tan cerca que comerlo o tomarlo son minutos (at_hand_first, 10-dic)
+const WELL_SPOT_M: float = 2.5     ## del punto del agua al lugar donde se para a sacar el balde, como mucho (los de alrededor del pozo)
 const HAUL_SCORE: float = 0.56     ## llevar material: un poco antes que cosechar
 const BUILD_SCORE: float = 0.57    ## construir lo que ya tiene todo: antes que llevar más
 const HARVEST_SCORE: float = 0.55  ## cosechar: por encima de esperar, por debajo del hambre o la sed fuertes
@@ -132,16 +136,27 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		"dormir": sleep_score(p),   # (sin cama también: duerme donde esté)
 		"abrigarse": shelter_score(p, float(ctx.get("air", 15.0)), home, ctx.get("weather", {}), far_cold) if tent != Vector3.INF else 0.0,
 	}
+	# Dónde comería y dónde tomaría: para el trago primero (abajo) y para lo de a mano antes de volver (at_hand_first). Solo
+	# cuando hace falta: buscar la pila es caro y se decide a cada rato.
+	var thirsty := Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT
+	var hungry := Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT
+	var water_first := float(scores.comer) > float(scores.beber) and float(scores.beber) > 0.0 and thirsty
+	var hand_case := far_cold and Needs.value(p, Needs.WARMTH) >= PeopleBalance.FREEZING and (thirsty or hungry)
+	var meal_food_at := Vector3.INF
+	var meal_water_at := Vector3.INF
+	if water_first or hand_case:
+		if float(scores.comer) > 0.0:
+			if eat_home: meal_food_at = Sites.door_of(home)
+			elif not eat_stall.is_empty(): meal_food_at = eat_stall.pos
+			elif stocks and food != "":
+				var fp := food_pile(stocks, food, from, ctx)
+				if fp >= 0: meal_food_at = stocks.piles[fp].uso
+		if float(scores.beber) > 0.0: meal_water_at = Sites.door_of(home) if drink_home else nearest_water(water, from).uso
 	# Con sed fuerte, si el agua queda bastante más cerca que la comida, primero el trago (las reglas vigiladas, 6-dic: una se
 	# murió de sed yendo cuatro horas de juego a buscar pescado a la choza del pescador, con el pozo al lado: el hambre le
 	# ganaba a la sed por poco y el viaje largo no se corta por la otra necesidad)
-	if float(scores.comer) > float(scores.beber) and float(scores.beber) > 0.0 and Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT:
-		var food_at := Vector3.INF
-		if eat_home: food_at = Sites.door_of(home)
-		elif not eat_stall.is_empty(): food_at = eat_stall.pos
-		elif stocks and food != "" and food_pile(stocks, food, from, ctx) >= 0: food_at = stocks.piles[food_pile(stocks, food, from, ctx)].uso
-		var water_at: Vector3 = Sites.door_of(home) if drink_home else nearest_water(water, from).uso
-		if food_at != Vector3.INF and from.distance_to(water_at) + WATER_FIRST_M < from.distance_to(food_at): scores["beber"] = float(scores.comer) + 0.01
+	if water_first and meal_food_at != Vector3.INF and from.distance_to(meal_water_at) + WATER_FIRST_M < from.distance_to(meal_food_at):
+		scores["beber"] = float(scores.comer) + 0.01
 	scores["casa" if apart else "campamento"] = 0.4
 	var harvest: Harvest = ctx.get("harvest")
 	var day: int = ctx.get("day", 1)
@@ -168,6 +183,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var farm_job := {}   # la granja (la siembra): {campo, tarea, celdas} de un campo de su área
 	var thresh_pile := -1   # la granja: la pila de gavillas para trillar
 	var idle_why := "no queda nada en su zona"   # por qué espera en su puesto (lo dice el plan)
+	var wait_help := false   # 10-dic: espera porque su pila está llena o le falta lo que pide: ayuda como peón todo el año
 	var ox_drag := {}    # el boyero (10·3b): {buey, obra, que, pila, n}, lo que arrastra con el buey
 	var stall_fill := {}   # el mercader (10·4a): {que, tipo, pila | agua, n}, lo que lleva al puesto
 	var hunt_prey := -1      # el cazador (12b): el animal que va a cazar
@@ -202,13 +218,15 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			idle_why = Limits.wait_why(ctx_sites.product_total(Limits.product_of(String(job_site.tipo)), stocks), Limits.of(job_site), String(job_site.tipo))
 			scores["puesto"] = JOB_IDLE_SCORE
 		elif info.has("salina"):   # la salina (11d): rastrilla cuando los estanques tienen sal
-			var why := ""
-			if ctx_sites and ctx_sites.rake_free(int(job_site.id)) > 0:
+			var why := full_pile_why(stocks, job_site) if stocks else ""   # su pila llena: espera (9-dic, el tope por puesto)
+			if why != "": pass
+			elif ctx_sites and ctx_sites.rake_free(int(job_site.id)) > 0:
 				if ctx_sites.blocked(int(job_site.id), now): why = "no llegan a los estanques"
 			else:
 				why = PeopleBalance.salt_why_not(not dark, float(ctx.get("air", 15.0)), ctx.get("weather", {}))
 				if why == "": why = "los estanques se están secando, la sal sale en un rato"
 			idle_why = why
+			wait_help = why != "" and why == full_pile_why(stocks, job_site)
 			if why == "": job_rake = int(job_site.id)
 			scores["oficio" if job_rake >= 0 else "puesto"] = JOB_SCORE if job_rake >= 0 else JOB_IDLE_SCORE
 		elif info.get("granja", false):   # la granja (la siembra): los campos de su área; si no hay, trillar
@@ -229,6 +247,8 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			idle_why = salt_wait(fish_pile >= 0, salt_left, salt_pile >= 0)
 			if idle_why != "" and ((fish_pile < 0 and fish_far >= 0) or (salt_pile < 0 and salt_far >= 0 and salt_left <= 0)): idle_why = far_input_why()
 			if idle_why == "" and ctx_sites and ctx_sites.blocked(int(job_site.id), now): idle_why = "no llegan al saladero"
+			if idle_why == "" and stocks: idle_why = full_pile_why(stocks, job_site)   # su pila llena: espera (9-dic, el tope por puesto)
+			wait_help = idle_why != "" and idle_why != "no llegan al saladero"   # sin pescado o sin sal, lejos o la pila llena
 			if idle_why == "":
 				if salt_left <= 0: job_salt = salt_pile   # primero, una bolsa de sal
 				else: job_fish = fish_pile
@@ -237,6 +257,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			scores["oficio"] = JOB_SCORE
 		elif Livestock.is_pen(String(job_site.tipo)) and not info.has("taller"):   # el gallinero sin nada que hacer: dice por qué
 			idle_why = pen_why
+			wait_help = pen_why.begins_with("su pila está llena") or pen_why.begins_with("no hay ")   # la pila llena o el comedero sin qué echarle
 			scores["puesto"] = JOB_IDLE_SCORE
 		elif info.get("carbonera", false):   # la carbonera (7-dic, Charcoal): apila la leña, la prende, la vigila mientras arde y la abre
 			var own := -1
@@ -256,16 +277,21 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				coal_task = ""
 				idle_why = "no llegan a la carbonera"
 			if coal_task == "apilar": coal_wood = wood
+			wait_help = coal_task == "" and idle_why != "no llegan a la carbonera"   # sin leña (cerca o lejos) o la pila llena
 			scores["oficio" if coal_task != "" else "puesto"] = JOB_SCORE if coal_task != "" else JOB_IDLE_SCORE
 		elif info.has("taller"):   # los talleres (Crafts): trae lo que pide la receta, lo trabaja en su mesa, deja lo que sale en su pila
 			# Con varias recetas (el ahumadero), la que anda y más pierde por día en la pila de lo que pide (lo que más se
 			# pudre: Stocks.rot_rate); si ninguna anda, por qué (Crafts.combined_why)
 			var pick := {}
 			var whys: Array = []
-			for rc in Crafts.recipes(String(job_site.tipo)):
-				var c := craft_try(rc, job_site, stocks, ctx.get("pile_ok", Callable()))
+			var short := true   # 10-dic: ¿lo que para a todas es la pila llena o que le falta lo que pide? (wait_help)
+			var made: Array = Crafts.chosen(job_site)   # la que eligió el jugador en la ficha (10-dic); sin elegir, todas
+			for rc in made:
+				var c := craft_try(rc, job_site, stocks, ctx.get("pile_ok", Callable()), ctx_sites, now, func(q: Vector3) -> bool: return _dangerous(ctx, q))
 				whys.append(String(c.why))
-				if String(c.why) != "": continue
+				if String(c.why) != "":
+					if not bool(c.falta): short = false
+					continue
 				c["pierde"] = stocks.rot_rate(int(c.src), float(ctx.get("air", 15.0))) if stocks and int(c.src) >= 0 else 0.0
 				if rc.has("meta") and stocks:   # la arquería (7-dic): lo que más falta contra su meta (arcos o flechas)
 					var mine := 0
@@ -273,7 +299,8 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 						if int(stocks.piles[i].get("obra", -1)) == int(job_site.id) and String(stocks.piles[i].tipo) == String(rc.a): mine = int(stocks.piles[i].n)
 					c["pierde"] = 1.0 - float(mine) / maxf(float(rc.meta), 1.0)
 				if pick.is_empty() or float(c.pierde) > float(pick.pierde): pick = c
-			idle_why = Crafts.combined_why(whys) if pick.is_empty() else ""
+			idle_why = (Crafts.combined_why(whys) if not made.is_empty() else Crafts.MILK_ONLY_WHY) if pick.is_empty() else ""
+			wait_help = (pick.is_empty() and short and not made.is_empty()) or (made.is_empty() and pen_why.begins_with("su pila está llena"))   # el corral con "leche" elegida y la pila de leche llena, como el gallinero (el revisor)
 			if idle_why == "" and info.has("yacimiento") and ctx_sites and ctx_sites.deposits.left_for(job_site) <= 0: idle_why = Deposits.empty_why(String(info.yacimiento))   # agotado (7-dic, Deposits)
 			if idle_why == "" and ctx_sites and ctx_sites.blocked(int(job_site.id), now): idle_why = "no llegan al taller"
 			if idle_why == "":
@@ -287,6 +314,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var coats: int = int(stocks.piles[coat_pile_own].n) if coat_pile_own >= 0 else 0
 			var in_vats := int(job_site.get("agua_tinas", 0))
 			idle_why = Clothing.tan_wait(stocks.free_of(hide_pile) if hide_pile >= 0 else 0, in_vats, coats, not water.is_empty())
+			wait_help = idle_why != ""   # sin pieles, sin agua o los abrigos llenos (10-dic)
 			if idle_why == "" and ctx_sites and ctx_sites.blocked(int(job_site.id), now): idle_why = "no llegan a la curtiduría"
 			if idle_why == "":
 				if in_vats < Clothing.WATER_PER_COAT: job_vats = true
@@ -303,7 +331,8 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				store_barrow = can_barrow and not store_haul.is_empty() and Barrows.worth(float(store_haul.n) / Storage.CARRY)
 				if not store_haul.is_empty() and not store_barrow: store_haul["n"] = mini(int(store_haul.n), Storage.CARRY)
 			idle_why = ("no llegan " + Sites.named(String(job_site.tipo), "a")) if cut_off else ("" if not store_haul.is_empty() else Storage.wait_why(job_site, stocks, ctx_sites))
-			scores["oficio" if idle_why == "" else "puesto"] = JOB_SCORE if idle_why == "" else JOB_IDLE_SCORE
+			if store_idle_helps(job_site, not store_haul.is_empty()): peon = laborer   # el depósito sin nada que traer: ayuda como peón, como el boyero (la tanda de almacenes)
+			else: scores["oficio" if idle_why == "" else "puesto"] = JOB_SCORE if idle_why == "" else JOB_IDLE_SCORE
 		elif info.get("mercado", false):   # el mercader (10·4a): llena el puesto desde las pilas; lleno, atiende
 			var cut_off: bool = ctx_sites != null and ctx_sites.blocked(int(job_site.id), now)   # no se llega al mostrador (PeopleSim._unreachable_work): no va y viene con el canasto
 			if ctx_sites and not cut_off:
@@ -339,7 +368,9 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				hunt_carcass = Hunting.carcass_for(job_site, zc, zr, wild, hunts)
 				var wolf_danger_c: Callable = ctx.get("wolf_danger", ctx.get("danger", Callable()))
 				if hunt_carcass >= 0 and int(wild.carcasses[hunt_carcass].get("mesa", -1)) != int(job_site.id) and wolf_danger_c.is_valid() and bool(wolf_danger_c.call(wild.carcasses[hunt_carcass].pos)): hunt_carcass = -1
-				if hunt_carcass < 0 and stocks:   # el arco y las flechas (7-dic, Archery): antes de salir, lo que le falta
+				if hunt_carcass < 0 and stocks: hunt_skip = full_pile_why(stocks, job_site)   # la pila de la cabaña llena: no sale (9-dic, el tope por puesto); lo cazado que espera, sí lo carnea
+				wait_help = hunt_carcass < 0 and hunt_skip != ""   # 10-dic: con la pila llena, ayuda como peón
+				if hunt_carcass < 0 and stocks and hunt_skip == "":   # el arco y las flechas (7-dic, Archery): antes de salir, lo que le falta
 					var need := Archery.needs(p)
 					var bp := stocks.pile_of("arco", from) if bool(need.arco) else -1
 					var ap := stocks.pile_of("flechas", from) if int(need.flechas) > 0 else -1
@@ -414,6 +445,9 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			idle_why = ""
 			if info.has("convierte") and ctx_sites:
 				idle_why = firewood_wait(ctx_sites.firewood_total(stocks), Sites.firewood_goal(job_site, ctx_sites.homes_count()))
+			if idle_why == "" and stocks:
+				idle_why = full_pile_why(stocks, job_site)   # su pila llena: espera que se la lleven (9-dic, el tope por puesto)
+				wait_help = idle_why != ""   # y ayuda como peón (10-dic); si replanta, no (abajo)
 			if idle_why == "":
 				# Lo más cerca que no esté en el territorio de los lobos ni en el revolcadero del jabalí (12c; el
 				# revisor: con el más cerca en peligro, toda la zona esperaba)
@@ -421,7 +455,10 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				if job_node < 0:
 					if harvest.nearest_in(Sites.zone_center(job_site), float(info.zona), String(info.cosecha), from, day, now, func(q: Vector3) -> bool: return _dangerous(ctx, q)) >= 0: idle_why = "con esta helada, lo que queda en su zona le queda lejos para volver"
 					elif harvest.nearest_in(Sites.zone_center(job_site), float(info.zona), String(info.cosecha), from, day, now) >= 0: idle_why = "lo que queda en su zona está junto a los lobos o al jabalí"
-					else: idle_why = zone_why(harvest, job_site, info, day, now)
+					else:
+						idle_why = zone_why(harvest, job_site, info, day, now)
+						# los peces de su zona se acabaron por un tiempo: ayuda como peón mientras se reponen (el revisor del 10-dic)
+						wait_help = harvest.why_none(Sites.zone_center(job_site), float(info.zona), String(info.cosecha), day, now) == "agotado"
 			# Replantar (como el guardabosques de Farthest Frontier, si lo pidió el jugador): el que no tiene qué
 			# talar (llegó a la meta o se acabó la zona) planta un retoño en un lugar talado de su zona
 			if job_node < 0 and bool(job_site.get("replantar", false)) and String(info.cosecha) == "arbol":
@@ -431,10 +468,16 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 						for tid in os.get("talar", []): under[int(tid)] = true
 				plant_node = harvest.replant_spot(Sites.zone_center(job_site), float(info.zona), from, func(q: Vector3) -> bool: return _dangerous(ctx, q) or not replant_free(q, ctx), under, now)
 			var busy_job := job_node >= 0 or plant_node >= 0
+			if plant_node >= 0: wait_help = false   # con la pila llena replanta: es su trabajo
 			scores["oficio" if busy_job else "puesto"] = JOB_SCORE if job_node >= 0 else (PLANT_SCORE if plant_node >= 0 else JOB_IDLE_SCORE)
 	# En invierno, el del puesto parado ayuda como peón: acarrea, construye y cosecha lo marcado (decisión del usuario,
 	# 7-dic; lo que en Manor Lords hace el jugador a mano con las familias de los campos). Ver winter_helper
-	if not peon and laborer and scores.has("puesto") and not scores.has("oficio") and winter_helper(job_site, GameClock.season_of(day)): peon = true
+	# Y todo el año, el que espera porque su pila está llena o le falta lo que pide (10-dic, decisión del usuario; el parado
+	# por su meta, no: ese espera como siempre)
+	var helper := false
+	if not peon and laborer and scores.has("puesto") and not scores.has("oficio") and (winter_helper(job_site, GameClock.season_of(day)) or wait_help):
+		peon = true
+		helper = true
 	# Su casa (11a): con poca leña, a buscar
 	var wood_pile := -1
 	if is_laborer(p, day) and stocks and Sites.is_home(home):   # también el enfermo, ver abajo
@@ -685,6 +728,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 		scores.erase("oficio")
 		scores.erase("puesto")
 		job_cold = String(job_site.tipo)
+	if helper: helper_below_needs(scores)
 	var strong := strong_need_score(p, scores)
 	if strong > 0.0:
 		for k in ["abastecer", "rescatar", "dormir", "curarse", "reposar"]:   # curarse y reposar tampoco (fase 13 de Gemini: con la saciedad en 24,9 curarse valía 0,81 y comer 0,806)
@@ -703,6 +747,11 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	if Needs.value(p, Needs.WARMTH) < PeopleBalance.FREEZING and scores.has("dormir"):
 		var warm_top := maxf(float(scores.get("abastecer", 0.0)), float(scores.get("abrigarse", 0.0)))
 		if warm_top > 0.0 and float(scores.dormir) >= warm_top: scores["dormir"] = warm_top - 0.01
+	# Lo de a mano antes de volver (at_hand_first): arriba de la emergencia de volver a tiempo, al final de todo
+	var hand := at_hand_first(p, far_cold, from, meal_food_at, meal_water_at, camp, air0, weather0, now_d0)
+	if not hand.is_empty() and scores.has("abrigarse"):
+		for i in hand.size():
+			if float(scores.get(hand[i], 0.0)) > 0.0: scores[hand[i]] = float(scores.abrigarse) + 0.02 - 0.01 * i
 	var best := _best(scores, p.rng)
 	var plan: Array = []
 	var reserve := -1
@@ -1086,7 +1135,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 				var item: String = Stocks.catalog(h.da).get("nombre", h.da)
 				var secs: float = h.s
 				if n.tipo == "pesca":   # pescar: cuánto tarda en picar es de cada vez; en invierno, más (11b)
-					secs *= p.rng.randf_range(0.75, 1.3) * (PeopleBalance.FISH_WINTER if GameClock.season_of(day) == 3 else 1.0)
+					secs *= p.rng.randf_range(0.75, 1.3)   # en invierno tarda lo mismo y saca menos (Harvest.take, FISH_WINTER_N)
 				plan = [Plan.go_to(harvest.stand_point(job_node, from), "va a trabajar de " + Jobs.title(job_site.tipo, p.sex)),
 					Plan.work(job_node, secs, h.anim, n.get("mira", n.get("c", n.pos)), h.que, int(job_site.id))]
 				if info.has("convierte"):   # la leñera (paso 11): parte el tronco ahí mismo y lleva la leña a su pila
@@ -1308,6 +1357,10 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			var site: Dictionary = sites.get_site(site_build)
 			plan = [Plan.go_to(free_spot(_spots_around(sites, site_build, from, p.rng), taken), "va a construir"),
 				Plan.build(site_build, Sites.BUILD_CHUNK, site.pos, ("desarma " + Sites.named(site.tipo)) if Sites.demolishing(site) else ((("mejora el ayuntamiento (lo hace %s)" % TownHall.title(int(site.mejora.nivel)).to_lower()) if String(site.tipo) == TownHall.TIPO else ("mejora la casa (la hace %s)" % HouseLevels.title(int(site.mejora.nivel)).to_lower())) if site.has("mejora") else "construye " + Sites.named(site.tipo)))]
+	# Lo eligió por estar a mano (at_hand_first): el paso lo dice, y el corte del frío exime solo ese (PeopleSim._meal_at_hand)
+	if hand.has(best):
+		for st in plan:
+			if String(st.get("k", "")) == best: st["a_mano"] = true
 	return {"plan": plan, "why": ranked(scores, best), "frio_puesto": job_cold, "reserve": reserve, "reserve_node": reserve_node, "reserve_haul": reserve_haul, "reserve_build": reserve_build, "reserve_job": reserve_job, "reserve_firewood": reserve_firewood, "reserve_rake": reserve_rake, "reserve_pantry": reserve_pantry, "reserve_food": reserve_food,
 		"reserve_drink": reserve_drink, "reserve_water": reserve_water_home, "reserve_granary": reserve_granary, "reserve_field": reserve_field, "reserve_barrow": reserve_barrow, "reserve_n": reserve_n, "reserve_ox": reserve_ox, "reserve_burial": reserve_burial, "reserve_road": reserve_road, "reserve_road_stone": reserve_road_stone}
 
@@ -1367,8 +1420,12 @@ static func replant_free(q: Vector3, ctx: Dictionary) -> bool:
 			if Vector2(q.x - s.pos.x, q.z - s.pos.z).length() < r: return false
 	return true
 
-## Por qué la leñera espera (puro, paso 11; "" si trabaja): llegó a su meta. Cuenta la leña de las
-## pilas y la guardada en las casas: la que hay para el invierno.
+## ¿El del depósito sin nada que traer ayuda como peón? (puro, la tanda de almacenes) Sí, como el boyero: su gente es la
+## que sobra (Jobs.LAST) y con las pilas del leñador y la cantera vacías no deja a la aldea sin quien acarree y construya.
+## El almacén y el granero no: esperan en su puesto (5.35).
+static func store_idle_helps(job_site: Dictionary, has_haul: bool) -> bool:
+	return not has_haul and String(job_site.get("tipo", "")) in Jobs.LAST
+
 ## ¿El del puesto parado ayuda como peón? (puro, 7-dic) En invierno: la tierra está helada, no hay bayas y la leñera
 ## llegó a su meta, y en Manor Lords el jugador pasa esas familias a otra cosa a mano. Los servicios no: la curandera
 ## (los enfermos del invierno la esperan), el mercader (reparte a las casas), el almacén y el granero (su gente es
@@ -1380,7 +1437,11 @@ static func winter_helper(job_site: Dictionary, season: int) -> bool:
 
 ## Una receta de un taller, mirada ahora (puro con los datos): {rc, why, src, fuel, stored}. `why` "" si puede trabajarla:
 ## lo que pide, de la pila a mano (near_pile); la leña del horno; su pila no llena. Lo que hay pero queda lejos, far_input_why.
-static func craft_try(rc: Dictionary, job_site: Dictionary, stocks: Stocks, ok: Callable = Callable()) -> Dictionary:
+## `sites`: con las obras, lo que todavía esperan de lo que pide (madera, tablones, arcilla) no lo toma (works_left, 10-dic).
+## `falta` (10-dic): espera por la pila llena o porque le falta lo que pide (cerca, lejos o lo esperan las obras): ayuda
+## como peón; no por el veto de la pila (pile_ok).
+## `now` y `risky`: para la reserva de las obras, las mismas que saltea Sites.next_haul (bloqueadas, junto a lobos).
+static func craft_try(rc: Dictionary, job_site: Dictionary, stocks: Stocks, ok: Callable = Callable(), sites: Sites = null, now: float = -1.0, risky: Callable = Callable()) -> Dictionary:
 	var src_far := stocks.pile_of(String(rc.de), job_site.pos, int(job_site.id)) if Crafts.needs_input(rc) and stocks else -1   # su pila sin el piso de su receta (la leche del corral: Stocks.keep_of, 8-dic)
 	var src := near_pile(stocks, src_far, job_site.pos) if stocks else -1
 	var own_pile := -1
@@ -1392,11 +1453,17 @@ static func craft_try(rc: Dictionary, job_site: Dictionary, stocks: Stocks, ok: 
 	var stored := int(job_site.get("combustible", 0))
 	var why := Crafts.wait_why(rc, stocks.free_of(src, int(job_site.id)) if src >= 0 else 0, int(stocks.piles[own_pile].n) if own_pile >= 0 else 0, stored, stocks.free_of(fuel_pile) if fuel_pile >= 0 else 0) if stocks else "no hay pilas"
 	if why != "" and ((src < 0 and src_far >= 0) or (fuel_pile < 0 and fuel_far >= 0)): why = far_input_why()
+	# Lo que esperan las obras no lo toma (10-dic, decisión del usuario: el aserradero se llevaba la madera de la choza a
+	# medio hacer; solo cuenta lo que nadie reservó, así que el peón que la iba a buscar la encontraba en tablones)
+	if why == "" and sites and Crafts.needs_input(rc) and works_need(sites, String(rc.de), now, risky) > 0 and works_left(stocks, sites, String(rc.de), int(job_site.id), now, risky) < int(rc.get("n_de", 1)): why = works_why(String(rc.de))
+	var falta := why != "" and stocks != null
 	# La pila que para esta persona quedó de lado (pile_ok, el veto por persona): no la manda ahí (fase 13 de Gemini, el
 	# caso de Delfina: con la comida vetada, comer valía 0 y el oficio la mandaba igual a buscar grano a la pila vetada)
 	if why == "" and ok.is_valid() and ((src >= 0 and not bool(ok.call(src))) or (fuel_pile >= 0 and not bool(ok.call(fuel_pile)))): why = "no llega a lo que necesita: espera"
-	return {"rc": rc, "why": why, "src": src, "fuel": fuel_pile, "stored": stored}
+	return {"rc": rc, "why": why, "src": src, "fuel": fuel_pile, "stored": stored, "falta": falta}
 
+## Por qué la leñera espera (puro, paso 11; "" si trabaja): llegó a su meta. Cuenta la leña de las
+## pilas y la guardada en las casas: la que hay para el invierno.
 static func firewood_wait(have: float, goal: int) -> String:
 	if have >= float(goal): return "hay leña para el invierno (%d de %d)" % [int(floor(have)), goal]
 	return ""
@@ -1405,6 +1472,7 @@ static func firewood_wait(have: float, goal: int) -> String:
 static func zone_why(harvest: Harvest, site: Dictionary, info: Dictionary, day: int, now: float) -> String:
 	var fishing := String(info.cosecha) == "pesca"
 	return {"ocupado": "los demás ya están en lo que queda", "descansa": "los peces se espantaron: vuelven en un rato",
+		"agotado": "los peces de su zona se acabaron por un tiempo",
 		"lejos": "no llegan a la orilla de su zona" if fishing else "no llegan a lo que queda en su zona",
 		"helado": "el lago está helado: en invierno se pesca en el mar", "nada": "no queda nada en su zona"}.get(
 		harvest.why_none(Sites.zone_center(site), float(info.zona), String(info.cosecha), day, now), "no queda nada en su zona")
@@ -1498,6 +1566,76 @@ static func outdoor_rate(p: Person, air: float, weather: Dictionary, now_d: floa
 	var dress := Clothing.warmth("afuera", Clothing.wearing(p.coat_until, now_d), Clothing.wearing(p.tunic_until, now_d))
 	return Climate.warmth_rate(Climate.felt(air, "afuera", weather, p.traits, active) + dress)
 
+## El tope por puesto (9-dic, el usuario: "como Manor Lords, los puestos tienen un límite de lo que guardan"; eligió la
+## pila llena, 24: Crafts.FULL, el de los talleres). Los que juntan, el cazador, la salina y el saladero
+## (PeopleBalance.CAPPED_JOBS): con su pila llena, su gente deja de trabajar y espera en el puesto hasta que se la lleven
+## (el granero, el almacén, la despensa, el mercado, los peones que la llevan a una obra, el que come ahí). Devuelve por
+## qué espera, o "".
+## Lo que tiene lleno un puesto, para el aviso (puro): {tipo, n} de la pila que lo para, o {}. Los de CAPPED_JOBS, su
+## primera pila; los talleres, cuando TODO lo que hacen está lleno (el ahumadero con el pescado ahumado lleno todavía
+## puede ahumar carne: ese no avisa).
+## `at`: desde cuánto cuenta como lleno (el aviso vuelve a armarse recién bajo el 90 %).
+static func full_output(stocks: Stocks, site: Dictionary, at: int = Crafts.FULL) -> Dictionary:
+	var tipo := String(site.get("tipo", ""))
+	var info: Dictionary = Sites.BUILDINGS.get(tipo, {})
+	var outs: Array = []
+	if tipo in PeopleBalance.CAPPED_JOBS:
+		var piles: Array = info.get("pilas", [])
+		if not piles.is_empty(): outs = [String(piles[0][0])]
+	elif info.has("taller") or info.has("recetas"):
+		for rc in Crafts.chosen(site):   # las que hace: la elegida en la ficha (10-dic) o todas
+			if not (rc as Dictionary).is_empty() and not outs.has(String(rc.a)): outs.append(String(rc.a))
+	if outs.is_empty(): return {}
+	var full := {}
+	for kind in outs:
+		var n := 0
+		for i in stocks.piles.size():
+			var pl: Dictionary = stocks.piles[i]
+			if int(pl.get("obra", -1)) == int(site.get("id", -2)) and String(pl.tipo) == kind: n += int(pl.n)
+		if n < at: return {}
+		full = {"tipo": kind, "n": n}
+	return full
+
+## El aviso del puesto lleno (puro): qué está lleno y quién lo vacía. "Lleno" o "llena" según el edificio (el revisor:
+## salía "el saladero está llena"); "no hace más", no "no trabaja": el cazador carnea lo cazado, la cabrera ordeña.
+static func full_job_text(site: Dictionary, kind: String, n: int) -> String:
+	var info := Stocks.catalog(kind)
+	var what := String(info.get("varios", info.get("nombre", kind)))
+	var fem: bool = Sites.BUILDINGS.get(String(site.tipo), {}).get("fem", false)
+	var who := "se vacía cuando alguien la usa"
+	for st in ["granero", "almacen", "deposito"]:   # quién la guarda (la tanda de almacenes: el depósito vacía al leñador y la cantera)
+		if (Sites.BUILDINGS[st].get("almacena", []) as Array).has(kind):
+			who = "%s cerca la vacía" % ("un " + String(Sites.BUILDINGS[st].nombre))
+			break
+	if PeopleBalance.FOODS.has(kind): who = "un granero cerca la vacía"
+	return "%s está %s (%d %s): no hace más hasta que se la lleven; %s." % [_cap(Sites.named(String(site.tipo))), "llena" if fem else "lleno", n, what, who]
+
+## ¿Avisar que este puesto se llenó? (puro; PeopleSim/Main guarda `said`, obra → true). Una vez; vuelve a avisar recién
+## si la pila bajó a la mitad (el revisor: con el 90 % cada viaje del granero, que se lleva 6 de 24, lo rearmaba).
+static func full_alert(said: Dictionary, id: int, full_now: bool, below_half: bool, has_workers: bool) -> bool:
+	if not full_now:
+		if below_half: said.erase(id)
+		return false
+	if said.has(id) or not has_workers: return false
+	said[id] = true
+	return true
+
+static func _cap(t: String) -> String:
+	return t.substr(0, 1).to_upper() + t.substr(1) if t != "" else t
+
+static func full_pile_why(stocks: Stocks, job_site: Dictionary) -> String:
+	var tipo := String(job_site.get("tipo", ""))
+	if not tipo in PeopleBalance.CAPPED_JOBS: return ""
+	var piles: Array = Sites.BUILDINGS[tipo].get("pilas", [])
+	if piles.is_empty(): return ""
+	var kind := String(piles[0][0])
+	var cap := Crafts.FULL
+	for i in stocks.piles.size():
+		var pl: Dictionary = stocks.piles[i]
+		if int(pl.get("obra", -1)) == int(job_site.get("id", -2)) and String(pl.tipo) == kind and int(pl.n) >= cap:
+			return "su pila está llena (%d %s): espera que se la lleven" % [int(pl.n), Stocks.catalog(kind).get("varios", Stocks.catalog(kind).get("nombre", kind))]
+	return ""
+
 ## ¿Le alcanza el calor para ir de `from` a la curandera, esperar a la mesa todo su rato (Healing.WAIT_S, al raso y quieto)
 ## y volver a la puerta de su casa con por lo menos FREEZING? (puro; fase 15 de Gemini, R-02) Con el frío que siente
 ## afuera, con el abrigo que lleva; la distancia en línea recta.
@@ -1507,6 +1645,46 @@ static func care_trip_fits(p: Person, air: float, weather: Dictionary, now_d: fl
 	var meters := Vector2(care_pos.x - from.x, care_pos.z - from.z).length() + Vector2(door.x - care_pos.x, door.z - care_pos.z).length()
 	var hours := GameClock.hours_for(meters / maxf(p.speed, 0.1))
 	return Needs.value(p, Needs.WARMTH) + walk * hours + sit * GameClock.hours_for(Healing.WAIT_S) >= PeopleBalance.FREEZING
+
+## Lo de a mano antes de volver (puro; 10-dic, las aldeas de la tanda): lejos de su refugio con el calor justo para volver
+## (`far_cold`) y todavía sin estar helado, lo que le falta con hambre o sed fuertes y queda a AT_HAND_M o menos le gana a
+## volver: "beber" y "comer", primero lo que más falta. Son minutos contra horas de camino. Fermina (4242, día 25): sentada
+## a comer al lado de la pila, con el agua en 9 y a 160 m de su casa, la emergencia (1,4) le ganaba a comer y a tomar;
+## volvió nueve horas con el hambre y la sed en cero y se murió adentro. Helado (bajo FREEZING), no: ahí manda calentarse.
+## Además tiene que llegar y terminar con FREEZING (meal_fits; el revisor: a −10 °C con 17 a 40 de calor iba a la pila, se
+## helaba antes de comer, la cortaban y volvía más lejos y más fría). El asiento se cuenta por lo más lejos que puede quedar
+## (seat_slack) y el tiempo quieto por lo más que puede tardar: así, si acá le alcanza, el corte (PeopleSim._meal_at_hand,
+## con lo que de verdad le queda del plan) también dice que sí, y no se corta y vuelve a elegir.
+static func at_hand_first(p: Person, far_cold: bool, from: Vector3, food_at: Vector3, water_at: Vector3, camp: Vector3 = Vector3.ZERO,
+		air: float = 15.0, weather: Dictionary = {}, now_d: float = 1.0) -> Array:
+	if not far_cold or Needs.value(p, Needs.WARMTH) < PeopleBalance.FREEZING: return []
+	var thirst := Needs.value(p, Needs.THIRST)
+	var hunger := Needs.value(p, Needs.SATIETY)
+	var out: Array = []
+	if water_at != Vector3.INF and thirst < PeopleBalance.URGENT:
+		var wm := Vector2(water_at.x - from.x, water_at.z - from.z).length()
+		if wm <= AT_HAND_M and meal_fits(p, air, weather, now_d, wm + WELL_SPOT_M, (PeopleBalance.PULL_S + PeopleBalance.SIP_S) * PeopleBalance.DRINK_MAX): out.append("beber")
+	if food_at != Vector3.INF and hunger < PeopleBalance.URGENT:
+		var fm := Vector2(food_at.x - from.x, food_at.z - from.z).length()
+		if fm <= AT_HAND_M and meal_fits(p, air, weather, now_d, fm + seat_slack(food_at, camp), PeopleBalance.TAKE_S + PeopleBalance.EAT_S): out.append("comer")
+	if out.size() == 2 and hunger < thirst: out.reverse()
+	return out
+
+## ¿Llega y termina con FREEZING? (puro) `walk_m` metros a la tasa de afuera caminando y `still_s` segundos quieto afuera
+## (agarrar y comer, o el balde y el trago), con lo que lleva puesto. La misma cuenta en el Decider y en el corte. Con 30 o
+## más de calor cuenta ya la velocidad con frío (COLD_SPEED): la puede cruzar en el camino, y el corte, recalculando con la
+## velocidad nueva, decía que ya no llegaba (el segundo revisor: a −3 °C con 35,3 elegía comer y la cortaban a 8 m de la pila).
+static func meal_fits(p: Person, air: float, weather: Dictionary, now_d: float, walk_m: float, still_s: float) -> bool:
+	var walk := minf(outdoor_rate(p, air, weather, now_d, true), 0.0)
+	var still := minf(outdoor_rate(p, air, weather, now_d, false), 0.0)
+	var speed := p.speed * (PeopleBalance.COLD_SPEED if Needs.value(p, Needs.WARMTH) >= PeopleBalance.COLD else 1.0)
+	return Needs.value(p, Needs.WARMTH) + walk * GameClock.hours_for(walk_m / maxf(speed, 0.1)) + still * GameClock.hours_for(still_s) >= PeopleBalance.FREEZING
+
+## Lo más lejos que puede quedar el asiento de la pila donde agarra (puro): si la pila es del campamento (eats_at_camp), en
+## la ronda del campamento (camp_spots: hasta 1,25 veces CAMP_NIGHT_RING del medio); si no, al lado (around, 2,2 m).
+static func seat_slack(food_at: Vector3, camp: Vector3) -> float:
+	if eats_at_camp(food_at, camp): return Vector2(food_at.x - camp.x, food_at.z - camp.z).length() + PeopleBalance.CAMP_NIGHT_RING * 1.25
+	return 2.2 + 1.0
 
 ## `far`: lejos de su refugio con el calor justo para volver (R-08): la emergencia del helado, como bajo FREEZING.
 static func warm_score(p: Person, warms: bool = true, far: bool = false) -> float:
@@ -1748,12 +1926,44 @@ static func ranked(scores: Dictionary, first: String = "") -> Array:
 ## Las piedras de las pilas que pueden ir a los caminos (13c): las libres menos las que todavía esperan
 ## las obras (PROPUESTO: las obras van primero; un pozo o un granero valen más que un camino más rápido).
 static func road_stone_free(stocks: Stocks, sites: Sites) -> int:
+	return works_left(stocks, sites, "piedra")
+
+## Lo libre de `kind` en las pilas menos lo que todavía esperan las obras (puro con los datos; 13c para la piedra de los
+## caminos, 10-dic para los talleres: el aserradero, el horno de tejas, la arquería). Las obras van primero; lo que sobra,
+## sí. `missing` ya descuenta lo que viene en camino, que también está reservado en la pila: no se cuenta dos veces.
+## `owner`: como en Stocks.free_all (lo que ve el taller, con su propio piso).
+static func works_left(stocks: Stocks, sites: Sites, kind: String, owner: int = -1, now: float = -1.0, risky: Callable = Callable()) -> int:
 	if stocks == null: return 0
-	var n := int(stocks.free_all().get("piedra", 0))
+	return maxi(int(stocks.free_all(owner).get(kind, 0)) - works_need(sites, kind, now, risky), 0)
+
+## Lo que todavía esperan de `kind` las obras, sumado (puro con los datos; descuenta lo que ya viene en camino).
+## Sin contar las obras que nadie va a abastecer, como Sites.next_haul: la bloqueada (con `now`) y la que está junto a lobos
+## (`risky`). Si no, una obra junto a una guarida dejaba parado al aserradero mientras hubiera lobos (el revisor del 10-dic).
+static func works_need(sites: Sites, kind: String, now: float = -1.0, risky: Callable = Callable()) -> int:
+	var n := 0
 	if sites:
 		for s in sites.sites:
-			if Sites.in_works(s): n -= maxi(sites.missing(int(s.id), "piedra"), 0)   # la mejora de una casa también es obra (el revisor)
-	return maxi(n, 0)
+			if not Sites.in_works(s): continue
+			if now >= 0.0 and sites.blocked(int(s.id), now): continue
+			if risky.is_valid() and bool(risky.call(s.pos)): continue
+			n += maxi(sites.missing(int(s.id), kind), 0)   # la mejora de una casa también es obra (el revisor)
+	return n
+
+## Por qué espera un taller al que lo que pide se lo llevan las obras (puro).
+static func works_why(kind: String) -> String:
+	return "lo que hay de %s en las pilas lo esperan las obras" % String(Stocks.catalog(kind).get("nombre", kind))
+
+## Lo de peón del que ayuda desde su puesto (10-dic) no le gana a lo que le ganaba esperar en el puesto: la leña de su casa,
+## comer y tomar. Acarrear (0,56) y construir (0,57) le ganaban a la leña con frío y 3 atados (firewood_score 0,557) y a
+## comer con la saciedad entre 39 y 48, que a esperar (0,42) sí le ganan (puro, cambia `scores`).
+static func helper_below_needs(scores: Dictionary) -> void:
+	var wait := float(scores.get("puesto", JOB_IDLE_SCORE))
+	var top := INF
+	for k in ["abastecer", "comer", "beber"]:
+		if float(scores.get(k, 0.0)) > wait: top = minf(top, float(scores[k]))
+	if top == INF: return
+	for k in HELPER_TASKS:
+		if scores.has(k) and float(scores[k]) >= top: scores[k] = top - 0.01
 
 ## ¿Hay un lobo o un jabalí al lado de este cuerpo? (puro con la fauna) De día se lo va a buscar aunque esté en su
 ## guarida o su revolcadero, si los animales no están cerca (la regla del rescate, RESCUE_CLEAR); sin la fauna, la zona.

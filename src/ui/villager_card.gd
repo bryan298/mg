@@ -39,6 +39,7 @@ var _face: TextureRect = null
 var _job: Label = null
 var _home: Label = null                    ## dónde vive y a cuánto de su trabajo (paso 10c)
 var _family: Label = null   ## su pareja, sus hijos y de quién es hijo (11.5·3)
+var _mood_why: Label = null ## lo que le suma y le resta al ánimo ahora (10-dic)
 
 func setup(p_people: People, p_terrain: TerrainData, p_rig: RtsCamera) -> void:
 	people = p_people
@@ -150,6 +151,7 @@ func _refresh() -> void:
 	_set_bar("vida", p.health, health_words(p, float(Clock.day) + Clock.hour / 24.0))
 	var mood := Needs.mood(p)
 	_set_bar("animo", mood, mood_words(p, mood, day + Clock.hour / 24.0))
+	_mood_why.text = UIInfo.mood_lines(Needs.mood_parts(p))   # 10-dic: lo que le suma y lo que le resta ahora (como la aprobación de Manor Lords)
 	_doing.text = "Ahora: " + Plan.describe(p.current_step())
 	var why: PackedStringArray = []
 	for e in p.why.slice(0, 3):
@@ -270,6 +272,12 @@ func _build() -> void:
 	box.add_child(_rule())
 	for k in ["saciedad", "hidratacion", "descanso", "calor", "vida", "animo"]:
 		box.add_child(_bar_row(k, {"saciedad": "Comida", "hidratacion": "Agua", "descanso": "Descanso", "calor": "Calor", "vida": "Vida", "animo": "Ánimo"}[k]))
+	_mood_why = _label("", 12, FADED)   # debajo del ánimo: por qué está así (10-dic)
+	_mood_why.name = "PorQueAnimo"
+	_mood_why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mood_why.tooltip_text = "Lo que le suma y le resta al ánimo ahora. La cara de la barra es el ánimo de días: sigue a este despacio."
+	_mood_why.mouse_filter = Control.MOUSE_FILTER_PASS
+	box.add_child(_mood_why)
 	box.add_child(_rule())
 	_doing = _label("", 15, INK)
 	_doing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

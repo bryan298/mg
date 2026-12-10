@@ -118,3 +118,23 @@ func test_con_el_mar_de_los_dos_lados() -> void:
 		for ix in 41:
 			t.heights[t.idx(ix, iz)] = 0.6 if (ix >= 16 and ix <= 24) else -2.0
 	assert_eq(ShorePlanner.sea_dir(t, Vector3(20, 0, 20), 3.3), Vector3.ZERO)
+
+## El tope por puesto (9-dic): con la pila de sal llena (24), la salina no rastrilla y dice por qué.
+func test_con_su_pila_llena_no_rastrilla() -> void:
+	var s := Sites.new()
+	var id := s.place("salina", Vector3(0, 0, 0))
+	s.get_site(id).estado = "lista"
+	var st := Stocks.new()
+	st.setup([])
+	for e in Sites.yard_piles(s.get_site(id)): st.add_pile(e[0], e[1], e[2], id)
+	for i in st.piles.size():
+		if String(st.piles[i].tipo) == "sal": st.deposit_at(i, "sal", Crafts.FULL)
+	var pp := People.new()
+	var p := pp.add(Person.new())
+	p.born = Person.born_for(30.0, Clock.day)
+	p.position = Vector3(3, 0, 3)
+	p.needs = {"saciedad": 100.0, "hidratacion": 100.0, "descanso": 100.0, "calor": 100.0}
+	p.job = id
+	var d := Decider.choose(p, {"hour": 12.0, "camp": Vector3(-30, 0, 0), "from": p.position, "stocks": st, "sites": s, "day": Clock.day, "air": 20.0, "job": s.get_site(id)})
+	assert_eq(d.why[0][0], "puesto", "con la pila llena, espera")
+	assert_true(d.plan.any(func(x): return "llena" in String(x.get("que", ""))), str(d.plan.map(func(x): return x.get("que", ""))))

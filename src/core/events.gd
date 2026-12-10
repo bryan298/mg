@@ -27,5 +27,11 @@ signal game_saved(slot: String)
 ## Se cargó una partida: el mundo ya está armado y cada sistema con lo suyo.
 signal game_loaded(slot: String)
 
-func say(text: String, kind: String = "info") -> void:
+## El mismo aviso con su lugar (Vector3.INF: sin lugar): un clic en el aviso o en el historial lleva la
+## cámara ahí (la tanda del 10-dic). Lo escucha Notices; `notify` sigue igual para los que ya lo usan.
+signal notify_at(text: String, kind: String, at: Vector3)
+
+## `at`: dónde pasó (opcional), para que el aviso lleve la cámara al lugar.
+func say(text: String, kind: String = "info", at: Vector3 = Vector3.INF) -> void:
+	notify_at.emit(text, kind, at)
 	notify.emit(text, kind)

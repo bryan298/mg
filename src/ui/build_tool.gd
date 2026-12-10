@@ -69,6 +69,7 @@ var _footprint: MeshInstance3D = null   ## la huella en el suelo (como en la ref
 var _foot_ok: StandardMaterial3D = null
 var _foot_bad: StandardMaterial3D = null
 var _zone: ZoneRing = null         ## la zona de trabajo de un edificio de oficio, al ubicarlo (paso 9.3)
+var _reach2: ZoneRing = null       ## el segundo círculo del granero al ponerlo: hasta dónde busca lo que se pudre (la tanda de almacenes)
 ## El cementerio (11.5·4b) se traza: se aprieta en una esquina, se arrastra y se suelta (como el
 ## rectángulo de un campo); R lo gira. Se ajusta a la grilla de tumbas (Cemetery.grid_for).
 var trace_anchor := Vector3.INF
@@ -95,6 +96,8 @@ func setup(p_sites: Sites, p_harvest: Harvest, p_terrain: TerrainData, p_blocked
 	world.add_child(_footprint)
 	_zone = ZoneRing.new()
 	world.add_child(_zone)
+	_reach2 = ZoneRing.new()
+	world.add_child(_reach2)
 	_plots = MeshInstance3D.new()
 	_plots.name = "LugaresDeTumba"
 	_plots.mesh = ImmediateMesh.new()
@@ -164,6 +167,7 @@ func set_active(on: bool, what: String = "") -> void:
 	_ghost = _ghosts.get(tipo)
 	if _footprint: _footprint.visible = false
 	if _zone: _zone.hide_ring()
+	if _reach2: _reach2.hide_ring()
 	if _plots: _plots.visible = false
 	trace_anchor = Vector3.INF
 	trace = {}
@@ -501,7 +505,7 @@ func _turn(delta: float, hook := false) -> void:
 const FAR_WORK_M: float = 70.0
 static func far_text(tipo: String, at: Vector3, lived: Array) -> String:
 	var info: Dictionary = Sites.BUILDINGS.get(tipo, {})
-	if int(info.get("puestos", 0)) <= 0 or lived.is_empty(): return ""
+	if int(info.get("puestos", 0)) <= 0 or lived.is_empty() or tipo in Jobs.LAST: return ""   # el depósito: su gente es lo último que se pone (la tanda de almacenes); lo cosechado llega igual
 	var best := INF
 	for q in lived: best = minf(best, Vector2((q as Vector3).x - at.x, (q as Vector3).z - at.z).length())
 	if best <= FAR_WORK_M: return ""
@@ -649,6 +653,7 @@ func _process(_delta: float) -> void:
 		_ghost.visible = false
 		_footprint.visible = false
 		_zone.hide_ring()
+		_reach2.hide_ring()
 		return
 	var at := _press_at if _press_at != Vector3.INF else _aim(ghost_pos)   # el imán a los caminos: el fantasma va donde iría la obra
 	_face_sea(at)
@@ -680,7 +685,13 @@ func _process(_delta: float) -> void:
 	elif info.get("mercado", false):   # el puesto (10·4c): su radio y un canasto sobre cada casa que va a abastecer
 		var c := at.snapped(Vector3.ONE * 0.5)
 		_zone.show_at(c, Market.RADIUS, terrain, valid, Market.homes_near(sites, c).map(func(h): return [h.pos, "casa"]))
+	elif not Storage.reach_of(tipo).is_empty():   # el almacén, el granero y el depósito (la tanda de almacenes): hasta dónde va a buscar su gente
+		var c := at.snapped(Vector3.ONE * 0.5)
+		var reach := Storage.reach_of(tipo)
+		_zone.show_at(c, float(reach[0]), terrain, valid)
+		if reach.size() > 1: _reach2.show_at(c, float(reach[1]), terrain, valid)
 	else: _zone.hide_ring()
+	if Storage.reach_of(tipo).size() < 2: _reach2.hide_ring()
 	var turn := "se gira sola hacia el mar" if Sites.BUILDINGS[tipo].get("mar", false) else (SNAPPED_TEXT if snapped_road else "%s · rueda 5° · R 90° · clic apretado y arrastrar gira" % angle_text(yaw))   # corto: con "NO: …" y lo de talar se salía de la pantalla   # la salina (11d): la compuerta, siempre al agua
 	if _dragging and not Sites.BUILDINGS[tipo].get("mar", false): turn = "%s · soltá para ponerla · clic derecho cancela el giro (Alt: sin enganche a 45°)" % angle_text(yaw)   # la guía del giro (Manor Lords)
 	if Sites.BUILDINGS[tipo].get("pozo", false): turn = "azul: hay agua debajo · violeta: salobre · " + turn   # 10c
