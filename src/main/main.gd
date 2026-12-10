@@ -262,6 +262,8 @@ func _ready() -> void:
 	Events.world_ready.connect(func(): update_status())
 	Clock.hour_changed.connect(func(_h: int): _check_waiting())   # los que esperan casa en la carpa (7-dic), de hora en hora
 	Clock.hour_changed.connect(func(_h: int): _deliver_gear())   # los arcos del naufragio a la primera cabaña del cazador (7-dic)
+	Clock.hour_changed.connect(func(_h: int): _update_reserve())   # la reserva de grano y gavillas (FoodReserve, 10-dic)
+	Events.world_ready.connect(func(): _update_reserve())
 	Clock.day_changed.connect(func(_d: int): _rebalance_markets())   # el mercado por área (5.51): los puestos sin nada cambian de rubro
 	Clock.day_changed.connect(func(_d: int): _finish_torn_down())   # una desarmada que no tenía dónde dejar lo suyo (8-dic): se vuelve a probar cada día
 	Clock.day_changed.connect(func(d: int):   # el libro de cuentas: el día que terminó (no con la portada: el reloj quieto)
@@ -300,7 +302,7 @@ func _ready() -> void:
 		if r != "" and not _restoring: Events.say(r, "warning" if lost >= 4 else "info"))
 	Clock.day_changed.connect(func(_d: int):   # lo que se arruinó a la intemperie el día que pasó (10-dic): una vez por pila y por día; el almacén solo se promete si lo guarda
 		for e in stocks.take_wet_news():
-			var shelter := "almacén" if Sites.BUILDINGS.almacen.get("almacena", []).has(String(e[0])) else ("granero" if Sites.BUILDINGS.granero.get("almacena", []).has(String(e[0])) else "")   # la harina y las hierbas van al granero (el revisor)
+			var shelter := Stocks.wet_shelter(String(e[0]))   # sin prometer un granero para las hierbas (H16-10)
 			if not _restoring: Events.say(Stocks.wet_words(String(e[0]), int(e[1]), shelter), "warning"))
 	camp_view = CampView.new()
 	camp_view.name = "Campamento"
@@ -1052,6 +1054,11 @@ func _on_site_changed(id: int) -> void:
 ## Los arcos y las flechas del naufragio (7-dic, Archery): a la primera cabaña del cazador terminada, a sus pilas; si no
 ## hay, a la arquería (8-dic: la torre de vigía y la arquería vienen juntas con la casa comunal, y el vigía los busca ahí).
 ## De hora en hora (así también la reciben las partidas de antes de la arquería, que ya tenían la cabaña).
+## La reserva de la aldea (FoodReserve, 10-dic): el grano del molino y de las gallinas y las gavillas de las cabras, que
+## la gente no come, el mercader no lleva y la granja no trilla. Cada hora, con las obras de ahora.
+func _update_reserve() -> void:
+	if stocks and sites: stocks.held_back = FoodReserve.held(sites.sites)
+
 func _deliver_gear() -> void:
 	if stocks == null or sites == null: return
 	if stocks.gear_stash.values().all(func(n): return int(n) <= 0): return

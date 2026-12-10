@@ -258,21 +258,22 @@ func nearest_in(center: Vector3, radius: float, tipo: String, from: Vector3, day
 
 ## Lo que hay para hacer hoy en una zona (los ids): lo que el oficio va a juntar (las hachitas
 ## sobre los árboles de la zona, como en la referencia).
-func ids_in(center: Vector3, radius: float, tipo: String, day: int) -> Array:
+## `now` (horas de juego): con ella, lo que descansa o se pescó de más no cuenta (la ficha del pescador, H16-08).
+func ids_in(center: Vector3, radius: float, tipo: String, day: int, now: float = -1.0) -> Array:
 	var out: Array = []
 	for id in nodes.size():
 		var node: Dictionary = nodes[id]
 		if node.tipo != tipo: continue
 		if absf(node.pos.x - center.x) > radius or absf(node.pos.z - center.z) > radius: continue
-		if ready(id, day) and Vector2(node.pos.x - center.x, node.pos.z - center.z).length() <= radius: out.append(id)
+		if ready(id, day, now) and Vector2(node.pos.x - center.x, node.pos.z - center.z).length() <= radius: out.append(id)
 	return out
 
 ## Cuánto queda para hacer hoy en una zona (para el panel: "quedan 14 árboles").
-func left_in(center: Vector3, radius: float, tipo: String, day: int) -> int:
+func left_in(center: Vector3, radius: float, tipo: String, day: int, now: float = -1.0) -> int:
 	var n := 0
 	for id in nodes.size():
 		var node: Dictionary = nodes[id]
-		if node.tipo != tipo or not ready(id, day): continue
+		if node.tipo != tipo or not ready(id, day, now): continue
 		if Vector2(node.pos.x - center.x, node.pos.z - center.z).length() <= radius: n += 1
 	return n
 

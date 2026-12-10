@@ -13,6 +13,9 @@ extends RefCounted
 const BOW_SHOTS: int = 120      ## los tiros que aguanta un arco (en Farthest Frontier dura 11 años de juego: acá, por uso)
 const QUIVER: int = 10          ## las flechas que lleva en el carcaj
 const LOW: int = 2              ## con menos, va a buscar más antes de salir (lo que gasta en una presa)
+## El arco que se devuelve (H16-01): con menos de esta parte de sus tiros está gastado y se tira (devolverlo a la pila
+## era arreglarlo gratis: el que lo saca lo carga entero). PROPUESTO.
+const RETURN_BOW_FROM: float = 0.5
 
 ## ¿Puede tirar? (con arco y alguna flecha)
 static func armed(p) -> bool:
@@ -42,3 +45,22 @@ static func wait_why(p, bow_free: int, arrows_free: int) -> String:
 static func gear_text(p) -> String:
 	if int(p.bow_shots) <= 0: return "Sin arco."
 	return "Arco (le quedan %d tiros) y %d %s." % [int(p.bow_shots), int(p.arrows), "flecha" if int(p.arrows) == 1 else "flechas"]
+
+## ¿Este puesto usa arco? El cazador y el vigía de la torre (H16-01, 10-dic).
+static func uses_bow(tipo: String) -> bool:
+	return tipo == "cazador" or bool(Sites.BUILDINGS.get(tipo, {}).get("vigia", false))
+
+## Devuelve a las pilas el arco y las flechas de quien ya no los usa (H16-01 de la fase 16 de Gemini, 10-dic: el cazador
+## que cambiaba de oficio o se moría se quedaba con el equipo y la cabaña sin arcos; en las cuatro aldeas, ni una presa
+## en los años 2 y 3). Las flechas, todas; el arco, si le quedan RETURN_BOW_FROM de sus tiros. `near`: dónde dejarlos
+## (la pila de su tipo más cerca: Stocks.put_back). Devuelve [arcos, flechas] devueltos.
+static func return_gear(p, stocks, near: Vector3) -> Array:
+	var bows := 0
+	var arrows := int(p.arrows)
+	if int(p.bow_shots) >= int(ceil(float(BOW_SHOTS) * RETURN_BOW_FROM)): bows = 1
+	if stocks:
+		if bows > 0: stocks.put_back("arco", 1, near)
+		if arrows > 0: stocks.put_back("flechas", arrows, near)
+	p.bow_shots = 0
+	p.arrows = 0
+	return [bows, arrows]

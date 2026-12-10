@@ -767,7 +767,7 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		if info.get("caza", false):   # el cazador (12b): un medallón sobre cada presa de su zona
 			if wildlife: marks = prey_marks(wildlife, c, float(info.zona))
 		elif harvest:
-			for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day): marks.append([harvest.mark_pos(id), harvest.nodes[id].tipo])
+			for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day, float(Clock.day) * 24.0 + Clock.hour): marks.append([harvest.mark_pos(id), harvest.nodes[id].tipo])   # sin lo agotado (H16-08)
 		_zone.show_at(c, float(info.zona), terrain, ok, marks)
 	elif Storage.is_store(s):   # hasta dónde va a buscar su gente (la tanda de almacenes); el granero, también lo que se pudre
 		var reach := Storage.reach_of(String(s.tipo))
@@ -863,13 +863,18 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 		_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED if _zone_text.text.count("No hay") >= maxi(Crafts.recipes(String(s.tipo)).size(), 1) or _zone_text.text.contains("hambre") or _zone_text.text.contains("Agotado") else UIStyle.INK_SOFT)   # con dos recetas (el ahumadero), rojo solo si a las dos les falta
 	else:
 		var tipo: String = String(info.cosecha)
-		var left: int = harvest.left_in(Sites.zone_center(s), float(info.zona), tipo, Clock.day) if harvest else 0
+		var now_h := float(Clock.day) * 24.0 + Clock.hour   # lo que descansa o se pescó de más no cuenta (H16-08)
+		var left: int = harvest.left_in(Sites.zone_center(s), float(info.zona), tipo, Clock.day, now_h) if harvest else 0
 		var what: Array = {"arbol": ["árbol", "árboles"], "bayas": ["mata con bayas", "matas con bayas"], "roca": ["roca", "rocas"], "pesca": ["lugar de pesca", "lugares de pesca"]}.get(tipo, [tipo, tipo])
 		var sprouts: int = harvest.sprouts_in(Sites.zone_center(s), float(info.zona)) if harvest and tipo == "arbol" else 0
 		var frozen: bool = left == 0 and tipo == "pesca" and harvest and harvest.why_none(Sites.zone_center(s), float(info.zona), "pesca", Clock.day, -1.0) == "helado"
+		var rest_why: String = harvest.why_none(Sites.zone_center(s), float(info.zona), "pesca", Clock.day, now_h) if left == 0 and tipo == "pesca" and harvest and not frozen else ""
 		if frozen:   # el lago, helado en invierno (11b): no es que no haya peces
 			_zone_text.text = "El lago está helado: en invierno se pesca en el mar."
 			_zone_text.add_theme_color_override("font_color", UIStyle.INK_RED)
+		elif rest_why == "agotado" or rest_why == "descansa":   # H16-08: no es que no haya lugares, es que se pescó de más
+			_zone_text.text = "Se pescó de más: los peces de su zona vuelven de a poco." if rest_why == "agotado" else "Los lugares de pesca de su zona descansan unas horas."
+			_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)
 		elif left == 0 and (sprouts > 0 or (tipo == "arbol" and bool(s.get("replantar", false)))):   # replantar: no hay qué talar, pero crecen retoños
 			_zone_text.text = ("No quedan árboles en su zona: crecen %d %s." % [sprouts, "retoño" if sprouts == 1 else "retoños"]) if sprouts > 0 else "No quedan árboles en su zona: replanta lo talado (crecen en %d días)." % Harvest.SPROUT_GROW_DAYS
 			_zone_text.add_theme_color_override("font_color", UIStyle.INK_SOFT)

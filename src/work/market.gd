@@ -21,8 +21,9 @@ const FIREWOOD_TRIP_MIN: int = 2
 ## guarda no lo saca nadie; y la gente que todavía va sola a buscar tiene que encontrar). El revisor.
 const PILE_FLOOR_FOOD: int = 6
 const PILE_FLOOR_FIREWOOD: int = 6
-## Lo que se pudre rápido no va al puesto (las bayas, el pescado fresco: como el granero, 10c).
-const MIN_SHELF_DAYS: float = 10.0
+## Lo que se pudre rápido no va al puesto (las bayas, el pescado fresco: como el granero, 10c). Era 10: el pan (8 días)
+## no entraba nunca y el puesto se llama "verduras y pan" (H16-03 de la fase 16 de Gemini, 10-dic). Con 8 entra solo el pan.
+const MIN_SHELF_DAYS: float = 8.0
 
 ## El reparto (10·4b, como Farthest Frontier): el puesto abastece las casas cuya puerta queda a menos de
 ## RADIUS m (propuesto, docs/ALDEANOS.md 5.18) y que no tienen otro puesto más cerca. Cuando una de esas
@@ -77,15 +78,19 @@ static func supply(stocks: Stocks, sites: Sites = null) -> Dictionary:
 	var stalls := {}
 	if sites:
 		for x in sites.sites: if x.has("rubro"): stalls[int(x.id)] = x
+	var fbk := stocks.free_by_kind()   # sin la reserva de la aldea (FoodReserve, 10-dic): el grano del molino no va al puesto
 	for i in stocks.piles.size():
 		var pile: Dictionary = stocks.piles[i]
 		var kind := String(pile.tipo)
 		var owner := int(pile.get("obra", -1))
+		if Stocks.is_food(kind) and int(fbk.get(kind, 0)) <= 0: continue
 		if stalls.has(owner):   # la ropa del puesto de paños (la comida y la leña del puesto están en la obra: abajo)
 			if Marketplace.CLOTHES.has(kind) and String(stalls[owner].rubro) == "panos" and not bool(pile.get("cerrada", false)): out["panos"] += int(pile.n)
 			continue
 		if Stocks.is_food(kind) and float(PeopleBalance.FOODS[kind].get("vida", 999.0)) >= MIN_SHELF_DAYS:
-			out["pescado" if Marketplace.MEAT_FISH.has(kind) else "verduras"] += maxi(stocks.free_of(i) - PILE_FLOOR_FOOD, 0)
+			var n := mini(maxi(stocks.free_of(i) - PILE_FLOOR_FOOD, 0), int(fbk[kind]))   # no más de lo que sobra de la reserva (el revisor)
+			fbk[kind] = int(fbk[kind]) - n
+			out["pescado" if Marketplace.MEAT_FISH.has(kind) else "verduras"] += n
 		elif PeopleBalance.is_fuel(kind): out["lena"] += maxi(stocks.free_of(i) - PILE_FLOOR_FIREWOOD, 0)
 		elif Marketplace.CLOTHES.has(kind): out["panos"] += maxi(stocks.free_of(i), 0)
 	for id in stalls:   # lo que ya está en los mostradores
@@ -390,6 +395,7 @@ static func food_choices(s: Dictionary, stocks: Stocks, granaries: Dictionary = 
 	var spare := {}   # tipo → lo que sobra en todas sus pilas
 	var near := {}    # tipo → la distancia a su pila más cerca que da un viaje
 	var lasts := {}   # tipo → ¿es comida que dura? (se mira una vez por tipo, no por pila)
+	var fbk := stocks.free_by_kind()   # sin la reserva de la aldea (FoodReserve, 10-dic)
 	for i in stocks.piles.size():
 		var extra := stocks.free_of(i) - PILE_FLOOR_FOOD
 		if extra <= 0: continue
@@ -398,6 +404,9 @@ static func food_choices(s: Dictionary, stocks: Stocks, granaries: Dictionary = 
 		if s.has("rubro") and not Marketplace.food_of_rubro(kind, String(s.rubro)): continue   # su rubro antes de mirar qué queda cerca (el revisor: el pescado lejos no se traía nunca)
 		if not lasts.has(kind): lasts[kind] = Stocks.is_food(kind) and float(PeopleBalance.FOODS[kind].get("vida", 999.0)) >= MIN_SHELF_DAYS
 		if not lasts[kind] or granaries.has(int(pile.get("obra", -1))): continue
+		extra = mini(extra, int(fbk.get(kind, 0)))   # no más de lo que sobra de la reserva de la aldea (FoodReserve; el revisor: con la mitad reservada llevaba de más)
+		if extra <= 0: continue
+		fbk[kind] = int(fbk[kind]) - extra
 		spare[kind] = int(spare.get(kind, 0)) + extra
 		if extra >= FOOD_TRIP_MIN:
 			var d: float = Vector2(pile.uso.x - s.pos.x, pile.uso.z - s.pos.z).length()

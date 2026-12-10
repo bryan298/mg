@@ -4977,6 +4977,34 @@ y el contrato en `docs/CONTRATO_GEMINI.md`. Se integraron en la rama `gemini-ald
   pierde el foco. Ahora le entrega el clic directo a su ventana (`root.push_input`). Las otras sondas que hacen clic de
   la misma manera pueden fallar igual con la máquina cargada: si una falla en el lote y sola pasa, mirar esto primero.
 
+## La fase 16 de Gemini: las fuentes de comida (10 de diciembre, a la noche)
+
+- **La auditoría** (`revision_gemini_fase_16.md`): midió cada fuente de comida en las 4 aldeas y propuso cinco nuevas.
+  Sus 10 errores son reales en el código; dos tienen parte de diseño (el trigo de otoño y el grano crudo).
+- **Los arreglos:**
+  - El arco y las flechas vuelven a las pilas al dejar el puesto o al morir (`Archery.return_gear`,
+    `PeopleSim.return_idle_gear`). Un arco con menos de la mitad de sus tiros se tira (PROPUESTO).
+  - Quien se calienta con hambre o sed fuertes sale apenas tiene calor para ir y volver, si hay afuera lo que le falta.
+  - El puesto "verduras y pan" lleva pan.
+  - Lo puesto en un corral sin animales se recoge.
+  - Los carteles de los corrales dicen lo que de verdad falta, y el gallinero se llena.
+  - La ficha del pescador no cuenta lo agotado.
+  - La segunda ración de una sentada no borra la comida más vieja.
+  - El aviso de las hierbas mojadas no promete el granero.
+- **La reserva de la aldea** (`FoodReserve`, pedido del usuario):
+  - qué guarda: el grano del molino y de las gallinas y las gavillas de las cabras;
+  - quién no la toca: la gente no la come, el mercader no la lleva y la granja no la trilla;
+  - la salida de emergencia: con hambre fuerte y nada más, se come (el revisor: si no, se morían al lado del grano);
+  - lo que cuentan los días de comida y la regla de la emulación: solo lo comible.
+- **Lo que se vio en la emulación:**
+  - Mejora el pan, pero no lo bastante.
+  - Las gavillas guardadas para las cabras se pudren a la mitad antes del invierno.
+  - La caza se corta porque nadie la atiende, no por el arco.
+  - Queda para decidir (POR_MEDIR).
+- **Las cinco fuentes nuevas:** el plan está en `docs/FUENTES_COMIDA.md`, el arte es el lote 12 de Gemini y los prompts
+  de referencia están en `docs/referencias/prompt_fuentes_comida.md`. Van una por vez: secadero, marisqueo, nasas,
+  huerta y cerdos.
+
 ## Lo que sigue
 
 - **La auditoría estructura por estructura** (pedido del usuario, 6-dic): que cada una funcione sola y con las ligadas (el almacén y el granero, siempre). El cazador: bien puesto ya caza y produce (5.38); con la cabaña lejos de la comida todavía caza poco, y eso espera decisiones del usuario (la zona sola sobre el manchón, el aviso de cabaña lejos, la carne que se pudre). Después sigue la leña: leñador, leñera y aserradero. Sin emular años: solo pruebas, sondas y fotos; al final, una emulación de todo junto.

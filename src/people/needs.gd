@@ -69,11 +69,14 @@ static func speed_factor(p: Person) -> float:
 
 ## Come una ración de `kind` (PeopleBalance.FOODS): sacia, cambia la sed y queda en sus
 ## últimas comidas (para la variedad).
-static func eat(p: Person, kind: String) -> void:
+## `remember`: si cuenta como una comida para la variedad. La segunda o tercera ración de la misma sentada, no (antes
+## se anotaba y después se sacaba, pero al anotarla ya se había borrado la más vieja: H16-09, 10-dic).
+static func eat(p: Person, kind: String, remember: bool = true) -> void:
 	var f: Dictionary = PeopleBalance.FOODS.get(kind, {})
 	if f.is_empty(): return
 	set_value(p, SATIETY, value(p, SATIETY) + float(f.sacia))
 	set_value(p, THIRST, value(p, THIRST) + float(f.sed))
+	if not remember: return
 	p.meals.append(kind)
 	while p.meals.size() > PeopleBalance.MEALS_REMEMBERED: p.meals.pop_front()
 

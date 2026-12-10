@@ -240,6 +240,7 @@ func step(delta: float) -> void:
 			homes_dirty = true
 			_rethink_idle(ch)
 			jobs_changed.emit(ch)
+		return_idle_gear()   # el arco y las flechas de quien ya no caza ni vigila (H16-01)
 		# Una obra nueva (o una mejora): los que solo iban a esperar a algún lado deciden de nuevo, como con un puesto o una
 		# casa nueva (la auditoría del 7-dic: el boyero que se acababa de ir a esperar al campamento se quedaba ahí una hora
 		# con la choza nueva puesta, no apartaba el arrastre del buey y los peones se llevaban los troncos a mano)
@@ -977,8 +978,7 @@ func _run(p: Person, t: float) -> float:
 				return 0.0
 			var ate: String = p.carry
 			var seconds := SaveGame.whole(st, "mas", 0) > 0   # la segunda o tercera de la misma sentada
-			Needs.eat(p, ate)
-			if seconds and not p.meals.is_empty(): p.meals.pop_back()   # una sentada es una comida para la variedad (el revisor)
+			Needs.eat(p, ate, not seconds)   # una sentada es una comida para la variedad (el revisor; H16-09)
 			stats.meals += 1
 			if stocks: stocks.mark_eaten(ate)
 			if sites and p.home >= 0 and not seconds: sites.note_meal(p.home, ate, float(Clock.day) + Clock.hour / 24.0)   # la variedad de la casa (5.23)
@@ -1524,6 +1524,10 @@ const INSIDE_M: float = 4.0        ## a cuánto de la puerta cuenta como adentro
 func warmed_up(p: Person, spent: float, cap: float) -> bool:
 	var warmth := Needs.value(p, Needs.WARMTH)
 	if warmth >= PeopleBalance.WARM_ENOUGH: return true
+	# Con sed o hambre fuertes y nada adentro, sale apenas tiene calor para ir y volver, aunque no haya pasado el rato
+	# (H16-02 de la fase 16 de Gemini, 10-dic: el rato iba primero y Nuño se murió de hambre adentro, con calor 75 y
+	# 1.518 raciones en las pilas)
+	if _by_own_fire(p) and _needs_outside(p) and warmth >= _warmth_to_go_out(p): return true
 	if spent < cap: return false
 	if not _by_own_fire(p) or spent >= cap * PeopleBalance.WARM_HEARTH_MAX: return true
 	if _needs_outside(p): return warmth >= _warmth_to_go_out(p)
@@ -1557,8 +1561,9 @@ func _by_own_fire(p: Person) -> bool:
 
 ## Con sed o hambre fuertes y nada adentro para eso.
 func _needs_outside(p: Person) -> bool:
-	if Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT and sites.water_free(p.home) <= 0: return true
-	return Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT and sites.pantry_free_all(p.home).is_empty()
+	# y que haya afuera lo que le falta (el revisor del 10-dic: con H16-02 salía al frío a buscar lo que no hay)
+	if Needs.value(p, Needs.THIRST) < PeopleBalance.URGENT and sites.water_free(p.home) <= 0 and has_water(): return true
+	return Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT and sites.pantry_free_all(p.home).is_empty() and _food_left()
 
 func _eat_drink_inside(p: Person) -> void:
 	if sites == null or p.home < 0: return
@@ -1868,7 +1873,7 @@ func _starving(p: Person) -> bool:
 ## ¿Hay comida para ir a comer? En las pilas o, si no, en un puesto de mercado al que se llega (10·4: el
 ## revisor del pulido; si no, el hambre no cortaba la espera ni despertaba con el puesto lleno).
 func _food_left(p: Person = null) -> bool:
-	if stocks != null and not stocks.available().is_empty(): return true
+	if stocks != null and not stocks.available(true).is_empty(): return true   # con la reserva: en el hambre se come (FoodReserve)
 	if p != null and sites != null and p.home >= 0 and not sites.pantry_free_all(p.home).is_empty(): return true   # la despensa de su casa (revisión de Gemini, 8-dic: con las pilas vacías no se despertaba con la despensa llena)
 	return sites != null and not Market.stall_to_eat(sites, Vector3.ZERO, now_hours()).is_empty()
 
@@ -3497,6 +3502,7 @@ func _release_rescuers_of(p: Person) -> void:
 func die(p: Person, cause: String) -> void:
 	if people.get_person(p.id) == null: return
 	_drop(p)   # suelta lo reservado y devuelve lo que tenía en la mano
+	if int(p.bow_shots) > 0 or int(p.arrows) > 0: Archery.return_gear(p, stocks, p.position)   # su arco y sus flechas vuelven a las pilas (H16-01)
 	_release_rescuers_of(p)   # quien lo llevaba al hombro o iba a buscarlo (fase 14 de Gemini)
 	_fallen_frame = -1
 	_rescues_frame = -1
@@ -3524,6 +3530,17 @@ func die(p: Person, cause: String) -> void:
 		Events.say("%s murió de %s, a los %d años." % [who, old, years], "info", p.position)
 	else:
 		Events.say("%s murió (%s)." % [who, cause], "danger", p.position)
+
+## El arco y las flechas de quien ya no tiene un puesto que los use vuelven a las pilas (H16-01 de la fase 16 de
+## Gemini, 10-dic). Se mira con cada reparto de puestos: así cubre todo lo que deja a alguien sin su puesto (otro
+## reparto, la obra demolida, la enfermedad), no solo Jobs.assign. Lo hace cerca de donde estaba su puesto.
+func return_idle_gear() -> void:
+	if stocks == null or people == null: return
+	for p in people.all():
+		if int(p.bow_shots) <= 0 and int(p.arrows) <= 0: continue
+		var s: Dictionary = sites.get_site(int(p.job)) if sites and int(p.job) >= 0 else {}
+		if not s.is_empty() and Archery.uses_bow(String(s.tipo)): continue
+		Archery.return_gear(p, stocks, p.position)
 
 ## Le da un plan ya armado (un evento, una huida, una prueba): corta lo que hacía y sigue este.
 func assign(p: Person, plan: Array, why: Array = []) -> void:

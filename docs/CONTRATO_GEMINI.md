@@ -145,10 +145,38 @@ el terreno y lo dibuja por celdas de 64 m (un MultiMesh por modelo y por celda).
 - Todavía no entraron: el shader plano del lote 11 (lo reemplazaron los módulos 3D), los módulos de invierno (la nieve
   ya cae sobre los módulos como sobre las obras) y la cerca de camino.
 
+## Lote 12: las fuentes de comida nuevas (pedido del 10-dic)
+
+El diseño está en `docs/FUENTES_COMIDA.md` y las imágenes de referencia, en `docs/referencias/prompt_fuentes_comida.md`:
+el usuario las genera y se las pasa. **Primero las imágenes, después los modelos.** Mismas reglas que los lotes 5 a 9:
+origen en el suelo, frente hacia +Z, los nodos con nombre que se listan acá, y antes y después con `sonda_modelo`.
+Los colores lisos se juntan solos al importar (sección de rendimiento); lo que tiene que quedar aparte (vidrio, agua,
+lo que brilla) va con esos nombres de material.
+
+Los talleres son lugares de trabajo **abiertos** (sin paredes, puerta ni techo de choza): decisión del usuario, 7-dic.
+
+| Archivo | Qué es | Nodos con nombre (el código los prende y apaga) |
+|---|---|---|
+| `buildings/salmar/secadero.glb` | bastidores de palos (*hjell*), ~4 × 3 m | `Pescado_Fresco`, `Pescado_Seco` (lo colgado, ocultos si está vacío) |
+| `buildings/salmar/armazon_secadero.glb` | la obra: las patas sin los palos largos | — |
+| `buildings/salmar/pila_pescado_seco.glb` | atados de pescado seco sobre una tarima | `Nivel_1`, `Nivel_2`, `Nivel_3` como las otras pilas |
+| `buildings/salmar/mariscador.glb` | cobertizo de troncos de deriva con techo de turba, cestas | — |
+| `buildings/salmar/armazon_mariscador.glb` | su obra | — |
+| `ground/salmar/roca_marisco.glb` | roca de costa con mejillones y lapas | `Lleno`, `Raspado` (uno u otro) |
+| `buildings/salmar/pila_marisco.glb` | cestas con marisco | `Nivel_1..3` |
+| `buildings/salmar/nasa.glb` | nasa cónica de mimbre atada a una estaca | `Sumergida`, `Levantada`, `Rota` |
+| `buildings/salmar/pila_anguila.glb` | tina con anguilas | `Nivel_1..3` |
+| `buildings/salmar/pila_anguila_ahumada.glb` | anguilas ahumadas colgadas de una vara | `Nivel_1..3` |
+| `buildings/salmar/huerta.glb` | dos surcos de ~3 × 1.2 m con cerca baja | `Cerrada`, `Abierta`, `Brotes`, `Creciendo`, `Madura`, `Helada` (una a la vez) |
+| `buildings/salmar/casa.glb` y `casa_piedra.glb` | las del lote 0 v2, con un Empty `Huerta` | `Huerta`: donde va `huerta.glb` (posición y giro); los surcos que ya traen, aparte en un nodo `Surcos` para poder ocultarlos |
+| `buildings/salmar/porqueriza.glb` | cobertizo bajo de troncos y turba con corral de barro, comedero | `Comedero`, `Puerta` (Empties: dónde come y por dónde salen) |
+| `buildings/salmar/armazon_porqueriza.glb` | su obra | — |
+| `animals/cerdo.glb` | cerdo medieval peludo, distinto del jabalí (sin colmillos, más redondo), y su cría más chica | contrato de animales (lotes 3 y 4): el esqueleto del jabalí (28 huesos, mismos nombres), las animaciones con los nombres de `WildlifeView` y `PensView` (`quieto`, `caminar`, `trotar`, `hozar`, `echado`, `echarse`, `comer`, `morir`) y el material `Pelaje` para teñir cada uno |
+
 ## Lo que va a venir
 
-Gemini siguió trabajando después del mapa de lotes. Al 10-dic, el lote 0 v2 y los lotes 11 entraron (arriba), y estos
-todavía no están en el juego:
+Gemini siguió trabajando después del mapa de lotes. Al 10-dic, el lote 0 v2 y los lotes 11 entraron (arriba). El lote 12
+es un pedido nuevo (arriba). Estos todavía no están en el juego:
 
 - **Lote 10**: el bote, el naufragio, la carretilla, la rastra, la cuna, el jergón, la mortaja, los cultivos y los
   9 árboles. Reemplazan modelos que ya existen, así que se integran como los lotes 5 a 9. Hay que respetar el contrato de

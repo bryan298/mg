@@ -228,7 +228,7 @@ func _process(delta: float) -> bool:
 				log.append("<!-- día %d: %s -->" % [clock.day, text]))
 		root.get_node("/root/Events").person_died.connect(func(id, n, c):
 			deaths.append([clock.day, n, c, m.stocks.total(), String(last_seen.get(id, ""))])
-			if c in ["hambre", "sed"] and m.stocks.total() > 0 and c == "hambre": _fail("%s murió de hambre con %d raciones en las pilas" % [n, m.stocks.total()])
+			if c in ["hambre", "sed"] and m.stocks.edible_total() > 0 and c == "hambre": _fail("%s murió de hambre con %d raciones en las pilas" % [n, m.stocks.edible_total()])   # sin la reserva del molino y las gallinas (FoodReserve)
 			if c == "sed": _fail("%s murió de sed con el pozo a %s" % [n, "mano" if not m.people_sim.water.is_empty() else "ninguna parte"])
 			var seen := String(last_seen.get(id, ""))   # "(leña adentro 0.0)" o, desde 5.30, "(leña adentro 0.0, despensa …)": el revisor del 6-dic
 			if c == "frío" and "se calienta en su choza, adentro" in seen and not ("(leña adentro 0.0)" in seen or "(leña adentro 0.0," in seen): _fail("%s murió de frío adentro de su choza, con leña" % n))

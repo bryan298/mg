@@ -52,6 +52,19 @@ primera tanda 158/31 · cierre de la auditoría 1 143/22. La pausa de
     camino (el imán, `BuildTool.YARD_GAP`). La puerta sigue donde estaba (`"puerta": 3.1`). El barrio se estira: mirar
     cuánto más se camina a comer, al pozo y al trabajo (las muertes de frío y de sed de ida y vuelta) y si el jugador
     emulado sigue encontrando lugar para las casas (con radio 4,5 en la vitrina entran 23 chozas donde entraban 30).
+  - **Los arreglos de la fase 16 de Gemini** (10-dic, la tarde): la reserva de grano del molino y de las gallinas y de
+    gavillas de las cabras (FoodReserve), el arco que vuelve a la cabaña (H16-01), salir del fuego a comer o tomar
+    apenas hay calor (H16-02), el pan en el mercado (H16-03) y los carteles de los corrales.
+  - **Medido el 10-dic a la tarde**, todo junto (sin la casa del pescador, patios, fase 16), 4 aldeas de 84 días:
+    - **Gente:** 0/30/32/35 = 97. Antes de los arreglos, en la corrida de Gemini del mismo día, 0/31/32/32 = 95: sin
+      retroceso.
+    - **La 77** se sigue extinguiendo cuando se le acaba la comida (27 de hambre y 15 de frío). Las otras tres tienen 1,
+      2 y 2 muertes.
+    - **Pan:** 0/6/21/36 (antes 0/9/12/6). Pero la gente sigue comiéndose el 80–90 % del grano crudo: la reserva solo
+      guarda 6 por molino y lo de las gallinas.
+    - **La caza:** la cabaña tuvo cazador 10 a 15 días de 84 y nadie esperó por falta de arco. Lo que corta la caza en
+      los años 2 y 3 es que el jugador emulado no la atiende (los cupos), no el arco: Gemini se equivocó en la causa,
+      aunque el arco atrapado era real.
   - el jugador emulado no mejora graneros ni elige recetas ni apaga lo que guarda un almacén (no lo sabe hacer): esas
     tres cosas solo se prueban en las pruebas y jugando.
 

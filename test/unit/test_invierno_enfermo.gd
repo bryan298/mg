@@ -208,6 +208,22 @@ func test_junto_al_fuego_hasta_entrar_en_calor() -> void:
 	assert_false(sim.warmed_up(a, cap * 1.5, cap), "con sed y sin agua adentro, pero sin calor para ir y volver: todavía no")
 	a.needs.calor = need
 	assert_true(sim.warmed_up(a, cap * 1.5, cap), "con calor para ir y volver, sale a buscar agua")
+	assert_true(sim.warmed_up(a, cap * 0.3, cap), "aunque no haya pasado el rato (H16-02): la sed no espera")
+	a.needs.hidratacion = 100.0
+	s.get_site(hut)["despensa"] = {}
+	a.needs.saciedad = 10.0
+	a.needs.calor = PeopleBalance.WARM_TO_GO_OUT
+	assert_true(sim.warmed_up(a, cap * 0.3, cap), "con hambre fuerte, la despensa vacía y calor para salir: sale (H16-02, Nuño)")
+	a.needs.calor = PeopleBalance.WARM_TO_GO_OUT - 1.0
+	assert_false(sim.warmed_up(a, cap * 0.3, cap), "sin calor para salir, todavía no")
+	var food_n: Array = []
+	for pl in sim.stocks.piles:
+		food_n.append(int(pl.n))
+		if Stocks.is_food(String(pl.tipo)): pl.n = 0
+	a.needs.calor = PeopleBalance.WARM_TO_GO_OUT
+	assert_false(sim.warmed_up(a, cap * 0.3, cap), "sin comida en ningún lado: no sale al frío en vano (el revisor)")
+	for i in sim.stocks.piles.size(): sim.stocks.piles[i].n = food_n[i]
+	a.needs.saciedad = 100.0
 	a.needs.hidratacion = 100.0
 	a.needs.calor = 30.0
 	s.get_site(hut)["lena"] = 0.0

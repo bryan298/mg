@@ -94,6 +94,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	# con 167 raciones en las pilas yendo cinco horas a buscar bayas, que eran lo que menos había comido)
 	if stocks and Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT:
 		var near := nearest_food(stocks, from, ctx)
+		if near == "" and food == "": near = nearest_food(stocks, from, ctx, true)   # sin otra cosa, la reserva del molino y los animales (FoodReserve): en el hambre se come
 		if near != "": food = near
 	var eat_home := false
 	if not pantry.is_empty():
@@ -236,7 +237,8 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			if farm_job.is_empty():
 				thresh_pile = stocks.pile_of("gavilla", job_site.pos)
 				if thresh_pile >= 0 and ctx_sites and ctx_sites.blocked(int(job_site.id), now): thresh_pile = -1
-			idle_why = "" if not farm_job.is_empty() or thresh_pile >= 0 else farm_wait(fields, job_site, season, stocks)
+				if thresh_pile >= 0 and not threshes(stocks): thresh_pile = -2   # las gavillas de las cabras para el invierno (FoodReserve, 10-dic)
+			idle_why = "" if not farm_job.is_empty() or thresh_pile >= 0 else (KEEP_SHEAVES_WHY if thresh_pile == -2 else farm_wait(fields, job_site, season, stocks))
 			scores["oficio" if idle_why == "" else "puesto"] = JOB_SCORE if idle_why == "" else JOB_IDLE_SCORE
 		elif info.has("sala"):   # el saladero (11e): sala el pescado fresco con la sal que guarda adentro
 			salt_left = Sites.salt_for_fish(job_site)
@@ -299,7 +301,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 						if int(stocks.piles[i].get("obra", -1)) == int(job_site.id) and String(stocks.piles[i].tipo) == String(rc.a): mine = int(stocks.piles[i].n)
 					c["pierde"] = 1.0 - float(mine) / maxf(float(rc.meta), 1.0)
 				if pick.is_empty() or float(c.pierde) > float(pick.pierde): pick = c
-			idle_why = (Crafts.combined_why(whys) if not made.is_empty() else Crafts.MILK_ONLY_WHY) if pick.is_empty() else ""
+			idle_why = ((pen_why if pen_why != "" else (Crafts.combined_why(whys) if not made.is_empty() else Crafts.MILK_ONLY_WHY))) if pick.is_empty() else ""   # lo del corral primero (H16-07): sin gavillas, no "en su ficha está la leche"
 			wait_help = (pick.is_empty() and short and not made.is_empty()) or (made.is_empty() and pen_why.begins_with("su pila está llena"))   # el corral con "leche" elegida y la pila de leche llena, como el gallinero (el revisor)
 			if idle_why == "" and info.has("yacimiento") and ctx_sites and ctx_sites.deposits.left_for(job_site) <= 0: idle_why = Deposits.empty_why(String(info.yacimiento))   # agotado (7-dic, Deposits)
 			if idle_why == "" and ctx_sites and ctx_sites.blocked(int(job_site.id), now): idle_why = "no llegan al taller"
@@ -1585,6 +1587,9 @@ static func full_output(stocks: Stocks, site: Dictionary, at: int = Crafts.FULL)
 	elif info.has("taller") or info.has("recetas"):
 		for rc in Crafts.chosen(site):   # las que hace: la elegida en la ficha (10-dic) o todas
 			if not (rc as Dictionary).is_empty() and not outs.has(String(rc.a)): outs.append(String(rc.a))
+	if Livestock.is_pen(tipo):   # lo que dan los animales (H16-07): el gallinero y el corral con la leche elegida paran al llenarse
+		var da := String(Livestock.info(tipo).get("da", ""))
+		if da != "" and not outs.has(da): outs.append(da)
 	if outs.is_empty(): return {}
 	var full := {}
 	for kind in outs:
@@ -1875,10 +1880,10 @@ static func near_foods(stocks: Stocks, from: Vector3, ctx: Dictionary = {}) -> A
 		closest = minf(closest, d)
 	return dist.keys().filter(func(k): return float(dist[k]) <= closest + PeopleBalance.HOME_EAT_SLACK)
 
-static func nearest_food(stocks: Stocks, from: Vector3, ctx: Dictionary = {}) -> String:
+static func nearest_food(stocks: Stocks, from: Vector3, ctx: Dictionary = {}, famine: bool = false) -> String:
 	var best := ""
 	var best_d := INF
-	for kind in stocks.available():
+	for kind in stocks.available(famine):
 		var i := food_pile(stocks, kind, from, ctx)
 		if i < 0: continue
 		var d: float = from.distance_squared_to(stocks.piles[i].uso)
@@ -2022,3 +2027,10 @@ static func _best(scores: Dictionary, rng: RandomNumberGenerator) -> String:
 ## El turno del vigía (8-dic, Watchtower): al pie de la escalera y arriba un rato.
 static func _watch_plan(site: Dictionary, p: Person, what: String) -> Array:
 	return [Plan.go_to(Watchtower.ladder(site), "va a la torre de vigía"), Plan.watch(int(site.id), Watchtower.top(site), p.rng.randf_range(Watchtower.SHIFT_S.x, Watchtower.SHIFT_S.y), what)]
+
+## ¿Trilla la granja? (puro con las pilas): si quedan gavillas además de las que la aldea guarda para el invierno de
+## sus cabras (FoodReserve, 10-dic; H16-06). Si no, espera y lo dice (KEEP_SHEAVES_WHY: antes decía que los campos
+## esperaban su estación, el revisor).
+const KEEP_SHEAVES_WHY := "las gavillas que quedan son para las cabras en invierno"
+static func threshes(stocks: Stocks) -> bool:
+	return stocks != null and stocks.spare("gavilla") > 0

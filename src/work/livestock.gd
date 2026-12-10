@@ -106,8 +106,10 @@ static func tick(s: Dictionary, hours: float, season: int) -> int:
 ## `own` lo que hay en su pila de lo que da; `feed_free` lo libre en la pila de comida más cerca.
 static func task(s: Dictionary, season: int, own: int, feed_free: int) -> String:
 	var sp := info(String(s.get("tipo", "")))
-	if sp.is_empty() or count(s) <= 0: return ""
+	if sp.is_empty(): return ""
+	# lo ya puesto se recoge aunque no quede ningún animal (H16-05 de la fase 16 de Gemini, 10-dic: quedaba adentro para siempre)
 	if float(s.get("producto", 0.0)) >= float(sp.lote) and own < Crafts.FULL: return "recoger"
+	if count(s) <= 0: return ""
 	if season >= 2 and float(s.get("comedero", 0.0)) <= float(feed_cap(s)) - 1.0 and feed_free > 0: return "alimentar"
 	return ""
 

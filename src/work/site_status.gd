@@ -70,7 +70,10 @@ static func facts_of(s: Dictionary, stocks: Stocks, sites: Sites, workers: int, 
 ## Con la receta elegida en la ficha (Crafts.chosen; el revisor: miraba todas y el ahumadero de pescado sin pescado, con
 ## carne, no salía "sin insumo").
 static func missing_input(s: Dictionary, stocks: Stocks, sites: Sites = null) -> bool:
-	if stocks == null or not Crafts.is_craft(String(s.get("tipo", ""))): return false
+	if stocks == null: return false
+	var tipo := String(s.get("tipo", ""))
+	if Livestock.is_pen(tipo): return pen_missing(s, stocks, GameClock.season_of(Clock.day))
+	if not Crafts.is_craft(tipo): return false
 	var whys: Array = []
 	for rc in Crafts.chosen(s):
 		var why := String(Decider.craft_try(rc, s, stocks, Callable(), sites).why)
@@ -90,3 +93,16 @@ static func all(sites: Sites, stocks: Stocks, people: Array, now_h: float) -> Di
 		var st := pick(facts_of(s, stocks, sites, int(by_job.get(int(s.id), 0)), now_h))
 		if st != "": out[int(s.id)] = st
 	return out
+
+## Lo que le falta a un corral para trabajar (puro; H16-07 de la fase 16 de Gemini, 10-dic): no lo que dan sus animales
+## (la leche del queso se junta de a poco: antes el corral sano marcaba "sin insumo" casi todo el año), sino lo que se
+## trae de afuera: la sal de su receta, y en otoño e invierno la comida del comedero si ya no tiene.
+static func pen_missing(s: Dictionary, stocks: Stocks, season: int) -> bool:
+	var tipo := String(s.get("tipo", ""))
+	if Livestock.count(s) <= 0: return false   # sin animales, el cartel no es de insumo
+	for rc in Crafts.chosen(s):
+		var con := String((rc as Dictionary).get("con", ""))
+		if con != "" and stocks.pile_of(con, s.get("pos", Vector3.ZERO)) < 0: return true
+	var eats := String(Livestock.info(tipo).get("come", ""))
+	if season >= 2 and eats != "" and float(s.get("comedero", 0.0)) < 1.0 and stocks.pile_of(eats, s.get("pos", Vector3.ZERO)) < 0: return true
+	return false
